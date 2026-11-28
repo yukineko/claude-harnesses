@@ -135,6 +135,11 @@ doc = "docs/specs/blastguard.md"
 reason = "'振る舞い' bullet 'echo/printf がファイルへ書いた literal を、同じ command の別の部分がそのファイルを実行しうるとき shell script として判定する': echoed_script_verdict, its runner detection and the Ask on content it cannot reproduce (H1-H3 of tests/script_write_then_run_harm_20261111.rs)."
 
 [[spec]]
+path = "crates/blastguard/src/detect/readings/git_line_words.rs"
+doc = "docs/specs/blastguard.md"
+reason = "git rules read what the line implies (backlog badf720d r1): `--work-tree={a,b}` / `--work-tree /et?` as the one value git gets, and `git config alias.X|core.worktree|include.path` written by an earlier statement of the same line reflected into later git commands (Ask when it cannot be)."
+
+[[spec]]
 path = "crates/blastguard/src/detect/readings/static_bindings.rs"
 doc = "docs/specs/blastguard.md"
 reason = "'振る舞い' bullet 'コマンド文面だけで値が決まる変数は静的に解決して判定する' (backlog 3a950c6c / 5ef2d51f): resolve_static_bindings, the one top-level resolver run before every reading, its recorded binding shapes, substitutable value charset, the run-time shapes left unresolved and the whole-line bail-outs (tests/backlog_20261114_static_literal_var_resolution.rs)."

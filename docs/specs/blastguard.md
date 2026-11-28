@@ -282,7 +282,16 @@ forge・condukt のスケジューラが再利用）。
   ディレクトリ成分の glob（`/et?/f`、`/[e]tc/f`）は実 filesystem の directory listing（`harness_core::boundary`）で展開し、
   展開先が全て system dir なら Deny（混在・読めない・64 超は従来どおり）。Table B / deny-target 層は brace 展開後の行
   （`brace_words::expand_line`）を読む（`cp src/lib.rs sub/{a,b}.rs` は own worktree で Allow）。
-  **残余**: `set -a` 後の素の assignment と `declare -x`・`readonly` は export として追わない。`includeIf` の条件を評価しないので、
+  **round 4（0.2.1063、backlog badf720d r1）**: export の追跡は `set -a`（`set +a` で解除）・`declare|typeset|local -x`・
+  `builtin|command export`・`{ }`/`if`/`then`/`do` の中を含む（`static_bindings::inject_exported_git_env`）。export 済み env は
+  子へ渡す境界で引き継ぐ: `( git … )` は直前、`bash -c '…git…'` は script 文字列内の `git` の前、`xargs git` 等は
+  `xargs env NAME=V git` として書く。`readings/git_line_words.rs`: `--work-tree={a,b}` は最後の値、`--work-tree /et?` は
+  実在する展開（sort 先頭）を 1 つの `--work-tree=V` として読む。同じ行の前段の `git config alias.X V` / `core.worktree W` /
+  `include.path F`（F がその行で `--file F alias.X V` と書かれたもの）は後段の git に `-c alias.X=V` / `--work-tree=W` として
+  書き足して判定する。反映できない書き込み（非 literal 値、行が書いていない include、`git -C R config`）の後に builtin でない
+  動詞の git が続くと Ask。system dir の glob はパス全体（leaf 含む）で実在する一致を取る（`/[et]*/hosts`・`/*/hosts` は
+  `/etc/hosts` で Deny。一致が 1 つも実在しなければ従来どおり directory 展開）。
+  **残余**: `readonly` は export として追わない。`eval`・`source` 経由の export は追えない。`includeIf` の条件を評価しないので、
   条件が偽の include 内の alias も展開する（alias 名が builtin でない動詞にだけ効く）。
   **残余**: `checkout-index --prefix=REL` で `--work-tree` 無しのとき cwd 起点で判定する（git は work tree top 起点なので
   cwd が work tree の subdir の場合は未検証）。generic の `--output` 走査と `archive -o` は未知 option を読み飛ばす

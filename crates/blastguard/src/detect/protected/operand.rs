@@ -70,6 +70,85 @@ pub(in crate::detect) fn plain(word: &str) -> Cow<'_, str> {
 /// expansion is larger than [`MAX_GLOB_EXPANSIONS`]. The caller never reads
 /// `None` as "nothing there": it keeps whatever verdict it already had.
 pub(in crate::detect) fn expand_dir_globs(path: &str) -> Option<Vec<String>> {
+    // The whole path is matched first: `/[et]*/hosts` is `/etc/hosts` (the one
+    // match that exists), not every directory `/[et]*` names. Only when no
+    // full path exists (a NEW file under a glob directory) are the matching
+    // directories joined with the leaf as written.
+    expand_glob_path(path)
+        .filter(|p| !p.is_empty())
+        .or_else(|| expand_dir_components(path))
+}
+
+/// The EXISTING paths an absolute `path` expands to when every glob component
+/// (the last one too) is matched against a directory listing; `None` when
+/// nothing is established (relative, backslash, unreadable listing, over
+/// [`MAX_GLOB_EXPANSIONS`]). An empty list means no path matches.
+pub(in crate::detect) fn expand_glob_path(path: &str) -> Option<Vec<String>> {
+    use globset::GlobBuilder;
+    use std::path::Path;
+    if !path.starts_with('/') || path.contains('\\') {
+        return None;
+    }
+    let comps: Vec<&str> = path.split('/').filter(|c| !c.is_empty()).collect();
+    let mut current = vec![String::new()];
+    for (i, comp) in comps.iter().enumerate() {
+        let leaf = i + 1 == comps.len();
+        let glob = crate::detect::has_glob_meta(comp);
+        if !glob && !leaf {
+            current.iter_mut().for_each(|b| {
+                b.push('/');
+                b.push_str(comp);
+            });
+            continue;
+        }
+        let matcher = if glob {
+            Some(
+                GlobBuilder::new(comp)
+                    .literal_separator(true)
+                    .build()
+                    .ok()?
+                    .compile_matcher(),
+            )
+        } else {
+            None
+        };
+        let mut next = Vec::new();
+        for base in &current {
+            let dir = if base.is_empty() { "/" } else { base.as_str() };
+            // A directory that cannot be listed contributes no match here;
+            // the caller only acts on the matches it can see (a Deny needs
+            // every SEEN match to be a system path, and an unseen one is
+            // another place the same write lands).
+            let Determination::Known(entries) =
+                harness_core::boundary::read_dir_entries(Path::new(dir))
+            else {
+                continue;
+            };
+            for entry in entries {
+                let Some(name) = entry.file_name().and_then(|n| n.to_str()) else {
+                    continue;
+                };
+                let hit = match &matcher {
+                    Some(m) => m.is_match(name),
+                    None => name == *comp,
+                };
+                if hit {
+                    next.push(format!("{base}/{name}"));
+                }
+            }
+        }
+        if next.len() > MAX_GLOB_EXPANSIONS {
+            return None;
+        }
+        current = next;
+        if current.is_empty() {
+            break;
+        }
+    }
+    Some(current)
+}
+
+fn expand_dir_components(path: &str) -> Option<Vec<String>> {
     use globset::GlobBuilder;
     use std::path::Path;
     if !path.starts_with('/') || path.contains('\\') {

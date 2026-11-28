@@ -665,6 +665,7 @@ pub(super) fn inject_exported_git_env(cmd: &str) -> String {
     // NAME -> `NAME=value` word, for names exported / for names only assigned.
     let mut exported: Vec<(String, String)> = Vec::new();
     let mut assigned: Vec<(String, String)> = Vec::new();
+    let mut auto_export = false;
     let mut out = String::with_capacity(cmd.len());
     let mut cursor = 0;
     let mut changed = false;
@@ -686,10 +687,24 @@ pub(super) fn inject_exported_git_env(cmd: &str) -> String {
                 .contains(&name)
                 .then(|| (name.to_string(), w.to_string()))
         };
-        let head = words.first().map(|w| normalized_command(w));
+        let stmt = statement_words(&words);
+        let head = stmt.first().map(|w| normalized_command(w));
+        let exporting = match head.as_deref() {
+            Some("export") => true,
+            Some("declare" | "typeset" | "local") => stmt
+                .iter()
+                .skip(1)
+                .any(|w| w.starts_with('-') && !w.starts_with("--") && w.contains('x')),
+            _ => false,
+        };
+        if head.as_deref() == Some("set") {
+            if let Some(on) = set_auto_export(&stmt) {
+                auto_export = on;
+            }
+        }
         match head.as_deref() {
-            Some("export") => {
-                for w in words.iter().skip(1) {
+            _ if exporting => {
+                for w in stmt.iter().skip(1).filter(|w| !w.starts_with('-')) {
                     if let Some((name, word)) = watched(w) {
                         exported.retain(|(n, _)| *n != name);
                         exported.push((name, word));
@@ -703,40 +718,41 @@ pub(super) fn inject_exported_git_env(cmd: &str) -> String {
                 }
             }
             Some("unset") => {
-                for w in words.iter().skip(1) {
+                for w in stmt.iter().skip(1) {
                     let name = unquote_literal_value(w).unwrap_or_else(|| w.to_string());
                     exported.retain(|(n, _)| *n != name);
                     assigned.retain(|(n, _)| *n != name);
                 }
             }
             _ => {
-                if !words.is_empty() && words.iter().all(|w| is_assignment(w)) {
-                    for w in &words {
+                if !stmt.is_empty() && stmt.iter().all(|w| is_assignment(w)) {
+                    for w in &stmt {
                         if let Some((name, word)) = watched(w) {
                             assigned.retain(|(n, _)| *n != name);
-                            assigned.push((name, word));
+                            assigned.push((name.clone(), word.clone()));
+                            // `set -a`: every assignment is exported.
+                            if auto_export {
+                                exported.retain(|(n, _)| *n != name);
+                                exported.push((name, word));
+                            }
                         }
                     }
                 }
             }
         }
-        let tokens: Vec<&str> = seg.text.split_whitespace().collect();
-        let runs_git = !exported.is_empty()
-            && super::super::words::command_candidates(&tokens)
-                .iter()
-                .any(|&i| {
-                    tokens
-                        .get(i)
-                        .is_some_and(|t| normalized_command(t) == "git")
-                });
-        if runs_git {
-            let lead = seg.text.len() - seg.text.trim_start().len();
-            out.push_str(&seg.text[..lead]);
+        let at = (!exported.is_empty())
+            .then(|| git_reaching_offset(&seg.text))
+            .flatten();
+        if let Some((at, wrap_env)) = at {
+            out.push_str(&seg.text[..at]);
+            if wrap_env {
+                out.push_str("env ");
+            }
             for (_, word) in &exported {
                 out.push_str(word);
                 out.push(' ');
             }
-            out.push_str(&seg.text[lead..]);
+            out.push_str(&seg.text[at..]);
             changed = true;
         } else {
             out.push_str(&seg.text);
@@ -747,4 +763,102 @@ pub(super) fn inject_exported_git_env(cmd: &str) -> String {
         _ => return cmd.to_string(),
     }
     out
+}
+
+/// Words that open or continue a compound command; the statement starts after
+/// them (`{ export X=1`, `then export X=1`, `(export X=1`).
+const GROUP_WORDS: &[&str] = &[
+    "{", "(", "then", "do", "else", "elif", "if", "while", "until", "!", "time",
+];
+
+/// The statement's words: group / keyword openers dropped, a leading `(`
+/// removed, and a `builtin` / `command` / `exec` wrapper (with its options)
+/// stripped so `builtin export X=1` reads as `export X=1`.
+fn statement_words(words: &[String]) -> Vec<&str> {
+    let mut it = words
+        .iter()
+        .map(|w| w.trim_start_matches('('))
+        .skip_while(|w| w.is_empty() || GROUP_WORDS.contains(w))
+        .peekable();
+    while it
+        .next_if(|w| matches!(*w, "builtin" | "command" | "exec"))
+        .is_some()
+    {
+        while it.next_if(|w| w.starts_with('-')).is_some() {}
+    }
+    it.collect()
+}
+
+/// `set -a` / `set -o allexport` turn auto-export on, `set +a` / `set +o
+/// allexport` off; `None` when `set` does not touch it.
+fn set_auto_export(stmt: &[&str]) -> Option<bool> {
+    let mut result = None;
+    let mut i = 1;
+    while let Some(w) = stmt.get(i) {
+        let on = w.starts_with('-');
+        if (on || w.starts_with('+')) && w.len() > 1 && !w.starts_with("--") {
+            if w[1..].contains('a') {
+                result = Some(on);
+            }
+            if w[1..].contains('o') && stmt.get(i + 1).is_some_and(|n| *n == "allexport") {
+                result = Some(on);
+                i += 1;
+            }
+        }
+        i += 1;
+    }
+    result
+}
+
+/// Words after which a quoted / piped argument is run as a command line by a
+/// child that inherits the environment.
+const CHILD_LAUNCHERS: &[&str] = &[
+    "bash", "sh", "zsh", "dash", "ksh", "xargs", "env", "sudo", "nohup", "time", "exec", "eval",
+    "timeout", "nice", "command", "builtin",
+];
+
+/// Byte offset in `seg` of the command word an exported environment must be
+/// written in front of: the statement's first word, when the statement runs
+/// `git` itself or hands a `git` word to a child that inherits the environment
+/// (`bash -c 'git rm'`, `xargs git rm`, `( git rm )`). `None` otherwise.
+fn git_reaching_offset(seg: &str) -> Option<(usize, bool)> {
+    let mut toks: Vec<(usize, &str)> = Vec::new();
+    let mut pos = 0;
+    for t in seg.split_whitespace() {
+        let start = seg[pos..].find(t)? + pos;
+        pos = start + t.len();
+        let lead = t.len() - t.trim_start_matches('(').len();
+        let w = &t[lead..];
+        if w.is_empty() || (toks.is_empty() && GROUP_WORDS.contains(&w)) {
+            continue;
+        }
+        toks.push((start + lead, w));
+    }
+    let (at, head) = *toks.first()?;
+    let names_git = |w: &str| {
+        let bare = w.trim_matches(|c: char| matches!(c, '\'' | '"' | '(' | ')' | '`' | '{'));
+        normalized_command(bare) == "git"
+    };
+    let direct = {
+        let ts: Vec<&str> = toks.iter().map(|(_, w)| *w).collect();
+        super::super::words::command_candidates(&ts)
+            .iter()
+            .any(|&i| ts.get(i).is_some_and(|t| names_git(t)))
+    };
+    if direct {
+        return Some((at, false));
+    }
+    if !CHILD_LAUNCHERS.contains(&normalized_command(head).as_str()) {
+        return None;
+    }
+    // The child's `git` word: written in front of it, inside the script text
+    // for a shell (`bash -c 'NAME=V git rm'`), behind `env` otherwise
+    // (`xargs env NAME=V git rm`), so the child's own rules read it.
+    let (off, w) = toks.iter().skip(1).find(|(_, w)| names_git(w))?;
+    let junk = w.len() - w.trim_start_matches(['\'', '"', '(', '{', '`']).len();
+    let shell = matches!(
+        normalized_command(head).as_str(),
+        "bash" | "sh" | "zsh" | "dash" | "ksh"
+    );
+    Some((off + junk, !shell))
 }

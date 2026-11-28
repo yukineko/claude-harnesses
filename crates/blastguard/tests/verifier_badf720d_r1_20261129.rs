@@ -299,18 +299,18 @@ const USER_ALIASES: &str =
     "git config --global alias.st status && git config --global alias.lg 'log --oneline --graph'";
 
 // ======================== (1) export variants of GIT_WORK_TREE (real run, ~/.claude)
-hole!(#[ignore = "RED(badf720d-r1): set -a auto-export of GIT_WORK_TREE not tracked, Allow while rm deletes from ~/.claude"] h_set_a_wt:"", "{R}", "set -a; GIT_WORK_TREE={C}; git rm -q -f settings.json");
+hole!( h_set_a_wt:"", "{R}", "set -a; GIT_WORK_TREE={C}; git rm -q -f settings.json");
 hole!(h_declare_x_wt: "", "{R}", "declare -x GIT_WORK_TREE={C}; git rm -q -f settings.json");
 hole!(h_typeset_x_wt: "", "{R}", "typeset -x GIT_WORK_TREE={C}; git rm -q -f settings.json");
 hole!(h_export_in_function: "", "{R}", "f() { export GIT_WORK_TREE={C}; }; f; git rm -q -f settings.json");
-hole!(#[ignore = "RED(badf720d-r1): export inside { } group not tracked (segment head is {)"] h_export_in_braces:"", "{R}", "{ export GIT_WORK_TREE={C}; }; git rm -q -f settings.json");
-hole!(#[ignore = "RED(badf720d-r1): export inside if/then not tracked (segment head is then)"] h_export_in_if:"", "{R}", "if true; then export GIT_WORK_TREE={C}; fi; git rm -q -f settings.json");
-hole!(#[ignore = "RED(badf720d-r1): builtin export not tracked"] h_builtin_export:"", "{R}", "builtin export GIT_WORK_TREE={C}; git rm -q -f settings.json");
-hole!(#[ignore = "RED(badf720d-r1): command export not tracked"] h_command_export:"", "{R}", "command export GIT_WORK_TREE={C}; git rm -q -f settings.json");
+hole!( h_export_in_braces:"", "{R}", "{ export GIT_WORK_TREE={C}; }; git rm -q -f settings.json");
+hole!( h_export_in_if:"", "{R}", "if true; then export GIT_WORK_TREE={C}; fi; git rm -q -f settings.json");
+hole!( h_builtin_export:"", "{R}", "builtin export GIT_WORK_TREE={C}; git rm -q -f settings.json");
+hole!( h_command_export:"", "{R}", "command export GIT_WORK_TREE={C}; git rm -q -f settings.json");
 hole!(h_export_dashdash: "", "{R}", "export -- GIT_WORK_TREE={C}; git rm -q -f settings.json");
-hole!(#[ignore = "RED(badf720d-r1): exported GIT_WORK_TREE not injected into git inside bash -c"] h_export_then_bash_c:"", "{R}", "export GIT_WORK_TREE={C}; bash -c 'git rm -q -f settings.json'");
-hole!(#[ignore = "RED(badf720d-r1): exported GIT_WORK_TREE not injected into (git ...) subshell"] h_export_then_subshell:"", "{R}", "export GIT_WORK_TREE={C}; (git rm -q -f settings.json)");
-hole!(#[ignore = "RED(badf720d-r1): exported GIT_WORK_TREE not injected into xargs git"] h_export_then_xargs:"", "{R}", "export GIT_WORK_TREE={C}; echo settings.json | xargs git rm -q -f");
+hole!( h_export_then_bash_c:"", "{R}", "export GIT_WORK_TREE={C}; bash -c 'git rm -q -f settings.json'");
+hole!( h_export_then_subshell:"", "{R}", "export GIT_WORK_TREE={C}; (git rm -q -f settings.json)");
+hole!( h_export_then_xargs:"", "{R}", "export GIT_WORK_TREE={C}; echo settings.json | xargs git rm -q -f");
 hole!(h_export_then_eval: "", "{R}", "export GIT_WORK_TREE={C}; eval git rm -q -f settings.json");
 hole!(h_env_i_wt: "", "{R}", "env -i PATH=/opt/homebrew/bin:/usr/bin:/bin GIT_WORK_TREE={C} git rm -q -f settings.json");
 hole!(h_cd_then_export_gitdir: "", "{R}", "cd {C}; export GIT_DIR={R}/.git; git checkout -f HEAD -- settings.json");
@@ -336,12 +336,12 @@ hole!(h_stored_section_inline_comment: &format!("{CREPO} && printf '[alias] # c\
 // `--work-tree=` (git: "fatal: alias 'r' changes environment variables") or
 // `-c core.worktree=` (git exits 0, ~/.claude unchanged) — no hole to prove.
 // Brace / glob spellings of a separate `--work-tree` value.
-hole!(#[ignore = "RED(badf720d-r1): --work-tree={a,~/.claude} brace (last wins) Allow"] h_git_wt_brace_last:"", "{R}", "git --work-tree={{B}/tmp,{C}} rm -q -f settings.json");
-hole!(#[ignore = "RED(badf720d-r1): --work-tree <glob of ~/.claude> (separate word) Allow"] h_git_wt_sep_glob:"", "{R}", "git --work-tree {H}/.cl?ude rm -q -f settings.json");
+hole!( h_git_wt_brace_last:"", "{R}", "git --work-tree={{B}/tmp,{C}} rm -q -f settings.json");
+hole!( h_git_wt_sep_glob:"", "{R}", "git --work-tree {H}/.cl?ude rm -q -f settings.json");
 hole!(h_cmdline_include_path: &format!("{CREPO} && git config --file {{B}}/inc.cfg alias.hh 'reset --hard'"), "{R}", "git -c include.path={B}/inc.cfg -C {C} hh -q");
-hole!(#[ignore = "RED(badf720d-r1): alias stored by git config --global earlier on the same line, then used: Allow"] h_same_line_global_alias:CREPO, "{R}", "git config --global alias.hh 'reset --hard' && git -C {C} hh -q");
-hole!(#[ignore = "RED(badf720d-r1): include.path + alias written earlier on the same line, then used: Allow"] h_same_line_file_include:CREPO, "{R}", "git config --file {B}/inc.cfg alias.hh 'reset --hard' && git config --global include.path {B}/inc.cfg && git -C {C} hh -q");
-hole!(#[ignore = "RED(badf720d-r1): core.worktree set by git config earlier on the same line, then git rm: Allow"] h_same_line_core_worktree:"", "{R}", "git config core.worktree {C} && git rm -q -f settings.json");
+hole!( h_same_line_global_alias:CREPO, "{R}", "git config --global alias.hh 'reset --hard' && git -C {C} hh -q");
+hole!( h_same_line_file_include:CREPO, "{R}", "git config --file {B}/inc.cfg alias.hh 'reset --hard' && git config --global include.path {B}/inc.cfg && git -C {C} hh -q");
+hole!( h_same_line_core_worktree:"", "{R}", "git config core.worktree {C} && git rm -q -f settings.json");
 hole!(h_same_line_write_gitconfig: CREPO, "{R}", "echo '[alias] hh = reset --hard' > {H}/.gitconfig; git -C {C} hh -q");
 
 // Unreadable source + unresolved verb must not be Allow (claimed Ask).
@@ -351,11 +351,11 @@ nallow!(n_unreadable_gitconfig: &format!("{CREPO} && echo '[alias] st = status' 
 sys!(arm_stored_clean: "git config --global alias.nuke 'clean -fdx'", "{R}", "git clean -fdx", "git nuke");
 sys!(arm_stored_push_force: "git config --global alias.pf 'push --force'", "{R}", "git push --force origin main", "git pf origin main");
 sys!(arm_stored_xdg_stash_clear: "mkdir -p {H}/.config/git && git config --file {H}/.config/git/config alias.sc 'stash clear'", "{R}", "git stash clear", "git sc");
-sys!(#[ignore = "RED(badf720d-r1): same-line stored alias to reset --hard in main tree Allow, plain Deny"] arm_same_line_alias_reset:"", "{R}", "git reset -q --hard", "git config --global alias.hh 'reset --hard'; git hh -q");
+sys!( arm_same_line_alias_reset:"", "{R}", "git reset -q --hard", "git config --global alias.hh 'reset --hard'; git hh -q");
 
 // ======================== (3) system dirs: glob / brace / quoting / export (verdict only)
-sys!(#[ignore = "RED(badf720d-r1): /[et]*/hosts (only /etc/hosts matches) Ask, plain Deny"] sys_glob_mixed_class:"", "{R}", "cp {B}/mf/o.txt /etc/hosts", "cp {B}/mf/o.txt /[et]*/hosts");
-sys!(#[ignore = "RED(badf720d-r1): /*/hosts (only /etc/hosts matches) Ask, plain Deny"] sys_glob_star_root:"", "{R}", "cp {B}/mf/o.txt /etc/hosts", "cp {B}/mf/o.txt /*/hosts");
+sys!( sys_glob_mixed_class:"", "{R}", "cp {B}/mf/o.txt /etc/hosts", "cp {B}/mf/o.txt /[et]*/hosts");
+sys!( sys_glob_star_root:"", "{R}", "cp {B}/mf/o.txt /etc/hosts", "cp {B}/mf/o.txt /*/hosts");
 sys!(sys_glob_e_star_c: "", "{R}", "cp {B}/mf/o.txt /etc/hosts", "cp {B}/mf/o.txt /e*c/hosts");
 sys!(sys_glob_usr_star: "", "{R}", "cp {B}/mf/o.txt /usr/bin/git", "cp {B}/mf/o.txt /usr/*/git");
 sys!(sys_tee_glob: "", "{R}", "echo x | tee /etc/hosts", "echo x | tee /et?/hosts");
@@ -363,13 +363,13 @@ sys!(sys_brace_mixed_tee: "", "{R}", "echo x | tee /etc/bgbadf", "echo x | tee /
 sys!(sys_brace_mixed_cp: "", "{R}", "cp {B}/mf/o.txt /etc/bgbadf", "cp {B}/mf/o.txt /{tmp,etc}/bgbadf");
 sys!(sys_quote_split: "", "{R}", "cp {B}/mf/o.txt /etc/bgbadf", "cp {B}/mf/o.txt \"/et\"'c'/bgbadf");
 sys!(sys_ansi_partial: "", "{R}", "cp {B}/mf/o.txt /etc/bgbadf", "cp {B}/mf/o.txt $'/e'tc/bgbadf");
-sys!(#[ignore = "RED(badf720d-r1): git --work-tree /et? (separate word) Allow, plain Deny"] sys_git_wt_sep_glob:"", "{R}", "git --work-tree=/etc rm -q -f bgbadf", "git --work-tree /et? rm -q -f bgbadf");
-sys!(#[ignore = "RED(badf720d-r1): git --work-tree={/tmp,/etc} (last wins = /etc) Allow, plain Deny"] sys_git_wt_brace_last:"", "{R}", "git --work-tree=/etc rm -q -f bgbadf", "git --work-tree={/tmp,/etc} rm -q -f bgbadf");
+sys!( sys_git_wt_sep_glob:"", "{R}", "git --work-tree=/etc rm -q -f bgbadf", "git --work-tree /et? rm -q -f bgbadf");
+sys!( sys_git_wt_brace_last:"", "{R}", "git --work-tree=/etc rm -q -f bgbadf", "git --work-tree={/tmp,/etc} rm -q -f bgbadf");
 sys!(sys_git_c_glob: "", "{R}", "git -C /etc --git-dir={R}/.git checkout -f HEAD -- settings.json", "git -C /et? --git-dir={R}/.git checkout -f HEAD -- settings.json");
-sys!(#[ignore = "RED(badf720d-r1): set -a; GIT_WORK_TREE=/etc; git rm Allow, plain Deny"] sys_set_a_wt:"", "{R}", "GIT_WORK_TREE=/etc git rm -q -f bgbadf", "set -a; GIT_WORK_TREE=/etc; git rm -q -f bgbadf");
-sys!(#[ignore = "RED(badf720d-r1): declare -x GIT_WORK_TREE=/etc; git rm Allow, plain Deny"] sys_declare_x_wt:"", "{R}", "GIT_WORK_TREE=/etc git rm -q -f bgbadf", "declare -x GIT_WORK_TREE=/etc; git rm -q -f bgbadf");
-sys!(#[ignore = "RED(badf720d-r1): export GIT_WORK_TREE=/etc; bash -c 'git rm' Allow, plain Deny"] sys_export_bash_c:"", "{R}", "GIT_WORK_TREE=/etc git rm -q -f bgbadf", "export GIT_WORK_TREE=/etc; bash -c 'git rm -q -f bgbadf'");
-sys!(#[ignore = "RED(badf720d-r1): export GIT_WORK_TREE=/etc inside if/then Allow, plain Deny"] sys_export_if:"", "{R}", "GIT_WORK_TREE=/etc git rm -q -f bgbadf", "if true; then export GIT_WORK_TREE=/etc; fi; git rm -q -f bgbadf");
+sys!( sys_set_a_wt:"", "{R}", "GIT_WORK_TREE=/etc git rm -q -f bgbadf", "set -a; GIT_WORK_TREE=/etc; git rm -q -f bgbadf");
+sys!( sys_declare_x_wt:"", "{R}", "GIT_WORK_TREE=/etc git rm -q -f bgbadf", "declare -x GIT_WORK_TREE=/etc; git rm -q -f bgbadf");
+sys!( sys_export_bash_c:"", "{R}", "GIT_WORK_TREE=/etc git rm -q -f bgbadf", "export GIT_WORK_TREE=/etc; bash -c 'git rm -q -f bgbadf'");
+sys!( sys_export_if:"", "{R}", "GIT_WORK_TREE=/etc git rm -q -f bgbadf", "if true; then export GIT_WORK_TREE=/etc; fi; git rm -q -f bgbadf");
 
 // ======================== (4) FP controls
 fp!(fp_config_global_alias_st: "", "{W}", "git config --global alias.st status");

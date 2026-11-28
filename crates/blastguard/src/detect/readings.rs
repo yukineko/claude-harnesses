@@ -11,6 +11,7 @@ use super::{
     detect_bash, Ctx, Decision, SafeRoots, VerdictAcc, ANALYSIS_BUDGET, MAX_ANALYSIS_NODES,
 };
 
+mod git_line_words;
 mod static_bindings;
 
 /// The top-level Bash analysis: [`detect_bash`] under the modern reading and,
@@ -232,6 +233,11 @@ fn every_reading_on_line(c: &str, scope: &SafeRoots) -> Decision {
     // later `git` commands (`export GIT_WORK_TREE=/etc; git rm` is judged as
     // `GIT_WORK_TREE=/etc git rm`; backlog badf720d).
     let injected = static_bindings::inject_exported_git_env(&resolved);
+    // `git --work-tree={a,b}` / `--work-tree /et?` as the one value git gets,
+    // and what an earlier `git config` of the line sets as options of the
+    // later git commands (`git config alias.hh 'reset --hard'; git hh`).
+    let injected = git_line_words::normalize_work_tree_options(&injected);
+    let (injected, config_ask) = git_line_words::apply_same_line_config(&injected);
     let c: &str = &injected;
     let judge = |text: &str| detect_bash_every_reading(text, scope);
     // Stage S5 (user rulings 2026-11-17): every inline Python program is read
@@ -248,6 +254,11 @@ fn every_reading_on_line(c: &str, scope: &SafeRoots) -> Decision {
     // a legacy Deny is kept, a legacy Ask keeps its reason, and the judge
     // never lowers the legacy verdict.
     let mut acc = VerdictAcc::default();
+    if let Some(reason) = config_ask {
+        if let Some(deny) = acc.record(Decision::ask(reason)) {
+            return deny;
+        }
+    }
     if let Some(deny) = acc.record(legacy) {
         return deny;
     }

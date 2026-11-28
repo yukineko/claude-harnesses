@@ -961,6 +961,11 @@ fn config_for(
     git_config::read(cwd.as_deref(), git_dir.as_deref(), env_words)
 }
 
+/// Whether git runs `sub` as a builtin (an alias of that name is ignored).
+pub(in crate::detect) fn git_verb_is_builtin(sub: &str) -> bool {
+    unmodelled::is_builtin(sub)
+}
+
 /// What an alias on this command line means for the verdict.
 pub(in crate::detect) enum AliasStep {
     /// Not an alias (or nothing to resolve): judge the line as written.

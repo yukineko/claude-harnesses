@@ -758,6 +758,8 @@ notes = "Verifier r2 of badf720d (1f7176bd6), crates/blastguard/tests/verifier_b
 created_at = 1795902261
 updated_at = 1795902261
 weight = 0.0
+issue_number = 2033
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2033"
 rev = 0
 
 [task.repro]

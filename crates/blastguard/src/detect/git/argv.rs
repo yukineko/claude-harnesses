@@ -334,6 +334,70 @@ fn parse_short<'a>(
     }
 }
 
+/// True when `word` ends inside a quote (an unclosed `'…` or `"…`).
+fn quote_open(word: &str) -> bool {
+    let (mut single, mut double) = (false, false);
+    let mut chars = word.chars();
+    while let Some(c) = chars.next() {
+        match c {
+            '\\' if !single => {
+                chars.next();
+            }
+            '\'' if !double => single = !single,
+            '"' if !single => double = !double,
+            _ => {}
+        }
+    }
+    single || double
+}
+
+/// The command's words with each quoted global option value kept as ONE word.
+///
+/// The arms receive the segment split at whitespace, so `git -c
+/// alias.pf='push --force' pf origin main` arrives as `alias.pf='push`,
+/// `--force'`, `pf` …: the subcommand is read from the wrong place and the
+/// alias value loses its second word (backlog badf720d). The words up to the
+/// subcommand are re-joined while a quote is still open; the words from the
+/// subcommand on are untouched. `None` when nothing needed joining.
+pub(in crate::detect) fn merge_quoted_globals(rest: &[&str]) -> Option<Vec<String>> {
+    const VALUE_SEPARATE: &[&str] = &[
+        "-C",
+        "-c",
+        "--git-dir",
+        "--work-tree",
+        "--namespace",
+        "--super-prefix",
+        "--config-env",
+    ];
+    let mut out: Vec<String> = Vec::new();
+    let mut changed = false;
+    let mut value_next = false;
+    let mut i = 0;
+    while i < rest.len() {
+        let mut word = rest[i].to_string();
+        let mut j = i + 1;
+        while quote_open(&word) && j < rest.len() {
+            word.push(' ');
+            word.push_str(rest[j]);
+            j += 1;
+        }
+        changed |= j > i + 1;
+        let was_value = std::mem::take(&mut value_next);
+        let stop = !was_value && (word == "--" || !word.starts_with('-'));
+        value_next = !was_value && !stop && VALUE_SEPARATE.contains(&word.as_str());
+        out.push(word);
+        i = j;
+        if stop {
+            break;
+        }
+    }
+    if !changed {
+        return None;
+    }
+    out.extend(rest[i..].iter().map(|t| (*t).to_string()));
+    Some(out)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -300,6 +300,27 @@ pub(super) fn system_path_block(action: &str, target: &str, ctx: &Ctx) -> Option
     if let Some(ask) = launch_agents_new_file_ask(action, target) {
         return Some(ask);
     }
+    // A glob in a DIRECTORY component (`/et?/f`, `/[e]tc/f`) is read against the
+    // real filesystem: when every directory it names is a system directory the
+    // write lands there whichever one the shell picks (user ruling 2026-11-29,
+    // backlog badf720d: system harm is Deny through every spelling).
+    if has_glob_meta(target) {
+        if let Some(expanded) = operand::expand_dir_globs(target) {
+            if expanded
+                .iter()
+                .all(|p| crate::scope::is_inside_system_dir(p))
+                && expanded
+                    .iter()
+                    .all(|p| ctx.confined_root(action, &[p.as_str()]).is_none())
+            {
+                return Some(Decision::deny_system_harm(format!(
+                    "'{action} {target}' writes into a system directory - the glob expands to \
+{} (every match is a system directory); a NEW file there is itself the change",
+                    expanded.join(", ")
+                )));
+            }
+        }
+    }
     if !crate::scope::is_inside_system_dir(target) {
         return None;
     }

@@ -113,6 +113,41 @@ pub(super) fn expand_segment(seg: &str) -> SegmentBraces {
     SegmentBraces::Expanded(out)
 }
 
+/// The whole command line with every segment's braces expanded
+/// ([`expand_segment`]) — the text the shell runs — or `None` when no segment
+/// changes, a segment cannot be found back in the line, or an expansion is over
+/// the bound (the caller keeps judging the line as written, which asks).
+///
+/// For the AST layers, which read one word per target: `cp src/lib.rs
+/// sub/{a,b}.rs` is `cp src/lib.rs sub/a.rs sub/b.rs`, every word a literal
+/// they can place (backlog badf720d).
+pub(super) fn expand_line(line: &str) -> Option<String> {
+    if !line.contains('{') {
+        return None;
+    }
+    let mut out = String::with_capacity(line.len());
+    let mut pos = 0;
+    let mut changed = false;
+    for seg in super::segment::split_segments(line) {
+        let start = pos + line.get(pos..)?.find(seg.as_str())?;
+        match expand_segment(&seg) {
+            SegmentBraces::Unchanged => {}
+            SegmentBraces::Expanded(e) => {
+                out.push_str(line.get(pos..start)?);
+                out.push_str(&e);
+                pos = start + seg.len();
+                changed = true;
+            }
+            SegmentBraces::TooMany => return None,
+        }
+    }
+    if !changed {
+        return None;
+    }
+    out.push_str(line.get(pos..)?);
+    Some(out)
+}
+
 /// The Ask for a segment whose expansion exceeds the bound.
 pub(super) fn too_many_ask() -> crate::model::Decision {
     crate::model::Decision::ask(

@@ -267,7 +267,23 @@ forge・condukt のスケジューラが再利用）。
   の `stash`/`rm -f`/`mv`/`sparse-checkout set`/`am` は Ask。cwd を着地点にするのは実際に cwd へ書く verb
   （`unmodelled::CWD_WRITERS`: `unpack-file`・`bugreport`・`diagnose`）だけで、`fast-export` / `submodule status` を
   保護 cwd で実行しても Allow。新規 dir の親 container 規則（`dir_block`）は Exact mode（実際に作る dir）のみ。
-  **残余**: alias 解決は `fileops/write_targets` の write target 判定のみ（他の git arm は alias 名のまま）。
+  **round 3（0.2.1061、backlog badf720d）**: alias は git の arm へ渡す前に展開する（`write_targets::expand_alias` →
+  `analyze_git_words` が展開後の語で再帰。`alias.hh='reset --hard'`・`-c alias.pf='push --force'` は素の形と同じ判定で、
+  force-push tier も通す）。`-c` の値に空白がある quote 付き alias は `git/argv.rs::merge_quoted_globals` で 1 語に戻す。
+  git が読む config を全部読む（`git_config.rs`: system、XDG `$XDG_CONFIG_HOME` か `~/.config/git/config`、`~/.gitconfig`、
+  repo config と commondir、`config.worktree`、`include.path` / `includeIf`〈条件は評価せず常に読む＝過剰側〉、
+  `HOME=X git …` / `export HOME=X` の X 側）。読めない・置けない source があって alias 名を解決できないときは Ask、
+  alias の連鎖が閉じない（循環）ときも Ask。保存された `!` shell alias は `-c` の `!` と同じ exec ban で Deny。
+  repo config に保存された `core.worktree`（相対は git dir 起点）は work tree を書く verb の着地点。
+  `export GIT_DIR/GIT_WORK_TREE/HOME/XDG_CONFIG_HOME=…`（`;` / `&&` の後続を含む）は
+  `readings/static_bindings.rs::inject_exported_git_env` が後続の `git` セグメントの前置 assignment として書き込み、
+  `GIT_WORK_TREE=/etc git rm` と同じ判定にする（`unset` で落とす。過剰側: pipeline・subshell・`||` も到達扱い）。
+  `$'/etc'` は ANSI-C を decode する shell word decoder（`protected/operand.rs::decoded`）で読み、system dir は Deny。
+  ディレクトリ成分の glob（`/et?/f`、`/[e]tc/f`）は実 filesystem の directory listing（`harness_core::boundary`）で展開し、
+  展開先が全て system dir なら Deny（混在・読めない・64 超は従来どおり）。Table B / deny-target 層は brace 展開後の行
+  （`brace_words::expand_line`）を読む（`cp src/lib.rs sub/{a,b}.rs` は own worktree で Allow）。
+  **残余**: `set -a` 後の素の assignment と `declare -x`・`readonly` は export として追わない。`includeIf` の条件を評価しないので、
+  条件が偽の include 内の alias も展開する（alias 名が builtin でない動詞にだけ効く）。
   **残余**: `checkout-index --prefix=REL` で `--work-tree` 無しのとき cwd 起点で判定する（git は work tree top 起点なので
   cwd が work tree の subdir の場合は未検証）。generic の `--output` 走査と `archive -o` は未知 option を読み飛ばす
   （lenient。target を名指す option は表にあるものだけ）。

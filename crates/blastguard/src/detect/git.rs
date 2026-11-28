@@ -4,6 +4,8 @@ use super::{
     protected_tree_deny, Ctx, Decision, Determination, VerdictAcc, MAX_SHELL_DEPTH,
 };
 
+use super::fileops::write_targets::AliasStep;
+
 // Backlog 606a93ab: the other-worktree discard verdict (user ruling
 // 2026-11-20), split out to keep this file under the file-growth limit.
 mod apply;
@@ -595,6 +597,17 @@ pub(super) fn analyze_git(
     env: &[&str],
     ctx: &Ctx<'_>,
 ) -> Decision {
+    // A quoted global option value with blanks (`-c alias.pf='push --force'`)
+    // arrives split; re-join it before anything reads the words.
+    let merged = argv::merge_quoted_globals(rest);
+    let merged_refs: Vec<&str>;
+    let rest = match &merged {
+        Some(words) => {
+            merged_refs = words.iter().map(String::as_str).collect();
+            &merged_refs[..]
+        }
+        None => rest,
+    };
     let head_end = git_subcommand_index(rest).map_or(rest.len(), |i| i + 1);
     let head_brace = rest[..head_end].iter().any(|w| has_brace_expansion(w));
     let verdict = analyze_git_words(rest, seg, env, ctx);
@@ -1202,6 +1215,33 @@ fn analyze_git_words(rest: &[&str], seg: Option<&str>, env: &[&str], ctx: &Ctx<'
     if sets_hookspath_inline(&rest[..idx]) {
         return Decision::deny(HOOKSPATH_REASON);
     }
+    // An alias is expanded BEFORE any arm looks at the subcommand (backlog
+    // badf720d): `-c alias.hh='reset --hard' hh`, a stored `alias.hh`, an alias
+    // from `~/.config/git/config` or an included file are all judged as the
+    // verb git runs, by every arm and by the force-push tier — not by write
+    // targets alone. A stored `!` alias runs a shell command (the same exec
+    // ban as `-c alias.X=!…`); an alias or config git may have consulted but
+    // blastguard could not read is an Ask, never "not an alias".
+    match super::fileops::write_targets::expand_alias(ctx, env, rest, idx) {
+        AliasStep::None => {}
+        AliasStep::Shell(value) => {
+            return Decision::deny(format!(
+                "`git {}` is an alias whose value `{}` starts with `!`, so git runs it as a \
+shell command. {EXEC_BAN_TAIL}",
+                normalized_command(rest[idx]),
+                value.trim()
+            ))
+        }
+        AliasStep::Unsettled(why) => return Decision::ask(why),
+        AliasStep::Expanded(words) => {
+            let refs: Vec<&str> = words.iter().map(String::as_str).collect();
+            let verdict = analyze_git_words(&refs, None, env, ctx);
+            if !matches!(verdict, Decision::Allow) {
+                return verdict;
+            }
+            return super::high_blast::high_blast_git_force_push(&refs).unwrap_or(Decision::Allow);
+        }
+    }
     let sub = normalized_command(rest[idx]);
     // User ruling 2026-11-07: discarding working-tree changes of a linked
     // worktree checkout under a worktree storage root (a managed disposable
@@ -1761,7 +1801,7 @@ fn stash_words_outside_message(words: Vec<String>) -> Vec<String> {
 /// with single spaces, so whether that was an escaped space or a line
 /// continuation that glues two words is no longer known), and an ANSI-C
 /// numeric escape with no digits or an invalid code point.
-fn stash_argv_words(text: &str) -> Determination<Vec<String>> {
+pub(in crate::detect) fn stash_argv_words(text: &str) -> Determination<Vec<String>> {
     let chars: Vec<char> = text.chars().collect();
     let mut words = Vec::new();
     let mut cur = String::new();

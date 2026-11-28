@@ -53,11 +53,12 @@ use harness_core::verdict::Determination;
 
 use super::super::git::argv::{parse, Opt, Parsed, Spec};
 use super::super::git::{git_global_config_assignments, git_moved_dir};
+use super::super::protected::operand::decoded;
 use super::super::protected::{
     physical_landing, protected_ancestor_landing_ask, protected_glob_deny, protected_landing_block,
     protected_path_block, protected_path_lexical_block, system_landing_block, system_path_block,
 };
-use super::super::words::{first_shell_word, normalized_command};
+use super::super::words::normalized_command;
 use super::super::{has_unresolvable_expansion, Ctx, Decision};
 
 /// A write target found in git's arguments: the value as spelled, or `None`
@@ -139,7 +140,7 @@ fn git_env(words: &[&str]) -> GitEnv {
             "GIT_WORK_TREE" => &mut out.work_tree,
             _ => continue,
         };
-        *slot = Some(first_shell_word(value).unwrap_or_else(|| value.to_string()));
+        *slot = Some(decoded(value));
     }
     out
 }
@@ -558,6 +559,19 @@ fn git_write_targets(
             mode: Mode::Soft,
         });
     }
+    // `core.worktree` stored in a config file moves the work tree the same way
+    // (`git -C R config core.worktree C`, then a plain `git rm -f` in R).
+    if !explicit_work_tree && sub != "init" && unmodelled::writes_work_tree(sub) {
+        for w in &cfg.core_worktrees {
+            out.push(Target {
+                action: "git core.worktree (stored)".to_string(),
+                value: Some(w.clone()),
+                kind: Kind::Tree,
+                base: Base::Cwd,
+                mode: Mode::Soft,
+            });
+        }
+    }
     // The global twins of the env prefix (`--work-tree=W`, `-c core.worktree=W`)
     // move the tree every subcommand that is not read-only may write
     // (`mv`, `stash`, `am`, `read-tree -u`, `rm -f`, …): the work tree is judged
@@ -574,13 +588,13 @@ fn git_write_targets(
             });
             // The value itself is only known at run time (`$(…)`): the work
             // tree cannot be placed, so what git writes is undetermined — Ask.
-            let plain = first_shell_word(&wt).unwrap_or_else(|| wt.clone());
+            let plain = decoded(&wt);
             if has_unresolvable_expansion(&plain) {
                 out.push(Target::exact("git --work-tree", Some(wt), Kind::Dir));
             }
         }
         for a in git_global_config_assignments(globals) {
-            let a = first_shell_word(a).unwrap_or_else(|| a.to_string());
+            let a = decoded(a);
             if let Some((key, value)) = a.split_once('=') {
                 if key.eq_ignore_ascii_case("core.worktree") {
                     out.push(Target {
@@ -724,7 +738,7 @@ fn git_write_targets(
                     Kind::Dir,
                 )),
                 (Some(src), None) => {
-                    let src = first_shell_word(src).unwrap_or_else(|| (*src).to_string());
+                    let src = decoded(src);
                     let bare = p.has("bare") || p.has("mirror");
                     match clone_derived_name(&src, bare) {
                         Some(name) if !has_unresolvable_expansion(&name) => {
@@ -763,7 +777,7 @@ fn git_write_targets(
                 .next()
                 .and_then(|h| h.value)
                 .or_else(|| p.operands.first().copied())
-                .map(|r| first_shell_word(r).unwrap_or_else(|| r.to_string()));
+                .map(decoded);
             // A configured remote name stands for its URL(s); a word that is not
             // configured may be a local path relative to the cwd (`r.git`); no
             // remote at all pushes to `origin`.
@@ -775,7 +789,7 @@ fn git_write_targets(
                 configured.iter().map(|u| (*u).to_string()).collect()
             };
             for c in candidates {
-                let c = first_shell_word(&c).unwrap_or(c);
+                let c = decoded(&c);
                 let c = c.strip_prefix("file://").unwrap_or(&c).to_string();
                 // A network URL or an scp-like `host:path` is not a local path.
                 if c.is_empty() || c.contains("://") || c.contains(':') {
@@ -919,6 +933,85 @@ fn placed<'a>(ctx: &Ctx<'a>, globals: &[&str]) -> Result<Ctx<'a>, String> {
     }
 }
 
+/// The config files the command reads, read statically — only for a verb that
+/// can be an alias (not a builtin), a push (its remote's URL), or a verb that
+/// writes the work tree (`core.worktree`). Everything else keeps the empty
+/// default: no file is opened for `git status`.
+fn config_for(
+    ctx: &Ctx<'_>,
+    cwd_placed: &Result<Ctx<'_>, String>,
+    env_words: &[&str],
+    env: &GitEnv,
+    globals: &[&str],
+    sub: &str,
+) -> git_config::GitConfig {
+    if !(sub == "push" || !unmodelled::is_builtin(sub) || unmodelled::writes_work_tree(sub)) {
+        return git_config::GitConfig::default();
+    }
+    let cwd = match cwd_placed {
+        Ok(c) => c.raw_base.clone(),
+        Err(_) => ctx.raw_base.clone(),
+    };
+    let git_dir = global_git_dir(globals)
+        .into_iter()
+        .flatten()
+        .next()
+        .or_else(|| env.git_dir.clone())
+        .map(|g| decoded(&g));
+    git_config::read(cwd.as_deref(), git_dir.as_deref(), env_words)
+}
+
+/// What an alias on this command line means for the verdict.
+pub(in crate::detect) enum AliasStep {
+    /// Not an alias (or nothing to resolve): judge the line as written.
+    None,
+    /// The line the alias expands to: globals, verb and arguments, in order.
+    Expanded(Vec<String>),
+    /// The alias runs a shell command (`!…`): git runs it, blastguard bans it.
+    Shell(String),
+    /// What the subcommand is cannot be established; the reason says why.
+    Unsettled(String),
+}
+
+/// Resolve the alias `rest[idx]` names (command line `-c`, repository, user,
+/// system and included config, see [`git_config`]) so that every git arm judges
+/// the verb git runs, not the alias name. `env` are the words before `git`.
+pub(in crate::detect) fn expand_alias(
+    ctx: &Ctx<'_>,
+    env_words: &[&str],
+    rest: &[&str],
+    idx: usize,
+) -> AliasStep {
+    let sub = normalized_command(rest[idx]);
+    if unmodelled::is_builtin(&sub) {
+        return AliasStep::None;
+    }
+    let globals = &rest[..idx];
+    let args = &rest[idx + 1..];
+    let env = git_env(env_words);
+    let cwd_globals = without_work_tree(globals);
+    let cwd_placed = placed(ctx, &cwd_globals);
+    let cfg = config_for(ctx, &cwd_placed, env_words, &env, globals, &sub);
+    match unmodelled::resolve_alias(globals, &sub, args, &cfg.aliases) {
+        Some(unmodelled::Alias::Verb(verb, verb_args)) => {
+            let mut words: Vec<String> = globals.iter().map(|g| (*g).to_string()).collect();
+            words.push(verb);
+            words.extend(verb_args);
+            AliasStep::Expanded(words)
+        }
+        Some(unmodelled::Alias::Shell(value)) => AliasStep::Shell(value),
+        Some(unmodelled::Alias::Unsettled) => AliasStep::Unsettled(format!(
+            "the alias chain behind `git {sub}` does not settle on a command"
+        )),
+        None if !cfg.unreadable.is_empty() => AliasStep::Unsettled(format!(
+            "`git {sub}` is not a git builtin and may be an alias, but the git config it would \
+come from could not be fully read: {}",
+            cfg.unreadable.join("; ")
+        )),
+        None => AliasStep::None,
+    }
+}
+
 /// The verdict for a git subcommand's write targets, `Allow` when it has none.
 /// `env` are the words before the command (`GIT_DIR=D git …`), `globals` the
 /// words before the subcommand (`-C DIR` moves where a relative target is
@@ -930,6 +1023,7 @@ pub(in crate::detect) fn git_write_target_verdict(
     sub: &str,
     args: &[&str],
 ) -> Decision {
+    let env_words = env;
     let env = git_env(env);
     let global_work_tree = globals
         .iter()
@@ -940,25 +1034,11 @@ pub(in crate::detect) fn git_write_target_verdict(
     // what it stands for is not itself a known verb (an alias to `log` is `log`).
     let cwd_globals = without_work_tree(globals);
     let cwd_placed = placed(ctx, &cwd_globals);
-    // Aliases and remote URLs stored in the repository / user config are not on
-    // the command line; read them statically, only for a verb that can be an
-    // alias or a push.
-    let cfg = if sub == "push" || !unmodelled::is_builtin(sub) {
-        let cwd = match &cwd_placed {
-            Ok(c) => c.raw_base.clone(),
-            Err(_) => ctx.raw_base.clone(),
-        };
-        let git_dir = global_git_dir(globals)
-            .into_iter()
-            .flatten()
-            .next()
-            .or_else(|| env.git_dir.clone())
-            .map(|g| first_shell_word(&g).unwrap_or(g));
-        git_config::read(cwd.as_deref(), git_dir.as_deref())
-    } else {
-        git_config::GitConfig::default()
+    let cfg = config_for(ctx, &cwd_placed, env_words, &env, globals, sub);
+    let alias = match unmodelled::resolve_alias(globals, sub, args, &cfg.aliases) {
+        Some(unmodelled::Alias::Verb(verb, verb_args)) => Some((verb, verb_args)),
+        _ => None,
     };
-    let alias = unmodelled::resolve_alias(globals, sub, args, &cfg.aliases);
     let name_is_unknown_verb = alias
         .as_ref()
         .is_none_or(|(verb, _)| !unmodelled::is_ordinary(verb));
@@ -1010,7 +1090,7 @@ pub(in crate::detect) fn git_write_target_verdict(
 refuses to guess"
             ));
         };
-        let path = first_shell_word(&raw).unwrap_or_else(|| raw.clone());
+        let path = decoded(&raw);
         if path.is_empty() || has_unresolvable_expansion(&path) {
             if mode != Mode::Exact {
                 continue;
@@ -1121,7 +1201,7 @@ pub(super) fn analyze_create(cmd: &str, rest: &[&str], ctx: &Ctx<'_>) -> Decisio
     }
     let action = format!("{cmd} target");
     for op in operands {
-        let op = first_shell_word(op).unwrap_or_else(|| op.to_string());
+        let op = decoded(op);
         let hit = if no_deref {
             protected_path_lexical_block(ctx, &action, &op)
                 .or_else(|| system_path_block(&action, &op, ctx))

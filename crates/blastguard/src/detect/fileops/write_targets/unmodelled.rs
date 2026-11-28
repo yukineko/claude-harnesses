@@ -396,15 +396,27 @@ pub(super) fn writes_cwd(sub: &str) -> bool {
 /// Longest alias chain followed (git itself stops at a loop).
 const MAX_ALIAS_DEPTH: usize = 8;
 
-/// The subcommand and arguments an alias set by `-c alias.NAME=VALUE` stands
-/// for, or `None` when `sub` is not such an alias. A `!` alias runs a shell
-/// command and is refused by the exec ban before this is reached.
-pub(super) fn resolve_alias(
+/// What an alias name stands for.
+#[derive(Debug, PartialEq)]
+pub(in crate::detect) enum Alias {
+    /// The subcommand and arguments the alias expands to.
+    Verb(String, Vec<String>),
+    /// A `!` alias: git runs the rest as a shell command.
+    Shell(String),
+    /// The chain is longer than [`MAX_ALIAS_DEPTH`] (a loop): not established.
+    Unsettled,
+}
+
+/// The subcommand and arguments an alias (stored in a config file, or set by
+/// `-c alias.NAME=VALUE`) stands for, or `None` when `sub` is not an alias. A
+/// `-c` `!` alias is refused by the exec ban before this is reached; a STORED
+/// `!` alias is reported as [`Alias::Shell`] for the caller to refuse.
+pub(in crate::detect) fn resolve_alias(
     globals: &[&str],
     sub: &str,
     args: &[&str],
     stored: &[(String, String)],
-) -> Option<(String, Vec<String>)> {
+) -> Option<Alias> {
     // Stored (config file) aliases first, command-line `-c` after: the later
     // assignment wins.
     let mut assignments: Vec<(String, String)> = stored.to_vec();
@@ -424,11 +436,13 @@ pub(super) fn resolve_alias(
     let mut cur_sub = sub.to_string();
     let mut cur_args: Vec<String> = args.iter().map(|a| (*a).to_string()).collect();
     let mut resolved = false;
+    let mut settled = false;
     for _ in 0..MAX_ALIAS_DEPTH {
         // git runs a builtin of that name and ignores an alias spelled the
         // same, so a builtin name is never expanded (`-c alias.merge-file=log
         // merge-file …` is `merge-file`).
         if is_builtin(&cur_sub) {
+            settled = true;
             break;
         }
         let Some((_, value)) = assignments
@@ -436,16 +450,18 @@ pub(super) fn resolve_alias(
             .rev()
             .find(|(n, _)| *n == cur_sub.to_ascii_lowercase())
         else {
+            settled = true;
             break;
         };
         if value.trim_start().starts_with('!') {
-            break;
+            return Some(Alias::Shell(value.clone()));
         }
         let words: Vec<String> = quote_aware_words(value)
             .iter()
             .map(|w| first_shell_word(w).unwrap_or_else(|| w.clone()))
             .collect();
         let Some((head, tail)) = words.split_first() else {
+            settled = true;
             break;
         };
         let mut next_args = tail.to_vec();
@@ -454,5 +470,8 @@ pub(super) fn resolve_alias(
         cur_sub = head.clone();
         resolved = true;
     }
-    resolved.then_some((cur_sub, cur_args))
+    if !settled {
+        return Some(Alias::Unsettled);
+    }
+    resolved.then_some(Alias::Verb(cur_sub, cur_args))
 }

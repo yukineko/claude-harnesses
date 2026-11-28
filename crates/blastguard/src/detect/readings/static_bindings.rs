@@ -634,3 +634,117 @@ fn reference_at(chars: &[char], at: usize) -> Option<(String, usize)> {
     }
     Some((name, end - at))
 }
+
+/// The environment names that change which repository / work tree / config git
+/// reads; an `export` of one reaches every later `git` of the line.
+const GIT_ENV_NAMES: &[&str] = &["GIT_DIR", "GIT_WORK_TREE", "HOME", "XDG_CONFIG_HOME"];
+
+/// `cmd` with the git environment an EARLIER statement exported
+/// (`export GIT_WORK_TREE=/etc; git rm -f x`, `GIT_DIR=D; export GIT_DIR`)
+/// written in front of every later segment that runs `git`
+/// (`GIT_WORK_TREE=/etc git rm -f x`), so each rule that already reads the
+/// command-prefix form (`GIT_WORK_TREE=/etc git rm`) judges it (backlog
+/// badf720d: the exported variable was not followed, so the same landing was
+/// Deny with the prefix and Allow with `export`).
+///
+/// The prefix goes FIRST: an assignment the segment makes itself still wins
+/// (the later word), as in the shell. An `unset NAME` drops the name. The
+/// scope is deliberately wide (a pipeline stage, a subshell, a branch of `||`
+/// all count as reached): it can only ADD a judgement. Unchanged when no
+/// export is found, when a segment cannot be mapped back onto the text, or in
+/// a here-document body.
+pub(super) fn inject_exported_git_env(cmd: &str) -> String {
+    if !GIT_ENV_NAMES.iter().any(|n| cmd.contains(n)) || !cmd.contains("git") {
+        return cmd.to_string();
+    }
+    let segs = split_segments_with_separators(cmd);
+    let Some(spans) = segment_spans(cmd, &segs) else {
+        return cmd.to_string();
+    };
+    let (is_body, unclosed_opener) = here_document_layout(&segs);
+    // NAME -> `NAME=value` word, for names exported / for names only assigned.
+    let mut exported: Vec<(String, String)> = Vec::new();
+    let mut assigned: Vec<(String, String)> = Vec::new();
+    let mut out = String::with_capacity(cmd.len());
+    let mut cursor = 0;
+    let mut changed = false;
+    for (idx, (seg, &(start, end))) in segs.iter().zip(spans.iter()).enumerate() {
+        let Some(gap) = cmd.get(cursor..start) else {
+            return cmd.to_string();
+        };
+        out.push_str(gap);
+        cursor = end;
+        if is_body.get(idx).copied().unwrap_or(true) || unclosed_opener.is_some_and(|o| idx >= o) {
+            out.push_str(&seg.text);
+            continue;
+        }
+        let words = quote_aware_words(&seg.text);
+        let watched = |w: &str| -> Option<(String, String)> {
+            let plain = unquote_literal_value(w).unwrap_or_else(|| w.to_string());
+            let (name, _) = plain.split_once('=')?;
+            GIT_ENV_NAMES
+                .contains(&name)
+                .then(|| (name.to_string(), w.to_string()))
+        };
+        let head = words.first().map(|w| normalized_command(w));
+        match head.as_deref() {
+            Some("export") => {
+                for w in words.iter().skip(1) {
+                    if let Some((name, word)) = watched(w) {
+                        exported.retain(|(n, _)| *n != name);
+                        exported.push((name, word));
+                    } else if let Some(bare) = unquote_literal_value(w) {
+                        if let Some(pos) = assigned.iter().position(|(n, _)| *n == bare) {
+                            let (n, word) = assigned[pos].clone();
+                            exported.retain(|(e, _)| *e != n);
+                            exported.push((n, word));
+                        }
+                    }
+                }
+            }
+            Some("unset") => {
+                for w in words.iter().skip(1) {
+                    let name = unquote_literal_value(w).unwrap_or_else(|| w.to_string());
+                    exported.retain(|(n, _)| *n != name);
+                    assigned.retain(|(n, _)| *n != name);
+                }
+            }
+            _ => {
+                if !words.is_empty() && words.iter().all(|w| is_assignment(w)) {
+                    for w in &words {
+                        if let Some((name, word)) = watched(w) {
+                            assigned.retain(|(n, _)| *n != name);
+                            assigned.push((name, word));
+                        }
+                    }
+                }
+            }
+        }
+        let tokens: Vec<&str> = seg.text.split_whitespace().collect();
+        let runs_git = !exported.is_empty()
+            && super::super::words::command_candidates(&tokens)
+                .iter()
+                .any(|&i| {
+                    tokens
+                        .get(i)
+                        .is_some_and(|t| normalized_command(t) == "git")
+                });
+        if runs_git {
+            let lead = seg.text.len() - seg.text.trim_start().len();
+            out.push_str(&seg.text[..lead]);
+            for (_, word) in &exported {
+                out.push_str(word);
+                out.push(' ');
+            }
+            out.push_str(&seg.text[lead..]);
+            changed = true;
+        } else {
+            out.push_str(&seg.text);
+        }
+    }
+    match cmd.get(cursor..) {
+        Some(tail) if changed && tail.chars().all(is_separator_char) => out.push_str(tail),
+        _ => return cmd.to_string(),
+    }
+    out
+}

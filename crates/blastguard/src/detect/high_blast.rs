@@ -106,7 +106,7 @@ pub(super) fn analyze_high_blast_tier(cmd: &str) -> Decision {
 /// `-u`/`--set-upstream` and its operand, a plain remote name, a plain
 /// branch/tag name, and a non-force colon refspec like `HEAD:main` all stay
 /// untouched) — see that helper's doc comment for the exact boundary.
-fn high_blast_git_force_push(rest: &[&str]) -> Option<Decision> {
+pub(super) fn high_blast_git_force_push(rest: &[&str]) -> Option<Decision> {
     let idx = git_subcommand_index(rest)?;
     if normalized_command(rest[idx]) != "push" {
         return None;

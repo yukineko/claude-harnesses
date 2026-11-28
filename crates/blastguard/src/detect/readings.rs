@@ -228,7 +228,11 @@ fn every_reading_on_line(c: &str, scope: &SafeRoots) -> Decision {
     // resolved (`W=/x; sed -i … $W/f` is judged as `sed -i … /x/f`). One
     // resolver, run once, before anything else; see `static_bindings`.
     let resolved = static_bindings::resolve_static_bindings(c);
-    let c: &str = &resolved;
+    // Git environment an earlier statement exported, written in front of the
+    // later `git` commands (`export GIT_WORK_TREE=/etc; git rm` is judged as
+    // `GIT_WORK_TREE=/etc git rm`; backlog badf720d).
+    let injected = static_bindings::inject_exported_git_env(&resolved);
+    let c: &str = &injected;
     let judge = |text: &str| detect_bash_every_reading(text, scope);
     // Stage S5 (user rulings 2026-11-17): every inline Python program is read
     // with a real parser and its effects are judged by this same detector on
@@ -250,13 +254,18 @@ fn every_reading_on_line(c: &str, scope: &SafeRoots) -> Decision {
     if let Some(deny) = acc.record(s5.verdict) {
         return deny;
     }
-    if let Some(deny) = acc.record(super::ast::table_b_verdict(c, scope)) {
+    // The AST layers read one word per target, so a brace list is judged as the
+    // words the shell expands it to (`cp a sub/{x,y}.rs` is `cp a sub/x.rs
+    // sub/y.rs`); an expansion past the bound keeps the line as written (Ask).
+    let braced = super::brace_words::expand_line(c);
+    let ast_text: &str = braced.as_deref().unwrap_or(c);
+    if let Some(deny) = acc.record(super::ast::table_b_verdict(ast_text, scope)) {
         return deny;
     }
     // Backlog 7275b9d9 (user rulings 2026-11-14): the Q3/Q4 deny-target
     // table over the resolved write-target values. Raise-only. An S5 Python
     // effect reaches it through `judge` on its shell spelling.
-    if let Some(deny) = acc.record(super::ast::deny_target_verdict(c, scope)) {
+    if let Some(deny) = acc.record(super::ast::deny_target_verdict(ast_text, scope)) {
         return deny;
     }
     // Backlog 596ef57d: cargo runs a written source / build.rs / config.

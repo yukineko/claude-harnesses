@@ -99899,3 +99899,179 @@ rev = "84f801e2618a95bc22ee4dfdfbb019e0bca3cf89"
 kind = "not-executed"
 executed = false
 note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"
+
+[[task]]
+id = "badf720d"
+title = "blastguard detector: 18 pre-existing write shapes still reach ~/.claude or /etc after 5c848034 (exported GIT_WORK_TREE, stored core.worktree, aliases from XDG/include/includeIf/HOME= config, stored ! aliases, alias to destructive arms, $'..' system dirs Ask not Deny, brace FP)"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "blastguard",
+    "fail-open",
+    "p0",
+]
+touched_files = []
+status = "done"
+notes = "Verifier r3 of 5c848034 (bd1bdd7a9), crates/blastguard/tests/verifier_5c848034_r3_20261129.rs, 18 ignored REDs, all also failing on base 84f801e26. Real writes under fake ~/.claude observed for: export GIT_WORK_TREE (incl. =/etc judged allow), repo-config core.worktree, alias.hh='reset --hard' in ~/.config/git/config / include.path / includeIf / HOME=X, stored '!' alias writing settings.json; stored alias to reset --hard / -c alias.pf='push --force' allow while plain is deny/ask; $'/etc' work-tree, glob /et?/f Ask instead of Deny; FP: cp src/lib.rs sub/{a,b}.rs Ask. Direction: track exported env through the AST; resolve aliases before arm dispatch; read every config source git reads or Ask when an alias name is unresolvable."
+created_at = 1795888611
+updated_at = 1795902396
+weight = 0.0
+issue_number = 2032
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2032"
+issue_closed_at = 1795902399
+rev = 1
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p blastguard --test verifier_5c848034_r3_20261129 -- --ignored"
+rev = "e9385cad07d976a29aa75811ee1eadd7273e68fd"
+observed_at = 1795888611
+detail = """
+exit 101:   = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: `blastguard` (lib) generated 1 warning
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.11s
+     Running tests/verifier_5c848034_r3_20261129.rs (target/debug/deps/verifier_5c848034_r3_20261129-541e77d9a2c3dd53)
+error: test failed, to rerun pass `-p blastguard --test verifier_5c848034_r3_20261129`"""
+
+[task.closure]
+reason = "fixed"
+
+[task.closure.green]
+runner = "cargo-test"
+cmd = "cargo test -p blastguard --test verifier_5c848034_r3_20261129"
+exit = 0
+passed = 132
+rev = "6d015c722ec875b286f4183545240fb4ed8da557"
+observed_at = 1795902391
+output_digest = "sha256:f11b7c3ef870da0efe27ebdc821a1a59e2072720cdbbebc94497e19984547607"
+excerpt = """
+global_alias_co_b_wt ... ok
+test fp_global_alias_st_repo ... ok
+test fp_global_alias_co_b_repo ... ok
+test fp_global_alias_lg_wt ... ok
+test fp_mv_quoted_wt ... ok
+test fp_global_alias_co_file_wt ... ok
+test fp_plainrepo_checkout_b ... ok
+test fp_global_alias_st_wt ... ok
+test fp_printf_ansi_c_redirect ... ok
+test fp_push_https_remote ... ok
+test fp_push_ssh_remote ... ok
+test fp_repo_checkout_b ... ok
+test fp_repo_c_checkout ... ok
+test fp_push_no_args ... ok
+test fp_push_origin_wt ... ok
+test fp_repo_checkout_subdir ... ok
+test fp_repo_clean_n ... ok
+test fp_push_subdir_origin ... ok
+test fp_repo_reset_mixed ... ok
+test fp_repo_stash ... ok
+test fp_repo_switch_c ... ok
+test fp_tee_quoted_wt ... ok
+test fp_wt_merge ... ok
+test fp_wt_reset_hard ... ok
+test fp_repo_restore ... ok
+test fp_xdg_alias_st_wt ... ok
+test h_alias_chain ... ok
+test h_alias_checkout_f ... ok
+test h_alias_reset_hard_c ... ok
+test h_alias_clean_cd ... ok
+test h_alias_wt_gitdir ... ok
+test h_alias_upper ... ok
+test h_alias_restore ... ok
+test h_alias_stash ... ok
+test h_coi_prefix_c_subdir ... ok
+test h_coi_prefix_subdir ... ok
+test h_cp_ansi_c_dest ... ok
+test h_core_worktree_stored ... ok
+test h_cp_ansi_c_hex_name ... ok
+test h_config_env_alias ... ok
+test h_core_worktree_stored_gitdir ... ok
+test h_cp_ansi_c_name ... ok
+test h_core_worktree_bare_dot ... ok
+test h_cp_backslash_name ... ok
+test h_cp_brace_name ... ok
+test h_env_cmd_wt ... ok
+test h_env_both ... ok
+test h_export_gitdir_cd ... ok
+test h_export_wt_gitdir ... ok
+test h_env_config_count_alias ... ok
+test h_export_wt_plain ... ok
+test h_git_env_wt_ansi_c ... ok
+test h_git_c_ansi_c_crepo ... ok
+test h_git_wt_ansi_c ... ok
+test h_gitdir_c_ansi_c ... ok
+test h_gitdir_c_hooks_checkout_all ... ok
+test h_gitdir_c_home_ancestor ... ok
+test h_gitdir_c_tilde_home ... ok
+test h_gitdir_env_cd_home ... ok
+test h_mv_ansi_c ... ok
+test h_push_relative_subdir ... ok
+test h_stored_alias_wt_rm ... ok
+test h_stored_bang_alias ... ok
+test h_push_stored_relative_subdir ... ok
+test h_stored_config_global_env ... ok
+test h_stored_global_alias ... ok
+test h_stored_home_prefix ... ok
+test h_stored_include_alias ... ok
+test h_tee_ansi_c ... ok
+test sys_cp_ansi_c ... ok
+test sys_cp_ansi_c_hex ... ok
+test h_stored_repo_alias ... ok
+test h_stored_includeif_alias ... ok
+test h_stored_xdg_alias ... ok
+test sys_cp_ansi_c_oct ... ok
+test sys_cp_backslash_mid ... ok
+test sys_cp_bin_backslash ... ok
+test sys_cp_backslash_slash ... ok
+test sys_cp_brace_inner ... ok
+test sys_cp_dot_seg ... ok
+test sys_cp_brace_list ... ok
+test sys_cp_double_slash ... ok
+test sys_cp_glob_dir_class ... ok
+test sys_cp_glob_dir_q ... ok
+test sys_cp_home_dotdot_tilde ... ok
+test sys_cp_home_dotdot ... ok
+test sys_cp_private_etc ... ok
+test sys_cp_library_daemons ... ok
+test sys_cp_system_lib ... ok
+test sys_cp_tmp_dotdot ... ok
+test sys_cp_symlink_to_etc ... ok
+test sys_git_alias_init ... ok
+test sys_git_alias_wt_add ... ok
+test sys_git_alias_rm_wt_etc ... ok
+test sys_git_c_gitdir_ansi_c ... ok
+test sys_git_c_gitdir_checkout ... ok
+test sys_git_cd_gitdir_checkout ... ok
+test sys_git_env_wt_ansi_c ... ok
+test sys_git_export_wt ... ok
+test sys_git_global_alias_init ... ok
+test sys_git_wt_ansi_c ... ok
+test sys_git_wt_backslash ... ok
+test sys_install_ansi_c ... ok
+test sys_git_wt_home_dotdot ... ok
+test sys_git_wt_spaced_quoted ... ok
+test sys_tee_ansi_c ... ok
+test sys_git_xdg_alias_init ... ok
+test sys_tee_backslash ... ok
+
+test result: ok. 132 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 4.52s
+
+warning: function `strip_redirect_words` is never used
+  --> crates/blastguard/src/detect/redirect/words.rs:41:4
+   |
+41 | fn strip_redirect_words<'a>(rest: &[&'a str]) -> Vec<&'a str> {
+   |    ^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: `blastguard` (lib) generated 1 warning
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.09s
+     Running tests/verifier_5c848034_r3_20261129.rs (target/debug/deps/verifier_5c848034_r3_20261129-9cdf83ea356bc19a)
+"""
+
+[task.closure.red]
+rev = "4e4b776db4c0e3483423a5eb83ec8143cacac82c"
+kind = "not-executed"
+executed = false
+note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"

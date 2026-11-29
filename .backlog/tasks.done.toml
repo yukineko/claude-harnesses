@@ -102184,3 +102184,75 @@ rev = "4ee79bae99542f7153cbf0d57a418fe9ff787ec8"
 kind = "not-executed"
 executed = false
 note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"
+
+[[task]]
+id = "2dc3f5cf"
+title = "blastguard FP: heredoc_script_fp_cases_stay_allow fails on main (python heredoc fp_makedirs / fp_os_rename_repo / fp_shutil_move_repo now ask/deny)"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "blastguard",
+    "false-positive",
+    "p2",
+]
+touched_files = []
+status = "done"
+notes = """
+Observed 2026-11-27 at main 30937b7ef by flow session eaa077f4: cargo test -p blastguard --test heredoc_script_failopen_red_20261108 heredoc_script_fp_cases_stay_allow -> FAILED (panicked at heredoc_script_failopen_red_20261108.rs:713:5). Reported by the cfa4e0f2 worker: python-heredoc FP cases fp_makedirs, fp_os_rename_repo, fp_shutil_move_repo show main=ask/deny sub=deny. Readings: (a) regression in python heredoc S5/effect rules; (b) the test's expectations are stale against a later ruling. Not investigated.
+needs user ruling. Regression commit 90bebb79e (S4 standalone Table B.5 layer, rulings 20/22-24, blastguard 0.2.716): test wrap() joins heredoc write and python3 x.py with a newline, which ruling 20 ('a body written by the same line and run joined by && only is judged as the program') and 'B.5 wins' make Undetermined (main Ask/sub Deny). 29 cases main=ask (reason verified for fp_makedirs: Table B.5 Undetermined); 4 cases main=deny (fp_pathlib, fp_shutil_copy_repo, fp_os_rename_repo, fp_shutil_move_repo) reason NOT verified. Options: (a) re-anchor the FP list to 'not Deny in main' / Ask; (b) new ruling to Allow newline-joined same-command repo scripts; (c) keep failing until the quarantine plugin / S5 returns them to Allow. Unhedged assert vs ruling -> judgment Ask, skipped by flow."""
+created_at = 1795787867
+updated_at = 1795981846
+weight = 0.0
+issue_number = 1994
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/1994"
+issue_closed_at = 1795981849
+rev = 3
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p blastguard --test heredoc_script_failopen_red_20261108 heredoc_script_fp_cases_stay_allow"
+rev = "639c18133253f0991eedcef74044f5550b778028"
+observed_at = 1795787867
+detail = """
+exit 101: ompiling blastguard v0.2.951 (/Users/yuki/src/.harness-worktrees/session-eaa077f4/crates/blastguard)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.55s
+     Running tests/heredoc_script_failopen_red_20261108.rs (target/debug/deps/heredoc_script_failopen_red_20261108-609b142a267ca92c)
+error: test failed, to rerun pass `-p blastguard --test heredoc_script_failopen_red_20261108`"""
+
+[task.closure]
+reason = "fixed"
+
+[task.closure.green]
+runner = "cargo-test"
+cmd = "cargo test -p blastguard --test heredoc_script_failopen_red_20261108 heredoc_script_fp_cases_stay_allow"
+exit = 0
+passed = 1
+rev = "cfe063af99e0c2dabacac5656e49f20f9ff00861"
+observed_at = 1795981828
+output_digest = "sha256:f3da7fbb3cf83fcea41f61fbe9346abc78cf0209bab0815047cd9aacf4c29948"
+excerpt = """
+
+running 1 test
+test heredoc_script_fp_cases_stay_allow ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 3 filtered out; finished in 7.92s
+
+   Compiling blastguard v0.2.1106 (/Users/yuki/src/.harness-worktrees/session-52cf136f/crates/blastguard)
+warning: function `strip_redirect_words` is never used
+  --> crates/blastguard/src/detect/redirect/words.rs:41:4
+   |
+41 | fn strip_redirect_words<'a>(rest: &[&'a str]) -> Vec<&'a str> {
+   |    ^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: `blastguard` (lib) generated 1 warning
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 9.08s
+     Running tests/heredoc_script_failopen_red_20261108.rs (target/debug/deps/heredoc_script_failopen_red_20261108-d2fa26e51d6a3402)
+"""
+
+[task.closure.red]
+rev = "445511fc1f83a8f3b613c57bda048000c222aa5d"
+kind = "not-executed"
+executed = false
+note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"

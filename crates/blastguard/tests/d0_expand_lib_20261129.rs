@@ -1043,7 +1043,12 @@ fn fo3_shadowed_builtin_keeps_its_checks_err() {
             fails.push(format!("[{name}] {src:?} must be Err, got {got:?}"));
         }
     }
-    assert!(fails.is_empty(), "{} failing:\n{}", fails.len(), fails.join("\n"));
+    assert!(
+        fails.is_empty(),
+        "{} failing:\n{}",
+        fails.len(),
+        fails.join("\n")
+    );
 }
 
 /// Round-3 FO-1 remainder: after eval / source / `.` (except the r21 cargo-env exception) /
@@ -1082,6 +1087,57 @@ fn round3_rows() -> Vec<Row> {
 #[test]
 fn round3_shadow_rows() {
     run(round3_rows());
+}
+
+/// Round-4 (leader ruling 2026-11-29): invert the taint. ANY cause that makes the state opaque
+/// other than defining a function in the line text (function call, eval, source, trap, enable,
+/// anything through make_opaque) also sets "builtins may be shadowed". Only the r21
+/// `. "$HOME/.cargo/env"` is exempt. After such a cause, a later cd's cwd is not Known.
+fn round4_rows() -> Vec<Row> {
+    vec![
+        row(
+            "q01_fn_calls_eval_defines_cd",
+            r#"g(){ eval "$1"; }; g 'cd(){ :; }'; cd /tmp/x && rm a"#,
+            "rm",
+            vec![i(&[K("a")]).cwd(NotKnown)],
+        ),
+        row(
+            "q02_any_function_call",
+            "g(){ :; }; g; cd /tmp/x && rm a",
+            "rm",
+            vec![i(&[K("a")]).cwd(NotKnown)],
+        ),
+        row(
+            "q03_enable_n_cd",
+            "enable -n cd; cd /tmp/x && rm a",
+            "rm",
+            vec![i(&[K("a")]).cwd(NotKnown)],
+        ),
+        row(
+            "q04_trap_defines_cd",
+            "trap 'cd(){ :; }' DEBUG; cd /tmp/x && rm a",
+            "rm",
+            vec![i(&[K("a")]).cwd(NotKnown)],
+        ),
+        // controls: stay Known
+        row(
+            "q05_control_echo_then_cd",
+            "echo hi; cd /tmp/x && rm a",
+            "rm",
+            vec![i(&[K("a")]).cwd(K("/tmp/x"))],
+        ),
+        row(
+            "q06_control_fn_definition_only",
+            "f(){ :; }; cd /tmp/x && rm a",
+            "rm",
+            vec![i(&[K("a")]).cwd(K("/tmp/x"))],
+        ),
+    ]
+}
+
+#[test]
+fn round4_taint_inversion_rows() {
+    run(round4_rows());
 }
 
 #[test]
@@ -1144,6 +1200,7 @@ fn table_has_at_least_40_unique_rows() {
         redirect_rows(),
         round2_rows(),
         round3_rows(),
+        round4_rows(),
     ]
     .into_iter()
     .flatten()

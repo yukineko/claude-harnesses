@@ -250,14 +250,17 @@ tags = [
     "p1",
 ]
 touched_files = []
-status = "pending"
-notes = "Found by the opus verifier of 687ece3c (2026-11-28). After fill3700 padding, the tails cd / && rm -rf etc, D=etc; rm -rf /$D and rm -rf / are main=Ask, sub=Deny under 5 wrappers; base 0.2.974 is the same, so this is a pre-existing gap. The 687ece3c fix attempt (branch fp-687ece3c, 1e0bef688) is NOT merged: it turned base Deny into Ask after python3 -c fan-out padding x2 for 9 shapes (guarded by python_padding_then_unspelled_system_harm_is_deny, which passes on main), d4 entries grew 10-17x, and 12 single commands took over 10s (max 33.7s). The fix must resolve system-harm tails structurally, not by the SYSTEM_PREFIXES text prefilter (may_name_system_path)."
+status = "failed"
+notes = """
+Found by the opus verifier of 687ece3c (2026-11-28). After fill3700 padding, the tails cd / && rm -rf etc, D=etc; rm -rf /$D and rm -rf / are main=Ask, sub=Deny under 5 wrappers; base 0.2.974 is the same, so this is a pre-existing gap. The 687ece3c fix attempt (branch fp-687ece3c, 1e0bef688) is NOT merged: it turned base Deny into Ask after python3 -c fan-out padding x2 for 9 shapes (guarded by python_padding_then_unspelled_system_harm_is_deny, which passes on main), d4 entries grew 10-17x, and 12 single commands took over 10s (max 33.7s). The fix must resolve system-harm tails structurally, not by the SYSTEM_PREFIXES text prefilter (may_name_system_path).
+run-20261130-020015-24246 C (a5f4c9c39): opus verifier FAIL - widens the text prefilter (DELETE_WORDS in budget.rs) that the item notes forbid; needs structural fix; budget.rs docstrings 140-141/197-198 stale. Branch kept unmerged."""
 created_at = 1795806312
-updated_at = 1795806312
+updated_at = 1795974127
+defer_until = 1796146927
 weight = 0.0
 issue_number = 2007
 issue_url = "https://github.com/yukineko/claude-harnesses/issues/2007"
-rev = 0
+rev = 1
 
 [task.repro]
 outcome = "reproduced"
@@ -281,14 +284,17 @@ tags = [
     "p1",
 ]
 touched_files = []
-status = "pending"
-notes = "Observed 2026-11-28, reason: git apply/am reads its patch through `<` (not a here-document): the patch cannot be read here. RED on main b19e77851: main ask / subagent deny; single-line message with same words = allow. Cause candidate: src/detect/git_apply_patch.rs read_patch_readers splits the command per physical line, so a message line inside a double-quoted -m arg becomes its own segment. Test crates/blastguard/tests/backlog_20261128_text_as_code_fp.rs (f3_*)."
+status = "failed"
+notes = '''
+Observed 2026-11-28, reason: git apply/am reads its patch through `<` (not a here-document): the patch cannot be read here. RED on main b19e77851: main ask / subagent deny; single-line message with same words = allow. Cause candidate: src/detect/git_apply_patch.rs read_patch_readers splits the command per physical line, so a message line inside a double-quoted -m arg becomes its own segment. Test crates/blastguard/tests/backlog_20261128_text_as_code_fp.rs (f3_*).
+run-20261130-020015-24246 D (ec29cd72d): opus verifier FAIL - lines_wholly_inside_quotes is a hand-written quote-toggle heuristic, contradicting the real-parser ruling; three shapes (# don't, $'a\'b', "$(echo "'")" before git apply < patch) unmeasured. Branch kept unmerged.'''
 created_at = 1795842446
-updated_at = 1795971753
+updated_at = 1795974128
+defer_until = 1796146928
 weight = 0.0
 issue_number = 2022
 issue_url = "https://github.com/yukineko/claude-harnesses/issues/2022"
-rev = 1
+rev = 2
 
 [task.repro]
 outcome = "reproduced"
@@ -314,14 +320,17 @@ tags = [
     "p1",
 ]
 touched_files = []
-status = "pending"
-notes = "Observed 2026-11-28 subagent Deny (reason quoted in the test file). RED on main b19e77851: main deny / subagent deny; same body with no tail = allow. Test crates/blastguard/tests/backlog_20261128_text_as_code_fp.rs (f2_*). Ruling: heredoc body judged by target language; .rs body is data unless run."
+status = "failed"
+notes = """
+Observed 2026-11-28 subagent Deny (reason quoted in the test file). RED on main b19e77851: main deny / subagent deny; same body with no tail = allow. Test crates/blastguard/tests/backlog_20261128_text_as_code_fp.rs (f2_*). Ruling: heredoc body judged by target language; .rs body is data unless run.
+run-20261130-020015-24246 D (ec29cd72d): E behaviour passed opus verifier, but it is squashed into the same commit as the failed D and cannot be merged alone; heredoc_data.rs module doc lacks the rustfmt exception. Redo E standalone."""
 created_at = 1795843300
-updated_at = 1795843300
+updated_at = 1795974128
+defer_until = 1796146928
 weight = 0.0
 issue_number = 2024
 issue_url = "https://github.com/yukineko/claude-harnesses/issues/2024"
-rev = 0
+rev = 1
 
 [task.repro]
 outcome = "reproduced"
@@ -551,14 +560,17 @@ tags = [
     "p0",
 ]
 touched_files = []
-status = "pending"
-notes = "Verifier r2 of badf720d (1f7176bd6), crates/blastguard/tests/verifier_badf720d_r2_20261129.rs, 24 ignored REDs, all also failing on base 4e4b776db. 18 had real writes under fake ~/.claude with allow. System harm not Deny: git --work-tree /tmp --work-tree /etc rm allow; export GIT_WORK_TREE=/etc + find -exec git rm allow; eval export / echo|bash Ask; rm -f ~/.cl?ude/settings.json Ask. FP: echo x | tee sub/o?t.log Deny in own worktree. Residual from r1 fix: readonly/eval/source export, includeIf conditions, same-line --unset."
+status = "failed"
+notes = """
+Verifier r2 of badf720d (1f7176bd6), crates/blastguard/tests/verifier_badf720d_r2_20261129.rs, 24 ignored REDs, all also failing on base 4e4b776db. 18 had real writes under fake ~/.claude with allow. System harm not Deny: git --work-tree /tmp --work-tree /etc rm allow; export GIT_WORK_TREE=/etc + find -exec git rm allow; eval export / echo|bash Ask; rm -f ~/.cl?ude/settings.json Ask. FP: echo x | tee sub/o?t.log Deny in own worktree. Residual from r1 fix: readonly/eval/source export, includeIf conditions, same-line --unset.
+run-20261130-020015-24246 A (77f0a8b3d): opus verifier FAIL - normalize_work_tree_options may drop real --work-tree=/etc when a later --work-tree word appears (suspected fail-open), new FP on git config core.worktree reads, env line ignores quotes, ENV_NAMES only GIT_WORK_TREE/GIT_DIR, partly per-shape code vs D-1 rules-only ruling, stale git_line_words.rs docstring. Branch kept unmerged."""
 created_at = 1795902261
-updated_at = 1795902261
+updated_at = 1795974127
+defer_until = 1796146927
 weight = 0.0
 issue_number = 2033
 issue_url = "https://github.com/yukineko/claude-harnesses/issues/2033"
-rev = 0
+rev = 1
 
 [task.repro]
 outcome = "reproduced"

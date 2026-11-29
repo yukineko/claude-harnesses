@@ -102401,3 +102401,74 @@ rev = "445511fc1f83a8f3b613c57bda048000c222aa5d"
 kind = "not-executed"
 executed = false
 note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"
+
+[[task]]
+id = "df96786a"
+title = "blastguard: detect/ の既存コードを data rule table へ移す（棚卸しから。FP 修正 dd9d3e31 の is_empty_ack_pager_assignment が最初の 1 件、48bf8ea5 はこの table 設計待ち）"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "blastguard",
+    "false-positive",
+    "rules-as-data",
+    "p1",
+]
+touched_files = []
+status = "done"
+notes = ""
+created_at = 1795983214
+updated_at = 1795984683
+weight = 0.0
+rev = 1
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p blastguard --test rules_table_migration_red_20261130"
+rev = "da9a8c79f5dbfe82b61c0f66922f5b1f37dcb30d"
+observed_at = 1795983214
+detail = """
+exit 101: n(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: `blastguard` (lib) generated 1 warning
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 29.43s
+     Running tests/rules_table_migration_red_20261130.rs (target/debug/deps/rules_table_migration_red_20261130-6d4b2b7475741235)
+error: test failed, to rerun pass `-p blastguard --test rules_table_migration_red_20261130`"""
+
+[task.closure]
+reason = "fixed"
+
+[task.closure.green]
+runner = "cargo-test"
+cmd = "cargo test -p blastguard --test rules_table_migration_red_20261130"
+exit = 0
+passed = 3
+rev = "9158ca9d32e5d66c647392cb5813c9a716adf089"
+observed_at = 1795984682
+output_digest = "sha256:7e89f161e0ebec6b950e85f89d6dec56b74a777f201216725f03d24f28ff0f58"
+excerpt = """
+
+running 3 tests
+test exemption_is_a_table_row_naming_ack_pager ... ok
+test shape_function_is_gone ... ok
+test behaviour_empty_ack_pager_is_allow_nonempty_is_not ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.51s
+
+warning: function `strip_redirect_words` is never used
+  --> crates/blastguard/src/detect/redirect/words.rs:41:4
+   |
+41 | fn strip_redirect_words<'a>(rest: &[&'a str]) -> Vec<&'a str> {
+   |    ^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: `blastguard` (lib) generated 1 warning
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.09s
+     Running tests/rules_table_migration_red_20261130.rs (target/debug/deps/rules_table_migration_red_20261130-ecd48a445fd66537)
+"""
+
+[task.closure.red]
+rev = "da9a8c79f5dbfe82b61c0f66922f5b1f37dcb30d"
+kind = "not-executed"
+executed = false
+note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"

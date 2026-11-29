@@ -343,33 +343,3 @@ warning: `blastguard` (lib) generated 1 warning
     Finished `test` profile [unoptimized + debuginfo] target(s) in 0.10s
      Running tests/verifier_3de4729f_r4_20261128.rs (target/debug/deps/verifier_3de4729f_r4_20261128-1e0f950ddfe5d99f)
 error: test failed, to rerun pass `-p blastguard --test verifier_3de4729f_r4_20261128`"""
-
-[[task]]
-id = "9085b00c"
-title = "donegate FP: glob cd before read-only commands counted as undeterminable write"
-project = "/Users/yuki/src/harness"
-project_unresolved = false
-tags = [
-    "false-positive",
-    "p1",
-]
-touched_files = []
-status = "pending"
-notes = ""
-created_at = 1795974834
-updated_at = 1795974834
-weight = 0.0
-issue_number = 2038
-issue_url = "https://github.com/yukineko/claude-harnesses/issues/2038"
-rev = 0
-
-[task.repro]
-outcome = "reproduced"
-cmd = "cargo test --release -p donegate --test backlog_20261130_glob_cd_readonly_not_undetermined -- --ignored"
-rev = "34169da053edbb9369f56f1ebccda671b9dc0b61"
-observed_at = 1795974834
-detail = """
-exit 101: ers/yuki/src/.harness-worktrees/red-donegate-globcd/crates/donegate)
-    Finished `release` profile [optimized] target(s) in 24.99s
-     Running tests/backlog_20261130_glob_cd_readonly_not_undetermined.rs (target/release/deps/backlog_20261130_glob_cd_readonly_not_undetermined-1be292758285ed3d)
-error: test failed, to rerun pass `-p donegate --test backlog_20261130_glob_cd_readonly_not_undetermined`"""

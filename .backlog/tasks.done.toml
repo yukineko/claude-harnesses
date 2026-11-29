@@ -101500,3 +101500,63 @@ rev = "70ae4e1c89d4d8328cf4846e7437cd83ff316164"
 kind = "not-executed"
 executed = false
 note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"
+
+[[task]]
+id = "9085b00c"
+title = "donegate FP: glob cd before read-only commands counted as undeterminable write"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "false-positive",
+    "p1",
+]
+touched_files = []
+status = "done"
+notes = ""
+created_at = 1795974834
+updated_at = 1795976083
+weight = 0.0
+issue_number = 2038
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2038"
+issue_closed_at = 1795976086
+rev = 1
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test --release -p donegate --test backlog_20261130_glob_cd_readonly_not_undetermined -- --ignored"
+rev = "34169da053edbb9369f56f1ebccda671b9dc0b61"
+observed_at = 1795974834
+detail = """
+exit 101: ers/yuki/src/.harness-worktrees/red-donegate-globcd/crates/donegate)
+    Finished `release` profile [optimized] target(s) in 24.99s
+     Running tests/backlog_20261130_glob_cd_readonly_not_undetermined.rs (target/release/deps/backlog_20261130_glob_cd_readonly_not_undetermined-1be292758285ed3d)
+error: test failed, to rerun pass `-p donegate --test backlog_20261130_glob_cd_readonly_not_undetermined`"""
+
+[task.closure]
+reason = "fixed"
+
+[task.closure.green]
+runner = "cargo-test"
+cmd = "cargo test --release -p donegate --test backlog_20261130_glob_cd_readonly_not_undetermined"
+exit = 0
+passed = 2
+rev = "e2f7dd44ba80c2ed25f1d0f5bf534b8404e06a9b"
+observed_at = 1795976083
+output_digest = "sha256:3d02b006e1399903519d4b3778faa61bbb7e96fa4aee1b534da93cfe5597b9f8"
+excerpt = """
+
+running 2 tests
+test glob_cd_followed_by_real_write_stays_undetermined ... ok
+test glob_cd_followed_by_read_only_grep_is_not_undetermined ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+    Finished `release` profile [optimized] target(s) in 0.06s
+     Running tests/backlog_20261130_glob_cd_readonly_not_undetermined.rs (target/release/deps/backlog_20261130_glob_cd_readonly_not_undetermined-2233cce8df745d0b)
+"""
+
+[task.closure.red]
+rev = "ed9ba1828a25c24d985a94fc60fbfe4029a94eb3"
+kind = "not-executed"
+executed = false
+note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"

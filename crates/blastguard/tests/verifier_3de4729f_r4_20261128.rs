@@ -307,13 +307,9 @@ fn fp_subst_quoted_paren_is_allow() {
 /// Pre-existing FPs met on the way, NOT from this branch: Ask at base AND
 /// 6fdb22556 with "… may create or rename an entry on this path and is not
 /// modelled …" (measured 2026-11-28). No relinking command is on the line.
-const FP_PREEXISTING_UNMODELLED: &[&str] = &[
-    "echo $(( $(wc -l < in.json) + 1 )) > n",
-    "echo ${arr[(r)x]} > f",
-];
+const FP_PREEXISTING_UNMODELLED: &[&str] = &["echo $(( $(wc -l < in.json) + 1 )) > n"];
 
 #[test]
-#[ignore = "RED(8b3902f7): FP (pre-existing, Ask at base and 6fdb22556) — arithmetic / subscript-flag word read as an unmodelled relinker"]
 fn fp_preexisting_unmodelled_is_allow() {
     let fx = fixture("fp-pre");
     expect(
@@ -321,6 +317,19 @@ fn fp_preexisting_unmodelled_is_allow() {
         &owned(FP_PREEXISTING_UNMODELLED),
         &["allow"],
         "no relinking command on the line",
+    );
+}
+
+/// re-anchored 2026-11-30: zsh-only syntax is range-Deny
+/// (`${arr[(r)x]}` is a zsh subscript flag; backlog 8b3902f7).
+#[test]
+fn zsh_subscript_flags_stay_not_allow() {
+    let fx = fixture("zsh-subscript");
+    expect(
+        &fx,
+        &owned(&["echo ${arr[(r)x]} > f"]),
+        &["ask", "deny"],
+        "zsh-only syntax is range-Deny",
     );
 }
 

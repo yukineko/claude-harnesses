@@ -1123,22 +1123,28 @@ fn cdpath_entries(stmts: &[Statement], command: &str) -> Result<Option<Vec<Strin
     let mut entries = Vec::new();
     let mut seen = false;
     for s in stmts {
-        for w in s.stages.iter().flat_map(|st| st.words.iter()) {
-            if let Some(v) = w.strip_prefix("CDPATH=") {
+        for st in &s.stages {
+            for w in cdpath_assignment_words(&st.words) {
+                let Some(v) = w.strip_prefix("CDPATH=") else {
+                    // `export CDPATH` re-exports a value this line cannot see.
+                    return Err(
+                        "CDPATH is used in a form that is not a literal assignment".to_string()
+                    );
+                };
                 if !plain_word_loose(v) {
                     return Err("CDPATH is set to a value that is not a literal".to_string());
                 }
                 seen = true;
                 entries.extend(v.split(':').map(str::to_string));
-            } else if w.contains("CDPATH") {
-                return Err("CDPATH is used in a form that is not a literal assignment".to_string());
             }
         }
     }
+    // Text that merely mentions CDPATH (quoted arguments, other commands'
+    // arguments) is not a use: only the assignment words found above are.
     if seen {
         Ok(Some(entries))
     } else {
-        Err("CDPATH is mentioned but not assigned a literal value".to_string())
+        Ok(None)
     }
 }
 
@@ -1363,7 +1369,7 @@ mod cargo_scope;
 mod git_dash_c;
 mod plan;
 use git_dash_c::{git_dash_c_operands, insert_dash_c_dirs};
-use plan::{fenced_paths, logical_join, plan_call};
+use plan::{cdpath_assignment_words, fenced_paths, logical_join, plan_call};
 
 /// The writing statements of one recorded Bash call and the existing paths
 /// they name. `(false, _, _)` = the call is provably read-only. A writing call

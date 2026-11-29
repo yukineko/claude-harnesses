@@ -215,7 +215,13 @@ fn is_flat(cmd: &str, stmts: &[Statement]) -> bool {
         matches!(s.post, Sep::Seq | Sep::And | Sep::End)
             && words().all(|w| !KEYWORDS.contains(&w.as_str()))
             && !(s.opaque && has_dir_token(&cmd[s.start..s.end]))
-            && !(s.stages.len() > 1 && words().any(|w| has_dir_token(w)))
+            // A directory command in a pipeline stage is a stage whose own
+            // command word is one (`x | cd y`); a `cd` word inside another
+            // command's quoted argument (`grep "fn cd(" f | head`) is not.
+            && !(s.stages.len() > 1
+                && s.stages
+                    .iter()
+                    .any(|st| matches!(stage_dir_cmd(st), Ok(Some(_)))))
             && !s.stages.iter().any(|st| stage_dir_cmd(st).is_err())
     })
 }
@@ -350,4 +356,39 @@ pub(super) fn fenced_paths(
         out.insert(if d.is_relative() { d } else { resolve(&d) });
     }
     (out, None)
+}
+
+/// The words of one parsed stage that really set `CDPATH`: a leading
+/// command-word assignment (`CDPATH=a cmd`) or an operand of
+/// `export`/`declare`/`typeset`/`readonly`/`local` (`CDPATH=a`, bare `CDPATH`).
+/// Every other word (arguments of any other command, quoted text) is ignored.
+pub(super) fn cdpath_assignment_words(words: &[String]) -> Vec<&str> {
+    let mut out = Vec::new();
+    let mut i = 0;
+    while let Some(w) = words.get(i) {
+        let is_assignment = w.split_once('=').is_some_and(|(n, _)| {
+            !n.is_empty() && n.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
+        });
+        if is_assignment {
+            if w.starts_with("CDPATH=") {
+                out.push(w.as_str());
+            }
+        } else if !matches!(w.as_str(), "!" | "time") {
+            break;
+        }
+        i += 1;
+    }
+    if let Some(cmd) = words.get(i) {
+        if matches!(
+            cmd.as_str(),
+            "export" | "declare" | "typeset" | "readonly" | "local"
+        ) {
+            for w in &words[i + 1..] {
+                if w == "CDPATH" || w.starts_with("CDPATH=") {
+                    out.push(w.as_str());
+                }
+            }
+        }
+    }
+    out
 }

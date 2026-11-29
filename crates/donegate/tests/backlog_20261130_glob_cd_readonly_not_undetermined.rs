@@ -67,7 +67,7 @@ fn fixture() -> (tempfile::TempDir, PathBuf) {
 }
 
 #[test]
-#[ignore = "RED(PENDING)"]
+#[ignore = "RED(9085b00c)"]
 fn glob_cd_followed_by_read_only_grep_is_not_undetermined() {
     let (tmp, cwd) = fixture();
     let t = transcript(

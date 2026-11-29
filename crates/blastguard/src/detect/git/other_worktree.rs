@@ -13,8 +13,9 @@ pub(super) enum ManagedWt {
     /// caller keeps the exact verdict it had before the 2026-11-07 ruling.
     No,
     /// A linked checkout whose effective work tree is NOT observed to be that
-    /// checkout: `core.worktree` / `core.bare` is set (or could not be read)
-    /// in its config files, so git would discard in another tree (backlog
+    /// checkout: `core.worktree` is set (or its config could not be read, or
+    /// it `include`s another file) in its config files; `core.bare` is not
+    /// read, so git would discard in another tree (backlog
     /// 9c16942b; user ruling 2026-11-30). A working-tree discard is Deny.
     Redirected,
     /// The linked checkout that contains the session cwd
@@ -47,10 +48,12 @@ pub(super) fn managed_discard(
     }
 }
 
-/// The Deny for a discard in a [`ManagedWt::Redirected`] checkout.
+/// The Deny for a discard in a [`ManagedWt::Redirected`] checkout (only
+/// `core.worktree`, an unreadable config or an `include` leads here; see
+/// [`work_tree_redirected`]; `core.bare` is not read).
 pub(super) fn redirected_deny(what: &str) -> Decision {
     Decision::deny(format!(
-        "{what} in a linked worktree whose work tree is redirected (core.worktree / core.bare set, or its config could not be read) would discard in a tree other than the checkout itself."
+        "{what} in a linked worktree whose work tree is redirected (core.worktree set, or its config could not be read) would discard in a tree other than the checkout itself."
     ))
 }
 

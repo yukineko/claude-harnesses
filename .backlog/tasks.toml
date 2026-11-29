@@ -30,35 +30,3 @@ exit 101:  in 0.56s
     Finished `release` profile [optimized] target(s) in 38.23s
      Running tests/backlog_20261128_prebound_round5.rs (target/release/deps/backlog_20261128_prebound_round5-257d8b712704ef8e)
 error: test failed, to rerun pass `-p blastguard --test backlog_20261128_prebound_round5`"""
-
-[[task]]
-id = "df96786a"
-title = "blastguard: detect/ の既存コードを data rule table へ移す（棚卸しから。FP 修正 dd9d3e31 の is_empty_ack_pager_assignment が最初の 1 件、48bf8ea5 はこの table 設計待ち）"
-project = "/Users/yuki/src/harness"
-project_unresolved = false
-tags = [
-    "blastguard",
-    "false-positive",
-    "rules-as-data",
-    "p1",
-]
-touched_files = []
-status = "pending"
-notes = ""
-created_at = 1795983214
-updated_at = 1795983214
-weight = 0.0
-rev = 0
-
-[task.repro]
-outcome = "reproduced"
-cmd = "cargo test -p blastguard --test rules_table_migration_red_20261130"
-rev = "da9a8c79f5dbfe82b61c0f66922f5b1f37dcb30d"
-observed_at = 1795983214
-detail = """
-exit 101: n(dead_code)]` (part of `#[warn(unused)]`) on by default
-
-warning: `blastguard` (lib) generated 1 warning
-    Finished `test` profile [unoptimized + debuginfo] target(s) in 29.43s
-     Running tests/rules_table_migration_red_20261130.rs (target/debug/deps/rules_table_migration_red_20261130-6d4b2b7475741235)
-error: test failed, to rerun pass `-p blastguard --test rules_table_migration_red_20261130`"""

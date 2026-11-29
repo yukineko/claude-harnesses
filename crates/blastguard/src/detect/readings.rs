@@ -11,6 +11,7 @@ use super::{
     detect_bash, Ctx, Decision, SafeRoots, VerdictAcc, ANALYSIS_BUDGET, MAX_ANALYSIS_NODES,
 };
 
+mod git_env_range;
 mod git_line_words;
 mod static_bindings;
 
@@ -229,6 +230,13 @@ fn every_reading_on_line(c: &str, scope: &SafeRoots) -> Decision {
     // resolved (`W=/x; sed -i … $W/f` is judged as `sed -i … /x/f`). One
     // resolver, run once, before anything else; see `static_bindings`.
     let resolved = static_bindings::resolve_static_bindings(c);
+    // Backlog 5ab1661f (ruling 2026-11-30): the git-environment / git-config
+    // range rows. A Deny from them is final; they never lower anything.
+    if let Some(deny) =
+        git_env_range::range_deny(&resolved, scope, &|t| detect_bash_every_reading(t, scope))
+    {
+        return deny;
+    }
     // Git environment an earlier statement exported, written in front of the
     // later `git` commands (`export GIT_WORK_TREE=/etc; git rm` is judged as
     // `GIT_WORK_TREE=/etc git rm`; backlog badf720d).

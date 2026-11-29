@@ -789,7 +789,18 @@ fn class_of(effect: Effect, path: &str, scope: &SafeRoots) -> Result<PathClass, 
     match scope.classify_disposable_value(path) {
         Determination::Known(Placement::Inside { .. }) => return Ok(PathClass::Scratch),
         Determination::Known(_) => {}
-        Determination::Undetermined(u) => return Err(undet(&u)),
+        // No temp / cache root is known for the session (e.g. `TMPDIR`
+        // unset): "is it Scratch" is undetermined, but a path strictly inside
+        // the session's OWN linked checkout is OwnWorktree whatever the
+        // answer — the two classes are the same Allow cell for every caller
+        // (`known_allow`, `tee`), and own-worktree is decided on its own
+        // evidence below. Anything else stays undetermined (5ab1661f).
+        Determination::Undetermined(u) => {
+            if new_layer::own_worktree(path, scope) {
+                return Ok(PathClass::OwnWorktree);
+            }
+            return Err(undet(&u));
+        }
     }
 
     // OwnWorktree / OtherWorktree: an Undetermined is "not that class".

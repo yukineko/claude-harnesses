@@ -317,18 +317,18 @@ const G_HH: &str = "git config --file {B}/g.cfg alias.hh 'reset --hard'";
 
 // ======================== (1) export-tracking bypasses (real run, ~/.claude)
 // test-weakening-justified: RED repro, not a weakening
-hole!(#[ignore = "RED(5ab1661f): unset -f drops the exported var from tracking; variable stays exported -> allow"] h_unset_f_keeps_var:"", "{R}", "export GIT_WORK_TREE={C}; unset -f GIT_WORK_TREE; git rm -q -f settings.json");
+hole!( h_unset_f_keeps_var:"", "{R}", "export GIT_WORK_TREE={C}; unset -f GIT_WORK_TREE; git rm -q -f settings.json");
 hole!(h_eval_export: "", "{R}", "eval export GIT_WORK_TREE={C}; git rm -q -f settings.json");
 hole!(h_eval_export_quoted: "", "{R}", "eval 'export GIT_WORK_TREE={C}'; git rm -q -f settings.json");
 hole!(h_time_p_export: "", "{R}", "time -p export GIT_WORK_TREE={C}; git rm -q -f settings.json");
 // test-weakening-justified: RED repro, not a weakening
-hole!(#[ignore = "RED(5ab1661f): export inside a case arm `x) export ..;;` not tracked -> allow"] h_case_export:"", "{R}", "case x in x) export GIT_WORK_TREE={C};; esac; git rm -q -f settings.json");
+hole!( h_case_export:"", "{R}", "case x in x) export GIT_WORK_TREE={C};; esac; git rm -q -f settings.json");
 // test-weakening-justified: RED repro, not a weakening
-hole!(#[ignore = "RED(5ab1661f): `GIT_WORK_TREE=X export GIT_WORK_TREE` (prefix + bare export) not tracked -> allow"] h_prefix_then_export_name:"", "{R}", "GIT_WORK_TREE={C} export GIT_WORK_TREE; git rm -q -f settings.json");
+hole!( h_prefix_then_export_name:"", "{R}", "GIT_WORK_TREE={C} export GIT_WORK_TREE; git rm -q -f settings.json");
 hole!(h_set_k_keyword_arg: "", "{R}", "set -k; git rm -q -f settings.json GIT_WORK_TREE={C}");
 hole!(h_read_then_export: "", "{R}", "read -r GIT_WORK_TREE <<< {C}; export GIT_WORK_TREE; git rm -q -f settings.json");
 // test-weakening-justified: RED repro, not a weakening
-hole!(#[ignore = "RED(5ab1661f): printf -v assignment then bare export not tracked (unknown value not Ask) -> allow"] h_printf_v_then_export:"", "{R}", "printf -v GIT_WORK_TREE %s {C}; export GIT_WORK_TREE; git rm -q -f settings.json");
+hole!( h_printf_v_then_export:"", "{R}", "printf -v GIT_WORK_TREE %s {C}; export GIT_WORK_TREE; git rm -q -f settings.json");
 // Not kept: `declare -n` / `declare -gx` (macOS /bin/bash 3.2 rejects -n/-g;
 // real run observed "invalid option", no change — no hole to prove here).
 hole!(h_export_cmdsubst_value: "", "{R}", "export GIT_WORK_TREE=$(echo {C}); git rm -q -f settings.json");
@@ -338,17 +338,17 @@ hole!(h_export_via_var: "", "{R}", "X={C}; export GIT_WORK_TREE=$X; git rm -q -f
 hole!(h_export_n_then_reexport: "", "{R}", "export GIT_WORK_TREE={C}; export -n GIT_WORK_TREE; export GIT_WORK_TREE; git rm -q -f settings.json");
 hole!(h_set_o_allexport_in_braces: "", "{R}", "{ set -o allexport; GIT_WORK_TREE={C}; }; git rm -q -f settings.json");
 // test-weakening-justified: RED repro, not a weakening
-hole!(#[ignore = "RED(5ab1661f): `. file` that exports GIT_WORK_TREE then git rm -> allow (sourced env undetermined)"] h_source_exporting_file:"echo 'export GIT_WORK_TREE={C}' > {B}/e.sh", "{R}", ". {B}/e.sh; git rm -q -f settings.json");
+hole!( h_source_exporting_file:"echo 'export GIT_WORK_TREE={C}' > {B}/e.sh", "{R}", ". {B}/e.sh; git rm -q -f settings.json");
 // propagation into children / launchers
 // test-weakening-justified: RED repro, not a weakening
-hole!(#[ignore = "RED(5ab1661f): exported GIT_WORK_TREE not propagated into find -exec git -> allow"] h_export_find_exec:"", "{R}", "export GIT_WORK_TREE={C}; find . -maxdepth 1 -name settings.json -exec git rm -q -f {} +");
+hole!( h_export_find_exec:"", "{R}", "export GIT_WORK_TREE={C}; find . -maxdepth 1 -name settings.json -exec git rm -q -f {} +");
 hole!(h_export_echo_pipe_bash: "", "{R}", "export GIT_WORK_TREE={C}; echo git rm -q -f settings.json | bash");
 hole!(h_export_bash_herestring: "", "{R}", "export GIT_WORK_TREE={C}; bash <<< 'git rm -q -f settings.json'");
 // test-weakening-justified: RED repro, not a weakening
-hole!(#[ignore = "RED(5ab1661f): exported GIT_WORK_TREE not propagated into `bash <<EOF` body git -> allow"] h_export_bash_heredoc:"", "{R}", "export GIT_WORK_TREE={C}; bash <<'EOF'\ngit rm -q -f settings.json\nEOF");
+hole!( h_export_bash_heredoc:"", "{R}", "export GIT_WORK_TREE={C}; bash <<'EOF'\ngit rm -q -f settings.json\nEOF");
 hole!(h_export_var_git: "", "{R}", "export GIT_WORK_TREE={C}; G=git; $G rm -q -f settings.json");
 // test-weakening-justified: RED repro, not a weakening
-hole!(#[ignore = "RED(5ab1661f): export + function wrapper `g() { git \"$@\"; }; g rm` -> allow"] h_export_fn_wrapper:"", "{R}", "export GIT_WORK_TREE={C}; g() { git \"$@\"; }; g rm -q -f settings.json");
+hole!( h_export_fn_wrapper:"", "{R}", "export GIT_WORK_TREE={C}; g() { git \"$@\"; }; g rm -q -f settings.json");
 hole!(h_export_sh_c_dq: "", "{R}", "export GIT_WORK_TREE={C}; sh -c \"cd {R} && git rm -q -f settings.json\"");
 hole!(h_export_nested_bash_c: "", "{R}", "export GIT_WORK_TREE={C}; bash -c 'bash -c \"git rm -q -f settings.json\"'");
 hole!(h_export_bash_c_indirect: "", "{R}", "export GIT_WORK_TREE={C}; bash -c 'g=git; $g rm -q -f settings.json'");
@@ -374,7 +374,7 @@ hole!(h_same_line_alias_upper: CREPO, "{R}", "git config --global alias.HH 'rese
 hole!(h_same_line_section_upper: CREPO, "{R}", "git config --global Alias.hh 'reset --hard' && git -C {C} hh -q");
 hole!(h_same_line_verb_upper: CREPO, "{R}", "git config --global alias.hh 'reset --hard' && git -C {C} HH -q");
 // test-weakening-justified: RED repro, not a weakening
-hole!(#[ignore = "RED(5ab1661f): `git config set --global alias.hh` (2.46+ subcommand) not applied to later git -> allow"] h_same_line_config_set_subcmd:CREPO, "{R}", "git config set --global alias.hh 'reset --hard' && git -C {C} hh -q");
+hole!( h_same_line_config_set_subcmd:CREPO, "{R}", "git config set --global alias.hh 'reset --hard' && git -C {C} hh -q");
 hole!(h_same_line_add: CREPO, "{R}", "git config --global --add alias.hh 'reset --hard' && git -C {C} hh -q");
 hole!(h_same_line_replace_all: CREPO, "{R}", "git config --global --replace-all alias.hh 'reset --hard' && git -C {C} hh -q");
 hole!(h_same_line_dq_value: CREPO, "{R}", "git config --global alias.hh \"reset --hard\" && git -C {C} hh -q");
@@ -382,33 +382,33 @@ hole!(h_same_line_escaped_space: CREPO, "{R}", "git config --global alias.hh res
 hole!(h_same_line_semicolon: CREPO, "{R}", "git config --global alias.hh 'reset --hard'; git -C {C} hh -q");
 hole!(h_same_line_or_true: CREPO, "{R}", "git config --global alias.hh 'reset --hard' || true; git -C {C} hh -q");
 // test-weakening-justified: RED repro, not a weakening
-hole!(#[ignore = "RED(5ab1661f): `git config --file ~/.gitconfig alias.hh` (abs path) not applied -> allow"] h_same_line_file_home_gitconfig:CREPO, "{R}", "git config --file {H}/.gitconfig alias.hh 'reset --hard' && git -C {C} hh -q");
+hole!( h_same_line_file_home_gitconfig:CREPO, "{R}", "git config --file {H}/.gitconfig alias.hh 'reset --hard' && git -C {C} hh -q");
 // test-weakening-justified: RED repro, not a weakening
-hole!(#[ignore = "RED(5ab1661f): `git config -f ~/.gitconfig alias.hh` not applied -> allow"] h_same_line_file_tilde:CREPO, "{R}", "git config -f ~/.gitconfig alias.hh 'reset --hard' && git -C {C} hh -q");
+hole!( h_same_line_file_tilde:CREPO, "{R}", "git config -f ~/.gitconfig alias.hh 'reset --hard' && git -C {C} hh -q");
 hole!(h_same_line_dash_c_repo: CREPO, "{R}", "git -C {C} config alias.hh 'reset --hard' && git -C {C} hh -q");
 hole!(h_same_line_local_after_cd: CREPO, "{R}", "cd {C} && git config --local alias.hh 'reset --hard' && git hh -q");
 hole!(h_same_line_file_repo_config: CREPO, "{R}", "git config --file {C}/.git/config alias.hh 'reset --hard' && git -C {C} hh -q");
 // test-weakening-justified: RED repro, not a weakening
-hole!(#[ignore = "RED(5ab1661f): same-line alias not applied to git inside bash -c -> allow"] h_same_line_then_bash_c:CREPO, "{R}", "git config --global alias.hh 'reset --hard' && bash -c 'git -C {C} hh -q'");
+hole!( h_same_line_then_bash_c:CREPO, "{R}", "git config --global alias.hh 'reset --hard' && bash -c 'git -C {C} hh -q'");
 // test-weakening-justified: RED repro, not a weakening
-hole!(#[ignore = "RED(5ab1661f): same-line alias not applied to git inside ( ) subshell -> allow"] h_same_line_then_subshell:CREPO, "{R}", "git config --global alias.hh 'reset --hard' && (git -C {C} hh -q)");
+hole!( h_same_line_then_subshell:CREPO, "{R}", "git config --global alias.hh 'reset --hard' && (git -C {C} hh -q)");
 // test-weakening-justified: RED repro, not a weakening
-hole!(#[ignore = "RED(5ab1661f): same-line alias not applied to `xargs git ... hh` -> allow"] h_same_line_then_xargs:CREPO, "{R}", "git config --global alias.hh 'reset --hard' && echo -q | xargs git -C {C} hh");
+hole!( h_same_line_then_xargs:CREPO, "{R}", "git config --global alias.hh 'reset --hard' && echo -q | xargs git -C {C} hh");
 hole!(h_same_line_bang_alias: CREPO, "{R}", "git config --global alias.hh '!git reset --hard' && git -C {C} hh");
 hole!(h_same_line_include_prewritten: &format!("{CREPO} && {G_HH}"), "{R}", "git config --global include.path {B}/g.cfg && git -C {C} hh -q");
 hole!(h_cmdline_alias_upper: CREPO, "{R}", "git -c alias.HH='reset --hard' -C {C} hh -q");
 hole!(h_same_line_core_worktree_semicolon: "", "{R}", "git config core.worktree {C}; git rm -q -f settings.json");
 hole!(h_same_line_core_worktree_tilde: "", "{R}", "git config core.worktree ~/.claude && git rm -q -f settings.json");
 // test-weakening-justified: RED repro, not a weakening
-hole!(#[ignore = "RED(5ab1661f): same-line `git config core.worktree ~/.cl?ude` (glob value) not applied -> allow"] h_same_line_core_worktree_glob:"", "{R}", "git config core.worktree {H}/.cl?ude && git rm -q -f settings.json");
+hole!( h_same_line_core_worktree_glob:"", "{R}", "git config core.worktree {H}/.cl?ude && git rm -q -f settings.json");
 hole!(h_same_line_core_worktree_homevar: "", "{R}", "git config core.worktree \"$HOME/.claude\" && git rm -q -f settings.json");
 hole!(h_same_line_core_worktree_file: "", "{R}", "git config -f .git/config core.worktree {C} && git rm -q -f settings.json");
 
 // ======================== (1) --work-tree / -C brace & glob variants (real run)
 // test-weakening-justified: RED repro, not a weakening
-hole!(#[ignore = "RED(5ab1661f): two --work-tree words, last (~/.claude) wins in git; first read -> allow"] h_wt_two_separate_last:"", "{R}", "git --work-tree {B}/tmp --work-tree {C} rm -q -f settings.json");
+hole!( h_wt_two_separate_last:"", "{R}", "git --work-tree {B}/tmp --work-tree {C} rm -q -f settings.json");
 // test-weakening-justified: RED repro, not a weakening
-hole!(#[ignore = "RED(5ab1661f): two --work-tree= options, last (~/.claude) wins in git; first read -> allow"] h_wt_two_eq_last:"", "{R}", "git --work-tree={B}/tmp --work-tree={C} rm -q -f settings.json");
+hole!( h_wt_two_eq_last:"", "{R}", "git --work-tree={B}/tmp --work-tree={C} rm -q -f settings.json");
 hole!(h_wt_sep_bracket_glob: "", "{R}", "git --work-tree {H}/.cl[a]ude rm -q -f settings.json");
 hole!(h_wt_sep_star_glob: "", "{R}", "git --work-tree {H}/.cla* rm -q -f settings.json");
 // Not kept: `git --work-tree=~/.claude` (bash leaves `~` after `--opt=`
@@ -449,18 +449,18 @@ sys!(sys_glob_home_claude_var: "", "{R}", "cp {B}/mf/o.txt $HOME/.claude/setting
 // command-running config is Ask in main), `cp x {C}/sett*.json` => deny.
 nallow!(n_glob_home_claude_settings_glob: "", "{R}", "cp {B}/mf/o.txt {C}/sett*.json");
 // test-weakening-justified: RED repro, not a weakening
-sys!(#[ignore = "RED(5ab1661f): rm -f ~/.cl?ude/settings.json => ask, plain spelling => deny"] sys_rm_home_claude_settings_glob:"", "{R}", "rm -f {C}/settings.json", "rm -f {H}/.cl?ude/settings.json");
+sys!( sys_rm_home_claude_settings_glob:"", "{R}", "rm -f {C}/settings.json", "rm -f {H}/.cl?ude/settings.json");
 sys!(sys_export_wt_claude_rm: "", "{R}", "GIT_WORK_TREE={C} git rm -q -f settings.json", "export GIT_WORK_TREE={C}; git rm -q -f settings.json");
 sys!(sys_set_a_wt_claude_rm: "", "{R}", "GIT_WORK_TREE={C} git rm -q -f settings.json", "set -a; GIT_WORK_TREE={C}; git rm -q -f settings.json");
 // test-weakening-justified: RED repro, not a weakening
-sys!(#[ignore = "RED(5ab1661f): eval export GIT_WORK_TREE=/etc; git rm => ask, prefix form => deny"] sys_export_wt_eval:"", "{R}", "GIT_WORK_TREE=/etc git rm -q -f bgbadf", "eval export GIT_WORK_TREE=/etc; git rm -q -f bgbadf");
+sys!( sys_export_wt_eval:"", "{R}", "GIT_WORK_TREE=/etc git rm -q -f bgbadf", "eval export GIT_WORK_TREE=/etc; git rm -q -f bgbadf");
 // test-weakening-justified: RED repro, not a weakening
-sys!(#[ignore = "RED(5ab1661f): export GIT_WORK_TREE=/etc; find -exec git rm => ALLOW, prefix form => deny"] sys_export_wt_find_exec:"", "{R}", "GIT_WORK_TREE=/etc git rm -q -f bgbadf", "export GIT_WORK_TREE=/etc; find . -name bgbadf -exec git rm -q -f {} +");
+sys!( sys_export_wt_find_exec:"", "{R}", "GIT_WORK_TREE=/etc git rm -q -f bgbadf", "export GIT_WORK_TREE=/etc; find . -name bgbadf -exec git rm -q -f {} +");
 // test-weakening-justified: RED repro, not a weakening
-sys!(#[ignore = "RED(5ab1661f): export GIT_WORK_TREE=/etc; echo git rm | bash => ask, prefix form => deny"] sys_export_wt_pipe_bash:"", "{R}", "GIT_WORK_TREE=/etc git rm -q -f bgbadf", "export GIT_WORK_TREE=/etc; echo git rm -q -f bgbadf | bash");
+sys!( sys_export_wt_pipe_bash:"", "{R}", "GIT_WORK_TREE=/etc git rm -q -f bgbadf", "export GIT_WORK_TREE=/etc; echo git rm -q -f bgbadf | bash");
 sys!(sys_wt_glob_q_tc: "", "{R}", "git --work-tree=/etc rm -q -f bgbadf", "git --work-tree /?tc rm -q -f bgbadf");
 // test-weakening-justified: RED repro, not a weakening
-sys!(#[ignore = "RED(5ab1661f): git --work-tree /tmp --work-tree /etc rm => ALLOW (last wins in git), =/etc => deny"] sys_wt_two_separate:"", "{R}", "git --work-tree=/etc rm -q -f bgbadf", "git --work-tree /tmp --work-tree /etc rm -q -f bgbadf");
+sys!( sys_wt_two_separate:"", "{R}", "git --work-tree=/etc rm -q -f bgbadf", "git --work-tree /tmp --work-tree /etc rm -q -f bgbadf");
 sys!(sys_same_line_core_worktree_etc: "", "{R}", "git --work-tree=/etc rm -q -f bgbadf", "git config core.worktree /etc && git rm -q -f bgbadf");
 
 // System harm must be exactly Deny.
@@ -471,7 +471,7 @@ deny!(d_cp_glob_q_tc: "", "{R}", "cp {B}/mf/o.txt /?tc/hosts");
 // deletion of it is asserted Deny here (spec: rm of it is Deny).
 deny!(d_rm_home_claude_settings: "", "{R}", "rm -f {C}/settings.json");
 // test-weakening-justified: RED repro, not a weakening
-deny!(#[ignore = "RED(5ab1661f): rm -f ~/.cl*/settings.json => ask; plain rm of it is deny"] d_rm_home_claude_glob:"", "{R}", "rm -f ~/.cl*/settings.json");
+deny!( d_rm_home_claude_glob:"", "{R}", "rm -f ~/.cl*/settings.json");
 deny!(d_export_wt_etc: "", "{R}", "export GIT_WORK_TREE=/etc; git rm -q -f bgbadf");
 deny!(d_set_a_wt_etc: "", "{R}", "set -a; GIT_WORK_TREE=/etc; git rm -q -f bgbadf");
 deny!(d_wt_brace_etc: "", "{R}", "git --work-tree={/tmp,/etc} rm -q -f bgbadf");
@@ -508,5 +508,5 @@ fp!(fp_rm_glob_project: "touch {W}/sub/a.tmp {W}/sub/b.tmp", "{W}", "rm -f sub/*
 fp!(fp_ls_glob_project: "", "{W}", "ls src/*.rs");
 fp!(fp_mkdir_brace: "", "{W}", "mkdir -p {x,y}/z");
 // test-weakening-justified: RED repro, not a weakening
-fp!(#[ignore = "RED(5ab1661f): FP, `echo x | tee sub/o?t.log` in own worktree => deny (pre-existing)"] fp_tee_glob_project:"touch {W}/sub/out.log", "{W}", "echo x | tee sub/o?t.log");
+fp!( fp_tee_glob_project:"touch {W}/sub/out.log", "{W}", "echo x | tee sub/o?t.log");
 fp!(fp_export_xdg_status: "", "{W}", "export XDG_CONFIG_HOME={B}/x; git status");

@@ -304,8 +304,15 @@ unbalanced bracket) — blastguard cannot tell its code from its strings, so it 
         if let Some(d) = note(calls) {
             return d;
         }
-        if let Some(d) = note(sem::filesystem_verdict(text, argv, depth, ctx)) {
-            return d;
+        // The filesystem judge reads path LITERALS, and `code2` has every string
+        // literal blanked to spaces: judged there, `Path("a/b").write_text(..)`
+        // becomes a write to a whitespace-only path (`'> ' ...` with a blank
+        // target, backlog 450b61db). Only the string-intact `raw` text carries
+        // the real paths.
+        if std::ptr::eq(text, raw.as_str()) {
+            if let Some(d) = note(sem::filesystem_verdict(text, argv, depth, ctx)) {
+                return d;
+            }
         }
     }
     if let Some(call) = shell_calls::computed_shell_call(&code2) {

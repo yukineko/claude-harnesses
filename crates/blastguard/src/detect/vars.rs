@@ -822,7 +822,7 @@ fn arith_expr_may_assign(cmd: &str, idx: usize, expr: &str) -> bool {
 /// True when segment `seg` (index `idx`) holds an arithmetic context that
 /// is not provably free of assignments: `(( … ))`, `for (( … ))`, `let …`,
 /// `[[ … -eq|-ne|-lt|-le|-gt|-ge … ]]`, or `$(( … ))` anywhere.
-fn segment_arithmetic_may_assign(cmd: &str, idx: usize, seg: &str) -> bool {
+pub(super) fn segment_arithmetic_may_assign(cmd: &str, idx: usize, seg: &str) -> bool {
     let words = quote_aware_words(seg);
     let mut at = 0;
     while words.get(at).is_some_and(|w| {
@@ -1133,18 +1133,31 @@ const BINDER_WORDS: &[&str] = &[
 /// context. Such a body is inert whichever signal runs it.
 fn trap_body_binds_nothing(body: &str) -> bool {
     use super::ast::{analyze, Analysis, Value};
-    if body.contains("((") || body.contains("[[") || body.contains("-v") {
+    if ["((", "[[", "-v", "$[", "${", "`"]
+        .iter()
+        .any(|p| body.contains(p))
+    {
         return false;
     }
     let Analysis::Known(script) = analyze(body) else {
         return false;
     };
-    script.commands.iter().all(|sc| {
+    let parsed_ok = script.commands.iter().all(|sc| {
         sc.assignments.is_empty()
             && sc.argv.first().is_some_and(
                 |w| matches!(&w.value, Value::Literal(h) if !BINDER_WORDS.contains(&h.as_str())),
             )
-    })
+    });
+    // Structural rule (backlog 48bf8ea5): every statement of the body must
+    // ALSO be positively known inert (head in the inert tables; no assignment,
+    // loop, array subscript or hook-binding builtin) — a `for P in …` body or
+    // a bare `P=…` has no entry in `script.commands` that shows the bind.
+    let ctx = super::inert::InertCtx::new(body, false);
+    parsed_ok
+        && split_segments(body)
+            .iter()
+            .enumerate()
+            .all(|(i, s)| ctx.segment_is_inert(body, i, s, false, &[]))
 }
 
 /// An alias body that cannot bind a variable: plain words only (no quote,
@@ -1288,6 +1301,11 @@ fn classify_command(
     if h == "trap" {
         // `trap ACTION SIG…`; a lone operand is a signal to reset; `-l` /
         // `-p` only list.
+        // `trap -- ACTION SIG…`: the `--` ends options and is not the action.
+        let args: &[(String, bool)] = match args.first() {
+            Some((a, true)) if a == "--" => &args[1..],
+            _ => args,
+        };
         let sigs: &[(String, bool)] = match args.first() {
             None => &[],
             Some((a, _)) if args.len() == 1 && !a.starts_with('-') => args,
@@ -1306,10 +1324,12 @@ fn classify_command(
         }
     }
     // Integer attribute: later assignments to these names are arithmetic.
-    if h == "integer"
+    // zsh `float` / `typeset -F|-E` names are numeric too: assigning them
+    // evaluates the value as arithmetic (`Y='P=1'` binds P).
+    if matches!(h, "integer" | "float")
         || (matches!(h, "declare" | "typeset" | "local")
             && args.iter().any(|(s, det)| {
-                *det && s.starts_with('-') && !s.starts_with("--") && s.contains('i')
+                *det && s.starts_with('-') && !s.starts_with("--") && s.contains(['i', 'F', 'E'])
             }))
     {
         for (s, det) in args {
@@ -1749,6 +1769,7 @@ fn resolve_expanded_command_word_with(
                                                                  // lets the closed-here-document case above be believed at all: the reason
                                                                  // to distrust the tail was the body, and the body is now identified.
     let (is_here_doc_body, _) = here_document_layout(&segs);
+    let inert = super::inert::InertCtx::new(cmd, !modes.alias);
     for idx in 0..seg_idx {
         if is_here_doc_body.get(idx).copied().unwrap_or(false) {
             continue;
@@ -1768,8 +1789,25 @@ fn resolve_expanded_command_word_with(
             continue;
         }
         let words = quote_aware_words(&segs[idx].text);
+        let known_value = latest.as_ref().and_then(|(_, v)| unquote_literal_value(v));
         if words.is_empty() || !words.iter().all(|w| is_assignment(w)) {
-            if segment_may_rebind_with(&segs[idx].text, &name, exempt_ok, modes.posix) {
+            // Structural order rule (backlog 48bf8ea5): a statement that is
+            // not POSITIVELY known inert may have rebound the name through
+            // anything (an indirect arithmetic operand, a hook, an array
+            // subscript, ...), so it ends the binding like a named rebind.
+            if segment_may_rebind_with(&segs[idx].text, &name, exempt_ok, modes.posix)
+                || !inert.segment_is_inert(
+                    cmd,
+                    idx,
+                    &segs[idx].text,
+                    true,
+                    &known_value
+                        .as_deref()
+                        .map(|v| (name.as_str(), v))
+                        .into_iter()
+                        .collect::<Vec<_>>(),
+                )
+            {
                 latest_rebind = Some(idx);
             }
             continue;
@@ -1778,6 +1816,12 @@ fn resolve_expanded_command_word_with(
             let Some(eq) = w.find('=') else {
                 continue;
             };
+            // Structural rule (backlog 48bf8ea5): a compound value
+            // (`a=([X]=1)`) or a subscripted target (`a[X]=1`) evaluates its
+            // subscripts as arithmetic, which may bind any name.
+            if w[eq + 1..].starts_with('(') || w[..eq].contains('[') {
+                latest_rebind = Some(idx);
+            }
             if w[..eq] == name {
                 latest = Some((idx, w[eq + 1..].to_string()));
             } else if tied_partner(&name).is_some_and(|p| w[..eq] == *p)

@@ -24,7 +24,9 @@
 //! * Anything that may change variables in a way not modelled — `eval`,
 //!   `source`, `.`, `trap`, `alias`, `shopt`, `builtin`, `command`, an
 //!   undetermined command word, `declare`-family options, `set` with options
-//!   other than the plain ones — makes the state *opaque*: from there on every
+//!   other than the plain ones, any unmodelled builtin not listed inert
+//!   (`repeat`, `float`, `print`, ...), `shift` / `printf` with an operand zsh
+//!   evaluates as arithmetic — makes the state *opaque*: from there on every
 //!   variable, the cwd and stdin are `Undetermined`. Sole exception (user
 //!   ruling 2026-11-18): `. F` where `F`'s value is `<hook HOME>/.cargo/env`
 //!   (rustup's PATH setup), unwrapped and without a prefix assignment, keeps
@@ -585,13 +587,7 @@ struct DeclArg {
     compound: bool,
 }
 const ASSIGNING_BUILTINS: &[&str] = &["read", "mapfile", "readarray", "getopts", "unset", "wait"];
-const OPAQUE_BUILTINS: &[&str] = &[
-    "eval", "source", ".", "trap", "alias", "unalias", "enable", "shopt", "builtin", "command",
-];
-const SPECIAL_BUILTINS: &[&str] = &[
-    ":", ".", "break", "continue", "eval", "exec", "exit", "export", "readonly", "return", "set",
-    "shift", "times", "trap", "unset", "source",
-];
+use super::super::inert::{OPAQUE_BUILTINS, SPECIAL_BUILTINS};
 
 /// What a `builtin` / `command` wrapper chain at the start of `argv` runs.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -1384,6 +1380,9 @@ impl Ev {
             for (n, _) in &sc.assignments {
                 env.forget_operand(n, "prefix assignment of a special builtin")?;
             }
+        }
+        if let Some(why) = super::super::inert::hidden_binding(name, args) {
+            env.make_opaque(why);
         }
         match name {
             "cd" => return Ok(self.cd(sc, args, env)),

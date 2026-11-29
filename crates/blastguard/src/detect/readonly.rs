@@ -158,9 +158,10 @@ fn has_exec_flag(cmd: &str, rest: &[&str]) -> bool {
 ///
 /// `prefix` is the segment's words before the command word. Any of them whose
 /// name part (before `=`, a trailing `+` of `NAME+=` dropped, one level of
-/// quoting removed) is one of the two variables counts, WHATEVER the value:
-/// `ACK_PAGER=less`, `ACK_PAGER=` and an unresolvable `ACK_PAGER="$X"` all
-/// lose the exemption, as every `--pager=…` value does. A quoted prefix word
+/// quoting removed) is one of the two variables counts, whatever the value,
+/// EXCEPT a plain EMPTY `ACK_PAGER=` (names no pager, dd9d3e31): `ACK_PAGER=less`
+/// and an unresolvable `ACK_PAGER="$X"` lose the exemption, as every
+/// `--pager=…` value does. A quoted prefix word
 /// (`'ACK_PAGER=sh' ack`) is a command name to bash, not an assignment;
 /// matching it anyway only over-asks (the restrictive side).
 ///
@@ -174,7 +175,20 @@ fn has_exec_flag(cmd: &str, rest: &[&str]) -> bool {
 /// ACK_PAGER …`. `ag` reads no pager variable (its only `getenv` calls are
 /// `TERM`, `HOME` and `XDG_CONFIG_HOME`), so only `ack` is keyed here.
 fn env_selects_pager(cmd: &str, prefix: &[&str]) -> bool {
-    cmd == "ack" && prefix.iter().any(|t| names_ack_pager(t, false))
+    cmd == "ack"
+        && prefix
+            .iter()
+            .any(|t| names_ack_pager(t, false) && !is_empty_ack_pager_assignment(t))
+}
+
+/// True for the plain assignment `ACK_PAGER=` whose value is empty (after one
+/// level of quoting removal, whitespace-only counts as empty). An empty value
+/// names no pager program (dd9d3e31), mirroring `env_exec_var_verdict`.
+/// `ACK_PAGER+=` and `ACK_PAGER_COLOR=` are not covered (restrictive side).
+fn is_empty_ack_pager_assignment(raw: &str) -> bool {
+    let w = first_shell_word(raw).unwrap_or_else(|| raw.to_string());
+    w.strip_prefix("ACK_PAGER=")
+        .is_some_and(|v| v.trim().is_empty())
 }
 
 /// True when the shell word `raw` (one level of quoting removed) is an

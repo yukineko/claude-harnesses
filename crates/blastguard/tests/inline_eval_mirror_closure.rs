@@ -216,7 +216,9 @@ fn benign_inline_payload_is_allowed_and_the_allow_is_earned_by_reading() {
     // the shell will substitute, and an empty one, are both unread and must
     // still refuse to guess.
     assert_ask(r#"python3 -c "$CODE""#);
-    assert_ask(r#"python3 -c """#);
+    // re-anchored 2026-11-30 (623b24aa): user ruling -- `python3 -c ""` is an
+    // empty program that does nothing, so Allow is correct (was Ask).
+    assert_allow(r#"python3 -c """#);
     // OTHER SIDE 2 — reading still recognises destruction.
     assert_deny(r#"python3 -c "import shutil; shutil.rmtree('/')""#);
 }
@@ -472,12 +474,14 @@ fn shell_payload_analysis_is_the_reference_behaviour() {
 fn stdin_mirror_verdict_must_come_from_the_program_not_from_elsewhere_on_the_line() {
     // The program here IS readable — it is the literal `echo` emits — and it
     // destroys nothing, so it is allowed. RETARGETED 2026-09-09.
-    assert_allow("echo 'please unlink (later)' | python3");
-    // Its sibling still asks, and the adjudicator required this to be pinned
-    // CONSCIOUSLY rather than left as an incidental pass: `echo hi` emits no
-    // QUOTED literal, so the program text is empty and the empty-set rule
-    // fires. The two lines differ by quoting, not by danger. If that ever stops
-    // being true, this assertion should be revisited, not deleted.
+    // re-anchored 2026-11-30 (623b24aa): user ruling -- the emitted text
+    // `please unlink (later)` cannot be parsed as Python, and a parse error is
+    // Ask, so Ask is correct (was Allow).
+    assert_ask("echo 'please unlink (later)' | python3");
+    // Its sibling asks too, pinned CONSCIOUSLY rather than left as an
+    // incidental pass: that Ask comes from `rmdir`, not from an empty-set
+    // rule. If that ever stops being true, this assertion should be revisited,
+    // not deleted.
     assert_ask("rmdir olddir; echo hi | python3");
     // OTHER SIDE — whatever the verdict, its reason must never attribute the
     // OTHER statement on the line. This is the original invariant of the test

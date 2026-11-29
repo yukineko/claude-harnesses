@@ -1,37 +1,4 @@
 [[task]]
-id = "dd9d3e31"
-title = "blastguard FP: empty ACK_PAGER= prefix (ACK_PAGER= ack pat <protected>) drops ack's read-only exemption although an empty value names no pager"
-project = "/Users/yuki/src/harness"
-project_unresolved = false
-tags = [
-    "blastguard",
-    "false-positive",
-    "p2",
-]
-touched_files = []
-status = "pending"
-notes = """
-Observed 2026-11-22 at main rev 6ae161ee7 after condukt run run-20261122-020202-63344 (fix ba09708a). Verbatim (crates/blastguard/src/detect/readonly.rs env_selects_pager docstring): 'Any of them whose name part ... is one of the two variables counts, WHATEVER the value: `ACK_PAGER=less`, `ACK_PAGER=` and an unresolvable `ACK_PAGER="$X"` all lose the exemption, as every `--pager=…` value does.' Sibling rule crates/blastguard/src/detect/executors.rs env_exec_var_verdict: 'Some(v) if v.trim().is_empty() => Decision::Allow'. RED: 'ACK_PAGER= ack pat .githooks/pre-commit' expected Allow for subagent=false and true; controls: plain ack Allow, ACK_PAGER=sh not Allow. Readings: (a) defect -- an empty value runs no program, so refusing it is a gate FP (memory false-positives-not-tolerated), inconsistent with env_exec_var_verdict; (b) intended -- uniform restrictive over-ask chosen deliberately by ba09708a's docstring. Tell apart: whether ack treats an empty ACK_PAGER as 'no pager' (ack's source / a run of real ack); if ack runs an empty pager command or falls through to another source, (b) holds. DOES NOT PROVE: real ack behaviour (ack not installed on the filing machine, NOT observed); ACK_PAGER='' / "" spellings; ACK_PAGER_COLOR=.
-flow eaa077f4 2026-11-27: reject (unmeasured) — ack3 source: pager = ACK_PAGER_COLOR || ACK_PAGER gives '' which is defined, so set_up_pager('') runs open(|-, ''); what Perl does with an empty pipe command was not observed (perl probe denied in driver+subagent). Current Ask is the restrictive side."""
-created_at = 1795282302
-updated_at = 1795971112
-weight = 0.0
-issue_number = 1972
-issue_url = "https://github.com/yukineko/claude-harnesses/issues/1972"
-rev = 2
-
-[task.repro]
-outcome = "reproduced"
-cmd = "cargo test -p blastguard --test backlog_20261122_ack_pager_empty_value_fp -- --ignored"
-rev = "936d1624f6fbab532042b8f7b7496a547c15b281"
-observed_at = 1795282302
-detail = """
-exit 101: .2.912 (/Users/yuki/src/.harness-worktrees/session-eaa077f4-filing/crates/blastguard)
-    Finished `test` profile [unoptimized + debuginfo] target(s) in 4.93s
-     Running tests/backlog_20261122_ack_pager_empty_value_fp.rs (target/debug/deps/backlog_20261122_ack_pager_empty_value_fp-f6bb19787fc27476)
-error: test failed, to rerun pass `-p blastguard --test backlog_20261122_ack_pager_empty_value_fp`"""
-
-[[task]]
 id = "e2ec043d"
 title = "blastguard test RED: subagent_heredoc_fp_20261108 target_cat_py_shebang_dot_git_fixture_path_then_pytest expects Allow, gets Ask (python -m Table B.5 Undetermined) — regression or stale assert"
 project = "/Users/yuki/src/harness"
@@ -166,41 +133,6 @@ warning: `blastguard` (lib) generated 1 warning
     Finished `test` profile [unoptimized + debuginfo] target(s) in 0.10s
      Running tests/verifier_3de4729f_r4_20261128.rs (target/debug/deps/verifier_3de4729f_r4_20261128-1e0f950ddfe5d99f)
 error: test failed, to rerun pass `-p blastguard --test verifier_3de4729f_r4_20261128`"""
-
-[[task]]
-id = "623b24aa"
-title = """blastguard: inline_eval_mirror_closure 2 tests fail on main (python3 -c "" expected Ask got Allow; echo '...' | python3 expected Allow got Ask)"""
-project = "/Users/yuki/src/harness"
-project_unresolved = false
-tags = [
-    "false-positive",
-    "fail-open",
-    "p2",
-]
-touched_files = []
-status = "pending"
-notes = ""
-created_at = 1795978222
-updated_at = 1795978222
-weight = 0.0
-issue_number = 2039
-issue_url = "https://github.com/yukineko/claude-harnesses/issues/2039"
-rev = 0
-
-[task.repro]
-outcome = "reproduced"
-cmd = "cargo test --release -p blastguard --test inline_eval_mirror_closure"
-rev = "0afbe4b2d137ff902a4a228c0d427a2d81611710"
-observed_at = 1795978222
-detail = """
-exit 101: ^^^^^^^^^^^
-   |
-   = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
-
-warning: `blastguard` (lib) generated 1 warning
-    Finished `release` profile [optimized] target(s) in 0.11s
-     Running tests/inline_eval_mirror_closure.rs (target/release/deps/inline_eval_mirror_closure-c094875d23bc34bd)
-error: test failed, to rerun pass `-p blastguard --test inline_eval_mirror_closure`"""
 
 [[task]]
 id = "77feed04"

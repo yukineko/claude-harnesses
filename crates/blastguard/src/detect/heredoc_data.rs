@@ -80,6 +80,9 @@
 //!   every body). Bare
 //!   `cargo test` / `cargo build` (no `--config` / `-Z`) is not running the
 //!   written file whatever it names (user ruling 2026-11-18, B-4). Nor is
+//!   bare `rustfmt` (every word literal, no `--config*` option; backlog
+//!   e5518fa6): it formats the Rust text of the file the body landed in and
+//!   compiles and runs nothing (`rustfmt_formats_only`). Nor is
 //!   `git add` / `git commit` spelled with the subcommand directly after
 //!   `git` and every word literal (backlog 1f705907): they copy what they
 //!   name into the index / a commit and run none of it (`git_records_only`;

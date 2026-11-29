@@ -188,7 +188,9 @@ impl Ev {
         };
         // The body, once, in a state where nothing is known.
         let mut body = Env::initial();
-        body.make_opaque("function body: runs when the function is called");
+        // Opaque, but only because of the definition: not a cause that makes
+        // builtins shadow-possible (`facade.rs`).
+        body.make_opaque_for_definition("function body: runs when the function is called");
         let first = self.out.len();
         self.function_depth += 1;
         let body_result = self.compound(text, &f.body.0, body, ctx);

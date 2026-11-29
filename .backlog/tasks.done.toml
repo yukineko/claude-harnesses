@@ -100488,3 +100488,42 @@ rev = "19b0fbb7767a58907f4fa6c5c254393a35a4cefd"
 kind = "not-executed"
 executed = false
 note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"
+
+[[task]]
+id = "946ac873"
+title = "blastguard: sudo perl <<< 'print 1' (benign) is Ask in main but Deny in subagent; RED expects not-Deny (may be a test-expectation issue under the perl stdin Undetermined parity)"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "blastguard",
+    "false-positive",
+    "p2",
+]
+touched_files = []
+status = "cancelled"
+notes = """
+Found by the independent test author of e1bb5f7e round 2 (e6143fe87). Ignored RED sudo_perl_herestring_not_deny in crates/blastguard/tests/backlog_20261120_e1bb5f7e_adversarial_r2.rs. Driver noted Ask(main)/Deny(subagent) is the standard parity for an Undetermined perl stdin program, so the fix may be to re-anchor the test rather than change blastguard; decide with the perl ruling.
+flow eaa077f4 2026-11-27: skipped — judgment Ask: sudo floor is Ask in main and Ask->Deny in subagent is the designed parity, so the RED's not-Deny expectation may need re-anchoring; re-anchoring an unhedged assert needs a user ruling (perl stdin Undetermined parity)
+won't-do under user ruling 2026-11-30 (range-Deny su/sudo/doas: any invocation Deny, 71249c8e9). The RED's not-Deny expectation contradicts the ruling; its test is re-anchored under 60ec762b."""
+created_at = 1795179845
+updated_at = 1795972141
+weight = 0.0
+issue_number = 1903
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/1903"
+issue_closed_at = 1795972144
+rev = 3
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p blastguard --test backlog_20261120_e1bb5f7e_adversarial_r2 -- --ignored sudo_perl_herestring_not_deny --exact"
+rev = "a1d9b98361992dc9c8f122030b2533aef461ef13"
+observed_at = 1795179845
+detail = """
+exit 101: guard v0.2.816 (/Users/yuki/src/.harness-worktrees/sink-file-20261120/crates/blastguard)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.40s
+     Running tests/backlog_20261120_e1bb5f7e_adversarial_r2.rs (target/debug/deps/backlog_20261120_e1bb5f7e_adversarial_r2-7eceff4e109601ca)
+error: test failed, to rerun pass `-p blastguard --test backlog_20261120_e1bb5f7e_adversarial_r2`"""
+
+[task.closure]
+reason = "discard"
+discard_reason = "won't-do under user ruling 2026-11-30 (range-Deny su/sudo/doas: any invocation Deny, 71249c8e9). The RED's not-Deny expectation contradicts the ruling; its test is re-anchored under 60ec762b."

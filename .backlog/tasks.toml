@@ -9,16 +9,18 @@ tags = [
     "p2",
 ]
 touched_files = []
-status = "pending"
+status = "failed"
 notes = """
 Observed 2026-11-21 on main 5885347f4 (run-20261121-114321-94421 base measurement, run4-integ worktree): cargo test -p blastguard --test inline_eval_mirror_closure => 'test result: FAILED. 14 passed; 3 failed'. Failing: bundled_short_eval_flag_matches_unbundled (inline_eval_mirror_closure.rs:236: expected Allow for `python3 -ic "print(1)"`, left: Ask("`python -i` keeps reading code from stdin after the program — blastguard cannot judge what the Python program would do (S5: Undetermined)")), stdin_mirror_verdict_must_come_from_the_program_not_from_elsewhere_on_the_line (:465), benign_inline_payload_is_allowed_and_the_allow_is_earned_by_reading (:219). Readings: (a) real FP regression from the S5 python layer; (b) intended per the S5 ruling (python -i reads stdin) and the asserts are stale -> needs a ruling to re-anchor. Distinguish by git log -S 'keeps reading code from stdin' and the S5 ruling memory.
-flow eaa077f4 2026-11-27: skipped — judgment Ask: reading (a) S5 FP regression vs (b) intended (python -i keeps reading stdin) with stale asserts needs a user ruling before re-anchoring; the :465 and :219 failures were not separately classified"""
+flow eaa077f4 2026-11-27: skipped — judgment Ask: reading (a) S5 FP regression vs (b) intended (python -i keeps reading stdin) with stale asserts needs a user ruling before re-anchoring; the :465 and :219 failures were not separately classified
+flow 52cf136f 2026-11-30: test↔behaviour contradiction, needs user ruling to re-anchor. 'python3 -ic' Ask comes from src/detect/ast/s5.rs:320-321 (added deliberately in 34fc95020): python -i really keeps reading stdin after -c, so S5 Undetermined is plausible; the 3 failing asserts in inline_eval_mirror_closure predate S5. Decide: re-anchor asserts to Ask/not-Allow, or make python -ic Allow."""
 created_at = 1795229073
-updated_at = 1795971112
+updated_at = 1795972479
+defer_until = 1796145279
 weight = 0.0
 issue_number = 1945
 issue_url = "https://github.com/yukineko/claude-harnesses/issues/1945"
-rev = 2
+rev = 3
 
 [task.repro]
 outcome = "reproduced"

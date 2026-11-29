@@ -14,7 +14,8 @@ mod long_opt;
 mod other_worktree;
 mod rm;
 use other_worktree::{
-    linked_checkout_is_clean, managed_discard, other_worktree_discard, ManagedWt,
+    linked_checkout_is_clean, managed_discard, other_worktree_discard, redirected_deny,
+    work_tree_redirected, ManagedWt,
 };
 
 /// Index in `rest` of the git subcommand token, skipping git's global options
@@ -305,6 +306,16 @@ fn managed_worktree_git(ctx: &Ctx<'_>, rest: &[&str], idx: usize) -> ManagedWt {
         Determination::Known(true)
     ) {
         return ManagedWt::No;
+    }
+    // The checkout is only "own"/managed when git's effective work tree is
+    // observed to be the checkout itself: a `core.worktree` in its config
+    // files (or an unreadable config) redirects every discard elsewhere
+    // (backlog 9c16942b; user ruling 2026-11-30: redirected/undetermined => Deny).
+    if !matches!(
+        work_tree_redirected(&discovery),
+        Determination::Known(false)
+    ) {
+        return ManagedWt::Redirected;
     }
     let same_tree = match git_moved_dir(ctx.scope, globals, base) {
         Determination::Known(Some(work)) if work != discovery => {
@@ -1376,7 +1387,7 @@ reports clean)",
         }
         "checkout" => {
             let force = rest.contains(&"--force") || has_short(rest, 'f');
-            if force && matches!(managed, ManagedWt::No) {
+            if force && matches!(managed, ManagedWt::No | ManagedWt::Redirected) {
                 return Decision::deny("git checkout --force discards working-tree changes");
             }
             // Round 3, MIRROR GAP. The `restore` arm below denies
@@ -1413,6 +1424,13 @@ reports clean)",
             // (no operand) discards nothing and keeps the managed Allow.
             match &managed {
                 ManagedWt::No => {}
+                ManagedWt::Redirected => {
+                    let can_discard = rest[idx + 1..].contains(&"--")
+                        || !positional_operands(&rest[idx + 1..], &[]).is_empty();
+                    if can_discard {
+                        return redirected_deny("git checkout");
+                    }
+                }
                 ManagedWt::Own => return Decision::Allow,
                 ManagedWt::Other(dir) => {
                     let can_discard = force

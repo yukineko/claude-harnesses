@@ -216,14 +216,41 @@ pub(super) fn zsh_only_deny(cmd: &str) -> Option<super::Decision> {
 /// (bundled `-iS…` and `--split-string=…` included); otherwise any invocation.
 pub(super) struct DeniedForm {
     name: &'static str,
-    split_string: bool,
+    form: Form,
     reason: &'static str,
+}
+
+/// Which invocations of a [`DeniedForm`]'s program the row covers. DATA
+/// selectors, not per-shape code: each variant is a generic argument reading.
+pub(super) enum Form {
+    /// Any invocation.
+    Any,
+    /// `env`'s `-S` / `--split-string` forms (bundled `-iS…` and
+    /// `--split-string=…` included).
+    SplitString,
+    /// A write/copy/move/link whose destination has final path component
+    /// `.git` (file or directory). `any_operand`: every operand is a
+    /// destination (`tee`); otherwise the last operand is.
+    DotGitDestination { any_operand: bool },
+    /// `git` whose subcommand words are exactly `path` (global options
+    /// skipped). A non-empty `keys` further requires one operand equal
+    /// (ASCII case-insensitively) to a key, outside a `--get*` / `--list`
+    /// read form.
+    GitSubcommand {
+        path: &'static [&'static str],
+        keys: &'static [&'static str],
+    },
 }
 
 impl DeniedForm {
     fn matches(&self, args: &[&str]) -> bool {
-        if !self.split_string {
-            return true;
+        match &self.form {
+            Form::Any => return true,
+            Form::SplitString => {}
+            Form::DotGitDestination { any_operand } => {
+                return dot_git_destination(args, *any_operand)
+            }
+            Form::GitSubcommand { path, keys } => return git_subcommand_form(args, path, keys),
         }
         // Options of the wrapper only: stop at the first non-option word,
         // beyond it the words belong to the wrapped program.
@@ -242,16 +269,97 @@ impl DeniedForm {
     }
 }
 
+/// The operands of `args`: every non-option word, and everything after `--`.
+fn operands<'a>(args: &[&'a str]) -> Vec<&'a str> {
+    let mut out = Vec::new();
+    let mut literal = false;
+    for a in args {
+        if !literal && *a == "--" {
+            literal = true;
+        } else if literal || !a.starts_with('-') || *a == "-" {
+            out.push(*a);
+        }
+    }
+    out
+}
+
+/// Does the path `p` end in a `.git` component (`.git`, `x/.git`, `x/.git/`)?
+fn ends_in_dot_git(p: &str) -> bool {
+    p.trim_end_matches('/').rsplit('/').next() == Some(".git")
+}
+
+fn dot_git_destination(args: &[&str], any_operand: bool) -> bool {
+    let ops = operands(args);
+    if any_operand {
+        ops.iter().any(|o| ends_in_dot_git(o))
+    } else {
+        ops.last().is_some_and(|o| ends_in_dot_git(o))
+    }
+}
+
+fn git_subcommand_form(args: &[&str], path: &[&str], keys: &[&str]) -> bool {
+    let Some(idx) = super::git::git_subcommand_index(args) else {
+        return false;
+    };
+    let after = &args[idx..];
+    let ops = operands(after);
+    if ops.len() < path.len()
+        || !path
+            .iter()
+            .zip(&ops)
+            .all(|(p, o)| o.eq_ignore_ascii_case(p))
+    {
+        return false;
+    }
+    if keys.is_empty() {
+        return true;
+    }
+    let read_form = after
+        .iter()
+        .any(|a| a.starts_with("--get") || *a == "--list" || *a == "-l");
+    !read_form
+        && ops[path.len()..]
+            .iter()
+            .any(|o| keys.iter().any(|k| o.eq_ignore_ascii_case(k)))
+}
+
 const PRIVILEGE_REASON: &str = "privilege-escalation wrappers (sudo/su/doas) are denied as a whole after repeated stdin-shell fail-opens.";
 
+/// A file or directory named `.git` (a linked worktree's pointer file, a
+/// repository directory) forged or replaced by a copy/move/link redirects git
+/// to another repository's admin dir (backlog a80a1fea; user ruling
+/// 2026-11-30: range-Deny).
+const DOTGIT_FORGE_REASON: &str = "writing, copying, moving or linking onto a `.git` path forges where git finds its repository; it is denied as a whole.";
+
+/// `core.worktree` / `core.bare` redirect which tree git treats as the work
+/// tree (backlog 5bef2229; user ruling 2026-11-30: range-Deny).
+const WORKTREE_KEY_REASON: &str = "`git config` of core.worktree / core.bare redirects which tree git operates on (cleans, resets, checks out); it is denied as a whole.";
+
 pub(super) const DENIED_FORMS: &[DeniedForm] = &[
-    DeniedForm { name: "sudo", split_string: false, reason: PRIVILEGE_REASON },
-    DeniedForm { name: "su", split_string: false, reason: PRIVILEGE_REASON },
-    DeniedForm { name: "doas", split_string: false, reason: PRIVILEGE_REASON },
+    DeniedForm { name: "sudo", form: Form::Any, reason: PRIVILEGE_REASON },
+    DeniedForm { name: "su", form: Form::Any, reason: PRIVILEGE_REASON },
+    DeniedForm { name: "doas", form: Form::Any, reason: PRIVILEGE_REASON },
     DeniedForm {
         name: "env",
-        split_string: true,
+        form: Form::SplitString,
         reason: "`env -S` / `--split-string` re-splits a string into a program and arguments blastguard cannot read; it is denied as a whole.",
+    },
+    DeniedForm { name: "cp", form: Form::DotGitDestination { any_operand: false }, reason: DOTGIT_FORGE_REASON },
+    DeniedForm { name: "mv", form: Form::DotGitDestination { any_operand: false }, reason: DOTGIT_FORGE_REASON },
+    DeniedForm { name: "ln", form: Form::DotGitDestination { any_operand: false }, reason: DOTGIT_FORGE_REASON },
+    DeniedForm { name: "install", form: Form::DotGitDestination { any_operand: false }, reason: DOTGIT_FORGE_REASON },
+    DeniedForm { name: "rsync", form: Form::DotGitDestination { any_operand: false }, reason: DOTGIT_FORGE_REASON },
+    DeniedForm { name: "ditto", form: Form::DotGitDestination { any_operand: false }, reason: DOTGIT_FORGE_REASON },
+    DeniedForm { name: "tee", form: Form::DotGitDestination { any_operand: true }, reason: DOTGIT_FORGE_REASON },
+    DeniedForm {
+        name: "git",
+        form: Form::GitSubcommand { path: &["worktree", "repair"], keys: &[] },
+        reason: "`git worktree repair` rewrites the `.git` pointer files of linked worktrees from another worktree's admin dir; it is denied as a whole.",
+    },
+    DeniedForm {
+        name: "git",
+        form: Form::GitSubcommand { path: &["config"], keys: &["core.worktree", "core.bare"] },
+        reason: WORKTREE_KEY_REASON,
     },
 ];
 

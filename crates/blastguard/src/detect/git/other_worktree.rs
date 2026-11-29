@@ -12,6 +12,12 @@ pub(super) enum ManagedWt {
     /// Not a managed linked worktree checkout (or not shown to be one): the
     /// caller keeps the exact verdict it had before the 2026-11-07 ruling.
     No,
+    /// A linked checkout whose effective work tree is NOT observed to be that
+    /// checkout: `core.worktree` is set (or its config could not be read, or
+    /// it `include`s another file) in its config files; `core.bare` is not
+    /// read, so git would discard in another tree (backlog
+    /// 9c16942b; user ruling 2026-11-30). A working-tree discard is Deny.
+    Redirected,
     /// The linked checkout that contains the session cwd
     /// ([`crate::scope::SafeRoots::session_cwd`]): the session's OWN worktree.
     Own,
@@ -36,9 +42,104 @@ pub(super) fn managed_discard(
 ) -> Option<Decision> {
     match managed {
         ManagedWt::No => None,
+        ManagedWt::Redirected => Some(redirected_deny(what)),
         ManagedWt::Own => Some(Decision::Allow),
         ManagedWt::Other(dir) => Some(other_worktree_discard(dir, what, include_ignored)),
     }
+}
+
+/// The Deny for a discard in a [`ManagedWt::Redirected`] checkout (only
+/// `core.worktree`, an unreadable config or an `include` leads here; see
+/// [`work_tree_redirected`]; `core.bare` is not read).
+pub(super) fn redirected_deny(what: &str) -> Decision {
+    Decision::deny(format!(
+        "{what} in a linked worktree whose work tree is redirected (core.worktree set, or its config could not be read) would discard in a tree other than the checkout itself."
+    ))
+}
+
+/// Is the work tree git uses from the linked checkout `dir` NOT observed to
+/// be `dir` itself? `Known(false)` only when `dir/.git` is a `gitdir:` file
+/// and none of the config files git reads for that worktree (`<gitdir>/config`,
+/// `<gitdir>/config.worktree`, `<common>/config`, `<common>/config.worktree`)
+/// sets `core.worktree` and none of them `include`s
+/// another file. A missing config file is "not set"; any other read failure,
+/// an unparseable pointer or an include is `Known(true)` / `Undetermined`
+/// (both are read as redirected by the caller).
+pub(super) fn work_tree_redirected(dir: &str) -> Determination<bool> {
+    let dotgit = format!("{}/.git", dir.trim_end_matches('/'));
+    let pointer = match harness_core::boundary::read_to_string(std::path::Path::new(&dotgit)) {
+        Determination::Known(Some(s)) => s,
+        Determination::Known(None) => {
+            return Determination::undetermined(format!("{dotgit} does not exist"))
+        }
+        Determination::Undetermined(u) => return Determination::Undetermined(u),
+    };
+    let Some(target) = pointer
+        .lines()
+        .next()
+        .and_then(|l| l.strip_prefix("gitdir:"))
+        .map(str::trim)
+        .filter(|t| !t.is_empty())
+    else {
+        return Determination::undetermined(format!("{dotgit} has no gitdir: pointer"));
+    };
+    let gitdir = if target.starts_with('/') {
+        std::path::PathBuf::from(target)
+    } else {
+        std::path::Path::new(dir).join(target)
+    };
+    let mut files = vec![gitdir.join("config"), gitdir.join("config.worktree")];
+    match harness_core::boundary::read_to_string(&gitdir.join("commondir")) {
+        Determination::Known(Some(c)) => {
+            let common = gitdir.join(c.trim());
+            files.push(common.join("config"));
+            files.push(common.join("config.worktree"));
+        }
+        Determination::Known(None) => {}
+        Determination::Undetermined(u) => return Determination::Undetermined(u),
+    }
+    for f in &files {
+        match harness_core::boundary::read_to_string(f) {
+            Determination::Known(Some(text)) => {
+                if config_redirects_work_tree(&text) {
+                    return Determination::known(true);
+                }
+            }
+            Determination::Known(None) => {}
+            Determination::Undetermined(u) => return Determination::Undetermined(u),
+        }
+    }
+    Determination::known(false)
+}
+
+/// Does git-config `text` set `core.worktree`, or include another file (whose
+/// content is not read, so not shown clean)?
+fn config_redirects_work_tree(text: &str) -> bool {
+    let mut in_core = false;
+    for raw in text.lines() {
+        let mut line = raw.trim();
+        if let Some(h) = line.strip_prefix('[') {
+            let (name, rest) = h.split_once(']').unwrap_or((h, ""));
+            let section = name.split_whitespace().next().unwrap_or("");
+            if section.eq_ignore_ascii_case("include") || section.eq_ignore_ascii_case("includeif")
+            {
+                return true;
+            }
+            in_core = name.trim().eq_ignore_ascii_case("core");
+            line = rest.trim();
+        }
+        if !in_core || line.is_empty() || line.starts_with(['#', ';']) {
+            continue;
+        }
+        // `core.bare` is not read: a bare common repository with linked
+        // worktrees (`bare = true` in the common config) is a normal layout
+        // in which each linked checkout keeps its own work tree.
+        let key = line.split_once('=').map_or(line, |(k, _)| k);
+        if key.trim().eq_ignore_ascii_case("worktree") {
+            return true;
+        }
+    }
+    false
 }
 
 /// [`managed_discard`] for [`ManagedWt::Other`]: Allow only on a positive

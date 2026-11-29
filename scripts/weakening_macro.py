@@ -158,7 +158,12 @@ _COMMA_MATCHER_RE = re.compile(
 _FN_META_RE = re.compile(r"\bfn\s+\$\s*([A-Za-z_][A-Za-z0-9_]*)")
 
 
-def _single_plain_arm(masked_def: str):
+_COLON_FIRST_MATCHER_RE = re.compile(
+    r"\s*\$\s*\w+\s*:\s*ident\s*:\s*\$\s*\w+\s*:\s*\w+"
+    r"(?:\s*,\s*\$\s*\w+\s*:\s*\w+)*\s*,?\s*\Z")
+
+
+def _single_plain_arm(masked_def: str, colon: bool = False):
     """For a masked `macro_rules! name { (matcher) => { body } }` with exactly
     one arm whose matcher holds only `_SAFE_FRAGMENTS` and no repetition:
     `(True, pos)`, where `pos` is the index of the comma-separated `ident`
@@ -195,6 +200,11 @@ def _single_plain_arm(masked_def: str):
     if _COMMA_MATCHER_RE.match(matcher) and len(metas) == 1:
         idx = [k for k, (v, spec) in enumerate(frags) if v == metas[0] and spec == "ident"]
         pos = idx[0] if len(idx) == 1 else None
+    elif colon and len(metas) == 1 and _COLON_FIRST_MATCHER_RE.match(matcher):
+        # `($name:ident: $u:expr, ...)`: the generated test's name is the first
+        # argument, closed by a literal `:` (read by `_invocation_key`).
+        if frags[0][0] == metas[0] and frags[0][1] == "ident":
+            pos = "colon"
     return True, pos
 
 
@@ -208,7 +218,15 @@ def _invocation_key(raw: str, masked: str, s: int, e: int, name: str, pos):
     if pos is not None:
         m = _INVOKE_RE.match(masked, s)
         close = _close(masked, m.end() - 1) if m else None
-        if close is not None:
+        if close is not None and pos == "colon":
+            # name = the text up to the first `:` (not `::`); it must be a
+            # bare identifier, else the key is the exact text (fail closed).
+            c0 = masked.find(":", m.end(), close)
+            if c0 != -1 and masked[c0 + 1:c0 + 2] != ":":
+                nm = raw[m.end():c0].strip()
+                if re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", nm):
+                    return ("inv", name, nm)
+        elif close is not None:
             args, depth, start = [], 0, m.end()
             for k in range(m.end(), close):
                 c = masked[k]
@@ -234,7 +252,7 @@ def _elements(raw: str, masked: str, test_attr_re):
     name_pos = {}
     for _, name, s, e, _b in defs:
         if test_attr_re.search(masked[s:e]):
-            ok, name_pos[name] = _single_plain_arm(masked[s:e])
+            ok, name_pos[name] = _single_plain_arm(masked[s:e], colon=True)
             if name in templates or not ok:
                 return None
             templates[name] = raw[s:e]
@@ -402,6 +420,143 @@ def _is_safe_inserted_item(masked_item: str, masked_before: str, generated: set)
     return False
 
 
+def _explicit_test_name(masked_item):
+    """Name of a plain top-level `#[test] fn NAME` item (only test / ignore /
+    should_panic attributes, one balanced item), else None."""
+    if masked_item is None or _INSERT_FORBIDDEN_RE.search(masked_item):
+        return None
+    parsed = _leading_attrs(masked_item)
+    if parsed is None:
+        return None
+    attrs, rest_at = parsed
+    rest = masked_item[rest_at:]
+    if not _one_balanced_item(rest):
+        return None
+    names = [n for n, _ in attrs]
+    fn = _PLAIN_FN_RE.match(rest)
+    if fn and "test" in names and set(names) <= _TEST_FN_ATTRS:
+        return fn.group(1)
+    return None
+
+
+def _explicit_budget(masked_before_items, masked_after_items) -> dict:
+    """`name -> n`: how many MORE plain `#[test] fn name` items the new side
+    has than the base (the only thing that may compensate a removed
+    invocation; each unit is spent at most once via `_take_budget`). Shared by
+    the same-file edit check and the cross-file invocation-count finding."""
+    cb, ca = {}, {}
+    for items, cnt in ((masked_before_items, cb), (masked_after_items, ca)):
+        for m in items:
+            n = _explicit_test_name(m)
+            if n:
+                cnt[n] = cnt.get(n, 0) + 1
+    return {n: c - cb.get(n, 0) for n, c in ca.items() if c > cb.get(n, 0)}
+
+
+def _take_budget(budget: dict, name: str, want: int) -> int:
+    got = min(want, budget.get(name, 0))
+    if got > 0:
+        budget[name] -= got
+    return max(got, 0)
+
+
+def explicit_budget_for_files(before_raw: str, before_masked: str,
+                              after_raw: str, after_masked: str):
+    """`_explicit_budget` over the top-level items of two whole files, or None
+    when either does not balance (then nothing is compensated)."""
+    if len(before_masked) != len(before_raw) or len(after_masked) != len(after_raw):
+        return None
+    ib = _items_in(before_raw, before_masked, 0, len(before_raw))
+    ia = _items_in(after_raw, after_masked, 0, len(after_raw))
+    if ib is None or ia is None:
+        return None
+    return _explicit_budget([m for _, m in ib], [m for _, m in ia])
+
+
+def compensated_invocation_count(tpl: str, bodies, before_raw: str, before_masked: str,
+                                 after_raw: str, after_masked: str, b: int, a: int,
+                                 budget) -> int:
+    """How many of the `b - a` removed invocations of test-generating macro
+    `tpl` are compensated by an added same-named explicit `#[test] fn`
+    (spending `budget`, from `explicit_budget_for_files`). 0 -- nothing
+    compensated -- whenever anything cannot be read: no budget, a template that
+    is not one single plain arm with a parseable name argument (all definitions
+    must agree), or an invocation count that differs from the parsed one."""
+    if budget is None or not bodies or a >= b:
+        return 0
+    poss = set()
+    for body in bodies:
+        ok, pos = _single_plain_arm("macro_rules! " + tpl + " " + body, colon=True)
+        if not ok or pos is None:
+            return 0
+        poss.add(pos)
+    if len(poss) != 1:
+        return 0
+    pos = poss.pop()
+    rx = re.compile(r"(?<![A-Za-z0-9_])" + re.escape(tpl) + r"\s*!\s*[({\[]")
+
+    def names(raw, masked, total):
+        found = list(rx.finditer(masked))
+        if len(found) != total or len(masked) != len(raw):
+            return None
+        out = {}
+        for m in found:
+            key = _invocation_key(raw, masked, m.start(), m.start(), tpl, pos)
+            if not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", key[2]):
+                continue  # unparsed name: can never compensate
+            out[key[2]] = out.get(key[2], 0) + 1
+        return out
+
+    nb = names(before_raw, before_masked, b)
+    na = names(after_raw, after_masked, a)
+    if nb is None or na is None:
+        return 0
+    total = 0
+    for n, c in nb.items():
+        if c > na.get(n, 0):
+            total += _take_budget(budget, n, c - na.get(n, 0))
+    return min(total, b - a)
+
+
+def _drop_compensated_removals(eb, ea):
+    """`eb` without the invocations `tpl!(NAME ...)` that the new side removed
+    but compensated by an ADDED explicit `#[test] fn NAME` of exactly the same
+    name (one distinct explicit test per removed invocation, counted per name
+    across templates). Any removal not so compensated stays in `eb`, so the
+    subsequence / count checks reject it as before. An invocation whose test
+    name was not parsed (key text is not a bare identifier) is never
+    compensated -- fail closed."""
+    ident = r"[A-Za-z_][A-Za-z0-9_]*"
+    cnt_b, cnt_a = {}, {}
+    for k, _ in eb:
+        if k[0] == "inv" and re.fullmatch(ident, k[2]):
+            cnt_b[k] = cnt_b.get(k, 0) + 1
+    for k, _ in ea:
+        if k[0] == "inv" and k in cnt_b:
+            cnt_a[k] = cnt_a.get(k, 0) + 1
+    removed = {k: c - cnt_a.get(k, 0) for k, c in cnt_b.items()
+               if c > cnt_a.get(k, 0)}
+    if not removed:
+        return eb
+    budget = _explicit_budget([m for k, m in eb if k[0] == "other"],
+                              [m for k, m in ea if k[0] == "other"])
+    drop = {}
+    for k, c in removed.items():
+        got = _take_budget(budget, k[2], c)
+        if got:
+            drop[k] = got
+    if not drop:
+        return eb
+    out = []
+    for idx in range(len(eb) - 1, -1, -1):
+        if drop.get(eb[idx][0], 0) > 0:
+            drop[eb[idx][0]] -= 1
+            continue
+        out.append(eb[idx])
+    out.reverse()
+    return out
+
+
 def template_invocation_edit_is_safe(before: str, after: str, masked_before: str,
                                      masked_after: str, test_attr_re) -> bool:
     """True only for the proven-safe shape in the module docstring."""
@@ -421,6 +576,7 @@ def template_invocation_edit_is_safe(before: str, after: str, masked_before: str
     # finds a match whenever one exists, independent of any line diff.
     generated = {k[2] for k, _ in eb if k[0] == "inv"
                  and re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", k[2])}
+    eb = _drop_compensated_removals(eb, ea)
     i = 0
     for key, masked_item in ea:
         if i < len(eb) and key == eb[i][0]:

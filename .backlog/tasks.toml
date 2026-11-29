@@ -102,37 +102,6 @@ exit 101:  in 0.56s
 error: test failed, to rerun pass `-p blastguard --test backlog_20261128_prebound_round5`"""
 
 [[task]]
-id = "77feed04"
-title = "check-test-weakening FP: moving a macro_rules! case invocation to a same-named explicit #[test] is UNDETERMINED"
-project = "/Users/yuki/src/harness"
-project_unresolved = false
-tags = [
-    "gate",
-    "false-positive",
-    "p2",
-]
-touched_files = []
-status = "pending"
-notes = "Blocks e2ec043d (user ruling 2026-11-30: gate FP, hold e2ec043d). Staged change in worktree fix-e2ec043d. Control (invocation removed without replacement) stays flagged."
-created_at = 1795980181
-updated_at = 1795980181
-weight = 0.0
-rev = 0
-
-[task.repro]
-outcome = "reproduced"
-cmd = "python3 -m pytest scripts/test_check_test_weakening_invocation_to_explicit_20261130.py -q"
-rev = "4ee79bae99542f7153cbf0d57a418fe9ff787ec8"
-observed_at = 1795980181
-detail = """
-exit 1: ed generated tests cannot be ruled out
-
-scripts/test_check_test_weakening_invocation_to_explicit_20261130.py:118: AssertionError
-=========================== short test summary info ============================
-FAILED scripts/test_check_test_weakening_invocation_to_explicit_20261130.py::InvocationToExplicit::test_target_invocation_moved_to_same_named_explicit_test_passes
-1 failed, 1 passed in 1.04s"""
-
-[[task]]
 id = "450b61db"
 title = "blastguard FP: 8 python heredoc repo-edit scripts not Allow for a non-B.5 reason (4 deny: relative path dir unknown with garbled reason text; 4 ask: iterating crates)"
 project = "/Users/yuki/src/harness"

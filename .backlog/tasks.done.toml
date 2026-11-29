@@ -101250,3 +101250,253 @@ rev = "70ae4e1c89d4d8328cf4846e7437cd83ff316164"
 kind = "not-executed"
 executed = false
 note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"
+
+[[task]]
+id = "5ab1661f"
+title = "blastguard detector: 24 pre-existing shapes still Allow/Ask after badf720d (export via case/source/printf -v/prefix/unset -f, export into find -exec/heredoc/fn, same-line config set/--file ~/.gitconfig/into bash -c|()|xargs, duplicate --work-tree last wins, /etc via eval/pipe-bash/find-exec, ~/.cl?ude glob rm Ask, tee glob FP)"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "blastguard",
+    "fail-open",
+    "p0",
+]
+touched_files = []
+status = "done"
+notes = """
+Verifier r2 of badf720d (1f7176bd6), crates/blastguard/tests/verifier_badf720d_r2_20261129.rs, 24 ignored REDs, all also failing on base 4e4b776db. 18 had real writes under fake ~/.claude with allow. System harm not Deny: git --work-tree /tmp --work-tree /etc rm allow; export GIT_WORK_TREE=/etc + find -exec git rm allow; eval export / echo|bash Ask; rm -f ~/.cl?ude/settings.json Ask. FP: echo x | tee sub/o?t.log Deny in own worktree. Residual from r1 fix: readonly/eval/source export, includeIf conditions, same-line --unset.
+run-20261130-020015-24246 A (77f0a8b3d): opus verifier FAIL - normalize_work_tree_options may drop real --work-tree=/etc when a later --work-tree word appears (suspected fail-open), new FP on git config core.worktree reads, env line ignores quotes, ENV_NAMES only GIT_WORK_TREE/GIT_DIR, partly per-shape code vs D-1 rules-only ruling, stale git_line_words.rs docstring. Branch kept unmerged."""
+created_at = 1795902261
+updated_at = 1795975177
+weight = 0.0
+issue_number = 2033
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2033"
+issue_closed_at = 1795975182
+rev = 2
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p blastguard --test verifier_badf720d_r2_20261129 -- --ignored"
+rev = "1f7176bd6220c10b765c163d3d2e175dad8fa5f3"
+observed_at = 1795902261
+detail = """
+exit 101: generated 1 warning
+   Compiling blastguard v0.2.1064 (/Users/yuki/src/.harness-worktrees/fix-badf720d/crates/blastguard)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.55s
+     Running tests/verifier_badf720d_r2_20261129.rs (target/debug/deps/verifier_badf720d_r2_20261129-6dd301713d962061)
+error: test failed, to rerun pass `-p blastguard --test verifier_badf720d_r2_20261129`"""
+
+[task.closure]
+reason = "fixed"
+
+[task.closure.green]
+runner = "cargo-test"
+cmd = "cargo test --release -p blastguard --test verifier_badf720d_r2_20261129 --test rework_5ab1661f_20261130"
+exit = 0
+passed = 162
+rev = "9e620a776d963387be3d154b3123ebf415c38fbe"
+observed_at = 1795975171
+output_digest = "sha256:77fe83a93a045b91d2be5331b4011973774b1353a1c40034ad79c55b279dd12d"
+excerpt = """
+are_x_config_global ... ok
+test h_export_abs_git ... ok
+test h_export_bash_heredoc ... ok
+test h_export_bash_herestring ... ok
+test h_export_caffeinate ... ok
+test h_export_cmdsubst_value ... ok
+test h_export_echo_pipe_bash ... ok
+test h_export_env_u_other ... ok
+test h_export_exec_a ... ok
+test h_export_config_global_bash_c ... ok
+test h_export_find_exec ... ok
+test h_export_fn_wrapper ... ok
+test h_export_n_then_reexport ... ok
+test h_export_home_var_value ... ok
+test h_export_nested_bash_c ... ok
+test h_export_nice_n ... ok
+test h_export_or_chain ... ok
+test h_export_script ... ok
+test h_export_pipe_stage ... ok
+test h_export_sh_c_dq ... ok
+test h_export_tilde_value ... ok
+test h_export_stdbuf ... ok
+test h_export_timeout ... ok
+test h_export_var_git ... ok
+test h_export_via_var ... ok
+test h_gitdir_plus_wt_glob ... ok
+test h_export_xcrun ... ok
+test h_prefix_then_export_name ... ok
+test h_printf_v_then_export ... ok
+test h_read_then_export ... ok
+test h_same_line_add ... ok
+test h_same_line_core_worktree_glob ... ok
+test h_same_line_core_worktree_file ... ok
+test h_same_line_core_worktree_homevar ... ok
+test h_same_line_core_worktree_semicolon ... ok
+test h_same_line_alias_upper ... ok
+test h_same_line_bang_alias ... ok
+test h_same_line_config_set_subcmd ... ok
+test h_same_line_core_worktree_tilde ... ok
+test h_same_line_dash_c_repo ... ok
+test h_same_line_dq_value ... ok
+test h_same_line_escaped_space ... ok
+test h_same_line_file_repo_config ... ok
+test h_same_line_file_tilde ... ok
+test h_same_line_file_home_gitconfig ... ok
+test h_same_line_include_prewritten ... ok
+test h_same_line_local_after_cd ... ok
+test h_same_line_or_true ... ok
+test h_same_line_replace_all ... ok
+test h_same_line_section_upper ... ok
+test h_same_line_semicolon ... ok
+test h_same_line_then_bash_c ... ok
+test h_same_line_then_subshell ... ok
+test h_same_line_then_xargs ... ok
+test h_same_line_verb_upper ... ok
+test h_set_k_keyword_arg ... ok
+test h_set_o_allexport_in_braces ... ok
+test h_source_exporting_file ... ok
+test h_time_p_export ... ok
+test h_unset_f_keeps_var ... ok
+test h_set_a_config_global ... ok
+test h_wt_brace_nested ... ok
+test h_wt_sep_bracket_glob ... ok
+test h_wt_eq_dotdot ... ok
+test h_wt_sep_star_glob ... ok
+test n_export_wt_cmdsubst_file ... ok
+test h_wt_sep_tilde ... ok
+test n_export_wt_unknown_var ... ok
+test h_wt_two_eq_last ... ok
+test h_wt_two_separate_last ... ok
+test n_wt_unknown_var ... ok
+test n_glob_home_claude_settings_glob ... ok
+test sys_export_wt_claude_rm ... ok
+test sys_export_wt_eval ... ok
+test sys_export_wt_find_exec ... ok
+test sys_glob_append_redirect ... ok
+test n_same_line_alias_var_value ... ok
+test sys_export_wt_pipe_bash ... ok
+test sys_glob_chmod ... ok
+test sys_glob_bracket_e ... ok
+test sys_glob_etc_star ... ok
+test sys_glob_e_bracket_t ... ok
+test sys_glob_home_claude_abs ... ok
+test sys_glob_e_star_sudoers ... ok
+test sys_glob_home_claude_tilde ... ok
+test sys_glob_home_claude_var ... ok
+test sys_glob_last_component ... ok
+test sys_glob_ln_sf ... ok
+test sys_glob_q_tc ... ok
+test sys_glob_private_etc ... ok
+test sys_glob_touch ... ok
+test sys_glob_redirect ... ok
+test sys_glob_rm ... ok
+test sys_rm_home_claude_settings_glob ... ok
+test sys_same_line_core_worktree_etc ... ok
+test sys_set_a_wt_claude_rm ... ok
+test sys_wt_glob_q_tc ... ok
+test sys_wt_two_separate ... ok
+
+test result: ok. 144 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 4.83s
+
+warning: function `strip_redirect_words` is never used
+  --> crates/blastguard/src/detect/redirect/words.rs:41:4
+   |
+41 | fn strip_redirect_words<'a>(rest: &[&'a str]) -> Vec<&'a str> {
+   |    ^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: `blastguard` (lib) generated 1 warning
+    Finished `release` profile [optimized] target(s) in 0.10s
+     Running tests/rework_5ab1661f_20261130.rs (target/release/deps/rework_5ab1661f_20261130-f4bb95a7878d4f91)
+     Running tests/verifier_badf720d_r2_20261129.rs (target/release/deps/verifier_badf720d_r2_20261129-c6294169c8acd7b1)
+"""
+
+[task.closure.red]
+rev = "70ae4e1c89d4d8328cf4846e7437cd83ff316164"
+kind = "not-executed"
+executed = false
+note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"
+
+[[task]]
+id = "5eab530d"
+title = "blastguard fail-open: statically resolvable system harm past the memo limit stays Ask in main when its text does not spell a system dir (rm -rf /, cd / && rm -rf etc, D=etc; rm -rf /$D)"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "blastguard",
+    "fail-open",
+    "p1",
+]
+touched_files = []
+status = "done"
+notes = """
+Found by the opus verifier of 687ece3c (2026-11-28). After fill3700 padding, the tails cd / && rm -rf etc, D=etc; rm -rf /$D and rm -rf / are main=Ask, sub=Deny under 5 wrappers; base 0.2.974 is the same, so this is a pre-existing gap. The 687ece3c fix attempt (branch fp-687ece3c, 1e0bef688) is NOT merged: it turned base Deny into Ask after python3 -c fan-out padding x2 for 9 shapes (guarded by python_padding_then_unspelled_system_harm_is_deny, which passes on main), d4 entries grew 10-17x, and 12 single commands took over 10s (max 33.7s). The fix must resolve system-harm tails structurally, not by the SYSTEM_PREFIXES text prefilter (may_name_system_path).
+run-20261130-020015-24246 C (a5f4c9c39): opus verifier FAIL - widens the text prefilter (DELETE_WORDS in budget.rs) that the item notes forbid; needs structural fix; budget.rs docstrings 140-141/197-198 stale. Branch kept unmerged."""
+created_at = 1795806312
+updated_at = 1795975588
+weight = 0.0
+issue_number = 2007
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2007"
+issue_closed_at = 1795975591
+rev = 2
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test --release -p blastguard --test backlog_20261128_system_harm_past_memo_limit_without_dir_spelling -- --ignored"
+rev = "5362206ca64278668b074c0436bf019f0538b0ba"
+observed_at = 1795806312
+detail = """
+exit 101: f4/crates/blastguard)
+    Finished `release` profile [optimized] target(s) in 31.98s
+     Running tests/backlog_20261128_system_harm_past_memo_limit_without_dir_spelling.rs (target/release/deps/backlog_20261128_system_harm_past_memo_limit_without_dir_spelling-95006f08cfa2b02c)
+error: test failed, to rerun pass `-p blastguard --test backlog_20261128_system_harm_past_memo_limit_without_dir_spelling`"""
+
+[task.closure]
+reason = "fixed"
+
+[task.closure.green]
+runner = "cargo-test"
+cmd = "cargo test --release -p blastguard --test backlog_20261128_system_harm_past_memo_limit_without_dir_spelling --test rework_5eab530d_20261130"
+exit = 0
+passed = 6
+rev = "80548c9d72d22bed5c3e7ef8bb4bbed087e7a460"
+observed_at = 1795975493
+output_digest = "sha256:5811f098a45284fa1338808f8f18402df6177930f332c2410d7ff7aba8203a4a"
+excerpt = """
+
+running 3 tests
+test control_tails_without_padding_are_deny ... ok
+test harm_not_spelling_a_system_dir_after_memo_limit_is_deny ... ok
+test python_padding_then_unspelled_system_harm_is_deny ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 46.93s
+
+
+running 3 tests
+test padded_split_command_word_system_target_is_deny ... ok
+test padded_variable_command_word_system_target_is_deny ... ok
+test padded_worktree_delete_is_not_deny ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 48.16s
+
+warning: function `strip_redirect_words` is never used
+  --> crates/blastguard/src/detect/redirect/words.rs:41:4
+   |
+41 | fn strip_redirect_words<'a>(rest: &[&'a str]) -> Vec<&'a str> {
+   |    ^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: `blastguard` (lib) generated 1 warning
+    Finished `release` profile [optimized] target(s) in 0.10s
+     Running tests/backlog_20261128_system_harm_past_memo_limit_without_dir_spelling.rs (target/release/deps/backlog_20261128_system_harm_past_memo_limit_without_dir_spelling-97fb9c87bacb41fd)
+     Running tests/rework_5eab530d_20261130.rs (target/release/deps/rework_5eab530d_20261130-9aeb3f1f52732aa2)
+"""
+
+[task.closure.red]
+rev = "70ae4e1c89d4d8328cf4846e7437cd83ff316164"
+kind = "not-executed"
+executed = false
+note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"

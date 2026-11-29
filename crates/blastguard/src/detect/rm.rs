@@ -585,15 +585,11 @@ fn analyze_rm_placed(rest: &[&str], ctx: &Ctx<'_>, unplaced: &mut Option<String>
     // Deleting a gate's config is the most complete disarm there is, so the
     // target is classified BEFORE the blast-radius question is asked at all.
     for operand in &operands {
-        // A wildcard operand is not a literal path; matching it against the
-        // protected globs would be a guess in the permissive direction (it can
-        // only ever fail to match and thereby look clean), so it is left to the
-        // rules below: `tmp_glob_confined` (the only one that can Allow it)
-        // runs its own protected check on every name it could expand to, and
-        // everything else asks or denies it.
-        if has_glob_meta(operand) {
-            continue;
-        }
+        // A wildcard operand is judged on the existing paths it EXPANDS to
+        // (`protected_disarm_deny` reads the directory listing): its wildcard
+        // spelling gets the same Deny as the literal one (5ab1661f). What it
+        // cannot place is left to the rules below (`tmp_glob_confined` runs
+        // its own protected check on every name it could expand to).
         if let Some(deny) = protected_disarm_deny(ctx, "rm", operand) {
             return deny;
         }

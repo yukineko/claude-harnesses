@@ -139,7 +139,7 @@ pub(super) fn admit(cmd: &str, depth: usize, judge: impl FnOnce() -> Decision) -
 const MAX_SHALLOW_VISITS: usize = 600;
 
 /// Extra distinct texts that may still be judged once the memo is full, if
-/// they spell a system directory ([`may_name_system_path`]).
+/// they are structural system-harm candidates ([`is_system_harm_candidate`]).
 const MAX_PRIORITY_SHALLOW_VISITS: usize = 400;
 
 /// Deepest nesting of shallow visits (a shallow visit's own nested payloads are
@@ -162,13 +162,41 @@ pub(super) fn in_shallow_visit() -> bool {
     SHALLOW.with(|s| s.borrow().depth > 0)
 }
 
-/// Does `cmd` contain the spelling of a system directory? A cheap literal
-/// filter, never a verdict: it only decides whether a text may still be judged
-/// shallowly after the memo is full, where the judge itself says Deny or not.
-fn may_name_system_path(cmd: &str) -> bool {
-    crate::deletion::SYSTEM_PREFIXES
-        .iter()
-        .any(|p| cmd.contains(p))
+/// Is a literal path at or under a system directory, or `/` itself?
+fn reaches_system_dir(p: &str) -> bool {
+    p == "/"
+        || crate::deletion::SYSTEM_PREFIXES
+            .iter()
+            .any(|s| p.contains(s))
+}
+
+/// Structural system-harm candidacy, read off the real parser's AST
+/// ([`super::ast::analyze`]), not off the text: the text is a candidate when
+/// the parser cannot determine it, or some simple command in it has a command
+/// word or an operand that is undetermined (`${X}m`, `$E -rf /etc`, a
+/// non-literal path), a literal word that reaches a system directory, or a
+/// literal cwd that does (`cd / && rm -rf etc`). Fan-out padding
+/// (`find . -exec find ...`) is fully determined and reaches none, so it is no
+/// candidate and does not consume the priority slots.
+fn is_system_harm_candidate(cmd: &str) -> bool {
+    use super::ast::{Analysis, Value};
+    let Analysis::Known(script) = super::ast::analyze(cmd) else {
+        return true;
+    };
+    script.commands.iter().any(|c| {
+        let cwd_hit = match &c.cwd {
+            Value::Literal(p) => reaches_system_dir(p),
+            Value::Undetermined(_) => false,
+        };
+        cwd_hit
+            || c.argv.iter().any(|w| match &w.value {
+                Value::Literal(v) => reaches_system_dir(v),
+                Value::Undetermined(_) => true,
+            })
+            || c.assignments
+                .iter()
+                .any(|(_, w)| matches!(w.value, Value::Undetermined(_)))
+    })
 }
 
 /// Judge `cmd` by its own rules when the per-command nested-visit total is
@@ -176,9 +204,12 @@ fn may_name_system_path(cmd: &str) -> bool {
 /// that of the rules alone. A Deny is returned as is; anything else becomes
 /// the budget Ask `why` (never Allow: the nested part was not examined).
 /// Results are memoised per `(text, depth)` and the memo is bounded by
-/// [`MAX_SHALLOW_VISITS`]; past that only a text spelling a system directory
-/// ([`may_name_system_path`], at most [`MAX_PRIORITY_SHALLOW_VISITS`] of them)
-/// is still judged, and the rest get the bare Ask. Nested shallow visits go
+/// [`MAX_SHALLOW_VISITS`]; past that only a structural system-harm candidate
+/// ([`is_system_harm_candidate`]: AST-undetermined, or an undetermined command
+/// word/operand, or a path/cwd reaching a system directory; at most
+/// [`MAX_PRIORITY_SHALLOW_VISITS`] of them) is still judged, a candidate past
+/// that cap is a system-harm Deny (fail closed), and every non-candidate gets
+/// the bare Ask. Nested shallow visits go
 /// down to [`MAX_SHALLOW_DEPTH`]. Entries into `detect_bash` for the D4 find
 /// fan-out input: 5073 with this (2199 when rejected entries were bare leaves);
 /// `d4_exponential_find_exec_is_bounded_and_denies` bounds it at 8250.
@@ -198,8 +229,16 @@ pub(super) fn shallow_visit(
             return Some(d.clone());
         }
         if s.memo.len() >= MAX_SHALLOW_VISITS {
-            if s.priority >= MAX_PRIORITY_SHALLOW_VISITS || !may_name_system_path(cmd) {
+            if !is_system_harm_candidate(cmd) {
                 return Some(Decision::ask(why));
+            }
+            if s.priority >= MAX_PRIORITY_SHALLOW_VISITS {
+                // A candidate that can no longer be judged is undetermined at
+                // a possible system-harm position: fail closed.
+                return Some(Decision::deny_system_harm(format!(
+                    "{why} — and the text may reach a system directory or has a part \
+                     blastguard cannot determine, so it is refused"
+                )));
             }
             s.priority += 1;
         }

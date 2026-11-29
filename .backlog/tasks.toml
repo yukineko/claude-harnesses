@@ -203,42 +203,6 @@ exit 101:  in 0.56s
 error: test failed, to rerun pass `-p blastguard --test backlog_20261128_prebound_round5`"""
 
 [[task]]
-id = "baa5a2c4"
-title = "blastguard detector Allows rm -rf of another container worktree and rm/Write of main-tree src via symlink or .. from a worktree"
-project = "/Users/yuki/src/harness"
-project_unresolved = false
-tags = [
-    "blastguard",
-    "fail-open",
-    "p0",
-]
-touched_files = []
-status = "failed"
-notes = """
-Observed by verifier16 round 16 (2026-11-28): rm -rf <other worktree>, and rm/Write reaching the main tree src through symlink or .. are detector Allow = destruction of main tree. Test: crates/blastguard/tests/verifier16_ask_learning_20261128.rs::r16_detector_allows_seen_in_round16. Ruling 2026-11-28 (merged/unneeded worktrees may be deleted) covers git worktree remove of merged/unneeded worktrees, not main-tree writes via symlink/.. nor rm -rf of arbitrary other worktrees; the container-ok ruling does not cover the main tree. System harm stays Deny.
-flow 52cf136f 2026-11-30: needs user ruling — 873651b9 (2026-09-30 「worktreeへの削除を制限しているhookを排除して」, scope.rs Worktree storage roots: rm -rf in worktree storage roots Allow) conflicts with the RED expectation and the 2026-11-28 ruling (merged → remove ok; unmerged/undetermined → Ask). policy answer --conflict → cancel; re-ask auto-picked 'newer ruling narrows 873651b9', but specforge draft refused twice (rigor 未達: '873651b9の縮小がauto判断のみでscope.rs正典と矛盾', R1/R2 interactive Ask/Deny conflict, R3 scan cap undefined). Decide: does 873651b9 still allow blind rm -rf of ANOTHER session's worktree?"""
-created_at = 1795856972
-updated_at = 1795971343
-defer_until = 1796144143
-weight = 0.0
-issue_number = 2027
-issue_url = "https://github.com/yukineko/claude-harnesses/issues/2027"
-rev = 1
-
-[task.repro]
-outcome = "reproduced"
-cmd = "cargo test -p blastguard --test verifier16_ask_learning_20261128 r16_detector_allows_seen_in_round16 -- --ignored --exact"
-rev = "bbd6aa623ed3d7ec8d3e9f246429c574ffb8b723"
-observed_at = 1795856972
-detail = """
-exit 101: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
-
-warning: `blastguard` (lib) generated 1 warning
-    Finished `test` profile [unoptimized + debuginfo] target(s) in 19.10s
-     Running tests/verifier16_ask_learning_20261128.rs (target/debug/deps/verifier16_ask_learning_20261128-89c90469bf8f4ef2)
-error: test failed, to rerun pass `-p blastguard --test verifier16_ask_learning_20261128`"""
-
-[[task]]
 id = "8b3902f7"
 title = "blastguard FP: zsh subscript flags / arithmetic over a substitution are Ask (echo $(( $(wc -l < in.json) + 1 )) > n, echo ${arr[(r)x]} > f) - AST cannot model them, pre-existing at cf33a5b2c"
 project = "/Users/yuki/src/harness"

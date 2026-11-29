@@ -83,7 +83,17 @@ pub(super) fn normalize_work_tree_options(cmd: &str) -> String {
             let (s, e) = toks[i];
             let t = &seg[s..e];
             let mut replace: Option<(usize, String)> = None; // (last token index, text)
-            if let Some(v) = t.strip_prefix("--work-tree=") {
+            let is_wt = |x: &str| x == "--work-tree" || x.starts_with("--work-tree=");
+            if is_wt(t) && toks[i + 1..].iter().any(|&(a, b)| is_wt(&seg[a..b])) {
+                // Git takes the LAST `--work-tree`: an earlier one (either
+                // spelling, with its separate value word) is dropped.
+                let last = if t == "--work-tree" && i + 1 < toks.len() {
+                    i + 1
+                } else {
+                    i
+                };
+                replace = Some((last, String::new()));
+            } else if let Some(v) = t.strip_prefix("--work-tree=") {
                 if let BraceWord::Words(ws) = expand_braces_in_word(v) {
                     replace = ws.last().map(|w| (i, format!("--work-tree={w}")));
                 }

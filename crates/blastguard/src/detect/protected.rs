@@ -632,8 +632,36 @@ fn hit_any_spelling(ctx: &Ctx<'_>, path: &str, hit: impl Fn(&str) -> bool) -> bo
     let found = [Some(path), unquoted.as_deref()]
         .into_iter()
         .flatten()
-        .any(|p| hit(p) || cwd_joined(ctx, p).is_some_and(|abs| hit(&abs)));
+        .any(|p| {
+            hit(p)
+                || cwd_joined(ctx, p).is_some_and(|abs| hit(&abs))
+                || glob_spelling_hits(ctx, p).iter().any(|e| hit(e))
+        });
     found
+}
+
+/// The existing paths a wildcard spelling (`~/.cl?ude/settings.json`) expands
+/// to, read from a directory listing ([`operand::expand_glob_path`]). The
+/// protected globs match a literal spelling only, so the wildcard spelling of
+/// a protected file must be judged on what it reaches (backlog 5ab1661f). Empty
+/// when `p` has no glob, cannot be placed absolutely or nothing matches; a
+/// listing that fails leaves the literal verdict, and the wildcard `rm` rules
+/// behind this one still ask or deny what they cannot place.
+fn glob_spelling_hits(ctx: &Ctx<'_>, p: &str) -> Vec<String> {
+    if !has_glob_meta(p) {
+        return Vec::new();
+    }
+    let abs = if let Some(rest) = p.strip_prefix("~/") {
+        ctx.scope
+            .home_real()
+            .map(|h| format!("{}/{rest}", h.trim_end_matches('/')))
+    } else if p.starts_with('/') {
+        Some(p.to_string())
+    } else {
+        cwd_joined(ctx, p)
+    };
+    abs.and_then(|a| operand::expand_glob_path(&a))
+        .unwrap_or_default()
 }
 
 /// Deny reason for an operation that DISARMS a protected gate/hook/policy path

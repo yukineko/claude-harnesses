@@ -740,36 +740,3 @@ exit 101: generated 1 warning
     Finished `test` profile [unoptimized + debuginfo] target(s) in 0.55s
      Running tests/verifier_badf720d_r2_20261129.rs (target/debug/deps/verifier_badf720d_r2_20261129-6dd301713d962061)
 error: test failed, to rerun pass `-p blastguard --test verifier_badf720d_r2_20261129`"""
-
-[[task]]
-id = "9b97392a"
-title = "donegate FP: transcript cd parser takes another command's flag (grep -A60) as a cd operand and treats quoted CDPATH text as a CDPATH use"
-project = "/Users/yuki/src/harness"
-project_unresolved = false
-tags = [
-    "donegate",
-    "false-positive",
-    "p1",
-]
-touched_files = []
-status = "pending"
-notes = ""
-created_at = 1795923573
-updated_at = 1795923573
-weight = 0.0
-issue_number = 2034
-issue_url = "https://github.com/yukineko/claude-harnesses/issues/2034"
-rev = 0
-
-[task.repro]
-outcome = "reproduced"
-cmd = "cargo test -p donegate --test cd_target_parse_fp_20261129 -- --include-ignored"
-rev = "b63e4b1efb28dd20c10cc3862ae40c40a357a33b"
-observed_at = 1795923573
-detail = """
-exit 101: out; finished in 0.01s
-
-   Compiling donegate v0.1.114 (/Users/yuki/src/.harness-worktrees/fix-donegate-cd-parse/crates/donegate)
-    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.81s
-     Running tests/cd_target_parse_fp_20261129.rs (target/debug/deps/cd_target_parse_fp_20261129-ab1a8a949192d7aa)
-error: test failed, to rerun pass `-p donegate --test cd_target_parse_fp_20261129`"""

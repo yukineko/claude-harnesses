@@ -100075,3 +100075,72 @@ rev = "4e4b776db4c0e3483423a5eb83ec8143cacac82c"
 kind = "not-executed"
 executed = false
 note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"
+
+[[task]]
+id = "9b97392a"
+title = "donegate FP: transcript cd parser takes another command's flag (grep -A60) as a cd operand and treats quoted CDPATH text as a CDPATH use"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "donegate",
+    "false-positive",
+    "p1",
+]
+touched_files = []
+status = "done"
+notes = ""
+created_at = 1795923573
+updated_at = 1795930370
+weight = 0.0
+issue_number = 2034
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2034"
+issue_closed_at = 1795930373
+rev = 1
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p donegate --test cd_target_parse_fp_20261129 -- --include-ignored"
+rev = "b63e4b1efb28dd20c10cc3862ae40c40a357a33b"
+observed_at = 1795923573
+detail = """
+exit 101: out; finished in 0.01s
+
+   Compiling donegate v0.1.114 (/Users/yuki/src/.harness-worktrees/fix-donegate-cd-parse/crates/donegate)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.81s
+     Running tests/cd_target_parse_fp_20261129.rs (target/debug/deps/cd_target_parse_fp_20261129-ab1a8a949192d7aa)
+error: test failed, to rerun pass `-p donegate --test cd_target_parse_fp_20261129`"""
+
+[task.closure]
+reason = "fixed"
+
+[task.closure.green]
+runner = "cargo-test"
+cmd = "cargo test -p donegate --test cd_target_parse_fp_20261129"
+exit = 0
+passed = 7
+rev = "d97a858723f8fb847105abd90a4a7702c82f0e8a"
+observed_at = 1795930368
+output_digest = "sha256:fba6048c4c87c82affca23879e9391ad9899836423cd8883be56a0e51f0089d6"
+excerpt = """
+
+running 7 tests
+test fp_cd_word_in_grep_pattern_then_flag_is_not_a_cd_operand ... ok
+test fp_quoted_cdpath_assignment_text_is_not_a_cdpath_use ... ok
+test control_exported_nonliteral_cdpath_stays_undetermined ... ok
+test control_grep_flag_after_literal_cd_is_already_determinable ... ok
+test control_nonliteral_cd_target_stays_undetermined ... ok
+test control_literal_cdpath_assignment_is_widened_not_undetermined ... ok
+test fp_quoted_cdpath_mention_is_not_a_cdpath_use ... ok
+
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+   Compiling donegate v0.1.117 (/Users/yuki/src/.harness-worktrees/fix-donegate-cd-parse/crates/donegate)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 1.00s
+     Running tests/cd_target_parse_fp_20261129.rs (target/debug/deps/cd_target_parse_fp_20261129-e2738798ef3137f2)
+"""
+
+[task.closure.red]
+rev = "1c14a9ee8e0fb65df0b8f05f67c175f31ff415b2"
+kind = "not-executed"
+executed = false
+note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"

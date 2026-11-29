@@ -810,7 +810,8 @@ pub fn bash_commands_by_session(path: &str) -> Determination<Vec<BashCall>> {
             ))
         }
     };
-    let mut out = Vec::new();
+    let mut out: Vec<(Option<String>, BashCall)> = Vec::new();
+    let mut denied_ids: std::collections::HashMap<String, bool> = std::collections::HashMap::new();
     for line in BufReader::new(file).lines() {
         let line = match line {
             Ok(l) => l,
@@ -834,6 +835,16 @@ pub fn bash_commands_by_session(path: &str) -> Determination<Vec<BashCall>> {
         };
         let cwd = o.get("cwd").and_then(Value::as_str).map(str::to_string);
         for block in content {
+            if block.get("type").and_then(Value::as_str) == Some("tool_result") {
+                if let Some(id) = block.get("tool_use_id").and_then(Value::as_str) {
+                    let denied = is_pretooluse_denial(block);
+                    // A second result for the same id that is not a denial
+                    // cancels the denial (ambiguous -> stays counted).
+                    let e = denied_ids.entry(id.to_string()).or_insert(true);
+                    *e = *e && denied;
+                }
+                continue;
+            }
             if block.get("type").and_then(Value::as_str) != Some("tool_use")
                 || block.get("name").and_then(Value::as_str) != Some("Bash")
             {
@@ -844,14 +855,60 @@ pub fn bash_commands_by_session(path: &str) -> Determination<Vec<BashCall>> {
                 .and_then(|i| i.get("command"))
                 .and_then(Value::as_str)
             {
-                out.push(BashCall {
-                    command: cmd.to_string(),
-                    cwd: cwd.clone(),
-                });
+                out.push((
+                    block.get("id").and_then(Value::as_str).map(str::to_string),
+                    BashCall {
+                        command: cmd.to_string(),
+                        cwd: cwd.clone(),
+                    },
+                ));
             }
         }
     }
-    Determination::Known(out)
+    // Drop only calls whose tool_use id is paired with a PreToolUse hook
+    // denial (the call never executed). Unpaired / ambiguous / id-less calls
+    // stay: undetermined must remain fail-closed.
+    Determination::Known(
+        out.into_iter()
+            .filter(|(id, _)| {
+                !id.as_ref()
+                    .is_some_and(|i| denied_ids.get(i).copied().unwrap_or(false))
+            })
+            .map(|(_, c)| c)
+            .collect(),
+    )
+}
+
+/// Marker the harness puts at the START of a tool_result's text when a
+/// PreToolUse hook denied the call (the tool never ran).
+const PRETOOLUSE_DENIAL_PREFIX: &str = "PreToolUse:Bash hook error:";
+
+/// True only for a tool_result with `is_error == true` whose text content
+/// STARTS with [`PRETOOLUSE_DENIAL_PREFIX`].
+///
+/// Forgery: an executed Bash whose output mimics the text cannot qualify,
+/// because the harness wraps executed-command failures as `Exit code N\n<output>`
+/// (so the output is never at the start) and a successful run has
+/// `is_error == false`. Only a prefix match is accepted, never `contains`.
+/// Content that is not a plain string or a single text block is not a denial.
+fn is_pretooluse_denial(block: &Value) -> bool {
+    if block.get("is_error").and_then(Value::as_bool) != Some(true) {
+        return false;
+    }
+    let text = match block.get("content") {
+        Some(Value::String(s)) => s.as_str(),
+        Some(Value::Array(a)) if a.len() == 1 => {
+            match (
+                a[0].get("type").and_then(Value::as_str),
+                a[0].get("text").and_then(Value::as_str),
+            ) {
+                (Some("text"), Some(t)) => t,
+                _ => return false,
+            }
+        }
+        _ => return false,
+    };
+    text.starts_with(PRETOOLUSE_DENIAL_PREFIX)
 }
 
 /// The subagent sidechain transcripts of `transcript_path`, **strictly**: a

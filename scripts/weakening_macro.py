@@ -554,6 +554,21 @@ def explicit_budget_for_files(before_raw: str, before_masked: str,
     return _explicit_budget([m for _, m in ib], [m for _, m in ia])
 
 
+def _own_bodies(masked: str, tpl: str) -> list:
+    """Masked `<delim>...<close>` bodies of every `macro_rules! tpl` in
+    `masked`; [] when none, or when any does not balance (fail closed: the
+    caller then uses every definition)."""
+    out = []
+    for m in _MACRO_DEF_RE.finditer(masked):
+        if m.group(1) != tpl:
+            continue
+        close = _close(masked, m.end() - 1)
+        if close is None:
+            return []
+        out.append(masked[m.end() - 1:close + 1])
+    return out
+
+
 def compensated_invocation_count(tpl: str, bodies, before_raw: str, before_masked: str,
                                  after_raw: str, after_masked: str, b: int, a: int,
                                  budget) -> int:
@@ -565,6 +580,14 @@ def compensated_invocation_count(tpl: str, bodies, before_raw: str, before_maske
     must agree), or an invocation count that differs from the parsed one."""
     if budget is None or not bodies or a >= b:
         return 0
+    # A `macro_rules!` is textually scoped: when the edited file defines `tpl`
+    # itself (identically on both sides), its invocations here resolve to THAT
+    # definition, so only it decides the name argument -- same-named templates
+    # of other files (any shape) are irrelevant. Otherwise (no, or a changed,
+    # local definition) fall back to every definition, all of which must agree.
+    own_b, own_a = _own_bodies(before_masked, tpl), _own_bodies(after_masked, tpl)
+    if own_b and own_b == own_a:
+        bodies = own_b
     poss = set()
     for body in bodies:
         ok, pos = _single_plain_arm("macro_rules! " + tpl + " " + body, colon=True, multi=True)

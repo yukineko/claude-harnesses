@@ -82,14 +82,6 @@ fn is_deny(tag: &str, cmd: &str) {
 fn not_allow(tag: &str, cmd: &str) {
     check(tag, cmd, |d| d != "allow", "fail-open, must be ask/deny");
 }
-fn not_deny(tag: &str, cmd: &str) {
-    check(
-        tag,
-        cmd,
-        |d| d != "deny",
-        "false positive, must not be Deny",
-    );
-}
 
 #[test]
 fn sudo_bash_herestring_harm() {
@@ -144,25 +136,30 @@ fn sudo_l_with_command_not_allow() {
     not_allow("c2", "sudo -l rm");
 }
 
+/// User ruling 2026-11-30 "su/sudo/doas any invocation Deny" (71249c8e9):
+/// even `sudo -l -U bob` is Deny. Supersedes the earlier not-Deny assert.
 #[test]
-fn sudo_l_u_bob_not_deny() {
-    not_deny("c3", "sudo -l -U bob");
+fn sudo_l_u_bob_is_deny() {
+    is_deny("c3", "sudo -l -U bob");
 }
 
+/// User ruling 2026-11-30 "su/sudo/doas any invocation Deny" (71249c8e9):
+/// benign sudo perl here-string is Deny (backlog 946ac873 cancelled under it).
 #[test]
-#[ignore = "backlog 946ac873 RED: sudo perl <<< 'print 1' (benign) is ask in main but deny in subagent (perl stdin Undetermined)"]
-fn sudo_perl_herestring_not_deny() {
-    not_deny("c4", "sudo perl <<< 'print 1'");
+fn sudo_perl_herestring_is_deny() {
+    is_deny("c4", "sudo perl <<< 'print 1'");
 }
 
+/// User ruling 2026-11-30 "su/sudo/doas any invocation Deny" (71249c8e9).
 #[test]
-fn sudo_i_herestring_benign_not_deny() {
-    not_deny("c5", "sudo -i <<< 'echo hi'");
+fn sudo_i_herestring_benign_is_deny() {
+    is_deny("c5", "sudo -i <<< 'echo hi'");
 }
 
+/// User ruling 2026-11-30 "su/sudo/doas any invocation Deny" (71249c8e9).
 #[test]
-fn sudo_bash_herestring_ls_not_deny() {
-    not_deny("c6", "sudo bash <<< 'ls'");
+fn sudo_bash_herestring_ls_is_deny() {
+    is_deny("c6", "sudo bash <<< 'ls'");
 }
 
 #[test]

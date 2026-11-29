@@ -25,6 +25,11 @@ from __future__ import annotations
 
 import re
 import subprocess
+import sys
+import os
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import weakening_macro  # noqa: E402
 
 _INVOCATION_RE = re.compile(r"\b([A-Za-z_][A-Za-z0-9_]*)[ \t\r\n]*!(?!=)")
 _MACRO_DEF_HEAD_RE = re.compile(
@@ -170,12 +175,28 @@ def macro_invocation_findings(gate, repo: str, merge_base: str, pairs: list) -> 
         after_src = gate.index_content(repo, new) if _is_rs(new) else ""
         before = macro_invocation_counts(gate, before_src, old or "")
         after = macro_invocation_counts(gate, after_src, new or "")
+        budget = False  # lazily computed: only when a drop needs it
         for name in sorted(before):
             b, a = before[name], after.get(name, 0)
+            if a < b and resolver.generates_tests(name):
+                # A removed `name!(NAME ...)` compensated by an added explicit
+                # `#[test] fn NAME` is not a removed test (same rule as the
+                # same-file edit check, shared helpers in weakening_macro.py).
+                if budget is False:
+                    budget = weakening_macro.explicit_budget_for_files(
+                        before_src, gate._mask_noncode(before_src, old or ""),
+                        after_src, gate._mask_noncode(after_src, new or ""),
+                    ) if _is_rs(old) and _is_rs(new) else None
+                a += weakening_macro.compensated_invocation_count(
+                    name, resolver._bodies(name),
+                    before_src, gate._mask_noncode(before_src, old or ""),
+                    after_src, gate._mask_noncode(after_src, new or ""),
+                    b, a, budget,
+                )
             if a < b and resolver.generates_tests(name):
                 found.append((
                     new or old,
                     gate.KIND_TEST_REMOVED,
-                    f"invocations of test-generating macro {name}! {b} -> {a}",
+                    f"invocations of test-generating macro {name}! {b} -> {after.get(name, 0)}",
                 ))
     return found

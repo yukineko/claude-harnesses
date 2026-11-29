@@ -1,0 +1,87 @@
+//! Main-tree rule (backlog baa5a2c4; CLAUDE.md §8): from inside a linked
+//! worktree, a delete/write whose PHYSICAL target (symlinks and `..` resolved
+//! by the session's injected resolver) lies in the main checkout is refused.
+//! The own worktree and the other linked worktrees are not the main checkout
+//! (user ruling 2026-11-30: removing another session's worktree stays allowed).
+//!
+//! The fact about the session (where cwd sits relative to the main checkout)
+//! is supplied only by the hook binary via [`set`], once per process; it
+//! defaults to [`MainTreeFact::NotLinked`] (no rule) for library users.
+
+use std::sync::OnceLock;
+
+use crate::scope::SafeRoots;
+
+/// cwd relative to the repository's main checkout (first entry of
+/// `git worktree list --porcelain`); all paths canonical.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub enum MainTreeFact {
+    /// cwd is not in a linked worktree (main checkout itself, or no repo).
+    #[default]
+    NotLinked,
+    /// cwd is in the linked worktree `own`; `others` are the other linked ones.
+    Linked {
+        main: String,
+        own: String,
+        others: Vec<String>,
+    },
+    /// The git facts could not be determined: refused.
+    Undetermined,
+}
+
+static FACT: OnceLock<MainTreeFact> = OnceLock::new();
+
+/// Record the session's fact (hook binary only; first call wins).
+pub fn set(fact: MainTreeFact) {
+    let _ = FACT.set(fact);
+}
+
+/// `Some(reason)` when `operand` (literal spelling, resolved against `cwd`)
+/// physically lands in the main checkout. Spellings with shell expansion or
+/// globs are left to the other rules (`None`); a literal that cannot be
+/// resolved is refused.
+pub(crate) fn refusal(scope: &SafeRoots, operand: &str, cwd: Option<&str>) -> Option<String> {
+    let default = MainTreeFact::NotLinked;
+    let (main, own, others) = match FACT.get().unwrap_or(&default) {
+        MainTreeFact::NotLinked => return None,
+        MainTreeFact::Undetermined => {
+            return Some(format!(
+                "cannot determine the main checkout, so {operand} cannot be placed — refusing"
+            ))
+        }
+        MainTreeFact::Linked { main, own, others } => (main, own, others),
+    };
+    if operand.is_empty() || operand.chars().any(|c| "$`*?[]{}~\\\"'".contains(c)) {
+        return None;
+    }
+    let abs = if operand.starts_with('/') {
+        operand.to_string()
+    } else {
+        format!("{}/{operand}", cwd?)
+    };
+    let Some(real) = scope.resolve(&abs) else {
+        return Some(format!("cannot resolve {operand} physically — refusing"));
+    };
+    let inside = |root: &str| real == root || real.starts_with(&format!("{root}/"));
+    if inside(main) && !inside(own) && !others.iter().any(|o| inside(o)) {
+        return Some(format!(
+            "{operand} resolves to {real}, inside the main checkout {main}; from a linked worktree the main tree is not yours to delete or write (CLAUDE.md §8)"
+        ));
+    }
+    None
+}
+
+/// First refusal among the operands of an `rm` word list (options skipped).
+pub(crate) fn rm_refusal(scope: &SafeRoots, rest: &[&str], cwd: Option<&str>) -> Option<String> {
+    let mut after_dd = false;
+    rest.iter().find_map(|w| {
+        if !after_dd && *w == "--" {
+            after_dd = true;
+            return None;
+        }
+        if !after_dd && w.starts_with('-') {
+            return None;
+        }
+        refusal(scope, w, cwd)
+    })
+}

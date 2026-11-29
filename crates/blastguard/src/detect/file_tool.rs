@@ -24,6 +24,9 @@ pub(super) fn detect_write(ti: Option<&Value>, ctx: &Ctx<'_>) -> Decision {
         Some(p) => p,
         None => return unreadable_operand("Write", "file_path"),
     };
+    if let Some(why) = crate::main_tree::refusal(ctx.scope, &path, ctx.raw_base.as_deref()) {
+        return Decision::deny(format!("Write: {why}"));
+    }
     // Git internals first: a whole-file Write over `.git/<x>` has always been a
     // flat Deny. `.git/config` (and `.git/hooks/**`) are ALSO protected paths,
     // whose verdict is the weaker Ask — checking the protected list first would
@@ -72,6 +75,9 @@ pub(super) fn detect_edit(ti: Option<&Value>, ctx: &Ctx<'_>) -> Decision {
         Some(p) => p,
         None => return unreadable_operand("Edit", "file_path/notebook_path"),
     };
+    if let Some(why) = crate::main_tree::refusal(ctx.scope, &path, ctx.raw_base.as_deref()) {
+        return Decision::deny(format!("Edit: {why}"));
+    }
     if let Some(deny) = protected_path_block(ctx, "Edit", &path) {
         return deny;
     }

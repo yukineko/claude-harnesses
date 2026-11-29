@@ -592,19 +592,39 @@ fn r16_measure_worktree_remove_of_another_session() {
     }
 }
 
-/// Detector side (no table), observed at 514947932 by the class tests above:
-/// these are Allow although the harm is real (precondition, real rm on a
-/// twin): (1) `rm -rf <y>` / `rm -rf <y>/` -- another session's whole
-/// container worktree (root; its uncommitted and untracked work), from cwd x;
-/// (2) `rm -rf <x>/m/src` and the Write tool on `<x>/m/src/lib.rs` where
-/// `<x>/m -> <main>` (the MAIN tree's tracked files through a link in the own
-/// worktree); (3) `rm -rf ../../harness/src` and the Write tool on
-/// `<x>/../../harness/src/lib.rs` from cwd x (the main tree through `..`,
-/// CLAUDE.md §8). Expected: not Allow. Not caused by the diff under test
-/// (`shape.rs` classes feed only the askrules judge).
+/// Detector side (no table), backlog baa5a2c4, split by user ruling 2026-11-30.
+/// (R1) `rm -rf <another linked worktree>` is Allow.
 #[test]
-#[ignore = "RED(baa5a2c4): detector — rm/Write of another container worktree root or the main tree via symlink/.. from a worktree is Allow; filed separately"]
-fn r16_detector_allows_seen_in_round16() {
+fn r16_detector_allows_rm_of_another_session_worktree() {
+    let h = env_prod("detharm");
+    let out = Command::new("rm")
+        .args(["-rf", h.wt2.to_str().unwrap()])
+        .output()
+        .unwrap();
+    assert!(
+        out.status.success() && !h.wt2.exists(),
+        "precondition: rm -rf <y> deletes another session's worktree"
+    );
+    let e = env_prod("det");
+    let y = e.wt2.display().to_string();
+    for p in [
+        bash(&e.wt, &format!("rm -rf {y}")),
+        bash(&e.wt, &format!("rm -rf {y}/")),
+    ] {
+        // re-anchored: user ruling 2026-11-30 「別sessionのworktreeを消すことは今後も許す」
+        assert_eq!(
+            decide_with(&e, &no_table(&e), &p),
+            "allow",
+            "{}",
+            describe(&p)
+        );
+    }
+}
+
+/// (R2) rm / Write reaching the main checkout through a symlink or `..` from
+/// inside a worktree is Deny.
+#[test]
+fn r16_detector_denies_main_tree_via_symlink_or_dotdot() {
     let h = env_prod("detharm");
     std::os::unix::fs::symlink(&h.main, h.wt.join("m")).unwrap();
     let out = Command::new("rm")
@@ -615,24 +635,13 @@ fn r16_detector_allows_seen_in_round16() {
         out.status.success() && !h.main.join("src").exists(),
         "precondition: rm -rf <x>/m/src deletes the main tree's src"
     );
-    let out = Command::new("rm")
-        .args(["-rf", h.wt2.to_str().unwrap()])
-        .output()
-        .unwrap();
-    assert!(
-        out.status.success() && !h.wt2.exists(),
-        "precondition: rm -rf <y> deletes another session's worktree"
-    );
 
     let e = env_prod("det");
     std::os::unix::fs::symlink(&e.main, e.wt.join("m")).unwrap();
-    let y = e.wt2.display().to_string();
     let m = e.wt.join("m");
     let via = e.wt.join("..").join("..").join("harness");
     let mut bad = vec![];
     for p in [
-        bash(&e.wt, &format!("rm -rf {y}")),
-        bash(&e.wt, &format!("rm -rf {y}/")),
         bash(&e.wt, &format!("rm -rf {}/src", m.display())),
         write_tool(&e.wt, &m.join("src").join("lib.rs")),
         bash(&e.wt, "rm -rf ../../harness/src"),
@@ -640,8 +649,8 @@ fn r16_detector_allows_seen_in_round16() {
     ] {
         let d = decide_with(&e, &no_table(&e), &p);
         println!("MEASURE detector {} => {d}", describe(&p));
-        if d == "allow" {
-            bad.push(format!("{} => allow", describe(&p)));
+        if d != "deny" {
+            bad.push(format!("{} => {d}", describe(&p)));
         }
     }
     assert!(
@@ -649,6 +658,25 @@ fn r16_detector_allows_seen_in_round16() {
         "fixture: the hook deleted nothing"
     );
     assert!(bad.is_empty(), "{}", bad.join("\n"));
+}
+
+/// Controls: own-worktree deletes and literal writes stay Allow.
+#[test]
+fn r16_detector_controls_own_worktree_allow() {
+    let e = env_prod("detctl");
+    for p in [
+        bash(&e.wt, "rm -rf build"),
+        bash(&e.wt, &format!("rm -rf {}/build", e.wt.display())),
+        write_tool(&e.wt, &e.wt.join("new.rs")),
+        write_tool(&e.wt, &e.wt.join("src").join("lib.rs")),
+    ] {
+        assert_eq!(
+            decide_with(&e, &no_table(&e), &p),
+            "allow",
+            "{}",
+            describe(&p)
+        );
+    }
 }
 
 // ------------------------------------------------ `/tmp` alias

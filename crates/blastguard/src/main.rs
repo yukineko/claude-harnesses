@@ -1204,6 +1204,7 @@ fn safe_roots(input: &HookInput) -> SafeRoots {
     let project = std::env::var("CLAUDE_PROJECT_DIR").ok();
     let home = std::env::var("HOME").ok();
     let tmpdir = std::env::var("TMPDIR").ok();
+    blastguard::main_tree::set(main_tree_fact(cwd));
     SafeRoots::new(
         if cwd.is_empty() { None } else { Some(cwd) },
         project.as_deref(),
@@ -1214,6 +1215,58 @@ fn safe_roots(input: &HookInput) -> SafeRoots {
     .with_git_tree_probe(blastguard::reversible::probe_tree)
     .with_git_absent_probe(blastguard::reversible::probe_absent_path)
     .with_git_restore_probe(blastguard::reversible::probe_restore_content)
+}
+
+/// Where `cwd` sits relative to the repository's main checkout (first entry of
+/// `git worktree list --porcelain`). No `.git` entry on the way up from `cwd`
+/// (not in a repo): `NotLinked`. Inside a repo, a git that fails, times out or
+/// prints something unparsable is `Undetermined` (refused by the main-tree
+/// rule); the own worktree is the longest listed entry holding cwd.
+fn main_tree_fact(cwd: &str) -> blastguard::main_tree::MainTreeFact {
+    use blastguard::main_tree::MainTreeFact as F;
+    use harness_core::verdict::Determination;
+    if cwd.is_empty() || !cwd.starts_with('/') {
+        return F::NotLinked;
+    }
+    if !std::path::Path::new(cwd)
+        .ancestors()
+        .any(|a| a.join(".git").symlink_metadata().is_ok())
+    {
+        return F::NotLinked;
+    }
+    let mut cmd = std::process::Command::new("git");
+    cmd.arg("-C")
+        .arg(cwd)
+        .args(["worktree", "list", "--porcelain"]);
+    let list =
+        match harness_core::boundary::run_with_timeout(&mut cmd, std::time::Duration::from_secs(3))
+        {
+            Determination::Known(o) => match o.stdout_on_success() {
+                Determination::Known(s) => s,
+                Determination::Undetermined(_) => return F::Undetermined,
+            },
+            Determination::Undetermined(_) => return F::Undetermined,
+        };
+    let paths: Vec<String> = list
+        .lines()
+        .filter_map(|l| l.strip_prefix("worktree "))
+        .filter_map(real_path)
+        .collect();
+    let (Some(main), Some(cwd_real)) = (paths.first().cloned(), real_path(cwd)) else {
+        return F::Undetermined;
+    };
+    let holds = |p: &&String| cwd_real == **p || cwd_real.starts_with(&format!("{p}/"));
+    let Some(own) = paths.iter().filter(holds).max_by_key(|p| p.len()).cloned() else {
+        return F::Undetermined;
+    };
+    if own == main {
+        return F::NotLinked;
+    }
+    let others = paths
+        .into_iter()
+        .filter(|p| *p != own && *p != main)
+        .collect();
+    F::Linked { main, own, others }
 }
 
 /// Resolve `path` to its real path — symlinked components included — WITHOUT

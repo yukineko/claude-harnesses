@@ -379,6 +379,10 @@ fn collect_substitution_commands(
 }
 
 pub(super) fn analyze_rm(rest: &[&str], ctx: &Ctx<'_>) -> Decision {
+    // Main-tree rule (baa5a2c4, `crate::main_tree`): a flat Deny.
+    if let Some(why) = crate::main_tree::rm_refusal(ctx.scope, rest, ctx.raw_base.as_deref()) {
+        return Decision::deny(format!("rm: {why}"));
+    }
     // Ruling 14 replaced for `rm` (user ruling 2026-11-18): when the new
     // layer's verdict for this `rm` is Known — every target statically
     // resolved and in a Table C Allow class (Scratch / OwnWorktree) — the

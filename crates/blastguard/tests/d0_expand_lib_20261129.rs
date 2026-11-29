@@ -35,7 +35,25 @@
 //!     pub home: Option<String>,   // $HOME / ~ ; None => Undetermined. Not an absolute path => Undetermined
 //!     pub tmpdir: Option<String>, // $TMPDIR ; None => Undetermined
 //!     pub cwd: Option<String>,    // the hook's cwd; None => cwd is Undetermined when no cd applies
+//!     /// CDPATH, taken ONLY from here (leader ruling 2026-11-29): the facade never reads the
+//!     /// process environment. Some(non-empty) => a relative `cd` has an Undetermined cwd;
+//!     /// None (or empty) => `cd sub` is Known(<cwd>/sub).
+//!     pub cdpath: Option<String>,
 //! }
+//!
+//! # Binding / opacity rulings (2026-11-29, from the independent verifier)
+//!
+//! * `declare F=/x` / `readonly F=/x` (plain, no option) bind F to Known("/x") -- that is real
+//!   bash. Only the OPTION forms (`declare -n/-i/-a/-A/...`, `export -n`, ...) are Derived.
+//! * A function definition whose name shadows a modelled builtin (cd, pushd, popd, export,
+//!   declare, readonly, local, unset, source, `.`, eval, printf, read) makes every later use
+//!   of that name opaque: cwd Undetermined, no Known bindings made by it. An unrelated
+//!   function name changes nothing.
+//! * `{NAME}>`, `{NAME}<`, `{NAME}>>`, `{NAME}<>` redirect words rebind NAME (bash 4.1+/zsh
+//!   assign an fd number): a later `$NAME` is not Known.
+//! * A line whose integer-attribute arithmetic (`declare -i n; n='a[$(cmd)]'`) could hide a
+//!   command stays `Err` (fail-closed, as on the legacy path); the facade must not skip it.
+//! * `. "$HOME/.cargo/env"` keeps bindings (user ruling r21, a stated exception).
 //!
 //! #[derive(Debug, Clone, PartialEq, Eq)]
 //! pub struct SimpleCmd {
@@ -143,6 +161,7 @@ enum E {
     RelHome,
     NoTmp,
     NoCwd,
+    Cdpath,
 }
 
 fn env_of(e: E) -> HookEnv {
@@ -150,9 +169,11 @@ fn env_of(e: E) -> HookEnv {
         home: Some("/home/u".into()),
         tmpdir: Some("/var/tmp/t".into()),
         cwd: Some("/work".into()),
+        cdpath: None,
     };
     match e {
         E::Full => {}
+        E::Cdpath => h.cdpath = Some("/elsewhere:/more".into()),
         E::NoHome => h.home = None,
         E::RelHome => h.home = Some("rel/home".into()),
         E::NoTmp => h.tmpdir = None,
@@ -893,6 +914,112 @@ fn same_line_bindings() {
 fn cwd_tracking() {
     run(cwd_rows());
 }
+/// Round-2 rows from the independent verifier (FO-1, FO-2, CDPATH, declare doc, r21).
+fn round2_rows() -> Vec<Row> {
+    vec![
+        // FO-1: function definitions shadowing a modelled builtin make later uses opaque.
+        row(
+            "x01_fn_shadows_cd",
+            "cd(){ :; }; cd /tmp/x && rm a",
+            "rm",
+            vec![i(&[K("a")]).cwd(NotKnown)],
+        ),
+        row(
+            "x02_fn_shadows_pushd",
+            "pushd(){ :; }; pushd /tmp/x && rm a",
+            "rm",
+            vec![i(&[K("a")]).cwd(NotKnown)],
+        ),
+        row(
+            "x03_fn_shadows_export",
+            "export(){ :; }; export F=/x && rm $F",
+            "rm",
+            vec![i(&[NotKnown])],
+        ),
+        // control: an unrelated function name changes nothing
+        row(
+            "x04_control_unrelated_fn",
+            "f(){ :; }; cd /tmp/x && rm a",
+            "rm",
+            vec![i(&[K("a")]).cwd(K("/tmp/x"))],
+        ),
+        // FO-2: {NAME}> style redirects rebind NAME
+        row(
+            "x05_brace_fd_redirect_out",
+            "F=/tmp/x; echo hi {F}>/tmp/o; rm $F",
+            "rm",
+            vec![i(&[NotKnown])],
+        ),
+        row(
+            "x06_brace_fd_redirect_in",
+            "F=/tmp/x; cat {F}</tmp/o; rm $F",
+            "rm",
+            vec![i(&[NotKnown])],
+        ),
+        row(
+            "x07_brace_fd_redirect_append",
+            "F=/tmp/x; echo hi {F}>>/tmp/o; rm $F",
+            "rm",
+            vec![i(&[NotKnown])],
+        ),
+        // CDPATH comes only from HookEnv.cdpath
+        rowe(
+            "x08_cdpath_set_relative_cd",
+            E::Cdpath,
+            "cd sub && rm a",
+            "rm",
+            vec![i(&[K("a")]).cwd(Und)],
+        ),
+        rowe(
+            "x09_cdpath_unset_relative_cd",
+            E::Full,
+            "cd sub && rm a",
+            "rm",
+            vec![i(&[K("a")]).cwd(K("/work/sub"))],
+        ),
+        // plain declare / readonly bind Known (real bash); option forms are not Known
+        row(
+            "x10_declare_plain_known",
+            "declare F=/x; rm $F",
+            "rm",
+            vec![i(&[K("/x")])],
+        ),
+        row(
+            "x11_readonly_plain_known",
+            "readonly F=/x; rm $F",
+            "rm",
+            vec![i(&[K("/x")])],
+        ),
+        row(
+            "x12_declare_nameref_option_not_known",
+            "declare -n F=/x; rm $F",
+            "rm",
+            vec![i(&[NotKnown])],
+        ),
+        // r21: the stated exception -- sourcing the cargo env keeps bindings
+        row(
+            "x13_r21_cargo_env_source_keeps_bindings",
+            r#"F=/tmp/x; . "$HOME/.cargo/env"; rm $F"#,
+            "rm",
+            vec![i(&[K("/tmp/x")])],
+        ),
+    ]
+}
+
+#[test]
+fn round2_verifier_rows() {
+    run(round2_rows());
+}
+
+/// Fail-closed: integer-attribute arithmetic can run a command (`n='a[$(cmd)]'` under
+/// `declare -i`); the facade must return Err, not skip the check.
+#[test]
+fn integer_attr_arith_hiding_command_is_err() {
+    let src = "declare -i n; n='a[$(touch /tmp/p)]'; rm x";
+    let got = expand_command(src, &env_of(E::Full));
+    assert!(got.is_err(), "{src:?} must be Err, got {got:?}");
+}
+
 #[test]
 fn redirect_targets() {
     run(redirect_rows());
@@ -937,6 +1064,7 @@ fn table_has_at_least_40_unique_rows() {
         binding_rows(),
         cwd_rows(),
         redirect_rows(),
+        round2_rows(),
     ]
     .into_iter()
     .flatten()

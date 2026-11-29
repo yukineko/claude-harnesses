@@ -158,7 +158,12 @@ _COMMA_MATCHER_RE = re.compile(
 _FN_META_RE = re.compile(r"\bfn\s+\$\s*([A-Za-z_][A-Za-z0-9_]*)")
 
 
-def _single_plain_arm(masked_def: str):
+_COLON_FIRST_MATCHER_RE = re.compile(
+    r"\s*\$\s*\w+\s*:\s*ident\s*:\s*\$\s*\w+\s*:\s*\w+"
+    r"(?:\s*,\s*\$\s*\w+\s*:\s*\w+)*\s*,?\s*\Z")
+
+
+def _single_plain_arm(masked_def: str, colon: bool = False):
     """For a masked `macro_rules! name { (matcher) => { body } }` with exactly
     one arm whose matcher holds only `_SAFE_FRAGMENTS` and no repetition:
     `(True, pos)`, where `pos` is the index of the comma-separated `ident`
@@ -195,6 +200,11 @@ def _single_plain_arm(masked_def: str):
     if _COMMA_MATCHER_RE.match(matcher) and len(metas) == 1:
         idx = [k for k, (v, spec) in enumerate(frags) if v == metas[0] and spec == "ident"]
         pos = idx[0] if len(idx) == 1 else None
+    elif colon and len(metas) == 1 and _COLON_FIRST_MATCHER_RE.match(matcher):
+        # `($name:ident: $u:expr, ...)`: the generated test's name is the first
+        # argument, closed by a literal `:` (read by `_invocation_key`).
+        if frags[0][0] == metas[0] and frags[0][1] == "ident":
+            pos = "colon"
     return True, pos
 
 
@@ -208,7 +218,15 @@ def _invocation_key(raw: str, masked: str, s: int, e: int, name: str, pos):
     if pos is not None:
         m = _INVOKE_RE.match(masked, s)
         close = _close(masked, m.end() - 1) if m else None
-        if close is not None:
+        if close is not None and pos == "colon":
+            # name = the text up to the first `:` (not `::`); it must be a
+            # bare identifier, else the key is the exact text (fail closed).
+            c0 = masked.find(":", m.end(), close)
+            if c0 != -1 and masked[c0 + 1:c0 + 2] != ":":
+                nm = raw[m.end():c0].strip()
+                if re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", nm):
+                    return ("inv", name, nm)
+        elif close is not None:
             args, depth, start = [], 0, m.end()
             for k in range(m.end(), close):
                 c = masked[k]
@@ -234,7 +252,7 @@ def _elements(raw: str, masked: str, test_attr_re):
     name_pos = {}
     for _, name, s, e, _b in defs:
         if test_attr_re.search(masked[s:e]):
-            ok, name_pos[name] = _single_plain_arm(masked[s:e])
+            ok, name_pos[name] = _single_plain_arm(masked[s:e], colon=True)
             if name in templates or not ok:
                 return None
             templates[name] = raw[s:e]

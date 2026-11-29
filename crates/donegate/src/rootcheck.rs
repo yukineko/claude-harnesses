@@ -50,7 +50,11 @@ pub(crate) fn writes_in(cwd: &Path, writes: &SessionWrites) -> bool {
 /// Whether the session (parent and its subagent sidechains) wrote into the
 /// cwd. No transcript (manual CLI run) or a transcript file that does not
 /// exist records no writes: `Known(false)`. Any other read problem is
-/// `Undetermined` and the caller blocks.
+/// `Undetermined` and the caller blocks. Because that `Known(false)` also covers
+/// "nothing was read", the parent Stop skips the cwd's checks on it only when a
+/// transcript file was actually read and no path-less writer (`cargo fmt`, ...)
+/// ran, since only NAMED paths are compared here (user ruling 2026-11-30,
+/// backlog 49ec9e90; `gate_run` in `main.rs`).
 pub(crate) fn wrote_in_cwd(transcript_path: &str, cwd: &Path) -> Determination<bool> {
     if transcript_path.trim().is_empty() {
         return Determination::known(false);

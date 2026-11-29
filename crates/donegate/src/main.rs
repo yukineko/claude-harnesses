@@ -288,6 +288,40 @@ fn gate_run(hook: Option<HookInput>) -> ! {
         std::process::exit(0);
     }
 
+    // User ruling 2026-11-30 (backlog 49ec9e90): when the session's
+    // `wrote_in_cwd` is `Known(false)` — the transcript was READ and records no
+    // write inside the hook cwd — the parent Stop skips the cwd's checks: they
+    // would judge a root nobody wrote into (e.g. a subagent's `cd <wt> && sed -i
+    // <rel>` lands in its own worktree, not here). Undetermined never reaches
+    // this point (it blocked above), and `Known(false)` that merely means "no
+    // transcript to read" (manual CLI run, empty or missing `transcript_path`)
+    // is NOT an observation, so the checks still run there, as before. Nor is it
+    // one when the session ran a writer that names no path (`cargo fmt`, a
+    // generator: `wrote_in_cwd` compares only NAMED paths, so it says `false`
+    // for them): `has_unattributable_write_in` must be `Known(false)` too, and
+    // `true` / undetermined keep the checks running (fail closed).
+    let transcript_read =
+        !input.transcript_path.trim().is_empty() && Path::new(&input.transcript_path).is_file();
+    let no_unnamed_writer = matches!(
+        harness_core::attribution::has_unattributable_write_in(&input.transcript_path, &root),
+        harness_core::verdict::Determination::Known(false)
+    );
+    if !wrote_here && transcript_read && no_unnamed_writer {
+        log_event(&cfg, &session, "no-writes-in-cwd", &[], 0);
+        if interactive {
+            eprintln!(
+                "donegate: nothing to do — the session wrote nothing inside {}",
+                root.display()
+            );
+        }
+        harness_core::hook_latency::record(
+            "donegate",
+            &session,
+            __start.elapsed().as_millis() as u64,
+        );
+        std::process::exit(0);
+    }
+
     // one-shot escape hatch
     if let Some(reason) = harness_core::gate::run::consume_session_skip(
         &cfg.state_dir,

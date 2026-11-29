@@ -128,16 +128,16 @@ const MODELLED: &[&str] = &[
     ".", "eval", "printf", "read", "let",
 ];
 
-/// Marker key in `Env::vars` (not an identifier, never read as a variable; the
-/// same trick as the `typeset -T` tie): this line ran something that may
-/// define a function or alias named like a builtin.
-const SHADOW_POSSIBLE: &str = "\u{1}shadow-possible";
-
-// Names shadowing builtins (leader rulings 2026-11-29). A function defined
-// anywhere on the line (`function_names` is NOT scoped: a subshell, an
-// unexecuted branch and an uncalled body all count) or, once the line ran
-// `eval`, `source` / `.` (except the r21 `. "$HOME/.cargo/env"`), `alias` or
-// `shopt -s expand_aliases`, any modelled builtin name, may be a shadow. A
+// Names shadowing builtins (leader rulings 2026-11-29; round 4: the taint is
+// structural, not a list of sources). A function defined anywhere on the line
+// (`function_names` is NOT scoped: a subshell, an unexecuted branch and an
+// uncalled body all count) is a shadow of its name. Beyond that, once the
+// state is opaque for ANY cause other than a function definition (`eval`,
+// `enable`, `trap`, `source`, a call of a user function, an unmodelled
+// command, ... : `OTHER_OPACITY`), every modelled builtin name may be a
+// shadow. The two exceptions are the ones that never set the marker: a line
+// that only DEFINES a function and does not call it, and the r21
+// `. "$HOME/.cargo/env"` (which keeps the state). A
 // shadowed use is NOT skipped: `Ev::shadowed_effects` runs every effect and
 // check the builtin itself would run (so an Err the builtin raises stays an
 // Err), then makes the state opaque (cwd Undetermined, no Known binding), so
@@ -175,36 +175,13 @@ impl Env {
             self.vars.remove(OTHER_OPACITY);
         }
     }
-
-    /// Record, before `name` runs, that it may define a function or alias.
-    pub(super) fn note_shadow_source(&mut self, name: &str, sc: &SimpleCommand) {
-        let args = sc.argv.get(1..).unwrap_or(&[]);
-        let r21 = !self.rustup_lost
-            && sc.assignments.is_empty()
-            && matches!(args, [w] if is_cargo_env(&w.value));
-        let taints = match name {
-            "eval" | "alias" | "builtin" | "command" => true,
-            "." | "source" => !r21,
-            "shopt" => args.iter().any(|a| match &a.value {
-                Value::Literal(s) => s.contains("expand_aliases"),
-                Value::Undetermined(_) => true,
-            }),
-            _ => false,
-        };
-        if taints {
-            self.vars.insert(
-                SHADOW_POSSIBLE.to_string(),
-                Value::Undetermined("shadowing possible".into()),
-            );
-        }
-    }
 }
 
 impl Ev {
     /// Whether `name` may be a function / alias rather than the builtin.
     pub(super) fn is_shadowed(&self, env: &Env, name: &str) -> bool {
         self.function_names.iter().any(|f| f == name)
-            || (MODELLED.contains(&name) && env.vars.contains_key(SHADOW_POSSIBLE))
+            || (MODELLED.contains(&name) && env.vars.contains_key(OTHER_OPACITY))
     }
 
     /// A possibly shadowed `name`: every check the builtin would run, then an

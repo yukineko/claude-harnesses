@@ -1338,7 +1338,6 @@ impl Ev {
             Some(Value::Literal(n)) => n.as_str(),
         };
         // A function / alias of this name may shadow the builtin (`facade.rs`).
-        env.note_shadow_source(name, sc);
         if self.is_shadowed(&env, name) {
             return self.shadowed_effects(sc, name, decl_names, env);
         }

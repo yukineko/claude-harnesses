@@ -117,7 +117,7 @@ fn control_grep_flag_after_literal_cd_is_already_determinable() {
 /// separators, so the next token `-A60` is read as that `cd`'s operand.
 #[test]
 // test-weakening-justified: RED repro, not a weakening
-#[ignore = "RED(PENDING): a `cd` word inside grep's quoted pattern makes the next flag (-A60) its operand"]
+#[ignore = "RED(9b97392a): a `cd` word inside grep's quoted pattern makes the next flag (-A60) its operand"]
 fn fp_cd_word_in_grep_pattern_then_flag_is_not_a_cd_operand() {
     let (tmp, d, cwd) = fixture();
     let cmd = format!(
@@ -132,7 +132,7 @@ fn fp_cd_word_in_grep_pattern_then_flag_is_not_a_cd_operand() {
 /// value (spaces), and returns Err.
 #[test]
 // test-weakening-justified: RED repro, not a weakening
-#[ignore = "RED(PENDING): quoted `CDPATH=...` text is read as a non-literal CDPATH assignment"]
+#[ignore = "RED(9b97392a): quoted `CDPATH=...` text is read as a non-literal CDPATH assignment"]
 fn fp_quoted_cdpath_assignment_text_is_not_a_cdpath_use() {
     let (tmp, d, cwd) = fixture();
     let cmd = format!(
@@ -147,7 +147,7 @@ fn fp_quoted_cdpath_assignment_text_is_not_a_cdpath_use() {
 /// w.contains("CDPATH")` arm returns Err("... not a literal assignment").
 #[test]
 // test-weakening-justified: RED repro, not a weakening
-#[ignore = "RED(PENDING): quoted text that mentions CDPATH is read as a CDPATH use"]
+#[ignore = "RED(9b97392a): quoted text that mentions CDPATH is read as a CDPATH use"]
 fn fp_quoted_cdpath_mention_is_not_a_cdpath_use() {
     let (tmp, d, cwd) = fixture();
     let cmd = format!(

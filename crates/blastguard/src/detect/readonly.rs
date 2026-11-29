@@ -178,17 +178,24 @@ fn env_selects_pager(cmd: &str, prefix: &[&str]) -> bool {
     cmd == "ack"
         && prefix
             .iter()
-            .any(|t| names_ack_pager(t, false) && !is_empty_ack_pager_assignment(t))
+            .any(|t| names_ack_pager(t, false) && !is_empty_value_exempt_assignment(t))
 }
 
-/// True for the plain assignment `ACK_PAGER=` whose value is empty (after one
-/// level of quoting removal, whitespace-only counts as empty). An empty value
-/// names no pager program (dd9d3e31), mirroring `env_exec_var_verdict`.
-/// `ACK_PAGER+=` and `ACK_PAGER_COLOR=` are not covered (restrictive side).
-fn is_empty_ack_pager_assignment(raw: &str) -> bool {
+/// DATA: variables whose plain assignment with an EMPTY value (`NAME=`) names
+/// no program and is therefore exempt (dd9d3e31, df96786a). Only the plain
+/// `NAME=` form with exactly this name qualifies: `ACK_PAGER+=` and
+/// `ACK_PAGER_COLOR=` are deliberately absent (restrictive side). A new
+/// exemption is a new row here, not a new function.
+const EMPTY_VALUE_EXEMPT_ENV_VARS: &[&str] = &["ACK_PAGER"];
+
+/// Generic lookup over [`EMPTY_VALUE_EXEMPT_ENV_VARS`]: true when `raw` (after
+/// one level of quoting removal) is `NAME=<value>` with `NAME` a table row and
+/// the value empty (whitespace-only counts as empty), mirroring
+/// `env_exec_var_verdict`.
+fn is_empty_value_exempt_assignment(raw: &str) -> bool {
     let w = first_shell_word(raw).unwrap_or_else(|| raw.to_string());
-    w.strip_prefix("ACK_PAGER=")
-        .is_some_and(|v| v.trim().is_empty())
+    w.split_once('=')
+        .is_some_and(|(name, v)| EMPTY_VALUE_EXEMPT_ENV_VARS.contains(&name) && v.trim().is_empty())
 }
 
 /// True when the shell word `raw` (one level of quoting removed) is an

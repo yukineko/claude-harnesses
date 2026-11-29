@@ -637,7 +637,8 @@ Anything else → Undetermined.
   that change what or how it runs (`executable`, `env`, `cwd`, `input`,
   `stdin`, `preexec_fn`, …); `os.popen(…, 'w')`; `dir_fd`; `opener`;
 * the program both writes a file and runs a program;
-* `python -i` / `python -x`; a line that sets `PATH`, `PYTHON*`, `LD_*`, … ;
+* `python -i` without `-c` / `python -x` (`-i` with a literal `-c` is judged
+  like plain `-c`: user ruling 2026-11-30 「python -icはallowでいい」); a line that sets `PATH`, `PYTHON*`, `LD_*`, … ;
 * a non-ASCII directory component in a path of a program that uses a
   `\N{…}` escape (backlog 47b20647 pinned `open('/\N{SNOWMAN}tc/hosts','w')`
   as undetermined; S5 does not lower that on its own authority).

@@ -111,9 +111,16 @@ pub(super) fn read_patch_readers(cmd: &str) -> Option<PatchReading> {
     let mut found = false;
     let mut refusals: Vec<String> = Vec::new();
     let mut bodies: Vec<PatchBody> = Vec::new();
+    let quoted_text = lines_wholly_inside_quotes(&lines);
     let mut i = 0;
     while i < lines.len() {
         let line = lines[i];
+        if quoted_text[i] {
+            // Message text inside a multi-line quoted argument is data, not a
+            // command position: a `git apply ... <patch>` mention there is not a reader.
+            i += 1;
+            continue;
+        }
         let segments = line_segments(line);
         let readers: Vec<&(bool, String)> = segments
             .iter()
@@ -330,6 +337,56 @@ fn git_patch_sections(body: &[&str]) -> Option<Vec<PatchSection>> {
         });
     }
     Some(out)
+}
+
+/// Per physical line: true when the line both starts and ends inside a quote
+/// opened on an earlier line (a multi-line quoted argument, e.g. a commit
+/// message), so the whole line is text. Quote state is carried across lines with
+/// the same quote/escape rules as `line_segments`; here-document bodies are
+/// skipped (their quote characters are data). A line that closes the quote and
+/// goes on (`..." && git apply < p`) is NOT marked: it is still judged as before.
+fn lines_wholly_inside_quotes(lines: &[&str]) -> Vec<bool> {
+    let mut out = vec![false; lines.len()];
+    let (mut in_s, mut in_d) = (false, false);
+    let mut i = 0;
+    while i < lines.len() {
+        let line = lines[i];
+        let starts_quoted = in_s || in_d;
+        let openers = if starts_quoted {
+            Vec::new()
+        } else {
+            here_document_openers(line)
+        };
+        let chars: Vec<char> = line.chars().collect();
+        let mut closed_on_line = false;
+        let mut k = 0;
+        while k < chars.len() {
+            let c = chars[k];
+            if !in_s && c == '\\' {
+                k += 2;
+                continue;
+            }
+            if c == '\'' && !in_d {
+                in_s = !in_s;
+                closed_on_line |= starts_quoted && !in_s;
+            } else if c == '"' && !in_s {
+                in_d = !in_d;
+                closed_on_line |= starts_quoted && !in_d;
+            }
+            k += 1;
+        }
+        out[i] = starts_quoted && !closed_on_line;
+        // Skip every here-document body: its text is data for quote tracking.
+        let mut next = i + 1;
+        for opener in &openers {
+            let end = (next..lines.len())
+                .find(|&j| segment_closes_here_document(lines[j], opener))
+                .unwrap_or(lines.len());
+            next = end + 1;
+        }
+        i = next;
+    }
+    out
 }
 
 /// True when the reader's line is the reader alone (one segment, so no other

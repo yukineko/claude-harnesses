@@ -475,6 +475,17 @@ fn cargo_test_or_build(c: &SimpleCommand) -> bool {
             .any(|a| a.starts_with("--config") || a.starts_with("-Z"))
 }
 
+/// `rustfmt` over a file the body landed in formats Rust source text; it
+/// compiles and runs nothing (same ruling shape as [`cargo_test_or_build`]:
+/// the `.rs` body is code only for the program that runs it). Only the bare
+/// spelling, every word literal, no `--config*` option.
+fn rustfmt_formats_only(c: &SimpleCommand) -> bool {
+    let Ok(argv) = literal_argv(c) else {
+        return false;
+    };
+    matches!(argv.first(), Some(&"rustfmt")) && !argv.iter().any(|a| a.starts_with("--config"))
+}
+
 /// `git add` / `git commit`, the subcommand directly after `git` (no global
 /// option such as `-c` / `-C` / `--exec-path`), every word literal (backlog
 /// 1f705907: `cat >> docs/a.md <<'EOF' … EOF` then `git add docs/a.md &&
@@ -526,7 +537,12 @@ fn names_landing_path(
     // A defined function is not the inert tool of the same name: its body
     // decides what it does with its arguments (`ls() { xargs "$@"; }`).
     let shadowed = functions.iter().any(|f| f == head);
-    if !shadowed && (reads_only(head) || cargo_test_or_build(c) || git_records_only(c)) {
+    if !shadowed
+        && (reads_only(head)
+            || cargo_test_or_build(c)
+            || rustfmt_formats_only(c)
+            || git_records_only(c))
+    {
         return Naming::Clear;
     }
     let lower: Vec<String> = landing.iter().map(|l| l.to_ascii_lowercase()).collect();

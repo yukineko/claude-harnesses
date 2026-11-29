@@ -97,7 +97,6 @@ impl Fx {
 }
 
 #[test]
-#[ignore = "RED: main=ask (rm confined to cwd, =git not seen as zsh =word after cd), D-1 f3eb9bcf4=allow; expected deny"]
 fn f1_relative_equals_word_after_cd_is_deny() {
     let fx = Fx::new("f1");
     fx.expect_deny(&format!(
@@ -150,7 +149,6 @@ fn f4_sudo_i_reads_stdin_is_deny() {
 }
 
 #[test]
-#[ignore = "RED: `echo 'rm -rf /' | su` is allow on main and on D-1 f3eb9bcf4; expected deny"]
 fn f4_su_reads_stdin_is_deny() {
     let fx = Fx::new("f4c");
     fx.expect_deny("echo 'rm -rf /' | su");

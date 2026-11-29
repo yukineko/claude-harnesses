@@ -97,7 +97,12 @@ pub(super) fn verb_targets<'a>(head: &str, rest: &[&'a str]) -> Vec<&'a str> {
 /// case of "relative operand", not a different question — this predicate
 /// covers both, and [`rewrite_relative_operands`] treats them identically.
 pub(super) fn is_relative_operand(tok: &str) -> bool {
-    !tok.is_empty() && !tok.starts_with('/') && !tok.starts_with('~')
+    !tok.is_empty()
+        && !tok.starts_with('/')
+        && !tok.starts_with('~')
+        // An `=`-leading word is judged as spelled (`words::equals_word_deny`),
+        // never joined under `dir`.
+        && !tok.starts_with('=')
 }
 
 /// Rewrite every RELATIVE target operand of `seg` — for the verbs

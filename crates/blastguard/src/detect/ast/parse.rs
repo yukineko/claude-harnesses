@@ -352,6 +352,23 @@ impl<'a> Scan<'a> {
                     .position(|&x| x == b'\n')
                     .map_or(self.b.len(), |p| self.i + p);
             }
+            // zsh glob qualifier `*(.)` / `?(…)` / `](…)`. The parser output
+            // cannot tell it from a bash extglob (`*(a|b)`), so it is
+            // Undetermined here and DENIED by `ast::zsh_only_form` (user
+            // ruling 2026-11-30). Not read inside arithmetic (`$((a*(b)))`).
+            b'(' if !self.in_arith()
+                && self.i >= 1
+                && matches!(self.at(self.i - 1), Some(b'*' | b'?' | b']'))
+                && (self.i < 2 || self.at(self.i - 2) != Some(b'\\')) =>
+            {
+                return Err(Cause::ZshOnly("glob qualifier `*(…)`".to_string()));
+            }
+            // zsh `>!file` / `>>!file` (clobber override).
+            b'>' if next == Some(b'!')
+                || (next == Some(b'>') && self.at(self.i + 2) == Some(b'!')) =>
+            {
+                return Err(Cause::ZshOnly("`>!` redirect".to_string()));
+            }
             b'(' => {
                 if self.i >= 1 && self.at(self.i - 1) == Some(b'=') {
                     let before = self.i.checked_sub(2).and_then(|k| self.at(k));

@@ -4,7 +4,8 @@
 
 use std::collections::HashMap;
 
-use rustpython_parser::ast::Expr;
+use rustpython_parser::ast::{Expr, ExprName};
+use rustpython_parser::text_size::{TextRange, TextSize};
 
 use super::walk::{self, Bind, Visit};
 
@@ -14,7 +15,8 @@ pub(super) struct NameInfo {
     /// Qualified names of the imports binding it.
     pub imports: Vec<String>,
     /// Values of the module-level single-target assignments binding it.
-    pub top: Vec<Expr>,
+    /// With the end offset of each assignment statement, in source order.
+    pub top: Vec<(Expr, TextSize)>,
     /// Any other binding.
     pub other: usize,
 }
@@ -35,6 +37,8 @@ pub(super) enum Resolved<'a> {
 #[derive(Default)]
 pub(super) struct Bindings {
     names: HashMap<String, NameInfo>,
+    /// Ranges of code that runs later than where it is written.
+    deferred: Vec<TextRange>,
     pub failure: Option<String>,
 }
 
@@ -56,8 +60,39 @@ impl Bindings {
             return Resolved::Ambiguous { imported: true };
         }
         match (info.top.as_slice(), info.other) {
-            ([v], 0) => Resolved::Value(v),
+            ([(v, _)], 0) => Resolved::Value(v),
             _ => Resolved::Ambiguous { imported: false },
+        }
+    }
+
+    /// [`Bindings::resolve`] for a name read at `n`. A name whose every
+    /// binding is a module-level `name = value` statement (several of them:
+    /// a sequential rebind) is, at a read in the straight-line module body,
+    /// the value of the last such statement that ends before the read. A read
+    /// in code that runs later (a `def` / `class` body, a lambda, a generator
+    /// expression) sees whatever the name holds by then, so it stays
+    /// ambiguous; so does a read before the first assignment, and any name
+    /// with a binding that is not a module-level assignment (a loop, `if`,
+    /// `with`, function or `del` binding).
+    pub(super) fn resolve_at(&self, n: &ExprName) -> Resolved<'_> {
+        let name = n.id.as_str();
+        let single = self.resolve(name);
+        let Some(info) = self.names.get(name) else {
+            return single;
+        };
+        if !matches!(single, Resolved::Ambiguous { imported: false })
+            || info.other != 0
+            || !info.imports.is_empty()
+        {
+            return single;
+        }
+        let at = n.range.start();
+        if self.deferred.iter().any(|d| d.contains(at)) {
+            return single;
+        }
+        match info.top.iter().rev().find(|(_, end)| *end <= at) {
+            Some((v, _)) => Resolved::Value(v),
+            None => single,
         }
     }
 }
@@ -67,9 +102,13 @@ impl Visit for Bindings {
         let info = self.names.entry(name.to_string()).or_default();
         match how {
             Bind::Import(q) => info.imports.push(q),
-            Bind::TopAssign(v) => info.top.push(v.clone()),
+            Bind::TopAssign(v, end) => info.top.push((v.clone(), end)),
             Bind::Other => info.other += 1,
         }
+    }
+
+    fn deferred(&mut self, range: TextRange) {
+        self.deferred.push(range);
     }
 
     fn fail(&mut self, why: String) {

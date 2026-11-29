@@ -171,6 +171,24 @@ fn may_name_system_path(cmd: &str) -> bool {
         .any(|p| cmd.contains(p))
 }
 
+/// Words that, as a whole word of a text, put a delete at a position of that
+/// text (data, not a per-shape rule). A text past the memo limit that has one
+/// is "undetermined at a delete position" and is still judged, so a system
+/// target that is only resolvable (`cd / && rm -rf etc`, `D=etc; rm -rf /$D`,
+/// `rm -rf /`) and never spells a SYSTEM_PREFIXES directory stays a Deny.
+/// Fan-out padding (`find . -exec find ...`) names none, so it does not
+/// consume the priority slots.
+const DELETE_WORDS: &[&str] = &["rm", "rmdir", "unlink", "shred", "srm", "trash"];
+
+/// Whether a text past the memo limit may still be judged: it spells a system
+/// directory ([`may_name_system_path`]) or has a delete word at a word boundary.
+fn worth_priority_judging(cmd: &str) -> bool {
+    may_name_system_path(cmd)
+        || cmd
+            .split(|c: char| !(c.is_alphanumeric() || matches!(c, '_' | '-' | '.')))
+            .any(|w| DELETE_WORDS.contains(&w))
+}
+
 /// Judge `cmd` by its own rules when the per-command nested-visit total is
 /// spent: `judge` runs with every nested visit answering Ask, so the cost is
 /// that of the rules alone. A Deny is returned as is; anything else becomes
@@ -198,7 +216,7 @@ pub(super) fn shallow_visit(
             return Some(d.clone());
         }
         if s.memo.len() >= MAX_SHALLOW_VISITS {
-            if s.priority >= MAX_PRIORITY_SHALLOW_VISITS || !may_name_system_path(cmd) {
+            if s.priority >= MAX_PRIORITY_SHALLOW_VISITS || !worth_priority_judging(cmd) {
                 return Some(Decision::ask(why));
             }
             s.priority += 1;

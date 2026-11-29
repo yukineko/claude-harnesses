@@ -1140,6 +1140,62 @@ fn round4_taint_inversion_rows() {
     run(round4_rows());
 }
 
+/// Round-5 (verifier FO-7/8/8b/9, 2026-11-29): the shadow taint must reach function BODIES
+/// that run later, loop iterations, and `export`/`declare -i` interplay.
+fn round5_rows() -> Vec<Row> {
+    vec![
+        // FO-8: a body's cd runs after eval defined a shadowing cd.
+        row(
+            "r01_fo8_fn_body_cd_after_eval_shadow",
+            "g(){ cd /tmp/x && rm a; }; eval 'cd(){ :; }'; g",
+            "rm",
+            vec![i(&[K("a")]).cwd(NotKnown)],
+        ),
+        // FO-8b: same, with the shadow defined directly in the line text after g.
+        row(
+            "r02_fo8b_fn_body_cd_after_later_shadow",
+            "g(){ cd /tmp/x && rm a; }; cd(){ :; }; g",
+            "rm",
+            vec![i(&[K("a")]).cwd(NotKnown)],
+        ),
+        // FO-7: shadow tainted inside a later loop iteration reaches the earlier cd.
+        row(
+            "r04_fo7_loop_shadow_via_eval",
+            r#"while c; do cd /tmp/x && rm a; cd /; g(){ eval "$1"; }; g 'cd(){ :; }'; done"#,
+            "rm",
+            vec![i(&[K("a")]).cwd(NotKnown)],
+        ),
+        // controls
+        row(
+            "r05_control_fn_body_cd_no_shadow",
+            "g(){ cd /tmp/x && rm a; }; g",
+            "rm",
+            vec![i(&[K("a")]).cwd(K("/tmp/x"))],
+        ),
+        row(
+            "r06_control_trusted_local_redirect",
+            r#"f(){ local P=/tmp/x/o; echo hi > "$P"; }; f"#,
+            "echo",
+            vec![i(&[K("hi")]).r(&[K("/tmp/x/o")])],
+        ),
+    ]
+}
+
+#[test]
+fn round5_rows_table() {
+    run(round5_rows());
+}
+
+/// r03 FO-9: `(export(){ :; })` shadows only inside the subshell, so the later `export` in
+/// `g` is the real builtin, and with `declare -i n` bash evaluates the subscript's `$(..)`
+/// (verified: it runs). Must be Err (fail-closed), never Known.
+#[test]
+fn r03_fo9_export_into_int_var_runs_subscript_err() {
+    let src = "(export(){ :; }); g(){ export n='a[$(touch /tmp/p)]'; }; declare -i n; g";
+    let got = expand_command(src, &env_of(E::Full));
+    assert!(got.is_err(), "{src:?} must be Err, got {got:?}");
+}
+
 #[test]
 fn round2_verifier_rows() {
     run(round2_rows());
@@ -1201,6 +1257,7 @@ fn table_has_at_least_40_unique_rows() {
         round2_rows(),
         round3_rows(),
         round4_rows(),
+        round5_rows(),
     ]
     .into_iter()
     .flatten()

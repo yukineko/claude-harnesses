@@ -29,6 +29,10 @@ pub(in crate::detect::ast) mod reason {
 type HookVars = (Option<String>, Option<String>, Option<String>);
 
 thread_local! {
+    /// Set by every opacity that is not definition-only (`mark_other_opacity`)
+    /// during a pass, wherever it comes from (eval, trap, a source, an
+    /// unmodelled command, an indirect call, ...); read by `run_passes`.
+    static SAW_OTHER_OPACITY: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     /// The hook's `HOME` / `TMPDIR` as the facade ([`with_hook_vars`]) states
     /// them. `None` (the default, every existing caller) reads `HOME` from the
     /// process environment as before and binds no `TMPDIR`.
@@ -162,12 +166,26 @@ const OTHER_OPACITY: &str = "\u{1}opaque-not-by-definition";
 pub(super) struct ShadowWorld {
     /// Every function name defined anywhere on the line (any order, any scope).
     pub names: Vec<String>,
-    /// Some call ran in a state that was already opaque for a real cause: a
-    /// body may see shadowed builtins, so it is evaluated as opaque for a real
-    /// reason too (no trusted `local`).
+    /// Something on the line made the state opaque for a reason other than a
+    /// definition (or the call-by-name of a function, whose state is checked
+    /// at the call): every body may then see shadowed builtins, so every body
+    /// is evaluated as opaque for a real reason too (no trusted `local`). No
+    /// call site is detected: a call through `eval`, `trap` or an indirect
+    /// name is covered because the cause itself is seen.
     pub tainted_bodies: bool,
-    /// Output of a pass: it saw such a call. Never part of the comparison.
+    /// Output of a pass: it saw such a cause, or a call by name in an
+    /// already-opaque state. Never part of the comparison.
     pub marked_call: bool,
+}
+
+/// Start of a pass: forget what the previous one saw.
+pub(super) fn reset_saw_other_opacity() {
+    SAW_OTHER_OPACITY.with(|c| c.set(false));
+}
+
+/// End of a pass: whether it saw a non-definition opacity.
+pub(super) fn saw_other_opacity() -> bool {
+    SAW_OTHER_OPACITY.with(|c| c.get())
 }
 
 impl Env {
@@ -185,6 +203,7 @@ impl Env {
 
     /// Called by every `make_opaque`.
     pub(super) fn mark_other_opacity(&mut self) {
+        SAW_OTHER_OPACITY.with(|c| c.set(true));
         self.vars.insert(
             OTHER_OPACITY.to_string(),
             Value::Undetermined("opaque".into()),
@@ -197,7 +216,9 @@ impl Env {
     /// `shadowed_effects`).
     pub(super) fn make_opaque_for_definition(&mut self, why: &str) {
         let had = self.vars.contains_key(OTHER_OPACITY);
+        let saw = saw_other_opacity();
         self.make_opaque(why);
+        SAW_OTHER_OPACITY.with(|c| c.set(saw));
         if !had {
             self.vars.remove(OTHER_OPACITY);
         }
@@ -235,8 +256,12 @@ impl Ev {
         let args = sc.argv.get(1..).unwrap_or(&[]);
         let mut out = self.builtin_effects(sc, name, args, decl_names, env)?;
         let why = format!("`{name}` may be a function or alias");
+        // The call by name is not itself a taint of the bodies: the state it
+        // is made in is (`marked_call` above), and a later call sees this one.
+        let saw = saw_other_opacity();
         out.ok.make_opaque(&why);
         out.fail.make_opaque(&why);
+        SAW_OTHER_OPACITY.with(|c| c.set(saw));
         Ok(out)
     }
 }

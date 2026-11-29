@@ -12,7 +12,7 @@
 //! fail-closed.
 
 use super::super::{Cause, Context, Script, SimpleCommand, Value};
-use super::facade::ShadowWorld;
+use super::facade::{self, ShadowWorld};
 use super::{Env, Ev, Mode, Origin, Text};
 use brush_parser::ast;
 
@@ -164,6 +164,7 @@ fn run_once(
         local_trust: LocalTrust::new(trust),
         field_words: Vec::new(),
     };
+    facade::reset_saw_other_opacity();
     ev.program(&text, program, Env::initial(), &Context::TopLevel)?;
     let script = Script {
         commands: ev.out,
@@ -172,7 +173,11 @@ fn run_once(
         has_function_definition: ev.has_function_definition,
         function_body_ranges: ev.function_body_ranges,
     };
-    Ok((script, ev.local_trust, ev.shadow.marked_call))
+    Ok((
+        script,
+        ev.local_trust,
+        ev.shadow.marked_call || facade::saw_other_opacity(),
+    ))
 }
 
 impl Ev {

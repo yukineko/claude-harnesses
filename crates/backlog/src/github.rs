@@ -476,6 +476,120 @@ pub fn remote_reopens<R: Fn(&[&str]) -> Option<(bool, String)>>(
     (reopens, undetermined)
 }
 
+/// Page size of the batched open-issue read. A result of exactly this many
+/// entries may be truncated, so it is undetermined, never a complete set.
+const OPEN_ISSUE_LIMIT: usize = 100_000;
+
+/// Read the set of OPEN issue numbers with ONE `gh issue list --state open`
+/// call (terminal rows are many; per-issue `view` would be thousands of
+/// calls). Anything but a zero-exit run with a parsable, non-truncated JSON
+/// array of `{number}` objects is `Err(reason)` (undetermined).
+fn read_open_issue_numbers<R: Fn(&[&str]) -> Option<(bool, String)>>(
+    remote_url: &str,
+    run: R,
+) -> Result<std::collections::HashSet<u64>, String> {
+    if !is_github_remote(remote_url) {
+        return Err("remote is not github.com; cannot read issue state".to_string());
+    }
+    let limit = OPEN_ISSUE_LIMIT.to_string();
+    match run(&[
+        "issue",
+        "list",
+        "--state",
+        "open",
+        "--json",
+        "number",
+        "--limit",
+        limit.as_str(),
+    ]) {
+        None => Err("gh CLI not found or timed out".to_string()),
+        Some((false, output)) => Err(format!("gh issue list failed: {}", output.trim())),
+        Some((true, output)) => {
+            let v: serde_json::Value = serde_json::from_str(output.trim()).map_err(|e| {
+                format!(
+                    "unparsable gh output ({e}): {}",
+                    output.trim().chars().take(200).collect::<String>()
+                )
+            })?;
+            let arr = v
+                .as_array()
+                .ok_or_else(|| "gh issue list output is not a JSON array".to_string())?;
+            if arr.len() >= OPEN_ISSUE_LIMIT {
+                return Err(format!(
+                    "gh issue list returned {} entries (the limit); result may be truncated",
+                    arr.len()
+                ));
+            }
+            let mut set = std::collections::HashSet::new();
+            for e in arr {
+                match e.get("number").and_then(|n| n.as_u64()) {
+                    Some(n) => {
+                        set.insert(n);
+                    }
+                    None => return Err("gh issue list entry without a numeric `number`".into()),
+                }
+            }
+            Ok(set)
+        }
+    }
+}
+
+/// Mirror of [`remote_reopens`] for terminal rows (local wins): every
+/// done/cancelled row with an issue number AND a recorded `issue_closed_at`
+/// (the rows `sync_plan` skips) is checked against GitHub. A row whose issue
+/// is still OPEN yields a `Close` action (completed for done, not planned for
+/// cancelled); applying it refreshes `issue_closed_at`. If the open set cannot
+/// be read, the checked rows are undetermined: one summary line in the second
+/// vec (see [`finish_undetermined`]) — never treated as closed. No `gh` call
+/// is made when there is no row to check.
+pub fn remote_open_terminal_closes<R: Fn(&[&str]) -> Option<(bool, String)>>(
+    tasks: &[crate::task::Task],
+    remote_url: &str,
+    run: R,
+) -> (Vec<crate::store::SyncAction>, Vec<String>) {
+    use crate::task::{STATUS_CANCELLED, STATUS_DONE};
+    let candidates: Vec<(&crate::task::Task, u64)> = tasks
+        .iter()
+        .filter(|t| matches!(t.status, STATUS_DONE | STATUS_CANCELLED))
+        .filter(|t| t.issue_closed_at.is_some())
+        .filter_map(|t| t.issue_number.map(|n| (t, n)))
+        .collect();
+    if candidates.is_empty() {
+        return (Vec::new(), Vec::new());
+    }
+    let open = match read_open_issue_numbers(remote_url, run) {
+        Ok(s) => s,
+        Err(reason) => {
+            return (
+                Vec::new(),
+                vec![format!(
+                    "{} done/cancelled row(s) with a recorded close could not be checked \
+                     against GitHub: {reason}",
+                    candidates.len()
+                )],
+            )
+        }
+    };
+    let mut closes = Vec::new();
+    for (t, n) in candidates {
+        if !open.contains(&n) {
+            continue;
+        }
+        let reason = if t.status == STATUS_DONE {
+            CloseReason::Completed
+        } else {
+            CloseReason::NotPlanned
+        };
+        closes.push(crate::store::SyncAction::Close {
+            id: t.id.clone(),
+            number: n,
+            reason,
+            comment: crate::store::build_close_comment(t, reason),
+        });
+    }
+    (closes, Vec::new())
+}
+
 /// Report rows whose remote state could not be read and turn that into a
 /// non-zero exit. Empty means every mirrored row's state was determined.
 pub fn finish_undetermined(undetermined: &[String]) -> anyhow::Result<()> {

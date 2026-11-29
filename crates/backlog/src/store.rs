@@ -1955,7 +1955,11 @@ impl SyncAction {
 /// It does NOT see GitHub: a row open locally whose issue was closed remotely
 /// is invisible here. `backlog sync` (main.rs) adds those as `Reopen` actions
 /// after reading each open row's remote state via `gh` (e787b168), and
-/// reports unreadable ones as undetermined.
+/// reports unreadable ones as undetermined. Likewise a done/cancelled row
+/// that carries an `issue_closed_at` (skipped by the close arms below) whose
+/// issue is still OPEN on GitHub is added by `backlog sync` as a `Close`
+/// action, after one batched `gh issue list --state open`
+/// (`github::remote_open_terminal_closes`); an unreadable list is undetermined.
 ///
 /// **Scope is the store file itself.** `config::locate` resolves the
 /// store per repo root, so every task in a given `tasks.toml` belongs to the
@@ -2130,8 +2134,10 @@ pub fn build_close_comment(task: &Task, reason: crate::github::CloseReason) -> S
 ///
 /// Since e787b168 `Both` is also the ONLY scope under which `backlog sync`
 /// reads GitHub (`gh issue view` per locally-open mirrored row) and plans a
-/// `Reopen` for a row closed remotely; the narrower scopes never call `gh` on
-/// a dry run.
+/// `Reopen` for a row closed remotely. `Both` and `Close` additionally read
+/// the OPEN issue set (one `gh issue list`) to plan a `Close` for done/cancelled
+/// rows whose recorded `issue_closed_at` is stale; `Create`/`Body` never call
+/// `gh` on a dry run.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, clap::ValueEnum)]
 pub enum SyncOnly {
     /// Reconcile the create and close arms, plus the reopen arm — including
@@ -2141,7 +2147,9 @@ pub enum SyncOnly {
     Both,
     /// Only file issues for pending tasks that have none.
     Create,
-    /// Only close issues whose task is already done/cancelled.
+    /// Only close issues whose task is already done/cancelled, including
+    /// rows with a recorded close whose issue is still OPEN on GitHub (read
+    /// via one `gh issue list`; unreadable = undetermined).
     Close,
     /// Only re-push issue bodies whose task has been edited since the body was
     /// last pushed.

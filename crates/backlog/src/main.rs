@@ -292,7 +292,10 @@ enum Command {
         /// whose task is already finished; `create` PUBLISHES a new public
         /// issue per unmirrored pending task. Defaults to `both`, which also
         /// reads each locally-open mirrored issue's state via `gh` (even on a
-        /// dry run) and plans a reopen for one closed on GitHub.
+        /// dry run) and plans a reopen for one closed on GitHub. `both` and
+        /// `close` also list the OPEN issues (one `gh issue list`) and plan a
+        /// close for a done/cancelled row whose issue is still open despite a
+        /// recorded close; an unreadable list is undetermined (non-zero exit).
         #[arg(long, value_enum, default_value = "both")]
         only: store::SyncOnly,
     },
@@ -1398,12 +1401,20 @@ fn run(cli: Cli) -> Result<()> {
             // that could not be read is UNDETERMINED, reported below with a
             // non-zero exit — never counted as "nothing to reconcile".
             let mut undetermined: Vec<String> = Vec::new();
-            if matches!(only, store::SyncOnly::Both) {
+            if matches!(only, store::SyncOnly::Both | store::SyncOnly::Close) {
                 let remote_url = git_remote_origin_url(&store_repo_root(&tasks_path));
-                let (reopens, unread) =
-                    github::remote_reopens(&tasks, &remote_url, gh_probe_stdout);
-                plan.extend(reopens);
-                undetermined = unread;
+                if matches!(only, store::SyncOnly::Both) {
+                    let (reopens, unread) =
+                        github::remote_reopens(&tasks, &remote_url, gh_probe_stdout);
+                    plan.extend(reopens);
+                    undetermined = unread;
+                }
+                // Terminal rows with a recorded close but an OPEN remote issue
+                // (one batched `gh issue list`): planned for close, local wins.
+                let (stale_closes, unread) =
+                    github::remote_open_terminal_closes(&tasks, &remote_url, gh_probe_stdout);
+                plan.extend(stale_closes);
+                undetermined.extend(unread);
             }
             if limit > 0 && plan.len() > limit {
                 plan.truncate(limit);

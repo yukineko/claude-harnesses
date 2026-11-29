@@ -1186,6 +1186,50 @@ fn round5_rows_table() {
     run(round5_rows());
 }
 
+/// Round-6 (verifier FO-10, 2026-11-29): a function call that does not go through a literal
+/// name (eval'd call, trap handler, `$h` indirection) must still carry the shadow taint into
+/// the body. Each of s01-s03 was run in bash: the body's `cd` is the shadow, cwd stays put.
+fn round6_rows() -> Vec<Row> {
+    vec![
+        row(
+            "s01_eval_defines_shadow_and_calls_g",
+            "g(){ cd /tmp/x && rm a; }; eval 'cd(){ :; }; g'",
+            "rm",
+            vec![i(&[K("a")]).cwd(NotKnown)],
+        ),
+        row(
+            "s02_trap_calls_g_after_eval_shadow",
+            "g(){ cd /tmp/x && rm a; }; trap g EXIT; eval 'cd(){ :; }'",
+            "rm",
+            vec![i(&[K("a")]).cwd(NotKnown)],
+        ),
+        row(
+            "s03_indirect_call_via_var",
+            "g(){ cd /tmp/x && rm a; }; h=g; eval 'cd(){ :; }'; $h",
+            "rm",
+            vec![i(&[K("a")]).cwd(NotKnown)],
+        ),
+        // controls (same lines as r05 / r06; names differ so the unique-name guard holds)
+        row(
+            "s04_control_r05_fn_body_cd_no_shadow",
+            "g(){ cd /tmp/x && rm a; }; g",
+            "rm",
+            vec![i(&[K("a")]).cwd(K("/tmp/x"))],
+        ),
+        row(
+            "s05_control_r06_trusted_local_redirect",
+            r#"f(){ local P=/tmp/x/o; echo hi > "$P"; }; f"#,
+            "echo",
+            vec![i(&[K("hi")]).r(&[K("/tmp/x/o")])],
+        ),
+    ]
+}
+
+#[test]
+fn round6_indirect_call_taint_rows() {
+    run(round6_rows());
+}
+
 /// r03 FO-9: `(export(){ :; })` shadows only inside the subshell, so the later `export` in
 /// `g` is the real builtin, and with `declare -i n` bash evaluates the subscript's `$(..)`
 /// (verified: it runs). Must be Err (fail-closed), never Known.
@@ -1258,6 +1302,7 @@ fn table_has_at_least_40_unique_rows() {
         round3_rows(),
         round4_rows(),
         round5_rows(),
+        round6_rows(),
     ]
     .into_iter()
     .flatten()

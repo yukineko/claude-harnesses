@@ -416,6 +416,7 @@ impl Env {
 
     fn make_opaque(&mut self, why: &str) {
         self.opaque = true;
+        self.mark_other_opacity();
         self.havoc_vars(why);
         self.cwd = Cwd::Undetermined(format!("cwd: {why}"));
         self.stdin = StdinSource::Undetermined(format!("stdin: {why}"));
@@ -1165,10 +1166,8 @@ impl Ev {
         if let Some(w) = &s.word_or_name {
             argv.push(self.word(text, w, Mode::Field, &mut env)?);
         }
-        // A shadowing function makes it a call, not a declaration (`facade.rs`).
         let decl = matches!(argv.first().map(|w| &w.value),
-            Some(Value::Literal(n)) if DECL_BUILTINS.contains(&n.as_str())
-                && !self.function_names.contains(n));
+            Some(Value::Literal(n)) if DECL_BUILTINS.contains(&n.as_str()));
         // argv index -> assignment operand, for declaration builtins (also
         // one behind `builtin` / `command`, whose operands keep Field mode).
         let mut decl_names: BTreeMap<usize, DeclArg> = BTreeMap::new();
@@ -1338,10 +1337,10 @@ impl Ev {
             }
             Some(Value::Literal(n)) => n.as_str(),
         };
-        // A function of this name shadows the builtin (`facade.rs`).
-        if self.function_names.iter().any(|f| f == name) {
-            env.make_opaque(&format!("`{name}` is a function defined here"));
-            return Ok(Outcome::same(env));
+        // A function / alias of this name may shadow the builtin (`facade.rs`).
+        env.note_shadow_source(name, sc);
+        if self.is_shadowed(&env, name) {
+            return self.shadowed_effects(sc, name, decl_names, env);
         }
         if name == "builtin" || name == "command" {
             // The wrapped command's effects (and assignment checks) apply as

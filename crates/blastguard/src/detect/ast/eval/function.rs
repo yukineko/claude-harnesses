@@ -202,7 +202,9 @@ impl Ev {
             }
         }
         // A later call may change any variable, the cwd or the stdin.
-        env.make_opaque("a function definition: a later call may change any variable");
+        env.make_opaque_for_definition(
+            "a function definition: a later call may change any variable",
+        );
         Ok(env)
     }
 }

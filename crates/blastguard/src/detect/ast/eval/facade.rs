@@ -4,8 +4,10 @@
 //! the three places where the evaluator answers more precisely ONLY while the
 //! facade is evaluating ("facade mode"), so no legacy caller's verdict moves.
 
-use super::super::{Value, Word};
+use super::super::{Cause, SimpleCommand, Value, Word};
+use super::{DeclArg, Env, Ev, Outcome};
 use std::cell::RefCell;
+use std::collections::BTreeMap;
 
 /// Phrases the evaluator puts in the reason of an `Undetermined` value. The
 /// facade reads them to say WHY a word has no value, so the evaluator formats
@@ -119,14 +121,116 @@ pub(super) fn pushd_is_cd(args: &[Word]) -> bool {
             Value::Literal(s) if !s.starts_with(['+', '-'])))
 }
 
-// Function names shadowing builtins (leader ruling 2026-11-29): a function
-// defined earlier on the line whose name is a modelled builtin (`cd`, `pushd`,
-// `export`, `declare`, `eval`, ...) makes a later use of that name a function
-// call, not the builtin. `Eval::simple` then does not read it as a declaration
-// and `Eval::effects` models none of the builtin's effects: the state becomes
-// opaque (cwd Undetermined, no Known binding made by the call). This applies to
-// every caller of `analyze_with_function_definitions`, not only the facade;
-// the change can only move a verdict toward Ask / Deny.
+/// Builtins whose effects the evaluator models: a shadow of one of these
+/// matters.
+const MODELLED: &[&str] = &[
+    "cd", "pushd", "popd", "export", "declare", "typeset", "readonly", "local", "unset", "source",
+    ".", "eval", "printf", "read", "let",
+];
+
+/// Marker key in `Env::vars` (not an identifier, never read as a variable; the
+/// same trick as the `typeset -T` tie): this line ran something that may
+/// define a function or alias named like a builtin.
+const SHADOW_POSSIBLE: &str = "\u{1}shadow-possible";
+
+// Names shadowing builtins (leader rulings 2026-11-29). A function defined
+// anywhere on the line (`function_names` is NOT scoped: a subshell, an
+// unexecuted branch and an uncalled body all count) or, once the line ran
+// `eval`, `source` / `.` (except the r21 `. "$HOME/.cargo/env"`), `alias` or
+// `shopt -s expand_aliases`, any modelled builtin name, may be a shadow. A
+// shadowed use is NOT skipped: `Ev::shadowed_effects` runs every effect and
+// check the builtin itself would run (so an Err the builtin raises stays an
+// Err), then makes the state opaque (cwd Undetermined, no Known binding), so
+// that part can only move a verdict toward Ask / Deny. One check is NOT kept:
+// when the state is opaque ONLY because a function was defined (no
+// `OTHER_OPACITY` marker), the "any name may be integer" assumption of the
+// opaque state is not applied to the call, because a definition alone gives no
+// name the integer attribute (a call of the function, `eval`, ... would set the
+// marker). In that case an assignment such as `export(){ :; }; export F=/x`
+// is not an Err, which the same line without the definition would not be
+// either. Explicit attributes and subscripts are still checked. This applies
+// to every caller of `analyze_with_function_definitions`, not only the facade.
+/// Marker key in `Env::vars`: the state is opaque for a reason other than a
+/// function DEFINITION (which changes nothing until a call). Joins keep it
+/// when either path has it.
+const OTHER_OPACITY: &str = "\u{1}opaque-not-by-definition";
+
+impl Env {
+    /// Called by every `make_opaque`.
+    pub(super) fn mark_other_opacity(&mut self) {
+        self.vars.insert(
+            OTHER_OPACITY.to_string(),
+            Value::Undetermined("opaque".into()),
+        );
+    }
+
+    /// `make_opaque` for a function definition: it does not count as another
+    /// cause of opacity, so a shadowed builtin's own checks are not widened
+    /// by it alone (a CALL of the function is another cause, see
+    /// `shadowed_effects`).
+    pub(super) fn make_opaque_for_definition(&mut self, why: &str) {
+        let had = self.vars.contains_key(OTHER_OPACITY);
+        self.make_opaque(why);
+        if !had {
+            self.vars.remove(OTHER_OPACITY);
+        }
+    }
+
+    /// Record, before `name` runs, that it may define a function or alias.
+    pub(super) fn note_shadow_source(&mut self, name: &str, sc: &SimpleCommand) {
+        let args = sc.argv.get(1..).unwrap_or(&[]);
+        let r21 = !self.rustup_lost
+            && sc.assignments.is_empty()
+            && matches!(args, [w] if is_cargo_env(&w.value));
+        let taints = match name {
+            "eval" | "alias" | "builtin" | "command" => true,
+            "." | "source" => !r21,
+            "shopt" => args.iter().any(|a| match &a.value {
+                Value::Literal(s) => s.contains("expand_aliases"),
+                Value::Undetermined(_) => true,
+            }),
+            _ => false,
+        };
+        if taints {
+            self.vars.insert(
+                SHADOW_POSSIBLE.to_string(),
+                Value::Undetermined("shadowing possible".into()),
+            );
+        }
+    }
+}
+
+impl Ev {
+    /// Whether `name` may be a function / alias rather than the builtin.
+    pub(super) fn is_shadowed(&self, env: &Env, name: &str) -> bool {
+        self.function_names.iter().any(|f| f == name)
+            || (MODELLED.contains(&name) && env.vars.contains_key(SHADOW_POSSIBLE))
+    }
+
+    /// A possibly shadowed `name`: every check the builtin would run, then an
+    /// opaque state on both outcomes.
+    pub(super) fn shadowed_effects(
+        &mut self,
+        sc: &SimpleCommand,
+        name: &str,
+        decl_names: &BTreeMap<usize, DeclArg>,
+        mut env: Env,
+    ) -> Result<Outcome, Cause> {
+        // Opaque only because a function was DEFINED: nothing ran that could
+        // have given a name the integer attribute, so "any name may be
+        // integer" is not assumed for the builtin's checks (explicit
+        // attributes and subscripts are still checked).
+        if !env.vars.contains_key(OTHER_OPACITY) {
+            env.opaque = false;
+        }
+        let args = sc.argv.get(1..).unwrap_or(&[]);
+        let mut out = self.builtin_effects(sc, name, args, decl_names, env)?;
+        let why = format!("`{name}` may be a function or alias");
+        out.ok.make_opaque(&why);
+        out.fail.make_opaque(&why);
+        Ok(out)
+    }
+}
 
 /// Whether CDPATH makes a relative `cd` unresolvable. In facade mode ONLY the
 /// hook's own value ([`with_hook_vars`], `HookEnv.cdpath`) counts: the process

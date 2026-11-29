@@ -137,6 +137,7 @@ impl Fixture {
             .env("BLASTGUARD_APPROVALS_DIR", self.base.join("store"))
             .env("HOME", &self.home)
             .env("CLAUDE_CODE_ENTRYPOINT", "cli")
+            .env("CLAUDECODE", "1")
             .env("CLAUDE_CODE_SESSION_ID", &session)
             .env_remove("BLASTGUARD_ASK")
             .env_remove("TMPDIR")
@@ -271,13 +272,21 @@ case!(
 );
 
 // As observed: the file is then run via pytest in the same command. The
-// Python it contains only READS the .git path (never writes), so judged as
-// Python it is Allow.
-case!(
-    target_cat_py_shebang_dot_git_fixture_path_then_pytest,
-    assert_allow_both,
-    "cd {WT}; cat > scripts/test_precommit_timing.py <<'EOF'\n#!/usr/bin/env python3\nfrom pathlib import Path\nlog_path = Path('.') / \".git\" / \"precommit-timing.jsonl\"\nprint(log_path.is_file())\nEOF\npython3 -m pytest scripts/test_precommit_timing.py 2>&1 | tail -2"
-);
+// Python it contains only READS the .git path (never writes), but running the
+// heredoc-written file is a script run, so the verdict is Ask (main) / deny
+// (subagent).
+// re-anchored 2026-11-30 (e2ec043d): python3 -m pytest of a heredoc-written file is a script run -> Ask per script-quarantine ruling
+#[test]
+fn target_cat_py_shebang_dot_git_fixture_path_then_pytest() {
+    let fx = Fixture::new("target_cat_py_shebang_dot_git_fixture_path_then_pytest");
+    let command = "cd {WT}; cat > scripts/test_precommit_timing.py <<'EOF'\n#!/usr/bin/env python3\nfrom pathlib import Path\nlog_path = Path('.') / \".git\" / \"precommit-timing.jsonl\"\nprint(log_path.is_file())\nEOF\npython3 -m pytest scripts/test_precommit_timing.py 2>&1 | tail -2";
+    for sub in [false, true] {
+        let (d, r) = fx.decision(command, sub);
+        // A subagent cannot answer a prompt, so Ask is surfaced as deny there.
+        let want = if sub { "deny" } else { "ask" };
+        assert_eq!(d, want, "(subagent={sub}) must be Ask (deny in a subagent), reason {r:?}");
+    }
+}
 
 // Bisect: without the shebang line the verdict is still non-Allow (measured:
 // Ask, "`log_path` is a command blastguard has no rule for, and .git is a

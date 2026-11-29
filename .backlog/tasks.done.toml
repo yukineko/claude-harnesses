@@ -101086,3 +101086,167 @@ rev = "70ae4e1c89d4d8328cf4846e7437cd83ff316164"
 kind = "not-executed"
 executed = false
 note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"
+
+[[task]]
+id = "ad84b715"
+title = "blastguard FP: multi-line git commit -m message line mentioning 'git apply ... <patch>' refused as git apply reading through <"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "blastguard",
+    "false-positive",
+    "p1",
+]
+touched_files = []
+status = "done"
+notes = '''
+Observed 2026-11-28, reason: git apply/am reads its patch through `<` (not a here-document): the patch cannot be read here. RED on main b19e77851: main ask / subagent deny; single-line message with same words = allow. Cause candidate: src/detect/git_apply_patch.rs read_patch_readers splits the command per physical line, so a message line inside a double-quoted -m arg becomes its own segment. Test crates/blastguard/tests/backlog_20261128_text_as_code_fp.rs (f3_*).
+run-20261130-020015-24246 D (ec29cd72d): opus verifier FAIL - lines_wholly_inside_quotes is a hand-written quote-toggle heuristic, contradicting the real-parser ruling; three shapes (# don't, $'a\'b', "$(echo "'")" before git apply < patch) unmeasured. Branch kept unmerged.'''
+created_at = 1795842446
+updated_at = 1795974687
+weight = 0.0
+issue_number = 2022
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2022"
+issue_closed_at = 1795974690
+rev = 3
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p blastguard --test backlog_20261128_text_as_code_fp f3_commit_message_mentioning_git_apply_lt_patch_same_as_without -- --ignored --exact"
+rev = "162b314e91e94af66e26ff4055f95af8f4794469"
+observed_at = 1795971739
+detail = """
+exit 101: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: `blastguard` (lib) generated 1 warning
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 12.89s
+     Running tests/backlog_20261128_text_as_code_fp.rs (target/debug/deps/backlog_20261128_text_as_code_fp-a59a43453805d65c)
+error: test failed, to rerun pass `-p blastguard --test backlog_20261128_text_as_code_fp`"""
+
+[task.closure]
+reason = "fixed"
+
+[task.closure.green]
+runner = "cargo-test"
+cmd = "cargo test --release -p blastguard --test backlog_20261128_text_as_code_fp --test rework_ad84b715_20261130"
+exit = 0
+passed = 10
+rev = "71f5af311cac9990652abe8b83ae4f30b4851517"
+observed_at = 1795974686
+output_digest = "sha256:9fc17876d736f6c5bcca25b14761e826711bc1846c0b8f64a2f834b2bfc9c78e"
+excerpt = """
+
+running 4 tests
+test control_bash_heredoc_body_is_shell_stays_blocked ... ok
+test f3_commit_message_mentioning_git_apply_lt_patch_same_as_without ... ok
+test control_sh_file_written_then_run_stays_blocked ... ok
+test f2_rs_heredoc_append_bang_backtick_then_rustfmt_cargo_test_same_as_plain ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.15s
+
+
+running 6 tests
+test msg_mention_multiline_commit_message_is_allow ... ok
+test ansi_c_escaped_quote_then_git_apply_is_not_allow ... ok
+test quote_inside_command_substitution_then_git_apply_is_not_allow ... ok
+test comment_with_apostrophe_no_closing_quote_then_git_apply_is_not_allow ... ok
+test msg_mention_with_command_substitution_is_not_allow ... ok
+test sq_escaped_quote_stays_not_allow ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
+
+warning: function `strip_redirect_words` is never used
+  --> crates/blastguard/src/detect/redirect/words.rs:41:4
+   |
+41 | fn strip_redirect_words<'a>(rest: &[&'a str]) -> Vec<&'a str> {
+   |    ^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: `blastguard` (lib) generated 1 warning
+    Finished `release` profile [optimized] target(s) in 0.10s
+     Running tests/backlog_20261128_text_as_code_fp.rs (target/release/deps/backlog_20261128_text_as_code_fp-006f935276fa8641)
+     Running tests/rework_ad84b715_20261130.rs (target/release/deps/rework_ad84b715_20261130-272d42ecd4b10763)
+"""
+
+[task.closure.red]
+rev = "70ae4e1c89d4d8328cf4846e7437cd83ff316164"
+kind = "not-executed"
+executed = false
+note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"
+
+[[task]]
+id = "e5518fa6"
+title = "blastguard FP: quoted heredoc .rs append body with a bang-backtick string line read as a redirect when later commands follow (rustfmt && cargo test)"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "blastguard",
+    "false-positive",
+    "p1",
+]
+touched_files = []
+status = "done"
+notes = """
+Observed 2026-11-28 subagent Deny (reason quoted in the test file). RED on main b19e77851: main deny / subagent deny; same body with no tail = allow. Test crates/blastguard/tests/backlog_20261128_text_as_code_fp.rs (f2_*). Ruling: heredoc body judged by target language; .rs body is data unless run.
+run-20261130-020015-24246 D (ec29cd72d): E behaviour passed opus verifier, but it is squashed into the same commit as the failed D and cannot be merged alone; heredoc_data.rs module doc lacks the rustfmt exception. Redo E standalone."""
+created_at = 1795843300
+updated_at = 1795974692
+weight = 0.0
+issue_number = 2024
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2024"
+issue_closed_at = 1795974694
+rev = 2
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p blastguard --test backlog_20261128_text_as_code_fp f2_rs_heredoc_append_bang_backtick_then_rustfmt_cargo_test_same_as_plain -- --ignored"
+rev = "97bc40be49772fbdd169ea624011b2d87a95226c"
+observed_at = 1795843300
+detail = """
+exit 101:  in 0.63s
+
+   Compiling blastguard v0.2.1012 (/Users/yuki/src/.harness-worktrees/red-text-fp/crates/blastguard)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 11.88s
+     Running tests/backlog_20261128_text_as_code_fp.rs (target/debug/deps/backlog_20261128_text_as_code_fp-336490f42eff98a9)
+error: test failed, to rerun pass `-p blastguard --test backlog_20261128_text_as_code_fp`"""
+
+[task.closure]
+reason = "fixed"
+
+[task.closure.green]
+runner = "cargo-test"
+cmd = "cargo test --release -p blastguard --test backlog_20261128_text_as_code_fp"
+exit = 0
+passed = 4
+rev = "71f5af311cac9990652abe8b83ae4f30b4851517"
+observed_at = 1795974691
+output_digest = "sha256:2d4ddfaf9ba11d821c4d73ca97c1ad1e8fc3c6e23c703653e5b96ba33936f95c"
+excerpt = """
+
+running 4 tests
+test control_bash_heredoc_body_is_shell_stays_blocked ... ok
+test f3_commit_message_mentioning_git_apply_lt_patch_same_as_without ... ok
+test f2_rs_heredoc_append_bang_backtick_then_rustfmt_cargo_test_same_as_plain ... ok
+test control_sh_file_written_then_run_stays_blocked ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.20s
+
+warning: function `strip_redirect_words` is never used
+  --> crates/blastguard/src/detect/redirect/words.rs:41:4
+   |
+41 | fn strip_redirect_words<'a>(rest: &[&'a str]) -> Vec<&'a str> {
+   |    ^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: `blastguard` (lib) generated 1 warning
+    Finished `release` profile [optimized] target(s) in 0.10s
+     Running tests/backlog_20261128_text_as_code_fp.rs (target/release/deps/backlog_20261128_text_as_code_fp-006f935276fa8641)
+"""
+
+[task.closure.red]
+rev = "70ae4e1c89d4d8328cf4846e7437cd83ff316164"
+kind = "not-executed"
+executed = false
+note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"

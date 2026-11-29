@@ -250,6 +250,16 @@ fn bundled_short_eval_flag_matches_unbundled() {
     assert_ask(r#"python3 -ic "$CODE""#);
 }
 
+/// Controls for the 2026-11-30 ruling 「python -icはallowでいい」: harm under
+/// `-i … -c` is still Deny, and `-i` without `-c` keeps its non-Allow verdict.
+#[test]
+fn interactive_with_c_controls() {
+    assert_allow(r#"python3 -i -c "print(1)""#);
+    assert_deny(r#"python3 -ic "import shutil; shutil.rmtree('/etc')""#);
+    assert_deny(r#"python3 -i -c "import shutil; shutil.rmtree('/etc')""#);
+    assert_blocking("python3 -i");
+}
+
 // ---------------------------------------------------------------------------
 // Defect (2): the stdin mirrors. Primary requirement — NOT `Allow`.
 // Every assertion in this section is RED today (all six observed `Allow`).

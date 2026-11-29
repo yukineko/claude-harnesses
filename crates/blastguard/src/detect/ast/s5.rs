@@ -275,13 +275,27 @@ enum Layout {
     Other,
 }
 
+const INTERACTIVE_NO_C: &str =
+    "`python -i` without `-c` keeps reading code from stdin after the program";
+
 fn layout(args: &[Word]) -> Result<Layout, String> {
     let mut i = 0;
+    let mut saw_i = false;
+    let other = |saw_i: bool| -> Result<Layout, String> {
+        if saw_i {
+            Err(INTERACTIVE_NO_C.into())
+        } else {
+            Ok(Layout::Other)
+        }
+    };
     while let Some(a) = args.get(i) {
         let Ok(v) = b5::literal(a) else {
-            return Ok(Layout::Other);
+            return other(saw_i);
         };
         if v == "-" {
+            if saw_i {
+                return Err(INTERACTIVE_NO_C.into());
+            }
             return Ok(Layout::Stdin {
                 dash: true,
                 rest: i + 1,
@@ -292,7 +306,7 @@ fn layout(args: &[Word]) -> Result<Layout, String> {
             break;
         }
         if v.starts_with("--") {
-            return Ok(Layout::Other);
+            return other(saw_i);
         }
         let Some(flags) = v.strip_prefix('-').filter(|f| !f.is_empty()) else {
             break;
@@ -316,10 +330,13 @@ fn layout(args: &[Word]) -> Result<Layout, String> {
                         rest: i + 1,
                     })
                 }
-                'c' => return Ok(Layout::Other),
-                'i' => {
-                    return Err("`python -i` keeps reading code from stdin after the program".into())
-                }
+                'c' => return other(saw_i),
+                // User ruling 2026-11-30 (verbatim): "python -icはallowでいい".
+                // `-i` with a literal `-c` body is judged exactly like plain
+                // `-c` (overrides 34fc95020's Ask: `-i` keeps reading stdin
+                // after `-c`). `-i` WITHOUT `-c` keeps its old verdict: it is
+                // remembered and refused at every exit that is not `Inline`.
+                'i' => saw_i = true,
                 'x' => {
                     return Err(
                         "`python -x` skips the program's first line, so it does not run the text read here"
@@ -333,9 +350,12 @@ fn layout(args: &[Word]) -> Result<Layout, String> {
                     break;
                 }
                 c if "bBdEhIOPqsSuvVR".contains(c) => {}
-                _ => return Ok(Layout::Other),
+                _ => return other(saw_i),
             }
         }
+    }
+    if saw_i {
+        return Err(INTERACTIVE_NO_C.into());
     }
     Ok(match args.get(i) {
         None => Layout::Stdin {

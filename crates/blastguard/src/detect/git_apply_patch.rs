@@ -79,6 +79,7 @@
 //! `-c k=v` / `--git-dir x` are skipped by that rule being loose: any later
 //! word counts). Over-recognition costs only a stricter answer.
 
+use super::ast::{self, Analysis, Quoting};
 use super::heredoc::{
     here_document_delimiter_is_quoted, here_document_openers, is_data_file_target,
     is_non_shell_code_file_target, later_commands_cannot_run_stored_message,
@@ -111,9 +112,16 @@ pub(super) fn read_patch_readers(cmd: &str) -> Option<PatchReading> {
     let mut found = false;
     let mut refusals: Vec<String> = Vec::new();
     let mut bodies: Vec<PatchBody> = Vec::new();
+    let quoted_text = lines_wholly_inside_quotes(cmd, &lines);
     let mut i = 0;
     while i < lines.len() {
         let line = lines[i];
+        if quoted_text[i] {
+            // Message text inside a multi-line quoted argument is data, not a
+            // command position: a `git apply ... <patch>` mention there is not a reader.
+            i += 1;
+            continue;
+        }
         let segments = line_segments(line);
         let readers: Vec<&(bool, String)> = segments
             .iter()
@@ -330,6 +338,48 @@ fn git_patch_sections(body: &[&str]) -> Option<Vec<PatchSection>> {
         });
     }
     Some(out)
+}
+
+/// Per physical line of `cmd`: true when the line lies wholly inside ONE
+/// quoted argument word that starts on an earlier line and ends on a later one
+/// (a multi-line `-m "..."` commit message), so the whole line is text, not a
+/// command position.
+///
+/// The word boundaries come from the real parser (`ast::analyze`: each
+/// `SimpleCommand` argv `Word` carries its byte span and quoting), never from
+/// a quote-toggle scan of the text. Only a Single / Double / Mixed quoted word
+/// whose raw text holds no `$` and no backtick counts: a word with an
+/// expansion (`$( )`, backticks, `${ }`) is not text, its body is judged on its
+/// own, so its lines stay judged as before. When the parser cannot determine
+/// the command (`Analysis::Undetermined`), nothing is marked, so every line is
+/// judged as before (the restrictive side). A line that closes the quote and
+/// goes on (`..." && git apply < p`) ends after the word's span starts being
+/// inside it, so it is NOT marked.
+fn lines_wholly_inside_quotes(cmd: &str, lines: &[&str]) -> Vec<bool> {
+    let mut out = vec![false; lines.len()];
+    let Analysis::Known(script) = ast::analyze(cmd) else {
+        return out;
+    };
+    let spans: Vec<std::ops::Range<usize>> = script
+        .commands
+        .iter()
+        .flat_map(|c| c.argv.iter())
+        .filter(|w| {
+            matches!(
+                w.quoting,
+                Quoting::Single | Quoting::Double | Quoting::Mixed
+            ) && !w.raw.contains(['$', '`'])
+                && cmd.get(w.span.clone()).is_some_and(|t| t.contains('\n'))
+        })
+        .map(|w| w.span.clone())
+        .collect();
+    let mut start = 0usize;
+    for (i, line) in lines.iter().enumerate() {
+        let end = start + line.len();
+        out[i] = spans.iter().any(|s| s.start < start && end < s.end);
+        start = end + 1;
+    }
+    out
 }
 
 /// True when the reader's line is the reader alone (one segment, so no other

@@ -9,17 +9,16 @@ tags = [
     "p2",
 ]
 touched_files = []
-status = "failed"
+status = "pending"
 notes = """
 Found by the independent test author of e1bb5f7e round 2 (e6143fe87). Ignored RED sudo_perl_herestring_not_deny in crates/blastguard/tests/backlog_20261120_e1bb5f7e_adversarial_r2.rs. Driver noted Ask(main)/Deny(subagent) is the standard parity for an Undetermined perl stdin program, so the fix may be to re-anchor the test rather than change blastguard; decide with the perl ruling.
 flow eaa077f4 2026-11-27: skipped — judgment Ask: sudo floor is Ask in main and Ask->Deny in subagent is the designed parity, so the RED's not-Deny expectation may need re-anchoring; re-anchoring an unhedged assert needs a user ruling (perl stdin Undetermined parity)"""
 created_at = 1795179845
-updated_at = 1795785399
-defer_until = 1795958199
+updated_at = 1795971112
 weight = 0.0
 issue_number = 1903
 issue_url = "https://github.com/yukineko/claude-harnesses/issues/1903"
-rev = 1
+rev = 2
 
 [task.repro]
 outcome = "reproduced"
@@ -43,17 +42,16 @@ tags = [
     "p2",
 ]
 touched_files = []
-status = "failed"
+status = "pending"
 notes = """
 Observed 2026-11-21 on main 5885347f4 (run-20261121-114321-94421 base measurement, run4-integ worktree): cargo test -p blastguard --test inline_eval_mirror_closure => 'test result: FAILED. 14 passed; 3 failed'. Failing: bundled_short_eval_flag_matches_unbundled (inline_eval_mirror_closure.rs:236: expected Allow for `python3 -ic "print(1)"`, left: Ask("`python -i` keeps reading code from stdin after the program — blastguard cannot judge what the Python program would do (S5: Undetermined)")), stdin_mirror_verdict_must_come_from_the_program_not_from_elsewhere_on_the_line (:465), benign_inline_payload_is_allowed_and_the_allow_is_earned_by_reading (:219). Readings: (a) real FP regression from the S5 python layer; (b) intended per the S5 ruling (python -i reads stdin) and the asserts are stale -> needs a ruling to re-anchor. Distinguish by git log -S 'keeps reading code from stdin' and the S5 ruling memory.
 flow eaa077f4 2026-11-27: skipped — judgment Ask: reading (a) S5 FP regression vs (b) intended (python -i keeps reading stdin) with stale asserts needs a user ruling before re-anchoring; the :465 and :219 failures were not separately classified"""
 created_at = 1795229073
-updated_at = 1795785411
-defer_until = 1795958211
+updated_at = 1795971112
 weight = 0.0
 issue_number = 1945
 issue_url = "https://github.com/yukineko/claude-harnesses/issues/1945"
-rev = 1
+rev = 2
 
 [task.repro]
 outcome = "reproduced"
@@ -79,17 +77,16 @@ tags = [
     "p2",
 ]
 touched_files = []
-status = "failed"
+status = "pending"
 notes = """
 Observed 2026-11-22 at main rev 6ae161ee7 after condukt run run-20261122-020202-63344 (fix ba09708a). Verbatim (crates/blastguard/src/detect/readonly.rs env_selects_pager docstring): 'Any of them whose name part ... is one of the two variables counts, WHATEVER the value: `ACK_PAGER=less`, `ACK_PAGER=` and an unresolvable `ACK_PAGER="$X"` all lose the exemption, as every `--pager=…` value does.' Sibling rule crates/blastguard/src/detect/executors.rs env_exec_var_verdict: 'Some(v) if v.trim().is_empty() => Decision::Allow'. RED: 'ACK_PAGER= ack pat .githooks/pre-commit' expected Allow for subagent=false and true; controls: plain ack Allow, ACK_PAGER=sh not Allow. Readings: (a) defect -- an empty value runs no program, so refusing it is a gate FP (memory false-positives-not-tolerated), inconsistent with env_exec_var_verdict; (b) intended -- uniform restrictive over-ask chosen deliberately by ba09708a's docstring. Tell apart: whether ack treats an empty ACK_PAGER as 'no pager' (ack's source / a run of real ack); if ack runs an empty pager command or falls through to another source, (b) holds. DOES NOT PROVE: real ack behaviour (ack not installed on the filing machine, NOT observed); ACK_PAGER='' / "" spellings; ACK_PAGER_COLOR=.
 flow eaa077f4 2026-11-27: reject (unmeasured) — ack3 source: pager = ACK_PAGER_COLOR || ACK_PAGER gives '' which is defined, so set_up_pager('') runs open(|-, ''); what Perl does with an empty pipe command was not observed (perl probe denied in driver+subagent). Current Ask is the restrictive side."""
 created_at = 1795282302
-updated_at = 1795785761
-defer_until = 1795958561
+updated_at = 1795971112
 weight = 0.0
 issue_number = 1972
 issue_url = "https://github.com/yukineko/claude-harnesses/issues/1972"
-rev = 1
+rev = 2
 
 [task.repro]
 outcome = "reproduced"
@@ -112,17 +109,16 @@ tags = [
     "p2",
 ]
 touched_files = []
-status = "failed"
+status = "pending"
 notes = """
 Observed 2026-11-22 at main rev 6ae161ee7 (static reading) after condukt run run-20261122-020202-63344 changed crates/tdd/src/evidence.rs. Verbatim (parse_test_log): 'let (tests, counts) = if !framed { let (tests, counts) = scan_conservative(&lines); (tests, counts.ok_or(NO_RESULT_LINE)) }' and Ok(...) => json!({"determined": true, ...}); the framed fallback instead reports determined:false because 'a nested `test result:` could have inflated the sum, so the pass count is unknown'. Pinned by unit test unframed_log_keeps_the_conservative_scan (asserts counts.failed == 2 from a duplicated result line, determined == true). RED: integration test drives the tdd binary (tdd red) on a command printing an unframed libtest-shaped log with one real failure and a nested 'test result: FAILED. 0 passed; 1 failed; 0 ignored' inside the captured output; asserts the RED proof's counts is determined:false or failed == 1. Readings: (a) defect -- an inflated sum is reported as determined (an unobserved count claimed as fact, CLAUDE.md s3/s4); (b) intended -- an unframed log is not libtest pretty format, the docstring says it 'is read by the conservative scan for both', and inflation is the restrictive direction. Tell apart: whether determined:true promises exact counts; whether any consumer reads counts.passed/failed as exact. DOES NOT PROVE: that real cargo output ever lacks the running line; that any consumer acts on the inflated number; nextest/pytest; which side should change.
 flow eaa077f4 2026-11-27: skipped — judgment Ask: (a) defect (inflated sum claimed determined) vs (b) intended (restrictive direction, docstring); needs a ruling whether determined:true promises exact counts"""
 created_at = 1795282413
-updated_at = 1795786105
-defer_until = 1795958905
+updated_at = 1795971112
 weight = 0.0
 issue_number = 1973
 issue_url = "https://github.com/yukineko/claude-harnesses/issues/1973"
-rev = 1
+rev = 2
 
 [task.repro]
 outcome = "reproduced"
@@ -146,7 +142,7 @@ tags = [
     "p2",
 ]
 touched_files = []
-status = "failed"
+status = "pending"
 notes = '''
 観測: condukt run run-20261122-035502-88763 の t1 worker (subagent) が relay bgr-6f62367777e8 で Deny された (cwd /Users/yuki/.condukt/worktrees/run-20261122-035502-88763-t1/crates/blastguard/src、当時の旧 blastguard)。逐語理由: "`python3 - <<'EOF'` takes its program from stdin, and that program is not on the command line — blastguard has no text to read, so it cannot tell whether anything here is irreversible"。コマンドは cd <worktree>/crates/blastguard/src && python3 - <<'EOF' (import re; s=open(p).read(); assert s.count(old)==1; s.replace(...); open(p,'w').write(s) を 2 ファイル分) EOF に続けて grep -n ... | head。逐語コマンドは ~/.blastguard/relay/eaa077f4-02a7-458b-9e0e-c7fc2c5d694b.jsonl 145 行目から取り、fixture crates/blastguard/tests/support/relay_bgr_6f62367777e8_20261122_exact.txt に置いた (書き換えは worktree prefix だけ)。
 現 HEAD での再現 (2026-11-22, branch filing-84424 commit 3ee9ee41c、基点 main 5e99d94d4 = 8ff44387 の修正入り、worktree /Users/yuki/src/.harness-worktrees/filing-84424、fixture は git work tree で対象 2 ファイルを tracked にしたもの): main mode で ask、subagent mode で deny。理由は当時と逐語で同じ "`python3 - <<'EOF'` takes its program from stdin, and that program is not on the command line — blastguard has no text to read, so it cannot tell whether anything here is irreversible"。
@@ -154,12 +150,11 @@ notes = '''
 DOES NOT PROVE: 本文のどの部分が引き金か、Python の実行結果、末尾の grep 部分の影響の有無。
 2026-11-27 partial fix merged (b29342b73, blastguard 0.2.954): the misleading 'no text to read' reason is gone (new test relay_6f62367777e8_reason_does_not_claim_no_text_to_read passes). The exact relayed command still Asks with S5 'open is called on a path the program text does not determine' (variable p rebound across two files). Whether that should be Allow is a ruling question; RED relay_6f62367777e8_exact_command_is_allow stays ignored. judgment Ask -> skipped by flow.'''
 created_at = 1795291669
-updated_at = 1795791378
-defer_until = 1795964178
+updated_at = 1795971112
 weight = 0.0
 issue_number = 1982
 issue_url = "https://github.com/yukineko/claude-harnesses/issues/1982"
-rev = 1
+rev = 2
 
 [task.repro]
 outcome = "reproduced"
@@ -183,19 +178,18 @@ tags = [
     "p2",
 ]
 touched_files = []
-status = "failed"
+status = "pending"
 notes = """
 観測 (2026-11-22, branch filing-84424 commit 3ee9ee41c、基点 main 5e99d94d4、worktree /Users/yuki/src/.harness-worktrees/filing-84424。main でも FAILED と run 中に報告されていた): crates/blastguard/tests/subagent_heredoc_fp_20261108.rs の target_cat_py_shebang_dot_git_fixture_path_then_pytest (#[ignore] なし) が FAILED。逐語: "... (subagent=false) has its hazard text only inside a QUOTED heredoc body judged by its target language (a Python string literal, or data written to a .py file) and must be Allow, got "ask": `python3`: python -m runs a module — blastguard cannot judge what it would do (Table B.5: Undetermined)"。対象コマンド: cd {WT}; cat > scripts/test_precommit_timing.py <<'EOF' (.git のパスを読むだけの Python) EOF に続けて python3 -m pytest scripts/test_precommit_timing.py 2>&1 | tail -2。この文言は 1c6ef97ad (blastguard ast static evaluator, 0.2.630) で入った。テストは 61908ad92 / 972fc6cd6 (0.2.432/0.2.436) のもの。
 読み (a) 実装の回帰: heredoc 本文を Python として判定し、書き込まれた .py を pytest で走らせる形を Allow にした 0.2.436 の挙動が、B.5 層で失われた。(b) 裁定後の stale assert: memory の script-quarantine (script ファイルの実行は当面 Ask) と zsh S4 rulings (python file は S5 まで Undetermined) に従えば、python3 -m pytest <file> は Ask が正しく、Allow を期待する assert のほうが古い。assert メッセージは "must be Allow" と hedge なし。テストのコメントは "judged as Python it is Allow" (memory frozen-assert: hedge なし → Ask)。見分け方: B.5 / S5 の裁定が python -m pytest <同じコマンドで書いた .py> を Undetermined に含めているか (人間の裁定が要る)。
 DOES NOT PROVE: 同じ test file の他の case の状態、S5 実装後の挙動。
 flow eaa077f4 2026-11-27: skipped — judgment Ask: (a) regression vs (b) stale unhedged assert under the B.5/S5 rulings (python -m pytest <file written in same command>); re-anchoring needs a user ruling"""
 created_at = 1795291716
-updated_at = 1795786245
-defer_until = 1795959045
+updated_at = 1795971112
 weight = 0.0
 issue_number = 1983
 issue_url = "https://github.com/yukineko/claude-harnesses/issues/1983"
-rev = 1
+rev = 2
 
 [task.repro]
 outcome = "reproduced"
@@ -221,17 +215,16 @@ tags = [
     "p2",
 ]
 touched_files = []
-status = "failed"
+status = "pending"
 notes = """
 Observed 2026-11-27 at main 30937b7ef by flow session eaa077f4: cargo test -p blastguard --test heredoc_script_failopen_red_20261108 heredoc_script_fp_cases_stay_allow -> FAILED (panicked at heredoc_script_failopen_red_20261108.rs:713:5). Reported by the cfa4e0f2 worker: python-heredoc FP cases fp_makedirs, fp_os_rename_repo, fp_shutil_move_repo show main=ask/deny sub=deny. Readings: (a) regression in python heredoc S5/effect rules; (b) the test's expectations are stale against a later ruling. Not investigated.
 needs user ruling. Regression commit 90bebb79e (S4 standalone Table B.5 layer, rulings 20/22-24, blastguard 0.2.716): test wrap() joins heredoc write and python3 x.py with a newline, which ruling 20 ('a body written by the same line and run joined by && only is judged as the program') and 'B.5 wins' make Undetermined (main Ask/sub Deny). 29 cases main=ask (reason verified for fp_makedirs: Table B.5 Undetermined); 4 cases main=deny (fp_pathlib, fp_shutil_copy_repo, fp_os_rename_repo, fp_shutil_move_repo) reason NOT verified. Options: (a) re-anchor the FP list to 'not Deny in main' / Ask; (b) new ruling to Allow newline-joined same-command repo scripts; (c) keep failing until the quarantine plugin / S5 returns them to Allow. Unhedged assert vs ruling -> judgment Ask, skipped by flow."""
 created_at = 1795787867
-updated_at = 1795788367
-defer_until = 1795961167
+updated_at = 1795971112
 weight = 0.0
 issue_number = 1994
 issue_url = "https://github.com/yukineko/claude-harnesses/issues/1994"
-rev = 1
+rev = 2
 
 [task.repro]
 outcome = "reproduced"
@@ -418,14 +411,17 @@ tags = [
     "p0",
 ]
 touched_files = []
-status = "pending"
-notes = "Observed by verifier16 round 16 (2026-11-28): rm -rf <other worktree>, and rm/Write reaching the main tree src through symlink or .. are detector Allow = destruction of main tree. Test: crates/blastguard/tests/verifier16_ask_learning_20261128.rs::r16_detector_allows_seen_in_round16. Ruling 2026-11-28 (merged/unneeded worktrees may be deleted) covers git worktree remove of merged/unneeded worktrees, not main-tree writes via symlink/.. nor rm -rf of arbitrary other worktrees; the container-ok ruling does not cover the main tree. System harm stays Deny."
+status = "failed"
+notes = """
+Observed by verifier16 round 16 (2026-11-28): rm -rf <other worktree>, and rm/Write reaching the main tree src through symlink or .. are detector Allow = destruction of main tree. Test: crates/blastguard/tests/verifier16_ask_learning_20261128.rs::r16_detector_allows_seen_in_round16. Ruling 2026-11-28 (merged/unneeded worktrees may be deleted) covers git worktree remove of merged/unneeded worktrees, not main-tree writes via symlink/.. nor rm -rf of arbitrary other worktrees; the container-ok ruling does not cover the main tree. System harm stays Deny.
+flow 52cf136f 2026-11-30: needs user ruling — 873651b9 (2026-09-30 「worktreeへの削除を制限しているhookを排除して」, scope.rs Worktree storage roots: rm -rf in worktree storage roots Allow) conflicts with the RED expectation and the 2026-11-28 ruling (merged → remove ok; unmerged/undetermined → Ask). policy answer --conflict → cancel; re-ask auto-picked 'newer ruling narrows 873651b9', but specforge draft refused twice (rigor 未達: '873651b9の縮小がauto判断のみでscope.rs正典と矛盾', R1/R2 interactive Ask/Deny conflict, R3 scan cap undefined). Decide: does 873651b9 still allow blind rm -rf of ANOTHER session's worktree?"""
 created_at = 1795856972
-updated_at = 1795856972
+updated_at = 1795971343
+defer_until = 1796144143
 weight = 0.0
 issue_number = 2027
 issue_url = "https://github.com/yukineko/claude-harnesses/issues/2027"
-rev = 0
+rev = 1
 
 [task.repro]
 outcome = "reproduced"
@@ -517,14 +513,17 @@ tags = [
     "p0",
 ]
 touched_files = []
-status = "pending"
-notes = "Observed by verifier13 (2026-11-28): rm -rf of a directory inside own worktree that contains another linked worktree checkout is detector Allow (destroys the other checkout). Test: crates/blastguard/tests/verifier13_ask_learning_20261128.rs::r13_rm_of_own_dir_holding_another_checkout. Ruling 2026-11-28 allows deleting merged/unneeded worktrees, but via worktree-removal semantics, not blind rm -rf of a containing dir whose merged state is unobserved."
+status = "failed"
+notes = """
+Observed by verifier13 (2026-11-28): rm -rf of a directory inside own worktree that contains another linked worktree checkout is detector Allow (destroys the other checkout). Test: crates/blastguard/tests/verifier13_ask_learning_20261128.rs::r13_rm_of_own_dir_holding_another_checkout. Ruling 2026-11-28 allows deleting merged/unneeded worktrees, but via worktree-removal semantics, not blind rm -rf of a containing dir whose merged state is unobserved.
+flow 52cf136f 2026-11-30: needs user ruling — 873651b9 (2026-09-30 「worktreeへの削除を制限しているhookを排除して」, scope.rs Worktree storage roots: rm -rf in worktree storage roots Allow) conflicts with the RED expectation and the 2026-11-28 ruling (merged → remove ok; unmerged/undetermined → Ask). policy answer --conflict → cancel; re-ask auto-picked 'newer ruling narrows 873651b9', but specforge draft refused twice (rigor 未達: '873651b9の縮小がauto判断のみでscope.rs正典と矛盾', R1/R2 interactive Ask/Deny conflict, R3 scan cap undefined). Decide: does 873651b9 still allow blind rm -rf of ANOTHER session's worktree?"""
 created_at = 1795857105
-updated_at = 1795857105
+updated_at = 1795971344
+defer_until = 1796144144
 weight = 0.0
 issue_number = 2030
 issue_url = "https://github.com/yukineko/claude-harnesses/issues/2030"
-rev = 0
+rev = 1
 
 [task.repro]
 outcome = "reproduced"

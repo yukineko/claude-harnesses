@@ -307,3 +307,36 @@ warning: `blastguard` (lib) generated 1 warning
     Finished `test` profile [unoptimized + debuginfo] target(s) in 0.10s
      Running tests/verifier_3de4729f_r4_20261128.rs (target/debug/deps/verifier_3de4729f_r4_20261128-1e0f950ddfe5d99f)
 error: test failed, to rerun pass `-p blastguard --test verifier_3de4729f_r4_20261128`"""
+
+[[task]]
+id = "623b24aa"
+title = """blastguard: inline_eval_mirror_closure 2 tests fail on main (python3 -c "" expected Ask got Allow; echo '...' | python3 expected Allow got Ask)"""
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "false-positive",
+    "fail-open",
+    "p2",
+]
+touched_files = []
+status = "pending"
+notes = ""
+created_at = 1795978222
+updated_at = 1795978222
+weight = 0.0
+rev = 0
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test --release -p blastguard --test inline_eval_mirror_closure"
+rev = "0afbe4b2d137ff902a4a228c0d427a2d81611710"
+observed_at = 1795978222
+detail = """
+exit 101: ^^^^^^^^^^^
+   |
+   = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: `blastguard` (lib) generated 1 warning
+    Finished `release` profile [optimized] target(s) in 0.11s
+     Running tests/inline_eval_mirror_closure.rs (target/release/deps/inline_eval_mirror_closure-c094875d23bc34bd)
+error: test failed, to rerun pass `-p blastguard --test inline_eval_mirror_closure`"""

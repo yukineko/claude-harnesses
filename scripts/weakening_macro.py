@@ -439,6 +439,85 @@ def _explicit_test_name(masked_item):
     return None
 
 
+def _explicit_budget(masked_before_items, masked_after_items) -> dict:
+    """`name -> n`: how many MORE plain `#[test] fn name` items the new side
+    has than the base (the only thing that may compensate a removed
+    invocation; each unit is spent at most once via `_take_budget`). Shared by
+    the same-file edit check and the cross-file invocation-count finding."""
+    cb, ca = {}, {}
+    for items, cnt in ((masked_before_items, cb), (masked_after_items, ca)):
+        for m in items:
+            n = _explicit_test_name(m)
+            if n:
+                cnt[n] = cnt.get(n, 0) + 1
+    return {n: c - cb.get(n, 0) for n, c in ca.items() if c > cb.get(n, 0)}
+
+
+def _take_budget(budget: dict, name: str, want: int) -> int:
+    got = min(want, budget.get(name, 0))
+    if got > 0:
+        budget[name] -= got
+    return max(got, 0)
+
+
+def explicit_budget_for_files(before_raw: str, before_masked: str,
+                              after_raw: str, after_masked: str):
+    """`_explicit_budget` over the top-level items of two whole files, or None
+    when either does not balance (then nothing is compensated)."""
+    if len(before_masked) != len(before_raw) or len(after_masked) != len(after_raw):
+        return None
+    ib = _items_in(before_raw, before_masked, 0, len(before_raw))
+    ia = _items_in(after_raw, after_masked, 0, len(after_raw))
+    if ib is None or ia is None:
+        return None
+    return _explicit_budget([m for _, m in ib], [m for _, m in ia])
+
+
+def compensated_invocation_count(tpl: str, bodies, before_raw: str, before_masked: str,
+                                 after_raw: str, after_masked: str, b: int, a: int,
+                                 budget) -> int:
+    """How many of the `b - a` removed invocations of test-generating macro
+    `tpl` are compensated by an added same-named explicit `#[test] fn`
+    (spending `budget`, from `explicit_budget_for_files`). 0 -- nothing
+    compensated -- whenever anything cannot be read: no budget, a template that
+    is not one single plain arm with a parseable name argument (all definitions
+    must agree), or an invocation count that differs from the parsed one."""
+    if budget is None or not bodies or a >= b:
+        return 0
+    poss = set()
+    for body in bodies:
+        ok, pos = _single_plain_arm("macro_rules! " + tpl + " " + body, colon=True)
+        if not ok or pos is None:
+            return 0
+        poss.add(pos)
+    if len(poss) != 1:
+        return 0
+    pos = poss.pop()
+    rx = re.compile(r"(?<![A-Za-z0-9_])" + re.escape(tpl) + r"\s*!\s*[({\[]")
+
+    def names(raw, masked, total):
+        found = list(rx.finditer(masked))
+        if len(found) != total or len(masked) != len(raw):
+            return None
+        out = {}
+        for m in found:
+            key = _invocation_key(raw, masked, m.start(), m.start(), tpl, pos)
+            if not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", key[2]):
+                continue  # unparsed name: can never compensate
+            out[key[2]] = out.get(key[2], 0) + 1
+        return out
+
+    nb = names(before_raw, before_masked, b)
+    na = names(after_raw, after_masked, a)
+    if nb is None or na is None:
+        return 0
+    total = 0
+    for n, c in nb.items():
+        if c > na.get(n, 0):
+            total += _take_budget(budget, n, c - na.get(n, 0))
+    return min(total, b - a)
+
+
 def _drop_compensated_removals(eb, ea):
     """`eb` without the invocations `tpl!(NAME ...)` that the new side removed
     but compensated by an ADDED explicit `#[test] fn NAME` of exactly the same
@@ -459,22 +538,13 @@ def _drop_compensated_removals(eb, ea):
                if c > cnt_a.get(k, 0)}
     if not removed:
         return eb
-    expl_b, expl_a = {}, {}
-    for k, m in eb:
-        n = _explicit_test_name(m) if k[0] == "other" else None
-        if n:
-            expl_b[n] = expl_b.get(n, 0) + 1
-    for k, m in ea:
-        n = _explicit_test_name(m) if k[0] == "other" else None
-        if n:
-            expl_a[n] = expl_a.get(n, 0) + 1
-    need = {}
-    for k, c in removed.items():
-        need[k[2]] = need.get(k[2], 0) + c
+    budget = _explicit_budget([m for k, m in eb if k[0] == "other"],
+                              [m for k, m in ea if k[0] == "other"])
     drop = {}
     for k, c in removed.items():
-        if expl_a.get(k[2], 0) - expl_b.get(k[2], 0) >= need[k[2]]:
-            drop[k] = c
+        got = _take_budget(budget, k[2], c)
+        if got:
+            drop[k] = got
     if not drop:
         return eb
     out = []

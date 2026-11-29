@@ -101897,3 +101897,166 @@ rev = "445511fc1f83a8f3b613c57bda048000c222aa5d"
 kind = "not-executed"
 executed = false
 note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"
+
+[[task]]
+id = "dd9d3e31"
+title = "blastguard FP: empty ACK_PAGER= prefix (ACK_PAGER= ack pat <protected>) drops ack's read-only exemption although an empty value names no pager"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "blastguard",
+    "false-positive",
+    "p2",
+]
+touched_files = []
+status = "done"
+notes = """
+Observed 2026-11-22 at main rev 6ae161ee7 after condukt run run-20261122-020202-63344 (fix ba09708a). Verbatim (crates/blastguard/src/detect/readonly.rs env_selects_pager docstring): 'Any of them whose name part ... is one of the two variables counts, WHATEVER the value: `ACK_PAGER=less`, `ACK_PAGER=` and an unresolvable `ACK_PAGER="$X"` all lose the exemption, as every `--pager=…` value does.' Sibling rule crates/blastguard/src/detect/executors.rs env_exec_var_verdict: 'Some(v) if v.trim().is_empty() => Decision::Allow'. RED: 'ACK_PAGER= ack pat .githooks/pre-commit' expected Allow for subagent=false and true; controls: plain ack Allow, ACK_PAGER=sh not Allow. Readings: (a) defect -- an empty value runs no program, so refusing it is a gate FP (memory false-positives-not-tolerated), inconsistent with env_exec_var_verdict; (b) intended -- uniform restrictive over-ask chosen deliberately by ba09708a's docstring. Tell apart: whether ack treats an empty ACK_PAGER as 'no pager' (ack's source / a run of real ack); if ack runs an empty pager command or falls through to another source, (b) holds. DOES NOT PROVE: real ack behaviour (ack not installed on the filing machine, NOT observed); ACK_PAGER='' / "" spellings; ACK_PAGER_COLOR=.
+flow eaa077f4 2026-11-27: reject (unmeasured) — ack3 source: pager = ACK_PAGER_COLOR || ACK_PAGER gives '' which is defined, so set_up_pager('') runs open(|-, ''); what Perl does with an empty pipe command was not observed (perl probe denied in driver+subagent). Current Ask is the restrictive side."""
+created_at = 1795282302
+updated_at = 1795980980
+weight = 0.0
+issue_number = 1972
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/1972"
+issue_closed_at = 1795980983
+rev = 3
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p blastguard --test backlog_20261122_ack_pager_empty_value_fp -- --ignored"
+rev = "936d1624f6fbab532042b8f7b7496a547c15b281"
+observed_at = 1795282302
+detail = """
+exit 101: .2.912 (/Users/yuki/src/.harness-worktrees/session-eaa077f4-filing/crates/blastguard)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 4.93s
+     Running tests/backlog_20261122_ack_pager_empty_value_fp.rs (target/debug/deps/backlog_20261122_ack_pager_empty_value_fp-f6bb19787fc27476)
+error: test failed, to rerun pass `-p blastguard --test backlog_20261122_ack_pager_empty_value_fp`"""
+
+[task.closure]
+reason = "fixed"
+
+[task.closure.green]
+runner = "cargo-test"
+cmd = "cargo test -p blastguard --test backlog_20261122_ack_pager_empty_value_fp"
+exit = 0
+passed = 3
+rev = "e932a8349f88cd233380fdc3b59756e36e0d5bc2"
+observed_at = 1795980979
+output_digest = "sha256:f285120d8224f20c422a6e6fadc83f8c2a4c3e3bf2bc2eb93baa871a90326d07"
+excerpt = """
+
+running 3 tests
+test empty_ack_pager_prefix_protected_operand_is_allow ... ok
+test control_plain_ack_protected_operand_stays_allow ... ok
+test control_nonempty_ack_pager_protected_operand_is_not_allow ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.46s
+
+warning: function `strip_redirect_words` is never used
+  --> crates/blastguard/src/detect/redirect/words.rs:41:4
+   |
+41 | fn strip_redirect_words<'a>(rest: &[&'a str]) -> Vec<&'a str> {
+   |    ^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: `blastguard` (lib) generated 1 warning
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.14s
+     Running tests/backlog_20261122_ack_pager_empty_value_fp.rs (target/debug/deps/backlog_20261122_ack_pager_empty_value_fp-17926a326b9479b2)
+"""
+
+[task.closure.red]
+rev = "445511fc1f83a8f3b613c57bda048000c222aa5d"
+kind = "not-executed"
+executed = false
+note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"
+
+[[task]]
+id = "623b24aa"
+title = """blastguard: inline_eval_mirror_closure 2 tests fail on main (python3 -c "" expected Ask got Allow; echo '...' | python3 expected Allow got Ask)"""
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "false-positive",
+    "fail-open",
+    "p2",
+]
+touched_files = []
+status = "done"
+notes = ""
+created_at = 1795978222
+updated_at = 1795980984
+weight = 0.0
+issue_number = 2039
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2039"
+issue_closed_at = 1795980987
+rev = 1
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test --release -p blastguard --test inline_eval_mirror_closure"
+rev = "0afbe4b2d137ff902a4a228c0d427a2d81611710"
+observed_at = 1795978222
+detail = """
+exit 101: ^^^^^^^^^^^
+   |
+   = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: `blastguard` (lib) generated 1 warning
+    Finished `release` profile [optimized] target(s) in 0.11s
+     Running tests/inline_eval_mirror_closure.rs (target/release/deps/inline_eval_mirror_closure-c094875d23bc34bd)
+error: test failed, to rerun pass `-p blastguard --test inline_eval_mirror_closure`"""
+
+[task.closure]
+reason = "fixed"
+
+[task.closure.green]
+runner = "cargo-test"
+cmd = "cargo test -p blastguard --test inline_eval_mirror_closure"
+exit = 0
+passed = 18
+rev = "e932a8349f88cd233380fdc3b59756e36e0d5bc2"
+observed_at = 1795980984
+output_digest = "sha256:3886ead1a383a07553a22392f28e16e771a55b00c5868d764276eec9c9a22126"
+excerpt = """
+
+running 18 tests
+test controls ... ok
+test interpreter_script_file_invocation_stays_allow ... ok
+test flag_lookalike_without_inline_eval_is_not_denied ... ok
+test mirror_bare_stdin_dash_is_not_allow ... ok
+test mirror_explicit_stdin_path_is_not_allow ... ok
+test mirror_here_string_is_not_allow ... ok
+test mirror_heredoc_is_not_allow ... ok
+test interactive_with_c_controls ... ok
+test destructive_inline_payload_is_denied ... ok
+test shell_payload_analysis_is_the_reference_behaviour ... ok
+test bundled_short_eval_flag_matches_unbundled ... ok
+test mirror_process_substitution_is_not_allow ... ok
+test shell_stdin_program_mirror_is_judged ... ok
+test visible_interpreter_destructive_payload_in_mirror_is_denied ... ok
+test benign_inline_payload_is_allowed_and_the_allow_is_earned_by_reading ... ok
+test visible_shell_destructive_payload_in_mirror_is_denied ... ok
+test mirror_pipe_into_interpreter_is_not_allow ... ok
+test stdin_mirror_verdict_must_come_from_the_program_not_from_elsewhere_on_the_line ... ok
+
+test result: ok. 18 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.06s
+
+warning: function `strip_redirect_words` is never used
+  --> crates/blastguard/src/detect/redirect/words.rs:41:4
+   |
+41 | fn strip_redirect_words<'a>(rest: &[&'a str]) -> Vec<&'a str> {
+   |    ^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: `blastguard` (lib) generated 1 warning
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.11s
+     Running tests/inline_eval_mirror_closure.rs (target/debug/deps/inline_eval_mirror_closure-9d17530021306d99)
+"""
+
+[task.closure.red]
+rev = "445511fc1f83a8f3b613c57bda048000c222aa5d"
+kind = "not-executed"
+executed = false
+note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"

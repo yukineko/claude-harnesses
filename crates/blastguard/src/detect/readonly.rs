@@ -298,6 +298,27 @@ pub(super) fn argv_is_data_only(cmd: &str) -> bool {
         )
 }
 
+/// Rules as data: options of a KNOWN plugin program whose separate-form VALUE
+/// is a free-text label the program stores in its own state (never opens, writes
+/// or deletes as a path). Such a value is not a path operand, so it is skipped
+/// by the unknown-verb protected-path check (6ae96c45: `overwatch begin --scope
+/// "crates/blastguard"` is a lease label, not a write to that tree). Keyed on
+/// the program NAME, like the `backlog` exemption: a different program
+/// installed under the same name inherits it. List ONLY options that really
+/// take a stored label; an option that names a file must never be added.
+const LABEL_VALUE_FLAGS: &[(&str, &[&str])] = &[(
+    "overwatch",
+    &["--key", "--title", "--scope", "--done-criteria", "--note"],
+)];
+
+/// The [`LABEL_VALUE_FLAGS`] row for `cmd` (empty when it has none).
+fn label_value_flags(cmd: &str) -> &'static [&'static str] {
+    LABEL_VALUE_FLAGS
+        .iter()
+        .find(|(name, _)| *name == cmd)
+        .map_or(&[], |(_, flags)| flags)
+}
+
 /// Verdict for a command this module has NO rule for, when one of its operands
 /// names (or contains) a protected gate/hook/policy path.
 ///
@@ -368,7 +389,7 @@ pub(super) fn unknown_verb_protected_ask_after(
     }
     let words = quote_aware_words(&rest.join(" "));
     let raw: Vec<&str> = words.iter().map(String::as_str).collect();
-    for raw_op in positional_operands(&raw, &[]) {
+    for raw_op in positional_operands(&raw, label_value_flags(cmd)) {
         let op = first_shell_word(raw_op).unwrap_or_else(|| raw_op.to_string());
         let hit = if has_glob_meta(&op) {
             glob_literal_prefix(&op)

@@ -208,7 +208,6 @@ fn begin_cmd(scope: &str) -> String {
 }
 
 #[test]
-#[ignore = "RED(6ae96c45): driver session Denies overwatch begin --scope naming a protected path (label arg, not a write)"]
 fn driver_overwatch_begin_scope_protected_path_is_allow() {
     let fx = overwatch_fx("red");
     let cmd = begin_cmd("crates/blastguard");

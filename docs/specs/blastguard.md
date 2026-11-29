@@ -2036,6 +2036,13 @@ driver セッションでは `ask` を出さない機構を blastguard 自身に
   （`/private/tmp/claude-<uid>/<slug>/<session id>/scratchpad/`、`claude-<uid>` は uid 所有の実ディレクトリ）
   内、または自 worktree の `target/` 配下の通常ファイルをトップレベルで直接実行するものに意見を出さない。
   同じ行にそのファイルへ書き得るものがあるとき、system bin だけの `PATH` 以外の注入変数があるときは除く。
+- plugin cache bin（ユーザー裁定 2026-11-30「新しい版が必要なら常に Allowもルール化されること。別に古い版の
+  実装も許可されていい」）は driver 限定ではなく**全セッション**で Allow:
+  `<canonical HOME>/.claude/plugins/cache/yukineko/<plugin>/<version>/bin/<file>`（任意の版）を直接実行するものは
+  `scope.rs::TRUSTED_PROGRAM_ROOTS`（データ行）を `SafeRoots::trusts_program_root` が参照して B.5 の意見から外す。
+  構造制約（ちょうどその深さ・空/`.`/`..` 成分なし・root が自分自身に解決する実ディレクトリ・owner は yukineko のみ）
+  と「同じ行に書き得るものがない」「注入変数なし」は不変。cache bin / hooks への書き込み保護（deny_targets）は不変。
+  repo `scripts/` の信頼は引き続き driver 限定。
 - 出力（`main.rs::emit`）: driver セッションで残る `Ask` は元の理由付きで `deny` として出し、block log に
   `ask-hardened-to-deny` として payload ごと記録する。2 度目 deny の ask 化は行わない。`Deny` は不変。
 - 登録が無い・stale・別セッション・registry 読み取り不能・payload パース不能では判定を変えない。

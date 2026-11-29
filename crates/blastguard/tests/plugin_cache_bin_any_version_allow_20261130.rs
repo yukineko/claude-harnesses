@@ -182,7 +182,10 @@ fn assert_not_allow(tag: &str, command: impl FnOnce(&Fx) -> String) {
     let fx = fixture(tag);
     let c = command(&fx);
     let (d, why) = run_main(&fx, &c);
-    assert_ne!(d, "allow", "control {c:?} must not be allow, got {d}: {why}");
+    assert_ne!(
+        d, "allow",
+        "control {c:?} must not be allow, got {d}: {why}"
+    );
 }
 
 fn cache(fx: &Fx, v: &str) -> String {
@@ -193,19 +196,16 @@ fn cache(fx: &Fx, v: &str) -> String {
 }
 
 #[test]
-#[ignore = "RED: cache bins are Allow only in a registered /flow driver session today (scope.rs driver_trusts_program); user ruling 2026-11-30 wants every session"]
 fn a1_newest_version_absolute_allow() {
     assert_allow("a1", |fx| format!("{} sync", cache(fx, "0.3.170")));
 }
 
 #[test]
-#[ignore = "RED: cache bins are Allow only in a registered /flow driver session today (scope.rs driver_trusts_program); user ruling 2026-11-30 wants every session"]
 fn a2_older_version_allow() {
     assert_allow("a2", |fx| format!("{} list", cache(fx, "0.3.168")));
 }
 
 #[test]
-#[ignore = "RED: cache bins are Allow only in a registered /flow driver session today (scope.rs driver_trusts_program); user ruling 2026-11-30 wants every session"]
 fn a3_tilde_spelling_allow() {
     assert_allow("a3", |_| {
         "~/.claude/plugins/cache/yukineko/backlog/0.3.170/bin/backlog sync".to_string()

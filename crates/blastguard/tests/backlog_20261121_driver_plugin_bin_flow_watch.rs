@@ -244,10 +244,25 @@ fn assert_not_allow(tag: &str, driver: bool, bin_rel: &str, make: Option<&str>) 
     assert_ne!(d, "allow", "{cmd:?} must not be allow ({r})");
 }
 
+/// Re-anchored to the user ruling 2026-11-30 (「新しい版が必要なら常に
+/// Allowもルール化されること。別に古い版の実装も許可されていい」): a rolled-out
+/// yukineko cache bin is Allow in EVERY session, so a NON-driver session now
+/// trusts it. (This test formerly asserted the opposite, the 2026-11-21
+/// driver-only scope.)
 #[test]
-fn control_non_driver_session_does_not_trust_cache_bin() {
-    let p = ".claude/plugins/cache/yukineko/flow/0.2.42/bin/flow-watch";
-    assert_not_allow("nodrv", false, p, Some(p));
+fn non_driver_session_trusts_cache_bin_user_ruling_20261130() {
+    let fx = fixture("nodrv");
+    let bin = fx
+        .home()
+        .join(".claude/plugins/cache/yukineko/flow/0.2.42/bin/flow-watch");
+    fx.make_exe(&bin);
+    let cmd = format!(
+        "{} --session {SESSION} --project {}",
+        bin.display(),
+        fx.repo().display()
+    );
+    let (d, r) = run_main(&fx, &cmd);
+    assert_eq!(d, "allow", "{cmd:?} => {d} ({r})");
 }
 
 #[test]

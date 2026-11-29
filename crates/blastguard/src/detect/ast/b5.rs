@@ -116,6 +116,13 @@
 //!   variable withholds it except a literal `PATH` of system bin directories
 //!   only. Every other undetermined case stays `Ask` here and the driver
 //!   session turns it into a `Deny`.
+//! * **Plugin cache bins, EVERY session (user ruling 2026-11-30).** A direct
+//!   execution of `<canonical HOME>/.claude/plugins/cache/yukineko/<plugin>/
+//!   <version>/bin/<file>` (any version, newest or older) gets no B.5 opinion
+//!   with no driver registration: the root is a
+//!   [`crate::scope::TRUSTED_PROGRAM_ROOTS`] data row consulted through
+//!   [`crate::scope::SafeRoots::trusts_program_root`], with the same
+//!   no-other-writer / no-injecting-variable rule as the driver row.
 //! * **T3 — noexec.** A shell whose options before the operand are only
 //!   `-n` clusters (with `x` / `v` / `e` / `u`) gets no B.5 opinion;
 //!   `-ni`, `-n -c BODY` (BODY judged as if run) and `x.sh -n` (a script
@@ -1767,8 +1774,9 @@ fn line_may_write(
 /// live registered `/flow` driver, the program file `path` run by
 /// `commands[run]` gets no B.5 opinion when it is a regular file whose real
 /// path [`crate::scope::SafeRoots::driver_trusts_program`] accepts (the
-/// session scratchpad, the own worktree's `target/`, a rolled-out yukineko
-/// plugin cache `bin/` file), no other part of the line may write it
+/// session scratchpad, the own worktree's `target/`), or, in EVERY session
+/// (user ruling 2026-11-30, [`crate::scope::SafeRoots::trusts_program_root`]),
+/// a rolled-out yukineko plugin cache `bin/` file of any version, no other part of the line may write it
 /// ([`line_may_write`]) and no injecting variable is set on the line except a
 /// system-only `PATH` ([`injects_beyond_system_path`]). Anything undecidable
 /// is `false` (the Ask stands, and the driver session turns it into a Deny).
@@ -1803,7 +1811,10 @@ fn driver_trusted(
         Ok(m) if m.file_type().is_file() => {}
         Ok(_) | Err(_) => return false,
     }
-    if !scope.driver_trusts_program(&real) && !driver_repo_script(scope, hook_cwd, &real) {
+    if !scope.trusts_program_root(&real)
+        && !scope.driver_trusts_program(&real)
+        && !driver_repo_script(scope, hook_cwd, &real)
+    {
         return false;
     }
     let target = Target {

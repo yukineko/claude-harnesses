@@ -9,12 +9,15 @@
 //! `GIT_WORK_TREE=V export GIT_WORK_TREE`, `unset -f`, a sourced file,
 //! `find -exec`, a heredoc body, a function wrapper, `bash -c`, a subshell,
 //! `xargs`) was a separate hole. The two rows below do not follow any of those:
-//! they read the WORDS of the line, wherever they sit (quotes and nesting are
-//! ignored on purpose), and judge the VALUE.
+//! they read the statements of the line, wherever they sit (nesting is
+//! ignored on purpose), and judge the VALUE. Whether a word IS an assignment
+//! is decided by the real parser (`AssignmentWord` nodes), so a quoted
+//! `"GIT_DIR=$x"` argument is not one; an unparsable statement is read as text.
 //!
-//! * `GIT-ENV` — a word `GIT_WORK_TREE=V` / `GIT_DIR=V` (an `export`, a
-//!   prefix assignment, a plain assignment, a nested script's — all the same
-//!   word), a `printf -v` / `read` of one of the two names, or the same in a
+//! * `GIT-ENV` — an assignment of a name of [`ENV_ROWS`] (`GIT_WORK_TREE`,
+//!   `GIT_DIR`, `GIT_COMMON_DIR`, `GIT_INDEX_FILE`, `GIT_CONFIG_*`; an
+//!   `export`, a prefix assignment, a plain assignment, a nested script's — all
+//!   the same node), a `printf -v` / `read` of one of the names, or the same in a
 //!   FILE the line sources (`. FILE`, `source FILE`; read when it is a
 //!   literal, readable path). `V` that is not a static literal is Deny. A
 //!   static literal is judged as the command-prefix form
@@ -45,21 +48,65 @@ thread_local! {
 /// Largest sourced file read.
 const MAX_SOURCED_BYTES: u64 = 64 * 1024;
 
-const ENV_NAMES: &[&str] = &["GIT_WORK_TREE", "GIT_DIR"];
+/// An environment-variable name pattern of [`ENV_ROWS`].
+enum EnvName {
+    Exact(&'static str),
+    Prefix(&'static str),
+}
 
-/// The words of `text`, grouped by statement. Separators are `; & | ( ) { }`,
-/// a newline and a backtick wherever they stand; each word has its edge quotes
-/// removed.
-fn statements(text: &str) -> Vec<Vec<String>> {
+/// What an assignment of a [`ENV_ROWS`] name must be for the row to hit.
+enum EnvPolicy {
+    /// The value is a path / repository: a non-static value is Deny, a static
+    /// one is judged as `NAME=V git rm …` is judged.
+    PathProbe,
+    /// Any assignment is Deny: the value feeds git config the line does not
+    /// spell (`GIT_CONFIG_COUNT` / `_KEY_n` / `_VALUE_n` can set
+    /// `core.worktree`, an alias, `core.hooksPath`).
+    Always,
+    /// A config FILE: only `/dev/null` is known to hold nothing; any other
+    /// value is Deny (the file's content decides what git is made to do).
+    NullOnly,
+    /// A known switch that moves nothing (`GIT_CONFIG_NOSYSTEM=1`).
+    Inert,
+}
+
+/// Git environment rows (data); the first row whose name matches decides.
+const ENV_ROWS: &[(EnvName, EnvPolicy)] = &[
+    (EnvName::Exact("GIT_WORK_TREE"), EnvPolicy::PathProbe),
+    (EnvName::Exact("GIT_DIR"), EnvPolicy::PathProbe),
+    (EnvName::Exact("GIT_COMMON_DIR"), EnvPolicy::PathProbe),
+    (EnvName::Exact("GIT_INDEX_FILE"), EnvPolicy::PathProbe),
+    (EnvName::Exact("GIT_CONFIG_NOSYSTEM"), EnvPolicy::Inert),
+    (EnvName::Exact("GIT_CONFIG_NOGLOBAL"), EnvPolicy::Inert),
+    (EnvName::Exact("GIT_CONFIG_GLOBAL"), EnvPolicy::NullOnly),
+    (EnvName::Exact("GIT_CONFIG_SYSTEM"), EnvPolicy::NullOnly),
+    (EnvName::Exact("GIT_CONFIG_COUNT"), EnvPolicy::Always),
+    (EnvName::Prefix("GIT_CONFIG_KEY_"), EnvPolicy::Always),
+    (EnvName::Prefix("GIT_CONFIG_VALUE_"), EnvPolicy::Always),
+    (EnvName::Prefix("GIT_CONFIG"), EnvPolicy::Always),
+];
+
+/// The [`ENV_ROWS`] row of `name`, with the name it matched.
+fn env_row_of(name: &str) -> Option<&EnvPolicy> {
+    ENV_ROWS.iter().find_map(|(pat, pol)| {
+        let hit = match pat {
+            EnvName::Exact(n) => name == *n,
+            EnvName::Prefix(p) => name.starts_with(p),
+        };
+        hit.then_some(pol)
+    })
+}
+
+/// The words of `text`, grouped by statement, exactly as written (quotes
+/// kept). Separators are `; & | ( ) { }`, a newline and a backtick wherever
+/// they stand.
+fn raw_statements(text: &str) -> Vec<Vec<String>> {
     let mut out: Vec<Vec<String>> = vec![Vec::new()];
     let mut cur = String::new();
     let flush = |cur: &mut String, out: &mut Vec<Vec<String>>| {
         if !cur.is_empty() {
-            let w = cur.trim_matches(|c| c == '\'' || c == '"' || c == '\\');
-            if !w.is_empty() {
-                if let Some(last) = out.last_mut() {
-                    last.push(w.to_string());
-                }
+            if let Some(last) = out.last_mut() {
+                last.push(cur.clone());
             }
             cur.clear();
         }
@@ -95,12 +142,98 @@ fn is_git_word(w: &str) -> bool {
     w == "git" || w.ends_with("/git")
 }
 
-fn env_assignment(w: &str) -> Option<(&'static str, &str)> {
-    ENV_NAMES.iter().find_map(|n| {
-        w.strip_prefix(n)
-            .and_then(|r| r.strip_prefix('='))
-            .map(|v| (*n, v))
-    })
+/// Statements with each word's edge quotes removed.
+fn statements(text: &str) -> Vec<Vec<String>> {
+    raw_statements(text)
+        .into_iter()
+        .map(|st| trimmed_words(&st))
+        .filter(|st| !st.is_empty())
+        .collect()
+}
+
+fn trimmed_words(raw: &[String]) -> Vec<String> {
+    raw.iter()
+        .map(|w| w.trim_matches(|c| c == '\'' || c == '"' || c == '\\'))
+        .filter(|w| !w.is_empty())
+        .map(str::to_string)
+        .collect()
+}
+
+/// Largest statement handed to the parser.
+const MAX_PARSED_STATEMENT_BYTES: usize = 8 * 1024;
+
+/// The assignment words of one statement, read from the real parser's nodes
+/// (`CommandPrefixOrSuffixItem::AssignmentWord`): a word that opens with an
+/// unquoted `NAME=` is one, `"GIT_DIR=$x"` / `'GIT_DIR=x'` is an argument.
+/// `None` when the statement cannot be parsed — the caller then reads the
+/// words textually, which can only add objections.
+fn parsed_assignment_words(raw: &[String]) -> Option<Vec<String>> {
+    use brush_parser::ast::{Command, CommandPrefixOrSuffixItem as Item};
+    let text = raw.join(" ");
+    if text.len() > MAX_PARSED_STATEMENT_BYTES {
+        return None;
+    }
+    let options = brush_parser::ParserOptions::default();
+    let program = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        brush_parser::Parser::new(text.as_bytes(), &options).parse_program()
+    }))
+    .ok()?
+    .ok()?;
+    let mut out = Vec::new();
+    for list in &program.complete_commands {
+        for item in &list.0 {
+            for (_, pipeline) in item.0.iter() {
+                for cmd in &pipeline.seq {
+                    // A statement holds no `; & | ( ) { }`, so only simple
+                    // commands can occur; anything else is unparsed shape.
+                    let Command::Simple(s) = cmd else {
+                        return None;
+                    };
+                    let prefix = s.prefix.iter().flat_map(|p| p.0.iter());
+                    let suffix = s.suffix.iter().flat_map(|p| p.0.iter());
+                    for it in prefix.chain(suffix) {
+                        if let Item::AssignmentWord(_, w) = it {
+                            out.push(w.value.clone());
+                        }
+                    }
+                }
+            }
+        }
+    }
+    Some(out)
+}
+
+/// `NAME=VALUE` of a [`ENV_ROWS`] name: `(name, policy, raw value)`.
+fn env_assignment(w: &str) -> Option<(&str, &EnvPolicy, &str)> {
+    let (name, value) = w.split_once('=')?;
+    env_row_of(name).map(|pol| (name, pol, value))
+}
+
+/// Judge one assignment of an [`ENV_ROWS`] name by its policy.
+fn judge_assignment(
+    name: &str,
+    policy: &EnvPolicy,
+    raw_value: &str,
+    scope: &SafeRoots,
+    judge: &dyn Fn(&str) -> Decision,
+) -> Option<Decision> {
+    let v = strip_quotes(raw_value);
+    let unfixed = |why: &str| {
+        Some(Decision::deny(format!(
+            "{name} is assigned {why} ({name}={raw_value}) — it moves the work tree / repository / \
+git config of every later git command, so blastguard refuses to guess where it points"
+        )))
+    };
+    match policy {
+        EnvPolicy::Inert => None,
+        EnvPolicy::Always => unfixed("a value that feeds git config the line does not spell"),
+        EnvPolicy::NullOnly if v == "/dev/null" => None,
+        EnvPolicy::NullOnly => unfixed("a config file whose content the line does not spell"),
+        EnvPolicy::PathProbe if !static_literal(&v) => {
+            unfixed("a value the command text does not fix")
+        }
+        EnvPolicy::PathProbe => probe_deny(name, &v, scope, judge),
+    }
 }
 
 fn probe_deny(
@@ -130,26 +263,26 @@ fn env_row(
     judge: &dyn Fn(&str) -> Decision,
     depth: u8,
 ) -> Option<Decision> {
-    for st in statements(text) {
+    for raw in raw_statements(text) {
+        let st = trimmed_words(&raw);
         let head = st.first().map(String::as_str).unwrap_or_default();
-        for (i, w) in st.iter().enumerate() {
-            if let Some((name, raw)) = env_assignment(w) {
-                let v = strip_quotes(raw);
-                if !static_literal(&v) {
-                    return Some(Decision::deny(format!(
-                        "{name} is assigned a value the command text does not fix ({w}) — it moves \
-the work tree / repository of every later git command, so blastguard refuses to guess where it points"
-                    )));
-                }
-                if let Some(d) = probe_deny(name, &v, scope, judge) {
+        // Assignments: the parser's nodes; unparsable → every word read as
+        // text (can only add objections).
+        let assigned = parsed_assignment_words(&raw).unwrap_or_else(|| st.clone());
+        for w in &assigned {
+            if let Some((name, policy, value)) = env_assignment(w) {
+                if let Some(d) = judge_assignment(name, policy, value, scope, judge) {
                     return Some(d);
                 }
-            } else if ENV_NAMES.contains(&w.as_str())
+            }
+        }
+        for (i, w) in st.iter().enumerate() {
+            if env_row_of(w).is_some_and(|p| !matches!(p, EnvPolicy::Inert))
                 && (head == "read" || st.get(i.wrapping_sub(1)).is_some_and(|p| p == "-v"))
             {
                 return Some(Decision::deny(format!(
                     "{w} is assigned from a command's output (printf -v / read) — it moves the work \
-tree / repository of every later git command, so blastguard refuses to guess where it points"
+tree / repository / git config of every later git command, so blastguard refuses to guess where it points"
                 )));
             }
         }
@@ -246,6 +379,19 @@ const CONFIG_ROWS: &[(KeyPat, ValueRow)] = &[
     (KeyPat::Prefix("alias."), ValueRow::ShellOrDestructive),
 ];
 
+/// `git config` flags that make the call a read or a removal, not a write.
+const NOT_A_WRITE_FLAGS: &[&str] = &[
+    "--get",
+    "--get-all",
+    "--get-regexp",
+    "--list",
+    "-l",
+    "--get-urlmatch",
+    "--unset",
+    "--unset-all",
+    "--remove-section",
+];
+
 /// Git words an alias value must not name for the alias to stay unremarkable.
 const DESTRUCTIVE_GIT_WORDS: &[&str] = &[
     "reset",
@@ -289,20 +435,7 @@ fn config_row(text: &str) -> Option<Decision> {
             continue;
         };
         let args = &st[s + 1..];
-        let not_a_write = args.iter().any(|a| {
-            matches!(
-                a.as_str(),
-                "--get"
-                    | "--get-all"
-                    | "--get-regexp"
-                    | "--list"
-                    | "-l"
-                    | "--get-urlmatch"
-                    | "--unset"
-                    | "--unset-all"
-                    | "--remove-section"
-            )
-        });
+        let not_a_write = args.iter().any(|a| NOT_A_WRITE_FLAGS.contains(&a.as_str()));
         if not_a_write {
             continue;
         }
@@ -318,7 +451,10 @@ fn config_row(text: &str) -> Option<Decision> {
             }
         }
         let key = pos.first().map(|k| k.to_ascii_lowercase());
-        let value = pos.get(1).map(String::as_str).unwrap_or_default();
+        // `git config KEY` with no value is a read of KEY, not a write.
+        let Some(value) = pos.get(1).map(String::as_str) else {
+            continue;
+        };
         let hit = key.as_deref().is_some_and(|k| {
             // Rows (data): (key matches, value matches) of a write that
             // redirects git or makes it run what the line does not spell.

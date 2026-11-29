@@ -1021,7 +1021,99 @@ come from could not be fully read: {}",
 /// `env` are the words before the command (`GIT_DIR=D git …`), `globals` the
 /// words before the subcommand (`-C DIR` moves where a relative target is
 /// placed), `args` the words after it.
+///
+/// A global option that git takes ONCE (the last wins) but the line spells
+/// more than once is judged per occurrence: every value is placed on its own
+/// and the most restrictive verdict wins, so an earlier real value is never
+/// dropped unjudged ([`SINGLE_VALUE_GLOBALS`]). `-C` is cumulative in git, so
+/// all its values are already read in one pass.
 pub(in crate::detect) fn git_write_target_verdict(
+    ctx: &Ctx<'_>,
+    env: &[&str],
+    globals: &[&str],
+    sub: &str,
+    args: &[&str],
+) -> Decision {
+    let variants = repeated_option_variants(globals);
+    if variants.len() <= 1 {
+        return git_write_target_verdict_one(ctx, env, globals, sub, args);
+    }
+    let verdicts: Vec<Decision> = variants
+        .iter()
+        .map(|v| {
+            let refs: Vec<&str> = v.iter().map(String::as_str).collect();
+            git_write_target_verdict_one(ctx, env, &refs, sub, args)
+        })
+        .collect();
+    // Most restrictive: system-harm Deny, Deny, Ask, else Allow.
+    let at = verdicts
+        .iter()
+        .position(Decision::is_system_harm)
+        .or_else(|| verdicts.iter().position(Decision::is_deny))
+        .or_else(|| verdicts.iter().position(Decision::is_ask));
+    match at {
+        Some(i) => verdicts.into_iter().nth(i).unwrap_or(Decision::Allow),
+        None => Decision::Allow,
+    }
+}
+
+/// Global options git takes once, with the last occurrence winning (data).
+const SINGLE_VALUE_GLOBALS: &[&str] = &["--work-tree", "--git-dir"];
+
+/// One variant of `globals` per occurrence of each repeated
+/// [`SINGLE_VALUE_GLOBALS`] option, keeping only that occurrence of it; the
+/// single variant `globals` when nothing is repeated.
+fn repeated_option_variants(globals: &[&str]) -> Vec<Vec<String>> {
+    // (option, start, len) of every occurrence.
+    let mut spans: Vec<(&str, usize, usize)> = Vec::new();
+    let mut i = 0;
+    while i < globals.len() {
+        let g = globals[i];
+        let hit = SINGLE_VALUE_GLOBALS
+            .iter()
+            .find(|o| g == **o || g.strip_prefix(**o).is_some_and(|r| r.starts_with('=')));
+        let len = match hit {
+            Some(o) if g == *o => 2,
+            _ => 1,
+        };
+        let len = len.min(globals.len() - i);
+        if let Some(o) = hit {
+            spans.push((o, i, len));
+        } else if matches!(g, "-C" | "-c" | "--namespace") {
+            i += 2;
+            continue;
+        }
+        i += len;
+    }
+    let mut out: Vec<Vec<String>> = Vec::new();
+    for opt in SINGLE_VALUE_GLOBALS {
+        let occ: Vec<&(&str, usize, usize)> = spans.iter().filter(|s| s.0 == *opt).collect();
+        if occ.len() < 2 {
+            continue;
+        }
+        for keep in &occ {
+            let mut v: Vec<String> = Vec::new();
+            let mut at = 0;
+            while at < globals.len() {
+                if let Some(s) = occ.iter().find(|s| s.1 == at) {
+                    if s.1 != keep.1 {
+                        at += s.2;
+                        continue;
+                    }
+                }
+                v.push(globals[at].to_string());
+                at += 1;
+            }
+            out.push(v);
+        }
+    }
+    if out.is_empty() {
+        out.push(globals.iter().map(|g| (*g).to_string()).collect());
+    }
+    out
+}
+
+fn git_write_target_verdict_one(
     ctx: &Ctx<'_>,
     env: &[&str],
     globals: &[&str],

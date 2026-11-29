@@ -2,9 +2,12 @@
 //! implies but does not spell (backlog badf720d round 1):
 //!
 //! * [`normalize_work_tree_options`] — `git --work-tree={a,b}` (brace: the LAST
-//!   `--work-tree` wins) and `git --work-tree /et?` (glob in the separate value
+//!   expansion wins) and `git --work-tree /et?` (glob in the separate value
 //!   word, which the shell expands) are written as the one concrete
-//!   `--work-tree=<value>` git runs with.
+//!   `--work-tree=<value>` git runs with. Each `--work-tree` word is rewritten
+//!   independently; none is ever dropped, so a line with two of them keeps
+//!   both values in front of the git reading (which judges a repeated
+//!   `--work-tree` as Undetermined, and every value that is present is seen).
 //! * [`apply_same_line_config`] — `git config … alias.X V` /
 //!   `core.worktree W` / `include.path F` written by an EARLIER statement of the
 //!   same line is written in front of every later `git` as `-c alias.X=V` /
@@ -83,17 +86,10 @@ pub(super) fn normalize_work_tree_options(cmd: &str) -> String {
             let (s, e) = toks[i];
             let t = &seg[s..e];
             let mut replace: Option<(usize, String)> = None; // (last token index, text)
-            let is_wt = |x: &str| x == "--work-tree" || x.starts_with("--work-tree=");
-            if is_wt(t) && toks[i + 1..].iter().any(|&(a, b)| is_wt(&seg[a..b])) {
-                // Git takes the LAST `--work-tree`: an earlier one (either
-                // spelling, with its separate value word) is dropped.
-                let last = if t == "--work-tree" && i + 1 < toks.len() {
-                    i + 1
-                } else {
-                    i
-                };
-                replace = Some((last, String::new()));
-            } else if let Some(v) = t.strip_prefix("--work-tree=") {
+                                                             // Every `--work-tree` word is normalised on its own and kept: a
+                                                             // second one is judged downstream (git.rs: "given twice" is
+                                                             // Undetermined), so no earlier value is dropped unjudged.
+            if let Some(v) = t.strip_prefix("--work-tree=") {
                 if let BraceWord::Words(ws) = expand_braces_in_word(v) {
                     replace = ws.last().map(|w| (i, format!("--work-tree={w}")));
                 }

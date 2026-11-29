@@ -118,7 +118,6 @@ fn control_done_file_row_without_recorded_close_is_planned_for_close() {
 }
 
 #[test]
-#[ignore = "RED: sync_plan trusts a stale local issue_closed_at on done rows; remote OPEN issue is never planned for close"]
 fn done_row_with_stale_closed_at_and_open_remote_is_planned_for_close() {
     let out = dry_run_sync("stale", "issue_closed_at = 1794099779");
     assert!(

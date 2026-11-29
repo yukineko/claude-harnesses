@@ -1486,6 +1486,15 @@ forge・condukt のスケジューラが再利用）。
   `Parse`/`Panic`/`ZshOnly`/`Unsupported`）と `program_source(&SimpleCommand) -> Option<ProgramSource>`。
   quoted heredoc 本文・quoted word・comment は data、実行される command word と展開だけが code。
   parse 不能・上限超過・zsh 専用構文は `Undetermined` で、呼び出し側は Ask/Deny に倒す（fail-closed）。
+  **共用展開 lib（D-0、0.2.1080）**: `detect/ast/expand.rs`（公開 facade `blastguard::detect::expand`）と
+  `eval/facade.rs` が、parser → 展開 → data rule 表 の「展開」段を 1 か所に集める（ユーザー裁定 2026-11-29
+  「共用」）。`expand_command(&str, &HookEnv) -> Result<Vec<SimpleCmd>, ExpandError>` は各語を
+  `WordVal = Known | Complex(Complexity) | Undetermined(EnvGap)` で返す。`HookEnv{home,tmpdir,cwd,cdpath}` は
+  hook が渡した環境だけを使う。builtin の上書きは構造で扱う: 状態が opaque になったら理由を問わず
+  「builtin は上書きされうる」とみなし（例外は同じ行の関数定義だけ、および r21 `. "$HOME/.cargo/env"`）、
+  上書き時も builtin 本来の検査は必ず実行する。関数本体は呼び出し時の状態で動くので、行のどこかで
+  定義以外の opaque が生じれば全本体を上書きありとして評価する（不動点・6 パス上限超過は `Unsupported`）。
+  関数名の登録は状態であり、loop の収束計算を含む全パスで行う。
   上限はユーザー裁定 2026-11-16: `MAX_PARSE_BYTES` = 8 KiB 超 → `TooLong`、括弧カウンタ
   （`({[` で +1 / `)}]` で −1、quote 無視）深さ `MAX_PARSE_DEPTH` = 16 超 → `TooDeep`。どちらも brush-parser
   より前に判定し、検出器はこれを Deny に解決する。quote-aware な構造 pre-scan（`Scan`）は拒否を増やす方向

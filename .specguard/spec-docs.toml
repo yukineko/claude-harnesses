@@ -840,6 +840,16 @@ doc = "docs/specs/blastguard.md"
 reason = "'module 責務' bullet `detect/ast`: brush-parser front end with MAX_PARSE_BYTES = 8 KiB / bracket depth MAX_PARSE_DEPTH = 16 caps (user ruling 2026-11-16) checked before brush, restrictive-only Scan pre-filter, catch_unwind; unparsable / over-cap -> Undetermined."
 
 [[spec]]
+path = "crates/blastguard/src/detect/ast/expand.rs"
+doc = "docs/specs/blastguard.md"
+reason = "'module 責務' bullet `detect/ast`, 共用展開 lib (D-0): `expand_command` facade returning WordVal Known/Complex/Undetermined from HookEnv only."
+
+[[spec]]
+path = "crates/blastguard/src/detect/ast/eval/facade.rs"
+doc = "docs/specs/blastguard.md"
+reason = "'module 責務' bullet `detect/ast`, 共用展開 lib (D-0): structural builtin-shadow taint (any opacity → may be shadowed), function-body fixpoint, registration every pass."
+
+[[spec]]
 path = "crates/blastguard/src/detect/ast/eval.rs"
 doc = "docs/specs/blastguard.md"
 reason = "'module 責務' bullet `detect/ast`: static evaluation — only text-provable values are Literal (literal assignment / for-list / cd, stdin literal programs, heredoc consumer, program_source); everything else Undetermined."

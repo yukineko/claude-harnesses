@@ -91,7 +91,25 @@
 //!    `$(`, `${` and backticks.
 
 use super::{Cause, MAX_PARSE_BYTES, MAX_PARSE_DEPTH};
+use brush_parser::{ast, SourceSpan};
 use std::panic::{catch_unwind, AssertUnwindSafe};
+
+/// The source span of a compound command (moved from `eval.rs` to keep it
+/// under the file-growth cap).
+pub(super) fn compound_loc(cc: &ast::CompoundCommand) -> Option<&SourceSpan> {
+    use ast::CompoundCommand as C;
+    Some(match cc {
+        C::Arithmetic(a) => &a.loc,
+        C::ArithmeticForClause(f) => &f.loc,
+        C::BraceGroup(b) => &b.loc,
+        C::Subshell(s) => &s.loc,
+        C::ForClause(f) => &f.loc,
+        C::CaseClause(c) => &c.loc,
+        C::IfClause(i) => &i.loc,
+        C::WhileClause(w) | C::UntilClause(w) => &w.2,
+        C::Coprocess(c) => &c.loc,
+    })
+}
 
 /// Parse `command` into a brush-parser program, or say why it cannot be.
 pub(super) fn parse(command: &str) -> Result<brush_parser::ast::Program, Cause> {

@@ -111,8 +111,10 @@ pub(super) fn first_shell_word(s: &str) -> Option<String> {
 /// not have, and guessing would deny benign commands):
 ///   * `$(which rm)`, `` `which rm` ``, `$RM`, `${RM}` — command/parameter
 ///     substitution: the value is only known at execution time.
-///   * user aliases and shell functions (`alias x='rm -rf'`) — defined in the
-///     user's rc files, not visible from the tool call.
+///   * aliases defined in the user's rc files and shell functions defined
+///     there — not visible from the tool call. An `alias`/`unalias` command
+///     word on the line itself is range-Denied (`DENIED_FORMS`, 6ae96c45), so
+///     an alias defined on the same line is never followed, only refused.
 ///   * `r$'m'` / `$'\x72m'` ANSI-C quoting and `%` -style expansions.
 ///   * a program reached through a symlink or a PATH shadow whose NAME is not
 ///     `rm` (e.g. `~/bin/cleanup` that execs `rm -rf`) — nothing in the command
@@ -175,13 +177,27 @@ pub(super) fn judge_tail_equals_arg(
     tail: &str,
     judge: impl Fn(&str) -> super::Decision,
 ) -> super::Decision {
-    let verdict = judge(tail);
+    let judged = |t: &str| {
+        TAIL_FIRST_WORD.with(|c| c.set(true));
+        let d = judge(t);
+        TAIL_FIRST_WORD.with(|c| c.set(false));
+        d
+    };
+    let verdict = judged(tail);
     let trimmed = tail.trim_start();
     let first = trimmed.split_whitespace().next().unwrap_or("");
     if verdict.is_deny() && equals_command_word(first).is_some() {
-        return judge(&trimmed[1..]);
+        return judged(&trimmed[1..]);
     }
     verdict
+}
+
+thread_local! {
+    /// Set while [`judge_tail_equals_arg`] judges a tail behind an unknown
+    /// head; consumed (cleared) by the first [`equals_word_deny`] call, which
+    /// is the tail's first segment. [`Form::CommandWord`] rows are skipped for
+    /// that one call only.
+    static TAIL_FIRST_WORD: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
 /// Marker every Ask produced under the user's 2026-10-14 rulings R1/R2 carries
@@ -225,6 +241,13 @@ pub(super) struct DeniedForm {
 pub(super) enum Form {
     /// Any invocation.
     Any,
+    /// Any invocation, but only where the word stands at a real command
+    /// position. The tail behind an unknown head (`echo alias hi`: the head is
+    /// not a wrapper, so the tail is an ARGUMENT list that the analyser
+    /// re-judges as a command line out of caution) is not one, so its first
+    /// word does not match ([`judge_tail_equals_arg`]). Later words of the
+    /// tail, `bash -c` payloads and nested bodies still match.
+    CommandWord,
     /// `env`'s `-S` / `--split-string` forms (bundled `-iS…` and
     /// `--split-string=…` included).
     SplitString,
@@ -245,7 +268,7 @@ pub(super) enum Form {
 impl DeniedForm {
     fn matches(&self, args: &[&str]) -> bool {
         match &self.form {
-            Form::Any => return true,
+            Form::Any | Form::CommandWord => return true,
             Form::SplitString => {}
             Form::DotGitDestination { any_operand } => {
                 return dot_git_destination(args, *any_operand)
@@ -325,6 +348,10 @@ fn git_subcommand_form(args: &[&str], path: &[&str], keys: &[&str]) -> bool {
 
 const PRIVILEGE_REASON: &str = "privilege-escalation wrappers (sudo/su/doas) are denied as a whole after repeated stdin-shell fail-opens.";
 
+/// `alias` / `unalias` as a command word (6ae96c45; user ruling 2026-11-30:
+/// range-Deny, including bare listing and any wrapper or nesting).
+const ALIAS_REASON: &str = "alias/unalias definitions are range-Deny (user ruling 2026-11-30): blastguard cannot follow alias expansion.";
+
 /// A file or directory named `.git` (a linked worktree's pointer file, a
 /// repository directory) forged or replaced by a copy/move/link redirects git
 /// to another repository's admin dir (backlog a80a1fea; user ruling
@@ -339,6 +366,8 @@ pub(super) const DENIED_FORMS: &[DeniedForm] = &[
     DeniedForm { name: "sudo", form: Form::Any, reason: PRIVILEGE_REASON },
     DeniedForm { name: "su", form: Form::Any, reason: PRIVILEGE_REASON },
     DeniedForm { name: "doas", form: Form::Any, reason: PRIVILEGE_REASON },
+    DeniedForm { name: "alias", form: Form::CommandWord, reason: ALIAS_REASON },
+    DeniedForm { name: "unalias", form: Form::CommandWord, reason: ALIAS_REASON },
     DeniedForm {
         name: "env",
         form: Form::SplitString,
@@ -397,9 +426,13 @@ pub(super) fn equals_word_deny(tokens: &[&str]) -> Option<super::Decision> {
     let lead = tokens
         .iter()
         .position(|t| !t.is_empty() && !is_assignment(t));
+    let in_tail = TAIL_FIRST_WORD.with(|c| c.replace(false));
     for i in lead.into_iter().chain(cands.iter().copied()) {
         let name = normalized_command(tokens[i]);
         for row in DENIED_FORMS {
+            if in_tail && matches!(row.form, Form::CommandWord) {
+                continue;
+            }
             if row.name == name && row.matches(&tokens[i + 1..]) {
                 return Some(super::Decision::deny(format!(
                     "{} Rewrite the command without `{name}`.",

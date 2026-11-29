@@ -101760,3 +101760,140 @@ rev = "70ae4e1c89d4d8328cf4846e7437cd83ff316164"
 kind = "not-executed"
 executed = false
 note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"
+
+[[task]]
+id = "3a90dee4"
+title = "tdd evidence: an unframed run log (no 'running N tests') sums every 'test result:' line and records the inflated counts as determined: true"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "tdd",
+    "p2",
+]
+touched_files = []
+status = "done"
+notes = """
+Observed 2026-11-22 at main rev 6ae161ee7 (static reading) after condukt run run-20261122-020202-63344 changed crates/tdd/src/evidence.rs. Verbatim (parse_test_log): 'let (tests, counts) = if !framed { let (tests, counts) = scan_conservative(&lines); (tests, counts.ok_or(NO_RESULT_LINE)) }' and Ok(...) => json!({"determined": true, ...}); the framed fallback instead reports determined:false because 'a nested `test result:` could have inflated the sum, so the pass count is unknown'. Pinned by unit test unframed_log_keeps_the_conservative_scan (asserts counts.failed == 2 from a duplicated result line, determined == true). RED: integration test drives the tdd binary (tdd red) on a command printing an unframed libtest-shaped log with one real failure and a nested 'test result: FAILED. 0 passed; 1 failed; 0 ignored' inside the captured output; asserts the RED proof's counts is determined:false or failed == 1. Readings: (a) defect -- an inflated sum is reported as determined (an unobserved count claimed as fact, CLAUDE.md s3/s4); (b) intended -- an unframed log is not libtest pretty format, the docstring says it 'is read by the conservative scan for both', and inflation is the restrictive direction. Tell apart: whether determined:true promises exact counts; whether any consumer reads counts.passed/failed as exact. DOES NOT PROVE: that real cargo output ever lacks the running line; that any consumer acts on the inflated number; nextest/pytest; which side should change.
+flow eaa077f4 2026-11-27: skipped — judgment Ask: (a) defect (inflated sum claimed determined) vs (b) intended (restrictive direction, docstring); needs a ruling whether determined:true promises exact counts"""
+created_at = 1795282413
+updated_at = 1795980042
+weight = 0.0
+issue_number = 1973
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/1973"
+issue_closed_at = 1795980045
+rev = 3
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p tdd --test backlog_20261122_unframed_log_inflated_counts_determined -- --ignored"
+rev = "3f2cc38f88b52489f82dbead3e644ec01a6064fc"
+observed_at = 1795282413
+detail = """
+exit 101: s-worktrees/session-eaa077f4-filing/crates/tdd)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 5.76s
+     Running tests/backlog_20261122_unframed_log_inflated_counts_determined.rs (target/debug/deps/backlog_20261122_unframed_log_inflated_counts_determined-a095f4304078615a)
+error: test failed, to rerun pass `-p tdd --test backlog_20261122_unframed_log_inflated_counts_determined`"""
+
+[task.closure]
+reason = "fixed"
+
+[task.closure.green]
+runner = "cargo-test"
+cmd = "cargo test -p tdd --test backlog_20261122_unframed_log_inflated_counts_determined"
+exit = 0
+passed = 1
+rev = "c3298638b45835822041c9768004b14c62cca014"
+observed_at = 1795980041
+output_digest = "sha256:b8f4887662ffe223bbd9817aafcc08a0fc9a5608978332a548b69c6b2c848d72"
+excerpt = """
+
+running 1 test
+test unframed_log_nested_result_line_is_not_a_determined_inflated_count ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.46s
+
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.06s
+     Running tests/backlog_20261122_unframed_log_inflated_counts_determined.rs (target/debug/deps/backlog_20261122_unframed_log_inflated_counts_determined-e311488800a47ac8)
+"""
+
+[task.closure.red]
+rev = "445511fc1f83a8f3b613c57bda048000c222aa5d"
+kind = "not-executed"
+executed = false
+note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"
+
+[[task]]
+id = "c5202092"
+title = "blastguard FP: quoted python3 - heredoc refused as 'program is not on the command line — no text to read' (relay bgr-6f62367777e8)"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "blastguard",
+    "false-positive",
+    "p2",
+]
+touched_files = []
+status = "done"
+notes = '''
+観測: condukt run run-20261122-035502-88763 の t1 worker (subagent) が relay bgr-6f62367777e8 で Deny された (cwd /Users/yuki/.condukt/worktrees/run-20261122-035502-88763-t1/crates/blastguard/src、当時の旧 blastguard)。逐語理由: "`python3 - <<'EOF'` takes its program from stdin, and that program is not on the command line — blastguard has no text to read, so it cannot tell whether anything here is irreversible"。コマンドは cd <worktree>/crates/blastguard/src && python3 - <<'EOF' (import re; s=open(p).read(); assert s.count(old)==1; s.replace(...); open(p,'w').write(s) を 2 ファイル分) EOF に続けて grep -n ... | head。逐語コマンドは ~/.blastguard/relay/eaa077f4-02a7-458b-9e0e-c7fc2c5d694b.jsonl 145 行目から取り、fixture crates/blastguard/tests/support/relay_bgr_6f62367777e8_20261122_exact.txt に置いた (書き換えは worktree prefix だけ)。
+現 HEAD での再現 (2026-11-22, branch filing-84424 commit 3ee9ee41c、基点 main 5e99d94d4 = 8ff44387 の修正入り、worktree /Users/yuki/src/.harness-worktrees/filing-84424、fixture は git work tree で対象 2 ファイルを tracked にしたもの): main mode で ask、subagent mode で deny。理由は当時と逐語で同じ "`python3 - <<'EOF'` takes its program from stdin, and that program is not on the command line — blastguard has no text to read, so it cannot tell whether anything here is irreversible"。
+読み (a) FP: プログラムは quoted heredoc の本文としてコマンドライン上にある。書き込み先は session cwd 内の相対 .rs リテラル。(b) 意図どおり: 本文に subset の外の構文 (import re、複数行の """ 中に backtick / [`...`] など) があって undetermined。たとえ (b) でも "no text to read" は blastguard が見たものを誤って述べている。見分け方: 同じ本文の最小化 (どの行で reading が外れるか)、文言を出している分岐が本文を読んだうえでの fallback なのか。
+DOES NOT PROVE: 本文のどの部分が引き金か、Python の実行結果、末尾の grep 部分の影響の有無。
+2026-11-27 partial fix merged (b29342b73, blastguard 0.2.954): the misleading 'no text to read' reason is gone (new test relay_6f62367777e8_reason_does_not_claim_no_text_to_read passes). The exact relayed command still Asks with S5 'open is called on a path the program text does not determine' (variable p rebound across two files). Whether that should be Allow is a ruling question; RED relay_6f62367777e8_exact_command_is_allow stays ignored. judgment Ask -> skipped by flow.'''
+created_at = 1795291669
+updated_at = 1795980060
+weight = 0.0
+issue_number = 1982
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/1982"
+issue_closed_at = 1795980062
+rev = 3
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p blastguard --test backlog_20261122_relay_6f62367777e8_python_stdin_no_text_fp -- --ignored"
+rev = "37a69e8cb84454de65d4025cc08e78aeb404eeaa"
+observed_at = 1795291669
+detail = """
+exit 101: filing-84424/crates/blastguard)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 6.66s
+     Running tests/backlog_20261122_relay_6f62367777e8_python_stdin_no_text_fp.rs (target/debug/deps/backlog_20261122_relay_6f62367777e8_python_stdin_no_text_fp-c75e67f2d058da97)
+error: test failed, to rerun pass `-p blastguard --test backlog_20261122_relay_6f62367777e8_python_stdin_no_text_fp`"""
+
+[task.closure]
+reason = "fixed"
+
+[task.closure.green]
+runner = "cargo-test"
+cmd = "cargo test -p blastguard --test backlog_20261122_relay_6f62367777e8_python_stdin_no_text_fp"
+exit = 0
+passed = 2
+rev = "c3298638b45835822041c9768004b14c62cca014"
+observed_at = 1795980049
+output_digest = "sha256:0da43502d2ad76f699a692ddc6949afc94460faa0bdab58c396a115c43fc8397"
+excerpt = """
+
+running 2 tests
+test relay_6f62367777e8_reason_does_not_claim_no_text_to_read ... ok
+test relay_6f62367777e8_exact_command_is_allow ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.06s
+
+   Compiling blastguard v0.2.1100 (/Users/yuki/src/.harness-worktrees/session-52cf136f/crates/blastguard)
+warning: function `strip_redirect_words` is never used
+  --> crates/blastguard/src/detect/redirect/words.rs:41:4
+   |
+41 | fn strip_redirect_words<'a>(rest: &[&'a str]) -> Vec<&'a str> {
+   |    ^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: `blastguard` (lib) generated 1 warning
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 8.38s
+     Running tests/backlog_20261122_relay_6f62367777e8_python_stdin_no_text_fp.rs (target/debug/deps/backlog_20261122_relay_6f62367777e8_python_stdin_no_text_fp-c434b3d74f8817af)
+"""
+
+[task.closure.red]
+rev = "445511fc1f83a8f3b613c57bda048000c222aa5d"
+kind = "not-executed"
+executed = false
+note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"

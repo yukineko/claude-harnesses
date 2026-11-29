@@ -603,3 +603,36 @@ exit 101: generated 1 warning
     Finished `test` profile [unoptimized + debuginfo] target(s) in 0.55s
      Running tests/verifier_badf720d_r2_20261129.rs (target/debug/deps/verifier_badf720d_r2_20261129-6dd301713d962061)
 error: test failed, to rerun pass `-p blastguard --test verifier_badf720d_r2_20261129`"""
+
+[[task]]
+id = "6ae96c45"
+title = "blastguard driver session Denies overwatch begin --scope naming a protected path (label arg, not a write)"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "blastguard",
+    "false-positive",
+    "p1",
+]
+touched_files = []
+status = "pending"
+notes = """Observed 2026-11-30 at main 70ae4e1c8 (blastguard 0.2.1086) in /flow driver session 52cf136f: overwatch begin --key K --title T --scope "crates/blastguard" --done-criteria D was Deny: '`overwatch` is a command blastguard has no rule for, and crates/blastguard is a protected gate/config path — blastguard cannot tell whether this reads it, rewrites it or removes it, and refuses to guess'. The flow skill calls overwatch begin --scope every cycle. Control: --scope crates/foo is Allow, so reading (a) defect: a label argument of a trusted plugin-cache bin is judged as a destroy target; reading (b) intended: unknown head + protected path refuses. (a) vs (b): user ruling cache bins Allow in every session (dc7a0084c TRUSTED_PROGRAM_ROOTS). Test commit 51b4ccad2."""
+created_at = 1795971642
+updated_at = 1795971642
+weight = 0.0
+issue_number = 2035
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2035"
+rev = 0
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p blastguard --test backlog_20261130_driver_overwatch_scope_arg_fp driver_overwatch_begin_scope_protected_path_is_allow -- --ignored --exact"
+rev = "51b4ccad2f338199166fc541bc06e9fba71206ae"
+observed_at = 1795971642
+detail = """
+exit 101: sed)]`) on by default
+
+warning: `blastguard` (lib) generated 1 warning
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 7.86s
+     Running tests/backlog_20261130_driver_overwatch_scope_arg_fp.rs (target/debug/deps/backlog_20261130_driver_overwatch_scope_arg_fp-d39d13f8a2885e80)
+error: test failed, to rerun pass `-p blastguard --test backlog_20261130_driver_overwatch_scope_arg_fp`"""

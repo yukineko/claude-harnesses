@@ -30,7 +30,7 @@ pub(super) fn param(expr: &ParameterExpr, praw: &str, env: &mut Env) -> Result<V
             if praw.contains('=') || praw.contains('[') {
                 env.havoc_vars("a parameter operation may assign variables");
             }
-            Ok(undet(format!("{praw}: parameter operation not evaluated")))
+            Ok(undet(format!("{praw}: {}", super::reason::PARAM_OP)))
         }
     }
 }
@@ -108,23 +108,29 @@ pub(super) fn finish(acc: Acc, mode: Mode, env: &Env) -> Value {
                 match &ifs {
                     None => return undet("unquoted expansion with an undetermined IFS"),
                     Some(ifs) if s.chars().any(|c| ifs.contains(c)) => {
-                        return undet(format!("unquoted expansion `{s}` is word-split"));
+                        return undet(format!(
+                            "unquoted expansion `{s}` {}",
+                            super::reason::WORD_SPLIT
+                        ));
                     }
                     _ => {}
                 }
                 if s.contains(['*', '?', '[']) {
-                    return undet(format!("unquoted expansion `{s}` is pathname-expanded"));
+                    return undet(format!(
+                        "unquoted expansion `{s}` {}",
+                        super::reason::PATHNAME
+                    ));
                 }
             }
             for s in unquoted_lits() {
                 if s.contains(['*', '?', '(']) || (s.contains('[') && full.contains(']')) {
-                    return undet(format!("`{full}` is a glob pattern"));
+                    return undet(format!("`{full}` {}", super::reason::GLOB));
                 }
                 if s.contains('{')
                     && full.contains('}')
                     && (full.contains(',') || full.contains(".."))
                 {
-                    return undet(format!("`{full}` is brace-expanded"));
+                    return undet(format!("`{full}` {}", super::reason::BRACE));
                 }
             }
             if full.is_empty() && !acc.any_quote() {

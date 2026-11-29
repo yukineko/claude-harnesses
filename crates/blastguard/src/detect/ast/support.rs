@@ -12,16 +12,34 @@ use brush_parser::word::WordPieceWithSource;
 use std::panic::{catch_unwind, AssertUnwindSafe};
 
 /// `$'..'` with simple escapes only; anything else (`\x`, `\u`, octal, `\c`)
-/// is `None`.
-pub(super) fn decode_ansi_c(s: &str) -> Option<String> {
+/// is `None`. With `hex` (the shared word-expansion facade only, so no legacy
+/// verdict changes) `\xHH` (one or two hex digits) is decoded when it is a
+/// non-NUL ASCII byte; any other byte value stays `None`.
+pub(super) fn decode_ansi_c(s: &str, hex: bool) -> Option<String> {
     let mut out = String::new();
-    let mut it = s.chars();
+    let mut it = s.chars().peekable();
     while let Some(c) = it.next() {
         if c != '\\' {
             out.push(c);
             continue;
         }
         out.push(match it.next()? {
+            'x' if hex => {
+                let mut n = 0u32;
+                let mut digits = 0;
+                while digits < 2 {
+                    let Some(d) = it.peek().and_then(|c| c.to_digit(16)) else {
+                        break;
+                    };
+                    n = n * 16 + d;
+                    digits += 1;
+                    it.next();
+                }
+                if digits == 0 || n == 0 || n > 0x7f {
+                    return None;
+                }
+                char::from_u32(n)?
+            }
             'n' => '\n',
             't' => '\t',
             'r' => '\r',

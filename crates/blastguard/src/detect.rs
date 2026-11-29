@@ -60,6 +60,7 @@ use crate::model::Decision;
 use crate::scope::{Placement, SafeRoots};
 use harness_core::verdict::Determination;
 pub(crate) mod ast;
+pub use ast::expand;
 pub(crate) use ast::s5::S5_EFFECT_PREFIX;
 pub(crate) use ast::{shape_facts, DENY_TARGET, TABLE_B_UNDETERMINED, TABLE_B_UNRESOLVED};
 mod backtick_text;
@@ -120,9 +121,8 @@ pub(crate) use condukt::AUTONOMY_SELF_GRANT;
 use denoise::denoised_eval_rescan;
 use file_tool::{detect_edit, detect_write, unreadable_operand};
 use gh::analyze_gh;
-use readings::detect_bash_every_reading;
-
 use high_blast::{analyze_high_blast_tier, high_blast_outside_tree_rm};
+use readings::detect_bash_every_reading;
 
 use sinks::{
     analyze_fetch, analyze_here_string_egress, analyze_nc, analyze_pipe_egress,

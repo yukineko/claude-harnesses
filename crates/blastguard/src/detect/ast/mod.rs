@@ -78,6 +78,9 @@ pub(super) mod b5;
 /// cargo is Ask ([`cargo_floor_verdict`]).
 mod cargo_floor;
 mod eval;
+/// The shared word-expansion facade (D-0): a public view of the evaluator's
+/// word values, re-exported as `blastguard::detect::expand`.
+pub mod expand;
 mod judge;
 mod parse;
 mod shape;

@@ -141,6 +141,11 @@ mod words;
 pub(super) use cwd::hook_dir;
 pub(crate) use cwd::with_hook_dir;
 use cwd::{cd_join, resolve, Cwd};
+mod facade;
+use facade::{
+    facade_mode, hook_home, hook_tmpdir, loop_var_why, pushd_is_cd, skip_opaque_int_check,
+};
+pub(super) use facade::{is_cargo_env, reason, with_hook_vars};
 
 /// The reason carried by [`SimpleCommand::cwd`] when no `cd` applies to the
 /// command: it runs in the hook's cwd, which the command text does not name.
@@ -311,6 +316,9 @@ impl Env {
         if let Some(home) = hook_home() {
             vars.insert("HOME".to_string(), Value::Literal(home));
         }
+        if let Some(tmp) = hook_tmpdir() {
+            vars.insert("TMPDIR".to_string(), Value::Literal(tmp));
+        }
         Env {
             vars,
             readonly: BTreeSet::new(),
@@ -325,9 +333,7 @@ impl Env {
 
     fn lookup(&self, name: &str) -> Value {
         if self.opaque && !self.pinned.contains(name) {
-            return undet(format!(
-                "${name}: an earlier command may have changed any variable"
-            ));
+            return undet(format!("${name}: {}", reason::OPAQUE));
         }
         if DYNAMIC_VARS.split_whitespace().any(|v| v == name) {
             return undet(format!("${name}: set by the shell at run time"));
@@ -383,6 +389,10 @@ impl Env {
     fn int_assign_if(&self, any_integer: bool, name: &str, v: &Value) -> Result<(), Cause> {
         let base = name.split('[').next().unwrap_or(name);
         if any_integer || self.integer.contains(base) {
+            // Facade mode only (`facade.rs`).
+            if skip_opaque_int_check(!self.integer.contains(base), v) {
+                return Ok(());
+            }
             arith::check_value(v, &|n| self.lookup(n))
         } else {
             Ok(())
@@ -416,29 +426,6 @@ impl Env {
         self.cwd = Cwd::Undetermined(format!("cwd: {why}"));
         self.stdin = StdinSource::Undetermined(format!("stdin: {why}"));
     }
-}
-
-/// `HOME` of the hook's own process environment, when it is a non-empty
-/// absolute path made only of `[A-Za-z0-9/._+,:@%^-]` (ruling 12) — the same
-/// rule the static resolver applies before it substitutes `HOME`
-/// (`readings/static_bindings.rs` `hook_home`), so both layers agree on when
-/// `HOME` is Known. Anything else (unset, relative, not UTF-8, a blank or
-/// other special character) leaves `$HOME` / `~` `Undetermined`.
-fn hook_home() -> Option<String> {
-    std::env::var("HOME").ok().filter(|h| {
-        h.starts_with('/')
-            && h.chars().all(|c| {
-                c.is_ascii_alphanumeric()
-                    || matches!(c, '/' | '.' | '_' | '+' | ',' | ':' | '@' | '%' | '^' | '-')
-            })
-    })
-}
-
-/// True when `v` is the literal `<hook HOME>/.cargo/env` (r21 exemption).
-/// Also read by [`super::is_rustup_env_source`].
-pub(super) fn is_cargo_env(v: &Value) -> bool {
-    matches!((v, hook_home()), (Value::Literal(p), Some(h))
-        if *p == format!("{}/.cargo/env", h.trim_end_matches('/')))
 }
 
 fn undet(s: impl Into<String>) -> Value {
@@ -1055,14 +1042,24 @@ impl Ev {
         ctx: &Context,
     ) -> Result<Env, Cause> {
         let mut values = Some(Vec::new());
+        // Why the first list word has no value, when one does not: it is
+        // kept in the loop variable's reason (the facade reads the cause).
+        let mut list_why: Option<String> = None;
         match &f.values {
             None => values = None,
             Some(words) => {
                 for w in words {
                     let ev = self.word(text, w, Mode::Field, &mut env)?;
-                    match (&mut values, ev.value) {
-                        (Some(vs), Value::Literal(s)) => vs.push(s),
-                        _ => values = None,
+                    match ev.value {
+                        Value::Literal(s) => {
+                            if let Some(vs) = &mut values {
+                                vs.push(s);
+                            }
+                        }
+                        Value::Undetermined(r) => {
+                            list_why.get_or_insert(r);
+                            values = None;
+                        }
                     }
                 }
             }
@@ -1091,9 +1088,9 @@ impl Ev {
                 Ok(join_opt(exits, env))
             }
             None => self.fix_loop(env, |ev, mut e| {
-                let why = "loop variable over a list not determined from the text";
+                let why = loop_var_why(&list_why);
                 e.int_assign(var, &undet(format!("{var}: {why}")))?;
-                e.forget(var, why);
+                e.forget(var, &why);
                 ev.list(text, &f.body.list, e, ctx)
             }),
         }
@@ -1389,6 +1386,8 @@ impl Ev {
         }
         match name {
             "cd" => return Ok(self.cd(sc, args, env)),
+            // Facade mode only (`facade.rs`): `pushd DIR` is `cd DIR`.
+            "pushd" if pushd_is_cd(args) => return Ok(self.cd(sc, args, env)),
             "pushd" | "popd" => {
                 env.cwd = Cwd::Undetermined(format!("cwd: changed by {name}"));
             }
@@ -1615,7 +1614,7 @@ impl Ev {
         };
         Ok(Word {
             raw,
-            value: undet("process substitution: a /dev/fd path"),
+            value: undet(reason::PROC_SUBST),
             quoting: Quoting::Unquoted,
             span,
         })
@@ -1828,7 +1827,7 @@ impl Ev {
                 }
                 WordPiece::AnsiCQuotedText(s) => {
                     acc.ansic = true;
-                    match decode_ansi_c(s) {
+                    match decode_ansi_c(s, facade_mode()) {
                         Some(d) => acc.push(d, Seg::QuotedLit),
                         None => acc.undet(format!("$'{s}': escape not decoded")),
                     }
@@ -1878,7 +1877,7 @@ impl Ev {
                     let inner = prange.start + 2..prange.end.saturating_sub(1);
                     let exact = raw.get(inner.clone()) == Some(s.as_str());
                     self.nested(s, origin.sub(&inner, exact), env)?;
-                    acc.undet(format!("{praw}: output only known at run time"));
+                    acc.undet(format!("{praw}: {}", reason::CMD_SUBST));
                 }
                 WordPiece::BackquotedCommandSubstitution(s) => {
                     if !quoted {
@@ -1889,7 +1888,7 @@ impl Ev {
                     let inner = prange.start + 1..prange.end.saturating_sub(1);
                     let exact = !changed && raw.get(inner.clone()) == Some(s.as_str());
                     self.nested(&prog, origin.sub(&inner, exact), env)?;
-                    acc.undet(format!("{praw}: output only known at run time"));
+                    acc.undet(format!("{praw}: {}", reason::CMD_SUBST));
                 }
                 WordPiece::EscapeSequence(s) => {
                     acc.escape = true;
@@ -1905,7 +1904,7 @@ impl Ev {
                     acc.expansion = true;
                     env.arith(&e.value)?;
                     env.havoc_vars("arithmetic may assign variables");
-                    acc.undet(format!("{praw}: arithmetic is evaluated at run time"));
+                    acc.undet(format!("{praw}: {}", reason::ARITH));
                 }
             }
         }

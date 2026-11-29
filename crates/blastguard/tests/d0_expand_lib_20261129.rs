@@ -71,6 +71,8 @@
 //! DOES NOT PROVE: that any existing detector migrated to the facade (D-0 is facade only),
 //! behaviour of the 16 per-file unquote functions, or verdict changes (there must be none).
 
+#![allow(clippy::expect_used, clippy::unwrap_used, clippy::panic)]
+
 use blastguard::detect::expand::{expand_command, Complexity, EnvGap, HookEnv, WordVal};
 
 // ------------------------------------------------------------------ harness
@@ -117,7 +119,11 @@ struct Inst {
 }
 
 fn i(argv: &[M]) -> Inst {
-    Inst { argv: argv.to_vec(), cwd: M::Any, redirs: None }
+    Inst {
+        argv: argv.to_vec(),
+        cwd: M::Any,
+        redirs: None,
+    }
 }
 impl Inst {
     fn cwd(mut self, m: M) -> Self {
@@ -164,16 +170,38 @@ struct Row {
 }
 
 fn row(name: &'static str, src: &'static str, target: &'static str, want: Vec<Inst>) -> Row {
-    Row { name, src, env: E::Full, target, want }
+    Row {
+        name,
+        src,
+        env: E::Full,
+        target,
+        want,
+    }
 }
-fn rowe(name: &'static str, env: E, src: &'static str, target: &'static str, want: Vec<Inst>) -> Row {
-    Row { name, src, env, target, want }
+fn rowe(
+    name: &'static str,
+    env: E,
+    src: &'static str,
+    target: &'static str,
+    want: Vec<Inst>,
+) -> Row {
+    Row {
+        name,
+        src,
+        env,
+        target,
+        want,
+    }
 }
 
 fn run(rows: Vec<Row>) {
     let mut fails: Vec<String> = Vec::new();
     for r in &rows {
-        assert!(!r.want.is_empty(), "row {} expects no instance: vacuous", r.name);
+        assert!(
+            !r.want.is_empty(),
+            "row {} expects no instance: vacuous",
+            r.name
+        );
         let cmds = match expand_command(r.src, &env_of(r.env)) {
             Ok(c) => c,
             Err(e) => {
@@ -188,18 +216,30 @@ fn run(rows: Vec<Row>) {
         if got.len() != r.want.len() {
             fails.push(format!(
                 "[{}] {:?}: {} instance(s) of `{}`, want {}; all cmds: {:?}",
-                r.name, r.src, got.len(), r.target, r.want.len(), cmds
+                r.name,
+                r.src,
+                got.len(),
+                r.target,
+                r.want.len(),
+                cmds
             ));
             continue;
         }
         for (n, (g, w)) in got.iter().zip(&r.want).enumerate() {
             let args = &g.argv[1..];
-            let argv_ok = args.len() == w.argv.len() && args.iter().zip(&w.argv).all(|(v, m)| m.ok(v));
+            let argv_ok =
+                args.len() == w.argv.len() && args.iter().zip(&w.argv).all(|(v, m)| m.ok(v));
             if !argv_ok {
-                fails.push(format!("[{}] {:?} inst {n}: argv {:?}, want {:?}", r.name, r.src, args, w.argv));
+                fails.push(format!(
+                    "[{}] {:?} inst {n}: argv {:?}, want {:?}",
+                    r.name, r.src, args, w.argv
+                ));
             }
             if !w.cwd.ok(&g.cwd) {
-                fails.push(format!("[{}] {:?} inst {n}: cwd {:?}, want {:?}", r.name, r.src, g.cwd, w.cwd));
+                fails.push(format!(
+                    "[{}] {:?} inst {n}: cwd {:?}, want {:?}",
+                    r.name, r.src, g.cwd, w.cwd
+                ));
             }
             if let Some(rs) = &w.redirs {
                 let ok = g.redirect_targets.len() == rs.len()
@@ -213,7 +253,12 @@ fn run(rows: Vec<Row>) {
             }
         }
     }
-    assert!(fails.is_empty(), "{} failing row(s):\n{}", fails.len(), fails.join("\n"));
+    assert!(
+        fails.is_empty(),
+        "{} failing row(s):\n{}",
+        fails.len(),
+        fails.join("\n")
+    );
 }
 
 use M::*;
@@ -223,26 +268,116 @@ use M::*;
 fn known_rows() -> Vec<Row> {
     vec![
         row("k01_plain", "rm /tmp/x", "rm", vec![i(&[K("/tmp/x")])]),
-        row("k02_flags", "rm -rf /tmp/x", "rm", vec![i(&[K("-rf"), K("/tmp/x")])]),
-        row("k03_single_quotes_one_word", "rm '/tmp/a b'", "rm", vec![i(&[K("/tmp/a b")])]),
-        row("k04_double_quotes_one_word", r#"rm "/tmp/a b""#, "rm", vec![i(&[K("/tmp/a b")])]),
-        row("k05_backslash_space", r"rm /tmp/a\ b", "rm", vec![i(&[K("/tmp/a b")])]),
-        row("k06_ansi_c_tab", r"rm $'/tmp/a\tb'", "rm", vec![i(&[K("/tmp/a\tb")])]),
-        row("k07_ansi_c_hex", r"rm $'\x2ftmp\x2fx'", "rm", vec![i(&[K("/tmp/x")])]),
-        row("k08_concat_quote_kinds", r#"rm 'a'"b"c"#, "rm", vec![i(&[K("abc")])]),
+        row(
+            "k02_flags",
+            "rm -rf /tmp/x",
+            "rm",
+            vec![i(&[K("-rf"), K("/tmp/x")])],
+        ),
+        row(
+            "k03_single_quotes_one_word",
+            "rm '/tmp/a b'",
+            "rm",
+            vec![i(&[K("/tmp/a b")])],
+        ),
+        row(
+            "k04_double_quotes_one_word",
+            r#"rm "/tmp/a b""#,
+            "rm",
+            vec![i(&[K("/tmp/a b")])],
+        ),
+        row(
+            "k05_backslash_space",
+            r"rm /tmp/a\ b",
+            "rm",
+            vec![i(&[K("/tmp/a b")])],
+        ),
+        row(
+            "k06_ansi_c_tab",
+            r"rm $'/tmp/a\tb'",
+            "rm",
+            vec![i(&[K("/tmp/a\tb")])],
+        ),
+        row(
+            "k07_ansi_c_hex",
+            r"rm $'\x2ftmp\x2fx'",
+            "rm",
+            vec![i(&[K("/tmp/x")])],
+        ),
+        row(
+            "k08_concat_quote_kinds",
+            r#"rm 'a'"b"c"#,
+            "rm",
+            vec![i(&[K("abc")])],
+        ),
         row("k09_empty_string", r#"rm """#, "rm", vec![i(&[K("")])]),
-        row("k10_two_quoted_words", r#"rm "a b" c"#, "rm", vec![i(&[K("a b"), K("c")])]),
-        row("k11_single_quoted_var_is_literal", "rm '$HOME'", "rm", vec![i(&[K("$HOME")])]),
-        row("k12_escaped_dollar_in_dq", r#"rm "\$HOME""#, "rm", vec![i(&[K("$HOME")])]),
-        row("k13_escaped_dq_in_dq", r#"rm "a\"b""#, "rm", vec![i(&[K("a\"b")])]),
-        row("k14_quoted_tilde_literal", r#"rm "~/x""#, "rm", vec![i(&[K("~/x")])]),
-        row("k15_escaped_star_is_literal", r"rm \*", "rm", vec![i(&[K("*")])]),
-        row("k16_dq_star_is_literal", r#"rm "*""#, "rm", vec![i(&[K("*")])]),
+        row(
+            "k10_two_quoted_words",
+            r#"rm "a b" c"#,
+            "rm",
+            vec![i(&[K("a b"), K("c")])],
+        ),
+        row(
+            "k11_single_quoted_var_is_literal",
+            "rm '$HOME'",
+            "rm",
+            vec![i(&[K("$HOME")])],
+        ),
+        row(
+            "k12_escaped_dollar_in_dq",
+            r#"rm "\$HOME""#,
+            "rm",
+            vec![i(&[K("$HOME")])],
+        ),
+        row(
+            "k13_escaped_dq_in_dq",
+            r#"rm "a\"b""#,
+            "rm",
+            vec![i(&[K("a\"b")])],
+        ),
+        row(
+            "k14_quoted_tilde_literal",
+            r#"rm "~/x""#,
+            "rm",
+            vec![i(&[K("~/x")])],
+        ),
+        row(
+            "k15_escaped_star_is_literal",
+            r"rm \*",
+            "rm",
+            vec![i(&[K("*")])],
+        ),
+        row(
+            "k16_dq_star_is_literal",
+            r#"rm "*""#,
+            "rm",
+            vec![i(&[K("*")])],
+        ),
         row("k17_sq_star_is_literal", "rm '*'", "rm", vec![i(&[K("*")])]),
-        row("k18_dq_glob_text", r#"rm "*.c""#, "rm", vec![i(&[K("*.c")])]),
-        row("k19_dq_brace_literal", r#"rm "{a,b}""#, "rm", vec![i(&[K("{a,b}")])]),
-        row("k20_sq_cmdsubst_literal", "rm '$(x)'", "rm", vec![i(&[K("$(x)")])]),
-        row("k21_escaped_question", r"rm a\?b", "rm", vec![i(&[K("a?b")])]),
+        row(
+            "k18_dq_glob_text",
+            r#"rm "*.c""#,
+            "rm",
+            vec![i(&[K("*.c")])],
+        ),
+        row(
+            "k19_dq_brace_literal",
+            r#"rm "{a,b}""#,
+            "rm",
+            vec![i(&[K("{a,b}")])],
+        ),
+        row(
+            "k20_sq_cmdsubst_literal",
+            "rm '$(x)'",
+            "rm",
+            vec![i(&[K("$(x)")])],
+        ),
+        row(
+            "k21_escaped_question",
+            r"rm a\?b",
+            "rm",
+            vec![i(&[K("a?b")])],
+        ),
     ]
 }
 
@@ -253,20 +388,60 @@ fn complex_rows() -> Vec<Row> {
         row("c03_glob_question", "rm ?x", "rm", vec![i(&[Glob])]),
         row("c04_glob_class", "rm [ab]x", "rm", vec![i(&[Glob])]),
         row("c05_glob_path", "rm /tmp/*.log", "rm", vec![i(&[Glob])]),
-        row("c06_glob_partly_quoted", r#"rm "a"*"#, "rm", vec![i(&[Glob])]),
+        row(
+            "c06_glob_partly_quoted",
+            r#"rm "a"*"#,
+            "rm",
+            vec![i(&[Glob])],
+        ),
         row("c07_brace_list", "rm {a,b}", "rm", vec![i(&[Brace])]),
         row("c08_brace_range", "rm x{1..3}", "rm", vec![i(&[Brace])]),
         row("c09_cmdsubst", "rm $(echo x)", "rm", vec![i(&[Cmd])]),
-        row("c10_cmdsubst_quoted", r#"rm "$(echo x)""#, "rm", vec![i(&[Cmd])]),
+        row(
+            "c10_cmdsubst_quoted",
+            r#"rm "$(echo x)""#,
+            "rm",
+            vec![i(&[Cmd])],
+        ),
         row("c11_backticks", "rm `echo x`", "rm", vec![i(&[Cmd])]),
         row("c12_arith", "rm $((1+2))", "rm", vec![i(&[Arith])]),
-        row("c13_param_default_unbound", "rm ${x:-y}", "rm", vec![i(&[Param])]),
-        row("c14_param_default_quoted", r#"rm "${x:-y}""#, "rm", vec![i(&[Param])]),
-        row("c15_param_op_even_if_bound", "F=/tmp/x; rm ${F:-/z}", "rm", vec![i(&[Param])]),
-        row("c16_param_strip", "F=/tmp/x/y; rm ${F%/*}", "rm", vec![i(&[Param])]),
+        row(
+            "c13_param_default_unbound",
+            "rm ${x:-y}",
+            "rm",
+            vec![i(&[Param])],
+        ),
+        row(
+            "c14_param_default_quoted",
+            r#"rm "${x:-y}""#,
+            "rm",
+            vec![i(&[Param])],
+        ),
+        row(
+            "c15_param_op_even_if_bound",
+            "F=/tmp/x; rm ${F:-/z}",
+            "rm",
+            vec![i(&[Param])],
+        ),
+        row(
+            "c16_param_strip",
+            "F=/tmp/x/y; rm ${F%/*}",
+            "rm",
+            vec![i(&[Param])],
+        ),
         row("c17_procsub", "cat <(ls)", "cat", vec![i(&[Proc])]),
-        row("c18_eval_derived", r#"eval "F=/tmp/x"; rm $F"#, "rm", vec![i(&[Derived])]),
-        row("c19_source_derived", "source ./env.sh; rm $F", "rm", vec![i(&[Derived])]),
+        row(
+            "c18_eval_derived",
+            r#"eval "F=/tmp/x"; rm $F"#,
+            "rm",
+            vec![i(&[Derived])],
+        ),
+        row(
+            "c19_source_derived",
+            "source ./env.sh; rm $F",
+            "rm",
+            vec![i(&[Derived])],
+        ),
         row(
             "c20_function_derived",
             "setf() { F=/tmp/x; }; setf; rm $F",
@@ -279,47 +454,176 @@ fn complex_rows() -> Vec<Row> {
 fn undetermined_rows() -> Vec<Row> {
     vec![
         row("u01_unbound", "rm $UNSET", "rm", vec![i(&[Und])]),
-        row("u02_unbound_in_dq_path", r#"rm "$UNSET/x""#, "rm", vec![i(&[Und])]),
+        row(
+            "u02_unbound_in_dq_path",
+            r#"rm "$UNSET/x""#,
+            "rm",
+            vec![i(&[Und])],
+        ),
         row("u03_braced_unbound", "rm ${UNSET}", "rm", vec![i(&[Und])]),
-        row("u04_path_not_in_hook_env", "rm $PATH", "rm", vec![i(&[Und])]),
+        row(
+            "u04_path_not_in_hook_env",
+            "rm $PATH",
+            "rm",
+            vec![i(&[Und])],
+        ),
         row("u05_dynamic_var", "rm $RANDOM", "rm", vec![i(&[Und])]),
         row("u06_positional", "rm $1", "rm", vec![i(&[Und])]),
-        rowe("u07_home_absent_dollar", E::NoHome, "rm $HOME/x", "rm", vec![i(&[Und])]),
-        rowe("u08_home_absent_tilde", E::NoHome, "rm ~/x", "rm", vec![i(&[Und])]),
-        rowe("u09_home_relative", E::RelHome, "rm ~/x", "rm", vec![i(&[Und])]),
-        rowe("u10_tmpdir_absent", E::NoTmp, "rm $TMPDIR/x", "rm", vec![i(&[Und])]),
+        rowe(
+            "u07_home_absent_dollar",
+            E::NoHome,
+            "rm $HOME/x",
+            "rm",
+            vec![i(&[Und])],
+        ),
+        rowe(
+            "u08_home_absent_tilde",
+            E::NoHome,
+            "rm ~/x",
+            "rm",
+            vec![i(&[Und])],
+        ),
+        rowe(
+            "u09_home_relative",
+            E::RelHome,
+            "rm ~/x",
+            "rm",
+            vec![i(&[Und])],
+        ),
+        rowe(
+            "u10_tmpdir_absent",
+            E::NoTmp,
+            "rm $TMPDIR/x",
+            "rm",
+            vec![i(&[Und])],
+        ),
         row("u11_tilde_user", "rm ~other/x", "rm", vec![i(&[NotKnown])]),
-        row("u12_unset_after_bind", "F=/tmp/x; unset F; rm $F", "rm", vec![i(&[Und])]),
+        row(
+            "u12_unset_after_bind",
+            "F=/tmp/x; unset F; rm $F",
+            "rm",
+            vec![i(&[Und])],
+        ),
     ]
 }
 
 fn hook_env_rows() -> Vec<Row> {
     vec![
         row("h01_tilde", "rm ~/x", "rm", vec![i(&[K("/home/u/x")])]),
-        row("h02_dollar_home", "rm $HOME/x", "rm", vec![i(&[K("/home/u/x")])]),
-        row("h03_dq_home", r#"rm "$HOME/x""#, "rm", vec![i(&[K("/home/u/x")])]),
-        row("h04_braced_home_no_operator", r#"rm "${HOME}/x""#, "rm", vec![i(&[K("/home/u/x")])]),
-        row("h05_tmpdir", "rm $TMPDIR/x", "rm", vec![i(&[K("/var/tmp/t/x")])]),
-        row("h06_braced_tmpdir", r#"rm "${TMPDIR}/x""#, "rm", vec![i(&[K("/var/tmp/t/x")])]),
-        row("h07_rebind_home_on_line", "export HOME=/evil; rm $HOME/x", "rm", vec![i(&[K("/evil/x")])]),
+        row(
+            "h02_dollar_home",
+            "rm $HOME/x",
+            "rm",
+            vec![i(&[K("/home/u/x")])],
+        ),
+        row(
+            "h03_dq_home",
+            r#"rm "$HOME/x""#,
+            "rm",
+            vec![i(&[K("/home/u/x")])],
+        ),
+        row(
+            "h04_braced_home_no_operator",
+            r#"rm "${HOME}/x""#,
+            "rm",
+            vec![i(&[K("/home/u/x")])],
+        ),
+        row(
+            "h05_tmpdir",
+            "rm $TMPDIR/x",
+            "rm",
+            vec![i(&[K("/var/tmp/t/x")])],
+        ),
+        row(
+            "h06_braced_tmpdir",
+            r#"rm "${TMPDIR}/x""#,
+            "rm",
+            vec![i(&[K("/var/tmp/t/x")])],
+        ),
+        row(
+            "h07_rebind_home_on_line",
+            "export HOME=/evil; rm $HOME/x",
+            "rm",
+            vec![i(&[K("/evil/x")])],
+        ),
         row("h08_bare_tilde", "rm ~", "rm", vec![i(&[K("/home/u")])]),
     ]
 }
 
 fn binding_rows() -> Vec<Row> {
     vec![
-        row("b01_assign_semicolon", "F=/tmp/x; rm $F", "rm", vec![i(&[K("/tmp/x")])]),
-        row("b02_assign_and_dq", r#"F=/tmp/x && rm "$F""#, "rm", vec![i(&[K("/tmp/x")])]),
-        row("b03_export_and", r#"export F=/tmp/x && rm "$F""#, "rm", vec![i(&[K("/tmp/x")])]),
-        row("b04_export_semicolon", "export F=/tmp/x; rm $F", "rm", vec![i(&[K("/tmp/x")])]),
-        row("b05_newline", "F=/tmp/x\nrm $F", "rm", vec![i(&[K("/tmp/x")])]),
-        row("b06_chain_binding", "A=/a; B=$A/b; rm $B", "rm", vec![i(&[K("/a/b")])]),
-        row("b07_rebind_last_wins", "F=/a; F=/b; rm $F", "rm", vec![i(&[K("/b")])]),
-        row("b08_bound_with_space_quoted_use", r#"F="/tmp/a b"; rm "$F""#, "rm", vec![i(&[K("/tmp/a b")])]),
-        row("b09_bound_with_space_unquoted_splits", r#"F="/tmp/a b"; rm $F"#, "rm", vec![i(&[NotKnown])]),
-        row("b10_bound_star_unquoted_globs", "F='*'; rm $F", "rm", vec![i(&[NotKnown])]),
-        row("b11_bound_star_quoted_literal", r#"F='*'; rm "$F""#, "rm", vec![i(&[K("*")])]),
-        row("b12_prefix_assign_not_in_own_argv", "F=/tmp/x rm $F", "rm", vec![i(&[Und])]),
+        row(
+            "b01_assign_semicolon",
+            "F=/tmp/x; rm $F",
+            "rm",
+            vec![i(&[K("/tmp/x")])],
+        ),
+        row(
+            "b02_assign_and_dq",
+            r#"F=/tmp/x && rm "$F""#,
+            "rm",
+            vec![i(&[K("/tmp/x")])],
+        ),
+        row(
+            "b03_export_and",
+            r#"export F=/tmp/x && rm "$F""#,
+            "rm",
+            vec![i(&[K("/tmp/x")])],
+        ),
+        row(
+            "b04_export_semicolon",
+            "export F=/tmp/x; rm $F",
+            "rm",
+            vec![i(&[K("/tmp/x")])],
+        ),
+        row(
+            "b05_newline",
+            "F=/tmp/x\nrm $F",
+            "rm",
+            vec![i(&[K("/tmp/x")])],
+        ),
+        row(
+            "b06_chain_binding",
+            "A=/a; B=$A/b; rm $B",
+            "rm",
+            vec![i(&[K("/a/b")])],
+        ),
+        row(
+            "b07_rebind_last_wins",
+            "F=/a; F=/b; rm $F",
+            "rm",
+            vec![i(&[K("/b")])],
+        ),
+        row(
+            "b08_bound_with_space_quoted_use",
+            r#"F="/tmp/a b"; rm "$F""#,
+            "rm",
+            vec![i(&[K("/tmp/a b")])],
+        ),
+        row(
+            "b09_bound_with_space_unquoted_splits",
+            r#"F="/tmp/a b"; rm $F"#,
+            "rm",
+            vec![i(&[NotKnown])],
+        ),
+        row(
+            "b10_bound_star_unquoted_globs",
+            "F='*'; rm $F",
+            "rm",
+            vec![i(&[NotKnown])],
+        ),
+        row(
+            "b11_bound_star_quoted_literal",
+            r#"F='*'; rm "$F""#,
+            "rm",
+            vec![i(&[K("*")])],
+        ),
+        row(
+            "b12_prefix_assign_not_in_own_argv",
+            "F=/tmp/x rm $F",
+            "rm",
+            vec![i(&[Und])],
+        ),
         row(
             "b13_for_literal_list",
             "for f in a b; do rm $f; done",
@@ -332,67 +636,234 @@ fn binding_rows() -> Vec<Row> {
             "rm",
             vec![i(&[K("a/x")]), i(&[K("b/x")])],
         ),
-        row("b15_for_glob_list", r#"for f in *.c; do rm "$f"; done"#, "rm", vec![i(&[Glob])]),
-        row("b16_for_cmdsubst_list", "for f in $(ls); do rm $f; done", "rm", vec![i(&[Cmd])]),
-        row("b17_group_same_shell", "{ F=/tmp/x; }; rm $F", "rm", vec![i(&[K("/tmp/x")])]),
-        row("b18_subshell_binding_visible_inside", "(F=/tmp/x; rm $F)", "rm", vec![i(&[K("/tmp/x")])]),
-        row("b19_subshell_does_not_leak", "(F=/tmp/x); rm $F", "rm", vec![i(&[Und])]),
-        row("b20_cmdsubst_does_not_leak", "x=$(F=/tmp/x); rm $F", "rm", vec![i(&[Und])]),
-        row("b21_if_binding_not_known", "if true; then F=/tmp/x; fi; rm $F", "rm", vec![i(&[NotKnown])]),
-        row("b22_and_rhs_binding_not_known", "cmd && F=/tmp/x; rm $F", "rm", vec![i(&[NotKnown])]),
-        row("b23_or_rhs_binding_not_known", "true || F=/tmp/x; rm $F", "rm", vec![i(&[NotKnown])]),
-        row("b24_binding_used_inside_if_branch", "F=/tmp/x; if true; then rm $F; fi", "rm", vec![i(&[K("/tmp/x")])]),
+        row(
+            "b15_for_glob_list",
+            r#"for f in *.c; do rm "$f"; done"#,
+            "rm",
+            vec![i(&[Glob])],
+        ),
+        row(
+            "b16_for_cmdsubst_list",
+            "for f in $(ls); do rm $f; done",
+            "rm",
+            vec![i(&[Cmd])],
+        ),
+        row(
+            "b17_group_same_shell",
+            "{ F=/tmp/x; }; rm $F",
+            "rm",
+            vec![i(&[K("/tmp/x")])],
+        ),
+        row(
+            "b18_subshell_binding_visible_inside",
+            "(F=/tmp/x; rm $F)",
+            "rm",
+            vec![i(&[K("/tmp/x")])],
+        ),
+        row(
+            "b19_subshell_does_not_leak",
+            "(F=/tmp/x); rm $F",
+            "rm",
+            vec![i(&[Und])],
+        ),
+        row(
+            "b20_cmdsubst_does_not_leak",
+            "x=$(F=/tmp/x); rm $F",
+            "rm",
+            vec![i(&[Und])],
+        ),
+        row(
+            "b21_if_binding_not_known",
+            "if true; then F=/tmp/x; fi; rm $F",
+            "rm",
+            vec![i(&[NotKnown])],
+        ),
+        row(
+            "b22_and_rhs_binding_not_known",
+            "cmd && F=/tmp/x; rm $F",
+            "rm",
+            vec![i(&[NotKnown])],
+        ),
+        row(
+            "b23_or_rhs_binding_not_known",
+            "true || F=/tmp/x; rm $F",
+            "rm",
+            vec![i(&[NotKnown])],
+        ),
+        row(
+            "b24_binding_used_inside_if_branch",
+            "F=/tmp/x; if true; then rm $F; fi",
+            "rm",
+            vec![i(&[K("/tmp/x")])],
+        ),
     ]
 }
 
 fn cwd_rows() -> Vec<Row> {
     vec![
-        row("w01_no_cd_is_hook_cwd", "rm a", "rm", vec![i(&[K("a")]).cwd(K("/work"))]),
-        rowe("w02_no_cd_no_hook_cwd", E::NoCwd, "rm a", "rm", vec![i(&[K("a")]).cwd(Und)]),
-        row("w03_cd_and", "cd /tmp/x && rm a", "rm", vec![i(&[K("a")]).cwd(K("/tmp/x"))]),
-        row("w04_relative_cd_joins", "cd /a && cd b && rm x", "rm", vec![i(&[K("x")]).cwd(K("/a/b"))]),
-        row("w05_cd_dq_literal", r#"cd "/tmp/a b" && rm x"#, "rm", vec![i(&[K("x")]).cwd(K("/tmp/a b"))]),
-        row("w06_cd_unbound_undetermined", r#"cd "$UNSET" && rm x"#, "rm", vec![i(&[K("x")]).cwd(Und)]),
-        row("w07_cd_home", "cd $HOME && rm x", "rm", vec![i(&[K("x")]).cwd(K("/home/u"))]),
-        row("w08_cd_bound_var", "D=/tmp/w && cd $D && rm x", "rm", vec![i(&[K("x")]).cwd(K("/tmp/w"))]),
-        row("w09_pushd_and", "pushd /tmp/x && rm a", "rm", vec![i(&[K("a")]).cwd(K("/tmp/x"))]),
-        row("w10_cd_semicolon_may_have_failed", "cd /tmp/x; rm a", "rm", vec![i(&[K("a")]).cwd(NotKnown)]),
-        row("w11_cd_dotdot_not_normalised", "cd /a/b && cd .. && rm x", "rm", vec![i(&[K("x")]).cwd(NotKnown)]),
-        row("w12_cd_does_not_leak_from_subshell", "(cd /tmp/x) && rm a", "rm", vec![i(&[K("a")]).cwd(K("/work"))]),
+        row(
+            "w01_no_cd_is_hook_cwd",
+            "rm a",
+            "rm",
+            vec![i(&[K("a")]).cwd(K("/work"))],
+        ),
+        rowe(
+            "w02_no_cd_no_hook_cwd",
+            E::NoCwd,
+            "rm a",
+            "rm",
+            vec![i(&[K("a")]).cwd(Und)],
+        ),
+        row(
+            "w03_cd_and",
+            "cd /tmp/x && rm a",
+            "rm",
+            vec![i(&[K("a")]).cwd(K("/tmp/x"))],
+        ),
+        row(
+            "w04_relative_cd_joins",
+            "cd /a && cd b && rm x",
+            "rm",
+            vec![i(&[K("x")]).cwd(K("/a/b"))],
+        ),
+        row(
+            "w05_cd_dq_literal",
+            r#"cd "/tmp/a b" && rm x"#,
+            "rm",
+            vec![i(&[K("x")]).cwd(K("/tmp/a b"))],
+        ),
+        row(
+            "w06_cd_unbound_undetermined",
+            r#"cd "$UNSET" && rm x"#,
+            "rm",
+            vec![i(&[K("x")]).cwd(Und)],
+        ),
+        row(
+            "w07_cd_home",
+            "cd $HOME && rm x",
+            "rm",
+            vec![i(&[K("x")]).cwd(K("/home/u"))],
+        ),
+        row(
+            "w08_cd_bound_var",
+            "D=/tmp/w && cd $D && rm x",
+            "rm",
+            vec![i(&[K("x")]).cwd(K("/tmp/w"))],
+        ),
+        row(
+            "w09_pushd_and",
+            "pushd /tmp/x && rm a",
+            "rm",
+            vec![i(&[K("a")]).cwd(K("/tmp/x"))],
+        ),
+        row(
+            "w10_cd_semicolon_may_have_failed",
+            "cd /tmp/x; rm a",
+            "rm",
+            vec![i(&[K("a")]).cwd(NotKnown)],
+        ),
+        row(
+            "w11_cd_dotdot_not_normalised",
+            "cd /a/b && cd .. && rm x",
+            "rm",
+            vec![i(&[K("x")]).cwd(NotKnown)],
+        ),
+        row(
+            "w12_cd_does_not_leak_from_subshell",
+            "(cd /tmp/x) && rm a",
+            "rm",
+            vec![i(&[K("a")]).cwd(K("/work"))],
+        ),
         row(
             "w13_cwd_tracked_per_instance",
             "cd /a && rm x && cd /b && rm y",
             "rm",
             vec![i(&[K("x")]).cwd(K("/a")), i(&[K("y")]).cwd(K("/b"))],
         ),
-        row("w14_cd_dash_undetermined", "cd - && rm x", "rm", vec![i(&[K("x")]).cwd(NotKnown)]),
+        row(
+            "w14_cd_dash_undetermined",
+            "cd - && rm x",
+            "rm",
+            vec![i(&[K("x")]).cwd(NotKnown)],
+        ),
     ]
 }
 
 fn redirect_rows() -> Vec<Row> {
     vec![
-        row("r01_literal_target", "echo x > /tmp/out", "echo", vec![i(&[K("x")]).r(&[K("/tmp/out")])]),
-        row("r02_append_sq_space", "echo x >> '/tmp/a b'", "echo", vec![i(&[K("x")]).r(&[K("/tmp/a b")])]),
-        row("r03_bound_var_dq", r#"F=/tmp/x; echo x > "$F""#, "echo", vec![i(&[K("x")]).r(&[K("/tmp/x")])]),
-        row("r04_unbound_var", "echo x > $UNSET", "echo", vec![i(&[K("x")]).r(&[Und])]),
-        row("r05_unbound_var_dq", r#"echo x > "$UNSET""#, "echo", vec![i(&[K("x")]).r(&[Und])]),
-        row("r06_cmdsubst_target", "echo x > $(mktemp)", "echo", vec![i(&[K("x")]).r(&[Cmd])]),
-        row("r07_glob_target_not_known", "echo x > *.txt", "echo", vec![i(&[K("x")]).r(&[NotKnown])]),
-        row("r08_input_redirect_listed", r#"F=/tmp/in; cat < "$F""#, "cat", vec![i(&[]).r(&[K("/tmp/in")])]),
+        row(
+            "r01_literal_target",
+            "echo x > /tmp/out",
+            "echo",
+            vec![i(&[K("x")]).r(&[K("/tmp/out")])],
+        ),
+        row(
+            "r02_append_sq_space",
+            "echo x >> '/tmp/a b'",
+            "echo",
+            vec![i(&[K("x")]).r(&[K("/tmp/a b")])],
+        ),
+        row(
+            "r03_bound_var_dq",
+            r#"F=/tmp/x; echo x > "$F""#,
+            "echo",
+            vec![i(&[K("x")]).r(&[K("/tmp/x")])],
+        ),
+        row(
+            "r04_unbound_var",
+            "echo x > $UNSET",
+            "echo",
+            vec![i(&[K("x")]).r(&[Und])],
+        ),
+        row(
+            "r05_unbound_var_dq",
+            r#"echo x > "$UNSET""#,
+            "echo",
+            vec![i(&[K("x")]).r(&[Und])],
+        ),
+        row(
+            "r06_cmdsubst_target",
+            "echo x > $(mktemp)",
+            "echo",
+            vec![i(&[K("x")]).r(&[Cmd])],
+        ),
+        row(
+            "r07_glob_target_not_known",
+            "echo x > *.txt",
+            "echo",
+            vec![i(&[K("x")]).r(&[NotKnown])],
+        ),
+        row(
+            "r08_input_redirect_listed",
+            r#"F=/tmp/in; cat < "$F""#,
+            "cat",
+            vec![i(&[]).r(&[K("/tmp/in")])],
+        ),
         row(
             "r09_two_targets_in_order",
             "echo x > /tmp/a 2> /tmp/b",
             "echo",
             vec![i(&[K("x")]).r(&[K("/tmp/a"), K("/tmp/b")])],
         ),
-        row("r10_fd_dup_not_a_path", "echo x 2>&1", "echo", vec![i(&[K("x")]).r(&[])]),
+        row(
+            "r10_fd_dup_not_a_path",
+            "echo x 2>&1",
+            "echo",
+            vec![i(&[K("x")]).r(&[])],
+        ),
         row(
             "r11_target_as_written_not_joined_to_cwd",
             "cd /tmp/w && echo x > f",
             "echo",
             vec![i(&[K("x")]).cwd(K("/tmp/w")).r(&[K("f")])],
         ),
-        rowe("r12_home_in_target", E::Full, "echo x > ~/f", "echo", vec![i(&[K("x")]).r(&[K("/home/u/f")])]),
+        rowe(
+            "r12_home_in_target",
+            E::Full,
+            "echo x > ~/f",
+            "echo",
+            vec![i(&[K("x")]).r(&[K("/home/u/f")])],
+        ),
     ]
 }
 
@@ -432,7 +903,11 @@ fn redirect_targets() {
 fn unparseable_input_is_err_not_empty() {
     let env = env_of(E::Full);
     for src in ["rm \"unterminated", "rm $(", "if true; then rm x"] {
-        assert!(expand_command(src, &env).is_err(), "{src:?} must be Err, got {:?}", expand_command(src, &env));
+        assert!(
+            expand_command(src, &env).is_err(),
+            "{src:?} must be Err, got {:?}",
+            expand_command(src, &env)
+        );
     }
 }
 
@@ -454,10 +929,18 @@ fn undetermined_carries_envgap() {
 /// Table-size guard: the ruling asked for >= 40 rows; unique names so a row cannot silently shadow another.
 #[test]
 fn table_has_at_least_40_unique_rows() {
-    let all: Vec<Row> = [known_rows(), complex_rows(), undetermined_rows(), hook_env_rows(), binding_rows(), cwd_rows(), redirect_rows()]
-        .into_iter()
-        .flatten()
-        .collect();
+    let all: Vec<Row> = [
+        known_rows(),
+        complex_rows(),
+        undetermined_rows(),
+        hook_env_rows(),
+        binding_rows(),
+        cwd_rows(),
+        redirect_rows(),
+    ]
+    .into_iter()
+    .flatten()
+    .collect();
     assert!(all.len() >= 40, "only {} rows", all.len());
     let mut names: Vec<_> = all.iter().map(|r| r.name).collect();
     names.sort_unstable();

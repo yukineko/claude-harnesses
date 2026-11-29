@@ -102131,3 +102131,56 @@ rev = "445511fc1f83a8f3b613c57bda048000c222aa5d"
 kind = "not-executed"
 executed = false
 note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"
+
+[[task]]
+id = "77feed04"
+title = "check-test-weakening FP: moving a macro_rules! case invocation to a same-named explicit #[test] is UNDETERMINED"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "gate",
+    "false-positive",
+    "p2",
+]
+touched_files = []
+status = "done"
+notes = "Blocks e2ec043d (user ruling 2026-11-30: gate FP, hold e2ec043d). Staged change in worktree fix-e2ec043d. Control (invocation removed without replacement) stays flagged."
+created_at = 1795980181
+updated_at = 1795981540
+weight = 0.0
+rev = 1
+
+[task.repro]
+outcome = "reproduced"
+cmd = "python3 -m pytest scripts/test_check_test_weakening_invocation_to_explicit_20261130.py -q"
+rev = "4ee79bae99542f7153cbf0d57a418fe9ff787ec8"
+observed_at = 1795980181
+detail = """
+exit 1: ed generated tests cannot be ruled out
+
+scripts/test_check_test_weakening_invocation_to_explicit_20261130.py:118: AssertionError
+=========================== short test summary info ============================
+FAILED scripts/test_check_test_weakening_invocation_to_explicit_20261130.py::InvocationToExplicit::test_target_invocation_moved_to_same_named_explicit_test_passes
+1 failed, 1 passed in 1.04s"""
+
+[task.closure]
+reason = "fixed"
+
+[task.closure.green]
+runner = "pytest"
+cmd = "python3 -m pytest scripts/test_check_test_weakening_invocation_to_explicit_20261130.py -q"
+exit = 0
+passed = 2
+rev = "1850b6a3f0f665efa29e3aaeebc3a8b5ca86a85b"
+observed_at = 1795981538
+output_digest = "sha256:3459dd0fd3d0918a7a46de3c450cbd0bf495e128eeaf38ff04b2267ff461d462"
+excerpt = """
+..                                                                       [100%]
+2 passed in 0.94s
+"""
+
+[task.closure.red]
+rev = "4ee79bae99542f7153cbf0d57a418fe9ff787ec8"
+kind = "not-executed"
+executed = false
+note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"

@@ -141,7 +141,6 @@ fn unallowed(cmd: &str, tag: &str) -> Vec<String> {
 }
 
 #[test]
-#[ignore = "RED(c5202092, narrowed): the misleading 'no text to read' reason is fixed (the body's backtick/&&/; literal text was read as shell); remaining reason is S5 'open on a path the program text does not determine' (p rebound across two files) -- Allow here is a ruling question"]
 fn relay_6f62367777e8_exact_command_is_allow() {
     assert!(EXACT.contains(ORIG_CD), "fixture: cd target present");
     let bad = unallowed(EXACT.trim_end_matches('\n'), "exact");

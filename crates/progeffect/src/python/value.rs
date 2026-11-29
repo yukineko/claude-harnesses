@@ -38,7 +38,7 @@ impl Cx<'_> {
     /// `from os import path as p; p.join` → `os.path.join`).
     pub(super) fn qual(&self, e: &Expr) -> Option<String> {
         match e {
-            Expr::Name(n) => match self.b.resolve(n.id.as_str()) {
+            Expr::Name(n) => match self.b.resolve_at(n) {
                 Resolved::Module(q) => Some(q.to_string()),
                 Resolved::Unbound | Resolved::Value(_) | Resolved::Ambiguous { .. } => None,
             },
@@ -66,7 +66,7 @@ impl Cx<'_> {
         let elts = match e {
             Expr::List(l) => &l.elts,
             Expr::Tuple(t) => &t.elts,
-            Expr::Name(n) => match self.b.resolve(n.id.as_str()) {
+            Expr::Name(n) => match self.b.resolve_at(n) {
                 Resolved::Value(v) => return self.strings(v),
                 _ => return None,
             },
@@ -99,7 +99,7 @@ impl Cx<'_> {
                 self.string_at(&b.left, depth + 1)?,
                 self.string_at(&b.right, depth + 1)?
             )),
-            Expr::Name(n) => match self.b.resolve(n.id.as_str()) {
+            Expr::Name(n) => match self.b.resolve_at(n) {
                 Resolved::Value(v) => self.path_at(v, depth + 1),
                 _ => None,
             },
@@ -181,7 +181,7 @@ impl Cx<'_> {
                 let right = self.path_at(&b.right, depth + 1)?;
                 Some(pathlib_normal(&os_path_join(&left, &right)))
             }
-            Expr::Name(n) => match self.b.resolve(n.id.as_str()) {
+            Expr::Name(n) => match self.b.resolve_at(n) {
                 Resolved::Value(v) => self.path_at(v, depth + 1),
                 _ => None,
             },

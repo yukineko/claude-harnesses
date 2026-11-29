@@ -24,7 +24,7 @@ pub(super) enum Bind<'a> {
     Import(String),
     /// `name = value` as a statement directly in the module body, with that
     /// single target.
-    TopAssign(&'a Expr),
+    TopAssign(&'a Expr, rustpython_parser::text_size::TextSize),
     /// Any other binding (assignment elsewhere, loop / with / except /
     /// comprehension / walrus target, parameter, def / class name, `del`,
     /// `global` / `nonlocal`, a match capture, a type parameter).
@@ -38,6 +38,10 @@ pub(super) trait Visit {
     /// The traversal cannot continue (too deep, an import form not modelled,
     /// a non-ASCII identifier). The pass must end Undetermined.
     fn fail(&mut self, why: String);
+    /// Code that does not run where it is written (a `def` / `class` body, a
+    /// lambda, a generator expression): it runs later, so a name it reads
+    /// may have been rebound by then.
+    fn deferred(&mut self, _range: rustpython_parser::text_size::TextRange) {}
     /// A call (its callee and arguments are walked separately, after this
     /// hook).
     fn call(&mut self, _c: &ExprCall) {}
@@ -113,6 +117,7 @@ impl<V: Visit> Walker<'_, V> {
         }
         match s {
             Stmt::FunctionDef(d) => {
+                self.v.deferred(d.range);
                 self.exprs(&d.decorator_list);
                 self.arguments(&d.args);
                 self.opt(d.returns.as_deref());
@@ -121,6 +126,7 @@ impl<V: Visit> Walker<'_, V> {
                 self.stmts(&d.body);
             }
             Stmt::AsyncFunctionDef(d) => {
+                self.v.deferred(d.range);
                 self.exprs(&d.decorator_list);
                 self.arguments(&d.args);
                 self.opt(d.returns.as_deref());
@@ -129,6 +135,7 @@ impl<V: Visit> Walker<'_, V> {
                 self.stmts(&d.body);
             }
             Stmt::ClassDef(d) => {
+                self.v.deferred(d.range);
                 self.exprs(&d.decorator_list);
                 self.exprs(&d.bases);
                 self.keywords(&d.keywords);
@@ -145,7 +152,9 @@ impl<V: Visit> Walker<'_, V> {
             Stmt::Assign(a) => {
                 self.expr(&a.value);
                 match (top, a.targets.as_slice()) {
-                    (true, [Expr::Name(n)]) => self.bind(n.id.as_str(), Bind::TopAssign(&a.value)),
+                    (true, [Expr::Name(n)]) => {
+                        self.bind(n.id.as_str(), Bind::TopAssign(&a.value, a.range.end()))
+                    }
                     _ => {
                         for t in &a.targets {
                             self.target(t);
@@ -468,6 +477,7 @@ impl<V: Visit> Walker<'_, V> {
             }
             Expr::UnaryOp(u) => self.expr(&u.operand),
             Expr::Lambda(l) => {
+                self.v.deferred(l.range);
                 self.arguments(&l.args);
                 self.expr(&l.body);
             }
@@ -497,6 +507,7 @@ impl<V: Visit> Walker<'_, V> {
                 self.expr(&c.value);
             }
             Expr::GeneratorExp(c) => {
+                self.v.deferred(c.range);
                 self.comprehensions(&c.generators);
                 self.expr(&c.elt);
             }

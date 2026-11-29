@@ -307,7 +307,7 @@ impl Judge<'_> {
                 )
             }),
             Expr::BinOp(b) => self.is_path_obj(&b.left, depth + 1),
-            Expr::Name(n) => match self.cx.b.resolve(n.id.as_str()) {
+            Expr::Name(n) => match self.cx.b.resolve_at(n) {
                 Resolved::Value(v) => self.is_path_obj(v, depth + 1),
                 _ => false,
             },
@@ -777,7 +777,7 @@ impl Visit for Judge<'_> {
         self.display_args(c);
         self.note_direct_write(c);
         match c.func.as_ref() {
-            Expr::Name(n) => match self.cx.b.resolve(n.id.as_str()) {
+            Expr::Name(n) => match self.cx.b.resolve_at(n) {
                 Resolved::Module(q) => {
                     let q = q.to_string();
                     self.module_call(&q, c);

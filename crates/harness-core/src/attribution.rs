@@ -1397,7 +1397,22 @@ fn call_named_paths(
     };
     let walk = match plan.walk(stmts, cwd) {
         Ok(w) => w,
-        Err(why) => return (true, out, Some(why)),
+        Err(why) => {
+            // An unresolvable `cd` only matters if some statement of the call
+            // might write; when every non-`cd` statement is provably read-only
+            // there is no write whose path could be mis-resolved.
+            let may_write = stmts.iter().any(|s| {
+                s.heredoc
+                    || s.opaque
+                    || !s.stages.iter().all(|st| {
+                        read_only_stage(st) || matches!(program(st), Some("cd" | "pushd"))
+                    })
+            });
+            if may_write {
+                return (true, out, Some(why));
+            }
+            return (false, out, None);
+        }
     };
     let command = plan.cmd.as_str();
     let keep = if stmts.iter().any(|s| s.heredoc) {
@@ -1800,7 +1815,7 @@ pub fn own_written_paths(transcript_path: &str) -> Determination<SessionWrites> 
             // Not an empty or partial set: callers read a set as "everything
             // this session wrote", so an unresolvable `cd` makes it unknown.
             return Determination::undetermined(format!(
-                "a Bash write follows a `cd` that cannot be resolved statically ({why})"
+                "a Bash call that may write contains a `cd` that cannot be resolved statically ({why})"
             ));
         }
         bash_paths.extend(named);

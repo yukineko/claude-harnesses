@@ -273,19 +273,22 @@ fn resolve_static_bindings_with_home(cmd: &str, home: Option<&str>) -> String {
                 text = substitute_tilde(&text, &h);
             }
         }
-        update_env(
-            &mut env, &mut chain, and_prefix, &segs, idx, &text, exempt_ok,
-        );
         // Structural order rule (backlog 48bf8ea5): a statement that is not
         // POSITIVELY known inert may have rebound any name (`shift X`,
         // `printf '%d' X`, `a[X]=1`, `repeat X …`), so no earlier binding is
-        // believed past it. Assignment-only statements were read above.
+        // believed past it. Judged against the bindings in force BEFORE this
+        // statement (`update_env` drops a name the statement mentions, which
+        // would hide the value of a `$P` command word whose path is fixed).
         let known: Vec<(&str, &str)> = env
             .iter()
             .chain(chain.iter())
             .map(|(k, v)| (k.as_str(), v.as_str()))
             .collect();
-        if !inert.segment_is_inert(cmd, idx, &text, true, &known) {
+        let inert_here = inert.segment_is_inert(cmd, idx, &text, true, &known);
+        update_env(
+            &mut env, &mut chain, and_prefix, &segs, idx, &text, exempt_ok,
+        );
+        if !inert_here {
             env.clear();
             chain.clear();
         }

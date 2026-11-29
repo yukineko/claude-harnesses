@@ -205,6 +205,10 @@ impl InertCtx {
         if args.iter().any(|w| word_runs_in_parent(w)) {
             return false;
         }
+        // A path head keeps its slash for the external test:
+        // `normalized_command` reduces it to the basename (`p.sh`), which
+        // would then be looked up as a bare name.
+        let path_head = head.contains('/').then(|| head.clone());
         let head = normalized_command(&head);
         if matches!(head.as_str(), "trap" | "alias" | "unalias") {
             return self.hooks_inert;
@@ -226,7 +230,7 @@ impl InertCtx {
         if self.functions.contains(&head) {
             return false;
         }
-        external_is_inert(&head)
+        external_is_inert(path_head.as_deref().unwrap_or(&head))
     }
 }
 

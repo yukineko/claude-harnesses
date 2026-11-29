@@ -71831,7 +71831,7 @@ updated_at = 1794099776
 weight = 0.0
 issue_number = 1580
 issue_url = "https://github.com/yukineko/claude-harnesses/issues/1580"
-issue_closed_at = 1794099779
+issue_closed_at = 1795966377
 rev = 3
 
 [task.repro]
@@ -71896,7 +71896,7 @@ updated_at = 1794099930
 weight = 0.0
 issue_number = 1583
 issue_url = "https://github.com/yukineko/claude-harnesses/issues/1583"
-issue_closed_at = 1794099935
+issue_closed_at = 1795966377
 rev = 3
 
 [task.repro]
@@ -71966,7 +71966,7 @@ updated_at = 1794100183
 weight = 0.0
 issue_number = 1582
 issue_url = "https://github.com/yukineko/claude-harnesses/issues/1582"
-issue_closed_at = 1794100189
+issue_closed_at = 1795966377
 rev = 4
 
 [task.repro]
@@ -72033,7 +72033,7 @@ updated_at = 1794100911
 weight = 0.0
 issue_number = 1586
 issue_url = "https://github.com/yukineko/claude-harnesses/issues/1586"
-issue_closed_at = 1794100915
+issue_closed_at = 1795966377
 rev = 4
 
 [task.repro]
@@ -72159,7 +72159,7 @@ updated_at = 1794101002
 weight = 0.0
 issue_number = 1585
 issue_url = "https://github.com/yukineko/claude-harnesses/issues/1585"
-issue_closed_at = 1794101006
+issue_closed_at = 1795966377
 rev = 4
 
 [task.repro]
@@ -91271,7 +91271,7 @@ updated_at = 1795237969
 weight = 0.0
 issue_number = 1894
 issue_url = "https://github.com/yukineko/claude-harnesses/issues/1894"
-issue_closed_at = 1795237973
+issue_closed_at = 1795966377
 rev = 1
 
 [task.repro]
@@ -91333,7 +91333,7 @@ updated_at = 1795237981
 weight = 0.0
 issue_number = 1897
 issue_url = "https://github.com/yukineko/claude-harnesses/issues/1897"
-issue_closed_at = 1795237985
+issue_closed_at = 1795966377
 rev = 1
 
 [task.repro]
@@ -91394,7 +91394,7 @@ updated_at = 1795237988
 weight = 0.0
 issue_number = 1898
 issue_url = "https://github.com/yukineko/claude-harnesses/issues/1898"
-issue_closed_at = 1795237990
+issue_closed_at = 1795966377
 rev = 1
 
 [task.repro]
@@ -91455,7 +91455,7 @@ updated_at = 1795238582
 weight = 0.0
 issue_number = 1927
 issue_url = "https://github.com/yukineko/claude-harnesses/issues/1927"
-issue_closed_at = 1795238584
+issue_closed_at = 1795966377
 rev = 1
 
 [task.repro]
@@ -91520,7 +91520,7 @@ updated_at = 1795238597
 weight = 0.0
 issue_number = 1928
 issue_url = "https://github.com/yukineko/claude-harnesses/issues/1928"
-issue_closed_at = 1795238599
+issue_closed_at = 1795966377
 rev = 1
 
 [task.repro]
@@ -92340,7 +92340,7 @@ updated_at = 1795265969
 weight = 0.0
 issue_number = 1908
 issue_url = "https://github.com/yukineko/claude-harnesses/issues/1908"
-issue_closed_at = 1795265972
+issue_closed_at = 1795966377
 rev = 1
 
 [task.repro]
@@ -92406,7 +92406,7 @@ updated_at = 1795265975
 weight = 0.0
 issue_number = 1909
 issue_url = "https://github.com/yukineko/claude-harnesses/issues/1909"
-issue_closed_at = 1795265977
+issue_closed_at = 1795966377
 rev = 1
 
 [task.repro]
@@ -100141,6 +100141,350 @@ test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; fini
 
 [task.closure.red]
 rev = "1c14a9ee8e0fb65df0b8f05f67c175f31ff415b2"
+kind = "not-executed"
+executed = false
+note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"
+
+[[task]]
+id = "a0ca3bd7"
+title = "scripts/test_backlog_audit_b1_0.py test_a_direct_run_reports_a_nonzero_test_count fails on main: direct run of scripts/test_check_launcher_exec_bit.py"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "test-regression",
+    "p2",
+]
+touched_files = []
+status = "done"
+notes = """
+Observed 2026-11-27 by flow eaa077f4 at c02bbba2e+68bd7d93 merge: backlog done's pytest run of scripts/test_backlog_audit_b1_0.py reported 'FAILED ...::Backlog06a9d33fDirectInvocationRunsTests::test_a_direct_run_reports_a_nonzero_test_count' (2 failed, 6 passed, 3 skipped; the other failure was fixed by 68bd7d93). The test runs 'python3 scripts/test_check_launcher_exec_bit.py' and asserts rc 0 and 'Ran N tests' N>0. Cause not yet observed (flow driver session cannot run python directly).
+flow eaa077f4 2026-11-27: diagnosed, skipped for ruling. Root: scripts/test_check_launcher_exec_bit.py::RealRepoState::test_the_scope_finds_every_plugin_that_ships_a_binary (1 failed, 22 passed) — checker finds crates/flow/bin/flow-watch (a python3 script launcher, 9b804c4a4) but _declared_launchers derives expected only from Cargo [[bin]] targets. Checker including it is correct (exec bit matters for scripts too). Fix = re-anchor the test's independent source to also declare non-cargo launchers (e.g. a plugin.json/hooks reference or an explicit list) — re-anchoring an unhedged assertEqual needs a user ruling."""
+created_at = 1795785226
+updated_at = 1795966094
+weight = 0.0
+issue_number = 1993
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/1993"
+issue_closed_at = 1795966096
+rev = 2
+
+[task.repro]
+outcome = "reproduced"
+cmd = "python3 -m pytest scripts/test_backlog_audit_b1_0.py::Backlog06a9d33fDirectInvocationRunsTests::test_a_direct_run_reports_a_nonzero_test_count"
+rev = "a43860e061fdfed1aba2c8f0ec828a962396ecac"
+observed_at = 1795785226
+detail = """
+exit 1: sts in 0.999s
+E       
+E       FAILED (failures=1)
+
+scripts/test_backlog_audit_b1_0.py:142: AssertionError
+=========================== short test summary info ============================
+FAILED scripts/test_backlog_audit_b1_0.py::Backlog06a9d33fDirectInvocationRunsTests::test_a_direct_run_reports_a_nonzero_test_count
+============================== 1 failed in 1.14s ==============================="""
+
+[task.closure]
+reason = "fixed"
+
+[task.closure.green]
+runner = "pytest"
+cmd = "python3 -m pytest scripts/test_backlog_audit_b1_0.py::Backlog06a9d33fDirectInvocationRunsTests::test_a_direct_run_reports_a_nonzero_test_count"
+exit = 0
+passed = 1
+rev = "6207d4a9ec9ac23d3a9007398f6b2e8dca0d9062"
+observed_at = 1795966092
+output_digest = "sha256:707431ddb210dc20fd1f7bfbef37304635ec5e3e72056882152086a6fbae4cb4"
+excerpt = """
+============================= test session starts ==============================
+platform darwin -- Python 3.12.11, pytest-9.1.1, pluggy-1.6.0
+rootdir: /Users/yuki/src/.harness-worktrees/session-7fbf6f44
+plugins: anyio-4.9.0, langsmith-0.4.8
+collected 1 item
+
+scripts/test_backlog_audit_b1_0.py .                                     [100%]
+
+============================== 1 passed in 0.97s ===============================
+"""
+
+[task.closure.red]
+rev = "19b0fbb7767a58907f4fa6c5c254393a35a4cefd"
+kind = "not-executed"
+executed = false
+note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"
+
+[[task]]
+id = "2e03e8c3"
+title = "condukt testscope: rerun key ignores CARGO_TARGET_DIR, so a run contaminated by a shared target dir blocks an isolated rerun on the same tree"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "condukt",
+    "testscope",
+    "p2",
+]
+touched_files = []
+status = "done"
+notes = """
+Observed 2026-11-22 (measured at main 6297db165), flow batch #10, run run-20261121-220650-69750 task t2. (1) In a condukt task worktree at tree 66dd15dc8, tdd green --task t2 --cmd "cargo test -p blastguard --test backlog_20261121_quoted_heredoc_body_gt_fp -- --include-ignored" ran with the SHARED CARGO_TARGET_DIR=/Users/yuki/src/harness/target; another worktree was building blastguard into the same dir, likely overwriting the binary the test runs via CARGO_BIN_EXE_blastguard; the run failed with the pre-fix verdict. (2) Same tree in a scratch checkout with isolated CARGO_TARGET_DIR passed 4/4. (3) Rerun in the task worktree with isolated CARGO_TARGET_DIR (user-authorised once) was refused by the PreToolUse testscope hook, verbatim: rerun refused: tdd green --cmd cargo test -p blastguard --test backlog_20261121_quoted_heredoc_body_gt_fp -- --include-ignored already ran on this exact tree (66dd15dc8bfb64e8a54eba54ec8a77bb1e7f73ad:1dcbe1ce95dcba8e at /Users/yuki/.condukt/worktrees/run-20261121-220650-69750-t2); running the same test twice is forbidden (user ruling 2026-11-07). Change the code first, or move on. Key in crates/condukt/src/testscope/rerun.rs is tree+command, no execution environment. UNDETERMINED between: (a) defect: key should include build-output location (CARGO_TARGET_DIR); (b) intended: 2026-11-07 ruling forbids any rerun on same tree. Tell apart: ask the user whether the ruling covers a rerun differing only by CARGO_TARGET_DIR; yes -> close won't-do, no -> fix key. 2026-11-22 この手動 invalidate を 1 回行った（ユーザー裁定）: main appended `invalidate\ttoolu_01XTMV7gX3caghPoao8Z9Q4Y` to ~/.condukt/testscope/ledger.v2.tsv (line 2849). The isolated rerun was STILL refused with the identical deny text above (not ask); the legacy ~/.condukt/testscope/ledger.tsv still holds the same tree+command row (line 3013), which the invalidate does not cover.
+flow eaa077f4 2026-11-27: skipped — judgment Ask: needs user ruling whether the 2026-11-07 no-rerun ruling covers a rerun differing only by CARGO_TARGET_DIR (yes → won't-do, no → fix key)"""
+created_at = 1795278689
+updated_at = 1795966129
+weight = 0.0
+issue_number = 1967
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/1967"
+issue_closed_at = 1795966132
+rev = 2
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p condukt --test backlog_20261122_testscope_rerun_key_ignores_target_dir -- --ignored"
+rev = "f005ab26ba4f78f3e8d837a5386f072637200767"
+observed_at = 1795278689
+detail = """
+exit 101: ss-worktrees/session-62e92d16/crates/condukt)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 15.24s
+     Running tests/backlog_20261122_testscope_rerun_key_ignores_target_dir.rs (target/debug/deps/backlog_20261122_testscope_rerun_key_ignores_target_dir-171570d11706b89c)
+error: test failed, to rerun pass `-p condukt --test backlog_20261122_testscope_rerun_key_ignores_target_dir`"""
+
+[task.closure]
+reason = "fixed"
+
+[task.closure.green]
+runner = "cargo-test"
+cmd = "cargo test -p condukt --test backlog_20261122_testscope_rerun_key_ignores_target_dir"
+exit = 0
+passed = 2
+rev = "6207d4a9ec9ac23d3a9007398f6b2e8dca0d9062"
+observed_at = 1795966097
+output_digest = "sha256:43fcad837d749eb258e41940cebe8c3a6893582299ba4fc89388cfa11118a154"
+excerpt = """
+
+running 2 tests
+test control_same_target_dir_rerun_is_denied ... ok
+test different_target_dir_is_not_a_rerun ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.03s
+
+   Compiling harness-core v0.2.128 (/Users/yuki/src/.harness-worktrees/session-7fbf6f44/crates/harness-core)
+   Compiling getrandom v0.3.4
+   Compiling ppv-lite86 v0.2.21
+   Compiling unarray v0.1.4
+   Compiling shlex v1.3.0
+   Compiling rand_core v0.9.5
+   Compiling rand_chacha v0.9.0
+   Compiling rand_xorshift v0.4.0
+   Compiling rand v0.9.4
+   Compiling proptest v1.11.0
+   Compiling overwatch v0.2.134 (/Users/yuki/src/.harness-worktrees/session-7fbf6f44/crates/overwatch)
+   Compiling schemaguard v0.1.28 (/Users/yuki/src/.harness-worktrees/session-7fbf6f44/crates/schemaguard)
+   Compiling blastguard v0.2.1080 (/Users/yuki/src/.harness-worktrees/session-7fbf6f44/crates/blastguard)
+warning: function `strip_redirect_words` is never used
+  --> crates/blastguard/src/detect/redirect/words.rs:41:4
+   |
+41 | fn strip_redirect_words<'a>(rest: &[&'a str]) -> Vec<&'a str> {
+   |    ^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+   Compiling riskgrade v0.1.2 (/Users/yuki/src/.harness-worktrees/session-7fbf6f44/crates/riskgrade)
+warning: `blastguard` (lib) generated 1 warning
+   Compiling condukt v0.7.506 (/Users/yuki/src/.harness-worktrees/session-7fbf6f44/crates/condukt)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 30.64s
+     Running tests/backlog_20261122_testscope_rerun_key_ignores_target_dir.rs (target/debug/deps/backlog_20261122_testscope_rerun_key_ignores_target_dir-1c1d9034f345801f)
+"""
+
+[task.closure.red]
+rev = "19b0fbb7767a58907f4fa6c5c254393a35a4cefd"
+kind = "not-executed"
+executed = false
+note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"
+
+[[task]]
+id = "49ec9e90"
+title = "donegate: parent Stop judges the hook cwd's checks even when the session wrote nothing there (needs ruling: skip when wrote_in_cwd Known(false)?)"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = ["p1"]
+touched_files = []
+status = "done"
+notes = "needs user ruling (unchanged since 2026-11-27 earlier skip): skip parent Stop checks when wrote_in_cwd is Known(false)? judgment Ask -> skipped by flow"
+created_at = 1795780106
+updated_at = 1795966212
+weight = 0.0
+issue_number = 1990
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/1990"
+issue_closed_at = 1795966214
+rev = 2
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p donegate --test backlog_20261117_subagent_cd_relative_root -- --ignored parent_stop"
+rev = "470ef0d24f536a6299883cb66f561796bc8e5b62"
+observed_at = 1795780106
+detail = """
+exit 101: v0.1.103 (/Users/yuki/src/.harness-worktrees/attr-39772e9f-eaa077f4/crates/donegate)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 2.09s
+     Running tests/backlog_20261117_subagent_cd_relative_root.rs (target/debug/deps/backlog_20261117_subagent_cd_relative_root-6d935cde80d05582)
+error: test failed, to rerun pass `-p donegate --test backlog_20261117_subagent_cd_relative_root`"""
+
+[task.closure]
+reason = "fixed"
+
+[task.closure.green]
+runner = "cargo-test"
+cmd = "cargo test -p donegate --test backlog_20261117_subagent_cd_relative_root"
+exit = 0
+passed = 4
+rev = "6133f028af0c55b940ea53c690d3aa30b9c783f8"
+observed_at = 1795966201
+output_digest = "sha256:47f520eca626838fddc8037822d74bcd539a471ff4bebf761de47744dbc3d2fd"
+excerpt = """
+
+running 4 tests
+test subagent_stop_does_not_judge_parent_root_for_a_cd_relative_write_in_its_worktree ... ok
+test parent_stop_does_not_judge_parent_root_for_a_subagents_cd_relative_write_elsewhere ... ok
+test control_parent_stop_with_own_write_in_cwd_is_judged ... ok
+test control_subagent_stop_with_cwd_in_the_worktree_judges_the_worktree ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.13s
+
+   Compiling memchr v2.8.2
+   Compiling syn v2.0.118
+   Compiling num-traits v0.2.19
+   Compiling once_cell v1.21.4
+   Compiling tempfile v3.27.0
+   Compiling aho-corasick v1.1.4
+   Compiling serde_json v1.0.150
+   Compiling bstr v1.12.2
+   Compiling regex-automata v0.4.14
+   Compiling chrono v0.4.45
+   Compiling serde_derive v1.0.228
+   Compiling clap_derive v4.6.1
+   Compiling regex v1.12.4
+   Compiling globset v0.4.18
+   Compiling clap v4.6.1
+   Compiling serde v1.0.228
+   Compiling serde_spanned v0.6.9
+   Compiling toml_datetime v0.6.11
+   Compiling trybuild v1.0.118
+   Compiling toml_edit v0.22.27
+   Compiling toml v0.8.23
+   Compiling harness-core v0.2.128 (/Users/yuki/src/.harness-worktrees/session-7fbf6f44/crates/harness-core)
+   Compiling overwatch v0.2.134 (/Users/yuki/src/.harness-worktrees/session-7fbf6f44/crates/overwatch)
+   Compiling donegate v0.1.119 (/Users/yuki/src/.harness-worktrees/session-7fbf6f44/crates/donegate)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 9.08s
+     Running tests/backlog_20261117_subagent_cd_relative_root.rs (target/debug/deps/backlog_20261117_subagent_cd_relative_root-78f2b0fe8ac47b89)
+"""
+
+[task.closure.red]
+rev = "19b0fbb7767a58907f4fa6c5c254393a35a4cefd"
+kind = "not-executed"
+executed = false
+note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"
+
+[[task]]
+id = "1564a3fc"
+title = "rollout: scripts/tests/canary-gate-eval-failclosed.sh fails - explicit override does not proceed to completion (exit 1, expected 0)"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "rollout",
+    "canary",
+    "p1",
+]
+touched_files = []
+status = "done"
+notes = """
+Observed 2026-11-20/21 by the coordinator (session 62e92d16) during run-20261120-171414-35880 / d4a135ba: bash scripts/tests/canary-gate-eval-failclosed.sh rc=1 'FAIL: expected exit 0 (explicit override proceeds to completion), got 1' at base 039500893 and identically at tip 73c0f1578. Pre-existing. Readings: (a) fixture drift; (b) real regression: the explicit canary override no longer proceeds. Not investigated.
+needs ruling: fake deployed state in Part 2 fixture vs change expectation to exit 1 (RED confirmed on main 2026-11-21)"""
+created_at = 1795193442
+updated_at = 1795966276
+weight = 0.0
+issue_number = 1905
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/1905"
+issue_closed_at = 1795966279
+rev = 2
+
+[task.repro]
+outcome = "reproduced"
+cmd = "bash scripts/tests/canary-gate-eval-failclosed.sh"
+rev = "9f289f8fd3355aad87e32fa8211dd07c81b73d75"
+observed_at = 1795193442
+detail = """
+exit 1:  settings file)
+    OK: every @yukineko plugin key on this machine maps to a crate under crates/ (3 registry entr(y/ies) inspected)
+    
+    rollout: FAILED — drift remains for the targeted plugin(s) after this run
+             (see above). They are NOT current, so this script will not report success.
+    RC=1
+(exit code: 1)
+FAIL: expected exit 0 (explicit override proceeds to completion), got 1"""
+
+[task.closure]
+reason = "fixed"
+
+[task.closure.green]
+runner = "script"
+cmd = "bash scripts/tests/canary-gate-eval-failclosed.sh"
+exit = 0
+passed = 14
+rev = "c0da54a70731a5d585ccacfbfb4ef968837687fc"
+observed_at = 1795966272
+output_digest = "sha256:17f5d5317b502c2365c2a7008669ec320c71e7355cc9f95765c701711c3eb1a6"
+excerpt = """
+.RATCoZ/cache/yukineko/blastguard/0.2.1080'
+      registry updated backlog@yukineko: version '0.0.2-prior' -> '0.3.170' | installPath '/var/folders/0z/hjt9zjn12xs02k588nyw5txm0000gp/T//canary-gate-eval.RATCoZ/cache/yukineko/backlog/0.0.2-prior' -> '/var/folders/0z/hjt9zjn12xs02k588nyw5txm0000gp/T//canary-gate-eval.RATCoZ/cache/yukineko/backlog/0.3.170'
+      registry backup: /var/folders/0z/hjt9zjn12xs02k588nyw5txm0000gp/T//canary-gate-eval.RATCoZ/installed_plugins.json.bak-1795966276
+      version history: /var/folders/0z/hjt9zjn12xs02k588nyw5txm0000gp/T/canary-gate-eval.RATCoZ/cache/yukineko/blastguard/.version-history.jsonl: '0.0.1-prior' -> '0.2.1080' at 1795966277
+      version history: /var/folders/0z/hjt9zjn12xs02k588nyw5txm0000gp/T/canary-gate-eval.RATCoZ/cache/yukineko/backlog/.version-history.jsonl: '0.0.2-prior' -> '0.3.170' at 1795966277
+      registry patched: /var/folders/0z/hjt9zjn12xs02k588nyw5txm0000gp/T//canary-gate-eval.RATCoZ/installed_plugins.json
+      health-gate: checking violation rate (threshold=0)...
+      
+      health-gate: ROLLBACK — raw-spike or systemic recurrence detected; rolling back stage 0 and halting
+      rollback plan for stage 0:
+        {
+          "stage_index": 0,
+          "targets": [
+            {
+              "name": "blastguard",
+              "prior_version": "0.0.1-prior",
+              "canary_version": "0.2.1080",
+              "restore_install_path": "/var/folders/0z/hjt9zjn12xs02k588nyw5txm0000gp/T//canary-gate-eval.RATCoZ/cache/yukineko/blastguard/0.0.1-prior",
+              "canary_install_path": "/var/folders/0z/hjt9zjn12xs02k588nyw5txm0000gp/T//canary-gate-eval.RATCoZ/cache/yukineko/blastguard/0.2.1080",
+              "is_new": false
+            },
+            {
+              "name": "backlog",
+              "prior_version": "0.0.2-prior",
+              "canary_version": "0.3.170",
+              "restore_install_path": "/var/folders/0z/hjt9zjn12xs02k588nyw5txm0000gp/T//canary-gate-eval.RATCoZ/cache/yukineko/backlog/0.0.2-prior",
+              "canary_install_path": "/var/folders/0z/hjt9zjn12xs02k588nyw5txm0000gp/T//canary-gate-eval.RATCoZ/cache/yukineko/backlog/0.3.170",
+              "is_new": false
+            }
+          ]
+        }
+        registry updated blastguard@yukineko: version '0.2.1080' -> '0.0.1-prior' | installPath '/var/folders/0z/hjt9zjn12xs02k588nyw5txm0000gp/T//canary-gate-eval.RATCoZ/cache/yukineko/blastguard/0.2.1080' -> '/var/folders/0z/hjt9zjn12xs02k588nyw5txm0000gp/T//canary-gate-eval.RATCoZ/cache/yukineko/blastguard/0.0.1-prior'
+        registry updated backlog@yukineko: version '0.3.170' -> '0.0.2-prior' | installPath '/var/folders/0z/hjt9zjn12xs02k588nyw5txm0000gp/T//canary-gate-eval.RATCoZ/cache/yukineko/backlog/0.3.170' -> '/var/folders/0z/hjt9zjn12xs02k588nyw5txm0000gp/T//canary-gate-eval.RATCoZ/cache/yukineko/backlog/0.0.2-prior'
+        registry backup: /var/folders/0z/hjt9zjn12xs02k588nyw5txm0000gp/T//canary-gate-eval.RATCoZ/installed_plugins.json.bak-1795966276-1
+        version history: /var/folders/0z/hjt9zjn12xs02k588nyw5txm0000gp/T/canary-gate-eval.RATCoZ/cache/yukineko/blastguard/.version-history.jsonl: '0.2.1080' -> '0.0.1-prior' at 1795966277
+        version history: /var/folders/0z/hjt9zjn12xs02k588nyw5txm0000gp/T/canary-gate-eval.RATCoZ/cache/yukineko/backlog/.version-history.jsonl: '0.3.170' -> '0.0.2-prior' at 1795966277
+        registry patched: /var/folders/0z/hjt9zjn12xs02k588nyw5txm0000gp/T//canary-gate-eval.RATCoZ/installed_plugins.json
+    canary: HALTED at stage 0 after auto-rollback.
+    RC=4
+(exit code: 4)
+  ok: rc=3 verdict exited 4 (rollback + halt) via the refactored helper
+  ok: reported ROLLBACK
+  ok: stage-0 rolled back to prior on rc=3
+  ok: violation-rollback event recorded (emit_record=1 honored)
+
+PASS: an un-evaluable canary gate fails CLOSED (rollback + halt, exit 5) by
+      default, records no false rollback event, and only PROCEEDs under the
+      explicit ROLLOUT_GATE_EVAL_FAILSOFT=1 acknowledgement; a real rc=3
+      verdict still rolls back + halts (exit 4) and records its event.
+14 passed
+"""
+
+[task.closure.red]
+rev = "19b0fbb7767a58907f4fa6c5c254393a35a4cefd"
 kind = "not-executed"
 executed = false
 note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"

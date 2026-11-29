@@ -33,44 +33,6 @@ exit 101: guard v0.2.816 (/Users/yuki/src/.harness-worktrees/sink-file-20261120/
 error: test failed, to rerun pass `-p blastguard --test backlog_20261120_e1bb5f7e_adversarial_r2`"""
 
 [[task]]
-id = "1564a3fc"
-title = "rollout: scripts/tests/canary-gate-eval-failclosed.sh fails - explicit override does not proceed to completion (exit 1, expected 0)"
-project = "/Users/yuki/src/harness"
-project_unresolved = false
-tags = [
-    "rollout",
-    "canary",
-    "p1",
-]
-touched_files = []
-status = "failed"
-notes = """
-Observed 2026-11-20/21 by the coordinator (session 62e92d16) during run-20261120-171414-35880 / d4a135ba: bash scripts/tests/canary-gate-eval-failclosed.sh rc=1 'FAIL: expected exit 0 (explicit override proceeds to completion), got 1' at base 039500893 and identically at tip 73c0f1578. Pre-existing. Readings: (a) fixture drift; (b) real regression: the explicit canary override no longer proceeds. Not investigated.
-needs ruling: fake deployed state in Part 2 fixture vs change expectation to exit 1 (RED confirmed on main 2026-11-21)"""
-created_at = 1795193442
-updated_at = 1795264295
-defer_until = 1795437095
-weight = 0.0
-issue_number = 1905
-issue_url = "https://github.com/yukineko/claude-harnesses/issues/1905"
-rev = 1
-
-[task.repro]
-outcome = "reproduced"
-cmd = "bash scripts/tests/canary-gate-eval-failclosed.sh"
-rev = "9f289f8fd3355aad87e32fa8211dd07c81b73d75"
-observed_at = 1795193442
-detail = """
-exit 1:  settings file)
-    OK: every @yukineko plugin key on this machine maps to a crate under crates/ (3 registry entr(y/ies) inspected)
-    
-    rollout: FAILED — drift remains for the targeted plugin(s) after this run
-             (see above). They are NOT current, so this script will not report success.
-    RC=1
-(exit code: 1)
-FAIL: expected exit 0 (explicit override proceeds to completion), got 1"""
-
-[[task]]
 id = "2679fb11"
 title = 'blastguard: inline_eval_mirror_closure has 3 failing tests on main (python3 -ic "print(1)" is Ask, expected Allow)'
 project = "/Users/yuki/src/harness"
@@ -105,40 +67,6 @@ exit 101: d out; finished in 0.05s
     Finished `test` profile [unoptimized + debuginfo] target(s) in 1.73s
      Running tests/inline_eval_mirror_closure.rs (target/debug/deps/inline_eval_mirror_closure-a90cc072d1285a1b)
 error: test failed, to rerun pass `-p blastguard --test inline_eval_mirror_closure`"""
-
-[[task]]
-id = "2e03e8c3"
-title = "condukt testscope: rerun key ignores CARGO_TARGET_DIR, so a run contaminated by a shared target dir blocks an isolated rerun on the same tree"
-project = "/Users/yuki/src/harness"
-project_unresolved = false
-tags = [
-    "condukt",
-    "testscope",
-    "p2",
-]
-touched_files = []
-status = "failed"
-notes = """
-Observed 2026-11-22 (measured at main 6297db165), flow batch #10, run run-20261121-220650-69750 task t2. (1) In a condukt task worktree at tree 66dd15dc8, tdd green --task t2 --cmd "cargo test -p blastguard --test backlog_20261121_quoted_heredoc_body_gt_fp -- --include-ignored" ran with the SHARED CARGO_TARGET_DIR=/Users/yuki/src/harness/target; another worktree was building blastguard into the same dir, likely overwriting the binary the test runs via CARGO_BIN_EXE_blastguard; the run failed with the pre-fix verdict. (2) Same tree in a scratch checkout with isolated CARGO_TARGET_DIR passed 4/4. (3) Rerun in the task worktree with isolated CARGO_TARGET_DIR (user-authorised once) was refused by the PreToolUse testscope hook, verbatim: rerun refused: tdd green --cmd cargo test -p blastguard --test backlog_20261121_quoted_heredoc_body_gt_fp -- --include-ignored already ran on this exact tree (66dd15dc8bfb64e8a54eba54ec8a77bb1e7f73ad:1dcbe1ce95dcba8e at /Users/yuki/.condukt/worktrees/run-20261121-220650-69750-t2); running the same test twice is forbidden (user ruling 2026-11-07). Change the code first, or move on. Key in crates/condukt/src/testscope/rerun.rs is tree+command, no execution environment. UNDETERMINED between: (a) defect: key should include build-output location (CARGO_TARGET_DIR); (b) intended: 2026-11-07 ruling forbids any rerun on same tree. Tell apart: ask the user whether the ruling covers a rerun differing only by CARGO_TARGET_DIR; yes -> close won't-do, no -> fix key. 2026-11-22 この手動 invalidate を 1 回行った（ユーザー裁定）: main appended `invalidate\ttoolu_01XTMV7gX3caghPoao8Z9Q4Y` to ~/.condukt/testscope/ledger.v2.tsv (line 2849). The isolated rerun was STILL refused with the identical deny text above (not ask); the legacy ~/.condukt/testscope/ledger.tsv still holds the same tree+command row (line 3013), which the invalidate does not cover.
-flow eaa077f4 2026-11-27: skipped — judgment Ask: needs user ruling whether the 2026-11-07 no-rerun ruling covers a rerun differing only by CARGO_TARGET_DIR (yes → won't-do, no → fix key)"""
-created_at = 1795278689
-updated_at = 1795785688
-defer_until = 1795958488
-weight = 0.0
-issue_number = 1967
-issue_url = "https://github.com/yukineko/claude-harnesses/issues/1967"
-rev = 1
-
-[task.repro]
-outcome = "reproduced"
-cmd = "cargo test -p condukt --test backlog_20261122_testscope_rerun_key_ignores_target_dir -- --ignored"
-rev = "f005ab26ba4f78f3e8d837a5386f072637200767"
-observed_at = 1795278689
-detail = """
-exit 101: ss-worktrees/session-62e92d16/crates/condukt)
-    Finished `test` profile [unoptimized + debuginfo] target(s) in 15.24s
-     Running tests/backlog_20261122_testscope_rerun_key_ignores_target_dir.rs (target/debug/deps/backlog_20261122_testscope_rerun_key_ignores_target_dir-171570d11706b89c)
-error: test failed, to rerun pass `-p condukt --test backlog_20261122_testscope_rerun_key_ignores_target_dir`"""
 
 [[task]]
 id = "dd9d3e31"
@@ -281,71 +209,6 @@ exit 101: out; finished in 1.00s
     Finished `test` profile [unoptimized + debuginfo] target(s) in 5.81s
      Running tests/subagent_heredoc_fp_20261108.rs (target/debug/deps/subagent_heredoc_fp_20261108-d8fe7fa4b6090c55)
 error: test failed, to rerun pass `-p blastguard --test subagent_heredoc_fp_20261108`"""
-
-[[task]]
-id = "49ec9e90"
-title = "donegate: parent Stop judges the hook cwd's checks even when the session wrote nothing there (needs ruling: skip when wrote_in_cwd Known(false)?)"
-project = "/Users/yuki/src/harness"
-project_unresolved = false
-tags = ["p1"]
-touched_files = []
-status = "failed"
-notes = "needs user ruling (unchanged since 2026-11-27 earlier skip): skip parent Stop checks when wrote_in_cwd is Known(false)? judgment Ask -> skipped by flow"
-created_at = 1795780106
-updated_at = 1795788136
-defer_until = 1795960936
-weight = 0.0
-issue_number = 1990
-issue_url = "https://github.com/yukineko/claude-harnesses/issues/1990"
-rev = 1
-
-[task.repro]
-outcome = "reproduced"
-cmd = "cargo test -p donegate --test backlog_20261117_subagent_cd_relative_root -- --ignored parent_stop"
-rev = "470ef0d24f536a6299883cb66f561796bc8e5b62"
-observed_at = 1795780106
-detail = """
-exit 101: v0.1.103 (/Users/yuki/src/.harness-worktrees/attr-39772e9f-eaa077f4/crates/donegate)
-    Finished `test` profile [unoptimized + debuginfo] target(s) in 2.09s
-     Running tests/backlog_20261117_subagent_cd_relative_root.rs (target/debug/deps/backlog_20261117_subagent_cd_relative_root-6d935cde80d05582)
-error: test failed, to rerun pass `-p donegate --test backlog_20261117_subagent_cd_relative_root`"""
-
-[[task]]
-id = "a0ca3bd7"
-title = "scripts/test_backlog_audit_b1_0.py test_a_direct_run_reports_a_nonzero_test_count fails on main: direct run of scripts/test_check_launcher_exec_bit.py"
-project = "/Users/yuki/src/harness"
-project_unresolved = false
-tags = [
-    "test-regression",
-    "p2",
-]
-touched_files = []
-status = "failed"
-notes = """
-Observed 2026-11-27 by flow eaa077f4 at c02bbba2e+68bd7d93 merge: backlog done's pytest run of scripts/test_backlog_audit_b1_0.py reported 'FAILED ...::Backlog06a9d33fDirectInvocationRunsTests::test_a_direct_run_reports_a_nonzero_test_count' (2 failed, 6 passed, 3 skipped; the other failure was fixed by 68bd7d93). The test runs 'python3 scripts/test_check_launcher_exec_bit.py' and asserts rc 0 and 'Ran N tests' N>0. Cause not yet observed (flow driver session cannot run python directly).
-flow eaa077f4 2026-11-27: diagnosed, skipped for ruling. Root: scripts/test_check_launcher_exec_bit.py::RealRepoState::test_the_scope_finds_every_plugin_that_ships_a_binary (1 failed, 22 passed) — checker finds crates/flow/bin/flow-watch (a python3 script launcher, 9b804c4a4) but _declared_launchers derives expected only from Cargo [[bin]] targets. Checker including it is correct (exec bit matters for scripts too). Fix = re-anchor the test's independent source to also declare non-cargo launchers (e.g. a plugin.json/hooks reference or an explicit list) — re-anchoring an unhedged assertEqual needs a user ruling."""
-created_at = 1795785226
-updated_at = 1795787002
-defer_until = 1795959802
-weight = 0.0
-issue_number = 1993
-issue_url = "https://github.com/yukineko/claude-harnesses/issues/1993"
-rev = 1
-
-[task.repro]
-outcome = "reproduced"
-cmd = "python3 -m pytest scripts/test_backlog_audit_b1_0.py::Backlog06a9d33fDirectInvocationRunsTests::test_a_direct_run_reports_a_nonzero_test_count"
-rev = "a43860e061fdfed1aba2c8f0ec828a962396ecac"
-observed_at = 1795785226
-detail = """
-exit 1: sts in 0.999s
-E       
-E       FAILED (failures=1)
-
-scripts/test_backlog_audit_b1_0.py:142: AssertionError
-=========================== short test summary info ============================
-FAILED scripts/test_backlog_audit_b1_0.py::Backlog06a9d33fDirectInvocationRunsTests::test_a_direct_run_reports_a_nonzero_test_count
-============================== 1 failed in 1.14s ==============================="""
 
 [[task]]
 id = "2dc3f5cf"

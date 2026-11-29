@@ -653,6 +653,8 @@ notes = "2026-11-30 (main 70ae4e1c8 + session commits). Stop hook said verbatim:
 created_at = 1795971982
 updated_at = 1795971982
 weight = 0.0
+issue_number = 2036
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2036"
 rev = 0
 
 [task.repro]

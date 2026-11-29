@@ -1203,12 +1203,7 @@ fn round6_rows() -> Vec<Row> {
             "rm",
             vec![i(&[K("a")]).cwd(NotKnown)],
         ),
-        row(
-            "s03_indirect_call_via_var",
-            "g(){ cd /tmp/x && rm a; }; h=g; eval 'cd(){ :; }'; $h",
-            "rm",
-            vec![i(&[K("a")]).cwd(NotKnown)],
-        ),
+        // s03 (`$h` indirect call) is a separate test below: Err is an accepted result.
         // controls (same lines as r05 / r06; names differ so the unique-name guard holds)
         row(
             "s04_control_r05_fn_body_cd_no_shadow",
@@ -1228,6 +1223,29 @@ fn round6_rows() -> Vec<Row> {
 #[test]
 fn round6_indirect_call_taint_rows() {
     run(round6_rows());
+}
+
+/// s03 (leader ruling 2026-11-29): `g(){ cd /tmp/x && rm a; }; h=g; eval 'cd(){ :; }'; $h`.
+/// Accepted: `Err` (fail-closed; callers resolve it to the restrictive side), OR Ok where
+/// every `rm a` instance's cwd is not Known. NOTE: the Err observed today comes from the
+/// arithmetic path (`h=g` treated as a possible integer-attribute value: "arithmetic on a
+/// value not determined by the text"), NOT from the shadow taint reaching the body.
+#[test]
+fn s03_indirect_call_via_var_err_or_cwd_not_known() {
+    let src = "g(){ cd /tmp/x && rm a; }; h=g; eval 'cd(){ :; }'; $h";
+    match expand_command(src, &env_of(E::Full)) {
+        Err(_) => {}
+        Ok(cmds) => {
+            for c in &cmds {
+                let is_rm = matches!(c.argv.first(), Some(WordVal::Known(n)) if n == "rm");
+                assert!(
+                    !is_rm || !matches!(c.cwd, WordVal::Known(_)),
+                    "{src:?}: rm cwd must not be Known, got {:?}",
+                    c.cwd
+                );
+            }
+        }
+    }
 }
 
 /// r03 FO-9: `(export(){ :; })` shadows only inside the subshell, so the later `export` in

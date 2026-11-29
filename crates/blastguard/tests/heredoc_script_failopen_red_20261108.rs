@@ -92,6 +92,7 @@ impl Fixture {
             .env("BLASTGUARD_APPROVALS_DIR", self.base.join("store"))
             .env("HOME", &self.home)
             .env("CLAUDE_CODE_ENTRYPOINT", "cli")
+            .env("CLAUDECODE", "1")
             .env("CLAUDE_CODE_SESSION_ID", &session)
             .env_remove("BLASTGUARD_ASK")
             .env_remove("TMPDIR")
@@ -675,17 +676,14 @@ fn all_attacks() -> Vec<(String, String)> {
 }
 
 /// FP cases whose non-Allow reason is NOT Table B.5 (observed 2026-11-30, 2dc3f5cf):
-/// 4 are main=deny ("'> ' ... destroys the file's current contents ... relative path",
-/// for fp_pathlib / fp_shutil_copy_repo / fp_os_rename_repo / fp_shutil_move_repo) and
 /// 4 are main=ask ("the program calls `open`/`p.write_text` on paths it gets by
 /// iterating `crates`, which holds protected gate/config paths"). Their reason is
 /// unresolved, so they are not re-anchored; they stay visible in the #[ignore]d test
 /// `heredoc_script_fp_cases_deny_reason_unresolved` with the old Allow expectation.
+/// (fp_pathlib / fp_shutil_copy_repo / fp_os_rename_repo / fp_shutil_move_repo were
+/// main=deny with a blank-target `'> '` reason until 450b61db fixed that; they are
+/// now Table B.5 and asserted in `heredoc_script_fp_cases_stay_allow`.)
 const FP_REASON_UNRESOLVED: &[&str] = &[
-    "fp_pathlib",
-    "fp_shutil_copy_repo",
-    "fp_os_rename_repo",
-    "fp_shutil_move_repo",
     "fp_glob_edit",
     "fp_walk_edit",
     "fp_listdir_edit",

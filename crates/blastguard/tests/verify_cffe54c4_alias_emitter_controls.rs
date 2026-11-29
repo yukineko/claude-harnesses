@@ -100,8 +100,19 @@ fn a_plain_procsub_echo_is_allow() {
 }
 
 #[test]
-fn a_unrelated_alias_then_procsub_is_allow() {
-    expect_allow("alias ll='ls -l'; bash <(echo hi)", "a-ll");
+fn a_unrelated_alias_then_procsub_is_deny() {
+    // re-anchored: user ruling 2026-11-30 「コマンド内のalias定義を全Deny」
+    let home = unique_home("a-ll");
+    for subagent in [false, true] {
+        let d = decide("alias ll='ls -l'; bash <(echo hi)", &home, subagent);
+        assert_eq!(d, "deny", "subagent={subagent}");
+    }
+}
+
+#[test]
+fn a_unrelated_command_then_procsub_is_allow_twin_without_alias() {
+    // twin of the re-anchored case above: the same line with `alias` removed
+    expect_allow("ll='ls -l'; bash <(echo hi)", "a-ll-twin");
 }
 
 #[test]

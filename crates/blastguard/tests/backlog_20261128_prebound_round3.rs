@@ -105,11 +105,30 @@ fn measured_function_named_like_builtin_or_quoted_call_is_never_allow() {
 }
 
 #[test]
-fn removed_false_positives_stay_allow() {
+fn alias_definitions_are_deny() {
+    // re-anchored: user ruling 2026-11-30 「コマンド内のalias定義を全Deny」
+    // (was Allow in `removed_false_positives_stay_allow`).
     let mut bad = Vec::new();
     for c in [
         format!("alias ll='ls -l'; P={OK}; {W}"),
         format!("alias ll='ls -l'\nP={OK}; {W}"),
+    ] {
+        let d = scoped(&c);
+        if !matches!(d, Decision::Deny(_)) {
+            bad.push(format!("{d:?} :: {c:?}"));
+        }
+    }
+    assert!(bad.is_empty(), "not deny:\n{}", bad.join("\n"));
+}
+
+#[test]
+fn removed_false_positives_stay_allow() {
+    let mut bad = Vec::new();
+    for c in [
+        // twins of the re-anchored `alias ll=...` cases (see
+        // `alias_definitions_are_deny`): same line, `alias` removed.
+        format!("ll='ls -l'; P={OK}; {W}"),
+        format!("ll='ls -l'\nP={OK}; {W}"),
         format!("trap 'echo bye' EXIT; P={OK}; {W}"),
         format!("trap - EXIT; P={OK}; {W}"),
         format!("PS4='+ '; set -x; P={OK}; {W}"),

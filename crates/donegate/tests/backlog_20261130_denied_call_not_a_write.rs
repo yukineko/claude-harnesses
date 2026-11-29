@@ -69,7 +69,7 @@ fn fixture() -> (tempfile::TempDir, PathBuf) {
 }
 
 #[test]
-#[ignore = "RED(pending-backlog-id): donegate counts a PreToolUse-denied (never executed) subagent Bash call as an undeterminable write"]
+#[ignore = "RED(42e0518b): donegate counts a PreToolUse-denied (never executed) subagent Bash call as an undeterminable write"]
 fn denied_subagent_bash_call_is_not_counted_as_a_write() {
     let (tmp, cwd) = fixture();
     let t = transcript(

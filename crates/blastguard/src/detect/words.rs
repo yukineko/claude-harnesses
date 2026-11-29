@@ -159,10 +159,153 @@ pub(super) fn normalized_command(tok: &str) -> String {
 /// tool's own top level (zsh), `zsh -c`, `sh -c` and any shell whose identity
 /// is not known — the `=` is stripped (the strict side).
 pub(super) fn equals_command_word(tok: &str) -> Option<&str> {
-    if !ZSH_EQUALS_ACTIVE.with(std::cell::Cell::get) {
-        return None;
-    }
+    // No shell-scope distinction (ruling 2026-11-30): the `=` is stripped in
+    // every shell context, `bash -c` included.
     tok.strip_prefix('=').filter(|rest| !rest.is_empty())
+}
+
+/// Judge the tail behind an unknown head (`echo =x`) with `judge`. The tail's
+/// first word is re-judged AS a command word, but behind an unknown head it is
+/// an ARGUMENT: `=WORD` there is outside the user ruling 2026-11-30 (Deny only
+/// at a command word or write/delete target of the real line). So a Deny that
+/// exists only because the tail's leading `=` made it a command word is
+/// re-judged with that `=` stripped (what zsh would run). A destructive
+/// program behind it (`echo =rm -rf x`) is still Deny; later words unchanged.
+pub(super) fn judge_tail_equals_arg(
+    tail: &str,
+    judge: impl Fn(&str) -> super::Decision,
+) -> super::Decision {
+    let verdict = judge(tail);
+    let trimmed = tail.trim_start();
+    let first = trimmed.split_whitespace().next().unwrap_or("");
+    if verdict.is_deny() && equals_command_word(first).is_some() {
+        return judge(&trimmed[1..]);
+    }
+    verdict
+}
+
+/// Marker every Ask produced under the user's 2026-10-14 rulings R1/R2 carries
+/// in its reason (ruling R0): the Ask states its recommended answer is the
+/// negative one.
+pub(super) const RECOMMEND_NO: &str = "Recommended: do not run this.";
+
+/// `d` with [`RECOMMEND_NO`] appended when it is an Ask (and not already
+/// marked); `Allow`/`Deny` are returned unchanged.
+pub(super) fn recommend_against(d: super::Decision) -> super::Decision {
+    match d {
+        super::Decision::Ask(reason) if !reason.contains(RECOMMEND_NO) => {
+            super::Decision::Ask(format!("{reason} {RECOMMEND_NO}"))
+        }
+        other => other,
+    }
+}
+
+/// zsh-only syntax at any position, in every shell context (user ruling
+/// 2026-11-30), read off the parser's own pre-scan ([`super::ast::zsh_only_form`]).
+pub(super) fn zsh_only_deny(cmd: &str) -> Option<super::Decision> {
+    super::ast::zsh_only_form(cmd).map(|form| {
+        super::Decision::deny(format!(
+            "zsh-only syntax ({form}) is denied as a whole: bash and zsh read it differently, so what it names cannot be told from how it is written. Rewrite it with literal paths."
+        ))
+    })
+}
+
+/// One program form denied as a whole (user ruling 2026-11-30 「危険な穴が見つか
+/// りつづけるなら範囲まとめてDeny」). DATA: `name` is the normalised command word,
+/// `split_string` narrows the row to `env`'s `-S` / `--split-string` forms
+/// (bundled `-iS…` and `--split-string=…` included); otherwise any invocation.
+pub(super) struct DeniedForm {
+    name: &'static str,
+    split_string: bool,
+    reason: &'static str,
+}
+
+impl DeniedForm {
+    fn matches(&self, args: &[&str]) -> bool {
+        if !self.split_string {
+            return true;
+        }
+        // Options of the wrapper only: stop at the first non-option word,
+        // beyond it the words belong to the wrapped program.
+        for a in args {
+            if *a == "--" || !a.starts_with('-') || *a == "-" {
+                if is_assignment(a) {
+                    continue;
+                }
+                return false;
+            }
+            if a.starts_with("--split-string") || (!a.starts_with("--") && a[1..].contains('S')) {
+                return true;
+            }
+        }
+        false
+    }
+}
+
+const PRIVILEGE_REASON: &str = "privilege-escalation wrappers (sudo/su/doas) are denied as a whole after repeated stdin-shell fail-opens.";
+
+pub(super) const DENIED_FORMS: &[DeniedForm] = &[
+    DeniedForm { name: "sudo", split_string: false, reason: PRIVILEGE_REASON },
+    DeniedForm { name: "su", split_string: false, reason: PRIVILEGE_REASON },
+    DeniedForm { name: "doas", split_string: false, reason: PRIVILEGE_REASON },
+    DeniedForm {
+        name: "env",
+        split_string: true,
+        reason: "`env -S` / `--split-string` re-splits a string into a program and arguments blastguard cannot read; it is denied as a whole.",
+    },
+];
+
+/// User ruling 2026-11-30 「zshでは危険だがbashでは安全ならすべてDeny」: a word
+/// that starts with `=` (`=git`) is Deny at a command-word position or at a
+/// write/delete target position ([`super::cwd::verb_targets`]), in EVERY shell
+/// context (`bash -c` included — no shell-scope modelling): zsh expands it to
+/// a PATH lookup, so what it names is not what it is spelled as. Pure readers
+/// (`echo =git`, `ls =git`) have no target position and are untouched.
+/// Only a plain `=NAME` counts; `=`, `==`, `=~`, `=(` are not words of this shape.
+pub(super) fn equals_word_deny(tokens: &[&str]) -> Option<super::Decision> {
+    fn is_equals_word(t: &str) -> bool {
+        t.strip_prefix('=').is_some_and(|w| {
+            w.starts_with(|c: char| c.is_ascii_alphanumeric())
+                && w.chars()
+                    .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '+' | '-'))
+        })
+    }
+    let cands = command_candidates(tokens);
+    let hit = |w: &str, what: &str| {
+        Some(super::Decision::deny(format!(
+            "`{w}` is a {what} spelled with a leading `=`: zsh expands `=WORD` to the PATH lookup of WORD, so what it names is not what it is written as. Rewrite it with a literal path."
+        )))
+    };
+    for &i in &cands {
+        if is_equals_word(tokens[i]) {
+            return hit(tokens[i], "command word");
+        }
+    }
+    // User ruling 2026-11-30 (privilege wrappers kept yielding stdin-shell
+    // fail-opens; env -S is a string-splitting launcher): DENIED_FORMS rows,
+    // matched at ANY command position (after pipes, wrappers, `bash -c`).
+    // `command_candidates` lists the words BEHIND a wrapper, not the wrapper
+    // itself (`sudo x` => x), so the leading word is scanned as well.
+    let lead = tokens
+        .iter()
+        .position(|t| !t.is_empty() && !is_assignment(t));
+    for i in lead.into_iter().chain(cands.iter().copied()) {
+        let name = normalized_command(tokens[i]);
+        for row in DENIED_FORMS {
+            if row.name == name && row.matches(&tokens[i + 1..]) {
+                return Some(super::Decision::deny(format!(
+                    "{} Rewrite the command without `{name}`.",
+                    row.reason
+                )));
+            }
+        }
+    }
+    let head_idx = *cands.first()?;
+    let head = normalized_command(tokens[head_idx]);
+    super::cwd::verb_targets(&head, &tokens[head_idx + 1..])
+        .into_iter()
+        .find(|t| is_equals_word(t))
+        .and_then(|t| hit(t, "write/delete target"))
 }
 
 thread_local! {

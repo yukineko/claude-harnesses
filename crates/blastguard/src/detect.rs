@@ -367,21 +367,7 @@ struct Ctx<'a> {
     functions: payload::function_shadow::Functions,
 }
 
-/// Marker every Ask produced under the user's 2026-10-14 rulings R1/R2 carries
-/// in its reason (ruling R0): the Ask states its recommended answer is the
-/// negative one.
-const RECOMMEND_NO: &str = "Recommended: do not run this.";
-
-/// `d` with [`RECOMMEND_NO`] appended when it is an Ask (and not already
-/// marked); `Allow`/`Deny` are returned unchanged.
-fn recommend_against(d: Decision) -> Decision {
-    match d {
-        Decision::Ask(reason) if !reason.contains(RECOMMEND_NO) => {
-            Decision::Ask(format!("{reason} {RECOMMEND_NO}"))
-        }
-        other => other,
-    }
-}
+use words::recommend_against; // (moved to `words` for the file-growth cap)
 
 impl<'a> Ctx<'a> {
     /// The context for a segment at the start of a command line: no `cd` seen
@@ -640,6 +626,9 @@ fn detect_bash(cmd: &str, depth: usize, ctx: &Ctx<'_>) -> Decision {
 
 /// [`detect_bash`] after its budget checks.
 fn detect_bash_admitted(cmd: &str, depth: usize, ctx: &Ctx<'_>) -> Decision {
+    if let Some(deny) = words::zsh_only_deny(cmd) {
+        return deny;
+    }
     let _ast_depth = ast::targets::enter_depth(depth); // AST values are depth 0's only.
     let narrowed = ctx.names_fixed_narrowed_by(cmd); // backlog 40dc52c0 (`names_fixed`)
     let ctx = narrowed.as_ref().unwrap_or(ctx);
@@ -1352,6 +1341,9 @@ fn analyze_segment(seg: &str, depth: usize, line: &str, seg_idx: usize, ctx: &Ct
     let option_words = option_words::OptionWords::new(&raw_tokens);
     let tokens = option_words.tokens();
     let mut acc = VerdictAcc::default();
+    if let Some(deny) = words::equals_word_deny(&tokens) {
+        return deny;
+    }
     if let Some(ask) = option_words.undetermined() {
         let _ = acc.record(ask);
     }
@@ -1783,7 +1775,7 @@ fn unknown_wrapper_ask(
     // A nested ask from THIS SAME RULE propagates; see `UNKNOWN_VERB_ASK` for
     // why the forward set is that one class and what the other classes still
     // cost.
-    match detect_bash(&tail, depth + 1, ctx) {
+    match words::judge_tail_equals_arg(&tail, |t| detect_bash(t, depth + 1, ctx)) {
         Decision::Deny(_) => {
             let head = tokens[idx];
             Decision::ask(format!(

@@ -93,7 +93,17 @@ fn doas_harmful_body_is_deny() {
 }
 
 #[test]
-fn harmless_body_stays_ask_in_main_and_deny_in_subagent() {
-    expect("sudo -s 'ls -la'", false, "ask");
+fn harmless_body_is_deny_in_main_and_subagent_range_ruling() {
+    // User ruling 2026-11-30 (verbatim): 「危険な穴が見つかりつづけるなら範囲まとめてDeny」
+    // 「どうせテクニカルなことをやっている」 -> su/sudo/doas any invocation Deny
+    // (main too, no longer Ask). Re-anchored from Ask(main)/Deny(subagent).
+    expect("sudo -s 'ls -la'", false, "deny");
     expect("sudo -s 'ls -la'", true, "deny");
+}
+
+#[test]
+fn control_plain_ls_is_allow_in_main_and_subagent() {
+    // Non-vacuous Allow control: no sudo/doas, rulings leave it Allow.
+    expect("ls -la", false, "allow");
+    expect("ls -la", true, "allow");
 }

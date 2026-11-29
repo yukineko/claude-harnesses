@@ -124,6 +124,17 @@ pub(crate) const MAX_PARSE_BYTES: usize = 8 * 1024;
 /// the table in `parse.rs`.
 pub(crate) const MAX_PARSE_DEPTH: usize = 16;
 
+/// The zsh-only form the parser pre-scan found in `command`, if any (`=(cmd)`,
+/// `${(flags)…}`, glob qualifier `*(…)`, `>!`). User ruling 2026-11-30: such a
+/// form is DENIED wherever it appears, in every shell context — the parser's
+/// own output, not a text heuristic.
+pub(crate) fn zsh_only_form(command: &str) -> Option<String> {
+    match parse::parse(command) {
+        Err(Cause::ZshOnly(form)) => Some(form),
+        _ => None,
+    }
+}
+
 /// Parse and statically evaluate `command` (see the module doc for the
 /// `Undetermined` causes).
 pub(crate) fn analyze(command: &str) -> Analysis {

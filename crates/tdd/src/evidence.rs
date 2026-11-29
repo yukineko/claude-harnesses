@@ -577,6 +577,10 @@ fn tests_json(tests: &BTreeMap<String, T>) -> Value {
 const NO_RESULT_LINE: &str = "no libtest `test result:` line in the run log (not a cargo test \
                               run, or it died before printing one); this is NOT 0 passed";
 
+const UNFRAMED: &str = "the run log has `test result:` line(s) but no libtest `running N tests` \
+                         header, so a nested `test result:` in captured output cannot be told \
+                         from a real one and the pass count is unknown";
+
 const UNRECONCILED: &str = "the libtest framing of the run log did not reconcile (a result line \
                             outside a `running N tests` block, a block whose per-test lines or \
                             `test result:` counts do not match, or a block never closed); every \
@@ -597,7 +601,9 @@ const UNRECONCILED: &str = "the libtest framing of the run log did not reconcile
 /// matching line, phantoms included — restrictive) and `counts` is
 /// `determined: false`: a nested `test result:` could have inflated the sum,
 /// so the pass count is unknown. A log with no `running` header at all (not
-/// libtest's pretty format) is read by the conservative scan for both.
+/// libtest's pretty format) takes `tests` from the conservative scan and its
+/// `counts` are `determined: false` (3a90dee4): nothing separates a real
+/// `test result:` line from a nested one, so the sum is not claimed.
 pub fn parse_test_log(log: &Path) -> (Value, Value) {
     let file = match std::fs::File::open(log) {
         Ok(f) => f,
@@ -630,7 +636,12 @@ pub fn parse_test_log(log: &Path) -> (Value, Value) {
     let framed = lines.iter().any(|l| parse_running_line(l).is_some());
     let (tests, counts) = if !framed {
         let (tests, counts) = scan_conservative(&lines);
-        (tests, counts.ok_or(NO_RESULT_LINE))
+        // No libtest framing to tell a real result from a nested one: any
+        // `test result:` line could be captured output, so the sum is unknown.
+        (
+            tests,
+            counts.ok_or(NO_RESULT_LINE).and_then(|_| Err(UNFRAMED)),
+        )
     } else {
         match scan_framed(&lines) {
             Some((tests, counts)) => (tests, counts.ok_or(NO_RESULT_LINE)),
@@ -715,8 +726,10 @@ mod tests {
         let p = d.path().join("log");
         std::fs::write(
             &p,
-            "test x ... ok\ntest result: ok. 1 passed; 0 failed; 0 ignored\n\
-             test x ... FAILED\ntest result: FAILED. 0 passed; 1 failed; 2 ignored\n",
+            "running 1 test\ntest x ... ok\n\ntest result: ok. 1 passed; 0 failed; 0 ignored\n\n\
+             running 3 tests\ntest x ... FAILED\ntest y ... ignored\ntest z ... ignored\n\n\
+             failures:\n    x\n\n\
+             test result: FAILED. 0 passed; 1 failed; 2 ignored\n",
         )
         .unwrap();
         let (tests, counts) = parse_test_log(&p);
@@ -808,15 +821,15 @@ mod tests {
     }
 
     #[test]
-    fn unframed_log_keeps_the_conservative_scan() {
+    fn unframed_log_keeps_the_conservative_scan_but_counts_are_undetermined() {
         let (tests, counts) = parse_str(
             "test real ... FAILED\nfailures:\ntest t ... FAILED\n\
              test result: FAILED. 0 passed; 1 failed; 0 ignored\n\
              test result: FAILED. 0 passed; 1 failed; 0 ignored\n",
         );
         assert_eq!(tests, json!({"real": "fail", "t": "fail"}));
-        assert_eq!(counts["determined"], json!(true));
-        assert_eq!(counts["failed"], json!(2));
+        assert_eq!(counts["determined"], json!(false));
+        assert!(counts.get("failed").is_none());
     }
 
     #[test]

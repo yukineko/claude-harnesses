@@ -209,7 +209,7 @@ from weakening_vcs import (  # noqa: E402
 )
 from weakening_macro_unignore import template_or_unignore_edit_is_safe  # noqa: E402
 import weakening_macro as _wm  # noqa: E402  (tokenisers for the re-anchor shape)
-from weakening_macro_fnbody import fn_body_edit_is_safe  # noqa: E402
+from weakening_macro_fnbody import fn_body_edit_is_safe, make_item_edit_ok  # noqa: E402
 
 
 # --- test-surface extraction ----------------------------------------------
@@ -1837,7 +1837,7 @@ def scan(repo: str, base: str, pending_msg=None) -> list:
                     and template_or_unignore_edit_is_safe(
                         before_src, after_src,
                         _mask_noncode(before_src, rep), _mask_noncode(after_src, rep),
-                        TEST_ATTR_RE,
+                        TEST_ATTR_RE, make_item_edit_ok(lambda t: _mask_noncode(t, rep), _inserted_block_is_safe, (TEST_ATTR_RE, IGNORE_ATTR_RE, SHOULD_PANIC_RE)),
                     )
                 )
                 and not (

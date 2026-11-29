@@ -377,38 +377,3 @@ warning: `blastguard` (lib) generated 1 warning
     Finished `test` profile [unoptimized + debuginfo] target(s) in 0.10s
      Running tests/verifier_3de4729f_r4_20261128.rs (target/debug/deps/verifier_3de4729f_r4_20261128-1e0f950ddfe5d99f)
 error: test failed, to rerun pass `-p blastguard --test verifier_3de4729f_r4_20261128`"""
-
-[[task]]
-id = "5ab1661f"
-title = "blastguard detector: 24 pre-existing shapes still Allow/Ask after badf720d (export via case/source/printf -v/prefix/unset -f, export into find -exec/heredoc/fn, same-line config set/--file ~/.gitconfig/into bash -c|()|xargs, duplicate --work-tree last wins, /etc via eval/pipe-bash/find-exec, ~/.cl?ude glob rm Ask, tee glob FP)"
-project = "/Users/yuki/src/harness"
-project_unresolved = false
-tags = [
-    "blastguard",
-    "fail-open",
-    "p0",
-]
-touched_files = []
-status = "failed"
-notes = """
-Verifier r2 of badf720d (1f7176bd6), crates/blastguard/tests/verifier_badf720d_r2_20261129.rs, 24 ignored REDs, all also failing on base 4e4b776db. 18 had real writes under fake ~/.claude with allow. System harm not Deny: git --work-tree /tmp --work-tree /etc rm allow; export GIT_WORK_TREE=/etc + find -exec git rm allow; eval export / echo|bash Ask; rm -f ~/.cl?ude/settings.json Ask. FP: echo x | tee sub/o?t.log Deny in own worktree. Residual from r1 fix: readonly/eval/source export, includeIf conditions, same-line --unset.
-run-20261130-020015-24246 A (77f0a8b3d): opus verifier FAIL - normalize_work_tree_options may drop real --work-tree=/etc when a later --work-tree word appears (suspected fail-open), new FP on git config core.worktree reads, env line ignores quotes, ENV_NAMES only GIT_WORK_TREE/GIT_DIR, partly per-shape code vs D-1 rules-only ruling, stale git_line_words.rs docstring. Branch kept unmerged."""
-created_at = 1795902261
-updated_at = 1795974127
-defer_until = 1796146927
-weight = 0.0
-issue_number = 2033
-issue_url = "https://github.com/yukineko/claude-harnesses/issues/2033"
-rev = 1
-
-[task.repro]
-outcome = "reproduced"
-cmd = "cargo test -p blastguard --test verifier_badf720d_r2_20261129 -- --ignored"
-rev = "1f7176bd6220c10b765c163d3d2e175dad8fa5f3"
-observed_at = 1795902261
-detail = """
-exit 101: generated 1 warning
-   Compiling blastguard v0.2.1064 (/Users/yuki/src/.harness-worktrees/fix-badf720d/crates/blastguard)
-    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.55s
-     Running tests/verifier_badf720d_r2_20261129.rs (target/debug/deps/verifier_badf720d_r2_20261129-6dd301713d962061)
-error: test failed, to rerun pass `-p blastguard --test verifier_badf720d_r2_20261129`"""

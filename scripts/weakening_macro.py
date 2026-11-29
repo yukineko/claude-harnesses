@@ -639,7 +639,11 @@ def _drop_compensated_removals(eb, ea):
 
 
 def _mentions_macro(masked_item: str, names) -> bool:
-    """True when the masked item invokes (or names) any file-defined macro."""
+    """True when the masked item invokes (or names) any file-defined macro. An
+    item whose text is unavailable (an invocation element carries None) is
+    treated as mentioning one: the item edit is refused (fail closed)."""
+    if not isinstance(masked_item, str):
+        return True
     return any(re.search(r"(?<![A-Za-z0-9_])" + re.escape(n) + r"\s*!", masked_item)
                for n in names)
 

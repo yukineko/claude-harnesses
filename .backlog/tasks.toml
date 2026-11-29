@@ -685,6 +685,8 @@ notes = "Classified false-positive because the failing tests assert blastguard o
 created_at = 1795972113
 updated_at = 1795972113
 weight = 0.0
+issue_number = 2037
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2037"
 rev = 0
 
 [task.repro]

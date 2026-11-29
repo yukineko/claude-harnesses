@@ -402,6 +402,73 @@ def _is_safe_inserted_item(masked_item: str, masked_before: str, generated: set)
     return False
 
 
+def _explicit_test_name(masked_item):
+    """Name of a plain top-level `#[test] fn NAME` item (only test / ignore /
+    should_panic attributes, one balanced item), else None."""
+    if masked_item is None or _INSERT_FORBIDDEN_RE.search(masked_item):
+        return None
+    parsed = _leading_attrs(masked_item)
+    if parsed is None:
+        return None
+    attrs, rest_at = parsed
+    rest = masked_item[rest_at:]
+    if not _one_balanced_item(rest):
+        return None
+    names = [n for n, _ in attrs]
+    fn = _PLAIN_FN_RE.match(rest)
+    if fn and "test" in names and set(names) <= _TEST_FN_ATTRS:
+        return fn.group(1)
+    return None
+
+
+def _drop_compensated_removals(eb, ea):
+    """`eb` without the invocations `tpl!(NAME ...)` that the new side removed
+    but compensated by an ADDED explicit `#[test] fn NAME` of exactly the same
+    name (one distinct explicit test per removed invocation, counted per name
+    across templates). Any removal not so compensated stays in `eb`, so the
+    subsequence / count checks reject it as before. An invocation whose test
+    name was not parsed (key text is not a bare identifier) is never
+    compensated -- fail closed."""
+    ident = r"[A-Za-z_][A-Za-z0-9_]*"
+    cnt_b, cnt_a = {}, {}
+    for k, _ in eb:
+        if k[0] == "inv" and re.fullmatch(ident, k[2]):
+            cnt_b[k] = cnt_b.get(k, 0) + 1
+    for k, _ in ea:
+        if k[0] == "inv" and k in cnt_b:
+            cnt_a[k] = cnt_a.get(k, 0) + 1
+    removed = {k: c - cnt_a.get(k, 0) for k, c in cnt_b.items()
+               if c > cnt_a.get(k, 0)}
+    if not removed:
+        return eb
+    expl_b, expl_a = {}, {}
+    for k, m in eb:
+        n = _explicit_test_name(m) if k[0] == "other" else None
+        if n:
+            expl_b[n] = expl_b.get(n, 0) + 1
+    for k, m in ea:
+        n = _explicit_test_name(m) if k[0] == "other" else None
+        if n:
+            expl_a[n] = expl_a.get(n, 0) + 1
+    need = {}
+    for k, c in removed.items():
+        need[k[2]] = need.get(k[2], 0) + c
+    drop = {}
+    for k, c in removed.items():
+        if expl_a.get(k[2], 0) - expl_b.get(k[2], 0) >= need[k[2]]:
+            drop[k] = c
+    if not drop:
+        return eb
+    out = []
+    for idx in range(len(eb) - 1, -1, -1):
+        if drop.get(eb[idx][0], 0) > 0:
+            drop[eb[idx][0]] -= 1
+            continue
+        out.append(eb[idx])
+    out.reverse()
+    return out
+
+
 def template_invocation_edit_is_safe(before: str, after: str, masked_before: str,
                                      masked_after: str, test_attr_re) -> bool:
     """True only for the proven-safe shape in the module docstring."""
@@ -421,6 +488,7 @@ def template_invocation_edit_is_safe(before: str, after: str, masked_before: str
     # finds a match whenever one exists, independent of any line diff.
     generated = {k[2] for k, _ in eb if k[0] == "inv"
                  and re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", k[2])}
+    eb = _drop_compensated_removals(eb, ea)
     i = 0
     for key, masked_item in ea:
         if i < len(eb) and key == eb[i][0]:

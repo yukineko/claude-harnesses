@@ -468,7 +468,12 @@ fn fp_parent_stop_blocks_on_word_cd_in_commit_message() {
         &f.parent,
         &["-c", "commit.gpgsign=false", "commit", "-qm", "green"],
     );
-    let body = bash_use("t-par", "git commit -qm 'fix cd handling'", &f.parent, false);
+    let body = bash_use(
+        "t-par",
+        "git commit -qm 'fix cd handling'",
+        &f.parent,
+        false,
+    );
     let parent_t = f.parent_transcript(&body);
     let o = f.parent_stop(&parent_t);
     assert_ne!(o.decision, "block", "{}", dump(&o));

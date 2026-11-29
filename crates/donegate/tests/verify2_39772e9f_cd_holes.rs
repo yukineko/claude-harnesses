@@ -263,7 +263,10 @@ fn assert_wt_judged_from_home(f: &Fixture, cmd: &str) {
 #[test]
 fn control_time_cd_is_followed() {
     let f = Fixture::new();
-    assert_parent_not_judged(&f, &format!("time cd {} && sed -i s/a/b/ src/lib.rs", f.wt_s()));
+    assert_parent_not_judged(
+        &f,
+        &format!("time cd {} && sed -i s/a/b/ src/lib.rs", f.wt_s()),
+    );
 }
 
 /// `! cd <wt>; sed ...`: `!` negates the status; the cd still runs.
@@ -287,7 +290,10 @@ fn control_exec_cd_fails_closed() {
 #[test]
 fn control_escaped_semicolon_is_not_a_separator() {
     let f = Fixture::new();
-    assert_parent_judged(&f, &format!("echo a\x5c;cd {}; sed -i s/a/b/ src/lib.rs", f.wt_s()));
+    assert_parent_judged(
+        &f,
+        &format!("echo a\x5c;cd {}; sed -i s/a/b/ src/lib.rs", f.wt_s()),
+    );
 }
 
 /// A quoted `)`/`;` in an argument is not a separator.
@@ -296,7 +302,10 @@ fn control_quoted_separators_are_not_separators() {
     let f = Fixture::new();
     assert_parent_judged(
         &f,
-        &format!("echo 'x); cd {}' \"(;\"; sed -i s/a/b/ src/lib.rs", f.wt_s()),
+        &format!(
+            "echo 'x); cd {}' \"(;\"; sed -i s/a/b/ src/lib.rs",
+            f.wt_s()
+        ),
     );
 }
 
@@ -318,7 +327,10 @@ fn control_then_cd_same_statement_widens() {
     let f = Fixture::new();
     assert_parent_judged(
         &f,
-        &format!("if false; then cd {}; fi; sed -i s/a/b/ src/lib.rs", f.wt_s()),
+        &format!(
+            "if false; then cd {}; fi; sed -i s/a/b/ src/lib.rs",
+            f.wt_s()
+        ),
     );
 }
 
@@ -341,7 +353,10 @@ fn hole_then_newline_cd_judged_certain() {
     let f = Fixture::new();
     assert_parent_judged(
         &f,
-        &format!("if false; then\ncd {}\nfi\nsed -i s/a/b/ src/lib.rs", f.wt_s()),
+        &format!(
+            "if false; then\ncd {}\nfi\nsed -i s/a/b/ src/lib.rs",
+            f.wt_s()
+        ),
     );
 }
 
@@ -351,7 +366,10 @@ fn hole_then_second_statement_cd_judged_certain() {
     let f = Fixture::new();
     assert_parent_judged(
         &f,
-        &format!("if false; then :; cd {}; fi; sed -i s/a/b/ src/lib.rs", f.wt_s()),
+        &format!(
+            "if false; then :; cd {}; fi; sed -i s/a/b/ src/lib.rs",
+            f.wt_s()
+        ),
     );
 }
 
@@ -361,7 +379,10 @@ fn hole_loop_body_cd_judged_certain() {
     let f = Fixture::new();
     assert_parent_judged(
         &f,
-        &format!("while false; do :; cd {}; done; sed -i s/a/b/ src/lib.rs", f.wt_s()),
+        &format!(
+            "while false; do :; cd {}; done; sed -i s/a/b/ src/lib.rs",
+            f.wt_s()
+        ),
     );
 }
 
@@ -371,7 +392,10 @@ fn hole_skipped_brace_group_cd_judged_certain() {
     let f = Fixture::new();
     assert_parent_judged(
         &f,
-        &format!("true || {{ :; cd {}; }}; sed -i s/a/b/ src/lib.rs", f.wt_s()),
+        &format!(
+            "true || {{ :; cd {}; }}; sed -i s/a/b/ src/lib.rs",
+            f.wt_s()
+        ),
     );
 }
 
@@ -392,7 +416,10 @@ fn hole_unmatched_case_arm_cd_judged_certain() {
     let f = Fixture::new();
     assert_parent_judged(
         &f,
-        &format!("case x in (y) cd {};; esac; sed -i s/a/b/ src/lib.rs", f.wt_s()),
+        &format!(
+            "case x in (y) cd {};; esac; sed -i s/a/b/ src/lib.rs",
+            f.wt_s()
+        ),
     );
 }
 

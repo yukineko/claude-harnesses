@@ -804,7 +804,7 @@ impl Ev {
                 Ok((o, Some(sc)))
             }
             ast::Command::Compound(cc, redirs) => {
-                let span = text.global(compound_loc(cc));
+                let span = text.global(parse::compound_loc(cc));
                 let mut e =
                     self.with_redirects(text, redirs.as_ref(), span, env, ctx, |ev, e| {
                         ev.compound(text, cc, e, ctx)
@@ -1902,7 +1902,12 @@ impl Ev {
                         acc.unquoted = true;
                     }
                     acc.expansion = true;
-                    env.arith(&e.value)?;
+                    let (text, bodies) = arith::split_substs(&e.value);
+                    let o = origin.sub(&prange, false);
+                    bodies
+                        .iter()
+                        .try_for_each(|b| self.nested(b, o.clone(), env))?;
+                    env.arith(&text)?;
                     env.havoc_vars("arithmetic may assign variables");
                     acc.undet(format!("{praw}: {}", reason::ARITH));
                 }
@@ -1975,21 +1980,6 @@ fn heredoc_body(text: &Text, h: &ast::IoHereDocument) -> (Option<Range<usize>>, 
     let body = r.start..end;
     let exact = text.s.get(body.clone()) == Some(h.doc.value.as_str());
     (Some(body), exact)
-}
-
-fn compound_loc(cc: &ast::CompoundCommand) -> Option<&SourceSpan> {
-    use ast::CompoundCommand as C;
-    Some(match cc {
-        C::Arithmetic(a) => &a.loc,
-        C::ArithmeticForClause(f) => &f.loc,
-        C::BraceGroup(b) => &b.loc,
-        C::Subshell(s) => &s.loc,
-        C::ForClause(f) => &f.loc,
-        C::CaseClause(c) => &c.loc,
-        C::IfClause(i) => &i.loc,
-        C::WhileClause(w) | C::UntilClause(w) => &w.2,
-        C::Coprocess(c) => &c.loc,
-    })
 }
 
 /// [`resolve`] against a [`SimpleCommand::cwd`] value (for

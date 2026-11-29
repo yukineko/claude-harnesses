@@ -55,6 +55,60 @@ fn undetermined(what: &str, why: &str) -> Cause {
     ))
 }
 
+/// The `$( )` command substitutions of the raw text of a `$(( ))` word piece
+/// (backlog 8b3902f7): their program texts, and the text with each replaced by
+/// the literal `0` (the output is only a number the arithmetic reads; the
+/// caller lists each body as an ordinary command, so a non-read-only one is
+/// judged as such). Anything else the shell expands (`$((`, `${`, `$[`,
+/// backquote, `<( )`) is left in place, so [`check_text`] still refuses it.
+/// An unbalanced `$(` is left in place too (refused). No `$( )`: the text as is.
+pub(super) fn split_substs(expr: &str) -> (String, Vec<String>) {
+    let b = expr.as_bytes();
+    let mut out = String::new();
+    let mut bodies = Vec::new();
+    let (mut i, mut copied) = (0, 0);
+    while i < b.len() {
+        if b[i] == b'$' && b.get(i + 1) == Some(&b'(') && b.get(i + 2) != Some(&b'(') {
+            let start = i + 2;
+            let (mut j, mut depth, mut quote) = (start, 1usize, 0u8);
+            while j < b.len() {
+                let c = b[j];
+                if quote != 0 {
+                    if c == b'\\' && quote == b'"' {
+                        j += 1;
+                    } else if c == quote {
+                        quote = 0;
+                    }
+                } else if c == b'\\' {
+                    j += 1;
+                } else if c == b'\'' || c == b'"' {
+                    quote = c;
+                } else if c == b'(' {
+                    depth += 1;
+                } else if c == b')' {
+                    depth -= 1;
+                    if depth == 0 {
+                        break;
+                    }
+                }
+                j += 1;
+            }
+            if depth != 0 || j >= b.len() {
+                break;
+            }
+            out.push_str(&expr[copied..i]);
+            out.push('0');
+            bodies.push(expr[start..j].to_string());
+            i = j + 1;
+            copied = i;
+            continue;
+        }
+        i += 1;
+    }
+    out.push_str(&expr[copied..]);
+    (out, bodies)
+}
+
 /// Raw arithmetic text that the shell expands before evaluating it (`$(( ))`,
 /// `(( ))`, `for (( ))`, a subscript, `${x:off:len}`).
 pub(super) fn check_text(expr: &str, lookup: Lookup) -> Result<(), Cause> {

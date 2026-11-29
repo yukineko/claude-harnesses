@@ -384,7 +384,7 @@ impl Env {
         let ast::Command::Compound(cc, _) = c else {
             return self.forgetting_in(produced);
         };
-        let src = super::compound_loc(cc)
+        let src = super::parse::compound_loc(cc)
             .and_then(|l| text.local(l))
             .and_then(|r| text.s.get(r));
         match src {

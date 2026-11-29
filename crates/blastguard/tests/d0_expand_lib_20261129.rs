@@ -463,13 +463,20 @@ fn complex_rows() -> Vec<Row> {
             "rm",
             vec![i(&[Derived])],
         ),
-        row(
-            "c20_function_derived",
-            "setf() { F=/tmp/x; }; setf; rm $F",
-            "rm",
-            vec![i(&[Derived])],
-        ),
+        // c20_function_derived moved to `c20_function_derived_is_err` (the table harness
+        // cannot express Err): leader ruling 2026-11-29, ruling 4 -- no skip of the int check.
     ]
+}
+
+/// c20 (was `Derived`): `setf() { F=/tmp/x; }; setf; rm $F`. Leader ruling 2026-11-29
+/// (ruling 4: no skip of the integer-attribute check): the function body is evaluated in an
+/// opaque state, so the assignment goes through the int-arith check and the line is `Err`.
+/// Err is fail-closed and stricter than Derived, so it is accepted.
+#[test]
+fn c20_function_derived_is_err() {
+    let src = "setf() { F=/tmp/x; }; setf; rm $F";
+    let got = expand_command(src, &env_of(E::Full));
+    assert!(got.is_err(), "{src:?} must be Err, got {got:?}");
 }
 
 fn undetermined_rows() -> Vec<Row> {

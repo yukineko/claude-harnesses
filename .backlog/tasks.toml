@@ -620,6 +620,8 @@ notes = """Observed 2026-11-30 at main 70ae4e1c8 (blastguard 0.2.1086) in /flow 
 created_at = 1795971642
 updated_at = 1795971642
 weight = 0.0
+issue_number = 2035
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2035"
 rev = 0
 
 [task.repro]

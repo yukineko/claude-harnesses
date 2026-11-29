@@ -430,25 +430,100 @@ impl Drop for LockedFile {
     }
 }
 
-/// CONTROL: a transcript recording no writes (only a Read) still allows, and
-/// the primary tree's own green check ran (not a vacuous allow).
+fn primary_marker_toml() -> String {
+    format!(
+        "max_attempts = 50\n\n[[check]]\nname = \"primary-ok\"\ncmd = \"echo ran > {MARKER}; exit 0\"\n"
+    )
+}
+
+/// Verdicts logged to `<HOME>/.donegate/state/log.jsonl` for this session.
+fn logged_verdicts(f: &Fixture) -> Vec<String> {
+    std::fs::read_to_string(f.home.join(".donegate/state/log.jsonl"))
+        .unwrap_or_default()
+        .lines()
+        .filter_map(|l| serde_json::from_str::<serde_json::Value>(l).ok())
+        .filter_map(|v| v.get("verdict").and_then(|d| d.as_str()).map(String::from))
+        .collect()
+}
+
+/// user ruling 2026-11-30 (backlog 49ec9e90): a transcript that was READ and
+/// records no write under the hook cwd (only a Read) allows AND skips the cwd's
+/// checks, logging `no-writes-in-cwd`. The allow is not vacuous: the log names
+/// the skip, and the primary tree's check marker is absent (it did not run).
 #[test]
-fn control_session_with_no_writes_still_allows() {
-    let f = Fixture::new(
-        &format!(
-            "max_attempts = 50\n\n[[check]]\nname = \"primary-ok\"\ncmd = \"echo ran > {MARKER}; exit 0\"\n"
-        ),
-        &marker_fail_toml(),
-    );
+fn session_with_no_writes_in_cwd_allows_and_skips_checks() {
+    let f = Fixture::new(&primary_marker_toml(), &marker_fail_toml());
     let tp = f.transcript(&[read(&f.wt.join("session_edit.rs"))]);
     let (decision, reason, out, err) = f.stop(&f.primary, &tp);
     assert_ne!(
         decision, "block",
         "no recorded writes must allow; reason={reason:?} out={out:?}"
     );
+    let verdicts = logged_verdicts(&f);
+    assert!(
+        verdicts.iter().any(|v| v == "no-writes-in-cwd"),
+        "the allow must be logged as no-writes-in-cwd; verdicts={verdicts:?} err={err:?}"
+    );
+    assert!(
+        !f.primary.join(MARKER).exists(),
+        "Known(false) wrote_in_cwd must skip the cwd's checks; err={err:?}"
+    );
+}
+
+/// CONTROL for the skip above: the same fixture, but the session DID write under
+/// the primary cwd, so the cwd's check runs and is not skipped.
+#[test]
+fn session_with_write_in_cwd_runs_checks() {
+    let f = Fixture::new(&primary_marker_toml(), &marker_fail_toml());
+    let tp = f.transcript(&[edit(&f.primary.join("seed.rs"))]);
+    let (decision, reason, out, err) = f.stop(&f.primary, &tp);
+    assert_ne!(
+        decision, "block",
+        "green primary check must allow; reason={reason:?} out={out:?}"
+    );
     assert!(
         f.primary.join(MARKER).exists(),
-        "apparatus: the primary tree's check must have run; err={err:?}"
+        "a write under the cwd must run the cwd's check; err={err:?}"
+    );
+    assert!(
+        !logged_verdicts(&f).iter().any(|v| v == "no-writes-in-cwd"),
+        "must not be logged as no-writes-in-cwd"
+    );
+}
+
+/// UNDETERMINED: no transcript to read (missing `transcript_path`) is not an
+/// observation of "wrote nothing", so the cwd's checks still run.
+#[test]
+fn missing_transcript_still_runs_checks() {
+    let f = Fixture::new(&primary_marker_toml(), &marker_fail_toml());
+    let missing = f.home.join("no-such-transcript.jsonl");
+    let (decision, reason, out, err) = f.stop(&f.primary, &missing);
+    assert_ne!(
+        decision, "block",
+        "green primary check must allow; reason={reason:?} out={out:?}"
+    );
+    assert!(
+        f.primary.join(MARKER).exists(),
+        "missing transcript is undetermined: the check must run; err={err:?}"
+    );
+    assert!(
+        !logged_verdicts(&f).iter().any(|v| v == "no-writes-in-cwd"),
+        "must not be logged as no-writes-in-cwd"
+    );
+}
+
+/// UNDETERMINED: an empty `transcript_path` string likewise runs the checks.
+#[test]
+fn empty_transcript_path_still_runs_checks() {
+    let f = Fixture::new(&primary_marker_toml(), &marker_fail_toml());
+    let (decision, reason, out, err) = f.stop(&f.primary, Path::new(""));
+    assert_ne!(
+        decision, "block",
+        "green primary check must allow; reason={reason:?} out={out:?}"
+    );
+    assert!(
+        f.primary.join(MARKER).exists(),
+        "empty transcript_path is undetermined: the check must run; err={err:?}"
     );
 }
 

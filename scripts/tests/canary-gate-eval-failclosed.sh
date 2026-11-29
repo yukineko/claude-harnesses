@@ -24,7 +24,8 @@ REPO="$(cd "$(dirname "$0")/../.." && pwd)"
 SCRIPT="$REPO/scripts/rollout-plugins.sh"
 
 fail() { echo "FAIL: $*" >&2; exit 1; }
-pass() { echo "  ok: $*"; }
+PASSED=0
+pass() { PASSED=$((PASSED + 1)); echo "  ok: $*"; }
 
 # --- locate / build the REAL overwatch binary (used for the non-gate subcmds) -
 OW=""
@@ -241,3 +242,4 @@ echo "PASS: an un-evaluable canary gate fails CLOSED (rollback + halt, exit 5) b
 echo "      default, records no false rollback event, and only PROCEEDs under the"
 echo "      explicit ROLLOUT_GATE_EVAL_FAILSOFT=1 acknowledgement; a real rc=3"
 echo "      verdict still rolls back + halts (exit 4) and records its event."
+echo "$PASSED passed"

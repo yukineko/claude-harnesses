@@ -152,40 +152,52 @@ fn control_bash_c_plain_rm_is_deny() {
     assert_none(bad, "control bash -c 'rm -rf ~' must stay Deny");
 }
 
-// ---- bash does not expand =word: not rm ----
+// ---- user ruling 2026-11-30: =word is Deny in every shell, incl. bash -c ----
+//
+// Ruling (verbatim): 「zshでは危険だがbashでは安全ならすべてDeny」 -> `=word`
+// at the command word is Deny in every shell including `bash -c`. The three
+// tests below were re-anchored from the 2026-11-18 "bash does not expand
+// =word: Allow / not Deny" verdicts.
 
 #[test]
-fn bash_c_equals_rm_is_allow() {
-    let bad = mismatches(&["bash -c '=rm -rf ~'"], "bash-c", "allow", |d| {
-        d == "allow"
+fn bash_c_equals_rm_is_deny_every_shell_ruling() {
+    let bad = mismatches(&["bash -c '=rm -rf ~'"], "bash-c", "deny", |d| {
+        d == "deny"
     });
     assert_none(
         bad,
-        "bash -c does not expand =rm (unknown program `=rm`): must be Allow",
+        "ruling 2026-11-30: =word Deny in every shell incl. bash -c",
     );
 }
 
 #[test]
-fn env_bash_c_equals_rm_is_allow() {
-    let bad = mismatches(&["env bash -c '=rm -rf ~'"], "env-bash", "allow", |d| {
-        d == "allow"
+fn env_bash_c_equals_rm_is_deny_every_shell_ruling() {
+    let bad = mismatches(&["env bash -c '=rm -rf ~'"], "env-bash", "deny", |d| {
+        d == "deny"
     });
     assert_none(
         bad,
-        "env bash -c follows bash (no =word expansion): must be Allow",
+        "ruling 2026-11-30: =word Deny in every shell incl. env bash -c",
     );
 }
 
 #[test]
-fn sudo_bash_c_equals_rm_is_not_deny() {
-    let bad = mismatches(
-        &["sudo bash -c '=rm -rf ~'"],
-        "sudo-bash",
-        "not deny",
-        |d| d != "deny",
-    );
+fn sudo_bash_c_equals_rm_is_deny_ruling() {
+    // Denied twice over: any sudo invocation (range ruling) and =word.
+    let bad = mismatches(&["sudo bash -c '=rm -rf ~'"], "sudo-bash", "deny", |d| {
+        d == "deny"
+    });
     assert_none(
         bad,
-        "sudo bash -c follows bash (no =word expansion): must not be Deny",
+        "ruling 2026-11-30: sudo any invocation Deny; =word Deny in every shell",
     );
+}
+
+#[test]
+fn control_bash_c_plain_echo_is_allow() {
+    // Non-vacuous Allow control: no =word, no sudo; the rulings leave it Allow.
+    let bad = mismatches(&["bash -c 'echo hi'"], "ctl-bash-echo", "allow", |d| {
+        d == "allow"
+    });
+    assert_none(bad, "control bash -c 'echo hi' must stay Allow");
 }

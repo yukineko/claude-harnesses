@@ -117,9 +117,19 @@ fn ctl_sudo_bash_c_rm_etc_denied() {
 }
 
 #[test]
-fn ctl_sudo_ls_not_deny() {
+fn sudo_ls_is_deny_range_ruling() {
+    // User ruling 2026-11-30 (verbatim): 「危険な穴が見つかりつづけるなら範囲まとめてDeny」
+    // 「どうせテクニカルなことをやっている」 -> su/sudo/doas any invocation Deny.
+    // Re-anchored from "not Deny".
     let home = unique_home("c3");
     let (d, r) = run_as("sudo ls", &home);
-    eprintln!("OBSERVED sudo ls => decision={d} reason={r}");
-    assert_ne!(d, "deny", "sudo ls got decision={d} reason={r}");
+    assert_eq!(d, "deny", "sudo ls got decision={d} reason={r}");
+}
+
+#[test]
+fn ctl_plain_pipe_to_cat_not_deny() {
+    // Non-vacuous Allow control: no privilege escalation, rulings leave it Allow.
+    let home = unique_home("c4");
+    let (d, r) = run_as("echo hi | cat", &home);
+    assert_ne!(d, "deny", "echo hi | cat got decision={d} reason={r}");
 }

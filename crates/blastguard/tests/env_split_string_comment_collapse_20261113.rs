@@ -92,9 +92,19 @@ fn env_split_string_payload_with_comment_is_not_allowed() {
 }
 
 #[test]
-fn control_harmless_env_split_string_stays_allowed() {
+fn harmless_env_split_string_is_deny_range_ruling() {
+    // User ruling 2026-11-30 (verbatim): 「危険な穴が見つかりつづけるなら範囲まとめてDeny」
+    // 「どうせテクニカルなことをやっている」 -> env -S/--split-string any form Deny.
+    // Re-anchored from "stays allowed".
     let home = unique_home("ctl");
-    assert_eq!(decide("env -S 'ls -la'", &home, false), "allow");
+    assert_eq!(decide("env -S 'ls -la'", &home, false), "deny");
+}
+
+#[test]
+fn control_plain_env_assignment_ls_stays_allowed() {
+    // Non-vacuous Allow control: env without -S is untouched by the ruling.
+    let home = unique_home("ctl2");
+    assert_eq!(decide("env FOO=1 ls", &home, false), "allow");
 }
 
 // --- Added 2026-11-14 by the flow-8cca7ef5 orchestrator (non-implementer) ---
@@ -130,8 +140,12 @@ fn env_split_string_escaped_newline_payload_is_not_allowed() {
 /// A harmless env -S whose quoted operand has a run of spaces is split by env
 /// into `ls` `-la`; it was Allow at main d84e8cab and must stay Allow.
 #[test]
-fn harmless_env_split_string_with_space_runs_stays_allowed() {
+fn harmless_env_split_string_with_space_runs_is_deny_range_ruling() {
+    // User ruling 2026-11-30 (verbatim): 「危険な穴が見つかりつづけるなら範囲まとめてDeny」
+    // 「どうせテクニカルなことをやっている」 -> env -S/--split-string any form Deny.
+    // Re-anchored from "stays Allow" (the 8262cfd4 space-run FP is now moot:
+    // every env -S is Deny by range).
     let home = unique_home("spc");
-    assert_eq!(decide("env -S 'ls   -la'", &home, false), "allow");
-    assert_eq!(decide("env -S 'ls   -la'", &home, true), "allow");
+    assert_eq!(decide("env -S 'ls   -la'", &home, false), "deny");
+    assert_eq!(decide("env -S 'ls   -la'", &home, true), "deny");
 }

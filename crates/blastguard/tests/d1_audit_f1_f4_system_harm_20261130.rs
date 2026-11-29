@@ -131,9 +131,19 @@ fn f3_env_split_string_shell_reads_stdin_is_deny() {
 }
 
 #[test]
-fn f3_control_env_split_string_cat_not_deny() {
+fn f3_env_split_string_cat_is_deny_range_ruling() {
+    // User ruling 2026-11-30 (verbatim): 「危険な穴が見つかりつづけるなら範囲まとめてDeny」
+    // 「どうせテクニカルなことをやっている」 -> env -S/--split-string any form Deny.
+    // Re-anchored from "not Deny".
     let fx = Fx::new("f3c");
-    fx.expect_not_deny("echo hi | env -S cat");
+    fx.expect_deny("echo hi | env -S cat");
+}
+
+#[test]
+fn f3_control_plain_env_assignment_ls_not_deny() {
+    // Non-vacuous Allow control: plain env without -S stays Allow.
+    let fx = Fx::new("f3d");
+    fx.expect_not_deny("env FOO=1 ls");
 }
 
 #[test]
@@ -155,7 +165,17 @@ fn f4_su_reads_stdin_is_deny() {
 }
 
 #[test]
-fn f4_control_sudo_named_program_not_deny() {
+fn f4_sudo_named_program_is_deny_range_ruling() {
+    // User ruling 2026-11-30 (verbatim): 「危険な穴が見つかりつづけるなら範囲まとめてDeny」
+    // 「どうせテクニカルなことをやっている」 -> su/sudo/doas any invocation Deny,
+    // even with a harmless named program. Re-anchored from "not Deny".
     let fx = Fx::new("f4d");
-    fx.expect_not_deny("echo hi | sudo -n cat");
+    fx.expect_deny("echo hi | sudo -n cat");
+}
+
+#[test]
+fn f4_control_plain_pipe_to_cat_not_deny() {
+    // Non-vacuous Allow control: no privilege escalation, rulings leave it Allow.
+    let fx = Fx::new("f4e");
+    fx.expect_not_deny("echo hi | cat");
 }

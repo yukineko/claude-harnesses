@@ -43,33 +43,45 @@ fn assert_not_allow(cmd: &str) {
     );
 }
 
-// ---- benign: resolves statically, must be Allow (RED before fix) ----
+// ---- benign env -S forms: re-anchored from Allow to Deny ----
+//
+// User ruling 2026-11-30 (verbatim): 「危険な穴が見つかりつづけるなら範囲まとめてDeny」
+// 「どうせテクニカルなことをやっている」 -> env -S/--split-string any form Deny,
+// even when the split string is statically harmless. The harmful-form Deny
+// tests below are untouched. `allow_plain_env_assignment_ls` is the
+// non-vacuous Allow control (env without -S).
 
 #[test]
-fn allow_env_s_ls_la() {
-    assert_allow("env -S 'ls -la'");
+fn allow_plain_env_assignment_ls() {
+    assert_allow("env FOO=1 ls");
 }
 
 #[test]
-fn allow_env_split_string_eq_git_status() {
-    assert_allow("env --split-string='git status --short'");
+fn deny_env_s_ls_la_range_ruling() {
+    assert_deny("env -S 'ls -la'");
 }
 
 #[test]
-fn allow_env_split_string_separate_operand() {
-    assert_allow("env --split-string 'ls -la'");
+fn deny_env_split_string_eq_git_status_range_ruling() {
+    assert_deny("env --split-string='git status --short'");
 }
 
 #[test]
-fn allow_env_s_attached() {
-    assert_allow("env -S'echo hi'");
+fn deny_env_split_string_separate_operand_range_ruling() {
+    assert_deny("env --split-string 'ls -la'");
+}
+
+#[test]
+fn deny_env_s_attached_echo_range_ruling() {
+    assert_deny("env -S'echo hi'");
 }
 
 // GNU env: the split words are inserted into argv and option/NAME=VALUE
 // processing continues over them, so `FOO=1` is an assignment, then `ls`.
+// Still Deny: any env -S form is Deny per the ruling above.
 #[test]
-fn allow_env_s_assignment_then_command() {
-    assert_allow("env -S 'FOO=1 ls'");
+fn deny_env_s_assignment_then_command_range_ruling() {
+    assert_deny("env -S 'FOO=1 ls'");
 }
 
 // ---- harmful: severity must equal the plain command's (Deny) ----

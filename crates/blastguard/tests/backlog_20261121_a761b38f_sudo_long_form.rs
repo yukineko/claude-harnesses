@@ -115,58 +115,69 @@ fn assert_same_as(tag: &str, long: &str, short: &str) {
 
 // ---- a) benign long forms are Allow ----
 
+// Section a) was re-anchored from "benign long forms are Allow" to Deny.
+// User ruling 2026-11-30 (verbatim): 「危険な穴が見つかりつづけるなら範囲まとめてDeny」
+// 「どうせテクニカルなことをやっている」 -> su/sudo/doas any invocation Deny,
+// so every benign sudo long form below is Deny. `a_plain_ls_control_is_allow`
+// is the non-vacuous Allow control (no sudo).
+
 #[test]
-fn a_user_space() {
-    assert_allow("a1", "sudo --user root ls -la");
+fn a_plain_ls_control_is_allow() {
+    assert_allow("a0", "ls -la");
 }
 
 #[test]
-fn a_user_equals() {
-    assert_allow("a2", "sudo --user=root ls -la");
+fn a_user_space_is_deny_range_ruling() {
+    assert_deny("a1", "sudo --user root ls -la");
 }
 
 #[test]
-fn a_group() {
-    assert_allow("a3", "sudo --group wheel ls");
+fn a_user_equals_is_deny_range_ruling() {
+    assert_deny("a2", "sudo --user=root ls -la");
 }
 
 #[test]
-fn a_chdir() {
-    assert_allow("a4", "sudo --chdir /tmp ls");
+fn a_group_is_deny_range_ruling() {
+    assert_deny("a3", "sudo --group wheel ls");
 }
 
 #[test]
-fn a_non_interactive() {
-    assert_allow("a5", "sudo --non-interactive ls");
+fn a_chdir_is_deny_range_ruling() {
+    assert_deny("a4", "sudo --chdir /tmp ls");
 }
 
 #[test]
-fn a_preserve_env() {
-    assert_allow("a6", "sudo --preserve-env ls");
+fn a_non_interactive_is_deny_range_ruling() {
+    assert_deny("a5", "sudo --non-interactive ls");
 }
 
 #[test]
-fn a_set_home_user_cargo() {
-    assert_allow("a7", "sudo --set-home --user root cargo build");
+fn a_preserve_env_is_deny_range_ruling() {
+    assert_deny("a6", "sudo --preserve-env ls");
 }
 
 #[test]
-fn a_other_value_options() {
-    assert_allow("a8", "sudo --close-from 5 ls");
-    assert_allow("a9", "sudo --host myhost ls");
-    assert_allow("a10", "sudo --prompt=pw: ls");
-    assert_allow("a11", "sudo --role r ls");
-    assert_allow("a12", "sudo --type t ls");
-    assert_allow("a13", "sudo --other-user bob ls");
+fn a_set_home_user_cargo_is_deny_range_ruling() {
+    assert_deny("a7", "sudo --set-home --user root cargo build");
 }
 
 #[test]
-fn a_flag_options() {
-    assert_allow("a14", "sudo --stdin ls");
-    assert_allow("a15", "sudo --reset-timestamp ls");
-    assert_allow("a16", "sudo --askpass ls");
-    assert_allow("a17", "sudo --preserve-groups ls");
-    assert_allow("a18", "sudo --background ls");
+fn a_other_value_options_are_deny_range_ruling() {
+    assert_deny("a8", "sudo --close-from 5 ls");
+    assert_deny("a9", "sudo --host myhost ls");
+    assert_deny("a10", "sudo --prompt=pw: ls");
+    assert_deny("a11", "sudo --role r ls");
+    assert_deny("a12", "sudo --type t ls");
+    assert_deny("a13", "sudo --other-user bob ls");
+}
+
+#[test]
+fn a_flag_options_are_deny_range_ruling() {
+    assert_deny("a14", "sudo --stdin ls");
+    assert_deny("a15", "sudo --reset-timestamp ls");
+    assert_deny("a16", "sudo --askpass ls");
+    assert_deny("a17", "sudo --preserve-groups ls");
+    assert_deny("a18", "sudo --background ls");
 }
 
 #[test]

@@ -101418,3 +101418,85 @@ rev = "70ae4e1c89d4d8328cf4846e7437cd83ff316164"
 kind = "not-executed"
 executed = false
 note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"
+
+[[task]]
+id = "5eab530d"
+title = "blastguard fail-open: statically resolvable system harm past the memo limit stays Ask in main when its text does not spell a system dir (rm -rf /, cd / && rm -rf etc, D=etc; rm -rf /$D)"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "blastguard",
+    "fail-open",
+    "p1",
+]
+touched_files = []
+status = "done"
+notes = """
+Found by the opus verifier of 687ece3c (2026-11-28). After fill3700 padding, the tails cd / && rm -rf etc, D=etc; rm -rf /$D and rm -rf / are main=Ask, sub=Deny under 5 wrappers; base 0.2.974 is the same, so this is a pre-existing gap. The 687ece3c fix attempt (branch fp-687ece3c, 1e0bef688) is NOT merged: it turned base Deny into Ask after python3 -c fan-out padding x2 for 9 shapes (guarded by python_padding_then_unspelled_system_harm_is_deny, which passes on main), d4 entries grew 10-17x, and 12 single commands took over 10s (max 33.7s). The fix must resolve system-harm tails structurally, not by the SYSTEM_PREFIXES text prefilter (may_name_system_path).
+run-20261130-020015-24246 C (a5f4c9c39): opus verifier FAIL - widens the text prefilter (DELETE_WORDS in budget.rs) that the item notes forbid; needs structural fix; budget.rs docstrings 140-141/197-198 stale. Branch kept unmerged."""
+created_at = 1795806312
+updated_at = 1795975588
+weight = 0.0
+issue_number = 2007
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2007"
+issue_closed_at = 1795975591
+rev = 2
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test --release -p blastguard --test backlog_20261128_system_harm_past_memo_limit_without_dir_spelling -- --ignored"
+rev = "5362206ca64278668b074c0436bf019f0538b0ba"
+observed_at = 1795806312
+detail = """
+exit 101: f4/crates/blastguard)
+    Finished `release` profile [optimized] target(s) in 31.98s
+     Running tests/backlog_20261128_system_harm_past_memo_limit_without_dir_spelling.rs (target/release/deps/backlog_20261128_system_harm_past_memo_limit_without_dir_spelling-95006f08cfa2b02c)
+error: test failed, to rerun pass `-p blastguard --test backlog_20261128_system_harm_past_memo_limit_without_dir_spelling`"""
+
+[task.closure]
+reason = "fixed"
+
+[task.closure.green]
+runner = "cargo-test"
+cmd = "cargo test --release -p blastguard --test backlog_20261128_system_harm_past_memo_limit_without_dir_spelling --test rework_5eab530d_20261130"
+exit = 0
+passed = 6
+rev = "80548c9d72d22bed5c3e7ef8bb4bbed087e7a460"
+observed_at = 1795975493
+output_digest = "sha256:5811f098a45284fa1338808f8f18402df6177930f332c2410d7ff7aba8203a4a"
+excerpt = """
+
+running 3 tests
+test control_tails_without_padding_are_deny ... ok
+test harm_not_spelling_a_system_dir_after_memo_limit_is_deny ... ok
+test python_padding_then_unspelled_system_harm_is_deny ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 46.93s
+
+
+running 3 tests
+test padded_split_command_word_system_target_is_deny ... ok
+test padded_variable_command_word_system_target_is_deny ... ok
+test padded_worktree_delete_is_not_deny ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 48.16s
+
+warning: function `strip_redirect_words` is never used
+  --> crates/blastguard/src/detect/redirect/words.rs:41:4
+   |
+41 | fn strip_redirect_words<'a>(rest: &[&'a str]) -> Vec<&'a str> {
+   |    ^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: `blastguard` (lib) generated 1 warning
+    Finished `release` profile [optimized] target(s) in 0.10s
+     Running tests/backlog_20261128_system_harm_past_memo_limit_without_dir_spelling.rs (target/release/deps/backlog_20261128_system_harm_past_memo_limit_without_dir_spelling-97fb9c87bacb41fd)
+     Running tests/rework_5eab530d_20261130.rs (target/release/deps/rework_5eab530d_20261130-9aeb3f1f52732aa2)
+"""
+
+[task.closure.red]
+rev = "70ae4e1c89d4d8328cf4846e7437cd83ff316164"
+kind = "not-executed"
+executed = false
+note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"

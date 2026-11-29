@@ -1,37 +1,4 @@
 [[task]]
-id = "946ac873"
-title = "blastguard: sudo perl <<< 'print 1' (benign) is Ask in main but Deny in subagent; RED expects not-Deny (may be a test-expectation issue under the perl stdin Undetermined parity)"
-project = "/Users/yuki/src/harness"
-project_unresolved = false
-tags = [
-    "blastguard",
-    "false-positive",
-    "p2",
-]
-touched_files = []
-status = "pending"
-notes = """
-Found by the independent test author of e1bb5f7e round 2 (e6143fe87). Ignored RED sudo_perl_herestring_not_deny in crates/blastguard/tests/backlog_20261120_e1bb5f7e_adversarial_r2.rs. Driver noted Ask(main)/Deny(subagent) is the standard parity for an Undetermined perl stdin program, so the fix may be to re-anchor the test rather than change blastguard; decide with the perl ruling.
-flow eaa077f4 2026-11-27: skipped — judgment Ask: sudo floor is Ask in main and Ask->Deny in subagent is the designed parity, so the RED's not-Deny expectation may need re-anchoring; re-anchoring an unhedged assert needs a user ruling (perl stdin Undetermined parity)"""
-created_at = 1795179845
-updated_at = 1795971112
-weight = 0.0
-issue_number = 1903
-issue_url = "https://github.com/yukineko/claude-harnesses/issues/1903"
-rev = 2
-
-[task.repro]
-outcome = "reproduced"
-cmd = "cargo test -p blastguard --test backlog_20261120_e1bb5f7e_adversarial_r2 -- --ignored sudo_perl_herestring_not_deny --exact"
-rev = "a1d9b98361992dc9c8f122030b2533aef461ef13"
-observed_at = 1795179845
-detail = """
-exit 101: guard v0.2.816 (/Users/yuki/src/.harness-worktrees/sink-file-20261120/crates/blastguard)
-    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.40s
-     Running tests/backlog_20261120_e1bb5f7e_adversarial_r2.rs (target/debug/deps/backlog_20261120_e1bb5f7e_adversarial_r2-7eceff4e109601ca)
-error: test failed, to rerun pass `-p blastguard --test backlog_20261120_e1bb5f7e_adversarial_r2`"""
-
-[[task]]
 id = "2679fb11"
 title = 'blastguard: inline_eval_mirror_closure has 3 failing tests on main (python3 -ic "print(1)" is Ask, expected Allow)'
 project = "/Users/yuki/src/harness"
@@ -666,3 +633,37 @@ exit 101: ng donegate v0.1.120 (/Users/yuki/src/.harness-worktrees/session-52cf1
     Finished `test` profile [unoptimized + debuginfo] target(s) in 3.03s
      Running tests/backlog_20261130_denied_call_not_a_write.rs (target/debug/deps/backlog_20261130_denied_call_not_a_write-c89f88097bc004f6)
 error: test failed, to rerun pass `-p donegate --test backlog_20261130_denied_call_not_a_write`"""
+
+[[task]]
+id = "60ec762b"
+title = "blastguard: 3 pre-ruling sudo not-Deny tests fail on main after range-Deny su/sudo/doas (re-anchor to Deny by an independent test author)"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "blastguard",
+    "false-positive",
+    "test-reanchor",
+    "p1",
+]
+touched_files = []
+status = "pending"
+notes = "Classified false-positive because the failing tests assert blastguard over-denies benign sudo; per ruling that Deny is intended, so the fix is a test re-anchor, not a blastguard change. Observed 2026-11-30 at session branch 5b786e6ec (= main 70ae4e1c8 + backlog/test-only commits): backlog_20261120_e1bb5f7e_adversarial_r2.rs 17 passed; 3 failed (sudo_l_u_bob_not_deny, sudo_i_herestring_benign_not_deny, sudo_bash_herestring_ls_not_deny). User ruling 2026-11-30 「危険な穴が見つかりつづけるなら範囲まとめてDeny」+「どうせテクニカルなことをやっている」: su/sudo/doas any invocation Deny (71249c8e9). 8cc934548 re-anchored other pre-ruling tests but missed these. Readings: (a) stale frozen asserts → re-anchor to is_deny; (b) blastguard regression → no, matches the ruled range-Deny. Also re-anchor ignored sudo_perl_herestring_not_deny (946ac873, cancelled under the same ruling)."
+created_at = 1795972113
+updated_at = 1795972113
+weight = 0.0
+issue_number = 2037
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2037"
+rev = 0
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p blastguard --test backlog_20261120_e1bb5f7e_adversarial_r2 -- --exact sudo_l_u_bob_not_deny sudo_i_herestring_benign_not_deny sudo_bash_herestring_ls_not_deny"
+rev = "35e646465335cd536f4c5cdb3d1e8241cb28f1eb"
+observed_at = 1795972113
+detail = """
+exit 101: art of `#[warn(unused)]`) on by default
+
+warning: `blastguard` (lib) generated 1 warning
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.10s
+     Running tests/backlog_20261120_e1bb5f7e_adversarial_r2.rs (target/debug/deps/backlog_20261120_e1bb5f7e_adversarial_r2-7054bdb2af790b33)
+error: test failed, to rerun pass `-p blastguard --test backlog_20261120_e1bb5f7e_adversarial_r2`"""

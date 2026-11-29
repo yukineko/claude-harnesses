@@ -1013,6 +1013,77 @@ fn round2_rows() -> Vec<Row> {
     ]
 }
 
+/// Round-3 (leader rulings 2026-11-29). FO-3: a shadowed builtin name makes the state opaque
+/// AND keeps every check the builtin would run (the stricter of the two); the shadow never
+/// removes a check. Each line below hides a command in a subscript and must stay `Err`.
+#[test]
+fn fo3_shadowed_builtin_keeps_its_checks_err() {
+    let env = env_of(E::Full);
+    let mut fails = Vec::new();
+    for (name, src) in [
+        (
+            "y01_shadow_in_fn_body_unset",
+            "g(){ unset(){ :; }; }; unset 'a[$(touch /tmp/p)]'; ls",
+        ),
+        (
+            "y02_shadow_in_subshell_let",
+            "(let(){ :; }); let 'x[$(touch /tmp/p)]'",
+        ),
+        (
+            "y03_shadow_after_andand_unset",
+            "false && unset(){ :; }; unset 'a[$(touch /tmp/p)]'",
+        ),
+        (
+            "y04_shadow_declare_in_subshell",
+            "(declare(){ :; }; declare -i n='a[$(touch /tmp/p)]')",
+        ),
+    ] {
+        let got = expand_command(src, &env);
+        if got.is_ok() {
+            fails.push(format!("[{name}] {src:?} must be Err, got {got:?}"));
+        }
+    }
+    assert!(fails.is_empty(), "{} failing:\n{}", fails.len(), fails.join("\n"));
+}
+
+/// Round-3 FO-1 remainder: after eval / source / `.` (except the r21 cargo-env exception) /
+/// alias / `shopt -s expand_aliases`, any builtin name may be shadowed, so a later cd has an
+/// Undetermined cwd.
+fn round3_rows() -> Vec<Row> {
+    vec![
+        row(
+            "z01_eval_may_define_cd",
+            "eval 'cd(){ :; }'; cd /tmp/x && rm a",
+            "rm",
+            vec![i(&[K("a")]).cwd(NotKnown)],
+        ),
+        row(
+            "z02_source_may_define_cd",
+            "source ./x.sh; cd /tmp/x && rm a",
+            "rm",
+            vec![i(&[K("a")]).cwd(NotKnown)],
+        ),
+        row(
+            "z03_alias_cd",
+            "shopt -s expand_aliases; alias cd=:; cd /tmp/x && rm a",
+            "rm",
+            vec![i(&[K("a")]).cwd(NotKnown)],
+        ),
+        // control: the r21 exception keeps cwd tracking
+        row(
+            "z04_control_r21_cargo_env_then_cd",
+            r#". "$HOME/.cargo/env"; cd /tmp/x && rm a"#,
+            "rm",
+            vec![i(&[K("a")]).cwd(K("/tmp/x"))],
+        ),
+    ]
+}
+
+#[test]
+fn round3_shadow_rows() {
+    run(round3_rows());
+}
+
 #[test]
 fn round2_verifier_rows() {
     run(round2_rows());
@@ -1072,6 +1143,7 @@ fn table_has_at_least_40_unique_rows() {
         cwd_rows(),
         redirect_rows(),
         round2_rows(),
+        round3_rows(),
     ]
     .into_iter()
     .flatten()

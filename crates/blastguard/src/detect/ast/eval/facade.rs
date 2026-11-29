@@ -23,7 +23,8 @@ pub(in crate::detect::ast) mod reason {
     pub const OPAQUE: &str = "an earlier command may have changed any variable";
 }
 
-type HookVars = (Option<String>, Option<String>);
+/// `(HOME, TMPDIR, CDPATH)` as the hook states them.
+type HookVars = (Option<String>, Option<String>, Option<String>);
 
 thread_local! {
     /// The hook's `HOME` / `TMPDIR` as the facade ([`with_hook_vars`]) states
@@ -37,14 +38,14 @@ thread_local! {
 /// previous state is restored when `f` returns or unwinds.
 ///
 /// Inside `f` the evaluator is in FACADE MODE ([`facade_mode`]): the facade
-/// asks it three questions the legacy callers' verdicts must not see answered
+/// asks it questions the legacy callers' verdicts must not see answered
 /// differently (D-0 changes no verdict), so each is answered more precisely
-/// only here: `pushd DIR` ([`pushd_is_cd`]), a plain assignment inside an
-/// opaque state ([`skip_opaque_int_check`]) and `\xHH` in `$'..'`
-/// (`support::decode_ansi_c`).
+/// only here: `pushd DIR` ([`pushd_is_cd`]), CDPATH from the hook alone
+/// ([`cdpath_set`]) and `\xHH` in `$'..'` (`support::decode_ansi_c`).
 pub(in crate::detect::ast) fn with_hook_vars<R>(
     home: Option<&str>,
     tmpdir: Option<&str>,
+    cdpath: Option<&str>,
     f: impl FnOnce() -> R,
 ) -> R {
     struct Restore(Option<HookVars>);
@@ -54,7 +55,11 @@ pub(in crate::detect::ast) fn with_hook_vars<R>(
             HOOK_VARS.with(|h| *h.borrow_mut() = prev);
         }
     }
-    let vars = (home.map(str::to_string), tmpdir.map(str::to_string));
+    let vars = (
+        home.map(str::to_string),
+        tmpdir.map(str::to_string),
+        cdpath.map(str::to_string),
+    );
     let _restore = Restore(HOOK_VARS.with(|h| h.replace(Some(vars))));
     f()
 }
@@ -114,27 +119,23 @@ pub(super) fn pushd_is_cd(args: &[Word]) -> bool {
             Value::Literal(s) if !s.starts_with(['+', '-'])))
 }
 
-/// Facade mode only: a name that is integer ONLY because the state is opaque
-/// (`only_maybe_integer`), assigned text that cannot assign or run anything
-/// when read as arithmetic, is not an error. The binding is untrusted anyway
-/// (`bind` under opacity, `lookup` while opaque).
-pub(super) fn skip_opaque_int_check(only_maybe_integer: bool, v: &Value) -> bool {
-    facade_mode() && only_maybe_integer && inert_arith_text(v)
-}
+// Function names shadowing builtins (leader ruling 2026-11-29): a function
+// defined earlier on the line whose name is a modelled builtin (`cd`, `pushd`,
+// `export`, `declare`, `eval`, ...) makes a later use of that name a function
+// call, not the builtin. `Eval::simple` then does not read it as a declaration
+// and `Eval::effects` models none of the builtin's effects: the state becomes
+// opaque (cwd Undetermined, no Known binding made by the call). This applies to
+// every caller of `analyze_with_function_definitions`, not only the facade;
+// the change can only move a verdict toward Ask / Deny.
 
-/// Literal text that, read as arithmetic, can neither assign (`=`, `++`,
-/// `--`), subscript, substitute nor group: only names, digits and the
-/// characters of a plain path or word. A value that is not a literal is not
-/// inert.
-fn inert_arith_text(v: &Value) -> bool {
-    match v {
-        Value::Literal(s) => {
-            s.chars().all(|c| {
-                c.is_ascii_alphanumeric()
-                    || matches!(c, '/' | '.' | '_' | ',' | ':' | '@' | '%' | '^' | '-')
-            }) && !s.contains("--")
-        }
-        Value::Undetermined(_) => false,
+/// Whether CDPATH makes a relative `cd` unresolvable. In facade mode ONLY the
+/// hook's own value ([`with_hook_vars`], `HookEnv.cdpath`) counts: the process
+/// environment is never read (leader ruling 2026-11-29). Outside facade mode
+/// it is the process environment, as every legacy caller always had it.
+pub(super) fn cdpath_set() -> bool {
+    match HOOK_VARS.with(|h| h.borrow().as_ref().map(|v| v.2.clone())) {
+        Some(given) => given.is_some_and(|v| !v.is_empty()),
+        None => std::env::var_os("CDPATH").is_some_and(|v| !v.is_empty()),
     }
 }
 

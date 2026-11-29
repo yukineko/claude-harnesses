@@ -45,9 +45,19 @@ pub enum Complexity {
     ParamOp,
     /// `<(..)` / `>(..)`.
     ProcSubst,
-    /// The value comes from code the line does not spell out: `eval`,
-    /// `source`, a function call, `declare` / `readonly` / `local` /
-    /// `export -n`, or any command that may have changed any variable.
+    /// The value comes from code the line does not spell out, or from a
+    /// command that may have changed any variable: `eval x` (every later
+    /// value is `Undetermined`), `source`, a function call, a name that a
+    /// function definition shadows, and the OPTION forms of the declaration
+    /// builtins (`declare -n F=/x`, `readonly -n ...`, `export -n`). A plain
+    /// `declare F=/x` / `readonly F=/x` is NOT derived: it binds `F` and
+    /// `$F` is `Known("/x")`.
+    ///
+    /// Stated exception (user ruling r21, 2026-11-18): `. "$HOME/.cargo/env"`
+    /// (the hook's own `HOME`, no prefix assignment) is rustup's PATH setup
+    /// only and KEEPS the bindings: `F=/tmp/x; . "$HOME/.cargo/env"; rm $F`
+    /// is `Known("/tmp/x")`. Any other `.` / `source` makes later values
+    /// derived.
     Derived,
     /// An unquoted bound value that would be split into several words
     /// (`F="a b"; rm $F`).
@@ -87,6 +97,10 @@ pub struct HookEnv {
     pub tmpdir: Option<String>,
     /// The hook's cwd; `None` => the cwd is `Undetermined` when no `cd` applies.
     pub cwd: Option<String>,
+    /// CDPATH, taken ONLY from here (never from the process environment):
+    /// `Some(non-empty)` makes the cwd after a relative `cd` `Undetermined`;
+    /// `None` or empty means `cd sub` is `Known(<cwd>/sub)`.
+    pub cdpath: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -129,9 +143,12 @@ impl std::error::Error for ExpandError {}
 /// with its words classified. A parse failure is `Err`.
 pub fn expand_command(src: &str, env: &HookEnv) -> Result<Vec<SimpleCmd>, ExpandError> {
     let analysis = with_hook_dir(env.cwd.as_deref(), || {
-        with_hook_vars(env.home.as_deref(), env.tmpdir.as_deref(), || {
-            super::analyze_with_function_definitions(src)
-        })
+        with_hook_vars(
+            env.home.as_deref(),
+            env.tmpdir.as_deref(),
+            env.cdpath.as_deref(),
+            || super::analyze_with_function_definitions(src),
+        )
     });
     match analysis {
         Analysis::Known(script) => Ok(script

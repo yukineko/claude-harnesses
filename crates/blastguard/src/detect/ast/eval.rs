@@ -142,9 +142,7 @@ pub(super) use cwd::hook_dir;
 pub(crate) use cwd::with_hook_dir;
 use cwd::{cd_join, resolve, Cwd};
 mod facade;
-use facade::{
-    facade_mode, hook_home, hook_tmpdir, loop_var_why, pushd_is_cd, skip_opaque_int_check,
-};
+use facade::{cdpath_set, facade_mode, hook_home, hook_tmpdir, loop_var_why, pushd_is_cd};
 pub(super) use facade::{is_cargo_env, reason, with_hook_vars};
 
 /// The reason carried by [`SimpleCommand::cwd`] when no `cd` applies to the
@@ -389,10 +387,6 @@ impl Env {
     fn int_assign_if(&self, any_integer: bool, name: &str, v: &Value) -> Result<(), Cause> {
         let base = name.split('[').next().unwrap_or(name);
         if any_integer || self.integer.contains(base) {
-            // Facade mode only (`facade.rs`).
-            if skip_opaque_int_check(!self.integer.contains(base), v) {
-                return Ok(());
-            }
             arith::check_value(v, &|n| self.lookup(n))
         } else {
             Ok(())
@@ -1171,8 +1165,10 @@ impl Ev {
         if let Some(w) = &s.word_or_name {
             argv.push(self.word(text, w, Mode::Field, &mut env)?);
         }
+        // A shadowing function makes it a call, not a declaration (`facade.rs`).
         let decl = matches!(argv.first().map(|w| &w.value),
-            Some(Value::Literal(n)) if DECL_BUILTINS.contains(&n.as_str()));
+            Some(Value::Literal(n)) if DECL_BUILTINS.contains(&n.as_str())
+                && !self.function_names.contains(n));
         // argv index -> assignment operand, for declaration builtins (also
         // one behind `builtin` / `command`, whose operands keep Field mode).
         let mut decl_names: BTreeMap<usize, DeclArg> = BTreeMap::new();
@@ -1342,6 +1338,11 @@ impl Ev {
             }
             Some(Value::Literal(n)) => n.as_str(),
         };
+        // A function of this name shadows the builtin (`facade.rs`).
+        if self.function_names.iter().any(|f| f == name) {
+            env.make_opaque(&format!("`{name}` is a function defined here"));
+            return Ok(Outcome::same(env));
+        }
         if name == "builtin" || name == "command" {
             // The wrapped command's effects (and assignment checks) apply as
             // if it ran unwrapped. The wrapper still makes the state opaque:
@@ -1495,7 +1496,7 @@ impl Ev {
                         || env.opaque
                         || env.vars.contains_key("CDPATH")
                         || env.vars.contains_key("cdpath")
-                        || std::env::var_os("CDPATH").is_some_and(|v| !v.is_empty());
+                        || cdpath_set();
                     match &env.cwd {
                         _ if cdpath => {
                             Cwd::Undetermined(format!("cwd: `cd {t}` may search CDPATH"))

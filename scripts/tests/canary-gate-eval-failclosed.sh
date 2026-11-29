@@ -138,12 +138,52 @@ pass "no false violation-rollback event recorded (emit_record=0 honored)"
 echo
 echo ">>> ROLLOUT_GATE_EVAL_FAILSOFT=1: same eval error, explicit override — expect PROCEED to completion"
 seed_sandbox
+
+# A canary that COMPLETES reaches verify_rollout_complete, which runs the real
+# scripts/check-plugin-rollout.py scoped to the targeted plugins. Under
+# --no-rebuild nothing builds the host binary or writes its provenance, and the
+# temp HOME has no settings.json, so the checker (correctly) reports "no <host>
+# binary deployed" and "no settings to check enabledPlugins against" and the
+# run exits 1 even though the override proceeded. Part 1 halts before that
+# point; only this part needs the fake deployed state. It is derived from the
+# real source (versions, harness-core version, HEAD, host suffix) so it cannot
+# drift — exactly what rebuild-plugins.sh + enabled plugins would leave behind
+# (same fixture as canary-final-stage-gate.sh case C). The version dirs are
+# pre-created, so --force is needed for the rollout to recopy source over them.
+case "$(uname -s | tr '[:upper:]' '[:lower:]')" in
+  darwin) HOST_OS=darwin ;; linux) HOST_OS=linux ;; *) HOST_OS=unknown ;;
+esac
+case "$(uname -m | tr '[:upper:]' '[:lower:]')" in
+  x86_64|amd64) HOST_ARCH=x86_64 ;; aarch64|arm64) HOST_ARCH=arm64 ;; *) HOST_ARCH=unknown ;;
+esac
+cargo_version() { # <Cargo.toml>
+  awk '/^\[package\]/{p=1;next} /^\[/{p=0} p && $1=="version" {gsub(/"/,"",$3); print $3; exit}' "$1"
+}
+CORE_VER="$(cargo_version "$REPO/crates/harness-core/Cargo.toml")"
+HEAD_SHA="$(git -C "$REPO" rev-parse HEAD)"
+[ -n "$CORE_VER" ] && [ -n "$HEAD_SHA" ] \
+  || fail "part 2 fixture: could not read harness-core version or HEAD from the real source"
+mkdir -p "$TEST_HOME/.claude"
+ENABLED=""
+for P in "$PLUGIN_A" "$PLUGIN_B" "$PLUGIN_C"; do
+  SRC_VER="$(cargo_version "$REPO/crates/$P/Cargo.toml")"
+  [ -n "$SRC_VER" ] || fail "part 2 fixture: could not read $P version from the real source"
+  DEPLOY="$TEST_CACHE/$P/$SRC_VER"
+  mkdir -p "$DEPLOY/bin"
+  printf '#!/bin/sh\nexit 0\n' >"$DEPLOY/bin/$P-$HOST_OS-$HOST_ARCH"
+  chmod +x "$DEPLOY/bin/$P-$HOST_OS-$HOST_ARCH"
+  printf '{"plugin":"%s","commit":"%s","dirty":false,"harness_core_version":"%s","deployed_at":1}\n' \
+    "$P" "$HEAD_SHA" "$CORE_VER" >"$DEPLOY/.deployed-from.json"
+  ENABLED="${ENABLED:+$ENABLED,}\"$P@yukineko\":true"
+done
+printf '{"enabledPlugins":{%s}}\n' "$ENABLED" >"$TEST_HOME/.claude/settings.json"
+
 OUT2="$(
   set +e
   ROLLOUT_GATE_EVAL_FAILSOFT=1 \
   OVERWATCH_BIN="$STUB" CLAUDE_PLUGIN_CACHE="$TEST_CACHE" CLAUDE_PLUGIN_REGISTRY="$TEST_REGISTRY" \
   HOME="$TEST_HOME" XDG_STATE_HOME="$TEST_HOME/.local/state" OVERWATCH_CANARY_SINCE=1 \
-  bash "$SCRIPT" --plugin "$PLUGIN_A" --plugin "$PLUGIN_B" --plugin "$PLUGIN_C" \
+  bash "$SCRIPT" --plugin "$PLUGIN_A" --plugin "$PLUGIN_B" --plugin "$PLUGIN_C" --force \
     --canary --canary-stage-size 2 --canary-threshold 0 --no-rebuild --no-sync 2>&1
   echo "RC=$?"
 )"

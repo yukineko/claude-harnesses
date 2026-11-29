@@ -712,7 +712,10 @@ fn judge_words(words: &[String], dir: &Dir, ctx: &Ctx, depth: usize) -> Judged {
                 None => Judged::Other,
             }
         }
-        "cargo" => judge_cargo(&w[1..], dir),
+        "cargo" => {
+            let prefix = &words[..words.len() - w.len()];
+            with_target_dir_key(judge_cargo(&w[1..], dir), env_target_dir(prefix))
+        }
         "git" if in_task_worktree => judge_git(&w[1..]),
         _ => Judged::Other,
     }
@@ -781,6 +784,51 @@ fn strip_prefixes(words: &[String]) -> &[String] {
             return &words[i..];
         }
     }
+}
+
+/// The `CARGO_TARGET_DIR` a command-line prefix (`CARGO_TARGET_DIR=/x cargo
+/// test …`, `env CARGO_TARGET_DIR=/x cargo test …`) sets, when that is
+/// statically determined (backlog 2e03e8c3, user ruling 2026-11-30: the
+/// build-output location is part of the rerun key). `None` means unset OR
+/// undetermined (an expansion `$`/backtick/`~` in the value, or an `env`
+/// option such as `-u`/`-i` that may unset it): `None` adds nothing to the key,
+/// so it equals the default-location key and a rerun stays refused. Undetermined
+/// never widens permission. The last assignment wins, as in the shell.
+fn env_target_dir(prefix: &[String]) -> Option<String> {
+    let mut found: Option<String> = None;
+    for w in prefix {
+        if let Some(v) = w.strip_prefix("CARGO_TARGET_DIR=") {
+            found = Some(v.to_string());
+        } else if w.starts_with('-') && w != "-p" && w != "--" && !w.starts_with("-n") {
+            // An option of `env` / `nice` / `exec` we do not model
+            // (`env -u CARGO_TARGET_DIR`, `env -i`, `env -S ...`).
+            return None;
+        }
+    }
+    found.filter(|v| !v.is_empty() && !v.contains(['$', '`', '~', '\\']))
+}
+
+/// Fold the environment-selected build-output location into the cargo test
+/// words, so [`rerun`]'s key differs between two runs that differ only in it.
+/// An explicit `--target-dir` flag (resolved: it overrides the env var) is
+/// already in the words, so nothing is added then. The marker goes before any
+/// `--` (the rest belongs to the test binaries).
+fn with_target_dir_key(j: Judged, env_dir: Option<String>) -> Judged {
+    let (mut t, d) = match (j, env_dir) {
+        (Judged::Test(t), Some(d)) => (t, d),
+        (other, _) => return other,
+    };
+    for (words, _) in &mut t {
+        let has_flag = words
+            .iter()
+            .take_while(|a| a.as_str() != "--")
+            .any(|a| a == "--target-dir" || a.starts_with("--target-dir="));
+        if !has_flag {
+            let at = words.iter().position(|a| a == "--").unwrap_or(words.len());
+            words.insert(at, format!("--target-dir={d}"));
+        }
+    }
+    Judged::Test(t)
 }
 
 fn is_assignment(w: &str) -> bool {

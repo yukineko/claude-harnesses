@@ -163,7 +163,82 @@ _COLON_FIRST_MATCHER_RE = re.compile(
     r"(?:\s*,\s*\$\s*\w+\s*:\s*\w+)*\s*,?\s*\Z")
 
 
-def _single_plain_arm(masked_def: str, colon: bool = False):
+_ARM_SEP_RE = re.compile(r"\s*;?\s*")
+_IGNORING_BODY_RE = re.compile(r"\b(?:ignore|should_panic)\b")
+
+
+def _multi_plain_arms(inner: str):
+    """Several-arm template (`(m1) => {b1}; (m2) => {b2}`): `(True, pos)` with
+    `pos == ("arms", idx, argcs)` only when EVERY arm has only
+    `_SAFE_FRAGMENTS` and no repetition, exactly one `fn $x` whose `$x` is an
+    `ident` fragment at the same comma position `idx` of the leading
+    all-fragment arguments in every arm, and at least one arm is a pure comma
+    list of fragments whose body neither ignores nor should_panics. `argcs` are
+    the argument counts of those pure arms: an invocation with any other
+    argument count (it selects an arm with extra literal tokens, e.g.
+    `ignore = $why`) gets its exact text as key (`_invocation_key`), so it can
+    never change. `(False, None)` when anything is not so."""
+    k, arms = 0, []
+    while True:
+        a = _ARM_RE.match(inner, k)
+        if not a:
+            return False, None
+        mc = _close(inner, a.end() - 1)
+        if mc is None:
+            return False, None
+        arrow = _ARROW_RE.match(inner, mc + 1)
+        if not arrow:
+            return False, None
+        bc = _close(inner, arrow.end() - 1)
+        if bc is None:
+            return False, None
+        arms.append((inner[a.end():mc], inner[arrow.end():bc]))
+        sep = _ARM_SEP_RE.match(inner, bc + 1)
+        k = sep.end()
+        if k >= len(inner):
+            break
+    idxs, argcs = set(), set()
+    for matcher, body in arms:
+        frags = _FRAGMENT_RE.findall(matcher)
+        if matcher.count("$") != len(frags):
+            return False, None
+        if not all(spec in _SAFE_FRAGMENTS for _, spec in frags):
+            return False, None
+        metas = _FN_META_RE.findall(body)
+        if len(metas) != 1:
+            return False, None
+        idx = [i for i, (v, spec) in enumerate(frags) if v == metas[0] and spec == "ident"]
+        if len(idx) != 1:
+            return False, None
+        lead = 0
+        for tok in _split_commas(matcher):
+            if not re.fullmatch(r"\s*\$\s*\w+\s*:\s*\w+\s*", tok):
+                break
+            lead += 1
+        if idx[0] >= lead:
+            return False, None
+        idxs.add(idx[0])
+        if _COMMA_MATCHER_RE.match(matcher) and not _IGNORING_BODY_RE.search(body):
+            argcs.add(len(frags))
+    if len(idxs) != 1 or not argcs:
+        return False, None
+    return True, ("arms", idxs.pop(), frozenset(argcs))
+
+
+def _split_commas(text: str):
+    """`text` split at its depth-0 commas (a trailing empty piece is dropped)."""
+    out, depth, start = [], 0, 0
+    for i, c in enumerate(text):
+        depth += (c in "([{") - (c in ")]}")
+        if c == "," and depth == 0:
+            out.append(text[start:i])
+            start = i + 1
+    if text[start:].strip():
+        out.append(text[start:])
+    return out
+
+
+def _single_plain_arm(masked_def: str, colon: bool = False, multi: bool = False):
     """For a masked `macro_rules! name { (matcher) => { body } }` with exactly
     one arm whose matcher holds only `_SAFE_FRAGMENTS` and no repetition:
     `(True, pos)`, where `pos` is the index of the comma-separated `ident`
@@ -188,6 +263,8 @@ def _single_plain_arm(masked_def: str, colon: bool = False):
     if not arrow:
         return False, None
     body_close = _close(inner, arrow.end() - 1)
+    if body_close is not None and multi and not _ARM_END_RE.match(inner, body_close + 1):
+        return _multi_plain_arms(inner)
     if body_close is None or not _ARM_END_RE.match(inner, body_close + 1):
         return False, None
     frags = _FRAGMENT_RE.findall(matcher)
@@ -235,7 +312,11 @@ def _invocation_key(raw: str, masked: str, s: int, e: int, name: str, pos):
                     args.append(raw[start:k].strip())
                     start = k + 1
             args.append(raw[start:close].strip())
-            if pos < len(args) and re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", args[pos]):
+            if isinstance(pos, tuple):  # multi-arm: only a proven argument count
+                _, idx, argcs = pos
+                if len(args) in argcs and re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", args[idx]):
+                    return ("inv", name, args[idx])
+            elif pos < len(args) and re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", args[pos]):
                 return ("inv", name, args[pos])
     return ("inv", name, raw[s:e].strip())
 
@@ -252,7 +333,7 @@ def _elements(raw: str, masked: str, test_attr_re):
     name_pos = {}
     for _, name, s, e, _b in defs:
         if test_attr_re.search(masked[s:e]):
-            ok, name_pos[name] = _single_plain_arm(masked[s:e], colon=True)
+            ok, name_pos[name] = _single_plain_arm(masked[s:e], colon=True, multi=True)
             if name in templates or not ok:
                 return None
             templates[name] = raw[s:e]
@@ -486,7 +567,7 @@ def compensated_invocation_count(tpl: str, bodies, before_raw: str, before_maske
         return 0
     poss = set()
     for body in bodies:
-        ok, pos = _single_plain_arm("macro_rules! " + tpl + " " + body, colon=True)
+        ok, pos = _single_plain_arm("macro_rules! " + tpl + " " + body, colon=True, multi=True)
         if not ok or pos is None:
             return 0
         poss.add(pos)
@@ -557,9 +638,21 @@ def _drop_compensated_removals(eb, ea):
     return out
 
 
+def _mentions_macro(masked_item: str, names) -> bool:
+    """True when the masked item invokes (or names) any file-defined macro."""
+    return any(re.search(r"(?<![A-Za-z0-9_])" + re.escape(n) + r"\s*!", masked_item)
+               for n in names)
+
+
 def template_invocation_edit_is_safe(before: str, after: str, masked_before: str,
-                                     masked_after: str, test_attr_re) -> bool:
-    """True only for the proven-safe shape in the module docstring."""
+                                     masked_after: str, test_attr_re,
+                                     item_edit_ok=None) -> bool:
+    """True only for the proven-safe shape in the module docstring.
+
+    `item_edit_ok(raw_b, raw_a, masked_b, masked_a)`, when given, may accept a
+    changed non-template top-level item (e.g. a helper `impl` whose method body
+    gained a line); it must itself reject anything touching macro_rules!,
+    invocations or test attributes."""
     if len(masked_before) != len(before) or len(masked_after) != len(after):
         return False
     b = _elements(before, masked_before, test_attr_re)
@@ -577,10 +670,20 @@ def template_invocation_edit_is_safe(before: str, after: str, masked_before: str
     generated = {k[2] for k, _ in eb if k[0] == "inv"
                  and re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", k[2])}
     eb = _drop_compensated_removals(eb, ea)
+    macro_names = {m.group(1) for src in (masked_before, masked_after)
+                   for m in _MACRO_DEF_RE.finditer(src)}
     i = 0
     for key, masked_item in ea:
         if i < len(eb) and key == eb[i][0]:
             i += 1
+            continue
+        if (item_edit_ok is not None and i < len(eb) and key[0] == "other"
+                and not _mentions_macro(masked_item, macro_names)
+                and not _mentions_macro(eb[i][1], macro_names)
+                and eb[i][0][0] == "other" and len(eb[i][1]) == len(eb[i][0][1])
+                and len(masked_item) == len(key[1])
+                and item_edit_ok(eb[i][0][1], key[1], eb[i][1], masked_item)):
+            i += 1  # same item with a proven-safe in-body edit
             continue
         if key[0] == "inv":
             continue

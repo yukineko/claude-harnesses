@@ -420,3 +420,21 @@ def fn_body_edit_is_safe(before: str, after: str, masked_before: str, masked_aft
             return False
     return _doc_lines_in_code(before, sb, doc_b, mask) and _doc_lines_in_code(
         after, sa, doc_a, mask)
+
+
+def make_item_edit_ok(mask, insert_ok, attr_res):
+    """`item_edit_ok(raw_b, raw_a, masked_b, masked_a)` for
+    `weakening_macro.template_invocation_edit_is_safe` (which itself refuses
+    items mentioning a macro defined in the file): one changed non-template
+    top-level item is accepted only when neither side holds a `macro_rules!` or
+    a `#[test]` / `#[ignore]` / `#[should_panic]` attribute (so an edited,
+    assert-bearing test body is never accepted) AND `fn_body_edit_is_safe`
+    accepts the single item pair as a fn-body-only edit."""
+    def ok(raw_b: str, raw_a: str, masked_b: str, masked_a: str) -> bool:
+        if "macro_rules" in masked_b or "macro_rules" in masked_a:
+            return False
+        for rx in attr_res:
+            if rx.search(masked_b) or rx.search(masked_a):
+                return False
+        return fn_body_edit_is_safe(raw_b, raw_a, masked_b, masked_a, mask, insert_ok, attr_res)
+    return ok

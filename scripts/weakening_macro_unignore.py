@@ -176,12 +176,13 @@ def invocation_unignore_is_safe(before: str, after: str, masked_before: str,
 
 
 def template_or_unignore_edit_is_safe(before: str, after: str, masked_before: str,
-                                      masked_after: str, test_attr_re) -> bool:
+                                      masked_after: str, test_attr_re,
+                                      item_edit_ok=None) -> bool:
     """Either proven-safe macro shape: the invocation-count/additive shape of
     `weakening_macro.template_invocation_edit_is_safe`, or the leading-`#[ignore]`
     removal shape of `invocation_unignore_is_safe` (2026-11-29). Lets the gate
     wire both through one call site (check-test-weakening.py is at its line cap)."""
     from weakening_macro import template_invocation_edit_is_safe
     return (template_invocation_edit_is_safe(before, after, masked_before,
-                                             masked_after, test_attr_re)
+                                             masked_after, test_attr_re, item_edit_ok)
             or invocation_unignore_is_safe(before, after, masked_before, masked_after))

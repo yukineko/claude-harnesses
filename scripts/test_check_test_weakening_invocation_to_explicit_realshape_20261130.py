@@ -197,6 +197,57 @@ class RealShape(unittest.TestCase):
         rc, out = self.scan()
         self.assertEqual(rc, 0, out)
 
+    # ---- R4: same change, but the repo also has other files defining
+    # `macro_rules! case` (cross-file resolver context; the real crate has 7).
+    # Observed on the real commit after the R1-R3 fix (exit 1, verbatim):
+    #   [BLOCK] crates/blastguard/tests/subagent_heredoc_fp_20261108.rs: test-removed (invocations of test-generating macro case! 10 -> 9)
+    OTHER_FILES = {
+        "crates/c/tests/other_one.rs": HELPER_BASE + INV_A + "\n" + INV_A.replace("alpha", "one"),
+        "crates/c/tests/other_two.rs": HELPER_BASE + INV_A.replace("alpha", "two"),
+    }
+
+    def _base_ctx(self, content: str) -> None:
+        for rel, text in self.OTHER_FILES.items():
+            p = self.repo / rel
+            p.parent.mkdir(parents=True, exist_ok=True)
+            p.write_text(text)
+        self.base(content)
+
+    def test_r4_cross_file_macro_context_passes(self) -> None:
+        self._base_ctx(HELPER_BASE + INV_A + "\n" + INV_B)
+        self.change(HELPER_EDITED + INV_A + "\n" + EXPLICIT_B)
+        rc, out = self.scan()
+        self.assertEqual(rc, 0, out)
+
+    def test_r4_real_repo_context_passes(self) -> None:
+        wt = "/Users/yuki/src/.harness-worktrees/fix-e2ec043d-3"
+        def show(*a: str) -> subprocess.CompletedProcess:
+            return subprocess.run(["git", *a], capture_output=True, text=True)
+        a = show("-C", wt, "show", f":{REAL_PATH}") if Path(wt).is_dir() else None
+        b = show("-C", wt, "show", f"HEAD:{REAL_PATH}") if a else None
+        if not a or a.returncode != 0 or b.returncode != 0 or a.stdout == b.stdout:
+            self.skipTest("real staged pair unavailable (worktree gone or already committed)")
+        ls = show("-C", wt, "ls-tree", "--name-only", "HEAD", "crates/blastguard/tests/")
+        for rel in ls.stdout.split():
+            if rel.endswith(".rs") and rel != REAL_PATH:
+                t = show("-C", wt, "show", f"HEAD:{rel}")
+                if t.returncode == 0:
+                    p = self.repo / rel
+                    p.parent.mkdir(parents=True, exist_ok=True)
+                    p.write_text(t.stdout)
+        self.file = self.repo / REAL_PATH
+        self.base(b.stdout)
+        self.file.write_text(a.stdout)
+        self.git("add", "-A")
+        rc, out = self.scan()
+        self.assertEqual(rc, 0, out)
+
+    def test_control_r4_cross_file_removed_without_replacement_not_clean(self) -> None:
+        self._base_ctx(HELPER_BASE + INV_A + "\n" + INV_B)
+        self.change(HELPER_EDITED + INV_A)
+        rc, out = self.scan()
+        self.assertNotEqual(rc, 0, out)
+
     # ---- controls (hold today and after the fix)
     def test_control_a_multiline_invocation_removed_without_replacement_not_clean(self) -> None:
         rc, out = self._check(HELPER_BASE + INV_A + "\n" + INV_B, HELPER_BASE + INV_A)

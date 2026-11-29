@@ -19,7 +19,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 SUITE = HERE / "test_check_launcher_exec_bit.py"
-TEST = "test_the_scope_finds_every_plugin_that_ships_a_binary"
+TEST = "test_the_scope_finds_every_cargo_and_non_cargo_launcher"
 
 
 class LauncherScopeTestIsGreen(unittest.TestCase):

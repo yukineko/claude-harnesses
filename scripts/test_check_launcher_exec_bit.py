@@ -247,12 +247,14 @@ class RealRepoState(unittest.TestCase):
         self.assertTrue(found, "no launcher found — the scope is broken")
         self.assertEqual(cleb.problems(found), [])
 
-    def test_the_scope_finds_every_plugin_that_ships_a_binary(self):
+    def test_the_scope_finds_every_cargo_and_non_cargo_launcher(self):
         """A count assertion, so the scope cannot quietly shrink to a subset and
         keep reporting green over it.
 
         The expected launcher set is derived from an INDEPENDENT source — what
-        each plugin's Cargo.toml says it builds — never from the checker's own
+        each plugin's Cargo.toml says it builds, plus the non-cargo launchers
+        each crate's `self-contained-bins` manifest declares (flow-watch) —
+        never from the checker's own
         output (a count pinned to the observation it is supposed to check proves
         nothing). One launcher FILE per declared binary target, not one per
         plugin: specguard declares two `[[bin]]` targets (specguard, specforge;
@@ -276,17 +278,31 @@ class RealRepoState(unittest.TestCase):
 
 def _declared_launchers(repo):
     """`crates/<c>/bin/<bin>` for every binary target that every plugin crate
-    (a crate with `.claude-plugin/plugin.json`) declares in its Cargo.toml.
+    (a crate with `.claude-plugin/plugin.json`) declares, from two sources
+    that are both independent of the checker's own enumeration:
 
-    Follows cargo's target rules: explicit `[[bin]]` names, plus — unless
-    `autobins = false` — the package name when `src/main.rs` exists and the
-    stem of each `src/bin/*.rs`. Plugins without a Cargo.toml (skill-only:
-    daily-report, flow, scout) build nothing and so ship no launcher."""
+    1. Cargo.toml (cargo's target rules): explicit `[[bin]]` names, plus —
+       unless `autobins = false` — the package name when `src/main.rs` exists
+       and the stem of each `src/bin/*.rs`.
+    2. NON-CARGO launchers: the crate's own `self-contained-bins` manifest
+       (one basename per line, `#` comments) names executables under bin/ that
+       are not cargo targets (e.g. crates/flow/bin/flow-watch, a python script
+       the flow SKILL runs directly). Each is still a file under bin/ that must
+       carry the exec bit in the git index, so it is expected here too.
+
+    Plugins without a Cargo.toml still get source 2 (they may ship only a
+    script launcher)."""
     import tomllib
 
     out = set()
     for pj in sorted(repo.glob("crates/*/.claude-plugin/plugin.json")):
         crate = pj.parent.parent
+        manifest_path = crate / "self-contained-bins"
+        if manifest_path.is_file():
+            for line in manifest_path.read_text(encoding="utf-8").splitlines():
+                name = line.strip()
+                if name and not name.startswith("#"):
+                    out.add(f"crates/{crate.name}/bin/{name}")
         cargo = crate / "Cargo.toml"
         if not cargo.is_file():
             continue

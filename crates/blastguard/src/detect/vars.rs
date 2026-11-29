@@ -1716,6 +1716,32 @@ pub(super) fn resolve_expanded_command_word(
     resolve_expanded_command_word_with(cmd, seg_idx, word, None)
 }
 
+/// The program the AST determined for every command of `cmd` whose command
+/// word is spelled `word` (raw). `None` when the AST is undetermined, no
+/// command has that head, the values disagree, or the value is not a single
+/// plain word.
+fn ast_resolved_head(cmd: &str, word: &str) -> Option<CommandWordOrigin> {
+    use super::ast::{Analysis, Value};
+    let Analysis::Known(script) = super::ast::analyze(cmd) else {
+        return None;
+    };
+    let mut found: Option<&str> = None;
+    for c in &script.commands {
+        let Some(h) = c.argv.first() else { continue };
+        if h.raw != word {
+            continue;
+        }
+        let Value::Literal(v) = &h.value else {
+            return None;
+        };
+        if v.is_empty() || v.contains(char::is_whitespace) || found.is_some_and(|f| f != v) {
+            return None;
+        }
+        found = Some(v);
+    }
+    found.map(|v| CommandWordOrigin::Literal(v.to_string()))
+}
+
 /// [`resolve_expanded_command_word`] with the line's [`ShellModes`] given:
 /// `None` computes them. [`shell_modes`] itself passes `Some(NONE)` (it is
 /// what is being computed; computing it again would recurse).
@@ -1726,7 +1752,11 @@ fn resolve_expanded_command_word_with(
     given_modes: Option<ShellModes>,
 ) -> CommandWordOrigin {
     let Some(name) = referenced_variable_name(word) else {
-        return CommandWordOrigin::NoReachingAssignment;
+        // Not a bare `$X` / `${X}` reference (`${X}m`, `"$A$B"`): the legacy
+        // name lookup cannot follow it, but the real parser's evaluation can.
+        // Only a value the AST determined from the text alone, identically for
+        // every command spelled with this raw word, resolves it.
+        return ast_resolved_head(cmd, word).unwrap_or(CommandWordOrigin::NoReachingAssignment);
     };
     let segs = split_segments_with_separators(cmd);
     if seg_idx >= segs.len() {

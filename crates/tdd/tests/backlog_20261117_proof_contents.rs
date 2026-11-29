@@ -232,13 +232,16 @@ fn proofs_carry_per_test_results_and_counts() {
     // libtest-style lines. RED: 2 ok, 3 FAILED, 4 ignored. GREEN: 5 ok, 0 failed, 4 ignored.
     let script = "\
 if [ -f impl.txt ]; then\n\
+  echo 'running 9 tests'\n\
   for i in 1 2 3 4 5; do echo \"test m::p$i ... ok\"; done\n\
   for i in 1 2 3 4; do echo \"test m::i$i ... ignored\"; done\n\
-  echo 'test result: ok. 5 passed; 0 failed; 4 ignored'; exit 0\n\
+  echo; echo 'test result: ok. 5 passed; 0 failed; 4 ignored'; exit 0\n\
 fi\n\
+echo 'running 9 tests'\n\
 for i in 1 2; do echo \"test m::p$i ... ok\"; done\n\
 for i in 1 2 3; do echo \"test m::f$i ... FAILED\"; done\n\
 for i in 1 2 3 4; do echo \"test m::i$i ... ignored\"; done\n\
+echo; echo 'failures:'; echo '    m::f1'; echo '    m::f2'; echo '    m::f3'; echo\n\
 echo 'test result: FAILED. 2 passed; 3 failed; 4 ignored'; exit 1\n";
     std::fs::write(work.join("t.sh"), script.replace("\\n", "\n")).unwrap();
     let cmd = "sh t.sh";

@@ -87,6 +87,7 @@ mod here_string_file;
 mod heredoc;
 mod heredoc_data;
 mod high_blast;
+mod inert;
 mod interpreter;
 mod kill;
 mod known_allow;

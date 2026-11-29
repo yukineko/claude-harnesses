@@ -129,7 +129,9 @@ const SHELL_MAINTAINED: &[&str] = &[
 const ENV_SEEDED: &[&str] = &["HOME"];
 
 /// Words whose presence anywhere makes the line ineligible (see module doc).
-const BAIL_WORDS: &[&str] = &["trap", "alias", "readonly", "declare", "typeset", "local"];
+const BAIL_WORDS: &[&str] = &[
+    "trap", "alias", "readonly", "declare", "typeset", "local", "float", "integer",
+];
 
 /// `cmd` with every reference whose value the line's own earlier statements
 /// fix replaced by that value; `cmd` unchanged when nothing resolves or the
@@ -166,6 +168,9 @@ fn resolve_static_bindings_with_home(cmd: &str, home: Option<&str>) -> String {
     let (is_body, unclosed_opener) = here_document_layout(&segs);
     let loop_start = segs.iter().position(|s| opens_loop(&s.text));
     let exempt_ok = !exemption_disabled(cmd);
+    // `line_is_ineligible` already returned for any alias / trap / hook that
+    // may bind, so past it the hooks of this line are inert.
+    let inert = super::super::inert::InertCtx::new(cmd, true);
     let mut env: HashMap<String, String> = HashMap::new();
     if let Some(h) = home {
         env.insert("HOME".to_string(), h.to_string());
@@ -268,9 +273,25 @@ fn resolve_static_bindings_with_home(cmd: &str, home: Option<&str>) -> String {
                 text = substitute_tilde(&text, &h);
             }
         }
+        // Structural order rule (backlog 48bf8ea5): a statement that is not
+        // POSITIVELY known inert may have rebound any name (`shift X`,
+        // `printf '%d' X`, `a[X]=1`, `repeat X …`), so no earlier binding is
+        // believed past it. Judged against the bindings in force BEFORE this
+        // statement (`update_env` drops a name the statement mentions, which
+        // would hide the value of a `$P` command word whose path is fixed).
+        let known: Vec<(&str, &str)> = env
+            .iter()
+            .chain(chain.iter())
+            .map(|(k, v)| (k.as_str(), v.as_str()))
+            .collect();
+        let inert_here = inert.segment_is_inert(cmd, idx, &text, true, &known);
         update_env(
             &mut env, &mut chain, and_prefix, &segs, idx, &text, exempt_ok,
         );
+        if !inert_here {
+            env.clear();
+            chain.clear();
+        }
         out.push_str(&text);
     }
     match cmd.get(cursor..) {

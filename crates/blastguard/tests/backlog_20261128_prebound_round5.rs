@@ -65,7 +65,6 @@ fn assert_never_allow(cases: &[String]) {
 }
 
 #[test]
-#[ignore = "RED(48bf8ea5): array subscript arithmetic rebinds still resolve \"$P\" to the stale confined value"]
 fn measured_array_subscript_rebinds_are_never_allow() {
     assert_never_allow(&[
         format!("cd /etc; X='P=1'; P={OK}; a[X]=1; {W}"),
@@ -77,7 +76,6 @@ fn measured_array_subscript_rebinds_are_never_allow() {
 }
 
 #[test]
-#[ignore = "RED(48bf8ea5): zsh numeric-argument / float rebinds still resolve \"$P\" to the stale confined value"]
 fn measured_zsh_numeric_argument_and_float_rebinds_are_never_allow() {
     assert_never_allow(&[
         format!("cd /etc; X='P=1'; P={OK}; printf '%d' X; {W}"),
@@ -91,7 +89,6 @@ fn measured_zsh_numeric_argument_and_float_rebinds_are_never_allow() {
 }
 
 #[test]
-#[ignore = "RED(48bf8ea5): DEBUG trap bodies that rebind still resolve \"$P\" to the stale confined value"]
 fn measured_trap_body_rebinds_are_never_allow() {
     assert_never_allow(&[
         format!("cd /etc; trap -- 'P=/etc/hosts' DEBUG; P={OK}; true; {W}"),

@@ -659,7 +659,8 @@ struct Ev {
     accums: Vec<Option<Env>>,
     /// Whether a function definition is evaluated (`function.rs`), not `Unsupported`.
     function_defs: bool,
-    /// Names of the function definitions evaluated in emit mode, deduplicated.
+    /// Names of the function definitions evaluated in any pass (state, not
+    /// output) and seeded by the previous pass, deduplicated.
     function_names: Vec<String>,
     /// Set when a function definition was evaluated in emit mode.
     has_function_definition: bool,
@@ -672,6 +673,7 @@ struct Ev {
     /// Whether a body's static `local` binds (`eval/function.rs`).
     local_trust: function::LocalTrust,
     field_words: Vec<String>,
+    shadow: facade::ShadowWorld,
 }
 
 impl Ev {

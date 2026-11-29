@@ -155,7 +155,34 @@ const MODELLED: &[&str] = &[
 /// when either path has it.
 const OTHER_OPACITY: &str = "\u{1}opaque-not-by-definition";
 
+/// What a pass assumes about shadowing, found by the previous pass
+/// (`function::run_passes`): a body runs at call time in the caller's state
+/// but is evaluated at its definition.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub(super) struct ShadowWorld {
+    /// Every function name defined anywhere on the line (any order, any scope).
+    pub names: Vec<String>,
+    /// Some call ran in a state that was already opaque for a real cause: a
+    /// body may see shadowed builtins, so it is evaluated as opaque for a real
+    /// reason too (no trusted `local`).
+    pub tainted_bodies: bool,
+    /// Output of a pass: it saw such a call. Never part of the comparison.
+    pub marked_call: bool,
+}
+
 impl Env {
+    /// The state a function body is evaluated in.
+    pub(super) fn body_state(tainted: bool) -> Env {
+        let mut body = Env::initial();
+        let why = "function body: runs when the function is called";
+        if tainted {
+            body.make_opaque(why);
+        } else {
+            body.make_opaque_for_definition(why);
+        }
+        body
+    }
+
     /// Called by every `make_opaque`.
     pub(super) fn mark_other_opacity(&mut self) {
         self.vars.insert(
@@ -193,11 +220,16 @@ impl Ev {
         decl_names: &BTreeMap<usize, DeclArg>,
         mut env: Env,
     ) -> Result<Outcome, Cause> {
-        // Opaque only because a function was DEFINED: nothing ran that could
-        // have given a name the integer attribute, so "any name may be
-        // integer" is not assumed for the builtin's checks (explicit
-        // attributes and subscripts are still checked).
-        if !env.vars.contains_key(OTHER_OPACITY) {
+        let marked = env.vars.contains_key(OTHER_OPACITY);
+        // A call of a user function in an already-opaque state: its body (run
+        // at call time in this state) may see shadowed builtins.
+        self.shadow.marked_call |= marked && self.function_names.iter().any(|f| f == name);
+        // Top level, opaque only because a function was DEFINED: nothing ran
+        // that could have given a name the integer attribute, so "any name may
+        // be integer" is not assumed for the builtin's checks (explicit
+        // attributes and subscripts are still checked). Inside a body the
+        // caller's attributes are unknown: no relief.
+        if !marked && self.function_depth == 0 {
             env.opaque = false;
         }
         let args = sc.argv.get(1..).unwrap_or(&[]);

@@ -12,6 +12,7 @@
 //! fail-closed.
 
 use super::super::{Cause, Context, Script, SimpleCommand, Value};
+use super::facade::ShadowWorld;
 use super::{Env, Ev, Mode, Origin, Text};
 use brush_parser::ast;
 
@@ -107,16 +108,38 @@ impl LocalTrust {
 
 /// Evaluate the program with `local` trusted; when that trust was used and a
 /// command that may make a name readonly exists, evaluate again without it.
+///
+/// A function body runs at CALL time, in the caller's state, but is evaluated
+/// where it is defined. So the passes repeat until a fixpoint of what a body
+/// may see (`facade::ShadowWorld`): every function name defined anywhere on the
+/// line (found by the previous pass), and whether some call happened in an
+/// already-opaque state (bodies are then opaque for a real reason and may be
+/// shadowed). A line without functions is one pass, as before. No fixpoint
+/// within the bound is `Unsupported` (fail-closed).
 pub(super) fn run_passes(
     command: &str,
     program: &ast::Program,
     function_defs: bool,
 ) -> Result<Script, Cause> {
-    let (script, trust) = run_once(command, program, function_defs, true)?;
-    if trust.used && (trust.risk || trust.defs > 1) {
-        return run_once(command, program, function_defs, false).map(|(s, _)| s);
+    let mut world = ShadowWorld::default();
+    let mut trust_on = true;
+    for _ in 0..6 {
+        let (script, trust, seen) = run_once(command, program, function_defs, trust_on, &world)?;
+        let drop_trust = trust_on && trust.used && (trust.risk || trust.defs > 1);
+        let next = ShadowWorld {
+            names: script.function_names.clone(),
+            tainted_bodies: world.tainted_bodies || seen,
+            marked_call: false,
+        };
+        if next == world && !drop_trust {
+            return Ok(script);
+        }
+        trust_on &= !drop_trust;
+        world = next;
     }
-    Ok(script)
+    Err(Cause::Unsupported(
+        "function shadowing analysis did not converge".into(),
+    ))
 }
 
 fn run_once(
@@ -124,7 +147,8 @@ fn run_once(
     program: &ast::Program,
     function_defs: bool,
     trust: bool,
-) -> Result<(Script, LocalTrust), Cause> {
+    world: &ShadowWorld,
+) -> Result<(Script, LocalTrust, bool), Cause> {
     let text = Text::new(command, Origin::root(command.len()));
     let mut ev = Ev {
         out: Vec::new(),
@@ -132,7 +156,8 @@ fn run_once(
         work: 0,
         accums: Vec::new(),
         function_defs,
-        function_names: Vec::new(),
+        function_names: world.names.clone(),
+        shadow: world.clone(),
         has_function_definition: false,
         function_body_ranges: Vec::new(),
         function_depth: 0,
@@ -147,7 +172,7 @@ fn run_once(
         has_function_definition: ev.has_function_definition,
         function_body_ranges: ev.function_body_ranges,
     };
-    Ok((script, ev.local_trust))
+    Ok((script, ev.local_trust, ev.shadow.marked_call))
 }
 
 impl Ev {
@@ -186,22 +211,21 @@ impl Ev {
                 )))
             }
         };
-        // The body, once, in a state where nothing is known.
-        let mut body = Env::initial();
-        // Opaque, but only because of the definition: not a cause that makes
-        // builtins shadow-possible (`facade.rs`).
-        body.make_opaque_for_definition("function body: runs when the function is called");
+        // The body, once, in a state where nothing is known (`facade.rs`:
+        // opaque for a real reason when some call runs it in an opaque state).
+        let body = Env::body_state(self.shadow.tainted_bodies);
         let first = self.out.len();
         self.function_depth += 1;
         let body_result = self.compound(text, &f.body.0, body, ctx);
         self.function_depth -= 1;
         body_result?;
+        // Registration is state, not output: every pass, dry ones included.
+        if !self.function_names.contains(&name) {
+            self.function_names.push(name);
+        }
         if self.emit {
             self.function_body_ranges.push(first..self.out.len());
             self.has_function_definition = true;
-            if !self.function_names.contains(&name) {
-                self.function_names.push(name);
-            }
         }
         // A later call may change any variable, the cwd or the stdin.
         env.make_opaque_for_definition(

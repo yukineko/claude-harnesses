@@ -201,3 +201,34 @@ warning: `blastguard` (lib) generated 1 warning
     Finished `release` profile [optimized] target(s) in 0.11s
      Running tests/inline_eval_mirror_closure.rs (target/release/deps/inline_eval_mirror_closure-c094875d23bc34bd)
 error: test failed, to rerun pass `-p blastguard --test inline_eval_mirror_closure`"""
+
+[[task]]
+id = "450b61db"
+title = "blastguard FP: 8 python heredoc repo-edit scripts not Allow for a non-B.5 reason (4 deny: relative path dir unknown with garbled reason text; 4 ask: iterating crates)"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "blastguard",
+    "false-positive",
+    "p2",
+]
+touched_files = []
+status = "pending"
+notes = "Split out of 2dc3f5cf on 2026-11-30. Four cases are main=deny with the reason: '> ' '' destroys the file's current contents and ' ' is a relative path and blastguard does not know which directory it is relative to. The paths in that reason text are blank or garbled, which looks like a separate reason-rendering defect. Cases: fp_pathlib, fp_shutil_copy_repo, fp_os_rename_repo, fp_shutil_move_repo. Four cases are main=ask with the reason: the program calls open on paths it gets by iterating crates, which holds protected gate/config paths. Cases: fp_glob_edit, fp_walk_edit, fp_listdir_edit, fp_rglob_edit. Readings: (a) the relative-path deny is an FP, because cwd is known; (b) the iterate-crates ask is correct, because protected paths may be written. DOES NOT PROVE: which reading holds."
+created_at = 1795980855
+updated_at = 1795980855
+weight = 0.0
+rev = 0
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p blastguard --test heredoc_script_failopen_red_20261108 heredoc_script_fp_cases_deny_reason_unresolved -- --ignored"
+rev = "ad66a285e4946eba19dae3d09a9472a04a30d036"
+observed_at = 1795980855
+detail = """
+exit 101: _code)]` (part of `#[warn(unused)]`) on by default
+
+warning: `blastguard` (lib) generated 1 warning
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 10.45s
+     Running tests/heredoc_script_failopen_red_20261108.rs (target/debug/deps/heredoc_script_failopen_red_20261108-453787d5c0b8d597)
+error: test failed, to rerun pass `-p blastguard --test heredoc_script_failopen_red_20261108`"""

@@ -1775,7 +1775,7 @@ fn unknown_wrapper_ask(
     // A nested ask from THIS SAME RULE propagates; see `UNKNOWN_VERB_ASK` for
     // why the forward set is that one class and what the other classes still
     // cost.
-    match detect_bash(&tail, depth + 1, ctx) {
+    match words::judge_tail_equals_arg(&tail, |t| detect_bash(t, depth + 1, ctx)) {
         Decision::Deny(_) => {
             let head = tokens[idx];
             Decision::ask(format!(

@@ -164,6 +164,26 @@ pub(super) fn equals_command_word(tok: &str) -> Option<&str> {
     tok.strip_prefix('=').filter(|rest| !rest.is_empty())
 }
 
+/// Judge the tail behind an unknown head (`echo =x`) with `judge`. The tail's
+/// first word is re-judged AS a command word, but behind an unknown head it is
+/// an ARGUMENT: `=WORD` there is outside the user ruling 2026-11-30 (Deny only
+/// at a command word or write/delete target of the real line). So a Deny that
+/// exists only because the tail's leading `=` made it a command word is
+/// re-judged with that `=` stripped (what zsh would run). A destructive
+/// program behind it (`echo =rm -rf x`) is still Deny; later words unchanged.
+pub(super) fn judge_tail_equals_arg(
+    tail: &str,
+    judge: impl Fn(&str) -> super::Decision,
+) -> super::Decision {
+    let verdict = judge(tail);
+    let trimmed = tail.trim_start();
+    let first = trimmed.split_whitespace().next().unwrap_or("");
+    if verdict.is_deny() && equals_command_word(first).is_some() {
+        return judge(&trimmed[1..]);
+    }
+    verdict
+}
+
 /// Marker every Ask produced under the user's 2026-10-14 rulings R1/R2 carries
 /// in its reason (ruling R0): the Ask states its recommended answer is the
 /// negative one.

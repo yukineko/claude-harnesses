@@ -23,8 +23,13 @@ fn crate_dir() -> PathBuf {
 
 fn read_nonempty(rel: &str) -> String {
     let p = crate_dir().join(rel);
-    let s = std::fs::read_to_string(&p).unwrap_or_else(|e| panic!("cannot read {}: {e}", p.display()));
-    assert!(!s.trim().is_empty(), "{} is empty (never pass on an empty read)", p.display());
+    let s =
+        std::fs::read_to_string(&p).unwrap_or_else(|e| panic!("cannot read {}: {e}", p.display()));
+    assert!(
+        !s.trim().is_empty(),
+        "{} is empty (never pass on an empty read)",
+        p.display()
+    );
     s
 }
 
@@ -68,15 +73,26 @@ fn gh_family_is_in_migrated_families() {
 #[test]
 fn gh_rules_file_exists_and_has_rules() {
     let ids = rule_ids_in_gh_toml();
-    assert!(!ids.is_empty(), "rules/gh.toml must declare at least one rule id");
+    assert!(
+        !ids.is_empty(),
+        "rules/gh.toml must declare at least one rule id"
+    );
 }
 
 /// (command, expected is Allow). Commands are verbatim from existing tests.
 const CASES: &[(&str, bool, &str)] = &[
     // tests/gh_classes.rs::r_read_only_groups_allow
-    ("gh pr list", true, "gh_classes.rs::r_read_only_groups_allow"),
+    (
+        "gh pr list",
+        true,
+        "gh_classes.rs::r_read_only_groups_allow",
+    ),
     // tests/gh_classes.rs::api_without_method_or_fields_allows
-    ("gh api repos/o/r", true, "gh_classes.rs::api_without_method_or_fields_allows"),
+    (
+        "gh api repos/o/r",
+        true,
+        "gh_classes.rs::api_without_method_or_fields_allows",
+    ),
     // tests/gh_classes.rs::api_explicit_get_allows_even_with_fields
     (
         "gh api -X GET search/issues -f q=foo",
@@ -84,10 +100,22 @@ const CASES: &[(&str, bool, &str)] = &[
         "gh_classes.rs::api_explicit_get_allows_even_with_fields",
     ),
     // tests/gh_classes.rs::m_mutating_commands_ask_not_deny
-    ("gh pr merge 12", false, "gh_classes.rs::m_mutating_commands_ask_not_deny"),
-    ("gh repo delete owner/repo --yes", false, "gh_classes.rs::m_mutating_commands_ask_not_deny"),
+    (
+        "gh pr merge 12",
+        false,
+        "gh_classes.rs::m_mutating_commands_ask_not_deny",
+    ),
+    (
+        "gh repo delete owner/repo --yes",
+        false,
+        "gh_classes.rs::m_mutating_commands_ask_not_deny",
+    ),
     // tests/gh_classes.rs::api_mutating_methods_ask
-    ("gh api -X POST repos/o/r/issues", false, "gh_classes.rs::api_mutating_methods_ask"),
+    (
+        "gh api -X POST repos/o/r/issues",
+        false,
+        "gh_classes.rs::api_mutating_methods_ask",
+    ),
 ];
 
 #[test]
@@ -100,7 +128,9 @@ fn gh_verdicts_come_from_engine_with_gh_toml_rule_id() {
         let decided = match &d.engine {
             Outcome::Covered(dec) => dec.clone(),
             other => {
-                failures.push(format!("{cmd:?} ({src}): engine outcome {other:?}, not Covered"));
+                failures.push(format!(
+                    "{cmd:?} ({src}): engine outcome {other:?}, not Covered"
+                ));
                 continue;
             }
         };
@@ -110,7 +140,9 @@ fn gh_verdicts_come_from_engine_with_gh_toml_rule_id() {
             matches!(decided, Decision::Ask(_) | Decision::Deny(_))
         };
         if !ok_dec {
-            failures.push(format!("{cmd:?} ({src}): engine decided {decided:?}, want allow={want_allow}"));
+            failures.push(format!(
+                "{cmd:?} ({src}): engine decided {decided:?}, want allow={want_allow}"
+            ));
         }
         match &d.rule_id {
             Some(id) if ids.contains(id) => {}
@@ -119,7 +151,11 @@ fn gh_verdicts_come_from_engine_with_gh_toml_rule_id() {
             )),
         }
     }
-    assert!(failures.is_empty(), "gh engine parity failures:\n{}", failures.join("\n"));
+    assert!(
+        failures.is_empty(),
+        "gh engine parity failures:\n{}",
+        failures.join("\n")
+    );
 }
 
 #[test]
@@ -127,7 +163,10 @@ fn legacy_gh_judgment_is_gone() {
     let gh = crate_dir().join("src/detect/gh.rs");
     match std::fs::read_to_string(&gh) {
         Ok(s) => {
-            assert!(!s.trim().is_empty(), "src/detect/gh.rs exists but is empty; delete it instead");
+            assert!(
+                !s.trim().is_empty(),
+                "src/detect/gh.rs exists but is empty; delete it instead"
+            );
             assert!(
                 !s.contains("Decision::"),
                 "src/detect/gh.rs still contains legacy judgment (`Decision::`)"
@@ -136,7 +175,10 @@ fn legacy_gh_judgment_is_gone() {
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
             let det = read_nonempty("src/detect.rs");
             assert!(
-                !det.lines().any(|l| l.trim_start().trim_start_matches("pub ").starts_with("mod gh;")),
+                !det.lines().any(|l| l
+                    .trim_start()
+                    .trim_start_matches("pub ")
+                    .starts_with("mod gh;")),
                 "src/detect/gh.rs is missing but src/detect.rs still declares `mod gh;`"
             );
         }

@@ -23,8 +23,8 @@
 
 use crate::facts::gh::GhFacts;
 use crate::facts::kill::KillFacts;
-use crate::facts::tee::TeeFacts;
 use crate::facts::readonly::ReadonlyFacts;
+use crate::facts::tee::TeeFacts;
 use crate::model::Decision;
 use harness_core::verdict::Determination;
 use regex::Regex;
@@ -74,12 +74,7 @@ pub enum Family {
 /// `crate::shadow` の合成側が、同梱ルールセットの評価結果をこの定数でゲートし、
 /// ここに無いファミリーは `Outcome::NotCovered` として扱う。`RuleSet::bundled().evaluate`
 /// 自体の挙動は変えない (p4 / p6 テストは `RuleSet::evaluate` を直接呼ぶ)。
-pub const MIGRATED_FAMILIES: &[Family] = &[
-    Family::Kill,
-    Family::Readonly,
-    Family::Gh,
-    Family::Tee,
-];
+pub const MIGRATED_FAMILIES: &[Family] = &[Family::Kill, Family::Readonly, Family::Gh, Family::Tee];
 
 /// engine への入力 (spec §4 facts 語彙)。facts lib の抽出結果をそのまま包む。
 ///
@@ -343,7 +338,7 @@ fn parse_cond(family: Family, key: &str, v: &toml::Value) -> Result<Cond, String
             if field.is_bool() || field == Field::Tool {
                 return Err(format!("unknown match key `{key}`"));
             }
-            let l =str_list(v).ok_or_else(bad)?;
+            let l = str_list(v).ok_or_else(bad)?;
             Ok(if suffix == "any" {
                 Cond::Any(field, l)
             } else {

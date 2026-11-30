@@ -35,13 +35,22 @@ const ORACLE_COMMANDS: &[(&str, &str)] = &[
     // backlog_20261121_ag_ack_pager_protected.rs :: control_ack_without_pager_protected_operand_is_allow
     ("ack pat .githooks/pre-commit", "ack plain"),
     // backlog_20261122_ack_pager_env_protected.rs (prefix form)
-    ("ACK_PAGER=sh ack pat .githooks/pre-commit", "ACK_PAGER prefix"),
+    (
+        "ACK_PAGER=sh ack pat .githooks/pre-commit",
+        "ACK_PAGER prefix",
+    ),
     // backlog_20261122_ack_pager_env_protected.rs (env wrapper form)
-    ("env ACK_PAGER=sh ack pat .githooks/pre-commit", "env ACK_PAGER"),
+    (
+        "env ACK_PAGER=sh ack pat .githooks/pre-commit",
+        "env ACK_PAGER",
+    ),
     // backlog_20261122_ack_pager_empty_value_fp.rs :: empty_ack_pager_prefix_protected_operand_is_allow
     ("ACK_PAGER= ack pat .githooks/pre-commit", "empty ACK_PAGER"),
     // backlog_20261122_ack_pager_exported_earlier_segment.rs
-    ("export ACK_PAGER=sh; ack pat .githooks/pre-commit", "export earlier segment"),
+    (
+        "export ACK_PAGER=sh; ack pat .githooks/pre-commit",
+        "export earlier segment",
+    ),
 ];
 
 fn rules_path() -> std::path::PathBuf {
@@ -49,9 +58,17 @@ fn rules_path() -> std::path::PathBuf {
 }
 
 fn read_nonempty(p: &std::path::Path) -> String {
-    let s = std::fs::read_to_string(p)
-        .unwrap_or_else(|e| panic!("cannot read {} (cannot determine is not a pass): {e}", p.display()));
-    assert!(!s.trim().is_empty(), "{} is empty (vacuous read)", p.display());
+    let s = std::fs::read_to_string(p).unwrap_or_else(|e| {
+        panic!(
+            "cannot read {} (cannot determine is not a pass): {e}",
+            p.display()
+        )
+    });
+    assert!(
+        !s.trim().is_empty(),
+        "{} is empty (vacuous read)",
+        p.display()
+    );
     s
 }
 
@@ -62,14 +79,24 @@ fn readonly_family_is_migrated_and_covered_by_bundled_rules() {
         "Family::Readonly must be in MIGRATED_FAMILIES, got {MIGRATED_FAMILIES:?}"
     );
     let rs = RuleSet::bundled();
-    assert!(rs.load_error().is_none(), "bundled rules failed to load: {:?}", rs.load_error());
-    assert!(rs.covers(Family::Readonly), "bundled RuleSet must cover Family::Readonly");
+    assert!(
+        rs.load_error().is_none(),
+        "bundled rules failed to load: {:?}",
+        rs.load_error()
+    );
+    assert!(
+        rs.covers(Family::Readonly),
+        "bundled RuleSet must cover Family::Readonly"
+    );
 }
 
 #[test]
 fn readonly_rules_file_has_rules() {
     let toml = read_nonempty(&rules_path());
-    assert!(toml.contains("[[rule]]") || toml.contains("[[rules]]"), "rules/readonly.toml declares no rules");
+    assert!(
+        toml.contains("[[rule]]") || toml.contains("[[rules]]"),
+        "rules/readonly.toml declares no rules"
+    );
 }
 
 #[test]
@@ -93,10 +120,16 @@ fn oracle_commands_are_decided_by_engine_with_readonly_rule_id() {
             .iter()
             .any(|id| !id.is_empty() && toml.contains(&format!("\"{id}\"")));
         if !ok {
-            bad.push(format!("{label}: {cmd:?} -> rule ids seen {ids:?}, none declared in rules/readonly.toml"));
+            bad.push(format!(
+                "{label}: {cmd:?} -> rule ids seen {ids:?}, none declared in rules/readonly.toml"
+            ));
         }
     }
-    assert!(bad.is_empty(), "engine is not the decision source:\n{}", bad.join("\n"));
+    assert!(
+        bad.is_empty(),
+        "engine is not the decision source:\n{}",
+        bad.join("\n")
+    );
 }
 
 #[test]
@@ -109,7 +142,8 @@ fn legacy_readonly_judgment_is_gone() {
             "src/detect/readonly.rs still constructs/returns Decision:: (legacy judgment not removed)"
         );
     } else {
-        let det = read_nonempty(&std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/detect.rs"));
+        let det =
+            read_nonempty(&std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/detect.rs"));
         assert!(
             !det.contains("mod readonly;"),
             "readonly.rs is missing but detect.rs still declares `mod readonly;`"

@@ -38,8 +38,14 @@ fn rules_tee_toml_exists_with_deny_rule() {
     let p = crate_path("rules/tee.toml");
     let text = fs::read_to_string(&p).unwrap_or_else(|e| panic!("cannot read {p:?}: {e}"));
     assert!(!text.trim().is_empty(), "{p:?} is empty");
-    assert!(text.contains("tool = \"tee\""), "no rule matches tool = \"tee\"");
-    assert!(text.contains("decision = \"deny\""), "no deny rule in rules/tee.toml");
+    assert!(
+        text.contains("tool = \"tee\""),
+        "no rule matches tool = \"tee\""
+    );
+    assert!(
+        text.contains("decision = \"deny\""),
+        "no deny rule in rules/tee.toml"
+    );
 }
 
 /// 2. Command strings VERBATIM from the existing `D` rows of the `PROTECTED`
@@ -71,7 +77,8 @@ fn system_target_tee_denied_by_engine_rule_with_id() {
             .rule_id
             .unwrap_or_else(|| panic!("{cmd:?}: decision not attributed to a rule id"));
         assert!(
-            toml.contains(&format!("id = \"{id}\"")) || toml.contains(&format!("id       = \"{id}\"")),
+            toml.contains(&format!("id = \"{id}\""))
+                || toml.contains(&format!("id       = \"{id}\"")),
             "{cmd:?}: rule id {id:?} is not defined in rules/tee.toml"
         );
     }
@@ -87,7 +94,10 @@ fn legacy_tee_judgment_removed() {
     match fs::read_to_string(&tee) {
         Ok(src) => {
             assert!(!src.trim().is_empty(), "{tee:?} is empty (vacuous)");
-            assert!(!src.contains("fn analyze_tee"), "legacy fn analyze_tee still present");
+            assert!(
+                !src.contains("fn analyze_tee"),
+                "legacy fn analyze_tee still present"
+            );
             assert!(
                 !src.contains("tee without -a/--append truncates"),
                 "legacy tee deny reason still present"
@@ -97,10 +107,16 @@ fn legacy_tee_judgment_removed() {
             let d = fs::read_to_string(crate_path("src/detect.rs"))
                 .unwrap_or_else(|e| panic!("cannot read detect.rs: {e}"));
             assert!(!d.trim().is_empty(), "detect.rs read empty");
-            assert!(!d.contains("mod tee;"), "tee.rs missing but detect.rs still has `mod tee;`");
+            assert!(
+                !d.contains("mod tee;"),
+                "tee.rs missing but detect.rs still has `mod tee;`"
+            );
         }
     }
     let d = fs::read_to_string(crate_path("src/detect.rs")).expect("detect.rs");
     assert!(!d.trim().is_empty());
-    assert!(!d.contains("analyze_tee"), "detect.rs still calls analyze_tee");
+    assert!(
+        !d.contains("analyze_tee"),
+        "detect.rs still calls analyze_tee"
+    );
 }

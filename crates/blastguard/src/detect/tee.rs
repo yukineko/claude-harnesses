@@ -47,6 +47,30 @@ thread_local! {
         const { std::cell::RefCell::new(None) };
 }
 
+/// Number of tee outcomes recorded so far (0 when nothing is collecting).
+/// Pair with [`drop_unknown_head_tee_outcomes`].
+pub(super) fn tee_outcome_mark() -> usize {
+    TEE_OUTCOMES.with(|c| c.borrow().as_ref().map_or(0, Vec::len))
+}
+
+/// The tail behind an unknown head is re-judged only to learn whether the head
+/// might run it; the caller already lowers a Deny there to Ask. The tee
+/// outcomes recorded by that re-judgement (since `mark`) must not re-enter the
+/// shadow composition as Deny, or the lowering is undone. System-harm outcomes
+/// are kept: harm to the system stays Deny through any wrapper.
+pub(super) fn drop_unknown_head_tee_outcomes(mark: usize) {
+    TEE_OUTCOMES.with(|c| {
+        if let Some(v) = c.borrow_mut().as_mut() {
+            let mut i = 0;
+            v.retain(|(d, _)| {
+                let keep = i < mark || d.is_system_harm();
+                i += 1;
+                keep
+            });
+        }
+    });
+}
+
 fn record_tee_outcome(decision: &Decision, rule_id: Option<&str>) {
     TEE_OUTCOMES.with(|c| {
         if let Some(v) = c.borrow_mut().as_mut() {

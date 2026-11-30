@@ -34,10 +34,12 @@ pub struct KillFacts {
     /// 「少なくともこれらは含む」であって完全な列ではない。シグナルが静的に
     /// 確定している場合にだけ設定される (未確定なら全体が Undetermined)。
     pub pids_undetermined: Option<String>,
-    /// シグナル (と list mode) がオプション位置の実行時展開などで確定できないとき
-    /// その理由。`signal` は `None`。[`extract`] は設定しない (全体が Undetermined に
-    /// なる)。kill と分かっているセグメントを [`extract_segment_lenient`] で読んだ
-    /// ときだけ設定される。
+    /// シグナル (と list mode) が確定できないときその理由。`signal` は `None`。
+    /// 設定される場合: (1) シグナル指定の後ろに unquoted の実行時展開語
+    /// (`$$` `$!` `$PPID` と引用符付き 1 語を除く) がある。bash の kill は `-0` の
+    /// 後ろでも展開結果の `-s 9` でシグナルを読み直す (ユーザー裁定 2026-12-01)。
+    /// (2) kill と分かっているセグメントを [`extract_segment_lenient`] で読んだとき、
+    /// オプション位置の展開・引数欠落などでシグナルを読めない。
     pub signal_undetermined: Option<String>,
 }
 
@@ -99,12 +101,27 @@ pub fn extract(command: &str) -> Determination<Option<KillFacts>> {
 struct Word {
     text: String,
     expanded: bool,
+    /// 展開がすべて二重引用符の中にある (`"$x"`)。単語分割されず 1 語のまま渡る。
+    quoted_only: bool,
 }
 
-fn parse_kill_args(args: &[Word]) -> Determination<Option<KillFacts>> {
-    let words: Vec<&str> = args.iter().map(|w| w.text.as_str()).collect();
+/// オプション文法の読み結果 (厳密抽出と寛容抽出で共通)。
+struct Opts {
+    signal: Option<String>,
+    list_mode: bool,
+    /// オプションが終わった位置 (以降は PID オペランド)。
+    end: usize,
+    /// `-s` などの引数欠落 (読み取れなかった)。
+    missing_arg: Option<String>,
+}
+
+/// bash の kill builtin に合わせたオプション文法。`-l`/`-L`/`--list`/`--table` は list
+/// mode、`-s`/`-n`/`--signal`/`--signal=`/`-sSIG`/`-nNUM` はシグナル、最初の他の
+/// `-WORD` もシグナル、`--` と最初の非オプション語でオプションが終わる。
+fn parse_options(words: &[&str]) -> Opts {
     let mut signal: Option<String> = None;
     let mut list_mode = false;
+    let mut missing_arg: Option<String> = None;
     let mut i = 0;
     while let Some(&w) = words.get(i) {
         match w {
@@ -117,11 +134,17 @@ fn parse_kill_args(args: &[Word]) -> Determination<Option<KillFacts>> {
                     signal = Some((*v).to_string());
                     i += 2;
                 }
-                None => return Determination::undetermined(format!("kill {w} の引数がない")),
+                None => {
+                    missing_arg = Some(format!("kill {w} の引数がない"));
+                    break;
+                }
             },
             "-q" | "--queue" => match words.get(i + 1) {
                 Some(_) => i += 2,
-                None => return Determination::undetermined(format!("kill {w} の引数がない")),
+                None => {
+                    missing_arg = Some(format!("kill {w} の引数がない"));
+                    break;
+                }
             },
             "--" => {
                 i += 1;
@@ -158,29 +181,64 @@ fn parse_kill_args(args: &[Word]) -> Determination<Option<KillFacts>> {
             }
         }
     }
-    const EXPANDED: &str = "kill の引数に実行時展開 ($・glob・波括弧・チルダ) がある";
+    Opts {
+        signal,
+        list_mode,
+        end: i,
+        missing_arg,
+    }
+}
+
+const EXPANDED: &str = "kill の引数に実行時展開 ($・glob・波括弧・チルダ) がある";
+
+/// 数値のみに展開される特殊パラメータ (`$$` `$!` `$PPID`)。オプションを含みえない。
+fn is_numeric_special_param(text: &str) -> bool {
+    matches!(text, "$$" | "$!" | "$PPID" | "${PPID}")
+}
+
+/// シグナル指定の後ろに、シグナル指定 (`-s 9` など) へ展開されうる語があるか。
+/// bash の kill は `-0` の後ろでも `-s` を読み直すので、位置 0 のシグナルが確定して
+/// いても実際のシグナルは不明になりうる。数値の特殊パラメータと、引用符付きで
+/// 1 語のまま渡る展開 (`"$pid"`: 単語分割されず `-s 9` に割れない) は数えない。
+fn signal_may_be_reread(signal: &Option<String>, operands: &[Word]) -> bool {
+    signal.is_some()
+        && operands
+            .iter()
+            .any(|w| w.expanded && !w.quoted_only && !is_numeric_special_param(&w.text))
+}
+
+fn parse_kill_args(args: &[Word]) -> Determination<Option<KillFacts>> {
+    let words: Vec<&str> = args.iter().map(|w| w.text.as_str()).collect();
+    let o = parse_options(&words);
+    if let Some(why) = o.missing_arg {
+        return Determination::undetermined(why);
+    }
     // オプション位置 (シグナル・list mode を決める語) の展開は事実を確定できない。
-    if args.get(..i).unwrap_or(&[]).iter().any(|w| w.expanded) {
+    if args.get(..o.end).unwrap_or(&[]).iter().any(|w| w.expanded) {
         return Determination::undetermined(EXPANDED);
     }
-    let operands = args.get(i..).unwrap_or(&[]);
+    let operands = args.get(o.end..).unwrap_or(&[]);
     let pids_expanded = operands.iter().any(|w| w.expanded);
     // シグナルが静的に確定していないとき、展開された語がシグナルや
     // オプションを含みうるので全体を Undetermined にする。
-    if pids_expanded && signal.is_none() {
+    if pids_expanded && o.signal.is_none() {
         return Determination::undetermined(EXPANDED);
     }
+    // bash の kill は位置 0 のシグナルの後ろの展開結果 (`-s 9`) でシグナルを読み直す。
+    let reread = signal_may_be_reread(&o.signal, operands);
     let pids = operands
         .iter()
         .filter(|w| !w.expanded)
         .map(|w| w.text.clone())
         .collect();
     Determination::Known(Some(KillFacts {
-        signal,
-        list_mode,
+        signal: if reread { None } else { o.signal },
+        list_mode: !reread && o.list_mode,
         pids,
         pids_undetermined: pids_expanded.then(|| EXPANDED.to_string()),
-        signal_undetermined: None,
+        signal_undetermined: reread.then(|| {
+            "シグナル指定の後ろに unquoted の実行時展開語があり、シグナルを読み直しうる".to_string()
+        }),
     }))
 }
 
@@ -196,18 +254,47 @@ fn parse_kill_args(args: &[Word]) -> Determination<Option<KillFacts>> {
 pub fn extract_segment_lenient(args: &[&str]) -> KillFacts {
     const WHY: &str =
         "kill の引数を厳密に読めない (未閉じの引用符・オプション位置の実行時展開など)";
-    let pids = args
+    // 空白分割のままの語から、リダイレクトと引用符文字を落とした語を作る。
+    // 実行時展開らしい語 (`$` `` ` `` glob `(` `)` 等を含む) は expanded とする。
+    let words: Vec<Word> = args
         .iter()
         .filter(|w| !w.contains(['<', '>']))
-        .map(|w| w.replace(['\'', '"'], ""))
-        .filter(|w| !w.is_empty() && !w.contains(['$', '`', '*', '?', '[', '{', '~', '(', ')']))
+        .filter_map(|w| {
+            let text = w.replace(['\'', '"'], "");
+            let quoted_only = w.len() >= 2
+                && w.starts_with('"')
+                && w.ends_with('"')
+                && !w.contains(['`', '(', ')']);
+            (!text.is_empty()).then(|| Word {
+                expanded: text.contains(['$', '`', '*', '?', '[', '{', '~', '(', ')']),
+                quoted_only,
+                text,
+            })
+        })
+        .collect();
+    // オプション文法は厳密抽出と同じ読み方をする。シグナル指定の `-1` を pid と
+    // 読んではいけない (`kill -1 "$(cat app.pid)"`)。
+    let texts: Vec<&str> = words.iter().map(|w| w.text.as_str()).collect();
+    let o = parse_options(&texts);
+    let operands = words.get(o.end..).unwrap_or(&[]);
+    let option_expanded = words.get(..o.end).unwrap_or(&[]).iter().any(|w| w.expanded);
+    let operand_expanded = operands.iter().any(|w| w.expanded);
+    let signal_unknown = o.missing_arg.is_some()
+        || option_expanded
+        || (operand_expanded && o.signal.is_none())
+        || signal_may_be_reread(&o.signal, operands);
+    let pids = operands
+        .iter()
+        .filter(|w| !w.expanded)
+        .map(|w| w.text.clone())
         .collect();
     KillFacts {
-        signal: None,
-        list_mode: false,
+        signal: if signal_unknown { None } else { o.signal },
+        list_mode: !signal_unknown && o.list_mode,
         pids,
+        // 厳密に読めなかったので、読めなかった部分に pid が残りうる。
         pids_undetermined: Some(WHY.to_string()),
-        signal_undetermined: Some(WHY.to_string()),
+        signal_undetermined: signal_unknown.then(|| WHY.to_string()),
     }
 }
 
@@ -269,6 +356,8 @@ struct Splitter {
     cur: String,
     in_word: bool,
     expanded: bool,
+    /// `expanded` のうち、引用符の外の展開 (`$x`・glob・波括弧・チルダ・`$(`) がある。
+    unquoted_exp: bool,
     /// 直前のリダイレクト演算子の対象語 (次の語) を捨てる。
     skip_next: bool,
     /// 直前がリダイレクト演算子 (`>` `<`) なら、続く `&` `|` は演算子の一部。
@@ -288,11 +377,16 @@ impl Splitter {
         }
         let text = std::mem::take(&mut self.cur);
         let expanded = std::mem::take(&mut self.expanded);
+        let quoted_only = expanded && !std::mem::take(&mut self.unquoted_exp);
         self.in_word = false;
         if std::mem::take(&mut self.skip_next) {
             return;
         }
-        self.words.push(Word { text, expanded });
+        self.words.push(Word {
+            text,
+            expanded,
+            quoted_only,
+        });
     }
 
     fn end_segment(&mut self) {
@@ -306,6 +400,7 @@ impl Splitter {
     /// 実行時にしか決まらない語を 1 つ置き、区切る (`$(` `` ` `` `<(` の入口など)。
     fn expanded_boundary(&mut self) {
         self.expanded = true;
+        self.unquoted_exp = true;
         self.in_word = true;
         self.end_segment();
     }
@@ -386,6 +481,7 @@ fn split(command: &str) -> Result<Vec<Vec<Word>>, String> {
             '$' => {
                 sp.push_char('$');
                 sp.expanded = true;
+                sp.unquoted_exp = true;
                 if chars.peek() == Some(&'(') {
                     chars.next();
                     sp.end_segment();
@@ -411,9 +507,15 @@ fn split(command: &str) -> Result<Vec<Vec<Word>>, String> {
             '&' | '|' if after_redirect => {}
             '&' if chars.peek() == Some(&'>') => {}
             '&' | '|' => sp.end_segment(),
+            // A lone `{` at a word start followed by whitespace is the brace-group
+            // reserved word (`{ cmd; }`, `f() { cmd; }`), not a glob: it separates.
+            '{' if !sp.in_word && chars.peek().is_some_and(|n| n.is_whitespace()) => {
+                sp.end_segment();
+            }
             '*' | '?' | '[' | '{' | '~' => {
                 sp.push_char(c);
                 sp.expanded = true;
+                sp.unquoted_exp = true;
             }
             other => sp.push_char(other),
         }

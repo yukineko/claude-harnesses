@@ -95,9 +95,6 @@ struct Rule {
     kind: Kind,
     reason: String,
     conds: Vec<Cond>,
-    /// `system_harm = true` を宣言した deny ルール。repeat での Ask への降格を受けない
-    /// ([`is_declared_system_harm_reason`])。
-    system_harm: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -157,7 +154,7 @@ fn parse_cond(key: &str, v: &toml::Value) -> Result<Cond, String> {
     let bad = || format!("match key `{key}`: value has the wrong type");
     match suffix {
         "any" | "not" => {
-            if field == Field::ListMode || field == Field::Tool {
+            if matches!(field, Field::ListMode | Field::Tool) {
                 return Err(format!("unknown match key `{key}`"));
             }
             let l = str_list(v).ok_or_else(bad)?;
@@ -168,7 +165,7 @@ fn parse_cond(key: &str, v: &toml::Value) -> Result<Cond, String> {
             })
         }
         "regex" => {
-            if field == Field::ListMode || field == Field::Tool {
+            if matches!(field, Field::ListMode | Field::Tool) {
                 return Err(format!("unknown match key `{key}`"));
             }
             let s = v.as_str().ok_or_else(bad)?;
@@ -188,10 +185,7 @@ fn parse_rule(idx: usize, v: &toml::Value) -> Result<Rule, String> {
     let at = |m: String| format!("rule #{}: {m}", idx + 1);
     let t = v.as_table().ok_or_else(|| at("not a table".into()))?;
     for k in t.keys() {
-        if !matches!(
-            k.as_str(),
-            "id" | "decision" | "reason" | "match" | "system_harm"
-        ) {
+        if !matches!(k.as_str(), "id" | "decision" | "reason" | "match") {
             return Err(at(format!("unknown key `{k}`")));
         }
     }
@@ -223,21 +217,11 @@ fn parse_rule(idx: usize, v: &toml::Value) -> Result<Rule, String> {
     if kind == Kind::Allow && conds.iter().any(|c| matches!(c, Cond::Re(..))) {
         return Err(at("allow rule must not use `*_regex` (spec §9)".into()));
     }
-    let system_harm = match t.get("system_harm") {
-        None => false,
-        Some(v) => v
-            .as_bool()
-            .ok_or_else(|| at("`system_harm` is not a bool".into()))?,
-    };
-    if system_harm && kind != Kind::Deny {
-        return Err(at("`system_harm` is only valid on a deny rule".into()));
-    }
     Ok(Rule {
         id,
         kind,
         reason,
         conds,
-        system_harm,
     })
 }
 
@@ -461,16 +445,6 @@ impl RuleSet {
             }
         }
     }
-}
-
-/// `reason` が、同梱ルールの `system_harm = true` な deny ルールの reason と一致するか。
-/// 一致する Deny はシステムへの害であり、repeat でも Ask に降格しない
-/// (`Decision::is_system_harm`)。reason 文字列は変えない (宣言はデータ側)。
-pub fn is_declared_system_harm_reason(reason: &str) -> bool {
-    RuleSet::bundled()
-        .rules
-        .iter()
-        .any(|r| r.kind == Kind::Deny && r.system_harm && r.reason == reason)
 }
 
 /// 同梱ルール ([`RuleSet::bundled`]) で facts を評価する (spec §5-§7)。

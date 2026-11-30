@@ -140,10 +140,18 @@ fn runtime_expansion_is_undetermined_not_empty() {
 
 #[test]
 fn runtime_pid_with_static_signal_keeps_signal_known() {
-    for (cmd, sig) in [("kill -9 $pid", "9"), ("kill -0 $$", "0")] {
+    // Re-anchored 2026-12-01 (user ruling: bash re-reads options after the signal, so an
+    // unquoted general variable makes the signal undetermined; `$$ $! $PPID` and a
+    // double-quoted `"$pid"` do not).
+    for (cmd, sig) in [
+        ("kill -9 \"$pid\"", Some("9")),
+        ("kill -0 $$", Some("0")),
+        ("kill -9 $pid", None),
+    ] {
         match extract(cmd) {
             Determination::Known(Some(f)) => {
-                assert_eq!(f.signal.as_deref(), Some(sig), "{cmd}");
+                assert_eq!(f.signal.as_deref(), sig, "{cmd}");
+                assert_eq!(f.signal_undetermined.is_some(), sig.is_none(), "{cmd}");
                 assert!(f.pids.is_empty(), "{cmd}: expanded word must not be a pid");
                 assert!(f.pids_undetermined.is_some(), "{cmd}");
             }

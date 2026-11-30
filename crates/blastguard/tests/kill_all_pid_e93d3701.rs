@@ -37,7 +37,10 @@ fn kill_all_variants_deny() {
         "kill -9 -1 2>/dev/null",
     ] {
         match bash(cmd) {
-            Decision::Deny(reason) => assert_eq!(reason, REASON, "{cmd}"),
+            Decision::Deny(reason) => assert!(
+                reason.starts_with(REASON) && reason.contains(blastguard::model::SYSTEM_HARM_MARK),
+                "{cmd}: {reason}"
+            ),
             other => panic!("{cmd}: expected Deny, got {other:?}"),
         }
     }

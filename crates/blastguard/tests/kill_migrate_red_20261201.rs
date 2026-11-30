@@ -52,7 +52,11 @@ fn pid_minus_one_deny_is_decided_by_engine_rule_kill_all() {
         let (outcome, rule_id) = evaluate_bundled_gated(&facts);
         match outcome {
             Outcome::Covered(Decision::Deny(reason)) => {
-                assert_eq!(reason, REASON, "{cmd}");
+                assert!(
+                    reason.starts_with(REASON)
+                        && reason.contains(blastguard::model::SYSTEM_HARM_MARK),
+                    "{cmd}: {reason}"
+                );
             }
             other => panic!("{cmd}: engine must Deny via kill-all, got {other:?}"),
         }
@@ -70,12 +74,23 @@ fn detect_kill_rs_no_longer_holds_the_pid_minus_one_judgment() {
             std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/detect.rs"),
         )
         .expect("src/detect.rs must be readable");
-        assert!(!detect_rs.contains("mod kill;"), "detect.rs still declares mod kill");
+        assert!(
+            !detect_rs.contains("mod kill;"),
+            "detect.rs still declares mod kill"
+        );
         return;
     }
     let src = std::fs::read_to_string(&path).expect("detect/kill.rs must be readable");
-    assert!(!src.trim().is_empty(), "detect/kill.rs read as empty; refusing to pass vacuously");
-    for needle in ["Decision::Deny", "KILL_ALL_REASON", "fn kill_all_processes", "fn is_all_processes_pid"] {
+    assert!(
+        !src.trim().is_empty(),
+        "detect/kill.rs read as empty; refusing to pass vacuously"
+    );
+    for needle in [
+        "Decision::Deny",
+        "KILL_ALL_REASON",
+        "fn kill_all_processes",
+        "fn is_all_processes_pid",
+    ] {
         assert!(
             !src.contains(needle),
             "detect/kill.rs still contains the kill judgment: `{needle}`"

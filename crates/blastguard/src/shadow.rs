@@ -137,9 +137,12 @@ pub fn evaluate_with(rules: &RuleSet, facts: &Facts) -> (Outcome, Option<String>
 /// 同梱ルールで評価した判定。`args` は `kill` の後ろの語 (空白分割のまま)。
 ///
 /// facts はこのセグメントの語だけから作る (トップレベル文字列全体ではない)。
-/// 抽出不能 (`Undetermined`)・kill が見つからない (`Known(None)`) は Allow ではなく
-/// Ask に倒す。ルール不一致は engine が Ask にする。未移行のとき (`NotCovered`) だけ
-/// Allow を返し、旧経路の判定に任せる。
+/// 厳密な抽出が `Undetermined` のときは捨てずに、寛容な読み
+/// ([`crate::facts::kill::extract_segment_lenient`]。オプション文法は厳密抽出と同じ) の
+/// facts を engine に渡す: 確定している pid (`-1`) で deny が一致すれば Deny、
+/// 一致しなければ Ask (未確定のキーを参照する allow は一致しない)。kill が見つからない
+/// (`Known(None)`) は Ask に倒す。ルール不一致も engine が Ask にする。未移行のとき
+/// (`NotCovered`) だけ Allow を返し、旧経路の判定に任せる。
 pub fn evaluate_kill_segment(args: &[&str]) -> Decision {
     let mut command = String::from("kill");
     for a in args {

@@ -51,13 +51,13 @@ pub enum Family {
     Kill,
 }
 
-/// 移行済みファミリー (ユーザー裁定 2026-11-30: kill-migrate までは kill を未移行として扱う)。
+/// 移行済みファミリー。kill は kill-migrate (2026-12-01) で移行済み:
+/// kill の判定は `rules/kill.toml` が持つ。
 ///
-/// 現在は空。`crate::shadow` の合成側が、同梱ルールセットの評価結果をこの定数でゲートし、
+/// `crate::shadow` の合成側が、同梱ルールセットの評価結果をこの定数でゲートし、
 /// ここに無いファミリーは `Outcome::NotCovered` として扱う。`RuleSet::bundled().evaluate`
 /// 自体の挙動は変えない (p4 / p6 テストは `RuleSet::evaluate` を直接呼ぶ)。
-/// kill-migrate がここに `Family::Kill` を加える。
-pub const MIGRATED_FAMILIES: &[Family] = &[];
+pub const MIGRATED_FAMILIES: &[Family] = &[Family::Kill];
 
 /// engine への入力 (spec §4 facts 語彙)。facts lib の抽出結果をそのまま包む。
 ///
@@ -230,6 +230,23 @@ fn contains(list: &[String], x: &str) -> bool {
 }
 
 impl Cond {
+    /// この条件が `kill.pids` を参照するか。
+    fn refs_pids(&self) -> bool {
+        matches!(
+            self,
+            Cond::EqList(_)
+                | Cond::EqStr(Field::Pids, _)
+                | Cond::Any(Field::Pids, _)
+                | Cond::Not(Field::Pids, _)
+                | Cond::Re(Field::Pids, _)
+        )
+    }
+
+    /// 既知の語に該当があれば真になる (未知の語が増えても偽にならない) 条件か。
+    fn is_positive_evidence(&self) -> bool {
+        matches!(self, Cond::Any(..) | Cond::Re(..))
+    }
+
     fn matches(&self, k: &KillFacts) -> bool {
         // スカラ fact を「0 or 1 個の列」として扱う。
         let scalar = |f: Field| -> Vec<&str> {
@@ -261,7 +278,18 @@ impl Cond {
 
 impl Rule {
     fn matches(&self, k: &KillFacts) -> bool {
-        self.conds.iter().all(|c| c.matches(k))
+        // 参照するキーが 1 つでも Undetermined なら、その条件は確定できない。
+        // pids が Undetermined (`k.pids_undetermined`) のとき:
+        // - pids を参照しない条件 (signal / list_mode / tool) は通常どおり評価する。
+        // - pids を参照する条件は一致扱いにしない。ただし deny / ask の
+        //   `_any` / `_regex` は「既知の語に該当がある」という積極的証拠なので、
+        //   既知の語だけで評価してよい。allow は未知の語が残るため常に不一致。
+        self.conds.iter().all(|c| {
+            if k.pids_undetermined.is_some() && c.refs_pids() {
+                return self.kind != Kind::Allow && c.is_positive_evidence() && c.matches(k);
+            }
+            c.matches(k)
+        })
     }
 
     fn decision(&self) -> Decision {

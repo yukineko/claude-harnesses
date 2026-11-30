@@ -57,6 +57,15 @@ pub fn extract(command: &str) -> Determination<Option<KillFacts>> {
             return Determination::undetermined(
                 "kill が先頭以外の位置にあり、ラッパー経由の可能性がある",
             );
+        } else if rest.iter().any(|w| embeds_kill_token(&w.text)) {
+            // `bash -c 'kill -9 1'` / `eval 'kill ..'` のように、kill が引用符で
+            // 1 語に包まれると語単位の照合では見えない。包まれた中身を解析せず、
+            // kill が現れうるものとして Undetermined にする。
+            return Determination::undetermined(
+                "kill が引用符で包まれた語の中にあり、シェル経由で実行されうる",
+            );
+        } else if is_shell_wrapper(basename(&first.text)) && rest.iter().any(|w| w.expanded) {
+            return Determination::undetermined("シェル包みの引数が実行時展開で、kill を含みうる");
         }
     }
     match kill_args.as_slice() {
@@ -148,11 +157,24 @@ fn parse_kill_args(args: &[Word]) -> Determination<Option<KillFacts>> {
     }))
 }
 
-fn basename(text: &str) -> &str {
+/// 語の中に、区切り (空白・`;&|(){}` 等) で分けた `kill` トークンがあるか。
+fn embeds_kill_token(text: &str) -> bool {
+    text.split(|c: char| c.is_whitespace() || ";&|(){}`$\"'".contains(c))
+        .any(|t| basename(t) == "kill")
+}
+
+fn is_shell_wrapper(name: &str) -> bool {
+    matches!(
+        name,
+        "bash" | "sh" | "zsh" | "dash" | "ksh" | "ash" | "eval" | "source" | "."
+    )
+}
+
+pub(super) fn basename(text: &str) -> &str {
     text.rsplit('/').next().unwrap_or(text)
 }
 
-fn is_assignment(text: &str) -> bool {
+pub(super) fn is_assignment(text: &str) -> bool {
     let Some((name, _)) = text.split_once('=') else {
         return false;
     };

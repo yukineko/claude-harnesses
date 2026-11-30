@@ -10,6 +10,11 @@
 //! - cwd: `cd` (`-L`/`-P`/`--` のみ許容) を字句的に追跡する。`..` は文字列上で畳む
 //!   (symlink は解決しない)。`cd` が成功する前提で追う。条件付き (`||` の後ろ、
 //!   `&&` の前が cd 以外)・パイプ・バックグラウンドの cd は以降を Undetermined にする。
+//!   `if`/`while`/`until`/`for`/`select`/`case` の本体 (`fi`/`done`/`esac` まで) にある
+//!   cd / export も条件付きとして同様に以降を Undetermined にする (`then`/`else` の
+//!   予約語を剥がした後に `;` 直後とみなして無条件適用はしない)。ループは本体に
+//!   cwd / 環境を変えうる語があれば、ループに入る前から Undetermined にする
+//!   (2 周目以降の条件部・本体先頭に効果が及ぶため)。
 //!   `( ... )` 内の cd は外へ漏らさない。`pushd`/`popd`/`source`/`.`/`eval`・
 //!   コマンド語が実行時展開のセグメントの後は Undetermined。
 //!   相対 cd は呼び出し時 cwd からの相対のまま `Cwd::Dir("sub")` で表す。
@@ -101,6 +106,7 @@ struct Tok {
     quoted: bool,
 }
 
+#[derive(Clone)]
 struct RawSeg {
     words: Vec<Tok>,
     before: Sep,
@@ -465,8 +471,97 @@ const SHELLS: &[&str] = &["bash", "sh", "zsh", "dash", "ksh", "ash"];
 const CWD_POISON: &[&str] = &["pushd", "popd", "source", ".", "eval"];
 /// 実行後、env が追跡できなくなるコマンド。
 const ENV_POISON: &[&str] = &[
-    "unset", "declare", "typeset", "local", "readonly", "set", "source", ".", "eval",
+    "unset",
+    "declare",
+    "typeset",
+    "local",
+    "readonly",
+    "set",
+    "source",
+    ".",
+    "eval",
+    "read",
+    "getopts",
+    "mapfile",
+    "readarray",
 ];
+
+/// ループ本体にあれば cwd を変えうる語。
+const LOOP_CWD_WORDS: &[&str] = &["cd", "pushd", "popd", "source", ".", "eval"];
+/// ループ本体にあれば環境を変えうる語 (代入形 `VAR=val` も別途見る)。`printf -v` は
+/// 語単位では見分けられないので `printf` ごと含める (制限側)。
+const LOOP_ENV_WORDS: &[&str] = &[
+    "export",
+    "unset",
+    "declare",
+    "typeset",
+    "local",
+    "readonly",
+    "set",
+    "source",
+    ".",
+    "eval",
+    "read",
+    "getopts",
+    "mapfile",
+    "readarray",
+    "printf",
+];
+
+fn first_unquoted(seg: &RawSeg) -> Option<&str> {
+    // 先頭の複合コマンド予約語は読み飛ばす。
+    let t = seg.words.iter().find(|t| {
+        t.quoted
+            || t.expanded
+            || !matches!(
+                t.text.as_str(),
+                "!" | "{" | "time" | "if" | "elif" | "then" | "else" | "do"
+            )
+    })?;
+    (!t.quoted && !t.expanded).then_some(t.text.as_str())
+}
+
+fn starts_loop(seg: &RawSeg) -> bool {
+    matches!(
+        first_unquoted(seg),
+        Some("while" | "until" | "for" | "select")
+    )
+}
+
+/// `events[start]` で始まるループの本体 (対応する `done` まで) に cwd / 環境を変えうる語が
+/// あるか。`(cwd を変えうる, 環境を変えうる)`。`done` が見つからなければ末尾まで見る。
+/// 本体の語は quote / 展開の有無によらず見る (制限側)。
+fn loop_body_writes(events: &[Event], start: usize) -> (bool, bool) {
+    let mut depth = 0usize;
+    let (mut cwd_w, mut env_w) = (false, false);
+    for ev in events.iter().skip(start) {
+        let Event::Seg(seg) = ev else { continue };
+        if starts_loop(seg) {
+            depth += 1;
+        }
+        for (i, t) in seg.words.iter().enumerate() {
+            if i == 0 && (t.expanded || t.quoted) {
+                // コマンド語が動的かもしれない。制限側に倒す。
+                cwd_w = true;
+                env_w = true;
+            }
+            let base = basename(&t.text);
+            if LOOP_CWD_WORDS.contains(&base) {
+                cwd_w = true;
+            }
+            if LOOP_ENV_WORDS.contains(&base) || is_assignment(&t.text) {
+                env_w = true;
+            }
+        }
+        if first_unquoted(seg) == Some("done") {
+            depth = depth.saturating_sub(1);
+            if depth == 0 {
+                break;
+            }
+        }
+    }
+    (cwd_w, env_w)
+}
 
 fn run(command: &str, state: &mut State, depth: usize) -> Result<Vec<SegmentFacts>, String> {
     if depth > MAX_DEPTH {
@@ -476,7 +571,10 @@ fn run(command: &str, state: &mut State, depth: usize) -> Result<Vec<SegmentFact
     let mut out = Vec::new();
     let mut stack: Vec<State> = Vec::new();
     let mut prev_applied = false;
-    for ev in events {
+    // if/while/until/for/select/case の入れ子の深さ。0 より大きい間の cd / export は
+    // 条件付きなので、状態へ適用せず以降を Undetermined にする。
+    let mut cond_depth: usize = 0;
+    for (idx, ev) in events.iter().enumerate() {
         match ev {
             Event::Open => {
                 stack.push(state.clone());
@@ -489,7 +587,27 @@ fn run(command: &str, state: &mut State, depth: usize) -> Result<Vec<SegmentFact
                 }
                 prev_applied = false;
             }
-            Event::Seg(seg) => analyze(seg, state, &mut prev_applied, depth, &mut out),
+            Event::Seg(seg) => {
+                // ループは本体の効果 (cd 等) が次の反復の条件部・本体先頭に及ぶので、
+                // 本体に状態を変えうる語があれば、ループに入る前に状態を不明にする。
+                if starts_loop(seg) {
+                    let (cwd_w, env_w) = loop_body_writes(&events, idx);
+                    if cwd_w {
+                        poison_cwd(state, "ループ本体が cwd を変えうる");
+                    }
+                    if env_w {
+                        poison_env(state, "ループ本体が環境を変えうる");
+                    }
+                }
+                analyze(
+                    seg.clone(),
+                    state,
+                    &mut prev_applied,
+                    &mut cond_depth,
+                    depth,
+                    &mut out,
+                )
+            }
         }
     }
     if !stack.is_empty() {
@@ -578,6 +696,7 @@ fn analyze(
     seg: RawSeg,
     state: &mut State,
     prev_applied: &mut bool,
+    cond_depth: &mut usize,
     depth: usize,
     out: &mut Vec<SegmentFacts>,
 ) {
@@ -595,8 +714,16 @@ fn analyze(
             break;
         }
         if STRIP_KEYWORDS.contains(&t.text.as_str()) {
+            match t.text.as_str() {
+                "if" | "while" | "until" => *cond_depth += 1,
+                "fi" | "done" | "esac" => *cond_depth = cond_depth.saturating_sub(1),
+                _ => {}
+            }
             words.remove(0);
         } else if OPAQUE_KEYWORDS.contains(&t.text.as_str()) {
+            if matches!(t.text.as_str(), "for" | "select" | "case") {
+                *cond_depth += 1;
+            }
             undet = Some(format!("予約語 {} で始まるコマンド", t.text));
             break;
         } else {
@@ -763,7 +890,7 @@ fn analyze(
         Sep::And => was_applied,
         Sep::Or | Sep::Pipe | Sep::Bg => false,
     };
-    let clean = clean_before && matches!(after, Sep::Semi | Sep::And);
+    let clean = clean_before && *cond_depth == 0 && matches!(after, Sep::Semi | Sep::And);
     let name = words
         .first()
         .map(|t| basename(&t.text).to_string())
@@ -794,7 +921,9 @@ fn analyze(
             if CWD_POISON.contains(&other) {
                 poison_cwd(state, "cwd を変えうるコマンドの後");
             }
-            if ENV_POISON.contains(&other) {
+            if ENV_POISON.contains(&other)
+                || (other == "printf" && args.iter().any(|t| t.expanded || t.text == "-v"))
+            {
                 poison_env(state, "環境を変えうるコマンドの後");
             }
         }

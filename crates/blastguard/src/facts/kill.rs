@@ -30,7 +30,7 @@ pub struct KillFacts {
 
 /// コマンドから kill の事実を抽出する。
 ///
-/// - `Known(None)`: kill コマンドは現れない。
+/// - `Known(None)`: kill コマンドは現れない (stdin をスクリプトとして実行するシェルも無い)。
 /// - `Known(Some(f))`: kill を 1 つ抽出できた。
 /// - `Undetermined(_)`: kill が現れる (または現れうる) が facts を確定できない。
 pub fn extract(command: &str) -> Determination<Option<KillFacts>> {
@@ -66,6 +66,12 @@ pub fn extract(command: &str) -> Determination<Option<KillFacts>> {
             );
         } else if is_shell_wrapper(basename(&first.text)) && rest.iter().any(|w| w.expanded) {
             return Determination::undetermined("シェル包みの引数が実行時展開で、kill を含みうる");
+        } else if runs_stdin_as_script(basename(&first.text), rest) {
+            // `curl URL | sh` / `sh < file` / `bash -s` のように stdin をスクリプトとして
+            // 実行するシェルは、kill を含むかをこの層では見えない。
+            return Determination::undetermined(
+                "シェルが stdin をスクリプトとして実行し、kill を含みうる",
+            );
         }
     }
     match kill_args.as_slice() {
@@ -168,6 +174,30 @@ fn is_shell_wrapper(name: &str) -> bool {
         name,
         "bash" | "sh" | "zsh" | "dash" | "ksh" | "ash" | "eval" | "source" | "."
     )
+}
+
+/// `name` が対話シェルで、`-c` もスクリプトファイル引数も無く stdin から読むか
+/// (`-s` 指定ありも stdin)。`-c` を含む短いオプション束があれば false。
+fn runs_stdin_as_script(name: &str, rest: &[Word]) -> bool {
+    if !matches!(name, "bash" | "sh" | "zsh" | "dash" | "ksh" | "ash") {
+        return false;
+    }
+    let mut has_s = false;
+    let mut operand = false;
+    for w in rest {
+        match w.text.strip_prefix('-') {
+            Some(short) if !short.starts_with('-') && !short.is_empty() => {
+                if short.contains('c') {
+                    return false;
+                }
+                has_s |= short.contains('s');
+            }
+            Some(_) if w.text == "--" => {}
+            Some(_) => {}
+            None => operand = true,
+        }
+    }
+    has_s || !operand
 }
 
 pub(super) fn basename(text: &str) -> &str {

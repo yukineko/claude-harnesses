@@ -95,6 +95,9 @@ struct Rule {
     kind: Kind,
     reason: String,
     conds: Vec<Cond>,
+    /// `system_harm = true` を宣言した deny ルール。repeat での Ask への降格を受けない
+    /// ([`is_declared_system_harm_reason`])。
+    system_harm: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -185,7 +188,10 @@ fn parse_rule(idx: usize, v: &toml::Value) -> Result<Rule, String> {
     let at = |m: String| format!("rule #{}: {m}", idx + 1);
     let t = v.as_table().ok_or_else(|| at("not a table".into()))?;
     for k in t.keys() {
-        if !matches!(k.as_str(), "id" | "decision" | "reason" | "match") {
+        if !matches!(
+            k.as_str(),
+            "id" | "decision" | "reason" | "match" | "system_harm"
+        ) {
             return Err(at(format!("unknown key `{k}`")));
         }
     }
@@ -217,11 +223,21 @@ fn parse_rule(idx: usize, v: &toml::Value) -> Result<Rule, String> {
     if kind == Kind::Allow && conds.iter().any(|c| matches!(c, Cond::Re(..))) {
         return Err(at("allow rule must not use `*_regex` (spec §9)".into()));
     }
+    let system_harm = match t.get("system_harm") {
+        None => false,
+        Some(v) => v
+            .as_bool()
+            .ok_or_else(|| at("`system_harm` is not a bool".into()))?,
+    };
+    if system_harm && kind != Kind::Deny {
+        return Err(at("`system_harm` is only valid on a deny rule".into()));
+    }
     Ok(Rule {
         id,
         kind,
         reason,
         conds,
+        system_harm,
     })
 }
 
@@ -230,16 +246,13 @@ fn contains(list: &[String], x: &str) -> bool {
 }
 
 impl Cond {
-    /// この条件が `kill.pids` を参照するか。
-    fn refs_pids(&self) -> bool {
-        matches!(
-            self,
-            Cond::EqList(_)
-                | Cond::EqStr(Field::Pids, _)
-                | Cond::Any(Field::Pids, _)
-                | Cond::Not(Field::Pids, _)
-                | Cond::Re(Field::Pids, _)
-        )
+    /// この条件が参照する fact。`list_mode` (真偽) は常に確定している。
+    fn field(&self) -> Option<Field> {
+        match self {
+            Cond::EqList(_) => Some(Field::Pids),
+            Cond::EqBool(_) => None,
+            Cond::EqStr(f, _) | Cond::Any(f, _) | Cond::Not(f, _) | Cond::Re(f, _) => Some(*f),
+        }
     }
 
     /// 既知の語に該当があれば真になる (未知の語が増えても偽にならない) 条件か。
@@ -278,17 +291,26 @@ impl Cond {
 
 impl Rule {
     fn matches(&self, k: &KillFacts) -> bool {
-        // 参照するキーが 1 つでも Undetermined なら、その条件は確定できない。
-        // pids が Undetermined (`k.pids_undetermined`) のとき:
-        // - pids を参照しない条件 (signal / list_mode / tool) は通常どおり評価する。
-        // - pids を参照する条件は一致扱いにしない。ただし deny / ask の
-        //   `_any` / `_regex` は「既知の語に該当がある」という積極的証拠なので、
-        //   既知の語だけで評価してよい。allow は未知の語が残るため常に不一致。
+        // 参照するキーが Undetermined (`pids_undetermined` / `signal_undetermined`) の
+        // とき、その条件は値で確定できない。それ以外の条件は通常どおり評価する。
+        // - allow: 不一致 (未知の値が残るので許可できない)。
+        // - deny / ask: `_any` / `_regex` は「既知の語に該当がある」という積極的証拠
+        //   なので既知の語だけで評価する。それ以外 (`_not`・完全一致) は未知の値が
+        //   一致しうるので一致扱いにする (制限側。spec §7: deny が確定的に一致する
+        //   ほかの条件が満たされれば、未知のキーがあっても Deny が勝つ)。
         self.conds.iter().all(|c| {
-            if k.pids_undetermined.is_some() && c.refs_pids() {
-                return self.kind != Kind::Allow && c.is_positive_evidence() && c.matches(k);
+            let unknown = match c.field() {
+                Some(Field::Pids) => k.pids_undetermined.is_some(),
+                Some(Field::Signal) => k.signal_undetermined.is_some(),
+                _ => false,
+            };
+            if !unknown {
+                return c.matches(k);
             }
-            c.matches(k)
+            match self.kind {
+                Kind::Allow => false,
+                Kind::Deny | Kind::Ask => !c.is_positive_evidence() || c.matches(k),
+            }
         })
     }
 
@@ -439,6 +461,16 @@ impl RuleSet {
             }
         }
     }
+}
+
+/// `reason` が、同梱ルールの `system_harm = true` な deny ルールの reason と一致するか。
+/// 一致する Deny はシステムへの害であり、repeat でも Ask に降格しない
+/// (`Decision::is_system_harm`)。reason 文字列は変えない (宣言はデータ側)。
+pub fn is_declared_system_harm_reason(reason: &str) -> bool {
+    RuleSet::bundled()
+        .rules
+        .iter()
+        .any(|r| r.kind == Kind::Deny && r.system_harm && r.reason == reason)
 }
 
 /// 同梱ルール ([`RuleSet::bundled`]) で facts を評価する (spec §5-§7)。

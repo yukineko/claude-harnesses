@@ -8,6 +8,7 @@
 id       = "kill-all"
 decision = "deny"
 reason   = "kill aimed at pid -1 signals every process the user owns (system harm)"
+system_harm = true
 [rule.match]
 tool = "kill"
 "kill.pids_regex" = "^-0*1$"

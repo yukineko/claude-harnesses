@@ -146,9 +146,16 @@ pub fn evaluate_kill_segment(args: &[&str]) -> Decision {
         command.push(' ');
         command.push_str(a);
     }
-    let facts = Facts {
-        kill: crate::facts::kill::extract(&command),
-    };
+    let mut kill = crate::facts::kill::extract(&command);
+    // このセグメントは kill と分かっている。厳密な抽出が Undetermined でも、確定している
+    // 語 (`kill $sig -1` の `-1`、`kill -9 '-1` の `-1`) を捨てず、未確定な部分を
+    // 明示した facts で engine に渡す。deny が確定的に一致すれば Deny、それ以外は Ask。
+    if matches!(kill, harness_core::verdict::Determination::Undetermined(_)) {
+        kill = harness_core::verdict::Determination::Known(Some(
+            crate::facts::kill::extract_segment_lenient(args),
+        ));
+    }
+    let facts = Facts { kill };
     match evaluate_bundled_gated(&facts).0 {
         Outcome::Covered(d) => d,
         Outcome::NotCovered => Decision::Allow,

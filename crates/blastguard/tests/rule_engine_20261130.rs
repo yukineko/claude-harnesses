@@ -15,6 +15,7 @@ fn kill_facts(pids: &[&str]) -> Facts {
             list_mode: false,
             pids: pids.iter().map(|s| s.to_string()).collect(),
             pids_undetermined: None,
+            signal_undetermined: None,
         })),
     }
 }

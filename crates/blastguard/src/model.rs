@@ -74,7 +74,9 @@ impl Decision {
 
     /// True for a `Deny` whose reason carries [`SYSTEM_HARM_MARK`].
     pub fn is_system_harm(&self) -> bool {
-        matches!(self, Decision::Deny(r) if r.contains(SYSTEM_HARM_MARK))
+        matches!(self, Decision::Deny(r)
+            if r.contains(SYSTEM_HARM_MARK)
+                || crate::ruleengine::is_declared_system_harm_reason(r))
     }
 
     /// Convenience constructor: `Decision::ask("...")`.

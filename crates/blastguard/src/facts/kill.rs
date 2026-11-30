@@ -34,6 +34,11 @@ pub struct KillFacts {
     /// 「少なくともこれらは含む」であって完全な列ではない。シグナルが静的に
     /// 確定している場合にだけ設定される (未確定なら全体が Undetermined)。
     pub pids_undetermined: Option<String>,
+    /// シグナル (と list mode) がオプション位置の実行時展開などで確定できないとき
+    /// その理由。`signal` は `None`。[`extract`] は設定しない (全体が Undetermined に
+    /// なる)。kill と分かっているセグメントを [`extract_segment_lenient`] で読んだ
+    /// ときだけ設定される。
+    pub signal_undetermined: Option<String>,
 }
 
 /// コマンドから kill の事実を抽出する。
@@ -175,7 +180,35 @@ fn parse_kill_args(args: &[Word]) -> Determination<Option<KillFacts>> {
         list_mode,
         pids,
         pids_undetermined: pids_expanded.then(|| EXPANDED.to_string()),
+        signal_undetermined: None,
     }))
+}
+
+/// kill と分かっているセグメント (`args` は `kill` の後ろの語、空白分割のまま) を、
+/// [`extract`] が Undetermined にした場合の寛容な読み。
+///
+/// 厳密な抽出は未閉じの引用符・オプション位置の展開 (`kill $sig -1`) などで全体を
+/// Undetermined にし、確定している語 (`-1`) まで捨てる。ここでは確定できない部分を
+/// `signal_undetermined` / `pids_undetermined` として明示したまま、確定している語を
+/// `pids` に残す (引用符文字は落とす。実行時展開を含む語は入れない)。
+/// 判定は持たない: 規則 (engine) が、未確定のキーがあっても確定している語で
+/// deny が一致するかを決める。
+pub fn extract_segment_lenient(args: &[&str]) -> KillFacts {
+    const WHY: &str =
+        "kill の引数を厳密に読めない (未閉じの引用符・オプション位置の実行時展開など)";
+    let pids = args
+        .iter()
+        .filter(|w| !w.contains(['<', '>']))
+        .map(|w| w.replace(['\'', '"'], ""))
+        .filter(|w| !w.is_empty() && !w.contains(['$', '`', '*', '?', '[', '{', '~', '(', ')']))
+        .collect();
+    KillFacts {
+        signal: None,
+        list_mode: false,
+        pids,
+        pids_undetermined: Some(WHY.to_string()),
+        signal_undetermined: Some(WHY.to_string()),
+    }
 }
 
 /// 語の中に、区切り (空白・`;&|(){}` 等) で分けた `kill` トークンがあるか。

@@ -167,8 +167,11 @@ fn compute(root: &Path, proof_dir: &str) -> Identity {
     }
 }
 
-/// `git add -A -- .` of the work tree (untracked included, `.gitignore`
-/// honoured) into a throwaway index, then `excludes` are dropped from that
+/// The throwaway index is first seeded from HEAD's tree (`git read-tree HEAD`,
+/// skipped only when HEAD is unborn; a `read-tree` failure is an `Err`). Without
+/// that seed, `core.fileMode=false` made `git add` record every file as 100644,
+/// dropping the exec bit HEAD has. Then `git add -A -- .` of the work tree
+/// (untracked included, `.gitignore` honoured) into that index, then `excludes` are dropped from that
 /// index with `git rm --cached --ignore-unmatch`, then `git write-tree`. The
 /// excludes are NOT passed to `git add` as `:(exclude)` pathspecs: git exits 1
 /// ("paths are ignored by one of your .gitignore files") when an exclude names
@@ -190,6 +193,15 @@ fn content_tree(top: &Path, excludes: &[String]) -> Result<String, String> {
         }
         git_stdout(c)
     };
+    // Unborn HEAD has nothing to seed from; any other read-tree failure is an Err.
+    let head_exists = {
+        let mut c = git(top);
+        c.args(["rev-parse", "--verify", "-q", "HEAD^{commit}"]);
+        git_stdout(c).is_ok()
+    };
+    if head_exists {
+        run(&["read-tree", "HEAD"], &[])?;
+    }
     run(&["add", "-A"], &[".".to_string()])?;
     run(
         &["rm", "-r", "--cached", "-q", "--ignore-unmatch"],
@@ -216,7 +228,8 @@ fn content_tree(top: &Path, excludes: &[String]) -> Result<String, String> {
 /// three were observed. `head` = HEAD commit sha; `diff_hash` = hash of the
 /// uncommitted diff (HEAD to the working content, untracked files included);
 /// `tree` = content-based tree id (`git write-tree` of the working content,
-/// untracked included). The proof dir is excluded from `diff_hash` and `tree`,
+/// untracked included; modes of files already in HEAD are inherited from HEAD's
+/// tree, so a clean tree equals `HEAD^{tree}` even under `core.fileMode=false`). The proof dir is excluded from `diff_hash` and `tree`,
 /// so the same content gives the same `tree` before and after a commit.
 pub fn tree_identity(root: &Path, proof_dir: &str) -> Value {
     let id = compute(root, proof_dir);

@@ -51,6 +51,14 @@ pub enum Family {
     Kill,
 }
 
+/// 移行済みファミリー (ユーザー裁定 2026-11-30: kill-migrate までは kill を未移行として扱う)。
+///
+/// 現在は空。`crate::shadow` の合成側が、同梱ルールセットの評価結果をこの定数でゲートし、
+/// ここに無いファミリーは `Outcome::NotCovered` として扱う。`RuleSet::bundled().evaluate`
+/// 自体の挙動は変えない (p4 / p6 テストは `RuleSet::evaluate` を直接呼ぶ)。
+/// kill-migrate がここに `Family::Kill` を加える。
+pub const MIGRATED_FAMILIES: &[Family] = &[];
+
 /// engine への入力 (spec §4 facts 語彙)。facts lib の抽出結果をそのまま包む。
 ///
 /// 抽出結果を加工しない: `Undetermined` は `Undetermined` のまま渡す (§7)。

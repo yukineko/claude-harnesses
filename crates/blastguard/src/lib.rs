@@ -51,4 +51,5 @@ pub mod reversible;
 pub mod rule_id;
 pub mod ruleengine;
 pub mod scope;
+pub mod shadow;
 pub mod shape;

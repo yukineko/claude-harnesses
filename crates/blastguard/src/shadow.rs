@@ -12,6 +12,12 @@
 //! 配線済み: `detect::detect_scoped` (と `detect::detect`) は [`detect_scoped_with_diff`]
 //! → [`compose_detect`] 経由で最終判定を返し、`main.rs` が差分を
 //! [`ShadowDiff::to_jsonl_line`] で直列化して書く。
+//!
+//! kill は 2 か所で engine を通る: (1) `detect` がラッパー・シェル文字列の展開後に
+//! 見つけた各 kill セグメントを [`evaluate_kill_segment`] で評価する (ラッパー経由の
+//! `env kill -9 -1` や `bash -c 'kill -9 -1'` はここで Deny になる)。(2) トップレベルの
+//! 文字列全体から kill を 1 つ確定できたときだけ [`compose_detect`] が評価する
+//! (確定できないときは (1) に任せ、kill を含まないコマンドを Ask にしない)。
 
 use crate::model::Decision;
 use crate::ruleengine::{Facts, Family, Outcome, RuleSet};
@@ -127,6 +133,29 @@ pub fn evaluate_with(rules: &RuleSet, facts: &Facts) -> (Outcome, Option<String>
     rules.evaluate_with_rule_id(facts)
 }
 
+/// 1 セグメントの `kill` (ラッパー・シェル文字列の展開後に `detect` が見つけたもの) を
+/// 同梱ルールで評価した判定。`args` は `kill` の後ろの語 (空白分割のまま)。
+///
+/// facts はこのセグメントの語だけから作る (トップレベル文字列全体ではない)。
+/// 抽出不能 (`Undetermined`)・kill が見つからない (`Known(None)`) は Allow ではなく
+/// Ask に倒す。ルール不一致は engine が Ask にする。未移行のとき (`NotCovered`) だけ
+/// Allow を返し、旧経路の判定に任せる。
+pub fn evaluate_kill_segment(args: &[&str]) -> Decision {
+    let mut command = String::from("kill");
+    for a in args {
+        command.push(' ');
+        command.push_str(a);
+    }
+    let facts = Facts {
+        kill: crate::facts::kill::extract(&command),
+    };
+    match evaluate_bundled_gated(&facts).0 {
+        Outcome::Covered(d) => d,
+        Outcome::NotCovered => Decision::Allow,
+        Outcome::Undetermined(why) => Decision::Ask(why),
+    }
+}
+
 /// `detect` の合成版 (テスト用に RuleSet を注入できる)。`legacy` を計算済みで受け取り、
 /// `command` から facts を抽出して `rules` で評価し、[`compose`] した結果を返す。
 /// `rules` が `None` のときは [`evaluate_bundled_gated`] を使う。
@@ -139,6 +168,16 @@ pub fn compose_detect(
     let facts = Facts {
         kill: crate::facts::kill::extract(command),
     };
+    // トップレベル文字列全体から kill を確定できない (ラッパー・引用符内・複数 kill) ときは
+    // ここでは判定しない。kill は `detect` がラッパー/シェル文字列の展開後にセグメントごとに
+    // [`evaluate_kill_segment`] で判定する。ここで Undetermined を Ask にすると kill を
+    // 含まないコマンドまで Ask になる。
+    if matches!(
+        facts.kill,
+        harness_core::verdict::Determination::Undetermined(_)
+    ) {
+        return (legacy, None);
+    }
     let (outcome, rule_id) = match rules {
         Some(rs) => evaluate_with(rs, &facts),
         None => evaluate_bundled_gated(&facts),

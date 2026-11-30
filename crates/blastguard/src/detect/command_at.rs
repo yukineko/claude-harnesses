@@ -371,11 +371,22 @@ analyse — it cannot tell what this would do, so it refuses to guess"
             } else if let Some(reason) = irreversible_device_verb(other, rest) {
                 Decision::deny(reason)
             } else {
-                // kill の判定 (e93d3701: pid -1) は `rules/kill.toml` が持つ
-                // (kill-migrate)。ここは kill の判定を持たない。
                 // Round 2: was `Allow`; see `unknown_verb_protected_ask`.
                 // `tokens[..idx]` = env prefix (`ACK_PAGER=sh ack`, ba09708a).
-                unknown_verb_protected_ask_after(other, &tokens[..idx], rest)
+                let base = unknown_verb_protected_ask_after(other, &tokens[..idx], rest);
+                if other == "kill" {
+                    // kill の判定 (e93d3701: pid -1) は `rules/kill.toml` が持つ
+                    // (kill-migrate)。ここは語から facts を作って engine に渡すだけで、
+                    // 判定の中身は持たない。ラッパー・シェル文字列の展開後のこの
+                    // セグメントで評価するので、`env kill -9 -1` や `bash -c 'kill -9 -1'`
+                    // も同じ規則で Deny になる。
+                    super::git_apply_patch::stronger(
+                        crate::shadow::evaluate_kill_segment(rest),
+                        base,
+                    )
+                } else {
+                    base
+                }
             }
         }
     };

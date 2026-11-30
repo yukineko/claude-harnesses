@@ -1158,3 +1158,23 @@ reason = "sections '4. ルールスキーマ(b)', '5. 評価順(c)', '6. 移行�
 path = "crates/blastguard/src/shadow.rs"
 doc = "docs/specs/blastguard-declarative-rules.md"
 reason = "section '8. shadow 合成(f)': composes legacy and engine (more restrictive wins, Undetermined never Allow, NotCovered keeps legacy) and the diffs.jsonl line / append_diff_line written by main.rs to ~/.blastguard/shadow."
+
+[[spec]]
+path = "crates/blastguard/src/main_tree.rs"
+doc = "docs/specs/blastguard.md"
+reason = "section 'main tree 規則・束縛の順序規則・git env/config の range-Deny・per-command dispatch の置き場', bullet 'main tree 規則': linked-worktree delete/write landing physically in the main checkout is refused; undetermined facts refuse."
+
+[[spec]]
+path = "crates/blastguard/src/detect/inert.rs"
+doc = "docs/specs/blastguard.md"
+reason = "same section, bullet '束縛の順序規則': a binding is believed only across positively-known-inert statements (data tables INERT_EXTERNALS / inert_builtin_ok); otherwise Undetermined, never Allow."
+
+[[spec]]
+path = "crates/blastguard/src/detect/readings/git_env_range.rs"
+doc = "docs/specs/blastguard.md"
+reason = "same section, bullet 'git env / git config の range-Deny': GIT-ENV and GIT-CONFIG rows, raise-only Deny (user ruling 2026-11-30)."
+
+[[spec]]
+path = "crates/blastguard/src/detect/command_at.rs"
+doc = "docs/specs/blastguard.md"
+reason = "same section, bullet 'per-command dispatch': analyze_command_at moved unchanged from detect.rs for the file-growth cap; per-segment facts gathering points for migrated families."

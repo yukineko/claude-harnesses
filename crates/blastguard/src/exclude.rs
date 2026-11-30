@@ -240,8 +240,14 @@ const PROTECTED_GLOBS: &[&str] = &[
 /// keeping it would classify every path anywhere as "holds protected paths" and
 /// turn the rules built on it into a universal block.
 fn protected_dir_patterns() -> Vec<String> {
+    dir_prefix_patterns(PROTECTED_GLOBS)
+}
+
+/// The mechanical prefix derivation behind [`protected_dir_patterns`], over any
+/// glob list (also [`WORKTREE_STILL_PROTECTED_GLOBS`]).
+fn dir_prefix_patterns(globs: &[&str]) -> Vec<String> {
     let mut out: Vec<String> = Vec::new();
-    for pat in PROTECTED_GLOBS {
+    for pat in globs {
         let comps: Vec<&str> = pat.split('/').collect();
         for i in 1..comps.len() {
             let prefix = &comps[..i];
@@ -834,9 +840,25 @@ pub const WORKTREE_STILL_PROTECTED_GLOBS: &[&str] = &[
 /// and the `..`-resolved spelling). Any failure to compile or resolve answers
 /// `true` — "still protected" is the restrictive side (CLAUDE.md §3).
 pub fn is_worktree_still_protected(path: &str) -> bool {
+    // Case-insensitive like PROTECTED_GLOBS (case-insensitive filesystems), and
+    // the file globs plus their derived ancestor-directory prefixes, so that
+    // removing/moving a directory that CONTAINS a protected path is protected too.
+    let mut pats: Vec<String> = WORKTREE_STILL_PROTECTED_GLOBS
+        .iter()
+        .map(|g| (*g).to_string())
+        .collect();
+    for d in dir_prefix_patterns(WORKTREE_STILL_PROTECTED_GLOBS) {
+        if !pats.contains(&d) {
+            pats.push(d);
+        }
+    }
     let mut b = GlobSetBuilder::new();
-    for g in WORKTREE_STILL_PROTECTED_GLOBS {
-        match GlobBuilder::new(g).literal_separator(false).build() {
+    for g in &pats {
+        match GlobBuilder::new(g)
+            .case_insensitive(true)
+            .literal_separator(false)
+            .build()
+        {
             Ok(g) => {
                 b.add(g);
             }
@@ -845,11 +867,12 @@ pub fn is_worktree_still_protected(path: &str) -> bool {
     }
     let Ok(set) = b.build() else { return true };
     let collapsed = collapse(path);
-    if set.is_match(&collapsed) {
+    let matches = |p: &str| set.is_match(p) || set.is_match(p.trim_end_matches('/'));
+    if matches(&collapsed) {
         return true;
     }
     match resolve_parents_det(&collapsed) {
-        Determination::Known(r) => !r.is_empty() && set.is_match(&r),
+        Determination::Known(r) => !r.is_empty() && matches(&r),
         Determination::Undetermined(_) => true,
     }
 }

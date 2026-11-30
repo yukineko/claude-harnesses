@@ -76,6 +76,15 @@ const ALLOW_GLOBS: &[&str] = &[
 /// backed by [`crate::scope::SafeRoots::classify_worktree_checkout`]) does not
 /// apply the protected-path rule to it (user ruling 2026-10-03). Every other
 /// match — the main tree, `$HOME`, an undetermined placement — is unchanged.
+///
+/// That lift has a DATA-declared carve-out: a path matching
+/// [`WORKTREE_STILL_PROTECTED_GLOBS`] stays protected even inside a linked
+/// worktree checkout (user ruling 2026-12-01, spec
+/// docs/specs/blastguard-declarative-rules.md §11: `crates/blastguard/rules/**`
+/// is the declarative rule data blastguard itself judges by, so editing it in a
+/// worktree still asks). `Ctx::in_worktree_checkout` answers `false` for those,
+/// so every caller of the lift (Write/Edit, redirects, `sed -i`, cp/mv, tee,
+/// ...) inherits the carve-out.
 const PROTECTED_GLOBS: &[&str] = &[
     // ---- Claude Code settings & hook wiring (project, $HOME, or nested) ----
     // These decide which hooks fire, i.e. whether blastguard itself runs.
@@ -808,6 +817,39 @@ pub fn is_protected_path(path: &str) -> bool {
         }
         // The `..` could not be resolved on disk: "not a gate file" was not
         // established, so it is treated as one (CLAUDE.md §3).
+        Determination::Undetermined(_) => true,
+    }
+}
+
+/// Glob patterns for paths exempt from the linked-worktree lift (user ruling
+/// 2026-12-01, spec docs/specs/blastguard-declarative-rules.md §11). Data, not a
+/// per-shape function: add a pattern here to keep another path protected inside
+/// worktree checkouts.
+pub const WORKTREE_STILL_PROTECTED_GLOBS: &[&str] = &[
+    "**/crates/blastguard/rules",
+    "**/crates/blastguard/rules/**",
+];
+
+/// True when `path` matches [`WORKTREE_STILL_PROTECTED_GLOBS`] (on the collapsed
+/// and the `..`-resolved spelling). Any failure to compile or resolve answers
+/// `true` — "still protected" is the restrictive side (CLAUDE.md §3).
+pub fn is_worktree_still_protected(path: &str) -> bool {
+    let mut b = GlobSetBuilder::new();
+    for g in WORKTREE_STILL_PROTECTED_GLOBS {
+        match GlobBuilder::new(g).literal_separator(false).build() {
+            Ok(g) => {
+                b.add(g);
+            }
+            Err(_) => return true,
+        }
+    }
+    let Ok(set) = b.build() else { return true };
+    let collapsed = collapse(path);
+    if set.is_match(&collapsed) {
+        return true;
+    }
+    match resolve_parents_det(&collapsed) {
+        Determination::Known(r) => !r.is_empty() && set.is_match(&r),
         Determination::Undetermined(_) => true,
     }
 }

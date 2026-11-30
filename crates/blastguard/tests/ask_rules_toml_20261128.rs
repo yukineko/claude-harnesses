@@ -442,8 +442,10 @@ fn rules_files_are_protected_from_writes() {
     let r = judged(&e, Some(&over), &src);
     assert_eq!(
         decision(&r),
-        "allow",
-        "the source copy in a container worktree follows ruling 2026-10-03: {:?} {:?}",
+        "ask",
+        "re-anchored 2026-12-01 (user ruling 「worktree 内でも Ask」, spec \
+         blastguard-declarative-rules.md §11): crates/blastguard/rules/** stays protected \
+         inside a container worktree, overriding 2026-10-03 for this path: {:?} {:?}",
         r.stdout,
         r.stderr
     );

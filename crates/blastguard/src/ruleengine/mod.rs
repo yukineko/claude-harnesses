@@ -3,8 +3,6 @@
 //! facts を入力に、同梱ルール (`include_str!` のみ) で判定する純関数の層。
 //! この層は I/O を行わない: env も外部ファイルも読まない (§1 第2ラウンド「同梱のみ・失敗は Deny」)。
 //!
-//! 現状は **API の骨組みだけ** で、関数本体は未実装 (`todo!`)。型と signature が契約。
-//!
 //! # 評価順 (§5)
 //!
 //! deny -> ask -> allow。まず一致する deny を探し、なければ ask、なければ allow。
@@ -26,6 +24,11 @@
 use crate::facts::kill::KillFacts;
 use crate::model::Decision;
 use harness_core::verdict::Determination;
+use regex::Regex;
+use std::sync::OnceLock;
+
+/// 同梱の kill ルール。`include_str!` のみ (実行時の I/O・env なし)。
+const BUNDLED_KILL: &str = include_str!("../../rules/kill.toml");
 
 /// engine の三値 (spec §6 / §7)。
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -65,9 +68,201 @@ pub struct Facts {
 /// 全入力に Deny を返す (§7)。
 #[derive(Debug, Clone)]
 pub struct RuleSet {
-    // 骨組み段階では未使用。実装段階で読む。
-    #[allow(dead_code)]
-    inner: (),
+    family: Family,
+    rules: Vec<Rule>,
+    load_error: Option<String>,
+    warnings: Vec<String>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Kind {
+    Allow,
+    Ask,
+    Deny,
+}
+
+#[derive(Debug, Clone)]
+struct Rule {
+    id: String,
+    kind: Kind,
+    reason: String,
+    conds: Vec<Cond>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Field {
+    Tool,
+    Signal,
+    ListMode,
+    Pids,
+}
+
+#[derive(Debug, Clone)]
+enum Cond {
+    /// `<fact>` 完全一致 (スカラは等値、`kill.pids` は列の等値)。
+    EqStr(Field, String),
+    EqList(Vec<String>),
+    EqBool(bool),
+    /// `<fact>_any`: いずれかを含む。
+    Any(Field, Vec<String>),
+    /// `<fact>_not`: どれも含まない。
+    Not(Field, Vec<String>),
+    /// `<fact>_regex`: `None` はコンパイル不能 (一致扱い)。
+    Re(Field, Option<Regex>),
+}
+
+fn fail(family: Family, why: String) -> RuleSet {
+    RuleSet {
+        family,
+        rules: Vec::new(),
+        load_error: Some(why),
+        warnings: Vec::new(),
+    }
+}
+
+fn parse_field(name: &str) -> Option<Field> {
+    match name {
+        "tool" => Some(Field::Tool),
+        "kill.signal" => Some(Field::Signal),
+        "kill.list_mode" => Some(Field::ListMode),
+        "kill.pids" => Some(Field::Pids),
+        _ => None,
+    }
+}
+
+fn str_list(v: &toml::Value) -> Option<Vec<String>> {
+    v.as_array()?
+        .iter()
+        .map(|x| x.as_str().map(str::to_string))
+        .collect()
+}
+
+fn parse_cond(key: &str, v: &toml::Value) -> Result<Cond, String> {
+    let (base, suffix) = match key.rsplit_once('_') {
+        Some((b, s @ ("any" | "not" | "regex"))) if parse_field(b).is_some() => (b, s),
+        _ => (key, ""),
+    };
+    let field = parse_field(base).ok_or_else(|| format!("unknown match key `{key}`"))?;
+    let bad = || format!("match key `{key}`: value has the wrong type");
+    match suffix {
+        "any" | "not" => {
+            if field == Field::ListMode || field == Field::Tool {
+                return Err(format!("unknown match key `{key}`"));
+            }
+            let l = str_list(v).ok_or_else(bad)?;
+            Ok(if suffix == "any" {
+                Cond::Any(field, l)
+            } else {
+                Cond::Not(field, l)
+            })
+        }
+        "regex" => {
+            if field == Field::ListMode || field == Field::Tool {
+                return Err(format!("unknown match key `{key}`"));
+            }
+            let s = v.as_str().ok_or_else(bad)?;
+            Ok(Cond::Re(field, Regex::new(s).ok()))
+        }
+        _ => match field {
+            Field::ListMode => Ok(Cond::EqBool(v.as_bool().ok_or_else(bad)?)),
+            Field::Pids => Ok(Cond::EqList(str_list(v).ok_or_else(bad)?)),
+            Field::Tool | Field::Signal => {
+                Ok(Cond::EqStr(field, v.as_str().ok_or_else(bad)?.to_string()))
+            }
+        },
+    }
+}
+
+fn parse_rule(idx: usize, v: &toml::Value) -> Result<Rule, String> {
+    let at = |m: String| format!("rule #{}: {m}", idx + 1);
+    let t = v.as_table().ok_or_else(|| at("not a table".into()))?;
+    for k in t.keys() {
+        if !matches!(k.as_str(), "id" | "decision" | "reason" | "match") {
+            return Err(at(format!("unknown key `{k}`")));
+        }
+    }
+    let get = |k: &str| {
+        t.get(k)
+            .and_then(|x| x.as_str())
+            .ok_or_else(|| at(format!("missing or non-string `{k}`")))
+    };
+    let id = get("id")?.to_string();
+    let at = |m: String| format!("rule `{id}`: {m}");
+    let kind = match get("decision").map_err(|e| format!("rule `{id}`: {e}"))? {
+        "allow" => Kind::Allow,
+        "ask" => Kind::Ask,
+        "deny" => Kind::Deny,
+        other => return Err(at(format!("invalid decision `{other}`"))),
+    };
+    let reason = get("reason")
+        .map_err(|e| format!("rule `{id}`: {e}"))?
+        .to_string();
+    let mut conds = Vec::new();
+    if let Some(m) = t.get("match") {
+        let m = m
+            .as_table()
+            .ok_or_else(|| at("`match` is not a table".into()))?;
+        for (k, val) in m {
+            conds.push(parse_cond(k, val).map_err(&at)?);
+        }
+    }
+    if kind == Kind::Allow && conds.iter().any(|c| matches!(c, Cond::Re(..))) {
+        return Err(at("allow rule must not use `*_regex` (spec §9)".into()));
+    }
+    Ok(Rule {
+        id,
+        kind,
+        reason,
+        conds,
+    })
+}
+
+fn contains(list: &[String], x: &str) -> bool {
+    list.iter().any(|l| l == x)
+}
+
+impl Cond {
+    fn matches(&self, k: &KillFacts) -> bool {
+        // スカラ fact を「0 or 1 個の列」として扱う。
+        let scalar = |f: Field| -> Vec<&str> {
+            match f {
+                Field::Tool => vec!["kill"],
+                Field::Signal => k.signal.as_deref().into_iter().collect(),
+                _ => Vec::new(),
+            }
+        };
+        let items = |f: Field| -> Vec<&str> {
+            match f {
+                Field::Pids => k.pids.iter().map(String::as_str).collect(),
+                other => scalar(other),
+            }
+        };
+        match self {
+            Cond::EqStr(f, v) => items(*f) == [v.as_str()],
+            Cond::EqList(v) => k.pids.as_slice() == v.as_slice(),
+            Cond::EqBool(b) => k.list_mode == *b,
+            Cond::Any(f, l) => items(*f).iter().any(|x| contains(l, x)),
+            Cond::Not(f, l) => !items(*f).iter().any(|x| contains(l, x)),
+            Cond::Re(f, re) => match re {
+                None => true,
+                Some(re) => items(*f).iter().any(|x| re.is_match(x)),
+            },
+        }
+    }
+}
+
+impl Rule {
+    fn matches(&self, k: &KillFacts) -> bool {
+        self.conds.iter().all(|c| c.matches(k))
+    }
+
+    fn decision(&self) -> Decision {
+        match self.kind {
+            Kind::Allow => Decision::Allow,
+            Kind::Ask => Decision::Ask(self.reason.clone()),
+            Kind::Deny => Decision::Deny(self.reason.clone()),
+        }
+    }
 }
 
 impl RuleSet {
@@ -79,9 +274,43 @@ impl RuleSet {
     /// 評価すると全入力 Deny): TOML パース不能 / 未知キー / `decision` の不正値 /
     /// 必須キー欠落 / `decision = "allow"` のルールに `*_regex` キーがある。
     /// 失敗でない場合でも、警告すべき事象があれば [`RuleSet::warnings`] に積む。
-    #[allow(unused_variables)]
     pub fn from_toml(family: Family, toml_text: &str) -> RuleSet {
-        todo!("rule-engine: not implemented yet")
+        let doc: toml::Value = match toml_text.parse() {
+            Ok(d) => d,
+            Err(e) => return fail(family, format!("TOML parse error: {e}")),
+        };
+        let Some(top) = doc.as_table() else {
+            return fail(family, "top level is not a table".into());
+        };
+        if let Some(k) = top.keys().find(|k| k.as_str() != "rule") {
+            return fail(family, format!("unknown top-level key `{k}`"));
+        }
+        let arr: &[toml::Value] = match top.get("rule") {
+            None => &[],
+            Some(v) => match v.as_array() {
+                Some(a) => a,
+                None => return fail(family, "`rule` is not an array of tables".into()),
+            },
+        };
+        let mut rules = Vec::new();
+        let mut warnings = Vec::new();
+        for (i, v) in arr.iter().enumerate() {
+            match parse_rule(i, v) {
+                Ok(r) => {
+                    if rules.iter().any(|o: &Rule| o.id == r.id) {
+                        warnings.push(format!("duplicate rule id `{}`", r.id));
+                    }
+                    rules.push(r);
+                }
+                Err(e) => return fail(family, e),
+            }
+        }
+        RuleSet {
+            family,
+            rules,
+            load_error: None,
+            warnings,
+        }
     }
 
     /// 同梱ルール (`include_str!("../../rules/*.toml")`) の集合 (spec §1 / §7)。
@@ -91,23 +320,23 @@ impl RuleSet {
     /// パースできなければならない ([`RuleSet::load_error`] が `None` かつ
     /// [`RuleSet::warnings`] が空)。
     pub fn bundled() -> &'static RuleSet {
-        todo!("rule-engine: not implemented yet")
+        static BUNDLED: OnceLock<RuleSet> = OnceLock::new();
+        BUNDLED.get_or_init(|| RuleSet::from_toml(Family::Kill, BUNDLED_KILL))
     }
 
     /// 読込失敗の理由 (失敗箇所を含む)。正常なら `None` (spec §7)。
     pub fn load_error(&self) -> Option<&str> {
-        todo!("rule-engine: not implemented yet")
+        self.load_error.as_deref()
     }
 
     /// 読込は成功したが注意すべき事象の一覧 (spec §9)。無ければ空。
     pub fn warnings(&self) -> &[String] {
-        todo!("rule-engine: not implemented yet")
+        &self.warnings
     }
 
     /// この集合が扱う family か (= 移行済みか)。spec §6。
-    #[allow(unused_variables)]
     pub fn covers(&self, family: Family) -> bool {
-        todo!("rule-engine: not implemented yet")
+        self.family == family
     }
 
     /// facts を評価する純関数 (spec §5-§7, §9)。
@@ -123,15 +352,44 @@ impl RuleSet {
     /// - 移行済みファミリーのスコープ内でどのルールにも一致しなければ
     ///   `Covered(Decision::Ask(..))` (§6)。
     /// - 対応するファミリーのルールを持たない集合では `NotCovered` (§6)。
-    #[allow(unused_variables)]
     pub fn evaluate(&self, facts: &Facts) -> Outcome {
-        todo!("rule-engine: not implemented yet")
+        if let Some(why) = &self.load_error {
+            return Outcome::Covered(Decision::Deny(format!(
+                "blastguard rules failed to load (all denied): {why}"
+            )));
+        }
+        // 評価順 deny -> ask -> allow、同順位は記述順で最初の一致。
+        const ORDER: [Kind; 3] = [Kind::Deny, Kind::Ask, Kind::Allow];
+        match &facts.kill {
+            Determination::Known(None) => Outcome::NotCovered,
+            Determination::Known(Some(k)) => {
+                for kind in ORDER {
+                    if let Some(r) = self.rules.iter().find(|r| r.kind == kind && r.matches(k)) {
+                        return Outcome::Covered(r.decision());
+                    }
+                }
+                Outcome::Covered(Decision::Ask(
+                    "no declarative rule matched this kill; confirm with the user".to_string(),
+                ))
+            }
+            Determination::Undetermined(why) => {
+                // facts が不明なので、facts に依存する条件は確定できない。
+                // 条件を 1 つも持たない deny だけが確定的に一致する。Allow/Ask は使わない。
+                if let Some(r) = self
+                    .rules
+                    .iter()
+                    .find(|r| r.kind == Kind::Deny && r.conds.is_empty())
+                {
+                    return Outcome::Covered(Decision::Deny(r.reason.clone()));
+                }
+                Outcome::Undetermined(why.as_str().to_string())
+            }
+        }
     }
 }
 
 /// 同梱ルール ([`RuleSet::bundled`]) で facts を評価する (spec §5-§7)。
 /// `RuleSet::bundled().evaluate(facts)` と同じ。I/O なし。
-#[allow(unused_variables)]
 pub fn evaluate(facts: &Facts) -> Outcome {
-    todo!("rule-engine: not implemented yet")
+    RuleSet::bundled().evaluate(facts)
 }

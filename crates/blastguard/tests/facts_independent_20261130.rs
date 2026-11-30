@@ -129,7 +129,10 @@ fn allow_controls() {
 #[test]
 fn no_kill_is_known_none() {
     for cmd in ["ls -la", "echo hello", "cat /etc/hosts"] {
-        assert!(matches!(kill::extract(cmd), Determination::Known(None)), "{cmd}");
+        assert!(
+            matches!(kill::extract(cmd), Determination::Known(None)),
+            "{cmd}"
+        );
     }
 }
 
@@ -153,7 +156,10 @@ fn segment_argv_and_tool() {
     match segment::extract("ls -la 'a b' > out") {
         Determination::Known(segs) => {
             assert_eq!(segs.len(), 1);
-            assert_eq!(segs[0].argv, Determination::Known(vec!["ls".into(), "-la".into(), "a b".into()]));
+            assert_eq!(
+                segs[0].argv,
+                Determination::Known(vec!["ls".into(), "-la".into(), "a b".into()])
+            );
             assert_eq!(segs[0].tool, Determination::Known("ls".to_string()));
         }
         Determination::Undetermined(_) => panic!("expected Known"),
@@ -168,7 +174,9 @@ fn segment_argv_and_tool() {
     match segment::extract("cd /tmp && FOO=1 ls -la 'a b' > out") {
         Determination::Known(segs) => {
             assert!(segs.len() >= 2, "expected cd and ls segments");
-            assert!(segs.iter().any(|s| s.tool == Determination::Known("ls".to_string())));
+            assert!(segs
+                .iter()
+                .any(|s| s.tool == Determination::Known("ls".to_string())));
         }
         Determination::Undetermined(_) => panic!("expected Known"),
     }
@@ -179,6 +187,9 @@ fn segment_argv_and_tool() {
 #[test]
 fn segment_unparsable_is_undetermined() {
     for cmd in ["ls 'a b", ""] {
-        assert!(matches!(segment::extract(cmd), Determination::Undetermined(_)), "{cmd:?}");
+        assert!(
+            matches!(segment::extract(cmd), Determination::Undetermined(_)),
+            "{cmd:?}"
+        );
     }
 }

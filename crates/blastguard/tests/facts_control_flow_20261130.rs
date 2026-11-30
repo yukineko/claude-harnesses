@@ -91,7 +91,11 @@ fn cwd_after_conditional_cd_in_compound_is_undetermined() {
         "if test -f x\nthen cd /a\nfi\nprobe",
     ] {
         let s = probe(cmd);
-        assert!(is_undet(&s.cwd), "{cmd}: cwd must be Undetermined, got {:?}", s.cwd);
+        assert!(
+            is_undet(&s.cwd),
+            "{cmd}: cwd must be Undetermined, got {:?}",
+            s.cwd
+        );
         assert_probe_argv_known(&s, cmd);
     }
 }
@@ -121,7 +125,10 @@ fn else_branch_does_not_inherit_then_branch_cd() {
     let cmd = "if test -f x; then cd /a; else probe; fi";
     let s = probe(cmd);
     assert!(
-        matches!(&s.cwd, Determination::Known(Cwd::Inherited) | Determination::Undetermined(_)),
+        matches!(
+            &s.cwd,
+            Determination::Known(Cwd::Inherited) | Determination::Undetermined(_)
+        ),
         "{cmd}: else branch cwd must be Inherited or Undetermined, got {:?}",
         s.cwd
     );
@@ -192,7 +199,11 @@ fn env_after_conditional_export_in_compound_is_undetermined() {
         "for d in a b; do export FOO=1; done; probe",
     ] {
         let s = probe(cmd);
-        assert!(is_undet(&s.env), "{cmd}: env must be Undetermined, got {:?}", s.env);
+        assert!(
+            is_undet(&s.env),
+            "{cmd}: env must be Undetermined, got {:?}",
+            s.env
+        );
         assert_probe_argv_known(&s, cmd);
     }
 }
@@ -288,7 +299,11 @@ fn every_deny_column_form_targets_pid_minus_one() {
         ("/bin/kill -9 -1", Some("9"), &["-1"]),
         ("kill -9 -1 2>/dev/null", Some("9"), &["-1"]),
     ];
-    assert_eq!(cases.len(), 16, "deny column of kill_all_pid_e93d3701.rs has 16 forms");
+    assert_eq!(
+        cases.len(),
+        16,
+        "deny column of kill_all_pid_e93d3701.rs has 16 forms"
+    );
     for (cmd, signal, pids) in cases {
         let f: KillFacts = match kill::extract(cmd) {
             Determination::Known(Some(f)) => f,

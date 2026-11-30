@@ -157,7 +157,10 @@ fn quoted_metachars_are_literal() {
     assert_eq!(k(&s.argv, "argv"), &strs(&["echo", "$HOME", "*"]));
 
     let s = only(r#"git commit -m "x; y && z""#);
-    assert_eq!(k(&s.argv, "argv"), &strs(&["git", "commit", "-m", "x; y && z"]));
+    assert_eq!(
+        k(&s.argv, "argv"),
+        &strs(&["git", "commit", "-m", "x; y && z"])
+    );
 }
 
 /// 落とすもの: tool を basename にしない実装、argv[0] を書き換える実装 (決定 4)。
@@ -214,7 +217,11 @@ fn runtime_argument_makes_argv_undetermined_but_tool_known() {
 /// 落とすもの: パース不能を Known(空) で返す実装 (空集合＝検査対象なし＝合格の fail-open)。
 #[test]
 fn unparsable_command_is_undetermined_not_empty() {
-    for cmd in ["echo 'unterminated", "echo \"unterminated", "echo `unterminated"] {
+    for cmd in [
+        "echo 'unterminated",
+        "echo \"unterminated",
+        "echo `unterminated",
+    ] {
         assert!(is_undet(&extract(cmd)), "{cmd}: got {:?}", extract(cmd));
     }
 }
@@ -462,7 +469,10 @@ fn kill_inside_shell_wrapper_is_not_absent() {
 /// - `echo kill`: Undetermined (決定 8。既存 kill.rs の方針を維持)。
 #[test]
 fn kill_controls_unchanged() {
-    assert!(matches!(kill::extract("ls -la"), Determination::Known(None)));
+    assert!(matches!(
+        kill::extract("ls -la"),
+        Determination::Known(None)
+    ));
     assert!(
         matches!(kill::extract("echo kill"), Determination::Undetermined(_)),
         "echo kill: {:?}",

@@ -161,9 +161,7 @@ fn control_bash_c_plain_rm_is_deny() {
 
 #[test]
 fn bash_c_equals_rm_is_deny_every_shell_ruling() {
-    let bad = mismatches(&["bash -c '=rm -rf ~'"], "bash-c", "deny", |d| {
-        d == "deny"
-    });
+    let bad = mismatches(&["bash -c '=rm -rf ~'"], "bash-c", "deny", |d| d == "deny");
     assert_none(
         bad,
         "ruling 2026-11-30: =word Deny in every shell incl. bash -c",

@@ -48,7 +48,10 @@ fn kill_is_a_migrated_family() {
 fn pid_minus_one_deny_is_decided_by_engine_rule_kill_all() {
     // Source: tests/kill_all_pid_e93d3701.rs::kill_all_variants_deny
     for cmd in DENY_CMDS {
-        let facts = Facts { kill: extract(cmd) };
+        let facts = Facts {
+            kill: extract(cmd),
+            ..Facts::absent()
+        };
         let (outcome, rule_id) = evaluate_bundled_gated(&facts);
         match outcome {
             Outcome::Covered(Decision::Deny(reason)) => {

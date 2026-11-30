@@ -113,10 +113,21 @@ fn rank(d: &Decision) -> u8 {
 /// `RuleSet::bundled().evaluate` 自体の挙動は変えず、ゲートは合成側で行う。
 /// 返り値の 2 番目は一致したルール id (取れないとき `None`)。
 pub fn evaluate_bundled_gated(facts: &Facts) -> (Outcome, Option<String>) {
-    if !crate::ruleengine::MIGRATED_FAMILIES.contains(&Family::Kill) {
-        return (Outcome::NotCovered, None);
-    }
-    evaluate_with(RuleSet::bundled(), facts)
+    // 移行済みでない family の facts は評価に渡さない (スコープ外 = `Known(None)` にする)。
+    let migrated = |f: Family| crate::ruleengine::MIGRATED_FAMILIES.contains(&f);
+    let gated = Facts {
+        kill: if migrated(Family::Kill) {
+            facts.kill.clone()
+        } else {
+            harness_core::verdict::Determination::known(None)
+        },
+        readonly: if migrated(Family::Readonly) {
+            facts.readonly.clone()
+        } else {
+            harness_core::verdict::Determination::known(None)
+        },
+    };
+    evaluate_with(RuleSet::bundled(), &gated)
 }
 
 /// テスト用の注入入口: 呼び出し側が `RuleSet::from_toml` で作った `rules` で評価する。
@@ -138,6 +149,7 @@ pub fn compose_detect(
 ) -> (Decision, Option<ShadowDiff>) {
     let facts = Facts {
         kill: crate::facts::kill::extract(command),
+        readonly: crate::facts::readonly::extract(command),
     };
     let (outcome, rule_id) = match rules {
         Some(rs) => evaluate_with(rs, &facts),

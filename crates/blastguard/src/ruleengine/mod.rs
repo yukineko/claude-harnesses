@@ -23,6 +23,7 @@
 
 use crate::facts::gh::GhFacts;
 use crate::facts::kill::KillFacts;
+use crate::facts::tee::TeeFacts;
 use crate::facts::readonly::ReadonlyFacts;
 use crate::model::Decision;
 use harness_core::verdict::Determination;
@@ -35,6 +36,8 @@ const BUNDLED_KILL: &str = include_str!("../../rules/kill.toml");
 const BUNDLED_READONLY: &str = include_str!("../../rules/readonly.toml");
 /// 同梱の gh ルール (gh-migrate)。`include_str!` のみ。
 const BUNDLED_GH: &str = include_str!("../../rules/gh.toml");
+/// 同梱の tee ルール。同上。
+const BUNDLED_TEE: &str = include_str!("../../rules/tee.toml");
 
 /// engine の三値 (spec §6 / §7)。
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -60,6 +63,8 @@ pub enum Family {
     Readonly,
     /// `rules/gh.toml`。`facts::gh` の facts を評価する (`RuleSet::evaluate_gh_with_rule_id`)。
     Gh,
+    /// `rules/tee.toml`。`facts::tee` の facts を評価する (`RuleSet::evaluate_tee`)。
+    Tee,
 }
 
 /// 移行済みファミリー。kill は kill-migrate (2026-12-01) で移行済み:
@@ -69,7 +74,12 @@ pub enum Family {
 /// `crate::shadow` の合成側が、同梱ルールセットの評価結果をこの定数でゲートし、
 /// ここに無いファミリーは `Outcome::NotCovered` として扱う。`RuleSet::bundled().evaluate`
 /// 自体の挙動は変えない (p4 / p6 テストは `RuleSet::evaluate` を直接呼ぶ)。
-pub const MIGRATED_FAMILIES: &[Family] = &[Family::Kill, Family::Readonly, Family::Gh];
+pub const MIGRATED_FAMILIES: &[Family] = &[
+    Family::Kill,
+    Family::Readonly,
+    Family::Gh,
+    Family::Tee,
+];
 
 /// engine への入力 (spec §4 facts 語彙)。facts lib の抽出結果をそのまま包む。
 ///
@@ -143,6 +153,10 @@ enum Field {
     GhMethod,
     GhActions,
     GhGlobalRead,
+    TeeAppend,
+    TeeKnownAllow,
+    TeeNoTargets,
+    TeeClasses,
 }
 
 impl Field {
@@ -160,6 +174,9 @@ impl Field {
                 | Field::RoHeadExpansion
                 | Field::GhActions
                 | Field::GhGlobalRead
+                | Field::TeeAppend
+                | Field::TeeKnownAllow
+                | Field::TeeNoTargets
         )
     }
 }
@@ -170,6 +187,7 @@ enum View<'a> {
     Kill(&'a KillFacts),
     Readonly(&'a ReadonlyFacts),
     Gh(&'a GhFacts),
+    Tee(&'a TeeFacts),
 }
 
 impl View<'_> {
@@ -178,6 +196,7 @@ impl View<'_> {
             View::Kill(_) => "kill",
             View::Readonly(r) => r.cmd.as_str(),
             View::Gh(_) => "gh",
+            View::Tee(_) => "tee",
         }
     }
 
@@ -190,6 +209,7 @@ impl View<'_> {
             (_, Field::Tool) => vec![self.tool()],
             (View::Kill(k), Field::Signal) => one(&k.signal),
             (View::Kill(k), Field::Pids) => k.pids.iter().map(String::as_str).collect(),
+            (View::Tee(t), Field::TeeClasses) => t.classes.iter().map(String::as_str).collect(),
             (View::Gh(g), Field::GhGroup) => one(&g.group),
             (View::Gh(g), Field::GhSub) => one(&g.sub),
             (View::Gh(g), Field::GhMethod) => one(&g.method),
@@ -210,6 +230,9 @@ impl View<'_> {
             (View::Readonly(r), Field::RoHeadExpansion) => Some(r.head_expansion),
             (View::Gh(g), Field::GhActions) => Some(g.actions),
             (View::Gh(g), Field::GhGlobalRead) => Some(g.global_read),
+            (View::Tee(t), Field::TeeAppend) => Some(t.append),
+            (View::Tee(t), Field::TeeKnownAllow) => Some(t.known_allow),
+            (View::Tee(t), Field::TeeNoTargets) => Some(t.no_targets),
             _ => None,
         }
     }
@@ -227,7 +250,7 @@ impl View<'_> {
     /// `{gh.endpoint}` (置換後は空白を 1 つに畳む)。
     fn render(&self, reason: &str) -> String {
         match self {
-            View::Kill(_) => reason.to_string(),
+            View::Kill(_) | View::Tee(_) => reason.to_string(),
             View::Readonly(r) => reason
                 .replace("{cmd}", &r.cmd)
                 .replace("{operand}", r.protected_operand.as_deref().unwrap_or("")),
@@ -254,7 +277,7 @@ impl View<'_> {
 enum Cond {
     /// `<fact>` 完全一致 (スカラは等値、`kill.pids` は列の等値)。
     EqStr(Field, String),
-    EqList(Vec<String>),
+    EqList(Field, Vec<String>),
     EqBool(Field, bool),
     /// `<fact>_any`: いずれかを含む。
     Any(Field, Vec<String>),
@@ -281,6 +304,10 @@ fn parse_field(family: Family, name: &str) -> Option<Field> {
         (Family::Kill, "kill.signal") => Some(Field::Signal),
         (Family::Kill, "kill.list_mode") => Some(Field::ListMode),
         (Family::Kill, "kill.pids") => Some(Field::Pids),
+        (Family::Tee, "tee.append") => Some(Field::TeeAppend),
+        (Family::Tee, "tee.known_allow") => Some(Field::TeeKnownAllow),
+        (Family::Tee, "tee.no_targets") => Some(Field::TeeNoTargets),
+        (Family::Tee, "tee.classes") => Some(Field::TeeClasses),
         (Family::Readonly, "readonly.read_only") => Some(Field::RoReadOnly),
         (Family::Readonly, "readonly.exec_flag") => Some(Field::RoExecFlag),
         (Family::Readonly, "readonly.pager_env") => Some(Field::RoPagerEnv),
@@ -332,7 +359,9 @@ fn parse_cond(family: Family, key: &str, v: &toml::Value) -> Result<Cond, String
         }
         _ => match field {
             f if f.is_bool() => Ok(Cond::EqBool(f, v.as_bool().ok_or_else(bad)?)),
-            Field::Pids => Ok(Cond::EqList(str_list(v).ok_or_else(bad)?)),
+            Field::Pids | Field::TeeClasses => {
+                Ok(Cond::EqList(field, str_list(v).ok_or_else(bad)?))
+            }
             _ => Ok(Cond::EqStr(field, v.as_str().ok_or_else(bad)?.to_string())),
         },
     }
@@ -391,7 +420,7 @@ impl Cond {
     /// この条件が参照する fact。`list_mode` (真偽) は常に確定している。
     fn field(&self) -> Option<Field> {
         match self {
-            Cond::EqList(_) => Some(Field::Pids),
+            Cond::EqList(f, _) => Some(*f),
             Cond::EqBool(..) => None,
             Cond::EqStr(f, _) | Cond::Any(f, _) | Cond::Not(f, _) | Cond::Re(f, _) => Some(*f),
         }
@@ -406,10 +435,7 @@ impl Cond {
         let items = |f: Field| view.items(f);
         match self {
             Cond::EqStr(f, v) => items(*f) == [v.as_str()],
-            Cond::EqList(v) => match view {
-                View::Kill(k) => k.pids.as_slice() == v.as_slice(),
-                _ => false,
-            },
+            Cond::EqList(f, v) => items(*f) == v.iter().map(String::as_str).collect::<Vec<_>>(),
             // 他 family の fact は値を持たない: 一致しない (構築時に弾いているので到達しない)。
             Cond::EqBool(f, b) => view.flag(*f) == Some(*b),
             Cond::Any(f, l) => items(*f).iter().any(|x| contains(l, x)),
@@ -538,8 +564,37 @@ impl RuleSet {
                 RuleSet::from_toml(Family::Kill, BUNDLED_KILL),
                 RuleSet::from_toml(Family::Readonly, BUNDLED_READONLY),
                 RuleSet::from_toml(Family::Gh, BUNDLED_GH),
+                RuleSet::from_toml(Family::Tee, BUNDLED_TEE),
             ])
         })
+    }
+
+    /// family 指定の入口。同梱ルールは全 family が 1 つの集合に束ねられているので
+    /// [`RuleSet::bundled`] と同じ集合を返す (どれか 1 つの同梱ファイルが読込失敗なら
+    /// 全入力 Deny)。評価する family は呼び出す評価関数が選ぶ。
+    pub fn bundled_for(_family: Family) -> &'static RuleSet {
+        RuleSet::bundled()
+    }
+
+    /// 1 つの `tee` 呼び出しの facts を評価する (評価順・fail-closed は
+    /// [`RuleSet::evaluate_with_rule_id`] と同じ)。tee を扱わない集合では `NotCovered`。
+    /// facts は呼び出し点が確定させたもの (tee ではラッパー展開後のセグメントごと)。
+    pub fn evaluate_tee(&self, facts: &TeeFacts) -> (Outcome, Option<String>) {
+        if let Some(why) = &self.load_error {
+            return (
+                Outcome::Covered(Decision::Deny(format!(
+                    "blastguard rules failed to load (all denied): {why}"
+                ))),
+                None,
+            );
+        }
+        self.eval_family(
+            Family::Tee,
+            &Determination::known(Some(facts.clone())),
+            View::Tee,
+            "tee matched no declarative rule; blastguard refuses to guess",
+        )
+        .unwrap_or((Outcome::NotCovered, None))
     }
 
     /// 同梱ルール (gh の判定に使う入口。gh 以外の family も同じ集合に束ねられており、

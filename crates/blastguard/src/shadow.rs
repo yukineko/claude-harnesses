@@ -32,13 +32,14 @@ pub fn detect_scoped_with_diff(
     tool_input: Option<&Value>,
     scope: &SafeRoots,
 ) -> (Decision, Option<ShadowDiff>) {
-    let legacy = crate::detect::detect_scoped_legacy(tool_name, tool_input, scope);
+    let (legacy, tee) =
+        crate::detect::detect_scoped_legacy_collecting(tool_name, tool_input, scope);
     if tool_name == "Bash" {
         if let Some(c) = tool_input
             .and_then(|v| v.get("command"))
             .and_then(|c| c.as_str())
         {
-            return compose_detect(c, legacy, None);
+            return compose_detect_with_tee(c, legacy, None, tee);
         }
     }
     (legacy, None)
@@ -213,10 +214,31 @@ pub fn evaluate_kill_segment(args: &[&str]) -> Decision {
 /// `command` から facts を抽出して `rules` で評価し、[`compose`] した結果を返す。
 /// `rules` が `None` のときは [`evaluate_bundled_gated`] を使う。
 /// [`detect_scoped_with_diff`] (= `detect::detect_scoped` の経路) がこれを呼ぶ。
+///
+/// tee は呼び出し点 (セグメントごと・ラッパー展開後) で engine が評価済みなので、
+/// `rules` が `None` のときは同じ解析を collector 付きでもう一度走らせてその結果を使う
+/// (`legacy` が何であっても tee のルール判定が合成に入る)。
 pub fn compose_detect(
     command: &str,
     legacy: Decision,
     rules: Option<&RuleSet>,
+) -> (Decision, Option<ShadowDiff>) {
+    let tee = if rules.is_none() && crate::ruleengine::MIGRATED_FAMILIES.contains(&Family::Tee) {
+        crate::detect::tee_outcome_for_command(command)
+    } else {
+        None
+    };
+    compose_detect_with_tee(command, legacy, rules, tee)
+}
+
+/// [`compose_detect`] with the tee outcome supplied by the caller (the
+/// outcome collected while the legacy analysis ran). Ignored when `rules` is
+/// injected (the injection tests exercise one family at a time).
+fn compose_detect_with_tee(
+    command: &str,
+    legacy: Decision,
+    rules: Option<&RuleSet>,
+    tee: Option<(Decision, Option<String>)>,
 ) -> (Decision, Option<ShadowDiff>) {
     let facts = Facts {
         kill: crate::facts::kill::extract(command),
@@ -232,7 +254,7 @@ pub fn compose_detect(
     ) {
         return (legacy, None);
     }
-    let (outcome, rule_id) = match rules {
+    let kill = match rules {
         Some(rs) if rs.covers(Family::Gh) => combine(
             evaluate_with(rs, &facts),
             rs.evaluate_gh_with_rule_id(&crate::facts::gh::extract(command)),
@@ -247,7 +269,44 @@ pub fn compose_detect(
             combine(kill, gh)
         }
     };
+    let tee = match (rules, tee) {
+        // An Allow from the tee rules says nothing about the other segments the
+        // legacy decision covers, so only a restricting tee outcome is composed
+        // (it is already part of `legacy` on the production path).
+        (None, Some((d, id)))
+            if !matches!(d, Decision::Allow)
+                && crate::ruleengine::MIGRATED_FAMILIES.contains(&Family::Tee) =>
+        {
+            (Outcome::Covered(d), id)
+        }
+        _ => (Outcome::NotCovered, None),
+    };
+    let (outcome, rule_id) = merge_outcomes(kill, tee);
     compose(command, legacy, outcome, rule_id.as_deref())
+}
+
+/// 2 つの family の評価結果を 1 つにまとめる。`NotCovered` は相手を採用、
+/// 両方 `Covered` ならより制限的な側 (同順位は `a`)、`Undetermined` は
+/// 相手が `Deny` でない限り残す (Allow に解決しない側)。
+fn merge_outcomes(
+    a: (Outcome, Option<String>),
+    b: (Outcome, Option<String>),
+) -> (Outcome, Option<String>) {
+    match (&a.0, &b.0) {
+        (Outcome::NotCovered, _) => b,
+        (_, Outcome::NotCovered) => a,
+        (Outcome::Covered(x), Outcome::Covered(y)) => {
+            if rank(y) > rank(x) {
+                b
+            } else {
+                a
+            }
+        }
+        (Outcome::Covered(Decision::Deny(_)), Outcome::Undetermined(_)) => a,
+        (Outcome::Undetermined(_), Outcome::Covered(Decision::Deny(_))) => b,
+        (Outcome::Undetermined(_), _) => a,
+        (_, Outcome::Undetermined(_)) => b,
+    }
 }
 
 /// 差分 1 行を `dir` 配下の `diffs.jsonl` に追記し、書いたファイルのパスを返す。

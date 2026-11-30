@@ -280,6 +280,25 @@ pub(crate) fn detect_scoped_legacy(
     }
 }
 
+/// [`detect_scoped_legacy`], also returning the most restrictive engine
+/// outcome (decision, rule id) over the `tee` segments it analysed
+/// ([`tee::collect_tee_outcome`]); `None` when no `tee` segment was reached.
+pub(crate) fn detect_scoped_legacy_collecting(
+    tool_name: &str,
+    tool_input: Option<&Value>,
+    scope: &SafeRoots,
+) -> (Decision, Option<(Decision, Option<String>)>) {
+    tee::collect_tee_outcome(|| detect_scoped_legacy(tool_name, tool_input, scope))
+}
+
+/// The tee outcome for a bare command string, analysed with the location model
+/// [`detect`] uses. For callers that have no legacy decision of their own.
+pub(crate) fn tee_outcome_for_command(command: &str) -> Option<(Decision, Option<String>)> {
+    let scope = SafeRoots::none().with_managed_places(scratch_place::process_place_model());
+    let input = serde_json::json!({ "command": command });
+    detect_scoped_legacy_collecting("Bash", Some(&input), &scope).1
+}
+
 /// Top-level entry: dispatch on the tool name, with NO location model.
 ///
 /// Every destructive-shape rule answers exactly as it did before

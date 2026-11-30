@@ -8,3 +8,4 @@ pub mod gh;
 pub mod kill;
 pub mod readonly;
 pub mod segment;
+pub mod tee;

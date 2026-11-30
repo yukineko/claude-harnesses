@@ -1364,6 +1364,19 @@ through it, and refuses to guess"
 /// [`resolve_expanded_command_word`]) and `find_xargs::xargs_pipe_feed` (reads
 /// the stage that feeds an `xargs rm`). Nothing else here uses them.
 fn analyze_segment(seg: &str, depth: usize, line: &str, seg_idx: usize, ctx: &Ctx<'_>) -> Decision {
+    analyze_segment_with(seg, depth, line, seg_idx, ctx, false)
+}
+
+/// [`analyze_segment`]; `skip_word_deny` skips the whole-word range-Deny
+/// (`words::equals_word_deny`) so the wrapped command is judged on its own.
+fn analyze_segment_with(
+    seg: &str,
+    depth: usize,
+    line: &str,
+    seg_idx: usize,
+    ctx: &Ctx<'_>,
+    skip_word_deny: bool,
+) -> Decision {
     // The shell brace-expands before it runs anything: judge the expanded word
     // list (backlog 66e7a741, 46145358). The one place; see `brace_words`.
     let braces = brace_words::expand_segment(seg);
@@ -1376,8 +1389,20 @@ fn analyze_segment(seg: &str, depth: usize, line: &str, seg_idx: usize, ctx: &Ct
     let option_words = option_words::OptionWords::new(&raw_tokens);
     let tokens = option_words.tokens();
     let mut acc = VerdictAcc::default();
-    if let Some(deny) = words::equals_word_deny(&tokens) {
-        return deny;
+    if !skip_word_deny {
+        if let Some(deny) = words::equals_word_deny(&tokens) {
+            // A whole-word Deny (sudo/su/doas, ...) hides the wrapped command.
+            // Judge that command on its own too: when IT is a system-harm Deny
+            // the harm mark must survive (a marked Deny is never downgraded on
+            // repeat). Otherwise the whole-word Deny stands unchanged.
+            if !deny.is_system_harm() {
+                let inner = analyze_segment_with(seg, depth, line, seg_idx, ctx, true);
+                if inner.is_system_harm() {
+                    return inner;
+                }
+            }
+            return deny;
+        }
     }
     if let Some(ask) = option_words.undetermined() {
         let _ = acc.record(ask);

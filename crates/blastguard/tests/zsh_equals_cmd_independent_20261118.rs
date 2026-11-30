@@ -230,12 +230,9 @@ fn equals_cd_does_not_move_cwd_into_scratch() {
 /// the 0.2.694 debug binary in main and subagent before pinning.
 #[test]
 fn quoted_or_doubled_equals_forms_stay_allow() {
-    let bad = mismatches(
-        &["'=rm' x", "\\=rm x", "==rm x"],
-        "allow",
-        "allow",
-        |d| d == "allow",
-    );
+    let bad = mismatches(&["'=rm' x", "\\=rm x", "==rm x"], "allow", "allow", |d| {
+        d == "allow"
+    });
     assert!(bad.is_empty(), "pinned Allow changed:\n{}", bad.join("\n"));
 }
 
@@ -247,5 +244,9 @@ fn quoted_or_doubled_equals_forms_stay_allow() {
 #[test]
 fn unquoted_equals_echo_command_word_is_deny_per_ruling() {
     let bad = mismatches(&["=echo hi"], "deny", "deny", |d| d == "deny");
-    assert!(bad.is_empty(), "ruling: =word command word Deny:\n{}", bad.join("\n"));
+    assert!(
+        bad.is_empty(),
+        "ruling: =word command word Deny:\n{}",
+        bad.join("\n")
+    );
 }

@@ -1,0 +1,229 @@
+//! shadow 合成 (spec docs/specs/blastguard-declarative-rules.md §8)。
+//!
+//! 移行中、旧判定 (legacy: `detect` / `detect_scoped`) と新判定 (engine:
+//! [`crate::ruleengine`]) を合成し、旧新が異なるときだけ差分を純粋なデータとして返す。
+//!
+//! このモジュールは**純粋**: I/O をしない。jsonl への追記
+//! (`~/.blastguard/shadow/diffs.jsonl`、env による上書きなし) は `main.rs` だけが行い、
+//! 書き込み失敗は判定を緩めず、[`write_failure_message`] の文言を stderr に出す。
+//! systemMessage には出していない (main.rs に経路が無い)。exit 0 の hook の stderr は
+//! 利用者に見えないため、現状この失敗は利用者の画面には出ない (未解決の可視性ギャップ)。
+//!
+//! 配線済み: `detect::detect_scoped` (と `detect::detect`) は [`detect_scoped_with_diff`]
+//! → [`compose_detect`] 経由で最終判定を返し、`main.rs` が差分を
+//! [`ShadowDiff::to_jsonl_line`] で直列化して書く。
+
+use crate::model::Decision;
+use crate::ruleengine::{Facts, Family, Outcome, RuleSet};
+use crate::scope::SafeRoots;
+use serde_json::Value;
+
+/// `detect_scoped` に shadow 合成 ([`compose_detect`]) を通した版。
+/// 旧判定 (legacy) と engine の合成後の最終判定と、旧新が異なるときの差分を返す。
+/// 差分の書き込みは呼び出し側 (`main.rs`) の責務。Bash 以外は engine の対象外。
+pub fn detect_scoped_with_diff(
+    tool_name: &str,
+    tool_input: Option<&Value>,
+    scope: &SafeRoots,
+) -> (Decision, Option<ShadowDiff>) {
+    let legacy = crate::detect::detect_scoped_legacy(tool_name, tool_input, scope);
+    if tool_name == "Bash" {
+        if let Some(c) = tool_input
+            .and_then(|v| v.get("command"))
+            .and_then(|c| c.as_str())
+        {
+            return compose_detect(c, legacy, None);
+        }
+    }
+    (legacy, None)
+}
+
+/// 旧判定と新判定が異なるときの 1 件分の差分 (純データ)。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ShadowDiff {
+    /// コマンド全文 (平文。ローカル保存のみ)。
+    pub command: String,
+    /// 旧判定 (legacy detect の結果)。
+    pub legacy: Decision,
+    /// 新判定 (engine の結果)。`NotCovered` / `Undetermined` もそのまま保持する。
+    pub engine: Outcome,
+    /// engine で一致したルールの id。一致ルールが無い (NotCovered 等) ときは `None`。
+    pub rule_id: Option<String>,
+    /// 合成後の最終判定。
+    pub final_decision: Decision,
+}
+
+/// 旧判定と engine の判定を合成する (spec §8)。純関数。
+///
+/// 返り値は `(最終判定, 差分)`。
+/// - 最終判定は Deny > Ask > Allow の順でより制限的な側。同順位は旧判定を採用する。
+/// - `engine` が `NotCovered` なら旧判定そのもの (差分なし)。
+/// - `engine` が `Undetermined(理由)` なら最終判定は Allow にならない
+///   (旧判定が Allow なら `Ask(理由)` に倒す。Deny/Ask ならそのまま)。
+/// - 差分は旧判定と新判定が異なるときだけ `Some`。`NotCovered` は差分にしない。
+///   `Undetermined` は旧判定が Allow に解決されない限り比較対象として扱う。
+///   (旧判定 Allow かつ `Undetermined` は最終判定が変わるので必ず `Some`。)
+/// - `command` / `rule_id` は差分レコードにそのまま入れる。
+pub fn compose(
+    command: &str,
+    legacy: Decision,
+    engine: Outcome,
+    rule_id: Option<&str>,
+) -> (Decision, Option<ShadowDiff>) {
+    // 比較用に engine を Decision へ写す。Undetermined は Ask(理由) として扱う
+    // (Allow に解決しない)。NotCovered は旧判定そのまま・差分なし。
+    let engine_decision = match &engine {
+        Outcome::NotCovered => return (legacy, None),
+        Outcome::Covered(d) => d.clone(),
+        Outcome::Undetermined(why) => Decision::Ask(why.clone()),
+    };
+    // 同順位は旧判定を採用 (engine が厳密に強いときだけ engine)。
+    let final_decision = if rank(&engine_decision) > rank(&legacy) {
+        engine_decision.clone()
+    } else {
+        legacy.clone()
+    };
+    let diff = if rank(&engine_decision) != rank(&legacy) {
+        Some(ShadowDiff {
+            command: command.to_string(),
+            legacy,
+            engine,
+            rule_id: rule_id.map(str::to_string),
+            final_decision: final_decision.clone(),
+        })
+    } else {
+        None
+    };
+    (final_decision, diff)
+}
+
+/// 制限の強さ (Allow < Ask < Deny)。
+fn rank(d: &Decision) -> u8 {
+    match d {
+        Decision::Allow => 0,
+        Decision::Ask(_) => 1,
+        Decision::Deny(_) => 2,
+    }
+}
+
+/// 同梱ルールセットを [`crate::ruleengine::MIGRATED_FAMILIES`] でゲートして評価する。
+///
+/// 移行済みファミリーに含まれない family の facts は `Outcome::NotCovered` を返す
+/// (ユーザー裁定 2026-11-30: kill-migrate までは kill は未移行)。
+/// `RuleSet::bundled().evaluate` 自体の挙動は変えず、ゲートは合成側で行う。
+/// 返り値の 2 番目は一致したルール id (取れないとき `None`)。
+pub fn evaluate_bundled_gated(facts: &Facts) -> (Outcome, Option<String>) {
+    if !crate::ruleengine::MIGRATED_FAMILIES.contains(&Family::Kill) {
+        return (Outcome::NotCovered, None);
+    }
+    evaluate_with(RuleSet::bundled(), facts)
+}
+
+/// テスト用の注入入口: 呼び出し側が `RuleSet::from_toml` で作った `rules` で評価する。
+///
+/// 注入した `RuleSet` は `MIGRATED_FAMILIES` に関係なく自分の `covers` に従う
+/// (ゲートしない)。3x3 (legacy x engine) の合成検証に使う。
+pub fn evaluate_with(rules: &RuleSet, facts: &Facts) -> (Outcome, Option<String>) {
+    rules.evaluate_with_rule_id(facts)
+}
+
+/// `detect` の合成版 (テスト用に RuleSet を注入できる)。`legacy` を計算済みで受け取り、
+/// `command` から facts を抽出して `rules` で評価し、[`compose`] した結果を返す。
+/// `rules` が `None` のときは [`evaluate_bundled_gated`] を使う。
+/// [`detect_scoped_with_diff`] (= `detect::detect_scoped` の経路) がこれを呼ぶ。
+pub fn compose_detect(
+    command: &str,
+    legacy: Decision,
+    rules: Option<&RuleSet>,
+) -> (Decision, Option<ShadowDiff>) {
+    let facts = Facts {
+        kill: crate::facts::kill::extract(command),
+    };
+    let (outcome, rule_id) = match rules {
+        Some(rs) => evaluate_with(rs, &facts),
+        None => evaluate_bundled_gated(&facts),
+    };
+    compose(command, legacy, outcome, rule_id.as_deref())
+}
+
+/// 差分 1 行を `dir` 配下の `diffs.jsonl` に追記し、書いたファイルのパスを返す。
+///
+/// 期待される振る舞い:
+/// - `dir` が無ければ作成する。`diffs.jsonl` は追記 (既存行を消さない)。`line` は 1 行 JSON
+///   (末尾改行なし) の前提で、1 行 + `\n` を書く。
+/// - 失敗 (ディレクトリ作成・open・write のいずれか) は `Err(理由文字列)` で返す。
+///   握りつぶさない・成功に見せない。
+/// - `main.rs` は `~/.blastguard/shadow` を `dir` に渡すだけ。env による上書きは作らない。
+/// - 失敗しても最終判定は変えない (緩めない)。呼び出し側 (`main.rs`) は
+///   [`write_failure_message`] の文言を stderr に出す (systemMessage には出していない)。
+pub fn append_diff_line(dir: &std::path::Path, line: &str) -> Result<std::path::PathBuf, String> {
+    use std::io::Write;
+    std::fs::create_dir_all(dir)
+        .map_err(|e| format!("create_dir_all({}) failed: {e}", dir.display()))?;
+    let path = dir.join("diffs.jsonl");
+    let mut f = std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(&path)
+        .map_err(|e| format!("open({}) failed: {e}", path.display()))?;
+    // 1 回の write で行ごと書く (並行追記での行の混在を避ける)。
+    let mut buf = String::with_capacity(line.len() + 1);
+    buf.push_str(line);
+    buf.push('\n');
+    f.write_all(buf.as_bytes())
+        .map_err(|e| format!("write({}) failed: {e}", path.display()))?;
+    Ok(path)
+}
+
+/// 書き込み失敗時に stderr へ出す文言を作る純関数。
+///
+/// `err` ([`append_diff_line`] の `Err` の理由) を含め、(1) shadow 差分ログの書き込みに
+/// 失敗したこと、(2) 最終判定は変わっていないこと、が読み取れる文言にする。空文字列を返さない。
+pub fn write_failure_message(err: &str) -> String {
+    format!(
+        "blastguard: shadow 差分ログ (diffs.jsonl) の書き込みに失敗しました: {err} \
+         (最終判定 / final decision は変わっていません)"
+    )
+}
+
+impl ShadowDiff {
+    /// jsonl の 1 行 (末尾改行なし、1 行 1 JSON) に直列化する純関数。
+    ///
+    /// フィールド: `ts`(引数 `ts` の文字列。時刻取得は呼び出し側の責務で、ここは I/O しない)、
+    /// `command`(全文)、`old`(旧判定)、`new`(新判定、または `"not_covered"`)、
+    /// `rule_id`(無ければ null)、`final`。改行を含むコマンドも JSON エスケープされ 1 行に収まる。
+    /// 理由文は `old_reason` / `new_reason` / `final_reason` に入る (Allow・NotCovered は null。
+    /// Undetermined は判定不能の理由)。
+    pub fn to_jsonl_line(&self, ts: &str) -> String {
+        fn dec(d: &Decision) -> &'static str {
+            match d {
+                Decision::Allow => "allow",
+                Decision::Ask(_) => "ask",
+                Decision::Deny(_) => "deny",
+            }
+        }
+        fn reason(d: &Decision) -> Option<&str> {
+            match d {
+                Decision::Allow => None,
+                Decision::Ask(r) | Decision::Deny(r) => Some(r.as_str()),
+            }
+        }
+        let (new, new_reason) = match &self.engine {
+            Outcome::Covered(d) => (dec(d).to_string(), reason(d)),
+            Outcome::NotCovered => ("not_covered".to_string(), None),
+            Outcome::Undetermined(why) => ("undetermined".to_string(), Some(why.as_str())),
+        };
+        let v = serde_json::json!({
+            "ts": ts,
+            "command": self.command,
+            "old": dec(&self.legacy),
+            "old_reason": reason(&self.legacy),
+            "new": new,
+            "new_reason": new_reason,
+            "rule_id": self.rule_id,
+            "final": dec(&self.final_decision),
+            "final_reason": reason(&self.final_decision),
+        });
+        v.to_string()
+    }
+}

@@ -1,0 +1,378 @@
+//! `kill` の事実抽出 (task facts-lib, spec §4 / §10)。
+//!
+//! option 文法は `crate::detect::kill` (`kill_all_processes`) と同一にする:
+//! `-l`/`-L`/`--list`/`--table` は list mode、`-s`/`-n`/`--signal`/`--signal=`/
+//! `-sSIG`/`-nNUM` はシグナルを指定、最初の他の `-WORD` はシグナル、`--` 以降と
+//! シグナル指定後の語は PID オペランド。
+//!
+//! ここは事実を返すだけで、遮断・確認などの判定は持たない。
+//! 抽出できない形は空や既定値に潰さず [`Determination::Undetermined`] にする:
+//! 実行時展開 (`$x`・glob・波括弧・チルダ)、引用符内の command substitution、
+//! 未閉じの引用符、kill が複数ある、kill が先頭以外に現れる (ラッパー経由の可能性)、
+//! `-s` などの引数欠落。
+//!
+//! 語分割は detect 側の private な `words` を参照できないため、ここに最小の実装を
+//! 持つ。detect 側の統合は後続の kill-migrate タスクで扱う。
+
+use harness_core::verdict::Determination;
+
+/// `kill` 1 回分の事実。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct KillFacts {
+    /// 指定シグナル。`-9`/`-s KILL`/`-sKILL`/`-n 9`/`--signal=KILL` を
+    /// 先頭のダッシュ無しの語として保持する。未指定は `None`。
+    pub signal: Option<String>,
+    /// `-l`/`-L`/`--list`/`--table` が現れたら true。
+    pub list_mode: bool,
+    /// PID オペランド (引用符・リダイレクト除去後の語、出現順)。
+    pub pids: Vec<String>,
+}
+
+/// コマンドから kill の事実を抽出する。
+///
+/// - `Known(None)`: kill コマンドは現れない (stdin をスクリプトとして実行するシェルも無い)。
+/// - `Known(Some(f))`: kill を 1 つ抽出できた。
+/// - `Undetermined(_)`: kill が現れる (または現れうる) が facts を確定できない。
+pub fn extract(command: &str) -> Determination<Option<KillFacts>> {
+    let segments = match split(command) {
+        Ok(s) => s,
+        Err(why) => return Determination::undetermined(why),
+    };
+    let mut kill_args: Vec<&[Word]> = Vec::new();
+    for seg in &segments {
+        let start = seg
+            .iter()
+            .position(|w| !is_assignment(&w.text))
+            .unwrap_or(seg.len());
+        let Some(first) = seg.get(start) else {
+            continue;
+        };
+        if first.expanded {
+            return Determination::undetermined("コマンド名が実行時に展開される");
+        }
+        let rest = seg.get(start + 1..).unwrap_or(&[]);
+        if basename(&first.text) == "kill" {
+            kill_args.push(rest);
+        } else if rest.iter().any(|w| basename(&w.text) == "kill") {
+            return Determination::undetermined(
+                "kill が先頭以外の位置にあり、ラッパー経由の可能性がある",
+            );
+        } else if rest.iter().any(|w| embeds_kill_token(&w.text)) {
+            // `bash -c 'kill -9 1'` / `eval 'kill ..'` のように、kill が引用符で
+            // 1 語に包まれると語単位の照合では見えない。包まれた中身を解析せず、
+            // kill が現れうるものとして Undetermined にする。
+            return Determination::undetermined(
+                "kill が引用符で包まれた語の中にあり、シェル経由で実行されうる",
+            );
+        } else if is_shell_wrapper(basename(&first.text)) && rest.iter().any(|w| w.expanded) {
+            return Determination::undetermined("シェル包みの引数が実行時展開で、kill を含みうる");
+        } else if runs_stdin_as_script(basename(&first.text), rest) {
+            // `curl URL | sh` / `sh < file` / `bash -s` のように stdin をスクリプトとして
+            // 実行するシェルは、kill を含むかをこの層では見えない。
+            return Determination::undetermined(
+                "シェルが stdin をスクリプトとして実行し、kill を含みうる",
+            );
+        }
+    }
+    match kill_args.as_slice() {
+        [] => Determination::Known(None),
+        [args] => parse_kill_args(args),
+        _ => Determination::undetermined("kill が 1 つのコマンド列に複数ある"),
+    }
+}
+
+/// 語分割後の 1 語。`expanded` は実行時にしか値が決まらない語 (`$x` 等) を表す。
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct Word {
+    text: String,
+    expanded: bool,
+}
+
+fn parse_kill_args(args: &[Word]) -> Determination<Option<KillFacts>> {
+    if args.iter().any(|w| w.expanded) {
+        return Determination::undetermined(
+            "kill の引数に実行時展開 ($・glob・波括弧・チルダ) がある",
+        );
+    }
+    let words: Vec<&str> = args.iter().map(|w| w.text.as_str()).collect();
+    let mut signal: Option<String> = None;
+    let mut list_mode = false;
+    let mut i = 0;
+    while let Some(&w) = words.get(i) {
+        match w {
+            "-l" | "-L" | "--list" | "--table" => {
+                list_mode = true;
+                i += 1;
+            }
+            "-s" | "-n" | "--signal" => match words.get(i + 1) {
+                Some(v) => {
+                    signal = Some((*v).to_string());
+                    i += 2;
+                }
+                None => return Determination::undetermined(format!("kill {w} の引数がない")),
+            },
+            "-q" | "--queue" => match words.get(i + 1) {
+                Some(_) => i += 2,
+                None => return Determination::undetermined(format!("kill {w} の引数がない")),
+            },
+            "--" => {
+                i += 1;
+                break;
+            }
+            _ => {
+                if let Some(v) = w.strip_prefix("--signal=") {
+                    signal = Some(v.to_string());
+                    i += 1;
+                } else if w.starts_with("--list=") {
+                    list_mode = true;
+                    i += 1;
+                } else if let Some(v) = w
+                    .strip_prefix("-s")
+                    .filter(|v| v.starts_with(|c: char| c.is_ascii_alphabetic()))
+                {
+                    signal = Some(v.to_string());
+                    i += 1;
+                } else if let Some(v) = w
+                    .strip_prefix("-n")
+                    .filter(|v| v.starts_with(|c: char| c.is_ascii_digit()))
+                {
+                    signal = Some(v.to_string());
+                    i += 1;
+                } else if let Some(v) = w.strip_prefix('-').filter(|v| !v.is_empty()) {
+                    if signal.is_some() {
+                        break;
+                    }
+                    signal = Some(v.to_string());
+                    i += 1;
+                } else {
+                    break;
+                }
+            }
+        }
+    }
+    let pids = words
+        .get(i..)
+        .unwrap_or(&[])
+        .iter()
+        .map(|s| (*s).to_string())
+        .collect();
+    Determination::Known(Some(KillFacts {
+        signal,
+        list_mode,
+        pids,
+    }))
+}
+
+/// 語の中に、区切り (空白・`;&|(){}` 等) で分けた `kill` トークンがあるか。
+fn embeds_kill_token(text: &str) -> bool {
+    text.split(|c: char| c.is_whitespace() || ";&|(){}`$\"'".contains(c))
+        .any(|t| basename(t) == "kill")
+}
+
+fn is_shell_wrapper(name: &str) -> bool {
+    matches!(
+        name,
+        "bash" | "sh" | "zsh" | "dash" | "ksh" | "ash" | "eval" | "source" | "."
+    )
+}
+
+/// `name` が対話シェルで、`-c` もスクリプトファイル引数も無く stdin から読むか
+/// (`-s` 指定ありも stdin)。`-c` を含む短いオプション束があれば false。
+fn runs_stdin_as_script(name: &str, rest: &[Word]) -> bool {
+    if !matches!(name, "bash" | "sh" | "zsh" | "dash" | "ksh" | "ash") {
+        return false;
+    }
+    let mut has_s = false;
+    let mut operand = false;
+    for w in rest {
+        match w.text.strip_prefix('-') {
+            Some(short) if !short.starts_with('-') && !short.is_empty() => {
+                if short.contains('c') {
+                    return false;
+                }
+                has_s |= short.contains('s');
+            }
+            Some(_) if w.text == "--" => {}
+            Some(_) => {}
+            None => operand = true,
+        }
+    }
+    has_s || !operand
+}
+
+pub(super) fn basename(text: &str) -> &str {
+    text.rsplit('/').next().unwrap_or(text)
+}
+
+pub(super) fn is_assignment(text: &str) -> bool {
+    let Some((name, _)) = text.split_once('=') else {
+        return false;
+    };
+    let mut cs = name.chars();
+    cs.next()
+        .is_some_and(|c| c.is_ascii_alphabetic() || c == '_')
+        && cs.all(|c| c.is_ascii_alphanumeric() || c == '_')
+}
+
+#[derive(Default)]
+struct Splitter {
+    segments: Vec<Vec<Word>>,
+    words: Vec<Word>,
+    cur: String,
+    in_word: bool,
+    expanded: bool,
+    /// 直前のリダイレクト演算子の対象語 (次の語) を捨てる。
+    skip_next: bool,
+    /// 直前がリダイレクト演算子 (`>` `<`) なら、続く `&` `|` は演算子の一部。
+    after_redirect: bool,
+    backtick_open: bool,
+}
+
+impl Splitter {
+    fn push_char(&mut self, c: char) {
+        self.in_word = true;
+        self.cur.push(c);
+    }
+
+    fn finish_word(&mut self) {
+        if !self.in_word {
+            return;
+        }
+        let text = std::mem::take(&mut self.cur);
+        let expanded = std::mem::take(&mut self.expanded);
+        self.in_word = false;
+        if std::mem::take(&mut self.skip_next) {
+            return;
+        }
+        self.words.push(Word { text, expanded });
+    }
+
+    fn end_segment(&mut self) {
+        self.finish_word();
+        let words = std::mem::take(&mut self.words);
+        if !words.is_empty() {
+            self.segments.push(words);
+        }
+    }
+
+    /// 実行時にしか決まらない語を 1 つ置き、区切る (`$(` `` ` `` `<(` の入口など)。
+    fn expanded_boundary(&mut self) {
+        self.expanded = true;
+        self.in_word = true;
+        self.end_segment();
+    }
+
+    fn redirect(&mut self) {
+        // `2>` の fd 番号は語ではなくリダイレクトの一部。
+        if self.in_word
+            && !self.expanded
+            && !self.cur.is_empty()
+            && self.cur.bytes().all(|b| b.is_ascii_digit())
+        {
+            self.cur.clear();
+            self.in_word = false;
+        }
+        self.finish_word();
+        self.skip_next = true;
+        self.after_redirect = true;
+    }
+}
+
+fn split(command: &str) -> Result<Vec<Vec<Word>>, String> {
+    let mut sp = Splitter::default();
+    let mut chars = command.chars().peekable();
+    while let Some(c) = chars.next() {
+        let after_redirect = std::mem::take(&mut sp.after_redirect);
+        match c {
+            ' ' | '\t' => sp.finish_word(),
+            '\n' | ';' | '(' | ')' => sp.end_segment(),
+            '\'' => {
+                sp.in_word = true;
+                loop {
+                    match chars.next() {
+                        Some('\'') => break,
+                        Some(d) => sp.cur.push(d),
+                        None => return Err("閉じられていない単一引用符がある".to_string()),
+                    }
+                }
+            }
+            '"' => {
+                sp.in_word = true;
+                loop {
+                    match chars.next() {
+                        Some('"') => break,
+                        Some('\\') => match chars.next() {
+                            Some(e @ ('"' | '\\' | '$' | '`')) => sp.cur.push(e),
+                            Some('\n') => {}
+                            Some(e) => {
+                                sp.cur.push('\\');
+                                sp.cur.push(e);
+                            }
+                            None => return Err("閉じられていない二重引用符がある".to_string()),
+                        },
+                        Some('$') => {
+                            if chars.peek() == Some(&'(') {
+                                return Err("引用符内の command substitution がある".to_string());
+                            }
+                            sp.expanded = true;
+                            sp.cur.push('$');
+                        }
+                        Some('`') => {
+                            return Err("引用符内のバッククオートがある".to_string());
+                        }
+                        Some(d) => sp.cur.push(d),
+                        None => return Err("閉じられていない二重引用符がある".to_string()),
+                    }
+                }
+            }
+            '\\' => match chars.next() {
+                Some('\n') => {}
+                Some(e) => sp.push_char(e),
+                None => sp.push_char('\\'),
+            },
+            '#' if !sp.in_word => {
+                while chars.peek().is_some_and(|&d| d != '\n') {
+                    chars.next();
+                }
+            }
+            '$' => {
+                sp.push_char('$');
+                sp.expanded = true;
+                if chars.peek() == Some(&'(') {
+                    chars.next();
+                    sp.end_segment();
+                }
+            }
+            '`' => {
+                if sp.backtick_open {
+                    sp.backtick_open = false;
+                    sp.end_segment();
+                } else {
+                    sp.backtick_open = true;
+                    sp.expanded_boundary();
+                }
+            }
+            '<' | '>' => {
+                if chars.peek() == Some(&'(') {
+                    chars.next();
+                    sp.expanded_boundary();
+                } else {
+                    sp.redirect();
+                }
+            }
+            '&' | '|' if after_redirect => {}
+            '&' if chars.peek() == Some(&'>') => {}
+            '&' | '|' => sp.end_segment(),
+            '*' | '?' | '[' | '{' | '~' => {
+                sp.push_char(c);
+                sp.expanded = true;
+            }
+            other => sp.push_char(other),
+        }
+    }
+    if sp.backtick_open {
+        return Err("閉じられていないバッククオートがある".to_string());
+    }
+    sp.end_segment();
+    Ok(sp.segments)
+}

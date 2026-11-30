@@ -2080,3 +2080,5 @@ driver セッションでは `ask` を出さない機構を blastguard 自身に
   （`deletion.rs::git_rm_main_tree_refusal`、判定不能は Ask）。option は `detect/git/rm.rs` が `argv::parse` で読み、
   `--cached`・`-n`/`--dry-run` は作業ツリーのファイルを消さないので main-tree 拒否の対象外（Allow）。option 表で読み切れない行は拒否側。
 - RED: `crates/blastguard/tests/backlog_20261128_detector_relative_protected_targets.rs`。
+
+関連: 判定の全面宣言ルール化は [blastguard-declarative-rules.md](blastguard-declarative-rules.md)(契約・未実装)を参照。

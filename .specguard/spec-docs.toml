@@ -1133,3 +1133,28 @@ reason = "section 'Components' 3 'Learner' (`overwatch ask-learn`): joins block-
 path = "crates/overwatch/src/ask_learn_red.tmpl"
 doc = "docs/specs/blastguard-ask-learning.md"
 reason = "section 'Components' 3 bullet `overwatch ask-learn file-reds`: template of the generated `learned_shape_<8hex>.rs` #[ignore = RED(learned ...)] test asserting the sample commands are Allow with an empty learned table."
+
+[[spec]]
+path = "crates/blastguard/src/facts/mod.rs"
+doc = "docs/specs/blastguard-declarative-rules.md"
+reason = "section '10. facts lib の境界(h)' and '4. ルールスキーマ(b)' subsection 'facts 語彙': module root of the facts lib that extracts rule-matchable facts from a command (no I/O, three-valued Determination)."
+
+[[spec]]
+path = "crates/blastguard/src/facts/segment.rs"
+doc = "docs/specs/blastguard-declarative-rules.md"
+reason = "section '10. facts lib の境界(h)': command segmentation the facts lib uses to locate each simple command; anything it cannot resolve statically is Undetermined, never an empty fact set (section '7. fail-closed(d)')."
+
+[[spec]]
+path = "crates/blastguard/src/facts/kill.rs"
+doc = "docs/specs/blastguard-declarative-rules.md"
+reason = "section '4. ルールスキーマ(b)' subsection 'facts 語彙' (kill.pids / kill.signal / kill.list_mode) and section '10. facts lib の境界(h)': kill fact extraction feeding rules/kill.toml."
+
+[[spec]]
+path = "crates/blastguard/src/ruleengine/mod.rs"
+doc = "docs/specs/blastguard-declarative-rules.md"
+reason = "sections '4. ルールスキーマ(b)', '5. 評価順(c)', '6. 移行期間の区別(e)' (MIGRATED_FAMILIES), '7. fail-closed(d)' and '9. permissive 側の regex 禁止(g)': the declarative rule engine (Outcome Covered/NotCovered/Undetermined, deny > ask > allow, load error = Deny everywhere)."
+
+[[spec]]
+path = "crates/blastguard/src/shadow.rs"
+doc = "docs/specs/blastguard-declarative-rules.md"
+reason = "section '8. shadow 合成(f)': composes legacy and engine (more restrictive wins, Undetermined never Allow, NotCovered keeps legacy) and the diffs.jsonl line / append_diff_line written by main.rs to ~/.blastguard/shadow."

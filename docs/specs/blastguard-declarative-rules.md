@@ -64,6 +64,9 @@ tool = "kill"                    # tool basename
 | `kill.signal` | 指定シグナル(`-9`/`-s KILL`/`-n 9` を正規化。未指定は既定) |
 | `kill.list_mode` | `-l`/`-L`/`--list`/`--table`(送信しない) |
 | `kill.pids` | PID オペランド列(`--` 後を含め option 文法で確定したもの) |
+| `gh.group` / `gh.sub` / `gh.method` / `gh.actions` / `gh.global_read` | `gh` の command group・subcommand・`gh api` の HTTP method(`-X`/`--method`/`-f`/`-F`/`--input` から確定)・actions 系 endpoint か・global な読み取り(`--version` 等)か(`facts/gh.rs`。判定は `rules/gh.toml`、呼び出し点 `detect/gh_call.rs`) |
+| `readonly.read_only` / `readonly.protected_operand` / `readonly.pager_env` / `readonly.exec_flag` / `readonly.head_expansion` / `readonly.exempt_head` / `readonly.backlog_safe` | 読み取り専用コマンドの判定材料: head が読み取り専用か・保護パスを operand に持つか・PAGER 系 env・実行フラグ(`--pre` 等)・head の展開・除外 head・backlog 読み取り(`facts/readonly.rs`、`rules/readonly.toml`) |
+| `tee.append` / `tee.known_allow` / `tee.no_targets` / `tee.classes` | tee の追記指定・全 target が Scratch/OwnWorktree の literal か・target 無し・target 分類の和集合(protected / system / system_ask / command_config / existing / glob_placed / glob_unplaced)(`facts/tee.rs`、`rules/tee.toml`) |
 
 各 fact は 3 状態(Absent / Undetermined / Known)で表現し、「抽出できなかった」を値と区別する(`harness_core::verdict::Determination<T>` の利用を想定。未確定)。
 
@@ -120,3 +123,5 @@ Ask は人間不在の consumer では `Decision::hardened` により Deny へ�
 ## 12. 本 run の範囲と後続
 
 spec 〜 kill 移行まで(facts-lib → rule-engine → shadow-compose → kill-red-tests → kill-migrate → integrate-docs-version)。kill の pid -1 判定(現状 `detect/kill.rs`、id `kill-all`)を `rules/kill.toml` へ移す。他ファミリーの移行と最終切替(NotCovered→Ask)は後続 run。
+
+2026-12-01: readonly / gh / tee を移行済み(`MIGRATED_FAMILIES = [Kill, Readonly, Gh, Tee]`)。facts はラッパー・shell 文字列展開後のセグメントごとに detect の各呼び出し点で取る。未知 head の tail 再走査中に出た family の Deny は、system harm を除き従来どおり Ask へ降格する。

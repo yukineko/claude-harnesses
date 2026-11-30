@@ -136,6 +136,35 @@ pub fn evaluate_bundled_gated(facts: &Facts) -> (Outcome, Option<String>) {
     evaluate_with(RuleSet::bundled(), &gated)
 }
 
+/// gh family を [`crate::ruleengine::MIGRATED_FAMILIES`] でゲートして、コマンド全文の
+/// 素の `gh` 呼び出しを評価する。それ以外の形は `NotCovered`。
+fn evaluate_gh_gated(command: &str) -> (Outcome, Option<String>) {
+    if !crate::ruleengine::MIGRATED_FAMILIES.contains(&Family::Gh) {
+        return (Outcome::NotCovered, None);
+    }
+    RuleSet::bundled_gh().evaluate_gh_with_rule_id(&crate::facts::gh::extract(command))
+}
+
+/// 2 つの family の engine 結果を合成する。片方が `NotCovered` なら他方。
+/// 両方が判定したら、制限が強い方 (同順位は先頭)。
+fn combine(
+    a: (Outcome, Option<String>),
+    b: (Outcome, Option<String>),
+) -> (Outcome, Option<String>) {
+    fn r(o: &Outcome) -> u8 {
+        match o {
+            Outcome::NotCovered => 0,
+            Outcome::Covered(d) => 1 + rank(d),
+            Outcome::Undetermined(_) => 2,
+        }
+    }
+    if r(&b.0) > r(&a.0) {
+        b
+    } else {
+        a
+    }
+}
+
 /// テスト用の注入入口: 呼び出し側が `RuleSet::from_toml` で作った `rules` で評価する。
 ///
 /// 注入した `RuleSet` は `MIGRATED_FAMILIES` に関係なく自分の `covers` に従う
@@ -204,8 +233,19 @@ pub fn compose_detect(
         return (legacy, None);
     }
     let (outcome, rule_id) = match rules {
+        Some(rs) if rs.covers(Family::Gh) => combine(
+            evaluate_with(rs, &facts),
+            rs.evaluate_gh_with_rule_id(&crate::facts::gh::extract(command)),
+        ),
         Some(rs) => evaluate_with(rs, &facts),
-        None => evaluate_bundled_gated(&facts),
+        None => {
+            let kill = evaluate_bundled_gated(&facts);
+            // gh: the authoritative per-segment judgment is made in `detect`
+            // (after unwrapping); this top-level view covers a plain `gh ...`
+            // command and is `NotCovered` for every other shape.
+            let gh = evaluate_gh_gated(command);
+            combine(kill, gh)
+        }
     };
     compose(command, legacy, outcome, rule_id.as_deref())
 }

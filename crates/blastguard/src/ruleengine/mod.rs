@@ -21,6 +21,7 @@
 //! - 移行済みファミリー (ルールを持つ family) のスコープ内でどのルールにも一致しない
 //!   facts は `Covered(Decision::Ask(..))` (§6)。
 
+use crate::facts::gh::GhFacts;
 use crate::facts::kill::KillFacts;
 use crate::facts::readonly::ReadonlyFacts;
 use crate::model::Decision;
@@ -32,6 +33,8 @@ use std::sync::OnceLock;
 const BUNDLED_KILL: &str = include_str!("../../rules/kill.toml");
 /// 同梱の readonly ルール。`include_str!` のみ (実行時の I/O・env なし)。
 const BUNDLED_READONLY: &str = include_str!("../../rules/readonly.toml");
+/// 同梱の gh ルール (gh-migrate)。`include_str!` のみ。
+const BUNDLED_GH: &str = include_str!("../../rules/gh.toml");
 
 /// engine の三値 (spec §6 / §7)。
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -55,6 +58,8 @@ pub enum Family {
     /// `rules/readonly.toml`。`facts::readonly` の facts を評価する
     /// (旧 `detect/readonly.rs` の判定: 未知動詞 x 保護パスオペランド)。
     Readonly,
+    /// `rules/gh.toml`。`facts::gh` の facts を評価する (`RuleSet::evaluate_gh_with_rule_id`)。
+    Gh,
 }
 
 /// 移行済みファミリー。kill は kill-migrate (2026-12-01) で移行済み:
@@ -64,7 +69,7 @@ pub enum Family {
 /// `crate::shadow` の合成側が、同梱ルールセットの評価結果をこの定数でゲートし、
 /// ここに無いファミリーは `Outcome::NotCovered` として扱う。`RuleSet::bundled().evaluate`
 /// 自体の挙動は変えない (p4 / p6 テストは `RuleSet::evaluate` を直接呼ぶ)。
-pub const MIGRATED_FAMILIES: &[Family] = &[Family::Kill, Family::Readonly];
+pub const MIGRATED_FAMILIES: &[Family] = &[Family::Kill, Family::Readonly, Family::Gh];
 
 /// engine への入力 (spec §4 facts 語彙)。facts lib の抽出結果をそのまま包む。
 ///
@@ -133,19 +138,116 @@ enum Field {
     RoBacklogSafe,
     RoProtectedOperand,
     RoHeadExpansion,
+    GhGroup,
+    GhSub,
+    GhMethod,
+    GhActions,
+    GhGlobalRead,
 }
 
 impl Field {
-    /// 真偽値の fact (`_any` / `_not` / `_regex` を取らない)。
+    /// 真偽値の fact (等値だけ書ける。`_any` / `_not` / `_regex` を取らない)。
     fn is_bool(self) -> bool {
-        !matches!(self, Field::Tool | Field::Signal | Field::Pids)
+        matches!(
+            self,
+            Field::ListMode
+                | Field::RoReadOnly
+                | Field::RoExecFlag
+                | Field::RoPagerEnv
+                | Field::RoExemptHead
+                | Field::RoBacklogSafe
+                | Field::RoProtectedOperand
+                | Field::RoHeadExpansion
+                | Field::GhActions
+                | Field::GhGlobalRead
+        )
     }
 }
 
-/// 評価対象の facts (1 family 分)。
-enum Target<'a> {
+/// 評価対象の facts 1 件 (family ごと)。
+#[derive(Clone, Copy)]
+enum View<'a> {
     Kill(&'a KillFacts),
     Readonly(&'a ReadonlyFacts),
+    Gh(&'a GhFacts),
+}
+
+impl View<'_> {
+    fn tool(&self) -> &str {
+        match self {
+            View::Kill(_) => "kill",
+            View::Readonly(r) => r.cmd.as_str(),
+            View::Gh(_) => "gh",
+        }
+    }
+
+    /// スカラ fact を「0 or 1 個の列」、列 fact をそのまま返す。
+    fn items(&self, f: Field) -> Vec<&str> {
+        fn one(o: &Option<String>) -> Vec<&str> {
+            o.as_deref().into_iter().collect()
+        }
+        match (self, f) {
+            (_, Field::Tool) => vec![self.tool()],
+            (View::Kill(k), Field::Signal) => one(&k.signal),
+            (View::Kill(k), Field::Pids) => k.pids.iter().map(String::as_str).collect(),
+            (View::Gh(g), Field::GhGroup) => one(&g.group),
+            (View::Gh(g), Field::GhSub) => one(&g.sub),
+            (View::Gh(g), Field::GhMethod) => one(&g.method),
+            _ => Vec::new(),
+        }
+    }
+
+    /// 真偽値 fact。この family に無い fact は `None` (どの値にも一致しない)。
+    fn flag(&self, f: Field) -> Option<bool> {
+        match (self, f) {
+            (View::Kill(k), Field::ListMode) => Some(k.list_mode),
+            (View::Readonly(r), Field::RoReadOnly) => Some(r.read_only),
+            (View::Readonly(r), Field::RoExecFlag) => Some(r.exec_flag),
+            (View::Readonly(r), Field::RoPagerEnv) => Some(r.pager_env),
+            (View::Readonly(r), Field::RoExemptHead) => Some(r.exempt_head),
+            (View::Readonly(r), Field::RoBacklogSafe) => Some(r.backlog_safe),
+            (View::Readonly(r), Field::RoProtectedOperand) => Some(r.protected_operand.is_some()),
+            (View::Readonly(r), Field::RoHeadExpansion) => Some(r.head_expansion),
+            (View::Gh(g), Field::GhActions) => Some(g.actions),
+            (View::Gh(g), Field::GhGlobalRead) => Some(g.global_read),
+            _ => None,
+        }
+    }
+
+    fn pids_undetermined(&self) -> bool {
+        matches!(self, View::Kill(k) if k.pids_undetermined.is_some())
+    }
+
+    fn signal_undetermined(&self) -> bool {
+        matches!(self, View::Kill(k) if k.signal_undetermined.is_some())
+    }
+
+    /// 理由文のプレースホルダを facts の値で置換する。kill の reason は原文のまま。
+    /// readonly: `{cmd}` / `{operand}`。gh: `{gh.group}` / `{gh.sub}` / `{gh.method}` /
+    /// `{gh.endpoint}` (置換後は空白を 1 つに畳む)。
+    fn render(&self, reason: &str) -> String {
+        match self {
+            View::Kill(_) => reason.to_string(),
+            View::Readonly(r) => reason
+                .replace("{cmd}", &r.cmd)
+                .replace("{operand}", r.protected_operand.as_deref().unwrap_or("")),
+            View::Gh(g) => {
+                if !reason.contains('{') {
+                    return reason.to_string();
+                }
+                let mut s = reason.to_string();
+                for (key, f) in [
+                    ("{gh.group}", Field::GhGroup),
+                    ("{gh.sub}", Field::GhSub),
+                    ("{gh.method}", Field::GhMethod),
+                ] {
+                    s = s.replace(key, self.items(f).first().copied().unwrap_or(""));
+                }
+                s = s.replace("{gh.endpoint}", g.endpoint.as_deref().unwrap_or(""));
+                s.split_whitespace().collect::<Vec<_>>().join(" ")
+            }
+        }
+    }
 }
 
 #[derive(Debug, Clone)]
@@ -186,6 +288,11 @@ fn parse_field(family: Family, name: &str) -> Option<Field> {
         (Family::Readonly, "readonly.backlog_safe") => Some(Field::RoBacklogSafe),
         (Family::Readonly, "readonly.protected_operand") => Some(Field::RoProtectedOperand),
         (Family::Readonly, "readonly.head_expansion") => Some(Field::RoHeadExpansion),
+        (Family::Gh, "gh.group") => Some(Field::GhGroup),
+        (Family::Gh, "gh.sub") => Some(Field::GhSub),
+        (Family::Gh, "gh.method") => Some(Field::GhMethod),
+        (Family::Gh, "gh.actions") => Some(Field::GhActions),
+        (Family::Gh, "gh.global_read") => Some(Field::GhGlobalRead),
         _ => None,
     }
 }
@@ -295,44 +402,16 @@ impl Cond {
         matches!(self, Cond::Any(..) | Cond::Re(..))
     }
 
-    fn matches(&self, t: &Target<'_>) -> bool {
-        // スカラ fact を「0 or 1 個の列」として扱う。
-        let scalar = |f: Field| -> Vec<&str> {
-            match (f, t) {
-                (Field::Tool, Target::Kill(_)) => vec!["kill"],
-                (Field::Tool, Target::Readonly(r)) => vec![r.cmd.as_str()],
-                (Field::Signal, Target::Kill(k)) => k.signal.as_deref().into_iter().collect(),
-                _ => Vec::new(),
-            }
-        };
-        let items = |f: Field| -> Vec<&str> {
-            match (f, t) {
-                (Field::Pids, Target::Kill(k)) => k.pids.iter().map(String::as_str).collect(),
-                (other, _) => scalar(other),
-            }
-        };
-        let flag = |f: Field| -> Option<bool> {
-            match (f, t) {
-                (Field::ListMode, Target::Kill(k)) => Some(k.list_mode),
-                (Field::RoReadOnly, Target::Readonly(r)) => Some(r.read_only),
-                (Field::RoExecFlag, Target::Readonly(r)) => Some(r.exec_flag),
-                (Field::RoPagerEnv, Target::Readonly(r)) => Some(r.pager_env),
-                (Field::RoExemptHead, Target::Readonly(r)) => Some(r.exempt_head),
-                (Field::RoBacklogSafe, Target::Readonly(r)) => Some(r.backlog_safe),
-                (Field::RoProtectedOperand, Target::Readonly(r)) => {
-                    Some(r.protected_operand.is_some())
-                }
-                (Field::RoHeadExpansion, Target::Readonly(r)) => Some(r.head_expansion),
-                _ => None,
-            }
-        };
+    fn matches(&self, view: &View<'_>) -> bool {
+        let items = |f: Field| view.items(f);
         match self {
             Cond::EqStr(f, v) => items(*f) == [v.as_str()],
-            Cond::EqList(v) => {
-                matches!(t, Target::Kill(k) if k.pids.as_slice() == v.as_slice())
-            }
+            Cond::EqList(v) => match view {
+                View::Kill(k) => k.pids.as_slice() == v.as_slice(),
+                _ => false,
+            },
             // 他 family の fact は値を持たない: 一致しない (構築時に弾いているので到達しない)。
-            Cond::EqBool(f, b) => flag(*f) == Some(*b),
+            Cond::EqBool(f, b) => view.flag(*f) == Some(*b),
             Cond::Any(f, l) => items(*f).iter().any(|x| contains(l, x)),
             Cond::Not(f, l) => !items(*f).iter().any(|x| contains(l, x)),
             Cond::Re(f, re) => match re {
@@ -344,14 +423,7 @@ impl Cond {
 }
 
 impl Rule {
-    fn matches(&self, t: &Target<'_>) -> bool {
-        let (pids_undetermined, signal_undetermined) = match t {
-            Target::Kill(k) => (
-                k.pids_undetermined.is_some(),
-                k.signal_undetermined.is_some(),
-            ),
-            Target::Readonly(_) => (false, false),
-        };
+    fn matches(&self, view: &View<'_>) -> bool {
         // 参照するキーが Undetermined (`pids_undetermined` / `signal_undetermined`) の
         // とき、その条件は値で確定できない。それ以外の条件は通常どおり評価する。
         // - allow: 不一致 (未知の値が残るので許可できない)。
@@ -361,34 +433,26 @@ impl Rule {
         //   ほかの条件が満たされれば、未知のキーがあっても Deny が勝つ)。
         self.conds.iter().all(|c| {
             let unknown = match c.field() {
-                Some(Field::Pids) => pids_undetermined,
-                Some(Field::Signal) => signal_undetermined,
+                Some(Field::Pids) => view.pids_undetermined(),
+                Some(Field::Signal) => view.signal_undetermined(),
                 _ => false,
             };
             if !unknown {
-                return c.matches(t);
+                return c.matches(view);
             }
             match self.kind {
                 Kind::Allow => false,
-                Kind::Deny | Kind::Ask => !c.is_positive_evidence() || c.matches(t),
+                Kind::Deny | Kind::Ask => !c.is_positive_evidence() || c.matches(view),
             }
         })
     }
 
-    /// 一致したルールの判定。readonly の reason は `{cmd}` / `{operand}` を
-    /// facts の値で置換する (kill は reason をそのまま使う)。
-    fn decision_for(&self, t: &Target<'_>) -> Decision {
-        let reason = match t {
-            Target::Readonly(r) => self
-                .reason
-                .replace("{cmd}", &r.cmd)
-                .replace("{operand}", r.protected_operand.as_deref().unwrap_or("")),
-            Target::Kill(_) => self.reason.clone(),
-        };
+    /// 一致したルールの判定。reason は [`View::render`] で facts の値を差し込む。
+    fn decision(&self, view: &View<'_>) -> Decision {
         match self.kind {
             Kind::Allow => Decision::Allow,
-            Kind::Ask => Decision::Ask(reason),
-            Kind::Deny => Decision::Deny(reason),
+            Kind::Ask => Decision::Ask(view.render(&self.reason)),
+            Kind::Deny => Decision::Deny(view.render(&self.reason)),
         }
     }
 }
@@ -473,8 +537,39 @@ impl RuleSet {
             RuleSet::merge(vec![
                 RuleSet::from_toml(Family::Kill, BUNDLED_KILL),
                 RuleSet::from_toml(Family::Readonly, BUNDLED_READONLY),
+                RuleSet::from_toml(Family::Gh, BUNDLED_GH),
             ])
         })
+    }
+
+    /// 同梱ルール (gh の判定に使う入口。gh 以外の family も同じ集合に束ねられており、
+    /// どれか 1 つでも読込失敗なら全入力 Deny)。
+    pub fn bundled_gh() -> &'static RuleSet {
+        RuleSet::bundled()
+    }
+
+    /// gh family の評価 (`rules/gh.toml`)。[`RuleSet::evaluate_with_rule_id`] の gh 版で、
+    /// 評価順・fail-closed・Undetermined の扱いは同じ。gh の判定は呼び出し点
+    /// (ラッパー・シェル文字列の剥離後のセグメント) ごとに行う。
+    pub fn evaluate_gh_with_rule_id(
+        &self,
+        gh: &Determination<Option<GhFacts>>,
+    ) -> (Outcome, Option<String>) {
+        if let Some(why) = &self.load_error {
+            return (
+                Outcome::Covered(Decision::Deny(format!(
+                    "blastguard rules failed to load (all denied): {why}"
+                ))),
+                None,
+            );
+        }
+        self.eval_family(
+            Family::Gh,
+            gh,
+            View::Gh,
+            "no declarative rule matched this gh; confirm with the user",
+        )
+        .unwrap_or((Outcome::NotCovered, None))
     }
 
     /// 読込失敗の理由 (失敗箇所を含む)。正常なら `None` (spec §7)。
@@ -529,13 +624,13 @@ impl RuleSet {
             self.eval_family(
                 Family::Kill,
                 &facts.kill,
-                Target::Kill,
+                View::Kill,
                 "no declarative rule matched this kill; confirm with the user",
             ),
             self.eval_family(
                 Family::Readonly,
                 &facts.readonly,
-                Target::Readonly,
+                View::Readonly,
                 "no declarative rule matched this readonly-family command; confirm with the user",
             ),
         ];
@@ -560,7 +655,7 @@ impl RuleSet {
         &self,
         family: Family,
         det: &'a Determination<Option<T>>,
-        target: fn(&'a T) -> Target<'a>,
+        view: fn(&'a T) -> View<'a>,
         no_match: &str,
     ) -> Option<(Outcome, Option<String>)> {
         if !self.families.contains(&family) {
@@ -572,10 +667,10 @@ impl RuleSet {
         Some(match det {
             Determination::Known(None) => (Outcome::NotCovered, None),
             Determination::Known(Some(k)) => {
-                let t = target(k);
+                let t = view(k);
                 for kind in ORDER {
                     if let Some(r) = rules().find(|r| r.kind == kind && r.matches(&t)) {
-                        return Some((Outcome::Covered(r.decision_for(&t)), Some(r.id.clone())));
+                        return Some((Outcome::Covered(r.decision(&t)), Some(r.id.clone())));
                     }
                 }
                 (Outcome::Covered(Decision::Ask(no_match.to_string())), None)

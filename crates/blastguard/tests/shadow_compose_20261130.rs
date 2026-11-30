@@ -289,15 +289,17 @@ fn compose_detect_with_injected_rules_composes_legacy_and_engine() {
 
 #[test]
 fn migrated_families_is_exactly_kill_after_kill_migrate() {
-    // 以下の回帰 test の前提。kill-migrate (2026-12-01) で kill が移行済みになった。
+    // 以下の回帰 test の前提。kill-migrate (2026-12-01) で kill が、gh-migrate
+    // (2026-12-01) で gh が移行済みになった。
     // ファミリーを増減するとき、この test と下の 2 つを同じ commit で更新する。
     assert_eq!(
         MIGRATED_FAMILIES,
         &[
             blastguard::ruleengine::Family::Kill,
             blastguard::ruleengine::Family::Readonly,
+            blastguard::ruleengine::Family::Gh,
         ],
-        "kill (kill-migrate) and readonly (readonly-migrate) are migrated (2026-12-01)"
+        "kill, readonly and gh are migrated (2026-12-01)"
     );
 }
 

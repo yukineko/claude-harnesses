@@ -378,6 +378,11 @@ pub(super) fn split(command: &str) -> Result<Vec<Vec<Word>>, String> {
             '&' | '|' if after_redirect => {}
             '&' if chars.peek() == Some(&'>') => {}
             '&' | '|' => sp.end_segment(),
+            // A lone `{` at a word start followed by whitespace is the brace-group
+            // reserved word (`{ cmd; }`, `f() { cmd; }`), not a glob: it separates.
+            '{' if !sp.in_word && chars.peek().is_some_and(|n| n.is_whitespace()) => {
+                sp.end_segment();
+            }
             '*' | '?' | '[' | '{' | '~' => {
                 sp.push_char(c);
                 sp.expanded = true;

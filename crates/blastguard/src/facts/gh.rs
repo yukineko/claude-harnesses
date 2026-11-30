@@ -87,7 +87,14 @@ pub fn extract(command: &str) -> Determination<Option<GhFacts>> {
         .collect();
     match extract_args(&toks) {
         Determination::Known(f) => Determination::Known(Some(f)),
-        Determination::Undetermined(u) => Determination::Undetermined(u),
+        // This top-level view re-tokenises the raw string with a splitter that drops
+        // redirections (`gh api 2>&1` loses its operand), so it can see a shape the
+        // per-segment judgment does not. It is observation only: when it cannot
+        // determine the facts it stays out of scope (`NotCovered`) and the
+        // authoritative per-segment judgment in `detect` (which is fail-closed on its
+        // own Undetermined) decides. It must not turn an unreadable top-level view
+        // into a verdict.
+        Determination::Undetermined(_) => Determination::Known(None),
     }
 }
 

@@ -21,6 +21,7 @@
 //! - 移行済みファミリー (ルールを持つ family) のスコープ内でどのルールにも一致しない
 //!   facts は `Covered(Decision::Ask(..))` (§6)。
 
+use crate::facts::gh::GhFacts;
 use crate::facts::kill::KillFacts;
 use crate::model::Decision;
 use harness_core::verdict::Determination;
@@ -29,6 +30,8 @@ use std::sync::OnceLock;
 
 /// 同梱の kill ルール。`include_str!` のみ (実行時の I/O・env なし)。
 const BUNDLED_KILL: &str = include_str!("../../rules/kill.toml");
+/// 同梱の gh ルール (gh-migrate)。
+const BUNDLED_GH: &str = include_str!("../../rules/gh.toml");
 
 /// engine の三値 (spec §6 / §7)。
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -49,6 +52,8 @@ pub enum Outcome {
 pub enum Family {
     /// `rules/kill.toml`。`facts::kill` の facts を評価する。
     Kill,
+    /// `rules/gh.toml`。`facts::gh` の facts を評価する (`RuleSet::evaluate_gh`)。
+    Gh,
 }
 
 /// 移行済みファミリー。kill は kill-migrate (2026-12-01) で移行済み:
@@ -57,7 +62,7 @@ pub enum Family {
 /// `crate::shadow` の合成側が、同梱ルールセットの評価結果をこの定数でゲートし、
 /// ここに無いファミリーは `Outcome::NotCovered` として扱う。`RuleSet::bundled().evaluate`
 /// 自体の挙動は変えない (p4 / p6 テストは `RuleSet::evaluate` を直接呼ぶ)。
-pub const MIGRATED_FAMILIES: &[Family] = &[Family::Kill];
+pub const MIGRATED_FAMILIES: &[Family] = &[Family::Kill, Family::Gh];
 
 /// engine への入力 (spec §4 facts 語彙)。facts lib の抽出結果をそのまま包む。
 ///
@@ -103,6 +108,86 @@ enum Field {
     Signal,
     ListMode,
     Pids,
+    GhGroup,
+    GhSub,
+    GhMethod,
+    GhActions,
+    GhGlobalRead,
+}
+
+impl Field {
+    /// 真偽値の fact (等値だけ書ける)。
+    fn is_bool(self) -> bool {
+        matches!(
+            self,
+            Field::ListMode | Field::GhActions | Field::GhGlobalRead
+        )
+    }
+}
+
+/// 評価対象の facts 1 件 (family ごと)。
+#[derive(Clone, Copy)]
+enum View<'a> {
+    Kill(&'a KillFacts),
+    Gh(&'a GhFacts),
+}
+
+impl View<'_> {
+    fn tool(&self) -> &'static str {
+        match self {
+            View::Kill(_) => "kill",
+            View::Gh(_) => "gh",
+        }
+    }
+
+    /// スカラ fact を「0 or 1 個の列」、列 fact をそのまま返す。
+    fn items(&self, f: Field) -> Vec<&str> {
+        fn one(o: &Option<String>) -> Vec<&str> {
+            o.as_deref().into_iter().collect()
+        }
+        match (self, f) {
+            (_, Field::Tool) => vec![self.tool()],
+            (View::Kill(k), Field::Signal) => one(&k.signal),
+            (View::Kill(k), Field::Pids) => k.pids.iter().map(String::as_str).collect(),
+            (View::Gh(g), Field::GhGroup) => one(&g.group),
+            (View::Gh(g), Field::GhSub) => one(&g.sub),
+            (View::Gh(g), Field::GhMethod) => one(&g.method),
+            _ => Vec::new(),
+        }
+    }
+
+    /// 真偽値 fact。この family に無い fact は `None` (どの値にも一致しない)。
+    fn flag(&self, f: Field) -> Option<bool> {
+        match (self, f) {
+            (View::Kill(k), Field::ListMode) => Some(k.list_mode),
+            (View::Gh(g), Field::GhActions) => Some(g.actions),
+            (View::Gh(g), Field::GhGlobalRead) => Some(g.global_read),
+            _ => None,
+        }
+    }
+
+    fn pids_undetermined(&self) -> bool {
+        matches!(self, View::Kill(k) if k.pids_undetermined.is_some())
+    }
+
+    /// 理由文の `{gh.group}` などを facts の値で置換する。プレースホルダが無ければ原文のまま。
+    fn render(&self, reason: &str) -> String {
+        if !reason.contains('{') {
+            return reason.to_string();
+        }
+        let mut s = reason.to_string();
+        for (key, f) in [
+            ("{gh.group}", Field::GhGroup),
+            ("{gh.sub}", Field::GhSub),
+            ("{gh.method}", Field::GhMethod),
+        ] {
+            s = s.replace(key, self.items(f).first().copied().unwrap_or(""));
+        }
+        if let View::Gh(g) = self {
+            s = s.replace("{gh.endpoint}", g.endpoint.as_deref().unwrap_or(""));
+        }
+        s.split_whitespace().collect::<Vec<_>>().join(" ")
+    }
 }
 
 #[derive(Debug, Clone)]
@@ -110,7 +195,7 @@ enum Cond {
     /// `<fact>` 完全一致 (スカラは等値、`kill.pids` は列の等値)。
     EqStr(Field, String),
     EqList(Vec<String>),
-    EqBool(bool),
+    EqBool(Field, bool),
     /// `<fact>_any`: いずれかを含む。
     Any(Field, Vec<String>),
     /// `<fact>_not`: どれも含まない。
@@ -134,6 +219,11 @@ fn parse_field(name: &str) -> Option<Field> {
         "kill.signal" => Some(Field::Signal),
         "kill.list_mode" => Some(Field::ListMode),
         "kill.pids" => Some(Field::Pids),
+        "gh.group" => Some(Field::GhGroup),
+        "gh.sub" => Some(Field::GhSub),
+        "gh.method" => Some(Field::GhMethod),
+        "gh.actions" => Some(Field::GhActions),
+        "gh.global_read" => Some(Field::GhGlobalRead),
         _ => None,
     }
 }
@@ -154,7 +244,7 @@ fn parse_cond(key: &str, v: &toml::Value) -> Result<Cond, String> {
     let bad = || format!("match key `{key}`: value has the wrong type");
     match suffix {
         "any" | "not" => {
-            if field == Field::ListMode || field == Field::Tool {
+            if field.is_bool() || field == Field::Tool {
                 return Err(format!("unknown match key `{key}`"));
             }
             let l = str_list(v).ok_or_else(bad)?;
@@ -165,18 +255,16 @@ fn parse_cond(key: &str, v: &toml::Value) -> Result<Cond, String> {
             })
         }
         "regex" => {
-            if field == Field::ListMode || field == Field::Tool {
+            if field.is_bool() || field == Field::Tool {
                 return Err(format!("unknown match key `{key}`"));
             }
             let s = v.as_str().ok_or_else(bad)?;
             Ok(Cond::Re(field, Regex::new(s).ok()))
         }
         _ => match field {
-            Field::ListMode => Ok(Cond::EqBool(v.as_bool().ok_or_else(bad)?)),
+            f if f.is_bool() => Ok(Cond::EqBool(f, v.as_bool().ok_or_else(bad)?)),
             Field::Pids => Ok(Cond::EqList(str_list(v).ok_or_else(bad)?)),
-            Field::Tool | Field::Signal => {
-                Ok(Cond::EqStr(field, v.as_str().ok_or_else(bad)?.to_string()))
-            }
+            _ => Ok(Cond::EqStr(field, v.as_str().ok_or_else(bad)?.to_string())),
         },
     }
 }
@@ -247,25 +335,15 @@ impl Cond {
         matches!(self, Cond::Any(..) | Cond::Re(..))
     }
 
-    fn matches(&self, k: &KillFacts) -> bool {
-        // スカラ fact を「0 or 1 個の列」として扱う。
-        let scalar = |f: Field| -> Vec<&str> {
-            match f {
-                Field::Tool => vec!["kill"],
-                Field::Signal => k.signal.as_deref().into_iter().collect(),
-                _ => Vec::new(),
-            }
-        };
-        let items = |f: Field| -> Vec<&str> {
-            match f {
-                Field::Pids => k.pids.iter().map(String::as_str).collect(),
-                other => scalar(other),
-            }
-        };
+    fn matches(&self, view: &View<'_>) -> bool {
+        let items = |f: Field| view.items(f);
         match self {
             Cond::EqStr(f, v) => items(*f) == [v.as_str()],
-            Cond::EqList(v) => k.pids.as_slice() == v.as_slice(),
-            Cond::EqBool(b) => k.list_mode == *b,
+            Cond::EqList(v) => match view {
+                View::Kill(k) => k.pids.as_slice() == v.as_slice(),
+                View::Gh(_) => false,
+            },
+            Cond::EqBool(f, b) => view.flag(*f) == Some(*b),
             Cond::Any(f, l) => items(*f).iter().any(|x| contains(l, x)),
             Cond::Not(f, l) => !items(*f).iter().any(|x| contains(l, x)),
             Cond::Re(f, re) => match re {
@@ -277,7 +355,7 @@ impl Cond {
 }
 
 impl Rule {
-    fn matches(&self, k: &KillFacts) -> bool {
+    fn matches(&self, k: &View<'_>) -> bool {
         // 参照するキーが 1 つでも Undetermined なら、その条件は確定できない。
         // pids が Undetermined (`k.pids_undetermined`) のとき:
         // - pids を参照しない条件 (signal / list_mode / tool) は通常どおり評価する。
@@ -285,18 +363,18 @@ impl Rule {
         //   `_any` / `_regex` は「既知の語に該当がある」という積極的証拠なので、
         //   既知の語だけで評価してよい。allow は未知の語が残るため常に不一致。
         self.conds.iter().all(|c| {
-            if k.pids_undetermined.is_some() && c.refs_pids() {
+            if k.pids_undetermined() && c.refs_pids() {
                 return self.kind != Kind::Allow && c.is_positive_evidence() && c.matches(k);
             }
             c.matches(k)
         })
     }
 
-    fn decision(&self) -> Decision {
+    fn decision(&self, view: &View<'_>) -> Decision {
         match self.kind {
             Kind::Allow => Decision::Allow,
-            Kind::Ask => Decision::Ask(self.reason.clone()),
-            Kind::Deny => Decision::Deny(self.reason.clone()),
+            Kind::Ask => Decision::Ask(view.render(&self.reason)),
+            Kind::Deny => Decision::Deny(view.render(&self.reason)),
         }
     }
 }
@@ -405,39 +483,86 @@ impl RuleSet {
                 None,
             );
         }
-        // 評価順 deny -> ask -> allow、同順位は記述順で最初の一致。
-        const ORDER: [Kind; 3] = [Kind::Deny, Kind::Ask, Kind::Allow];
+        if self.family != Family::Kill {
+            return (Outcome::NotCovered, None);
+        }
         match &facts.kill {
             Determination::Known(None) => (Outcome::NotCovered, None),
-            Determination::Known(Some(k)) => {
-                for kind in ORDER {
-                    if let Some(r) = self.rules.iter().find(|r| r.kind == kind && r.matches(k)) {
-                        return (Outcome::Covered(r.decision()), Some(r.id.clone()));
-                    }
-                }
-                (
-                    Outcome::Covered(Decision::Ask(
-                        "no declarative rule matched this kill; confirm with the user".to_string(),
-                    )),
-                    None,
-                )
-            }
-            Determination::Undetermined(why) => {
-                // facts が不明なので、facts に依存する条件は確定できない。
-                // 条件を 1 つも持たない deny だけが確定的に一致する。Allow/Ask は使わない。
-                if let Some(r) = self
-                    .rules
-                    .iter()
-                    .find(|r| r.kind == Kind::Deny && r.conds.is_empty())
-                {
-                    return (
-                        Outcome::Covered(Decision::Deny(r.reason.clone())),
-                        Some(r.id.clone()),
-                    );
-                }
-                (Outcome::Undetermined(why.as_str().to_string()), None)
+            Determination::Known(Some(k)) => self.decide(&View::Kill(k), "kill"),
+            Determination::Undetermined(why) => self.decide_undetermined(why.as_str()),
+        }
+    }
+
+    /// gh family の評価 (`rules/gh.toml`)。[`RuleSet::evaluate_with_rule_id`] の gh 版で、
+    /// 評価順・fail-closed・Undetermined の扱いは同じ。gh の判定は呼び出し点
+    /// (ラッパー・シェル文字列の剥離後のセグメント) ごとに行う。
+    pub fn evaluate_gh_with_rule_id(
+        &self,
+        gh: &Determination<Option<GhFacts>>,
+    ) -> (Outcome, Option<String>) {
+        if let Some(why) = &self.load_error {
+            return (
+                Outcome::Covered(Decision::Deny(format!(
+                    "blastguard rules failed to load (all denied): {why}"
+                ))),
+                None,
+            );
+        }
+        if self.family != Family::Gh {
+            return (Outcome::NotCovered, None);
+        }
+        match gh {
+            Determination::Known(None) => (Outcome::NotCovered, None),
+            Determination::Known(Some(g)) => self.decide(&View::Gh(g), "gh"),
+            Determination::Undetermined(why) => self.decide_undetermined(why.as_str()),
+        }
+    }
+
+    /// 同梱の gh ルール。
+    pub fn bundled_gh() -> &'static RuleSet {
+        static BUNDLED: OnceLock<RuleSet> = OnceLock::new();
+        BUNDLED.get_or_init(|| RuleSet::from_toml(Family::Gh, BUNDLED_GH))
+    }
+
+    /// このルール集合の family。
+    pub fn family(&self) -> Family {
+        self.family
+    }
+
+    fn decide(&self, view: &View<'_>, what: &str) -> (Outcome, Option<String>) {
+        // 評価順 deny -> ask -> allow、同順位は記述順で最初の一致。
+        const ORDER: [Kind; 3] = [Kind::Deny, Kind::Ask, Kind::Allow];
+        for kind in ORDER {
+            if let Some(r) = self
+                .rules
+                .iter()
+                .find(|r| r.kind == kind && r.matches(view))
+            {
+                return (Outcome::Covered(r.decision(view)), Some(r.id.clone()));
             }
         }
+        (
+            Outcome::Covered(Decision::Ask(format!(
+                "no declarative rule matched this {what}; confirm with the user"
+            ))),
+            None,
+        )
+    }
+
+    fn decide_undetermined(&self, why: &str) -> (Outcome, Option<String>) {
+        // facts が不明なので、facts に依存する条件は確定できない。
+        // 条件を 1 つも持たない deny だけが確定的に一致する。Allow/Ask は使わない。
+        if let Some(r) = self
+            .rules
+            .iter()
+            .find(|r| r.kind == Kind::Deny && r.conds.is_empty())
+        {
+            return (
+                Outcome::Covered(Decision::Deny(r.reason.clone())),
+                Some(r.id.clone()),
+            );
+        }
+        (Outcome::Undetermined(why.to_string()), None)
     }
 }
 

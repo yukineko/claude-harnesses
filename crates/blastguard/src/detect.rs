@@ -77,7 +77,7 @@ mod file_tool;
 mod fileops;
 mod find_xargs;
 mod function_calls;
-mod gh;
+mod gh_call;
 mod git;
 mod git_apply_patch;
 mod git_stage;
@@ -120,7 +120,7 @@ use budget::{depth_exhausted, ANALYSIS_BUDGET, MAX_ANALYSIS_NODES, MAX_SHELL_DEP
 pub(crate) use condukt::AUTONOMY_SELF_GRANT;
 use denoise::denoised_eval_rescan;
 use file_tool::{detect_edit, detect_write, unreadable_operand};
-use gh::analyze_gh;
+use gh_call::gh_verdict;
 use high_blast::{analyze_high_blast_tier, high_blast_outside_tree_rm};
 use readings::detect_bash_every_reading;
 

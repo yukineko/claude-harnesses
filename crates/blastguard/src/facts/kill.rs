@@ -91,9 +91,9 @@ pub fn extract(command: &str) -> Determination<Option<KillFacts>> {
 
 /// 語分割後の 1 語。`expanded` は実行時にしか値が決まらない語 (`$x` 等) を表す。
 #[derive(Debug, Clone, PartialEq, Eq)]
-struct Word {
-    text: String,
-    expanded: bool,
+pub(super) struct Word {
+    pub(super) text: String,
+    pub(super) expanded: bool,
 }
 
 fn parse_kill_args(args: &[Word]) -> Determination<Option<KillFacts>> {
@@ -293,7 +293,7 @@ impl Splitter {
     }
 }
 
-fn split(command: &str) -> Result<Vec<Vec<Word>>, String> {
+pub(super) fn split(command: &str) -> Result<Vec<Vec<Word>>, String> {
     let mut sp = Splitter::default();
     let mut chars = command.chars().peekable();
     while let Some(c) = chars.next() {

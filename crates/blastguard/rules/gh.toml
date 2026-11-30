@@ -1,0 +1,170 @@
+# 宣言ルール (docs/specs/blastguard-declarative-rules.md §4)。
+# 評価順は deny -> ask -> allow。allow 側に *_regex は書けない (§9)。
+# gh 判定の唯一の正典 (旧 detect/gh.rs の判定は gh-migrate で削除済み)。
+# 事実 (gh.group / gh.sub / gh.method / gh.actions / gh.global_read) は src/facts/gh.rs が
+# 取り出す。読めない形 (実行時展開・未知のグローバルフラグ・gh api の未知フラグ等) は
+# facts が Undetermined になり、engine は Allow にせず呼び出し側が Ask に倒す。
+# gh は Deny しない (user rulings 2026-10-29)。CLAUDE.md §7: 読み取りは Allow、
+# リモート変更は Ask、GitHub Actions の実行・設定は GHA の理由付き Ask。
+# 理由文の {gh.group} {gh.sub} {gh.method} {gh.endpoint} は facts の値で置換される。
+
+# ---- Ask: GitHub Actions の実行・設定 -------------------------------------------------
+
+[[rule]]
+id       = "gh-actions-mutation"
+decision = "ask"
+reason   = "gh {gh.group} {gh.sub} executes or configures GitHub Actions — GitHub Actions execution and configuration need an explicit user request"
+[rule.match]
+tool = "gh"
+"gh.group_any" = ["workflow", "run", "cache", "secret", "variable"]
+"gh.sub_not" = ["list", "view", "status", "diff", "checks", "watch", "download", "item-list", "field-list"]
+
+[[rule]]
+id       = "gh-api-actions-mutation"
+decision = "ask"
+reason   = "gh api {gh.method} {gh.endpoint} executes or configures GitHub Actions — GitHub Actions execution and configuration need an explicit user request"
+[rule.match]
+tool = "gh"
+"gh.group_any" = ["api"]
+"gh.actions" = true
+"gh.method_any" = ["POST", "PUT", "PATCH", "DELETE"]
+
+# ---- Ask: gh api の変更 --------------------------------------------------------------
+
+[[rule]]
+id       = "gh-api-mutation"
+decision = "ask"
+reason   = "gh api {gh.method} {gh.endpoint} changes remote GitHub state (a field flag without an explicit GET makes gh api POST)"
+[rule.match]
+tool = "gh"
+"gh.group_any" = ["api"]
+"gh.method_any" = ["POST", "PUT", "PATCH", "DELETE"]
+
+[[rule]]
+id       = "gh-api-unknown-method"
+decision = "ask"
+reason   = "gh api: unknown HTTP method {gh.method} — blastguard cannot tell whether this reads or changes GitHub"
+[rule.match]
+tool = "gh"
+"gh.group_any" = ["api"]
+"gh.method_not" = ["GET", "POST", "PUT", "PATCH", "DELETE"]
+
+# ---- Ask: リモート状態の変更 (read 以外のサブコマンド、サブコマンド無しを含む) ----------
+
+[[rule]]
+id       = "gh-mutation"
+decision = "ask"
+reason   = "gh {gh.group} {gh.sub} changes remote GitHub state (or a state blastguard cannot read) — confirm before running"
+[rule.match]
+tool = "gh"
+"gh.group_any" = ["pr", "issue", "release", "repo", "label", "gist", "ruleset", "project", "codespace", "org"]
+"gh.sub_not" = ["list", "view", "status", "diff", "checks", "watch", "download", "item-list", "field-list", "clone"]
+
+[[rule]]
+id       = "gh-auth-change"
+decision = "ask"
+reason   = "gh {gh.group} {gh.sub} changes remote GitHub state (or a state blastguard cannot read) — confirm before running"
+[rule.match]
+tool = "gh"
+"gh.group_any" = ["auth"]
+"gh.sub_not" = ["status"]
+
+[[rule]]
+id       = "gh-config-change"
+decision = "ask"
+reason   = "gh {gh.group} {gh.sub} changes remote GitHub state (or a state blastguard cannot read) — confirm before running"
+[rule.match]
+tool = "gh"
+"gh.group_any" = ["config"]
+"gh.sub_not" = ["get", "list"]
+
+[[rule]]
+id       = "gh-extension-change"
+decision = "ask"
+reason   = "gh {gh.group} {gh.sub} changes remote GitHub state (or a state blastguard cannot read) — confirm before running"
+[rule.match]
+tool = "gh"
+"gh.group_any" = ["extension"]
+"gh.sub_not" = ["list"]
+
+# 未知のグループ・グループ無し (裸の gh / `gh -R o/r`)。--version / --help / -h は除く。
+[[rule]]
+id       = "gh-unknown-group"
+decision = "ask"
+reason   = "gh {gh.group}: unknown or missing subcommand — blastguard cannot tell what this changes; confirm before running"
+[rule.match]
+tool = "gh"
+"gh.global_read" = false
+"gh.group_not" = ["search", "status", "browse", "help", "auth", "config", "extension", "pr", "issue", "run", "workflow", "release", "repo", "label", "gist", "cache", "secret", "variable", "ruleset", "project", "codespace", "org", "api"]
+
+# ---- Allow: 読み取り ----------------------------------------------------------------
+
+[[rule]]
+id       = "gh-global-read"
+decision = "allow"
+reason   = "gh --version / --help only print information"
+[rule.match]
+tool = "gh"
+"gh.global_read" = true
+
+[[rule]]
+id       = "gh-top-read"
+decision = "allow"
+reason   = "gh search / status / browse / help only read"
+[rule.match]
+tool = "gh"
+"gh.group_any" = ["search", "status", "browse", "help"]
+
+[[rule]]
+id       = "gh-auth-status"
+decision = "allow"
+reason   = "gh auth status only reads"
+[rule.match]
+tool = "gh"
+"gh.group_any" = ["auth"]
+"gh.sub_any" = ["status"]
+
+[[rule]]
+id       = "gh-config-read"
+decision = "allow"
+reason   = "gh config get / list only read"
+[rule.match]
+tool = "gh"
+"gh.group_any" = ["config"]
+"gh.sub_any" = ["get", "list"]
+
+[[rule]]
+id       = "gh-extension-list"
+decision = "allow"
+reason   = "gh extension list only reads"
+[rule.match]
+tool = "gh"
+"gh.group_any" = ["extension"]
+"gh.sub_any" = ["list"]
+
+[[rule]]
+id       = "gh-group-read"
+decision = "allow"
+reason   = "read-only gh subcommand (list / view / status / diff / checks / watch / download)"
+[rule.match]
+tool = "gh"
+"gh.group_any" = ["pr", "issue", "run", "workflow", "release", "repo", "label", "gist", "cache", "secret", "variable", "ruleset", "project", "codespace", "org"]
+"gh.sub_any" = ["list", "view", "status", "diff", "checks", "watch", "download", "item-list", "field-list"]
+
+[[rule]]
+id       = "gh-clone"
+decision = "allow"
+reason   = "gh repo clone / gist clone only copy remote content locally"
+[rule.match]
+tool = "gh"
+"gh.group_any" = ["repo", "gist"]
+"gh.sub_any" = ["clone"]
+
+[[rule]]
+id       = "gh-api-get"
+decision = "allow"
+reason   = "gh api GET (no field flag, or an explicit GET) only reads"
+[rule.match]
+tool = "gh"
+"gh.group_any" = ["api"]
+"gh.method_any" = ["GET"]

@@ -1178,3 +1178,23 @@ reason = "same section, bullet 'git env / git config の range-Deny': GIT-ENV an
 path = "crates/blastguard/src/detect/command_at.rs"
 doc = "docs/specs/blastguard.md"
 reason = "same section, bullet 'per-command dispatch': analyze_command_at moved unchanged from detect.rs for the file-growth cap; per-segment facts gathering points for migrated families."
+
+[[spec]]
+path = "crates/blastguard/src/facts/gh.rs"
+doc = "docs/specs/blastguard-declarative-rules.md"
+reason = "section '4. ルールスキーマ(b)' subsection 'facts 語彙' (gh.group / gh.sub / gh.method / gh.actions / gh.global_read) and section '10. facts lib の境界(h)': gh fact extraction feeding rules/gh.toml."
+
+[[spec]]
+path = "crates/blastguard/src/facts/readonly.rs"
+doc = "docs/specs/blastguard-declarative-rules.md"
+reason = "section '4. ルールスキーマ(b)' subsection 'facts 語彙' (readonly.*) and section '10. facts lib の境界(h)': read-only command fact extraction feeding rules/readonly.toml."
+
+[[spec]]
+path = "crates/blastguard/src/facts/tee.rs"
+doc = "docs/specs/blastguard-declarative-rules.md"
+reason = "section '4. ルールスキーマ(b)' subsection 'facts 語彙' (tee.append / tee.known_allow / tee.no_targets / tee.classes) and section '10. facts lib の境界(h)': tee fact extraction feeding rules/tee.toml."
+
+[[spec]]
+path = "crates/blastguard/src/detect/gh_call.rs"
+doc = "docs/specs/blastguard-declarative-rules.md"
+reason = "section '4. ルールスキーマ(b)' subsection 'facts 語彙' (gh.*) and section '12. 本 run の範囲と後続' (2026-12-01 note): the gh call site after wrapper/shell-string unwrapping; turns tokens into facts, asks the engine, maps a non-rule outcome to Ask. Holds no judgment of its own."

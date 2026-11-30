@@ -1,0 +1,127 @@
+# 宣言ルール (docs/specs/blastguard-declarative-rules.md §4)。
+# 評価順は deny -> ask -> allow。allow 側に *_regex は書けない (§9)。
+# tee 判定の唯一の正典 (旧 detect/tee.rs の analyze_tee は tee-migrate で削除済み)。
+#
+# facts (src/facts/tee.rs。抽出は detect の tee 呼び出し点 = ラッパー展開後のセグメントごと):
+#   tee.append       -a / --append がある
+#   tee.known_allow  全ターゲットが Scratch / OwnWorktree の Literal で command-running config を
+#                    指さない (既存分類器の確定結果)。true のとき classes は空
+#   tee.no_targets   ファイルオペランドが無い
+#   tee.classes      ターゲット分類の和集合:
+#                    protected / system / system_ask / command_config(追記のみ) /
+#                    existing, glob_placed, glob_unplaced(非追記のみ)
+#
+# 旧実装の順序は「known_allow -> protected -> system -> 追記 -> 切り詰め」。deny 優先の
+# 評価順で同じ結果になるよう、deny / ask ルールは known_allow = false と、protected が
+# 先に勝つ箇所の classes_not = ["protected"] を明示する。
+
+# システムディレクトリへの書き込み。新規ファイルの作成自体が変更 (例: /etc/sudoers.d/evil)。
+# system harm: 全ての要求で Deny のまま (reason の SYSTEM_HARM_MARK)。
+[[rule]]
+id       = "tee-system-path"
+decision = "deny"
+reason   = "tee target writes into a system directory; a NEW file there is itself the change [system harm: refused on every request, never handed back as a question]"
+[rule.match]
+tool = "tee"
+"tee.known_allow" = false
+"tee.classes_any" = ["system"]
+
+# 追記なしの tee は対象を切り詰めて上書きする。対象が既に存在する (または存在の有無を
+# 確定できない)、または glob が置けて Scratch / OwnWorktree 以外にある場合。
+[[rule]]
+id       = "tee-truncate-existing"
+decision = "deny"
+reason   = "tee without -a/--append truncates and overwrites its target file(s)"
+[rule.match]
+tool = "tee"
+"tee.append" = false
+"tee.known_allow" = false
+"tee.classes_any" = ["existing", "glob_placed"]
+"tee.classes_not" = ["protected", "system_ask"]
+
+# 追記なしでファイルオペランドが無い形は何を切り詰めるか分からない。
+[[rule]]
+id       = "tee-truncate-no-target"
+decision = "deny"
+reason   = "tee without -a/--append truncates and overwrites its target file(s)"
+[rule.match]
+tool = "tee"
+"tee.append" = false
+"tee.known_allow" = false
+"tee.no_targets" = true
+
+# protected gate/config path (hook 配線・gate スクリプト等) と GitHub Actions workflow。
+# 追記でも切り詰めでも同じ: 1 行で hook 項目や `exit 0` が足せる。
+[[rule]]
+id       = "tee-protected-path"
+decision = "ask"
+reason   = "tee target is a protected gate/config path (or a GitHub Actions workflow file); it controls which hooks, gates and workflows run, so an unreviewed write could disarm them and needs an explicit request"
+[rule.match]
+tool = "tee"
+"tee.known_allow" = false
+"tee.classes_any" = ["protected"]
+
+# システム側の場所だが確認扱いの書き込み (~/Library/LaunchAgents への新規 plist。
+# ユーザー裁定 2026-11-07: Ask。subagent では Ask は Deny になる)。
+[[rule]]
+id       = "tee-system-ask"
+decision = "ask"
+reason   = "tee creates a new file in a LaunchAgents directory; launchd runs whatever is registered there, so the write needs an explicit request"
+[rule.match]
+tool = "tee"
+"tee.known_allow" = false
+"tee.classes_any" = ["system_ask"]
+
+# 追記先が command-running configuration (hook 配線・gate コマンド) か、置けない。
+[[rule]]
+id       = "tee-append-command-config"
+decision = "ask"
+reason   = "tee -a appends to command-running configuration (a hook wiring file, a plugin hook, a gate script) or a target that cannot be placed and so may name it; one written line adds a hook entry or a gate command, so blastguard cannot tell whether this strengthens or disarms it and refuses to guess"
+[rule.match]
+tool = "tee"
+"tee.append" = true
+"tee.known_allow" = false
+"tee.classes_any" = ["command_config"]
+
+# 置けない glob (中間成分の glob 等) は、どのファイルを切り詰めるか分からない。
+[[rule]]
+id       = "tee-truncate-glob-unplaced"
+decision = "ask"
+reason   = "tee target is a glob the shell expands to the files it matches, and blastguard cannot place it (only a final-component glob under a literal directory is placed), so it cannot tell which files tee would truncate and refuses to guess"
+[rule.match]
+tool = "tee"
+"tee.append" = false
+"tee.known_allow" = false
+"tee.classes_any" = ["glob_unplaced"]
+
+# 全ターゲットが Scratch / OwnWorktree の Literal で command-running config を指さない。
+[[rule]]
+id       = "tee-known-allow"
+decision = "allow"
+reason   = "every tee target is a literal in a scratch place or the session's own worktree and names no command-running configuration"
+[rule.match]
+tool = "tee"
+"tee.known_allow" = true
+
+# 追記で、protected / system / command-running config のどれでもない。
+[[rule]]
+id       = "tee-append-plain"
+decision = "allow"
+reason   = "tee -a onto a target that is neither protected, a system path nor command-running configuration"
+[rule.match]
+tool = "tee"
+"tee.append" = true
+"tee.known_allow" = false
+"tee.classes_not" = ["protected", "system", "system_ask", "command_config"]
+
+# 切り詰めで、全ターゲットが存在せず (確認済み) glob も無いか Scratch / OwnWorktree に置ける。
+[[rule]]
+id       = "tee-truncate-absent"
+decision = "allow"
+reason   = "tee creates only files that do not exist yet, none protected, in a system directory or an unplaceable glob"
+[rule.match]
+tool = "tee"
+"tee.append" = false
+"tee.known_allow" = false
+"tee.no_targets" = false
+"tee.classes_not" = ["protected", "system", "system_ask", "existing", "glob_placed", "glob_unplaced"]

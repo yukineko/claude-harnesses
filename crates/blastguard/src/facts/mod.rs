@@ -6,3 +6,4 @@
 
 pub mod kill;
 pub mod segment;
+pub mod tee;

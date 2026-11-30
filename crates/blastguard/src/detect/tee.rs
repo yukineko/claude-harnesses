@@ -1,9 +1,13 @@
-//! The legacy `tee` arm of `detect.rs`'s command-word match (moved here
-//! from `detect.rs`, file-growth cap).
+//! The `tee` call site of `detect.rs`'s command-word match, and the redirect
+//! helpers `detect.rs` shares with it (moved here from `detect.rs`,
+//! file-growth cap).
 //!
-//! CA-blastguard-009: `tee FILE` (no -a/--append) truncates/overwrites FILE
-//! identically to a `>` redirect. Append-mode tee is Allow unless a target is
-//! command-running configuration (user ruling 2026-11-20, below).
+//! `tee`'s verdict is NOT decided here (tee-migrate, 2026-12-01): this module
+//! extracts the facts of one `tee` segment ([`tee_facts`]: path classification
+//! by the existing classifiers, reported as words) and the declarative rules
+//! (`rules/tee.toml`, evaluated by [`crate::ruleengine`]) decide. The call
+//! happens per segment, after wrapper and shell-string unwrapping, with that
+//! segment's `Ctx`.
 
 use super::ast::targets::tied_b1_targets;
 use super::ast::{
@@ -13,125 +17,156 @@ use super::ast::{
 use super::rm::has_unquoted_glob;
 use super::words::{first_shell_word, is_bare_redirect_op, is_redirect_token};
 use super::{positional_operands, protected_path_block, system_path_block, Ctx, Decision};
+use crate::facts::tee::{class, TeeFacts};
 
-/// See the module doc and the comments inline.
+/// The decision for one `tee` call (one segment): [`tee_facts`] evaluated by
+/// the bundled tee rules. Holds no judgment itself; the verdict, its reason
+/// and the rule id come from the engine. The outcome is also recorded for
+/// [`collect_tee_outcome`] (shadow composition).
+pub(super) fn tee_decision(rest: &[&str], ctx: &Ctx<'_>) -> Decision {
+    let facts = tee_facts(rest, ctx);
+    let rules = crate::ruleengine::RuleSet::bundled_for(crate::ruleengine::Family::Tee);
+    let (outcome, rule_id) = rules.evaluate_tee(&facts);
+    let decision = match outcome {
+        crate::ruleengine::Outcome::Covered(d) => d,
+        // `evaluate_tee` on the tee rule set never yields these; an undecided
+        // tee is refused, never allowed.
+        crate::ruleengine::Outcome::NotCovered => Decision::ask(
+            "tee was not covered by any declarative rule; blastguard refuses to guess",
+        ),
+        crate::ruleengine::Outcome::Undetermined(why) => Decision::ask(why),
+    };
+    record_tee_outcome(&decision, rule_id.as_deref());
+    decision
+}
+
+type TeeOutcome = (Decision, Option<String>);
+
+thread_local! {
+    static TEE_OUTCOMES: std::cell::RefCell<Option<Vec<TeeOutcome>>> =
+        const { std::cell::RefCell::new(None) };
+}
+
+fn record_tee_outcome(decision: &Decision, rule_id: Option<&str>) {
+    TEE_OUTCOMES.with(|c| {
+        if let Some(v) = c.borrow_mut().as_mut() {
+            v.push((decision.clone(), rule_id.map(str::to_string)));
+        }
+    });
+}
+
+/// Run `f` and return its result with the most restrictive engine outcome
+/// ([`tee_decision`]) over every `tee` segment `f` analysed (`None` when no
+/// `tee` segment was reached). Ties keep the first. The previous collector
+/// state is restored afterwards, so calls nest.
+pub(crate) fn collect_tee_outcome<R>(f: impl FnOnce() -> R) -> (R, Option<TeeOutcome>) {
+    struct Restore(Option<Vec<TeeOutcome>>);
+    impl Drop for Restore {
+        fn drop(&mut self) {
+            let prev = self.0.take();
+            TEE_OUTCOMES.with(|c| *c.borrow_mut() = prev);
+        }
+    }
+    let prev = TEE_OUTCOMES.with(|c| c.borrow_mut().replace(Vec::new()));
+    let guard = Restore(prev);
+    let r = f();
+    let got = TEE_OUTCOMES
+        .with(|c| c.borrow().clone())
+        .unwrap_or_default();
+    drop(guard);
+    let rank = |d: &Decision| match d {
+        Decision::Allow => 0,
+        Decision::Ask(_) => 1,
+        Decision::Deny(_) => 2,
+    };
+    let mut best: Option<TeeOutcome> = None;
+    for item in got {
+        if best.as_ref().is_none_or(|b| rank(&item.0) > rank(&b.0)) {
+            best = Some(item);
+        }
+    }
+    (r, best)
+}
+
+/// The facts of one `tee` call. Path classification reuses the existing
+/// classifiers (protected / system path, Table C class, command-running
+/// config, the absent-target probe, glob placement) and reports their result
+/// as words ([`class`]); it concludes nothing.
 ///
-/// Stage S6-6 (user ruling 2026-11-20, S6 only retires): when the new layer
-/// is Known Allow for this `tee` ([`super::known_allow::known_allow`]: every
-/// tied Table B `tee` target — every operand, `Truncate`, or `Append` with
-/// `-a`; options `-a` / `--append`, `-i` / `--ignore-interrupts`, `-p`, also
-/// bundled (`-ai`, `-ap`); any other option leaves the row Undetermined — a
-/// `Literal` in Table C Scratch / OwnWorktree, none naming command-running
-/// config), this legacy reading may not raise it. Anything not Known keeps
-/// the legacy verdict below exactly. Precedent: S6-4 `truncate`, S6-5 `dd`.
-pub(super) fn analyze_tee(rest: &[&str], ctx: &Ctx<'_>) -> Decision {
-    if super::known_allow::known_allow("tee", &without_redirections(rest), ctx) {
-        return Decision::Allow;
-    }
-    // Round 3, MIRROR GAP. Rule 2b in `detect_bash` already settled
-    // that for a PROTECTED target the append/truncate distinction is
-    // irrelevant — one appended line adds a hook entry or an
-    // `exit 0` — and denies `>>` onto one. `tee -a` is the same
-    // operation spelled differently and never got the same treatment,
-    // so the append arm below handed it an unconditional Allow.
-    // Classifying the target FIRST is what makes the two spellings
-    // agree.
+/// `known_allow` is the new layer's Known Allow
+/// ([`super::known_allow::known_allow`]: every tied Table B `tee` target — every
+/// operand, `Truncate`, or `Append` with `-a`; options `-a` / `--append`,
+/// `-i` / `--ignore-interrupts`, `-p`, also bundled — a `Literal` in Table C
+/// Scratch / OwnWorktree, none naming command-running config). When it
+/// holds, the per-target classes are not computed.
+fn tee_facts(rest: &[&str], ctx: &Ctx<'_>) -> TeeFacts {
     let targets = positional_operands(rest, &[]);
-    // Axis order is rule 2's, and for rule 2's reasons.
-    //
-    // PROTECTED first: a gate/config file is surfaced however
-    // recoverable it is, because a silently disabled gate voids every
-    // later verdict.
-    if let Some(deny) = targets
+    let append = rest.iter().any(|t| *t == "-a" || *t == "--append");
+    if super::known_allow::known_allow("tee", &without_redirections(rest), ctx) {
+        return TeeFacts {
+            append,
+            known_allow: true,
+            no_targets: targets.is_empty(),
+            classes: Vec::new(),
+        };
+    }
+    let mut classes: Vec<String> = Vec::new();
+    let mut add = |c: &str| {
+        if !classes.iter().any(|x| x == c) {
+            classes.push(c.to_string());
+        }
+    };
+    if targets
         .iter()
-        .find_map(|t| protected_path_block(ctx, "tee target", t))
+        .any(|t| protected_path_block(ctx, "tee target", t).is_some())
     {
-        return deny;
+        add(class::PROTECTED);
     }
-    // SYSTEM DIRECTORY next, and BEFORE recoverability — the probe
-    // answers `NothingToDestroy` for a path that does not exist yet,
-    // which is the correct answer to the question it was asked and the
-    // wrong question for `/etc/sudoers.d/evil`, a file that destroys
-    // nothing by being created and grants root.
-    if let Some(deny) = targets
+    let system: Vec<Decision> = targets
         .iter()
-        .find_map(|t| system_path_block("tee target", t, ctx))
-    {
-        return deny;
+        .filter_map(|t| system_path_block("tee target", t, ctx))
+        .collect();
+    if system.iter().any(Decision::is_deny) {
+        add(class::SYSTEM);
     }
-    if rest.iter().any(|t| *t == "-a" || *t == "--append") {
-        // An append onto command-running configuration that
-        // `protected_path_block` does not stop is Ask (main) / Deny
-        // (subagent): one appended line is a new hook entry or gate
-        // command. The predicate is `names_command_running_config`, which
-        // (user ruling 2026-11-20, superseding the same day's
-        // "own-worktree append → Ask") names only `.claude/settings*.json`
-        // and the never-lifted entries in the session's own checkout, and
-        // the full list (`hooks/hooks.json`, `crates/*/hooks/…`,
-        // `scripts/check-*.py`, `.githooks/…`) everywhere else; a target it
-        // cannot place counts as naming it (fail-closed).
-        if let Some(shown) = append_command_running_config(rest, &targets, ctx) {
-            return command_running_config_append_ask("tee -a", &shown);
-        }
-        return Decision::Allow;
+    if system.iter().any(|d| !d.is_deny()) {
+        add(class::SYSTEM_ASK);
     }
-    // MIRROR GAP, round 4. Rule 2 in `detect_bash` stopped asserting
-    // that a truncating write destroys bytes without first asking
-    // whether any bytes are there (operator ruling 2026-09-09). `tee`
-    // is the same operation spelled as a command and kept the flat
-    // Deny, whose reason — "truncates and overwrites its target
-    // file(s)" — was a claim about files NOTHING in the crate had
-    // looked at. That is the §4 divergence between the reason a human
-    // reads and the finding actually made, and it was this crate's
-    // most-recurring false positive (overwatch signature
-    // `blastguard:tee-truncate`, 94 occurrences across 21 sessions).
-    //
-    // Only the strongest, least contestable half of rule 2's recovery
-    // ruling is taken here: `NothingToDestroy` — an ABSENT target, for
-    // which there are no prior bytes for the write to destroy, and
-    // which is true in any tree. `RecoverableFromGit` is deliberately
-    // NOT honoured: rule 2 pairs it with a confinement test that needs
-    // the whole LINE (`line_changes_cwd_before`) to rule out
-    // `cd /usr && …`, and this arm is handed tokens only. Undetermined
-    // and Unrecoverable keep denying, per CLAUDE.md §3 — so this can
-    // only move an absent target from Deny to Allow, never the reverse.
-    //
-    // A GLOB WORD IS NOT AN ABSENT TARGET (fail-open, S6-6 REDs
-    // 2026-11-20). `{P}/*.txt` probed as one path names no file, so the
-    // probe answered `NothingToDestroy` — but the shell hands `tee` the
-    // existing files the glob matches, and `tee` truncates them. A word
-    // with an unquoted glob metacharacter is placed instead by the
-    // literal-dir glob ruling (2026-11-19): a final-component glob under
-    // a literal directory takes that directory's class ([`glob_placement`]).
-    // Scratch / OwnWorktree (not command-running config) keeps the Allow
-    // the absent probe gave it; any other class is the legacy Deny of an
-    // existing target; a glob the new layer cannot place is Ask (Deny
-    // for a subagent) — never the Allow it had.
-    if targets.is_empty() {
-        return truncate_deny();
-    }
-    let mut unresolved: Option<String> = None;
-    for t in &targets {
-        if !matches!(
-            crate::reversible::probe(t, ctx.raw_base.as_deref()),
-            crate::reversible::Recovery::NothingToDestroy
-        ) {
-            return truncate_deny();
+    if append {
+        if append_command_running_config(rest, &targets, ctx).is_some() {
+            add(class::COMMAND_CONFIG);
         }
-        if !has_unquoted_glob(t) {
-            continue;
-        }
-        match glob_placement(rest, t, ctx) {
-            GlobPlacement::AllowCell => {}
-            GlobPlacement::Legacy => return truncate_deny(),
-            GlobPlacement::Unresolved => {
-                unresolved.get_or_insert_with(|| (*t).to_string());
+    } else {
+        for t in &targets {
+            // Only an ABSENT target has no prior bytes to destroy.
+            // `RecoverableFromGit` is deliberately not honoured (it needs a
+            // confinement test over the whole line); Undetermined and
+            // Unrecoverable count as existing.
+            if !matches!(
+                crate::reversible::probe(t, ctx.raw_base.as_deref()),
+                crate::reversible::Recovery::NothingToDestroy
+            ) {
+                add(class::EXISTING);
+            }
+            // A glob word is not an absent target: the shell hands `tee` the
+            // existing files it matches (S6-6, 2026-11-20). It is placed by the
+            // literal-dir glob ruling (2026-11-19); Scratch / OwnWorktree keeps
+            // the absent-probe class, any other placed class is an existing
+            // target, an unplaceable glob is unknown.
+            if has_unquoted_glob(t) {
+                match glob_placement(rest, t, ctx) {
+                    GlobPlacement::AllowCell => {}
+                    GlobPlacement::Legacy => add(class::GLOB_PLACED),
+                    GlobPlacement::Unresolved => add(class::GLOB_UNPLACED),
+                }
             }
         }
     }
-    match unresolved {
-        Some(word) => unplaceable_glob_ask("tee", &word),
-        None => Decision::Allow,
+    TeeFacts {
+        append,
+        known_allow: false,
+        no_targets: targets.is_empty(),
+        classes,
     }
 }
 
@@ -167,10 +202,6 @@ fn without_redirections<'a>(rest: &[&'a str]) -> Vec<&'a str> {
         }
     }
     out
-}
-
-fn truncate_deny() -> Decision {
-    Decision::deny("tee without -a/--append truncates and overwrites its target file(s)")
 }
 
 /// How the new layer places one `tee` (or `>` redirect) target word that

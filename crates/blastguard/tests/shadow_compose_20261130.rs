@@ -290,8 +290,11 @@ fn migrated_families_is_exactly_kill_after_kill_migrate() {
     // ファミリーを増減するとき、この test と下の 2 つを同じ commit で更新する。
     assert_eq!(
         MIGRATED_FAMILIES,
-        &[blastguard::ruleengine::Family::Kill],
-        "kill is migrated by kill-migrate (2026-12-01)"
+        &[
+            blastguard::ruleengine::Family::Kill,
+            blastguard::ruleengine::Family::Tee
+        ],
+        "kill (kill-migrate) and tee (tee-migrate) are migrated (2026-12-01)"
     );
 }
 

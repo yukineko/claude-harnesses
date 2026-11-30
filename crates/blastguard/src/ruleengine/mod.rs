@@ -22,6 +22,7 @@
 //!   facts は `Covered(Decision::Ask(..))` (§6)。
 
 use crate::facts::kill::KillFacts;
+use crate::facts::tee::TeeFacts;
 use crate::model::Decision;
 use harness_core::verdict::Determination;
 use regex::Regex;
@@ -29,6 +30,8 @@ use std::sync::OnceLock;
 
 /// 同梱の kill ルール。`include_str!` のみ (実行時の I/O・env なし)。
 const BUNDLED_KILL: &str = include_str!("../../rules/kill.toml");
+/// 同梱の tee ルール。同上。
+const BUNDLED_TEE: &str = include_str!("../../rules/tee.toml");
 
 /// engine の三値 (spec §6 / §7)。
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -49,6 +52,8 @@ pub enum Outcome {
 pub enum Family {
     /// `rules/kill.toml`。`facts::kill` の facts を評価する。
     Kill,
+    /// `rules/tee.toml`。`facts::tee` の facts を評価する。
+    Tee,
 }
 
 /// 移行済みファミリー。kill は kill-migrate (2026-12-01) で移行済み:
@@ -57,7 +62,7 @@ pub enum Family {
 /// `crate::shadow` の合成側が、同梱ルールセットの評価結果をこの定数でゲートし、
 /// ここに無いファミリーは `Outcome::NotCovered` として扱う。`RuleSet::bundled().evaluate`
 /// 自体の挙動は変えない (p4 / p6 テストは `RuleSet::evaluate` を直接呼ぶ)。
-pub const MIGRATED_FAMILIES: &[Family] = &[Family::Kill];
+pub const MIGRATED_FAMILIES: &[Family] = &[Family::Kill, Family::Tee];
 
 /// engine への入力 (spec §4 facts 語彙)。facts lib の抽出結果をそのまま包む。
 ///
@@ -103,14 +108,46 @@ enum Field {
     Signal,
     ListMode,
     Pids,
+    TeeAppend,
+    TeeKnownAllow,
+    TeeNoTargets,
+    TeeClasses,
+}
+
+/// 評価対象の facts (family ごとに 1 種類)。
+#[derive(Clone, Copy)]
+enum View<'a> {
+    Kill(&'a KillFacts),
+    Tee(&'a TeeFacts),
+}
+
+impl Field {
+    /// このキーが属する family (`tool` は全 family 共通なので `None`)。
+    fn family(self) -> Option<Family> {
+        match self {
+            Field::Tool => None,
+            Field::Signal | Field::ListMode | Field::Pids => Some(Family::Kill),
+            Field::TeeAppend | Field::TeeKnownAllow | Field::TeeNoTargets | Field::TeeClasses => {
+                Some(Family::Tee)
+            }
+        }
+    }
+
+    /// bool の fact か。
+    fn is_bool(self) -> bool {
+        matches!(
+            self,
+            Field::ListMode | Field::TeeAppend | Field::TeeKnownAllow | Field::TeeNoTargets
+        )
+    }
 }
 
 #[derive(Debug, Clone)]
 enum Cond {
     /// `<fact>` 完全一致 (スカラは等値、`kill.pids` は列の等値)。
     EqStr(Field, String),
-    EqList(Vec<String>),
-    EqBool(bool),
+    EqList(Field, Vec<String>),
+    EqBool(Field, bool),
     /// `<fact>_any`: いずれかを含む。
     Any(Field, Vec<String>),
     /// `<fact>_not`: どれも含まない。
@@ -134,6 +171,10 @@ fn parse_field(name: &str) -> Option<Field> {
         "kill.signal" => Some(Field::Signal),
         "kill.list_mode" => Some(Field::ListMode),
         "kill.pids" => Some(Field::Pids),
+        "tee.append" => Some(Field::TeeAppend),
+        "tee.known_allow" => Some(Field::TeeKnownAllow),
+        "tee.no_targets" => Some(Field::TeeNoTargets),
+        "tee.classes" => Some(Field::TeeClasses),
         _ => None,
     }
 }
@@ -154,7 +195,7 @@ fn parse_cond(key: &str, v: &toml::Value) -> Result<Cond, String> {
     let bad = || format!("match key `{key}`: value has the wrong type");
     match suffix {
         "any" | "not" => {
-            if field == Field::ListMode || field == Field::Tool {
+            if field.is_bool() || field == Field::Tool {
                 return Err(format!("unknown match key `{key}`"));
             }
             let l = str_list(v).ok_or_else(bad)?;
@@ -165,23 +206,23 @@ fn parse_cond(key: &str, v: &toml::Value) -> Result<Cond, String> {
             })
         }
         "regex" => {
-            if field == Field::ListMode || field == Field::Tool {
+            if field.is_bool() || field == Field::Tool {
                 return Err(format!("unknown match key `{key}`"));
             }
             let s = v.as_str().ok_or_else(bad)?;
             Ok(Cond::Re(field, Regex::new(s).ok()))
         }
         _ => match field {
-            Field::ListMode => Ok(Cond::EqBool(v.as_bool().ok_or_else(bad)?)),
-            Field::Pids => Ok(Cond::EqList(str_list(v).ok_or_else(bad)?)),
-            Field::Tool | Field::Signal => {
-                Ok(Cond::EqStr(field, v.as_str().ok_or_else(bad)?.to_string()))
+            f if f.is_bool() => Ok(Cond::EqBool(f, v.as_bool().ok_or_else(bad)?)),
+            Field::Pids | Field::TeeClasses => {
+                Ok(Cond::EqList(field, str_list(v).ok_or_else(bad)?))
             }
+            _ => Ok(Cond::EqStr(field, v.as_str().ok_or_else(bad)?.to_string())),
         },
     }
 }
 
-fn parse_rule(idx: usize, v: &toml::Value) -> Result<Rule, String> {
+fn parse_rule(family: Family, idx: usize, v: &toml::Value) -> Result<Rule, String> {
     let at = |m: String| format!("rule #{}: {m}", idx + 1);
     let t = v.as_table().ok_or_else(|| at("not a table".into()))?;
     for k in t.keys() {
@@ -211,7 +252,11 @@ fn parse_rule(idx: usize, v: &toml::Value) -> Result<Rule, String> {
             .as_table()
             .ok_or_else(|| at("`match` is not a table".into()))?;
         for (k, val) in m {
-            conds.push(parse_cond(k, val).map_err(&at)?);
+            let c = parse_cond(k, val).map_err(&at)?;
+            if c.field().family().is_some_and(|f| f != family) {
+                return Err(at(format!("match key `{k}` belongs to another family")));
+            }
+            conds.push(c);
         }
     }
     if kind == Kind::Allow && conds.iter().any(|c| matches!(c, Cond::Re(..))) {
@@ -234,7 +279,7 @@ impl Cond {
     fn refs_pids(&self) -> bool {
         matches!(
             self,
-            Cond::EqList(_)
+            Cond::EqList(Field::Pids, _)
                 | Cond::EqStr(Field::Pids, _)
                 | Cond::Any(Field::Pids, _)
                 | Cond::Not(Field::Pids, _)
@@ -247,25 +292,43 @@ impl Cond {
         matches!(self, Cond::Any(..) | Cond::Re(..))
     }
 
-    fn matches(&self, k: &KillFacts) -> bool {
+    /// この条件が参照する fact。
+    fn field(&self) -> Field {
+        match self {
+            Cond::EqStr(f, _)
+            | Cond::EqList(f, _)
+            | Cond::EqBool(f, _)
+            | Cond::Any(f, _)
+            | Cond::Not(f, _)
+            | Cond::Re(f, _) => *f,
+        }
+    }
+
+    fn matches(&self, view: &View<'_>) -> bool {
         // スカラ fact を「0 or 1 個の列」として扱う。
-        let scalar = |f: Field| -> Vec<&str> {
-            match f {
-                Field::Tool => vec!["kill"],
-                Field::Signal => k.signal.as_deref().into_iter().collect(),
+        let items = |f: Field| -> Vec<&str> {
+            match (view, f) {
+                (View::Kill(_), Field::Tool) => vec!["kill"],
+                (View::Tee(_), Field::Tool) => vec!["tee"],
+                (View::Kill(k), Field::Signal) => k.signal.as_deref().into_iter().collect(),
+                (View::Kill(k), Field::Pids) => k.pids.iter().map(String::as_str).collect(),
+                (View::Tee(t), Field::TeeClasses) => t.classes.iter().map(String::as_str).collect(),
                 _ => Vec::new(),
             }
         };
-        let items = |f: Field| -> Vec<&str> {
-            match f {
-                Field::Pids => k.pids.iter().map(String::as_str).collect(),
-                other => scalar(other),
+        let flag = |f: Field| -> Option<bool> {
+            match (view, f) {
+                (View::Kill(k), Field::ListMode) => Some(k.list_mode),
+                (View::Tee(t), Field::TeeAppend) => Some(t.append),
+                (View::Tee(t), Field::TeeKnownAllow) => Some(t.known_allow),
+                (View::Tee(t), Field::TeeNoTargets) => Some(t.no_targets),
+                _ => None,
             }
         };
         match self {
             Cond::EqStr(f, v) => items(*f) == [v.as_str()],
-            Cond::EqList(v) => k.pids.as_slice() == v.as_slice(),
-            Cond::EqBool(b) => k.list_mode == *b,
+            Cond::EqList(f, v) => items(*f) == v.iter().map(String::as_str).collect::<Vec<_>>(),
+            Cond::EqBool(f, b) => flag(*f) == Some(*b),
             Cond::Any(f, l) => items(*f).iter().any(|x| contains(l, x)),
             Cond::Not(f, l) => !items(*f).iter().any(|x| contains(l, x)),
             Cond::Re(f, re) => match re {
@@ -277,7 +340,13 @@ impl Cond {
 }
 
 impl Rule {
+    fn matches_tee(&self, t: &TeeFacts) -> bool {
+        let view = View::Tee(t);
+        self.conds.iter().all(|c| c.matches(&view))
+    }
+
     fn matches(&self, k: &KillFacts) -> bool {
+        let view = View::Kill(k);
         // 参照するキーが 1 つでも Undetermined なら、その条件は確定できない。
         // pids が Undetermined (`k.pids_undetermined`) のとき:
         // - pids を参照しない条件 (signal / list_mode / tool) は通常どおり評価する。
@@ -286,9 +355,9 @@ impl Rule {
         //   既知の語だけで評価してよい。allow は未知の語が残るため常に不一致。
         self.conds.iter().all(|c| {
             if k.pids_undetermined.is_some() && c.refs_pids() {
-                return self.kind != Kind::Allow && c.is_positive_evidence() && c.matches(k);
+                return self.kind != Kind::Allow && c.is_positive_evidence() && c.matches(&view);
             }
-            c.matches(k)
+            c.matches(&view)
         })
     }
 
@@ -331,7 +400,7 @@ impl RuleSet {
         let mut rules = Vec::new();
         let mut warnings = Vec::new();
         for (i, v) in arr.iter().enumerate() {
-            match parse_rule(i, v) {
+            match parse_rule(family, i, v) {
                 Ok(r) => {
                     if rules.iter().any(|o: &Rule| o.id == r.id) {
                         warnings.push(format!("duplicate rule id `{}`", r.id));
@@ -356,8 +425,50 @@ impl RuleSet {
     /// パースできなければならない ([`RuleSet::load_error`] が `None` かつ
     /// [`RuleSet::warnings`] が空)。
     pub fn bundled() -> &'static RuleSet {
-        static BUNDLED: OnceLock<RuleSet> = OnceLock::new();
-        BUNDLED.get_or_init(|| RuleSet::from_toml(Family::Kill, BUNDLED_KILL))
+        RuleSet::bundled_for(Family::Kill)
+    }
+
+    /// family ごとの同梱ルール集合 ([`RuleSet::bundled`] の family 指定版)。
+    pub fn bundled_for(family: Family) -> &'static RuleSet {
+        static KILL: OnceLock<RuleSet> = OnceLock::new();
+        static TEE: OnceLock<RuleSet> = OnceLock::new();
+        match family {
+            Family::Kill => KILL.get_or_init(|| RuleSet::from_toml(Family::Kill, BUNDLED_KILL)),
+            Family::Tee => TEE.get_or_init(|| RuleSet::from_toml(Family::Tee, BUNDLED_TEE)),
+        }
+    }
+
+    /// 1 つの `tee` 呼び出しの facts を評価する (評価順・fail-closed は
+    /// [`RuleSet::evaluate_with_rule_id`] と同じ)。tee 以外の family の集合では `NotCovered`。
+    /// facts は呼び出し点が確定させたもの (tee では ラッパー展開後のセグメントごと)。
+    pub fn evaluate_tee(&self, facts: &TeeFacts) -> (Outcome, Option<String>) {
+        if let Some(why) = &self.load_error {
+            return (
+                Outcome::Covered(Decision::Deny(format!(
+                    "blastguard rules failed to load (all denied): {why}"
+                ))),
+                None,
+            );
+        }
+        if self.family != Family::Tee {
+            return (Outcome::NotCovered, None);
+        }
+        const ORDER: [Kind; 3] = [Kind::Deny, Kind::Ask, Kind::Allow];
+        for kind in ORDER {
+            if let Some(r) = self
+                .rules
+                .iter()
+                .find(|r| r.kind == kind && r.matches_tee(facts))
+            {
+                return (Outcome::Covered(r.decision()), Some(r.id.clone()));
+            }
+        }
+        (
+            Outcome::Covered(Decision::Ask(
+                "tee matched no declarative rule; blastguard refuses to guess".to_string(),
+            )),
+            None,
+        )
     }
 
     /// 読込失敗の理由 (失敗箇所を含む)。正常なら `None` (spec §7)。
@@ -404,6 +515,9 @@ impl RuleSet {
                 ))),
                 None,
             );
+        }
+        if self.family != Family::Kill {
+            return (Outcome::NotCovered, None);
         }
         // 評価順 deny -> ask -> allow、同順位は記述順で最初の一致。
         const ORDER: [Kind; 3] = [Kind::Deny, Kind::Ask, Kind::Allow];

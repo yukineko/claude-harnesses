@@ -357,7 +357,7 @@ analyse — it cannot tell what this would do, so it refuses to guess"
             }
         }
         // CA-blastguard-009 (`tee FILE` truncates like `>`): see `tee.rs`.
-        "tee" => tee::analyze_tee(rest, ctx),
+        "tee" => tee::tee_decision(rest, ctx),
         // CA-blastguard-006: a bare top-level command-interpreter invocation
         // (`python3 -c "…"`, no `find` wrapper) can run an arbitrary
         // destructive command, just like the same payload wrapped in

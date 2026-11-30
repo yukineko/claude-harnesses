@@ -129,6 +129,21 @@ fn f3_kill_all_reason_carries_system_harm_mark() {
     );
 }
 
+/// `{` is a reserved word only at command position. In argument position `{ ` is just a
+/// word, so it must not split the command and hide the literal pid -1 after it.
+#[test]
+fn brace_in_argument_position_does_not_hide_pid_minus_one() {
+    check(
+        &[
+            "kill -9 { -1 }",
+            "kill -9 { -1",
+            "kill { -9 -1",
+            "kill -s KILL 123 { -1 }",
+        ],
+        "deny",
+    );
+}
+
 /// Brace group is a reserved word, not a glob: `{ kill ...; }` is judged like `kill ...`.
 #[test]
 fn brace_group_kill_is_judged_not_undetermined() {

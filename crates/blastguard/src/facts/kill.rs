@@ -389,6 +389,21 @@ impl Splitter {
         });
     }
 
+    /// 次の語がコマンド位置か。セグメントの先頭 (`;` `&&` `||` `|` `(` `{` 等の直後は
+    /// `end_segment` で空になる)、または予約語 (`then` `do` `else` ...) の直後。
+    fn at_command_position(&self) -> bool {
+        match self.words.last() {
+            None => true,
+            Some(w) => {
+                !w.expanded
+                    && matches!(
+                        w.text.as_str(),
+                        "then" | "do" | "else" | "elif" | "if" | "while" | "until" | "!" | "time"
+                    )
+            }
+        }
+    }
+
     fn end_segment(&mut self) {
         self.finish_word();
         let words = std::mem::take(&mut self.words);
@@ -507,9 +522,14 @@ fn split(command: &str) -> Result<Vec<Vec<Word>>, String> {
             '&' | '|' if after_redirect => {}
             '&' if chars.peek() == Some(&'>') => {}
             '&' | '|' => sp.end_segment(),
-            // A lone `{` at a word start followed by whitespace is the brace-group
-            // reserved word (`{ cmd; }`, `f() { cmd; }`), not a glob: it separates.
-            '{' if !sp.in_word && chars.peek().is_some_and(|n| n.is_whitespace()) => {
+            // A lone `{` followed by whitespace is the brace-group reserved word
+            // (`{ cmd; }`, `f() { cmd; }`), not a glob: it separates. Only at command
+            // position: in argument position (`kill -9 { -1 }`) it is an ordinary word
+            // and must not split the command.
+            '{' if !sp.in_word
+                && sp.at_command_position()
+                && chars.peek().is_some_and(|n| n.is_whitespace()) =>
+            {
                 sp.end_segment();
             }
             '*' | '?' | '[' | '{' | '~' => {

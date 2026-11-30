@@ -61,7 +61,7 @@
 use blastguard::model::Decision;
 use blastguard::rule_id::INTERNAL_ERROR_REASON;
 use blastguard::scope::SafeRoots;
-use blastguard::{approve, detect, hookio, interactive, rule_id};
+use blastguard::{approve, hookio, interactive, rule_id};
 use harness_core::blocklog;
 use harness_core::hook::{self, HookInput};
 use harness_core::relay;
@@ -373,7 +373,10 @@ fn run() {
     // an undetermined read, leave every verdict unchanged.
     let driver = flow_driver_session(&input);
 
-    let decision = analyse(&input, driver);
+    let (decision, shadow_diff) = analyse_with_diff(&input, driver);
+    if let Some(d) = &shadow_diff {
+        record_shadow_diff(d);
+    }
     let decision = consult_memory(&input, decision);
 
     // Ask learning (docs/specs/blastguard-ask-learning.md): the detector's
@@ -1117,6 +1120,14 @@ fn repeat_fingerprint(input: &HookInput, reason: &str) -> String {
 /// could leave inconsistent — the per-command analysis budget is re-seeded at
 /// entry to `detect`, not carried between calls.
 fn analyse(input: &HookInput, driver: bool) -> Decision {
+    analyse_with_diff(input, driver).0
+}
+
+/// [`analyse`] plus the shadow diff (legacy vs declarative engine), if any.
+fn analyse_with_diff(
+    input: &HookInput,
+    driver: bool,
+) -> (Decision, Option<blastguard::shadow::ShadowDiff>) {
     let tool = input.tool_name.clone();
     let tool_input = input.tool_input.clone();
     // Built OUTSIDE the barrier deliberately: it touches the filesystem
@@ -1141,11 +1152,33 @@ fn analyse(input: &HookInput, driver: bool) -> Decision {
     } else {
         scope
     };
-    let result =
-        std::panic::catch_unwind(move || detect::detect_scoped(&tool, tool_input.as_ref(), &scope));
+    let result = std::panic::catch_unwind(move || {
+        blastguard::shadow::detect_scoped_with_diff(&tool, tool_input.as_ref(), &scope)
+    });
     match result {
-        Ok(decision) => decision,
-        Err(_) => Decision::deny(INTERNAL_ERROR_REASON),
+        Ok(pair) => pair,
+        Err(_) => (Decision::deny(INTERNAL_ERROR_REASON), None),
+    }
+}
+
+/// Append a shadow diff to `~/.blastguard/shadow/diffs.jsonl` (no env override).
+/// A failure — including an unreadable HOME — is shown on stderr and never
+/// changes the verdict.
+fn record_shadow_diff(diff: &blastguard::shadow::ShadowDiff) {
+    let ts = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs().to_string())
+        .unwrap_or_else(|_| "unknown".to_string());
+    let line = diff.to_jsonl_line(&ts);
+    let res = match std::env::var("HOME") {
+        Ok(h) if !h.trim().is_empty() => blastguard::shadow::append_diff_line(
+            &std::path::Path::new(&h).join(".blastguard/shadow"),
+            &line,
+        ),
+        _ => Err("HOME is not set; cannot locate ~/.blastguard/shadow".to_string()),
+    };
+    if let Err(e) = res {
+        eprintln!("{}", blastguard::shadow::write_failure_message(&e));
     }
 }
 

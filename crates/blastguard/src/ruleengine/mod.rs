@@ -361,24 +361,38 @@ impl RuleSet {
     ///   `Covered(Decision::Ask(..))` (§6)。
     /// - 対応するファミリーのルールを持たない集合では `NotCovered` (§6)。
     pub fn evaluate(&self, facts: &Facts) -> Outcome {
+        self.evaluate_with_rule_id(facts).0
+    }
+
+    /// [`RuleSet::evaluate`] と同じ判定に、判定を決めたルールの id を添えて返す。
+    ///
+    /// id は「ルールに一致して決まった」ときだけ `Some`。読込失敗・どのルールにも
+    /// 一致しなかった Ask・`NotCovered`・条件なし deny 以外の `Undetermined` は `None`。
+    pub fn evaluate_with_rule_id(&self, facts: &Facts) -> (Outcome, Option<String>) {
         if let Some(why) = &self.load_error {
-            return Outcome::Covered(Decision::Deny(format!(
-                "blastguard rules failed to load (all denied): {why}"
-            )));
+            return (
+                Outcome::Covered(Decision::Deny(format!(
+                    "blastguard rules failed to load (all denied): {why}"
+                ))),
+                None,
+            );
         }
         // 評価順 deny -> ask -> allow、同順位は記述順で最初の一致。
         const ORDER: [Kind; 3] = [Kind::Deny, Kind::Ask, Kind::Allow];
         match &facts.kill {
-            Determination::Known(None) => Outcome::NotCovered,
+            Determination::Known(None) => (Outcome::NotCovered, None),
             Determination::Known(Some(k)) => {
                 for kind in ORDER {
                     if let Some(r) = self.rules.iter().find(|r| r.kind == kind && r.matches(k)) {
-                        return Outcome::Covered(r.decision());
+                        return (Outcome::Covered(r.decision()), Some(r.id.clone()));
                     }
                 }
-                Outcome::Covered(Decision::Ask(
-                    "no declarative rule matched this kill; confirm with the user".to_string(),
-                ))
+                (
+                    Outcome::Covered(Decision::Ask(
+                        "no declarative rule matched this kill; confirm with the user".to_string(),
+                    )),
+                    None,
+                )
             }
             Determination::Undetermined(why) => {
                 // facts が不明なので、facts に依存する条件は確定できない。
@@ -388,9 +402,12 @@ impl RuleSet {
                     .iter()
                     .find(|r| r.kind == Kind::Deny && r.conds.is_empty())
                 {
-                    return Outcome::Covered(Decision::Deny(r.reason.clone()));
+                    return (
+                        Outcome::Covered(Decision::Deny(r.reason.clone())),
+                        Some(r.id.clone()),
+                    );
                 }
-                Outcome::Undetermined(why.as_str().to_string())
+                (Outcome::Undetermined(why.as_str().to_string()), None)
             }
         }
     }

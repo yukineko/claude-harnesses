@@ -232,6 +232,14 @@ use redirect::{
 /// keeps using. See [`crate::scope`] for why the relaxation cannot leak into
 /// unattended execution.
 pub fn detect_scoped(tool_name: &str, tool_input: Option<&Value>, scope: &SafeRoots) -> Decision {
+    crate::shadow::detect_scoped_with_diff(tool_name, tool_input, scope).0
+}
+
+pub(crate) fn detect_scoped_legacy(
+    tool_name: &str,
+    tool_input: Option<&Value>,
+    scope: &SafeRoots,
+) -> Decision {
     match tool_name {
         "Bash" => {
             let cmd = tool_input

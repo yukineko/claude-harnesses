@@ -202,9 +202,17 @@ fn is_numeric_special_param(text: &str) -> bool {
 /// 1 語のまま渡る展開 (`"$pid"`: 単語分割されず `-s 9` に割れない) は数えない。
 fn signal_may_be_reread(signal: &Option<String>, operands: &[Word]) -> bool {
     signal.is_some()
-        && operands
-            .iter()
-            .any(|w| w.expanded && !w.quoted_only && !is_numeric_special_param(&w.text))
+        && operands.iter().enumerate().any(|(j, w)| {
+            if !w.expanded || is_numeric_special_param(&w.text) {
+                return false;
+            }
+            // 引用符付きの展開は 1 語のまま渡るので、それだけなら読み直しにならない。
+            // ただし (a) 複数語に展開しうるもの (`"$@"` `"${a[@]}"` `"${a[*]}"`)、
+            // (b) 後ろに語が続くもの (`"$a" 9`: `-s` とその引数になりうる) は別。
+            let multiword = w.text.contains(['@', '*']);
+            let followed = j + 1 < operands.len();
+            !w.quoted_only || multiword || followed
+        })
 }
 
 fn parse_kill_args(args: &[Word]) -> Determination<Option<KillFacts>> {
@@ -392,16 +400,16 @@ impl Splitter {
     /// 次の語がコマンド位置か。セグメントの先頭 (`;` `&&` `||` `|` `(` `{` 等の直後は
     /// `end_segment` で空になる)、または予約語 (`then` `do` `else` ...) の直後。
     fn at_command_position(&self) -> bool {
-        match self.words.last() {
-            None => true,
-            Some(w) => {
-                !w.expanded
-                    && matches!(
+        // 先行する語がすべて、コマンド位置に置かれた予約語 (または代入) のときだけ。
+        // `kill -9 then { -1 }` の `then` は引数なので、その後の `{` はコマンド位置ではない。
+        self.words.iter().all(|w| {
+            !w.expanded
+                && (is_assignment(&w.text)
+                    || matches!(
                         w.text.as_str(),
                         "then" | "do" | "else" | "elif" | "if" | "while" | "until" | "!" | "time"
-                    )
-            }
-        }
+                    ))
+        })
     }
 
     fn end_segment(&mut self) {

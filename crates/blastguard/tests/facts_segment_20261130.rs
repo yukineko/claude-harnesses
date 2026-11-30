@@ -85,10 +85,10 @@
 //! 9. 代入だけのセグメント (`FOO=1;`) の扱い、`./`・`../` で始まる相対 cd 先の正確な
 //!    文字列表現は固定しない。
 //! 10. CDPATH が適用されうる相対 cd (`./`・`../`・`/` で始まらない cd 先。例 `cd sub`) の
-//!    後の cwd は Undetermined。継承した CDPATH で行き先が変わり、env fact は継承環境を
-//!    含まないので CDPATH が無いことは確定していない。直前に絶対 cd があっても同じ
-//!    (`cd /x && cd sub` も CDPATH を引く)。ユーザー裁定 (2026-11-30、逐語
-//!    「Undetermined にする (推奨)」) により、旧来の「相対 cd は Known(Dir(_))」を改めた。
+//!     後の cwd は Undetermined。継承した CDPATH で行き先が変わり、env fact は継承環境を
+//!     含まないので CDPATH が無いことは確定していない。直前に絶対 cd があっても同じ
+//!     (`cd /x && cd sub` も CDPATH を引く)。ユーザー裁定 (2026-11-30、逐語
+//!     「Undetermined にする (推奨)」) により、旧来の「相対 cd は Known(Dir(_))」を改めた。
 
 use blastguard::facts::kill::{self, KillFacts};
 use blastguard::facts::segment::{extract, Cwd, SegmentFacts};

@@ -83,6 +83,30 @@ pub fn compose_detect(
     todo!("shadow-compose: not implemented yet")
 }
 
+/// 差分 1 行を `dir` 配下の `diffs.jsonl` に追記し、書いたファイルのパスを返す。
+///
+/// 期待される振る舞い:
+/// - `dir` が無ければ作成する。`diffs.jsonl` は追記 (既存行を消さない)。`line` は 1 行 JSON
+///   (末尾改行なし) の前提で、1 行 + `\n` を書く。
+/// - 失敗 (ディレクトリ作成・open・write のいずれか) は `Err(理由文字列)` で返す。
+///   握りつぶさない・成功に見せない。
+/// - `main.rs` は `~/.blastguard/shadow` を `dir` に渡すだけ。env による上書きは作らない。
+/// - 失敗しても最終判定は変えない (緩めない)。呼び出し側は [`write_failure_message`] の文言を
+///   stderr / systemMessage に出して可視化する。
+pub fn append_diff_line(dir: &std::path::Path, line: &str) -> Result<std::path::PathBuf, String> {
+    let _ = (dir, line);
+    todo!("shadow-compose: not implemented yet")
+}
+
+/// 書き込み失敗時に stderr / systemMessage へ出す文言を作る純関数。
+///
+/// `err` ([`append_diff_line`] の `Err` の理由) を含め、(1) shadow 差分ログの書き込みに
+/// 失敗したこと、(2) 最終判定は変わっていないこと、が読み取れる文言にする。空文字列を返さない。
+pub fn write_failure_message(err: &str) -> String {
+    let _ = err;
+    todo!("shadow-compose: not implemented yet")
+}
+
 impl ShadowDiff {
     /// jsonl の 1 行 (末尾改行なし、1 行 1 JSON) に直列化する純関数。
     ///

@@ -40,6 +40,7 @@ pub mod askrules;
 pub mod deletion;
 pub mod detect;
 pub mod exclude;
+pub mod facts;
 pub mod flow_driver;
 pub mod hookio;
 pub mod interactive;

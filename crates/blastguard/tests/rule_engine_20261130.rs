@@ -14,6 +14,8 @@ fn kill_facts(pids: &[&str]) -> Facts {
             signal: None,
             list_mode: false,
             pids: pids.iter().map(|s| s.to_string()).collect(),
+            pids_undetermined: None,
+            signal_undetermined: None,
         })),
     }
 }
@@ -209,11 +211,19 @@ fn p4_no_rule_matches_inside_migrated_family_is_ask() {
 
 #[test]
 fn p4_bundled_unmatched_kill_is_ask_not_allow() {
+    // Re-anchored 2026-12-01: `kill 123` now matches bundled `kill-ordinary` (Allow).
+    // A runtime pid under a real signal matches no bundled rule -> Ask, not Allow.
     let o = evaluate(&Facts {
-        kill: extract("kill 123"),
+        kill: extract("kill -9 $pid"),
     });
     assert!(!is_allow(&o), "{o:?}");
     assert!(is_ask(&o), "bundled でも未一致の kill は Ask: {o:?}");
+    // And the ordinary form is an explicit rule match.
+    let (o, id) = RuleSet::bundled().evaluate_with_rule_id(&Facts {
+        kill: extract("kill 123"),
+    });
+    assert!(is_allow(&o), "{o:?}");
+    assert_eq!(id.as_deref(), Some("kill-ordinary"));
 }
 
 #[test]

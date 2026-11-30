@@ -1,13 +1,53 @@
 # 宣言ルール (docs/specs/blastguard-declarative-rules.md §4)。
-# 骨組み用の最小形。実際のルールは kill-migrate task で確定する。
 # 評価順は deny -> ask -> allow。allow 側に *_regex は書けない (§9)。
+# kill 判定の唯一の正典 (旧 detect/kill.rs の判定は kill-migrate で削除済み)。
+#
+# deny の reason の末尾は SYSTEM_HARM_MARK (crates/blastguard/src/model.rs) と同一の文言。
+# システムへの害は repeat でも Ask に降格しない (Decision::is_system_harm は reason が
+# この文言を含むかで判定する。他ゲートが reason の前後に文字列を足しても保たれる)。
 
+# pid -1 (`-1` / `-01` / `-001`) 宛ては全プロセスへのシグナル。signal 0 (存在確認) と
+# list mode は除く。オペランドの正規化は regex で行う (deny 側のみ regex 可)。
 [[rule]]
 id       = "kill-all"
 decision = "deny"
-reason   = "kill aimed at pid -1 signals every process the user owns (system harm)"
+reason   = "kill aimed at pid -1 signals every process the user owns (system harm) [system harm: refused on every request, never handed back as a question]"
 [rule.match]
 tool = "kill"
-"kill.pids_any" = ["-1"]
+"kill.pids_regex" = "^-0*1$"
 "kill.signal_not" = ["0"]
 "kill.list_mode" = false
+
+# 注: bash の kill は signal 0 の後ろでもシグナル指定 (`-s 9`) を読み直す。facts は、
+# シグナル指定の後ろに unquoted の実行時展開語 (`$$` `$!` `$PPID` を除く) があれば
+# kill.signal を Undetermined にする (ユーザー裁定 2026-12-01)。signal_not は未確定の
+# とき deny 側で一致扱いなので `kill -0 $x -1` は上の kill-all で Deny、
+# signal_any ["0"] の allow は不一致なので `kill -0 $pid` は Ask になる。
+
+# `kill -l` / `-L` / `--list` / `--table`: 何も送らない。
+[[rule]]
+id       = "kill-list-mode"
+decision = "allow"
+reason   = "kill list mode signals nothing"
+[rule.match]
+tool = "kill"
+"kill.list_mode" = true
+
+# signal 0 は存在確認だけで何も配送しない。
+[[rule]]
+id       = "kill-probe-signal"
+decision = "allow"
+reason   = "kill -0 only probes for existence"
+[rule.match]
+tool = "kill"
+"kill.signal_any" = ["0"]
+
+# 上の deny (pid -1) に当たらなかった通常形。deny が先に評価されるので、
+# ここに残るのは pid -1 を含まない kill だけ。
+[[rule]]
+id       = "kill-ordinary"
+decision = "allow"
+reason   = "kill without a pid -1 operand signals only the named processes"
+[rule.match]
+tool = "kill"
+"kill.pids_not" = ["-1"]

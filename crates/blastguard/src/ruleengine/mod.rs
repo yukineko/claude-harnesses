@@ -51,13 +51,13 @@ pub enum Family {
     Kill,
 }
 
-/// 移行済みファミリー (ユーザー裁定 2026-11-30: kill-migrate までは kill を未移行として扱う)。
+/// 移行済みファミリー。kill は kill-migrate (2026-12-01) で移行済み:
+/// kill の判定は `rules/kill.toml` が持つ。
 ///
-/// 現在は空。`crate::shadow` の合成側が、同梱ルールセットの評価結果をこの定数でゲートし、
+/// `crate::shadow` の合成側が、同梱ルールセットの評価結果をこの定数でゲートし、
 /// ここに無いファミリーは `Outcome::NotCovered` として扱う。`RuleSet::bundled().evaluate`
 /// 自体の挙動は変えない (p4 / p6 テストは `RuleSet::evaluate` を直接呼ぶ)。
-/// kill-migrate がここに `Family::Kill` を加える。
-pub const MIGRATED_FAMILIES: &[Family] = &[];
+pub const MIGRATED_FAMILIES: &[Family] = &[Family::Kill];
 
 /// engine への入力 (spec §4 facts 語彙)。facts lib の抽出結果をそのまま包む。
 ///
@@ -154,7 +154,7 @@ fn parse_cond(key: &str, v: &toml::Value) -> Result<Cond, String> {
     let bad = || format!("match key `{key}`: value has the wrong type");
     match suffix {
         "any" | "not" => {
-            if field == Field::ListMode || field == Field::Tool {
+            if matches!(field, Field::ListMode | Field::Tool) {
                 return Err(format!("unknown match key `{key}`"));
             }
             let l = str_list(v).ok_or_else(bad)?;
@@ -165,7 +165,7 @@ fn parse_cond(key: &str, v: &toml::Value) -> Result<Cond, String> {
             })
         }
         "regex" => {
-            if field == Field::ListMode || field == Field::Tool {
+            if matches!(field, Field::ListMode | Field::Tool) {
                 return Err(format!("unknown match key `{key}`"));
             }
             let s = v.as_str().ok_or_else(bad)?;
@@ -230,6 +230,20 @@ fn contains(list: &[String], x: &str) -> bool {
 }
 
 impl Cond {
+    /// この条件が参照する fact。`list_mode` (真偽) は常に確定している。
+    fn field(&self) -> Option<Field> {
+        match self {
+            Cond::EqList(_) => Some(Field::Pids),
+            Cond::EqBool(_) => None,
+            Cond::EqStr(f, _) | Cond::Any(f, _) | Cond::Not(f, _) | Cond::Re(f, _) => Some(*f),
+        }
+    }
+
+    /// 既知の語に該当があれば真になる (未知の語が増えても偽にならない) 条件か。
+    fn is_positive_evidence(&self) -> bool {
+        matches!(self, Cond::Any(..) | Cond::Re(..))
+    }
+
     fn matches(&self, k: &KillFacts) -> bool {
         // スカラ fact を「0 or 1 個の列」として扱う。
         let scalar = |f: Field| -> Vec<&str> {
@@ -261,7 +275,27 @@ impl Cond {
 
 impl Rule {
     fn matches(&self, k: &KillFacts) -> bool {
-        self.conds.iter().all(|c| c.matches(k))
+        // 参照するキーが Undetermined (`pids_undetermined` / `signal_undetermined`) の
+        // とき、その条件は値で確定できない。それ以外の条件は通常どおり評価する。
+        // - allow: 不一致 (未知の値が残るので許可できない)。
+        // - deny / ask: `_any` / `_regex` は「既知の語に該当がある」という積極的証拠
+        //   なので既知の語だけで評価する。それ以外 (`_not`・完全一致) は未知の値が
+        //   一致しうるので一致扱いにする (制限側。spec §7: deny が確定的に一致する
+        //   ほかの条件が満たされれば、未知のキーがあっても Deny が勝つ)。
+        self.conds.iter().all(|c| {
+            let unknown = match c.field() {
+                Some(Field::Pids) => k.pids_undetermined.is_some(),
+                Some(Field::Signal) => k.signal_undetermined.is_some(),
+                _ => false,
+            };
+            if !unknown {
+                return c.matches(k);
+            }
+            match self.kind {
+                Kind::Allow => false,
+                Kind::Deny | Kind::Ask => !c.is_positive_evidence() || c.matches(k),
+            }
+        })
     }
 
     fn decision(&self) -> Decision {

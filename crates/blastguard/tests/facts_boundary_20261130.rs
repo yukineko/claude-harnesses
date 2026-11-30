@@ -1,3 +1,4 @@
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 //! facts lib の境界と kill facts の RED テスト (task facts-lib,
 //! docs/specs/blastguard-declarative-rules.md §4 / §10)。
 //!

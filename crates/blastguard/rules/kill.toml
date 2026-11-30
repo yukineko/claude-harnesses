@@ -1,13 +1,43 @@
 # 宣言ルール (docs/specs/blastguard-declarative-rules.md §4)。
-# 骨組み用の最小形。実際のルールは kill-migrate task で確定する。
 # 評価順は deny -> ask -> allow。allow 側に *_regex は書けない (§9)。
+# kill 判定の唯一の正典 (旧 detect/kill.rs の判定は kill-migrate で削除済み)。
 
+# pid -1 (`-1` / `-01` / `-001`) 宛ては全プロセスへのシグナル。signal 0 (存在確認) と
+# list mode は除く。オペランドの正規化は regex で行う (deny 側のみ regex 可)。
 [[rule]]
 id       = "kill-all"
 decision = "deny"
 reason   = "kill aimed at pid -1 signals every process the user owns (system harm)"
 [rule.match]
 tool = "kill"
-"kill.pids_any" = ["-1"]
+"kill.pids_regex" = "^-0*1$"
 "kill.signal_not" = ["0"]
 "kill.list_mode" = false
+
+# `kill -l` / `-L` / `--list` / `--table`: 何も送らない。
+[[rule]]
+id       = "kill-list-mode"
+decision = "allow"
+reason   = "kill list mode signals nothing"
+[rule.match]
+tool = "kill"
+"kill.list_mode" = true
+
+# signal 0 は存在確認だけで何も配送しない。
+[[rule]]
+id       = "kill-probe-signal"
+decision = "allow"
+reason   = "kill -0 only probes for existence"
+[rule.match]
+tool = "kill"
+"kill.signal_any" = ["0"]
+
+# 上の deny (pid -1) に当たらなかった通常形。deny が先に評価されるので、
+# ここに残るのは pid -1 を含まない kill だけ。
+[[rule]]
+id       = "kill-ordinary"
+decision = "allow"
+reason   = "kill without a pid -1 operand signals only the named processes"
+[rule.match]
+tool = "kill"
+"kill.pids_not" = ["-1"]

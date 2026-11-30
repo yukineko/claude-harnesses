@@ -370,13 +370,9 @@ analyse — it cannot tell what this would do, so it refuses to guess"
                 Decision::deny("mkfs formats a filesystem, destroying all data")
             } else if let Some(reason) = irreversible_device_verb(other, rest) {
                 Decision::deny(reason)
-            } else if let Some(reason) = (other == "kill")
-                .then(|| kill::kill_all_processes(rest))
-                .flatten()
-            {
-                // e93d3701: `kill … -1` signals every process; see `kill.rs`.
-                Decision::deny(reason)
             } else {
+                // kill の判定 (e93d3701: pid -1) は `rules/kill.toml` が持つ
+                // (kill-migrate)。ここは kill の判定を持たない。
                 // Round 2: was `Allow`; see `unknown_verb_protected_ask`.
                 // `tokens[..idx]` = env prefix (`ACK_PAGER=sh ack`, ba09708a).
                 unknown_verb_protected_ask_after(other, &tokens[..idx], rest)

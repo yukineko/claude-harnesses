@@ -7,7 +7,10 @@
 //!
 //! ここは事実を返すだけで、遮断・確認などの判定は持たない。
 //! 抽出できない形は空や既定値に潰さず [`Determination::Undetermined`] にする:
-//! 実行時展開 (`$x`・glob・波括弧・チルダ)、引用符内の command substitution、
+//! オプション位置の実行時展開、またはシグナルが未確定のときの PID オペランドの
+//! 実行時展開 (シグナルが静的に確定していれば、シグナルは Known のまま
+//! `KillFacts::pids_undetermined` に理由を持つ。ユーザー裁定 2026-12-01)
+//! (展開: `$x`・glob・波括弧・チルダ)、引用符内の command substitution、
 //! 未閉じの引用符、kill が複数ある、kill が先頭以外に現れる (ラッパー経由の可能性)、
 //! `-s` などの引数欠落。
 //!
@@ -26,6 +29,11 @@ pub struct KillFacts {
     pub list_mode: bool,
     /// PID オペランド (引用符・リダイレクト除去後の語、出現順)。
     pub pids: Vec<String>,
+    /// PID オペランドに実行時展開 (`$pid`・glob 等) があり、`pids` が不完全なとき
+    /// その理由。展開された語は `pids` に入れない。`Some` のとき `pids` は
+    /// 「少なくともこれらは含む」であって完全な列ではない。シグナルが静的に
+    /// 確定している場合にだけ設定される (未確定なら全体が Undetermined)。
+    pub pids_undetermined: Option<String>,
 }
 
 /// コマンドから kill の事実を抽出する。
@@ -89,11 +97,6 @@ struct Word {
 }
 
 fn parse_kill_args(args: &[Word]) -> Determination<Option<KillFacts>> {
-    if args.iter().any(|w| w.expanded) {
-        return Determination::undetermined(
-            "kill の引数に実行時展開 ($・glob・波括弧・チルダ) がある",
-        );
-    }
     let words: Vec<&str> = args.iter().map(|w| w.text.as_str()).collect();
     let mut signal: Option<String> = None;
     let mut list_mode = false;
@@ -150,16 +153,28 @@ fn parse_kill_args(args: &[Word]) -> Determination<Option<KillFacts>> {
             }
         }
     }
-    let pids = words
-        .get(i..)
-        .unwrap_or(&[])
+    const EXPANDED: &str = "kill の引数に実行時展開 ($・glob・波括弧・チルダ) がある";
+    // オプション位置 (シグナル・list mode を決める語) の展開は事実を確定できない。
+    if args.get(..i).unwrap_or(&[]).iter().any(|w| w.expanded) {
+        return Determination::undetermined(EXPANDED);
+    }
+    let operands = args.get(i..).unwrap_or(&[]);
+    let pids_expanded = operands.iter().any(|w| w.expanded);
+    // シグナルが静的に確定していないとき、展開された語がシグナルや
+    // オプションを含みうるので全体を Undetermined にする。
+    if pids_expanded && signal.is_none() {
+        return Determination::undetermined(EXPANDED);
+    }
+    let pids = operands
         .iter()
-        .map(|s| (*s).to_string())
+        .filter(|w| !w.expanded)
+        .map(|w| w.text.clone())
         .collect();
     Determination::Known(Some(KillFacts {
         signal,
         list_mode,
         pids,
+        pids_undetermined: pids_expanded.then(|| EXPANDED.to_string()),
     }))
 }
 

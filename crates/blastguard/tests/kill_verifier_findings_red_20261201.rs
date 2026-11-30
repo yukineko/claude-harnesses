@@ -144,6 +144,56 @@ fn brace_in_argument_position_does_not_hide_pid_minus_one() {
     );
 }
 
+/// N1: a reserved word only opens command position if it is itself at command position.
+/// After `kill -9 then`, `{` is still an argument and must not hide the pid.
+#[test]
+fn n1_brace_after_reserved_word_in_argument_position_is_deny() {
+    check(
+        &[
+            "kill -9 then { -1 }",
+            "kill -9 do { -1 }",
+            "kill -9 ! { -1 }",
+            "kill -9 time { -1 }",
+            "kill -9 if { -1 }",
+            "kill then { -1 }",
+        ],
+        "deny",
+    );
+}
+
+/// N1 control: a brace group after a reserved word at command position still splits.
+#[test]
+fn n1_control_brace_group_after_reserved_word_at_command_position() {
+    check(&["if true; then { kill -9 -1; }; fi"], "deny");
+    check(&["if true; then { kill 1234; }; fi"], "allow");
+}
+
+/// N2: a double-quoted expansion that can become several words (`"$@"`, `"${a[@]}"`)
+/// is not "one quoted word": it may carry `-s 9`, so the signal is undetermined (Ask).
+#[test]
+fn n2_multiword_quoted_expansion_after_signal_zero_is_ask() {
+    check(
+        &[
+            "kill -0 \"$@\"",
+            "kill -0 \"${a[@]}\"",
+            "kill -0 \"${a[*]}\"",
+        ],
+        "ask",
+    );
+}
+
+/// N3: a quoted runtime word that is followed by another word can still be `-s`
+/// (with the next word as its argument), so the signal is undetermined.
+#[test]
+fn n3_quoted_runtime_word_followed_by_words() {
+    check(&["kill -0 \"$a\" 9 -1", "kill -0 \"$a\" \"$b\" -1"], "deny");
+    check(
+        &["kill -0 \"$a\" \"$b\" \"$c\"", "kill -0 \"$a\" \"$b\""],
+        "ask",
+    );
+    check(&["kill -0 \"$pid\"", "kill -0 $$"], "allow");
+}
+
 /// Brace group is a reserved word, not a glob: `{ kill ...; }` is judged like `kill ...`.
 #[test]
 fn brace_group_kill_is_judged_not_undetermined() {

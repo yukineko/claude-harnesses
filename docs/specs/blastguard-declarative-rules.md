@@ -1,0 +1,122 @@
+# blastguard 宣言ルール全面移行 spec
+
+状態: **契約(未実装)**。本書は後続 task(facts-lib / rule-engine / shadow-compose / kill-red-tests / kill-migrate / integrate-docs-version)の契約であり、本書時点で `src/facts/`・`src/ruleengine/`・`rules/kill.toml`・shadow 差分ログはいずれも**存在しない**(実装済みなのは既存の `src/askrules/` とその `rules/ask-rules.toml` のみ)。以降「定める」と書く箇所はすべて未実装の契約である。
+
+## 1. ユーザー裁定(逐語)
+
+第1ラウンド(2026-11-30, AskUserQuestion 回答):
+- 範囲=「判定は全部ルール、解析はlib (推奨)」
+- 既存テスト=「Deny/Allowは維持、Askは増えてよい (推奨)」
+- 移行方式=「段階移行・shadow比較 (推奨)」
+
+第2ラウンド(2026-11-30):
+- run範囲=「spec〜kill移行まで実施 (推奨)」
+- 未移行扱い=「NotCovered→旧判定 (推奨)」(未移行ファミリーは engine が NotCovered を返して旧判定を採用し、全移行後の最終切替で NotCovered→Ask にする)
+- ルール読込=「同梱のみ・失敗はDeny (推奨)」(`include_str!` のみ。env override や外部ファイルは読まない。実行時パース失敗は全 Deny)
+- 差分ログ=「全文をローカルjsonlに (推奨)」(`~/.blastguard/shadow/diffs.jsonl` にコマンド全文・旧判定・新判定・rule id・最終判定を書く。書き込み失敗は判定を変えず systemMessage で可視化)
+
+## 2. 既定案・ユーザー未確認
+
+次の 4 点は spec 起草者の既定案であり、**ユーザー未確認**。覆りうる。
+1. permissive 側(allow)の regex 禁止を維持する(§9)。
+2. kill の option 文法(`-s SIG` / `-n NUM` / `-SIG` / `--` / list mode 等)は facts lib 側に置く。
+3. rule id はルールファイルの `id` を正典にする(§4。現状の `rule_id.rs` の reason 文字列マッチは移行完了まで残る)。
+4. Allow→Ask の増加は各 run の報告で列挙する。
+
+## 3. 2026-11-28 裁定の拡張(a)
+
+`blastguard-ask-learning.md`「Rule files and the judging module」節(2026-11-28 裁定。形状の EXTRACTION はコード、JUDGMENT は `src/askrules/` の 1 モジュールへ)は、現状 **Ask 学習(Ask を Allow に昇格する/しない)の判定だけ**を対象にしている。本 spec はこれを **detector の判定(Allow/Deny/Ask)全面**へ拡張する: 「判定は全部ルール、解析はlib」。すなわち
+- 解析(shell パース、cwd/env 追跡、option 文法、repo 分類、ハッシュ)= コード。**判定を持たない** facts lib(`src/facts/`)に集約する。
+- 判定 = 同梱 TOML ルール + 1 つの engine(`src/ruleengine/`)。detector は最終的に facts を作るだけになる。
+- 2026-11-28 節の既存の決定(askrules の構成、allow 側 regex 禁止、評価順)は撤回しない。拡張であって置換ではない。
+
+## 4. ルールスキーマ(b)(契約・未実装)
+
+ファイル: `crates/blastguard/rules/<family>.toml`(最初は `kill.toml`)。`[[rule]]` の配列。
+
+```toml
+[[rule]]
+id       = "kill-all"            # 必須。安定 id。rule_id.rs の既存 id と同一にする
+decision = "deny"                # 必須。allow | ask | deny のみ
+reason   = "kill aimed at pid -1 signals every process the user owns (system harm)"  # 必須
+[rule.match]                     # 全キー AND。省略キーは条件なし
+tool = "kill"                    # tool basename
+"kill.pids_any" = ["-1"]
+"kill.signal_not" = ["0"]
+"kill.list_mode" = false
+```
+
+(上は形を示す例であり、確定した最終 TOML ではない。具体キーは rule-engine / kill-migrate task が本節の語彙の範囲で確定する。)
+
+- `decision` は `allow` / `ask` / `deny` の 3 値のみ。他の値は未知値としてパース失敗(§7)。
+- `id`: `rule_id.rs` の安定 id と同じ語彙。kill の pid -1 は `kill-all`。**正典はルールファイルの id**(未確認の既定案)。deny の reason から id を逆引きする `rule_id.rs` は、全移行完了まで旧判定側の id 付与として残す。
+- `reason`: 人間向け文言。Deny/Ask の `permissionDecisionReason` になる。
+- `match` 条件キー: `<fact>` 完全一致、`<fact>_any`(いずれかを含む)、`<fact>_not`(含まない)、`<fact>_regex`(**deny/ask 側のみ**。§9)。未知キーは失敗(§7)。
+
+### facts 語彙(最低限。facts lib が抽出する)
+
+| fact | 内容 |
+|---|---|
+| `argv` | 正規化済み引数列(wrapper 剥離後) |
+| `tool` | 実行ファイルの basename |
+| `cwd` | 追跡済み作業ディレクトリ(不明なら「不明」として表現) |
+| `env` | 追跡済み環境変数(`VAR=val cmd` 等) |
+| `kill.signal` | 指定シグナル(`-9`/`-s KILL`/`-n 9` を正規化。未指定は既定) |
+| `kill.list_mode` | `-l`/`-L`/`--list`/`--table`(送信しない) |
+| `kill.pids` | PID オペランド列(`--` 後を含め option 文法で確定したもの) |
+
+各 fact は 3 状態(Absent / Undetermined / Known)で表現し、「抽出できなかった」を値と区別する(`harness_core::verdict::Determination<T>` の利用を想定。未確定)。
+
+## 5. 評価順(c)
+
+**deny → ask → allow**。ファイルをまたいで全ルールを対象に、まず一致する deny を探し、なければ ask、なければ allow。
+- 同順位の複数一致: deny は 1 つでも一致すれば Deny(ファイル記述順で最初に一致したルールの id/reason を採用)。ask も同様。allow は一致があれば Allow。
+- どの順位でも一致が無い(移行済みファミリー内)場合 → §7 の Ask。
+
+## 6. 移行期間の区別(e)
+
+- **未移行ファミリー(NotCovered)**: そのコマンドの family(例: `kill`)に対するルールファイルが engine に存在しない。engine は `NotCovered` を返し、旧判定(既存 detector)をそのまま採用する。
+- **移行済みファミリー内の不一致(Ask)**: family のルールファイルは存在するが、どのルールにも一致しない。これは `NotCovered` ではなく **Ask**(§7)。「未知＝許可」にならない。
+- 最終切替(全ファミリー移行後。本 run の範囲外): `NotCovered` を Ask に変える。それまで `NotCovered→旧判定` は移行用の一時規則であり、恒久的な許可経路ではない。
+- family の帰属判定自体が不能な場合は `NotCovered` ではなく Undetermined として §7 の側へ倒す。
+
+## 7. fail-closed(d)
+
+**「ルール無し＝Allow」は禁止**。Allow はルールの明示的な一致からのみ生じる。
+
+| 事象 | 帰結 |
+|---|---|
+| 同梱ルールの読込失敗 / パース失敗 | 全コマンド **Deny**(reason に失敗箇所を含む)。ルールは `include_str!` のみで、env override・外部ファイルは読まない |
+| 未知キー / 未知 decision 値 / 必須キー欠落 | パース失敗と同じ(全 Deny) |
+| facts 抽出不能(Undetermined) | **Ask**(deny ルールが確定的に一致する場合は Deny が優先) |
+| 移行済みファミリー内でルール不一致 | **Ask** |
+| コンパイル不能な regex | 一致扱い(§9) |
+| engine の panic | 判定不能として制限側(既存 Stop hook の panic barrier と同様、判定を持つコードは fail-closed) |
+
+Ask は人間不在の consumer では `Decision::hardened` により Deny へ畳まれる(`model.rs`)。
+
+## 8. shadow 合成(f)
+
+移行中、`detect()` / `detect_scoped()` は旧判定と新判定(engine)を両方計算し合成する。
+- **最終判定 = より制限的な側**。順序 Deny > Ask > Allow。同順位は旧判定を採用。engine が `NotCovered` のときは旧判定そのもの。
+- 既存テスト方針(裁定): Deny/Allow は維持し、Ask は増えてよい。Allow→Ask の増加は各 run の報告で列挙する。
+- 差分記録: 旧判定と新判定が異なるとき、`~/.blastguard/shadow/diffs.jsonl` に 1 行 1 JSON で追記する。フィールド: `ts`、`command`(全文)、`old`(旧判定)、`new`(新判定、または `not_covered`)、`rule_id`、`final`。
+- 書き込み失敗(ディスク/権限)は**判定を変えず**、`systemMessage` で書き込み失敗を可視化する(沈黙しない)。
+- コマンド全文を平文で保存するため、ローカルのみ(外部送信しない)。
+
+## 9. permissive 側の regex 禁止(g)
+
+**維持する**(ユーザー未確認の既定案)。allow ルールの `match` に regex キー(`_regex` 接尾辞)が含まれたら、新 engine ではファイル全体のパース失敗(§7、全 Deny)として扱う。regex は deny / ask / except 側のみ許し、コンパイル不能な regex は「一致」扱い(制限側に倒れる)。理由: regex は推測であり Allow を作る/広げてはならず、制限側の偽陽性は fail-safe。注意: 2026-11-28 節の現行実装(askrules)は「該当ファイルの allow ルールを全無効化 + stderr 警告」であり、「全 Deny」は新 engine 側の契約で、askrules の現行挙動を変えるものではない。
+
+## 10. facts lib の境界(h)
+
+`src/facts/` は判定を持たない: **`Decision` も `Verdict` も返さず、参照もしない**。facts は fact とその 3 状態(Absent/Undetermined/Known)だけを返す。
+機械検査(契約): テストが `src/facts/` 配下の全 `.rs` を再帰走査し、識別子 `Decision` / `Verdict` の出現が 0 件であることを検査する(コメント内も対象。1 件でもあれば失敗)。走査対象ファイルが 0 件の場合も**失敗**(空集合を合格としない)。このテストは facts-lib task が書く(RED を観測してから GREEN にする。CLAUDE.md §2)。
+
+## 11. 保護パス(i)
+
+`crates/blastguard/rules/**` は `src/exclude.rs` の保護パス(`crates/blastguard/rules/**` と `**/crates/blastguard/rules/**`、デプロイ先キャッシュ側は `.claude/plugins/cache/**/rules/**`)に含まれる(**実装済み**)。ルールを書き換える Write/Edit/Bash は blastguard 自身の保護対象であり、ルールの緩和は人間経由でしか行えない。新設の `rules/kill.toml` も同じ glob で保護される。
+
+## 12. 本 run の範囲と後続
+
+spec 〜 kill 移行まで(facts-lib → rule-engine → shadow-compose → kill-red-tests → kill-migrate → integrate-docs-version)。kill の pid -1 判定(現状 `detect/kill.rs`、id `kill-all`)を `rules/kill.toml` へ移す。他ファミリーの移行と最終切替(NotCovered→Ask)は後続 run。

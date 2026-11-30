@@ -996,7 +996,8 @@ pub(super) fn unclosed_quote_char(tok: &str) -> Option<char> {
 /// `flock -c 'rm -rf /Users/yuki/src' /tmp/l` were both ALLOW. The payload is
 /// now routed into the same `dash_c_payloads` re-analysis path used for shells.
 pub(super) fn takes_shell_command_flag(cmd: &str) -> bool {
-    matches!(cmd, "flock")
+    // `su -c CMD` likewise hands CMD to the target user's shell.
+    matches!(cmd, "flock" | "su")
 }
 
 pub(super) fn is_short_flag(tok: &str) -> bool {

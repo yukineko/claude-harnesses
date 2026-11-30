@@ -44,7 +44,8 @@
 //!     /// 引数だけが実行時展開でも、コマンド語が字句的に確定していれば Known。
 //!     pub tool: Determination<String>,
 //!     /// §4 `cwd`: このセグメントが走る作業ディレクトリ (このセグメント自身の cd の
-//!     /// 効果は含まない)。cd 先が実行時展開・`cd` 単独・`cd -`・`cd ~` なら Undetermined。
+//!     /// 効果は含まない)。cd 先が実行時展開・`cd` 単独・`cd -`・`cd ~`・CDPATH が
+//!     /// 適用されうる相対パス (`./`・`../`・`/` で始まらない) なら Undetermined。
 //!     pub cwd: Determination<Cwd>,
 //!     /// §4 `env`: 追跡済み環境変数代入 (`VAR=val cmd` / `env VAR=val cmd`)、出現順。
 //!     /// 値は quote 解決済み。値が実行時展開なら Undetermined。
@@ -81,7 +82,13 @@
 //!    現れる＝ラッパー経由の可能性」を維持)。Known(None) にするには「echo は引数を
 //!    実行しない」という実行器の許可リストが facts 側に要る。それは permissive 側の
 //!    推測であり、Undetermined→Ask (spec §7) の偽陽性は fail-safe なので、こちらに倒す。
-//! 9. 代入だけのセグメント (`FOO=1;`) の扱い、相対 cd 先の正確な文字列表現は固定しない。
+//! 9. 代入だけのセグメント (`FOO=1;`) の扱い、`./`・`../` で始まる相対 cd 先の正確な
+//!    文字列表現は固定しない。
+//! 10. CDPATH が適用されうる相対 cd (`./`・`../`・`/` で始まらない cd 先。例 `cd sub`) の
+//!    後の cwd は Undetermined。継承した CDPATH で行き先が変わり、env fact は継承環境を
+//!    含まないので CDPATH が無いことは確定していない。直前に絶対 cd があっても同じ
+//!    (`cd /x && cd sub` も CDPATH を引く)。ユーザー裁定 (2026-11-30、逐語
+//!    「Undetermined にする (推奨)」) により、旧来の「相対 cd は Known(Dir(_))」を改めた。
 
 use blastguard::facts::kill::{self, KillFacts};
 use blastguard::facts::segment::{extract, Cwd, SegmentFacts};
@@ -231,19 +238,46 @@ fn cwd_tracks_literal_cd() {
     assert_eq!(k(&v[1].cwd, "ls seg"), &Cwd::Dir("/x".to_string()));
     assert_eq!(k(&v[1].tool, "tool"), "ls");
 
-    let v = segs("cd /x && cd sub && ls");
+    // CDPATH 非適用の `./` で始まる相対 cd は絶対 cd の後で畳まれて Known。
+    let v = segs("cd /x && cd ./sub && ls");
     assert_eq!(k(&v[2].cwd, "ls"), &Cwd::Dir("/x/sub".to_string()));
 
     let v = segs("cd /x/y/.. ; ls");
     assert_eq!(k(&v[1].cwd, "ls"), &Cwd::Dir("/x".to_string()));
 
-    // 相対 cd: 文字列表現は固定しない (決定 9) が、Inherited や Undetermined ではない。
-    let v = segs("cd sub && ls");
-    assert!(
-        matches!(&v[1].cwd, Determination::Known(Cwd::Dir(_))),
-        "relative cd: {:?}",
-        v[1].cwd
-    );
+    // `./`・`../` で始まる相対 cd: 文字列表現は固定しない (決定 9) が、Inherited や
+    // Undetermined ではない。
+    for cmd in ["cd ./sub && ls", "cd ../x && ls"] {
+        let v = segs(cmd);
+        assert!(
+            matches!(&v[1].cwd, Determination::Known(Cwd::Dir(_))),
+            "{cmd}: CDPATH-exempt relative cd: {:?}",
+            v[1].cwd
+        );
+    }
+}
+
+/// 落とすもの: CDPATH が適用されうる相対 cd (`cd sub`) の行き先を、呼び出し時 cwd
+/// (または直前の cd 先) からの相対と推測して Known(Dir) にする実装 (決定 10)。
+/// 継承した CDPATH があると行き先が変わる。
+#[test]
+fn cwd_after_cdpath_relative_cd_is_undetermined() {
+    for (cmd, idx) in [
+        ("cd sub && ls", 1),
+        ("cd sub; ls", 1),
+        ("cd /x && cd sub && ls", 2),
+        ("cd /x; cd sub/y; ls", 2),
+    ] {
+        let v = segs(cmd);
+        assert_eq!(k(&v[idx].tool, "tool"), "ls", "{cmd}: {v:?}");
+        assert!(
+            is_undet(&v[idx].cwd),
+            "{cmd}: relative cd must leave cwd Undetermined, got {:?}",
+            v[idx].cwd
+        );
+        // fact の独立性: cwd だけが不明で argv は Known のまま。
+        assert_eq!(k(&v[idx].argv, "argv"), &strs(&["ls"]), "{cmd}");
+    }
 }
 
 /// 落とすもの: 実行時に決まる cd 先を無視して Inherited (既定) や直前の値で

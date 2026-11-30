@@ -5,27 +5,39 @@
 //! 抽出できなかった fact は空・既定値に潰さず [`Determination::Undetermined`] にする。
 //! fact は互いに独立で、例えば cwd だけが不明でも argv は Known のまま返す。
 //!
-//! # 追跡の範囲 (これを超える効果は Undetermined に倒す)
+//! # 追跡の範囲 — 許可リスト (これ以外は Undetermined に倒す)
 //!
-//! - cwd: `cd` (`-L`/`-P`/`--` のみ許容) を字句的に追跡する。`..` は文字列上で畳む
-//!   (symlink は解決しない)。`cd` が成功する前提で追う。条件付き (`||` の後ろ、
-//!   `&&` の前が cd 以外)・パイプ・バックグラウンドの cd は以降を Undetermined にする。
-//!   `if`/`while`/`until`/`for`/`select`/`case` の本体 (`fi`/`done`/`esac` まで) にある
-//!   cd / export も条件付きとして同様に以降を Undetermined にする (`then`/`else` の
-//!   予約語を剥がした後に `;` 直後とみなして無条件適用はしない)。ループは本体に
-//!   cwd / 環境を変えうる語があれば、ループに入る前から Undetermined にする
-//!   (2 周目以降の条件部・本体先頭に効果が及ぶため)。
-//!   `( ... )` 内の cd は外へ漏らさない。`pushd`/`popd`/`source`/`.`/`eval`・
-//!   コマンド語が実行時展開のセグメントの後は Undetermined。
-//!   相対 cd は呼び出し時 cwd からの相対のまま `Cwd::Dir("sub")` で表す。
-//! - env: `VAR=val cmd`・`env VAR=val cmd`・`export VAR=val` を追跡する。
-//!   `unset`/`declare`/`set`/`source`/`eval`・代入のみのセグメント・`export` の
-//!   非代入形の後は Undetermined。`env` のオプション (`-i`/`-u` 等) は未対応で Undetermined。
+//! 後続セグメントへ cwd / env の変化を Known として伝えてよいのは、次を**すべて**満たす
+//! セグメントだけ。形を個別に解釈する拒否リストにはしない (未知の形が穴になるため)。
+//!
+//! - トップレベルの単純コマンド: 予約語 (`if`/`!`/`time`/`{` 等)・brace group・
+//!   関数定義・サブシェル・パイプのどの要素でもなく、`&` 付きでなく、`||` の後でもなく、
+//!   wrapper (`env`/`command`/`builtin`) も先頭の `VAR=val` も含まない。
+//! - かつ次のいずれか: `cd <絶対パス | ./ ../ で始まる確定パス>` (オプションは
+//!   `-L`/`-P`/`--` のみ・`..` は文字列上で畳む・symlink は解決しない)、
+//!   `export K=V` (値が確定)。
+//! - 次のセグメントへの区切りが `;`・`&&`・改行。
+//!
+//! それ以外の形で cd / pushd / popd / export / 代入 / env 等を含むなら、以降の cwd / env
+//! を Undetermined にする。具体的には:
+//!
+//! - 相対 cd (`/` `./` `../` で始まらない) の後の cwd は Undetermined (CDPATH があると
+//!   移動先が変わる。ユーザー裁定 2026-11-30)。
+//! - `if`/`while`/`until`/`for`/`select`/`case`/brace group/`function`/`coproc` の
+//!   本体にある cd / export は条件付き・遅延実行として適用せず Undetermined。ループは
+//!   本体に cwd / 環境を変えうる語があれば、ループに入る前から Undetermined にする。
+//! - `( ... )` は中で状態が動いたら (外へは漏れないが) 外側の以降も Undetermined。
+//! - `pushd`/`popd`/`source`/`.`/`eval`・`unset`/`declare`/`set` 等・代入のみの
+//!   セグメント・`export` の非代入形・`env` のオプション・コマンド語が実行時展開の
+//!   セグメント・`exec`/`sudo`/`nohup` 等の包みで cd 等を起動する形の後は Undetermined。
+//! - 関数定義 (`function f { ..}`・`coproc`) の後は cwd / env とも Undetermined。
+//! - `VAR=val cmd`・`env VAR=val cmd` の代入は、そのコマンド自身の env にだけ Known で
+//!   載せ、後続には伝えない。
 //! - wrapper 剥離: `env`・`command`・`builtin` と、シェル包み (`bash -c` 等・`eval`) は
 //!   中身を再帰的に解析し、中身のセグメントを返す (包んだシェル自身は tool にしない)。
 //!   `sudo`/`nohup`/`timeout` 等は剥離しない (argv[0] のまま報告する)。
-//! - 未対応の構文 (here-document・関数定義・対応しない括弧・未閉じの引用符) は
-//!   全体を Undetermined にする。
+//! - 未対応の構文 (here-document・`f()` 形の関数定義・対応しない括弧・未閉じの引用符)
+//!   は全体を Undetermined にする。
 
 use super::kill::{basename, is_assignment};
 use harness_core::verdict::Determination;
@@ -65,7 +77,7 @@ pub struct SegmentFacts {
 type Env = Vec<(String, String)>;
 
 /// 呼び出しを跨いで持ち回る追跡状態。
-#[derive(Clone)]
+#[derive(Clone, PartialEq)]
 struct State {
     cwd: Determination<Cwd>,
     env: Determination<Env>,
@@ -469,6 +481,31 @@ const OPAQUE_KEYWORDS: &[&str] = &["for", "select", "case", "function", "coproc"
 const SHELLS: &[&str] = &["bash", "sh", "zsh", "dash", "ksh", "ash"];
 /// 実行後、cwd が追跡できなくなるコマンド。
 const CWD_POISON: &[&str] = &["pushd", "popd", "source", ".", "eval"];
+/// 他のコマンドを起動する包み。引数に状態変更語があれば不明にする。
+const WRAPPER_CMDS: &[&str] = &[
+    "exec", "sudo", "doas", "nohup", "setsid", "timeout", "nice", "ionice", "stdbuf", "xargs",
+    "chroot", "unbuffer", "watch", "su", "runuser", "script", "trap", "alias", "coproc",
+];
+/// 包みの引数にあれば cwd を変えうる語。
+const CWD_WORDS: &[&str] = &["cd", "pushd", "popd", "source", ".", "eval"];
+/// 包みの引数にあれば環境を変えうる語。
+const ENV_WORDS: &[&str] = &[
+    "export",
+    "unset",
+    "declare",
+    "typeset",
+    "local",
+    "readonly",
+    "set",
+    "source",
+    ".",
+    "eval",
+    "read",
+    "getopts",
+    "mapfile",
+    "readarray",
+    "printf",
+];
 /// 実行後、env が追跡できなくなるコマンド。
 const ENV_POISON: &[&str] = &[
     "unset",
@@ -582,7 +619,17 @@ fn run(command: &str, state: &mut State, depth: usize) -> Result<Vec<SegmentFact
             }
             Event::Close => {
                 match stack.pop() {
-                    Some(saved) => *state = saved,
+                    Some(saved) => {
+                        // サブシェルの効果は外へ漏れないのが正しいが、許可リストは
+                        // サブシェルを Known 伝搬の形に含めない: 中で状態が動いた
+                        // (cd / export / 追跡不能) なら外側の以降も不明にする。
+                        let changed = *state != saved;
+                        *state = saved;
+                        if changed {
+                            poison_cwd(state, "サブシェル内で cwd / 環境が変わった");
+                            poison_env(state, "サブシェル内で cwd / 環境が変わった");
+                        }
+                    }
                     None => return Err("対応する ( が無い ) がある".to_string()),
                 }
                 prev_applied = false;
@@ -709,20 +756,31 @@ fn analyze(
 
     // 複合コマンドの予約語を剥がす。
     let mut undet: Option<String> = None;
+    // 予約語を剥がした / wrapper を剥がしたセグメントは許可リストの外 (形を解釈しない)。
+    let mut stripped = false;
+    let mut wrapped = false;
     while let Some(t) = words.first() {
         if t.quoted || t.expanded {
             break;
         }
         if STRIP_KEYWORDS.contains(&t.text.as_str()) {
+            stripped = true;
             match t.text.as_str() {
-                "if" | "while" | "until" => *cond_depth += 1,
-                "fi" | "done" | "esac" => *cond_depth = cond_depth.saturating_sub(1),
+                // brace group も条件付き扱い (パイプ・`&` で閉じる群は外へ効果を漏らさない
+                // ので、群の中の cd / export は許可リストの外)。
+                "if" | "while" | "until" | "{" => *cond_depth += 1,
+                "fi" | "done" | "esac" | "}" => *cond_depth = cond_depth.saturating_sub(1),
                 _ => {}
             }
             words.remove(0);
         } else if OPAQUE_KEYWORDS.contains(&t.text.as_str()) {
-            if matches!(t.text.as_str(), "for" | "select" | "case") {
-                *cond_depth += 1;
+            // for/select/case は本体が条件付き。function/coproc は本体 (`{ ... }`) が
+            // 後から (呼び出し時に) 実行されるので、本体の cd は定義位置では適用しない。
+            // 関数・coproc の本体は何をするか分からないので、以降の cwd / env も不明にする。
+            *cond_depth += 1;
+            if matches!(t.text.as_str(), "function" | "coproc") {
+                poison_cwd(state, "関数定義・coproc の後");
+                poison_env(state, "関数定義・coproc の後");
             }
             undet = Some(format!("予約語 {} で始まるコマンド", t.text));
             break;
@@ -786,6 +844,7 @@ fn analyze(
                 } else if i < words.len() {
                     assigns.extend(found);
                     words.drain(..i);
+                    wrapped = true;
                 } else {
                     break;
                 }
@@ -793,6 +852,7 @@ fn analyze(
             "command" | "builtin" => match words.get(1) {
                 Some(n) if !n.text.starts_with('-') => {
                     words.remove(0);
+                    wrapped = true;
                 }
                 _ => break,
             },
@@ -896,17 +956,23 @@ fn analyze(
         .map(|t| basename(&t.text).to_string())
         .unwrap_or_default();
     let args = words.get(1..).unwrap_or(&[]);
+    // 許可リスト: 予約語・wrapper・先頭代入の付いていない単純コマンドだけが状態を
+    // Known のまま伝えてよい。それ以外の形で cd / export を含むなら以降を不明にする。
+    let plain = clean && !stripped && !wrapped && assigns.is_empty();
     match name.as_str() {
         "cd" => {
-            if clean {
-                state.cwd = cd_target(&state.cwd, args);
-                *prev_applied = true;
+            if plain {
+                let next = cd_target(&state.cwd, args);
+                if matches!(next, Determination::Known(_)) {
+                    *prev_applied = true;
+                }
+                state.cwd = next;
             } else {
-                poison_cwd(state, "条件付き・パイプ・バックグラウンドの cd");
+                poison_cwd(state, "許可形でない cd");
             }
         }
         "export" => {
-            let tracked = clean
+            let tracked = plain
                 && !args.is_empty()
                 && args.iter().all(|t| !t.expanded && is_assignment(&t.text));
             if tracked {
@@ -918,6 +984,22 @@ fn analyze(
             }
         }
         other => {
+            // 実行を別コマンドへ委ねる包み (exec/sudo/nohup 等) の引数に cd 等の
+            // 状態変更語があれば、形を解釈せず不明にする。
+            if WRAPPER_CMDS.contains(&other) {
+                if args
+                    .iter()
+                    .any(|t| t.expanded || CWD_WORDS.contains(&t.text.as_str()))
+                {
+                    poison_cwd(state, "wrapper 経由で cwd を変えうる");
+                }
+                if args
+                    .iter()
+                    .any(|t| t.expanded || ENV_WORDS.contains(&t.text.as_str()))
+                {
+                    poison_env(state, "wrapper 経由で環境を変えうる");
+                }
+            }
             if CWD_POISON.contains(&other) {
                 poison_cwd(state, "cwd を変えうるコマンドの後");
             }
@@ -933,7 +1015,7 @@ fn analyze(
 fn cd_target(base: &Determination<Cwd>, args: &[Tok]) -> Determination<Cwd> {
     let mut i = 0;
     while let Some(t) = args.get(i) {
-        if !t.expanded && matches!(t.text.as_str(), "-L" | "-P" | "-e" | "-@") {
+        if !t.expanded && matches!(t.text.as_str(), "-L" | "-P") {
             i += 1;
         } else if !t.expanded && t.text == "--" {
             i += 1;
@@ -954,6 +1036,13 @@ fn cd_target(base: &Determination<Cwd>, args: &[Tok]) -> Determination<Cwd> {
     }
     if t.text.starts_with('/') {
         return Determination::Known(Cwd::Dir(normalize(&t.text)));
+    }
+    // 相対パスは CDPATH (継承した環境変数) で移動先が変わりうる。CDPATH を使わない
+    // `./` `../` 始まり (と `.` `..` 単体) だけを確定パスとして追う。
+    let explicit_relative =
+        t.text == "." || t.text == ".." || t.text.starts_with("./") || t.text.starts_with("../");
+    if !explicit_relative {
+        return Determination::undetermined("相対 cd は CDPATH で移動先が変わりうる");
     }
     match base {
         Determination::Undetermined(_) => base.clone(),

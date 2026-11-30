@@ -95,8 +95,14 @@ fn read_src(dir: &std::path::Path, out: &mut String) {
 
 fn all_src() -> String {
     let mut s = String::new();
-    read_src(&std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src"), &mut s);
-    assert!(s.contains("EXEC_ENV_VARS"), "source scan read the wrong tree");
+    read_src(
+        &std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src"),
+        &mut s,
+    );
+    assert!(
+        s.contains("EXEC_ENV_VARS"),
+        "source scan read the wrong tree"
+    );
     s
 }
 
@@ -110,7 +116,10 @@ fn behaviour_empty_ack_pager_is_allow_nonempty_is_not() {
             "empty ACK_PAGER verdict changed (subagent={subagent})"
         );
         let d = decide("ACK_PAGER=sh ack pat .githooks/pre-commit", &home, subagent);
-        assert!(d == "ask" || d == "deny", "ACK_PAGER=sh must not allow, got {d}");
+        assert!(
+            d == "ask" || d == "deny",
+            "ACK_PAGER=sh must not allow, got {d}"
+        );
     }
 }
 
@@ -120,9 +129,16 @@ fn exemption_is_a_table_row_naming_ack_pager() {
     let mut found = false;
     for (i, _) in src.match_indices("const ") {
         let rest = &src[i + 6..];
-        let Some(colon) = rest.find(':') else { continue };
+        let Some(colon) = rest.find(':') else {
+            continue;
+        };
         let name = rest[..colon].trim();
-        if !name.contains("EXEMPT") || !rest[colon..].trim_start_matches(':').trim_start().starts_with("&[") {
+        if !name.contains("EXEMPT")
+            || !rest[colon..]
+                .trim_start_matches(':')
+                .trim_start()
+                .starts_with("&[")
+        {
             continue;
         }
         let body_end = rest.find("];").unwrap_or(rest.len());

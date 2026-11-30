@@ -3,6 +3,7 @@ use super::{
     is_code_interpreter, is_exec_wrapper, is_shell, positional_operands, quote_aware_words,
     takes_shell_command_flag, Decision,
 };
+use crate::facts::readonly::ReadonlyFacts;
 
 /// Commands that only READ their operands. Reading a gate's config
 /// (`cat .claude/settings.json`, `grep hooks .githooks/pre-commit`) is routine
@@ -281,19 +282,24 @@ pub(super) fn line_sets_ack_pager_before(line: &str, seg_idx: usize) -> bool {
 /// a700901f: the verdict for `ack` at `tokens[idx]` when an earlier segment of
 /// `line` sets its pager variable ([`line_sets_ack_pager_before`]) — the
 /// variable reaches ack exactly as an assignment prefix does, so it is judged
-/// as one: a protected operand asks, anything else is `Allow`. `Allow` for any
-/// other command word or when no earlier segment sets it.
+/// as one (facts with `pager_env`, rules in `rules/readonly.toml`). `None` for
+/// any other command word or when no earlier segment sets it.
 pub(super) fn ack_exported_ask(
     tokens: &[&str],
     idx: usize,
     line: &str,
     seg_idx: usize,
-) -> Decision {
+) -> Option<Decision> {
     if super::normalized_command(tokens[idx]) != "ack" || !line_sets_ack_pager_before(line, seg_idx)
     {
-        return Decision::Allow;
+        // No earlier segment selected a pager: nothing for this rule to add (the
+        // ordinary judgment of the command word runs from `analyze_command_at`).
+        return None;
     }
-    unknown_verb_protected_ask_after("ack", &["ACK_PAGER=set-earlier"], &tokens[idx + 1..])
+    // An earlier segment of the line sets the pager variable: judge as if this
+    // `ack` carried that assignment itself.
+    let facts = gather("ack", &[], &tokens[idx + 1..], true);
+    Some(crate::ruleengine::judge_readonly(&facts))
 }
 
 /// True when `cmd` is a read-only command whose words after the head are DATA
@@ -358,8 +364,14 @@ fn label_value_flags(cmd: &str) -> &'static [&'static str] {
 /// side. `Ask` rather than `Deny` because the honest content of the verdict is a
 /// refusal to guess, not a claim about the command (`model.rs`: "it is NOT a
 /// verdict about the command, it is a refusal to guess about one"); with no
-/// human present `Decision::hardened` collapses it to Deny anyway, so the
+/// human present the hardening step collapses it to Deny anyway, so the
 /// restrictive resolution holds either way.
+///
+/// MIGRATED (readonly-migrate): this function no longer decides anything. It
+/// extracts the facts ([`gather`]) and the verdict comes from the declarative
+/// rules in `rules/readonly.toml` through the rule engine
+/// (`ruleengine::judge_readonly`). The prose above is the rationale those rules
+/// encode.
 ///
 /// A verb-list version of this rule was rejected on the evidence: the list in
 /// the finding above IS the list somebody would have written in round 1, and it
@@ -398,43 +410,99 @@ pub(super) fn unknown_verb_protected_ask_after(
     prefix: &[&str],
     rest: &[&str],
 ) -> Decision {
-    if (is_read_only_command(cmd) && !has_exec_flag(cmd, rest) && !env_selects_pager(cmd, prefix))
-        || is_shell(cmd)
-        || is_code_interpreter(cmd)
-        || matches!(cmd, "eval" | "exec" | "source" | ".")
-    {
-        return Decision::Allow;
-    }
-    if cmd == "backlog" && !backlog_writes_operand_paths(rest) {
-        return Decision::Allow;
-    }
+    let facts = gather(cmd, prefix, rest, false);
+    crate::ruleengine::judge_readonly(&facts)
+}
+
+/// Extract the readonly-family facts for the command word `cmd` standing behind
+/// the words `prefix` with operands `rest`. `earlier_pager` is true when an
+/// EARLIER segment of the line sets the ack pager variable
+/// ([`line_sets_ack_pager_before`]). Facts only: what to do with them is
+/// decided by `rules/readonly.toml`.
+pub(super) fn gather(
+    cmd: &str,
+    prefix: &[&str],
+    rest: &[&str],
+    earlier_pager: bool,
+) -> ReadonlyFacts {
     let words = quote_aware_words(&rest.join(" "));
     let raw: Vec<&str> = words.iter().map(String::as_str).collect();
-    for raw_op in positional_operands(&raw, label_value_flags(cmd)) {
-        let op = first_shell_word(raw_op).unwrap_or_else(|| raw_op.to_string());
-        let hit = if has_glob_meta(&op) {
-            glob_literal_prefix(&op)
-                .map(|p| exclude::touches_protected(&p))
-                .unwrap_or(false)
-        } else {
-            exclude::touches_protected(&op)
-        };
-        if hit {
-            if has_unresolvable_expansion(cmd) {
-                return Decision::ask(format!(
-                    "the command word `{cmd}` is an expansion whose value only exists at run \
-time, and {op} is a protected gate/config path — blastguard cannot tell what program this runs \
-or what it does to that path"
-                ));
+    let protected_operand = positional_operands(&raw, label_value_flags(cmd))
+        .into_iter()
+        .map(|raw_op| first_shell_word(raw_op).unwrap_or_else(|| raw_op.to_string()))
+        .find(|op| {
+            if has_glob_meta(op) {
+                glob_literal_prefix(op)
+                    .map(|p| exclude::touches_protected(&p))
+                    .unwrap_or(false)
+            } else {
+                exclude::touches_protected(op)
             }
-            return Decision::ask(format!(
-                "`{cmd}` is a command blastguard has no rule for, and {op} is a protected \
-gate/config path — blastguard cannot tell whether this reads it, rewrites it or removes it, \
-and refuses to guess"
-            ));
+        });
+    ReadonlyFacts {
+        cmd: cmd.to_string(),
+        read_only: is_read_only_command(cmd),
+        exec_flag: has_exec_flag(cmd, rest),
+        pager_env: earlier_pager || env_selects_pager(cmd, prefix),
+        exempt_head: is_shell(cmd)
+            || is_code_interpreter(cmd)
+            || matches!(cmd, "eval" | "exec" | "source" | "."),
+        backlog_safe: cmd == "backlog" && !backlog_writes_operand_paths(rest),
+        protected_operand,
+        head_expansion: has_unresolvable_expansion(cmd),
+    }
+}
+
+/// Facts for the top-level command string (shadow composition only): the first
+/// segment whose command word is a plain read-only verb, preferring the one
+/// that touches a protected operand (most strongly behind an exec flag or pager
+/// variable), else `None` when there is no such segment. Segments
+/// behind a wrapper / shell string are out of scope here: their command word is
+/// not a read-only verb, and the detector evaluates them at its own judgment
+/// point after unwrapping.
+pub(crate) fn top_level_facts(command: &str) -> Option<ReadonlyFacts> {
+    let mut chosen: Option<ReadonlyFacts> = None;
+    for (i, seg) in super::split_segments(command).iter().enumerate() {
+        let words = quote_aware_words(seg);
+        let mut head_at = words
+            .iter()
+            .position(|w| !is_assignment_word(w))
+            .unwrap_or(words.len());
+        // `env NAME=value ... CMD`: the assignments reach CMD exactly as a prefix does.
+        if words
+            .get(head_at)
+            .map(|w| super::normalized_command(w))
+            .as_deref()
+            == Some("env")
+        {
+            head_at += 1;
+            while words.get(head_at).is_some_and(|w| is_assignment_word(w)) {
+                head_at += 1;
+            }
+        }
+        let Some(head_raw) = words.get(head_at) else {
+            continue;
+        };
+        let head = super::normalized_command(head_raw);
+        if !is_read_only_command(&head) {
+            continue;
+        }
+        let prefix: Vec<&str> = words[..head_at].iter().map(String::as_str).collect();
+        let rest: Vec<&str> = words[head_at + 1..].iter().map(String::as_str).collect();
+        let earlier = head == "ack" && line_sets_ack_pager_before(command, i);
+        let f = gather(&head, &prefix, &rest, earlier);
+        // Prefer the segment with the strongest reason to look: a protected operand
+        // behind an exec flag / pager variable, then any protected operand.
+        let score = |f: &ReadonlyFacts| match (&f.protected_operand, f.exec_flag || f.pager_env) {
+            (Some(_), true) => 2,
+            (Some(_), false) => 1,
+            (None, _) => 0,
+        };
+        if chosen.as_ref().is_none_or(|c| score(&f) > score(c)) {
+            chosen = Some(f);
         }
     }
-    Decision::Allow
+    chosen
 }
 
 /// True when a `backlog` invocation may WRITE to a path it was handed as an

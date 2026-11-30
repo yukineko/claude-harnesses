@@ -677,9 +677,7 @@ fn all_attacks() -> Vec<(String, String)> {
 
 // re-anchored 2026-11-30 (450b61db): runtime-iterated write targets under crates/ (holds gate paths) are Undetermined -> Ask (main) / deny (sub)
 fn fp_cases() -> Vec<(String, String)> {
-    FP.iter()
-        .map(|(n, b)| (n.to_string(), wrap(b)))
-        .collect()
+    FP.iter().map(|(n, b)| (n.to_string(), wrap(b))).collect()
 }
 
 #[test]

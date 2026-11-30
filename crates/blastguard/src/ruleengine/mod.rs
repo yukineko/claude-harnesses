@@ -21,7 +21,10 @@
 //! - 移行済みファミリー (ルールを持つ family) のスコープ内でどのルールにも一致しない
 //!   facts は `Covered(Decision::Ask(..))` (§6)。
 
+use crate::facts::gh::GhFacts;
 use crate::facts::kill::KillFacts;
+use crate::facts::readonly::ReadonlyFacts;
+use crate::facts::tee::TeeFacts;
 use crate::model::Decision;
 use harness_core::verdict::Determination;
 use regex::Regex;
@@ -29,6 +32,12 @@ use std::sync::OnceLock;
 
 /// 同梱の kill ルール。`include_str!` のみ (実行時の I/O・env なし)。
 const BUNDLED_KILL: &str = include_str!("../../rules/kill.toml");
+/// 同梱の readonly ルール。`include_str!` のみ (実行時の I/O・env なし)。
+const BUNDLED_READONLY: &str = include_str!("../../rules/readonly.toml");
+/// 同梱の gh ルール (gh-migrate)。`include_str!` のみ。
+const BUNDLED_GH: &str = include_str!("../../rules/gh.toml");
+/// 同梱の tee ルール。同上。
+const BUNDLED_TEE: &str = include_str!("../../rules/tee.toml");
 
 /// engine の三値 (spec §6 / §7)。
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -49,15 +58,23 @@ pub enum Outcome {
 pub enum Family {
     /// `rules/kill.toml`。`facts::kill` の facts を評価する。
     Kill,
+    /// `rules/readonly.toml`。`facts::readonly` の facts を評価する
+    /// (旧 `detect/readonly.rs` の判定: 未知動詞 x 保護パスオペランド)。
+    Readonly,
+    /// `rules/gh.toml`。`facts::gh` の facts を評価する (`RuleSet::evaluate_gh_with_rule_id`)。
+    Gh,
+    /// `rules/tee.toml`。`facts::tee` の facts を評価する (`RuleSet::evaluate_tee`)。
+    Tee,
 }
 
-/// 移行済みファミリー (ユーザー裁定 2026-11-30: kill-migrate までは kill を未移行として扱う)。
+/// 移行済みファミリー。kill は kill-migrate (2026-12-01) で移行済み:
+/// kill の判定は `rules/kill.toml` が持つ。readonly は readonly-migrate (2026-12-01)
+/// で移行済み: 判定は `rules/readonly.toml` が持つ。
 ///
-/// 現在は空。`crate::shadow` の合成側が、同梱ルールセットの評価結果をこの定数でゲートし、
+/// `crate::shadow` の合成側が、同梱ルールセットの評価結果をこの定数でゲートし、
 /// ここに無いファミリーは `Outcome::NotCovered` として扱う。`RuleSet::bundled().evaluate`
 /// 自体の挙動は変えない (p4 / p6 テストは `RuleSet::evaluate` を直接呼ぶ)。
-/// kill-migrate がここに `Family::Kill` を加える。
-pub const MIGRATED_FAMILIES: &[Family] = &[];
+pub const MIGRATED_FAMILIES: &[Family] = &[Family::Kill, Family::Readonly, Family::Gh, Family::Tee];
 
 /// engine への入力 (spec §4 facts 語彙)。facts lib の抽出結果をそのまま包む。
 ///
@@ -68,6 +85,19 @@ pub struct Facts {
     /// (= この family のスコープ外)、`Known(Some(..))` は kill、
     /// `Undetermined` は抽出不能。
     pub kill: Determination<Option<KillFacts>>,
+    /// `facts::readonly` の結果。`Known(None)` は readonly のスコープ外。
+    pub readonly: Determination<Option<ReadonlyFacts>>,
+}
+
+impl Facts {
+    /// どの family のスコープにも入らない facts (全 family が `Known(None)`)。
+    /// `Facts { kill: .., ..Facts::absent() }` のように使う。
+    pub fn absent() -> Facts {
+        Facts {
+            kill: Determination::known(None),
+            readonly: Determination::known(None),
+        }
+    }
 }
 
 /// パース済みルール集合 (spec §4)。中身は非公開。
@@ -76,7 +106,8 @@ pub struct Facts {
 /// 全入力に Deny を返す (§7)。
 #[derive(Debug, Clone)]
 pub struct RuleSet {
-    family: Family,
+    /// この集合が扱う family (単一ファイルなら 1 つ、同梱は全 family)。
+    families: Vec<Family>,
     rules: Vec<Rule>,
     load_error: Option<String>,
     warnings: Vec<String>,
@@ -92,6 +123,7 @@ enum Kind {
 #[derive(Debug, Clone)]
 struct Rule {
     id: String,
+    family: Family,
     kind: Kind,
     reason: String,
     conds: Vec<Cond>,
@@ -103,14 +135,145 @@ enum Field {
     Signal,
     ListMode,
     Pids,
+    /// `readonly.*` の真偽値 facts。
+    RoReadOnly,
+    RoExecFlag,
+    RoPagerEnv,
+    RoExemptHead,
+    RoBacklogSafe,
+    RoProtectedOperand,
+    RoHeadExpansion,
+    GhGroup,
+    GhSub,
+    GhMethod,
+    GhActions,
+    GhGlobalRead,
+    TeeAppend,
+    TeeKnownAllow,
+    TeeNoTargets,
+    TeeClasses,
+}
+
+impl Field {
+    /// 真偽値の fact (等値だけ書ける。`_any` / `_not` / `_regex` を取らない)。
+    fn is_bool(self) -> bool {
+        matches!(
+            self,
+            Field::ListMode
+                | Field::RoReadOnly
+                | Field::RoExecFlag
+                | Field::RoPagerEnv
+                | Field::RoExemptHead
+                | Field::RoBacklogSafe
+                | Field::RoProtectedOperand
+                | Field::RoHeadExpansion
+                | Field::GhActions
+                | Field::GhGlobalRead
+                | Field::TeeAppend
+                | Field::TeeKnownAllow
+                | Field::TeeNoTargets
+        )
+    }
+}
+
+/// 評価対象の facts 1 件 (family ごと)。
+#[derive(Clone, Copy)]
+enum View<'a> {
+    Kill(&'a KillFacts),
+    Readonly(&'a ReadonlyFacts),
+    Gh(&'a GhFacts),
+    Tee(&'a TeeFacts),
+}
+
+impl View<'_> {
+    fn tool(&self) -> &str {
+        match self {
+            View::Kill(_) => "kill",
+            View::Readonly(r) => r.cmd.as_str(),
+            View::Gh(_) => "gh",
+            View::Tee(_) => "tee",
+        }
+    }
+
+    /// スカラ fact を「0 or 1 個の列」、列 fact をそのまま返す。
+    fn items(&self, f: Field) -> Vec<&str> {
+        fn one(o: &Option<String>) -> Vec<&str> {
+            o.as_deref().into_iter().collect()
+        }
+        match (self, f) {
+            (_, Field::Tool) => vec![self.tool()],
+            (View::Kill(k), Field::Signal) => one(&k.signal),
+            (View::Kill(k), Field::Pids) => k.pids.iter().map(String::as_str).collect(),
+            (View::Tee(t), Field::TeeClasses) => t.classes.iter().map(String::as_str).collect(),
+            (View::Gh(g), Field::GhGroup) => one(&g.group),
+            (View::Gh(g), Field::GhSub) => one(&g.sub),
+            (View::Gh(g), Field::GhMethod) => one(&g.method),
+            _ => Vec::new(),
+        }
+    }
+
+    /// 真偽値 fact。この family に無い fact は `None` (どの値にも一致しない)。
+    fn flag(&self, f: Field) -> Option<bool> {
+        match (self, f) {
+            (View::Kill(k), Field::ListMode) => Some(k.list_mode),
+            (View::Readonly(r), Field::RoReadOnly) => Some(r.read_only),
+            (View::Readonly(r), Field::RoExecFlag) => Some(r.exec_flag),
+            (View::Readonly(r), Field::RoPagerEnv) => Some(r.pager_env),
+            (View::Readonly(r), Field::RoExemptHead) => Some(r.exempt_head),
+            (View::Readonly(r), Field::RoBacklogSafe) => Some(r.backlog_safe),
+            (View::Readonly(r), Field::RoProtectedOperand) => Some(r.protected_operand.is_some()),
+            (View::Readonly(r), Field::RoHeadExpansion) => Some(r.head_expansion),
+            (View::Gh(g), Field::GhActions) => Some(g.actions),
+            (View::Gh(g), Field::GhGlobalRead) => Some(g.global_read),
+            (View::Tee(t), Field::TeeAppend) => Some(t.append),
+            (View::Tee(t), Field::TeeKnownAllow) => Some(t.known_allow),
+            (View::Tee(t), Field::TeeNoTargets) => Some(t.no_targets),
+            _ => None,
+        }
+    }
+
+    fn pids_undetermined(&self) -> bool {
+        matches!(self, View::Kill(k) if k.pids_undetermined.is_some())
+    }
+
+    fn signal_undetermined(&self) -> bool {
+        matches!(self, View::Kill(k) if k.signal_undetermined.is_some())
+    }
+
+    /// 理由文のプレースホルダを facts の値で置換する。kill の reason は原文のまま。
+    /// readonly: `{cmd}` / `{operand}`。gh: `{gh.group}` / `{gh.sub}` / `{gh.method}` /
+    /// `{gh.endpoint}` (置換後は空白を 1 つに畳む)。
+    fn render(&self, reason: &str) -> String {
+        match self {
+            View::Kill(_) | View::Tee(_) => reason.to_string(),
+            View::Readonly(r) => reason
+                .replace("{cmd}", &r.cmd)
+                .replace("{operand}", r.protected_operand.as_deref().unwrap_or("")),
+            View::Gh(g) => {
+                if !reason.contains('{') {
+                    return reason.to_string();
+                }
+                let mut s = reason.to_string();
+                for (key, f) in [
+                    ("{gh.group}", Field::GhGroup),
+                    ("{gh.sub}", Field::GhSub),
+                    ("{gh.method}", Field::GhMethod),
+                ] {
+                    s = s.replace(key, self.items(f).first().copied().unwrap_or(""));
+                }
+                s = s.replace("{gh.endpoint}", g.endpoint.as_deref().unwrap_or(""));
+                s.split_whitespace().collect::<Vec<_>>().join(" ")
+            }
+        }
+    }
 }
 
 #[derive(Debug, Clone)]
 enum Cond {
     /// `<fact>` 完全一致 (スカラは等値、`kill.pids` は列の等値)。
     EqStr(Field, String),
-    EqList(Vec<String>),
-    EqBool(bool),
+    EqList(Field, Vec<String>),
+    EqBool(Field, bool),
     /// `<fact>_any`: いずれかを含む。
     Any(Field, Vec<String>),
     /// `<fact>_not`: どれも含まない。
@@ -121,19 +284,37 @@ enum Cond {
 
 fn fail(family: Family, why: String) -> RuleSet {
     RuleSet {
-        family,
+        families: vec![family],
         rules: Vec::new(),
         load_error: Some(why),
         warnings: Vec::new(),
     }
 }
 
-fn parse_field(name: &str) -> Option<Field> {
-    match name {
-        "tool" => Some(Field::Tool),
-        "kill.signal" => Some(Field::Signal),
-        "kill.list_mode" => Some(Field::ListMode),
-        "kill.pids" => Some(Field::Pids),
+/// `family` のルールファイルで使える fact 名だけを受け付ける
+/// (他 family の fact を参照するルールは読込失敗)。`tool` は全 family 共通。
+fn parse_field(family: Family, name: &str) -> Option<Field> {
+    match (family, name) {
+        (_, "tool") => Some(Field::Tool),
+        (Family::Kill, "kill.signal") => Some(Field::Signal),
+        (Family::Kill, "kill.list_mode") => Some(Field::ListMode),
+        (Family::Kill, "kill.pids") => Some(Field::Pids),
+        (Family::Tee, "tee.append") => Some(Field::TeeAppend),
+        (Family::Tee, "tee.known_allow") => Some(Field::TeeKnownAllow),
+        (Family::Tee, "tee.no_targets") => Some(Field::TeeNoTargets),
+        (Family::Tee, "tee.classes") => Some(Field::TeeClasses),
+        (Family::Readonly, "readonly.read_only") => Some(Field::RoReadOnly),
+        (Family::Readonly, "readonly.exec_flag") => Some(Field::RoExecFlag),
+        (Family::Readonly, "readonly.pager_env") => Some(Field::RoPagerEnv),
+        (Family::Readonly, "readonly.exempt_head") => Some(Field::RoExemptHead),
+        (Family::Readonly, "readonly.backlog_safe") => Some(Field::RoBacklogSafe),
+        (Family::Readonly, "readonly.protected_operand") => Some(Field::RoProtectedOperand),
+        (Family::Readonly, "readonly.head_expansion") => Some(Field::RoHeadExpansion),
+        (Family::Gh, "gh.group") => Some(Field::GhGroup),
+        (Family::Gh, "gh.sub") => Some(Field::GhSub),
+        (Family::Gh, "gh.method") => Some(Field::GhMethod),
+        (Family::Gh, "gh.actions") => Some(Field::GhActions),
+        (Family::Gh, "gh.global_read") => Some(Field::GhGlobalRead),
         _ => None,
     }
 }
@@ -145,16 +326,16 @@ fn str_list(v: &toml::Value) -> Option<Vec<String>> {
         .collect()
 }
 
-fn parse_cond(key: &str, v: &toml::Value) -> Result<Cond, String> {
+fn parse_cond(family: Family, key: &str, v: &toml::Value) -> Result<Cond, String> {
     let (base, suffix) = match key.rsplit_once('_') {
-        Some((b, s @ ("any" | "not" | "regex"))) if parse_field(b).is_some() => (b, s),
+        Some((b, s @ ("any" | "not" | "regex"))) if parse_field(family, b).is_some() => (b, s),
         _ => (key, ""),
     };
-    let field = parse_field(base).ok_or_else(|| format!("unknown match key `{key}`"))?;
+    let field = parse_field(family, base).ok_or_else(|| format!("unknown match key `{key}`"))?;
     let bad = || format!("match key `{key}`: value has the wrong type");
     match suffix {
         "any" | "not" => {
-            if field == Field::ListMode || field == Field::Tool {
+            if field.is_bool() || field == Field::Tool {
                 return Err(format!("unknown match key `{key}`"));
             }
             let l = str_list(v).ok_or_else(bad)?;
@@ -165,23 +346,23 @@ fn parse_cond(key: &str, v: &toml::Value) -> Result<Cond, String> {
             })
         }
         "regex" => {
-            if field == Field::ListMode || field == Field::Tool {
+            if field.is_bool() || field == Field::Tool {
                 return Err(format!("unknown match key `{key}`"));
             }
             let s = v.as_str().ok_or_else(bad)?;
             Ok(Cond::Re(field, Regex::new(s).ok()))
         }
         _ => match field {
-            Field::ListMode => Ok(Cond::EqBool(v.as_bool().ok_or_else(bad)?)),
-            Field::Pids => Ok(Cond::EqList(str_list(v).ok_or_else(bad)?)),
-            Field::Tool | Field::Signal => {
-                Ok(Cond::EqStr(field, v.as_str().ok_or_else(bad)?.to_string()))
+            f if f.is_bool() => Ok(Cond::EqBool(f, v.as_bool().ok_or_else(bad)?)),
+            Field::Pids | Field::TeeClasses => {
+                Ok(Cond::EqList(field, str_list(v).ok_or_else(bad)?))
             }
+            _ => Ok(Cond::EqStr(field, v.as_str().ok_or_else(bad)?.to_string())),
         },
     }
 }
 
-fn parse_rule(idx: usize, v: &toml::Value) -> Result<Rule, String> {
+fn parse_rule(family: Family, idx: usize, v: &toml::Value) -> Result<Rule, String> {
     let at = |m: String| format!("rule #{}: {m}", idx + 1);
     let t = v.as_table().ok_or_else(|| at("not a table".into()))?;
     for k in t.keys() {
@@ -211,7 +392,7 @@ fn parse_rule(idx: usize, v: &toml::Value) -> Result<Rule, String> {
             .as_table()
             .ok_or_else(|| at("`match` is not a table".into()))?;
         for (k, val) in m {
-            conds.push(parse_cond(k, val).map_err(&at)?);
+            conds.push(parse_cond(family, k, val).map_err(&at)?);
         }
     }
     if kind == Kind::Allow && conds.iter().any(|c| matches!(c, Cond::Re(..))) {
@@ -219,6 +400,7 @@ fn parse_rule(idx: usize, v: &toml::Value) -> Result<Rule, String> {
     }
     Ok(Rule {
         id,
+        family,
         kind,
         reason,
         conds,
@@ -230,25 +412,27 @@ fn contains(list: &[String], x: &str) -> bool {
 }
 
 impl Cond {
-    fn matches(&self, k: &KillFacts) -> bool {
-        // スカラ fact を「0 or 1 個の列」として扱う。
-        let scalar = |f: Field| -> Vec<&str> {
-            match f {
-                Field::Tool => vec!["kill"],
-                Field::Signal => k.signal.as_deref().into_iter().collect(),
-                _ => Vec::new(),
-            }
-        };
-        let items = |f: Field| -> Vec<&str> {
-            match f {
-                Field::Pids => k.pids.iter().map(String::as_str).collect(),
-                other => scalar(other),
-            }
-        };
+    /// この条件が参照する fact。`list_mode` (真偽) は常に確定している。
+    fn field(&self) -> Option<Field> {
+        match self {
+            Cond::EqList(f, _) => Some(*f),
+            Cond::EqBool(..) => None,
+            Cond::EqStr(f, _) | Cond::Any(f, _) | Cond::Not(f, _) | Cond::Re(f, _) => Some(*f),
+        }
+    }
+
+    /// 既知の語に該当があれば真になる (未知の語が増えても偽にならない) 条件か。
+    fn is_positive_evidence(&self) -> bool {
+        matches!(self, Cond::Any(..) | Cond::Re(..))
+    }
+
+    fn matches(&self, view: &View<'_>) -> bool {
+        let items = |f: Field| view.items(f);
         match self {
             Cond::EqStr(f, v) => items(*f) == [v.as_str()],
-            Cond::EqList(v) => k.pids.as_slice() == v.as_slice(),
-            Cond::EqBool(b) => k.list_mode == *b,
+            Cond::EqList(f, v) => items(*f) == v.iter().map(String::as_str).collect::<Vec<_>>(),
+            // 他 family の fact は値を持たない: 一致しない (構築時に弾いているので到達しない)。
+            Cond::EqBool(f, b) => view.flag(*f) == Some(*b),
             Cond::Any(f, l) => items(*f).iter().any(|x| contains(l, x)),
             Cond::Not(f, l) => !items(*f).iter().any(|x| contains(l, x)),
             Cond::Re(f, re) => match re {
@@ -260,15 +444,36 @@ impl Cond {
 }
 
 impl Rule {
-    fn matches(&self, k: &KillFacts) -> bool {
-        self.conds.iter().all(|c| c.matches(k))
+    fn matches(&self, view: &View<'_>) -> bool {
+        // 参照するキーが Undetermined (`pids_undetermined` / `signal_undetermined`) の
+        // とき、その条件は値で確定できない。それ以外の条件は通常どおり評価する。
+        // - allow: 不一致 (未知の値が残るので許可できない)。
+        // - deny / ask: `_any` / `_regex` は「既知の語に該当がある」という積極的証拠
+        //   なので既知の語だけで評価する。それ以外 (`_not`・完全一致) は未知の値が
+        //   一致しうるので一致扱いにする (制限側。spec §7: deny が確定的に一致する
+        //   ほかの条件が満たされれば、未知のキーがあっても Deny が勝つ)。
+        self.conds.iter().all(|c| {
+            let unknown = match c.field() {
+                Some(Field::Pids) => view.pids_undetermined(),
+                Some(Field::Signal) => view.signal_undetermined(),
+                _ => false,
+            };
+            if !unknown {
+                return c.matches(view);
+            }
+            match self.kind {
+                Kind::Allow => false,
+                Kind::Deny | Kind::Ask => !c.is_positive_evidence() || c.matches(view),
+            }
+        })
     }
 
-    fn decision(&self) -> Decision {
+    /// 一致したルールの判定。reason は [`View::render`] で facts の値を差し込む。
+    fn decision(&self, view: &View<'_>) -> Decision {
         match self.kind {
             Kind::Allow => Decision::Allow,
-            Kind::Ask => Decision::Ask(self.reason.clone()),
-            Kind::Deny => Decision::Deny(self.reason.clone()),
+            Kind::Ask => Decision::Ask(view.render(&self.reason)),
+            Kind::Deny => Decision::Deny(view.render(&self.reason)),
         }
     }
 }
@@ -303,7 +508,7 @@ impl RuleSet {
         let mut rules = Vec::new();
         let mut warnings = Vec::new();
         for (i, v) in arr.iter().enumerate() {
-            match parse_rule(i, v) {
+            match parse_rule(family, i, v) {
                 Ok(r) => {
                     if rules.iter().any(|o: &Rule| o.id == r.id) {
                         warnings.push(format!("duplicate rule id `{}`", r.id));
@@ -314,11 +519,31 @@ impl RuleSet {
             }
         }
         RuleSet {
-            family,
+            families: vec![family],
             rules,
             load_error: None,
             warnings,
         }
+    }
+
+    /// 複数 family の集合を 1 つに束ねる。どれか 1 つでも読込失敗なら、束ねた集合も
+    /// 失敗状態 (全入力 Deny) になる。warning は連結する。
+    fn merge(parts: Vec<RuleSet>) -> RuleSet {
+        let mut out = RuleSet {
+            families: Vec::new(),
+            rules: Vec::new(),
+            load_error: None,
+            warnings: Vec::new(),
+        };
+        for p in parts {
+            if out.load_error.is_none() {
+                out.load_error = p.load_error.clone();
+            }
+            out.families.extend(p.families);
+            out.rules.extend(p.rules);
+            out.warnings.extend(p.warnings);
+        }
+        out
     }
 
     /// 同梱ルール (`include_str!("../../rules/*.toml")`) の集合 (spec §1 / §7)。
@@ -329,7 +554,72 @@ impl RuleSet {
     /// [`RuleSet::warnings`] が空)。
     pub fn bundled() -> &'static RuleSet {
         static BUNDLED: OnceLock<RuleSet> = OnceLock::new();
-        BUNDLED.get_or_init(|| RuleSet::from_toml(Family::Kill, BUNDLED_KILL))
+        BUNDLED.get_or_init(|| {
+            RuleSet::merge(vec![
+                RuleSet::from_toml(Family::Kill, BUNDLED_KILL),
+                RuleSet::from_toml(Family::Readonly, BUNDLED_READONLY),
+                RuleSet::from_toml(Family::Gh, BUNDLED_GH),
+                RuleSet::from_toml(Family::Tee, BUNDLED_TEE),
+            ])
+        })
+    }
+
+    /// family 指定の入口。同梱ルールは全 family が 1 つの集合に束ねられているので
+    /// [`RuleSet::bundled`] と同じ集合を返す (どれか 1 つの同梱ファイルが読込失敗なら
+    /// 全入力 Deny)。評価する family は呼び出す評価関数が選ぶ。
+    pub fn bundled_for(_family: Family) -> &'static RuleSet {
+        RuleSet::bundled()
+    }
+
+    /// 1 つの `tee` 呼び出しの facts を評価する (評価順・fail-closed は
+    /// [`RuleSet::evaluate_with_rule_id`] と同じ)。tee を扱わない集合では `NotCovered`。
+    /// facts は呼び出し点が確定させたもの (tee ではラッパー展開後のセグメントごと)。
+    pub fn evaluate_tee(&self, facts: &TeeFacts) -> (Outcome, Option<String>) {
+        if let Some(why) = &self.load_error {
+            return (
+                Outcome::Covered(Decision::Deny(format!(
+                    "blastguard rules failed to load (all denied): {why}"
+                ))),
+                None,
+            );
+        }
+        self.eval_family(
+            Family::Tee,
+            &Determination::known(Some(facts.clone())),
+            View::Tee,
+            "tee matched no declarative rule; blastguard refuses to guess",
+        )
+        .unwrap_or((Outcome::NotCovered, None))
+    }
+
+    /// 同梱ルール (gh の判定に使う入口。gh 以外の family も同じ集合に束ねられており、
+    /// どれか 1 つでも読込失敗なら全入力 Deny)。
+    pub fn bundled_gh() -> &'static RuleSet {
+        RuleSet::bundled()
+    }
+
+    /// gh family の評価 (`rules/gh.toml`)。[`RuleSet::evaluate_with_rule_id`] の gh 版で、
+    /// 評価順・fail-closed・Undetermined の扱いは同じ。gh の判定は呼び出し点
+    /// (ラッパー・シェル文字列の剥離後のセグメント) ごとに行う。
+    pub fn evaluate_gh_with_rule_id(
+        &self,
+        gh: &Determination<Option<GhFacts>>,
+    ) -> (Outcome, Option<String>) {
+        if let Some(why) = &self.load_error {
+            return (
+                Outcome::Covered(Decision::Deny(format!(
+                    "blastguard rules failed to load (all denied): {why}"
+                ))),
+                None,
+            );
+        }
+        self.eval_family(
+            Family::Gh,
+            gh,
+            View::Gh,
+            "no declarative rule matched this gh; confirm with the user",
+        )
+        .unwrap_or((Outcome::NotCovered, None))
     }
 
     /// 読込失敗の理由 (失敗箇所を含む)。正常なら `None` (spec §7)。
@@ -344,7 +634,7 @@ impl RuleSet {
 
     /// この集合が扱う family か (= 移行済みか)。spec §6。
     pub fn covers(&self, family: Family) -> bool {
-        self.family == family
+        self.families.contains(&family)
     }
 
     /// facts を評価する純関数 (spec §5-§7, §9)。
@@ -377,39 +667,95 @@ impl RuleSet {
                 None,
             );
         }
+        // family ごとに評価し、最も制限的な結果を採る。
+        // 順位: Covered(Deny) > Undetermined > Covered(Ask) > Covered(Allow) > NotCovered。
+        // 同順位は family の宣言順 (Kill, Readonly) で先のもの。
+        let results = [
+            self.eval_family(
+                Family::Kill,
+                &facts.kill,
+                View::Kill,
+                "no declarative rule matched this kill; confirm with the user",
+            ),
+            self.eval_family(
+                Family::Readonly,
+                &facts.readonly,
+                View::Readonly,
+                "no declarative rule matched this readonly-family command; confirm with the user",
+            ),
+        ];
+        let rank = |o: &Outcome| match o {
+            Outcome::Covered(Decision::Deny(_)) => 4,
+            Outcome::Undetermined(_) => 3,
+            Outcome::Covered(Decision::Ask(_)) => 2,
+            Outcome::Covered(Decision::Allow) => 1,
+            Outcome::NotCovered => 0,
+        };
+        let mut best: Option<(Outcome, Option<String>)> = None;
+        for r in results.into_iter().flatten() {
+            if best.as_ref().is_none_or(|b| rank(&r.0) > rank(&b.0)) {
+                best = Some(r);
+            }
+        }
+        best.unwrap_or((Outcome::NotCovered, None))
+    }
+
+    /// 1 family 分の評価。この集合がその family を扱わなければ `None`。
+    fn eval_family<'a, T>(
+        &self,
+        family: Family,
+        det: &'a Determination<Option<T>>,
+        view: fn(&'a T) -> View<'a>,
+        no_match: &str,
+    ) -> Option<(Outcome, Option<String>)> {
+        if !self.families.contains(&family) {
+            return None;
+        }
         // 評価順 deny -> ask -> allow、同順位は記述順で最初の一致。
         const ORDER: [Kind; 3] = [Kind::Deny, Kind::Ask, Kind::Allow];
-        match &facts.kill {
+        let rules = || self.rules.iter().filter(|r| r.family == family);
+        Some(match det {
             Determination::Known(None) => (Outcome::NotCovered, None),
             Determination::Known(Some(k)) => {
+                let t = view(k);
                 for kind in ORDER {
-                    if let Some(r) = self.rules.iter().find(|r| r.kind == kind && r.matches(k)) {
-                        return (Outcome::Covered(r.decision()), Some(r.id.clone()));
+                    if let Some(r) = rules().find(|r| r.kind == kind && r.matches(&t)) {
+                        return Some((Outcome::Covered(r.decision(&t)), Some(r.id.clone())));
                     }
                 }
-                (
-                    Outcome::Covered(Decision::Ask(
-                        "no declarative rule matched this kill; confirm with the user".to_string(),
-                    )),
-                    None,
-                )
+                (Outcome::Covered(Decision::Ask(no_match.to_string())), None)
             }
             Determination::Undetermined(why) => {
                 // facts が不明なので、facts に依存する条件は確定できない。
                 // 条件を 1 つも持たない deny だけが確定的に一致する。Allow/Ask は使わない。
-                if let Some(r) = self
-                    .rules
-                    .iter()
-                    .find(|r| r.kind == Kind::Deny && r.conds.is_empty())
-                {
-                    return (
+                if let Some(r) = rules().find(|r| r.kind == Kind::Deny && r.conds.is_empty()) {
+                    return Some((
                         Outcome::Covered(Decision::Deny(r.reason.clone())),
                         Some(r.id.clone()),
-                    );
+                    ));
                 }
                 (Outcome::Undetermined(why.as_str().to_string()), None)
             }
-        }
+        })
+    }
+}
+
+/// readonly family の 1 件分の facts を同梱ルールで判定する (検出側の呼び出し点用)。
+///
+/// 検出器が各セグメントの (ラッパ・シェル文字列の展開後の) 判定点で facts を抽出して
+/// 呼ぶ。`Covered(d)` はそのまま `d`。どのルールにも一致しない / 判定不能は制限側の
+/// Ask に倒す (Allow にしない)。
+pub fn judge_readonly(f: &ReadonlyFacts) -> Decision {
+    let facts = Facts {
+        readonly: Determination::known(Some(f.clone())),
+        ..Facts::absent()
+    };
+    match RuleSet::bundled().evaluate(&facts) {
+        Outcome::Covered(d) => d,
+        Outcome::NotCovered => Decision::Ask(
+            "the readonly rules did not cover this command; confirm with the user".to_string(),
+        ),
+        Outcome::Undetermined(why) => Decision::Ask(why),
     }
 }
 

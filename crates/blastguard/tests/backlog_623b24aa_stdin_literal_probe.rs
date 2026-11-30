@@ -21,7 +21,10 @@ fn piped_literal_verdicts() {
         ("python3 -c 'print(1)'", "allow"),
         ("echo 'please unlink (later)' | python3", "ask"),
         ("python3 -c 'please unlink (later)'", "ask"),
-        ("echo 'import shutil; shutil.rmtree(\"/etc\")' | python3", "deny"),
+        (
+            "echo 'import shutil; shutil.rmtree(\"/etc\")' | python3",
+            "deny",
+        ),
         ("cat f | python3", "ask"),
         ("echo \"$x\" | python3", "ask"),
         ("echo hi | python3", "allow"),

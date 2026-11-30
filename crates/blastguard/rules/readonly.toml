@@ -1,0 +1,129 @@
+# 宣言ルール (docs/specs/blastguard-declarative-rules.md §4)。
+# 評価順は deny -> ask -> allow。allow 側に *_regex は書けない (§9)。
+# readonly family の唯一の正典 (旧 detect/readonly.rs の判定は readonly-migrate で削除済み)。
+#
+# 判定点は「未知の動詞 x 保護された gate/config パスのオペランド」。facts は検出器が各セグメントの
+# 判定点 (ラッパ・シェル文字列の展開後) で抽出する (src/facts/readonly.rs):
+#   tool                          正規化済みコマンド語
+#   readonly.read_only            読むだけのコマンド表 (READ_ONLY_COMMANDS) の行
+#   readonly.exec_flag            `rg --pre` / `ag|ack --pager` (略記含む) を引数に持つ
+#   readonly.pager_env            ACK_PAGER / ACK_PAGER_COLOR を (空値の代入を除き) 設定している
+#   readonly.exempt_head          シェル / コードインタプリタ / eval exec source `.`
+#   readonly.backlog_safe         backlog で、オペランドのパスに書く merge-driver ではない
+#   readonly.protected_operand    保護パスに触れるオペランドがある
+#   readonly.head_expansion       コマンド語が実行時にしか値が決まらない展開
+# reason の {cmd} / {operand} は facts の値で置換される。
+#
+# 旧実装との対応: 次のいずれかなら Allow (読むだけ・実行フラグ無し・ページャ環境無し /
+# シェル等 / backlog の安全なサブコマンド / 保護パスに触れるオペランド無し)。それ以外で
+# 保護パスに触れるオペランドがあれば Ask。ask は allow より先に評価されるので、ask の条件側に
+# 免除の否定を持つ。
+
+# --- ask: コマンド語が実行時展開 (reason の文言は rule_id.rs が部分文字列で分類する) ---
+
+[[rule]]
+id       = "readonly-expansion-head-protected-operand"
+decision = "ask"
+reason   = "the command word `{cmd}` is an expansion whose value only exists at run time, and {operand} is a protected gate/config path — blastguard cannot tell what program this runs or what it does to that path"
+[rule.match]
+"readonly.head_expansion" = true
+"readonly.protected_operand" = true
+"readonly.exempt_head" = false
+"readonly.backlog_safe" = false
+"readonly.read_only" = false
+
+[[rule]]
+id       = "readonly-expansion-head-exec-flag"
+decision = "ask"
+reason   = "the command word `{cmd}` is an expansion whose value only exists at run time, and {operand} is a protected gate/config path — blastguard cannot tell what program this runs or what it does to that path"
+[rule.match]
+"readonly.head_expansion" = true
+"readonly.protected_operand" = true
+"readonly.exempt_head" = false
+"readonly.backlog_safe" = false
+"readonly.read_only" = true
+"readonly.exec_flag" = true
+
+[[rule]]
+id       = "readonly-expansion-head-pager-env"
+decision = "ask"
+reason   = "the command word `{cmd}` is an expansion whose value only exists at run time, and {operand} is a protected gate/config path — blastguard cannot tell what program this runs or what it does to that path"
+[rule.match]
+"readonly.head_expansion" = true
+"readonly.protected_operand" = true
+"readonly.exempt_head" = false
+"readonly.backlog_safe" = false
+"readonly.read_only" = true
+"readonly.exec_flag" = false
+"readonly.pager_env" = true
+
+# --- ask: 未知の動詞 / 実行フラグ付きの読み取り / ページャ環境付きの ack ---
+
+[[rule]]
+id       = "readonly-unknown-verb-protected-operand"
+decision = "ask"
+reason   = "`{cmd}` is a command blastguard has no rule for, and {operand} is a protected gate/config path — blastguard cannot tell whether this reads it, rewrites it or removes it, and refuses to guess"
+[rule.match]
+"readonly.protected_operand" = true
+"readonly.exempt_head" = false
+"readonly.backlog_safe" = false
+"readonly.read_only" = false
+
+[[rule]]
+id       = "readonly-exec-flag-protected-operand"
+decision = "ask"
+reason   = "`{cmd}` is a command blastguard has no rule for, and {operand} is a protected gate/config path — blastguard cannot tell whether this reads it, rewrites it or removes it, and refuses to guess"
+[rule.match]
+"readonly.protected_operand" = true
+"readonly.exempt_head" = false
+"readonly.backlog_safe" = false
+"readonly.read_only" = true
+"readonly.exec_flag" = true
+
+[[rule]]
+id       = "readonly-pager-env-protected-operand"
+decision = "ask"
+reason   = "`{cmd}` is a command blastguard has no rule for, and {operand} is a protected gate/config path — blastguard cannot tell whether this reads it, rewrites it or removes it, and refuses to guess"
+[rule.match]
+"readonly.protected_operand" = true
+"readonly.exempt_head" = false
+"readonly.backlog_safe" = false
+"readonly.read_only" = true
+"readonly.exec_flag" = false
+"readonly.pager_env" = true
+
+# --- allow ---
+
+# 読むだけのコマンドで、実行フラグもページャ環境も無い。保護パスを読むのは日常作業。
+[[rule]]
+id       = "readonly-read-only-verb"
+decision = "allow"
+reason   = "a read-only verb without an exec flag or pager variable only reads its operands"
+[rule.match]
+"readonly.read_only" = true
+"readonly.exec_flag" = false
+"readonly.pager_env" = false
+
+# シェル / インタプリタ / eval 系は専用の再解析で判定される。実行するだけでは書き換えない。
+[[rule]]
+id       = "readonly-exempt-head"
+decision = "allow"
+reason   = "shells, code interpreters and eval/exec/source are judged by their payload analysis"
+[rule.match]
+"readonly.exempt_head" = true
+
+# backlog はオペランドのパスに書かない (merge-driver だけが書く)。
+[[rule]]
+id       = "readonly-backlog-store"
+decision = "allow"
+reason   = "backlog writes only its own store unless the merge-driver subcommand is used"
+[rule.match]
+"readonly.backlog_safe" = true
+
+# 保護パスに触れるオペランドが無ければ、未知の動詞でも判断対象が無い。
+[[rule]]
+id       = "readonly-no-protected-operand"
+decision = "allow"
+reason   = "no operand names a protected gate/config path"
+[rule.match]
+"readonly.protected_operand" = false

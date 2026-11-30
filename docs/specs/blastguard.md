@@ -2081,4 +2081,28 @@ driver セッションでは `ask` を出さない機構を blastguard 自身に
   `--cached`・`-n`/`--dry-run` は作業ツリーのファイルを消さないので main-tree 拒否の対象外（Allow）。option 表で読み切れない行は拒否側。
 - RED: `crates/blastguard/tests/backlog_20261128_detector_relative_protected_targets.rs`。
 
+## main tree 規則・束縛の順序規則・git env/config の range-Deny・per-command dispatch の置き場
+
+- **main tree 規則（`main_tree.rs`、backlog baa5a2c4、CLAUDE.md §8）** — linked worktree の中から、物理的な着地点
+  （symlink と `..` を session の resolver で解決）が main checkout 内にある delete / write を拒否する。自 worktree と
+  他の linked worktree は main checkout ではない（ユーザー裁定 2026-11-30: 他 session の worktree 削除は Allow のまま）。
+  session の事実（`MainTreeFact`）は hook バイナリだけが `set` で 1 回書く。既定は `NotLinked`（規則なし）。
+  git の事実が読めない（`Undetermined`）・literal を物理解決できないときは拒否。展開や glob を含む綴りは他の規則に任せる。
+- **束縛の順序規則（`detect/inert.rs`、backlog 48bf8ea5）** — 行の前方で作った変数束縛を後方の参照で信じるのは、
+  その間の全ての文が「変数を束縛せず hook を走らせない」と**積極的に**分かっているときだけ。分かっているとは、
+  構造上の記号・予約語だけの文か、command word が literal でデータ表（`INERT_EXTERNALS` / `inert_builtin_ok`）にあり、
+  引数が親 shell で何も実行しない文。それ以外（未知の head・`eval`・`read`・`let`・行内定義関数の呼び出し等）を挟むと
+  束縛は捨てられ、それを要した書き込み位置は Undetermined（Deny / Ask。Allow にはならない）。表への追加は
+  「その head は bash/zsh で変数束縛・option 変更・hook 実行をしない」という主張であり、テストを伴う。
+- **git env / git config の range-Deny（`detect/readings/git_env_range.rs`、backlog 5ab1661f、ユーザー裁定 2026-11-30
+  「穴が出続ける領域は範囲ごと 1 行で Deny」）** — `GIT-ENV` 行: `ENV_ROWS` の名前（`GIT_WORK_TREE` / `GIT_DIR` /
+  `GIT_COMMON_DIR` / `GIT_INDEX_FILE` / `GIT_CONFIG_*`）への代入（export・前置・素の代入・入れ子 script・
+  `printf -v` / `read`・literal で読める source 先 FILE 内を含む）は、値が静的 literal でなければ Deny、静的なら
+  `NAME=V git rm -q -f settings.json` 形の probe が Deny / Ask になるとき Deny。`GIT-CONFIG` 行: `CONFIG_ROWS` に当たる
+  `git config` の書き込み（非静的な `core.worktree`・`include.path`・`core.hooksPath`・`!` や破壊的 alias 等）の後に
+  同じ行で別の `git` が続けば Deny。どちらも raise-only（Deny か何もしないか。Allow を返さない）。
+- **per-command dispatch（`detect/command_at.rs`）** — `analyze_command_at`（command word ごとの規則振り分け）を
+  file-growth 上限のため `detect.rs` から無変更で移した置き場。判定内容は本 spec の各節と
+  [blastguard-declarative-rules.md](blastguard-declarative-rules.md) の family 移行（facts の per-segment 取得点）による。
+
 関連: 判定の全面宣言ルール化は [blastguard-declarative-rules.md](blastguard-declarative-rules.md)(契約・未実装)を参照。

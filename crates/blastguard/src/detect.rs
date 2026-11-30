@@ -77,7 +77,7 @@ mod file_tool;
 mod fileops;
 mod find_xargs;
 mod function_calls;
-mod gh;
+mod gh_call;
 mod git;
 mod git_apply_patch;
 mod git_stage;
@@ -89,7 +89,6 @@ mod heredoc_data;
 mod high_blast;
 mod inert;
 mod interpreter;
-mod kill;
 mod known_allow;
 mod option_words;
 mod payload;
@@ -97,6 +96,14 @@ mod printf_eval;
 mod protected;
 mod readings;
 mod readonly;
+
+/// Readonly-family facts for the top-level command string (shadow composition).
+/// See `facts::readonly::extract`.
+pub(crate) fn readonly_top_level_facts(
+    command: &str,
+) -> Option<crate::facts::readonly::ReadonlyFacts> {
+    readonly::top_level_facts(command)
+}
 mod redirect;
 mod relink;
 mod rm;
@@ -121,7 +128,7 @@ use budget::{depth_exhausted, ANALYSIS_BUDGET, MAX_ANALYSIS_NODES, MAX_SHELL_DEP
 pub(crate) use condukt::AUTONOMY_SELF_GRANT;
 use denoise::denoised_eval_rescan;
 use file_tool::{detect_edit, detect_write, unreadable_operand};
-use gh::analyze_gh;
+use gh_call::gh_verdict;
 use high_blast::{analyze_high_blast_tier, high_blast_outside_tree_rm};
 use readings::detect_bash_every_reading;
 
@@ -271,6 +278,25 @@ pub(crate) fn detect_scoped_legacy(
         // stricter one.
         _ => Decision::Allow,
     }
+}
+
+/// [`detect_scoped_legacy`], also returning the most restrictive engine
+/// outcome (decision, rule id) over the `tee` segments it analysed
+/// ([`tee::collect_tee_outcome`]); `None` when no `tee` segment was reached.
+pub(crate) fn detect_scoped_legacy_collecting(
+    tool_name: &str,
+    tool_input: Option<&Value>,
+    scope: &SafeRoots,
+) -> (Decision, Option<(Decision, Option<String>)>) {
+    tee::collect_tee_outcome(|| detect_scoped_legacy(tool_name, tool_input, scope))
+}
+
+/// The tee outcome for a bare command string, analysed with the location model
+/// [`detect`] uses. For callers that have no legacy decision of their own.
+pub(crate) fn tee_outcome_for_command(command: &str) -> Option<(Decision, Option<String>)> {
+    let scope = SafeRoots::none().with_managed_places(scratch_place::process_place_model());
+    let input = serde_json::json!({ "command": command });
+    detect_scoped_legacy_collecting("Bash", Some(&input), &scope).1
 }
 
 /// Top-level entry: dispatch on the tool name, with NO location model.
@@ -1456,8 +1482,10 @@ fn analyze_segment(seg: &str, depth: usize, line: &str, seg_idx: usize, ctx: &Ct
     }
     // D3: every candidate command word; deny if ANY is destructive (`command_candidates`).
     for idx in command_candidates(&tokens) {
-        if let Some(deny) = acc.record(readonly::ack_exported_ask(&tokens, idx, line, seg_idx)) {
-            return deny; // a700901f: an earlier segment set ACK_PAGER
+        if let Some(ask) = readonly::ack_exported_ask(&tokens, idx, line, seg_idx) {
+            if let Some(deny) = acc.record(ask) {
+                return deny; // a700901f: an earlier segment set ACK_PAGER
+            }
         }
         if let Some(deny) = acc.record(harm_mark::analyze_command_at(
             &tokens,
@@ -1784,7 +1812,10 @@ fn unknown_wrapper_ask(
     // A nested ask from THIS SAME RULE propagates; see `UNKNOWN_VERB_ASK` for
     // why the forward set is that one class and what the other classes still
     // cost.
-    match words::judge_tail_equals_arg(&tail, |t| detect_bash(t, depth + 1, ctx)) {
+    let tee_mark = tee::tee_outcome_mark();
+    let tail_verdict = words::judge_tail_equals_arg(&tail, |t| detect_bash(t, depth + 1, ctx));
+    tee::drop_unknown_head_tee_outcomes(tee_mark);
+    match tail_verdict {
         Decision::Deny(_) => {
             let head = tokens[idx];
             Decision::ask(format!(

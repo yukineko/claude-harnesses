@@ -33,15 +33,6 @@ pub(in crate::detect) fn redirect_word_shape(tok: &str) -> Option<bool> {
     Some(matches!(rest, "" | "!" | "|" | "&"))
 }
 
-/// The words of `rest` without their redirections. When the quoting of the
-/// list cannot be followed (a backslash, a backquote, `$(`, or a quote that
-/// is open across words — `rest` is a whitespace split, so a quoted `>` may
-/// stand as a word of its own) the list is returned unchanged: the previous
-/// reading, never a word dropped from a string.
-fn strip_redirect_words<'a>(rest: &[&'a str]) -> Vec<&'a str> {
-    strip_reading(rest, false)
-}
-
 /// Judge `rest` under every reading of its redirections and keep the
 /// strictest verdict. The zsh reading ([`strip_redirect_words`]) takes the
 /// word after `>!` as the target; bash reads `>! x` as `> !` plus the

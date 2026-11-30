@@ -141,7 +141,9 @@ fn no_kill_is_known_none() {
 // Does not prove: which Undet reason text is used.
 #[test]
 fn undetermined_not_collapsed() {
-    for cmd in ["kill -9 '-1", "kill -9 $PID"] {
+    // Re-anchored 2026-12-01: `kill -9 $PID` keeps signal Known (pids Undetermined);
+    // `kill $PID` has no static signal and stays wholly Undetermined.
+    for cmd in ["kill -9 '-1", "kill $PID"] {
         assert!(
             matches!(kill::extract(cmd), Determination::Undetermined(_)),
             "{cmd}: must be Undetermined"

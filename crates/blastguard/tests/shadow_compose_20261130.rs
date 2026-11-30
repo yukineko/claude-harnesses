@@ -240,7 +240,10 @@ tool = "kill"
 "#;
 
 fn facts(cmd: &str) -> Facts {
-    Facts { kill: extract(cmd) }
+    Facts {
+        kill: extract(cmd),
+        ..Facts::absent()
+    }
 }
 
 #[test]
@@ -285,37 +288,55 @@ fn compose_detect_with_injected_rules_composes_legacy_and_engine() {
 // ------------------------------------------------------------ 5. 回帰
 
 #[test]
-fn migrated_families_is_empty_for_now() {
-    // 以下の回帰 test の前提。kill-migrate がここを変えるとき、この test と
-    // 下の 2 つを同じ commit で更新する (沈黙して前提が崩れるのを防ぐ)。
-    assert!(
-        MIGRATED_FAMILIES.is_empty(),
-        "kill is un-migrated until kill-migrate (user ruling 2026-11-30)"
+fn migrated_families_is_exactly_kill_after_kill_migrate() {
+    // 以下の回帰 test の前提。kill-migrate (2026-12-01) で kill が、gh-migrate
+    // (2026-12-01) で gh が移行済みになった。
+    // ファミリーを増減するとき、この test と下の 2 つを同じ commit で更新する。
+    assert_eq!(
+        MIGRATED_FAMILIES,
+        &[
+            blastguard::ruleengine::Family::Kill,
+            blastguard::ruleengine::Family::Readonly,
+            blastguard::ruleengine::Family::Gh,
+            blastguard::ruleengine::Family::Tee,
+        ],
+        "kill, readonly, gh and tee are migrated (2026-12-01)"
     );
 }
 
 #[test]
-fn compose_detect_leaves_kill_to_legacy_while_unmigrated() {
-    for cmd in ["kill 1234", "kill -9 -1"] {
-        for l in [
-            Decision::Allow,
-            Decision::Ask("L".into()),
-            Decision::Deny("L".into()),
-        ] {
-            let (fin, diff) = compose_detect(cmd, l.clone(), None);
-            assert_eq!(fin, l, "{cmd}: legacy must pass through unchanged");
-            assert!(diff.is_none(), "{cmd}: un-migrated is never a diff");
-        }
+fn compose_detect_uses_engine_for_kill_after_kill_migrate() {
+    // `kill -9 -1`: engine Deny (kill-all) wins over any weaker legacy verdict;
+    // an equal-rank legacy Deny is kept (same rank -> legacy).
+    for l in [Decision::Allow, Decision::Ask("L".into())] {
+        let (fin, diff) = compose_detect("kill -9 -1", l, None);
+        assert!(matches!(fin, Decision::Deny(_)), "{fin:?}");
+        assert_eq!(
+            diff.expect("disagreement").rule_id.as_deref(),
+            Some("kill-all")
+        );
+    }
+    let (fin, diff) = compose_detect("kill -9 -1", Decision::Deny("L".into()), None);
+    assert_eq!(fin, Decision::Deny("L".into()));
+    assert!(diff.is_none());
+    // `kill 1234`: engine Allow never weakens a legacy verdict.
+    let (fin, diff) = compose_detect("kill 1234", Decision::Allow, None);
+    assert_eq!(fin, Decision::Allow);
+    assert!(diff.is_none());
+    for l in [Decision::Ask("L".into()), Decision::Deny("L".into())] {
+        let (fin, _) = compose_detect("kill 1234", l.clone(), None);
+        assert_eq!(fin, l, "legacy restriction must be kept");
     }
 }
 
 #[test]
-fn evaluate_bundled_gated_is_not_covered_for_kill_while_unmigrated() {
-    for cmd in ["kill 1234", "kill -9 -1"] {
-        let (o, id) = evaluate_bundled_gated(&facts(cmd));
-        assert_eq!(o, Outcome::NotCovered, "{cmd}");
-        assert!(id.is_none(), "{cmd}");
-    }
+fn evaluate_bundled_gated_covers_kill_after_kill_migrate() {
+    let (o, id) = evaluate_bundled_gated(&facts("kill 1234"));
+    assert_eq!(o, Outcome::Covered(Decision::Allow));
+    assert_eq!(id.as_deref(), Some("kill-ordinary"));
+    let (o, id) = evaluate_bundled_gated(&facts("kill -9 -1"));
+    assert!(matches!(o, Outcome::Covered(Decision::Deny(_))), "{o:?}");
+    assert_eq!(id.as_deref(), Some("kill-all"));
 }
 
 // ------------------------------------- 4. 差分ログ書き込み不能 (binary)

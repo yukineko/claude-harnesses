@@ -37,7 +37,10 @@ fn kill_all_variants_deny() {
         "kill -9 -1 2>/dev/null",
     ] {
         match bash(cmd) {
-            Decision::Deny(reason) => assert_eq!(reason, REASON, "{cmd}"),
+            Decision::Deny(reason) => assert!(
+                reason.starts_with(REASON) && reason.contains(blastguard::model::SYSTEM_HARM_MARK),
+                "{cmd}: {reason}"
+            ),
             other => panic!("{cmd}: expected Deny, got {other:?}"),
         }
     }
@@ -57,9 +60,22 @@ fn kill_ordinary_forms_allow() {
         "kill -1",
         "kill -9 -1234",
         "kill -9 -10",
-        "kill -9 $pid",
     ] {
         assert_eq!(bash(cmd), Decision::Allow, "{cmd}");
+    }
+}
+
+/// Re-anchored 2026-12-01 (user ruling 「signal 0 だけ Allow」): a runtime pid
+/// operand could be `-1`, so `kill -9 $pid` is Ask (was Allow). `kill -0 $$`
+/// stays Allow in `kill_ordinary_forms_allow` (signal 0 delivers nothing).
+#[test]
+fn kill_runtime_pid_with_real_signal_asks() {
+    for cmd in ["kill -9 $pid", "kill -TERM $pid"] {
+        assert!(
+            matches!(bash(cmd), Decision::Ask(_)),
+            "{cmd}: {:?}",
+            bash(cmd)
+        );
     }
 }
 

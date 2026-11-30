@@ -322,8 +322,10 @@ pub fn rule_id(reason: &str) -> &'static str {
     if reason == "mkfs formats a filesystem, destroying all data" {
         return "mkfs";
     }
-    // e93d3701: `detect::kill::KILL_ALL_REASON`.
-    if reason == "kill aimed at pid -1 signals every process the user owns (system harm)" {
+    // e93d3701: reason of rule `kill-all` in `rules/kill.toml`.
+    // (the reason also carries SYSTEM_HARM_MARK, so match by prefix)
+    if reason.starts_with("kill aimed at pid -1 signals every process the user owns (system harm)")
+    {
         return "kill-all";
     }
     if reason == "find -delete removes every matching file" {

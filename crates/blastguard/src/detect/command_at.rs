@@ -170,7 +170,10 @@ analyse — it cannot tell what this would do, so it refuses to guess"
         "-exec" | "-execdir" | "-ok" | "-okdir" => analyze_find(&tokens[idx..], seg, depth, ctx),
         "rm" => redirect::words::judge_readings(rest, |r| analyze_rm(r, ctx)), // 0e79c339
         "rsync" => rm::analyze_rsync_delete(rest, ctx),
-        "gh" => analyze_gh(rest),
+        // gh-migrate: the judgment lives in `rules/gh.toml`; this call site only
+        // feeds facts (extracted here, after wrapper / shell-string unwrapping)
+        // to the engine, per segment.
+        "gh" => gh_verdict(rest),
         // 12ba5845: granting autonomy is human-only. `tokens[..idx]` carries the
         // env-assignment prefix (`CONDUKT_AUTONOMOUS=1 condukt …`) that
         // `command_candidates` skipped to reach this command word.
@@ -357,7 +360,7 @@ analyse — it cannot tell what this would do, so it refuses to guess"
             }
         }
         // CA-blastguard-009 (`tee FILE` truncates like `>`): see `tee.rs`.
-        "tee" => tee::analyze_tee(rest, ctx),
+        "tee" => tee::tee_decision(rest, ctx),
         // CA-blastguard-006: a bare top-level command-interpreter invocation
         // (`python3 -c "…"`, no `find` wrapper) can run an arbitrary
         // destructive command, just like the same payload wrapped in
@@ -370,16 +373,23 @@ analyse — it cannot tell what this would do, so it refuses to guess"
                 Decision::deny("mkfs formats a filesystem, destroying all data")
             } else if let Some(reason) = irreversible_device_verb(other, rest) {
                 Decision::deny(reason)
-            } else if let Some(reason) = (other == "kill")
-                .then(|| kill::kill_all_processes(rest))
-                .flatten()
-            {
-                // e93d3701: `kill … -1` signals every process; see `kill.rs`.
-                Decision::deny(reason)
             } else {
                 // Round 2: was `Allow`; see `unknown_verb_protected_ask`.
                 // `tokens[..idx]` = env prefix (`ACK_PAGER=sh ack`, ba09708a).
-                unknown_verb_protected_ask_after(other, &tokens[..idx], rest)
+                let base = unknown_verb_protected_ask_after(other, &tokens[..idx], rest);
+                if other == "kill" {
+                    // kill の判定 (e93d3701: pid -1) は `rules/kill.toml` が持つ
+                    // (kill-migrate)。ここは語から facts を作って engine に渡すだけで、
+                    // 判定の中身は持たない。ラッパー・シェル文字列の展開後のこの
+                    // セグメントで評価するので、`env kill -9 -1` や `bash -c 'kill -9 -1'`
+                    // も同じ規則で Deny になる。
+                    super::git_apply_patch::stronger(
+                        crate::shadow::evaluate_kill_segment(rest),
+                        base,
+                    )
+                } else {
+                    base
+                }
             }
         }
     };

@@ -126,12 +126,37 @@ fn allow_controls() {
 
 #[test]
 fn runtime_expansion_is_undetermined_not_empty() {
-    for cmd in ["kill $pid", "kill -9 $pid"] {
+    // Re-anchored 2026-12-01 (ruling 「signal 0 だけ Allow」): with no static
+    // signal the whole command is Undetermined; with a static signal the signal
+    // stays Known and only `pids` is Undetermined (see next test).
+    for cmd in ["kill $pid", "kill -0$x"] {
         assert!(
             matches!(extract(cmd), Determination::Undetermined(_)),
             "{cmd}: expected Undetermined, got {:?}",
             extract(cmd)
         );
+    }
+}
+
+#[test]
+fn runtime_pid_with_static_signal_keeps_signal_known() {
+    // Re-anchored 2026-12-01 (user ruling: bash re-reads options after the signal, so an
+    // unquoted general variable makes the signal undetermined; `$$ $! $PPID` and a
+    // double-quoted `"$pid"` do not).
+    for (cmd, sig) in [
+        ("kill -9 \"$pid\"", Some("9")),
+        ("kill -0 $$", Some("0")),
+        ("kill -9 $pid", None),
+    ] {
+        match extract(cmd) {
+            Determination::Known(Some(f)) => {
+                assert_eq!(f.signal.as_deref(), sig, "{cmd}");
+                assert_eq!(f.signal_undetermined.is_some(), sig.is_none(), "{cmd}");
+                assert!(f.pids.is_empty(), "{cmd}: expanded word must not be a pid");
+                assert!(f.pids_undetermined.is_some(), "{cmd}");
+            }
+            other => panic!("{cmd}: expected Known with undetermined pids, got {other:?}"),
+        }
     }
 }
 

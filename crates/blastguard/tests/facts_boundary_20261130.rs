@@ -126,12 +126,29 @@ fn allow_controls() {
 
 #[test]
 fn runtime_expansion_is_undetermined_not_empty() {
-    for cmd in ["kill $pid", "kill -9 $pid"] {
+    // Re-anchored 2026-12-01 (ruling 「signal 0 だけ Allow」): with no static
+    // signal the whole command is Undetermined; with a static signal the signal
+    // stays Known and only `pids` is Undetermined (see next test).
+    for cmd in ["kill $pid", "kill -0$x"] {
         assert!(
             matches!(extract(cmd), Determination::Undetermined(_)),
             "{cmd}: expected Undetermined, got {:?}",
             extract(cmd)
         );
+    }
+}
+
+#[test]
+fn runtime_pid_with_static_signal_keeps_signal_known() {
+    for (cmd, sig) in [("kill -9 $pid", "9"), ("kill -0 $$", "0")] {
+        match extract(cmd) {
+            Determination::Known(Some(f)) => {
+                assert_eq!(f.signal.as_deref(), Some(sig), "{cmd}");
+                assert!(f.pids.is_empty(), "{cmd}: expanded word must not be a pid");
+                assert!(f.pids_undetermined.is_some(), "{cmd}");
+            }
+            other => panic!("{cmd}: expected Known with undetermined pids, got {other:?}"),
+        }
     }
 }
 

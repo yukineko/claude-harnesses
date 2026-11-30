@@ -96,6 +96,14 @@ mod printf_eval;
 mod protected;
 mod readings;
 mod readonly;
+
+/// Readonly-family facts for the top-level command string (shadow composition).
+/// See `facts::readonly::extract`.
+pub(crate) fn readonly_top_level_facts(
+    command: &str,
+) -> Option<crate::facts::readonly::ReadonlyFacts> {
+    readonly::top_level_facts(command)
+}
 mod redirect;
 mod relink;
 mod rm;
@@ -1455,8 +1463,10 @@ fn analyze_segment(seg: &str, depth: usize, line: &str, seg_idx: usize, ctx: &Ct
     }
     // D3: every candidate command word; deny if ANY is destructive (`command_candidates`).
     for idx in command_candidates(&tokens) {
-        if let Some(deny) = acc.record(readonly::ack_exported_ask(&tokens, idx, line, seg_idx)) {
-            return deny; // a700901f: an earlier segment set ACK_PAGER
+        if let Some(ask) = readonly::ack_exported_ask(&tokens, idx, line, seg_idx) {
+            if let Some(deny) = acc.record(ask) {
+                return deny; // a700901f: an earlier segment set ACK_PAGER
+            }
         }
         if let Some(deny) = acc.record(harm_mark::analyze_command_at(
             &tokens,

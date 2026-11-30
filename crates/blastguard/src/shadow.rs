@@ -119,10 +119,21 @@ fn rank(d: &Decision) -> u8 {
 /// `RuleSet::bundled().evaluate` 自体の挙動は変えず、ゲートは合成側で行う。
 /// 返り値の 2 番目は一致したルール id (取れないとき `None`)。
 pub fn evaluate_bundled_gated(facts: &Facts) -> (Outcome, Option<String>) {
-    if !crate::ruleengine::MIGRATED_FAMILIES.contains(&Family::Kill) {
-        return (Outcome::NotCovered, None);
-    }
-    evaluate_with(RuleSet::bundled(), facts)
+    // 移行済みでない family の facts は評価に渡さない (スコープ外 = `Known(None)` にする)。
+    let migrated = |f: Family| crate::ruleengine::MIGRATED_FAMILIES.contains(&f);
+    let gated = Facts {
+        kill: if migrated(Family::Kill) {
+            facts.kill.clone()
+        } else {
+            harness_core::verdict::Determination::known(None)
+        },
+        readonly: if migrated(Family::Readonly) {
+            facts.readonly.clone()
+        } else {
+            harness_core::verdict::Determination::known(None)
+        },
+    };
+    evaluate_with(RuleSet::bundled(), &gated)
 }
 
 /// テスト用の注入入口: 呼び出し側が `RuleSet::from_toml` で作った `rules` で評価する。
@@ -158,7 +169,10 @@ pub fn evaluate_kill_segment(args: &[&str]) -> Decision {
             crate::facts::kill::extract_segment_lenient(args),
         ));
     }
-    let facts = Facts { kill };
+    let facts = Facts {
+        kill,
+        ..Facts::absent()
+    };
     match evaluate_bundled_gated(&facts).0 {
         Outcome::Covered(d) => d,
         Outcome::NotCovered => Decision::Allow,
@@ -177,6 +191,7 @@ pub fn compose_detect(
 ) -> (Decision, Option<ShadowDiff>) {
     let facts = Facts {
         kill: crate::facts::kill::extract(command),
+        readonly: crate::facts::readonly::extract(command),
     };
     // トップレベル文字列全体から kill を確定できない (ラッパー・引用符内・複数 kill) ときは
     // ここでは判定しない。kill は `detect` がラッパー/シェル文字列の展開後にセグメントごとに

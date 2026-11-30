@@ -17,6 +17,7 @@ fn kill_facts(pids: &[&str]) -> Facts {
             pids_undetermined: None,
             signal_undetermined: None,
         })),
+        ..Facts::absent()
     }
 }
 
@@ -215,12 +216,14 @@ fn p4_bundled_unmatched_kill_is_ask_not_allow() {
     // A runtime pid under a real signal matches no bundled rule -> Ask, not Allow.
     let o = evaluate(&Facts {
         kill: extract("kill -9 $pid"),
+        ..Facts::absent()
     });
     assert!(!is_allow(&o), "{o:?}");
     assert!(is_ask(&o), "bundled でも未一致の kill は Ask: {o:?}");
     // And the ordinary form is an explicit rule match.
     let (o, id) = RuleSet::bundled().evaluate_with_rule_id(&Facts {
         kill: extract("kill 123"),
+        ..Facts::absent()
     });
     assert!(is_allow(&o), "{o:?}");
     assert_eq!(id.as_deref(), Some("kill-ordinary"));
@@ -234,11 +237,13 @@ fn p4_control_matching_rules_and_out_of_scope() {
     // bundled の deny は一致すれば Deny。
     let o = evaluate(&Facts {
         kill: extract("kill -9 -1"),
+        ..Facts::absent()
     });
     assert!(is_deny(&o), "{o:?}");
     // kill でないコマンド (スコープ外) は Ask ではなく NotCovered。
     let o = evaluate(&Facts {
         kill: extract("ls -la"),
+        ..Facts::absent()
     });
     assert_eq!(o, Outcome::NotCovered);
 }
@@ -262,6 +267,7 @@ tool = "kill"
     assert!(rs.load_error().is_none(), "{:?}", rs.load_error());
     let facts = Facts {
         kill: Determination::undetermined("could not parse"),
+        ..Facts::absent()
     };
     let o = rs.evaluate(&facts);
     assert!(!is_allow(&o), "Undetermined は Allow にならない: {o:?}");

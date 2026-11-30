@@ -49,5 +49,6 @@ pub mod model;
 pub mod protection;
 pub mod reversible;
 pub mod rule_id;
+pub mod ruleengine;
 pub mod scope;
 pub mod shape;

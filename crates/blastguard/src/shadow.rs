@@ -5,10 +5,12 @@
 //!
 //! このモジュールは**純粋**: I/O をしない。jsonl への追記
 //! (`~/.blastguard/shadow/diffs.jsonl`、env による上書きなし) は `main.rs` だけが行い、
-//! 書き込み失敗は判定を緩めず stderr / systemMessage で可視化する (沈黙しない)。
+//! 書き込み失敗は判定を緩めず、[`write_failure_message`] の文言を stderr に出す。
+//! systemMessage には出していない (main.rs に経路が無い)。exit 0 の hook の stderr は
+//! 利用者に見えないため、現状この失敗は利用者の画面には出ない (未解決の可視性ギャップ)。
 //!
-//! 実装段の予定 (この骨組み段では未配線): `detect::detect` / `detect::detect_scoped` が
-//! [`compose_detect`] 経由で最終判定を返し、差分を `main.rs` が
+//! 配線済み: `detect::detect_scoped` (と `detect::detect`) は [`detect_scoped_with_diff`]
+//! → [`compose_detect`] 経由で最終判定を返し、`main.rs` が差分を
 //! [`ShadowDiff::to_jsonl_line`] で直列化して書く。
 
 use crate::model::Decision;
@@ -128,7 +130,7 @@ pub fn evaluate_with(rules: &RuleSet, facts: &Facts) -> (Outcome, Option<String>
 /// `detect` の合成版 (テスト用に RuleSet を注入できる)。`legacy` を計算済みで受け取り、
 /// `command` から facts を抽出して `rules` で評価し、[`compose`] した結果を返す。
 /// `rules` が `None` のときは [`evaluate_bundled_gated`] を使う。
-/// 実装段で `detect::detect` / `detect_scoped` がこれを呼ぶ。
+/// [`detect_scoped_with_diff`] (= `detect::detect_scoped` の経路) がこれを呼ぶ。
 pub fn compose_detect(
     command: &str,
     legacy: Decision,
@@ -152,8 +154,8 @@ pub fn compose_detect(
 /// - 失敗 (ディレクトリ作成・open・write のいずれか) は `Err(理由文字列)` で返す。
 ///   握りつぶさない・成功に見せない。
 /// - `main.rs` は `~/.blastguard/shadow` を `dir` に渡すだけ。env による上書きは作らない。
-/// - 失敗しても最終判定は変えない (緩めない)。呼び出し側は [`write_failure_message`] の文言を
-///   stderr / systemMessage に出して可視化する。
+/// - 失敗しても最終判定は変えない (緩めない)。呼び出し側 (`main.rs`) は
+///   [`write_failure_message`] の文言を stderr に出す (systemMessage には出していない)。
 pub fn append_diff_line(dir: &std::path::Path, line: &str) -> Result<std::path::PathBuf, String> {
     use std::io::Write;
     std::fs::create_dir_all(dir)
@@ -173,7 +175,7 @@ pub fn append_diff_line(dir: &std::path::Path, line: &str) -> Result<std::path::
     Ok(path)
 }
 
-/// 書き込み失敗時に stderr / systemMessage へ出す文言を作る純関数。
+/// 書き込み失敗時に stderr へ出す文言を作る純関数。
 ///
 /// `err` ([`append_diff_line`] の `Err` の理由) を含め、(1) shadow 差分ログの書き込みに
 /// 失敗したこと、(2) 最終判定は変わっていないこと、が読み取れる文言にする。空文字列を返さない。

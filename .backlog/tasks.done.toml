@@ -101250,3 +101250,63 @@ rev = "70ae4e1c89d4d8328cf4846e7437cd83ff316164"
 kind = "not-executed"
 executed = false
 note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"
+
+[[task]]
+id = "c3e70780"
+title = "tdd tree_identity drops exec bit under core.fileMode=false (empty throwaway index), so condukt merge proof contract refuses every fix/feature merge"
+project = "/home/hiroyuki_nakayama/src/harness"
+project_unresolved = false
+tags = [
+    "tdd",
+    "fail-closed-false-refusal",
+    "p0",
+]
+touched_files = []
+status = "done"
+notes = "Observed 2026-11-30: crates/tdd/src/evidence.rs content_tree adds into an EMPTY GIT_INDEX_FILE; with core.fileMode=false all 100755 become 100644, so tree_identity.tree != HEAD^{tree} on a clean tree (harness: 9e61589e vs 545937a8). condukt worktree merge refuses: merge-proof-contract(h). Blocks run-20261130-100417-34932/facts-lib. RED test by independent agent: crates/tdd/tests/backlog_20261130_tree_identity_drops_exec_bit_filemode_false.rs (8a23246d0)."
+created_at = 1796021020
+updated_at = 1796021328
+weight = 0.0
+rev = 1
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p tdd --test backlog_20261130_tree_identity_drops_exec_bit_filemode_false"
+rev = "8a23246d04e697fcf073930a18d795931e4ff838"
+observed_at = 1796021020
+detail = """
+exit 101:  0 filtered out; finished in 0.06s
+
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.09s
+     Running tests/backlog_20261130_tree_identity_drops_exec_bit_filemode_false.rs (target/debug/deps/backlog_20261130_tree_identity_drops_exec_bit_filemode_false-9ee07d5bff932bbf)
+error: test failed, to rerun pass `-p tdd --test backlog_20261130_tree_identity_drops_exec_bit_filemode_false`"""
+
+[task.closure]
+reason = "fixed"
+
+[task.closure.green]
+runner = "cargo-test"
+cmd = "cargo test -p tdd --test backlog_20261130_tree_identity_drops_exec_bit_filemode_false"
+exit = 0
+passed = 3
+rev = "c3eae6223e8fa235be0d6aac3c4ad725193d03ff"
+observed_at = 1796021327
+output_digest = "sha256:ef6440ecaa23ba9c41e1410e375a964b62382ce86005ed5c971282ede7bece3f"
+excerpt = """
+
+running 3 tests
+test tree_identity_matches_head_tree_when_filemode_false_with_exec_bit ... ok
+test control_tree_matches_head_when_filemode_false_without_exec_bit ... ok
+test control_tree_matches_head_when_filemode_true_with_exec_bit ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.10s
+
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.24s
+     Running tests/backlog_20261130_tree_identity_drops_exec_bit_filemode_false.rs (target/debug/deps/backlog_20261130_tree_identity_drops_exec_bit_filemode_false-44bdd7160d8cc0fe)
+"""
+
+[task.closure.red]
+rev = "4a1920f21b859869031e827ac0404eda532b8fc3"
+kind = "not-executed"
+executed = false
+note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"

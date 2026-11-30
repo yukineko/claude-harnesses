@@ -1,0 +1,7 @@
+//! 事実抽出の層 (docs/specs/blastguard-declarative-rules.md §4 / §10)。
+//!
+//! この層は**事実だけ**を返す。コマンドが何を意味するかの判定は持たない。
+//! 抽出できなかった場合は空や既定値に潰さず、`Determination::Undetermined`
+//! として理由を残す。判定 (遮断・確認などの結論) は呼び出し側の責務である。
+
+pub mod kill;

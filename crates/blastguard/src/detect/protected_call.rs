@@ -48,24 +48,69 @@ fn harm_detail(reason: String) -> String {
     format!("{reason} {}", crate::model::SYSTEM_HARM_MARK)
 }
 
-/// Verdict for a tool call that would MODIFY a protected gate/hook/policy path
-/// (or a GitHub Actions workflow file), or `None` when the target is not one.
+/// Verdict for a tool call that would MODIFY a protected gate/hook/policy path,
+/// or `None` when the target is not one.
 ///
-/// The target is judged as written AND at the path the kernel really writes,
-/// with every symlink resolved ([`physical_landing`], base = the segment's raw
-/// cwd). When the resolution itself fails (a symlink loop, an unreadable
-/// component, any I/O error other than "does not exist yet") the write is
-/// Undetermined and Asks - "could not resolve" is never read as "not a
-/// protected path" (CLAUDE.md section 3). A target with an unexpanded
-/// `$`/backtick, or a relative one with no known base, cannot be placed and
-/// keeps the lexical answer.
+/// The wording is shared by every call site (Write, Edit/MultiEdit/
+/// NotebookEdit, truncating redirect, append redirect, `cp`/`mv` destination,
+/// `tee`, `sed -i`, `sort -o`, `uniq` out) so that [`crate::rule_id`] gives the
+/// whole class ONE stable signature.
+///
+/// # Why this is an `Ask` and not a `Deny`
+///
+/// The path match is certain; the HARM is not. blastguard can establish that
+/// `.githooks/pre-push` decides whether a gate runs, but it cannot establish
+/// what the incoming bytes DO to it — the resulting content is not derivable
+/// from the tool call alone, and this crate performs no filesystem I/O
+/// (`exclude.rs:409-413`). Adding a crate to a gate's crate list STRENGTHENS the
+/// gate; inserting `exit 0` above it DISARMS it. Both arrive here as "an Edit
+/// targets a protected path".
+///
+/// Collapsing those two into `Deny` recorded "blastguard knows this is bad" for
+/// a case where it knew only "blastguard cannot tell", which is the same
+/// two-answers-for-three-situations defect [`crate::model`] was written to
+/// remove. It also made every such change reachable only by a human editing the
+/// file by hand — which is strictly LESS auditable than an agent's edit, because
+/// a hand edit leaves no diff, no test run and no commit trail.
+///
+/// This is not a softening. [`crate::interactive::ask_available`] resolves `Ask`
+/// to `Deny` in every context where no human can answer — headless `claude -p`,
+/// cron, condukt workers, SDK sessions — so the restrictive resolution CLAUDE.md
+/// requires still holds wherever the autonomous-agent threat model applies. What
+/// changes is only the interactive case, where the human who owns the gate gets
+/// to see the diff and decide.
+///
+/// DESTRUCTION of a protected path is a different question and keeps its `Deny`:
+/// see [`protected_disarm_deny`] and [`protected_tree_deny`], where the outcome
+/// IS established by the command alone (a deleted file stops running; a
+/// recursive delete takes every protected path under it).
+///
+/// # Symlinks (user ruling 2026-11-01)
+///
+/// The path is judged TWICE: lexically as written (case-fold, `..`, trailing
+/// slash — [`exclude::is_workflow_path`] / [`exclude::is_protected_path`]), and
+/// again at the path the kernel really writes, with every symlink resolved
+/// ([`physical_landing`], base = the segment's raw cwd). Either match Asks, so
+/// `wf/ci.yml` with `wf -> .github/workflows`, a file symlink onto
+/// `.claude/settings.json`, and a chain of links are all the same write as the
+/// direct spelling. A redirect after a `cd` is resolved from the `cd`'s
+/// directory with its own `..` applied after the symlinks
+/// ([`protected_path_block_at`]), so `cd link3 && echo x > ../settings.json`
+/// is judged where it lands. When the resolution itself fails (a symlink loop, an
+/// unreadable component, any I/O error other than "does not exist yet") the
+/// write is Undetermined and Asks — "could not resolve" is never read as "not
+/// a protected path" (CLAUDE.md §3). A target with an unexpanded `$`/backtick,
+/// or a relative one with no known base, cannot be placed and keeps the
+/// lexical verdict alone.
 pub(super) fn protected_path_block(ctx: &Ctx<'_>, action: &str, path: &str) -> Option<Decision> {
     protected_path_block_at(ctx, action, path, path)
 }
 
-/// [`protected_path_block`] with the path to RESOLVE given separately from the
-/// path to JUDGE as written (a redirect after a `cd` is resolved from the
-/// `cd`'s directory with its own `..` applied after the symlinks).
+/// [`protected_path_block`] with the two judgements fed different spellings:
+/// `path` is judged lexically, `physical` is resolved through its symlinks.
+/// They differ for a redirect after a `cd` ([`physical_redirect_spelling`]):
+/// the lexical form has `..` collapsed against the `cd` text, the physical one
+/// keeps it so it is applied to the directory the `cd` really entered.
 pub(super) fn protected_path_block_at(
     ctx: &Ctx<'_>,
     action: &str,
@@ -99,24 +144,30 @@ Actions workflow, so it refuses to guess"
 
 /// [`protected_path_block`] without the symlink resolution: the path judged
 /// only as written. Used where the target's base is NOT known (an unplaceable
-/// redirect, which is asked about separately).
+/// redirect, which is asked about separately), so resolving it against the
+/// session cwd would judge a different file.
 pub(super) fn protected_path_lexical_block(
     ctx: &Ctx<'_>,
     action: &str,
     path: &str,
 ) -> Option<Decision> {
     // The shell removes the quotes before the command sees the path, so the
-    // unquoted spelling is judged too.
+    // unquoted spelling is judged too (`"settings".json`, `{C}/"hooks"/x`;
+    // backlog 5c848034). One place, so every destination / target caller
+    // (cp, mv, ln, tee, install, rsync, git write targets, …) agrees.
     protected_verdict(ctx, action, path, path).or_else(|| {
         unquoted_operand(path).and_then(|plain| protected_verdict(ctx, action, &plain, &plain))
     })
 }
 
-/// `shown` is the spelling put in the reason, `judged` the path matched.
+/// The shared verdict: `judged` is the path tested against the workflow and
+/// protected lists, `shown` is how it is named in the reason.
 fn protected_verdict(ctx: &Ctx<'_>, action: &str, shown: &str, judged: &str) -> Option<Decision> {
     // GitHub Actions workflow files: configuring GHA needs an explicit user
     // request. Unlike the protected-gate paths below, a worktree checkout does
-    // NOT exempt this (the file is pushed to the same remote Actions).
+    // NOT exempt this (the file is pushed to the same remote Actions), and every
+    // write site that already routes through this function (Write, Edit,
+    // MultiEdit, redirects, tee, cp/mv, sed -i, sort -o, ...) inherits it.
     if exclude::is_workflow_path(judged) {
         return Some(judge(
             action,
@@ -145,11 +196,14 @@ or disarms it, so it refuses to guess"
     }
 }
 
-/// The linked-worktree lift for a final-component glob under a literal
-/// directory (`<wt>/.githooks/pre-*`): such a glob can only expand to entries
-/// directly in its parent, so it is lifted exactly when that parent is strictly
-/// inside a linked worktree checkout. A glob directly in the checkout root, or
-/// one that is not a literal-dir glob, is not lifted.
+/// The linked-worktree lift ([`Ctx::in_worktree_checkout`], user ruling
+/// 2026-10-03) for a final-component glob under a literal directory
+/// (`super::ast::redirect_literal_dir_glob`, user ruling 2026-11-19): such a
+/// glob can only expand to entries directly in its parent, so it is lifted
+/// exactly when that parent is strictly inside a linked worktree checkout
+/// (`<wt>/.githooks/pre-*`; user ruling 2026-11-20, backlog 2e704124). A
+/// glob directly in the checkout root, or one that is not a literal-dir glob,
+/// is not lifted.
 fn literal_dir_glob_in_worktree_checkout(ctx: &Ctx<'_>, judged: &str) -> bool {
     let Some(glob) = super::ast::redirect_literal_dir_glob(judged) else {
         return false;
@@ -161,15 +215,19 @@ fn literal_dir_glob_in_worktree_checkout(ctx: &Ctx<'_>, judged: &str) -> bool {
 }
 
 /// Upper bound on symlinks followed while resolving one path (Linux
-/// `MAXSYMLINKS` is 40).
+/// `MAXSYMLINKS` is 40; macOS stops at 32, so nothing the kernel can open is
+/// cut short). Exceeding it is how a loop is detected.
 const MAX_SYMLINK_HOPS: usize = 40;
 
-/// The path the kernel really writes for `target`: every symlink resolved
-/// (including a final file symlink whose target does not exist yet), `..`
-/// applied to the real directories. `None` when the target cannot be placed (an
-/// unexpanded `$`/backtick, or a relative path with no known absolute base).
-/// `Undetermined` when the resolution fails (a loop, an unreadable link, any I/O
-/// error other than "does not exist yet").
+/// The path the kernel really writes for `target`, every symlink resolved —
+/// INCLUDING a final file symlink whose target does not exist yet (followed
+/// through `read_link`, since a write through it creates the target) — with
+/// any not-yet-existing tail kept as written. `..` is applied PHYSICALLY to the
+/// resolved prefix, not lexically to the text.
+///
+/// `None` = not a path this can place (an unexpanded `$`/backtick, or relative
+/// with no absolute base). `Undetermined` = the filesystem could not answer: a
+/// symlink loop, a `read_link`/`lstat` error other than "does not exist".
 pub(super) fn physical_landing(target: &str, base: Option<&str>) -> Option<Determination<String>> {
     use std::path::{Component, Path, PathBuf};
     let target = plain(target);
@@ -183,6 +241,8 @@ pub(super) fn physical_landing(target: &str, base: Option<&str>) -> Option<Deter
         let base = base.filter(|b| b.starts_with('/'))?;
         Path::new(base).join(target)
     };
+    /// One path component, owned (a `Component` borrows its path, and link
+    /// targets are spliced in as the walk proceeds).
     enum Step {
         Root,
         Parent,
@@ -201,6 +261,10 @@ pub(super) fn physical_landing(target: &str, base: Option<&str>) -> Option<Deter
     let mut pending = std::collections::VecDeque::new();
     push_front(&mut pending, &start);
     let mut resolved = PathBuf::from("/");
+    // How many trailing components of `resolved` do not exist. Nothing below a
+    // missing component can be a symlink, so those are appended unexamined; a
+    // `..` that climbs back out of them returns to examining (a writer that
+    // creates parents, as `mkdir -p` would, then meets the real components).
     let mut missing_depth = 0usize;
     let mut hops = 0usize;
     while let Some(step) = pending.pop_front() {
@@ -231,6 +295,9 @@ symlink loop",
                             )));
                         }
                         match std::fs::read_link(&candidate) {
+                            // `resolved` stays the link's parent: a relative
+                            // link target is resolved from there, an absolute
+                            // one restarts at `/` via its RootDir component.
                             Ok(link) => push_front(&mut pending, &link),
                             Err(e) => {
                                 return Some(Determination::undetermined(format!(
@@ -258,18 +325,40 @@ symlink loop",
     Some(Determination::Known(resolved.display().to_string()))
 }
 
-/// System-directory classifier for a write to `target`: a system-harm Deny when
-/// the write lands inside a system directory (or on a raw disk) and no
-/// confined root covers it, an Ask for a new per-user LaunchAgents plist, and
-/// `None` otherwise. A glob in a DIRECTORY component (`/et?/f`, `/[e]tc/f`) is
-/// read against the real filesystem: when every directory it names is a system
-/// directory the write lands there whichever one the shell picks.
+/// Deny reason for a write that lands in a SYSTEM directory, or `None` when the
+/// target is elsewhere.
+///
+/// Sits beside [`protected_path_block`] as the second reason a write is
+/// surfaced no matter how recoverable it is, and is checked in the same place
+/// for the same reason: [`crate::reversible`] can only see bytes that already
+/// exist, and the payload here is the file's existence rather than its content
+/// (`/etc/sudoers.d/evil` destroys nothing and grants root).
+///
+/// Deny rather than the neighbouring `Ask`: see
+/// [`crate::scope::is_inside_system_dir`] for why the ambiguity that makes
+/// `Ask` honest for a gate-config path has no counterpart here.
+///
+/// A target the session legitimately owns escapes — a project checked out at
+/// `/opt/myproj` is a safe root like any other, and `confined_root` is what
+/// decides that. The escape is asked only for paths this predicate already
+/// matched, so it can never ADMIT a system path that was not confined.
+///
+/// The Deny carries [`crate::model::SYSTEM_HARM_MARK`], so a repeat of it is
+/// never downgraded to an Ask (user ruling 2026-11-07).
+///
+/// It also answers the per-user persistence directory: see
+/// [`launch_agents_new_file_ask`], checked first and NOT escapable through
+/// `confined_root`. That answer is an `Ask`, not a `Deny`.
 pub(super) fn system_path_block(action: &str, target: &str, ctx: &Ctx) -> Option<Decision> {
     let target = plain(target);
     let target: &str = &target;
     if let Some(ask) = launch_agents_new_file_ask(action, target) {
         return Some(ask);
     }
+    // A glob in a DIRECTORY component (`/et?/f`, `/[e]tc/f`) is read against the
+    // real filesystem: when every directory it names is a system directory the
+    // write lands there whichever one the shell picks (user ruling 2026-11-29,
+    // backlog badf720d: system harm is Deny through every spelling).
     if has_glob_meta(target) {
         if let Some(expanded) = operand::expand_dir_globs(target) {
             if expanded
@@ -291,6 +380,7 @@ pub(super) fn system_path_block(action: &str, target: &str, ctx: &Ctx) -> Option
             }
         }
     }
+    // A raw disk / partition device node is a system target too (f694f707).
     if !crate::scope::is_inside_system_dir(target) && !super::harm_mark::is_raw_disk(target) {
         return None;
     }
@@ -310,6 +400,29 @@ $PATH), so whether the old bytes were recoverable does not make it safe"
 
 /// Ask for a write that creates a NEW file inside a per-user
 /// `Library/LaunchAgents` directory, or `None` otherwise.
+///
+/// User ruling 2026-11-07 (backlog e34eb0be): a new plist there registers a
+/// program launchd runs at every login (persistence), so it is `Ask` for the
+/// direct and the interpreter forms alike (a subagent cannot answer an Ask, so
+/// there it is Deny). The system-wide `/Library/LaunchAgents` lies inside a
+/// system directory: this returns `None` for every system-directory path, so
+/// [`system_path_block`] keeps answering those with its Deny, never this Ask.
+///
+/// Matching is on the absolute, normalised path: a `Library/LaunchAgents`
+/// component pair followed by at least one more component, compared
+/// ASCII-case-insensitively (the default macOS volume is case-insensitive, so
+/// `library/launchagents` lands in the same directory). It is not tied to
+/// `$HOME`: every user's LaunchAgents directory is the same hazard, and not
+/// reading `$HOME` means an unset or odd `$HOME` cannot make this answer
+/// `None`. A leading `~/` is expanded against `$HOME` when it is set; a
+/// relative path is not judged here (same contract as
+/// [`crate::scope::is_inside_system_dir`]).
+///
+/// Only a target that does NOT exist gets the Ask: an existing file there is
+/// left to the caller's recoverability rules, which Deny an unrecoverable
+/// overwrite — answering Ask first would downgrade that Deny. A target whose
+/// existence cannot be read (`symlink_metadata` fails with anything other
+/// than "not found") is also an Ask (CLAUDE.md §3).
 pub(super) fn launch_agents_new_file_ask(action: &str, target: &str) -> Option<Decision> {
     let target = plain(target);
     let target: &str = &target;
@@ -355,9 +468,26 @@ a plist placed there at every login (persistence), so blastguard asks before ins
     }
 }
 
-/// [`system_path_block`] applied to the REAL landing of `target` (symlinks
-/// resolved). `Err` carries the reason the resolution could not be completed;
-/// the caller turns that into an Ask.
+/// [`system_path_block`] applied to the path the kernel will really write
+/// ([`physical_landing`]) instead of the text. `Err(reason)` when the real
+/// landing could not be determined (a symlink loop, an unreadable link, an
+/// `lstat` error other than "does not exist").
+///
+/// Backlog 2287ebae: [`system_path_block`] judges the LEXICAL path, so
+/// `: > <proj>/esc/etc/new.conf` with `esc -> /` was Allow — the file does not
+/// exist (recoverability says `NothingToDestroy`) and the text names no system
+/// directory, yet the kernel creates `/etc/new.conf`. The literal spelling of
+/// the same file is Deny.
+///
+/// The landing is the same resolver the protected-path axis uses, so a FINAL
+/// file symlink whose target does not exist yet is followed too (`sysln ->
+/// /etc/<absent>`, and chains of such links): a write through it creates that
+/// target. Resolving only the deepest existing ancestor (the previous
+/// `canonicalize` walk) stopped at the dangling link and never saw `/etc`.
+///
+/// `Ok(None)` also covers a target that cannot be placed (an unexpanded
+/// `$`/backtick, or relative with no known base) — the caller's existing rules
+/// for those stand.
 pub(super) fn real_system_path_block(
     action: &str,
     target: &str,
@@ -370,6 +500,9 @@ pub(super) fn real_system_path_block(
     )
 }
 
+/// [`system_path_block`] on an already-resolved landing (from
+/// [`physical_landing`] or [`entry_landing`]); the `Ok`/`Err` contract of
+/// [`real_system_path_block`].
 fn landing_system_block(
     action: &str,
     landing: Option<Determination<String>>,
@@ -378,7 +511,12 @@ fn landing_system_block(
     match landing {
         None => Ok(None),
         Some(Determination::Known(real)) => {
-            // macOS firmlink: `/System/Volumes/Data/<x>` is `/<x>`.
+            // macOS: the writable data volume is mounted at `/` through firmlinks,
+            // and some of its symlinks (`/home -> /System/Volumes/Data/home`)
+            // canonicalise to the volume's own path. That prefix is NOT the sealed
+            // `/System`; the path below it is what the root view shows, so it is
+            // judged as such (`/System/Volumes/Data/private/etc/x` is still
+            // `/private/etc/x`, a system directory).
             let rooted = match real.strip_prefix("/System/Volumes/Data/") {
                 Some(rest) => format!("/{rest}"),
                 None => real,
@@ -389,8 +527,32 @@ fn landing_system_block(
     }
 }
 
-/// The system-directory verdict for `path` as written AND at its real landing.
-/// Unresolvable is Ask, never Allow (CLAUDE.md section 3).
+/// The system-directory axis for every WRITE-THROUGH write whose destination
+/// is a path: the file tools (Write / Edit / MultiEdit / NotebookEdit, user
+/// ruling 2026-11-01), the `cp` destination and the directory a `cp` / `mv` /
+/// `install` / `ln` lands its sources in ([`super::fileops`], backlog
+/// cfb98cd5). The entry a destination-REPLACING `mv` / `install` / `ln`
+/// creates is judged by [`system_entry_landing_block`] instead, which does not
+/// follow a symlink it replaces. The same rule, reason and directory
+/// set as a Bash redirect — [`system_path_block`] on the path as written, then
+/// [`real_system_path_block`] on the path the kernel really writes, so a
+/// dangling file symlink, a chain of them, or a directory symlink into `/etc`
+/// is the same Deny as the direct spelling. The `confined_root` exemption in
+/// [`system_path_block`] applies unchanged (a project checked out under `/opt`).
+///
+/// The second step is also what places a RELATIVE destination: the lexical
+/// [`system_path_block`] does not judge a relative path at all, and
+/// [`real_system_path_block`] resolves it against `ctx.raw_base` (the cwd its
+/// segment runs in), applying `..` to the real directories — exactly as it
+/// does for a redirect target. Without it a `cp` whose destination climbs to
+/// `/etc` through `..` from a deep cwd was Allow while the redirect onto the
+/// same path was Deny (backlog cfb98cd5). A relative path with no known base
+/// is not placed by this function (`Ok(None)` from [`real_system_path_block`]);
+/// the caller's own rules for such an operand stand.
+///
+/// When the landing cannot be resolved (a symlink loop, an `lstat`/`read_link`
+/// error other than "does not exist") the answer is Ask, never Allow: "could
+/// not resolve" is not "not a system directory" (CLAUDE.md §3).
 pub(super) fn system_landing_block(ctx: &Ctx<'_>, action: &str, path: &str) -> Option<Decision> {
     if let Some(deny) = system_path_block(action, path, ctx) {
         return Some(deny);
@@ -408,10 +570,42 @@ blastguard cannot tell whether it lands in a system directory, so it refuses to 
     }
 }
 
-/// The landing of the ENTRY named by `target` (the last component is the
-/// thing a `mv` / `unlink` / `cp` acts on): the parent directory is resolved
-/// through symlinks, the final component is not followed unless it leads to a
-/// directory and `no_deref` is false (`mv x d` creates `d/x`).
+/// The directory entry a destination-REPLACING writer (`mv`, `install`,
+/// `ln -f`) really creates for `target`: the PARENT resolved physically (every
+/// ancestor symlink followed, `..` applied to the real directories, relative
+/// spellings placed against `base`) with the final name appended UNFOLLOWED.
+///
+/// These verbs do not write through a symlink that already sits at the
+/// destination — `rename(2)` (mv), unlink-then-create (install, both GNU and
+/// BSD) and `ln -f`'s unlink-then-`symlink(2)` replace the LINK itself, so
+/// `mv x venv/bin/python` with `python -> /opt/homebrew/bin/python3` writes
+/// `venv/bin/python`, not `/opt/homebrew/bin/python3`. Following the final
+/// link there, as [`physical_landing`] does for write-through writers (`cp`, a
+/// redirect, the Write/Edit tools), judged the wrong file (a Deny false
+/// positive). `ln` without `-f` onto an existing non-directory fails and
+/// writes nothing, so the same model never under-judges it.
+///
+/// The one case where these verbs DO go through the final component: when it
+/// is (or is a symlink to) an existing DIRECTORY, the entry lands INSIDE it
+/// (`mv x d` creates `d/x`). Then the followed directory is returned, so a
+/// `d -> /etc` is judged as `/etc`.
+///
+/// `no_deref` is the caller's parsed no-dereference flag (BSD/GNU `ln -n`,
+/// `ln -h`, GNU `ln -T` / `--no-dereference` / `--no-target-directory`, BSD
+/// `mv -h`, GNU `mv -T` / `--no-target-directory`, GNU `install
+/// --no-target-directory`; user ruling 2026-11-20, backlog cfb98cd5). With it
+/// a symlink at the final component is NOT followed even when it leads to a
+/// directory: the verb replaces the link itself (`ln -sfn NEW current` with
+/// `current -> /usr/local/bin` rewrites `current`, it creates nothing in
+/// `/usr/local/bin`), so the entry under its physical parent is returned. A
+/// real directory at the final component is returned as itself either way
+/// (BSD `-h` lands inside it; GNU `-T` refuses to overwrite it).
+///
+/// A spelling whose last component is not a plain name (a trailing `/`, `.`,
+/// `..`) names a directory and is resolved by [`physical_landing`] unchanged.
+/// `None`/`Undetermined` follow [`physical_landing`]'s contract; an `lstat` /
+/// `stat` of the entry that fails with anything but "does not exist" is
+/// `Undetermined` (CLAUDE.md §3).
 pub(super) fn entry_landing(
     target: &str,
     base: Option<&str>,
@@ -419,6 +613,7 @@ pub(super) fn entry_landing(
 ) -> Option<Determination<String>> {
     let target = plain(target);
     let target: &str = &target;
+    // A bare name's parent is the cwd (`base`).
     let (parent, name) = target.rsplit_once('/').unwrap_or((".", target));
     if name.is_empty() || name == "." || name == ".." {
         return physical_landing(target, base);
@@ -431,6 +626,8 @@ pub(super) fn entry_landing(
     let entry = format!("{}/{name}", parent_real.trim_end_matches('/'));
     match std::fs::symlink_metadata(&entry) {
         Ok(m) if m.file_type().is_symlink() => {}
+        // Absent (created here), a plain file (replaced), or a real directory
+        // (landed inside — judged by the directory itself).
         Ok(_) => return Some(Determination::Known(entry)),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
             return Some(Determination::Known(entry))
@@ -441,6 +638,8 @@ pub(super) fn entry_landing(
             )))
         }
     }
+    // A symlink at the destination: replaced, unless it leads to a directory
+    // and no no-dereference flag was given.
     if no_deref {
         return Some(Determination::Known(entry));
     }
@@ -458,8 +657,12 @@ pub(super) fn entry_landing(
     }
 }
 
-/// [`system_landing_block`] for the ENTRY a `mv` / `unlink` / `cp` acts on
-/// ([`entry_landing`]). Unresolvable is Ask, never Allow (CLAUDE.md section 3).
+/// [`system_landing_block`] for a destination-REPLACING writer (`mv` /
+/// `install` / `ln` destination, backlog cfb98cd5): the same lexical
+/// [`system_path_block`] on the spelling, then the system-directory rule on
+/// the entry the verb really creates ([`entry_landing`] — final symlink
+/// replaced, not followed, unless it leads to a directory and `no_deref` is
+/// false). Unresolvable is Ask, never Allow (CLAUDE.md §3).
 pub(super) fn system_entry_landing_block(
     ctx: &Ctx<'_>,
     action: &str,
@@ -483,6 +686,13 @@ blastguard cannot tell whether it lands in a system directory, so it refuses to 
     }
 }
 
+/// A RELATIVE operand joined onto the segment's absolute cwd, so the protected
+/// judgement sees the same path the absolute spelling gets: `settings.json` with
+/// cwd `~/.claude` is `~/.claude/settings.json` (backlog ea96e65d), and
+/// `hlink/../settings.json` is judged where [`exclude`]'s physical `..`
+/// resolution (which needs an absolute path) lands it.
+/// `None` for an absolute path, `~`/`$` spellings, or an unknown base (those
+/// keep their lexical verdict alone).
 fn cwd_joined(ctx: &Ctx<'_>, path: &str) -> Option<String> {
     if path.starts_with('/') || path.starts_with('~') || path.contains('$') {
         return None;
@@ -491,8 +701,8 @@ fn cwd_joined(ctx: &Ctx<'_>, path: &str) -> Option<String> {
     Some(format!("{}/{path}", base.trim_end_matches('/')))
 }
 
-/// Whether `hit` matches `path` under any spelling the command could mean: as
-/// written, unquoted, joined onto the cwd, or expanded from a glob.
+/// Whether `hit` holds for the operand as spelled, as joined onto the cwd, or
+/// for either of those with its quotes removed ([`unquoted_operand`]).
 fn hit_any_spelling(ctx: &Ctx<'_>, path: &str, hit: impl Fn(&str) -> bool) -> bool {
     let unquoted = unquoted_operand(path);
     let found = [Some(path), unquoted.as_deref()]
@@ -506,6 +716,13 @@ fn hit_any_spelling(ctx: &Ctx<'_>, path: &str, hit: impl Fn(&str) -> bool) -> bo
     found
 }
 
+/// The existing paths a wildcard spelling (`~/.cl?ude/settings.json`) expands
+/// to, read from a directory listing ([`operand::expand_glob_path`]). The
+/// protected globs match a literal spelling only, so the wildcard spelling of
+/// a protected file must be judged on what it reaches (backlog 5ab1661f). Empty
+/// when `p` has no glob, cannot be placed absolutely or nothing matches; a
+/// listing that fails leaves the literal verdict, and the wildcard `rm` rules
+/// behind this one still ask or deny what they cannot place.
 fn glob_spelling_hits(ctx: &Ctx<'_>, p: &str) -> Vec<String> {
     if !has_glob_meta(p) {
         return Vec::new();
@@ -523,8 +740,20 @@ fn glob_spelling_hits(ctx: &Ctx<'_>, p: &str) -> Vec<String> {
         .unwrap_or_default()
 }
 
-/// An operand that disarms a protected path without writing to it (a hook made
-/// non-executable, a protected file removed or truncated).
+/// Deny reason for an operation that DISARMS a protected gate/hook/policy path
+/// without writing a single byte to it, or `None` when the target is not one.
+///
+/// Round 3. Every rule up to 0.2.18 asked "do bytes land ON this file?" — Write,
+/// Edit, `>`/`>>`, `cp`/`mv`/`install`/`ln` DESTINATION, `sed -i`. A guard does
+/// not have to be rewritten to be switched off; it only has to stop running.
+/// Deleting it, moving it out of the directory the loader looks in, clearing its
+/// exec bit, or restoring it from the index all leave the bytes untouched (or
+/// remove them wholesale) and are invisible to a destination-only rule.
+///
+/// Kept as its own wording — and its own [`crate::rule_id`] id — rather than
+/// folded into [`protected_path_block`], because "an agent WROTE to the file that
+/// decides whether the gates run" and "an agent made that file stop being read"
+/// are different recurring failures and want different signatures.
 pub(super) fn protected_disarm_deny(ctx: &Ctx<'_>, action: &str, path: &str) -> Option<Decision> {
     let hit = |p: &str| exclude::is_protected_path(p) && !ctx.in_worktree_checkout(p);
     if hit_any_spelling(ctx, path, hit) {
@@ -541,7 +770,15 @@ it controls which hooks, gates or policies run, so blastguard refuses"
     }
 }
 
-/// An operand that destroys a directory tree holding protected paths.
+/// Deny reason for an operation that destroys a whole DIRECTORY TREE holding
+/// protected paths.
+///
+/// Separate from [`protected_disarm_deny`] because the target is the CONTAINER,
+/// not the file: `.claude` matches no protected glob, yet `rm -rf .claude` takes
+/// `.claude/settings.json` and every `.claude/hooks/*` with it. The verdict is a
+/// Deny rather than an Ask because a recursive delete of a directory removes
+/// EVERYTHING under it — the protected paths are a subset of what goes, so there
+/// is nothing to guess about.
 pub(super) fn protected_tree_deny(ctx: &Ctx<'_>, action: &str, path: &str) -> Option<Decision> {
     let hit = |p: &str| {
         (exclude::is_protected_path(p) || exclude::holds_protected_paths(p))
@@ -561,9 +798,16 @@ it controls which hooks, gates or policies run, so blastguard refuses"
     }
 }
 
-/// Ask for a `mv` whose source is the worktree storage root, a linked worktree
-/// checkout, an ancestor of the storage root, or a worktree-named directory
-/// that cannot be placed.
+/// Ask for a `mv` SOURCE that is a worktree storage root (the container of
+/// every linked worktree under it) or a linked worktree checkout itself
+/// (backlog ea96e65d). Moving either away leaves each worktree's `.git`
+/// `gitdir:` link and the repository's worktree registry pointing at a path
+/// that no longer exists, and takes uncommitted work with it — the same loss
+/// `rm -rf` of a worktree is judged by. Placement reuses the rm side's
+/// ([`crate::scope::SafeRoots::classify_worktree`] /
+/// `is_linked_worktree_checkout`). A wildcard source is placed by its literal
+/// prefix. A source whose spelling names a worktree store but cannot be placed
+/// is also an Ask: "could not place" is not "not a worktree".
 pub(super) fn worktree_move_ask(ctx: &Ctx<'_>, action: &str, src: &str) -> Option<Decision> {
     let subject = if has_glob_meta(src) {
         glob_literal_prefix(src)?
@@ -602,6 +846,9 @@ blastguard cannot tell that this is intended and refuses to guess"
         }
         Determination::Undetermined(_) => {}
     }
+    // Not placeable under a storage root: ask the filesystem instead. An
+    // observed plain directory (no linked checkout in or directly below it)
+    // moves no worktree; anything unobserved keeps the Ask.
     if subject.contains("worktrees") {
         if let Determination::Known(true) = ctx.scope.holds_no_linked_worktree(&subject, base) {
             return None;
@@ -618,7 +865,23 @@ cannot tell whether it moves linked worktrees away, and refuses to guess"
     None
 }
 
-/// Ask for an operation that re-owns a protected path (`chown` / `chgrp`).
+/// Verdict for a non-recursive `chown`/`chgrp` whose target is, holds, or globs
+/// into a protected gate/config path.
+///
+/// **`Ask`, not `Deny`, and that is the whole point of the rule.** Whether
+/// re-owning a gate file actually disarms it is not derivable from the command
+/// line: it depends on who the new owner is, on which account the loader runs
+/// as, and on which loader it is (git refuses a repository whose ownership it
+/// finds "dubious"; a `.claude/hooks/*` script is executed off its permission
+/// bits, not its owner). A `Deny` would assert a disarm that has not been shown
+/// — but `Allow` is not the neutral answer either, it is the OPPOSITE unbacked
+/// claim, and it is the one this arm used to make.
+/// [`crate::model::Decision::Ask`] is the answer that is true: per its own doc,
+/// it "is NOT a verdict about the command, it is a refusal to guess about one".
+///
+/// This closes a MIRROR GAP with the `chmod` arm next door, which has classified
+/// its targets since round 3 while this verb kept measuring blast radius (`-R`)
+/// only — so `chown nobody .githooks/pre-commit` was a plain `Allow`.
 pub(super) fn protected_reown_ask(ctx: &Ctx<'_>, action: &str, path: &str) -> Option<Decision> {
     if ctx.in_worktree_checkout(path) {
         return None;
@@ -643,9 +906,25 @@ on the command line, so blastguard refuses to guess and asks"
     ))
 }
 
-/// The verdict for a whole-tree copy landing in `dir`: the protected-path
-/// verdict when `dir` itself is protected, an Ask when it only holds protected
+/// Verdict for a RECURSIVE copy whose landing directory is, or holds, protected
 /// paths.
+///
+/// The two cases are genuinely different questions and get different answers:
+///
+///   * the landing directory IS protected (`.claude/hooks/`, `.githooks/`) —
+///     every file the copy creates lands inside a protected tree, so this is a
+///     positively recognised hazard: **Deny**;
+///   * the landing directory merely HOLDS protected paths (`.claude/`) —
+///     whether the copy overwrites `.claude/settings.json` depends on the
+///     SOURCE tree's contents, which exist only on disk at run time and are not
+///     derivable from the command line: **Ask**.
+///
+/// The second is the textbook case for the third answer (`model.rs`: "it is NOT
+/// a verdict about the command, it is a refusal to guess about one"). It is not
+/// a softer Deny: with no human in the loop `Decision::hardened` collapses it to
+/// a Deny, so the restrictive resolution CLAUDE.md requires holds either way —
+/// what `Ask` buys is that the two situations stay distinguishable downstream
+/// instead of both being recorded as "blastguard knows this is bad".
 pub(super) fn protected_landing_block(ctx: &Ctx<'_>, action: &str, dir: &str) -> Option<Decision> {
     let dir = plain(dir);
     let dir: &str = &dir;
@@ -669,9 +948,13 @@ to guess"
     None
 }
 
-/// Ask for a patch applied from a directory that is an ancestor of
-/// `~/.claude`: the files it writes are named inside the patch, not on the
-/// command line.
+/// Ask when `dir` is an ANCESTOR of the user's `$HOME/.claude` (`$HOME` itself,
+/// `/`): a command that writes files named relative to `dir` (`git apply` of a
+/// patch for `.claude/settings.json`) reaches `~/.claude` through a name that is
+/// in the patch, not on the command line (backlog 5c848034). Judged at the
+/// spelling and at the place its symlinks lead; `$HOME` unset or a `dir` that
+/// cannot be placed is not asserted either way (the callers' own placement
+/// Ask covers an unplaceable directory).
 pub(super) fn protected_ancestor_landing_ask(
     ctx: &Ctx<'_>,
     action: &str,
@@ -709,8 +992,8 @@ protected gate/config path and refuses to guess"
 
 /// The literal directory prefix of a wildcard operand: the components before
 /// the first component that carries a glob metacharacter. `None` when the very
-/// first component is already a pattern (`*`, `*.rs`) - there is nothing literal
-/// to anchor on.
+/// first component is already a pattern (`*`, `*.rs`) — there is nothing literal
+/// left to judge, so the caller must not pretend it learned anything.
 pub(super) fn glob_literal_prefix(tok: &str) -> Option<String> {
     let mut literal: Vec<&str> = Vec::new();
     for comp in tok.split('/') {
@@ -725,7 +1008,27 @@ pub(super) fn glob_literal_prefix(tok: &str) -> Option<String> {
     Some(literal.join("/"))
 }
 
-/// A wildcard operand whose literal prefix lies inside a protected tree.
+/// Deny reason for a WILDCARD operand aimed into a protected tree, or `None`.
+///
+/// Round 2 (adversarial verifier). `analyze_rm` skips glob operands before the
+/// protected check — correctly, because a token containing `*` is not a literal
+/// path and matching it against the protected globs can only ever FAIL and
+/// thereby look clean — and it can afford to, because it has a blanket
+/// "wildcard rm denies" backstop underneath. The `chmod` arm and the `mv` source
+/// loop copied the first half of that reasoning and not the second: they handed
+/// the raw `*`-bearing token to the protected check, got the guaranteed
+/// non-match, and fell through to Allow. `chmod 000 .claude/*`,
+/// `chmod 644 .claude/*` and `mv .claude/* /tmp/` were all ALLOW on 0.2.19,
+/// while `chmod -x .githooks/*` denied only by the accident that the pattern
+/// `.githooks/**` glob-matches the literal token `.githooks/*`.
+///
+/// What is knowable about a wildcard without running the shell is its LITERAL
+/// PREFIX, and that is enough: `.claude/*` cannot expand to anything outside
+/// `.claude`, so if the prefix is (or holds) protected paths the expansion
+/// reaches them. This is a Deny rather than an Ask because it is the same
+/// verdict the equivalent `rm` shape already gets, and a wildcard consuming a
+/// protected directory's children is a positively recognised hazard, not an
+/// unanalysable construct.
 pub(super) fn protected_glob_deny(action: &str, tok: &str) -> Option<Decision> {
     let tok = plain(tok);
     let tok: &str = &tok;

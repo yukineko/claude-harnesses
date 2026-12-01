@@ -1,10 +1,10 @@
 //! File-tool handling (Write / Edit / MultiEdit / NotebookEdit): the target
-//! path extraction and the call sites `detect_scoped` dispatches to.
+//! path extraction and the per-tool verdicts `detect_scoped` dispatches to.
+//! Moved out of `detect.rs` unchanged (file-growth cap).
 //!
-//! Since protected-migrate (2026-12-02) this module holds NO verdict of its own:
-//! it observes which fact applies to the call (unreadable operand, main-tree
-//! target, git internals, protected / system path, config file, empty content,
-//! or none) and [`judge`] lets `rules/protected.toml` decide what it means.
+//! Since protected-migrate (2026-12-02) the verdicts themselves come from
+//! `rules/protected.toml`: each step below observes a fact and hands it to
+//! [`judge`].
 
 use serde_json::Value;
 
@@ -24,9 +24,6 @@ fn extract_path(ti: Option<&Value>) -> Option<String> {
     None
 }
 
-/// Write is new/overwrite both. We stay conservative and only refuse the
-/// clearly destructive shapes: replacing a (non-config) file with empty content,
-/// or overwriting git internals. Everything else is allowed.
 pub(super) fn detect_write(ti: Option<&Value>, ctx: &Ctx<'_>) -> Decision {
     let path = match extract_path(ti) {
         Some(p) => p,
@@ -99,15 +96,29 @@ pub(super) fn detect_edit(ti: Option<&Value>, ctx: &Ctx<'_>) -> Decision {
     judge("Edit", class::CLEAN, String::new())
 }
 
-/// The refusal for a tool call whose target path could not be read from the
-/// payload (missing, empty, or not a string).
+/// Verdict for a call blastguard has jurisdiction over whose operand it could
+/// not extract.
 ///
-/// The unreadability is certain, the HARM is not. A payload shape blastguard
-/// does not recognise is usually a version skew between the hook and Claude
-/// Code, not an attack. The rule asks the human when one is present, and
-/// `Decision::hardened` collapses it to a Deny in every headless/agent context
-/// where nobody can answer — so the autonomous threat model gets the strict
-/// answer either way.
+/// # Why `Ask` and not `Allow`
+///
+/// This is the crate's own front door failing the test the crate exists to
+/// enforce. `model.rs:5` names the defect: a two-valued form "forced every
+/// construct blastguard cannot analyse into `Allow`, i.e. 'I don't understand
+/// this' was recorded as 'this is fine'". The 25-odd sub-analysers in this file
+/// were all converted to say `Ask` for constructs they cannot parse — but the
+/// entry points, where the input itself is unreadable, were left binary. An
+/// analyser that refuses to guess about a nested `$(...)` while its front door
+/// waves through a payload it could not parse at all is not fail-closed; it is
+/// fail-closed in the part that was looked at.
+///
+/// # Why `Ask` and not `Deny`
+///
+/// Same reason as [`protected_path_block`]: the unreadability is certain, the
+/// HARM is not. A payload shape blastguard does not recognise is usually a
+/// version skew between the hook and Claude Code, not an attack. `Ask` puts it
+/// to the human when one is present, and `Decision::hardened` collapses it to
+/// `Deny` in every headless/agent context where nobody can answer — so the
+/// autonomous threat model gets the strict answer either way.
 pub(super) fn unreadable_operand(tool: &str, field: &str) -> Decision {
     judge(
         tool,

@@ -298,7 +298,7 @@ pub fn attribute_own_writes(root: &Path, transcript_path: &str, changed: &[Strin
         Determination::Known(v) => v,
         Determination::Undetermined(why) => return undetermined(why.as_str().to_string()),
     };
-    let mut bash = match crate::transcript::bash_commands_by_session(transcript_path) {
+    let mut bash = match bash_calls_home_expanded(transcript_path) {
         Determination::Known(v) => v,
         Determination::Undetermined(why) => return undetermined(why.as_str().to_string()),
     };
@@ -314,7 +314,7 @@ pub fn attribute_own_writes(root: &Path, transcript_path: &str, changed: &[Strin
                 return undetermined(format!("subagent transcript: {}", why.as_str()))
             }
         }
-        match crate::transcript::bash_commands_by_session(&s) {
+        match bash_calls_home_expanded(&s) {
             Determination::Known(v) => bash.extend(v),
             Determination::Undetermined(why) => {
                 return undetermined(format!("subagent transcript: {}", why.as_str()))
@@ -1366,6 +1366,8 @@ fn keep_flags(stmts: &[Statement]) -> Vec<bool> {
 }
 
 mod cargo_scope;
+mod home;
+use home::bash_calls_home_expanded;
 mod git_dash_c;
 mod plan;
 use git_dash_c::{git_dash_c_operands, insert_dash_c_dirs};
@@ -1518,7 +1520,7 @@ pub fn has_unattributable_write_in(transcript_path: &str, root: &Path) -> Determ
 /// Every Bash call of the session: the parent transcript and each sidechain.
 /// An unreadable transcript or sidechain is `Undetermined`.
 fn session_bash_calls(transcript_path: &str) -> Determination<Vec<crate::transcript::BashCall>> {
-    let mut all = match crate::transcript::bash_commands_by_session(transcript_path) {
+    let mut all = match bash_calls_home_expanded(transcript_path) {
         Determination::Known(v) => v,
         Determination::Undetermined(why) => {
             return Determination::undetermined(why.as_str().to_string())
@@ -1527,7 +1529,7 @@ fn session_bash_calls(transcript_path: &str) -> Determination<Vec<crate::transcr
     match crate::transcript::subagent_transcripts_strict(Path::new(transcript_path)) {
         Determination::Known(sides) => {
             for side in sides {
-                match crate::transcript::bash_commands_by_session(&side.to_string_lossy()) {
+                match bash_calls_home_expanded(&side.to_string_lossy()) {
                     Determination::Known(v) => all.extend(v),
                     Determination::Undetermined(why) => {
                         return Determination::undetermined(format!(
@@ -1802,7 +1804,7 @@ pub fn own_written_paths(transcript_path: &str) -> Determination<SessionWrites> 
             return Determination::undetermined(why.as_str().to_string())
         }
     };
-    let bash = match crate::transcript::bash_commands_by_session(transcript_path) {
+    let bash = match bash_calls_home_expanded(transcript_path) {
         Determination::Known(v) => v,
         Determination::Undetermined(why) => {
             return Determination::undetermined(why.as_str().to_string())

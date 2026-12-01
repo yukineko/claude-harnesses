@@ -1,0 +1,74 @@
+# 宣言ルール (docs/specs/blastguard-declarative-rules.md §4)。
+# 評価順は deny -> ask -> allow。allow 側に *_regex は書けない (§9)。
+# git 判定の正典 (git-migrate, 2026-12-01): 旧 detect/git.rs の analyze_git /
+# analyze_git_words (サブコマンド x フラグ -> 判定) は削除済み。
+#
+# 事実 (git.sub / git.push / git.refspec / git.probe / git.probe_reason) は
+# src/facts/git.rs と src/detect/git_call.rs が取り出す。
+# - git.push: `git push` の argv だけで決まる分類語 (force / delete / plus_refspec)。
+#   force / delete / plus_refspec のとき Ask (履歴の書き換え・リモート ref の削除)。
+# - git.probe: 作業ツリー / リポジトリ状態 / パス / worktree 分類器 (clean・reset・
+#   checkout・restore・stash・branch・worktree・add・commit・clone・apply・rm・
+#   alias 展開・exec-capable shape・書き込み先の保護パス判定。facts を作る側のコード)
+#   が出した重大度の語 (allow / ask / deny)。理由文は git.probe_reason に逐語で入り、
+#   system-harm の SYSTEM_HARM_MARK もそのまま保たれる。分類器が確定できなかったものは
+#   facts 側で ask に解決する (Allow にしない)。
+#   `unprobed` は argv だけの観測 (コマンド全文の shadow 合成) で、probe 側の判定は
+#   セグメントごとの呼び出し点が行う。
+# 理由文の {git.probe_reason} {git.refspec} {git.sub} は facts の値で置換される。
+
+# ---- Deny: 状態・パス分類器が Deny と確定したもの ------------------------------------
+
+[[rule]]
+id       = "git-probe-deny"
+decision = "deny"
+reason   = "{git.probe_reason}"
+[rule.match]
+tool = "git"
+"git.probe_any" = ["deny"]
+
+# ---- Ask: 状態・パス分類器が Ask としたもの (判定不能を含む) ------------------------------
+
+[[rule]]
+id       = "git-probe-ask"
+decision = "ask"
+reason   = "{git.probe_reason}"
+[rule.match]
+tool = "git"
+"git.probe_any" = ["ask"]
+
+# ---- Ask: git push による履歴の書き換え・リモート ref の削除 --------------------------
+
+[[rule]]
+id       = "git-push-force"
+decision = "ask"
+reason   = "`git push` with --force/-f/--force-with-lease can overwrite or discard commits already on the remote — this rewrites shared history"
+[rule.match]
+tool = "git"
+"git.push_any" = ["force"]
+
+[[rule]]
+id       = "git-push-delete"
+decision = "ask"
+reason   = "`git push` that deletes a remote branch/ref (--delete, -d, or a `:ref` refspec) is irreversible for everyone sharing the remote"
+[rule.match]
+tool = "git"
+"git.push_any" = ["delete"]
+
+[[rule]]
+id       = "git-push-plus-refspec"
+decision = "ask"
+reason   = "`git push` refspec `{git.refspec}` has a leading `+` on its source side, which forces that ref exactly like --force/-f — this rewrites shared history"
+[rule.match]
+tool = "git"
+"git.push_any" = ["plus_refspec"]
+
+# ---- Allow: 分類器が Allow と確定し、push 系の refuse 語も無いもの -----------------------
+
+[[rule]]
+id       = "git-probe-allow"
+decision = "allow"
+reason   = "git subcommand classified allow by the state/path classifiers"
+[rule.match]
+tool = "git"
+"git.probe_any" = ["allow"]

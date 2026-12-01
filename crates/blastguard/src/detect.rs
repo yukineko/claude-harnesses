@@ -80,6 +80,7 @@ mod function_calls;
 mod gh_call;
 mod git;
 mod git_apply_patch;
+mod git_call;
 mod git_stage;
 mod git_unmerged;
 mod harm_mark;
@@ -138,7 +139,9 @@ use sinks::{
     here_string_spans, split_statements_into_pipe_stages, upload_flag_operand,
 };
 
-use git::{analyze_git, git_subcommand_index, git_worktree_eligible};
+use git::{git_subcommand_index, git_worktree_eligible};
+pub(crate) use git_call::git_argv_facts;
+use git_call::git_verdict;
 
 use find_xargs::{analyze_find, analyze_xargs, xargs_command_start, xargs_reads_arg_file};
 

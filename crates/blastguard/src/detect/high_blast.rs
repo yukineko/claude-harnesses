@@ -1,6 +1,6 @@
 use super::{
-    compound_views, first_shell_word, git_subcommand_index, has_glob_meta, has_short,
-    is_short_flag, normalized_command, upload_flag_operand, Decision, VerdictAcc,
+    compound_views, first_shell_word, has_glob_meta, is_short_flag, normalized_command,
+    upload_flag_operand, Decision, VerdictAcc,
 };
 
 /// The CONSERVATIVE "high-blast Ask tier": novel, high-blast-radius /
@@ -88,8 +88,8 @@ pub(super) fn analyze_high_blast_tier(cmd: &str) -> Decision {
 /// `+refs/heads/x:refs/heads/x`), which forces that one ref exactly as the
 /// flag forms do, just spelled without the flag (a pre-flag git idiom that
 /// still works today). A NORMAL (non-force) `git push` only ever
-/// fast-forwards the remote and never has a rule of its own (`analyze_git`'s
-/// `match` has no `"push"` arm at all, so it falls to the `_ =>
+/// fast-forwards the remote and never has a rule of its own (the git
+/// classifier has no `"push"` arm at all, so it falls to the `_ =>
 /// Decision::Allow` catch-all) — measured: `git push`, `git push origin
 /// main` are `Allow` both before and after this tier. Force-pushing can
 /// overwrite or discard commits already on the remote, i.e. rewrite shared
@@ -107,41 +107,10 @@ pub(super) fn analyze_high_blast_tier(cmd: &str) -> Decision {
 /// branch/tag name, and a non-force colon refspec like `HEAD:main` all stay
 /// untouched) — see that helper's doc comment for the exact boundary.
 pub(super) fn high_blast_git_force_push(rest: &[&str]) -> Option<Decision> {
-    let idx = git_subcommand_index(rest)?;
-    if normalized_command(rest[idx]) != "push" {
-        return None;
-    }
-    let tail = &rest[idx + 1..];
-    let forces = tail.iter().any(|t| {
-        *t == "--force" || *t == "--force-with-lease" || t.starts_with("--force-with-lease=")
-    }) || has_short(tail, 'f');
-    if forces {
-        return Some(Decision::ask(
-            "`git push` with --force/-f/--force-with-lease can overwrite or discard commits \
-already on the remote — this rewrites shared history",
-        ));
-    }
-    // Remote-branch deletion is irreversible and no weaker than a force push:
-    // `--delete`, `-d` (also bundled short flags), or an empty-source refspec
-    // (`:branch`, `:refs/heads/branch`).
-    let deletes = tail.iter().any(|t| *t == "--delete")
-        || has_short(tail, 'd')
-        || tail
-            .iter()
-            .any(|t| !t.starts_with('-') && t.starts_with(':'));
-    if deletes {
-        return Some(Decision::ask(
-            "`git push` that deletes a remote branch/ref (--delete, -d, or a `:ref` refspec) \
-is irreversible for everyone sharing the remote",
-        ));
-    }
-    if let Some(refspec) = tail.iter().find(|t| refspec_source_is_force(t)) {
-        return Some(Decision::ask(format!(
-            "`git push` refspec `{refspec}` has a leading `+` on its source side, which forces \
-that ref exactly like --force/-f — this rewrites shared history"
-        )));
-    }
-    None
+    // git-migrate: the force / remote-deletion / `+refspec` classes are read as
+    // facts and decided by `rules/git.toml` (git-push-force, git-push-delete,
+    // git-push-plus-refspec), not here.
+    super::git_call::git_push_refusal(rest)
 }
 
 /// True if `tok` is a non-flag `git push` argument whose refspec SOURCE side
@@ -159,7 +128,7 @@ that ref exactly like --force/-f — this rewrites shared history"
 /// (`main`, `v1.0`, `origin` — no leading `+`); or a colon refspec whose
 /// source side does NOT start with `+` (`HEAD:main`, `src:dst` — measured:
 /// these are the exact non-force colon forms this tier must leave `Allow`).
-fn refspec_source_is_force(tok: &str) -> bool {
+pub(super) fn refspec_source_is_force(tok: &str) -> bool {
     if tok.starts_with('-') {
         return false;
     }

@@ -5,6 +5,7 @@
 //! として理由を残す。判定 (遮断・確認などの結論) は呼び出し側の責務である。
 
 pub mod gh;
+pub mod git;
 pub mod kill;
 pub mod readonly;
 pub mod rm;

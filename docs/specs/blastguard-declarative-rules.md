@@ -66,6 +66,7 @@ tool = "kill"                    # tool basename
 | `kill.pids` | PID オペランド列(`--` 後を含め option 文法で確定したもの) |
 | `gh.group` / `gh.sub` / `gh.method` / `gh.actions` / `gh.global_read` | `gh` の command group・subcommand・`gh api` の HTTP method(`-X`/`--method`/`-f`/`-F`/`--input` から確定)・actions 系 endpoint か・global な読み取り(`--version` 等)か(`facts/gh.rs`。判定は `rules/gh.toml`、呼び出し点 `detect/gh_call.rs`) |
 | `readonly.read_only` / `readonly.protected_operand` / `readonly.pager_env` / `readonly.exec_flag` / `readonly.head_expansion` / `readonly.exempt_head` / `readonly.backlog_safe` | 読み取り専用コマンドの判定材料: head が読み取り専用か・保護パスを operand に持つか・PAGER 系 env・実行フラグ(`--pre` 等)・head の展開・除外 head・backlog 読み取り(`facts/readonly.rs`、`rules/readonly.toml`) |
+| `git.sub` / `git.push` / `git.refspec` / `git.probe` / `git.probe_reason` | git のサブコマンド(正規化済み)・`git push` の分類語(force / delete / plus_refspec。argv だけで確定)・`+` で始まるソース側の refspec・作業ツリー/リポジトリ状態/保護パス/worktree 分類器(`detect/git.rs` の `git_state_probe`、facts を作る側のコード)が出した重大度の語(allow / ask / deny / unprobed)とその理由(逐語、SYSTEM_HARM_MARK 保持)(`facts/git.rs`、`rules/git.toml`、呼び出し点 `detect/git_call.rs`)。stage 1: push 系の判定は規則、状態依存の arm は分類器のまま(残課題は §12) |
 | `tee.append` / `tee.known_allow` / `tee.no_targets` / `tee.classes` | tee の追記指定・全 target が Scratch/OwnWorktree の literal か・target 無し・target 分類の和集合(protected / system / system_ask / command_config / existing / glob_placed / glob_unplaced)(`facts/tee.rs`、`rules/tee.toml`) |
 | `rm.recursive` / `rm.dir` / `rm.wildcard` / `rm.unplaced` / `rm.classes` | rm の再帰指定・`-d`/`--dir`・展開されうる glob の有無・配置できないリテラルの有無・判定を決めた段階の語(ちょうど 1 つ: main_tree / known_allow / quoted_glob_protected / protected_disarm / protected_tree / system_harm / dotgit_link / home_asset / nonrec_plain / worktree_confined / config_file / deletion_allow / deletion_deny / tmp_glob_confined / system_dir_refusal / confined / unconfined)。理由文は分類器の文を `{rm.detail}` で差し込む(SYSTEM_HARM_MARK を保つ)(`facts/rm.rs`、`rules/rm.toml`) |
 
@@ -124,5 +125,7 @@ Ask は人間不在の consumer では `Decision::hardened` により Deny へ�
 ## 12. 本 run の範囲と後続
 
 spec 〜 kill 移行まで(facts-lib → rule-engine → shadow-compose → kill-red-tests → kill-migrate → integrate-docs-version)。kill の pid -1 判定(現状 `detect/kill.rs`、id `kill-all`)を `rules/kill.toml` へ移す。他ファミリーの移行と最終切替(NotCovered→Ask)は後続 run。
+
+2026-12-01 (git-migrate, stage 1): `MIGRATED_FAMILIES` に Git を追加。旧 `analyze_git` / `analyze_git_words` は削除し、サブコマンド分類の判定は `rules/git.toml` が持つ。`git push` の force / delete / `+refspec` は argv の facts だけで規則が決める。作業ツリー・リポジトリ状態・保護パス・worktree を読む既存の分類器(clean / reset / checkout / restore / stash / branch / worktree / add / commit / clone / apply / rm / alias 展開 / exec-ban / 書き込み先判定)は facts を作る側のコード(`git_state_probe`)として残し、その重大度を `git.probe` の語で規則へ渡す。**残課題**: これらの arm の argv だけで決まる部分(`clean -f`、`reset --hard`、`checkout --force`、`stash drop/clear` 等)を個別の facts と規則へ分解する(現状は分類器の重大度と理由がそのまま規則を通る)。
 
 2026-12-01: readonly / gh / tee を移行済み(`MIGRATED_FAMILIES = [Kill, Readonly, Gh, Tee]`)。facts はラッパー・shell 文字列展開後のセグメントごとに detect の各呼び出し点で取る。未知 head の tail 再走査中に出た family の Deny は、system harm を除き従来どおり Ask へ降格する。

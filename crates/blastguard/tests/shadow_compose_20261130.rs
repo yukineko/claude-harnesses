@@ -300,8 +300,9 @@ fn migrated_families_is_exactly_kill_after_kill_migrate() {
             blastguard::ruleengine::Family::Gh,
             blastguard::ruleengine::Family::Tee,
             blastguard::ruleengine::Family::Rm,
+            blastguard::ruleengine::Family::Git,
         ],
-        "kill, readonly, gh, tee and rm are migrated (2026-12-01)"
+        "kill, readonly, gh, tee, rm and git are migrated (2026-12-01)"
     );
 }
 

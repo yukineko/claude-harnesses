@@ -22,6 +22,7 @@
 //!   facts は `Covered(Decision::Ask(..))` (§6)。
 
 use crate::facts::gh::GhFacts;
+use crate::facts::git::GitFacts;
 use crate::facts::kill::KillFacts;
 use crate::facts::readonly::ReadonlyFacts;
 use crate::facts::rm::RmFacts;
@@ -41,6 +42,8 @@ const BUNDLED_GH: &str = include_str!("../../rules/gh.toml");
 const BUNDLED_TEE: &str = include_str!("../../rules/tee.toml");
 /// 同梱の rm ルール (rm-migrate)。同上。
 const BUNDLED_RM: &str = include_str!("../../rules/rm.toml");
+/// 同梱の git ルール (git-migrate)。同上。
+const BUNDLED_GIT: &str = include_str!("../../rules/git.toml");
 
 /// engine の三値 (spec §6 / §7)。
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -70,6 +73,8 @@ pub enum Family {
     Tee,
     /// `rules/rm.toml`。`facts::rm` の facts を評価する (`RuleSet::evaluate_rm`)。
     Rm,
+    /// `rules/git.toml`。`facts::git` の facts を評価する (`RuleSet::evaluate_git_with_rule_id`)。
+    Git,
 }
 
 /// 移行済みファミリー。kill は kill-migrate (2026-12-01) で移行済み:
@@ -85,6 +90,7 @@ pub const MIGRATED_FAMILIES: &[Family] = &[
     Family::Gh,
     Family::Tee,
     Family::Rm,
+    Family::Git,
 ];
 
 /// engine への入力 (spec §4 facts 語彙)。facts lib の抽出結果をそのまま包む。
@@ -168,6 +174,10 @@ enum Field {
     RmWildcard,
     RmUnplaced,
     RmClasses,
+    GitSub,
+    GitPush,
+    GitProbe,
+    GitRefspec,
 }
 
 impl Field {
@@ -204,6 +214,7 @@ enum View<'a> {
     Gh(&'a GhFacts),
     Tee(&'a TeeFacts),
     Rm(&'a RmFacts),
+    Git(&'a GitFacts),
 }
 
 impl View<'_> {
@@ -214,6 +225,7 @@ impl View<'_> {
             View::Gh(_) => "gh",
             View::Tee(_) => "tee",
             View::Rm(_) => "rm",
+            View::Git(_) => "git",
         }
     }
 
@@ -230,6 +242,10 @@ impl View<'_> {
             (View::Rm(r), Field::RmClasses) => r.classes.iter().map(String::as_str).collect(),
             (View::Gh(g), Field::GhGroup) => one(&g.group),
             (View::Gh(g), Field::GhSub) => one(&g.sub),
+            (View::Git(g), Field::GitSub) => one(&g.sub),
+            (View::Git(g), Field::GitPush) => g.push.iter().map(String::as_str).collect(),
+            (View::Git(g), Field::GitProbe) => vec![g.probe.as_str()],
+            (View::Git(g), Field::GitRefspec) => one(&g.refspec),
             (View::Gh(g), Field::GhMethod) => one(&g.method),
             _ => Vec::new(),
         }
@@ -273,9 +289,20 @@ impl View<'_> {
     fn render(&self, reason: &str) -> String {
         match self {
             View::Kill(_) | View::Tee(_) => reason.to_string(),
-            // rm: `{rm.detail}` は、事実抽出側の既存分類器が出した理由文 (対象パス名・
+            // rm:`{rm.detail}` は、事実抽出側の既存分類器が出した理由文 (対象パス名・
             // SYSTEM_HARM_MARK を含みうる) をそのまま差し込む。
             View::Rm(r) => reason.replace("{rm.detail}", &r.detail),
+            // git: `{git.sub}` / `{git.refspec}` first, `{git.probe_reason}` LAST so the
+            // classifier's reason (which may itself contain braces) is inserted verbatim.
+            View::Git(g) => {
+                if !reason.contains('{') {
+                    return reason.to_string();
+                }
+                reason
+                    .replace("{git.sub}", g.sub.as_deref().unwrap_or(""))
+                    .replace("{git.refspec}", g.refspec.as_deref().unwrap_or(""))
+                    .replace("{git.probe_reason}", &g.probe_reason)
+            }
             View::Readonly(r) => reason
                 .replace("{cmd}", &r.cmd)
                 .replace("{operand}", r.protected_operand.as_deref().unwrap_or("")),
@@ -347,6 +374,10 @@ fn parse_field(family: Family, name: &str) -> Option<Field> {
         (Family::Readonly, "readonly.head_expansion") => Some(Field::RoHeadExpansion),
         (Family::Gh, "gh.group") => Some(Field::GhGroup),
         (Family::Gh, "gh.sub") => Some(Field::GhSub),
+        (Family::Git, "git.sub") => Some(Field::GitSub),
+        (Family::Git, "git.push") => Some(Field::GitPush),
+        (Family::Git, "git.probe") => Some(Field::GitProbe),
+        (Family::Git, "git.refspec") => Some(Field::GitRefspec),
         (Family::Gh, "gh.method") => Some(Field::GhMethod),
         (Family::Gh, "gh.actions") => Some(Field::GhActions),
         (Family::Gh, "gh.global_read") => Some(Field::GhGlobalRead),
@@ -596,6 +627,7 @@ impl RuleSet {
                 RuleSet::from_toml(Family::Gh, BUNDLED_GH),
                 RuleSet::from_toml(Family::Tee, BUNDLED_TEE),
                 RuleSet::from_toml(Family::Rm, BUNDLED_RM),
+                RuleSet::from_toml(Family::Git, BUNDLED_GIT),
             ])
         })
     }
@@ -674,6 +706,35 @@ impl RuleSet {
             gh,
             View::Gh,
             "no declarative rule matched this gh; confirm with the user",
+        )
+        .unwrap_or((Outcome::NotCovered, None))
+    }
+
+    /// 同梱ルール (git の判定に使う入口。gh と同じく全 family が 1 つの集合)。
+    pub fn bundled_git() -> &'static RuleSet {
+        RuleSet::bundled()
+    }
+
+    /// git family の評価 (`rules/git.toml`)。評価順・fail-closed・Undetermined の扱いは
+    /// [`RuleSet::evaluate_with_rule_id`] と同じ。呼び出し点 (ラッパー・シェル文字列の
+    /// 剥離後のセグメント) ごとに facts を確定させて呼ぶ。
+    pub fn evaluate_git_with_rule_id(
+        &self,
+        git: &Determination<Option<GitFacts>>,
+    ) -> (Outcome, Option<String>) {
+        if let Some(why) = &self.load_error {
+            return (
+                Outcome::Covered(Decision::Deny(format!(
+                    "blastguard rules failed to load (all denied): {why}"
+                ))),
+                None,
+            );
+        }
+        self.eval_family(
+            Family::Git,
+            git,
+            View::Git,
+            "no declarative rule matched this git; confirm with the user",
         )
         .unwrap_or((Outcome::NotCovered, None))
     }

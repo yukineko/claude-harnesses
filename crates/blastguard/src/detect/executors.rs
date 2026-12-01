@@ -22,7 +22,7 @@
 
 use super::payload::shell_word_token_span;
 use super::{
-    analyze_git, analyze_shell_payload, depth_exhausted, faithful_tail, first_shell_word,
+    analyze_shell_payload, depth_exhausted, faithful_tail, first_shell_word, git_verdict,
     is_assignment, is_code_interpreter, is_shell, is_short_flag, payloads_after, quote_aware_words,
     unknown_verb_protected_ask, unquote_literal_value, word_separators_lost, Ctx, VerdictAcc,
     MAX_SHELL_DEPTH,
@@ -642,7 +642,7 @@ blastguard cannot see what would execute"
             // `git` arm judges like any other.
             None => {
                 let tokens: Vec<&str> = value.split_whitespace().collect();
-                analyze_git(&tokens, None, &[], ctx)
+                git_verdict(&tokens, None, &[], ctx)
             }
         },
     }

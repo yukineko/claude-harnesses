@@ -1,0 +1,112 @@
+//! git-migrate (2026-12-01): the call-site glue between `detect` and the
+//! declarative git rules (`rules/git.toml`).
+//!
+//! Nothing here decides. This file turns one `git` invocation (`rest` = its
+//! arguments, after wrapper and shell-string unwrapping) into facts
+//! ([`crate::facts::git::GitFacts`]) and maps the engine's outcome onto a
+//! [`Decision`]:
+//! - argv-only facts (`git.sub`, `git.push`, `git.refspec`) are read by
+//!   [`git_argv_facts`];
+//! - the severity word the state / path / worktree classifiers reached
+//!   (`git.probe`, with their reason verbatim as `git.probe_reason`) comes from
+//!   `git::git_state_probe`, which stays fact-producing code;
+//! - an engine outcome that is not a rule decision resolves to Ask (cannot
+//!   determine -> restrictive side).
+
+use super::git::{git_state_probe, git_subcommand_index};
+use super::high_blast::refspec_source_is_force;
+use super::{has_short, normalized_command, Ctx, Decision};
+use crate::facts::git::{probe, push_class, GitFacts};
+use crate::ruleengine::{Outcome, RuleSet};
+use harness_core::verdict::Determination;
+
+/// The argv-only facts of one `git` invocation (`probe` is `unprobed`).
+///
+/// `git.push` is filled only when the subcommand is `push`:
+/// `force` for `--force` / `-f` (also bundled short flags) / `--force-with-lease`
+/// (bare or `=<ref>`); `delete` for `--delete` / `-d` / an empty-source refspec
+/// (`:branch`); `plus_refspec` for a refspec whose source side begins with `+`
+/// (the first such refspec is `git.refspec`).
+pub(crate) fn git_argv_facts(rest: &[&str]) -> GitFacts {
+    let mut facts = GitFacts {
+        sub: None,
+        push: Vec::new(),
+        refspec: None,
+        probe: probe::UNPROBED.to_string(),
+        probe_reason: String::new(),
+    };
+    let Some(idx) = git_subcommand_index(rest) else {
+        return facts;
+    };
+    let sub = normalized_command(rest[idx]);
+    if sub == "push" {
+        let tail = &rest[idx + 1..];
+        if tail.iter().any(|t| {
+            *t == "--force" || *t == "--force-with-lease" || t.starts_with("--force-with-lease=")
+        }) || has_short(tail, 'f')
+        {
+            facts.push.push(push_class::FORCE.to_string());
+        }
+        if tail.contains(&"--delete")
+            || has_short(tail, 'd')
+            || tail
+                .iter()
+                .any(|t| !t.starts_with('-') && t.starts_with(':'))
+        {
+            facts.push.push(push_class::DELETE.to_string());
+        }
+        if let Some(refspec) = tail.iter().find(|t| refspec_source_is_force(t)) {
+            facts.push.push(push_class::PLUS_REFSPEC.to_string());
+            facts.refspec = Some((*refspec).to_string());
+        }
+    }
+    facts.sub = Some(sub);
+    facts
+}
+
+/// The `git push` refusal the argv-only rules give `rest`, if any (the
+/// force-push / remote-deletion / `+refspec` tier). `None` when `rest` is not a
+/// refused push.
+pub(super) fn git_push_refusal(rest: &[&str]) -> Option<Decision> {
+    let facts = git_argv_facts(rest);
+    if facts.push.is_empty() {
+        return None;
+    }
+    let (outcome, _) =
+        RuleSet::bundled_git().evaluate_git_with_rule_id(&Determination::Known(Some(facts)));
+    match outcome {
+        Outcome::Covered(Decision::Allow) => None,
+        Outcome::Covered(d) => Some(d),
+        Outcome::Undetermined(why) => Some(Decision::ask(why)),
+        Outcome::NotCovered => Some(Decision::ask(
+            "git: no declarative rule covers this push; confirm with the user",
+        )),
+    }
+}
+
+/// Judge one `git` invocation: classifier facts + argv facts -> `rules/git.toml`.
+pub(super) fn git_verdict(
+    rest: &[&str],
+    seg: Option<&str>,
+    env: &[&str],
+    ctx: &Ctx<'_>,
+) -> Decision {
+    let mut facts = git_argv_facts(rest);
+    let (word, reason) = match git_state_probe(rest, seg, env, ctx) {
+        Decision::Allow => (probe::ALLOW, String::new()),
+        Decision::Ask(r) => (probe::ASK, r),
+        Decision::Deny(r) => (probe::DENY, r),
+    };
+    facts.probe = word.to_string();
+    facts.probe_reason = reason;
+    match RuleSet::bundled_git()
+        .evaluate_git_with_rule_id(&Determination::Known(Some(facts)))
+        .0
+    {
+        Outcome::Covered(d) => d,
+        Outcome::Undetermined(why) => Decision::ask(why),
+        Outcome::NotCovered => {
+            Decision::ask("git: no declarative rule covers this command; confirm with the user")
+        }
+    }
+}

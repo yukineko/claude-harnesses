@@ -197,3 +197,35 @@ exit 101: ng blastguard v0.2.1135 (/Users/yuki/src/.harness-worktrees/flow-52cf1
     Finished `test` profile [unoptimized + debuginfo] target(s) in 0.80s
      Running tests/dotglob_glob_dotname_failopen_20261120.rs (target/debug/deps/dotglob_glob_dotname_failopen_20261120-b090996143c2afa8)
 error: test failed, to rerun pass `-p blastguard --test dotglob_glob_dotname_failopen_20261120`"""
+
+[[task]]
+id = "5a95e39b"
+title = "blastguard: ast_effect_rules b1_rm_r_inside_own_worktree_* deny 'cannot determine the main checkout'"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "blastguard",
+    "red-on-main",
+    "false-positive",
+    "p2",
+]
+touched_files = []
+status = "pending"
+notes = "Observed failing on main 62c06ff88 (2026-12-01, session 52cf136f) and still at d7edc2428; pre-existing before the declarative-rules migration. Readings: (a) regression, (b) stale assert after an intentional ruling (e.g. varexp ban 2026-12-01); distinguish with git log -S on the assert and the rulings. Expects Allow; failure text: rm: cannot determine the main checkout... refusing."
+created_at = 1796124316
+updated_at = 1796124316
+weight = 0.0
+rev = 0
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p blastguard --test ast_effect_rules_20261117 b1_rm_r_inside_own_worktree"
+rev = "3b485d3e322f02f88f2268d215ce8f8c5576b086"
+observed_at = 1796124316
+detail = """
+exit 101: ered out; finished in 0.78s
+
+   Compiling blastguard v0.2.1135 (/Users/yuki/src/.harness-worktrees/flow-52cf136f-b/crates/blastguard)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.66s
+     Running tests/ast_effect_rules_20261117.rs (target/debug/deps/ast_effect_rules_20261117-793e459245f336a3)
+error: test failed, to rerun pass `-p blastguard --test ast_effect_rules_20261117`"""

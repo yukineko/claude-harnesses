@@ -36,7 +36,7 @@ pub(super) fn tee_decision(rest: &[&str], ctx: &Ctx<'_>) -> Decision {
         ),
         crate::ruleengine::Outcome::Undetermined(why) => Decision::ask(why),
     };
-    record_tee_outcome(&decision, rule_id.as_deref());
+    record_callsite_outcome(&decision, rule_id.as_deref());
     decision
 }
 
@@ -71,7 +71,10 @@ pub(super) fn drop_unknown_head_tee_outcomes(mark: usize) {
     });
 }
 
-fn record_tee_outcome(decision: &Decision, rule_id: Option<&str>) {
+/// Record one call-site engine outcome for shadow composition. `tee` and
+/// `find` / `xargs` (find-xargs-migrate) are decided at their call sites and
+/// share this collector: [`collect_tee_outcome`] returns the most restrictive.
+pub(super) fn record_callsite_outcome(decision: &Decision, rule_id: Option<&str>) {
     TEE_OUTCOMES.with(|c| {
         if let Some(v) = c.borrow_mut().as_mut() {
             v.push((decision.clone(), rule_id.map(str::to_string)));

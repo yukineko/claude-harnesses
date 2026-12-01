@@ -1,0 +1,180 @@
+# 宣言ルール (docs/specs/blastguard-declarative-rules.md §4)。
+# 評価順は deny -> ask -> allow。allow 側に *_regex は書けない (§9)。
+# find / xargs 判定の唯一の正典 (旧 detect/find_xargs.rs の analyze_find / analyze_xargs /
+# xargs_pipe_feed は find-xargs-migrate で削除済み)。
+#
+# facts (src/facts/find_xargs.rs。抽出は detect/find_xargs.rs の find / xargs 呼び出し点 =
+# ラッパー展開後のセグメントごと):
+#   find.delete / find.confined / find.system_harm / find.exec_rm / find.exec_shell
+#       find の -delete / 全探索 root が safe root に確定 / -delete の root がシステム・ホーム /
+#       -exec 系の command word が rm / シェル
+#   exec.payload     -exec の尾部・xargs が実行する内側コマンド・-exec <interpreter> を再解析した
+#                    結果の語 (clear / ask / deny)。理由文は {exec.reason}
+#   exec.separators_lost  xargs の内側コマンドを再結合で読み、語区切りが失われた
+#   exec.site        find / payload (xargs の内側コマンド) / feed (パイプで xargs rm に渡る上流)
+#   xargs.feed_classes  渡るものの分類 (system / undetermined)。理由文は {xargs.detail}
+#
+# 理由文の置換語: {exec.reason} {xargs.detail} {find.confined_root} {find.roots}
+
+# ---------------------------------------------------------------- deny
+
+# find -delete で root がシステム / ホームそのもの。全ての要求で Deny のまま。
+[[rule]]
+id       = "find-delete-system-harm"
+decision = "deny"
+reason   = "find -delete removes every matching file [system harm: refused on every request, never handed back as a question]"
+[rule.match]
+tool = "find"
+"find.delete" = true
+"find.confined" = false
+"find.system_harm" = true
+
+[[rule]]
+id       = "find-delete-unconfined"
+decision = "deny"
+reason   = "find -delete removes every matching file"
+[rule.match]
+tool = "find"
+"find.delete" = true
+"find.confined" = false
+
+[[rule]]
+id       = "find-exec-shell"
+decision = "deny"
+reason   = "find -exec on a shell can run an arbitrary destructive command per match"
+[rule.match]
+tool = "find"
+"find.exec_shell" = true
+
+[[rule]]
+id       = "find-exec-rm-unconfined"
+decision = "deny"
+reason   = "find -exec rm removes every matching file"
+[rule.match]
+tool = "find"
+"find.exec_rm" = true
+"find.confined" = false
+
+# -exec の尾部 / -exec <interpreter> の再解析が Deny。理由は内側コマンドの理由。
+[[rule]]
+id       = "find-exec-payload-deny"
+decision = "deny"
+reason   = "{exec.reason}"
+[rule.match]
+tool = "find"
+"exec.payload" = "deny"
+
+# xargs が実行する内側コマンドの再解析が Deny。
+[[rule]]
+id       = "xargs-payload-deny"
+decision = "deny"
+reason   = "{exec.reason}"
+[rule.match]
+tool = "xargs"
+"exec.site" = "payload"
+"exec.payload" = "deny"
+
+# パイプで xargs rm に渡るパスがシステムディレクトリにある。reason は呼び出し点が
+# SYSTEM_HARM_MARK 付きで組み立てる。
+[[rule]]
+id       = "xargs-feed-system"
+decision = "deny"
+reason   = "{xargs.detail}"
+[rule.match]
+tool = "xargs"
+"exec.site" = "feed"
+"xargs.feed_classes_any" = ["system"]
+
+# ---------------------------------------------------------------- ask
+
+[[rule]]
+id       = "find-delete-confined"
+decision = "ask"
+reason   = "find -delete is confined to {find.confined_root} — a safe root for this session (its project tree, its worktree, or a temp dir), and every target ({find.roots}) resolved to a real path strictly inside it, symlinks included. The blast radius is bounded, so this is a question rather than a refusal: approve it if that is the tree you meant."
+[rule.match]
+tool = "find"
+"find.delete" = true
+"find.confined" = true
+
+[[rule]]
+id       = "find-exec-rm-confined"
+decision = "ask"
+reason   = "find -exec rm is confined to {find.confined_root} — a safe root for this session (its project tree, its worktree, or a temp dir), and every target ({find.roots}) resolved to a real path strictly inside it, symlinks included. The blast radius is bounded, so this is a question rather than a refusal: approve it if that is the tree you meant."
+[rule.match]
+tool = "find"
+"find.exec_rm" = true
+"find.confined" = true
+
+# 再解析が Ask (確認 / 解析未完了)。
+[[rule]]
+id       = "find-exec-payload-ask"
+decision = "ask"
+reason   = "{exec.reason}"
+[rule.match]
+tool = "find"
+"exec.payload" = "ask"
+
+[[rule]]
+id       = "xargs-payload-ask"
+decision = "ask"
+reason   = "{exec.reason}"
+[rule.match]
+tool = "xargs"
+"exec.site" = "payload"
+"exec.payload" = "ask"
+
+# 内側コマンドは Allow だが、再結合で語区切りが失われた形でしか読めていない。
+[[rule]]
+id       = "xargs-separators-lost"
+decision = "ask"
+reason   = "the command `xargs` runs could not be read with its line breaks intact"
+[rule.match]
+tool = "xargs"
+"exec.site" = "payload"
+"exec.separators_lost" = true
+
+# 渡るものがコマンド行から確定できない。
+[[rule]]
+id       = "xargs-feed-undetermined"
+decision = "ask"
+reason   = "{xargs.detail}"
+[rule.match]
+tool = "xargs"
+"exec.site" = "feed"
+"xargs.feed_classes_any" = ["undetermined"]
+
+# ---------------------------------------------------------------- allow
+
+# -delete も rm も シェルも無く、-exec の尾部 / interpreter の再解析も何も制限しない。
+[[rule]]
+id       = "find-plain"
+decision = "allow"
+reason   = "find without -delete, an rm / shell -exec, or a restricting -exec payload"
+[rule.match]
+tool = "find"
+"find.delete" = false
+"find.exec_rm" = false
+"find.exec_shell" = false
+"exec.payload" = "clear"
+
+# xargs の内側コマンドの再解析が何も制限せず、語区切りも保たれている (内側コマンドが無い
+# xargs もここ: 何も実行しない)。
+[[rule]]
+id       = "xargs-payload-clear"
+decision = "allow"
+reason   = "the command xargs runs restricts nothing"
+[rule.match]
+tool = "xargs"
+"exec.site" = "payload"
+"exec.payload" = "clear"
+"exec.separators_lost" = false
+
+# 渡るものが system でも未確定でもない (そもそも渡らない / 非 system の確定パス / リポジトリ内)。
+[[rule]]
+id       = "xargs-feed-clear"
+decision = "allow"
+reason   = "nothing that feeds xargs rm is a system path or undetermined"
+[rule.match]
+tool = "xargs"
+"exec.site" = "feed"
+"xargs.feed_classes_not" = ["system", "undetermined"]

@@ -223,12 +223,21 @@ pub fn compose_detect(
     legacy: Decision,
     rules: Option<&RuleSet>,
 ) -> (Decision, Option<ShadowDiff>) {
-    let tee = if rules.is_none() && crate::ruleengine::MIGRATED_FAMILIES.contains(&Family::Tee) {
+    let tee = if rules.is_none() && callsite_families_migrated() {
         crate::detect::tee_outcome_for_command(command)
     } else {
         None
     };
     compose_detect_with_tee(command, legacy, rules, tee)
+}
+
+/// tee と find / xargs は呼び出し点 (セグメントごと) で engine が評価され、同じ collector
+/// で合成に渡る。どちらかが移行済みなら collector の結果を合成に使う
+/// (collector に載るのは移行済み family の判定だけ)。
+fn callsite_families_migrated() -> bool {
+    crate::ruleengine::MIGRATED_FAMILIES
+        .iter()
+        .any(|f| matches!(f, Family::Tee | Family::FindXargs))
 }
 
 /// [`compose_detect`] with the tee outcome supplied by the caller (the
@@ -273,10 +282,7 @@ fn compose_detect_with_tee(
         // An Allow from the tee rules says nothing about the other segments the
         // legacy decision covers, so only a restricting tee outcome is composed
         // (it is already part of `legacy` on the production path).
-        (None, Some((d, id)))
-            if !matches!(d, Decision::Allow)
-                && crate::ruleengine::MIGRATED_FAMILIES.contains(&Family::Tee) =>
-        {
+        (None, Some((d, id))) if !matches!(d, Decision::Allow) && callsite_families_migrated() => {
             (Outcome::Covered(d), id)
         }
         _ => (Outcome::NotCovered, None),

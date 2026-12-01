@@ -140,7 +140,7 @@ use sinks::{
 
 use git::{analyze_git, git_subcommand_index, git_worktree_eligible};
 
-use find_xargs::{analyze_find, analyze_xargs, xargs_command_start, xargs_reads_arg_file};
+use find_xargs::{find_decision, xargs_command_start, xargs_decision, xargs_reads_arg_file};
 
 use rm::{
     analyze_rm, checkout_exempt_eligible, deletion_rm_eligible, has_unquoted_glob,
@@ -1361,7 +1361,7 @@ through it, and refuses to guess"
 /// `line`/`seg_idx` locate this segment inside the command line it came from,
 /// and exist for two consumers: [`unknown_wrapper_ask`]'s head check (reads an
 /// expansion-valued command word back off EARLIER segments, see
-/// [`resolve_expanded_command_word`]) and `find_xargs::xargs_pipe_feed` (reads
+/// [`resolve_expanded_command_word`]) and `find_xargs::xargs_feed_decision` (reads
 /// the stage that feeds an `xargs rm`). Nothing else here uses them.
 fn analyze_segment(seg: &str, depth: usize, line: &str, seg_idx: usize, ctx: &Ctx<'_>) -> Decision {
     analyze_segment_with(seg, depth, line, seg_idx, ctx, false)
@@ -1522,7 +1522,7 @@ fn analyze_segment_with(
             return deny;
         }
     }
-    if let Some(deny) = acc.record(find_xargs::xargs_pipe_feed(&tokens, line, seg_idx, ctx)) {
+    if let Some(deny) = acc.record(find_xargs::xargs_feed_decision(&tokens, line, seg_idx, ctx)) {
         return deny;
     }
 

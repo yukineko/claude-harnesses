@@ -13,7 +13,7 @@ pub(super) const MAX_SHELL_DEPTH: usize = 8;
 /// Total number of `detect_bash` invocations allowed for ONE top-level command.
 ///
 /// D4 (verified availability defect, fixed): a depth cap alone does NOT bound
-/// the work, because the re-analysis arms FAN OUT. `analyze_find` loops over
+/// the work, because the re-analysis arms FAN OUT. `find_facts` loops over
 /// every `-exec` position and re-analyses the whole remaining tail, which still
 /// contains the other `-exec` tokens, so the branching factor is the number of
 /// `-exec` tokens and the tree is O(N^MAX_SHELL_DEPTH). Measured on a single

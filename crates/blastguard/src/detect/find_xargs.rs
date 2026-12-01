@@ -1,7 +1,9 @@
+use crate::facts::find_xargs::FindXargsFacts;
+
 use super::{
-    analyze_code_interpreter, command_candidates, compound_views, confined_ask, depth_exhausted,
-    detect_bash, faithful_tail, git_subcommand_index, is_code_interpreter, is_exec_wrapper,
-    is_shell, normalized_command, split_segments_with_separators, word_separators_lost,
+    analyze_code_interpreter, command_candidates, compound_views, depth_exhausted, detect_bash,
+    faithful_tail, git_subcommand_index, is_code_interpreter, is_exec_wrapper, is_shell,
+    normalized_command, split_segments_with_separators, word_separators_lost,
     wrapped_command_heads, Ctx, Decision, SegmentSep, VerdictAcc, MAX_SHELL_DEPTH,
 };
 
@@ -108,12 +110,14 @@ fn find_confined_root(rest: &[&str], ctx: &Ctx<'_>) -> Option<String> {
 /// Judge a `find` invocation. `seg` is the segment `rest` was whitespace-split
 /// from: an `-exec <interpreter> -c '…'` program is read off it with its
 /// newlines intact (see `payload::faithful_tail`).
-pub(super) fn analyze_find(
-    rest: &[&str],
-    seg: Option<&str>,
-    depth: usize,
-    ctx: &Ctx<'_>,
-) -> Decision {
+///
+/// Holds no judgment (find-xargs-migrate, 2026-12-01): it reads the facts of
+/// one `find` call off the tokens and the location model, and
+/// `rules/find_xargs.toml` (evaluated by [`crate::ruleengine`]) decides. The
+/// per-match payload (`-exec …`) is a different command line, so it is
+/// re-analysed through `detect_bash` and enters the facts as the verdict word
+/// `exec.payload` plus its reason.
+fn find_facts(rest: &[&str], seg: Option<&str>, depth: usize, ctx: &Ctx<'_>) -> FindXargsFacts {
     // The search roots bound everything `find` can touch, so they are what
     // decides whether this invocation is confined. Computed once, up front,
     // because both the `-delete` arm and every `-exec` arm need the same
@@ -121,15 +125,20 @@ pub(super) fn analyze_find(
     // per-match placeholder with a path inside the same root.
     let confined = find_confined_root(rest, ctx);
     let mut acc = VerdictAcc::default();
-    if rest.contains(&"-delete") {
-        match &confined {
-            Some(root) => {
-                let roots = find_search_roots(rest).unwrap_or_default();
-                let _ = acc.record(confined_ask("find -delete", root, &roots));
-            }
-            None => return Decision::deny("find -delete removes every matching file"),
-        }
+    let mut facts = FindXargsFacts::new("find", "find");
+    facts.delete = rest.contains(&"-delete");
+    facts.confined = confined.is_some();
+    if let Some(root) = &confined {
+        facts.confined_root = root.clone();
+        facts.roots = find_search_roots(rest).unwrap_or_default().join(" ");
     }
+    if facts.delete {
+        facts.system_harm = super::harm_mark::find_delete_harms_system(rest, ctx);
+    }
+    // The payload verdict is the strongest of the interpreter audits and the
+    // `-exec` tail re-analyses; a Deny stops further payload analysis (the
+    // rules refuse on it), exactly as the accumulator always did.
+    let mut payload_deny: Option<Decision> = None;
     // Every -exec/-execdir/-ok/-okdir on the line, not just the first: a benign
     // early `-exec grep …` must not hide a later `-exec rm …`.
     for pos in rest
@@ -156,9 +165,7 @@ pub(super) fn analyze_find(
             let c = normalized_command(tail[ci]);
             let c = c.as_str();
             if is_shell(c) {
-                return Decision::deny(
-                    "find -exec on a shell can run an arbitrary destructive command per match",
-                );
+                facts.exec_shell = true;
             }
             // A non-shell interpreter with an inline-eval flag (`python3 -c`,
             // `perl -e`, `node -e`, …) is equally dangerous: the payload runs
@@ -173,8 +180,8 @@ pub(super) fn analyze_find(
             // depending on whether a `find` wrapped it.
             if is_code_interpreter(c) {
                 let verdict = analyze_code_interpreter(c, &tail[ci + 1..], seg, depth, ctx);
-                if !matches!(verdict, Decision::Allow) {
-                    return verdict;
+                if let Some(deny) = acc.record(verdict) {
+                    payload_deny.get_or_insert(deny);
                 }
             }
             // CA-blastguard-016 (false positive): this used to normalise EVERY
@@ -193,20 +200,10 @@ pub(super) fn analyze_find(
             // where a token named `rm` is a string being searched for, never a
             // program being run.
             if c == "rm" {
-                match &confined {
-                    // NOT a `return`: the payload may name absolute targets of
-                    // its own (`-exec rm -rf /usr/lib`), and those are judged
-                    // by the re-analysis below. Recording the Ask and carrying
-                    // on is what keeps that Deny reachable — `VerdictAcc` ranks
-                    // a Deny found later above this Ask.
-                    Some(root) => {
-                        let roots = find_search_roots(rest).unwrap_or_default();
-                        let _ = acc.record(confined_ask("find -exec rm", root, &roots));
-                    }
-                    None => {
-                        return Decision::deny("find -exec rm removes every matching file");
-                    }
-                }
+                // Not a verdict here: the payload may name absolute targets of
+                // its own (`-exec rm -rf /usr/lib`), judged by the re-analysis
+                // below, and the rules rank that Deny above this Ask.
+                facts.exec_rm = true;
             }
         }
 
@@ -271,7 +268,7 @@ pub(super) fn analyze_find(
             };
             if !inline.trim().is_empty() {
                 if let Some(deny) = acc.record(detect_bash(&inline, depth + 1, ctx)) {
-                    return deny;
+                    payload_deny.get_or_insert(deny);
                 }
             }
         } else {
@@ -282,7 +279,36 @@ pub(super) fn analyze_find(
             let _ = acc.record(depth_exhausted());
         }
     }
-    acc.finish()
+    facts.set_payload(&payload_deny.unwrap_or_else(|| acc.finish()));
+    facts
+}
+
+/// The decision for one `find` call: [`find_facts`] evaluated by the bundled
+/// find/xargs rules. The verdict, its reason and the rule id come from the
+/// engine; the outcome is also recorded for shadow composition.
+pub(super) fn find_decision(
+    rest: &[&str],
+    seg: Option<&str>,
+    depth: usize,
+    ctx: &Ctx<'_>,
+) -> Decision {
+    judge(&find_facts(rest, seg, depth, ctx))
+}
+
+/// Evaluate `facts` with the bundled rules and record the outcome. Anything
+/// the rules do not decide is an Ask, never an Allow.
+fn judge(facts: &FindXargsFacts) -> Decision {
+    let rules = crate::ruleengine::RuleSet::bundled_for(crate::ruleengine::Family::FindXargs);
+    let (outcome, rule_id) = rules.evaluate_find_xargs(facts);
+    let decision = match outcome {
+        crate::ruleengine::Outcome::Covered(d) => d,
+        crate::ruleengine::Outcome::NotCovered => Decision::ask(
+            "find/xargs was not covered by any declarative rule; blastguard refuses to guess",
+        ),
+        crate::ruleengine::Outcome::Undetermined(why) => Decision::ask(why),
+    };
+    super::tee::record_callsite_outcome(&decision, rule_id.as_deref());
+    decision
 }
 
 /// `xargs` runs a command assembled from its trailing args (after xargs's own
@@ -295,32 +321,31 @@ pub(super) fn analyze_find(
 /// quoted `-c` program keeps its newlines (backlog 2026-11-13); without a
 /// source the tokens are re-joined, and an Allow on a re-join that lost a
 /// word's separators is an Ask instead (see `payload::word_separators_lost`).
-pub(super) fn analyze_xargs(
+///
+/// Holds no judgment: the inner command's verdict enters the facts as
+/// `exec.payload` (+ reason) and `exec.separators_lost`; the rules decide.
+pub(super) fn xargs_decision(
     rest: &[&str],
     seg: Option<&str>,
     depth: usize,
     ctx: &Ctx<'_>,
 ) -> Decision {
+    let mut facts = FindXargsFacts::new("xargs", "payload");
     if depth >= MAX_SHELL_DEPTH {
-        return depth_exhausted();
+        facts.set_payload(&depth_exhausted());
+        return judge(&facts);
     }
-    match xargs_command_start(rest) {
-        Some(start) => {
-            let inner = faithful_tail(seg, rest, start)
-                .map_or_else(|| rest[start..].join(" "), str::to_string);
-            if inner.trim().is_empty() {
-                return Decision::Allow;
-            }
+    if let Some(start) = xargs_command_start(rest) {
+        let inner =
+            faithful_tail(seg, rest, start).map_or_else(|| rest[start..].join(" "), str::to_string);
+        if !inner.trim().is_empty() {
             let verdict = detect_bash(&inner, depth + 1, ctx);
-            if matches!(verdict, Decision::Allow) && word_separators_lost(seg, rest, start) {
-                return Decision::ask(
-                    "the command `xargs` runs could not be read with its line breaks intact",
-                );
-            }
-            verdict
+            facts.separators_lost =
+                matches!(verdict, Decision::Allow) && word_separators_lost(seg, rest, start);
+            facts.set_payload(&verdict);
         }
-        None => Decision::Allow,
     }
+    judge(&facts)
 }
 
 /// Index in `rest` of the command word xargs will execute, skipping xargs's own
@@ -462,7 +487,7 @@ const PASS_THROUGH_FILTERS: &[&str] = &["sort", "uniq", "head", "tail", "grep", 
 /// Round 2 (backlog 3c750df2): `xargs` running a remover (`rm`/`unlink`) on the
 /// items an EARLIER pipeline stage writes.
 ///
-/// [`analyze_xargs`] judges only xargs's own tokens, so `echo /etc/passwd |
+/// [`xargs_decision`] reads only xargs's own tokens, so `echo /etc/passwd |
 /// xargs rm` was judged as a bare `rm` with no operand and allowed: the path
 /// the remover gets was never looked at. This reads the stage that feeds the
 /// xargs segment (`line`/`seg_idx` locate it, see `analyze_segment`), walking
@@ -484,14 +509,12 @@ const PASS_THROUGH_FILTERS: &[&str] = &["sort", "uniq", "head", "tail", "grep", 
 /// A segment that is not the consumer of a `|`, xargs reading an argument file
 /// (`-a FILE`), and an xargs whose command is not a remover are not judged
 /// here. This only ever adds a verdict.
-pub(super) fn xargs_pipe_feed(
-    tokens: &[&str],
-    line: &str,
-    seg_idx: usize,
-    ctx: &Ctx<'_>,
-) -> Decision {
+///
+/// This function reads facts and concludes nothing: it classifies what feeds
+/// the remover ([`Feed`]); `rules/find_xargs.toml` decides.
+fn xargs_feed_scan(tokens: &[&str], line: &str, seg_idx: usize, ctx: &Ctx<'_>) -> Feed {
     let Some(remover) = xargs_remover(tokens) else {
-        return Decision::Allow;
+        return Feed::Clear;
     };
     let segs = split_segments_with_separators(line);
     let views = compound_views(line);
@@ -506,13 +529,13 @@ pub(super) fn xargs_pipe_feed(
             // Nothing in the text feeds this stage (the first stage of the
             // line, or a filter reading the line's own stdin): xargs reads what
             // the caller pipes in, which this rule cannot see either way.
-            return Decision::Allow;
+            return Feed::Clear;
         }
         let text = match (views.get(i - 1), segs.get(i - 1)) {
             (Some(v), _) => v.command.clone(),
             (None, Some(s)) => s.text.clone(),
             (None, None) => {
-                return xargs_feed_ask(&remover, "a pipeline stage the parser could not line up")
+                return feed_undetermined(&remover, "a pipeline stage the parser could not line up")
             }
         };
         let words: Vec<&str> = text.split_whitespace().collect();
@@ -527,7 +550,7 @@ pub(super) fn xargs_pipe_feed(
             .filter(|&h| !is_exec_wrapper(&normalized_command(words[h])))
             .collect();
         if heads.is_empty() {
-            return xargs_feed_ask(&remover, &format!("`{stage}` (a stage with no command)"));
+            return feed_undetermined(&remover, &format!("`{stage}` (a stage with no command)"));
         }
         let outputs: Vec<Option<StageOutput>> =
             heads.iter().map(|&h| stage_output(&words, h)).collect();
@@ -540,12 +563,12 @@ pub(super) fn xargs_pipe_feed(
         for out in &outputs {
             match out {
                 Some(StageOutput::Paths(paths)) => {
-                    match placed_paths_verdict(paths, stage, &remover, ctx) {
-                        d @ Decision::Deny(_) => return d,
-                        Decision::Ask(why) => {
+                    match placed_paths_feed(paths, stage, &remover, ctx) {
+                        f @ Feed::System(_) => return f,
+                        Feed::Undetermined(why) => {
                             undetermined.get_or_insert(why);
                         }
-                        Decision::Allow => {}
+                        Feed::Clear => {}
                     }
                 }
                 Some(StageOutput::InRepo) => {}
@@ -563,10 +586,48 @@ pub(super) fn xargs_pipe_feed(
             }
         }
         return match undetermined {
-            Some(why) => Decision::Ask(why),
-            None => Decision::Allow,
+            Some(why) => Feed::Undetermined(why),
+            None => Feed::Clear,
         };
     }
+}
+
+/// What feeds an `xargs` remover, as words for the rules (`xargs.feed_classes`).
+enum Feed {
+    /// Nothing feeds it, or what feeds it is established harmless.
+    Clear,
+    /// A fed path is in a system directory; carries the reason text.
+    System(String),
+    /// What is fed cannot be told from the text; carries the reason text.
+    Undetermined(String),
+}
+
+/// The facts of one `xargs` remover fed through a pipe, at the xargs call site
+/// (`line` / `seg_idx` locate the feeding stage), evaluated by the bundled
+/// find/xargs rules. The verdict and the rule id come from the engine.
+pub(super) fn xargs_feed_decision(
+    tokens: &[&str],
+    line: &str,
+    seg_idx: usize,
+    ctx: &Ctx<'_>,
+) -> Decision {
+    // Not an `xargs rm|unlink` segment: outside this call site's scope, nothing to decide.
+    if xargs_remover(tokens).is_none() {
+        return Decision::Allow;
+    }
+    let mut facts = FindXargsFacts::new("xargs", "feed");
+    match xargs_feed_scan(tokens, line, seg_idx, ctx) {
+        Feed::Clear => {}
+        Feed::System(reason) => {
+            facts.feed_classes.push("system".to_string());
+            facts.detail = reason;
+        }
+        Feed::Undetermined(reason) => {
+            facts.feed_classes.push("undetermined".to_string());
+            facts.detail = reason;
+        }
+    }
+    judge(&facts)
 }
 
 /// The verdict for the literal `paths` a producer stage `stage` names, fed to
@@ -579,7 +640,7 @@ pub(super) fn xargs_pipe_feed(
 /// the raw base — the directory the earlier `cd`s left (`cd /etc && find . |
 /// xargs rm`). With no base to place it against, it cannot be told apart from
 /// a system path.
-fn placed_paths_verdict(paths: &[String], stage: &str, remover: &str, ctx: &Ctx<'_>) -> Decision {
+fn placed_paths_feed(paths: &[String], stage: &str, remover: &str, ctx: &Ctx<'_>) -> Feed {
     let mut placed = Vec::with_capacity(paths.len());
     for p in paths {
         if p.starts_with('/') || p.starts_with('~') {
@@ -589,7 +650,7 @@ fn placed_paths_verdict(paths: &[String], stage: &str, remover: &str, ctx: &Ctx<
         match ctx.raw_base.as_deref() {
             Some(base) => placed.push(format!("{}/{p}", base.trim_end_matches('/'))),
             None => {
-                return xargs_feed_ask(
+                return feed_undetermined(
                     remover,
                     &format!("`{stage}` (a relative path with no known working directory)"),
                 )
@@ -597,15 +658,25 @@ fn placed_paths_verdict(paths: &[String], stage: &str, remover: &str, ctx: &Ctx<
         }
     }
     match super::rm::rm_system_harm_deny(ctx, &placed, false) {
-        super::rm::SystemHarm::Deny(Decision::Deny(reason)) => Decision::deny_system_harm(format!(
-            "`{stage}` feeds `xargs {remover}` paths from a system directory, and xargs runs \
+        super::rm::SystemHarm::Deny(Decision::Deny(reason)) => {
+            match Decision::deny_system_harm(format!(
+                "`{stage}` feeds `xargs {remover}` paths from a system directory, and xargs runs \
 the remover on them — {reason}"
-        )),
-        super::rm::SystemHarm::Deny(other) => other,
+            )) {
+                Decision::Deny(marked) => Feed::System(marked),
+                // `deny_system_harm` always yields a Deny.
+                _ => Feed::Undetermined(reason),
+            }
+        }
+        // The classifier named something other than a Deny here: the pre-migration
+        // code passed that decision through unchanged, so an Ask stays undetermined
+        // and an Allow stays clear.
+        super::rm::SystemHarm::Deny(Decision::Ask(why)) => Feed::Undetermined(why),
+        super::rm::SystemHarm::Deny(Decision::Allow) => Feed::Clear,
         // A fed path that could not be placed is not shown to be outside every
         // system directory: fail closed.
-        super::rm::SystemHarm::Unplaced(why) => xargs_feed_ask(remover, &why),
-        super::rm::SystemHarm::Clear => Decision::Allow,
+        super::rm::SystemHarm::Unplaced(why) => feed_undetermined(remover, &why),
+        super::rm::SystemHarm::Clear => Feed::Clear,
     }
 }
 
@@ -643,8 +714,8 @@ guess"
     )
 }
 
-fn xargs_feed_ask(remover: &str, what: &str) -> Decision {
-    Decision::Ask(xargs_feed_reason(remover, what))
+fn feed_undetermined(remover: &str, what: &str) -> Feed {
+    Feed::Undetermined(xargs_feed_reason(remover, what))
 }
 
 /// What the stage `words`, running the program at `head_idx`, writes to

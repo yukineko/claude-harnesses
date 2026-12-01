@@ -67,6 +67,9 @@ tool = "kill"                    # tool basename
 | `gh.group` / `gh.sub` / `gh.method` / `gh.actions` / `gh.global_read` | `gh` の command group・subcommand・`gh api` の HTTP method(`-X`/`--method`/`-f`/`-F`/`--input` から確定)・actions 系 endpoint か・global な読み取り(`--version` 等)か(`facts/gh.rs`。判定は `rules/gh.toml`、呼び出し点 `detect/gh_call.rs`) |
 | `readonly.read_only` / `readonly.protected_operand` / `readonly.pager_env` / `readonly.exec_flag` / `readonly.head_expansion` / `readonly.exempt_head` / `readonly.backlog_safe` | 読み取り専用コマンドの判定材料: head が読み取り専用か・保護パスを operand に持つか・PAGER 系 env・実行フラグ(`--pre` 等)・head の展開・除外 head・backlog 読み取り(`facts/readonly.rs`、`rules/readonly.toml`) |
 | `tee.append` / `tee.known_allow` / `tee.no_targets` / `tee.classes` | tee の追記指定・全 target が Scratch/OwnWorktree の literal か・target 無し・target 分類の和集合(protected / system / system_ask / command_config / existing / glob_placed / glob_unplaced)(`facts/tee.rs`、`rules/tee.toml`) |
+| `find.delete` / `find.confined` / `find.system_harm` / `find.exec_rm` / `find.exec_shell` | find の `-delete` 有無・全探索 root が safe root に確定か・`-delete` の root がシステム/ホームそのものか・`-exec` 系の command word が rm / シェルか(`facts/find_xargs.rs`、`rules/find_xargs.toml`) |
+| `exec.payload` / `exec.separators_lost` / `exec.site` | `-exec` 尾部・`-exec <interpreter>`・xargs が実行する内側コマンドを再解析した結果の語(clear / ask / deny。理由文は `{exec.reason}`)・xargs の内側コマンドを再結合で読み語区切りが失われたか・呼び出し点(find / payload / feed) |
+| `xargs.feed_classes` | パイプで `xargs rm`/`unlink` に渡る上流出力の分類の和集合(system / undetermined。理由文は `{xargs.detail}`) |
 
 各 fact は 3 状態(Absent / Undetermined / Known)で表現し、「抽出できなかった」を値と区別する(`harness_core::verdict::Determination<T>` の利用を想定。未確定)。
 

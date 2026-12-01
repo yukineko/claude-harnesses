@@ -77,6 +77,9 @@ fn undetermined_signal_with_literal_pid_minus_one_is_deny() {
 
 #[test]
 fn control_undetermined_pid_stays_ask() {
+    // varexp ban (user ruling 2026-12-01, harness_core::shellexp) supersedes:
+    // every one of these carries a `$` expansion / `$(...)`, so the hook
+    // entrance denies them (was: ask).
     check(
         &[
             "kill $pid",
@@ -85,11 +88,14 @@ fn control_undetermined_pid_stays_ask() {
             "kill -9 $(pgrep foo)",
             "kill -9 -1$x",
         ],
-        "ask",
+        "deny",
     );
 }
 
 #[test]
 fn control_ordinary_kill_is_allow() {
-    check(&["kill -0 $$", "kill 1234"], "allow");
+    check(&["kill 1234"], "allow");
+    // varexp ban (user ruling 2026-12-01, harness_core::shellexp) supersedes:
+    // `$$` is a variable expansion, denied at the hook entrance (was: allow).
+    check(&["kill -0 $$"], "deny");
 }

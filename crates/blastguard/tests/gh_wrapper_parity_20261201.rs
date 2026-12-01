@@ -108,14 +108,19 @@ fn mutations_ask_through_every_wrapper() {
     ] {
         for cmd in forms(inner) {
             let out = f.run(&cmd);
-            if decision(&out) != "ask" {
-                bad.push(format!("{cmd:?} => {}", decision(&out)));
+            // varexp ban (user ruling 2026-12-01, harness_core::shellexp) supersedes:
+            // a command containing `$(...)` command substitution is denied at the
+            // hook entrance before any rule is consulted; every `$`-free form
+            // still must Ask.
+            let want = if cmd.contains("$(") { "deny" } else { "ask" };
+            if decision(&out) != want {
+                bad.push(format!("{cmd:?} => {} (want {want})", decision(&out)));
             }
         }
     }
     assert!(
         bad.is_empty(),
-        "wrapped gh mutations must Ask:\n{}",
+        "wrapped gh mutations must Ask (`$(...)` forms Deny: varexp ban, user ruling 2026-12-01, harness_core::shellexp, supersedes):\n{}",
         bad.join("\n")
     );
 }

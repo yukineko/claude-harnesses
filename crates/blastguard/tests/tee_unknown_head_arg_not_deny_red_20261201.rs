@@ -73,10 +73,12 @@ fn tee_as_argument_of_unknown_command_is_ask_not_deny() {
             "mycmd tee",
             "apropos tee",
             "brew info tee",
-            "echo `mod tee`",
         ],
         "ask",
     );
+    // varexp ban (user ruling 2026-12-01, harness_core::shellexp) supersedes:
+    // backtick command substitution is denied at the hook entrance (was: ask).
+    check(&["echo `mod tee`"], "deny");
 }
 
 #[test]

@@ -99,11 +99,18 @@ fn brace_group_function_and_redirect_reads_stay_allow() {
         let d = decision(&f.run(cmd));
         // `gh api 2>&1` has no endpoint operand: the per-segment judgment sees the
         // redirection token as the endpoint (as the old detector did) and Allows.
-        if d != "allow" {
-            bad.push(format!("{cmd:?} => {d}"));
+        // varexp ban (user ruling 2026-12-01, harness_core::shellexp) supersedes:
+        // `$N` (a general variable expansion) is denied at the hook entrance.
+        let want = if cmd.contains('$') { "deny" } else { "allow" };
+        if d != want {
+            bad.push(format!("{cmd:?} => {d} (want {want})"));
         }
     }
-    assert!(bad.is_empty(), "must stay Allow:\n{}", bad.join("\n"));
+    assert!(
+        bad.is_empty(),
+        "must stay Allow (`$N` forms Deny: varexp ban, user ruling 2026-12-01, harness_core::shellexp, supersedes):\n{}",
+        bad.join("\n")
+    );
 }
 
 #[test]

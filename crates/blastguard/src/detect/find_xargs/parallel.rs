@@ -40,12 +40,12 @@
 //!
 //! Tables are data; the control flow below only reads them.
 
-use crate::facts::git_stage::{shell_argv, ArgvWord};
 use super::super::{
     command_candidates, depth_exhausted, detect_bash, faithful_tail, is_code_interpreter, is_shell,
     normalized_command, Ctx, Decision, VerdictAcc, MAX_SHELL_DEPTH,
 };
 use super::{judge, set_payload_from, FindXargsFacts};
+use crate::facts::git_stage::{shell_argv, ArgvWord};
 
 /// Input-source markers: everything from the first one on is DATA for the
 /// command. `::::` / `::::+` read the items from FILES; a `+` ending links
@@ -1462,6 +1462,12 @@ blastguard cannot read what it deletes",
     acc.finish()
 }
 
+/// Whether `word` holds a `{` that no `}` follows (a replacement string cut off).
+fn unclosed_brace(word: &str) -> bool {
+    word.rfind('{')
+        .is_some_and(|open| !word[open..].contains('}'))
+}
+
 /// `parallel [OPTIONS] CMD … ::: items` (and `sem`): see the module doc. `rest`
 /// are the whitespace tokens after the program, `seg` the segment they were
 /// split from (the words are read off it so quoting survives).
@@ -1480,6 +1486,19 @@ pub(in crate::detect) fn parallel_decision(
         return judge(&facts);
     }
     let mut acc = VerdictAcc::default();
+    // With `--plus` a replacement string such as `{/X/;}` rewrites item text, so
+    // an UNQUOTED `;` (or `&`, `|`) inside it is a command separator to the
+    // shell: the segment ends inside the string and the rest of the call (the
+    // `}` and the items) is a different command. What this stage would run is
+    // then not what the words show: cannot determine, Ask.
+    if head_of(rest).plus && rest.last().is_some_and(|w| unclosed_brace(w)) {
+        let d = Decision::ask(
+            "`parallel --plus` replacement string is cut by a shell separator, so what it \
+substitutes and runs cannot be read",
+        );
+        set_payload_from(&mut facts, &d);
+        return judge(&facts);
+    }
     // BASELINE: each non-option word before the first marker, as a command line.
     let end = rest
         .iter()

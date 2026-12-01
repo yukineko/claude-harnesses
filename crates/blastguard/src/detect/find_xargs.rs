@@ -622,7 +622,7 @@ enum Feed {
 pub(super) fn parallel_feed_decision(tokens: &[&str], line: &str, seg_idx: usize) -> Decision {
     let Some(idx) = command_candidates(tokens)
         .into_iter()
-        .find(|&i| normalized_command(tokens[i]) == "parallel")
+        .find(|&i| matches!(normalized_command(tokens[i]).as_str(), "parallel" | "sem"))
     else {
         return Decision::Allow;
     };
@@ -721,7 +721,7 @@ the remover on them — {reason}"
 /// and its items come from stdin.
 fn xargs_remover(tokens: &[&str]) -> Option<String> {
     for idx in command_candidates(tokens) {
-        if normalized_command(tokens[idx]) == "parallel" {
+        if matches!(normalized_command(tokens[idx]).as_str(), "parallel" | "sem") {
             if let Some(word) = parallel::piped_remover(&tokens[idx + 1..]) {
                 return Some(word);
             }

@@ -551,6 +551,7 @@ pub(super) fn is_recognized_command(cmd: &str) -> bool {
             | "find"
             | "xargs"
             | "parallel"
+            | "sem"
             | "truncate"
             | "shred"
             | "dd"

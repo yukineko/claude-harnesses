@@ -287,10 +287,7 @@ analyse — it cannot tell what this would do, so it refuses to guess"
                     // 判定の中身は持たない。ラッパー・シェル文字列の展開後のこの
                     // セグメントで評価するので、`env kill -9 -1` や `bash -c 'kill -9 -1'`
                     // も同じ規則で Deny になる。
-                    super::git_apply_patch::stronger(
-                        crate::shadow::evaluate_kill_segment(rest),
-                        base,
-                    )
+                    super::stronger(crate::shadow::evaluate_kill_segment(rest), base)
                 } else {
                     base
                 }

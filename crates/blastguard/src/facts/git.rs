@@ -74,6 +74,27 @@ pub mod adj_class {
     pub const PATCH_REFUSAL: &str = "patch_refusal";
 }
 
+/// What a git-adjacent fact producer (`git_stage`, `git_unmerged`) observed:
+/// the class word ([`adj_class`]) and the observer's wording (empty when the
+/// rule's own text applies). Nothing observed is `None` at the producer.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Adj {
+    /// One of the [`adj_class`] words.
+    pub class: &'static str,
+    /// The observer's wording, verbatim.
+    pub reason: String,
+}
+
+impl Adj {
+    /// An observation of `class` with `reason`.
+    pub fn new(class: &'static str, reason: impl Into<String>) -> Self {
+        Self {
+            class,
+            reason: reason.into(),
+        }
+    }
+}
+
 /// コマンド全文が単一の素の `git ...` 呼び出しで、`git.push` が空でないときの facts。
 pub fn extract(command: &str) -> Determination<Option<GitFacts>> {
     let Ok(segments) = split(command) else {

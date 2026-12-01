@@ -27,7 +27,7 @@ use super::{
 /// Returns false for an unquoted delimiter and for a segment with no
 /// here-document at all: both of those are the side where expansion CAN happen,
 /// which is the restrictive answer for every caller.
-pub(super) fn here_document_delimiter_is_quoted(seg: &str) -> bool {
+pub(crate) fn here_document_delimiter_is_quoted(seg: &str) -> bool {
     let chars: Vec<char> = seg.chars().collect();
     let (mut in_s, mut in_d) = (false, false);
     let mut i = 0;
@@ -94,9 +94,9 @@ pub(super) fn opens_here_document(seg: &str) -> bool {
 /// One here-document opener: the delimiter word it declares, and whether the
 /// `<<-` spelling was used (which lets the closing line be indented with TABS).
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(super) struct HereDocOpener {
-    pub(super) delimiter: String,
-    pub(super) strips_tabs: bool,
+pub(crate) struct HereDocOpener {
+    pub(crate) delimiter: String,
+    pub(crate) strips_tabs: bool,
 }
 
 /// Every here-document this segment OPENS, in the order the shell will consume
@@ -111,7 +111,7 @@ pub(super) struct HereDocOpener {
 /// same delimiter, and only the quoting changes whether the BODY is expanded —
 /// a distinction [`here_document_delimiter_is_quoted`] makes elsewhere and this
 /// function deliberately does not need.
-pub(super) fn here_document_openers(seg: &str) -> Vec<HereDocOpener> {
+pub(crate) fn here_document_openers(seg: &str) -> Vec<HereDocOpener> {
     let chars: Vec<char> = seg.chars().collect();
     let (mut in_s, mut in_d) = (false, false);
     let mut out = Vec::new();
@@ -210,7 +210,7 @@ pub(super) fn here_document_openers(seg: &str) -> Vec<HereDocOpener> {
 /// permissive direction and precisely what this scan exists to avoid.
 /// `<<-` is the one documented relaxation: it strips LEADING TABS (not spaces)
 /// from the closing line.
-pub(super) fn segment_closes_here_document(seg: &str, opener: &HereDocOpener) -> bool {
+pub(crate) fn segment_closes_here_document(seg: &str, opener: &HereDocOpener) -> bool {
     if opener.delimiter.is_empty() {
         return false;
     }
@@ -978,7 +978,7 @@ pub(super) const NON_SHELL_CODE_EXTENSIONS: &[&str] = &[
 
 /// True when `target` (one shell word, quotes still on) is a literal path
 /// whose extension is on [`NON_SHELL_CODE_EXTENSIONS`].
-pub(super) fn is_non_shell_code_file_target(target: &str) -> bool {
+pub(crate) fn is_non_shell_code_file_target(target: &str) -> bool {
     let inner = unquote_data_file_target(target);
     is_data_file_target_shape(inner)
         && std::path::Path::new(inner)
@@ -1547,7 +1547,7 @@ const LATER_GIT_READS: &[&str] = &["log", "status", "show"];
 /// message is judged on its own text; programs git itself runs from existing
 /// configuration (hooks, pager, diff drivers) are the repository's, not the
 /// body's.
-pub(super) fn later_commands_cannot_run_stored_message(text: &str) -> bool {
+pub(crate) fn later_commands_cannot_run_stored_message(text: &str) -> bool {
     let mut commands = String::new();
     for line in text.lines() {
         let t = line.trim_matches([' ', '\t']);
@@ -1673,7 +1673,7 @@ pub(super) fn unquote_data_file_target(target: &str) -> &str {
 /// content is data: `/dev/null`, or a literal path with an extension on
 /// [`DATA_FILE_EXTENSIONS`]. Any expansion, glob, escape or unbalanced quote
 /// answers false.
-pub(super) fn is_data_file_target(target: &str) -> bool {
+pub(crate) fn is_data_file_target(target: &str) -> bool {
     let inner = unquote_data_file_target(target);
     if !is_data_file_target_shape(inner) {
         return false;

@@ -2,19 +2,24 @@
 //! commands that throw away work git holds nowhere else (memory
 //! `worktree-always-merge-then-delete`, backlog 43034f75).
 //!
+//! gitsub-migrate (2026-12-02): this module is a FACT producer. It reads the
+//! repository state (refs, `git status`, the worktree's files) and reports the
+//! `unmerged` class word with the observer's wording ([`Adj`]) or nothing;
+//! `rules/git.toml` (`git-unmerged`) maps the word to the outcome.
+//!
 //! * A force-deleted branch (`-D`, or a delete flag plus a force flag in any
 //!   spelling: `-d -f`, `-df`, `-fd`, `--delete --force`, `--force --delete`)
 //!   loses its commits unless they are reachable from the repository's default
 //!   branch. Every operand is checked. Deleting the default branch itself is
-//!   Ask, including through a spelling the filesystem folds onto it
+//!   reported, including through a spelling the filesystem folds onto it
 //!   (`-D Main` / `-D maſter` delete `main` / `master` on APFS): the ref
 //!   actually deleted is identified by loose-ref file identity
 //!   ([`exact_ref`]), not by string comparison.
 //! * A force-removed worktree loses everything `git status --porcelain=v1 -z
 //!   --ignored=matching --untracked-files=all --ignore-submodules=none`
-//!   reports in it. It is Allow only when every entry is an ignored directory
-//!   positively recognised as regenerable build output (a real directory,
-//!   not a symlink, whose last component is one of
+//!   reports in it. Nothing is reported only when every entry is an ignored
+//!   directory positively recognised as regenerable build output (a real
+//!   directory, not a symlink, whose last component is one of
 //!   [`crate::deletion::BUILD_OUTPUT_NAMES`], e.g. `target/`, and which
 //!   contains no `.git` entry at any depth; see
 //!   [`only_ignored_build_output_within`], backlog 2089dfc5 / b997a3d5). Any
@@ -23,9 +28,9 @@
 //!   checkout (a linked worktree or repository inside `target/`) or one
 //!   whose walk is cut off by [`WALK_MAX_ENTRIES`] entries or by
 //!   [`WALK_DEADLINE`] (symlinks are not followed; see [`WalkBudget`] for
-//!   what the deadline does and does not bound), is Ask: the removal deletes
-//!   the whole directory. Directories inside the named worktree are part of
-//!   it, so walking them stays within the ruling below.
+//!   what the deadline does and does not bound), is reported: the removal
+//!   deletes the whole directory. Directories inside the named worktree are
+//!   part of it, so walking them stays within the ruling below.
 //!
 //!   Only the worktree named as the operand is ever inspected (user ruling
 //!   2026-11-14, backlog b997a3d5): before any git probe, the operand must
@@ -33,20 +38,30 @@
 //!   a real directory whose `.git` is a regular file), and the probe's
 //!   `--show-toplevel` must be the operand itself. Otherwise (an ignored dir
 //!   inside another worktree, a main worktree, a symlink, a missing path) it
-//!   is Ask, so no enclosing or other worktree's state ever decides the
-//!   verdict.
+//!   is reported, so no enclosing or other worktree's state ever decides the
+//!   outcome.
 //!
 //! The `branch` probes run in the repository git will act on: the cumulative
 //! `-C` directory (relative to the segment's base), with `--git-dir` /
 //! `--work-tree` forwarded. The `worktree remove` probes run only with `-C
 //! <operand>` (no `--git-dir` / `--work-tree`); the cumulative `-C`
 //! directory only places a relative operand. Every cannot-determine state is
-//! Ask, never Allow (CLAUDE.md §3): no known working directory (`base_for("git")` is `None`
+//! reported, never passed (CLAUDE.md §3): no known working directory (the base is `None`
 //! and no absolute `-C`), an unplaceable or unrecognised global option, no
 //! operand, an unresolvable default branch, a git probe that exits with a code
 //! other than the ones listed for it, fails to spawn, or times out.
 
-use super::{positional_operands, Ctx, Decision, Determination};
+use super::git::{adj_class, Adj};
+use crate::detect::fileops::positional_operands;
+use crate::scope::SafeRoots;
+use harness_core::verdict::Determination;
+
+/// Where a relative path of the git command is placed from: the segment's
+/// base directory (`None` = not known) and the location model.
+pub struct GitBase<'a> {
+    pub base: Option<&'a str>,
+    pub scope: &'a SafeRoots,
+}
 
 /// Per-probe timeout. Several probes run per command; each is a local
 /// ref/status read.
@@ -81,8 +96,8 @@ const INERT_GLOBALS: &[&str] = &[
 /// the final `-C` directory, as git sets them up after changing directory.
 /// `-c` / `--config-env` values are skipped (they are not forwarded to the
 /// probes). Any other global option is Undetermined.
-fn target(ctx: &Ctx<'_>, globals: &[&str]) -> Determination<Target> {
-    let mut cur: Option<String> = ctx.base_for("git").map(str::to_string);
+fn target(loc: &GitBase<'_>, globals: &[&str]) -> Determination<Target> {
+    let mut cur: Option<String> = loc.base.map(str::to_string);
     let mut git_dir: Option<&str> = None;
     let mut work_tree: Option<&str> = None;
     let mut i = 0;
@@ -116,7 +131,7 @@ fn target(ctx: &Ctx<'_>, globals: &[&str]) -> Determination<Target> {
         };
         match key {
             "-C" => {
-                cur = match ctx.scope.lexical_absolute(value, cur.as_deref()) {
+                cur = match loc.scope.lexical_absolute(value, cur.as_deref()) {
                     Determination::Known(d) => Some(d),
                     Determination::Undetermined(u) => return Determination::Undetermined(u),
                 };
@@ -141,7 +156,7 @@ fn target(ctx: &Ctx<'_>, globals: &[&str]) -> Determination<Target> {
     let place = |p: Option<&str>| -> Determination<Option<String>> {
         match p {
             None => Determination::known(None),
-            Some(p) => match ctx.scope.lexical_absolute(p, Some(&dir)) {
+            Some(p) => match loc.scope.lexical_absolute(p, Some(&dir)) {
                 Determination::Known(a) => Determination::known(Some(a)),
                 Determination::Undetermined(u) => Determination::Undetermined(u),
             },
@@ -327,13 +342,13 @@ fn operands<'a>(args: &[&'a str]) -> Vec<&'a str> {
 
 /// An observation that a forced branch/worktree removal may lose work (or that
 /// this cannot be determined): reported as the `unmerged` word with the
-/// observer's wording; `rules/git.toml` (`git-unmerged`) maps it to the verdict.
-fn unmerged(reason: String) -> Decision {
-    super::git_call::adj_decision(crate::facts::git::adj_class::UNMERGED, reason)
+/// observer's wording; `rules/git.toml` (`git-unmerged`) maps it to the outcome.
+fn unmerged(reason: String) -> Option<Adj> {
+    Some(Adj::new(adj_class::UNMERGED, reason))
 }
 
-/// Ask for force-deleting the default branch itself.
-fn default_ask(op: &str, name: &str) -> Decision {
+/// The observation for force-deleting the default branch itself.
+fn default_hit(op: &str, name: &str) -> Option<Adj> {
     unmerged(format!(
         "git branch force-delete of `{op}`, which is the repository's default branch \
 (`{name}`): deleting it removes the ref every other branch is judged against"
@@ -418,11 +433,12 @@ fn file_id(p: &std::path::Path) -> Determination<Option<(u64, u64)>> {
     }
 }
 
-/// `git <globals> branch <args>`. Allow unless the command force-deletes;
-/// then Allow only when every operand is observed to lose nothing: it names no
-/// existing branch, or it is an ancestor of the default branch (and is not the
-/// default branch itself). Everything else is Ask.
-pub(super) fn branch_verdict(ctx: &Ctx<'_>, globals: &[&str], args: &[&str]) -> Decision {
+/// `git <globals> branch <args>`. Nothing is reported unless the command
+/// force-deletes; then nothing only when every operand is observed to lose
+/// nothing: it names no existing branch, or it is an ancestor of the default
+/// branch (and is not the default branch itself). Everything else is reported
+/// as the `unmerged` word.
+pub fn branch_class(loc: &GitBase<'_>, globals: &[&str], args: &[&str]) -> Option<Adj> {
     let opts = option_words(args);
     // `--d`… is unambiguous for `--delete`; `--force` needs `--for` (`--fo`
     // also matches `--format`).
@@ -433,12 +449,12 @@ pub(super) fn branch_verdict(ctx: &Ctx<'_>, globals: &[&str], args: &[&str]) -> 
         .iter()
         .any(|t| short_has(t, 'f') || short_has(t, 'D') || long_abbrev(t, "force", 3));
     if !(delete && force) {
-        return Decision::Allow;
+        return None;
     }
     let remotes = opts
         .iter()
         .any(|t| short_has(t, 'r') || long_abbrev(t, "remotes", 3));
-    let ask = |why: String| {
+    let observe = |why: String| {
         unmerged(format!(
             "git branch force-delete: blastguard cannot determine that the deleted branch's \
 commits are kept elsewhere ({why}), and a force-delete destroys unmerged work"
@@ -446,16 +462,16 @@ commits are kept elsewhere ({why}), and a force-delete destroys unmerged work"
     };
     let ops = operands(args);
     if ops.is_empty() {
-        return ask("no branch operand to check".to_string());
+        return observe("no branch operand to check".to_string());
     }
-    let t = match target(ctx, globals) {
+    let t = match target(loc, globals) {
         Determination::Known(t) => t,
-        Determination::Undetermined(u) => return ask(u.reason().as_str().to_string()),
+        Determination::Undetermined(u) => return observe(u.reason().as_str().to_string()),
     };
     let default = match default_branch(&t) {
         Determination::Known(d) => d,
         Determination::Undetermined(u) => {
-            return ask(format!(
+            return observe(format!(
                 "the default branch could not be resolved: {}",
                 u.reason().as_str()
             ))
@@ -468,12 +484,12 @@ commits are kept elsewhere ({why}), and a force-delete destroys unmerged work"
             format!("refs/heads/{op}")
         };
         if (!remotes && op == default.name) || default.refs.contains(&full) {
-            return default_ask(op, &default.name);
+            return default_hit(op, &default.name);
         }
         match ref_exists(&t, &full) {
             Determination::Known(false) => continue, // git deletes nothing for it
             Determination::Known(true) => {}
-            Determination::Undetermined(u) => return ask(u.reason().as_str().to_string()),
+            Determination::Undetermined(u) => return observe(u.reason().as_str().to_string()),
         }
         // The ref git found may be ANOTHER ref reached through filesystem
         // folding (`-D Main` / `-D maſter` open the loose `main` / `master`
@@ -486,10 +502,10 @@ commits are kept elsewhere ({why}), and a force-delete destroys unmerged work"
         };
         let full = match exact_ref(&t, &full, namespace) {
             Determination::Known(r) => r,
-            Determination::Undetermined(u) => return ask(u.reason().as_str().to_string()),
+            Determination::Undetermined(u) => return observe(u.reason().as_str().to_string()),
         };
         if default.refs.contains(&full) {
-            return default_ask(op, &default.name);
+            return default_hit(op, &default.name);
         }
         let mut merged = false;
         for d in &default.refs {
@@ -500,7 +516,7 @@ commits are kept elsewhere ({why}), and a force-delete destroys unmerged work"
                     break;
                 }
                 Determination::Known(_) => {}
-                Determination::Undetermined(u) => return ask(u.reason().as_str().to_string()),
+                Determination::Undetermined(u) => return observe(u.reason().as_str().to_string()),
             }
         }
         if !merged {
@@ -512,11 +528,12 @@ default branch `{}` ({}), so deleting it destroys unmerged work",
             ));
         }
     }
-    Decision::Allow
+    None
 }
 
-/// `git <globals> worktree <args>`. Allow unless the verb is `remove` with a
-/// force flag anywhere in `args` (before or after the verb); then Allow only
+/// `git <globals> worktree <args>`. Nothing is reported unless the verb is
+/// `remove` with a force flag anywhere in `args` (before or after the verb);
+/// then nothing only
 /// when, for every operand: [`linked_worktree_root`] accepts it (checked
 /// locally before any git subprocess); `git -C <operand> rev-parse
 /// --show-toplevel` and [`STATUS_ARGS`] both exit 0; the reported toplevel,
@@ -525,24 +542,22 @@ default branch `{}` ({}), so deleting it destroys unmerged work",
 /// entry (nothing at all, or only ignored build-output directories holding
 /// no nested checkout, walked under one [`WalkBudget`] shared by all
 /// operands). Anything else
-/// is Ask. A relative operand is placed against the directory git runs in
+/// is reported as the `unmerged` word. A relative operand is placed against the directory git runs in
 /// (the cumulative `-C` directory, else the segment's base); the globals'
 /// repository itself is never probed here.
-pub(super) fn worktree_verdict(ctx: &Ctx<'_>, globals: &[&str], args: &[&str]) -> Decision {
+pub fn worktree_class(loc: &GitBase<'_>, globals: &[&str], args: &[&str]) -> Option<Adj> {
     let opts = option_words(args);
-    let Some(verb_pos) = args.iter().position(|t| !t.starts_with('-')) else {
-        return Decision::Allow;
-    };
+    let verb_pos = args.iter().position(|t| !t.starts_with('-'))?;
     if args[verb_pos] != "remove" {
-        return Decision::Allow;
+        return None;
     }
     let force = opts
         .iter()
         .any(|t| short_has(t, 'f') || long_abbrev(t, "force", 1));
     if !force {
-        return Decision::Allow;
+        return None;
     }
-    let ask = |why: String| {
+    let observe = |why: String| {
         unmerged(format!(
             "git worktree remove --force: blastguard cannot determine that the worktree holds \
 nothing that would be lost ({why}); a forced removal deletes the whole directory, \
@@ -551,24 +566,24 @@ uncommitted, untracked and ignored files included"
     };
     let ops = operands(&args[verb_pos + 1..]);
     if ops.is_empty() {
-        return ask("no worktree operand to check".to_string());
+        return observe("no worktree operand to check".to_string());
     }
-    let t = match target(ctx, globals) {
+    let t = match target(loc, globals) {
         Determination::Known(t) => t,
-        Determination::Undetermined(u) => return ask(u.reason().as_str().to_string()),
+        Determination::Undetermined(u) => return observe(u.reason().as_str().to_string()),
     };
     let mut budget = WalkBudget::new();
     for op in ops {
-        let path = match ctx.scope.lexical_absolute(op, Some(&t.dir)) {
+        let path = match loc.scope.lexical_absolute(op, Some(&t.dir)) {
             Determination::Known(p) => p,
-            Determination::Undetermined(u) => return ask(u.reason().as_str().to_string()),
+            Determination::Undetermined(u) => return observe(u.reason().as_str().to_string()),
         };
         // Established locally BEFORE any git subprocess: run with `-C` on a
         // path that is not itself a linked-worktree root, git would walk up
         // and report the ENCLOSING worktree's state (user ruling
         // 2026-11-14: never consult a worktree other than the one named).
         if let Err(why) = linked_worktree_root(std::path::Path::new(&path)) {
-            return ask(why);
+            return observe(why);
         }
         let wt = Target {
             dir: path.clone(),
@@ -577,10 +592,12 @@ uncommitted, untracked and ignored files included"
         };
         let toplevel = match probe(&wt, &["rev-parse", "--show-toplevel"], &[0]) {
             Determination::Known((_, out)) => out.trim_end_matches('\n').to_string(),
-            Determination::Undetermined(u) => return ask(u.reason().as_str().to_string()),
+            Determination::Undetermined(u) => return observe(u.reason().as_str().to_string()),
         };
         if !toplevel.starts_with('/') || toplevel.contains('\n') {
-            return ask("git printed a work-tree root that is not one absolute path".to_string());
+            return observe(
+                "git printed a work-tree root that is not one absolute path".to_string(),
+            );
         }
         match (
             std::fs::canonicalize(&path),
@@ -588,23 +605,23 @@ uncommitted, untracked and ignored files included"
         ) {
             (Ok(a), Ok(b)) if a == b => {}
             (Ok(_), Ok(_)) => {
-                return ask(format!(
+                return observe(format!(
                     "git reports the work-tree root `{toplevel}` for `{op}`, which is not the \
 operand itself, so its state is not the operand's"
                 ))
             }
             (Err(e), _) | (_, Err(e)) => {
-                return ask(format!(
+                return observe(format!(
                     "the operand and the work-tree root git reports could not be compared ({e})"
                 ))
             }
         }
         let status = match probe(&wt, STATUS_ARGS, &[0]) {
             Determination::Known((_, out)) => out,
-            Determination::Undetermined(u) => return ask(u.reason().as_str().to_string()),
+            Determination::Undetermined(u) => return observe(u.reason().as_str().to_string()),
         };
         let Some(entries) = crate::reversible::parse_status_z(&status) else {
-            return ask("git status printed output not in the porcelain v1 shape".to_string());
+            return observe("git status printed output not in the porcelain v1 shape".to_string());
         };
         if let Err(why) =
             only_ignored_build_output_within(std::path::Path::new(&toplevel), &entries, &mut budget)
@@ -615,7 +632,7 @@ the whole directory) would destroy"
             ));
         }
     }
-    Decision::Allow
+    None
 }
 
 /// `Ok(())` only when `path` (absolute, lexically normalised) is, by local

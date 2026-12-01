@@ -1716,14 +1716,14 @@ from the working tree)",
         // Backlog 43034f75: force-deleting a branch / force-removing a
         // worktree. Judged in `git_unmerged`; every cannot-determine state
         // there is Ask.
-        "branch" => super::git_unmerged::branch_verdict(ctx, &rest[..idx], &rest[idx + 1..]),
-        "worktree" => super::git_unmerged::worktree_verdict(ctx, &rest[..idx], &rest[idx + 1..]),
+        "branch" => super::git_call::unmerged_outcome(ctx, false, &rest[..idx], &rest[idx + 1..]),
+        "worktree" => super::git_call::unmerged_outcome(ctx, true, &rest[..idx], &rest[idx + 1..]),
         // Backlog e9325654: whole-tree staging sweeps in other sessions' WIP.
         // Judged in `git_stage` from the argv alone (any repository); every
         // cannot-determine state there is Ask. `stage` is git's synonym for
         // `add`.
-        "add" | "stage" => super::git_stage::add_verdict(&rest[idx + 1..], seg),
-        "commit" => super::git_stage::commit_verdict(&rest[idx + 1..], seg),
+        "add" | "stage" => super::git_call::stage_outcome(true, &rest[idx + 1..], seg),
+        "commit" => super::git_call::stage_outcome(false, &rest[idx + 1..], seg),
         // Backlog ef7c9fbe: a clone outside the managed places is Ask. See
         // `scratch_place`.
         "clone" => super::scratch_place::clone_verdict(ctx, &rest[..idx], &rest[idx + 1..]),

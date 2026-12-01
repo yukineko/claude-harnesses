@@ -1492,13 +1492,13 @@ pub(super) fn judged_with_python_body_replaced(
 ) -> Decision {
     let judged = super::detect_bash_after_data_bodies(cmd, depth, ctx);
     match python_body_replaced_by_pass(cmd) {
-        Some(Ok(bodyless)) => super::git_apply_patch::stronger(
+        Some(Ok(bodyless)) => super::stronger(
             judged,
             super::detect_bash(&bodyless, depth.saturating_add(1), ctx),
         ),
         // No stand-in survives as the body: the lines after the delimiter
         // cannot be judged apart from it, so refuse (never Allow).
-        Some(Err(())) => super::git_apply_patch::stronger(
+        Some(Err(())) => super::stronger(
             judged,
             Decision::ask(
                 "the lines after a Python program fed on stdin could not be judged apart \

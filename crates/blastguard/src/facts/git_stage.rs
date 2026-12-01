@@ -2,16 +2,21 @@
 //! (backlog e9325654; memory `condukt-operator-gotchas`, "Committing workers
 //! must not touch foreign dirty files"). In a working tree that other sessions
 //! also edit, staging "everything" sweeps their uncommitted work into this
-//! session's commit. Staging explicit paths stays Allow.
+//! session's commit. Staging explicit paths is not reported.
 //!
-//! The verdict is purely about the command's argv; it does not depend on
+//! gitsub-migrate (2026-12-02): this module is a FACT producer. It reads the
+//! command's argv and reports a class word ([`Adj`]: `stage_sweep` /
+//! `stage_undetermined`) or nothing; `rules/git.toml` (`git-stage-sweep`,
+//! `git-stage-undetermined`) maps the word to the outcome.
+//!
+//! The class is purely about the command's argv; it does not depend on
 //! WHICH repository git acts on. So the git globals before the subcommand
 //! (`-C DIR`, `--git-dir`, `--work-tree`, `-c k=v`) do not change it, and no
 //! repository probe runs: a sweep is a sweep in any checkout. There is no
 //! linked-worktree exemption either — the memory rule is addressed to every
 //! committing worker, worktree workers included.
 //!
-//! Ask (never Allow) when:
+//! A word is reported (the rules refuse; never a pass) when:
 //!
 //! * `git add` / `git stage` (its synonym) has `-A`, `--all`,
 //!   `--no-ignore-removal`, `-u`, `--update` or `--renormalize` (which implies
@@ -20,7 +25,7 @@
 //!   pathspec they are limited to it, and the pathspec is judged instead.
 //! * `git commit` has `-a` / `--all`, alone or in any short-option cluster
 //!   (`-am`, `-va`), with or without a pathspec (with one, git refuses the
-//!   combination and nothing is committed — the Ask costs nothing there).
+//!   combination and nothing is committed — the refusal costs nothing there).
 //!   Short options are parsed the way git's parse-options does: in `-mfoo` /
 //!   `-Ffile` / `-Cref` / `-cref` / `-tfile` the rest of the cluster is the
 //!   value, and `-u<mode>` / `-S<keyid>` take an optional stuck value, so an
@@ -38,10 +43,10 @@
 //!   `..`, not starting with `:` or `-`, and no `..` component anywhere —
 //!   (`crates/x/tests/backlog_*.rs`, quoted or not) can only name paths under
 //!   that directory, both as the shell expands it and as git matches it, so
-//!   it is judged like the explicit directory pathspec `git add src/` (Allow;
-//!   see `glob_bounded_by_literal_dir`). `git commit <pathspec>` commits the
-//!   current content of every tracked file the pathspec matches, so a
-//!   whole-tree pathspec there is the same sweep as `-a`.
+//!   it is judged like the explicit directory pathspec `git add src/` (not
+//!   reported; see `glob_bounded_by_literal_dir`). `git commit <pathspec>`
+//!   commits the current content of every tracked file the pathspec matches,
+//!   so a whole-tree pathspec there is the same sweep as `-a`.
 //! * `--pathspec-from-file`: the paths are not on the command line.
 //! * a long option abbreviation that could be one of the above (`--al`,
 //!   `--up`, `--ren`): git accepts any unambiguous prefix, and an ambiguous
@@ -63,48 +68,50 @@
 //!   pathspec). An
 //!   expansion INSIDE double quotes as the value of a value-taking option
 //!   (`-m "$(cat <<'EOF' … EOF)"`) is one word git consumes as the value and
-//!   stays Allow.
+//!   is not reported.
 //!
 //! Residual, measured as not covered: an explicit directory pathspec
 //! (`git add src/`, or an absolute path naming the repository root) and a
 //! glob confined to a literal directory (`src/*`) stage everything under it
-//! and stay Allow (a directory is not told apart from a file without reading
-//! the filesystem); a git alias
+//! and are not reported (a directory is not told apart from a file without
+//! reading the filesystem); a git alias
 //! whose body is `add -A` / `commit -a`; the `GIT_*` environment.
 //!
 //! Here-documents inside `$(…)`: the substitution is read with
 //! [`closed_substitution_end_strict`], which models a here-document body as
 //! data (an apostrophe in it, `don't`, is not a quote; a `)` in it closes
 //! nothing), so `-m "$(cat <<'EOF'` … `EOF` … `)"` is one closed word and
-//! Allow. The argument text is read from the raw segment, newlines included
-//! (see `raw_args`). Over-approximation, deliberately on the Ask side: a body
+//! not reported. The argument text is read from the raw segment, newlines
+//! included (see `raw_args`). Over-approximation, deliberately on the refusing
+//! side: a body
 //! with no exact terminator line (indented, a substring of a longer line, or
 //! missing), an unreadable delimiter, an UNQUOTED delimiter whose body holds
 //! `$`, `` ` `` or `\` (it is expanded), a here-document inside a backtick
 //! body, and argument tokens that cannot be matched back to the raw segment
 //! (they are then re-joined with spaces, so every here-document looks
-//! unterminated) all make the word undeterminable and the line Ask.
+//! unterminated) all make the word undeterminable.
 
-use super::redirect::words::redirect_word_shape;
-use super::{closed_substitution_end_strict, Decision};
+use super::git::{adj_class, Adj};
+use crate::detect::redirect::words::redirect_word_shape;
+use crate::detect::segment::closed_substitution_end_strict;
 
 /// A provable whole-tree stage is reported as the `stage_sweep` word; its
 /// wording lives in the `git-stage-sweep` rule (`rules/git.toml`) — ONE wording
 /// so [`crate::rule_id`] files the class under one signature.
-fn sweep_decision() -> Decision {
-    super::git_call::adj_decision(crate::facts::git::adj_class::STAGE_SWEEP, "")
+fn sweep_class() -> Option<Adj> {
+    Some(Adj::new(adj_class::STAGE_SWEEP, ""))
 }
 
 /// The word and reason when the argv cannot be determined.
-fn undetermined(why: &str) -> Decision {
-    super::git_call::adj_decision(
-        crate::facts::git::adj_class::STAGE_UNDETERMINED,
+fn undetermined(why: &str) -> Option<Adj> {
+    Some(Adj::new(
+        adj_class::STAGE_UNDETERMINED,
         format!(
             "blastguard cannot determine whether this git add/commit is whole-tree staging \
 ({why}), which sweeps other sessions' uncommitted work into this commit — stage explicit \
 paths instead; a commit message is readable as `git commit -F - <<'EOF'` … `EOF`"
         ),
-    )
+    ))
 }
 
 /// One argv word after quote removal.
@@ -120,7 +127,7 @@ struct Word {
     /// An UNQUOTED glob character (`*`, `?`, `[`): the shell may expand the
     /// word into several. Harmless only when every word it can become lies
     /// under a literal directory ([`glob_bounded_by_literal_dir`]); see
-    /// `verdict`.
+    /// `classify`.
     glob: bool,
     /// An UNQUOTED `>` or `<` is part of the word: a redirect operator.
     redirect: bool,
@@ -403,7 +410,7 @@ fn glob_bounded_by_literal_dir(p: &str) -> bool {
 enum Long {
     /// Stages the whole tree (judged with the pathspec for `add`).
     Sweep,
-    /// Paths come from a file: never Allow.
+    /// Paths come from a file: always reported.
     FromFile,
     /// Takes a required value (`--opt v` or `--opt=v`).
     Value,
@@ -503,7 +510,7 @@ fn long_kind(table: &[(&str, Long)], name: &str) -> Option<Long> {
         .find(|k| matches.contains(k))
 }
 
-/// Which `git` subcommand is being judged.
+/// Which `git` subcommand is being classified.
 #[derive(Clone, Copy, PartialEq)]
 enum Sub {
     Add,
@@ -546,7 +553,8 @@ fn commit_short(cluster: &str) -> Result<(bool, bool), &'static str> {
 /// are when the segment analyser split them from it). `None` when they are
 /// not, or `seg` is unknown; the caller then re-joins the tokens with single
 /// spaces, which loses every newline — a here-document inside `$(…)` is then
-/// unreadable and [`closed_substitution_end_strict`] reports it unclosed (Ask).
+/// unreadable and [`closed_substitution_end_strict`] reports it unclosed
+/// (undetermined).
 fn raw_args<'s>(seg: Option<&'s str>, args: &[&str]) -> Option<&'s str> {
     let seg = seg?;
     let mut spans: Vec<(usize, usize)> = Vec::new();
@@ -572,7 +580,7 @@ fn raw_args<'s>(seg: Option<&'s str>, args: &[&str]) -> Option<&'s str> {
     Some(tail.first().map_or("", |&(s, _)| &seg[s..]))
 }
 
-fn verdict(sub: Sub, args: &[&str], seg: Option<&str>) -> Decision {
+fn classify(sub: Sub, args: &[&str], seg: Option<&str>) -> Option<Adj> {
     let joined;
     let text = match raw_args(seg, args) {
         Some(raw) => raw,
@@ -588,7 +596,7 @@ fn verdict(sub: Sub, args: &[&str], seg: Option<&str>) -> Decision {
     // Redirections are no pathspecs (`git add -A 2>&1`, backlog ffa05737 D2):
     // drop each operator (with its target word when detached). An unquoted
     // `>`/`<` inside a word that does not START with an operator
-    // (`a>b`) cannot be read as one thing: Ask.
+    // (`a>b`) cannot be read as one thing: undetermined.
     let words = match strip_redirect_words(words) {
         Ok(w) => w,
         Err(why) => return undetermined(why),
@@ -667,25 +675,26 @@ fn verdict(sub: Sub, args: &[&str], seg: Option<&str>) -> Decision {
         return undetermined("a pathspec that is a runtime expansion");
     }
     if pathspecs.iter().any(|p| whole_tree_pathspec(&p.text)) {
-        return sweep_decision();
+        return sweep_class();
     }
     // `git add -A <path>` is limited to the path; `git commit -a` sweeps
     // whatever follows it.
     if sweep && (sub == Sub::Commit || pathspecs.is_empty()) {
-        return sweep_decision();
+        return sweep_class();
     }
-    Decision::Allow
+    None
 }
 
-/// Verdict for `git add` / `git stage`; `args` are the raw tokens after the
-/// subcommand.
-pub(super) fn add_verdict(args: &[&str], seg: Option<&str>) -> Decision {
-    verdict(Sub::Add, args, seg)
+/// The class word for `git add` / `git stage`; `args` are the raw tokens after
+/// the subcommand. `None` = nothing to report.
+pub fn add_class(args: &[&str], seg: Option<&str>) -> Option<Adj> {
+    classify(Sub::Add, args, seg)
 }
 
-/// Verdict for `git commit`; `args` are the raw tokens after the subcommand.
-pub(super) fn commit_verdict(args: &[&str], seg: Option<&str>) -> Decision {
-    verdict(Sub::Commit, args, seg)
+/// The class word for `git commit`; `args` are the raw tokens after the
+/// subcommand. `None` = nothing to report.
+pub fn commit_class(args: &[&str], seg: Option<&str>) -> Option<Adj> {
+    classify(Sub::Commit, args, seg)
 }
 
 #[cfg(test)]
@@ -694,10 +703,9 @@ mod tests {
 
     fn v(sub: Sub, line: &str) -> &'static str {
         let toks: Vec<&str> = line.split_whitespace().collect();
-        match verdict(sub, &toks, Some(line)) {
-            Decision::Allow => "allow",
-            Decision::Ask(_) => "ask",
-            _ => "deny",
+        match classify(sub, &toks, Some(line)) {
+            None => "allow",
+            Some(_) => "ask",
         }
     }
 

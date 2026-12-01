@@ -10,7 +10,7 @@ use crate::model::Decision;
 use crate::scope::Placement;
 use harness_core::verdict::Determination;
 
-pub(in crate::detect) mod words;
+pub(crate) mod words;
 
 /// Re-express a redirect target relative to where its segment really runs.
 ///

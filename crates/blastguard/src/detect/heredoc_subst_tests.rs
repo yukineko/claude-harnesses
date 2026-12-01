@@ -2,6 +2,7 @@
 //! (condukt run-20261107-114305-24917 task tb). Kept out of `tests.rs`, which
 //! is at its file-growth cap.
 
+use super::segment::closed_substitution_end_strict;
 use super::*;
 
 fn bash(cmd: &str) -> Decision {

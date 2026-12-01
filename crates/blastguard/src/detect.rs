@@ -72,21 +72,19 @@ mod confined;
 mod cwd;
 mod denoise;
 mod echo_script_file;
-mod script_file_decide;
 mod executors;
 mod file_tool;
-mod fileops;
+pub(crate) mod fileops;
 mod find_xargs;
 mod function_calls;
 mod gh_call;
 mod git;
-mod git_apply_patch;
+#[cfg(test)]
+mod git_apply_patch_tests;
 mod git_call;
-mod git_stage;
-mod git_unmerged;
 mod harm_mark;
 mod here_string_file;
-mod heredoc;
+pub(crate) mod heredoc;
 mod heredoc_data;
 mod high_blast;
 mod inert;
@@ -98,6 +96,7 @@ mod printf_eval;
 mod protected;
 mod readings;
 mod readonly;
+mod script_file_decide;
 
 /// Readonly-family facts for the top-level command string (shadow composition).
 /// See `facts::readonly::extract`.
@@ -106,17 +105,17 @@ pub(crate) fn readonly_top_level_facts(
 ) -> Option<crate::facts::readonly::ReadonlyFacts> {
     readonly::top_level_facts(command)
 }
-mod redirect;
+pub(crate) mod redirect;
 mod relink;
 mod rm;
 mod scratch_place;
-mod segment;
+pub(crate) mod segment;
 mod shell_lex;
 mod sinks;
 mod substitution;
 mod system_paths;
 mod tee;
-mod vars;
+pub(crate) mod vars;
 mod verdict_acc;
 mod words;
 
@@ -211,9 +210,8 @@ use heredoc::{opener_consumer, permitted_prefix_line};
 
 use segment::{
     assignment_execution_is_guarded_only_by_and_or, assignment_execution_is_unconditional,
-    assignments_reach_parent_shell, closed_substitution_end, closed_substitution_end_strict,
-    here_doc_body_spans, split_segments, split_segments_paren_aware,
-    split_segments_with_separators, SegmentSep, SeparatedSegment,
+    assignments_reach_parent_shell, closed_substitution_end, here_doc_body_spans, split_segments,
+    split_segments_paren_aware, split_segments_with_separators, SegmentSep, SeparatedSegment,
 };
 
 use words::{
@@ -714,21 +712,30 @@ fn detect_bash_whole(cmd: &str, depth: usize, ctx: &Ctx<'_>) -> Decision {
     // next line, `<<-` TAB-indented bodies, a heredoc of another command on
     // the reader's line, named patch files, non-plain `git`) are NOT judged by
     // this step and may stay Allow. See `git_apply_patch` (backlog 42741ea3).
-    match git_apply_patch::read_patch_readers(cmd) {
+    match crate::facts::git_apply_patch::read_patch_readers(cmd) {
         None => judged,
         Some(reading) => {
-            let mut d = git_apply_patch::stronger(
-                judged,
-                detect_bash_rules(&reading.shell_view, depth, ctx),
-            );
+            let mut d = stronger(judged, detect_bash_rules(&reading.shell_view, depth, ctx));
             if let Some(reason) = reading.refusal {
-                d = git_apply_patch::stronger(
+                d = stronger(
                     d,
                     git_call::adj_decision(crate::facts::git::adj_class::PATCH_REFUSAL, reason),
                 );
             }
             d
         }
+    }
+}
+
+/// The stronger of two verdicts under `Deny > Ask > Allow`. On a tie the first
+/// is kept.
+fn stronger(a: Decision, b: Decision) -> Decision {
+    match (&a, &b) {
+        (Decision::Deny(_), _) => a,
+        (_, Decision::Deny(_)) => b,
+        (Decision::Ask(_), _) => a,
+        (_, Decision::Ask(_)) => b,
+        _ => a,
     }
 }
 

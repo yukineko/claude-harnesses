@@ -29,6 +29,22 @@ pub const INTERNAL_ERROR_REASON: &str =
     "blastguard hit an internal error while analysing this command — refusing rather than \
 allowing it unanalysed. Re-run with a simpler command, or report this.";
 
+/// Prefix of the reason for a Bash command refused by the variable-expansion
+/// ban ([`harness_core::shellexp`], user ruling 2026-12-01). Emitted by
+/// [`varexp_deny`]; classified as `variable-expansion`.
+pub const VAREXP_REASON_PREFIX: &str =
+    "blastguard (shellexp): variable expansion / substitution is banned in Bash commands";
+
+/// The `Deny` for a command [`harness_core::shellexp::scan_command`] found
+/// `Forbidden`; `detail` is its reason.
+pub fn varexp_deny(detail: &str) -> crate::model::Decision {
+    crate::model::Decision::deny(format!(
+        "{VAREXP_REASON_PREFIX} (user ruling 2026-12-01): {detail}. Spell every path and value \
+literally; the only expansions allowed are $HOME, $PWD, $CLAUDE_CODE_SESSION_ID, $? and \
+${{PIPESTATUS[i]}} (never rebound in the same command)."
+    ))
+}
+
 /// Classify a deny `reason` string into a stable rule id.
 pub fn rule_id(reason: &str) -> &'static str {
     // A system-harm Deny is its rule's reason plus `SYSTEM_HARM_MARK`; the id
@@ -42,6 +58,9 @@ pub fn rule_id(reason: &str) -> &'static str {
     // of that shape is going unanalysed. That is a fleet-health signal about
     // the gate itself, not a verdict about any one command — filing it under a
     // command-shaped id would bury it.
+    if reason.starts_with(VAREXP_REASON_PREFIX) {
+        return "variable-expansion";
+    }
     if reason.contains(crate::detect::UNREADABLE_OPERAND) {
         return "unreadable-operand";
     }

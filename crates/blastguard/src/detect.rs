@@ -67,12 +67,11 @@ mod backtick_text;
 mod brace_words;
 mod budget;
 mod compound;
-mod condukt;
+mod condukt_call;
 mod confined;
 mod cwd;
 mod denoise;
 mod echo_script_file;
-mod script_file_decide;
 mod executors;
 mod file_tool;
 mod fileops;
@@ -91,13 +90,13 @@ mod heredoc_data;
 mod high_blast;
 mod inert;
 mod interpreter;
-mod known_allow;
 mod option_words;
 mod payload;
 mod printf_eval;
 mod protected;
 mod readings;
 mod readonly;
+mod script_file_decide;
 
 /// Readonly-family facts for the top-level command string (shadow composition).
 /// See `facts::readonly::extract`.
@@ -127,7 +126,7 @@ use verdict_acc::VerdictAcc;
 use budget::VISIT_PROBE;
 use budget::{depth_exhausted, ANALYSIS_BUDGET, MAX_ANALYSIS_NODES, MAX_SHELL_DEPTH};
 
-pub(crate) use condukt::AUTONOMY_SELF_GRANT;
+pub(crate) use crate::facts::condukt::AUTONOMY_SELF_GRANT;
 use denoise::denoised_eval_rescan;
 use file_tool::{detect_edit, detect_write, unreadable_operand};
 use gh_call::gh_verdict;

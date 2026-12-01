@@ -182,7 +182,7 @@ analyse — it cannot tell what this would do, so it refuses to guess"
         // 12ba5845: granting autonomy is human-only. `tokens[..idx]` carries the
         // env-assignment prefix (`CONDUKT_AUTONOMOUS=1 condukt …`) that
         // `command_candidates` skipped to reach this command word.
-        "condukt" => condukt::analyze_condukt(&tokens[..idx], rest),
+        "condukt" => condukt_call::analyze_condukt(&tokens[..idx], rest),
         "git" => {
             // daf7611b: `git -c core.pager="rm -rf ~/x" log` — command-valued
             // config set for this one command. Either side's Deny wins.
@@ -247,7 +247,7 @@ analyse — it cannot tell what this would do, so it refuses to guess"
         // file), and a protected target cannot be relaxed — see `Ctx::confined`.
         //
         // S6-4 (user ruling 2026-11-20, S6 only retires): when the new layer
-        // is Known Allow for this `truncate` (`known_allow::known_allow`:
+        // is Known Allow for this `truncate` (`tee::known_allow`:
         // every tied Table B target a `Literal` in Table C Scratch /
         // OwnWorktree), this legacy reading may not raise it. Anything not
         // Known keeps the legacy verdict exactly as before. Precedent: `rm`

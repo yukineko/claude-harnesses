@@ -377,7 +377,7 @@ pub(crate) struct TiedOperand {
 /// The evaluated operands of the top-level command `name` whose argv after
 /// the command word is spelled exactly `rest` (the legacy reading's tokens),
 /// for a new-layer judgement (`detect/rm/new_layer.rs`,
-/// `detect/known_allow.rs`). One entry per operand (a token not starting
+/// `known_allow` in `detect/tee.rs`). One entry per operand (a token not starting
 /// with `-` and not the separate argument of a listed option of the
 /// command's B.1 row, `judge::table_b::option_argument_words`; `rm` has no
 /// such option) per evaluated instance of every such command; values are NOT

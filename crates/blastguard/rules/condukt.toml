@@ -1,0 +1,56 @@
+# condukt 呼び出しの自律モード付与 (human-only) の判定の唯一の正典
+# (旧 detect/condukt.rs は condukt-migrate で削除済み。backlog 12ba5845)。
+#
+# facts (src/facts/condukt.rs。抽出は detect/condukt_call.rs の呼び出し点):
+#   condukt.classes  ちょうど 1 つ: env_grant / subcommand_unresolved / action_unresolved /
+#                    autonomy_set / none
+#   {condukt.detail} 語を決めた断片 (env 代入トークン / サブコマンド語 / action 語 / モード列)
+#
+# 全ての ask の reason は rule_id の同定句
+# (facts::condukt::AUTONOMY_SELF_GRANT) を含むこと。
+# ask が人間に届くか deny になるかはここでは決めない (main.rs の harden_for_subagent)。
+# allow は「この family は追加の確認をしない」の意味で、以降のコマンド別規則は走る。
+
+# --- ask ---
+
+[[rule]]
+id       = "condukt-env-grant"
+decision = "ask"
+reason   = "`{condukt.detail}` runs this condukt invocation in autonomous mode (the env overrides the autonomy switch, so human gates such as `policy answer` are answered without a human) — switching autonomy on is a human-only decision; a subagent must not grant itself autonomy. Run it yourself if you intend it."
+[rule.match]
+tool = "condukt"
+"condukt.classes" = ["env_grant"]
+
+[[rule]]
+id       = "condukt-subcommand-unresolved"
+decision = "ask"
+reason   = "condukt {condukt.detail}: the subcommand is not literal text, so blastguard cannot tell it is not `state autonomy-set on` — switching autonomy on is a human-only decision"
+[rule.match]
+tool = "condukt"
+"condukt.classes" = ["subcommand_unresolved"]
+
+[[rule]]
+id       = "condukt-action-unresolved"
+decision = "ask"
+reason   = "condukt state {condukt.detail}: the action is not literal text, so blastguard cannot tell it is not `autonomy-set on` — switching autonomy on is a human-only decision"
+[rule.match]
+tool = "condukt"
+"condukt.classes" = ["action_unresolved"]
+
+[[rule]]
+id       = "condukt-autonomy-set"
+decision = "ask"
+reason   = "`condukt state autonomy-set {condukt.detail}` would turn the shared autonomy switch on (or blastguard cannot tell that it would not) — switching autonomy on is a human-only decision; a subagent must not grant itself autonomy. Run it yourself if you intend it."
+[rule.match]
+tool = "condukt"
+"condukt.classes" = ["autonomy_set"]
+
+# --- allow ---
+
+[[rule]]
+id       = "condukt-none"
+decision = "allow"
+reason   = "no autonomy-granting shape in this condukt invocation"
+[rule.match]
+tool = "condukt"
+"condukt.classes" = ["none"]

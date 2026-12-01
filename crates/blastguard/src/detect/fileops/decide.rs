@@ -15,7 +15,7 @@
 //! shadow composition sees its rule id.
 
 use super::super::{
-    known_allow, rm::dd_of_operands, scratch_place::cp_recursive_verdict, system_paths, tee,
+    rm::dd_of_operands, scratch_place::cp_recursive_verdict, system_paths, tee,
 };
 use super::{
     chmod_mode_and_targets, chown_owner_and_targets, copy_move_verdict, home_asset_deny,
@@ -300,7 +300,7 @@ fn unlink_stage(cmd: &str, rest: &[&str], ctx: &Ctx<'_>) -> Stage {
 /// the location model (Round: `truncate -s 0 target/log.txt` and
 /// `truncate -s 0 /usr/lib/libc.so` were once the same verdict).
 fn truncate_stage(rest: &[&str], ctx: &Ctx<'_>) -> Stage {
-    if known_allow::known_allow("truncate", rest, ctx) {
+    if tee::known_allow("truncate", rest, ctx) {
         return Stage::word(class::KNOWN_ALLOW, String::new());
     }
     Stage::shape(shape_deny_or_confined_ask(
@@ -318,7 +318,7 @@ fn truncate_stage(rest: &[&str], ctx: &Ctx<'_>) -> Stage {
 /// `dd`: S6-5 Known Allow, else whether it writes through `of=` (read from the
 /// shell-unquoted words; a word that may expand to `of=` counts).
 fn dd_stage(rest: &[&str], ctx: &Ctx<'_>) -> Stage {
-    if known_allow::known_allow("dd", rest, ctx) {
+    if tee::known_allow("dd", rest, ctx) {
         Stage::word(class::KNOWN_ALLOW, String::new())
     } else if dd_of_operands(rest, ctx.scope.home_real()).writes() {
         Stage::word(

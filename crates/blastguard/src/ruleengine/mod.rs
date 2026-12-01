@@ -21,6 +21,7 @@
 //! - 移行済みファミリー (ルールを持つ family) のスコープ内でどのルールにも一致しない
 //!   facts は `Covered(Decision::Ask(..))` (§6)。
 
+use crate::facts::condukt::CondukFacts;
 use crate::facts::executors::ExecutorsFacts;
 use crate::facts::fileops::FileopsFacts;
 use crate::facts::find_xargs::FindXargsFacts;
@@ -62,6 +63,8 @@ const BUNDLED_SCRIPT_FILE: &str = include_str!("../../rules/script_file.toml");
 const BUNDLED_EXECUTORS: &str = include_str!("../../rules/executors.toml");
 /// 同梱の system_paths ルール (syspaths-migrate)。同上。
 const BUNDLED_SYSTEM_PATHS: &str = include_str!("../../rules/system_paths.toml");
+/// 同梱の condukt ルール (condukt-migrate)。同上。
+const BUNDLED_CONDUKT: &str = include_str!("../../rules/condukt.toml");
 
 /// engine の三値 (spec §6 / §7)。
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -110,6 +113,9 @@ pub enum Family {
     /// `rules/system_paths.toml`。`facts::system_paths` の facts を評価する
     /// (`RuleSet::evaluate_system_paths`)。
     SystemPaths,
+    /// `rules/condukt.toml`。`facts::condukt` の facts を評価する
+    /// (`RuleSet::evaluate_condukt`)。自律モード付与の human-only 拒否。
+    Condukt,
 }
 
 /// 移行済みファミリー。kill は kill-migrate (2026-12-01) で移行済み:
@@ -132,6 +138,7 @@ pub const MIGRATED_FAMILIES: &[Family] = &[
     Family::ScriptFile,
     Family::Executors,
     Family::SystemPaths,
+    Family::Condukt,
 ];
 
 /// engine への入力 (spec §4 facts 語彙)。facts lib の抽出結果をそのまま包む。
@@ -240,6 +247,7 @@ enum Field {
     ExClasses,
     ExFlagged,
     SpClasses,
+    CkClasses,
 }
 
 impl Field {
@@ -286,6 +294,7 @@ enum View<'a> {
     Tee(&'a TeeFacts),
     Rm(&'a RmFacts),
     SystemPaths(&'a SystemPathsFacts),
+    Condukt(&'a CondukFacts),
     Git(&'a GitFacts),
     FindXargs(&'a FindXargsFacts),
     Fileops(&'a FileopsFacts),
@@ -303,6 +312,7 @@ impl View<'_> {
             View::Tee(_) => "tee",
             View::Rm(_) => "rm",
             View::SystemPaths(_) => "system_paths",
+            View::Condukt(_) => "condukt",
             View::Git(_) => "git",
             View::FindXargs(f) => f.tool,
             View::Fileops(f) => f.tool.as_str(),
@@ -342,6 +352,7 @@ impl View<'_> {
             (View::SystemPaths(s), Field::SpClasses) => {
                 s.classes.iter().map(String::as_str).collect()
             }
+            (View::Condukt(c), Field::CkClasses) => c.classes.iter().map(String::as_str).collect(),
             (View::Gh(g), Field::GhGroup) => one(&g.group),
             (View::Gh(g), Field::GhSub) => one(&g.sub),
             (View::Git(g), Field::GitSub) => one(&g.sub),
@@ -411,6 +422,8 @@ impl View<'_> {
             // system_paths: `{syspaths.detail}` は事実抽出側が組んだ理由文 (コマンド・対象
             // パス名・SYSTEM_HARM_MARK を含みうる) をそのまま差し込む。
             View::SystemPaths(s) => reason.replace("{syspaths.detail}", &s.detail),
+            // condukt: `{condukt.detail}` is the call site's fragment, inserted verbatim.
+            View::Condukt(c) => reason.replace("{condukt.detail}", &c.detail),
             // git: `{git.sub}` / `{git.refspec}` first, `{git.probe_reason}` LAST so the
             // classifier's reason (which may itself contain braces) is inserted verbatim.
             View::Git(g) => {
@@ -518,6 +531,7 @@ fn parse_field(family: Family, name: &str) -> Option<Field> {
         (Family::Executors, "exec.classes") => Some(Field::ExClasses),
         (Family::Executors, "exec.flagged") => Some(Field::ExFlagged),
         (Family::SystemPaths, "syspaths.classes") => Some(Field::SpClasses),
+        (Family::Condukt, "condukt.classes") => Some(Field::CkClasses),
         (Family::Readonly, "readonly.read_only") => Some(Field::RoReadOnly),
         (Family::Readonly, "readonly.exec_flag") => Some(Field::RoExecFlag),
         (Family::Readonly, "readonly.pager_env") => Some(Field::RoPagerEnv),
@@ -581,6 +595,7 @@ fn parse_cond(family: Family, key: &str, v: &toml::Value) -> Result<Cond, String
             | Field::FileopsClasses
             | Field::ScriptClasses
             | Field::SpClasses
+            | Field::CkClasses
             | Field::FxFeedClasses => Ok(Cond::EqList(field, str_list(v).ok_or_else(bad)?)),
             _ => Ok(Cond::EqStr(field, v.as_str().ok_or_else(bad)?.to_string())),
         },
@@ -793,6 +808,7 @@ impl RuleSet {
                 RuleSet::from_toml(Family::ScriptFile, BUNDLED_SCRIPT_FILE),
                 RuleSet::from_toml(Family::Executors, BUNDLED_EXECUTORS),
                 RuleSet::from_toml(Family::SystemPaths, BUNDLED_SYSTEM_PATHS),
+                RuleSet::from_toml(Family::Condukt, BUNDLED_CONDUKT),
             ])
         })
     }
@@ -964,6 +980,26 @@ impl RuleSet {
             &Determination::known(Some(facts.clone())),
             View::SystemPaths,
             "a system-path mutator matched no declarative rule; blastguard refuses to guess",
+        )
+        .unwrap_or((Outcome::NotCovered, None))
+    }
+
+    /// 1 つの `condukt` 呼び出しの facts を評価する。評価順・fail-closed は
+    /// [`RuleSet::evaluate_rm`] と同じ。どのルールにも一致しなければ Ask。
+    pub fn evaluate_condukt(&self, facts: &CondukFacts) -> (Outcome, Option<String>) {
+        if let Some(why) = &self.load_error {
+            return (
+                Outcome::Covered(Decision::Deny(format!(
+                    "blastguard rules failed to load (all denied): {why}"
+                ))),
+                None,
+            );
+        }
+        self.eval_family(
+            Family::Condukt,
+            &Determination::known(Some(facts.clone())),
+            View::Condukt,
+            "a condukt call matched no declarative rule; blastguard refuses to guess",
         )
         .unwrap_or((Outcome::NotCovered, None))
     }

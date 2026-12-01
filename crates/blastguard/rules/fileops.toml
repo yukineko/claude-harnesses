@@ -1,0 +1,254 @@
+# 宣言ルール (docs/specs/blastguard-declarative-rules.md §4)。
+# 評価順は deny -> ask -> allow。allow 側に *_regex は書けない (§9)。
+# fileops (cp / mv / install / ln / unlink / rmdir / touch / mkdir / truncate / chmod /
+# chown / chgrp / dd) 判定の唯一の正典 (旧 analyze_copy_move / analyze_unlink_rmdir /
+# analyze_dd と command_at.rs の chmod / truncate / chown の判定腕は fileops-migrate で削除済み)。
+#
+# facts (src/facts/fileops.rs。抽出は detect の fileops 呼び出し点 = ラッパー展開後のセグメントごと):
+#   tool                動詞 (cp / mv / install / ln / unlink / rmdir / touch / mkdir / truncate /
+#                       chmod / chown / chgrp / dd)
+#   fileops.recursive   -R / -r / --recursive 相当
+#   fileops.classes     判定を決めた段階の語 (ちょうど 1 つ)。既存のパス分類器
+#                       (protected / system / home asset / 場所モデル) を従来の優先順で当てた
+#                       最初の確定結果。`_deny` / `_ask` は分類器が返した重さの観測。
+#   {fileops.detail}    その分類器の理由文 (対象パス名を含む)。reason に差し込む。
+#                       system harm の理由は SYSTEM_HARM_MARK を持ち、そのまま Deny の理由になる
+#                       (反復でも Deny のまま。main.rs の downgrade_on_repeat)。
+#
+# どのルールにも一致しない facts は Ask (推測しない)。Allow は clean / known_allow の
+# 明示ルールからだけ出る。
+
+# ---- deny ----
+
+# システムディレクトリ / ホームへの変更・削除 (mv /etc/hosts ..., unlink /etc/passwd,
+# chmod -R 777 /usr, truncate -s 0 /usr/lib/libc.so, dd of=/dev/disk0 ...)。
+# system harm: 全ての要求で Deny のまま (reason の SYSTEM_HARM_MARK は分類器の理由文が持つ)。
+[[rule]]
+id       = "fileops-system-harm"
+decision = "deny"
+reason   = "{fileops.detail}"
+[rule.match]
+tool_any = ["cp", "mv", "install", "ln", "unlink", "rmdir", "touch", "mkdir", "truncate", "chmod", "chown", "chgrp", "dd"]
+"fileops.classes" = ["system_deny"]
+
+[[rule]]
+id       = "fileops-copy-dest-deny"
+decision = "deny"
+reason   = "{fileops.detail}"
+[rule.match]
+tool_any = ["cp", "mv", "install", "ln"]
+"fileops.classes" = ["dest_deny"]
+
+[[rule]]
+id       = "fileops-copy-landing-deny"
+decision = "deny"
+reason   = "{fileops.detail}"
+[rule.match]
+tool = "cp"
+"fileops.classes" = ["landing_deny"]
+
+[[rule]]
+id       = "fileops-protected-disarm"
+decision = "deny"
+reason   = "{fileops.detail}"
+[rule.match]
+tool_any = ["unlink", "rmdir", "chmod"]
+"fileops.classes" = ["protected_disarm_deny"]
+
+[[rule]]
+id       = "fileops-protected-tree"
+decision = "deny"
+reason   = "{fileops.detail}"
+[rule.match]
+tool_any = ["unlink", "rmdir", "chmod"]
+"fileops.classes" = ["protected_tree_deny"]
+
+[[rule]]
+id       = "fileops-protected-glob"
+decision = "deny"
+reason   = "{fileops.detail}"
+[rule.match]
+tool_any = ["unlink", "rmdir", "chmod"]
+"fileops.classes" = ["protected_glob_deny"]
+
+[[rule]]
+id       = "fileops-home-asset"
+decision = "deny"
+reason   = "{fileops.detail}"
+[rule.match]
+tool_any = ["unlink", "rmdir"]
+"fileops.classes" = ["home_asset_deny"]
+
+[[rule]]
+id       = "fileops-create-deny"
+decision = "deny"
+reason   = "{fileops.detail}"
+[rule.match]
+tool_any = ["touch", "mkdir"]
+"fileops.classes" = ["create_deny"]
+
+[[rule]]
+id       = "fileops-reown-deny"
+decision = "deny"
+reason   = "{fileops.detail}"
+[rule.match]
+tool_any = ["chown", "chgrp"]
+"fileops.classes" = ["reown_deny"]
+
+# 形だけが問題 (truncate / 再帰 chmod・chown) で、閉じた場所に置けなかった。
+[[rule]]
+id       = "fileops-truncate-unconfined"
+decision = "deny"
+reason   = "{fileops.detail}"
+[rule.match]
+tool = "truncate"
+"fileops.classes" = ["shape_unconfined"]
+
+[[rule]]
+id       = "fileops-recursive-unconfined"
+decision = "deny"
+reason   = "{fileops.detail}"
+[rule.match]
+tool_any = ["chmod", "chown", "chgrp"]
+"fileops.recursive" = true
+"fileops.classes" = ["shape_unconfined"]
+
+# `of=` を持つ dd は生のバイト列をデバイス / ファイルへ書く。Known Allow でない限り Deny。
+[[rule]]
+id       = "fileops-dd-of-write"
+decision = "deny"
+reason   = "{fileops.detail}"
+[rule.match]
+tool = "dd"
+"fileops.classes" = ["dd_of_write"]
+
+# ---- ask ----
+
+[[rule]]
+id       = "fileops-system-ask"
+decision = "ask"
+reason   = "{fileops.detail}"
+[rule.match]
+tool_any = ["cp", "mv", "install", "ln", "unlink", "rmdir", "touch", "mkdir", "truncate", "chmod", "chown", "chgrp", "dd"]
+"fileops.classes" = ["system_ask"]
+
+# オペランドの分割が確定できない: どのパスへ書く (mv は消す) か言えないので推測しない。
+[[rule]]
+id       = "fileops-copy-args-undetermined"
+decision = "ask"
+reason   = "{fileops.detail}"
+[rule.match]
+tool_any = ["cp", "mv", "install", "ln"]
+"fileops.classes" = ["args_undetermined"]
+
+[[rule]]
+id       = "fileops-copy-dest-ask"
+decision = "ask"
+reason   = "{fileops.detail}"
+[rule.match]
+tool_any = ["cp", "mv", "install", "ln"]
+"fileops.classes" = ["dest_ask"]
+
+[[rule]]
+id       = "fileops-copy-landing-ask"
+decision = "ask"
+reason   = "{fileops.detail}"
+[rule.match]
+tool = "cp"
+"fileops.classes" = ["landing_ask"]
+
+[[rule]]
+id       = "fileops-copy-expansion-unresolved"
+decision = "ask"
+reason   = "{fileops.detail}"
+[rule.match]
+tool_any = ["cp", "mv", "install"]
+"fileops.classes" = ["expansion_unresolved"]
+
+[[rule]]
+id       = "fileops-protected-disarm-ask"
+decision = "ask"
+reason   = "{fileops.detail}"
+[rule.match]
+tool_any = ["unlink", "rmdir", "chmod"]
+"fileops.classes" = ["protected_disarm_ask"]
+
+[[rule]]
+id       = "fileops-protected-tree-ask"
+decision = "ask"
+reason   = "{fileops.detail}"
+[rule.match]
+tool_any = ["unlink", "rmdir", "chmod"]
+"fileops.classes" = ["protected_tree_ask"]
+
+[[rule]]
+id       = "fileops-protected-glob-ask"
+decision = "ask"
+reason   = "{fileops.detail}"
+[rule.match]
+tool_any = ["unlink", "rmdir", "chmod"]
+"fileops.classes" = ["protected_glob_ask"]
+
+[[rule]]
+id       = "fileops-home-asset-ask"
+decision = "ask"
+reason   = "{fileops.detail}"
+[rule.match]
+tool_any = ["unlink", "rmdir"]
+"fileops.classes" = ["home_asset_ask"]
+
+[[rule]]
+id       = "fileops-create-ask"
+decision = "ask"
+reason   = "{fileops.detail}"
+[rule.match]
+tool_any = ["touch", "mkdir"]
+"fileops.classes" = ["create_ask"]
+
+# chown / chgrp の再所有は Deny ではなく Ask (protected_reown_ask の理由: 所有者変更は
+# 無効化と限らない)。
+[[rule]]
+id       = "fileops-reown-ask"
+decision = "ask"
+reason   = "{fileops.detail}"
+[rule.match]
+tool_any = ["chown", "chgrp"]
+"fileops.classes" = ["reown_ask"]
+
+# 形だけが問題で、全ターゲットが安全な root の内側と確定できた: 影響範囲が有限なので質問に落とす。
+[[rule]]
+id       = "fileops-truncate-confined"
+decision = "ask"
+reason   = "{fileops.detail}"
+[rule.match]
+tool = "truncate"
+"fileops.classes" = ["shape_confined"]
+
+[[rule]]
+id       = "fileops-recursive-confined"
+decision = "ask"
+reason   = "{fileops.detail}"
+[rule.match]
+tool_any = ["chmod", "chown", "chgrp"]
+"fileops.recursive" = true
+"fileops.classes" = ["shape_confined"]
+
+# ---- allow ----
+
+# どの分類器も異議を返さなかった。
+[[rule]]
+id       = "fileops-clean"
+decision = "allow"
+reason   = "no path classifier objected to this file operation"
+[rule.match]
+tool_any = ["cp", "mv", "install", "ln", "unlink", "rmdir", "touch", "mkdir", "truncate", "chmod", "chown", "chgrp", "dd"]
+"fileops.classes" = ["clean"]
+
+# 新レイヤーが全ターゲットを Scratch / OwnWorktree と確定できた (S6-4 truncate / S6-5 dd)。
+[[rule]]
+id       = "fileops-known-allow"
+decision = "allow"
+reason   = "every target is a literal in the session scratch or own worktree"
+[rule.match]
+tool_any = ["truncate", "dd"]
+"fileops.classes" = ["known_allow"]

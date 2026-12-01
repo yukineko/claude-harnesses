@@ -1220,6 +1220,11 @@ doc = "docs/specs/blastguard-declarative-rules.md"
 reason = "section '4. ルールスキーマ(b)' subsection 'facts 語彙' (find.* / exec.* / xargs.feed_classes) and section '10. facts lib の境界(h)': find / xargs fact extraction feeding rules/find_xargs.toml."
 
 [[spec]]
+path = "crates/blastguard/src/facts/fileops.rs"
+doc = "docs/specs/blastguard-declarative-rules.md"
+reason = "section '4. ルールスキーマ(b)' subsection 'facts 語彙' (fileops.recursive / fileops.classes) and section '10. facts lib の境界(h)': fileops (cp/mv/install/ln, unlink/rmdir/touch/mkdir, truncate, chmod, chown/chgrp, dd) fact types feeding rules/fileops.toml."
+
+[[spec]]
 path = "crates/blastguard/src/detect/gh_call.rs"
 doc = "docs/specs/blastguard-declarative-rules.md"
 reason = "section '4. ルールスキーマ(b)' subsection 'facts 語彙' (gh.*) and section '12. 本 run の範囲と後続' (2026-12-01 note): the gh call site after wrapper/shell-string unwrapping; turns tokens into facts, asks the engine, maps a non-rule outcome to Ask. Holds no judgment of its own."

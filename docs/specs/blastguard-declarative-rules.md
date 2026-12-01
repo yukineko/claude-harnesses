@@ -72,6 +72,7 @@ tool = "kill"                    # tool basename
 | `find.delete` / `find.confined` / `find.system_harm` / `find.exec_rm` / `find.exec_shell` | find の `-delete` 有無・全探索 root が safe root に確定か・`-delete` の root がシステム/ホームそのものか・`-exec` 系の command word が rm / シェルか(`facts/find_xargs.rs`、`rules/find_xargs.toml`) |
 | `exec.payload` / `exec.separators_lost` / `exec.site` | `-exec` 尾部・`-exec <interpreter>`・xargs が実行する内側コマンドを再解析した結果の語(clear / ask / deny。理由文は `{exec.reason}`)・xargs の内側コマンドを再結合で読み語区切りが失われたか・呼び出し点(find / payload / feed) |
 | `xargs.feed_classes` | パイプで `xargs rm`/`unlink` に渡る上流出力の分類の和集合(system / undetermined。理由文は `{xargs.detail}`) |
+| `fileops.recursive` / `fileops.classes` / `{fileops.detail}` | fileops(cp/mv/install/ln・unlink/rmdir/touch/mkdir・truncate・chmod・chown/chgrp・dd)の再帰指定・判定を決めた分類段階の語(ちょうど 1 つ。分類器の種別 + 返した重さ `_deny`/`_ask`、または clean / known_allow)・その分類器の理由文(reason の差し込み。system harm の理由は `SYSTEM_HARM_MARK` を保つ)(`facts/fileops.rs`、`rules/fileops.toml`、呼び出し点 `detect/fileops/decide.rs`)。`tool_any` / `tool_not` で動詞集合を書ける |
 
 各 fact は 3 状態(Absent / Undetermined / Known)で表現し、「抽出できなかった」を値と区別する(`harness_core::verdict::Determination<T>` の利用を想定。未確定)。
 

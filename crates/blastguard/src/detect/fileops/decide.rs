@@ -1,0 +1,399 @@
+//! The fileops call site's decision step (fileops-migrate, 2026-12-01): facts in
+//! (one [`Stage`] per call: the existing path classifiers applied in their
+//! original order, reported as a word), the engine's verdict out
+//! (`rules/fileops.toml`). Covers `cp` / `mv` / `install` / `ln`,
+//! `unlink` / `rmdir` / `touch` / `mkdir`, `truncate`, `chmod`,
+//! `chown` / `chgrp` and `dd`. Holds no judgment itself: the verdict, its
+//! reason and the rule id come from the engine; this file only decides which
+//! classifier fired and what it said.
+//!
+//! The call happens per segment, after wrapper and shell-string unwrapping,
+//! with that segment's `Ctx`. The system-directory pre-pass
+//! ([`super::super::system_paths::system_mutation_verdict`]) that
+//! `analyze_command_at` used to run before the verb match is the first stage
+//! here for these verbs, so the engine (not the dispatcher) decides it and the
+//! shadow composition sees its rule id.
+
+use super::super::{
+    known_allow, rm::dd_of_operands, scratch_place::cp_recursive_verdict, system_paths, tee,
+};
+use super::{
+    chmod_mode_and_targets, chown_owner_and_targets, copy_move_verdict, home_asset_deny,
+    is_recursive_copy, legacy_copy_args, mode_removes_exec, mode_removes_read, parse_copy_args,
+    positional_operands, write_targets,
+};
+use crate::detect::{
+    has_short, has_unresolvable_expansion, protected_disarm_deny, protected_glob_deny,
+    protected_reown_ask, protected_tree_deny, shape_deny_or_confined_ask, Ctx,
+};
+use crate::facts::fileops::{class, FileopsFacts};
+use crate::model::Decision;
+use crate::ruleengine::{Family, Outcome, RuleSet};
+
+/// The verbs this module decides (the `command_at.rs` arms that call it).
+pub(in crate::detect) fn is_fileops_verb(cmd: &str) -> bool {
+    matches!(
+        cmd,
+        "cp" | "mv"
+            | "install"
+            | "ln"
+            | "unlink"
+            | "rmdir"
+            | "touch"
+            | "mkdir"
+            | "truncate"
+            | "chmod"
+            | "chown"
+            | "chgrp"
+            | "dd"
+    )
+}
+
+/// What the classifiers said about one call: the word of the stage that
+/// decided and that classifier's own reason text.
+struct Stage {
+    class: &'static str,
+    detail: String,
+}
+
+impl Stage {
+    fn clean() -> Stage {
+        Stage {
+            class: class::CLEAN,
+            detail: String::new(),
+        }
+    }
+
+    fn word(class: &'static str, detail: impl Into<String>) -> Stage {
+        Stage {
+            class,
+            detail: detail.into(),
+        }
+    }
+
+    /// A path classifier's output as a stage word: the classifier (`deny` /
+    /// `ask` word pair) and the weight it returned. `Allow` is "no objection".
+    fn tagged(deny: &'static str, ask: &'static str, d: Decision) -> Stage {
+        match d {
+            Decision::Allow => Stage::clean(),
+            Decision::Deny(r) => Stage::word(deny, r),
+            Decision::Ask(r) => Stage::word(ask, r),
+        }
+    }
+
+    /// The output of [`shape_deny_or_confined_ask`] (optionally widened by
+    /// `or_root_itself`): an Ask means every target resolved inside a safe
+    /// root, a Deny means it could not be placed. It never answers `Allow`; if it
+    /// ever did, the word matches no rule, which the engine turns into an Ask.
+    fn shape(d: Decision) -> Stage {
+        match d {
+            Decision::Ask(r) => Stage::word(class::SHAPE_CONFINED, r),
+            Decision::Deny(r) => Stage::word(class::SHAPE_UNCONFINED, r),
+            Decision::Allow => Stage::word("shape_allow_unexpected", String::new()),
+        }
+    }
+
+    fn is_clean(&self) -> bool {
+        self.class == class::CLEAN
+    }
+}
+
+/// Whether the call is recursive in the sense its verb's rules use (a fact, not a verdict).
+fn recursive_flag(cmd: &str, rest: &[&str]) -> bool {
+    match cmd {
+        "cp" => is_recursive_copy(rest),
+        "chmod" | "chown" | "chgrp" => has_short(rest, 'R') || rest.contains(&"--recursive"),
+        _ => false,
+    }
+}
+
+/// Evaluate one stage by the bundled fileops rules, and record the outcome for
+/// the shadow composition (the collector tee shares). An outcome the rules do
+/// not cover is an Ask, never an Allow.
+fn decide(cmd: &str, rest: &[&str], stage: Stage) -> Decision {
+    let facts = FileopsFacts {
+        tool: cmd.to_string(),
+        recursive: recursive_flag(cmd, rest),
+        classes: vec![stage.class.to_string()],
+        detail: stage.detail,
+    };
+    let (outcome, rule_id) = RuleSet::bundled_for(Family::Fileops).evaluate_fileops(&facts);
+    let decision = match outcome {
+        Outcome::Covered(d) => d,
+        Outcome::NotCovered => Decision::ask(
+            "fileops was not covered by any declarative rule; blastguard refuses to guess",
+        ),
+        Outcome::Undetermined(why) => Decision::ask(why),
+    };
+    tee::record_callsite_outcome(&decision, rule_id.as_deref());
+    decision
+}
+
+/// The decision for one fileops call (one segment): the system pre-pass stage,
+/// then the verb's own classifier stage, each evaluated by the rules. A Deny
+/// from either stands; otherwise the system stage's Ask (it was recorded
+/// first) outranks the verb's own Ask.
+pub(in crate::detect) fn fileops_decision(cmd: &str, rest: &[&str], ctx: &Ctx<'_>) -> Decision {
+    let system = Stage::tagged(
+        class::SYSTEM_DENY,
+        class::SYSTEM_ASK,
+        system_paths::system_mutation_verdict(cmd, rest, ctx),
+    );
+    let system = if system.is_clean() {
+        None
+    } else {
+        Some(decide(cmd, rest, system))
+    };
+    if let Some(d) = system.as_ref().filter(|d| d.is_deny()) {
+        return d.clone();
+    }
+    let own = decide(cmd, rest, verb_stage(cmd, rest, ctx));
+    if own.is_deny() {
+        return own;
+    }
+    match system {
+        Some(d) if d.is_blocking() => d,
+        _ => own,
+    }
+}
+
+fn verb_stage(cmd: &str, rest: &[&str], ctx: &Ctx<'_>) -> Stage {
+    match cmd {
+        "cp" | "mv" | "install" | "ln" => copy_move_stage(cmd, rest, ctx),
+        "unlink" | "rmdir" | "touch" | "mkdir" => unlink_stage(cmd, rest, ctx),
+        "truncate" => truncate_stage(rest, ctx),
+        "dd" => dd_stage(rest, ctx),
+        "chmod" => chmod_stage(rest, ctx),
+        "chown" | "chgrp" => chown_stage(cmd, rest, ctx),
+        // Not a fileops verb: no word, so no rule matches and the engine asks.
+        _ => Stage::word("unknown_verb", String::new()),
+    }
+}
+
+/// `cp` / `mv` / `install` / `ln`: the destination (and, for `mv`, the source)
+/// classification, on a split argv.
+fn copy_move_stage(cmd: &str, rest: &[&str], ctx: &Ctx<'_>) -> Stage {
+    let args = match parse_copy_args(cmd, rest) {
+        Ok(a) => a,
+        // The split is unknown, so no classification below may be trusted to
+        // have judged the real destination. A Deny the heuristic split still
+        // finds stands; anything else is "operands undetermined".
+        Err(why) => {
+            let legacy = copy_move_verdict(cmd, rest, ctx, &legacy_copy_args(rest));
+            if legacy.is_deny() {
+                return Stage::tagged(class::DEST_DENY, class::DEST_ASK, legacy);
+            }
+            return Stage::word(
+                class::ARGS_UNDETERMINED,
+                format!(
+                    "blastguard cannot determine the operands of this `{cmd}` ({why}), so it \
+cannot tell which path it writes (or, for mv, removes) and refuses to guess"
+                ),
+            );
+        }
+    };
+    let verdict = copy_move_verdict(cmd, rest, ctx, &args);
+    // Backlog ef7c9fbe: a recursive `cp` creates a whole tree; outside the
+    // managed places an otherwise-clean one is questioned (the landing check
+    // answers only for a copy no destination classifier objected to).
+    if cmd == "cp" && is_recursive_copy(rest) && matches!(verdict, Decision::Allow) {
+        let landing = cp_recursive_verdict(ctx, Decision::Allow, args.target_dir, &args.operands);
+        return Stage::tagged(class::LANDING_DENY, class::LANDING_ASK, landing);
+    }
+    Stage::tagged(class::DEST_DENY, class::DEST_ASK, verdict)
+}
+
+/// Backlog 21b3faad: the decision for a `cp` / `mv` / `install` whose
+/// DESTINATION is spelled through an expansion (`L=/etc/hosts; cp x $L`).
+/// `resolve` is the line's own resolution, then the AST evaluator's (see
+/// `rm::known_path_harm`). Every resolved destination is substituted back into
+/// the argv and decided like the literal spelling, so the two cannot disagree;
+/// the first Deny wins, else the first Ask. A destination that cannot be resolved is an Ask,
+/// never an Allow (CLAUDE.md section 3). A destination with no expansion is not
+/// this function's: it returns `Allow` and leaves the literal decision to
+/// [`fileops_decision`].
+pub(in crate::detect) fn copy_move_expanded_decision(
+    cmd: &str,
+    rest: &[&str],
+    ctx: &Ctx<'_>,
+    resolve: &dyn Fn(&str) -> Option<Vec<String>>,
+) -> Decision {
+    if !matches!(cmd, "cp" | "mv" | "install") {
+        return Decision::Allow;
+    }
+    // A split failure is the literal decision's Ask / Deny.
+    let Ok(args) = parse_copy_args(cmd, rest) else {
+        return Decision::Allow;
+    };
+    let dest = match args.target_dir.clone() {
+        Some(d) => d,
+        None if args.operands.len() >= 2 => match args.operands.last() {
+            Some(l) => (*l).to_string(),
+            None => return Decision::Allow,
+        },
+        None => return Decision::Allow,
+    };
+    if !has_unresolvable_expansion(&dest) {
+        return Decision::Allow;
+    }
+    let paths = match resolve(&dest) {
+        Some(p) if !p.is_empty() => p,
+        _ => {
+            return decide(
+                cmd,
+                rest,
+                Stage::word(
+                    class::EXPANSION_UNRESOLVED,
+                    format!(
+                        "the destination `{dest}` of this `{cmd}` is spelled through an expansion \
+blastguard cannot resolve, so it cannot tell which path is written and refuses to guess"
+                    ),
+                ),
+            )
+        }
+    };
+    let mut worst = Decision::Allow;
+    for path in paths {
+        let swapped: Vec<String> = rest.iter().map(|t| t.replace(&dest, &path)).collect();
+        let swapped: Vec<&str> = swapped.iter().map(String::as_str).collect();
+        let verdict = decide(cmd, &swapped, copy_move_stage(cmd, &swapped, ctx));
+        if verdict.is_deny() {
+            return verdict;
+        }
+        if matches!(worst, Decision::Allow) {
+            worst = verdict;
+        }
+    }
+    worst
+}
+
+/// `unlink` / `rmdir` (the single-file and empty-directory twins of `rm`) and the
+/// creation verbs `touch` / `mkdir`: the protected / home-asset / create classifiers
+/// over each operand, in their original order.
+fn unlink_stage(cmd: &str, rest: &[&str], ctx: &Ctx<'_>) -> Stage {
+    if matches!(cmd, "touch" | "mkdir") {
+        return Stage::tagged(
+            class::CREATE_DENY,
+            class::CREATE_ASK,
+            write_targets::analyze_create(cmd, rest, ctx),
+        );
+    }
+    for op in positional_operands(rest, &[]) {
+        if let Some(d) = protected_disarm_deny(ctx, cmd, op) {
+            return Stage::tagged(class::PROTECTED_DISARM_DENY, class::PROTECTED_DISARM_ASK, d);
+        }
+        if let Some(d) = protected_tree_deny(ctx, cmd, op) {
+            return Stage::tagged(class::PROTECTED_TREE_DENY, class::PROTECTED_TREE_ASK, d);
+        }
+        if let Some(d) = protected_glob_deny(&format!("{cmd} operand"), op) {
+            return Stage::tagged(class::PROTECTED_GLOB_DENY, class::PROTECTED_GLOB_ASK, d);
+        }
+        if let Some(d) = home_asset_deny(ctx, cmd, op) {
+            return Stage::tagged(class::HOME_ASSET_DENY, class::HOME_ASSET_ASK, d);
+        }
+    }
+    Stage::clean()
+}
+
+/// `truncate`: S6-4 Known Allow (every target a literal in Scratch / OwnWorktree,
+/// none naming command-running config), else the shape of the command placed by
+/// the location model (Round: `truncate -s 0 target/log.txt` and
+/// `truncate -s 0 /usr/lib/libc.so` were once the same verdict).
+fn truncate_stage(rest: &[&str], ctx: &Ctx<'_>) -> Stage {
+    if known_allow::known_allow("truncate", rest, ctx) {
+        return Stage::word(class::KNOWN_ALLOW, String::new());
+    }
+    Stage::shape(shape_deny_or_confined_ask(
+        ctx,
+        "truncate",
+        "truncate",
+        &positional_operands(
+            rest,
+            &["-s", "--size", "-r", "--reference", "-o", "--io-blocks"],
+        ),
+        "truncate can shrink a file to zero bytes",
+    ))
+}
+
+/// `dd`: S6-5 Known Allow, else whether it writes through `of=` (read from the
+/// shell-unquoted words; a word that may expand to `of=` counts).
+fn dd_stage(rest: &[&str], ctx: &Ctx<'_>) -> Stage {
+    if known_allow::known_allow("dd", rest, ctx) {
+        Stage::word(class::KNOWN_ALLOW, String::new())
+    } else if dd_of_operands(rest, ctx.scope.home_real()).writes() {
+        Stage::word(
+            class::DD_OF_WRITE,
+            "dd with of= writes raw bytes over a device/file",
+        )
+    } else {
+        Stage::clean()
+    }
+}
+
+/// `chmod`: recursive = the shape of the command (a safe root itself is
+/// acceptable, unlike `rm`); otherwise a mode that removes read or exec (or one that
+/// could not be located) is a disarm candidate, so each target gets the
+/// protected classifiers.
+fn chmod_stage(rest: &[&str], ctx: &Ctx<'_>) -> Stage {
+    if has_short(rest, 'R') || rest.contains(&"--recursive") {
+        let targets = chmod_mode_and_targets(rest).1;
+        return Stage::shape(
+            shape_deny_or_confined_ask(
+                ctx,
+                "chmod",
+                "recursive chmod (-R)",
+                &targets,
+                "recursive chmod re-permissions a whole tree",
+            )
+            .or_root_itself(ctx, "chmod", "recursive chmod (-R)", &targets),
+        );
+    }
+    let (mode, targets) = chmod_mode_and_targets(rest);
+    // A chmod whose mode could not be located is not a harmless chmod; treat it
+    // as disarming (restrictive). A shell-script hook needs READ as well as exec.
+    if !mode
+        .map(|m| mode_removes_exec(m) || mode_removes_read(m))
+        .unwrap_or(true)
+    {
+        return Stage::clean();
+    }
+    for t in targets {
+        if let Some(d) = protected_disarm_deny(ctx, "chmod", t) {
+            return Stage::tagged(class::PROTECTED_DISARM_DENY, class::PROTECTED_DISARM_ASK, d);
+        }
+        if let Some(d) = protected_tree_deny(ctx, "chmod", t) {
+            return Stage::tagged(class::PROTECTED_TREE_DENY, class::PROTECTED_TREE_ASK, d);
+        }
+        if let Some(d) = protected_glob_deny("chmod target", t) {
+            return Stage::tagged(class::PROTECTED_GLOB_DENY, class::PROTECTED_GLOB_ASK, d);
+        }
+    }
+    Stage::clean()
+}
+
+/// `chown` / `chgrp`: recursive = the shape of the command (the first positional
+/// operand is the OWNER spec, not a path); otherwise each target gets the
+/// protected re-own classifier.
+fn chown_stage(verb: &str, rest: &[&str], ctx: &Ctx<'_>) -> Stage {
+    if has_short(rest, 'R') || rest.contains(&"--recursive") {
+        let operands = positional_operands(rest, &[]);
+        let targets = operands.get(1..).unwrap_or(&[]);
+        return Stage::shape(
+            shape_deny_or_confined_ask(
+                ctx,
+                "chown",
+                "recursive chown (-R)",
+                targets,
+                "recursive chown re-owns a whole tree",
+            )
+            .or_root_itself(ctx, "chown", "recursive chown (-R)", targets),
+        );
+    }
+    let (_owner, targets) = chown_owner_and_targets(rest);
+    for t in targets {
+        if let Some(d) = protected_reown_ask(ctx, verb, t) {
+            return Stage::tagged(class::REOWN_DENY, class::REOWN_ASK, d);
+        }
+    }
+    Stage::clean()
+}

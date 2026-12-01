@@ -21,6 +21,7 @@
 //! - 移行済みファミリー (ルールを持つ family) のスコープ内でどのルールにも一致しない
 //!   facts は `Covered(Decision::Ask(..))` (§6)。
 
+use crate::facts::fileops::FileopsFacts;
 use crate::facts::find_xargs::FindXargsFacts;
 use crate::facts::gh::GhFacts;
 use crate::facts::git::GitFacts;
@@ -47,6 +48,8 @@ const BUNDLED_RM: &str = include_str!("../../rules/rm.toml");
 const BUNDLED_GIT: &str = include_str!("../../rules/git.toml");
 /// 同梱の find / xargs ルール (find-xargs-migrate)。同上。
 const BUNDLED_FIND_XARGS: &str = include_str!("../../rules/find_xargs.toml");
+/// 同梱の fileops ルール。同上。
+const BUNDLED_FILEOPS: &str = include_str!("../../rules/fileops.toml");
 
 /// engine の三値 (spec §6 / §7)。
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -81,6 +84,8 @@ pub enum Family {
     /// `rules/find_xargs.toml`。`facts::find_xargs` の facts を評価する
     /// (`RuleSet::evaluate_find_xargs`)。
     FindXargs,
+    /// `rules/fileops.toml`。`facts::fileops` の facts を評価する (`RuleSet::evaluate_fileops`)。
+    Fileops,
 }
 
 /// 移行済みファミリー。kill は kill-migrate (2026-12-01) で移行済み:
@@ -98,6 +103,7 @@ pub const MIGRATED_FAMILIES: &[Family] = &[
     Family::Rm,
     Family::Git,
     Family::FindXargs,
+    Family::Fileops,
 ];
 
 /// engine への入力 (spec §4 facts 語彙)。facts lib の抽出結果をそのまま包む。
@@ -194,6 +200,8 @@ enum Field {
     FxSite,
     FxPayload,
     FxFeedClasses,
+    FileopsRecursive,
+    FileopsClasses,
 }
 
 impl Field {
@@ -224,6 +232,7 @@ impl Field {
                 | Field::FxExecRm
                 | Field::FxExecShell
                 | Field::FxSeparatorsLost
+                | Field::FileopsRecursive
         )
     }
 }
@@ -238,6 +247,7 @@ enum View<'a> {
     Rm(&'a RmFacts),
     Git(&'a GitFacts),
     FindXargs(&'a FindXargsFacts),
+    Fileops(&'a FileopsFacts),
 }
 
 impl View<'_> {
@@ -250,6 +260,7 @@ impl View<'_> {
             View::Rm(_) => "rm",
             View::Git(_) => "git",
             View::FindXargs(f) => f.tool,
+            View::Fileops(f) => f.tool.as_str(),
         }
     }
 
@@ -268,6 +279,9 @@ impl View<'_> {
             (View::FindXargs(x), Field::FxPayload) => vec![x.payload],
             (View::FindXargs(x), Field::FxFeedClasses) => {
                 x.feed_classes.iter().map(String::as_str).collect()
+            }
+            (View::Fileops(f), Field::FileopsClasses) => {
+                f.classes.iter().map(String::as_str).collect()
             }
             (View::Gh(g), Field::GhGroup) => one(&g.group),
             (View::Gh(g), Field::GhSub) => one(&g.sub),
@@ -306,6 +320,7 @@ impl View<'_> {
             (View::FindXargs(x), Field::FxExecRm) => Some(x.exec_rm),
             (View::FindXargs(x), Field::FxExecShell) => Some(x.exec_shell),
             (View::FindXargs(x), Field::FxSeparatorsLost) => Some(x.separators_lost),
+            (View::Fileops(f), Field::FileopsRecursive) => Some(f.recursive),
             _ => None,
         }
     }
@@ -343,6 +358,8 @@ impl View<'_> {
                 .replace("{xargs.detail}", &x.detail)
                 .replace("{find.confined_root}", &x.confined_root)
                 .replace("{find.roots}", &x.roots),
+            // fileops: `{fileops.detail}` = the deciding path classifier's own reason text.
+            View::Fileops(f) => reason.replace("{fileops.detail}", &f.detail),
             View::Readonly(r) => reason
                 .replace("{cmd}", &r.cmd)
                 .replace("{operand}", r.protected_operand.as_deref().unwrap_or("")),
@@ -414,6 +431,8 @@ fn parse_field(family: Family, name: &str) -> Option<Field> {
         (Family::FindXargs, "exec.site") => Some(Field::FxSite),
         (Family::FindXargs, "exec.payload") => Some(Field::FxPayload),
         (Family::FindXargs, "xargs.feed_classes") => Some(Field::FxFeedClasses),
+        (Family::Fileops, "fileops.recursive") => Some(Field::FileopsRecursive),
+        (Family::Fileops, "fileops.classes") => Some(Field::FileopsClasses),
         (Family::Readonly, "readonly.read_only") => Some(Field::RoReadOnly),
         (Family::Readonly, "readonly.exec_flag") => Some(Field::RoExecFlag),
         (Family::Readonly, "readonly.pager_env") => Some(Field::RoPagerEnv),
@@ -450,7 +469,8 @@ fn parse_cond(family: Family, key: &str, v: &toml::Value) -> Result<Cond, String
     let bad = || format!("match key `{key}`: value has the wrong type");
     match suffix {
         "any" | "not" => {
-            if field.is_bool() || field == Field::Tool {
+            // `tool_any` / `tool_not` are allowed (fileops: one rule covers a verb set).
+            if field.is_bool() {
                 return Err(format!("unknown match key `{key}`"));
             }
             let l = str_list(v).ok_or_else(bad)?;
@@ -472,9 +492,8 @@ fn parse_cond(family: Family, key: &str, v: &toml::Value) -> Result<Cond, String
             Field::Pids
             | Field::TeeClasses
             | Field::RmClasses
-            | Field::FxFeedClasses => {
-                Ok(Cond::EqList(field, str_list(v).ok_or_else(bad)?))
-            }
+            | Field::FileopsClasses
+            | Field::FxFeedClasses => Ok(Cond::EqList(field, str_list(v).ok_or_else(bad)?)),
             _ => Ok(Cond::EqStr(field, v.as_str().ok_or_else(bad)?.to_string())),
         },
     }
@@ -681,6 +700,7 @@ impl RuleSet {
                 RuleSet::from_toml(Family::Rm, BUNDLED_RM),
                 RuleSet::from_toml(Family::Git, BUNDLED_GIT),
                 RuleSet::from_toml(Family::FindXargs, BUNDLED_FIND_XARGS),
+                RuleSet::from_toml(Family::Fileops, BUNDLED_FILEOPS),
             ])
         })
     }
@@ -750,6 +770,26 @@ impl RuleSet {
             &Determination::known(Some(facts.clone())),
             View::FindXargs,
             "find/xargs matched no declarative rule; blastguard refuses to guess",
+        )
+        .unwrap_or((Outcome::NotCovered, None))
+    }
+
+    /// 1 つの fileops 呼び出し (1 セグメント) の facts を評価する。評価順・fail-closed は
+    /// [`RuleSet::evaluate_tee`] と同じ。どのルールにも一致しなければ Ask (推測しない)。
+    pub fn evaluate_fileops(&self, facts: &FileopsFacts) -> (Outcome, Option<String>) {
+        if let Some(why) = &self.load_error {
+            return (
+                Outcome::Covered(Decision::Deny(format!(
+                    "blastguard rules failed to load (all denied): {why}"
+                ))),
+                None,
+            );
+        }
+        self.eval_family(
+            Family::Fileops,
+            &Determination::known(Some(facts.clone())),
+            View::Fileops,
+            "fileops matched no declarative rule; blastguard refuses to guess",
         )
         .unwrap_or((Outcome::NotCovered, None))
     }

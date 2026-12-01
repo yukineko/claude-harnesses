@@ -241,13 +241,13 @@ pub fn compose_detect(
     compose_detect_with_tee(command, legacy, rules, tee)
 }
 
-/// tee と find / xargs は呼び出し点 (セグメントごと) で engine が評価され、同じ collector
-/// で合成に渡る。どちらかが移行済みなら collector の結果を合成に使う
+/// tee・find / xargs・fileops は呼び出し点 (セグメントごと) で engine が評価され、同じ
+/// collector で合成に渡る。どれかが移行済みなら collector の結果を合成に使う
 /// (collector に載るのは移行済み family の判定だけ)。
 fn callsite_families_migrated() -> bool {
     crate::ruleengine::MIGRATED_FAMILIES
         .iter()
-        .any(|f| matches!(f, Family::Tee | Family::FindXargs))
+        .any(|f| matches!(f, Family::Tee | Family::FindXargs | Family::Fileops))
 }
 
 /// [`compose_detect`] with the tee outcome supplied by the caller (the

@@ -71,9 +71,10 @@ pub(super) fn drop_unknown_head_tee_outcomes(mark: usize) {
     });
 }
 
-/// Record one call-site engine outcome for shadow composition. `tee`, `rm`
-/// and `find` / `xargs` are decided at their call sites and share this
-/// collector: [`collect_tee_outcome`] returns the most restrictive.
+/// Record one call-site engine outcome for shadow composition. `tee`, `rm`,
+/// `find` / `xargs` and fileops (`fileops/decide.rs`) are decided at their
+/// call sites and share this collector: [`collect_tee_outcome`] returns the
+/// most restrictive.
 pub(super) fn record_callsite_outcome(decision: &Decision, rule_id: Option<&str>) {
     TEE_OUTCOMES.with(|c| {
         if let Some(v) = c.borrow_mut().as_mut() {

@@ -1,0 +1,187 @@
+# 宣言ルール (docs/specs/blastguard-declarative-rules.md §4)。
+# 評価順は deny -> ask -> allow。allow 側に *_regex は書けない (§9)。
+# protected / system パス判定と Write・Edit ツール判定の唯一の正典 (旧 detect/protected.rs と
+# detect/file_tool.rs の判定部は protected-migrate で削除済み)。
+#
+# facts (src/facts/protected.rs。抽出は detect/protected_call.rs と detect/file_tool_call.rs):
+#   protected.classes   その判定点が観測した事実の語 (ちょうど 1 つ)
+#   {protected.detail}  観測した対象についての理由文 (動作・パス名・SYSTEM_HARM_MARK を含みうる)
+#
+# system harm (理由に SYSTEM_HARM_MARK): system_glob / system_new_file。どの要求でも Deny のまま。
+# protected パスの変更は Ask (強化か無効化かがツール呼び出しから判別できない)。無効化・木ごとの
+# 破壊・protected を狙うワイルドカードは Deny。判定不能 (symlink 解決不能) は Ask。
+# Allow は「この判定点は追加の拒否・確認をしない」の意味で、以降の規則はそのまま走る。
+
+# --- deny ---
+
+[[rule]]
+id       = "protected-system-glob"
+decision = "deny"
+reason   = "{protected.detail}"
+[rule.match]
+tool = "protected"
+"protected.classes" = ["system_glob"]
+
+[[rule]]
+id       = "protected-system-new-file"
+decision = "deny"
+reason   = "{protected.detail}"
+[rule.match]
+tool = "protected"
+"protected.classes" = ["system_new_file"]
+
+[[rule]]
+id       = "protected-disarm"
+decision = "deny"
+reason   = "{protected.detail}"
+[rule.match]
+tool = "protected"
+"protected.classes" = ["disarm"]
+
+[[rule]]
+id       = "protected-tree"
+decision = "deny"
+reason   = "{protected.detail}"
+[rule.match]
+tool = "protected"
+"protected.classes" = ["tree"]
+
+[[rule]]
+id       = "protected-glob"
+decision = "deny"
+reason   = "{protected.detail}"
+[rule.match]
+tool = "protected"
+"protected.classes" = ["glob_protected"]
+
+[[rule]]
+id       = "filetool-main-tree-refusal"
+decision = "deny"
+reason   = "{protected.detail}"
+[rule.match]
+tool = "protected"
+"protected.classes" = ["main_tree_refusal"]
+
+[[rule]]
+id       = "filetool-git-internal"
+decision = "deny"
+reason   = "{protected.detail}"
+[rule.match]
+tool = "protected"
+"protected.classes" = ["git_internal"]
+
+[[rule]]
+id       = "filetool-empty-content"
+decision = "deny"
+reason   = "{protected.detail}"
+[rule.match]
+tool = "protected"
+"protected.classes" = ["empty_content"]
+
+# --- ask ---
+
+[[rule]]
+id       = "protected-workflow-file"
+decision = "ask"
+reason   = "{protected.detail}"
+[rule.match]
+tool = "protected"
+"protected.classes" = ["workflow_file"]
+
+[[rule]]
+id       = "protected-path"
+decision = "ask"
+reason   = "{protected.detail}"
+[rule.match]
+tool = "protected"
+"protected.classes" = ["protected_path"]
+
+[[rule]]
+id       = "protected-unresolved"
+decision = "ask"
+reason   = "{protected.detail}"
+[rule.match]
+tool = "protected"
+"protected.classes" = ["protected_unresolved"]
+
+[[rule]]
+id       = "protected-system-unresolved"
+decision = "ask"
+reason   = "{protected.detail}"
+[rule.match]
+tool = "protected"
+"protected.classes" = ["system_unresolved"]
+
+[[rule]]
+id       = "protected-launch-agents"
+decision = "ask"
+reason   = "{protected.detail}"
+[rule.match]
+tool = "protected"
+"protected.classes" = ["launch_agents"]
+
+[[rule]]
+id       = "protected-worktree-move"
+decision = "ask"
+reason   = "{protected.detail}"
+[rule.match]
+tool = "protected"
+"protected.classes" = ["worktree_move"]
+
+[[rule]]
+id       = "protected-worktree-move-unplaced"
+decision = "ask"
+reason   = "{protected.detail}"
+[rule.match]
+tool = "protected"
+"protected.classes" = ["worktree_move_unplaced"]
+
+[[rule]]
+id       = "protected-reown"
+decision = "ask"
+reason   = "{protected.detail}"
+[rule.match]
+tool = "protected"
+"protected.classes" = ["reown"]
+
+[[rule]]
+id       = "protected-landing-tree"
+decision = "ask"
+reason   = "{protected.detail}"
+[rule.match]
+tool = "protected"
+"protected.classes" = ["landing_tree"]
+
+[[rule]]
+id       = "protected-ancestor-landing"
+decision = "ask"
+reason   = "{protected.detail}"
+[rule.match]
+tool = "protected"
+"protected.classes" = ["ancestor_landing"]
+
+[[rule]]
+id       = "filetool-unreadable-operand"
+decision = "ask"
+reason   = "{protected.detail}"
+[rule.match]
+tool = "protected"
+"protected.classes" = ["unreadable_operand"]
+
+# --- allow ---
+
+[[rule]]
+id       = "filetool-config-file"
+decision = "allow"
+reason   = "a config file that is neither protected nor inside a system directory"
+[rule.match]
+tool = "protected"
+"protected.classes" = ["config_file"]
+
+[[rule]]
+id       = "filetool-clean"
+decision = "allow"
+reason   = "no protected / system / git-internal / main-tree objection to this file-tool call"
+[rule.match]
+tool = "protected"
+"protected.classes" = ["clean"]

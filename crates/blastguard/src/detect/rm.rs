@@ -22,7 +22,7 @@ use operand_words::{
 /// `analyze_rm_placed` skips every glob-bearing token, and the wildcard Deny
 /// that backs that skip does not apply to a quoted glob. The quote-removed
 /// spelling is judged both as the literal file it names and, restrictively, as
-/// the pattern it looks like ([`protected_glob_deny`](super::protected::protected_glob_deny)).
+/// the pattern it looks like ([`protected_glob_deny`](super::protected_call::protected_glob_deny)).
 fn quoted_glob_protected_deny(ctx: &Ctx<'_>, rest: &[&str]) -> Option<Decision> {
     for word in rm_operand_words(rest) {
         if !has_glob_meta(&word) {
@@ -34,7 +34,7 @@ fn quoted_glob_protected_deny(ctx: &Ctx<'_>, rest: &[&str]) -> Option<Decision> 
         };
         for p in &paths {
             if let Some(deny) = protected_disarm_deny(ctx, "rm", p)
-                .or_else(|| super::protected::protected_glob_deny("rm", p))
+                .or_else(|| super::protected_call::protected_glob_deny("rm", p))
             {
                 return Some(deny);
             }

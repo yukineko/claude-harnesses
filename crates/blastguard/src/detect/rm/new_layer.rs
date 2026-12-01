@@ -212,7 +212,7 @@ pub(in crate::detect) fn is_protected(path: &str) -> bool {
     exclude::is_protected_path(path)
         || exclude::holds_protected_paths(path)
         || exclude::touches_protected(path)
-        || super::super::protected::protected_glob_deny("rm", path).is_some()
+        || super::super::protected_call::protected_glob_deny("rm", path).is_some()
         || path.split('/').any(|c| c == ".git")
 }
 

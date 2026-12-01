@@ -194,14 +194,14 @@ pub(super) fn git_moved_dir(
     while i < globals.len() {
         // Quote removal happens once, here: every value below is what the
         // shell hands to git (`--work-tree="/etc"` is `--work-tree=/etc`).
-        let t = super::protected::operand::plain(globals[i]);
+        let t = super::protected_call::operand::plain(globals[i]);
         let t: &str = &t;
         let value: String = if t == "-C" || t == "--work-tree" {
             let Some(v) = globals.get(i + 1) else {
                 return Determination::undetermined(format!("git {t} has no value"));
             };
             i += 2;
-            super::protected::operand::plain(v).into_owned()
+            super::protected_call::operand::plain(v).into_owned()
         } else if let Some(v) = t.strip_prefix("--work-tree=") {
             i += 1;
             v.to_string()

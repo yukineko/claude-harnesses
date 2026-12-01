@@ -9,7 +9,7 @@
 //! `cp x /etc/f` is Deny). Removing the quotes at each caller was the recurring
 //! gap: a new caller, a new spelling hole.
 //!
-//! The path judgements ([`super::protected`], `git_moved_dir`) therefore call
+//! The path judgements ([`super::protected_call`], `git_moved_dir`) therefore call
 //! [`plain`] FIRST and use its value for everything after. The removal is done
 //! by the shell word parser ([`first_shell_word`]), once; a word that still
 //! needs real expansion (`$`, backtick) is returned untouched so the callers'

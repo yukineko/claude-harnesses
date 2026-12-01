@@ -1,6 +1,6 @@
 pub(super) mod write_targets;
 
-use super::protected::{system_entry_landing_block, system_landing_block};
+use super::protected_call::{system_entry_landing_block, system_landing_block};
 use super::{
     basename, exclude, is_bare_redirect_op, is_redirect_token, is_short_flag,
     protected_disarm_deny, protected_glob_deny, protected_landing_block, protected_path_block,
@@ -914,7 +914,7 @@ fn copy_move_verdict(cmd: &str, rest: &[&str], ctx: &Ctx<'_>, args: &CopyArgs<'_
             if let Some(deny) = protected_glob_deny("mv source", src) {
                 return deny;
             }
-            if let Some(ask) = super::protected::worktree_move_ask(ctx, "mv source", src) {
+            if let Some(ask) = super::protected_call::worktree_move_ask(ctx, "mv source", src) {
                 return ask;
             }
             // Round 2: `find … -exec mv {} /tmp/ \;` re-analyses to the tail

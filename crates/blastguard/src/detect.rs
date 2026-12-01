@@ -74,7 +74,7 @@ mod cwd;
 mod denoise;
 mod echo_script_file;
 mod executors;
-mod file_tool;
+mod file_tool_call;
 pub(crate) mod fileops;
 mod find_xargs;
 mod function_calls;
@@ -92,7 +92,7 @@ mod interpreter;
 mod option_words;
 mod payload;
 mod printf_eval;
-mod protected;
+mod protected_call;
 mod readings;
 mod readonly;
 mod script_file_decide;
@@ -129,7 +129,7 @@ use crate::scope::managed_places;
 use blast_tier::{analyze_high_blast_tier, high_blast_outside_tree_rm};
 pub(crate) use crate::facts::condukt::AUTONOMY_SELF_GRANT;
 use denoise::denoised_eval_rescan;
-use file_tool::{detect_edit, detect_write, unreadable_operand};
+use file_tool_call::{detect_edit, detect_write, unreadable_operand};
 use gh_call::gh_verdict;
 use readings::detect_bash_every_reading;
 
@@ -162,7 +162,7 @@ use readonly::{
     unknown_verb_protected_ask_after,
 };
 
-use protected::{
+use protected_call::{
     glob_literal_prefix, protected_disarm_deny, protected_glob_deny, protected_landing_block,
     protected_path_block, protected_path_block_at, protected_path_lexical_block,
     protected_reown_ask, protected_tree_deny, real_system_path_block, system_path_block,

@@ -20,7 +20,7 @@
 //! as written.
 
 use super::super::fileops::write_targets::git_verb_is_builtin;
-use super::super::protected::operand::expand_glob_path;
+use super::super::protected_call::operand::expand_glob_path;
 use super::super::rm::{expand_braces_in_word, BraceWord};
 use super::super::segment::segment_spans;
 use super::super::vars::{quote_aware_words, unquote_literal_value};

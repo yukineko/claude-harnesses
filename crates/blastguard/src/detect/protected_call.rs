@@ -1,10 +1,53 @@
+//! Protected gate/config path and system-directory classifiers: the call site of
+//! the `protected` rule family.
+//!
+//! Since protected-migrate (2026-12-02) this module holds NO verdict of its own.
+//! Each classifier observes a fact about one path (it is a workflow file, a
+//! protected gate/config path, a deliberate disarm, a system directory, a
+//! symlink that cannot be resolved, ...) and hands it to [`judge`], which builds
+//! a [`ProtectedFacts`] record and lets `rules/protected.toml` decide what that
+//! fact means (Ask, Deny, system-harm Deny). The reason text is composed here
+//! (it names the action and the path) and inserted by the rule as
+//! `{protected.detail}`.
+//!
+//! The wording is shared by every call site (Write, Edit/MultiEdit/
+//! NotebookEdit, truncating and append redirects, `cp`/`mv` destination, `tee`,
+//! `sed -i`, `sort -o`, `uniq` out) so that [`crate::rule_id`] gives the whole
+//! class ONE stable signature.
+//!
+//! A protected path is an Ask, not a Deny: the path match is certain, the HARM
+//! is not. blastguard cannot tell from the tool call whether an edit
+//! strengthens or disarms a gate. `Decision::hardened` collapses an Ask to a
+//! Deny in every headless/agent context where nobody can answer.
+
 pub(super) mod operand;
 use super::{exclude, has_glob_meta, Ctx, Decision, Determination};
+use crate::facts::protected::{class, ProtectedFacts};
 use operand::{plain, unquoted_operand};
 
-/// Write is new/overwrite both. We stay conservative and only Deny the clearly
-/// destructive shapes: replacing a (non-config) file with empty content, or
-/// overwriting git internals. Everything else is allowed.
+/// Evaluate one observed fact with the bundled protected rules. A fact no rule
+/// covers, or one the engine cannot decide, is refused (`Ask`), never allowed.
+pub(super) fn judge(action: &str, class: &str, detail: String) -> Decision {
+    let facts = ProtectedFacts {
+        action: action.to_string(),
+        classes: vec![class.to_string()],
+        detail,
+    };
+    let rules = crate::ruleengine::RuleSet::bundled_for(crate::ruleengine::Family::Protected);
+    match rules.evaluate_protected(&facts).0 {
+        crate::ruleengine::Outcome::Covered(d) => d,
+        crate::ruleengine::Outcome::NotCovered => Decision::ask(
+            "a protected-path check was not covered by any declarative rule; blastguard refuses to guess",
+        ),
+        crate::ruleengine::Outcome::Undetermined(why) => Decision::ask(why),
+    }
+}
+
+/// The reason text of a system-harm hit: carries [`crate::model::SYSTEM_HARM_MARK`].
+fn harm_detail(reason: String) -> String {
+    format!("{reason} {}", crate::model::SYSTEM_HARM_MARK)
+}
+
 /// Verdict for a tool call that would MODIFY a protected gate/hook/policy path,
 /// or `None` when the target is not one.
 ///
@@ -87,11 +130,15 @@ pub(super) fn protected_path_block_at(
             &format!("{path}, which resolves to {real}"),
             &real,
         ),
-        Determination::Undetermined(u) => Some(Decision::ask(format!(
-            "{action} target ({path}) could not be resolved through its symlinks ({u}) — \
+        Determination::Undetermined(u) => Some(judge(
+            action,
+            class::PROTECTED_UNRESOLVED,
+            format!(
+                "{action} target ({path}) could not be resolved through its symlinks ({u}) — \
 blastguard cannot tell whether it lands on a gate/config file it protects or on a GitHub \
 Actions workflow, so it refuses to guess"
-        ))),
+            ),
+        )),
     }
 }
 
@@ -122,20 +169,28 @@ fn protected_verdict(ctx: &Ctx<'_>, action: &str, shown: &str, judged: &str) -> 
     // write site that already routes through this function (Write, Edit,
     // MultiEdit, redirects, tee, cp/mv, sed -i, sort -o, ...) inherits it.
     if exclude::is_workflow_path(judged) {
-        return Some(Decision::ask(format!(
-            "{action} targets a GitHub Actions workflow file ({shown}) — GitHub Actions \
+        return Some(judge(
+            action,
+            class::WORKFLOW_FILE,
+            format!(
+                "{action} targets a GitHub Actions workflow file ({shown}) — GitHub Actions \
 configuration requires an explicit user request"
-        )));
+            ),
+        ));
     }
     if exclude::is_protected_path(judged)
         && !ctx.in_worktree_checkout(judged)
         && !literal_dir_glob_in_worktree_checkout(ctx, judged)
     {
-        Some(Decision::ask(format!(
-            "{action} targets a protected gate/config path ({shown}) — it controls which hooks, \
+        Some(judge(
+            action,
+            class::PROTECTED_PATH,
+            format!(
+                "{action} targets a protected gate/config path ({shown}) — it controls which hooks, \
 gates or policies run, and blastguard cannot tell from the tool call whether this strengthens \
 or disarms it, so it refuses to guess"
-        )))
+            ),
+        ))
     } else {
         None
     }
@@ -313,11 +368,15 @@ pub(super) fn system_path_block(action: &str, target: &str, ctx: &Ctx) -> Option
                     .iter()
                     .all(|p| ctx.confined_root(action, &[p.as_str()]).is_none())
             {
-                return Some(Decision::deny_system_harm(format!(
-                    "'{action} {target}' writes into a system directory - the glob expands to \
+                return Some(judge(
+                    action,
+                    class::SYSTEM_GLOB,
+                    harm_detail(format!(
+                        "'{action} {target}' writes into a system directory - the glob expands to \
 {} (every match is a system directory); a NEW file there is itself the change",
-                    expanded.join(", ")
-                )));
+                        expanded.join(", ")
+                    )),
+                ));
             }
         }
     }
@@ -328,11 +387,15 @@ pub(super) fn system_path_block(action: &str, target: &str, ctx: &Ctx) -> Option
     if ctx.confined_root(action, &[target]).is_some() {
         return None;
     }
-    Some(Decision::deny_system_harm(format!(
-        "'{action} {target}' writes into a system directory - a NEW file there is itself the \
+    Some(judge(
+        action,
+        class::SYSTEM_NEW_FILE,
+        harm_detail(format!(
+            "'{action} {target}' writes into a system directory - a NEW file there is itself the \
 change (a `sudoers.d`/`paths.d` drop-in, a LaunchDaemon plist, a binary shadowing one on \
 $PATH), so whether the old bytes were recoverable does not make it safe"
-    )))
+        )),
+    ))
 }
 
 /// Ask for a write that creates a NEW file inside a per-user
@@ -393,10 +456,14 @@ pub(super) fn launch_agents_new_file_ask(action: &str, target: &str) -> Option<D
             } else {
                 format!("a file whose existence could not be read ({e})")
             };
-            Some(Decision::ask(format!(
-                "'{action} {target}' creates {why} in a LaunchAgents directory — launchd runs \
+            Some(judge(
+                action,
+                class::LAUNCH_AGENTS,
+                format!(
+                    "'{action} {target}' creates {why} in a LaunchAgents directory — launchd runs \
 a plist placed there at every login (persistence), so blastguard asks before installing one"
-            )))
+                ),
+            ))
         }
     }
 }
@@ -443,13 +510,13 @@ fn landing_system_block(
 ) -> Result<Option<Decision>, String> {
     match landing {
         None => Ok(None),
-        // macOS: the writable data volume is mounted at `/` through firmlinks,
-        // and some of its symlinks (`/home -> /System/Volumes/Data/home`)
-        // canonicalise to the volume's own path. That prefix is NOT the sealed
-        // `/System`; the path below it is what the root view shows, so it is
-        // judged as such (`/System/Volumes/Data/private/etc/x` is still
-        // `/private/etc/x`, a system directory).
         Some(Determination::Known(real)) => {
+            // macOS: the writable data volume is mounted at `/` through firmlinks,
+            // and some of its symlinks (`/home -> /System/Volumes/Data/home`)
+            // canonicalise to the volume's own path. That prefix is NOT the sealed
+            // `/System`; the path below it is what the root view shows, so it is
+            // judged as such (`/System/Volumes/Data/private/etc/x` is still
+            // `/private/etc/x`, a system directory).
             let rooted = match real.strip_prefix("/System/Volumes/Data/") {
                 Some(rest) => format!("/{rest}"),
                 None => real,
@@ -492,10 +559,14 @@ pub(super) fn system_landing_block(ctx: &Ctx<'_>, action: &str, path: &str) -> O
     }
     match real_system_path_block(action, path, ctx) {
         Ok(verdict) => verdict,
-        Err(why) => Some(Decision::ask(format!(
-            "{action} target ({path}) could not be resolved through its symlinks ({why}) — \
+        Err(why) => Some(judge(
+            action,
+            class::SYSTEM_UNRESOLVED,
+            format!(
+                "{action} target ({path}) could not be resolved through its symlinks ({why}) — \
 blastguard cannot tell whether it lands in a system directory, so it refuses to guess"
-        ))),
+            ),
+        )),
     }
 }
 
@@ -604,10 +675,14 @@ pub(super) fn system_entry_landing_block(
     let landing = entry_landing(path, ctx.raw_base.as_deref(), no_deref);
     match landing_system_block(action, landing, ctx) {
         Ok(verdict) => verdict,
-        Err(why) => Some(Decision::ask(format!(
-            "{action} target ({path}) could not be resolved through its symlinks ({why}) — \
+        Err(why) => Some(judge(
+            action,
+            class::SYSTEM_UNRESOLVED,
+            format!(
+                "{action} target ({path}) could not be resolved through its symlinks ({why}) — \
 blastguard cannot tell whether it lands in a system directory, so it refuses to guess"
-        ))),
+            ),
+        )),
     }
 }
 
@@ -682,10 +757,14 @@ fn glob_spelling_hits(ctx: &Ctx<'_>, p: &str) -> Vec<String> {
 pub(super) fn protected_disarm_deny(ctx: &Ctx<'_>, action: &str, path: &str) -> Option<Decision> {
     let hit = |p: &str| exclude::is_protected_path(p) && !ctx.in_worktree_checkout(p);
     if hit_any_spelling(ctx, path, hit) {
-        Some(Decision::deny(format!(
-            "{action} disarms a protected gate/config path ({path}) without writing to it — \
+        Some(judge(
+            action,
+            class::DISARM,
+            format!(
+                "{action} disarms a protected gate/config path ({path}) without writing to it — \
 it controls which hooks, gates or policies run, so blastguard refuses"
-        )))
+            ),
+        ))
     } else {
         None
     }
@@ -706,10 +785,14 @@ pub(super) fn protected_tree_deny(ctx: &Ctx<'_>, action: &str, path: &str) -> Op
             && !ctx.in_worktree_checkout(p)
     };
     if hit_any_spelling(ctx, path, hit) {
-        Some(Decision::deny(format!(
-            "{action} destroys a directory tree holding protected gate/config paths ({path}) — \
+        Some(judge(
+            action,
+            class::TREE,
+            format!(
+                "{action} destroys a directory tree holding protected gate/config paths ({path}) — \
 it controls which hooks, gates or policies run, so blastguard refuses"
-        )))
+            ),
+        ))
     } else {
         None
     }
@@ -733,11 +816,15 @@ pub(super) fn worktree_move_ask(ctx: &Ctx<'_>, action: &str, src: &str) -> Optio
     };
     let base = ctx.base_for("mv");
     let refuse = |what: &str| {
-        Some(Decision::ask(format!(
-            "{action} {src} moves {what} — each linked worktree's `.git` link and git's worktree \
+        Some(judge(
+            action,
+            class::WORKTREE_MOVE,
+            format!(
+                "{action} {src} moves {what} — each linked worktree's `.git` link and git's worktree \
 registry would point at a path that no longer exists, and uncommitted work goes with it; \
 blastguard cannot tell that this is intended and refuses to guess"
-        )))
+            ),
+        ))
     };
     match ctx.scope.classify_worktree(&subject, base) {
         Determination::Known(super::Placement::IsRoot { .. }) => {
@@ -759,17 +846,21 @@ blastguard cannot tell that this is intended and refuses to guess"
         }
         Determination::Undetermined(_) => {}
     }
+    // Not placeable under a storage root: ask the filesystem instead. An
+    // observed plain directory (no linked checkout in or directly below it)
+    // moves no worktree; anything unobserved keeps the Ask.
     if subject.contains("worktrees") {
-        // Not placeable under a storage root: ask the filesystem instead. An
-        // observed plain directory (no linked checkout in or directly below it)
-        // moves no worktree; anything unobserved keeps the Ask.
         if let Determination::Known(true) = ctx.scope.holds_no_linked_worktree(&subject, base) {
             return None;
         }
-        return Some(Decision::ask(format!(
-            "{action} {src} names a worktree directory that could not be placed — blastguard \
+        return Some(judge(
+            action,
+            class::WORKTREE_MOVE_UNPLACED,
+            format!(
+                "{action} {src} names a worktree directory that could not be placed — blastguard \
 cannot tell whether it moves linked worktrees away, and refuses to guess"
-        )));
+            ),
+        ));
     }
     None
 }
@@ -804,11 +895,15 @@ pub(super) fn protected_reown_ask(ctx: &Ctx<'_>, action: &str, path: &str) -> Op
     if !reaches {
         return None;
     }
-    Some(Decision::ask(format!(
-        "{action} re-owns a protected gate/config path ({path}) — whether that disarms the \
+    Some(judge(
+        action,
+        class::REOWN,
+        format!(
+            "{action} re-owns a protected gate/config path ({path}) — whether that disarms the \
 gate depends on the new owner and on which account its loader runs as, neither of which is \
 on the command line, so blastguard refuses to guess and asks"
-    )))
+        ),
+    ))
 }
 
 /// Verdict for a RECURSIVE copy whose landing directory is, or holds, protected
@@ -840,11 +935,15 @@ pub(super) fn protected_landing_block(ctx: &Ctx<'_>, action: &str, dir: &str) ->
         return protected_path_block(ctx, action, dir);
     }
     if exclude::holds_protected_paths(dir) {
-        return Some(Decision::ask(format!(
-            "{action} lands a whole tree in {dir}, which holds protected gate/config paths — \
+        return Some(judge(
+            action,
+            class::LANDING_TREE,
+            format!(
+                "{action} lands a whole tree in {dir}, which holds protected gate/config paths — \
 blastguard cannot tell from the command line which files the copy creates there, and refuses \
 to guess"
-        )));
+            ),
+        ));
     }
     None
 }
@@ -879,11 +978,15 @@ pub(super) fn protected_ancestor_landing_ask(
         .iter()
         .any(|d| targets.iter().any(|t| ancestor_of(d, t)));
     hit.then(|| {
-        Decision::ask(format!(
-            "{action} runs in {dir}, a directory above ~/.claude — the files it writes are named \
+        judge(
+            action,
+            class::ANCESTOR_LANDING,
+            format!(
+                "{action} runs in {dir}, a directory above ~/.claude — the files it writes are named \
 inside the patch, not on the command line, so blastguard cannot tell whether it rewrites a \
 protected gate/config path and refuses to guess"
-        ))
+            ),
+        )
     })
 }
 
@@ -934,10 +1037,14 @@ pub(super) fn protected_glob_deny(action: &str, tok: &str) -> Option<Decision> {
     }
     let prefix = glob_literal_prefix(tok)?;
     if exclude::touches_protected(&prefix) {
-        Some(Decision::deny(format!(
-            "{action} is a wildcard ({tok}) expanding inside a protected gate/config tree — \
+        Some(judge(
+            action,
+            class::GLOB_PROTECTED,
+            format!(
+                "{action} is a wildcard ({tok}) expanding inside a protected gate/config tree — \
 it controls which hooks, gates or policies run, so blastguard refuses"
-        )))
+            ),
+        ))
     } else {
         None
     }

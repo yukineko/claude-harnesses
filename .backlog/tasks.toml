@@ -12,23 +12,24 @@ touched_files = []
 status = "pending"
 notes = "Pre-existing top-level rebind fail-opens: a variable is rebound between its assignment and a redirect and the redirect write lands at the rebound target. Families: aliases, POSIX-mode prefix assignment, DEBUG traps, hook functions, PS4/PS3, arithmetic recursion, array subscripts, zsh numeric args/float, precommand modifiers. Patch approach abandoned after 6 rounds (branch fp-prebound-alias). Fix must be structural: resolve a variable only while every command between binding and use is positively known not to bind or run hooks. A statically resolved command word must still be substituted, including concatenation ${X}m and E=eval; $E ..., which must keep base Deny (measured: evalran concatran quotedconcatran zevalran zconcatran all ran). FP controls must stay Allow: for ((i=0;i<3;i++)); declare -i n=0; n+=1; cleanup(){...}; trap cleanup EXIT INT TERM; alias ll='ls -l'; trap 'echo done' INT. Salvaged RED on branch red-prebound-families."
 created_at = 1795804542
-updated_at = 1795804542
+updated_at = 1796124058
 weight = 0.0
 issue_number = 2003
 issue_url = "https://github.com/yukineko/claude-harnesses/issues/2003"
-rev = 0
+rev = 1
 
 [task.repro]
 outcome = "reproduced"
-cmd = "cargo test --release -p blastguard --test backlog_20261128_prebound_round5 -- --ignored"
-rev = "e241892e849cb4e9b427be9f9c9fa9d84a85cf07"
-observed_at = 1795804542
+cmd = "cargo test --release -p blastguard --test backlog_20261128_prebound_round5"
+rev = "d7edc242898cebef372906af506ca8a125ff441a"
+observed_at = 1796124057
 detail = """
-exit 101:  in 0.56s
+exit 101: ads_stay_deny_in_main
 
-   Compiling blastguard v0.2.979 (/Users/yuki/src/.harness-worktrees/red-prebound-families/crates/blastguard)
-    Finished `release` profile [optimized] target(s) in 38.23s
-     Running tests/backlog_20261128_prebound_round5.rs (target/release/deps/backlog_20261128_prebound_round5-257d8b712704ef8e)
+test result: FAILED. 3 passed; 2 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.28s
+
+    Finished `release` profile [optimized] target(s) in 0.10s
+     Running tests/backlog_20261128_prebound_round5.rs (target/release/deps/backlog_20261128_prebound_round5-8ce3c063fd7951d7)
 error: test failed, to rerun pass `-p blastguard --test backlog_20261128_prebound_round5`"""
 
 [[task]]
@@ -48,6 +49,8 @@ notes = "Observed 2026-11-30 at rev 0a73d8489 (main, session b39e6a19, while run
 created_at = 1796002733
 updated_at = 1796002733
 weight = 0.0
+issue_number = 2040
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2040"
 rev = 0
 
 [task.repro]

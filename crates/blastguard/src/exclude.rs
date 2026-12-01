@@ -76,6 +76,15 @@ const ALLOW_GLOBS: &[&str] = &[
 /// backed by [`crate::scope::SafeRoots::classify_worktree_checkout`]) does not
 /// apply the protected-path rule to it (user ruling 2026-10-03). Every other
 /// match — the main tree, `$HOME`, an undetermined placement — is unchanged.
+///
+/// That lift has a DATA-declared carve-out: a path matching
+/// [`WORKTREE_STILL_PROTECTED_GLOBS`] stays protected even inside a linked
+/// worktree checkout (user ruling 2026-12-01, spec
+/// docs/specs/blastguard-declarative-rules.md §11: `crates/blastguard/rules/**`
+/// is the declarative rule data blastguard itself judges by, so editing it in a
+/// worktree still asks). `Ctx::in_worktree_checkout` answers `false` for those,
+/// so every caller of the lift (Write/Edit, redirects, `sed -i`, cp/mv, tee,
+/// ...) inherits the carve-out.
 const PROTECTED_GLOBS: &[&str] = &[
     // ---- Claude Code settings & hook wiring (project, $HOME, or nested) ----
     // These decide which hooks fire, i.e. whether blastguard itself runs.
@@ -231,8 +240,14 @@ const PROTECTED_GLOBS: &[&str] = &[
 /// keeping it would classify every path anywhere as "holds protected paths" and
 /// turn the rules built on it into a universal block.
 fn protected_dir_patterns() -> Vec<String> {
+    dir_prefix_patterns(PROTECTED_GLOBS)
+}
+
+/// The mechanical prefix derivation behind [`protected_dir_patterns`], over any
+/// glob list (also [`WORKTREE_STILL_PROTECTED_GLOBS`]).
+fn dir_prefix_patterns(globs: &[&str]) -> Vec<String> {
     let mut out: Vec<String> = Vec::new();
-    for pat in PROTECTED_GLOBS {
+    for pat in globs {
         let comps: Vec<&str> = pat.split('/').collect();
         for i in 1..comps.len() {
             let prefix = &comps[..i];
@@ -808,6 +823,56 @@ pub fn is_protected_path(path: &str) -> bool {
         }
         // The `..` could not be resolved on disk: "not a gate file" was not
         // established, so it is treated as one (CLAUDE.md §3).
+        Determination::Undetermined(_) => true,
+    }
+}
+
+/// Glob patterns for paths exempt from the linked-worktree lift (user ruling
+/// 2026-12-01, spec docs/specs/blastguard-declarative-rules.md §11). Data, not a
+/// per-shape function: add a pattern here to keep another path protected inside
+/// worktree checkouts.
+pub const WORKTREE_STILL_PROTECTED_GLOBS: &[&str] = &[
+    "**/crates/blastguard/rules",
+    "**/crates/blastguard/rules/**",
+];
+
+/// True when `path` matches [`WORKTREE_STILL_PROTECTED_GLOBS`] (on the collapsed
+/// and the `..`-resolved spelling). Any failure to compile or resolve answers
+/// `true` — "still protected" is the restrictive side (CLAUDE.md §3).
+pub fn is_worktree_still_protected(path: &str) -> bool {
+    // Case-insensitive like PROTECTED_GLOBS (case-insensitive filesystems), and
+    // the file globs plus their derived ancestor-directory prefixes, so that
+    // removing/moving a directory that CONTAINS a protected path is protected too.
+    let mut pats: Vec<String> = WORKTREE_STILL_PROTECTED_GLOBS
+        .iter()
+        .map(|g| (*g).to_string())
+        .collect();
+    for d in dir_prefix_patterns(WORKTREE_STILL_PROTECTED_GLOBS) {
+        if !pats.contains(&d) {
+            pats.push(d);
+        }
+    }
+    let mut b = GlobSetBuilder::new();
+    for g in &pats {
+        match GlobBuilder::new(g)
+            .case_insensitive(true)
+            .literal_separator(false)
+            .build()
+        {
+            Ok(g) => {
+                b.add(g);
+            }
+            Err(_) => return true,
+        }
+    }
+    let Ok(set) = b.build() else { return true };
+    let collapsed = collapse(path);
+    let matches = |p: &str| set.is_match(p) || set.is_match(p.trim_end_matches('/'));
+    if matches(&collapsed) {
+        return true;
+    }
+    match resolve_parents_det(&collapsed) {
+        Determination::Known(r) => !r.is_empty() && matches(&r),
         Determination::Undetermined(_) => true,
     }
 }

@@ -969,10 +969,9 @@ impl Ctx<'_> {
     /// 「worktreeの編集や削除を拒むのはむしろ不正なのでなおしてほしい」).
     ///
     /// Every other answer — relative spelling, an ineligible command line,
-    /// `IsRoot`, `Outside`, and every `Undetermined` — is `false`, i.e. the
-    /// protected-path rule applies exactly as before. There is no default that
-    /// answers `true`.
-    ///
+    /// `IsRoot`, `Outside`, every `Undetermined`, a `exclude::WORKTREE_STILL_PROTECTED_GLOBS`
+    /// match (ruling 2026-12-01) — is `false`, i.e. the protected-path rule applies
+    /// exactly as before. There is no default that answers `true`.
     /// Relative operands are refused because the base they are judged against
     /// is this analysis' model of the cwd, and a cwd change it does not model
     /// (`env -C`, `git -C`, a `cd` that fails) would place a main-tree file
@@ -990,6 +989,7 @@ impl Ctx<'_> {
             || !path.starts_with('/')
             || has_glob_meta(path)
             || has_unresolvable_expansion(path)
+            || crate::exclude::is_worktree_still_protected(path)
         {
             return false;
         }

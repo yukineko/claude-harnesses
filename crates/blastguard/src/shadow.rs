@@ -146,6 +146,16 @@ fn evaluate_gh_gated(command: &str) -> (Outcome, Option<String>) {
     RuleSet::bundled_gh().evaluate_gh_with_rule_id(&crate::facts::gh::extract(command))
 }
 
+/// git family を [`crate::ruleengine::MIGRATED_FAMILIES`] でゲートして、コマンド全文の
+/// 素の `git push ...` (force / delete / `+refspec`) を argv の事実だけで評価する。
+/// それ以外の形は `NotCovered` (セグメントごとの判定は `detect` が行う)。
+fn evaluate_git_gated(command: &str) -> (Outcome, Option<String>) {
+    if !crate::ruleengine::MIGRATED_FAMILIES.contains(&Family::Git) {
+        return (Outcome::NotCovered, None);
+    }
+    RuleSet::bundled_git().evaluate_git_with_rule_id(&crate::facts::git::extract(command))
+}
+
 /// 2 つの family の engine 結果を合成する。片方が `NotCovered` なら他方。
 /// 両方が判定したら、制限が強い方 (同順位は先頭)。
 fn combine(
@@ -266,7 +276,9 @@ fn compose_detect_with_tee(
             // (after unwrapping); this top-level view covers a plain `gh ...`
             // command and is `NotCovered` for every other shape.
             let gh = evaluate_gh_gated(command);
-            combine(kill, gh)
+            // git: likewise per segment in `detect`; the top-level view covers a
+            // plain `git push ...` whose argv facts alone name a refusal.
+            combine(combine(kill, gh), evaluate_git_gated(command))
         }
     };
     let tee = match (rules, tee) {

@@ -602,7 +602,10 @@ which removes untracked files from the working tree)";
 ///
 /// `seg` is the raw segment `rest` was whitespace-split from, when known; it is
 /// handed to the whole-tree-staging check only (see [`super::git_stage`]).
-pub(super) fn analyze_git(
+///
+/// git-migrate: a fact-producing classifier (carried as `git.probe`); the
+/// verdict is `rules/git.toml`'s ([`super::git_call::git_verdict`]).
+pub(super) fn git_state_probe(
     rest: &[&str],
     seg: Option<&str>,
     env: &[&str],
@@ -621,7 +624,7 @@ pub(super) fn analyze_git(
     };
     let head_end = git_subcommand_index(rest).map_or(rest.len(), |i| i + 1);
     let head_brace = rest[..head_end].iter().any(|w| has_brace_expansion(w));
-    let verdict = analyze_git_words(rest, seg, env, ctx);
+    let verdict = git_state_probe_words(rest, seg, env, ctx);
     if head_brace && matches!(verdict, Decision::Allow) {
         return Decision::ask(HEAD_BRACE_REASON);
     }
@@ -640,7 +643,7 @@ pub(super) struct GitExecBan {
 /// run and that command is itself refused (`git bisect run rm -rf /usr`), that
 /// Deny — with its own reason and system-harm marker — is returned instead of
 /// the generic exec ban. `None` = no such embedded Deny (the ban, if any, is
-/// still applied by `analyze_git_words`).
+/// still applied by `git_state_probe_words`).
 pub(super) fn git_exec_ban_embedded_deny(
     rest: &[&str],
     depth: usize,
@@ -778,7 +781,7 @@ fn short_opt(args: &[String], i: usize, letter: char, stops: &str) -> Option<Opt
 /// run true` is Deny). `None` for every other git line, which the
 /// per-subcommand arms judge as before.
 ///
-/// Before this, `analyze_git_words` ended in `_ => Decision::Allow`, so an
+/// Before this, `git_state_probe_words` ended in `_ => Decision::Allow`, so an
 /// unmodelled subcommand never had its embedded command analysed: `git bisect
 /// run rm -rf /usr` was Allow while `rm -rf /usr` is Deny.
 ///
@@ -1200,7 +1203,12 @@ fn config_argv_is_read(args: &[&str]) -> bool {
     }
 }
 
-fn analyze_git_words(rest: &[&str], seg: Option<&str>, env: &[&str], ctx: &Ctx<'_>) -> Decision {
+fn git_state_probe_words(
+    rest: &[&str],
+    seg: Option<&str>,
+    env: &[&str],
+    ctx: &Ctx<'_>,
+) -> Decision {
     // Backlog fb338793: exec-capable shapes never reach the per-subcommand
     // arms (and so never the `_ => Allow` at the end). See `git_exec_ban`.
     if let Some(ban) = git_exec_ban(rest) {
@@ -1246,7 +1254,7 @@ shell command. {EXEC_BAN_TAIL}",
         AliasStep::Unsettled(why) => return Decision::ask(why),
         AliasStep::Expanded(words) => {
             let refs: Vec<&str> = words.iter().map(String::as_str).collect();
-            let verdict = analyze_git_words(&refs, None, env, ctx);
+            let verdict = git_state_probe_words(&refs, None, env, ctx);
             if !matches!(verdict, Decision::Allow) {
                 return verdict;
             }

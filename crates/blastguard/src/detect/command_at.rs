@@ -186,7 +186,7 @@ analyse — it cannot tell what this would do, so it refuses to guess"
             {
                 return deny;
             }
-            // fb338793: an exec-capable git shape is banned by `analyze_git`
+            // fb338793: an exec-capable git shape is banned by the git classifier
             // whatever it runs. When the command it would run is spelled out
             // and is itself refused (`git bisect run rm -rf /usr`), that
             // refusal is reported instead, so its own reason — and its
@@ -194,7 +194,7 @@ analyse — it cannot tell what this would do, so it refuses to guess"
             if let Some(deny) = git::git_exec_ban_embedded_deny(rest, depth, ctx) {
                 return deny;
             }
-            match git_acc.record(analyze_git(rest, seg, &tokens[..idx], ctx)) {
+            match git_acc.record(git_verdict(rest, seg, &tokens[..idx], ctx)) {
                 Some(deny) => deny,
                 None => git_acc.finish(),
             }

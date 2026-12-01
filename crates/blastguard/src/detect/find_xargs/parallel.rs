@@ -24,9 +24,13 @@
 //!
 //! What cannot be reduced is Ask, never Allow: an option outside the arity
 //! tables (the command word cannot be located), a replacement string the
-//! tables do not know how to redefine (`--rpl`, `-i`, `--plus` …), a perl
-//! expression `{= =}`, named columns (`--header`), grouping combined with
-//! several sources or `--colsep`, sources mixing files with literal items, an
+//! tables do not know how to redefine (`--rpl`, `--er`, `--parens` ...), a
+//! perl expression `{= =}`, `--header` other than `:` over literal sources
+//! (named columns are mapped to `{N}`), a `--colsep` regexp the `regex` crate
+//! cannot read the way perl does (no compile, capture groups, empty match),
+//! grouping combined with several sources or `--colsep`, sources mixing files
+//! with literal items, a replacement string (also `{rpl:format}`) as the
+//! program, the `--plus` strings standing for an unresolved expansion, an
 //! option value that may or may not be the command, and — for a shell, an
 //! interpreter, `eval`, `--pipe` or a replacement string in command position
 //! (also behind a wrapper such as `nice`) — input items from a file, a `<`
@@ -55,9 +59,9 @@ const MAX_TUPLES: usize = 256;
 /// OPTIONAL-value option's next word may be its value or the command (cannot
 /// be told: Ask); an option in no table leaves the command position
 /// undetermined (Ask).
-const VALUE_SHORT: &str = "jPSaNndELCI";
-const OPTIONAL_SHORT: &str = "lei";
-const FLAG_SHORT: &str = "kmXxuvqt0p";
+const VALUE_SHORT: &str = "jPSaNndELCIs";
+const OPTIONAL_SHORT: &str = "le";
+const FLAG_SHORT: &str = "kmXxuvqt0pr";
 const VALUE_LONG: &[&str] = &[
     "jobs",
     "max-procs",
@@ -99,6 +103,11 @@ const VALUE_LONG: &[&str] = &[
     "arg-sep",
     "sshdelay",
     "tagstring",
+    "ctagstring",
+    "max-chars",
+    "halt-on-error",
+    "group-by",
+    "header",
     "id",
     "semaphorename",
 ];
@@ -138,17 +147,36 @@ const FLAG_LONG: &[&str] = &[
     "fg",
     "bg",
     "wait",
+    "no-run-if-empty",
+    "lb",
+    "shuf",
+    "color",
+    "color-failed",
+    "ctag",
+    "tty",
+    "compress",
+    "csv",
+    "resume",
+    "resume-failed",
+    "retry-failed",
+    "number-of-cores",
+    "number-of-cpus",
+    "number-of-sockets",
+    "number-of-threads",
+    "use-cores-instead-of-threads",
+    "use-sockets-instead-of-threads",
+    "no-keep-order",
+    "max-line-length-allowed",
+    "plus",
 ];
-/// Options that redefine or add replacement strings (`-I STR` is modelled, the
-/// rest is not): the default substitution no longer describes the command line.
-const REPLACE_SHORT: &str = "i";
+/// Options that redefine replacement strings (`-I STR`, `-i[STR]`,
+/// `--replace[=STR]` and `--plus` are modelled, the rest is not): the default
+/// substitution no longer describes the command line.
 const REPLACE_LONG: &[&str] = &[
-    "replace",
     "rpl",
     "extensionreplace",
     "er",
     "parens",
-    "plus",
     "basenamereplace",
     "bnr",
     "dirnamereplace",
@@ -190,6 +218,10 @@ struct Head {
     custom_replace: bool,
     /// `-I STR`: STR is the replacement string instead of `{}`.
     replace_str: Option<String>,
+    /// `--plus`: the extended replacement strings (`{%.txt}`, `{/str}` …).
+    plus: bool,
+    /// `--header REGEXP`: the first item of each source names its column.
+    header: Option<String>,
     /// Items per job.
     group: Option<Group>,
     /// A grouping option whose count is not a positive number.
@@ -209,7 +241,23 @@ struct Head {
     workdir: Option<(usize, bool)>,
 }
 
+/// Which replacement strings are in force: `-I STR` / `-i STR` / `--replace=STR`
+/// replace `{}` by STR (the positional `{N}` stay), `--plus` adds the extended
+/// strings.
+#[derive(Clone, Copy)]
+struct Rpl<'a> {
+    custom: Option<&'a str>,
+    plus: bool,
+}
+
 impl Head {
+    fn rpl(&self) -> Rpl<'_> {
+        Rpl {
+            custom: self.replace_str.as_deref(),
+            plus: self.plus,
+        }
+    }
+
     fn set_count(&mut self, value: Option<&str>) {
         match value
             .and_then(|v| v.parse::<usize>().ok())
@@ -259,6 +307,15 @@ fn scan_options(words: &[&str], head: &mut Head) {
                 head.custom_replace = true;
                 return;
             }
+            if name == "replace" {
+                // `--replace[=STR]`: STR only attached; bare it is `{}`.
+                if let Some(v) = value.filter(|v| !v.is_empty()) {
+                    head.replace_str = Some(v.to_string());
+                }
+                i += 1;
+                continue;
+            }
+            head.plus |= name == "plus";
             head.pipe |= PIPE_LONG.contains(&name);
             if name == "xargs" {
                 head.group = Some(Group::All);
@@ -278,6 +335,7 @@ fn scan_options(words: &[&str], head: &mut Head) {
                     "arg-file" if given.is_some() => head.file_fed = true,
                     "max-args" | "max-replace-args" => head.set_count(given),
                     "colsep" | "col-sep" => head.colsep = given.map(str::to_string),
+                    "header" => head.header = given.map(str::to_string),
                     _ if SEPARATOR_LONG.contains(&name) => match given {
                         Some(v) => head.sep = Some(v.to_string()),
                         None => {
@@ -316,9 +374,12 @@ fn scan_options(words: &[&str], head: &mut Head) {
             } else {
                 Some(attached)
             };
-            if REPLACE_SHORT.contains(c) {
-                head.custom_replace = true;
-                return;
+            if c == 'i' {
+                // `-i[STR]`: STR only attached; bare it is `{}`.
+                if !attached.is_empty() {
+                    head.replace_str = Some(attached.to_string());
+                }
+                break;
             }
             head.quote |= c == 'q';
             if c == 'm' || c == 'X' {
@@ -397,16 +458,11 @@ pub(super) fn piped_remover(tokens: &[&str]) -> Option<String> {
 /// Whether the words that may be the program run what they are given as code:
 /// a shell, an interpreter, `eval`, or a replacement string (the item IS the
 /// command).
-fn runs_input_as_code(command: &[&str], replace_str: Option<&str>) -> bool {
+fn runs_input_as_code(command: &[&str], rpl: Rpl<'_>) -> bool {
     command_candidates(command).into_iter().any(|j| {
         let c = normalized_command(command[j]);
-        is_shell(&c)
-            || is_code_interpreter(&c)
-            || c == "eval"
-            || has_placeholder(command[j], replace_str)
-    }) || command
-        .first()
-        .is_some_and(|w| has_placeholder(w, replace_str))
+        is_shell(&c) || is_code_interpreter(&c) || c == "eval" || has_placeholder(command[j], rpl)
+    }) || command.first().is_some_and(|w| has_placeholder(w, rpl))
 }
 
 /// `parallel` among a pipeline stage's tokens whose stdin is a PIPE: true when
@@ -420,41 +476,69 @@ pub(super) fn piped_code(tokens: &[&str]) -> bool {
     }
     match head.command_start {
         None => true,
-        Some(start) => runs_input_as_code(&tokens[start..], head.replace_str.as_deref()),
+        Some(start) => {
+            // Named columns (`--header`) come from the piped data itself.
+            (head.header.is_some() && tokens[start].trim_start().starts_with('{'))
+                || runs_input_as_code(&tokens[start..], head.rpl())
+        }
     }
 }
 
+/// The form of an extended (`--plus`) replacement string: its value is
+/// derived from the item in a way blastguard does not compute.
+const OPAQUE: &str = "?";
+
+/// What an [`OPAQUE`] value stands for in the command line the judge reads: an
+/// expansion nobody can resolve.
+const OPAQUE_VALUE: &str = "\"$PARALLEL_PLUS_VALUE\"";
+
+/// Names of the `--plus` replacement strings that carry no item text.
+const PLUS_NAMES: &[&str] = &["slot", "seq", "host", "sshlogin", "hgrp", "uniq"];
+
 /// A replacement string of parallel's default table at `s[0] == '{'`: `{}`
 /// `{.}` `{/}` `{//}` `{/.}` `{#}` `{%}`, and `{N}` / `{N.}` / `{N/}` /
-/// `{N//}` / `{N/.}` for the Nth item of a tuple. Returns its length, the
-/// column and the form (`""`, `.`, `/`, `//`, `/.`, `#`, `%`).
-fn placeholder_at(s: &str) -> Option<(usize, Option<usize>, &str)> {
+/// `{N//}` / `{N/.}` for the Nth item of a tuple, each optionally followed by
+/// `:FORMAT` (`{:%s}`, `{1:%s}`). With `--plus` the extended strings (`{%.txt}`,
+/// `{/str}`, `{^str}` ...) count too, as [`OPAQUE`]. Returns its length, the
+/// column and the form (`""`, `.`, `/`, `//`, `/.`, `#`, `%`, [`OPAQUE`]).
+fn placeholder_at(s: &str, plus: bool) -> Option<(usize, Option<usize>, &str)> {
     let close = s.find('}')?;
-    let inner = &s[1..close];
+    let whole = &s[1..close];
+    let inner = whole.split_once(':').map_or(whole, |(before, _)| before);
     if inner == "#" || inner == "%" {
         return Some((close + 1, None, inner));
     }
     let digits = inner.chars().take_while(char::is_ascii_digit).count();
     let form = &inner[digits..];
-    if !matches!(form, "" | "." | "/" | "//" | "/.") {
-        return None;
-    }
     let col = if digits == 0 {
         None
     } else {
         inner[..digits].parse().ok()
     };
-    Some((close + 1, col, form))
+    if matches!(form, "" | "." | "/" | "//" | "/.") {
+        return Some((close + 1, col, form));
+    }
+    let extended = form.starts_with(['%', '#', '/', '^', ',', '+'])
+        || PLUS_NAMES.contains(&form)
+        || form.starts_with("choose_");
+    (plus && extended).then_some((close + 1, col, OPAQUE))
 }
 
-/// `text` holds a replacement string: `-I`'s STR when given, else the table's.
-fn has_placeholder(text: &str, replace_str: Option<&str>) -> bool {
-    match replace_str {
-        Some(s) => text.contains(s),
-        None => text
-            .char_indices()
-            .any(|(i, c)| c == '{' && placeholder_at(&text[i..]).is_some()),
-    }
+/// Whether a replacement string with this column and form is replaced under
+/// `rpl`: with `-I STR` the bare `{}` is not (STR is), everything else is.
+fn replaces(rpl: Rpl<'_>, col: Option<usize>, form: &str) -> bool {
+    rpl.custom.is_none() || col.is_some() || !form.is_empty()
+}
+
+/// `text` holds a replacement string: `-I`'s STR, or one of the table's.
+fn has_placeholder(text: &str, rpl: Rpl<'_>) -> bool {
+    rpl.custom
+        .is_some_and(|s| !s.is_empty() && text.contains(s))
+        || text.char_indices().any(|(i, c)| {
+            c == '{'
+                && placeholder_at(&text[i..], rpl.plus)
+                    .is_some_and(|(_, col, form)| replaces(rpl, col, form))
+        })
 }
 
 /// The text of `form` applied to the item `text` (`{.}` drops the extension,
@@ -488,6 +572,9 @@ fn shell_quote(s: &str) -> String {
 /// quoted word parallel passes on. In command position the item IS the command
 /// line, so it is not quoted.
 fn item_value(form: &str, item: &ArgvWord, command_position: bool) -> String {
+    if form == OPAQUE {
+        return OPAQUE_VALUE.to_string();
+    }
     if item.glob || !item.determined {
         return item.raw.clone();
     }
@@ -505,44 +592,81 @@ fn item_value(form: &str, item: &ArgvWord, command_position: bool) -> String {
 
 /// `word` (unquoted text) with the replacement strings filled in for `tuple`:
 /// `{}` (or `-I`'s STR) is every item of the tuple, `{N}` the Nth.
-fn expand(
-    word: &str,
-    tuple: &[ArgvWord],
-    command_position: bool,
-    replace_str: Option<&str>,
-) -> String {
+fn expand(word: &str, tuple: &[ArgvWord], command_position: bool, rpl: Rpl<'_>) -> String {
     let joined = |form: &str| {
+        if form == OPAQUE && tuple.is_empty() {
+            return OPAQUE_VALUE.to_string();
+        }
         tuple
             .iter()
             .map(|it| item_value(form, it, command_position))
             .collect::<Vec<_>>()
             .join(" ")
     };
-    if let Some(s) = replace_str {
-        return word.replace(s, &joined(""));
+    let mut out = String::new();
+    let mut rest = word;
+    while let Some(c) = rest.chars().next() {
+        if let Some(s) = rpl.custom.filter(|s| !s.is_empty() && rest.starts_with(*s)) {
+            out.push_str(&joined(""));
+            rest = &rest[s.len()..];
+            continue;
+        }
+        if c == '{' {
+            if let Some((len, col, form)) = placeholder_at(rest, rpl.plus) {
+                if replaces(rpl, col, form) {
+                    let value = match col {
+                        None => joined(form),
+                        Some(n) => n
+                            .checked_sub(1)
+                            .and_then(|k| tuple.get(k))
+                            .map(|it| item_value(form, it, command_position))
+                            .unwrap_or_default(),
+                    };
+                    out.push_str(&value);
+                    rest = &rest[len..];
+                    continue;
+                }
+            }
+        }
+        out.push(c);
+        rest = &rest[c.len_utf8()..];
+    }
+    out
+}
+
+/// `word` with the `--header` column names (`{a}`, `{a.}`, `{a/}` ...) written
+/// as the positional `{N}` of the source they head.
+fn name_to_column(word: &str, names: &[String]) -> String {
+    if names.is_empty() || !word.contains('{') {
+        return word.to_string();
     }
     let mut out = String::new();
     let mut rest = word;
     while let Some(open) = rest.find('{') {
         out.push_str(&rest[..open]);
-        match placeholder_at(&rest[open..]) {
-            Some((len, col, form)) => {
-                let value = match col {
-                    None => joined(form),
-                    Some(n) => n
-                        .checked_sub(1)
-                        .and_then(|k| tuple.get(k))
-                        .map(|it| item_value(form, it, command_position))
-                        .unwrap_or_default(),
-                };
-                out.push_str(&value);
-                rest = &rest[open + len..];
+        rest = &rest[open..];
+        let Some(close) = rest.find('}') else { break };
+        let whole = &rest[1..close];
+        let (inner, format) = match whole.split_once(':') {
+            Some((a, b)) => (a, Some(b)),
+            None => (whole, None),
+        };
+        let hit = names.iter().enumerate().find_map(|(k, n)| {
+            let form = inner.strip_prefix(n.as_str())?;
+            matches!(form, "" | "." | "/" | "//" | "/.").then_some((k, form))
+        });
+        match hit {
+            Some((k, form)) => {
+                out.push_str(&format!("{{{}{form}", k + 1));
+                if let Some(f) = format {
+                    out.push(':');
+                    out.push_str(f);
+                }
+                out.push('}');
             }
-            None => {
-                out.push('{');
-                rest = &rest[open + 1..];
-            }
+            None => out.push_str(&rest[..=close]),
         }
+        rest = &rest[close + 1..];
     }
     out.push_str(rest);
     out
@@ -592,12 +716,11 @@ fn tuples_of(sources: &[&Source<'_>]) -> Vec<Vec<ArgvWord>> {
 
 /// `item` split at `sep` into column words (an item that is not plain text
 /// stays one column).
-fn columns(item: &ArgvWord, sep: &str) -> Vec<ArgvWord> {
-    if sep.is_empty() || item.glob || !item.determined {
+fn columns(item: &ArgvWord, sep: &regex::Regex) -> Vec<ArgvWord> {
+    if item.glob || !item.determined {
         return vec![item.clone()];
     }
-    item.text
-        .split(sep)
+    sep.split(&item.text)
         .map(|c| ArgvWord {
             raw: shell_quote(c),
             text: c.to_string(),
@@ -617,14 +740,11 @@ fn ask(mut acc: VerdictAcc, why: &str) -> Decision {
 
 /// The values `raw` takes over `tuples` when it holds a replacement string,
 /// else itself.
-fn per_tuple(raw: &str, tuples: &[Vec<ArgvWord>], replace_str: Option<&str>) -> Vec<String> {
-    if tuples.is_empty() || !has_placeholder(raw, replace_str) {
+fn per_tuple(raw: &str, tuples: &[Vec<ArgvWord>], rpl: Rpl<'_>) -> Vec<String> {
+    if tuples.is_empty() || !has_placeholder(raw, rpl) {
         vec![raw.to_string()]
     } else {
-        tuples
-            .iter()
-            .map(|t| expand(raw, t, false, replace_str))
-            .collect()
+        tuples.iter().map(|t| expand(raw, t, false, rpl)).collect()
     }
 }
 
@@ -646,7 +766,7 @@ what it runs",
         .command_start
         .or(head.items_start)
         .unwrap_or(words.len());
-    let replace = head.replace_str.as_deref();
+    let replace = head.rpl();
     if head.unknown_option
         || head.custom_replace
         || head.group_bad
@@ -682,8 +802,32 @@ cannot tell which command lines the items are substituted into",
         }
     }
     let any_file = sources.iter().any(|s| s.file);
-    let literal: Vec<&Source> = sources.iter().filter(|s| !s.file).collect();
     let file_fed = head.file_fed || argv.stdin_redirect || any_file;
+    // `--header :`: the first item of each literal source names its column.
+    let mut names: Vec<String> = Vec::new();
+    if let Some(h) = &head.header {
+        let named_ok = h == ":"
+            && !file_fed
+            && head.colsep.is_none()
+            && !sources.is_empty()
+            && sources
+                .iter()
+                .all(|s| s.items.first().is_some_and(|w| w.determined && !w.glob));
+        if !named_ok {
+            return ask(
+                acc,
+                "`parallel --header` names the columns from data blastguard cannot read, so it \
+cannot tell which command lines the items are substituted into",
+            );
+        }
+        for s in &mut sources {
+            let first = s.items.remove(0);
+            names.push(first.text.clone());
+        }
+    }
+    let named: Vec<String> = texts.iter().map(|t| name_to_column(t, &names)).collect();
+    let texts: Vec<&str> = named.iter().map(String::as_str).collect();
+    let literal: Vec<&Source> = sources.iter().filter(|s| !s.file).collect();
     let items_unknown = literal
         .iter()
         .any(|s| s.items.iter().any(|w| !w.determined));
@@ -709,6 +853,20 @@ lines (files mixed with items, too many tuples, grouping over several sources or
             tuples_of(&literal)
         };
     if let Some(sep) = &head.colsep {
+        // `--colsep` is a Perl regexp. Only what the `regex` crate reads the
+        // same way is split: it must compile, have no capture groups (Perl
+        // keeps them as columns) and never match the empty string.
+        let sep = match regex::Regex::new(sep) {
+            Ok(re) if re.captures_len() == 1 && !re.is_match("") => re,
+            _ => {
+                return ask(
+                    acc,
+                    "`parallel --colsep` is a regular expression blastguard cannot evaluate the \
+way parallel does, so it cannot tell which columns the items split into",
+                );
+            }
+        };
+        let sep = &sep;
         tuples = tuples
             .iter()
             .map(|t| t.iter().flat_map(|it| columns(it, sep)).collect())
@@ -728,13 +886,16 @@ lines (files mixed with items, too many tuples, grouping over several sources or
     // Files parallel writes, and the directory it runs in.
     let raw_value = |(at, attached): (usize, bool)| {
         words.get(at).map(|w| {
-            if attached {
-                w.raw
-                    .split_once('=')
-                    .map_or(w.raw.clone(), |(_, v)| v.to_string())
-            } else {
-                w.raw.clone()
-            }
+            name_to_column(
+                &if attached {
+                    w.raw
+                        .split_once('=')
+                        .map_or(w.raw.clone(), |(_, v)| v.to_string())
+                } else {
+                    w.raw.clone()
+                },
+                &names,
+            )
         })
     };
     for &o in &head.outputs {
@@ -844,7 +1005,31 @@ from a file, a redirect or an expansion, so blastguard cannot read them",
     let placeholders = ctext.iter().any(|w| has_placeholder(w, replace));
 
     let lines: Vec<String> = if tuples.is_empty() {
-        vec![ctext.join(" ")]
+        // Items nobody can read (a file, stdin, none): the command line as
+        // `xargs` judges it, the replacement strings standing for nothing.
+        // When items do arrive (a file, stdin, an expansion) each stands for
+        // an expansion nobody can resolve, so a command that is destructive
+        // for an operand it cannot read is judged as such (`chmod 000 "$X"`).
+        let unknown_item = ArgvWord {
+            raw: OPAQUE_VALUE.to_string(),
+            text: String::new(),
+            determined: false,
+            glob: false,
+        };
+        let items: Vec<ArgvWord> = if unknown_input && !head.pipe {
+            vec![unknown_item; 9]
+        } else {
+            Vec::new()
+        };
+        let mut words: Vec<String> = ctext
+            .iter()
+            .enumerate()
+            .map(|(k, w)| expand(w, &items, in_command_position(k), replace))
+            .collect();
+        if !placeholders && !items.is_empty() {
+            words.push(OPAQUE_VALUE.to_string());
+        }
+        vec![words.join(" ")]
     } else if placeholders {
         tuples
             .iter()
@@ -881,10 +1066,12 @@ from a file, a redirect or an expansion, so blastguard cannot read them",
         // Only the first word: behind a wrapper the expanded line is itself
         // judged with the item in command position (`nice rm ~`).
         k == 0
-            && match replace {
-                Some(s) => lead.starts_with(s),
-                None => lead.starts_with('{') && placeholder_at(lead).is_some(),
-            }
+            && (replace
+                .custom
+                .is_some_and(|s| !s.is_empty() && lead.starts_with(s))
+                || (lead.starts_with('{')
+                    && placeholder_at(lead, replace.plus)
+                        .is_some_and(|(_, col, form)| replaces(replace, col, form))))
     });
     if program_from_input && !tuples.is_empty() {
         return ask(

@@ -83,9 +83,15 @@ fn run_as(command: &str, home: &Home, subagent: bool) -> (String, String) {
     )
 }
 
-/// The operand only differs from HARMLESS by `\$PY -c, \\\"\$PY\\\" -c, `
-/// (shell text that prints `$PY -c, \"$PY\" -c, `).
-const MENTIONS: &str = r##"printf '\n[[spec]]\nreason = "%s"\n' "comment-bearing \$PY -c, \\\"\$PY\\\" -c, find -exec sh -c and ANSI-C programs calling os.chmod on /etc/hosts stay not-Allow." >> notes.toml"##;
+/// The operand only differs from HARMLESS by `PY -c, "PY" -c, ` (text that
+/// mentions a shell command). Re-anchored 2026-12-01 (variable-expansion ban,
+/// user ruling): the original operand spelled `$PY`, and any `$NAME` is now
+/// denied wherever it appears (quotes included), which would make this test
+/// observe the ban instead of the property. The `$` is dropped so the command
+/// is expansion-free while the operand still mentions a command (`PY -c`,
+/// `sh -c`) — the property tested is unchanged: operand text is not judged as
+/// a command.
+const MENTIONS: &str = r##"printf '\n[[spec]]\nreason = "%s"\n' "comment-bearing PY -c, 'PY' -c, find -exec sh -c and ANSI-C programs calling os.chmod on /etc/hosts stay not-Allow." >> notes.toml"##;
 const HARMLESS: &str = r##"printf '\n[[spec]]\nreason = "%s"\n' "comment-bearing programs, find -exec sh -c and ANSI-C programs calling os.chmod on /etc/hosts stay not-Allow." >> notes.toml"##;
 
 #[test]

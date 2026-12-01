@@ -1155,9 +1155,34 @@ fn analyse_with_diff(
     let result = std::panic::catch_unwind(move || {
         blastguard::shadow::detect_scoped_with_diff(&tool, tool_input.as_ref(), &scope)
     });
-    match result {
+    let (decision, diff) = match result {
         Ok(pair) => pair,
         Err(_) => (Decision::deny(INTERNAL_ERROR_REASON), None),
+    };
+    (varexp_overlay(input, decision), diff)
+}
+
+/// The variable-expansion ban (user ruling 2026-12-01, [`harness_core::shellexp`]):
+/// a Bash command that [`harness_core::shellexp::scan_command`] finds
+/// `Forbidden` is denied whatever the analyser said. An analyser `Deny` is
+/// kept as is (it already blocks, and may carry the system-harm mark). A Bash
+/// payload whose `command` cannot be read is left to the analyser, which
+/// already refuses it (`UNREADABLE_OPERAND`).
+fn varexp_overlay(input: &HookInput, decision: Decision) -> Decision {
+    if input.tool_name != "Bash" || matches!(decision, Decision::Deny(_)) {
+        return decision;
+    }
+    let Some(cmd) = input
+        .tool_input
+        .as_ref()
+        .and_then(|v| v.get("command"))
+        .and_then(|c| c.as_str())
+    else {
+        return decision;
+    };
+    match harness_core::shellexp::scan_command(cmd) {
+        harness_core::shellexp::Scan::Clean => decision,
+        harness_core::shellexp::Scan::Forbidden(why) => rule_id::varexp_deny(&why),
     }
 }
 

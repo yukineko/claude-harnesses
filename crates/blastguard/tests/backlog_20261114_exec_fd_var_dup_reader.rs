@@ -102,6 +102,11 @@ fn plain_bash_dup_var_fd_is_not_allowed() {
 #[test]
 fn control_assign_and_echo_fd_is_allow() {
     let home = unique_home("ctl");
+    // Re-anchored 2026-12-01 (variable-expansion ban ruling): `$fd` is a
+    // self-bound variable expansion and is now Deny before any fd analysis.
+    // The control's property depends on the variable, so the expectation
+    // changed from allow to deny-with-ban-reason.
     let (d, r) = run_as("fd=3; echo $fd", &home, true);
-    assert_eq!(d, "allow", "control; reason={r}");
+    assert_eq!(d, "deny", "control; reason={r}");
+    assert!(r.contains("variable expansion"), "reason={r}");
 }

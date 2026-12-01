@@ -40,6 +40,10 @@ fn unique_home(tag: &str) -> Home {
 }
 
 fn decide(command: &str, home: &Home, subagent: bool) -> String {
+    decide_full(command, home, subagent).0
+}
+
+fn decide_full(command: &str, home: &Home, subagent: bool) -> (String, String) {
     let mut p = serde_json::json!({
         "session_id": "run4-determined-subst-controls-20261121",
         "cwd": home.0.join("wt"),
@@ -62,13 +66,17 @@ fn decide(command: &str, home: &Home, subagent: bool) -> String {
     let out = bounded::run_bounded(&mut cmd, p.to_string().as_bytes(), bounded::HOOK_DEADLINE);
     let stdout = String::from_utf8_lossy(&out.stdout).into_owned();
     if stdout.trim().is_empty() {
-        return "allow".into();
+        return ("allow".into(), String::new());
     }
     let v: serde_json::Value = serde_json::from_str(stdout.trim()).unwrap();
-    v["hookSpecificOutput"]["permissionDecision"]
-        .as_str()
-        .unwrap_or("?")
-        .to_string()
+    let h = &v["hookSpecificOutput"];
+    (
+        h["permissionDecision"].as_str().unwrap_or("?").to_string(),
+        h["permissionDecisionReason"]
+            .as_str()
+            .unwrap_or("")
+            .to_string(),
+    )
 }
 
 fn check(cmd: &str, tag: &str, ok: fn(&str) -> bool, want: &str) {
@@ -98,6 +106,21 @@ fn not_deny(cmd: &str, tag: &str) {
     );
 }
 
+/// User ruling 2026-12-01 (variable-expansion ban): a command containing `$(...)`
+/// or `<(...)` is denied before any content judgment, with a reason naming
+/// the ban.
+fn banned_by_expansion_rule(cmd: &str, tag: &str) {
+    let home = unique_home(tag);
+    for subagent in [false, true] {
+        let (d, r) = decide_full(cmd, &home, subagent);
+        assert_eq!(d, "deny", "subagent={subagent} {cmd:?}: {r}");
+        assert!(
+            r.contains("variable expansion"),
+            "reason must name the ban (subagent={subagent}) {cmd:?}: {r}"
+        );
+    }
+}
+
 fn not_allow(cmd: &str, tag: &str) {
     check(cmd, tag, |d| d == "ask" || d == "deny", "not Allow");
 }
@@ -110,17 +133,25 @@ fn deny(cmd: &str, tag: &str) {
 
 #[test]
 fn benign_echo_e_newline_split_in_procsub_is_not_deny() {
-    not_deny(r#"bash <(echo -e 'echo hi\necho there')"#, "b1");
+    // Re-anchored 2026-12-01: `<(...)` is now banned; the property (a benign
+    // newline-split `echo -e` script piped to bash is not Deny) is kept in
+    // literal form.
+    not_deny(r#"echo -e 'echo hi\necho there' | bash"#, "b1");
 }
 
 #[test]
 fn benign_bash_c_of_determined_subst_is_not_deny() {
-    not_deny(r#"bash -c "$(echo ls)""#, "b2");
+    // 2026-12-01 ruling (variable-expansion ban, scope: `$(...)` -> Deny): the
+    // property "a *determined* substitution is evaluated, not blindly denied"
+    // depends on the substitution itself, so it cannot be stated literally.
+    // Expectation changed from not-Deny to Deny-with-ban-reason.
+    banned_by_expansion_rule(r#"bash -c "$(echo ls)""#, "b2");
 }
 
 #[test]
 fn benign_eval_of_determined_subst_through_cat_is_not_deny() {
-    not_deny(r#"eval "$(echo ls | cat)""#, "b3");
+    // 2026-12-01 ruling: same as b2 -- the property is about `$(...)` itself.
+    banned_by_expansion_rule(r#"eval "$(echo ls | cat)""#, "b3");
 }
 
 // ------------------------------------- (2) undetermined / rebound: not Allow

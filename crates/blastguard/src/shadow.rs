@@ -250,7 +250,11 @@ fn callsite_families_migrated() -> bool {
         .any(|f| {
             matches!(
                 f,
-                Family::Tee | Family::FindXargs | Family::Fileops | Family::ScriptFile
+                Family::Tee
+                    | Family::FindXargs
+                    | Family::Fileops
+                    | Family::ScriptFile
+                    | Family::Executors
             )
         })
 }

@@ -1471,7 +1471,11 @@ fn analyze_segment_with(
             if normalized_command(tokens[i]) != "env" {
                 continue;
             }
-            let verdict = executors::env_split_string_verdict(&tokens[i + 1..], seg, depth, ctx);
+            let Some(verdict) =
+                executors::env_split_string_verdict(&tokens[i + 1..], seg, depth, ctx)
+            else {
+                continue;
+            };
             if let Some(deny) = acc.record(verdict) {
                 return deny;
             }

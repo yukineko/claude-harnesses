@@ -21,6 +21,7 @@
 //! - 移行済みファミリー (ルールを持つ family) のスコープ内でどのルールにも一致しない
 //!   facts は `Covered(Decision::Ask(..))` (§6)。
 
+use crate::facts::executors::ExecutorsFacts;
 use crate::facts::find_xargs::FindXargsFacts;
 use crate::facts::gh::GhFacts;
 use crate::facts::git::GitFacts;
@@ -47,6 +48,8 @@ const BUNDLED_RM: &str = include_str!("../../rules/rm.toml");
 const BUNDLED_GIT: &str = include_str!("../../rules/git.toml");
 /// 同梱の find / xargs ルール (find-xargs-migrate)。同上。
 const BUNDLED_FIND_XARGS: &str = include_str!("../../rules/find_xargs.toml");
+/// 同梱の executors ルール (executors-migrate)。同上。
+const BUNDLED_EXECUTORS: &str = include_str!("../../rules/executors.toml");
 
 /// engine の三値 (spec §6 / §7)。
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -81,6 +84,10 @@ pub enum Family {
     /// `rules/find_xargs.toml`。`facts::find_xargs` の facts を評価する
     /// (`RuleSet::evaluate_find_xargs`)。
     FindXargs,
+    /// `rules/executors.toml`。`facts::executors` の facts を評価する
+    /// (`RuleSet::evaluate_executors`)。awk / git -c / 環境変数 / env -S の
+    /// 「渡された文字列を実行する」呼び出し点。
+    Executors,
 }
 
 /// 移行済みファミリー。kill は kill-migrate (2026-12-01) で移行済み:
@@ -98,6 +105,7 @@ pub const MIGRATED_FAMILIES: &[Family] = &[
     Family::Rm,
     Family::Git,
     Family::FindXargs,
+    Family::Executors,
 ];
 
 /// engine への入力 (spec §4 facts 語彙)。facts lib の抽出結果をそのまま包む。
@@ -194,6 +202,10 @@ enum Field {
     FxSite,
     FxPayload,
     FxFeedClasses,
+    ExSite,
+    ExPayload,
+    ExClasses,
+    ExFlagged,
 }
 
 impl Field {
@@ -220,6 +232,7 @@ impl Field {
                 | Field::RmUnplaced
                 | Field::FxDelete
                 | Field::FxConfined
+                | Field::ExFlagged
                 | Field::FxSystemHarm
                 | Field::FxExecRm
                 | Field::FxExecShell
@@ -238,6 +251,7 @@ enum View<'a> {
     Rm(&'a RmFacts),
     Git(&'a GitFacts),
     FindXargs(&'a FindXargsFacts),
+    Executors(&'a ExecutorsFacts),
 }
 
 impl View<'_> {
@@ -250,6 +264,7 @@ impl View<'_> {
             View::Rm(_) => "rm",
             View::Git(_) => "git",
             View::FindXargs(f) => f.tool,
+            View::Executors(e) => e.tool,
         }
     }
 
@@ -264,6 +279,11 @@ impl View<'_> {
             (View::Kill(k), Field::Pids) => k.pids.iter().map(String::as_str).collect(),
             (View::Tee(t), Field::TeeClasses) => t.classes.iter().map(String::as_str).collect(),
             (View::Rm(r), Field::RmClasses) => r.classes.iter().map(String::as_str).collect(),
+            (View::Executors(e), Field::ExSite) => vec![e.site],
+            (View::Executors(e), Field::ExPayload) => vec![e.payload],
+            (View::Executors(e), Field::ExClasses) => {
+                e.classes.iter().map(String::as_str).collect()
+            }
             (View::FindXargs(x), Field::FxSite) => vec![x.site],
             (View::FindXargs(x), Field::FxPayload) => vec![x.payload],
             (View::FindXargs(x), Field::FxFeedClasses) => {
@@ -300,6 +320,7 @@ impl View<'_> {
             (View::Rm(r), Field::RmDir) => Some(r.dir),
             (View::Rm(r), Field::RmWildcard) => Some(r.wildcard),
             (View::Rm(r), Field::RmUnplaced) => Some(r.unplaced),
+            (View::Executors(e), Field::ExFlagged) => Some(!e.classes.is_empty()),
             (View::FindXargs(x), Field::FxDelete) => Some(x.delete),
             (View::FindXargs(x), Field::FxConfined) => Some(x.confined),
             (View::FindXargs(x), Field::FxSystemHarm) => Some(x.system_harm),
@@ -338,6 +359,10 @@ impl View<'_> {
                     .replace("{git.refspec}", g.refspec.as_deref().unwrap_or(""))
                     .replace("{git.probe_reason}", &g.probe_reason)
             }
+            // `{exec.detail}` last: it is a call-site-built sentence, inserted verbatim.
+            View::Executors(e) => reason
+                .replace("{exec.reason}", &e.payload_reason)
+                .replace("{exec.detail}", &e.detail),
             View::FindXargs(x) => reason
                 .replace("{exec.reason}", &x.payload_reason)
                 .replace("{xargs.detail}", &x.detail)
@@ -414,6 +439,10 @@ fn parse_field(family: Family, name: &str) -> Option<Field> {
         (Family::FindXargs, "exec.site") => Some(Field::FxSite),
         (Family::FindXargs, "exec.payload") => Some(Field::FxPayload),
         (Family::FindXargs, "xargs.feed_classes") => Some(Field::FxFeedClasses),
+        (Family::Executors, "exec.site") => Some(Field::ExSite),
+        (Family::Executors, "exec.payload") => Some(Field::ExPayload),
+        (Family::Executors, "exec.classes") => Some(Field::ExClasses),
+        (Family::Executors, "exec.flagged") => Some(Field::ExFlagged),
         (Family::Readonly, "readonly.read_only") => Some(Field::RoReadOnly),
         (Family::Readonly, "readonly.exec_flag") => Some(Field::RoExecFlag),
         (Family::Readonly, "readonly.pager_env") => Some(Field::RoPagerEnv),
@@ -469,10 +498,7 @@ fn parse_cond(family: Family, key: &str, v: &toml::Value) -> Result<Cond, String
         }
         _ => match field {
             f if f.is_bool() => Ok(Cond::EqBool(f, v.as_bool().ok_or_else(bad)?)),
-            Field::Pids
-            | Field::TeeClasses
-            | Field::RmClasses
-            | Field::FxFeedClasses => {
+            Field::Pids | Field::TeeClasses | Field::RmClasses | Field::FxFeedClasses => {
                 Ok(Cond::EqList(field, str_list(v).ok_or_else(bad)?))
             }
             _ => Ok(Cond::EqStr(field, v.as_str().ok_or_else(bad)?.to_string())),
@@ -681,6 +707,7 @@ impl RuleSet {
                 RuleSet::from_toml(Family::Rm, BUNDLED_RM),
                 RuleSet::from_toml(Family::Git, BUNDLED_GIT),
                 RuleSet::from_toml(Family::FindXargs, BUNDLED_FIND_XARGS),
+                RuleSet::from_toml(Family::Executors, BUNDLED_EXECUTORS),
             ])
         })
     }
@@ -750,6 +777,27 @@ impl RuleSet {
             &Determination::known(Some(facts.clone())),
             View::FindXargs,
             "find/xargs matched no declarative rule; blastguard refuses to guess",
+        )
+        .unwrap_or((Outcome::NotCovered, None))
+    }
+
+    /// 1 つの executor 呼び出し点 (awk / git -c / 環境変数 / env -S) の facts を評価する
+    /// (評価順・fail-closed は [`RuleSet::evaluate_find_xargs`] と同じ)。executors を扱わない
+    /// 集合では `NotCovered`。
+    pub fn evaluate_executors(&self, facts: &ExecutorsFacts) -> (Outcome, Option<String>) {
+        if let Some(why) = &self.load_error {
+            return (
+                Outcome::Covered(Decision::Deny(format!(
+                    "blastguard rules failed to load (all denied): {why}"
+                ))),
+                None,
+            );
+        }
+        self.eval_family(
+            Family::Executors,
+            &Determination::known(Some(facts.clone())),
+            View::Executors,
+            "an executor call matched no declarative rule; blastguard refuses to guess",
         )
         .unwrap_or((Outcome::NotCovered, None))
     }

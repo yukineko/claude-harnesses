@@ -1,0 +1,135 @@
+# 宣言ルール (docs/specs/blastguard-declarative-rules.md §4)。
+# 評価順は deny -> ask -> allow。allow 側に *_regex は書けない (§9)。
+# 「渡された文字列を実行する」呼び出し点の判定の唯一の正典 (旧 detect/executors.rs の
+# analyze_awk / git_exec_config_verdict / env_exec_var_verdict / env_split_string_verdict の
+# 結論部は executors-migrate で削除済み)。
+#
+# facts (src/facts/executors.rs。抽出は detect/executors.rs の各呼び出し点 =
+# ラッパー・シェル文字列の展開後のセグメントごと):
+#   tool          awk / git / env
+#   exec.site     awk-program / git-config / env-var / env-split
+#   exec.payload  実行される文字列を再解析した結果の語 (clear / ask / deny)。複数あれば最も強いもの。
+#                 理由文は {exec.reason}。システム破壊の mark は再解析側の理由文に載っており、
+#                 逐語のまま通す (deny は mark 付きのまま Deny)
+#   exec.classes  呼び出し点自身が観測した分類 (computed-command / exported-unassigned /
+#                 config-key-unresolved / config-value-orphan / split-unresolvable)。
+#                 理由文は {exec.detail}
+#   exec.flagged  exec.classes が空でない
+#
+# 特権昇格ラッパー (sudo / su / doas) の range-Deny (2026-11-30 裁定) はこの family の外
+# (ラッパー剥離側) にあり、ここでは判定しない。
+#
+# 理由文の置換語: {exec.reason} {exec.detail}
+
+# ---------------------------------------------------------------- deny
+
+# 実行される文字列 (awk の system() 引数・git -c の値・環境変数の値・env -S の組み立て結果) の
+# 再解析が拒否に解決した。理由文 (システム破壊 mark を含みうる) は逐語で通す。
+[[rule]]
+id       = "executors-payload-deny"
+decision = "deny"
+reason   = "{exec.reason}"
+[rule.match]
+"exec.payload" = "deny"
+
+# ---------------------------------------------------------------- ask
+
+# awk のプログラムが実行時に組み立てたコマンドをシェルへ渡す。
+[[rule]]
+id       = "awk-computed-command"
+decision = "ask"
+reason   = "{exec.detail}"
+[rule.match]
+tool = "awk"
+"exec.classes_any" = ["computed-command"]
+
+# コマンド値を持つ変数が export されるだけで、値がこのコマンド行に無い。
+[[rule]]
+id       = "env-exported-unassigned"
+decision = "ask"
+reason   = "{exec.detail}"
+[rule.match]
+tool = "env"
+"exec.site" = "env-var"
+"exec.classes_any" = ["exported-unassigned"]
+
+# GIT_CONFIG_KEY_<n> が 1 つのリテラルに解決できない: 値がコマンドとして実行されうるか判らない。
+[[rule]]
+id       = "env-config-key-unresolved"
+decision = "ask"
+reason   = "{exec.detail}"
+[rule.match]
+tool = "env"
+"exec.site" = "env-var"
+"exec.classes_any" = ["config-key-unresolved"]
+
+# GIT_CONFIG_VALUE_<n> に対応する KEY がこのコマンド行に無い (key は環境から来る)。
+[[rule]]
+id       = "env-config-value-orphan"
+decision = "ask"
+reason   = "{exec.detail}"
+[rule.match]
+tool = "env"
+"exec.site" = "env-var"
+"exec.classes_any" = ["config-value-orphan"]
+
+# env -S のオペランドから env が組み立てるコマンド行を確定できない。
+[[rule]]
+id       = "env-split-unresolvable"
+decision = "ask"
+reason   = "{exec.detail}"
+[rule.match]
+tool = "env"
+"exec.site" = "env-split"
+"exec.classes_any" = ["split-unresolvable"]
+
+# 実行される文字列の再解析が確認 (または判定不能) に解決した。
+[[rule]]
+id       = "executors-payload-ask"
+decision = "ask"
+reason   = "{exec.reason}"
+[rule.match]
+"exec.payload" = "ask"
+
+# ---------------------------------------------------------------- allow
+# 呼び出し点ごとに、再解析が何も制限せず、観測した分類も無いときだけ。
+
+[[rule]]
+id       = "awk-clean"
+decision = "allow"
+reason   = "the awk program runs nothing the rules restrict"
+[rule.match]
+tool = "awk"
+"exec.site" = "awk-program"
+"exec.payload" = "clear"
+"exec.flagged" = false
+
+[[rule]]
+id       = "git-config-clean"
+decision = "allow"
+reason   = "no git -c / --config-env value runs a restricted command"
+[rule.match]
+tool = "git"
+"exec.site" = "git-config"
+"exec.payload" = "clear"
+"exec.flagged" = false
+
+[[rule]]
+id       = "env-var-clean"
+decision = "allow"
+reason   = "no environment variable on this command line carries a restricted command"
+[rule.match]
+tool = "env"
+"exec.site" = "env-var"
+"exec.payload" = "clear"
+"exec.flagged" = false
+
+[[rule]]
+id       = "env-split-clean"
+decision = "allow"
+reason   = "the command line env -S builds restricts nothing"
+[rule.match]
+tool = "env"
+"exec.site" = "env-split"
+"exec.payload" = "clear"
+"exec.flagged" = false

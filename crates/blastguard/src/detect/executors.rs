@@ -27,7 +27,40 @@ use super::{
     unknown_verb_protected_ask, unquote_literal_value, word_separators_lost, Ctx, VerdictAcc,
     MAX_SHELL_DEPTH,
 };
+use crate::facts::executors::{
+    self as xf, ExecutorsFacts, PAYLOAD_ASK, PAYLOAD_CLEAR, PAYLOAD_DENY,
+};
 use crate::model::Decision;
+
+// ------------------------------------------------------- facts -> rules ------
+
+/// Fold a re-analysed inner command's result into the facts as a word
+/// (`exec.payload`) plus its reason; the word carries no decision of its own.
+fn note_payload(facts: &mut ExecutorsFacts, inner: &Decision) {
+    match inner {
+        Decision::Allow => facts.note_payload(PAYLOAD_CLEAR, String::new()),
+        Decision::Ask(why) => facts.note_payload(PAYLOAD_ASK, why.clone()),
+        Decision::Deny(why) => facts.note_payload(PAYLOAD_DENY, why.clone()),
+    }
+}
+
+/// Evaluate `facts` with the bundled executors rules and record the outcome for
+/// shadow composition. Anything the rules do not decide is an Ask, never an
+/// Allow. Every conclusion of this module comes from here: the code around it
+/// only extracts facts.
+fn judge(facts: &ExecutorsFacts) -> Decision {
+    let rules = crate::ruleengine::RuleSet::bundled_for(crate::ruleengine::Family::Executors);
+    let (outcome, rule_id) = rules.evaluate_executors(facts);
+    let decision = match outcome {
+        crate::ruleengine::Outcome::Covered(d) => d,
+        crate::ruleengine::Outcome::NotCovered => Decision::ask(
+            "an executor call was not covered by any declarative rule; blastguard refuses to guess",
+        ),
+        crate::ruleengine::Outcome::Undetermined(why) => Decision::ask(why),
+    };
+    super::tee::record_callsite_outcome(&decision, rule_id.as_deref());
+    decision
+}
 
 // ---------------------------------------------------------------- awk -------
 
@@ -47,19 +80,18 @@ pub(super) fn is_awk(cmd: &str) -> bool {
 /// treated like `python3 script.py` (the script-file Allow of
 /// [`super::analyze_code_interpreter`]).
 pub(super) fn analyze_awk(cmd: &str, rest: &[&str], depth: usize, ctx: &Ctx<'_>) -> Decision {
-    let mut acc = VerdictAcc::default();
+    let mut facts = ExecutorsFacts::new("awk", xf::SITE_AWK);
     for program in awk_programs(rest) {
-        if let Some(deny) = acc.record(awk_program_verdict(cmd, &program, depth, ctx)) {
-            return deny;
+        awk_program_facts(&mut facts, cmd, &program, depth, ctx);
+        if facts.payload_refused() {
+            return judge(&facts);
         }
     }
     // awk is also an EDITOR (`awk -i inplace 1 .claude/settings.json`): its
     // file operands go through the same protected-path check every verb
     // without its own arm gets.
-    if let Some(deny) = acc.record(unknown_verb_protected_ask(cmd, rest)) {
-        return deny;
-    }
-    acc.finish()
+    note_payload(&mut facts, &unknown_verb_protected_ask(cmd, rest));
+    judge(&facts)
 }
 
 /// The inline program texts of an awk invocation, unquoted.
@@ -294,32 +326,44 @@ fn scan_awk_shell_sites(lex: &[AwkLex]) -> AwkShellSites {
     found
 }
 
-fn awk_program_verdict(cmd: &str, program: &str, depth: usize, ctx: &Ctx<'_>) -> Decision {
+/// Extract the facts of one awk program into `facts`: the verdict of every
+/// string literal read as a shell command line (`exec.payload`) and whether a
+/// shell-reaching site's command is computed at run time (`computed-command`).
+fn awk_program_facts(
+    facts: &mut ExecutorsFacts,
+    cmd: &str,
+    program: &str,
+    depth: usize,
+    ctx: &Ctx<'_>,
+) {
     let lex = lex_awk(program);
     let sites = scan_awk_shell_sites(&lex);
     if sites.sites == 0 {
-        return Decision::Allow;
+        return;
     }
     if depth >= MAX_SHELL_DEPTH {
-        return depth_exhausted();
+        note_payload(facts, &depth_exhausted());
+        return;
     }
-    let mut acc = VerdictAcc::default();
     // Every literal, not only the site arguments: `x = "rm -rf ~/x"; system(x)`
     // carries its command in a literal that is not the call's argument.
     for l in &lex {
         if let AwkLex::Str(s) = l {
-            if let Some(deny) = acc.record(analyze_shell_payload(s, depth, ctx)) {
-                return deny;
+            note_payload(facts, &analyze_shell_payload(s, depth, ctx));
+            if facts.payload_refused() {
+                return;
             }
         }
     }
     if let Some(what) = sites.computed {
-        let _ = acc.record(Decision::ask(format!(
-            "`{cmd}` runs a shell command from its program ({what}) — the command is assembled \
+        facts.note_class(
+            xf::CLASS_COMPUTED_COMMAND,
+            format!(
+                "`{cmd}` runs a shell command from its program ({what}) — the command is assembled \
 when awk runs, so blastguard cannot see what would actually execute"
-        )));
+            ),
+        );
     }
-    acc.finish()
 }
 
 // ---------------------------------------------------------------- git -------
@@ -568,7 +612,7 @@ pub(super) fn git_exec_config_verdict(rest: &[&str], depth: usize, ctx: &Ctx<'_>
         "--super-prefix",
     ];
     let words = quote_aware_words(&rest.join(" "));
-    let mut acc = VerdictAcc::default();
+    let mut facts = ExecutorsFacts::new("git", xf::SITE_GIT_CONFIG);
     let mut i = 0;
     while i < words.len() {
         let w = words[i].as_str();
@@ -590,13 +634,14 @@ pub(super) fn git_exec_config_verdict(rest: &[&str], depth: usize, ctx: &Ctx<'_>
         };
         if let Some(a) = assignment {
             let a = first_shell_word(a).unwrap_or_default();
-            if let Some(deny) = acc.record(judge_git_config(&a, from_env, depth, ctx)) {
-                return deny;
+            note_payload(&mut facts, &judge_git_config(&a, from_env, depth, ctx));
+            if facts.payload_refused() {
+                return judge(&facts);
             }
         }
         i += step;
     }
-    acc.finish()
+    judge(&facts)
 }
 
 fn judge_git_config(assignment: &str, from_env: bool, depth: usize, ctx: &Ctx<'_>) -> Decision {
@@ -770,7 +815,7 @@ fn expands_at_run_time(v: &str) -> bool {
 ///   (backlog 3c750df2): Deny whatever they run, unless the value is
 ///   known-safe for the matching config key ([`is_safe_command_value`]).
 pub(super) fn env_exec_var_verdict(seg: &str, line: &str, depth: usize, ctx: &Ctx<'_>) -> Decision {
-    let mut acc = VerdictAcc::default();
+    let mut facts = ExecutorsFacts::new("env", xf::SITE_ENV_VAR);
     let mut config_keys: Vec<(String, Option<String>)> = Vec::new();
     let mut config_values: Vec<(String, Option<String>)> = Vec::new();
     let words = quote_aware_words(seg);
@@ -787,17 +832,19 @@ pub(super) fn env_exec_var_verdict(seg: &str, line: &str, depth: usize, ctx: &Ct
         let seen = earlier;
         earlier.note(head_base);
         if let Some(d) = non_equals_assignment(&words, i, seen) {
-            if let Some(deny) = acc.record(d) {
-                return deny;
+            note_payload(&mut facts, &d);
+            if facts.payload_refused() {
+                return judge(&facts);
             }
         }
         if exporting_context && is_watched_env_name(head) && !line_assigns_literally(line, head) {
-            if let Some(deny) = acc.record(Decision::ask(format!(
-                "`{head}` is exported here, and its value is not assigned on this command line \
+            facts.note_class(
+                xf::CLASS_EXPORTED_UNASSIGNED,
+                format!(
+                    "`{head}` is exported here, and its value is not assigned on this command line \
 — a program may run or load it, and blastguard cannot see what it is"
-            ))) {
-                return deny;
-            }
+                ),
+            );
         }
         let parsed: Option<(String, Option<String>, String)> =
             if let Some((name, raw_value)) = env_assignment(word) {
@@ -867,20 +914,22 @@ file — what would run is in that file, not on the command line, so blastguard 
         } else {
             continue;
         };
-        if let Some(deny) = acc.record(verdict) {
-            return deny;
+        note_payload(&mut facts, &verdict);
+        if facts.payload_refused() {
+            return judge(&facts);
         }
     }
     for (n, key) in &config_keys {
         let key = match key {
             Some(k) if !expands_at_run_time(k) => k,
             _ => {
-                if let Some(deny) = acc.record(Decision::ask(format!(
-                    "`GIT_CONFIG_KEY_{n}` names a git config key blastguard cannot resolve to \
+                facts.note_class(
+                    xf::CLASS_CONFIG_KEY_UNRESOLVED,
+                    format!(
+                        "`GIT_CONFIG_KEY_{n}` names a git config key blastguard cannot resolve to \
 one literal — it cannot tell whether git would run its value as a command"
-                ))) {
-                    return deny;
-                }
+                    ),
+                );
                 continue;
             }
         };
@@ -910,22 +959,24 @@ would execute"
                 )),
             },
         };
-        if let Some(deny) = acc.record(verdict) {
-            return deny;
+        note_payload(&mut facts, &verdict);
+        if facts.payload_refused() {
+            return judge(&facts);
         }
     }
     for (n, _) in &config_values {
         if config_keys.iter().any(|(m, _)| m == n) {
             continue;
         }
-        if let Some(deny) = acc.record(Decision::ask(format!(
-            "`GIT_CONFIG_VALUE_{n}` is set without `GIT_CONFIG_KEY_{n}` on this command line — \
+        facts.note_class(
+            xf::CLASS_CONFIG_VALUE_ORPHAN,
+            format!(
+                "`GIT_CONFIG_VALUE_{n}` is set without `GIT_CONFIG_KEY_{n}` on this command line — \
 the key comes from the environment, and git may run this value as a command"
-        ))) {
-            return deny;
-        }
+            ),
+        );
     }
-    acc.finish()
+    judge(&facts)
 }
 
 /// `(NAME, raw value)` when `word` is an unquoted `NAME=…`/`NAME+=…`
@@ -1293,12 +1344,12 @@ fn shell_word(arg: &str) -> String {
 /// at `words[0]`, read off `source`) split by [`env_split_argv`], re-quoted
 /// word by word, behind `env ` so env's own option and assignment handling is
 /// judged again, followed by the later words as shell text. `Err` is the Ask.
-fn env_split_command_line(words: &[&str], source: &str) -> Result<String, Decision> {
+fn env_split_command_line(words: &[&str], source: &str) -> Result<String, String> {
     let refuse = |why: &str| {
-        Decision::ask(format!(
+        format!(
             "`env -S`'s operand holds {why} — blastguard cannot tell what command line env builds \
 from it, so it refuses to guess"
-        ))
+        )
     };
     let Some(span) = shell_word_token_span(words, 0) else {
         return Err(refuse("an unterminated shell quote"));
@@ -1344,24 +1395,27 @@ pub(super) fn env_split_string_verdict(
     source: &str,
     depth: usize,
     ctx: &Ctx<'_>,
-) -> Decision {
-    let Some(words) = env_split_string_operand(rest) else {
-        return Decision::Allow;
-    };
-    let mut acc = VerdictAcc::default();
+) -> Option<Decision> {
+    // `None`: this `env` has no `-S` operand, so it is not an executor call site at
+    // all (nothing to judge — not an Allow verdict).
+    let words = env_split_string_operand(rest)?;
+    let mut facts = ExecutorsFacts::new("env", xf::SITE_ENV_SPLIT);
     if !words.is_empty() {
-        let split = env_split_command_line(&words, source)
-            .map(|line| analyze_shell_payload(&line, depth, ctx));
-        if let Some(deny) = acc.record(split.unwrap_or_else(|ask| ask)) {
-            return deny;
+        match env_split_command_line(&words, source) {
+            Ok(line) => note_payload(&mut facts, &analyze_shell_payload(&line, depth, ctx)),
+            Err(detail) => facts.note_class(xf::CLASS_SPLIT_UNRESOLVABLE, detail),
+        }
+        if facts.payload_refused() {
+            return Some(judge(&facts));
         }
     }
     for payload in env_split_string_payloads(rest, Some(source)) {
-        if let Some(deny) = acc.record(analyze_shell_payload(&payload, depth, ctx)) {
-            return deny;
+        note_payload(&mut facts, &analyze_shell_payload(&payload, depth, ctx));
+        if facts.payload_refused() {
+            return Some(judge(&facts));
         }
     }
-    acc.finish()
+    Some(judge(&facts))
 }
 
 #[cfg(test)]

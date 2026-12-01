@@ -73,7 +73,9 @@ use super::{
     split_segments_with_separators, Ctx, CwdState, SegmentSep,
 };
 use crate::exclude;
+use crate::facts::relink as facts_relink;
 use crate::model::Decision;
+use crate::ruleengine::{Family, Outcome, RuleSet};
 use harness_core::verdict::Determination;
 use zsh_qualifier::{prompt_expands_substitution, word_evaluates};
 
@@ -122,13 +124,38 @@ pub(super) fn redirect_landing(
             None => Step::Judge(real.clone(), real),
         },
         Err(why) => Step::Ask(
-            Decision::ask(format!(
-                "'{op} {target}': {why}, so blastguard cannot tell which file the write really \
-lands on"
-            )),
+            landing_decision(
+                facts_relink::site::REDIRECT,
+                facts_relink::landing::UNDETERMINED,
+                format!(
+                    "'{op} {target}': {why}, so blastguard cannot tell which file the write \
+really lands on"
+                ),
+            ),
             target,
             physical,
         ),
+    }
+}
+
+/// The verdict for one landing determination. Holds no judgment itself: the
+/// call site only states whether the landing was determined and, if not, why;
+/// the decision, its reason and the rule id come from `rules/relink.toml`
+/// (relink-migrate). An outcome the engine does not decide is an `Ask`, never
+/// an `Allow`.
+fn landing_decision(site: &str, landing: &str, detail: String) -> Decision {
+    let facts = facts_relink::RelinkFacts {
+        site: site.to_string(),
+        landing: landing.to_string(),
+        detail,
+    };
+    let (outcome, _rule_id) = RuleSet::bundled_for(Family::Relink).evaluate_relink(&facts);
+    match outcome {
+        Outcome::Covered(d) => d,
+        Outcome::NotCovered => Decision::ask(
+            "relink was not covered by any declarative rule; blastguard refuses to guess",
+        ),
+        Outcome::Undetermined(why) => Decision::ask(why),
     }
 }
 
@@ -269,8 +296,15 @@ pub(super) fn operand_landing_verdict(
     // relinking command, so the verdict is `Allow` without calling this.
     let words = plain_words(command);
     let start = command_start(&words);
+    let determined = || {
+        landing_decision(
+            facts_relink::site::OPERAND,
+            facts_relink::landing::DETERMINED,
+            String::new(),
+        )
+    };
     let Some(head) = words.get(start).map(|w| normalized_command(w)) else {
-        return Decision::Allow;
+        return determined();
     };
     let rest = &words[start + 1..];
     let base = ctx.raw_base.as_deref();
@@ -280,10 +314,14 @@ pub(super) fn operand_landing_verdict(
     for (j, prefix, reach) in path_operands(&head, rest) {
         let word = unquote(&rest[j][prefix.len()..]);
         let ask = |why: &str| {
-            Decision::ask(format!(
-                "`{head}` operand `{word}`: {why}, so blastguard cannot tell which file the \
+            landing_decision(
+                facts_relink::site::OPERAND,
+                facts_relink::landing::UNDETERMINED,
+                format!(
+                    "`{head}` operand `{word}`: {why}, so blastguard cannot tell which file the \
 command really reaches"
-            ))
+                ),
+            )
         };
         let real = match operand_landing(&word, reach, line, seg_idx, seg_cwds, &cwd, base) {
             Ok(None) => continue,
@@ -311,7 +349,7 @@ command really reaches"
     if changed {
         analyze_segment(&out.join(" "), depth, line, seg_idx, seg_ctx)
     } else {
-        Decision::Allow
+        determined()
     }
 }
 

@@ -1,0 +1,29 @@
+# 宣言ルール (docs/specs/blastguard-declarative-rules.md §4)。
+# 評価順は deny -> ask -> allow。allow 側に *_regex は書けない (§9)。
+# relink 判定の唯一の正典 (旧 detect/relink.rs の直書き Decision::ask は relink-migrate で削除済み)。
+#
+# facts (src/facts/relink.rs。抽出は detect/relink.rs の着地判定の呼び出し点):
+#   relink.site     redirect / operand
+#   relink.landing  determined / undetermined
+#                   (同じ行の別コマンドが target を張り替えるとき、実際の着地先を確定できたか)
+#   {relink.detail} 確定できなかった対象と原因を含む理由文
+#
+# 着地先を確定できた場合の Deny は、着地先を綴りとして他の family が判定し直した結果であり、
+# ここでは持たない。確定できないものは Ask (CLAUDE.md §3: 判定不能は制限側)。
+# relink 自身が出す理由文に SYSTEM_HARM_MARK は無い (旧実装も付けていない)。
+
+[[rule]]
+id       = "relink-landing-undetermined"
+decision = "ask"
+reason   = "{relink.detail}"
+[rule.match]
+tool = "relink"
+"relink.landing" = "undetermined"
+
+[[rule]]
+id       = "relink-landing-determined"
+decision = "allow"
+reason   = "the landing of every relinked target was determined; the landing itself is judged by the other rules"
+[rule.match]
+tool = "relink"
+"relink.landing" = "determined"

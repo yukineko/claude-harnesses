@@ -25,6 +25,7 @@ use crate::facts::gh::GhFacts;
 use crate::facts::git::GitFacts;
 use crate::facts::kill::KillFacts;
 use crate::facts::readonly::ReadonlyFacts;
+use crate::facts::relink::RelinkFacts;
 use crate::facts::rm::RmFacts;
 use crate::facts::tee::TeeFacts;
 use crate::model::Decision;
@@ -44,6 +45,8 @@ const BUNDLED_TEE: &str = include_str!("../../rules/tee.toml");
 const BUNDLED_RM: &str = include_str!("../../rules/rm.toml");
 /// 同梱の git ルール (git-migrate)。同上。
 const BUNDLED_GIT: &str = include_str!("../../rules/git.toml");
+/// 同梱の relink ルール (relink-migrate)。同上。
+const BUNDLED_RELINK: &str = include_str!("../../rules/relink.toml");
 
 /// engine の三値 (spec §6 / §7)。
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -75,6 +78,8 @@ pub enum Family {
     Rm,
     /// `rules/git.toml`。`facts::git` の facts を評価する (`RuleSet::evaluate_git_with_rule_id`)。
     Git,
+    /// `rules/relink.toml`。`facts::relink` の facts を評価する (`RuleSet::evaluate_relink`)。
+    Relink,
 }
 
 /// 移行済みファミリー。kill は kill-migrate (2026-12-01) で移行済み:
@@ -91,6 +96,7 @@ pub const MIGRATED_FAMILIES: &[Family] = &[
     Family::Tee,
     Family::Rm,
     Family::Git,
+    Family::Relink,
 ];
 
 /// engine への入力 (spec §4 facts 語彙)。facts lib の抽出結果をそのまま包む。
@@ -178,6 +184,8 @@ enum Field {
     GitPush,
     GitProbe,
     GitRefspec,
+    RelinkSite,
+    RelinkLanding,
 }
 
 impl Field {
@@ -215,6 +223,7 @@ enum View<'a> {
     Tee(&'a TeeFacts),
     Rm(&'a RmFacts),
     Git(&'a GitFacts),
+    Relink(&'a RelinkFacts),
 }
 
 impl View<'_> {
@@ -226,6 +235,7 @@ impl View<'_> {
             View::Tee(_) => "tee",
             View::Rm(_) => "rm",
             View::Git(_) => "git",
+            View::Relink(_) => "relink",
         }
     }
 
@@ -247,6 +257,8 @@ impl View<'_> {
             (View::Git(g), Field::GitProbe) => vec![g.probe.as_str()],
             (View::Git(g), Field::GitRefspec) => one(&g.refspec),
             (View::Gh(g), Field::GhMethod) => one(&g.method),
+            (View::Relink(r), Field::RelinkSite) => vec![r.site.as_str()],
+            (View::Relink(r), Field::RelinkLanding) => vec![r.landing.as_str()],
             _ => Vec::new(),
         }
     }
@@ -292,6 +304,8 @@ impl View<'_> {
             // rm:`{rm.detail}` は、事実抽出側の既存分類器が出した理由文 (対象パス名・
             // SYSTEM_HARM_MARK を含みうる) をそのまま差し込む。
             View::Rm(r) => reason.replace("{rm.detail}", &r.detail),
+            // relink: `{relink.detail}` is the call site's reason, inserted verbatim.
+            View::Relink(r) => reason.replace("{relink.detail}", &r.detail),
             // git: `{git.sub}` / `{git.refspec}` first, `{git.probe_reason}` LAST so the
             // classifier's reason (which may itself contain braces) is inserted verbatim.
             View::Git(g) => {
@@ -365,6 +379,8 @@ fn parse_field(family: Family, name: &str) -> Option<Field> {
         (Family::Rm, "rm.wildcard") => Some(Field::RmWildcard),
         (Family::Rm, "rm.unplaced") => Some(Field::RmUnplaced),
         (Family::Rm, "rm.classes") => Some(Field::RmClasses),
+        (Family::Relink, "relink.site") => Some(Field::RelinkSite),
+        (Family::Relink, "relink.landing") => Some(Field::RelinkLanding),
         (Family::Readonly, "readonly.read_only") => Some(Field::RoReadOnly),
         (Family::Readonly, "readonly.exec_flag") => Some(Field::RoExecFlag),
         (Family::Readonly, "readonly.pager_env") => Some(Field::RoPagerEnv),
@@ -628,6 +644,7 @@ impl RuleSet {
                 RuleSet::from_toml(Family::Tee, BUNDLED_TEE),
                 RuleSet::from_toml(Family::Rm, BUNDLED_RM),
                 RuleSet::from_toml(Family::Git, BUNDLED_GIT),
+                RuleSet::from_toml(Family::Relink, BUNDLED_RELINK),
             ])
         })
     }
@@ -676,6 +693,26 @@ impl RuleSet {
             &Determination::known(Some(facts.clone())),
             View::Rm,
             "rm matched no declarative rule; blastguard refuses to guess",
+        )
+        .unwrap_or((Outcome::NotCovered, None))
+    }
+
+    /// 1 つの relink 着地判定の facts を評価する。評価順・fail-closed は
+    /// [`RuleSet::evaluate_rm`] と同じ。どのルールにも一致しなければ Ask (推測しない)。
+    pub fn evaluate_relink(&self, facts: &RelinkFacts) -> (Outcome, Option<String>) {
+        if let Some(why) = &self.load_error {
+            return (
+                Outcome::Covered(Decision::Deny(format!(
+                    "blastguard rules failed to load (all denied): {why}"
+                ))),
+                None,
+            );
+        }
+        self.eval_family(
+            Family::Relink,
+            &Determination::known(Some(facts.clone())),
+            View::Relink,
+            "relink matched no declarative rule; blastguard refuses to guess",
         )
         .unwrap_or((Outcome::NotCovered, None))
     }

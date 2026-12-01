@@ -1190,6 +1190,11 @@ doc = "docs/specs/blastguard-declarative-rules.md"
 reason = "section '4. ルールスキーマ(b)' subsection 'facts 語彙' (git.sub / git.push / git.refspec / git.probe / git.probe_reason) and section '10. facts lib の境界(h)': git fact extraction feeding rules/git.toml."
 
 [[spec]]
+path = "crates/blastguard/src/facts/relink.rs"
+doc = "docs/specs/blastguard-declarative-rules.md"
+reason = "section '4. ルールスキーマ(b)' subsection 'facts 語彙' (relink.site / relink.landing) and section '10. facts lib の境界(h)': relink landing facts (was the real landing of a relinked target determined) feeding rules/relink.toml; the call site is detect/relink.rs."
+
+[[spec]]
 path = "crates/blastguard/src/detect/git_call.rs"
 doc = "docs/specs/blastguard-declarative-rules.md"
 reason = "section '4. ルールスキーマ(b)' subsection 'facts 語彙' (git.*) and section '12. 本 run の範囲と後続' (2026-12-01 git-migrate note): the git call site after wrapper/shell-string unwrapping; turns argv and the state/path classifier's severity into facts, asks the engine, maps a non-rule outcome to Ask. Holds no judgment of its own."

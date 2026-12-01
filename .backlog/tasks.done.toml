@@ -103253,3 +103253,125 @@ rev = "0101ddc9aad8b5f37ed7f1987e24b0ab55d05ad0"
 kind = "not-executed"
 executed = false
 note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"
+
+[[task]]
+id = "5be9efa0"
+title = "blastguard: parallel --plus unquoted {/X/;} substitution runs injected command (Allow)"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "blastguard",
+    "fail-open",
+    "parallel",
+    "p1",
+]
+touched_files = []
+status = "done"
+notes = ""
+created_at = 1796156664
+updated_at = 1796157348
+weight = 0.0
+issue_number = 2046
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2046"
+issue_closed_at = 1796157351
+rev = 1
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p blastguard --test backlog_20261202_parallel_plus_unquoted_subst"
+rev = "9968ea1beb1dbc08a0adbebdf4db10f89eb28d4e"
+observed_at = 1796156664
+detail = """
+exit 101: 91 (/Users/yuki/src/.harness-worktrees/flow-52cf136f-b/crates/blastguard)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 6.71s
+     Running tests/backlog_20261202_parallel_plus_unquoted_subst.rs (target/debug/deps/backlog_20261202_parallel_plus_unquoted_subst-2d77a92749c361d5)
+error: test failed, to rerun pass `-p blastguard --test backlog_20261202_parallel_plus_unquoted_subst`"""
+
+[task.closure]
+reason = "fixed"
+
+[task.closure.green]
+runner = "cargo-test"
+cmd = "cargo test -p blastguard --test backlog_20261202_parallel_plus_unquoted_subst"
+exit = 0
+passed = 1
+rev = "1c1571d1c00c741f88cb766e5f893570d0b453d7"
+observed_at = 1796157348
+output_digest = "sha256:e2c98bfe9759cc0754fd94c61c1120fedfae5c414f7b9b1aec4510d8081ea53d"
+excerpt = """
+
+running 1 test
+test unquoted_plus_substitution_that_makes_a_semicolon_is_never_allow ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.13s
+
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.10s
+     Running tests/backlog_20261202_parallel_plus_unquoted_subst.rs (target/debug/deps/backlog_20261202_parallel_plus_unquoted_subst-fedf5eed499067ec)
+"""
+
+[task.closure.red]
+rev = "13a91072d5b7491ec65e3efe1d98bb0faf8148c0"
+kind = "not-executed"
+executed = false
+note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"
+
+[[task]]
+id = "622087f0"
+title = "blastguard: stdin piped into sem (no command) is Allow; parallel equivalent is not"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "blastguard",
+    "fail-open",
+    "parallel",
+    "p1",
+]
+touched_files = []
+status = "done"
+notes = ""
+created_at = 1796156690
+updated_at = 1796157352
+weight = 0.0
+issue_number = 2047
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2047"
+issue_closed_at = 1796157355
+rev = 1
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p blastguard --test backlog_20261202_sem_stdin_commands"
+rev = "9968ea1beb1dbc08a0adbebdf4db10f89eb28d4e"
+observed_at = 1796156690
+detail = """
+exit 101:   Compiling blastguard v0.2.1191 (/Users/yuki/src/.harness-worktrees/flow-52cf136f-b/crates/blastguard)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.32s
+     Running tests/backlog_20261202_sem_stdin_commands.rs (target/debug/deps/backlog_20261202_sem_stdin_commands-a17ee6887c10e3f5)
+error: test failed, to rerun pass `-p blastguard --test backlog_20261202_sem_stdin_commands`"""
+
+[task.closure]
+reason = "fixed"
+
+[task.closure.green]
+runner = "cargo-test"
+cmd = "cargo test -p blastguard --test backlog_20261202_sem_stdin_commands"
+exit = 0
+passed = 1
+rev = "1c1571d1c00c741f88cb766e5f893570d0b453d7"
+observed_at = 1796157352
+output_digest = "sha256:46e371049ee3586f6d23445e4c1a60478a30bfb2fac3f0b75b79d9191530c0b7"
+excerpt = """
+
+running 1 test
+test sem_reading_commands_from_stdin_is_never_allow ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.08s
+
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.08s
+     Running tests/backlog_20261202_sem_stdin_commands.rs (target/debug/deps/backlog_20261202_sem_stdin_commands-332e8c0d2cf83ef1)
+"""
+
+[task.closure.red]
+rev = "13a91072d5b7491ec65e3efe1d98bb0faf8148c0"
+kind = "not-executed"
+executed = false
+note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"

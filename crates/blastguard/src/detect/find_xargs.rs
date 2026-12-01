@@ -127,6 +127,7 @@ fn find_facts(rest: &[&str], seg: Option<&str>, depth: usize, ctx: &Ctx<'_>) -> 
     let mut acc = VerdictAcc::default();
     let mut facts = FindXargsFacts::new("find", "find");
     facts.delete = rest.contains(&"-delete");
+    facts.write_system = super::harm_mark::find_output_harms_system(rest, ctx);
     facts.confined = confined.is_some();
     if let Some(root) = &confined {
         facts.confined_root = root.clone();
@@ -335,6 +336,41 @@ fn judge(facts: &FindXargsFacts) -> Decision {
 ///
 /// Holds no judgment: the inner command's verdict enters the facts as
 /// `exec.payload` (+ reason) and `exec.separators_lost`; the rules decide.
+/// GNU parallel's input-source markers: everything from the first one on is
+/// DATA for the command, not part of it (name table).
+const PARALLEL_INPUT_MARKERS: &[&str] = &[":::", "::::", ":::+", "::::+"];
+
+/// `parallel CMD … ::: inputs`: an executor like `xargs` (dcc4b7bb). The
+/// command is the words before the first input marker. parallel's own option
+/// arity is not modelled, so every non-option word is tried as the start of the
+/// command line (the strictest verdict wins); the payload verdict then goes
+/// through the same find/xargs rules as `xargs`.
+pub(super) fn parallel_decision(rest: &[&str], depth: usize, ctx: &Ctx<'_>) -> Decision {
+    let mut facts = FindXargsFacts::new("xargs", "payload");
+    if depth >= MAX_SHELL_DEPTH {
+        set_payload_from(&mut facts, &depth_exhausted());
+        return judge(&facts);
+    }
+    let end = rest
+        .iter()
+        .position(|t| PARALLEL_INPUT_MARKERS.contains(t))
+        .unwrap_or(rest.len());
+    let words = &rest[..end];
+    let mut acc = VerdictAcc::default();
+    let mut denied = None;
+    for (i, w) in words.iter().enumerate() {
+        if w.is_empty() || w.starts_with('-') {
+            continue;
+        }
+        if let Some(d) = acc.record(detect_bash(&words[i..].join(" "), depth + 1, ctx)) {
+            denied = Some(d);
+            break;
+        }
+    }
+    set_payload_from(&mut facts, &denied.unwrap_or_else(|| acc.finish()));
+    judge(&facts)
+}
+
 pub(super) fn xargs_decision(
     rest: &[&str],
     seg: Option<&str>,

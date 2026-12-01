@@ -28,6 +28,45 @@
 use super::super::{Quoting, SimpleCommand, StdinSource, Value, Word};
 use super::Effect;
 
+/// Prefix modifiers (name table): a command word that only adjusts how the
+/// command after its own options runs. Each entry is the modifier and its
+/// options that take a SEPARATE value token (`nice -n 5`).
+const MODIFIER_PREFIXES: &[(&str, &[&str])] = &[("nice", &["-n", "--adjustment"])];
+
+/// `cmd` without its leading modifier and the modifier's options (see
+/// [`MODIFIER_PREFIXES`]); `None` when `cmd` has no modifier prefix, names no
+/// command after it, or its options are not plain literals (no opinion then:
+/// the caller keeps the unpeeled command).
+fn strip_modifier_prefix(cmd: &SimpleCommand) -> Option<SimpleCommand> {
+    let Some(Value::Literal(name)) = cmd.argv.first().map(|w| &w.value) else {
+        return None;
+    };
+    let base = name.rsplit('/').next().unwrap_or(name);
+    let (_, value_opts) = MODIFIER_PREFIXES.iter().find(|(m, _)| *m == base)?;
+    let mut i = 1;
+    while let Some(w) = cmd.argv.get(i) {
+        let Value::Literal(t) = &w.value else {
+            return None;
+        };
+        if t == "--" {
+            i += 1;
+            break;
+        }
+        if value_opts.contains(&t.as_str()) {
+            i += 2;
+        } else if t.len() > 1 && t.starts_with('-') {
+            // `-5`, `-n5`, `--adjustment=5`
+            i += 1;
+        } else {
+            break;
+        }
+    }
+    (i < cmd.argv.len()).then(|| SimpleCommand {
+        argv: cmd.argv[i..].to_vec(),
+        ..cmd.clone()
+    })
+}
+
 /// What [`extract`] found for one command.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(in crate::detect::ast) enum Row {
@@ -41,6 +80,11 @@ type Targets = Result<Vec<(Effect, Value)>, String>;
 /// The B.1 row of `cmd`, if it has one (see the module doc). Also read by
 /// `ast/targets.rs` (the per-command tie, stage S6-3).
 pub(in crate::detect::ast) fn extract(cmd: &SimpleCommand) -> Row {
+    // A leading modifier (`nice -n 5 xargs rm`) only changes how the command
+    // runs: the row is the one of the command it prefixes.
+    if let Some(inner) = strip_modifier_prefix(cmd) {
+        return extract(&inner);
+    }
     let Some(first) = cmd.argv.first() else {
         return Row::None;
     };

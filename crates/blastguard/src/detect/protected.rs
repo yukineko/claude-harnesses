@@ -321,7 +321,8 @@ pub(super) fn system_path_block(action: &str, target: &str, ctx: &Ctx) -> Option
             }
         }
     }
-    if !crate::scope::is_inside_system_dir(target) {
+    // A raw disk / partition device node is a system target too (f694f707).
+    if !crate::scope::is_inside_system_dir(target) && !super::harm_mark::is_raw_disk(target) {
         return None;
     }
     if ctx.confined_root(action, &[target]).is_some() {

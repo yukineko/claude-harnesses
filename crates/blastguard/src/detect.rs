@@ -144,7 +144,9 @@ use git::{git_subcommand_index, git_worktree_eligible};
 pub(crate) use git_call::git_argv_facts;
 use git_call::git_verdict;
 
-use find_xargs::{find_decision, xargs_command_start, xargs_decision, xargs_reads_arg_file};
+use find_xargs::{
+    find_decision, parallel_decision, xargs_command_start, xargs_decision, xargs_reads_arg_file,
+};
 
 use rm::{
     checkout_exempt_eligible, deletion_rm_eligible, has_unquoted_glob, literal_cd_and_rest,

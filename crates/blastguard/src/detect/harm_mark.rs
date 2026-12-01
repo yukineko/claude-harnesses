@@ -106,6 +106,17 @@ pub(super) fn find_delete_harms_system(rest: &[&str], ctx: &Ctx<'_>) -> bool {
         .any(|t| harms_system(ctx, "find", t))
 }
 
+/// find predicates whose next word is a FILE find writes (name table).
+const FIND_OUTPUT_FILE_PREDICATES: &[&str] = &["-fprint", "-fprint0", "-fprintf", "-fls"];
+
+/// True when a `find` output-file predicate ([`FIND_OUTPUT_FILE_PREDICATES`])
+/// names a system / home path as the file it writes (the fact
+/// `find.write_system`; same classifier as `find.system_harm`).
+pub(super) fn find_output_harms_system(rest: &[&str], ctx: &Ctx<'_>) -> bool {
+    rest.windows(2)
+        .any(|w| FIND_OUTPUT_FILE_PREDICATES.contains(&w[0]) && harms_system(ctx, "find", w[1]))
+}
+
 /// `find`'s search roots: the words after its leading global options, up to
 /// the first expression word.
 fn find_roots(rest: &[&str]) -> Vec<String> {

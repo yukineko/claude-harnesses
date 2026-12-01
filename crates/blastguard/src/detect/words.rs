@@ -138,7 +138,36 @@ pub(super) fn first_shell_word(s: &str) -> Option<String> {
 pub(super) fn normalized_command(tok: &str) -> String {
     let tok = equals_command_word(tok).unwrap_or(tok);
     let unquoted = first_shell_word(tok).unwrap_or_else(|| tok.to_string());
-    basename(&unquoted).to_string()
+    let name = basename(&unquoted);
+    canonical_program_name(name).unwrap_or(name).to_string()
+}
+
+/// Alias name table (data): Homebrew/GNU `g`-prefixed names of the find and
+/// fileops programs, folded to the program they are so every rule that judges
+/// the canonical name judges the alias identically.
+const PROGRAM_NAME_ALIASES: &[(&str, &str)] = &[
+    ("gfind", "find"),
+    ("gxargs", "xargs"),
+    ("gcp", "cp"),
+    ("gmv", "mv"),
+    ("gln", "ln"),
+    ("ginstall", "install"),
+    ("gunlink", "unlink"),
+    ("grmdir", "rmdir"),
+    ("gtouch", "touch"),
+    ("gmkdir", "mkdir"),
+    ("gtruncate", "truncate"),
+    ("gchmod", "chmod"),
+    ("gchown", "chown"),
+    ("gchgrp", "chgrp"),
+    ("gdd", "dd"),
+];
+
+fn canonical_program_name(name: &str) -> Option<&'static str> {
+    PROGRAM_NAME_ALIASES
+        .iter()
+        .find(|(alias, _)| *alias == name)
+        .map(|(_, canon)| *canon)
 }
 
 /// The `WORD` of a raw token `=WORD` that zsh's equals expansion turns into the

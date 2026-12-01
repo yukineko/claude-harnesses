@@ -42,6 +42,8 @@ pub struct FindXargsFacts {
     pub exec_rm: bool,
     /// `-exec` / `-ok` 系の command word がシェル。
     pub exec_shell: bool,
+    /// `-fprint` / `-fprint0` / `-fprintf` / `-fls` の出力先がシステム / ホーム側のパス。
+    pub write_system: bool,
     /// 閉じ込め先の root (`confined` のときだけ。理由文用)。
     pub confined_root: String,
     /// 探索 root を空白で連結したもの (`confined` のときだけ。理由文用)。
@@ -69,6 +71,7 @@ impl FindXargsFacts {
             system_harm: false,
             exec_rm: false,
             exec_shell: false,
+            write_system: false,
             confined_root: String::new(),
             roots: String::new(),
             payload: PAYLOAD_CLEAR,

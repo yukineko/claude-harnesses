@@ -61,7 +61,7 @@ const MAX_TUPLES: usize = 256;
 /// undetermined (Ask).
 const VALUE_SHORT: &str = "jPSaNndELCIs";
 const OPTIONAL_SHORT: &str = "le";
-const FLAG_SHORT: &str = "kmXxuvqt0pr";
+const FLAG_SHORT: &str = "kmXxuvqt0prMohV";
 const VALUE_LONG: &[&str] = &[
     "jobs",
     "max-procs",
@@ -110,6 +110,38 @@ const VALUE_LONG: &[&str] = &[
     "header",
     "id",
     "semaphorename",
+    // The rest of the GNU parallel manual's OPTIONS list that takes a value
+    // (https://www.gnu.org/software/parallel/parallel.html, read 2026-12-02);
+    // the options the manual lists that are NOT in any table (`--arg-file-sep`,
+    // `--profile`, `--tmux`, `--shebang`, `--sql*`, `--ssh`, `--template`,
+    // `--record-env`, `--_parset` ...) change which words are items, read
+    // option files or write outside the working tree, so they stay Ask.
+    "bin",
+    "block-timeout",
+    "bt",
+    "combineexec",
+    "combine-executable",
+    "compress-program",
+    "decompress-program",
+    "filter",
+    "jl",
+    "limit",
+    "match",
+    "memsuspend",
+    "milestone",
+    "minversion",
+    "process-slot-var",
+    "shard",
+    "shell-completion",
+    "rsync-opts",
+    "semaphore-name",
+    "semaphore-timeout",
+    "st",
+    "ssh-delay",
+    "trc",
+    "term-seq",
+    "total-jobs",
+    "total",
 ];
 const OPTIONAL_LONG: &[&str] = &["max-lines", "eof"];
 const FLAG_LONG: &[&str] = &[
@@ -168,6 +200,61 @@ const FLAG_LONG: &[&str] = &[
     "no-keep-order",
     "max-line-length-allowed",
     "plus",
+    // The manual's flags (no value). `--shell-quote`, `--embed`, `--bibtex`,
+    // `--show-limits` ... only print; none of them runs anything.
+    "bibtex",
+    "cat",
+    "cf",
+    "fast",
+    "fifo",
+    "filter-hosts",
+    "gnu",
+    "hostgroups",
+    "hgrp",
+    "ll",
+    "latest-line",
+    "xapply",
+    "controlmaster",
+    "onall",
+    "open-tty",
+    "output-as-files",
+    "outputasfiles",
+    "files0",
+    "spreadstdin",
+    "pipe-part",
+    "plain",
+    "embed",
+    "noswap",
+    "regexp",
+    "remove-rec-sep",
+    "removerecsep",
+    "rrs",
+    "round",
+    "session",
+    "shell-quote",
+    "shellquote",
+    "show-limits",
+    "skip-first-line",
+    "tee",
+    "unsafe",
+    "use-cpus-instead-of-cores",
+    "exit",
+];
+/// Flags after which parallel only prints and exits: no job is ever started,
+/// whatever follows them.
+const NO_EXEC_LONG: &[&str] = &[
+    "shell-quote",
+    "shellquote",
+    "embed",
+    "bibtex",
+    "citation",
+    "version",
+    "help",
+    "show-limits",
+    "number-of-cores",
+    "number-of-cpus",
+    "number-of-sockets",
+    "number-of-threads",
 ];
 /// Options that redefine replacement strings (`-I STR`, `-i[STR]`,
 /// `--replace[=STR]` and `--plus` are modelled, the rest is not): the default
@@ -183,9 +270,13 @@ const REPLACE_LONG: &[&str] = &[
     "dnr",
     "seqreplace",
     "slotreplace",
+    "basenameextensionreplace",
+    "bner",
 ];
 /// Options whose value is a file parallel WRITES (judged as a write target).
-const OUTPUT_LONG: &[&str] = &["joblog", "results", "res", "tmpdir", "tempdir", "return"];
+const OUTPUT_LONG: &[&str] = &[
+    "joblog", "jl", "results", "res", "tmpdir", "tempdir", "return", "trc",
+];
 /// Options naming the separator that starts the items (replacing `:::`).
 const SEPARATOR_LONG: &[&str] = &["argsep", "arg-sep"];
 /// Options naming the directory every job runs in.
@@ -220,6 +311,12 @@ struct Head {
     replace_str: Option<String>,
     /// `--plus`: the extended replacement strings (`{%.txt}`, `{/str}` …).
     plus: bool,
+    /// `--shell-quote` / `--version` ...: parallel prints and exits.
+    no_exec: bool,
+    /// `--retry-failed`: the commands come back from the `--joblog` file.
+    retry_failed: bool,
+    /// `--csv`: the items are CSV records (quoting included).
+    csv: bool,
     /// `--header REGEXP`: the first item of each source names its column.
     header: Option<String>,
     /// Items per job.
@@ -316,6 +413,9 @@ fn scan_options(words: &[&str], head: &mut Head) {
                 continue;
             }
             head.plus |= name == "plus";
+            head.no_exec |= NO_EXEC_LONG.contains(&name);
+            head.retry_failed |= name == "retry-failed";
+            head.csv |= name == "csv";
             head.pipe |= PIPE_LONG.contains(&name);
             if name == "xargs" {
                 head.group = Some(Group::All);
@@ -382,6 +482,7 @@ fn scan_options(words: &[&str], head: &mut Head) {
                 break;
             }
             head.quote |= c == 'q';
+            head.no_exec |= c == 'h' || c == 'V';
             if c == 'm' || c == 'X' {
                 head.group = Some(Group::All);
             }
@@ -501,22 +602,35 @@ const PLUS_NAMES: &[&str] = &["slot", "seq", "host", "sshlogin", "hgrp", "uniq"]
 /// `:FORMAT` (`{:%s}`, `{1:%s}`). With `--plus` the extended strings (`{%.txt}`,
 /// `{/str}`, `{^str}` ...) count too, as [`OPAQUE`]. Returns its length, the
 /// column and the form (`""`, `.`, `/`, `//`, `/.`, `#`, `%`, [`OPAQUE`]).
-fn placeholder_at(s: &str, plus: bool) -> Option<(usize, Option<usize>, &str)> {
+fn placeholder_at(s: &str, plus: bool) -> Option<(usize, Option<i64>, &str)> {
     let close = s.find('}')?;
     let whole = &s[1..close];
     let inner = whole.split_once(':').map_or(whole, |(before, _)| before);
     if inner == "#" || inner == "%" {
         return Some((close + 1, None, inner));
     }
-    let digits = inner.chars().take_while(char::is_ascii_digit).count();
-    let form = &inner[digits..];
+    // `{-1}` counts columns from the end.
+    let negative = inner.starts_with('-');
+    let body = inner.strip_prefix('-').unwrap_or(inner);
+    let digits = body.chars().take_while(char::is_ascii_digit).count();
+    let form = &body[digits..];
     let col = if digits == 0 {
         None
     } else {
-        inner[..digits].parse().ok()
+        body[..digits]
+            .parse::<i64>()
+            .ok()
+            .map(|n| if negative { -n } else { n })
     };
-    if matches!(form, "" | "." | "/" | "//" | "/.") {
-        return Some((close + 1, col, form));
+    if matches!(
+        form,
+        "" | "." | ".." | "..." | "/" | "//" | "/." | "/.." | "/..."
+    ) && (!negative || col.is_some())
+    {
+        // A format other than `%s` (`%.8s` cuts, `%q` quotes ...) changes the
+        // text in a way blastguard does not compute.
+        let reshaped = whole.split_once(':').is_some_and(|(_, f)| f != "%s");
+        return Some((close + 1, col, if reshaped { OPAQUE } else { form }));
     }
     let extended = form.starts_with(['%', '#', '/', '^', ',', '+'])
         || PLUS_NAMES.contains(&form)
@@ -526,7 +640,7 @@ fn placeholder_at(s: &str, plus: bool) -> Option<(usize, Option<usize>, &str)> {
 
 /// Whether a replacement string with this column and form is replaced under
 /// `rpl`: with `-I STR` the bare `{}` is not (STR is), everything else is.
-fn replaces(rpl: Rpl<'_>, col: Option<usize>, form: &str) -> bool {
+fn replaces(rpl: Rpl<'_>, col: Option<i64>, form: &str) -> bool {
     rpl.custom.is_none() || col.is_some() || !form.is_empty()
 }
 
@@ -548,10 +662,15 @@ fn derived(form: &str, text: &str) -> String {
         Some(dot) if dot > 0 && !s[dot..].contains('/') => s[..dot].to_string(),
         _ => s.to_string(),
     };
+    let strip_n = |s: &str, n: usize| (0..n).fold(s.to_string(), |acc, _| strip_ext(&acc));
     let base = text.rsplit('/').next().unwrap_or(text);
     match form {
         "." => strip_ext(text),
+        ".." => strip_n(text, 2),
+        "..." => strip_n(text, 3),
         "/" => base.to_string(),
+        "/.." => strip_n(base, 2),
+        "/..." => strip_n(base, 3),
         "//" => match text.rsplit_once('/') {
             Some(("", _)) => "/".to_string(),
             Some((d, _)) => d.to_string(),
@@ -616,11 +735,20 @@ fn expand(word: &str, tuple: &[ArgvWord], command_position: bool, rpl: Rpl<'_>) 
                 if replaces(rpl, col, form) {
                     let value = match col {
                         None => joined(form),
-                        Some(n) => n
-                            .checked_sub(1)
-                            .and_then(|k| tuple.get(k))
-                            .map(|it| item_value(form, it, command_position))
-                            .unwrap_or_default(),
+                        Some(n) => {
+                            // `{N}` is the Nth column, `{-N}` the Nth from the end.
+                            let at = if n > 0 {
+                                usize::try_from(n - 1).ok()
+                            } else {
+                                usize::try_from(-n)
+                                    .ok()
+                                    .and_then(|m| tuple.len().checked_sub(m))
+                                    .filter(|_| n < 0)
+                            };
+                            at.and_then(|k| tuple.get(k))
+                                .map(|it| item_value(form, it, command_position))
+                                .unwrap_or_default()
+                        }
                     };
                     out.push_str(&value);
                     rest = &rest[len..];
@@ -786,6 +914,19 @@ cannot tell which command lines the items are substituted into",
         );
     }
 
+    if head.no_exec {
+        // `--shell-quote`, `--version` ...: parallel prints and exits, whatever
+        // else is on the line.
+        return acc.finish();
+    }
+    if head.retry_failed {
+        return ask(
+            acc,
+            "`parallel --retry-failed` runs the command lines read back from its `--joblog` file, \
+which blastguard cannot read",
+        );
+    }
+
     // Input sources: one tuple per combination.
     let mut sources: Vec<Source> = Vec::new();
     if let Some(start) = head.items_start {
@@ -825,6 +966,25 @@ cannot tell which command lines the items are substituted into",
             names.push(first.text.clone());
         }
     }
+    // `--csv`: records with CSV quoting. Only quote-free items split like a
+    // plain `--colsep` (default `,`); a quote, or a header record, is Ask.
+    let colsep: Option<String> = if head.csv {
+        let quoted = sources.iter().any(|s| {
+            s.items
+                .iter()
+                .any(|w| w.text.contains('"') || !w.determined)
+        });
+        if quoted || head.header.is_some() {
+            return ask(
+                acc,
+                "`parallel --csv` reads quoted CSV records, which blastguard cannot split the way \
+parallel does",
+            );
+        }
+        head.colsep.clone().or_else(|| Some(",".to_string()))
+    } else {
+        head.colsep.clone()
+    };
     let named: Vec<String> = texts.iter().map(|t| name_to_column(t, &names)).collect();
     let texts: Vec<&str> = named.iter().map(String::as_str).collect();
     let literal: Vec<&Source> = sources.iter().filter(|s| !s.file).collect();
@@ -838,7 +998,7 @@ cannot tell which command lines the items are substituted into",
         .try_fold(1usize, |n, s| n.checked_mul(s.items.len().max(1)));
     if (any_file && !literal.is_empty())
         || size.is_none_or(|n| n > MAX_TUPLES)
-        || (head.group.is_some() && (literal.len() > 1 || head.colsep.is_some()))
+        || (head.group.is_some() && (literal.len() > 1 || colsep.is_some()))
     {
         return ask(
             acc,
@@ -852,7 +1012,7 @@ lines (files mixed with items, too many tuples, grouping over several sources or
         } else {
             tuples_of(&literal)
         };
-    if let Some(sep) = &head.colsep {
+    if let Some(sep) = &colsep {
         // `--colsep` is a Perl regexp. Only what the `regex` crate reads the
         // same way is split: it must compile, have no capture groups (Perl
         // keeps them as columns) and never match the empty string.

@@ -24,7 +24,7 @@ use super::{redirect_word_end, skip_redirect_word_gap};
 /// `2>!`, `&>!`, `>|`, `>&`, `<`, `<<`), `Some(false)` when the target is
 /// attached (`2>&1`, `>log`, `2>/dev/null`, `>!log`), `None` when the word
 /// does not start with a redirect operator.
-pub(in crate::detect) fn redirect_word_shape(tok: &str) -> Option<bool> {
+pub(crate) fn redirect_word_shape(tok: &str) -> Option<bool> {
     let s = tok.trim_start_matches(|c: char| c.is_ascii_digit() || c == '&');
     if !s.starts_with(['>', '<']) {
         return None;
@@ -47,7 +47,7 @@ pub(in crate::detect) fn judge_readings(
     if bash == strip_reading(rest, false) {
         return zsh;
     }
-    super::super::git_apply_patch::stronger(zsh, judge(&bash))
+    super::super::stronger(zsh, judge(&bash))
 }
 
 fn strip_reading<'a>(rest: &[&'a str], bash_bang: bool) -> Vec<&'a str> {

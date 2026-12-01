@@ -117,7 +117,7 @@ pub(super) fn closed_substitution_end(chars: &[char], i: usize) -> Option<usize>
 /// inside it terminated and plain data. For a caller that ALLOWS on the
 /// strength of the substitution being one closed word (the whole-tree-staging
 /// argv reader, `git_stage`); `None` is its Ask side.
-pub(super) fn closed_substitution_end_strict(chars: &[char], i: usize) -> Option<usize> {
+pub(crate) fn closed_substitution_end_strict(chars: &[char], i: usize) -> Option<usize> {
     substitution_end_with(chars, i, scan_balanced_strict)
 }
 

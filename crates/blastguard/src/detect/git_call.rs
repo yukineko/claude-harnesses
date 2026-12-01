@@ -106,14 +106,66 @@ pub(super) fn git_verdict(
 /// The decision for one git-adjacent observation (`class` is a
 /// [`crate::facts::git::adj_class`] word, `reason` the observer's wording,
 /// empty when the rule's own text applies). The words come from
-/// `git_stage` / `git_unmerged` / the apply-patch reader; `rules/git.toml`
-/// maps them to the verdict. An outcome that is not a rule decision resolves
-/// to Ask.
+/// `facts::git_stage` / `facts::git_unmerged` / the apply-patch reader;
+/// `rules/git.toml` maps them to the verdict. An outcome that is not a rule
+/// decision resolves to Ask. The outcome (with its rule id) is also recorded
+/// for the shadow composition (the collector tee shares).
 pub(super) fn adj_decision(class: &str, reason: impl Into<String>) -> Decision {
     let mut facts = git_argv_facts(&[]);
     facts.adj.push(class.to_string());
     facts.adj_reason = reason.into();
-    evaluate(facts)
+    let (outcome, rule_id) =
+        RuleSet::bundled_git().evaluate_git_with_rule_id(&Determination::Known(Some(facts)));
+    let decision = match outcome {
+        Outcome::Covered(d) => d,
+        Outcome::Undetermined(why) => Decision::ask(why),
+        Outcome::NotCovered => {
+            Decision::ask("git: no declarative rule covers this command; confirm with the user")
+        }
+    };
+    super::tee::record_callsite_outcome(&decision, rule_id.as_deref());
+    decision
+}
+
+/// `git branch` (`worktree` false) / `git worktree` (true) force-removal: the
+/// `facts::git_unmerged` observation judged by the rules.
+pub(super) fn unmerged_outcome(
+    ctx: &Ctx<'_>,
+    worktree: bool,
+    globals: &[&str],
+    args: &[&str],
+) -> Decision {
+    use crate::facts::git_unmerged::{branch_class, worktree_class, GitBase};
+    let loc = GitBase {
+        base: ctx.base_for("git"),
+        scope: ctx.scope,
+    };
+    adj_outcome(if worktree {
+        worktree_class(&loc, globals, args)
+    } else {
+        branch_class(&loc, globals, args)
+    })
+}
+
+/// `git add` / `git stage` (`add` true) or `git commit`: the
+/// `facts::git_stage` observation judged by the rules.
+pub(super) fn stage_outcome(add: bool, args: &[&str], seg: Option<&str>) -> Decision {
+    use crate::facts::git_stage::{add_class, commit_class};
+    adj_outcome(if add {
+        add_class(args, seg)
+    } else {
+        commit_class(args, seg)
+    })
+}
+
+/// The decision for what a git-adjacent fact producer reported: nothing
+/// reported is `Allow`; a reported word is judged by the rules
+/// ([`adj_decision`]).
+pub(super) fn adj_outcome(adj: Option<crate::facts::git::Adj>) -> Decision {
+    match adj {
+        None => Decision::Allow,
+        Some(a) => adj_decision(a.class, a.reason),
+    }
 }
 
 fn evaluate(facts: GitFacts) -> Decision {

@@ -395,7 +395,7 @@ pub(super) fn analyze_rsync_delete(rest: &[&str], ctx: &Ctx<'_>) -> Decision {
     // Both judgments always run; the stronger (Deny > Ask > Allow) wins, so a
     // delete-flag Ask can never mask a protected-destination Deny or the
     // reverse.
-    super::git_apply_patch::stronger(
+    super::stronger(
         analyze_rsync_delete_flag(rest, ctx),
         rsync_protected_destination(rest, ctx),
     )
@@ -433,7 +433,7 @@ fn rsync_protected_destination(rest: &[&str], ctx: &Ctx<'_>) -> Decision {
         let v = super::protected_path_block(ctx, action, dest)
             .or_else(|| super::protected_landing_block(ctx, action, dest))
             .unwrap_or(Decision::Allow);
-        super::git_apply_patch::stronger(acc, rsync_candidate_verdict(v, dest, dests.determined))
+        super::stronger(acc, rsync_candidate_verdict(v, dest, dests.determined))
     })
 }
 
@@ -442,7 +442,7 @@ fn analyze_rsync_delete_flag(rest: &[&str], ctx: &Ctx<'_>) -> Decision {
         return Decision::Allow;
     };
     dests.local.iter().fold(Decision::Allow, |acc, dest| {
-        super::git_apply_patch::stronger(
+        super::stronger(
             acc,
             rsync_candidate_verdict(rsync_delete_one(dest, ctx), dest, dests.determined),
         )

@@ -365,7 +365,7 @@ pub(super) fn mode_removes_read(mode: &str) -> bool {
 /// really take a separate value: a wrong entry swallows the following token, and
 /// if that token was the destination the check silently sees nothing — the
 /// fail-open shape this whole class of rules exists to prevent.
-pub(super) fn positional_operands<'a>(rest: &[&'a str], value_flags: &[&str]) -> Vec<&'a str> {
+pub(crate) fn positional_operands<'a>(rest: &[&'a str], value_flags: &[&str]) -> Vec<&'a str> {
     let mut out = Vec::new();
     let mut i = 0;
     while i < rest.len() {

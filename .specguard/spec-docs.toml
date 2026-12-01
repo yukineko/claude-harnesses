@@ -70,14 +70,14 @@ doc = "docs/specs/blastguard.md"
 reason = "'module 責務' detect and the whole '振る舞い' section (detect_write, detect_bash, split_segments, analyze_segment, analyze_rm/git/find, disarm-by-non-write rules)."
 
 [[spec]]
-path = "crates/blastguard/src/detect/git_unmerged.rs"
+path = "crates/blastguard/src/facts/git_unmerged.rs"
 doc = "docs/specs/blastguard.md"
-reason = "'振る舞い' bullet '未マージ branch の force-delete / dirty worktree の force-remove は Ask': branch_verdict / worktree_verdict, target-repo resolution (-C/--git-dir/--work-tree), default-branch resolution order, and the cannot-determine -> Ask cases (backlog 43034f75)."
+reason = "'振る舞い' bullet '未マージ branch の force-delete / dirty worktree の force-remove は Ask' (gitsub-migrate: now a fact producer feeding rules/git.toml git-unmerged): branch_class / worktree_class, target-repo resolution (-C/--git-dir/--work-tree), default-branch resolution order, and the cannot-determine -> Ask cases (backlog 43034f75)."
 
 [[spec]]
-path = "crates/blastguard/src/detect/git_stage.rs"
+path = "crates/blastguard/src/facts/git_stage.rs"
 doc = "docs/specs/blastguard.md"
-reason = "'振る舞い' bullet 'whole-tree staging は Ask': add_verdict / commit_verdict, git parse-options short-cluster and long-abbreviation reading, whole-tree pathspec predicate, and the cannot-determine -> Ask cases (backlog e9325654)."
+reason = "'振る舞い' bullet 'whole-tree staging は Ask' (gitsub-migrate: now a fact producer feeding rules/git.toml git-stage-*): add_class / commit_class, git parse-options short-cluster and long-abbreviation reading, whole-tree pathspec predicate, and the cannot-determine -> Ask cases (backlog e9325654)."
 
 [[spec]]
 path = "crates/blastguard/src/detect/fileops/write_targets.rs"
@@ -908,9 +908,9 @@ doc = "docs/specs/blastguard.md"
 reason = "'module 責務' bullet `detect/ast`: contract tests of the parser + static-eval layer: caps/parse failure -> Undetermined, literal assignment/for/cd resolution, relative redirect after cd joined or Undetermined (user ruling 2026-11-16), stdin/program sources, tilde/arithmetic/subscript fail-open regressions."
 
 [[spec]]
-path = "crates/blastguard/src/detect/git_apply_patch.rs"
+path = "crates/blastguard/src/facts/git_apply_patch.rs"
 doc = "docs/specs/blastguard.md"
-reason = "'振る舞い' bullet '`git apply`/`git am` に here-document で渡した patch の本文を…shell として判定する': read_patch_readers, the +/space-stripped shell view, the stronger-of combine, the Ask refusal shapes and the KNOWN GAP list (backlog 42741ea3)."
+reason = "'振る舞い' bullet '`git apply`/`git am` に here-document で渡した patch の本文を…shell として判定する' (gitsub-migrate: now a fact producer feeding rules/git.toml git-apply-patch-refusal): read_patch_readers, the +/space-stripped shell view, the stronger-of combine (detect.rs), the Ask refusal shapes and the KNOWN GAP list (backlog 42741ea3)."
 
 [[spec]]
 path = "crates/blastguard/src/detect/interpreter/python_written_files.rs"

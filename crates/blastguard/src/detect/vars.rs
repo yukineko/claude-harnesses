@@ -139,7 +139,7 @@ pub(super) fn opens_unmodelled_construct(seg: &str) -> bool {
 /// caller then ignores an assignment that really is there. That is restrictive,
 /// not permissive — but it answers `NoReachingAssignment` for a name the line
 /// visibly DOES assign, which is the wrong one of the two restrictive answers.
-pub(super) fn quote_aware_words(seg: &str) -> Vec<String> {
+pub(crate) fn quote_aware_words(seg: &str) -> Vec<String> {
     let mut out: Vec<String> = Vec::new();
     let mut cur = String::new();
     let (mut in_s, mut in_d, mut in_backtick) = (false, false, false);

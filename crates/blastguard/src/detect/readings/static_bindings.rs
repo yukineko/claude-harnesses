@@ -307,7 +307,7 @@ fn line_is_ineligible(cmd: &str) -> bool {
     // A function the line defines is judged by the structural order rule
     // (`inert.rs`): a call of it is not known inert, so it ends every earlier
     // binding; a definition alone runs nothing (backlog 48bf8ea5).
-    if cmd.contains("IFS") {
+    if cmd.contains("IFS") || super::super::inert::line_has_unknown_declaration(cmd) {
         return true;
     }
     // An alias / hook / sourced code / undetermined command word anywhere on

@@ -801,6 +801,30 @@ fn set_args_inert(args: &[String]) -> bool {
     true
 }
 
+/// Some statement of the line is a `declare` / `typeset` / `local` / `export`
+/// / `readonly` / `integer` / `float` whose flags or operands are NOT
+/// positively known to leave later assignments alone (`typeset -T Q P` ties
+/// two names so a later `Q=…` rebinds P; `-n` namerefs, `-i` on `export` /
+/// `readonly`, arrays, subscripts, expansions ...). A binding made anywhere on
+/// such a line is not believed (backlog 48bf8ea5, f3301770): the tie outlives
+/// the statement, so the per-statement order rule cannot see it.
+pub(super) fn line_has_unknown_declaration(cmd: &str) -> bool {
+    super::split_segments_with_separators(cmd).iter().any(|seg| {
+        let words = strip_redirections(quote_aware_words(&seg.text));
+        let Some(i) = words.iter().position(|w| {
+            let t = w.trim_start_matches(['(', '{']);
+            !t.is_empty() && !STRUCTURE_WORDS.contains(&t) && !is_plain_assignment_word(t)
+        }) else {
+            return false;
+        };
+        let head = normalized_command(words[i].trim_start_matches(['(', '{']));
+        matches!(
+            head.as_str(),
+            "declare" | "typeset" | "local" | "export" | "readonly" | "integer" | "float"
+        ) && !declaration_args_inert(&head, &words[i + 1..])
+    })
+}
+
 /// A quoted word standing ALONE as the command word, with a `/`, is the
 /// relative program file it spells (`"BIN=/bin/rm"` runs `./BIN=/bin/rm` in a
 /// child process; measured, see the test

@@ -387,8 +387,9 @@ pub(super) fn segment_may_rebind_with(seg: &str, name: &str, exempt_ok: bool, po
         let skip = |w: &str| {
             exempt && (plain_name_arg(w, name) || partner.is_some_and(|p| plain_name_arg(w, p)))
         };
-        if words[lead..].iter().any(|w| {
+        if words[lead..].iter().enumerate().any(|(i, w)| {
             !skip(w)
+                && !(i == 0 && super::inert::is_quoted_program_path(w))
                 && (mentions_name_outside_reference(w, name)
                     || partner.is_some_and(|p| mentions_name_outside_reference(w, p)))
         }) {
@@ -1801,7 +1802,11 @@ fn resolve_expanded_command_word_with(
             // a pipeline in the parent shell (`echo x | read P`) and bash
             // may too (`shopt -s lastpipe`), so a stage that may bind the
             // name makes the earlier value stale (backlog f3301770).
-            if segment_may_rebind_with(&segs[idx].text, &name, exempt_ok, modes.posix) {
+            // Only the LAST stage can reach the parent shell (a stage with a
+            // `|` after it is a subshell in zsh and bash alike).
+            if !matches!(segs[idx].sep_after, super::SegmentSep::Pipe)
+                && segment_may_rebind_with(&segs[idx].text, &name, exempt_ok, modes.posix)
+            {
                 latest_rebind = Some(idx);
             }
             continue;

@@ -801,6 +801,20 @@ fn set_args_inert(args: &[String]) -> bool {
     true
 }
 
+/// A quoted word standing ALONE as the command word, with a `/`, is the
+/// relative program file it spells (`"BIN=/bin/rm"` runs `./BIN=/bin/rm` in a
+/// child process; measured, see the test
+/// `invariance_a_wholly_quoted_word_is_a_command_not_a_rebinding`): it cannot
+/// bind a variable of this shell (backlog 97220c6f).
+pub(super) fn is_quoted_program_path(w: &str) -> bool {
+    w.len() >= 2
+        && matches!(w.as_bytes()[0], b'"' | b'\'')
+        && w.ends_with(&w[..1])
+        && w.contains('/')
+        && !w[1..w.len() - 1].contains(&w[..1])
+        && !w.contains(['$', '`', '\\'])
+}
+
 /// A trap body that binds nothing: parsed, every command has a determined
 /// head that is not in `BINDER_WORDS`, no assignment, no arithmetic
 /// context. Such a body is inert whichever signal runs it.

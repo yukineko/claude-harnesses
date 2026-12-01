@@ -264,6 +264,40 @@ fn substitution_end_with(
 /// produce more segments to judge (the pre-existing, conservative reading).
 /// An escaped backtick is the same one [`closed_substitution_end`] already
 /// refuses to open, so substitution spans are unchanged.
+/// End index of an arithmetic command / `for ((…))` header that starts at
+/// `chars[i]` (`((`), when the group is at command position (`cur` — the
+/// segment text so far — is empty or ends with the word `for`) and its body
+/// holds no parenthesis, quote, `$` or backtick, so that `))` certainly closes
+/// it as arithmetic (the shell never reads it as nested subshells) and the
+/// `;` inside (`for ((i=0;i<3;i++))`) separates nothing (backlog 48bf8ea5).
+/// Both splitters call this, so they stay element-for-element equal.
+pub(super) fn arithmetic_group_end(chars: &[char], i: usize, cur: &str) -> Option<usize> {
+    if chars.get(i) != Some(&'(') || chars.get(i + 1) != Some(&'(') {
+        return None;
+    }
+    let t = cur.trim_end();
+    let at_command = t.trim().is_empty()
+        || (t.ends_with("for")
+            && !t[..t.len() - 3]
+                .chars()
+                .next_back()
+                .is_some_and(|c| c.is_alphanumeric() || c == '_'));
+    if !at_command {
+        return None;
+    }
+    let mut j = i + 2;
+    while let Some(&c) = chars.get(j) {
+        match c {
+            ')' => {
+                return (chars.get(j + 1) == Some(&')')).then_some(j + 1);
+            }
+            '(' | '\'' | '"' | '`' | '$' | '\\' | '\n' => return None,
+            _ => j += 1,
+        }
+    }
+    None
+}
+
 pub(super) fn quote_escape_pair(
     chars: &[char],
     i: usize,
@@ -355,6 +389,14 @@ pub(super) fn split_segments(cmd: &str) -> Vec<String> {
             let end = closed_substitution_end(&chars, i)
                 .or_else(|| (!in_d).then(|| closed_process_substitution_end(&chars, i))?);
             if let Some(end) = end {
+                cur.extend(&chars[i..=end]);
+                line_code.push('_');
+                i = end + 1;
+                continue;
+            }
+        }
+        if !in_s && !in_d {
+            if let Some(end) = arithmetic_group_end(&chars, i, &cur) {
                 cur.extend(&chars[i..=end]);
                 line_code.push('_');
                 i = end + 1;
@@ -628,6 +670,14 @@ pub(super) fn split_segments_with_separators(cmd: &str) -> Vec<SeparatedSegment>
             let end = closed_substitution_end(&chars, i)
                 .or_else(|| (!in_d).then(|| closed_process_substitution_end(&chars, i))?);
             if let Some(end) = end {
+                cur.extend(&chars[i..=end]);
+                line_code.push('_');
+                i = end + 1;
+                continue;
+            }
+        }
+        if !in_s && !in_d {
+            if let Some(end) = arithmetic_group_end(&chars, i, &cur) {
                 cur.extend(&chars[i..=end]);
                 line_code.push('_');
                 i = end + 1;

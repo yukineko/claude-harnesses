@@ -254,6 +254,8 @@ fn callsite_families_migrated() -> bool {
                 | Family::ScriptFile
                 | Family::Executors
                 | Family::Condukt
+                | Family::HighBlast
+                | Family::ScratchPlace
         )
     })
 }

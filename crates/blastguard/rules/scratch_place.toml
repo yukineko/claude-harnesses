@@ -1,0 +1,52 @@
+# 宣言ルール (docs/specs/blastguard-declarative-rules.md §4)。
+# 評価順は deny -> ask -> allow。allow 側に *_regex は書けない (§9)。
+# scratch tree (git clone / cp -r) の着地点判定の唯一の正典 (旧 detect/scratch_place.rs は
+# blast-migrate で削除済み)。
+#
+# facts (src/facts/scratch_place.rs。抽出は detect/scratch_tree.rs の呼び出し点):
+#   scratch.classes   着地点を分類した語 (ちょうど 1 つ):
+#                     managed / outside / undetermined / no_model / unparsed
+#   {scratch.detail}  分類した対象についての理由文 (動詞・着地点を含む)
+#
+# managed 以外はすべて Ask (管理された場所に置けると示せないものは制限側)。どのルールにも
+# 一致しない facts も Ask。Allow は「この family は追加の確認をしない」の意味。
+
+[[rule]]
+id       = "scratch-outside"
+decision = "ask"
+reason   = "{scratch.detail}"
+[rule.match]
+tool = "scratch_place"
+"scratch.classes" = ["outside"]
+
+[[rule]]
+id       = "scratch-undetermined"
+decision = "ask"
+reason   = "{scratch.detail}"
+[rule.match]
+tool = "scratch_place"
+"scratch.classes" = ["undetermined"]
+
+[[rule]]
+id       = "scratch-no-model"
+decision = "ask"
+reason   = "{scratch.detail}"
+[rule.match]
+tool = "scratch_place"
+"scratch.classes" = ["no_model"]
+
+[[rule]]
+id       = "scratch-unparsed"
+decision = "ask"
+reason   = "{scratch.detail}"
+[rule.match]
+tool = "scratch_place"
+"scratch.classes" = ["unparsed"]
+
+[[rule]]
+id       = "scratch-managed"
+decision = "allow"
+reason   = "the tree lands in a managed place (session scratchpad / temp roots, worktrees, the project)"
+[rule.match]
+tool = "scratch_place"
+"scratch.classes" = ["managed"]

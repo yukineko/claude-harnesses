@@ -308,8 +308,10 @@ fn migrated_families_is_exactly_kill_after_kill_migrate() {
             blastguard::ruleengine::Family::Executors,
             blastguard::ruleengine::Family::SystemPaths,
             blastguard::ruleengine::Family::Condukt,
+            blastguard::ruleengine::Family::HighBlast,
+            blastguard::ruleengine::Family::ScratchPlace,
         ],
-        "kill, readonly, gh, tee, rm, git, find/xargs, fileops, relink, script_file, executors and system_paths are migrated (2026-12-01)"
+        "kill, readonly, gh, tee, rm, git, find/xargs, fileops, relink, script_file, executors, system_paths, condukt, high_blast and scratch_place are migrated (2026-12-02)"
     );
 }
 

@@ -1215,6 +1215,11 @@ doc = "docs/specs/blastguard-declarative-rules.md"
 reason = "section '4. ルールスキーマ(b)' subsection 'facts 語彙' (rm.*) and section '12': the rm engine call site — evaluates RmFacts against rules/rm.toml, NotCovered/Undetermined resolve to Ask and a rule-load failure to Deny; split out of rm.rs for the 2000-line cap."
 
 [[spec]]
+path = "crates/blastguard/src/detect/fileops/decide.rs"
+doc = "docs/specs/blastguard-declarative-rules.md"
+reason = "section '4. ルールスキーマ(b)' subsection 'facts 語彙' (fileops.*) and section '12': the fileops engine call site — evaluates FileopsFacts against rules/fileops.toml, NotCovered/Undetermined resolve to Ask and a rule-load failure to Deny."
+
+[[spec]]
 path = "crates/blastguard/src/facts/find_xargs.rs"
 doc = "docs/specs/blastguard-declarative-rules.md"
 reason = "section '4. ルールスキーマ(b)' subsection 'facts 語彙' (find.* / exec.* / xargs.feed_classes) and section '10. facts lib の境界(h)': find / xargs fact extraction feeding rules/find_xargs.toml."

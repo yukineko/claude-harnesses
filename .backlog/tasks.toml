@@ -65,3 +65,35 @@ warning: `blastguard` (lib test) generated 1 warning
     Finished `test` profile [unoptimized + debuginfo] target(s) in 0.27s
      Running unittests src/lib.rs (target/debug/deps/blastguard-edc96a2e9c9c0735)
 error: test failed, to rerun pass `-p blastguard --lib`"""
+
+[[task]]
+id = "5e3cfe96"
+title = "blastguard: gha_workflows w_dotdot_variant_in_git_worktree_asks fails on main"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "blastguard",
+    "red-on-main",
+    "fail-open",
+    "p2",
+]
+touched_files = []
+status = "pending"
+notes = "Observed failing on main 62c06ff88 (2026-12-01, session 52cf136f) and still at d7edc2428; pre-existing before the declarative-rules migration. Readings: (a) regression, (b) stale assert after an intentional ruling (e.g. varexp ban 2026-12-01); distinguish with git log -S on the assert and the rulings. Test expects Ask."
+created_at = 1796124204
+updated_at = 1796124204
+weight = 0.0
+rev = 0
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p blastguard --test gha_workflows w_dotdot_variant_in_git_worktree_asks"
+rev = "3b485d3e322f02f88f2268d215ce8f8c5576b086"
+observed_at = 1796124204
+detail = """
+exit 101: iled; 0 ignored; 0 measured; 82 filtered out; finished in 0.78s
+
+   Compiling blastguard v0.2.1135 (/Users/yuki/src/.harness-worktrees/flow-52cf136f-b/crates/blastguard)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 7.71s
+     Running tests/gha_workflows.rs (target/debug/deps/gha_workflows-4ce2966df379a0c2)
+error: test failed, to rerun pass `-p blastguard --test gha_workflows`"""

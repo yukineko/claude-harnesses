@@ -248,21 +248,20 @@ touched_files = []
 status = "pending"
 notes = "observed 2026-12-01 at commit 3f5218e76 (branch red-holes-1201): decision Allow vs expected Deny (same as cp/mv/ln/install)"
 created_at = 1796133988
-updated_at = 1796133988
+updated_at = 1796134947
 weight = 0.0
-rev = 0
+rev = 1
 
 [task.repro]
 outcome = "reproduced"
-cmd = "cargo test --release -p blastguard --test holes_find_fileops_red_20261201 g"
-rev = "3f5218e763d533952dacb1c736de082661078a7c"
-observed_at = 1796133988
+cmd = "cargo test --release -p blastguard --test holes_find_fileops_red_20261201 -- gcp_to_etc_hosts_is_deny gmv_to_etc_hosts_is_deny gln_sf_to_etc_hosts_is_deny ginstall_to_etc_hosts_is_deny"
+rev = "89fb71b65226f17a37f602673f9d92569dd9fd1b"
+observed_at = 1796134462
 detail = """
-exit 101: cision_as_plain_xargs_rm
+exit 101: finished in 0.27s
 
-test result: FAILED. 0 passed; 6 failed; 0 ignored; 0 measured; 5 filtered out; finished in 0.13s
-
-    Finished `release` profile [optimized] target(s) in 0.23s
+   Compiling blastguard v0.2.1155 (/Users/yuki/src/.harness-worktrees/flow-52cf136f-b/crates/blastguard)
+    Finished `release` profile [optimized] target(s) in 8m 03s
      Running tests/holes_find_fileops_red_20261201.rs (target/release/deps/holes_find_fileops_red_20261201-9dca4afc47f16923)
 error: test failed, to rerun pass `-p blastguard --test holes_find_fileops_red_20261201`"""
 

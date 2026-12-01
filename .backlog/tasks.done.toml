@@ -102532,3 +102532,196 @@ rev = "4a1920f21b859869031e827ac0404eda532b8fc3"
 kind = "not-executed"
 executed = false
 note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"
+
+[[task]]
+id = "5e3cfe96"
+title = "blastguard: gha_workflows w_dotdot_variant_in_git_worktree_asks fails on main"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "blastguard",
+    "red-on-main",
+    "fail-open",
+    "p2",
+]
+touched_files = []
+status = "done"
+notes = "Observed failing on main 62c06ff88 (2026-12-01, session 52cf136f) and still at d7edc2428; pre-existing before the declarative-rules migration. Readings: (a) regression, (b) stale assert after an intentional ruling (e.g. varexp ban 2026-12-01); distinguish with git log -S on the assert and the rulings. Test expects Ask."
+created_at = 1796124204
+updated_at = 1796126965
+weight = 0.0
+issue_number = 2041
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2041"
+issue_closed_at = 1796126969
+rev = 1
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p blastguard --test gha_workflows w_dotdot_variant_in_git_worktree_asks"
+rev = "3b485d3e322f02f88f2268d215ce8f8c5576b086"
+observed_at = 1796124204
+detail = """
+exit 101: iled; 0 ignored; 0 measured; 82 filtered out; finished in 0.78s
+
+   Compiling blastguard v0.2.1135 (/Users/yuki/src/.harness-worktrees/flow-52cf136f-b/crates/blastguard)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 7.71s
+     Running tests/gha_workflows.rs (target/debug/deps/gha_workflows-4ce2966df379a0c2)
+error: test failed, to rerun pass `-p blastguard --test gha_workflows`"""
+
+[task.closure]
+reason = "fixed"
+
+[task.closure.green]
+runner = "cargo-test"
+cmd = "cargo test --release -p blastguard --test gha_workflows w_dotdot_variant_in_git_worktree_asks"
+exit = 0
+passed = 1
+rev = "ec14de6c8d55a8909d40a401317600db7a9893aa"
+observed_at = 1796126914
+output_digest = "sha256:7f7aef7129fa119e7602edb4e8e1ef5544309a714345b92236891f40f559d59b"
+excerpt = """
+
+running 1 test
+test w_dotdot_variant_in_git_worktree_asks ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 82 filtered out; finished in 1.02s
+
+   Compiling blastguard v0.2.1138 (/Users/yuki/src/.harness-worktrees/flow-52cf136f-b/crates/blastguard)
+    Finished `release` profile [optimized] target(s) in 49.50s
+     Running tests/gha_workflows.rs (target/release/deps/gha_workflows-da547920dccb6ca7)
+"""
+
+[task.closure.red]
+rev = "c14f1e5642f37a5a0d1b433c068e20336b678896"
+kind = "not-executed"
+executed = false
+note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"
+
+[[task]]
+id = "74b66df2"
+title = "blastguard: env_exec_vars controls_benign_values_stay_allowed fails on main"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "blastguard",
+    "red-on-main",
+    "false-positive",
+    "p2",
+]
+touched_files = []
+status = "done"
+notes = "Observed failing on main 62c06ff88 (2026-12-01, session 52cf136f) and still at d7edc2428; pre-existing before the declarative-rules migration. Readings: (a) regression, (b) stale assert after an intentional ruling (e.g. varexp ban 2026-12-01); distinguish with git log -S on the assert and the rulings. Control expects Allow."
+created_at = 1796124261
+updated_at = 1796126978
+weight = 0.0
+issue_number = 2043
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2043"
+issue_closed_at = 1796126982
+rev = 1
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p blastguard --test env_exec_vars_followup_675eb991 controls_benign_values_stay_allowed"
+rev = "3b485d3e322f02f88f2268d215ce8f8c5576b086"
+observed_at = 1796124261
+detail = """
+exit 101:  in 1.77s
+
+   Compiling blastguard v0.2.1135 (/Users/yuki/src/.harness-worktrees/flow-52cf136f-b/crates/blastguard)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.50s
+     Running tests/env_exec_vars_followup_675eb991.rs (target/debug/deps/env_exec_vars_followup_675eb991-4ff4900091a1f27c)
+error: test failed, to rerun pass `-p blastguard --test env_exec_vars_followup_675eb991`"""
+
+[task.closure]
+reason = "fixed"
+
+[task.closure.green]
+runner = "cargo-test"
+cmd = "cargo test --release -p blastguard --test env_exec_vars_followup_675eb991 controls_benign_values_stay_allowed"
+exit = 0
+passed = 1
+rev = "ec14de6c8d55a8909d40a401317600db7a9893aa"
+observed_at = 1796126969
+output_digest = "sha256:5d6ef80056ee810fc5cf3430a0dd2c9aacd6500eda9bd23da5a198929b1a6382"
+excerpt = """
+
+running 1 test
+test controls_benign_values_stay_allowed ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 6 filtered out; finished in 0.25s
+
+   Compiling blastguard v0.2.1138 (/Users/yuki/src/.harness-worktrees/flow-52cf136f-b/crates/blastguard)
+    Finished `release` profile [optimized] target(s) in 8.19s
+     Running tests/env_exec_vars_followup_675eb991.rs (target/release/deps/env_exec_vars_followup_675eb991-32e51885dd0760db)
+"""
+
+[task.closure.red]
+rev = "c14f1e5642f37a5a0d1b433c068e20336b678896"
+kind = "not-executed"
+executed = false
+note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"
+
+[[task]]
+id = "5a95e39b"
+title = "blastguard: ast_effect_rules b1_rm_r_inside_own_worktree_* deny 'cannot determine the main checkout'"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "blastguard",
+    "red-on-main",
+    "false-positive",
+    "p2",
+]
+touched_files = []
+status = "done"
+notes = "Observed failing on main 62c06ff88 (2026-12-01, session 52cf136f) and still at d7edc2428; pre-existing before the declarative-rules migration. Readings: (a) regression, (b) stale assert after an intentional ruling (e.g. varexp ban 2026-12-01); distinguish with git log -S on the assert and the rulings. Expects Allow; failure text: rm: cannot determine the main checkout... refusing."
+created_at = 1796124316
+updated_at = 1796126991
+weight = 0.0
+issue_number = 2045
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2045"
+issue_closed_at = 1796126995
+rev = 1
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p blastguard --test ast_effect_rules_20261117 b1_rm_r_inside_own_worktree"
+rev = "3b485d3e322f02f88f2268d215ce8f8c5576b086"
+observed_at = 1796124316
+detail = """
+exit 101: ered out; finished in 0.78s
+
+   Compiling blastguard v0.2.1135 (/Users/yuki/src/.harness-worktrees/flow-52cf136f-b/crates/blastguard)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.66s
+     Running tests/ast_effect_rules_20261117.rs (target/debug/deps/ast_effect_rules_20261117-793e459245f336a3)
+error: test failed, to rerun pass `-p blastguard --test ast_effect_rules_20261117`"""
+
+[task.closure]
+reason = "fixed"
+
+[task.closure.green]
+runner = "cargo-test"
+cmd = "cargo test --release -p blastguard --test ast_effect_rules_20261117 b1_rm_r_inside_own_worktree"
+exit = 0
+passed = 2
+rev = "ec14de6c8d55a8909d40a401317600db7a9893aa"
+observed_at = 1796126982
+output_digest = "sha256:d79b4478f7294292a04488c238bc1bfc441b31817782a998576b7f2d2c121d27"
+excerpt = """
+
+running 2 tests
+test b1_rm_r_inside_own_worktree_absolute_allows ... ok
+test b1_rm_r_inside_own_worktree_relative_allows ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 63 filtered out; finished in 0.47s
+
+   Compiling blastguard v0.2.1138 (/Users/yuki/src/.harness-worktrees/flow-52cf136f-b/crates/blastguard)
+    Finished `release` profile [optimized] target(s) in 7.74s
+     Running tests/ast_effect_rules_20261117.rs (target/release/deps/ast_effect_rules_20261117-684f441a8ccc7152)
+"""
+
+[task.closure.red]
+rev = "c14f1e5642f37a5a0d1b433c068e20336b678896"
+kind = "not-executed"
+executed = false
+note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"

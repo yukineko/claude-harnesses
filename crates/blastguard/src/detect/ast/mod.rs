@@ -95,7 +95,7 @@ pub(super) mod targets;
 mod tests;
 
 pub(super) use eval::with_hook_dir;
-/// The Table C classifier, for `detect/known_allow.rs` (stage S6-3), and its
+/// The Table C classifier, for `known_allow` in `detect/tee.rs` (stage S6-3), and its
 /// unlifted command-running-config refusal (stage S6-4); `Effect` for the
 /// legacy `tee` arm's append check (`detect/tee.rs`), which also judges a
 /// relative spelling with no known base lexically.

@@ -14,7 +14,7 @@
 //!   option are not modelled;
 //! * the AST evaluator's per-command tie
 //!   ([`super::super::ast::targets::tied_operand_values`] for `rm`, the tie
-//!   `detect/known_allow.rs` reads too) ties
+//!   `known_allow` in `detect/tee.rs` reads too) ties
 //!   the legacy tokens to evaluated top-level `rm` commands (command word the
 //!   literal `rm`, argv spelled exactly as the tokens — or a token being the
 //!   absolute path the evaluator resolved a relative word to under a Known

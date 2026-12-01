@@ -489,7 +489,7 @@ fn spell(v: &str) -> Option<String> {
 ///
 /// Not a finding source: [`judge`] still gives a placed target no finding
 /// (user ruling 2026-11-20, S6 only retires readings). Its one verdict
-/// caller is `detect/known_allow.rs` (stage S6-4: the legacy `truncate`
+/// caller is `known_allow` in `detect/tee.rs` (stage S6-4: the legacy `truncate`
 /// arm), which only lowers that legacy reading to Allow on Scratch /
 /// OwnWorktree and additionally refuses [`names_command_running_config`].
 ///

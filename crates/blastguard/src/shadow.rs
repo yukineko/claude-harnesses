@@ -245,18 +245,17 @@ pub fn compose_detect(
 /// collector で合成に渡る。どれかが移行済みなら collector の結果を合成に使う
 /// (collector に載るのは移行済み family の判定だけ)。
 fn callsite_families_migrated() -> bool {
-    crate::ruleengine::MIGRATED_FAMILIES
-        .iter()
-        .any(|f| {
-            matches!(
-                f,
-                Family::Tee
-                    | Family::FindXargs
-                    | Family::Fileops
-                    | Family::ScriptFile
-                    | Family::Executors
-            )
-        })
+    crate::ruleengine::MIGRATED_FAMILIES.iter().any(|f| {
+        matches!(
+            f,
+            Family::Tee
+                | Family::FindXargs
+                | Family::Fileops
+                | Family::ScriptFile
+                | Family::Executors
+                | Family::Condukt
+        )
+    })
 }
 
 /// [`compose_detect`] with the tee outcome supplied by the caller (the

@@ -19,6 +19,33 @@ use super::words::{first_shell_word, is_bare_redirect_op, is_redirect_token};
 use super::{positional_operands, protected_path_block, system_path_block, Ctx, Decision};
 use crate::facts::tee::{class, TeeFacts};
 
+/// Fact extraction (stage S6-3, user ruling 2026-11-20; moved here from the
+/// removed `detect/known_allow.rs`): `true` ONLY when the AST evaluator ties
+/// `cmd` + `rest` to evaluated top-level commands
+/// ([`super::ast::targets::tied_b1_targets`]) and every target is a `Literal`
+/// in Table C Scratch / OwnWorktree that does not name command-running
+/// configuration. Anything else is `false` = "not Known". It states what was
+/// observed; the rules (`rules/tee.toml`, `tee.known_allow`) conclude.
+pub(super) fn known_allow(cmd: &str, rest: &[&str], ctx: &Ctx<'_>) -> bool {
+    let Some(targets) = tied_b1_targets(cmd, rest) else {
+        return false;
+    };
+    let pctx = PathCtx {
+        scope: ctx.scope,
+        hook_cwd: ctx.scope.session_cwd(),
+        legacy: None,
+    };
+    !targets.is_empty()
+        && targets.iter().all(|t| {
+            matches!(t.target, Value::Literal(_))
+                && matches!(
+                    classify(t.effect, &t.target, &t.cwd, &pctx),
+                    PathClass::Scratch | PathClass::OwnWorktree
+                )
+                && !names_command_running_config(&t.target, &t.cwd, &pctx)
+        })
+}
+
 /// The decision for one `tee` call (one segment): [`tee_facts`] evaluated by
 /// the bundled tee rules. Holds no judgment itself; the verdict, its reason
 /// and the rule id come from the engine. The outcome is also recorded for
@@ -122,7 +149,7 @@ pub(crate) fn collect_tee_outcome<R>(f: impl FnOnce() -> R) -> (R, Option<TeeOut
 /// as words ([`class`]); it concludes nothing.
 ///
 /// `known_allow` is the new layer's Known Allow
-/// ([`super::known_allow::known_allow`]: every tied Table B `tee` target — every
+/// ([`known_allow`]: every tied Table B `tee` target — every
 /// operand, `Truncate`, or `Append` with `-a`; options `-a` / `--append`,
 /// `-i` / `--ignore-interrupts`, `-p`, also bundled — a `Literal` in Table C
 /// Scratch / OwnWorktree, none naming command-running config). When it
@@ -130,7 +157,7 @@ pub(crate) fn collect_tee_outcome<R>(f: impl FnOnce() -> R) -> (R, Option<TeeOut
 fn tee_facts(rest: &[&str], ctx: &Ctx<'_>) -> TeeFacts {
     let targets = positional_operands(rest, &[]);
     let append = rest.iter().any(|t| *t == "-a" || *t == "--append");
-    if super::known_allow::known_allow("tee", &without_redirections(rest), ctx) {
+    if known_allow("tee", &without_redirections(rest), ctx) {
         return TeeFacts {
             append,
             known_allow: true,

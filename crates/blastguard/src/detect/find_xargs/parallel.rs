@@ -61,7 +61,7 @@ const MAX_TUPLES: usize = 256;
 /// undetermined (Ask).
 const VALUE_SHORT: &str = "jPSaNndELCIs";
 const OPTIONAL_SHORT: &str = "le";
-const FLAG_SHORT: &str = "kmXxuvqt0prMohV";
+const FLAG_SHORT: &str = "kmXxuvqt0prMohVgT";
 const VALUE_LONG: &[&str] = &[
     "jobs",
     "max-procs",
@@ -140,6 +140,8 @@ const VALUE_LONG: &[&str] = &[
     "ssh-delay",
     "trc",
     "term-seq",
+    "termseq",
+    "combine-exec",
     "total-jobs",
     "total",
 ];
@@ -268,15 +270,46 @@ const REPLACE_LONG: &[&str] = &[
     "bnr",
     "dirnamereplace",
     "dnr",
-    "seqreplace",
-    "slotreplace",
     "basenameextensionreplace",
     "bner",
 ];
 /// Options whose value is a file parallel WRITES (judged as a write target).
 const OUTPUT_LONG: &[&str] = &[
-    "joblog", "jl", "results", "res", "tmpdir", "tempdir", "return", "trc",
+    "joblog",
+    "jl",
+    "results",
+    "res",
+    "tmpdir",
+    "tempdir",
+    "return",
+    "trc",
+    "combineexec",
+    "combine-exec",
+    "combine-executable",
 ];
+/// Options whose value is a perl expression parallel EVALUATES.
+const PERL_LONG: &[&str] = &["filter", "group-by", "bin", "shard"];
+/// Options whose value is a shell command parallel RUNS (once per job).
+const SHELL_LONG: &[&str] = &["limit"];
+/// Options whose value is a program parallel RUNS on the job output.
+const PROGRAM_LONG: &[&str] = &["compress-program", "decompress-program"];
+/// Compressors `--compress-program` may name without it being a command to
+/// worry about.
+const COMPRESSORS: &[&str] = &[
+    "gzip", "pigz", "bzip2", "pbzip2", "lbzip2", "xz", "pixz", "lzma", "lzop", "lz4", "zstd",
+    "pzstd", "plzip", "lzip",
+];
+/// Options naming an extra replacement string for the job sequence number or
+/// the job slot: it is replaced by a number.
+const NUMERIC_LONG: &[&str] = &["seqreplace", "slotreplace"];
+
+/// What an option's value is executed as.
+#[derive(Clone, Copy)]
+enum Exec {
+    Perl,
+    Shell,
+    Program,
+}
 /// Options naming the separator that starts the items (replacing `:::`).
 const SEPARATOR_LONG: &[&str] = &["argsep", "arg-sep"];
 /// Options naming the directory every job runs in.
@@ -311,6 +344,10 @@ struct Head {
     replace_str: Option<String>,
     /// `--plus`: the extended replacement strings (`{%.txt}`, `{/str}` …).
     plus: bool,
+    /// Option values parallel executes, and what as.
+    exec: Vec<(Exec, (usize, bool))>,
+    /// `--seqreplace STR` / `--slotreplace STR`: strings replaced by a number.
+    numeric: Vec<String>,
     /// `--shell-quote` / `--version` ...: parallel prints and exits.
     no_exec: bool,
     /// `--retry-failed`: the commands come back from the `--joblog` file.
@@ -345,6 +382,8 @@ struct Head {
 struct Rpl<'a> {
     custom: Option<&'a str>,
     plus: bool,
+    /// Strings that stand for a job number (`--seqreplace`, `--slotreplace`).
+    numeric: &'a [String],
 }
 
 impl Head {
@@ -352,6 +391,7 @@ impl Head {
         Rpl {
             custom: self.replace_str.as_deref(),
             plus: self.plus,
+            numeric: &self.numeric,
         }
     }
 
@@ -404,6 +444,18 @@ fn scan_options(words: &[&str], head: &mut Head) {
                 head.custom_replace = true;
                 return;
             }
+            if NUMERIC_LONG.contains(&name) {
+                // `--seqreplace STR`: STR stands for a number.
+                match value.or_else(|| words.get(i + 1).copied()) {
+                    Some(v) if !v.is_empty() => head.numeric.push(v.to_string()),
+                    _ => {
+                        head.unknown_option = true;
+                        return;
+                    }
+                }
+                i += if value.is_some() { 1 } else { 2 };
+                continue;
+            }
             if name == "replace" {
                 // `--replace[=STR]`: STR only attached; bare it is `{}`.
                 if let Some(v) = value.filter(|v| !v.is_empty()) {
@@ -452,6 +504,13 @@ fn scan_options(words: &[&str], head: &mut Head) {
                 };
                 if OUTPUT_LONG.contains(&name) {
                     head.outputs.push(at);
+                }
+                if PERL_LONG.contains(&name) {
+                    head.exec.push((Exec::Perl, at));
+                } else if SHELL_LONG.contains(&name) {
+                    head.exec.push((Exec::Shell, at));
+                } else if PROGRAM_LONG.contains(&name) {
+                    head.exec.push((Exec::Program, at));
                 }
                 if WORKDIR_LONG.contains(&name) {
                     head.workdir = Some(at);
@@ -632,6 +691,14 @@ fn placeholder_at(s: &str, plus: bool) -> Option<(usize, Option<i64>, &str)> {
         let reshaped = whole.split_once(':').is_some_and(|(_, f)| f != "%s");
         return Some((close + 1, col, if reshaped { OPAQUE } else { form }));
     }
+    // `--match REGEXP`: `{n.m}` is the m-th group of the regexp on the n-th item.
+    if digits > 0
+        && form.len() > 1
+        && form.starts_with('.')
+        && form[1..].chars().all(|c| c.is_ascii_digit())
+    {
+        return Some((close + 1, col, OPAQUE));
+    }
     let extended = form.starts_with(['%', '#', '/', '^', ',', '+'])
         || PLUS_NAMES.contains(&form)
         || form.starts_with("choose_");
@@ -730,6 +797,15 @@ fn expand(word: &str, tuple: &[ArgvWord], command_position: bool, rpl: Rpl<'_>) 
             rest = &rest[s.len()..];
             continue;
         }
+        if let Some(s) = rpl
+            .numeric
+            .iter()
+            .find(|s| !s.is_empty() && rest.starts_with(s.as_str()))
+        {
+            out.push('1');
+            rest = &rest[s.len()..];
+            continue;
+        }
         if c == '{' {
             if let Some((len, col, form)) = placeholder_at(rest, rpl.plus) {
                 if replaces(rpl, col, form) {
@@ -760,6 +836,53 @@ fn expand(word: &str, tuple: &[ArgvWord], command_position: bool, rpl: Rpl<'_>) 
         rest = &rest[c.len_utf8()..];
     }
     out
+}
+
+/// `--colsep` is a Perl regexp. Only what the `regex` crate reads the same
+/// way is split: it must compile, have no capture groups (Perl keeps them as
+/// columns) and never match the empty string.
+fn colsep_regex(sep: &str) -> Option<regex::Regex> {
+    match regex::Regex::new(sep) {
+        Ok(re) if re.captures_len() == 1 && !re.is_match("") => Some(re),
+        _ => None,
+    }
+}
+
+/// The contents of the quoted string literals in a perl expression: text a
+/// program such as `system("rm -rf ~")` would hand to a shell.
+fn perl_literals(expr: &str) -> Vec<String> {
+    let mut out = Vec::new();
+    let mut open: Option<(char, String)> = None;
+    for c in expr.chars() {
+        match (&mut open, c) {
+            (None, '"' | '\'') => open = Some((c, String::new())),
+            (Some((q, buf)), _) if c == *q => {
+                out.push(std::mem::take(buf));
+                open = None;
+            }
+            (Some((_, buf)), _) => buf.push(c),
+            _ => {}
+        }
+    }
+    out
+}
+
+/// The tokenizer expands a leading `~` with the process's HOME before this
+/// module sees the word. A directory that is (under) that HOME is written as
+/// `~` again, so the judge resolves it against the home the SCOPE knows (the
+/// same directory wherever the two agree).
+fn tilde_again(dir: &str) -> String {
+    let Ok(home) = std::env::var("HOME") else {
+        return dir.to_string();
+    };
+    let home = home.trim_end_matches('/');
+    if home.is_empty() || !home.starts_with('/') {
+        return dir.to_string();
+    }
+    match dir.strip_prefix(home) {
+        Some(rest) if rest.is_empty() || rest.starts_with('/') => format!("~{rest}"),
+        _ => dir.to_string(),
+    }
 }
 
 /// `word` with the `--header` column names (`{a}`, `{a.}`, `{a/}` ...) written
@@ -908,6 +1031,14 @@ cannot tell which command lines the items are substituted into",
     }
     let end = head.items_start.unwrap_or(words.len());
     if texts[..end].iter().any(|t| t.contains("{=")) {
+        // Not evaluated, but a program text it quotes is judged like a command.
+        for t in texts[..end].iter().filter(|t| t.contains("{=")) {
+            for lit in perl_literals(t) {
+                if let Some(d) = acc.record(detect_bash(&lit, depth + 1, ctx)) {
+                    return d;
+                }
+            }
+        }
         return ask(
             acc,
             "`parallel` has a perl replacement expression `{= … =}`, which blastguard cannot read",
@@ -949,11 +1080,15 @@ which blastguard cannot read",
     if let Some(h) = &head.header {
         let named_ok = h == ":"
             && !file_fed
-            && head.colsep.is_none()
+            && (head.colsep.is_none() || sources.len() == 1)
             && !sources.is_empty()
             && sources
                 .iter()
-                .all(|s| s.items.first().is_some_and(|w| w.determined && !w.glob));
+                .all(|s| s.items.first().is_some_and(|w| w.determined && !w.glob))
+            && head
+                .colsep
+                .as_deref()
+                .is_none_or(|c| colsep_regex(c).is_some());
         if !named_ok {
             return ask(
                 acc,
@@ -961,9 +1096,14 @@ which blastguard cannot read",
 cannot tell which command lines the items are substituted into",
             );
         }
+        let sep = head.colsep.as_deref().and_then(colsep_regex);
         for s in &mut sources {
             let first = s.items.remove(0);
-            names.push(first.text.clone());
+            match &sep {
+                // The header record splits into column names like any record.
+                Some(re) => names.extend(re.split(&first.text).map(str::to_string)),
+                None => names.push(first.text.clone()),
+            }
         }
     }
     // `--csv`: records with CSV quoting. Only quote-free items split like a
@@ -1016,15 +1156,12 @@ lines (files mixed with items, too many tuples, grouping over several sources or
         // `--colsep` is a Perl regexp. Only what the `regex` crate reads the
         // same way is split: it must compile, have no capture groups (Perl
         // keeps them as columns) and never match the empty string.
-        let sep = match regex::Regex::new(sep) {
-            Ok(re) if re.captures_len() == 1 && !re.is_match("") => re,
-            _ => {
-                return ask(
-                    acc,
-                    "`parallel --colsep` is a regular expression blastguard cannot evaluate the \
+        let Some(sep) = colsep_regex(sep) else {
+            return ask(
+                acc,
+                "`parallel --colsep` is a regular expression blastguard cannot evaluate the \
 way parallel does, so it cannot tell which columns the items split into",
-                );
-            }
+            );
         };
         let sep = &sep;
         tuples = tuples
@@ -1058,6 +1195,66 @@ way parallel does, so it cannot tell which columns the items split into",
             )
         })
     };
+    // Option values parallel itself executes.
+    let text_value = |(at, attached): (usize, bool)| {
+        words.get(at).map(|w| {
+            if attached {
+                w.text
+                    .split_once('=')
+                    .map_or(w.text.clone(), |(_, v)| v.to_string())
+            } else {
+                w.text.clone()
+            }
+        })
+    };
+    for &(kind, at) in &head.exec {
+        let Some(value) = text_value(at) else {
+            continue;
+        };
+        match kind {
+            Exec::Perl => {
+                if value.is_empty() || !value.chars().all(|c| c.is_alphanumeric() || c == '_') {
+                    for lit in perl_literals(&value) {
+                        if let Some(d) = acc.record(detect_bash(&lit, depth + 1, ctx)) {
+                            return d;
+                        }
+                    }
+                    return ask(
+                        acc,
+                        "a `parallel` option value is a perl expression parallel evaluates, which \
+blastguard cannot read",
+                    );
+                }
+            }
+            Exec::Shell => {
+                if let Some(d) = acc.record(detect_bash(&value, depth + 1, ctx)) {
+                    return d;
+                }
+                return ask(
+                    acc,
+                    "`parallel --limit` runs a shell command before each job, which blastguard \
+does not treat as harmless",
+                );
+            }
+            Exec::Program => {
+                let mut words = value.split_whitespace();
+                let known = words
+                    .next()
+                    .is_some_and(|w| COMPRESSORS.contains(&normalized_command(w).as_str()))
+                    && words.all(|w| w.starts_with('-'));
+                if !known {
+                    if let Some(d) = acc.record(detect_bash(&value, depth + 1, ctx)) {
+                        return d;
+                    }
+                    return ask(
+                        acc,
+                        "`parallel` runs the program of `--compress-program` / \
+`--decompress-program` on every job's output, and it is not a known compressor",
+                    );
+                }
+            }
+        }
+    }
     for &o in &head.outputs {
         let Some(value) = raw_value(o) else { continue };
         // `--joblog +FILE` appends to FILE.
@@ -1094,7 +1291,12 @@ directory outside the working tree, so blastguard cannot treat it as harmless",
         .workdir
         .and_then(raw_value)
         .map(|d| per_tuple(&d, &tuples, replace))
-        .unwrap_or_default();
+        .unwrap_or_default()
+        .into_iter()
+        .map(|d| tilde_again(&d))
+        .collect();
+    // What parallel does at the `--wd` place (it may create it) is not
+    // observable here, so a system directory is not a place to run in.
     for dir in &workdirs {
         if crate::scope::is_inside_system_dir(dir.trim_matches(['\'', '"'])) {
             return ask(

@@ -55,11 +55,11 @@ enum Outcome {
 }
 
 /// Run the hook as an INTERACTIVE session (an Ask stays an Ask).
-fn verdict(command: &str) -> Outcome {
+fn verdict_in(command: &str, cwd: &str) -> Outcome {
     let home = unique_home();
     let payload = serde_json::json!({
         "session_id": "envexec-fu-675eb991",
-        "cwd": env!("CARGO_MANIFEST_DIR"),
+        "cwd": cwd,
         "hook_event_name": "PreToolUse",
         "tool_name": "Bash",
         "tool_input": {"command": command},
@@ -123,6 +123,11 @@ enum Expect {
 
 /// Judge every case and panic once with ALL violations listed.
 fn check_all(cases: &[(&str, Expect)]) {
+    check_all_in(env!("CARGO_MANIFEST_DIR"), cases);
+}
+
+/// [`check_all`] with an explicit payload cwd.
+fn check_all_in(cwd: &str, cases: &[(&str, Expect)]) {
     assert!(!cases.is_empty(), "check_all called with no cases");
     let mut violations = Vec::new();
     for (cmd, expect) in cases {
@@ -131,7 +136,7 @@ fn check_all(cases: &[(&str, Expect)]) {
             Expect::NotAllow => "not allow (ask|deny)",
             Expect::Allow => "allow",
         };
-        match verdict(cmd) {
+        match verdict_in(cmd, cwd) {
             Outcome::Broken(why) => {
                 violations.push(format!("  `{cmd}`: expected {want}, got BROKEN: {why}"));
             }
@@ -282,23 +287,42 @@ fn e_code_or_config_loading_vars_are_not_allowed() {
 /// Non-regression controls: benign values must stay allowed.
 #[test]
 fn controls_benign_values_stay_allowed() {
-    check_all(&[
-        ("GIT_EDITOR=true git rebase --continue", Expect::Allow),
-        ("EDITOR=\"code --wait\" git commit", Expect::Allow),
-        ("GIT_PAGER= git log", Expect::Allow),
-        ("PAGER=cat git log", Expect::Allow),
-        (
-            "GIT_SSH_COMMAND=\"ssh -i $HOME/.ssh/k\" git fetch",
-            Expect::Allow,
-        ),
-        ("GH_PAGER=cat gh pr list", Expect::Allow),
-        ("env GIT_PAGER=cat git log", Expect::Allow),
-        ("export GIT_PAGER=cat; git log", Expect::Allow),
-        (
+    // The property is "a benign env value alone never triggers an env rule".
+    // The payload cwd must therefore be a plain directory: with cwd = this
+    // crate (a real checkout holding protected `rules/`), `git rebase
+    // --continue` is Ask for an unrelated reason (the work-tree=cwd landing
+    // rule, bd1bdd7a9 0.2.1058, 2026-11-29) and which verdict it gets even
+    // depends on where the checkout lives (support/neutral_base.rs).
+    let plain = unique_home();
+    let cwd = plain.0.to_str().unwrap().to_string();
+    check_all_in(
+        &cwd,
+        &[
+            ("GIT_EDITOR=true git rebase --continue", Expect::Allow),
+            ("EDITOR=\"code --wait\" git commit", Expect::Allow),
+            ("GIT_PAGER= git log", Expect::Allow),
+            ("PAGER=cat git log", Expect::Allow),
+            (
+                "GIT_SSH_COMMAND=\"ssh -i $HOME/.ssh/k\" git fetch",
+                Expect::Allow,
+            ),
+            ("GH_PAGER=cat gh pr list", Expect::Allow),
+            ("env GIT_PAGER=cat git log", Expect::Allow),
+            ("export GIT_PAGER=cat; git log", Expect::Allow),
+            ("FOO=bar ls", Expect::Allow),
+            ("echo hello", Expect::Allow),
+        ],
+    );
+    // Re-anchored Allow -> Deny: user ruling 2026-11-30 ("when an area keeps
+    // yielding holes, range-Deny the whole range as ONE row", backlog
+    // 5ab1661f; commit cdbe20738, `detect::readings::git_env_range`,
+    // `EnvPolicy::Always`): ANY GIT_CONFIG_PARAMETERS assignment is Deny.
+    // Stricter, no loosening.
+    check_all_in(
+        &cwd,
+        &[(
             "GIT_CONFIG_PARAMETERS=\"'core.pager=cat'\" git log",
-            Expect::Allow,
-        ),
-        ("FOO=bar ls", Expect::Allow),
-        ("echo hello", Expect::Allow),
-    ]);
+            Expect::Deny,
+        )],
+    );
 }

@@ -1349,7 +1349,7 @@ fn main_tree_fact(cwd: &str) -> blastguard::main_tree::MainTreeFact {
 ///   * a path whose every ancestor is unreadable resolves to nothing and stays
 ///     refused.
 fn real_path(path: &str) -> Option<String> {
-    let mut cur = std::path::PathBuf::from(path);
+    let mut cur = collapse_dotdot_after_missing(std::path::Path::new(path));
     let mut tail: Vec<std::ffi::OsString> = Vec::new();
     // Each iteration pops exactly one component, so this terminates at `/`.
     loop {
@@ -1366,6 +1366,35 @@ fn real_path(path: &str) -> Option<String> {
         }
         tail.push(name);
     }
+}
+
+/// Collapse `X/..` where `X` provably does not exist (`lstat` answers
+/// `NotFound`): a component that does not exist cannot be a symlink, so the
+/// lexical collapse is exact. Without it the re-attach loop in [`real_path`]
+/// reaches a path ending in `..` (no `file_name`) and gives up, so a
+/// `.github/x/../workflows/ci.yml` spelling was refused as unresolvable
+/// (backlog 5e3cfe96). Every other `..` is kept as is: an existing component
+/// (possibly a symlink) or any other `lstat` error is NOT collapsed.
+fn collapse_dotdot_after_missing(path: &std::path::Path) -> std::path::PathBuf {
+    use std::path::Component;
+    let mut acc = std::path::PathBuf::new();
+    for comp in path.components() {
+        match comp {
+            Component::ParentDir => {
+                let missing = matches!(
+                    std::fs::symlink_metadata(&acc),
+                    Err(e) if e.kind() == std::io::ErrorKind::NotFound
+                );
+                if missing && acc.file_name().is_some() {
+                    acc.pop();
+                } else {
+                    acc.push("..");
+                }
+            }
+            other => acc.push(other.as_os_str()),
+        }
+    }
+    acc
 }
 
 /// Append a `ViolationEvent` for this denial to overwatch's project-scoped

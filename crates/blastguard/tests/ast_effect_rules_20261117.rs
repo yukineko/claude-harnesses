@@ -88,18 +88,52 @@ impl Fx {
     /// A linked-worktree-shaped checkout under the hermetic
     /// `$HOME/.condukt/worktrees` storage root: a real dir with a `.git` FILE
     /// starting `gitdir:` (what `git worktree add` writes).
+    ///
+    /// The checkout is a REAL linked worktree of a throwaway main repo
+    /// (`src/mainrepo`): the main-tree rule (commit 300c53499, backlog
+    /// baa5a2c4) asks `git worktree list` for the main checkout and refuses
+    /// (`cannot determine the main checkout`, correctly fail-closed) when the
+    /// `gitdir:` file points at a repository that does not exist, which the
+    /// former hand-written `.git` file did (backlog 5a95e39b).
     fn own_worktree(&self) -> PathBuf {
+        let main = self.base.join("src").join("mainrepo");
+        std::fs::create_dir_all(&main).unwrap();
+        let git = |dir: &Path, args: &[&str]| {
+            let out = Command::new("git")
+                .arg("-C")
+                .arg(dir)
+                .args([
+                    "-c",
+                    "user.name=t",
+                    "-c",
+                    "user.email=t@example.com",
+                    "-c",
+                    "commit.gpgsign=false",
+                ])
+                .args(args)
+                .env("HOME", self.home())
+                .env("GIT_CONFIG_NOSYSTEM", "1")
+                .output()
+                .unwrap();
+            assert!(
+                out.status.success(),
+                "git {args:?} failed: {}",
+                String::from_utf8_lossy(&out.stderr)
+            );
+        };
+        git(&main, &["init", "-q", "-b", "main"]);
+        git(&main, &["commit", "-q", "--allow-empty", "-m", "init"]);
         let wt = self
             .home()
             .join(".condukt")
             .join("worktrees")
             .join("bg-s2-wt");
+        std::fs::create_dir_all(wt.parent().unwrap()).unwrap();
+        git(
+            &main,
+            &["worktree", "add", "-q", wt.to_str().unwrap(), "-b", "bg-s2"],
+        );
         std::fs::create_dir_all(wt.join("sub")).unwrap();
-        std::fs::write(
-            wt.join(".git"),
-            "gitdir: /nonexistent/bg-s2/.git/worktrees/bg-s2-wt\n",
-        )
-        .unwrap();
         wt
     }
 }

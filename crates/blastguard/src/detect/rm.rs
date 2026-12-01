@@ -6,6 +6,7 @@ use super::{
     protected_disarm_deny, protected_tree_deny, split_segments_with_separators, Ctx, Decision,
     Determination, Placement, SafeRoots, SegmentSep,
 };
+use crate::facts::rm::{class, RmFacts};
 
 pub(super) mod new_layer;
 mod operand_words;
@@ -378,35 +379,9 @@ fn collect_substitution_commands(
     true
 }
 
-pub(super) fn analyze_rm(rest: &[&str], ctx: &Ctx<'_>) -> Decision {
-    // Main-tree rule (baa5a2c4, `crate::main_tree`): a flat Deny.
-    if let Some(why) = crate::main_tree::rm_refusal(ctx.scope, rest, ctx.raw_base.as_deref()) {
-        return Decision::deny(format!("rm: {why}"));
-    }
-    // Ruling 14 replaced for `rm` (user ruling 2026-11-18): when the new
-    // layer's verdict for this `rm` is Known — every target statically
-    // resolved and in a Table C Allow class (Scratch / OwnWorktree) — the
-    // legacy reading below may not raise it. Anything the new layer does not
-    // decide keeps the legacy verdict exactly as before. See `new_layer`.
-    if new_layer::known_allow(rest, ctx) {
-        return Decision::Allow;
-    }
-    // An operand spelled through an expansion the AST evaluator resolves
-    // (task `migrate-path`): every combination of the paths it names is
-    // judged by this function as its literal spelling would be, the most
-    // restrictive verdict winning. Anything unresolved keeps the text as is.
-    if let Some(variants) = ast_operand_variants(rest) {
-        let mut acc = super::VerdictAcc::default();
-        for variant in &variants {
-            let tokens: Vec<&str> = variant.iter().map(String::as_str).collect();
-            if let Some(deny) = acc.record(analyze_rm_literal(&tokens, ctx)) {
-                return deny;
-            }
-        }
-        return acc.finish();
-    }
-    analyze_rm_literal(rest, ctx)
-}
+mod decide;
+pub(super) use decide::rm_decision;
+use decide::rm_decision_recording;
 
 /// `rsync --delete` / `--del` / `--delete-*` (SUBSET.md Table B, user ruling
 /// 2026-11-18): rsync recursively deletes whatever under the destination the
@@ -483,7 +458,7 @@ fn rsync_delete_one(dest: &str, ctx: &Ctx<'_>) -> Decision {
 `{dest}`, so it is judged as `rm -rf {dest}`: {r}"
         )
     };
-    match analyze_rm(&["-r", "-f", dest], ctx) {
+    match rm_decision_recording(&["-r", "-f", dest], ctx, false) {
         Decision::Allow => Decision::Allow,
         Decision::Ask(r) => Decision::Ask(why(r)),
         Decision::Deny(r) => Decision::Deny(why(r)),
@@ -524,20 +499,11 @@ fn ast_operand_variants(rest: &[&str]) -> Option<Vec<Vec<String>>> {
     any.then_some(variants)
 }
 
-fn analyze_rm_literal(rest: &[&str], ctx: &Ctx<'_>) -> Decision {
-    let mut unplaced: Option<String> = None;
-    let verdict = analyze_rm_placed(rest, ctx, &mut unplaced);
-    // A literal operand the system-harm check could not place (see
-    // [`SystemHarm::Unplaced`]) is not an Allow by default: when every other
-    // rule would have let the rm through, ask instead. Any Deny / Ask from the
-    // other rules stands as it is.
-    match (verdict, unplaced) {
-        (Decision::Allow, Some(why)) => Decision::ask(why),
-        (verdict, _) => verdict,
-    }
-}
-
-fn analyze_rm_placed(rest: &[&str], ctx: &Ctx<'_>, unplaced: &mut Option<String>) -> Decision {
+/// The facts of one `rm` reading (rm-migrate). Path classification reuses the
+/// existing classifiers, in their original precedence, and reports the first
+/// decisive stage as a word ([`class`]) with the classifier's own reason; it
+/// concludes nothing. The verdict is `rules/rm.toml`'s.
+fn rm_facts_literal(rest: &[&str], ctx: &Ctx<'_>) -> RmFacts {
     let recursive = rm_is_recursive(rest);
     // Round 4 (adversarial verifier): `-d`/`--dir` removes an EMPTY directory.
     // It is NOT recursive, so it never triggered the container check below, and
@@ -547,9 +513,7 @@ fn analyze_rm_placed(rest: &[&str], ctx: &Ctx<'_>, unplaced: &mut Option<String>
     // removing the container takes every protected path it would hold with it.
     // `d` is the only rm short flag spelled with that letter, so a cluster
     // containing it unambiguously means `--dir`.
-    let dir_flag = rest
-        .iter()
-        .any(|t| (is_short_flag(t) && t.contains('d')) || *t == "--dir");
+    let dir_flag = rm_dir_flag(rest);
     let operands: Vec<&str> = rest
         .iter()
         .filter(|t| !t.starts_with('-'))
@@ -563,11 +527,19 @@ fn analyze_rm_placed(rest: &[&str], ctx: &Ctx<'_>, unplaced: &mut Option<String>
     // plain (non-`-r`, non-`-d`) rm whose glob characters are all quoted is not
     // a wildcard rm; its quote-removed operands are still checked against the
     // protected trees below (`quoted_glob_protected_deny`).
-    let wildcard = operands.iter().any(|o| has_glob_meta(o))
-        && (recursive || dir_flag || rm_operand_words(rest).iter().any(|w| has_unquoted_glob(w)));
+    let wildcard = rm_is_wildcard(rest, recursive, dir_flag);
+    let mut unplaced: Option<String> = None;
+    let mk_early = |stage: &str, detail: String| RmFacts {
+        recursive,
+        dir: dir_flag,
+        wildcard,
+        unplaced: false,
+        classes: vec![stage.to_string()],
+        detail,
+    };
     if !wildcard {
         if let Some(deny) = quoted_glob_protected_deny(ctx, rest) {
-            return deny;
+            return mk_early(class::QUOTED_GLOB_PROTECTED, decision_reason(&deny));
         }
     }
 
@@ -595,7 +567,7 @@ fn analyze_rm_placed(rest: &[&str], ctx: &Ctx<'_>, unplaced: &mut Option<String>
         // cannot place is left to the rules below (`tmp_glob_confined` runs
         // its own protected check on every name it could expand to).
         if let Some(deny) = protected_disarm_deny(ctx, "rm", operand) {
-            return deny;
+            return mk_early(class::PROTECTED_DISARM, decision_reason(&deny));
         }
         // The CONTAINER case: `.claude` matches no protected glob but is where
         // the protected files live. Asked for a recursive rm (`-r`) OR a
@@ -605,7 +577,7 @@ fn analyze_rm_placed(rest: &[&str], ctx: &Ctx<'_>, unplaced: &mut Option<String>
         if recursive || dir_flag {
             let action = if recursive { "recursive rm" } else { "rm -d" };
             if let Some(deny) = protected_tree_deny(ctx, action, operand) {
-                return deny;
+                return mk_early(class::PROTECTED_TREE, decision_reason(&deny));
             }
         }
     }
@@ -619,10 +591,24 @@ fn analyze_rm_placed(rest: &[&str], ctx: &Ctx<'_>, unplaced: &mut Option<String>
     // directory carries the system-harm marker whichever later rule would
     // have refused it. See [`rm_system_harm_deny`].
     match rm_system_harm_deny(ctx, &rm_operand_words(rest), recursive) {
-        SystemHarm::Deny(deny) => return deny,
-        SystemHarm::Unplaced(why) => *unplaced = Some(why),
+        SystemHarm::Deny(deny) => return mk_early(class::SYSTEM_HARM, decision_reason(&deny)),
+        SystemHarm::Unplaced(why) => unplaced = Some(why),
         SystemHarm::Clear => {}
     }
+    // A literal operand the system-harm check could not place is not an Allow
+    // by default: a stage that would let the rm through is asked about instead
+    // (`rm.unplaced`, decided by `rules/rm.toml`). Any Deny / Ask stage stands.
+    let mk = |stage: &str, detail: String| RmFacts {
+        recursive,
+        dir: dir_flag,
+        wildcard,
+        unplaced: unplaced.is_some(),
+        classes: vec![stage.to_string()],
+        detail: match (&unplaced, detail.is_empty()) {
+            (Some(why), true) => why.clone(),
+            _ => detail,
+        },
+    };
 
     // User ruling 2026-11-19 (literal-dir glob): a non-recursive wildcard rm
     // whose every wildcard is placed by its literal parent directory in the
@@ -636,14 +622,14 @@ fn analyze_rm_placed(rest: &[&str], ctx: &Ctx<'_>, unplaced: &mut Option<String>
         // Only the recursive arm below has a deletion classifier for `.git`
         // directories, so the non-recursive arm answers here.
         if let Some(deny) = operands.iter().find_map(|o| dotgit_link_deny("rm", o)) {
-            return deny;
+            return mk(class::NONREC_DOTGIT_LINK, decision_reason(&deny));
         }
         // Backlog 6067a527: one file can be irreplaceable (`rm ~/.ssh/id_rsa`).
         if let Some(deny) = operands.iter().find_map(|o| home_asset_deny(ctx, "rm", o)) {
-            return deny;
+            return mk(class::HOME_ASSET, decision_reason(&deny));
         }
         // Single, non-recursive rm of named files — below the destructive bar.
-        return Decision::Allow;
+        return mk(class::NONREC_PLAIN, String::new());
     }
 
     // WORKTREE STORAGE axis (user ruling 2026-09-30, backlog 873651b9: "remove
@@ -667,7 +653,7 @@ fn analyze_rm_placed(rest: &[&str], ctx: &Ctx<'_>, unplaced: &mut Option<String>
     // `|`) and a relative operand would then name a path that was never
     // judged. See `worktree_rm_eligible` and `worktree_confined`.
     if recursive && worktree_confined(ctx, &operands) {
-        return Decision::Allow;
+        return mk(class::WORKTREE_CONFINED, String::new());
     }
 
     // Destructive shape. Exempt only when every operand is a known, *literal*
@@ -679,7 +665,7 @@ fn analyze_rm_placed(rest: &[&str], ctx: &Ctx<'_>, unplaced: &mut Option<String>
             .iter()
             .all(|o| !has_glob_meta(o) && exclude::is_config_file(o))
     {
-        return Decision::Allow;
+        return mk(class::CONFIG_FILE, String::new());
     }
 
     // DELETION PRINCIPLE (backlog 3aa215e1, user ruling 2026-09-30): a
@@ -692,8 +678,8 @@ fn analyze_rm_placed(rest: &[&str], ctx: &Ctx<'_>, unplaced: &mut Option<String>
     // keeps the logic below.
     if recursive && !wildcard && ctx.deletion_rm_eligible.literal {
         match crate::deletion::judge_rm(ctx.scope, &operands, ctx.base_for("rm")) {
-            crate::deletion::RmJudgement::Allow => return Decision::Allow,
-            crate::deletion::RmJudgement::Deny(reason) => return Decision::deny(reason),
+            crate::deletion::RmJudgement::Allow => return mk(class::DELETION_ALLOW, String::new()),
+            crate::deletion::RmJudgement::Deny(reason) => return mk(class::DELETION_DENY, reason),
             crate::deletion::RmJudgement::FallThrough => {}
         }
     }
@@ -727,8 +713,12 @@ fn analyze_rm_placed(rest: &[&str], ctx: &Ctx<'_>, unplaced: &mut Option<String>
         if let Determination::Known(physical) = physical {
             let physical: Vec<&str> = physical.iter().map(String::as_str).collect();
             match crate::deletion::judge_rm(ctx.scope, &physical, base) {
-                crate::deletion::RmJudgement::Allow => return Decision::Allow,
-                crate::deletion::RmJudgement::Deny(reason) => return Decision::deny(reason),
+                crate::deletion::RmJudgement::Allow => {
+                    return mk(class::DELETION_ALLOW, String::new())
+                }
+                crate::deletion::RmJudgement::Deny(reason) => {
+                    return mk(class::DELETION_DENY, reason)
+                }
                 crate::deletion::RmJudgement::FallThrough => {}
             }
         }
@@ -746,7 +736,7 @@ fn analyze_rm_placed(rest: &[&str], ctx: &Ctx<'_>, unplaced: &mut Option<String>
     // place). Every condition and every refusal is in
     // [`tmp_glob_confined`]; anything it cannot decide keeps the logic below.
     if wildcard && tmp_glob_confined(ctx, &operands) {
-        return Decision::Allow;
+        return mk(class::TMP_GLOB_CONFINED, String::new());
     }
 
     // LOCATION axis (see `crate::scope`), placed deliberately:
@@ -775,19 +765,20 @@ fn analyze_rm_placed(rest: &[&str], ctx: &Ctx<'_>, unplaced: &mut Option<String>
                 if let Some(reason) =
                     crate::deletion::system_dir_refusal(ctx.scope, &operands, ctx.base_for("rm"))
                 {
-                    return Decision::deny(reason);
+                    return mk(class::SYSTEM_DIR_REFUSAL, reason);
                 }
             }
-            return confined_ask(action, &root, &operands);
+            return mk(
+                class::CONFINED,
+                decision_reason(&confined_ask(action, &root, &operands)),
+            );
         }
     }
 
-    if recursive {
-        Decision::deny("recursive rm (-r) can delete an entire directory tree")
-    } else {
-        Decision::deny("rm with a wildcard can delete many files at once")
-    }
+    mk(class::UNCONFINED, String::new())
 }
+
+use decide::{decision_reason, rm_dir_flag, rm_is_wildcard};
 
 /// `Deny` (system harm, [`Decision::deny_system_harm`]) when an `rm` operand
 /// names `/`, or a path at or below a system directory

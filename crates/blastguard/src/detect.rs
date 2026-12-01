@@ -143,8 +143,8 @@ use git::{analyze_git, git_subcommand_index, git_worktree_eligible};
 use find_xargs::{analyze_find, analyze_xargs, xargs_command_start, xargs_reads_arg_file};
 
 use rm::{
-    analyze_rm, checkout_exempt_eligible, deletion_rm_eligible, has_unquoted_glob,
-    literal_cd_and_rest, worktree_rm_eligible, DeletionEligibility,
+    checkout_exempt_eligible, deletion_rm_eligible, has_unquoted_glob, literal_cd_and_rest,
+    worktree_rm_eligible, DeletionEligibility,
 };
 
 use fileops::{

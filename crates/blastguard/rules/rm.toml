@@ -1,0 +1,192 @@
+# 宣言ルール (docs/specs/blastguard-declarative-rules.md §4)。
+# 評価順は deny -> ask -> allow。allow 側に *_regex は書けない (§9)。
+# rm 判定の唯一の正典 (旧 detect/rm.rs の analyze_rm は rm-migrate で削除済み)。
+#
+# facts (src/facts/rm.rs。抽出は detect/rm.rs の rm 呼び出し点 = ラッパー・シェル文字列・
+# AST 展開の後のリーディングごと。パス分類は既存の分類器の結果を語にしたもの):
+#   rm.recursive   -r / -R / --recursive (束ねたフラグ含む)
+#   rm.dir         -d / --dir
+#   rm.wildcard    実際に展開されうる glob オペランドがある
+#   rm.unplaced    システム側か配置できないリテラルのオペランドがある
+#   rm.classes     判定を決めた段階の語 (ちょうど 1 つ。従来の優先順で最初に確定した段階):
+#                  main_tree / known_allow / quoted_glob_protected / protected_disarm /
+#                  protected_tree / system_harm / dotgit_link / home_asset / nonrec_plain /
+#                  worktree_confined / config_file / deletion_allow / deletion_deny /
+#                  tmp_glob_confined / system_dir_refusal / confined / unconfined
+#   {rm.detail}    その段階の分類器が出した理由文 (対象パス名・SYSTEM_HARM_MARK を含みうる)
+#
+# system harm (理由に SYSTEM_HARM_MARK): system_harm 段階。deletion_deny / system_dir_refusal の
+# 理由文も分類器側で印が付くものは付いたまま。どの要求でも Deny のまま。
+
+# --- deny: 分類器が確定した拒否 (理由文はその分類器のもの) ---
+
+[[rule]]
+id       = "rm-main-tree"
+decision = "deny"
+reason   = "{rm.detail}"
+[rule.match]
+tool = "rm"
+"rm.classes" = ["main_tree"]
+
+[[rule]]
+id       = "rm-quoted-glob-protected"
+decision = "deny"
+reason   = "{rm.detail}"
+[rule.match]
+tool = "rm"
+"rm.classes" = ["quoted_glob_protected"]
+
+[[rule]]
+id       = "rm-protected-disarm"
+decision = "deny"
+reason   = "{rm.detail}"
+[rule.match]
+tool = "rm"
+"rm.classes" = ["protected_disarm"]
+
+[[rule]]
+id       = "rm-protected-tree"
+decision = "deny"
+reason   = "{rm.detail}"
+[rule.match]
+tool = "rm"
+"rm.classes" = ["protected_tree"]
+
+# システムディレクトリ / ルートの削除。全ての要求で Deny のまま (reason の SYSTEM_HARM_MARK は
+# 分類器の理由文 {rm.detail} が持つ)。
+[[rule]]
+id       = "rm-system-harm"
+decision = "deny"
+reason   = "{rm.detail}"
+[rule.match]
+tool = "rm"
+"rm.classes" = ["system_harm"]
+
+[[rule]]
+id       = "rm-dotgit-link"
+decision = "deny"
+reason   = "{rm.detail}"
+[rule.match]
+tool = "rm"
+"rm.classes" = ["dotgit_link"]
+
+[[rule]]
+id       = "rm-home-asset"
+decision = "deny"
+reason   = "{rm.detail}"
+[rule.match]
+tool = "rm"
+"rm.classes" = ["home_asset"]
+
+[[rule]]
+id       = "rm-deletion-deny"
+decision = "deny"
+reason   = "{rm.detail}"
+[rule.match]
+tool = "rm"
+"rm.classes" = ["deletion_deny"]
+
+[[rule]]
+id       = "rm-system-dir-refusal"
+decision = "deny"
+reason   = "{rm.detail}"
+[rule.match]
+tool = "rm"
+"rm.classes" = ["system_dir_refusal"]
+
+# 閉じた場所に置けない再帰 / glob は木ごと消えうる。
+[[rule]]
+id       = "rm-recursive-unconfined"
+decision = "deny"
+reason   = "recursive rm (-r) can delete an entire directory tree"
+[rule.match]
+tool = "rm"
+"rm.classes" = ["unconfined"]
+"rm.recursive" = true
+
+[[rule]]
+id       = "rm-wildcard-unconfined"
+decision = "deny"
+reason   = "rm with a wildcard can delete many files at once"
+[rule.match]
+tool = "rm"
+"rm.classes" = ["unconfined"]
+"rm.recursive" = false
+
+# --- ask ---
+
+# 閉じた場所 (worktree / scratch 等) に置けるが、再帰 / glob なので確認する。
+[[rule]]
+id       = "rm-confined-ask"
+decision = "ask"
+reason   = "{rm.detail}"
+[rule.match]
+tool = "rm"
+"rm.classes" = ["confined"]
+
+# 配置できないリテラルのオペランドがあり、他の段階は Allow と判定した形。
+# 理由文はその配置不能の説明 (facts の detail)。Deny / Ask の段階はそのまま (上の規則が先に勝つ)。
+[[rule]]
+id       = "rm-unplaced-ask"
+decision = "ask"
+reason   = "{rm.detail}"
+[rule.match]
+tool = "rm"
+"rm.unplaced" = true
+"rm.classes_any" = ["nonrec_plain", "worktree_confined", "config_file", "deletion_allow", "tmp_glob_confined"]
+
+# --- allow (どれも rm.unplaced = false を要求する) ---
+
+[[rule]]
+id       = "rm-known-allow"
+decision = "allow"
+reason   = "every rm target is statically a scratch or own-worktree path"
+[rule.match]
+tool = "rm"
+"rm.classes" = ["known_allow"]
+"rm.unplaced" = false
+
+[[rule]]
+id       = "rm-nonrecursive-plain"
+decision = "allow"
+reason   = "single non-recursive rm of named files is below the destructive bar"
+[rule.match]
+tool = "rm"
+"rm.classes" = ["nonrec_plain"]
+"rm.unplaced" = false
+
+[[rule]]
+id       = "rm-worktree-confined"
+decision = "allow"
+reason   = "recursive rm confined strictly inside a worktree storage root"
+[rule.match]
+tool = "rm"
+"rm.classes" = ["worktree_confined"]
+"rm.unplaced" = false
+
+[[rule]]
+id       = "rm-config-file"
+decision = "allow"
+reason   = "every rm operand is a config file (not protected)"
+[rule.match]
+tool = "rm"
+"rm.classes" = ["config_file"]
+"rm.unplaced" = false
+
+[[rule]]
+id       = "rm-deletion-allow"
+decision = "allow"
+reason   = "the deletion class table allows every operand"
+[rule.match]
+tool = "rm"
+"rm.classes" = ["deletion_allow"]
+"rm.unplaced" = false
+
+[[rule]]
+id       = "rm-tmp-glob-confined"
+decision = "allow"
+reason   = "wildcard confined to a real directory inside /tmp or a worktree checkout"
+[rule.match]
+tool = "rm"
+"rm.classes" = ["tmp_glob_confined"]
+"rm.unplaced" = false

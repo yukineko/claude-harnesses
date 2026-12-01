@@ -190,6 +190,7 @@ enum Field {
     GitSub,
     GitPush,
     GitProbe,
+    GitAdj,
     GitRefspec,
     FxDelete,
     FxConfined,
@@ -288,6 +289,7 @@ impl View<'_> {
             (View::Git(g), Field::GitSub) => one(&g.sub),
             (View::Git(g), Field::GitPush) => g.push.iter().map(String::as_str).collect(),
             (View::Git(g), Field::GitProbe) => vec![g.probe.as_str()],
+            (View::Git(g), Field::GitAdj) => g.adj.iter().map(String::as_str).collect(),
             (View::Git(g), Field::GitRefspec) => one(&g.refspec),
             (View::Gh(g), Field::GhMethod) => one(&g.method),
             _ => Vec::new(),
@@ -351,6 +353,7 @@ impl View<'_> {
                 reason
                     .replace("{git.sub}", g.sub.as_deref().unwrap_or(""))
                     .replace("{git.refspec}", g.refspec.as_deref().unwrap_or(""))
+                    .replace("{git.adj_reason}", &g.adj_reason)
                     .replace("{git.probe_reason}", &g.probe_reason)
             }
             View::FindXargs(x) => reason
@@ -445,6 +448,7 @@ fn parse_field(family: Family, name: &str) -> Option<Field> {
         (Family::Git, "git.sub") => Some(Field::GitSub),
         (Family::Git, "git.push") => Some(Field::GitPush),
         (Family::Git, "git.probe") => Some(Field::GitProbe),
+        (Family::Git, "git.adj") => Some(Field::GitAdj),
         (Family::Git, "git.refspec") => Some(Field::GitRefspec),
         (Family::Gh, "gh.method") => Some(Field::GhMethod),
         (Family::Gh, "gh.actions") => Some(Field::GhActions),

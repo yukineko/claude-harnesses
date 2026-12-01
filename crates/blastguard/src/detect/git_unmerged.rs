@@ -325,9 +325,16 @@ fn operands<'a>(args: &[&'a str]) -> Vec<&'a str> {
     }
 }
 
+/// An observation that a forced branch/worktree removal may lose work (or that
+/// this cannot be determined): reported as the `unmerged` word with the
+/// observer's wording; `rules/git.toml` (`git-unmerged`) maps it to the verdict.
+fn unmerged(reason: String) -> Decision {
+    super::git_call::adj_decision(crate::facts::git::adj_class::UNMERGED, reason)
+}
+
 /// Ask for force-deleting the default branch itself.
 fn default_ask(op: &str, name: &str) -> Decision {
-    Decision::ask(format!(
+    unmerged(format!(
         "git branch force-delete of `{op}`, which is the repository's default branch \
 (`{name}`): deleting it removes the ref every other branch is judged against"
     ))
@@ -432,7 +439,7 @@ pub(super) fn branch_verdict(ctx: &Ctx<'_>, globals: &[&str], args: &[&str]) -> 
         .iter()
         .any(|t| short_has(t, 'r') || long_abbrev(t, "remotes", 3));
     let ask = |why: String| {
-        Decision::ask(format!(
+        unmerged(format!(
             "git branch force-delete: blastguard cannot determine that the deleted branch's \
 commits are kept elsewhere ({why}), and a force-delete destroys unmerged work"
         ))
@@ -497,7 +504,7 @@ commits are kept elsewhere ({why}), and a force-delete destroys unmerged work"
             }
         }
         if !merged {
-            return Decision::ask(format!(
+            return unmerged(format!(
                 "git branch force-delete of `{op}`: it has commits not reachable from the \
 default branch `{}` ({}), so deleting it destroys unmerged work",
                 default.name,
@@ -536,7 +543,7 @@ pub(super) fn worktree_verdict(ctx: &Ctx<'_>, globals: &[&str], args: &[&str]) -
         return Decision::Allow;
     }
     let ask = |why: String| {
-        Decision::ask(format!(
+        unmerged(format!(
             "git worktree remove --force: blastguard cannot determine that the worktree holds \
 nothing that would be lost ({why}); a forced removal deletes the whole directory, \
 uncommitted, untracked and ignored files included"
@@ -602,7 +609,7 @@ operand itself, so its state is not the operand's"
         if let Err(why) =
             only_ignored_build_output_within(std::path::Path::new(&toplevel), &entries, &mut budget)
         {
-            return Decision::ask(format!(
+            return unmerged(format!(
                 "git worktree remove --force `{op}`: {why}, which the forced removal (it deletes \
 the whole directory) would destroy"
             ));

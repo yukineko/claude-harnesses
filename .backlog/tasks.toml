@@ -115,14 +115,17 @@ tags = [
     "p2",
 ]
 touched_files = []
-status = "pending"
-notes = "Observed failing on main 62c06ff88 (2026-12-01, session 52cf136f) and still at d7edc2428; pre-existing before the declarative-rules migration. Readings: (a) regression, (b) stale assert after an intentional ruling (e.g. varexp ban 2026-12-01); distinguish with git log -S on the assert and the rulings. Control expects Allow."
+status = "failed"
+notes = """
+Observed failing on main 62c06ff88 (2026-12-01, session 52cf136f) and still at d7edc2428; pre-existing before the declarative-rules migration. Readings: (a) regression, (b) stale assert after an intentional ruling (e.g. varexp ban 2026-12-01); distinguish with git log -S on the assert and the rulings. Control expects Allow.
+Re-anchor ready (varexp ban 2026-12-01 + perl -pi per 3caada28f) in worktree fix-batch2-52cf, but commit blocked by check-test-weakening: 'undetermined — tests/shell_parser_differential_corpus_20261115.rs: #[test] inside a macro_rules! template in a file that exists at the base -- the change is not one of the proven-safe shapes'. Gate is fail-closed correctly; needs a human decision on how to land a macro-file re-anchor."""
 created_at = 1796124234
-updated_at = 1796124234
+updated_at = 1796126024
+defer_until = 1796298824
 weight = 0.0
 issue_number = 2042
 issue_url = "https://github.com/yukineko/claude-harnesses/issues/2042"
-rev = 0
+rev = 1
 
 [task.repro]
 outcome = "reproduced"
@@ -181,14 +184,17 @@ tags = [
     "p2",
 ]
 touched_files = []
-status = "pending"
-notes = "Observed failing on main 62c06ff88 (2026-12-01, session 52cf136f) and still at d7edc2428; pre-existing before the declarative-rules migration. Readings: (a) regression, (b) stale assert after an intentional ruling (e.g. varexp ban 2026-12-01); distinguish with git log -S on the assert and the rulings. Own-worktree pin expects Allow."
+status = "failed"
+notes = """
+Observed failing on main 62c06ff88 (2026-12-01, session 52cf136f) and still at d7edc2428; pre-existing before the declarative-rules migration. Readings: (a) regression, (b) stale assert after an intentional ruling (e.g. varexp ban 2026-12-01); distinguish with git log -S on the assert and the rulings. Own-worktree pin expects Allow.
+Re-anchor ready (zsh-only range-Deny 71249c8e9) in worktree fix-batch2-52cf, but commit blocked by check-test-weakening UNDETERMINED on tests/dotglob_glob_dotname_failopen_20261120.rs (#[test] inside macro_rules!). Needs a human decision. Sibling *gitconfig(D) still ask/deny, unexamined."""
 created_at = 1796124287
-updated_at = 1796124287
+updated_at = 1796126025
+defer_until = 1796298825
 weight = 0.0
 issue_number = 2044
 issue_url = "https://github.com/yukineko/claude-harnesses/issues/2044"
-rev = 0
+rev = 1
 
 [task.repro]
 outcome = "reproduced"

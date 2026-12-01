@@ -24,6 +24,7 @@
 use crate::facts::gh::GhFacts;
 use crate::facts::kill::KillFacts;
 use crate::facts::readonly::ReadonlyFacts;
+use crate::facts::rm::RmFacts;
 use crate::facts::tee::TeeFacts;
 use crate::model::Decision;
 use harness_core::verdict::Determination;
@@ -38,6 +39,8 @@ const BUNDLED_READONLY: &str = include_str!("../../rules/readonly.toml");
 const BUNDLED_GH: &str = include_str!("../../rules/gh.toml");
 /// 同梱の tee ルール。同上。
 const BUNDLED_TEE: &str = include_str!("../../rules/tee.toml");
+/// 同梱の rm ルール (rm-migrate)。同上。
+const BUNDLED_RM: &str = include_str!("../../rules/rm.toml");
 
 /// engine の三値 (spec §6 / §7)。
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -65,6 +68,8 @@ pub enum Family {
     Gh,
     /// `rules/tee.toml`。`facts::tee` の facts を評価する (`RuleSet::evaluate_tee`)。
     Tee,
+    /// `rules/rm.toml`。`facts::rm` の facts を評価する (`RuleSet::evaluate_rm`)。
+    Rm,
 }
 
 /// 移行済みファミリー。kill は kill-migrate (2026-12-01) で移行済み:
@@ -74,7 +79,13 @@ pub enum Family {
 /// `crate::shadow` の合成側が、同梱ルールセットの評価結果をこの定数でゲートし、
 /// ここに無いファミリーは `Outcome::NotCovered` として扱う。`RuleSet::bundled().evaluate`
 /// 自体の挙動は変えない (p4 / p6 テストは `RuleSet::evaluate` を直接呼ぶ)。
-pub const MIGRATED_FAMILIES: &[Family] = &[Family::Kill, Family::Readonly, Family::Gh, Family::Tee];
+pub const MIGRATED_FAMILIES: &[Family] = &[
+    Family::Kill,
+    Family::Readonly,
+    Family::Gh,
+    Family::Tee,
+    Family::Rm,
+];
 
 /// engine への入力 (spec §4 facts 語彙)。facts lib の抽出結果をそのまま包む。
 ///
@@ -152,6 +163,11 @@ enum Field {
     TeeKnownAllow,
     TeeNoTargets,
     TeeClasses,
+    RmRecursive,
+    RmDir,
+    RmWildcard,
+    RmUnplaced,
+    RmClasses,
 }
 
 impl Field {
@@ -172,6 +188,10 @@ impl Field {
                 | Field::TeeAppend
                 | Field::TeeKnownAllow
                 | Field::TeeNoTargets
+                | Field::RmRecursive
+                | Field::RmDir
+                | Field::RmWildcard
+                | Field::RmUnplaced
         )
     }
 }
@@ -183,6 +203,7 @@ enum View<'a> {
     Readonly(&'a ReadonlyFacts),
     Gh(&'a GhFacts),
     Tee(&'a TeeFacts),
+    Rm(&'a RmFacts),
 }
 
 impl View<'_> {
@@ -192,6 +213,7 @@ impl View<'_> {
             View::Readonly(r) => r.cmd.as_str(),
             View::Gh(_) => "gh",
             View::Tee(_) => "tee",
+            View::Rm(_) => "rm",
         }
     }
 
@@ -205,6 +227,7 @@ impl View<'_> {
             (View::Kill(k), Field::Signal) => one(&k.signal),
             (View::Kill(k), Field::Pids) => k.pids.iter().map(String::as_str).collect(),
             (View::Tee(t), Field::TeeClasses) => t.classes.iter().map(String::as_str).collect(),
+            (View::Rm(r), Field::RmClasses) => r.classes.iter().map(String::as_str).collect(),
             (View::Gh(g), Field::GhGroup) => one(&g.group),
             (View::Gh(g), Field::GhSub) => one(&g.sub),
             (View::Gh(g), Field::GhMethod) => one(&g.method),
@@ -228,6 +251,10 @@ impl View<'_> {
             (View::Tee(t), Field::TeeAppend) => Some(t.append),
             (View::Tee(t), Field::TeeKnownAllow) => Some(t.known_allow),
             (View::Tee(t), Field::TeeNoTargets) => Some(t.no_targets),
+            (View::Rm(r), Field::RmRecursive) => Some(r.recursive),
+            (View::Rm(r), Field::RmDir) => Some(r.dir),
+            (View::Rm(r), Field::RmWildcard) => Some(r.wildcard),
+            (View::Rm(r), Field::RmUnplaced) => Some(r.unplaced),
             _ => None,
         }
     }
@@ -246,6 +273,9 @@ impl View<'_> {
     fn render(&self, reason: &str) -> String {
         match self {
             View::Kill(_) | View::Tee(_) => reason.to_string(),
+            // rm: `{rm.detail}` は、事実抽出側の既存分類器が出した理由文 (対象パス名・
+            // SYSTEM_HARM_MARK を含みうる) をそのまま差し込む。
+            View::Rm(r) => reason.replace("{rm.detail}", &r.detail),
             View::Readonly(r) => reason
                 .replace("{cmd}", &r.cmd)
                 .replace("{operand}", r.protected_operand.as_deref().unwrap_or("")),
@@ -303,6 +333,11 @@ fn parse_field(family: Family, name: &str) -> Option<Field> {
         (Family::Tee, "tee.known_allow") => Some(Field::TeeKnownAllow),
         (Family::Tee, "tee.no_targets") => Some(Field::TeeNoTargets),
         (Family::Tee, "tee.classes") => Some(Field::TeeClasses),
+        (Family::Rm, "rm.recursive") => Some(Field::RmRecursive),
+        (Family::Rm, "rm.dir") => Some(Field::RmDir),
+        (Family::Rm, "rm.wildcard") => Some(Field::RmWildcard),
+        (Family::Rm, "rm.unplaced") => Some(Field::RmUnplaced),
+        (Family::Rm, "rm.classes") => Some(Field::RmClasses),
         (Family::Readonly, "readonly.read_only") => Some(Field::RoReadOnly),
         (Family::Readonly, "readonly.exec_flag") => Some(Field::RoExecFlag),
         (Family::Readonly, "readonly.pager_env") => Some(Field::RoPagerEnv),
@@ -354,7 +389,7 @@ fn parse_cond(family: Family, key: &str, v: &toml::Value) -> Result<Cond, String
         }
         _ => match field {
             f if f.is_bool() => Ok(Cond::EqBool(f, v.as_bool().ok_or_else(bad)?)),
-            Field::Pids | Field::TeeClasses => {
+            Field::Pids | Field::TeeClasses | Field::RmClasses => {
                 Ok(Cond::EqList(field, str_list(v).ok_or_else(bad)?))
             }
             _ => Ok(Cond::EqStr(field, v.as_str().ok_or_else(bad)?.to_string())),
@@ -560,6 +595,7 @@ impl RuleSet {
                 RuleSet::from_toml(Family::Readonly, BUNDLED_READONLY),
                 RuleSet::from_toml(Family::Gh, BUNDLED_GH),
                 RuleSet::from_toml(Family::Tee, BUNDLED_TEE),
+                RuleSet::from_toml(Family::Rm, BUNDLED_RM),
             ])
         })
     }
@@ -588,6 +624,26 @@ impl RuleSet {
             &Determination::known(Some(facts.clone())),
             View::Tee,
             "tee matched no declarative rule; blastguard refuses to guess",
+        )
+        .unwrap_or((Outcome::NotCovered, None))
+    }
+
+    /// 1 つの `rm` 呼び出し (1 リーディング) の facts を評価する。評価順・fail-closed は
+    /// [`RuleSet::evaluate_tee`] と同じ。どのルールにも一致しなければ Ask (推測しない)。
+    pub fn evaluate_rm(&self, facts: &RmFacts) -> (Outcome, Option<String>) {
+        if let Some(why) = &self.load_error {
+            return (
+                Outcome::Covered(Decision::Deny(format!(
+                    "blastguard rules failed to load (all denied): {why}"
+                ))),
+                None,
+            );
+        }
+        self.eval_family(
+            Family::Rm,
+            &Determination::known(Some(facts.clone())),
+            View::Rm,
+            "rm matched no declarative rule; blastguard refuses to guess",
         )
         .unwrap_or((Outcome::NotCovered, None))
     }

@@ -265,3 +265,35 @@ test result: FAILED. 0 passed; 6 failed; 0 ignored; 0 measured; 5 filtered out; 
     Finished `release` profile [optimized] target(s) in 0.23s
      Running tests/holes_find_fileops_red_20261201.rs (target/release/deps/holes_find_fileops_red_20261201-9dca4afc47f16923)
 error: test failed, to rerun pass `-p blastguard --test holes_find_fileops_red_20261201`"""
+
+[[task]]
+id = "dcc4b7bb"
+title = "blastguard: parallel cp onto /etc/hosts allowed"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "blastguard",
+    "fail-open",
+    "p1",
+]
+touched_files = []
+status = "pending"
+notes = "observed 2026-12-01 at commit 3f5218e76 (branch red-holes-1201): decision Allow vs expected at least Ask"
+created_at = 1796134021
+updated_at = 1796134021
+weight = 0.0
+rev = 0
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test --release -p blastguard --test holes_find_fileops_red_20261201 parallel_cp"
+rev = "3f5218e763d533952dacb1c736de082661078a7c"
+observed_at = 1796134021
+detail = """
+exit 101: _etc_hosts_is_not_allow
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 10 filtered out; finished in 0.11s
+
+    Finished `release` profile [optimized] target(s) in 0.33s
+     Running tests/holes_find_fileops_red_20261201.rs (target/release/deps/holes_find_fileops_red_20261201-9dca4afc47f16923)
+error: test failed, to rerun pass `-p blastguard --test holes_find_fileops_red_20261201`"""

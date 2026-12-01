@@ -154,8 +154,12 @@ analyse — it cannot tell what this would do, so it refuses to guess"
         let _ = acc.record(depth_exhausted());
     }
 
-    if let Some(deny) = acc.record(system_paths::system_mutation_verdict(cmd, rest, ctx)) {
-        return deny;
+    // The fileops verbs run this pre-pass as the first stage of their own
+    // engine-decided call (`fileops::decide::fileops_decision`).
+    if !fileops::decide::is_fileops_verb(cmd) {
+        if let Some(deny) = acc.record(system_paths::system_mutation_verdict(cmd, rest, ctx)) {
+            return deny;
+        }
     }
     let verdict = match cmd {
         // BG-3 (second instance): `split_segments` splits on `;`, so the `\;`
@@ -208,10 +212,17 @@ analyse — it cannot tell what this would do, so it refuses to guess"
         // left `cp evil.json .claude/settings.json` as a one-command bypass of
         // the whole protected-path rule. Only the DESTINATION matters here:
         // reading a protected file is harmless, writing one is the hazard.
-        "cp" | "mv" | "install" | "ln" => analyze_copy_move(cmd, rest, ctx),
-        // Round 2: the single-file and empty-directory twins of `rm`, which had
-        // no arm at all, plus the creation verbs (96faed52). See `analyze_unlink_rmdir`.
-        "unlink" | "rmdir" | "touch" | "mkdir" => analyze_unlink_rmdir(cmd, rest, ctx),
+        //
+        // fileops-migrate (2026-12-01): the judgment of every fileops verb
+        // (cp/mv/install/ln; unlink/rmdir/touch/mkdir — the single-file and
+        // empty-directory twins of `rm` plus the creation verbs (96faed52);
+        // truncate; chmod; chown/chgrp; dd) lives in `rules/fileops.toml`.
+        // This arm only feeds facts (extracted here, after wrapper /
+        // shell-string unwrapping) to the engine, per segment. The
+        // system-directory pre-pass above skips these verbs: it is the first
+        // stage of the same call.
+        "cp" | "mv" | "install" | "ln" | "unlink" | "rmdir" | "touch" | "mkdir" | "truncate"
+        | "dd" | "chmod" | "chown" | "chgrp" => fileops::decide::fileops_decision(cmd, rest, ctx),
         // Egress: exfiltration via curl/wget upload flags and nc/netcat fed a
         // file on stdin. See `analyze_fetch` / `analyze_nc`. Remote-exec
         // (fetch piped into a shell/interpreter) is handled separately, across
@@ -239,17 +250,7 @@ analyse — it cannot tell what this would do, so it refuses to guess"
         // OwnWorktree), this legacy reading may not raise it. Anything not
         // Known keeps the legacy verdict exactly as before. Precedent: `rm`
         // (`rm/new_layer.rs`).
-        "truncate" if known_allow::known_allow("truncate", rest, ctx) => Decision::Allow,
-        "truncate" => shape_deny_or_confined_ask(
-            ctx,
-            "truncate",
-            "truncate",
-            &positional_operands(
-                rest,
-                &["-s", "--size", "-r", "--reference", "-o", "--io-blocks"],
-            ),
-            "truncate can shrink a file to zero bytes",
-        ),
+        // (`truncate` itself is the fileops arm above.)
         "shred" => shape_deny_or_confined_ask(
             ctx,
             "shred",
@@ -260,105 +261,6 @@ analyse — it cannot tell what this would do, so it refuses to guess"
             ),
             "shred destroys file contents irreversibly",
         ),
-        // S6-5 Known Allow, else the legacy `of=` reading (see `analyze_dd`).
-        "dd" => rm::analyze_dd(rest, ctx),
-        "chmod" => {
-            if has_short(rest, 'R') || rest.contains(&"--recursive") {
-                // `chmod -R 755 target` and `chmod -R 000 /usr` were one
-                // verdict. A recursive chmod does not delete the tree, so a
-                // safe root ITSELF is acceptable here (unlike `rm`).
-                shape_deny_or_confined_ask(
-                    ctx,
-                    "chmod",
-                    "recursive chmod (-R)",
-                    &chmod_mode_and_targets(rest).1,
-                    "recursive chmod re-permissions a whole tree",
-                )
-                .or_root_itself(
-                    ctx,
-                    "chmod",
-                    "recursive chmod (-R)",
-                    &chmod_mode_and_targets(rest).1,
-                )
-            } else {
-                // Round 3, shape 3 of the disarm-by-non-write class. Like the
-                // `rm` arm, this rule measured BLAST RADIUS (`-R`) and never
-                // asked what the target was. A git hook — or a
-                // `.claude/hooks/*` script — that exists but is not executable
-                // is silently SKIPPED by its loader: the file is intact byte
-                // for byte and the gate is off, so no write-shaped rule can
-                // see it.
-                let (mode, targets) = chmod_mode_and_targets(rest);
-                // A chmod whose mode could not be located is not a harmless
-                // chmod; treat it as disarming (restrictive).
-                //
-                // Round 4: EXEC is not the only bit a hook needs. A shell script
-                // hook is run by its shebang, and the kernel/interpreter must
-                // READ the file to execute it — proven on this host:
-                // `chmod -r hook.sh` (mode -wx--x--x) makes `./hook.sh` fail
-                // "Permission denied" (exit 126) despite the exec bit. So a mode
-                // that removes EITHER read or exec from the relevant class
-                // disarms the hook, and both gate the protected-target deny.
-                if mode
-                    .map(|m| mode_removes_exec(m) || mode_removes_read(m))
-                    .unwrap_or(true)
-                {
-                    // Round 2: the wildcard case. `chmod 000 .claude/*` was
-                    // ALLOW because `protected_disarm_deny` was handed a token
-                    // containing `*`, which cannot match a literal path glob.
-                    // See `protected_glob_deny`. The DIRECTORY case is checked
-                    // too: a non-recursive `chmod 000 .claude` clears the
-                    // traverse bit and makes every protected file under it
-                    // unreachable, which is a disarm without touching a byte of
-                    // any of them.
-                    targets
-                        .into_iter()
-                        .find_map(|t| {
-                            protected_disarm_deny(ctx, "chmod", t)
-                                .or_else(|| protected_tree_deny(ctx, "chmod", t))
-                                .or_else(|| protected_glob_deny("chmod target", t))
-                        })
-                        .unwrap_or(Decision::Allow)
-                } else {
-                    Decision::Allow
-                }
-            }
-        }
-        verb @ ("chown" | "chgrp") => {
-            if has_short(rest, 'R') || rest.contains(&"--recursive") {
-                // The first positional operand of `chown` is the OWNER spec
-                // (`yuki`, `yuki:staff`), not a path — dropping it is what
-                // keeps `chown -R yuki target` from being judged as a chmod of
-                // a file called `yuki`. An operand list that is only the owner
-                // (no path at all) leaves nothing to place, and
-                // `Ctx::confined` answers `None` for an empty list.
-                let operands = positional_operands(rest, &[]);
-                let targets = operands.get(1..).unwrap_or(&[]);
-                shape_deny_or_confined_ask(
-                    ctx,
-                    "chown",
-                    "recursive chown (-R)",
-                    targets,
-                    "recursive chown re-owns a whole tree",
-                )
-                .or_root_itself(ctx, "chown", "recursive chown (-R)", targets)
-            } else {
-                // Round 5, the chmod MIRROR. This rule measured BLAST RADIUS
-                // (`-R`) and never asked what the target was, so every
-                // non-recursive form was `Allow` — including
-                // `chown nobody .githooks/pre-commit`, one verb away from the
-                // chmod arm that has classified its targets since round 3.
-                // `chgrp` was not matched at all.
-                //
-                // The verdict is `Ask` rather than `Deny`; see
-                // `protected_reown_ask` for why that is the honest one.
-                let (_owner, targets) = chown_owner_and_targets(rest);
-                targets
-                    .into_iter()
-                    .find_map(|t| protected_reown_ask(ctx, verb, t))
-                    .unwrap_or(Decision::Allow)
-            }
-        }
         // CA-blastguard-009 (`tee FILE` truncates like `>`): see `tee.rs`.
         "tee" => tee::tee_decision(rest, ctx),
         // CA-blastguard-006: a bare top-level command-interpreter invocation

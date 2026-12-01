@@ -71,7 +71,9 @@ pub(super) fn drop_unknown_head_tee_outcomes(mark: usize) {
     });
 }
 
-fn record_tee_outcome(decision: &Decision, rule_id: Option<&str>) {
+/// Also the recording point of the other per-segment families that share this
+/// collector (fileops: `fileops/decide.rs`).
+pub(super) fn record_tee_outcome(decision: &Decision, rule_id: Option<&str>) {
     TEE_OUTCOMES.with(|c| {
         if let Some(v) = c.borrow_mut().as_mut() {
             v.push((decision.clone(), rule_id.map(str::to_string)));

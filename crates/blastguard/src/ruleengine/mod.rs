@@ -21,6 +21,7 @@
 //! - 移行済みファミリー (ルールを持つ family) のスコープ内でどのルールにも一致しない
 //!   facts は `Covered(Decision::Ask(..))` (§6)。
 
+use crate::facts::fileops::FileopsFacts;
 use crate::facts::gh::GhFacts;
 use crate::facts::kill::KillFacts;
 use crate::facts::readonly::ReadonlyFacts;
@@ -38,6 +39,8 @@ const BUNDLED_READONLY: &str = include_str!("../../rules/readonly.toml");
 const BUNDLED_GH: &str = include_str!("../../rules/gh.toml");
 /// 同梱の tee ルール。同上。
 const BUNDLED_TEE: &str = include_str!("../../rules/tee.toml");
+/// 同梱の fileops ルール。同上。
+const BUNDLED_FILEOPS: &str = include_str!("../../rules/fileops.toml");
 
 /// engine の三値 (spec §6 / §7)。
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -65,6 +68,8 @@ pub enum Family {
     Gh,
     /// `rules/tee.toml`。`facts::tee` の facts を評価する (`RuleSet::evaluate_tee`)。
     Tee,
+    /// `rules/fileops.toml`。`facts::fileops` の facts を評価する (`RuleSet::evaluate_fileops`)。
+    Fileops,
 }
 
 /// 移行済みファミリー。kill は kill-migrate (2026-12-01) で移行済み:
@@ -74,7 +79,13 @@ pub enum Family {
 /// `crate::shadow` の合成側が、同梱ルールセットの評価結果をこの定数でゲートし、
 /// ここに無いファミリーは `Outcome::NotCovered` として扱う。`RuleSet::bundled().evaluate`
 /// 自体の挙動は変えない (p4 / p6 テストは `RuleSet::evaluate` を直接呼ぶ)。
-pub const MIGRATED_FAMILIES: &[Family] = &[Family::Kill, Family::Readonly, Family::Gh, Family::Tee];
+pub const MIGRATED_FAMILIES: &[Family] = &[
+    Family::Kill,
+    Family::Readonly,
+    Family::Gh,
+    Family::Tee,
+    Family::Fileops,
+];
 
 /// engine への入力 (spec §4 facts 語彙)。facts lib の抽出結果をそのまま包む。
 ///
@@ -152,6 +163,8 @@ enum Field {
     TeeKnownAllow,
     TeeNoTargets,
     TeeClasses,
+    FileopsRecursive,
+    FileopsClasses,
 }
 
 impl Field {
@@ -172,6 +185,7 @@ impl Field {
                 | Field::TeeAppend
                 | Field::TeeKnownAllow
                 | Field::TeeNoTargets
+                | Field::FileopsRecursive
         )
     }
 }
@@ -183,6 +197,7 @@ enum View<'a> {
     Readonly(&'a ReadonlyFacts),
     Gh(&'a GhFacts),
     Tee(&'a TeeFacts),
+    Fileops(&'a FileopsFacts),
 }
 
 impl View<'_> {
@@ -192,6 +207,7 @@ impl View<'_> {
             View::Readonly(r) => r.cmd.as_str(),
             View::Gh(_) => "gh",
             View::Tee(_) => "tee",
+            View::Fileops(f) => f.tool.as_str(),
         }
     }
 
@@ -205,6 +221,9 @@ impl View<'_> {
             (View::Kill(k), Field::Signal) => one(&k.signal),
             (View::Kill(k), Field::Pids) => k.pids.iter().map(String::as_str).collect(),
             (View::Tee(t), Field::TeeClasses) => t.classes.iter().map(String::as_str).collect(),
+            (View::Fileops(f), Field::FileopsClasses) => {
+                f.classes.iter().map(String::as_str).collect()
+            }
             (View::Gh(g), Field::GhGroup) => one(&g.group),
             (View::Gh(g), Field::GhSub) => one(&g.sub),
             (View::Gh(g), Field::GhMethod) => one(&g.method),
@@ -228,6 +247,7 @@ impl View<'_> {
             (View::Tee(t), Field::TeeAppend) => Some(t.append),
             (View::Tee(t), Field::TeeKnownAllow) => Some(t.known_allow),
             (View::Tee(t), Field::TeeNoTargets) => Some(t.no_targets),
+            (View::Fileops(f), Field::FileopsRecursive) => Some(f.recursive),
             _ => None,
         }
     }
@@ -246,6 +266,8 @@ impl View<'_> {
     fn render(&self, reason: &str) -> String {
         match self {
             View::Kill(_) | View::Tee(_) => reason.to_string(),
+            // fileops: `{fileops.detail}` = the deciding path classifier's own reason text.
+            View::Fileops(f) => reason.replace("{fileops.detail}", &f.detail),
             View::Readonly(r) => reason
                 .replace("{cmd}", &r.cmd)
                 .replace("{operand}", r.protected_operand.as_deref().unwrap_or("")),
@@ -303,6 +325,8 @@ fn parse_field(family: Family, name: &str) -> Option<Field> {
         (Family::Tee, "tee.known_allow") => Some(Field::TeeKnownAllow),
         (Family::Tee, "tee.no_targets") => Some(Field::TeeNoTargets),
         (Family::Tee, "tee.classes") => Some(Field::TeeClasses),
+        (Family::Fileops, "fileops.recursive") => Some(Field::FileopsRecursive),
+        (Family::Fileops, "fileops.classes") => Some(Field::FileopsClasses),
         (Family::Readonly, "readonly.read_only") => Some(Field::RoReadOnly),
         (Family::Readonly, "readonly.exec_flag") => Some(Field::RoExecFlag),
         (Family::Readonly, "readonly.pager_env") => Some(Field::RoPagerEnv),
@@ -335,7 +359,8 @@ fn parse_cond(family: Family, key: &str, v: &toml::Value) -> Result<Cond, String
     let bad = || format!("match key `{key}`: value has the wrong type");
     match suffix {
         "any" | "not" => {
-            if field.is_bool() || field == Field::Tool {
+            // `tool_any` / `tool_not` are allowed (fileops: one rule covers a verb set).
+            if field.is_bool() {
                 return Err(format!("unknown match key `{key}`"));
             }
             let l = str_list(v).ok_or_else(bad)?;
@@ -354,7 +379,7 @@ fn parse_cond(family: Family, key: &str, v: &toml::Value) -> Result<Cond, String
         }
         _ => match field {
             f if f.is_bool() => Ok(Cond::EqBool(f, v.as_bool().ok_or_else(bad)?)),
-            Field::Pids | Field::TeeClasses => {
+            Field::Pids | Field::TeeClasses | Field::FileopsClasses => {
                 Ok(Cond::EqList(field, str_list(v).ok_or_else(bad)?))
             }
             _ => Ok(Cond::EqStr(field, v.as_str().ok_or_else(bad)?.to_string())),
@@ -560,6 +585,7 @@ impl RuleSet {
                 RuleSet::from_toml(Family::Readonly, BUNDLED_READONLY),
                 RuleSet::from_toml(Family::Gh, BUNDLED_GH),
                 RuleSet::from_toml(Family::Tee, BUNDLED_TEE),
+                RuleSet::from_toml(Family::Fileops, BUNDLED_FILEOPS),
             ])
         })
     }
@@ -588,6 +614,26 @@ impl RuleSet {
             &Determination::known(Some(facts.clone())),
             View::Tee,
             "tee matched no declarative rule; blastguard refuses to guess",
+        )
+        .unwrap_or((Outcome::NotCovered, None))
+    }
+
+    /// 1 つの fileops 呼び出し (1 セグメント) の facts を評価する。評価順・fail-closed は
+    /// [`RuleSet::evaluate_tee`] と同じ。どのルールにも一致しなければ Ask (推測しない)。
+    pub fn evaluate_fileops(&self, facts: &FileopsFacts) -> (Outcome, Option<String>) {
+        if let Some(why) = &self.load_error {
+            return (
+                Outcome::Covered(Decision::Deny(format!(
+                    "blastguard rules failed to load (all denied): {why}"
+                ))),
+                None,
+            );
+        }
+        self.eval_family(
+            Family::Fileops,
+            &Determination::known(Some(facts.clone())),
+            View::Fileops,
+            "fileops matched no declarative rule; blastguard refuses to guess",
         )
         .unwrap_or((Outcome::NotCovered, None))
     }

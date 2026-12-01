@@ -223,12 +223,20 @@ pub fn compose_detect(
     legacy: Decision,
     rules: Option<&RuleSet>,
 ) -> (Decision, Option<ShadowDiff>) {
-    let tee = if rules.is_none() && crate::ruleengine::MIGRATED_FAMILIES.contains(&Family::Tee) {
+    let tee = if rules.is_none() && per_segment_family_migrated() {
         crate::detect::tee_outcome_for_command(command)
     } else {
         None
     };
     compose_detect_with_tee(command, legacy, rules, tee)
+}
+
+/// Whether a family whose engine call sits at the per-segment call site (tee,
+/// fileops: both record into one collector) is migrated. Gates the collected
+/// outcome the same way [`evaluate_bundled_gated`] gates the whole-line families.
+fn per_segment_family_migrated() -> bool {
+    let m = crate::ruleengine::MIGRATED_FAMILIES;
+    m.contains(&Family::Tee) || m.contains(&Family::Fileops)
 }
 
 /// [`compose_detect`] with the tee outcome supplied by the caller (the
@@ -273,10 +281,7 @@ fn compose_detect_with_tee(
         // An Allow from the tee rules says nothing about the other segments the
         // legacy decision covers, so only a restricting tee outcome is composed
         // (it is already part of `legacy` on the production path).
-        (None, Some((d, id)))
-            if !matches!(d, Decision::Allow)
-                && crate::ruleengine::MIGRATED_FAMILIES.contains(&Family::Tee) =>
-        {
+        (None, Some((d, id))) if !matches!(d, Decision::Allow) && per_segment_family_migrated() => {
             (Outcome::Covered(d), id)
         }
         _ => (Outcome::NotCovered, None),

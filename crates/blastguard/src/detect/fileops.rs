@@ -1,6 +1,5 @@
 pub(super) mod write_targets;
 
-use super::has_unresolvable_expansion;
 use super::protected::{system_entry_landing_block, system_landing_block};
 use super::{
     basename, exclude, is_bare_redirect_op, is_redirect_token, is_short_flag,
@@ -8,38 +7,11 @@ use super::{
     protected_tree_deny, Ctx, Decision,
 };
 
-/// `unlink` / `rmdir`: the single-file and empty-directory twins of `rm`.
-///
-/// Round 2. `unlink FILE` is `rm FILE` with a different spelling of the same
-/// syscall, and `rmdir .githooks` removes the hook directory outright — neither
-/// had an arm, so both reached `_ => Allow`. Ordinary targets stay allowed: a
-/// non-recursive single-target delete is below this crate's destructive bar
-/// (same rule `analyze_rm` applies), so only the protected-target case is a
-/// verdict.
-///
-/// Backlog 96faed52: also the entry for the creation verbs `touch` / `mkdir`,
-/// whose operands are judged through symlinks like a `cp` destination
-/// ([`write_targets::analyze_create`]).
-pub(super) fn analyze_unlink_rmdir(cmd: &str, rest: &[&str], ctx: &Ctx<'_>) -> Decision {
-    if matches!(cmd, "touch" | "mkdir") {
-        return write_targets::analyze_create(cmd, rest, ctx);
-    }
-    for op in positional_operands(rest, &[]) {
-        if let Some(deny) = protected_disarm_deny(ctx, cmd, op) {
-            return deny;
-        }
-        if let Some(deny) = protected_tree_deny(ctx, cmd, op) {
-            return deny;
-        }
-        if let Some(deny) = protected_glob_deny(&format!("{cmd} operand"), op) {
-            return deny;
-        }
-        if let Some(deny) = home_asset_deny(ctx, cmd, op) {
-            return deny;
-        }
-    }
-    Decision::Allow
-}
+// The per-verb decisions (`cp` / `mv` / `install` / `ln`, `unlink` / `rmdir` / `touch` /
+// `mkdir`, `truncate`, `chmod`, `chown` / `chgrp`, `dd`) are made by the declarative rules
+// (`rules/fileops.toml`); `decide` extracts their facts from the classifiers below
+// (fileops-migrate, 2026-12-01).
+pub(super) mod decide;
 
 /// Deny for a single-entry delete (`rm` without `-r`, `unlink`, `rmdir`) whose
 /// operand is an irreplaceable `$HOME`-level asset — a credential store entry
@@ -822,7 +794,7 @@ fn legacy_copy_args<'a>(rest: &[&'a str]) -> CopyArgs<'a> {
 ///
 /// [`parse_copy_args`] when it splits the argv with certainty, else the
 /// cluster-aware [`legacy_copy_args`] heuristic. The heuristic split is NOT a
-/// verdict: [`analyze_copy_move`] keeps its own Ask for an unsplittable line.
+/// verdict: the fileops decision keeps its own Ask for an unsplittable line.
 pub(super) struct CopySplit<'a> {
     /// Positional operands, in order (the input words themselves).
     pub(super) operands: Vec<&'a str>,
@@ -899,100 +871,10 @@ pub(super) fn copy_split<'a>(cmd: &str, rest: &[&'a str]) -> CopySplit<'a> {
 /// absolute-only check ran here). "Really writes" depends on the verb at a
 /// destination that is already a symlink: `cp` writes through it, `mv` /
 /// `install` / `ln` replace it ([`dest_system_block`]).
-pub(super) fn analyze_copy_move(cmd: &str, rest: &[&str], ctx: &Ctx<'_>) -> Decision {
-    let args = match parse_copy_args(cmd, rest) {
-        Ok(a) => a,
-        // The split is unknown, so no verdict below may be trusted to have
-        // judged the real destination. A Deny the legacy heuristic still finds
-        // stands (never weaker than before); anything else is Ask.
-        Err(why) => {
-            let legacy = copy_move_verdict(cmd, rest, ctx, &legacy_copy_args(rest));
-            if legacy.is_deny() {
-                return legacy;
-            }
-            return Decision::ask(format!(
-                "blastguard cannot determine the operands of this `{cmd}` ({why}), so it cannot \
-tell which path it writes (or, for mv, removes) and refuses to guess"
-            ));
-        }
-    };
-    let verdict = copy_move_verdict(cmd, rest, ctx, &args);
-    // Backlog ef7c9fbe: a recursive `cp` creates a whole tree; outside the
-    // managed places an otherwise-Allowed one is raised to Ask (see
-    // `scratch_place`). A Deny/Ask from the rules above always stands.
-    if cmd == "cp" && is_recursive_copy(rest) {
-        return super::scratch_place::cp_recursive_verdict(
-            ctx,
-            verdict,
-            args.target_dir,
-            &args.operands,
-        );
-    }
-    verdict
-}
-
-/// Backlog 21b3faad: the verdict for a `cp` / `mv` / `install` whose DESTINATION
-/// is spelled through an expansion (`L=/etc/hosts; cp x $L`). `analyze_copy_move`
-/// judges the destination token as typed, so `$L` matched no system or protected
-/// path and the line was Allow while the literal spelling is Deny.
 ///
-/// `resolve` is the line's own resolution, then the AST evaluator's (see
-/// `rm::known_path_harm`). A
-/// resolved destination is substituted back into the argv and judged by
-/// [`analyze_copy_move`] itself, so the literal and the variable spelling cannot
-/// disagree. A destination that cannot be resolved is an Ask, never an Allow
-/// (CLAUDE.md section 3). A destination with no expansion is not this
-/// function's: it returns `Allow` and leaves the literal verdict to
-/// [`analyze_copy_move`].
-pub(super) fn analyze_copy_move_expanded(
-    cmd: &str,
-    rest: &[&str],
-    ctx: &Ctx<'_>,
-    resolve: &dyn Fn(&str) -> Option<Vec<String>>,
-) -> Decision {
-    if !matches!(cmd, "cp" | "mv" | "install") {
-        return Decision::Allow;
-    }
-    // A split failure is `analyze_copy_move`'s Ask/Deny.
-    let Ok(args) = parse_copy_args(cmd, rest) else {
-        return Decision::Allow;
-    };
-    let dest = match args.target_dir.clone() {
-        Some(d) => d,
-        None if args.operands.len() >= 2 => match args.operands.last() {
-            Some(l) => (*l).to_string(),
-            None => return Decision::Allow,
-        },
-        None => return Decision::Allow,
-    };
-    if !has_unresolvable_expansion(&dest) {
-        return Decision::Allow;
-    }
-    let paths = match resolve(&dest) {
-        Some(p) if !p.is_empty() => p,
-        _ => {
-            return Decision::ask(format!(
-                "the destination `{dest}` of this `{cmd}` is spelled through an expansion \
-blastguard cannot resolve, so it cannot tell which path is written and refuses to guess"
-            ))
-        }
-    };
-    let mut worst = Decision::Allow;
-    for path in paths {
-        let swapped: Vec<String> = rest.iter().map(|t| t.replace(&dest, &path)).collect();
-        let swapped: Vec<&str> = swapped.iter().map(String::as_str).collect();
-        let verdict = analyze_copy_move(cmd, &swapped, ctx);
-        if verdict.is_deny() {
-            return verdict;
-        }
-        if matches!(worst, Decision::Allow) {
-            worst = verdict;
-        }
-    }
-    worst
-}
-
-/// The protected-path / system-directory verdict of [`analyze_copy_move`],
+/// The decision itself is `decide::fileops_decision`'s (the rules in
+/// `rules/fileops.toml`). This function is the destination / source path
+/// classification it reads: the protected-path / system-directory verdict
 /// before the scratch-place rule, on an already-split argv.
 fn copy_move_verdict(cmd: &str, rest: &[&str], ctx: &Ctx<'_>, args: &CopyArgs<'_>) -> Decision {
     let action = format!("{cmd} destination");

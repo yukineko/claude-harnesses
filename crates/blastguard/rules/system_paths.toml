@@ -1,0 +1,61 @@
+# 宣言ルール (docs/specs/blastguard-declarative-rules.md §4)。
+# 評価順は deny -> ask -> allow。allow 側に *_regex は書けない (§9)。
+# system_paths 判定の唯一の正典 (旧 detect/system_paths.rs の system_mutation の判定部は
+# syspaths-migrate で削除済み)。
+#
+# 対象: unlink / rmdir / mv / sed -i / perl -i / sort -o / chmod / chown / chgrp / rsync (削除系)。
+#
+# facts (src/facts/system_paths.rs。抽出は detect/system_paths.rs の呼び出し点):
+#   syspaths.classes  全オペランドを従来の優先順で見た最終結果の語 (ちょうど 1 つ):
+#                     system / home / unresolved / elsewhere / no_target
+#   {syspaths.detail} 決めた対象についての理由文 (コマンド・パス名・SYSTEM_HARM_MARK を含みうる)
+#
+# system harm (理由に SYSTEM_HARM_MARK): system / home。どの要求でも Deny のまま。
+# 判定不能 (unresolved) は Ask。Allow は「この family は追加の拒否・確認をしない」の意味で、
+# 以降のコマンド別規則はそのまま走る。
+
+# --- deny ---
+
+[[rule]]
+id       = "syspaths-system"
+decision = "deny"
+reason   = "{syspaths.detail}"
+[rule.match]
+tool = "system_paths"
+"syspaths.classes" = ["system"]
+
+[[rule]]
+id       = "syspaths-home"
+decision = "deny"
+reason   = "{syspaths.detail}"
+[rule.match]
+tool = "system_paths"
+"syspaths.classes" = ["home"]
+
+# --- ask ---
+
+[[rule]]
+id       = "syspaths-unresolved-ask"
+decision = "ask"
+reason   = "{syspaths.detail}"
+[rule.match]
+tool = "system_paths"
+"syspaths.classes" = ["unresolved"]
+
+# --- allow ---
+
+[[rule]]
+id       = "syspaths-elsewhere"
+decision = "allow"
+reason   = "no file the command modifies lies inside a system directory"
+[rule.match]
+tool = "system_paths"
+"syspaths.classes" = ["elsewhere"]
+
+[[rule]]
+id       = "syspaths-no-target"
+decision = "allow"
+reason   = "this invocation modifies no named file"
+[rule.match]
+tool = "system_paths"
+"syspaths.classes" = ["no_target"]

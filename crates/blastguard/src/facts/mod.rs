@@ -15,4 +15,5 @@ pub mod relink;
 pub mod rm;
 pub mod script_file;
 pub mod segment;
+pub mod system_paths;
 pub mod tee;

@@ -10,6 +10,7 @@ pub mod gh;
 pub mod git;
 pub mod kill;
 pub mod readonly;
+pub mod relink;
 pub mod rm;
 pub mod segment;
 pub mod tee;

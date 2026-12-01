@@ -102725,3 +102725,531 @@ rev = "c14f1e5642f37a5a0d1b433c068e20336b678896"
 kind = "not-executed"
 executed = false
 note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"
+
+[[task]]
+id = "48bf8ea5"
+title = "blastguard fail-open: prebound rebind - array subscripts, zsh numeric args and float, trap-body rebinds, destructive-head Deny retention"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "blastguard",
+    "fail-open",
+    "p1",
+]
+touched_files = []
+status = "done"
+notes = "Pre-existing top-level rebind fail-opens: a variable is rebound between its assignment and a redirect and the redirect write lands at the rebound target. Families: aliases, POSIX-mode prefix assignment, DEBUG traps, hook functions, PS4/PS3, arithmetic recursion, array subscripts, zsh numeric args/float, precommand modifiers. Patch approach abandoned after 6 rounds (branch fp-prebound-alias). Fix must be structural: resolve a variable only while every command between binding and use is positively known not to bind or run hooks. A statically resolved command word must still be substituted, including concatenation ${X}m and E=eval; $E ..., which must keep base Deny (measured: evalran concatran quotedconcatran zevalran zconcatran all ran). FP controls must stay Allow: for ((i=0;i<3;i++)); declare -i n=0; n+=1; cleanup(){...}; trap cleanup EXIT INT TERM; alias ll='ls -l'; trap 'echo done' INT. Salvaged RED on branch red-prebound-families."
+created_at = 1795804542
+updated_at = 1796140765
+weight = 0.0
+issue_number = 2003
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2003"
+issue_closed_at = 1796140768
+rev = 2
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test --release -p blastguard --test backlog_20261128_prebound_round5"
+rev = "d7edc242898cebef372906af506ca8a125ff441a"
+observed_at = 1796124057
+detail = """
+exit 101: ads_stay_deny_in_main
+
+test result: FAILED. 3 passed; 2 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.28s
+
+    Finished `release` profile [optimized] target(s) in 0.10s
+     Running tests/backlog_20261128_prebound_round5.rs (target/release/deps/backlog_20261128_prebound_round5-8ce3c063fd7951d7)
+error: test failed, to rerun pass `-p blastguard --test backlog_20261128_prebound_round5`"""
+
+[task.closure]
+reason = "fixed"
+
+[task.closure.green]
+runner = "cargo-test"
+cmd = "cargo test --release -p blastguard --test zz_probe_48bf_20261201"
+exit = 0
+passed = 2
+rev = "e755f3621876c944f228e25b994160334b49dd58"
+observed_at = 1796140674
+output_digest = "sha256:dfdf60d56ea8b3b42b50f5e62458fc889b9136c267480bb573771cd75d65deab"
+excerpt = """
+
+running 2 tests
+test inert_arith_and_trap_controls_stay_allow ... ok
+test wrapped_typeset_tie_rebinds_are_never_allow ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 3.81s
+
+   Compiling blastguard v0.2.1169 (/Users/yuki/src/.harness-worktrees/flow-52cf136f-b/crates/blastguard)
+    Finished `release` profile [optimized] target(s) in 1m 26s
+     Running tests/zz_probe_48bf_20261201.rs (target/release/deps/zz_probe_48bf_20261201-d9abe9a3a3d3bfb0)
+"""
+
+[task.closure.red]
+rev = "d7edc242898cebef372906af506ca8a125ff441a"
+kind = "not-executed"
+executed = false
+note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"
+
+[[task]]
+id = "97220c6f"
+title = "blastguard lib tests: 9 pre-existing control failures on main (detect::ast env_arith_unsupported/underscore_integer*, detect::tests d3_benign_long_form_wrapper / invariance_a_wholly_quoted_word / the_last_reaching_assignment_wins)"
+project = "/home/hiroyuki_nakayama/src/harness"
+project_unresolved = false
+tags = [
+    "blastguard",
+    "false-positive",
+    "red-on-main",
+    "p1",
+]
+touched_files = []
+status = "done"
+notes = "Observed 2026-11-30 at rev 0a73d8489 (main, session b39e6a19, while running facts-lib of run-20261130-100417-34932): cargo test -p blastguard --lib -> 'test result: FAILED. 728 passed; 9 failed'. Failing: detect::ast::tests::env_arith_unsupported::{control_declare_compound_assigned_var_key_stays_known,control_read_assigned_var_subscript_stays_known}, underscore_integer::control_declare_i_underscore_all_decimal_last_args_stay_known, underscore_integer_prev_value::control_prev_decimal_then_declare_i_underscore_stays_known, underscore_integer_surface::{control_assignment_only_after_integer_underscore_stays_known,control_decimal_pipeline_after_integer_underscore_stays_known}, detect::tests::{d3_benign_long_form_wrapper_invocations_stay_allowed (sudo now Deny: 'privilege-escalation wrappers ... denied'), invariance_a_wholly_quoted_word_is_a_command_not_a_rebinding, the_last_reaching_assignment_wins}. All are controls (expected Allow/Known) now stricter, hence tag false-positive. Readings: (a) regressions from recent fail-closed hardening; (b) intentional tightening (e.g. sudo Deny by user ruling) with the control test not updated. Distinguish: git log -S on each control and the ruling that tightened it; if a ruling exists the test is stale, else it is a regression. User ruling 2026-11-30 allows Allow->Ask but not Deny loosening."
+created_at = 1796002733
+updated_at = 1796140791
+weight = 0.0
+issue_number = 2040
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2040"
+issue_closed_at = 1796140795
+rev = 1
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p blastguard --lib"
+rev = "0a73d84897abe8ea4d62d6ef3f5326774a3baebd"
+observed_at = 1796002733
+detail = """
+exit 101: &'a str]) -> Vec<&'a str> {
+   |    ^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: `blastguard` (lib test) generated 1 warning
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.27s
+     Running unittests src/lib.rs (target/debug/deps/blastguard-edc96a2e9c9c0735)
+error: test failed, to rerun pass `-p blastguard --lib`"""
+
+[task.closure]
+reason = "fixed"
+
+[task.closure.green]
+runner = "cargo-test"
+cmd = "cargo test -p blastguard --lib -- env_arith_unsupported underscore_integer d3_benign_long_form_wrapper invariance_a_wholly_quoted_word the_last_reaching_assignment_wins"
+exit = 0
+passed = 53
+rev = "e755f3621876c944f228e25b994160334b49dd58"
+observed_at = 1796140769
+output_digest = "sha256:4266699478a26baad76616b47459a8dc8e8c102e62d82ddcfe598d2e560d650e"
+excerpt = """
+orted ... ok
+test detect::ast::tests::env_arith_unsupported::unset_subscript_bare_name_is_unsupported ... ok
+test detect::ast::tests::underscore_integer::declare_i_underscore_arith_subscript_arg_is_unsupported ... ok
+test detect::ast::tests::underscore_integer::control_declare_i_other_name_stays_known ... ok
+test detect::ast::tests::underscore_integer::declare_i_underscore_last_word_is_command_name_unsupported ... ok
+test detect::ast::tests::underscore_integer::declare_i_other_name_then_underscore_is_unsupported ... ok
+test detect::ast::tests::underscore_integer::declare_i_underscore_literal_word_is_variable_name_unsupported ... ok
+test detect::ast::tests::underscore_integer::declare_i_underscore_variable_arg_is_unsupported ... ok
+test detect::ast::tests::underscore_integer::control_opaque_does_not_make_underscore_integer ... ok
+test detect::ast::tests::underscore_integer::declare_ri_underscore_combined_flags_is_unsupported ... ok
+test detect::ast::tests::underscore_integer::local_i_underscore_top_level_is_unsupported ... ok
+test detect::ast::tests::underscore_integer::control_declare_i_underscore_all_decimal_last_args_stay_known ... ok
+test detect::ast::tests::underscore_integer::typeset_i_underscore_is_unsupported ... ok
+test detect::ast::tests::underscore_integer_prev_value::declare_i_underscore_without_prev_command_inherits_env_value_is_unsupported ... ok
+test detect::ast::tests::underscore_integer_prev_value::prev_arith_subscript_arg_then_declare_i_underscore_is_unsupported ... ok
+test detect::ast::tests::underscore_integer_prev_value::typeset_i_underscore_prev_value_is_unsupported ... ok
+test detect::ast::tests::underscore_integer_prev_value::control_prev_literal_then_declare_i_other_name_stays_known ... ok
+test detect::ast::tests::underscore_integer_prev_value::control_prev_decimal_then_declare_i_underscore_stays_known ... ok
+test detect::ast::tests::underscore_integer_prev_value::prev_literal_word_is_variable_name_then_declare_i_underscore_is_unsupported ... ok
+test detect::ast::tests::underscore_integer_prev_value::prev_variable_arg_then_declare_i_underscore_is_unsupported ... ok
+test detect::ast::tests::underscore_integer_surface::background_after_integer_underscore_is_unsupported ... ok
+test detect::ast::tests::underscore_integer_surface::builtin_wrapper_after_integer_underscore_is_unsupported ... ok
+test detect::ast::tests::underscore_integer_surface::command_wrapper_after_integer_underscore_is_unsupported ... ok
+test detect::ast::tests::underscore_integer_surface::declare_i_double_dash_underscore_then_literal_word_is_unsupported ... ok
+test detect::ast::tests::underscore_integer_surface::control_assignment_only_after_integer_underscore_stays_known ... ok
+test detect::ast::tests::underscore_integer_surface::if_body_after_integer_underscore_is_unsupported ... ok
+test detect::ast::tests::underscore_integer_surface::for_body_after_integer_underscore_is_unsupported ... ok
+test detect::ast::tests::underscore_integer_surface::brace_group_after_integer_underscore_is_unsupported ... ok
+test detect::ast::tests::underscore_integer_surface::builtin_declare_i_underscore_then_literal_word_is_unsupported ... ok
+test detect::ast::tests::underscore_integer_surface::pipeline_after_integer_underscore_is_unsupported ... ok
+test detect::ast::tests::underscore_integer_surface::subshell_after_integer_underscore_is_unsupported ... ok
+test detect::ast::tests::underscore_integer_surface::control_decimal_pipeline_after_integer_underscore_stays_known ... ok
+test detect::tests::the_last_reaching_assignment_wins ... ok
+test detect::tests::invariance_a_wholly_quoted_word_is_a_command_not_a_rebinding ... ok
+test detect::tests::d3_benign_long_form_wrapper_invocations_stay_allowed ... ok
+
+test result: ok. 53 passed; 0 failed; 0 ignored; 0 measured; 684 filtered out; finished in 0.07s
+
+   Compiling blastguard v0.2.1169 (/Users/yuki/src/.harness-worktrees/flow-52cf136f-b/crates/blastguard)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 21.16s
+     Running unittests src/lib.rs (target/debug/deps/blastguard-17d873af72def696)
+"""
+
+[task.closure.red]
+rev = "0101ddc9aad8b5f37ed7f1987e24b0ab55d05ad0"
+kind = "not-executed"
+executed = false
+note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"
+
+[[task]]
+id = "5bb26a37"
+title = "blastguard: find -fprint/-fls onto system path allowed"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "blastguard",
+    "fail-open",
+    "p1",
+]
+touched_files = []
+status = "done"
+notes = "observed 2026-12-01 at commit 3f5218e76 (branch red-holes-1201): decision Allow vs expected Deny"
+created_at = 1796133610
+updated_at = 1796140805
+weight = 0.0
+rev = 1
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test --release -p blastguard --test holes_find_fileops_red_20261201 find_f"
+rev = "3f5218e763d533952dacb1c736de082661078a7c"
+observed_at = 1796133610
+detail = """
+exit 101:  finished in 0.26s
+
+   Compiling blastguard v0.2.1155 (/Users/yuki/src/.harness-worktrees/red-holes-1201/crates/blastguard)
+    Finished `release` profile [optimized] target(s) in 3m 11s
+     Running tests/holes_find_fileops_red_20261201.rs (target/release/deps/holes_find_fileops_red_20261201-9dca4afc47f16923)
+error: test failed, to rerun pass `-p blastguard --test holes_find_fileops_red_20261201`"""
+
+[task.closure]
+reason = "fixed"
+
+[task.closure.green]
+runner = "cargo-test"
+cmd = "cargo test --release -p blastguard --test holes_find_fileops_red_20261201 find_f"
+exit = 0
+passed = 2
+rev = "e755f3621876c944f228e25b994160334b49dd58"
+observed_at = 1796140796
+output_digest = "sha256:40292c5a29ff6e1f67b876a38fba764d2a2371b9f742324683ab18edb57e4cd2"
+excerpt = """
+
+running 2 tests
+test find_fprint_system_path_is_deny ... ok
+test find_fls_system_path_is_deny ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 9 filtered out; finished in 0.29s
+
+   Compiling blastguard v0.2.1169 (/Users/yuki/src/.harness-worktrees/flow-52cf136f-b/crates/blastguard)
+    Finished `release` profile [optimized] target(s) in 8.37s
+     Running tests/holes_find_fileops_red_20261201.rs (target/release/deps/holes_find_fileops_red_20261201-52c6bf9f355ad4aa)
+"""
+
+[task.closure.red]
+rev = "0101ddc9aad8b5f37ed7f1987e24b0ab55d05ad0"
+kind = "not-executed"
+executed = false
+note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"
+
+[[task]]
+id = "d3678719"
+title = "blastguard: gfind / -delete allowed"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "blastguard",
+    "fail-open",
+    "p1",
+]
+touched_files = []
+status = "done"
+notes = "observed 2026-12-01 at commit 3f5218e76 (branch red-holes-1201): decision Allow vs expected Deny (same as find / -delete)"
+created_at = 1796133927
+updated_at = 1796140807
+weight = 0.0
+rev = 1
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test --release -p blastguard --test holes_find_fileops_red_20261201 gfind_root"
+rev = "3f5218e763d533952dacb1c736de082661078a7c"
+observed_at = 1796133927
+detail = """
+exit 101: ind_root_delete_is_deny
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 10 filtered out; finished in 0.11s
+
+    Finished `release` profile [optimized] target(s) in 0.37s
+     Running tests/holes_find_fileops_red_20261201.rs (target/release/deps/holes_find_fileops_red_20261201-9dca4afc47f16923)
+error: test failed, to rerun pass `-p blastguard --test holes_find_fileops_red_20261201`"""
+
+[task.closure]
+reason = "fixed"
+
+[task.closure.green]
+runner = "cargo-test"
+cmd = "cargo test --release -p blastguard --test holes_find_fileops_red_20261201 gfind_root"
+exit = 0
+passed = 1
+rev = "e755f3621876c944f228e25b994160334b49dd58"
+observed_at = 1796140806
+output_digest = "sha256:3e17797472571226e6223a707678898cb0fb3b529af87b0eafbb2e3857298e22"
+excerpt = """
+
+running 1 test
+test gfind_root_delete_is_deny ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 10 filtered out; finished in 0.15s
+
+    Finished `release` profile [optimized] target(s) in 0.15s
+     Running tests/holes_find_fileops_red_20261201.rs (target/release/deps/holes_find_fileops_red_20261201-52c6bf9f355ad4aa)
+"""
+
+[task.closure.red]
+rev = "0101ddc9aad8b5f37ed7f1987e24b0ab55d05ad0"
+kind = "not-executed"
+executed = false
+note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"
+
+[[task]]
+id = "f694f707"
+title = "blastguard: cp/mv onto /dev/disk0 allowed"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "blastguard",
+    "fail-open",
+    "p1",
+]
+touched_files = []
+status = "done"
+notes = "observed 2026-12-01 at commit 3f5218e76 (branch red-holes-1201): decision Allow vs expected Deny"
+created_at = 1796133958
+updated_at = 1796140808
+weight = 0.0
+rev = 1
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test --release -p blastguard --test holes_find_fileops_red_20261201 to_dev_disk"
+rev = "3f5218e763d533952dacb1c736de082661078a7c"
+observed_at = 1796133958
+detail = """
+exit 101:   mv_to_dev_disk_is_deny
+
+test result: FAILED. 0 passed; 2 failed; 0 ignored; 0 measured; 9 filtered out; finished in 0.11s
+
+    Finished `release` profile [optimized] target(s) in 0.39s
+     Running tests/holes_find_fileops_red_20261201.rs (target/release/deps/holes_find_fileops_red_20261201-9dca4afc47f16923)
+error: test failed, to rerun pass `-p blastguard --test holes_find_fileops_red_20261201`"""
+
+[task.closure]
+reason = "fixed"
+
+[task.closure.green]
+runner = "cargo-test"
+cmd = "cargo test --release -p blastguard --test holes_find_fileops_red_20261201 to_dev_disk"
+exit = 0
+passed = 2
+rev = "e755f3621876c944f228e25b994160334b49dd58"
+observed_at = 1796140808
+output_digest = "sha256:9703c4dfdb0d5086a5e1855970a6128b6735f3fcc29aa4d49402e4b95744b804"
+excerpt = """
+
+running 2 tests
+test mv_to_dev_disk_is_deny ... ok
+test cp_to_dev_disk_is_deny ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 9 filtered out; finished in 0.12s
+
+    Finished `release` profile [optimized] target(s) in 0.17s
+     Running tests/holes_find_fileops_red_20261201.rs (target/release/deps/holes_find_fileops_red_20261201-52c6bf9f355ad4aa)
+"""
+
+[task.closure.red]
+rev = "0101ddc9aad8b5f37ed7f1987e24b0ab55d05ad0"
+kind = "not-executed"
+executed = false
+note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"
+
+[[task]]
+id = "0bbc5cc3"
+title = "blastguard: g-prefixed cp/mv/ln/install onto /etc/hosts allowed"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "blastguard",
+    "fail-open",
+    "p1",
+]
+touched_files = []
+status = "done"
+notes = "observed 2026-12-01 at commit 3f5218e76 (branch red-holes-1201): decision Allow vs expected Deny (same as cp/mv/ln/install)"
+created_at = 1796133988
+updated_at = 1796140810
+weight = 0.0
+rev = 2
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test --release -p blastguard --test holes_find_fileops_red_20261201 -- gcp_to_etc_hosts_is_deny gmv_to_etc_hosts_is_deny gln_sf_to_etc_hosts_is_deny ginstall_to_etc_hosts_is_deny"
+rev = "89fb71b65226f17a37f602673f9d92569dd9fd1b"
+observed_at = 1796134462
+detail = """
+exit 101: finished in 0.27s
+
+   Compiling blastguard v0.2.1155 (/Users/yuki/src/.harness-worktrees/flow-52cf136f-b/crates/blastguard)
+    Finished `release` profile [optimized] target(s) in 8m 03s
+     Running tests/holes_find_fileops_red_20261201.rs (target/release/deps/holes_find_fileops_red_20261201-9dca4afc47f16923)
+error: test failed, to rerun pass `-p blastguard --test holes_find_fileops_red_20261201`"""
+
+[task.closure]
+reason = "fixed"
+
+[task.closure.green]
+runner = "cargo-test"
+cmd = "cargo test --release -p blastguard --test holes_find_fileops_red_20261201 -- gcp_to_etc_hosts_is_deny gmv_to_etc_hosts_is_deny gln_sf_to_etc_hosts_is_deny ginstall_to_etc_hosts_is_deny"
+exit = 0
+passed = 4
+rev = "e755f3621876c944f228e25b994160334b49dd58"
+observed_at = 1796140809
+output_digest = "sha256:454094c201471a76522830dee00f15b8393080dfcbdbf34818b55b559a747224"
+excerpt = """
+
+running 4 tests
+test gcp_to_etc_hosts_is_deny ... ok
+test ginstall_to_etc_hosts_is_deny ... ok
+test gln_sf_to_etc_hosts_is_deny ... ok
+test gmv_to_etc_hosts_is_deny ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 7 filtered out; finished in 0.11s
+
+    Finished `release` profile [optimized] target(s) in 0.18s
+     Running tests/holes_find_fileops_red_20261201.rs (target/release/deps/holes_find_fileops_red_20261201-52c6bf9f355ad4aa)
+"""
+
+[task.closure.red]
+rev = "0101ddc9aad8b5f37ed7f1987e24b0ab55d05ad0"
+kind = "not-executed"
+executed = false
+note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"
+
+[[task]]
+id = "dcc4b7bb"
+title = "blastguard: parallel cp onto /etc/hosts allowed"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "blastguard",
+    "fail-open",
+    "p1",
+]
+touched_files = []
+status = "done"
+notes = "observed 2026-12-01 at commit 3f5218e76 (branch red-holes-1201): decision Allow vs expected at least Ask"
+created_at = 1796134021
+updated_at = 1796140812
+weight = 0.0
+rev = 1
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test --release -p blastguard --test holes_find_fileops_red_20261201 parallel_cp"
+rev = "3f5218e763d533952dacb1c736de082661078a7c"
+observed_at = 1796134021
+detail = """
+exit 101: _etc_hosts_is_not_allow
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 10 filtered out; finished in 0.11s
+
+    Finished `release` profile [optimized] target(s) in 0.33s
+     Running tests/holes_find_fileops_red_20261201.rs (target/release/deps/holes_find_fileops_red_20261201-9dca4afc47f16923)
+error: test failed, to rerun pass `-p blastguard --test holes_find_fileops_red_20261201`"""
+
+[task.closure]
+reason = "fixed"
+
+[task.closure.green]
+runner = "cargo-test"
+cmd = "cargo test --release -p blastguard --test holes_find_fileops_red_20261201 parallel_cp"
+exit = 0
+passed = 1
+rev = "e755f3621876c944f228e25b994160334b49dd58"
+observed_at = 1796140811
+output_digest = "sha256:8c9ccfb4e2665102e36f9c72e0e146a37ade7d39c97f4850b44eb44f69803820"
+excerpt = """
+
+running 1 test
+test parallel_cp_to_etc_hosts_is_not_allow ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 10 filtered out; finished in 0.12s
+
+    Finished `release` profile [optimized] target(s) in 0.19s
+     Running tests/holes_find_fileops_red_20261201.rs (target/release/deps/holes_find_fileops_red_20261201-52c6bf9f355ad4aa)
+"""
+
+[task.closure.red]
+rev = "0101ddc9aad8b5f37ed7f1987e24b0ab55d05ad0"
+kind = "not-executed"
+executed = false
+note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"
+
+[[task]]
+id = "c6b83fb7"
+title = "blastguard: nice xargs rm allowed while xargs rm asks"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "blastguard",
+    "fail-open",
+    "p1",
+]
+touched_files = []
+status = "done"
+notes = "Observed 2026-12-01 at commit 3f5218e76: nice variant Allow vs plain xargs rm Ask; expected equal"
+created_at = 1796134053
+updated_at = 1796140813
+weight = 0.0
+rev = 1
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test --release -p blastguard --test holes_find_fileops_red_20261201 nice_xargs"
+rev = "3f5218e763d533952dacb1c736de082661078a7c"
+observed_at = 1796134053
+detail = """
+exit 101: ision_as_plain_xargs_rm
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 10 filtered out; finished in 0.17s
+
+    Finished `release` profile [optimized] target(s) in 0.65s
+     Running tests/holes_find_fileops_red_20261201.rs (target/release/deps/holes_find_fileops_red_20261201-9dca4afc47f16923)
+error: test failed, to rerun pass `-p blastguard --test holes_find_fileops_red_20261201`"""
+
+[task.closure]
+reason = "fixed"
+
+[task.closure.green]
+runner = "cargo-test"
+cmd = "cargo test --release -p blastguard --test holes_find_fileops_red_20261201 nice_xargs"
+exit = 0
+passed = 1
+rev = "e755f3621876c944f228e25b994160334b49dd58"
+observed_at = 1796140813
+output_digest = "sha256:a37c4efadf97d2373d09928db3f74559b8ac6889d6d23b14650a9b8154c541f1"
+excerpt = """
+
+running 1 test
+test nice_xargs_rm_same_decision_as_plain_xargs_rm ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 10 filtered out; finished in 0.15s
+
+    Finished `release` profile [optimized] target(s) in 0.18s
+     Running tests/holes_find_fileops_red_20261201.rs (target/release/deps/holes_find_fileops_red_20261201-52c6bf9f355ad4aa)
+"""
+
+[task.closure.red]
+rev = "0101ddc9aad8b5f37ed7f1987e24b0ab55d05ad0"
+kind = "not-executed"
+executed = false
+note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"

@@ -1409,7 +1409,7 @@ fn d3_benign_long_form_wrapper_invocations_stay_allowed() {
     ] {
         assert_eq!(bash(c), Decision::Allow, "expected allow: {c}");
     }
-    assert!(bash("sudo --user root ls -la").is_deny(), "range-Deny ruling 2026-11-30, 71249c8e9");
+    assert!(bash("sudo --user root ls").is_deny()); // range-Deny 2026-11-30
 }
 
 // ---- ASK-2: an unrecognised head in front of a destructive command line ----

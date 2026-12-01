@@ -20,8 +20,8 @@
 
 use super::ast::{Value, Word};
 use super::vars::{
-    defines_shell_function, is_shell_identifier, quote_aware_words,
-    segment_arithmetic_may_assign, shell_modes, unquote_literal_value, word_binds_name,
+    defines_shell_function, is_shell_identifier, quote_aware_words, segment_arithmetic_may_assign,
+    shell_modes, unquote_literal_value, word_binds_name,
 };
 use super::{is_assignment, normalized_command};
 
@@ -809,20 +809,22 @@ fn set_args_inert(args: &[String]) -> bool {
 /// such a line is not believed (backlog 48bf8ea5, f3301770): the tie outlives
 /// the statement, so the per-statement order rule cannot see it.
 pub(super) fn line_has_unknown_declaration(cmd: &str) -> bool {
-    super::split_segments_with_separators(cmd).iter().any(|seg| {
-        let words = strip_redirections(quote_aware_words(&seg.text));
-        let Some(i) = words.iter().position(|w| {
-            let t = w.trim_start_matches(['(', '{']);
-            !t.is_empty() && !STRUCTURE_WORDS.contains(&t) && !is_plain_assignment_word(t)
-        }) else {
-            return false;
-        };
-        let head = normalized_command(words[i].trim_start_matches(['(', '{']));
-        matches!(
-            head.as_str(),
-            "declare" | "typeset" | "local" | "export" | "readonly" | "integer" | "float"
-        ) && !declaration_args_inert(&head, &words[i + 1..])
-    })
+    super::split_segments_with_separators(cmd)
+        .iter()
+        .any(|seg| {
+            let words = strip_redirections(quote_aware_words(&seg.text));
+            let Some(i) = words.iter().position(|w| {
+                let t = w.trim_start_matches(['(', '{']);
+                !t.is_empty() && !STRUCTURE_WORDS.contains(&t) && !is_plain_assignment_word(t)
+            }) else {
+                return false;
+            };
+            let head = normalized_command(words[i].trim_start_matches(['(', '{']));
+            matches!(
+                head.as_str(),
+                "declare" | "typeset" | "local" | "export" | "readonly" | "integer" | "float"
+            ) && !declaration_args_inert(&head, &words[i + 1..])
+        })
 }
 
 /// A quoted word standing ALONE as the command word, with a `/`, is the

@@ -97,6 +97,15 @@ fn rm_operands(rest: &[&str]) -> Vec<String> {
     out
 }
 
+/// True when a `find ... -delete` names the system or the home directory itself
+/// among its search roots (the fact `find.system_harm`; same reading as the
+/// marking above, so the engine's Deny carries the same mark).
+pub(super) fn find_delete_harms_system(rest: &[&str], ctx: &Ctx<'_>) -> bool {
+    find_roots(rest)
+        .iter()
+        .any(|t| harms_system(ctx, "find", t))
+}
+
 /// `find`'s search roots: the words after its leading global options, up to
 /// the first expression word.
 fn find_roots(rest: &[&str]) -> Vec<String> {

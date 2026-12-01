@@ -36,7 +36,7 @@ pub(super) fn tee_decision(rest: &[&str], ctx: &Ctx<'_>) -> Decision {
         ),
         crate::ruleengine::Outcome::Undetermined(why) => Decision::ask(why),
     };
-    record_tee_outcome(&decision, rule_id.as_deref());
+    record_callsite_outcome(&decision, rule_id.as_deref());
     decision
 }
 
@@ -71,7 +71,10 @@ pub(super) fn drop_unknown_head_tee_outcomes(mark: usize) {
     });
 }
 
-pub(super) fn record_tee_outcome(decision: &Decision, rule_id: Option<&str>) {
+/// Record one call-site engine outcome for shadow composition. `tee`, `rm`
+/// and `find` / `xargs` are decided at their call sites and share this
+/// collector: [`collect_tee_outcome`] returns the most restrictive.
+pub(super) fn record_callsite_outcome(decision: &Decision, rule_id: Option<&str>) {
     TEE_OUTCOMES.with(|c| {
         if let Some(v) = c.borrow_mut().as_mut() {
             v.push((decision.clone(), rule_id.map(str::to_string)));
@@ -81,7 +84,7 @@ pub(super) fn record_tee_outcome(decision: &Decision, rule_id: Option<&str>) {
 
 /// Run `f` and return its result with the most restrictive engine outcome
 /// ([`tee_decision`]) over every `tee` segment `f` analysed (`None` when no
-/// `tee` segment was reached). Ties keep the first. The previous collector
+/// `tee` segment was reached). Ties keep the last recorded (a wrapper such as `find -exec rm` records after its inner command, so the outer call site's rule id wins a tie). The previous collector
 /// state is restored afterwards, so calls nest.
 pub(crate) fn collect_tee_outcome<R>(f: impl FnOnce() -> R) -> (R, Option<TeeOutcome>) {
     struct Restore(Option<Vec<TeeOutcome>>);
@@ -105,7 +108,7 @@ pub(crate) fn collect_tee_outcome<R>(f: impl FnOnce() -> R) -> (R, Option<TeeOut
     };
     let mut best: Option<TeeOutcome> = None;
     for item in got {
-        if best.as_ref().is_none_or(|b| rank(&item.0) > rank(&b.0)) {
+        if best.as_ref().is_none_or(|b| rank(&item.0) >= rank(&b.0)) {
             best = Some(item);
         }
     }

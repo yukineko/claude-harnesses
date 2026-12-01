@@ -358,7 +358,7 @@ pub fn rule_id(reason: &str) -> &'static str {
     }
 
     // CA-blastguard-010: code-interpreter inline-eval denials — both the
-    // find-exec/-ok-wrapped path (analyze_find) and the bare top-level
+    // find-exec/-ok-wrapped path (find_decision) and the bare top-level
     // command path (analyze_segment, CA-blastguard-006) — previously fell
     // through to "unknown", defeating cross-task recurrence detection for
     // this whole denial class. Both wordings share the "code interpreter"

@@ -33,7 +33,7 @@ fn eval_rm_facts(facts: &RmFacts, record: bool) -> Decision {
         crate::ruleengine::Outcome::Undetermined(why) => Decision::ask(why),
     };
     if record {
-        crate::detect::tee::record_tee_outcome(&decision, rule_id.as_deref());
+        crate::detect::tee::record_callsite_outcome(&decision, rule_id.as_deref());
     }
     decision
 }

@@ -159,16 +159,17 @@ analyse — it cannot tell what this would do, so it refuses to guess"
     }
     let verdict = match cmd {
         // BG-3 (second instance): `split_segments` splits on `;`, so the `\;`
-        // terminator of a `find -exec` CUTS THE LINE before `analyze_find` ever
+        // terminator of a `find -exec` CUTS THE LINE before `find_decision` ever
         // sees it. `find . -name x -exec grep rm {} \; -exec rm -rf {} \;`
         // reaches this function as three segments, and the second one has
         // `-exec` as its command word — matching no rule, so the destructive
         // `-exec rm` was ALLOW while the `+`-terminated twin was correctly
         // denied. Recognising a segment whose command word is an exec predicate
-        // and routing it back through `analyze_find` restores the multi-exec
+        // and routing it back through `find_decision` restores the multi-exec
         // scan for the `\;` form without depending on where the split fell.
-        "-exec" | "-execdir" | "-ok" | "-okdir" => analyze_find(&tokens[idx..], seg, depth, ctx),
+        "-exec" | "-execdir" | "-ok" | "-okdir" => find_decision(&tokens[idx..], seg, depth, ctx),
         "rm" => redirect::words::judge_readings(rest, |r| rm::rm_decision(r, ctx)), // 0e79c339
+
         "rsync" => rm::analyze_rsync_delete(rest, ctx),
         // gh-migrate: the judgment lives in `rules/gh.toml`; this call site only
         // feeds facts (extracted here, after wrapper / shell-string unwrapping)
@@ -225,8 +226,8 @@ analyse — it cannot tell what this would do, so it refuses to guess"
         "sort" => analyze_sort(rest, ctx),
         "uniq" => analyze_uniq(rest, ctx),
         "sed" | "gsed" => analyze_sed(rest, ctx),
-        "find" => analyze_find(rest, seg, depth, ctx),
-        "xargs" => analyze_xargs(rest, seg, depth, ctx),
+        "find" => find_decision(rest, seg, depth, ctx),
+        "xargs" => xargs_decision(rest, seg, depth, ctx),
         // Both of these were location-blind: `truncate -s 0 target/log.txt`
         // and `truncate -s 0 /usr/lib/libc.so` were the same verdict. The
         // target list is computed the same way every other rule computes one
@@ -364,7 +365,7 @@ analyse — it cannot tell what this would do, so it refuses to guess"
         // CA-blastguard-006: a bare top-level command-interpreter invocation
         // (`python3 -c "…"`, no `find` wrapper) can run an arbitrary
         // destructive command, just like the same payload wrapped in
-        // `find -exec`/`-ok` (handled in analyze_find). Judge it here too, not
+        // `find -exec`/`-ok` (handled in find_decision). Judge it here too, not
         // only inside the find-exec path — and judge the PROGRAM, not the shape
         // of the invocation. See `analyze_code_interpreter`.
         cmd if is_code_interpreter(cmd) => analyze_code_interpreter(cmd, rest, seg, depth, ctx),

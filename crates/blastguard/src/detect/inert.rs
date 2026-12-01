@@ -21,7 +21,7 @@
 use super::ast::{Value, Word};
 use super::vars::{
     defines_shell_function, is_shell_identifier, quote_aware_words, segment_arithmetic_may_assign,
-    unquote_literal_value, word_binds_name,
+    shell_modes, unquote_literal_value, word_binds_name,
 };
 use super::{is_assignment, normalized_command};
 
@@ -60,6 +60,9 @@ pub(super) struct InertCtx {
     /// Another statement of the line assigns `HOME` (the `. "$HOME/.cargo/env"`
     /// exception needs the hook's own `HOME`).
     home_assigned: bool,
+    /// The names a declaring statement of the line gives the numeric
+    /// attribute; `None` when one of them is not a literal name.
+    int_names: Option<Vec<String>>,
 }
 
 impl InertCtx {
@@ -84,7 +87,35 @@ impl InertCtx {
         }) || words
             .iter()
             .any(|w| matches!(w.as_str(), "read" | "unset" | "eval"));
+        // Names given the attribute, per declaring statement; `None` = a
+        // declared word is not a literal name (`declare -i $v`): any name may
+        // have it.
+        let mut int_names: Option<Vec<String>> = Some(Vec::new());
+        for seg in super::split_segments_with_separators(cmd) {
+            let sw = quote_aware_words(&seg.text);
+            let mut it = sw.iter().map(|w| w.trim_start_matches(['(', '{']));
+            let Some(h) = it.find(|w| !w.is_empty() && !STRUCTURE_WORDS.contains(w)) else {
+                continue;
+            };
+            if !matches!(h, "integer" | "float" | "declare" | "typeset" | "local") {
+                continue;
+            }
+            for w in it {
+                if w.starts_with('-') || w.starts_with('+') {
+                    continue;
+                }
+                let name = w.split('=').next().unwrap_or(w);
+                if is_shell_identifier(name) {
+                    if let Some(v) = int_names.as_mut() {
+                        v.push(name.to_string());
+                    }
+                } else {
+                    int_names = None;
+                }
+            }
+        }
         InertCtx {
+            int_names,
             numeric_attr,
             home_assigned,
             functions: if defines_shell_function(cmd) {
@@ -183,6 +214,26 @@ impl InertCtx {
         if at > 0 && !assignments_ok {
             return false;
         }
+        // Assigning a name that has the integer / float attribute evaluates
+        // the value as arithmetic (`n='P=1'` binds P): with such a name on the
+        // line only a plain decimal value is known to evaluate to itself.
+        if self.numeric_attr
+            && rest[..at].iter().any(|w| {
+                let name = w.split('=').next().unwrap_or(w).trim_end_matches('+');
+                if self
+                    .int_names
+                    .as_ref()
+                    .is_some_and(|names| !names.iter().any(|n| n == name))
+                {
+                    return false;
+                }
+                let v = w.split_once('=').map_or("", |(_, v)| v);
+                let v = v.strip_prefix(['-', '+']).unwrap_or(v);
+                v.is_empty() || !v.chars().all(|c| c.is_ascii_digit())
+            })
+        {
+            return false;
+        }
         let rest = &rest[at..];
         let Some(head_word) = rest.first() else {
             return true;
@@ -210,6 +261,11 @@ impl InertCtx {
         // would then be looked up as a bare name.
         let path_head = head.contains('/').then(|| head.clone());
         let head = normalized_command(&head);
+        // A function of the line shadows every builtin / external of its
+        // name (`echo(){ P=1; }`): a call may run any body.
+        if self.functions.contains(&head) {
+            return false;
+        }
         if matches!(head.as_str(), "trap" | "alias" | "unalias") {
             return self.hooks_inert;
         }
@@ -743,4 +799,225 @@ fn set_args_inert(args: &[String]) -> bool {
         return false;
     }
     true
+}
+
+/// Some statement of the line is a `declare` / `typeset` / `local` / `export`
+/// / `readonly` / `integer` / `float` whose flags or operands are NOT
+/// positively known to leave later assignments alone (`typeset -T Q P` ties
+/// two names so a later `Q=…` rebinds P; `-n` namerefs, `-i` on `export` /
+/// `readonly`, arrays, subscripts, expansions ...). A binding made anywhere on
+/// such a line is not believed (backlog 48bf8ea5, f3301770): the tie outlives
+/// the statement, so the per-statement order rule cannot see it.
+pub(super) fn line_has_unknown_declaration(cmd: &str) -> bool {
+    super::split_segments_with_separators(cmd)
+        .iter()
+        .any(|seg| {
+            // ANY word that spells a declaration builtin counts, wherever it
+            // sits (`builtin typeset`, `command typeset`, `noglob`, `time`,
+            // `!`, `{ typeset …; }`, a function body, a quoted or backslashed
+            // spelling): what stands in front of it is not enumerated, so a
+            // prefix we do not know cannot hide the tie.
+            let words = strip_redirections(quote_aware_words(&seg.text));
+            words.iter().enumerate().any(|(i, w)| {
+                let t = w.trim_start_matches(['(', '{']);
+                let bare = unquote_literal_value(t).unwrap_or_else(|| t.to_string());
+                let head = normalized_command(bare.trim_start_matches('\\'));
+                matches!(
+                    head.as_str(),
+                    "declare" | "typeset" | "local" | "export" | "readonly" | "integer" | "float"
+                ) && !declaration_args_inert(&head, &words[i + 1..])
+            })
+        })
+}
+
+/// A quoted word standing ALONE as the command word, with a `/`, is the
+/// relative program file it spells (`"BIN=/bin/rm"` runs `./BIN=/bin/rm` in a
+/// child process; measured, see the test
+/// `invariance_a_wholly_quoted_word_is_a_command_not_a_rebinding`): it cannot
+/// bind a variable of this shell (backlog 97220c6f).
+pub(super) fn is_quoted_program_path(w: &str) -> bool {
+    w.len() >= 2
+        && matches!(w.as_bytes()[0], b'"' | b'\'')
+        && w.ends_with(&w[..1])
+        && w.contains('/')
+        && !w[1..w.len() - 1].contains(&w[..1])
+        && !w.contains(['$', '`', '\\'])
+}
+
+/// A trap body that binds nothing: parsed, every command has a determined
+/// head that is not in `BINDER_WORDS`, no assignment, no arithmetic
+/// context. Such a body is inert whichever signal runs it.
+pub(super) fn trap_body_binds_nothing(body: &str) -> bool {
+    use super::ast::{analyze, Analysis};
+    if ["((", "[[", "-v", "$[", "${", "`"]
+        .iter()
+        .any(|p| body.contains(p))
+    {
+        return false;
+    }
+    let Analysis::Known(script) = analyze(body) else {
+        return false;
+    };
+    let parsed_ok = script.commands.iter().all(|sc| {
+        sc.assignments.is_empty()
+            && sc.argv.first().is_some_and(|w| {
+                matches!(&w.value, Value::Literal(h) if !super::vars::BINDER_WORDS.contains(&h.as_str()))
+            })
+    });
+    // Structural rule (backlog 48bf8ea5): every statement of the body must
+    // ALSO be positively known inert (head in the inert tables; no assignment,
+    // loop, array subscript or hook-binding builtin) — a `for P in …` body or
+    // a bare `P=…` has no entry in `script.commands` that shows the bind.
+    let ctx = InertCtx::new(body, false);
+    parsed_ok
+        && super::split_segments(body)
+            .iter()
+            .enumerate()
+            .all(|(i, s)| ctx.segment_is_inert(body, i, s, false, &[]))
+}
+
+/// `chars[start..name_end]` is a name written as `NAME=<decimal literal>` in
+/// an arithmetic expression (`for ((i=0;i<3;i++))`): the index just past the
+/// literal. From there on NAME holds that number and the literal evaluates to
+/// nothing but itself. `$X=1` / `{X=1` / `[X=1` spell a name by expansion or
+/// subscript, not X itself, so they never match (backlog 48bf8ea5).
+pub(super) fn decimal_assignment_end(
+    chars: &[char],
+    start: usize,
+    name_end: usize,
+) -> Option<usize> {
+    if start > 0 && matches!(chars[start - 1], '$' | '{' | '[') {
+        return None;
+    }
+    let mut j = name_end;
+    while chars.get(j).is_some_and(|c| c.is_whitespace()) {
+        j += 1;
+    }
+    if chars.get(j) != Some(&'=') || chars.get(j + 1) == Some(&'=') {
+        return None;
+    }
+    let mut k = j + 1;
+    while chars.get(k).is_some_and(|c| c.is_whitespace()) {
+        k += 1;
+    }
+    let digits = k;
+    while chars.get(k).is_some_and(char::is_ascii_digit) {
+        k += 1;
+    }
+    (k > digits
+        && !chars
+            .get(k)
+            .is_some_and(|c| c.is_ascii_alphanumeric() || *c == '_'))
+    .then_some(k)
+}
+
+/// The line's alias / hook flag is set by statement `seg_idx` ALONE: the line
+/// without that statement leaves it unset, and the line has no loop (a later
+/// pass of a loop would run the statement's effect before an earlier one) and
+/// no here-document. Used for a command word that resolves to `eval` /
+/// `source` (`E=eval; $E 'rm -rf /etc'`): what that statement defines runs
+/// AFTER the word is read, and the rewritten `eval …` is judged by the rules
+/// of the spelled-out command (backlog 48bf8ea5).
+pub(super) fn alias_comes_only_from_statement(
+    cmd: &str,
+    seg_idx: usize,
+    segs: &[super::segment::SeparatedSegment],
+) -> bool {
+    if segs.get(seg_idx).is_none()
+        || cmd.contains("<<")
+        || quote_aware_words(cmd)
+            .iter()
+            .any(|w| matches!(w.as_str(), "for" | "while" | "until" | "select" | "repeat"))
+    {
+        return false;
+    }
+    let rest: Vec<&str> = segs
+        .iter()
+        .enumerate()
+        .filter(|(i, _)| *i != seg_idx)
+        .map(|(_, s)| s.text.as_str())
+        .collect();
+    !shell_modes(&rest.join("\n")).alias
+}
+
+/// `name` is a function the line defines exactly once, with a simple brace
+/// body (no nested group), and every statement of that body is positively
+/// known inert: calling it binds no variable and runs no hook. Anything else
+/// (not found, defined twice, nested `{`, no closing `}`) is `false`.
+pub(super) fn called_function_body_is_inert(cmd: &str, name: Option<&str>) -> bool {
+    let Some(name) = name else {
+        return false;
+    };
+    if !is_shell_identifier(name) {
+        return false;
+    }
+    let segs = super::split_segments_with_separators(cmd);
+    let defs: Vec<usize> = segs
+        .iter()
+        .enumerate()
+        .filter(|(_, s)| defined_function_names(&s.text).iter().any(|n| n == name))
+        .map(|(i, _)| i)
+        .collect();
+    let [def] = defs[..] else {
+        return false;
+    };
+    let t = segs[def].text.trim_start();
+    let Some(brace) = t.find('{') else {
+        return false;
+    };
+    let mut body: Vec<&str> = vec![&t[brace + 1..]];
+    let mut closed = false;
+    for s in &segs[def + 1..] {
+        if s.text.trim() == "}" {
+            closed = true;
+            break;
+        }
+        body.push(&s.text);
+    }
+    if !closed || body.iter().any(|b| b.contains(['{', '}'])) {
+        return false;
+    }
+    let ctx = InertCtx::new(cmd, false);
+    body.iter()
+        .all(|b| ctx.segment_is_inert(cmd, def, b, false, &[]))
+}
+
+/// The two names a zsh `typeset -T A B` / `declare -T A B` ties (assigning
+/// either assigns the other). The declaration builtin is looked for at ANY
+/// word position (behind `noglob`, `time`, `!`, `{`, redirections, a function
+/// body ...) and flags are read through quotes (`"-T"`), so a prefix this
+/// crate does not enumerate cannot hide the tie.
+pub(super) fn tie_pair<S: AsRef<str>>(words: &[S]) -> Option<(String, String)> {
+    let words = strip_redirections(words.iter().map(|w| w.as_ref().to_string()).collect());
+    let lit = |w: &String| unquote_literal_value(w).unwrap_or_else(|| w.to_string());
+    for (i, w) in words.iter().enumerate() {
+        let t = w.trim_start_matches(['(', '{']);
+        let bare = unquote_literal_value(t).unwrap_or_else(|| t.to_string());
+        let head = normalized_command(bare.trim_start_matches('\\'));
+        if !matches!(
+            head.as_str(),
+            "typeset" | "declare" | "local" | "export" | "readonly"
+        ) {
+            continue;
+        }
+        let rest: Vec<String> = words[i + 1..]
+            .iter()
+            .take_while(|w| !matches!(w.as_str(), ";" | "}" | "&&" | "||"))
+            .map(lit)
+            .collect();
+        if !rest
+            .iter()
+            .any(|w| w.starts_with('-') && !w.starts_with("--") && w.contains('T'))
+        {
+            continue;
+        }
+        let mut names = rest
+            .iter()
+            .filter(|w| !w.starts_with('-'))
+            .map(|w| w.split('=').next().unwrap_or(w).to_string());
+        if let (Some(a), Some(b)) = (names.next(), names.next()) {
+            return Some((a, b));
+        }
+    }
+    None
 }

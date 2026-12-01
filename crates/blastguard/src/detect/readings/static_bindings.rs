@@ -76,9 +76,8 @@ use super::super::segment::{
     blank_subshell_bodies, is_separator_char, segment_spans, subshell_substitution_bodies,
 };
 use super::super::vars::{
-    defines_shell_function, exemption_disabled, has_unresolvable_expansion, indirect_name_operand,
-    is_shell_identifier, quote_aware_words, segment_mentions_name, shell_modes, tied_partner,
-    unquote_literal_value,
+    exemption_disabled, has_unresolvable_expansion, indirect_name_operand, is_shell_identifier,
+    quote_aware_words, segment_mentions_name, shell_modes, tied_partner, unquote_literal_value,
 };
 use super::super::{
     assignment_execution_is_guarded_only_by_and_or, assignment_execution_is_unconditional,
@@ -129,9 +128,12 @@ const SHELL_MAINTAINED: &[&str] = &[
 const ENV_SEEDED: &[&str] = &["HOME"];
 
 /// Words whose presence anywhere makes the line ineligible (see module doc).
-const BAIL_WORDS: &[&str] = &[
-    "trap", "alias", "readonly", "declare", "typeset", "local", "float", "integer",
-];
+///
+/// `trap`, `declare` / `typeset` / `local -i|-F|-E`, `integer` and `float` are
+/// not here: [`shell_modes`] already reads their hook / numeric-attribute
+/// effect and the structural order rule (`inert.rs`) judges every statement
+/// between a binding and its use (backlog 48bf8ea5).
+const BAIL_WORDS: &[&str] = &["alias", "readonly"];
 
 /// `cmd` with every reference whose value the line's own earlier statements
 /// fix replaced by that value; `cmd` unchanged when nothing resolves or the
@@ -302,7 +304,10 @@ fn resolve_static_bindings_with_home(cmd: &str, home: Option<&str>) -> String {
 }
 
 fn line_is_ineligible(cmd: &str) -> bool {
-    if defines_shell_function(cmd) || cmd.contains("IFS") {
+    // A function the line defines is judged by the structural order rule
+    // (`inert.rs`): a call of it is not known inert, so it ends every earlier
+    // binding; a definition alone runs nothing (backlog 48bf8ea5).
+    if cmd.contains("IFS") || super::super::inert::line_has_unknown_declaration(cmd) {
         return true;
     }
     // An alias / hook / sourced code / undetermined command word anywhere on

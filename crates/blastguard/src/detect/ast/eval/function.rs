@@ -281,11 +281,19 @@ impl Env {
         // tracked variable can be trusted afterwards. (An unknown command
         // with an undetermined word naming a variable is not covered: the
         // name cannot be read from the text.)
+        // A `$name` / `${name}` the text fixes to a decimal number is that
+        // number in a name operand (`read 'a[$x]'` after `x=1` is `a[1]`):
+        // it names nothing indirectly (backlog 97220c6f).
+        let resolved: Vec<String> = words
+            .iter()
+            .map(|w| self.substitute_decimal_refs(w))
+            .collect();
+        let resolved_refs: Vec<&str> = resolved.iter().map(String::as_str).collect();
         if (undetermined_operand
             && words
                 .first()
                 .is_some_and(|h| vars::binds_name_as_operand(h)))
-            || vars::indirect_name_operand(&words)
+            || vars::indirect_name_operand(&resolved_refs)
         {
             self.havoc_vars("a name operand of a command that binds names is an expansion");
         }
@@ -319,7 +327,7 @@ impl Env {
         self.forget_mentioned(&words);
         // zsh `typeset -T A B`: remember the tie (the key is not an
         // identifier, so it never collides with a variable).
-        if let Some((a, b)) = vars::tie_pair(&words) {
+        if let Some((a, b)) = crate::detect::inert::tie_pair(&words) {
             self.forget(&a, "tied by typeset -T");
             self.forget(&b, "tied by typeset -T");
             self.vars.insert(
@@ -350,6 +358,41 @@ impl Env {
         self
     }
 
+    /// `w` with each `$name` / `${name}` whose tracked value is a decimal
+    /// literal replaced by that literal; every other spelling is unchanged.
+    fn substitute_decimal_refs(&self, w: &str) -> String {
+        let chars: Vec<char> = w.chars().collect();
+        let mut out = String::with_capacity(w.len());
+        let mut i = 0;
+        while i < chars.len() {
+            if chars[i] == '$' {
+                let braced = chars.get(i + 1) == Some(&'{');
+                let start = i + 1 + usize::from(braced);
+                let mut j = start;
+                while chars
+                    .get(j)
+                    .is_some_and(|c| c.is_ascii_alphanumeric() || *c == '_')
+                {
+                    j += 1;
+                }
+                let closed = !braced || chars.get(j) == Some(&'}');
+                let name: String = chars[start..j].iter().collect();
+                if closed && !name.is_empty() && !name.starts_with(|c: char| c.is_ascii_digit()) {
+                    if let Value::Literal(v) = self.lookup(&name) {
+                        if !v.is_empty() && v.chars().all(|c| c.is_ascii_digit()) {
+                            out.push_str(&v);
+                            i = j + usize::from(braced);
+                            continue;
+                        }
+                    }
+                }
+            }
+            out.push(chars[i]);
+            i += 1;
+        }
+        out
+    }
+
     /// Forget every tracked variable some word of `words` names other than as
     /// a plain `$name` reference; a bare `name` operand of a command that
     /// cannot bind (`echo P`, `grep P f`) is data and keeps it.
@@ -362,8 +405,36 @@ impl Env {
             .cloned()
             .collect();
         for k in names {
+            // The declaration builtins are modelled by `decl.rs`, which reads
+            // the value of `_` it gives the integer attribute and the names in
+            // a subscript key itself: mentioning the name there is not a
+            // binding (backlog 97220c6f; 2026-11-16 controls).
+            let decl_head = !self.opaque
+                && words.first().is_some_and(|h| {
+                    matches!(
+                        vars::normalized_head(h).as_str(),
+                        "declare" | "typeset" | "local"
+                    )
+                });
+            let decl_only_reads = |w: &str| {
+                decl_head
+                    && ((k == "_" && w == "_") || {
+                        let mut bare = String::new();
+                        let mut depth = 0usize;
+                        for c in w.chars() {
+                            match c {
+                                '[' => depth += 1,
+                                ']' if depth > 0 => depth -= 1,
+                                _ if depth == 0 => bare.push(c),
+                                _ => {}
+                            }
+                        }
+                        w.contains('[') && !vars::mentions_name_outside_reference(&bare, &k)
+                    })
+            };
             if words.iter().any(|w| {
                 vars::mentions_name_outside_reference(w, &k)
+                    && !decl_only_reads(w)
                     && (self.opaque || !vars::exempt_plain_arg(words, w, &k))
             }) {
                 self.forget(&k, "named by a command word that may bind it");

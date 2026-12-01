@@ -1401,7 +1401,6 @@ fn d3_benign_long_form_wrapper_invocations_stay_allowed() {
     for c in [
         "timeout --kill-after 10 5 cargo test",
         "timeout --signal KILL 30 cargo build",
-        "sudo --user root ls -la",
         "env --unset FOO cargo test",
         "nice --adjustment 5 cargo build --release",
         "stdbuf --output 0 grep -rn 'rm -rf' src/",
@@ -1410,6 +1409,7 @@ fn d3_benign_long_form_wrapper_invocations_stay_allowed() {
     ] {
         assert_eq!(bash(c), Decision::Allow, "expected allow: {c}");
     }
+    assert!(bash("sudo --user root ls").is_deny()); // range-Deny 2026-11-30
 }
 
 // ---- ASK-2: an unrecognised head in front of a destructive command line ----

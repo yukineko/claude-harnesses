@@ -387,8 +387,9 @@ pub(super) fn segment_may_rebind_with(seg: &str, name: &str, exempt_ok: bool, po
         let skip = |w: &str| {
             exempt && (plain_name_arg(w, name) || partner.is_some_and(|p| plain_name_arg(w, p)))
         };
-        if words[lead..].iter().any(|w| {
+        if words[lead..].iter().enumerate().any(|(i, w)| {
             !skip(w)
+                && !(i == 0 && super::inert::is_quoted_program_path(w))
                 && (mentions_name_outside_reference(w, name)
                     || partner.is_some_and(|p| mentions_name_outside_reference(w, p)))
         }) {
@@ -791,6 +792,7 @@ fn is_plain_number(v: &str) -> bool {
 /// it that does not resolve, at segment `idx`, to a plain number.
 fn arith_expr_may_assign(cmd: &str, idx: usize, expr: &str) -> bool {
     let chars: Vec<char> = expr.chars().collect();
+    let mut local_numbers: Vec<String> = Vec::new();
     let mut i = 0;
     while i < chars.len() {
         let c = chars[i];
@@ -804,11 +806,18 @@ fn arith_expr_may_assign(cmd: &str, idx: usize, expr: &str) -> bool {
                 i += 1;
             }
             let name: String = chars[start..i].iter().collect();
+            // `NAME=<decimal>` in the expression: NAME then holds that number.
+            if let Some(k) = super::inert::decimal_assignment_end(&chars, start, i) {
+                local_numbers.push(name);
+                i = k;
+                continue;
+            }
             let word = format!("${{{name}}}");
-            let known = matches!(
-                resolve_expanded_command_word_with(cmd, idx, &word, Some(ShellModes::NONE)),
-                CommandWordOrigin::Literal(v) if is_plain_number(&v)
-            );
+            let known = local_numbers.contains(&name)
+                || matches!(
+                    resolve_expanded_command_word_with(cmd, idx, &word, Some(ShellModes::NONE)),
+                    CommandWordOrigin::Literal(v) if is_plain_number(&v)
+                );
             if !known {
                 return true;
             }
@@ -934,6 +943,8 @@ pub(super) fn shell_modes(cmd: &str) -> ShellModes {
                                 n.clone(),
                                 if let Value::Literal(s) = &w.value {
                                     Some(s.clone())
+                                } else if is_plain_number(&w.raw) {
+                                    Some(w.raw.clone()) // `n+=1`: a decimal operand
                                 } else {
                                     None
                                 },
@@ -950,7 +961,7 @@ pub(super) fn shell_modes(cmd: &str) -> ShellModes {
                         .collect();
                     substitute_resolved(cmd, idx, &mut words);
                     for variant in head_variants(cmd, &words) {
-                        classify_command(&assigns, &variant, &mut modes, &mut seen);
+                        classify_command(cmd, &assigns, &variant, &mut modes, &mut seen);
                     }
                 }
             }
@@ -1066,7 +1077,7 @@ fn note_assignment(name: &str, value: Option<&str>, modes: &mut ShellModes, seen
 
 /// Commands that bind a name, change an option, load code or wrap another
 /// command: an alias or trap body naming one is not inert.
-const BINDER_WORDS: &[&str] = &[
+pub(super) const BINDER_WORDS: &[&str] = &[
     "read",
     "printf",
     "declare",
@@ -1128,38 +1139,6 @@ const BINDER_WORDS: &[&str] = &[
     "xargs",
 ];
 
-/// A trap body that binds nothing: parsed, every command has a determined
-/// head that is not in [`BINDER_WORDS`], no assignment, no arithmetic
-/// context. Such a body is inert whichever signal runs it.
-fn trap_body_binds_nothing(body: &str) -> bool {
-    use super::ast::{analyze, Analysis, Value};
-    if ["((", "[[", "-v", "$[", "${", "`"]
-        .iter()
-        .any(|p| body.contains(p))
-    {
-        return false;
-    }
-    let Analysis::Known(script) = analyze(body) else {
-        return false;
-    };
-    let parsed_ok = script.commands.iter().all(|sc| {
-        sc.assignments.is_empty()
-            && sc.argv.first().is_some_and(
-                |w| matches!(&w.value, Value::Literal(h) if !BINDER_WORDS.contains(&h.as_str())),
-            )
-    });
-    // Structural rule (backlog 48bf8ea5): every statement of the body must
-    // ALSO be positively known inert (head in the inert tables; no assignment,
-    // loop, array subscript or hook-binding builtin) — a `for P in …` body or
-    // a bare `P=…` has no entry in `script.commands` that shows the bind.
-    let ctx = super::inert::InertCtx::new(body, false);
-    parsed_ok
-        && split_segments(body)
-            .iter()
-            .enumerate()
-            .all(|(i, s)| ctx.segment_is_inert(body, i, s, false, &[]))
-}
-
 /// An alias body that cannot bind a variable: plain words only (no quote,
 /// expansion, operator or assignment), none of them a command that binds a
 /// name, changes an option, or loads code.
@@ -1219,7 +1198,7 @@ fn classify_text_statement(
     }
     substitute_resolved(cmd, idx, &mut words);
     for variant in head_variants(cmd, &words) {
-        classify_command(&assigns, &variant, modes, seen);
+        classify_command(cmd, &assigns, &variant, modes, seen);
     }
 }
 
@@ -1227,6 +1206,7 @@ fn classify_text_statement(
 /// argv. Sets [`ShellModes`] flags (fail closed on an undetermined command
 /// word or an undetermined option argument).
 fn classify_command(
+    cmd: &str,
     assigns: &[(String, Option<String>)],
     words: &[(String, bool)],
     modes: &mut ShellModes,
@@ -1316,8 +1296,17 @@ fn classify_command(
         let body_inert = args.len() > 1
             && args
                 .first()
-                .is_some_and(|(b, det)| *det && trap_body_binds_nothing(b));
-        if body_inert {
+                .is_some_and(|(b, det)| *det && super::inert::trap_body_binds_nothing(b));
+        // A body calling only an inert function of this line binds nothing.
+        let calls_inert_fn = args.len() > 1
+            && args.first().is_some_and(|(b, det)| {
+                *det && super::inert::called_function_body_is_inert(
+                    cmd,
+                    unquote_literal_value(b).as_deref(),
+                )
+            });
+        if calls_inert_fn {
+        } else if body_inert {
             modes.literal_alias = true;
         } else if sigs.iter().any(|(s, det)| !trap_signal_is_inert(s, *det)) {
             modes.alias = true;
@@ -1564,30 +1553,6 @@ pub(super) fn indirect_name_operand<S: AsRef<str>>(words: &[S]) -> bool {
     }
 }
 
-/// The two names `typeset -T A B` / `declare -T A B` ties (zsh): assigning
-/// either assigns the other.
-pub(super) fn tie_pair<S: AsRef<str>>(words: &[S]) -> Option<(String, String)> {
-    let (hi, head) = command_head(words)?;
-    if !matches!(
-        head.as_str(),
-        "typeset" | "declare" | "local" | "export" | "readonly"
-    ) {
-        return None;
-    }
-    let rest = &words[hi + 1..];
-    if !rest.iter().any(|w| {
-        w.as_ref().starts_with('-') && !w.as_ref().starts_with("--") && w.as_ref().contains('T')
-    }) {
-        return None;
-    }
-    let mut names = rest
-        .iter()
-        .map(AsRef::as_ref)
-        .filter(|w| !w.starts_with('-'))
-        .map(|w| w.split('=').next().unwrap_or(w).to_string());
-    Some((names.next()?, names.next()?))
-}
-
 /// True when `line` may define a shell function: a `function` word, or a `(`
 /// followed (after optional blanks) by `)` that is not the opening of a
 /// `$(…)` / `<(…)` / `>(…)` substitution (`f() { … }`, `f ( ) …`). A function
@@ -1805,7 +1770,7 @@ fn resolve_expanded_command_word_with(
             continue;
         }
         // `typeset -T A B` (zsh) ties two names for the rest of the line.
-        if let Some(t) = tie_pair(&quote_aware_words(&segs[idx].text)) {
+        if let Some(t) = super::inert::tie_pair(&quote_aware_words(&segs[idx].text)) {
             ties.push(t);
         }
         if !assignments_reach_parent_shell(&segs, idx) {
@@ -1813,7 +1778,11 @@ fn resolve_expanded_command_word_with(
             // a pipeline in the parent shell (`echo x | read P`) and bash
             // may too (`shopt -s lastpipe`), so a stage that may bind the
             // name makes the earlier value stale (backlog f3301770).
-            if segment_may_rebind_with(&segs[idx].text, &name, exempt_ok, modes.posix) {
+            // Only the LAST stage can reach the parent shell (a stage with a
+            // `|` after it is a subshell in zsh and bash alike).
+            if !matches!(segs[idx].sep_after, super::SegmentSep::Pipe)
+                && segment_may_rebind_with(&segs[idx].text, &name, exempt_ok, modes.posix)
+            {
                 latest_rebind = Some(idx);
             }
             continue;
@@ -1868,7 +1837,7 @@ fn resolve_expanded_command_word_with(
     let Some((assign_idx, raw_value)) = latest else {
         return CommandWordOrigin::NoReachingAssignment;
     };
-    if modes.alias {
+    if modes.alias && !super::inert::alias_comes_only_from_statement(cmd, seg_idx, &segs) {
         // An alias defined anywhere on the line (before the assignment
         // too) may give any command word a body that binds this name, so
         // no assignment is believed (backlog f3301770).

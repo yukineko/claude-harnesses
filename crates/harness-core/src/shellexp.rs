@@ -563,6 +563,16 @@ fn plain_home(home: &str) -> bool {
             .all(|c| c.is_ascii_alphanumeric() || b"_./-".contains(&c))
 }
 
+/// An unquoted word-leading `~` that bash replaces by `$HOME` (module doc,
+/// "Tilde").
+fn tilde_expands(b: &[u8], lexed: &Lexed, i: usize) -> bool {
+    lexed.ctx[i] == Ctx::Normal
+        && !lexed.escaped[i]
+        && (i == 0 || matches!(b[i - 1], b' ' | b'\t' | b'\n' | b';' | b'&' | b'|' | b'('))
+        && b.get(i + 1)
+            .is_none_or(|&c| matches!(c, b'/' | b' ' | b'\t' | b'\n' | b';' | b'&' | b'|' | b')'))
+}
+
 /// See the module documentation for the exact contract.
 pub fn expand_home(command: &str, home: &str) -> Option<String> {
     if scan_command(command) != Scan::Clean || !plain_home(home) {
@@ -574,6 +584,13 @@ pub fn expand_home(command: &str, home: &str) -> Option<String> {
     let mut last = 0;
     let mut i = 0;
     while i < b.len() {
+        if b[i] == b'~' && tilde_expands(b, &lexed, i) {
+            out.push_str(&command[last..i]);
+            out.push_str(home);
+            last = i + 1;
+            i += 1;
+            continue;
+        }
         if b[i] == b'$' && lexed.ctx[i].expanding() && !lexed.escaped[i] {
             let end = if command[i + 1..].starts_with("{HOME}") {
                 Some(i + 7)

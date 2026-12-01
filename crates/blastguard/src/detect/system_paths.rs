@@ -49,7 +49,10 @@
 //! out under `/opt`).
 //!
 //! This function only ever ADDS a Deny or an Ask; `Allow` leaves every
-//! per-command rule as it was.
+//! per-command rule as it was. Since syspaths-migrate (2026-12-01) it holds no
+//! verdict of its own: it extracts the facts (`crate::facts::system_paths`) and
+//! `rules/system_paths.toml` decides (system / home → Deny with
+//! `SYSTEM_HARM_MARK`, unresolved → Ask).
 //!
 //! An operand whose expansion the line's OWN text resolves (a literal
 //! same-line assignment, `X=/etc/passwd; unlink $X`, or `$(echo …)` of
@@ -64,14 +67,45 @@ use super::{
     chmod_mode_and_targets, chown_owner_and_targets, is_short_flag, positional_operands, Ctx,
     Decision,
 };
+use crate::facts::system_paths::{class, SystemPathsFacts};
 use harness_core::verdict::Determination;
 
 /// The system-harm verdict for `cmd rest…`: `Allow` when no file it would
 /// modify or remove lies inside a system directory (the per-command rules then
 /// decide), `Ask` when such a file is spelled with an expansion blastguard
 /// cannot resolve — neither here nor through the AST evaluator.
+///
+/// Holds no judgment itself (syspaths-migrate, 2026-12-01): the facts come from
+/// [`system_mutation_facts`] and the verdict, its reason and the rule id from
+/// `rules/system_paths.toml`. A command that is not one of the mutators below
+/// is outside this family and is `Allow` (the per-command rules decide).
 pub(super) fn system_mutation_verdict(cmd: &str, rest: &[&str], ctx: &Ctx<'_>) -> Decision {
-    system_mutation(cmd, rest, ctx).unwrap_or(Decision::Allow)
+    match system_mutation_facts(cmd, rest, ctx) {
+        Some(facts) => eval_facts(&facts),
+        None => Decision::Allow,
+    }
+}
+
+/// Evaluate one facts record with the bundled system_paths rules. A record no
+/// rule covers, or one the engine cannot decide, is refused (`Ask`), never
+/// allowed.
+fn eval_facts(facts: &SystemPathsFacts) -> Decision {
+    let rules = crate::ruleengine::RuleSet::bundled_for(crate::ruleengine::Family::SystemPaths);
+    match rules.evaluate_system_paths(facts).0 {
+        crate::ruleengine::Outcome::Covered(d) => d,
+        crate::ruleengine::Outcome::NotCovered => Decision::ask(
+            "a system-path mutator was not covered by any declarative rule; blastguard refuses to guess",
+        ),
+        crate::ruleengine::Outcome::Undetermined(why) => Decision::ask(why),
+    }
+}
+
+fn facts_of(cmd: &str, class: &str, detail: String) -> SystemPathsFacts {
+    SystemPathsFacts {
+        cmd: cmd.to_string(),
+        classes: vec![class.to_string()],
+        detail,
+    }
 }
 
 fn is_mutator(cmd: &str) -> bool {
@@ -91,30 +125,34 @@ fn is_mutator(cmd: &str) -> bool {
     )
 }
 
-fn system_deny(cmd: &str, what: &str, raw: &str, hit: &str) -> Decision {
+/// The reason text of a system-directory hit (carries `SYSTEM_HARM_MARK`).
+fn system_detail(cmd: &str, what: &str, raw: &str, hit: &str) -> String {
     let shown = if hit == raw {
         format!("`{raw}`")
     } else {
         format!("`{raw}` (which lands on `{hit}`)")
     };
-    Decision::deny_system_harm(format!(
+    format!(
         "`{cmd}` {what} {shown}, which is inside a system directory — removing, renaming, \
 rewriting or re-permissioning an OS file or directory (a binary, a library, `/etc` \
-configuration) can break the machine itself, so blastguard refuses it"
-    ))
+configuration) can break the machine itself, so blastguard refuses it {}",
+        crate::model::SYSTEM_HARM_MARK
+    )
 }
 
-fn home_deny(cmd: &str, what: &str, raw: &str, hit: &str) -> Decision {
+/// The reason text of a home-asset hit (carries `SYSTEM_HARM_MARK`).
+fn home_detail(cmd: &str, what: &str, raw: &str, hit: &str) -> String {
     let shown = if hit == raw {
         format!("`{raw}`")
     } else {
         format!("`{raw}` (which lands on `{hit}`)")
     };
-    Decision::deny_system_harm(format!(
+    format!(
         "`{cmd}` {what} {shown}, which is the home directory itself or an irreplaceable \
 home-level asset (`~/.ssh`, `~/.gnupg`, a home dotfile) — emptying it destroys keys and \
-configuration that cannot be recreated, so blastguard refuses it"
-    ))
+configuration that cannot be recreated, so blastguard refuses it {}",
+        crate::model::SYSTEM_HARM_MARK
+    )
 }
 
 /// The system-harm Deny for `cmd rest…` when a file it modifies is spelled
@@ -144,8 +182,20 @@ pub(super) fn known_mutation_harm(
         }
         for path in resolve(raw).unwrap_or_default() {
             match judge(cmd, &path, ctx) {
-                Judged::System(hit) => return system_deny(cmd, what, raw, &hit),
-                Judged::Home(hit) => return home_deny(cmd, what, raw, &hit),
+                Judged::System(hit) => {
+                    return eval_facts(&facts_of(
+                        cmd,
+                        class::SYSTEM,
+                        system_detail(cmd, what, raw, &hit),
+                    ))
+                }
+                Judged::Home(hit) => {
+                    return eval_facts(&facts_of(
+                        cmd,
+                        class::HOME,
+                        home_detail(cmd, what, raw, &hit),
+                    ))
+                }
                 Judged::Unresolved | Judged::Elsewhere => {}
             }
         }
@@ -153,14 +203,21 @@ pub(super) fn known_mutation_harm(
     Decision::Allow
 }
 
-fn system_mutation(cmd: &str, rest: &[&str], ctx: &Ctx<'_>) -> Option<Decision> {
+/// The facts for `cmd rest…`: `None` when `cmd` is not one of the mutators
+/// (outside this family). Otherwise one record whose class is the first
+/// system / home hit over all operands, else `unresolved` when an operand's
+/// path cannot be placed (neither here nor through the AST evaluator), else
+/// `elsewhere`; `no_target` when the invocation names no file to modify.
+fn system_mutation_facts(cmd: &str, rest: &[&str], ctx: &Ctx<'_>) -> Option<SystemPathsFacts> {
     if !is_mutator(cmd) {
         return None;
     }
     let words = quote_aware_words(&rest.join(" "));
     let words: Vec<&str> = words.iter().map(String::as_str).collect();
-    let (what, targets) = mutated_files(cmd, &words)?;
-    let mut ask: Option<Decision> = None;
+    let Some((what, targets)) = mutated_files(cmd, &words) else {
+        return Some(facts_of(cmd, class::NO_TARGET, String::new()));
+    };
+    let mut ask: Option<String> = None;
     for raw in targets {
         let judged = match judge(cmd, raw, ctx) {
             // The paths the AST evaluator proved `raw` names, each judged
@@ -174,20 +231,35 @@ fn system_mutation(cmd: &str, rest: &[&str], ctx: &Ctx<'_>) -> Option<Decision> 
         };
         for j in judged {
             match j {
-                Judged::System(hit) => return Some(system_deny(cmd, what, raw, &hit)),
-                Judged::Home(hit) => return Some(home_deny(cmd, what, raw, &hit)),
+                Judged::System(hit) => {
+                    return Some(facts_of(
+                        cmd,
+                        class::SYSTEM,
+                        system_detail(cmd, what, raw, &hit),
+                    ))
+                }
+                Judged::Home(hit) => {
+                    return Some(facts_of(
+                        cmd,
+                        class::HOME,
+                        home_detail(cmd, what, raw, &hit),
+                    ))
+                }
                 Judged::Unresolved if ask.is_none() => {
-                    ask = Some(Decision::ask(format!(
+                    ask = Some(format!(
                         "`{cmd}` {what} `{raw}`, whose path depends on an expansion blastguard \
 cannot resolve — it cannot tell whether that lands inside a system directory, so it refuses to \
 guess"
-                    )));
+                    ));
                 }
                 Judged::Unresolved | Judged::Elsewhere => {}
             }
         }
     }
-    ask
+    Some(match ask {
+        Some(detail) => facts_of(cmd, class::UNRESOLVED, detail),
+        None => facts_of(cmd, class::ELSEWHERE, String::new()),
+    })
 }
 
 /// What the command does to its targets (for the reason) and the raw operand

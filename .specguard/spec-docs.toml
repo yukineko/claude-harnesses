@@ -90,6 +90,11 @@ doc = "docs/specs/blastguard.md"
 reason = "'振る舞い' bullet 'rm 以外のシステムファイル変更コマンドも system-harm Deny': system_mutation_verdict's per-command file lists, unquoting, home expansion and the Ask on unresolved expansions (backlog 3c750df2)."
 
 [[spec]]
+path = "crates/blastguard/src/facts/system_paths.rs"
+doc = "docs/specs/blastguard-declarative-rules.md"
+reason = "section '4. ルールスキーマ(b)' subsection 'facts 語彙' (syspaths.classes) and section '10. facts lib の境界(h)': system_paths fact extraction feeding rules/system_paths.toml."
+
+[[spec]]
 path = "crates/blastguard/src/detect/relink.rs"
 doc = "docs/specs/blastguard.md"
 reason = "'振る舞い' bullet '同じ行で relink された redirect target は実際の着地点で判定する': redirect_landing, the modelled relinking verbs, the segment selection, the physical landing substitution and the Ask cases."

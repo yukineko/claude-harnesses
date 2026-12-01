@@ -10,4 +10,5 @@ pub mod kill;
 pub mod readonly;
 pub mod rm;
 pub mod segment;
+pub mod system_paths;
 pub mod tee;

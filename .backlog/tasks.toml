@@ -233,3 +233,35 @@ test result: FAILED. 0 passed; 2 failed; 0 ignored; 0 measured; 9 filtered out; 
     Finished `release` profile [optimized] target(s) in 0.39s
      Running tests/holes_find_fileops_red_20261201.rs (target/release/deps/holes_find_fileops_red_20261201-9dca4afc47f16923)
 error: test failed, to rerun pass `-p blastguard --test holes_find_fileops_red_20261201`"""
+
+[[task]]
+id = "0bbc5cc3"
+title = "blastguard: g-prefixed cp/mv/ln/install onto /etc/hosts allowed"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "blastguard",
+    "fail-open",
+    "p1",
+]
+touched_files = []
+status = "pending"
+notes = "observed 2026-12-01 at commit 3f5218e76 (branch red-holes-1201): decision Allow vs expected Deny (same as cp/mv/ln/install)"
+created_at = 1796133988
+updated_at = 1796133988
+weight = 0.0
+rev = 0
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test --release -p blastguard --test holes_find_fileops_red_20261201 g"
+rev = "3f5218e763d533952dacb1c736de082661078a7c"
+observed_at = 1796133988
+detail = """
+exit 101: cision_as_plain_xargs_rm
+
+test result: FAILED. 0 passed; 6 failed; 0 ignored; 0 measured; 5 filtered out; finished in 0.13s
+
+    Finished `release` profile [optimized] target(s) in 0.23s
+     Running tests/holes_find_fileops_red_20261201.rs (target/release/deps/holes_find_fileops_red_20261201-9dca4afc47f16923)
+error: test failed, to rerun pass `-p blastguard --test holes_find_fileops_red_20261201`"""

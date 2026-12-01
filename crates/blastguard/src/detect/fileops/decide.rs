@@ -15,7 +15,7 @@
 //! shadow composition sees its rule id.
 
 use super::super::{
-    known_allow, rm::dd_of_operands, scratch_place::cp_recursive_verdict, system_paths, tee,
+    known_allow, rm::dd_of_operands, scratch_tree::cp_recursive_verdict, system_paths, tee,
 };
 use super::{
     chmod_mode_and_targets, chown_owner_and_targets, copy_move_verdict, home_asset_deny,

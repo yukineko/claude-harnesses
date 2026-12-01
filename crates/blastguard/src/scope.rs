@@ -304,15 +304,15 @@
 //! parent>/x`. The cwd walk in `detect` also joins `cd` targets lexically, so
 //! `cd lnk/..` shifts the judged base the same way, and so does a payload cwd
 //! spelled `<project>/lnk/..` (the raw-cwd refusal in [`SafeRoots::new`]
-//! withholds only the worktree `Allow`, not this `Ask`). The outcome is at most an
-//! `Ask` a human must answer, never an `Allow`, but the question it asks is
-//! wrong. Not fixed here.
+//! withholds only the worktree `Allow`, not this `Ask`). The outcome is at most an `Ask`
+//! a human must answer, never an `Allow`, but the question it asks is wrong. Not fixed here.
 
 use harness_core::verdict::Determination;
 
 mod case_fold;
 mod checkout;
 mod deletion_roots;
+pub(crate) mod managed_places;
 mod reading;
 pub(crate) use reading::Reading;
 
@@ -637,7 +637,7 @@ pub struct SafeRoots {
     /// inside a checkout.
     checkout_probe: Option<CheckoutProbe>,
     /// The model only the scratch-place rule consults; `None` = `self`. See
-    /// `detect/scratch_place.rs` (GitHub #1637).
+    /// `scope/managed_places.rs` and `detect/scratch_tree.rs` (GitHub #1637).
     pub(crate) managed_places: Option<std::sync::Arc<SafeRoots>>,
     /// Set ONLY by the hook binary, and only for a session it observed as a
     /// live registered `/flow` driver ([`crate::flow_driver`]); `None` (the

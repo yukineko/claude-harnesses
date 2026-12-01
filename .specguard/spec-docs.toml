@@ -655,9 +655,24 @@ doc = "docs/specs/blastguard.md"
 reason = "'振る舞い' bullet 'shell の字句どおりの読みも判定する': shell_lexed_reading removes # comments and spells escaped quotes `_` so the naive splitters cannot hide the next line (backlog e2b9ffb1); judged in addition to the original, most restrictive wins."
 
 [[spec]]
-path = "crates/blastguard/src/detect/scratch_place.rs"
+path = "crates/blastguard/src/detect/scratch_tree.rs"
 doc = "docs/specs/blastguard.md"
-reason = "'振る舞い' bullet 'scratch tree は管理された場所にだけ作る': git clone / cp -r outside classify_managed_place -> Ask, mkdir -p excluded, cannot-determine -> Ask, raises Allow only, shared getopt parser, SafeRoots::none library entry exempt (open)."
+reason = "'振る舞い' bullet 'scratch tree は管理された場所にだけ作る': git clone / cp -r outside classify_managed_place -> Ask (decided by rules/scratch_place.toml), mkdir -p excluded, cannot-determine -> Ask, raises Allow only, shared getopt parser, SafeRoots::none library entry exempt (open)."
+
+[[spec]]
+path = "crates/blastguard/src/scope/managed_places.rs"
+doc = "docs/specs/blastguard.md"
+reason = "'振る舞い' bullet 'scratch tree は管理された場所にだけ作る': the managed-place location model (with_managed_places / managed_place_model / PlaceBases / process_place_model) the scratch-place rule consults; state only, no verdict."
+
+[[spec]]
+path = "crates/blastguard/src/facts/scratch_place.rs"
+doc = "docs/specs/blastguard-declarative-rules.md"
+reason = "section '4. ルールスキーマ(b)' subsection 'facts 語彙' (scratch.classes) and section '10. facts lib の境界(h)': scratch-tree landing fact types feeding rules/scratch_place.toml."
+
+[[spec]]
+path = "crates/blastguard/src/facts/high_blast.rs"
+doc = "docs/specs/blastguard-declarative-rules.md"
+reason = "section '4. ルールスキーマ(b)' subsection 'facts 語彙' (hb.classes) and section '10. facts lib の境界(h)': high-blast tier fact types feeding rules/high_blast.toml."
 
 [[spec]]
 path = "crates/blastguard/src/detect/interpreter/python_file.rs"
@@ -1055,9 +1070,9 @@ doc = "docs/specs/blastguard.md"
 reason = "'振る舞い' bullet 'segment の語は shell と同じく brace 展開してから各 detector に渡す' (backlog 66e7a741, 46145358): static comma groups outside quotes are expanded once at the segment word layer; >256 expanded words -> Ask."
 
 [[spec]]
-path = "crates/blastguard/src/detect/high_blast.rs"
+path = "crates/blastguard/src/detect/blast_tier.rs"
 doc = "docs/specs/blastguard.md"
-reason = "'振る舞い' bullet 'segment の語は shell と同じく brace 展開してから各 detector に渡す': analyze_high_blast_tier and high_blast_outside_tree_rm read the brace-expanded segment (backlog 66e7a741, 46145358)."
+reason = "'振る舞い' bullet 'segment の語は shell と同じく brace 展開してから各 detector に渡す': analyze_high_blast_tier and high_blast_outside_tree_rm (facts -> rules/high_blast.toml) read the brace-expanded segment (backlog 66e7a741, 46145358)."
 
 [[spec]]
 path = "crates/blastguard/src/detect/redirect/words.rs"

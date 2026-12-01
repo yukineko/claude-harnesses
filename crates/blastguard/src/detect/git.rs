@@ -1258,7 +1258,7 @@ shell command. {EXEC_BAN_TAIL}",
             if !matches!(verdict, Decision::Allow) {
                 return verdict;
             }
-            return super::high_blast::high_blast_git_force_push(&refs).unwrap_or(Decision::Allow);
+            return super::git_call::git_push_refusal(&refs).unwrap_or(Decision::Allow);
         }
     }
     let sub = normalized_command(rest[idx]);
@@ -1726,7 +1726,7 @@ from the working tree)",
         "commit" => super::git_stage::commit_verdict(&rest[idx + 1..], seg),
         // Backlog ef7c9fbe: a clone outside the managed places is Ask. See
         // `scratch_place`.
-        "clone" => super::scratch_place::clone_verdict(ctx, &rest[..idx], &rest[idx + 1..]),
+        "clone" => super::scratch_tree::clone_verdict(ctx, &rest[..idx], &rest[idx + 1..]),
         // Backlog ea96e65d: `--directory` / `--unsafe-paths` move where the
         // patch is written. See `git_apply_verdict`.
         "apply" => apply::git_apply_verdict(ctx, &rest[..idx], &rest[idx + 1..]),

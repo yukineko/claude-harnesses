@@ -14,8 +14,7 @@
 //!   determine -> restrictive side).
 
 use super::git::{git_state_probe, git_subcommand_index};
-use super::high_blast::refspec_source_is_force;
-use super::{has_short, normalized_command, Ctx, Decision};
+use super::{first_shell_word, has_short, normalized_command, Ctx, Decision};
 use crate::facts::git::{probe, push_class, GitFacts};
 use crate::ruleengine::{Outcome, RuleSet};
 use harness_core::verdict::Determination;
@@ -128,4 +127,33 @@ fn evaluate(facts: GitFacts) -> Decision {
             Decision::ask("git: no declarative rule covers this command; confirm with the user")
         }
     }
+}
+
+/// True if `tok` is a non-flag `git push` argument whose refspec SOURCE side (the part
+/// before the first `:`, or the whole token if there is no `:`) begins with a literal
+/// `+`. That `+` is git's own force-refspec syntax (`git push origin +main`,
+/// `git push origin +src:dst`): it forces the update of that one ref exactly as `--force`
+/// does for the whole invocation, just spelled on the refspec.
+///
+/// Deliberately does NOT match: any `-`-prefixed token (flags, including `-u` /
+/// `--set-upstream` and an operand passed to a value-taking flag); a plain remote /
+/// branch / tag name (`main`, `v1.0`, `origin`); or a colon refspec whose source side
+/// does NOT start with `+` (`HEAD:main`, `src:dst`).
+fn refspec_source_is_force(tok: &str) -> bool {
+    if tok.starts_with('-') {
+        return false;
+    }
+    // Judge the value the shell hands to git: `"+x"`, `'+x'` and `\+x` all
+    // arrive as `+x` (backlog 005d3a94). A word whose unquoting cannot be
+    // determined is read raw AND is treated as forcing when it merely
+    // contains a `+` at a possible word start (fail closed).
+    let value = match first_shell_word(tok) {
+        Some(v) => v,
+        None => return tok.contains('+'),
+    };
+    if value.starts_with('-') {
+        return false;
+    }
+    let source = value.split(':').next().unwrap_or(&value);
+    source.starts_with('+')
 }

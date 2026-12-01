@@ -26,10 +26,12 @@ use crate::facts::fileops::FileopsFacts;
 use crate::facts::find_xargs::FindXargsFacts;
 use crate::facts::gh::GhFacts;
 use crate::facts::git::GitFacts;
+use crate::facts::high_blast::HighBlastFacts;
 use crate::facts::kill::KillFacts;
 use crate::facts::readonly::ReadonlyFacts;
 use crate::facts::relink::RelinkFacts;
 use crate::facts::rm::RmFacts;
+use crate::facts::scratch_place::ScratchPlaceFacts;
 use crate::facts::script_file::ScriptFileFacts;
 use crate::facts::system_paths::SystemPathsFacts;
 use crate::facts::tee::TeeFacts;
@@ -62,6 +64,10 @@ const BUNDLED_SCRIPT_FILE: &str = include_str!("../../rules/script_file.toml");
 const BUNDLED_EXECUTORS: &str = include_str!("../../rules/executors.toml");
 /// 同梱の system_paths ルール (syspaths-migrate)。同上。
 const BUNDLED_SYSTEM_PATHS: &str = include_str!("../../rules/system_paths.toml");
+/// 同梱の high_blast ルール (blast-migrate)。同上。
+const BUNDLED_HIGH_BLAST: &str = include_str!("../../rules/high_blast.toml");
+/// 同梱の scratch_place ルール (blast-migrate)。同上。
+const BUNDLED_SCRATCH_PLACE: &str = include_str!("../../rules/scratch_place.toml");
 
 /// engine の三値 (spec §6 / §7)。
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -110,6 +116,12 @@ pub enum Family {
     /// `rules/system_paths.toml`。`facts::system_paths` の facts を評価する
     /// (`RuleSet::evaluate_system_paths`)。
     SystemPaths,
+    /// `rules/high_blast.toml`。`facts::high_blast` の facts を評価する
+    /// (`RuleSet::evaluate_high_blast`)。schemeless upload / 木の外への rm。
+    HighBlast,
+    /// `rules/scratch_place.toml`。`facts::scratch_place` の facts を評価する
+    /// (`RuleSet::evaluate_scratch_place`)。`git clone` / `cp -r` の着地点。
+    ScratchPlace,
 }
 
 /// 移行済みファミリー。kill は kill-migrate (2026-12-01) で移行済み:
@@ -132,6 +144,8 @@ pub const MIGRATED_FAMILIES: &[Family] = &[
     Family::ScriptFile,
     Family::Executors,
     Family::SystemPaths,
+    Family::HighBlast,
+    Family::ScratchPlace,
 ];
 
 /// engine への入力 (spec §4 facts 語彙)。facts lib の抽出結果をそのまま包む。
@@ -240,6 +254,8 @@ enum Field {
     ExClasses,
     ExFlagged,
     SpClasses,
+    HbClasses,
+    ScClasses,
 }
 
 impl Field {
@@ -286,6 +302,8 @@ enum View<'a> {
     Tee(&'a TeeFacts),
     Rm(&'a RmFacts),
     SystemPaths(&'a SystemPathsFacts),
+    HighBlast(&'a HighBlastFacts),
+    ScratchPlace(&'a ScratchPlaceFacts),
     Git(&'a GitFacts),
     FindXargs(&'a FindXargsFacts),
     Fileops(&'a FileopsFacts),
@@ -303,6 +321,8 @@ impl View<'_> {
             View::Tee(_) => "tee",
             View::Rm(_) => "rm",
             View::SystemPaths(_) => "system_paths",
+            View::HighBlast(_) => "high_blast",
+            View::ScratchPlace(_) => "scratch_place",
             View::Git(_) => "git",
             View::FindXargs(f) => f.tool,
             View::Fileops(f) => f.tool.as_str(),
@@ -340,6 +360,12 @@ impl View<'_> {
                 f.classes.iter().map(String::as_str).collect()
             }
             (View::SystemPaths(s), Field::SpClasses) => {
+                s.classes.iter().map(String::as_str).collect()
+            }
+            (View::HighBlast(h), Field::HbClasses) => {
+                h.classes.iter().map(String::as_str).collect()
+            }
+            (View::ScratchPlace(s), Field::ScClasses) => {
                 s.classes.iter().map(String::as_str).collect()
             }
             (View::Gh(g), Field::GhGroup) => one(&g.group),
@@ -411,6 +437,9 @@ impl View<'_> {
             // system_paths: `{syspaths.detail}` は事実抽出側が組んだ理由文 (コマンド・対象
             // パス名・SYSTEM_HARM_MARK を含みうる) をそのまま差し込む。
             View::SystemPaths(s) => reason.replace("{syspaths.detail}", &s.detail),
+            // high_blast / scratch_place: the call site's reason, inserted verbatim.
+            View::HighBlast(h) => reason.replace("{hb.detail}", &h.detail),
+            View::ScratchPlace(s) => reason.replace("{scratch.detail}", &s.detail),
             // git: `{git.sub}` / `{git.refspec}` first, `{git.probe_reason}` LAST so the
             // classifier's reason (which may itself contain braces) is inserted verbatim.
             View::Git(g) => {
@@ -518,6 +547,8 @@ fn parse_field(family: Family, name: &str) -> Option<Field> {
         (Family::Executors, "exec.classes") => Some(Field::ExClasses),
         (Family::Executors, "exec.flagged") => Some(Field::ExFlagged),
         (Family::SystemPaths, "syspaths.classes") => Some(Field::SpClasses),
+        (Family::HighBlast, "hb.classes") => Some(Field::HbClasses),
+        (Family::ScratchPlace, "scratch.classes") => Some(Field::ScClasses),
         (Family::Readonly, "readonly.read_only") => Some(Field::RoReadOnly),
         (Family::Readonly, "readonly.exec_flag") => Some(Field::RoExecFlag),
         (Family::Readonly, "readonly.pager_env") => Some(Field::RoPagerEnv),
@@ -581,6 +612,8 @@ fn parse_cond(family: Family, key: &str, v: &toml::Value) -> Result<Cond, String
             | Field::FileopsClasses
             | Field::ScriptClasses
             | Field::SpClasses
+            | Field::HbClasses
+            | Field::ScClasses
             | Field::FxFeedClasses => Ok(Cond::EqList(field, str_list(v).ok_or_else(bad)?)),
             _ => Ok(Cond::EqStr(field, v.as_str().ok_or_else(bad)?.to_string())),
         },
@@ -793,6 +826,8 @@ impl RuleSet {
                 RuleSet::from_toml(Family::ScriptFile, BUNDLED_SCRIPT_FILE),
                 RuleSet::from_toml(Family::Executors, BUNDLED_EXECUTORS),
                 RuleSet::from_toml(Family::SystemPaths, BUNDLED_SYSTEM_PATHS),
+                RuleSet::from_toml(Family::HighBlast, BUNDLED_HIGH_BLAST),
+                RuleSet::from_toml(Family::ScratchPlace, BUNDLED_SCRATCH_PLACE),
             ])
         })
     }
@@ -964,6 +999,46 @@ impl RuleSet {
             &Determination::known(Some(facts.clone())),
             View::SystemPaths,
             "a system-path mutator matched no declarative rule; blastguard refuses to guess",
+        )
+        .unwrap_or((Outcome::NotCovered, None))
+    }
+
+    /// 1 つの高 blast 形の facts を評価する。評価順・fail-closed は [`RuleSet::evaluate_rm`] と
+    /// 同じ。どのルールにも一致しなければ Ask。
+    pub fn evaluate_high_blast(&self, facts: &HighBlastFacts) -> (Outcome, Option<String>) {
+        if let Some(why) = &self.load_error {
+            return (
+                Outcome::Covered(Decision::Deny(format!(
+                    "blastguard rules failed to load (all denied): {why}"
+                ))),
+                None,
+            );
+        }
+        self.eval_family(
+            Family::HighBlast,
+            &Determination::known(Some(facts.clone())),
+            View::HighBlast,
+            "a high-blast shape matched no declarative rule; blastguard refuses to guess",
+        )
+        .unwrap_or((Outcome::NotCovered, None))
+    }
+
+    /// 1 つの tree 作成の着地点 facts を評価する。評価順・fail-closed は
+    /// [`RuleSet::evaluate_rm`] と同じ。どのルールにも一致しなければ Ask。
+    pub fn evaluate_scratch_place(&self, facts: &ScratchPlaceFacts) -> (Outcome, Option<String>) {
+        if let Some(why) = &self.load_error {
+            return (
+                Outcome::Covered(Decision::Deny(format!(
+                    "blastguard rules failed to load (all denied): {why}"
+                ))),
+                None,
+            );
+        }
+        self.eval_family(
+            Family::ScratchPlace,
+            &Determination::known(Some(facts.clone())),
+            View::ScratchPlace,
+            "a tree landing matched no declarative rule; blastguard refuses to guess",
         )
         .unwrap_or((Outcome::NotCovered, None))
     }

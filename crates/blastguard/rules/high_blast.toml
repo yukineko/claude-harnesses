@@ -1,0 +1,27 @@
+# 宣言ルール (docs/specs/blastguard-declarative-rules.md §4)。
+# 評価順は deny -> ask -> allow。allow 側に *_regex は書けない (§9)。
+# high-blast Ask 階層の判定の唯一の正典 (旧 detect/high_blast.rs は blast-migrate で削除済み)。
+# git force-push の行は rules/git.toml が持つ (ここには置かない)。
+#
+# facts (src/facts/high_blast.rs。抽出は detect/blast_tier.rs の呼び出し点):
+#   hb.classes     観測した形の語 (ちょうど 1 つ): schemeless_upload / outside_tree_rm
+#   {hb.detail}    観測した対象についての理由文 (コマンド・オペランドを含む)
+#
+# 呼び出し点は形を観測したときだけ facts を作る。どのルールにも一致しない facts は Ask
+# (判定不能は制限側)。
+
+[[rule]]
+id       = "hb-schemeless-upload"
+decision = "ask"
+reason   = "{hb.detail}"
+[rule.match]
+tool = "high_blast"
+"hb.classes" = ["schemeless_upload"]
+
+[[rule]]
+id       = "hb-outside-tree-rm"
+decision = "ask"
+reason   = "{hb.detail}"
+[rule.match]
+tool = "high_blast"
+"hb.classes" = ["outside_tree_rm"]

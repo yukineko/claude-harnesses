@@ -64,6 +64,7 @@ pub use ast::expand;
 pub(crate) use ast::s5::S5_EFFECT_PREFIX;
 pub(crate) use ast::{shape_facts, DENY_TARGET, TABLE_B_UNDETERMINED, TABLE_B_UNRESOLVED};
 mod backtick_text;
+mod blast_tier;
 mod brace_words;
 mod budget;
 mod compound;
@@ -72,7 +73,6 @@ mod confined;
 mod cwd;
 mod denoise;
 mod echo_script_file;
-mod script_file_decide;
 mod executors;
 mod file_tool;
 mod fileops;
@@ -88,7 +88,6 @@ mod harm_mark;
 mod here_string_file;
 mod heredoc;
 mod heredoc_data;
-mod high_blast;
 mod inert;
 mod interpreter;
 mod known_allow;
@@ -98,6 +97,7 @@ mod printf_eval;
 mod protected;
 mod readings;
 mod readonly;
+mod script_file_decide;
 
 /// Readonly-family facts for the top-level command string (shadow composition).
 /// See `facts::readonly::extract`.
@@ -109,7 +109,7 @@ pub(crate) fn readonly_top_level_facts(
 mod redirect;
 mod relink;
 mod rm;
-mod scratch_place;
+mod scratch_tree;
 mod segment;
 mod shell_lex;
 mod sinks;
@@ -127,11 +127,12 @@ use verdict_acc::VerdictAcc;
 use budget::VISIT_PROBE;
 use budget::{depth_exhausted, ANALYSIS_BUDGET, MAX_ANALYSIS_NODES, MAX_SHELL_DEPTH};
 
+use crate::scope::managed_places;
+use blast_tier::{analyze_high_blast_tier, high_blast_outside_tree_rm};
 pub(crate) use condukt::AUTONOMY_SELF_GRANT;
 use denoise::denoised_eval_rescan;
 use file_tool::{detect_edit, detect_write, unreadable_operand};
 use gh_call::gh_verdict;
-use high_blast::{analyze_high_blast_tier, high_blast_outside_tree_rm};
 use readings::detect_bash_every_reading;
 
 use sinks::{
@@ -299,7 +300,7 @@ pub(crate) fn detect_scoped_legacy_collecting(
 /// The tee outcome for a bare command string, analysed with the location model
 /// [`detect`] uses. For callers that have no legacy decision of their own.
 pub(crate) fn tee_outcome_for_command(command: &str) -> Option<(Decision, Option<String>)> {
-    let scope = SafeRoots::none().with_managed_places(scratch_place::process_place_model());
+    let scope = SafeRoots::none().with_managed_places(managed_places::process_place_model());
     let input = serde_json::json!({ "command": command });
     detect_scoped_legacy_collecting("Bash", Some(&input), &scope).1
 }
@@ -312,9 +313,9 @@ pub(crate) fn tee_outcome_for_command(command: &str) -> Option<(Decision, Option
 /// that hands commands to `sh -c` with no human present (condukt's check
 /// runner, specguard's forge, daily's task runner): they get the strict gate.
 /// Except the scratch-place rule, judged against the PROCESS's managed places
-/// (env + filesystem; `detect/scratch_place.rs`, GitHub #1637).
+/// (env + filesystem; `scope/managed_places.rs`, GitHub #1637).
 pub fn detect(tool_name: &str, tool_input: Option<&Value>) -> Decision {
-    let scope = SafeRoots::none().with_managed_places(scratch_place::process_place_model());
+    let scope = SafeRoots::none().with_managed_places(managed_places::process_place_model());
     detect_scoped(tool_name, tool_input, &scope)
 }
 
@@ -351,8 +352,8 @@ struct Ctx<'a> {
     rewritten_base: Option<&'a str>,
     /// Base for operands that rewrite left alone. `None` = not known.
     raw_base: Option<String>,
-    /// The scratch-place rule's bases ([`scratch_place::PlaceBases`]).
-    places: scratch_place::PlaceBases<'a>,
+    /// The scratch-place rule's bases ([`managed_places::PlaceBases`]).
+    places: managed_places::PlaceBases<'a>,
     /// Whether the TOP-LEVEL command may use the worktree-storage `Allow` at
     /// all — see [`worktree_rm_eligible`]. Computed once from the whole command
     /// line in [`Ctx::new`] and carried unchanged into every derived context.
@@ -426,7 +427,7 @@ impl<'a> Ctx<'a> {
             scope,
             rewritten_base: scope.session_cwd(),
             raw_base: scope.session_cwd().map(str::to_string),
-            places: scratch_place::PlaceBases::new(scope),
+            places: managed_places::PlaceBases::new(scope),
             worktree_rm_eligible: eligible(worktree_rm_eligible),
             deletion_rm_eligible: DeletionEligibility::of(eligible(deletion_rm_eligible), eligible),
             checkout_exempt_eligible: eligible(checkout_exempt_eligible),
@@ -464,7 +465,7 @@ impl<'a> Ctx<'a> {
         Ctx {
             rewritten_base: None,
             raw_base: None,
-            places: scratch_place::PlaceBases::unknown(),
+            places: managed_places::PlaceBases::unknown(),
             ..self.clone()
         }
     }

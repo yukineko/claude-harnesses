@@ -201,3 +201,35 @@ test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 10 filtered out;
     Finished `release` profile [optimized] target(s) in 0.37s
      Running tests/holes_find_fileops_red_20261201.rs (target/release/deps/holes_find_fileops_red_20261201-9dca4afc47f16923)
 error: test failed, to rerun pass `-p blastguard --test holes_find_fileops_red_20261201`"""
+
+[[task]]
+id = "f694f707"
+title = "blastguard: cp/mv onto /dev/disk0 allowed"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "blastguard",
+    "fail-open",
+    "p1",
+]
+touched_files = []
+status = "pending"
+notes = "observed 2026-12-01 at commit 3f5218e76 (branch red-holes-1201): decision Allow vs expected Deny"
+created_at = 1796133958
+updated_at = 1796133958
+weight = 0.0
+rev = 0
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test --release -p blastguard --test holes_find_fileops_red_20261201 to_dev_disk"
+rev = "3f5218e763d533952dacb1c736de082661078a7c"
+observed_at = 1796133958
+detail = """
+exit 101:   mv_to_dev_disk_is_deny
+
+test result: FAILED. 0 passed; 2 failed; 0 ignored; 0 measured; 9 filtered out; finished in 0.11s
+
+    Finished `release` profile [optimized] target(s) in 0.39s
+     Running tests/holes_find_fileops_red_20261201.rs (target/release/deps/holes_find_fileops_red_20261201-9dca4afc47f16923)
+error: test failed, to rerun pass `-p blastguard --test holes_find_fileops_red_20261201`"""

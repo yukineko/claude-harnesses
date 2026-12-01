@@ -78,7 +78,10 @@ fn f1_signal_dash_one_with_runtime_pid_is_ask_not_deny() {
 #[test]
 fn f1_unclosed_quote_after_signal_dash_one_is_not_deny() {
     let (got, out) = run("kill -1 1234 '");
-    assert!(got == "ask" || got == "allow", "{got}: {out}");
+    assert_eq!(
+        got, "deny",
+        "varexp ban (user ruling 2026-12-01, harness_core::shellexp: unterminated quote is undetermined) supersedes (was: ask or allow): {out}"
+    );
 }
 
 /// Kept from the earlier RED: pid -1 literal stays Deny.

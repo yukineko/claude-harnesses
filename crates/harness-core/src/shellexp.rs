@@ -95,6 +95,16 @@
 //! not absolute, is `/` alone, or contains a character outside
 //! `[A-Za-z0-9_./-]`. A clean command with no `$HOME` is returned unchanged
 //! (`Some`).
+//!
+//! Tilde (added 2026-12-01, same ruling: a `cd ~/…` made donegate unable to
+//! attribute a session's writes): an UNQUOTED `~` (unquoted text only — not
+//! inside single or double quotes, not in a heredoc body, not backslash-escaped)
+//! that starts a word — it is the first byte of the text or follows whitespace
+//! or one of `; & | (` — and is followed by `/`, whitespace, one of `; & | )`,
+//! or the end of the text, is replaced by `home` (bash's tilde expansion). A
+//! `~` followed by anything else (`~user`, `~+`, `~-`, `~1`) or not at a word
+//! start (`a~/b`, `X=~/b`) is left untouched. Tilde does not affect
+//! [`scan_command`] (it is not a variable expansion).
 
 /// Environment variables whose expansion stays allowed (their value is fixed
 /// by the environment, not by the command, provided rule 5 holds).

@@ -923,6 +923,11 @@ doc = "docs/specs/blastguard.md"
 reason = "'振る舞い' bullet '`git apply`/`git am` に here-document で渡した patch の本文を…shell として判定する' (gitsub-migrate: now a fact producer feeding rules/git.toml git-apply-patch-refusal): read_patch_readers, the +/space-stripped shell view, the stronger-of combine (detect.rs), the Ask refusal shapes and the KNOWN GAP list (backlog 42741ea3)."
 
 [[spec]]
+path = "crates/blastguard/src/detect/git_apply_patch_tests.rs"
+doc = "docs/specs/blastguard.md"
+reason = "Unit tests of the same '振る舞い' bullet ('`git apply`/`git am` に here-document で渡した patch の本文を…shell として判定する'), moved unchanged out of src/facts/git_apply_patch.rs by gitsub-migrate (fb025c6cf) because their verdict type now lives in detect: they pin the patch-body Ask shapes and the KNOWN GAP list end to end through rules/git.toml."
+
+[[spec]]
 path = "crates/blastguard/src/detect/interpreter/python_written_files.rs"
 doc = "docs/specs/blastguard.md"
 reason = "'振る舞い' bullet 'quoted `python3 - <<'PY'` program が書いたファイルも…同じ判定にかける': the literal open().write / Path().write_text readers, unreadable-write and opaque-target fallbacks, over-approximations and GAP list (backlog 245a4c5f)."

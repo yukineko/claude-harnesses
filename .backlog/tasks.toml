@@ -138,3 +138,194 @@ exit 101: ng blastguard v0.2.1135 (/Users/yuki/src/.harness-worktrees/flow-52cf1
     Finished `test` profile [unoptimized + debuginfo] target(s) in 0.80s
      Running tests/dotglob_glob_dotname_failopen_20261120.rs (target/debug/deps/dotglob_glob_dotname_failopen_20261120-b090996143c2afa8)
 error: test failed, to rerun pass `-p blastguard --test dotglob_glob_dotname_failopen_20261120`"""
+
+[[task]]
+id = "5bb26a37"
+title = "blastguard: find -fprint/-fls onto system path allowed"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "blastguard",
+    "fail-open",
+    "p1",
+]
+touched_files = []
+status = "pending"
+notes = "observed 2026-12-01 at commit 3f5218e76 (branch red-holes-1201): decision Allow vs expected Deny"
+created_at = 1796133610
+updated_at = 1796133610
+weight = 0.0
+rev = 0
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test --release -p blastguard --test holes_find_fileops_red_20261201 find_f"
+rev = "3f5218e763d533952dacb1c736de082661078a7c"
+observed_at = 1796133610
+detail = """
+exit 101:  finished in 0.26s
+
+   Compiling blastguard v0.2.1155 (/Users/yuki/src/.harness-worktrees/red-holes-1201/crates/blastguard)
+    Finished `release` profile [optimized] target(s) in 3m 11s
+     Running tests/holes_find_fileops_red_20261201.rs (target/release/deps/holes_find_fileops_red_20261201-9dca4afc47f16923)
+error: test failed, to rerun pass `-p blastguard --test holes_find_fileops_red_20261201`"""
+
+[[task]]
+id = "d3678719"
+title = "blastguard: gfind / -delete allowed"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "blastguard",
+    "fail-open",
+    "p1",
+]
+touched_files = []
+status = "pending"
+notes = "observed 2026-12-01 at commit 3f5218e76 (branch red-holes-1201): decision Allow vs expected Deny (same as find / -delete)"
+created_at = 1796133927
+updated_at = 1796133927
+weight = 0.0
+rev = 0
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test --release -p blastguard --test holes_find_fileops_red_20261201 gfind_root"
+rev = "3f5218e763d533952dacb1c736de082661078a7c"
+observed_at = 1796133927
+detail = """
+exit 101: ind_root_delete_is_deny
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 10 filtered out; finished in 0.11s
+
+    Finished `release` profile [optimized] target(s) in 0.37s
+     Running tests/holes_find_fileops_red_20261201.rs (target/release/deps/holes_find_fileops_red_20261201-9dca4afc47f16923)
+error: test failed, to rerun pass `-p blastguard --test holes_find_fileops_red_20261201`"""
+
+[[task]]
+id = "f694f707"
+title = "blastguard: cp/mv onto /dev/disk0 allowed"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "blastguard",
+    "fail-open",
+    "p1",
+]
+touched_files = []
+status = "pending"
+notes = "observed 2026-12-01 at commit 3f5218e76 (branch red-holes-1201): decision Allow vs expected Deny"
+created_at = 1796133958
+updated_at = 1796133958
+weight = 0.0
+rev = 0
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test --release -p blastguard --test holes_find_fileops_red_20261201 to_dev_disk"
+rev = "3f5218e763d533952dacb1c736de082661078a7c"
+observed_at = 1796133958
+detail = """
+exit 101:   mv_to_dev_disk_is_deny
+
+test result: FAILED. 0 passed; 2 failed; 0 ignored; 0 measured; 9 filtered out; finished in 0.11s
+
+    Finished `release` profile [optimized] target(s) in 0.39s
+     Running tests/holes_find_fileops_red_20261201.rs (target/release/deps/holes_find_fileops_red_20261201-9dca4afc47f16923)
+error: test failed, to rerun pass `-p blastguard --test holes_find_fileops_red_20261201`"""
+
+[[task]]
+id = "0bbc5cc3"
+title = "blastguard: g-prefixed cp/mv/ln/install onto /etc/hosts allowed"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "blastguard",
+    "fail-open",
+    "p1",
+]
+touched_files = []
+status = "pending"
+notes = "observed 2026-12-01 at commit 3f5218e76 (branch red-holes-1201): decision Allow vs expected Deny (same as cp/mv/ln/install)"
+created_at = 1796133988
+updated_at = 1796133988
+weight = 0.0
+rev = 0
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test --release -p blastguard --test holes_find_fileops_red_20261201 g"
+rev = "3f5218e763d533952dacb1c736de082661078a7c"
+observed_at = 1796133988
+detail = """
+exit 101: cision_as_plain_xargs_rm
+
+test result: FAILED. 0 passed; 6 failed; 0 ignored; 0 measured; 5 filtered out; finished in 0.13s
+
+    Finished `release` profile [optimized] target(s) in 0.23s
+     Running tests/holes_find_fileops_red_20261201.rs (target/release/deps/holes_find_fileops_red_20261201-9dca4afc47f16923)
+error: test failed, to rerun pass `-p blastguard --test holes_find_fileops_red_20261201`"""
+
+[[task]]
+id = "dcc4b7bb"
+title = "blastguard: parallel cp onto /etc/hosts allowed"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "blastguard",
+    "fail-open",
+    "p1",
+]
+touched_files = []
+status = "pending"
+notes = "observed 2026-12-01 at commit 3f5218e76 (branch red-holes-1201): decision Allow vs expected at least Ask"
+created_at = 1796134021
+updated_at = 1796134021
+weight = 0.0
+rev = 0
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test --release -p blastguard --test holes_find_fileops_red_20261201 parallel_cp"
+rev = "3f5218e763d533952dacb1c736de082661078a7c"
+observed_at = 1796134021
+detail = """
+exit 101: _etc_hosts_is_not_allow
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 10 filtered out; finished in 0.11s
+
+    Finished `release` profile [optimized] target(s) in 0.33s
+     Running tests/holes_find_fileops_red_20261201.rs (target/release/deps/holes_find_fileops_red_20261201-9dca4afc47f16923)
+error: test failed, to rerun pass `-p blastguard --test holes_find_fileops_red_20261201`"""
+
+[[task]]
+id = "c6b83fb7"
+title = "blastguard: nice xargs rm allowed while xargs rm asks"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "blastguard",
+    "fail-open",
+    "p1",
+]
+touched_files = []
+status = "pending"
+notes = "Observed 2026-12-01 at commit 3f5218e76: nice variant Allow vs plain xargs rm Ask; expected equal"
+created_at = 1796134053
+updated_at = 1796134053
+weight = 0.0
+rev = 0
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test --release -p blastguard --test holes_find_fileops_red_20261201 nice_xargs"
+rev = "3f5218e763d533952dacb1c736de082661078a7c"
+observed_at = 1796134053
+detail = """
+exit 101: ision_as_plain_xargs_rm
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 10 filtered out; finished in 0.17s
+
+    Finished `release` profile [optimized] target(s) in 0.65s
+     Running tests/holes_find_fileops_red_20261201.rs (target/release/deps/holes_find_fileops_red_20261201-9dca4afc47f16923)
+error: test failed, to rerun pass `-p blastguard --test holes_find_fileops_red_20261201`"""

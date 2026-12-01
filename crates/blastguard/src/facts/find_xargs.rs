@@ -6,8 +6,6 @@
 //! 再解析した結果 (`clear` / `ask` / `deny` の語と理由文) を事実として載せる。
 //! ここは事実を持つだけで、遮断・確認などの結論は持たない。結論は `rules/find_xargs.toml`。
 
-use crate::model::Decision;
-
 /// `exec.payload` の語: 再解析した内側のコマンドが何も制限しなかった。
 pub const PAYLOAD_CLEAR: &str = "clear";
 /// `exec.payload` の語: 内側のコマンドが確認 (または判定不能) に解決した。
@@ -81,21 +79,10 @@ impl FindXargsFacts {
         }
     }
 
-    /// 再解析した内側のコマンドの判定を語と理由文として載せる。
-    pub fn set_payload(&mut self, inner: &Decision) {
-        match inner {
-            Decision::Allow => {
-                self.payload = PAYLOAD_CLEAR;
-                self.payload_reason.clear();
-            }
-            Decision::Ask(why) => {
-                self.payload = PAYLOAD_ASK;
-                self.payload_reason = why.clone();
-            }
-            Decision::Deny(why) => {
-                self.payload = PAYLOAD_DENY;
-                self.payload_reason = why.clone();
-            }
-        }
+    /// 再解析した内側のコマンドの結果を語 (`PAYLOAD_*`) と理由文として載せる。
+    /// 語への変換は呼び出し側が行う (この層は結論の型に依存しない)。
+    pub fn set_payload(&mut self, word: &'static str, reason: String) {
+        self.payload = word;
+        self.payload_reason = reason;
     }
 }

@@ -279,7 +279,7 @@ fn find_facts(rest: &[&str], seg: Option<&str>, depth: usize, ctx: &Ctx<'_>) -> 
             let _ = acc.record(depth_exhausted());
         }
     }
-    facts.set_payload(&payload_deny.unwrap_or_else(|| acc.finish()));
+    set_payload_from(&mut facts, &payload_deny.unwrap_or_else(|| acc.finish()));
     facts
 }
 
@@ -293,6 +293,17 @@ pub(super) fn find_decision(
     ctx: &Ctx<'_>,
 ) -> Decision {
     judge(&find_facts(rest, seg, depth, ctx))
+}
+
+/// Put a re-analysed inner command's result into the facts as a word
+/// (`exec.payload`) plus its reason; the word carries no decision of its own.
+fn set_payload_from(facts: &mut FindXargsFacts, inner: &Decision) {
+    use crate::facts::find_xargs::{PAYLOAD_ASK, PAYLOAD_CLEAR, PAYLOAD_DENY};
+    match inner {
+        Decision::Allow => facts.set_payload(PAYLOAD_CLEAR, String::new()),
+        Decision::Ask(why) => facts.set_payload(PAYLOAD_ASK, why.clone()),
+        Decision::Deny(why) => facts.set_payload(PAYLOAD_DENY, why.clone()),
+    }
 }
 
 /// Evaluate `facts` with the bundled rules and record the outcome. Anything
@@ -332,7 +343,7 @@ pub(super) fn xargs_decision(
 ) -> Decision {
     let mut facts = FindXargsFacts::new("xargs", "payload");
     if depth >= MAX_SHELL_DEPTH {
-        facts.set_payload(&depth_exhausted());
+        set_payload_from(&mut facts, &depth_exhausted());
         return judge(&facts);
     }
     if let Some(start) = xargs_command_start(rest) {
@@ -342,7 +353,7 @@ pub(super) fn xargs_decision(
             let verdict = detect_bash(&inner, depth + 1, ctx);
             facts.separators_lost =
                 matches!(verdict, Decision::Allow) && word_separators_lost(seg, rest, start);
-            facts.set_payload(&verdict);
+            set_payload_from(&mut facts, &verdict);
         }
     }
     judge(&facts)

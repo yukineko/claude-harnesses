@@ -209,9 +209,11 @@ pub(super) fn is_raw_disk(p: &str) -> bool {
     let Some(name) = p.strip_prefix("/dev/") else {
         return false;
     };
-    ["disk", "rdisk", "sd", "hd", "vd", "xvd", "nvme", "mmcblk"]
-        .iter()
-        .any(|d| name.starts_with(d))
+    [
+        "disk", "rdisk", "sd", "hd", "vd", "xvd", "nvme", "mmcblk", "mapper/", "dm-", "md",
+    ]
+    .iter()
+    .any(|d| name.starts_with(d))
 }
 
 #[cfg(test)]

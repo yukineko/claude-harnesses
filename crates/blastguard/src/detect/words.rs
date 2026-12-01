@@ -161,6 +161,9 @@ const PROGRAM_NAME_ALIASES: &[(&str, &str)] = &[
     ("gchown", "chown"),
     ("gchgrp", "chgrp"),
     ("gdd", "dd"),
+    ("grm", "rm"),
+    ("gtee", "tee"),
+    ("gshred", "shred"),
 ];
 
 fn canonical_program_name(name: &str) -> Option<&'static str> {

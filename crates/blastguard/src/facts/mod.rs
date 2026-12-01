@@ -10,6 +10,7 @@ pub mod find_xargs;
 pub mod gh;
 pub mod git;
 pub mod kill;
+pub mod protected;
 pub mod readonly;
 pub mod relink;
 pub mod rm;

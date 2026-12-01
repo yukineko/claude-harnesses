@@ -115,7 +115,7 @@ doc = "docs/specs/blastguard.md"
 reason = "git write-target extension (backlog 5c848034 round 2): static read (no subprocess) of .git/config and ~/.gitconfig [alias] and [remote] url/pushurl so stored aliases and remote names resolve to their landings; unreadable config contributes nothing and visible-word judgement remains."
 
 [[spec]]
-path = "crates/blastguard/src/detect/protected/operand.rs"
+path = "crates/blastguard/src/detect/protected_call/operand.rs"
 doc = "docs/specs/blastguard.md"
 reason = "protected/system path judgement (backlog 5c848034 round 2): single quote-removal entry via the shell word parser, so system-dir, protected-path, landing and git_moved_dir checks all see the unquoted spelling (`\"/etc\"/f` judged as `/etc/f`)."
 
@@ -260,7 +260,7 @@ doc = "docs/specs/blastguard.md"
 reason = "'振る舞い' bullet 'system-harm（システムを壊すコマンド）は常に Deny': shell-word reading of rm operands (quote removal, brace expansion, ~/$HOME, same-line literal variable and echo/printf substitution resolution, unresolvable expansion fails closed to Ask), backlog 3c750df2."
 
 [[spec]]
-path = "crates/blastguard/src/detect/protected.rs"
+path = "crates/blastguard/src/detect/protected_call.rs"
 doc = "docs/specs/blastguard.md"
 reason = "'振る舞い' bullets 'disarm-by-non-write 規則' (protected path verdicts), 'system-harm…は常に Deny' (system_path_block carries SYSTEM_HARM_MARK) and '`Library/LaunchAgents` への新規ファイルは Ask' (launch_agents_new_file_ask, backlog e34eb0be)."
 
@@ -635,9 +635,14 @@ doc = "docs/specs/blastguard.md"
 reason = "module list bullet `detect/verdict_acc`: VerdictAcc folds sub-verdicts Deny > Ask > Allow via Verdict::worst_of; moved out of detect.rs unchanged (file-growth cap)."
 
 [[spec]]
-path = "crates/blastguard/src/detect/file_tool.rs"
+path = "crates/blastguard/src/detect/file_tool_call.rs"
 doc = "docs/specs/blastguard.md"
-reason = "module list bullet `detect/file_tool` and '振る舞い' bullet 'Write の deny（detect_write）': extract_path / detect_write / detect_edit / file_tool_system_block; moved out of detect.rs unchanged (file-growth cap)."
+reason = "module list bullet `detect/file_tool` and '振る舞い' bullet 'Write の deny（detect_write）': extract_path / detect_write / detect_edit / unreadable_operand fact extraction; the verdicts come from rules/protected.toml (protected-migrate)."
+
+[[spec]]
+path = "crates/blastguard/src/facts/protected.rs"
+doc = "docs/specs/blastguard-declarative-rules.md"
+reason = "section '4. ルールスキーマ(b)' subsection 'facts 語彙' (protected.classes) and section '10. facts lib の境界(h)': protected / file_tool fact extraction feeding rules/protected.toml."
 
 [[spec]]
 path = "crates/blastguard/src/detect/budget.rs"

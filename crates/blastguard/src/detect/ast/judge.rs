@@ -569,7 +569,7 @@ pub(crate) fn classify(effect: Effect, target: &Value, cwd: &Value, ctx: &PathCt
 /// Every other placement (the project main tree, another worktree, an
 /// undetermined one) keeps the full list.
 pub(crate) fn names_command_running_config(target: &Value, cwd: &Value, ctx: &PathCtx) -> bool {
-    use crate::detect::protected;
+    use crate::detect::protected_call as protected;
     use harness_core::verdict::Determination;
 
     let Ok(path) = place(target, cwd, ctx) else {
@@ -727,7 +727,7 @@ fn place(target: &Value, cwd: &Value, ctx: &PathCtx) -> Result<String, String> {
 /// Table C class of the absolute, `..`-free value `path` (see [`classify`]).
 fn class_of(effect: Effect, path: &str, scope: &SafeRoots) -> Result<PathClass, String> {
     use crate::detect::rm::new_layer;
-    use crate::detect::{harm_mark, protected};
+    use crate::detect::{harm_mark, protected_call as protected};
     use crate::scope::Placement;
     use harness_core::verdict::Determination;
 

@@ -9,7 +9,7 @@
 //! `cp x /etc/f` is Deny). Removing the quotes at each caller was the recurring
 //! gap: a new caller, a new spelling hole.
 //!
-//! The path judgements ([`super::protected`], `git_moved_dir`) therefore call
+//! The path judgements ([`super`], `git_moved_dir`) therefore call
 //! [`plain`] FIRST and use its value for everything after. The removal is done
 //! by the shell word parser ([`first_shell_word`]), once; a word that still
 //! needs real expansion (`$`, backtick) is returned untouched so the callers'
@@ -30,11 +30,9 @@ pub(super) fn unquoted_operand(word: &str) -> Option<String> {
     Some(plain)
 }
 
-/// The word with its quoting removed the way bash does it. A word holding a
-/// `$'…'` / `$"…"` run is decoded by the shell-word decoder that reads ANSI-C
-/// escapes (`$'/etc'` is `/etc`, `$'\x2fetc'` is `/etc`); every other word is
-/// read by [`first_shell_word`]. `None` when the word cannot be read to one
-/// word (an undecodable escape, an unclosed quote).
+/// The shell word `word` decodes to (`$'..'` / `$".."` through the git argv
+/// decoder, everything else through the shell word parser), or `None` when it
+/// cannot be decoded to exactly one word.
 fn decode(word: &str) -> Option<String> {
     if word.contains("$'") || word.contains("$\"") {
         return match crate::detect::git::stash_argv_words(word) {
@@ -45,9 +43,8 @@ fn decode(word: &str) -> Option<String> {
     first_shell_word(word)
 }
 
-/// The word with its quoting removed ([`decode`]), or the word itself when it
-/// cannot be read. The owned twin of [`plain`] for the callers that keep a
-/// `String` and treat a leftover `$` as "known only at run time" themselves.
+/// The decoded word, or the word itself when it cannot be decoded. Unlike
+/// [`unquoted_operand`] it does not reject a result that still holds `$`.
 pub(in crate::detect) fn decoded(word: &str) -> String {
     decode(word).unwrap_or_else(|| word.to_string())
 }
@@ -70,19 +67,15 @@ pub(in crate::detect) fn plain(word: &str) -> Cow<'_, str> {
 /// expansion is larger than [`MAX_GLOB_EXPANSIONS`]. The caller never reads
 /// `None` as "nothing there": it keeps whatever verdict it already had.
 pub(in crate::detect) fn expand_dir_globs(path: &str) -> Option<Vec<String>> {
-    // The whole path is matched first: `/[et]*/hosts` is `/etc/hosts` (the one
-    // match that exists), not every directory `/[et]*` names. Only when no
-    // full path exists (a NEW file under a glob directory) are the matching
-    // directories joined with the leaf as written.
     expand_glob_path(path)
         .filter(|p| !p.is_empty())
         .or_else(|| expand_dir_components(path))
 }
 
-/// The EXISTING paths an absolute `path` expands to when every glob component
-/// (the last one too) is matched against a directory listing; `None` when
-/// nothing is established (relative, backslash, unreadable listing, over
-/// [`MAX_GLOB_EXPANSIONS`]). An empty list means no path matches.
+/// The existing entries an absolute glob `path` expands to (every component,
+/// the leaf included, matched against the real filesystem). `None` when the
+/// path is relative, carries a backslash, a listing cannot be read, or the
+/// expansion exceeds [`MAX_GLOB_EXPANSIONS`].
 pub(in crate::detect) fn expand_glob_path(path: &str) -> Option<Vec<String>> {
     use globset::GlobBuilder;
     use std::path::Path;
@@ -115,10 +108,6 @@ pub(in crate::detect) fn expand_glob_path(path: &str) -> Option<Vec<String>> {
         let mut next = Vec::new();
         for base in &current {
             let dir = if base.is_empty() { "/" } else { base.as_str() };
-            // A directory that cannot be listed contributes no match here;
-            // the caller only acts on the matches it can see (a Deny needs
-            // every SEEN match to be a system path, and an unseen one is
-            // another place the same write lands).
             let Determination::Known(entries) =
                 harness_core::boundary::read_dir_entries(Path::new(dir))
             else {
@@ -148,6 +137,9 @@ pub(in crate::detect) fn expand_glob_path(path: &str) -> Option<Vec<String>> {
     Some(current)
 }
 
+/// The directories of `path` with glob DIRECTORY components expanded against the
+/// real filesystem, each joined with the leaf as written (the leaf need not
+/// exist).
 fn expand_dir_components(path: &str) -> Option<Vec<String>> {
     use globset::GlobBuilder;
     use std::path::Path;
@@ -197,5 +189,5 @@ fn expand_dir_components(path: &str) -> Option<Vec<String>> {
     )
 }
 
-/// Most directories one glob path may expand to before it is left unresolved.
+/// Upper bound on the entries one glob expansion may produce.
 const MAX_GLOB_EXPANSIONS: usize = 64;

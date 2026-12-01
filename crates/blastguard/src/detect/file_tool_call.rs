@@ -1,11 +1,16 @@
 //! File-tool handling (Write / Edit / MultiEdit / NotebookEdit): the target
-//! path extraction and the per-tool verdicts `detect_scoped` dispatches to.
-//! Moved out of `detect.rs` unchanged (file-growth cap).
+//! path extraction and the call sites `detect_scoped` dispatches to.
+//!
+//! Since protected-migrate (2026-12-02) this module holds NO verdict of its own:
+//! it observes which fact applies to the call (unreadable operand, main-tree
+//! target, git internals, protected / system path, config file, empty content,
+//! or none) and [`judge`] lets `rules/protected.toml` decide what it means.
 
 use serde_json::Value;
 
-use super::protected::{protected_path_block, system_landing_block};
+use super::protected_call::{judge, protected_path_block, system_landing_block};
 use super::{exclude, Ctx, Decision, UNREADABLE_OPERAND};
+use crate::facts::protected::class;
 
 fn extract_path(ti: Option<&Value>) -> Option<String> {
     let v = ti?;
@@ -19,22 +24,27 @@ fn extract_path(ti: Option<&Value>) -> Option<String> {
     None
 }
 
+/// Write is new/overwrite both. We stay conservative and only refuse the
+/// clearly destructive shapes: replacing a (non-config) file with empty content,
+/// or overwriting git internals. Everything else is allowed.
 pub(super) fn detect_write(ti: Option<&Value>, ctx: &Ctx<'_>) -> Decision {
     let path = match extract_path(ti) {
         Some(p) => p,
         None => return unreadable_operand("Write", "file_path"),
     };
     if let Some(why) = crate::main_tree::refusal(ctx.scope, &path, ctx.raw_base.as_deref()) {
-        return Decision::deny(format!("Write: {why}"));
+        return judge("Write", class::MAIN_TREE_REFUSAL, format!("Write: {why}"));
     }
     // Git internals first: a whole-file Write over `.git/<x>` has always been a
     // flat Deny. `.git/config` (and `.git/hooks/**`) are ALSO protected paths,
     // whose verdict is the weaker Ask — checking the protected list first would
     // downgrade that Deny (backlog 03885f11). The stricter verdict wins.
     if exclude::is_git_internal(&path) {
-        return Decision::deny(format!(
-            "Write would overwrite git internals ({path}) — refusing"
-        ));
+        return judge(
+            "Write",
+            class::GIT_INTERNAL,
+            format!("Write would overwrite git internals ({path}) — refusing"),
+        );
     }
     // BEFORE the config-file allowlist, not after: `.claude/**`, `*.toml` and
     // `settings.local.json` are all matched by `is_config_file`, so the
@@ -50,18 +60,20 @@ pub(super) fn detect_write(ti: Option<&Value>, ctx: &Ctx<'_>) -> Decision {
         return deny;
     }
     if exclude::is_config_file(&path) {
-        return Decision::Allow;
+        return judge("Write", class::CONFIG_FILE, String::new());
     }
     let content = ti
         .and_then(|v| v.get("content"))
         .and_then(|c| c.as_str())
         .unwrap_or("");
     if content.trim().is_empty() {
-        return Decision::deny(format!(
-            "Write would replace {path} with empty content, wiping the file"
-        ));
+        return judge(
+            "Write",
+            class::EMPTY_CONTENT,
+            format!("Write would replace {path} with empty content, wiping the file"),
+        );
     }
-    Decision::Allow
+    judge("Write", class::CLEAN, String::new())
 }
 
 /// Edit / MultiEdit / NotebookEdit: a partial edit of an ordinary file is
@@ -76,7 +88,7 @@ pub(super) fn detect_edit(ti: Option<&Value>, ctx: &Ctx<'_>) -> Decision {
         None => return unreadable_operand("Edit", "file_path/notebook_path"),
     };
     if let Some(why) = crate::main_tree::refusal(ctx.scope, &path, ctx.raw_base.as_deref()) {
-        return Decision::deny(format!("Edit: {why}"));
+        return judge("Edit", class::MAIN_TREE_REFUSAL, format!("Edit: {why}"));
     }
     if let Some(deny) = protected_path_block(ctx, "Edit", &path) {
         return deny;
@@ -84,37 +96,27 @@ pub(super) fn detect_edit(ti: Option<&Value>, ctx: &Ctx<'_>) -> Decision {
     if let Some(deny) = system_landing_block(ctx, "Edit", &path) {
         return deny;
     }
-    Decision::Allow
+    judge("Edit", class::CLEAN, String::new())
 }
 
-/// Verdict for a call blastguard has jurisdiction over whose operand it could
-/// not extract.
+/// The refusal for a tool call whose target path could not be read from the
+/// payload (missing, empty, or not a string).
 ///
-/// # Why `Ask` and not `Allow`
-///
-/// This is the crate's own front door failing the test the crate exists to
-/// enforce. `model.rs:5` names the defect: a two-valued form "forced every
-/// construct blastguard cannot analyse into `Allow`, i.e. 'I don't understand
-/// this' was recorded as 'this is fine'". The 25-odd sub-analysers in this file
-/// were all converted to say `Ask` for constructs they cannot parse — but the
-/// entry points, where the input itself is unreadable, were left binary. An
-/// analyser that refuses to guess about a nested `$(...)` while its front door
-/// waves through a payload it could not parse at all is not fail-closed; it is
-/// fail-closed in the part that was looked at.
-///
-/// # Why `Ask` and not `Deny`
-///
-/// Same reason as [`protected_path_block`]: the unreadability is certain, the
-/// HARM is not. A payload shape blastguard does not recognise is usually a
-/// version skew between the hook and Claude Code, not an attack. `Ask` puts it
-/// to the human when one is present, and `Decision::hardened` collapses it to
-/// `Deny` in every headless/agent context where nobody can answer — so the
-/// autonomous threat model gets the strict answer either way.
+/// The unreadability is certain, the HARM is not. A payload shape blastguard
+/// does not recognise is usually a version skew between the hook and Claude
+/// Code, not an attack. The rule asks the human when one is present, and
+/// `Decision::hardened` collapses it to a Deny in every headless/agent context
+/// where nobody can answer — so the autonomous threat model gets the strict
+/// answer either way.
 pub(super) fn unreadable_operand(tool: &str, field: &str) -> Decision {
-    Decision::ask(format!(
-        "{UNREADABLE_OPERAND} the operand of this {tool} call ({field} is \
-         missing, empty, or not a string), so it was never analysed — refusing \
-         to guess. If this recurs, blastguard's payload schema has drifted from \
-         what Claude Code sends and needs updating."
-    ))
+    judge(
+        tool,
+        class::UNREADABLE_OPERAND,
+        format!(
+            "{UNREADABLE_OPERAND} the operand of this {tool} call ({field} is \
+             missing, empty, or not a string), so it was never analysed — refusing \
+             to guess. If this recurs, blastguard's payload schema has drifted from \
+             what Claude Code sends and needs updating."
+        ),
+    )
 }

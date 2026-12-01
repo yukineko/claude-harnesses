@@ -307,8 +307,9 @@ fn migrated_families_is_exactly_kill_after_kill_migrate() {
             blastguard::ruleengine::Family::ScriptFile,
             blastguard::ruleengine::Family::Executors,
             blastguard::ruleengine::Family::SystemPaths,
+            blastguard::ruleengine::Family::Protected,
         ],
-        "kill, readonly, gh, tee, rm, git, find/xargs, fileops, relink, script_file, executors and system_paths are migrated (2026-12-01)"
+        "kill, readonly, gh, tee, rm, git, find/xargs, fileops, relink, script_file, executors, system_paths and protected are migrated (2026-12-02)"
     );
 }
 

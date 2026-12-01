@@ -28,7 +28,7 @@ use std::path::{Path, PathBuf};
 use harness_core::boundary;
 use harness_core::verdict::Determination;
 
-use crate::detect::protected::operand::decoded;
+use crate::detect::protected_call::operand::decoded;
 
 /// Git stops following includes at this depth.
 const MAX_INCLUDE_DEPTH: usize = 10;

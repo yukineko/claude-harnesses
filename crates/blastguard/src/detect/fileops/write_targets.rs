@@ -53,8 +53,8 @@ use harness_core::verdict::Determination;
 
 use super::super::git::argv::{parse, Opt, Parsed, Spec};
 use super::super::git::{git_global_config_assignments, git_moved_dir};
-use super::super::protected::operand::decoded;
-use super::super::protected::{
+use super::super::protected_call::operand::decoded;
+use super::super::protected_call::{
     physical_landing, protected_ancestor_landing_ask, protected_glob_deny, protected_landing_block,
     protected_path_block, protected_path_lexical_block, system_landing_block, system_path_block,
 };

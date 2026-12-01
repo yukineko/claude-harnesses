@@ -97,8 +97,8 @@ cannot tell which files it writes and refuses to guess",
     // even without `--directory` (backlog f63b97b3).
     if let Some(b) = base.as_deref() {
         let action = "git apply";
-        if let Some(d) = super::super::protected::protected_landing_block(ctx, action, b)
-            .or_else(|| super::super::protected::protected_path_block(ctx, action, b))
+        if let Some(d) = super::super::protected_call::protected_landing_block(ctx, action, b)
+            .or_else(|| super::super::protected_call::protected_path_block(ctx, action, b))
         {
             return d;
         }
@@ -109,7 +109,7 @@ cannot tell which files it writes and refuses to guess",
     // an ancestor of ~/.claude. Without it, the patch text names the paths.
     if parsed.hits_of("directory").next().is_none() {
         if let Some(d) = base.as_deref().and_then(|b| {
-            super::super::protected::protected_ancestor_landing_ask(ctx, "git apply", b)
+            super::super::protected_call::protected_ancestor_landing_ask(ctx, "git apply", b)
         }) {
             return d;
         }
@@ -132,9 +132,11 @@ tell whether the patch lands on a protected path and refuses to guess",
             }
         };
         let action = "git apply --directory";
-        if let Some(d) = super::super::protected::protected_landing_block(ctx, action, &abs)
-            .or_else(|| super::super::protected::protected_path_block(ctx, action, &abs))
-            .or_else(|| super::super::protected::protected_ancestor_landing_ask(ctx, action, &abs))
+        if let Some(d) = super::super::protected_call::protected_landing_block(ctx, action, &abs)
+            .or_else(|| super::super::protected_call::protected_path_block(ctx, action, &abs))
+            .or_else(|| {
+                super::super::protected_call::protected_ancestor_landing_ask(ctx, action, &abs)
+            })
         {
             return d;
         }

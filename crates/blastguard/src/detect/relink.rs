@@ -668,7 +668,7 @@ fn relinked(
 
 /// `physical_landing` of an absolute spelling, or why it has none.
 fn physical(spelling: &str) -> Result<String, String> {
-    match super::protected::physical_landing(spelling, None) {
+    match super::protected_call::physical_landing(spelling, None) {
         Some(Determination::Known(real)) => Ok(real),
         Some(Determination::Undetermined(u)) => Err(u.to_string()),
         None => Err(format!("the relinked path `{spelling}` cannot be placed")),

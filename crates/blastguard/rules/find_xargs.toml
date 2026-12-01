@@ -29,6 +29,15 @@ tool = "find"
 "find.confined" = false
 "find.system_harm" = true
 
+# find の -fprint / -fprint0 / -fprintf / -fls の出力先 (= 書き込み先) がシステム / ホーム側。
+[[rule]]
+id       = "find-output-file-system-harm"
+decision = "deny"
+reason   = "find -fprint/-fprint0/-fprintf/-fls writes its output into a system or home path [system harm: refused on every request, never handed back as a question]"
+[rule.match]
+tool = "find"
+"find.write_system" = true
+
 [[rule]]
 id       = "find-delete-unconfined"
 decision = "deny"

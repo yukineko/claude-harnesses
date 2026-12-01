@@ -692,7 +692,11 @@ fn judge(cmd: &str, raw: &str, ctx: &Ctx<'_>) -> Judged {
             }
         })
     });
-    let is_system = |p: &str| p == "/" || crate::scope::is_inside_system_dir(p);
+    // A raw disk / partition device node (`/dev/disk0`, `/dev/sda`) is system
+    // too: copying / moving onto it overwrites the filesystem (f694f707).
+    let is_system = |p: &str| {
+        p == "/" || crate::scope::is_inside_system_dir(p) || super::harm_mark::is_raw_disk(p)
+    };
     let hit = if is_system(&lexical) {
         Some(lexical.clone())
     } else {

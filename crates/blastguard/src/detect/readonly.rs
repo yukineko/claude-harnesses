@@ -550,6 +550,7 @@ pub(super) fn is_recognized_command(cmd: &str) -> bool {
         "rm" | "git"
             | "find"
             | "xargs"
+            | "parallel"
             | "truncate"
             | "shred"
             | "dd"

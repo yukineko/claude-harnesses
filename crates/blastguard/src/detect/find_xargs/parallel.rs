@@ -1,26 +1,38 @@
-//! GNU `parallel`, reduced to the direct command lines it runs.
+//! GNU `parallel` (and `sem`, which is `parallel --semaphore`), reduced to the
+//! direct command lines it runs.
 //!
-//! `parallel [OPTIONS] CMD … ::: items` starts, for each input tuple (one item
-//! of a single source, or one combination across several sources), ONE job:
+//! `parallel [OPTIONS] CMD … ::: items` starts, for each input tuple, ONE job:
 //! CMD with the tuple substituted for the replacement strings (or appended
-//! when there are none). Without `-q` parallel joins the words the outer shell
-//! left (quotes already removed) with spaces and a SUBSHELL reads that text
-//! again, so `parallel echo 'x; rm -rf ~' ::: a` runs `echo x; rm -rf ~ a`.
-//! This module builds those command lines — from the unquoted word texts, or
-//! quoted again under `-q` — and hands each to `detect_bash`, the judge of the
-//! direct form, then keeps the strictest verdict: `parallel gzip ::: *.log` is
-//! Allow exactly when `gzip *.log` is, `parallel {} -rf ~ ::: rm` is
-//! `rm -rf ~`. `--wd DIR` makes each line `cd DIR && LINE`.
+//! when there are none). A tuple is one item of a single source, one
+//! combination across several `:::` sources (`:::+` links them instead), the
+//! columns `--colsep` splits an item into, or the `-N`/`-n`/`-L` items grouped
+//! together (`-m`/`-X`: all of them). Without `-q` parallel joins the words the
+//! outer shell left (quotes already removed) with spaces and a SUBSHELL reads
+//! that text again, so `parallel echo 'x; rm -rf ~' ::: a` runs
+//! `echo x; rm -rf ~ a`. This module builds those command lines — from the
+//! unquoted word texts, or quoted again under `-q` — and hands each to
+//! `detect_bash`, the judge of the direct form. `--wd DIR` makes each line
+//! `cd DIR && LINE`; the files `--joblog` / `--results` / `--return` /
+//! `--tmpdir` write are judged as write targets.
+//!
+//! The verdict of [`parallel_decision`] is the strictest of two readings: the
+//! BASELINE (every non-option word before the first input marker, read as the
+//! start of a command line, with no items — the judgment this repository made
+//! before the reduction existed, which is a floor nothing may loosen) and the
+//! reduction above. So a form the reduction cannot read and answers Ask for
+//! still gets the Deny its visible command line earns.
 //!
 //! What cannot be reduced is Ask, never Allow: an option outside the arity
 //! tables (the command word cannot be located), a replacement string the
-//! tables do not know how to redefine or a perl expression `{= =}`, grouping
-//! (`-N` `-n` `-m` `-X` `-L` `--colsep`) and linked sources (`:::+`) whose
-//! tuples are not modelled, sources that mix files with literal items, an
+//! tables do not know how to redefine (`--rpl`, `-i`, `--plus` …), a perl
+//! expression `{= =}`, named columns (`--header`), grouping combined with
+//! several sources or `--colsep`, sources mixing files with literal items, an
 //! option value that may or may not be the command, and — for a shell, an
-//! interpreter, `eval` or a replacement string in command position (also
-//! behind a wrapper such as `nice`) — input items from stdin or a file (the
-//! items are executed as code).
+//! interpreter, `eval`, `--pipe` or a replacement string in command position
+//! (also behind a wrapper such as `nice`) — input items from a file, a `<`
+//! redirect or an expansion (the items are executed as code). Input arriving
+//! on a PIPE is judged by [`piped_code`] at the call site that sees the
+//! pipeline.
 //!
 //! Tables are data; the control flow below only reads them.
 
@@ -33,7 +45,7 @@ use super::{judge, set_payload_from, FindXargsFacts};
 
 /// Input-source markers: everything from the first one on is DATA for the
 /// command. `::::` / `::::+` read the items from FILES; a `+` ending links
-/// the sources instead of combining them.
+/// the source to the previous one instead of combining them.
 const INPUT_MARKERS: &[&str] = &[":::", "::::", ":::+", "::::+"];
 const FILE_MARKERS: &[&str] = &["::::", "::::+"];
 /// More tuples than this are not enumerated (Ask).
@@ -43,7 +55,7 @@ const MAX_TUPLES: usize = 256;
 /// OPTIONAL-value option's next word may be its value or the command (cannot
 /// be told: Ask); an option in no table leaves the command position
 /// undetermined (Ask).
-const VALUE_SHORT: &str = "jPSaNndELC";
+const VALUE_SHORT: &str = "jPSaNndELCI";
 const OPTIONAL_SHORT: &str = "lei";
 const FLAG_SHORT: &str = "kmXxuvqt0p";
 const VALUE_LONG: &[&str] = &[
@@ -67,7 +79,6 @@ const VALUE_LONG: &[&str] = &[
     "timeout",
     "workdir",
     "wd",
-    "header",
     "trim",
     "halt",
     "delay",
@@ -88,6 +99,8 @@ const VALUE_LONG: &[&str] = &[
     "arg-sep",
     "sshdelay",
     "tagstring",
+    "id",
+    "semaphorename",
 ];
 const OPTIONAL_LONG: &[&str] = &["max-lines", "eof"];
 const FLAG_LONG: &[&str] = &[
@@ -97,6 +110,7 @@ const FLAG_LONG: &[&str] = &[
     "null",
     "xargs",
     "pipe",
+    "pipepart",
     "round-robin",
     "tag",
     "link",
@@ -107,6 +121,7 @@ const FLAG_LONG: &[&str] = &[
     "eta",
     "progress",
     "dry-run",
+    "dryrun",
     "quote",
     "files",
     "semaphore",
@@ -114,10 +129,19 @@ const FLAG_LONG: &[&str] = &[
     "will-cite",
     "silent",
     "interactive",
+    "cleanup",
+    "transfer",
+    "nonall",
+    "version",
+    "help",
+    "citation",
+    "fg",
+    "bg",
+    "wait",
 ];
-/// Options that redefine or add replacement strings (`-I`/`-i` too): the
-/// substitution below no longer describes the command line.
-const REPLACE_SHORT: &str = "Ii";
+/// Options that redefine or add replacement strings (`-I STR` is modelled, the
+/// rest is not): the default substitution no longer describes the command line.
+const REPLACE_SHORT: &str = "i";
 const REPLACE_LONG: &[&str] = &[
     "replace",
     "rpl",
@@ -132,25 +156,23 @@ const REPLACE_LONG: &[&str] = &[
     "seqreplace",
     "slotreplace",
 ];
-/// Options that group several items into one job (or split one item into
-/// columns): the tuples are not the single items modelled here.
-const GROUPING_SHORT: &str = "NnLlmX";
-const GROUPING_LONG: &[&str] = &[
-    "max-args",
-    "max-replace-args",
-    "max-lines",
-    "xargs",
-    "colsep",
-    "col-sep",
-];
 /// Options whose value is a file parallel WRITES (judged as a write target).
-const OUTPUT_LONG: &[&str] = &["joblog", "results", "res", "tmpdir", "tempdir"];
+const OUTPUT_LONG: &[&str] = &["joblog", "results", "res", "tmpdir", "tempdir", "return"];
 /// Options naming the separator that starts the items (replacing `:::`).
 const SEPARATOR_LONG: &[&str] = &["argsep", "arg-sep"];
 /// Options naming the directory every job runs in.
 const WORKDIR_LONG: &[&str] = &["workdir", "wd"];
-/// Options keeping each command word quoted (no subshell re-reading).
-const QUOTE_LONG: &[&str] = &["quote"];
+/// `--pipe`-like options: the items are handed to the command's STDIN.
+const PIPE_LONG: &[&str] = &["pipe", "pipepart"];
+
+/// How items are put together into one job.
+#[derive(Clone, Copy)]
+enum Group {
+    /// `-N n` / `-n n` / `-L n` / `--max-args n`: n items per job.
+    Count(usize),
+    /// `-m` / `-X` / `--xargs`: as many items as fit — all of them.
+    All,
+}
 
 /// What the words before the items say.
 #[derive(Default)]
@@ -164,10 +186,18 @@ struct Head {
     /// An option outside the tables, or an optional-value option standing
     /// before another word: the command position is undetermined.
     unknown_option: bool,
-    /// A replacement-string option: `{}` etc. no longer mean what the table says.
+    /// A replacement-string option that is not modelled.
     custom_replace: bool,
-    /// A grouping / column option: tuples are not modelled.
-    grouping: bool,
+    /// `-I STR`: STR is the replacement string instead of `{}`.
+    replace_str: Option<String>,
+    /// Items per job.
+    group: Option<Group>,
+    /// A grouping option whose count is not a positive number.
+    group_bad: bool,
+    /// `--colsep SEP`: an item splits into columns at SEP.
+    colsep: Option<String>,
+    /// `--pipe` / `--pipepart`.
+    pipe: bool,
     /// `-q` / `--quote`: the command words stay quoted.
     quote: bool,
     /// The separator given by `--arg-sep` (it replaces `:::`).
@@ -177,6 +207,18 @@ struct Head {
     outputs: Vec<(usize, bool)>,
     /// The word holding the `--wd` value (same encoding).
     workdir: Option<(usize, bool)>,
+}
+
+impl Head {
+    fn set_count(&mut self, value: Option<&str>) {
+        match value
+            .and_then(|v| v.parse::<usize>().ok())
+            .filter(|&n| n > 0)
+        {
+            Some(n) => self.group = Some(Group::Count(n)),
+            None => self.group_bad = true,
+        }
+    }
 }
 
 /// An input marker. After `--arg-sep SEP`, SEP replaces `:::` (file markers
@@ -217,26 +259,33 @@ fn scan_options(words: &[&str], head: &mut Head) {
                 head.custom_replace = true;
                 return;
             }
-            head.grouping |= GROUPING_LONG.contains(&name);
-            head.quote |= QUOTE_LONG.contains(&name);
-            if name == "arg-file" {
-                head.file_fed = true;
+            head.pipe |= PIPE_LONG.contains(&name);
+            if name == "xargs" {
+                head.group = Some(Group::All);
             }
             if OPTIONAL_LONG.contains(&name) {
                 if value.is_none() && i + 1 < words.len() {
                     head.unknown_option = true;
                     return;
                 }
+                if name == "max-lines" {
+                    head.set_count(value.or(Some("1")));
+                }
                 i += 1;
             } else if VALUE_LONG.contains(&name) {
-                if SEPARATOR_LONG.contains(&name) {
-                    match value.or_else(|| words.get(i + 1).copied()) {
+                let given = value.or_else(|| words.get(i + 1).copied());
+                match name {
+                    "arg-file" if given.is_some() => head.file_fed = true,
+                    "max-args" | "max-replace-args" => head.set_count(given),
+                    "colsep" | "col-sep" => head.colsep = given.map(str::to_string),
+                    _ if SEPARATOR_LONG.contains(&name) => match given {
                         Some(v) => head.sep = Some(v.to_string()),
                         None => {
                             head.unknown_option = true;
                             return;
                         }
-                    }
+                    },
+                    _ => {}
                 }
                 let at = if value.is_some() {
                     (i, true)
@@ -251,6 +300,7 @@ fn scan_options(words: &[&str], head: &mut Head) {
                 }
                 i += if value.is_some() { 1 } else { 2 };
             } else if FLAG_LONG.contains(&name) {
+                head.quote |= name == "quote";
                 i += 1;
             } else {
                 head.unknown_option = true;
@@ -260,18 +310,35 @@ fn scan_options(words: &[&str], head: &mut Head) {
         }
         let mut consumed = 1;
         for (at, c) in t[1..].char_indices() {
-            let last = at + c.len_utf8() == t.len() - 1;
+            let attached = &t[1 + at + c.len_utf8()..];
+            let given = if attached.is_empty() {
+                words.get(i + 1).copied()
+            } else {
+                Some(attached)
+            };
             if REPLACE_SHORT.contains(c) {
                 head.custom_replace = true;
                 return;
             }
-            head.grouping |= GROUPING_SHORT.contains(c);
             head.quote |= c == 'q';
+            if c == 'm' || c == 'X' {
+                head.group = Some(Group::All);
+            }
             if VALUE_SHORT.contains(c) {
-                if c == 'a' {
-                    head.file_fed = true;
+                match c {
+                    'a' if given.is_some() => head.file_fed = true,
+                    'N' | 'n' | 'L' => head.set_count(given),
+                    'C' => head.colsep = given.map(str::to_string),
+                    'I' => match given {
+                        Some(v) if !v.is_empty() => head.replace_str = Some(v.to_string()),
+                        _ => {
+                            head.unknown_option = true;
+                            return;
+                        }
+                    },
+                    _ => {}
                 }
-                if last {
+                if attached.is_empty() {
                     consumed = 2;
                 }
                 break;
@@ -279,9 +346,12 @@ fn scan_options(words: &[&str], head: &mut Head) {
             if OPTIONAL_SHORT.contains(c) {
                 // Attached text is the value; standalone, the next word is
                 // either the value or the command.
-                if last && i + 1 < words.len() {
+                if attached.is_empty() && i + 1 < words.len() {
                     head.unknown_option = true;
                     return;
+                }
+                if c == 'l' {
+                    head.set_count(Some(if attached.is_empty() { "1" } else { attached }));
                 }
                 break;
             }
@@ -324,6 +394,36 @@ pub(super) fn piped_remover(tokens: &[&str]) -> Option<String> {
     remover_in(&tokens[start..])
 }
 
+/// Whether the words that may be the program run what they are given as code:
+/// a shell, an interpreter, `eval`, or a replacement string (the item IS the
+/// command).
+fn runs_input_as_code(command: &[&str], replace_str: Option<&str>) -> bool {
+    command_candidates(command).into_iter().any(|j| {
+        let c = normalized_command(command[j]);
+        is_shell(&c)
+            || is_code_interpreter(&c)
+            || c == "eval"
+            || has_placeholder(command[j], replace_str)
+    }) || command
+        .first()
+        .is_some_and(|w| has_placeholder(w, replace_str))
+}
+
+/// `parallel` among a pipeline stage's tokens whose stdin is a PIPE: true when
+/// what arrives would be executed as code (no command at all, a shell, an
+/// interpreter, `eval`, `--pipe`, or a replacement string in command
+/// position). The pipeline itself is the caller's to see.
+pub(super) fn piped_code(tokens: &[&str]) -> bool {
+    let head = head_of(tokens);
+    if head.items_start.is_some() || head.file_fed || head.unknown_option || head.custom_replace {
+        return false;
+    }
+    match head.command_start {
+        None => true,
+        Some(start) => runs_input_as_code(&tokens[start..], head.replace_str.as_deref()),
+    }
+}
+
 /// A replacement string of parallel's default table at `s[0] == '{'`: `{}`
 /// `{.}` `{/}` `{//}` `{/.}` `{#}` `{%}`, and `{N}` / `{N.}` / `{N/}` /
 /// `{N//}` / `{N/.}` for the Nth item of a tuple. Returns its length, the
@@ -347,9 +447,14 @@ fn placeholder_at(s: &str) -> Option<(usize, Option<usize>, &str)> {
     Some((close + 1, col, form))
 }
 
-fn has_placeholder(text: &str) -> bool {
-    text.char_indices()
-        .any(|(i, c)| c == '{' && placeholder_at(&text[i..]).is_some())
+/// `text` holds a replacement string: `-I`'s STR when given, else the table's.
+fn has_placeholder(text: &str, replace_str: Option<&str>) -> bool {
+    match replace_str {
+        Some(s) => text.contains(s),
+        None => text
+            .char_indices()
+            .any(|(i, c)| c == '{' && placeholder_at(&text[i..]).is_some()),
+    }
 }
 
 /// The text of `form` applied to the item `text` (`{.}` drops the extension,
@@ -399,8 +504,23 @@ fn item_value(form: &str, item: &ArgvWord, command_position: bool) -> String {
 }
 
 /// `word` (unquoted text) with the replacement strings filled in for `tuple`:
-/// `{}` is every item of the tuple, `{N}` the Nth.
-fn expand(word: &str, tuple: &[&ArgvWord], command_position: bool) -> String {
+/// `{}` (or `-I`'s STR) is every item of the tuple, `{N}` the Nth.
+fn expand(
+    word: &str,
+    tuple: &[ArgvWord],
+    command_position: bool,
+    replace_str: Option<&str>,
+) -> String {
+    let joined = |form: &str| {
+        tuple
+            .iter()
+            .map(|it| item_value(form, it, command_position))
+            .collect::<Vec<_>>()
+            .join(" ")
+    };
+    if let Some(s) = replace_str {
+        return word.replace(s, &joined(""));
+    }
     let mut out = String::new();
     let mut rest = word;
     while let Some(open) = rest.find('{') {
@@ -408,11 +528,7 @@ fn expand(word: &str, tuple: &[&ArgvWord], command_position: bool) -> String {
         match placeholder_at(&rest[open..]) {
             Some((len, col, form)) => {
                 let value = match col {
-                    None => tuple
-                        .iter()
-                        .map(|it| item_value(form, it, command_position))
-                        .collect::<Vec<_>>()
-                        .join(" "),
+                    None => joined(form),
                     Some(n) => n
                         .checked_sub(1)
                         .and_then(|k| tuple.get(k))
@@ -432,15 +548,40 @@ fn expand(word: &str, tuple: &[&ArgvWord], command_position: bool) -> String {
     out
 }
 
-/// Every combination of one item per source, in order.
-fn tuples_of<'a>(sources: &[&Vec<&'a ArgvWord>]) -> Vec<Vec<&'a ArgvWord>> {
-    let mut tuples: Vec<Vec<&ArgvWord>> = vec![Vec::new()];
+/// One input source: from a file (`::::`), linked to the previous one
+/// (`:::+`), and its items.
+struct Source<'a> {
+    file: bool,
+    linked: bool,
+    items: Vec<&'a ArgvWord>,
+}
+
+/// Every tuple the literal sources make: linked sources are zipped (the
+/// shorter wraps around), the groups are combined, one item from each.
+fn tuples_of(sources: &[&Source<'_>]) -> Vec<Vec<ArgvWord>> {
+    let mut groups: Vec<Vec<Vec<ArgvWord>>> = Vec::new();
     for src in sources {
+        if let (true, Some(rows)) = (src.linked, groups.last_mut()) {
+            let n = rows.len().max(src.items.len());
+            let prev = rows.clone();
+            *rows = (0..n)
+                .map(|k| {
+                    let mut row = prev[k % prev.len()].clone();
+                    row.push(src.items[k % src.items.len()].clone());
+                    row
+                })
+                .collect();
+        } else {
+            groups.push(src.items.iter().map(|it| vec![(*it).clone()]).collect());
+        }
+    }
+    let mut tuples: Vec<Vec<ArgvWord>> = vec![Vec::new()];
+    for rows in &groups {
         let mut next = Vec::new();
         for t in &tuples {
-            for it in src.iter() {
+            for r in rows {
                 let mut t2 = t.clone();
-                t2.push(*it);
+                t2.extend(r.iter().cloned());
                 next.push(t2);
             }
         }
@@ -449,11 +590,41 @@ fn tuples_of<'a>(sources: &[&Vec<&'a ArgvWord>]) -> Vec<Vec<&'a ArgvWord>> {
     tuples
 }
 
+/// `item` split at `sep` into column words (an item that is not plain text
+/// stays one column).
+fn columns(item: &ArgvWord, sep: &str) -> Vec<ArgvWord> {
+    if sep.is_empty() || item.glob || !item.determined {
+        return vec![item.clone()];
+    }
+    item.text
+        .split(sep)
+        .map(|c| ArgvWord {
+            raw: shell_quote(c),
+            text: c.to_string(),
+            determined: true,
+            glob: false,
+        })
+        .collect()
+}
+
 /// Record an Ask and finish: the strictest of it and what was seen so far.
 fn ask(mut acc: VerdictAcc, why: &str) -> Decision {
     match acc.record(Decision::ask(why.to_string())) {
         Some(d) => d,
         None => acc.finish(),
+    }
+}
+
+/// The values `raw` takes over `tuples` when it holds a replacement string,
+/// else itself.
+fn per_tuple(raw: &str, tuples: &[Vec<ArgvWord>], replace_str: Option<&str>) -> Vec<String> {
+    if tuples.is_empty() || !has_placeholder(raw, replace_str) {
+        vec![raw.to_string()]
+    } else {
+        tuples
+            .iter()
+            .map(|t| expand(raw, t, false, replace_str))
+            .collect()
     }
 }
 
@@ -475,9 +646,10 @@ what it runs",
         .command_start
         .or(head.items_start)
         .unwrap_or(words.len());
+    let replace = head.replace_str.as_deref();
     if head.unknown_option
         || head.custom_replace
-        || head.grouping
+        || head.group_bad
         || words[..options_end].iter().any(|w| !w.determined)
     {
         return ask(
@@ -485,6 +657,72 @@ what it runs",
             "`parallel` has an option blastguard does not model (or one it cannot read), so it \
 cannot tell which command lines the items are substituted into",
         );
+    }
+    let end = head.items_start.unwrap_or(words.len());
+    if texts[..end].iter().any(|t| t.contains("{=")) {
+        return ask(
+            acc,
+            "`parallel` has a perl replacement expression `{= … =}`, which blastguard cannot read",
+        );
+    }
+
+    // Input sources: one tuple per combination.
+    let mut sources: Vec<Source> = Vec::new();
+    if let Some(start) = head.items_start {
+        for w in &words[start..] {
+            if is_marker(&w.text, &head.sep) {
+                sources.push(Source {
+                    file: FILE_MARKERS.contains(&w.text.as_str()),
+                    linked: w.text.ends_with('+'),
+                    items: Vec::new(),
+                });
+            } else if let Some(last) = sources.last_mut() {
+                last.items.push(w);
+            }
+        }
+    }
+    let any_file = sources.iter().any(|s| s.file);
+    let literal: Vec<&Source> = sources.iter().filter(|s| !s.file).collect();
+    let file_fed = head.file_fed || argv.stdin_redirect || any_file;
+    let items_unknown = literal
+        .iter()
+        .any(|s| s.items.iter().any(|w| !w.determined));
+    let unknown_input = file_fed || items_unknown;
+    let size = literal
+        .iter()
+        .filter(|s| !s.linked)
+        .try_fold(1usize, |n, s| n.checked_mul(s.items.len().max(1)));
+    if (any_file && !literal.is_empty())
+        || size.is_none_or(|n| n > MAX_TUPLES)
+        || (head.group.is_some() && (literal.len() > 1 || head.colsep.is_some()))
+    {
+        return ask(
+            acc,
+            "`parallel` has input sources or grouping blastguard cannot combine into command \
+lines (files mixed with items, too many tuples, grouping over several sources or columns)",
+        );
+    }
+    let mut tuples: Vec<Vec<ArgvWord>> =
+        if any_file || literal.is_empty() || literal.iter().any(|s| s.items.is_empty()) {
+            Vec::new()
+        } else {
+            tuples_of(&literal)
+        };
+    if let Some(sep) = &head.colsep {
+        tuples = tuples
+            .iter()
+            .map(|t| t.iter().flat_map(|it| columns(it, sep)).collect())
+            .collect();
+    }
+    match head.group {
+        Some(Group::All) if !tuples.is_empty() => {
+            tuples = vec![tuples.into_iter().flatten().collect()];
+        }
+        Some(Group::Count(n)) => {
+            let flat: Vec<ArgvWord> = tuples.into_iter().flatten().collect();
+            tuples = flat.chunks(n).map(<[ArgvWord]>::to_vec).collect();
+        }
+        _ => {}
     }
 
     // Files parallel writes, and the directory it runs in.
@@ -500,67 +738,81 @@ cannot tell which command lines the items are substituted into",
         })
     };
     for &o in &head.outputs {
-        if let Some(target) = raw_value(o) {
+        let Some(value) = raw_value(o) else { continue };
+        // `--joblog +FILE` appends to FILE.
+        let value = value.strip_prefix('+').unwrap_or(&value).to_string();
+        for target in per_tuple(&value, &tuples, replace) {
             if let Some(d) = acc.record(detect_bash(&format!("touch {target}"), depth + 1, ctx)) {
                 return d;
             }
-        }
-    }
-    let workdir = head.workdir.and_then(raw_value);
-
-    // Input sources: `(is a file, its items)`; one tuple per combination.
-    let mut sources: Vec<(bool, Vec<&ArgvWord>)> = Vec::new();
-    let mut linked = false;
-    if let Some(start) = head.items_start {
-        for w in &words[start..] {
-            if is_marker(&w.text, &head.sep) {
-                linked |= w.text.ends_with('+');
-                sources.push((FILE_MARKERS.contains(&w.text.as_str()), Vec::new()));
-            } else if let Some(last) = sources.last_mut() {
-                last.1.push(w);
+            // A file written outside the working tree (the home directory, or
+            // anywhere else absolute that is not under the session's cwd) is
+            // not a side effect of a harmless command.
+            let bare = target.trim_matches(['\'', '"']);
+            // The tokenizer already expands a leading `~` with the process's
+            // HOME, so compare with that as well as with the scope's home.
+            let process_home = std::env::var("HOME").ok();
+            let under = |dir: &str| bare.starts_with(&format!("{}/", dir.trim_end_matches('/')));
+            let in_home = bare.starts_with('~')
+                || ctx.scope.home_real().is_some_and(under)
+                || process_home.as_deref().is_some_and(under);
+            let in_cwd = ctx
+                .scope
+                .session_cwd()
+                .is_some_and(|c| bare.starts_with(&format!("{}/", c.trim_end_matches('/'))));
+            if in_home && !in_cwd {
+                return ask(
+                    acc,
+                    "`parallel` writes a job log, results or returned file into the home \
+directory outside the working tree, so blastguard cannot treat it as harmless",
+                );
             }
         }
     }
-    let any_file = sources.iter().any(|s| s.0);
-    let literal_sources: Vec<&Vec<&ArgvWord>> =
-        sources.iter().filter(|s| !s.0).map(|s| &s.1).collect();
-    let size = literal_sources
-        .iter()
-        .try_fold(1usize, |n, s| n.checked_mul(s.len().max(1)));
-    if linked || (sources.len() > 1 && any_file) || size.is_none_or(|n| n > MAX_TUPLES) {
-        return ask(
-            acc,
-            "`parallel` has linked, file-mixed or very many input sources, so blastguard cannot \
-enumerate the command lines they make",
-        );
+    let workdirs: Vec<String> = head
+        .workdir
+        .and_then(raw_value)
+        .map(|d| per_tuple(&d, &tuples, replace))
+        .unwrap_or_default();
+    for dir in &workdirs {
+        if crate::scope::is_inside_system_dir(dir.trim_matches(['\'', '"'])) {
+            return ask(
+                acc,
+                "`parallel --wd` runs every job inside a system directory, so blastguard cannot \
+treat what it runs there as harmless",
+            );
+        }
     }
-    let file_fed = head.file_fed || argv.stdin_redirect || any_file;
-    let items_unknown = literal_sources
-        .iter()
-        .any(|s| s.iter().any(|w| !w.determined));
-    let stdin_fed = head.items_start.is_none() && !file_fed;
-    let unknown_input = file_fed || stdin_fed || items_unknown;
-    let tuples: Vec<Vec<&ArgvWord>> = if literal_sources.iter().any(|s| s.is_empty()) {
-        Vec::new()
-    } else if any_file || literal_sources.is_empty() {
-        Vec::new()
-    } else {
-        tuples_of(&literal_sources)
-    };
-    let in_workdir = |line: String| match &workdir {
-        Some(dir) => format!("cd {dir} && {line}"),
-        None => line,
+    let in_workdir = |lines: Vec<String>| -> Vec<String> {
+        if workdirs.is_empty() {
+            return lines;
+        }
+        // Each job runs in the directory its own tuple names.
+        let mut out = Vec::new();
+        for (k, line) in lines.iter().enumerate() {
+            let dir = workdirs.get(k).or_else(|| workdirs.first());
+            out.push(match dir {
+                Some(d) => format!("cd {d} && {line}"),
+                None => line.clone(),
+            });
+        }
+        out
     };
 
     let Some(start) = head.command_start else {
         // No command word: each tuple is a command line.
-        for tuple in &tuples {
-            let line = tuple
-                .iter()
-                .map(|it| item_value("", it, true))
-                .collect::<Vec<_>>()
-                .join(" ");
-            if let Some(d) = acc.record(detect_bash(&in_workdir(line), depth + 1, ctx)) {
+        let lines = tuples
+            .iter()
+            .map(|tuple| {
+                tuple
+                    .iter()
+                    .map(|it| item_value("", it, true))
+                    .collect::<Vec<_>>()
+                    .join(" ")
+            })
+            .collect();
+        for line in in_workdir(lines) {
+            if let Some(d) = acc.record(detect_bash(&line, depth + 1, ctx)) {
                 return d;
             }
         }
@@ -568,13 +820,12 @@ enumerate the command lines they make",
             return ask(
                 acc,
                 "`parallel` without a command runs its input items as commands, and those come \
-from stdin, a file or an expansion, so blastguard cannot read them",
+from a file, a redirect or an expansion, so blastguard cannot read them",
             );
         }
         return acc.finish();
     };
 
-    let end = head.items_start.unwrap_or(words.len());
     // Without -q the subshell re-reads the words' TEXT (quotes already removed).
     let ctext: Vec<String> = texts[start..end]
         .iter()
@@ -587,20 +838,10 @@ from stdin, a file or an expansion, so blastguard cannot read them",
         })
         .collect();
     let command_texts = &texts[start..end];
-    if ctext.iter().any(|w| w.contains("{=")) {
-        return ask(
-            acc,
-            "`parallel` has a perl replacement expression `{= … =}`, which blastguard cannot read",
-        );
-    }
     // Words that may be the program: the first, and those behind a wrapper.
     let candidates = command_candidates(command_texts);
     let in_command_position = |k: usize| k == 0 || candidates.contains(&k);
-    let placeholders = ctext.iter().any(|w| has_placeholder(w));
-    let item_is_command = ctext
-        .iter()
-        .enumerate()
-        .any(|(k, w)| in_command_position(k) && has_placeholder(w));
+    let placeholders = ctext.iter().any(|w| has_placeholder(w, replace));
 
     let lines: Vec<String> = if tuples.is_empty() {
         vec![ctext.join(" ")]
@@ -611,7 +852,7 @@ from stdin, a file or an expansion, so blastguard cannot read them",
                 ctext
                     .iter()
                     .enumerate()
-                    .map(|(k, w)| expand(w, tuple, in_command_position(k)))
+                    .map(|(k, w)| expand(w, tuple, in_command_position(k), replace))
                     .collect::<Vec<_>>()
                     .join(" ")
             })
@@ -627,24 +868,38 @@ from stdin, a file or an expansion, so blastguard cannot read them",
             })
             .collect()
     };
-    for line in lines {
-        if let Some(d) = acc.record(detect_bash(&in_workdir(line), depth + 1, ctx)) {
+    for line in in_workdir(lines) {
+        if let Some(d) = acc.record(detect_bash(&line, depth + 1, ctx)) {
             return d;
         }
     }
 
-    // Unknown input run as code: a replacement string in command position, a
-    // shell, an interpreter.
-    let runs_code = item_is_command
-        || candidates.iter().any(|&j| {
-            let c = normalized_command(command_texts[j]);
-            is_shell(&c) || is_code_interpreter(&c) || c == "eval"
-        });
-    if unknown_input && runs_code {
+    // A replacement string in command position makes the INPUT choose the
+    // program: every line above was judged, but the choice itself is data.
+    let program_from_input = command_texts.iter().enumerate().any(|(k, w)| {
+        let lead = w.trim_start();
+        // Only the first word: behind a wrapper the expanded line is itself
+        // judged with the item in command position (`nice rm ~`).
+        k == 0
+            && match replace {
+                Some(s) => lead.starts_with(s),
+                None => lead.starts_with('{') && placeholder_at(lead).is_some(),
+            }
+    });
+    if program_from_input && !tuples.is_empty() {
         return ask(
             acc,
-            "`parallel` hands input items from stdin, a file or an expansion to a shell, an \
-interpreter or the command position, so they are executed as code blastguard cannot read",
+            "`parallel` takes the program to run from its input items, so blastguard cannot treat \
+the command lines it built as the whole story",
+        );
+    }
+    // Unknown input (or `--pipe` data) run as code: a replacement string in
+    // command position, a shell, an interpreter.
+    if (unknown_input || head.pipe) && runs_input_as_code(command_texts, replace) {
+        return ask(
+            acc,
+            "`parallel` hands input items from a file, a redirect, an expansion or `--pipe` to a \
+shell, an interpreter or the command position, so they are executed as code blastguard cannot read",
         );
     }
     // A remover on a file's contents: the removed paths are unknown.
@@ -658,9 +913,9 @@ blastguard cannot read what it deletes",
     acc.finish()
 }
 
-/// `parallel [OPTIONS] CMD … ::: items`: see the module doc. `rest` are the
-/// whitespace tokens after `parallel`, `seg` the segment they were split from
-/// (the words are read off it so quoting survives).
+/// `parallel [OPTIONS] CMD … ::: items` (and `sem`): see the module doc. `rest`
+/// are the whitespace tokens after the program, `seg` the segment they were
+/// split from (the words are read off it so quoting survives).
 ///
 /// Holds no judgment of its own beyond the Asks above: the verdict enters the
 /// facts as `exec.payload` (+ reason); the find/xargs rules decide.
@@ -675,7 +930,28 @@ pub(in crate::detect) fn parallel_decision(
         set_payload_from(&mut facts, &depth_exhausted());
         return judge(&facts);
     }
+    let mut acc = VerdictAcc::default();
+    // BASELINE: each non-option word before the first marker, as a command line.
+    let end = rest
+        .iter()
+        .position(|t| INPUT_MARKERS.contains(t))
+        .unwrap_or(rest.len());
+    let words = &rest[..end];
+    for (i, w) in words.iter().enumerate() {
+        if w.is_empty() || w.starts_with('-') {
+            continue;
+        }
+        if let Some(d) = acc.record(detect_bash(&words[i..].join(" "), depth + 1, ctx)) {
+            set_payload_from(&mut facts, &d);
+            return judge(&facts);
+        }
+    }
+    // REDUCTION.
     let text = faithful_tail(seg, rest, 0).map_or_else(|| rest.join(" "), str::to_string);
-    set_payload_from(&mut facts, &reduce(&text, depth, ctx));
+    let verdict = match acc.record(reduce(&text, depth, ctx)) {
+        Some(d) => d,
+        None => acc.finish(),
+    };
+    set_payload_from(&mut facts, &verdict);
     judge(&facts)
 }

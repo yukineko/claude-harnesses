@@ -616,6 +616,29 @@ enum Feed {
     Undetermined(String),
 }
 
+/// A `parallel` stage fed through a pipe (`line` / `seg_idx` locate the stage)
+/// that would execute what arrives as code: Ask. The pipeline is only visible
+/// here, so this is the call site of `parallel::piped_code`.
+pub(super) fn parallel_feed_decision(tokens: &[&str], line: &str, seg_idx: usize) -> Decision {
+    let Some(idx) = command_candidates(tokens)
+        .into_iter()
+        .find(|&i| normalized_command(tokens[i]) == "parallel")
+    else {
+        return Decision::Allow;
+    };
+    let fed = seg_idx > 0
+        && split_segments_with_separators(line)
+            .get(seg_idx - 1)
+            .is_some_and(|s| s.sep_after == SegmentSep::Pipe);
+    if fed && parallel::piped_code(&tokens[idx + 1..]) {
+        return Decision::ask(
+            "`parallel` runs what the pipe feeds it as code (no command, a shell, an \
+interpreter, `eval`, `--pipe` or an item in command position), so blastguard cannot read it",
+        );
+    }
+    Decision::Allow
+}
+
 /// The facts of one `xargs` remover fed through a pipe, at the xargs call site
 /// (`line` / `seg_idx` locate the feeding stage), evaluated by the bundled
 /// find/xargs rules. The verdict and the rule id come from the engine.

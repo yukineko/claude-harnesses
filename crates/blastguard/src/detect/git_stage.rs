@@ -226,6 +226,7 @@ fn double_quoted(chars: &[char], mut i: usize, w: &mut Word) -> Result<usize, &'
 }
 
 /// One argv word of [`shell_argv`].
+#[derive(Clone)]
 pub(super) struct ArgvWord {
     /// The word as written (quotes and glob characters kept).
     pub raw: String,

@@ -1529,6 +1529,9 @@ fn analyze_segment_with(
     if let Some(deny) = acc.record(find_xargs::xargs_feed_decision(&tokens, line, seg_idx, ctx)) {
         return deny;
     }
+    if let Some(deny) = acc.record(find_xargs::parallel_feed_decision(&tokens, line, seg_idx)) {
+        return deny;
+    }
 
     // ASK-2: an UNRECOGNISED wrapper standing in front of a destructive command
     // line. See `unknown_wrapper_ask`.

@@ -239,7 +239,8 @@ analyse — it cannot tell what this would do, so it refuses to guess"
         "sed" | "gsed" => analyze_sed(rest, ctx),
         "find" => find_decision(rest, seg, depth, ctx),
         "xargs" => xargs_decision(rest, seg, depth, ctx),
-        "parallel" => parallel_decision(rest, seg, depth, ctx),
+        // `sem` is `parallel --semaphore`: the same command lines, no items.
+        "parallel" | "sem" => parallel_decision(rest, seg, depth, ctx),
         // Both of these were location-blind: `truncate -s 0 target/log.txt`
         // and `truncate -s 0 /usr/lib/libc.so` were the same verdict. The
         // target list is computed the same way every other rule computes one

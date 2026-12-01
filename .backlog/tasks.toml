@@ -169,3 +169,35 @@ exit 101:  finished in 0.26s
     Finished `release` profile [optimized] target(s) in 3m 11s
      Running tests/holes_find_fileops_red_20261201.rs (target/release/deps/holes_find_fileops_red_20261201-9dca4afc47f16923)
 error: test failed, to rerun pass `-p blastguard --test holes_find_fileops_red_20261201`"""
+
+[[task]]
+id = "d3678719"
+title = "blastguard: gfind / -delete allowed"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "blastguard",
+    "fail-open",
+    "p1",
+]
+touched_files = []
+status = "pending"
+notes = "observed 2026-12-01 at commit 3f5218e76 (branch red-holes-1201): decision Allow vs expected Deny (same as find / -delete)"
+created_at = 1796133927
+updated_at = 1796133927
+weight = 0.0
+rev = 0
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test --release -p blastguard --test holes_find_fileops_red_20261201 gfind_root"
+rev = "3f5218e763d533952dacb1c736de082661078a7c"
+observed_at = 1796133927
+detail = """
+exit 101: ind_root_delete_is_deny
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 10 filtered out; finished in 0.11s
+
+    Finished `release` profile [optimized] target(s) in 0.37s
+     Running tests/holes_find_fileops_red_20261201.rs (target/release/deps/holes_find_fileops_red_20261201-9dca4afc47f16923)
+error: test failed, to rerun pass `-p blastguard --test holes_find_fileops_red_20261201`"""

@@ -121,6 +121,10 @@ struct Word {
     glob: bool,
     /// An UNQUOTED `>` or `<` is part of the word: a redirect operator.
     redirect: bool,
+    /// The word as written, filled when the word ends.
+    raw: String,
+    /// Char index of the word's first character in the source.
+    start: usize,
 }
 
 /// Remove the redirections from `words` (`>`, `2>&1`, `>!`, `< f` …): an
@@ -221,17 +225,60 @@ fn double_quoted(chars: &[char], mut i: usize, w: &mut Word) -> Result<usize, &'
     Err("an unclosed double quote")
 }
 
-/// The argv words of `text` after quote removal, each with whether the text IS
-/// the word (`false`: an expansion, a brace list, an unquoted glob character or
-/// an unquoted redirect operator makes the real words unknown). `Err` when the text cannot be split (an unclosed quote).
-pub(super) fn shell_word_list(text: &str) -> Result<Vec<(String, bool)>, &'static str> {
-    Ok(shell_words(text)?
-        .into_iter()
-        .map(|w| {
-            let determined = !(w.opaque || w.split || w.glob || w.redirect);
-            (w.text, determined)
-        })
-        .collect())
+/// One argv word of [`shell_argv`].
+pub(super) struct ArgvWord {
+    /// The word as written (quotes and glob characters kept).
+    pub raw: String,
+    /// The word after quote removal.
+    pub text: String,
+    /// `text` IS the word: no expansion and no brace list in it.
+    pub determined: bool,
+    /// An unquoted glob character: the shell may expand it into several words.
+    pub glob: bool,
+}
+
+/// The argv of a command line's argument text: its words, without the
+/// redirections (they belong to the command, not to its arguments), and
+/// whether one of them reads stdin (`< f`, `<<`). `Err` when the text cannot
+/// be split (an unclosed quote) or a redirect word does not start with its
+/// operator.
+pub(super) struct Argv {
+    pub words: Vec<ArgvWord>,
+    pub stdin_redirect: bool,
+}
+
+pub(super) fn shell_argv(text: &str) -> Result<Argv, &'static str> {
+    let mut words = Vec::new();
+    let mut stdin_redirect = false;
+    let mut skip_next = false;
+    for w in shell_words(text)? {
+        if std::mem::take(&mut skip_next) {
+            continue;
+        }
+        if !w.redirect {
+            words.push(ArgvWord {
+                raw: w.raw,
+                determined: !(w.opaque || w.split),
+                glob: w.glob,
+                text: w.text,
+            });
+            continue;
+        }
+        match redirect_word_shape(&w.text) {
+            Some(owns_next) => {
+                skip_next = owns_next;
+                stdin_redirect |= w
+                    .text
+                    .trim_start_matches(|c: char| c.is_ascii_digit() || c == '&')
+                    .starts_with('<');
+            }
+            None => return Err("a redirection that does not start its word"),
+        }
+    }
+    Ok(Argv {
+        words,
+        stdin_redirect,
+    })
 }
 
 /// Split the argument text into the argv words bash would produce, with
@@ -255,6 +302,7 @@ fn shell_words(text: &str) -> Result<Vec<Word>, &'static str> {
         }
         if c.is_whitespace() {
             if in_word {
+                w.raw = chars[w.start..i].iter().collect();
                 out.push(std::mem::take(&mut w));
                 in_word = false;
             }
@@ -263,6 +311,9 @@ fn shell_words(text: &str) -> Result<Vec<Word>, &'static str> {
         }
         let at_start = !in_word;
         in_word = true;
+        if at_start {
+            w.start = i;
+        }
         match c {
             '\'' => {
                 let end = chars[i + 1..]
@@ -346,7 +397,9 @@ fn shell_words(text: &str) -> Result<Vec<Word>, &'static str> {
                     && !w.redirect
                     && !w.text.chars().all(|d| d.is_ascii_digit())
                 {
+                    w.raw = chars[w.start..i].iter().collect();
                     out.push(std::mem::take(&mut w));
+                    w.start = i;
                 }
                 w.redirect |= c == '>' || c == '<';
                 w.text.push(c);
@@ -355,6 +408,7 @@ fn shell_words(text: &str) -> Result<Vec<Word>, &'static str> {
         }
     }
     if in_word {
+        w.raw = chars[w.start..].iter().collect();
         out.push(w);
     }
     Ok(out)

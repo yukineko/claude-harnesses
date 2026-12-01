@@ -88,20 +88,23 @@
 use super::redirect::words::redirect_word_shape;
 use super::{closed_substitution_end_strict, Decision};
 
-/// The reason for every provable whole-tree stage. ONE wording so
-/// [`crate::rule_id`] files the class under one signature.
-pub(super) const STAGE_SWEEP_REASON: &str =
-    "whole-tree staging (git add -A/--all/-u/., git commit -a/--all, or a pathspec matching \
-the whole tree) sweeps other sessions' uncommitted work into this commit — stage explicit \
-paths instead (`git add <path>…`, `git commit -m … -- <path>…`)";
+/// A provable whole-tree stage is reported as the `stage_sweep` word; its
+/// wording lives in the `git-stage-sweep` rule (`rules/git.toml`) — ONE wording
+/// so [`crate::rule_id`] files the class under one signature.
+fn sweep_decision() -> Decision {
+    super::git_call::adj_decision(crate::facts::git::adj_class::STAGE_SWEEP, "")
+}
 
-/// The reason when the argv cannot be determined.
+/// The word and reason when the argv cannot be determined.
 fn undetermined(why: &str) -> Decision {
-    Decision::ask(format!(
-        "blastguard cannot determine whether this git add/commit is whole-tree staging \
+    super::git_call::adj_decision(
+        crate::facts::git::adj_class::STAGE_UNDETERMINED,
+        format!(
+            "blastguard cannot determine whether this git add/commit is whole-tree staging \
 ({why}), which sweeps other sessions' uncommitted work into this commit — stage explicit \
 paths instead; a commit message is readable as `git commit -F - <<'EOF'` … `EOF`"
-    ))
+        ),
+    )
 }
 
 /// One argv word after quote removal.
@@ -664,12 +667,12 @@ fn verdict(sub: Sub, args: &[&str], seg: Option<&str>) -> Decision {
         return undetermined("a pathspec that is a runtime expansion");
     }
     if pathspecs.iter().any(|p| whole_tree_pathspec(&p.text)) {
-        return Decision::ask(STAGE_SWEEP_REASON);
+        return sweep_decision();
     }
     // `git add -A <path>` is limited to the path; `git commit -a` sweeps
     // whatever follows it.
     if sweep && (sub == Sub::Commit || pathspecs.is_empty()) {
-        return Decision::ask(STAGE_SWEEP_REASON);
+        return sweep_decision();
     }
     Decision::Allow
 }

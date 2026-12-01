@@ -37,6 +37,42 @@ reason   = "{git.probe_reason}"
 tool = "git"
 "git.probe_any" = ["ask"]
 
+# ---- Ask: git 隣接 (git-adj-migrate, 2026-12-01) -----------------------------------------
+# git.adj は detect/git_stage.rs・git_unmerged.rs・git_apply_patch.rs の観測語
+# (src/facts/git.rs の adj_class)。理由文の逐語は git.adj_reason。
+
+[[rule]]
+id       = "git-stage-sweep"
+decision = "ask"
+reason   = "whole-tree staging (git add -A/--all/-u/., git commit -a/--all, or a pathspec matching the whole tree) sweeps other sessions' uncommitted work into this commit — stage explicit paths instead (`git add <path>…`, `git commit -m … -- <path>…`)"
+[rule.match]
+tool = "git"
+"git.adj_any" = ["stage_sweep"]
+
+[[rule]]
+id       = "git-stage-undetermined"
+decision = "ask"
+reason   = "{git.adj_reason}"
+[rule.match]
+tool = "git"
+"git.adj_any" = ["stage_undetermined"]
+
+[[rule]]
+id       = "git-unmerged"
+decision = "ask"
+reason   = "{git.adj_reason}"
+[rule.match]
+tool = "git"
+"git.adj_any" = ["unmerged"]
+
+[[rule]]
+id       = "git-apply-patch-refusal"
+decision = "ask"
+reason   = "{git.adj_reason}"
+[rule.match]
+tool = "git"
+"git.adj_any" = ["patch_refusal"]
+
 # ---- Ask: git push による履歴の書き換え・リモート ref の削除 --------------------------
 
 [[rule]]

@@ -34,6 +34,8 @@ pub(crate) fn git_argv_facts(rest: &[&str]) -> GitFacts {
         refspec: None,
         probe: probe::UNPROBED.to_string(),
         probe_reason: String::new(),
+        adj: Vec::new(),
+        adj_reason: String::new(),
     };
     let Some(idx) = git_subcommand_index(rest) else {
         return facts;
@@ -99,6 +101,23 @@ pub(super) fn git_verdict(
     };
     facts.probe = word.to_string();
     facts.probe_reason = reason;
+    evaluate(facts)
+}
+
+/// The decision for one git-adjacent observation (`class` is a
+/// [`crate::facts::git::adj_class`] word, `reason` the observer's wording,
+/// empty when the rule's own text applies). The words come from
+/// `git_stage` / `git_unmerged` / the apply-patch reader; `rules/git.toml`
+/// maps them to the verdict. An outcome that is not a rule decision resolves
+/// to Ask.
+pub(super) fn adj_decision(class: &str, reason: impl Into<String>) -> Decision {
+    let mut facts = git_argv_facts(&[]);
+    facts.adj.push(class.to_string());
+    facts.adj_reason = reason.into();
+    evaluate(facts)
+}
+
+fn evaluate(facts: GitFacts) -> Decision {
     match RuleSet::bundled_git()
         .evaluate_git_with_rule_id(&Determination::Known(Some(facts)))
         .0

@@ -54,6 +54,24 @@ pub struct GitFacts {
     pub probe: String,
     /// `probe` が `allow` 以外のときの分類器の理由 (逐語)。
     pub probe_reason: String,
+    /// git 隣接分類器 (add/commit の全ツリー stage・branch/worktree の未マージ消失・
+    /// `git apply` の patch 読み取り) が観測した語 ([`adj_class`])。無ければ空。
+    pub adj: Vec<String>,
+    /// `adj` の語に付く分類器の理由 (逐語。固定文のものは空)。
+    pub adj_reason: String,
+}
+
+/// `git.adj` の語彙。語だけで、重大度はここに無い (`rules/git.toml` が持つ)。
+pub mod adj_class {
+    /// 全ツリー stage が確定した (`git add -A` / `.` / `git commit -a`)。
+    pub const STAGE_SWEEP: &str = "stage_sweep";
+    /// add / commit の argv から全ツリー stage かを確定できなかった。
+    pub const STAGE_UNDETERMINED: &str = "stage_undetermined";
+    /// branch / worktree の強制削除で未マージ・未保存の作業が失われうる、
+    /// または失われないと確定できなかった。
+    pub const UNMERGED: &str = "unmerged";
+    /// `git apply` / `git am` が patch を読む形で、その本文を確定できなかった。
+    pub const PATCH_REFUSAL: &str = "patch_refusal";
 }
 
 /// コマンド全文が単一の素の `git ...` 呼び出しで、`git.push` が空でないときの facts。

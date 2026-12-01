@@ -719,7 +719,10 @@ fn detect_bash_whole(cmd: &str, depth: usize, ctx: &Ctx<'_>) -> Decision {
                 detect_bash_rules(&reading.shell_view, depth, ctx),
             );
             if let Some(reason) = reading.refusal {
-                d = git_apply_patch::stronger(d, Decision::ask(reason));
+                d = git_apply_patch::stronger(
+                    d,
+                    git_call::adj_decision(crate::facts::git::adj_class::PATCH_REFUSAL, reason),
+                );
             }
             d
         }

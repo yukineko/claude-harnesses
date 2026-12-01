@@ -2098,7 +2098,10 @@ driver セッションでは `ask` を出さない機構を blastguard 自身に
   この規則が文ごとに判定する。数値属性の名前への代入は 10 進リテラルのときだけ inert、`for ((i=0;...))` は
   `((…))` を 1 文として扱い、`NAME=<10進>` で自分が束縛した名前だけを既知とする。`E=eval; $E …` のように
   command word 自身の文だけが alias/hook フラグを立てる行は、その語を解決して判定する（置換後の `eval …` は
-  通常の規則で Deny になる）。
+  通常の規則で Deny になる）。宣言系 builtin（declare / typeset / local / export / readonly / integer / float）は、
+  行内のどの位置の語として現れても（`builtin` / `command` / `noglob` / `time` / `!` / `{ }` / 関数本体 / 引用・
+  バックスラッシュ綴り）、フラグとオペランドが positively に既知でなければその行の static binding は信じない
+  （`typeset -T` の tie は文を越えて残る）。
 - **git env / git config の range-Deny（`detect/readings/git_env_range.rs`、backlog 5ab1661f、ユーザー裁定 2026-11-30
   「穴が出続ける領域は範囲ごと 1 行で Deny」）** — `GIT-ENV` 行: `ENV_ROWS` の名前（`GIT_WORK_TREE` / `GIT_DIR` /
   `GIT_COMMON_DIR` / `GIT_INDEX_FILE` / `GIT_CONFIG_*`）への代入（export・前置・素の代入・入れ子 script・

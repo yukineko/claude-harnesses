@@ -812,18 +812,21 @@ pub(super) fn line_has_unknown_declaration(cmd: &str) -> bool {
     super::split_segments_with_separators(cmd)
         .iter()
         .any(|seg| {
+            // ANY word that spells a declaration builtin counts, wherever it
+            // sits (`builtin typeset`, `command typeset`, `noglob`, `time`,
+            // `!`, `{ typeset …; }`, a function body, a quoted or backslashed
+            // spelling): what stands in front of it is not enumerated, so a
+            // prefix we do not know cannot hide the tie.
             let words = strip_redirections(quote_aware_words(&seg.text));
-            let Some(i) = words.iter().position(|w| {
+            words.iter().enumerate().any(|(i, w)| {
                 let t = w.trim_start_matches(['(', '{']);
-                !t.is_empty() && !STRUCTURE_WORDS.contains(&t) && !is_plain_assignment_word(t)
-            }) else {
-                return false;
-            };
-            let head = normalized_command(words[i].trim_start_matches(['(', '{']));
-            matches!(
-                head.as_str(),
-                "declare" | "typeset" | "local" | "export" | "readonly" | "integer" | "float"
-            ) && !declaration_args_inert(&head, &words[i + 1..])
+                let bare = unquote_literal_value(t).unwrap_or_else(|| t.to_string());
+                let head = normalized_command(bare.trim_start_matches('\\'));
+                matches!(
+                    head.as_str(),
+                    "declare" | "typeset" | "local" | "export" | "readonly" | "integer" | "float"
+                ) && !declaration_args_inert(&head, &words[i + 1..])
+            })
         })
 }
 
@@ -977,4 +980,44 @@ pub(super) fn called_function_body_is_inert(cmd: &str, name: Option<&str>) -> bo
     let ctx = InertCtx::new(cmd, false);
     body.iter()
         .all(|b| ctx.segment_is_inert(cmd, def, b, false, &[]))
+}
+
+/// The two names a zsh `typeset -T A B` / `declare -T A B` ties (assigning
+/// either assigns the other). The declaration builtin is looked for at ANY
+/// word position (behind `noglob`, `time`, `!`, `{`, redirections, a function
+/// body ...) and flags are read through quotes (`"-T"`), so a prefix this
+/// crate does not enumerate cannot hide the tie.
+pub(super) fn tie_pair<S: AsRef<str>>(words: &[S]) -> Option<(String, String)> {
+    let words = strip_redirections(words.iter().map(|w| w.as_ref().to_string()).collect());
+    let lit = |w: &String| unquote_literal_value(w).unwrap_or_else(|| w.to_string());
+    for (i, w) in words.iter().enumerate() {
+        let t = w.trim_start_matches(['(', '{']);
+        let bare = unquote_literal_value(t).unwrap_or_else(|| t.to_string());
+        let head = normalized_command(bare.trim_start_matches('\\'));
+        if !matches!(
+            head.as_str(),
+            "typeset" | "declare" | "local" | "export" | "readonly"
+        ) {
+            continue;
+        }
+        let rest: Vec<String> = words[i + 1..]
+            .iter()
+            .take_while(|w| !matches!(w.as_str(), ";" | "}" | "&&" | "||"))
+            .map(lit)
+            .collect();
+        if !rest
+            .iter()
+            .any(|w| w.starts_with('-') && !w.starts_with("--") && w.contains('T'))
+        {
+            continue;
+        }
+        let mut names = rest
+            .iter()
+            .filter(|w| !w.starts_with('-'))
+            .map(|w| w.split('=').next().unwrap_or(w).to_string());
+        if let (Some(a), Some(b)) = (names.next(), names.next()) {
+            return Some((a, b));
+        }
+    }
+    None
 }

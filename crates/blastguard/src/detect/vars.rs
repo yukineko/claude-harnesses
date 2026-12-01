@@ -1553,30 +1553,6 @@ pub(super) fn indirect_name_operand<S: AsRef<str>>(words: &[S]) -> bool {
     }
 }
 
-/// The two names `typeset -T A B` / `declare -T A B` ties (zsh): assigning
-/// either assigns the other.
-pub(super) fn tie_pair<S: AsRef<str>>(words: &[S]) -> Option<(String, String)> {
-    let (hi, head) = command_head(words)?;
-    if !matches!(
-        head.as_str(),
-        "typeset" | "declare" | "local" | "export" | "readonly"
-    ) {
-        return None;
-    }
-    let rest = &words[hi + 1..];
-    if !rest.iter().any(|w| {
-        w.as_ref().starts_with('-') && !w.as_ref().starts_with("--") && w.as_ref().contains('T')
-    }) {
-        return None;
-    }
-    let mut names = rest
-        .iter()
-        .map(AsRef::as_ref)
-        .filter(|w| !w.starts_with('-'))
-        .map(|w| w.split('=').next().unwrap_or(w).to_string());
-    Some((names.next()?, names.next()?))
-}
-
 /// True when `line` may define a shell function: a `function` word, or a `(`
 /// followed (after optional blanks) by `)` that is not the opening of a
 /// `$(…)` / `<(…)` / `>(…)` substitution (`f() { … }`, `f ( ) …`). A function
@@ -1794,7 +1770,7 @@ fn resolve_expanded_command_word_with(
             continue;
         }
         // `typeset -T A B` (zsh) ties two names for the rest of the line.
-        if let Some(t) = tie_pair(&quote_aware_words(&segs[idx].text)) {
+        if let Some(t) = super::inert::tie_pair(&quote_aware_words(&segs[idx].text)) {
             ties.push(t);
         }
         if !assignments_reach_parent_shell(&segs, idx) {

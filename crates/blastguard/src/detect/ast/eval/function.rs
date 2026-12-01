@@ -327,7 +327,7 @@ impl Env {
         self.forget_mentioned(&words);
         // zsh `typeset -T A B`: remember the tie (the key is not an
         // identifier, so it never collides with a variable).
-        if let Some((a, b)) = vars::tie_pair(&words) {
+        if let Some((a, b)) = crate::detect::inert::tie_pair(&words) {
             self.forget(&a, "tied by typeset -T");
             self.forget(&b, "tied by typeset -T");
             self.vars.insert(

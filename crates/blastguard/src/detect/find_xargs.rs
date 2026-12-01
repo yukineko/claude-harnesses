@@ -344,7 +344,11 @@ const PARALLEL_INPUT_MARKERS: &[&str] = &[":::", "::::", ":::+", "::::+"];
 /// GNU parallel option arity (name tables). A value-taking option's value is
 /// not the command word; an option in neither table leaves the command
 /// position undetermined, which [`parallel_decision`] never Allows.
-const PARALLEL_VALUE_SHORT: &str = "jPSaNnIdELlC";
+const PARALLEL_VALUE_SHORT: &str = "jPSaNnIdELC";
+/// Options whose value is OPTIONAL (`-l`, `-e`, `-i`, `--max-lines`, `--eof`,
+/// `--replace`): standalone, the next word may be the value or the command.
+const PARALLEL_OPTIONAL_SHORT: &str = "lei";
+const PARALLEL_OPTIONAL_LONG: &[&str] = &["max-lines", "eof", "replace"];
 const PARALLEL_FLAG_SHORT: &str = "kmXxuvqt0p";
 const PARALLEL_VALUE_LONG: &[&str] = &[
     "jobs",
@@ -358,7 +362,6 @@ const PARALLEL_VALUE_LONG: &[&str] = &[
     "delimiter",
     "max-args",
     "max-replace-args",
-    "eof",
     "tmpdir",
     "joblog",
     "retries",
@@ -388,8 +391,6 @@ const PARALLEL_VALUE_LONG: &[&str] = &[
     "arg-sep",
     "sshdelay",
     "tagstring",
-    "max-lines",
-    "replace",
 ];
 const PARALLEL_FLAG_LONG: &[&str] = &[
     "group",
@@ -425,6 +426,8 @@ struct ParallelHead {
     command_start: Option<usize>,
     file_fed: bool,
     unknown_option: bool,
+    /// `--pipe`: stdin is handed to the command as data on ITS stdin.
+    pipe: bool,
 }
 
 fn parallel_head(words: &[&str]) -> ParallelHead {
@@ -432,6 +435,7 @@ fn parallel_head(words: &[&str]) -> ParallelHead {
         command_start: None,
         file_fed: false,
         unknown_option: false,
+        pipe: false,
     };
     let mut i = 0;
     while i < words.len() {
@@ -448,7 +452,17 @@ fn parallel_head(words: &[&str]) -> ParallelHead {
             if name == "arg-file" {
                 head.file_fed = true;
             }
-            if PARALLEL_VALUE_LONG.contains(&name) {
+            if name == "pipe" {
+                head.pipe = true;
+            }
+            if PARALLEL_OPTIONAL_LONG.contains(&name) {
+                if !attached && i + 1 < words.len() {
+                    // The next word may be the value or the command.
+                    head.unknown_option = true;
+                    return head;
+                }
+                i += 1;
+            } else if PARALLEL_VALUE_LONG.contains(&name) {
                 i += if attached { 1 } else { 2 };
             } else if PARALLEL_FLAG_LONG.contains(&name) {
                 i += 1;
@@ -469,6 +483,15 @@ fn parallel_head(words: &[&str]) -> ParallelHead {
                 }
                 break;
             }
+            if PARALLEL_OPTIONAL_SHORT.contains(c) {
+                // Attached text is the value; standalone, the next word is
+                // either the value or the command.
+                if at + c.len_utf8() == t.len() - 1 && i + 1 < words.len() {
+                    head.unknown_option = true;
+                    return head;
+                }
+                break;
+            }
             if !PARALLEL_FLAG_SHORT.contains(c) {
                 head.unknown_option = true;
                 return head;
@@ -485,6 +508,43 @@ fn parallel_remover(command: &[&str]) -> Option<String> {
         .into_iter()
         .map(|j| normalized_command(command[j]))
         .find(|w| matches!(w.as_str(), "rm" | "unlink"))
+}
+
+/// `command` with parallel's replacement strings filled in for `item`
+/// (`{}` the item, `{.}` without extension, `{/}` basename, `{//}` dirname,
+/// `{/.}` basename without extension, `{#}` / `{%}` a counter). Each value is
+/// single-quoted. `None` when a `{...}` form is outside this table.
+fn parallel_expand(command: &str, item: &str) -> Option<String> {
+    let strip_ext = |s: &str| match s.rfind('.') {
+        Some(dot) if s[dot..].find('/').is_none() && dot > 0 => s[..dot].to_string(),
+        _ => s.to_string(),
+    };
+    let base = item.rsplit('/').next().unwrap_or(item);
+    let dir = match item.rsplit_once('/') {
+        Some(("", _)) => "/".to_string(),
+        Some((d, _)) => d.to_string(),
+        None => ".".to_string(),
+    };
+    let mut out = String::new();
+    let mut rest = command;
+    while let Some(open) = rest.find('{') {
+        out.push_str(&rest[..open]);
+        let after = &rest[open..];
+        let close = after.find('}')?;
+        let value = match &after[..=close] {
+            "{}" => item.to_string(),
+            "{.}" => strip_ext(item),
+            "{/}" => base.to_string(),
+            "{//}" => dir.clone(),
+            "{/.}" => strip_ext(base),
+            "{#}" | "{%}" => "1".to_string(),
+            _ => return None,
+        };
+        out.push_str(&shell_quote(&value));
+        rest = &after[close + 1..];
+    }
+    out.push_str(rest);
+    Some(out)
 }
 
 /// Single-quote `s` so a re-joined command line reads it back as one word.
@@ -567,22 +627,54 @@ runs or deletes",
         );
     } else if let Some(start) = head.command_start {
         let tail = words[start..].join(" ");
-        let lines: Vec<String> = if literal.is_empty() {
-            vec![tail]
-        } else if tail.contains("{}") {
+        // The command word is itself a placeholder: the items are the commands.
+        let item_is_command = words[start].starts_with('{');
+        let lines: Option<Vec<String>> = if literal.is_empty() {
+            Some(vec![tail])
+        } else if item_is_command {
+            Some(literal.clone())
+        } else if tail.contains('{') {
             literal
                 .iter()
-                .map(|it| tail.replace("{}", &shell_quote(it)))
+                .map(|it| parallel_expand(&tail, it))
                 .collect()
         } else {
             let items: Vec<String> = literal.iter().map(|it| shell_quote(it)).collect();
-            vec![format!("{tail} {}", items.join(" "))]
+            Some(vec![format!("{tail} {}", items.join(" "))])
         };
-        for line in lines {
-            if let Some(d) = acc.record(detect_bash(&line, depth + 1, ctx)) {
-                denied = Some(d);
-                break;
+        match lines {
+            None => {
+                denied = ask(
+                    &mut acc,
+                    "`parallel` uses a replacement string blastguard does not model, so it cannot \
+read what the command line becomes",
+                );
             }
+            Some(lines) => {
+                for line in lines {
+                    if let Some(d) = acc.record(detect_bash(&line, depth + 1, ctx)) {
+                        denied = Some(d);
+                        break;
+                    }
+                }
+            }
+        }
+        // Unknown input (stdin / file) that is run as code: a placeholder
+        // command, or a shell given `-c` / `--pipe`.
+        let shell_runs_input = head.pipe || words[start..].contains(&"-c") || item_is_command;
+        let runs_a_shell = command_candidates(&words[start..])
+            .into_iter()
+            .any(|j| is_shell(&normalized_command(words[start + j])));
+        if denied.is_none()
+            && (file_fed || stdin_fed)
+            && shell_runs_input
+            && (runs_a_shell || item_is_command)
+        {
+            denied = ask(
+                &mut acc,
+                "`parallel` hands input items from stdin or a file to a shell (or runs them as \
+the command), so they are executed as code blastguard cannot read",
+            );
         }
         if denied.is_none() && file_fed && parallel_remover(&words[start..]).is_some() {
             // `parallel rm :::: FILE` / `-a FILE`: the removed paths are unknown.

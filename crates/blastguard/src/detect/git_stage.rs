@@ -222,13 +222,13 @@ fn double_quoted(chars: &[char], mut i: usize, w: &mut Word) -> Result<usize, &'
 }
 
 /// The argv words of `text` after quote removal, each with whether the text IS
-/// the word (`false`: an expansion, a brace list or a glob makes the real
-/// words unknown). `Err` when the text cannot be split (an unclosed quote).
+/// the word (`false`: an expansion, a brace list, an unquoted glob character or
+/// an unquoted redirect operator makes the real words unknown). `Err` when the text cannot be split (an unclosed quote).
 pub(super) fn shell_word_list(text: &str) -> Result<Vec<(String, bool)>, &'static str> {
     Ok(shell_words(text)?
         .into_iter()
         .map(|w| {
-            let determined = !(w.opaque || w.split);
+            let determined = !(w.opaque || w.split || w.glob || w.redirect);
             (w.text, determined)
         })
         .collect())

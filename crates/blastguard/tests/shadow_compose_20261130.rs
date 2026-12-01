@@ -304,8 +304,9 @@ fn migrated_families_is_exactly_kill_after_kill_migrate() {
             blastguard::ruleengine::Family::FindXargs,
             blastguard::ruleengine::Family::Fileops,
             blastguard::ruleengine::Family::Relink,
+            blastguard::ruleengine::Family::ScriptFile,
         ],
-        "kill, readonly, gh, tee, rm, git, find/xargs, fileops and relink are migrated (2026-12-01)"
+        "kill, readonly, gh, tee, rm, git, find/xargs, fileops, relink and script_file are migrated (2026-12-01)"
     );
 }
 

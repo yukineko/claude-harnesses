@@ -72,6 +72,7 @@ mod confined;
 mod cwd;
 mod denoise;
 mod echo_script_file;
+mod script_file_decide;
 mod executors;
 mod file_tool;
 mod fileops;

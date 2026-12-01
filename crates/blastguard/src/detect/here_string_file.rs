@@ -31,6 +31,8 @@ use super::heredoc::{
     here_document_write_targets, is_data_file_target, is_non_shell_code_file_target,
     is_python_file_target, quotes_balance, INERT_LATER_COMMANDS,
 };
+use super::script_file_decide::{decide, payload_class};
+use crate::facts::script_file::{class, TOOL_HERE_STRING};
 use super::{
     analyze_shell_payload, command_candidates, here_string_spans, normalized_command,
     quote_aware_words, split_segments, Ctx, Decision, VerdictAcc,
@@ -67,14 +69,18 @@ pub(super) fn written_here_string_verdict(
         return Decision::Allow;
     };
     let targets = here_document_write_targets(&remainder);
-    if targets.is_empty() || targets.iter().all(|t| is_data_file_target(t)) {
+    // No target at all: the stage writes no file, so the family does not apply.
+    if targets.is_empty() {
         return Decision::Allow;
+    }
+    if targets.iter().all(|t| is_data_file_target(t)) {
+        return decide(TOOL_HERE_STRING, class::DATA_TARGET, String::new());
     }
     let code_only = targets.iter().all(|t| {
         is_data_file_target(t) || is_python_file_target(t) || is_non_shell_code_file_target(t)
     });
     if code_only && others_are_inert(cmd, stage) {
-        return Decision::Allow;
+        return decide(TOOL_HERE_STRING, class::CODE_INERT, String::new());
     }
     let shape = format!(
         "`{writer}` writes a here-string to `{}`, and that content is judged as a shell script a \
@@ -89,16 +95,24 @@ later command may run",
             !span.single_quoted && span.operand.contains(['$', '`'])
         };
         let verdict = if unreadable {
-            Decision::ask(format!(
-                "{shape}; its operand (`{}`) is expanded or unquoted by the writing shell, so \
+            decide(
+                TOOL_HERE_STRING,
+                class::UNREADABLE,
+                format!(
+                    "{shape}; its operand (`{}`) is expanded or unquoted by the writing shell, so \
 blastguard cannot see the script the file will hold",
-                span.operand
-            ))
+                    span.operand
+                ),
+            )
         } else {
-            match analyze_shell_payload(&span.operand, depth, ctx) {
-                Decision::Ask(r) => Decision::ask(format!("{shape}: {r}")),
-                d => d,
-            }
+            let payload = analyze_shell_payload(&span.operand, depth, ctx);
+            let (word, reason) = payload_class(&payload);
+            let detail = if word == class::PAYLOAD_ASK {
+                format!("{shape}: {reason}")
+            } else {
+                reason
+            };
+            decide(TOOL_HERE_STRING, word, detail)
         };
         if let Some(deny) = acc.record(verdict) {
             return deny;

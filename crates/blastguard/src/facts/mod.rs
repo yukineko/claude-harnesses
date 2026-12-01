@@ -12,5 +12,6 @@ pub mod kill;
 pub mod readonly;
 pub mod relink;
 pub mod rm;
+pub mod script_file;
 pub mod segment;
 pub mod tee;

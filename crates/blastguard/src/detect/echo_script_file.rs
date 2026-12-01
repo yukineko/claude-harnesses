@@ -83,6 +83,8 @@
 //!     after the format (format reuse is not modelled).
 
 use super::words::basename;
+use super::script_file_decide::{decide, payload_class};
+use crate::facts::script_file::{class, TOOL_ECHO};
 use super::{
     analyze_shell_payload, command_candidates, executed_substitution_payloads,
     interpreter_code_verdict, is_code_interpreter, is_shell, normalized_command, quote_aware_words,
@@ -231,30 +233,39 @@ written text is judged as the {what} it is",
         file.writer,
         file.target.shown(),
     );
-    match reading {
-        Err(why) => Decision::ask(format!(
-            "{shape}; {why}, so blastguard cannot see the program the file will hold"
-        )),
-        Ok(text) if text.trim().is_empty() => Decision::Allow,
-        Ok(text) => match reader {
-            Reader::Python => {
-                super::interpreter::python_written_program_verdict(&shape, text, cmd, depth, ctx)
-            }
-            Reader::Code(_) => interpreter_code_verdict(
-                &shape,
-                std::slice::from_ref(text),
-                depth,
-                ctx,
-                false,
-                PythonReader::NotPython,
-                false,
-            ),
-            Reader::Shell => match analyze_shell_payload(text, depth, ctx) {
-                Decision::Ask(r) => Decision::ask(format!("{shape}: {r}")),
-                d => d,
-            },
+    let text = match reading {
+        Err(why) => {
+            return decide(
+                TOOL_ECHO,
+                class::UNREADABLE,
+                format!("{shape}; {why}, so blastguard cannot see the program the file will hold"),
+            )
+        }
+        Ok(text) if text.trim().is_empty() => {
+            return decide(TOOL_ECHO, class::EMPTY, String::new())
+        }
+        Ok(text) => text,
+    };
+    let payload = match reader {
+        Reader::Python => {
+            super::interpreter::python_written_program_verdict(&shape, text, cmd, depth, ctx)
+        }
+        Reader::Code(_) => interpreter_code_verdict(
+            &shape,
+            std::slice::from_ref(text),
+            depth,
+            ctx,
+            false,
+            PythonReader::NotPython,
+            false,
+        ),
+        Reader::Shell => match analyze_shell_payload(text, depth, ctx) {
+            Decision::Ask(r) => Decision::ask(format!("{shape}: {r}")),
+            d => d,
         },
-    }
+    };
+    let (word, reason) = payload_class(&payload);
+    decide(TOOL_ECHO, word, reason)
 }
 
 /// Every reading of `prev` followed by every reading of `add` (an append).

@@ -29,6 +29,7 @@ use crate::facts::kill::KillFacts;
 use crate::facts::readonly::ReadonlyFacts;
 use crate::facts::relink::RelinkFacts;
 use crate::facts::rm::RmFacts;
+use crate::facts::script_file::ScriptFileFacts;
 use crate::facts::tee::TeeFacts;
 use crate::model::Decision;
 use harness_core::verdict::Determination;
@@ -53,6 +54,8 @@ const BUNDLED_FIND_XARGS: &str = include_str!("../../rules/find_xargs.toml");
 const BUNDLED_FILEOPS: &str = include_str!("../../rules/fileops.toml");
 /// 同梱の relink ルール (relink-migrate)。同上。
 const BUNDLED_RELINK: &str = include_str!("../../rules/relink.toml");
+/// 同梱の script_file ルール (書き出されたスクリプトファイル)。同上。
+const BUNDLED_SCRIPT_FILE: &str = include_str!("../../rules/script_file.toml");
 
 /// engine の三値 (spec §6 / §7)。
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -91,6 +94,9 @@ pub enum Family {
     Fileops,
     /// `rules/relink.toml`。`facts::relink` の facts を評価する (`RuleSet::evaluate_relink`)。
     Relink,
+    /// `rules/script_file.toml`。`facts::script_file` の facts を評価する
+    /// (`RuleSet::evaluate_script_file`)。
+    ScriptFile,
 }
 
 /// 移行済みファミリー。kill は kill-migrate (2026-12-01) で移行済み:
@@ -110,6 +116,7 @@ pub const MIGRATED_FAMILIES: &[Family] = &[
     Family::FindXargs,
     Family::Fileops,
     Family::Relink,
+    Family::ScriptFile,
 ];
 
 /// engine への入力 (spec §4 facts 語彙)。facts lib の抽出結果をそのまま包む。
@@ -211,6 +218,7 @@ enum Field {
     FileopsClasses,
     RelinkSite,
     RelinkLanding,
+    ScriptClasses,
 }
 
 impl Field {
@@ -258,6 +266,7 @@ enum View<'a> {
     FindXargs(&'a FindXargsFacts),
     Fileops(&'a FileopsFacts),
     Relink(&'a RelinkFacts),
+    ScriptFile(&'a ScriptFileFacts),
 }
 
 impl View<'_> {
@@ -272,6 +281,7 @@ impl View<'_> {
             View::FindXargs(f) => f.tool,
             View::Fileops(f) => f.tool.as_str(),
             View::Relink(_) => "relink",
+            View::ScriptFile(s) => s.tool,
         }
     }
 
@@ -286,6 +296,9 @@ impl View<'_> {
             (View::Kill(k), Field::Pids) => k.pids.iter().map(String::as_str).collect(),
             (View::Tee(t), Field::TeeClasses) => t.classes.iter().map(String::as_str).collect(),
             (View::Rm(r), Field::RmClasses) => r.classes.iter().map(String::as_str).collect(),
+            (View::ScriptFile(s), Field::ScriptClasses) => {
+                s.classes.iter().map(String::as_str).collect()
+            }
             (View::FindXargs(x), Field::FxSite) => vec![x.site],
             (View::FindXargs(x), Field::FxPayload) => vec![x.payload],
             (View::FindXargs(x), Field::FxFeedClasses) => {
@@ -377,6 +390,8 @@ impl View<'_> {
                 .replace("{find.roots}", &x.roots),
             // fileops: `{fileops.detail}` = the deciding path classifier's own reason text.
             View::Fileops(f) => reason.replace("{fileops.detail}", &f.detail),
+            // script_file: `{script.detail}` = the re-analysis / reader reason text, verbatim.
+            View::ScriptFile(s) => reason.replace("{script.detail}", &s.detail),
             View::Readonly(r) => reason
                 .replace("{cmd}", &r.cmd)
                 .replace("{operand}", r.protected_operand.as_deref().unwrap_or("")),
@@ -452,6 +467,7 @@ fn parse_field(family: Family, name: &str) -> Option<Field> {
         (Family::Fileops, "fileops.classes") => Some(Field::FileopsClasses),
         (Family::Relink, "relink.site") => Some(Field::RelinkSite),
         (Family::Relink, "relink.landing") => Some(Field::RelinkLanding),
+        (Family::ScriptFile, "script.classes") => Some(Field::ScriptClasses),
         (Family::Readonly, "readonly.read_only") => Some(Field::RoReadOnly),
         (Family::Readonly, "readonly.exec_flag") => Some(Field::RoExecFlag),
         (Family::Readonly, "readonly.pager_env") => Some(Field::RoPagerEnv),
@@ -513,6 +529,7 @@ fn parse_cond(family: Family, key: &str, v: &toml::Value) -> Result<Cond, String
             | Field::TeeClasses
             | Field::RmClasses
             | Field::FileopsClasses
+            | Field::ScriptClasses
             | Field::FxFeedClasses => Ok(Cond::EqList(field, str_list(v).ok_or_else(bad)?)),
             _ => Ok(Cond::EqStr(field, v.as_str().ok_or_else(bad)?.to_string())),
         },
@@ -722,6 +739,7 @@ impl RuleSet {
                 RuleSet::from_toml(Family::FindXargs, BUNDLED_FIND_XARGS),
                 RuleSet::from_toml(Family::Fileops, BUNDLED_FILEOPS),
                 RuleSet::from_toml(Family::Relink, BUNDLED_RELINK),
+                RuleSet::from_toml(Family::ScriptFile, BUNDLED_SCRIPT_FILE),
             ])
         })
     }
@@ -831,6 +849,27 @@ impl RuleSet {
             &Determination::known(Some(facts.clone())),
             View::Relink,
             "relink matched no declarative rule; blastguard refuses to guess",
+        )
+        .unwrap_or((Outcome::NotCovered, None))
+    }
+
+    /// 書き出されたスクリプトファイル 1 件 (here-string のスパン / 本文の読み 1 つ) の facts を
+    /// 評価する。評価順・fail-closed は [`RuleSet::evaluate_tee`] と同じ。
+    /// どのルールにも一致しなければ Ask (推測しない)。
+    pub fn evaluate_script_file(&self, facts: &ScriptFileFacts) -> (Outcome, Option<String>) {
+        if let Some(why) = &self.load_error {
+            return (
+                Outcome::Covered(Decision::Deny(format!(
+                    "blastguard rules failed to load (all denied): {why}"
+                ))),
+                None,
+            );
+        }
+        self.eval_family(
+            Family::ScriptFile,
+            &Determination::known(Some(facts.clone())),
+            View::ScriptFile,
+            "script file matched no declarative rule; blastguard refuses to guess",
         )
         .unwrap_or((Outcome::NotCovered, None))
     }

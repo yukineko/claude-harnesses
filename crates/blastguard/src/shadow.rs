@@ -247,7 +247,12 @@ pub fn compose_detect(
 fn callsite_families_migrated() -> bool {
     crate::ruleengine::MIGRATED_FAMILIES
         .iter()
-        .any(|f| matches!(f, Family::Tee | Family::FindXargs | Family::Fileops))
+        .any(|f| {
+            matches!(
+                f,
+                Family::Tee | Family::FindXargs | Family::Fileops | Family::ScriptFile
+            )
+        })
 }
 
 /// [`compose_detect`] with the tee outcome supplied by the caller (the

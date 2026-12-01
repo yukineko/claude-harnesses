@@ -1,0 +1,106 @@
+# 宣言ルール (docs/specs/blastguard-declarative-rules.md §4)。
+# 評価順は deny -> ask -> allow。allow 側に *_regex は書けない (§9)。
+# 書き出されたスクリプトファイル判定の唯一の正典
+# (旧 detect/here_string_file.rs / detect/echo_script_file.rs の Decision 組み立ては script-file-migrate で削除済み)。
+#
+# facts (src/facts/script_file.rs。抽出は上記 2 つの呼び出し点。書き込み先の分類と、
+# 書かれた本文の再解析結果を語にしたもの):
+#   tool             here_string (cat / tee が here-string を書く) / echo (echo・printf・Python here-document)
+#   script.classes   ちょうど 1 語:
+#                    data_target / code_inert / unreadable / empty /
+#                    payload_clear / payload_ask / payload_deny
+#   {script.detail}  理由文 (unreadable は読めない理由入り。payload_ask / payload_deny は再解析が出した理由文)
+
+# --- deny: 書かれた本文を再解析した結果が拒否 (理由文は再解析のもの) ---
+
+[[rule]]
+id       = "script-file-here-string-payload-deny"
+decision = "deny"
+reason   = "{script.detail}"
+[rule.match]
+tool = "here_string"
+"script.classes" = ["payload_deny"]
+
+[[rule]]
+id       = "script-file-echo-payload-deny"
+decision = "deny"
+reason   = "{script.detail}"
+[rule.match]
+tool = "echo"
+"script.classes" = ["payload_deny"]
+
+# --- ask: 本文が読めない / 再解析が確認に解決した ---
+
+[[rule]]
+id       = "script-file-here-string-unreadable"
+decision = "ask"
+reason   = "{script.detail}"
+[rule.match]
+tool = "here_string"
+"script.classes" = ["unreadable"]
+
+[[rule]]
+id       = "script-file-echo-unreadable"
+decision = "ask"
+reason   = "{script.detail}"
+[rule.match]
+tool = "echo"
+"script.classes" = ["unreadable"]
+
+[[rule]]
+id       = "script-file-here-string-payload-ask"
+decision = "ask"
+reason   = "{script.detail}"
+[rule.match]
+tool = "here_string"
+"script.classes" = ["payload_ask"]
+
+[[rule]]
+id       = "script-file-echo-payload-ask"
+decision = "ask"
+reason   = "{script.detail}"
+[rule.match]
+tool = "echo"
+"script.classes" = ["payload_ask"]
+
+# --- allow: 明示的に何も制限しないと確定した形 ---
+
+[[rule]]
+id       = "script-file-data-target"
+decision = "allow"
+reason   = "every target of the written here-string is a data file or /dev/null, which no shell runs"
+[rule.match]
+tool = "here_string"
+"script.classes" = ["data_target"]
+
+[[rule]]
+id       = "script-file-code-inert"
+decision = "allow"
+reason   = "the here-string is written to non-shell code or data files and no other part of the command runs anything"
+[rule.match]
+tool = "here_string"
+"script.classes" = ["code_inert"]
+
+[[rule]]
+id       = "script-file-here-string-payload-clear"
+decision = "allow"
+reason   = "the written here-string restricts nothing when read as a shell script"
+[rule.match]
+tool = "here_string"
+"script.classes" = ["payload_clear"]
+
+[[rule]]
+id       = "script-file-echo-empty"
+decision = "allow"
+reason   = "the written file is empty"
+[rule.match]
+tool = "echo"
+"script.classes" = ["empty"]
+
+[[rule]]
+id       = "script-file-echo-payload-clear"
+decision = "allow"
+reason   = "the written file restricts nothing when read by the command that may run it"
+[rule.match]
+tool = "echo"
+"script.classes" = ["payload_clear"]

@@ -83,6 +83,8 @@ notes = "Observed failing on main 62c06ff88 (2026-12-01, session 52cf136f) and s
 created_at = 1796124204
 updated_at = 1796124204
 weight = 0.0
+issue_number = 2041
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2041"
 rev = 0
 
 [task.repro]

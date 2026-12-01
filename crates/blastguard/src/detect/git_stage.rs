@@ -221,6 +221,19 @@ fn double_quoted(chars: &[char], mut i: usize, w: &mut Word) -> Result<usize, &'
     Err("an unclosed double quote")
 }
 
+/// The argv words of `text` after quote removal, each with whether the text IS
+/// the word (`false`: an expansion, a brace list or a glob makes the real
+/// words unknown). `Err` when the text cannot be split (an unclosed quote).
+pub(super) fn shell_word_list(text: &str) -> Result<Vec<(String, bool)>, &'static str> {
+    Ok(shell_words(text)?
+        .into_iter()
+        .map(|w| {
+            let determined = !(w.opaque || w.split);
+            (w.text, determined)
+        })
+        .collect())
+}
+
 /// Split the argument text into the argv words bash would produce, with
 /// quote removal, without performing any expansion.
 fn shell_words(text: &str) -> Result<Vec<Word>, &'static str> {

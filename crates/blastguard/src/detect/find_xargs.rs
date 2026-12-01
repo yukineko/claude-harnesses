@@ -1,6 +1,6 @@
 use crate::facts::find_xargs::FindXargsFacts;
 
-use super::words::first_shell_word;
+use super::git_stage::shell_word_list;
 use super::{
     analyze_code_interpreter, command_candidates, compound_views, depth_exhausted, detect_bash,
     faithful_tail, git_subcommand_index, is_code_interpreter, is_exec_wrapper, is_shell,
@@ -341,51 +341,171 @@ fn judge(facts: &FindXargsFacts) -> Decision {
 /// DATA for the command, not part of it (name table).
 const PARALLEL_INPUT_MARKERS: &[&str] = &[":::", "::::", ":::+", "::::+"];
 
-/// Split `text` on unquoted whitespace, keeping each word's quotes (so
-/// [`first_shell_word`] can unquote it). An unterminated quote keeps the rest
-/// of the text as one word.
-fn split_quoted_words(text: &str) -> Vec<String> {
-    let mut words = Vec::new();
-    let mut cur = String::new();
-    let mut quote: Option<char> = None;
-    let mut chars = text.chars();
-    while let Some(c) = chars.next() {
-        match quote {
-            Some(q) => {
-                cur.push(c);
-                if c == '\\' && q == '"' {
-                    cur.extend(chars.next());
-                } else if c == q {
-                    quote = None;
-                }
-            }
-            None if c == '\'' || c == '"' => {
-                quote = Some(c);
-                cur.push(c);
-            }
-            None if c == '\\' => {
-                cur.push(c);
-                cur.extend(chars.next());
-            }
-            None if c.is_whitespace() => {
-                if !cur.is_empty() {
-                    words.push(std::mem::take(&mut cur));
-                }
-            }
-            None => cur.push(c),
-        }
-    }
-    if !cur.is_empty() {
-        words.push(cur);
-    }
-    words
+/// GNU parallel option arity (name tables). A value-taking option's value is
+/// not the command word; an option in neither table leaves the command
+/// position undetermined, which [`parallel_decision`] never Allows.
+const PARALLEL_VALUE_SHORT: &str = "jPSaNnIdELlC";
+const PARALLEL_FLAG_SHORT: &str = "kmXxuvqt0p";
+const PARALLEL_VALUE_LONG: &[&str] = &[
+    "jobs",
+    "max-procs",
+    "sshlogin",
+    "sshloginfile",
+    "slf",
+    "arg-file",
+    "colsep",
+    "col-sep",
+    "delimiter",
+    "max-args",
+    "max-replace-args",
+    "eof",
+    "tmpdir",
+    "joblog",
+    "retries",
+    "timeout",
+    "workdir",
+    "wd",
+    "results",
+    "header",
+    "trim",
+    "halt",
+    "delay",
+    "load",
+    "memfree",
+    "basefile",
+    "bf",
+    "transferfile",
+    "tf",
+    "return",
+    "env",
+    "nice",
+    "recstart",
+    "recend",
+    "block",
+    "block-size",
+    "rpl",
+    "argsep",
+    "arg-sep",
+    "sshdelay",
+    "tagstring",
+    "max-lines",
+    "replace",
+];
+const PARALLEL_FLAG_LONG: &[&str] = &[
+    "group",
+    "ungroup",
+    "keep-order",
+    "null",
+    "xargs",
+    "pipe",
+    "round-robin",
+    "tag",
+    "link",
+    "linebuffer",
+    "line-buffer",
+    "verbose",
+    "bar",
+    "eta",
+    "progress",
+    "dry-run",
+    "quote",
+    "files",
+    "plus",
+    "semaphore",
+    "no-notice",
+    "will-cite",
+    "silent",
+    "interactive",
+];
+
+/// What the options before parallel's command say: where the command starts,
+/// whether the items come from an `-a`/`--arg-file`, and whether an option
+/// outside the arity tables made the command position undetermined.
+struct ParallelHead {
+    command_start: Option<usize>,
+    file_fed: bool,
+    unknown_option: bool,
 }
 
-/// `parallel CMD … ::: inputs`: an executor like `xargs` (dcc4b7bb). The
-/// command is the words before the first input marker. parallel's own option
-/// arity is not modelled, so every non-option word is tried as the start of the
-/// command line (the strictest verdict wins); the payload verdict then goes
-/// through the same find/xargs rules as `xargs`.
+fn parallel_head(words: &[&str]) -> ParallelHead {
+    let mut head = ParallelHead {
+        command_start: None,
+        file_fed: false,
+        unknown_option: false,
+    };
+    let mut i = 0;
+    while i < words.len() {
+        let t = words[i];
+        if t.is_empty() || !t.starts_with('-') || t == "-" {
+            head.command_start = Some(i);
+            return head;
+        }
+        if let Some(long) = t.strip_prefix("--").filter(|l| !l.is_empty()) {
+            let (name, attached) = match long.split_once('=') {
+                Some((n, _)) => (n, true),
+                None => (long, false),
+            };
+            if name == "arg-file" {
+                head.file_fed = true;
+            }
+            if PARALLEL_VALUE_LONG.contains(&name) {
+                i += if attached { 1 } else { 2 };
+            } else if PARALLEL_FLAG_LONG.contains(&name) {
+                i += 1;
+            } else {
+                head.unknown_option = true;
+                return head;
+            }
+            continue;
+        }
+        let mut consumed = 1;
+        for (at, c) in t[1..].char_indices() {
+            if PARALLEL_VALUE_SHORT.contains(c) {
+                if c == 'a' {
+                    head.file_fed = true;
+                }
+                if at + c.len_utf8() == t.len() - 1 {
+                    consumed = 2;
+                }
+                break;
+            }
+            if !PARALLEL_FLAG_SHORT.contains(c) {
+                head.unknown_option = true;
+                return head;
+            }
+        }
+        i += consumed;
+    }
+    head
+}
+
+/// The remover (`rm`/`unlink`) behind any wrapper in a parallel command line.
+fn parallel_remover(command: &[&str]) -> Option<String> {
+    command_candidates(command)
+        .into_iter()
+        .map(|j| normalized_command(command[j]))
+        .find(|w| matches!(w.as_str(), "rm" | "unlink"))
+}
+
+/// Single-quote `s` so a re-joined command line reads it back as one word.
+fn shell_quote(s: &str) -> String {
+    format!("'{}'", s.replace('\'', "'\\''"))
+}
+
+/// `parallel [OPTIONS] CMD … ::: inputs`: an executor like `xargs` (dcc4b7bb).
+/// parallel's option values are skipped with the arity tables above to find
+/// the command word; an option the tables do not know leaves the command
+/// position undetermined (Ask). Items after `:::` are read with the shell word
+/// parser (`git_stage::shell_word_list`); an item the shell expands is
+/// undetermined (Ask). Literal items replace `{}` in the command, or are
+/// appended to it, and that command line is judged by `detect_bash`; the
+/// payload verdict then goes through the same find/xargs rules as `xargs`.
+/// With no command word the items ARE the commands. Items read from stdin or a
+/// file (`::::`, `-a`) are not on the command line: Ask when they would be the
+/// commands or the paths a remover deletes.
+///
+/// Holds no judgment of its own beyond those Asks: the inner command's verdict
+/// enters the facts as `exec.payload` (+ reason); the rules decide.
 pub(super) fn parallel_decision(
     rest: &[&str],
     seg: Option<&str>,
@@ -402,87 +522,91 @@ pub(super) fn parallel_decision(
         .position(|t| PARALLEL_INPUT_MARKERS.contains(t))
         .unwrap_or(rest.len());
     let words = &rest[..end];
-    // Input items by source: literal (`:::`) items are on the command line;
-    // file (`::::`) items and a missing marker (stdin) are not readable here.
-    let mut literal: Vec<&str> = Vec::new();
-    let mut file_fed = xargs_reads_arg_file(words);
-    let mut from_file = false;
-    for t in &rest[end..] {
-        match *t {
-            ":::" | ":::+" => from_file = false,
-            "::::" | "::::+" => {
-                from_file = true;
-                file_fed = true;
-            }
-            _ if from_file => {}
-            item => literal.push(item),
-        }
-    }
-    let stdin_fed = end == rest.len() && !file_fed;
-    let has_command = words.iter().any(|w| !w.is_empty() && !w.starts_with('-'));
+    let head = parallel_head(words);
     let mut acc = VerdictAcc::default();
     let mut denied = None;
-    if !has_command {
-        // No command word: parallel runs each INPUT ITEM as a command line.
-        // The whitespace-split tokens cut a quoted item (`'rm -rf ~'`) apart, so
-        // the items are read off the raw text after the first marker.
-        let raw =
-            faithful_tail(seg, rest, end).map_or_else(|| rest[end..].join(" "), str::to_string);
-        let mut cmd_items: Vec<String> = Vec::new();
-        let mut cmd_from_file = false;
-        for w in split_quoted_words(&raw) {
-            match w.as_str() {
-                ":::" | ":::+" => cmd_from_file = false,
-                "::::" | "::::+" => cmd_from_file = true,
-                _ if cmd_from_file => {}
-                _ => cmd_items.push(first_shell_word(&w).unwrap_or(w)),
+
+    // Input items by source: literal (`:::`) items are read with the shell
+    // word parser; file (`::::`, `-a`) items and stdin are not on the line.
+    let raw = faithful_tail(seg, rest, end).map_or_else(|| rest[end..].join(" "), str::to_string);
+    let mut literal: Vec<String> = Vec::new();
+    let mut file_fed = head.file_fed;
+    let mut items_undetermined = false;
+    match shell_word_list(&raw) {
+        Ok(list) => {
+            let mut from_file = false;
+            for (text, determined) in list {
+                match text.as_str() {
+                    ":::" | ":::+" => from_file = false,
+                    "::::" | "::::+" => {
+                        from_file = true;
+                        file_fed = true;
+                    }
+                    _ if from_file => {}
+                    _ if !determined => items_undetermined = true,
+                    _ => literal.push(text),
+                }
             }
         }
-        for line in &cmd_items {
-            if let Some(d) = acc.record(detect_bash(line, depth + 1, ctx)) {
-                denied = Some(d);
-                break;
-            }
-        }
-        if denied.is_none() && (file_fed || stdin_fed) {
-            denied = acc.record(Decision::ask(
-                "`parallel` without a command runs its input items as commands, and those \
-come from stdin or a file that is not on the command line, so blastguard cannot read them",
-            ));
-        }
+        Err(_) => items_undetermined = true,
     }
-    let mut remover = false;
-    for (i, w) in words.iter().enumerate() {
-        if denied.is_some() || w.is_empty() || w.starts_with('-') {
-            continue;
-        }
-        // The literal items are the command's arguments: judge them with it.
-        // With a `{}` placeholder each item replaces it; without one the items
-        // are appended as arguments.
-        let tail = words[i..].join(" ");
+    let stdin_fed = end == rest.len() && !file_fed;
+    let ask = |acc: &mut VerdictAcc, why: &str| acc.record(Decision::ask(why.to_string()));
+
+    if head.unknown_option {
+        denied = ask(
+            &mut acc,
+            "`parallel` has an option blastguard does not know, so it cannot tell which word is \
+the command it runs",
+        );
+    } else if items_undetermined {
+        denied = ask(
+            &mut acc,
+            "`parallel` has an input item the shell expands, so blastguard cannot read what it \
+runs or deletes",
+        );
+    } else if let Some(start) = head.command_start {
+        let tail = words[start..].join(" ");
         let lines: Vec<String> = if literal.is_empty() {
             vec![tail]
         } else if tail.contains("{}") {
-            literal.iter().map(|it| tail.replace("{}", it)).collect()
+            literal
+                .iter()
+                .map(|it| tail.replace("{}", &shell_quote(it)))
+                .collect()
         } else {
-            vec![format!("{tail} {}", literal.join(" "))]
+            let items: Vec<String> = literal.iter().map(|it| shell_quote(it)).collect();
+            vec![format!("{tail} {}", items.join(" "))]
         };
-        if matches!(normalized_command(w).as_str(), "rm" | "unlink") {
-            remover = true;
-        }
         for line in lines {
             if let Some(d) = acc.record(detect_bash(&line, depth + 1, ctx)) {
                 denied = Some(d);
                 break;
             }
         }
-    }
-    if denied.is_none() && remover && file_fed {
-        // `parallel rm :::: FILE` / `-a FILE`: the removed paths are unknown.
-        denied = acc.record(Decision::ask(
-            "`parallel` removes the paths listed in a file that is not on the command line, \
+        if denied.is_none() && file_fed && parallel_remover(&words[start..]).is_some() {
+            // `parallel rm :::: FILE` / `-a FILE`: the removed paths are unknown.
+            denied = ask(
+                &mut acc,
+                "`parallel` removes the paths listed in a file that is not on the command line, \
 so blastguard cannot read what it deletes",
-        ));
+            );
+        }
+    } else {
+        // No command word: parallel runs each input item as a command line.
+        for item in &literal {
+            if let Some(d) = acc.record(detect_bash(item, depth + 1, ctx)) {
+                denied = Some(d);
+                break;
+            }
+        }
+        if denied.is_none() && (file_fed || stdin_fed) {
+            denied = ask(
+                &mut acc,
+                "`parallel` without a command runs its input items as commands, and those \
+come from stdin or a file that is not on the command line, so blastguard cannot read them",
+            );
+        }
     }
     set_payload_from(&mut facts, &denied.unwrap_or_else(|| acc.finish()));
     judge(&facts)
@@ -855,12 +979,12 @@ fn xargs_remover(tokens: &[&str]) -> Option<String> {
                 .iter()
                 .position(|t| PARALLEL_INPUT_MARKERS.contains(t))
                 .unwrap_or(rest.len());
-            if end < rest.len() || xargs_reads_arg_file(&rest[..end]) {
+            let head = parallel_head(&rest[..end]);
+            if end < rest.len() || head.file_fed {
                 continue;
             }
-            for j in command_candidates(&rest[..end]) {
-                let word = normalized_command(rest[j]);
-                if matches!(word.as_str(), "rm" | "unlink") {
+            if let Some(start) = head.command_start {
+                if let Some(word) = parallel_remover(&rest[start..end]) {
                     return Some(word);
                 }
             }

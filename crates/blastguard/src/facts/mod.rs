@@ -11,5 +11,6 @@ pub mod git;
 pub mod kill;
 pub mod readonly;
 pub mod rm;
+pub mod script_file;
 pub mod segment;
 pub mod tee;

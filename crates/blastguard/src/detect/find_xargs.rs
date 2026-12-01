@@ -1,12 +1,14 @@
 use crate::facts::find_xargs::FindXargsFacts;
 
+mod parallel;
+pub(super) use parallel::parallel_decision;
+
 use super::{
     analyze_code_interpreter, command_candidates, compound_views, depth_exhausted, detect_bash,
     faithful_tail, git_subcommand_index, is_code_interpreter, is_exec_wrapper, is_shell,
     normalized_command, split_segments_with_separators, word_separators_lost,
     wrapped_command_heads, Ctx, Decision, SegmentSep, VerdictAcc, MAX_SHELL_DEPTH,
 };
-
 /// find's own global options, which sit BEFORE the search roots and are not
 /// roots themselves.
 ///
@@ -336,41 +338,6 @@ fn judge(facts: &FindXargsFacts) -> Decision {
 ///
 /// Holds no judgment: the inner command's verdict enters the facts as
 /// `exec.payload` (+ reason) and `exec.separators_lost`; the rules decide.
-/// GNU parallel's input-source markers: everything from the first one on is
-/// DATA for the command, not part of it (name table).
-const PARALLEL_INPUT_MARKERS: &[&str] = &[":::", "::::", ":::+", "::::+"];
-
-/// `parallel CMD … ::: inputs`: an executor like `xargs` (dcc4b7bb). The
-/// command is the words before the first input marker. parallel's own option
-/// arity is not modelled, so every non-option word is tried as the start of the
-/// command line (the strictest verdict wins); the payload verdict then goes
-/// through the same find/xargs rules as `xargs`.
-pub(super) fn parallel_decision(rest: &[&str], depth: usize, ctx: &Ctx<'_>) -> Decision {
-    let mut facts = FindXargsFacts::new("xargs", "payload");
-    if depth >= MAX_SHELL_DEPTH {
-        set_payload_from(&mut facts, &depth_exhausted());
-        return judge(&facts);
-    }
-    let end = rest
-        .iter()
-        .position(|t| PARALLEL_INPUT_MARKERS.contains(t))
-        .unwrap_or(rest.len());
-    let words = &rest[..end];
-    let mut acc = VerdictAcc::default();
-    let mut denied = None;
-    for (i, w) in words.iter().enumerate() {
-        if w.is_empty() || w.starts_with('-') {
-            continue;
-        }
-        if let Some(d) = acc.record(detect_bash(&words[i..].join(" "), depth + 1, ctx)) {
-            denied = Some(d);
-            break;
-        }
-    }
-    set_payload_from(&mut facts, &denied.unwrap_or_else(|| acc.finish()));
-    judge(&facts)
-}
-
 pub(super) fn xargs_decision(
     rest: &[&str],
     seg: Option<&str>,
@@ -649,6 +616,29 @@ enum Feed {
     Undetermined(String),
 }
 
+/// A `parallel` stage fed through a pipe (`line` / `seg_idx` locate the stage)
+/// that would execute what arrives as code: Ask. The pipeline is only visible
+/// here, so this is the call site of `parallel::piped_code`.
+pub(super) fn parallel_feed_decision(tokens: &[&str], line: &str, seg_idx: usize) -> Decision {
+    let Some(idx) = command_candidates(tokens)
+        .into_iter()
+        .find(|&i| normalized_command(tokens[i]) == "parallel")
+    else {
+        return Decision::Allow;
+    };
+    let fed = seg_idx > 0
+        && split_segments_with_separators(line)
+            .get(seg_idx - 1)
+            .is_some_and(|s| s.sep_after == SegmentSep::Pipe);
+    if fed && parallel::piped_code(&tokens[idx + 1..]) {
+        return Decision::ask(
+            "`parallel` runs what the pipe feeds it as code (no command, a shell, an \
+interpreter, `eval`, `--pipe` or an item in command position), so blastguard cannot read it",
+        );
+    }
+    Decision::Allow
+}
+
 /// The facts of one `xargs` remover fed through a pipe, at the xargs call site
 /// (`line` / `seg_idx` locate the feeding stage), evaluated by the bundled
 /// find/xargs rules. The verdict and the rule id come from the engine.
@@ -731,6 +721,12 @@ the remover on them — {reason}"
 /// and its items come from stdin.
 fn xargs_remover(tokens: &[&str]) -> Option<String> {
     for idx in command_candidates(tokens) {
+        if normalized_command(tokens[idx]) == "parallel" {
+            if let Some(word) = parallel::piped_remover(&tokens[idx + 1..]) {
+                return Some(word);
+            }
+            continue;
+        }
         if normalized_command(tokens[idx]) != "xargs" {
             continue;
         }

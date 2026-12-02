@@ -243,3 +243,32 @@ exit 101: e/hiroyuki_nakayama/src/.harness-worktrees/session-7177fd2a/crates/bla
     Finished `test` profile [unoptimized + debuginfo] target(s) in 21.59s
      Running tests/own_worktree_admin_dir_lock_fp_red_20261202.rs (target/debug/deps/own_worktree_admin_dir_lock_fp_red_20261202-7106993dcf264165)
 error: test failed, to rerun pass `-p blastguard --test own_worktree_admin_dir_lock_fp_red_20261202`"""
+
+[[task]]
+id = "cb3f42a0"
+title = "blastguard: unknown wrapper before a stdin-fed interpreter (cat x.py | foo python) is Allow"
+project = "/home/hiroyuki_nakayama/src/harness"
+project_unresolved = false
+tags = [
+    "blastguard",
+    "fail-open",
+    "p1",
+]
+touched_files = []
+status = "pending"
+notes = "Observed Allow on live hook 0.2.1212 (scratchpad b11.txt) and cargo test at 27d0c2bdf: cat /tmp/x.py | foo python, cat /tmp/x.sh | mywrap sh, cat /tmp/x.py | foo bar python3. Ruling 2026-12-02 stdin-only Deny; known wrappers are stripped in src/detect/runner_wrapper.rs, unknown ones hide whether the interpreter runs (undeterminable -> restrictive side, CLAUDE.md 3). Test pins only not-Allow; fix picks Deny or Ask and cites the spec. Candidate family C6 StdinProgram."
+created_at = 1796197530
+updated_at = 1796197530
+weight = 0.0
+rev = 0
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p blastguard --test unknown_wrapper_stdin_program_red_20261202"
+rev = "27d0c2bdf634987fd37f11ea969d3f88cf5d61bb"
+observed_at = 1796197530
+detail = """
+exit 101: home/hiroyuki_nakayama/src/.harness-worktrees/session-7177fd2a/crates/blastguard)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 14.77s
+     Running tests/unknown_wrapper_stdin_program_red_20261202.rs (target/debug/deps/unknown_wrapper_stdin_program_red_20261202-12ac429193bafce3)
+error: test failed, to rerun pass `-p blastguard --test unknown_wrapper_stdin_program_red_20261202`"""

@@ -693,6 +693,11 @@ doc = "docs/specs/blastguard.md"
 reason = "'振る舞い' bullet 'scratch tree は管理された場所にだけ作る': the managed-place location model (with_managed_places / managed_place_model / PlaceBases / process_place_model) the scratch-place rule consults; state only, no verdict."
 
 [[spec]]
+path = "crates/blastguard/src/facts/git_env_range.rs"
+doc = "docs/specs/blastguard-declarative-rules.md"
+reason = "section '4. ルールスキーマ(b)' subsection 'facts 語彙' (git_env_range.classes) and section '10. facts lib の境界(h)': git env / git config range fact extraction feeding rules/git_env_range.toml."
+
+[[spec]]
 path = "crates/blastguard/src/facts/scratch_place.rs"
 doc = "docs/specs/blastguard-declarative-rules.md"
 reason = "section '4. ルールスキーマ(b)' subsection 'facts 語彙' (scratch.classes) and section '10. facts lib の境界(h)': scratch-tree landing fact types feeding rules/scratch_place.toml."

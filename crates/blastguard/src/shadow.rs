@@ -263,6 +263,7 @@ fn callsite_families_migrated() -> bool {
                 | Family::ScratchPlace
                 | Family::Privilege
                 | Family::Git
+                | Family::GitEnvRange
         )
     })
 }

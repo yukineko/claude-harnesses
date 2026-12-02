@@ -232,9 +232,17 @@ fn every_reading_on_line(c: &str, scope: &SafeRoots) -> Decision {
     let resolved = static_bindings::resolve_static_bindings(c);
     // Backlog 5ab1661f (ruling 2026-11-30): the git-environment / git-config
     // range rows. A Deny from them is final; they never lower anything.
-    if let Some(deny) =
-        git_env_range::range_deny(&resolved, scope, &|t| detect_bash_every_reading(t, scope))
-    {
+    let probe = |t: &str| -> Option<String> {
+        let d = detect_bash_every_reading(t, scope);
+        if !d.is_blocking() {
+            return None;
+        }
+        Some(match d.hardened() {
+            Decision::Deny(r) | Decision::Ask(r) => r,
+            Decision::Allow => String::from("probe resolved to Allow after being blocking"),
+        })
+    };
+    if let Some(deny) = git_env_range::range_deny(&resolved, scope, &probe) {
         return deny;
     }
     // Git environment an earlier statement exported, written in front of the

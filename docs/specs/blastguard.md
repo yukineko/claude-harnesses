@@ -2114,3 +2114,12 @@ driver セッションでは `ask` を出さない機構を blastguard 自身に
   [blastguard-declarative-rules.md](blastguard-declarative-rules.md) の family 移行（facts の per-segment 取得点）による。
 
 関連: 判定の全面宣言ルール化は [blastguard-declarative-rules.md](blastguard-declarative-rules.md)(契約・未実装)を参照。
+
+## stdin 経由で interpreter に program を流す形は Deny（ユーザー裁定 2026-12-02）
+
+裁定（逐語）: 「正直ファイル内にあるコマンドをそのままshellにながされるとかのpipeとかは死ぬので、Denyとかにすべきかと思う」「Denyにして」。
+範囲（AskUserQuestion で「stdin 経由だけ Deny (推奨)」を選択）:
+
+- Deny: program text がコマンド行に無いまま stdin から interpreter に入る形。pipe（`cat x.sh | sh`、`| bash -s`、`| zsh`、`| env bash`、`| python3`、`| python3 -`）、`<` redirect（`sh < x.sh`）、`xargs … sh -c` が入力をコマンドとして組み立てる形。従来はいずれも Ask（`detect/payload.rs` の「takes its program from stdin」、Table B.5 Undetermined）。
+- 変更しない: コマンド行に program text が見えるリテラル stdin（`echo 'ls' | sh` 等。従来どおり本文を読んで判定）、引数でスクリプト名を渡す実行（`bash scripts/x.sh` は Ask のまま）、既に Deny の remote fetch → shell。
+- テスト: `crates/blastguard/tests/stdin_program_to_interpreter_deny_red_20261202.rs`。

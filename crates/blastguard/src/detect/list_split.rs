@@ -26,11 +26,10 @@
 //! session decision 2026-12-02; the hook-level shellexp ban denies them anyway).
 //!
 //! A comment is a KNOWN shape: a `#` right after a token boundary (line start,
-//! whitespace, one of `;&|()<>`, not backslash-escaped) starts a comment that
-//! runs to the newline, and quotes inside it are text. The one exception that
-//! stays undetermined: a comment holding a quote or backtick that is followed
-//! by further lines (`cat f # it's` + newline + `sudo x`), pinned by existing
-//! tests. Inside a command
+//! space/tab/newline, one of `;&|()<>`, not backslash-escaped) starts a comment that
+//! runs to the newline whatever quotes it holds (user ruling 2026-12-02: a `#`
+//! at a word start is a comment), and the next line is its own segment
+//! (`cat f # it's` + newline + `sudo x` is two segments). Inside a command
 //! substitution a comment with no newline before the end of the line swallows
 //! the closing `)`, so the substitution end is not found.
 //!
@@ -232,14 +231,17 @@ fn substitution_end(chars: &[char], start: usize) -> Option<usize> {
 }
 
 /// Whether the `#` at `at` starts a comment: it is the first char of its region
-/// (`floor`) or directly follows a token boundary (whitespace or one of
+/// (`floor`) or directly follows a token boundary (space, tab, newline or one of
 /// `;&|()<>`) that is not itself backslash-escaped.
 fn comment_starts_at(chars: &[char], at: usize, floor: usize) -> bool {
     if at <= floor {
         return true;
     }
     let prev = chars[at - 1];
-    if !(prev.is_whitespace() || matches!(prev, ';' | '&' | '|' | '(' | ')' | '<' | '>')) {
+    if !matches!(
+        prev,
+        ' ' | '\t' | '\n' | ';' | '&' | '|' | '(' | ')' | '<' | '>'
+    ) {
         return false;
     }
     let backslashes = chars[floor..at - 1]
@@ -339,16 +341,6 @@ pub fn split_list(cmd: &str) -> Determination<Vec<String>> {
                     .iter()
                     .position(|&x| x == '\n')
                     .map_or(chars.len(), |p| i + p);
-                // Pinned by `list_split_20261202` / `shadow_segment_split_ruling_red_20261202`
-                // (`cat f # it's\nsudo x` stays split-undeterminable): a quote-bearing
-                // comment that is followed by more lines is not trusted. A trailing
-                // comment on the LAST line (`git status # it's fine`) is known.
-                if end < chars.len() && chars[i..end].iter().any(|&x| matches!(x, '\'' | '"' | '`'))
-                {
-                    return undetermined(
-                        "a comment holding a quote character is followed by more lines",
-                    );
-                }
                 i = end;
                 continue;
             }

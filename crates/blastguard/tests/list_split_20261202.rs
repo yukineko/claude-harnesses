@@ -94,7 +94,6 @@ fn heredoc_body_is_data_and_a_comment_without_quotes_is_dropped() {
 /// a comment to end of line whatever quotes it holds; the line after it is a
 /// separate segment. A trailing newline changes nothing.
 #[test]
-#[ignore = "RED: a quoted comment followed by more lines is still undetermined"]
 fn a_comment_holding_a_quote_ends_at_the_newline() {
     let nonempty =
         |cmd: &str| -> Vec<String> { known(cmd).into_iter().filter(|s| !s.is_empty()).collect() };

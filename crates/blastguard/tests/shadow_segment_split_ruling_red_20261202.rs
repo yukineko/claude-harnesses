@@ -114,7 +114,6 @@ fn control_plain_lines_are_not_split_undeterminable() {
 /// ends at the newline; the following line is its own segment, so the line is
 /// determinable (the `sudo` segment is judged on its own elsewhere).
 #[test]
-#[ignore = "RED: a quoted comment followed by more lines is still split-undeterminable"]
 fn comment_holding_a_quote_then_more_lines_is_not_split_undeterminable() {
     for cmd in [
         "cat /etc/hostname # it's\nsudo -n true",

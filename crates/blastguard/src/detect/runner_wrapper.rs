@@ -59,19 +59,32 @@ fn runner_command_starts(tokens: &[&str], head: usize) -> Vec<usize> {
     out
 }
 
+/// Worklist over `(token position, form index)`. The reachable state set is at
+/// most `(tokens + 2) * (form.len() + 1)`, so cost is polynomial in the number
+/// of options before the sub-command (the naive recursion followed both option
+/// readings without memoisation and was exponential). Both readings are still
+/// followed, so every start either reading yields is returned.
 fn form_starts(tokens: &[&str], at: usize, form: &[&str], out: &mut Vec<usize>) {
-    let Some((word, tail)) = form.split_first() else {
-        out.push(at);
-        return;
-    };
-    let Some(&t) = tokens.get(at) else { return };
-    if t.starts_with('-') && t.len() > 1 {
-        form_starts(tokens, at + 1, form, out);
-        if !t.contains('=') {
-            form_starts(tokens, at + 2, form, out);
+    let width = form.len() + 1;
+    let mut seen = vec![false; (tokens.len() + 3) * width];
+    let mut work = vec![(at, 0usize)];
+    while let Some((at, fi)) = work.pop() {
+        if at >= tokens.len() + 3 || std::mem::replace(&mut seen[at * width + fi], true) {
+            continue;
         }
-    } else if t == *word {
-        form_starts(tokens, at + 1, tail, out);
+        let Some(word) = form.get(fi) else {
+            out.push(at);
+            continue;
+        };
+        let Some(&t) = tokens.get(at) else { continue };
+        if t.starts_with('-') && t.len() > 1 {
+            work.push((at + 1, fi));
+            if !t.contains('=') {
+                work.push((at + 2, fi));
+            }
+        } else if t == *word {
+            work.push((at + 1, fi + 1));
+        }
     }
 }
 

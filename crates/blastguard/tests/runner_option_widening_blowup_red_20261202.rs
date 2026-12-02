@@ -15,7 +15,6 @@ use blastguard::model::Decision;
 use std::time::{Duration, Instant};
 
 #[test]
-#[ignore = "RED: runner option widening is exponential (40 options: 58s observed)"]
 fn many_runner_options_stay_bounded_and_deny() {
     let cmd = format!("cat x.py | uv {} run python", vec!["-q"; 40].join(" "));
     let start = Instant::now();

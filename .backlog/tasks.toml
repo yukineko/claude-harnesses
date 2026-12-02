@@ -272,3 +272,32 @@ exit 101: home/hiroyuki_nakayama/src/.harness-worktrees/session-7177fd2a/crates/
     Finished `test` profile [unoptimized + debuginfo] target(s) in 14.77s
      Running tests/unknown_wrapper_stdin_program_red_20261202.rs (target/debug/deps/unknown_wrapper_stdin_program_red_20261202-12ac429193bafce3)
 error: test failed, to rerun pass `-p blastguard --test unknown_wrapper_stdin_program_red_20261202`"""
+
+[[task]]
+id = "c02c1e07"
+title = "blastguard C2: ~/ value or . ~/FILE with unknown home gives no GitEnvRange fact (fail-open)"
+project = "/home/hiroyuki_nakayama/src/harness"
+project_unresolved = false
+tags = [
+    "blastguard",
+    "fail-open",
+    "p1",
+]
+touched_files = []
+status = "pending"
+notes = "src/facts/git_env_range.rs expands ~/ with home? in probe_refusal and the . FILE reader; home None returns None = nothing observed, so GIT_DIR=~/x / GIT_WORK_TREE=~/w / . ~/env.sh are neither probed nor read. Undeterminable resolved to the permissive side (CLAUDE.md 3). Carried over by the C2 migration 6c7ba1b5a for parity. Not observable via the hook binary (removing HOME gave identical verdicts, scratchpad b12/b13); pinned at the facts layer with an explicit None home. Fix: report an undetermined fact; the rule decides Deny/Ask."
+created_at = 1796197558
+updated_at = 1796197558
+weight = 0.0
+rev = 0
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p blastguard --test git_env_range_home_unknown_red_20261202"
+rev = "27d0c2bdf634987fd37f11ea969d3f88cf5d61bb"
+observed_at = 1796197558
+detail = """
+exit 101: .2.1213 (/home/hiroyuki_nakayama/src/.harness-worktrees/session-7177fd2a/crates/blastguard)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.74s
+     Running tests/git_env_range_home_unknown_red_20261202.rs (target/debug/deps/git_env_range_home_unknown_red_20261202-2a269a924e97e7f9)
+error: test failed, to rerun pass `-p blastguard --test git_env_range_home_unknown_red_20261202`"""

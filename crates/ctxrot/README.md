@@ -177,7 +177,7 @@ src/ … Cargo.toml                 # the Rust crate (reused unchanged)
 ```toml
 store_dir = "~/.ctxrot/store"   # can point at an Obsidian vault
 state_dir = "~/.ctxrot/state"
-context_window = 200000         # see the warning below
+context_window = 400000         # see the warning below
 large_file_bytes = 50000        # "large reference" nudge in guard (UserPromptSubmit)
 huge_tool_output_bytes = 50000  # PostToolUse nudge after a big payload lands
 toolguard_nudge_cap = 3         # max big-output nudges per session (0 = never nudge)
@@ -263,9 +263,10 @@ slash-less pattern (`*.log`) also matches the bare file name in any directory.
 Project-relative patterns (`secrets/**`) match absolute paths too.
 
 > **⚠️ `context_window` is the *effective cap you want to stay under* — the
-> target — not your model's real window.** ctxrot is a "keep it under 200K"
-> guard. At the default `200000`, the 50/75/90% bands fire at ~100K / 150K / 180K
-> and the preemptive rescue kicks in at ~150K. If you "correct" this to your
+> target — not your model's real window.** ctxrot is a "keep it under 400K"
+> guard (default raised from 200000 on 2026-12-02, matching Claude Code's 400k
+> auto-compact window). At the default `400000`, the 50/75/90% bands fire at
+> ~200K / 300K / 360K and the preemptive rescue kicks in at ~300K. If you "correct" this to your
 > real 1M window, the bands won't fire until ~950K and the tool no longer does
 > anything. This is counter-intuitive, so leave it at your target on purpose.
 

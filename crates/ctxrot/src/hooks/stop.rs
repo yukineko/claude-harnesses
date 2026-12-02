@@ -229,6 +229,9 @@ mod tests {
             store_dir: base.join("store"),
             auto_compact_enabled: enabled,
             auto_compact_at_percentage: threshold,
+            // Fixture pinned to the pre-2026-12-02 200k denominator: the token
+            // counts below were written against it (default is now 400k).
+            context_window: 200_000,
             ..Config::default()
         }
     }

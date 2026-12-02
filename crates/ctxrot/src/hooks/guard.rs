@@ -900,6 +900,9 @@ mod tests {
             // Keep this test about the deterministic rescue note: don't fire the
             // proactive band-3 distill (it would shell out to `claude distill-bg`).
             auto_distill_on_band: false,
+            // Fixture pinned to the pre-2026-12-02 200k denominator: the token
+            // counts below were written against it (default is now 400k).
+            context_window: 200_000,
             ..Config::default()
         };
         let input = HookInput {
@@ -960,6 +963,9 @@ mod tests {
         let cfg = Config {
             state_dir: base.join("state"),
             store_dir: base.join("store"),
+            // Fixture pinned to the pre-2026-12-02 200k denominator: the token
+            // counts below were written against it (default is now 400k).
+            context_window: 200_000,
             ..Config::default()
         };
         let input = HookInput {
@@ -1008,6 +1014,9 @@ mod tests {
             state_dir: base.join("state"),
             store_dir: base.join("store"),
             reanchor_every_prompts: 3,
+            // Fixture pinned to the pre-2026-12-02 200k denominator: the token
+            // counts below were written against it (default is now 400k).
+            context_window: 200_000,
             ..Config::default()
         };
         let body = format!(
@@ -1129,6 +1138,9 @@ mod tests {
             state_dir: base.join("state"),
             store_dir: base.join("store"),
             guard_inject_max_chars: cap,
+            // Fixture pinned to the pre-2026-12-02 200k denominator: the token
+            // counts below were written against it (default is now 400k).
+            context_window: 200_000,
             ..Config::default()
         };
         // Bulky Decisions/Open todos → the anchor block dominates and is the cap's
@@ -1185,6 +1197,9 @@ mod tests {
         let cfg = Config {
             state_dir: base.join("state"),
             store_dir: base.join("store"),
+            // Fixture pinned to the pre-2026-12-02 200k denominator: the token
+            // counts below were written against it (default is now 400k).
+            context_window: 200_000,
             ..Config::default()
         };
         let session = "sess-distinj";
@@ -1241,6 +1256,9 @@ mod tests {
             store_dir: base.join("store"),
             anchor_reinject_every: 3,
             metrics: false,
+            // Fixture pinned to the pre-2026-12-02 200k denominator: the token
+            // counts below were written against it (default is now 400k).
+            context_window: 200_000,
             ..Config::default()
         };
         let input = HookInput {

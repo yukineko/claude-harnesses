@@ -67,3 +67,33 @@ exit 101: ng blastguard v0.2.1135 (/Users/yuki/src/.harness-worktrees/flow-52cf1
     Finished `test` profile [unoptimized + debuginfo] target(s) in 0.80s
      Running tests/dotglob_glob_dotname_failopen_20261120.rs (target/debug/deps/dotglob_glob_dotname_failopen_20261120-b090996143c2afa8)
 error: test failed, to rerun pass `-p blastguard --test dotglob_glob_dotname_failopen_20261120`"""
+
+[[task]]
+id = "887c26fe"
+title = "blastguard shadow: readonly top-level Allow from one segment is reported as the engine verdict on the whole command"
+project = "/home/hiroyuki_nakayama/src/harness"
+project_unresolved = false
+tags = [
+    "blastguard",
+    "declarative-rules",
+    "fail-open",
+    "p2",
+]
+touched_files = []
+status = "pending"
+notes = "LATENT fail-open (final decision safe today). RED test e5af53a60 (ignored). Observed: all 177 rows of ~/.blastguard/shadow/diffs.jsonl (ts 1796083436..1796172440) are new=allow rule readonly-read-only-verb vs old ask(166)/deny(11). detect::readonly::top_level_facts picks one read-only segment; shadow::compose_detect_with_tee feeds it as the whole-command engine verdict. Final decision = max(legacy, engine) so not loosened today. Blocks the declarative-rules final switch (NotCovered->Ask, spec §1/§12): diff log is not evidence of engine readiness, and the Allow would become the verdict once legacy is removed. tee already guards this shape (compose_detect_with_tee comment). Fix candidates undecided: scope readonly Allow to single-segment commands / drop it from the top-level view / per-segment evaluation."
+created_at = 1796172846
+updated_at = 1796172846
+weight = 0.0
+rev = 0
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p blastguard --test shadow_readonly_partial_allow_red_20261202 -- --include-ignored"
+rev = "e5af53a6020439d17dbdc78372ebc43b96f074a5"
+observed_at = 1796172846
+detail = """
+exit 101: /home/hiroyuki_nakayama/src/.harness-worktrees/session-7177fd2a/crates/blastguard)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 3.85s
+     Running tests/shadow_readonly_partial_allow_red_20261202.rs (target/debug/deps/shadow_readonly_partial_allow_red_20261202-04505219ec9408b5)
+error: test failed, to rerun pass `-p blastguard --test shadow_readonly_partial_allow_red_20261202`"""

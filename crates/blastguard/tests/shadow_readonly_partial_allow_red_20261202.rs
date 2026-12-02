@@ -42,7 +42,7 @@ const COMPOUND: &[&str] = &[
 ];
 
 #[test]
-#[ignore = "RED: readonly top-level Allow speaks for the whole command (see module doc)"]
+#[ignore = "RED(887c26fe): readonly top-level Allow speaks for the whole command (see module doc)"]
 fn readonly_allow_from_one_segment_is_not_the_engine_verdict_on_a_compound_command() {
     for cmd in COMPOUND {
         let legacy = Decision::Deny("legacy refusal (test stand-in)".to_string());

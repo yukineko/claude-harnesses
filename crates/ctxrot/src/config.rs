@@ -258,7 +258,7 @@ impl Default for Config {
         Config {
             store_dir: base.join("store"),
             state_dir: base.join("state"),
-            context_window: 200_000,
+            context_window: 400_000,
             large_file_bytes: 50_000,
             huge_tool_output_bytes: 50_000,
             toolguard_nudge_cap: 3,
@@ -623,6 +623,14 @@ pub(crate) static HOME_ENV_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(()
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn context_window_defaults_to_400k() {
+        // User ruling 2026-12-02: Claude Code's auto-compact window is 400k and
+        // ctxrot's own auto-compact nudge is off, so the budget denominator is
+        // 400000 (was 200000; the 50/75/90% bands now fire at 200K/300K/360K).
+        assert_eq!(Config::default().context_window, 400_000);
+    }
 
     #[test]
     fn distill_on_compact_defaults_on() {

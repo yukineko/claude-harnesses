@@ -178,7 +178,11 @@ mod tests {
     use super::*;
 
     fn cfg() -> Config {
-        Config::default()
+        // Pinned to the pre-2026-12-02 200k denominator the expectations use.
+        Config {
+            context_window: 200_000,
+            ..Config::default()
+        }
     }
 
     #[test]

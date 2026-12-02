@@ -1197,10 +1197,11 @@ state_dir = "~/.ctxrot/state"
 
 # Budget denominator for the % estimate. Set this to the EFFECTIVE CAP you want
 # to stay under (the target), NOT your model's real context window. ctxrot is a
-# "keep it under 200K" guard: leaving this at 200000 makes the 50/75/90% bands
-# fire at ~100K/150K/180K. If you raise it to your real 1M window, the bands
-# won't fire until ~950K and the whole point of the tool is lost.
-context_window = 200000
+# "keep it under 400K" guard (2026-12-02: Claude Code's auto-compact window is
+# 400k): leaving this at 400000 makes the 50/75/90% bands fire at
+# ~200K/300K/360K. If you raise it to your real 1M window, the bands won't fire
+# until ~950K and the whole point of the tool is lost.
+context_window = 400000
 
 # a local file at/above this many bytes counts as a "large reference"
 large_file_bytes = 50000
@@ -1368,10 +1369,25 @@ fn init() -> anyhow::Result<()> {
     println!("state_dir: {}", cfg.state_dir.display());
     println!(
         "context_window: {} (= effective cap / target; NOT your model's real window — \
-         keep it at the limit you want to stay under, e.g. 200000)",
+         keep it at the limit you want to stay under, e.g. 400000)",
         cfg.context_window
     );
     Ok(())
+}
+
+#[cfg(test)]
+mod sample_config_tests {
+    use super::SAMPLE_CONFIG;
+
+    /// User ruling 2026-12-02: `ctxrot init` writes the 400k denominator.
+    #[test]
+    fn sample_config_context_window_is_400k() {
+        let lines: Vec<&str> = SAMPLE_CONFIG
+            .lines()
+            .filter(|l| l.trim_start().starts_with("context_window"))
+            .collect();
+        assert_eq!(lines, ["context_window = 400000"], "{lines:?}");
+    }
 }
 
 #[cfg(test)]

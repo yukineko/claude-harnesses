@@ -497,10 +497,8 @@ fn xargs_replace_string(opts: &[&str]) -> Option<String> {
             Some("{}".to_string())
         } else if let Some(v) = t.strip_prefix("--replace=") {
             Some(unquote(v))
-        } else if let Some(v) = t.strip_prefix("-i") {
-            Some(unquote(v))
         } else {
-            None
+            t.strip_prefix("-i").map(unquote)
         };
         if let Some(v) = value.filter(|v| !v.is_empty()) {
             return Some(v);

@@ -88,7 +88,7 @@ mod here_string_file;
 pub(crate) mod heredoc;
 mod heredoc_data;
 mod inert;
-mod list_split;
+pub mod list_split;
 mod interpreter;
 mod option_words;
 mod payload;

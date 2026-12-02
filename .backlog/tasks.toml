@@ -126,3 +126,33 @@ exit 101: oyuki_nakayama/src/.harness-worktrees/fix-887c26fe/crates/blastguard)
     Finished `test` profile [unoptimized + debuginfo] target(s) in 12.71s
      Running tests/stdin_program_to_interpreter_deny_red_20261202.rs (target/debug/deps/stdin_program_to_interpreter_deny_red_20261202-13f5d2d11e1daa0f)
 error: test failed, to rerun pass `-p blastguard --test stdin_program_to_interpreter_deny_red_20261202`"""
+
+[[task]]
+id = "d83ff7b3"
+title = "blastguard: text written to a file via quoted heredoc must be neither Ask nor Deny for its content (ruling 2026-12-02)"
+project = "/home/hiroyuki_nakayama/src/harness"
+project_unresolved = false
+tags = [
+    "blastguard",
+    "false-positive",
+    "shellexp",
+    "p1",
+]
+touched_files = []
+status = "pending"
+notes = "User ruling 2026-12-02 verbatim: むしろAskしないか、そもぞも拒否しないかをルール化実装してほしい。これはbacklogで起票しての対応でいい (context: 拒否されたのでEditで書きます、は常に許可でいい。書けないのが問題なので). Live 0.2.1192: quoted-delimiter heredoc into a .md file refused by (1) harness_core::shellexp raw scan of heredoc bodies (backticks / dollar forms; shellexp.rs module doc says heredoc bodies are scanned quoted or not) and (2) remote-fetch detector reading body text that mentions curl|bash. Needs a rule: quoted heredoc whose consumer is a data sink (cat/tee to a non-protected file) is inert data; keep Deny when the heredoc feeds an interpreter (bash <<EOF) and keep write-target judgement (protected paths). Unquoted <<EOF expands, out of scope. Touches harness-core shellexp spec (user ruling 2026-12-01 scope) -> record as amendment. RED 9ddf6190e."
+created_at = 1796175696
+updated_at = 1796175696
+weight = 0.0
+rev = 0
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p blastguard --test heredoc_doc_text_to_file_fp_red_20261202 -- --include-ignored"
+rev = "9ddf6190eb7693d25e4942ab03534059923c4329"
+observed_at = 1796175696
+detail = """
+exit 101: 196 (/home/hiroyuki_nakayama/src/.harness-worktrees/session-7177fd2a/crates/blastguard)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 33.87s
+     Running tests/heredoc_doc_text_to_file_fp_red_20261202.rs (target/debug/deps/heredoc_doc_text_to_file_fp_red_20261202-3462e13ccc0116a1)
+error: test failed, to rerun pass `-p blastguard --test heredoc_doc_text_to_file_fp_red_20261202`"""

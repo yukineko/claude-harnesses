@@ -82,7 +82,7 @@ const DOC_WRITES: &[&str] = &[
 ];
 
 #[test]
-#[ignore = "RED: quoted heredoc text written to a file is data, not a command (ruling 2026-12-02)"]
+#[ignore = "RED(d83ff7b3): quoted heredoc text written to a file is data, not a command (ruling 2026-12-02)"]
 fn quoted_heredoc_written_to_file_is_neither_ask_nor_deny() {
     let mut bad = Vec::new();
     for cmd in DOC_WRITES {

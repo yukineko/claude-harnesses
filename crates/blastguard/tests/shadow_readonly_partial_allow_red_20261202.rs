@@ -39,7 +39,30 @@ const COMPOUND: &[&str] = &[
     "df -h /; rm -rf /mnt/c/tmp/x",
     "ls /tmp && rm -rf /mnt/c/tmp/x",
     "cat /etc/hostname; sudo -n true",
+    // User ruling 2026-12-02 (spec §8.1): every separator splits segments.
+    "cat /etc/hostname && sudo -n true",
+    "cat /etc/hostname || sudo -n true",
+    "cat /etc/hostname | sudo -n true",
+    "cat /etc/hostname\nsudo -n true",
+    "sudo -n true; cat /etc/hostname",
+    "df -h / /mnt/c 2>/dev/null; echo ---; sudo -n true",
+    "ls /tmp; shutdown -h now",
 ];
+
+/// Control (spec §8.1): when EVERY segment is read-only the line-wide Allow is
+/// what the ruling permits, so the fix must not simply drop the readonly Allow.
+#[test]
+fn control_all_readonly_segments_may_be_allowed_by_the_engine() {
+    for cmd in ["ls /tmp; cat /etc/hostname", "df -h / && ls /tmp | wc -l"] {
+        let (_, diff) = compose_detect(cmd, Decision::Ask("x".to_string()), None);
+        let d = diff.unwrap_or_else(|| panic!("legacy Ask vs engine Allow must diff: {cmd:?}"));
+        assert!(
+            matches!(d.engine, Outcome::Covered(Decision::Allow)),
+            "{cmd:?}: {:?}",
+            d.engine
+        );
+    }
+}
 
 #[test]
 #[ignore = "RED(887c26fe): readonly top-level Allow speaks for the whole command (see module doc)"]

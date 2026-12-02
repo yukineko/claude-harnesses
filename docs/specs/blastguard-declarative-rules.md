@@ -120,6 +120,15 @@ Ask は人間不在の consumer では `Decision::hardened` により Deny へ�
 - 書き込み失敗(ディスク/権限)は**判定を変えず**、`systemMessage` で書き込み失敗を可視化する(沈黙しない)。
 - コマンド全文を平文で保存するため、ローカルのみ(外部送信しない)。
 
+### 8.1 複合コマンドはセグメントごとに判定する(ユーザー裁定 2026-12-02)
+
+裁定(逐語): 「複数のコマンドをつないだケースはそれぞれわけて、ひとつでもdenyならdeny」(backlog 887c26fe)。
+
+- `;` / `&&` / `||` / `|` / 改行でつないだ行の engine 判定は、セグメントごとの判定を Deny > Ask > Allow の順で合成した最も制限的な値とする。1 つでも Deny なら行全体が Deny。
+- 行全体の `Covered(Allow)` は、**全セグメントが engine で `Covered(Allow)` と確定したときだけ**出す。あるセグメントの facts（例: readonly の 1 セグメント）から出た Allow を、そのセグメントを見ていない他のセグメントの分まで含めた行全体の判定として報告してはならない。
+- どの移行済み family も判定しないセグメント（`NotCovered`）が残る行は、他が全部 Allow なら行全体も `NotCovered`（移行中は旧判定を採用、最終切替後は Ask）。`Undetermined` は Allow に解決しない(§7)。
+- 実測の発端: `diffs.jsonl` の 177 行すべてが `new=allow`(`readonly-read-only-verb`)で、`cat /etc/hostname; sudo -n true` が engine `Covered(Allow)` を報告していた(`tests/shadow_readonly_partial_allow_red_20261202.rs`)。
+
 ## 9. permissive 側の regex 禁止(g)
 
 **維持する**(ユーザー未確認の既定案)。allow ルールの `match` に regex キー(`_regex` 接尾辞)が含まれたら、新 engine ではファイル全体のパース失敗(§7、全 Deny)として扱う。regex は deny / ask / except 側のみ許し、コンパイル不能な regex は「一致」扱い(制限側に倒れる)。理由: regex は推測であり Allow を作る/広げてはならず、制限側の偽陽性は fail-safe。注意: 2026-11-28 節の現行実装(askrules)は「該当ファイルの allow ルールを全無効化 + stderr 警告」であり、「全 Deny」は新 engine 側の契約で、askrules の現行挙動を変えるものではない。

@@ -3,6 +3,7 @@
 //! …) and the stdin / substituted-source arm. Kept apart from `interpreter.rs`
 //! for the file-size cap; the helpers it calls stay there.
 
+use super::super::program_shape::{ProgramFeed, Shape};
 use super::super::{
     faithful_tail, here_document_delimiter_is_quoted, here_string_operands,
     inline_command_payloads, inline_eval_program_word, interpreter_payloads_after,
@@ -143,7 +144,10 @@ fn judge_invocation(
             }
         }
         let verdict = interpreter_code_verdict(
-            &format!("`{cmd}` is invoked with an inline-eval flag"),
+            &Shape::new(
+                format!("`{cmd}` is invoked with an inline-eval flag"),
+                ProgramFeed::NotStdin,
+            ),
             &payloads,
             depth,
             ctx,
@@ -252,9 +256,18 @@ from its strings, so it cannot vouch for it"
     }
 
     let shape = match stdin_operand {
-        Some(op) => format!("`{cmd} {op}` reads its program from stdin"),
-        None if opens_heredoc => format!("`{cmd}` is fed a here-document"),
-        None => format!("`{cmd}` is fed a substituted source"),
+        Some(op) => Shape::new(
+            format!("`{cmd} {op}` reads its program from stdin"),
+            ProgramFeed::Stdin,
+        ),
+        None if opens_heredoc => Shape::new(
+            format!("`{cmd}` is fed a here-document"),
+            ProgramFeed::NotStdin,
+        ),
+        None => Shape::new(
+            format!("`{cmd}` is fed a substituted source"),
+            ProgramFeed::NotStdin,
+        ),
     };
     let verdict = interpreter_code_verdict(
         &shape,

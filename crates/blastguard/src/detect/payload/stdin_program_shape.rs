@@ -1,6 +1,7 @@
 //! Verdict shapes for a program that arrives on stdin (user ruling 2026-12-02,
 //! backlog aa561e6d). Moved out of `payload.rs` verbatim (file-growth cap).
 
+use super::super::program_shape::{ProgramFeed, Shape};
 use super::super::{normalized_command, Decision};
 
 /// The verdict for an `xargs` whose command is built from input blastguard
@@ -30,10 +31,10 @@ asked (user ruling 2026-12-02)"
 /// the feeder is an `echo` / `printf` — those carry literal text on the
 /// command line (the ruling leaves `echo 'ls' | sh` to the literal reading),
 /// so when that text could not be read the verdict stays the Ask it always
-/// was. `shape` is the only channel to `interpreter_code_verdict`, so the
-/// exception is a marker in it (see `STDIN_ECHO_FED_MARK`). `prev_stage` is the
+/// was. The exception travels as the typed [`ProgramFeed`], never as text in
+/// the reason (user input is spliced into that text). `prev_stage` is the
 /// stage before this one, if any.
-pub(super) fn stdin_program_shape(stage: &str, prev_stage: Option<&str>) -> String {
+pub(super) fn stdin_program_shape(stage: &str, prev_stage: Option<&str>) -> Shape {
     let echo_fed = prev_stage.is_some_and(|prev| {
         super::super::split_segments(prev)
             .last()
@@ -45,13 +46,13 @@ pub(super) fn stdin_program_shape(stage: &str, prev_stage: Option<&str>) -> Stri
     // A stage whose quotes do not balance (a `|` inside a quoted word split the
     // line in the wrong place) is not a pipe feeding a program: keep the Ask.
     let echo_fed = echo_fed || torn_by_quote(stage) || prev_stage.is_some_and(torn_by_quote);
-    if echo_fed {
-        format!(
-            "`{}` takes its program from stdin {}",
-            stage.trim(),
-            super::super::interpreter::STDIN_ECHO_FED_MARK
-        )
+    let feed = if echo_fed {
+        ProgramFeed::StdinLiteralFeeder
     } else {
-        format!("`{}` takes its program from stdin", stage.trim())
-    }
+        ProgramFeed::Stdin
+    };
+    Shape::new(
+        format!("`{}` takes its program from stdin", stage.trim()),
+        feed,
+    )
 }

@@ -36,7 +36,6 @@ const STDIN_PROGRAM_NOT_YET_DENY: &[&str] = &[
 ];
 
 #[test]
-#[ignore = "RED: stdin-fed program forms found by review are not Deny (ruling 2026-12-02)"]
 fn review_found_stdin_program_forms_are_deny() {
     let mut bad = Vec::new();
     for cmd in STDIN_PROGRAM_NOT_YET_DENY {
@@ -49,7 +48,6 @@ fn review_found_stdin_program_forms_are_deny() {
 }
 
 #[test]
-#[ignore = "RED: a quote inside a comment must not make an ordinary line split-undeterminable"]
 fn comment_with_quote_is_not_split_undeterminable() {
     for cmd in [
         "git status # it's fine",

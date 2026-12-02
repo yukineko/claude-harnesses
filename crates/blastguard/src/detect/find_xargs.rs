@@ -519,9 +519,6 @@ pub(super) fn xargs_input_becomes_program(rest: &[&str]) -> bool {
     let Some(start) = xargs_command_start(rest) else {
         return false;
     };
-    let Some(repl) = xargs_replace_string(&rest[..start]) else {
-        return false;
-    };
     let tail = &rest[start..];
     let Some(c_at) = tail
         .iter()
@@ -529,7 +526,16 @@ pub(super) fn xargs_input_becomes_program(rest: &[&str]) -> bool {
     else {
         return false;
     };
-    tail[c_at + 1..].iter().any(|t| t.contains(repl.as_str()))
+    let after = &tail[c_at + 1..];
+    // `-c` with no program operand after it (`xargs sh -c`, `xargs -L1 sh -c`):
+    // the first input item itself becomes the `-c` program.
+    if after.iter().all(|t| t.starts_with('-')) {
+        return true;
+    }
+    let Some(repl) = xargs_replace_string(&rest[..start]) else {
+        return false;
+    };
+    after.iter().any(|t| t.contains(repl.as_str()))
 }
 
 /// What one pipeline stage writes to its stdout, as far as the text shows.
@@ -684,10 +690,15 @@ pub(super) fn parallel_feed_decision(tokens: &[&str], line: &str, seg_idx: usize
             .get(seg_idx - 1)
             .is_some_and(|s| s.sep_after == SegmentSep::Pipe);
     if fed && parallel::piped_code(&tokens[idx + 1..]) {
-        return Decision::ask(
-            "`parallel` runs what the pipe feeds it as code (no command, a shell, an \
-interpreter, `eval`, `--pipe` or an item in command position), so blastguard cannot read it",
-        );
+        let reason = "`parallel` runs what the pipe feeds it as code (no command, a shell, an \
+interpreter, `eval`, `--pipe` or an item in command position), so blastguard cannot read it";
+        if parallel::piped_items_are_programs(&tokens[idx + 1..]) {
+            return Decision::deny(format!(
+                "{reason}; input fed to an interpreter as its program is denied, not asked \
+(user ruling 2026-12-02)"
+            ));
+        }
+        return Decision::ask(reason);
     }
     Decision::Allow
 }

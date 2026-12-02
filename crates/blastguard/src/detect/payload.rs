@@ -26,6 +26,7 @@ mod upstream_stage;
 #[cfg(test)]
 mod word_boundary_tests;
 
+use super::program_shape::Shape;
 pub(super) use program_word::inline_eval_program_word;
 pub(super) use stdin_operand::interpreter_stdin_operand;
 use stdin_operand::stage_stdin_operand;
@@ -322,7 +323,7 @@ fn stdin_exec_verdict(cmd: &str, depth: usize, ctx: &Ctx<'_>) -> Decision {
             // grep's OPERAND in `echo x | env grep bash` was taken for the
             // reader and the line asked. Only a head the wrapper chain can
             // actually exec counts here.
-            let heads = wrapped_command_heads(&tokens);
+            let heads = super::runner_wrapper::command_heads(&tokens);
             // `… | xargs sh`: xargs turns its stdin into ARGUMENTS of the
             // shell it runs (`sh rm -rf /` runs a script file named `rm`, or
             // `sh -c {}` runs the item as a command line). What executes is the
@@ -665,14 +666,14 @@ the command line, so blastguard cannot read the program",
                 // Not while `echo` / `printf` may be a shell function on the
                 // chain (backlogs 1e9da081 / f06ecb05); see `function_shadow`.
                 let upstream = (statement[i - 1].as_str(), feeder.is_some());
-                let shadow = function_shadow::shadowed_emitter_ask(&shape, upstream, ctx);
+                let shadow = function_shadow::shadowed_emitter_ask(shape.text(), upstream, ctx);
                 if let Some(deny) = shadow.and_then(|ask| acc.record(ask)) {
                     return deny;
                 }
                 // An exec wrapper in front of the upstream emitter (`env echo`):
                 // an Ask unless the line resolves it as written (`upstream_stage`).
                 if let Some(deny) = acc.record(upstream_stage::unresolved_wrapper_ask(
-                    &shape,
+                    shape.text(),
                     &statement[i - 1],
                     cmd,
                     feeder.is_none() && depth == 0,
@@ -1499,7 +1500,7 @@ fn shell_here_string_verdict(stage: &str, depth: usize, ctx: &Ctx<'_>) -> Decisi
     else {
         return Decision::Allow;
     };
-    let shape = format!("`{shell}` reads a here-string as its script");
+    let shape = Shape::not_stdin(format!("`{shell}` reads a here-string as its script"));
     let mut acc = VerdictAcc::default();
     for span in &spans {
         if span.bare && span.operand.contains(['\'', '"', '\\']) {

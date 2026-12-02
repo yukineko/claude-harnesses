@@ -1,15 +1,9 @@
+use super::program_shape::{ProgramFeed, Shape};
 use super::{
     analyze_shell_payload, confined_ask, glob_literal_prefix, has_glob_meta, is_redirect_token,
     is_short_flag, positional_operands, recommend_against, Ctx, Decision,
 };
 use crate::exclude;
-
-/// Marker the stdin-pipe caller (`payload.rs`) puts in `shape` when the stage
-/// feeding the interpreter is an `echo` / `printf`, or the stages' quotes do not
-/// balance (a `|` inside a quoted word tore the line): unreadable text then keeps
-/// the Ask it always had, instead of the stdin-program Deny (user ruling
-/// 2026-12-02, backlog aa561e6d; the ruling leaves literal stdin alone).
-pub(super) const STDIN_ECHO_FED_MARK: &str = "(literal-text feeder or unbalanced quotes)";
 
 mod code_building;
 mod comments;
@@ -986,7 +980,7 @@ pub(super) struct ProgramTextSink {
 /// literal that is not fully decoded (`\N{…}`, a malformed escape) is judged
 /// by [`python_literal_target::unknown_literal_target_verdict`].
 pub(super) fn interpreter_code_verdict(
-    shape: &str,
+    shape: &Shape,
     payloads: &[String],
     depth: usize,
     ctx: &Ctx<'_>,
@@ -1062,7 +1056,7 @@ const PROGRAM_BUDGET_RESERVE: u32 = 200;
 const PROGRAM_BUDGET_RESERVE_TOTAL: u32 = 300;
 
 fn interpreter_code_verdict_in_budget(
-    shape: &str,
+    shape: &Shape,
     payloads: &[String],
     depth: usize,
     ctx: &Ctx<'_>,
@@ -1238,7 +1232,7 @@ struct Mentions {
 /// (`cat f | bash`, `echo $(ls) | bash`), and a harmful computed program is
 /// judged — and denied — here like any literal one.
 fn interpreter_program_verdict(
-    shape: &str,
+    shape: &Shape,
     payloads: &[String],
     depth: usize,
     ctx: &Ctx<'_>,
@@ -1631,7 +1625,10 @@ it refuses to guess"
             if let Some(call) = write_call {
                 for value in &unknown_values {
                     match python_literal_target::unknown_literal_target_verdict(
-                        shape, call, value, ctx,
+                        shape.text(),
+                        call,
+                        value,
+                        ctx,
                     ) {
                         Some(d) if d.is_deny() => return d,
                         Some(ask) if pending_ask.is_none() => pending_ask = Some(ask),
@@ -1693,7 +1690,7 @@ read, so it cannot tell whether anything here is irreversible"
         // Ask — it is never learnable into an Allow (ask-learning only upgrades
         // an Ask). Only the stdin shapes: a script NAMED as an argument stays
         // an Ask (that is `ProgramSource::File`, not this site).
-        if shape.contains("program from stdin") && !shape.contains(STDIN_ECHO_FED_MARK) {
+        if shape.feed() == ProgramFeed::Stdin {
             return Decision::deny(format!(
                 "{reason}; a program fed to an interpreter on stdin is denied, not asked \
 (user ruling 2026-12-02)"

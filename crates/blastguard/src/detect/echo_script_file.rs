@@ -82,15 +82,16 @@
 //!     other than `\n`, `\t`, `\\`, a format starting with `-`, or arguments
 //!     after the format (format reuse is not modelled).
 
-use super::words::basename;
+use super::program_shape::{ProgramFeed, Shape};
 use super::script_file_decide::{decide, payload_class};
-use crate::facts::script_file::{class, TOOL_ECHO};
+use super::words::basename;
 use super::{
     analyze_shell_payload, command_candidates, executed_substitution_payloads,
     interpreter_code_verdict, is_code_interpreter, is_shell, normalized_command, quote_aware_words,
     scan_balanced, split_statements_into_pipe_stages, Ctx, Decision, PythonReader, Stop,
     VerdictAcc,
 };
+use crate::facts::script_file::{class, TOOL_ECHO};
 
 /// A file an `echo`/`printf` stage writes: its literal path (leading `./`
 /// removed), or the raw word when the path is not a literal.
@@ -251,7 +252,7 @@ written text is judged as the {what} it is",
             super::interpreter::python_written_program_verdict(&shape, text, cmd, depth, ctx)
         }
         Reader::Code(_) => interpreter_code_verdict(
-            &shape,
+            &Shape::new(shape.clone(), ProgramFeed::NotStdin),
             std::slice::from_ref(text),
             depth,
             ctx,

@@ -644,6 +644,24 @@ pub(super) fn piped_code(tokens: &[&str]) -> bool {
     }
 }
 
+/// [`piped_code`]'s narrower case: each piped item IS the command line parallel
+/// runs (no command at all, or a replacement string in command position). The
+/// program text then arrives only on stdin, which is a Deny (user ruling
+/// 2026-12-02); a shell / interpreter / `eval` command whose items are mere
+/// arguments stays an Ask.
+pub(super) fn piped_items_are_programs(tokens: &[&str]) -> bool {
+    let head = head_of(tokens);
+    if head.items_start.is_some() || head.file_fed || head.unknown_option || head.custom_replace {
+        return false;
+    }
+    match head.command_start {
+        None => true,
+        Some(start) => tokens
+            .get(start)
+            .is_some_and(|w| has_placeholder(w, head.rpl())),
+    }
+}
+
 /// The form of an extended (`--plus`) replacement string: its value is
 /// derived from the item in a way blastguard does not compute.
 const OPAQUE: &str = "?";

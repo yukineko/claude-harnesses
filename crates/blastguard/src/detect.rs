@@ -93,6 +93,7 @@ mod interpreter;
 mod option_words;
 mod payload;
 mod printf_eval;
+mod program_shape;
 mod protected_call;
 mod readings;
 mod readonly;
@@ -123,6 +124,7 @@ pub(crate) fn readonly_top_level_facts(
 pub(crate) mod redirect;
 mod relink;
 mod rm;
+mod runner_wrapper;
 mod scratch_tree;
 pub(crate) mod segment;
 mod shell_lex;

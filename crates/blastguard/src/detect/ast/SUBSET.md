@@ -196,8 +196,9 @@ S4 rulings (user ruling 2026-11-18):
     leaving it included), a `-c` body, an injecting env var on the line
     (`PATH`, `PYTHON*`, `LD_*`, …) and anything git cannot answer stay
     Undetermined.
-23. (T2) A program read from a file descriptor (`bash <&'$fd'`) is
-    Undetermined.
+23. (T2) A program read from a file descriptor (`bash <&'$fd'`) is a
+    Deny (superseded 2026-12-02 by the stdin-program ruling; was
+    Undetermined).
 24. (T3) `bash -n` / `sh -n` (noexec; also with `x` / `v` / `e` / `u`)
     gets no B.5 opinion. `-ni` (bash ignores `-n` when interactive) and
     `x.sh -n` (a script argument) stay Undetermined; `-n -c BODY` judges

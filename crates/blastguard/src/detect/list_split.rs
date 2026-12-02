@@ -16,8 +16,7 @@
 //! separator in the wrong place, or where a hidden command runs):
 //! an unclosed quote, ANSI-C / locale quoting (`$'…'`, `$"…"`), a command
 //! substitution whose end cannot be found (see `substitution_end`), process
-//! substitution (`<(…)`, `>(…)`), a comment that contains a quote character or a
-//! backtick, a here-document whose delimiter cannot be read or whose body is not
+//! substitution (`<(…)`, `>(…)`), a here-document whose delimiter cannot be read or whose body is not
 //! terminated, and an UNQUOTED-delimiter here-document whose body contains `$(`
 //! or a backtick (the shell would run it).
 //!
@@ -25,6 +24,15 @@
 //! end is found is a KNOWN shape: it is a nested command, copied verbatim into
 //! its segment, so separators inside it do not split the enclosing line (main
 //! session decision 2026-12-02; the hook-level shellexp ban denies them anyway).
+//!
+//! A comment is a KNOWN shape: a `#` right after a token boundary (line start,
+//! whitespace, one of `;&|()<>`, not backslash-escaped) starts a comment that
+//! runs to the newline, and quotes inside it are text. The one exception that
+//! stays undetermined: a comment holding a quote or backtick that is followed
+//! by further lines (`cat f # it's` + newline + `sudo x`), pinned by existing
+//! tests. Inside a command
+//! substitution a comment with no newline before the end of the line swallows
+//! the closing `)`, so the substitution end is not found.
 //!
 //! A here-document with a readable delimiter and a terminated body is a KNOWN
 //! shape: its body is data, not commands, and is dropped from the segments.
@@ -144,7 +152,7 @@ fn skip_heredoc_bodies(
 ///
 /// Uncertain inside `$(…)` (all `None`): an unclosed quote or paren, ANSI-C /
 /// locale quoting, `<(…)` / `>(…)`, a here-document `<<`, a `case` word (its `)`
-/// closes a pattern, not the substitution) and a `#` comment.
+/// closes a pattern, not the substitution) and a `#` comment with no newline.
 fn substitution_end(chars: &[char], start: usize) -> Option<usize> {
     if chars[start] == '`' {
         let mut j = start + 1;
@@ -203,7 +211,12 @@ fn substitution_end(chars: &[char], start: usize) -> Option<usize> {
             '$' if matches!(chars.get(j + 1), Some('\'' | '"')) => return None,
             '<' | '>' if chars.get(j + 1) == Some(&'(') => return None,
             '<' if chars.get(j + 1) == Some(&'<') => return None,
-            '#' if j == start + 2 || chars[j - 1].is_whitespace() => return None,
+            '#' if comment_starts_at(chars, j, start + 2) => {
+                // A comment runs to the newline; its quotes and parens are text.
+                // With no newline it swallows the closing `)`: end not found.
+                j += chars[j..].iter().position(|&x| x == '\n')?;
+                continue;
+            }
             '(' => depth += 1,
             ')' => {
                 depth -= 1;
@@ -216,6 +229,25 @@ fn substitution_end(chars: &[char], start: usize) -> Option<usize> {
         j += 1;
     }
     None
+}
+
+/// Whether the `#` at `at` starts a comment: it is the first char of its region
+/// (`floor`) or directly follows a token boundary (whitespace or one of
+/// `;&|()<>`) that is not itself backslash-escaped.
+fn comment_starts_at(chars: &[char], at: usize, floor: usize) -> bool {
+    if at <= floor {
+        return true;
+    }
+    let prev = chars[at - 1];
+    if !(prev.is_whitespace() || matches!(prev, ';' | '&' | '|' | '(' | ')' | '<' | '>')) {
+        return false;
+    }
+    let backslashes = chars[floor..at - 1]
+        .iter()
+        .rev()
+        .take_while(|&&c| c == '\\')
+        .count();
+    backslashes % 2 == 0
 }
 
 /// Splits `cmd` into list segments. See the module docs.
@@ -301,15 +333,21 @@ pub fn split_list(cmd: &str) -> Determination<Vec<String>> {
                 }
                 cur.push(c);
             }
-            '#' if cur.is_empty()
-                || cur.ends_with(|p: char| p.is_whitespace() || matches!(p, '|' | '(')) =>
-            {
+            '#' if comment_starts_at(&chars, i, 0) => {
+                // A comment runs to the newline; a quote inside it is text.
                 let end = chars[i..]
                     .iter()
                     .position(|&x| x == '\n')
                     .map_or(chars.len(), |p| i + p);
-                if chars[i..end].iter().any(|&x| matches!(x, '\'' | '"' | '`')) {
-                    return undetermined("a comment contains a quote character");
+                // Pinned by `list_split_20261202` / `shadow_segment_split_ruling_red_20261202`
+                // (`cat f # it's\nsudo x` stays split-undeterminable): a quote-bearing
+                // comment that is followed by more lines is not trusted. A trailing
+                // comment on the LAST line (`git status # it's fine`) is known.
+                if end < chars.len() && chars[i..end].iter().any(|&x| matches!(x, '\'' | '"' | '`'))
+                {
+                    return undetermined(
+                        "a comment holding a quote character is followed by more lines",
+                    );
                 }
                 i = end;
                 continue;

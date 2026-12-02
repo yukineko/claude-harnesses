@@ -128,8 +128,8 @@
 //!   `-ni`, `-n -c BODY` (BODY judged as if run) and `x.sh -n` (a script
 //!   argument) are read as usual.
 //!
-//! A program read from a file descriptor (`bash <&'$fd'`) is Undetermined
-//! (ruling 2026-11-18 T2), through the stdin row above.
+//! A program read from a file descriptor (`bash <&'$fd'`) is a Deny (T2 made it
+//! Undetermined; superseded by the stdin ruling 2026-12-02), via the stdin row.
 //!
 //! Undetermined is an `Ask` here; the hook hardens it to Deny for a subagent
 //! and every library consumer that calls `Decision::hardened`.
@@ -289,6 +289,14 @@ fn fed_by_echo_or_printf(
     cmd: &SimpleCommand,
 ) -> bool {
     piped_from(text, commands, idx, cmd)
+        // An unquoted glob word is not literal text (`echo * | sh` feeds file names).
+        // A `$x` word keeps the exception (pinned by backlog_623b24aa_stdin_literal_probe).
+        .filter(|prev| {
+            !prev.argv.iter().any(|w| {
+                matches!(w.quoting, super::Quoting::Unquoted | super::Quoting::Mixed)
+                    && w.raw.contains(['*', '?', '['])
+            })
+        })
         .and_then(|prev| literals(prev.argv.get(..1)?).ok())
         .is_some_and(|argv| matches!(argv.first().map(|a| &**a), Some("echo" | "printf")))
 }
@@ -775,15 +783,20 @@ fn classify_walk(
         }
         // User ruling 2026-12-02 (backlog aa561e6d): a program fed on stdin from
         // another command (`cat x.sh | sh`) or from a redirected file
-        // (`sh < x.sh`) is a Deny. Every other stdin source (an fd, an
-        // inherited stdin inside `-c`, an undetermined one) stays Undetermined.
+        // (`sh < x.sh`) or a file descriptor (`sh <&3`) is a Deny. Every other
+        // stdin source (an inherited stdin inside `-c`, an undetermined one)
+        // stays Undetermined.
         // A script NAMED as an argument is `ProgramSource::File`, below.
         // An `echo` / `printf` feeder carries literal text on the command line, which
         // the ruling leaves to the literal reading, so an unreadable one keeps its
         // Undetermined (the arm below).
-        (_, ProgramSource::Stdin(src @ (StdinSource::FromCommand | StdinSource::File(_))))
-            if !(matches!(src, StdinSource::FromCommand)
-                && fed_by_echo_or_printf(text, commands, idx, cmd)) =>
+        (
+            _,
+            ProgramSource::Stdin(
+                src @ (StdinSource::FromCommand | StdinSource::File(_) | StdinSource::Fd(_)),
+            ),
+        ) if !(matches!(src, StdinSource::FromCommand)
+            && fed_by_echo_or_printf(text, commands, idx, cmd)) =>
         {
             Decision::deny(format!(
                 "`{base}` reads its program from {} — blastguard cannot judge what it would \

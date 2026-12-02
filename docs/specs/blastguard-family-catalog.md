@@ -52,6 +52,11 @@ Kill, Readonly, Gh, Tee, Rm, Git, FindXargs, Fileops, Relink, ScriptFile, Execut
 
 `deletion.rs:549,619`（`OperandJudgement::Refused` の SYSTEM_HARM_MARK。engine の facts に入るか未追跡）、`echo_script_file.rs:263`、`find_xargs/parallel.rs:985` の `ask()`（9 箇所）、`heredoc.rs` と `python_file.rs` の分担、`readonly.rs:399` の `unknown_verb_protected_ask`。どれも「無い」ではなく「辿れていない」。
 
+## 移行手順に含めること
+
+- **分割は責務単位**（ユーザー指摘 2026-12-02「性質の同じものを単純に分割するというのは話がちがう」）。行数ゲートを通すための機械的な切り分けはしない。解析は `facts/`、判定は `rules/*.toml` へ分ける移行そのものが分割になる（例: `detect/payload.rs` は解析と判定 `stdin_exec_verdict`（約 500 行の 1 関数）が混在 → C6 の移行で分かれる）。
+- **テストは production の外**（ユーザー裁定 2026-12-02「testのために関数公開するのがまちがっているとは思わない、なぜならそれはテストされないといけないから、むしろproductionの内部にテストがある方がおかしい」）。family を移行するとき、その family に関わる `src/` 内の `#[cfg(test)]` テスト（`src/detect/tests.rs` 184 本など）を `tests/` へ移し、必要な解析関数は公開する。測定 2026-12-02 `d6b78140a`: `#[cfg(test)]` を含む src ファイルは blastguard 43、全 crate 452（`grep -rl --include=*.rs "#\[cfg(test)\]" crates/<c>/src | wc -l`）。
+
 ## 完了条件
 
 全移行（spec §1「判定は全部ルール」）の完了は、未移行 C1〜C12・R1・R2・U がすべて 0 になったときだけ言える。最終切替（NotCovered→Ask）はその後。この数え方を機械検査（engine を通らない Decision 生成が本表のどれかに属すること、新規は失敗）にする作業は別途起票する。

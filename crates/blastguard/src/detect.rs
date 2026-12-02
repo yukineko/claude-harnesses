@@ -131,9 +131,9 @@ use verdict_acc::VerdictAcc;
 use budget::VISIT_PROBE;
 use budget::{depth_exhausted, ANALYSIS_BUDGET, MAX_ANALYSIS_NODES, MAX_SHELL_DEPTH};
 
+pub(crate) use crate::facts::condukt::AUTONOMY_SELF_GRANT;
 use crate::scope::managed_places;
 use blast_tier::{analyze_high_blast_tier, high_blast_outside_tree_rm};
-pub(crate) use crate::facts::condukt::AUTONOMY_SELF_GRANT;
 use denoise::denoised_eval_rescan;
 use file_tool_call::{detect_edit, detect_write, unreadable_operand};
 use gh_call::gh_verdict;
@@ -150,7 +150,8 @@ pub(crate) use git_call::git_argv_facts;
 use git_call::git_verdict;
 
 use find_xargs::{
-    find_decision, parallel_decision, xargs_command_start, xargs_decision, xargs_reads_arg_file,
+    find_decision, parallel_decision, xargs_command_start, xargs_decision,
+    xargs_input_becomes_program, xargs_reads_arg_file,
 };
 
 use rm::{

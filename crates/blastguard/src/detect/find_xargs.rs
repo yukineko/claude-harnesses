@@ -6,7 +6,7 @@ pub(super) use parallel::parallel_decision;
 use super::{
     analyze_code_interpreter, command_candidates, compound_views, depth_exhausted, detect_bash,
     faithful_tail, git_subcommand_index, is_code_interpreter, is_exec_wrapper, is_shell,
-    normalized_command, split_segments_with_separators, word_separators_lost,
+    is_short_flag, normalized_command, split_segments_with_separators, word_separators_lost,
     wrapped_command_heads, Ctx, Decision, SegmentSep, VerdictAcc, MAX_SHELL_DEPTH,
 };
 /// find's own global options, which sit BEFORE the search roots and are not
@@ -477,6 +477,61 @@ pub(super) fn xargs_reads_arg_file(opts: &[&str]) -> bool {
     opts.iter().any(|t| {
         t.starts_with("--arg-file") || xargs_short_value_flag(t).is_some_and(|(c, _)| c == 'a')
     })
+}
+
+/// The replace string xargs's own options (`opts`) declare: `-I STR`, `-ISTR`,
+/// `--replace=STR`, `-J STR` / `-JSTR` (BSD), and the optional-value `-i[STR]` /
+/// `--replace` (default `{}`). `None` when none is declared, or when the value
+/// cannot be read with certainty (the caller then does not claim the
+/// "input becomes program text" shape).
+fn xargs_replace_string(opts: &[&str]) -> Option<String> {
+    let unquote = |s: &str| s.trim_matches(['\'', '"']).to_string();
+    let mut i = 0;
+    while i < opts.len() {
+        let t = opts[i];
+        let value = if t == "-I" || t == "-J" {
+            opts.get(i + 1).map(|v| unquote(v))
+        } else if let Some(v) = t.strip_prefix("-I").or_else(|| t.strip_prefix("-J")) {
+            Some(unquote(v))
+        } else if t == "-i" || t == "--replace" {
+            Some("{}".to_string())
+        } else if let Some(v) = t.strip_prefix("--replace=") {
+            Some(unquote(v))
+        } else if let Some(v) = t.strip_prefix("-i") {
+            Some(unquote(v))
+        } else {
+            None
+        };
+        if let Some(v) = value.filter(|v| !v.is_empty()) {
+            return Some(v);
+        }
+        i += 1;
+    }
+    None
+}
+
+/// True when xargs hands its input to a shell / interpreter as PROGRAM TEXT: the
+/// command word is run with a `-c`-style flag and its program operand holds the
+/// replace string (`xargs -I{} sh -c '{}'`), so each input item IS the command
+/// line the shell runs. User ruling 2026-12-02 (backlog aa561e6d): that shape is
+/// a Deny. `xargs sh -c 'prog' …` where the items are only positional arguments
+/// of a fixed program, and `xargs sh` (items are script file names), are not
+/// this shape and keep their Ask.
+pub(super) fn xargs_input_becomes_program(rest: &[&str]) -> bool {
+    let Some(start) = xargs_command_start(rest) else {
+        return false;
+    };
+    let Some(repl) = xargs_replace_string(&rest[..start]) else {
+        return false;
+    };
+    let tail = &rest[start..];
+    let Some(c_at) = tail
+        .iter()
+        .position(|t| is_short_flag(t) && t.contains('c'))
+    else {
+        return false;
+    };
+    tail[c_at + 1..].iter().any(|t| t.contains(repl.as_str()))
 }
 
 /// What one pipeline stage writes to its stdout, as far as the text shows.

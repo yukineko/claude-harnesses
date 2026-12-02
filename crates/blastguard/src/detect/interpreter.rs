@@ -4,6 +4,13 @@ use super::{
 };
 use crate::exclude;
 
+/// Marker the stdin-pipe caller (`payload.rs`) puts in `shape` when the stage
+/// feeding the interpreter is an `echo` / `printf`, or the stages' quotes do not
+/// balance (a `|` inside a quoted word tore the line): unreadable text then keeps
+/// the Ask it always had, instead of the stdin-program Deny (user ruling
+/// 2026-12-02, backlog aa561e6d; the ruling leaves literal stdin alone).
+pub(super) const STDIN_ECHO_FED_MARK: &str = "(literal-text feeder or unbalanced quotes)";
+
 mod code_building;
 mod comments;
 mod inert_literal;
@@ -1677,10 +1684,22 @@ it refuses to guess"
     // measured friction is entirely the first shape (51 here-documents across
     // 25 transcripts), so withholding the second costs nothing real.
     if payloads.iter().all(|p| p.trim().is_empty()) {
-        return Decision::ask(format!(
+        let reason = format!(
             "{shape}, and that program is not on the command line — blastguard has no text to \
 read, so it cannot tell whether anything here is irreversible"
-        ));
+        );
+        // User ruling 2026-12-02 (backlog aa561e6d): a program fed to an
+        // interpreter on STDIN (`cat x.sh | sh`, `sh < x.sh`) is a Deny, not an
+        // Ask — it is never learnable into an Allow (ask-learning only upgrades
+        // an Ask). Only the stdin shapes: a script NAMED as an argument stays
+        // an Ask (that is `ProgramSource::File`, not this site).
+        if shape.contains("program from stdin") && !shape.contains(STDIN_ECHO_FED_MARK) {
+            return Decision::deny(format!(
+                "{reason}; a program fed to an interpreter on stdin is denied, not asked \
+(user ruling 2026-12-02)"
+            ));
+        }
+        return Decision::ask(reason);
     }
 
     // TEXT THAT WILL BE SUBSTITUTED IS NOT THE PROGRAM EITHER. A payload

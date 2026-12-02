@@ -6,7 +6,8 @@ use super::{
     is_exec_wrapper, is_foreign_shell, is_redirect_token, is_shell, is_short_flag,
     normalized_command, opens_here_document, quoted_string_literals, recommend_against,
     scan_balanced, split_statements_into_pipe_stages, wrapped_command_heads, xargs_command_start,
-    xargs_reads_arg_file, xargs_shell, Ctx, Decision, PythonReader, Stop, VerdictAcc,
+    xargs_input_becomes_program, xargs_reads_arg_file, xargs_shell, Ctx, Decision, PythonReader,
+    Stop, VerdictAcc,
 };
 
 mod brace_feeder;
@@ -20,6 +21,7 @@ mod procsub_split;
 mod program_source;
 mod program_word;
 mod stdin_operand;
+mod stdin_program_shape;
 mod upstream_stage;
 #[cfg(test)]
 mod word_boundary_tests;
@@ -27,6 +29,7 @@ mod word_boundary_tests;
 pub(super) use program_word::inline_eval_program_word;
 pub(super) use stdin_operand::interpreter_stdin_operand;
 use stdin_operand::stage_stdin_operand;
+use stdin_program_shape::{stdin_program_shape, xargs_fed_verdict};
 
 use brace_feeder::group_feeder_texts;
 use determined_output::{concatenated_outputs, simple_list_members};
@@ -344,18 +347,15 @@ fn stdin_exec_verdict(cmd: &str, depth: usize, ctx: &Ctx<'_>) -> Decision {
                     let opts = &rest[..xargs_command_start(rest).unwrap_or(rest.len())];
                     let fed = i > 0 || heredoc_open || stdin_redirect || xargs_reads_arg_file(opts);
                     if fed {
-                        xargs_shell(rest)
+                        xargs_shell(rest).map(|inner| (inner, xargs_input_becomes_program(rest)))
                     } else {
                         None
                     }
                 })
             {
-                if let Some(deny) = acc.record(Decision::ask(format!(
-                    "`{}` hands its input items to `{inner}` as arguments — the command that runs \
-is built from text (stdin, a redirect or an `-a` file) that is not on the command line, so \
-blastguard cannot read it",
-                    stage.trim()
-                ))) {
+                let (inner, program_text) = inner;
+                let verdict = xargs_fed_verdict(stage, &inner, program_text);
+                if let Some(deny) = acc.record(verdict) {
                     return deny;
                 }
             }
@@ -510,7 +510,7 @@ tell whether the interpreter runs that stdin or a script file",
                     program_texts.push(t);
                 }
             }
-            let shape = format!("`{}` takes its program from stdin", stage.trim());
+            let shape = stdin_program_shape(stage, i.checked_sub(1).map(|j| statement[j].as_str()));
             // A shell removes its program's line continuations before it
             // splits words: judge that reading too (backlog 040b959b).
             if source_reader || is_shell(&normalized_command(tokens[idx])) {

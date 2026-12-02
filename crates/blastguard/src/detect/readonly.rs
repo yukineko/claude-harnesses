@@ -476,17 +476,27 @@ fn command_head_index(words: &[String]) -> Option<usize> {
     (head_at < words.len()).then_some(head_at)
 }
 
-/// True when `command` is a compound line (more than one non-empty segment)
-/// in which at least one segment is NOT a plain read-only verb. User ruling
-/// 2026-12-02 (spec §8.1): a readonly Allow derived from one segment must not
-/// be reported as the verdict on such a line. Restrictive on doubt: a segment
-/// whose command word cannot be determined (assignments only, ...) counts as
-/// not read-only. Single-segment lines return false.
+/// True when a readonly `Covered(Allow)` derived from this line's facts must NOT
+/// stand as the verdict on the whole line: the line has more than one command
+/// word (list segments, or the stages of a pipeline) and at least one of them is
+/// NOT a plain read-only verb, or the line cannot be split with certainty.
+///
+/// User rulings 2026-12-02 (spec §8.1): the segments are the `;` / newline / `&&`
+/// / `||` / `&` pieces ([`super::list_split::split_list`]; a pipeline is ONE
+/// segment); a readonly Allow on a pipeline needs EVERY stage's head to be
+/// read-only (`ls | wc -l` keeps it, `cat x | sudo -n true` does not). Restrictive
+/// on doubt: an `Undetermined` split, or a stage whose command word cannot be
+/// determined (assignments only, ...), counts as not read-only. A line with fewer
+/// than two command words returns false (nothing else to cover).
 pub(crate) fn is_compound_with_non_readonly_segment(command: &str) -> bool {
-    let segs = super::split_segments(command);
-    let words: Vec<Vec<String>> = segs
+    let harness_core::verdict::Determination::Known(list) = super::list_split::split_list(command)
+    else {
+        return true;
+    };
+    let words: Vec<Vec<String>> = list
         .iter()
-        .map(|s| quote_aware_words(s))
+        .flat_map(|seg| super::split_segments(seg))
+        .map(|stage| quote_aware_words(&stage))
         .filter(|w| !w.is_empty())
         .collect();
     if words.len() < 2 {

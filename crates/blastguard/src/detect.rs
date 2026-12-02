@@ -88,6 +88,7 @@ mod here_string_file;
 pub(crate) mod heredoc;
 mod heredoc_data;
 mod inert;
+mod list_split;
 mod interpreter;
 mod option_words;
 mod payload;
@@ -101,6 +102,15 @@ mod script_file_decide;
 /// see `readonly::is_compound_with_non_readonly_segment`).
 pub(crate) fn readonly_line_is_compound_with_non_readonly_segment(command: &str) -> bool {
     readonly::is_compound_with_non_readonly_segment(command)
+}
+
+/// Three-valued split of a line into list segments (`;` / newline / `&&` / `||` / `&`;
+/// a pipeline is one segment). `Undetermined` carries a reason that contains the
+/// word 分割不能. See `list_split`.
+pub(crate) fn split_command_list(
+    command: &str,
+) -> harness_core::verdict::Determination<Vec<String>> {
+    list_split::split_list(command)
 }
 
 /// Readonly-family facts for the top-level command string (shadow composition).

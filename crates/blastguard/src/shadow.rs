@@ -275,6 +275,23 @@ fn compose_detect_with_tee(
     rules: Option<&RuleSet>,
     tee: Option<(Decision, Option<String>)>,
 ) -> (Decision, Option<ShadowDiff>) {
+    // Spec §8.1 (user ruling 2026-12-02): a line whose segment boundaries cannot be
+    // determined is an engine Deny (the reason names the split failure). Decided
+    // before any family looks at the line, because every family's per-segment
+    // judgment presupposes a certain split. Skipped when the caller injects a
+    // RuleSet (those tests exercise one family at a time).
+    if rules.is_none() {
+        if let harness_core::verdict::Determination::Undetermined(why) =
+            crate::detect::split_command_list(command)
+        {
+            return compose(
+                command,
+                legacy,
+                Outcome::Covered(Decision::Deny(why.as_str().to_string())),
+                Some("split-undeterminable"),
+            );
+        }
+    }
     let facts = Facts {
         kill: crate::facts::kill::extract(command),
         readonly: crate::facts::readonly::extract(command),

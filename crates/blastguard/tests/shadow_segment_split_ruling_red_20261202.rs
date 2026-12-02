@@ -44,7 +44,6 @@ const UNDETERMINED: &[&str] = &[
 ];
 
 #[test]
-#[ignore = "RED(887c26fe): split-undeterminable line must be engine Deny (spec 8.1)"]
 fn split_undeterminable_lines_are_engine_deny() {
     for cmd in UNDETERMINED {
         let (final_decision, _) = engine_of(cmd, Decision::Allow);

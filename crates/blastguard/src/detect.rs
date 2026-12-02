@@ -97,6 +97,12 @@ mod readings;
 mod readonly;
 mod script_file_decide;
 
+/// True for a compound line with at least one non-read-only segment (spec §8.1;
+/// see `readonly::is_compound_with_non_readonly_segment`).
+pub(crate) fn readonly_line_is_compound_with_non_readonly_segment(command: &str) -> bool {
+    readonly::is_compound_with_non_readonly_segment(command)
+}
+
 /// Readonly-family facts for the top-level command string (shadow composition).
 /// See `facts::readonly::extract`.
 pub(crate) fn readonly_top_level_facts(

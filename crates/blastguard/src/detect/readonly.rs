@@ -453,6 +453,52 @@ pub(super) fn gather(
     }
 }
 
+/// Index of the command word in a tokenised segment: past leading `NAME=value`
+/// assignments and an `env NAME=value ...` prefix. `None` when the segment has
+/// no command word (empty, or assignments only).
+fn command_head_index(words: &[String]) -> Option<usize> {
+    let mut head_at = words
+        .iter()
+        .position(|w| !is_assignment_word(w))
+        .unwrap_or(words.len());
+    // `env NAME=value ... CMD`: the assignments reach CMD exactly as a prefix does.
+    if words
+        .get(head_at)
+        .map(|w| super::normalized_command(w))
+        .as_deref()
+        == Some("env")
+    {
+        head_at += 1;
+        while words.get(head_at).is_some_and(|w| is_assignment_word(w)) {
+            head_at += 1;
+        }
+    }
+    (head_at < words.len()).then_some(head_at)
+}
+
+/// True when `command` is a compound line (more than one non-empty segment)
+/// in which at least one segment is NOT a plain read-only verb. User ruling
+/// 2026-12-02 (spec §8.1): a readonly Allow derived from one segment must not
+/// be reported as the verdict on such a line. Restrictive on doubt: a segment
+/// whose command word cannot be determined (assignments only, ...) counts as
+/// not read-only. Single-segment lines return false.
+pub(crate) fn is_compound_with_non_readonly_segment(command: &str) -> bool {
+    let segs = super::split_segments(command);
+    let words: Vec<Vec<String>> = segs
+        .iter()
+        .map(|s| quote_aware_words(s))
+        .filter(|w| !w.is_empty())
+        .collect();
+    if words.len() < 2 {
+        return false;
+    }
+    words.iter().any(|w| {
+        command_head_index(w)
+            .map(|i| !is_read_only_command(&super::normalized_command(&w[i])))
+            .unwrap_or(true)
+    })
+}
+
 /// Facts for the top-level command string (shadow composition only): the first
 /// segment whose command word is a plain read-only verb, preferring the one
 /// that touches a protected operand (most strongly behind an exec flag or pager
@@ -460,30 +506,19 @@ pub(super) fn gather(
 /// behind a wrapper / shell string are out of scope here: their command word is
 /// not a read-only verb, and the detector evaluates them at its own judgment
 /// point after unwrapping.
+///
+/// The facts describe ONE segment only. On a compound line they are therefore
+/// not a verdict on the whole line: `shadow::compose_detect_with_tee` discards a
+/// resulting `Covered(Allow)` unless every segment is read-only
+/// ([`is_compound_with_non_readonly_segment`]; spec §8.1, ruling 2026-12-02).
 pub(crate) fn top_level_facts(command: &str) -> Option<ReadonlyFacts> {
     let mut chosen: Option<ReadonlyFacts> = None;
     for (i, seg) in super::split_segments(command).iter().enumerate() {
         let words = quote_aware_words(seg);
-        let mut head_at = words
-            .iter()
-            .position(|w| !is_assignment_word(w))
-            .unwrap_or(words.len());
-        // `env NAME=value ... CMD`: the assignments reach CMD exactly as a prefix does.
-        if words
-            .get(head_at)
-            .map(|w| super::normalized_command(w))
-            .as_deref()
-            == Some("env")
-        {
-            head_at += 1;
-            while words.get(head_at).is_some_and(|w| is_assignment_word(w)) {
-                head_at += 1;
-            }
-        }
-        let Some(head_raw) = words.get(head_at) else {
+        let Some(head_at) = command_head_index(&words) else {
             continue;
         };
-        let head = super::normalized_command(head_raw);
+        let head = super::normalized_command(&words[head_at]);
         if !is_read_only_command(&head) {
             continue;
         }

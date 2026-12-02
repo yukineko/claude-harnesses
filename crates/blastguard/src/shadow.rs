@@ -13,6 +13,11 @@
 //! → [`compose_detect`] 経由で最終判定を返し、`main.rs` が差分を
 //! [`ShadowDiff::to_jsonl_line`] で直列化して書く。
 //!
+//! 複合コマンド (spec §8.1、裁定 2026-12-02): トップレベルの facts は 1 セグメントしか
+//! 表さない。engine の `Covered(Allow)` は、全セグメントが読み取り専用のときだけ行全体の
+//! 判定として出す。非読み取り専用セグメントが混じる行では `NotCovered` に落とす
+//! (移行中は旧判定が決める)。Deny / Ask / Undetermined は落とさない。
+//!
 //! kill は 2 か所で engine を通る: (1) `detect` がラッパー・シェル文字列の展開後に
 //! 見つけた各 kill セグメントを [`evaluate_kill_segment`] で評価する (ラッパー経由の
 //! `env kill -9 -1` や `bash -c 'kill -9 -1'` はここで Deny になる)。(2) トップレベルの
@@ -300,6 +305,20 @@ fn compose_detect_with_tee(
             // plain `git push ...` whose argv facts alone name a refusal.
             combine(combine(kill, gh), evaluate_git_gated(command))
         }
+    };
+    // Spec §8.1 (user ruling 2026-12-02): the facts above describe single segments,
+    // so a `Covered(Allow)` from them is a verdict on the WHOLE line only when every
+    // segment is covered. When a compound line has a segment that is not a plain
+    // read-only verb, that Allow says nothing about the line: it becomes
+    // `NotCovered` (legacy decides during migration). A Deny / Ask from any
+    // segment's facts is kept (any Deny => Deny), and so is `Undetermined`.
+    let kill = match kill {
+        (Outcome::Covered(Decision::Allow), _)
+            if crate::detect::readonly_line_is_compound_with_non_readonly_segment(command) =>
+        {
+            (Outcome::NotCovered, None)
+        }
+        other => other,
     };
     let tee = match (rules, tee) {
         // An Allow from the tee rules says nothing about the other segments the

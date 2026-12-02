@@ -653,6 +653,16 @@ doc = "docs/specs/blastguard.md"
 reason = "module list bullet `detect/file_tool` and '振る舞い' bullet 'Write の deny（detect_write）': extract_path / detect_write / detect_edit / unreadable_operand fact extraction; the verdicts come from rules/protected.toml (protected-migrate)."
 
 [[spec]]
+path = "crates/blastguard/src/facts/privilege.rs"
+doc = "docs/specs/blastguard-declarative-rules.md"
+reason = "section '4. ルールスキーマ(b)' subsection 'facts 語彙' (privilege.classes) and section '10. facts lib の境界(h)': privilege / forgery fact vocabulary feeding rules/privilege.toml."
+
+[[spec]]
+path = "crates/blastguard/src/detect/privilege_call.rs"
+doc = "docs/specs/blastguard-declarative-rules.md"
+reason = "section '4. ルールスキーマ(b)' subsection 'facts 語彙' (privilege.classes) and section '10. facts lib の境界(h)': the call site extracting privilege facts (sudo/su/doas, alias, env -S, .git forge, worktree keys, zsh-only syntax, =WORD) for rules/privilege.toml."
+
+[[spec]]
 path = "crates/blastguard/src/facts/protected.rs"
 doc = "docs/specs/blastguard-declarative-rules.md"
 reason = "section '4. ルールスキーマ(b)' subsection 'facts 語彙' (protected.classes) and section '10. facts lib の境界(h)': protected / file_tool fact extraction feeding rules/protected.toml."

@@ -94,6 +94,7 @@ mod option_words;
 mod payload;
 mod printf_eval;
 mod program_shape;
+mod privilege_call;
 mod protected_call;
 mod readings;
 mod readonly;
@@ -683,7 +684,7 @@ fn detect_bash(cmd: &str, depth: usize, ctx: &Ctx<'_>) -> Decision {
 
 /// [`detect_bash`] after its budget checks.
 fn detect_bash_admitted(cmd: &str, depth: usize, ctx: &Ctx<'_>) -> Decision {
-    if let Some(deny) = words::zsh_only_deny(cmd) {
+    if let Some(deny) = privilege_call::zsh_only_deny(cmd) {
         return deny;
     }
     let _ast_depth = ast::targets::enter_depth(depth); // AST values are depth 0's only.
@@ -1402,7 +1403,7 @@ fn analyze_segment(seg: &str, depth: usize, line: &str, seg_idx: usize, ctx: &Ct
 }
 
 /// [`analyze_segment`]; `skip_word_deny` skips the whole-word range-Deny
-/// (`words::equals_word_deny`) so the wrapped command is judged on its own.
+/// (`privilege_call::word_deny`) so the wrapped command is judged on its own.
 fn analyze_segment_with(
     seg: &str,
     depth: usize,
@@ -1424,7 +1425,7 @@ fn analyze_segment_with(
     let tokens = option_words.tokens();
     let mut acc = VerdictAcc::default();
     if !skip_word_deny {
-        if let Some(deny) = words::equals_word_deny(&tokens) {
+        if let Some(deny) = privilege_call::word_deny(&tokens) {
             // A whole-word Deny (sudo/su/doas, ...) hides the wrapped command.
             // Judge that command on its own too: when IT is a system-harm Deny
             // the harm mark must survive (a marked Deny is never downgraded on

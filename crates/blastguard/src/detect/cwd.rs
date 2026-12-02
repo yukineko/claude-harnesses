@@ -100,7 +100,7 @@ pub(super) fn is_relative_operand(tok: &str) -> bool {
     !tok.is_empty()
         && !tok.starts_with('/')
         && !tok.starts_with('~')
-        // An `=`-leading word is judged as spelled (`words::equals_word_deny`),
+        // An `=`-leading word is judged as spelled (`privilege_call::word_deny`),
         // never joined under `dir`.
         && !tok.starts_with('=')
 }

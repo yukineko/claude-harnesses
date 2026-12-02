@@ -15,6 +15,7 @@ pub mod git_stage;
 pub mod git_unmerged;
 pub mod high_blast;
 pub mod kill;
+pub mod privilege;
 pub mod protected;
 pub mod readonly;
 pub mod relink;

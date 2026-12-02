@@ -128,7 +128,6 @@ fn deny_rows_are_deny_through_detect() {
 /// the fixed rule id defined in some `rules/*.toml`: only the engine can
 /// supply that.
 #[test]
-#[ignore = "RED: no Family::Privilege / rules/privilege.toml yet; legacy words.rs DENIED_FORMS decides (mig-c1-privilege)"]
 fn each_privilege_form_denied_by_engine_rule_with_fixed_id() {
     let toml = all_rules_text();
     for (cmd, want_id) in DENY_ROWS {
@@ -157,7 +156,6 @@ fn each_privilege_form_denied_by_engine_rule_with_fixed_id() {
 
 /// `Family::Privilege` is migrated and its rule file exists.
 #[test]
-#[ignore = "RED: Family::Privilege not in MIGRATED_FAMILIES, rules/privilege.toml absent (mig-c1-privilege)"]
 fn privilege_family_is_migrated_with_rule_file() {
     let fams = format!("{MIGRATED_FAMILIES:?}");
     assert!(
@@ -172,7 +170,6 @@ fn privilege_family_is_migrated_with_rule_file() {
 
 /// The legacy deny sites no longer construct the Decision.
 #[test]
-#[ignore = "RED: src/detect/words.rs still holds DENIED_FORMS / zsh_only_deny / equals_word_deny (mig-c1-privilege)"]
 fn legacy_privilege_deny_sites_removed() {
     let words = read_src("src/detect/words.rs");
     for needle in [

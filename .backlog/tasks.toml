@@ -97,3 +97,32 @@ exit 101: /home/hiroyuki_nakayama/src/.harness-worktrees/session-7177fd2a/crates
     Finished `test` profile [unoptimized + debuginfo] target(s) in 3.85s
      Running tests/shadow_readonly_partial_allow_red_20261202.rs (target/debug/deps/shadow_readonly_partial_allow_red_20261202-04505219ec9408b5)
 error: test failed, to rerun pass `-p blastguard --test shadow_readonly_partial_allow_red_20261202`"""
+
+[[task]]
+id = "aa561e6d"
+title = "blastguard: stdin-fed interpreter program (cat x.sh | sh, sh < x.sh, xargs sh -c) must be Deny, not Ask (ruling 2026-12-02)"
+project = "/home/hiroyuki_nakayama/src/harness"
+project_unresolved = false
+tags = [
+    "blastguard",
+    "fail-open",
+    "p1",
+]
+touched_files = []
+status = "pending"
+notes = "User ruling 2026-12-02 verbatim: 正直ファイル内にあるコマンドをそのままshellにながされるとかのpipeとかは死ぬので、Denyとかにすべきかと思う / Denyにして. Scope (AskUserQuestion): stdin 経由だけ Deny. Named script files (bash scripts/x.sh) stay Ask; literal stdin (echo ls | sh) keeps body judgement. Live 0.2.1192 observed Ask for all cases. Spec: docs/specs/blastguard.md last section. RED test 27f660444."
+created_at = 1796175195
+updated_at = 1796175195
+weight = 0.0
+rev = 0
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p blastguard --test stdin_program_to_interpreter_deny_red_20261202 -- --include-ignored"
+rev = "27f660444f0c83e886f9f981656fa5181efd5c35"
+observed_at = 1796175195
+detail = """
+exit 101: oyuki_nakayama/src/.harness-worktrees/fix-887c26fe/crates/blastguard)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 12.71s
+     Running tests/stdin_program_to_interpreter_deny_red_20261202.rs (target/debug/deps/stdin_program_to_interpreter_deny_red_20261202-13f5d2d11e1daa0f)
+error: test failed, to rerun pass `-p blastguard --test stdin_program_to_interpreter_deny_red_20261202`"""

@@ -1295,3 +1295,28 @@ reason = "section '4. ルールスキーマ(b)' subsection 'facts 語彙' (exec.
 path = "crates/blastguard/src/detect/gh_call.rs"
 doc = "docs/specs/blastguard-declarative-rules.md"
 reason = "section '4. ルールスキーマ(b)' subsection 'facts 語彙' (gh.*) and section '12. 本 run の範囲と後続' (2026-12-01 note): the gh call site after wrapper/shell-string unwrapping; turns tokens into facts, asks the engine, maps a non-rule outcome to Ask. Holds no judgment of its own."
+
+[[spec]]
+path = "crates/blastguard/src/detect/list_split.rs"
+doc = "docs/specs/blastguard-declarative-rules.md"
+reason = "§8.1 (user rulings 2026-12-02): list split on ; newline && || & (not |), tri-state Determination, undeterminable shapes carry 分割不能 and resolve to engine Deny; a comment ends at the newline whatever quotes it holds."
+
+[[spec]]
+path = "crates/blastguard/src/detect/program_shape.rs"
+doc = "docs/specs/blastguard.md"
+reason = "section 'stdin 経由で interpreter に program を流す形は Deny（ユーザー裁定 2026-12-02）': typed Shape / ProgramFeed (NotStdin / Stdin / StdinLiteralFeeder) that tells a stdin-fed program from a literal echo/printf feeder."
+
+[[spec]]
+path = "crates/blastguard/src/detect/runner_wrapper.rs"
+doc = "docs/specs/blastguard.md"
+reason = "section 'stdin 経由で interpreter に program を流す形は Deny（ユーザー裁定 2026-12-02）': unwraps runners (uv run, uvx, poetry run, pnpm exec, npx ...) to every candidate child command so a stdin-fed interpreter behind a runner is still found; ambiguity widens, never narrows."
+
+[[spec]]
+path = "crates/blastguard/src/detect/payload/stdin_program_shape.rs"
+doc = "docs/specs/blastguard.md"
+reason = "section 'stdin 経由で interpreter に program を流す形は Deny（ユーザー裁定 2026-12-02）': classifies how a pipeline stage feeds an interpreter its program (stdin, fd, xargs items) for the Deny."
+
+[[spec]]
+path = "crates/blastguard/src/detect/payload/stdin_program_texts.rs"
+doc = "docs/specs/blastguard.md"
+reason = "section 'stdin / process substitution の program 読み' and 'stdin 経由で interpreter に program を流す形は Deny（ユーザー裁定 2026-12-02）': collects the literal program text a stdin feeder puts on the command line (echo / printf / quoted heredoc) so literal feeders keep body judgement."

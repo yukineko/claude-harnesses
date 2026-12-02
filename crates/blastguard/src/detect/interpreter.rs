@@ -57,6 +57,7 @@ pub(super) fn is_code_interpreter(cmd: &str) -> bool {
         "python"
             | "python2"
             | "python3"
+            | "pypy"
             | "perl"
             | "ruby"
             | "node"
@@ -109,7 +110,7 @@ pub(super) fn strip_version_suffix(cmd: &str) -> &str {
 /// Asking each interpreter about its own spelling is the audit.
 fn interpreter_eval_flag_letters(cmd: &str) -> &'static str {
     match strip_version_suffix(cmd) {
-        "python" => "c",
+        "python" | "pypy" => "c",
         // Perl's `-e`/`-E` supply the program. `-n`/`-p` only WRAP one, so they
         // are an eval position solely in a bundle that also carries `e`/`E`.
         "perl" => "eE",
@@ -137,7 +138,7 @@ fn interpreter_eval_flag_letters(cmd: &str) -> &'static str {
 /// the scan, so a miss in this list is the old behaviour, never a new Allow.
 fn interpreter_value_flags(cmd: &str) -> &'static [&'static str] {
     match strip_version_suffix(cmd) {
-        "python" | "python2" | "python3" => &["-W", "-X", "-Q"],
+        "python" | "python2" | "python3" | "pypy" => &["-W", "-X", "-Q"],
         "node" | "nodejs" => &[
             "-r",
             "--require",
@@ -181,7 +182,7 @@ fn is_inline_eval_flag_for(tok: &str, letters: &str) -> bool {
 /// CHILD program, whose flags say nothing about how the interpreter itself was
 /// invoked. Scanning all of `rest` was the defect; see
 /// [`interpreter_eval_flag_letters`] for the measured false Denies.
-fn interpreter_inline_eval_pos(cmd: &str, rest: &[&str]) -> Option<usize> {
+pub(in crate::detect) fn interpreter_inline_eval_pos(cmd: &str, rest: &[&str]) -> Option<usize> {
     let letters = interpreter_eval_flag_letters(cmd);
     // Deno has no eval LETTER: its inline program follows the `eval`
     // subcommand, or `repl --eval`.

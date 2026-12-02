@@ -651,14 +651,29 @@ pub(super) fn piped_code(tokens: &[&str]) -> bool {
 /// arguments stays an Ask.
 pub(super) fn piped_items_are_programs(tokens: &[&str]) -> bool {
     let head = head_of(tokens);
-    if head.items_start.is_some() || head.file_fed || head.unknown_option || head.custom_replace {
+    if head.file_fed || head.unknown_option || head.custom_replace {
         return false;
     }
+    let rpl = head.rpl();
     match head.command_start {
-        None => true,
-        Some(start) => tokens
-            .get(start)
-            .is_some_and(|w| has_placeholder(w, head.rpl())),
+        None => head.items_start.is_none(),
+        Some(start) => {
+            (head.items_start.is_none()
+                && tokens
+                    .get(start)
+                    .is_some_and(|w| has_placeholder(w, rpl)))
+                // `parallel sh -c` / `parallel bash -c {}` / `parallel node -e`: the
+                // item is the inline program, as in `xargs sh -c`
+                // (`items_become_program`). A placeholder inside a fixed multi-word
+                // program (`sh -c 'echo {}'`) is not claimed here.
+                || super::items_become_program(&tokens[start..], &|t| {
+                    has_placeholder(t, rpl)
+                        && !t
+                            .trim_matches(['\'', '"'])
+                            .chars()
+                            .any(char::is_whitespace)
+                })
+        }
     }
 }
 

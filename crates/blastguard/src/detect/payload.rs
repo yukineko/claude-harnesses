@@ -1,7 +1,6 @@
 use super::printf_eval::{evaluate_printf_stage, PrintfStage};
 use super::{
-    backtick_body_as_run, command_candidates, first_line_quoted_here_document_body,
-    first_shell_word, here_document_delimiter_is_quoted, here_string_spans,
+    command_candidates, first_shell_word, here_document_delimiter_is_quoted, here_string_spans,
     interpreter_code_verdict, is_assignment, is_bare_redirect_op, is_code_interpreter,
     is_exec_wrapper, is_foreign_shell, is_redirect_token, is_shell, is_short_flag,
     normalized_command, opens_here_document, quoted_string_literals, recommend_against,
@@ -22,6 +21,7 @@ mod program_source;
 mod program_word;
 mod stdin_operand;
 mod stdin_program_shape;
+mod stdin_program_texts;
 mod upstream_stage;
 #[cfg(test)]
 mod word_boundary_tests;
@@ -31,6 +31,9 @@ pub(super) use program_word::inline_eval_program_word;
 pub(super) use stdin_operand::interpreter_stdin_operand;
 use stdin_operand::stage_stdin_operand;
 use stdin_program_shape::{stdin_program_shape, xargs_fed_verdict};
+use stdin_program_texts::{
+    backticks_as_dollar_paren, stdin_program_texts, unquoted_expansion, with_nul_readings,
+};
 
 use brace_feeder::group_feeder_texts;
 use determined_output::{concatenated_outputs, simple_list_members};
@@ -232,6 +235,14 @@ fn stdin_exec_verdict(cmd: &str, depth: usize, ctx: &Ctx<'_>) -> Decision {
                 return deny;
             }
         }
+        for why in procsubs.denied {
+            if let Some(deny) = acc.record(Decision::deny(format!(
+                "{why}; a program fed to an interpreter from an fd is denied, not asked \
+(user ruling 2026-12-02)"
+            ))) {
+                return deny;
+            }
+        }
         for why in procsubs.undetermined {
             if let Some(deny) = acc.record(Decision::ask(why)) {
                 return deny;
@@ -360,325 +371,338 @@ fn stdin_exec_verdict(cmd: &str, depth: usize, ctx: &Ctx<'_>) -> Decision {
                     return deny;
                 }
             }
-            let Some(idx) = heads.into_iter().find(|&idx| {
-                let head = normalized_command(tokens[idx]);
-                is_shell(&head) || is_code_interpreter(&head) || is_source_head(&head)
-            }) else {
-                continue;
-            };
-            let rest = &tokens[idx + 1..];
-            // `. /dev/stdin` / `source /dev/stdin` (backlog 036067bf): the
-            // shell reading the line sources its own stdin, i.e. runs the
-            // piped program exactly as `… | bash` does. Only a piped or
-            // here-document stage reads that stream; a sourced FILE is not
-            // this rule's, and an option `source` takes that is not modelled
-            // leaves the program undetermined.
-            let source_reader = is_source_head(&normalized_command(tokens[idx]));
-            if source_reader {
-                if !(i > 0 || heredoc_open) {
-                    continue;
-                }
-                let argv = argv_words(rest);
-                match source_program_source(&argv) {
-                    ProgramSource::File(k) if is_stdin_path(argv[k]) => {}
-                    ProgramSource::Undetermined(why) => {
-                        if let Some(deny) = acc.record(Decision::ask(format!(
+            // EVERY head that may be the interpreter is judged, not the first:
+            // `uv run --with sh python` has `sh` (an option value) before the
+            // `python` that reads stdin, and a first-match pick that ran a
+            // script file hid the later one (review 2 of 887c26fe).
+            let candidates: Vec<usize> = heads
+                .into_iter()
+                .filter(|&idx| {
+                    let head = normalized_command(tokens[idx]);
+                    is_shell(&head) || is_code_interpreter(&head) || is_source_head(&head)
+                })
+                .collect();
+            for idx in candidates {
+                let rest = &tokens[idx + 1..];
+                // `. /dev/stdin` / `source /dev/stdin` (backlog 036067bf): the
+                // shell reading the line sources its own stdin, i.e. runs the
+                // piped program exactly as `… | bash` does. Only a piped or
+                // here-document stage reads that stream; a sourced FILE is not
+                // this rule's, and an option `source` takes that is not modelled
+                // leaves the program undetermined.
+                let source_reader = is_source_head(&normalized_command(tokens[idx]));
+                if source_reader {
+                    if !(i > 0 || heredoc_open) {
+                        continue;
+                    }
+                    let argv = argv_words(rest);
+                    match source_program_source(&argv) {
+                        ProgramSource::File(k) if is_stdin_path(argv[k]) => {}
+                        ProgramSource::Undetermined(why) => {
+                            if let Some(deny) = acc.record(Decision::ask(format!(
                             "`{}` is fed a program on stdin, and {why} — blastguard cannot tell \
 whether the sourced file is that stdin",
                             stage.trim()
                         ))) {
-                            return deny;
+                                return deny;
+                            }
+                            continue;
                         }
-                        continue;
+                        _ => continue,
                     }
-                    _ => continue,
                 }
-            }
-            // `osascript` removing files through Finder / System Events, however
-            // the program arrives — judged before the program-file test, since
-            // `osascript -l JavaScript <<'E'` reads `JavaScript` as one.
-            if normalized_command(tokens[idx]) == "osascript" && (i > 0 || heredoc_open) {
-                let texts = stdin_program_texts(cmd, stage, &statement, i, heredoc_open, feeder);
-                if let Some(deny) = super::interpreter::osascript_program_delete(&texts) {
-                    return deny;
+                // `osascript` removing files through Finder / System Events, however
+                // the program arrives — judged before the program-file test, since
+                // `osascript -l JavaScript <<'E'` reads `JavaScript` as one.
+                if normalized_command(tokens[idx]) == "osascript" && (i > 0 || heredoc_open) {
+                    let texts =
+                        stdin_program_texts(cmd, stage, &statement, i, heredoc_open, feeder);
+                    if let Some(deny) = super::interpreter::osascript_program_delete(&texts) {
+                        return deny;
+                    }
                 }
-            }
-            // A SHELL's argv is read with its option grammar (backlog
-            // de914866): the value of `-o` / `-O` / `--rcfile` and the
-            // positionals after `-s` (`| bash -o pipefail`, `| sh -s a b`) are
-            // not a script file — the shell still runs its stdin. Taking the
-            // first non-dash word for the script let those pipes through
-            // unjudged. An option shape the grammar does not model leaves the
-            // program undetermined: the stdin program is judged AND the stage
-            // is an Ask, never an Allow. `-c` keeps the generic reading.
-            let has_program_file = if is_shell(&normalized_command(tokens[idx])) {
-                match shell_program_source(&argv_words(rest)) {
-                    ProgramSource::File(_) => true,
-                    ProgramSource::Stdin => false,
-                    ProgramSource::Inline => stage_has_program_operand(rest),
-                    ProgramSource::Undetermined(why) => {
-                        if i > 0 || heredoc_open {
-                            if let Some(deny) = acc.record(Decision::ask(format!(
+                // A SHELL's argv is read with its option grammar (backlog
+                // de914866): the value of `-o` / `-O` / `--rcfile` and the
+                // positionals after `-s` (`| bash -o pipefail`, `| sh -s a b`) are
+                // not a script file — the shell still runs its stdin. Taking the
+                // first non-dash word for the script let those pipes through
+                // unjudged. An option shape the grammar does not model leaves the
+                // program undetermined: the stdin program is judged AND the stage
+                // is an Ask, never an Allow. `-c` keeps the generic reading.
+                let has_program_file = if is_shell(&normalized_command(tokens[idx])) {
+                    match shell_program_source(&argv_words(rest)) {
+                        ProgramSource::File(_) => true,
+                        ProgramSource::Stdin => false,
+                        ProgramSource::Inline => stage_has_program_operand(rest),
+                        ProgramSource::Undetermined(why) => {
+                            if i > 0 || heredoc_open {
+                                if let Some(deny) = acc.record(Decision::ask(format!(
                                 "`{}` is fed a program on stdin, and {why} — blastguard cannot \
 tell whether the shell runs that stdin or a script file",
                                 stage.trim()
                             ))) {
-                                return deny;
+                                    return deny;
+                                }
                             }
+                            false
                         }
-                        false
                     }
-                }
-            } else if is_python_head(tokens[idx]) || is_node_head(tokens[idx]) {
-                // `python3 -X dev` / `-W ignore` / `node -r m`: the option's
-                // VALUE is not a program file (backlog f9861c4e), so read the
-                // argv with the interpreter's option grammar. An option the
-                // grammar does not model is Undetermined: the stdin program is
-                // judged AND the stage is an Ask, never an Allow.
-                let words = argv_words(rest);
-                let source = if is_python_head(tokens[idx]) {
-                    python_program_source(&words)
-                } else {
-                    node_program_source(&words)
-                };
-                match source {
-                    ProgramSource::File(_) | ProgramSource::Inline
-                        if python_head_reads_stdin(&tokens, idx, &words, stage) =>
-                    {
-                        false
-                    }
-                    ProgramSource::File(_) => true,
-                    ProgramSource::Stdin => false,
-                    ProgramSource::Inline => stage_has_program_operand(rest),
-                    ProgramSource::Undetermined(why) => {
-                        if i > 0 || heredoc_open {
-                            if let Some(deny) = acc.record(Decision::ask(format!(
+                } else if is_python_head(tokens[idx]) || is_node_head(tokens[idx]) {
+                    // `python3 -X dev` / `-W ignore` / `node -r m`: the option's
+                    // VALUE is not a program file (backlog f9861c4e), so read the
+                    // argv with the interpreter's option grammar. An option the
+                    // grammar does not model is Undetermined: the stdin program is
+                    // judged AND the stage is an Ask, never an Allow.
+                    let words = argv_words(rest);
+                    let source = if is_python_head(tokens[idx]) {
+                        python_program_source(&words)
+                    } else {
+                        node_program_source(&words)
+                    };
+                    match source {
+                        ProgramSource::File(_) | ProgramSource::Inline
+                            if python_head_reads_stdin(&tokens, idx, &words, stage) =>
+                        {
+                            false
+                        }
+                        ProgramSource::File(_) => true,
+                        ProgramSource::Stdin => false,
+                        ProgramSource::Inline => stage_has_program_operand(rest),
+                        ProgramSource::Undetermined(why) => {
+                            if i > 0 || heredoc_open {
+                                if let Some(deny) = acc.record(Decision::ask(format!(
                                 "`{}` is fed a program on stdin, and {why} — blastguard cannot \
 tell whether the interpreter runs that stdin or a script file",
                                 stage.trim()
                             ))) {
-                                return deny;
+                                    return deny;
+                                }
                             }
+                            false
                         }
-                        false
+                    }
+                } else {
+                    stage_has_program_operand(rest)
+                };
+                let takes_stdin_program = source_reader
+                    || stage_stdin_operand(&tokens, idx).is_some()
+                    || (!has_program_file && (i > 0 || heredoc_open));
+                if !takes_stdin_program {
+                    continue;
+                }
+                // The program is whatever the pipeline or the here-document
+                // delivers, so the whole command line is the text to audit — but
+                // it must NOT be handed back to `analyze_shell_payload`, which
+                // re-enters this very function on the same string and overflows the
+                // stack. Everything gathered below is a strict SUBSTRING of `cmd`,
+                // so the descent terminates.
+                //
+                // Only the program this stage actually receives is audited — not
+                // the whole command line. Scanning the line let text from an
+                // unrelated statement become the finding: `rmdir olddir; echo hi |
+                // python3` was denied for "runs `rmdir`" when the program was `hi`.
+                // A reason must name what was observed about THIS program.
+                //
+                // When the upstream stages of THIS statement are a producer
+                // pipeline whose output `determined_output` computes beyond a
+                // single plain `echo` (`echo hi | cat | bash`, `seq 10 | sort |
+                // bash`, `echo "$(echo hi)" | bash`, backlog 40dc52c0), that
+                // output IS the program: it replaces the literal reading (which
+                // read `cat` as no text and `$(echo hi)` as a template), and the
+                // upstream-stage Asks below, which exist because that output was
+                // unknown, do not apply. Only with nothing on the line rebinding
+                // the modelled names (`resolution_fixed`), and never for a
+                // here-document or a brace-group feeder.
+                let determined = (i > 0 && !heredoc_open && feeder.is_none() && resolution_fixed())
+                    .then(|| determined_output::pipeline_output(&statement[..i].join(" | ")))
+                    .flatten()
+                    .filter(|o| o.beyond_plain_echo);
+                let mut program_texts = match &determined {
+                    Some(out) => with_nul_readings(vec![out.text.clone()]),
+                    None => stdin_program_texts(cmd, stage, &statement, i, heredoc_open, feeder),
+                };
+                // Backlog 7d85ed1e: an unquoted static echo has no quoted literal;
+                // its known output (`plain_echo_output`) is the program, as quoted.
+                if determined.is_none() && i > 0 && !heredoc_open && feeder.is_none() {
+                    let text =
+                        plain_echo_output(&statement[i - 1]).filter(|t| !t.trim().is_empty());
+                    if let Some(t) =
+                        text.filter(|t| !program_texts.contains(t) && resolution_fixed())
+                    {
+                        program_texts.push(t);
                     }
                 }
-            } else {
-                stage_has_program_operand(rest)
-            };
-            let takes_stdin_program = source_reader
-                || stage_stdin_operand(&tokens, idx).is_some()
-                || (!has_program_file && (i > 0 || heredoc_open));
-            if !takes_stdin_program {
-                continue;
-            }
-            // The program is whatever the pipeline or the here-document
-            // delivers, so the whole command line is the text to audit — but
-            // it must NOT be handed back to `analyze_shell_payload`, which
-            // re-enters this very function on the same string and overflows the
-            // stack. Everything gathered below is a strict SUBSTRING of `cmd`,
-            // so the descent terminates.
-            //
-            // Only the program this stage actually receives is audited — not
-            // the whole command line. Scanning the line let text from an
-            // unrelated statement become the finding: `rmdir olddir; echo hi |
-            // python3` was denied for "runs `rmdir`" when the program was `hi`.
-            // A reason must name what was observed about THIS program.
-            //
-            // When the upstream stages of THIS statement are a producer
-            // pipeline whose output `determined_output` computes beyond a
-            // single plain `echo` (`echo hi | cat | bash`, `seq 10 | sort |
-            // bash`, `echo "$(echo hi)" | bash`, backlog 40dc52c0), that
-            // output IS the program: it replaces the literal reading (which
-            // read `cat` as no text and `$(echo hi)` as a template), and the
-            // upstream-stage Asks below, which exist because that output was
-            // unknown, do not apply. Only with nothing on the line rebinding
-            // the modelled names (`resolution_fixed`), and never for a
-            // here-document or a brace-group feeder.
-            let determined = (i > 0 && !heredoc_open && feeder.is_none() && resolution_fixed())
-                .then(|| determined_output::pipeline_output(&statement[..i].join(" | ")))
-                .flatten()
-                .filter(|o| o.beyond_plain_echo);
-            let mut program_texts = match &determined {
-                Some(out) => with_nul_readings(vec![out.text.clone()]),
-                None => stdin_program_texts(cmd, stage, &statement, i, heredoc_open, feeder),
-            };
-            // Backlog 7d85ed1e: an unquoted static echo has no quoted literal;
-            // its known output (`plain_echo_output`) is the program, as quoted.
-            if determined.is_none() && i > 0 && !heredoc_open && feeder.is_none() {
-                let text = plain_echo_output(&statement[i - 1]).filter(|t| !t.trim().is_empty());
-                if let Some(t) = text.filter(|t| !program_texts.contains(t) && resolution_fixed()) {
-                    program_texts.push(t);
+                let shape =
+                    stdin_program_shape(stage, i.checked_sub(1).map(|j| statement[j].as_str()));
+                // A shell removes its program's line continuations before it
+                // splits words: judge that reading too (backlog 040b959b).
+                if source_reader || is_shell(&normalized_command(tokens[idx])) {
+                    let originals = program_texts.len();
+                    let (readings, undetermined) =
+                        super::readings::shell_program_readings(&program_texts);
+                    program_texts = readings;
+                    if let Some(deny) = undetermined.and_then(|ask| acc.record(ask)) {
+                        return deny;
+                    }
+                    // A body's joined (line-continuation) program earns Asks no
+                    // per-line reading sees, and `interpreter_code_verdict` keeps
+                    // no layer-0 Ask: `bash <<'EOF'` / `git a\` / `dd -A` / `EOF`
+                    // answered Allow (measured on the deployed 0.2.702). Keep that
+                    // Ask; a Deny is the interpreter pass's to return below.
+                    // The same for a COMPUTED program (`determined`, backlog
+                    // 40dc52c0): it reached no reader as written, so an Ask its
+                    // full judgement earns — a pipe to a shell inside it (`echo
+                    // 'echo rm -rf /etc | bash' | cat | bash`), a substitution it
+                    // cannot read — stands instead of being dropped at layer 0.
+                    if determined.is_some() {
+                        for text in &program_texts {
+                            let verdict = super::detect_bash(text, depth + 1, ctx);
+                            if verdict.is_blocking() {
+                                if let Some(deny) = acc.record(verdict) {
+                                    return deny;
+                                }
+                            }
+                        }
+                    }
+                    // Backlog 8cadc78f: a single plain `echo` upstream stage is
+                    // excluded from `determined` (its quoted literals are read
+                    // instead), so an UNQUOTED one — `echo rm -rf /etc | bash` —
+                    // offered no program text at all: only the empty-program Ask,
+                    // and one layer down (`echo 'echo rm -rf /etc | bash' | bash`)
+                    // `interpreter_program_verdict` drops a layer-0 Ask, so the
+                    // line was Allow. Its output is determined by the command text
+                    // (`plain_echo_output`: every word static, no escape), so
+                    // judge that output as the shell program it is, keeping a
+                    // Deny or Ask. An ADDED reading: the literal reading and its
+                    // empty-program Ask below are unchanged, and it is taken only
+                    // when nothing on the line rebinds the modelled names
+                    // (`resolution_fixed`, as for `determined`).
+                    if determined.is_none() && i > 0 && !heredoc_open && feeder.is_none() {
+                        if let Some(text) = plain_echo_output(&statement[i - 1])
+                            .filter(|t| !t.trim().is_empty())
+                            .filter(|_| resolution_fixed())
+                        {
+                            let verdict = super::detect_bash(&text, depth + 1, ctx);
+                            if verdict.is_blocking() {
+                                if let Some(deny) = acc.record(verdict) {
+                                    return deny;
+                                }
+                            }
+                        }
+                    }
+                    if heredoc_open {
+                        for joined in program_texts.iter().skip(originals) {
+                            let verdict = super::detect_bash(joined, depth + 1, ctx);
+                            if matches!(verdict, Decision::Ask(_)) {
+                                if let Some(deny) = acc.record(verdict) {
+                                    return deny;
+                                }
+                            }
+                        }
+                    }
                 }
-            }
-            let shape = stdin_program_shape(stage, i.checked_sub(1).map(|j| statement[j].as_str()));
-            // A shell removes its program's line continuations before it
-            // splits words: judge that reading too (backlog 040b959b).
-            if source_reader || is_shell(&normalized_command(tokens[idx])) {
-                let originals = program_texts.len();
-                let (readings, undetermined) =
-                    super::readings::shell_program_readings(&program_texts);
-                program_texts = readings;
-                if let Some(deny) = undetermined.and_then(|ask| acc.record(ask)) {
+                let python = python_stdin_reading(cmd, tokens[idx], &program_texts, depth, ctx);
+                // A Python reader decodes its literals (backlog 47b20647), and an
+                // UNQUOTED here-document reaches it with the shell's backslash
+                // processing applied: judge that reading of the body too.
+                let python_reader = is_python_head(tokens[idx]);
+                if python_reader && heredoc_open && !here_document_delimiter_is_quoted(cmd) {
+                    if let Some(read) = program_texts
+                        .first()
+                        .and_then(|b| super::readings::unquoted_here_document_reading(b))
+                    {
+                        program_texts.push(read);
+                    }
+                }
+                if let Some(deny) = acc.record(interpreter_code_verdict(
+                    &shape,
+                    &program_texts,
+                    depth,
+                    ctx,
+                    !here_document_delimiter_is_quoted(cmd),
+                    if python_reader {
+                        PythonReader::Stdin
+                    } else {
+                        PythonReader::NotPython
+                    },
+                    python.as_ref().is_some_and(|(_, data)| *data),
+                )) {
                     return deny;
                 }
-                // A body's joined (line-continuation) program earns Asks no
-                // per-line reading sees, and `interpreter_code_verdict` keeps
-                // no layer-0 Ask: `bash <<'EOF'` / `git a\` / `dd -A` / `EOF`
-                // answered Allow (measured on the deployed 0.2.702). Keep that
-                // Ask; a Deny is the interpreter pass's to return below.
-                // The same for a COMPUTED program (`determined`, backlog
-                // 40dc52c0): it reached no reader as written, so an Ask its
-                // full judgement earns — a pipe to a shell inside it (`echo
-                // 'echo rm -rf /etc | bash' | cat | bash`), a substitution it
-                // cannot read — stands instead of being dropped at layer 0.
-                if determined.is_some() {
-                    for text in &program_texts {
-                        let verdict = super::detect_bash(text, depth + 1, ctx);
-                        if verdict.is_blocking() {
-                            if let Some(deny) = acc.record(verdict) {
-                                return deny;
-                            }
-                        }
-                    }
+                // The Python judge's reading of the same body adds its SYSTEM-HARM
+                // Deny only (user ruling 2026-11-07: system harm is Deny through
+                // any wrapper); every other verdict stays the scan's above (see
+                // `python_stdin_reading`).
+                if let Some((verdict, _)) = python.filter(|(v, _)| v.is_system_harm()) {
+                    return verdict;
                 }
-                // Backlog 8cadc78f: a single plain `echo` upstream stage is
-                // excluded from `determined` (its quoted literals are read
-                // instead), so an UNQUOTED one — `echo rm -rf /etc | bash` —
-                // offered no program text at all: only the empty-program Ask,
-                // and one layer down (`echo 'echo rm -rf /etc | bash' | bash`)
-                // `interpreter_program_verdict` drops a layer-0 Ask, so the
-                // line was Allow. Its output is determined by the command text
-                // (`plain_echo_output`: every word static, no escape), so
-                // judge that output as the shell program it is, keeping a
-                // Deny or Ask. An ADDED reading: the literal reading and its
-                // empty-program Ask below are unchanged, and it is taken only
-                // when nothing on the line rebinds the modelled names
-                // (`resolution_fixed`, as for `determined`).
-                if determined.is_none() && i > 0 && !heredoc_open && feeder.is_none() {
-                    if let Some(text) = plain_echo_output(&statement[i - 1])
-                        .filter(|t| !t.trim().is_empty())
-                        .filter(|_| resolution_fixed())
+                // The quoted literals above are NOT everything the upstream stage
+                // emits: an UNQUOTED expansion beside them (`echo "a" $(ls) | sh`)
+                // is dropped by `quoted_string_literals`, so the program judged was
+                // `a` alone and the line was allowed — while `echo "a $(ls)" | sh`,
+                // whose substitution sits inside the literal, asked. The output of
+                // that expansion is part of the program and is not on the command
+                // line. Recorded after the literal verdict so a Deny found there
+                // still wins. Not when the upstream output was computed
+                // (`determined` above): then nothing of the program is unknown.
+                if i > 0 && determined.is_none() {
+                    if let Some(word) =
+                        unquoted_expansion(&backticks_as_dollar_paren(&statement[i - 1]))
                     {
-                        let verdict = super::detect_bash(&text, depth + 1, ctx);
-                        if verdict.is_blocking() {
-                            if let Some(deny) = acc.record(verdict) {
-                                return deny;
-                            }
-                        }
-                    }
-                }
-                if heredoc_open {
-                    for joined in program_texts.iter().skip(originals) {
-                        let verdict = super::detect_bash(joined, depth + 1, ctx);
-                        if matches!(verdict, Decision::Ask(_)) {
-                            if let Some(deny) = acc.record(verdict) {
-                                return deny;
-                            }
-                        }
-                    }
-                }
-            }
-            let python = python_stdin_reading(cmd, tokens[idx], &program_texts, depth, ctx);
-            // A Python reader decodes its literals (backlog 47b20647), and an
-            // UNQUOTED here-document reaches it with the shell's backslash
-            // processing applied: judge that reading of the body too.
-            let python_reader = is_python_head(tokens[idx]);
-            if python_reader && heredoc_open && !here_document_delimiter_is_quoted(cmd) {
-                if let Some(read) = program_texts
-                    .first()
-                    .and_then(|b| super::readings::unquoted_here_document_reading(b))
-                {
-                    program_texts.push(read);
-                }
-            }
-            if let Some(deny) = acc.record(interpreter_code_verdict(
-                &shape,
-                &program_texts,
-                depth,
-                ctx,
-                !here_document_delimiter_is_quoted(cmd),
-                if python_reader {
-                    PythonReader::Stdin
-                } else {
-                    PythonReader::NotPython
-                },
-                python.as_ref().is_some_and(|(_, data)| *data),
-            )) {
-                return deny;
-            }
-            // The Python judge's reading of the same body adds its SYSTEM-HARM
-            // Deny only (user ruling 2026-11-07: system harm is Deny through
-            // any wrapper); every other verdict stays the scan's above (see
-            // `python_stdin_reading`).
-            if let Some((verdict, _)) = python.filter(|(v, _)| v.is_system_harm()) {
-                return verdict;
-            }
-            // The quoted literals above are NOT everything the upstream stage
-            // emits: an UNQUOTED expansion beside them (`echo "a" $(ls) | sh`)
-            // is dropped by `quoted_string_literals`, so the program judged was
-            // `a` alone and the line was allowed — while `echo "a $(ls)" | sh`,
-            // whose substitution sits inside the literal, asked. The output of
-            // that expansion is part of the program and is not on the command
-            // line. Recorded after the literal verdict so a Deny found there
-            // still wins. Not when the upstream output was computed
-            // (`determined` above): then nothing of the program is unknown.
-            if i > 0 && determined.is_none() {
-                if let Some(word) =
-                    unquoted_expansion(&backticks_as_dollar_paren(&statement[i - 1]))
-                {
-                    if let Some(deny) = acc.record(Decision::ask(format!(
+                        if let Some(deny) = acc.record(Decision::ask(format!(
                         "{shape}, and the stage piping into it emits the output of an unquoted \
 shell expansion (`{word}`) — that output is the program, it is not on the command line, so \
 blastguard cannot tell whether anything here is irreversible"
                     ))) {
-                        return deny;
+                            return deny;
+                        }
                     }
-                }
-                if let PrintfStage::Undetermined(why) = evaluate_printf_stage(&statement[i - 1]) {
-                    if let Some(deny) = acc.record(Decision::ask(format!(
-                        "{shape}, and the printf stage piping into it (`{}`) cannot be \
+                    if let PrintfStage::Undetermined(why) = evaluate_printf_stage(&statement[i - 1])
+                    {
+                        if let Some(deny) = acc.record(Decision::ask(format!(
+                            "{shape}, and the printf stage piping into it (`{}`) cannot be \
 evaluated statically ({why}) — its output is the program, so blastguard cannot read it",
-                        statement[i - 1].trim()
-                    ))) {
-                        return deny;
+                            statement[i - 1].trim()
+                        ))) {
+                            return deny;
+                        }
                     }
-                }
-                // The quoted literals are the WHOLE program only when the
-                // upstream stage emits nothing but its own arguments (`echo`,
-                // `printf`). Any other upstream — `grep -E "a" f`, `jq -r . f`,
-                // `tr a b < f` — emits text from a file or from stdin, and its
-                // quoted words are a pattern or a filter, not the program:
-                // `grep -E "a" f | sh` judged `a` as the program and was
-                // allowed, while `cat f | sh` (no literal at all) asked.
-                // Recorded after the literal verdict so a Deny found in a
-                // literal still wins.
-                if feeder.is_none() && !stage_emits_only_its_arguments(&statement[i - 1]) {
-                    if let Some(deny) = acc.record(Decision::ask(format!(
+                    // The quoted literals are the WHOLE program only when the
+                    // upstream stage emits nothing but its own arguments (`echo`,
+                    // `printf`). Any other upstream — `grep -E "a" f`, `jq -r . f`,
+                    // `tr a b < f` — emits text from a file or from stdin, and its
+                    // quoted words are a pattern or a filter, not the program:
+                    // `grep -E "a" f | sh` judged `a` as the program and was
+                    // allowed, while `cat f | sh` (no literal at all) asked.
+                    // Recorded after the literal verdict so a Deny found in a
+                    // literal still wins.
+                    if feeder.is_none() && !stage_emits_only_its_arguments(&statement[i - 1]) {
+                        if let Some(deny) = acc.record(Decision::ask(format!(
                         "{shape}, and the stage piping into it (`{}`) is not a literal emitter \
 (`echo` / `printf`) — what it emits can include text from a file or from stdin, which is not on \
 the command line, so blastguard cannot read the program",
                         statement[i - 1].trim()
                     ))) {
+                            return deny;
+                        }
+                    }
+                    // Not while `echo` / `printf` may be a shell function on the
+                    // chain (backlogs 1e9da081 / f06ecb05); see `function_shadow`.
+                    let upstream = (statement[i - 1].as_str(), feeder.is_some());
+                    let shadow = function_shadow::shadowed_emitter_ask(shape.text(), upstream, ctx);
+                    if let Some(deny) = shadow.and_then(|ask| acc.record(ask)) {
                         return deny;
                     }
-                }
-                // Not while `echo` / `printf` may be a shell function on the
-                // chain (backlogs 1e9da081 / f06ecb05); see `function_shadow`.
-                let upstream = (statement[i - 1].as_str(), feeder.is_some());
-                let shadow = function_shadow::shadowed_emitter_ask(shape.text(), upstream, ctx);
-                if let Some(deny) = shadow.and_then(|ask| acc.record(ask)) {
-                    return deny;
-                }
-                // An exec wrapper in front of the upstream emitter (`env echo`):
-                // an Ask unless the line resolves it as written (`upstream_stage`).
-                if let Some(deny) = acc.record(upstream_stage::unresolved_wrapper_ask(
-                    shape.text(),
-                    &statement[i - 1],
-                    cmd,
-                    feeder.is_none() && depth == 0,
-                )) {
-                    return deny;
+                    // An exec wrapper in front of the upstream emitter (`env echo`):
+                    // an Ask unless the line resolves it as written (`upstream_stage`).
+                    if let Some(deny) = acc.record(upstream_stage::unresolved_wrapper_ask(
+                        shape.text(),
+                        &statement[i - 1],
+                        cmd,
+                        feeder.is_none() && depth == 0,
+                    )) {
+                        return deny;
+                    }
                 }
             }
         }
@@ -842,6 +866,11 @@ struct ProcsubPrograms {
     /// Why a substitution may be the program and blastguard cannot tell which
     /// one or cannot read it: each is an Ask.
     undetermined: Vec<String>,
+    /// A reader started through a package runner (which the AST engine does not
+    /// see through) whose stdin is an fd blastguard cannot read: the engine
+    /// Denies the bare spelling (`sh <&3`), so the runner spelling is a Deny
+    /// too (user ruling 2026-12-02, stdin / fd programs).
+    denied: Vec<String>,
 }
 
 /// The process substitutions of `stage` that its reader — a shell, a code
@@ -920,181 +949,194 @@ fn procsub_programs(
         return out;
     }
     let refs: Vec<&str> = words.iter().map(String::as_str).collect();
-    let Some(r) = wrapped_command_heads(&refs).into_iter().find(|&idx| {
-        let head = normalized_command(refs[idx]);
-        is_shell(&head) || is_code_interpreter(&head) || head == "source" || head == "."
-    }) else {
-        return out;
-    };
-    let head = normalized_command(refs[r]);
-    let reader = if head == "source" || head == "." {
-        "sh"
-    } else {
-        refs[r]
-    };
-    // Split the arguments into argv words and input redirections.
-    let mut argv: Vec<usize> = Vec::new();
-    let mut fd_procsub: Vec<(u32, usize)> = Vec::new();
-    let mut dup_into_stdin: Vec<u32> = Vec::new();
-    let mut unreadable_stdin: Vec<String> = Vec::new();
-    // Other fds this stage opens: readable FILE (false: here-document / here-string).
-    let mut opened_in_stage: Vec<(u32, bool)> = Vec::new();
-    let mut stdin_redirected = false;
-    let mut j = r + 1;
-    while j < refs.len() {
-        let w = refs[j];
-        let Some((fd, op, glued)) = parse_redirect(w) else {
-            argv.push(j);
-            j += 1;
-            continue;
-        };
-        let target_idx = if glued.is_empty() {
-            j += 1;
-            Some(j).filter(|&t| t < refs.len())
+    // Every candidate reader is judged, not the first (uv run --with sh python <&3).
+    let readers: Vec<usize> = super::runner_wrapper::command_heads(&refs)
+        .into_iter()
+        .filter(|&idx| {
+            let head = normalized_command(refs[idx]);
+            is_shell(&head) || is_code_interpreter(&head) || head == "source" || head == "."
+        })
+        .collect();
+    for r in readers {
+        let head = normalized_command(refs[r]);
+        let reader = if head == "source" || head == "." {
+            "sh"
         } else {
-            None
+            refs[r]
         };
-        let target = target_idx.map_or(glued, |t| refs[t]);
-        let effective_fd = fd.unwrap_or(if op.starts_with('<') { 0 } else { 1 });
-        if effective_fd == 0 && (op.starts_with('<') || op == ">&") {
-            stdin_redirected = true;
+        // Split the arguments into argv words and input redirections.
+        let mut argv: Vec<usize> = Vec::new();
+        let mut fd_procsub: Vec<(u32, usize)> = Vec::new();
+        let mut dup_into_stdin: Vec<u32> = Vec::new();
+        let mut unreadable_stdin: Vec<String> = Vec::new();
+        // Other fds this stage opens: readable FILE (false: here-document / here-string).
+        let mut opened_in_stage: Vec<(u32, bool)> = Vec::new();
+        let mut stdin_redirected = false;
+        let mut j = r + 1;
+        while j < refs.len() {
+            let w = refs[j];
+            let Some((fd, op, glued)) = parse_redirect(w) else {
+                argv.push(j);
+                j += 1;
+                continue;
+            };
+            let target_idx = if glued.is_empty() {
+                j += 1;
+                Some(j).filter(|&t| t < refs.len())
+            } else {
+                None
+            };
+            let target = target_idx.map_or(glued, |t| refs[t]);
+            let effective_fd = fd.unwrap_or(if op.starts_with('<') { 0 } else { 1 });
+            if effective_fd == 0 && (op.starts_with('<') || op == ">&") {
+                stdin_redirected = true;
+            }
+            match op {
+                "<" | "<>" => {
+                    if let Some(t) = target_idx.filter(|&t| procsub_body(refs[t]).is_some()) {
+                        fd_procsub.push((effective_fd, t));
+                    } else {
+                        opened_in_stage.push((effective_fd, true));
+                    }
+                }
+                "<&" | ">&" if effective_fd == 0 => match exec_fds::stdin_dup_target(target) {
+                    // `<&N` and the move `<&N-` read fd N (backlog 967fd65c).
+                    exec_fds::StdinDup::Fd(n) => dup_into_stdin.push(n),
+                    exec_fds::StdinDup::Unreadable(why) => unreadable_stdin.push(why),
+                    exec_fds::StdinDup::Nothing => {}
+                },
+                "<<" | "<<-" | "<<<" => opened_in_stage.push((effective_fd, false)),
+                _ => opened_in_stage.push((effective_fd, true)),
+            }
+            j += 1;
         }
-        match op {
-            "<" | "<>" => {
-                if let Some(t) = target_idx.filter(|&t| procsub_body(refs[t]).is_some()) {
-                    fd_procsub.push((effective_fd, t));
+        let stdin_procsubs: Vec<usize> = fd_procsub
+            .iter()
+            .filter(|(fd, _)| *fd == 0 || dup_into_stdin.contains(fd))
+            .map(|&(_, idx)| idx)
+            .collect();
+        // Stdin from an fd the stage does not open itself: an earlier `exec`, or an inherited fd.
+        let mut exec_stdin_bodies: Vec<String> = Vec::new();
+        let from_exec = |n: u32, what: &str, bodies: &mut Vec<String>, why: &mut Vec<String>| {
+            exec_fds::exec_fd_reads(exec_fds, resolved_here_text, n, what, bodies, why);
+        };
+        for &n in &dup_into_stdin {
+            if n == 0 || fd_procsub.iter().any(|(f, _)| *f == n) {
+                continue;
+            }
+            if let Some(&(_, readable_file)) = opened_in_stage.iter().find(|(f, _)| *f == n) {
+                if !readable_file {
+                    unreadable_stdin.push(format!(
+                        "its stdin is duplicated from fd {n}, opened on a here-document or \
+here-string blastguard does not read as this reader's program"
+                    ));
+                }
+                continue;
+            }
+            let what = format!("its stdin is duplicated from fd {n}");
+            from_exec(n, &what, &mut exec_stdin_bodies, &mut unreadable_stdin);
+        }
+        if !stdin_redirected {
+            let (bodies, why) = (&mut exec_stdin_bodies, &mut unreadable_stdin);
+            from_exec(0, "its stdin is fd 0", bodies, why);
+        }
+        let operand_procsubs: Vec<usize> = argv
+            .iter()
+            .copied()
+            .filter(|&idx| procsub_body(refs[idx]).is_some())
+            .collect();
+        let operands: Vec<&str> = argv.iter().map(|&idx| refs[idx]).collect();
+        let mut source = if head == "source" || head == "." {
+            source_program_source(&operands)
+        } else if is_shell(&head) {
+            shell_program_source(&operands)
+        } else if is_python_head(&head) {
+            python_program_source(&operands)
+        } else {
+            interpreter_program_source(&operands)
+        };
+        let fd_texts: Vec<(u32, &str)> = (fd_procsub.iter())
+            .filter_map(|&(f, t)| procsub_body(refs[t]).map(|b| (f, b)))
+            .collect();
+        let fd_reads = exec_fds::program_operand_fds(
+            &source,
+            &operands,
+            (&fd_texts, &opened_in_stage),
+            (exec_fds, resolved_here_text),
+            (stage.trim(), reader),
+        );
+        if fd_reads.stdin {
+            source = ProgramSource::Stdin;
+        }
+        let programs: Vec<usize> = match &source {
+            ProgramSource::File(k) => {
+                let k = *k;
+                let idx = argv[k];
+                if procsub_body(refs[idx]).is_some() {
+                    vec![idx]
                 } else {
-                    opened_in_stage.push((effective_fd, true));
+                    Vec::new()
                 }
             }
-            "<&" | ">&" if effective_fd == 0 => match exec_fds::stdin_dup_target(target) {
-                // `<&N` and the move `<&N-` read fd N (backlog 967fd65c).
-                exec_fds::StdinDup::Fd(n) => dup_into_stdin.push(n),
-                exec_fds::StdinDup::Unreadable(why) => unreadable_stdin.push(why),
-                exec_fds::StdinDup::Nothing => {}
-            },
-            "<<" | "<<-" | "<<<" => opened_in_stage.push((effective_fd, false)),
-            _ => opened_in_stage.push((effective_fd, true)),
-        }
-        j += 1;
-    }
-    let stdin_procsubs: Vec<usize> = fd_procsub
-        .iter()
-        .filter(|(fd, _)| *fd == 0 || dup_into_stdin.contains(fd))
-        .map(|&(_, idx)| idx)
-        .collect();
-    // Stdin from an fd the stage does not open itself: an earlier `exec`, or an inherited fd.
-    let mut exec_stdin_bodies: Vec<String> = Vec::new();
-    let from_exec = |n: u32, what: &str, bodies: &mut Vec<String>, why: &mut Vec<String>| {
-        exec_fds::exec_fd_reads(exec_fds, resolved_here_text, n, what, bodies, why);
-    };
-    for &n in &dup_into_stdin {
-        if n == 0 || fd_procsub.iter().any(|(f, _)| *f == n) {
-            continue;
-        }
-        if let Some(&(_, readable_file)) = opened_in_stage.iter().find(|(f, _)| *f == n) {
-            if !readable_file {
-                unreadable_stdin.push(format!(
-                    "its stdin is duplicated from fd {n}, opened on a here-document or \
-here-string blastguard does not read as this reader's program"
-                ));
-            }
-            continue;
-        }
-        let what = format!("its stdin is duplicated from fd {n}");
-        from_exec(n, &what, &mut exec_stdin_bodies, &mut unreadable_stdin);
-    }
-    if !stdin_redirected {
-        let (bodies, why) = (&mut exec_stdin_bodies, &mut unreadable_stdin);
-        from_exec(0, "its stdin is fd 0", bodies, why);
-    }
-    let operand_procsubs: Vec<usize> = argv
-        .iter()
-        .copied()
-        .filter(|&idx| procsub_body(refs[idx]).is_some())
-        .collect();
-    let operands: Vec<&str> = argv.iter().map(|&idx| refs[idx]).collect();
-    let mut source = if head == "source" || head == "." {
-        source_program_source(&operands)
-    } else if is_shell(&head) {
-        shell_program_source(&operands)
-    } else if is_python_head(&head) {
-        python_program_source(&operands)
-    } else {
-        interpreter_program_source(&operands)
-    };
-    let fd_texts: Vec<(u32, &str)> = (fd_procsub.iter())
-        .filter_map(|&(f, t)| procsub_body(refs[t]).map(|b| (f, b)))
-        .collect();
-    let fd_reads = exec_fds::program_operand_fds(
-        &source,
-        &operands,
-        (&fd_texts, &opened_in_stage),
-        (exec_fds, resolved_here_text),
-        (stage.trim(), reader),
-    );
-    if fd_reads.stdin {
-        source = ProgramSource::Stdin;
-    }
-    let programs: Vec<usize> = match &source {
-        ProgramSource::File(k) => {
-            let k = *k;
-            let idx = argv[k];
-            if procsub_body(refs[idx]).is_some() {
-                vec![idx]
-            } else {
-                Vec::new()
-            }
-        }
-        ProgramSource::Stdin => stdin_procsubs,
-        ProgramSource::Inline => Vec::new(),
-        ProgramSource::Undetermined(why) => {
-            let mut all = operand_procsubs;
-            all.extend(stdin_procsubs);
-            if !all.is_empty() || !exec_stdin_bodies.is_empty() {
-                out.undetermined.push(format!(
+            ProgramSource::Stdin => stdin_procsubs,
+            ProgramSource::Inline => Vec::new(),
+            ProgramSource::Undetermined(why) => {
+                let mut all = operand_procsubs;
+                all.extend(stdin_procsubs);
+                if !all.is_empty() || !exec_stdin_bodies.is_empty() {
+                    out.undetermined.push(format!(
                     "`{}` reads a process substitution, and {why} — blastguard cannot prove which \
 operand or input is the program `{reader}` runs, so it cannot tell whether the substitution's \
 output is that program",
                     stage.trim()
                 ));
+                }
+                all
             }
-            all
-        }
-    };
-    let mut inners: Vec<&str> = programs
-        .iter()
-        .filter_map(|&idx| procsub_body(refs[idx]))
-        .collect();
-    inners.extend(fd_reads.bodies.iter().map(String::as_str));
-    out.undetermined.extend(fd_reads.undetermined);
-    // Stdin from an `exec`-opened fd, or from an fd nothing opens: only when
-    // the reader may take its program from stdin.
-    if matches!(
-        source,
-        ProgramSource::Stdin | ProgramSource::Undetermined(_)
-    ) {
-        inners.extend(exec_stdin_bodies.iter().map(String::as_str));
-        for why in unreadable_stdin {
-            out.undetermined.push(format!(
-                "`{}` may take its program from stdin, and {why} — blastguard cannot read the \
+        };
+        let mut inners: Vec<&str> = programs
+            .iter()
+            .filter_map(|&idx| procsub_body(refs[idx]))
+            .collect();
+        inners.extend(fd_reads.bodies.iter().map(String::as_str));
+        out.undetermined.extend(fd_reads.undetermined);
+        // Stdin from an `exec`-opened fd, or from an fd nothing opens: only when
+        // the reader may take its program from stdin.
+        if matches!(
+            source,
+            ProgramSource::Stdin | ProgramSource::Undetermined(_)
+        ) {
+            inners.extend(exec_stdin_bodies.iter().map(String::as_str));
+            // Reached only through a runner (`uv run sh <&3`): the bare reader is
+            // the engine's Deny, so this spelling must not be softer.
+            let via_runner = !wrapped_command_heads(&refs).contains(&r);
+            for why in unreadable_stdin {
+                let sink = if via_runner {
+                    &mut out.denied
+                } else {
+                    &mut out.undetermined
+                };
+                sink.push(format!(
+                    "`{}` may take its program from stdin, and {why} — blastguard cannot read the \
 program `{reader}` runs",
-                stage.trim()
-            ));
+                    stage.trim()
+                ));
+            }
         }
-    }
-    // A shell's `--rcfile` / `--init-file` value is a program too.
-    if is_shell(&head) {
-        inners.extend(
-            shell_startup_file_values(&operands)
-                .into_iter()
-                .filter_map(procsub_body),
-        );
-    }
-    for inner in inners {
-        let (pipelines, undetermined) = procsub_inner_pipelines(inner, reader, resolution_fixed);
-        out.pipelines.extend(pipelines);
-        out.undetermined.extend(undetermined);
+        // A shell's `--rcfile` / `--init-file` value is a program too.
+        if is_shell(&head) {
+            inners.extend(
+                shell_startup_file_values(&operands)
+                    .into_iter()
+                    .filter_map(procsub_body),
+            );
+        }
+        for inner in inners {
+            let (pipelines, undetermined) =
+                procsub_inner_pipelines(inner, reader, resolution_fixed);
+            out.pipelines.extend(pipelines);
+            out.undetermined.extend(undetermined);
+        }
     }
     out
 }
@@ -1218,8 +1260,9 @@ program, so blastguard cannot read it"
 
 /// True when `head` is `python`, `python3` or `python3.N`.
 fn is_python_head(head: &str) -> bool {
-    normalized_command(head)
-        .strip_prefix("python")
+    let name = normalized_command(head);
+    name.strip_prefix("python")
+        .or_else(|| name.strip_prefix("pypy"))
         .is_some_and(|v| {
             v.is_empty()
                 || v == "3"
@@ -1262,183 +1305,6 @@ fn python_stdin_reading(
     let body = parts.body.strip_suffix('\n').unwrap_or(&parts.body);
     let exact = matches!(program_texts, [only] if only == body);
     Some((reading.verdict, exact && reading.strings_are_data))
-}
-
-/// The program text an interpreter stage receives on stdin: the
-/// here-document body and/or the literals the upstream `echo`/`printf` stage
-/// of THIS statement emits (a `printf` stage's evaluated outputs too), each
-/// with its NUL readings ([`with_nul_readings`]). Shared by the stdin-program audit of
-/// [`analyze_interpreter_stdin_exec`] and its `osascript` application-delete
-/// check.
-fn stdin_program_texts(
-    cmd: &str,
-    stage: &str,
-    statement: &[String],
-    i: usize,
-    heredoc_open: bool,
-    feeder: Option<&[String]>,
-) -> Vec<String> {
-    let mut program_texts: Vec<String> = Vec::new();
-    if heredoc_open {
-        // The here-document body. When THIS stage opens a quoted
-        // here-document on the first line and its closing line is
-        // found ([`first_line_quoted_here_document_body`]), the body is
-        // exactly the lines in between: the lines after the closing
-        // delimiter are ordinary shell, judged by every other rule, and
-        // a quoted `>` there (`echo '>'`) is not this program's text
-        // (backlog aafeaa05). On any doubt it stays everything after
-        // the first newline, the restrictive over-approximation.
-        if let Some(body) = first_line_quoted_here_document_body(cmd, stage) {
-            program_texts.push(body.to_string());
-        } else if let Some((_, body)) = cmd.split_once('\n') {
-            program_texts.push(body.to_string());
-        }
-    }
-    if let Some(texts) = feeder.filter(|_| i > 0) {
-        // Piped in from a brace group whose members all have static output:
-        // the upstream stage is its closing `}`, so the program is what the
-        // group emits (`group_feeder_texts`), not that stage's own words.
-        for text in texts {
-            if !program_texts.contains(text) {
-                program_texts.push(text.clone());
-            }
-        }
-    } else if i > 0 {
-        // Piped in: the program is whatever the upstream stage of THIS
-        // statement emits, which is readable when it emits a literal.
-        // A backtick there is a command SUBSTITUTION, not a quote: the
-        // stage emits the body's OUTPUT, not its text. Read as a quote,
-        // `echo \`ls\` | sh` offered `ls` as the program and was
-        // allowed, while `echo $(ls) | sh` asked. Spelled as its
-        // `$( )` twin, it gets the twin's verdict.
-        program_texts.extend(quoted_string_literals(&backticks_as_dollar_paren(
-            &statement[i - 1],
-        )));
-        // A `printf` stage emits its EVALUATED output (escapes, `%s` …), not
-        // the quoted text: judge that too (backlog 00569f7d), once per
-        // printf dialect whose output differs (zsh, bash, BSD and GNU
-        // disagree on `\x`, `\c`, unknown escapes …). The verbatim literals
-        // above stay judged; an unevaluable printf is the Ask that
-        // `analyze_interpreter_stdin_exec` records from the same
-        // `evaluate_printf_stage` call's `PrintfStage::Undetermined`.
-        if let PrintfStage::Outputs(texts) = evaluate_printf_stage(&statement[i - 1]) {
-            for text in texts {
-                if !text.trim().is_empty() && !program_texts.contains(&text) {
-                    program_texts.push(text);
-                }
-            }
-        }
-    }
-    with_nul_readings(program_texts)
-}
-
-/// `texts` plus, for each text holding a NUL byte, the two ways a reader
-/// handles it: bash and sh DROP NUL bytes from a program read on stdin
-/// (observed 2026-11-14: `printf 'ec\0ho x\n' | /bin/bash` prints `x`), and
-/// zsh ends the word there (`… | zsh` reports `command not found: ec`), read
-/// here as a line break so the text before the NUL is judged on its own
-/// (backlog 00569f7d). The texts as given stay judged.
-fn with_nul_readings(mut texts: Vec<String>) -> Vec<String> {
-    let extra: Vec<String> = texts
-        .iter()
-        .filter(|t| t.contains('\0'))
-        .flat_map(|t| [t.replace('\0', ""), t.replace('\0', "\n")])
-        .collect();
-    for t in extra {
-        if !t.trim().is_empty() && !texts.contains(&t) {
-            texts.push(t);
-        }
-    }
-    texts
-}
-
-/// The first shell expansion in `stage` that sits OUTSIDE every quote — a
-/// `$(`, `${`, `$NAME` / special parameter, or a backtick — as a short sample
-/// of the text from that point. `None` when every expansion is inside quotes
-/// (those reach the program through [`quoted_string_literals`]) or there is
-/// none. An unquoted backslash-escaped `$` or backtick COUNTS: the escape only
-/// stops THIS stage from expanding it, so the stage emits a literal `$(ls)` /
-/// `` `ls` `` that the shell reading the pipe then runs (`echo "a" \$(ls) | sh`
-/// executes `ls`). `$'…'` / `$"…"` are quoting, not expansion. An unclosed
-/// backtick counts: what it emits cannot be read either.
-///
-/// PATHNAME and TILDE expansion count too: an unquoted `*`, `?` or `[` turns
-/// into whatever file names exist when the line runs, and a word-initial `~`
-/// into a home directory, so `echo "a" * | sh` hands the shell a program made
-/// of file names that are not on the command line.
-fn unquoted_expansion(stage: &str) -> Option<String> {
-    let chars: Vec<char> = stage.chars().collect();
-    let (mut in_s, mut in_d) = (false, false);
-    let mut k = 0;
-    while k < chars.len() {
-        let c = chars[k];
-        if c == '\\' && !in_s {
-            // An escaped glob or tilde is likewise emitted literally and
-            // expanded by the reading shell (`echo "a" \* | sh`).
-            if !in_d && matches!(chars.get(k + 1), Some('$' | '`' | '*' | '?' | '[' | '~')) {
-                return Some(chars[k..].iter().take(40).collect());
-            }
-            k += 2;
-            continue;
-        }
-        if c == '\'' && !in_d {
-            in_s = !in_s;
-        } else if c == '"' && !in_s {
-            in_d = !in_d;
-        } else if !in_s && !in_d {
-            let expands = match c {
-                '`' | '*' | '?' | '[' => true,
-                '~' => k == 0 || chars[k - 1].is_whitespace(),
-                '$' => chars.get(k + 1).is_some_and(|n| {
-                    matches!(n, '(' | '{' | '_' | '@' | '*' | '#' | '?' | '$' | '!' | '-')
-                        || n.is_ascii_alphanumeric()
-                }),
-                _ => false,
-            };
-            if expands {
-                return Some(chars[k..].iter().take(40).collect());
-            }
-        }
-        k += 1;
-    }
-    None
-}
-
-/// `stage` with every closed, unescaped backtick substitution outside single
-/// quotes rewritten as the `$( )` substitution it is equivalent to. Used where
-/// a reader treats a backtick as a quote character ([`quoted_string_literals`])
-/// but the text is a shell stage, in which a backtick runs its body. An
-/// unclosed backtick is left as written.
-fn backticks_as_dollar_paren(stage: &str) -> String {
-    let chars: Vec<char> = stage.chars().collect();
-    let mut out = String::with_capacity(stage.len() + 8);
-    let (mut in_s, mut in_d) = (false, false);
-    let mut k = 0;
-    while k < chars.len() {
-        let c = chars[k];
-        if c == '\\' && !in_s && k + 1 < chars.len() {
-            out.push(c);
-            out.push(chars[k + 1]);
-            k += 2;
-            continue;
-        }
-        if c == '\'' && !in_d {
-            in_s = !in_s;
-        } else if c == '"' && !in_s {
-            in_d = !in_d;
-        } else if c == '`' && !in_s {
-            if let Some(end) = scan_balanced(&chars, k + 1, Stop::Backtick, 0) {
-                out.push_str("$(");
-                out.push_str(&backtick_body_as_run(&chars[k + 1..end]));
-                out.push(')');
-                k = end + 1;
-                continue;
-            }
-        }
-        out.push(c);
-        k += 1;
-    }
-    out
 }
 
 /// A here-string fed to a SHELL is shell code: `bash <<< 'rm -rf ~'` runs

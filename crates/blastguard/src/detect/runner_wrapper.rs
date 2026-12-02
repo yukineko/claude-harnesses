@@ -39,34 +39,40 @@ const RUNNERS: &[(&str, &[&[&str]])] = &[
     ("rbenv", &[&["exec"]]),
 ];
 
-/// Where the child command's words start when `tokens[head]` is a runner
-/// invoked with a sub-command that runs one; `None` for anything else.
-fn runner_command_start(tokens: &[&str], head: usize) -> Option<usize> {
+/// Every position where the child command's words may start when `tokens[head]`
+/// is a runner invoked with a sub-command that runs one; empty for anything
+/// else. Ambiguity widens: an option before the sub-command may or may not take
+/// a value (`uv --directory /tmp run python`, `pnpm -C x exec node`), so both
+/// readings are followed and every start either yields is returned. A value
+/// slot that is itself the sub-command word only adds a candidate.
+fn runner_command_starts(tokens: &[&str], head: usize) -> Vec<usize> {
     let name = normalized_command(tokens[head]);
-    let (_, forms) = RUNNERS.iter().find(|(n, _)| *n == name)?;
+    let Some((_, forms)) = RUNNERS.iter().find(|(n, _)| *n == name) else {
+        return Vec::new();
+    };
+    let mut out = Vec::new();
     for form in *forms {
-        let mut at = head + 1;
-        let mut matched = true;
-        for word in *form {
-            // Global options (`uv --quiet run`) may precede the sub-command.
-            while tokens
-                .get(at)
-                .is_some_and(|t| t.starts_with('-') && t.len() > 1)
-            {
-                at += 1;
-            }
-            if tokens.get(at) == Some(word) {
-                at += 1;
-            } else {
-                matched = false;
-                break;
-            }
-        }
-        if matched {
-            return Some(at);
-        }
+        form_starts(tokens, head + 1, form, &mut out);
     }
-    None
+    out.sort_unstable();
+    out.dedup();
+    out
+}
+
+fn form_starts(tokens: &[&str], at: usize, form: &[&str], out: &mut Vec<usize>) {
+    let Some((word, tail)) = form.split_first() else {
+        out.push(at);
+        return;
+    };
+    let Some(&t) = tokens.get(at) else { return };
+    if t.starts_with('-') && t.len() > 1 {
+        form_starts(tokens, at + 1, form, out);
+        if !t.contains('=') {
+            form_starts(tokens, at + 2, form, out);
+        }
+    } else if t == *word {
+        form_starts(tokens, at + 1, tail, out);
+    }
 }
 
 /// Indices that may be the child command among `tokens[from..]`: every word that
@@ -110,7 +116,7 @@ fn expand(tokens: &[&str], start: usize) -> Vec<usize> {
     for h in wrapped_command_heads(&tokens[start..]) {
         let h = h + start;
         out.push(h);
-        if let Some(from) = runner_command_start(tokens, h) {
+        for from in runner_command_starts(tokens, h) {
             for c in child_candidates(tokens, from) {
                 out.extend(expand(tokens, c));
             }

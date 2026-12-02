@@ -29,7 +29,6 @@ fn not_deny(cases: &[&str]) -> Vec<String> {
 /// Observed ALLOW: runner wrappers whose global options or extra arguments hide
 /// the interpreter (review F1/F2/F3).
 #[test]
-#[ignore = "RED: runner wrappers with options / other paths do not reach the stdin Deny"]
 fn runner_wrapped_stdin_programs_are_deny() {
     let bad = not_deny(&[
         "cat evil.py | uv --directory /tmp run python",
@@ -44,7 +43,6 @@ fn runner_wrapped_stdin_programs_are_deny() {
 
 /// Observed ASK: input items become the inline program (review F4/F5).
 #[test]
-#[ignore = "RED: xargs/parallel items that become an inline program are Ask, not Deny"]
 fn items_as_inline_program_are_deny() {
     let bad = not_deny(&[
         "cat progs | xargs -0 node -e",
@@ -59,7 +57,6 @@ fn items_as_inline_program_are_deny() {
 
 /// Observed ALLOW: an interpreter name missing from the table.
 #[test]
-#[ignore = "RED: pypy3 reading its program from stdin is Allow"]
 fn unlisted_interpreter_reading_stdin_is_deny() {
     let bad = not_deny(&["cat evil.py | pypy3"]);
     assert!(bad.is_empty(), "not Deny:\n{}", bad.join("\n"));

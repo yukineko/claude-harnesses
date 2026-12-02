@@ -520,22 +520,42 @@ pub(super) fn xargs_input_becomes_program(rest: &[&str]) -> bool {
         return false;
     };
     let tail = &rest[start..];
-    let Some(c_at) = tail
-        .iter()
-        .position(|t| is_short_flag(t) && t.contains('c'))
-    else {
-        return false;
-    };
-    let after = &tail[c_at + 1..];
-    // `-c` with no program operand after it (`xargs sh -c`, `xargs -L1 sh -c`):
-    // the first input item itself becomes the `-c` program.
-    if after.iter().all(|t| t.starts_with('-')) {
-        return true;
+    let repl = xargs_replace_string(&rest[..start]);
+    items_become_program(tail, &|t| repl.as_deref().is_some_and(|r| t.contains(r)))
+}
+
+/// The one judgement xargs and parallel share: does the command (`command`, its
+/// words from the command word on) run a shell / interpreter with its INLINE
+/// program flag (`sh -c`, `node -e`, `perl -e`, `python -c`, behind any exec
+/// wrapper or package runner) such that an input item becomes that program?
+/// That is so when the flag has no program operand (the appended item is the
+/// program) or when the operand is an item placeholder (`is_item`). Every
+/// candidate head is judged, not the first (`uv run --with sh python -c`).
+/// A shell's flag is any short flag bundle holding `c`; a code interpreter's
+/// flag is read from its own table (`interpreter_inline_eval_pos`), so `-e` /
+/// `-p` count for node, perl, ruby. A shape that cannot be read is not claimed
+/// (the caller keeps its Ask).
+pub(super) fn items_become_program(command: &[&str], is_item: &dyn Fn(&str) -> bool) -> bool {
+    for h in super::runner_wrapper::command_heads(command) {
+        let name = normalized_command(command[h]);
+        let args = &command[h + 1..];
+        let flag = if is_shell(&name) {
+            args.iter()
+                .position(|t| is_short_flag(t) && t.contains('c'))
+        } else if is_code_interpreter(&name) {
+            super::interpreter::interpreter_inline_eval_pos(&name, args)
+        } else {
+            None
+        };
+        let Some(at) = flag else { continue };
+        let after = &args[at + 1..];
+        // No program operand after the flag (`xargs sh -c`, `xargs -L1 sh -c`):
+        // the first input item itself becomes the program.
+        if after.iter().all(|t| t.starts_with('-')) || after.iter().any(|t| is_item(t)) {
+            return true;
+        }
     }
-    let Some(repl) = xargs_replace_string(&rest[..start]) else {
-        return false;
-    };
-    after.iter().any(|t| t.contains(repl.as_str()))
+    false
 }
 
 /// What one pipeline stage writes to its stdout, as far as the text shows.

@@ -429,12 +429,17 @@ fn stdin_here_text(stages: &[Stage], tracked: &[u32]) -> bool {
 /// without such a reader.
 fn reads_program_from_stdin(st: &Stage) -> bool {
     let refs: Vec<&str> = st.words.iter().map(String::as_str).collect();
-    let Some(r) = wrapped_command_heads(&refs).into_iter().find(|&idx| {
-        let head = normalized_command(refs[idx]);
-        is_shell(&head) || is_code_interpreter(&head) || head == "source" || head == "."
-    }) else {
-        return false;
-    };
+    // ANY candidate reader (a runner's option value may precede the real one).
+    super::super::runner_wrapper::command_heads(&refs)
+        .into_iter()
+        .filter(|&idx| {
+            let head = normalized_command(refs[idx]);
+            is_shell(&head) || is_code_interpreter(&head) || head == "source" || head == "."
+        })
+        .any(|r| reader_reads_program_from_stdin(&refs, r))
+}
+
+fn reader_reads_program_from_stdin(refs: &[&str], r: usize) -> bool {
     let head = normalized_command(refs[r]);
     let mut operands: Vec<&str> = Vec::new();
     let mut j = r + 1;
@@ -759,10 +764,16 @@ fn pipeline_readers(stages: &[&Stage]) -> Vec<String> {
 /// position (`bash x.sh /dev/fd/3`, `source /dev/fd/3`).
 fn stdin_script_spelling(st: &Stage, at: usize) -> Option<&'static str> {
     let refs: Vec<&str> = st.words.iter().map(String::as_str).collect();
-    let r = wrapped_command_heads(&refs).into_iter().find(|&idx| {
-        let head = normalized_command(refs[idx]);
-        is_shell(&head) || is_code_interpreter(&head)
-    })?;
+    super::super::runner_wrapper::command_heads(&refs)
+        .into_iter()
+        .filter(|&idx| {
+            let head = normalized_command(refs[idx]);
+            is_shell(&head) || is_code_interpreter(&head)
+        })
+        .find_map(|r| reader_stdin_script_spelling(&refs, r, at))
+}
+
+fn reader_stdin_script_spelling(refs: &[&str], r: usize, at: usize) -> Option<&'static str> {
     let head = normalized_command(refs[r]);
     // The argv words after the reader (redirections and their targets left
     // out), with their indices in `refs`.

@@ -214,3 +214,32 @@ exit 101: ing blastguard v0.2.1199 (/home/hiroyuki_nakayama/src/.harness-worktre
     Finished `test` profile [unoptimized + debuginfo] target(s) in 3m 21s
      Running tests/host_power_off_allow_red_20261202.rs (target/debug/deps/host_power_off_allow_red_20261202-6730f99303117d3c)
 error: test failed, to rerun pass `-p blastguard --test host_power_off_allow_red_20261202`"""
+
+[[task]]
+id = "7141fb2b"
+title = "blastguard: rm of the own worktree's admin-dir lock (<main>/.git/worktrees/<own>/index.lock) is Deny by the main-tree rule; only a human can clear it"
+project = "/home/hiroyuki_nakayama/src/harness"
+project_unresolved = false
+tags = [
+    "blastguard",
+    "false-positive",
+    "p1",
+]
+touched_files = []
+status = "pending"
+notes = "Observed 2026-12-02 session 7177fd2a: stalled subagent left .git/worktrees/fix-887c26fe/index.lock (0 bytes, no git process) and git commit failed. rm from the worktree was Deny verbatim: '... inside the main checkout ...; from a linked worktree the main tree is not yours to delete or write (CLAUDE.md §8)'. User chose to let Claude remove it, the re-run was Deny again with no prompt, and the user ran it with ! rm. A gate only a human can clear is a defect in the gate (memory feedback-no-human-required-gates); the admin dir of a linked worktree is git's storage for that worktree, not the main working tree that §8 protects. RED pins only not-Deny; decide Allow vs Ask, and the scope for the main .git/index.lock and other worktrees' admin dirs, in the fix. Code: crates/blastguard/src/main_tree.rs refusal()."
+created_at = 1796189239
+updated_at = 1796189239
+weight = 0.0
+rev = 0
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p blastguard --test own_worktree_admin_dir_lock_fp_red_20261202"
+rev = "f89939e5e8e26757445c8c2b6569e5e17bdb54d5"
+observed_at = 1796189239
+detail = """
+exit 101: e/hiroyuki_nakayama/src/.harness-worktrees/session-7177fd2a/crates/blastguard)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 21.59s
+     Running tests/own_worktree_admin_dir_lock_fp_red_20261202.rs (target/debug/deps/own_worktree_admin_dir_lock_fp_red_20261202-7106993dcf264165)
+error: test failed, to rerun pass `-p blastguard --test own_worktree_admin_dir_lock_fp_red_20261202`"""

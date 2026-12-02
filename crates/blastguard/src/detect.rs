@@ -88,14 +88,31 @@ mod here_string_file;
 pub(crate) mod heredoc;
 mod heredoc_data;
 mod inert;
+pub mod list_split;
 mod interpreter;
 mod option_words;
 mod payload;
 mod printf_eval;
+mod program_shape;
 mod protected_call;
 mod readings;
 mod readonly;
 mod script_file_decide;
+
+/// True for a compound line with at least one non-read-only segment (spec §8.1;
+/// see `readonly::is_compound_with_non_readonly_segment`).
+pub(crate) fn readonly_line_is_compound_with_non_readonly_segment(command: &str) -> bool {
+    readonly::is_compound_with_non_readonly_segment(command)
+}
+
+/// Three-valued split of a line into list segments (`;` / newline / `&&` / `||` / `&`;
+/// a pipeline is one segment). `Undetermined` carries a reason that contains the
+/// word 分割不能. See `list_split`.
+pub(crate) fn split_command_list(
+    command: &str,
+) -> harness_core::verdict::Determination<Vec<String>> {
+    list_split::split_list(command)
+}
 
 /// Readonly-family facts for the top-level command string (shadow composition).
 /// See `facts::readonly::extract`.
@@ -107,6 +124,7 @@ pub(crate) fn readonly_top_level_facts(
 pub(crate) mod redirect;
 mod relink;
 mod rm;
+mod runner_wrapper;
 mod scratch_tree;
 pub(crate) mod segment;
 mod shell_lex;
@@ -125,9 +143,9 @@ use verdict_acc::VerdictAcc;
 use budget::VISIT_PROBE;
 use budget::{depth_exhausted, ANALYSIS_BUDGET, MAX_ANALYSIS_NODES, MAX_SHELL_DEPTH};
 
+pub(crate) use crate::facts::condukt::AUTONOMY_SELF_GRANT;
 use crate::scope::managed_places;
 use blast_tier::{analyze_high_blast_tier, high_blast_outside_tree_rm};
-pub(crate) use crate::facts::condukt::AUTONOMY_SELF_GRANT;
 use denoise::denoised_eval_rescan;
 use file_tool_call::{detect_edit, detect_write, unreadable_operand};
 use gh_call::gh_verdict;
@@ -144,7 +162,8 @@ pub(crate) use git_call::git_argv_facts;
 use git_call::git_verdict;
 
 use find_xargs::{
-    find_decision, parallel_decision, xargs_command_start, xargs_decision, xargs_reads_arg_file,
+    find_decision, parallel_decision, xargs_command_start, xargs_decision,
+    xargs_input_becomes_program, xargs_reads_arg_file,
 };
 
 use rm::{

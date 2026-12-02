@@ -2114,3 +2114,15 @@ driver セッションでは `ask` を出さない機構を blastguard 自身に
   [blastguard-declarative-rules.md](blastguard-declarative-rules.md) の family 移行（facts の per-segment 取得点）による。
 
 関連: 判定の全面宣言ルール化は [blastguard-declarative-rules.md](blastguard-declarative-rules.md)(契約・未実装)を参照。
+
+## stdin 経由で interpreter に program を流す形は Deny（ユーザー裁定 2026-12-02）
+
+裁定（逐語）: 「正直ファイル内にあるコマンドをそのままshellにながされるとかのpipeとかは死ぬので、Denyとかにすべきかと思う」「Denyにして」。
+範囲（AskUserQuestion で「stdin 経由だけ Deny (推奨)」を選択）:
+
+- Deny: program text がコマンド行に無いまま stdin から interpreter に入る形。pipe（`cat x.sh | sh`、`| bash -s`、`| zsh`、`| env bash`、`| python3`、`| python3 -`）、`<` redirect（`sh < x.sh`）、`xargs … sh -c` が入力をコマンドとして組み立てる形。従来はいずれも Ask（`detect/payload.rs` の「takes its program from stdin」、Table B.5 Undetermined）。
+- 変更しない: コマンド行に program text が見えるリテラル stdin（`echo 'ls' | sh` 等。従来どおり本文を読んで判定）、引数でスクリプト名を渡す実行（`bash scripts/x.sh` は Ask のまま）、既に Deny の remote fetch → shell。
+- テスト: `crates/blastguard/tests/stdin_program_to_interpreter_deny_red_20261202.rs`。
+- 実装 (0.2.1199): Deny にしたのは (a) `detect/interpreter.rs` の「program text 無し」Ask のうち shape が stdin のもの（`cat x.sh | sh` / `| env bash` / `| python3 [-]`）、(b) `detect/ast/b5.rs` の B.5 `StdinSource::FromCommand` / `File(_)`（`sh < x.sh`）、(c) `detect/payload.rs` の xargs 経路のうち、置換文字列（`-I`/`-i`/`-J`/`--replace`）が `-c` 系フラグの program 引数に入る形（`xargs -I{} sh -c '{}'`、`find_xargs::xargs_input_becomes_program`）。Deny の理由文は旧 Ask 文を保持し末尾に裁定を追記する（rule_id 照合のため）。Deny は Ask ではないので ask-learning の hash 学習で Allow に上がらない。
+- 実装上の Ask 据え置き（実装者の解釈）: feeder が `echo` / `printf` の stdin（`echo "$x" | python3`、`rmdir d; echo hi | python3`）と、段のクォートが釣り合わない段（`bash -c 'echo hi | bash' < f` のように引用符内の `|` で行が誤分割された）は従来どおり Ask（リテラル stdin は従来判定、の裁定）。`xargs sh -c 'prog' …`（items が固定 program の位置引数）と `xargs sh`（items が script 名）も Ask のまま。
+- 期待値を Ask→Deny に更新したテスト: `tests/backlog_623b24aa_stdin_literal_probe.rs::piped_literal_verdicts` の行 `cat f | python3`、`tests/verifier6_ask_learning_20261128.rs::r6_shell_script_file_run_is_never_learned_allow` の `bash < FILE` 行（前提条件のみ。学習 Allow にならない検証は不変）、`src/detect/tests.rs::invariance_the_pipe_egress_arm_still_asks_when_that_literal_is_destructive` の `CMD=/bin/rm; $CMD | sh`。

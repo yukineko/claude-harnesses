@@ -975,7 +975,7 @@ pub(super) fn wrapper_flag_is_boolean(wrapper: &str, flag: &str) -> bool {
 pub(super) fn xargs_shell(rest: &[&str]) -> Option<String> {
     let start = xargs_command_start(rest)?;
     let inner = &rest[start..];
-    wrapped_command_heads(inner)
+    super::runner_wrapper::command_heads(inner)
         .into_iter()
         .map(|idx| normalized_command(inner[idx]))
         .find(|head| is_shell(head) || is_code_interpreter(head))

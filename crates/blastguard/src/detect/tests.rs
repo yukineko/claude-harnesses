@@ -3720,7 +3720,7 @@ fn invariance_the_pipe_egress_arm_still_asks_when_that_literal_is_destructive() 
     // stdin-exec arm that answers the control rather than the pipe-egress arm.
     let cmd = "CMD=/bin/rm; $CMD | sh";
     let d = bash(cmd);
-    assert_eq!(verdict_name(&d), "ask", "for {cmd:?}, got {d:?}");
+    assert_eq!(verdict_name(&d), "deny", "for {cmd:?}, got {d:?}");
     assert_eq!(reason_of(&d), control_reason, "for {cmd:?}");
 }
 

@@ -128,8 +128,8 @@
 //!   `-ni`, `-n -c BODY` (BODY judged as if run) and `x.sh -n` (a script
 //!   argument) are read as usual.
 //!
-//! A program read from a file descriptor (`bash <&'$fd'`) is Undetermined
-//! (ruling 2026-11-18 T2), through the stdin row above.
+//! A program read from a file descriptor (`bash <&'$fd'`) is a Deny (T2 made it
+//! Undetermined; superseded by the stdin ruling 2026-12-02), via the stdin row.
 //!
 //! Undetermined is an `Ask` here; the hook hardens it to Deny for a subagent
 //! and every library consumer that calls `Decision::hardened`.
@@ -277,6 +277,28 @@ pub(crate) fn raise(legacy: Decision, command: &str, judge: &Probes<'_>) -> Deci
         d @ Decision::Ask(_) if matches!(legacy, Decision::Allow) => d,
         _ => legacy,
     }
+}
+
+/// True when the pipeline stage feeding `cmd`'s stdin is an `echo` / `printf`
+/// (head word read literally). Anything not provably so is `false`, which lands
+/// on the stdin-program Deny (restrictive side).
+fn fed_by_echo_or_printf(
+    text: &str,
+    commands: &[SimpleCommand],
+    idx: usize,
+    cmd: &SimpleCommand,
+) -> bool {
+    piped_from(text, commands, idx, cmd)
+        // An unquoted glob word is not literal text (`echo * | sh` feeds file names).
+        // A `$x` word keeps the exception (pinned by backlog_623b24aa_stdin_literal_probe).
+        .filter(|prev| {
+            !prev.argv.iter().any(|w| {
+                matches!(w.quoting, super::Quoting::Unquoted | super::Quoting::Mixed)
+                    && w.raw.contains(['*', '?', '['])
+            })
+        })
+        .and_then(|prev| literals(prev.argv.get(..1)?).ok())
+        .is_some_and(|argv| matches!(argv.first().map(|a| &**a), Some("echo" | "printf")))
 }
 
 fn undetermined(reason: impl std::fmt::Display) -> Decision {
@@ -758,6 +780,30 @@ fn classify_walk(
         }
         (_, ProgramSource::InlineLiteral(_)) => {
             undetermined(format_args!("`{base}` runs an inline program"))
+        }
+        // User ruling 2026-12-02 (backlog aa561e6d): a program fed on stdin from
+        // another command (`cat x.sh | sh`) or from a redirected file
+        // (`sh < x.sh`) or a file descriptor (`sh <&3`) is a Deny. Every other
+        // stdin source (an inherited stdin inside `-c`, an undetermined one)
+        // stays Undetermined.
+        // A script NAMED as an argument is `ProgramSource::File`, below.
+        // An `echo` / `printf` feeder carries literal text on the command line, which
+        // the ruling leaves to the literal reading, so an unreadable one keeps its
+        // Undetermined (the arm below).
+        (
+            _,
+            ProgramSource::Stdin(
+                src @ (StdinSource::FromCommand | StdinSource::File(_) | StdinSource::Fd(_)),
+            ),
+        ) if !(matches!(src, StdinSource::FromCommand)
+            && fed_by_echo_or_printf(text, commands, idx, cmd)) =>
+        {
+            Decision::deny(format!(
+                "`{base}` reads its program from {} — blastguard cannot judge what it would \
+do (Table B.5); a program fed to an interpreter on stdin is denied, not asked \
+(user ruling 2026-12-02)",
+                stdin_phrase(&src)
+            ))
         }
         (_, ProgramSource::Stdin(src)) => undetermined(format_args!(
             "`{base}` reads its program from {}",

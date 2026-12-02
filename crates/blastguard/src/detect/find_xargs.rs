@@ -6,7 +6,7 @@ pub(super) use parallel::parallel_decision;
 use super::{
     analyze_code_interpreter, command_candidates, compound_views, depth_exhausted, detect_bash,
     faithful_tail, git_subcommand_index, is_code_interpreter, is_exec_wrapper, is_shell,
-    normalized_command, split_segments_with_separators, word_separators_lost,
+    is_short_flag, normalized_command, split_segments_with_separators, word_separators_lost,
     wrapped_command_heads, Ctx, Decision, SegmentSep, VerdictAcc, MAX_SHELL_DEPTH,
 };
 /// find's own global options, which sit BEFORE the search roots and are not
@@ -479,6 +479,85 @@ pub(super) fn xargs_reads_arg_file(opts: &[&str]) -> bool {
     })
 }
 
+/// The replace string xargs's own options (`opts`) declare: `-I STR`, `-ISTR`,
+/// `--replace=STR`, `-J STR` / `-JSTR` (BSD), and the optional-value `-i[STR]` /
+/// `--replace` (default `{}`). `None` when none is declared, or when the value
+/// cannot be read with certainty (the caller then does not claim the
+/// "input becomes program text" shape).
+fn xargs_replace_string(opts: &[&str]) -> Option<String> {
+    let unquote = |s: &str| s.trim_matches(['\'', '"']).to_string();
+    let mut i = 0;
+    while i < opts.len() {
+        let t = opts[i];
+        let value = if t == "-I" || t == "-J" {
+            opts.get(i + 1).map(|v| unquote(v))
+        } else if let Some(v) = t.strip_prefix("-I").or_else(|| t.strip_prefix("-J")) {
+            Some(unquote(v))
+        } else if t == "-i" || t == "--replace" {
+            Some("{}".to_string())
+        } else if let Some(v) = t.strip_prefix("--replace=") {
+            Some(unquote(v))
+        } else {
+            t.strip_prefix("-i").map(unquote)
+        };
+        if let Some(v) = value.filter(|v| !v.is_empty()) {
+            return Some(v);
+        }
+        i += 1;
+    }
+    None
+}
+
+/// True when xargs hands its input to a shell / interpreter as PROGRAM TEXT: the
+/// command word is run with a `-c`-style flag and its program operand holds the
+/// replace string (`xargs -I{} sh -c '{}'`), so each input item IS the command
+/// line the shell runs. User ruling 2026-12-02 (backlog aa561e6d): that shape is
+/// a Deny. `xargs sh -c 'prog' …` where the items are only positional arguments
+/// of a fixed program, and `xargs sh` (items are script file names), are not
+/// this shape and keep their Ask.
+pub(super) fn xargs_input_becomes_program(rest: &[&str]) -> bool {
+    let Some(start) = xargs_command_start(rest) else {
+        return false;
+    };
+    let tail = &rest[start..];
+    let repl = xargs_replace_string(&rest[..start]);
+    items_become_program(tail, &|t| repl.as_deref().is_some_and(|r| t.contains(r)))
+}
+
+/// The one judgement xargs and parallel share: does the command (`command`, its
+/// words from the command word on) run a shell / interpreter with its INLINE
+/// program flag (`sh -c`, `node -e`, `perl -e`, `python -c`, behind any exec
+/// wrapper or package runner) such that an input item becomes that program?
+/// That is so when the flag has no program operand (the appended item is the
+/// program) or when the operand is an item placeholder (`is_item`). Every
+/// candidate head is judged, not the first (`uv run --with sh python -c`).
+/// A shell's flag is any short flag bundle holding `c`; a code interpreter's
+/// flag is read from its own table (`interpreter_inline_eval_pos`), so `-e` /
+/// `-p` count for node, perl, ruby. A shape that cannot be read is not claimed
+/// (the caller keeps its Ask).
+pub(super) fn items_become_program(command: &[&str], is_item: &dyn Fn(&str) -> bool) -> bool {
+    for h in super::runner_wrapper::command_heads(command) {
+        let name = normalized_command(command[h]);
+        let args = &command[h + 1..];
+        let flag = if is_shell(&name) {
+            args.iter()
+                .position(|t| is_short_flag(t) && t.contains('c'))
+        } else if is_code_interpreter(&name) {
+            super::interpreter::interpreter_inline_eval_pos(&name, args)
+        } else {
+            None
+        };
+        let Some(at) = flag else { continue };
+        let after = &args[at + 1..];
+        // No program operand after the flag (`xargs sh -c`, `xargs -L1 sh -c`):
+        // the first input item itself becomes the program.
+        if after.iter().all(|t| t.starts_with('-')) || after.iter().any(|t| is_item(t)) {
+            return true;
+        }
+    }
+    false
+}
+
 /// What one pipeline stage writes to its stdout, as far as the text shows.
 enum StageOutput {
     /// Paths (or path prefixes the output stays under) the stage names: the
@@ -631,10 +710,15 @@ pub(super) fn parallel_feed_decision(tokens: &[&str], line: &str, seg_idx: usize
             .get(seg_idx - 1)
             .is_some_and(|s| s.sep_after == SegmentSep::Pipe);
     if fed && parallel::piped_code(&tokens[idx + 1..]) {
-        return Decision::ask(
-            "`parallel` runs what the pipe feeds it as code (no command, a shell, an \
-interpreter, `eval`, `--pipe` or an item in command position), so blastguard cannot read it",
-        );
+        let reason = "`parallel` runs what the pipe feeds it as code (no command, a shell, an \
+interpreter, `eval`, `--pipe` or an item in command position), so blastguard cannot read it";
+        if parallel::piped_items_are_programs(&tokens[idx + 1..]) {
+            return Decision::deny(format!(
+                "{reason}; input fed to an interpreter as its program is denied, not asked \
+(user ruling 2026-12-02)"
+            ));
+        }
+        return Decision::ask(reason);
     }
     Decision::Allow
 }

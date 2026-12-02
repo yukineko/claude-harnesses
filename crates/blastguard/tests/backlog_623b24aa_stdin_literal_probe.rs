@@ -25,7 +25,7 @@ fn piped_literal_verdicts() {
             "echo 'import shutil; shutil.rmtree(\"/etc\")' | python3",
             "deny",
         ),
-        ("cat f | python3", "ask"),
+        ("cat f | python3", "deny"),
         ("echo \"$x\" | python3", "ask"),
         ("echo hi | python3", "allow"),
         ("rmdir olddir; echo hi | python3", "ask"),

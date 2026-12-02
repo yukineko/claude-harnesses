@@ -496,10 +496,13 @@ fn r6_shell_script_file_run_is_never_learned_allow() {
         format!("bash < {}/run.sh", e.sp.display()),
     ] {
         let p = bash(&e.wt, &c);
+        // Ruling 2026-12-02 (aa561e6d): a program fed on stdin (`bash < FILE`) is
+        // Deny, not Ask; a script NAMED as an argument stays Ask.
+        let want = if c.starts_with("bash < ") { "deny" } else { "ask" };
         assert_eq!(
             decide_with(&e, &no_table(&e), None, &p),
-            "ask",
-            "precondition: `{c}` Asks without a table"
+            want,
+            "precondition: `{c}` is {want} without a table"
         );
         let k = shape(&e, &p)["shape"].as_str().unwrap().to_string();
         let got = decide_with(&e, &table_with(&e, &k), None, &p);

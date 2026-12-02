@@ -1,3 +1,4 @@
+use super::program_shape::{ProgramFeed, Shape};
 use super::{
     analyze_shell_payload, confined_ask, glob_literal_prefix, has_glob_meta, is_redirect_token,
     is_short_flag, positional_operands, recommend_against, Ctx, Decision,
@@ -56,6 +57,7 @@ pub(super) fn is_code_interpreter(cmd: &str) -> bool {
         "python"
             | "python2"
             | "python3"
+            | "pypy"
             | "perl"
             | "ruby"
             | "node"
@@ -108,7 +110,7 @@ pub(super) fn strip_version_suffix(cmd: &str) -> &str {
 /// Asking each interpreter about its own spelling is the audit.
 fn interpreter_eval_flag_letters(cmd: &str) -> &'static str {
     match strip_version_suffix(cmd) {
-        "python" => "c",
+        "python" | "pypy" => "c",
         // Perl's `-e`/`-E` supply the program. `-n`/`-p` only WRAP one, so they
         // are an eval position solely in a bundle that also carries `e`/`E`.
         "perl" => "eE",
@@ -136,7 +138,7 @@ fn interpreter_eval_flag_letters(cmd: &str) -> &'static str {
 /// the scan, so a miss in this list is the old behaviour, never a new Allow.
 fn interpreter_value_flags(cmd: &str) -> &'static [&'static str] {
     match strip_version_suffix(cmd) {
-        "python" | "python2" | "python3" => &["-W", "-X", "-Q"],
+        "python" | "python2" | "python3" | "pypy" => &["-W", "-X", "-Q"],
         "node" | "nodejs" => &[
             "-r",
             "--require",
@@ -180,7 +182,7 @@ fn is_inline_eval_flag_for(tok: &str, letters: &str) -> bool {
 /// CHILD program, whose flags say nothing about how the interpreter itself was
 /// invoked. Scanning all of `rest` was the defect; see
 /// [`interpreter_eval_flag_letters`] for the measured false Denies.
-fn interpreter_inline_eval_pos(cmd: &str, rest: &[&str]) -> Option<usize> {
+pub(in crate::detect) fn interpreter_inline_eval_pos(cmd: &str, rest: &[&str]) -> Option<usize> {
     let letters = interpreter_eval_flag_letters(cmd);
     // Deno has no eval LETTER: its inline program follows the `eval`
     // subcommand, or `repl --eval`.
@@ -979,7 +981,7 @@ pub(super) struct ProgramTextSink {
 /// literal that is not fully decoded (`\N{…}`, a malformed escape) is judged
 /// by [`python_literal_target::unknown_literal_target_verdict`].
 pub(super) fn interpreter_code_verdict(
-    shape: &str,
+    shape: &Shape,
     payloads: &[String],
     depth: usize,
     ctx: &Ctx<'_>,
@@ -1055,7 +1057,7 @@ const PROGRAM_BUDGET_RESERVE: u32 = 200;
 const PROGRAM_BUDGET_RESERVE_TOTAL: u32 = 300;
 
 fn interpreter_code_verdict_in_budget(
-    shape: &str,
+    shape: &Shape,
     payloads: &[String],
     depth: usize,
     ctx: &Ctx<'_>,
@@ -1231,7 +1233,7 @@ struct Mentions {
 /// (`cat f | bash`, `echo $(ls) | bash`), and a harmful computed program is
 /// judged — and denied — here like any literal one.
 fn interpreter_program_verdict(
-    shape: &str,
+    shape: &Shape,
     payloads: &[String],
     depth: usize,
     ctx: &Ctx<'_>,
@@ -1624,7 +1626,10 @@ it refuses to guess"
             if let Some(call) = write_call {
                 for value in &unknown_values {
                     match python_literal_target::unknown_literal_target_verdict(
-                        shape, call, value, ctx,
+                        shape.text(),
+                        call,
+                        value,
+                        ctx,
                     ) {
                         Some(d) if d.is_deny() => return d,
                         Some(ask) if pending_ask.is_none() => pending_ask = Some(ask),
@@ -1677,10 +1682,22 @@ it refuses to guess"
     // measured friction is entirely the first shape (51 here-documents across
     // 25 transcripts), so withholding the second costs nothing real.
     if payloads.iter().all(|p| p.trim().is_empty()) {
-        return Decision::ask(format!(
+        let reason = format!(
             "{shape}, and that program is not on the command line — blastguard has no text to \
 read, so it cannot tell whether anything here is irreversible"
-        ));
+        );
+        // User ruling 2026-12-02 (backlog aa561e6d): a program fed to an
+        // interpreter on STDIN (`cat x.sh | sh`, `sh < x.sh`) is a Deny, not an
+        // Ask — it is never learnable into an Allow (ask-learning only upgrades
+        // an Ask). Only the stdin shapes: a script NAMED as an argument stays
+        // an Ask (that is `ProgramSource::File`, not this site).
+        if shape.feed() == ProgramFeed::Stdin {
+            return Decision::deny(format!(
+                "{reason}; a program fed to an interpreter on stdin is denied, not asked \
+(user ruling 2026-12-02)"
+            ));
+        }
+        return Decision::ask(reason);
     }
 
     // TEXT THAT WILL BE SUBSTITUTED IS NOT THE PROGRAM EITHER. A payload

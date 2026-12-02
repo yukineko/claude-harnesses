@@ -185,3 +185,32 @@ exit 101: 2.1198 (/home/hiroyuki_nakayama/src/.harness-worktrees/session-7177fd2
     Finished `test` profile [unoptimized + debuginfo] target(s) in 22.83s
      Running tests/remote_deferred_stdin_exec_red_20261202.rs (target/debug/deps/remote_deferred_stdin_exec_red_20261202-c8484c394f9e4a56)
 error: test failed, to rerun pass `-p blastguard --test remote_deferred_stdin_exec_red_20261202`"""
+
+[[task]]
+id = "1f502d8c"
+title = "blastguard: host power-off / reboot (shutdown, reboot, poweroff, halt, systemctl reboot|poweroff) is Allow"
+project = "/home/hiroyuki_nakayama/src/harness"
+project_unresolved = false
+tags = [
+    "blastguard",
+    "fail-open",
+    "p1",
+]
+touched_files = []
+status = "pending"
+notes = "Observed Allow 2026-12-02 on the live hook 0.2.1192 and fix-887c26fe 1780fa9c8 (scratchpad b5.txt) and by cargo test at ee178b7c4; pre-existing, not introduced by the declarative-rules migration. The RED test pins only not-Allow; the fix must choose Deny (system harm) or Ask and cite the spec. Candidate family: C10 DestructiveDevice / C11 SystemHarmMark (docs/specs/blastguard-family-catalog.md). Not covered: /proc/sysrq-trigger, systemctl kexec, init 0/6, telinit."
+created_at = 1796185889
+updated_at = 1796185889
+weight = 0.0
+rev = 0
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p blastguard --test host_power_off_allow_red_20261202"
+rev = "07005a232ffeef006c0c7c0ddb57b5578482deae"
+observed_at = 1796185889
+detail = """
+exit 101: ing blastguard v0.2.1199 (/home/hiroyuki_nakayama/src/.harness-worktrees/session-7177fd2a/crates/blastguard)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 3m 21s
+     Running tests/host_power_off_allow_red_20261202.rs (target/debug/deps/host_power_off_allow_red_20261202-6730f99303117d3c)
+error: test failed, to rerun pass `-p blastguard --test host_power_off_allow_red_20261202`"""

@@ -38,7 +38,7 @@ const STDIN_PROGRAM: &[&str] = &[
 ];
 
 #[test]
-#[ignore = "RED: stdin-fed interpreter program must be Deny (user ruling 2026-12-02)"]
+#[ignore = "RED(aa561e6d): stdin-fed interpreter program must be Deny (user ruling 2026-12-02)"]
 fn stdin_fed_interpreter_program_is_deny() {
     let mut not_deny = Vec::new();
     for cmd in STDIN_PROGRAM {

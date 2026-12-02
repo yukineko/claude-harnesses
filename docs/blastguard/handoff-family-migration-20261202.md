@@ -20,18 +20,21 @@
 ## 次にやること（優先順）
 
 1. **C1 / C2 の敵対的レビュー（未実施）**。opus の read-only reviewer（`reviewgate:reviewgate-typing` など。general-purpose は modelguard が sonnet を強制する）に、`git show e2f54e6dd^2` 系の差分を渡す。
-2. **旧コードから持ち越した穴を起票する（未起票）**。どちらも移行前後で同じ判定を保つために変えていない。
-   - C2: `~/` を含む値で `scope.home_real()` が None のとき、probe も source 読みもせず異議なし（判定不能が許可側に倒れる。spec §7 と緊張）。場所: `src/facts/git_env_range.rs`。
-   - C1: 旧コードの判定不能の扱い（例: `git_subcommand_index` が None なら非該当）をそのまま残している。場所: `src/detect/privilege_call.rs`。
+2. **旧コードから持ち越した穴**: C2 の分は c02c1e07 として起票済み（下記）。C1 の「`git_subcommand_index` が None なら非該当」は再現しなかった（下記）。
 3. **次の family**。小さいものから: C10 DestructiveDevice（4 箇所）、C11 SystemHarmMark（2 箇所）。C6 StdinProgram は今日の修正で判定の中身が固まったので候補。C3 VarExpansionBan は d83ff7b3（heredoc の扱い）と絡むので後。
 4. **一覧の機械検査（未着手）**: engine を通らずに Decision を作る箇所が catalog のどれかに属することをテストで検査し、新規は失敗させる。その後 C3〜C12・R1・R2・U を 1 件ずつ backlog に起票する。
 
-## 未起票の発見（backlog に積むこと）
+## 再現しなかった発見（起票していない）
 
-- 正体のわからないラッパーを挟んだ `cat x | foo python` が Allow（stdin 経由 Deny の裁定 2026-12-02 の穴。既知のラッパーは `src/detect/runner_wrapper.rs` で剥がしている）。
-- `backlog add --notes "…the gate. .git/worktrees/…"` のように、引用符内の文章で「. 」の直後にパスが来ると、`.`（source）と誤認されて Deny される（誤検知）。
+稼働中の 0.2.1212 の hook binary に入力を流して確かめた（scratchpad の b11 / b12 / b13、2026-12-02）。
+
+- 引用符の中の文章の「. 」の直後にパスが来ると `.`（source）と誤認される件: 当時の notes の文面と、似た文面 6 件はすべて allow だった。再現できる入力が見つかれば起票する。
+- C1 で `git_subcommand_index` が None なら非該当になる件: `git -c k=v` / `-C` / `--git-dir` / `--work-tree` / `--` を前に付けた worktree repair・config core.worktree / core.bare は、すべて deny だった。`src/detect/git.rs:28-30` によれば、None になるのはサブコマンドが無いとき（`git` だけ、またはグローバルオプションだけ）に限られる。
 
 ## 起票済み（今日）
+
+- cb3f42a0 p1: 正体のわからないラッパーを挟んだ `cat x | foo python` が Allow（RED: `tests/unknown_wrapper_stdin_program_red_20261202.rs`。Allow でないことだけを固定している）
+- c02c1e07 p1: C2 で home が不明なとき、`~/` の値と `. ~/FILE` から事実が出ない（fail-open。RED: `tests/git_env_range_home_unknown_red_20261202.rs`、facts 層。HOME を外した hook では判定が変わらず観測できなかった）
 
 - a5520049 p1: ssh / docker exec -i / kubectl exec -i / at に stdin で program を流す形が Allow
 - 1f502d8c p1: shutdown / reboot / poweroff / halt / systemctl reboot が Allow

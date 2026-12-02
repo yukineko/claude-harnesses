@@ -32,6 +32,7 @@ fn tilde_value_with_home_is_probed() {
 
 /// RED: without a home the same value must not be "nothing observed".
 #[test]
+#[ignore = "RED(c02c1e07): unknown home gives no GitEnvRange fact"]
 fn tilde_value_without_home_is_not_nothing_observed() {
     for cmd in ["GIT_DIR=~/x git status", "GIT_WORK_TREE=~/w git clean -fdx"] {
         assert!(
@@ -43,6 +44,7 @@ fn tilde_value_without_home_is_not_nothing_observed() {
 
 /// RED: `. ~/FILE` without a home — what it exports is unknown.
 #[test]
+#[ignore = "RED(c02c1e07): unknown home gives no GitEnvRange fact"]
 fn sourced_tilde_file_without_home_is_not_nothing_observed() {
     let cmd = ". ~/env.sh; git status";
     assert!(

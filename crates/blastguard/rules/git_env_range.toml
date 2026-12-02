@@ -1,0 +1,76 @@
+# 宣言ルール (docs/specs/blastguard-declarative-rules.md §4)。
+# 評価順は deny -> ask -> allow。allow 側に *_regex は書けない (§9)。
+# git の環境変数 / git config による範囲拒否 (バックログ 5ab1661f、ユーザー裁定 2026-11-30
+# 「穴が出続ける領域は範囲ごと 1 行で拒否する」) の判定の唯一の正典 (旧
+# detect/readings/git_env_range.rs の Decision 生成は git-env-range-migrate で削除済み)。
+#
+# facts (src/facts/git_env_range.rs。解析は同ファイルと detect/readings/git_env_range.rs):
+#   git_env_range.classes   観測した事実の語 (ちょうど 1 つ)
+#   {git_env_range.detail}  観測した対象についての理由文 (名前・値・パス、または probe の理由文)
+#
+# 全て Deny。事実が無いことは判定ではなく (この family は何も言わない)、他の判定を妨げない。
+# 判定不能は制限側に倒す: 読めない source は unreadable_source、未知の語でも最終規則が Deny にする。
+
+# --- deny ---
+
+# GIT_WORK_TREE / GIT_DIR / GIT_COMMON_DIR / GIT_INDEX_FILE にテキストが固定しない値が代入された。
+[[rule]]
+id       = "git_env_range.nonstatic_value"
+decision = "deny"
+reason   = "{git_env_range.detail}"
+[rule.match]
+tool = "git_env_range"
+"git_env_range.classes" = ["nonstatic_value"]
+
+# GIT_CONFIG_COUNT / _KEY_n / _VALUE_n (任意の値)、または内容を行が示さない config ファイル。
+[[rule]]
+id       = "git_env_range.config_inject"
+decision = "deny"
+reason   = "{git_env_range.detail}"
+[rule.match]
+tool = "git_env_range"
+"git_env_range.classes" = ["config_inject"]
+
+# 上記の名前が read / printf -v で代入された。
+[[rule]]
+id       = "git_env_range.read_assigned"
+decision = "deny"
+reason   = "{git_env_range.detail}"
+[rule.match]
+tool = "git_env_range"
+"git_env_range.classes" = ["read_assigned"]
+
+# `. FILE` の FILE は在るが読めない (何を export するか不明)。
+[[rule]]
+id       = "git_env_range.unreadable_source"
+decision = "deny"
+reason   = "{git_env_range.detail}"
+[rule.match]
+tool = "git_env_range"
+"git_env_range.classes" = ["unreadable_source"]
+
+# git config が git を動かす値を書き、同じ行の後続の git がそれを読む。
+[[rule]]
+id       = "git_env_range.config_write"
+decision = "deny"
+reason   = "git config writes a value that redirects git or makes it run something the line does not spell (core.worktree / include.path / hooksPath / a shell or destructive alias), and a later git command of the same line reads it — blastguard refuses to follow what that config makes git do"
+[rule.match]
+tool = "git_env_range"
+"git_env_range.classes" = ["config_write"]
+
+# 静的な値を前置形 (`NAME=V git rm -q -f settings.json`) の解析にかけたところ、解析がブロックした。
+[[rule]]
+id       = "git_env_range.probe_refused"
+decision = "deny"
+reason   = "{git_env_range.detail}"
+[rule.match]
+tool = "git_env_range"
+"git_env_range.classes" = ["probe_refused"]
+
+# 最終規則 (fail-closed): 上のどれにも当たらない語が観測されても Deny にする。
+[[rule]]
+id       = "git_env_range.unclassified"
+decision = "deny"
+reason   = "a git environment / git config range fact of an unknown kind was observed; blastguard refuses to guess"
+[rule.match]
+tool = "git_env_range"

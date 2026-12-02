@@ -80,7 +80,6 @@ const DENY_ROWS: &[&str] = &[
 /// With the legacy verdict faked to Allow the engine alone must refuse, with
 /// an id defined in a `rules/*.toml`.
 #[test]
-#[ignore = "RED: engine says Allow for GIT_WORK_TREE=$x git status; no git_env_range.* rule"]
 fn git_env_range_refused_by_engine_rule_with_id() {
     let toml = all_rules_text();
     for cmd in DENY_ROWS {
@@ -103,7 +102,6 @@ fn git_env_range_refused_by_engine_rule_with_id() {
 /// `. FILE` where FILE exists but is unreadable (mode 000): undetermined ->
 /// Deny, decided by the engine.
 #[test]
-#[ignore = "RED: engine says Allow for an unreadable sourced file; no git_env_range.* rule"]
 fn unreadable_source_refused_by_engine_rule() {
     use std::os::unix::fs::PermissionsExt;
     let dir = std::env::temp_dir().join("blastguard_c2_red_20261202");
@@ -145,7 +143,6 @@ fn controls_stay_allow() {
 
 /// `Family::GitEnvRange` is migrated.
 #[test]
-#[ignore = "RED: C2 GitEnvRange not migrated (Family::GitEnvRange absent from MIGRATED_FAMILIES)"]
 fn family_is_in_migrated_families() {
     let src = fs::read_to_string(crate_path("src/ruleengine/mod.rs")).unwrap();
     let at = src
@@ -161,7 +158,6 @@ fn family_is_in_migrated_families() {
 
 /// The legacy module no longer constructs any Decision.
 #[test]
-#[ignore = "RED: git_env_range.rs still constructs Decision::deny"]
 fn legacy_git_env_range_constructs_no_decision() {
     let src = fs::read_to_string(crate_path("src/detect/readings/git_env_range.rs")).unwrap();
     assert!(src.len() > 1000, "read empty/short");

@@ -39,7 +39,6 @@ fn undeterminable_shapes_carry_the_mark() {
     for cmd in [
         "cat 'a ; ls",
         "echo \"a",
-        "cat /etc/hostname # it's\nsudo -n true",
         "cat $'\\'' ; ls",
         "cat $\"x\"",
         "echo $(pwd",
@@ -89,4 +88,24 @@ fn heredoc_body_is_data_and_a_comment_without_quotes_is_dropped() {
     assert_eq!(known("cat <<< word; ls"), ["cat <<< word", "ls"]);
     assert_eq!(known("ls /tmp # list it"), ["ls /tmp"]);
     assert_eq!(known("echo a#b $# ${#x}"), ["echo a#b $# ${#x}"]);
+}
+
+/// User ruling 2026-12-02 「この#ってコメントでしょ？」: a `#` at a word start is
+/// a comment to end of line whatever quotes it holds; the line after it is a
+/// separate segment. A trailing newline changes nothing.
+#[test]
+#[ignore = "RED: a quoted comment followed by more lines is still undetermined"]
+fn a_comment_holding_a_quote_ends_at_the_newline() {
+    let nonempty =
+        |cmd: &str| -> Vec<String> { known(cmd).into_iter().filter(|s| !s.is_empty()).collect() };
+    assert_eq!(
+        nonempty("cat /etc/hostname # it's\nsudo -n true"),
+        ["cat /etc/hostname", "sudo -n true"]
+    );
+    assert_eq!(nonempty("git status # it's fine\n"), ["git status"]);
+    assert_eq!(
+        nonempty("ls /tmp # say \"hi\"\nls /\n"),
+        ["ls /tmp", "ls /"]
+    );
+    assert_eq!(nonempty("echo hi # don't`x\nls"), ["echo hi", "ls"]);
 }

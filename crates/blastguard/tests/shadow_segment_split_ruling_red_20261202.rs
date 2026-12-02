@@ -31,8 +31,10 @@ fn engine_of(cmd: &str, legacy: Decision) -> (Decision, Option<Outcome>) {
 const UNDETERMINED: &[&str] = &[
     // unclosed quote: is the `;` inside the quote or a separator?
     "cat 'a ; ls /tmp",
-    // quote inside a comment hides the newline separator from a quote-naive splitter
-    "cat /etc/hostname # it's\nsudo -n true",
+    // (removed 2026-12-02, user ruling 「この#ってコメントでしょ？」: a `#` at a
+    // word start is a comment to end of line whatever quotes it holds, so
+    // "cat /etc/hostname # it's\nsudo -n true" is determinable — see
+    // controls_are_not_split_undeterminable)
     // ANSI-C quoting
     "cat $'\\'' ; ls /tmp",
     // process substitution runs a hidden command
@@ -97,6 +99,27 @@ fn control_plain_lines_are_not_split_undeterminable() {
         "ls /tmp; cat /etc/hostname",
         "ls /tmp && cat /etc/hostname || df -h /",
         "echo 'a ; b' ; ls /tmp",
+    ] {
+        let (final_decision, _) = engine_of(cmd, Decision::Allow);
+        if let Decision::Deny(why) = &final_decision {
+            assert!(
+                !why.contains(SPLIT_UNDETERMINED_MARK),
+                "{cmd:?}: wrongly split-undeterminable: {why}"
+            );
+        }
+    }
+}
+
+/// User ruling 2026-12-02 「この#ってコメントでしょ？」: a comment holding a quote
+/// ends at the newline; the following line is its own segment, so the line is
+/// determinable (the `sudo` segment is judged on its own elsewhere).
+#[test]
+#[ignore = "RED: a quoted comment followed by more lines is still split-undeterminable"]
+fn comment_holding_a_quote_then_more_lines_is_not_split_undeterminable() {
+    for cmd in [
+        "cat /etc/hostname # it's\nsudo -n true",
+        "git status # it's fine\n",
+        "ls /tmp # say \"hi\"\nls /\n",
     ] {
         let (final_decision, _) = engine_of(cmd, Decision::Allow);
         if let Decision::Deny(why) = &final_decision {

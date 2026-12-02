@@ -14,22 +14,20 @@
 
 | 区分 | 数 |
 |---|---|
-| 移行済み family | 16 |
-| 未移行の候補 family | 12（C1〜C12） |
+| 移行済み family | 18 |
+| 未移行の候補 family | 10（C3〜C12） |
 | 移行済み family 内の残り（中継型・直書き） | 2 群（R1, R2） |
 | 未分類 | 5 箇所（U、未計測） |
 | **合計（family 単位）** | **28 + 残り 2 群 + 未分類** |
 
-## 移行済み（16）
+## 移行済み（18）
 
-Kill, Readonly, Gh, Tee, Rm, Git, FindXargs, Fileops, Relink, ScriptFile, Executors, SystemPaths, Condukt, HighBlast, ScratchPlace, Protected（`MIGRATED_FAMILIES`、最終移行 `576b6955a` 2026-12-02 04:31）。
+Kill, Readonly, Gh, Tee, Rm, Git, FindXargs, Fileops, Relink, ScriptFile, Executors, SystemPaths, Condukt, HighBlast, ScratchPlace, Protected, Privilege, GitEnvRange（`MIGRATED_FAMILIES`、最終移行 integ-mig-c1c2 2026-12-02。Privilege は C1 で `rules/privilege.toml`、GitEnvRange は C2 で `rules/git_env_range.toml`）。
 
-## 未移行の候補 family（12）
+## 未移行の候補 family（10）
 
 | ID | 候補 family | カテゴリ | 主な場所 | 判定 | 生成箇所 |
 |---|---|---|---|---|---|
-| C1 | PrivilegeAndForgery | 一律禁止の書式（sudo/su/doas、alias、`env -S`、`.git` 偽装、core.worktree、zsh 固有構文、`=WORD`） | `detect/words.rs:381,397,444,469`、`words.rs:255` | Deny | 3 ＋ 表 14 行 |
-| C2 | GitEnvRange | git の作業ツリー・リポジトリのすり替え（GIT_WORK_TREE / GIT_DIR 代入、読めない `.` source） | `detect/readings/git_env_range.rs:222,283,320` | Deny | 4 |
 | C3 | VarExpansionBan | 変数展開・置換の禁止（shellexp、2026-12-01 裁定） | `main.rs:1171-1185`、`rule_id.rs:40` | Deny | 1 |
 | C4 | PipelineOverlay | 最終判定への後付け（payload 不可読 Ask、内部エラー Deny、subagent/flow の Ask→Deny、2 度目の同一要求、ask-rules、承認記憶） | `main.rs:358,505,526,698,808,838,1082,1160`、`learned.rs:80` | 両方（変換） | 10 |
 | C5 | Egress | ネットワーク送出（remote fetch→shell、upload、nc、`/dev/tcp`、プロセス置換・here-string の本体） | `detect/sinks.rs:302,308,314,381,819,838,846`、`detect.rs:791` | 両方（Deny 中心） | 8 |
@@ -59,4 +57,4 @@ Kill, Readonly, Gh, Tee, Rm, Git, FindXargs, Fileops, Relink, ScriptFile, Execut
 
 ## 完了条件
 
-全移行（spec §1「判定は全部ルール」）の完了は、未移行 C1〜C12・R1・R2・U がすべて 0 になったときだけ言える。最終切替（NotCovered→Ask）はその後。この数え方を機械検査（engine を通らない Decision 生成が本表のどれかに属すること、新規は失敗）にする作業は別途起票する。
+全移行（spec §1「判定は全部ルール」）の完了は、未移行 C2〜C12・R1・R2・U がすべて 0 になったときだけ言える。最終切替（NotCovered→Ask）はその後。この数え方を機械検査（engine を通らない Decision 生成が本表のどれかに属すること、新規は失敗）にする作業は別途起票する。

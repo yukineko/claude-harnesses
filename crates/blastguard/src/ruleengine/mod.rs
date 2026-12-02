@@ -27,8 +27,10 @@ use crate::facts::fileops::FileopsFacts;
 use crate::facts::find_xargs::FindXargsFacts;
 use crate::facts::gh::GhFacts;
 use crate::facts::git::GitFacts;
+use crate::facts::git_env_range::GitEnvRangeFacts;
 use crate::facts::high_blast::HighBlastFacts;
 use crate::facts::kill::KillFacts;
+use crate::facts::privilege::PrivilegeFacts;
 use crate::facts::protected::ProtectedFacts;
 use crate::facts::readonly::ReadonlyFacts;
 use crate::facts::relink::RelinkFacts;
@@ -74,6 +76,10 @@ const BUNDLED_HIGH_BLAST: &str = include_str!("../../rules/high_blast.toml");
 const BUNDLED_SCRATCH_PLACE: &str = include_str!("../../rules/scratch_place.toml");
 /// 同梱の protected ルール (protected-migrate)。同上。
 const BUNDLED_PROTECTED: &str = include_str!("../../rules/protected.toml");
+/// 同梱の privilege ルール (privilege-migrate)。同上。
+const BUNDLED_PRIVILEGE: &str = include_str!("../../rules/privilege.toml");
+/// 同梱の git_env_range ルール (git-env-range-migrate)。同上。
+const BUNDLED_GIT_ENV_RANGE: &str = include_str!("../../rules/git_env_range.toml");
 
 /// engine の三値 (spec §6 / §7)。
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -134,6 +140,13 @@ pub enum Family {
     /// `rules/protected.toml`。`facts::protected` の facts を評価する
     /// (`RuleSet::evaluate_protected`)。protected / system パス判定と Write / Edit ツールの判定。
     Protected,
+    /// `rules/privilege.toml`。`facts::privilege` の facts を評価する
+    /// (`RuleSet::evaluate_privilege`)。権限昇格・alias・`.git` 偽造・zsh 専用構文など、
+    /// 形そのものを丸ごと禁じる族 (カタログ C1)。
+    Privilege,
+    /// `rules/git_env_range.toml`。`facts::git_env_range` の facts を評価する
+    /// (`RuleSet::evaluate_git_env_range`)。git の環境変数 / git config による範囲拒否。
+    GitEnvRange,
 }
 
 /// 移行済みファミリー。kill は kill-migrate (2026-12-01) で移行済み:
@@ -160,6 +173,8 @@ pub const MIGRATED_FAMILIES: &[Family] = &[
     Family::HighBlast,
     Family::ScratchPlace,
     Family::Protected,
+    Family::Privilege,
+    Family::GitEnvRange,
 ];
 
 /// engine への入力 (spec §4 facts 語彙)。facts lib の抽出結果をそのまま包む。
@@ -272,6 +287,8 @@ enum Field {
     HbClasses,
     ScClasses,
     PrClasses,
+    PvClasses,
+    GerClasses,
 }
 
 impl Field {
@@ -322,6 +339,8 @@ enum View<'a> {
     HighBlast(&'a HighBlastFacts),
     ScratchPlace(&'a ScratchPlaceFacts),
     Protected(&'a ProtectedFacts),
+    Privilege(&'a PrivilegeFacts),
+    GitEnvRange(&'a GitEnvRangeFacts),
     Git(&'a GitFacts),
     FindXargs(&'a FindXargsFacts),
     Fileops(&'a FileopsFacts),
@@ -343,6 +362,8 @@ impl View<'_> {
             View::HighBlast(_) => "high_blast",
             View::ScratchPlace(_) => "scratch_place",
             View::Protected(_) => "protected",
+            View::Privilege(_) => "privilege",
+            View::GitEnvRange(_) => "git_env_range",
             View::Git(_) => "git",
             View::FindXargs(f) => f.tool,
             View::Fileops(f) => f.tool.as_str(),
@@ -391,6 +412,12 @@ impl View<'_> {
             }
             (View::Protected(p), Field::PrClasses) => {
                 p.classes.iter().map(String::as_str).collect()
+            }
+            (View::Privilege(p), Field::PvClasses) => {
+                p.classes.iter().map(String::as_str).collect()
+            }
+            (View::GitEnvRange(g), Field::GerClasses) => {
+                g.classes.iter().map(String::as_str).collect()
             }
             (View::Gh(g), Field::GhGroup) => one(&g.group),
             (View::Gh(g), Field::GhSub) => one(&g.sub),
@@ -469,6 +496,14 @@ impl View<'_> {
             // protected: `{protected.detail}` は事実抽出側が組んだ理由文 (動作・対象パス名・
             // SYSTEM_HARM_MARK を含みうる) をそのまま差し込む。
             View::Protected(p) => reason.replace("{protected.detail}", &p.detail),
+            // privilege: `{privilege.name}` は事実抽出側が観測した語 (正規化したコマンド名・
+            // `=` 付きの語・zsh 専用構文の名前)、`{privilege.what}` は `=` 語の位置の呼び名。
+            View::Privilege(p) => reason
+                .replace("{privilege.what}", &p.what)
+                .replace("{privilege.name}", &p.name),
+            // git_env_range: `{git_env_range.detail}` は事実抽出側が組んだ理由文 (名前・値・
+            // パス、または probe の理由文) をそのまま差し込む。
+            View::GitEnvRange(g) => reason.replace("{git_env_range.detail}", &g.detail),
             // git: `{git.sub}` / `{git.refspec}` first, `{git.probe_reason}` LAST so the
             // classifier's reason (which may itself contain braces) is inserted verbatim.
             View::Git(g) => {
@@ -580,6 +615,8 @@ fn parse_field(family: Family, name: &str) -> Option<Field> {
         (Family::HighBlast, "hb.classes") => Some(Field::HbClasses),
         (Family::ScratchPlace, "scratch.classes") => Some(Field::ScClasses),
         (Family::Protected, "protected.classes") => Some(Field::PrClasses),
+        (Family::Privilege, "privilege.classes") => Some(Field::PvClasses),
+        (Family::GitEnvRange, "git_env_range.classes") => Some(Field::GerClasses),
         (Family::Readonly, "readonly.read_only") => Some(Field::RoReadOnly),
         (Family::Readonly, "readonly.exec_flag") => Some(Field::RoExecFlag),
         (Family::Readonly, "readonly.pager_env") => Some(Field::RoPagerEnv),
@@ -647,6 +684,8 @@ fn parse_cond(family: Family, key: &str, v: &toml::Value) -> Result<Cond, String
             | Field::HbClasses
             | Field::ScClasses
             | Field::PrClasses
+            | Field::PvClasses
+            | Field::GerClasses
             | Field::FxFeedClasses => Ok(Cond::EqList(field, str_list(v).ok_or_else(bad)?)),
             _ => Ok(Cond::EqStr(field, v.as_str().ok_or_else(bad)?.to_string())),
         },
@@ -863,6 +902,8 @@ impl RuleSet {
                 RuleSet::from_toml(Family::HighBlast, BUNDLED_HIGH_BLAST),
                 RuleSet::from_toml(Family::ScratchPlace, BUNDLED_SCRATCH_PLACE),
                 RuleSet::from_toml(Family::Protected, BUNDLED_PROTECTED),
+                RuleSet::from_toml(Family::Privilege, BUNDLED_PRIVILEGE),
+                RuleSet::from_toml(Family::GitEnvRange, BUNDLED_GIT_ENV_RANGE),
             ])
         })
     }
@@ -1118,6 +1159,47 @@ impl RuleSet {
         .unwrap_or((Outcome::NotCovered, None))
     }
 
+    /// 1 つの privilege 判定点 (禁止形の観測) の facts を評価する。評価順・fail-closed は
+    /// [`RuleSet::evaluate_protected`] と同じ。どのルールにも一致しなければ `NotCovered`。
+    pub fn evaluate_privilege(&self, facts: &PrivilegeFacts) -> (Outcome, Option<String>) {
+        if let Some(why) = &self.load_error {
+            return (
+                Outcome::Covered(Decision::Deny(format!(
+                    "blastguard rules failed to load (all denied): {why}"
+                ))),
+                None,
+            );
+        }
+        self.eval_family(
+            Family::Privilege,
+            &Determination::known(Some(facts.clone())),
+            View::Privilege,
+            "a forbidden-form check matched no declarative rule; blastguard refuses to guess",
+        )
+        .unwrap_or((Outcome::NotCovered, None))
+    }
+
+    /// 1 行の git 環境 / git config の facts を評価する。評価順・fail-closed は
+    /// [`RuleSet::evaluate_system_paths`] と同じ。どのルールにも一致しなければ Ask だが、
+    /// `rules/git_env_range.toml` は条件の無い最終 deny を持つので、観測された事実は必ず Deny になる。
+    pub fn evaluate_git_env_range(&self, facts: &GitEnvRangeFacts) -> (Outcome, Option<String>) {
+        if let Some(why) = &self.load_error {
+            return (
+                Outcome::Covered(Decision::Deny(format!(
+                    "blastguard rules failed to load (all denied): {why}"
+                ))),
+                None,
+            );
+        }
+        self.eval_family(
+            Family::GitEnvRange,
+            &Determination::known(Some(facts.clone())),
+            View::GitEnvRange,
+            "a git environment / git config range check matched no declarative rule; blastguard refuses to guess",
+        )
+        .unwrap_or((Outcome::NotCovered, None))
+    }
+
     /// 同梱ルール (gh の判定に使う入口。gh 以外の family も同じ集合に束ねられており、
     /// どれか 1 つでも読込失敗なら全入力 Deny)。
     pub fn bundled_gh() -> &'static RuleSet {
@@ -1312,6 +1394,22 @@ pub fn judge_readonly(f: &ReadonlyFacts) -> Decision {
         ),
         Outcome::Undetermined(why) => Decision::Ask(why),
     }
+}
+
+/// 観測した git 環境 / git config の facts を同梱ルールで判定する (検出側の呼び出し点用)。
+/// 範囲拒否の行なので、ルールが覆わない / 判定不能は Ask ではなく Deny に倒す。
+/// 返り値の 2 番目は一致したルール id。
+pub fn judge_git_env_range(f: &GitEnvRangeFacts) -> (Decision, Option<String>) {
+    let (outcome, rule_id) = RuleSet::bundled_for(Family::GitEnvRange).evaluate_git_env_range(f);
+    let decision = match outcome {
+        Outcome::Covered(d) => d,
+        Outcome::NotCovered => Decision::Deny(
+            "a git environment / git config range check was not covered by any declarative rule; blastguard refuses to guess"
+                .to_string(),
+        ),
+        Outcome::Undetermined(why) => Decision::Deny(why),
+    };
+    (decision.hardened(), rule_id)
 }
 
 /// 同梱ルール ([`RuleSet::bundled`]) で facts を評価する (spec §5-§7)。

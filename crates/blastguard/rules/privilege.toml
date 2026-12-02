@@ -1,0 +1,96 @@
+# 宣言ルール (docs/specs/blastguard-declarative-rules.md §4)。
+# 評価順は deny -> ask -> allow。allow 側に *_regex は書けない (§9)。
+# 権限昇格・alias・`.git` 偽造・worktree 書き換え・zsh 専用構文・`=` 語など、形そのものを
+# 丸ごと禁じる族 (カタログ C1) の唯一の正典。旧 detect/words.rs の DeniedForm 表と
+# zsh_only_deny / equals_word_deny の判定部は privilege-migrate で削除済み。
+#
+# facts (src/facts/privilege.rs。抽出は detect/privilege_call.rs):
+#   privilege.classes   観測した形の語 (ちょうど 1 つ)
+#   {privilege.name}    形を決めた語 (正規化したコマンド名 / `=` 付きの語 / zsh 専用構文の名前)
+#   {privilege.what}    `=` 語の位置の呼び名 (command word / write/delete target)
+#
+# 全て deny (ユーザー裁定 2026-11-30「危険な穴が見つかりつづけるなら範囲まとめてDeny」)。
+# 呼び出し点は形を観測したときだけ engine を呼ぶので、どのルールにも一致しない記録は
+# 呼び出し側が Deny に倒す (判定不能は制限側)。
+
+# --- deny ---
+
+[[rule]]
+id       = "privilege-sudo"
+decision = "deny"
+reason   = "privilege-escalation wrappers (sudo/su/doas) are denied as a whole after repeated stdin-shell fail-opens. Rewrite the command without `{privilege.name}`."
+[rule.match]
+tool = "privilege"
+"privilege.classes" = ["sudo"]
+
+[[rule]]
+id       = "privilege-su"
+decision = "deny"
+reason   = "privilege-escalation wrappers (sudo/su/doas) are denied as a whole after repeated stdin-shell fail-opens. Rewrite the command without `{privilege.name}`."
+[rule.match]
+tool = "privilege"
+"privilege.classes" = ["su"]
+
+[[rule]]
+id       = "privilege-doas"
+decision = "deny"
+reason   = "privilege-escalation wrappers (sudo/su/doas) are denied as a whole after repeated stdin-shell fail-opens. Rewrite the command without `{privilege.name}`."
+[rule.match]
+tool = "privilege"
+"privilege.classes" = ["doas"]
+
+[[rule]]
+id       = "privilege-alias"
+decision = "deny"
+reason   = "alias/unalias definitions are range-Deny (user ruling 2026-11-30): blastguard cannot follow alias expansion. Rewrite the command without `{privilege.name}`."
+[rule.match]
+tool = "privilege"
+"privilege.classes" = ["alias"]
+
+[[rule]]
+id       = "privilege-env-split-string"
+decision = "deny"
+reason   = "`env -S` / `--split-string` re-splits a string into a program and arguments blastguard cannot read; it is denied as a whole. Rewrite the command without `{privilege.name}`."
+[rule.match]
+tool = "privilege"
+"privilege.classes" = ["env_split_string"]
+
+[[rule]]
+id       = "privilege-dotgit-forge"
+decision = "deny"
+reason   = "writing, copying, moving or linking onto a `.git` path forges where git finds its repository; it is denied as a whole. Rewrite the command without `{privilege.name}`."
+[rule.match]
+tool = "privilege"
+"privilege.classes" = ["dotgit_forge"]
+
+[[rule]]
+id       = "privilege-worktree-repair"
+decision = "deny"
+reason   = "`git worktree repair` rewrites the `.git` pointer files of linked worktrees from another worktree's admin dir; it is denied as a whole. Rewrite the command without `{privilege.name}`."
+[rule.match]
+tool = "privilege"
+"privilege.classes" = ["worktree_repair"]
+
+[[rule]]
+id       = "privilege-core-worktree-key"
+decision = "deny"
+reason   = "`git config` of core.worktree / core.bare redirects which tree git operates on (cleans, resets, checks out); it is denied as a whole. Rewrite the command without `{privilege.name}`."
+[rule.match]
+tool = "privilege"
+"privilege.classes" = ["core_worktree_key"]
+
+[[rule]]
+id       = "privilege-zsh-only"
+decision = "deny"
+reason   = "zsh-only syntax ({privilege.name}) is denied as a whole: bash and zsh read it differently, so what it names cannot be told from how it is written. Rewrite it with literal paths."
+[rule.match]
+tool = "privilege"
+"privilege.classes" = ["zsh_only"]
+
+[[rule]]
+id       = "privilege-equals-word"
+decision = "deny"
+reason   = "`{privilege.name}` is a {privilege.what} spelled with a leading `=`: zsh expands `=WORD` to the PATH lookup of WORD, so what it names is not what it is written as. Rewrite it with a literal path."
+[rule.match]
+tool = "privilege"
+"privilege.classes" = ["equals_word"]

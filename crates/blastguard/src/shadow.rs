@@ -261,7 +261,9 @@ fn callsite_families_migrated() -> bool {
                 | Family::Condukt
                 | Family::HighBlast
                 | Family::ScratchPlace
+                | Family::Privilege
                 | Family::Git
+                | Family::GitEnvRange
         )
     })
 }

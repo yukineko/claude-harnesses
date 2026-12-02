@@ -35,10 +35,12 @@ const UNDETERMINED: &[&str] = &[
     "cat /etc/hostname # it's\nsudo -n true",
     // ANSI-C quoting
     "cat $'\\'' ; ls /tmp",
-    // command / process substitution and backticks run a hidden command
-    "ls $(pwd)",
+    // process substitution runs a hidden command
     "cat <(ls /tmp)",
-    "ls `pwd`",
+    // `$(…)` and backticks were removed 2026-12-02 (main session decision,
+    // delegated by the user): a command substitution's boundary is
+    // determinable (nested command), four existing Allow/Ask tests use it, and
+    // the hook-level shellexp ban already denies `$(` and backticks outright.
 ];
 
 #[test]

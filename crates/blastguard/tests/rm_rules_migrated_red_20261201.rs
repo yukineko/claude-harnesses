@@ -41,7 +41,10 @@ fn rules_rm_toml_exists_with_deny_rule() {
     let p = crate_path("rules/rm.toml");
     let text = fs::read_to_string(&p).unwrap_or_else(|e| panic!("cannot read {p:?}: {e}"));
     assert!(!text.trim().is_empty(), "{p:?} is empty");
-    assert!(text.contains("tool = \"rm\""), "no rule matches tool = \"rm\"");
+    assert!(
+        text.contains("tool = \"rm\""),
+        "no rule matches tool = \"rm\""
+    );
     assert!(
         text.contains("decision = \"deny\""),
         "no deny rule in rules/rm.toml"
@@ -97,7 +100,10 @@ fn legacy_rm_judgment_removed() {
         }
         Err(_) => {
             let d = fs::read_to_string(crate_path("src/detect.rs")).expect("detect.rs");
-            assert!(!d.contains("mod rm;"), "rm.rs missing but `mod rm;` remains");
+            assert!(
+                !d.contains("mod rm;"),
+                "rm.rs missing but `mod rm;` remains"
+            );
         }
     }
     let d = fs::read_to_string(crate_path("src/detect.rs")).expect("detect.rs");

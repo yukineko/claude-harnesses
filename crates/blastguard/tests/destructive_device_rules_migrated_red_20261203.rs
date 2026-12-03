@@ -231,7 +231,6 @@ fn near_miss_controls_stay_allow() {
 /// `Family::DestructiveDevice` is migrated and its rule file exists with
 /// `tool = "device"` facts.
 #[test]
-#[ignore = "RED until C10 migration (mig-c10-destructive-device) lands Family::DestructiveDevice"]
 fn destructive_device_family_is_migrated_with_rule_file() {
     let fams = format!("{MIGRATED_FAMILIES:?}");
     assert!(
@@ -250,7 +249,6 @@ fn destructive_device_family_is_migrated_with_rule_file() {
 /// Every fixed id is defined with the right decision (all Deny except
 /// `device-shred-confined`, which is Ask).
 #[test]
-#[ignore = "RED until C10 migration (mig-c10-destructive-device) defines the device-* rule ids"]
 fn every_device_rule_id_defined_with_right_decision() {
     let toml = all_rules_text();
     let mut bad = Vec::new();
@@ -272,7 +270,6 @@ fn every_device_rule_id_defined_with_right_decision() {
 /// For each representative input, when legacy says Allow the engine alone must
 /// still Deny, attributed to the fixed rule id: only the engine can supply that.
 #[test]
-#[ignore = "RED until C10 migration (mig-c10-destructive-device): engine must decide device destruction"]
 fn each_device_form_denied_by_engine_rule_with_fixed_id() {
     let toml = all_rules_text();
     for (cmd, want_id) in DENY_ROWS {
@@ -301,7 +298,6 @@ fn each_device_form_denied_by_engine_rule_with_fixed_id() {
 
 /// The legacy C10 sites no longer construct the Decision.
 #[test]
-#[ignore = "RED until C10 migration (mig-c10-destructive-device) removes the hand-written C10 sites"]
 fn legacy_device_deny_sites_removed() {
     let det = read_src("src/detect.rs");
     assert!(

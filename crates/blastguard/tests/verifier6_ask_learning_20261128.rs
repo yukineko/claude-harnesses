@@ -498,7 +498,11 @@ fn r6_shell_script_file_run_is_never_learned_allow() {
         let p = bash(&e.wt, &c);
         // Ruling 2026-12-02 (aa561e6d): a program fed on stdin (`bash < FILE`) is
         // Deny, not Ask; a script NAMED as an argument stays Ask.
-        let want = if c.starts_with("bash < ") { "deny" } else { "ask" };
+        let want = if c.starts_with("bash < ") {
+            "deny"
+        } else {
+            "ask"
+        };
         assert_eq!(
             decide_with(&e, &no_table(&e), None, &p),
             want,

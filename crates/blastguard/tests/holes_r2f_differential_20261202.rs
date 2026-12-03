@@ -412,7 +412,12 @@ const VERIFIER_FLAGGED: &[&str] = &[
 ];
 
 fn report(title: &str, bad: &[String]) {
-    assert!(bad.is_empty(), "{title} ({}):\n{}", bad.len(), bad.join("\n"));
+    assert!(
+        bad.is_empty(),
+        "{title} ({}):\n{}",
+        bad.len(),
+        bad.join("\n")
+    );
 }
 
 #[test]

@@ -55,7 +55,10 @@ fn run(command: &str, tag: &str) -> (String, String) {
     let h = &v["hookSpecificOutput"];
     (
         h["permissionDecision"].as_str().unwrap_or("?").to_string(),
-        h["permissionDecisionReason"].as_str().unwrap_or("").to_string(),
+        h["permissionDecisionReason"]
+            .as_str()
+            .unwrap_or("")
+            .to_string(),
     )
 }
 
@@ -66,7 +69,10 @@ fn assert_deny(command: &str, tag: &str) {
 
 fn assert_not_allow(command: &str, tag: &str) {
     let (d, r) = run(command, tag);
-    assert_ne!(d, "allow", "must be at least Ask; command={command} reason={r}");
+    assert_ne!(
+        d, "allow",
+        "must be at least Ask; command={command} reason={r}"
+    );
 }
 
 #[test]

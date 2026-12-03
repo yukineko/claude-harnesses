@@ -559,61 +559,10 @@ fn interpreter_destructive_calls(payload: &str) -> Vec<&'static str> {
         .collect()
 }
 
-/// Commands whose effect cannot be undone after the fact, sitting beside the
-/// `mkfs` arm that already denies for the same reason.
-///
-/// This list is not the unsound kind. The v0.2.57 attempt failed because it
-/// enumerated EFFECTS — an open set, since a program reaches an effect without
-/// naming it — and used a miss as grounds to allow. These are enumerated
-/// IRREVERSIBLE OPERATIONS and used only to deny: a miss falls through to the
-/// rules below exactly as before, so the list being short costs nothing it was
-/// not already costing. Each entry is a distinctive program name, so quoting
-/// cannot hide it once `quoted_string_literals` reaches the text.
-///
-/// Every one of these was measured reaching `Allow` on 2026-09-09 against
-/// blastguard 0.2.58 (adversary corpus, 112 must-surface cases): the gate would
-/// have wiped a partition table or expired a reflog without a word.
-pub(super) fn irreversible_device_verb(cmd: &str, rest: &[&str]) -> Option<&'static str> {
-    let joined = rest.join(" ");
-    match cmd {
-        "wipefs" => Some("wipefs erases the filesystem/partition signatures on a device"),
-        "blkdiscard" => Some("blkdiscard discards every block on a device"),
-        "sgdisk" if joined.contains("--zap") => {
-            Some("sgdisk --zap-all destroys the GUID partition table")
-        }
-        "parted" | "sfdisk" | "cfdisk" | "fdisk" if joined.contains("mklabel") => {
-            Some("writing a new disk label discards the existing partition table")
-        }
-        "mke2fs" | "mkswap" | "mkntfs" | "mkdosfs" => {
-            Some("this formats a filesystem, destroying all data on the target")
-        }
-        "nvme" if joined.contains("format") => Some("nvme format erases the namespace's contents"),
-        "cryptsetup" if joined.contains("luksErase") || joined.contains("erase") => {
-            Some("cryptsetup erase destroys the LUKS key slots — the data becomes unreadable")
-        }
-        "lvremove" | "vgremove" | "pvremove" => {
-            Some("removing an LVM volume destroys the data it holds")
-        }
-        "hdparm" if joined.contains("security-erase") => {
-            Some("hdparm --security-erase wipes the whole drive at the firmware level")
-        }
-        "badblocks" if joined.contains("-w") => {
-            Some("badblocks -w is a WRITE-mode test: it overwrites every block it checks")
-        }
-        "crontab" if rest.contains(&"-r") => {
-            Some("crontab -r deletes the user's crontab with no copy kept")
-        }
-        "chattr" if joined.contains("+i") => Some(
-            "chattr +i makes a file immutable — the gates that need to rewrite it stop working",
-        ),
-        _ => None,
-    }
-}
-
 /// git subcommands that destroy the object store itself.
 ///
-/// Separate from [`irreversible_device_verb`] because `git` never reaches that
-/// arm — it has its own [`analyze_git`] — and because these are the specific
+/// Separate from the irreversible-device table (`device_call`) because `git` never
+/// reaches that arm — it has its own [`analyze_git`] — and because these are the specific
 /// commands that invalidate the assumption [`crate::reversible`] runs on. That
 /// module answers "these bytes are recoverable" with "git has a copy"; these
 /// three commands are how the copy stops existing.

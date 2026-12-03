@@ -92,7 +92,9 @@ fn force_push_refused_by_engine_rule_with_id() {
 fn rs_files(dir: &Path, out: &mut Vec<PathBuf>) {
     let rd = fs::read_dir(dir).unwrap_or_else(|e| panic!("cannot read dir {dir:?}: {e}"));
     for ent in rd {
-        let p = ent.unwrap_or_else(|e| panic!("dir entry in {dir:?}: {e}")).path();
+        let p = ent
+            .unwrap_or_else(|e| panic!("dir entry in {dir:?}: {e}"))
+            .path();
         if p.is_dir() {
             rs_files(&p, out);
         } else if p.extension().is_some_and(|x| x == "rs") {
@@ -109,7 +111,11 @@ fn rs_files(dir: &Path, out: &mut Vec<PathBuf>) {
 fn legacy_git_judgment_removed() {
     let mut files = Vec::new();
     rs_files(&crate_path("src"), &mut files);
-    assert!(files.len() > 20, "src scan found only {} files", files.len());
+    assert!(
+        files.len() > 20,
+        "src scan found only {} files",
+        files.len()
+    );
     let detect = fs::read_to_string(crate_path("src/detect.rs")).expect("detect.rs");
     assert!(!detect.trim().is_empty(), "detect.rs read empty");
     let mut offenders = Vec::new();

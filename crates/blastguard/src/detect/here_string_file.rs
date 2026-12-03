@@ -32,11 +32,11 @@ use super::heredoc::{
     is_python_file_target, quotes_balance, INERT_LATER_COMMANDS,
 };
 use super::script_file_decide::{decide, payload_class};
-use crate::facts::script_file::{class, TOOL_HERE_STRING};
 use super::{
     analyze_shell_payload, command_candidates, here_string_spans, normalized_command,
     quote_aware_words, split_segments, Ctx, Decision, VerdictAcc,
 };
+use crate::facts::script_file::{class, TOOL_HERE_STRING};
 
 /// The verdict on the here-strings `stage` (one pipe stage of `cmd`) writes to
 /// a file through `cat` or `tee`; Allow when the stage writes none. See the

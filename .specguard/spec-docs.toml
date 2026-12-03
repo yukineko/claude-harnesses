@@ -663,6 +663,16 @@ doc = "docs/specs/blastguard-declarative-rules.md"
 reason = "section '4. ルールスキーマ(b)' subsection 'facts 語彙' (privilege.classes) and section '10. facts lib の境界(h)': the call site extracting privilege facts (sudo/su/doas, alias, env -S, .git forge, worktree keys, zsh-only syntax, =WORD) for rules/privilege.toml."
 
 [[spec]]
+path = "crates/blastguard/src/facts/device.rs"
+doc = "docs/specs/blastguard-declarative-rules.md"
+reason = "section '4. ルールスキーマ(b)' subsection 'facts 語彙' (device.classes) and section '10. facts lib の境界(h)': destructive-device / fork-bomb / shred fact vocabulary feeding rules/destructive_device.toml."
+
+[[spec]]
+path = "crates/blastguard/src/detect/device_call.rs"
+doc = "docs/specs/blastguard-declarative-rules.md"
+reason = "section '4. ルールスキーマ(b)' subsection 'facts 語彙' (device.classes) and section '10. facts lib の境界(h)': the call site extracting device facts (fork-bomb signature, shred targets and placement, mkfs*, the irreversible-operation table) for rules/destructive_device.toml (mig-c10-destructive-device); it holds no verdict."
+
+[[spec]]
 path = "crates/blastguard/src/facts/protected.rs"
 doc = "docs/specs/blastguard-declarative-rules.md"
 reason = "section '4. ルールスキーマ(b)' subsection 'facts 語彙' (protected.classes) and section '10. facts lib の境界(h)': protected / file_tool fact extraction feeding rules/protected.toml."

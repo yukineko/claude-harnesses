@@ -254,16 +254,9 @@ analyse — it cannot tell what this would do, so it refuses to guess"
         // Known keeps the legacy verdict exactly as before. Precedent: `rm`
         // (`rm/new_layer.rs`).
         // (`truncate` itself is the fileops arm above.)
-        "shred" => shape_deny_or_confined_ask(
-            ctx,
-            "shred",
-            "shred",
-            &positional_operands(
-                rest,
-                &["-n", "--iterations", "-s", "--size", "--random-source"],
-            ),
-            "shred destroys file contents irreversibly",
-        ),
+        // `shred` (C10): the targets are read and placed in `device_call`;
+        // `rules/destructive_device.toml` decides Deny vs the confined Ask.
+        "shred" => device_call::shred(ctx, rest),
         // CA-blastguard-009 (`tee FILE` truncates like `>`): see `tee.rs`.
         "tee" => tee::tee_decision(rest, ctx),
         // CA-blastguard-006: a bare top-level command-interpreter invocation
@@ -274,10 +267,10 @@ analyse — it cannot tell what this would do, so it refuses to guess"
         // of the invocation. See `analyze_code_interpreter`.
         cmd if is_code_interpreter(cmd) => analyze_code_interpreter(cmd, rest, seg, depth, ctx),
         other => {
-            if other.starts_with("mkfs") {
-                Decision::deny("mkfs formats a filesystem, destroying all data")
-            } else if let Some(reason) = irreversible_device_verb(other, rest) {
-                Decision::deny(reason)
+            // `mkfs*` and the irreversible-operation table (C10): read in
+            // `device_call`; `rules/destructive_device.toml` decides.
+            if let Some(deny) = device_call::verb_deny(other, rest) {
+                deny
             } else {
                 // Round 2: was `Allow`; see `unknown_verb_protected_ask`.
                 // `tokens[..idx]` = env prefix (`ACK_PAGER=sh ack`, ba09708a).

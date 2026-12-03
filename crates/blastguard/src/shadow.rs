@@ -262,6 +262,7 @@ fn callsite_families_migrated() -> bool {
                 | Family::HighBlast
                 | Family::ScratchPlace
                 | Family::Privilege
+                | Family::DestructiveDevice
                 | Family::Git
                 | Family::GitEnvRange
         )

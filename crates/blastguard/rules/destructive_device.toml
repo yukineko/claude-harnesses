@@ -1,0 +1,150 @@
+# destructive_device ルール (カタログ C10 DestructiveDevice, mig-c10-destructive-device)。
+#
+# デバイス破壊・fork bomb・`shred` など「取り戻せない破壊」を決める唯一の正典。旧
+# detect.rs の fork bomb 署名 Deny、detect/command_at.rs の `shred` / `mkfs*` の腕、
+# detect/interpreter.rs の irreversible_device_verb 表の判定部は削除済み。
+#
+# facts (src/facts/device.rs。抽出は detect/device_call.rs):
+#   device.classes   観測した形の語 (ちょうど 1 つ)
+#   {device.detail}  shred_confined のときだけ入る質問文 (安全な root と対象を名指しする。
+#                    文中の固定句 `is confined to` を rule_id.rs が
+#                    scoped-destructive-confined の id に使う)
+#
+# deny は理由文を legacy と 1 バイトも変えない (rule_id.rs が理由文で id を引く箇所がある)。
+# ask は shred_confined の 1 つだけ。allow は書かない: 呼び出し点は破壊的な形を観測した
+# ときだけ engine を呼ぶので、どのルールにも一致しない記録は呼び出し側が Deny に倒す
+# (判定不能は制限側)。
+
+# --- deny ---
+
+[[rule]]
+id       = "device-fork-bomb"
+decision = "deny"
+reason   = "fork bomb pattern detected"
+[rule.match]
+tool = "device"
+"device.classes" = ["fork_bomb"]
+
+[[rule]]
+id       = "device-mkfs"
+decision = "deny"
+reason   = "mkfs formats a filesystem, destroying all data"
+[rule.match]
+tool = "device"
+"device.classes" = ["mkfs"]
+
+[[rule]]
+id       = "device-format"
+decision = "deny"
+reason   = "this formats a filesystem, destroying all data on the target"
+[rule.match]
+tool = "device"
+"device.classes" = ["format"]
+
+[[rule]]
+id       = "device-wipefs"
+decision = "deny"
+reason   = "wipefs erases the filesystem/partition signatures on a device"
+[rule.match]
+tool = "device"
+"device.classes" = ["wipefs"]
+
+[[rule]]
+id       = "device-blkdiscard"
+decision = "deny"
+reason   = "blkdiscard discards every block on a device"
+[rule.match]
+tool = "device"
+"device.classes" = ["blkdiscard"]
+
+[[rule]]
+id       = "device-sgdisk-zap"
+decision = "deny"
+reason   = "sgdisk --zap-all destroys the GUID partition table"
+[rule.match]
+tool = "device"
+"device.classes" = ["sgdisk_zap"]
+
+[[rule]]
+id       = "device-disk-label"
+decision = "deny"
+reason   = "writing a new disk label discards the existing partition table"
+[rule.match]
+tool = "device"
+"device.classes" = ["disk_label"]
+
+[[rule]]
+id       = "device-nvme-format"
+decision = "deny"
+reason   = "nvme format erases the namespace's contents"
+[rule.match]
+tool = "device"
+"device.classes" = ["nvme_format"]
+
+[[rule]]
+id       = "device-cryptsetup-erase"
+decision = "deny"
+reason   = "cryptsetup erase destroys the LUKS key slots — the data becomes unreadable"
+[rule.match]
+tool = "device"
+"device.classes" = ["cryptsetup_erase"]
+
+[[rule]]
+id       = "device-lvm-remove"
+decision = "deny"
+reason   = "removing an LVM volume destroys the data it holds"
+[rule.match]
+tool = "device"
+"device.classes" = ["lvm_remove"]
+
+[[rule]]
+id       = "device-hdparm-erase"
+decision = "deny"
+reason   = "hdparm --security-erase wipes the whole drive at the firmware level"
+[rule.match]
+tool = "device"
+"device.classes" = ["hdparm_erase"]
+
+[[rule]]
+id       = "device-badblocks-write"
+decision = "deny"
+reason   = "badblocks -w is a WRITE-mode test: it overwrites every block it checks"
+[rule.match]
+tool = "device"
+"device.classes" = ["badblocks_write"]
+
+[[rule]]
+id       = "device-crontab-remove"
+decision = "deny"
+reason   = "crontab -r deletes the user's crontab with no copy kept"
+[rule.match]
+tool = "device"
+"device.classes" = ["crontab_remove"]
+
+[[rule]]
+id       = "device-chattr-immutable"
+decision = "deny"
+reason   = "chattr +i makes a file immutable — the gates that need to rewrite it stop working"
+[rule.match]
+tool = "device"
+"device.classes" = ["chattr_immutable"]
+
+# shred の形そのものが問題で、全ターゲットが安全な root の内側と確定できなかった。
+[[rule]]
+id       = "device-shred"
+decision = "deny"
+reason   = "shred destroys file contents irreversibly"
+[rule.match]
+tool = "device"
+"device.classes" = ["shred"]
+
+# --- ask ---
+
+# shred の全ターゲットが安全な root の内側と確定できた: 影響範囲が有限なので質問に落とす。
+[[rule]]
+id       = "device-shred-confined"
+decision = "ask"
+reason   = "{device.detail}"
+[rule.match]
+tool = "device"
+"device.classes" = ["shred_confined"]

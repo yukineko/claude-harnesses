@@ -72,6 +72,7 @@ mod condukt_call;
 mod confined;
 mod cwd;
 mod denoise;
+mod device_call;
 mod echo_script_file;
 mod executors;
 mod file_tool_call;
@@ -88,13 +89,13 @@ mod here_string_file;
 pub(crate) mod heredoc;
 mod heredoc_data;
 mod inert;
-pub mod list_split;
 mod interpreter;
+pub mod list_split;
 mod option_words;
 mod payload;
 mod printf_eval;
-mod program_shape;
 mod privilege_call;
+mod program_shape;
 mod protected_call;
 mod readings;
 mod readonly;
@@ -189,9 +190,8 @@ use protected_call::{
 };
 
 use interpreter::{
-    analyze_code_interpreter, interpreter_code_verdict, irreversible_device_verb,
-    irreversible_git_subcommand, is_code_interpreter, quoted_string_literals, strip_version_suffix,
-    PythonReader,
+    analyze_code_interpreter, interpreter_code_verdict, irreversible_git_subcommand,
+    is_code_interpreter, quoted_string_literals, strip_version_suffix, PythonReader,
 };
 
 use payload::{
@@ -797,10 +797,10 @@ fn detect_bash_after_data_bodies(cmd: &str, depth: usize, ctx: &Ctx<'_>) -> Deci
 /// Every rule of [`detect_bash`] after its budget guard and here-document
 /// steps 0 / 0b, on `cmd` as given.
 fn detect_bash_rules(cmd: &str, depth: usize, ctx: &Ctx<'_>) -> Decision {
-    // 1. Fork bomb (whitespace-insensitive signature).
-    let compact: String = cmd.chars().filter(|c| !c.is_whitespace()).collect();
-    if compact.contains(":(){") && compact.contains(":|:") {
-        return Decision::deny("fork bomb pattern detected");
+    // 1. Fork bomb (whitespace-insensitive signature). The signature is read in
+    // `device_call`; `rules/destructive_device.toml` decides.
+    if let Some(deny) = device_call::fork_bomb(cmd) {
+        return deny;
     }
 
     // 1b. Egress: bash's `/dev/tcp/`/`/dev/udp/` pseudo-devices open a raw

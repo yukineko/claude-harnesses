@@ -22,6 +22,7 @@
 //!   facts は `Covered(Decision::Ask(..))` (§6)。
 
 use crate::facts::condukt::CondukFacts;
+use crate::facts::device::DeviceFacts;
 use crate::facts::executors::ExecutorsFacts;
 use crate::facts::fileops::FileopsFacts;
 use crate::facts::find_xargs::FindXargsFacts;
@@ -78,6 +79,7 @@ const BUNDLED_SCRATCH_PLACE: &str = include_str!("../../rules/scratch_place.toml
 const BUNDLED_PROTECTED: &str = include_str!("../../rules/protected.toml");
 /// 同梱の privilege ルール (privilege-migrate)。同上。
 const BUNDLED_PRIVILEGE: &str = include_str!("../../rules/privilege.toml");
+const BUNDLED_DESTRUCTIVE_DEVICE: &str = include_str!("../../rules/destructive_device.toml");
 /// 同梱の git_env_range ルール (git-env-range-migrate)。同上。
 const BUNDLED_GIT_ENV_RANGE: &str = include_str!("../../rules/git_env_range.toml");
 
@@ -144,6 +146,10 @@ pub enum Family {
     /// (`RuleSet::evaluate_privilege`)。権限昇格・alias・`.git` 偽造・zsh 専用構文など、
     /// 形そのものを丸ごと禁じる族 (カタログ C1)。
     Privilege,
+    /// `rules/destructive_device.toml`。`facts::device` の facts を評価する
+    /// (`RuleSet::evaluate_device`)。デバイス破壊・fork bomb・`shred` など、取り戻せない
+    /// 破壊 (カタログ C10)。
+    DestructiveDevice,
     /// `rules/git_env_range.toml`。`facts::git_env_range` の facts を評価する
     /// (`RuleSet::evaluate_git_env_range`)。git の環境変数 / git config による範囲拒否。
     GitEnvRange,
@@ -174,6 +180,7 @@ pub const MIGRATED_FAMILIES: &[Family] = &[
     Family::ScratchPlace,
     Family::Protected,
     Family::Privilege,
+    Family::DestructiveDevice,
     Family::GitEnvRange,
 ];
 
@@ -288,6 +295,7 @@ enum Field {
     ScClasses,
     PrClasses,
     PvClasses,
+    DvClasses,
     GerClasses,
 }
 
@@ -340,6 +348,7 @@ enum View<'a> {
     ScratchPlace(&'a ScratchPlaceFacts),
     Protected(&'a ProtectedFacts),
     Privilege(&'a PrivilegeFacts),
+    Device(&'a DeviceFacts),
     GitEnvRange(&'a GitEnvRangeFacts),
     Git(&'a GitFacts),
     FindXargs(&'a FindXargsFacts),
@@ -363,6 +372,7 @@ impl View<'_> {
             View::ScratchPlace(_) => "scratch_place",
             View::Protected(_) => "protected",
             View::Privilege(_) => "privilege",
+            View::Device(_) => "device",
             View::GitEnvRange(_) => "git_env_range",
             View::Git(_) => "git",
             View::FindXargs(f) => f.tool,
@@ -416,6 +426,7 @@ impl View<'_> {
             (View::Privilege(p), Field::PvClasses) => {
                 p.classes.iter().map(String::as_str).collect()
             }
+            (View::Device(d), Field::DvClasses) => d.classes.iter().map(String::as_str).collect(),
             (View::GitEnvRange(g), Field::GerClasses) => {
                 g.classes.iter().map(String::as_str).collect()
             }
@@ -501,6 +512,8 @@ impl View<'_> {
             View::Privilege(p) => reason
                 .replace("{privilege.what}", &p.what)
                 .replace("{privilege.name}", &p.name),
+            // device: `{device.detail}` は呼び出し点が組んだ質問文 (安全な root と対象を名指しする)。
+            View::Device(d) => reason.replace("{device.detail}", &d.detail),
             // git_env_range: `{git_env_range.detail}` は事実抽出側が組んだ理由文 (名前・値・
             // パス、または probe の理由文) をそのまま差し込む。
             View::GitEnvRange(g) => reason.replace("{git_env_range.detail}", &g.detail),
@@ -616,6 +629,7 @@ fn parse_field(family: Family, name: &str) -> Option<Field> {
         (Family::ScratchPlace, "scratch.classes") => Some(Field::ScClasses),
         (Family::Protected, "protected.classes") => Some(Field::PrClasses),
         (Family::Privilege, "privilege.classes") => Some(Field::PvClasses),
+        (Family::DestructiveDevice, "device.classes") => Some(Field::DvClasses),
         (Family::GitEnvRange, "git_env_range.classes") => Some(Field::GerClasses),
         (Family::Readonly, "readonly.read_only") => Some(Field::RoReadOnly),
         (Family::Readonly, "readonly.exec_flag") => Some(Field::RoExecFlag),
@@ -685,6 +699,7 @@ fn parse_cond(family: Family, key: &str, v: &toml::Value) -> Result<Cond, String
             | Field::ScClasses
             | Field::PrClasses
             | Field::PvClasses
+            | Field::DvClasses
             | Field::GerClasses
             | Field::FxFeedClasses => Ok(Cond::EqList(field, str_list(v).ok_or_else(bad)?)),
             _ => Ok(Cond::EqStr(field, v.as_str().ok_or_else(bad)?.to_string())),
@@ -903,6 +918,7 @@ impl RuleSet {
                 RuleSet::from_toml(Family::ScratchPlace, BUNDLED_SCRATCH_PLACE),
                 RuleSet::from_toml(Family::Protected, BUNDLED_PROTECTED),
                 RuleSet::from_toml(Family::Privilege, BUNDLED_PRIVILEGE),
+                RuleSet::from_toml(Family::DestructiveDevice, BUNDLED_DESTRUCTIVE_DEVICE),
                 RuleSet::from_toml(Family::GitEnvRange, BUNDLED_GIT_ENV_RANGE),
             ])
         })
@@ -1196,6 +1212,26 @@ impl RuleSet {
             &Determination::known(Some(facts.clone())),
             View::GitEnvRange,
             "a git environment / git config range check matched no declarative rule; blastguard refuses to guess",
+        )
+        .unwrap_or((Outcome::NotCovered, None))
+    }
+
+    /// 1 つの device 判定点 (破壊的な形の観測) の facts を評価する。評価順・fail-closed は
+    /// [`RuleSet::evaluate_privilege`] と同じ。どのルールにも一致しなければ `NotCovered`。
+    pub fn evaluate_device(&self, facts: &DeviceFacts) -> (Outcome, Option<String>) {
+        if let Some(why) = &self.load_error {
+            return (
+                Outcome::Covered(Decision::Deny(format!(
+                    "blastguard rules failed to load (all denied): {why}"
+                ))),
+                None,
+            );
+        }
+        self.eval_family(
+            Family::DestructiveDevice,
+            &Determination::known(Some(facts.clone())),
+            View::Device,
+            "a destructive-device check matched no declarative rule; blastguard refuses to guess",
         )
         .unwrap_or((Outcome::NotCovered, None))
     }

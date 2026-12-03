@@ -14,9 +14,7 @@
 //! here for these verbs, so the engine (not the dispatcher) decides it and the
 //! shadow composition sees its rule id.
 
-use super::super::{
-    rm::dd_of_operands, scratch_tree::cp_recursive_verdict, system_paths, tee,
-};
+use super::super::{rm::dd_of_operands, scratch_tree::cp_recursive_verdict, system_paths, tee};
 use super::{
     chmod_mode_and_targets, chown_owner_and_targets, copy_move_verdict, home_asset_deny,
     is_recursive_copy, legacy_copy_args, mode_removes_exec, mode_removes_read, parse_copy_args,

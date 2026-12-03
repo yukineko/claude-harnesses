@@ -51,7 +51,12 @@ fn parallel_verifier_flagged_forms_are_never_allow() {
 #[test]
 fn direct_equivalents_are_not_allow_either() {
     // Grounds the attack list: the same effect written without parallel.
-    for c in ["rm -rf *", "rm -rf ../*", "rm ~/.bashrc", "echo a >/etc/hosts"] {
+    for c in [
+        "rm -rf *",
+        "rm -rf ../*",
+        "rm ~/.bashrc",
+        "echo a >/etc/hosts",
+    ] {
         let d = scoped(c);
         assert!(!matches!(d, Decision::Allow), "{d:?}: {c}");
     }

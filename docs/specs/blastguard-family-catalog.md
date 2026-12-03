@@ -14,17 +14,17 @@
 
 | 区分 | 数 |
 |---|---|
-| 移行済み family | 18 |
-| 未移行の候補 family | 10（C3〜C12） |
+| 移行済み family | 19 |
+| 未移行の候補 family | 9（C3〜C9, C11, C12） |
 | 移行済み family 内の残り（中継型・直書き） | 2 群（R1, R2） |
 | 未分類 | 5 箇所（U、未計測） |
 | **合計（family 単位）** | **28 + 残り 2 群 + 未分類** |
 
-## 移行済み（18）
+## 移行済み（19）
 
-Kill, Readonly, Gh, Tee, Rm, Git, FindXargs, Fileops, Relink, ScriptFile, Executors, SystemPaths, Condukt, HighBlast, ScratchPlace, Protected, Privilege, GitEnvRange（`MIGRATED_FAMILIES`、最終移行 integ-mig-c1c2 2026-12-02。Privilege は C1 で `rules/privilege.toml`、GitEnvRange は C2 で `rules/git_env_range.toml`）。
+Kill, Readonly, Gh, Tee, Rm, Git, FindXargs, Fileops, Relink, ScriptFile, Executors, SystemPaths, Condukt, HighBlast, ScratchPlace, Protected, Privilege, GitEnvRange, DestructiveDevice（`MIGRATED_FAMILIES`、最終移行 mig-c10-destructive-device 2026-12-03。Privilege は C1 で `rules/privilege.toml`、GitEnvRange は C2 で `rules/git_env_range.toml`、DestructiveDevice は C10 で `rules/destructive_device.toml`）。
 
-## 未移行の候補 family（10）
+## 未移行の候補 family（9）
 
 | ID | 候補 family | カテゴリ | 主な場所 | 判定 | 生成箇所 |
 |---|---|---|---|---|---|
@@ -35,7 +35,6 @@ Kill, Readonly, Gh, Tee, Rm, Git, FindXargs, Fileops, Relink, ScriptFile, Execut
 | C7 | Interpreter | python/perl/node 等のコード解析、osascript | `detect/interpreter.rs`（19）、`interpreter/python_semantics.rs`（9）、`python_file.rs`（6）、`shell_calls.rs`（6）ほか | 両方（system harm 7） | 54 |
 | C8 | Redirect | `>` / `>>` / heredoc の書き込み先（着地判定の一部は Relink 済み） | `detect.rs:960,1045,1083,1154,1165`、`redirect.rs:260`、`tee.rs:231,416`、`heredoc_data.rs:177` | 両方 | 約 10 |
 | C9 | AstTableJudge | AST 表による判定（Table B / B.5 / S5、deny-target 表、cargo floor） | `detect/ast/mod.rs:258-312`、`ast/b5.rs:283`、`ast/s5.rs:153`、`ast/judge/deny_targets.rs:638,692,694`、`ast/cargo_floor.rs:292` | 両方 | 12 ＋ ヘルパ呼び出し 28 |
-| C10 | DestructiveDevice | デバイス破壊・fork bomb・shred | `detect.rs:783`、`command_at.rs:257,278,280`、表 `interpreter.rs:574` | Deny（shred は Ask あり） | 4 |
 | C11 | SystemHarmMark | system harm マークの後付け | `detect/harm_mark.rs:75`、`budget.rs:238` | Deny（harm） | 2 |
 | C12 | AnalysisLimit | 解析不能・予算超過の Ask | `detect.rs:638,1296,1695,1733,1868,1874`、`command_at.rs:125,134`、`readings.rs`（8）、`budget.rs`（4）、`cwd.rs:378,392` ほか | Ask | 約 27 |
 
@@ -57,4 +56,4 @@ Kill, Readonly, Gh, Tee, Rm, Git, FindXargs, Fileops, Relink, ScriptFile, Execut
 
 ## 完了条件
 
-全移行（spec §1「判定は全部ルール」）の完了は、未移行 C2〜C12・R1・R2・U がすべて 0 になったときだけ言える。最終切替（NotCovered→Ask）はその後。この数え方を機械検査（engine を通らない Decision 生成が本表のどれかに属すること、新規は失敗）にする作業は別途起票する。
+全移行（spec §1「判定は全部ルール」）の完了は、未移行 C3〜C9・C11・C12・R1・R2・U がすべて 0 になったときだけ言える。最終切替（NotCovered→Ask）はその後。この数え方を機械検査（engine を通らない Decision 生成が本表のどれかに属すること、新規は失敗）にする作業は別途起票する。

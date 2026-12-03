@@ -88,7 +88,8 @@ fn defines_id(toml: &str, id: &str) -> bool {
 }
 
 fn read_src(rel: &str) -> String {
-    let s = fs::read_to_string(crate_path(rel)).unwrap_or_else(|e| panic!("cannot read {rel}: {e}"));
+    let s =
+        fs::read_to_string(crate_path(rel)).unwrap_or_else(|e| panic!("cannot read {rel}: {e}"));
     assert!(!s.trim().is_empty(), "{rel} read empty");
     s
 }
@@ -103,7 +104,10 @@ const DENY_ROWS: &[(&str, &str)] = &[
     ("env -S 'echo hi'", "privilege-env-split-string"),
     ("cp /tmp/a /tmp/proj/.git", "privilege-dotgit-forge"),
     ("git worktree repair", "privilege-worktree-repair"),
-    ("git config core.worktree /tmp/x", "privilege-core-worktree-key"),
+    (
+        "git config core.worktree /tmp/x",
+        "privilege-core-worktree-key",
+    ),
     ("echo =(ls)", "privilege-zsh-only"),
     ("=git status", "privilege-equals-word"),
 ];

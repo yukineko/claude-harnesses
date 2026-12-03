@@ -65,7 +65,18 @@ impl Decision {
 /// word), and it carries the fixed phrase `is confined to`, which
 /// [`crate::rule_id`] keys the `scoped-destructive-confined` id on.
 pub(super) fn confined_ask<S: AsRef<str>>(action: &str, root: &str, targets: &[S]) -> Decision {
-    Decision::ask(format!(
+    Decision::ask(confined_ask_reason(action, root, targets))
+}
+
+/// The wording of [`confined_ask`] as text, for a call site that hands the
+/// sentence to the rule engine as a fact (`{device.detail}`) instead of building
+/// the Decision itself.
+pub(super) fn confined_ask_reason<S: AsRef<str>>(
+    action: &str,
+    root: &str,
+    targets: &[S],
+) -> String {
+    format!(
         "{action} is confined to {root} — a safe root for this session (its project tree, its \
 worktree, or a temp dir), and every target ({}) resolved to a real path strictly inside it, \
 symlinks included. The blast radius is bounded, so this is a question rather than a refusal: \
@@ -75,5 +86,5 @@ approve it if that is the tree you meant.",
             .map(|t| t.as_ref())
             .collect::<Vec<&str>>()
             .join(" ")
-    ))
+    )
 }

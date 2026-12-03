@@ -264,6 +264,7 @@ fn callsite_families_migrated() -> bool {
                 | Family::Privilege
                 | Family::DestructiveDevice
                 | Family::Egress
+                | Family::Interpreter
                 | Family::StdinProgram
                 | Family::Git
                 | Family::GitEnvRange

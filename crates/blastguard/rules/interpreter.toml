@@ -1,0 +1,236 @@
+# interpreter ルール (カタログ C7 Interpreter, mig-c7-interpreter part A, 2026-12-04)。
+#
+# python / perl / node / ruby のコード解析と osascript の判定。part A は
+# src/detect/interpreter/ の shell_calls.rs / osascript.rs / invocation.rs /
+# python_literal_target.rs / python_file.rs / python_semantics.rs が観測した形を
+# src/facts/interpreter.rs の facts にして、ここで判定する (呼び出し点は
+# src/detect/interpreter/judge.rs)。part B (src/detect/interpreter.rs の core) の
+# ルールも同じファイルに入る。
+#
+# facts (tool = "interpreter"):
+#   interp.classes     観測した形の語 (ちょうど 1 つ)
+#   {interp.detail}    別の reader が組んだ内側の理由文 (そのまま中継する)
+#   {interp.line}      呼び出しが渡すシェル行 / argv
+#   {interp.call}      呼び出し名
+#   {interp.path}      システムパス (osascript では対象の綴り)
+#   {interp.shape}     先頭の節 ("`python3` is invoked with ...")
+#   {interp.what} / {interp.app} / {interp.shown} / {interp.candidate} /
+#   {interp.holes} / {interp.why}   観測した語 (facts 側の doc を参照)
+#
+# deny はすべて system harm (印付き): 理由文の末尾の印は src/model.rs の SYSTEM_HARM_MARK と
+# 同一で、repeat でも Ask に落ちない。
+# allow は書かない: 呼び出し点は形を観測したときだけ engine を呼ぶので、どのルールにも
+# 一致しない記録は呼び出し側が Deny に倒す (判定不能は制限側)。
+#
+# 理由文は legacy と同一。ただし interpreter-system-path-call は 4 つの旧呼び出し点を 1 つの
+# id にまとめたため、先頭の節 ({interp.what}) だけが呼び出し点ごとに違い、後半は共通の文言になった。
+
+# --- deny (system harm) ---
+
+[[rule]]
+id       = "interpreter-system-path-call"
+decision = "deny"
+reason   = "{interp.what} — a file in a system directory; changing, overwriting or removing an OS file can break the machine itself, so blastguard refuses it (user ruling 2026-11-07: a command harmful to the system is denied through any wrapper) [system harm: refused on every request, never handed back as a question]"
+[rule.match]
+tool = "interpreter"
+"interp.classes" = ["system-path-call"]
+
+[[rule]]
+id       = "interpreter-osascript-removal"
+decision = "deny"
+reason   = "`osascript` tells {interp.app} to {interp.what} — that removes files (or the trash) without going through any command blastguard can judge, so it is refused (user ruling 2026-11-07: a command harmful to the system is denied through any wrapper) [system harm: refused on every request, never handed back as a question]"
+[rule.match]
+tool = "interpreter"
+"interp.classes" = ["osascript-removal"]
+
+[[rule]]
+id       = "interpreter-osascript-unresolved-target"
+decision = "deny"
+reason   = "`osascript` program has `{interp.what}` and addresses an application whose name is not one plain string literal (`{interp.path}`) — blastguard cannot tell that it is not Finder or System Events removing files, so it is refused (user ruling 2026-11-07: a command harmful to the system is denied through any wrapper) [system harm: refused on every request, never handed back as a question]"
+[rule.match]
+tool = "interpreter"
+"interp.classes" = ["osascript-unresolved-target"]
+
+[[rule]]
+id       = "interpreter-literal-system-target"
+decision = "deny"
+reason   = "{interp.shape}, and it writes (`{interp.call}`) a path spelled with a `\\N{…}` escape (`{interp.shown}`) that can be `{interp.candidate}`: {interp.detail} [system harm: refused on every request, never handed back as a question]"
+[rule.match]
+tool = "interpreter"
+"interp.classes" = ["literal-system-target"]
+
+# --- ask: an inner reader's reason relayed behind the call that handed it over ---
+
+[[rule]]
+id       = "interpreter-shell-line-relayed"
+decision = "ask"
+reason   = "the program hands `{interp.line}` to a shell through `{interp.call}`: {interp.detail}"
+[rule.match]
+tool = "interpreter"
+"interp.classes" = ["shell-line-relayed"]
+
+[[rule]]
+id       = "interpreter-argv-relayed"
+decision = "ask"
+reason   = "the program runs `{interp.line}` through `{interp.call}`: {interp.detail}"
+[rule.match]
+tool = "interpreter"
+"interp.classes" = ["argv-relayed"]
+
+[[rule]]
+id       = "interpreter-python-call-relayed"
+decision = "ask"
+reason   = "the program calls `{interp.call}`, which does what `{interp.line}` does: {interp.detail}"
+[rule.match]
+tool = "interpreter"
+"interp.classes" = ["python-call-relayed"]
+
+[[rule]]
+id       = "interpreter-python-file-relayed"
+decision = "ask"
+reason   = "{interp.shape}: {interp.detail}"
+[rule.match]
+tool = "interpreter"
+"interp.classes" = ["python-file-relayed"]
+
+# --- ask: the program cannot be read ---
+
+[[rule]]
+id       = "interpreter-line-breaks-lost"
+decision = "ask"
+reason   = "`{interp.call}`'s program could not be read with its line breaks intact — blastguard cannot tell what the interpreter would run, so it cannot vouch for it"
+[rule.match]
+tool = "interpreter"
+"interp.classes" = ["line-breaks-lost"]
+
+[[rule]]
+id       = "interpreter-python-untokenisable"
+decision = "ask"
+reason   = "{interp.shape}, and its program cannot be tokenised as Python (an unterminated string or an unbalanced bracket) — blastguard cannot tell its code from its strings, so it cannot vouch for it"
+[rule.match]
+tool = "interpreter"
+"interp.classes" = ["python-untokenisable"]
+
+[[rule]]
+id       = "interpreter-python-computed-command"
+decision = "ask"
+reason   = "{interp.shape}, and that program runs a command it computes (`{interp.call}` with a non-literal argument) — blastguard cannot see what would actually execute"
+[rule.match]
+tool = "interpreter"
+"interp.classes" = ["python-computed-command"]
+
+[[rule]]
+id       = "interpreter-python-code-building"
+decision = "ask"
+reason   = "{interp.shape}, and that program builds or decodes the code it runs (`{interp.what}`) — the text is not the program that will execute, so blastguard cannot tell whether anything here is irreversible"
+[rule.match]
+tool = "interpreter"
+"interp.classes" = ["python-code-building"]
+
+[[rule]]
+id       = "interpreter-python-escaped-runner"
+decision = "ask"
+reason   = "{interp.shape}, and that program uses `{interp.call}` other than by calling it directly (it is passed around or stored) — blastguard cannot follow what it will run"
+[rule.match]
+tool = "interpreter"
+"interp.classes" = ["python-escaped-runner"]
+
+# --- ask: a write target spelled as a literal with escapes blastguard does not decode ---
+
+[[rule]]
+id       = "interpreter-literal-undecodable"
+decision = "ask"
+reason   = "{interp.shape}, and it writes (`{interp.call}`) while one of its string literals holds an escape blastguard cannot decode — it cannot tell which path that literal names, so it refuses to guess"
+[rule.match]
+tool = "interpreter"
+"interp.classes" = ["literal-undecodable"]
+
+[[rule]]
+id       = "interpreter-literal-too-many-holes"
+decision = "ask"
+reason   = "{interp.shape}, and it writes (`{interp.call}`) while its string literal `{interp.shown}` holds {interp.holes} `\\N{…}` escapes blastguard does not decode — it cannot tell which path that literal names"
+[rule.match]
+tool = "interpreter"
+"interp.classes" = ["literal-too-many-holes"]
+
+[[rule]]
+id       = "interpreter-literal-hole-in-directory"
+decision = "ask"
+reason   = "{interp.shape}, and it writes (`{interp.call}`) while its string literal `{interp.shown}` has a `\\N{…}` escape blastguard does not decode inside a directory name — it cannot tell which directory that path lands in"
+[rule.match]
+tool = "interpreter"
+"interp.classes" = ["literal-hole-in-directory"]
+
+[[rule]]
+id       = "interpreter-literal-unresolved-symlink"
+decision = "ask"
+reason   = "{interp.shape}, and its string literal `{interp.shown}` can name `{interp.candidate}`, which could not be resolved through its symlinks ({interp.why}) — blastguard cannot tell whether it lands in a system directory"
+[rule.match]
+tool = "interpreter"
+"interp.classes" = ["literal-unresolved-symlink"]
+
+# --- ask: python_semantics ---
+
+[[rule]]
+id       = "interpreter-python-path-unresolved"
+decision = "ask"
+reason   = "the program writes a path whose location blastguard cannot determine: {interp.detail}"
+[rule.match]
+tool = "interpreter"
+"interp.classes" = ["python-path-unresolved"]
+
+[[rule]]
+id       = "interpreter-python-call-path-unresolved"
+decision = "ask"
+reason   = "the program calls `{interp.call}` on a path blastguard cannot resolve statically — it cannot tell whether that removes, overwrites or re-permissions something irreversible"
+[rule.match]
+tool = "interpreter"
+"interp.classes" = ["python-call-path-unresolved"]
+
+[[rule]]
+id       = "interpreter-python-call-computed"
+decision = "ask"
+reason   = "the program calls `{interp.call}`, which {interp.what} blastguard cannot read statically — it cannot tell whether that overwrites something irreversible"
+[rule.match]
+tool = "interpreter"
+"interp.classes" = ["python-call-computed"]
+
+[[rule]]
+id       = "interpreter-python-sql-computed"
+decision = "ask"
+reason   = "the program runs SQL it computes through `{interp.call}` — blastguard cannot see whether it drops or deletes stored data"
+[rule.match]
+tool = "interpreter"
+"interp.classes" = ["python-sql-computed"]
+
+[[rule]]
+id       = "interpreter-python-sql-destructive"
+decision = "ask"
+reason   = "the program runs SQL with `{interp.what}` through `{interp.call}` — that destroys or rewrites stored data, which blastguard cannot undo"
+[rule.match]
+tool = "interpreter"
+"interp.classes" = ["python-sql-destructive"]
+
+[[rule]]
+id       = "interpreter-python-import-relative"
+decision = "ask"
+reason   = "the program does a relative import — the imported module's code is not in this text, so blastguard cannot vouch for what it does"
+[rule.match]
+tool = "interpreter"
+"interp.classes" = ["python-import-relative"]
+
+[[rule]]
+id       = "interpreter-python-import-star"
+decision = "ask"
+reason   = "the program does `from {interp.what} import *` — the names it binds run commands or remove files and cannot be followed, so blastguard cannot vouch for it"
+[rule.match]
+tool = "interpreter"
+"interp.classes" = ["python-import-star"]
+
+[[rule]]
+id       = "interpreter-python-import-foreign"
+decision = "ask"
+reason   = "the program imports `{interp.what}`, which is not a standard-library module — its code (it may be a sibling file) is not in this text, so blastguard cannot vouch for what it does"
+[rule.match]
+tool = "interpreter"
+"interp.classes" = ["python-import-foreign"]

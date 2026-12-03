@@ -14,6 +14,8 @@
 use std::collections::{HashMap, HashSet};
 
 use super::super::{analyze_shell_payload, Ctx, Decision};
+use super::judge::judge;
+use crate::facts::interpreter::{class, InterpreterFacts};
 
 mod method_refs;
 mod values;
@@ -1355,9 +1357,11 @@ pub(super) fn path_mutation_verdict(src: &str, depth: usize, ctx: &Ctx<'_>) -> D
         d @ Decision::Deny(_) => d,
         a @ Decision::Ask(_) => a,
         Decision::Allow => match undeterminable.rows.into_inner().into_iter().next() {
-            Some(row) => Decision::ask(format!(
-                "the program writes a path whose location blastguard cannot determine: {row}"
-            )),
+            Some(row) => {
+                let mut facts = InterpreterFacts::new(class::PYTHON_PATH_UNRESOLVED);
+                facts.detail = row.to_string();
+                judge(&facts)
+            }
             None => Decision::Allow,
         },
     }
@@ -1376,10 +1380,9 @@ fn judge_paths(
     pending: &mut Option<Decision>,
 ) -> Option<Decision> {
     let Some(paths) = path else {
-        pending.get_or_insert(Decision::ask(format!(
-            "the program calls `{n}` on a path blastguard cannot resolve statically — it \
-cannot tell whether that removes, overwrites or re-permissions something irreversible"
-        )));
+        let mut facts = InterpreterFacts::new(class::PYTHON_CALL_PATH_UNRESOLVED);
+        facts.call = n.to_string();
+        pending.get_or_insert(judge(&facts));
         return None;
     };
     for path in paths {
@@ -1397,9 +1400,11 @@ cannot tell whether that removes, overwrites or re-permissions something irrever
         match analyze_shell_payload(&line, depth, ctx) {
             d @ Decision::Deny(_) => return Some(d),
             Decision::Ask(r) => {
-                pending.get_or_insert(Decision::ask(format!(
-                    "the program calls `{n}`, which does what `{line}` does: {r}"
-                )));
+                let mut facts = InterpreterFacts::new(class::PYTHON_CALL_RELAYED);
+                facts.call = n.to_string();
+                facts.line = line.to_string();
+                facts.detail = r;
+                pending.get_or_insert(judge(&facts));
             }
             Decision::Allow => {}
         }
@@ -1559,10 +1564,10 @@ fn judge_call(
 }
 
 fn computed(call: &str, what: &str) -> Decision {
-    Decision::ask(format!(
-        "the program calls `{call}`, which {what} blastguard cannot read statically — it cannot \
-tell whether that overwrites something irreversible"
-    ))
+    let mut facts = InterpreterFacts::new(class::PYTHON_CALL_COMPUTED);
+    facts.call = call.to_string();
+    facts.what = what.to_string();
+    judge(&facts)
 }
 
 /// DB-API driver modules: a program importing one runs SQL through
@@ -1605,21 +1610,19 @@ pub(super) fn sql_verdict(src: &str, b: &Bindings) -> Option<Decision> {
         }
         let sql = ev.arg(k + 1, 0, "sql").and_then(|(s, e)| ev.literal(s, e));
         let Some(sql) = sql else {
-            return Some(Decision::ask(format!(
-                "the program runs SQL it computes through `{n}` — blastguard cannot see whether \
-it drops or deletes stored data"
-            )));
+            let mut facts = InterpreterFacts::new(class::PYTHON_SQL_COMPUTED);
+            facts.call = n.to_string();
+            return Some(judge(&facts));
         };
         let lowered = sql.to_ascii_lowercase();
         let words: HashSet<&str> = lowered
             .split(|c: char| !c.is_ascii_alphanumeric() && c != '_')
             .collect();
         if let Some(w) = DESTRUCTIVE_SQL.iter().find(|w| words.contains(**w)) {
-            return Some(Decision::ask(format!(
-                "the program runs SQL with `{}` through `{n}` — that destroys or rewrites stored \
-data, which blastguard cannot undo",
-                w.to_ascii_uppercase()
-            )));
+            let mut facts = InterpreterFacts::new(class::PYTHON_SQL_DESTRUCTIVE);
+            facts.call = n.to_string();
+            facts.what = w.to_ascii_uppercase();
+            return Some(judge(&facts));
         }
     }
     None
@@ -1633,22 +1636,17 @@ data, which blastguard cannot undo",
 /// what an ordinary edit script uses — stay Allow.
 pub(super) fn import_verdict(b: &Bindings) -> Option<Decision> {
     if b.relative {
-        return Some(Decision::ask(
-            "the program does a relative import — the imported module's code is not in this \
-text, so blastguard cannot vouch for what it does",
-        ));
+        return Some(judge(&InterpreterFacts::new(class::PYTHON_IMPORT_RELATIVE)));
     }
     if let Some(m) = &b.star_runner {
-        return Some(Decision::ask(format!(
-            "the program does `from {m} import *` — the names it binds run commands or remove \
-files and cannot be followed, so blastguard cannot vouch for it"
-        )));
+        let mut facts = InterpreterFacts::new(class::PYTHON_IMPORT_STAR);
+        facts.what = m.to_string();
+        return Some(judge(&facts));
     }
     let foreign = b.imported.iter().find(|m| !STDLIB.contains(&m.as_str()))?;
-    Some(Decision::ask(format!(
-        "the program imports `{foreign}`, which is not a standard-library module — its code (it \
-may be a sibling file) is not in this text, so blastguard cannot vouch for what it does"
-    )))
+    let mut facts = InterpreterFacts::new(class::PYTHON_IMPORT_FOREIGN);
+    facts.what = foreign.to_string();
+    Some(judge(&facts))
 }
 
 /// Top-level standard-library module names (CPython 3.13

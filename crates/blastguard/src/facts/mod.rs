@@ -18,6 +18,7 @@ pub mod git_stage;
 pub mod git_unmerged;
 pub mod harm;
 pub mod high_blast;
+pub mod interpreter;
 pub mod kill;
 pub mod privilege;
 pub mod protected;

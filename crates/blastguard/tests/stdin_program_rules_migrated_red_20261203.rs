@@ -291,7 +291,6 @@ fn near_miss_controls_are_not_engine_denied() {
 
 /// RED until the migration: the family is migrated and has its rule file.
 #[test]
-#[ignore = "RED until mig-c6-stdin-program"]
 fn stdin_program_family_is_migrated_with_rule_file() {
     let fams = format!("{MIGRATED_FAMILIES:?}");
     assert!(
@@ -309,7 +308,6 @@ fn stdin_program_family_is_migrated_with_rule_file() {
 
 /// RED until the migration: every fixed id is defined with the right decision.
 #[test]
-#[ignore = "RED until mig-c6-stdin-program"]
 fn every_stdin_program_rule_id_defined_with_right_decision() {
     let toml = all_rules_text();
     let mut bad = Vec::new();
@@ -330,7 +328,6 @@ fn every_stdin_program_rule_id_defined_with_right_decision() {
 /// RED until the migration: with legacy saying Allow, the ENGINE alone denies
 /// each representative input, attributed to the fixed rule id.
 #[test]
-#[ignore = "RED until mig-c6-stdin-program"]
 fn each_stdin_program_deny_form_denied_by_engine_rule_with_fixed_id() {
     let toml = all_rules_text();
     for (cmd, want_id) in DENY_ROWS {
@@ -360,7 +357,6 @@ fn each_stdin_program_deny_form_denied_by_engine_rule_with_fixed_id() {
 /// RED until the migration: each Ask-deciding input is decided by the engine
 /// as Covered(Ask) with the fixed rule id.
 #[test]
-#[ignore = "RED until mig-c6-stdin-program"]
 fn each_stdin_program_ask_form_asked_by_engine_rule_with_fixed_id() {
     let toml = all_rules_text();
     for (cmd, want_id) in ASK_ROWS {
@@ -391,7 +387,6 @@ fn each_stdin_program_ask_form_asked_by_engine_rule_with_fixed_id() {
 /// Decision (their distinctive reason text is gone from the source). One
 /// needle per counted site, each a single source line of that site's literal.
 #[test]
-#[ignore = "RED until mig-c6-stdin-program"]
 fn legacy_stdin_program_sites_removed() {
     let mut left = Vec::new();
     let mut check = |file: &str, needles: &[&str]| {

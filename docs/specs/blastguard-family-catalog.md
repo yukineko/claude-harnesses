@@ -14,23 +14,22 @@
 
 | 区分 | 数 |
 |---|---|
-| 移行済み family | 21 |
-| 未移行の候補 family | 7（C3, C4, C6〜C9, C12） |
+| 移行済み family | 22 |
+| 未移行の候補 family | 6（C3, C4, C7〜C9, C12） |
 | 移行済み family 内の残り（中継型・直書き） | 2 群（R1, R2） |
 | 未分類 | 5 箇所（U、未計測） |
 | **合計（family 単位）** | **28 + 残り 2 群 + 未分類** |
 
-## 移行済み（21）
+## 移行済み（22）
 
-Kill, Readonly, Gh, Tee, Rm, Git, FindXargs, Fileops, Relink, ScriptFile, Executors, SystemPaths, Condukt, HighBlast, ScratchPlace, Protected, Privilege, GitEnvRange, DestructiveDevice, SystemHarmMark, Egress（`MIGRATED_FAMILIES`、最終移行 2026-12-03: mig-c11-system-harm-mark と mig-c5-egress を統合。Privilege は C1 で `rules/privilege.toml`、GitEnvRange は C2 で `rules/git_env_range.toml`、DestructiveDevice は C10 で `rules/destructive_device.toml`、SystemHarmMark は C11 で `rules/system_harm_mark.toml`、Egress は C5 で `rules/egress.toml`。C11 の残り 1 箇所 `budget.rs:238` は C12 へ移した）。
+Kill, Readonly, Gh, Tee, Rm, Git, FindXargs, Fileops, Relink, ScriptFile, Executors, SystemPaths, Condukt, HighBlast, ScratchPlace, Protected, Privilege, GitEnvRange, DestructiveDevice, SystemHarmMark, Egress, StdinProgram（`MIGRATED_FAMILIES`、最終移行 2026-12-03: mig-c6-stdin-program。Privilege は C1 で `rules/privilege.toml`、GitEnvRange は C2 で `rules/git_env_range.toml`、DestructiveDevice は C10 で `rules/destructive_device.toml`、SystemHarmMark は C11 で `rules/system_harm_mark.toml`、Egress は C5 で `rules/egress.toml`、StdinProgram は C6 で `rules/stdin_program.toml`（18 ルール、deny 2 / ask 16。payload.rs ほか 20 箇所。`payload.rs` の `reanalysis_text`（旧 1607）は unknown-wrapper の再解析で C6 の判定ではないため U へ。stdin で program を渡す形の中核の Deny（`interpreter.rs` の stdin Deny、`ast/b5.rs` の Table B.5 Deny、`find_xargs.rs` の `parallel_feed_decision`）は同じ裁定 aa561e6d に基づくが、置き場所の family（C7 / C9 / R2）で移行する）。C11 の残り 1 箇所 `budget.rs:238` は C12 へ移した）。
 
-## 未移行の候補 family（8）
+## 未移行の候補 family（6）
 
 | ID | 候補 family | カテゴリ | 主な場所 | 判定 | 生成箇所 |
 |---|---|---|---|---|---|
 | C3 | VarExpansionBan | 変数展開・置換の禁止（shellexp、2026-12-01 裁定） | `main.rs:1171-1185`、`rule_id.rs:40` | Deny | 1 |
 | C4 | PipelineOverlay | 最終判定への後付け（payload 不可読 Ask、内部エラー Deny、subagent/flow の Ask→Deny、2 度目の同一要求、ask-rules、承認記憶） | `main.rs:358,505,526,698,808,838,1082,1160`、`learned.rs:80` | 両方（変換） | 10 |
-| C6 | StdinProgram | stdin・前段出力から program を受け取る（2026-12-02 裁定で Deny 化中: aa561e6d） | `detect/payload.rs:384,420,454,513,629`、`payload/exec_fds.rs`、`payload/upstream_stage.rs:32`、`payload/function_shadow.rs:128` | Ask（→ Deny） | 19 |
 | C7 | Interpreter | python/perl/node 等のコード解析、osascript | `detect/interpreter.rs`（19）、`interpreter/python_semantics.rs`（9）、`python_file.rs`（6）、`shell_calls.rs`（6）ほか | 両方（system harm 7） | 54 |
 | C8 | Redirect | `>` / `>>` / heredoc の書き込み先（着地判定の一部は Relink 済み） | `detect.rs:960,1045,1083,1154,1165`、`redirect.rs:260`、`tee.rs:231,416`、`heredoc_data.rs:177` | 両方 | 約 10 |
 | C9 | AstTableJudge | AST 表による判定（Table B / B.5 / S5、deny-target 表、cargo floor） | `detect/ast/mod.rs:258-312`、`ast/b5.rs:283`、`ast/s5.rs:153`、`ast/judge/deny_targets.rs:638,692,694`、`ast/cargo_floor.rs:292` | 両方 | 12 ＋ ヘルパ呼び出し 28 |
@@ -41,17 +40,17 @@ Kill, Readonly, Gh, Tee, Rm, Git, FindXargs, Fileops, Relink, ScriptFile, Execut
 | ID | 内容 | 場所 | 規模 |
 |---|---|---|---|
 | R1 | 中継型: コードが重さを決め、ルールは理由文を中継するだけ（git の `git.probe` → `git-probe-deny/ask` の `{git.probe_reason}`、executors の `note_payload`）。spec §12 の「git stage 2」を含む | `detect/git.rs`（28）、`git/apply.rs`（5）、`git/other_worktree.rs`（3）、`git/rm.rs`（2）、`fileops/write_targets.rs`（4）、`executors.rs`（11） | 53 |
-| R2 | FindXargs を通らない直書き Ask（`parallel_feed_decision`） | `detect/find_xargs.rs:634` | 1 |
+| R2 | FindXargs を通らない直書き（`parallel_feed_decision`。2026-12-02 の aa561e6d で Deny が加わった） | `detect/find_xargs.rs:716`（Deny）、`:721`（Ask）（再測定 2026-12-03、C6 移行後の worktree。`:783` の `deny_system_harm` は帰属未追跡） | 2 |
 
 ## 未分類（U）
 
-`deletion.rs:549,619`（`OperandJudgement::Refused` の SYSTEM_HARM_MARK。engine の facts に入るか未追跡）、`echo_script_file.rs:263`、`find_xargs/parallel.rs:985` の `ask()`（9 箇所）、`heredoc.rs` と `python_file.rs` の分担、`readonly.rs:399` の `unknown_verb_protected_ask`。どれも「無い」ではなく「辿れていない」。
+`deletion.rs:549,619`（`OperandJudgement::Refused` の SYSTEM_HARM_MARK。engine の facts に入るか未追跡）、`echo_script_file.rs:263`、`find_xargs/parallel.rs:985` の `ask()`（9 箇所）、`heredoc.rs` と `python_file.rs` の分担、`readonly.rs:399` の `unknown_verb_protected_ask`、`detect/payload.rs` の `reanalysis_text`（C6 移行後 `:1598`。unknown-wrapper の tail 再解析、呼び出し元 `detect.rs`）。どれも「無い」ではなく「辿れていない」。
 
 ## 移行手順に含めること
 
-- **分割は責務単位**（ユーザー指摘 2026-12-02「性質の同じものを単純に分割するというのは話がちがう」）。行数ゲートを通すための機械的な切り分けはしない。解析は `facts/`、判定は `rules/*.toml` へ分ける移行そのものが分割になる（例: `detect/payload.rs` は解析と判定 `stdin_exec_verdict`（約 500 行の 1 関数）が混在 → C6 の移行で分かれる）。
+- **分割は責務単位**（ユーザー指摘 2026-12-02「性質の同じものを単純に分割するというのは話がちがう」）。行数ゲートを通すための機械的な切り分けはしない。解析は `facts/`、判定は `rules/*.toml` へ分ける移行そのものが分割になる（例: `detect/payload.rs` の `stdin_exec_verdict`（約 500 行の 1 関数）は C6 の移行で判定が `rules/stdin_program.toml` へ出たが、関数自体は解析と facts 呼び出しとして残っており、分割はしていない）。
 - **テストは production の外**（ユーザー裁定 2026-12-02「testのために関数公開するのがまちがっているとは思わない、なぜならそれはテストされないといけないから、むしろproductionの内部にテストがある方がおかしい」）。family を移行するとき、その family に関わる `src/` 内の `#[cfg(test)]` テスト（`src/detect/tests.rs` 184 本など）を `tests/` へ移し、必要な解析関数は公開する。測定 2026-12-02 `d6b78140a`: `#[cfg(test)]` を含む src ファイルは blastguard 43、全 crate 452（`grep -rl --include=*.rs "#\[cfg(test)\]" crates/<c>/src | wc -l`）。
 
 ## 完了条件
 
-全移行（spec §1「判定は全部ルール」）の完了は、未移行 C3・C4・C6〜C9・C12・R1・R2・U がすべて 0 になったときだけ言える。最終切替（NotCovered→Ask）はその後。この数え方を機械検査（engine を通らない Decision 生成が本表のどれかに属すること、新規は失敗）にする作業は別途起票する。
+全移行（spec §1「判定は全部ルール」）の完了は、未移行 C3・C4・C7〜C9・C12・R1・R2・U がすべて 0 になったときだけ言える。最終切替（NotCovered→Ask）はその後。この数え方を機械検査（engine を通らない Decision 生成が本表のどれかに属すること、新規は失敗）にする作業は別途起票する。

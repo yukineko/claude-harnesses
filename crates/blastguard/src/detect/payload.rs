@@ -27,6 +27,8 @@ mod upstream_stage;
 mod word_boundary_tests;
 
 use super::program_shape::Shape;
+use super::stdin_program_call;
+use crate::facts::stdin_program::class;
 pub(super) use program_word::inline_eval_program_word;
 pub(super) use stdin_operand::interpreter_stdin_operand;
 use stdin_operand::stage_stdin_operand;
@@ -95,7 +97,7 @@ pub(super) fn analyze_interpreter_stdin_exec(cmd: &str, depth: usize, ctx: &Ctx<
     let flat = match super::heredoc_data::decompounded_around_python_body(cmd, decompounded) {
         Ok(flat) => flat,
         Err(why) => {
-            if let Some(deny) = acc.record(Decision::ask(why)) {
+            if let Some(deny) = acc.record(stdin_program_call::undetermined(&why)) {
                 return deny;
             }
             None
@@ -236,15 +238,12 @@ fn stdin_exec_verdict(cmd: &str, depth: usize, ctx: &Ctx<'_>) -> Decision {
             }
         }
         for why in procsubs.denied {
-            if let Some(deny) = acc.record(Decision::deny(format!(
-                "{why}; a program fed to an interpreter from an fd is denied, not asked \
-(user ruling 2026-12-02)"
-            ))) {
+            if let Some(deny) = acc.record(stdin_program_call::fd_program_denied(&why)) {
                 return deny;
             }
         }
         for why in procsubs.undetermined {
-            if let Some(deny) = acc.record(Decision::ask(why)) {
+            if let Some(deny) = acc.record(stdin_program_call::undetermined(&why)) {
                 return deny;
             }
         }
@@ -298,7 +297,7 @@ fn stdin_exec_verdict(cmd: &str, depth: usize, ctx: &Ctx<'_>) -> Decision {
         }
     }
     for why in group_undetermined {
-        if let Some(deny) = acc.record(Decision::ask(why)) {
+        if let Some(deny) = acc.record(stdin_program_call::undetermined(&why)) {
             return deny;
         }
     }
@@ -399,11 +398,11 @@ fn stdin_exec_verdict(cmd: &str, depth: usize, ctx: &Ctx<'_>) -> Decision {
                     match source_program_source(&argv) {
                         ProgramSource::File(k) if is_stdin_path(argv[k]) => {}
                         ProgramSource::Undetermined(why) => {
-                            if let Some(deny) = acc.record(Decision::ask(format!(
-                            "`{}` is fed a program on stdin, and {why} — blastguard cannot tell \
-whether the sourced file is that stdin",
-                            stage.trim()
-                        ))) {
+                            if let Some(deny) = acc.record(stdin_program_call::option(
+                                class::SOURCE_OPTION,
+                                stage,
+                                &why,
+                            )) {
                                 return deny;
                             }
                             continue;
@@ -436,11 +435,11 @@ whether the sourced file is that stdin",
                         ProgramSource::Inline => stage_has_program_operand(rest),
                         ProgramSource::Undetermined(why) => {
                             if i > 0 || heredoc_open {
-                                if let Some(deny) = acc.record(Decision::ask(format!(
-                                "`{}` is fed a program on stdin, and {why} — blastguard cannot \
-tell whether the shell runs that stdin or a script file",
-                                stage.trim()
-                            ))) {
+                                if let Some(deny) = acc.record(stdin_program_call::option(
+                                    class::SHELL_OPTION,
+                                    stage,
+                                    &why,
+                                )) {
                                     return deny;
                                 }
                             }
@@ -470,11 +469,11 @@ tell whether the shell runs that stdin or a script file",
                         ProgramSource::Inline => stage_has_program_operand(rest),
                         ProgramSource::Undetermined(why) => {
                             if i > 0 || heredoc_open {
-                                if let Some(deny) = acc.record(Decision::ask(format!(
-                                "`{}` is fed a program on stdin, and {why} — blastguard cannot \
-tell whether the interpreter runs that stdin or a script file",
-                                stage.trim()
-                            ))) {
+                                if let Some(deny) = acc.record(stdin_program_call::option(
+                                    class::INTERPRETER_OPTION,
+                                    stage,
+                                    &why,
+                                )) {
                                     return deny;
                                 }
                             }
@@ -649,21 +648,19 @@ tell whether the interpreter runs that stdin or a script file",
                     if let Some(word) =
                         unquoted_expansion(&backticks_as_dollar_paren(&statement[i - 1]))
                     {
-                        if let Some(deny) = acc.record(Decision::ask(format!(
-                        "{shape}, and the stage piping into it emits the output of an unquoted \
-shell expansion (`{word}`) — that output is the program, it is not on the command line, so \
-blastguard cannot tell whether anything here is irreversible"
-                    ))) {
+                        if let Some(deny) =
+                            acc.record(stdin_program_call::unquoted_expansion(shape.text(), &word))
+                        {
                             return deny;
                         }
                     }
                     if let PrintfStage::Undetermined(why) = evaluate_printf_stage(&statement[i - 1])
                     {
-                        if let Some(deny) = acc.record(Decision::ask(format!(
-                            "{shape}, and the printf stage piping into it (`{}`) cannot be \
-evaluated statically ({why}) — its output is the program, so blastguard cannot read it",
-                            statement[i - 1].trim()
-                        ))) {
+                        if let Some(deny) = acc.record(stdin_program_call::printf_unevaluable(
+                            shape.text(),
+                            &statement[i - 1],
+                            &why,
+                        )) {
                             return deny;
                         }
                     }
@@ -677,12 +674,10 @@ evaluated statically ({why}) — its output is the program, so blastguard cannot
                     // Recorded after the literal verdict so a Deny found in a
                     // literal still wins.
                     if feeder.is_none() && !stage_emits_only_its_arguments(&statement[i - 1]) {
-                        if let Some(deny) = acc.record(Decision::ask(format!(
-                        "{shape}, and the stage piping into it (`{}`) is not a literal emitter \
-(`echo` / `printf`) — what it emits can include text from a file or from stdin, which is not on \
-the command line, so blastguard cannot read the program",
-                        statement[i - 1].trim()
-                    ))) {
+                        if let Some(deny) = acc.record(stdin_program_call::non_literal_emitter(
+                            shape.text(),
+                            &statement[i - 1],
+                        )) {
                             return deny;
                         }
                     }
@@ -1194,7 +1189,7 @@ fn parse_redirect(word: &str) -> Option<(Option<u32>, &str, &str)> {
 ///   output cannot be computed statically (a member that is not a plain
 ///   `echo` / evaluable `printf`, too many readings) it is an Ask.
 /// * Anything else (a pipe, `||`, `&`, a subshell): `(INNER) | READER`, which
-///   is not a literal emitter, so the pipe rule asks (any literal inside is
+///   is no literal emitter, so the pipe rule asks (any literal inside is
 ///   still judged).
 ///
 /// Before those readings (backlog 40dc52c0): when `resolution_fixed()` holds
@@ -1370,11 +1365,10 @@ fn shell_here_string_verdict(stage: &str, depth: usize, ctx: &Ctx<'_>) -> Decisi
     let mut acc = VerdictAcc::default();
     for span in &spans {
         if span.bare && span.operand.contains(['\'', '"', '\\']) {
-            if let Some(deny) = acc.record(Decision::ask(format!(
-                "{shape}, and that operand (`{}`) is a quoted/escaped word blastguard does not \
-unquote — it cannot tell what text the shell will run",
-                span.operand
-            ))) {
+            if let Some(deny) = acc.record(stdin_program_call::herestring_quoted_operand(
+                shape.text(),
+                &span.operand,
+            )) {
                 return deny;
             }
             continue;
@@ -1400,10 +1394,7 @@ unquote — it cannot tell what text the shell will run",
         }
     }
     if is_foreign_shell(&shell) {
-        if let Some(deny) = acc.record(Decision::ask(format!(
-            "{shape}, and `{shell}` is not a POSIX shell — blastguard's reading of the script \
-proves nothing about what it does"
-        ))) {
+        if let Some(deny) = acc.record(stdin_program_call::foreign_shell(shape.text(), &shell)) {
             return deny;
         }
     }

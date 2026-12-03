@@ -12,6 +12,7 @@ use super::super::heredoc::{
     here_document_layout, here_document_openers, segment_closes_here_document,
 };
 use super::super::segment::{split_segments_with_separators, SegmentSep};
+use super::super::stdin_program_call;
 use super::{
     interpreter_program_source, is_assignment, is_code_interpreter, is_node_head, is_python_head,
     is_shell, node_program_source, normalized_command, parse_redirect, procsub_body,
@@ -1132,12 +1133,7 @@ pub(super) fn cross_statement_fd_verdict(cmd: &str, depth: usize, ctx: &Ctx<'_>)
                         };
                     }
                 }
-                if let Some(deny) = acc.record(Decision::ask(format!(
-                    "the here-document line `{}` mentions fd {n}, which an `exec` on this line \
-opens on literal text — blastguard cannot tell whether a program read from that here-document \
-runs that text",
-                    st.raw.trim()
-                ))) {
+                if let Some(deny) = acc.record(stdin_program_call::fd_heredoc_mention(&st.raw, n)) {
                     return FdTracking {
                         verdict: deny,
                         resolved: Vec::new(),
@@ -1340,11 +1336,7 @@ runs that text",
                     };
                 }
             }
-            if let Some(deny) = acc.record(Decision::ask(format!(
-                "`{}` reads an fd spelled with an expansion, and an `exec` on this line opens an \
-fd (`N<<<` / `N<<` / `{{NAME}}<<<`) on literal text — blastguard cannot tell which text it reads",
-                st.raw.trim()
-            ))) {
+            if let Some(deny) = acc.record(stdin_program_call::fd_dynamic_spelling(&st.raw)) {
                 return FdTracking {
                     verdict: deny,
                     resolved: Vec::new(),
@@ -1368,11 +1360,7 @@ fd (`N<<<` / `N<<` / `{{NAME}}<<<`) on literal text — blastguard cannot tell w
                         };
                     }
                 }
-                if let Some(deny) = acc.record(Decision::ask(format!(
-                    "`{}` mentions fd {n}, which an `exec` on this line opens on literal text, in \
-a form blastguard does not read — it cannot tell whether a shell or interpreter runs that text",
-                    st.raw.trim()
-                ))) {
+                if let Some(deny) = acc.record(stdin_program_call::fd_unread_form(&st.raw, n)) {
                     return FdTracking {
                         verdict: deny,
                         resolved: Vec::new(),
@@ -1450,21 +1438,20 @@ a form blastguard does not read — it cannot tell whether a shell or interprete
                     }
                 }
             }
-            let why = match (why, script) {
-                (Some(why), _) => Some(why),
-                (None, None) => Some(format!(
-                    "`{}` reads fd {n} in a shape blastguard does not follow (a copy into \
-another fd, a competing stdin redirection, or an fd path that is not the script)",
-                    st.raw.trim()
-                )),
+            // `Some(Some(why))`: the reader's own sentence for why it did not follow the
+            // read (every such sentence is non-empty); `Some(None)`: a read in a shape not
+            // followed (the rule's own wording); `None`: nothing to say.
+            let unfollowed = match (why, script) {
+                (Some(why), _) => Some(Some(why)),
+                (None, None) => Some(None),
                 (None, Some(_)) => None,
             };
-            if let Some(why) = why {
-                if let Some(deny) = acc.record(Decision::ask(format!(
-                    "`{}` reads fd {n}, which an `exec` on this line opens on literal text, and \
-{why} — blastguard cannot tell which text it reads",
-                    st.raw.trim()
-                ))) {
+            if let Some(why) = unfollowed {
+                if let Some(deny) = acc.record(stdin_program_call::fd_unfollowed_shape(
+                    &st.raw,
+                    n,
+                    why.as_deref(),
+                )) {
                     return FdTracking {
                         verdict: deny,
                         resolved: Vec::new(),

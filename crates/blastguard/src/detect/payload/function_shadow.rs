@@ -125,11 +125,9 @@ pub(super) fn shadowed_emitter_ask(
     ctx: &crate::detect::Ctx<'_>,
 ) -> Option<crate::model::Decision> {
     let name = shadowed_emitter_head(stage, group_feeder, &ctx.functions)?;
-    Some(crate::model::Decision::ask(format!(
-        "{shape}, and `{name}` in the stage piping into it may be a shell function or alias defined on \
-this command line (or on a line enclosing it) — the function's output, not the stage's \
-arguments, is the program, so blastguard cannot read it"
-    )))
+    Some(crate::detect::stdin_program_call::shadowed_emitter(
+        shape, &name,
+    ))
 }
 
 fn shadowed_emitter_head(

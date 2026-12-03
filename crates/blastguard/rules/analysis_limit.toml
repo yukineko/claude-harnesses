@@ -1,0 +1,170 @@
+# analysis_limit ルール (カタログ C12 AnalysisLimit, mig-c12-analysis-limit, 2026-12-04)。
+#
+# 解析が終わらなかった・読みを信用できなかったときの Ask と、予算尽きの位置が system
+# directory に届きうるときの Deny。呼び出し点 (src/detect.rs / detect/command_at.rs /
+# detect/readings.rs / detect/budget.rs / detect/cwd.rs / detect/brace_words.rs) は
+# どの限界に当たったかを src/facts/analysis_limit.rs の facts にして
+# src/detect/analysis_call.rs 経由でここへ渡す。ここで判定する。
+#
+# facts (tool = "analysis_limit"):
+#   analysis.classes    観測した限界の語 (ちょうど 1 つ)
+#   {analysis.word} / {analysis.name} / {analysis.count} / {analysis.limit} /
+#   {analysis.head} / {analysis.program} / {analysis.cmd} / {analysis.detail} /
+#   {analysis.operand} / {analysis.sub} / {analysis.config}   観測した語
+#
+# Deny は予算尽きの system harm だけ (理由文の末尾の印は src/model.rs の SYSTEM_HARM_MARK と同一)。
+# 判定不能は Ask (CLAUDE.md section 3)。allow は書かない: どのルールにも一致しない記録は
+# 呼び出し側が Ask に倒す。理由文は legacy と同一 (プレースホルダ部分だけ差し込み)。
+
+# The per-command budget is spent at a position that may reach a system directory.
+[[rule]]
+id       = "analysis-limit-too-complex-system-harm"
+decision = "deny"
+reason   = "command is too complex to analyse within the safety budget — blastguard cannot vouch for it either way — and the text may reach a system directory or has a part blastguard cannot determine, so it is refused [system harm: refused on every request, never handed back as a question]"
+[rule.match]
+tool = "analysis_limit"
+"analysis.classes_any" = ["too_complex_system_harm"]
+
+[[rule]]
+id       = "analysis-limit-command-word-unresolvable"
+decision = "ask"
+reason   = "the command executed here comes from `{analysis.word}`, whose value only exists at run time — blastguard cannot see what would actually run"
+[rule.match]
+tool = "analysis_limit"
+"analysis.classes_any" = ["command_word_unresolvable"]
+
+[[rule]]
+id       = "analysis-limit-loop-variants-too-many"
+decision = "ask"
+reason   = "the loop variable `${analysis.name}` takes {analysis.count} combinations of values here, more than blastguard evaluates ({analysis.limit}) — it cannot tell what path this command reaches through it, and refuses to guess"
+[rule.match]
+tool = "analysis_limit"
+"analysis.classes_any" = ["loop_variants_too_many"]
+
+[[rule]]
+id       = "analysis-limit-cd-rewrite-lost"
+decision = "ask"
+reason   = "the command word `{analysis.head}` resolves to `{analysis.program}`, but an earlier `cd`/`pushd` on this line moved the working directory and this segment's relative operands were never resolved against it"
+[rule.match]
+tool = "analysis_limit"
+"analysis.classes_any" = ["cd_rewrite_lost"]
+
+[[rule]]
+id       = "analysis-limit-command-word-expansion"
+decision = "ask"
+reason   = "the command word `{analysis.head}` is an expansion whose value only exists at run time — blastguard cannot tell what program this runs"
+[rule.match]
+tool = "analysis_limit"
+"analysis.classes_any" = ["command_word_expansion"]
+
+[[rule]]
+id       = "analysis-limit-unknown-head-destructive-tail"
+decision = "ask"
+reason   = "`{analysis.head}` is not a command blastguard recognises, and what follows it parses as a destructive command line — blastguard cannot tell whether `{analysis.head}` runs it"
+[rule.match]
+tool = "analysis_limit"
+"analysis.classes_any" = ["unknown_head_destructive_tail"]
+
+[[rule]]
+id       = "analysis-limit-unknown-head-unknown-tail"
+decision = "ask"
+reason   = "`{analysis.head}` is not a command blastguard recognises, and neither is what follows it — {analysis.detail}"
+[rule.match]
+tool = "analysis_limit"
+"analysis.classes_any" = ["unknown_head_unknown_tail"]
+
+[[rule]]
+id       = "analysis-limit-eval-line-breaks-lost"
+decision = "ask"
+reason   = "`{analysis.cmd}`'s command string could not be read with its line breaks intact"
+[rule.match]
+tool = "analysis_limit"
+"analysis.classes_any" = ["eval_line_breaks_lost"]
+
+[[rule]]
+id       = "analysis-limit-non-posix-shell"
+decision = "ask"
+reason   = "`{analysis.cmd}` runs code in a non-POSIX shell language that blastguard cannot analyse — it cannot tell what this would do, so it refuses to guess"
+[rule.match]
+tool = "analysis_limit"
+"analysis.classes_any" = ["non_posix_shell"]
+
+[[rule]]
+id       = "analysis-limit-too-complex"
+decision = "ask"
+reason   = "command is too complex to analyse within the safety budget — blastguard cannot vouch for it either way"
+[rule.match]
+tool = "analysis_limit"
+"analysis.classes_any" = ["too_complex"]
+
+[[rule]]
+id       = "analysis-limit-depth-exhausted"
+decision = "ask"
+reason   = "command nests shell/wrapper invocations deeper than blastguard analyses (recursion depth limit) — analysis did not finish, so blastguard cannot vouch for it either way"
+[rule.match]
+tool = "analysis_limit"
+"analysis.classes_any" = ["depth_exhausted"]
+
+[[rule]]
+id       = "analysis-limit-cwd-quoted-operand"
+decision = "ask"
+reason   = "`{analysis.head}` names the quoted / escaped operand `{analysis.operand}` after a `cd` — blastguard could not remove its quoting to one literal word, so it cannot tell whether that operand is an option, an absolute path or a path inside the directory the `cd` entered, and refuses to guess"
+[rule.match]
+tool = "analysis_limit"
+"analysis.classes_any" = ["cwd_quoted_operand"]
+
+[[rule]]
+id       = "analysis-limit-cwd-unknown-relative"
+decision = "ask"
+reason   = "`{analysis.head}` operates on a RELATIVE path after an earlier cd/pushd whose target directory blastguard could not statically resolve — it cannot tell whether this reaches a protected gate/config path, and refuses to guess"
+[rule.match]
+tool = "analysis_limit"
+"analysis.classes_any" = ["cwd_unknown_relative"]
+
+[[rule]]
+id       = "analysis-limit-heredoc-expansion-undetermined"
+decision = "ask"
+reason   = "the body of an unquoted here-document (`<<EOF`) is expanded by the shell — its `$(...)` and backtick spans run as commands — and blastguard cannot determine how this one expands, so it cannot vouch for it either way"
+[rule.match]
+tool = "analysis_limit"
+"analysis.classes_any" = ["heredoc_expansion_undetermined"]
+
+[[rule]]
+id       = "analysis-limit-line-continuation-undetermined"
+decision = "ask"
+reason   = "the shell removes a backslash-newline (line continuation) before it reads the words, and blastguard cannot determine how this command reads with them removed (a here-document whose lines it joins, or nesting too deep) — it cannot vouch for it either way"
+[rule.match]
+tool = "analysis_limit"
+"analysis.classes_any" = ["line_continuation_undetermined"]
+
+[[rule]]
+id       = "analysis-limit-function-call-undetermined"
+decision = "ask"
+reason   = "a shell function defined on this line is called, and bash runs its body with the variables in effect at the CALL — blastguard cannot determine what that body does at the call (an unmodelled definition shape, recursion, or a layout it cannot read), so it cannot vouch for it either way"
+[rule.match]
+tool = "analysis_limit"
+"analysis.classes_any" = ["function_call_undetermined"]
+
+[[rule]]
+id       = "analysis-limit-bash32-heredoc-subst"
+decision = "ask"
+reason   = "macOS /bin/bash 3.2 and /bin/sh read a here-document inside `$(...)` as command text (a `)` in its body can end the substitution early and run what follows), and blastguard cannot determine how bash 3.2 parses this one — it cannot vouch for it either way"
+[rule.match]
+tool = "analysis_limit"
+"analysis.classes_any" = ["bash32_heredoc_subst"]
+
+[[rule]]
+id       = "analysis-limit-git-config-alias"
+decision = "ask"
+reason   = "an earlier statement of this line changes git's config ({analysis.config}), and `git {analysis.sub}` could be an alias it defines: blastguard cannot establish what runs, so it refuses to guess"
+[rule.match]
+tool = "analysis_limit"
+"analysis.classes_any" = ["git_config_alias"]
+
+[[rule]]
+id       = "analysis-limit-brace-expansion-too-many"
+decision = "ask"
+reason   = "this command line brace-expands into more words than blastguard will enumerate, so what the shell runs is not established — it refuses to guess"
+[rule.match]
+tool = "analysis_limit"
+"analysis.classes_any" = ["brace_expansion_too_many"]

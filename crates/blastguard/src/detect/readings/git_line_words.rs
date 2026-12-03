@@ -181,14 +181,15 @@ fn config_write(words: &[String], git_at: usize) -> Option<(Option<String>, Stri
 }
 
 /// The config an earlier statement wrote, written in front of every later git;
-/// the second value is the reason an Ask is needed (a later git verb may
-/// depend on config that could not be reflected).
-pub(super) fn apply_same_line_config(cmd: &str) -> (String, Option<String>) {
+/// the second value is the `(config, verb)` observation an Ask is needed for (a
+/// later git verb may depend on config that could not be reflected); the call
+/// site hands it to the `analysis_limit` rules.
+pub(super) fn apply_same_line_config(cmd: &str) -> (String, Option<(String, String)>) {
     if !cmd.contains("config") || !cmd.contains("git") {
         return (cmd.to_string(), None);
     }
     let mut w = Written::default();
-    let mut ask: Option<String> = None;
+    let mut ask: Option<(String, String)> = None;
     let rewritten = map_segments(cmd, |seg| {
         let words = quote_aware_words(seg);
         let toks = token_spans(seg);
@@ -229,11 +230,7 @@ pub(super) fn apply_same_line_config(cmd: &str) -> (String, Option<String>) {
             .map(|(_, x)| normalized_command(x).to_string());
         if let Some(sub) = &sub {
             if !w.unreflected.is_empty() && !git_verb_is_builtin(sub) && ask.is_none() {
-                ask = Some(format!(
-                    "an earlier statement of this line changes git's config ({}), and `git {sub}` \
-could be an alias it defines: blastguard cannot establish what runs, so it refuses to guess",
-                    w.unreflected.join("; ")
-                ));
+                ask = Some((w.unreflected.join("; "), sub.to_string()));
             }
         }
         let mut add = String::new();

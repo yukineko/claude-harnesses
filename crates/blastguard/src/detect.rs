@@ -124,6 +124,7 @@ pub(crate) fn readonly_top_level_facts(
 ) -> Option<crate::facts::readonly::ReadonlyFacts> {
     readonly::top_level_facts(command)
 }
+mod analysis_call;
 pub(crate) mod redirect;
 mod redirect_call;
 mod relink;
@@ -660,9 +661,11 @@ fn analyze_shell_payload_in(
         return d;
     }
     if let Some(word) = unresolvable_command_word(payload) {
-        return Decision::ask(format!(
-            "the command executed here comes from `{word}`, whose value only exists at run time — blastguard cannot see what would actually run"
-        ));
+        let mut facts = crate::facts::analysis_limit::AnalysisLimitFacts::new(
+            crate::facts::analysis_limit::class::COMMAND_WORD_UNRESOLVABLE,
+        );
+        facts.word = word.to_string();
+        return analysis_call::judge(&facts);
     }
     Decision::Allow
 }
@@ -1338,11 +1341,13 @@ cannot tell whether it is a protected gate/config file or a system directory"
         match loop_variants(command, &bindings) {
             LoopVariants::Unbound => {}
             LoopVariants::TooMany { name, count } => {
-                if let Some(deny) = acc.record(Decision::ask(format!(
-                    "the loop variable `${name}` takes {count} combinations of values here, more \
-than blastguard evaluates ({MAX_LOOP_VARIANTS}) — it cannot tell what path this command reaches \
-through it, and refuses to guess"
-                ))) {
+                let mut facts = crate::facts::analysis_limit::AnalysisLimitFacts::new(
+                    crate::facts::analysis_limit::class::LOOP_VARIANTS_TOO_MANY,
+                );
+                facts.name = name.to_string();
+                facts.count = count.to_string();
+                facts.limit = MAX_LOOP_VARIANTS.to_string();
+                if let Some(deny) = acc.record(analysis_call::judge(&facts)) {
                     return deny;
                 }
             }
@@ -1737,9 +1742,12 @@ fn unknown_wrapper_ask(
                     && line_changes_cwd_before(line, seg_idx)
                 {
                     let head = tokens[idx];
-                    return Decision::ask(format!(
-                        "the command word `{head}` resolves to `{program}`, but an earlier `cd`/`pushd` on this line moved the working directory and this segment's relative operands were never resolved against it"
-                    ));
+                    let mut facts = crate::facts::analysis_limit::AnalysisLimitFacts::new(
+                        crate::facts::analysis_limit::class::CD_REWRITE_LOST,
+                    );
+                    facts.head = head.to_string();
+                    facts.program = program.to_string();
+                    return analysis_call::judge(&facts);
                 }
                 return verdict;
             }
@@ -1775,7 +1783,10 @@ fn unknown_wrapper_ask(
             // change.
             CommandWordOrigin::NoReachingAssignment | CommandWordOrigin::AssignedButUnknowable => {
                 let head = tokens[idx];
-                return Decision::ask(format!("the command word `{head}`{EXPANSION_HEAD_TAIL}"));
+                return analysis_call::judge_head(
+                    crate::facts::analysis_limit::class::COMMAND_WORD_EXPANSION,
+                    head,
+                );
             }
         }
     }
@@ -1910,15 +1921,19 @@ fn unknown_wrapper_ask(
     match tail_verdict {
         Decision::Deny(_) => {
             let head = tokens[idx];
-            Decision::ask(format!(
-                "`{head}` is not a command blastguard recognises, and what follows it parses as a destructive command line — blastguard cannot tell whether `{head}` runs it"
-            ))
+            analysis_call::judge_head(
+                crate::facts::analysis_limit::class::UNKNOWN_HEAD_DESTRUCTIVE_TAIL,
+                head,
+            )
         }
         Decision::Ask(inner) if inner.contains(UNKNOWN_VERB_ASK) => {
             let head = tokens[idx];
-            Decision::ask(format!(
-                "`{head}` is not a command blastguard recognises, and neither is what follows it — {inner}"
-            ))
+            let mut facts = crate::facts::analysis_limit::AnalysisLimitFacts::new(
+                crate::facts::analysis_limit::class::UNKNOWN_HEAD_UNKNOWN_TAIL,
+            );
+            facts.head = head.to_string();
+            facts.detail = inner;
+            analysis_call::judge(&facts)
         }
         Decision::Ask(_) | Decision::Allow => Decision::Allow,
     }

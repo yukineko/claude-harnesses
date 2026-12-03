@@ -270,6 +270,7 @@ fn callsite_families_migrated() -> bool {
                 | Family::GitEnvRange
                 | Family::SystemHarmMark
                 | Family::Redirect
+                | Family::AnalysisLimit
                 | Family::AstTableJudge
         )
     })

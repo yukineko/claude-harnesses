@@ -375,11 +375,12 @@ pub(super) fn advance_cwd_and_rewrite(
         CwdState::Known(dir) => {
             let (rewritten, undetermined) = rewrite_relative_operands(seg, dir);
             let ask = undetermined.map(|tok| {
-                Decision::ask(format!(
-                    "`{head}` names the quoted / escaped operand `{tok}` after a `cd` — blastguard \
-could not remove its quoting to one literal word, so it cannot tell whether that operand is an \
-option, an absolute path or a path inside the directory the `cd` entered, and refuses to guess"
-                ))
+                let mut facts = crate::facts::analysis_limit::AnalysisLimitFacts::new(
+                    crate::facts::analysis_limit::class::CWD_QUOTED_OPERAND,
+                );
+                facts.head = head.to_string();
+                facts.operand = tok.to_string();
+                super::analysis_call::judge(&facts)
             });
             (rewritten, ask, cwd.clone())
         }
@@ -389,11 +390,10 @@ option, an absolute path or a path inside the directory the `cd` entered, and re
                 .iter()
                 .any(|t| is_relative_operand(strip_edge_parens(t)))
             {
-                let ask = Decision::ask(format!(
-                    "`{head}` operates on a RELATIVE path after an earlier cd/pushd whose \
-target directory blastguard could not statically resolve — it cannot tell whether this reaches \
-a protected gate/config path, and refuses to guess"
-                ));
+                let ask = super::analysis_call::judge_head(
+                    crate::facts::analysis_limit::class::CWD_UNKNOWN_RELATIVE,
+                    head,
+                );
                 (seg.to_string(), Some(ask), cwd.clone())
             } else {
                 (seg.to_string(), None, cwd.clone())

@@ -4,6 +4,7 @@
 //! [`take_budget`]). Moved out of `detect.rs` unchanged (file-growth cap).
 
 use super::Decision;
+use crate::facts::analysis_limit::class;
 
 /// How deep we recurse into shell-evaluation wrappers (`eval`, `sh -c`, …)
 /// before giving up. Bounds work and guards against pathological nesting; no
@@ -121,16 +122,15 @@ pub(super) fn take_command_node(depth: usize) -> bool {
 /// still judged by its own rules, SHALLOWLY (see [`shallow_visit`]): never an
 /// Allow, a Deny only if the rules found one.
 pub(super) fn admit(cmd: &str, depth: usize, judge: impl FnOnce() -> Decision) -> Decision {
-    const TOO_COMPLEX: &str = "command is too complex to analyse within the safety budget — blastguard cannot vouch for it either way";
     // 687ece3c: an exhausted per-reading budget, a spent command total and a
     // visit nested inside a shallow visit all get the same shallow judgement,
     // not a bare Ask: a nested system-harm target must stay a Deny. Only the
     // shallow depth/size bounds below fall back to the bare Ask.
     if depth > 0 && in_shallow_visit() {
-        return shallow_visit(cmd, depth, TOO_COMPLEX, judge);
+        return shallow_visit(cmd, depth, judge);
     }
     if !take_budget() || !take_command_node(depth) {
-        return shallow_visit(cmd, depth, TOO_COMPLEX, judge);
+        return shallow_visit(cmd, depth, judge);
     }
     judge()
 }
@@ -202,7 +202,8 @@ fn is_system_harm_candidate(cmd: &str) -> bool {
 /// Judge `cmd` by its own rules when the per-command nested-visit total is
 /// spent: `judge` runs with every nested visit answering Ask, so the cost is
 /// that of the rules alone. A Deny is returned as is; anything else becomes
-/// the budget Ask `why` (never Allow: the nested part was not examined).
+/// the budget Ask (class `too_complex`; never Allow: the nested part was not
+/// examined).
 /// Results are memoised per `(text, depth)` and the memo is bounded by
 /// [`MAX_SHALLOW_VISITS`]; past that only a structural system-harm candidate
 /// ([`is_system_harm_candidate`]: AST-undetermined, or an undetermined command
@@ -213,32 +214,26 @@ fn is_system_harm_candidate(cmd: &str) -> bool {
 /// down to [`MAX_SHALLOW_DEPTH`]. Entries into `detect_bash` for the D4 find
 /// fan-out input: 5073 with this (2199 when rejected entries were bare leaves);
 /// `d4_exponential_find_exec_is_bounded_and_denies` bounds it at 8250.
-pub(super) fn shallow_visit(
-    cmd: &str,
-    depth: usize,
-    why: &str,
-    judge: impl FnOnce() -> Decision,
-) -> Decision {
+pub(super) fn shallow_visit(cmd: &str, depth: usize, judge: impl FnOnce() -> Decision) -> Decision {
     let key = (cmd.to_string(), depth);
     let known = SHALLOW.with(|s| {
         let mut s = s.borrow_mut();
         if s.depth >= MAX_SHALLOW_DEPTH {
-            return Some(Decision::ask(why));
+            return Some(too_complex());
         }
         if let Some(d) = s.memo.get(&key) {
             return Some(d.clone());
         }
         if s.memo.len() >= MAX_SHALLOW_VISITS {
             if !is_system_harm_candidate(cmd) {
-                return Some(Decision::ask(why));
+                return Some(too_complex());
             }
             if s.priority >= MAX_PRIORITY_SHALLOW_VISITS {
                 // A candidate that can no longer be judged is undetermined at
                 // a possible system-harm position: fail closed.
-                return Some(Decision::deny_system_harm(format!(
-                    "{why} — and the text may reach a system directory or has a part \
-                     blastguard cannot determine, so it is refused"
-                )));
+                return Some(super::analysis_call::judge_class(
+                    class::TOO_COMPLEX_SYSTEM_HARM,
+                ));
             }
             s.priority += 1;
         }
@@ -252,7 +247,7 @@ pub(super) fn shallow_visit(
     let verdict = if judged.is_deny() {
         judged
     } else {
-        Decision::ask(why)
+        too_complex()
     };
     SHALLOW.with(|s| {
         let mut s = s.borrow_mut();
@@ -296,9 +291,10 @@ pub(super) fn take_budget() -> bool {
 /// The reason deliberately differs from the budget ask so the two unfinished-
 /// analysis causes stay distinguishable in the logs.
 pub(super) fn depth_exhausted() -> Decision {
-    Decision::ask(
-        "command nests shell/wrapper invocations deeper than blastguard analyses \
-         (recursion depth limit) — analysis did not finish, so blastguard cannot \
-         vouch for it either way",
-    )
+    super::analysis_call::judge_class(class::DEPTH_EXHAUSTED)
+}
+
+/// The budget Ask: the per-command analysis budget is spent.
+fn too_complex() -> Decision {
+    super::analysis_call::judge_class(class::TOO_COMPLEX)
 }

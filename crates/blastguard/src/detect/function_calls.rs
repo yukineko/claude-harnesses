@@ -68,13 +68,6 @@ const MAX_INLINE_DEPTH: usize = 8;
 /// Undetermined rather than truncated.
 const MAX_INLINED_LEN: usize = 256 * 1024;
 
-/// Reason of the Ask for an undetermined [`function_call_reading`].
-pub(super) const FUNCTION_CALL_UNDETERMINED: &str =
-    "a shell function defined on this line is called, and bash runs its body with the \
-     variables in effect at the CALL — blastguard cannot determine what that body does at \
-     the call (an unmodelled definition shape, recursion, or a layout it cannot read), so \
-     it cannot vouch for it either way";
-
 /// A function definition as read off the line.
 #[derive(Clone)]
 enum Def {

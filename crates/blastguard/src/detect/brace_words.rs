@@ -150,11 +150,7 @@ pub(super) fn expand_line(line: &str) -> Option<String> {
 
 /// The Ask for a segment whose expansion exceeds the bound.
 pub(super) fn too_many_ask() -> crate::model::Decision {
-    crate::model::Decision::ask(
-        "this command line brace-expands into more words than blastguard will enumerate, so \
-what the shell runs is not established — it refuses to guess"
-            .to_string(),
-    )
+    super::analysis_call::judge_class(crate::facts::analysis_limit::class::BRACE_EXPANSION_TOO_MANY)
 }
 
 /// `seg` as the shell word list it expands to; `Err` when the expansion

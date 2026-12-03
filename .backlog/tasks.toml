@@ -443,6 +443,8 @@ notes = ""
 created_at = 1796321720
 updated_at = 1796321720
 weight = 0.0
+issue_number = 2052
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2052"
 rev = 0
 
 [task.repro]

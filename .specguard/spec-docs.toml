@@ -678,6 +678,16 @@ doc = "docs/specs/blastguard-declarative-rules.md"
 reason = "section '4. ルールスキーマ(b)' subsection 'facts 語彙' (egress.classes) and section '10. facts lib の境界(h)': the call site handing the egress shapes observed by detect/sinks.rs and detect.rs to rules/egress.toml (mig-c5-egress); it holds no verdict."
 
 [[spec]]
+path = "crates/blastguard/src/facts/stdin_program.rs"
+doc = "docs/specs/blastguard-declarative-rules.md"
+reason = "section '4. ルールスキーマ(b)' subsection 'facts 語彙' (stdin.classes) and section '10. facts lib の境界(h)': stdin-program fact vocabulary (xargs input items, unmodelled reader options, non-literal upstream emitters, here-string operands, exec-opened fds, wrappers, shadowing functions) feeding rules/stdin_program.toml."
+
+[[spec]]
+path = "crates/blastguard/src/detect/stdin_program_call.rs"
+doc = "docs/specs/blastguard-declarative-rules.md"
+reason = "section '4. ルールスキーマ(b)' subsection 'facts 語彙' (stdin.classes) and section '10. facts lib の境界(h)': the call site handing the stdin-program shapes observed by detect/payload*.rs to rules/stdin_program.toml (mig-c6-stdin-program); it holds no verdict."
+
+[[spec]]
 path = "crates/blastguard/src/facts/device.rs"
 doc = "docs/specs/blastguard-declarative-rules.md"
 reason = "section '4. ルールスキーマ(b)' subsection 'facts 語彙' (device.classes) and section '10. facts lib の境界(h)': destructive-device / fork-bomb / shred fact vocabulary feeding rules/destructive_device.toml."

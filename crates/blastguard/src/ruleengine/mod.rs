@@ -40,6 +40,7 @@ use crate::facts::relink::RelinkFacts;
 use crate::facts::rm::RmFacts;
 use crate::facts::scratch_place::ScratchPlaceFacts;
 use crate::facts::script_file::ScriptFileFacts;
+use crate::facts::stdin_program::StdinProgramFacts;
 use crate::facts::system_paths::SystemPathsFacts;
 use crate::facts::tee::TeeFacts;
 use crate::model::Decision;
@@ -84,6 +85,9 @@ const BUNDLED_PRIVILEGE: &str = include_str!("../../rules/privilege.toml");
 const BUNDLED_DESTRUCTIVE_DEVICE: &str = include_str!("../../rules/destructive_device.toml");
 /// Bundled egress rules (mig-c5-egress). Same contract as above.
 const BUNDLED_EGRESS: &str = include_str!("../../rules/egress.toml");
+
+/// Bundled stdin_program rules (mig-c6-stdin-program). Same contract as above.
+const BUNDLED_STDIN_PROGRAM: &str = include_str!("../../rules/stdin_program.toml");
 /// 同梱の git_env_range ルール (git-env-range-migrate)。同上。
 const BUNDLED_GIT_ENV_RANGE: &str = include_str!("../../rules/git_env_range.toml");
 /// 同梱の system_harm_mark ルール (mig-c11-system-harm-mark)。同上。
@@ -160,6 +164,10 @@ pub enum Family {
     /// fetch piped into an interpreter, upload / exfiltration, `nc` fed a file, `/dev/tcp`
     /// (catalog C5).
     Egress,
+    /// `rules/stdin_program.toml`. Evaluates `facts::stdin_program`
+    /// (`RuleSet::evaluate_stdin_program`): a program that arrives on stdin, from an upstream
+    /// stage, a here-string / here-document / fd, or as `xargs` input items (catalog C6).
+    StdinProgram,
     /// `rules/git_env_range.toml`。`facts::git_env_range` の facts を評価する
     /// (`RuleSet::evaluate_git_env_range`)。git の環境変数 / git config による範囲拒否。
     GitEnvRange,
@@ -196,6 +204,7 @@ pub const MIGRATED_FAMILIES: &[Family] = &[
     Family::Privilege,
     Family::DestructiveDevice,
     Family::Egress,
+    Family::StdinProgram,
     Family::GitEnvRange,
     Family::SystemHarmMark,
 ];
@@ -313,6 +322,7 @@ enum Field {
     PvClasses,
     DvClasses,
     EgClasses,
+    SiClasses,
     GerClasses,
     HmSystemTarget,
 }
@@ -369,6 +379,7 @@ enum View<'a> {
     Privilege(&'a PrivilegeFacts),
     Device(&'a DeviceFacts),
     Egress(&'a EgressFacts),
+    StdinProgram(&'a StdinProgramFacts),
     GitEnvRange(&'a GitEnvRangeFacts),
     Harm(&'a HarmFacts),
     Git(&'a GitFacts),
@@ -395,6 +406,7 @@ impl View<'_> {
             View::Privilege(_) => "privilege",
             View::Device(_) => "device",
             View::Egress(_) => "egress",
+            View::StdinProgram(_) => "stdin_program",
             View::GitEnvRange(_) => "git_env_range",
             View::Harm(_) => "harm",
             View::Git(_) => "git",
@@ -451,6 +463,9 @@ impl View<'_> {
             }
             (View::Device(d), Field::DvClasses) => d.classes.iter().map(String::as_str).collect(),
             (View::Egress(e), Field::EgClasses) => e.classes.iter().map(String::as_str).collect(),
+            (View::StdinProgram(p), Field::SiClasses) => {
+                p.classes.iter().map(String::as_str).collect()
+            }
             (View::GitEnvRange(g), Field::GerClasses) => {
                 g.classes.iter().map(String::as_str).collect()
             }
@@ -565,6 +580,7 @@ impl View<'_> {
                 out.push_str(rest);
                 out
             }
+            View::StdinProgram(p) => expand_stdin_program(reason, p),
             // git_env_range: `{git_env_range.detail}` は事実抽出側が組んだ理由文 (名前・値・
             // パス、または probe の理由文) をそのまま差し込む。
             View::GitEnvRange(g) => reason.replace("{git_env_range.detail}", &g.detail),
@@ -684,6 +700,7 @@ fn parse_field(family: Family, name: &str) -> Option<Field> {
         (Family::Privilege, "privilege.classes") => Some(Field::PvClasses),
         (Family::DestructiveDevice, "device.classes") => Some(Field::DvClasses),
         (Family::Egress, "egress.classes") => Some(Field::EgClasses),
+        (Family::StdinProgram, "stdin.classes") => Some(Field::SiClasses),
         (Family::GitEnvRange, "git_env_range.classes") => Some(Field::GerClasses),
         (Family::SystemHarmMark, "harm.system_target") => Some(Field::HmSystemTarget),
         (Family::Readonly, "readonly.read_only") => Some(Field::RoReadOnly),
@@ -705,6 +722,66 @@ fn parse_field(family: Family, name: &str) -> Option<Field> {
         (Family::Gh, "gh.global_read") => Some(Field::GhGlobalRead),
         _ => None,
     }
+}
+
+/// stdin_program reason expansion. The template is trusted (it is the rule file); the
+/// values are the call site's observed text and are inserted verbatim in ONE pass, so
+/// command text that itself contains a placeholder is not re-expanded.
+///
+/// A template may carry one `{stdin.if_why}A{stdin.else}B{stdin.end}` section: `A` when
+/// the call site relayed a `why` (another reader's sentence), `B` when it did not. The
+/// section is chosen on the template before any value is inserted. A malformed section
+/// is left as written (the braces stay visible in the reason).
+fn expand_stdin_program(reason: &str, p: &StdinProgramFacts) -> String {
+    const IF: &str = "{stdin.if_why}";
+    const ELSE: &str = "{stdin.else}";
+    const END: &str = "{stdin.end}";
+    let chosen: String = match reason.find(IF) {
+        Some(i) => {
+            let head = &reason[..i];
+            let tail = &reason[i + IF.len()..];
+            match tail.find(ELSE).and_then(|e| {
+                let after = &tail[e + ELSE.len()..];
+                after
+                    .find(END)
+                    .map(|n| (e, &after[..n], &after[n + END.len()..]))
+            }) {
+                Some((e, no_why, rest)) => {
+                    let with_why = &tail[..e];
+                    let pick = if p.why.is_empty() { no_why } else { with_why };
+                    format!("{head}{pick}{rest}")
+                }
+                None => reason.to_string(),
+            }
+        }
+        None => reason.to_string(),
+    };
+    let mut out = String::with_capacity(chosen.len());
+    let mut rest = chosen.as_str();
+    while let Some(at) = rest.find("{stdin.") {
+        out.push_str(&rest[..at]);
+        let tail = &rest[at..];
+        let slots: [(&str, &String); 6] = [
+            ("{stdin.shape}", &p.shape),
+            ("{stdin.stage}", &p.stage),
+            ("{stdin.inner}", &p.inner),
+            ("{stdin.why}", &p.why),
+            ("{stdin.word}", &p.word),
+            ("{stdin.fd}", &p.fd),
+        ];
+        match slots.iter().find(|(name, _)| tail.starts_with(name)) {
+            Some((name, val)) => {
+                out.push_str(val);
+                rest = &tail[name.len()..];
+            }
+            None => {
+                out.push('{');
+                rest = &tail[1..];
+            }
+        }
+    }
+    out.push_str(rest);
+    out
 }
 
 fn str_list(v: &toml::Value) -> Option<Vec<String>> {
@@ -756,6 +833,7 @@ fn parse_cond(family: Family, key: &str, v: &toml::Value) -> Result<Cond, String
             | Field::PvClasses
             | Field::DvClasses
             | Field::EgClasses
+            | Field::SiClasses
             | Field::GerClasses
             | Field::FxFeedClasses => Ok(Cond::EqList(field, str_list(v).ok_or_else(bad)?)),
             _ => Ok(Cond::EqStr(field, v.as_str().ok_or_else(bad)?.to_string())),
@@ -976,6 +1054,7 @@ impl RuleSet {
                 RuleSet::from_toml(Family::Privilege, BUNDLED_PRIVILEGE),
                 RuleSet::from_toml(Family::DestructiveDevice, BUNDLED_DESTRUCTIVE_DEVICE),
                 RuleSet::from_toml(Family::Egress, BUNDLED_EGRESS),
+                RuleSet::from_toml(Family::StdinProgram, BUNDLED_STDIN_PROGRAM),
                 RuleSet::from_toml(Family::GitEnvRange, BUNDLED_GIT_ENV_RANGE),
                 RuleSet::from_toml(Family::SystemHarmMark, BUNDLED_SYSTEM_HARM_MARK),
             ])
@@ -1332,6 +1411,27 @@ impl RuleSet {
             &Determination::known(Some(facts.clone())),
             View::Egress,
             "an egress check matched no declarative rule; blastguard refuses to guess",
+        )
+        .unwrap_or((Outcome::NotCovered, None))
+    }
+
+    /// Evaluate the facts of one stdin-program decision point. Evaluation order and
+    /// fail-closed behaviour are those of [`RuleSet::evaluate_egress`]; no matching rule
+    /// is `NotCovered`.
+    pub fn evaluate_stdin_program(&self, facts: &StdinProgramFacts) -> (Outcome, Option<String>) {
+        if let Some(why) = &self.load_error {
+            return (
+                Outcome::Covered(Decision::Deny(format!(
+                    "blastguard rules failed to load (all denied): {why}"
+                ))),
+                None,
+            );
+        }
+        self.eval_family(
+            Family::StdinProgram,
+            &Determination::known(Some(facts.clone())),
+            View::StdinProgram,
+            "a stdin-program check matched no declarative rule; blastguard refuses to guess",
         )
         .unwrap_or((Outcome::NotCovered, None))
     }

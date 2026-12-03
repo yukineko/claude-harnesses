@@ -9,20 +9,8 @@ use super::super::{normalized_command, Decision};
 /// (`xargs -I{} sh -c '{}'`, `program_text`) the shape is a Deny; otherwise
 /// it stays the Ask it always was.
 pub(super) fn xargs_fed_verdict(stage: &str, inner: &str, program_text: bool) -> Decision {
-    let reason = format!(
-        "`{}` hands its input items to `{inner}` as arguments — the command that runs \
-is built from text (stdin, a redirect or an `-a` file) that is not on the command line, so \
-blastguard cannot read it",
-        stage.trim()
-    );
-    if program_text {
-        Decision::deny(format!(
-            "{reason}; input fed to an interpreter as its program is denied, not \
-asked (user ruling 2026-12-02)"
-        ))
-    } else {
-        Decision::ask(reason)
-    }
+    // Deny / Ask and the wording are `rules/stdin_program.toml`'s.
+    super::super::stdin_program_call::xargs(stage, inner, program_text)
 }
 
 /// The `shape` text for a stage that takes its program from stdin.

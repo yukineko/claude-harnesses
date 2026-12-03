@@ -1,0 +1,183 @@
+# stdin_program rules (catalog C6 StdinProgram, mig-c6-stdin-program).
+#
+# The single canonical home of the verdicts on a program that arrives on stdin and
+# that blastguard could not read: the `xargs` input items, an unmodelled option of the
+# reader, an upstream stage that is not a literal emitter (or whose output cannot be
+# computed), a here-string operand / shell blastguard does not read, an fd an `exec`
+# opened on literal text that is read in a form not followed, an exec wrapper or a shell
+# function that may change what the upstream stage prints, and the sentences other
+# readers relay when they themselves could not determine the program.
+#
+# Facts (`facts::stdin_program`): `stdin.classes` is the one observed shape; the
+# call site's observed text fills the placeholders, inserted verbatim in one pass:
+#   {stdin.shape}  the sentence naming the stage that takes its program from stdin
+#   {stdin.stage}  the stage / line text (trimmed)
+#   {stdin.inner}  the command an `xargs` hands its input items to
+#   {stdin.why}    a sentence another reader built, relayed verbatim
+#   {stdin.word}   the one observed word (an expansion, an operand, a shell, a name)
+#   {stdin.fd}     the fd number
+# `{stdin.if_why}A{stdin.else}B{stdin.end}` picks A when the call site relayed a
+# `why`, B when it did not (only `fd-unfollowed-shape` uses it).
+#
+# Reason strings are byte-identical to the legacy ones. The here-string Asks get
+# `Recommended: do not run this.` appended by the call site (`recommend_against`),
+# not here. No allow rule: the call site only asks the engine after observing one of
+# these shapes, and a record no rule covers is refused (Deny) by the call site
+# (cannot determine -> restrictive side).
+
+# --- deny ---
+
+# Each xargs input item IS the program (`xargs -I{} sh -c '{}'`).
+[[rule]]
+id       = "stdin-program-xargs-program-text"
+decision = "deny"
+reason   = "`{stdin.stage}` hands its input items to `{stdin.inner}` as arguments — the command that runs is built from text (stdin, a redirect or an `-a` file) that is not on the command line, so blastguard cannot read it; input fed to an interpreter as its program is denied, not asked (user ruling 2026-12-02)"
+[rule.match]
+tool = "stdin_program"
+"stdin.classes" = ["xargs_program_text"]
+
+# A process substitution / fd program another reader could not read.
+[[rule]]
+id       = "stdin-program-fd-program-denied"
+decision = "deny"
+reason   = "{stdin.why}; a program fed to an interpreter from an fd is denied, not asked (user ruling 2026-12-02)"
+[rule.match]
+tool = "stdin_program"
+"stdin.classes" = ["fd_program_denied"]
+
+# --- ask ---
+
+# `xargs` feeds a shell / interpreter a command built from unreadable input, but the
+# items are not the program.
+[[rule]]
+id       = "stdin-program-xargs-unreadable"
+decision = "ask"
+reason   = "`{stdin.stage}` hands its input items to `{stdin.inner}` as arguments — the command that runs is built from text (stdin, a redirect or an `-a` file) that is not on the command line, so blastguard cannot read it"
+[rule.match]
+tool = "stdin_program"
+"stdin.classes" = ["xargs_unreadable"]
+
+# The three sites that relay a `why` built by another reader (decompound failure,
+# process substitution undetermined, group / compound reader undetermined): the
+# reason is that sentence alone.
+[[rule]]
+id       = "stdin-program-undetermined"
+decision = "ask"
+reason   = "{stdin.why}"
+[rule.match]
+tool = "stdin_program"
+"stdin.classes" = ["undetermined"]
+
+[[rule]]
+id       = "stdin-program-source-option"
+decision = "ask"
+reason   = "`{stdin.stage}` is fed a program on stdin, and {stdin.why} — blastguard cannot tell whether the sourced file is that stdin"
+[rule.match]
+tool = "stdin_program"
+"stdin.classes" = ["source_option"]
+
+[[rule]]
+id       = "stdin-program-shell-option"
+decision = "ask"
+reason   = "`{stdin.stage}` is fed a program on stdin, and {stdin.why} — blastguard cannot tell whether the shell runs that stdin or a script file"
+[rule.match]
+tool = "stdin_program"
+"stdin.classes" = ["shell_option"]
+
+[[rule]]
+id       = "stdin-program-interpreter-option"
+decision = "ask"
+reason   = "`{stdin.stage}` is fed a program on stdin, and {stdin.why} — blastguard cannot tell whether the interpreter runs that stdin or a script file"
+[rule.match]
+tool = "stdin_program"
+"stdin.classes" = ["interpreter_option"]
+
+[[rule]]
+id       = "stdin-program-unquoted-expansion"
+decision = "ask"
+reason   = "{stdin.shape}, and the stage piping into it emits the output of an unquoted shell expansion (`{stdin.word}`) — that output is the program, it is not on the command line, so blastguard cannot tell whether anything here is irreversible"
+[rule.match]
+tool = "stdin_program"
+"stdin.classes" = ["unquoted_expansion"]
+
+[[rule]]
+id       = "stdin-program-printf-unevaluable"
+decision = "ask"
+reason   = "{stdin.shape}, and the printf stage piping into it (`{stdin.stage}`) cannot be evaluated statically ({stdin.why}) — its output is the program, so blastguard cannot read it"
+[rule.match]
+tool = "stdin_program"
+"stdin.classes" = ["printf_unevaluable"]
+
+[[rule]]
+id       = "stdin-program-non-literal-emitter"
+decision = "ask"
+reason   = "{stdin.shape}, and the stage piping into it (`{stdin.stage}`) is not a literal emitter (`echo` / `printf`) — what it emits can include text from a file or from stdin, which is not on the command line, so blastguard cannot read the program"
+[rule.match]
+tool = "stdin_program"
+"stdin.classes" = ["non_literal_emitter"]
+
+[[rule]]
+id       = "stdin-program-herestring-quoted-operand"
+decision = "ask"
+reason   = "{stdin.shape}, and that operand (`{stdin.word}`) is a quoted/escaped word blastguard does not unquote — it cannot tell what text the shell will run"
+[rule.match]
+tool = "stdin_program"
+"stdin.classes" = ["herestring_quoted_operand"]
+
+[[rule]]
+id       = "stdin-program-foreign-shell"
+decision = "ask"
+reason   = "{stdin.shape}, and `{stdin.word}` is not a POSIX shell — blastguard's reading of the script proves nothing about what it does"
+[rule.match]
+tool = "stdin_program"
+"stdin.classes" = ["foreign_shell"]
+
+[[rule]]
+id       = "stdin-program-fd-heredoc-mention"
+decision = "ask"
+reason   = "the here-document line `{stdin.stage}` mentions fd {stdin.fd}, which an `exec` on this line opens on literal text — blastguard cannot tell whether a program read from that here-document runs that text"
+[rule.match]
+tool = "stdin_program"
+"stdin.classes" = ["fd_heredoc_mention"]
+
+[[rule]]
+id       = "stdin-program-fd-dynamic-spelling"
+decision = "ask"
+reason   = "`{stdin.stage}` reads an fd spelled with an expansion, and an `exec` on this line opens an fd (`N<<<` / `N<<` / `{NAME}<<<`) on literal text — blastguard cannot tell which text it reads"
+[rule.match]
+tool = "stdin_program"
+"stdin.classes" = ["fd_dynamic_spelling"]
+
+[[rule]]
+id       = "stdin-program-fd-unread-form"
+decision = "ask"
+reason   = "`{stdin.stage}` mentions fd {stdin.fd}, which an `exec` on this line opens on literal text, in a form blastguard does not read — it cannot tell whether a shell or interpreter runs that text"
+[rule.match]
+tool = "stdin_program"
+"stdin.classes" = ["fd_unread_form"]
+
+# An fd read in a shape not followed: the reader relays its own sentence for why
+# (`{stdin.why}`), or, with none, the plain "shape not followed" wording.
+[[rule]]
+id       = "stdin-program-fd-unfollowed-shape"
+decision = "ask"
+reason   = "`{stdin.stage}` reads fd {stdin.fd}, which an `exec` on this line opens on literal text, and {stdin.if_why}{stdin.why}{stdin.else}`{stdin.stage}` reads fd {stdin.fd} in a shape blastguard does not follow (a copy into another fd, a competing stdin redirection, or an fd path that is not the script){stdin.end} — blastguard cannot tell which text it reads"
+[rule.match]
+tool = "stdin_program"
+"stdin.classes" = ["fd_unfollowed_shape"]
+
+[[rule]]
+id       = "stdin-program-unresolved-wrapper"
+decision = "ask"
+reason   = "{stdin.shape}, and the stage piping into it (`{stdin.stage}`) runs through an exec wrapper, and the line is not a single pipeline that starts with it (other statements, a compound command or a `-c` / stdin body could set `PATH` or define a function named `env`, `command`, `echo` or `printf`) — blastguard cannot tell what the wrapper runs, so it cannot read the program"
+[rule.match]
+tool = "stdin_program"
+"stdin.classes" = ["unresolved_wrapper"]
+
+[[rule]]
+id       = "stdin-program-shadowed-emitter"
+decision = "ask"
+reason   = "{stdin.shape}, and `{stdin.word}` in the stage piping into it may be a shell function or alias defined on this command line (or on a line enclosing it) — the function's output, not the stage's arguments, is the program, so blastguard cannot read it"
+[rule.match]
+tool = "stdin_program"
+"stdin.classes" = ["shadowed_emitter"]

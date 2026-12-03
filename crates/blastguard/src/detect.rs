@@ -132,6 +132,7 @@ mod scratch_tree;
 pub(crate) mod segment;
 mod shell_lex;
 mod sinks;
+mod stdin_program_call;
 mod substitution;
 mod system_paths;
 mod tee;

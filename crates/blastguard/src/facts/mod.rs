@@ -27,5 +27,6 @@ pub mod rm;
 pub mod scratch_place;
 pub mod script_file;
 pub mod segment;
+pub mod stdin_program;
 pub mod system_paths;
 pub mod tee;

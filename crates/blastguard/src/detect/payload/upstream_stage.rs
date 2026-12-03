@@ -29,11 +29,5 @@ pub(super) fn unresolved_wrapper_ask(
     {
         return Decision::Allow;
     }
-    Decision::ask(format!(
-        "{shape}, and the stage piping into it (`{}`) runs through an exec wrapper, and the line \
-is not a single pipeline that starts with it (other statements, a compound command or a `-c` / \
-stdin body could set `PATH` or define a function named `env`, `command`, `echo` or `printf`) — \
-blastguard cannot tell what the wrapper runs, so it cannot read the program",
-        stage.trim()
-    ))
+    super::super::stdin_program_call::unresolved_wrapper(shape, stage)
 }

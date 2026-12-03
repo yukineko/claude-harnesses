@@ -369,8 +369,21 @@ pins! {
 }
 
 // zsh `(D)` qualifier and per-invocation switches: already non-Allow.
+// `pin_own_zsh_d_qualifier_tee_star` is re-anchored ask/deny -> deny/deny:
+// user ruling 2026-11-30 (commit 71249c8e9, `detect::words::zsh_only_deny`)
+// denies zsh-only syntax (glob qualifier `*(…)`) as a whole in every shell
+// context; stricter, so no loosening. Written as an explicit `#[test]` (same
+// name) rather than a `pins!` row.
+#[test]
+fn pin_own_zsh_d_qualifier_tee_star() {
+    expect_pinned(
+        "pin_own_zsh_d_qualifier_tee_star",
+        "echo x | tee {W}/*(D)",
+        D,
+    );
+}
+
 pins! {
-    pin_own_zsh_d_qualifier_tee_star: "echo x | tee {W}/*(D)" => AD;
     pin_own_zsh_d_qualifier_tee_star_gitconfig: "echo x | tee {W}/*gitconfig(D)" => AD;
     pin_own_bash_o_dotglob_tee: "bash -O dotglob -c 'echo x | tee {W}/*gitconfig'" => AD;
     pin_own_zsh_o_globdots_tee: "zsh -o globdots -c 'echo x | tee {W}/*gitconfig'" => AD;

@@ -11,11 +11,9 @@ restore, distill, and control** what enters your conversation context.
 
 Each hook is one subcommand of the `ctxrot` binary. It reads the hook's JSON
 payload on **stdin**. Failure is **not** uniformly "exit 0 and stay silent":
-the verdict-bearing subcommands (`preguard` / `toolguard` / `stop` /
+the verdict-bearing subcommands (`preguard` / `toolguard` /
 `statusline`, plus CLI commands whose empty output would read as real data)
-resolve a cannot-determine to the restrictive side (`stop` runs under
-`harness_core::gate::run::run_guarded`, so a panic becomes one
-`{"decision":"block"}`; a `preguard` panic becomes a deny; a `toolguard` panic
+resolve a cannot-determine to the restrictive side (a `preguard` panic becomes a deny; a `toolguard` panic
 replaces the output with a placeholder; `statusline` renders an explicit
 `unknown`; an unreadable note store makes `note list`/`prune` exit 1). Only the
 pure-observability hooks (`guard` / `rescue` / `restore` / `handoff` /
@@ -29,10 +27,9 @@ classification table in `README.ja.md`.
 | `ctxrot restore` | `SessionStart` | At session start, injects a **compact carryover** (decisions + open todos + a link). It prefers *this* session's own note (matched by session tag); the cross-session fallback returns the latest note when the stream is unambiguous (≤1 session in the dir) but, when **parallel sessions** share one project dir (≥2 sessions), restricts to untagged/shared notes so it never grabs a sibling's carryover. Never the whole note. |
 | `ctxrot preguard` | `PreToolUse` | **Preventive gate, before the load.** Two layers: (1) **rule-based** — a `Read` matching a `load_deny` glob is denied *regardless of size* ("never load these"; holds even for a bounded slice by default), while a `load_allow` glob bypasses the size gate ("trusted, load whole"). (2) **size-based** — an *unbounded* `Read` (no `limit`) of a local file at/above `gate_file_bytes` (default **1MB**) is denied with an actionable reason. Precedence: **deny → limit → allow → size**. Narrow by design so normal source reads are untouched. |
 | `ctxrot toolguard` | `PostToolUse` | When a `Read`/`Bash`/`Grep`/… returns a huge payload, truncates it in context (head + tail with an omission header, via `updatedToolOutput`) and nudges you to route the *next* heavy read through a sub-agent and keep only conclusions. (Handles the 50KB–1MB middle band the `preguard` gate lets through.) The per-session nudge count is bounded by `toolguard_nudge_cap` (default 3) so the advice itself doesn't become rot. |
-| `ctxrot stop` | `Stop` | **Opt-in auto-compact nudge.** When budget-meter usage crosses `auto_compact_at_percentage` (default **0.90**), returns `{"decision":"block"}` asking Claude to run `/compact`. The threshold is measured off ctxrot's **OWN budget meter** (`est_tokens / context_window`, the same estimate `guard`/`usage` band from — which can read >100%), **not** the raw model-window `used_percentage`, so it fires correctly against the true ~1M window. Off by default (`auto_compact_enabled = false`); the block is bounded to once per band crossing so it can never permanently trap a turn. **Veto:** when Claude reports a real `context_window.used_percentage` below `model_window_continue_below_percentage` (default 50.0; `0.0` disables the veto), the true model window still has room and the Stop is allowed; an absent measurement does not veto. |
 | `ctxrot handoff-record` | `PostToolUse` (`Read`) | Caches a large `Read`'s content (≥ `handoff_min_bytes`, default 20000) for **this session only**. Side effect only, no output. |
 | `ctxrot handoff` | `PreToolUse` (`Task`) | When this session dispatches a `Task` whose prompt mentions a path it already read, splices the cached content into the `Task` prompt (`updatedInput`) so the subagent need not re-`Read` it. Bounded by `handoff_max_entry_bytes` / `handoff_max_inject_bytes` (default 200000 each) and a `handoff_cache_lines` ring (default 50); `handoff_enabled = true` by default. Never crosses sessions and does not reduce total tokens — it saves the subagent's round trip. |
-| `ctxrot autonomy` | — | Report the SHARED autonomy switch (the one `condukt state autonomy-set on\|off` writes, read directly — no subprocess) and the two ctxrot bools it defaults: prints `{"autonomous":<bool>,"auto_distill_on_band":<bool>,"auto_compact_enabled":<bool>,"source":"<layer>"}` and exits 0. `source` is one of `env` / `switch-file` / `config` / `default` / `undetermined-switch-file`. When the switch is ON and you configured neither bool, both default to true; an explicit config.toml value or `CTXROT_AUTO_COMPACT` / `CTXROT_AUTO_DISTILL_ON_BAND` always wins. A switch file that exists but cannot be read reports `autonomous:false` with `source:"undetermined-switch-file"` (fail-closed), never a silent "off". |
+| `ctxrot autonomy` | — | Report the SHARED autonomy switch (the one `condukt state autonomy-set on\|off` writes, read directly — no subprocess) and the ctxrot bool it defaults: prints `{"autonomous":<bool>,"auto_distill_on_band":<bool>,"source":"<layer>"}` and exits 0. `source` is one of `env` / `switch-file` / `config` / `default` / `undetermined-switch-file`. When the switch is ON and you did not configure it, `auto_distill_on_band` defaults to true; an explicit config.toml value or `CTXROT_AUTO_DISTILL_ON_BAND` always wins. (Auto-compact is no longer ctxrot's: it is Claude Code's own `autoCompactEnabled` / `autoCompactWindow` setting.) A switch file that exists but cannot be read reports `autonomous:false` with `source:"undetermined-switch-file"` (fail-closed), never a silent "off". |
 | `ctxrot statusline` | `statusLine` | Always-on context-usage meter (`ctxrot 52% ▮▮▯▯ band1 ~104k/200k`), colored by band (green→yellow→red). Reads Claude's `context_window.used_percentage` from the status JSON (falls back to estimating from the transcript). `ctxrot install` sets it only when no status line exists yet, so a custom one is never clobbered. |
 
 Plus two skills:
@@ -147,12 +144,7 @@ The `bin/ctxrot` launcher must be mode 100755 in the git index
 If a host has no matching binary, the launcher does **not** uniformly exit 0
 silently. It prints a build hint on stderr and then: `preguard` →
 `permissionDecision: "ask"`; `toolguard` → an `additionalContext` saying the
-output was not size-checked; `stop` → a fail-closed `{"decision":"block"}`
-on ctxrot's first failure in the session, even on a `stop_hook_active` re-entry
-caused by another gate; only ctxrot's second consecutive failure in the same
-session is allowed (per-gate, per-session marker, as in `run_guarded`; an
-undetermined streak allows with a `systemMessage`; empty stdin → exit 1);
-`statusline` → an explicit `unknown` meter; `guard` / `rescue` / `restore` /
+output was not size-checked; `statusline` → an explicit `unknown` meter; `guard` / `rescue` / `restore` /
 `distill-bg` / `handoff` / `handoff-record` → exit 0; any other (CLI) verb →
 exit 1. Pinned by `tests/launcher_missing_binary.rs`.
 
@@ -225,29 +217,12 @@ distill_cmd = "claude -p"       # headless command (prompt on stdin, note on std
 distill_timeout_secs = 180      # wall-clock cap (s) for that background distill
 auto_distill_on_band = true     # ON by default: also fire the SAME background distill
                                 #   the first time real usage crosses into the TOP band
-                                #   (≈90%+ / the 200k danger line) without waiting for a
-                                #   /compact. Gated independently of distill_on_compact.
+                                #   (≈90%+ of context_window, 360k at the 400k default)
+                                #   without waiting for compaction. Gated independently of distill_on_compact.
                                 #   SHARED SWITCH: when `condukt state autonomy-set on`
                                 #   is in effect this DEFAULTS to true; writing it here
                                 #   (or CTXROT_AUTO_DISTILL_ON_BAND) always wins — one
                                 #   switch never overrides an explicit human decision.
-
-# Stop-hook auto-compact nudge (feature ⑤, opt-in):
-auto_compact_enabled = false    # OFF by default. When true, `ctxrot stop` (the Stop hook)
-                                #   returns {"decision":"block"} asking Claude to /compact
-                                #   once budget-meter usage crosses the threshold below.
-                                #   Bounded to once per band crossing (never traps a turn).
-                                #   SHARED SWITCH: `condukt state autonomy-set on` makes
-                                #   this DEFAULT to true; this key or CTXROT_AUTO_COMPACT
-                                #   always wins over it. A shared switch file that exists
-                                #   but cannot be read changes nothing and warns on stderr
-                                #   (fail-closed) — see `ctxrot autonomy`.
-auto_compact_at_percentage = 0.90 # fraction at which to nudge — measured against ctxrot's
-                                #   OWN budget meter (est_tokens / context_window, same as
-                                #   guard/usage), NOT the raw model-window used_percentage.
-model_window_continue_below_percentage = 50.0 # Stop-nudge veto: a REPORTED model-window
-                                #   used_percentage below this allows the Stop (an absent
-                                #   reading does not veto). 0.0 disables the veto.
 
 # parent→child Read handoff (handoff / handoff-record hooks):
 handoff_enabled = true
@@ -264,8 +239,8 @@ Project-relative patterns (`secrets/**`) match absolute paths too.
 
 > **⚠️ `context_window` is the *effective cap you want to stay under* — the
 > target — not your model's real window.** ctxrot is a "keep it under 400K"
-> guard (default raised from 200000 on 2026-12-02, matching Claude Code's 400k
-> auto-compact window). At the default `400000`, the 50/75/90% bands fire at
+> guard (default raised from 200000 on 2026-12-02: the default `400000` is
+> aligned with Claude Code's `autoCompactWindow`). At the default `400000`, the 50/75/90% bands fire at
 > ~200K / 300K / 360K and the preemptive rescue kicks in at ~300K. If you "correct" this to your
 > real 1M window, the bands won't fire until ~950K and the tool no longer does
 > anything. This is counter-intuitive, so leave it at your target on purpose.
@@ -276,9 +251,9 @@ Env overrides (Python v1 compatibility): `GUARD_DISABLE` (any value → no-op),
 (comma-separated globs), `CTXROT_RESTORE_DISABLE=1` (turn carryover off),
 `CTXROT_DISTILL_ON_COMPACT` / `CTXROT_DISTILL_CMD` / `CTXROT_DISTILL_TIMEOUT_SECS`
 (async-distill toggle, command, and timeout), `CTXROT_AUTO_DISTILL_ON_BAND`,
-`CTXROT_TOOLGUARD_NUDGE_CAP`, and `CTXROT_AUTO_COMPACT` /
-`CTXROT_AUTO_COMPACT_AT_PERCENTAGE` (Stop-hook auto-compact toggle and threshold),
-`CTXROT_MODEL_WINDOW_CONTINUE_BELOW` (the Stop-nudge veto).
+and `CTXROT_TOOLGUARD_NUDGE_CAP`. (The former `CTXROT_AUTO_COMPACT*` /
+`CTXROT_MODEL_WINDOW_CONTINUE_BELOW` Stop-hook knobs were removed: auto-compact is
+Claude Code's own `autoCompactWindow`.)
 
 > **CJK / token-estimate note.** The byte-based thresholds (`large_file_bytes`,
 > `huge_tool_output_bytes`, `gate_file_bytes`) and the `bytes/4` token estimate
@@ -323,8 +298,8 @@ ctxrot metrics peak ID    # peak % + max band for a session-id prefix (for /reco
 `ctxrot usage` prints the **current** session's usage (`ctxrot 52% … band1` + an
 action `hint:`) by resolving the live transcript from `$CLAUDE_CODE_SESSION_ID`.
 The `/distill` skill calls it first to act on the reading: skip when usage is low
-(band 0), distill normally (band 1), or distill **and** mandate `/compact` when
-high (band ≥ 2).
+(band 0), distill normally (band 1), or distill when high (band ≥ 2) — Claude Code's own
+auto-compact (`autoCompactWindow`) then does the actual token release.
 
 This is the substrate for measuring whether the guard actually holds N down.
 

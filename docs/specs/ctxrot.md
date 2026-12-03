@@ -17,9 +17,9 @@ JSON を stdin から読む（`harness_core::hook::run_hook`）。フックは3�
 ## 不変条件
 
 - **フックは決してターンを壊さない（ハード不変条件）** — hook 系（guard/rescue/restore/preguard/toolguard/
-  stop/distill-bg/statusline）は parse 失敗・config 欠落・IO エラーのいずれでも無出力 exit 0。user 起動系
+  distill-bg/statusline）は parse 失敗・config 欠落・IO エラーのいずれでも無出力 exit 0。user 起動系
   （install/init/note/metrics/eval/ctx/usage）のみ通常のエラー報告と非零 exit を持つ。
-- **LLM 非依存の決定論フック** — rescue/guard/preguard/toolguard/restore/stop は正規表現・サイズ・帯計算だけで
+- **LLM 非依存の決定論フック** — rescue/guard/preguard/toolguard/restore は正規表現・サイズ・帯計算だけで
   動き LLM を呼ばない（PreCompact の 10s タイムアウト内で安全）。LLM 品質は `/distill` と detached worker のみ。
 - **グローバル kill-switch** — `GUARD_DISABLE` 非空で全 hook が即 return（`Config::disabled()`）。distill child
   にも `GUARD_DISABLE=1` を渡し child 内でフックは再発火しない。
@@ -27,13 +27,13 @@ JSON を stdin から読む（`harness_core::hook::run_hook`）。フックは3�
   （既定 1200・CJK-safe）で cap。超過時は Anchor→Advice→Safety の順にブロックを落とす（safety 警告は消さず
   truncate）。toolguard の nudge も per-key seen-state ＋ `toolguard_nudge_cap`（既定 3・0=無効）で上限。
 - **予算メーターは実窓ではなく「目標 cap」** — 帯・% は `est_tokens / context_window`（`usage::pct_from_tokens`）
-  で測る。`context_window`（既定 200000）は実 model 窓ではなく抑えたい目標値。stop hook の auto-compact 閾値も
-  この予算メーターで判定し、生 `used_percentage` ではない（真の ~1M 窓でも正しく発火。0.5.0 で意味変更）。
+  で測る。`context_window`（既定 400000 ＝ Claude Code の `autoCompactWindow` と揃える）は実 model 窓ではなく
+  抑えたい目標値。auto-compact 自体は Claude Code 本体の設定に委ねた（ctxrot の Stop hook は撤去済み）。
 - **並列セッション安全** — note は `session_tag` 付き名で書かれ、restore/anchor は `latest_note_for_session` で
   自セッション自身のノートに前方一致で戻る。loadset は project_key ごと1ファイル。state
   （`.band`/`.anchor`/`.session_anchor`/`.compact-band`/`.distilled`）は `safe_session` で名前安全化。
 - **帯は escalate-only だが ratchet ではない** — 帯昇格・reanchor cadence・compact-band は同一帯で再発火せず、
-  `/compact` で使用率が下がると緩められ再上昇で再発火する。stop は加えて `stop_hook_active` 再入ガードを持つ。
+  `/compact` で使用率が下がると緩められ再上昇で再発火する。
 - **distill contract** — restore が引き継ぐ見出し（`決定事項/Decisions`・`残課題/Open todos`）を欠くノートを
   `note write --require-sections` は拒否（exit 1・未書き込み）。async worker の `finalize_note` も欠けた必須
   見出しを空節で補い carryover が黙って空になるのを防ぐ（残3節は warning のみの soft contract）。
@@ -72,9 +72,6 @@ hook サブコマンド（hooks.json / `install` が配線する 6 フック）:
 - **`toolguard`（PostToolUse: Read|Bash|Grep|Glob|WebFetch|BashOutput|NotebookRead）** — 出力が
   `huge_tool_output_bytes`（既定 50KB）以上なら (1) head/tail 省略で truncate（常に発火）、(2) 次の重い読みを
   sub-agent 経由にする nudge（seen-state＋cap で抑制）。ツールはブロックしない。
-- **`stop`（Stop）** — opt-in（`auto_compact_enabled` 既定 false）。予算メーター使用率が
-  `auto_compact_at_percentage`（既定 0.90）超かつ新規上昇帯なら `{"decision":"block"}` で `/compact` を促す。
-  `stop_hook_active` 再入と同一帯は block しない（ターンを恒久的に塞がない）。
 
 user 起動サブコマンド: **`install/uninstall [--dry-run]`**（settings.json に 6 フックを冪等マージ／除去、legacy
 `context-rot-guard.py` を strip、書込前 backup）／**`init`**（`~/.ctxrot/config.toml`＋store/state dir を
@@ -105,7 +102,6 @@ rescue/band から fire される detached worker。pre-compaction transcript �
   （`unbounded_dump_kind`／`has_bound`／`is_full_tail`／`redirects_out` の保守的ヒューリスティック）。
 - **`hooks::toolguard`** — PostToolUse。`truncate_response`（head/tail）／`response_text[_len]`（多形抽出）／
   seen-state＋cap の nudge ゲート。
-- **`hooks::stop`** — Stop auto-compact nudge。予算メーター判定・`.compact-band` で bounded・再入回避。
 - **`hooks::distill`** — feature ④ の detached distiller。`spawn_detached`／`spawn_for_band`／`fire`（nohup）／
   `run_bg`（モデル実行→`finalize_note`→note＋marker）／`run_model`（secret env 除去・timeout kill）／`marker_path`。
 - **`loadset`** — per-project loadset（`pinned`/`dropped`/`preferred_note`）を `<state_dir>/

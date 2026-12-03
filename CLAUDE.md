@@ -19,9 +19,9 @@
 
 **「ターンを壊すな」を判定の正当化に使ってはならない（撤去する *方針*。実体は一部のみ移行済み）。**
 （経緯: docs/claude-md-rationale.md §1）
-**移行済みの実体**: 7 ゲート（donegate / reviewgate / propguard / tdd、および budgetguard / autoflow /
-ctxrot の Stop hook 各 `main.rs`）が通る panic barrier は fail-closed へ移行した（前者4つは `d6db4670`、
-後者3つ=budgetguard/autoflow/ctxrotは判定〈`{"decision":"block"}` を実際に返す〉を持ちながら
+**移行済みの実体**: 6 ゲート（donegate / reviewgate / propguard / tdd、および budgetguard / autoflow の
+Stop hook 各 `main.rs`）が通る panic barrier は fail-closed へ移行した（前者4つは `d6db4670`、
+後者2つ=budgetguard/autoflowは判定〈`{"decision":"block"}` を実際に返す〉を持ちながら
 `harness_core::hook::run_hook`〈panic握り潰し→常時exit0〉経由のまま取り残されていたのを本節の是正として
 `harness_core::gate::run::run_guarded` へ移行）。gate 本体が panic した＝判定不能は block に
 解決する: `crates/harness-core/src/gate/run.rs:186`「**fail closed**: block the stop and surface the crash」。

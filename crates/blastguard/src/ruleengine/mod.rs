@@ -32,6 +32,7 @@ use crate::facts::git::GitFacts;
 use crate::facts::git_env_range::GitEnvRangeFacts;
 use crate::facts::harm::HarmFacts;
 use crate::facts::high_blast::HighBlastFacts;
+use crate::facts::interpreter::InterpreterFacts;
 use crate::facts::kill::KillFacts;
 use crate::facts::privilege::PrivilegeFacts;
 use crate::facts::protected::ProtectedFacts;
@@ -93,6 +94,8 @@ const BUNDLED_STDIN_PROGRAM: &str = include_str!("../../rules/stdin_program.toml
 
 /// Bundled var_expansion_ban rules (mig-c3-var-expansion-ban). Same contract as above.
 const BUNDLED_VAR_EXPANSION_BAN: &str = include_str!("../../rules/var_expansion_ban.toml");
+/// Bundled interpreter rules (mig-c7-interpreter). Same contract as above.
+const BUNDLED_INTERPRETER: &str = include_str!("../../rules/interpreter.toml");
 /// 同梱の git_env_range ルール (git-env-range-migrate)。同上。
 const BUNDLED_GIT_ENV_RANGE: &str = include_str!("../../rules/git_env_range.toml");
 /// 同梱の system_harm_mark ルール (mig-c11-system-harm-mark)。同上。
@@ -182,6 +185,10 @@ pub enum Family {
     /// `rules/git_env_range.toml`。`facts::git_env_range` の facts を評価する
     /// (`RuleSet::evaluate_git_env_range`)。git の環境変数 / git config による範囲拒否。
     GitEnvRange,
+    /// `rules/interpreter.toml`. Evaluates `facts::interpreter`
+    /// (`RuleSet::evaluate_interpreter`): python / perl / node code analysis and
+    /// osascript (catalog C7).
+    Interpreter,
     /// `rules/system_harm_mark.toml`。`facts::harm` の facts を評価する
     /// (`RuleSet::evaluate_harm`)。shape Deny の対象が system / home そのものだったとき、
     /// 同じ理由文のまま system harm マークを付ける後付けの判定 (カタログ C11)。
@@ -221,6 +228,7 @@ pub const MIGRATED_FAMILIES: &[Family] = &[
     Family::StdinProgram,
     Family::VarExpansionBan,
     Family::GitEnvRange,
+    Family::Interpreter,
     Family::SystemHarmMark,
     Family::Redirect,
 ];
@@ -343,6 +351,7 @@ enum Field {
     SiClasses,
     VxClasses,
     GerClasses,
+    InterpClasses,
     HmSystemTarget,
 }
 
@@ -401,6 +410,7 @@ enum View<'a> {
     StdinProgram(&'a StdinProgramFacts),
     VarExpansionBan(&'a VarExpansionBanFacts),
     GitEnvRange(&'a GitEnvRangeFacts),
+    Interpreter(&'a InterpreterFacts),
     Harm(&'a HarmFacts),
     Git(&'a GitFacts),
     FindXargs(&'a FindXargsFacts),
@@ -430,6 +440,7 @@ impl View<'_> {
             View::StdinProgram(_) => "stdin_program",
             View::VarExpansionBan(_) => "var_expansion_ban",
             View::GitEnvRange(_) => "git_env_range",
+            View::Interpreter(_) => "interpreter",
             View::Harm(_) => "harm",
             View::Git(_) => "git",
             View::FindXargs(f) => f.tool,
@@ -491,6 +502,9 @@ impl View<'_> {
             }
             (View::StdinProgram(p), Field::SiClasses) => {
                 p.classes.iter().map(String::as_str).collect()
+            }
+            (View::Interpreter(i), Field::InterpClasses) => {
+                i.classes.iter().map(String::as_str).collect()
             }
             (View::GitEnvRange(g), Field::GerClasses) => {
                 g.classes.iter().map(String::as_str).collect()
@@ -616,6 +630,42 @@ impl View<'_> {
             // git_env_range: `{git_env_range.detail}` は事実抽出側が組んだ理由文 (名前・値・
             // パス、または probe の理由文) をそのまま差し込む。
             View::GitEnvRange(g) => reason.replace("{git_env_range.detail}", &g.detail),
+            // interpreter: `{interp.*}` are the call site's observed text, inserted
+            // verbatim in ONE pass, so an inner reason that itself contains a
+            // placeholder is not re-expanded.
+            View::Interpreter(i) => {
+                let mut out = String::with_capacity(reason.len());
+                let mut rest = reason;
+                while let Some(at) = rest.find("{interp.") {
+                    out.push_str(&rest[..at]);
+                    let tail = &rest[at..];
+                    let table: [(&str, &String); 11] = [
+                        ("{interp.detail}", &i.detail),
+                        ("{interp.line}", &i.line),
+                        ("{interp.call}", &i.call),
+                        ("{interp.path}", &i.path),
+                        ("{interp.shape}", &i.shape),
+                        ("{interp.app}", &i.app),
+                        ("{interp.what}", &i.what),
+                        ("{interp.shown}", &i.shown),
+                        ("{interp.candidate}", &i.candidate),
+                        ("{interp.holes}", &i.holes),
+                        ("{interp.why}", &i.why),
+                    ];
+                    match table.iter().find(|(n, _)| tail.starts_with(n)) {
+                        Some((name, val)) => {
+                            out.push_str(val);
+                            rest = &tail[name.len()..];
+                        }
+                        None => {
+                            out.push('{');
+                            rest = &tail[1..];
+                        }
+                    }
+                }
+                out.push_str(rest);
+                out
+            }
             // harm: `{harm.reason}` は mark 対象の shape Deny の理由文 (そのまま差し込む)。
             View::Harm(h) => reason.replace("{harm.reason}", &h.reason),
             // git: `{git.sub}` / `{git.refspec}` first, `{git.probe_reason}` LAST so the
@@ -739,6 +789,7 @@ fn parse_field(family: Family, name: &str) -> Option<Field> {
         (Family::StdinProgram, "stdin.classes") => Some(Field::SiClasses),
         (Family::VarExpansionBan, "varexp.classes") => Some(Field::VxClasses),
         (Family::GitEnvRange, "git_env_range.classes") => Some(Field::GerClasses),
+        (Family::Interpreter, "interp.classes") => Some(Field::InterpClasses),
         (Family::SystemHarmMark, "harm.system_target") => Some(Field::HmSystemTarget),
         (Family::Readonly, "readonly.read_only") => Some(Field::RoReadOnly),
         (Family::Readonly, "readonly.exec_flag") => Some(Field::RoExecFlag),
@@ -845,6 +896,7 @@ fn parse_cond(family: Family, key: &str, v: &toml::Value) -> Result<Cond, String
             | Field::SiClasses
             | Field::VxClasses
             | Field::GerClasses
+            | Field::InterpClasses
             | Field::FxFeedClasses => Ok(Cond::EqList(field, str_list(v).ok_or_else(bad)?)),
             _ => Ok(Cond::EqStr(field, v.as_str().ok_or_else(bad)?.to_string())),
         },
@@ -1067,6 +1119,7 @@ impl RuleSet {
                 RuleSet::from_toml(Family::StdinProgram, BUNDLED_STDIN_PROGRAM),
                 RuleSet::from_toml(Family::VarExpansionBan, BUNDLED_VAR_EXPANSION_BAN),
                 RuleSet::from_toml(Family::GitEnvRange, BUNDLED_GIT_ENV_RANGE),
+                RuleSet::from_toml(Family::Interpreter, BUNDLED_INTERPRETER),
                 RuleSet::from_toml(Family::SystemHarmMark, BUNDLED_SYSTEM_HARM_MARK),
                 RuleSet::from_toml(Family::Redirect, BUNDLED_REDIRECT),
             ])
@@ -1403,6 +1456,27 @@ impl RuleSet {
             &Determination::known(Some(facts.clone())),
             View::GitEnvRange,
             "a git environment / git config range check matched no declarative rule; blastguard refuses to guess",
+        )
+        .unwrap_or((Outcome::NotCovered, None))
+    }
+
+    /// Evaluate the facts of one interpreter decision point (catalog C7). Order and
+    /// fail-closed behaviour are those of [`RuleSet::evaluate_egress`]; a record no
+    /// rule covers is `NotCovered`.
+    pub fn evaluate_interpreter(&self, facts: &InterpreterFacts) -> (Outcome, Option<String>) {
+        if let Some(why) = &self.load_error {
+            return (
+                Outcome::Covered(Decision::Deny(format!(
+                    "blastguard rules failed to load (all denied): {why}"
+                ))),
+                None,
+            );
+        }
+        self.eval_family(
+            Family::Interpreter,
+            &Determination::known(Some(facts.clone())),
+            View::Interpreter,
+            "an interpreter check matched no declarative rule; blastguard refuses to guess",
         )
         .unwrap_or((Outcome::NotCovered, None))
     }

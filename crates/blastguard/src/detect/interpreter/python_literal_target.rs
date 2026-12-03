@@ -30,7 +30,9 @@
 //! write call), as the plain-literal write-target check is.
 
 use super::super::{Ctx, Decision};
+use super::judge::judge;
 use super::python_escape::{Decoded, HOLE};
+use crate::facts::interpreter::{class, InterpreterFacts};
 
 /// Above this many holes in one literal the readings are not enumerated.
 const MAX_HOLES: usize = 4;
@@ -51,21 +53,22 @@ pub(super) fn unknown_literal_target_verdict(
     let text = match decoded {
         Decoded::Value(_) => return None,
         Decoded::Undecodable => {
-            return Some(Decision::ask(format!(
-                "{shape}, and it writes (`{call}`) while one of its string literals holds an \
-escape blastguard cannot decode — it cannot tell which path that literal names, so it refuses \
-to guess"
-            )))
+            let mut facts = InterpreterFacts::new(class::LITERAL_UNDECODABLE);
+            facts.shape = shape.to_string();
+            facts.call = call.to_string();
+            return Some(judge(&facts));
         }
         Decoded::Holed(text) => text,
     };
     let shown = text.replace(HOLE, "\\N{…}");
     let holes = text.matches(HOLE).count();
     if holes > MAX_HOLES {
-        return Some(Decision::ask(format!(
-            "{shape}, and it writes (`{call}`) while its string literal `{shown}` holds {holes} \
-`\\N{{…}}` escapes blastguard does not decode — it cannot tell which path that literal names"
-        )));
+        let mut facts = InterpreterFacts::new(class::LITERAL_TOO_MANY_HOLES);
+        facts.shape = shape.to_string();
+        facts.call = call.to_string();
+        facts.shown = shown;
+        facts.holes = holes.to_string();
+        return Some(judge(&facts));
     }
     let mut pending: Option<Decision> = None;
     for reading in readings(text, holes) {
@@ -78,38 +81,44 @@ to guess"
             None => {
                 match super::super::real_system_path_block("interpreter write", &candidate, ctx) {
                     Ok(d) => d,
-                    Err(why) => Some(Decision::ask(format!(
-                        "{shape}, and its string literal `{shown}` can name `{candidate}`, which \
-could not be resolved through its symlinks ({why}) — blastguard cannot tell whether it lands in a \
-system directory"
-                    ))),
+                    Err(why) => {
+                        let mut facts = InterpreterFacts::new(class::LITERAL_UNRESOLVED_SYMLINK);
+                        facts.shape = shape.to_string();
+                        facts.shown = shown.clone();
+                        facts.candidate = candidate.clone();
+                        facts.why = why.to_string();
+                        Some(judge(&facts))
+                    }
                 }
             }
         };
         match block {
             Some(d) if d.is_deny() => {
-                let reason = format!(
-                    "{shape}, and it writes (`{call}`) a path spelled with a `\\N{{…}}` escape \
-(`{shown}`) that can be `{candidate}`: {}",
-                    reason_of(&d)
-                );
-                // The reason of a system-harm Deny already carries the mark.
-                return Some(if d.is_system_harm() {
-                    Decision::Deny(reason)
-                } else {
-                    Decision::deny_system_harm(reason)
-                });
+                // The rule appends the system-harm mark; an inner reason that
+                // already carries it is relayed without it (one mark, as before).
+                let inner = reason_of(&d);
+                let inner = inner
+                    .strip_suffix(crate::model::SYSTEM_HARM_MARK)
+                    .map(str::trim_end)
+                    .unwrap_or(inner);
+                let mut facts = InterpreterFacts::new(class::LITERAL_SYSTEM_TARGET);
+                facts.shape = shape.to_string();
+                facts.call = call.to_string();
+                facts.shown = shown.clone();
+                facts.candidate = candidate.clone();
+                facts.detail = inner.to_string();
+                return Some(judge(&facts));
             }
             Some(ask) if pending.is_none() => pending = Some(ask),
             _ => {}
         }
     }
     if pending.is_none() && hole_in_directory_part(text) {
-        pending = Some(Decision::ask(format!(
-            "{shape}, and it writes (`{call}`) while its string literal `{shown}` has a \
-`\\N{{…}}` escape blastguard does not decode inside a directory name — it cannot tell which \
-directory that path lands in"
-        )));
+        let mut facts = InterpreterFacts::new(class::LITERAL_HOLE_IN_DIRECTORY);
+        facts.shape = shape.to_string();
+        facts.call = call.to_string();
+        facts.shown = shown.clone();
+        pending = Some(judge(&facts));
     }
     pending
 }

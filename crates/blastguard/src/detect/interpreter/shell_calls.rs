@@ -4,6 +4,9 @@
 //! argument of a call that runs one. Kept apart from `interpreter.rs` for the
 //! file-size cap; private to that module.
 
+use super::judge::judge;
+use crate::facts::interpreter::{class, InterpreterFacts};
+
 use super::super::{
     analyze_shell_payload, first_shell_word, normalized_command, quote_aware_words,
     wrapped_command_heads, Ctx, Decision,
@@ -169,12 +172,7 @@ fn program_calls(payload: &str, depth: usize, ctx: &Ctx<'_>, argv_asks: bool) ->
                 .iter()
                 .find(|s| crate::scope::is_inside_system_dir(s))
             {
-                return Decision::deny_system_harm(format!(
-                    "the program calls `{}` on `{p}`, a file in a system directory — removing, \
-moving or re-permissioning an OS file can break the machine itself, so blastguard refuses it \
-(user ruling 2026-11-07: a command harmful to the system is denied through any wrapper)",
-                    call.name
-                ));
+                return system_path_call(format!("the program calls `{}` on `{p}`", call.name));
             }
         }
         if call.on_path_receiver()
@@ -185,11 +183,8 @@ moving or re-permissioning an OS file can break the machine itself, so blastguar
                 .into_iter()
                 .find(|s| crate::scope::is_inside_system_dir(s))
             {
-                return Decision::deny_system_harm(format!(
-                    "the program calls `.{last}()` on the path `{p}`, a file in a system \
-directory — writing, removing, moving or re-permissioning an OS file can break the machine \
-itself, so blastguard refuses it (user ruling 2026-11-07: a command harmful to the system is \
-denied through any wrapper)"
+                return system_path_call(format!(
+                    "the program calls `.{last}()` on the path `{p}`"
                 ));
             }
         }
@@ -201,11 +196,8 @@ denied through any wrapper)"
                 .into_iter()
                 .find(|s| crate::scope::is_inside_system_dir(s))
             {
-                return Decision::deny_system_harm(format!(
-                    "the program calls `{}` with the destination `{p}`, a file in a system \
-directory — overwriting or creating an OS file can break the machine itself, so blastguard \
-refuses it (user ruling 2026-11-07: a command harmful to the system is denied through any \
-wrapper)",
+                return system_path_call(format!(
+                    "the program calls `{}` with the destination `{p}`",
                     call.name
                 ));
             }
@@ -327,10 +319,25 @@ fn shell_line_verdict(call: &str, line: &str, depth: usize, ctx: &Ctx<'_>) -> De
     match analyze_shell_payload(line, depth, ctx) {
         Decision::Allow => Decision::Allow,
         Decision::Deny(r) => Decision::Deny(r),
-        Decision::Ask(r) => Decision::ask(format!(
-            "the program hands `{line}` to a shell through `{call}`: {r}"
-        )),
+        Decision::Ask(r) => relay(class::SHELL_LINE_RELAYED, call, line, r),
     }
+}
+
+/// The finding that the program reaches a path inside a system directory
+/// (`what` names the call and the path); decided by the rules.
+fn system_path_call(what: String) -> Decision {
+    let mut facts = InterpreterFacts::new(class::SYSTEM_PATH_CALL);
+    facts.what = what;
+    judge(&facts)
+}
+
+/// An inner Ask relayed behind the call that handed `line` over.
+fn relay(class_word: &str, call: &str, line: &str, inner: String) -> Decision {
+    let mut facts = InterpreterFacts::new(class_word);
+    facts.call = call.to_string();
+    facts.line = line.to_string();
+    facts.detail = inner;
+    judge(&facts)
 }
 
 /// An argv a call executes directly. Its Ask is kept only when `keep_ask`.
@@ -354,9 +361,7 @@ fn argv_verdict(
         .join(" ");
     match analyze_shell_payload(&line, depth, ctx) {
         Decision::Deny(r) => Decision::Deny(r),
-        Decision::Ask(r) if keep_ask => {
-            Decision::ask(format!("the program runs `{line}` through `{call}`: {r}"))
-        }
+        Decision::Ask(r) if keep_ask => relay(class::ARGV_RELAYED, call, &line, r),
         // Otherwise only a Deny is taken from the re-joined argv, as for the
         // argv-list `subprocess` re-join in the program audit: the join is a
         // model of the exec, not a line a shell parses.
@@ -390,10 +395,8 @@ fn system_file_mutation(call: &str, words: &[&str]) -> Option<Decision> {
             .iter()
             .find(|p| crate::scope::is_inside_system_dir(p))
         {
-            return Some(Decision::deny_system_harm(format!(
-                "the program runs `{cmd}` on `{p}` through `{call}` — a file in a system \
-directory; changing or removing an OS file can break the machine itself, so blastguard refuses \
-it (user ruling 2026-11-07: a command harmful to the system is denied through any wrapper)"
+            return Some(system_path_call(format!(
+                "the program runs `{cmd}` on `{p}` through `{call}`"
             )));
         }
     }

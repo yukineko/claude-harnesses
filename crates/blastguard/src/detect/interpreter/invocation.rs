@@ -3,6 +3,8 @@
 //! …) and the stdin / substituted-source arm. Kept apart from `interpreter.rs`
 //! for the file-size cap; the helpers it calls stay there.
 
+use crate::facts::interpreter::{class, InterpreterFacts};
+
 use super::super::program_shape::{ProgramFeed, Shape};
 use super::super::{
     faithful_tail, here_document_delimiter_is_quoted, here_string_operands,
@@ -61,10 +63,9 @@ pub(in crate::detect) fn analyze_code_interpreter(
 ) -> Decision {
     let verdict = judge_invocation(cmd, rest, source, depth, ctx);
     if matches!(verdict, Decision::Allow) && word_separators_lost(source, rest, 0) {
-        return Decision::ask(format!(
-            "`{cmd}`'s program could not be read with its line breaks intact — blastguard \
-cannot tell what the interpreter would run, so it cannot vouch for it"
-        ));
+        let mut facts = InterpreterFacts::new(class::LINE_BREAKS_LOST);
+        facts.call = cmd.to_string();
+        return super::judge::judge(&facts);
     }
     verdict
 }
@@ -172,11 +173,9 @@ fn judge_invocation(
                 .first()
                 .is_some_and(|p| !python_file::python_program_tokenises(p))
         {
-            return Decision::ask(format!(
-                "`{cmd}` is invoked with an inline-eval flag, and its program cannot be tokenised \
-as Python (an unterminated string or an unbalanced bracket) — blastguard cannot tell its code \
-from its strings, so it cannot vouch for it"
-            ));
+            let mut facts = InterpreterFacts::new(class::PYTHON_UNTOKENISABLE);
+            facts.shape = format!("`{cmd}` is invoked with an inline-eval flag");
+            return super::judge::judge(&facts);
         }
         if !matches!(verdict, Decision::Allow) {
             return verdict;

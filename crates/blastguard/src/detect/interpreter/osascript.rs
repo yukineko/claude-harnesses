@@ -2,6 +2,7 @@
 //! [`super::analyze_code_interpreter`] (backlog 0fefcd3b, 3c750df2). Kept
 //! apart from `interpreter.rs` only for the file-size cap.
 
+use crate::facts::interpreter::{class, InterpreterFacts};
 use crate::model::Decision;
 
 /// The applications whose `delete` / move-to-trash removes files: Finder and
@@ -72,19 +73,16 @@ pub(in crate::detect) fn osascript_program_delete(programs: &[String]) -> Option
             Tok::Str(s) if FILE_REMOVING_APPS.contains(&s.as_str()) => Some(s.clone()),
             _ => None,
         }) {
-            return Some(Decision::deny_system_harm(format!(
-                "`osascript` tells {app} to {what} — that removes files (or the trash) without \
-going through any command blastguard can judge, so it is refused (user ruling 2026-11-07: a \
-command harmful to the system is denied through any wrapper)"
-            )));
+            let mut facts = InterpreterFacts::new(class::OSASCRIPT_REMOVAL);
+            facts.app = app.to_string();
+            facts.what = what.to_string();
+            return Some(super::judge::judge(&facts));
         }
         if let Some(target) = unresolved_application_target(&toks) {
-            return Some(Decision::deny_system_harm(format!(
-                "`osascript` program has `{what}` and addresses an application whose name is not \
-one plain string literal (`{target}`) — blastguard cannot tell that it is not Finder or System \
-Events removing files, so it is refused (user ruling 2026-11-07: a command harmful to the \
-system is denied through any wrapper)"
-            )));
+            let mut facts = InterpreterFacts::new(class::OSASCRIPT_UNRESOLVED_TARGET);
+            facts.what = what.to_string();
+            facts.path = target.to_string();
+            return Some(super::judge::judge(&facts));
         }
     }
     None

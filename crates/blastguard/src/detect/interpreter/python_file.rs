@@ -23,9 +23,11 @@ use super::super::heredoc::HereDocumentParts;
 use super::super::{
     is_assignment, is_shell, normalized_command, quote_aware_words, split_segments,
 };
+use super::judge::judge;
 use super::{
     code_building_marker, is_code_interpreter, python_semantics as sem, shell_calls, Ctx, Decision,
 };
+use crate::facts::interpreter::{class, InterpreterFacts};
 
 /// The Python judge's answer for one here-document body.
 pub(in crate::detect) struct PythonFileVerdict {
@@ -275,10 +277,9 @@ fn python_program_verdict(
 ) -> Decision {
     let body = &*python_newlines(body);
     let refuse = || {
-        Decision::ask(format!(
-            "{shape}, and its program cannot be tokenised as Python (an unterminated string or an \
-unbalanced bracket) — blastguard cannot tell its code from its strings, so it cannot vouch for it"
-        ))
+        let mut facts = InterpreterFacts::new(class::PYTHON_UNTOKENISABLE);
+        facts.shape = shape.to_string();
+        judge(&facts)
     };
     let Some(code) = code_view(body) else {
         return refuse();
@@ -316,29 +317,28 @@ unbalanced bracket) — blastguard cannot tell its code from its strings, so it 
         }
     }
     if let Some(call) = shell_calls::computed_shell_call(&code2) {
-        note(Decision::ask(format!(
-            "{shape}, and that program runs a command it computes (`{call}` with a non-literal \
-argument) — blastguard cannot see what would actually execute"
-        )));
+        let mut facts = InterpreterFacts::new(class::PYTHON_COMPUTED_COMMAND);
+        facts.shape = shape.to_string();
+        facts.call = call.to_string();
+        note(judge(&facts));
     }
     if let Some(marker) = code_building_marker(&code).or_else(|| code_building_marker(&code2)) {
-        note(Decision::ask(format!(
-            "{shape}, and that program builds or decodes the code it runs (`{marker}`) — the text \
-is not the program that will execute, so blastguard cannot tell whether anything here is \
-irreversible"
-        )));
+        let mut facts = InterpreterFacts::new(class::PYTHON_CODE_BUILDING);
+        facts.shape = shape.to_string();
+        facts.what = marker.to_string();
+        note(judge(&facts));
     }
     if let Some(runner) = sem::escaped_runner(&code2) {
-        note(Decision::ask(format!(
-            "{shape}, and that program uses `{runner}` other than by calling it directly (it is \
-passed around or stored) — blastguard cannot follow what it will run"
-        )));
+        let mut facts = InterpreterFacts::new(class::PYTHON_ESCAPED_RUNNER);
+        facts.shape = shape.to_string();
+        facts.call = runner.to_string();
+        note(judge(&facts));
     }
     if let Some(d) = sem::import_verdict(&names) {
-        note(Decision::ask(format!("{shape}: {}", reason(&d))));
+        note(relay_inner(shape, &d));
     }
     if let Some(d) = sem::sql_verdict(&raw, &names) {
-        note(Decision::ask(format!("{shape}: {}", reason(&d))));
+        note(relay_inner(shape, &d));
     }
     pending.unwrap_or(Decision::Allow)
 }
@@ -950,6 +950,14 @@ pub(in crate::detect) fn python_newlines(src: &str) -> std::borrow::Cow<'_, str>
     } else {
         std::borrow::Cow::Borrowed(src)
     }
+}
+
+/// `{shape}: {inner}` for an inner reader's finding, decided by the rules.
+fn relay_inner(shape: &str, inner: &Decision) -> Decision {
+    let mut facts = InterpreterFacts::new(class::PYTHON_FILE_RELAYED);
+    facts.shape = shape.to_string();
+    facts.detail = reason(inner).to_string();
+    judge(&facts)
 }
 
 fn reason(d: &Decision) -> &str {

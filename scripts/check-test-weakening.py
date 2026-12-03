@@ -209,6 +209,7 @@ from weakening_vcs import (  # noqa: E402
 )
 from weakening_macro_unignore import template_or_unignore_edit_is_safe  # noqa: E402
 import weakening_macro as _wm  # noqa: E402  (tokenisers for the re-anchor shape)
+import weakening_callassert  # noqa: E402
 from weakening_macro_fnbody import fn_body_edit_is_safe, make_item_edit_ok  # noqa: E402
 from weakening_macro_rows import (  # noqa: E402
     _INSERT_FORBIDDEN_RE,
@@ -1824,6 +1825,10 @@ def scan(repo: str, base: str, pending_msg=None) -> list:
                     whole
                     and repetition_row_edit_is_safe(before_src, after_src, rep)
                 )
+                and not (whole and weakening_callassert.fn_bodies_only_edit(
+                    before_src, after_src, _mask_noncode(before_src, rep), _mask_noncode(after_src, rep),
+                    (TEST_ATTR_RE, IGNORE_ATTR_RE, SHOULD_PANIC_RE))
+                    and _array_literals_preserved(before_src, after_src, rep))
             ):
                 # A `macro_rules!` test template expands once per invocation,
                 # and invocations are not counted: dropping `t!(case, ...)` or
@@ -1877,6 +1882,12 @@ def scan(repo: str, base: str, pending_msg=None) -> list:
                 found.append((rep, KIND_ASSERTION_REMOVED, reanchor))
             else:
                 found = findings_for(rep, before, after)
+            if before_src and (before["template_tests"] or after["template_tests"]):
+                lost = weakening_callassert.loss_detail(
+                    before_src, _mask_noncode(before_src, rep),
+                    after_src, _mask_noncode(after_src, rep), rep, Undetermined)
+                if lost and (rep, KIND_ASSERTION_REMOVED) not in {(p, k) for p, k, _ in found}:
+                    found.append((rep, KIND_ASSERTION_REMOVED, lost))
         # A file that did not exist at the base cannot have had existing
         # coverage weakened, so the ignore-added finding is lifted for it
         # (old_is_new, captured before the body-file remap above). For a Rust

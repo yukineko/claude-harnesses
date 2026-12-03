@@ -130,43 +130,6 @@ pub struct Config {
     /// `distill_on_compact` so the on-compact path can stay on while this is off.
     pub auto_distill_on_band: bool,
 
-    // ---- Stop-hook auto-compact (feature ⑤) ------------------------------------
-    /// Master switch for the Stop-hook-driven auto-compact trigger.
-    /// When true, the `ctxrot stop` handler returns `{"decision":"block"}` when
-    /// the budget-meter usage crosses into a new band at/above
-    /// `auto_compact_at_percentage`, asking Claude to run `/compact`. Requires
-    /// `ctxrot stop` to be wired in hooks.json. The block is bounded (once per
-    /// band crossing) so it can never permanently trap a turn.
-    /// Default false (opt-in). env: `CTXROT_AUTO_COMPACT=1`
-    pub auto_compact_enabled: bool,
-    /// Fraction (0.0–1.0) at which the Stop hook triggers the auto-compact nudge.
-    /// SEMANTIC (changed in 0.5.0): interpreted against ctxrot's OWN budget meter
-    /// — `est_tokens / context_window`, the same estimate `ctxrot guard` /
-    /// `ctxrot usage` band from (which can read >100%) — NOT the raw model-window
-    /// `context_window.used_percentage`. So 0.90 means "90 % of the configured
-    /// budget", which fires far earlier (and correctly) versus the true ~1M
-    /// window. Default 0.90. Only meaningful when `auto_compact_enabled` is true.
-    /// env: `CTXROT_AUTO_COMPACT_AT_PERCENTAGE`
-    pub auto_compact_at_percentage: f64,
-    /// Percentage (0.0-100.0, the raw scale of
-    /// `HookInput.context_window.used_percentage`) BELOW which a budget-meter
-    /// band crossing is answered with "carry on" instead of the `/compact`
-    /// block. The budget meter measures ctxrot's own small configured budget and
-    /// can read over 100 % while the real ~1M model window is nearly empty
-    /// (`hooks::stop` module docs), so a budget crossing alone is not evidence
-    /// of window pressure. Claude Code's own `used_percentage` is the only
-    /// authoritative measurement of the real window, so it -- and only it -- may
-    /// license skipping the interruption.
-    ///
-    /// Restrictive by construction: this carve-out applies ONLY when the
-    /// measurement actually arrived. An absent `context_window` / absent
-    /// `used_percentage` is a cannot-determine and still blocks (CLAUDE.md 3).
-    /// `0.0` disables the carve-out entirely (nothing is ever "low enough"),
-    /// which is the value the sanitizer falls back to for a non-finite or
-    /// negative setting. Default 50.0.
-    /// env: `CTXROT_MODEL_WINDOW_CONTINUE_BELOW`
-    pub model_window_continue_below_percentage: f64,
-
     // ---- parent→child Read handoff (`hooks::handoffguard`) ---------------------
     /// Master switch. When true: `Read`s at/above `handoff_min_bytes` are cached
     /// per-session, and a later `Task` this SAME session dispatches has its
@@ -219,9 +182,6 @@ struct FileConfig {
     distill_cmd: Option<String>,
     distill_timeout_secs: Option<u64>,
     auto_distill_on_band: Option<bool>,
-    auto_compact_enabled: Option<bool>,
-    auto_compact_at_percentage: Option<f64>,
-    model_window_continue_below_percentage: Option<f64>,
     toolguard_nudge_cap: Option<u64>,
     handoff_enabled: Option<bool>,
     handoff_min_bytes: Option<u64>,
@@ -285,9 +245,6 @@ impl Default for Config {
             distill_cmd: "claude -p".to_string(),
             distill_timeout_secs: 180,
             auto_distill_on_band: true,
-            auto_compact_enabled: false,
-            auto_compact_at_percentage: 0.90,
-            model_window_continue_below_percentage: 50.0,
             handoff_enabled: true,
             handoff_min_bytes: 20_000,
             handoff_max_entry_bytes: 200_000,
@@ -328,11 +285,12 @@ impl Config {
     /// overrides. Any read/parse error silently falls back to defaults.
     ///
     /// The shared autonomy switch (`harness_core::autonomy`) is applied FIRST,
-    /// as a default layer: when it is on and the user has configured neither
-    /// `auto_distill_on_band` nor `auto_compact_enabled`, both become true. It
-    /// sits below the file and env layers on purpose — one switch must never
-    /// override an explicit human decision, so `CTXROT_AUTO_COMPACT=0` (or the
-    /// same key in config.toml) still wins. A switch file that exists but cannot
+    /// as a default layer: when it is on and the user has not configured
+    /// `auto_distill_on_band`, it becomes true. It sits below the file and env
+    /// layers on purpose — one switch must never override an explicit human
+    /// decision, so `CTXROT_AUTO_DISTILL_ON_BAND=0` (or the same key in
+    /// config.toml) still wins. (Auto-compact is no longer ctxrot's: it is
+    /// Claude Code's own `autoCompactEnabled` / `autoCompactWindow` setting.) A switch file that exists but cannot
     /// be read is fail-closed: it changes nothing and warns on stderr.
     pub fn load() -> Self {
         let mut cfg = Config::default();
@@ -341,7 +299,6 @@ impl Config {
         let autonomy = autonomy_default_layer();
         if autonomy.autonomous {
             cfg.auto_distill_on_band = true;
-            cfg.auto_compact_enabled = true;
         }
         if let Some(warning) = autonomy.warning {
             // Named, never silent: an unreadable switch must not be
@@ -440,15 +397,6 @@ impl Config {
                 if let Some(v) = fc.auto_distill_on_band {
                     cfg.auto_distill_on_band = v;
                 }
-                if let Some(v) = fc.auto_compact_enabled {
-                    cfg.auto_compact_enabled = v;
-                }
-                if let Some(v) = fc.auto_compact_at_percentage {
-                    cfg.auto_compact_at_percentage = v;
-                }
-                if let Some(v) = fc.model_window_continue_below_percentage {
-                    cfg.model_window_continue_below_percentage = v;
-                }
                 if let Some(v) = fc.handoff_enabled {
                     cfg.handoff_enabled = v;
                 }
@@ -513,21 +461,6 @@ impl Config {
         if let Some(v) = env_bool("CTXROT_AUTO_DISTILL_ON_BAND") {
             cfg.auto_distill_on_band = v;
         }
-        if let Some(v) = env_bool("CTXROT_AUTO_COMPACT") {
-            cfg.auto_compact_enabled = v;
-        }
-        if let Ok(v) = std::env::var("CTXROT_AUTO_COMPACT_AT_PERCENTAGE") {
-            if let Ok(f) = v.trim().parse::<f64>() {
-                cfg.auto_compact_at_percentage = f;
-            }
-        }
-        if let Ok(v) = std::env::var("CTXROT_MODEL_WINDOW_CONTINUE_BELOW") {
-            // A value we cannot parse is NOT a reason to keep the permissive
-            // default: an operator who typed a threshold meant to change the
-            // gate, and silently keeping 50.0 would hide the typo. Unparseable
-            // resolves to 0.0 (carve-out off, always block) per CLAUDE.md 3.
-            cfg.model_window_continue_below_percentage = v.trim().parse::<f64>().unwrap_or(0.0);
-        }
         if let Some(v) = env_bool("CTXROT_HANDOFF_ENABLE") {
             cfg.handoff_enabled = v;
         }
@@ -552,20 +485,7 @@ impl Config {
             cfg.bands = vec![0.50, 0.75, 0.90];
         }
         if cfg.context_window == 0 {
-            cfg.context_window = 200_000;
-        }
-        // The dangerous direction for this threshold is HIGH (100.0 means every
-        // measurement counts as low enough, i.e. the /compact block never fires),
-        // so a nonsense value must fall to the RESTRICTIVE floor, not back to the
-        // default. NaN fails every comparison, so test it explicitly rather than
-        // relying on an ordering check (CLAUDE.md 3: defaults go restrictive).
-        if !cfg.model_window_continue_below_percentage.is_finite()
-            || cfg.model_window_continue_below_percentage < 0.0
-        {
-            cfg.model_window_continue_below_percentage = 0.0;
-        }
-        if cfg.model_window_continue_below_percentage > 100.0 {
-            cfg.model_window_continue_below_percentage = 100.0;
+            cfg.context_window = 400_000;
         }
         // Re-anchor needs a sane band floor (≥1) and a non-zero cadence, else it
         // would fire on every band-0 prompt / every turn.
@@ -611,9 +531,7 @@ impl Config {
 }
 
 /// Serializes tests that mutate the process-global `HOME` env var — used by
-/// `main.rs`'s violation-emission tests, which need a controlled `$HOME`
-/// because `overwatch::store`'s violation log resolves its storage root off
-/// it. `cargo test` runs a crate's unit tests on multiple threads by default;
+/// `usage.rs`'s tests, which need a controlled `$HOME`. `cargo test` runs a crate's unit tests on multiple threads by default;
 /// two such tests racing without a shared lock corrupts each other's view of
 /// "where does the store live" (same failure mode documented on
 /// donegate's/reviewgate's identically-named lock, crates/donegate/src/config.rs).
@@ -656,84 +574,9 @@ mod tests {
 
     #[test]
     fn auto_distill_on_band_defaults_on() {
-        // Regression guard: proactive band-3 (≈200k) auto-distill is ON by default,
-        // so "auto-distill at 200k" works without a config.toml. Flipping this to
+        // Regression guard: proactive top-band (90% of context_window, 360k at the
+        // 400k default) auto-distill is ON by default, so it works without a config.toml. Flipping this to
         // false silently removes the proactive externalize-before-compact behavior.
         assert!(Config::default().auto_distill_on_band);
-    }
-
-    #[test]
-    fn auto_compact_defaults() {
-        // auto-compact Stop-hook nudge is OFF by default (opt-in) so existing users
-        // are not surprised by a new block-on-stop behaviour after upgrade.
-        let cfg = Config::default();
-        assert!(!cfg.auto_compact_enabled);
-        assert!((cfg.auto_compact_at_percentage - 0.90).abs() < f64::EPSILON);
-    }
-
-    #[test]
-    fn auto_compact_env_override() {
-        // CTXROT_AUTO_COMPACT_AT_PERCENTAGE overrides the threshold.
-        std::env::set_var("CTXROT_AUTO_COMPACT_AT_PERCENTAGE", "0.75");
-        let cfg = Config::load();
-        std::env::remove_var("CTXROT_AUTO_COMPACT_AT_PERCENTAGE");
-        assert!((cfg.auto_compact_at_percentage - 0.75).abs() < f64::EPSILON);
-    }
-
-    /// Load with `CTXROT_MODEL_WINDOW_CONTINUE_BELOW` set to `raw`, serialized on
-    /// the shared HOME/env lock (`Config::load` reads process-wide env).
-    fn load_with_continue_below(raw: &str) -> Config {
-        let _guard = HOME_ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
-        std::env::set_var("CTXROT_MODEL_WINDOW_CONTINUE_BELOW", raw);
-        let cfg = Config::load();
-        std::env::remove_var("CTXROT_MODEL_WINDOW_CONTINUE_BELOW");
-        cfg
-    }
-
-    #[test]
-    fn model_window_continue_below_defaults_to_fifty() {
-        // The /compact block is vetoed only when the measured true window is
-        // genuinely low. Pinning the default keeps a silent widening (e.g. to
-        // 100.0, which would disable the block entirely) from landing unnoticed.
-        let cfg = Config::default();
-        assert!((cfg.model_window_continue_below_percentage - 50.0).abs() < f64::EPSILON);
-    }
-
-    #[test]
-    fn model_window_continue_below_env_override() {
-        let cfg = load_with_continue_below("20");
-        assert!((cfg.model_window_continue_below_percentage - 20.0).abs() < f64::EPSILON);
-    }
-
-    #[test]
-    fn unparseable_continue_below_falls_to_the_restrictive_floor() {
-        // CLAUDE.md 3: a value we cannot parse is a cannot-determine. It must NOT
-        // silently keep the permissive 50.0 default -- it resolves to 0.0, which
-        // turns the veto off entirely so the /compact block behaves as before.
-        let cfg = load_with_continue_below("not-a-number");
-        assert_eq!(cfg.model_window_continue_below_percentage, 0.0);
-    }
-
-    #[test]
-    fn negative_and_nan_continue_below_fall_to_the_restrictive_floor() {
-        // NaN fails every ordering comparison, so a bare `< 0.0` / `> 100.0` pair
-        // would let it through and make EVERY comparison in the gate false --
-        // which happens to be restrictive here, but only by accident. Pin it.
-        assert_eq!(
-            load_with_continue_below("-5").model_window_continue_below_percentage,
-            0.0
-        );
-        assert_eq!(
-            load_with_continue_below("NaN").model_window_continue_below_percentage,
-            0.0
-        );
-    }
-
-    #[test]
-    fn over_hundred_continue_below_is_clamped_to_a_real_percentage() {
-        // 250 % is not a percentage of anything; clamp to the top of the scale
-        // rather than leaving a value no measurement can ever exceed.
-        let cfg = load_with_continue_below("250");
-        assert!((cfg.model_window_continue_below_percentage - 100.0).abs() < f64::EPSILON);
     }
 }

@@ -7,7 +7,8 @@ compaction-not-hook-triggerable note, checked against the Claude Code docs on
 2026-06-30). The comment therefore promises a mechanism that does not exist
 (CLAUDE.md section 4).
 
-What this test observes: the claim is present in the shipped template text.
+Fixed by removing the Stop nudge entirely: the claim must stay absent.
+What this test observes: the claim is absent from the shipped template text.
 What it does NOT observe: the model's inability to run /compact, which is a
 property of the Claude Code runtime and not observable from this repo.
 """
@@ -21,9 +22,12 @@ MAIN = REPO / "crates/ctxrot/src/main.rs"
 
 class CtxrotCompactClaim(unittest.TestCase):
     def test_control_sample_config_present(self):
-        self.assertIn("auto_compact_enabled", MAIN.read_text(encoding="utf-8"))
+        # auto_compact_enabled was removed with the Stop nudge (auto-compact is
+        # Claude Code's own autoCompactWindow); the template still exists.
+        text = MAIN.read_text(encoding="utf-8")
+        self.assertIn("auto_distill_on_band = true", text)
+        self.assertNotIn("auto_compact_enabled", text)
 
-    @unittest.expectedFailure  # backlog 8e348859: open defect, remove when fixed
     def test_sample_config_does_not_claim_claude_can_run_compact(self):
         flat = re.sub(r"\s*\n\s*#\s*", " ", MAIN.read_text(encoding="utf-8"))
         hits = re.findall(r"[^.]*Claude itself can run /compact[^.]*", flat)

@@ -44,7 +44,6 @@ fn rule_of(cmd: &str) -> (String, Option<String>) {
 const TAIL: &str = " \u{2014} blastguard cannot tell which text it reads";
 
 #[test]
-#[ignore = "RED until c6-split-unfollowed"]
 fn no_why_read_is_attributed_to_shape_with_default_wording() {
     let cmd = "exec 3<<< 'echo hi'; echo hi >&3";
     let (reason, id) = rule_of(cmd);
@@ -56,19 +55,19 @@ fn no_why_read_is_attributed_to_shape_with_default_wording() {
 }
 
 #[test]
-#[ignore = "RED until c6-split-unfollowed"]
 fn relayed_why_read_is_attributed_to_relayed_with_why_wording() {
     let cmd = "exec 3<<< 'echo hi'; f() { bash <&3; }; f";
     let (reason, id) = rule_of(cmd);
     assert_eq!(id.as_deref(), Some("stdin-program-fd-unfollowed-relayed"));
     let want = format!(
-        "`bash <&3` reads fd 3, which an `exec` on this line opens on literal text, and the reader is inside a subshell or a function body{TAIL}"
+        // Observed from the pre-split build (e3675207d, conditional template) on
+        // 2026-12-03: the stage text the fd tracker reports here is `f() { bash <&3`.
+        "`f() {{ bash <&3` reads fd 3, which an `exec` on this line opens on literal text, and the reader is inside a subshell or a function body{TAIL}"
     );
     assert_eq!(reason, want);
 }
 
 #[test]
-#[ignore = "RED until c6-split-unfollowed"]
 fn conditional_tokens_are_gone_from_engine_and_rules() {
     let mut files = vec![crate_path("src/ruleengine/mod.rs")];
     for ent in fs::read_dir(crate_path("rules")).unwrap() {

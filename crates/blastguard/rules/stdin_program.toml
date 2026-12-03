@@ -16,8 +16,6 @@
 #   {stdin.why}    a sentence another reader built, relayed verbatim
 #   {stdin.word}   the one observed word (an expansion, an operand, a shell, a name)
 #   {stdin.fd}     the fd number
-# `{stdin.if_why}A{stdin.else}B{stdin.end}` picks A when the call site relayed a
-# `why`, B when it did not (only `fd-unfollowed-shape` uses it).
 #
 # Reason strings are byte-identical to the legacy ones. The here-string Asks get
 # `Recommended: do not run this.` appended by the call site (`recommend_against`),
@@ -156,15 +154,25 @@ reason   = "`{stdin.stage}` mentions fd {stdin.fd}, which an `exec` on this line
 tool = "stdin_program"
 "stdin.classes" = ["fd_unread_form"]
 
-# An fd read in a shape not followed: the reader relays its own sentence for why
-# (`{stdin.why}`), or, with none, the plain "shape not followed" wording.
+# An fd read in a shape not followed, with no sentence relayed by the reader: the
+# plain "shape not followed" wording.
 [[rule]]
 id       = "stdin-program-fd-unfollowed-shape"
 decision = "ask"
-reason   = "`{stdin.stage}` reads fd {stdin.fd}, which an `exec` on this line opens on literal text, and {stdin.if_why}{stdin.why}{stdin.else}`{stdin.stage}` reads fd {stdin.fd} in a shape blastguard does not follow (a copy into another fd, a competing stdin redirection, or an fd path that is not the script){stdin.end} — blastguard cannot tell which text it reads"
+reason   = "`{stdin.stage}` reads fd {stdin.fd}, which an `exec` on this line opens on literal text, and `{stdin.stage}` reads fd {stdin.fd} in a shape blastguard does not follow (a copy into another fd, a competing stdin redirection, or an fd path that is not the script) — blastguard cannot tell which text it reads"
 [rule.match]
 tool = "stdin_program"
 "stdin.classes" = ["fd_unfollowed_shape"]
+
+# The same read, where the reader relays its own sentence for why it could not
+# follow it (`{stdin.why}`, e.g. the reader is inside a subshell or a function body).
+[[rule]]
+id       = "stdin-program-fd-unfollowed-relayed"
+decision = "ask"
+reason   = "`{stdin.stage}` reads fd {stdin.fd}, which an `exec` on this line opens on literal text, and {stdin.why} — blastguard cannot tell which text it reads"
+[rule.match]
+tool = "stdin_program"
+"stdin.classes" = ["fd_unfollowed_relayed"]
 
 [[rule]]
 id       = "stdin-program-unresolved-wrapper"

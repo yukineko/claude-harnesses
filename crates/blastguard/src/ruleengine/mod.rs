@@ -727,37 +727,9 @@ fn parse_field(family: Family, name: &str) -> Option<Field> {
 /// stdin_program reason expansion. The template is trusted (it is the rule file); the
 /// values are the call site's observed text and are inserted verbatim in ONE pass, so
 /// command text that itself contains a placeholder is not re-expanded.
-///
-/// A template may carry one `{stdin.if_why}A{stdin.else}B{stdin.end}` section: `A` when
-/// the call site relayed a `why` (another reader's sentence), `B` when it did not. The
-/// section is chosen on the template before any value is inserted. A malformed section
-/// is left as written (the braces stay visible in the reason).
 fn expand_stdin_program(reason: &str, p: &StdinProgramFacts) -> String {
-    const IF: &str = "{stdin.if_why}";
-    const ELSE: &str = "{stdin.else}";
-    const END: &str = "{stdin.end}";
-    let chosen: String = match reason.find(IF) {
-        Some(i) => {
-            let head = &reason[..i];
-            let tail = &reason[i + IF.len()..];
-            match tail.find(ELSE).and_then(|e| {
-                let after = &tail[e + ELSE.len()..];
-                after
-                    .find(END)
-                    .map(|n| (e, &after[..n], &after[n + END.len()..]))
-            }) {
-                Some((e, no_why, rest)) => {
-                    let with_why = &tail[..e];
-                    let pick = if p.why.is_empty() { no_why } else { with_why };
-                    format!("{head}{pick}{rest}")
-                }
-                None => reason.to_string(),
-            }
-        }
-        None => reason.to_string(),
-    };
-    let mut out = String::with_capacity(chosen.len());
-    let mut rest = chosen.as_str();
+    let mut out = String::with_capacity(reason.len());
+    let mut rest = reason;
     while let Some(at) = rest.find("{stdin.") {
         out.push_str(&rest[..at]);
         let tail = &rest[at..];

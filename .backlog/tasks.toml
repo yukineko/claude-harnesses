@@ -363,3 +363,34 @@ exit 101: d; 0 measured; 1 filtered out; finished in 0.83s
     Finished `test` profile [unoptimized + debuginfo] target(s) in 0.10s
      Running tests/backlog_20261118_perl_regex_arrow_read_as_redirect_fp.rs (target/debug/deps/backlog_20261118_perl_regex_arrow_read_as_redirect_fp-a873c2b51ad4db04)
 error: test failed, to rerun pass `-p blastguard --test backlog_20261118_perl_regex_arrow_read_as_redirect_fp`"""
+
+[[task]]
+id = "22528131"
+title = "blastguard: python3 - <<'EOF' heredoc with > in program text now Allow, test expects Ask + marker"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "blastguard",
+    "red-on-main",
+    "fail-open",
+    "p2",
+]
+touched_files = []
+status = "pending"
+notes = 'Observed at main d8c75f973. Classification (c) other / undetermined (no variable expansion involved). Tagged fail-open provisionally: Allow where Ask expected. Assertion: "program-text > must be exactly Ask carrying Recommended: do not run this.: [python3 - / minimal repro] got allow (reason: ) for python3 - <<EOF s = x > y ... EOF", same for README body shapes and python3 -c print(1 > 0). The test (db259cfb2, 0.2.110) expects Ask+marker; HEAD returns Allow with empty reason. Suspects: C6 StdinProgram migration dc689c55b (0.2.1224) and d00f8bb83 (0.2.1226), rules/stdin_program.toml. Not determined whether Allow is an intended ruling (then stale assert, re-anchor; reclassify false-positive/none) or a regression of the Ask. Suggested: bisect dc689c55b^..HEAD on this one test; check 0.2.1224 parity claim; restore Ask or find the ruling and re-anchor.'
+created_at = 1796317895
+updated_at = 1796317895
+weight = 0.0
+rev = 0
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p blastguard --test heredoc_quoted_body_redirect_false_positive quoted_heredoc_to_python_stdin_body_gt_is_not_a_redirect"
+rev = "d8c75f973c14447f29794656aa5e527249c4df8d"
+observed_at = 1796317895
+detail = """
+exit 101:  0 passed; 1 failed; 0 ignored; 0 measured; 13 filtered out; finished in 0.72s
+
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.11s
+     Running tests/heredoc_quoted_body_redirect_false_positive.rs (target/debug/deps/heredoc_quoted_body_redirect_false_positive-d2711dd79cd2fc6b)
+error: test failed, to rerun pass `-p blastguard --test heredoc_quoted_body_redirect_false_positive`"""

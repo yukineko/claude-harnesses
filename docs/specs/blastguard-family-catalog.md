@@ -16,7 +16,7 @@
 |---|---|
 | 移行済み family | 23 |
 | 未移行の候補 family | 5（C4, C7〜C9, C12） |
-| 移行済み family 内の残り（中継型・直書き） | 2 群（R1, R2） |
+| 移行済み family 内の残り（中継型・直書き） | 1 群（R1。R2 は 2026-12-04 に 0） |
 | 未分類 | 5 箇所（U、未計測） |
 | **合計（family 単位）** | **28 + 残り 2 群 + 未分類** |
 
@@ -39,7 +39,7 @@ Kill, Readonly, Gh, Tee, Rm, Git, FindXargs, Fileops, Relink, ScriptFile, Execut
 | ID | 内容 | 場所 | 規模 |
 |---|---|---|---|
 | R1 | 中継型: コードが重さを決め、ルールは理由文を中継するだけ（git の `git.probe` → `git-probe-deny/ask` の `{git.probe_reason}`、executors の `note_payload`）。spec §12 の「git stage 2」を含む | `detect/git.rs`（28）、`git/apply.rs`（5）、`git/other_worktree.rs`（3）、`git/rm.rs`（2）、`fileops/write_targets.rs`（4）、`executors.rs`（11） | 53 |
-| R2 | FindXargs を通らない直書き（`parallel_feed_decision`。2026-12-02 の aa561e6d で Deny が加わった） | `detect/find_xargs.rs:716`（Deny）、`:721`（Ask）（再測定 2026-12-03、C6 移行後の worktree。`:783` の `deny_system_harm` は帰属未追跡） | 2 |
+| R2 | FindXargs を通らない直書き（`parallel_feed_decision`。2026-12-02 の aa561e6d で Deny が加わった） | 移行済み 2026-12-04（fac62a262）: `rules/find_xargs.toml` の `parallel-feed-programs-deny` / `parallel-feed-code-ask` が判定し、`parallel_feed_decision` は facts（`parallel.feed_classes`、`{parallel.detail}`）だけを作る。RED は `tests/parallel_feed_rules_migrated_red_20261204.rs`。`:783` の `deny_system_harm` は `placed_paths_feed`（xargs rm の feed）にあり、既存ルール `xargs-feed-system` の帰属 | 0 |
 
 ## 未分類（U）
 

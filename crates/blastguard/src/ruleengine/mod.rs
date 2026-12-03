@@ -637,6 +637,7 @@ impl View<'_> {
             View::FindXargs(x) => reason
                 .replace("{exec.reason}", &x.payload_reason)
                 .replace("{xargs.detail}", &x.detail)
+                .replace("{parallel.detail}", &x.detail)
                 .replace("{find.confined_root}", &x.confined_root)
                 .replace("{find.roots}", &x.roots),
             // fileops: `{fileops.detail}` = the deciding path classifier's own reason text.
@@ -715,6 +716,7 @@ fn parse_field(family: Family, name: &str) -> Option<Field> {
         (Family::FindXargs, "exec.site") => Some(Field::FxSite),
         (Family::FindXargs, "exec.payload") => Some(Field::FxPayload),
         (Family::FindXargs, "xargs.feed_classes") => Some(Field::FxFeedClasses),
+        (Family::FindXargs, "parallel.feed_classes") => Some(Field::FxFeedClasses),
         (Family::Fileops, "fileops.recursive") => Some(Field::FileopsRecursive),
         (Family::Fileops, "fileops.classes") => Some(Field::FileopsClasses),
         (Family::Relink, "relink.site") => Some(Field::RelinkSite),

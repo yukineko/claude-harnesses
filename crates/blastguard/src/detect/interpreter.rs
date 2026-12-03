@@ -1115,6 +1115,13 @@ pub(super) fn judge_stdin_program_denied(detail: String) -> Decision {
     judge::judge(&facts)
 }
 
+/// The refusal of `heredoc_data::judged_with_python_body_replaced` when no
+/// stand-in line can replace a python-stdin here-document body: the observation
+/// only, the Ask and its text are `rules/interpreter.toml`.
+pub(super) fn judge_python_stdin_body_no_stand_in() -> Decision {
+    judge::judge(&InterpreterFacts::new(class::PYTHON_STDIN_BODY_NO_STAND_IN))
+}
+
 /// Judge one "only seen in a literal / comment / `>` row" finding through the
 /// interpreter rules. `v` is the verdict found so far (never a Deny here): an
 /// Ask is relayed as `{interp.detail}` with its `"; "` separator, an Allow

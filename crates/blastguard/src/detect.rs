@@ -1866,8 +1866,7 @@ fn unknown_wrapper_ask(
         .skip(start)
         .find(|(_, t)| is_redirect_token(t))
         .map_or(tokens.len(), |(j, _)| j);
-    let what = format!("the command line behind `{}`", tokens[idx]);
-    let tail = match payload::reanalysis_text(Some(seg), &tokens[..end], start, &what) {
+    let tail = match payload::reanalysis_text(Some(seg), &tokens[..end], start, tokens[idx]) {
         Ok(tail) => tail,
         Err(undetermined) => return undetermined,
     };

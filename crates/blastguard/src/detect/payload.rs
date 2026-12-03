@@ -1582,7 +1582,8 @@ pub(super) fn word_separators_lost(source: Option<&str>, rest: &[&str], from: us
 /// quoted program keeps its newlines ([`faithful_tail`]). When the tokens are
 /// not slices of `source` the whitespace re-join is used, unless that re-join
 /// loses whitespace inside a shell word ([`word_separators_lost`]): then the
-/// text that would run cannot be rebuilt and the `Err` is an Ask naming `what`.
+/// text that would run cannot be rebuilt and the `Err` is the analysis-limit
+/// rule's Ask naming `head` (`rules/analysis_limit.toml`).
 ///
 /// Backlog e4523bfd (spec blastguard-comment-collapse-residual R1): the
 /// unknown-wrapper tail (`myrunner python3 -c "import os # x<NL>os.chmod(…)"`)
@@ -1592,13 +1593,13 @@ pub(super) fn reanalysis_text(
     source: Option<&str>,
     rest: &[&str],
     from: usize,
-    what: &str,
+    head: &str,
 ) -> Result<String, Decision> {
     if word_separators_lost(source, rest, from) {
-        return Err(Decision::ask(format!(
-            "{what} could not be read with its line breaks intact — blastguard cannot tell \
-what command line it is, so it refuses to guess"
-        )));
+        return Err(super::analysis_call::judge_head(
+            crate::facts::analysis_limit::class::UNKNOWN_WRAPPER_TAIL_LINE_BREAKS_LOST,
+            head,
+        ));
     }
     Ok(tail_text(source, rest, from))
 }

@@ -127,6 +127,9 @@ impl Target {
 struct GitEnv {
     git_dir: Option<String>,
     work_tree: Option<String>,
+    /// The directory git runs in (moved by `-C`), when it can be placed; set by
+    /// the caller, not by the env prefix.
+    cwd: Option<std::path::PathBuf>,
 }
 
 fn git_env(words: &[&str]) -> GitEnv {
@@ -489,6 +492,52 @@ fn add_guesses(out: &mut Vec<Target>, action: &str, p: &Parsed<'_>, args: &[&str
     }
 }
 
+/// The files `git checkout|restore` writes when the command line names ONLY
+/// existing regular files — `None` for everything else (any option, a pathspec
+/// magic/glob word, `.`, a directory, a word that is not an existing file such
+/// as a branch name, an unresolved expansion, an unknown cwd). `None` keeps the
+/// whole-tree landing judgment: an undeterminable shape is never narrowed.
+/// Before `--`, `checkout` may carry one tree-ish; `restore` none.
+fn explicit_file_operands(
+    sub: &str,
+    args: &[&str],
+    cwd: Option<&std::path::Path>,
+) -> Option<Vec<String>> {
+    let cwd = cwd?;
+    if sub != "checkout" && sub != "restore" {
+        return None;
+    }
+    let (before, paths): (&[&str], &[&str]) = match args.iter().position(|a| *a == "--") {
+        Some(i) => (&args[..i], &args[i + 1..]),
+        None => (&[], args),
+    };
+    let max_before = usize::from(sub == "checkout");
+    if before.len() > max_before || before.iter().any(|b| b.starts_with('-')) {
+        return None;
+    }
+    if paths.is_empty() {
+        return None;
+    }
+    let mut out = Vec::new();
+    for w in paths {
+        if has_unresolvable_expansion(w) {
+            return None;
+        }
+        let p = decoded(w);
+        let option_like = args.iter().position(|a| *a == "--").is_none() && p.starts_with('-');
+        if p.is_empty() || option_like || p.starts_with(':') || p.contains(['*', '?', '[', '\\']) {
+            return None;
+        }
+        // A stat failure is undeterminable: keep the whole-tree judgment.
+        match std::fs::symlink_metadata(cwd.join(&p)) {
+            Ok(m) if m.is_file() => {}
+            _ => return None,
+        }
+        out.push(p);
+    }
+    Some(out)
+}
+
 /// The write targets of `git <sub> args…`. One lib for every git shape: the
 /// per-subcommand arms name the verbs whose targets are not `--output`, and
 /// the fall-through scans `--output` for ANY other subcommand (a subcommand
@@ -551,13 +600,29 @@ fn git_write_targets(
     // a `--git-dir` repository pointed at it, makes that a protected landing.
     if !explicit_work_tree && sub != "init" && unmodelled::writes_work_tree(sub) {
         let git_dir_only = !git_dirs.is_empty();
-        out.push(Target {
-            action: "git (work tree = cwd)".to_string(),
-            value: Some(".".to_string()),
-            kind: if git_dir_only { Kind::Tree } else { Kind::Dir },
-            base: Base::Cwd,
-            mode: Mode::Soft,
-        });
+        match (
+            git_dir_only,
+            explicit_file_operands(sub, args, env.cwd.as_deref()),
+        ) {
+            // Only named existing files are restored: judge those files, not
+            // the whole tree (a named protected file is still protected).
+            (false, Some(files)) => {
+                for f in files {
+                    out.push(Target::exact(
+                        &format!("git {sub} (named file)"),
+                        Some(f),
+                        Kind::File,
+                    ));
+                }
+            }
+            _ => out.push(Target {
+                action: "git (work tree = cwd)".to_string(),
+                value: Some(".".to_string()),
+                kind: if git_dir_only { Kind::Tree } else { Kind::Dir },
+                base: Base::Cwd,
+                mode: Mode::Soft,
+            }),
+        }
     }
     // `core.worktree` stored in a config file moves the work tree the same way
     // (`git -C R config core.worktree C`, then a plain `git rm -f` in R).
@@ -1132,6 +1197,15 @@ fn git_write_target_verdict_one(
     let cwd_globals = without_work_tree(globals);
     let cwd_placed = placed(ctx, &cwd_globals);
     let cfg = config_for(ctx, &cwd_placed, env_words, &env, globals, sub);
+    // The directory git runs in (moved by `-C`); unknown when it cannot be placed.
+    let cwd_dir: Option<std::path::PathBuf> = match &cwd_placed {
+        Ok(c) => c.raw_base.as_deref().map(std::path::PathBuf::from),
+        Err(_) => None,
+    };
+    let env = GitEnv {
+        cwd: cwd_dir,
+        ..env
+    };
     let alias = match unmodelled::resolve_alias(globals, sub, args, &cfg.aliases) {
         Some(unmodelled::Alias::Verb(verb, verb_args)) => Some((verb, verb_args)),
         _ => None,

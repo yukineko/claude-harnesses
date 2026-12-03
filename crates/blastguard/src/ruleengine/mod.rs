@@ -21,6 +21,7 @@
 //! - 移行済みファミリー (ルールを持つ family) のスコープ内でどのルールにも一致しない
 //!   facts は `Covered(Decision::Ask(..))` (§6)。
 
+use crate::facts::ast_table::AstTableFacts;
 use crate::facts::condukt::CondukFacts;
 use crate::facts::device::DeviceFacts;
 use crate::facts::egress::EgressFacts;
@@ -102,6 +103,8 @@ const BUNDLED_GIT_ENV_RANGE: &str = include_str!("../../rules/git_env_range.toml
 const BUNDLED_SYSTEM_HARM_MARK: &str = include_str!("../../rules/system_harm_mark.toml");
 /// 同梱の redirect ルール (mig-c8-redirect)。同上。
 const BUNDLED_REDIRECT: &str = include_str!("../../rules/redirect.toml");
+/// Bundled ast_table rules (mig-c9-ast-table). Same contract as above.
+const BUNDLED_AST_TABLE: &str = include_str!("../../rules/ast_table.toml");
 
 /// engine の三値 (spec §6 / §7)。
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -196,6 +199,10 @@ pub enum Family {
     /// `rules/redirect.toml`. Evaluates `facts::redirect` (`RuleSet::evaluate_redirect`):
     /// one observation about the write target of a `>` / `>>` / heredoc redirect (catalog C8).
     Redirect,
+    /// `rules/ast_table.toml`. Evaluates `facts::ast_table` (`RuleSet::evaluate_ast_table`):
+    /// the AST-table judges -- Table B, the deny-target table, the cargo floor (catalog C9).
+    /// Not yet in [`MIGRATED_FAMILIES`]: part B (B.5 / S5) lists it.
+    AstTableJudge,
 }
 
 /// 移行済みファミリー。kill は kill-migrate (2026-12-01) で移行済み:
@@ -352,6 +359,7 @@ enum Field {
     VxClasses,
     GerClasses,
     InterpClasses,
+    AtClasses,
     HmSystemTarget,
 }
 
@@ -417,6 +425,7 @@ enum View<'a> {
     Fileops(&'a FileopsFacts),
     Relink(&'a RelinkFacts),
     Redirect(&'a RedirectFacts),
+    AstTable(&'a AstTableFacts),
     ScriptFile(&'a ScriptFileFacts),
     Executors(&'a ExecutorsFacts),
 }
@@ -447,6 +456,7 @@ impl View<'_> {
             View::Fileops(f) => f.tool.as_str(),
             View::Relink(_) => "relink",
             View::Redirect(_) => "redirect",
+            View::AstTable(_) => "ast_table",
             View::ScriptFile(s) => s.tool,
             View::Executors(e) => e.tool,
         }
@@ -506,6 +516,7 @@ impl View<'_> {
             (View::Interpreter(i), Field::InterpClasses) => {
                 i.classes.iter().map(String::as_str).collect()
             }
+            (View::AstTable(a), Field::AtClasses) => a.classes.iter().map(String::as_str).collect(),
             (View::GitEnvRange(g), Field::GerClasses) => {
                 g.classes.iter().map(String::as_str).collect()
             }
@@ -579,6 +590,31 @@ impl View<'_> {
             // relink: `{relink.detail}` is the call site's reason, inserted verbatim.
             View::Relink(r) => reason.replace("{relink.detail}", &r.detail),
             View::Redirect(r) => reason.replace("{redirect.detail}", &r.detail),
+            // ast_table: `{ast.why}` / `{ast.detail}` are the call site's text, inserted
+            // verbatim in ONE pass, so an inserted text that itself contains a
+            // placeholder is not re-expanded.
+            View::AstTable(a) => {
+                let mut out = String::with_capacity(reason.len());
+                let mut rest = reason;
+                while let Some(at) = rest.find("{ast.") {
+                    out.push_str(&rest[..at]);
+                    let tail = &rest[at..];
+                    let table: [(&str, &String); 2] =
+                        [("{ast.why}", &a.why), ("{ast.detail}", &a.detail)];
+                    match table.iter().find(|(n, _)| tail.starts_with(n)) {
+                        Some((name, val)) => {
+                            out.push_str(val);
+                            rest = &tail[name.len()..];
+                        }
+                        None => {
+                            out.push('{');
+                            rest = &tail[1..];
+                        }
+                    }
+                }
+                out.push_str(rest);
+                out
+            }
             // system_paths: `{syspaths.detail}` は事実抽出側が組んだ理由文 (コマンド・対象
             // パス名・SYSTEM_HARM_MARK を含みうる) をそのまま差し込む。
             View::SystemPaths(s) => reason.replace("{syspaths.detail}", &s.detail),
@@ -775,6 +811,7 @@ fn parse_field(family: Family, name: &str) -> Option<Field> {
         (Family::Fileops, "fileops.classes") => Some(Field::FileopsClasses),
         (Family::Relink, "relink.site") => Some(Field::RelinkSite),
         (Family::Relink, "relink.landing") => Some(Field::RelinkLanding),
+        (Family::AstTableJudge, "ast_table.classes") => Some(Field::AtClasses),
         (Family::Redirect, "redirect.op") => Some(Field::RdOp),
         (Family::Redirect, "redirect.classes") => Some(Field::RdClasses),
         (Family::ScriptFile, "script.classes") => Some(Field::ScriptClasses),
@@ -901,6 +938,7 @@ fn parse_cond(family: Family, key: &str, v: &toml::Value) -> Result<Cond, String
             | Field::VxClasses
             | Field::GerClasses
             | Field::InterpClasses
+            | Field::AtClasses
             | Field::FxFeedClasses => Ok(Cond::EqList(field, str_list(v).ok_or_else(bad)?)),
             _ => Ok(Cond::EqStr(field, v.as_str().ok_or_else(bad)?.to_string())),
         },
@@ -1126,6 +1164,7 @@ impl RuleSet {
                 RuleSet::from_toml(Family::Interpreter, BUNDLED_INTERPRETER),
                 RuleSet::from_toml(Family::SystemHarmMark, BUNDLED_SYSTEM_HARM_MARK),
                 RuleSet::from_toml(Family::Redirect, BUNDLED_REDIRECT),
+                RuleSet::from_toml(Family::AstTableJudge, BUNDLED_AST_TABLE),
             ])
         })
     }
@@ -1481,6 +1520,27 @@ impl RuleSet {
             &Determination::known(Some(facts.clone())),
             View::Interpreter,
             "an interpreter check matched no declarative rule; blastguard refuses to guess",
+        )
+        .unwrap_or((Outcome::NotCovered, None))
+    }
+
+    /// Evaluate the facts of one AST-table judge decision point (catalog C9). Order and
+    /// fail-closed handling are those of [`RuleSet::evaluate_interpreter`]; a record no
+    /// rule covers is `NotCovered` (the call site resolves it to the restrictive side).
+    pub fn evaluate_ast_table(&self, facts: &AstTableFacts) -> (Outcome, Option<String>) {
+        if let Some(why) = &self.load_error {
+            return (
+                Outcome::Covered(Decision::Deny(format!(
+                    "blastguard rules failed to load (all denied): {why}"
+                ))),
+                None,
+            );
+        }
+        self.eval_family(
+            Family::AstTableJudge,
+            &Determination::known(Some(facts.clone())),
+            View::AstTable,
+            "an AST-table check matched no declarative rule; blastguard refuses to guess",
         )
         .unwrap_or((Outcome::NotCovered, None))
     }

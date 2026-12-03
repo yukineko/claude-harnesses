@@ -289,9 +289,11 @@ pub(super) fn verdict(command: &str) -> Decision {
         return Decision::Allow;
     }
     if script.commands.iter().any(|c| runs_cargo_over(c, &l)) {
-        return Decision::ask(
-            "this line writes a Rust source, `build.rs` or cargo config and also runs cargo, which executes such files (`cargo run`, a build script, the cargo config) without naming them — blastguard cannot judge the program the file holds",
-        );
+        return super::table_judge::judge(&super::table_judge::facts(
+            crate::facts::ast_table::class::CARGO_FLOOR,
+            "",
+            "",
+        ));
     }
     Decision::Allow
 }

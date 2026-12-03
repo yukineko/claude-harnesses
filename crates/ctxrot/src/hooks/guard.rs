@@ -349,20 +349,7 @@ fn check_context_budget(input: &HookInput, cfg: &Config) -> Option<(usize, Strin
     }
 
     let pct = (frac * 100.0) as i64;
-    let mut body = match band {
-        1 => format!(
-            "context使用が推定~{pct}%。区切りの良い所で、確定した結論・決定事項だけ残し、\
-             試行錯誤の経過は要約に畳む準備を。以降の重い読み込みは sub-agent 経由に。"
-        ),
-        2 => format!(
-            "context使用が推定~{pct}%。退避を推奨: 長い成果物は外部doc（Obsidian等）へ書き出し、\
-             main context は「要約＋リンク」に置換を。/distill で能動蒸留、詳細調査は sub-agent に委譲して結論だけ受け取る運用へ切替。"
-        ),
-        _ => format!(
-            "context使用が推定~{pct}%（危険域）。今やる: (1) /distill で未保存の成果物を外部docへ退避 \
-             (2) /compact もしくは会話の蒸留 (3) 以降の重い読み込み・検索は必ず sub-agent 経由。"
-        ),
-    };
+    let mut body = band_message(band, pct);
 
     // Preemptive rescue (P1-1a): from band 2 (≈75%) up, write a fresh durable
     // rescue note NOW — don't wait for PreCompact, which a manual `/clear` never
@@ -379,11 +366,12 @@ fn check_context_budget(input: &HookInput, cfg: &Config) -> Option<(usize, Strin
     }
 
     // Proactive auto-distill (feature ⑤): on the FIRST crossing into the top
-    // (danger) band — the ≈200k line — fire the high-quality background distill
-    // NOW instead of waiting for a `/compact`. Hooks can't trigger compaction, so
-    // this is how "auto-distill at 200k" is realized: the heavy history is
-    // externalized to a `distill-*` note and the next guard re-injects the summary
-    // (main trends toward 要約＋リンク). Real token release still needs `/compact`.
+    // (danger) band — 90% of `context_window` (360k at the 400k default) — fire
+    // the high-quality background distill NOW instead of waiting for compaction.
+    // Hooks can't trigger compaction; Claude Code's own auto-compact
+    // (`autoCompactWindow`) does that. Here the heavy history is externalized to
+    // a `distill-*` note and the next guard re-injects the summary (main trends
+    // toward 要約＋リンク) before auto-compact runs.
     // The escalate-only band gate above means this fires at most once per upward
     // crossing; `spawn_for_band` is a no-op when `auto_distill_on_band` is off.
     if band >= cfg.bands.len() {
@@ -391,12 +379,33 @@ fn check_context_budget(input: &HookInput, cfg: &Config) -> Option<(usize, Strin
         if cfg.auto_distill_on_band {
             body.push_str(
                 "\n高品質 distill をバックグラウンド起動しました（重い履歴を外部ノートへ退避。\
-                 次ターンで要約を再注入）。実トークン解放には /compact が必要です。",
+                 次ターンで要約を再注入）。実トークンの解放は Claude Code の auto-compact が行います。",
             );
         }
     }
 
     Some((band, format!("[context-rot guard] {body}")))
+}
+
+/// The per-band warning text. Top band: Claude Code's own auto-compact
+/// (`autoCompactWindow`, operated at 400k) will run soon, so the advice is to
+/// save unsaved artifacts with /distill first — never to run /compact by hand.
+fn band_message(band: usize, pct: i64) -> String {
+    match band {
+        1 => format!(
+            "context使用が推定~{pct}%。区切りの良い所で、確定した結論・決定事項だけ残し、\
+             試行錯誤の経過は要約に畳む準備を。以降の重い読み込みは sub-agent 経由に。"
+        ),
+        2 => format!(
+            "context使用が推定~{pct}%。退避を推奨: 長い成果物は外部doc（Obsidian等）へ書き出し、\
+             main context は「要約＋リンク」に置換を。/distill で能動蒸留、詳細調査は sub-agent に委譲して結論だけ受け取る運用へ切替。"
+        ),
+        _ => format!(
+            "context使用が推定~{pct}%（危険域）。Claude Code の auto-compact（autoCompactWindow、既定運用 400k）が\
+             まもなく走ります。その前に: (1) /distill で未保存の成果物を外部docへ退避 \
+             (2) 以降の重い読み込み・検索は必ず sub-agent 経由。"
+        ),
+    }
 }
 
 // ---------------------------------------------- async-distill re-inject (feature ④)
@@ -819,6 +828,23 @@ fn check_session_anchor_with(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn top_band_message_defers_to_claude_code_auto_compact() {
+        let msg = band_message(3, 92);
+        assert!(
+            !msg.contains("/compact もしくは"),
+            "top band must not ask for a manual /compact: {msg}"
+        );
+        assert!(
+            msg.contains("auto-compact"),
+            "top band must mention Claude Code's auto-compact: {msg}"
+        );
+        assert!(
+            msg.contains("/distill"),
+            "must still point at /distill: {msg}"
+        );
+    }
 
     /// A stuck child (sleeping longer than the timeout) must be killed and
     /// reaped rather than left to wedge the UserPromptSubmit hook — the

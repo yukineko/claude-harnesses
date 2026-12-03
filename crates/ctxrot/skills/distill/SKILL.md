@@ -25,7 +25,8 @@ main context を軽く保つ運用に切り替える。
   それでも実行しますか？」と一言確認し、ユーザが望むか focus 指定がある時だけ続行する（無駄な蒸留で
   かえって手間を増やさない）。
 - **band 1（中・50〜75%）**: 通常どおり下記の手順で蒸留する。
-- **band 2 以上（高い・75%〜）**: 蒸留を実行し、手順3の締めで **`/compact` を必須**で促す（最優先）。
+- **band 2 以上（高い・75%〜）**: 蒸留を実行し、手順3の締めで Claude Code 本体の auto-compact
+  （`autoCompactWindow`）がまもなく走る旨を伝える（最優先）。
   使用率が解決できない（"不明" が返る）時は band 1 相当として通常実行してよい。
 
 ## 手順
@@ -51,14 +52,15 @@ main context を軽く保つ運用に切り替える。
 
 3. **main context を実際に軽くする**。重要: **ノートを保存しただけでは溜まった会話履歴の
    トークンは解放されない**（要約＋リンク運用は「以降再掲しない」という*将来の*約束にすぎない）。
-   実際にトークンを解放できるのは `/compact`・`/clear`・auto-compact だけで、いずれもユーザ操作。
-   スキル側（モデル）からは起動できない。よって subagent の結果を受けて、ユーザに次を伝える:
+   実際にトークンを解放できるのは `/compact`・`/clear`・Claude Code 本体の auto-compact
+   （settings.json の `autoCompactWindow`）だけで、スキル側（モデル）からは起動できない。
+   よって subagent の結果を受けて、ユーザに次を伝える:
    - 保存パス（クリック可能）
    - 「以降この内容は本文に再掲しない。必要時はこのノートを読む」
-   - **締めの必須ステップ**: 「context を実際に軽くするには *今* `/compact` を打ってください
-     （丸ごと畳むなら `/clear`）」と明示する。任意のお願いではなく必須の最終アクションとして促す。
-     `/compact` 時に走る PreCompact フック (`ctxrot rescue`) は別スラッグ (`rescue-*`) の安価な
-     安全網を書くだけで、今保存した `distill-*` ノートと衝突しない → distill 直後の `/compact` は安全。
+   - **締めの案内**: 「context の実解放は Claude Code の auto-compact（`autoCompactWindow`）がまもなく
+     行います。丸ごと畳むなら `/clear`、今すぐなら手動 `/compact` も可」と伝える。
+     compact 時に走る PreCompact フック (`ctxrot rescue`) は別スラッグ (`rescue-*`) の安価な
+     安全網を書くだけで、今保存した `distill-*` ノートと衝突しない → distill 直後の compact は安全。
 
 ## フォールバック（subagent を使わない場合）
 

@@ -3,13 +3,9 @@
 //! failure ("cannot determine"), never an empty/partial payload. Written by an
 //! independent test author (CLAUDE.md §2(a)). Process-level: the real `ctxrot`
 //! binary is spawned with fd 0 opened on a DIRECTORY, so `read(2)` fails with
-//! EISDIR. Four entry points are pinned:
+//! EISDIR. Three entry points are pinned (the `stop` entry point was removed
+//! with ctxrot's auto-compact Stop hook):
 //!
-//! * `ctxrot stop` (Stop gate, src/main.rs ~:952) — reads before `run_guarded`,
-//!   so today the read panic is uncaught (exit 101 = non-blocking error = the
-//!   stop proceeds). Expected: exit 0 + `{"decision":"block"}` whose reason
-//!   contains "stdin read failed" (`read_stop_payload_guarded`'s shape), with
-//!   `CLAUDE_CODE_SESSION_ID` set (chain-first) and unset.
 //! * `ctxrot toolguard` (PostToolUse, ~:402) — inside `run_hook`, so today the
 //!   read panic is swallowed: exit 0, NO stdout, and the (possibly huge) tool
 //!   output passes through unexamined and unannounced. Expected: exit 0 and one
@@ -108,82 +104,6 @@ fn payload(sb: &Path, extra: serde_json::Value) -> Vec<u8> {
 
 fn dir(sb: &Path) -> std::path::PathBuf {
     sb.join("stdin-dir")
-}
-
-// ---------------------------------------------------------------- A. stop
-
-fn assert_stdin_failure_block(o: &Out, case: &str) {
-    assert_eq!(
-        o.code,
-        Some(0),
-        "{case}: a stdin read error at the ctxrot Stop gate must exit 0 with a block \
-         decision (exit 101 = uncaught panic = the stop proceeds). stdout={:?} stderr={:?}",
-        o.stdout,
-        o.stderr
-    );
-    let last = o
-        .stdout
-        .lines()
-        .rev()
-        .find(|l| !l.trim().is_empty())
-        .unwrap_or_else(|| {
-            panic!(
-                "{case}: no stdout — an empty Stop-hook stdout is an ALLOW. stderr={:?}",
-                o.stderr
-            )
-        });
-    let v: serde_json::Value = serde_json::from_str(last)
-        .unwrap_or_else(|e| panic!("{case}: last stdout line is not JSON ({e}): {last:?}"));
-    assert_eq!(v["decision"], "block", "{case}: got {v}");
-    let reason = v["reason"].as_str().unwrap_or_default();
-    assert!(
-        reason.contains("stdin read failed"),
-        "{case}: the block reason must name the stdin read failure, got {reason:?}"
-    );
-}
-
-#[test]
-fn ctxrot_stop_stdin_read_error_blocks_with_session_set() {
-    let sb = sandbox();
-    let o = run(
-        "stop",
-        sb.path(),
-        Stdin::Dir(&dir(sb.path())),
-        Some("stdin-read-error-sess"),
-    );
-    assert_stdin_failure_block(&o, "CLAUDE_CODE_SESSION_ID set (chain-first stop)");
-}
-
-#[test]
-fn ctxrot_stop_stdin_read_error_blocks_with_session_unset() {
-    let sb = sandbox();
-    let o = run("stop", sb.path(), Stdin::Dir(&dir(sb.path())), None);
-    assert_stdin_failure_block(&o, "CLAUDE_CODE_SESSION_ID unset");
-}
-
-/// Control: a readable Stop payload with no transcript → no nudge, exit 0,
-/// empty stdout (allow).
-#[test]
-fn ctxrot_stop_valid_payload_control() {
-    let sb = sandbox();
-    let p = payload(
-        sb.path(),
-        serde_json::json!({"hook_event_name": "Stop", "stop_hook_active": false}),
-    );
-    let o = run(
-        "stop",
-        sb.path(),
-        Stdin::Bytes(&p),
-        Some("stdin-read-error-sess"),
-    );
-    assert_eq!(
-        o.code,
-        Some(0),
-        "control: stdout={:?} stderr={:?}",
-        o.stdout,
-        o.stderr
-    );
-    assert!(o.stdout.trim().is_empty(), "control: stdout={:?}", o.stdout);
 }
 
 // ------------------------------------------------- B/D. toolguard and guard

@@ -5,18 +5,17 @@
 //! contract; this file drives the `ctxrot autonomy` half.
 //!
 //! Today `ctxrot` has NO `autonomy` subcommand at all — `auto_distill_on_band`
-//! (default true, `crates/ctxrot/src/config.rs:131`) and `auto_compact_enabled`
-//! (default false, `crates/ctxrot/src/config.rs:141`) are two independent
-//! per-crate bools that never consult condukt's autonomy switch. The proposed
-//! contract adds a new subcommand:
+//! (default true) is a per-crate bool that never consults condukt's autonomy
+//! switch. (`auto_compact_enabled` was removed: auto-compact is Claude Code's
+//! own `autoCompactWindow`.) The proposed contract adds a new subcommand:
 //!
 //!   `ctxrot autonomy` -> JSON
 //!   `{"autonomous":<bool>,"auto_distill_on_band":<bool>,
-//!     "auto_compact_enabled":<bool>,"source":"<layer>"}`, exit 0.
+//!     "source":"<layer>"}`, exit 0.
 //!
 //! When the shared switch is ON and the user has not explicitly configured
-//! either ctxrot bool, BOTH must read true. An explicit ctxrot config value or
-//! ctxrot env var (e.g. `CTXROT_AUTO_COMPACT`) always wins over the shared
+//! the ctxrot bool, it must read true. An explicit ctxrot config value or
+//! ctxrot env var (e.g. `CTXROT_AUTO_DISTILL_ON_BAND`) always wins over the shared
 //! switch. A corrupt shared switch file is fail-closed (CLAUDE.md \u{a7}3):
 //! `autonomous:false`, `source:"undetermined-switch-file"` — never silently
 //! autonomous.
@@ -212,7 +211,6 @@ fn run_ctxrot_autonomy(sb: &Sandbox, env: &[(&str, &str)]) -> Run {
         .env("HARNESS_AUTONOMY_DIR", &sb.autonomy_dir)
         .env_remove("CONDUKT_AUTONOMOUS")
         .env_remove("HARNESS_AUTONOMOUS")
-        .env_remove("CTXROT_AUTO_COMPACT")
         .env_remove("CTXROT_AUTO_DISTILL_ON_BAND");
     for (k, v) in env {
         cmd.env(k, v);
@@ -253,12 +251,10 @@ fn a6_ctxrot_follows_shared_switch_when_on_and_unconfigured() {
          auto_distill_on_band must be true; got {}",
         run.stdout
     );
-    assert_eq!(
-        v.get("auto_compact_enabled").and_then(|b| b.as_bool()),
-        Some(true),
-        "A6: with the shared switch ON and no explicit ctxrot config/env, \
-         auto_compact_enabled must be true (today it defaults false and never \
-         consults condukt's switch); got {}",
+    assert!(
+        v.get("auto_compact_enabled").is_none(),
+        "A6: auto-compact moved to Claude Code's autoCompactWindow; the key \
+         must no longer be reported; got {}",
         run.stdout
     );
 }
@@ -271,7 +267,7 @@ fn a7_explicit_ctxrot_env_beats_shared_switch() {
     let sb = sandbox();
     condukt_autonomy_set(&sb, "on");
 
-    let run = run_ctxrot_autonomy(&sb, &[("CTXROT_AUTO_COMPACT", "0")]);
+    let run = run_ctxrot_autonomy(&sb, &[("CTXROT_AUTO_DISTILL_ON_BAND", "0")]);
     assert_eq!(
         run.code, 0,
         "A7: `ctxrot autonomy` must exit 0; stdout={:?} stderr={:?}",
@@ -279,9 +275,9 @@ fn a7_explicit_ctxrot_env_beats_shared_switch() {
     );
     let v = json(&run.stdout);
     assert_eq!(
-        v.get("auto_compact_enabled").and_then(|b| b.as_bool()),
+        v.get("auto_distill_on_band").and_then(|b| b.as_bool()),
         Some(false),
-        "A7: CTXROT_AUTO_COMPACT=0 is an explicit user decision and must NOT \
+        "A7: CTXROT_AUTO_DISTILL_ON_BAND=0 is an explicit user decision and must NOT \
          be overridden by the shared switch being ON; got {}",
         run.stdout
     );

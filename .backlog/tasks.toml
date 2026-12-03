@@ -330,3 +330,34 @@ exit 101: (/home/hiroyuki_nakayama/src/.harness-worktrees/red-env-harm-mark/crat
     Finished `test` profile [unoptimized + debuginfo] target(s) in 22.64s
      Running tests/env_wrapper_system_harm_mark_red_20261203.rs (target/debug/deps/env_wrapper_system_harm_mark_red_20261203-e89445f05bfbaa4b)
 error: test failed, to rerun pass `-p blastguard --test env_wrapper_system_harm_mark_red_20261203`"""
+
+[[task]]
+id = "0ac5a18d"
+title = "blastguard: 13 tests stale after 2026-12-01 variable-expansion ban (var_expansion_ban.toml preempts expected verdict)"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "blastguard",
+    "red-on-main",
+    "false-positive",
+    "p2",
+]
+touched_files = []
+status = "pending"
+notes = 'Observed at main d8c75f973 (worktree triage-red-on-main), run log /Users/yuki/.claude/jobs/7ee2c7d1/tmp/triage_run.txt. Classification (a): stale assert after intentional ruling. Every command contains a variable expansion or command substitution, and the deny reason is: "blastguard (shellexp): variable expansion / substitution is banned in Bash commands (user ruling 2026-12-01): variable expansion X ... Spell every path and value literally; the only expansions allowed are HOME, PWD, CLAUDE_CODE_SESSION_ID, ? and PIPESTATUS". Rule introduced by c2b36ae85 (0.2.1226, family C3 VarExpansionBan, rules/var_expansion_ban.toml; RED 0379e56af). The rule preempts the verdict each test expected. Tests: backlog_20261116_cd_literal_then_quoted_heredoc_relative_redirect_fp: control_undeterminable_cd_with_{short_body,padded_plain_body,padded_reproducer_body}_stays_blocked (deny now for the wrong reason, no longer pin the intended block); backlog_20261118_perl_regex_arrow_read_as_redirect_fp: blocked_perl_regex_rewrite_is_not_deny_in_main_mode (assert left != right failed: the perl regex rewrite was refused ... variable expansion f); backlog_20261120_quoted_arg_redirect_text_after_cd_fp: minimal_quoted_redirect_text_no_stricter_{main,subagent}; backlog_20261120_while_read_data_heredoc_fd_redirect_fp: control_harmless_loop_verdict_is_allow; quoted_glob_arg_not_redirect_fp_20261120: control_echo_subst_shape_already_data, control_minimal_plain_arg_not_main_deny, red_minimal_function_quoted_arg; scope_redirect_relaxation_boundaries_20261108: py_payload_with_command_substitution (intended allow, got deny: command/arithmetic substitution); redirect_target_suffix_resolution: symlink_fixture_still_allows_an_ordinary_confined_suffix (P=...; : > P/absent.log must be Allow, got deny var expansion P); heredoc_quoted_body_redirect_false_positive: here_string_into_shell_with_undeterminable_operand_asks_with_marker (expected Ask+marker, got deny from the ban and, for the first sample, deny from segmentation failure: partly a different cause, re-check after re-anchoring). Suggested resolution: re-anchor each test to a literal-path spelling so the ban does not preempt (the ban is a user ruling, do not weaken it); where the ruling genuinely changes a contract, escalate per frozen-assert rule. Related but not the same tests as 3ed0722a (shell_parser_differential, likely same ban cause, unverified) and d58f5cfb (dotglob).'
+created_at = 1796317872
+updated_at = 1796317872
+weight = 0.0
+rev = 0
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p blastguard --test backlog_20261118_perl_regex_arrow_read_as_redirect_fp blocked_perl_regex_rewrite_is_not_deny_in_main_mode"
+rev = "d8c75f973c14447f29794656aa5e527249c4df8d"
+observed_at = 1796317872
+detail = """
+exit 101: d; 0 measured; 1 filtered out; finished in 0.83s
+
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.10s
+     Running tests/backlog_20261118_perl_regex_arrow_read_as_redirect_fp.rs (target/debug/deps/backlog_20261118_perl_regex_arrow_read_as_redirect_fp-a873c2b51ad4db04)
+error: test failed, to rerun pass `-p blastguard --test backlog_20261118_perl_regex_arrow_read_as_redirect_fp`"""

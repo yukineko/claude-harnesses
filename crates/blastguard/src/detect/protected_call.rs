@@ -117,7 +117,39 @@ pub(super) fn protected_path_block_at(
     path: &str,
     physical: &str,
 ) -> Option<Decision> {
-    if let Some(d) = protected_path_lexical_block(ctx, action, path) {
+    protected_path_observed_at(ctx, action, path, physical).map(|o| o.decide(action))
+}
+
+/// One classifier observation about a path, BEFORE any rule has decided what it
+/// means. [`Observed::decide`] hands it to the `protected` rules ([`judge`]); the
+/// redirect call site (`redirect_call.rs`) hands the same observation to the
+/// `redirect` rules instead.
+pub(super) struct Observed {
+    /// A [`class`] word.
+    pub(super) class: &'static str,
+    /// The reason text (names the action and the path).
+    pub(super) detail: String,
+}
+
+impl Observed {
+    /// Let `rules/protected.toml` decide this observation.
+    pub(super) fn decide(self, action: &str) -> Decision {
+        judge(action, self.class, self.detail)
+    }
+}
+
+fn observed(class: &'static str, detail: String) -> Observed {
+    Observed { class, detail }
+}
+
+/// [`protected_path_block_at`] up to the observation (no rule has run).
+pub(super) fn protected_path_observed_at(
+    ctx: &Ctx<'_>,
+    action: &str,
+    path: &str,
+    physical: &str,
+) -> Option<Observed> {
+    if let Some(d) = protected_path_lexical_observed(ctx, action, path) {
         return Some(d);
     }
     let physical = unquoted_operand(physical).unwrap_or_else(|| physical.to_string());
@@ -130,8 +162,7 @@ pub(super) fn protected_path_block_at(
             &format!("{path}, which resolves to {real}"),
             &real,
         ),
-        Determination::Undetermined(u) => Some(judge(
-            action,
+        Determination::Undetermined(u) => Some(observed(
             class::PROTECTED_UNRESOLVED,
             format!(
                 "{action} target ({path}) could not be resolved through its symlinks ({u}) — \
@@ -151,6 +182,15 @@ pub(super) fn protected_path_lexical_block(
     action: &str,
     path: &str,
 ) -> Option<Decision> {
+    protected_path_lexical_observed(ctx, action, path).map(|o| o.decide(action))
+}
+
+/// [`protected_path_lexical_block`] up to the observation (no rule has run).
+pub(super) fn protected_path_lexical_observed(
+    ctx: &Ctx<'_>,
+    action: &str,
+    path: &str,
+) -> Option<Observed> {
     // The shell removes the quotes before the command sees the path, so the
     // unquoted spelling is judged too (`"settings".json`, `{C}/"hooks"/x`;
     // backlog 5c848034). One place, so every destination / target caller
@@ -162,15 +202,14 @@ pub(super) fn protected_path_lexical_block(
 
 /// The shared verdict: `judged` is the path tested against the workflow and
 /// protected lists, `shown` is how it is named in the reason.
-fn protected_verdict(ctx: &Ctx<'_>, action: &str, shown: &str, judged: &str) -> Option<Decision> {
+fn protected_verdict(ctx: &Ctx<'_>, action: &str, shown: &str, judged: &str) -> Option<Observed> {
     // GitHub Actions workflow files: configuring GHA needs an explicit user
     // request. Unlike the protected-gate paths below, a worktree checkout does
     // NOT exempt this (the file is pushed to the same remote Actions), and every
     // write site that already routes through this function (Write, Edit,
     // MultiEdit, redirects, tee, cp/mv, sed -i, sort -o, ...) inherits it.
     if exclude::is_workflow_path(judged) {
-        return Some(judge(
-            action,
+        return Some(observed(
             class::WORKFLOW_FILE,
             format!(
                 "{action} targets a GitHub Actions workflow file ({shown}) — GitHub Actions \
@@ -182,8 +221,7 @@ configuration requires an explicit user request"
         && !ctx.in_worktree_checkout(judged)
         && !literal_dir_glob_in_worktree_checkout(ctx, judged)
     {
-        Some(judge(
-            action,
+        Some(observed(
             class::PROTECTED_PATH,
             format!(
                 "{action} targets a protected gate/config path ({shown}) — it controls which hooks, \
@@ -350,9 +388,14 @@ symlink loop",
 /// [`launch_agents_new_file_ask`], checked first and NOT escapable through
 /// `confined_root`. That answer is an `Ask`, not a `Deny`.
 pub(super) fn system_path_block(action: &str, target: &str, ctx: &Ctx) -> Option<Decision> {
+    system_path_observed(action, target, ctx).map(|o| o.decide(action))
+}
+
+/// [`system_path_block`] up to the observation (no rule has run).
+pub(super) fn system_path_observed(action: &str, target: &str, ctx: &Ctx) -> Option<Observed> {
     let target = plain(target);
     let target: &str = &target;
-    if let Some(ask) = launch_agents_new_file_ask(action, target) {
+    if let Some(ask) = launch_agents_observed(action, target) {
         return Some(ask);
     }
     // A glob in a DIRECTORY component (`/et?/f`, `/[e]tc/f`) is read against the
@@ -368,8 +411,7 @@ pub(super) fn system_path_block(action: &str, target: &str, ctx: &Ctx) -> Option
                     .iter()
                     .all(|p| ctx.confined_root(action, &[p.as_str()]).is_none())
             {
-                return Some(judge(
-                    action,
+                return Some(observed(
                     class::SYSTEM_GLOB,
                     harm_detail(format!(
                         "'{action} {target}' writes into a system directory - the glob expands to \
@@ -387,8 +429,7 @@ pub(super) fn system_path_block(action: &str, target: &str, ctx: &Ctx) -> Option
     if ctx.confined_root(action, &[target]).is_some() {
         return None;
     }
-    Some(judge(
-        action,
+    Some(observed(
         class::SYSTEM_NEW_FILE,
         harm_detail(format!(
             "'{action} {target}' writes into a system directory - a NEW file there is itself the \
@@ -424,6 +465,11 @@ $PATH), so whether the old bytes were recoverable does not make it safe"
 /// existence cannot be read (`symlink_metadata` fails with anything other
 /// than "not found") is also an Ask (CLAUDE.md §3).
 pub(super) fn launch_agents_new_file_ask(action: &str, target: &str) -> Option<Decision> {
+    launch_agents_observed(action, target).map(|o| o.decide(action))
+}
+
+/// [`launch_agents_new_file_ask`] up to the observation (no rule has run).
+fn launch_agents_observed(action: &str, target: &str) -> Option<Observed> {
     let target = plain(target);
     let target: &str = &target;
     let expanded;
@@ -456,8 +502,7 @@ pub(super) fn launch_agents_new_file_ask(action: &str, target: &str) -> Option<D
             } else {
                 format!("a file whose existence could not be read ({e})")
             };
-            Some(judge(
-                action,
+            Some(observed(
                 class::LAUNCH_AGENTS,
                 format!(
                     "'{action} {target}' creates {why} in a LaunchAgents directory — launchd runs \
@@ -493,7 +538,16 @@ pub(super) fn real_system_path_block(
     target: &str,
     ctx: &Ctx,
 ) -> Result<Option<Decision>, String> {
-    landing_system_block(
+    real_system_path_observed(action, target, ctx).map(|o| o.map(|o| o.decide(action)))
+}
+
+/// [`real_system_path_block`] up to the observation (no rule has run).
+pub(super) fn real_system_path_observed(
+    action: &str,
+    target: &str,
+    ctx: &Ctx,
+) -> Result<Option<Observed>, String> {
+    landing_system_observed(
         action,
         physical_landing(target, ctx.raw_base.as_deref()),
         ctx,
@@ -508,6 +562,14 @@ fn landing_system_block(
     landing: Option<Determination<String>>,
     ctx: &Ctx,
 ) -> Result<Option<Decision>, String> {
+    landing_system_observed(action, landing, ctx).map(|o| o.map(|o| o.decide(action)))
+}
+
+fn landing_system_observed(
+    action: &str,
+    landing: Option<Determination<String>>,
+    ctx: &Ctx,
+) -> Result<Option<Observed>, String> {
     match landing {
         None => Ok(None),
         Some(Determination::Known(real)) => {
@@ -521,7 +583,7 @@ fn landing_system_block(
                 Some(rest) => format!("/{rest}"),
                 None => real,
             };
-            Ok(system_path_block(action, &rooted, ctx))
+            Ok(system_path_observed(action, &rooted, ctx))
         }
         Some(Determination::Undetermined(u)) => Err(u.to_string()),
     }

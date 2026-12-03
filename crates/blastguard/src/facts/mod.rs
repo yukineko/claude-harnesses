@@ -23,6 +23,7 @@ pub mod kill;
 pub mod privilege;
 pub mod protected;
 pub mod readonly;
+pub mod redirect;
 pub mod relink;
 pub mod rm;
 pub mod scratch_place;

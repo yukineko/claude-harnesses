@@ -174,9 +174,7 @@ impl DataView {
         match verdict {
             Decision::Allow if self.unsure => match whole() {
                 Decision::Allow => Decision::Allow,
-                _ => Decision::ask(
-                    "a here-document body is written to a file that an undetermined word of another command may name — blastguard cannot tell whether that command uses it",
-                ),
+                _ => super::redirect_call::heredoc_undetermined(),
             },
             v => v,
         }

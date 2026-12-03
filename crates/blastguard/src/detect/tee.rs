@@ -225,16 +225,6 @@ fn tee_facts(rest: &[&str], ctx: &Ctx<'_>) -> TeeFacts {
     }
 }
 
-/// The Ask for a truncating `what` (`tee`, `>`) whose target `word` is a
-/// glob [`GlobPlacement::Unresolved`].
-pub(super) fn unplaceable_glob_ask(what: &str, word: &str) -> Decision {
-    Decision::ask(format!(
-        "{what} target `{word}` is a glob the shell expands to the files it matches, and \
-blastguard cannot place it (only a final-component glob under a literal directory is placed, \
-by that directory), so it cannot tell which files {what} would truncate and refuses to guess"
-    ))
-}
-
 /// `rest` without the redirections the legacy tokens still carry
 /// (`tee F > /dev/null`: `>` and `/dev/null`): a bare operator
 /// ([`is_bare_redirect_op`]) and the token after it, and every other token
@@ -402,23 +392,6 @@ fn legacy_cwd(ctx: &Ctx<'_>) -> Value {
         || Value::Undetermined("no session cwd".into()),
         |b| Value::Literal(b.to_string()),
     )
-}
-
-/// The Ask for an append onto command-running configuration (`what`: the
-/// spelling, `tee -a` or `>>`).
-pub(super) fn command_running_config_append_ask(what: &str, target: &str) -> Decision {
-    command_running_config_write_ask(what, "appends to", target)
-}
-
-/// [`command_running_config_append_ask`] for any write (`verb`: `appends to`,
-/// `overwrites`).
-pub(super) fn command_running_config_write_ask(what: &str, verb: &str, target: &str) -> Decision {
-    Decision::ask(format!(
-        "{what} {verb} {target}, which names command-running configuration (a hook wiring \
-file, a plugin hook, a gate script) or cannot be placed and so may name it — one written line \
-adds a hook entry or a gate command, so blastguard cannot tell from the tool call whether this \
-strengthens or disarms it, and refuses to guess (user ruling 2026-11-20)"
-    ))
 }
 
 fn shown(v: &Value) -> String {

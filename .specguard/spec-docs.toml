@@ -1390,3 +1390,13 @@ reason = "section 'stdin 経由で interpreter に program を流す形は Deny�
 path = "crates/blastguard/src/detect/payload/stdin_program_texts.rs"
 doc = "docs/specs/blastguard.md"
 reason = "section 'stdin / process substitution の program 読み' and 'stdin 経由で interpreter に program を流す形は Deny（ユーザー裁定 2026-12-02）': collects the literal program text a stdin feeder puts on the command line (echo / printf / quoted heredoc) so literal feeders keep body judgement."
+
+[[spec]]
+path = "crates/blastguard/src/facts/redirect.rs"
+doc = "docs/specs/blastguard-declarative-rules.md"
+reason = "section '4. ルールスキーマ(b)' subsection 'facts 語彙' (redirect.op / redirect.classes) and section '10. facts lib の境界(h)': redirect write-target fact vocabulary feeding rules/redirect.toml (mig-c8-redirect); it holds no verdict."
+
+[[spec]]
+path = "crates/blastguard/src/detect/redirect_call.rs"
+doc = "docs/specs/blastguard-declarative-rules.md"
+reason = "section '4. ルールスキーマ(b)' subsection 'facts 語彙' (redirect.classes) and section '10. facts lib の境界(h)': the call site handing the redirect write-target observations of detect.rs and heredoc_data.rs to rules/redirect.toml (mig-c8-redirect); it holds no verdict."

@@ -15,7 +15,7 @@
 | 区分 | 数 |
 |---|---|
 | 移行済み family | 23 |
-| 未移行の候補 family | 5（C4, C7〜C9, C12） |
+| 未移行の候補 family | 4（C4, C7, C9, C12。C8 は 2026-12-04 に移行済み） |
 | 移行済み family 内の残り（中継型・直書き） | 1 群（R1。R2 は 2026-12-04 に 0） |
 | 未分類 | 5 箇所（U、未計測） |
 | **合計（family 単位）** | **28 + 残り 2 群 + 未分類** |
@@ -30,7 +30,7 @@ Kill, Readonly, Gh, Tee, Rm, Git, FindXargs, Fileops, Relink, ScriptFile, Execut
 |---|---|---|---|---|---|
 | C4 | PipelineOverlay | 最終判定への後付け（payload 不可読 Ask、内部エラー Deny、subagent/flow の Ask→Deny、2 度目の同一要求、ask-rules、承認記憶） | `main.rs:358,505,526,698,808,838,1082,1160`、`learned.rs:80` | 両方（変換） | 10 |
 | C7 | Interpreter | python/perl/node 等のコード解析、osascript | `detect/interpreter.rs`（19）、`interpreter/python_semantics.rs`（9）、`python_file.rs`（6）、`shell_calls.rs`（6）ほか | 両方（system harm 7） | 54 |
-| C8 | Redirect | `>` / `>>` / heredoc の書き込み先（着地判定の一部は Relink 済み） | `detect.rs:960,1045,1083,1154,1165`、`redirect.rs:260`、`tee.rs:231,416`、`heredoc_data.rs:177` | 両方 | 約 10 |
+| C8 | Redirect | `>` / `>>` / heredoc の書き込み先（着地判定の一部は Relink 済み） | 移行済み 2026-12-04（c3de47195）: `rules/redirect.toml`（11 ルール、deny 2 / ask 9）が判定し、`src/facts/redirect.rs` が facts（`redirect.op`、`redirect.classes`、`{redirect.detail}`）、呼び出し側は `detect/redirect_call.rs`。RED は `tests/redirect_rules_migrated_red_20261204.rs`。残すコード: `ast::redirect_glob_deny_target`（C9 の deny-target 表）と relink の recoverability probe | 両方 | 0 |
 | C9 | AstTableJudge | AST 表による判定（Table B / B.5 / S5、deny-target 表、cargo floor） | `detect/ast/mod.rs:258-312`、`ast/b5.rs:283`、`ast/s5.rs:153`、`ast/judge/deny_targets.rs:638,692,694`、`ast/cargo_floor.rs:292` | 両方 | 12 ＋ ヘルパ呼び出し 28 |
 | C12 | AnalysisLimit | 解析不能・予算超過の Ask（予算尽きの Deny `budget.rs:238` を含む。C11 から移した: visit カウンタを feed する API が要るため） | `detect.rs:638,1296,1695,1733,1868,1874`、`command_at.rs:125,134`、`readings.rs`（8）、`budget.rs`（5）、`cwd.rs:378,392` ほか | Ask（`budget.rs:238` は Deny） | 約 28 |
 

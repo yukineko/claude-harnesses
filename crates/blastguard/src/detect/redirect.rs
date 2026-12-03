@@ -6,7 +6,6 @@ use super::{
     CwdState,
 };
 use crate::exclude;
-use crate::model::Decision;
 use crate::scope::Placement;
 use harness_core::verdict::Determination;
 
@@ -252,16 +251,6 @@ pub(super) fn temp_disposable_redirect_target(target: &str, ctx: &Ctx<'_>) -> bo
         && !exclude::is_protected_path(&real)
         && ctx.scope.no_git_entry_up_to(&real, &root)
         && ctx.scope.is_single_link_regular_file(&real)
-}
-
-/// The Ask for a relative redirect target [`place_redirect_target`] could not
-/// place. `op` is the operator as typed (`>` or `>>`).
-pub(super) fn unplaceable_redirect_ask(op: &str, target: &str) -> Decision {
-    Decision::ask(format!(
-        "'{op} {target}' is a RELATIVE redirect after an earlier cd/pushd/popd whose target \
-directory blastguard could not statically resolve — it cannot tell whether this lands in a \
-system directory or on a protected gate/config path, and refuses to guess"
-    ))
 }
 
 pub(super) fn redirect_target_is_safe(target: &str, ctx: &Ctx<'_>) -> bool {

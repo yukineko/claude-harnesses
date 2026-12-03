@@ -70,6 +70,8 @@ type Found = Option<String>;
 enum Kind {
     /// One file is written (`--output=F`, `bundle create F`, `config --file F`).
     File,
+    /// A file named on a `git checkout|restore` line (absolute path).
+    Named,
     /// A directory is populated or created (`format-patch -o D`, `worktree
     /// add D`, `--prefix=D/`, `init D`, `clone S D`).
     Dir,
@@ -507,6 +509,7 @@ fn explicit_file_operands(
     if sub != "checkout" && sub != "restore" {
         return None;
     }
+    let has_dd = args.iter().any(|a| *a == "--");
     let (before, paths): (&[&str], &[&str]) = match args.iter().position(|a| *a == "--") {
         Some(i) => (&args[..i], &args[i + 1..]),
         None => (&[], args),
@@ -529,11 +532,31 @@ fn explicit_file_operands(
             return None;
         }
         // A stat failure is undeterminable: keep the whole-tree judgment.
-        match std::fs::symlink_metadata(cwd.join(&p)) {
+        let abs = cwd.join(&p);
+        match std::fs::symlink_metadata(&abs) {
             Ok(m) if m.is_file() => {}
             _ => return None,
         }
-        out.push(p);
+        // Without `--` an operand that is also a ref makes git switch branch
+        // (or take it as the tree-ish): only exit 1 of `rev-parse --verify
+        // --quiet` ("not a ref") lets the operand be narrowed to a file; a
+        // ref, any other exit, or a spawn failure keeps the whole-tree verdict.
+        if !has_dd {
+            let spec = format!("{p}^{{commit}}");
+            let mut cmd = std::process::Command::new("git");
+            cmd.arg("-C")
+                .arg(cwd)
+                .args(["rev-parse", "--verify", "--quiet"])
+                .arg(&spec);
+            match harness_core::boundary::run_with_timeout(
+                &mut cmd,
+                std::time::Duration::from_millis(1500),
+            ) {
+                Determination::Known(o) if o.code() == 1 => {}
+                _ => return None,
+            }
+        }
+        out.push(abs.to_string_lossy().into_owned());
     }
     Some(out)
 }
@@ -611,7 +634,7 @@ fn git_write_targets(
                     out.push(Target::exact(
                         &format!("git {sub} (named file)"),
                         Some(f),
-                        Kind::File,
+                        Kind::Named,
                     ));
                 }
             }
@@ -1294,6 +1317,25 @@ in could not be placed ({why}) — blastguard refuses to guess where it is writt
         };
         let protected = match kind {
             Kind::File => protected_path_block(wctx, &action, &path),
+            // A named file `git checkout|restore` overwrites: judged exactly as
+            // an ordinary write to it — the protected-path rules AND the Q3/Q4
+            // deny-target table, on the spelled and on the symlink-resolved path.
+            Kind::Named => protected_path_block(wctx, &action, &path)
+                .or_else(|| {
+                    let d = super::super::ast::overwrite_path_deny_target(&path, wctx.scope);
+                    (!matches!(d, Decision::Allow)).then_some(d)
+                })
+                .or_else(|| match std::fs::canonicalize(&path) {
+                    Ok(real) => {
+                        let real = real.to_string_lossy().into_owned();
+                        let d = super::super::ast::overwrite_path_deny_target(&real, wctx.scope);
+                        (!matches!(d, Decision::Allow)).then_some(d)
+                    }
+                    Err(e) => Some(Decision::ask(format!(
+                        "{action} names `{path}`, whose real path cannot be resolved ({e}) — \
+blastguard refuses to guess where git writes"
+                    ))),
+                }),
             Kind::Dir => dir_block(wctx, &action, &path, mode == Mode::Exact),
             // A work tree that a work-tree-writing verb fills: also an ASK when
             // it is a directory ABOVE ~/.claude (the verb can rewrite

@@ -192,7 +192,6 @@ fn hook_does_not_deny_plain_command() {
 }
 
 #[test]
-#[ignore = "RED until mig-c3-var-expansion-ban"]
 fn rule_defined_as_deny_in_rules_toml() {
     let rules = all_rules();
     assert_eq!(
@@ -208,7 +207,6 @@ fn rule_defined_as_deny_in_rules_toml() {
 }
 
 #[test]
-#[ignore = "RED until mig-c3-var-expansion-ban"]
 fn rule_file_and_fixed_vocabulary_exist() {
     let path = crate_path("rules/var_expansion_ban.toml");
     let t = fs::read_to_string(&path)
@@ -227,7 +225,6 @@ fn rule_file_and_fixed_vocabulary_exist() {
 }
 
 #[test]
-#[ignore = "RED until mig-c3-var-expansion-ban"]
 fn family_listed_in_migrated_families() {
     let m = read_src("src/ruleengine/mod.rs");
     let start = m
@@ -246,7 +243,6 @@ fn family_listed_in_migrated_families() {
 /// RED until the migration: the hand-written Decision builder is gone.
 /// (`VAREXP_REASON_PREFIX` is deliberately NOT a needle: the classifier uses it.)
 #[test]
-#[ignore = "RED until mig-c3-var-expansion-ban"]
 fn legacy_varexp_decision_sites_removed() {
     let rid = read_src("src/rule_id.rs");
     for needle in ["pub fn varexp_deny", "Spell every path and value"] {

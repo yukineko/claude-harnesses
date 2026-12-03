@@ -43,6 +43,7 @@ use crate::facts::script_file::ScriptFileFacts;
 use crate::facts::stdin_program::StdinProgramFacts;
 use crate::facts::system_paths::SystemPathsFacts;
 use crate::facts::tee::TeeFacts;
+use crate::facts::var_expansion_ban::VarExpansionBanFacts;
 use crate::model::Decision;
 use harness_core::verdict::Determination;
 use regex::Regex;
@@ -88,6 +89,9 @@ const BUNDLED_EGRESS: &str = include_str!("../../rules/egress.toml");
 
 /// Bundled stdin_program rules (mig-c6-stdin-program). Same contract as above.
 const BUNDLED_STDIN_PROGRAM: &str = include_str!("../../rules/stdin_program.toml");
+
+/// Bundled var_expansion_ban rules (mig-c3-var-expansion-ban). Same contract as above.
+const BUNDLED_VAR_EXPANSION_BAN: &str = include_str!("../../rules/var_expansion_ban.toml");
 /// 同梱の git_env_range ルール (git-env-range-migrate)。同上。
 const BUNDLED_GIT_ENV_RANGE: &str = include_str!("../../rules/git_env_range.toml");
 /// 同梱の system_harm_mark ルール (mig-c11-system-harm-mark)。同上。
@@ -168,6 +172,10 @@ pub enum Family {
     /// (`RuleSet::evaluate_stdin_program`): a program that arrives on stdin, from an upstream
     /// stage, a here-string / here-document / fd, or as `xargs` input items (catalog C6).
     StdinProgram,
+    /// `rules/var_expansion_ban.toml`. Evaluates `facts::var_expansion_ban`
+    /// (`RuleSet::evaluate_var_expansion_ban`): a Bash command that
+    /// `harness_core::shellexp::scan_command` found `Forbidden` (catalog C3).
+    VarExpansionBan,
     /// `rules/git_env_range.toml`。`facts::git_env_range` の facts を評価する
     /// (`RuleSet::evaluate_git_env_range`)。git の環境変数 / git config による範囲拒否。
     GitEnvRange,
@@ -205,6 +213,7 @@ pub const MIGRATED_FAMILIES: &[Family] = &[
     Family::DestructiveDevice,
     Family::Egress,
     Family::StdinProgram,
+    Family::VarExpansionBan,
     Family::GitEnvRange,
     Family::SystemHarmMark,
 ];
@@ -323,6 +332,7 @@ enum Field {
     DvClasses,
     EgClasses,
     SiClasses,
+    VxClasses,
     GerClasses,
     HmSystemTarget,
 }
@@ -380,6 +390,7 @@ enum View<'a> {
     Device(&'a DeviceFacts),
     Egress(&'a EgressFacts),
     StdinProgram(&'a StdinProgramFacts),
+    VarExpansionBan(&'a VarExpansionBanFacts),
     GitEnvRange(&'a GitEnvRangeFacts),
     Harm(&'a HarmFacts),
     Git(&'a GitFacts),
@@ -407,6 +418,7 @@ impl View<'_> {
             View::Device(_) => "device",
             View::Egress(_) => "egress",
             View::StdinProgram(_) => "stdin_program",
+            View::VarExpansionBan(_) => "var_expansion_ban",
             View::GitEnvRange(_) => "git_env_range",
             View::Harm(_) => "harm",
             View::Git(_) => "git",
@@ -463,6 +475,9 @@ impl View<'_> {
             }
             (View::Device(d), Field::DvClasses) => d.classes.iter().map(String::as_str).collect(),
             (View::Egress(e), Field::EgClasses) => e.classes.iter().map(String::as_str).collect(),
+            (View::VarExpansionBan(v), Field::VxClasses) => {
+                v.classes.iter().map(String::as_str).collect()
+            }
             (View::StdinProgram(p), Field::SiClasses) => {
                 p.classes.iter().map(String::as_str).collect()
             }
@@ -581,6 +596,9 @@ impl View<'_> {
                 out
             }
             View::StdinProgram(p) => expand_stdin_program(reason, p),
+            // var_expansion_ban: `{varexp.detail}` is scan_command's reason, inserted
+            // verbatim (one pass: text it carries is not re-expanded).
+            View::VarExpansionBan(v) => reason.replace("{varexp.detail}", &v.detail),
             // git_env_range: `{git_env_range.detail}` は事実抽出側が組んだ理由文 (名前・値・
             // パス、または probe の理由文) をそのまま差し込む。
             View::GitEnvRange(g) => reason.replace("{git_env_range.detail}", &g.detail),
@@ -701,6 +719,7 @@ fn parse_field(family: Family, name: &str) -> Option<Field> {
         (Family::DestructiveDevice, "device.classes") => Some(Field::DvClasses),
         (Family::Egress, "egress.classes") => Some(Field::EgClasses),
         (Family::StdinProgram, "stdin.classes") => Some(Field::SiClasses),
+        (Family::VarExpansionBan, "varexp.classes") => Some(Field::VxClasses),
         (Family::GitEnvRange, "git_env_range.classes") => Some(Field::GerClasses),
         (Family::SystemHarmMark, "harm.system_target") => Some(Field::HmSystemTarget),
         (Family::Readonly, "readonly.read_only") => Some(Field::RoReadOnly),
@@ -834,6 +853,7 @@ fn parse_cond(family: Family, key: &str, v: &toml::Value) -> Result<Cond, String
             | Field::DvClasses
             | Field::EgClasses
             | Field::SiClasses
+            | Field::VxClasses
             | Field::GerClasses
             | Field::FxFeedClasses => Ok(Cond::EqList(field, str_list(v).ok_or_else(bad)?)),
             _ => Ok(Cond::EqStr(field, v.as_str().ok_or_else(bad)?.to_string())),
@@ -1055,6 +1075,7 @@ impl RuleSet {
                 RuleSet::from_toml(Family::DestructiveDevice, BUNDLED_DESTRUCTIVE_DEVICE),
                 RuleSet::from_toml(Family::Egress, BUNDLED_EGRESS),
                 RuleSet::from_toml(Family::StdinProgram, BUNDLED_STDIN_PROGRAM),
+                RuleSet::from_toml(Family::VarExpansionBan, BUNDLED_VAR_EXPANSION_BAN),
                 RuleSet::from_toml(Family::GitEnvRange, BUNDLED_GIT_ENV_RANGE),
                 RuleSet::from_toml(Family::SystemHarmMark, BUNDLED_SYSTEM_HARM_MARK),
             ])
@@ -1432,6 +1453,30 @@ impl RuleSet {
             &Determination::known(Some(facts.clone())),
             View::StdinProgram,
             "a stdin-program check matched no declarative rule; blastguard refuses to guess",
+        )
+        .unwrap_or((Outcome::NotCovered, None))
+    }
+
+    /// Evaluate the facts of one variable-expansion decision point. Evaluation order
+    /// and fail-closed behaviour are those of [`RuleSet::evaluate_egress`]; no matching
+    /// rule is `NotCovered`.
+    pub fn evaluate_var_expansion_ban(
+        &self,
+        facts: &VarExpansionBanFacts,
+    ) -> (Outcome, Option<String>) {
+        if let Some(why) = &self.load_error {
+            return (
+                Outcome::Covered(Decision::Deny(format!(
+                    "blastguard rules failed to load (all denied): {why}"
+                ))),
+                None,
+            );
+        }
+        self.eval_family(
+            Family::VarExpansionBan,
+            &Determination::known(Some(facts.clone())),
+            View::VarExpansionBan,
+            "a variable-expansion check matched no declarative rule; blastguard refuses to guess",
         )
         .unwrap_or((Outcome::NotCovered, None))
     }

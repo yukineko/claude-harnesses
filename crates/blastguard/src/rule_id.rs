@@ -30,20 +30,12 @@ pub const INTERNAL_ERROR_REASON: &str =
 allowing it unanalysed. Re-run with a simpler command, or report this.";
 
 /// Prefix of the reason for a Bash command refused by the variable-expansion
-/// ban ([`harness_core::shellexp`], user ruling 2026-12-01). Emitted by
-/// [`varexp_deny`]; classified as `variable-expansion`.
+/// ban ([`harness_core::shellexp`], user ruling 2026-12-01). The reason itself is
+/// `rules/var_expansion_ban.toml` (`varexp-forbidden`, emitted through
+/// [`crate::var_expansion_ban_call::forbidden`]); it must keep starting with this
+/// prefix, which is classified as `variable-expansion`.
 pub const VAREXP_REASON_PREFIX: &str =
     "blastguard (shellexp): variable expansion / substitution is banned in Bash commands";
-
-/// The `Deny` for a command [`harness_core::shellexp::scan_command`] found
-/// `Forbidden`; `detail` is its reason.
-pub fn varexp_deny(detail: &str) -> crate::model::Decision {
-    crate::model::Decision::deny(format!(
-        "{VAREXP_REASON_PREFIX} (user ruling 2026-12-01): {detail}. Spell every path and value \
-literally; the only expansions allowed are $HOME, $PWD, $CLAUDE_CODE_SESSION_ID, $? and \
-${{PIPESTATUS[i]}} (never rebound in the same command)."
-    ))
-}
 
 /// Classify a deny `reason` string into a stable rule id.
 pub fn rule_id(reason: &str) -> &'static str {

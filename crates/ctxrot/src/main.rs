@@ -6,11 +6,10 @@
 //! Failure is NOT uniformly "exit 0 and stay silent" (it used to be, and that
 //! docstring outlived the code). The subcommands split in two:
 //!
-//!   * **verdict-bearing** — `preguard` / `toolguard` / `stop` / `statusline`,
+//!   * **verdict-bearing** — `preguard` / `toolguard` / `statusline`,
 //!     plus the CLI commands whose empty output would read as real data. Here a
 //!     cannot-determine is resolved to the restrictive side of the relevant
-//!     protocol: `stop` runs under `gate::run::run_guarded` (a panic becomes
-//!     `{"decision":"block"}`), `preguard` runs under
+//!     protocol: `preguard` runs under
 //!     `hook::run_pretooluse_guarded` (a panic anywhere on its path exits 2 =
 //!     block), `preguard`/`toolguard` wrap their detectors in `analyse` (a
 //!     panic becomes a deny / a fail-closed placeholder),
@@ -73,14 +72,6 @@ enum Command {
     /// PreToolUse hook: splice cached `Read` content into a `Task` prompt when it
     /// mentions a path this session already read (see `hooks::handoffguard`).
     Handoff,
-    /// Stop hook: block the turn (ask Claude to run /compact) when budget-meter
-    /// usage exceeds `auto_compact_at_percentage` AND the measured true model
-    /// window does not veto it (`model_window_continue_below_percentage`; the
-    /// veto needs a positive `context_window.used_percentage` reading, so a
-    /// missing measurement still blocks). Exits 0 immediately when
-    /// `stop_hook_active` is true (re-entry guard) or `auto_compact_enabled`
-    /// is false (opt-in). Requires `auto_compact_enabled = true` in config.
-    Stop,
     /// Merge ctxrot hooks into ~/.claude/settings.json.
     Install {
         #[arg(long)]
@@ -127,9 +118,9 @@ enum Command {
         #[command(subcommand)]
         action: CtxAction,
     },
-    /// Report the shared autonomy switch and the two ctxrot bools it defaults.
+    /// Report the shared autonomy switch and the ctxrot bool it defaults.
     /// Prints `{"autonomous":<bool>,"auto_distill_on_band":<bool>,
-    /// "auto_compact_enabled":<bool>,"source":"<layer>"}` and exits 0 — a report,
+    /// "source":"<layer>"}` and exits 0 — a report,
     /// not a gate. `source` names the deciding layer (`env`, `switch-file`,
     /// `config`, `default`, `undetermined-switch-file`); an unreadable switch
     /// file reports `autonomous:false` with `undetermined-switch-file`.
@@ -555,7 +546,6 @@ fn main() {
         }),
 
         // ----- user-invoked (normal error reporting) -----
-        Command::Stop => stop_command(),
         Command::Install { dry_run } => {
             if let Err(e) = install::install(dry_run) {
                 eprintln!("install failed: {e}");
@@ -872,7 +862,6 @@ fn main() {
                 serde_json::json!({
                     "autonomous": autonomy.autonomous,
                     "auto_distill_on_band": cfg.auto_distill_on_band,
-                    "auto_compact_enabled": cfg.auto_compact_enabled,
                     "source": autonomy.source.as_str(),
                 })
             );
@@ -1045,32 +1034,6 @@ fn main() {
     }
 }
 
-/// The Stop hook entry point. Reads stdin once and determines the panic-guard
-/// mode flags up front, then runs the actual logic under
-/// `harness_core::gate::run::run_guarded`: a panic in `stop_run` (a crash
-/// before any decision was emitted) now fails CLOSED (`decision:block`)
-/// instead of the old behavior of silently exiting 0 with no decision
-/// (indistinguishable from a clean stop).
-///
-/// A stdin READ ERROR is "cannot determine", never an empty payload (backlog
-/// 8004d80f): `read_stop_payload_guarded` blocks (hook mode) and exits. The
-/// payload is unknown on Err, so hook-vs-manual mode comes from whether stdin
-/// is a terminal (a hook's stdin is a pipe).
-fn stop_command() -> ! {
-    let raw = harness_core::gate::run::read_stop_payload_guarded(
-        "ctxrot",
-        std::io::IsTerminal::is_terminal(&std::io::stdin()),
-        try_read_stdin(),
-    );
-    let hook = HookInput::parse(&raw);
-    let interactive = hook.is_none();
-    let stop_hook_active = hook.as_ref().is_some_and(|h| h.stop_hook_active);
-    harness_core::gate::run::run_guarded("ctxrot", interactive, stop_hook_active, move || {
-        stop_run(hook)
-    });
-    std::process::exit(0);
-}
-
 /// Read a non-verdict hook's stdin. A READ ERROR is reported on stderr (with
 /// what was therefore not done) and yields `None`; it is never an empty
 /// payload (backlog 8004d80f).
@@ -1093,42 +1056,6 @@ fn print_context_line(event: &str, context: &str) {
         }
     });
     println!("{out}");
-}
-
-fn stop_run(hook: Option<HookInput>) {
-    let Some(input) = hook else {
-        return;
-    };
-    let cfg = Config::load();
-    if let Some((out, check_kind)) = hooks::stop::run(&input, &cfg) {
-        println!("{out}");
-        emit_violation(&input.cwd_or_current(), &input.session_id, check_kind);
-    }
-}
-
-/// Record a fleet-level violation for a blocking Stop-hook nudge, for
-/// cross-gate correlated-error detection (`overwatch::violation`). Fail-soft:
-/// never changes the hook's exit code/stdout, never panics if the overwatch
-/// store is unwritable (mirrors donegate's `emit_violations`,
-/// crates/donegate/src/main.rs). `task_key` is set to the session id (see
-/// that function's doc comment for why: a Stop-hook gate has no separate
-/// "task" concept below the session/turn it fires in).
-fn emit_violation(root: &std::path::Path, session: &str, check_kind: &str) {
-    let raw = overwatch::violation::RawViolation {
-        check_kind: Some(check_kind),
-        ..Default::default()
-    };
-    let event = overwatch::violation::build_event(
-        overwatch::violation::ViolationSource::Ctxrot,
-        &raw,
-        session.to_string(),
-        session.to_string(),
-        overwatch::store::now(),
-        None,
-    );
-    if let Some(event) = event {
-        let _ = overwatch::store::append_violation(root, &event);
-    }
 }
 
 /// Load the project loadset, apply `f`, persist, and report. `f` returns whether
@@ -1311,44 +1238,15 @@ distill_cmd = "claude -p"
 # env: CTXROT_DISTILL_TIMEOUT_SECS
 distill_timeout_secs = 180
 # Proactively run the same background distill when usage first crosses into the
-# top (danger) band — the ≈200k line — WITHOUT waiting for a /compact. Hooks
-# can't trigger compaction, so this is how "auto-distill at 200k" works: heavy
-# history is externalized to a distill-* note now and the next guard re-injects
-# the summary (main trends toward 要約＋リンク). Real token release still needs
-# /compact. Fires at most once per upward crossing. Spends one model call per
+# top (danger) band — 90% of context_window (360k at the 400k default) — WITHOUT
+# waiting for compaction. Heavy history is externalized to a distill-* note now
+# and the next guard re-injects the summary (main trends toward 要約＋リンク).
+# Real token release is Claude Code's own auto-compact. Fires at most once per upward crossing. Spends one model call per
 # crossing. Set false (or CTXROT_AUTO_DISTILL_ON_BAND=0) to disable.
 auto_distill_on_band = true
 
-# --- Stop-hook auto-compact nudge (feature ⑤) ---------------------------------
-# When auto_compact_enabled = true, the `ctxrot stop` handler checks context
-# usage on each Stop event. If usage exceeds auto_compact_at_percentage AND the
-# stop is not itself a re-entry (stop_hook_active=false), it returns
-# {"decision":"block", "reason":"..."} asking Claude to run /compact.
-# The stop_hook_active guard prevents infinite loops: on the next Stop (after
-# Claude responds) the hook sees stop_hook_active=true and exits 0 (allow).
-#
-# IMPORTANT: hooks cannot shell-out to /compact directly. This nudge causes
-# Claude Code to continue the session so Claude itself can run /compact.
-# Requires the `Stop` hook to be wired (ctxrot install, or manually in hooks.json).
-#
-# Default false (opt-in, so existing users are not surprised).
-# env: CTXROT_AUTO_COMPACT=1
-auto_compact_enabled = false
-# Fraction of the context window (0.0–1.0) that triggers the nudge.
-# Default 0.90 (90 %). env: CTXROT_AUTO_COMPACT_AT_PERCENTAGE
-auto_compact_at_percentage = 0.90
-# Veto on that nudge, read from Claude Code's OWN context_window.used_percentage
-# (raw 0–100 scale). auto_compact_at_percentage is measured against ctxrot's
-# small configured budget, which can read past 100 % while the real ~1M model
-# window is nearly empty — so a budget crossing alone is not window pressure.
-# When the measured true window is BELOW this value, the Stop hook carries on
-# instead of interrupting the run with a /compact demand.
-# Restrictive by construction: the veto needs the measurement to arrive. If
-# used_percentage is missing (older Claude Code, or the field simply absent) the
-# nudge still fires — "could not measure" is not "plenty of room".
-# 0.0 disables the veto entirely; an unparseable value resolves to 0.0.
-# Default 50.0. env: CTXROT_MODEL_WINDOW_CONTINUE_BELOW
-model_window_continue_below_percentage = 50.0
+# Auto-compact itself is NOT ctxrot's: it is Claude Code's own setting
+# (settings.json `autoCompactEnabled` / `autoCompactWindow`).
 "#;
 
 fn init() -> anyhow::Result<()> {
@@ -1485,74 +1383,6 @@ mod statusline_tests {
             !line.contains("unknown"),
             "a readable transcript is an estimate, not fully unknown: {line}"
         );
-    }
-}
-
-#[cfg(test)]
-mod violation_emission_tests {
-    use super::emit_violation;
-    use crate::config::HOME_ENV_LOCK;
-
-    // Shares `config::HOME_ENV_LOCK` with `main.rs` (not a locally scoped
-    // lock) — see that static's doc comment for why a per-module lock is not
-    // enough to prevent cross-module races on this same env var.
-    #[test]
-    fn emit_violation_records_a_ctxrot_event() {
-        let _guard = HOME_ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
-        let prev_home = std::env::var_os("HOME");
-        let temp_home =
-            std::env::temp_dir().join(format!("ctxrot-emit-violation-test-{}", std::process::id()));
-        std::fs::create_dir_all(&temp_home).expect("create temp HOME");
-        std::env::set_var("HOME", &temp_home);
-
-        let root = temp_home.join("project");
-        std::fs::create_dir_all(&root).expect("create project root");
-        emit_violation(&root, "session-x", "budget-threshold-crossed");
-
-        let events = overwatch::store::scan_violations(&root)
-            .events_or_empty()
-            .expect("read_violations");
-
-        match prev_home {
-            Some(v) => std::env::set_var("HOME", v),
-            None => std::env::remove_var("HOME"),
-        }
-        let _ = std::fs::remove_dir_all(&temp_home);
-
-        assert_eq!(events.len(), 1);
-        assert_eq!(
-            events[0].source,
-            overwatch::violation::ViolationSource::Ctxrot
-        );
-        assert_eq!(events[0].signature, "ctxrot:budget-threshold-crossed");
-    }
-
-    #[test]
-    fn emit_violation_with_empty_check_kind_records_nothing() {
-        let _guard = HOME_ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
-        let prev_home = std::env::var_os("HOME");
-        let temp_home = std::env::temp_dir().join(format!(
-            "ctxrot-emit-violation-empty-test-{}",
-            std::process::id()
-        ));
-        std::fs::create_dir_all(&temp_home).expect("create temp HOME");
-        std::env::set_var("HOME", &temp_home);
-
-        let root = temp_home.join("project");
-        std::fs::create_dir_all(&root).expect("create project root");
-        emit_violation(&root, "session-x", "");
-
-        let events = overwatch::store::scan_violations(&root)
-            .events_or_empty()
-            .expect("read_violations");
-
-        match prev_home {
-            Some(v) => std::env::set_var("HOME", v),
-            None => std::env::remove_var("HOME"),
-        }
-        let _ = std::fs::remove_dir_all(&temp_home);
-
-        assert!(events.is_empty());
     }
 }
 

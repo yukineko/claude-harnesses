@@ -39,9 +39,9 @@
 | 機能 | 説明 |
 |---|---|
 | `re-anchor` | ウィンドウ末尾付近で既知の決定事項を再注入（lost-in-the-middle 対策）。`reanchor_min_band=2` かつ 8 プロンプトに1回だけ発火。recall eval で効果測定可能。 |
-| auto-distill (danger band) | 200k 危険帯到達時に自動で `/distill` 相当を発火し退避を促す。nudge だけでなく実行も。 |
-| auto-compact (Stop hook) | `Stop` フック経由で、セッション終了時に高使用率なら `/compact` を促すナッジを送る。 |
-| `/distill` skill | オンデマンドの LLM 品質蒸留。使用率を読んで低ければスキップ、高ければ distill + `/compact` 必須化。 |
+| auto-distill (danger band) | 危険帯（`context_window` の 90%、既定 400k なら 360k）到達時に自動で `/distill` 相当を発火し退避を促す。nudge だけでなく実行も。 |
+| auto-compact | ctxrot 自前の Stop hook は撤去。auto-compact は Claude Code 本体の `autoCompactEnabled` / `autoCompactWindow`（settings.json）に委ねる。 |
+| `/distill` skill | オンデマンドの LLM 品質蒸留。使用率を読んで低ければスキップ、高ければ distill（実際の解放は Claude Code の auto-compact）。 |
 | `/ctx` skill | load / pin / unload / list — コンテキストに何を入れるかの明示的制御。状態は `ctxrot ctx` ストアに保持。 |
 
 ---
@@ -117,7 +117,6 @@ context-governor rollup   # ledger 集計: total_saved_tokens, per-action breakd
 
 セッション終了
   checkpointer (Stop)          完了作業をバッキングストアへ外部化
-  stop hook    (Stop)          高使用率なら次セッション開始前に /compact 促進
 ```
 
 ---

@@ -103,7 +103,6 @@ LLM は「解釈・実装・判断」だけを担う。スケジューリング�
 | `restore` | SessionStart | 前セッションのノートから決定事項・残課題を抽出して注入 |
 | `preguard` | PreToolUse | 1MB 超の Read を禁止（sub-agent 経由を促す） |
 | `toolguard` | PostToolUse | 巨大なツール出力を検知して警告 |
-| `stop` | Stop | ctxrot 自前の budget メーターを基準に、閾値超過時に auto-compact を促すナッジを注入 |
 
 - **スキル**: `/distill`（能動蒸留）、`/ctx`（load/pin/unload/use-note/list）
 - ノートは `~/.ctxrot/store/` に Obsidian 互換 markdown として保存。`store_dir` を vault に向ければそのまま閲覧できる
@@ -266,7 +265,7 @@ HOTL 手動点検ダッシュボード。budgetguard の支出台帳 + gauge の
 | PreToolUse | ツール実行前 | blastguard, ctxrot(preguard) |
 | PostToolUse | ツール実行後 | context-governor, ctxrot(toolguard), session-insights, stuckguard |
 | PreCompact | /compact 直前 | autoflow, context-governor, ctxrot(rescue) |
-| Stop | ターン終了前 | autoflow, budgetguard, condukt, context-governor, ctxrot(stop), donegate, precommit-audit, propguard, reviewgate, tdd |
+| Stop | ターン終了前 | autoflow, budgetguard, condukt, context-governor, donegate, precommit-audit, propguard, reviewgate, tdd |
 | SubagentStop | サブエージェント終了時 | context-governor |
 | SessionEnd | セッション終了時 | beacon, compass, difflog, gauge, session-insights |
 | Notification | 外部通知時 | beacon |

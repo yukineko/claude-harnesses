@@ -28,7 +28,7 @@
 
 - `condukt state autonomy-check` は従来どおり `{"autonomous":<bool>}` だけを出力し（autonomous なら exit 0、そうでなければ 1）、`/condukt` はその exit code で分岐して Phase 3 の人間合意などのゲートを縮退する。どの層が決めたかは `--explain` を付けたときだけ `"source"` （`env` / `switch-file` / `config` / `default` / `undetermined-switch-file`）として出る。
 - `condukt state autonomy-path` は `{"path":...,"source":...}` を出力する。
-- `ctxrot autonomy` は `{"autonomous":...,"auto_distill_on_band":...,"auto_compact_enabled":...,"source":...}` を出力する。スイッチが on のときこの 2 つは**既定として** true になるが、config.toml / `CTXROT_AUTO_COMPACT` / `CTXROT_AUTO_DISTILL_ON_BAND` での**明示的な指定は常にスイッチより優先する**。
+- `ctxrot autonomy` は `{"autonomous":...,"auto_distill_on_band":...,"source":...}` を出力する。スイッチが on のとき `auto_distill_on_band` は**既定として** true になるが、config.toml / `CTXROT_AUTO_DISTILL_ON_BAND` での**明示的な指定は常にスイッチより優先する**。
 
 既定は無効（HOTL 維持）。有効化前に `donegate` / `reviewgate` / `propguard` などの検証ゲートを整えておくこと。
 

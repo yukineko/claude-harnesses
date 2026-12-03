@@ -6,8 +6,9 @@
 //! each crate owned its own and none of them consulted the others:
 //!
 //!   - condukt: `~/.condukt/config.toml` `autonomous` + `CONDUKT_AUTONOMOUS`;
-//!   - ctxrot: `auto_distill_on_band` / `auto_compact_enabled`, two independent
-//!     bools that never asked condukt anything;
+//!   - ctxrot: `auto_distill_on_band`, an independent bool that never asked
+//!     condukt anything (its former `auto_compact_enabled` sibling is gone:
+//!     auto-compact is Claude Code's own `autoCompactWindow`);
 //!   - autoflow: shelled out to `condukt state autonomy-check`, so a `condukt`
 //!     missing from `PATH` was indistinguishable from "not autonomous".
 //!

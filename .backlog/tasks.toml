@@ -462,3 +462,61 @@ exit 101: : FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 5 filtered out; f
     Finished `test` profile [unoptimized + debuginfo] target(s) in 0.10s
      Running tests/quoted_glob_arg_not_redirect_fp_20261120.rs (target/debug/deps/quoted_glob_arg_not_redirect_fp_20261120-e496cee47af9de0b)
 error: test failed, to rerun pass `-p blastguard --test quoted_glob_arg_not_redirect_fp_20261120`"""
+
+[[task]]
+id = "04c3b2fb"
+title = "check-test-weakening: stricter macro_rules! re-anchor shapes are Undetermined (not ackable)"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "false-positive",
+    "p1",
+]
+touched_files = []
+status = "pending"
+notes = ""
+created_at = 1796318340
+updated_at = 1796318340
+weight = 0.0
+rev = 0
+
+[task.repro]
+outcome = "reproduced"
+cmd = "python3 -m pytest scripts/test_check_test_weakening_macro_stricter_reanchor_20261204.py -q -k red_1"
+rev = "f89abad75d8abc8a85d00f47149b85922779df28"
+observed_at = 1796318340
+detail = """
+exit 1: -- the change is not one of the proven-safe shapes (invocation counting included), so removed generated tests cannot be ruled out
+=========================== short test summary info ============================
+FAILED scripts/test_check_test_weakening_macro_stricter_reanchor_20261204.py::RedCases::test_red_1_invocation_row_to_same_name_explicit_test_not_undetermined
+1 failed, 4 deselected in 0.42s"""
+
+[[task]]
+id = "672c330b"
+title = "check-test-weakening: command-array entries dropped from a surviving #[test] are reported clean"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "fail-open",
+    "p1",
+]
+touched_files = []
+status = "pending"
+notes = ""
+created_at = 1796318341
+updated_at = 1796318341
+weight = 0.0
+rev = 0
+
+[task.repro]
+outcome = "reproduced"
+cmd = "python3 -m pytest scripts/test_check_test_weakening_macro_stricter_reanchor_20261204.py -q -k failopen_array"
+rev = "f89abad75d8abc8a85d00f47149b85922779df28"
+observed_at = 1796318341
+detail = """
+exit 1: ng: no unacknowledged test weakening.
+
+scripts/test_check_test_weakening_macro_stricter_reanchor_20261204.py:227: AssertionError
+=========================== short test summary info ============================
+FAILED scripts/test_check_test_weakening_macro_stricter_reanchor_20261204.py::SeparateFailOpen::test_failopen_array_entries_dropped_without_reassertion_blocks
+1 failed, 4 deselected in 0.41s"""

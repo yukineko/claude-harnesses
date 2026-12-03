@@ -60,6 +60,7 @@ use super::super::protected_call::{
 };
 use super::super::words::normalized_command;
 use super::super::{has_unresolvable_expansion, Ctx, Decision};
+use crate::facts::fileops::class;
 
 /// A write target found in git's arguments: the value as spelled, or `None`
 /// when the option was given without one (cannot be determined).
@@ -1182,20 +1183,19 @@ fn git_write_target_verdict_one(
             if mode != Mode::Exact {
                 continue;
             }
-            return Decision::ask(format!(
-                "{action} has no value, so blastguard cannot tell which path git writes — it \
-refuses to guess"
-            ));
+            return super::decide::decide_git_write(class::GIT_WRITE_NO_VALUE, &action, "", "");
         };
         let path = decoded(&raw);
         if path.is_empty() || has_unresolvable_expansion(&path) {
             if mode != Mode::Exact {
                 continue;
             }
-            return Decision::ask(format!(
-                "{action} names `{raw}`, a path whose value is only known at run time — \
-blastguard cannot tell whether git writes a protected gate/config path, so it refuses to guess"
-            ));
+            return super::decide::decide_git_write(
+                class::GIT_WRITE_RUNTIME_PATH,
+                &action,
+                &raw,
+                "",
+            );
         }
         let moved = if base == Base::WorkTree {
             &wt_placed
@@ -1210,10 +1210,12 @@ blastguard cannot tell whether git writes a protected gate/config path, so it re
                     if mode == Mode::Soft {
                         continue;
                     }
-                    return Decision::ask(format!(
-                        "{action} names the relative path `{path}`, but the directory git runs \
-in could not be placed ({why}) — blastguard refuses to guess where it is written"
-                    ));
+                    return super::decide::decide_git_write(
+                        class::GIT_WRITE_UNPLACED_RELATIVE,
+                        &action,
+                        &path,
+                        why,
+                    );
                 }
                 ctx
             }
@@ -1232,11 +1234,12 @@ in could not be placed ({why}) — blastguard refuses to guess where it is writt
             .or_else(|| system_landing_block(wctx, &action, &path))
         {
             if mode == Mode::Guess {
-                return Decision::ask(format!(
-                    "{action}: blastguard could not read this git command line with certainty, \
-and `{path}` is a protected or system path — it cannot tell whether git writes there, so it \
-refuses to guess"
-                ));
+                return super::decide::decide_git_write(
+                    class::GIT_WRITE_GUESS_PROTECTED,
+                    &action,
+                    &path,
+                    "",
+                );
             }
             return d;
         }

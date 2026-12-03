@@ -55,10 +55,18 @@ pub mod class {
     pub const SHAPE_UNCONFINED: &str = "shape_unconfined";
     /// `dd` が `of=` を持つ (または `of=` になりうる語を持つ)。
     pub const DD_OF_WRITE: &str = "dd_of_write";
+    /// git の書き込み先 (`tool = "git"`): 書き込み先の値そのものが無い。
+    pub const GIT_WRITE_NO_VALUE: &str = "git_write_no_value";
+    /// git の書き込み先: 値が実行時にしか決まらない (展開を含む)。
+    pub const GIT_WRITE_RUNTIME_PATH: &str = "git_write_runtime_path";
+    /// git の書き込み先: 相対パスで、git の動くディレクトリを場所モデルに置けなかった。
+    pub const GIT_WRITE_UNPLACED_RELATIVE: &str = "git_write_unplaced_relative";
+    /// git の書き込み先: コマンド行を確実には読めず (推測の読み)、その先が protected / system。
+    pub const GIT_WRITE_GUESS_PROTECTED: &str = "git_write_guess_protected";
 }
 
 /// 1 つの fileops 呼び出し (1 セグメント / 1 リーディング) の事実。
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct FileopsFacts {
     /// 正規化済みの動詞 (`cp` / `mv` / `chmod` ...)。
     pub tool: String,
@@ -69,4 +77,11 @@ pub struct FileopsFacts {
     /// 判定を決めた分類器の理由文 (対象パス名を含む)。ルールの reason の `{fileops.detail}` に入る。
     /// system harm の語では分類器の理由が `SYSTEM_HARM_MARK` を持つ。
     pub detail: String,
+    /// git の書き込み先の分類語 (`GIT_WRITE_*`) で、書き込み先を名指しする語。ルールの reason の
+    /// `{fileops.action}` (「どの git 動作の対象か」) / `{fileops.path}` (対象パスの綴り) /
+    /// `{fileops.why}` (場所モデルが置けなかった理由の語)。文は持たない — 文は
+    /// `rules/fileops.toml` のルールが持つ。他の分類語では空。
+    pub action: String,
+    pub path: String,
+    pub why: String,
 }

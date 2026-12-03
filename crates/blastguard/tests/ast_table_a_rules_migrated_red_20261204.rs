@@ -482,8 +482,17 @@ const ENGINE_ROWS: &[(&str, V, &str)] = &[
         V::Deny,
         "ast-deny-target",
     ),
+    // Changed from the relative target `src/lib.rs`: this harness
+    // (`compose_detect(.., None)`) has no cwd, so the already-migrated C8
+    // redirect family Denies a relative write target ("relative path and
+    // blastguard does not know which directory it is relative to") and that
+    // Deny outranks the cargo-floor Ask -- a test defect, not an implementation
+    // defect. The absolute target keeps the same form (heredoc write of a Rust
+    // source + `cargo run`) and makes ast-cargo-floor the decisive outcome
+    // here. The relative form is still covered, with a cwd, by HOOK_ROWS
+    // (`hook_verdict_parity_for_ast_table_rows`).
     (
-        "cat > src/lib.rs <<'EOF'\npub fn f() {}\nEOF\ncargo run",
+        "cat > /tmp/zz/src/lib.rs <<'EOF'\npub fn f() {}\nEOF\ncargo run",
         V::Ask,
         "ast-cargo-floor",
     ),

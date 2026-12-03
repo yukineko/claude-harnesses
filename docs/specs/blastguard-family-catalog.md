@@ -43,7 +43,9 @@ Kill, Readonly, Gh, Tee, Rm, Git, FindXargs, Fileops, Relink, ScriptFile, Execut
 
 ## 未分類（U）
 
-`deletion.rs:549,619`（`OperandJudgement::Refused` の SYSTEM_HARM_MARK。engine の facts に入るか未追跡）、`echo_script_file.rs:263`、`find_xargs/parallel.rs:985` の `ask()`（9 箇所）、`heredoc.rs` と `python_file.rs` の分担、`readonly.rs:399` の `unknown_verb_protected_ask`、`detect/payload.rs` の `reanalysis_text`（C6 移行後 `:1598`。unknown-wrapper の tail 再解析、呼び出し元 `detect.rs`）。どれも「無い」ではなく「辿れていない」。
+`deletion.rs:549,619`（`OperandJudgement::Refused` の SYSTEM_HARM_MARK。engine の facts に入るか未追跡）、`heredoc.rs` と `python_file.rs` の分担、`detect/payload.rs` の `reanalysis_text`（C6 移行後 `:1598`。unknown-wrapper の tail 再解析、呼び出し元 `detect.rs`）。どれも「無い」ではなく「辿れていない」。
+
+U1（直書き Ask。移行済み 2026-12-04, blastguard 0.2.1255）: `find_xargs/parallel.rs` の `ask()`（実測 `reduce` 内 17 呼び出し + `--plus` の直接 1 箇所 = 18 理由。旧記載の「9 箇所」とは一致を確認していない）は facts（`parallel.ask` の理由語。`facts::find_xargs::parallel_ask`）だけを作り、`rules/find_xargs.toml` の `parallel-*-ask` 18 ルール（`tool = "parallel"`）が判定と理由文を持つ。`echo_script_file.rs` の `Reader::Shell` 腕の `Decision::ask(format!("{shape}: {r}"))` は facts（`payload_shell_ask` + `{script.shape}`）にし、`rules/script_file.toml` の `script-file-echo-shell-payload-ask` が判定する。`readonly.rs` の `unknown_verb_protected_ask(_after)` は既に移行済み（`gather` + `judge_readonly` のみ。RED 作成者が実測）で、旧記載は stale だった。RED は `tests/u1_direct_ask_rules_migrated_red_20261204.rs`。`parallel-unsplittable-ask` / `parallel-perl-option-value-ask` / `parallel-remove-file-listed-ask` は detect レベルで到達するコマンドを作れておらず、ルールの定義のみ検証（挙動行なし）。
 
 ## 移行手順に含めること
 

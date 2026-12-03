@@ -120,6 +120,153 @@ tool = "parallel"
 "parallel.feed_classes_any" = ["code"]
 "parallel.feed_classes_not" = ["programs"]
 
+# `parallel` の行そのものが読めない (detect/find_xargs/parallel.rs が理由の語を
+# `parallel.ask` に載せる)。理由文はこのファイルが持つ (プレースホルダ無し)。
+# 内側のコマンドの判定結果 (xargs-payload-*) とは別経路で、payload が clear のときだけ立つ。
+[[rule]]
+id       = "parallel-unsplittable-ask"
+decision = "ask"
+reason   = "blastguard cannot split the `parallel` command line into words, so it cannot read what it runs"
+[rule.match]
+tool = "parallel"
+"parallel.ask" = "unsplittable"
+
+[[rule]]
+id       = "parallel-unmodelled-option-ask"
+decision = "ask"
+reason   = "`parallel` has an option blastguard does not model (or one it cannot read), so it cannot tell which command lines the items are substituted into"
+[rule.match]
+tool = "parallel"
+"parallel.ask" = "unmodelled_option"
+
+[[rule]]
+id       = "parallel-perl-replacement-ask"
+decision = "ask"
+reason   = "`parallel` has a perl replacement expression `{= … =}`, which blastguard cannot read"
+[rule.match]
+tool = "parallel"
+"parallel.ask" = "perl_replacement"
+
+[[rule]]
+id       = "parallel-retry-failed-ask"
+decision = "ask"
+reason   = "`parallel --retry-failed` runs the command lines read back from its `--joblog` file, which blastguard cannot read"
+[rule.match]
+tool = "parallel"
+"parallel.ask" = "retry_failed"
+
+[[rule]]
+id       = "parallel-header-unreadable-ask"
+decision = "ask"
+reason   = "`parallel --header` names the columns from data blastguard cannot read, so it cannot tell which command lines the items are substituted into"
+[rule.match]
+tool = "parallel"
+"parallel.ask" = "header_unreadable"
+
+[[rule]]
+id       = "parallel-csv-quoted-ask"
+decision = "ask"
+reason   = "`parallel --csv` reads quoted CSV records, which blastguard cannot split the way parallel does"
+[rule.match]
+tool = "parallel"
+"parallel.ask" = "csv_quoted"
+
+[[rule]]
+id       = "parallel-uncombinable-sources-ask"
+decision = "ask"
+reason   = "`parallel` has input sources or grouping blastguard cannot combine into command lines (files mixed with items, too many tuples, grouping over several sources or columns)"
+[rule.match]
+tool = "parallel"
+"parallel.ask" = "uncombinable_sources"
+
+[[rule]]
+id       = "parallel-colsep-regex-ask"
+decision = "ask"
+reason   = "`parallel --colsep` is a regular expression blastguard cannot evaluate the way parallel does, so it cannot tell which columns the items split into"
+[rule.match]
+tool = "parallel"
+"parallel.ask" = "colsep_regex"
+
+[[rule]]
+id       = "parallel-perl-option-value-ask"
+decision = "ask"
+reason   = "a `parallel` option value is a perl expression parallel evaluates, which blastguard cannot read"
+[rule.match]
+tool = "parallel"
+"parallel.ask" = "perl_option_value"
+
+[[rule]]
+id       = "parallel-limit-shell-ask"
+decision = "ask"
+reason   = "`parallel --limit` runs a shell command before each job, which blastguard does not treat as harmless"
+[rule.match]
+tool = "parallel"
+"parallel.ask" = "limit_shell"
+
+[[rule]]
+id       = "parallel-compress-program-ask"
+decision = "ask"
+reason   = "`parallel` runs the program of `--compress-program` / `--decompress-program` on every job's output, and it is not a known compressor"
+[rule.match]
+tool = "parallel"
+"parallel.ask" = "compress_program"
+
+[[rule]]
+id       = "parallel-home-output-ask"
+decision = "ask"
+reason   = "`parallel` writes a job log, results or returned file into the home directory outside the working tree, so blastguard cannot treat it as harmless"
+[rule.match]
+tool = "parallel"
+"parallel.ask" = "home_output"
+
+[[rule]]
+id       = "parallel-wd-system-dir-ask"
+decision = "ask"
+reason   = "`parallel --wd` runs every job inside a system directory, so blastguard cannot treat what it runs there as harmless"
+[rule.match]
+tool = "parallel"
+"parallel.ask" = "wd_system_dir"
+
+[[rule]]
+id       = "parallel-no-command-unknown-input-ask"
+decision = "ask"
+reason   = "`parallel` without a command runs its input items as commands, and those come from a file, a redirect or an expansion, so blastguard cannot read them"
+[rule.match]
+tool = "parallel"
+"parallel.ask" = "no_command_unknown_input"
+
+[[rule]]
+id       = "parallel-program-from-input-ask"
+decision = "ask"
+reason   = "`parallel` takes the program to run from its input items, so blastguard cannot treat the command lines it built as the whole story"
+[rule.match]
+tool = "parallel"
+"parallel.ask" = "program_from_input"
+
+[[rule]]
+id       = "parallel-input-as-code-ask"
+decision = "ask"
+reason   = "`parallel` hands input items from a file, a redirect, an expansion or `--pipe` to a shell, an interpreter or the command position, so they are executed as code blastguard cannot read"
+[rule.match]
+tool = "parallel"
+"parallel.ask" = "input_as_code"
+
+[[rule]]
+id       = "parallel-remove-file-listed-ask"
+decision = "ask"
+reason   = "`parallel` removes the paths listed in a file that is not on the command line, so blastguard cannot read what it deletes"
+[rule.match]
+tool = "parallel"
+"parallel.ask" = "remove_file_listed"
+
+[[rule]]
+id       = "parallel-plus-cut-ask"
+decision = "ask"
+reason   = "`parallel --plus` replacement string is cut by a shell separator, so what it substitutes and runs cannot be read"
+[rule.match]
+tool = "parallel"
+"parallel.ask" = "plus_cut"
+
 [[rule]]
 id       = "find-delete-confined"
 decision = "ask"

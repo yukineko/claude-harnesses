@@ -354,6 +354,7 @@ enum Field {
     FxSeparatorsLost,
     FxSite,
     FxPayload,
+    FxParallelAsk,
     FxFeedClasses,
     FileopsRecursive,
     FileopsClasses,
@@ -510,6 +511,7 @@ impl View<'_> {
             }
             (View::FindXargs(x), Field::FxSite) => vec![x.site],
             (View::FindXargs(x), Field::FxPayload) => vec![x.payload],
+            (View::FindXargs(x), Field::FxParallelAsk) => vec![x.parallel_ask],
             (View::FindXargs(x), Field::FxFeedClasses) => {
                 x.feed_classes.iter().map(String::as_str).collect()
             }
@@ -802,10 +804,10 @@ impl View<'_> {
                 .replace("{parallel.detail}", &x.detail)
                 .replace("{find.confined_root}", &x.confined_root)
                 .replace("{find.roots}", &x.roots),
-            // fileops: `{fileops.detail}` = the deciding path classifier's own reason text.
             View::Fileops(f) => reason.replace("{fileops.detail}", &f.detail),
-            // script_file: `{script.detail}` = the re-analysis / reader reason text, verbatim.
-            View::ScriptFile(s) => reason.replace("{script.detail}", &s.detail),
+            View::ScriptFile(s) => reason
+                .replace("{script.shape}", &s.shape)
+                .replace("{script.detail}", &s.detail),
             View::Readonly(r) => reason
                 .replace("{cmd}", &r.cmd)
                 .replace("{operand}", r.protected_operand.as_deref().unwrap_or("")),
@@ -877,6 +879,7 @@ fn parse_field(family: Family, name: &str) -> Option<Field> {
         (Family::FindXargs, "exec.separators_lost") => Some(Field::FxSeparatorsLost),
         (Family::FindXargs, "exec.site") => Some(Field::FxSite),
         (Family::FindXargs, "exec.payload") => Some(Field::FxPayload),
+        (Family::FindXargs, "parallel.ask") => Some(Field::FxParallelAsk),
         (Family::FindXargs, "xargs.feed_classes") => Some(Field::FxFeedClasses),
         (Family::FindXargs, "parallel.feed_classes") => Some(Field::FxFeedClasses),
         (Family::Fileops, "fileops.recursive") => Some(Field::FileopsRecursive),

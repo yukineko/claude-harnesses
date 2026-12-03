@@ -45,6 +45,7 @@ use super::super::{
     normalized_command, Ctx, Decision, VerdictAcc, MAX_SHELL_DEPTH,
 };
 use super::{judge, set_payload_from, FindXargsFacts};
+use crate::facts::find_xargs::parallel_ask;
 use crate::facts::git_stage::{shell_argv, ArgvWord};
 
 /// Input-source markers: everything from the first one on is DATA for the
@@ -1014,12 +1015,16 @@ fn columns(item: &ArgvWord, sep: &regex::Regex) -> Vec<ArgvWord> {
         .collect()
 }
 
-/// Record an Ask and finish: the strictest of it and what was seen so far.
-fn ask(mut acc: VerdictAcc, why: &str) -> Decision {
-    match acc.record(Decision::ask(why.to_string())) {
-        Some(d) => d,
-        None => acc.finish(),
+/// The line cannot be read for reason `kind` (a `parallel_ask::*` word) and
+/// the scan stops. What was seen so far outranks it (the first undetermined
+/// verdict wins); when nothing was seen, the reason is carried as a fact and
+/// the rules decide (`parallel-*-ask`). Holds no verdict of its own.
+fn cannot_read(acc: VerdictAcc, kind: &'static str, facts: &mut FindXargsFacts) -> Decision {
+    let seen = acc.finish();
+    if matches!(seen, Decision::Allow) {
+        facts.set_parallel_ask(kind);
     }
+    seen
 }
 
 /// The values `raw` takes over `tuples` when it holds a replacement string,
@@ -1034,14 +1039,10 @@ fn per_tuple(raw: &str, tuples: &[Vec<ArgvWord>], rpl: Rpl<'_>) -> Vec<String> {
 
 /// The strictest verdict over the command lines `parallel` runs for `text`
 /// (the words after `parallel`, as written).
-fn reduce(text: &str, depth: usize, ctx: &Ctx<'_>) -> Decision {
+fn reduce(text: &str, depth: usize, ctx: &Ctx<'_>, facts: &mut FindXargsFacts) -> Decision {
     let mut acc = VerdictAcc::default();
     let Ok(argv) = shell_argv(text) else {
-        return ask(
-            acc,
-            "blastguard cannot split the `parallel` command line into words, so it cannot read \
-what it runs",
-        );
+        return cannot_read(acc, parallel_ask::UNSPLITTABLE, facts);
     };
     let words = &argv.words;
     let texts: Vec<&str> = words.iter().map(|w| w.text.as_str()).collect();
@@ -1056,11 +1057,7 @@ what it runs",
         || head.group_bad
         || words[..options_end].iter().any(|w| !w.determined)
     {
-        return ask(
-            acc,
-            "`parallel` has an option blastguard does not model (or one it cannot read), so it \
-cannot tell which command lines the items are substituted into",
-        );
+        return cannot_read(acc, parallel_ask::UNMODELLED_OPTION, facts);
     }
     let end = head.items_start.unwrap_or(words.len());
     if texts[..end].iter().any(|t| t.contains("{=")) {
@@ -1072,10 +1069,7 @@ cannot tell which command lines the items are substituted into",
                 }
             }
         }
-        return ask(
-            acc,
-            "`parallel` has a perl replacement expression `{= … =}`, which blastguard cannot read",
-        );
+        return cannot_read(acc, parallel_ask::PERL_REPLACEMENT, facts);
     }
 
     if head.no_exec {
@@ -1084,11 +1078,7 @@ cannot tell which command lines the items are substituted into",
         return acc.finish();
     }
     if head.retry_failed {
-        return ask(
-            acc,
-            "`parallel --retry-failed` runs the command lines read back from its `--joblog` file, \
-which blastguard cannot read",
-        );
+        return cannot_read(acc, parallel_ask::RETRY_FAILED, facts);
     }
 
     // Input sources: one tuple per combination.
@@ -1123,11 +1113,7 @@ which blastguard cannot read",
                 .as_deref()
                 .is_none_or(|c| colsep_regex(c).is_some());
         if !named_ok {
-            return ask(
-                acc,
-                "`parallel --header` names the columns from data blastguard cannot read, so it \
-cannot tell which command lines the items are substituted into",
-            );
+            return cannot_read(acc, parallel_ask::HEADER_UNREADABLE, facts);
         }
         let sep = head.colsep.as_deref().and_then(colsep_regex);
         for s in &mut sources {
@@ -1148,11 +1134,7 @@ cannot tell which command lines the items are substituted into",
                 .any(|w| w.text.contains('"') || !w.determined)
         });
         if quoted || head.header.is_some() {
-            return ask(
-                acc,
-                "`parallel --csv` reads quoted CSV records, which blastguard cannot split the way \
-parallel does",
-            );
+            return cannot_read(acc, parallel_ask::CSV_QUOTED, facts);
         }
         head.colsep.clone().or_else(|| Some(",".to_string()))
     } else {
@@ -1173,11 +1155,7 @@ parallel does",
         || size.is_none_or(|n| n > MAX_TUPLES)
         || (head.group.is_some() && (literal.len() > 1 || colsep.is_some()))
     {
-        return ask(
-            acc,
-            "`parallel` has input sources or grouping blastguard cannot combine into command \
-lines (files mixed with items, too many tuples, grouping over several sources or columns)",
-        );
+        return cannot_read(acc, parallel_ask::UNCOMBINABLE_SOURCES, facts);
     }
     let mut tuples: Vec<Vec<ArgvWord>> =
         if any_file || literal.is_empty() || literal.iter().any(|s| s.items.is_empty()) {
@@ -1190,11 +1168,7 @@ lines (files mixed with items, too many tuples, grouping over several sources or
         // same way is split: it must compile, have no capture groups (Perl
         // keeps them as columns) and never match the empty string.
         let Some(sep) = colsep_regex(sep) else {
-            return ask(
-                acc,
-                "`parallel --colsep` is a regular expression blastguard cannot evaluate the \
-way parallel does, so it cannot tell which columns the items split into",
-            );
+            return cannot_read(acc, parallel_ask::COLSEP_REGEX, facts);
         };
         let sep = &sep;
         tuples = tuples
@@ -1252,22 +1226,14 @@ way parallel does, so it cannot tell which columns the items split into",
                             return d;
                         }
                     }
-                    return ask(
-                        acc,
-                        "a `parallel` option value is a perl expression parallel evaluates, which \
-blastguard cannot read",
-                    );
+                    return cannot_read(acc, parallel_ask::PERL_OPTION_VALUE, facts);
                 }
             }
             Exec::Shell => {
                 if let Some(d) = acc.record(detect_bash(&value, depth + 1, ctx)) {
                     return d;
                 }
-                return ask(
-                    acc,
-                    "`parallel --limit` runs a shell command before each job, which blastguard \
-does not treat as harmless",
-                );
+                return cannot_read(acc, parallel_ask::LIMIT_SHELL, facts);
             }
             Exec::Program => {
                 let mut words = value.split_whitespace();
@@ -1279,11 +1245,7 @@ does not treat as harmless",
                     if let Some(d) = acc.record(detect_bash(&value, depth + 1, ctx)) {
                         return d;
                     }
-                    return ask(
-                        acc,
-                        "`parallel` runs the program of `--compress-program` / \
-`--decompress-program` on every job's output, and it is not a known compressor",
-                    );
+                    return cannot_read(acc, parallel_ask::COMPRESS_PROGRAM, facts);
                 }
             }
         }
@@ -1312,11 +1274,7 @@ does not treat as harmless",
                 .session_cwd()
                 .is_some_and(|c| bare.starts_with(&format!("{}/", c.trim_end_matches('/'))));
             if in_home && !in_cwd {
-                return ask(
-                    acc,
-                    "`parallel` writes a job log, results or returned file into the home \
-directory outside the working tree, so blastguard cannot treat it as harmless",
-                );
+                return cannot_read(acc, parallel_ask::HOME_OUTPUT, facts);
             }
         }
     }
@@ -1332,11 +1290,7 @@ directory outside the working tree, so blastguard cannot treat it as harmless",
     // observable here, so a system directory is not a place to run in.
     for dir in &workdirs {
         if crate::scope::is_inside_system_dir(dir.trim_matches(['\'', '"'])) {
-            return ask(
-                acc,
-                "`parallel --wd` runs every job inside a system directory, so blastguard cannot \
-treat what it runs there as harmless",
-            );
+            return cannot_read(acc, parallel_ask::WD_SYSTEM_DIR, facts);
         }
     }
     let in_workdir = |lines: Vec<String>| -> Vec<String> {
@@ -1373,11 +1327,7 @@ treat what it runs there as harmless",
             }
         }
         if unknown_input {
-            return ask(
-                acc,
-                "`parallel` without a command runs its input items as commands, and those come \
-from a file, a redirect or an expansion, so blastguard cannot read them",
-            );
+            return cannot_read(acc, parallel_ask::NO_COMMAND_UNKNOWN_INPUT, facts);
         }
         return acc.finish();
     };
@@ -1469,28 +1419,16 @@ from a file, a redirect or an expansion, so blastguard cannot read them",
                         .is_some_and(|(_, col, form)| replaces(replace, col, form))))
     });
     if program_from_input && !tuples.is_empty() {
-        return ask(
-            acc,
-            "`parallel` takes the program to run from its input items, so blastguard cannot treat \
-the command lines it built as the whole story",
-        );
+        return cannot_read(acc, parallel_ask::PROGRAM_FROM_INPUT, facts);
     }
     // Unknown input (or `--pipe` data) run as code: a replacement string in
     // command position, a shell, an interpreter.
     if (unknown_input || head.pipe) && runs_input_as_code(command_texts, replace) {
-        return ask(
-            acc,
-            "`parallel` hands input items from a file, a redirect, an expansion or `--pipe` to a \
-shell, an interpreter or the command position, so they are executed as code blastguard cannot read",
-        );
+        return cannot_read(acc, parallel_ask::INPUT_AS_CODE, facts);
     }
     // A remover on a file's contents: the removed paths are unknown.
     if file_fed && remover_in(command_texts).is_some() {
-        return ask(
-            acc,
-            "`parallel` removes the paths listed in a file that is not on the command line, so \
-blastguard cannot read what it deletes",
-        );
+        return cannot_read(acc, parallel_ask::REMOVE_FILE_LISTED, facts);
     }
     acc.finish()
 }
@@ -1505,8 +1443,9 @@ fn unclosed_brace(word: &str) -> bool {
 /// are the whitespace tokens after the program, `seg` the segment they were
 /// split from (the words are read off it so quoting survives).
 ///
-/// Holds no judgment of its own beyond the Asks above: the verdict enters the
-/// facts as `exec.payload` (+ reason); the find/xargs rules decide.
+/// Holds no judgment of its own: the verdict enters the facts as
+/// `exec.payload` (+ reason), and a line it cannot read as `parallel.ask` (a
+/// reason word); the find/xargs rules decide both.
 pub(in crate::detect) fn parallel_decision(
     rest: &[&str],
     seg: Option<&str>,
@@ -1525,11 +1464,7 @@ pub(in crate::detect) fn parallel_decision(
     // `}` and the items) is a different command. What this stage would run is
     // then not what the words show: cannot determine, Ask.
     if head_of(rest).plus && rest.last().is_some_and(|w| unclosed_brace(w)) {
-        let d = Decision::ask(
-            "`parallel --plus` replacement string is cut by a shell separator, so what it \
-substitutes and runs cannot be read",
-        );
-        set_payload_from(&mut facts, &d);
+        facts.set_parallel_ask(parallel_ask::PLUS_CUT);
         return judge(&facts);
     }
     // BASELINE: each non-option word before the first marker, as a command line.
@@ -1549,10 +1484,16 @@ substitutes and runs cannot be read",
     }
     // REDUCTION.
     let text = faithful_tail(seg, rest, 0).map_or_else(|| rest.join(" "), str::to_string);
-    let verdict = match acc.record(reduce(&text, depth, ctx)) {
+    let verdict = match acc.record(reduce(&text, depth, ctx, &mut facts)) {
         Some(d) => d,
         None => acc.finish(),
     };
+    // A reason `reduce` carried as a fact stands only when nothing was seen
+    // before it (an earlier undetermined verdict from the baseline wins, as
+    // it did when the reason was recorded into the same accumulator).
+    if !matches!(verdict, Decision::Allow) {
+        facts.clear_parallel_ask();
+    }
     set_payload_from(&mut facts, &verdict);
     judge(&facts)
 }

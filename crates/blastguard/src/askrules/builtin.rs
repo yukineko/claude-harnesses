@@ -164,10 +164,10 @@ fn structure_eligible(facts: &Facts) -> bool {
 
 /// Whether `facts` may match an Allow rule at all, whatever the rules say.
 pub fn allow_eligible(facts: &Facts) -> bool {
-    matches!(
-        facts.class(),
-        TargetClass::None | TargetClass::Worktree | TargetClass::Scratchpad
-    ) && !facts.system_harm()
+    // User ruling 2026-12-04: every class except System may be Allowed
+    // (learned or human rule); system harm and analyser Deny stay guarded.
+    !matches!(facts.class(), TargetClass::System)
+        && !facts.system_harm()
         && !facts.verbs().is_empty()
         && facts.verbs().iter().all(verb_eligible)
         && structure_eligible(facts)

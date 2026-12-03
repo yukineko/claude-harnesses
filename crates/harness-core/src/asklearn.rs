@@ -16,7 +16,8 @@
 //! blastguard only READS it, and only for a call it would otherwise `Ask`
 //! about. This module never decides a verdict: it describes what humans
 //! answered. The hard guards (never override a Deny, never Allow system harm
-//! or a System / ProtectedConfig target) are enforced here ([`learn`],
+//! or a System target; user ruling 2026-12-04: ProtectedConfig, MainTree,
+//! Home and Undetermined ARE learnable now) are enforced here ([`learn`],
 //! [`lookup`]) AND again in blastguard itself, because the table file is
 //! untrusted input to the verdict side.
 
@@ -30,10 +31,11 @@ pub const TABLE_VAR: &str = "BLASTGUARD_LEARNED_TABLE";
 /// The on-disk table version this build reads and writes.
 pub const TABLE_VERSION: u32 = 1;
 
-/// Approvals needed for a learned Allow.
-pub const MIN_APPROVALS: u64 = 3;
-/// Distinct sessions needed for a learned Allow.
-pub const MIN_SESSIONS: u64 = 2;
+/// Approvals needed for a learned Allow (user ruling 2026-12-04: 1 approval,
+/// 0 declines; any decline still yields a Deny).
+pub const MIN_APPROVALS: u64 = 1;
+/// Distinct sessions needed for a learned Allow (user ruling 2026-12-04: 1).
+pub const MIN_SESSIONS: u64 = 1;
 
 /// A sample command is truncated to this many characters in the table.
 pub const SAMPLE_CHARS: usize = 300;
@@ -110,11 +112,10 @@ impl TargetClass {
     }
 
     /// Classes that are never learned as Allow (deny learning still applies).
+    /// Only `System` (user ruling 2026-12-04: protected config, main tree,
+    /// home and undetermined are learnable with 1 approval / 0 declines).
     pub fn never_allowed(&self) -> bool {
-        matches!(
-            self,
-            TargetClass::System | TargetClass::ProtectedConfig | TargetClass::MainTree
-        )
+        matches!(self, TargetClass::System)
     }
 }
 

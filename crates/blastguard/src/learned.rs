@@ -129,13 +129,9 @@ mod tests {
         // would hold even with the class / decline / system-harm guard
         // removed (verifier round 7).
         let cmd = Some("rm build");
-        for class in [
-            TargetClass::System,
-            TargetClass::ProtectedConfig,
-            TargetClass::MainTree,
-            TargetClass::Home,
-            TargetClass::Undetermined,
-        ] {
+        // Re-anchored per user ruling 2026-12-04 (ask-learning threshold 1/0,
+        // protected config included): only System is refused by class now.
+        for class in [TargetClass::System] {
             let s = shape(class, "rm");
             let t = table(&s, LearnedVerdict::Allow, 0);
             assert!(

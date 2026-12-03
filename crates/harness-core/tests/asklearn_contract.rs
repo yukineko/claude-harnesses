@@ -165,18 +165,28 @@ fn class_labels_are_distinct_and_separator_free() {
 
 #[test]
 fn two_approvals_give_no_entry() {
+    // Re-anchored: user ruling 2026-12-04 (ask-learning threshold 1/0,
+    // protected config included): two approvals now give an Allow entry.
     let s = rm_shape();
     let t = learn(&approvals(&s, &[U1, U2]));
-    assert!(entry_for(&t, &s).is_none(), "{}", table_json(&t));
-    assert!(lookup(&t, &s).is_none());
+    assert!(entry_for(&t, &s).is_some(), "{}", table_json(&t));
+    assert!(matches!(
+        lookup(&t, &s),
+        Some(LearnedDecision::Allow { .. })
+    ));
 }
 
 #[test]
 fn three_approvals_one_session_give_no_entry() {
+    // Re-anchored: user ruling 2026-12-04 (ask-learning threshold 1/0,
+    // protected config included): one session is enough.
     let s = rm_shape();
     let t = learn(&approvals(&s, &[U1, U1, U1]));
-    assert!(entry_for(&t, &s).is_none(), "{}", table_json(&t));
-    assert!(lookup(&t, &s).is_none());
+    assert!(entry_for(&t, &s).is_some(), "{}", table_json(&t));
+    assert!(matches!(
+        lookup(&t, &s),
+        Some(LearnedDecision::Allow { .. })
+    ));
 }
 
 #[test]
@@ -219,14 +229,20 @@ fn system_and_protected_config_never_allow_but_deny() {
     for class in [TargetClass::System, TargetClass::ProtectedConfig] {
         let s = shape("some-rule", class, &["tee"]);
         let t = learn(&approvals(&s, &[U1, U2, U3, U1, U2, U3]));
-        assert!(
-            !matches!(lookup(&t, &s), Some(LearnedDecision::Allow { .. })),
-            "class {} must never be learned Allow: {}",
+        // Re-anchored: user ruling 2026-12-04 (ask-learning threshold 1/0,
+        // protected config included): only System is never learned Allow.
+        let allowed = matches!(lookup(&t, &s), Some(LearnedDecision::Allow { .. }));
+        assert_eq!(
+            allowed,
+            class == TargetClass::ProtectedConfig,
+            "class {}: {}",
             s.key(),
             table_json(&t)
         );
-        if let Some(e) = entry_for(&t, &s) {
-            assert_ne!(e["decision"], "allow", "{e}");
+        if class == TargetClass::System {
+            if let Some(e) = entry_for(&t, &s) {
+                assert_ne!(e["decision"], "allow", "{e}");
+            }
         }
         let mut rs = approvals(&s, &[U1, U2, U3]);
         rs.push(rec(&s, U1, Outcome::Declined, 9, "x"));
@@ -274,6 +290,10 @@ fn non_protected_classes_are_allowable() {
         TargetClass::Home,
         TargetClass::Undetermined,
         TargetClass::None,
+        // Added: user ruling 2026-12-04 (ask-learning threshold 1/0,
+        // protected config included).
+        TargetClass::ProtectedConfig,
+        TargetClass::MainTree,
     ] {
         let s = shape("r", class, &["rm"]);
         let t = learn(&approvals(&s, &[U1, U2, U3]));

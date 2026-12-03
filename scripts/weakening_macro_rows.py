@@ -8,6 +8,7 @@ wrappers with the original signatures, so every name stays reachable from it.
 """
 from __future__ import annotations
 
+import difflib
 import os
 import re
 import sys
@@ -293,6 +294,20 @@ def repetition_row_edit_is_safe(gate, before_src: str, after_src: str, rep: str)
         return "".join(out).rstrip()
 
     try:
-        return skeleton(before_src, spans_b) == skeleton(after_src, spans_a)
+        sb, sa = skeleton(before_src, spans_b), skeleton(after_src, spans_a)
     except _Bail:
         return False
+    if sb == sa:
+        return True
+    # The only tolerated residue: ONE contiguous block present only in the
+    # after skeleton, made solely of `//` comment lines and blank lines (the
+    # explanation written next to the re-anchored fn). Any deletion, replace,
+    # code line or second block stays unsafe (fail closed).
+    lb = [x.rstrip() for x in sb.splitlines()]
+    la = [x.rstrip() for x in sa.splitlines()]
+    ops = [o for o in difflib.SequenceMatcher(None, lb, la, autojunk=False)
+           .get_opcodes() if o[0] != "equal"]
+    if len(ops) != 1 or ops[0][0] != "insert":
+        return False
+    return all(not x.strip() or x.lstrip().startswith("//")
+               for x in la[ops[0][3]:ops[0][4]])

@@ -1,9 +1,10 @@
 use super::program_shape::{ProgramFeed, Shape};
 use super::{
     analyze_shell_payload, confined_ask, glob_literal_prefix, has_glob_meta, is_redirect_token,
-    is_short_flag, positional_operands, recommend_against, Ctx, Decision,
+    is_short_flag, positional_operands, Ctx, Decision,
 };
 use crate::exclude;
+use crate::facts::interpreter::{class, InterpreterFacts};
 
 mod code_building;
 mod comments;
@@ -602,21 +603,20 @@ fn protected_operand_ask(head: &str, rest: &[&str], operands_are_files: bool) ->
     for op in positional_operands(rest, &[]) {
         if !has_glob_meta(op) {
             if exclude::touches_protected(op) {
-                return Some(Decision::ask(format!(
-                    "`{head}` has no irreversible operation in it, but `{op}` is a protected \
-gate/config path — changing it changes which hooks and gates run, and blastguard will not do that \
-implicitly"
-                )));
+                let mut facts = InterpreterFacts::new(class::PROTECTED_OPERAND);
+                facts.head = head.to_string();
+                facts.operand = op.to_string();
+                return Some(judge::judge(&facts));
             }
             continue;
         }
         if let Some(prefix) = glob_literal_prefix(op) {
             if exclude::touches_protected(&prefix) {
-                return Some(Decision::ask(format!(
-                    "`{head}` has no irreversible operation in it, but `{op}` expands under \
-`{prefix}`, a protected gate/config path — changing it changes which hooks and gates run, and \
-blastguard will not do that implicitly"
-                )));
+                let mut facts = InterpreterFacts::new(class::PROTECTED_GLOB_PREFIX);
+                facts.head = head.to_string();
+                facts.operand = op.to_string();
+                facts.path = prefix.to_string();
+                return Some(judge::judge(&facts));
             }
             continue;
         }
@@ -655,11 +655,10 @@ blastguard will not do that implicitly"
         // ?githooks/x` reaches Allow unless the program's own string literals
         // name the path, which `interpreter_code_verdict` checks separately.
         if operands_are_files {
-            return Some(Decision::ask(format!(
-                "`{head}` rewrites its file operands in place, and `{op}` is a glob with no \
-literal prefix — blastguard could not test whether it expands onto a protected gate/config path, \
-and an untested answer is not a clean one"
-            )));
+            let mut facts = InterpreterFacts::new(class::PROTECTED_GLOB_OPAQUE);
+            facts.head = head.to_string();
+            facts.operand = op.to_string();
+            return Some(judge::judge(&facts));
         }
     }
     None
@@ -1064,19 +1063,13 @@ fn interpreter_code_verdict_in_budget(
     let verdict = match (mentions.string.get(), verdict) {
         (_, Decision::Deny(reason)) => Decision::Deny(reason),
         (None, v) => v,
-        (Some(call), v) => {
-            let finding = format!(
-                "{shape}, and its program spells `{call}` only inside plain quoted string \
-literals (no interpolation, no dynamic-execution marker seen); blastguard does not parse the \
-program's language, so it cannot show that string is never run as code."
-            );
-            match v {
-                Decision::Ask(reason) => {
-                    recommend_against(Decision::ask(format!("{reason}; {finding}")))
-                }
-                _ => recommend_against(Decision::ask(finding)),
-            }
-        }
+        (Some(call), v) => judge_finding(
+            &v,
+            shape,
+            (class::INERT_LITERAL, class::INERT_LITERAL_MARKED),
+            call,
+            "",
+        ),
     };
     // A destructive spelling seen ONLY inside what reads as a `#` comment
     // (backlog 6798f47d). Not a Deny — the reason would claim a call nobody
@@ -1086,34 +1079,69 @@ program's language, so it cannot show that string is never run as code."
     let verdict = match (mentions.comment.get(), verdict) {
         (_, Decision::Deny(reason)) => Decision::Deny(reason),
         (None, v) => v,
-        (Some(call), v) => {
-            let finding = format!(
-                "{shape}, and its program spells `{call}` only in what reads as a `#` comment; \
-blastguard does not parse the program's language, so it cannot show that `{call}` (which deletes \
-files or directories outright) is not called"
-            );
-            match v {
-                Decision::Ask(reason) => {
-                    recommend_against(Decision::ask(format!("{reason}; {finding}")))
-                }
-                _ => recommend_against(Decision::ask(finding)),
-            }
-        }
+        (Some(call), v) => judge_finding(
+            &v,
+            shape,
+            (class::COMMENT_MENTION, class::COMMENT_MENTION_MARKED),
+            call,
+            "",
+        ),
     };
     let redirects = redirects.rows.into_inner();
     let Some(first) = redirects.first() else {
         return verdict;
     };
-    let finding = format!(
-        "{shape}, and the program text contains a `>` that a shell would read as a redirect \
-whose target cannot be determined ({first}); in program text it may be an operator or part of a \
-string, but blastguard cannot show that it is not a redirect."
-    );
     match verdict {
         Decision::Deny(reason) => Decision::Deny(reason),
-        Decision::Ask(reason) => recommend_against(Decision::ask(format!("{reason}; {finding}"))),
-        Decision::Allow => recommend_against(Decision::ask(finding)),
+        v => judge_finding(
+            &v,
+            shape,
+            (
+                class::REDIRECT_UNDETERMINED,
+                class::REDIRECT_UNDETERMINED_MARKED,
+            ),
+            "",
+            first,
+        ),
     }
+}
+
+/// The stdin-program Deny (user ruling 2026-12-02) for a caller that observed
+/// the feed itself (`ast/b5.rs`): `detail` is its own inner reason, relayed
+/// verbatim in front of the rule's ruling text.
+pub(super) fn judge_stdin_program_denied(detail: String) -> Decision {
+    let mut facts = InterpreterFacts::new(class::STDIN_PROGRAM_DENIED);
+    facts.detail = detail;
+    judge::judge(&facts)
+}
+
+/// Judge one "only seen in a literal / comment / `>` row" finding through the
+/// interpreter rules. `v` is the verdict found so far (never a Deny here): an
+/// Ask is relayed as `{interp.detail}` with its `"; "` separator, an Allow
+/// leaves the detail empty. The rule pair (plain, `-marked`) exists because the
+/// legacy "Recommended: do not run this." suffix was added only when the
+/// combined text did not already carry it.
+fn judge_finding(
+    v: &Decision,
+    shape: &Shape,
+    (plain, marked): (&str, &str),
+    call: &str,
+    redirect: &str,
+) -> Decision {
+    let detail = match v {
+        Decision::Ask(reason) => format!("{reason}; "),
+        _ => String::new(),
+    };
+    let shape = shape.to_string();
+    let already = [&detail, &shape, call, redirect]
+        .iter()
+        .any(|s| s.contains(super::words::RECOMMEND_NO));
+    let mut facts = InterpreterFacts::new(if already { marked } else { plain });
+    facts.detail = detail;
+    facts.shape = shape;
+    facts.call = call.to_string();
+    facts.redirect = redirect.to_string();
+    judge::judge(&facts)
 }
 
 /// APIs (matched case-insensitively as substrings) that hand a STRING to a
@@ -1282,16 +1310,14 @@ fn interpreter_program_verdict(
                     let outside_strings = depth_of_layer == 0
                         && interpreter_destructive_call(&strip_hash_comments(payload, true))
                             .is_some();
-                    if outside_strings {
-                        return Decision::deny(format!(
-                            "{shape}, and it runs `{call}`, which deletes files or directories \
-outright"
-                        ));
-                    }
-                    return Decision::deny(format!(
-                        "{shape}, and a quoted string in its program spells `{call}`, which deletes \
-files or directories outright if that string is run as code; blastguard cannot show it is not"
-                    ));
+                    let mut facts = InterpreterFacts::new(if outside_strings {
+                        class::DESTRUCTIVE_CALL
+                    } else {
+                        class::DESTRUCTIVE_STRING_CALL
+                    });
+                    facts.shape = shape.to_string();
+                    facts.call = call.to_string();
+                    return judge::judge(&facts);
                 }
             } else if mentions.comment.get().is_none() {
                 if let Some(call) = interpreter_destructive_call(payload) {
@@ -1457,10 +1483,10 @@ files or directories outright if that string is run as code; blastguard cannot s
                     continue;
                 }
                 if exclude::touches_protected(candidate) && pending_ask.is_none() {
-                    pending_ask = Some(Decision::ask(format!(
-                        "{shape}, and that program names `{candidate}`, a protected gate/config \
-path — changing it changes which hooks and gates run, and blastguard will not do that implicitly"
-                    )));
+                    let mut facts = InterpreterFacts::new(class::NAMES_PROTECTED_PATH);
+                    facts.shape = shape.to_string();
+                    facts.operand = candidate.to_string();
+                    pending_ask = Some(judge::judge(&facts));
                 }
                 // RECOVERABILITY of what the program OVERWRITES.
                 //
@@ -1519,9 +1545,12 @@ path — changing it changes which hooks and gates run, and blastguard will not 
                             }
                             continue;
                         }
-                        return Decision::deny(format!(
-                            "{shape}, and it writes `{candidate}` (`{call}`) — {why}"
-                        ));
+                        let mut facts = InterpreterFacts::new(class::WRITE_UNRECOVERABLE);
+                        facts.shape = shape.to_string();
+                        facts.operand = candidate.to_string();
+                        facts.call = call.to_string();
+                        facts.why = why.to_string();
+                        return judge::judge(&facts);
                     }
                     // An unanswered probe is not "recoverable" (CLAUDE.md §3):
                     // it is a pending Ask, outranked by any Deny the rest of
@@ -1529,9 +1558,12 @@ path — changing it changes which hooks and gates run, and blastguard will not 
                     if let crate::reversible::Recovery::Undetermined(why) = &recovery {
                         if pending_ask.is_none() {
                             let call = write_call.unwrap_or("a write");
-                            pending_ask = Some(Decision::ask(format!(
-                                "{shape}, and it writes `{candidate}` (`{call}`) — {why}"
-                            )));
+                            let mut facts = InterpreterFacts::new(class::WRITE_PROBE_UNDETERMINED);
+                            facts.shape = shape.to_string();
+                            facts.operand = candidate.to_string();
+                            facts.call = call.to_string();
+                            facts.why = why.to_string();
+                            pending_ask = Some(judge::judge(&facts));
                         }
                     }
                 }
@@ -1556,11 +1588,14 @@ path — changing it changes which hooks and gates run, and blastguard will not 
                             match super::real_system_path_block("interpreter write", candidate, ctx)
                             {
                                 Ok(d) => d,
-                                Err(why) => Some(Decision::ask(format!(
-                                "{shape}, and it writes `{candidate}`, which could not be resolved \
-through its symlinks ({why}) — blastguard cannot tell whether it lands in a system directory, so \
-it refuses to guess"
-                            ))),
+                                Err(why) => {
+                                    let mut facts =
+                                        InterpreterFacts::new(class::WRITE_UNRESOLVED_SYMLINK);
+                                    facts.shape = shape.to_string();
+                                    facts.operand = candidate.to_string();
+                                    facts.why = why.to_string();
+                                    Some(judge::judge(&facts))
+                                }
                             }
                         }
                     };
@@ -1632,22 +1667,24 @@ it refuses to guess"
     // measured friction is entirely the first shape (51 here-documents across
     // 25 transcripts), so withholding the second costs nothing real.
     if payloads.iter().all(|p| p.trim().is_empty()) {
-        let reason = format!(
-            "{shape}, and that program is not on the command line — blastguard has no text to \
-read, so it cannot tell whether anything here is irreversible"
-        );
+        let mut inner_facts = InterpreterFacts::new(class::PROGRAM_NOT_ON_COMMAND_LINE);
+        inner_facts.shape = shape.to_string();
+        let inner = judge::judge(&inner_facts);
         // User ruling 2026-12-02 (backlog aa561e6d): a program fed to an
         // interpreter on STDIN (`cat x.sh | sh`, `sh < x.sh`) is a Deny, not an
         // Ask — it is never learnable into an Allow (ask-learning only upgrades
         // an Ask). Only the stdin shapes: a script NAMED as an argument stays
         // an Ask (that is `ProgramSource::File`, not this site).
         if shape.feed() == ProgramFeed::Stdin {
-            return Decision::deny(format!(
-                "{reason}; a program fed to an interpreter on stdin is denied, not asked \
-(user ruling 2026-12-02)"
-            ));
+            // The inner reason is relayed verbatim into the stdin Deny.
+            let mut facts = InterpreterFacts::new(class::STDIN_PROGRAM_DENIED);
+            facts.detail = match &inner {
+                Decision::Ask(r) | Decision::Deny(r) => r.clone(),
+                Decision::Allow => String::new(),
+            };
+            return judge::judge(&facts);
         }
-        return Decision::ask(reason);
+        return inner;
     }
 
     // TEXT THAT WILL BE SUBSTITUTED IS NOT THE PROGRAM EITHER. A payload
@@ -1665,11 +1702,10 @@ read, so it cannot tell whether anything here is irreversible"
     // NOR IS TEXT THAT BUILDS ITS OWN CODE: see [`code_building::CODE_BUILDING`].
     for payload in payloads {
         if let Some(marker) = code_building_marker(payload) {
-            return Decision::ask(format!(
-                "{shape}, and that program builds or decodes the code it runs (`{marker}`) — the \
-text on the command line is not the program that will execute, so blastguard cannot tell whether \
-anything here is irreversible"
-            ));
+            let mut facts = InterpreterFacts::new(class::CODE_BUILDING_MARKER);
+            facts.shape = shape.to_string();
+            facts.what = marker.to_string();
+            return judge::judge(&facts);
         }
     }
 
@@ -1685,10 +1721,10 @@ anything here is irreversible"
             while let Some(at) = lowered[from..].find(marker) {
                 let after = lowered[from + at + marker.len()..].trim_start();
                 if !after.starts_with(['"', '\'', '`']) {
-                    return Decision::ask(format!(
-                        "{shape}, and that program runs a shell command it computes \
-(`{marker}` with a non-literal argument) — blastguard cannot see what would actually execute"
-                    ));
+                    let mut facts = InterpreterFacts::new(class::COMPUTED_SHELL_SCRIPT);
+                    facts.shape = shape.to_string();
+                    facts.what = marker.to_string();
+                    return judge::judge(&facts);
                 }
                 from += at + marker.len();
             }
@@ -1701,11 +1737,10 @@ anything here is irreversible"
         .find(|p| p.contains('$') || p.contains('`'))
     {
         let sample: String = expanded.trim().chars().take(60).collect();
-        return Decision::ask(format!(
-            "{shape}, and that program contains a shell expansion (`{sample}`) — the text on the \
-command line is a template, not the program that will run, so blastguard cannot tell whether \
-anything here is irreversible"
-        ));
+        let mut facts = InterpreterFacts::new(class::EXPANSION_TEMPLATE);
+        facts.shape = shape.to_string();
+        facts.what = sample;
+        return judge::judge(&facts);
     }
 
     // No irreversible operation was found in the program text that WAS read.

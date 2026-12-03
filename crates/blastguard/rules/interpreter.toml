@@ -234,3 +234,180 @@ reason   = "the program imports `{interp.what}`, which is not a standard-library
 [rule.match]
 tool = "interpreter"
 "interp.classes" = ["python-import-foreign"]
+
+# --- part B: the core decision sites of detect/interpreter.rs ---
+# Reasons are byte-identical to the legacy builders. None of these denies is a
+# system-harm one (the legacy sites used plain Decision::deny), so no mark.
+# `{interp.detail}` in the three "-mentioned / redirect" asks is either empty or
+# "<inner reason>; " (the separator belongs to the fact, so the no-inner case has none).
+# The `-marked` twins exist because the legacy suffix was appended only when the
+# combined text did not already carry it: when the inner reason is already
+# marked, the marker is not repeated.
+
+[[rule]]
+id       = "interpreter-destructive-call"
+decision = "deny"
+reason   = "{interp.shape}, and it runs `{interp.call}`, which deletes files or directories outright"
+[rule.match]
+tool = "interpreter"
+"interp.classes" = ["destructive-call"]
+
+[[rule]]
+id       = "interpreter-destructive-string-call"
+decision = "deny"
+reason   = "{interp.shape}, and a quoted string in its program spells `{interp.call}`, which deletes files or directories outright if that string is run as code; blastguard cannot show it is not"
+[rule.match]
+tool = "interpreter"
+"interp.classes" = ["destructive-string-call"]
+
+[[rule]]
+id       = "interpreter-stdin-program-denied"
+decision = "deny"
+reason   = "{interp.detail}; a program fed to an interpreter on stdin is denied, not asked (user ruling 2026-12-02)"
+[rule.match]
+tool = "interpreter"
+"interp.classes" = ["stdin-program-denied"]
+
+[[rule]]
+id       = "interpreter-protected-operand"
+decision = "ask"
+reason   = "`{interp.head}` has no irreversible operation in it, but `{interp.operand}` is a protected gate/config path — changing it changes which hooks and gates run, and blastguard will not do that implicitly"
+[rule.match]
+tool = "interpreter"
+"interp.classes" = ["protected-operand"]
+
+[[rule]]
+id       = "interpreter-protected-glob-prefix"
+decision = "ask"
+reason   = "`{interp.head}` has no irreversible operation in it, but `{interp.operand}` expands under `{interp.path}`, a protected gate/config path — changing it changes which hooks and gates run, and blastguard will not do that implicitly"
+[rule.match]
+tool = "interpreter"
+"interp.classes" = ["protected-glob-prefix"]
+
+[[rule]]
+id       = "interpreter-protected-glob-opaque"
+decision = "ask"
+reason   = "`{interp.head}` rewrites its file operands in place, and `{interp.operand}` is a glob with no literal prefix — blastguard could not test whether it expands onto a protected gate/config path, and an untested answer is not a clean one"
+[rule.match]
+tool = "interpreter"
+"interp.classes" = ["protected-glob-opaque"]
+
+[[rule]]
+id       = "interpreter-redirect-undetermined"
+decision = "ask"
+reason   = "{interp.detail}{interp.shape}, and the program text contains a `>` that a shell would read as a redirect whose target cannot be determined ({interp.redirect}); in program text it may be an operator or part of a string, but blastguard cannot show that it is not a redirect. Recommended: do not run this."
+[rule.match]
+tool = "interpreter"
+"interp.classes" = ["redirect-undetermined"]
+
+[[rule]]
+id       = "interpreter-redirect-undetermined-marked"
+decision = "ask"
+reason   = "{interp.detail}{interp.shape}, and the program text contains a `>` that a shell would read as a redirect whose target cannot be determined ({interp.redirect}); in program text it may be an operator or part of a string, but blastguard cannot show that it is not a redirect."
+[rule.match]
+tool = "interpreter"
+"interp.classes" = ["redirect-undetermined-marked"]
+
+[[rule]]
+id       = "interpreter-inert-literal"
+decision = "ask"
+reason   = "{interp.detail}{interp.shape}, and its program spells `{interp.call}` only inside plain quoted string literals (no interpolation, no dynamic-execution marker seen); blastguard does not parse the program's language, so it cannot show that string is never run as code. Recommended: do not run this."
+[rule.match]
+tool = "interpreter"
+"interp.classes" = ["inert-literal"]
+
+[[rule]]
+id       = "interpreter-inert-literal-marked"
+decision = "ask"
+reason   = "{interp.detail}{interp.shape}, and its program spells `{interp.call}` only inside plain quoted string literals (no interpolation, no dynamic-execution marker seen); blastguard does not parse the program's language, so it cannot show that string is never run as code."
+[rule.match]
+tool = "interpreter"
+"interp.classes" = ["inert-literal-marked"]
+
+[[rule]]
+id       = "interpreter-comment-mention"
+decision = "ask"
+reason   = "{interp.detail}{interp.shape}, and its program spells `{interp.call}` only in what reads as a `#` comment; blastguard does not parse the program's language, so it cannot show that `{interp.call}` (which deletes files or directories outright) is not called Recommended: do not run this."
+[rule.match]
+tool = "interpreter"
+"interp.classes" = ["comment-mention"]
+
+[[rule]]
+id       = "interpreter-comment-mention-marked"
+decision = "ask"
+reason   = "{interp.detail}{interp.shape}, and its program spells `{interp.call}` only in what reads as a `#` comment; blastguard does not parse the program's language, so it cannot show that `{interp.call}` (which deletes files or directories outright) is not called"
+[rule.match]
+tool = "interpreter"
+"interp.classes" = ["comment-mention-marked"]
+
+[[rule]]
+id       = "interpreter-expansion-template"
+decision = "ask"
+reason   = "{interp.shape}, and that program contains a shell expansion (`{interp.what}`) — the text on the command line is a template, not the program that will run, so blastguard cannot tell whether anything here is irreversible"
+[rule.match]
+tool = "interpreter"
+"interp.classes" = ["expansion-template"]
+
+[[rule]]
+id       = "interpreter-program-relayed"
+decision = "ask"
+reason   = "{interp.detail}"
+[rule.match]
+tool = "interpreter"
+"interp.classes" = ["program-relayed"]
+
+[[rule]]
+id       = "interpreter-names-protected-path"
+decision = "ask"
+reason   = "{interp.shape}, and that program names `{interp.operand}`, a protected gate/config path — changing it changes which hooks and gates run, and blastguard will not do that implicitly"
+[rule.match]
+tool = "interpreter"
+"interp.classes" = ["names-protected-path"]
+
+[[rule]]
+id       = "interpreter-write-unrecoverable"
+decision = "deny"
+reason   = "{interp.shape}, and it writes `{interp.operand}` (`{interp.call}`) — {interp.why}"
+[rule.match]
+tool = "interpreter"
+"interp.classes" = ["write-unrecoverable"]
+
+[[rule]]
+id       = "interpreter-write-probe-undetermined"
+decision = "ask"
+reason   = "{interp.shape}, and it writes `{interp.operand}` (`{interp.call}`) — {interp.why}"
+[rule.match]
+tool = "interpreter"
+"interp.classes" = ["write-probe-undetermined"]
+
+[[rule]]
+id       = "interpreter-write-unresolved-symlink"
+decision = "ask"
+reason   = "{interp.shape}, and it writes `{interp.operand}`, which could not be resolved through its symlinks ({interp.why}) — blastguard cannot tell whether it lands in a system directory, so it refuses to guess"
+[rule.match]
+tool = "interpreter"
+"interp.classes" = ["write-unresolved-symlink"]
+
+[[rule]]
+id       = "interpreter-program-not-on-command-line"
+decision = "ask"
+reason   = "{interp.shape}, and that program is not on the command line — blastguard has no text to read, so it cannot tell whether anything here is irreversible"
+[rule.match]
+tool = "interpreter"
+"interp.classes" = ["program-not-on-command-line"]
+
+[[rule]]
+id       = "interpreter-code-building-marker"
+decision = "ask"
+reason   = "{interp.shape}, and that program builds or decodes the code it runs (`{interp.what}`) — the text on the command line is not the program that will execute, so blastguard cannot tell whether anything here is irreversible"
+[rule.match]
+tool = "interpreter"
+"interp.classes" = ["code-building-marker"]
+
+[[rule]]
+id       = "interpreter-computed-shell-script"
+decision = "ask"
+reason   = "{interp.shape}, and that program runs a shell command it computes (`{interp.what}` with a non-literal argument) — blastguard cannot see what would actually execute"
+[rule.match]
+tool = "interpreter"
+"interp.classes" = ["computed-shell-script"]

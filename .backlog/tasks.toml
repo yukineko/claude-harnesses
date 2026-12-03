@@ -381,6 +381,8 @@ notes = 'Observed at main d8c75f973. Classification (c) other / undetermined (no
 created_at = 1796317895
 updated_at = 1796317895
 weight = 0.0
+issue_number = 2049
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2049"
 rev = 0
 
 [task.repro]

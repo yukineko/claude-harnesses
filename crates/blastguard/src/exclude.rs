@@ -113,8 +113,11 @@ const PROTECTED_GLOBS: &[&str] = &[
     // ---- the Ask-learning table (user ruling 2026-11-28, R5) ----
     // `~/.blastguard/learned/` holds the table that turns an Ask into an
     // Allow. A write or delete there by the agent is a self-grant, so the
-    // whole tree is protected config: never Allow, and a learned Allow can
-    // never unlock it. The learner (overwatch) writes there as its own
+    // whole tree is protected config (the analyser Asks) and a gate self-file
+    // ([`GATE_SELF_GLOBS`]): its shape class is `TargetClass::GateSelf`, which
+    // is never learned-Allow, so a learned Allow can never unlock it (ruling
+    // 2026-12-04; enforced by `harness_core::asklearn::never_allowed` and the
+    // runtime guard in askrules/builtin.rs). The learner (overwatch) writes there as its own
     // process, not through this hook.
     ".blastguard/learned",
     ".blastguard/learned/**",
@@ -840,14 +843,42 @@ pub const WORKTREE_STILL_PROTECTED_GLOBS: &[&str] = &[
 /// and the `..`-resolved spelling). Any failure to compile or resolve answers
 /// `true` — "still protected" is the restrictive side (CLAUDE.md §3).
 pub fn is_worktree_still_protected(path: &str) -> bool {
+    glob_list_matches(path, WORKTREE_STILL_PROTECTED_GLOBS)
+}
+
+/// The gate's OWN files (user ruling 2026-12-04): the learned table, the rule
+/// data and the installed blastguard plugin (bins, hooks, rules). A learned
+/// Allow for a write to any of them is a self-grant, so they are the
+/// `TargetClass::GateSelf` class, which is never learned-Allow. They are also
+/// protected config ([`PROTECTED_GLOBS`] lists the same trees), so the analyser
+/// still Asks; this list only gives them their own shape class. Data, not a
+/// per-shape function.
+pub const GATE_SELF_GLOBS: &[&str] = &[
+    ".blastguard/learned",
+    ".blastguard/learned/**",
+    "**/.blastguard/learned",
+    "**/.blastguard/learned/**",
+    "crates/blastguard/rules",
+    "crates/blastguard/rules/**",
+    "**/crates/blastguard/rules",
+    "**/crates/blastguard/rules/**",
+    "**/.claude/plugins/cache/*/blastguard",
+    "**/.claude/plugins/cache/*/blastguard/**",
+];
+
+/// True when `path` is one of the gate's own files ([`GATE_SELF_GLOBS`]),
+/// judged on the collapsed and the `..`-resolved spelling. Any failure to
+/// compile or resolve answers `true` (the restrictive side, CLAUDE.md §3).
+pub fn is_gate_self_file(path: &str) -> bool {
+    glob_list_matches(path, GATE_SELF_GLOBS)
+}
+
+fn glob_list_matches(path: &str, globs: &[&str]) -> bool {
     // Case-insensitive like PROTECTED_GLOBS (case-insensitive filesystems), and
     // the file globs plus their derived ancestor-directory prefixes, so that
     // removing/moving a directory that CONTAINS a protected path is protected too.
-    let mut pats: Vec<String> = WORKTREE_STILL_PROTECTED_GLOBS
-        .iter()
-        .map(|g| (*g).to_string())
-        .collect();
-    for d in dir_prefix_patterns(WORKTREE_STILL_PROTECTED_GLOBS) {
+    let mut pats: Vec<String> = globs.iter().map(|g| (*g).to_string()).collect();
+    for d in dir_prefix_patterns(globs) {
         if !pats.contains(&d) {
             pats.push(d);
         }

@@ -58,6 +58,12 @@ pub enum TargetClass {
     ProtectedConfig,
     /// A system directory. Never auto-Allowed.
     System,
+    /// The gate's own files (blastguard's learned table, its rules dir, its
+    /// installed plugin bins/hooks/rules). Protected config, but a distinct
+    /// class so an approval of an ordinary protected-config write can never
+    /// share a key with (and thereby grant) a write to the gate itself
+    /// (user ruling 2026-12-04). Never auto-Allowed.
+    GateSelf,
     /// The MAIN working tree of a git repository (git-dir == common-dir, not a
     /// linked worktree). CLAUDE.md §8: main only receives merges, so a git
     /// write there is never learned as Allow (deny learning still applies).
@@ -89,6 +95,7 @@ impl TargetClass {
             TargetClass::Scratchpad => "s4-scratchpad",
             TargetClass::ProtectedConfig => "s4-protected-config",
             TargetClass::System => "s4-system",
+            TargetClass::GateSelf => "s4-gate-self",
             TargetClass::MainTree => "s4-main-tree",
             TargetClass::Home => "s4-home",
             TargetClass::Undetermined => "s4-undetermined",
@@ -103,6 +110,7 @@ impl TargetClass {
             "s4-scratchpad" => TargetClass::Scratchpad,
             "s4-protected-config" => TargetClass::ProtectedConfig,
             "s4-system" => TargetClass::System,
+            "s4-gate-self" => TargetClass::GateSelf,
             "s4-main-tree" => TargetClass::MainTree,
             "s4-home" => TargetClass::Home,
             "s4-undetermined" => TargetClass::Undetermined,
@@ -112,10 +120,11 @@ impl TargetClass {
     }
 
     /// Classes that are never learned as Allow (deny learning still applies).
-    /// Only `System` (user ruling 2026-12-04: protected config, main tree,
-    /// home and undetermined are learnable with 1 approval / 0 declines).
+    /// `System`, and `GateSelf` (the gate's own files: a learned Allow there
+    /// is a self-grant). User ruling 2026-12-04: other protected config, main
+    /// tree, home and undetermined are learnable with 1 approval / 0 declines.
     pub fn never_allowed(&self) -> bool {
-        matches!(self, TargetClass::System)
+        matches!(self, TargetClass::System | TargetClass::GateSelf)
     }
 }
 

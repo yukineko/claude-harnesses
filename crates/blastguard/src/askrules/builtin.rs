@@ -164,9 +164,10 @@ fn structure_eligible(facts: &Facts) -> bool {
 
 /// Whether `facts` may match an Allow rule at all, whatever the rules say.
 pub fn allow_eligible(facts: &Facts) -> bool {
-    // User ruling 2026-12-04: every class except System may be Allowed
+    // User ruling 2026-12-04: every class except System and GateSelf (the
+    // gate's own files: a learned Allow would be a self-grant) may be Allowed
     // (learned or human rule); system harm and analyser Deny stay guarded.
-    !matches!(facts.class(), TargetClass::System)
+    !facts.class().never_allowed()
         && !facts.system_harm()
         && !facts.verbs().is_empty()
         && facts.verbs().iter().all(verb_eligible)

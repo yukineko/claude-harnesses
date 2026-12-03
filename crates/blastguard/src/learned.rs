@@ -130,8 +130,26 @@ mod tests {
         // removed (verifier round 7).
         let cmd = Some("rm build");
         // Re-anchored per user ruling 2026-12-04 (ask-learning threshold 1/0,
-        // protected config included): only System is refused by class now.
-        for class in [TargetClass::System] {
+        // protected config included, EXCEPT the gate's own files): System and
+        // GateSelf are refused by class; ProtectedConfig, MainTree, Home and
+        // Undetermined with a clean entry are now applied as Allow.
+        for class in [
+            TargetClass::ProtectedConfig,
+            TargetClass::MainTree,
+            TargetClass::Home,
+            TargetClass::Undetermined,
+        ] {
+            let s = shape(class, "rm");
+            let t = table(&s, LearnedVerdict::Allow, 0);
+            assert!(
+                matches!(
+                    apply_with(Decision::ask("q"), &s, false, cmd, &t, &[]),
+                    Applied::Allow(_)
+                ),
+                "{class:?} must be applied (ruling 2026-12-04)"
+            );
+        }
+        for class in [TargetClass::System, TargetClass::GateSelf] {
             let s = shape(class, "rm");
             let t = table(&s, LearnedVerdict::Allow, 0);
             assert!(

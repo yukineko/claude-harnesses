@@ -271,6 +271,7 @@ fn callsite_families_migrated() -> bool {
                 | Family::SystemHarmMark
                 | Family::Redirect
                 | Family::AnalysisLimit
+                | Family::AstTableJudge
         )
     })
 }

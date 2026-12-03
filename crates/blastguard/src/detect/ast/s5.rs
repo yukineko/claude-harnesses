@@ -150,8 +150,10 @@ fn no_opinion() -> Prepared {
 }
 
 fn undetermined(reason: impl std::fmt::Display) -> Decision {
-    Decision::ask(format!(
-        "{reason} — blastguard cannot judge what the Python program would do (S5: Undetermined)"
+    super::table_judge::judge_unrecorded(&super::table_judge::facts(
+        crate::facts::ast_table::class::S5_UNDETERMINED,
+        &reason.to_string(),
+        "",
     ))
 }
 
@@ -669,8 +671,16 @@ fn judge_program(
         );
         let v = match judge(&judged) {
             Decision::Allow => Decision::Allow,
-            Decision::Ask(r) => Decision::Ask(format!("{shown}{r}")),
-            Decision::Deny(r) => Decision::Deny(format!("{shown}{r}")),
+            Decision::Ask(r) => super::table_judge::judge_unrecorded(&super::table_judge::facts(
+                crate::facts::ast_table::class::S5_EFFECT_ASK,
+                &shown,
+                &r,
+            )),
+            Decision::Deny(r) => super::table_judge::judge_unrecorded(&super::table_judge::facts(
+                crate::facts::ast_table::class::S5_EFFECT_DENY,
+                &shown,
+                &r,
+            )),
         };
         if let Some(deny) = acc.record(v) {
             return (deny, (!keep_legacy).then_some(true));

@@ -5,6 +5,7 @@
 //! として理由を残す。判定 (遮断・確認などの結論) は呼び出し側の責務である。
 
 pub mod analysis_limit;
+pub mod ast_table;
 pub mod condukt;
 pub mod device;
 pub mod egress;

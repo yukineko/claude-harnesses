@@ -90,9 +90,8 @@ pub(crate) use static_simple::is_single_static_command;
 pub(super) mod rustup;
 pub(super) mod s5;
 mod support;
+pub(super) mod table_judge;
 pub(super) mod targets;
-#[cfg(test)]
-mod tests;
 
 pub(super) use eval::with_hook_dir;
 /// The Table C classifier, for `known_allow` in `detect/tee.rs` (stage S6-3), and its
@@ -255,27 +254,30 @@ pub(crate) fn table_b_verdict(
                 Cause::Unsupported(s) | Cause::Parse(s) | Cause::ZshOnly(s) => s,
                 other => format!("{other:?}"),
             };
-            Decision::ask(format!(
-                "{why}: this {TABLE_B_UNDETERMINED}, so blastguard cannot judge its effect and \
-                 asks rather than guess"
+            table_judge::judge(&table_judge::facts(
+                crate::facts::ast_table::class::TABLE_B_UNDETERMINED,
+                &why,
+                "",
             ))
         }
-        Judgement::Ask(findings) => Decision::ask(format!(
-            "{TABLE_B_UNRESOLVED} — {} — so blastguard cannot tell what it changes and asks \
-             rather than guess",
-            findings
-                .iter()
-                .map(|f| f.reason.as_str())
-                .collect::<Vec<_>>()
-                .join("; ")
-        )),
-        Judgement::Deny { findings, .. } => Decision::deny(
-            findings
+        Judgement::Ask(findings) => table_judge::judge(&table_judge::facts(
+            crate::facts::ast_table::class::TABLE_B_UNRESOLVED,
+            "",
+            &findings
                 .iter()
                 .map(|f| f.reason.as_str())
                 .collect::<Vec<_>>()
                 .join("; "),
-        ),
+        )),
+        Judgement::Deny { findings, .. } => table_judge::judge(&table_judge::facts(
+            crate::facts::ast_table::class::TABLE_B_DENIED,
+            "",
+            &findings
+                .iter()
+                .map(|f| f.reason.as_str())
+                .collect::<Vec<_>>()
+                .join("; "),
+        )),
     }
 }
 
@@ -309,10 +311,11 @@ pub(crate) fn deny_target_verdict(
         judge::deny_targets::verdict(&script, scope)
     }))
     .unwrap_or_else(|_| {
-        Decision::ask(
-            "the deny-target table judge panicked on this command, so blastguard cannot tell \
-             whether it writes a protected path and asks rather than guess",
-        )
+        table_judge::judge(&table_judge::facts(
+            crate::facts::ast_table::class::DENY_TARGET_PANICKED,
+            "",
+            "",
+        ))
     })
 }
 
@@ -897,3 +900,9 @@ mod prog {
 fn has_subst(s: &str) -> bool {
     s.contains("$(") || s.contains("$[") || s.contains('`') || s.contains("<(") || s.contains(">(")
 }
+
+// Last in the file so the code above it (the Table B / deny-target judges) is all
+// "non-test" code to the source scan in
+// tests/ast_table_a_rules_migrated_red_20261204.rs, which cuts at the first test cfg.
+#[cfg(test)]
+mod tests;

@@ -396,3 +396,34 @@ exit 101:  0 passed; 1 failed; 0 ignored; 0 measured; 13 filtered out; finished 
     Finished `test` profile [unoptimized + debuginfo] target(s) in 0.11s
      Running tests/heredoc_quoted_body_redirect_false_positive.rs (target/debug/deps/heredoc_quoted_body_redirect_false_positive-d2711dd79cd2fc6b)
 error: test failed, to rerun pass `-p blastguard --test heredoc_quoted_body_redirect_false_positive`"""
+
+[[task]]
+id = "cce591ad"
+title = "blastguard: dd if=/dev/zero of=/tmp/x is Deny (fileops-dd-of-write), C11 test expects Allow"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "blastguard",
+    "red-on-main",
+    "false-positive",
+    "p2",
+]
+touched_files = []
+status = "pending"
+notes = 'Observed at main d8c75f973. Classification (c) other / undetermined. Assertion at system_harm_mark_rules_migrated_red_20261203.rs:259: dd to a temp file under the scope must be Allow: got Deny("dd with of= writes raw bytes over a device/file"). Deny comes from rules/fileops.toml rule fileops-dd-of-write (class dd_of_write, src/detect/fileops/decide.rs:324), applied unless tee::known_allow finds a literal target in Scratch/OwnWorktree. The test builds SafeRoots::new(Some(PROJECT),Some(PROJECT),Some(HOME),None,Some(identity)) so whether /tmp/x counts as Scratch may depend on the scratch root arg being None. Readings: (1) fixture drift, no scratch root given so /tmp is not scratch (stale assert / test bug); (2) regression of dd known_allow after C11 0.2.1219 (3d40e7691), e.g. scratch_place 1e6d67a8c or C8 c3de47195. Not bisected. Suggested: run the test at 3d40e7691 vs HEAD (one targeted run each) to separate (1) from (2), then fix fixture or rule.'
+created_at = 1796317922
+updated_at = 1796317922
+weight = 0.0
+rev = 0
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p blastguard --test system_harm_mark_rules_migrated_red_20261203 allow_and_ask_pass_through_unmarked"
+rev = "d8c75f973c14447f29794656aa5e527249c4df8d"
+observed_at = 1796317922
+detail = """
+exit 101:  passed; 1 failed; 0 ignored; 0 measured; 7 filtered out; finished in 0.22s
+
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.10s
+     Running tests/system_harm_mark_rules_migrated_red_20261203.rs (target/debug/deps/system_harm_mark_rules_migrated_red_20261203-edd914c7d1b074ac)
+error: test failed, to rerun pass `-p blastguard --test system_harm_mark_rules_migrated_red_20261203`"""

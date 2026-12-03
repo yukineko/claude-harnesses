@@ -315,6 +315,7 @@ fn migrated_families_is_exactly_kill_after_kill_migrate() {
             blastguard::ruleengine::Family::DestructiveDevice,
             blastguard::ruleengine::Family::Egress,
             blastguard::ruleengine::Family::StdinProgram,
+            blastguard::ruleengine::Family::VarExpansionBan,
             blastguard::ruleengine::Family::GitEnvRange,
             blastguard::ruleengine::Family::SystemHarmMark,
         ],

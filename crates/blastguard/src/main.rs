@@ -1182,7 +1182,9 @@ fn varexp_overlay(input: &HookInput, decision: Decision) -> Decision {
     };
     match harness_core::shellexp::scan_command(cmd) {
         harness_core::shellexp::Scan::Clean => decision,
-        harness_core::shellexp::Scan::Forbidden(why) => rule_id::varexp_deny(&why),
+        harness_core::shellexp::Scan::Forbidden(why) => {
+            blastguard::var_expansion_ban_call::forbidden(&why)
+        }
     }
 }
 

@@ -21,6 +21,7 @@
 //! - 移行済みファミリー (ルールを持つ family) のスコープ内でどのルールにも一致しない
 //!   facts は `Covered(Decision::Ask(..))` (§6)。
 
+use crate::facts::analysis_limit::AnalysisLimitFacts;
 use crate::facts::condukt::CondukFacts;
 use crate::facts::device::DeviceFacts;
 use crate::facts::egress::EgressFacts;
@@ -102,6 +103,8 @@ const BUNDLED_GIT_ENV_RANGE: &str = include_str!("../../rules/git_env_range.toml
 const BUNDLED_SYSTEM_HARM_MARK: &str = include_str!("../../rules/system_harm_mark.toml");
 /// 同梱の redirect ルール (mig-c8-redirect)。同上。
 const BUNDLED_REDIRECT: &str = include_str!("../../rules/redirect.toml");
+/// 同梱の analysis_limit ルール (mig-c12-analysis-limit)。同上。
+const BUNDLED_ANALYSIS_LIMIT: &str = include_str!("../../rules/analysis_limit.toml");
 
 /// engine の三値 (spec §6 / §7)。
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -196,6 +199,10 @@ pub enum Family {
     /// `rules/redirect.toml`. Evaluates `facts::redirect` (`RuleSet::evaluate_redirect`):
     /// one observation about the write target of a `>` / `>>` / heredoc redirect (catalog C8).
     Redirect,
+    /// `rules/analysis_limit.toml`. Evaluates `facts::analysis_limit`
+    /// (`RuleSet::evaluate_analysis_limit`): one observation that the analysis
+    /// could not finish or could not trust its reading (catalog C12).
+    AnalysisLimit,
 }
 
 /// 移行済みファミリー。kill は kill-migrate (2026-12-01) で移行済み:
@@ -231,6 +238,7 @@ pub const MIGRATED_FAMILIES: &[Family] = &[
     Family::Interpreter,
     Family::SystemHarmMark,
     Family::Redirect,
+    Family::AnalysisLimit,
 ];
 
 /// engine への入力 (spec §4 facts 語彙)。facts lib の抽出結果をそのまま包む。
@@ -335,6 +343,7 @@ enum Field {
     RelinkLanding,
     RdOp,
     RdClasses,
+    AlClasses,
     ScriptClasses,
     ExSite,
     ExPayload,
@@ -417,6 +426,7 @@ enum View<'a> {
     Fileops(&'a FileopsFacts),
     Relink(&'a RelinkFacts),
     Redirect(&'a RedirectFacts),
+    AnalysisLimit(&'a AnalysisLimitFacts),
     ScriptFile(&'a ScriptFileFacts),
     Executors(&'a ExecutorsFacts),
 }
@@ -447,6 +457,7 @@ impl View<'_> {
             View::Fileops(f) => f.tool.as_str(),
             View::Relink(_) => "relink",
             View::Redirect(_) => "redirect",
+            View::AnalysisLimit(_) => "analysis_limit",
             View::ScriptFile(s) => s.tool,
             View::Executors(e) => e.tool,
         }
@@ -519,6 +530,9 @@ impl View<'_> {
             (View::Gh(g), Field::GhMethod) => one(&g.method),
             (View::Relink(r), Field::RelinkSite) => vec![r.site.as_str()],
             (View::Relink(r), Field::RelinkLanding) => vec![r.landing.as_str()],
+            (View::AnalysisLimit(a), Field::AlClasses) => {
+                a.classes.iter().map(String::as_str).collect()
+            }
             (View::Redirect(r), Field::RdOp) => vec![r.op.as_str()],
             (View::Redirect(r), Field::RdClasses) => r.classes.iter().map(String::as_str).collect(),
             _ => Vec::new(),
@@ -624,6 +638,42 @@ impl View<'_> {
                 out
             }
             View::StdinProgram(p) => expand_stdin_program(reason, p),
+            // analysis_limit: `{analysis.*}` are the call site's observed text,
+            // inserted verbatim in ONE pass, so an inner reason that itself contains
+            // a placeholder is not re-expanded.
+            View::AnalysisLimit(a) => {
+                let mut out = String::with_capacity(reason.len());
+                let mut rest = reason;
+                while let Some(at) = rest.find("{analysis.") {
+                    out.push_str(&rest[..at]);
+                    let tail = &rest[at..];
+                    let table: [(&str, &String); 11] = [
+                        ("{analysis.word}", &a.word),
+                        ("{analysis.name}", &a.name),
+                        ("{analysis.count}", &a.count),
+                        ("{analysis.limit}", &a.limit),
+                        ("{analysis.head}", &a.head),
+                        ("{analysis.program}", &a.program),
+                        ("{analysis.cmd}", &a.cmd),
+                        ("{analysis.detail}", &a.detail),
+                        ("{analysis.operand}", &a.operand),
+                        ("{analysis.sub}", &a.sub),
+                        ("{analysis.config}", &a.config),
+                    ];
+                    match table.iter().find(|(n, _)| tail.starts_with(n)) {
+                        Some((name, val)) => {
+                            out.push_str(val);
+                            rest = &tail[name.len()..];
+                        }
+                        None => {
+                            out.push('{');
+                            rest = &tail[1..];
+                        }
+                    }
+                }
+                out.push_str(rest);
+                out
+            }
             // var_expansion_ban: `{varexp.detail}` is scan_command's reason, inserted
             // verbatim (one pass: text it carries is not re-expanded).
             View::VarExpansionBan(v) => reason.replace("{varexp.detail}", &v.detail),
@@ -777,6 +827,7 @@ fn parse_field(family: Family, name: &str) -> Option<Field> {
         (Family::Relink, "relink.landing") => Some(Field::RelinkLanding),
         (Family::Redirect, "redirect.op") => Some(Field::RdOp),
         (Family::Redirect, "redirect.classes") => Some(Field::RdClasses),
+        (Family::AnalysisLimit, "analysis.classes") => Some(Field::AlClasses),
         (Family::ScriptFile, "script.classes") => Some(Field::ScriptClasses),
         (Family::Executors, "exec.site") => Some(Field::ExSite),
         (Family::Executors, "exec.payload") => Some(Field::ExPayload),
@@ -901,6 +952,7 @@ fn parse_cond(family: Family, key: &str, v: &toml::Value) -> Result<Cond, String
             | Field::VxClasses
             | Field::GerClasses
             | Field::InterpClasses
+            | Field::AlClasses
             | Field::FxFeedClasses => Ok(Cond::EqList(field, str_list(v).ok_or_else(bad)?)),
             _ => Ok(Cond::EqStr(field, v.as_str().ok_or_else(bad)?.to_string())),
         },
@@ -1126,6 +1178,7 @@ impl RuleSet {
                 RuleSet::from_toml(Family::Interpreter, BUNDLED_INTERPRETER),
                 RuleSet::from_toml(Family::SystemHarmMark, BUNDLED_SYSTEM_HARM_MARK),
                 RuleSet::from_toml(Family::Redirect, BUNDLED_REDIRECT),
+                RuleSet::from_toml(Family::AnalysisLimit, BUNDLED_ANALYSIS_LIMIT),
             ])
         })
     }
@@ -1460,6 +1513,27 @@ impl RuleSet {
             &Determination::known(Some(facts.clone())),
             View::GitEnvRange,
             "a git environment / git config range check matched no declarative rule; blastguard refuses to guess",
+        )
+        .unwrap_or((Outcome::NotCovered, None))
+    }
+
+    /// Evaluate one analysis-limit observation (catalog C12). Order and
+    /// fail-closed behaviour are those of [`RuleSet::evaluate_redirect`]; a record
+    /// no rule covers is `NotCovered`.
+    pub fn evaluate_analysis_limit(&self, facts: &AnalysisLimitFacts) -> (Outcome, Option<String>) {
+        if let Some(why) = &self.load_error {
+            return (
+                Outcome::Covered(Decision::Deny(format!(
+                    "blastguard rules failed to load (all denied): {why}"
+                ))),
+                None,
+            );
+        }
+        self.eval_family(
+            Family::AnalysisLimit,
+            &Determination::known(Some(facts.clone())),
+            View::AnalysisLimit,
+            "an analysis-limit check matched no declarative rule; blastguard refuses to guess",
         )
         .unwrap_or((Outcome::NotCovered, None))
     }

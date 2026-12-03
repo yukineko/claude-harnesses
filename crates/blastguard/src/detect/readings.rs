@@ -1,5 +1,5 @@
 use super::ast::targets;
-use super::function_calls::{function_call_reading, FUNCTION_CALL_UNDETERMINED};
+use super::function_calls::function_call_reading;
 use super::payload::function_shadow::Functions;
 use super::shell_lex::{
     bash32_lexed_reading, line_continuation_reading, shell_lexed_reading, Bash32Lexed, ShellLexed,
@@ -10,6 +10,7 @@ use super::substitution::{
 use super::{
     detect_bash, Ctx, Decision, SafeRoots, VerdictAcc, ANALYSIS_BUDGET, MAX_ANALYSIS_NODES,
 };
+use crate::facts::analysis_limit::class as al;
 
 mod git_env_range;
 mod git_line_words;
@@ -270,8 +271,11 @@ fn every_reading_on_line(c: &str, scope: &SafeRoots) -> Decision {
     // a legacy Deny is kept, a legacy Ask keeps its reason, and the judge
     // never lowers the legacy verdict.
     let mut acc = VerdictAcc::default();
-    if let Some(reason) = config_ask {
-        if let Some(deny) = acc.record(Decision::ask(reason)) {
+    if let Some((config, sub)) = config_ask {
+        let mut facts = crate::facts::analysis_limit::AnalysisLimitFacts::new(al::GIT_CONFIG_ALIAS);
+        facts.config = config;
+        facts.sub = sub;
+        if let Some(deny) = acc.record(super::analysis_call::judge(&facts)) {
             return deny;
         }
     }
@@ -335,10 +339,8 @@ fn every_reading(c: &str, scope: &SafeRoots) -> Decision {
         ShellLexed::Same => {}
         ShellLexed::Undetermined => {
             // An Ask never short-circuits, so there is nothing to return here.
-            let _ = acc.record(Decision::ask(
-                "the body of an unquoted here-document (`<<EOF`) is expanded by the shell — \
-                 its `$(...)` and backtick spans run as commands — and blastguard cannot \
-                 determine how this one expands, so it cannot vouch for it either way",
+            let _ = acc.record(super::analysis_call::judge_class(
+                al::HEREDOC_EXPANSION_UNDETERMINED,
             ));
         }
         ShellLexed::Text(lexed) => {
@@ -352,7 +354,9 @@ fn every_reading(c: &str, scope: &SafeRoots) -> Decision {
         ShellLexed::Same => {}
         ShellLexed::Undetermined => {
             // An Ask never short-circuits, so there is nothing to return here.
-            let _ = acc.record(Decision::ask(LINE_CONTINUATION_UNDETERMINED));
+            let _ = acc.record(super::analysis_call::judge_class(
+                al::LINE_CONTINUATION_UNDETERMINED,
+            ));
         }
         // The joined text is the program the shell runs, so it gets EVERY
         // reading the original gets (its function-call reading, its bash 3.2
@@ -375,7 +379,9 @@ fn every_reading(c: &str, scope: &SafeRoots) -> Decision {
         ShellLexed::Same => {}
         ShellLexed::Undetermined => {
             // An Ask never short-circuits, so there is nothing to return here.
-            let _ = acc.record(Decision::ask(FUNCTION_CALL_UNDETERMINED));
+            let _ = acc.record(super::analysis_call::judge_class(
+                al::FUNCTION_CALL_UNDETERMINED,
+            ));
         }
         ShellLexed::Text(inlined) => {
             ANALYSIS_BUDGET.with(|b| b.set(MAX_ANALYSIS_NODES));
@@ -414,12 +420,7 @@ fn every_reading(c: &str, scope: &SafeRoots) -> Decision {
             return deny;
         }
         // An Ask never short-circuits, so there is nothing to return here.
-        let _ = acc.record(Decision::ask(
-            "macOS /bin/bash 3.2 and /bin/sh read a here-document inside `$(...)` as command \
-             text (a `)` in its body can end the substitution early and run what follows), \
-             and blastguard cannot determine how bash 3.2 parses this one — it cannot vouch \
-             for it either way",
-        ));
+        let _ = acc.record(super::analysis_call::judge_class(al::BASH32_HEREDOC_SUBST));
     }
     acc.finish()
 }
@@ -443,7 +444,9 @@ pub(super) fn shell_payload_verdict(payload: &str, depth: usize, ctx: &Ctx<'_>) 
     // ends because the joined text reads `Same` the second time.
     let joined = match line_continuation_reading(payload) {
         ShellLexed::Same => Decision::Allow,
-        ShellLexed::Undetermined => Decision::ask(LINE_CONTINUATION_UNDETERMINED),
+        ShellLexed::Undetermined => {
+            super::analysis_call::judge_class(al::LINE_CONTINUATION_UNDETERMINED)
+        }
         ShellLexed::Text(joined) => shell_payload_verdict(&joined, depth, ctx),
     };
     if let Some(deny) = acc.record(joined) {
@@ -452,7 +455,9 @@ pub(super) fn shell_payload_verdict(payload: &str, depth: usize, ctx: &Ctx<'_>) 
     // Backlog bdce0261: the nested shell runs a function body at its call.
     let inlined = match function_call_reading(payload) {
         ShellLexed::Same => Decision::Allow,
-        ShellLexed::Undetermined => Decision::ask(FUNCTION_CALL_UNDETERMINED),
+        ShellLexed::Undetermined => {
+            super::analysis_call::judge_class(al::FUNCTION_CALL_UNDETERMINED)
+        }
         ShellLexed::Text(inlined) => detect_bash(&inlined, depth + 1, ctx),
     };
     if let Some(deny) = acc.record(inlined) {
@@ -477,7 +482,9 @@ pub(super) fn shell_program_readings(texts: &[String]) -> (Vec<String>, Option<D
             ShellLexed::Same => {}
             ShellLexed::Text(joined) => all.push(joined),
             ShellLexed::Undetermined => {
-                undetermined = Some(Decision::ask(LINE_CONTINUATION_UNDETERMINED));
+                undetermined = Some(super::analysis_call::judge_class(
+                    al::LINE_CONTINUATION_UNDETERMINED,
+                ));
             }
         }
     }
@@ -516,13 +523,6 @@ pub(super) fn unquoted_here_document_reading(body: &str) -> Option<String> {
     }
     (out != body).then_some(out)
 }
-
-/// Reason of the Ask for a [`line_continuation_reading`] that is undetermined.
-const LINE_CONTINUATION_UNDETERMINED: &str =
-    "the shell removes a backslash-newline (line continuation) before it reads the words, \
-     and blastguard cannot determine how this command reads with them removed (a \
-     here-document whose lines it joins, or nesting too deep) — it cannot vouch for it \
-     either way";
 
 /// The bash 3.2 passes of [`detect_bash_every_reading`] (plain and lexed)
 /// re-run under [`assuming_comment_hides_quotes`]: a comment whose line holds

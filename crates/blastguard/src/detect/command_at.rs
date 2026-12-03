@@ -122,19 +122,22 @@ pub(super) fn analyze_command_at(
         // what runs is not what was judged. See `word_separators_lost`.
         let evaluates = is_shell(cmd) || matches!(cmd, "eval" | "exec" | "source" | ".");
         if evaluates && word_separators_lost(seg, rest, 0) {
-            let _ = acc.record(Decision::ask(format!(
-                "`{cmd}`'s command string could not be read with its line breaks intact"
-            )));
+            let mut facts = crate::facts::analysis_limit::AnalysisLimitFacts::new(
+                crate::facts::analysis_limit::class::EVAL_LINE_BREAKS_LOST,
+            );
+            facts.cmd = cmd.to_string();
+            let _ = acc.record(super::analysis_call::judge(&facts));
         }
         if is_shell(cmd) {
             // daf7611b: a shell whose language this module cannot parse. The
             // POSIX pass above may still Deny; if it did not, that is a
             // failure to analyse, not a clean result (CLAUDE.md §3).
             if is_foreign_shell(cmd) && foreign_shell_runs_code(rest) {
-                if let Some(deny) = acc.record(Decision::ask(format!(
-                    "`{cmd}` runs code in a non-POSIX shell language that blastguard cannot \
-analyse — it cannot tell what this would do, so it refuses to guess"
-                ))) {
+                let mut facts = crate::facts::analysis_limit::AnalysisLimitFacts::new(
+                    crate::facts::analysis_limit::class::NON_POSIX_SHELL,
+                );
+                facts.cmd = cmd.to_string();
+                if let Some(deny) = acc.record(super::analysis_call::judge(&facts)) {
                     return deny;
                 }
             }

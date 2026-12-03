@@ -263,6 +263,7 @@ fn callsite_families_migrated() -> bool {
                 | Family::ScratchPlace
                 | Family::Privilege
                 | Family::DestructiveDevice
+                | Family::Egress
                 | Family::Git
                 | Family::GitEnvRange
         )
@@ -307,6 +308,14 @@ fn compose_detect_with_tee(
         facts.kill,
         harness_core::verdict::Determination::Undetermined(_)
     ) {
+        // Undetermined kill facts say nothing about the call-site families (a line that
+        // feeds a shell on stdin, `curl … | bash`, is exactly such a line), so a
+        // restricting call-site outcome the analysis collected is still composed.
+        if let (None, Some((d, id))) = (rules, tee) {
+            if !matches!(d, Decision::Allow) && callsite_families_migrated() {
+                return compose(command, legacy, Outcome::Covered(d), id.as_deref());
+            }
+        }
         return (legacy, None);
     }
     let kill = match rules {

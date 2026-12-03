@@ -74,6 +74,7 @@ mod cwd;
 mod denoise;
 mod device_call;
 mod echo_script_file;
+mod egress_call;
 mod executors;
 mod file_tool_call;
 pub(crate) mod fileops;
@@ -808,10 +809,7 @@ fn detect_bash_rules(cmd: &str, depth: usize, ctx: &Ctx<'_>) -> Decision {
     // only the `>`-redirect form rule 2 below happens to catch. See
     // `contains_dev_tcp_or_udp`.
     if contains_dev_tcp_or_udp(cmd) {
-        return Decision::deny(
-            "`/dev/tcp/`/`/dev/udp/` opens a raw network socket — this is a network egress \
-primitive, not a filesystem path",
-        );
+        return egress_call::dev_tcp();
     }
 
     // 2. Truncating `>` redirects (quote-aware, ignores >>, &>> and fd dups

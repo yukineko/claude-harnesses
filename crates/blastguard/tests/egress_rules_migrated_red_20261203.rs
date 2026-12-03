@@ -235,7 +235,6 @@ fn near_miss_controls_are_not_engine_denied() {
 
 /// RED until the migration: the family is migrated and has its rule file.
 #[test]
-#[ignore = "RED until C5 migration (mig-c5-egress): Family::Egress / rules/egress.toml do not exist yet"]
 fn egress_family_is_migrated_with_rule_file() {
     let fams = format!("{MIGRATED_FAMILIES:?}");
     assert!(
@@ -253,7 +252,6 @@ fn egress_family_is_migrated_with_rule_file() {
 
 /// RED until the migration: every fixed id is defined with the right decision.
 #[test]
-#[ignore = "RED until C5 migration (mig-c5-egress): egress-* rule ids are not defined yet"]
 fn every_egress_rule_id_defined_with_right_decision() {
     let toml = all_rules_text();
     let mut bad = Vec::new();
@@ -274,7 +272,6 @@ fn every_egress_rule_id_defined_with_right_decision() {
 /// RED until the migration: with legacy saying Allow, the ENGINE alone denies
 /// each representative input, attributed to the fixed rule id.
 #[test]
-#[ignore = "RED until C5 migration (mig-c5-egress): the engine has no egress rules, so it is silent"]
 fn each_egress_deny_form_denied_by_engine_rule_with_fixed_id() {
     let toml = all_rules_text();
     for (cmd, want_id) in DENY_ROWS {
@@ -304,7 +301,6 @@ fn each_egress_deny_form_denied_by_engine_rule_with_fixed_id() {
 /// RED until the migration: the Ask-deciding egress input is decided by the
 /// engine as Covered(Ask) with the fixed rule id.
 #[test]
-#[ignore = "RED until C5 migration (mig-c5-egress): the engine has no egress rules, so it is silent"]
 fn egress_ask_form_asked_by_engine_rule_with_fixed_id() {
     for (cmd, want_id) in ASK_ROWS {
         let (fin, diff) = compose_detect(cmd, Decision::Allow, None);
@@ -329,7 +325,6 @@ fn egress_ask_form_asked_by_engine_rule_with_fixed_id() {
 /// RED until the migration: the legacy C5 sites no longer construct the
 /// Decision (their distinctive reason text is gone from the source).
 #[test]
-#[ignore = "RED until C5 migration (mig-c5-egress): the legacy sites still construct the Decisions"]
 fn legacy_egress_sites_removed() {
     let sinks = read_src("src/detect/sinks.rs");
     for needle in [

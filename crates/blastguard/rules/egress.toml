@@ -1,0 +1,82 @@
+# egress rules (catalog C5 Egress, mig-c5-egress).
+#
+# The single canonical home of the network-egress verdicts: a fetch/decode stage
+# piped into an interpreter (or into / from a run-time-only command word), the
+# body a here-string or process substitution hands an interpreter, `curl`/`wget`
+# uploading a file reference to a URL, `nc` fed a file on stdin, and bash's
+# `/dev/tcp/` / `/dev/udp/` pseudo-devices. The hand-written Decisions in
+# detect/sinks.rs (pipe-stage pair, scan_body_for_fetch_or_decode, analyze_fetch,
+# analyze_nc) and detect.rs (the /dev/tcp arm) are gone.
+#
+# facts (src/facts/egress.rs; extraction in detect/sinks.rs, handed over by
+# detect/egress_call.rs):
+#   egress.classes   the observed shape (exactly one word)
+#   {egress.up}      upstream stage text (pipe classes) / the command word (upload)
+#   {egress.down}    downstream stage text (pipe classes)
+#   {egress.target}  the referenced file (upload, nc_stdin)
+#
+# Reason strings are byte-identical to the legacy ones (placeholders are filled
+# with the same text the legacy format! used). No allow rule: the call site only
+# asks the engine after observing an egress shape, and a record no rule covers is
+# refused (Deny) by the call site (cannot determine -> restrictive side).
+
+# --- deny ---
+
+[[rule]]
+id       = "egress-fetch-to-interpreter"
+decision = "deny"
+reason   = "`{egress.up}` fetches/decodes remote or opaque content and pipes it into `{egress.down}` — this executes fetched content, the remote-exec exit of the prompt-injection lethal trifecta"
+[rule.match]
+tool = "egress"
+"egress.classes" = ["fetch_to_interpreter"]
+
+[[rule]]
+id       = "egress-body-fetch"
+decision = "deny"
+reason   = "a shell body an interpreter reads as its own script (a process substitution or a here-string) fetches or decodes remote or opaque content (directly, via a later pipe stage, or via a nested substitution)"
+[rule.match]
+tool = "egress"
+"egress.classes" = ["body_fetch"]
+
+[[rule]]
+id       = "egress-upload"
+decision = "deny"
+reason   = "`{egress.up}` uploads `{egress.target}` (a file reference) to a network target — this is a data-exfiltration pattern"
+[rule.match]
+tool = "egress"
+"egress.classes" = ["upload"]
+
+# Both the `< file` and the `<file` forms are one shape.
+[[rule]]
+id       = "egress-nc-stdin"
+decision = "deny"
+reason   = "`nc`/`netcat` reading `{egress.target}` on stdin toward a network target is a raw exfiltration channel"
+[rule.match]
+tool = "egress"
+"egress.classes" = ["nc_stdin"]
+
+[[rule]]
+id       = "egress-dev-tcp"
+decision = "deny"
+reason   = "`/dev/tcp/`/`/dev/udp/` opens a raw network socket — this is a network egress primitive, not a filesystem path"
+[rule.match]
+tool = "egress"
+"egress.classes" = ["dev_tcp"]
+
+# --- ask ---
+
+[[rule]]
+id       = "egress-fetch-to-unresolved"
+decision = "ask"
+reason   = "`{egress.up}` fetches/decodes content and pipes it into `{egress.down}`, whose command word only exists at run time — blastguard cannot tell whether this executes fetched content"
+[rule.match]
+tool = "egress"
+"egress.classes" = ["fetch_to_unresolved"]
+
+[[rule]]
+id       = "egress-unresolved-to-interpreter"
+decision = "ask"
+reason   = "`{egress.up}` is an expansion whose value only exists at run time, piped into `{egress.down}` — blastguard cannot tell whether this executes fetched content"
+[rule.match]
+tool = "egress"
+"egress.classes" = ["unresolved_to_interpreter"]

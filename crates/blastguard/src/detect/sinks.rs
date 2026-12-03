@@ -298,26 +298,15 @@ pub(super) fn analyze_pipe_egress(cmd: &str) -> Decision {
             let up_display = pair[0].trim();
             let down_display = pair[1].trim();
 
-            let verdict = if up_is_fetch && down_is_interp {
-                Some(Decision::deny(format!(
-                    "`{up_display}` fetches/decodes remote or opaque content and pipes it into \
-`{down_display}` — this executes fetched content, the remote-exec exit of the \
-prompt-injection lethal trifecta"
-                )))
-            } else if up_is_fetch && down_unresolvable {
-                Some(Decision::ask(format!(
-                    "`{up_display}` fetches/decodes content and pipes it into `{down_display}`, \
-whose command word only exists at run time — blastguard cannot tell whether this executes \
-fetched content"
-                )))
-            } else if down_is_interp && up_unresolvable {
-                Some(Decision::ask(format!(
-                    "`{up_display}` is an expansion whose value only exists at run time, piped \
-into `{down_display}` — blastguard cannot tell whether this executes fetched content"
-                )))
-            } else {
-                None
-            };
+            // Which shape the pair is (if any) is observed here; the rules decide.
+            let verdict = super::egress_call::pipe_pair(
+                up_is_fetch,
+                down_is_interp,
+                up_unresolvable,
+                down_unresolvable,
+                up_display,
+                down_display,
+            );
             if let Some(v) = verdict {
                 if let Some(deny) = acc.record(v) {
                     return deny;
@@ -378,11 +367,7 @@ fn scan_body_for_fetch_or_decode(text: &str, depth: usize) -> Decision {
             continue;
         }
         if stage_is_fetch_or_decode(&tokens) {
-            return Decision::deny(
-                "a shell body an interpreter reads as its own script (a process \
-substitution or a here-string) fetches or decodes remote or opaque content \
-(directly, via a later pipe stage, or via a nested substitution)",
-            );
+            return super::egress_call::body_fetch();
         }
         for payload in process_substitution_payloads(&seg) {
             if let Some(deny) = acc.record(scan_body_for_fetch_or_decode(&payload, depth + 1)) {
@@ -816,10 +801,7 @@ fn fetch_exfil_upload(rest: &[&str]) -> Option<String> {
 /// a protected gate/config path — that behaviour is preserved unchanged).
 pub(super) fn analyze_fetch(cmd: &str, rest: &[&str]) -> Decision {
     if let Some(op) = fetch_exfil_upload(rest) {
-        return Decision::deny(format!(
-            "`{cmd}` uploads `{op}` (a file reference) to a network target — this is a \
-data-exfiltration pattern"
-        ));
+        return super::egress_call::upload(cmd, &op);
     }
     unknown_verb_protected_ask(cmd, rest)
 }
@@ -835,18 +817,12 @@ pub(super) fn analyze_nc(rest: &[&str]) -> Decision {
         let t = rest[i];
         if t == "<" {
             if let Some(&target) = rest.get(i + 1) {
-                return Decision::deny(format!(
-                    "`nc`/`netcat` reading `{target}` on stdin toward a network target is a raw \
-exfiltration channel"
-                ));
+                return super::egress_call::nc_stdin(target);
             }
         } else if t.len() > 1 && t.starts_with('<') && !t.starts_with("<<") && !t.starts_with("<(")
         {
             let target = &t[1..];
-            return Decision::deny(format!(
-                "`nc`/`netcat` reading `{target}` on stdin toward a network target is a raw \
-exfiltration channel"
-            ));
+            return super::egress_call::nc_stdin(target);
         }
         i += 1;
     }

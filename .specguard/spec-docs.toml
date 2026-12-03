@@ -1400,3 +1400,13 @@ reason = "section '4. ルールスキーマ(b)' subsection 'facts 語彙' (redir
 path = "crates/blastguard/src/detect/redirect_call.rs"
 doc = "docs/specs/blastguard-declarative-rules.md"
 reason = "section '4. ルールスキーマ(b)' subsection 'facts 語彙' (redirect.classes) and section '10. facts lib の境界(h)': the call site handing the redirect write-target observations of detect.rs and heredoc_data.rs to rules/redirect.toml (mig-c8-redirect); it holds no verdict."
+
+[[spec]]
+path = "crates/blastguard/src/facts/ast_table.rs"
+doc = "docs/specs/blastguard-declarative-rules.md"
+reason = "section '4. ルールスキーマ(b)' subsection 'facts 語彙' and section '10. facts lib の境界(h)': AST Table B / deny-target / cargo-floor fact vocabulary feeding rules/ast_table.toml (mig-c9-ast-table part A); it holds no verdict."
+
+[[spec]]
+path = "crates/blastguard/src/detect/ast/table_judge.rs"
+doc = "docs/specs/blastguard-declarative-rules.md"
+reason = "section '4. ルールスキーマ(b)' subsection 'facts 語彙' and section '10. facts lib の境界(h)': the call site handing the AST Table B, deny-target and cargo-floor observations to rules/ast_table.toml (mig-c9-ast-table part A); an unmatched record is refused (Deny)."

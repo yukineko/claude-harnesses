@@ -210,6 +210,11 @@ from weakening_vcs import (  # noqa: E402
 from weakening_macro_unignore import template_or_unignore_edit_is_safe  # noqa: E402
 import weakening_macro as _wm  # noqa: E402  (tokenisers for the re-anchor shape)
 from weakening_macro_fnbody import fn_body_edit_is_safe, make_item_edit_ok  # noqa: E402
+from weakening_macro_rows import (  # noqa: E402
+    _INSERT_FORBIDDEN_RE,
+    _ITEM_MACRO_RE,
+    _inserted_block_is_safe,
+)
 
 
 # --- test-surface extraction ----------------------------------------------
@@ -1496,44 +1501,8 @@ _IGNORE_LINE_MASKED_RE = re.compile(
 )
 
 
-# Inserted code may not contain a (shadowing) template, a macro leaking out of
-# a module, or an inner attribute `#![...]` (applies to the whole file/module);
-# nor, at its own top level, a macro invocation (`name!`, not `!=`).
-_INSERT_FORBIDDEN_RE = re.compile(r"\bmacro_rules\b|\bmacro_use\b|#[ \t\n]*!")
-_ITEM_MACRO_RE = re.compile(r"\b[A-Za-z_][A-Za-z0-9_]*[ \t\n]*!(?!=)")
-
-
-def _inserted_block_is_safe(ma: list, j1: int, j2: int) -> bool:
-    """True only when the inserted MASKED after-lines `ma[j1:j2]` are whole
-    top-level items that cannot touch an existing test: the block starts at
-    bracket depth 0 over `{}[]()` (outside every `macro_rules!` template body,
-    whatever its delimiter, and every fn/mod body); is balanced on its own
-    (cannot wrap existing lines, e.g. `fn dead() {` ... `}` around
-    invocations); follows and ends at an item boundary (`}`/`;`), so it splits
-    no item and leaves no dangling `#[cfg(any())]` on the next invocation; and
-    has none of `_INSERT_FORBIDDEN_RE` nor a top-level macro invocation, which
-    could redefine the template so later invocations expand to nothing."""
-    prev = [ln for ln in ma[:j1] if ln.strip()]
-    if prev and not prev[-1].rstrip().endswith(("}", ";")):
-        return False
-    depth, top = 0, []
-    for ch in "".join(ma[:j1]):
-        depth += (ch in "{[(") - (ch in "}])")
-    if depth != 0:
-        return False
-    block = "".join(ma[j1:j2])
-    for ch in block:
-        depth += (ch in "{[(") - (ch in "}])")
-        if depth < 0:
-            return False
-        top.append(ch if depth == 0 and ch not in "}])" else " ")
-    last = [ln for ln in ma[j1:j2] if ln.strip()]
-    return (
-        depth == 0
-        and not _INSERT_FORBIDDEN_RE.search(block)
-        and not _ITEM_MACRO_RE.search("".join(top))
-        and not (last and not last[-1].rstrip().endswith(("}", ";")))
-    )
+# `_INSERT_FORBIDDEN_RE`, `_ITEM_MACRO_RE` and `_inserted_block_is_safe` live in
+# weakening_macro_rows.py (split out under the file-growth cap); imported below.
 
 
 def _only_proven_safe_line_changes(before: str, after: str, path: str) -> bool:
@@ -1731,6 +1700,7 @@ def template_reanchor_detail(before_src: str, after_src: str, path: str):
 # (not only the scanned one): scripts/weakening_macro_resolve.py.
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import weakening_macro_resolve  # noqa: E402
+import weakening_macro_rows  # noqa: E402
 
 
 def scan(repo: str, base: str, pending_msg=None) -> list:
@@ -1848,6 +1818,11 @@ def scan(repo: str, base: str, pending_msg=None) -> list:
                         lambda t: _mask_noncode(t, rep), _inserted_block_is_safe,
                         (TEST_ATTR_RE, IGNORE_ATTR_RE, SHOULD_PANIC_RE),
                     )
+                    and _array_literals_preserved(before_src, after_src, rep)
+                )
+                and not (
+                    whole
+                    and repetition_row_edit_is_safe(before_src, after_src, rep)
                 )
             ):
                 # A `macro_rules!` test template expands once per invocation,
@@ -1937,6 +1912,20 @@ def scan(repo: str, base: str, pending_msg=None) -> list:
                 }
             )
     return results
+
+
+def _array_literals_preserved(before_src: str, after_src: str, rep: str) -> bool:
+    """See weakening_macro_rows.array_literals_preserved (split out under the
+    file-growth cap); the gate's namespace is passed in as `gate`."""
+    return weakening_macro_rows.array_literals_preserved(
+        argparse.Namespace(**globals()), before_src, after_src, rep)
+
+
+def repetition_row_edit_is_safe(before_src: str, after_src: str, rep: str) -> bool:
+    """See weakening_macro_rows.repetition_row_edit_is_safe (split out under
+    the file-growth cap); the gate's namespace is passed in as `gate`."""
+    return weakening_macro_rows.repetition_row_edit_is_safe(
+        argparse.Namespace(**globals()), before_src, after_src, rep)
 
 
 def main(argv=None) -> int:

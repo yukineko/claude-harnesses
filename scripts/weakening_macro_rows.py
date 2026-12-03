@@ -277,20 +277,7 @@ def repetition_row_edit_is_safe(gate, before_src: str, after_src: str, rep: str)
             e = bc + 1
             while e < len(after_src) and after_src[e].isspace():
                 e += 1
-            # Also cut contiguous `//` line comments directly attached above the
-            # added fn (they are part of the same re-anchor edit, not code).
-            cs = h.start()
-            while True:
-                ls = after_src.rfind("\n", 0, cs) + 1
-                if after_src[ls:cs].strip():
-                    break  # code precedes #[test] on its own line
-                if ls == 0:
-                    break
-                pls = after_src.rfind("\n", 0, ls - 1) + 1
-                if not after_src[pls:ls - 1].lstrip().startswith("//"):
-                    break
-                cs = pls
-            spans_a.append((cs, e, ""))
+            spans_a.append((h.start(), e, ""))
     except _Bail:
         return False
 

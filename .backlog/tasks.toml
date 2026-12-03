@@ -427,3 +427,32 @@ exit 101: : FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 5 filtered out; f
     Finished `test` profile [unoptimized + debuginfo] target(s) in 0.10s
      Running tests/quoted_glob_arg_not_redirect_fp_20261120.rs (target/debug/deps/quoted_glob_arg_not_redirect_fp_20261120-e496cee47af9de0b)
 error: test failed, to rerun pass `-p blastguard --test quoted_glob_arg_not_redirect_fp_20261120`"""
+
+[[task]]
+id = "8b420d33"
+title = "check-test-weakening: user-ruled assertion loosening in a macro_rules! file is Undetermined, not ackable"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "false-positive",
+    "p1",
+]
+touched_files = []
+status = "pending"
+notes = ""
+created_at = 1796321720
+updated_at = 1796321720
+weight = 0.0
+rev = 0
+
+[task.repro]
+outcome = "reproduced"
+cmd = "python3 -m pytest scripts/test_check_test_weakening_fnbody_loosen_ackable_20261204.py -q -k red_"
+rev = "da877af33384578516f52ac02cbb07b3562ee7a8"
+observed_at = 1796321720
+detail = """
+exit 1: 20261204.py:133: AssertionError
+=========================== short test summary info ============================
+FAILED scripts/test_check_test_weakening_fnbody_loosen_ackable_20261204.py::LoosenAckable::test_red_ack_with_justification_passes
+FAILED scripts/test_check_test_weakening_fnbody_loosen_ackable_20261204.py::LoosenAckable::test_red_noack_is_ordinary_finding
+2 failed, 1 deselected in 1.58s"""

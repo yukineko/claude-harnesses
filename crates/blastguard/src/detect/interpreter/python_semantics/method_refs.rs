@@ -54,7 +54,9 @@
 //! a callable reached through anything other than a name of the program text
 //! (`vars(Path)['write_text']`, `Path.__dict__`).
 
-use super::{judge_paths, name, top, Ctx, Decision, Effect, Eval, Tok, Vals};
+use super::{
+    class, judge, judge_paths, name, top, Ctx, Decision, Effect, Eval, InterpreterFacts, Tok, Vals,
+};
 
 /// pathlib methods that write, move, re-permission or remove their receiver.
 const PATH_METHODS: &[&str] = &[
@@ -344,11 +346,9 @@ fn method_effect(m: &str) -> Option<Effect> {
 
 /// The reason for a reference whose target cannot be known at all.
 fn escaped(what: &str) -> Decision {
-    Decision::ask(format!(
-        "the program uses `{what}` other than by calling it directly (it is stored, passed or \
-looked up) — blastguard cannot see which path it is applied to, so it cannot tell whether that \
-removes, overwrites or re-permissions something irreversible"
-    ))
+    let mut facts = InterpreterFacts::new(class::PATH_REF_ESCAPED);
+    facts.what = what.to_string();
+    judge(&facts)
 }
 
 /// Judge a reference to the method `m` whose receiver may name `recv`

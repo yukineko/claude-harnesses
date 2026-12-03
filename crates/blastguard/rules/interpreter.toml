@@ -411,3 +411,45 @@ reason   = "{interp.shape}, and that program runs a shell command it computes (`
 [rule.match]
 tool = "interpreter"
 "interp.classes" = ["computed-shell-script"]
+
+# --- ask: python_semantics under_verdict / escaped ---
+
+[[rule]]
+id       = "interpreter-under-path-unresolved"
+decision = "ask"
+reason   = "the program calls `{interp.call}` on a path blastguard cannot resolve statically — it cannot tell whether that removes or overwrites something irreversible"
+[rule.match]
+tool = "interpreter"
+"interp.classes" = ["under-path-unresolved"]
+
+[[rule]]
+id       = "interpreter-under-tree-top-hidden"
+decision = "ask"
+reason   = "the program calls `{interp.call}` on paths it gets by listing the top of the working tree, dot-named entries included — that can name `.git`, `.githooks` or `.claude`, so blastguard cannot vouch for it"
+[rule.match]
+tool = "interpreter"
+"interp.classes" = ["under-tree-top-hidden"]
+
+[[rule]]
+id       = "interpreter-under-protected-root"
+decision = "ask"
+reason   = "the program calls `{interp.call}` on paths it gets by iterating `{interp.root}`, which holds protected gate/config paths"
+[rule.match]
+tool = "interpreter"
+"interp.classes" = ["under-protected-root"]
+
+[[rule]]
+id       = "interpreter-under-inner-relayed"
+decision = "ask"
+reason   = "the program calls `{interp.call}` on paths it gets by iterating `{interp.root}`, which does what `{interp.line}` does: {interp.detail}"
+[rule.match]
+tool = "interpreter"
+"interp.classes" = ["under-inner-relayed"]
+
+[[rule]]
+id       = "interpreter-path-ref-escaped"
+decision = "ask"
+reason   = "the program uses `{interp.what}` other than by calling it directly (it is stored, passed or looked up) — blastguard cannot see which path it is applied to, so it cannot tell whether that removes, overwrites or re-permissions something irreversible"
+[rule.match]
+tool = "interpreter"
+"interp.classes" = ["path-ref-escaped"]

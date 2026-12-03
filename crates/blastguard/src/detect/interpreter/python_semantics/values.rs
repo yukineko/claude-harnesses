@@ -21,8 +21,8 @@
 //! checked ([`under_verdict`]), not every entry an iteration may reach.
 
 use super::{
-    analyze_shell_payload, name, shell_quote, top, Ctx, Decision, Effect, Eval, PathVal, Tok, Vals,
-    MAX_VALUES,
+    analyze_shell_payload, class, judge, name, shell_quote, top, Ctx, Decision, Effect, Eval,
+    InterpreterFacts, PathVal, Tok, Vals, MAX_VALUES,
 };
 
 /// The arguments after the script word of every run of the file in the
@@ -100,24 +100,21 @@ pub(super) fn under_verdict(
         PathVal::Under { root, hidden } => (root.as_str(), *hidden),
         PathVal::Entry => (".", true),
         _ => {
-            return Decision::ask(format!(
-                "the program calls `{call}` on a path blastguard cannot resolve statically — it \
-cannot tell whether that removes or overwrites something irreversible"
-            ))
+            let mut facts = InterpreterFacts::new(class::UNDER_PATH_UNRESOLVED);
+            facts.call = call.to_string();
+            return judge(&facts);
         }
     };
     if root == "." && hidden {
-        return Decision::ask(format!(
-            "the program calls `{call}` on paths it gets by listing the top of the working tree, \
-dot-named entries included — that can name `.git`, `.githooks` or `.claude`, so blastguard cannot \
-vouch for it"
-        ));
+        let mut facts = InterpreterFacts::new(class::UNDER_TREE_TOP_HIDDEN);
+        facts.call = call.to_string();
+        return judge(&facts);
     }
     if crate::exclude::touches_protected(root) {
-        return Decision::ask(format!(
-            "the program calls `{call}` on paths it gets by iterating `{root}`, which holds \
-protected gate/config paths"
-        ));
+        let mut facts = InterpreterFacts::new(class::UNDER_PROTECTED_ROOT);
+        facts.call = call.to_string();
+        facts.root = root.to_string();
+        return judge(&facts);
     }
     let dir = shell_quote(root);
     let line = match effect {
@@ -129,10 +126,14 @@ protected gate/config paths"
     };
     match analyze_shell_payload(&line, depth, ctx) {
         d @ Decision::Deny(_) => d,
-        Decision::Ask(r) => Decision::ask(format!(
-            "the program calls `{call}` on paths it gets by iterating `{root}`, which does what \
-`{line}` does: {r}"
-        )),
+        Decision::Ask(r) => {
+            let mut facts = InterpreterFacts::new(class::UNDER_INNER_RELAYED);
+            facts.call = call.to_string();
+            facts.root = root.to_string();
+            facts.line = line;
+            facts.detail = r;
+            judge(&facts)
+        }
         Decision::Allow => Decision::Allow,
     }
 }

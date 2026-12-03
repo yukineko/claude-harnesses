@@ -38,7 +38,7 @@ Kill, Readonly, Gh, Tee, Rm, Git, FindXargs, Fileops, Relink, ScriptFile, Execut
 
 | ID | 内容 | 場所 | 規模 |
 |---|---|---|---|
-| R1 | 中継型: コードが重さを決め、ルールは理由文を中継するだけ（git の `git.probe` → `git-probe-deny/ask` の `{git.probe_reason}`、executors の `note_payload`）。spec §12 の「git stage 2」を含む | `detect/git.rs`（28）、`git/apply.rs`（5）、`git/other_worktree.rs`（3）、`git/rm.rs`（2）、`fileops/write_targets.rs`（4）、`executors.rs`（11） | 53 |
+| R1 | 中継型: コードが重さを決め、ルールは理由文を中継するだけ（git の `git.probe` → `git-probe-deny/ask` の `{git.probe_reason}`、executors の `note_payload`）。spec §12 の「git stage 2」を含む。**part A（git 側）は 2026-12-04 に移行済み**（blastguard 0.2.1254: `git.seen` + `git.op/dir/what/why` の事実、固定 id の 36 ルール、`git-probe-deny/ask` と `{git.probe_reason}` は撤去）。残るのは part B（`fileops/write_targets.rs`、`executors.rs`） | ~~`detect/git.rs`（28）、`git/apply.rs`（5）、`git/other_worktree.rs`（3）、`git/rm.rs`（2）~~ 移行済み。残: `fileops/write_targets.rs`（4）、`executors.rs`（11） | 15 |
 | R2 | FindXargs を通らない直書き（`parallel_feed_decision`。2026-12-02 の aa561e6d で Deny が加わった） | 移行済み 2026-12-04（fac62a262）: `rules/find_xargs.toml` の `parallel-feed-programs-deny` / `parallel-feed-code-ask` が判定し、`parallel_feed_decision` は facts（`parallel.feed_classes`、`{parallel.detail}`）だけを作る。RED は `tests/parallel_feed_rules_migrated_red_20261204.rs`。`:783` の `deny_system_harm` は `placed_paths_feed`（xargs rm の feed）にあり、既存ルール `xargs-feed-system` の帰属 | 0 |
 
 ## 未分類（U）

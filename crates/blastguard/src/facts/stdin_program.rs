@@ -42,6 +42,8 @@ pub mod class {
     pub const FD_UNREAD_FORM: &str = "fd_unread_form";
     /// An fd read in a shape the fd tracker does not follow.
     pub const FD_UNFOLLOWED_SHAPE: &str = "fd_unfollowed_shape";
+    /// An fd read the fd tracker does not follow, with the reader's own sentence for why.
+    pub const FD_UNFOLLOWED_RELAYED: &str = "fd_unfollowed_relayed";
     /// The upstream stage runs through an exec wrapper the line does not resolve.
     pub const UNRESOLVED_WRAPPER: &str = "unresolved_wrapper";
     /// `echo` / `printf` / `env` / `command` in the upstream stage may be a shell function.

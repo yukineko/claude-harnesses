@@ -678,6 +678,16 @@ doc = "docs/specs/blastguard-declarative-rules.md"
 reason = "section '4. ルールスキーマ(b)' subsection 'facts 語彙' (egress.classes) and section '10. facts lib の境界(h)': the call site handing the egress shapes observed by detect/sinks.rs and detect.rs to rules/egress.toml (mig-c5-egress); it holds no verdict."
 
 [[spec]]
+path = "crates/blastguard/src/facts/var_expansion_ban.rs"
+doc = "docs/specs/blastguard-declarative-rules.md"
+reason = "section '4. ルールスキーマ(b)' subsection 'facts 語彙' (varexp.classes) and section '10. facts lib の境界(h)': variable-expansion ban fact vocabulary (shellexp scan_command Forbidden) feeding rules/var_expansion_ban.toml."
+
+[[spec]]
+path = "crates/blastguard/src/var_expansion_ban_call.rs"
+doc = "docs/specs/blastguard-declarative-rules.md"
+reason = "section '4. ルールスキーマ(b)' subsection 'facts 語彙' (varexp.classes) and section '10. facts lib の境界(h)': the call site handing the shellexp Forbidden observation from main.rs varexp_overlay to rules/var_expansion_ban.toml (mig-c3-var-expansion-ban); it holds no verdict."
+
+[[spec]]
 path = "crates/blastguard/src/facts/stdin_program.rs"
 doc = "docs/specs/blastguard-declarative-rules.md"
 reason = "section '4. ルールスキーマ(b)' subsection 'facts 語彙' (stdin.classes) and section '10. facts lib の境界(h)': stdin-program fact vocabulary (xargs input items, unmodelled reader options, non-literal upstream emitters, here-string operands, exec-opened fds, wrappers, shadowing functions) feeding rules/stdin_program.toml."

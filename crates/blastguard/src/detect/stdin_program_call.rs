@@ -136,12 +136,17 @@ pub(in crate::detect) fn fd_unread_form(stage: &str, n: u32) -> Decision {
 /// A read of fd `n` in a shape the fd tracker does not follow. `why` is the reader's
 /// sentence for why it could not follow it; `None` is the plain "shape not followed"
 /// reading (a copy into another fd, a competing stdin redirection, an fd path that is
-/// not the script).
+/// not the script). An empty `why` is the same as `None` (the default wording).
 pub(in crate::detect) fn fd_unfollowed_shape(stage: &str, n: u32, why: Option<&str>) -> Decision {
-    let mut f = StdinProgramFacts::of(class::FD_UNFOLLOWED_SHAPE);
+    let why = why.unwrap_or_default();
+    let mut f = StdinProgramFacts::of(if why.is_empty() {
+        class::FD_UNFOLLOWED_SHAPE
+    } else {
+        class::FD_UNFOLLOWED_RELAYED
+    });
     f.stage = stage.trim().to_string();
     f.fd = n.to_string();
-    f.why = why.unwrap_or_default().to_string();
+    f.why = why.to_string();
     judge(&f)
 }
 

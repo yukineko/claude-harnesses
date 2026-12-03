@@ -1,0 +1,24 @@
+# var_expansion_ban rules (catalog C3 VarExpansionBan, mig-c3-var-expansion-ban).
+#
+# The single canonical home of the variable-expansion ban (user ruling
+# 2026-12-01): a Bash command that harness_core::shellexp::scan_command finds
+# `Forbidden` is denied whatever the analyser said (main.rs varexp_overlay keeps
+# an analyser Deny as is). The hand-written Decision in rule_id.rs (varexp_deny)
+# is gone.
+#
+# facts (src/facts/var_expansion_ban.rs, handed over by src/var_expansion_ban_call.rs):
+#   tool = "var_expansion_ban"
+#   varexp.classes    the observed shape (exactly one word: forbidden)
+#   {varexp.detail}   scan_command's reason, inserted verbatim
+#
+# The reason is byte-identical to the legacy one and must keep starting with
+# rule_id::VAREXP_REASON_PREFIX (classified as `variable-expansion`). No allow
+# rule: a record no rule covers is refused (Deny) by the call site.
+
+[[rule]]
+id       = "varexp-forbidden"
+decision = "deny"
+reason   = "blastguard (shellexp): variable expansion / substitution is banned in Bash commands (user ruling 2026-12-01): {varexp.detail}. Spell every path and value literally; the only expansions allowed are $HOME, $PWD, $CLAUDE_CODE_SESSION_ID, $? and ${PIPESTATUS[i]} (never rebound in the same command)."
+[rule.match]
+tool = "var_expansion_ban"
+"varexp.classes" = ["forbidden"]

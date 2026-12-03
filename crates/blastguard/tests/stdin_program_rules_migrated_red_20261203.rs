@@ -34,7 +34,9 @@
 //!   (a here-document body line mentions an fd an `exec` opened),
 //!   `stdin-program-fd-dynamic-spelling` (a read through an fd spelled with an
 //!   expansion), `stdin-program-fd-unread-form` (an fd mention in a form the fd
-//!   tracker does not read), `stdin-program-fd-unfollowed-shape` (an fd read in a
+//!   tracker does not read), `stdin-program-fd-unfollowed-relayed` (the same read
+//!   when another reader relayed its own `why`; split out of `-shape` 2026-12-03,
+//!   class `fd_unfollowed_relayed`), `stdin-program-fd-unfollowed-shape` (an fd read in a
 //!   shape not followed: copy to another fd, competing stdin, reader in a
 //!   subshell / function body, ...), `stdin-program-unresolved-wrapper` (upstream
 //!   stage behind an exec wrapper on a line that is not that bare pipeline),
@@ -199,7 +201,7 @@ const ASK_ROWS: &[(&str, &str)] = &[
     ),
     (
         "exec 3<<< 'echo hi'; f() { bash <&3; }; f",
-        "stdin-program-fd-unfollowed-shape",
+        "stdin-program-fd-unfollowed-relayed",
     ),
 ];
 
@@ -220,6 +222,7 @@ const ALL_IDS: &[&str] = &[
     "stdin-program-fd-dynamic-spelling",
     "stdin-program-fd-unread-form",
     "stdin-program-fd-unfollowed-shape",
+    "stdin-program-fd-unfollowed-relayed",
     "stdin-program-unresolved-wrapper",
     "stdin-program-shadowed-emitter",
 ];

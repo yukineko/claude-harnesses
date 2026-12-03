@@ -737,14 +737,16 @@ fn sanity_allow_twins_of_fp_targets_are_allowed_here() {
     // (user ruling 2026-12-01, harness_core::shellexp) supersedes: `$fd` is a
     // variable expansion, Deny at hook entry. Stricter, no loosening.
     check_control("sanity_1791_twin_fd", "bash <&'$fd'", "deny", "deny");
-    // #1761 control 1. Re-anchored Allow -> Undetermined (main Ask /
-    // subagent Deny): user ruling 2026-11-18 (S4 B.5) -- a perl `-e` inline
-    // program is Undetermined.
-    check_control(
+    // #1761 control 1. Was re-anchored Allow -> Undetermined (main Ask /
+    // subagent Deny) by user ruling 2026-11-18 (S4 B.5: a perl `-e` inline
+    // program is Undetermined); commit 3caada28f (backlog 1f968657, 0.2.985)
+    // then gave an in-place `-pi` program no B.5 opinion and judges its
+    // write target (`m.json`, benign) instead: Allow again. Plain `perl -e`
+    // stays Undetermined (pinned by backlog_20261122_perl_literal_var_path_fp).
+    assert_allow(
         "sanity_perl_pi_e",
-        "perl -pi -e 's/\"0\\.2\\.578\"/\"0.2.579\"/' m.json",
-        "ask",
-        "deny",
+        &["perl -pi -e 's/\"0\\.2\\.578\"/\"0.2.579\"/' m.json"],
+        &[false, true],
     );
 }
 

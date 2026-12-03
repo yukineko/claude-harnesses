@@ -36,6 +36,7 @@ use crate::facts::harm::HarmFacts;
 use crate::facts::high_blast::HighBlastFacts;
 use crate::facts::interpreter::InterpreterFacts;
 use crate::facts::kill::KillFacts;
+use crate::facts::pipeline_overlay::PipelineOverlayFacts;
 use crate::facts::privilege::PrivilegeFacts;
 use crate::facts::protected::ProtectedFacts;
 use crate::facts::readonly::ReadonlyFacts;
@@ -106,6 +107,8 @@ const BUNDLED_SYSTEM_HARM_MARK: &str = include_str!("../../rules/system_harm_mar
 const BUNDLED_REDIRECT: &str = include_str!("../../rules/redirect.toml");
 /// 同梱の analysis_limit ルール (mig-c12-analysis-limit)。同上。
 const BUNDLED_ANALYSIS_LIMIT: &str = include_str!("../../rules/analysis_limit.toml");
+/// 同梱の pipeline_overlay ルール (mig-c4-pipeline-overlay)。同上。
+const BUNDLED_PIPELINE_OVERLAY: &str = include_str!("../../rules/pipeline_overlay.toml");
 /// Bundled ast_table rules (mig-c9-ast-table). Same contract as above.
 const BUNDLED_AST_TABLE: &str = include_str!("../../rules/ast_table.toml");
 
@@ -210,6 +213,12 @@ pub enum Family {
     /// the AST-table judges -- Table B, the deny-target table, the cargo floor,
     /// B.5 / S5 (catalog C9). Listed in [`MIGRATED_FAMILIES`] since part B.
     AstTableJudge,
+    /// `rules/pipeline_overlay.toml`. Evaluates `facts::pipeline_overlay`
+    /// (`RuleSet::evaluate_pipeline_overlay`): the overlay applied after the
+    /// analysis verdict -- unreadable payload, internal error, Ask turned into
+    /// Deny in a subagent / `/flow` driver session, a repeated refusal handed
+    /// back as a question (catalog C4).
+    PipelineOverlay,
 }
 
 /// 移行済みファミリー。kill は kill-migrate (2026-12-01) で移行済み:
@@ -247,6 +256,7 @@ pub const MIGRATED_FAMILIES: &[Family] = &[
     Family::Redirect,
     Family::AnalysisLimit,
     Family::AstTableJudge,
+    Family::PipelineOverlay,
 ];
 
 /// engine への入力 (spec §4 facts 語彙)。facts lib の抽出結果をそのまま包む。
@@ -352,6 +362,8 @@ enum Field {
     RdOp,
     RdClasses,
     AlClasses,
+    PoSite,
+    PoSystemHarm,
     ScriptClasses,
     ExSite,
     ExPayload,
@@ -400,6 +412,7 @@ impl Field {
                 | Field::ExFlagged
                 | Field::FxSystemHarm
                 | Field::HmSystemTarget
+                | Field::PoSystemHarm
                 | Field::FxExecRm
                 | Field::FxExecShell
                 | Field::FxWriteSystem
@@ -436,6 +449,7 @@ enum View<'a> {
     Relink(&'a RelinkFacts),
     Redirect(&'a RedirectFacts),
     AnalysisLimit(&'a AnalysisLimitFacts),
+    PipelineOverlay(&'a PipelineOverlayFacts),
     AstTable(&'a AstTableFacts),
     ScriptFile(&'a ScriptFileFacts),
     Executors(&'a ExecutorsFacts),
@@ -468,6 +482,7 @@ impl View<'_> {
             View::Relink(_) => "relink",
             View::Redirect(_) => "redirect",
             View::AnalysisLimit(_) => "analysis_limit",
+            View::PipelineOverlay(_) => "pipeline_overlay",
             View::AstTable(_) => "ast_table",
             View::ScriptFile(s) => s.tool,
             View::Executors(e) => e.tool,
@@ -545,6 +560,7 @@ impl View<'_> {
             (View::AnalysisLimit(a), Field::AlClasses) => {
                 a.classes.iter().map(String::as_str).collect()
             }
+            (View::PipelineOverlay(p), Field::PoSite) => vec![p.site.as_str()],
             (View::Redirect(r), Field::RdOp) => vec![r.op.as_str()],
             (View::Redirect(r), Field::RdClasses) => r.classes.iter().map(String::as_str).collect(),
             _ => Vec::new(),
@@ -576,6 +592,7 @@ impl View<'_> {
             (View::FindXargs(x), Field::FxConfined) => Some(x.confined),
             (View::FindXargs(x), Field::FxSystemHarm) => Some(x.system_harm),
             (View::Harm(h), Field::HmSystemTarget) => Some(h.system_target),
+            (View::PipelineOverlay(p), Field::PoSystemHarm) => Some(p.system_harm),
             (View::FindXargs(x), Field::FxExecRm) => Some(x.exec_rm),
             (View::FindXargs(x), Field::FxExecShell) => Some(x.exec_shell),
             (View::FindXargs(x), Field::FxWriteSystem) => Some(x.write_system),
@@ -714,6 +731,10 @@ impl View<'_> {
             // var_expansion_ban: `{varexp.detail}` is scan_command's reason, inserted
             // verbatim (one pass: text it carries is not re-expanded).
             View::VarExpansionBan(v) => reason.replace("{varexp.detail}", &v.detail),
+            // pipeline_overlay: `{overlay.reason}` is the reason of the verdict being
+            // transformed, inserted verbatim (one pass: text it carries is not
+            // re-expanded).
+            View::PipelineOverlay(p) => reason.replace("{overlay.reason}", &p.reason),
             // git_env_range: `{git_env_range.detail}` は事実抽出側が組んだ理由文 (名前・値・
             // パス、または probe の理由文) をそのまま差し込む。
             View::GitEnvRange(g) => reason.replace("{git_env_range.detail}", &g.detail),
@@ -866,6 +887,8 @@ fn parse_field(family: Family, name: &str) -> Option<Field> {
         (Family::Redirect, "redirect.op") => Some(Field::RdOp),
         (Family::Redirect, "redirect.classes") => Some(Field::RdClasses),
         (Family::AnalysisLimit, "analysis.classes") => Some(Field::AlClasses),
+        (Family::PipelineOverlay, "overlay.site") => Some(Field::PoSite),
+        (Family::PipelineOverlay, "overlay.system_harm") => Some(Field::PoSystemHarm),
         (Family::ScriptFile, "script.classes") => Some(Field::ScriptClasses),
         (Family::Executors, "exec.site") => Some(Field::ExSite),
         (Family::Executors, "exec.payload") => Some(Field::ExPayload),
@@ -1218,6 +1241,7 @@ impl RuleSet {
                 RuleSet::from_toml(Family::SystemHarmMark, BUNDLED_SYSTEM_HARM_MARK),
                 RuleSet::from_toml(Family::Redirect, BUNDLED_REDIRECT),
                 RuleSet::from_toml(Family::AnalysisLimit, BUNDLED_ANALYSIS_LIMIT),
+                RuleSet::from_toml(Family::PipelineOverlay, BUNDLED_PIPELINE_OVERLAY),
                 RuleSet::from_toml(Family::AstTableJudge, BUNDLED_AST_TABLE),
             ])
         })
@@ -1555,6 +1579,40 @@ impl RuleSet {
             "a git environment / git config range check matched no declarative rule; blastguard refuses to guess",
         )
         .unwrap_or((Outcome::NotCovered, None))
+    }
+
+    /// Evaluate one overlay-site observation (catalog C4). Order and fail-closed
+    /// behaviour are those of [`RuleSet::evaluate_redirect`], with one difference:
+    /// a site no rule covers is a Deny, not the Ask the shared evaluation falls
+    /// back to. An overlay site must never loosen what it was handed (an Ask
+    /// reached inside a subagent would stall), so cannot-determine is the
+    /// restrictive side.
+    pub fn evaluate_pipeline_overlay(
+        &self,
+        facts: &PipelineOverlayFacts,
+    ) -> (Outcome, Option<String>) {
+        if let Some(why) = &self.load_error {
+            return (
+                Outcome::Covered(Decision::Deny(format!(
+                    "blastguard rules failed to load (all denied): {why}"
+                ))),
+                None,
+            );
+        }
+        match self.eval_family(
+            Family::PipelineOverlay,
+            &Determination::known(Some(facts.clone())),
+            View::PipelineOverlay,
+            "an overlay site matched no declarative rule; blastguard refuses to guess",
+        ) {
+            // `None` as the rule id means no rule matched (a matched rule always
+            // carries its id): the shared fallback Ask becomes a Deny here.
+            Some((Outcome::Covered(Decision::Ask(why)), None)) => {
+                (Outcome::Covered(Decision::Deny(why)), None)
+            }
+            Some(other) => other,
+            None => (Outcome::NotCovered, None),
+        }
     }
 
     /// Evaluate one analysis-limit observation (catalog C12). Order and
@@ -1916,6 +1974,20 @@ pub fn judge_git_env_range(f: &GitEnvRangeFacts) -> (Decision, Option<String>) {
         Outcome::Undetermined(why) => Decision::Deny(why),
     };
     (decision.hardened(), rule_id)
+}
+
+/// One overlay site (catalog C4) judged by the bundled `pipeline_overlay` rules.
+/// The verdict and its reason text are `rules/pipeline_overlay.toml`'s. A site no
+/// rule covers, an undecidable record and a failed rule load are a Deny.
+pub fn judge_pipeline_overlay(f: &PipelineOverlayFacts) -> Decision {
+    match RuleSet::bundled_for(Family::PipelineOverlay).evaluate_pipeline_overlay(f) {
+        (Outcome::Covered(d), _) => d,
+        (Outcome::NotCovered, _) => Decision::Deny(
+            "an overlay site was not covered by any declarative rule; blastguard refuses to guess"
+                .to_string(),
+        ),
+        (Outcome::Undetermined(why), _) => Decision::Deny(why),
+    }
 }
 
 /// 同梱ルール ([`RuleSet::bundled`]) で facts を評価する (spec §5-§7)。

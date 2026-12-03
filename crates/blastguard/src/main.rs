@@ -58,8 +58,9 @@
 //! the three-answer rule to 25-odd sub-analysers while its own front door
 //! returned two, and this paragraph is why that read as deliberate.
 
+use blastguard::facts::pipeline_overlay::{site as overlay_site, PipelineOverlayFacts};
 use blastguard::model::Decision;
-use blastguard::rule_id::INTERNAL_ERROR_REASON;
+use blastguard::ruleengine::judge_pipeline_overlay;
 use blastguard::scope::SafeRoots;
 use blastguard::{approve, hookio, interactive, rule_id};
 use harness_core::blocklog;
@@ -355,7 +356,7 @@ fn run() {
             // No session id can be read from an unparseable payload, so the
             // `/flow` driver mapping cannot apply (`driver = false`).
             emit(
-                Decision::ask(UNREADABLE_PAYLOAD),
+                judge_pipeline_overlay(&PipelineOverlayFacts::at(overlay_site::PAYLOAD_UNREADABLE)),
                 None,
                 &raw,
                 subagent,
@@ -590,13 +591,6 @@ fn flow_driver_session(input: &HookInput) -> bool {
     )
 }
 
-/// The prefix of a driver session's `Ask` turned `Deny` (user ruling
-/// 2026-11-21). The original ask reason follows it verbatim.
-const FLOW_DRIVER_DENY: &str = "blastguard: this session is a registered /flow driver, which never \
-gets a permission prompt (user ruling 2026-11-21 「非破壊はAllow、他はDeny」), and this call is not \
-statically safe, so it is denied instead of asked. The exact command is in the blastguard block log. \
-Do not retry it another way; record it and move on.\n\n";
-
 /// The raw stdin of the verdict path, kept so a PANIC on that path (blocked
 /// with exit 2 by [`run_verdict_guarded`]) can still be recorded in the block
 /// log with the call it blocked. Set once, right after the read.
@@ -695,25 +689,13 @@ fn relay_annotation(
 /// `Deny` and `Allow` pass through untouched.
 fn harden_for_subagent(decision: Decision) -> Decision {
     match decision {
-        Decision::Ask(reason) => Decision::Deny(format!(
-            "blastguard: this call was made inside a subagent, where nobody can \
-             answer a permission prompt, so it is denied instead of asked. Do not \
-             retry it another way. Stop and report the reason below verbatim to \
-             your parent agent so a human can decide.\n\n{reason}"
+        Decision::Ask(reason) => judge_pipeline_overlay(&PipelineOverlayFacts::over(
+            overlay_site::SUBAGENT_ASK,
+            &reason,
         )),
         other => other,
     }
 }
-
-/// The reason attached to a payload blastguard could not parse at all.
-///
-/// A `const` rather than an inline literal so `rule_id` classifies it from the
-/// same string the emitter uses — the drift between those two would be silent,
-/// filing every schema break under `"unknown"`.
-const UNREADABLE_PAYLOAD: &str =
-    "blastguard could not parse this hook payload, so the tool call was never \
-analysed — refusing to guess. If this recurs, the hook's payload schema has \
-drifted from what Claude Code sends and needs updating.";
 
 /// Harden, write the block log, print, and only then record telemetry.
 ///
@@ -805,7 +787,10 @@ fn emit(
             blocklog::DecisionKind::Deny
         };
         let decision = match decision {
-            Decision::Ask(reason) => Decision::Deny(format!("{FLOW_DRIVER_DENY}{reason}")),
+            Decision::Ask(reason) => judge_pipeline_overlay(&PipelineOverlayFacts::over(
+                overlay_site::FLOW_DRIVER_ASK,
+                &reason,
+            )),
             other => other,
         };
         let annotation = match &decision {
@@ -1066,7 +1051,10 @@ fn downgrade_on_repeat(input: Option<&HookInput>, decision: Decision) -> Decisio
         return decision;
     };
     // User ruling 2026-11-07 (「1は絶対にdenyでいい」): a command that harms the
-    // system stays Deny on every request. See `model::SYSTEM_HARM_MARK`.
+    // system stays Deny on every request. See `model::SYSTEM_HARM_MARK`. The
+    // repeat site's rules (`overlay-repeat-system-harm-stays-deny`) keep it a
+    // Deny; this early return only spares the ledger lookup (it leaves the
+    // verdict as it came).
     if decision.is_system_harm() {
         return decision;
     }
@@ -1079,9 +1067,9 @@ fn downgrade_on_repeat(input: Option<&HookInput>, decision: Decision) -> Decisio
     if !harness_core::repeat::must_yield("blastguard", &fingerprint) {
         return decision;
     }
-    Decision::Ask(format!(
-        "{reason}\n\n(2度目の同一要求です。blastguard は同じ指示を2度は上書きしません — \
-         この判断は人間に返されました。)"
+    judge_pipeline_overlay(&PipelineOverlayFacts::over(
+        overlay_site::REPEAT_REFUSAL,
+        reason,
     ))
 }
 
@@ -1157,7 +1145,10 @@ fn analyse_with_diff(
     });
     let (decision, diff) = match result {
         Ok(pair) => pair,
-        Err(_) => (Decision::deny(INTERNAL_ERROR_REASON), None),
+        Err(_) => (
+            judge_pipeline_overlay(&PipelineOverlayFacts::at(overlay_site::INTERNAL_ERROR)),
+            None,
+        ),
     };
     (varexp_overlay(input, decision), diff)
 }

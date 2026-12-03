@@ -1402,6 +1402,11 @@ doc = "docs/specs/blastguard-declarative-rules.md"
 reason = "section '4. ルールスキーマ(b)' subsection 'facts 語彙' (analysis.classes) and section '10. facts lib の境界(h)': analysis-limit fact vocabulary feeding rules/analysis_limit.toml (mig-c12-analysis-limit); it holds no verdict."
 
 [[spec]]
+path = "crates/blastguard/src/facts/pipeline_overlay.rs"
+doc = "docs/specs/blastguard-declarative-rules.md"
+reason = "section '4. ルールスキーマ(b)' subsection 'facts 語彙' (overlay.site / overlay.system_harm) and section '10. facts lib の境界(h)': overlay-site fact vocabulary feeding rules/pipeline_overlay.toml (mig-c4-pipeline-overlay); it holds no verdict."
+
+[[spec]]
 path = "crates/blastguard/src/detect/analysis_call.rs"
 doc = "docs/specs/blastguard-declarative-rules.md"
 reason = "section '4. ルールスキーマ(b)' subsection 'facts 語彙' (analysis.classes) and section '10. facts lib の境界(h)': the call site handing the analysis-limit observations of detect.rs, command_at.rs, readings.rs, budget.rs, cwd.rs and brace_words.rs to rules/analysis_limit.toml (mig-c12-analysis-limit); it holds no verdict."

@@ -22,6 +22,7 @@ pub mod harm;
 pub mod high_blast;
 pub mod interpreter;
 pub mod kill;
+pub mod pipeline_overlay;
 pub mod privilege;
 pub mod protected;
 pub mod readonly;

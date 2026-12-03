@@ -6,6 +6,7 @@
 
 pub mod condukt;
 pub mod device;
+pub mod egress;
 pub mod executors;
 pub mod fileops;
 pub mod find_xargs;

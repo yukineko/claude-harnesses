@@ -313,10 +313,11 @@ fn migrated_families_is_exactly_kill_after_kill_migrate() {
             blastguard::ruleengine::Family::Protected,
             blastguard::ruleengine::Family::Privilege,
             blastguard::ruleengine::Family::DestructiveDevice,
+            blastguard::ruleengine::Family::Egress,
             blastguard::ruleengine::Family::GitEnvRange,
             blastguard::ruleengine::Family::SystemHarmMark,
         ],
-        "kill, readonly, gh, tee, rm, git, find/xargs, fileops, relink, script_file, executors, system_paths, condukt, high_blast, scratch_place, protected, privilege, destructive_device and git_env_range are migrated (2026-12-03)"
+        "kill, readonly, gh, tee, rm, git, find/xargs, fileops, relink, script_file, executors, system_paths, condukt, high_blast, scratch_place, protected, privilege, destructive_device, egress and git_env_range are migrated (2026-12-03)"
     );
 }
 

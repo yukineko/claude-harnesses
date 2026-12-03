@@ -23,6 +23,7 @@
 
 use crate::facts::condukt::CondukFacts;
 use crate::facts::device::DeviceFacts;
+use crate::facts::egress::EgressFacts;
 use crate::facts::executors::ExecutorsFacts;
 use crate::facts::fileops::FileopsFacts;
 use crate::facts::find_xargs::FindXargsFacts;
@@ -81,6 +82,8 @@ const BUNDLED_PROTECTED: &str = include_str!("../../rules/protected.toml");
 /// 同梱の privilege ルール (privilege-migrate)。同上。
 const BUNDLED_PRIVILEGE: &str = include_str!("../../rules/privilege.toml");
 const BUNDLED_DESTRUCTIVE_DEVICE: &str = include_str!("../../rules/destructive_device.toml");
+/// Bundled egress rules (mig-c5-egress). Same contract as above.
+const BUNDLED_EGRESS: &str = include_str!("../../rules/egress.toml");
 /// 同梱の git_env_range ルール (git-env-range-migrate)。同上。
 const BUNDLED_GIT_ENV_RANGE: &str = include_str!("../../rules/git_env_range.toml");
 /// 同梱の system_harm_mark ルール (mig-c11-system-harm-mark)。同上。
@@ -153,6 +156,10 @@ pub enum Family {
     /// (`RuleSet::evaluate_device`)。デバイス破壊・fork bomb・`shred` など、取り戻せない
     /// 破壊 (カタログ C10)。
     DestructiveDevice,
+    /// `rules/egress.toml`. Evaluates `facts::egress` (`RuleSet::evaluate_egress`): remote
+    /// fetch piped into an interpreter, upload / exfiltration, `nc` fed a file, `/dev/tcp`
+    /// (catalog C5).
+    Egress,
     /// `rules/git_env_range.toml`。`facts::git_env_range` の facts を評価する
     /// (`RuleSet::evaluate_git_env_range`)。git の環境変数 / git config による範囲拒否。
     GitEnvRange,
@@ -188,6 +195,7 @@ pub const MIGRATED_FAMILIES: &[Family] = &[
     Family::Protected,
     Family::Privilege,
     Family::DestructiveDevice,
+    Family::Egress,
     Family::GitEnvRange,
     Family::SystemHarmMark,
 ];
@@ -304,6 +312,7 @@ enum Field {
     PrClasses,
     PvClasses,
     DvClasses,
+    EgClasses,
     GerClasses,
     HmSystemTarget,
 }
@@ -359,6 +368,7 @@ enum View<'a> {
     Protected(&'a ProtectedFacts),
     Privilege(&'a PrivilegeFacts),
     Device(&'a DeviceFacts),
+    Egress(&'a EgressFacts),
     GitEnvRange(&'a GitEnvRangeFacts),
     Harm(&'a HarmFacts),
     Git(&'a GitFacts),
@@ -384,6 +394,7 @@ impl View<'_> {
             View::Protected(_) => "protected",
             View::Privilege(_) => "privilege",
             View::Device(_) => "device",
+            View::Egress(_) => "egress",
             View::GitEnvRange(_) => "git_env_range",
             View::Harm(_) => "harm",
             View::Git(_) => "git",
@@ -439,6 +450,7 @@ impl View<'_> {
                 p.classes.iter().map(String::as_str).collect()
             }
             (View::Device(d), Field::DvClasses) => d.classes.iter().map(String::as_str).collect(),
+            (View::Egress(e), Field::EgClasses) => e.classes.iter().map(String::as_str).collect(),
             (View::GitEnvRange(g), Field::GerClasses) => {
                 g.classes.iter().map(String::as_str).collect()
             }
@@ -527,6 +539,32 @@ impl View<'_> {
                 .replace("{privilege.name}", &p.name),
             // device: `{device.detail}` は呼び出し点が組んだ質問文 (安全な root と対象を名指しする)。
             View::Device(d) => reason.replace("{device.detail}", &d.detail),
+            // egress: `{egress.up}` / `{egress.down}` / `{egress.target}` are the call site's
+            // observed text, inserted verbatim.
+            // One pass, so command text that itself contains a placeholder is not re-expanded.
+            View::Egress(e) => {
+                let mut out = String::with_capacity(reason.len());
+                let mut rest = reason;
+                while let Some(at) = rest.find("{egress.") {
+                    out.push_str(&rest[..at]);
+                    let tail = &rest[at..];
+                    let (name, val) = if tail.starts_with("{egress.up}") {
+                        ("{egress.up}", &e.up)
+                    } else if tail.starts_with("{egress.down}") {
+                        ("{egress.down}", &e.down)
+                    } else if tail.starts_with("{egress.target}") {
+                        ("{egress.target}", &e.target)
+                    } else {
+                        out.push('{');
+                        rest = &tail[1..];
+                        continue;
+                    };
+                    out.push_str(val);
+                    rest = &tail[name.len()..];
+                }
+                out.push_str(rest);
+                out
+            }
             // git_env_range: `{git_env_range.detail}` は事実抽出側が組んだ理由文 (名前・値・
             // パス、または probe の理由文) をそのまま差し込む。
             View::GitEnvRange(g) => reason.replace("{git_env_range.detail}", &g.detail),
@@ -645,6 +683,7 @@ fn parse_field(family: Family, name: &str) -> Option<Field> {
         (Family::Protected, "protected.classes") => Some(Field::PrClasses),
         (Family::Privilege, "privilege.classes") => Some(Field::PvClasses),
         (Family::DestructiveDevice, "device.classes") => Some(Field::DvClasses),
+        (Family::Egress, "egress.classes") => Some(Field::EgClasses),
         (Family::GitEnvRange, "git_env_range.classes") => Some(Field::GerClasses),
         (Family::SystemHarmMark, "harm.system_target") => Some(Field::HmSystemTarget),
         (Family::Readonly, "readonly.read_only") => Some(Field::RoReadOnly),
@@ -716,6 +755,7 @@ fn parse_cond(family: Family, key: &str, v: &toml::Value) -> Result<Cond, String
             | Field::PrClasses
             | Field::PvClasses
             | Field::DvClasses
+            | Field::EgClasses
             | Field::GerClasses
             | Field::FxFeedClasses => Ok(Cond::EqList(field, str_list(v).ok_or_else(bad)?)),
             _ => Ok(Cond::EqStr(field, v.as_str().ok_or_else(bad)?.to_string())),
@@ -935,6 +975,7 @@ impl RuleSet {
                 RuleSet::from_toml(Family::Protected, BUNDLED_PROTECTED),
                 RuleSet::from_toml(Family::Privilege, BUNDLED_PRIVILEGE),
                 RuleSet::from_toml(Family::DestructiveDevice, BUNDLED_DESTRUCTIVE_DEVICE),
+                RuleSet::from_toml(Family::Egress, BUNDLED_EGRESS),
                 RuleSet::from_toml(Family::GitEnvRange, BUNDLED_GIT_ENV_RANGE),
                 RuleSet::from_toml(Family::SystemHarmMark, BUNDLED_SYSTEM_HARM_MARK),
             ])
@@ -1270,6 +1311,27 @@ impl RuleSet {
             &Determination::known(Some(facts.clone())),
             View::Device,
             "a destructive-device check matched no declarative rule; blastguard refuses to guess",
+        )
+        .unwrap_or((Outcome::NotCovered, None))
+    }
+
+    /// Evaluate the facts of one egress decision point. Evaluation order and
+    /// fail-closed behaviour are those of [`RuleSet::evaluate_device`]; no matching
+    /// rule is `NotCovered`.
+    pub fn evaluate_egress(&self, facts: &EgressFacts) -> (Outcome, Option<String>) {
+        if let Some(why) = &self.load_error {
+            return (
+                Outcome::Covered(Decision::Deny(format!(
+                    "blastguard rules failed to load (all denied): {why}"
+                ))),
+                None,
+            );
+        }
+        self.eval_family(
+            Family::Egress,
+            &Determination::known(Some(facts.clone())),
+            View::Egress,
+            "an egress check matched no declarative rule; blastguard refuses to guess",
         )
         .unwrap_or((Outcome::NotCovered, None))
     }

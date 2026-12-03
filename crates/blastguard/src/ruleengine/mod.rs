@@ -36,6 +36,7 @@ use crate::facts::kill::KillFacts;
 use crate::facts::privilege::PrivilegeFacts;
 use crate::facts::protected::ProtectedFacts;
 use crate::facts::readonly::ReadonlyFacts;
+use crate::facts::redirect::RedirectFacts;
 use crate::facts::relink::RelinkFacts;
 use crate::facts::rm::RmFacts;
 use crate::facts::scratch_place::ScratchPlaceFacts;
@@ -96,6 +97,8 @@ const BUNDLED_VAR_EXPANSION_BAN: &str = include_str!("../../rules/var_expansion_
 const BUNDLED_GIT_ENV_RANGE: &str = include_str!("../../rules/git_env_range.toml");
 /// 同梱の system_harm_mark ルール (mig-c11-system-harm-mark)。同上。
 const BUNDLED_SYSTEM_HARM_MARK: &str = include_str!("../../rules/system_harm_mark.toml");
+/// 同梱の redirect ルール (mig-c8-redirect)。同上。
+const BUNDLED_REDIRECT: &str = include_str!("../../rules/redirect.toml");
 
 /// engine の三値 (spec §6 / §7)。
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -183,6 +186,9 @@ pub enum Family {
     /// (`RuleSet::evaluate_harm`)。shape Deny の対象が system / home そのものだったとき、
     /// 同じ理由文のまま system harm マークを付ける後付けの判定 (カタログ C11)。
     SystemHarmMark,
+    /// `rules/redirect.toml`. Evaluates `facts::redirect` (`RuleSet::evaluate_redirect`):
+    /// one observation about the write target of a `>` / `>>` / heredoc redirect (catalog C8).
+    Redirect,
 }
 
 /// 移行済みファミリー。kill は kill-migrate (2026-12-01) で移行済み:
@@ -216,6 +222,7 @@ pub const MIGRATED_FAMILIES: &[Family] = &[
     Family::VarExpansionBan,
     Family::GitEnvRange,
     Family::SystemHarmMark,
+    Family::Redirect,
 ];
 
 /// engine への入力 (spec §4 facts 語彙)。facts lib の抽出結果をそのまま包む。
@@ -318,6 +325,8 @@ enum Field {
     FileopsClasses,
     RelinkSite,
     RelinkLanding,
+    RdOp,
+    RdClasses,
     ScriptClasses,
     ExSite,
     ExPayload,
@@ -397,6 +406,7 @@ enum View<'a> {
     FindXargs(&'a FindXargsFacts),
     Fileops(&'a FileopsFacts),
     Relink(&'a RelinkFacts),
+    Redirect(&'a RedirectFacts),
     ScriptFile(&'a ScriptFileFacts),
     Executors(&'a ExecutorsFacts),
 }
@@ -425,6 +435,7 @@ impl View<'_> {
             View::FindXargs(f) => f.tool,
             View::Fileops(f) => f.tool.as_str(),
             View::Relink(_) => "relink",
+            View::Redirect(_) => "redirect",
             View::ScriptFile(s) => s.tool,
             View::Executors(e) => e.tool,
         }
@@ -494,6 +505,8 @@ impl View<'_> {
             (View::Gh(g), Field::GhMethod) => one(&g.method),
             (View::Relink(r), Field::RelinkSite) => vec![r.site.as_str()],
             (View::Relink(r), Field::RelinkLanding) => vec![r.landing.as_str()],
+            (View::Redirect(r), Field::RdOp) => vec![r.op.as_str()],
+            (View::Redirect(r), Field::RdClasses) => r.classes.iter().map(String::as_str).collect(),
             _ => Vec::new(),
         }
     }
@@ -551,6 +564,7 @@ impl View<'_> {
             View::Rm(r) => reason.replace("{rm.detail}", &r.detail),
             // relink: `{relink.detail}` is the call site's reason, inserted verbatim.
             View::Relink(r) => reason.replace("{relink.detail}", &r.detail),
+            View::Redirect(r) => reason.replace("{redirect.detail}", &r.detail),
             // system_paths: `{syspaths.detail}` は事実抽出側が組んだ理由文 (コマンド・対象
             // パス名・SYSTEM_HARM_MARK を含みうる) をそのまま差し込む。
             View::SystemPaths(s) => reason.replace("{syspaths.detail}", &s.detail),
@@ -705,6 +719,8 @@ fn parse_field(family: Family, name: &str) -> Option<Field> {
         (Family::Fileops, "fileops.classes") => Some(Field::FileopsClasses),
         (Family::Relink, "relink.site") => Some(Field::RelinkSite),
         (Family::Relink, "relink.landing") => Some(Field::RelinkLanding),
+        (Family::Redirect, "redirect.op") => Some(Field::RdOp),
+        (Family::Redirect, "redirect.classes") => Some(Field::RdClasses),
         (Family::ScriptFile, "script.classes") => Some(Field::ScriptClasses),
         (Family::Executors, "exec.site") => Some(Field::ExSite),
         (Family::Executors, "exec.payload") => Some(Field::ExPayload),
@@ -1050,6 +1066,7 @@ impl RuleSet {
                 RuleSet::from_toml(Family::VarExpansionBan, BUNDLED_VAR_EXPANSION_BAN),
                 RuleSet::from_toml(Family::GitEnvRange, BUNDLED_GIT_ENV_RANGE),
                 RuleSet::from_toml(Family::SystemHarmMark, BUNDLED_SYSTEM_HARM_MARK),
+                RuleSet::from_toml(Family::Redirect, BUNDLED_REDIRECT),
             ])
         })
     }
@@ -1159,6 +1176,27 @@ impl RuleSet {
             &Determination::known(Some(facts.clone())),
             View::Relink,
             "relink matched no declarative rule; blastguard refuses to guess",
+        )
+        .unwrap_or((Outcome::NotCovered, None))
+    }
+
+    /// 1 つの redirect 書き込み先の観測 (facts) を評価する。評価順・fail-closed は
+    /// [`RuleSet::evaluate_relink`] と同じ。どのルールにも一致しなければ `NotCovered`
+    /// (呼び出し点が Ask に倒す)。
+    pub fn evaluate_redirect(&self, facts: &RedirectFacts) -> (Outcome, Option<String>) {
+        if let Some(why) = &self.load_error {
+            return (
+                Outcome::Covered(Decision::Deny(format!(
+                    "blastguard rules failed to load (all denied): {why}"
+                ))),
+                None,
+            );
+        }
+        self.eval_family(
+            Family::Redirect,
+            &Determination::known(Some(facts.clone())),
+            View::Redirect,
+            "a redirect check matched no declarative rule; blastguard refuses to guess",
         )
         .unwrap_or((Outcome::NotCovered, None))
     }

@@ -1,0 +1,116 @@
+# Declarative rules (docs/specs/blastguard-declarative-rules.md section 4).
+# Evaluation order: deny -> ask -> allow.
+# Sole canon for the write-target verdicts of `>` / `>>` / heredoc redirects
+# (catalog C8, mig-c8-redirect). The old Decision sites in detect.rs,
+# detect/redirect.rs, detect/tee.rs and detect/heredoc_data.rs are gone.
+#
+# facts (src/facts/redirect.rs; extracted at the call sites in
+# detect/redirect_call.rs and detect.rs):
+#   redirect.op       truncate / append / heredoc
+#   redirect.classes  exactly one class word: system, protected, command_config,
+#                     existing, unplaceable, glob_unplaced, heredoc_undetermined,
+#                     confined, landing_undetermined, interpreter_body,
+#                     runtime_target
+#   {redirect.detail} the reason text naming the target and the finding
+# Cannot-determine classes are Ask (CLAUDE.md section 3). The system class is
+# system harm: its detail carries SYSTEM_HARM_MARK and stays Deny.
+
+# A redirect target lands in a system directory; a NEW file there is itself the change.
+[[rule]]
+id       = "redirect-system-path"
+decision = "deny"
+reason   = "{redirect.detail}"
+[rule.match]
+tool = "redirect"
+"redirect.classes_any" = ["system"]
+
+# A truncating redirect onto an existing (or undeterminable) file destroys its contents.
+[[rule]]
+id       = "redirect-truncate-existing"
+decision = "deny"
+reason   = "{redirect.detail}"
+[rule.match]
+tool = "redirect"
+"redirect.op" = "truncate"
+"redirect.classes_any" = ["existing"]
+
+# Protected gate/config path, workflow file, unresolvable link, LaunchAgents new file.
+[[rule]]
+id       = "redirect-protected-path"
+decision = "ask"
+reason   = "{redirect.detail}"
+[rule.match]
+tool = "redirect"
+"redirect.classes_any" = ["protected"]
+
+# The target names command-running configuration.
+[[rule]]
+id       = "redirect-command-config"
+decision = "ask"
+reason   = "{redirect.detail}"
+[rule.match]
+tool = "redirect"
+"redirect.classes_any" = ["command_config"]
+
+# A relative target after a cd/pushd/popd blastguard cannot resolve.
+[[rule]]
+id       = "redirect-unplaceable-relative"
+decision = "ask"
+reason   = "{redirect.detail}"
+[rule.match]
+tool = "redirect"
+"redirect.classes_any" = ["unplaceable"]
+
+# A glob target that cannot be placed.
+[[rule]]
+id       = "redirect-glob-unplaced"
+decision = "ask"
+reason   = "{redirect.detail}"
+[rule.match]
+tool = "redirect"
+"redirect.classes_any" = ["glob_unplaced"]
+
+# A heredoc body written to a file an undetermined word of another command may name.
+[[rule]]
+id       = "redirect-heredoc-undetermined"
+decision = "ask"
+reason   = "{redirect.detail}"
+[rule.match]
+tool = "redirect"
+"redirect.classes_any" = ["heredoc_undetermined"]
+
+# A truncating redirect confined to a session root.
+[[rule]]
+id       = "redirect-confined"
+decision = "ask"
+reason   = "{redirect.detail}"
+[rule.match]
+tool = "redirect"
+"redirect.classes_any" = ["confined"]
+
+# The real landing of the target could not be determined.
+[[rule]]
+id       = "redirect-landing-undetermined"
+decision = "ask"
+reason   = "{redirect.detail}"
+[rule.match]
+tool = "redirect"
+"redirect.classes_any" = ["landing_undetermined"]
+
+# Redirect-looking text in a quoted heredoc body fed to a code interpreter.
+[[rule]]
+id       = "redirect-interpreter-body"
+decision = "ask"
+reason   = "{redirect.detail}"
+[rule.match]
+tool = "redirect"
+"redirect.classes_any" = ["interpreter_body"]
+
+# An append target that only exists at run time.
+[[rule]]
+id       = "redirect-runtime-target"
+decision = "ask"
+reason   = "{redirect.detail}"
+[rule.match]
+tool = "redirect"
+"redirect.classes_any" = ["runtime_target"]

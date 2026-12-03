@@ -125,6 +125,7 @@ pub(crate) fn readonly_top_level_facts(
     readonly::top_level_facts(command)
 }
 pub(crate) mod redirect;
+mod redirect_call;
 mod relink;
 mod rm;
 mod runner_wrapper;
@@ -187,9 +188,11 @@ use readonly::{
 
 use protected_call::{
     glob_literal_prefix, protected_disarm_deny, protected_glob_deny, protected_landing_block,
-    protected_path_block, protected_path_block_at, protected_path_lexical_block,
-    protected_reown_ask, protected_tree_deny, real_system_path_block, system_path_block,
+    protected_path_block, protected_path_block_at, protected_path_lexical_observed,
+    protected_path_observed_at, protected_reown_ask, protected_tree_deny, real_system_path_block,
+    real_system_path_observed, system_path_block, system_path_observed,
 };
+use redirect_call::{judge_observed, op_of};
 
 use interpreter::{
     analyze_code_interpreter, interpreter_code_verdict, irreversible_git_subcommand,
@@ -253,7 +256,7 @@ use redirect::{
     append_target_occurrences, dequoted_target_recovery, line_append_targets, line_targets,
     physical_redirect_spelling, place_redirect_target, redirect_target_candidates,
     redirect_target_is_safe, redirect_target_occurrences, redirect_target_undeterminable,
-    redirect_targets, temp_disposable_redirect_target, unplaceable_redirect_ask,
+    redirect_targets, temp_disposable_redirect_target,
 };
 
 /// Top-level entry WITH a location model: same dispatch as [`detect`], but the
@@ -861,15 +864,15 @@ fn detect_bash_rules(cmd: &str, depth: usize, ctx: &Ctx<'_>) -> Decision {
                 Err(raw) => {
                     // Unplaced: no base to resolve symlinks against, so lexical
                     // only; the unplaceable Ask below covers the rest.
-                    if let Some(deny) = protected_path_lexical_block(ctx, "redirect", &raw) {
-                        return deny;
+                    if let Some(o) = protected_path_lexical_observed(ctx, "redirect", &raw) {
+                        return judge_observed(op_of(false), o);
                     }
-                    line_level_asks.push(unplaceable_redirect_ask(">", &raw));
+                    line_level_asks.push(redirect_call::unplaceable(">", &raw));
                     continue;
                 }
             };
-            if let Some(deny) = protected_path_block_at(ctx, "redirect", &target, &physical) {
-                return deny;
+            if let Some(o) = protected_path_observed_at(ctx, "redirect", &target, &physical) {
+                return judge_observed(op_of(false), o);
             }
             if let Some(deny) = ast::redirect_glob_deny_target(&target, false, ctx.scope) {
                 return deny;
@@ -878,7 +881,7 @@ fn detect_bash_rules(cmd: &str, depth: usize, ctx: &Ctx<'_>) -> Decision {
             // (own checkout: settings only, ruling 2026-11-20): never looser
             // than `>>` (rule 2b; 2e704124).
             if tee::redirect_names_command_running_config(&target, ctx) {
-                let ask = tee::command_running_config_write_ask(">", "overwrites", &target);
+                let ask = redirect_call::command_config(">", "overwrites", &target);
                 line_level_asks.push(ask);
             }
             // Relinked earlier on the line: judge where it really lands (relink.rs).
@@ -900,18 +903,18 @@ fn detect_bash_rules(cmd: &str, depth: usize, ctx: &Ctx<'_>) -> Decision {
                 // reports `NothingToDestroy` for a path that does not exist yet, and
                 // `continue`s past it into Allow. That is the correct answer to the
                 // question it was asked and the wrong question for `/etc/sudoers.d`.
-                if let Some(deny) = system_path_block("redirect", &target, ctx) {
-                    return deny;
+                if let Some(o) = system_path_observed("redirect", &target, ctx) {
+                    return judge_observed(op_of(false), o);
                 }
                 // The same axis on the path the kernel really writes (2287ebae):
                 // a symlink in the text can land a NEW file in `/etc` that the
                 // lexical check above never sees.
-                let landing_undetermined = match real_system_path_block("redirect", &physical, ctx)
-                {
-                    Ok(Some(deny)) => return deny,
-                    Ok(None) => None,
-                    Err(why) => Some(why),
-                };
+                let landing_undetermined =
+                    match real_system_path_observed("redirect", &physical, ctx) {
+                        Ok(Some(o)) => return judge_observed(op_of(false), o),
+                        Ok(None) => None,
+                        Err(why) => Some(why),
+                    };
                 // RECOVERABILITY runs FIRST (operator ruling 2026-09-09). The two
                 // verdicts this precedes — the confined ask and the flat deny —
                 // fired 63 times across 25 transcripts, and neither had ever asked
@@ -948,7 +951,7 @@ fn detect_bash_rules(cmd: &str, depth: usize, ctx: &Ctx<'_>) -> Decision {
                             format!("`{target}` is a glob that may expand to an existing file"),
                         ),
                         tee::GlobPlacement::Unresolved => {
-                            line_level_asks.push(tee::unplaceable_glob_ask(">", &target));
+                            line_level_asks.push(redirect_call::glob_unplaced(">", &target));
                             continue;
                         }
                     }
@@ -976,10 +979,14 @@ fn detect_bash_rules(cmd: &str, depth: usize, ctx: &Ctx<'_>) -> Decision {
                     // "could not check" is not "clean" (CLAUDE.md §3).
                     crate::reversible::Recovery::NothingToDestroy => {
                         if let Some(why) = &landing_undetermined {
-                            line_level_asks.push(Decision::ask(format!(
-                                "'> {target}' creates a file, and {why} — blastguard cannot tell \
-whether it lands in a system directory"
-                            )));
+                            line_level_asks.push(redirect_call::judge(
+                                op_of(false),
+                                crate::facts::redirect::class::LANDING_UNDETERMINED,
+                                format!(
+                                    "'> {target}' creates a file, and {why} — blastguard cannot \
+tell whether it lands in a system directory"
+                                ),
+                            ));
                             continue;
                         }
                         true
@@ -1044,10 +1051,14 @@ whether it lands in a system directory"
                 // so `cd /usr && echo x > lib/f` is judged as `/usr/lib/f` and can
                 // no longer come out "confined" to the session tree.
                 if let Some(root) = ctx.confined_root("redirect", &[located.as_str()]) {
-                    line_level_asks.push(confined_ask(
-                        "truncating redirect",
-                        &root,
-                        &[located.as_str()],
+                    line_level_asks.push(redirect_call::judge(
+                        op_of(false),
+                        crate::facts::redirect::class::CONFINED,
+                        confined::confined_ask_reason(
+                            "truncating redirect",
+                            &root,
+                            &[located.as_str()],
+                        ),
                     ));
                     continue;
                 }
@@ -1064,8 +1075,7 @@ overwrite this session's to make",
                     ),
                     _ => recovery.describe(),
                 };
-                let reason =
-                    format!("'> {target}' destroys the file's current contents and {observed}");
+                let reason = redirect_call::existing_detail(&target, &observed);
                 // User ruling R2 (2026-10-14): inside interpreter PROGRAM TEXT a
                 // redirect whose target cannot be determined is not denied here;
                 // it is handed back to `interpreter_code_verdict`, which resolves
@@ -1092,14 +1102,22 @@ overwrite this session's to make",
                     && redirect_target_undeterminable(&target, ctx.raw_base.as_deref())
                     && seg_idx.is_some_and(|i| program_body.get(i) == Some(&true))
                 {
-                    line_level_asks.push(recommend_against(Decision::ask(format!(
+                    line_level_asks.push(recommend_against(redirect_call::judge(
+                        op_of(false),
+                        crate::facts::redirect::class::INTERPRETER_BODY,
+                        format!(
                     "the body of a quoted here-document fed to a code interpreter contains a `>` \
 that a shell would read as a redirect whose target cannot be determined ({reason}); the shell \
 does not parse that body, but blastguard cannot show the program does not use it as one."
-                ))));
+                        ),
+                    )));
                     continue;
                 }
-                return Decision::deny(reason);
+                return redirect_call::judge(
+                    op_of(false),
+                    crate::facts::redirect::class::EXISTING,
+                    reason,
+                );
             }
         }
     }
@@ -1127,16 +1145,16 @@ does not parse that body, but blastguard cannot show the program does not use it
                 Ok(placed) => placed,
                 Err(raw) => {
                     // Unplaced: lexical only, as for `>` above.
-                    if let Some(deny) = protected_path_lexical_block(ctx, "append redirect", &raw) {
-                        return deny;
+                    if let Some(o) = protected_path_lexical_observed(ctx, "append redirect", &raw) {
+                        return judge_observed(op_of(true), o);
                     }
-                    line_level_asks.push(unplaceable_redirect_ask(">>", &raw));
+                    line_level_asks.push(redirect_call::unplaceable(">>", &raw));
                     continue;
                 }
             };
-            if let Some(deny) = protected_path_block_at(ctx, "append redirect", &target, &physical)
+            if let Some(o) = protected_path_observed_at(ctx, "append redirect", &target, &physical)
             {
-                return deny;
+                return judge_observed(op_of(true), o);
             }
             if let Some(deny) = ast::redirect_glob_deny_target(&target, true, ctx.scope) {
                 return deny;
@@ -1145,7 +1163,7 @@ does not parse that body, but blastguard cannot show the program does not use it
             // stop (outside the own checkout; there only settings, user ruling
             // 2026-11-20; the `tee -a` twin is in `tee.rs`).
             if tee::redirect_names_command_running_config(&target, ctx) {
-                line_level_asks.push(tee::command_running_config_append_ask(">>", &target));
+                line_level_asks.push(redirect_call::command_config(">>", "appends to", &target));
             }
             let landing =
                 relink::redirect_landing(ctx, ">>", rcmd, seg_idx, &seg_cwds, target, physical);
@@ -1162,18 +1180,22 @@ does not parse that body, but blastguard cannot show the program does not use it
             // distinction either: `>>` is how a `paths.d` entry or an
             // `authorized_keys` line gets added, and one appended line is the
             // whole payload.
-            if let Some(deny) = system_path_block("append redirect", &target, ctx) {
-                return deny;
+            if let Some(o) = system_path_observed("append redirect", &target, ctx) {
+                return judge_observed(op_of(true), o);
             }
             // ...and on the path the kernel really writes (2287ebae): a symlink in
             // the text hides the system directory from the lexical check.
-            match real_system_path_block("append redirect", &physical, ctx) {
-                Ok(Some(deny)) => return deny,
+            match real_system_path_observed("append redirect", &physical, ctx) {
+                Ok(Some(o)) => return judge_observed(op_of(true), o),
                 Ok(None) => {}
-                Err(why) => line_level_asks.push(Decision::ask(format!(
-                    "'>> {target}' appends to a path whose real location is unknown ({why}) — \
+                Err(why) => line_level_asks.push(redirect_call::judge(
+                    op_of(true),
+                    crate::facts::redirect::class::LANDING_UNDETERMINED,
+                    format!(
+                        "'>> {target}' appends to a path whose real location is unknown ({why}) — \
 blastguard cannot tell whether it lands in a system directory"
-                ))),
+                    ),
+                )),
             }
             // A target that is STILL an expansion after resolution names no path
             // either axis above could place, so both answered "not mine" without
@@ -1181,10 +1203,14 @@ blastguard cannot tell whether it lands in a system directory"
             // environment). "Could not check" is not "clean" (CLAUDE.md §3): Ask,
             // recorded rather than returned so a Deny elsewhere on the line wins.
             if has_unresolvable_expansion(&target) {
-                line_level_asks.push(Decision::ask(format!(
-                    "'>> {target}' appends to a path that only exists at run time — blastguard \
+                line_level_asks.push(redirect_call::judge(
+                    op_of(true),
+                    crate::facts::redirect::class::RUNTIME_TARGET,
+                    format!(
+                        "'>> {target}' appends to a path that only exists at run time — blastguard \
 cannot tell whether it is a protected gate/config file or a system directory"
-                )));
+                    ),
+                ));
             }
         }
     }

@@ -268,6 +268,7 @@ fn callsite_families_migrated() -> bool {
                 | Family::Git
                 | Family::GitEnvRange
                 | Family::SystemHarmMark
+                | Family::Redirect
         )
     })
 }

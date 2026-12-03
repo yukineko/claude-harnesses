@@ -311,8 +311,10 @@ pub fn shape_of(
     // does not place its write: `cp f DIR` writes `DIR/<f>` through a symlink
     // child and `mkdir` / `touch` carry no target row. Its class is never one
     // that confirms the placement; System / MainTree / ProtectedConfig / Home
-    // keep their own class. (Allow-eligibility is no longer class-gated except
-    // for System: user ruling 2026-12-04; these tools stay unmodelled.)
+    // keep their own class, and so does GateSelf (a gate self-file operand is
+    // a target whatever the verb, see detect/ast/shape.rs). (Allow-eligibility
+    // is no longer class-gated except for System and GateSelf: user ruling
+    // 2026-12-04; these tools stay unmodelled.)
     if matches!(
         target_class,
         TargetClass::None | TargetClass::Scratchpad | TargetClass::Worktree
@@ -402,8 +404,8 @@ fn is_claude_settings(path: &str) -> bool {
 /// not-yet-existing remainder) is classed too. System / protected config on
 /// either wins; a class the spelling and the real path disagree on, or a path
 /// whose real location cannot be determined (nothing of it canonicalises), is
-/// `Undetermined` (Allow-learnable like every class but System, ruling
-/// 2026-12-04).
+/// `Undetermined` (Allow-learnable like every class but System and GateSelf,
+/// ruling 2026-12-04). A gate self-file on either is `GateSelf`.
 pub fn class_of_path(raw: &str, ctx: &Ctx<'_>) -> TargetClass {
     let lexical = class_of_path_spelled(raw, ctx);
     if matches!(lexical, TargetClass::System | TargetClass::GateSelf) {

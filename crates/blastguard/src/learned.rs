@@ -10,7 +10,7 @@
 //!
 //! The JUDGMENT is not here: this module only converts the learned table to a
 //! [`RuleSet`], builds the [`Facts`] and calls the single entry
-//! [`askrules::judge`]. Every Allow guard (never-allowed `System` class, `?`,
+//! [`askrules::judge`]. Every Allow guard (never-allowed `System` and `GateSelf` classes, `?`,
 //! system harm, the positive allow-list, deny-beats-allow) lives in
 //! `askrules` and holds for learned and human rules alike.
 //!

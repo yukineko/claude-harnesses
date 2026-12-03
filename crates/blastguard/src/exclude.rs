@@ -176,6 +176,10 @@ const PROTECTED_GLOBS: &[&str] = &[
     // ruling 2026-11-28, ask-learning spec (d)). Never Allow.
     ".claude/plugins/cache/**/rules/**",
     "**/.claude/plugins/cache/**/rules/**",
+    // The marketplace checkout of blastguard is the source a plugin update
+    // installs from: part of the gate itself ([`GATE_SELF_GLOBS`]).
+    "**/.claude/plugins/marketplaces/**/crates/blastguard",
+    "**/.claude/plugins/marketplaces/**/crates/blastguard/**",
     // ---- shell startup files (startup-persistence vector) ----
     // Matched by basename anywhere, so both the literal unexpanded `~/.zshrc`
     // and an absolute `/Users/x/.zshrc` are covered.
@@ -864,6 +868,9 @@ pub const GATE_SELF_GLOBS: &[&str] = &[
     "**/crates/blastguard/rules/**",
     "**/.claude/plugins/cache/*/blastguard",
     "**/.claude/plugins/cache/*/blastguard/**",
+    // The marketplace checkout of blastguard (what a plugin update installs).
+    "**/.claude/plugins/marketplaces/**/crates/blastguard",
+    "**/.claude/plugins/marketplaces/**/crates/blastguard/**",
 ];
 
 /// True when `path` is one of the gate's own files ([`GATE_SELF_GLOBS`]),

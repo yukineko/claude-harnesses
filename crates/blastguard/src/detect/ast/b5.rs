@@ -798,10 +798,11 @@ fn classify_walk(
         ) if !(matches!(src, StdinSource::FromCommand)
             && fed_by_echo_or_printf(text, commands, idx, cmd)) =>
         {
-            Decision::deny(format!(
+            // The ruling's wording is the interpreter rule's (C7); this site only
+            // observes which program is fed and how.
+            crate::detect::interpreter::judge_stdin_program_denied(format!(
                 "`{base}` reads its program from {} — blastguard cannot judge what it would \
-do (Table B.5); a program fed to an interpreter on stdin is denied, not asked \
-(user ruling 2026-12-02)",
+do (Table B.5)",
                 stdin_phrase(&src)
             ))
         }

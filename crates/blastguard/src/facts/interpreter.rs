@@ -11,7 +11,11 @@
 //! `{interp.what}` (osascript target and action), `{interp.shown}` /
 //! `{interp.candidate}` / `{interp.holes}` / `{interp.why}` (a literal with
 //! undecoded escapes: its spelling, one reading of it, the hole count, why a
-//! reading could not be resolved).
+//! reading could not be resolved). Part B (the core `detect/interpreter.rs`)
+//! adds `{interp.head}` (the interpreter word), `{interp.operand}` (the
+//! protected operand / glob / written candidate) and `{interp.redirect}` (the
+//! first undetermined `>` row); `{interp.detail}` there may carry a leading
+//! `"<inner reason>; "` that the rule's own text continues.
 
 /// The observed shape, one word per record (the `interp.classes` key).
 pub mod class {
@@ -40,6 +44,28 @@ pub mod class {
     pub const PYTHON_IMPORT_RELATIVE: &str = "python-import-relative";
     pub const PYTHON_IMPORT_STAR: &str = "python-import-star";
     pub const PYTHON_IMPORT_FOREIGN: &str = "python-import-foreign";
+    // Part B: the core decision sites.
+    pub const DESTRUCTIVE_CALL: &str = "destructive-call";
+    pub const DESTRUCTIVE_STRING_CALL: &str = "destructive-string-call";
+    pub const STDIN_PROGRAM_DENIED: &str = "stdin-program-denied";
+    pub const PROTECTED_OPERAND: &str = "protected-operand";
+    pub const PROTECTED_GLOB_PREFIX: &str = "protected-glob-prefix";
+    pub const PROTECTED_GLOB_OPAQUE: &str = "protected-glob-opaque";
+    pub const REDIRECT_UNDETERMINED: &str = "redirect-undetermined";
+    pub const REDIRECT_UNDETERMINED_MARKED: &str = "redirect-undetermined-marked";
+    pub const INERT_LITERAL: &str = "inert-literal";
+    pub const INERT_LITERAL_MARKED: &str = "inert-literal-marked";
+    pub const COMMENT_MENTION: &str = "comment-mention";
+    pub const COMMENT_MENTION_MARKED: &str = "comment-mention-marked";
+    pub const EXPANSION_TEMPLATE: &str = "expansion-template";
+    pub const PROGRAM_RELAYED: &str = "program-relayed";
+    pub const NAMES_PROTECTED_PATH: &str = "names-protected-path";
+    pub const WRITE_UNRECOVERABLE: &str = "write-unrecoverable";
+    pub const WRITE_PROBE_UNDETERMINED: &str = "write-probe-undetermined";
+    pub const WRITE_UNRESOLVED_SYMLINK: &str = "write-unresolved-symlink";
+    pub const PROGRAM_NOT_ON_COMMAND_LINE: &str = "program-not-on-command-line";
+    pub const CODE_BUILDING_MARKER: &str = "code-building-marker";
+    pub const COMPUTED_SHELL_SCRIPT: &str = "computed-shell-script";
 }
 
 /// One observation at an interpreter decision point.
@@ -57,6 +83,9 @@ pub struct InterpreterFacts {
     pub candidate: String,
     pub holes: String,
     pub why: String,
+    pub head: String,
+    pub operand: String,
+    pub redirect: String,
 }
 
 impl InterpreterFacts {

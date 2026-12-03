@@ -639,7 +639,10 @@ impl View<'_> {
                 while let Some(at) = rest.find("{interp.") {
                     out.push_str(&rest[..at]);
                     let tail = &rest[at..];
-                    let table: [(&str, &String); 11] = [
+                    let table: [(&str, &String); 14] = [
+                        ("{interp.head}", &i.head),
+                        ("{interp.operand}", &i.operand),
+                        ("{interp.redirect}", &i.redirect),
                         ("{interp.detail}", &i.detail),
                         ("{interp.line}", &i.line),
                         ("{interp.call}", &i.call),

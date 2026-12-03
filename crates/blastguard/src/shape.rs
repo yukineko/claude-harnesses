@@ -16,7 +16,7 @@
 //! (`git rev-parse --show-toplevel --git-dir --git-common-dir`, [`GitLayout`]),
 //! asked once per directory with a timeout. A failed, timed-out or
 //! unparsable probe, or a hook-process environment that redirects git
-//! ([`git_env_redirected`]), is "not determined": no git class, never Allow.
+//! ([`git_env_redirected`]), is "not determined": no git class (`Undetermined`).
 //! A git command whose repository lies in a session scratchpad is
 //! `Undetermined` without asking git: never Allow-eligible.
 
@@ -308,9 +308,10 @@ pub fn shape_of(
     // Round 9: a destination-writing tool the Allow gate does not model
     // (`cp` / `mv` / `install` / `ln` / `rsync` / `ditto` / `mkdir` / `touch`)
     // does not place its write: `cp f DIR` writes `DIR/<f>` through a symlink
-    // child and `mkdir` / `touch` carry no target row. Its class is never an
-    // Allow-eligible one; System / MainTree / ProtectedConfig / Home keep
-    // their own (more restrictive or equal) class.
+    // child and `mkdir` / `touch` carry no target row. Its class is never one
+    // that confirms the placement; System / MainTree / ProtectedConfig / Home
+    // keep their own class. (Allow-eligibility is no longer class-gated except
+    // for System: user ruling 2026-12-04; these tools stay unmodelled.)
     if matches!(
         target_class,
         TargetClass::None | TargetClass::Scratchpad | TargetClass::Worktree
@@ -399,7 +400,8 @@ fn is_claude_settings(path: &str) -> bool {
 /// not-yet-existing remainder) is classed too. System / protected config on
 /// either wins; a class the spelling and the real path disagree on, or a path
 /// whose real location cannot be determined (nothing of it canonicalises), is
-/// `Undetermined` (never Allow-learnable).
+/// `Undetermined` (Allow-learnable like every class but System, ruling
+/// 2026-12-04).
 pub fn class_of_path(raw: &str, ctx: &Ctx<'_>) -> TargetClass {
     let lexical = class_of_path_spelled(raw, ctx);
     if matches!(
@@ -575,7 +577,8 @@ fn class_of_path_spelled(raw: &str, ctx: &Ctx<'_>) -> TargetClass {
     }
     // The session's own tree (the payload cwd). Being under the cwd places
     // nothing: the class is the KIND of tree the cwd is (spec Components 1):
-    // a main working tree is MainTree (never Allow), and a cwd that is no git
+    // a main working tree is MainTree (Allow-learnable since the 2026-12-04
+    // ruling; CLAUDE.md §8 still governs where edits happen), and a cwd that is no git
     // tree (`~/.claude`, `~/src`, `$HOME`) gives no class here, so the path
     // falls to Home / Undetermined below.
     if let Some(c) = ctx.cwd.map(crate::exclude::normalize) {
@@ -641,7 +644,7 @@ fn absolute_of(raw: &str, ctx: &Ctx<'_>) -> Option<String> {
 /// [`class_of_path`] judges from the path alone). Every other tree is git's own answer
 /// ([`GitLayout`]): a real linked worktree directly in a fixed container (any
 /// session's; a worktree storage path is not) is `Worktree`; the main working tree is
-/// `MainTree` (never Allow-learnable, CLAUDE.md §8); anything git did not
+/// `MainTree` (Allow-learnable since the 2026-12-04 ruling); anything git did not
 /// answer, or answered as something else, is `Undetermined`.
 pub fn class_of_repo(raw: &str, ctx: &Ctx<'_>) -> TargetClass {
     let Some(abs) = absolute_of(raw, ctx) else {

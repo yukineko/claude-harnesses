@@ -15,7 +15,8 @@
 //! adds `{interp.head}` (the interpreter word), `{interp.operand}` (the
 //! protected operand / glob / written candidate) and `{interp.redirect}` (the
 //! first undetermined `>` row); `{interp.detail}` there may carry a leading
-//! `"<inner reason>; "` that the rule's own text continues.
+//! `"<inner reason>; "` that the rule's own text continues. The rest of
+//! part C adds `{interp.root}` (the iterated root a path below it is built from).
 
 /// The observed shape, one word per record (the `interp.classes` key).
 pub mod class {
@@ -66,6 +67,12 @@ pub mod class {
     pub const PROGRAM_NOT_ON_COMMAND_LINE: &str = "program-not-on-command-line";
     pub const CODE_BUILDING_MARKER: &str = "code-building-marker";
     pub const COMPUTED_SHELL_SCRIPT: &str = "computed-shell-script";
+    // The rest: python_semantics `under_verdict` / `escaped`.
+    pub const UNDER_PATH_UNRESOLVED: &str = "under-path-unresolved";
+    pub const UNDER_TREE_TOP_HIDDEN: &str = "under-tree-top-hidden";
+    pub const UNDER_PROTECTED_ROOT: &str = "under-protected-root";
+    pub const UNDER_INNER_RELAYED: &str = "under-inner-relayed";
+    pub const PATH_REF_ESCAPED: &str = "path-ref-escaped";
 }
 
 /// One observation at an interpreter decision point.
@@ -84,6 +91,7 @@ pub struct InterpreterFacts {
     pub holes: String,
     pub why: String,
     pub head: String,
+    pub root: String,
     pub operand: String,
     pub redirect: String,
 }

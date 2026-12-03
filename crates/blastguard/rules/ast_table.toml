@@ -79,3 +79,40 @@ reason   = "this line writes a Rust source, `build.rs` or cargo config and also 
 [rule.match]
 tool = "ast_table"
 "ast_table.classes" = ["cargo-floor"]
+
+# Part B (mig-c9-ast-table part B): the Table B.5 and S5 Undetermined Asks and the S5
+# effect re-wrap. `{ast.why}` is the cause (or, for the effect rules, the effect
+# prefix) and `{ast.detail}` the inner reason, both inserted verbatim. The effect
+# Deny relays the inner reason unchanged, so a SYSTEM_HARM_MARK inside it survives.
+
+[[rule]]
+id       = "ast-b5-undetermined"
+decision = "ask"
+reason   = "{ast.why} — blastguard cannot judge what it would do (Table B.5: Undetermined)"
+[rule.match]
+tool = "ast_table"
+"ast_table.classes" = ["b5-undetermined"]
+
+[[rule]]
+id       = "ast-s5-undetermined"
+decision = "ask"
+reason   = "{ast.why} — blastguard cannot judge what the Python program would do (S5: Undetermined)"
+[rule.match]
+tool = "ast_table"
+"ast_table.classes" = ["s5-undetermined"]
+
+[[rule]]
+id       = "ast-s5-effect-ask"
+decision = "ask"
+reason   = "{ast.why}{ast.detail}"
+[rule.match]
+tool = "ast_table"
+"ast_table.classes" = ["s5-effect-ask"]
+
+[[rule]]
+id       = "ast-s5-effect-deny"
+decision = "deny"
+reason   = "{ast.why}{ast.detail}"
+[rule.match]
+tool = "ast_table"
+"ast_table.classes" = ["s5-effect-deny"]

@@ -302,8 +302,10 @@ fn fed_by_echo_or_printf(
 }
 
 fn undetermined(reason: impl std::fmt::Display) -> Decision {
-    Decision::ask(format!(
-        "{reason} — blastguard cannot judge what it would do (Table B.5: Undetermined)"
+    super::table_judge::judge_unrecorded(&super::table_judge::facts(
+        crate::facts::ast_table::class::B5_UNDETERMINED,
+        &reason.to_string(),
+        "",
     ))
 }
 

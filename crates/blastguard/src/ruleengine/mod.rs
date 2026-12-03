@@ -238,6 +238,7 @@ pub const MIGRATED_FAMILIES: &[Family] = &[
     Family::Interpreter,
     Family::SystemHarmMark,
     Family::Redirect,
+    Family::AstTableJudge,
 ];
 
 /// engine への入力 (spec §4 facts 語彙)。facts lib の抽出結果をそのまま包む。

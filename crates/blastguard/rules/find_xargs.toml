@@ -94,7 +94,31 @@ tool = "xargs"
 "exec.site" = "feed"
 "xargs.feed_classes_any" = ["system"]
 
+# パイプで `parallel` / `sem` に渡る入力がインタプリタへプログラムとして渡る
+# (parallel::piped_items_are_programs)。Ask ではなく Deny (user ruling 2026-12-02)。
+# {parallel.detail} = 呼び出し点が組み立てる「blastguard が読めない」旨の文。
+[[rule]]
+id       = "parallel-feed-programs-deny"
+decision = "deny"
+reason   = "{parallel.detail}; input fed to an interpreter as its program is denied, not asked (user ruling 2026-12-02)"
+[rule.match]
+tool = "parallel"
+"exec.site" = "feed"
+"parallel.feed_classes_any" = ["programs"]
+
 # ---------------------------------------------------------------- ask
+
+# パイプで `parallel` / `sem` に渡る入力がコードとして実行されるが、プログラムとは確定できない
+# (parallel::piped_code のみ)。
+[[rule]]
+id       = "parallel-feed-code-ask"
+decision = "ask"
+reason   = "{parallel.detail}"
+[rule.match]
+tool = "parallel"
+"exec.site" = "feed"
+"parallel.feed_classes_any" = ["code"]
+"parallel.feed_classes_not" = ["programs"]
 
 [[rule]]
 id       = "find-delete-confined"

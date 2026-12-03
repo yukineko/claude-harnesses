@@ -712,13 +712,13 @@ pub(super) fn parallel_feed_decision(tokens: &[&str], line: &str, seg_idx: usize
     if fed && parallel::piped_code(&tokens[idx + 1..]) {
         let reason = "`parallel` runs what the pipe feeds it as code (no command, a shell, an \
 interpreter, `eval`, `--pipe` or an item in command position), so blastguard cannot read it";
+        let mut facts = FindXargsFacts::new("parallel", "feed");
+        facts.detail = reason.to_string();
+        facts.feed_classes.push("code".to_string());
         if parallel::piped_items_are_programs(&tokens[idx + 1..]) {
-            return Decision::deny(format!(
-                "{reason}; input fed to an interpreter as its program is denied, not asked \
-(user ruling 2026-12-02)"
-            ));
+            facts.feed_classes.push("programs".to_string());
         }
-        return Decision::ask(reason);
+        return judge(&facts);
     }
     Decision::Allow
 }

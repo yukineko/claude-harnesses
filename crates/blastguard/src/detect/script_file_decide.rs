@@ -20,10 +20,22 @@ pub(super) fn payload_class(d: &Decision) -> (&'static str, String) {
 /// for the shadow composition (the collector tee shares). An outcome the rules
 /// do not cover is an Ask, never an Allow; a rule-load failure is a Deny.
 pub(super) fn decide(tool: &'static str, class: &str, detail: String) -> Decision {
+    decide_shaped(tool, class, detail, String::new())
+}
+
+/// [`decide`] with the write's shape sentence carried as the `shape` fact
+/// (`{script.shape}` in the rule's reason).
+pub(super) fn decide_shaped(
+    tool: &'static str,
+    class: &str,
+    detail: String,
+    shape: String,
+) -> Decision {
     let facts = ScriptFileFacts {
         tool,
         classes: vec![class.to_string()],
         detail,
+        shape,
     };
     let (outcome, rule_id) = RuleSet::bundled_for(Family::ScriptFile).evaluate_script_file(&facts);
     let decision = match outcome {

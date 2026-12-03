@@ -46,6 +46,9 @@ use crate::facts::rm::RmFacts;
 use crate::facts::scratch_place::ScratchPlaceFacts;
 use crate::facts::script_file::ScriptFileFacts;
 use crate::facts::stdin_program::StdinProgramFacts;
+use stdin_reason::expand_stdin_program;
+
+mod stdin_reason;
 use crate::facts::system_paths::SystemPathsFacts;
 use crate::facts::tee::TeeFacts;
 use crate::facts::var_expansion_ban::VarExpansionBanFacts;
@@ -354,6 +357,7 @@ enum Field {
     FxSeparatorsLost,
     FxSite,
     FxPayload,
+    FxParallelAsk,
     FxFeedClasses,
     FileopsRecursive,
     FileopsClasses,
@@ -510,6 +514,7 @@ impl View<'_> {
             }
             (View::FindXargs(x), Field::FxSite) => vec![x.site],
             (View::FindXargs(x), Field::FxPayload) => vec![x.payload],
+            (View::FindXargs(x), Field::FxParallelAsk) => vec![x.parallel_ask],
             (View::FindXargs(x), Field::FxFeedClasses) => {
                 x.feed_classes.iter().map(String::as_str).collect()
             }
@@ -805,7 +810,9 @@ impl View<'_> {
             // fileops: `{fileops.detail}` = the deciding path classifier's own reason text.
             View::Fileops(f) => reason.replace("{fileops.detail}", &f.detail),
             // script_file: `{script.detail}` = the re-analysis / reader reason text, verbatim.
-            View::ScriptFile(s) => reason.replace("{script.detail}", &s.detail),
+            View::ScriptFile(s) => reason
+                .replace("{script.shape}", &s.shape)
+                .replace("{script.detail}", &s.detail),
             View::Readonly(r) => reason
                 .replace("{cmd}", &r.cmd)
                 .replace("{operand}", r.protected_operand.as_deref().unwrap_or("")),
@@ -877,6 +884,7 @@ fn parse_field(family: Family, name: &str) -> Option<Field> {
         (Family::FindXargs, "exec.separators_lost") => Some(Field::FxSeparatorsLost),
         (Family::FindXargs, "exec.site") => Some(Field::FxSite),
         (Family::FindXargs, "exec.payload") => Some(Field::FxPayload),
+        (Family::FindXargs, "parallel.ask") => Some(Field::FxParallelAsk),
         (Family::FindXargs, "xargs.feed_classes") => Some(Field::FxFeedClasses),
         (Family::FindXargs, "parallel.feed_classes") => Some(Field::FxFeedClasses),
         (Family::Fileops, "fileops.recursive") => Some(Field::FileopsRecursive),
@@ -926,38 +934,6 @@ fn parse_field(family: Family, name: &str) -> Option<Field> {
         (Family::Gh, "gh.global_read") => Some(Field::GhGlobalRead),
         _ => None,
     }
-}
-
-/// stdin_program reason expansion. The template is trusted (it is the rule file); the
-/// values are the call site's observed text and are inserted verbatim in ONE pass, so
-/// command text that itself contains a placeholder is not re-expanded.
-fn expand_stdin_program(reason: &str, p: &StdinProgramFacts) -> String {
-    let mut out = String::with_capacity(reason.len());
-    let mut rest = reason;
-    while let Some(at) = rest.find("{stdin.") {
-        out.push_str(&rest[..at]);
-        let tail = &rest[at..];
-        let slots: [(&str, &String); 6] = [
-            ("{stdin.shape}", &p.shape),
-            ("{stdin.stage}", &p.stage),
-            ("{stdin.inner}", &p.inner),
-            ("{stdin.why}", &p.why),
-            ("{stdin.word}", &p.word),
-            ("{stdin.fd}", &p.fd),
-        ];
-        match slots.iter().find(|(name, _)| tail.starts_with(name)) {
-            Some((name, val)) => {
-                out.push_str(val);
-                rest = &tail[name.len()..];
-            }
-            None => {
-                out.push('{');
-                rest = &tail[1..];
-            }
-        }
-    }
-    out.push_str(rest);
-    out
 }
 
 fn str_list(v: &toml::Value) -> Option<Vec<String>> {

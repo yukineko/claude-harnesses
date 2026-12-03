@@ -18,6 +18,10 @@
 //!   `device-lvm-remove`, `device-hdparm-erase`, `device-badblocks-write`,
 //!   `device-crontab-remove`, `device-chattr-immutable`, `device-shred`.
 //!   Ask: `device-shred-confined` (shred whose targets are confined to a safe root).
+//!   User ruling 2026-12-03: a shred of a SYSTEM target (e.g. `/etc/shadow`) is marked
+//!   and attributed to `harm-mark-system-target` by the C11 contract
+//!   (`system_harm_mark_rules_migrated_red_20261203.rs`), which owns that attribution;
+//!   this file therefore proves `device-shred` with a non-system relative target.
 //!
 //! Parity oracle (existing tests, NOT duplicated; they keep asserting the
 //! verdicts and must stay green through the migration):
@@ -138,7 +142,7 @@ const DENY_ROWS: &[(&str, &str)] = &[
     ("badblocks -w /dev/sdb", "device-badblocks-write"),
     ("crontab -r", "device-crontab-remove"),
     ("chattr +i /etc/hosts", "device-chattr-immutable"),
-    ("shred /etc/shadow", "device-shred"),
+    ("shred notes.txt", "device-shred"),
 ];
 
 const ALL_IDS: &[&str] = &[

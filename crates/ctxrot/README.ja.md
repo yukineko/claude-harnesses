@@ -8,7 +8,7 @@ Claude Code 向けの **context-rot（コンテキスト腐敗）ガード**。R
 
 中核は「フック＝速くて決定論的・LLM を呼ばない安全網」と「`/distill` スキル＝必要時に走る LLM 品質の要約」という役割分担である。フックは PreCompact の厳しいタイムアウト内でも安全に動き、判断を要する蒸留はセッション内のスキルに任せる。
 
-各フックは `ctxrot` バイナリのサブコマンドであり、フックの JSON ペイロードを **stdin** から読む。エラー時の振る舞いは **一律の「exit 0 で黙る」ではない**——判定を持つサブコマンド（`preguard`/`toolguard`/`stop`/`statusline` と、空出力が「データ無し」と読まれる CLI 系）は判定不能を restrictive 側に解決し、判定を持たない observability フック（`guard`/`rescue`/`restore`/`handoff`/`handoff-record`）だけが exit 0 で沈黙する。詳細は下の [ランチャの分類表](#ランチャの分類表判定を持つ--持たない) を見ること。
+各フックは `ctxrot` バイナリのサブコマンドであり、フックの JSON ペイロードを **stdin** から読む。エラー時の振る舞いは **一律の「exit 0 で黙る」ではない**——判定を持つサブコマンド（`preguard`/`toolguard`/`statusline` と、空出力が「データ無し」と読まれる CLI 系）は判定不能を restrictive 側に解決し、判定を持たない observability フック（`guard`/`rescue`/`restore`/`handoff`/`handoff-record`）だけが exit 0 で沈黙する。詳細は下の [ランチャの分類表](#ランチャの分類表判定を持つ--持たない) を見ること。
 
 | サブコマンド | フック | 役割 |
 |---|---|---|
@@ -17,10 +17,9 @@ Claude Code 向けの **context-rot（コンテキスト腐敗）ガード**。R
 | `ctxrot restore` | `SessionStart` | セッション開始時に **簡潔な carryover**（決定事項＋未消化 todo＋リンク）を注入する。*このセッション自身*のノート（セッションタグ照合）を優先し、並列セッションが同じプロジェクトディレクトリを共有する場合は兄弟セッションの carryover を掴まないよう制限する。ノート全文は決して注入しない。 |
 | `ctxrot preguard` | `PreToolUse` | **ロード前の予防ゲート。**（1）ルールベース——`load_deny` グロブに一致する `Read` はサイズに関係なく拒否、`load_allow` はサイズゲートを迂回。（2）サイズベース——`limit` 無しの *無制限* `Read` が `gate_file_bytes`（既定 **1MB**）以上だと実行可能な理由付きで拒否。優先順位は **deny → limit → allow → size**。通常のソース読みは触らないよう狭く設計。 |
 | `ctxrot toolguard` | `PostToolUse` | `Read`/`Bash`/`Grep`/… が巨大なペイロードを返した時、context 上の出力を切り詰め（`updatedToolOutput` で先頭＋末尾＋省略ヘッダに置換）、*次の*重い読みを sub-agent 経由にして結論だけ残すよう促す（preguard ゲートを通り抜ける 50KB〜1MB の中間帯を扱う）。1 セッションあたりの回数は `toolguard_nudge_cap`（既定 3）で上限を設ける（助言自体が rot 源にならないよう）。 |
-| `ctxrot stop` | `Stop` | **オプトインの auto-compact 促し。** バジェットメーターの使用率が `auto_compact_at_percentage`（既定 **0.90**）を超えると `{"decision":"block"}` を返して Claude に `/compact` を促す。しきい値は ctxrot **自身のバジェットメーター**（`est_tokens / context_window`。`guard`/`usage` と同じ推定で 100% 超も出せる）で測り、生の model-window `used_percentage` では **ない**——だから真の ~1M 窓に対しても正しく発火する。既定は無効（`auto_compact_enabled = false`）。block は帯をまたぐごとに一度だけで、ターンを恒久的に塞ぐことはない。**veto**: Claude が報告した実際の `context_window.used_percentage` が `model_window_continue_below_percentage`（既定 50.0。`0.0` で veto 無効）未満なら真の窓に余裕があるとして Stop を通す。計測値が無い場合は veto しない（ブロックする）。 |
 | `ctxrot handoff-record` | `PostToolUse`（`Read`）| 大きな `Read`（`handoff_min_bytes` 既定 20000 以上）の内容を**このセッション限定**でキャッシュする。副作用のみで出力なし。 |
 | `ctxrot handoff` | `PreToolUse`（`Task`）| このセッションが既に読んだパスに言及する `Task` を発行したとき、キャッシュ内容を `Task` の prompt に差し込む（`updatedInput`）ので subagent が再 `Read` せずに済む。`handoff_max_entry_bytes` / `handoff_max_inject_bytes`（各既定 200000）と `handoff_cache_lines`（既定 50 のリング）で上限。`handoff_enabled` は既定 true。セッションをまたがず、総トークンは減らない（subagent の往復を省くだけ）。 |
-| `ctxrot autonomy` | — | 共有 autonomy スイッチ（`condukt state autonomy-set on\|off` が書くもの）と、それが既定値を与える 2 つの bool を報告する: `{"autonomous":<bool>,"auto_distill_on_band":<bool>,"auto_compact_enabled":<bool>,"source":"<layer>"}` を出力して exit 0。`source` は `env` / `switch-file` / `config` / `default` / `undetermined-switch-file`。スイッチファイルが在るのに読めない場合は `autonomous:false`・`source:"undetermined-switch-file"`。 |
+| `ctxrot autonomy` | — | 共有 autonomy スイッチ（`condukt state autonomy-set on\|off` が書くもの）と、それが既定値を与える bool（`auto_distill_on_band`）を報告する: `{"autonomous":<bool>,"auto_distill_on_band":<bool>,"source":"<layer>"}` を出力して exit 0。`source` は `env` / `switch-file` / `config` / `default` / `undetermined-switch-file`。スイッチファイルが在るのに読めない場合は `autonomous:false`・`source:"undetermined-switch-file"`。 |
 | `ctxrot statusline` | `statusLine` | 常時表示の context 使用率メーター（`ctxrot 52% ▮▮▯▯ band1 ~104k/200k`）を帯ごとに色付け（緑→黄→赤）で出す。Claude の `context_window.used_percentage` を読み（無ければ transcript から推定）。 |
 
 ### ランチャの分類表（判定を持つ / 持たない）
@@ -35,7 +34,6 @@ Claude Code 向けの **context-rot（コンテキスト腐敗）ガード**。R
 |---|---|---|---|---|
 | `preguard` | `PreToolUse` | Claude Code の permission 判定エンジン（`hookSpecificOutput.permissionDecision`）→ ツール実行の可否 | deny が来ない＝**このロードは許可**。1GB ログの無制限 `Read` も `load_deny` 一致も素通り | `permissionDecision: "ask"`（blastguard `Decision::Ask` と同じ第三の答え＝**コマンドについての判定ではなく、判定を推測することの拒否**）。`deny` は全 `Read`/`Bash` を不可逆に塞いで逃げ道が無くなるので採らない |
 | `toolguard` | `PostToolUse` | Claude Code の context 組み立て（`updatedToolOutput` で置換、`additionalContext` で注入）→ モデルの context | 巨大な出力が **計測済みで問題ないサイズだった** かのようにそのまま context に載る | `additionalContext` で「この出力は未計測（small ではない）」と明示。ツールは既に走った後なので block はできない |
-| `stop` | `Stop` | Claude Code のターン終了判定（`{"decision":"block"}`）| バジェット超過チェックが **走って合格した** かのようにターンが終わる。`harness_core::gate::run` 自身の言葉で「exit-0-with-no-decision is *indistinguishable from a passing gate*」 | そのセッションでの ctxrot の最初の失敗は `{"decision":"block"}`（fail-closed）。別ゲートの block による `stop_hook_active: true` の再入でも block する。allow するのは**同一セッションで ctxrot が連続 2 回目に失敗した**ときだけ（`run_guarded` と同じ per-gate・per-session marker による `PanicAction::BoundedAllow` 相当の**有界**な fail-open——セッションを恒久的に塞がない）。marker を読めない・書けない／セッション id が無い再入は `systemMessage` 付きの明示的な allow。stdin が空＝手動実行はブロックすべきターンが無いので偽の decision を出さず exit 1（`PanicAction::InteractiveError` の写し） |
 | `statusline` | `statusLine` | ステータスバー（人間）| 空行＝緑帯＝**まだ余裕がある**。CLAUDE.md 第1節が名指しする `3b1eb24` の fail-open そのもの | `usage::unknown_line` と同じ明示的な `unknown` を表示。exit は 0（バーは落とさない）が、**沈黙はしない** |
 | その他すべて（`note` / `metrics` / `ctx` / `usage` / `eval` / `install` / `init` / 引数無し）| CLI | `/distill`・`/ctx` スキル（`ctxrot usage`・`ctxrot ctx list`・`ctxrot note dir`・`ctxrot note list`）、`ctxrot ctx pinned` / `dropped` の行指向出力を読むスクリプト、人間 | 空出力＝「ノートは無い」「pin は無い」「**drop 指定は無い**（→ 除外すべきものを読み込む）」「使用量は取れなかった」。CLAUDE.md 第3節「エラー時に**空の集合**を返さない」 | exit 1（`bin/evalkit` と同じ扱い）。stdout には何も出さない |
 
@@ -105,7 +103,7 @@ ctxrot が無いと、こうした劣化を人間が気付いて手で対処す�
 
 ### スキルの使い方
 
-- **`/distill [フォーカス]`** — 今の会話を蒸留して ctxrot ストアへ退避し、main context を「要約＋リンク」に置換する。まず `ctxrot usage` で帯を見て挙動を変える: band 0 は急ぎ不要（確認）、band 1 は通常蒸留、band 2 以上は蒸留した上で `/compact` を必須で促す。重い読みは `ctxrot-distiller` subagent に Task で委譲し、main context を汚さない。なお、ノート保存だけではトークンは解放されない——実際に軽くするのは `/compact`・`/clear`・auto-compact のみ（ユーザ操作）。
+- **`/distill [フォーカス]`** — 今の会話を蒸留して ctxrot ストアへ退避し、main context を「要約＋リンク」に置換する。まず `ctxrot usage` で帯を見て挙動を変える: band 0 は急ぎ不要（確認）、band 1 は通常蒸留、band 2 以上は蒸留して、Claude Code 本体の auto-compact（`autoCompactWindow`）が走る前に成果物を退避する。重い読みは `ctxrot-distiller` subagent に Task で委譲し、main context を汚さない。なお、ノート保存だけではトークンは解放されない——実際に軽くするのは `/compact`・`/clear`・Claude Code 本体の auto-compact のみ。
 - **`/ctx <action> [path]`** — context への載せ/降ろしを手で制御。`load`（意図的ロード）/ `pin`・`unpin`（セッション間ポインタ）/ `drop`・`unload`・`undrop`（除外）/ `use-note`・`clear-note`（restore が使うノートの固定/解除）/ `list`（既定・現状確認）。
 
 ### 手動インストール（プラグインを使わない場合）
@@ -123,7 +121,7 @@ cp -r skills/ctx ~/.claude/skills/
 
 ### 設定とストア
 
-設定は `~/.ctxrot/config.toml`（`ctxrot init` が作る）。主要項目は `store_dir`（Obsidian vault も指定可）/ `context_window`（**実窓ではなく「これ以下に抑えたい目標値」**——既定 200000 のまま使うこと。実 1M 窓に直すと帯が ~950K まで発火せず無効化する）/ `large_file_bytes`・`huge_tool_output_bytes`・`gate_file_bytes`（各種しきい値）/ `bands` / `load_deny`・`load_allow`（入口ゲートの恒久ルール）/ `restore_enabled`・`inject_*`（carryover 制御）/ `anchor_reinject_every`（既定 12。PDO session-anchor 再注入の頻度。live な overwatch lease を持つセッションで「今の担当（title + done_criteria）」を band ≥ 1 から N プロンプトごとに再浮上。決定事項 re-anchor とは別トラック・別クールダウン。lease 無し／overwatch 未導入なら無音）/ `distill_on_compact`・`auto_distill_on_band`（圧縮時／トップ帯到達時の非同期 LLM 蒸留。**共有 autonomy スイッチが on のとき既定で true** になるが、config.toml や `CTXROT_AUTO_DISTILL_ON_BAND` の明示指定が常に優先）/ `auto_compact_enabled`（既定 false。これも**共有スイッチが on なら既定で true**。`CTXROT_AUTO_COMPACT` や config.toml の明示指定が常に優先し、スイッチファイルがあるのに読めない場合は何も変えず stderr に警告を出す＝fail-closed。現在値は `ctxrot autonomy` で確認できる）・`auto_compact_at_percentage`（既定 0.90。Stop フックの auto-compact 促し。ctxrot 自身のバジェットメーターに対して測る）/ `model_window_continue_below_percentage`（既定 50.0。Stop 促しの veto、env `CTXROT_MODEL_WINDOW_CONTINUE_BELOW`）/ `handoff_*`（handoff フックの有効化と各上限）など。
+設定は `~/.ctxrot/config.toml`（`ctxrot init` が作る）。主要項目は `store_dir`（Obsidian vault も指定可）/ `context_window`（**実窓ではなく「これ以下に抑えたい目標値」**——既定 400000 ＝ Claude Code の `autoCompactWindow` と揃えた値。実 1M 窓に直すと帯が ~950K まで発火せず無効化する）/ `large_file_bytes`・`huge_tool_output_bytes`・`gate_file_bytes`（各種しきい値）/ `bands` / `load_deny`・`load_allow`（入口ゲートの恒久ルール）/ `restore_enabled`・`inject_*`（carryover 制御）/ `anchor_reinject_every`（既定 12。PDO session-anchor 再注入の頻度。live な overwatch lease を持つセッションで「今の担当（title + done_criteria）」を band ≥ 1 から N プロンプトごとに再浮上。決定事項 re-anchor とは別トラック・別クールダウン。lease 無し／overwatch 未導入なら無音）/ `distill_on_compact`・`auto_distill_on_band`（圧縮時／トップ帯到達時の非同期 LLM 蒸留。**共有 autonomy スイッチが on のとき既定で true** になるが、config.toml や `CTXROT_AUTO_DISTILL_ON_BAND` の明示指定が常に優先）/ （スイッチファイルがあるのに読めない場合は何も変えず stderr に警告を出す＝fail-closed。現在値は `ctxrot autonomy` で確認できる。auto-compact は ctxrot の機能ではなく Claude Code 本体の `autoCompactEnabled` / `autoCompactWindow` に委ねた）/ `handoff_*`（handoff フックの有効化と各上限）など。
 
 ノートは Obsidian 互換 markdown でプロジェクト単位に格納される（`<store_dir>/<project-basename>-<hash>/`）。`ctxrot note list` / `ctxrot note latest` / `ctxrot note dir` で確認し、`ctxrot note write`（stdin から書く。`--require-sections` で restore 契約を強制）/ `ctxrot note prune`（`keep_notes_per_project` 件＋distill ノート `keep_distill_min` 件を残して GC）で操作する。ストアが読めない場合 `note list`/`note prune` は空を出さず exit 1。
 

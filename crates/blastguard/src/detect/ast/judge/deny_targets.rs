@@ -635,9 +635,10 @@ fn judge_targets(targets: &[Target], mut undetermined: Vec<String>, scope: &Safe
     let table = match compiled() {
         Determination::Known(t) => t,
         Determination::Undetermined(why) => {
-            return Decision::ask(format!(
-                "blastguard could not load its deny-target table ({why}), so it cannot tell \
-                 whether this command writes a protected path and asks rather than guess"
+            return super::super::table_judge::judge(&super::super::table_judge::facts(
+                crate::facts::ast_table::class::DENY_TARGET_TABLE_UNLOADABLE,
+                &why.to_string(),
+                "",
             ))
         }
     };
@@ -689,12 +690,16 @@ fn judge_targets(targets: &[Target], mut undetermined: Vec<String>, scope: &Safe
     }
     if !reasons.is_empty() {
         reasons.dedup();
-        Decision::deny(reasons.join("; "))
+        super::super::table_judge::judge(&super::super::table_judge::facts(
+            crate::facts::ast_table::class::DENY_TARGET,
+            "",
+            &reasons.join("; "),
+        ))
     } else if !undetermined.is_empty() {
-        Decision::ask(format!(
-            "{} — so blastguard cannot tell whether it is on its Q3/Q4 deny-target table and \
-             asks rather than guess",
-            undetermined.join("; ")
+        super::super::table_judge::judge(&super::super::table_judge::facts(
+            crate::facts::ast_table::class::DENY_TARGET_UNDETERMINED,
+            "",
+            &undetermined.join("; "),
         ))
     } else {
         Decision::Allow

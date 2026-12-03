@@ -1,0 +1,81 @@
+# ast_table rules (catalog C9 AstTableJudge, mig-c9-ast-table part A, 2026-12-04).
+#
+# The AST-table judges: Table B (src/detect/ast/mod.rs table_b_verdict), the
+# deny-target table (src/detect/ast/judge/deny_targets.rs, deny_target_verdict) and
+# the cargo floor (src/detect/ast/cargo_floor.rs). Each call site observes one form
+# and hands it as facts (src/facts/ast_table.rs) to src/detect/ast/table_judge.rs,
+# which evaluates this file. Part B (b5.rs / s5.rs, the B.5 / S5 Asks) adds its rules
+# to the same file.
+#
+# facts (tool = "ast_table"):
+#   ast_table.classes  one class word naming the observed form (exactly one)
+#   {ast.why}          the cause text of an undetermined / unloadable observation
+#   {ast.detail}       the finding text (reasons joined with "; "), inserted verbatim
+# The Deny rules relay the finding text unchanged: it carries the deny-target phrase
+# that src/rule_id.rs keys on. System-harm marking is not done here; it is added
+# afterwards by rules/system_harm_mark.toml (harm-mark-system-target).
+# Cannot-determine forms are Ask (CLAUDE.md section 3).
+
+[[rule]]
+id       = "ast-table-b-undetermined"
+decision = "ask"
+reason   = "{ast.why}: this is outside its SUBSET.md Table B row, so blastguard cannot judge its effect and asks rather than guess"
+[rule.match]
+tool = "ast_table"
+"ast_table.classes" = ["table-b-undetermined"]
+
+[[rule]]
+id       = "ast-table-b-unresolved"
+decision = "ask"
+reason   = "a target of a SUBSET.md Table B command cannot be placed — {ast.detail} — so blastguard cannot tell what it changes and asks rather than guess"
+[rule.match]
+tool = "ast_table"
+"ast_table.classes" = ["table-b-unresolved"]
+
+[[rule]]
+id       = "ast-table-b-denied"
+decision = "deny"
+reason   = "{ast.detail}"
+[rule.match]
+tool = "ast_table"
+"ast_table.classes" = ["table-b-denied"]
+
+[[rule]]
+id       = "ast-deny-target"
+decision = "deny"
+reason   = "{ast.detail}"
+[rule.match]
+tool = "ast_table"
+"ast_table.classes" = ["deny-target"]
+
+[[rule]]
+id       = "ast-deny-target-undetermined"
+decision = "ask"
+reason   = "{ast.detail} — so blastguard cannot tell whether it is on its Q3/Q4 deny-target table and asks rather than guess"
+[rule.match]
+tool = "ast_table"
+"ast_table.classes" = ["deny-target-undetermined"]
+
+[[rule]]
+id       = "ast-deny-target-table-unloadable"
+decision = "ask"
+reason   = "blastguard could not load its deny-target table ({ast.why}), so it cannot tell whether this command writes a protected path and asks rather than guess"
+[rule.match]
+tool = "ast_table"
+"ast_table.classes" = ["deny-target-table-unloadable"]
+
+[[rule]]
+id       = "ast-deny-target-panicked"
+decision = "ask"
+reason   = "the deny-target table judge panicked on this command, so blastguard cannot tell whether it writes a protected path and asks rather than guess"
+[rule.match]
+tool = "ast_table"
+"ast_table.classes" = ["deny-target-panicked"]
+
+[[rule]]
+id       = "ast-cargo-floor"
+decision = "ask"
+reason   = "this line writes a Rust source, `build.rs` or cargo config and also runs cargo, which executes such files (`cargo run`, a build script, the cargo config) without naming them — blastguard cannot judge the program the file holds"
+[rule.match]
+tool = "ast_table"
+"ast_table.classes" = ["cargo-floor"]

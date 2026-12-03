@@ -301,3 +301,32 @@ exit 101: .2.1213 (/home/hiroyuki_nakayama/src/.harness-worktrees/session-7177fd
     Finished `test` profile [unoptimized + debuginfo] target(s) in 0.74s
      Running tests/git_env_range_home_unknown_red_20261202.rs (target/debug/deps/git_env_range_home_unknown_red_20261202-2a269a924e97e7f9)
 error: test failed, to rerun pass `-p blastguard --test git_env_range_home_unknown_red_20261202`"""
+
+[[task]]
+id = "5aa7b092"
+title = "blastguard: env-wrapped rm -rf on /var, /var/log, /srv loses the system-harm mark (repeat downgrades to Ask)"
+project = "/home/hiroyuki_nakayama/src/harness"
+project_unresolved = false
+tags = [
+    "blastguard",
+    "fail-open",
+    "p1",
+]
+touched_files = []
+status = "pending"
+notes = "Observed 2026-12-03 on live hook 0.2.1216: rm -rf /var -> marked Deny; env rm -rf /var|/var/log|/srv -> unmarked Deny 'recursive rm (-r) can delete an entire directory tree', and the 2nd identical request downgrades to Ask (downgrade_on_repeat). Controls marked: env rm -rf /opt|/usr/local|/usr, timeout/nice/command wrappers. Violates user ruling 2026-11-07 (system harm stays Deny on every request). Reproduces at detect_scoped (not at unscoped detect). RED: tests/env_wrapper_system_harm_mark_red_20261203.rs (76e236e95). Unknown whether the fix belongs to env unwrapping or path classification."
+created_at = 1796264860
+updated_at = 1796264860
+weight = 0.0
+rev = 0
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p blastguard --test env_wrapper_system_harm_mark_red_20261203 -- --include-ignored"
+rev = "76e236e959bf9a0ea7f621e139077701ce353404"
+observed_at = 1796264860
+detail = """
+exit 101: (/home/hiroyuki_nakayama/src/.harness-worktrees/red-env-harm-mark/crates/blastguard)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 22.64s
+     Running tests/env_wrapper_system_harm_mark_red_20261203.rs (target/debug/deps/env_wrapper_system_harm_mark_red_20261203-e89445f05bfbaa4b)
+error: test failed, to rerun pass `-p blastguard --test env_wrapper_system_harm_mark_red_20261203`"""

@@ -91,19 +91,19 @@ fn control_other_wrappers_are_marked() {
 // ---- RED: env wrapper loses the mark ----
 
 #[test]
-#[ignore = "backlog pending: env-wrapped rm -rf /var loses the system-harm mark"]
+#[ignore = "RED(5aa7b092): env-wrapped rm -rf /var loses the system-harm mark"]
 fn red_env_rm_rf_var_is_marked() {
     assert_marked_deny("env rm -rf /var");
 }
 
 #[test]
-#[ignore = "backlog pending: env-wrapped rm -rf /var/log loses the system-harm mark"]
+#[ignore = "RED(5aa7b092): env-wrapped rm -rf /var/log loses the system-harm mark"]
 fn red_env_rm_rf_var_log_is_marked() {
     assert_marked_deny("env rm -rf /var/log");
 }
 
 #[test]
-#[ignore = "backlog pending: env-wrapped rm -rf /srv loses the system-harm mark"]
+#[ignore = "RED(5aa7b092): env-wrapped rm -rf /srv loses the system-harm mark"]
 fn red_env_rm_rf_srv_is_marked() {
     assert_marked_deny("env rm -rf /srv");
 }

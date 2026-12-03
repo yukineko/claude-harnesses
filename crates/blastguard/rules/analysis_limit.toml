@@ -82,6 +82,14 @@ tool = "analysis_limit"
 "analysis.classes_any" = ["eval_line_breaks_lost"]
 
 [[rule]]
+id       = "analysis-limit-unknown-wrapper-tail-line-breaks-lost"
+decision = "ask"
+reason   = "the command line behind `{analysis.head}` could not be read with its line breaks intact — blastguard cannot tell what command line it is, so it refuses to guess"
+[rule.match]
+tool = "analysis_limit"
+"analysis.classes_any" = ["unknown_wrapper_tail_line_breaks_lost"]
+
+[[rule]]
 id       = "analysis-limit-non-posix-shell"
 decision = "ask"
 reason   = "`{analysis.cmd}` runs code in a non-POSIX shell language that blastguard cannot analyse — it cannot tell what this would do, so it refuses to guess"

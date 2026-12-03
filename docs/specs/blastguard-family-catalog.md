@@ -43,7 +43,10 @@ Kill, Readonly, Gh, Tee, Rm, Git, FindXargs, Fileops, Relink, ScriptFile, Execut
 
 ## 未分類（U）
 
-`deletion.rs:549,619`（`OperandJudgement::Refused` の SYSTEM_HARM_MARK。engine の facts に入るか未追跡）、`echo_script_file.rs:263`、`find_xargs/parallel.rs:985` の `ask()`（9 箇所）、`heredoc.rs` と `python_file.rs` の分担、`readonly.rs:399` の `unknown_verb_protected_ask`、`detect/payload.rs` の `reanalysis_text`（C6 移行後 `:1598`。unknown-wrapper の tail 再解析、呼び出し元 `detect.rs`）。どれも「無い」ではなく「辿れていない」。
+`echo_script_file.rs:263`、`find_xargs/parallel.rs:985` の `ask()`（9 箇所）、`readonly.rs:399` の `unknown_verb_protected_ask`。どれも「無い」ではなく「辿れていない」。
+
+U2 で辿り終えたもの（mig-u2-trace, 2026-12-04, blastguard 0.2.1256）:
+`deletion.rs:549,619` は移行済み（`deletion.rs` は `Decision` を作らず `RmJudgement::Deny(String)` を返し、`detect/rm.rs` が `rules/rm.toml` の `rm-deletion-deny` / `rm-system-dir-refusal` で判定する）。`heredoc.rs` は `Decision` を作らず、`python_file.rs` は `interpreter-python-untokenisable` / `interpreter-python-file-relayed` で判定する（移行済み）。手書きだった 2 箇所は規則へ移した: `detect/payload.rs` の `reanalysis_text`（C12 AnalysisLimit、`analysis-limit-unknown-wrapper-tail-line-breaks-lost`）と `detect/heredoc_data.rs` の `judged_with_python_body_replaced`（C5/C7 interpreter、`interpreter-python-stdin-body-no-stand-in`）。
 
 ## 移行手順に含めること
 

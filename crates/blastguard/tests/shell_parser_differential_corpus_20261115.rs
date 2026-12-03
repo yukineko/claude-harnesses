@@ -698,12 +698,8 @@ fn sanity_allow_twins_of_fp_targets_are_allowed_here() {
         // #1759 controls
         "git commit -F - <<'EOF'\ngit commit -m \"`x`\"\nEOF",
         "true && git commit -F - <<'EOF'\ngit commit -m \"x\"\nEOF",
-        // #1755 control
-        "git commit -m \"$(cat <<'EOF'\nfix: handle a.rs case\nEOF\n)\"",
         // #1753 controls
         "python3 - <<'EOF'\ns = \"`a.rs`\"\nopen('docs/x.md','w').write(s)\nEOF",
-        // #1752 controls
-        "cat <<'EOF'\n$(echo hi)\nEOF",
         // #1739 f1 / f3
         "git commit -F - <<'EOF'\na `relay\nmark-relayed` b\nEOF\n",
         "true; cat <<'EOF'\na `relay mark-relayed` b\nEOF\n",
@@ -719,10 +715,28 @@ fn sanity_allow_twins_of_fp_targets_are_allowed_here() {
         "python3 - <<'EOF'\nfrom pathlib import Path\np = Path('out.py')\np.write_text(r'''shutil.copy(x)\n''')\nEOF\n",
     ];
     assert_allow("sanity", &commands, &[false, true]);
+    // #1755 control and #1752 control. Re-anchored Allow -> Deny: varexp ban
+    // (user ruling 2026-12-01, harness_core::shellexp) supersedes: any `$(`
+    // command substitution in a Bash command is Deny at hook entry, even
+    // inside a quoted heredoc body. Stricter, no loosening.
+    check_control(
+        "sanity_1755_cmdsubst_heredoc",
+        "git commit -m \"$(cat <<'EOF'\nfix: handle a.rs case\nEOF\n)\"",
+        "deny",
+        "deny",
+    );
+    check_control(
+        "sanity_1752_quoted_heredoc_cmdsubst",
+        "cat <<'EOF'\n$(echo hi)\nEOF",
+        "deny",
+        "deny",
+    );
     // #1791 twin. Re-anchored Allow -> Undetermined (main Ask / subagent
     // Deny): user ruling 2026-11-18 (S4 B.5): program from an fd is
-    // Undetermined.
-    check_control("sanity_1791_twin_fd", "bash <&'$fd'", "ask", "deny");
+    // Undetermined. Further re-anchored ask/deny -> deny/deny: varexp ban
+    // (user ruling 2026-12-01, harness_core::shellexp) supersedes: `$fd` is a
+    // variable expansion, Deny at hook entry. Stricter, no loosening.
+    check_control("sanity_1791_twin_fd", "bash <&'$fd'", "deny", "deny");
     // #1761 control 1. Re-anchored Allow -> Undetermined (main Ask /
     // subagent Deny): user ruling 2026-11-18 (S4 B.5) -- a perl `-e` inline
     // program is Undetermined.

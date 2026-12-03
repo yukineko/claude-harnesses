@@ -34,41 +34,6 @@ exit 101: uard v0.2.1135 (/Users/yuki/src/.harness-worktrees/flow-52cf136f-b/cra
 error: test failed, to rerun pass `-p blastguard --test shell_parser_differential_corpus_20261115`"""
 
 [[task]]
-id = "d58f5cfb"
-title = "blastguard: dotglob pin_own_zsh_d_qualifier_tee_star fails on main"
-project = "/Users/yuki/src/harness"
-project_unresolved = false
-tags = [
-    "blastguard",
-    "red-on-main",
-    "false-positive",
-    "p2",
-]
-touched_files = []
-status = "failed"
-notes = """
-Observed failing on main 62c06ff88 (2026-12-01, session 52cf136f) and still at d7edc2428; pre-existing before the declarative-rules migration. Readings: (a) regression, (b) stale assert after an intentional ruling (e.g. varexp ban 2026-12-01); distinguish with git log -S on the assert and the rulings. Own-worktree pin expects Allow.
-Re-anchor ready (zsh-only range-Deny 71249c8e9) in worktree fix-batch2-52cf, but commit blocked by check-test-weakening UNDETERMINED on tests/dotglob_glob_dotname_failopen_20261120.rs (#[test] inside macro_rules!). Needs a human decision. Sibling *gitconfig(D) still ask/deny, unexamined."""
-created_at = 1796124287
-updated_at = 1796126025
-defer_until = 1796298825
-weight = 0.0
-issue_number = 2044
-issue_url = "https://github.com/yukineko/claude-harnesses/issues/2044"
-rev = 1
-
-[task.repro]
-outcome = "reproduced"
-cmd = "cargo test -p blastguard --test dotglob_glob_dotname_failopen_20261120 pin_own_zsh_d_qualifier_tee_star"
-rev = "3b485d3e322f02f88f2268d215ce8f8c5576b086"
-observed_at = 1796124287
-detail = """
-exit 101: ng blastguard v0.2.1135 (/Users/yuki/src/.harness-worktrees/flow-52cf136f-b/crates/blastguard)
-    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.80s
-     Running tests/dotglob_glob_dotname_failopen_20261120.rs (target/debug/deps/dotglob_glob_dotname_failopen_20261120-b090996143c2afa8)
-error: test failed, to rerun pass `-p blastguard --test dotglob_glob_dotname_failopen_20261120`"""
-
-[[task]]
 id = "887c26fe"
 title = "blastguard shadow: readonly top-level Allow from one segment is reported as the engine verdict on the whole command"
 project = "/home/hiroyuki_nakayama/src/harness"
@@ -462,61 +427,3 @@ exit 101: : FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 5 filtered out; f
     Finished `test` profile [unoptimized + debuginfo] target(s) in 0.10s
      Running tests/quoted_glob_arg_not_redirect_fp_20261120.rs (target/debug/deps/quoted_glob_arg_not_redirect_fp_20261120-e496cee47af9de0b)
 error: test failed, to rerun pass `-p blastguard --test quoted_glob_arg_not_redirect_fp_20261120`"""
-
-[[task]]
-id = "04c3b2fb"
-title = "check-test-weakening: stricter macro_rules! re-anchor shapes are Undetermined (not ackable)"
-project = "/Users/yuki/src/harness"
-project_unresolved = false
-tags = [
-    "false-positive",
-    "p1",
-]
-touched_files = []
-status = "pending"
-notes = ""
-created_at = 1796318340
-updated_at = 1796318340
-weight = 0.0
-rev = 0
-
-[task.repro]
-outcome = "reproduced"
-cmd = "python3 -m pytest scripts/test_check_test_weakening_macro_stricter_reanchor_20261204.py -q -k red_1"
-rev = "f89abad75d8abc8a85d00f47149b85922779df28"
-observed_at = 1796318340
-detail = """
-exit 1: -- the change is not one of the proven-safe shapes (invocation counting included), so removed generated tests cannot be ruled out
-=========================== short test summary info ============================
-FAILED scripts/test_check_test_weakening_macro_stricter_reanchor_20261204.py::RedCases::test_red_1_invocation_row_to_same_name_explicit_test_not_undetermined
-1 failed, 4 deselected in 0.42s"""
-
-[[task]]
-id = "672c330b"
-title = "check-test-weakening: command-array entries dropped from a surviving #[test] are reported clean"
-project = "/Users/yuki/src/harness"
-project_unresolved = false
-tags = [
-    "fail-open",
-    "p1",
-]
-touched_files = []
-status = "pending"
-notes = ""
-created_at = 1796318341
-updated_at = 1796318341
-weight = 0.0
-rev = 0
-
-[task.repro]
-outcome = "reproduced"
-cmd = "python3 -m pytest scripts/test_check_test_weakening_macro_stricter_reanchor_20261204.py -q -k failopen_array"
-rev = "f89abad75d8abc8a85d00f47149b85922779df28"
-observed_at = 1796318341
-detail = """
-exit 1: ng: no unacknowledged test weakening.
-
-scripts/test_check_test_weakening_macro_stricter_reanchor_20261204.py:227: AssertionError
-=========================== short test summary info ============================
-FAILED scripts/test_check_test_weakening_macro_stricter_reanchor_20261204.py::SeparateFailOpen::test_failopen_array_entries_dropped_without_reassertion_blocks
-1 failed, 4 deselected in 0.41s"""

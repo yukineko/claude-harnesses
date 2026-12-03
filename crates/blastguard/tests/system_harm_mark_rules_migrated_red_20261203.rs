@@ -278,7 +278,6 @@ fn engine_already_marks_shape_rule_system_targets() {
 // ---------------------------------------------------------------------------
 
 #[test]
-#[ignore = "RED until C11 migration (mig-c11-system-harm-mark): Family::SystemHarmMark + rules/system_harm_mark.toml"]
 fn system_harm_mark_family_migrated() {
     let fams = format!("{MIGRATED_FAMILIES:?}");
     assert!(
@@ -296,7 +295,6 @@ fn system_harm_mark_family_migrated() {
 
 /// The fixed id is defined as `deny`, and its reason carries the mark.
 #[test]
-#[ignore = "RED until C11 migration (mig-c11-system-harm-mark): rule ids not yet defined"]
 fn harm_rule_id_defined_as_marked_deny() {
     let toml = all_rules_text();
     let mut bad = Vec::new();
@@ -321,7 +319,6 @@ fn harm_rule_id_defined_as_marked_deny() {
 /// The mark on a system target is attributed to the engine under the fixed id:
 /// legacy Allow + engine alone -> marked Deny with `harm-mark-system-target`.
 #[test]
-#[ignore = "RED until C11 migration (mig-c11-system-harm-mark): engine does not mark truncate/shred/dd system targets"]
 fn system_target_mark_is_attributed_to_engine_rule() {
     let toml = all_rules_text();
     for cmd in ENGINE_UNMARKED_ROWS {
@@ -347,7 +344,6 @@ fn system_target_mark_is_attributed_to_engine_rule() {
 
 /// The legacy C11 site no longer constructs the marked Deny.
 #[test]
-#[ignore = "RED until C11 migration (mig-c11-system-harm-mark): legacy mark site still present"]
 fn legacy_harm_mark_site_removed() {
     let rel = "src/detect/harm_mark.rs";
     let src = read_src(rel);

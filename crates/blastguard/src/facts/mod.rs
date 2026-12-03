@@ -15,6 +15,7 @@ pub mod git_apply_patch;
 pub mod git_env_range;
 pub mod git_stage;
 pub mod git_unmerged;
+pub mod harm;
 pub mod high_blast;
 pub mod kill;
 pub mod privilege;

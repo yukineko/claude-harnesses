@@ -7,20 +7,27 @@
 //! app to delete) answer a plain [`Decision::deny`] that measures the SHAPE,
 //! not the target, so a repeat of `find /etc -delete` or `rm -rf ~` was
 //! downgraded to an Ask by the binary's repeat rule (`downgrade_on_repeat`).
-//! [`mark_system_harm`] re-issues such a Deny, reason unchanged, through
-//! [`Decision::deny_system_harm`] when one of its targets is the SYSTEM or the
-//! home directory itself ([`harms_system`]), so the repeat stays a Deny.
+//! [`mark_system_harm`] places the targets of such a Deny (are they the SYSTEM
+//! or the home directory itself, [`harms_system`]) and reports that as the
+//! facts of a [`HarmFacts`] record; since mig-c11-system-harm-mark
+//! (2026-12-03) the decision to mark is made by `rules/system_harm_mark.toml`
+//! (a marked Deny with the reason unchanged), so the repeat stays a Deny.
 //!
 //! It only ever turns a plain Deny into a marked Deny: an `Allow` or `Ask`
 //! passes through untouched, so it can neither admit nor block anything the
 //! rule did not already refuse. A target it cannot place (an expansion, a
-//! quoted word, a relative path with no known base) is not marked — that
-//! Deny keeps the repeat downgrade it had before, i.e. the pre-existing answer.
+//! quoted word, a relative path with no known base) is reported as
+//! `system_target = false`, the rule answers the unmarked Deny and that Deny
+//! keeps the repeat downgrade it had before, i.e. the pre-existing answer.
+//! A record no rule covers, an Undetermined engine outcome, or a rule that
+//! answers anything but a Deny, is refused as a MARKED Deny (the restrictive
+//! side: the marked Deny is never downgraded on repeat).
 
 use super::fileops::{chmod_mode_and_targets, chown_owner_and_targets, positional_operands};
 use super::words::{has_short, normalized_command};
 use super::Ctx;
-use crate::model::Decision;
+use crate::facts::harm::HarmFacts;
+use crate::model::{Decision, SYSTEM_HARM_MARK};
 use harness_core::verdict::Determination;
 
 /// [`super::analyze_command_at`], its verdict passed through
@@ -71,10 +78,36 @@ fn mark_system_harm(tokens: &[&str], idx: usize, ctx: &Ctx<'_>, decision: Decisi
         "osascript" if reason.contains("`osascript` tells ") => quoted_paths(&rest.join(" ")),
         _ => return decision,
     };
-    if targets.iter().any(|t| harms_system(ctx, &cmd, t)) {
-        return Decision::deny_system_harm(reason.clone());
-    }
-    decision
+    let facts = HarmFacts {
+        system_target: targets.iter().any(|t| harms_system(ctx, &cmd, t)),
+        reason: reason.clone(),
+    };
+    judge(&facts, decision)
+}
+
+/// Let `rules/system_harm_mark.toml` decide whether the plain Deny `decision`
+/// is marked, and record a marked outcome for shadow composition. Only a Deny
+/// is ever returned: an unmarked rule answer returns `decision` itself (already
+/// recorded by the call site that produced it), everything the rules cannot
+/// settle is refused as a marked Deny (never an unmarked pass-through).
+fn judge(facts: &HarmFacts, decision: Decision) -> Decision {
+    let rules = crate::ruleengine::RuleSet::bundled_for(crate::ruleengine::Family::SystemHarmMark);
+    let (outcome, rule_id) = rules.evaluate_harm(facts);
+    let marked = match outcome {
+        crate::ruleengine::Outcome::Covered(d @ Decision::Deny(_)) => {
+            if !d.is_system_harm() {
+                return decision;
+            }
+            d
+        }
+        crate::ruleengine::Outcome::Covered(_)
+        | crate::ruleengine::Outcome::NotCovered
+        | crate::ruleengine::Outcome::Undetermined(_) => {
+            Decision::Deny(format!("{} {SYSTEM_HARM_MARK}", facts.reason))
+        }
+    };
+    super::tee::record_callsite_outcome(&marked, rule_id.as_deref());
+    marked
 }
 
 fn owned(v: Vec<&str>) -> Vec<String> {

@@ -265,6 +265,7 @@ fn callsite_families_migrated() -> bool {
                 | Family::DestructiveDevice
                 | Family::Git
                 | Family::GitEnvRange
+                | Family::SystemHarmMark
         )
     })
 }

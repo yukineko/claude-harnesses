@@ -313,6 +313,11 @@ doc = "docs/specs/blastguard.md"
 reason = "'振る舞い' bullet 'system-harm（システムを壊すコマンド）は常に Deny、repeat でも降格しない': mark_system_harm re-issues shape Denies (find -delete, truncate, shred, chmod/chown -R, dd of=, recursive rm, osascript delete) on a system / home / raw-disk target with SYSTEM_HARM_MARK (backlog 3c750df2)."
 
 [[spec]]
+path = "crates/blastguard/src/facts/harm.rs"
+doc = "docs/specs/blastguard-declarative-rules.md"
+reason = "section '4. ルールスキーマ(b)' subsection 'facts 語彙' (harm.system_target / {harm.reason}) and section '10. facts lib の境界(h)': the fact vocabulary of the post-hoc system-harm mark feeding rules/system_harm_mark.toml."
+
+[[spec]]
 path = "crates/blastguard/src/detect/interpreter/comments.rs"
 doc = "docs/specs/blastguard.md"
 reason = "'振る舞い' bullet 'inert literal の Deny→Ask 降格': strip_hash_comments decides the comment-only-mention Ask (backlog 6798f47d); moved unchanged out of interpreter.rs for the file-size cap."

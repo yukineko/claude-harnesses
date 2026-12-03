@@ -1,0 +1,42 @@
+# system_harm_mark ルール (カタログ C11 SystemHarmMark, mig-c11-system-harm-mark)。
+#
+# shape ルール (find -delete / truncate / shred / 再帰 chmod・chown / dd of= / 再帰・ワイルドカード
+# rm / osascript の delete) が出した「素の Deny」の対象が、システムまたはホームディレクトリ
+# そのものだったとき、同じ理由文のまま system harm の印を付けるかどうかを決める唯一の正典。
+# 旧 detect/harm_mark.rs の mark_system_harm の `Decision::deny_system_harm(..)` による
+# 印付けは削除済み。印の付いた Deny は repeat ダウングレード (downgrade_on_repeat) で Ask に
+# 落ちない。
+#
+# facts (src/facts/harm.rs。抽出は detect/harm_mark.rs の mark_system_harm = 素の Deny を出した
+# コマンドごと。対象の読み取りと「system / home そのものに着地するか」の判定は事実抽出側):
+#   harm.system_target  対象のどれかが system / home ディレクトリそのものに着地すると確定した。
+#                       置けない対象 (展開・クォート語・基準の無い相対パス) は false。
+#   {harm.reason}       印を付ける前の shape Deny の理由文 (そのまま差し込む)。
+#
+# 理由文は legacy の `Decision::deny_system_harm(reason)` と 1 バイトも変えない
+# ("<理由文> <SYSTEM_HARM_MARK>")。印の文言は src/model.rs の SYSTEM_HARM_MARK と同一。
+# 印なしの理由文は rule_id.rs が理由文で id を引く箇所があるので、{harm.reason} のまま変えない。
+#
+# allow / ask は書かない: 呼び出し点は「素の Deny」にだけ engine を呼ぶので、Allow / Ask の
+# 判定は engine に来ない (そのまま通す)。どのルールにも一致しない記録・判定不能・Deny 以外の
+# 結果は、呼び出し側が印付きの Deny に倒す (判定不能は制限側。印付きは repeat でも Ask に
+# 落ちない)。
+
+# 対象のどれかが system / home そのもの: 印付きの Deny。
+[[rule]]
+id       = "harm-mark-system-target"
+decision = "deny"
+reason   = "{harm.reason} [system harm: refused on every request, never handed back as a question]"
+[rule.match]
+tool = "harm"
+"harm.system_target" = true
+
+# 対象を system / home と確定できなかった (置けない対象を含む): 印なしの Deny のまま。
+# 印を付けない (従来どおり repeat ダウングレードを受ける) ことを、ルールとして明示する。
+[[rule]]
+id       = "harm-mark-other-target"
+decision = "deny"
+reason   = "{harm.reason}"
+[rule.match]
+tool = "harm"
+"harm.system_target" = false

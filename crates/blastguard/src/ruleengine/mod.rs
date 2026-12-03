@@ -29,6 +29,7 @@ use crate::facts::find_xargs::FindXargsFacts;
 use crate::facts::gh::GhFacts;
 use crate::facts::git::GitFacts;
 use crate::facts::git_env_range::GitEnvRangeFacts;
+use crate::facts::harm::HarmFacts;
 use crate::facts::high_blast::HighBlastFacts;
 use crate::facts::kill::KillFacts;
 use crate::facts::privilege::PrivilegeFacts;
@@ -82,6 +83,8 @@ const BUNDLED_PRIVILEGE: &str = include_str!("../../rules/privilege.toml");
 const BUNDLED_DESTRUCTIVE_DEVICE: &str = include_str!("../../rules/destructive_device.toml");
 /// 同梱の git_env_range ルール (git-env-range-migrate)。同上。
 const BUNDLED_GIT_ENV_RANGE: &str = include_str!("../../rules/git_env_range.toml");
+/// 同梱の system_harm_mark ルール (mig-c11-system-harm-mark)。同上。
+const BUNDLED_SYSTEM_HARM_MARK: &str = include_str!("../../rules/system_harm_mark.toml");
 
 /// engine の三値 (spec §6 / §7)。
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -153,6 +156,10 @@ pub enum Family {
     /// `rules/git_env_range.toml`。`facts::git_env_range` の facts を評価する
     /// (`RuleSet::evaluate_git_env_range`)。git の環境変数 / git config による範囲拒否。
     GitEnvRange,
+    /// `rules/system_harm_mark.toml`。`facts::harm` の facts を評価する
+    /// (`RuleSet::evaluate_harm`)。shape Deny の対象が system / home そのものだったとき、
+    /// 同じ理由文のまま system harm マークを付ける後付けの判定 (カタログ C11)。
+    SystemHarmMark,
 }
 
 /// 移行済みファミリー。kill は kill-migrate (2026-12-01) で移行済み:
@@ -182,6 +189,7 @@ pub const MIGRATED_FAMILIES: &[Family] = &[
     Family::Privilege,
     Family::DestructiveDevice,
     Family::GitEnvRange,
+    Family::SystemHarmMark,
 ];
 
 /// engine への入力 (spec §4 facts 語彙)。facts lib の抽出結果をそのまま包む。
@@ -297,6 +305,7 @@ enum Field {
     PvClasses,
     DvClasses,
     GerClasses,
+    HmSystemTarget,
 }
 
 impl Field {
@@ -325,6 +334,7 @@ impl Field {
                 | Field::FxConfined
                 | Field::ExFlagged
                 | Field::FxSystemHarm
+                | Field::HmSystemTarget
                 | Field::FxExecRm
                 | Field::FxExecShell
                 | Field::FxWriteSystem
@@ -350,6 +360,7 @@ enum View<'a> {
     Privilege(&'a PrivilegeFacts),
     Device(&'a DeviceFacts),
     GitEnvRange(&'a GitEnvRangeFacts),
+    Harm(&'a HarmFacts),
     Git(&'a GitFacts),
     FindXargs(&'a FindXargsFacts),
     Fileops(&'a FileopsFacts),
@@ -374,6 +385,7 @@ impl View<'_> {
             View::Privilege(_) => "privilege",
             View::Device(_) => "device",
             View::GitEnvRange(_) => "git_env_range",
+            View::Harm(_) => "harm",
             View::Git(_) => "git",
             View::FindXargs(f) => f.tool,
             View::Fileops(f) => f.tool.as_str(),
@@ -468,6 +480,7 @@ impl View<'_> {
             (View::FindXargs(x), Field::FxDelete) => Some(x.delete),
             (View::FindXargs(x), Field::FxConfined) => Some(x.confined),
             (View::FindXargs(x), Field::FxSystemHarm) => Some(x.system_harm),
+            (View::Harm(h), Field::HmSystemTarget) => Some(h.system_target),
             (View::FindXargs(x), Field::FxExecRm) => Some(x.exec_rm),
             (View::FindXargs(x), Field::FxExecShell) => Some(x.exec_shell),
             (View::FindXargs(x), Field::FxWriteSystem) => Some(x.write_system),
@@ -517,6 +530,8 @@ impl View<'_> {
             // git_env_range: `{git_env_range.detail}` は事実抽出側が組んだ理由文 (名前・値・
             // パス、または probe の理由文) をそのまま差し込む。
             View::GitEnvRange(g) => reason.replace("{git_env_range.detail}", &g.detail),
+            // harm: `{harm.reason}` は mark 対象の shape Deny の理由文 (そのまま差し込む)。
+            View::Harm(h) => reason.replace("{harm.reason}", &h.reason),
             // git: `{git.sub}` / `{git.refspec}` first, `{git.probe_reason}` LAST so the
             // classifier's reason (which may itself contain braces) is inserted verbatim.
             View::Git(g) => {
@@ -631,6 +646,7 @@ fn parse_field(family: Family, name: &str) -> Option<Field> {
         (Family::Privilege, "privilege.classes") => Some(Field::PvClasses),
         (Family::DestructiveDevice, "device.classes") => Some(Field::DvClasses),
         (Family::GitEnvRange, "git_env_range.classes") => Some(Field::GerClasses),
+        (Family::SystemHarmMark, "harm.system_target") => Some(Field::HmSystemTarget),
         (Family::Readonly, "readonly.read_only") => Some(Field::RoReadOnly),
         (Family::Readonly, "readonly.exec_flag") => Some(Field::RoExecFlag),
         (Family::Readonly, "readonly.pager_env") => Some(Field::RoPagerEnv),
@@ -920,6 +936,7 @@ impl RuleSet {
                 RuleSet::from_toml(Family::Privilege, BUNDLED_PRIVILEGE),
                 RuleSet::from_toml(Family::DestructiveDevice, BUNDLED_DESTRUCTIVE_DEVICE),
                 RuleSet::from_toml(Family::GitEnvRange, BUNDLED_GIT_ENV_RANGE),
+                RuleSet::from_toml(Family::SystemHarmMark, BUNDLED_SYSTEM_HARM_MARK),
             ])
         })
     }
@@ -1191,6 +1208,27 @@ impl RuleSet {
             &Determination::known(Some(facts.clone())),
             View::Privilege,
             "a forbidden-form check matched no declarative rule; blastguard refuses to guess",
+        )
+        .unwrap_or((Outcome::NotCovered, None))
+    }
+
+    /// 1 つの harm 判定点 (shape Deny の対象の置き場所の観測) の facts を評価する。評価順・
+    /// fail-closed は [`RuleSet::evaluate_system_paths`] と同じ。どのルールにも一致しなければ
+    /// `NotCovered` (呼び出し点が制限側 = 印付きの Deny に倒す)。
+    pub fn evaluate_harm(&self, facts: &HarmFacts) -> (Outcome, Option<String>) {
+        if let Some(why) = &self.load_error {
+            return (
+                Outcome::Covered(Decision::Deny(format!(
+                    "blastguard rules failed to load (all denied): {why}"
+                ))),
+                None,
+            );
+        }
+        self.eval_family(
+            Family::SystemHarmMark,
+            &Determination::known(Some(facts.clone())),
+            View::Harm,
+            "a system-harm mark check matched no declarative rule; blastguard refuses to guess",
         )
         .unwrap_or((Outcome::NotCovered, None))
     }

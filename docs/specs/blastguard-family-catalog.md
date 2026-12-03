@@ -15,7 +15,7 @@
 | 区分 | 数 |
 |---|---|
 | 移行済み family | 23 |
-| 未移行の候補 family | 1（C4。C7・C8・C9・C12 は 2026-12-04 に移行済み） |
+| 未移行の候補 family | 0（C4・C7・C8・C9・C12 は 2026-12-04 に移行済み） |
 | 移行済み family 内の残り（中継型・直書き） | 1 群（R1。R2 は 2026-12-04 に 0） |
 | 未分類 | 5 箇所（U、未計測） |
 | **合計（family 単位）** | **28 + 残り 2 群 + 未分類** |
@@ -28,7 +28,7 @@ Kill, Readonly, Gh, Tee, Rm, Git, FindXargs, Fileops, Relink, ScriptFile, Execut
 
 | ID | 候補 family | カテゴリ | 主な場所 | 判定 | 生成箇所 |
 |---|---|---|---|---|---|
-| C4 | PipelineOverlay | 最終判定への後付け（payload 不可読 Ask、内部エラー Deny、subagent/flow の Ask→Deny、2 度目の同一要求、ask-rules、承認記憶） | `main.rs:358,505,526,698,808,838,1082,1160`、`learned.rs:80` | 両方（変換） | 10 |
+| C4 | PipelineOverlay | 最終判定への後付け（payload 不可読 Ask、内部エラー Deny、subagent/flow の Ask→Deny、2 度目の同一要求、ask-rules、承認記憶） | `main.rs:358,505,526,698,808,838,1082,1160`、`learned.rs:80` | 両方（変換）。移行済み 2026-12-04（mig-c4-pipeline-overlay）: `rules/pipeline_overlay.toml`（6 ルール、deny 4 / ask 2: `overlay-payload-unreadable`・`overlay-internal-error`・`overlay-subagent-ask-to-deny`・`overlay-flow-driver-ask-to-deny`・`overlay-repeat-deny-to-ask`・`overlay-repeat-system-harm-stays-deny`）が判定し、`src/facts/pipeline_overlay.rs` が facts（`overlay.site` / `overlay.system_harm` と `{overlay.reason}`＝変換元の理由文）を持ち、`src/main.rs` の `run` / `emit` / `harden_for_subagent` / `downgrade_on_repeat` / `analyse_with_diff` は `ruleengine::judge_pipeline_overlay` を呼ぶだけ（Decision を組まない）。どのルールにも一致しない site は Deny。残すコード（データで表せない: IO と状態）: `learned_overlay` / `learned.rs`（学習テーブル）、`consult_memory`（承認記憶）、`askrules`（別スキーマの既存データ）、`varexp_overlay`（C3 で移行済み）、および「いつ上書きを適用するか」の判断（`is_ask()` の分岐、`harness_core::repeat::must_yield` の台帳照会、system harm の早期 return）。 | 10 |
 | C7 | Interpreter | python/perl/node 等のコード解析、osascript 移行済み 2026-12-04（78ad4190b/090e8d15f/2349d3421）: `rules/interpreter.toml`（51 ルール、deny 8 / ask 43）が判定し、`src/facts/interpreter.rs` が facts を作る。RED は `tests/interpreter_a_rules_migrated_red_20261204.rs`、`interpreter_b_rules_migrated_red_20261204.rs`、`interpreter_rest_rules_migrated_red_20261204.rs`。0.2.1231（part A）→ 0.2.1235（rest: `python_semantics` の under_verdict/escaped） | 両方（system harm 7） | 0 |
 | C8 | Redirect | `>` / `>>` / heredoc の書き込み先（着地判定の一部は Relink 済み） | 移行済み 2026-12-04（c3de47195）: `rules/redirect.toml`（11 ルール、deny 2 / ask 9）が判定し、`src/facts/redirect.rs` が facts（`redirect.op`、`redirect.classes`、`{redirect.detail}`）、呼び出し側は `detect/redirect_call.rs`。RED は `tests/redirect_rules_migrated_red_20261204.rs`。残すコード: `ast::redirect_glob_deny_target`（C9 の deny-target 表）と relink の recoverability probe | 両方 | 0 |
 | C9 | AstTableJudge | AST 表による判定（Table B / B.5 / S5、deny-target 表、cargo floor） | 移行済み 2026-12-04（part A 4025b8b8f、part B 8ea26051c/46a4daa11）: `rules/ast_table.toml`（12 ルール）が判定し、`src/facts/ast_table.rs` が facts、呼び出し側は `detect/ast/table_judge.rs`（B.5 / S5 の投機的な層は記録しない `judge_unrecorded`）。RED は `tests/ast_table_a_rules_migrated_red_20261204.rs`。main との判定差分は part A 415 件・part B 1859 件でともに 0 | 両方 | 0 |
@@ -52,4 +52,4 @@ Kill, Readonly, Gh, Tee, Rm, Git, FindXargs, Fileops, Relink, ScriptFile, Execut
 
 ## 完了条件
 
-全移行（spec §1「判定は全部ルール」）の完了は、未移行 C4・C9・R1・U がすべて 0 になったときだけ言える。最終切替（NotCovered→Ask）はその後。この数え方を機械検査（engine を通らない Decision 生成が本表のどれかに属すること、新規は失敗）にする作業は別途起票する。
+全移行（spec §1「判定は全部ルール」）の完了は、未移行 C4・C9・R1・U がすべて 0 になったときだけ言える（C4 は 2026-12-04 に 0）。最終切替（NotCovered→Ask）はその後。この数え方を機械検査（engine を通らない Decision 生成が本表のどれかに属すること、新規は失敗）にする作業は別途起票する。

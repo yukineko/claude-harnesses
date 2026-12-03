@@ -1,0 +1,83 @@
+# Declarative rules (docs/specs/blastguard-declarative-rules.md section 4).
+# Evaluation order: deny -> ask -> allow.
+# Sole canon for the overlay applied after the analysis verdict (catalog C4,
+# mig-c4-pipeline-overlay, 2026-12-04). The Decision builders of src/main.rs
+# (run, emit, harden_for_subagent, downgrade_on_repeat, analyse_with_diff) are
+# gone: they hand the site and the inner reason to
+# blastguard::ruleengine::judge_pipeline_overlay and use what comes back.
+#
+# facts (src/facts/pipeline_overlay.rs):
+#   overlay.site          payload_unreadable / internal_error / subagent_ask /
+#                         flow_driver_ask / repeat_refusal
+#   overlay.system_harm   the inner reason carries SYSTEM_HARM_MARK (src/model.rs)
+#   {overlay.reason}      the reason of the verdict being transformed, inserted verbatim
+#
+# Left as code (not data-expressible: IO and state): the learned-approval table
+# (src/learned.rs, learned_overlay), the approval memory (consult_memory), the
+# ask-rules engine (src/askrules/) and the repeat ledger lookup itself
+# (harness_core::repeat::must_yield). Those decide WHETHER an overlay applies;
+# what the overlay does is here.
+#
+# A site no rule covers is refused (Deny): cannot-determine resolves to the
+# restrictive side (CLAUDE.md section 3). A system-harm refusal stays a refusal
+# on every repeat (user ruling 2026-11-07).
+#
+# INTERNAL_ERROR_REASON (src/rule_id.rs) classifies the internal-error reason by
+# contains; the text below must stay identical to it.
+
+# A non-empty payload HookInput::parse rejects: the call was never analysed, so
+# the answer is a question, not silence.
+[[rule]]
+id       = "overlay-payload-unreadable"
+decision = "ask"
+reason   = "blastguard could not parse this hook payload, so the tool call was never analysed — refusing to guess. If this recurs, the hook's payload schema has drifted from what Claude Code sends and needs updating."
+[rule.match]
+tool = "pipeline_overlay"
+"overlay.site" = "payload_unreadable"
+
+# The analyser panicked: refuse rather than allow the command unanalysed.
+[[rule]]
+id       = "overlay-internal-error"
+decision = "deny"
+reason   = "blastguard hit an internal error while analysing this command — refusing rather than allowing it unanalysed. Re-run with a simpler command, or report this."
+[rule.match]
+tool = "pipeline_overlay"
+"overlay.site" = "internal_error"
+
+# Nobody can answer a permission prompt inside a subagent.
+[[rule]]
+id       = "overlay-subagent-ask-to-deny"
+decision = "deny"
+reason   = "blastguard: this call was made inside a subagent, where nobody can answer a permission prompt, so it is denied instead of asked. Do not retry it another way. Stop and report the reason below verbatim to your parent agent so a human can decide.\n\n{overlay.reason}"
+[rule.match]
+tool = "pipeline_overlay"
+"overlay.site" = "subagent_ask"
+
+# A registered /flow driver session never gets a permission prompt (user ruling 2026-11-21).
+[[rule]]
+id       = "overlay-flow-driver-ask-to-deny"
+decision = "deny"
+reason   = "blastguard: this session is a registered /flow driver, which never gets a permission prompt (user ruling 2026-11-21 「非破壊はAllow、他はDeny」), and this call is not statically safe, so it is denied instead of asked. The exact command is in the blastguard block log. Do not retry it another way; record it and move on.\n\n{overlay.reason}"
+[rule.match]
+tool = "pipeline_overlay"
+"overlay.site" = "flow_driver_ask"
+
+# The second identical refusal is handed back to the human as a question (operator, 2026-09-18).
+[[rule]]
+id       = "overlay-repeat-deny-to-ask"
+decision = "ask"
+reason   = "{overlay.reason}\n\n(2度目の同一要求です。blastguard は同じ指示を2度は上書きしません — この判断は人間に返されました。)"
+[rule.match]
+tool = "pipeline_overlay"
+"overlay.site" = "repeat_refusal"
+"overlay.system_harm" = false
+
+# A system-harm refusal is never handed back (user ruling 2026-11-07): same reason, still a Deny.
+[[rule]]
+id       = "overlay-repeat-system-harm-stays-deny"
+decision = "deny"
+reason   = "{overlay.reason}"
+[rule.match]
+tool = "pipeline_overlay"
+"overlay.site" = "repeat_refusal"
+"overlay.system_harm" = true

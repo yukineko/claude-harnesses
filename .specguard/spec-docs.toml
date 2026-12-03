@@ -1268,6 +1268,11 @@ doc = "docs/specs/blastguard-declarative-rules.md"
 reason = "sections '4. ルールスキーマ(b)', '5. 評価順(c)', '6. 移行期間の区別(e)' (MIGRATED_FAMILIES), '7. fail-closed(d)' and '9. permissive 側の regex 禁止(g)': the declarative rule engine (Outcome Covered/NotCovered/Undetermined, deny > ask > allow, load error = Deny everywhere)."
 
 [[spec]]
+path = "crates/blastguard/src/ruleengine/stdin_reason.rs"
+doc = "docs/specs/blastguard-declarative-rules.md"
+reason = "section '4. ルールスキーマ(b)': stdin_program reason placeholder expansion ({stdin.*}), split out of ruleengine/mod.rs; single-pass so observed command text is never re-expanded."
+
+[[spec]]
 path = "crates/blastguard/src/shadow.rs"
 doc = "docs/specs/blastguard-declarative-rules.md"
 reason = "section '8. shadow 合成(f)': composes legacy and engine (more restrictive wins, Undetermined never Allow, NotCovered keeps legacy) and the diffs.jsonl line / append_diff_line written by main.rs to ~/.blastguard/shadow."

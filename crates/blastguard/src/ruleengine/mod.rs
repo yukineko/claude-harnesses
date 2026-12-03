@@ -46,6 +46,9 @@ use crate::facts::rm::RmFacts;
 use crate::facts::scratch_place::ScratchPlaceFacts;
 use crate::facts::script_file::ScriptFileFacts;
 use crate::facts::stdin_program::StdinProgramFacts;
+use stdin_reason::expand_stdin_program;
+
+mod stdin_reason;
 use crate::facts::system_paths::SystemPathsFacts;
 use crate::facts::tee::TeeFacts;
 use crate::facts::var_expansion_ban::VarExpansionBanFacts;
@@ -804,7 +807,9 @@ impl View<'_> {
                 .replace("{parallel.detail}", &x.detail)
                 .replace("{find.confined_root}", &x.confined_root)
                 .replace("{find.roots}", &x.roots),
+            // fileops: `{fileops.detail}` = the deciding path classifier's own reason text.
             View::Fileops(f) => reason.replace("{fileops.detail}", &f.detail),
+            // script_file: `{script.detail}` = the re-analysis / reader reason text, verbatim.
             View::ScriptFile(s) => reason
                 .replace("{script.shape}", &s.shape)
                 .replace("{script.detail}", &s.detail),
@@ -929,38 +934,6 @@ fn parse_field(family: Family, name: &str) -> Option<Field> {
         (Family::Gh, "gh.global_read") => Some(Field::GhGlobalRead),
         _ => None,
     }
-}
-
-/// stdin_program reason expansion. The template is trusted (it is the rule file); the
-/// values are the call site's observed text and are inserted verbatim in ONE pass, so
-/// command text that itself contains a placeholder is not re-expanded.
-fn expand_stdin_program(reason: &str, p: &StdinProgramFacts) -> String {
-    let mut out = String::with_capacity(reason.len());
-    let mut rest = reason;
-    while let Some(at) = rest.find("{stdin.") {
-        out.push_str(&rest[..at]);
-        let tail = &rest[at..];
-        let slots: [(&str, &String); 6] = [
-            ("{stdin.shape}", &p.shape),
-            ("{stdin.stage}", &p.stage),
-            ("{stdin.inner}", &p.inner),
-            ("{stdin.why}", &p.why),
-            ("{stdin.word}", &p.word),
-            ("{stdin.fd}", &p.fd),
-        ];
-        match slots.iter().find(|(name, _)| tail.starts_with(name)) {
-            Some((name, val)) => {
-                out.push_str(val);
-                rest = &tail[name.len()..];
-            }
-            None => {
-                out.push('{');
-                rest = &tail[1..];
-            }
-        }
-    }
-    out.push_str(rest);
-    out
 }
 
 fn str_list(v: &toml::Value) -> Option<Vec<String>> {

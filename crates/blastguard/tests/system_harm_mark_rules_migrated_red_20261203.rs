@@ -2,51 +2,51 @@
 //! RED (mig-c11-system-harm-mark, 2026-12-03): catalog family C11 SystemHarmMark
 //! (the post-hoc system-harm mark on a shape Deny) must be decided by declarative
 //! rules through the rule engine (`rules/system_harm_mark.toml`), not by the
-//! hand-written sites: `mark_system_harm` in `src/detect/harm_mark.rs`
-//! (turns a plain Deny into `Decision::deny_system_harm` with the same reason
-//! when a target is the system or the home dir itself) and the budget-exhausted
-//! branch of `shallow_visit` in `src/detect/budget.rs` (a possible system-harm
-//! candidate that can no longer be judged -> marked Deny).
+//! hand-written site `mark_system_harm` in `src/detect/harm_mark.rs` (turns a
+//! plain Deny into `Decision::deny_system_harm` with the same reason when a
+//! target is the system or the home dir itself).
+//!
+//! Out of scope (family split decided on the main side): the budget-exhausted
+//! branch of `shallow_visit` in `src/detect/budget.rs` belongs to C12
+//! AnalysisLimit (it needs an API that feeds the visit counter). Nothing here
+//! asserts anything about `budget.rs` or a budget rule id.
 //!
 //! FIXED NAMES (the implementer must use exactly these):
 //! - `Family::SystemHarmMark`, listed in `ruleengine::MIGRATED_FAMILIES`,
 //!   rules in `rules/system_harm_mark.toml`, facts `tool = "harm"`.
-//! - Rule ids (each an `id = "..."` line in some `rules/*.toml`, both `deny`):
+//! - Rule id (an `id = "..."` line in some `rules/*.toml`, `deny`):
 //!   `harm-mark-system-target` (a shape Deny whose target is the system or the
 //!   home dir itself; its reason carries `SYSTEM_HARM_MARK`, the shape rule's
-//!   reason otherwise unchanged) and `harm-budget-exhausted` (budget exhausted
-//!   at a possible system-harm position; its reason carries `SYSTEM_HARM_MARK`).
+//!   reason otherwise unchanged).
 //!
 //! Parity oracle (existing tests, NOT duplicated; they keep asserting the
 //! verdicts and must stay green through the migration):
-//! `src/detect/tests.rs` (`denies_truncate_shred_mkfs_dd_chmod_chown_find`,
-//! `d4_exponential_find_exec_is_bounded_and_denies`), `scoped_destructive.rs`
-//! (repeat-stays-Deny for marked targets, confined Ask), `depth_limit_fail_open.rs`
-//! (budget-bound inputs), `high_blast_tier.rs`.
+//! `src/detect/tests.rs` (`denies_truncate_shred_mkfs_dd_chmod_chown_find`),
+//! `scoped_destructive.rs` (repeat-stays-Deny for marked targets, confined
+//! Ask), `high_blast_tier.rs`.
 //! This file only asserts what they cannot: WHO decides.
 //!
 //! DOES NOT PROVE:
-//! - Attribution of the BUDGET mark. `harm-budget-exhausted` fires from the
-//!   thread-local visit counter of `shallow_visit`, which is not a fact the
-//!   public API can feed (`compose_detect` takes a command string only), and no
-//!   existing test drives `priority >= MAX_PRIORITY_SHALLOW_VISITS` on a
-//!   candidate (grep "may reach a system directory" hits only budget.rs). So
-//!   this file pins only that the rule id is defined as a marked deny and that
-//!   `budget.rs` no longer constructs `deny_system_harm`. Whether the engine
-//!   really emits it on exhaustion is NOT proven; an implementer-side test that
-//!   needs a budget fact API must be reported, not guessed.
+//! - Anything about the budget-exhausted mark (C12, see above).
 //! - HOME-directory marking through the engine. The home dir is only placed
 //!   when a scope is known (`detect_scoped`); `compose_detect` is unscoped, and
 //!   on the scoped path the shadow diff carries `rule_id = None` today (probed
 //!   2026-12-03), so the home half of `harm-mark-system-target` has no
 //!   observable rule id here. Only `/etc`-style system targets are attributed.
+//! - That the shape rule alone (without the harm family) leaves the Deny
+//!   unmarked while the composed verdict is marked. No public API runs the
+//!   legacy shape rule or the engine shape rules in isolation from the harm
+//!   family, so a before/after-invariant control of that form cannot be
+//!   written; the "engine alone does not mark" fact of today was therefore
+//!   deliberately NOT pinned (it would have to be rewritten by the
+//!   implementer). The RED attribution test below is what turns green.
 //! - That `harm-mark-system-target` wins over the shape rule's own id
 //!   (`device-shred`, `fileops-dd-of-write`, `fileops-truncate-unconfined`) when
 //!   both match: the RED rows assert the mark's id, which encodes that
 //!   precedence choice from the fixed contract.
 //! - The Deny reason text beyond containing the mark; wrapper nesting (the
 //!   oracles do); forms not listed (`rm -rf ~` is a plain Deny TODAY even
-//!   scoped, see below: it is neither asserted marked nor unmarked here).
+//!   scoped: it is neither asserted marked nor unmarked here).
 //!
 //! Observed 2026-12-03 (`is_system_harm()`, via `detect` unscoped; `scoped` =
 //! `detect_scoped` with project=/home/yuki/proj, home=/home/yuki):
@@ -58,9 +58,9 @@
 //! -delete` false unscoped, true scoped. Non-system `/tmp/x` targets: false.
 //! Through the engine alone (`compose_detect(cmd, Allow)`): `find /etc -delete`
 //! (`find-delete-system-harm`), `rm -rf /etc` (`rm-system-harm`), `chmod -R 777
-//! /usr` / `chown -R root /etc` (`fileops-system-harm`) are ALREADY marked;
-//! `truncate`/`shred`/`dd` on /etc are Deny but NOT marked (the post-hoc mark
-//! is legacy-only): that gap is what the RED rows pin.
+//! /usr` / `chown -R root /etc` (`fileops-system-harm`) were ALREADY marked;
+//! `truncate`/`shred`/`dd` on /etc were Deny but NOT marked (the post-hoc mark
+//! was legacy-only): that gap is what the RED rows pin.
 
 use blastguard::detect::{self, detect};
 use blastguard::model::{Decision, SYSTEM_HARM_MARK};
@@ -148,7 +148,6 @@ fn read_src(rel: &str) -> String {
 }
 
 const MARK_ID: &str = "harm-mark-system-target";
-const BUDGET_ID: &str = "harm-budget-exhausted";
 
 /// Shape Denies on a SYSTEM target that the legacy post-hoc mark turns into a
 /// marked Deny today but the engine alone does NOT mark (probed 2026-12-03).
@@ -274,21 +273,6 @@ fn engine_already_marks_shape_rule_system_targets() {
     assert!(bad.is_empty(), "engine no longer marks: {bad:#?}");
 }
 
-/// Pins the gap itself: today the engine alone Denies these WITHOUT the mark
-/// (the mark exists only in the legacy post-hoc path). When this control starts
-/// failing, the RED test below is what turned green; delete this control then.
-#[test]
-fn engine_alone_denies_but_does_not_mark_truncate_shred_dd_today() {
-    for cmd in ENGINE_UNMARKED_ROWS {
-        let (fin, _) = compose_detect(cmd, Decision::Allow, None);
-        assert!(matches!(fin, Decision::Deny(_)), "{cmd:?}: {fin:?}");
-        assert!(
-            !fin.is_system_harm(),
-            "{cmd:?}: engine already marks it; the C11 RED row is now satisfied: {fin:?}"
-        );
-    }
-}
-
 // ---------------------------------------------------------------------------
 // RED: WHO decides.
 // ---------------------------------------------------------------------------
@@ -310,13 +294,13 @@ fn system_harm_mark_family_migrated() {
     );
 }
 
-/// Both fixed ids are defined as `deny`, and their reason carries the mark.
+/// The fixed id is defined as `deny`, and its reason carries the mark.
 #[test]
 #[ignore = "RED until C11 migration (mig-c11-system-harm-mark): rule ids not yet defined"]
-fn harm_rule_ids_defined_as_marked_deny() {
+fn harm_rule_id_defined_as_marked_deny() {
     let toml = all_rules_text();
     let mut bad = Vec::new();
-    for id in [MARK_ID, BUDGET_ID] {
+    for id in [MARK_ID] {
         let blk = block_of(&toml, id);
         if blk.is_empty() {
             bad.push(format!("{id}: not defined"));
@@ -361,15 +345,14 @@ fn system_target_mark_is_attributed_to_engine_rule() {
     }
 }
 
-/// The legacy C11 sites no longer construct the marked Deny.
+/// The legacy C11 site no longer constructs the marked Deny.
 #[test]
-#[ignore = "RED until C11 migration (mig-c11-system-harm-mark): legacy mark sites still present"]
-fn legacy_harm_mark_sites_removed() {
-    for rel in ["src/detect/harm_mark.rs", "src/detect/budget.rs"] {
-        let src = read_src(rel);
-        assert!(
-            !src.contains("deny_system_harm("),
-            "{rel} still constructs Decision::deny_system_harm(..)"
-        );
-    }
+#[ignore = "RED until C11 migration (mig-c11-system-harm-mark): legacy mark site still present"]
+fn legacy_harm_mark_site_removed() {
+    let rel = "src/detect/harm_mark.rs";
+    let src = read_src(rel);
+    assert!(
+        !src.contains("deny_system_harm("),
+        "{rel} still constructs Decision::deny_system_harm(..)"
+    );
 }

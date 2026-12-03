@@ -98,6 +98,16 @@ pub(super) fn drop_unknown_head_tee_outcomes(mark: usize) {
     });
 }
 
+/// True when an Ask or Deny has already been recorded in the current collector
+/// (false when nothing is collecting).
+pub(super) fn callsite_blocking_outcome_recorded() -> bool {
+    TEE_OUTCOMES.with(|c| {
+        c.borrow()
+            .as_ref()
+            .is_some_and(|v| v.iter().any(|(d, _)| !matches!(d, Decision::Allow)))
+    })
+}
+
 /// Record one call-site engine outcome for shadow composition. `tee`, `rm`,
 /// `find` / `xargs` and fileops (`fileops/decide.rs`) are decided at their
 /// call sites and share this collector: [`collect_tee_outcome`] returns the

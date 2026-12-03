@@ -24,6 +24,14 @@ pub mod class {
     pub const DENY_TARGET_PANICKED: &str = "deny-target-panicked";
     /// A line writes a Rust source / `build.rs` / cargo config and also runs cargo.
     pub const CARGO_FLOOR: &str = "cargo-floor";
+    /// A Table B.5 layer observation that cannot be judged (`why` carries the cause).
+    pub const B5_UNDETERMINED: &str = "b5-undetermined";
+    /// An S5 (Python program) observation that cannot be judged (`why` carries the cause).
+    pub const S5_UNDETERMINED: &str = "s5-undetermined";
+    /// An S5 effect whose judged spelling was asked (`why` = the effect prefix, `detail` = the inner reason).
+    pub const S5_EFFECT_ASK: &str = "s5-effect-ask";
+    /// An S5 effect whose judged spelling was denied (`why` = the effect prefix, `detail` = the inner reason).
+    pub const S5_EFFECT_DENY: &str = "s5-effect-deny";
 }
 
 /// One observation at an AST-table judge decision point.

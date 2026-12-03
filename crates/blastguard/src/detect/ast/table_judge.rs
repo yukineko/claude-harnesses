@@ -12,6 +12,32 @@ use crate::model::Decision;
 /// (or an engine that could not decide) is refused (Deny): cannot-determine
 /// resolves to the restrictive side.
 pub(super) fn judge(facts: &AstTableFacts) -> Decision {
+    let (decision, rule_id) = decide(facts);
+    // The deny-target undetermined Ask restates a B.1 target value Table B has
+    // already asked about (deny_target_verdict doc), and the collector keeps the
+    // last of equal rank: when a blocking outcome is already recorded, record
+    // nothing so the earlier rule's id stays the shadow view. Verdicts are
+    // unaffected (only the shadow record is skipped).
+    let restates = facts
+        .classes
+        .iter()
+        .any(|c| c == crate::facts::ast_table::class::DENY_TARGET_UNDETERMINED)
+        && matches!(decision, Decision::Ask(_))
+        && super::super::tee::callsite_blocking_outcome_recorded();
+    if !restates {
+        super::super::tee::record_callsite_outcome(&decision, rule_id.as_deref());
+    }
+    decision
+}
+
+/// [`judge`] without recording the outcome for shadow composition. The B.5 / S5
+/// layers speculate: a verdict they build may be discarded by their caller, and a
+/// recorded discarded Ask would tighten the composed verdict (a behavior change).
+pub(super) fn judge_unrecorded(facts: &AstTableFacts) -> Decision {
+    decide(facts).0
+}
+
+fn decide(facts: &AstTableFacts) -> (Decision, Option<String>) {
     let rules = crate::ruleengine::RuleSet::bundled_for(crate::ruleengine::Family::AstTableJudge);
     let (outcome, rule_id) = rules.evaluate_ast_table(facts);
     let decision = match outcome {
@@ -21,8 +47,7 @@ pub(super) fn judge(facts: &AstTableFacts) -> Decision {
         ),
         crate::ruleengine::Outcome::Undetermined(why) => Decision::deny(why),
     };
-    super::super::tee::record_callsite_outcome(&decision, rule_id.as_deref());
-    decision
+    (decision, rule_id)
 }
 
 /// Facts of exactly one class word with the given texts.

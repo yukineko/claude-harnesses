@@ -171,16 +171,17 @@ fn hook_denies_forbidden_expansions_with_legacy_reason() {
     }
 }
 
-/// GREEN today (control): the allowed expansions are not denied by the ban.
+/// re-anchored: ruling 2026-12-04 any $ → Deny. The former allowlist
+/// ($HOME, $PWD, $?) is now refused by the expansion ban like any other `$`.
 #[test]
 fn hook_does_not_deny_allowed_expansions() {
     for cmd in ["echo $HOME", "echo $PWD", "true; echo $?"] {
         let out = hook(cmd);
         assert!(
-            !out.contains("variable expansion / substitution is banned"),
-            "{cmd:?} must not be refused by the expansion ban, got: {out}"
+            out.contains("variable expansion / substitution is banned"),
+            "{cmd:?} must be refused by the expansion ban, got: {out}"
         );
-        assert!(!is_deny(&out), "{cmd:?} must not be Deny, got: {out}");
+        assert!(is_deny(&out), "{cmd:?} must be Deny, got: {out}");
     }
 }
 

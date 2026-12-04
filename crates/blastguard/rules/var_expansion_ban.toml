@@ -18,7 +18,7 @@
 [[rule]]
 id       = "varexp-forbidden"
 decision = "deny"
-reason   = "blastguard (shellexp): variable expansion / substitution is banned in Bash commands (user ruling 2026-12-01): {varexp.detail}. Spell every path and value literally; the only expansions allowed are $HOME, $PWD, $CLAUDE_CODE_SESSION_ID, $? and ${PIPESTATUS[i]} (never rebound in the same command)."
+reason   = "blastguard (shellexp): variable expansion / substitution is banned in Bash commands (user ruling 2026-12-01): {varexp.detail}. Spell every path and value literally; no `$` is allowed except one that is part of a regex pattern given to a regex consumer (grep/rg/git grep, sed, awk, perl, jq, [[ =~ ]]; ruling 2026-12-04)."
 [rule.match]
 tool = "var_expansion_ban"
 "varexp.classes" = ["forbidden"]

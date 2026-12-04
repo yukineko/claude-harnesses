@@ -71,6 +71,7 @@ fn command_substitution_is_denied() {
 
 #[test]
 fn home_expansion_is_not_denied() {
+    // re-anchored: ruling 2026-12-04 any $ → Deny (was assert_ne deny).
     let (d, r) = run("ls \"$HOME\"");
-    assert_ne!(d, "deny", "reason={r:?}");
+    assert_eq!(d, "deny", "reason={r:?}");
 }

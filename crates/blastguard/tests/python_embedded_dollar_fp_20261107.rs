@@ -6,7 +6,7 @@
 //! agent) / Deny (subagent); on base 8fb4e3a9 they were Allow. Worst case:
 //! `subprocess.run(['echo', '$HOME'])` (argv list, never reaches a shell).
 //!
-//! `target_*`: must be Allow (RED on the branch). `control_*`: genuinely
+//! `target_*`: were Allow; re-anchored to Deny by the 2026-12-04 `$` ruling. `control_*`: genuinely
 //! destructive embedded commands that must stay restrictive (pass now). Each
 //! command is driven as the main agent AND as a subagent (`agent_id` set),
 //! through the real binary. Allow is exactly empty stdout.
@@ -125,6 +125,7 @@ impl Fixture {
             .unwrap_or_else(|| panic!("no permissionDecision in {out}"))
     }
 
+    #[allow(dead_code)]
     fn assert_allow_both(&self, command: &str) {
         for sub in [false, true] {
             let d = self.decision(command, sub);
@@ -141,12 +142,16 @@ impl Fixture {
             let d = self.decision(command, sub);
             assert_eq!(
                 d, "deny",
-                "`{command}` (subagent={sub}) runs a destructive embedded command and must stay Deny, got {d:?}"
+                "`{command}` (subagent={sub}) must be Deny (destructive embedded command, or a `$` per ruling 2026-12-04), got {d:?}"
             );
         }
     }
 }
 
+// The former Allow targets are invoked through `control!` below (Deny):
+// re-anchored by user ruling 2026-12-04 — every `$` outside a regex pattern
+// is Deny, including a `$VAR` inside a quoted-heredoc Python string.
+#[allow(unused_macros)]
 macro_rules! target {
     ($name:ident, $cmd:expr) => {
         #[test]
@@ -165,34 +170,34 @@ macro_rules! control {
     };
 }
 
-// ---- targets: literal $VAR inside Python strings is Allow ----
+// ---- targets: literal $VAR inside Python strings is Deny (ruling 2026-12-04) ----
 
-target!(
-    target_os_system_echo_dq_home,
+control!(
+    target_os_system_echo_dq_home_is_deny,
     "python3 - <<'PY'\nimport os\nos.system('echo \"$HOME\"')\nPY"
 );
-target!(
-    target_os_system_echo_sq_home,
+control!(
+    target_os_system_echo_sq_home_is_deny,
     "python3 - <<'PY'\nimport os\nos.system(\"echo '$HOME'\")\nPY"
 );
-target!(
-    target_os_system_echo_braced_home,
+control!(
+    target_os_system_echo_braced_home_is_deny,
     "python3 - <<'PY'\nimport os\nos.system('echo \"${HOME}\"')\nPY"
 );
-target!(
-    target_os_system_echo_cmd_subst_pwd,
+control!(
+    target_os_system_echo_cmd_subst_pwd_is_deny,
     "python3 - <<'PY'\nimport os\nos.system('echo \"$(pwd)\"')\nPY"
 );
-target!(
-    target_os_system_cd_home_ls,
+control!(
+    target_os_system_cd_home_ls_is_deny,
     "python3 - <<'PY'\nimport os\nos.system('cd \"$HOME\" && ls')\nPY"
 );
-target!(
-    target_subprocess_run_shell_true_echo_home,
+control!(
+    target_subprocess_run_shell_true_echo_home_is_deny,
     "python3 - <<'PY'\nimport subprocess\nsubprocess.run('echo \"$HOME\"', shell=True)\nPY"
 );
-target!(
-    target_subprocess_run_argv_list_echo_home,
+control!(
+    target_subprocess_run_argv_list_echo_home_is_deny,
     "python3 - <<'PY'\nimport subprocess\nsubprocess.run(['echo', '$HOME'])\nPY"
 );
 

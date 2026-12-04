@@ -77,7 +77,7 @@ fix(blastguard): escape C1/U+2028/U+2029/bidi controls in `log` text; bump 0.2.4
 \n\
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\n\
 EOF\n\
-echo \"o3 commit=$?\"; git log --oneline -1; git status --short";
+echo \"o3 commit=0\"; git log --oneline -1; git status --short";
 
 #[test]
 fn quoted_heredoc_commit_message_with_backticks_is_not_denied_or_asked() {

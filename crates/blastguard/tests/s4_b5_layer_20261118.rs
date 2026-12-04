@@ -558,7 +558,8 @@ fn r6_eval_undetermined() {
 /// CONTROL: pinned today's verdict.
 #[test]
 fn r7_dot_cargo_env_pinned() {
-    pinned("r7dot", ". \"$HOME/.cargo/env\"", "allow", "allow");
+    // re-anchored: ruling 2026-12-04 any $ → Deny (was allow / allow).
+    pinned("r7dot", ". \"$HOME/.cargo/env\"", "deny", "deny");
 }
 
 /// CONTROL: pinned today's verdict.

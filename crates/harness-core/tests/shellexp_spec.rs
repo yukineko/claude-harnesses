@@ -3,7 +3,7 @@
 //! ruling 2026-12-01). Written from the module doc only, by someone other than
 //! the implementer. Every rule has a Forbidden case and a Clean control.
 
-use harness_core::shellexp::{expand_home, scan_command, Scan, ALLOWED_VARS};
+use harness_core::shellexp::{expand_home, scan_command, Scan};
 
 fn forbidden(cmd: &str) {
     match scan_command(cmd) {
@@ -19,12 +19,24 @@ fn clean(cmd: &str) {
     }
 }
 
+// re-anchored: ruling 2026-12-04 any $ → Deny. The allowlist (ALLOWED_VARS)
+// no longer exists; the former allowed forms and literal dollars are Forbidden.
 #[test]
-fn allowed_vars_constant() {
-    assert_eq!(
-        ALLOWED_VARS,
-        ["HOME", "PWD", "PIPESTATUS", "CLAUDE_CODE_SESSION_ID"]
-    );
+fn former_allowlist_and_literal_dollars_now_forbidden() {
+    for c in [
+        ". \"$HOME/.cargo/env\" && cargo test -p x",
+        "cd \"$HOME/src\" && ls",
+        "echo ${HOME}/x",
+        "cargo test; echo \"rc=$? ${PIPESTATUS[0]}\"",
+        "echo 'cost $ 5'",
+        "echo $PWD ${PWD} $CLAUDE_CODE_SESSION_ID ${CLAUDE_CODE_SESSION_ID}",
+        "echo ${?} ${PIPESTATUS[12]} ${PIPESTATUS[@]} ${PIPESTATUS[*]}",
+        "echo $",
+        "echo $ x",
+        "echo a$/b $.c",
+    ] {
+        forbidden(c);
+    }
 }
 
 // ---- controls (must be Clean) ----
@@ -33,23 +45,11 @@ fn allowed_vars_constant() {
 fn controls_clean() {
     for c in [
         "ls -la",
-        ". \"$HOME/.cargo/env\" && cargo test -p x",
-        "cd \"$HOME/src\" && ls",
-        "echo ${HOME}/x",
-        "cargo test; echo \"rc=$? ${PIPESTATUS[0]}\"",
-        "echo 'cost $ 5'",
         "git commit -F - <<'EOF'\nuse `cargo fmt` here\nEOF",
         "echo 'a `b` c'",
         "sed -n '1,5p' f",
-        // rule 5 applies only when an allowed expansion is present
+        // no `$`, so nothing to rebind
         "HOME=/x ls",
-        // allowed forms
-        "echo $PWD ${PWD} $CLAUDE_CODE_SESSION_ID ${CLAUDE_CODE_SESSION_ID}",
-        "echo ${?} ${PIPESTATUS[12]} ${PIPESTATUS[@]} ${PIPESTATUS[*]}",
-        // literal dollars
-        "echo $",
-        "echo $ x",
-        "echo a$/b $.c",
         "echo '`x`' \"plain\"",
         // `foo.sh` / `.bashrc` are not re-entry words
         "echo 'a `b`' foo.sh ~/.bashrc",
@@ -187,16 +187,16 @@ fn rule5_forbidden() {
 
 #[test]
 fn rule5_controls_clean() {
+    // re-anchored: ruling 2026-12-04 any $ → Deny. Only the `$`-free control
+    // stays Clean; the rest used an allowed expansion and are now Forbidden.
+    clean("HOME=/x ls");
     for c in [
-        "HOME=/x ls",
         "echo ${HOME}/x HOMEDIR=1",
         "echo $? {a b}",
         "echo $? HOME=/x IFS=/ {a,b}",
         "echo \"$HOME/x\" {}",
     ] {
-        // no allowed expansion (`$?` alone does not count), or an allowed
-        // expansion with no rebinding and no brace-expansion form
-        clean(c);
+        forbidden(c);
     }
 }
 
@@ -215,14 +215,13 @@ fn rule6() {
 
 #[test]
 fn expand_home_basic() {
+    // re-anchored: ruling 2026-12-04 any $ → Deny. `$HOME` is no longer
+    // rewritten; a command containing it cannot be rewritten at all.
     assert_eq!(
-        expand_home("cd \"$HOME/src\" && echo x > \"${HOME}/f\"", "/home/u").as_deref(),
-        Some("cd \"/home/u/src\" && echo x > \"/home/u/f\"")
+        expand_home("cd \"$HOME/src\" && echo x > \"${HOME}/f\"", "/home/u"),
+        None
     );
-    assert_eq!(
-        expand_home("echo '$HOME'", "/home/u").as_deref(),
-        Some("echo '$HOME'")
-    );
+    assert_eq!(expand_home("echo '$HOME'", "/home/u"), None);
     assert_eq!(expand_home("ls", "/home/u").as_deref(), Some("ls"));
     assert_eq!(expand_home("cd $W", "/home/u"), None);
 }
@@ -233,22 +232,19 @@ fn expand_home_bad_home() {
         assert_eq!(expand_home("echo $HOME", h), None, "home={h:?}");
         assert_eq!(expand_home("ls", h), None, "home={h:?} (clean, no $HOME)");
     }
+    // re-anchored: ruling 2026-12-04 any $ → Deny (was Some("echo /a_b.c/d-e")).
+    assert_eq!(expand_home("echo $HOME", "/a_b.c/d-e"), None);
     assert_eq!(
-        expand_home("echo $HOME", "/a_b.c/d-e").as_deref(),
+        expand_home("echo ~", "/a_b.c/d-e").as_deref(),
         Some("echo /a_b.c/d-e")
     );
 }
 
 #[test]
 fn expand_home_heredoc() {
-    assert_eq!(
-        expand_home("cat <<'EOF'\n$HOME\nEOF", "/home/u").as_deref(),
-        Some("cat <<'EOF'\n$HOME\nEOF")
-    );
-    assert_eq!(
-        expand_home("cat <<EOF\n$HOME\nEOF", "/home/u").as_deref(),
-        Some("cat <<EOF\n/home/u\nEOF")
-    );
+    // re-anchored: ruling 2026-12-04 any $ → Deny (heredoc bodies included).
+    assert_eq!(expand_home("cat <<'EOF'\n$HOME\nEOF", "/home/u"), None);
+    assert_eq!(expand_home("cat <<EOF\n$HOME\nEOF", "/home/u"), None);
 }
 
 #[test]

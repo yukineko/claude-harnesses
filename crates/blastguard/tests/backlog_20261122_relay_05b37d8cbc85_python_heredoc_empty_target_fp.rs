@@ -111,12 +111,15 @@ fn unallowed(cmd: &str, tag: &str) -> Vec<String> {
 }
 
 #[test]
-fn relay_05b37d8cbc85_exact_command_is_allow() {
+fn relay_05b37d8cbc85_exact_command_is_deny_by_dollar_ruling() {
     assert!(EXACT.contains(ORIG_CD), "fixture: cd target present");
     let bad = unallowed(EXACT.trim_end_matches('\n'), "exact");
+    // re-anchored: user ruling 2026-12-04 — the verbatim relayed command
+    // carries `$HOME` (`. "$HOME/.cargo/env"`), so both modes are Deny now.
+    assert_eq!(bad.len(), 2, "expected a non-Allow in both modes: {bad:?}");
     assert!(
-        bad.is_empty(),
-        "expected Allow for the verbatim relayed command:\n{}",
+        bad.iter().all(|b| b.contains("=> deny (")),
+        "expected Deny in both modes:\n{}",
         bad.join("\n")
     );
 }
@@ -124,7 +127,7 @@ fn relay_05b37d8cbc85_exact_command_is_allow() {
 #[test]
 fn control_same_p_binding_without_splicing_body_is_allow() {
     let cmd = format!(
-        "cd {ORIG_CD} && python3 - <<'EOF'\np='crates/tdd/src/evidence.rs'\ns=open(p).read()\nopen(p,'w').write(s)\nEOF\n. \"$HOME/.cargo/env\"; cargo check -p tdd 2>&1 | tail -20"
+        "cd {ORIG_CD} && python3 - <<'EOF'\np='crates/tdd/src/evidence.rs'\ns=open(p).read()\nopen(p,'w').write(s)\nEOF\ntrue; cargo check -p tdd 2>&1 | tail -20"
     );
     let bad = unallowed(&cmd, "ctl");
     assert!(

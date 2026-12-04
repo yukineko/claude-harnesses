@@ -495,16 +495,50 @@ fn add_guesses(out: &mut Vec<Target>, action: &str, p: &Parsed<'_>, args: &[&str
 }
 
 /// The files `git checkout|restore` writes when the command line names ONLY
-/// existing regular files — `None` for everything else (any option, a pathspec
-/// magic/glob word, `.`, a directory, a word that is not an existing file such
-/// as a branch name, an unresolved expansion, an unknown cwd). `None` keeps the
-/// whole-tree landing judgment: an undeterminable shape is never narrowed.
+/// existing regular files or git-tracked paths — `None` for everything else (an
+/// unknown option, a pathspec magic/glob word, a directory — also judged as a
+/// named path via `named_dirs` —, an untracked non-file such as a branch name,
+/// an unresolved expansion, an unknown cwd). `None` keeps the whole-tree landing
+/// judgment: an undeterminable shape is never narrowed, and when git cannot
+/// answer `und` is set (the caller turns it into an Ask).
 /// Before `--`, `checkout` may carry one tree-ish; `restore` none.
+/// Whether git tracks `p` (relative to `cwd`): in the index, or in `rev`.
+/// Exit 0 -> tracked, exit 1 (`ls-files --error-unmatch`) -> untracked; with a
+/// `rev`, `cat-file -e` exit 0 -> tracked, 1/128 (no such path/rev: git itself
+/// would refuse the command) -> not tracked there. Anything else -> undetermined.
+fn path_is_tracked(cwd: &std::path::Path, p: &str, rev: Option<&str>) -> Determination<bool> {
+    let timeout = std::time::Duration::from_millis(1500);
+    let mut cmd = std::process::Command::new("git");
+    cmd.arg("-C")
+        .arg(cwd)
+        .args(["ls-files", "--error-unmatch", "--"])
+        .arg(p);
+    match harness_core::boundary::run_with_timeout(&mut cmd, timeout) {
+        Determination::Known(o) if o.code() == 0 => return Determination::Known(true),
+        Determination::Known(o) if o.code() == 1 => {}
+        _ => return Determination::undetermined("git ls-files did not answer 0 or 1"),
+    }
+    let Some(rev) = rev else {
+        return Determination::Known(false);
+    };
+    let mut cmd = std::process::Command::new("git");
+    cmd.arg("-C")
+        .arg(cwd)
+        .args(["cat-file", "-e"])
+        .arg(format!("{rev}:./{p}"));
+    match harness_core::boundary::run_with_timeout(&mut cmd, timeout) {
+        Determination::Known(o) if o.code() == 0 => Determination::Known(true),
+        Determination::Known(o) if o.code() == 1 || o.code() == 128 => Determination::Known(false),
+        _ => Determination::undetermined("git cat-file did not answer 0, 1 or 128"),
+    }
+}
+
 fn explicit_file_operands(
     sub: &str,
     args: &[&str],
     cwd: Option<&std::path::Path>,
     und: &mut Option<String>,
+    named_dirs: &mut Vec<String>,
 ) -> Option<Vec<String>> {
     let cwd = cwd?;
     if sub != "checkout" && sub != "restore" {
@@ -512,7 +546,14 @@ fn explicit_file_operands(
     }
     // `restore --source <tree-ish>` / `--source=<tree-ish>` / `-s <tree-ish>`
     // only picks where the content comes from; it names no path to write.
+    // `-W/--worktree` and `-S/--staged` are known: `-S` alone writes only the
+    // index (no file lands), `-W` (alone or with `-S`) writes the files. Any
+    // other option, with path operands present, is an unreadable shape (Ask).
     let stripped: Vec<&str>;
+    let mut source_rev: Option<&str> = None;
+    let mut staged = false;
+    let mut worktree = false;
+    let mut unknown_opt: Option<&str> = None;
     let args: &[&str] = if sub == "restore" {
         let mut v = Vec::new();
         let mut i = 0;
@@ -523,12 +564,32 @@ fn explicit_file_operands(
                 before_dd = false;
             }
             if before_dd && (a == "--source" || a == "-s") && i + 1 < args.len() {
+                source_rev = Some(args[i + 1]);
                 i += 2;
                 continue;
             }
             if before_dd && a.starts_with("--source=") {
+                source_rev = a.strip_prefix("--source=");
                 i += 1;
                 continue;
+            }
+            if before_dd && a.starts_with("-s") && !a.starts_with("--") && a.len() > 2 {
+                source_rev = a.get(2..);
+                i += 1;
+                continue;
+            }
+            if before_dd && (a == "-W" || a == "--worktree") {
+                worktree = true;
+                i += 1;
+                continue;
+            }
+            if before_dd && (a == "-S" || a == "--staged") {
+                staged = true;
+                i += 1;
+                continue;
+            }
+            if before_dd && a.starts_with('-') && a != "--" && unknown_opt.is_none() {
+                unknown_opt = Some(a);
             }
             v.push(a);
             i += 1;
@@ -538,6 +599,15 @@ fn explicit_file_operands(
     } else {
         args
     };
+    if let Some(opt) = unknown_opt {
+        if args.iter().any(|a| !a.starts_with('-')) || args.contains(&"--") {
+            *und = Some(format!(
+                "`git restore` option `{opt}` is not one blastguard reads, so which files \
+git writes is undetermined"
+            ));
+        }
+        return None;
+    }
     let has_dd = args.iter().any(|a| *a == "--");
     let (before, paths): (&[&str], &[&str]) = match args.iter().position(|a| *a == "--") {
         Some(i) => (&args[..i], &args[i + 1..]),
@@ -550,6 +620,15 @@ fn explicit_file_operands(
     if paths.is_empty() {
         return None;
     }
+    // `git restore --staged` without `--worktree` writes only the index.
+    if sub == "restore" && staged && !worktree {
+        return Some(Vec::new());
+    }
+    let rev: Option<&str> = if sub == "restore" {
+        source_rev
+    } else {
+        before.first().copied()
+    };
     // Every verdict below leans on git answering for this cwd: when it cannot
     // say it is a repository, the shape is undetermined (never narrowed, never
     // left to the soft whole-tree judgment).
@@ -580,11 +659,35 @@ fn explicit_file_operands(
         if p.is_empty() || option_like || p.starts_with(':') || p.contains(['*', '?', '[', '\\']) {
             return None;
         }
-        // A stat failure is undeterminable: keep the whole-tree judgment.
+        // A directory operand is judged as a named path in its own right (a
+        // protected dir stays protected) while the whole-tree judgment stays.
+        // A path that is not a file on disk (stat failure, deleted) is asked
+        // of git: tracked -> judged as the spelled path like `cp`; git says
+        // untracked -> the whole-tree judgment; git cannot answer -> undetermined.
         let abs = cwd.join(&p);
-        match std::fs::symlink_metadata(&abs) {
-            Ok(m) if m.is_file() => {}
-            _ => return None,
+        let is_file = match std::fs::symlink_metadata(&abs) {
+            Ok(m) if m.is_dir() => {
+                named_dirs.push(abs.to_string_lossy().into_owned());
+                return None;
+            }
+            Ok(m) => m.is_file(),
+            Err(_) => false,
+        };
+        if !is_file {
+            match path_is_tracked(cwd, &p, rev) {
+                Determination::Known(true) => {
+                    out.push(abs.to_string_lossy().into_owned());
+                    continue;
+                }
+                Determination::Known(false) => return None,
+                _ => {
+                    *und = Some(format!(
+                        "git could not say whether `{p}` is tracked, so what git writes is \
+undetermined"
+                    ));
+                    return None;
+                }
+            }
         }
         // Without `--` an operand that is also a ref makes git switch branch
         // (or take it as the tree-ish): only exit 1 of `rev-parse --verify
@@ -679,13 +782,25 @@ fn git_write_targets(
     if !explicit_work_tree && sub != "init" && unmodelled::writes_work_tree(sub) {
         let git_dir_only = !git_dirs.is_empty();
         let mut und: Option<String> = None;
-        let narrowed = explicit_file_operands(sub, args, env.cwd.as_deref(), &mut und);
-        // `GIT_DIR` naming a directory that is not there: git cannot find its
-        // repository, so the landing is undetermined.
+        let mut named_dirs: Vec<String> = Vec::new();
+        let narrowed =
+            explicit_file_operands(sub, args, env.cwd.as_deref(), &mut und, &mut named_dirs);
+        for d in named_dirs {
+            out.push(Target::exact(
+                &format!("git {sub} (named directory)"),
+                Some(d),
+                Kind::Named,
+            ));
+        }
+        // `GIT_DIR` / `--git-dir` naming a directory that is not there: git
+        // cannot find its repository, so the landing is undetermined.
         if (sub == "checkout" || sub == "restore") && und.is_none() {
-            if let (Some(d), Some(cwd)) = (&env.git_dir, env.cwd.as_deref()) {
-                if !has_unresolvable_expansion(d) && !cwd.join(decoded(d)).is_dir() {
-                    und = Some(format!("GIT_DIR `{d}` is not an existing directory"));
+            if let Some(cwd) = env.cwd.as_deref() {
+                for d in git_dirs.iter().flatten() {
+                    if !has_unresolvable_expansion(d) && !cwd.join(decoded(d)).is_dir() {
+                        und = Some(format!("git dir `{d}` is not an existing directory"));
+                        break;
+                    }
                 }
             }
         }

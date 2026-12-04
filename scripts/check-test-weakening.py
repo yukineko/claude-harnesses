@@ -1829,6 +1829,9 @@ def scan(repo: str, base: str, pending_msg=None) -> list:
                     before_src, after_src, _mask_noncode(before_src, rep), _mask_noncode(after_src, rep),
                     (TEST_ATTR_RE, IGNORE_ATTR_RE, SHOULD_PANIC_RE))
                     and _array_literals_preserved(before_src, after_src, rep))
+                and not weakening_callassert.outside_macro_edit_is_safe(
+                    before_src, after_src, _mask_noncode(before_src, rep), _mask_noncode(after_src, rep),
+                    (TEST_ATTR_RE, IGNORE_ATTR_RE, SHOULD_PANIC_RE), _array_literals_preserved(before_src, after_src, rep))
             ):
                 # A `macro_rules!` test template expands once per invocation,
                 # and invocations are not counted: dropping `t!(case, ...)` or
@@ -1856,19 +1859,17 @@ def scan(repo: str, base: str, pending_msg=None) -> list:
                 # ed82c49b / 25b88447; judged on the top-level item sequence,
                 # not a line diff).
                 # A third proven-safe shape (user ruling 2026-11-18, GH #1697):
-                # an integration test file whose `macro_rules!` definitions
-                # (any matcher, repetitions included) and file-local macro
-                # invocations are byte-identical, whose edits lie only inside
-                # ordinary fn bodies outside every template, in `//!` / `///`
-                # doc lines, or in inserted top-level items, with no test
-                # attribute added/removed, no line moved between items and no
-                # assert-family macro lost from an edited fn
+                # an integration test file whose `macro_rules!` definitions and
+                # file-local macro invocations are byte-identical, edited only
+                # inside ordinary fn bodies outside every template, in doc
+                # lines, or by inserted top-level items, no test attribute
+                # added/removed, no line moved, no assert-family macro lost
                 # (`fn_body_edit_is_safe`, weakening_macro_fnbody.py).
-                # (+ leading-#[ignore] removal from forwarder invocations, weakening_macro_unignore.py)
-                # One unsafe shape IS computed (backlog 74810d3e): invocations
-                # re-anchored to another template (`template_reanchor_detail`)
-                # -> an `assertion-removed` finding, blocking unless acknowledged.
-                # Everything else stays Undetermined.
+                # (+ leading-#[ignore] removal from forwarders, weakening_macro_unignore.py)
+                # Fourth (2026-12-04, weakening_callassert.outside_macro_edit_is_safe): templates + invocations unchanged, edits only whitespace or in attribute-free assert-free fns -> ordinary counts.
+                # Computed unsafe shape (74810d3e): re-anchored invocations
+                # (`template_reanchor_detail`) -> `assertion-removed` finding.
+                # Everything else stays Undetermined (fail-closed).
                 reanchor = (template_reanchor_detail(before_src, after_src, rep)
                             if whole else None)
                 if reanchor is None:

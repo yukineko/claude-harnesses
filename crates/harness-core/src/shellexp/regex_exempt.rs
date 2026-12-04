@@ -14,7 +14,9 @@
 //!    arguments), `sed` (address `/re/` and `s/re/` pattern part), `awk`
 //!    (`/re/` literal), `perl` (`m//`, `s///`, `qr//`, bare `//`), `jq`
 //!    (first string argument of `test`/`match`/`capture`/`sub`/`gsub`/`scan`/
-//!    `split`/`splits`) and `[[ x =~ re ]]` (right-hand side).
+//!    `splits`, and of `split` only in its two-argument form `split(re; flags)`)
+//!    and `[[ x =~ re ]]` (right-hand side). A path-qualified consumer counts
+//!    only from `/usr/bin`, `/bin`, `/usr/local/bin` or `/opt/homebrew/bin`.
 //! 3. A per-consumer argument parser finds the regex spans. Anything the
 //!    parser does not fully understand (unknown option, unterminated
 //!    construct, `-F` fixed-string mode, ...) yields NO exemption: cannot
@@ -23,7 +25,12 @@
 //!    a shell expansion nor an interpolation: it is not backslash-escaped by
 //!    the shell, is not followed by a raw quote in unquoted context (`$'..'`
 //!    is ANSI-C quoting there), and in the regex it is the last byte or is
-//!    followed by `)`, `|`, `\` or whitespace.
+//!    followed by `)`, `|`, `\` or whitespace. In addition, unless the `$` is
+//!    inside single quotes, the RAW byte after it must be literal for the
+//!    shell: end of text, whitespace, the closing `"` of a double-quoted span,
+//!    or one of `/ | , : ) } ] > % ~ \ ; & <`. A custom sed/perl delimiter there
+//!    (`s(x$(id)(y(`, `s#x$#y#`, `m!x$!`, `sax$aya`) would be expanded by the
+//!    shell, so it stays Forbidden.
 
 use super::{Ctx, Lexed};
 
@@ -56,6 +63,18 @@ pub(super) fn regex_dollar_positions(command: &str, lexed: &Lexed) -> Vec<bool> 
     exempt
 }
 
+/// Is the raw byte after the `$` at `raw` one the shell leaves literal? End of
+/// text, whitespace, the closing `"` of a double-quoted span, or a punctuation
+/// byte that cannot start a `$` expansion.
+fn shell_literal_after_dollar(b: &[u8], raw: usize, ctx: Ctx) -> bool {
+    match b.get(raw + 1) {
+        None => true,
+        Some(b' ' | b'\t' | b'\n') => true,
+        Some(b'"') => ctx == Ctx::Double,
+        Some(c) => b"/|,:)}]>%~\\;&<".contains(c),
+    }
+}
+
 fn mark(exempt: &mut [bool], b: &[u8], lexed: &Lexed, w: &Word, s: usize, e: usize) {
     for k in s..e.min(w.cooked.len()) {
         if w.cooked[k] != b'$' {
@@ -74,6 +93,12 @@ fn mark(exempt: &mut [bool], b: &[u8], lexed: &Lexed, w: &Word, s: usize, e: usi
         }
         // `$'..'` / `$".."` in unquoted context is ANSI-C / locale quoting.
         if ctx == Ctx::Normal && matches!(b.get(raw + 1), Some(b'\'' | b'"')) {
+            continue;
+        }
+        // The shell sees the RAW next byte: a custom sed/perl delimiter such as
+        // `(`, `#`, `!` or a letter right after `$` would be expanded by it
+        // (`$(`, `$#`, `$!`, `$aya`). Single quotes make any `$` literal.
+        if ctx != Ctx::Single && !shell_literal_after_dollar(b, raw, ctx) {
             continue;
         }
         let next_ok = k + 1 >= e
@@ -244,6 +269,14 @@ fn segments(b: &[u8], lexed: &Lexed) -> Vec<Vec<Word>> {
 
 // ------------------------------------------------------------ segment level
 
+/// Directories whose binaries are trusted as the consumers they are named.
+const SYSTEM_BINS: [&[u8]; 4] = [
+    b"/usr/bin",
+    b"/bin",
+    b"/usr/local/bin",
+    b"/opt/homebrew/bin",
+];
+
 const SKIP_WORDS: [&[u8]; 9] = [
     b"{", b"!", b"then", b"do", b"else", b"elif", b"if", b"while", b"until",
 ];
@@ -270,10 +303,11 @@ fn segment_spans(seg: &[Word]) -> Vec<Span> {
     let args = k + 1;
     // An absolute path is judged by its basename (`/usr/bin/grep`); a relative
     // or bare-slash path (`./grep`) is not a known consumer.
-    let name: &[u8] = if cmd.text().first() == Some(&b'/') {
-        cmd.text().rsplit(|&c| c == b'/').next().unwrap_or(&[])
-    } else {
-        cmd.text()
+    let name: &[u8] = match cmd.text().iter().rposition(|&c| c == b'/') {
+        Some(p) if SYSTEM_BINS.contains(&&cmd.text()[..p]) => &cmd.text()[p + 1..],
+        // `/tmp/grep` is not a trusted consumer: keep the full path so no
+        // consumer arm matches.
+        _ => cmd.text(),
     };
     let r = match name {
         b"[[" => dbracket(seg, args),

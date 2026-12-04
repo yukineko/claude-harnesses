@@ -42,8 +42,11 @@
 //!   `jq`: the first string argument of `test` / `match` / `capture` / `scan` /
 //!   `sub` / `gsub` / `splits`, and `split` only in its two-argument form
 //!   (one-argument `split("x$")` is a literal separator: Forbidden).
-//!   `grep` / `git grep` are recognised by basename for absolute paths
-//!   (`/usr/bin/grep`) and after git global options (`git -C d grep`). `[[ x =~ re ]]`: the right-hand side.
+//!   `[[ x =~ re ]]`: the right-hand side.
+//!   A path-qualified consumer counts only from `/usr/bin`, `/bin`,
+//!   `/usr/local/bin` or `/opt/homebrew/bin` (`/usr/bin/grep` yes, `/tmp/grep`
+//!   and `./grep` no); `git grep` is also found after git global options
+//!   (`git -C d grep`).
 //!
 //! Fail closed: if the consumer's arguments cannot be parsed (unknown option,
 //! unterminated construct, ambiguous BSD `sed -i SUFFIX`, ...) no `$` of that
@@ -51,7 +54,10 @@
 //! cannot start a shell expansion or interpolation: it is not backslash-escaped
 //! by the shell, is not followed by a raw quote in unquoted context (`$'…'` is
 //! ANSI-C quoting there), and within the regex it is the last byte or is
-//! followed by `)`, `|`, `\` or whitespace. Tokenization, not text, tells
+//! followed by `)`, `|`, `\` or whitespace; and, unless inside single quotes,
+//! the raw byte after it is literal for the shell (end, whitespace, a closing
+//! `"`, or one of `/ | , : ) } ] > % ~ \ ; & <`), so a custom delimiter such as
+//! `s(x$(id)(y(` or `s#x$#y#` is Forbidden. Tokenization, not text, tells
 //! `grep -E '^foo$' x` (a regex `$` then a closing quote) from ANSI-C `$'…'`.
 //!
 //! # The rule ([`scan_command`])

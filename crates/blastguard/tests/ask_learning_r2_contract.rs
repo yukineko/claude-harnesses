@@ -109,10 +109,22 @@ fn decide(e: &Env, table: &Path, p: &Value) -> String {
             r.stdout, r.stderr
         )
     });
-    d["hookSpecificOutput"]["permissionDecision"]
+    let shown = d["hookSpecificOutput"]["permissionDecision"]
         .as_str()
         .unwrap_or_else(|| panic!("no permissionDecision in {d}"))
-        .to_string()
+        .to_string();
+    // re-anchored: ruling 2026-12-04 Ask eradication. A marked deny is the
+    // detector's (former) Ask; this file's "ask" names that.
+    if shown == "deny"
+        && d["hookSpecificOutput"]["permissionDecisionReason"]
+            .as_str()
+            .unwrap_or("")
+            .contains("former Ask, denied for autonomous operation")
+    {
+        "ask".to_string()
+    } else {
+        shown
+    }
 }
 
 fn bash_as(sid: &str, command: &str) -> Value {

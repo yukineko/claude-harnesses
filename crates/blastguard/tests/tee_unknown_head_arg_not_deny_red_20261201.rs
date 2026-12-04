@@ -48,6 +48,10 @@ fn run(command: &str) -> (String, String) {
         .and_then(|v| v.as_str())
         .map(str::to_string)
         .unwrap_or_else(|| panic!("no permissionDecision in {stdout}"));
+    // re-anchored: ruling 2026-12-04 Ask eradication (a marked deny is the detector's Ask)
+    if stdout.contains("former Ask, denied for autonomous operation") {
+        return ("ask".to_string(), stdout);
+    }
     (d, stdout)
 }
 

@@ -70,6 +70,11 @@ fn permission_decision_with_env(envs: &[(&str, &str)]) -> String {
     let stdout = String::from_utf8_lossy(&out.stdout).into_owned();
     let v: serde_json::Value = serde_json::from_str(stdout.trim())
         .unwrap_or_else(|e| panic!("expected single-line hook JSON, got {stdout:?}: {e}"));
+    // re-anchored: ruling 2026-12-04 Ask eradication. An interactive session's
+    // raw ask is now printed as a marked deny; "ask" here names that.
+    if stdout.contains("former Ask, denied for autonomous operation") {
+        return "ask".to_string();
+    }
     v["hookSpecificOutput"]["permissionDecision"]
         .as_str()
         .unwrap_or_else(|| panic!("no permissionDecision field in {v}"))

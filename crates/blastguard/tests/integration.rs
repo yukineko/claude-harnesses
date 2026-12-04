@@ -94,9 +94,13 @@ fn config_file_edit_to_protected_path_is_gated_in_both_contexts() {
     // change and decides. The agent's edit then lands with a diff and a commit.
     let (code, stdout) = run_with_env(payload, &[("BLASTGUARD_ASK", "always")]);
     assert_eq!(code, 0, "hook must always exit 0");
+    // re-anchored: ruling 2026-12-04 Ask eradication. The former Ask is printed
+    // as a deny carrying the former-Ask mark; `ask` is never printed.
     assert!(
-        stdout.contains(r#""permissionDecision":"ask""#),
-        "with a human present this must Ask, got stdout: {stdout}"
+        stdout.contains(r#""permissionDecision":"deny""#)
+            && stdout.contains("former Ask, denied for autonomous operation")
+            && !stdout.contains(r#""permissionDecision":"ask""#),
+        "with a human present this must be the former-Ask deny, got stdout: {stdout}"
     );
 
     // Nobody can answer (headless, cron, condukt worker, SDK): hardened to Deny.

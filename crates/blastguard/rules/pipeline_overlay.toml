@@ -8,7 +8,7 @@
 #
 # facts (src/facts/pipeline_overlay.rs):
 #   overlay.site          payload_unreadable / internal_error / subagent_ask /
-#                         flow_driver_ask / repeat_refusal
+#                         flow_driver_ask / former_ask / repeat_refusal
 #   overlay.system_harm   the inner reason carries SYSTEM_HARM_MARK (src/model.rs)
 #   {overlay.reason}      the reason of the verdict being transformed, inserted verbatim
 #
@@ -62,11 +62,26 @@ reason   = "blastguard: this session is a registered /flow driver, which never g
 tool = "pipeline_overlay"
 "overlay.site" = "flow_driver_ask"
 
-# The second identical refusal is handed back to the human as a question (operator, 2026-09-18).
+# Any Ask still standing at the last overlay is denied (user ruling 2026-12-04,
+# 「permissionのAskは自律運用の邪魔なので根絶したい」). The original reason is kept
+# after the prefix; the block log records the exact command with
+# original_decision=ask. Learned-Allow shapes never reach here (they were already
+# answered Allow by learned_overlay).
 [[rule]]
-id       = "overlay-repeat-deny-to-ask"
-decision = "ask"
-reason   = "{overlay.reason}\n\n(2度目の同一要求です。blastguard は同じ指示を2度は上書きしません — この判断は人間に返されました。)"
+id       = "overlay-former-ask-to-deny"
+decision = "deny"
+reason   = "blastguard: former Ask, denied for autonomous operation (ruling 2026-12-04) — rewrite literally or use the Edit tool; recorded for batch review: {overlay.reason}"
+[rule.match]
+tool = "pipeline_overlay"
+"overlay.site" = "former_ask"
+
+# The second identical refusal used to be handed back to the human as a question
+# (operator, 2026-09-18). Superseded by the 2026-12-04 Ask eradication: it stays
+# a Deny (a repeat must never resurrect an ask).
+[[rule]]
+id       = "overlay-repeat-stays-deny"
+decision = "deny"
+reason   = "{overlay.reason}\n\n(2度目の同一要求です。Ask は根絶済み (ruling 2026-12-04) のため Deny のままです。別の方法で進めてください。)"
 [rule.match]
 tool = "pipeline_overlay"
 "overlay.site" = "repeat_refusal"

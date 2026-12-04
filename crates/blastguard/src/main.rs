@@ -847,6 +847,23 @@ fn emit(
         blocklog::DecisionKind::Deny
     };
 
+    // FINAL OVERLAY — user ruling 2026-12-04 (「permissionのAskは自律運用の邪魔なので
+    // 根絶したい」): no `ask` is ever printed. Any Ask still standing here (an
+    // interactive session's detector Ask, an unreadable payload) is denied with
+    // its original reason kept, and the block log records the exact command with
+    // kind `ask-hardened-to-deny` (`original_decision: ask`). The text and the
+    // verdict are `rules/pipeline_overlay.toml`'s (`overlay-former-ask-to-deny`).
+    let (decision, kind) = match decision {
+        Decision::Ask(reason) => (
+            judge_pipeline_overlay(&PipelineOverlayFacts::over(
+                overlay_site::FORMER_ASK,
+                &reason,
+            )),
+            blocklog::DecisionKind::AskHardenedToDeny,
+        ),
+        other => (other, kind),
+    };
+
     // A main-session Deny of a Bash call may be the re-run of a relayed
     // subagent Ask (backlog b72b1c4d): record it on the matching entry. The
     // verdict is already fixed; this can only append a line to its reason.
@@ -957,6 +974,15 @@ fn emit_line_annotated(
     annotation: Option<&str>,
     source: BlockSource<'_>,
 ) {
+    // Belt for the 2026-12-04 Ask eradication: `emit` already converts every
+    // Ask; should one reach the printer anyway it is denied here, never printed.
+    let decision = match decision {
+        Decision::Ask(reason) => judge_pipeline_overlay(&PipelineOverlayFacts::over(
+            overlay_site::FORMER_ASK,
+            &reason,
+        )),
+        other => other,
+    };
     let printed = match (&decision, annotation) {
         (Decision::Deny(r), Some(a)) => Decision::Deny(format!("{r}{a}")),
         (Decision::Ask(r), Some(a)) => Decision::Ask(format!("{r}{a}")),

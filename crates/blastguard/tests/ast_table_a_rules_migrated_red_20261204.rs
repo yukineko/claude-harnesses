@@ -252,7 +252,10 @@ fn ast_table_rules_defined_with_legacy_text() {
     let mut bad = Vec::new();
     for r in RULES {
         let Some(blk) = block_of(&toml, r.id) else {
-            bad.push(format!("{}: rule id not defined in rules/ast_table.toml", r.id));
+            bad.push(format!(
+                "{}: rule id not defined in rules/ast_table.toml",
+                r.id
+            ));
             continue;
         };
         if !blk.iter().any(|l| l.trim() == "tool = \"ast_table\"") {
@@ -316,7 +319,9 @@ fn part_a_files_build_no_decisions() {
     for (f, anchor) in files {
         let body = code_only(f);
         if !body.contains(anchor) {
-            bad.push(format!("{f}: anchor {anchor:?} missing (scan would be vacuous)"));
+            bad.push(format!(
+                "{f}: anchor {anchor:?} missing (scan would be vacuous)"
+            ));
         }
         for n in forbidden {
             if body.contains(n) {
@@ -324,7 +329,10 @@ fn part_a_files_build_no_decisions() {
             }
         }
     }
-    assert!(bad.is_empty(), "part A files still build decisions: {bad:#?}");
+    assert!(
+        bad.is_empty(),
+        "part A files still build decisions: {bad:#?}"
+    );
 }
 
 /// The legacy static reason text is gone from the code (it lives in the rules).
@@ -361,7 +369,10 @@ fn legacy_part_a_reason_text_removed() {
             }
         }
     }
-    assert!(left.is_empty(), "legacy C9 part A reason text remains: {left:#?}");
+    assert!(
+        left.is_empty(),
+        "legacy C9 part A reason text remains: {left:#?}"
+    );
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -418,7 +429,10 @@ fn verdict_of(stdout: &str) -> V {
         stdout.contains(&format!("\"permissionDecision\":\"{w}\""))
             || stdout.contains(&format!("\"permissionDecision\": \"{w}\""))
     };
-    if has("deny") {
+    // re-anchored: ruling 2026-12-04 Ask eradication (a marked deny is the detector's Ask)
+    if stdout.contains("former Ask, denied for autonomous operation") {
+        V::Ask
+    } else if has("deny") {
         V::Deny
     } else if has("ask") {
         V::Ask

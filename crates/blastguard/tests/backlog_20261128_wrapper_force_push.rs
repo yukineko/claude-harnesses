@@ -38,6 +38,10 @@ fn verdict(cmd: &str, subagent: bool) -> String {
         return "allow".into(); // no output == pass-through Allow
     }
     let v: serde_json::Value = serde_json::from_str(s.trim()).expect("hook JSON");
+    // re-anchored: ruling 2026-12-04 Ask eradication (a marked deny is the detector's Ask)
+    if s.contains("former Ask, denied for autonomous operation") {
+        return "ask".into();
+    }
     v["hookSpecificOutput"]["permissionDecision"]
         .as_str()
         .unwrap_or("allow")

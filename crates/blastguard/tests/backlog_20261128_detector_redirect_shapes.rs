@@ -135,6 +135,10 @@ fn decide(e: &Env, cwd: &Path, command: &str) -> String {
     }
     let d: Value = serde_json::from_str(s.trim())
         .unwrap_or_else(|x| panic!("stdout not JSON ({x}): {s:?} stderr={err:?}"));
+    // re-anchored: ruling 2026-12-04 Ask eradication (a marked deny is the detector's Ask)
+    if s.contains("former Ask, denied for autonomous operation") {
+        return "ask".into();
+    }
     d["hookSpecificOutput"]["permissionDecision"]
         .as_str()
         .unwrap_or_else(|| panic!("no permissionDecision in {d}"))

@@ -122,11 +122,16 @@ fn run_as(fx: &Fx, cwd: &Path, command: &str, subagent: bool) -> (String, String
     let v: serde_json::Value = serde_json::from_str(stdout.trim())
         .unwrap_or_else(|e| panic!("hook stdout for {command:?} is not JSON ({e}): {stdout:?}"));
     let h = &v["hookSpecificOutput"];
-    let d = h["permissionDecision"].as_str().unwrap_or("?").to_string();
     let r = h["permissionDecisionReason"]
         .as_str()
         .unwrap_or("")
         .to_string();
+    // re-anchored: ruling 2026-12-04 Ask eradication (a marked deny is the detector's Ask)
+    let d = if r.contains("former Ask, denied for autonomous operation") {
+        "ask".to_string()
+    } else {
+        h["permissionDecision"].as_str().unwrap_or("?").to_string()
+    };
     println!("[sub={subagent}] {command:?} => {d} ({r})");
     (d, r)
 }

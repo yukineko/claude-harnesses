@@ -2126,3 +2126,14 @@ driver セッションでは `ask` を出さない機構を blastguard 自身に
 - 実装 (0.2.1199): Deny にしたのは (a) `detect/interpreter.rs` の「program text 無し」Ask のうち shape が stdin のもの（`cat x.sh | sh` / `| env bash` / `| python3 [-]`）、(b) `detect/ast/b5.rs` の B.5 `StdinSource::FromCommand` / `File(_)`（`sh < x.sh`）、(c) `detect/payload.rs` の xargs 経路のうち、置換文字列（`-I`/`-i`/`-J`/`--replace`）が `-c` 系フラグの program 引数に入る形（`xargs -I{} sh -c '{}'`、`find_xargs::xargs_input_becomes_program`）。Deny の理由文は旧 Ask 文を保持し末尾に裁定を追記する（rule_id 照合のため）。Deny は Ask ではないので ask-learning の hash 学習で Allow に上がらない。
 - 実装上の Ask 据え置き（実装者の解釈）: feeder が `echo` / `printf` の stdin（`echo "$x" | python3`、`rmdir d; echo hi | python3`）と、段のクォートが釣り合わない段（`bash -c 'echo hi | bash' < f` のように引用符内の `|` で行が誤分割された）は従来どおり Ask（リテラル stdin は従来判定、の裁定）。`xargs sh -c 'prog' …`（items が固定 program の位置引数）と `xargs sh`（items が script 名）も Ask のまま。
 - 期待値を Ask→Deny に更新したテスト: `tests/backlog_623b24aa_stdin_literal_probe.rs::piped_literal_verdicts` の行 `cat f | python3`、`tests/verifier6_ask_learning_20261128.rs::r6_shell_script_file_run_is_never_learned_allow` の `bash < FILE` 行（前提条件のみ。学習 Allow にならない検証は不変）、`src/detect/tests.rs::invariance_the_pipe_egress_arm_still_asks_when_that_literal_is_destructive` の `CMD=/bin/rm; $CMD | sh`。
+
+## permission の Ask は hook 出力に出さない（Ask 根絶）— ユーザー裁定 2026-12-04
+
+裁定（原文）: 「permissionのAskは自律運用の邪魔なので根絶したい」。方式: 元 Ask はすべて Deny にし、正確なコマンドを記録する。エージェントは別の方法で進め、記録は後でまとめてレビューする。
+
+- **hook 出力に `permissionDecision: "ask"` は一切出ない**。`main.rs::emit` の最終 overlay が、残った `Decision::Ask`（interactive セッションの検出器 Ask・読めない payload）を `rules/pipeline_overlay.toml` の `overlay-former-ask-to-deny`（site `former_ask`）で Deny にする。理由文は `blastguard: former Ask, denied for autonomous operation (ruling 2026-12-04) — rewrite literally or use the Edit tool; recorded for batch review: <元の Ask 理由>`（元理由は逐語保持）。block log には `decision_kind: ask-hardened-to-deny`・`original_decision: ask` で正確なコマンドが残る（subagent / flow driver の既存硬化と同じ印）。`emit_line_annotated` にも保険の変換がある。
+- **2 度目の同一要求も Ask に戻らない**。`overlay-repeat-deny-to-ask`（2026-09-18 の「2度目は ask」）は `overlay-repeat-stays-deny` に置き換えた。`downgrade_on_repeat` は ask を作らない。
+- **変わらないもの**: system harm は従来どおり Deny（印付き）。学習済み Allow の shape（ask-learning table）は `learned_overlay` が先に Allow と答えるので Allow のまま。`detect` 層は引き続き `Decision::Ask` を返す（変わったのは hook 出力のみ）。学習コードと relay 記録は残す（Ask が表示されないので回答からの新規学習は起きない）。
+- **`BLASTGUARD_ASK=always` の意味**: 「人間が答えられるセッション」と見なす固定のままだが、結果の Ask は Deny に変換されて出力される（テストはこの env で detector の Ask 経路を通し、出力が `deny` であることを見る）。
+- Allow へ上げてよい形は、記録をバッチレビューして RED + ルールで Allow にする。
+- テスト: `crates/blastguard/tests/ask_eradication_ruling_20261204.rs`。hook 出力の `ask` を assert していた既存テストは `deny` に re-anchor（コメント `re-anchored: ruling 2026-12-04 Ask eradication`）。

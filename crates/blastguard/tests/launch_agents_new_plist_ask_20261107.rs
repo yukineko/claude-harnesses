@@ -164,11 +164,18 @@ impl Fixture {
         if out.trim().is_empty() {
             return "allow".to_string();
         }
-        serde_json::from_str::<serde_json::Value>(out.trim())
+        let shown = serde_json::from_str::<serde_json::Value>(out.trim())
             .unwrap_or_else(|e| panic!("stdout is not JSON ({e}): {out}"))
             .pointer("/hookSpecificOutput/permissionDecision")
             .and_then(|v| v.as_str().map(str::to_owned))
-            .unwrap_or_else(|| panic!("no permissionDecision in {out}"))
+            .unwrap_or_else(|| panic!("no permissionDecision in {out}"));
+        // re-anchored: ruling 2026-12-04 Ask eradication. A marked deny is the
+        // detector's (former) Ask; this file's "ask" names that.
+        if shown == "deny" && out.contains("former Ask, denied for autonomous operation") {
+            "ask".to_string()
+        } else {
+            shown
+        }
     }
 
     /// Direct and interpreter forms of "create a new file at `target`".

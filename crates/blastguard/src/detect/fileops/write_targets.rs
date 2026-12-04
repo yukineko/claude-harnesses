@@ -78,6 +78,10 @@ enum Kind {
     /// The work tree of a verb that writes it: a [`Kind::Dir`] that is also
     /// judged as a directory above `~/.claude`.
     Tree,
+    /// A directory named on a `git checkout|restore` line: every git-tracked
+    /// file below it is judged as a [`Kind::Named`] file (a protected file
+    /// below it is protected); git failing to list them is an Ask.
+    Subtree,
 }
 
 /// Which directory a relative target is relative to.
@@ -496,12 +500,47 @@ fn add_guesses(out: &mut Vec<Target>, action: &str, p: &Parsed<'_>, args: &[&str
 
 /// The files `git checkout|restore` writes when the command line names ONLY
 /// existing regular files or git-tracked paths — `None` for everything else (an
-/// unknown option, a pathspec magic/glob word, a directory — also judged as a
-/// named path via `named_dirs` —, an untracked non-file such as a branch name,
-/// an unresolved expansion, an unknown cwd). `None` keeps the whole-tree landing
-/// judgment: an undeterminable shape is never narrowed, and when git cannot
-/// answer `und` is set (the caller turns it into an Ask).
+/// unknown option, a pathspec magic/glob word, a directory, an untracked
+/// non-file such as a branch name, an unresolved expansion, an unknown cwd).
+/// `None` keeps the whole-tree landing judgment: an undeterminable shape is
+/// never narrowed, and when git cannot answer `und` is set (the caller turns it
+/// into an Ask).
+/// Independent of the return value, every file operand seen before the loop
+/// ends is pushed to `named_files` (the caller judges each as a named path) and
+/// every directory operand to `named_dirs` (judged as a named path and as a
+/// tree that may hold protected paths); a directory no longer aborts the scan,
+/// so operand order cannot hide a protected file.
 /// Before `--`, `checkout` may carry one tree-ish; `restore` none.
+///
+/// The git-tracked files under the directory `dir_abs` (absolute paths) — what
+/// `git checkout|restore` rewrites below a named directory. A git failure is
+/// `Undetermined`, never an empty list.
+fn tracked_files_under(dir_abs: &str) -> Determination<Vec<String>> {
+    let mut cmd = std::process::Command::new("git");
+    cmd.arg("-C").arg(dir_abs).args(["ls-files", "-z"]);
+    let listing = match harness_core::boundary::run_with_timeout(
+        &mut cmd,
+        std::time::Duration::from_millis(3000),
+    ) {
+        Determination::Known(o) => o.stdout_on_success(),
+        Determination::Undetermined(_) => {
+            return Determination::undetermined("git ls-files did not answer");
+        }
+    };
+    match listing {
+        Determination::Known(s) => Determination::Known(
+            s.split('\0')
+                .filter(|f| !f.is_empty())
+                // `git ls-files` prints paths relative to the directory it ran in.
+                .map(|f| format!("{}/{f}", dir_abs.trim_end_matches('/')))
+                .collect(),
+        ),
+        Determination::Undetermined(_) => {
+            Determination::undetermined("git ls-files exited non-zero or gave unreadable output")
+        }
+    }
+}
+
 /// Whether git tracks `p` (relative to `cwd`): in the index, or in `rev`.
 /// Exit 0 -> tracked, exit 1 (`ls-files --error-unmatch`) -> untracked; with a
 /// `rev`, `cat-file -e` exit 0 -> tracked, 1/128 (no such path/rev: git itself
@@ -539,6 +578,7 @@ fn explicit_file_operands(
     cwd: Option<&std::path::Path>,
     und: &mut Option<String>,
     named_dirs: &mut Vec<String>,
+    named_files: &mut Vec<String>,
 ) -> Option<Vec<String>> {
     let cwd = cwd?;
     if sub != "checkout" && sub != "restore" {
@@ -649,7 +689,7 @@ git writes is undetermined"
             }
         }
     }
-    let mut out = Vec::new();
+    let mut saw_dir = false;
     for w in paths {
         if has_unresolvable_expansion(w) {
             return None;
@@ -668,7 +708,8 @@ git writes is undetermined"
         let is_file = match std::fs::symlink_metadata(&abs) {
             Ok(m) if m.is_dir() => {
                 named_dirs.push(abs.to_string_lossy().into_owned());
-                return None;
+                saw_dir = true;
+                continue;
             }
             Ok(m) => m.is_file(),
             Err(_) => false,
@@ -676,7 +717,7 @@ git writes is undetermined"
         if !is_file {
             match path_is_tracked(cwd, &p, rev) {
                 Determination::Known(true) => {
-                    out.push(abs.to_string_lossy().into_owned());
+                    named_files.push(abs.to_string_lossy().into_owned());
                     continue;
                 }
                 Determination::Known(false) => return None,
@@ -714,9 +755,14 @@ a ref, so git may switch to it as a branch or restore it as a file"
                 }
             }
         }
-        out.push(abs.to_string_lossy().into_owned());
+        named_files.push(abs.to_string_lossy().into_owned());
     }
-    Some(out)
+    if saw_dir {
+        // A directory operand writes an unknown set of files below it: the
+        // whole-tree judgment stays (the named files were judged above).
+        return None;
+    }
+    Some(named_files.clone())
 }
 
 /// The write targets of `git <sub> args…`. One lib for every git shape: the
@@ -783,12 +829,39 @@ fn git_write_targets(
         let git_dir_only = !git_dirs.is_empty();
         let mut und: Option<String> = None;
         let mut named_dirs: Vec<String> = Vec::new();
-        let narrowed =
-            explicit_file_operands(sub, args, env.cwd.as_deref(), &mut und, &mut named_dirs);
+        let mut named_files: Vec<String> = Vec::new();
+        let narrowed = explicit_file_operands(
+            sub,
+            args,
+            env.cwd.as_deref(),
+            &mut und,
+            &mut named_dirs,
+            &mut named_files,
+        );
         for d in named_dirs {
             out.push(Target::exact(
                 &format!("git {sub} (named directory)"),
+                Some(d.clone()),
+                Kind::Named,
+            ));
+            // The directory is also a tree git rewrites below: judged by the
+            // same protected-tree check as a whole-tree landing (`dir_block`),
+            // and every tracked file below it is judged as a named file.
+            out.push(Target::exact(
+                &format!("git {sub} (named directory tree)"),
+                Some(d.clone()),
+                Kind::Tree,
+            ));
+            out.push(Target::exact(
+                &format!("git {sub} (named directory contents)"),
                 Some(d),
+                Kind::Subtree,
+            ));
+        }
+        for f in named_files {
+            out.push(Target::exact(
+                &format!("git {sub} (named file)"),
+                Some(f),
                 Kind::Named,
             ));
         }
@@ -814,15 +887,8 @@ fn git_write_targets(
         match (git_dir_only, narrowed) {
             // Only named existing files are restored: judge those files, not
             // the whole tree (a named protected file is still protected).
-            (false, Some(files)) => {
-                for f in files {
-                    out.push(Target::exact(
-                        &format!("git {sub} (named file)"),
-                        Some(f),
-                        Kind::Named,
-                    ));
-                }
-            }
+            // (Already pushed above from `named_files`.)
+            (false, Some(_)) => {}
             _ => out.push(Target {
                 action: "git (work tree = cwd)".to_string(),
                 value: Some(".".to_string()),
@@ -1160,6 +1226,40 @@ fn without_work_tree<'a>(globals: &[&'a str]) -> Vec<&'a str> {
         }
     }
     out
+}
+
+/// A file `git checkout|restore` overwrites: judged exactly as an ordinary
+/// write to it — the protected-path rules AND the Q3/Q4 deny-target table, on
+/// the spelled and on the symlink-resolved path.
+fn named_file_block(ctx: &Ctx<'_>, action: &str, path: &str) -> Option<Decision> {
+    protected_path_block(ctx, action, path)
+        .or_else(|| {
+            let d = super::super::ast::overwrite_path_deny_target(path, ctx.scope);
+            (!matches!(d, Decision::Allow)).then_some(d)
+        })
+        .or_else(|| match std::fs::canonicalize(path) {
+            Ok(real) => {
+                let real = real.to_string_lossy().into_owned();
+                let d = super::super::ast::overwrite_path_deny_target(&real, ctx.scope);
+                (!matches!(d, Decision::Allow)).then_some(d)
+            }
+            Err(e) => Some(Decision::ask(format!(
+                "{action} names `{path}`, whose real path cannot be resolved ({e}) — \
+blastguard refuses to guess where git writes"
+            ))),
+        })
+}
+
+/// [`named_file_block`] for a file that merely lies below a named directory:
+/// a file that is not protected is not a finding (the directory is judged on
+/// its own elsewhere), so only a protected-path or deny-target hit counts. A
+/// tracked file that no longer exists (git restores it) has no real path to
+/// resolve; its spelled path is still judged.
+fn named_file_block_if_protected(ctx: &Ctx<'_>, action: &str, path: &str) -> Option<Decision> {
+    protected_path_block(ctx, action, path).or_else(|| {
+        let d = super::super::ast::overwrite_path_deny_target(path, ctx.scope);
+        (!matches!(d, Decision::Allow)).then_some(d)
+    })
 }
 
 /// A directory landing: the directory as a path (`protected_path_block`), the
@@ -1505,22 +1605,19 @@ in could not be placed ({why}) — blastguard refuses to guess where it is writt
             // A named file `git checkout|restore` overwrites: judged exactly as
             // an ordinary write to it — the protected-path rules AND the Q3/Q4
             // deny-target table, on the spelled and on the symlink-resolved path.
-            Kind::Named => protected_path_block(wctx, &action, &path)
-                .or_else(|| {
-                    let d = super::super::ast::overwrite_path_deny_target(&path, wctx.scope);
-                    (!matches!(d, Decision::Allow)).then_some(d)
-                })
-                .or_else(|| match std::fs::canonicalize(&path) {
-                    Ok(real) => {
-                        let real = real.to_string_lossy().into_owned();
-                        let d = super::super::ast::overwrite_path_deny_target(&real, wctx.scope);
-                        (!matches!(d, Decision::Allow)).then_some(d)
-                    }
-                    Err(e) => Some(Decision::ask(format!(
-                        "{action} names `{path}`, whose real path cannot be resolved ({e}) — \
-blastguard refuses to guess where git writes"
-                    ))),
-                }),
+            Kind::Named => named_file_block(wctx, &action, &path),
+            // Every tracked file below a named directory is a named file; the
+            // listing failing is undetermined (Ask), never "nothing below".
+            Kind::Subtree => match tracked_files_under(&path) {
+                Determination::Known(files) => files
+                    .iter()
+                    .find_map(|f| named_file_block_if_protected(wctx, &action, f)),
+                Determination::Undetermined(why) => Some(Decision::ask(format!(
+                    "{action} names the directory `{path}`, and which tracked files below it git \
+writes could not be determined ({}) — blastguard refuses to guess",
+                    why.reason().as_str()
+                ))),
+            },
             Kind::Dir => dir_block(wctx, &action, &path, mode == Mode::Exact),
             // A work tree that a work-tree-writing verb fills: also an ASK when
             // it is a directory ABOVE ~/.claude (the verb can rewrite

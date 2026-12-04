@@ -85,7 +85,16 @@ fn run_in(command: &str, home: &Home, cwd: &Path, subagent: bool) -> (String, St
     let v: serde_json::Value = serde_json::from_str(stdout.trim()).unwrap();
     let h = &v["hookSpecificOutput"];
     (
-        h["permissionDecision"].as_str().unwrap_or("?").to_string(),
+        // re-anchored: ruling 2026-12-04 Ask eradication (a marked deny is the detector's Ask)
+        if h["permissionDecisionReason"]
+            .as_str()
+            .unwrap_or("")
+            .contains("former Ask, denied for autonomous operation")
+        {
+            "ask".to_string()
+        } else {
+            h["permissionDecision"].as_str().unwrap_or("?").to_string()
+        },
         h["permissionDecisionReason"]
             .as_str()
             .unwrap_or("")

@@ -85,6 +85,11 @@ fn verdict(command: &str) -> (String, String) {
         .and_then(|v| v.as_str())
         .unwrap_or("")
         .to_string();
+    // re-anchored: ruling 2026-12-04 Ask eradication. A marked deny is the
+    // detector's (former) Ask; this file's "ask" names that.
+    if decision == "deny" && reason.contains("former Ask, denied for autonomous operation") {
+        return ("ask".to_string(), reason);
+    }
     (decision, reason)
 }
 

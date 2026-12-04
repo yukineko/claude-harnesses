@@ -79,6 +79,12 @@ fn run_interactive(payload: &str) -> (i32, String) {
 
 fn decision_of(stdout: &str) -> Option<String> {
     let v: serde_json::Value = serde_json::from_str(stdout.trim()).ok()?;
+    // re-anchored: ruling 2026-12-04 Ask eradication (a marked deny is the detector's Ask)
+    if v.to_string()
+        .contains("former Ask, denied for autonomous operation")
+    {
+        return Some("ask".to_string());
+    }
     v["hookSpecificOutput"]["permissionDecision"]
         .as_str()
         .map(|s| s.to_string())

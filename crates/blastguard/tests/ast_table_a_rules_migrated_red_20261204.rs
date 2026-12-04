@@ -429,7 +429,10 @@ fn verdict_of(stdout: &str) -> V {
         stdout.contains(&format!("\"permissionDecision\":\"{w}\""))
             || stdout.contains(&format!("\"permissionDecision\": \"{w}\""))
     };
-    if has("deny") {
+    // re-anchored: ruling 2026-12-04 Ask eradication (a marked deny is the detector's Ask)
+    if stdout.contains("former Ask, denied for autonomous operation") {
+        V::Ask
+    } else if has("deny") {
         V::Deny
     } else if has("ask") {
         V::Ask

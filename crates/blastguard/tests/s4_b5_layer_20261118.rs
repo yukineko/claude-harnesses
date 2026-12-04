@@ -131,7 +131,16 @@ fn run_as(fx: &Fx, cwd: &Path, command: &str, subagent: bool) -> (String, String
         .unwrap_or_else(|e| panic!("hook stdout for {command:?} is not JSON ({e}): {stdout:?}"));
     let h = &v["hookSpecificOutput"];
     (
-        h["permissionDecision"].as_str().unwrap_or("?").to_string(),
+        // re-anchored: ruling 2026-12-04 Ask eradication (a marked deny is the detector's Ask)
+        if h["permissionDecisionReason"]
+            .as_str()
+            .unwrap_or("")
+            .contains("former Ask, denied for autonomous operation")
+        {
+            "ask".to_string()
+        } else {
+            h["permissionDecision"].as_str().unwrap_or("?").to_string()
+        },
         h["permissionDecisionReason"]
             .as_str()
             .unwrap_or("")

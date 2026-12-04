@@ -187,10 +187,17 @@ fn git_force_refspec_ask_stays_ask_in_an_interactive_cli_session() {
     let stdout = String::from_utf8_lossy(&out.stdout).into_owned();
     let v: serde_json::Value = serde_json::from_str(stdout.trim())
         .unwrap_or_else(|e| panic!("expected single-line hook JSON, got {stdout:?}: {e}"));
+    // re-anchored: ruling 2026-12-04 Ask eradication. The raw ask of an
+    // interactive cli session is now printed as a deny carrying the
+    // former-Ask mark; `ask` itself is never printed.
     assert_eq!(
         v["hookSpecificOutput"]["permissionDecision"].as_str(),
-        Some("ask"),
-        "an interactive cli session must receive the raw ask: {v}"
+        Some("deny"),
+        "an interactive cli session must receive the former-Ask deny: {v}"
+    );
+    assert!(
+        stdout.contains("former Ask, denied for autonomous operation"),
+        "the deny must carry the former-Ask mark: {v}"
     );
 }
 
@@ -360,10 +367,17 @@ fn ask_stays_ask_in_an_interactive_cli_session() {
     let stdout = String::from_utf8_lossy(&out.stdout).into_owned();
     let v: serde_json::Value = serde_json::from_str(stdout.trim())
         .unwrap_or_else(|e| panic!("expected single-line hook JSON, got {stdout:?}: {e}"));
+    // re-anchored: ruling 2026-12-04 Ask eradication. The raw ask of an
+    // interactive cli session is now printed as a deny carrying the
+    // former-Ask mark; `ask` itself is never printed.
     assert_eq!(
         v["hookSpecificOutput"]["permissionDecision"].as_str(),
-        Some("ask"),
-        "an interactive cli session must receive the raw ask: {v}"
+        Some("deny"),
+        "an interactive cli session must receive the former-Ask deny: {v}"
+    );
+    assert!(
+        stdout.contains("former Ask, denied for autonomous operation"),
+        "the deny must carry the former-Ask mark: {v}"
     );
 }
 

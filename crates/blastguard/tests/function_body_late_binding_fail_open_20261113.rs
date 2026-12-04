@@ -101,6 +101,10 @@ impl Fx {
 fn verdict(out: &str) -> &'static str {
     if out.trim().is_empty() {
         "allow"
+    } else if out.contains("former Ask, denied for autonomous operation") {
+        // re-anchored: ruling 2026-12-04 Ask eradication. A former Ask prints
+        // as a marked deny; this test's "ask" still names the detector's Ask.
+        "ask"
     } else if out.contains(r#""permissionDecision":"deny""#) {
         "deny"
     } else if out.contains(r#""permissionDecision":"ask""#) {

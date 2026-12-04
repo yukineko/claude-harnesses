@@ -31,16 +31,20 @@ fn verdict(command: &str) -> (String, String) {
     }
     let doc: serde_json::Value = serde_json::from_str(stdout.trim()).unwrap();
     let hso = &doc["hookSpecificOutput"];
-    (
+    let reason = hso["permissionDecisionReason"]
+        .as_str()
+        .unwrap_or("")
+        .to_string();
+    // re-anchored: ruling 2026-12-04 Ask eradication (a marked deny is the detector's Ask)
+    let decision = if reason.contains("former Ask, denied for autonomous operation") {
+        "ask".to_string()
+    } else {
         hso["permissionDecision"]
             .as_str()
             .unwrap_or("?")
-            .to_string(),
-        hso["permissionDecisionReason"]
-            .as_str()
-            .unwrap_or("")
-            .to_string(),
-    )
+            .to_string()
+    };
+    (decision, reason)
 }
 
 /// Measured at 0.2.127: the deny fires when the backticked span in a python

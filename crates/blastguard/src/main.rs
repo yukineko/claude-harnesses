@@ -834,10 +834,11 @@ fn emit(
     };
 
     // Operator ruling 2026-09-18 —「ユーザの指示を2度やぶるgateはいらない。
-    // 2度目はaskせよ」. Deliberately placed AFTER `hardened()`, not before: the
-    // operator was asked whether headless/agent runs should be exempt and ruled
-    // 「全 gate で 2度目は無条件に通す」, so the downgrade has to survive the
-    // hardening that would otherwise fold it straight back into a deny.
+    // 2度目はaskせよ」 — originally turned a repeated Deny into an Ask here,
+    // deliberately AFTER `hardened()`. Superseded by the Ask eradication ruling
+    // (2026-12-04): the repeat site's rule `overlay-repeat-stays-deny` keeps the
+    // Deny (with a repeat note) and no Ask is produced. `downgrade_on_repeat`
+    // still runs so the repeat is recognised and recorded.
     // Subagents are the one exception (user ruling 2026-11-01, handled above).
     let was_deny = decision.is_deny();
     let hardened_ask = was_ask && was_deny;
@@ -850,6 +851,23 @@ fn emit(
         blocklog::DecisionKind::Ask
     } else {
         blocklog::DecisionKind::Deny
+    };
+
+    // FINAL OVERLAY — user ruling 2026-12-04 (「permissionのAskは自律運用の邪魔なので
+    // 根絶したい」): no `ask` is ever printed. Any Ask still standing here (an
+    // interactive session's detector Ask, an unreadable payload) is denied with
+    // its original reason kept, and the block log records the exact command with
+    // kind `ask-hardened-to-deny` (`original_decision: ask`). The text and the
+    // verdict are `rules/pipeline_overlay.toml`'s (`overlay-former-ask-to-deny`).
+    let (decision, kind) = match decision {
+        Decision::Ask(reason) => (
+            judge_pipeline_overlay(&PipelineOverlayFacts::over(
+                overlay_site::FORMER_ASK,
+                &reason,
+            )),
+            blocklog::DecisionKind::AskHardenedToDeny,
+        ),
+        other => (other, kind),
     };
 
     // A main-session Deny of a Bash call may be the re-run of a relayed
@@ -962,6 +980,15 @@ fn emit_line_annotated(
     annotation: Option<&str>,
     source: BlockSource<'_>,
 ) {
+    // Belt for the 2026-12-04 Ask eradication: `emit` already converts every
+    // Ask; should one reach the printer anyway it is denied here, never printed.
+    let decision = match decision {
+        Decision::Ask(reason) => judge_pipeline_overlay(&PipelineOverlayFacts::over(
+            overlay_site::FORMER_ASK,
+            &reason,
+        )),
+        other => other,
+    };
     let printed = match (&decision, annotation) {
         (Decision::Deny(r), Some(a)) => Decision::Deny(format!("{r}{a}")),
         (Decision::Ask(r), Some(a)) => Decision::Ask(format!("{r}{a}")),
@@ -1028,15 +1055,18 @@ fn emit_line_annotated(
 /// 2026-09-18). A first `Deny` tells the user something they had not weighed. A
 /// second `Deny` for the same effect, after they have read the reason and asked
 /// again, adds nothing — it just substitutes the gate's judgement for theirs.
-/// So the repeat becomes an `Ask`: still not an automatic yes, but a question
-/// the human can answer instead of a refusal they cannot clear.
+/// That 2026-09-18 ruling originally turned the repeat into an `Ask`. Since the
+/// Ask eradication ruling (2026-12-04, 「permissionのAskは自律運用の邪魔なので
+/// 根絶したい」) the repeat site's rule (`overlay-repeat-stays-deny`) keeps it a
+/// `Deny` with an added note; no `Ask` is ever produced here. The repeat is
+/// still recognised (ledger lookup) so the reason can say it is a repeat.
 ///
 /// # What this may and may not do
 ///
 /// `Deny` is the only variant it touches. `Ask` and `Allow` return untouched,
 /// so this can never make a verdict *stricter*, and it can never manufacture an
-/// `Allow` — the strongest thing it produces is a question. The escalation
-/// `Ask` → `Deny` has no path through here at all.
+/// `Allow` — the weakest thing it produces is a `Deny` (never an `Ask`, since
+/// 2026-12-04). The escalation `Ask` → `Deny` has no path through here at all.
 ///
 /// # System harm is never downgraded (user ruling 2026-11-07)
 ///

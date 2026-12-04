@@ -54,6 +54,12 @@ fn decision(tag: &str, command: &str) -> (String, String) {
         .and_then(|v| v.as_str())
         .unwrap_or("")
         .to_string();
+    // re-anchored: ruling 2026-12-04 Ask eradication (a marked deny is the detector's Ask)
+    let d = if r.contains("former Ask, denied for autonomous operation") {
+        "ask".to_string()
+    } else {
+        d
+    };
     eprintln!("[{tag}] {d}: {r}");
     (d, r)
 }

@@ -187,7 +187,9 @@ impl Fixture {
 }
 
 fn asks(out: &str) -> bool {
-    out.contains(r#""permissionDecision":"ask""#)
+    // re-anchored: ruling 2026-12-04 Ask eradication. The detector's Ask is
+    // printed as a deny carrying the former-Ask mark; "asks" means exactly that.
+    out.contains("former Ask, denied for autonomous operation")
 }
 
 fn allows(out: &str) -> bool {

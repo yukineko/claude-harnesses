@@ -170,6 +170,12 @@ impl Fx {
                 .unwrap_or_else(|| panic!("no permissionDecision: {stdout}"))
                 .to_string()
         };
+        // re-anchored: ruling 2026-12-04 Ask eradication (a marked deny is the detector's Ask)
+        let d = if stdout.contains("former Ask, denied for autonomous operation") {
+            "ask".to_string()
+        } else {
+            d
+        };
         println!("[{command}] => {d}: {}", stdout.trim());
         (d, stdout)
     }

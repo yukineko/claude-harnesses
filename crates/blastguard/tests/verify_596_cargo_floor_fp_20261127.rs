@@ -101,6 +101,10 @@ impl Fixture {
         if out.trim().is_empty() {
             return "allow".to_string();
         }
+        // re-anchored: ruling 2026-12-04 Ask eradication (a marked deny is the detector's Ask)
+        if out.contains("former Ask, denied for autonomous operation") {
+            return "ask".to_string();
+        }
         let v = serde_json::from_str::<serde_json::Value>(out.trim()).unwrap();
         v.pointer("/hookSpecificOutput/permissionDecision")
             .and_then(|v| v.as_str().map(str::to_owned))

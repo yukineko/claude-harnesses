@@ -106,21 +106,22 @@
 //!    shell: inside double quotes `\"`, `\\`, `\$`, `` \` `` lose the backslash
 //!    and backslash-newline is deleted.
 //!
-//! `((` is ambiguous (arithmetic, or nested subshells when no matching `))`
-//! exists, e.g. `(( : #'` .. `) )`). The text is therefore lexed under BOTH
-//! readings, and a byte is literal (single quote / quoted heredoc body) or
-//! double-quoted only if it is so in both; a regex `$` exemption must also
-//! hold in both. Unquoted-heredoc bodies take part in continuation joining
+//! `((` is decided structurally, not by two readings: a balanced `((`..`))`
+//! whose final two closing parens are adjacent is an arithmetic command
+//! (bash's own test), and its whole span is opaque code — no quotes, comments
+//! or heredocs are recognised inside, so a backtick there is never literal and
+//! `<<` is a shift. Anything else (`(( : #'` .. `) )`, unbalanced) is two
+//! ordinary parens, i.e. nested subshells, lexed normally.
+//! Continuation joining removes ONE pair per round (the leftmost eligible,
+//! whose context depends only on the final text before it) and re-lexes, so a
+//! splice that changes how later text lexes (a split heredoc opener) is never
+//! applied under a stale classification; unquoted-heredoc bodies take part
 //! (the shell deletes backslash-newline before the terminator check).
 //!
 //! Comment and heredoc recognition: a `#` starts a comment only at a word
 //! boundary, and a boundary byte (space, `;`, `|`, `&`, `(`, `)`, `<`, `>`)
 //! escaped by an odd run of backslashes is a word byte, not a boundary
-//! (`echo a\ #` + backtick is still scanned as code). Under the arithmetic
-//! reading of a `((`..`))` span `<<` is not opened as a heredoc and `#` is
-//! not a comment, so the following lines are scanned as code (no
-//! quoted-heredoc exemption for a `<<` that could be a shift); under the
-//! nested-subshell reading `((` is two ordinary parens.
+//! (`echo a\ #` + backtick is still scanned as code).
 //!
 //! # [`expand_home`]
 //!
@@ -217,9 +218,12 @@ fn word_boundary_before(b: &[u8], i: usize) -> bool {
     run % 2 == 0
 }
 
-/// End (exclusive) of the arithmetic span opened by the `((` at `i`. Counts
-/// parens, skipping quoted spans; unbalanced runs to the end of input.
-fn arith_end(b: &[u8], i: usize) -> usize {
+/// End (exclusive) of the arithmetic span opened by the `((` at `i`, or `None`
+/// when `((` is not an arithmetic command: the parens (counted, skipping
+/// quoted spans) must balance with the final two closing parens ADJACENT
+/// (`((`..`))`). Otherwise bash re-reads `((` as nested subshells
+/// (`(( : #'` .. `) )`), and so does the lexer.
+fn arith_end(b: &[u8], i: usize) -> Option<usize> {
     let n = b.len();
     let mut depth = 0usize;
     let mut j = i;
@@ -240,14 +244,14 @@ fn arith_end(b: &[u8], i: usize) -> usize {
             b')' => {
                 depth -= 1;
                 if depth == 0 {
-                    return j + 1;
+                    return (j > i + 2 && b[j - 1] == b')').then_some(j + 1);
                 }
             }
             _ => {}
         }
         j += 1;
     }
-    n
+    None
 }
 
 /// Parse the heredoc operator whose `<<` starts at `i` (already known not to be
@@ -317,41 +321,29 @@ fn heredoc_at(b: &[u8], i: usize) -> Option<PendingDoc> {
     })
 }
 
-/// Lex under the arithmetic reading of `((` (see [`lex_reading`]).
-fn lex(command: &str) -> Option<Lexed> {
-    lex_reading(command, false)
-}
-
 /// Lex `command` into per-byte contexts. `None` when a quote is unterminated
 /// or a heredoc delimiter cannot be determined (rule 5).
 ///
-/// `((`..`)` is ambiguous: bash reads it as arithmetic when a matching `))`
-/// exists and otherwise re-reads it as nested subshells (`(( : #'` .. `) )`).
-/// `nested == false` is the arithmetic reading (`<<` is a shift, `#` is not a
-/// comment inside the span); `nested == true` treats `((` as two ordinary
-/// parens. [`scan_command`] lexes both readings and a byte is only literal
-/// when it is literal in both.
-fn lex_reading(command: &str, nested: bool) -> Option<Lexed> {
+/// `((` is decided structurally by [`arith_end`]: a balanced `((`..`))` with
+/// adjacent closing parens is an arithmetic command, whose whole span is
+/// opaque code (every byte `Normal`: no quotes, comments, heredocs or
+/// literal exemptions inside, because arithmetic text undergoes expansion
+/// like double-quoted text). Anything else is two ordinary parens (nested
+/// subshells).
+fn lex(command: &str) -> Option<Lexed> {
     let b = command.as_bytes();
     let n = b.len();
     let mut ctx = vec![Ctx::Normal; n];
     let mut escaped = vec![false; n];
     let mut pending: Vec<PendingDoc> = Vec::new();
     let mut i = 0;
-    // End of the outermost-so-far `((`..`))` span, which may be arithmetic or
-    // a subshell of a subshell (undecidable here). `<<` inside it is not
-    // opened as a heredoc and `#` is not a comment: the following lines are
-    // scanned as code, and since only single quotes and quoted-heredoc bodies
-    // are literal for backticks / process substitution, that is restrictive.
-    let mut arith_until = 0usize;
     while i < n {
         let c = b[i];
         match c {
             b'(' if b.get(i + 1) == Some(&b'(') => {
-                if !nested {
-                    arith_until = arith_until.max(arith_end(b, i));
-                }
-                i += 1;
+                // Arithmetic span: opaque code (ctx stays Normal). Otherwise
+                // `((` is two ordinary parens.
+                i = arith_end(b, i).unwrap_or(i + 1);
             }
             b'\\' => {
                 ctx[i] = Ctx::Normal;
@@ -395,9 +387,7 @@ fn lex_reading(command: &str, nested: bool) -> Option<Lexed> {
                 ctx[j] = Ctx::Double;
                 i = j + 1;
             }
-            // `#` inside `((`..`))` is not a comment (arithmetic or a nested
-            // subshell: ambiguous, so it is scanned as code).
-            b'#' if i >= arith_until && word_boundary_before(b, i) => {
+            b'#' if word_boundary_before(b, i) => {
                 while i < n && b[i] != b'\n' {
                     ctx[i] = Ctx::Comment;
                     i += 1;
@@ -405,8 +395,7 @@ fn lex_reading(command: &str, nested: bool) -> Option<Lexed> {
             }
             b'<' if b.get(i + 1) == Some(&b'<')
                 && b.get(i + 2) != Some(&b'<')
-                && (i == 0 || b[i - 1] != b'<')
-                && i >= arith_until =>
+                && (i == 0 || b[i - 1] != b'<') =>
             {
                 // A `<<` whose delimiter cannot be determined (empty, e.g.
                 // `<<''`) leaves the following lines' structure unknown:
@@ -524,9 +513,7 @@ fn describe_dollar(b: &[u8], i: usize) -> String {
 /// See the module documentation for the exact rule.
 pub fn scan_command(command: &str) -> Scan {
     let b = command.as_bytes();
-    let (Some(lexed), Some(lexed_nested)) =
-        (lex_reading(command, false), lex_reading(command, true))
-    else {
+    let Some(lexed) = lex(command) else {
         return Scan::Forbidden(
             "unterminated quote or undeterminable heredoc delimiter: cannot determine quoting contexts"
                 .into(),
@@ -535,15 +522,10 @@ pub fn scan_command(command: &str) -> Scan {
     // Ruling 2026-12-04: every `$` is Forbidden unless the parser in
     // `regex_exempt` proves it is part of a regex pattern given to a regex
     // consumer. Quoting is NOT honoured otherwise (single quotes, heredoc
-    // bodies, comments, `\$`): an inner shell can expand them. The exemption
-    // must hold under BOTH readings of `((` (arithmetic / nested subshells).
+    // bodies, comments, `\$`): an inner shell can expand them.
     let exempt = regex_exempt::regex_dollar_positions(command, &lexed);
-    let exempt_nested = regex_exempt::regex_dollar_positions(command, &lexed_nested);
     for (i, &c) in b.iter().enumerate() {
-        if c == b'$'
-            && !(exempt.get(i).copied().unwrap_or(false)
-                && exempt_nested.get(i).copied().unwrap_or(false))
-        {
+        if c == b'$' && !exempt.get(i).copied().unwrap_or(false) {
             return Scan::Forbidden(describe_dollar(b, i));
         }
     }
@@ -555,15 +537,12 @@ pub fn scan_command(command: &str) -> Scan {
             "cannot determine line-continuation structure (fail closed)".into(),
         );
     };
-    let (Some(jlex), Some(jlex_nested)) = (lex_reading(&joined, false), lex_reading(&joined, true))
-    else {
+    let Some(jlex) = lex(&joined) else {
         return Scan::Forbidden(
             "unterminated quote or undeterminable heredoc delimiter: cannot determine quoting contexts"
                 .into(),
         );
     };
-    // A byte counts as literal / double-quoted only if both readings agree.
-    let both = |k: usize, pred: fn(Ctx) -> bool| pred(jlex.ctx[k]) && pred(jlex_nested.ctx[k]);
     let jb = joined.as_bytes();
     let reentry = has_reentry_word(command) || has_reentry_word(&joined);
     for (k, &c) in jb.iter().enumerate() {
@@ -571,13 +550,13 @@ pub fn scan_command(command: &str) -> Scan {
         // whose opener the lexer recognised are literal. Comments, double
         // quotes, escapes and arithmetic spans are NOT exempt: an ambiguous
         // context resolves to Forbidden.
-        let literal = both(k, |x| matches!(x, Ctx::Single | Ctx::HeredocQuoted));
+        let literal = matches!(jlex.ctx[k], Ctx::Single | Ctx::HeredocQuoted);
         if c == b'`' && (reentry || !literal) {
             return Scan::Forbidden("command substitution with backticks".into());
         }
         // Process substitution does not happen inside double quotes
         // (observed in bash and zsh), unlike backticks.
-        if literal || both(k, |x| x == Ctx::Double) {
+        if literal || jlex.ctx[k] == Ctx::Double {
             continue;
         }
         if (c == b'<' || c == b'>') && jb.get(k + 1) == Some(&b'(') {
@@ -607,41 +586,37 @@ fn eq_paren_word_start(b: &[u8], k: usize) -> bool {
 /// Remove every backslash-newline pair the shell deletes (an unescaped
 /// backslash in unquoted or double-quoted text or an unquoted-delimiter
 /// heredoc body; NOT inside single quotes, comments or quoted-delimiter
-/// heredoc bodies). Which pairs qualify depends on the lexed
-/// contexts, which in turn depend on the joined text, so iterate to a fixed
-/// point. `None` when it does not converge or the text cannot be lexed
-/// (undetermined → the caller resolves to Forbidden).
+/// heredoc bodies). Which pairs qualify depends on the lexed contexts, and a
+/// splice can change the contexts of everything after it (a split heredoc
+/// opener, a split `((`), so ONE pair is removed per round — the leftmost
+/// eligible one, whose context depends only on the already-final text before
+/// it — and the text is re-lexed. `None` when the round budget is exceeded or
+/// the text cannot be lexed (undetermined → the caller resolves to
+/// Forbidden).
 fn join_continuations(command: &str) -> Option<String> {
     let mut cur = command.to_string();
-    for _ in 0..32 {
-        let lexed = lex_reading(&cur, false)?;
-        let lexed_n = lex_reading(&cur, true)?;
+    for _ in 0..=MAX_CONTINUATIONS {
+        let lexed = lex(&cur)?;
         let b = cur.as_bytes();
-        let eligible = |l: &Lexed, i: usize| {
-            !l.escaped[i] && matches!(l.ctx[i], Ctx::Normal | Ctx::Double | Ctx::HeredocUnquoted)
-        };
-        let mut out: Vec<u8> = Vec::with_capacity(b.len());
-        let mut changed = false;
-        let mut i = 0;
-        while i < b.len() {
-            if b[i] == b'\\'
-                && b.get(i + 1) == Some(&b'\n')
-                && (eligible(&lexed, i) || eligible(&lexed_n, i))
-            {
-                changed = true;
-                i += 2;
-                continue;
-            }
-            out.push(b[i]);
-            i += 1;
-        }
-        if !changed {
+        let pair = (0..b.len().saturating_sub(1)).find(|&i| {
+            b[i] == b'\\'
+                && b[i + 1] == b'\n'
+                && !lexed.escaped[i]
+                && matches!(
+                    lexed.ctx[i],
+                    Ctx::Normal | Ctx::Double | Ctx::HeredocUnquoted
+                )
+        });
+        let Some(i) = pair else {
             return Some(cur);
-        }
-        cur = String::from_utf8(out).ok()?;
+        };
+        cur.replace_range(i..i + 2, "");
     }
     None
 }
+
+/// Round budget of [`join_continuations`] (one continuation per round).
+const MAX_CONTINUATIONS: usize = 1024;
 
 fn plain_home(home: &str) -> bool {
     home.starts_with('/')

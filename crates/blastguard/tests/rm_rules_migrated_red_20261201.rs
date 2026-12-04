@@ -52,9 +52,9 @@ fn rules_rm_toml_exists_with_deny_rule() {
 }
 
 /// 2. Rows taken from existing tests (`rm -rf /etc`: ask_learning_contract.rs
-/// HARM_CMD; `rm -rf /usr/lib`: backlog_20261113_b2_subagent_rm_scratchpad.rs).
-/// With legacy faked to Allow, the final decision must be Deny and the diff must
-/// name a rule id defined in rules/rm.toml: only the engine can supply that.
+///    HARM_CMD; `rm -rf /usr/lib`: backlog_20261113_b2_subagent_rm_scratchpad.rs).
+///    With legacy faked to Allow, the final decision must be Deny and the diff must
+///    name a rule id defined in rules/rm.toml: only the engine can supply that.
 const DENY_ROWS: &[&str] = &["rm -rf /etc", "rm -rf /usr/lib"];
 
 #[test]
@@ -81,8 +81,8 @@ fn system_target_rm_denied_by_engine_rule_with_id() {
 }
 
 /// 3. The legacy top-level rm judgment `analyze_rm` is gone (definition and
-/// every call site). rm.rs also hosts path-harm helpers, so only the judgment
-/// function itself is asserted. Never vacuous: a read must be non-empty.
+///    every call site). rm.rs also hosts path-harm helpers, so only the judgment
+///    function itself is asserted. Never vacuous: a read must be non-empty.
 #[test]
 fn legacy_rm_judgment_removed() {
     let rm = crate_path("src/detect/rm.rs");

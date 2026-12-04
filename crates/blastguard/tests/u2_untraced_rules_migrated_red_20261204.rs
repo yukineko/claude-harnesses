@@ -100,7 +100,11 @@ fn rule_of(file: &str, id: &str) -> Option<toml::Value> {
     let text = read_src(&format!("rules/{file}"));
     let doc: toml::Value = toml::from_str(&text).unwrap_or_else(|e| panic!("{file}: {e}"));
     let rules = doc.get("rule")?.as_array()?;
-    assert!(rules.len() >= 5, "{file}: only {} rules parsed", rules.len());
+    assert!(
+        rules.len() >= 5,
+        "{file}: only {} rules parsed",
+        rules.len()
+    );
     rules
         .iter()
         .find(|r| r.get("id").and_then(|v| v.as_str()) == Some(id))
@@ -161,7 +165,10 @@ fn u2_new_rules_defined_with_decision_and_reason() {
             .and_then(|m| m.get("tool"))
             .and_then(|t| t.as_str());
         if tool != Some(r.tool) {
-            bad.push(format!("{}: match.tool is {tool:?}, want {:?}", r.id, r.tool));
+            bad.push(format!(
+                "{}: match.tool is {tool:?}, want {:?}",
+                r.id, r.tool
+            ));
         }
         let reason = rule.get("reason").and_then(|v| v.as_str()).unwrap_or("");
         let mut from = 0;
@@ -216,9 +223,13 @@ fn u2_reanalysis_text_builds_no_decision() {
 #[test]
 fn u2_python_body_stand_in_failure_builds_no_decision() {
     let src = read_src("src/detect/heredoc_data.rs");
-    let body = code_only(&fn_text(&src, "pub(super) fn judged_with_python_body_replaced("));
+    let body = code_only(&fn_text(
+        &src,
+        "pub(super) fn judged_with_python_body_replaced(",
+    ));
     assert!(
-        body.contains("python_body_replaced_by_pass") && body.contains("detect_bash_after_data_bodies"),
+        body.contains("python_body_replaced_by_pass")
+            && body.contains("detect_bash_after_data_bodies"),
         "anchored judged_with_python_body_replaced body is not the expected function: {body}"
     );
     let mut bad = Vec::new();
@@ -288,7 +299,11 @@ fn u2_deletion_refused_reaches_engine_as_rm_facts() {
         ("rm-system-dir-refusal", "system_dir_refusal"),
     ] {
         let r = rule_of("rm.toml", id).unwrap_or_else(|| panic!("rules/rm.toml lacks {id}"));
-        assert_eq!(r.get("decision").and_then(|v| v.as_str()), Some("deny"), "{id}");
+        assert_eq!(
+            r.get("decision").and_then(|v| v.as_str()),
+            Some("deny"),
+            "{id}"
+        );
         assert_eq!(
             r.get("reason").and_then(|v| v.as_str()),
             Some("{rm.detail}"),
@@ -345,7 +360,10 @@ fn u2_deletion_system_directory_stays_deny_with_mark() {
     ] {
         let d = detect_scoped("Bash", Some(&json!({ "command": cmd })), &project_scope());
         let r = deny_reason(&d).unwrap_or_else(|| panic!("{cmd}: not a Deny: {d:?}"));
-        assert!(r.contains(SYSTEM_HARM_MARK), "{cmd}: Deny without mark: {r}");
+        assert!(
+            r.contains(SYSTEM_HARM_MARK),
+            "{cmd}: Deny without mark: {r}"
+        );
     }
 }
 
@@ -358,8 +376,16 @@ fn u2_heredoc_and_python_file_division_is_rule_driven() {
         heredoc.contains("fn python_stdin_here_document"),
         "heredoc.rs anchor missing: scan would be vacuous"
     );
-    for needle in ["Decision::ask(", "Decision::Ask(", "Decision::deny(", "Decision::Deny("] {
-        assert!(!heredoc.contains(needle), "heredoc.rs builds a verdict: {needle}");
+    for needle in [
+        "Decision::ask(",
+        "Decision::Ask(",
+        "Decision::deny(",
+        "Decision::Deny(",
+    ] {
+        assert!(
+            !heredoc.contains(needle),
+            "heredoc.rs builds a verdict: {needle}"
+        );
     }
 
     let py = code_only(&read_src("src/detect/interpreter/python_file.rs"));
@@ -368,9 +394,15 @@ fn u2_heredoc_and_python_file_division_is_rule_driven() {
         "python_file.rs no longer decides through judge(&facts)"
     );
     for needle in ["Decision::ask(", "Decision::deny(", "deny_system_harm"] {
-        assert!(!py.contains(needle), "python_file.rs hand-builds a verdict: {needle}");
+        assert!(
+            !py.contains(needle),
+            "python_file.rs hand-builds a verdict: {needle}"
+        );
     }
-    for id in ["interpreter-python-untokenisable", "interpreter-python-file-relayed"] {
+    for id in [
+        "interpreter-python-untokenisable",
+        "interpreter-python-file-relayed",
+    ] {
         assert!(
             rule_of("interpreter.toml", id).is_some(),
             "rules/interpreter.toml lacks {id}"

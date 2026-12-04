@@ -9,8 +9,11 @@
 //!     tests/backlog_scout_20261112_s3_s4_readonly_fp.rs,
 //!     tests/shell_parser_differential_corpus_20261115.rs (gh-containing commands)
 //!   - src/detect.rs / src/detect/ast/shape.rs inline tests mentioning gh
+//!
 //! This file asserts only what those cannot express: WHO decides (engine + rule id)
 //! and that the legacy judgment code is gone.
+
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use blastguard::model::Decision;
 use blastguard::ruleengine::{Outcome, MIGRATED_FAMILIES};

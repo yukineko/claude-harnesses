@@ -237,6 +237,24 @@ reason   = "{fileops.action}: blastguard could not read this git command line wi
 tool = "git"
 "fileops.classes" = ["git_write_guess_protected"]
 
+# 名指しされたパスの実体を解決できない。
+[[rule]]
+id       = "fileops-git-write-unresolved-real"
+decision = "ask"
+reason   = "{fileops.action} names `{fileops.path}`, whose real path cannot be resolved ({fileops.why}) — blastguard refuses to guess where git writes"
+[rule.match]
+tool = "git"
+"fileops.classes" = ["git_write_unresolved_real"]
+
+# 名指しされたディレクトリの下で git が書く追跡ファイルを列挙できない。
+[[rule]]
+id       = "fileops-git-write-subtree-undetermined"
+decision = "ask"
+reason   = "{fileops.action} names the directory `{fileops.path}`, and which tracked files below it git writes could not be determined ({fileops.why}) — blastguard refuses to guess"
+[rule.match]
+tool = "git"
+"fileops.classes" = ["git_write_subtree_undetermined"]
+
 [[rule]]
 id       = "fileops-create-ask"
 decision = "ask"

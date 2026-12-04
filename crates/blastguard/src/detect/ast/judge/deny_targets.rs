@@ -628,6 +628,16 @@ pub(crate) fn redirect_glob_verdict(glob: &str, append: bool, scope: &SafeRoots)
     )
 }
 
+/// The deny-target verdict of ONE overwritten file `path` — the verdict an
+/// ordinary `cp SRC path` destination gets ([`Effect::Truncate`]).
+pub(crate) fn path_overwrite_verdict(path: &str, scope: &SafeRoots) -> Decision {
+    judge_targets(
+        &[(Effect::Truncate, path.to_string(), false, false)],
+        Vec::new(),
+        scope,
+    )
+}
+
 fn judge_targets(targets: &[Target], mut undetermined: Vec<String>, scope: &SafeRoots) -> Decision {
     if targets.is_empty() && undetermined.is_empty() {
         return Decision::Allow;

@@ -98,8 +98,30 @@ pub(super) fn git_verdict(
     env: &[&str],
     ctx: &Ctx<'_>,
 ) -> Decision {
-    let mut facts = git_argv_facts(rest);
-    match git_state_probe(rest, seg, env, ctx) {
+    let facts = git_argv_facts(rest);
+    let first = judge_probe(
+        facts.clone(),
+        git_state_probe(rest, seg, env, ctx, false),
+    );
+    // The most severe of the write-target judgment and the per-subcommand arms
+    // (Deny > Ask > Allow): an Ask from the write targets returns before the
+    // arms run, so when the first pass is an Ask the arms run again with that
+    // Ask ignored, and a Deny they give (for example `git checkout -- <protected
+    // tree>`) is not hidden by it.
+    if !first.is_ask() {
+        return first;
+    }
+    let arms = judge_probe(facts, git_state_probe(rest, seg, env, ctx, true));
+    if arms.is_deny() {
+        arms
+    } else {
+        first
+    }
+}
+
+/// Judge one probe outcome against the rules.
+fn judge_probe(mut facts: GitFacts, probe: Probe) -> Decision {
+    match probe {
         Probe::Allow => {
             facts.probe = probe::ALLOW.to_string();
             evaluate(facts)

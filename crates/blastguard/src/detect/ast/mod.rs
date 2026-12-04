@@ -187,6 +187,15 @@ pub(crate) fn redirect_glob_deny_target(
     d.is_deny().then_some(d)
 }
 
+/// The Q3/Q4 deny-target verdict of overwriting the one file `path` (what a
+/// `cp SRC path` destination gets).
+pub(crate) fn overwrite_path_deny_target(
+    path: &str,
+    scope: &crate::scope::SafeRoots,
+) -> crate::model::Decision {
+    judge::deny_targets::path_overwrite_verdict(path, scope)
+}
+
 /// [`analyze`], except that a function definition is evaluated instead of
 /// being `Undetermined(Unsupported)`: its body is evaluated once with every
 /// variable, the cwd and the stdin late-bound, its commands are emitted, and

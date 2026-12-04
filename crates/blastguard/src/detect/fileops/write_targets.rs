@@ -504,11 +504,40 @@ fn explicit_file_operands(
     sub: &str,
     args: &[&str],
     cwd: Option<&std::path::Path>,
+    und: &mut Option<String>,
 ) -> Option<Vec<String>> {
     let cwd = cwd?;
     if sub != "checkout" && sub != "restore" {
         return None;
     }
+    // `restore --source <tree-ish>` / `--source=<tree-ish>` / `-s <tree-ish>`
+    // only picks where the content comes from; it names no path to write.
+    let stripped: Vec<&str>;
+    let args: &[&str] = if sub == "restore" {
+        let mut v = Vec::new();
+        let mut i = 0;
+        let mut before_dd = true;
+        while i < args.len() {
+            let a = args[i];
+            if a == "--" {
+                before_dd = false;
+            }
+            if before_dd && (a == "--source" || a == "-s") && i + 1 < args.len() {
+                i += 2;
+                continue;
+            }
+            if before_dd && a.starts_with("--source=") {
+                i += 1;
+                continue;
+            }
+            v.push(a);
+            i += 1;
+        }
+        stripped = v;
+        &stripped
+    } else {
+        args
+    };
     let has_dd = args.iter().any(|a| *a == "--");
     let (before, paths): (&[&str], &[&str]) = match args.iter().position(|a| *a == "--") {
         Some(i) => (&args[..i], &args[i + 1..]),
@@ -520,6 +549,26 @@ fn explicit_file_operands(
     }
     if paths.is_empty() {
         return None;
+    }
+    // Every verdict below leans on git answering for this cwd: when it cannot
+    // say it is a repository, the shape is undetermined (never narrowed, never
+    // left to the soft whole-tree judgment).
+    {
+        let mut cmd = std::process::Command::new("git");
+        cmd.arg("-C").arg(cwd).args(["rev-parse", "--git-dir"]);
+        match harness_core::boundary::run_with_timeout(
+            &mut cmd,
+            std::time::Duration::from_millis(1500),
+        ) {
+            Determination::Known(o) if o.code() == 0 => {}
+            _ => {
+                *und = Some(format!(
+                    "`git rev-parse --git-dir` could not confirm `{}` is a repository",
+                    cwd.display()
+                ));
+                return None;
+            }
+        }
     }
     let mut out = Vec::new();
     for w in paths {
@@ -541,7 +590,7 @@ fn explicit_file_operands(
         // (or take it as the tree-ish): only exit 1 of `rev-parse --verify
         // --quiet` ("not a ref") lets the operand be narrowed to a file; a
         // ref, any other exit, or a spawn failure keeps the whole-tree verdict.
-        if !has_dd {
+        if !has_dd && sub == "checkout" {
             let spec = format!("{p}^{{commit}}");
             let mut cmd = std::process::Command::new("git");
             cmd.arg("-C")
@@ -553,7 +602,13 @@ fn explicit_file_operands(
                 std::time::Duration::from_millis(1500),
             ) {
                 Determination::Known(o) if o.code() == 1 => {}
-                _ => return None,
+                _ => {
+                    *und = Some(format!(
+                        "`{p}` is a file but `git rev-parse --verify` did not say it is not \
+a ref, so git may switch to it as a branch or restore it as a file"
+                    ));
+                    return None;
+                }
             }
         }
         out.push(abs.to_string_lossy().into_owned());
@@ -623,10 +678,25 @@ fn git_write_targets(
     // a `--git-dir` repository pointed at it, makes that a protected landing.
     if !explicit_work_tree && sub != "init" && unmodelled::writes_work_tree(sub) {
         let git_dir_only = !git_dirs.is_empty();
-        match (
-            git_dir_only,
-            explicit_file_operands(sub, args, env.cwd.as_deref()),
-        ) {
+        let mut und: Option<String> = None;
+        let narrowed = explicit_file_operands(sub, args, env.cwd.as_deref(), &mut und);
+        // `GIT_DIR` naming a directory that is not there: git cannot find its
+        // repository, so the landing is undetermined.
+        if (sub == "checkout" || sub == "restore") && und.is_none() {
+            if let (Some(d), Some(cwd)) = (&env.git_dir, env.cwd.as_deref()) {
+                if !has_unresolvable_expansion(d) && !cwd.join(decoded(d)).is_dir() {
+                    und = Some(format!("GIT_DIR `{d}` is not an existing directory"));
+                }
+            }
+        }
+        if let Some(why) = &und {
+            out.push(Target::exact(
+                &format!("git {sub} ({why})"),
+                None,
+                Kind::Dir,
+            ));
+        }
+        match (git_dir_only, narrowed) {
             // Only named existing files are restored: judge those files, not
             // the whole tree (a named protected file is still protected).
             (false, Some(files)) => {

@@ -114,8 +114,32 @@ fn decide(cmd: &str, rest: &[&str], stage: Stage) -> Decision {
         recursive: recursive_flag(cmd, rest),
         classes: vec![stage.class.to_string()],
         detail: stage.detail,
+        ..FileopsFacts::default()
     };
-    let (outcome, rule_id) = RuleSet::bundled_for(Family::Fileops).evaluate_fileops(&facts);
+    evaluate(&facts)
+}
+
+/// One git write target the code could not judge by a path classifier, as a
+/// fact: the class word (`class::GIT_WRITE_*`) plus the names the rule's own
+/// sentence mentions. The weight and the reason text are `rules/fileops.toml`'s.
+pub(super) fn decide_git_write(
+    class: &'static str,
+    action: &str,
+    path: &str,
+    why: &str,
+) -> Decision {
+    evaluate(&FileopsFacts {
+        tool: "git".to_string(),
+        classes: vec![class.to_string()],
+        action: action.to_string(),
+        path: path.to_string(),
+        why: why.to_string(),
+        ..FileopsFacts::default()
+    })
+}
+
+fn evaluate(facts: &FileopsFacts) -> Decision {
+    let (outcome, rule_id) = RuleSet::bundled_for(Family::Fileops).evaluate_fileops(facts);
     let decision = match outcome {
         Outcome::Covered(d) => d,
         Outcome::NotCovered => Decision::ask(

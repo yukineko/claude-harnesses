@@ -197,6 +197,46 @@ reason   = "{fileops.detail}"
 tool_any = ["unlink", "rmdir"]
 "fileops.classes" = ["home_asset_ask"]
 
+# git の書き込み先 (tool = "git"。detect/fileops/write_targets.rs が事実を載せる):
+# {fileops.action} = どの git 動作の対象か / {fileops.path} = 対象パスの綴り /
+# {fileops.why} = 場所モデルが cwd を置けなかった理由の語。文はここが持つ。
+
+# 書き込み先の値が無い (推測しない)。
+[[rule]]
+id       = "fileops-git-write-no-value"
+decision = "ask"
+reason   = "{fileops.action} has no value, so blastguard cannot tell which path git writes — it refuses to guess"
+[rule.match]
+tool = "git"
+"fileops.classes" = ["git_write_no_value"]
+
+# 書き込み先が実行時にしか決まらない。
+[[rule]]
+id       = "fileops-git-write-runtime-path"
+decision = "ask"
+reason   = "{fileops.action} names `{fileops.path}`, a path whose value is only known at run time — blastguard cannot tell whether git writes a protected gate/config path, so it refuses to guess"
+[rule.match]
+tool = "git"
+"fileops.classes" = ["git_write_runtime_path"]
+
+# 相対パスだが git の動くディレクトリを置けない。
+[[rule]]
+id       = "fileops-git-write-unplaced-relative"
+decision = "ask"
+reason   = "{fileops.action} names the relative path `{fileops.path}`, but the directory git runs in could not be placed ({fileops.why}) — blastguard refuses to guess where it is written"
+[rule.match]
+tool = "git"
+"fileops.classes" = ["git_write_unplaced_relative"]
+
+# コマンド行を確実には読めず (推測の読み)、その先が protected / system。
+[[rule]]
+id       = "fileops-git-write-guess-protected"
+decision = "ask"
+reason   = "{fileops.action}: blastguard could not read this git command line with certainty, and `{fileops.path}` is a protected or system path — it cannot tell whether git writes there, so it refuses to guess"
+[rule.match]
+tool = "git"
+"fileops.classes" = ["git_write_guess_protected"]
+
 [[rule]]
 id       = "fileops-create-ask"
 decision = "ask"

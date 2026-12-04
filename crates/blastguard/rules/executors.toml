@@ -12,14 +12,17 @@
 #                 理由文は {exec.reason}。システム破壊の mark は再解析側の理由文に載っており、
 #                 逐語のまま通す (deny は mark 付きのまま Deny)
 #   exec.classes  呼び出し点自身が観測した分類 (computed-command / exported-unassigned /
-#                 config-key-unresolved / config-value-orphan / split-unresolvable)。
-#                 理由文は {exec.detail}
+#                 config-key-unresolved / config-value-orphan / split-unresolvable /
+#                 git-config-env / git-config-include / exec-env-unresolved / load-env /
+#                 git-config-key-env / watched-assign / git-config-parameters)。
+#                 理由文はルールが持つ。呼び出し点が名指しした語 (最初に観測した分類のもの) だけを
+#                 {exec.name} / {exec.arg} として差し込む
 #   exec.flagged  exec.classes が空でない
 #
 # 特権昇格ラッパー (sudo / su / doas) の range-Deny (2026-11-30 裁定) はこの family の外
 # (ラッパー剥離側) にあり、ここでは判定しない。
 #
-# 理由文の置換語: {exec.reason} {exec.detail}
+# 理由文の置換語: {exec.reason} {exec.name} {exec.arg}
 
 # ---------------------------------------------------------------- deny
 
@@ -38,7 +41,7 @@ reason   = "{exec.reason}"
 [[rule]]
 id       = "awk-computed-command"
 decision = "ask"
-reason   = "{exec.detail}"
+reason   = "`{exec.name}` runs a shell command from its program ({exec.arg}) — the command is assembled when awk runs, so blastguard cannot see what would actually execute"
 [rule.match]
 tool = "awk"
 "exec.classes_any" = ["computed-command"]
@@ -47,7 +50,7 @@ tool = "awk"
 [[rule]]
 id       = "env-exported-unassigned"
 decision = "ask"
-reason   = "{exec.detail}"
+reason   = "`{exec.name}` is exported here, and its value is not assigned on this command line — a program may run or load it, and blastguard cannot see what it is"
 [rule.match]
 tool = "env"
 "exec.site" = "env-var"
@@ -57,7 +60,7 @@ tool = "env"
 [[rule]]
 id       = "env-config-key-unresolved"
 decision = "ask"
-reason   = "{exec.detail}"
+reason   = "`GIT_CONFIG_KEY_{exec.name}` names a git config key blastguard cannot resolve to one literal — it cannot tell whether git would run its value as a command"
 [rule.match]
 tool = "env"
 "exec.site" = "env-var"
@@ -67,7 +70,7 @@ tool = "env"
 [[rule]]
 id       = "env-config-value-orphan"
 decision = "ask"
-reason   = "{exec.detail}"
+reason   = "`GIT_CONFIG_VALUE_{exec.name}` is set without `GIT_CONFIG_KEY_{exec.name}` on this command line — the key comes from the environment, and git may run this value as a command"
 [rule.match]
 tool = "env"
 "exec.site" = "env-var"
@@ -77,11 +80,81 @@ tool = "env"
 [[rule]]
 id       = "env-split-unresolvable"
 decision = "ask"
-reason   = "{exec.detail}"
+reason   = "`env -S`'s operand holds {exec.name} — blastguard cannot tell what command line env builds from it, so it refuses to guess"
 [rule.match]
 tool = "env"
 "exec.site" = "env-split"
 "exec.classes_any" = ["split-unresolvable"]
+
+# git --config-env key=VAR: 実行されうるキーの値を環境変数から取る (値は実行時にしか無い)。
+[[rule]]
+id       = "executors-git-config-env-ask"
+decision = "ask"
+reason   = "`git --config-env {exec.name}=…` takes a command git will run from an environment variable — its value only exists at run time, so blastguard cannot see what would execute"
+[rule.match]
+tool = "git"
+"exec.site" = "git-config"
+"exec.classes_any" = ["git-config-env"]
+
+# git -c include.path=… 等: 設定ファイルを読み込む (中身はコマンド行に無い)。
+[[rule]]
+id       = "executors-git-config-include-ask"
+decision = "ask"
+reason   = "`git -c {exec.name}=…` loads a config file for this command, and that file can set a pager, editor, alias or hook that git will run — its contents are not on the command line, so blastguard cannot see what would execute"
+[rule.match]
+# `git -c` に加え、同じキーを運ぶ環境変数 (GIT_CONFIG_KEY/VALUE・GIT_CONFIG_PARAMETERS) からも来る。
+tool_any = ["git", "env"]
+"exec.classes_any" = ["git-config-include"]
+
+# コマンド行として実行される変数の値が 1 つのリテラルに解決できない。
+[[rule]]
+id       = "executors-exec-env-unresolved-ask"
+decision = "ask"
+reason   = "`{exec.name}` is a command line a program runs, and its value `{exec.arg}` cannot be resolved to one literal — blastguard cannot see what would execute"
+[rule.match]
+tool = "env"
+"exec.site" = "env-var"
+"exec.classes_any" = ["exec-env-unresolved"]
+
+# ファイルからコード・設定を読み込ませる変数 (中身はコマンド行に無い)。
+[[rule]]
+id       = "executors-load-env-ask"
+decision = "ask"
+reason   = "`{exec.name}={exec.arg}` makes a program load code or configuration from a file — what would run is in that file, not on the command line, so blastguard cannot see it"
+[rule.match]
+tool = "env"
+"exec.site" = "env-var"
+"exec.classes_any" = ["load-env"]
+
+# GIT_CONFIG_KEY_<n> のキーは実行されうるが、対応する VALUE がリテラルでない。
+[[rule]]
+id       = "executors-git-config-key-env-ask"
+decision = "ask"
+reason   = "`GIT_CONFIG_KEY_{exec.name}={exec.arg}` sets a git config key whose value git may run, and `GIT_CONFIG_VALUE_{exec.name}` is not a literal on this command line — blastguard cannot see what would execute"
+[rule.match]
+tool = "env"
+"exec.site" = "env-var"
+"exec.classes_any" = ["git-config-key-env"]
+
+# 監視対象変数が NAME= 以外 (printf -v / read / ${NAME:=…}) で代入される。
+[[rule]]
+id       = "executors-watched-assign-ask"
+decision = "ask"
+reason   = "`{exec.name}` is assigned by {exec.arg}, so its value is not on the command line — a program may run or load it, and blastguard cannot see what it is"
+[rule.match]
+tool = "env"
+"exec.site" = "env-var"
+"exec.classes_any" = ["watched-assign"]
+
+# GIT_CONFIG_PARAMETERS を key=value の列として読めない。
+[[rule]]
+id       = "executors-git-config-parameters-ask"
+decision = "ask"
+reason   = "`GIT_CONFIG_PARAMETERS` sets git config for this command, and blastguard cannot parse its value into literal `key=value` entries — it cannot tell whether git would run one as a command"
+[rule.match]
+tool = "env"
+"exec.site" = "env-var"
+"exec.classes_any" = ["git-config-parameters"]
 
 # 実行される文字列の再解析が確認 (または判定不能) に解決した。
 [[rule]]

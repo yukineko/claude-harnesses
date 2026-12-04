@@ -87,6 +87,58 @@ impl Fixture {
 }
 
 """
+# Real-case shape of Fixture::decision (subagent_heredoc_fp_20261108.rs): closures in
+# method chains, a multi-line assert_eq!, an existing early return, then `(d, r)`.
+REAL_BASE = """\
+
+struct Fixture;
+
+impl Fixture {
+    fn decision(&self, command: &str, subagent: bool) -> (String, String) {
+        let out = run_bounded(command, subagent);
+        assert_eq!(
+            out.status.code(),
+            Some(0),
+            "hook must exit 0; stderr: {}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+        let out = String::from_utf8_lossy(&out.stdout).into_owned();
+        if out.trim().is_empty() {
+            return ("allow".to_string(), String::new());
+        }
+        let v = serde_json::from_str::<serde_json::Value>(out.trim())
+            .unwrap_or_else(|e| panic!("stdout is not JSON ({e}): {out}"));
+        let d = v
+            .pointer("/hookSpecificOutput/permissionDecision")
+            .and_then(|v| v.as_str().map(str::to_owned))
+            .unwrap_or_else(|| panic!("no permissionDecision in {out}"));
+        let r = v
+            .pointer("/hookSpecificOutput/permissionDecisionReason")
+            .map(|v| v.to_owned())
+            .and_then(|v| v.as_str().map(str::to_owned))
+            .unwrap_or_default();
+        (d, r)
+    }
+}
+
+"""
+REAL_INSERTED = REAL_BASE.replace(
+    "        (d, r)\n",
+    "        // re-anchored: ruling 2026-12-04 Ask eradication (a marked deny is the detector's Ask)\n"
+    '        if r.contains("former Ask, denied for autonomous operation") {\n'
+    '            return ("ask".to_string(), r);\n'
+    "        }\n"
+    "        (d, r)\n")
+# Same shape, but the return goes INSIDE a closure body (no insertion-point return).
+REAL_RETURN_IN_CLOSURE = REAL_BASE.replace(
+    "            .map(|v| v.to_owned())\n",
+    "            .map(|v| {\n"
+    "                if v.is_empty() {\n"
+    "                    return v;\n"
+    "                }\n"
+    "                v.to_owned()\n"
+    "            })\n")
+
 # Non-assert statement changed in a helper that holds assert! calls.
 HELPER2_BASE = """\
 
@@ -236,6 +288,12 @@ class Positives(AssertHelper):
         rc, out = self.scan(base, after)
         self.assert_clean(rc, out)
 
+    def test_red_real_decision_shape_closures_chain_early_return_is_clean(self) -> None:
+        self.assertNotEqual(REAL_INSERTED, REAL_BASE, "anti-vacuity")
+        self.assertIn("|e| panic!", REAL_INSERTED)
+        rc, out = self.scan(self.doc(REAL_BASE), self.doc(REAL_INSERTED))
+        self.assert_clean(rc, out)
+
 
 class Controls(AssertHelper):
     def test_control_nonassert_statement_changed_in_helper_with_asserts_is_clean(self) -> None:
@@ -272,6 +330,11 @@ class Negatives(AssertHelper):
         self.assertNotEqual(HELPER_LOOP_RETURN_IN_LOOP, HELPER_LOOP_BASE, "anti-vacuity")
         rc, out = self.scan(self.doc(HELPER_LOOP_BASE),
                             self.doc(HELPER_LOOP_RETURN_IN_LOOP))
+        self.assertNotEqual(rc, 0, out)
+
+    def test_guard_return_inside_closure_in_real_shape_stays_non_clean(self) -> None:
+        self.assertNotEqual(REAL_RETURN_IN_CLOSURE, REAL_BASE, "anti-vacuity")
+        rc, out = self.scan(self.doc(REAL_BASE), self.doc(REAL_RETURN_IN_CLOSURE))
         self.assertNotEqual(rc, 0, out)
 
     def test_guard_edit_inside_macro_template_stays_non_clean(self) -> None:

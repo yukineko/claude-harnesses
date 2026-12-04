@@ -80,7 +80,7 @@ fn verdict(home: &PathBuf, session: &str, command: &str) -> String {
 /// THE RULE. Measured RED on the pre-wiring binary (all three of these answered
 /// `deny` twice); this pins the `deny` → `ask` downgrade.
 #[test]
-fn a_second_identical_refusal_becomes_an_ask() {
+fn a_second_identical_refusal_stays_a_deny() {
     for (name, command) in [
         ("rmrf", "rm -rf /mnt/c/tmp/aegis-worktrees/some-worktree"),
         ("reset", "git reset --hard"),
@@ -99,8 +99,9 @@ fn a_second_identical_refusal_becomes_an_ask() {
             // refusal used to become an Ask; no Ask is printed any more, so it
             // stays a Deny (never "ask").
             "deny",
-            "{command}: the user has now read the reason and asked again, so the \
-             gate must hand the decision back instead of refusing a second time"
+            "{command}: the user has now read the reason and asked again; since \
+             the Ask eradication ruling (2026-12-04) the gate must still refuse \
+             (deny) and must never emit an ask"
         );
     }
 }

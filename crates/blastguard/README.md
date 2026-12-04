@@ -192,12 +192,13 @@ in a headless or agent-driven session `Decision::hardened` collapses it to a
 be an interactive terminal), overridable with `BLASTGUARD_ASK=never|always|auto`
 (unset = `auto`; an unrecognised value behaves as `never`).
 
-**Exception — the second identical deny becomes an `ask`, after hardening**
-(operator ruling 2026-09-18,「ユーザの指示を2度やぶるgateはいらない。2度目はaskせよ」;
+**Note — a repeated deny stays `deny`** (operator ruling 2026-09-18,
+「ユーザの指示を2度やぶるgateはいらない。2度目はaskせよ」, superseded by the Ask
+eradication ruling 2026-12-04, 「permissionのAskは自律運用の邪魔なので根絶したい」;
 `downgrade_on_repeat` in `src/main.rs`). When blastguard has already denied the
 same effect (tool + command or `file_path` + deny reason) in the same session,
-the repeat is emitted as `ask` — deliberately placed after `hardened()`, so it
-is emitted as `ask` in headless sessions too. Only `Deny` is touched; it never
+the repeat is recognised and the reason says so, but it is emitted as `deny`
+(rule `overlay-repeat-stays-deny`); no `ask` is ever emitted. It never
 produces an `Allow`. The ledger is `harness_core::repeat`
 (`~/.claude/harness-state/repeat/<CLAUDE_CODE_SESSION_ID>/`); an unset session
 id or a ledger IO failure keeps the deny.

@@ -67,10 +67,11 @@ deny — linked worktree ではそれが `gitdir:` ファイルで、消すと c
 `CLAUDE_CODE_ENTRYPOINT=cli` のときだけ ask 可）で、`BLASTGUARD_ASK=never|always|auto`
 （未設定は `auto`、未知の値は `never` 扱い）で上書きできる。
 
-**例外 — 同一セッションで同じ効果を 2 度目に deny するときは `ask` にする**
-（2026-09-18 の operator 裁定「ユーザの指示を2度やぶるgateはいらない。2度目はaskせよ」、
-`src/main.rs` の `downgrade_on_repeat`）。これは `hardened()` の**後**に適用されるので、
-headless でも `ask` として出力される。触るのは `Deny` だけで `Allow` は作らない。
+**注 — 同一セッションで同じ効果を 2 度目に deny しても `deny` のまま**
+（2026-09-18 の operator 裁定「ユーザの指示を2度やぶるgateはいらない。2度目はaskせよ」は、
+2026-12-04 の Ask 根絶裁定「permissionのAskは自律運用の邪魔なので根絶したい」で置き換え。
+`src/main.rs` の `downgrade_on_repeat`、ルール `overlay-repeat-stays-deny`）。
+2 度目と認識して理由にその旨を添えるが、出力は `deny` で `ask` は出ない。`Allow` は作らない。
 台帳は `harness_core::repeat`（`~/.claude/harness-state/repeat/<CLAUDE_CODE_SESSION_ID>/`）で、
 session id 未設定や台帳の IO 失敗では deny のまま。
 

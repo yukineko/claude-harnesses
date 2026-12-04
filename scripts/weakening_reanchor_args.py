@@ -8,8 +8,14 @@ caller then keeps its fail-closed Undetermined):
    every invocation of a defined macro is identical (raw, count, order);
 2. the `#[test]` / `#[ignore]` / `#[should_panic]` attribute counts are equal;
 3. the fns (identity = parents + head incl. attributes, in order) are equal in
-   number and identity, and everything OUTSIDE fn bodies is byte-identical, raw
-   and masked;
+   number and identity, and the text OUTSIDE fn bodies is identical, raw and
+   masked, once whole-line comments (`//`, `///`, `//!`, `/* */` lines) are
+   dropped from both sides, whatever their number or length
+   (`_comment_line_idx`: comment vs string
+   is decided by the gate's mask, so a `//` line inside a multi-line string
+   literal is still compared). Trailing comments after code and comments
+   inside `macro_rules!` definitions are not ignored (-> None). A NUL
+   character anywhere in either source gives None (NUL marks dropped lines);
 4. in every fn whose body text differs: the sequence of assert-family
    invocations (`assert*!` / `debug_assert*!`, outermost only) has the same
    macro names in the same order and count; with each such invocation cut out,
@@ -67,32 +73,73 @@ def _norm(text: str) -> str:
     return _SPACE_RE.sub(" ", text).strip()
 
 
-def _blank_comment_lines(raw: str, mask):
-    """`raw` with every whole-line `//` comment line blanked to spaces (same
-    length). A line counts as a comment only when it STARTS in code state -- a
-    probe `@` inserted at its start survives `mask`; inside a (multi-line)
-    string literal or block comment the probe is blanked, so such a line is
-    kept verbatim. `mask` may raise the gate's Undetermined; it propagates."""
+def _comment_line_idx(raw: str, mask) -> set:
+    """Indices of the WHOLE-LINE comment lines of `raw` (`//`, `///`, `//!`,
+    `/* */` lines, and the lines inside a multi-line block comment).
+    Comment-vs-string is decided by `mask` itself, never by scanning
+    for `//`: the state at a line start is probed by inserting a marker there.
+    `@\\n` survives only in CODE state; `*/@/*` survives only inside a block
+    comment (in a string literal both are blanked, so a `//` line inside a
+    multi-line string is kept verbatim). A code-state line is blanked only if
+    it starts with `//` (then all of it is comment) or `/*`, and its masked
+    text is empty; a `/*`-line or block-comment-state line is additionally
+    kept when it holds a quote char (a string could follow the `*/`).
+    Trailing comments after code are NOT blanked. `mask` may raise the gate's
+    Undetermined; it propagates."""
     lines = raw.splitlines(keepends=True)
-    cand = [i for i, ln in enumerate(lines) if ln.lstrip().startswith("//")]
+    cand = [i for i, ln in enumerate(lines) if ln.strip()]
     if not cand:
-        return raw
-    probe, marks = [], []
-    for i, ln in enumerate(lines):
-        if i in cand:
-            marks.append((i, sum(len(p) for p in probe)))
-            probe.append("@\n")
-        probe.append(ln)
-    masked = mask("".join(probe))
-    out = list(lines)
-    for i, k in marks:
-        if masked[k] == "@":
-            out[i] = "".join(ch if ch == "\n" else " " for ch in lines[i])
-    return "".join(out)
+        return set()
+    ml = mask(raw).splitlines(keepends=True)
+    if len(ml) != len(lines):
+        return set()  # unreadable shape: ignore no comment (fail-closed)
+
+    def probe_states(idx: list, marker: str) -> dict:
+        probe, marks = [], {}
+        for i, ln in enumerate(lines):
+            if i in idx:
+                marks[i] = sum(len(p) for p in probe)
+                probe.append(marker)
+            probe.append(ln)
+        masked = mask("".join(probe))
+        return {i: masked[k] == "@" for i, k in marks.items()}
+
+    code = probe_states(set(cand), "@\n")
+    rest = {i for i in cand if not code[i]}
+    block = probe_states(rest, "*/@/*") if rest else {}
+    hit = set()
+    for i in cand:
+        ln, text = lines[i], lines[i].strip()
+        if ml[i].strip():
+            continue  # holds code
+        quotes = '"' in ln or "'" in ln
+        if code[i]:
+            ok = text.startswith("//") or (text.startswith("/*") and not quotes)
+        else:
+            ok = block.get(i, False) and not quotes
+        if ok:
+            hit.add(i)
+    return hit
+
+
+def _fill_lines(text: str, idxs: set, fill: str) -> str:
+    """`text` with the characters of the lines in `idxs` replaced by `fill`
+    (newlines kept, length unchanged)."""
+    lines = text.splitlines(keepends=True)
+    return "".join("".join(ch if ch == "\n" else fill for ch in ln) if i in idxs else ln
+                   for i, ln in enumerate(lines))
+
+
+def _drop_filled_lines(text: str, fill: str) -> str:
+    """Remove the lines made only of `fill` (the comment lines marked by
+    `_fill_lines`); every other line, blank or not, is kept."""
+    return "\n".join(ln for ln in text.split("\n") if not (ln and set(ln) == {fill}))
 
 
 def reanchor_args_detail(raw_b: str, raw_a: str, mask, attr_res):
     """`mask(text)` is the gate's `_mask_noncode` bound to the path."""
+    if "\0" in raw_b or "\0" in raw_a:
+        return None  # NUL marks dropped comment lines below; a source NUL is unjudgeable
     masked_b, masked_a = mask(raw_b), mask(raw_a)
     if len(masked_b) != len(raw_b) or len(masked_a) != len(raw_a):
         return None
@@ -121,10 +168,15 @@ def reanchor_args_detail(raw_b: str, raw_a: str, mask, attr_res):
     for spans in (sb, sa):
         if any(spans[k][1] >= spans[k + 1][0] for k in range(len(spans) - 1)):
             return None
-    if (_ca._skeleton(raw_b, sb) != _ca._skeleton(raw_a, sa)
-            or _ca._skeleton(masked_b, sb) != _ca._skeleton(masked_a, sa)):
+    ib_, ia_ = _comment_line_idx(raw_b, mask), _comment_line_idx(raw_a, mask)
+    nc_b, nc_a = _fill_lines(raw_b, ib_, " "), _fill_lines(raw_a, ia_, " ")
+    # outside-body text: comment lines (any number, any length) are dropped
+    # from both the raw and the masked skeleton; everything else must match
+    def outside(text: str, idxs: set, spans: list) -> str:
+        return _drop_filled_lines(_ca._skeleton(_fill_lines(text, idxs, "\0"), spans), "\0")
+    if (outside(raw_b, ib_, sb) != outside(raw_a, ia_, sa)
+            or outside(masked_b, ib_, sb) != outside(masked_a, ia_, sa)):
         return None
-    nc_b, nc_a = _blank_comment_lines(raw_b, mask), _blank_comment_lines(raw_a, mask)
     changed = 0
     for (ob, cb), (oa, ca) in zip(sb, sa):
         if raw_b[ob + 1:cb] == raw_a[oa + 1:ca]:

@@ -252,6 +252,11 @@ forge・condukt のスケジューラが再利用）。
   operand は `treeish_files_under`（`git ls-tree -r`）で tree-ish 側が書くファイルも列挙して判定する（index 側は
   `tracked_files_under`）。target が複数あるとき `git_write_target_verdict_one` は最も重い判定（Deny > Ask > Allow）を返す
   （先頭の Ask が後ろの Deny を隠さない: tests/fp_checkout_forms_red_20261204.rs）。
+  command が書く各 pathspec のうち worktree に存在しない path（tree-ish 側にだけ有るもの等）は、最寄りの既存祖先を
+  （symlink を辿り `..` を適用して）実パスへ解決し、残りの component を連結した結果で判定する
+  （`absent_path_block`、`named_file_block` から呼ばれる）。結果が保護 target ならその target の判定
+  （Q3/Q4 は Deny）、保護 target でない不在 path（`gone.rs`・`sub/deep.rs` 等）は Allow。解決できる祖先が無い・
+  dangling symlink は Ask。
   `git apply` の実行 dir が `$HOME/.claude` の祖先（`$HOME`・`/`）なら patch 内の名前で到達しうるので Ask
   （`protected_ancestor_landing_ask`）。`rm`/`mv` 等の部分 quote（`"settings".json`・`settings'.json'`）の quote 除去は
   shell word parser（`first_shell_word`）に一本化（旧 `strip_plain_quotes` は全体が 1 対の quote の語のみ）。

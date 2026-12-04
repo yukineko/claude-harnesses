@@ -1413,9 +1413,15 @@ fn without_work_tree<'a>(globals: &[&'a str]) -> Vec<&'a str> {
     out
 }
 
-/// A file `git checkout|restore` overwrites: judged exactly as an ordinary
-/// write to it — the protected-path rules AND the Q3/Q4 deny-target table, on
-/// the spelled and on the symlink-resolved path.
+/// A file `git checkout|restore` overwrites. Checks, in order, first hit wins:
+/// 1. `protected_path_block` on the SPELLED path only;
+/// 2. `overwrite_path_deny_target` (the Q3/Q4 deny-target table) on the spelled
+///    path;
+/// 3. `std::fs::canonicalize(path)`: if the file EXISTS, the resolved path goes
+///    through `overwrite_path_deny_target` ONLY (not `protected_path_block`);
+///    if canonicalize fails (file absent or unresolvable), `absent_path_block`
+///    decides, which judges the joined real-ancestor path with BOTH
+///    `protected_path_block` and `overwrite_path_deny_target`, or asks.
 fn named_file_block(ctx: &Ctx<'_>, action: &str, path: &str) -> Option<Decision> {
     protected_path_block(ctx, action, path)
         .or_else(|| {

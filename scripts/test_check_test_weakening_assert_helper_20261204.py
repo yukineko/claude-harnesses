@@ -112,36 +112,69 @@ HELPER_ASSERT_REMOVED = HELPER_BASE.replace(
 HELPER_ASSERT_ARG_CHANGED = HELPER_BASE.replace("Some(0)", "Some(1)")
 HELPER_ASSERT_MSG_CHANGED = HELPER_BASE.replace("gate must exit 0", "anything goes")
 
-HELPER2_REORDERED = """\
+# Spec (ruling 2026-12-04): an inserted `return` in an attribute-free fn is safe only
+# when (i) every assert-family macro of the fn body precedes the insertion point and
+# (ii) the fn body holds no for/while/loop. Everything else stays non-clean.
+# (A) return inserted BEFORE the assert_eq! (it can skip the assert).
+HELPER_RETURN_BEFORE_ASSERT = HELPER_BASE.replace(
+    '        assert_eq!(out.status.code(), Some(0), "gate must exit 0 for {}", cmd);\n',
+    '        if cmd.is_empty() {\n'
+    '            return ("ask".to_string(), String::new());\n'
+    '        }\n'
+    '        assert_eq!(out.status.code(), Some(0), "gate must exit 0 for {}", cmd);\n')
+
+# (B) return inserted after the assert INSIDE a for loop body: iteration 0 can return
+# before iteration 1's assert runs.
+HELPER_FOR_BASE = """\
 
 struct Fixture;
 
 impl Fixture {
-    fn check(&self, cmd: &str) -> usize {
-        let out = run(cmd);
-        let n = out.stdout.len();
-        assert!(n < 100, "output small");
-        assert!(out.status.success(), "must succeed");
+    fn each(&self, cmds: &[&str]) -> usize {
+        let mut n = 0;
+        for c in cmds {
+            let out = run(c);
+            assert!(out.status.success(), "must succeed for {}", c);
+            n += 1;
+        }
         n
     }
 }
 
 """
-HELPER_DEAD_ASSERT = HELPER_BASE.replace(
-    '        assert_eq!(out.status.code(), Some(0), "gate must exit 0 for {}", cmd);\n',
-    '        if false {\n'
-    '            assert_eq!(out.status.code(), Some(0), "gate must exit 0 for {}", cmd);\n'
-    '        }\n')
+HELPER_FOR_RETURN_AFTER_ASSERT = HELPER_FOR_BASE.replace(
+    "            n += 1;\n",
+    "            if n > 0 {\n"
+    "                return n;\n"
+    "            }\n"
+    "            n += 1;\n")
 
-TESTS_BASE = """\
+# (C) assert-free `loop` followed by an assert; return inserted inside the loop.
+HELPER_LOOP_BASE = """\
 
-#[test]
-fn plain_test() {
-    let x = 1;
-    assert_eq!(x, 1, "x is one");
+struct Fixture;
+
+impl Fixture {
+    fn wait(&self, cmd: &str) -> usize {
+        let mut tries = 0;
+        loop {
+            tries += 1;
+            if ready(cmd) {
+                break;
+            }
+        }
+        assert!(tries < 100, "ready in time");
+        tries
+    }
 }
+
 """
-TESTS_EDITED = TESTS_BASE.replace("let x = 1;", "let x = 1 + 0;")
+HELPER_LOOP_RETURN_IN_LOOP = HELPER_LOOP_BASE.replace(
+    "            tries += 1;\n",
+    "            tries += 1;\n"
+    "            if tries > 3 {\n"
+    "                return tries;\n"
+    "            }\n")
 
 
 class AssertHelper(unittest.TestCase):
@@ -222,6 +255,23 @@ class Negatives(AssertHelper):
 
     def test_guard_assert_message_changed_stays_non_clean(self) -> None:
         rc, out = self.scan(self.doc(HELPER_BASE), self.doc(HELPER_ASSERT_MSG_CHANGED))
+        self.assertNotEqual(rc, 0, out)
+
+    def test_guard_return_inserted_before_assert_stays_non_clean(self) -> None:
+        self.assertNotEqual(HELPER_RETURN_BEFORE_ASSERT, HELPER_BASE, "anti-vacuity")
+        rc, out = self.scan(self.doc(HELPER_BASE), self.doc(HELPER_RETURN_BEFORE_ASSERT))
+        self.assertNotEqual(rc, 0, out)
+
+    def test_guard_return_inside_for_loop_after_assert_stays_non_clean(self) -> None:
+        self.assertNotEqual(HELPER_FOR_RETURN_AFTER_ASSERT, HELPER_FOR_BASE, "anti-vacuity")
+        rc, out = self.scan(self.doc(HELPER_FOR_BASE),
+                            self.doc(HELPER_FOR_RETURN_AFTER_ASSERT))
+        self.assertNotEqual(rc, 0, out)
+
+    def test_guard_return_inside_assert_free_loop_before_assert_stays_non_clean(self) -> None:
+        self.assertNotEqual(HELPER_LOOP_RETURN_IN_LOOP, HELPER_LOOP_BASE, "anti-vacuity")
+        rc, out = self.scan(self.doc(HELPER_LOOP_BASE),
+                            self.doc(HELPER_LOOP_RETURN_IN_LOOP))
         self.assertNotEqual(rc, 0, out)
 
     def test_guard_edit_inside_macro_template_stays_non_clean(self) -> None:

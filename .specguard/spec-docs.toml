@@ -1143,6 +1143,11 @@ doc = "docs/specs/blastguard.md"
 reason = "module list bullet `detect/ast/cargo_floor` (backlog 596ef57d): a line that writes build.rs / .cargo/config / (for cargo run) a .rs or .toml and also runs cargo is Ask; wrappers, global options, case-insensitive names, log redirects excluded; raise-only."
 
 [[spec]]
+path = "crates/blastguard/src/detect/ast/b5/fn_def.rs"
+doc = "docs/specs/blastguard.md"
+reason = "module list bullet `detect/ast/b5/fn_def` (user ruling 2026-11-20 'AST gains function definitions'): a line defining a shell function is analysed with analyze_with_function_definitions so Table B.5 judges its body commands; an unlistable definition on a line that runs an interpreter is Ask (exception to ruling 2026-11-18 (b))."
+
+[[spec]]
 path = "crates/blastguard/src/detect/ast/b5/closed_heredoc.rs"
 doc = "docs/specs/blastguard.md"
 reason = "module list bullet `detect/ast/b5/closed_heredoc` (backlog 596ef57d, R-fakeeof, user ruling 2026-11-21): a line unparsable AFTER a here-document closed is Ask (Table B.5 Undetermined); every other parse failure keeps no opinion."

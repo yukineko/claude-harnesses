@@ -1766,6 +1766,12 @@ forge・condukt のスケジューラが再利用）。
   決まらない書き込み先は source landing のみ（build-time には数えない。残余は `cargo_floor.rs` の `landing` に明記）。
   素の `cargo test` / `cargo build` が通常の `.rs` を書いた後に走るのは user ruling 2026-11-18 B-4 のまま。
   raise-only（`readings.rs` が `ast::cargo_floor_verdict` を B.5 の前に畳む）。
+- **`detect/ast/b5/fn_def`** — user ruling 2026-11-20（「AST gains fn defs」）。関数定義を含む行は `analyze` が
+  `Unsupported` を返し、ruling 2026-11-18 (b) により B.5 層が意見を持たず `f() { :; }; bash src/a.sh` が Allow
+  になっていた。例外として、`Unsupported` のとき `analyze_with_function_definitions`（本体を 1 回評価し、
+  その command を emit する）で再解析し、本体 command（呼ばれない関数も）と周囲の command を B.5 が判定する。
+  それでも列挙できない定義を含み、かつ行が interpreter 語（bash/sh/python/node/perl/ruby/source/`.` 等）を
+  実行する場合は Ask（B.5 Undetermined）。interpreter を実行しない行（`f() { echo hi; }; f`）は従来どおり意見なし。
 - **`detect/ast/b5/closed_heredoc`** — backlog 596ef57d（user ruling 2026-11-21、R-fakeeof）。B.5 層は parse
   不能の行に既定で意見を持たない（ruling 2026-11-18 (b)）が、here-document が**閉じた後**で行が parse 不能に
   なる場合だけ Ask（Table B.5: Undetermined）にする。parser が行末で切った proper prefix を Known と読み、その

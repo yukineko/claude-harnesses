@@ -166,10 +166,10 @@ use super::{
 };
 use crate::detect::VerdictAcc;
 use crate::model::Decision;
-
 mod closed_heredoc;
 mod determined;
 mod driver_repo;
+mod fn_def;
 use driver_repo::{driver_pytest_trusted, driver_repo_script, git_probe};
 mod env;
 mod sudo;
@@ -320,9 +320,9 @@ fn layer(text: &str, depth: usize, judge: &Probes<'_>, inherited: &StdinSource) 
     if depth > MAX_DEPTH {
         return undetermined("the program is nested too deeply");
     }
-    let script = match analyze(text) {
-        Analysis::Known(s) => s,
-        Analysis::Undetermined(c) => return closed_heredoc::parse_failure_opinion(text, &c),
+    let script = match fn_def::script(text) {
+        Ok(s) => s,
+        Err(d) => return d,
     };
     let mut acc = VerdictAcc::default();
     for (i, cmd) in script.commands.iter().enumerate() {

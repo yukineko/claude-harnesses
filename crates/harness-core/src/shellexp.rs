@@ -13,36 +13,51 @@
 //!   `cd $W && …` names no path, so the scope falls back to every changed file
 //!   in the tree and the gate demands checks for other sessions' work.
 //!
-//! Instead of resolving variables, the command may not contain them. A command
-//! that passes [`scan_command`] has every path spelled literally, except for a
-//! fixed allowlist of environment variables ([`ALLOWED_VARS`]) whose value the
-//! command itself provably does not rebind.
+//! Instead of resolving variables, the command may not contain a `$` at all.
+//!
+//! # Ruling 2026-12-04 (supersedes the 2026-12-01 allowlist)
+//!
+//! User ruling 2026-12-04, after seeing an enumeration of the remaining
+//! `$`-bearing shapes, chose 「例外なし(全部Deny)」: **every `$` in a Bash
+//! command is Forbidden**, with exactly one exception — a `$` that is part of a
+//! regular-expression pattern handed to a regex consumer. The former allowlist
+//! (`$HOME`, `$PWD`, `$CLAUDE_CODE_SESSION_ID`, `$?`, `${PIPESTATUS[i]}`),
+//! the `ALLOWED_VARS` constant and the old rule 5 (rebinding an allowed name)
+//! are removed: with no allowed expansion there is nothing to rebind.
+//! `\$` inside double quotes, `$` inside single-quoted non-regex text, heredoc
+//! bodies and commit-message text are all Forbidden.
+//!
+//! The exemption is decided by a parser, never by scanning the raw line
+//! (see the `regex_exempt` submodule): the command is split into shell words
+//! with quote tracking, grouped into simple commands, and only a recognised
+//! consumer in command position has its arguments parsed:
+//!
+//! * `grep` / `egrep` / `rg` / `git grep`: the `-e PATTERN` / `--regexp`
+//!   values, else the first non-option argument. `fgrep` and `-F` /
+//!   `--fixed-strings` are NOT consumers (a `$` there is a literal).
+//! * `sed`: the `/re/` (or `\cREc`) address and the pattern part of `s/re/…/`.
+//!   Replacement text, the `$` last-line address and other script parts are
+//!   not regex.
+//! * `awk`: `/re/` literals. `perl`: `m//`, `s///`, `qr//`, bare `//`.
+//!   `jq`: the first string argument of `test` / `match` / `capture` / `scan` /
+//!   `sub` / `gsub` / `split` / `splits`. `[[ x =~ re ]]`: the right-hand side.
+//!
+//! Fail closed: if the consumer's arguments cannot be parsed (unknown option,
+//! unterminated construct, ambiguous BSD `sed -i SUFFIX`, ...) no `$` of that
+//! command is exempt. Even inside a regex span a `$` is exempt only when it
+//! cannot start a shell expansion or interpolation: it is not backslash-escaped
+//! by the shell, is not followed by a raw quote in unquoted context (`$'…'` is
+//! ANSI-C quoting there), and within the regex it is the last byte or is
+//! followed by `)`, `|`, `\` or whitespace. Tokenization, not text, tells
+//! `grep -E '^foo$' x` (a regex `$` then a closing quote) from ANSI-C `$'…'`.
 //!
 //! # The rule ([`scan_command`])
 //!
 //! `Forbidden` when ANY of the following holds; otherwise `Clean`.
 //!
-//! 1. **`$`-forms, anywhere in the raw text.** Quoting is NOT honoured for
-//!    these: a single-quoted `'$X'` can be expanded by an inner shell
-//!    (`bash -c`, `ssh host '…'`, `python3 -c 'os.system("… $X")'`,
-//!    `sed`/`awk` scripts aside), so the raw text is scanned, including
-//!    single-quoted spans, double-quoted spans, comments, backslash-escaped
-//!    `\$`, and heredoc bodies (quoted delimiter or not). At each `$`:
-//!    * `$(` — command substitution, and `$((` arithmetic: Forbidden.
-//!    * `$'` and `$"` — ANSI-C / locale quoting: Forbidden (they can spell
-//!      any name without the name appearing in the text).
-//!    * `$NAME` (`NAME` = maximal `[A-Za-z_][A-Za-z0-9_]*`): Forbidden unless
-//!      `NAME` is in [`ALLOWED_VARS`].
-//!    * `$` followed by a digit or one of `@ * # $ ! - _`: Forbidden
-//!      (positional / special parameters; `set --` can bind `$1`).
-//!    * `$?`: allowed.
-//!    * `${`: allowed only in exactly the forms `${NAME}` with `NAME` in
-//!      [`ALLOWED_VARS`], `${?}`, and `${PIPESTATUS[i]}` where `i` is one or
-//!      more ASCII digits, `@` or `*`. Every other `${…}` (operators such as
-//!      `${HOME:-x}` / `${HOME:=x}`, `${#X}`, `${!X}`, an unterminated `${`)
-//!      is Forbidden.
-//!    * `$` followed by anything else (whitespace, end of text, `/`, `.`,
-//!      `)`, `]`, `|`, `'` is covered above, …) is a literal dollar: allowed.
+//! 1. **Any `$` that is not a regex `$`** (previous section), wherever it
+//!    appears in the raw text: unquoted, single- or double-quoted, escaped,
+//!    in comments or heredoc bodies.
 //! 2. **Backticks.** A `` ` `` is Forbidden when it is in a context this shell
 //!    expands: unquoted text, double-quoted text, or the body of a heredoc
 //!    whose delimiter is unquoted. A backslash-escaped `` \` `` in those
@@ -59,42 +74,20 @@
 //!    whose following character is not one of `[A-Za-z0-9_-]`; and the `.`
 //!    builtin (a `.` that is the first word of a line or follows `;`, `&`,
 //!    `|`, `(`, then whitespace).
-//! 5. **Rebinding an allowed name.** Applies only when the text contains at
-//!    least one allowed expansion of a name in [`ALLOWED_VARS`] (rule 1 let
-//!    it through). Let *normalized* be the raw text with every `'`, `"` and
-//!    `\` removed. Forbidden if, in *normalized*:
-//!    * that name occurs as a whole word (neighbours not `[A-Za-z0-9_]`) at a
-//!      position NOT immediately preceded by `$` or `${` — e.g. `HOME=/x`,
-//!      `export HOME`, `read HOME`, `for HOME in`, `declare -n r=HOME`,
-//!      `env HOME=/x`, `HO""ME=/x`;
-//!    * the whole word `IFS` occurs (word splitting of the expansion);
-//!    * a brace expansion `{…,…}` or `{…..…}` occurs (a token of the shape
-//!      `{` + non-space non-brace chars containing `,` or `..` + `}`), since
-//!      `{HO,}ME` spells the name.
-//!
-//!    `$?` alone does not trigger this rule.
-//! 6. **Cannot lex.** An unterminated single or double quote: Forbidden
+//! 5. **Cannot lex.** An unterminated single or double quote: Forbidden
 //!    (cannot determine the contexts of rule 2). A heredoc whose terminator
 //!    line never appears extends to the end of the text (bash's behaviour)
 //!    and is not by itself Forbidden.
 //!
-//! Known limitation (not covered, stated so no reader assumes it is): a name
-//! formed by pathname expansion against a file that already exists
-//! (`declare H*=x` matching a file literally named `HOME=x`), and the contents
-//! of a script FILE the command executes (`bash ./run.sh`) — only the command
-//! text is inspected.
-//!
 //! # [`expand_home`]
 //!
 //! For readers of already-issued commands (attribution): returns the command
-//! with every `$HOME` / `${HOME}` that this shell expands (i.e. NOT inside
-//! single quotes, NOT inside a quoted-delimiter heredoc body) replaced by
-//! `home`. `$HOME` inside single quotes is left untouched (it is literal text
-//! for this shell). Returns `None` — meaning "cannot rewrite, treat the
-//! command as before" — when [`scan_command`] is not `Clean`, or `home` is
-//! not absolute, is `/` alone, or contains a character outside
-//! `[A-Za-z0-9_./-]`. A clean command with no `$HOME` is returned unchanged
-//! (`Some`).
+//! with tilde expansion applied. Since ruling 2026-12-04 `$HOME` / `${HOME}`
+//! are no longer rewritten: [`scan_command`] forbids them, so a command
+//! containing one yields `None` ("cannot rewrite, treat the command as
+//! before"), as does a `home` that is not absolute, is `/` alone, or contains
+//! a character outside `[A-Za-z0-9_./-]`. A clean command with no tilde is
+//! returned unchanged (`Some`).
 //!
 //! Tilde (added 2026-12-01, same ruling: a `cd ~/…` made donegate unable to
 //! attribute a session's writes): an UNQUOTED `~` (unquoted text only — not
@@ -106,9 +99,7 @@
 //! start (`a~/b`, `X=~/b`) is left untouched. Tilde does not affect
 //! [`scan_command`] (it is not a variable expansion).
 
-/// Environment variables whose expansion stays allowed (their value is fixed
-/// by the environment, not by the command, provided rule 5 holds).
-pub const ALLOWED_VARS: [&str; 4] = ["HOME", "PWD", "PIPESTATUS", "CLAUDE_CODE_SESSION_ID"];
+mod regex_exempt;
 
 /// Verdict of [`scan_command`]. No `Default`, no `From<bool>`: the absence of
 /// a scan must not read as `Clean`.
@@ -135,85 +126,6 @@ fn is_name_char(c: u8) -> bool {
     c.is_ascii_alphanumeric() || c == b'_'
 }
 
-/// What one `$` at a position of the raw text is (rule 1).
-enum Dollar {
-    /// Not an expansion: a literal dollar sign.
-    Literal,
-    /// An allowed expansion; `name` is the allowed variable (None for `$?`),
-    /// `end` the byte index just past it.
-    Allowed {
-        name: Option<&'static str>,
-        end: usize,
-    },
-    Forbidden(String),
-}
-
-fn allowed_name(n: &str) -> Option<&'static str> {
-    ALLOWED_VARS.iter().copied().find(|a| *a == n)
-}
-
-fn dollar_at(b: &[u8], i: usize) -> Dollar {
-    let Some(&c) = b.get(i + 1) else {
-        return Dollar::Literal;
-    };
-    match c {
-        b'(' => Dollar::Forbidden("command/arithmetic substitution `$(`".into()),
-        b'\'' | b'"' => Dollar::Forbidden("ANSI-C/locale quoting `$'…'` / `$\"…\"`".into()),
-        b'?' => Dollar::Allowed {
-            name: None,
-            end: i + 2,
-        },
-        b'{' => {
-            let rest = &b[i + 2..];
-            let Some(close) = rest.iter().position(|&x| x == b'}') else {
-                return Dollar::Forbidden("unterminated `${`".into());
-            };
-            let inner = String::from_utf8_lossy(&rest[..close]).into_owned();
-            let end = i + 2 + close + 1;
-            if inner == "?" {
-                return Dollar::Allowed { name: None, end };
-            }
-            if let Some(n) = allowed_name(&inner) {
-                return Dollar::Allowed { name: Some(n), end };
-            }
-            if let Some(idx) = inner
-                .strip_prefix("PIPESTATUS[")
-                .and_then(|s| s.strip_suffix(']'))
-            {
-                let ok = idx == "@"
-                    || idx == "*"
-                    || (!idx.is_empty() && idx.bytes().all(|d| d.is_ascii_digit()));
-                if ok {
-                    return Dollar::Allowed {
-                        name: Some("PIPESTATUS"),
-                        end,
-                    };
-                }
-            }
-            Dollar::Forbidden(format!("parameter expansion `${{{inner}}}`"))
-        }
-        c if is_name_start(c) => {
-            let mut j = i + 1;
-            while j < b.len() && is_name_char(b[j]) {
-                j += 1;
-            }
-            let name = String::from_utf8_lossy(&b[i + 1..j]).into_owned();
-            match allowed_name(&name) {
-                Some(n) => Dollar::Allowed {
-                    name: Some(n),
-                    end: j,
-                },
-                None => Dollar::Forbidden(format!("variable expansion `${name}`")),
-            }
-        }
-        c if c.is_ascii_digit() || b"@*#$!-".contains(&c) => {
-            Dollar::Forbidden(format!("positional/special parameter `${}`", c as char))
-        }
-        _ => Dollar::Literal,
-    }
-}
-
-/// Lexical context of one byte of the command (rule 2, 3 and [`expand_home`]).
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum Ctx {
     Normal,
@@ -455,85 +367,46 @@ fn has_reentry_word(command: &str) -> bool {
     false
 }
 
-/// Rule 5 on the normalized text, for the allowed names actually expanded.
-fn rebinds(command: &str, names: &[&'static str]) -> Option<String> {
-    let norm: String = command
-        .chars()
-        .filter(|c| !matches!(c, '\'' | '"' | '\\'))
-        .collect();
-    let b = norm.as_bytes();
-    let whole_word_at = |s: usize, len: usize| {
-        (s == 0 || !is_name_char(b[s - 1])) && (s + len >= b.len() || !is_name_char(b[s + len]))
+/// Human-readable name of the construct a forbidden `$` starts.
+fn describe_dollar(b: &[u8], i: usize) -> String {
+    let what = match b.get(i + 1).copied() {
+        Some(b'(') => "command/arithmetic substitution `$(`".to_string(),
+        Some(b'\'' | b'"') => "ANSI-C/locale quoting `$'…'` / `$\"…\"`".to_string(),
+        Some(b'{') => "parameter expansion `${`".to_string(),
+        Some(c) if is_name_start(c) => {
+            let mut j = i + 1;
+            while j < b.len() && is_name_char(b[j]) {
+                j += 1;
+            }
+            format!(
+                "variable expansion `${}`",
+                String::from_utf8_lossy(&b[i + 1..j])
+            )
+        }
+        Some(c) if c.is_ascii_digit() || b"@*#$!-?".contains(&c) => {
+            format!("positional/special parameter `${}`", c as char)
+        }
+        _ => "a `$` that is not part of a regex pattern".to_string(),
     };
-    let mut check = names.to_vec();
-    check.sort_unstable();
-    check.dedup();
-    for name in check {
-        let mut from = 0;
-        while let Some(p) = norm[from..].find(name) {
-            let s = from + p;
-            if whole_word_at(s, name.len()) {
-                let by_dollar = (s >= 1 && b[s - 1] == b'$') || (s >= 2 && &b[s - 2..s] == b"${");
-                if !by_dollar {
-                    return Some(format!(
-                        "`{name}` is expanded but also named elsewhere in the command (may be rebound)"
-                    ));
-                }
-            }
-            from = s + 1;
-        }
-    }
-    let mut from = 0;
-    while let Some(p) = norm[from..].find("IFS") {
-        let s = from + p;
-        if whole_word_at(s, 3) {
-            return Some("`IFS` is named while an allowed variable is expanded".into());
-        }
-        from = s + 1;
-    }
-    // Brace expansion `{…,…}` / `{…..…}`.
-    for (s, &c) in b.iter().enumerate() {
-        if c != b'{' {
-            continue;
-        }
-        let mut j = s + 1;
-        while j < b.len() && !b[j].is_ascii_whitespace() && b[j] != b'{' && b[j] != b'}' {
-            j += 1;
-        }
-        if j < b.len() && b[j] == b'}' {
-            let inner = &norm[s + 1..j];
-            if inner.contains(',') || inner.contains("..") {
-                return Some(format!(
-                    "brace expansion `{{{inner}}}` while an allowed variable is expanded"
-                ));
-            }
-        }
-    }
-    None
+    format!("{what} (ruling 2026-12-04: every `$` outside a regex pattern given to a regex consumer is forbidden)")
 }
 
 /// See the module documentation for the exact rule.
 pub fn scan_command(command: &str) -> Scan {
     let b = command.as_bytes();
-    let mut names: Vec<&'static str> = Vec::new();
-    let mut i = 0;
-    while i < b.len() {
-        if b[i] == b'$' {
-            match dollar_at(b, i) {
-                Dollar::Forbidden(r) => return Scan::Forbidden(r),
-                Dollar::Allowed { name, end } => {
-                    names.extend(name);
-                    i = end;
-                    continue;
-                }
-                Dollar::Literal => {}
-            }
-        }
-        i += 1;
-    }
     let Some(lexed) = lex(command) else {
         return Scan::Forbidden("unterminated quote: cannot determine quoting contexts".into());
     };
+    // Ruling 2026-12-04: every `$` is Forbidden unless the parser in
+    // `regex_exempt` proves it is part of a regex pattern given to a regex
+    // consumer. Quoting is NOT honoured otherwise (single quotes, heredoc
+    // bodies, comments, `\$`): an inner shell can expand them.
+    let exempt = regex_exempt::regex_dollar_positions(command, &lexed);
+    for (i, &c) in b.iter().enumerate() {
+        if c == b'$' && !exempt.get(i).copied().unwrap_or(false) {
+            return Scan::Forbidden(describe_dollar(b, i));
+        }
+    }
     let reentry = has_reentry_word(command);
     for (k, &c) in b.iter().enumerate() {
         if c == b'`' && (reentry || lexed.ctx[k].expanding()) {
@@ -545,11 +418,6 @@ pub fn scan_command(command: &str) -> Scan {
             && !lexed.escaped[k]
         {
             return Scan::Forbidden(format!("process substitution `{}(`", c as char));
-        }
-    }
-    if !names.is_empty() {
-        if let Some(r) = rebinds(command, &names) {
-            return Scan::Forbidden(r);
         }
     }
     Scan::Clean
@@ -590,24 +458,6 @@ pub fn expand_home(command: &str, home: &str) -> Option<String> {
             last = i + 1;
             i += 1;
             continue;
-        }
-        if b[i] == b'$' && lexed.ctx[i].expanding() && !lexed.escaped[i] {
-            let end = if command[i + 1..].starts_with("{HOME}") {
-                Some(i + 7)
-            } else if command[i + 1..].starts_with("HOME")
-                && b.get(i + 5).is_none_or(|&c| !is_name_char(c))
-            {
-                Some(i + 5)
-            } else {
-                None
-            };
-            if let Some(end) = end {
-                out.push_str(&command[last..i]);
-                out.push_str(home);
-                last = end;
-                i = end;
-                continue;
-            }
         }
         i += 1;
     }

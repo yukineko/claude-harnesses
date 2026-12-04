@@ -313,11 +313,12 @@ fn sh_c_echo_home_is_allow() {
     let mut bad = Vec::new();
     for cmd in [r#"sh -c 'echo "$HOME"'"#, r#"bash -c 'echo "$HOME"'"#] {
         let (m, mr) = main_of(cmd, "d-echo");
-        if m != "allow" {
+        // re-anchored: ruling 2026-12-04 any $ → Deny (was: must allow).
+        if m != "deny" {
             bad.push(format!("{cmd:?}: main={m} ({mr})"));
         }
     }
-    assert!(bad.is_empty(), "must allow:\n{}", bad.join("\n"));
+    assert!(bad.is_empty(), "must deny:\n{}", bad.join("\n"));
 }
 
 // Control for (d): removing $HOME through sh -c stays Deny.

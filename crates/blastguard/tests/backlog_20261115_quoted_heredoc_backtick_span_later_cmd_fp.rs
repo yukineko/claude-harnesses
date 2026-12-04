@@ -150,7 +150,9 @@ fn control_base_same_body_with_later_ls_is_allowed() {
     let home = unique_home("base");
     let cmd = heredoc("git commit -F -", "'EOF'", "ls /tmp");
     let (m, mr) = run_as(&cmd, &home, false);
-    assert_eq!(m, "allow", "base: {mr}");
+    // re-anchored: ruling 2026-12-04 any $ → Deny (the heredoc body holds
+    // `$f` in commit-message text, which is Forbidden).
+    assert_eq!(m, "deny", "base: {mr}");
 }
 
 /// Control (passes at HEAD): an UNQUOTED delimiter expands the backtick, so the

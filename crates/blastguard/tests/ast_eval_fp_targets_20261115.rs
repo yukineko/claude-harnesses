@@ -260,15 +260,35 @@ fn fixture(tag: &str, git: bool) -> Fx {
     fx
 }
 
+/// Test-side shape check for the 2026-12-04 ruling: does the command spell a
+/// `$` that starts an expansion (`$NAME`, `${`, `$(`, `$1`, `$?`, ...)? A regex
+/// `$` (followed by `\`, `|`, `)`, a quote, whitespace or the end) does not.
+fn has_expansion_dollar(command: &str) -> bool {
+    let b = command.as_bytes();
+    b.iter().enumerate().any(|(i, &c)| {
+        c == b'$'
+            && b.get(i + 1)
+                .is_some_and(|&n| n.is_ascii_alphanumeric() || b"_{(?@*#!-$".contains(&n))
+    })
+}
+
 /// `command` must be Allow in BOTH modes (main = no `agent_id`, subagent =
 /// `agent_id` set).
 fn assert_allow_both(tag: &str, command: &str, git: bool) {
     let fx = fixture(tag, git);
     let mut bad = Vec::new();
+    // re-anchored: ruling 2026-12-04 any $ → Deny. A command that still spells
+    // a (formerly allowlisted) `$` expansion is now Deny in both modes; the
+    // resolved twins without `$` keep expecting Allow.
+    let expect = if has_expansion_dollar(command) {
+        "deny"
+    } else {
+        "allow"
+    };
     for subagent in [false, true] {
         let (d, r) = fx.run(command, subagent);
         println!("[{tag}] subagent={subagent} => {d} {r:?}");
-        if d != "allow" {
+        if d != expect {
             bad.push(format!("subagent={subagent} => {d} ({r})"));
         }
     }
@@ -289,6 +309,14 @@ fn assert_b5_undetermined(tag: &str, command: &str, git: bool) {
     let fx = fixture(tag, git);
     let (dm, rm) = fx.run(command, false);
     println!("[{tag}] subagent=false => {dm} {rm:?}");
+    if has_expansion_dollar(command) {
+        // re-anchored: ruling 2026-12-04 any $ → Deny, in both modes, before
+        // the B.5 layer is reached.
+        assert_eq!(dm, "deny", "{tag}: main expected Deny ({rm})");
+        let (ds, rs) = fx.run(command, true);
+        assert_eq!(ds, "deny", "{tag}: subagent expected Deny ({rs})");
+        return;
+    }
     assert!(
         dm == "ask" && rm.contains("Table B.5"),
         "{tag}: expected the B.5 Ask in main mode, got {dm} ({rm})"

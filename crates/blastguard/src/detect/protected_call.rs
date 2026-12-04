@@ -802,8 +802,9 @@ fn glob_spelling_hits(ctx: &Ctx<'_>, p: &str) -> Vec<String> {
         .unwrap_or_default()
 }
 
-/// Whether `hit` holds for the operand with its PARENT directory canonicalised
-/// (symlinks resolved): `rm lnk/f` removes `f` inside the real directory `lnk`
+/// Judges the operand with its PARENT directory canonicalised (symlinks
+/// resolved) and returns a [`RealParent`] saying whether `hit` holds for the
+/// real path (or that this could not be determined): `rm lnk/f` removes `f` inside the real directory `lnk`
 /// points at, so that is the path judged. The final component is kept as
 /// spelled (a symlink there is removed itself).
 ///

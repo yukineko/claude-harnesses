@@ -854,6 +854,23 @@ fn detect_bash_rules(cmd: &str, depth: usize, ctx: &Ctx<'_>) -> Decision {
             .as_ref()
             .and_then(|occ| occ.get(occurrence))
             .map(|(seg_idx, _)| *seg_idx);
+        // A `>` that ends a line of interpreter PROGRAM TEXT (a quoted
+        // here-document body the shell never parses; backlog 62f55091) names
+        // no word at all: the scan cut the segment at the newline, and a
+        // redirect needs its target word on the same line. Nothing is
+        // written, so there is nothing to place or judge -- unlike the
+        // target-bearing `>` of the same body, which stays judged below
+        // (R2). The same holds when this pass IS the program-text pass of an
+        // interpreter (`ctx.program_text_redirects`): the text it re-scans as
+        // shell is the interpreter's program, not shell code. Outside program
+        // text an empty target is NOT skipped: a real shell redirect whose
+        // target cannot be determined stays fail-closed.
+        if raw_target.is_empty()
+            && (ctx.program_text_redirects.is_some()
+                || seg_idx.is_some_and(|i| program_body.get(i) == Some(&true)))
+        {
+            continue;
+        }
         // Resolve `> "$P"` to the path(s) it will actually name BEFORE any
         // axis judges it: every check below asks a question about a path, and
         // the unresolved token answers none of them. Each candidate is judged

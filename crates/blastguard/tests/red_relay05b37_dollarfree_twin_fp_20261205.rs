@@ -82,7 +82,6 @@ fn run_as(command: &str, home: &Home, subagent: bool) -> (String, String) {
 /// fix (a python3 heredoc whose body splices source text must be Allow) is
 /// guarded by this test again.
 #[test]
-#[ignore = "RED(62f55091): dollar-free twin denied as '> overwrites , which names command-running configuration'"]
 fn relay_05b37d8cbc85_dollar_free_twin_is_allow() {
     let home = unique_home("twin");
     let wt = home.0.join("wt");
@@ -97,7 +96,10 @@ fn relay_05b37d8cbc85_dollar_free_twin_is_allow() {
         .trim_end_matches('\n')
         .replace(ORIG_CD, wt.to_str().unwrap())
         .replace(&source_stmt, "true");
-    assert!(!cmd.contains('\u{24}'), "twin must be free of the dollar sign");
+    assert!(
+        !cmd.contains('\u{24}'),
+        "twin must be free of the dollar sign"
+    );
     let mut bad = Vec::new();
     for subagent in [false, true] {
         let (d, r) = run_as(&cmd, &home, subagent);

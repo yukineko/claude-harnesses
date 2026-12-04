@@ -3,39 +3,317 @@
 # git 判定の正典 (git-migrate, 2026-12-01): 旧 detect/git.rs の analyze_git /
 # analyze_git_words (サブコマンド x フラグ -> 判定) は削除済み。
 #
-# 事実 (git.sub / git.push / git.refspec / git.probe / git.probe_reason) は
+# 事実 (git.sub / git.push / git.refspec / git.probe / git.seen / git.op / git.dir /
+# git.what / git.why) は
 # src/facts/git.rs と src/detect/git_call.rs が取り出す。
 # - git.push: `git push` の argv だけで決まる分類語 (force / delete / plus_refspec)。
 #   force / delete / plus_refspec のとき Ask (履歴の書き換え・リモート ref の削除)。
 # - git.probe: 作業ツリー / リポジトリ状態 / パス / worktree 分類器 (clean・reset・
 #   checkout・restore・stash・branch・worktree・add・commit・clone・apply・rm・
 #   alias 展開・exec-capable shape・書き込み先の保護パス判定。facts を作る側のコード)
-#   が出した重大度の語 (allow / ask / deny)。理由文は git.probe_reason に逐語で入り、
-#   system-harm の SYSTEM_HARM_MARK もそのまま保たれる。分類器が確定できなかったものは
-#   facts 側で ask に解決する (Allow にしない)。
+#   が観測したこと。`git.probe` は allow (何も観測せず) / seen (観測あり) /
+#   unprobed (argv だけ)。seen のとき `git.seen` が観測の語 (src/facts/git.rs の
+#   seen_class)、`git.op` / `git.dir` / `git.what` / `git.why` が動的な部分。
+#   重さ (deny / ask) と理由文は下の固定 id ルールが持つ (r1-relay part A)。語に
+#   一致するルールが無い観測は呼び出し点が Deny にする。他 family が判定済みの結果
+#   (書き込み先・保護パス等) は呼び出し点がそのまま通す。
 #   `unprobed` は argv だけの観測 (コマンド全文の shadow 合成) で、probe 側の判定は
 #   セグメントごとの呼び出し点が行う。
-# 理由文の {git.probe_reason} {git.refspec} {git.sub} は facts の値で置換される。
+# 理由文の {git.sub} {git.refspec} {git.op} {git.dir} {git.what} {git.why}
+# {git.adj_reason} は facts の値で一括 (1 pass) 置換される。この名前以外の波括弧
+# (理由文中の `{stash,push}` 等) はそのまま残る。
 
 # ---- Deny: 状態・パス分類器が Deny と確定したもの ------------------------------------
 
 [[rule]]
-id       = "git-probe-deny"
+id       = "git-checkout-absent-staged-deny"
 decision = "deny"
-reason   = "{git.probe_reason}"
+reason   = "git checkout -- `{git.op}` would overwrite a staged version that differs from HEAD. Commit or stash it first."
 [rule.match]
 tool = "git"
-"git.probe_any" = ["deny"]
-
-# ---- Ask: 状態・パス分類器が Ask としたもの (判定不能を含む) ------------------------------
+"git.seen_any" = ["checkout_absent_staged"]
 
 [[rule]]
-id       = "git-probe-ask"
-decision = "ask"
-reason   = "{git.probe_reason}"
+id       = "git-checkout-dirty-deny"
+decision = "deny"
+reason   = "git checkout -- `{git.op}` would destroy uncommitted changes (e.g. {git.what}). Commit or stash them first."
 [rule.match]
 tool = "git"
-"git.probe_any" = ["ask"]
+"git.seen_any" = ["checkout_dirty"]
+
+[[rule]]
+id       = "git-restore-refused-deny"
+decision = "deny"
+reason   = "git restore discards working-tree changes ({git.why})"
+[rule.match]
+tool = "git"
+"git.seen_any" = ["restore_refused"]
+
+[[rule]]
+id       = "git-restore-not-in-commit-deny"
+decision = "deny"
+reason   = "git restore discards working-tree changes: the {git.what} content of `{git.op}` is in no commit, so restoring it loses that content. Commit or stash it first."
+[rule.match]
+tool = "git"
+"git.seen_any" = ["restore_not_in_commit"]
+
+[[rule]]
+id       = "git-exec-ban-deny"
+decision = "deny"
+reason   = "{git.what} Every git shape blastguard recognises as running a command of the caller's choosing is refused outright, whatever that command is (user ruling 2026-11-07) — run the command directly, where blastguard judges it, instead of through git"
+[rule.match]
+tool = "git"
+"git.seen_any" = ["exec_ban"]
+
+[[rule]]
+id       = "git-hookspath-deny"
+decision = "deny"
+reason   = "git config core.hooksPath repoints every git hook at once, disabling the repo's hook gates — to only READ the current value, use `git config --get core.hooksPath`"
+[rule.match]
+tool = "git"
+"git.seen_any" = ["hookspath"]
+
+[[rule]]
+id       = "git-alias-shell-deny"
+decision = "deny"
+reason   = "`git {git.op}` is an alias whose value `{git.what}` starts with `!`, so git runs it as a shell command. Every git shape blastguard recognises as running a command of the caller's choosing is refused outright, whatever that command is (user ruling 2026-11-07) — run the command directly, where blastguard judges it, instead of through git"
+[rule.match]
+tool = "git"
+"git.seen_any" = ["alias_shell"]
+
+[[rule]]
+id       = "git-irreversible-gc-prune-deny"
+decision = "deny"
+reason   = "git gc --prune=now deletes unreachable objects with no grace period — the dangling commits that make dropped stashes, deleted branches and hard resets recoverable are gone"
+[rule.match]
+tool = "git"
+"git.seen_any" = ["gc_prune"]
+
+[[rule]]
+id       = "git-irreversible-reflog-expire-deny"
+decision = "deny"
+reason   = "git reflog expire --expire=now drops the reflog entries that are the last handle on commits nothing else references"
+[rule.match]
+tool = "git"
+"git.seen_any" = ["reflog_expire"]
+
+[[rule]]
+id       = "git-irreversible-history-rewrite-deny"
+decision = "deny"
+reason   = "rewriting history detaches every existing clone and worktree from the commits they are built on"
+[rule.match]
+tool = "git"
+"git.seen_any" = ["history_rewrite"]
+
+[[rule]]
+id       = "git-clean-dirs-deny"
+decision = "deny"
+reason   = "git clean -f with -d/-x deletes untracked files & dirs"
+[rule.match]
+tool = "git"
+"git.seen_any" = ["clean_dirs"]
+
+[[rule]]
+id       = "git-clean-force-deny"
+decision = "deny"
+reason   = "git clean -f deletes untracked files irreversibly"
+[rule.match]
+tool = "git"
+"git.seen_any" = ["clean_force"]
+
+[[rule]]
+id       = "git-reset-hard-deny"
+decision = "deny"
+reason   = "git reset --hard discards working-tree changes (allowed only for `git reset --hard HEAD` run in a linked worktree checkout that a git status probe positively reports clean)"
+[rule.match]
+tool = "git"
+"git.seen_any" = ["reset_hard"]
+
+[[rule]]
+id       = "git-checkout-force-deny"
+decision = "deny"
+reason   = "git checkout --force discards working-tree changes"
+[rule.match]
+tool = "git"
+"git.seen_any" = ["checkout_force"]
+
+[[rule]]
+id       = "git-checkout-dashdash-dot-deny"
+decision = "deny"
+reason   = "git checkout -- . discards all working-tree changes"
+[rule.match]
+tool = "git"
+"git.seen_any" = ["checkout_dashdash_dot"]
+
+[[rule]]
+id       = "git-checkout-dot-deny"
+decision = "deny"
+reason   = "git checkout . discards all working-tree changes under the current directory"
+[rule.match]
+tool = "git"
+"git.seen_any" = ["checkout_dot"]
+
+[[rule]]
+id       = "git-switch-force-deny"
+decision = "deny"
+reason   = "git switch --force/--discard-changes discards working-tree changes"
+[rule.match]
+tool = "git"
+"git.seen_any" = ["switch_force"]
+
+[[rule]]
+id       = "git-stash-clear-deny"
+decision = "deny"
+reason   = "git stash clear irreversibly deletes every stash entry, and refs/stash is shared by all worktrees (other sessions' stashes too)"
+[rule.match]
+tool = "git"
+"git.seen_any" = ["stash_clear"]
+
+[[rule]]
+id       = "git-stash-sweep-deny"
+decision = "deny"
+reason   = "git stash -u/-a removes untracked (and with -a, ignored) files from the working tree, like git clean"
+[rule.match]
+tool = "git"
+"git.seen_any" = ["stash_sweep"]
+
+[[rule]]
+id       = "git-redirected-worktree-deny"
+decision = "deny"
+reason   = "{git.what} in a linked worktree whose work tree is redirected (core.worktree set, or its config could not be read) would discard in a tree other than the checkout itself."
+[rule.match]
+tool = "git"
+"git.seen_any" = ["redirected_worktree"]
+
+# ---- Ask: 状態・パス分類器の観測 (判定不能を含む) ------------------------------------------
+
+[[rule]]
+id       = "git-checkout-pathspec-undetermined"
+decision = "ask"
+reason   = "git checkout -- `{git.op}` overwrites the file from git and would destroy any uncommitted changes in it, and blastguard cannot tell whether it has any ({git.why})"
+[rule.match]
+tool = "git"
+"git.seen_any" = ["checkout_pathspec_undetermined"]
+
+[[rule]]
+id       = "git-head-brace-ask"
+decision = "ask"
+reason   = "blastguard cannot determine which git subcommand this runs: bash brace expansion (a comma list or a `..` range) in the words up to the subcommand can build a different subcommand and arguments (e.g. `git {stash,push} -u` runs `git stash push -u`, which removes untracked files from the working tree)"
+[rule.match]
+tool = "git"
+"git.seen_any" = ["head_brace"]
+
+[[rule]]
+id       = "git-alias-unsettled-ask"
+decision = "ask"
+reason   = "{git.why}"
+[rule.match]
+tool = "git"
+"git.seen_any" = ["alias_unsettled"]
+
+[[rule]]
+id       = "git-clean-unplaced-dir-ask"
+decision = "ask"
+reason   = "{git.what} NOTE: the directory git -C / --work-tree names could not be placed ({git.why}); the targets were judged against the current directory instead, so where git will actually delete is undetermined."
+[rule.match]
+tool = "git"
+"git.seen_any" = ["clean_unplaced_dir"]
+
+[[rule]]
+id       = "git-checkout-global-opt-ask"
+decision = "ask"
+reason   = "git checkout -- `{git.op}`: the repository base is moved by a global option, so blastguard cannot tell whether the file has uncommitted changes it would discard"
+[rule.match]
+tool = "git"
+"git.seen_any" = ["checkout_global_opt"]
+
+[[rule]]
+id       = "git-stash-brace-ask"
+decision = "ask"
+reason   = "blastguard cannot determine the argument words of this git stash (bash brace expansion such as a comma list can produce -u/-a, which removes untracked files from the working tree)"
+[rule.match]
+tool = "git"
+"git.seen_any" = ["stash_brace"]
+
+[[rule]]
+id       = "git-stash-unreadable-ask"
+decision = "ask"
+reason   = "blastguard cannot determine the argument words of this git stash (an unclosed quote, a command substitution or an escaped line break), so it cannot rule out -u/-a, which removes untracked files from the working tree"
+[rule.match]
+tool = "git"
+"git.seen_any" = ["stash_unreadable"]
+
+[[rule]]
+id       = "git-apply-option-undetermined-ask"
+decision = "ask"
+reason   = "git apply option {git.why} — blastguard cannot tell which option it names (it may be --directory or --apply) and refuses to guess"
+[rule.match]
+tool = "git"
+"git.seen_any" = ["apply_option_undetermined"]
+
+[[rule]]
+id       = "git-apply-cwd-unplaced-ask"
+decision = "ask"
+reason   = "git apply runs in a directory that could not be placed ({git.why}) — blastguard cannot tell which files it writes and refuses to guess"
+[rule.match]
+tool = "git"
+"git.seen_any" = ["apply_cwd_unplaced"]
+
+[[rule]]
+id       = "git-apply-directory-no-value-ask"
+decision = "ask"
+reason   = "git apply --directory has no value — blastguard refuses to guess where the patch is written"
+[rule.match]
+tool = "git"
+"git.seen_any" = ["apply_directory_no_value"]
+
+[[rule]]
+id       = "git-apply-directory-unplaced-ask"
+decision = "ask"
+reason   = "git apply --directory={git.op} could not be placed ({git.why}) — blastguard cannot tell whether the patch lands on a protected path and refuses to guess"
+[rule.match]
+tool = "git"
+"git.seen_any" = ["apply_directory_unplaced"]
+
+[[rule]]
+id       = "git-apply-unsafe-paths-ask"
+decision = "ask"
+reason   = "git apply --unsafe-paths lets the patch write outside the work tree, and the patch text is not on the command line — blastguard cannot tell whether it lands on a protected gate/config path and refuses to guess"
+[rule.match]
+tool = "git"
+"git.seen_any" = ["apply_unsafe_paths"]
+
+[[rule]]
+id       = "git-rm-cwd-unplaced-ask"
+decision = "ask"
+reason   = "git rm -r runs in a directory that could not be placed ({git.why}) — blastguard cannot tell which tracked files it deletes and refuses to guess"
+[rule.match]
+tool = "git"
+"git.seen_any" = ["rm_cwd_unplaced"]
+
+[[rule]]
+id       = "git-rm-main-tree-ask"
+decision = "ask"
+reason   = "git rm -r {git.op}: {git.why} — a recursive delete of tracked files is not an Allow here, and blastguard refuses to guess"
+[rule.match]
+tool = "git"
+"git.seen_any" = ["rm_main_tree"]
+
+[[rule]]
+id       = "git-other-worktree-dirty-ask"
+decision = "ask"
+reason   = "{git.what} in {git.dir} discards working-tree changes of a linked worktree that is not this session's (the session cwd is not inside it), and git reports uncommitted changes there (possibly another session's work)"
+[rule.match]
+tool = "git"
+"git.seen_any" = ["other_worktree_dirty"]
+
+[[rule]]
+id       = "git-other-worktree-undetermined-ask"
+decision = "ask"
+reason   = "{git.what} in {git.dir} discards working-tree changes of a linked worktree that is not this session's (the session cwd is not inside it), and blastguard cannot tell whether it has uncommitted changes ({git.why})"
+[rule.match]
+tool = "git"
+"git.seen_any" = ["other_worktree_undetermined"]
 
 # ---- Ask: git 隣接 (git-adj-migrate, 2026-12-01) -----------------------------------------
 # git.adj は detect/git_stage.rs・git_unmerged.rs・git_apply_patch.rs の観測語

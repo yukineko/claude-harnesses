@@ -4,7 +4,8 @@
 //! classifies the checkout, the discard arms there consult
 //! [`managed_discard`].
 
-use super::{Decision, Determination};
+use super::{Determination, Probe};
+use crate::facts::git::{seen_class as sc, Seen};
 
 /// Which linked worktree checkout, if any, a git working-tree-discard runs in
 /// (see [`super::managed_worktree_git`]).
@@ -39,11 +40,11 @@ pub(super) fn managed_discard(
     managed: &ManagedWt,
     what: &str,
     include_ignored: bool,
-) -> Option<Decision> {
+) -> Option<Probe> {
     match managed {
         ManagedWt::No => None,
         ManagedWt::Redirected => Some(redirected_deny(what)),
-        ManagedWt::Own => Some(Decision::Allow),
+        ManagedWt::Own => Some(Probe::Allow),
         ManagedWt::Other(dir) => Some(other_worktree_discard(dir, what, include_ignored)),
     }
 }
@@ -51,10 +52,8 @@ pub(super) fn managed_discard(
 /// The Deny for a discard in a [`ManagedWt::Redirected`] checkout (only
 /// `core.worktree`, an unreadable config or an `include` leads here; see
 /// [`work_tree_redirected`]; `core.bare` is not read).
-pub(super) fn redirected_deny(what: &str) -> Decision {
-    Decision::deny(format!(
-        "{what} in a linked worktree whose work tree is redirected (core.worktree set, or its config could not be read) would discard in a tree other than the checkout itself."
-    ))
+pub(super) fn redirected_deny(what: &str) -> Probe {
+    Probe::seen(Seen::new(sc::REDIRECTED_WORKTREE).what(what))
 }
 
 /// Is the work tree git uses from the linked checkout `dir` NOT observed to
@@ -144,20 +143,18 @@ fn config_redirects_work_tree(text: &str) -> bool {
 
 /// [`managed_discard`] for [`ManagedWt::Other`]: Allow only on a positive
 /// clean report, Ask for reported changes and for every probe failure.
-pub(super) fn other_worktree_discard(dir: &str, what: &str, include_ignored: bool) -> Decision {
+pub(super) fn other_worktree_discard(dir: &str, what: &str, include_ignored: bool) -> Probe {
     match linked_checkout_is_clean(dir, include_ignored) {
-        Determination::Known(true) => Decision::Allow,
-        Determination::Known(false) => Decision::ask(format!(
-            "{what} in {dir} discards working-tree changes of a linked worktree that is not \
-this session's (the session cwd is not inside it), and git reports uncommitted changes there \
-(possibly another session's work)"
-        )),
-        Determination::Undetermined(u) => Decision::ask(format!(
-            "{what} in {dir} discards working-tree changes of a linked worktree that is not \
-this session's (the session cwd is not inside it), and blastguard cannot tell whether it has \
-uncommitted changes ({})",
-            u.reason()
-        )),
+        Determination::Known(true) => Probe::Allow,
+        Determination::Known(false) => {
+            Probe::seen(Seen::new(sc::OTHER_WORKTREE_DIRTY).what(what).dir(dir))
+        }
+        Determination::Undetermined(u) => Probe::seen(
+            Seen::new(sc::OTHER_WORKTREE_UNDETERMINED)
+                .what(what)
+                .dir(dir)
+                .why(u.reason().to_string()),
+        ),
     }
 }
 

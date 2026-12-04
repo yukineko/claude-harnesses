@@ -7,15 +7,17 @@
 //! [`Decision`]:
 //! - argv-only facts (`git.sub`, `git.push`, `git.refspec`) are read by
 //!   [`git_argv_facts`];
-//! - the severity word the state / path / worktree classifiers reached
-//!   (`git.probe`, with their reason verbatim as `git.probe_reason`) comes from
-//!   `git::git_state_probe`, which stays fact-producing code;
+//! - what the state / path / worktree classifiers observed (`git.probe` =
+//!   `seen`, `git.seen` = one class word per observation, plus `git.op` /
+//!   `git.dir` / `git.what` / `git.why`) comes from `git::git_state_probe`, which
+//!   stays fact-producing code: the fixed-id rules in `rules/git.toml` pick the
+//!   weight and own the wording;
 //! - an engine outcome that is not a rule decision resolves to Ask (cannot
 //!   determine -> restrictive side).
 
-use super::git::{git_state_probe, git_subcommand_index};
-use super::{first_shell_word, has_short, normalized_command, Ctx, Decision};
-use crate::facts::git::{probe, push_class, GitFacts};
+use super::git::{git_state_probe, git_subcommand_index, Probe};
+use super::{first_shell_word, has_short, normalized_command, Ctx, Decision, VerdictAcc};
+use crate::facts::git::{probe, push_class, GitFacts, Seen};
 use crate::ruleengine::{Outcome, RuleSet};
 use harness_core::verdict::Determination;
 
@@ -32,7 +34,11 @@ pub(crate) fn git_argv_facts(rest: &[&str]) -> GitFacts {
         push: Vec::new(),
         refspec: None,
         probe: probe::UNPROBED.to_string(),
-        probe_reason: String::new(),
+        seen: Vec::new(),
+        op: String::new(),
+        dir: String::new(),
+        what: String::new(),
+        why: String::new(),
         adj: Vec::new(),
         adj_reason: String::new(),
     };
@@ -93,14 +99,25 @@ pub(super) fn git_verdict(
     ctx: &Ctx<'_>,
 ) -> Decision {
     let mut facts = git_argv_facts(rest);
-    let (word, reason) = match git_state_probe(rest, seg, env, ctx) {
-        Decision::Allow => (probe::ALLOW, String::new()),
-        Decision::Ask(r) => (probe::ASK, r),
-        Decision::Deny(r) => (probe::DENY, r),
-    };
-    facts.probe = word.to_string();
-    facts.probe_reason = reason;
-    evaluate(facts)
+    match git_state_probe(rest, seg, env, ctx) {
+        Probe::Allow => {
+            facts.probe = probe::ALLOW.to_string();
+            evaluate(facts)
+        }
+        // Another family's outcome, already judged by that family's own rules.
+        Probe::Foreign(d) => d,
+        // Observations judged in order: the first refusing one wins, else the
+        // first undetermined one (`VerdictAcc`).
+        Probe::Seen(observed) => {
+            let mut acc = VerdictAcc::default();
+            for s in &observed {
+                if let Some(deny) = acc.record(evaluate_seen(facts.clone(), s)) {
+                    return deny;
+                }
+            }
+            acc.finish()
+        }
+    }
 }
 
 /// The decision for one git-adjacent observation (`class` is a
@@ -165,6 +182,44 @@ pub(super) fn adj_outcome(adj: Option<crate::facts::git::Adj>) -> Decision {
     match adj {
         None => Decision::Allow,
         Some(a) => adj_decision(a.class, a.reason),
+    }
+}
+
+/// The decision for one observation of a git state / path classifier: `base`
+/// (the argv facts) plus the [`Seen`] class word and its dynamic parts, judged by
+/// `rules/git.toml`. A class no rule covers is a refusal (Deny), never an Allow
+/// and never silence; an outcome that is not a rule decision resolves to Ask.
+fn evaluate_seen(base: GitFacts, s: &Seen) -> Decision {
+    let mut facts = base;
+    facts.probe = probe::SEEN.to_string();
+    facts.seen = vec![s.class.to_string()];
+    facts.op = s.op.clone();
+    facts.dir = s.dir.clone();
+    facts.what = s.what.clone();
+    facts.why = s.why.clone();
+    let (outcome, rule_id) =
+        RuleSet::bundled_git().evaluate_git_with_rule_id(&Determination::Known(Some(facts)));
+    match outcome {
+        // A rule matched (`rule_id`), or the rules failed to load (all denied).
+        Outcome::Covered(d) if rule_id.is_some() || matches!(d, Decision::Deny(_)) => d,
+        // Covered without a rule: the observation matched none of them.
+        Outcome::Covered(_) => Decision::deny(format!(
+            "blastguard has no rule for the git observation `{}`; refusing",
+            s.class
+        )),
+        Outcome::Undetermined(why) => Decision::ask(why),
+        Outcome::NotCovered => {
+            Decision::ask("git: no declarative rule covers this command; confirm with the user")
+        }
+    }
+}
+
+/// The wording the rules give `s` (for a caller that embeds a git refusal in its
+/// own reason, e.g. an environment variable that makes git run a command).
+pub(super) fn seen_reason(s: Seen) -> String {
+    match evaluate_seen(git_argv_facts(&[]), &s) {
+        Decision::Deny(r) | Decision::Ask(r) => r,
+        Decision::Allow => "blastguard refuses this git shape".to_string(),
     }
 }
 

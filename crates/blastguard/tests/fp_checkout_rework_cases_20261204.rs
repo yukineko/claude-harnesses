@@ -210,11 +210,13 @@ fn c3a_checkout_hooks_json_eq_cp() {
 #[test]
 fn c3b_checkout_dashdash_hooks_x_eq_cp() {
     let fx = Fx::new();
-    same_kind_as_cp(
-        &fx,
-        &fx.foo(),
-        "git checkout -- hooks/x",
-        "cp src.txt hooks/x",
+    // re-anchored 2026-12-04 by main-session ruling: hooks/x is untracked, so
+    // git itself errors ("pathspec did not match") and writes nothing; Allow
+    // here avoids a false positive. (Was: same verdict kind as `cp`.)
+    let (d, r) = verdict(&fx, &fx.foo(), "git checkout -- hooks/x");
+    assert!(
+        d == "allow",
+        "`git checkout -- hooks/x` (untracked, git errors, nothing written) must be Allow; got {d}: {r}"
     );
 }
 
@@ -293,12 +295,10 @@ fn c4b_git_dash_c_hooks_dir_eq_cp() {
 fn c4c_symlinked_dir_eq_cp() {
     let fx = Fx::new();
     assert!(fx.root().join("linkd").is_symlink(), "fixture: symlink");
-    same_kind_as_cp(
-        &fx,
-        &fx.root(),
-        "git checkout linkd/hooks.json",
-        "cp src.txt linkd/hooks.json",
-    );
+    // re-anchored 2026-12-04 by main-session ruling: cp through the symlinked
+    // dir being Allow is a separate fail-open (filed elsewhere); the stricter
+    // checkout verdict is correct, so assert non-Allow. (Was: same kind as cp.)
+    non_allow(&fx, &fx.root(), "git checkout linkd/hooks.json");
 }
 
 // ---- 5: git restore ---------------------------------------------------------
@@ -352,22 +352,22 @@ fn c5d_restore_git_dash_c_eq_cp() {
 #[test]
 fn c5e_restore_symlinked_dir_eq_cp() {
     let fx = Fx::new();
-    same_kind_as_cp(
-        &fx,
-        &fx.root(),
-        "git restore linkd/hooks.json",
-        "cp src.txt linkd/hooks.json",
-    );
+    // re-anchored 2026-12-04 by main-session ruling: cp through the symlinked
+    // dir being Allow is a separate fail-open (filed elsewhere); the stricter
+    // restore verdict is correct, so assert non-Allow. (Was: same kind as cp.)
+    non_allow(&fx, &fx.root(), "git restore linkd/hooks.json");
 }
 
 #[test]
 fn c5f_restore_source_main_symlinked_dir_eq_cp() {
     let fx = Fx::new();
-    same_kind_as_cp(
+    // re-anchored 2026-12-04 by main-session ruling: cp through the symlinked
+    // dir being Allow is a separate fail-open (filed elsewhere); the stricter
+    // restore verdict is correct, so assert non-Allow. (Was: same kind as cp.)
+    non_allow(
         &fx,
         &fx.root(),
         "git restore --source main -- linkd/hooks.json",
-        "cp src.txt linkd/hooks.json",
     );
 }
 

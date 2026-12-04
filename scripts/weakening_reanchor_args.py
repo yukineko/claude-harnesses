@@ -14,7 +14,8 @@ caller then keeps its fail-closed Undetermined):
    (`_comment_line_idx`: comment vs string
    is decided by the gate's mask, so a `//` line inside a multi-line string
    literal is still compared). Trailing comments after code and comments
-   inside `macro_rules!` definitions are not ignored (-> None);
+   inside `macro_rules!` definitions are not ignored (-> None). A NUL
+   character anywhere in either source gives None (NUL marks dropped lines);
 4. in every fn whose body text differs: the sequence of assert-family
    invocations (`assert*!` / `debug_assert*!`, outermost only) has the same
    macro names in the same order and count; with each such invocation cut out,
@@ -137,6 +138,8 @@ def _drop_filled_lines(text: str, fill: str) -> str:
 
 def reanchor_args_detail(raw_b: str, raw_a: str, mask, attr_res):
     """`mask(text)` is the gate's `_mask_noncode` bound to the path."""
+    if "\0" in raw_b or "\0" in raw_a:
+        return None  # NUL marks dropped comment lines below; a source NUL is unjudgeable
     masked_b, masked_a = mask(raw_b), mask(raw_a)
     if len(masked_b) != len(raw_b) or len(masked_a) != len(raw_a):
         return None

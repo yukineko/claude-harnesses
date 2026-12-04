@@ -10,10 +10,12 @@
 //! retries with [`analyze_with_function_definitions`], which evaluates the
 //! body once (variables, cwd and stdin late-bound) and emits its commands, so
 //! B.5 judges the body commands (called or not) and the commands around the
-//! definition. When even that retry is undetermined the line contains a
-//! function definition the evaluator cannot list; if it also runs a
-//! script-like command word the layer resolves to Ask (fail-closed). A
-//! definition-only or `echo`-only line has no such word and keeps no opinion.
+//! definition. When even that retry is `Unsupported` the line cannot be
+//! analysed, which is undetermined, and the layer resolves it to Ask
+//! UNCONDITIONALLY (main-session ruling 2026-12-04, CLAUDE.md section 3): no
+//! textual interpreter-word match decides it (`f() { :; } >x; ./src/a.sh`
+//! has no interpreter word and was Allow). A line the retry can list
+//! (`f() { echo hi; }; f`, `f() { :; }`) is judged normally.
 
 use super::*;
 use crate::detect::ast::{analyze_with_function_definitions, Script};
@@ -25,11 +27,9 @@ pub(super) fn script(text: &str) -> Result<Script, Decision> {
         Analysis::Undetermined(Cause::Unsupported(why)) => {
             match analyze_with_function_definitions(text) {
                 Analysis::Known(s) => Ok(s),
-                Analysis::Undetermined(Cause::Unsupported(w2)) if runs_interpreter(text) => {
-                    Err(undetermined(format!(
-                        "the line defines a function the evaluator cannot list ({w2}; first: {why}) and runs an interpreter"
-                    )))
-                }
+                Analysis::Undetermined(Cause::Unsupported(w2)) => Err(undetermined(format!(
+                    "the line defines a function the evaluator cannot list ({w2}; first: {why})"
+                ))),
                 _ => Err(closed_heredoc::parse_failure_opinion(
                     text,
                     &Cause::Unsupported(why),
@@ -38,15 +38,4 @@ pub(super) fn script(text: &str) -> Result<Script, Decision> {
         }
         Analysis::Undetermined(c) => Err(closed_heredoc::parse_failure_opinion(text, &c)),
     }
-}
-
-/// Whether any word of `text` names an interpreter / script runner that B.5
-/// judges (textual and deliberately broad: it only escalates a line the
-/// evaluator could not list to Ask).
-fn runs_interpreter(text: &str) -> bool {
-    text.split(|c: char| !(c.is_alphanumeric() || matches!(c, '_' | '.' | '-' | '/')))
-        .any(|w| {
-            let base = basename(w);
-            family(base).is_some() || matches!(base, "python" | "python3" | "source" | ".")
-        })
 }

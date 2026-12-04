@@ -1770,8 +1770,9 @@ forge・condukt のスケジューラが再利用）。
   `Unsupported` を返し、ruling 2026-11-18 (b) により B.5 層が意見を持たず `f() { :; }; bash src/a.sh` が Allow
   になっていた。例外として、`Unsupported` のとき `analyze_with_function_definitions`（本体を 1 回評価し、
   その command を emit する）で再解析し、本体 command（呼ばれない関数も）と周囲の command を B.5 が判定する。
-  それでも列挙できない定義を含み、かつ行が interpreter 語（bash/sh/python/node/perl/ruby/source/`.` 等）を
-  実行する場合は Ask（B.5 Undetermined）。interpreter を実行しない行（`f() { echo hi; }; f`）は従来どおり意見なし。
+  それでも列挙できない関数定義行は、行の中身に関わらず**無条件に** Ask（B.5 Undetermined、判定不能は制限側、
+  main-session ruling 2026-12-04）。interpreter 語のテキスト照合は行わない（`f() { :; } >x; ./src/a.sh` は
+  interpreter 語を含まない）。列挙できる行（`f() { echo hi; }; f`・`f() { ls; }; f`・`f() { :; }`）は通常どおり判定され Allow のまま。
 - **`detect/ast/b5/closed_heredoc`** — backlog 596ef57d（user ruling 2026-11-21、R-fakeeof）。B.5 層は parse
   不能の行に既定で意見を持たない（ruling 2026-11-18 (b)）が、here-document が**閉じた後**で行が parse 不能に
   なる場合だけ Ask（Table B.5: Undetermined）にする。parser が行末で切った proper prefix を Known と読み、その

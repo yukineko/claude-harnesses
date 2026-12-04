@@ -9,9 +9,9 @@
 //! # What the layer decides
 //!
 //! It reads the AST ([`super::analyze`]) of the command. A whole-line
-//! `Analysis::Undetermined` (syntax outside the subset, too long, too deep)
-//! gives NO opinion: the legacy layer decides (ruling 2026-11-18 (b)). For a
-//! `Known` script, every simple command (including those in `$( )`,
+//! `Analysis::Undetermined` (outside the subset, too long, too deep) gives NO
+//! opinion (legacy decides, 2026-11-18 (b)), except an unlistable function
+//! definition: Ask always (`b5/fn_def.rs`). For `Known`, every simple command (in `$( )`,
 //! pipelines and background jobs) is classified, after unwrapping `env`
 //! (also `env -i`, `NAME=V` operands, `env -S STRING` split by `env.rs`; an
 //! unsettled STRING → Undetermined), `nohup`, `timeout`, `nice`, `time`,

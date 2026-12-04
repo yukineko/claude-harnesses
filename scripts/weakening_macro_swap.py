@@ -8,7 +8,9 @@ then keeps its fail-closed Undetermined). ALL must hold:
    both sides and non-empty (no template added, removed or edited);
 2. every template that is swapped from or to holds only `#[test]` attributes
    (no `#[ignore]`, `#[should_panic]`, `#[cfg..]`, inner attributes), no `$(`
-   repetition, and the same non-zero number of `#[test]`;
+   repetition (whitespace between `$` and `(` included), exactly one arm
+   (one `=>`), no nested invocation of anything but a std macro (a fixed
+   list), and the same non-zero number of `#[test]`;
 3. the invocations of the file-local macros are the same in number and order;
    an invocation pair that differs differs ONLY in the macro name and the first
    argument (the test name, a bare identifier on both sides); the macro of the
@@ -39,7 +41,15 @@ import weakening_reanchor_args as _ra
 
 _ATTR_ANY_RE = re.compile(r"#\s*!?\s*\[")
 _ATTR_TEST_RE = re.compile(r"#\s*\[\s*test\s*\]")
-_IDENT_RE = re.compile(r"\A\s*[A-Za-z_][A-Za-z0-9_]*\s*\Z")
+_REPEAT_RE = re.compile(r"\$\s*\(")  # `$(` with any whitespace between
+_NESTED_MACRO_RE = re.compile(r"(?<![A-Za-z0-9_])([A-Za-z_][A-Za-z0-9_]*)\s*!(?!=)")
+_STD_MACROS = frozenset({
+    "stringify", "concat", "format", "assert", "assert_eq", "assert_ne",
+    "debug_assert", "debug_assert_eq", "debug_assert_ne", "matches", "panic",
+    "vec", "println", "eprintln", "print", "eprint", "write", "writeln",
+    "unreachable", "todo", "unimplemented", "line", "column", "file",
+    "module_path", "env", "include_str"})
+_IDENT_RE =re.compile(r"\A\s*[A-Za-z_][A-Za-z0-9_]*\s*\Z")
 
 
 def _split_top(masked: str, a: int, b: int):
@@ -95,9 +105,14 @@ def _def_texts(masked: str):
 
 def _tests_of(defn: str):
     """Number of `#[test]` of a template definition, or None when it holds any
-    other attribute or a repetition (not provably one test per invocation)."""
-    if "$(" in defn.replace(" ", ""):
+    other attribute, a repetition, more than one arm, or a nested invocation of
+    anything but a std macro (not provably one test per invocation: per-arm
+    counting is deliberately NOT done, an unclear template is refused)."""
+    if _REPEAT_RE.search(defn) or defn.count("=>") != 1:
         return None
+    for m in _NESTED_MACRO_RE.finditer(defn):
+        if m.group(1) not in _STD_MACROS and m.group(1) != "macro_rules":
+            return None
     if len(_ATTR_ANY_RE.findall(defn)) != len(_ATTR_TEST_RE.findall(defn)):
         return None
     return len(_ATTR_TEST_RE.findall(defn))

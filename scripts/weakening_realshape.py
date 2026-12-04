@@ -8,7 +8,9 @@ keeps its fail-closed Undetermined). It accepts, in this order:
 * the COMPOSITION of
   (1) whole lines ADDED to the after side that are exactly one lint-only
       `#[allow(lint, lint::path, ...)]` attribute (code state, nothing else on
-      the line; in a pure-insert diff hunk; stripped before comparing). Any
+      the line; in a pure-insert diff hunk; at item-attribute position only:
+      never inside a `macro_rules!` definition, a file-local macro invocation
+      or any `(` / `[` nesting; stripped before comparing). Any
       other attribute (`cfg`, `cfg_attr`, `ignore`, `should_panic`, `test`,
       `derive`, ...), a deleted or replaced line, or an allow that is not a
       pure insertion is NOT stripped and so leaves a difference -> None;
@@ -40,18 +42,47 @@ _ALLOW_LINE_RE = re.compile(
 _PLACEHOLDER = "__swap_inv__!()"
 
 
+def _paren_depth(masked: str) -> int:
+    """Net `(` / `[` nesting of masked text (braces are not counted)."""
+    return (masked.count("(") + masked.count("[")) - (masked.count(")") + masked.count("]"))
+
+
 def _strip_added_allow(raw_b: str, raw_a: str, mask):
     """`(raw_a without the added allow-attribute lines, count)` or None."""
     la, lb = raw_a.splitlines(keepends=True), raw_b.splitlines(keepends=True)
-    ma = mask(raw_a).splitlines(keepends=True)
+    masked_a = mask(raw_a)
+    ma = masked_a.splitlines(keepends=True)
     if len(ma) != len(la):
         return None
+    # Item-attribute positions only: never inside a macro_rules! definition,
+    # a file-local macro invocation, or any ( / [ nesting (a matcher, an
+    # argument list) where a stripped line could hide a real change.
+    db = _ms._fb._macro_defs(raw_a, masked_a)
+    if db is None:
+        return None
+    blocked = []
+    for m in _ms._fb._MACRO_DEF_RE.finditer(masked_a):
+        close = _ms._fb._close(masked_a, m.end() - 1)
+        if close is None:
+            return None
+        blocked.append((m.start(), close + 1))
+    calls = _ms._calls(raw_a, masked_a, db[1])
+    if calls is None:
+        return None
+    blocked.extend((s, e) for s, e, _n, _a in calls)
+    starts, pos = [], 0
+    for ln in la:
+        starts.append(pos)
+        pos += len(ln)
     drop = set()
     for tag, _i1, _i2, j1, j2 in difflib.SequenceMatcher(None, lb, la, autojunk=False).get_opcodes():
         if tag != "insert":
             continue
         for k in range(j1, j2):
-            if _ALLOW_LINE_RE.match(la[k]) and ma[k] == la[k]:
+            at = starts[k]
+            if (_ALLOW_LINE_RE.match(la[k]) and ma[k] == la[k]
+                    and not any(s <= at < e for s, e in blocked)
+                    and _paren_depth(masked_a[:at]) == 0):
                 drop.add(k)
     return "".join(ln for k, ln in enumerate(la) if k not in drop), len(drop)
 

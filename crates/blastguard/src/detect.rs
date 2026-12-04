@@ -860,13 +860,18 @@ fn detect_bash_rules(cmd: &str, depth: usize, ctx: &Ctx<'_>) -> Decision {
         // redirect needs its target word on the same line. Nothing is
         // written, so there is nothing to place or judge -- unlike the
         // target-bearing `>` of the same body, which stays judged below
-        // (R2). The same holds when this pass IS the program-text pass of an
-        // interpreter (`ctx.program_text_redirects`): the text it re-scans as
-        // shell is the interpreter's program, not shell code. Outside program
-        // text an empty target is NOT skipped: a real shell redirect whose
-        // target cannot be determined stays fail-closed.
+        // (R2). The same holds when this pass is the program-text pass of a
+        // PYTHON program (`ProgramTextSink::program_is_python`): the text it
+        // re-scans as shell is Python source, not shell code. It does NOT hold
+        // for a shell program (`bash <<< '…'`, `echo '…' | bash`, where the
+        // same sink is set but the text really runs), for an interpreter not
+        // known to be Python, or outside program text: there an empty target
+        // is a redirect whose target cannot be determined and stays
+        // fail-closed.
         if raw_target.is_empty()
-            && (ctx.program_text_redirects.is_some()
+            && (ctx
+                .program_text_redirects
+                .is_some_and(|s| s.program_is_python)
                 || seg_idx.is_some_and(|i| program_body.get(i) == Some(&true)))
         {
             continue;

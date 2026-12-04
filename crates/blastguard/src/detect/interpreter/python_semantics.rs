@@ -1348,6 +1348,7 @@ pub(super) fn path_mutation_verdict(src: &str, depth: usize, ctx: &Ctx<'_>) -> D
     let undeterminable = super::ProgramTextSink {
         rows: std::cell::RefCell::new(Vec::new()),
         redirects_are_data: false,
+        program_is_python: false,
     };
     let sink_ctx = Ctx {
         program_text_redirects: Some(&undeterminable),

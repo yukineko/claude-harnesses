@@ -48,9 +48,13 @@ The change is proven safe only when ALL hold:
      literal or block comment -- by re-masking a probe copy;
    * lines all in the interior of ONE fn on each side, with the same identity
      on both sides, whose masked text is bracket-balanced on each side and
-     holds no attribute (`#[` / `#!`), `macro_rules`, `macro_use` or `return`
-     -- so a hunk cannot close the fn, gate a statement with
-     `#[cfg(any())]`, or return before the checks;
+     holds no attribute (`#[` / `#!`), `macro_rules` or `macro_use`
+     -- so a hunk cannot close the fn or gate a statement with
+     `#[cfg(any())]`. A hunk touching `return` is accepted only in an
+     attribute-free (not `#[test]`) fn whose every assert-family invocation
+     ends before the fn's first edited line on BOTH sides (no check after the
+     edit point) and whose body, both sides, has no `for` / `while` / `loop`
+     word in code (so the return cannot skip a check, nor loop back to one);
 5. no line moves between items: a removed fn-body line (non-blank, with an
    identifier or literal on it) may not reappear among the added lines of a
    DIFFERENT fn or of an inserted top-level item;
@@ -82,7 +86,9 @@ _FN_HEAD_RE = re.compile(
 )
 _IMPL_HEAD_RE = re.compile(r"\A(?:unsafe\s+)?impl\b")
 _MOD_HEAD_RE = re.compile(r"\A(?:pub(?:\s*\([^()]*\))?\s+)?mod\s+[A-Za-z_][A-Za-z0-9_]*\s*\{")
-_FORBIDDEN_EDIT_RE = re.compile(r"#\s*!?\s*\[|\bmacro_rules\b|\bmacro_use\b|\breturn\b")
+_FORBIDDEN_EDIT_RE = re.compile(r"#\s*!?\s*\[|\bmacro_rules\b|\bmacro_use\b")
+_RETURN_RE = re.compile(r"\breturn\b")
+_LOOP_RE = re.compile(r"\b(?:for|while|loop)\b")
 _CHECK_MACRO_RE = re.compile(
     r"(?<![A-Za-z0-9_])((?:debug_)?assert[A-Za-z0-9_]*|panic|unreachable|unimplemented|todo)"
     r"\s*!\s*([({\[])"
@@ -242,6 +248,16 @@ def _check_macros(raw: str, masked: str, a: int, b: int):
     return out
 
 
+def _asserts_all_before(masked: str, bo: int, bc: int, edit_at: int) -> bool:
+    """True when every assert-family invocation in the body `(bo, bc)` ends
+    strictly before offset `edit_at`. Unbalanced invocation -> False."""
+    for m in _CHECK_MACRO_RE.finditer(masked, bo + 1, bc):
+        close = _close(masked, m.end() - 1)
+        if close is None or close >= edit_at:
+            return False
+    return True
+
+
 def _balanced(text: str) -> bool:
     depth = 0
     for c in text:
@@ -373,7 +389,9 @@ def fn_body_edit_is_safe(before: str, after: str, masked_before: str, masked_aft
     edited: dict = {}  # identity -> (before owner, after owner)
     removed, added = [], []  # (stripped line, owner identity or None)
     doc_b, doc_a = [], []
-    sm = difflib.SequenceMatcher(None, b, a, autojunk=False)
+    ret_keys: set = set()  # fns whose edited text touches `return`
+    first_b, first_a = {}, {}  # identity -> first edited offset per side
+    sm =difflib.SequenceMatcher(None, b, a, autojunk=False)
     for tag, i1, i2, j1, j2 in sm.get_opcodes():
         if tag == "equal":
             if mb[i1:i2] != ma[j1:j2]:
@@ -403,6 +421,16 @@ def fn_body_edit_is_safe(before: str, after: str, masked_before: str, masked_aft
             return False
         if _FORBIDDEN_EDIT_RE.search(text_b) or _FORBIDDEN_EDIT_RE.search(text_a):
             return False
+        # `return` is tolerated only under the late-return rule (checked in 6.)
+        if _RETURN_RE.search(text_b) or _RETURN_RE.search(text_a):
+            if "#" in repr(key):  # attributed fn (e.g. #[test]): never
+                return False
+            ret_keys.add(key)
+        # first edited byte of this fn on each side (line start of the hunk)
+        pb = sb[i1] if i1 < len(sb) else len(before)
+        pa = sa[j1] if j1 < len(sa) else len(after)
+        first_b[key] = min(pb, first_b.get(key, pb))
+        first_a[key] = min(pa, first_a.get(key, pa))
         removed.extend((b[k].strip(), key) for k in lines_b if _WORD_RE.search(b[k]))
         added.extend((a[k].strip(), key) for k in lines_a)
         edited[key] = None
@@ -417,6 +445,12 @@ def fn_body_edit_is_safe(before: str, after: str, masked_before: str, masked_aft
         cb = _check_macros(before, masked_before, bo, bc + 1)
         ca = _check_macros(after, masked_after, ao, ac + 1)
         if cb is None or ca is None or cb - ca:
+            return False
+        if key in ret_keys and not (
+                _asserts_all_before(masked_before, bo, bc, first_b[key])
+                and _asserts_all_before(masked_after, ao, ac, first_a[key])
+                and not _LOOP_RE.search(masked_before[bo + 1:bc])
+                and not _LOOP_RE.search(masked_after[ao + 1:ac])):
             return False
     return _doc_lines_in_code(before, sb, doc_b, mask) and _doc_lines_in_code(
         after, sa, doc_a, mask)

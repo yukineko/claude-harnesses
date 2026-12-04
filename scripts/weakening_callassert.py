@@ -132,7 +132,10 @@ def fn_bodies_only_edit(raw_b: str, raw_a: str, masked_b: str, masked_a: str,
         tb, ta = masked_b[ob + 1:cb], masked_a[oa + 1:ca]
         if not (_fb._balanced(tb) and _fb._balanced(ta)):
             return False
-        if _fb._FORBIDDEN_EDIT_RE.search(tb) or _fb._FORBIDDEN_EDIT_RE.search(ta):
+        # `return` stays forbidden here (the late-return rule lives only in
+        # weakening_macro_fnbody.fn_body_edit_is_safe).
+        if (_fb._FORBIDDEN_EDIT_RE.search(tb) or _fb._FORBIDDEN_EDIT_RE.search(ta)
+                or _fb._RETURN_RE.search(tb) or _fb._RETURN_RE.search(ta)):
             return False
         kb = _fb._check_macros(raw_b, masked_b, ob + 1, cb)
         ka = _fb._check_macros(raw_a, masked_a, oa + 1, ca)

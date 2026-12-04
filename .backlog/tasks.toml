@@ -447,6 +447,8 @@ notes = "User ruling 2026-12-05 (AskUserQuestion, recommended picked): single-qu
 created_at = 1796405381
 updated_at = 1796405381
 weight = 0.0
+issue_number = 2055
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2055"
 rev = 0
 
 [task.repro]

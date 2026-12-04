@@ -1776,8 +1776,8 @@ forge・condukt のスケジューラが再利用）。
   を歩いて `Command::Function` を探す。here-document 本体は word 文法ではなく here-document 文法
   （評価器と同じ `parse_heredoc_contained`）で parse し、delimiter が quote された本体（展開なし＝inert な
   データ）は歩かない。評価器の理由文字列は見ない。parse できない text/word（展開される本体の parse 失敗も）は
-  定義ありとして Ask。2 回目の解析が `Unsupported` 以外（Timeout/TooDeep 等）で失敗した場合も未歩行のまま
-  従来 verdict に戻さず Ask）（定義の無い `Unsupported` 行 — `coproc`・`(( i++ ))`・`let`・
+  定義ありとして Ask。2 回目の解析が `Unsupported` 以外の理由（実際には 2 回目の評価の Panic）で完了しなかった場合は、
+  関数定義の有無が未確認のまま従来 verdict に戻さず Ask（理由文は「2 回目の解析が完了しなかった」と事実のみを述べる））（定義の無い `Unsupported` 行 — `coproc`・`(( i++ ))`・`let`・
   `${x:-$(ls)}` — は従来どおり closed_heredoc の意見へ戻す）（B.5 Undetermined、判定不能は制限側、
   main-session ruling 2026-12-04）。interpreter 語のテキスト照合は行わない（`f() { :; } >x; ./src/a.sh` は
   interpreter 語を含まない）。列挙できる行（`f() { echo hi; }; f`・`f() { ls; }; f`・`f() { :; }`）は通常どおり判定され Allow のまま。

@@ -49,10 +49,12 @@ pub(super) fn script(text: &str) -> Result<Script, Decision> {
                 Analysis::Undetermined(Cause::Unsupported(_)) => Err(
                     closed_heredoc::parse_failure_opinion(text, &Cause::Unsupported(why)),
                 ),
-                // Any other second-analysis cause (Timeout/TooDeep/...) was
-                // never walked: cannot determine -> restrictive side.
+                // Any other second-analysis cause (in practice a Panic of the
+                // second evaluation) was never walked, so whether the line
+                // defines a function is unknown: cannot determine ->
+                // restrictive side.
                 Analysis::Undetermined(c2) => Err(undetermined(format!(
-                    "the line defines a function and its listing failed ({c2:?}; first: {why})"
+                    "the second analysis of a line with an unsupported construct could not complete ({c2:?}; first: {why})"
                 ))),
             }
         }

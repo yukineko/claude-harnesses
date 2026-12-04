@@ -190,8 +190,9 @@ use readonly::{
 use protected_call::{
     glob_literal_prefix, protected_disarm_deny, protected_glob_deny, protected_landing_block,
     protected_path_block, protected_path_block_at, protected_path_lexical_observed,
-    protected_path_observed_at, protected_reown_ask, protected_tree_deny, real_system_path_block,
-    real_system_path_observed, system_path_block, system_path_observed,
+    protected_path_observed_at, protected_real_parent_undetermined, protected_reown_ask,
+    protected_tree_deny, real_system_path_block, real_system_path_observed, system_path_block,
+    system_path_observed,
 };
 use redirect_call::{judge_observed, op_of};
 

@@ -19,7 +19,8 @@
 //! directory (backlog f63b97b3).
 
 use super::argv::{parse, Opt, Spec};
-use super::{git_moved_dir, Ctx, Decision, Determination};
+use super::{git_moved_dir, Ctx, Determination, Probe};
+use crate::facts::git::{seen_class as sc, Seen};
 
 /// The options of `git apply`. Unknown ones are skipped (a patch file name
 /// is the only operand and is never a write target), but a value option must
@@ -58,7 +59,7 @@ const APPLY_OPTS: &[Opt] = &[
     Opt::sflag("z", 'z'),
 ];
 
-pub(super) fn git_apply_verdict(ctx: &Ctx<'_>, globals: &[&str], args: &[&str]) -> Decision {
+pub(super) fn git_apply_verdict(ctx: &Ctx<'_>, globals: &[&str], args: &[&str]) -> Probe {
     let parsed = parse(
         args,
         &Spec {
@@ -74,23 +75,16 @@ pub(super) fn git_apply_verdict(ctx: &Ctx<'_>, globals: &[&str], args: &[&str]) 
     // `--reject` applies what it can.
     let writes = parsed.has("apply") || parsed.has("reject");
     if read_only && !writes && parsed.undetermined.is_empty() {
-        return Decision::Allow;
+        return Probe::Allow;
     }
     if let Some(why) = parsed.undetermined.first() {
-        return Decision::ask(format!(
-            "git apply option {why} — blastguard cannot tell which option it names (it may be \
---directory or --apply) and refuses to guess"
-        ));
+        return Probe::seen(Seen::new(sc::APPLY_OPTION_UNDETERMINED).why(why.to_string()));
     }
     let base = match git_moved_dir(ctx.scope, globals, ctx.base_for("git")) {
         Determination::Known(Some(dir)) => Some(dir),
         Determination::Known(None) => ctx.base_for("git").map(str::to_string),
         Determination::Undetermined(u) => {
-            return Decision::ask(format!(
-                "git apply runs in a directory that could not be placed ({}) — blastguard \
-cannot tell which files it writes and refuses to guess",
-                u.reason().as_str()
-            ));
+            return Probe::seen(Seen::new(sc::APPLY_CWD_UNPLACED).why(u.reason().as_str()));
         }
     };
     // The patch lands below the directory git runs in (cwd, moved by `-C`)
@@ -100,7 +94,7 @@ cannot tell which files it writes and refuses to guess",
         if let Some(d) = super::super::protected_call::protected_landing_block(ctx, action, b)
             .or_else(|| super::super::protected_call::protected_path_block(ctx, action, b))
         {
-            return d;
+            return d.into();
         }
     }
     // `--directory=D` roots EVERY path the patch names below D (git refuses
@@ -111,24 +105,21 @@ cannot tell which files it writes and refuses to guess",
         if let Some(d) = base.as_deref().and_then(|b| {
             super::super::protected_call::protected_ancestor_landing_ask(ctx, "git apply", b)
         }) {
-            return d;
+            return d.into();
         }
     }
     for hit in parsed.hits_of("directory") {
         let Some(value) = hit.value else {
-            return Decision::ask(
-                "git apply --directory has no value — blastguard refuses to guess where \
-the patch is written",
-            );
+            return Probe::seen(Seen::new(sc::APPLY_DIRECTORY_NO_VALUE));
         };
         let abs = match ctx.scope.lexical_absolute(value, base.as_deref()) {
             Determination::Known(a) => a,
             Determination::Undetermined(u) => {
-                return Decision::ask(format!(
-                    "git apply --directory={value} could not be placed ({}) — blastguard cannot \
-tell whether the patch lands on a protected path and refuses to guess",
-                    u.reason().as_str()
-                ));
+                return Probe::seen(
+                    Seen::new(sc::APPLY_DIRECTORY_UNPLACED)
+                        .op(value)
+                        .why(u.reason().as_str()),
+                );
             }
         };
         let action = "git apply --directory";
@@ -138,15 +129,11 @@ tell whether the patch lands on a protected path and refuses to guess",
                 super::super::protected_call::protected_ancestor_landing_ask(ctx, action, &abs)
             })
         {
-            return d;
+            return d.into();
         }
     }
     if parsed.has("unsafe-paths") {
-        return Decision::ask(
-            "git apply --unsafe-paths lets the patch write outside the work tree, and the patch \
-text is not on the command line — blastguard cannot tell whether it lands on a protected \
-gate/config path and refuses to guess",
-        );
+        return Probe::seen(Seen::new(sc::APPLY_UNSAFE_PATHS));
     }
-    Decision::Allow
+    Probe::Allow
 }

@@ -40,6 +40,38 @@ pub const CLASS_CONFIG_KEY_UNRESOLVED: &str = "config-key-unresolved";
 pub const CLASS_CONFIG_VALUE_ORPHAN: &str = "config-value-orphan";
 /// `exec.classes` の語: `env -S` のオペランドから env が組み立てるコマンド行を確定できない。
 pub const CLASS_SPLIT_UNRESOLVABLE: &str = "split-unresolvable";
+/// `exec.classes` の語: `git --config-env key=VAR` が、実行されうるキーの値を環境変数から取る。
+pub const CLASS_GIT_CONFIG_ENV: &str = "git-config-env";
+/// `exec.classes` の語: `git -c include.path=…` 等が設定ファイルを読み込む。
+pub const CLASS_GIT_CONFIG_INCLUDE: &str = "git-config-include";
+/// `exec.classes` の語: コマンド行として実行される変数の値が 1 つのリテラルに解決できない。
+pub const CLASS_EXEC_ENV_UNRESOLVED: &str = "exec-env-unresolved";
+/// `exec.classes` の語: ファイルからコードや設定を読み込ませる変数。
+pub const CLASS_LOAD_ENV: &str = "load-env";
+/// `exec.classes` の語: `GIT_CONFIG_KEY_<n>` のキーが実行されうるのに値がリテラルでない。
+pub const CLASS_GIT_CONFIG_KEY_ENV: &str = "git-config-key-env";
+/// `exec.classes` の語: 監視対象変数が `NAME=` 以外 (`printf -v` / `read` / `${NAME:=…}`)
+/// で代入される。
+pub const CLASS_WATCHED_ASSIGN: &str = "watched-assign";
+/// `exec.classes` の語: `GIT_CONFIG_PARAMETERS` を `key=value` の列に読めない。
+pub const CLASS_GIT_CONFIG_PARAMETERS: &str = "git-config-parameters";
+
+/// 分類の語を、`rules/executors.toml` に書かれたルールの順に並べたもの (ルールを足したら
+/// ここも同じ順に足す)。
+pub const CLASS_RULE_ORDER: &[&str] = &[
+    CLASS_COMPUTED_COMMAND,
+    CLASS_EXPORTED_UNASSIGNED,
+    CLASS_CONFIG_KEY_UNRESOLVED,
+    CLASS_CONFIG_VALUE_ORPHAN,
+    CLASS_SPLIT_UNRESOLVABLE,
+    CLASS_GIT_CONFIG_ENV,
+    CLASS_GIT_CONFIG_INCLUDE,
+    CLASS_EXEC_ENV_UNRESOLVED,
+    CLASS_LOAD_ENV,
+    CLASS_GIT_CONFIG_KEY_ENV,
+    CLASS_WATCHED_ASSIGN,
+    CLASS_GIT_CONFIG_PARAMETERS,
+];
 
 /// 1 つの executor 呼び出し点の facts。
 #[derive(Debug, Clone)]
@@ -54,8 +86,13 @@ pub struct ExecutorsFacts {
     pub payload_reason: String,
     /// 呼び出し点自身が観測した分類 (`CLASS_*`)。
     pub classes: Vec<String>,
-    /// 最初に観測した分類の理由文 (理由文用)。
-    pub detail: String,
+    /// 最初に観測した分類が名指しする語 (コマンド名・変数名・キー・`<n>` 等。理由文用
+    /// `{exec.name}`)。文は持たない — 文は `rules/executors.toml` のルールが持つ。
+    pub name: String,
+    /// 最初に観測した分類の補足語 (値・代入の仕方・理由の語等。理由文用 `{exec.arg}`)。
+    pub arg: String,
+    /// `name` / `arg` を載せた分類の [`CLASS_RULE_ORDER`] 上の位置。
+    name_rank: usize,
 }
 
 impl ExecutorsFacts {
@@ -67,7 +104,9 @@ impl ExecutorsFacts {
             payload: PAYLOAD_CLEAR,
             payload_reason: String::new(),
             classes: Vec::new(),
-            detail: String::new(),
+            name: String::new(),
+            arg: String::new(),
+            name_rank: usize::MAX,
         }
     }
 
@@ -88,9 +127,23 @@ impl ExecutorsFacts {
     }
 
     /// 呼び出し点自身が観測した分類を載せる。
-    pub fn note_class(&mut self, class: &'static str, detail: String) {
-        if self.classes.is_empty() {
-            self.detail = detail;
+    pub fn note_class(&mut self, class: &'static str, name: String) {
+        self.note_class_arg(class, name, String::new());
+    }
+
+    /// 呼び出し点自身が観測した分類を、名指しする語 2 つ (`name` / `arg`) 付きで載せる。
+    /// 語は、`rules/executors.toml` で最初に一致するルールの分類 (= [`CLASS_RULE_ORDER`] で
+    /// 最も前) のものが残る。同じ分類では先に載せたもの。一致するルールの文に、別の分類の
+    /// 語が入らないようにするため。
+    pub fn note_class_arg(&mut self, class: &'static str, name: String, arg: String) {
+        let rank = CLASS_RULE_ORDER
+            .iter()
+            .position(|c| *c == class)
+            .unwrap_or(CLASS_RULE_ORDER.len());
+        if self.classes.is_empty() || rank < self.name_rank {
+            self.name = name;
+            self.arg = arg;
+            self.name_rank = rank;
         }
         if !self.classes.iter().any(|c| c == class) {
             self.classes.push(class.to_string());

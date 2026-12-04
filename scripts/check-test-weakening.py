@@ -190,7 +190,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from weakening_vcs import (  # noqa: E402
     ALL_KINDS,
     JUSTIFY_RE,
-    KIND_ASSERTION_REMOVED,
+    KIND_ASSERTION_CHANGED, KIND_ASSERTION_REMOVED,
     KIND_IGNORE_ADDED,
     KIND_SHOULD_PANIC_ADDED,
     KIND_TEST_REMOVED,
@@ -210,6 +210,7 @@ from weakening_vcs import (  # noqa: E402
 from weakening_macro_unignore import template_or_unignore_edit_is_safe  # noqa: E402
 import weakening_macro as _wm  # noqa: E402  (tokenisers for the re-anchor shape)
 import weakening_callassert  # noqa: E402
+from weakening_reanchor_args import reanchor_args_detail  # noqa: E402
 from weakening_macro_fnbody import fn_body_edit_is_safe, make_item_edit_ok  # noqa: E402
 from weakening_macro_rows import (  # noqa: E402
     _INSERT_FORBIDDEN_RE,
@@ -1829,6 +1830,9 @@ def scan(repo: str, base: str, pending_msg=None) -> list:
                     before_src, after_src, _mask_noncode(before_src, rep), _mask_noncode(after_src, rep),
                     (TEST_ATTR_RE, IGNORE_ATTR_RE, SHOULD_PANIC_RE))
                     and _array_literals_preserved(before_src, after_src, rep))
+                and not (whole and weakening_callassert.outside_macro_edit_is_safe(
+                    before_src, after_src, _mask_noncode(before_src, rep), _mask_noncode(after_src, rep),
+                    (TEST_ATTR_RE, IGNORE_ATTR_RE, SHOULD_PANIC_RE), _array_literals_preserved(before_src, after_src, rep)))
             ):
                 # A `macro_rules!` test template expands once per invocation,
                 # and invocations are not counted: dropping `t!(case, ...)` or
@@ -1856,22 +1860,19 @@ def scan(repo: str, base: str, pending_msg=None) -> list:
                 # ed82c49b / 25b88447; judged on the top-level item sequence,
                 # not a line diff).
                 # A third proven-safe shape (user ruling 2026-11-18, GH #1697):
-                # an integration test file whose `macro_rules!` definitions
-                # (any matcher, repetitions included) and file-local macro
-                # invocations are byte-identical, whose edits lie only inside
-                # ordinary fn bodies outside every template, in `//!` / `///`
-                # doc lines, or in inserted top-level items, with no test
-                # attribute added/removed, no line moved between items and no
-                # assert-family macro lost from an edited fn
+                # an integration test file whose `macro_rules!` definitions and
+                # file-local macro invocations are byte-identical, edited only
+                # inside ordinary fn bodies outside every template, in doc
+                # lines, or by inserted top-level items, no test attribute
+                # added/removed, no line moved, no assert-family macro lost
                 # (`fn_body_edit_is_safe`, weakening_macro_fnbody.py).
-                # (+ leading-#[ignore] removal from forwarder invocations, weakening_macro_unignore.py)
-                # One unsafe shape IS computed (backlog 74810d3e): invocations
-                # re-anchored to another template (`template_reanchor_detail`)
-                # -> an `assertion-removed` finding, blocking unless acknowledged.
-                # Everything else stays Undetermined.
-                reanchor = (template_reanchor_detail(before_src, after_src, rep)
-                            if whole else None)
-                if reanchor is None:
+                # (+ leading-#[ignore] removal from forwarders, weakening_macro_unignore.py)
+                # Fourth (2026-12-04, weakening_callassert.outside_macro_edit_is_safe): templates + invocations unchanged, edits only whitespace or in attribute-free assert-free fns -> ordinary counts.
+                # Computed: re-anchored invocations (74810d3e) -> `assertion-removed`; assert ARGUMENTS only -> `assertion-changed`.
+                reanchor = template_reanchor_detail(before_src, after_src, rep) if whole else None
+                argchg = (reanchor_args_detail(before_src, after_src, lambda t: _mask_noncode(t, rep),
+                          (TEST_ATTR_RE, IGNORE_ATTR_RE, SHOULD_PANIC_RE)) if whole and reanchor is None else None)
+                if reanchor is None and argchg is None:
                     raise Undetermined(
                         f"{rep}: #[test] inside a macro_rules! template in a file "
                         "that exists at the base -- the change is not one of the "
@@ -1879,7 +1880,7 @@ def scan(repo: str, base: str, pending_msg=None) -> list:
                         "removed generated tests cannot be ruled out"
                     )
                 found = findings_for(rep, before, after)
-                found.append((rep, KIND_ASSERTION_REMOVED, reanchor))
+                found.append((rep, KIND_ASSERTION_REMOVED, reanchor) if reanchor else (rep, KIND_ASSERTION_CHANGED, argchg))
             else:
                 found = findings_for(rep, before, after)
             if before_src and (before["template_tests"] or after["template_tests"]):

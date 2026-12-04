@@ -6,7 +6,7 @@
 //! k sequential programs cost ~k x the bound. Measured (release, serial):
 //! k sequential `python3 -c "import os; os.system('<D4 find -exec fan-out>')"`
 //! + `rm -rf /etc`: k=4 deny in 20452ms, k=10 > 40s (killed). The hook timeout
-//! is 10s and a timed-out hook does not block the call (fail-open).
+//!   is 10s and a timed-out hook does not block the call (fail-open).
 //!
 //! NOTE: the deployed pre-fix binary 0.2.929 (not the exact base) measured
 //! k=4 deny in 11901ms too, so this contract was not met before d7d4af504

@@ -10,10 +10,13 @@
 #   rm.unplaced    システム側か配置できないリテラルのオペランドがある
 #   rm.classes     判定を決めた段階の語 (ちょうど 1 つ。従来の優先順で最初に確定した段階):
 #                  main_tree / known_allow / quoted_glob_protected / protected_disarm /
-#                  protected_tree / system_harm / dotgit_link / home_asset / nonrec_plain /
+#                  protected_tree / protected_undetermined / system_harm / dotgit_link / home_asset / nonrec_plain /
 #                  worktree_confined / config_file / deletion_allow / deletion_deny /
 #                  tmp_glob_confined / system_dir_refusal / confined / unconfined
 #   {rm.detail}    その段階の分類器が出した理由文 (対象パス名・SYSTEM_HARM_MARK を含みうる)
+#
+# 段階の順序: quoted_glob_protected -> protected_disarm -> protected_tree -> system_harm -> (非再帰) ... -> deletion -> tmp_glob -> confined / unconfined。
+# 親ディレクトリ判定不能 (protected_undetermined) は段階ではなく修飾子: 全段階を走らせ、Allow になる段階だけを Ask に引き上げる。
 #
 # system harm (理由に SYSTEM_HARM_MARK): system_harm 段階。deletion_deny / system_dir_refusal の
 # 理由文も分類器側で印が付くものは付いたまま。どの要求でも Deny のまま。
@@ -114,6 +117,20 @@ tool = "rm"
 "rm.recursive" = false
 
 # --- ask ---
+
+# オペランドの親ディレクトリを canonicalize できない (NotFound 以外: 権限・ループ等) =
+# 実パスが保護対象かどうか判定不能。この段階は早期 return ではなく、後続の段階 (protected_tree /
+# system_harm / 再帰 Deny 等) をすべて走らせたうえで、最終判定が Allow になる段階
+# (nonrec_plain / worktree_confined / config_file / deletion_allow / tmp_glob_confined / known_allow)
+# だけがこの語に置き換わって Ask になる。Deny の段階はそのまま Deny (detect/rm.rs の `mk`)。
+[[rule]]
+id       = "rm-protected-undetermined-ask"
+decision = "ask"
+reason   = "{rm.detail}"
+[rule.match]
+tool = "rm"
+"rm.classes" = ["protected_undetermined"]
+
 
 # 閉じた場所 (worktree / scratch 等) に置けるが、再帰 / glob なので確認する。
 [[rule]]

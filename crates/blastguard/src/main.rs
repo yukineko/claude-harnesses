@@ -445,8 +445,10 @@ fn shape_of_call(input: &HookInput, decision: &Decision) -> Option<harness_core:
         );
         // The detector's own verdict names protected config (user ruling
         // 2026-11-28, R3): the class is raised whatever the target model
-        // resolved, so no learned Allow can ever apply.
-        if protected && shape.target_class != harness_core::asklearn::TargetClass::System {
+        // resolved. Since the 2026-12-04 ruling that class is learnable; System
+        // and the gate's own files (GateSelf, never learned-Allow) keep their
+        // own, stricter class.
+        if protected && !shape.target_class.never_allowed() {
             shape.target_class = harness_core::asklearn::TargetClass::ProtectedConfig;
         }
         shape
@@ -558,8 +560,11 @@ fn run_shape() -> i32 {
             "rule_id": rid,
             "shape": shape.key(),
             "system_harm": decision.is_system_harm(),
-            "protected_config": shape.target_class
-                == harness_core::asklearn::TargetClass::ProtectedConfig,
+            "protected_config": matches!(
+                shape.target_class,
+                harness_core::asklearn::TargetClass::ProtectedConfig
+                    | harness_core::asklearn::TargetClass::GateSelf
+            ),
         })
     );
     0

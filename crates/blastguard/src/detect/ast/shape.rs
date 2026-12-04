@@ -180,6 +180,25 @@ fn shape_facts_in(command: &str) -> Option<Facts> {
             }
         }
         facts.targets.extend(git_targets);
+        // A literal operand that is one of the gate's own files is a target
+        // whatever the verb: `touch` / `mkdir` / `cp` ... carry no placed
+        // target row, so without this the file would only be classed from the
+        // verdict as ordinary protected config and share its key (user ruling
+        // 2026-12-04: gate self-files get the never-learned `GateSelf` class).
+        for a in cmd.argv.iter().skip(1) {
+            if let Value::Literal(p) = &a.value {
+                // Spelling, cwd-resolved spelling, AND the symlink-resolved
+                // real path (`lnk -> ~/.blastguard/learned`).
+                let abs = key_of(p, &cmd.cwd);
+                if crate::exclude::is_gate_self_file(p)
+                    || crate::exclude::is_gate_self_file(&abs)
+                    || crate::shape::realpath_opt(&abs)
+                        .is_some_and(|r| crate::exclude::is_gate_self_file(&r))
+                {
+                    facts.targets.push(Target::Path(key_of(p, &cmd.cwd)));
+                }
+            }
+        }
         shell.observe(cmd);
         // A shell / interpreter / wrapper runs a program whose own targets
         // this evaluation does not list.

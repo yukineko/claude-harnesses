@@ -10,7 +10,7 @@
 //!
 //! The JUDGMENT is not here: this module only converts the learned table to a
 //! [`RuleSet`], builds the [`Facts`] and calls the single entry
-//! [`askrules::judge`]. Every Allow guard (never-allowed classes, `?`,
+//! [`askrules::judge`]. Every Allow guard (never-allowed `System` and `GateSelf` classes, `?`,
 //! system harm, the positive allow-list, deny-beats-allow) lives in
 //! `askrules` and holds for learned and human rules alike.
 //!
@@ -129,13 +129,27 @@ mod tests {
         // would hold even with the class / decline / system-harm guard
         // removed (verifier round 7).
         let cmd = Some("rm build");
+        // Re-anchored per user ruling 2026-12-04 (ask-learning threshold 1/0,
+        // protected config included, EXCEPT the gate's own files): System and
+        // GateSelf are refused by class; ProtectedConfig, MainTree, Home and
+        // Undetermined with a clean entry are now applied as Allow.
         for class in [
-            TargetClass::System,
             TargetClass::ProtectedConfig,
             TargetClass::MainTree,
             TargetClass::Home,
             TargetClass::Undetermined,
         ] {
+            let s = shape(class, "rm");
+            let t = table(&s, LearnedVerdict::Allow, 0);
+            assert!(
+                matches!(
+                    apply_with(Decision::ask("q"), &s, false, cmd, &t, &[]),
+                    Applied::Allow(_)
+                ),
+                "{class:?} must be applied (ruling 2026-12-04)"
+            );
+        }
+        for class in [TargetClass::System, TargetClass::GateSelf] {
             let s = shape(class, "rm");
             let t = table(&s, LearnedVerdict::Allow, 0);
             assert!(

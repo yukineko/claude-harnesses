@@ -244,6 +244,19 @@ forge・condukt のスケジューラが再利用）。
   `unmodelled::ORDINARY` と専用 arm を持つ subcommand は対象外＝通常の repo 作業は Allow のまま）。
   `-c alias.X=VERB …` は alias が指す VERB の target も判定（`!` alias は exec ban 側）。`--work-tree` 付きの
   `checkout-index` は `-a` 無しでも operand / `--stdin` があれば work tree 自身を着地点として判定。
+  `git checkout|restore` の operand は `explicit_file_operands`（`write_targets.rs`）が読む: 値を取らない
+  `checkout` option（`-q`/`--quiet`/`--no-overlay`/`--overlay`/`--ours`/`--theirs`/`-m`/`--merge`/`--progress`/
+  `--no-progress`）は読み飛ばし、それ以外の dash 語は Undetermined（Ask。operand があるのに `und` 無しの None は返さない）。
+  `-` は tree-ish `@{-1}`。`--` 無しの `git checkout A B…` は A が `rev-parse --verify A^{commit}` で commit に
+  解決できるとき tree-ish（残りが path）、exit 1 なら全語が path、それ以外は Undetermined。tree-ish 付きの directory
+  operand は `treeish_files_under`（`git ls-tree -r`）で tree-ish 側が書くファイルも列挙して判定する（index 側は
+  `tracked_files_under`）。target が複数あるとき `git_write_target_verdict_one` は最も重い判定（Deny > Ask > Allow）を返す
+  （先頭の Ask が後ろの Deny を隠さない: tests/fp_checkout_forms_red_20261204.rs）。
+  command が書く各 pathspec のうち worktree に存在しない path（tree-ish 側にだけ有るもの等）は、最寄りの既存祖先を
+  （symlink を辿り `..` を適用して）実パスへ解決し、残りの component を連結した結果で判定する
+  （`absent_path_block`、`named_file_block` から呼ばれる）。結果が保護 target ならその target の判定
+  （Q3/Q4 は Deny）、保護 target でない不在 path（`gone.rs`・`sub/deep.rs` 等）は Allow。解決できる祖先が無い・
+  dangling symlink は Ask。
   `git apply` の実行 dir が `$HOME/.claude` の祖先（`$HOME`・`/`）なら patch 内の名前で到達しうるので Ask
   （`protected_ancestor_landing_ask`）。`rm`/`mv` 等の部分 quote（`"settings".json`・`settings'.json'`）の quote 除去は
   shell word parser（`first_shell_word`）に一本化（旧 `strip_plain_quotes` は全体が 1 対の quote の語のみ）。
@@ -1766,6 +1779,21 @@ forge・condukt のスケジューラが再利用）。
   決まらない書き込み先は source landing のみ（build-time には数えない。残余は `cargo_floor.rs` の `landing` に明記）。
   素の `cargo test` / `cargo build` が通常の `.rs` を書いた後に走るのは user ruling 2026-11-18 B-4 のまま。
   raise-only（`readings.rs` が `ast::cargo_floor_verdict` を B.5 の前に畳む）。
+- **`detect/ast/b5/fn_def`** — user ruling 2026-11-20（「AST gains fn defs」）。関数定義を含む行は `analyze` が
+  `Unsupported` を返し、ruling 2026-11-18 (b) により B.5 層が意見を持たず `f() { :; }; bash src/a.sh` が Allow
+  になっていた。例外として、`Unsupported` のとき `analyze_with_function_definitions`（本体を 1 回評価し、
+  その command を emit する）で再解析し、本体 command（呼ばれない関数も）と周囲の command を B.5 が判定する。
+  それでも列挙できず、かつ行のどこかに**実際の関数定義**がある場合に限り、行の他の語に関わらず Ask
+  （判定は `b5/fn_def/walk.rs`: parse 済み AST の全 command 位置と全 word — `$( )`・backquote・
+  parameter 展開の operand・算術式・`[[ ]]` operand・代入値・redirect 先・here-document 本体・入れ子 program —
+  を歩いて `Command::Function` を探す。here-document 本体は word 文法ではなく here-document 文法
+  （評価器と同じ `parse_heredoc_contained`）で parse し、delimiter が quote された本体（展開なし＝inert な
+  データ）は歩かない。評価器の理由文字列は見ない。parse できない text/word（展開される本体の parse 失敗も）は
+  定義ありとして Ask。2 回目の解析が `Unsupported` 以外の理由（実際には 2 回目の評価の Panic）で完了しなかった場合は、
+  関数定義の有無が未確認のまま従来 verdict に戻さず Ask（理由文は「2 回目の解析が完了しなかった」と事実のみを述べる））（定義の無い `Unsupported` 行 — `coproc`・`(( i++ ))`・`let`・
+  `${x:-$(ls)}` — は従来どおり closed_heredoc の意見へ戻す）（B.5 Undetermined、判定不能は制限側、
+  main-session ruling 2026-12-04）。interpreter 語のテキスト照合は行わない（`f() { :; } >x; ./src/a.sh` は
+  interpreter 語を含まない）。列挙できる行（`f() { echo hi; }; f`・`f() { ls; }; f`・`f() { :; }`）は通常どおり判定され Allow のまま。
 - **`detect/ast/b5/closed_heredoc`** — backlog 596ef57d（user ruling 2026-11-21、R-fakeeof）。B.5 層は parse
   不能の行に既定で意見を持たない（ruling 2026-11-18 (b)）が、here-document が**閉じた後**で行が parse 不能に
   なる場合だけ Ask（Table B.5: Undetermined）にする。parser が行末で切った proper prefix を Known と読み、その

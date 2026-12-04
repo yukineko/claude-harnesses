@@ -58,9 +58,48 @@ pub struct FindXargsFacts {
     pub feed_classes: Vec<String>,
     /// `feed_classes` の理由文 (理由文用)。
     pub detail: String,
+    /// `parallel` の行を読めない理由の語 (`parallel_ask::*`)。読めたときは空。
+    /// 立っているときは `tool` が `"parallel"` で、`payload` は `clear` のまま。
+    pub parallel_ask: &'static str,
+}
+
+/// `parallel_ask` に載る語: `parallel` の行を読めない理由 (1 語 = 1 つの理由)。
+/// 結論 (Ask) と理由文は `rules/find_xargs.toml` の `parallel-*-ask` が持つ。
+pub mod parallel_ask {
+    pub const UNSPLITTABLE: &str = "unsplittable";
+    pub const UNMODELLED_OPTION: &str = "unmodelled_option";
+    pub const PERL_REPLACEMENT: &str = "perl_replacement";
+    pub const RETRY_FAILED: &str = "retry_failed";
+    pub const HEADER_UNREADABLE: &str = "header_unreadable";
+    pub const CSV_QUOTED: &str = "csv_quoted";
+    pub const UNCOMBINABLE_SOURCES: &str = "uncombinable_sources";
+    pub const COLSEP_REGEX: &str = "colsep_regex";
+    pub const PERL_OPTION_VALUE: &str = "perl_option_value";
+    pub const LIMIT_SHELL: &str = "limit_shell";
+    pub const COMPRESS_PROGRAM: &str = "compress_program";
+    pub const HOME_OUTPUT: &str = "home_output";
+    pub const WD_SYSTEM_DIR: &str = "wd_system_dir";
+    pub const NO_COMMAND_UNKNOWN_INPUT: &str = "no_command_unknown_input";
+    pub const PROGRAM_FROM_INPUT: &str = "program_from_input";
+    pub const INPUT_AS_CODE: &str = "input_as_code";
+    pub const REMOVE_FILE_LISTED: &str = "remove_file_listed";
+    pub const PLUS_CUT: &str = "plus_cut";
 }
 
 impl FindXargsFacts {
+    /// `parallel` の行を読めない理由 (`parallel_ask::*`) を載せる。呼び出し点の語は
+    /// `parallel` になる (内側のコマンドの判定とは別の経路)。
+    pub fn set_parallel_ask(&mut self, kind: &'static str) {
+        self.tool = "parallel";
+        self.parallel_ask = kind;
+    }
+
+    /// `set_parallel_ask` を取り消す (別の理由がより先に決まっていた場合)。
+    pub fn clear_parallel_ask(&mut self) {
+        self.tool = "xargs";
+        self.parallel_ask = "";
+    }
+
     /// 何も見つかっていない facts。
     pub fn new(tool: &'static str, site: &'static str) -> Self {
         FindXargsFacts {
@@ -79,6 +118,7 @@ impl FindXargsFacts {
             separators_lost: false,
             feed_classes: Vec::new(),
             detail: String::new(),
+            parallel_ask: "",
         }
     }
 

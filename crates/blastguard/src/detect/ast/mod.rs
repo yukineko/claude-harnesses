@@ -187,13 +187,22 @@ pub(crate) fn redirect_glob_deny_target(
     d.is_deny().then_some(d)
 }
 
+/// The Q3/Q4 deny-target verdict of overwriting the one file `path` (what a
+/// `cp SRC path` destination gets).
+pub(crate) fn overwrite_path_deny_target(
+    path: &str,
+    scope: &crate::scope::SafeRoots,
+) -> crate::model::Decision {
+    judge::deny_targets::path_overwrite_verdict(path, scope)
+}
+
 /// [`analyze`], except that a function definition is evaluated instead of
 /// being `Undetermined(Unsupported)`: its body is evaluated once with every
 /// variable, the cwd and the stdin late-bound, its commands are emitted, and
 /// the state is opaque after it. Its callers outside `ast/` are
 /// `heredoc_data` and `payload::function_shadow` (which reads only
-/// `Script::function_names`); every other consumer, the Table B.5 layer
-/// included, still sees a function-definition line as `Unsupported` through
+/// `Script::function_names`) and the Table B.5 layer (`b5/fn_def.rs`); every other consumer
+/// still sees a function-definition line as `Unsupported` through
 /// [`analyze`].
 pub(crate) fn analyze_with_function_definitions(command: &str) -> Analysis {
     match parse::parse(command) {

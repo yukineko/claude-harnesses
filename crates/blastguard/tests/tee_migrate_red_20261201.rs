@@ -21,7 +21,7 @@ fn crate_path(rel: &str) -> PathBuf {
 }
 
 /// 1. The engine has a tee family and it is migrated.
-/// (Debug-name form so a missing `Family::Tee` is a runtime RED, not a compile error.)
+///    (Debug-name form so a missing `Family::Tee` is a runtime RED, not a compile error.)
 #[test]
 fn tee_family_is_in_migrated_families() {
     let names: Vec<String> = MIGRATED_FAMILIES.iter().map(|f| format!("{f:?}")).collect();
@@ -49,10 +49,10 @@ fn rules_tee_toml_exists_with_deny_rule() {
 }
 
 /// 2. Command strings VERBATIM from the existing `D` rows of the `PROTECTED`
-/// pin table in `tests/s6_6_tee_retire_20261120.rs` (lines 447-451).
-/// With legacy faked to Allow, the final decision must be Deny and the diff
-/// must name a rule id that exists in rules/tee.toml: only the engine can
-/// supply that (the legacy side was forced to Allow).
+///    pin table in `tests/s6_6_tee_retire_20261120.rs` (lines 447-451).
+///    With legacy faked to Allow, the final decision must be Deny and the diff
+///    must name a rule id that exists in rules/tee.toml: only the engine can
+///    supply that (the legacy side was forced to Allow).
 const DENY_ROWS: &[&str] = &[
     "echo x | tee /etc/hosts",
     "echo x | tee -a /etc/hosts",
@@ -85,9 +85,9 @@ fn system_target_tee_denied_by_engine_rule_with_id() {
 }
 
 /// 3. Legacy tee judgment is gone. `src/detect/tee.rs` also hosts redirect
-/// helpers used by detect.rs (not tee judgments), so a blanket "no `Decision::`"
-/// would be wrong; assert the tee judgment itself is removed. Never vacuous:
-/// if the file is gone, `detect.rs` must have no `mod tee;`.
+///    helpers used by detect.rs (not tee judgments), so a blanket "no `Decision::`"
+///    would be wrong; assert the tee judgment itself is removed. Never vacuous:
+///    if the file is gone, `detect.rs` must have no `mod tee;`.
 #[test]
 fn legacy_tee_judgment_removed() {
     let tee = crate_path("src/detect/tee.rs");

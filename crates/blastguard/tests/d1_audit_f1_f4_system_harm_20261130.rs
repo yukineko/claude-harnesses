@@ -74,9 +74,14 @@ impl Fx {
             return (format!("other:{stdout}"), String::new());
         };
         let h = &v["hookSpecificOutput"];
+        // re-anchored: ruling 2026-12-04 Ask eradication (a marked deny is the detector's Ask)
+        let marked = h["permissionDecisionReason"]
+            .as_str()
+            .unwrap_or("")
+            .contains("former Ask, denied for autonomous operation");
         match h["permissionDecision"].as_str() {
             Some(d @ ("deny" | "ask")) => (
-                d.to_string(),
+                if marked { "ask" } else { d }.to_string(),
                 h["permissionDecisionReason"]
                     .as_str()
                     .unwrap_or("")

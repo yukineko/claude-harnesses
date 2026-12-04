@@ -46,6 +46,10 @@ fn decision(command: &str, cwd: Option<&str>) -> String {
     }
     let doc: serde_json::Value = serde_json::from_str(stdout.trim())
         .unwrap_or_else(|e| panic!("stdout not JSON for {command:?} ({e}): {stdout}"));
+    // re-anchored: ruling 2026-12-04 Ask eradication (a marked deny is the detector's Ask)
+    if stdout.contains("former Ask, denied for autonomous operation") {
+        return "ask".to_string();
+    }
     doc.get("hookSpecificOutput")
         .and_then(|h| h.get("permissionDecision"))
         .and_then(|v| v.as_str())

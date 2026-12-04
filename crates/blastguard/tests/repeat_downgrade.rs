@@ -80,7 +80,7 @@ fn verdict(home: &PathBuf, session: &str, command: &str) -> String {
 /// THE RULE. Measured RED on the pre-wiring binary (all three of these answered
 /// `deny` twice); this pins the `deny` → `ask` downgrade.
 #[test]
-fn a_second_identical_refusal_becomes_an_ask() {
+fn a_second_identical_refusal_stays_a_deny() {
     for (name, command) in [
         ("rmrf", "rm -rf /mnt/c/tmp/aegis-worktrees/some-worktree"),
         ("reset", "git reset --hard"),
@@ -95,9 +95,13 @@ fn a_second_identical_refusal_becomes_an_ask() {
         );
         assert_eq!(
             verdict(&home, "sessA", command),
-            "ask",
-            "{command}: the user has now read the reason and asked again, so the \
-             gate must hand the decision back instead of refusing a second time"
+            // re-anchored: ruling 2026-12-04 Ask eradication. The second identical
+            // refusal used to become an Ask; no Ask is printed any more, so it
+            // stays a Deny (never "ask").
+            "deny",
+            "{command}: the user has now read the reason and asked again; since \
+             the Ask eradication ruling (2026-12-04) the gate must still refuse \
+             (deny) and must never emit an ask"
         );
     }
 }
@@ -110,7 +114,8 @@ fn waiving_one_effect_does_not_waive_another() {
     let a = "rm -rf /mnt/c/tmp/aegis-worktrees/some-worktree";
     let b = "git reset --hard";
     assert_eq!(verdict(&home, "sessA", a), "deny");
-    assert_eq!(verdict(&home, "sessA", a), "ask", "a is now waived");
+    // re-anchored: ruling 2026-12-04 Ask eradication (waived repeat stays Deny, never Ask)
+    assert_eq!(verdict(&home, "sessA", a), "deny", "a is now waived");
     assert_eq!(
         verdict(&home, "sessA", b),
         "deny",
@@ -126,7 +131,8 @@ fn a_new_session_starts_back_at_a_full_strength_refusal() {
     let home = scratch_home("new-session");
     let command = "git reset --hard";
     assert_eq!(verdict(&home, "sessA", command), "deny");
-    assert_eq!(verdict(&home, "sessA", command), "ask");
+    // re-anchored: ruling 2026-12-04 Ask eradication (repeat stays Deny, never Ask)
+    assert_eq!(verdict(&home, "sessA", command), "deny");
     assert_eq!(
         verdict(&home, "sessB", command),
         "deny",
@@ -143,7 +149,8 @@ fn a_different_ledger_brings_the_refusal_back() {
     let command = "git reset --hard";
     let home1 = scratch_home("ledger-1");
     assert_eq!(verdict(&home1, "sessA", command), "deny");
-    assert_eq!(verdict(&home1, "sessA", command), "ask");
+    // re-anchored: ruling 2026-12-04 Ask eradication (repeat stays Deny, never Ask)
+    assert_eq!(verdict(&home1, "sessA", command), "deny");
     let home2 = scratch_home("ledger-2");
     assert_eq!(
         verdict(&home2, "sessA", command),

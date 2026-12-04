@@ -60,7 +60,16 @@ fn verdict(command: &str) -> (String, String) {
     let doc: serde_json::Value = serde_json::from_str(&stdout).unwrap();
     let h = &doc["hookSpecificOutput"];
     (
-        h["permissionDecision"].as_str().unwrap().to_string(),
+        // re-anchored: ruling 2026-12-04 Ask eradication (a marked deny is the detector's Ask)
+        if h["permissionDecisionReason"]
+            .as_str()
+            .unwrap_or("")
+            .contains("former Ask, denied for autonomous operation")
+        {
+            "ask".to_string()
+        } else {
+            h["permissionDecision"].as_str().unwrap().to_string()
+        },
         h["permissionDecisionReason"]
             .as_str()
             .unwrap_or("")

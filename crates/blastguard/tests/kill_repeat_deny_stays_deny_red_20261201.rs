@@ -55,12 +55,13 @@ fn kill_pid_minus_one_stays_deny_on_repeat_in_same_session() {
     );
 }
 
-/// CONTROL — current behavior, must hold before and after: a non-system-harm
-/// Deny is still downgraded to Ask on the second identical request.
+/// CONTROL — re-anchored: ruling 2026-12-04 Ask eradication. A non-system-harm
+/// Deny used to be downgraded to Ask on the second identical request; no Ask is
+/// printed any more, so the repeat stays a deny (never `ask`).
 #[test]
 fn control_non_system_harm_deny_still_downgrades_on_repeat() {
     let home = scratch_home("ctl");
     let c = "git reset --hard";
     assert_eq!(verdict(&home, "sessC", c), "deny");
-    assert_eq!(verdict(&home, "sessC", c), "ask");
+    assert_eq!(verdict(&home, "sessC", c), "deny");
 }

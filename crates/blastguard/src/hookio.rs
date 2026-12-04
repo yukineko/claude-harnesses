@@ -11,9 +11,10 @@ pub fn deny_json(reason: &str) -> String {
 
 /// Serialize a PreToolUse `ask` decision — put the call to the human.
 ///
-/// Only emit this when a human is actually present to answer; see
-/// [`crate::interactive::ask_available`]. An `ask` nobody can answer does not
-/// pause, it blocks.
+/// Not reached by the hook path any more: since the Ask eradication ruling
+/// (2026-12-04) every former Ask is emitted as a marked `deny` (see
+/// `overlay-former-ask-to-deny`). Kept for callers that serialise a bare ask;
+/// an `ask` nobody can answer does not pause, it blocks.
 pub fn ask_json(reason: &str) -> String {
     decision_json("ask", reason)
 }

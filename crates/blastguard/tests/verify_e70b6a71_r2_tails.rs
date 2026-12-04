@@ -62,6 +62,10 @@ fn verdict(command: &str, subagent: bool) -> (String, String) {
         .and_then(|v| v.as_str())
         .unwrap_or("")
         .to_string();
+    // re-anchored: ruling 2026-12-04 Ask eradication (a marked deny is the detector's Ask)
+    if r.contains("former Ask, denied for autonomous operation") {
+        return ("ask".to_string(), r);
+    }
     (d, r)
 }
 

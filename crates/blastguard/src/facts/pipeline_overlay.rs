@@ -20,6 +20,9 @@ pub mod site {
     pub const SUBAGENT_ASK: &str = "subagent_ask";
     /// An ask-class outcome reached in a registered `/flow` driver session.
     pub const FLOW_DRIVER_ASK: &str = "flow_driver_ask";
+    /// Any Ask still standing at the last overlay (user ruling 2026-12-04, Ask
+    /// eradication): it is printed as a Deny with the original reason kept.
+    pub const FORMER_ASK: &str = "former_ask";
     /// A refusal the same session already received once for the same effect.
     pub const REPEAT_REFUSAL: &str = "repeat_refusal";
 }

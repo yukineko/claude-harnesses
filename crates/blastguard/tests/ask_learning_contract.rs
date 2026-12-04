@@ -153,10 +153,22 @@ fn printed(r: &Run) -> String {
     }
     let d: Value = serde_json::from_str(r.stdout.trim())
         .unwrap_or_else(|x| panic!("stdout not JSON ({x}): {:?}", r.stdout));
-    d["hookSpecificOutput"]["permissionDecision"]
+    let shown = d["hookSpecificOutput"]["permissionDecision"]
         .as_str()
         .unwrap_or_else(|| panic!("no permissionDecision in {d}"))
-        .to_string()
+        .to_string();
+    // re-anchored: ruling 2026-12-04 Ask eradication. A marked deny is the
+    // detector's (former) Ask; this file's "ask" names that.
+    if shown == "deny"
+        && d["hookSpecificOutput"]["permissionDecisionReason"]
+            .as_str()
+            .unwrap_or("")
+            .contains("former Ask, denied for autonomous operation")
+    {
+        "ask".to_string()
+    } else {
+        shown
+    }
 }
 
 fn reason(r: &Run) -> String {

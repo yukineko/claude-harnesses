@@ -62,6 +62,10 @@ fn decide(command: &str, home: &Home, subagent: bool) -> String {
         return "allow".into();
     }
     let v: serde_json::Value = serde_json::from_str(stdout.trim()).unwrap();
+    // re-anchored: ruling 2026-12-04 Ask eradication (a marked deny is the detector's Ask)
+    if stdout.contains("former Ask, denied for autonomous operation") {
+        return "ask".into();
+    }
     v["hookSpecificOutput"]["permissionDecision"]
         .as_str()
         .unwrap_or("?")

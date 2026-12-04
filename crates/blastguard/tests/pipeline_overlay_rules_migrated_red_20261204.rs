@@ -23,7 +23,7 @@
 //! | `analyse_with_diff()` ~1160: analyser panicked (`Err(_)`) | `Decision::deny(INTERNAL_ERROR_REASON)` | YES -> `overlay-internal-error` (deny) |
 //! | `harden_for_subagent()` ~696: Ask inside a subagent | `Deny("...subagent... denied instead of asked ...\n\n{reason}")` | YES -> `overlay-subagent-ask-to-deny` (deny) |
 //! | `emit()` ~808: Ask in a registered /flow driver session | `Deny(FLOW_DRIVER_DENY + reason)` | YES -> `overlay-flow-driver-ask-to-deny` (deny) |
-//! | `downgrade_on_repeat()` ~1064/1082: 2nd identical Deny | `Ask("{reason}\n\n(2度目の同一要求です。...)")`; a system-harm Deny is returned unchanged | YES -> `overlay-repeat-deny-to-ask` (ask) and `overlay-repeat-system-harm-stays-deny` (deny) |
+//! | `downgrade_on_repeat()` ~1064/1082: 2nd identical Deny | `Ask("{reason}\n\n(2度目の同一要求です。...)")`; a system-harm Deny is returned unchanged | YES -> `overlay-repeat-stays-deny` (deny; was `overlay-repeat-deny-to-ask` until the 2026-12-04 Ask eradication) and `overlay-repeat-system-harm-stays-deny` (deny) |
 //! | `learned_overlay()` ~464-526 / `learned.rs:41-81`: learned-approval table (Ask -> Allow/Deny/note) | reads `harness_core::asklearn::read_table(...)`, writes the block log | NO (IO + state) |
 //! | `consult_memory()` ~1518: approval memory (Ask -> Allow) | `approve::Store::lookup`, `put_pending`, file fingerprints | NO (IO + state) |
 //! | ask-rules (`rules/ask-rules.toml`, `src/askrules/`) | already data, but in the separate `askrules` format with its own engine and learned-table coupling | NOT PINNED (converting it means choosing a new schema; no semantics invented here) |
@@ -233,12 +233,15 @@ const RULES: &[Rule] = &[
         ],
         placeholders: &["{overlay.reason}"],
     },
-    // downgrade_on_repeat(): second identical Deny (not system harm) -> Ask.
+    // downgrade_on_repeat(): second identical Deny (not system harm).
+    // re-anchored: ruling 2026-12-04 Ask eradication — the repeat used to become
+    // an Ask (`overlay-repeat-deny-to-ask`); it now stays a Deny
+    // (`overlay-repeat-stays-deny`), never `ask`.
     Rule {
-        id: "overlay-repeat-deny-to-ask",
-        decision: "ask",
+        id: "overlay-repeat-stays-deny",
+        decision: "deny",
         fragments: &[
-            "\n\n(2度目の同一要求です。blastguard は同じ指示を2度は上書きしません — この判断は人間に返されました。)",
+            "\n\n(2度目の同一要求です。Ask は根絶済み (ruling 2026-12-04) のため Deny のままです。別の方法で進めてください。)",
         ],
         placeholders: &["{overlay.reason}"],
     },
@@ -490,14 +493,26 @@ const ASK_CMD: &str = "my-cleanup-wrapper rm -rf /some/path";
 const HARM_CMD: &str = "su root -c 'rm -rf /'";
 
 const SUBAGENT_PREFIX: &str = "blastguard: this call was made inside a subagent, where nobody can answer a permission prompt, so it is denied instead of asked. Do not retry it another way. Stop and report the reason below verbatim to your parent agent so a human can decide.\n\n";
-const REPEAT_SUFFIX: &str = "\n\n(2度目の同一要求です。blastguard は同じ指示を2度は上書きしません — この判断は人間に返されました。)";
+// re-anchored: ruling 2026-12-04 Ask eradication (the repeat stays a Deny).
+const REPEAT_SUFFIX: &str = "\n\n(2度目の同一要求です。Ask は根絶済み (ruling 2026-12-04) のため Deny のままです。別の方法で進めてください。)";
+/// Prefix of every former Ask printed as a deny (rules/pipeline_overlay.toml).
+const FORMER_ASK_PREFIX: &str = "blastguard: former Ask, denied for autonomous operation (ruling 2026-12-04) — rewrite literally or use the Edit tool; recorded for batch review: ";
 const UNREADABLE: &str = "blastguard could not parse this hook payload, so the tool call was never analysed — refusing to guess. If this recurs, the hook's payload schema has drifted from what Claude Code sends and needs updating.";
 
 #[test]
 fn hook_interactive_ask_stays_ask() {
     let home = scratch_home("ask");
     let (d, reason) = hook(&home, "", true, &bash_payload(ASK_CMD, None));
-    assert_eq!(d, "ask", "interactive Ask must stay Ask; reason: {reason}");
+    // re-anchored: ruling 2026-12-04 Ask eradication. The interactive Ask is
+    // printed as a deny whose reason starts with the former-Ask prefix.
+    assert_eq!(
+        d, "deny",
+        "interactive Ask is now the former-Ask deny; reason: {reason}"
+    );
+    assert!(
+        reason.starts_with(FORMER_ASK_PREFIX),
+        "former-Ask prefix missing: {reason}"
+    );
     assert!(
         !reason.contains(SUBAGENT_PREFIX),
         "main-session Ask must not carry the subagent prefix: {reason}"
@@ -508,6 +523,12 @@ fn hook_interactive_ask_stays_ask() {
 fn hook_subagent_ask_becomes_deny_with_prefix_and_original_reason() {
     let home = scratch_home("sub");
     let (_, main_reason) = hook(&home, "", true, &bash_payload(ASK_CMD, None));
+    // re-anchored: ruling 2026-12-04 Ask eradication — the main-session reason
+    // carries the former-Ask prefix; the original Ask reason is what follows it.
+    let main_reason = main_reason
+        .strip_prefix(FORMER_ASK_PREFIX)
+        .unwrap_or(&main_reason)
+        .to_string();
     let (d, reason) = hook(&home, "", true, &bash_payload(ASK_CMD, Some("agent-x")));
     assert_eq!(d, "deny", "subagent Ask must be a Deny; reason: {reason}");
     assert!(
@@ -540,9 +561,14 @@ fn hook_system_harm_deny_stays_deny_in_subagent_and_never_gets_the_prefix() {
 fn hook_unreadable_payload_is_ask_with_the_pinned_text() {
     let home = scratch_home("unreadable");
     let (d, reason) = hook(&home, "", true, "this is { not a hook payload");
+    // re-anchored: ruling 2026-12-04 Ask eradication (the Ask is a former-Ask deny).
     assert_eq!(
-        d, "ask",
-        "unreadable non-empty payload must be Ask; reason: {reason}"
+        d, "deny",
+        "unreadable non-empty payload is now the former-Ask deny; reason: {reason}"
+    );
+    assert!(
+        reason.starts_with(FORMER_ASK_PREFIX),
+        "former-Ask prefix missing: {reason}"
     );
     assert!(
         reason.contains(UNREADABLE),
@@ -561,9 +587,10 @@ fn hook_repeat_deny_becomes_ask_with_suffix_once_per_session() {
         "first refusal carries no repeat suffix"
     );
     let (d2, r2) = hook(&home, "sessA", false, &bash_payload(cmd, None));
+    // re-anchored: ruling 2026-12-04 Ask eradication — never handed back as Ask.
     assert_eq!(
-        d2, "ask",
-        "second identical request must be handed back as Ask; reason: {r2}"
+        d2, "deny",
+        "second identical request stays Deny (never Ask); reason: {r2}"
     );
     assert!(
         r2.ends_with(REPEAT_SUFFIX) && r2.starts_with(r1.trim_end()),

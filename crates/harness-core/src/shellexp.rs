@@ -106,9 +106,10 @@
 //!    shell: inside double quotes `\"`, `\\`, `\$`, `` \` `` lose the backslash
 //!    and backslash-newline is deleted.
 //!
-//! `((` is decided structurally, not by two readings: a balanced `((`..`))`
-//! whose final two closing parens are adjacent is an arithmetic command
-//! (bash's own test), and its whole span is opaque code — no quotes, comments
+//! `((` is decided structurally, not by two readings: bash's own test is that
+//! the paren matching the SECOND `(` is immediately followed by the `)` that
+//! closes the first; then it is an arithmetic command, and its whole span is
+//! opaque code — no quotes, comments
 //! or heredocs are recognised inside, so a backtick there is never literal and
 //! `<<` is a shift. Anything else (`(( : #'` .. `) )`, unbalanced) is two
 //! ordinary parens, i.e. nested subshells, lexed normally.
@@ -219,10 +220,11 @@ fn word_boundary_before(b: &[u8], i: usize) -> bool {
 }
 
 /// End (exclusive) of the arithmetic span opened by the `((` at `i`, or `None`
-/// when `((` is not an arithmetic command: the parens (counted, skipping
-/// quoted spans) must balance with the final two closing parens ADJACENT
-/// (`((`..`))`). Otherwise bash re-reads `((` as nested subshells
-/// (`(( : #'` .. `) )`), and so does the lexer.
+/// when `((` is not an arithmetic command. bash's test (parse_arith_cmd): the
+/// paren matching the SECOND `(` (parens counted, quoted spans skipped) must
+/// be immediately followed by the `)` that closes the first. Otherwise bash
+/// re-reads `((` as nested subshells (`(( : #'` .. `) )`, `(( a ) ; : # (b))`),
+/// and so does the lexer.
 fn arith_end(b: &[u8], i: usize) -> Option<usize> {
     let n = b.len();
     let mut depth = 0usize;
@@ -243,8 +245,12 @@ fn arith_end(b: &[u8], i: usize) -> Option<usize> {
             b'(' => depth += 1,
             b')' => {
                 depth -= 1;
-                if depth == 0 {
-                    return (j > i + 2 && b[j - 1] == b')').then_some(j + 1);
+                if depth == 1 {
+                    // The paren matching the SECOND `(` just closed (depth
+                    // first returns to 1 exactly there). bash's own test:
+                    // arithmetic iff the very next byte is the `)` closing
+                    // the first `(`.
+                    return (b.get(j + 1) == Some(&b')')).then_some(j + 2);
                 }
             }
             _ => {}

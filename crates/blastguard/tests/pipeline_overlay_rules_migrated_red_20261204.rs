@@ -287,7 +287,10 @@ fn every_overlay_rule_defined_with_decision_and_reason() {
             continue;
         }
         if block_of(&own, r.id).is_none() {
-            bad.push(format!("{}: not defined in rules/pipeline_overlay.toml", r.id));
+            bad.push(format!(
+                "{}: not defined in rules/pipeline_overlay.toml",
+                r.id
+            ));
         }
         if field_of(&toml, r.id, "decision").as_deref() != Some(r.decision) {
             bad.push(format!(
@@ -383,12 +386,18 @@ fn c4_overlay_functions_build_no_decisions() {
     let mut left = Vec::new();
     for f in fns {
         let body = fn_body(&code, f).unwrap_or_else(|| panic!("fn {f} not found in src/main.rs"));
-        assert!(body.lines().count() >= 3, "fn {f} body suspiciously short: {body:?}");
+        assert!(
+            body.lines().count() >= 3,
+            "fn {f} body suspiciously short: {body:?}"
+        );
         for l in builders_in(&body) {
             left.push(format!("fn {f}: {l}"));
         }
     }
-    assert!(left.is_empty(), "C4 overlay functions still build Decisions: {left:#?}");
+    assert!(
+        left.is_empty(),
+        "C4 overlay functions still build Decisions: {left:#?}"
+    );
 }
 
 /// The legacy reason strings are gone from `src/main.rs` code (they live in the
@@ -408,7 +417,10 @@ fn legacy_c4_reason_text_removed_from_main() {
         "blastguard could not parse this hook payload",
     ];
     let still: Vec<&&str> = legacy.iter().filter(|s| code.contains(**s)).collect();
-    assert!(still.is_empty(), "legacy overlay text still in main.rs: {still:?}");
+    assert!(
+        still.is_empty(),
+        "legacy overlay text still in main.rs: {still:?}"
+    );
 }
 
 // ---------------------------------------------------------------------------
@@ -435,9 +447,12 @@ fn hook(home: &PathBuf, session: &str, interactive: bool, stdin: &str) -> (Strin
         cmd.env("CLAUDE_CODE_SESSION_ID", session);
     }
     if interactive {
-        cmd.env("CLAUDECODE", "1").env("CLAUDE_CODE_ENTRYPOINT", "cli");
+        cmd.env("CLAUDECODE", "1")
+            .env("CLAUDE_CODE_ENTRYPOINT", "cli");
     }
-    cmd.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped());
+    cmd.stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
     let out = bounded::run_bounded(&mut cmd, stdin.as_bytes(), bounded::HOOK_DEADLINE);
     let stdout = String::from_utf8_lossy(&out.stdout).into_owned();
     if stdout.trim().is_empty() {
@@ -450,7 +465,10 @@ fn hook(home: &PathBuf, session: &str, interactive: bool, stdin: &str) -> (Strin
         .unwrap_or_else(|| panic!("no hookSpecificOutput in {stdout}"));
     (
         h["permissionDecision"].as_str().unwrap_or("").to_string(),
-        h["permissionDecisionReason"].as_str().unwrap_or("").to_string(),
+        h["permissionDecisionReason"]
+            .as_str()
+            .unwrap_or("")
+            .to_string(),
     )
 }
 
@@ -507,7 +525,10 @@ fn hook_system_harm_deny_stays_deny_in_subagent_and_never_gets_the_prefix() {
     let home = scratch_home("harm-sub");
     for agent in [None, Some("agent-x")] {
         let (d, reason) = hook(&home, "", true, &bash_payload(HARM_CMD, agent));
-        assert_eq!(d, "deny", "system harm must be Deny (agent {agent:?}); reason: {reason}");
+        assert_eq!(
+            d, "deny",
+            "system harm must be Deny (agent {agent:?}); reason: {reason}"
+        );
         assert!(
             !reason.contains(SUBAGENT_PREFIX),
             "a Deny is never rewritten by the subagent overlay: {reason}"
@@ -519,7 +540,10 @@ fn hook_system_harm_deny_stays_deny_in_subagent_and_never_gets_the_prefix() {
 fn hook_unreadable_payload_is_ask_with_the_pinned_text() {
     let home = scratch_home("unreadable");
     let (d, reason) = hook(&home, "", true, "this is { not a hook payload");
-    assert_eq!(d, "ask", "unreadable non-empty payload must be Ask; reason: {reason}");
+    assert_eq!(
+        d, "ask",
+        "unreadable non-empty payload must be Ask; reason: {reason}"
+    );
     assert!(
         reason.contains(UNREADABLE),
         "unreadable-payload reason text changed: {reason}"
@@ -532,9 +556,15 @@ fn hook_repeat_deny_becomes_ask_with_suffix_once_per_session() {
     let cmd = "git reset --hard";
     let (d1, r1) = hook(&home, "sessA", false, &bash_payload(cmd, None));
     assert_eq!(d1, "deny", "first request must be refused; reason: {r1}");
-    assert!(!r1.contains(REPEAT_SUFFIX), "first refusal carries no repeat suffix");
+    assert!(
+        !r1.contains(REPEAT_SUFFIX),
+        "first refusal carries no repeat suffix"
+    );
     let (d2, r2) = hook(&home, "sessA", false, &bash_payload(cmd, None));
-    assert_eq!(d2, "ask", "second identical request must be handed back as Ask; reason: {r2}");
+    assert_eq!(
+        d2, "ask",
+        "second identical request must be handed back as Ask; reason: {r2}"
+    );
     assert!(
         r2.ends_with(REPEAT_SUFFIX) && r2.starts_with(r1.trim_end()),
         "repeat Ask = original reason + suffix.\nfirst: {r1}\nsecond: {r2}"
@@ -546,7 +576,10 @@ fn hook_repeat_system_harm_stays_deny_every_time() {
     let home = scratch_home("repeat-harm");
     for n in 1..=3 {
         let (d, reason) = hook(&home, "sessH", false, &bash_payload(HARM_CMD, None));
-        assert_eq!(d, "deny", "request #{n} of a system-harm command must stay Deny; reason: {reason}");
+        assert_eq!(
+            d, "deny",
+            "request #{n} of a system-harm command must stay Deny; reason: {reason}"
+        );
         assert!(
             !reason.contains(REPEAT_SUFFIX),
             "system-harm Deny must never carry the repeat suffix (#{n}): {reason}"

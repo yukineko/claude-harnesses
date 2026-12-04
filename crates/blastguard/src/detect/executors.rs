@@ -44,6 +44,39 @@ fn note_payload(facts: &mut ExecutorsFacts, inner: &Decision) {
     }
 }
 
+/// What one executor sub-analysis found: either another analysis's verdict (which
+/// is composed, not authored here), or a class this module observed together with
+/// the names it mentions. The sentence for an observed class belongs to the rule
+/// in `rules/executors.toml`, never to this module.
+enum Found {
+    Verdict(Decision),
+    Observed {
+        class: &'static str,
+        name: String,
+        arg: String,
+    },
+}
+
+impl Found {
+    fn observed(class: &'static str, name: impl Into<String>, arg: impl Into<String>) -> Self {
+        Found::Observed {
+            class,
+            name: name.into(),
+            arg: arg.into(),
+        }
+    }
+}
+
+/// Fold a [`Found`] into the facts.
+fn note_found(facts: &mut ExecutorsFacts, found: &Found) {
+    match found {
+        Found::Verdict(d) => note_payload(facts, d),
+        Found::Observed { class, name, arg } => {
+            facts.note_class_arg(class, name.clone(), arg.clone());
+        }
+    }
+}
+
 /// Evaluate `facts` with the bundled executors rules and record the outcome for
 /// shadow composition. Anything the rules do not decide is an Ask, never an
 /// Allow. Every conclusion of this module comes from here: the code around it
@@ -356,12 +389,10 @@ fn awk_program_facts(
         }
     }
     if let Some(what) = sites.computed {
-        facts.note_class(
+        facts.note_class_arg(
             xf::CLASS_COMPUTED_COMMAND,
-            format!(
-                "`{cmd}` runs a shell command from its program ({what}) — the command is assembled \
-when awk runs, so blastguard cannot see what would actually execute"
-            ),
+            cmd.to_string(),
+            what.to_string(),
         );
     }
 }
@@ -634,7 +665,7 @@ pub(super) fn git_exec_config_verdict(rest: &[&str], depth: usize, ctx: &Ctx<'_>
         };
         if let Some(a) = assignment {
             let a = first_shell_word(a).unwrap_or_default();
-            note_payload(&mut facts, &judge_git_config(&a, from_env, depth, ctx));
+            note_found(&mut facts, &judge_git_config(&a, from_env, depth, ctx));
             if facts.payload_refused() {
                 return judge(&facts);
             }
@@ -644,33 +675,26 @@ pub(super) fn git_exec_config_verdict(rest: &[&str], depth: usize, ctx: &Ctx<'_>
     judge(&facts)
 }
 
-fn judge_git_config(assignment: &str, from_env: bool, depth: usize, ctx: &Ctx<'_>) -> Decision {
+fn judge_git_config(assignment: &str, from_env: bool, depth: usize, ctx: &Ctx<'_>) -> Found {
     // `-c key` with no `=` sets the boolean `true`: nothing to run.
     let Some((key, value)) = assignment.split_once('=') else {
-        return Decision::Allow;
+        return Found::Verdict(Decision::Allow);
     };
     let key = key.trim().to_ascii_lowercase();
     let Some(kind) = git_key_kind(&key) else {
-        return Decision::Allow;
+        return Found::Verdict(Decision::Allow);
     };
     if from_env && !matches!(kind, GitKeyKind::Include) {
-        return Decision::ask(format!(
-            "`git --config-env {key}=…` takes a command git will run from an environment \
-variable — its value only exists at run time, so blastguard cannot see what would execute"
-        ));
+        return Found::observed(xf::CLASS_GIT_CONFIG_ENV, key, "");
     }
     if depth >= MAX_SHELL_DEPTH {
-        return depth_exhausted();
+        return Found::Verdict(depth_exhausted());
     }
-    match kind {
-        GitKeyKind::Include => Decision::ask(format!(
-            "`git -c {key}=…` loads a config file for this command, and that file can set a \
-pager, editor, alias or hook that git will run — its contents are not on the command line, so \
-blastguard cannot see what would execute"
-        )),
+    Found::Verdict(match kind {
+        GitKeyKind::Include => return Found::observed(xf::CLASS_GIT_CONFIG_INCLUDE, key, ""),
         GitKeyKind::Shell { bool_ok } => {
             if bool_ok && is_git_bool(value) {
-                return Decision::Allow;
+                return Found::Verdict(Decision::Allow);
             }
             // `credential.helper=!cmd` is a shell line after the `!`; a bare
             // name is `git credential-<name>`, a path is that program.
@@ -690,7 +714,7 @@ blastguard cannot see what would execute"
                 git_verdict(&tokens, None, &[], ctx)
             }
         },
-    }
+    })
 }
 
 // ------------------------------------------------------- exec env vars ------
@@ -832,19 +856,13 @@ pub(super) fn env_exec_var_verdict(seg: &str, line: &str, depth: usize, ctx: &Ct
         let seen = earlier;
         earlier.note(head_base);
         if let Some(d) = non_equals_assignment(&words, i, seen) {
-            note_payload(&mut facts, &d);
+            note_found(&mut facts, &d);
             if facts.payload_refused() {
                 return judge(&facts);
             }
         }
         if exporting_context && is_watched_env_name(head) && !line_assigns_literally(line, head) {
-            facts.note_class(
-                xf::CLASS_EXPORTED_UNASSIGNED,
-                format!(
-                    "`{head}` is exported here, and its value is not assigned on this command line \
-— a program may run or load it, and blastguard cannot see what it is"
-                ),
-            );
+            facts.note_class(xf::CLASS_EXPORTED_UNASSIGNED, head.to_string());
         }
         let parsed: Option<(String, Option<String>, String)> =
             if let Some((name, raw_value)) = env_assignment(word) {
@@ -873,8 +891,8 @@ pub(super) fn env_exec_var_verdict(seg: &str, line: &str, depth: usize, ctx: &Ct
         let name = name.as_str();
         let verdict = if EXEC_ENV_VARS.contains(&name) {
             match value {
-                Some(v) if v.trim().is_empty() => Decision::Allow,
-                Some(v) => match git_env_config_key(name) {
+                Some(v) if v.trim().is_empty() => Found::Verdict(Decision::Allow),
+                Some(v) => Found::Verdict(match git_env_config_key(name) {
                     Some(key) => git_env_ban_verdict(name, key, &v, depth, ctx),
                     None => {
                         // less's input preprocessor: a leading `|` (or `||`) marks
@@ -886,22 +904,16 @@ pub(super) fn env_exec_var_verdict(seg: &str, line: &str, depth: usize, ctx: &Ct
                         };
                         analyze_shell_payload(&payload, depth, ctx)
                     }
-                },
-                None => Decision::ask(format!(
-                    "`{name}` is a command line a program runs, and its value `{raw_value}` \
-cannot be resolved to one literal — blastguard cannot see what would execute"
-                )),
+                }),
+                None => Found::observed(xf::CLASS_EXEC_ENV_UNRESOLVED, name, raw_value.as_str()),
             }
         } else if LOAD_ENV_VARS.contains(&name) {
             match value.as_deref().map(str::trim) {
-                Some("" | "/dev/null") => Decision::Allow,
+                Some("" | "/dev/null") => Found::Verdict(Decision::Allow),
                 Some(v) if name == "ENV" && !v.contains('/') && !expands_at_run_time(v) => {
-                    Decision::Allow
+                    Found::Verdict(Decision::Allow)
                 }
-                _ => Decision::ask(format!(
-                    "`{name}={raw_value}` makes a program load code or configuration from a \
-file — what would run is in that file, not on the command line, so blastguard cannot see it"
-                )),
+                _ => Found::observed(xf::CLASS_LOAD_ENV, name, raw_value.as_str()),
             }
         } else if name == "GIT_CONFIG_PARAMETERS" {
             git_config_parameters_verdict(value.as_deref(), depth, ctx)
@@ -914,7 +926,7 @@ file — what would run is in that file, not on the command line, so blastguard 
         } else {
             continue;
         };
-        note_payload(&mut facts, &verdict);
+        note_found(&mut facts, &verdict);
         if facts.payload_refused() {
             return judge(&facts);
         }
@@ -923,13 +935,7 @@ file — what would run is in that file, not on the command line, so blastguard 
         let key = match key {
             Some(k) if !expands_at_run_time(k) => k,
             _ => {
-                facts.note_class(
-                    xf::CLASS_CONFIG_KEY_UNRESOLVED,
-                    format!(
-                        "`GIT_CONFIG_KEY_{n}` names a git config key blastguard cannot resolve to \
-one literal — it cannot tell whether git would run its value as a command"
-                    ),
-                );
+                facts.note_class(xf::CLASS_CONFIG_KEY_UNRESOLVED, n.clone());
                 continue;
             }
         };
@@ -950,16 +956,12 @@ one literal — it cannot tell whether git would run its value as a command"
             // the environment): the `--config-env` case, judged the same way —
             // but reported in this variable's own terms.
             None => match judge_git_config(&format!("{key}="), true, depth, ctx) {
-                Decision::Allow => Decision::Allow,
-                Decision::Deny(r) => Decision::Deny(r),
-                _ => Decision::ask(format!(
-                    "`GIT_CONFIG_KEY_{n}={key}` sets a git config key whose value git may run, \
-and `GIT_CONFIG_VALUE_{n}` is not a literal on this command line — blastguard cannot see what \
-would execute"
-                )),
+                Found::Verdict(Decision::Allow) => Found::Verdict(Decision::Allow),
+                Found::Verdict(Decision::Deny(r)) => Found::Verdict(Decision::Deny(r)),
+                _ => Found::observed(xf::CLASS_GIT_CONFIG_KEY_ENV, n.as_str(), key.as_str()),
             },
         };
-        note_payload(&mut facts, &verdict);
+        note_found(&mut facts, &verdict);
         if facts.payload_refused() {
             return judge(&facts);
         }
@@ -968,13 +970,7 @@ would execute"
         if config_keys.iter().any(|(m, _)| m == n) {
             continue;
         }
-        facts.note_class(
-            xf::CLASS_CONFIG_VALUE_ORPHAN,
-            format!(
-                "`GIT_CONFIG_VALUE_{n}` is set without `GIT_CONFIG_KEY_{n}` on this command line — \
-the key comes from the environment, and git may run this value as a command"
-            ),
-        );
+        facts.note_class(xf::CLASS_CONFIG_VALUE_ORPHAN, n.clone());
     }
     judge(&facts)
 }
@@ -1006,14 +1002,9 @@ fn line_assigns_literally(line: &str, name: &str) -> bool {
 /// `earlier` says whether any of `words[..i]` has the base `printf` / `read`
 /// (the base of a word being its unquoted literal value, or the word itself,
 /// after its last `/`).
-fn non_equals_assignment(words: &[String], i: usize, earlier: EarlierBases) -> Option<Decision> {
+fn non_equals_assignment(words: &[String], i: usize, earlier: EarlierBases) -> Option<Found> {
     let word = words[i].as_str();
-    let ask = |name: &str, how: &str| {
-        Some(Decision::ask(format!(
-            "`{name}` is assigned by {how}, so its value is not on the command line — a program \
-may run or load it, and blastguard cannot see what it is"
-        )))
-    };
+    let ask = |name: &str, how: &str| Some(Found::observed(xf::CLASS_WATCHED_ASSIGN, name, how));
     let mut rest = word;
     while let Some(pos) = rest.find("${") {
         let body = &rest[pos + 2..];
@@ -1064,14 +1055,8 @@ impl EarlierBases {
 /// Judge git's serialised `-c` list as carried by `GIT_CONFIG_PARAMETERS`.
 /// `list` is the value already resolved to a literal, or `None` when it could
 /// not be.
-fn git_config_parameters_verdict(list: Option<&str>, depth: usize, ctx: &Ctx<'_>) -> Decision {
-    let unparseable = || {
-        Decision::ask(
-            "`GIT_CONFIG_PARAMETERS` sets git config for this command, and blastguard cannot \
-parse its value into literal `key=value` entries — it cannot tell whether git would run one as a \
-command",
-        )
-    };
+fn git_config_parameters_verdict(list: Option<&str>, depth: usize, ctx: &Ctx<'_>) -> Found {
+    let unparseable = || Found::observed(xf::CLASS_GIT_CONFIG_PARAMETERS, "", "");
     let Some(list) = list else {
         return unparseable();
     };
@@ -1079,16 +1064,29 @@ command",
         return unparseable();
     }
     let mut acc = VerdictAcc::default();
+    // The first entry that is an observed class (not a composed verdict). It is
+    // reported unless a later entry is a Deny, which short-circuits as before.
+    let mut observed: Option<Found> = None;
     for entry in quote_aware_words(list) {
         let Some(assignment) = unquote_literal_value(&entry) else {
             return unparseable();
         };
-        let verdict = git_env_config_verdict("GIT_CONFIG_PARAMETERS", &assignment, depth, ctx);
-        if let Some(deny) = acc.record(verdict) {
-            return deny;
+        match git_env_config_verdict("GIT_CONFIG_PARAMETERS", &assignment, depth, ctx) {
+            Found::Verdict(verdict) => {
+                if let Some(deny) = acc.record(verdict) {
+                    return Found::Verdict(deny);
+                }
+            }
+            found @ Found::Observed { .. } => {
+                observed.get_or_insert(found);
+            }
         }
     }
-    acc.finish()
+    let rest = acc.finish();
+    match observed {
+        Some(found) if matches!(rest, Decision::Allow | Decision::Ask(_)) => found,
+        _ => Found::Verdict(rest),
+    }
 }
 
 /// The git config key whose value a git environment variable overrides
@@ -1134,9 +1132,9 @@ fn git_env_ban_verdict(
 /// when the setting runs a command ([`git_config_command`]) — Deny whatever
 /// that command is (backlog 3c750df2). A Deny from the judgement wins, so its
 /// reason survives.
-fn git_env_config_verdict(what: &str, assignment: &str, depth: usize, ctx: &Ctx<'_>) -> Decision {
+fn git_env_config_verdict(what: &str, assignment: &str, depth: usize, ctx: &Ctx<'_>) -> Found {
     let judged = judge_git_config(assignment, false, depth, ctx);
-    if judged.is_deny() {
+    if matches!(judged, Found::Verdict(Decision::Deny(_))) {
         return judged;
     }
     let banned = assignment.split_once('=').and_then(|(k, v)| {
@@ -1146,7 +1144,9 @@ fn git_env_config_verdict(what: &str, assignment: &str, depth: usize, ctx: &Ctx<
         (ext || git_config_command(&key, v).is_some()).then_some(key)
     });
     match banned {
-        Some(key) => Decision::deny(super::git::env_exec_ban_reason(&format!("{what} ({key})"))),
+        Some(key) => Found::Verdict(Decision::deny(super::git::env_exec_ban_reason(&format!(
+            "{what} ({key})"
+        )))),
         None => judged,
     }
 }
@@ -1343,14 +1343,11 @@ fn shell_word(arg: &str) -> String {
 /// The command line env runs for `-S`: the operand (the shell word starting
 /// at `words[0]`, read off `source`) split by [`env_split_argv`], re-quoted
 /// word by word, behind `env ` so env's own option and assignment handling is
-/// judged again, followed by the later words as shell text. `Err` is the Ask.
+/// judged again, followed by the later words as shell text. `Err` is the reason
+/// word that makes it unresolvable (the Ask's sentence belongs to the rule).
 fn env_split_command_line(words: &[&str], source: &str) -> Result<String, String> {
-    let refuse = |why: &str| {
-        format!(
-            "`env -S`'s operand holds {why} — blastguard cannot tell what command line env builds \
-from it, so it refuses to guess"
-        )
-    };
+    // `Err` carries only the WHY word; the sentence is the rule's (`{exec.name}`).
+    let refuse = |why: &str| why.to_string();
     let Some(span) = shell_word_token_span(words, 0) else {
         return Err(refuse("an unterminated shell quote"));
     };
@@ -1403,7 +1400,7 @@ pub(super) fn env_split_string_verdict(
     if !words.is_empty() {
         match env_split_command_line(&words, source) {
             Ok(line) => note_payload(&mut facts, &analyze_shell_payload(&line, depth, ctx)),
-            Err(detail) => facts.note_class(xf::CLASS_SPLIT_UNRESOLVABLE, detail),
+            Err(why) => facts.note_class(xf::CLASS_SPLIT_UNRESOLVABLE, why),
         }
         if facts.payload_refused() {
             return Some(judge(&facts));

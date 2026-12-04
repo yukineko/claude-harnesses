@@ -802,6 +802,68 @@ fn glob_spelling_hits(ctx: &Ctx<'_>, p: &str) -> Vec<String> {
         .unwrap_or_default()
 }
 
+/// Judges the operand with its PARENT directory canonicalised (symlinks
+/// resolved) and returns a [`RealParent`] saying whether `hit` holds for the
+/// real path (or that this could not be determined): `rm lnk/f` removes `f` inside the real directory `lnk`
+/// points at, so that is the path judged. The final component is kept as
+/// spelled (a symlink there is removed itself).
+///
+/// Three outcomes ([`RealParent`]): `Hit` (the real path is protected), `Miss`
+/// (determined not protected), `Undetermined` (the parent could not be
+/// resolved for a reason other than "it does not exist"). A parent that does
+/// not exist (`NotFound`) is a FACT — there is no directory, so it cannot be a
+/// symlink into a protected directory — and is a `Miss`. Any other error
+/// (permission denied, symlink loop, ...) says nothing about where the path
+/// lands, so it is `Undetermined` and the caller must resolve it restrictively.
+fn real_parent_judge(ctx: &Ctx<'_>, path: &str, hit: impl Fn(&str) -> bool) -> RealParent {
+    let unquoted = unquoted_operand(path);
+    let mut undetermined: Option<String> = None;
+    for p in [Some(path), unquoted.as_deref()].into_iter().flatten() {
+        let abs = if p.starts_with('/') {
+            Some(p.to_string())
+        } else {
+            cwd_joined(ctx, p)
+        };
+        let Some(abs) = abs else { continue };
+        let ap = std::path::Path::new(&abs);
+        let (Some(parent), Some(name)) = (ap.parent(), ap.file_name()) else {
+            continue;
+        };
+        match std::fs::canonicalize(parent) {
+            Ok(real) => {
+                if hit(&real.join(name).to_string_lossy()) {
+                    return RealParent::Hit;
+                }
+            }
+            // Determined: no such directory, so nothing to be a symlink into.
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+            Err(e) => {
+                undetermined
+                    .get_or_insert(format!("cannot resolve the parent directory of {p} ({e})"));
+            }
+        }
+    }
+    undetermined.map_or(RealParent::Miss, RealParent::Undetermined)
+}
+
+/// Result of judging an operand through its canonicalised parent directory.
+enum RealParent {
+    Hit,
+    Miss,
+    Undetermined(String),
+}
+
+/// Why the parent directory of `path` could not be resolved (an error other
+/// than `NotFound`) while no spelling of it hit a protected path, or `None`.
+/// A caller that would otherwise Allow must resolve this restrictively (Ask).
+pub(super) fn protected_real_parent_undetermined(ctx: &Ctx<'_>, path: &str) -> Option<String> {
+    let hit = |p: &str| exclude::is_protected_path(p) && !ctx.in_worktree_checkout(p);
+    match real_parent_judge(ctx, path, hit) {
+        RealParent::Undetermined(why) => Some(why),
+        RealParent::Hit | RealParent::Miss => None,
+    }
+}
+
 /// Deny reason for an operation that DISARMS a protected gate/hook/policy path
 /// without writing a single byte to it, or `None` when the target is not one.
 ///
@@ -818,7 +880,9 @@ fn glob_spelling_hits(ctx: &Ctx<'_>, p: &str) -> Vec<String> {
 /// are different recurring failures and want different signatures.
 pub(super) fn protected_disarm_deny(ctx: &Ctx<'_>, action: &str, path: &str) -> Option<Decision> {
     let hit = |p: &str| exclude::is_protected_path(p) && !ctx.in_worktree_checkout(p);
-    if hit_any_spelling(ctx, path, hit) {
+    if hit_any_spelling(ctx, path, hit)
+        || matches!(real_parent_judge(ctx, path, hit), RealParent::Hit)
+    {
         Some(judge(
             action,
             class::DISARM,

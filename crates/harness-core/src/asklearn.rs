@@ -16,7 +16,8 @@
 //! blastguard only READS it, and only for a call it would otherwise `Ask`
 //! about. This module never decides a verdict: it describes what humans
 //! answered. The hard guards (never override a Deny, never Allow system harm
-//! or a System / ProtectedConfig target) are enforced here ([`learn`],
+//! or a System target; user ruling 2026-12-04: ProtectedConfig, MainTree,
+//! Home and Undetermined ARE learnable now) are enforced here ([`learn`],
 //! [`lookup`]) AND again in blastguard itself, because the table file is
 //! untrusted input to the verdict side.
 
@@ -30,10 +31,11 @@ pub const TABLE_VAR: &str = "BLASTGUARD_LEARNED_TABLE";
 /// The on-disk table version this build reads and writes.
 pub const TABLE_VERSION: u32 = 1;
 
-/// Approvals needed for a learned Allow.
-pub const MIN_APPROVALS: u64 = 3;
-/// Distinct sessions needed for a learned Allow.
-pub const MIN_SESSIONS: u64 = 2;
+/// Approvals needed for a learned Allow (user ruling 2026-12-04: 1 approval,
+/// 0 declines; any decline still yields a Deny).
+pub const MIN_APPROVALS: u64 = 1;
+/// Distinct sessions needed for a learned Allow (user ruling 2026-12-04: 1).
+pub const MIN_SESSIONS: u64 = 1;
 
 /// A sample command is truncated to this many characters in the table.
 pub const SAMPLE_CHARS: usize = 300;
@@ -52,13 +54,26 @@ pub enum TargetClass {
     Worktree,
     /// Inside a session scratchpad.
     Scratchpad,
-    /// Gate / hook / policy / shell-rc config. Never auto-Allowed.
+    /// Gate / hook / policy / shell-rc config. Learnable as Allow after 1
+    /// approval / 0 declines (user ruling 2026-12-04), except the gate's own
+    /// files, which are [`TargetClass::GateSelf`].
     ProtectedConfig,
-    /// A system directory. Never auto-Allowed.
+    /// A system directory. Never learned as Allow.
     System,
+    /// The gate's own files (blastguard's learned table, its rules dir, its
+    /// installed plugin bins/hooks/rules). Protected config, but a distinct
+    /// class so an approval of an ordinary protected-config write can never
+    /// share a key with (and thereby grant) a write to the gate itself
+    /// (user ruling 2026-12-04). Covers the learned table
+    /// (`~/.blastguard/learned`), the rules dir (`crates/blastguard/rules`),
+    /// the installed plugin cache (`.claude/plugins/cache/*/blastguard`) and
+    /// the marketplace checkout (`.claude/plugins/marketplaces/**/crates/blastguard`),
+    /// also through a symlink. Never learned as Allow.
+    GateSelf,
     /// The MAIN working tree of a git repository (git-dir == common-dir, not a
-    /// linked worktree). CLAUDE.md §8: main only receives merges, so a git
-    /// write there is never learned as Allow (deny learning still applies).
+    /// linked worktree). CLAUDE.md §8: main only receives merges. Allow-learnable
+    /// after 1 approval / 0 declines like every class but System / GateSelf
+    /// (ruling 2026-12-04; Deny learning applies as always).
     MainTree,
     /// Any other path under `$HOME`.
     Home,
@@ -87,6 +102,7 @@ impl TargetClass {
             TargetClass::Scratchpad => "s4-scratchpad",
             TargetClass::ProtectedConfig => "s4-protected-config",
             TargetClass::System => "s4-system",
+            TargetClass::GateSelf => "s4-gate-self",
             TargetClass::MainTree => "s4-main-tree",
             TargetClass::Home => "s4-home",
             TargetClass::Undetermined => "s4-undetermined",
@@ -101,6 +117,7 @@ impl TargetClass {
             "s4-scratchpad" => TargetClass::Scratchpad,
             "s4-protected-config" => TargetClass::ProtectedConfig,
             "s4-system" => TargetClass::System,
+            "s4-gate-self" => TargetClass::GateSelf,
             "s4-main-tree" => TargetClass::MainTree,
             "s4-home" => TargetClass::Home,
             "s4-undetermined" => TargetClass::Undetermined,
@@ -110,11 +127,11 @@ impl TargetClass {
     }
 
     /// Classes that are never learned as Allow (deny learning still applies).
+    /// `System`, and `GateSelf` (the gate's own files: a learned Allow there
+    /// is a self-grant). User ruling 2026-12-04: other protected config, main
+    /// tree, home and undetermined are learnable with 1 approval / 0 declines.
     pub fn never_allowed(&self) -> bool {
-        matches!(
-            self,
-            TargetClass::System | TargetClass::ProtectedConfig | TargetClass::MainTree
-        )
+        matches!(self, TargetClass::System | TargetClass::GateSelf)
     }
 }
 

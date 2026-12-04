@@ -21,8 +21,9 @@
 use super::argv::{parse, Opt, Spec};
 use super::{
     git_moved_dir, positional_operands, protected_disarm_deny, protected_glob_deny,
-    protected_tree_deny, Ctx, Decision, Determination,
+    protected_tree_deny, Ctx, Determination, Probe,
 };
+use crate::facts::git::{seen_class as sc, Seen};
 
 /// The options of `git rm`.
 const RM_OPTS: &[Opt] = &[
@@ -39,16 +40,16 @@ const RM_OPTS: &[Opt] = &[
 
 /// Verdict for `git rm`. `global` are the words before the subcommand (`-C`,
 /// `-c`, …); `args` the words after it.
-pub(super) fn git_rm_verdict(ctx: &Ctx<'_>, global: &[&str], args: &[&str]) -> Decision {
+pub(super) fn git_rm_verdict(ctx: &Ctx<'_>, global: &[&str], args: &[&str]) -> Probe {
     for op in positional_operands(args, &[]) {
         if let Some(deny) = protected_disarm_deny(ctx, "git rm", op) {
-            return deny;
+            return deny.into();
         }
         if let Some(deny) = protected_tree_deny(ctx, "git rm", op) {
-            return deny;
+            return deny.into();
         }
         if let Some(deny) = protected_glob_deny("git rm operand", op) {
-            return deny;
+            return deny.into();
         }
     }
     let recursive = args.iter().take_while(|t| **t != "--").any(|t| {
@@ -69,23 +70,16 @@ pub(super) fn git_rm_verdict(ctx: &Ctx<'_>, global: &[&str], args: &[&str]) -> D
             Determination::Known(Some(d)) => Some(d),
             Determination::Known(None) => ctx.base_for("git").map(str::to_string),
             Determination::Undetermined(u) => {
-                return Decision::ask(format!(
-                    "git rm -r runs in a directory that could not be placed ({}) — \
-blastguard cannot tell which tracked files it deletes and refuses to guess",
-                    u.reason().as_str()
-                ));
+                return Probe::seen(Seen::new(sc::RM_CWD_UNPLACED).why(u.reason().as_str()));
             }
         };
         for op in positional_operands(args, &[]) {
             if let Some(why) =
                 crate::deletion::git_rm_main_tree_refusal(ctx.scope, op, base.as_deref())
             {
-                return Decision::ask(format!(
-                    "git rm -r {op}: {why} — a recursive delete of tracked files is not \
-an Allow here, and blastguard refuses to guess"
-                ));
+                return Probe::seen(Seen::new(sc::RM_MAIN_TREE).op(op).why(why));
             }
         }
     }
-    Decision::Allow
+    Probe::Allow
 }

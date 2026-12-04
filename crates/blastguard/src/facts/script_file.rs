@@ -28,6 +28,9 @@ pub mod class {
     pub const PAYLOAD_ASK: &str = "payload_ask";
     /// 本文を再解析した結果が拒否に解決した。
     pub const PAYLOAD_DENY: &str = "payload_deny";
+    /// 本文をシェルスクリプトとして再解析した結果が確認 (または判定不能) に解決した。
+    /// 書き込みの形の説明は `shape` に載り、理由文は `{script.shape}: {script.detail}`。
+    pub const PAYLOAD_SHELL_ASK: &str = "payload_shell_ask";
 }
 
 /// 1 つの書き込み (here-string のスパン 1 つ / 書かれたファイルの本文の読み 1 つ) の事実。
@@ -40,4 +43,7 @@ pub struct ScriptFileFacts {
     /// 理由文用: `unreadable` なら読めない理由を含む形、`payload_ask` / `payload_deny` なら
     /// 再解析が出した理由文 (書き込みの形の説明が付く場合は付いたまま)。
     pub detail: String,
+    /// 理由文用 (`{script.shape}`): 書き込みの形の説明。`payload_shell_ask` でだけ使う
+    /// (それ以外は空)。
+    pub shape: String,
 }

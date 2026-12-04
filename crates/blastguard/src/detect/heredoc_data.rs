@@ -1498,10 +1498,7 @@ pub(super) fn judged_with_python_body_replaced(
         // cannot be judged apart from it, so refuse (never Allow).
         Some(Err(())) => super::stronger(
             judged,
-            Decision::ask(
-                "the lines after a Python program fed on stdin could not be judged apart \
-                 from its text (no stand-in line stays clear of the here-document delimiter)",
-            ),
+            super::interpreter::judge_python_stdin_body_no_stand_in(),
         ),
         None => judged,
     }

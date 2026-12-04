@@ -22,6 +22,8 @@
 //! migrated. One function is a sample, not the inventory; the inventory of
 //! remaining shape functions is the first step of the backlog item.
 
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+
 #[path = "support/bounded.rs"]
 mod bounded;
 

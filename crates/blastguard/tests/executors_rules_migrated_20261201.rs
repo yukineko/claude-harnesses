@@ -57,9 +57,21 @@ fn deny_outranks_a_class_ask() {
 #[test]
 fn an_observed_class_is_never_allowed() {
     let mut f = ExecutorsFacts::new("awk", SITE_AWK);
-    f.note_class(CLASS_COMPUTED_COMMAND, "assembled at run time".into());
+    f.note_class_arg(
+        CLASS_COMPUTED_COMMAND,
+        "awk".into(),
+        "assembled at run time".into(),
+    );
     let (d, rid) = eval(&f);
-    assert_eq!(d, Decision::Ask("assembled at run time".into()));
+    // R1b: the rule owns the sentence; the fact carries only the names.
+    assert_eq!(
+        d,
+        Decision::Ask(
+            "`awk` runs a shell command from its program (assembled at run time) — the command \
+is assembled when awk runs, so blastguard cannot see what would actually execute"
+                .into()
+        )
+    );
     assert_eq!(rid.as_deref(), Some("awk-computed-command"));
 
     let mut g = ExecutorsFacts::new("env", SITE_ENV_SPLIT);

@@ -16,9 +16,10 @@
 //! (`git rev-parse --show-toplevel --git-dir --git-common-dir`, [`GitLayout`]),
 //! asked once per directory with a timeout. A failed, timed-out or
 //! unparsable probe, or a hook-process environment that redirects git
-//! ([`git_env_redirected`]), is "not determined": no git class, never Allow.
+//! ([`git_env_redirected`]), is "not determined": no git class (`Undetermined`).
 //! A git command whose repository lies in a session scratchpad is
-//! `Undetermined` without asking git: never Allow-eligible.
+//! `Undetermined` without asking git. `Undetermined` IS Allow-learnable after
+//! one approval (user ruling 2026-12-04); only `System` and `GateSelf` never are.
 
 use crate::scope::SafeRoots;
 use harness_core::asklearn::{Shape, TargetClass, UNRESOLVED_VERB};
@@ -308,9 +309,12 @@ pub fn shape_of(
     // Round 9: a destination-writing tool the Allow gate does not model
     // (`cp` / `mv` / `install` / `ln` / `rsync` / `ditto` / `mkdir` / `touch`)
     // does not place its write: `cp f DIR` writes `DIR/<f>` through a symlink
-    // child and `mkdir` / `touch` carry no target row. Its class is never an
-    // Allow-eligible one; System / MainTree / ProtectedConfig / Home keep
-    // their own (more restrictive or equal) class.
+    // child and `mkdir` / `touch` carry no target row. Its class is never one
+    // that confirms the placement; System / MainTree / ProtectedConfig / Home
+    // keep their own class, and so does GateSelf (a gate self-file operand is
+    // a target whatever the verb, see detect/ast/shape.rs). (Allow-eligibility
+    // is no longer class-gated except for System and GateSelf: user ruling
+    // 2026-12-04; these tools stay unmodelled.)
     if matches!(
         target_class,
         TargetClass::None | TargetClass::Scratchpad | TargetClass::Worktree
@@ -339,7 +343,8 @@ const UNPLACED_WRITERS: &[&str] = &[
 pub fn class_of(targets: &[Target], ctx: &Ctx<'_>) -> TargetClass {
     fn rank(c: TargetClass) -> u8 {
         match c {
-            TargetClass::System => 7,
+            TargetClass::System => 8,
+            TargetClass::GateSelf => 7,
             TargetClass::MainTree => 6,
             TargetClass::ProtectedConfig => 5,
             TargetClass::Undetermined => 4,
@@ -399,21 +404,26 @@ fn is_claude_settings(path: &str) -> bool {
 /// not-yet-existing remainder) is classed too. System / protected config on
 /// either wins; a class the spelling and the real path disagree on, or a path
 /// whose real location cannot be determined (nothing of it canonicalises), is
-/// `Undetermined` (never Allow-learnable).
+/// `Undetermined` (Allow-learnable like every class but System and GateSelf,
+/// ruling 2026-12-04). A gate self-file on either is `GateSelf`.
 pub fn class_of_path(raw: &str, ctx: &Ctx<'_>) -> TargetClass {
     let lexical = class_of_path_spelled(raw, ctx);
-    if matches!(
-        lexical,
-        TargetClass::System | TargetClass::ProtectedConfig | TargetClass::Undetermined
-    ) {
+    if lexical == TargetClass::GateSelf {
         return lexical;
     }
-    let Some(abs) = absolute_of(raw, ctx) else {
-        return TargetClass::Undetermined;
-    };
-    let Some(real) = realpath_opt(&abs) else {
-        return TargetClass::Undetermined;
-    };
+    if lexical == TargetClass::System {
+        // A spelling under a system prefix (macOS `/var/...` is a symlink into
+        // `/private/var`) may still BE a gate self-file through a symlink:
+        // that is the more specific class. Both are never learned-Allow.
+        let real_self = absolute_of(raw, ctx)
+            .and_then(|a| realpath_opt(&a))
+            .is_some_and(|r| crate::exclude::is_gate_self_file(&r));
+        return if real_self {
+            TargetClass::GateSelf
+        } else {
+            lexical
+        };
+    }
     // The session roots are compared against the real path, so they are
     // canonicalised too (a symlinked `$TMPDIR` / cwd / home is not a mismatch).
     let canon_tmp = ctx.tmpdir.and_then(realpath_existing);
@@ -425,8 +435,34 @@ pub fn class_of_path(raw: &str, ctx: &Ctx<'_>) -> TargetClass {
         home: canon_home.as_deref().or(ctx.home),
         ..*ctx
     };
+    if matches!(
+        lexical,
+        TargetClass::ProtectedConfig | TargetClass::Undetermined
+    ) {
+        // The spelling is protected / undetermined, but the file it REALLY is
+        // may be System (`/tmp/x/hosts` with `/tmp/x -> /etc`) or a gate
+        // self-file (ruling 2026-12-04): those win. A real path that cannot
+        // be resolved keeps the spelled class (already restrictive: never
+        // placed, and a protected spelling stays protected).
+        if let Some(real) = absolute_of(raw, ctx).and_then(|a| realpath_opt(&a)) {
+            let real_class = class_of_path_spelled(&real, &real_ctx);
+            if matches!(real_class, TargetClass::System | TargetClass::GateSelf) {
+                return real_class;
+            }
+        }
+        return lexical;
+    }
+    let Some(abs) = absolute_of(raw, ctx) else {
+        return TargetClass::Undetermined;
+    };
+    let Some(real) = realpath_opt(&abs) else {
+        return TargetClass::Undetermined;
+    };
     let physical = class_of_path_spelled(&real, &real_ctx);
-    if matches!(physical, TargetClass::System | TargetClass::ProtectedConfig) {
+    if matches!(
+        physical,
+        TargetClass::System | TargetClass::GateSelf | TargetClass::ProtectedConfig
+    ) {
         return physical;
     }
     // An Allow-eligible class needs a spelling that IS the real path: no `..`
@@ -492,7 +528,7 @@ fn no_symlink_component(abs: &str) -> bool {
 
 /// `p` with every symlink resolved ([`realpath`]), or `None` when no prefix of
 /// it canonicalises.
-fn realpath_opt(p: &str) -> Option<String> {
+pub(crate) fn realpath_opt(p: &str) -> Option<String> {
     let mut cur = std::path::Path::new(p);
     loop {
         if std::fs::canonicalize(cur).is_ok() {
@@ -507,6 +543,12 @@ fn class_of_path_spelled(raw: &str, ctx: &Ctx<'_>) -> TargetClass {
     let raw = raw.trim();
     if raw.is_empty() || raw.contains(['$', '`', '*', '?', '[', '{', '\n']) {
         return TargetClass::Undetermined;
+    }
+    // The gate's own files are protected config too, but their own class
+    // (never learned-Allow, ruling 2026-12-04): checked before the generic
+    // protected-config test so they never share an ordinary key.
+    if crate::exclude::is_gate_self_file(raw) {
+        return TargetClass::GateSelf;
     }
     // Protected config is judged on the spelling as written too: a relative
     // `.githooks/x` is protected whatever the cwd is.
@@ -569,13 +611,15 @@ fn class_of_path_spelled(raw: &str, ctx: &Ctx<'_>) -> TargetClass {
     // "strictly inside a real linked-worktree checkout that sits directly in a
     // fixed container" -- ANY session's, the cwd need not be in it. A
     // checkout's own root and the storage container itself are not Worktree
-    // (they fall to Home / Undetermined below, never Allow-eligible).
+    // (they fall to Home / Undetermined below; both are Allow-learnable after
+    // one approval, ruling 2026-12-04: only System and GateSelf never are).
     if containing_linked_root(&norm, ctx).is_some() {
         return TargetClass::Worktree;
     }
     // The session's own tree (the payload cwd). Being under the cwd places
     // nothing: the class is the KIND of tree the cwd is (spec Components 1):
-    // a main working tree is MainTree (never Allow), and a cwd that is no git
+    // a main working tree is MainTree (Allow-learnable since the 2026-12-04
+    // ruling; CLAUDE.md §8 still governs where edits happen), and a cwd that is no git
     // tree (`~/.claude`, `~/src`, `$HOME`) gives no class here, so the path
     // falls to Home / Undetermined below.
     if let Some(c) = ctx.cwd.map(crate::exclude::normalize) {
@@ -641,7 +685,7 @@ fn absolute_of(raw: &str, ctx: &Ctx<'_>) -> Option<String> {
 /// [`class_of_path`] judges from the path alone). Every other tree is git's own answer
 /// ([`GitLayout`]): a real linked worktree directly in a fixed container (any
 /// session's; a worktree storage path is not) is `Worktree`; the main working tree is
-/// `MainTree` (never Allow-learnable, CLAUDE.md §8); anything git did not
+/// `MainTree` (Allow-learnable since the 2026-12-04 ruling); anything git did not
 /// answer, or answered as something else, is `Undetermined`.
 pub fn class_of_repo(raw: &str, ctx: &Ctx<'_>) -> TargetClass {
     let Some(abs) = absolute_of(raw, ctx) else {

@@ -3,14 +3,16 @@ use super::redirect::single_quoted_cd_dir;
 use super::{
     confined_ask, dotgit_link_deny, exclude, glob_literal_prefix, has_glob_meta,
     has_unresolvable_expansion, home_asset_deny, is_assignment, is_short_flag,
-    protected_disarm_deny, protected_tree_deny, split_segments_with_separators, Ctx, Decision,
-    Determination, Placement, SafeRoots, SegmentSep,
+    protected_disarm_deny, protected_real_parent_undetermined, protected_tree_deny,
+    split_segments_with_separators, Ctx, Decision, Determination, Placement, SafeRoots, SegmentSep,
 };
 use crate::facts::rm::{class, RmFacts};
 
+mod dd_of;
 pub(super) mod new_layer;
 mod operand_words;
 mod prefix_inert;
+pub(super) use dd_of::dd_of_operands;
 pub(super) use operand_words::has_unquoted_glob;
 pub(super) use operand_words::{expand_braces_in_word, BraceWord};
 use operand_words::{
@@ -530,6 +532,9 @@ fn rm_facts_literal(rest: &[&str], ctx: &Ctx<'_>) -> RmFacts {
     // protected trees below (`quoted_glob_protected_deny`).
     let wildcard = rm_is_wildcard(rest, recursive, dir_flag);
     let mut unplaced: Option<String> = None;
+    // First operand whose parent directory could not be resolved (see the
+    // operand loop); consumed by `mk` below.
+    let mut parent_undetermined: Option<String> = None;
     let mk_early = |stage: &str, detail: String| RmFacts {
         recursive,
         dir: dir_flag,
@@ -570,6 +575,18 @@ fn rm_facts_literal(rest: &[&str], ctx: &Ctx<'_>) -> RmFacts {
         if let Some(deny) = protected_disarm_deny(ctx, "rm", operand) {
             return mk_early(class::PROTECTED_DISARM, decision_reason(&deny));
         }
+        // Parent directory unresolvable (not "missing"): where the file lands
+        // is undetermined, so this is never Allow. It is NOT an early return:
+        // the stages below (protected tree, system harm, the recursive Deny)
+        // can still decide Deny from the spelling alone, and Deny must stay
+        // Deny. Only a stage that would end in Allow is raised to Ask (`mk`).
+        if parent_undetermined.is_none() {
+            if let Some(why) = protected_real_parent_undetermined(ctx, operand) {
+                parent_undetermined = Some(format!(
+                    "rm: {why}; blastguard cannot tell whether it removes a protected path"
+                ));
+            }
+        }
         // The CONTAINER case: `.claude` matches no protected glob but is where
         // the protected files live. Asked for a recursive rm (`-r`) OR a
         // directory rm (`-d`/`--dir`) — both delete the directory itself. A
@@ -599,16 +616,40 @@ fn rm_facts_literal(rest: &[&str], ctx: &Ctx<'_>) -> RmFacts {
     // A literal operand the system-harm check could not place is not an Allow
     // by default: a stage that would let the rm through is asked about instead
     // (`rm.unplaced`, decided by `rules/rm.toml`). Any Deny / Ask stage stands.
-    let mk = |stage: &str, detail: String| RmFacts {
-        recursive,
-        dir: dir_flag,
-        wildcard,
-        unplaced: unplaced.is_some(),
-        classes: vec![stage.to_string()],
-        detail: match (&unplaced, detail.is_empty()) {
-            (Some(why), true) => why.clone(),
-            _ => detail,
-        },
+    let mk = |stage: &str, detail: String| {
+        // An unresolvable parent raises ONLY a stage that would be Allow
+        // (the classes with an allow rule in `rules/rm.toml`) to Ask
+        // (`rm-protected-undetermined-ask`); every Deny / Ask stage stands.
+        let allow_stage = [
+            class::NONREC_PLAIN,
+            class::WORKTREE_CONFINED,
+            class::CONFIG_FILE,
+            class::DELETION_ALLOW,
+            class::TMP_GLOB_CONFINED,
+            class::KNOWN_ALLOW,
+        ]
+        .contains(&stage);
+        if let (Some(why), true) = (&parent_undetermined, allow_stage) {
+            return RmFacts {
+                recursive,
+                dir: dir_flag,
+                wildcard,
+                unplaced: unplaced.is_some(),
+                classes: vec![class::PROTECTED_UNDETERMINED.to_string()],
+                detail: why.clone(),
+            };
+        }
+        RmFacts {
+            recursive,
+            dir: dir_flag,
+            wildcard,
+            unplaced: unplaced.is_some(),
+            classes: vec![stage.to_string()],
+            detail: match (&unplaced, detail.is_empty()) {
+                (Some(why), true) => why.clone(),
+                _ => detail,
+            },
+        }
     };
 
     // User ruling 2026-11-19 (literal-dir glob): a non-recursive wildcard rm
@@ -1913,66 +1954,4 @@ fn tmp_glob_operand_allowed(ctx: &Ctx<'_>, operand: &str, base: Option<&str>) ->
         }
         Determination::Known(Placement::Outside { .. }) | Determination::Undetermined(_) => false,
     }
-}
-
-/// The `of=` operands of a `dd` argument list, read as the words the shell
-/// hands `dd` (fail-open p0, 2026-11-20): the segment tokens still carry their
-/// quoting, so `'of=/dev/sda'`, `"of=/dev/disk2"` and `\of=/dev/sda` — each
-/// exactly the argv word `of=/dev/sda` — missed a raw `starts_with("of=")`
-/// test and were Allow. Each word goes through the same quote removal and
-/// brace expansion as an `rm` operand ([`rm_operand_words`] /
-/// [`expand_operand_with`]), so `{of,if}=/dev/sda` is seen too.
-pub(super) struct DdOfOperands {
-    /// The quote-removed values of every `of=` word, in order.
-    pub(super) targets: Vec<String>,
-    /// A word whose value the text does not determine (an expansion,
-    /// unbalanced quoting, a brace list past the expansion bound) whose
-    /// literal start is compatible with `of=` (`$X`, `o$X`, `of=$F`): it may
-    /// be an `of=` operand, so the caller treats the command as writing to an
-    /// unknown target (restrictive side), never as `dd` without `of=`.
-    pub(super) undetermined: bool,
-}
-
-impl DdOfOperands {
-    /// True when `dd` (may) write through `of=`: a known `of=` word, or an
-    /// undetermined word that could be one.
-    pub(super) fn writes(&self) -> bool {
-        self.undetermined || !self.targets.is_empty()
-    }
-}
-
-/// The `of=` reading `dd` is classified by (`fileops/decide.rs`, `dd_stage`; the
-/// verdict is `rules/fileops.toml`'s). Stage S6-5 (user ruling 2026-11-20): a Known
-/// Allow target set is retired before this reading. It is read from the
-/// shell-unquoted words, not the raw tokens (`'of=/dev/sda'` is the argv word
-/// `of=/dev/sda`; fail-open p0, 2026-11-20); a word that may expand to `of=`
-/// counts as a write to an unknown target.
-///
-/// `home` is the session's home (for `~`/`$HOME`).
-pub(super) fn dd_of_operands(rest: &[&str], home: Option<&str>) -> DdOfOperands {
-    let mut out = DdOfOperands {
-        targets: Vec::new(),
-        undetermined: false,
-    };
-    for word in rm_operand_words(rest) {
-        match expand_operand_with(&word, home, None) {
-            OperandSpelling::Paths(paths) => out.targets.extend(
-                paths
-                    .iter()
-                    .filter_map(|p| p.strip_prefix("of="))
-                    .map(str::to_string),
-            ),
-            OperandSpelling::Unresolvable(_) => {
-                // The literal text before the first expansion / brace: the
-                // word can only become `of=…` when that start is compatible.
-                let cut = word.find(['$', '`', '{']).unwrap_or(word.len());
-                let lead = &word[..cut];
-                let lit = super::words::first_shell_word(lead).unwrap_or_else(|| lead.to_string());
-                if "of=".starts_with(lit.as_str()) || lit.starts_with("of=") {
-                    out.undetermined = true;
-                }
-            }
-        }
-    }
-    out
 }

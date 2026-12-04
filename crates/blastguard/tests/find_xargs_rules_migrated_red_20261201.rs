@@ -24,7 +24,7 @@ fn crate_path(rel: &str) -> PathBuf {
 }
 
 /// 1. The engine has a find/xargs family and it is migrated.
-/// (Debug-name form so a missing variant is a runtime RED, not a compile error.)
+///    (Debug-name form so a missing variant is a runtime RED, not a compile error.)
 #[test]
 fn find_xargs_family_is_in_migrated_families() {
     let names: Vec<String> = MIGRATED_FAMILIES.iter().map(|f| format!("{f:?}")).collect();
@@ -50,10 +50,10 @@ fn rules_find_xargs_toml_exists_with_deny_rule() {
 }
 
 /// 2. Command strings VERBATIM from existing Deny rows:
-/// `tests/scoped_destructive.rs` lines 363-364 and 475, and
-/// `tests/verdict_path_probes.rs` line 217. With legacy faked to Allow the
-/// final decision must still be Deny and the diff must name a rule id defined
-/// in rules/find_xargs.toml: only the engine can supply that.
+///    `tests/scoped_destructive.rs` lines 363-364 and 475, and
+///    `tests/verdict_path_probes.rs` line 217. With legacy faked to Allow the
+///    final decision must still be Deny and the diff must name a rule id defined
+///    in rules/find_xargs.toml: only the engine can supply that.
 const DENY_ROWS: &[&str] = &[
     "find / -name '*.o' -delete",
     "find /usr -name x -delete",
@@ -85,8 +85,8 @@ fn find_xargs_denied_by_engine_rule_with_id() {
 }
 
 /// 3. Legacy find/xargs judgment is gone. Never vacuous: if the file is gone,
-/// `detect.rs` must have no `mod find_xargs;`. The judgment entry points
-/// `analyze_find` / `analyze_xargs` / `xargs_pipe_feed` must not exist.
+///    `detect.rs` must have no `mod find_xargs;`. The judgment entry points
+///    `analyze_find` / `analyze_xargs` / `xargs_pipe_feed` must not exist.
 #[test]
 fn legacy_find_xargs_judgment_removed() {
     let d = fs::read_to_string(crate_path("src/detect.rs")).expect("detect.rs");

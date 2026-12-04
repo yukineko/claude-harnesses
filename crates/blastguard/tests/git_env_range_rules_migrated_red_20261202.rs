@@ -12,6 +12,7 @@
 //!   - `git_env_range.read_assigned`     such a name assigned by `read` / `printf -v`
 //!   - `git_env_range.unreadable_source` `. FILE` where FILE exists but cannot be read
 //!   - `git_env_range.config_write`      `git config core.worktree ..` followed by a later git
+//!
 //! Which input maps to which id is NOT asserted (only: an id defined in some
 //! `rules/*.toml` with the `git_env_range.` prefix is attributed). The
 //! static-path probe (`NAME=<static path> git rm ..` recursing into the whole

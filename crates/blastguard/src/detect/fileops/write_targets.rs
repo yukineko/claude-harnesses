@@ -1428,11 +1428,56 @@ fn named_file_block(ctx: &Ctx<'_>, action: &str, path: &str) -> Option<Decision>
                 let d = super::super::ast::overwrite_path_deny_target(&real, ctx.scope);
                 (!matches!(d, Decision::Allow)).then_some(d)
             }
-            Err(e) => Some(Decision::ask(format!(
-                "{action} names `{path}`, whose real path cannot be resolved ({e}) — \
-blastguard refuses to guess where git writes"
-            ))),
+            Err(e) => absent_path_block(ctx, action, path, &e),
         })
+}
+
+/// A named path that is not on disk: the nearest existing ancestor is resolved
+/// to its real path, the absent components are appended, and the result is
+/// judged as a protected path. An existing-but-unresolvable entry on the way (a
+/// dangling symlink) or no resolvable ancestor is an Ask, never an Allow.
+fn absent_path_block(
+    ctx: &Ctx<'_>,
+    action: &str,
+    path: &str,
+    err: &std::io::Error,
+) -> Option<Decision> {
+    let ask = |why: &str| {
+        Some(Decision::ask(format!(
+            "{action} names `{path}`, whose real path cannot be resolved ({why}) — \
+blastguard refuses to guess where git writes"
+        )))
+    };
+    if err.kind() != std::io::ErrorKind::NotFound {
+        return ask(&err.to_string());
+    }
+    let mut tail: Vec<std::ffi::OsString> = Vec::new();
+    let mut cur = std::path::Path::new(path);
+    loop {
+        // An entry that exists but did not canonicalize is a dangling link.
+        if std::fs::symlink_metadata(cur).is_ok() {
+            return ask("a symlink on the path does not resolve");
+        }
+        let (Some(parent), Some(name)) = (cur.parent(), cur.file_name()) else {
+            return ask(&err.to_string());
+        };
+        tail.push(name.to_os_string());
+        if parent.as_os_str().is_empty() {
+            return ask(&err.to_string());
+        }
+        if let Ok(real) = std::fs::canonicalize(parent) {
+            let mut full = real;
+            for c in tail.iter().rev() {
+                full.push(c);
+            }
+            let full = full.to_string_lossy().into_owned();
+            return protected_path_block(ctx, action, &full).or_else(|| {
+                let d = super::super::ast::overwrite_path_deny_target(&full, ctx.scope);
+                (!matches!(d, Decision::Allow)).then_some(d)
+            });
+        }
+        cur = parent;
+    }
 }
 
 /// [`named_file_block`] for a file that merely lies below a named directory:

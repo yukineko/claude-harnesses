@@ -71,7 +71,11 @@
 //!    appears in the raw text: unquoted, single- or double-quoted, escaped,
 //!    in comments or heredoc bodies.
 //! 2. **Backticks.** A `` ` `` is Forbidden in EVERY context except (a) inside
-//!    a single-quoted string and (b) inside the body of a heredoc whose
+//!    a single-quoted string (but NOT when that string is an operand of an
+//!    arithmetic-evaluation context — `[[ … -eq|-ne|-lt|-le|-gt|-ge|-v … ]]`,
+//!    `let`/`integer`, `declare|typeset|local -i`, where bash re-evaluates an
+//!    array subscript inside the string; ruling 2026-12-05, see
+//!    `single_quoted_backtick_in_arith`; an unterminated `[[` fails closed) and (b) inside the body of a heredoc whose
 //!    delimiter is quoted (`<<'EOF'`, `<<"EOF"`, `<<\EOF`, `<<E"O"F`) and
 //!    whose opener the lexer recognised unambiguously. Comments, double
 //!    quotes, `\``, unquoted heredoc bodies and `((`..`))` spans are all
@@ -516,6 +520,163 @@ fn describe_dollar(b: &[u8], i: usize) -> String {
     format!("{what} (ruling 2026-12-04: every `$` outside a regex pattern given to a regex consumer is forbidden)")
 }
 
+/// One shell word (or a command separator) of the joined command text.
+#[derive(Clone, Copy)]
+enum Tok {
+    /// Byte range `[s, e)` of a word; `plain` = every byte is unquoted,
+    /// unescaped `Ctx::Normal`.
+    Word { s: usize, e: usize, plain: bool },
+    /// `;` `&` `|` newline `(` `)` in `Normal` context.
+    Sep,
+}
+
+fn tokenize(jb: &[u8], lex: &Lexed) -> Vec<Tok> {
+    let mut toks = Vec::new();
+    let mut cur: Option<(usize, bool)> = None; // (start, plain)
+    let mut end = 0;
+    let flush = |cur: &mut Option<(usize, bool)>, end: usize, toks: &mut Vec<Tok>| {
+        if let Some((s, plain)) = cur.take() {
+            toks.push(Tok::Word { s, e: end, plain });
+        }
+    };
+    for (k, &c) in jb.iter().enumerate() {
+        let cx = lex.ctx[k];
+        if matches!(cx, Ctx::Comment | Ctx::HeredocQuoted | Ctx::HeredocUnquoted) {
+            flush(&mut cur, end, &mut toks);
+            continue;
+        }
+        let bare = cx == Ctx::Normal && !lex.escaped[k];
+        if bare && matches!(c, b';' | b'&' | b'|' | b'\n' | b'(' | b')') {
+            flush(&mut cur, end, &mut toks);
+            toks.push(Tok::Sep);
+        } else if bare && matches!(c, b' ' | b'\t') {
+            flush(&mut cur, end, &mut toks);
+        } else {
+            let plain_byte = bare && c != b'\'' && c != b'"' && c != b'\\';
+            match &mut cur {
+                Some((_, p)) => *p &= plain_byte,
+                None => cur = Some((k, plain_byte)),
+            }
+            end = k + 1;
+        }
+    }
+    flush(&mut cur, end, &mut toks);
+    toks
+}
+
+/// The word with quote characters and backslashes removed (what the shell
+/// would see as the word for command-name purposes; no expansion can occur
+/// because every `$` is already Forbidden).
+fn dequoted(jb: &[u8], s: usize, e: usize) -> String {
+    jb[s..e]
+        .iter()
+        .filter(|&&c| c != b'\'' && c != b'"' && c != b'\\')
+        .map(|&c| c as char)
+        .collect()
+}
+
+fn has_single_quoted_backtick(jb: &[u8], lex: &Lexed, s: usize, e: usize) -> bool {
+    (s..e.min(jb.len())).any(|k| jb[k] == b'`' && lex.ctx[k] == Ctx::Single)
+}
+
+/// Ruling 2026-12-05: bash's arithmetic evaluation re-evaluates an array
+/// subscript found in a string operand, so a single-quoted backtick is NOT
+/// literal in an arithmetic-evaluation context. Recognised structurally, per
+/// command: `[[ … -eq|-ne|-lt|-le|-gt|-ge|-v … ]]` (an unterminated `[[` is
+/// undetermined → treated as arithmetic), `let`/`integer` arguments, and
+/// `declare|typeset|local` with an `-…i…` flag word anywhere in the command.
+/// `(( ))` is already opaque to the lexer (backticks there are never
+/// literal). Returns true when such a context contains a single-quoted
+/// backtick.
+///
+/// DOES NOT COVER: a plain assignment to a variable declared integer in an
+/// earlier command (`declare -i n; n='a[`x`]'`) — not decidable per command.
+fn single_quoted_backtick_in_arith(jb: &[u8], lex: &Lexed) -> bool {
+    const PREFIX: [&str; 14] = [
+        "!", "{", "time", "command", "builtin", "if", "then", "elif", "else", "do", "while",
+        "until", "&&", "||",
+    ];
+    const ARITH_OPS: [&str; 7] = ["-eq", "-ne", "-lt", "-le", "-gt", "-ge", "-v"];
+    let toks = tokenize(jb, lex);
+    let word = |t: &Tok| match *t {
+        Tok::Word { s, e, plain } => Some((s, e, plain)),
+        Tok::Sep => None,
+    };
+    let mut i = 0;
+    let mut cmd_pos = true;
+    while i < toks.len() {
+        let Some((s, e, plain)) = word(&toks[i]) else {
+            cmd_pos = true;
+            i += 1;
+            continue;
+        };
+        if !cmd_pos {
+            i += 1;
+            continue;
+        }
+        let name = dequoted(jb, s, e);
+        let is_assign = name.find('=').is_some_and(|p| {
+            p > 0
+                && name[..p]
+                    .bytes()
+                    .all(|c| c.is_ascii_alphanumeric() || b"_[]+".contains(&c))
+        });
+        if PREFIX.contains(&name.as_str()) || is_assign {
+            i += 1;
+            continue;
+        }
+        cmd_pos = false;
+        if plain && name == "[[" {
+            let close = toks[i + 1..]
+                .iter()
+                .position(|t| matches!(word(t), Some((a, b, true)) if &jb[a..b] == b"]]"));
+            let (arith, end) = match close {
+                Some(off) => {
+                    let rng = &toks[i + 1..i + 1 + off];
+                    let arith = rng.iter().filter_map(word).any(|(a, b, p)| {
+                        p && ARITH_OPS.contains(&String::from_utf8_lossy(&jb[a..b]).as_ref())
+                    });
+                    (arith, word(&toks[i + 1 + off]).map_or(jb.len(), |w| w.1))
+                }
+                None => (true, jb.len()),
+            };
+            if arith && has_single_quoted_backtick(jb, lex, s, end) {
+                return true;
+            }
+            i += 1;
+            continue;
+        }
+        let seg_end_tok = toks[i..]
+            .iter()
+            .position(|t| matches!(t, Tok::Sep))
+            .map_or(toks.len(), |o| i + o);
+        let seg_end = toks[i..seg_end_tok]
+            .iter()
+            .filter_map(word)
+            .next_back()
+            .map_or(e, |w| w.1);
+        let arith = match name.as_str() {
+            "let" | "integer" => true,
+            "declare" | "typeset" | "local" => toks[i + 1..seg_end_tok]
+                .iter()
+                .filter_map(word)
+                .any(|(a, b, _)| {
+                    let w = dequoted(jb, a, b);
+                    w.len() > 1
+                        && w.starts_with('-')
+                        && w[1..].bytes().all(|c| c.is_ascii_alphabetic())
+                        && w.contains('i')
+                }),
+            _ => false,
+        };
+        if arith && has_single_quoted_backtick(jb, lex, s, seg_end) {
+            return true;
+        }
+        i += 1;
+    }
+    false
+}
+
 /// See the module documentation for the exact rule.
 pub fn scan_command(command: &str) -> Scan {
     let b = command.as_bytes();
@@ -551,6 +712,12 @@ pub fn scan_command(command: &str) -> Scan {
     };
     let jb = joined.as_bytes();
     let reentry = has_reentry_word(command) || has_reentry_word(&joined);
+    if single_quoted_backtick_in_arith(jb, &jlex) {
+        return Scan::Forbidden(
+            "backtick inside an arithmetic-evaluation context (`[[ -eq ]]`, `let`, `declare -i`): bash re-evaluates array subscripts"
+                .into(),
+        );
+    }
     for (k, &c) in jb.iter().enumerate() {
         // Only single-quoted text and the body of a quoted-delimiter heredoc
         // whose opener the lexer recognised are literal. Comments, double

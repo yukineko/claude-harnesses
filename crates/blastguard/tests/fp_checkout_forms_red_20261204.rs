@@ -186,3 +186,15 @@ fn ctl_head_nonprotected_file_is_allow() {
     let fx = Fx::new();
     is_allow(&fx, "git checkout HEAD -- src/lib.rs");
 }
+
+/// Base 261d78267 decided Deny for this command; Ask is a weakening.
+#[test]
+fn no_treeish_crates_is_strictly_deny() {
+    let fx = Fx::new();
+    precondition(&fx);
+    let (d, r) = verdict(&fx, &fx.main, "git checkout -- crates");
+    assert!(
+        d == "deny",
+        "`git checkout -- crates` must be Deny (base was Deny); got {d}: {r}"
+    );
+}

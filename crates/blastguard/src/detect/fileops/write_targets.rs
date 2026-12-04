@@ -498,22 +498,6 @@ fn add_guesses(out: &mut Vec<Target>, action: &str, p: &Parsed<'_>, args: &[&str
     }
 }
 
-/// The files `git checkout|restore` writes when the command line names ONLY
-/// existing regular files or git-tracked paths — `None` for everything else (an
-/// unknown option, a pathspec magic/glob word, a directory, an untracked
-/// non-file such as a branch name, an unresolved expansion, an unknown cwd).
-/// `None` keeps the whole-tree landing judgment: an undeterminable shape is
-/// never narrowed, and when git cannot answer `und` is set (the caller turns it
-/// into an Ask).
-/// Independent of the return value, every file operand seen before the loop
-/// ends is pushed to `named_files` (the caller judges each as a named path) and
-/// every directory operand to `named_dirs` together with the tree-ish (judged
-/// as a named path, as a tree that may hold protected paths, and — with a
-/// tree-ish — through the files that tree-ish holds below it, see
-/// `treeish_files_under`); a directory no longer aborts the scan,
-/// so operand order cannot hide a protected file.
-/// Before `--`, `checkout` may carry one tree-ish; `restore` none.
-///
 /// The git-tracked files under the directory `dir_abs` (absolute paths) — what
 /// `git checkout|restore` rewrites below a named directory (the INDEX side; the
 /// tree-ish side is `treeish_files_under`). A git failure is
@@ -613,6 +597,26 @@ fn path_is_tracked(cwd: &std::path::Path, p: &str, rev: Option<&str>) -> Determi
     }
 }
 
+/// The files `git checkout|restore` writes when the command line names ONLY
+/// existing regular files or git-tracked paths — `None` for everything else (an
+/// unknown option, a pathspec magic/glob word, a directory, an untracked
+/// non-file such as a branch name, an unresolved expansion, an unknown cwd).
+/// `None` keeps the whole-tree landing judgment: an undeterminable shape is
+/// never narrowed, and when git cannot answer `und` is set (the caller turns it
+/// into an Ask). A `None` with path operands present and no whole-tree reading
+/// possible (an option or tree-ish word that cannot be read) always sets `und`.
+/// Independent of the return value, every file operand seen before the loop
+/// ends is pushed to `named_files` (the caller judges each as a named path) and
+/// every directory operand to `named_dirs` together with the tree-ish (judged
+/// as a named path, as a tree that may hold protected paths, and — with a
+/// tree-ish — through the files that tree-ish holds below it, see
+/// `treeish_files_under`); a directory no longer aborts the scan,
+/// so operand order cannot hide a protected file.
+/// `checkout` options that take no value (`-q`, `--no-overlay`, `--ours`, …)
+/// are skipped; any other dash word is undetermined. `-` is the tree-ish
+/// `@{-1}`. Before `--`, `checkout` may carry one tree-ish; `restore` none.
+/// Without `--`, the first word is the tree-ish when it resolves as a commit
+/// and more words follow (git's own rule); unresolvable is undetermined.
 fn explicit_file_operands(
     sub: &str,
     args: &[&str],
@@ -689,18 +693,123 @@ git writes is undetermined"
         }
         return None;
     }
-    let has_dd = args.iter().any(|a| *a == "--");
-    let (before, paths): (&[&str], &[&str]) = match args.iter().position(|a| *a == "--") {
+    let has_dd = args.contains(&"--");
+    let (before_raw, paths_raw): (&[&str], &[&str]) = match args.iter().position(|a| *a == "--") {
         Some(i) => (&args[..i], &args[i + 1..]),
         None => (&[], args),
     };
-    let max_before = usize::from(sub == "checkout");
-    if before.len() > max_before || before.iter().any(|b| b.starts_with('-')) {
+    // `git checkout` options that take no value and change neither which files
+    // land nor where they come from; any other dash word is unreadable.
+    const CHECKOUT_PLAIN_FLAGS: &[&str] = &[
+        "-q",
+        "--quiet",
+        "--no-overlay",
+        "--overlay",
+        "--ours",
+        "--theirs",
+        "-m",
+        "--merge",
+        "--progress",
+        "--no-progress",
+    ];
+    // Words before `--` (or the leading words without it): options are skipped
+    // when known, anything else dash-led is undetermined (never `None` without
+    // `und` while path operands exist). `-` is the previous branch `@{-1}`.
+    let mut positional_before: Vec<String> = Vec::new();
+    let mut bad_opt: Option<&str> = None;
+    let mut paths_start = 0usize;
+    if sub == "checkout" {
+        let lead: &[&str] = if has_dd { before_raw } else { paths_raw };
+        let mut idx = 0usize;
+        while idx < lead.len() {
+            let a = lead[idx];
+            if CHECKOUT_PLAIN_FLAGS.contains(&a) {
+                idx += 1;
+            } else if a == "-" {
+                positional_before.push("@{-1}".to_string());
+                idx += 1;
+                if !has_dd {
+                    break;
+                }
+            } else if a.starts_with('-') && a.len() > 1 {
+                if bad_opt.is_none() {
+                    bad_opt = Some(a);
+                }
+                idx += 1;
+            } else if has_dd {
+                positional_before.push(a.to_string());
+                idx += 1;
+            } else {
+                break;
+            }
+        }
+        if !has_dd {
+            paths_start = idx;
+        }
+    } else {
+        positional_before = before_raw.iter().map(|s| (*s).to_string()).collect();
+    }
+    let paths: &[&str] = if sub == "checkout" && !has_dd {
+        paths_raw.get(paths_start..).unwrap_or(&[])
+    } else {
+        paths_raw
+    };
+    if let Some(opt) = bad_opt {
+        if !paths.is_empty() || has_dd {
+            *und = Some(format!(
+                "`git {sub}` option `{opt}` is not one blastguard reads, so which files \
+git writes is undetermined"
+            ));
+        }
+        return None;
+    }
+    if positional_before.len() > usize::from(sub == "checkout")
+        || positional_before.iter().any(|b| b.starts_with('-'))
+    {
+        *und = Some(format!(
+            "`git {sub}` words before `--` are not a single tree-ish, so which files git \
+writes is undetermined"
+        ));
         return None;
     }
     if paths.is_empty() {
         return None;
     }
+    let mut paths_buf: &[&str] = paths;
+    // Without `--`, git takes the first word as the tree-ish when it resolves
+    // as a commit and more words follow; otherwise every word is a path.
+    let mut nodd_rev: Option<String> = None;
+    if sub == "checkout" && !has_dd && positional_before.is_empty() && paths.len() >= 2 {
+        let first = decoded(paths[0]);
+        if has_unresolvable_expansion(paths[0]) {
+            *und = Some("the first word of `git checkout` is an unresolved expansion".to_string());
+            return None;
+        }
+        let mut cmd = std::process::Command::new("git");
+        cmd.arg("-C")
+            .arg(cwd)
+            .args(["rev-parse", "--verify", "--quiet"])
+            .arg(format!("{first}^{{commit}}"));
+        match harness_core::boundary::run_with_timeout(
+            &mut cmd,
+            std::time::Duration::from_millis(1500),
+        ) {
+            Determination::Known(o) if o.code() == 0 => {
+                nodd_rev = Some(first);
+                paths_buf = &paths[1..];
+            }
+            Determination::Known(o) if o.code() == 1 => {}
+            _ => {
+                *und = Some(format!(
+                    "`git rev-parse --verify` did not say whether `{first}` is a commit, so \
+git may take it as the tree-ish"
+                ));
+                return None;
+            }
+        }
+    }
+    let has_tree_dd = has_dd || nodd_rev.is_some();
+    let paths = paths_buf;
     // `git restore --staged` without `--worktree` writes only the index.
     if sub == "restore" && staged && !worktree {
         return Some(Vec::new());
@@ -708,7 +817,9 @@ git writes is undetermined"
     let rev: Option<&str> = if sub == "restore" {
         source_rev
     } else {
-        before.first().copied()
+        nodd_rev
+            .as_deref()
+            .or_else(|| positional_before.first().map(String::as_str))
     };
     // Every verdict below leans on git answering for this cwd: when it cannot
     // say it is a repository, the shape is undetermined (never narrowed, never
@@ -737,7 +848,14 @@ git writes is undetermined"
         }
         let p = decoded(w);
         let option_like = args.iter().position(|a| *a == "--").is_none() && p.starts_with('-');
-        if p.is_empty() || option_like || p.starts_with(':') || p.contains(['*', '?', '[', '\\']) {
+        if option_like {
+            *und = Some(format!(
+                "`git {sub}` operand `{p}` looks like an option, so which files git writes \
+is undetermined"
+            ));
+            return None;
+        }
+        if p.is_empty() || p.starts_with(':') || p.contains(['*', '?', '[', '\\']) {
             return None;
         }
         // A directory operand is judged as a named path in its own right (a
@@ -775,7 +893,7 @@ undetermined"
         // (or take it as the tree-ish): only exit 1 of `rev-parse --verify
         // --quiet` ("not a ref") lets the operand be narrowed to a file; a
         // ref, any other exit, or a spawn failure keeps the whole-tree verdict.
-        if !has_dd && sub == "checkout" {
+        if !has_tree_dd && sub == "checkout" {
             let spec = format!("{p}^{{commit}}");
             let mut cmd = std::process::Command::new("git");
             cmd.arg("-C")
@@ -1457,6 +1575,29 @@ come from could not be fully read: {}",
     }
 }
 
+/// The verdict for one git command line: the most severe of the write-target
+/// judgment and the per-subcommand arms (Deny > Ask > Allow). The first pass
+/// returns an Ask from the write targets without running the arms; when it
+/// does, the arms run again with that Ask ignored, so a Deny they give (for
+/// example `git checkout -- <protected tree>`) is not hidden by it.
+pub(in crate::detect) fn git_state_probe_words(
+    rest: &[&str],
+    seg: Option<&str>,
+    env: &[&str],
+    ctx: &Ctx<'_>,
+) -> Decision {
+    let first = super::super::git::git_state_probe_words_arms(rest, seg, env, ctx, false);
+    if !first.is_ask() {
+        return first;
+    }
+    let arms = super::super::git::git_state_probe_words_arms(rest, seg, env, ctx, true);
+    if arms.is_deny() {
+        arms
+    } else {
+        first
+    }
+}
+
 /// The verdict for a git subcommand's write targets, `Allow` when it has none.
 /// `env` are the words before the command (`GIT_DIR=D git …`), `globals` the
 /// words before the subcommand (`-C DIR` moves where a relative target is
@@ -1619,94 +1760,106 @@ fn git_write_target_verdict_one(
     }
     let wt_refs: Vec<&str> = wt_globals.iter().map(String::as_str).collect();
     let wt_placed = placed(ctx, &wt_refs);
-    for Target {
-        action,
-        value,
-        kind,
-        base,
-        mode,
-    } in targets
-    {
-        let Some(raw) = value else {
-            if mode != Mode::Exact {
-                continue;
-            }
-            return Decision::ask(format!(
-                "{action} has no value, so blastguard cannot tell which path git writes — it \
+    let mut worst = Decision::Allow;
+    for target in targets {
+        let verdict = (|| -> Decision {
+            let Target {
+                action,
+                value,
+                kind,
+                base,
+                mode,
+            } = target;
+            let Some(raw) = value else {
+                if mode != Mode::Exact {
+                    return Decision::Allow;
+                }
+                return Decision::ask(format!(
+                    "{action} has no value, so blastguard cannot tell which path git writes — it \
 refuses to guess"
-            ));
-        };
-        let path = decoded(&raw);
-        if path.is_empty() || has_unresolvable_expansion(&path) {
-            if mode != Mode::Exact {
-                continue;
-            }
-            return Decision::ask(format!(
-                "{action} names `{raw}`, a path whose value is only known at run time — \
+                ));
+            };
+            let path = decoded(&raw);
+            if path.is_empty() || has_unresolvable_expansion(&path) {
+                if mode != Mode::Exact {
+                    return Decision::Allow;
+                }
+                return Decision::ask(format!(
+                    "{action} names `{raw}`, a path whose value is only known at run time — \
 blastguard cannot tell whether git writes a protected gate/config path, so it refuses to guess"
-            ));
-        }
-        let moved = if base == Base::WorkTree {
-            &wt_placed
-        } else {
-            &cwd_placed
-        };
-        let wctx = match moved {
-            Ok(c) => c,
-            Err(why) => {
-                // Only an absolute target is independent of the moved directory.
-                if !path.starts_with('/') {
-                    if mode == Mode::Soft {
-                        continue;
-                    }
-                    return Decision::ask(format!(
+                ));
+            }
+            let moved = if base == Base::WorkTree {
+                &wt_placed
+            } else {
+                &cwd_placed
+            };
+            let wctx = match moved {
+                Ok(c) => c,
+                Err(why) => {
+                    // Only an absolute target is independent of the moved directory.
+                    if !path.starts_with('/') {
+                        if mode == Mode::Soft {
+                            return Decision::Allow;
+                        }
+                        return Decision::ask(format!(
                         "{action} names the relative path `{path}`, but the directory git runs \
 in could not be placed ({why}) — blastguard refuses to guess where it is written"
                     ));
+                    }
+                    ctx
                 }
-                ctx
-            }
-        };
-        let protected = match kind {
-            Kind::File => protected_path_block(wctx, &action, &path),
-            // A named file `git checkout|restore` overwrites: judged exactly as
-            // an ordinary write to it — the protected-path rules AND the Q3/Q4
-            // deny-target table, on the spelled and on the symlink-resolved path.
-            Kind::Named => named_file_block(wctx, &action, &path),
-            // Every tracked file below a named directory is a named file; the
-            // listing failing is undetermined (Ask), never "nothing below".
-            Kind::Subtree => match tracked_files_under(&path) {
-                Determination::Known(files) => files
-                    .iter()
-                    .find_map(|f| named_file_block_if_protected(wctx, &action, f)),
-                Determination::Undetermined(why) => Some(Decision::ask(format!(
+            };
+            let protected = match kind {
+                Kind::File => protected_path_block(wctx, &action, &path),
+                // A named file `git checkout|restore` overwrites: judged exactly as
+                // an ordinary write to it — the protected-path rules AND the Q3/Q4
+                // deny-target table, on the spelled and on the symlink-resolved path.
+                Kind::Named => named_file_block(wctx, &action, &path),
+                // Every tracked file below a named directory is a named file; the
+                // listing failing is undetermined (Ask), never "nothing below".
+                Kind::Subtree => match tracked_files_under(&path) {
+                    Determination::Known(files) => files
+                        .iter()
+                        .find_map(|f| named_file_block_if_protected(wctx, &action, f)),
+                    Determination::Undetermined(why) => Some(Decision::ask(format!(
                     "{action} names the directory `{path}`, and which tracked files below it git \
 writes could not be determined ({}) — blastguard refuses to guess",
                     why.reason().as_str()
                 ))),
-            },
-            Kind::Dir => dir_block(wctx, &action, &path, mode == Mode::Exact),
-            // A work tree that a work-tree-writing verb fills: also an ASK when
-            // it is a directory ABOVE ~/.claude (the verb can rewrite
-            // `.claude/settings.json` through a tracked name).
-            Kind::Tree => dir_block(wctx, &action, &path, false)
-                .or_else(|| protected_ancestor_landing_ask(wctx, &action, &path)),
-        };
-        if let Some(d) = protected
-            .or_else(|| protected_glob_deny(&action, &path))
-            .or_else(|| system_landing_block(wctx, &action, &path))
-        {
-            if mode == Mode::Guess {
-                return Decision::ask(format!(
+                },
+                Kind::Dir => dir_block(wctx, &action, &path, mode == Mode::Exact),
+                // A work tree that a work-tree-writing verb fills: also an ASK when
+                // it is a directory ABOVE ~/.claude (the verb can rewrite
+                // `.claude/settings.json` through a tracked name).
+                Kind::Tree => dir_block(wctx, &action, &path, false)
+                    .or_else(|| protected_ancestor_landing_ask(wctx, &action, &path)),
+            };
+            if let Some(d) = protected
+                .or_else(|| protected_glob_deny(&action, &path))
+                .or_else(|| system_landing_block(wctx, &action, &path))
+            {
+                if mode == Mode::Guess {
+                    return Decision::ask(format!(
                     "{action}: blastguard could not read this git command line with certainty, \
 and `{path}` is a protected or system path — it cannot tell whether git writes there, so it \
 refuses to guess"
                 ));
+                }
+                return d;
             }
-            return d;
+            Decision::Allow
+        })();
+        // The most severe verdict across targets wins (Deny > Ask > Allow): an
+        // earlier Ask must never hide a later Deny.
+        if verdict.is_deny() {
+            return verdict;
+        }
+        if verdict.is_ask() && matches!(worst, Decision::Allow) {
+            worst = verdict;
         }
     }
-    Decision::Allow
+    worst
 }
 
 /// Creation verbs (`touch`, `mkdir`): every operand is judged through its

@@ -4,7 +4,7 @@ use super::{
     protected_tree_deny, Ctx, Decision, Determination, VerdictAcc, MAX_SHELL_DEPTH,
 };
 
-use super::fileops::write_targets::AliasStep;
+use super::fileops::write_targets::{git_state_probe_words, AliasStep};
 
 // Backlog 606a93ab: the other-worktree discard verdict (user ruling
 // 2026-11-20), split out to keep this file under the file-growth limit.
@@ -1203,11 +1203,12 @@ fn config_argv_is_read(args: &[&str]) -> bool {
     }
 }
 
-fn git_state_probe_words(
+pub(in crate::detect) fn git_state_probe_words_arms(
     rest: &[&str],
     seg: Option<&str>,
     env: &[&str],
     ctx: &Ctx<'_>,
+    ignore_write_ask: bool,
 ) -> Decision {
     // Backlog fb338793: exec-capable shapes never reach the per-subcommand
     // arms (and so never the `_ => Allow` at the end). See `git_exec_ban`.
@@ -1285,9 +1286,8 @@ shell command. {EXEC_BAN_TAIL}",
     }
     // Backlog 96faed52: a path git itself writes (`--output=F`, `-o DIR`,
     // `worktree add PATH`, `bundle create F`) goes through the same
-    // protected-path judgement as a `cp` destination. Only a non-Allow
-    // verdict is returned here; the per-subcommand arms below still run for
-    // everything else.
+    // protected-path judgement as a `cp` destination. A Deny returns here; an
+    // Ask is held to `write_targets::git_state_probe_words` (arms may Deny).
     let write_verdict = super::fileops::write_targets::git_write_target_verdict(
         ctx,
         env,
@@ -1295,7 +1295,7 @@ shell command. {EXEC_BAN_TAIL}",
         &sub,
         &rest[idx + 1..],
     );
-    if !matches!(write_verdict, Decision::Allow) {
+    if write_verdict.is_deny() || (!ignore_write_ask && write_verdict.is_ask()) {
         return write_verdict;
     }
     match sub.as_str() {

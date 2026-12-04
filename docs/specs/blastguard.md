@@ -244,6 +244,14 @@ forge・condukt のスケジューラが再利用）。
   `unmodelled::ORDINARY` と専用 arm を持つ subcommand は対象外＝通常の repo 作業は Allow のまま）。
   `-c alias.X=VERB …` は alias が指す VERB の target も判定（`!` alias は exec ban 側）。`--work-tree` 付きの
   `checkout-index` は `-a` 無しでも operand / `--stdin` があれば work tree 自身を着地点として判定。
+  `git checkout|restore` の operand は `explicit_file_operands`（`write_targets.rs`）が読む: 値を取らない
+  `checkout` option（`-q`/`--quiet`/`--no-overlay`/`--overlay`/`--ours`/`--theirs`/`-m`/`--merge`/`--progress`/
+  `--no-progress`）は読み飛ばし、それ以外の dash 語は Undetermined（Ask。operand があるのに `und` 無しの None は返さない）。
+  `-` は tree-ish `@{-1}`。`--` 無しの `git checkout A B…` は A が `rev-parse --verify A^{commit}` で commit に
+  解決できるとき tree-ish（残りが path）、exit 1 なら全語が path、それ以外は Undetermined。tree-ish 付きの directory
+  operand は `treeish_files_under`（`git ls-tree -r`）で tree-ish 側が書くファイルも列挙して判定する（index 側は
+  `tracked_files_under`）。target が複数あるとき `git_write_target_verdict_one` は最も重い判定（Deny > Ask > Allow）を返す
+  （先頭の Ask が後ろの Deny を隠さない: tests/fp_checkout_forms_red_20261204.rs）。
   `git apply` の実行 dir が `$HOME/.claude` の祖先（`$HOME`・`/`）なら patch 内の名前で到達しうるので Ask
   （`protected_ancestor_landing_ask`）。`rm`/`mv` 等の部分 quote（`"settings".json`・`settings'.json'`）の quote 除去は
   shell word parser（`first_shell_word`）に一本化（旧 `strip_plain_quotes` は全体が 1 対の quote の語のみ）。

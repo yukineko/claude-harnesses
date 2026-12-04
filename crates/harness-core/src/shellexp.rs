@@ -91,6 +91,14 @@
 //!    line never appears extends to the end of the text (bash's behaviour)
 //!    and is not by itself Forbidden.
 //!
+//! Comment and heredoc recognition: a `#` starts a comment only at a word
+//! boundary, and a boundary byte (space, `;`, `|`, `&`, `(`, `)`, `<`, `>`)
+//! escaped by an odd run of backslashes is a word byte, not a boundary
+//! (`echo a\ #` + backtick is still scanned as code). Inside `((`..`))` /
+//! `$((`..`))` `<<` is a shift operator, not a heredoc opener; the lexer
+//! does not open a heredoc there, so following lines are scanned as code
+//! (the restrictive reading when the context is ambiguous).
+//!
 //! # [`expand_home`]
 //!
 //! For readers of already-issued commands (attribution): returns the command
@@ -178,11 +186,52 @@ fn word_boundary_before(b: &[u8], i: usize) -> bool {
         }
         i -= 2;
     }
-    i == 0
-        || matches!(
-            b[i - 1],
-            b' ' | b'\t' | b'\n' | b';' | b'&' | b'|' | b'(' | b')' | b'<' | b'>'
-        )
+    if i == 0 {
+        return true;
+    }
+    if !matches!(
+        b[i - 1],
+        b' ' | b'\t' | b'\n' | b';' | b'&' | b'|' | b'(' | b')' | b'<' | b'>'
+    ) {
+        return false;
+    }
+    // A boundary byte escaped by an odd run of backslashes is a word byte
+    // (`echo a\ #x`): the `#` does not start a comment.
+    let run = b[..i - 1].iter().rev().take_while(|&&c| c == b'\\').count();
+    run % 2 == 0
+}
+
+/// End (exclusive) of the arithmetic span opened by the `((` at `i`. Counts
+/// parens, skipping quoted spans; unbalanced runs to the end of input.
+fn arith_end(b: &[u8], i: usize) -> usize {
+    let n = b.len();
+    let mut depth = 0usize;
+    let mut j = i;
+    while j < n {
+        match b[j] {
+            b'\\' => j += 1,
+            b'\'' | b'"' => {
+                let q = b[j];
+                j += 1;
+                while j < n && b[j] != q {
+                    if q == b'"' && b[j] == b'\\' {
+                        j += 1;
+                    }
+                    j += 1;
+                }
+            }
+            b'(' => depth += 1,
+            b')' => {
+                depth -= 1;
+                if depth == 0 {
+                    return j + 1;
+                }
+            }
+            _ => {}
+        }
+        j += 1;
+    }
+    n
 }
 
 /// Parse the heredoc operator whose `<<` starts at `i` (already known not to be
@@ -248,9 +297,17 @@ fn lex(command: &str) -> Option<Lexed> {
     let mut escaped = vec![false; n];
     let mut pending: Vec<PendingDoc> = Vec::new();
     let mut i = 0;
+    // End of the innermost-so-far `((`..`))` arithmetic span: `<<` there is a
+    // shift, not a heredoc. Ambiguity resolves to "not a heredoc" (the
+    // following lines are then scanned as code, the restrictive reading).
+    let mut arith_until = 0usize;
     while i < n {
         let c = b[i];
         match c {
+            b'(' if b.get(i + 1) == Some(&b'(') => {
+                arith_until = arith_until.max(arith_end(b, i));
+                i += 1;
+            }
             b'\\' => {
                 ctx[i] = Ctx::Normal;
                 if i + 1 < n {
@@ -301,7 +358,8 @@ fn lex(command: &str) -> Option<Lexed> {
             }
             b'<' if b.get(i + 1) == Some(&b'<')
                 && b.get(i + 2) != Some(&b'<')
-                && (i == 0 || b[i - 1] != b'<') =>
+                && (i == 0 || b[i - 1] != b'<')
+                && i >= arith_until =>
             {
                 if let Some(doc) = heredoc_at(b, i) {
                     pending.push(doc);

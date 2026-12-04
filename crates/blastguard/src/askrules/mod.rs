@@ -7,7 +7,7 @@
 //! * `rules.rs`: the TOML schema, its strict parser and the matcher. The human
 //!   rule file and the learned table both become a [`RuleSet`], so there is one
 //!   matcher.
-//! * `builtin.rs`: what no file can change (never-allowed classes, the `?`
+//! * `builtin.rs`: what no file can change (the never-allowed `System` and `GateSelf` classes, the `?`
 //!   rule, `system_harm`, the positive allow-list [`MODELLED_TOOLS`]).
 //!
 //! Shape EXTRACTION (shell parsing, cwd/env tracking, repository class,

@@ -109,13 +109,17 @@ fn never_allowed_classes_ignore_allow_rules() {
         &facts(TargetClass::Worktree, &["git add -A"]),
         &[&rs]
     )));
-    for c in [
-        TargetClass::System,
-        TargetClass::ProtectedConfig,
-        TargetClass::MainTree,
-    ] {
+    // Re-anchored: user ruling 2026-12-04 (ask-learning threshold 1/0,
+    // protected config included): only System is never-allowed; the same
+    // class rule governs human rules (shared `allow_eligible`).
+    let j = judge(&facts(TargetClass::System, &["git add -A"]), &[&rs]);
+    assert!(
+        !is_allow(&j),
+        "System must never match an allow rule: {j:?}"
+    );
+    for c in [TargetClass::ProtectedConfig, TargetClass::MainTree] {
         let j = judge(&facts(c, &["git add -A"]), &[&rs]);
-        assert!(!is_allow(&j), "{c:?} must never match an allow rule: {j:?}");
+        assert!(is_allow(&j), "{c:?} is allow-eligible now: {j:?}");
     }
     // ...but a deny rule still applies there
     let d = RuleSet::from_toml(
@@ -530,13 +534,15 @@ fn only_modelled_tools_and_confirmed_classes_are_allow_eligible() {
         &facts(TargetClass::Worktree, &["git add -A"]),
         &[&g]
     )));
-    let v = "rm -f -r";
-    let t = v.split(' ').next().unwrap();
-    let rs = tool_rule(t);
-    assert!(
-        is_allow(&judge(&facts(TargetClass::Worktree, &[v]), &[&rs])),
-        "{v} is modelled"
-    );
+    {
+        let v = "rm -f -r";
+        let t = v.split(' ').next().unwrap();
+        let rs = tool_rule(t);
+        assert!(
+            is_allow(&judge(&facts(TargetClass::Worktree, &[v]), &[&rs])),
+            "{v} is modelled"
+        );
+    }
     // Round 9 (askrules target narrowing, user policy "do not aim at
     // completeness"): destination-writing tools are NOT modelled, so no rule
     // Allows them, however broad. Expectation inverted, not removed.
@@ -577,12 +583,18 @@ fn only_modelled_tools_and_confirmed_classes_are_allow_eligible() {
             Judgement::Deny(_)
         ));
     }
-    // the class must be confirmed none / worktree / scratchpad
-    for c in [TargetClass::Home, TargetClass::Undetermined] {
-        let j = judge(&facts(c, &["git add -A"]), &[&g]);
-        assert!(!is_allow(&j), "{c:?} is not a confirmed class: {j:?}");
-    }
-    for c in [TargetClass::None, TargetClass::Scratchpad] {
+    // Re-anchored: user ruling 2026-12-04 (ask-learning threshold 1/0,
+    // protected config included): every class except System is eligible.
+    assert!(!is_allow(&judge(
+        &facts(TargetClass::System, &["git add -A"]),
+        &[&g]
+    )));
+    for c in [
+        TargetClass::Home,
+        TargetClass::Undetermined,
+        TargetClass::None,
+        TargetClass::Scratchpad,
+    ] {
         assert!(is_allow(&judge(&facts(c, &["git add -A"]), &[&g])), "{c:?}");
     }
     // an interpreter run is never allow-eligible, pinned program hash or not

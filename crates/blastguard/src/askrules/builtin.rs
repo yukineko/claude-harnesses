@@ -23,7 +23,6 @@
 //! Allow-eligible.
 
 use super::{Facts, Structure, Verb};
-use harness_core::asklearn::TargetClass;
 
 /// How much of a tool's invocation the shape pins.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -177,7 +176,7 @@ pub fn allow_eligible(facts: &Facts) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use harness_core::asklearn::Shape;
+    use harness_core::asklearn::{Shape, TargetClass};
 
     fn bare(class: TargetClass, verbs: &[&str]) -> Facts {
         Facts::from_shape(

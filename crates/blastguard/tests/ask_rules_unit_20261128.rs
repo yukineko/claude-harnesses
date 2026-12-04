@@ -534,7 +534,8 @@ fn only_modelled_tools_and_confirmed_classes_are_allow_eligible() {
         &facts(TargetClass::Worktree, &["git add -A"]),
         &[&g]
     )));
-    for v in ["rm -f -r"] {
+    {
+        let v = "rm -f -r";
         let t = v.split(' ').next().unwrap();
         let rs = tool_rule(t);
         assert!(

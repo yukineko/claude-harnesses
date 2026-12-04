@@ -10,8 +10,8 @@
 //!
 //! It reads the AST ([`super::analyze`]) of the command. A whole-line
 //! `Analysis::Undetermined` (outside the subset, too long, too deep) gives NO
-//! opinion (legacy decides, 2026-11-18 (b)), except an unlistable function
-//! definition: Ask always (`b5/fn_def.rs`). For `Known`, every simple command (in `$( )`,
+//! opinion (legacy decides, 2026-11-18 (b)), except a line that defines a
+//! function anywhere (AST walk, words too) and still cannot be listed: Ask (`b5/fn_def.rs`). For `Known`, every simple command (in `$( )`,
 //! pipelines and background jobs) is classified, after unwrapping `env`
 //! (also `env -i`, `NAME=V` operands, `env -S STRING` split by `env.rs`; an
 //! unsettled STRING → Undetermined), `nohup`, `timeout`, `nice`, `time`,

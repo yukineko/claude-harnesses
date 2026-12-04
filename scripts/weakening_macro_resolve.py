@@ -30,7 +30,7 @@ import os
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import weakening_macro  # noqa: E402
-import weakening_macro_swap  # noqa: E402
+import weakening_realshape  # noqa: E402
 
 _INVOCATION_RE = re.compile(r"\b([A-Za-z_][A-Za-z0-9_]*)[ \t\r\n]*!(?!=)")
 _MACRO_DEF_HEAD_RE = re.compile(
@@ -180,8 +180,9 @@ def macro_invocation_findings(gate, repo: str, merge_base: str, pairs: list) -> 
         # is then not a removal. The swap is itself reported (acknowledgeable
         # `assertion-changed`) by check-test-weakening, never silently clean.
         if (old == new and _is_rs(old) and gate.is_integration_tests_file(new)
-                and weakening_macro_swap.macro_swap_detail(
-                    before_src, after_src, lambda t: gate._mask_noncode(t, new)) is not None):
+                and weakening_realshape.realshape_detail(
+                    before_src, after_src, lambda t: gate._mask_noncode(t, new),
+                    (gate.TEST_ATTR_RE, gate.IGNORE_ATTR_RE, gate.SHOULD_PANIC_RE)) is not None):
             continue
         before = macro_invocation_counts(gate, before_src, old or "")
         after = macro_invocation_counts(gate, after_src, new or "")

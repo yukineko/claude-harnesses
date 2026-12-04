@@ -115,8 +115,11 @@ def _outside(text: str, calls: list, idxs: set) -> str:
     return _ra._drop_filled_lines("\x01".join(parts), "\x02")
 
 
-def macro_swap_detail(raw_b: str, raw_a: str, mask):
-    """`mask(text)` is the gate's `_mask_noncode` bound to the path."""
+def swap_plan(raw_b: str, raw_a: str, mask, check_outside: bool = True):
+    """`(cb, ca, swapped)` -- the file-local invocations of each side and the
+    number of validated swapped pairs -- or None when conditions 1-3 (and, with
+    `check_outside`, 4) of the module docstring do not all hold.
+    `mask(text)` is the gate's `_mask_noncode` bound to the path."""
     if any(c in raw_b or c in raw_a for c in ("\0", "\x01", "\x02")):
         return None  # these mark dropped lines / cut invocations below
     masked_b, masked_a = mask(raw_b), mask(raw_a)
@@ -134,10 +137,11 @@ def macro_swap_detail(raw_b: str, raw_a: str, mask):
     ca = _calls(raw_a, masked_a, names)
     if cb is None or ca is None or len(cb) != len(ca):
         return None
-    ib_, ia_ = _ra._comment_line_idx(raw_b, mask), _ra._comment_line_idx(raw_a, mask)
-    if (_outside(raw_b, cb, ib_) != _outside(raw_a, ca, ia_)
-            or _outside(masked_b, cb, ib_) != _outside(masked_a, ca, ia_)):
-        return None
+    if check_outside:
+        ib_, ia_ = _ra._comment_line_idx(raw_b, mask), _ra._comment_line_idx(raw_a, mask)
+        if (_outside(raw_b, cb, ib_) != _outside(raw_a, ca, ia_)
+                or _outside(masked_b, cb, ib_) != _outside(masked_a, ca, ia_)):
+            return None
     swapped = 0
     for (sb, eb, nb, argb), (sa, ea, na, arga) in zip(cb, ca):
         if raw_b[sb:eb] == raw_a[sa:ea]:
@@ -156,6 +160,14 @@ def macro_swap_detail(raw_b: str, raw_a: str, mask):
         swapped += 1
     if not swapped:
         return None
+    return cb, ca, swapped
+
+
+def macro_swap_detail(raw_b: str, raw_a: str, mask):
+    plan = swap_plan(raw_b, raw_a, mask)
+    if plan is None:
+        return None
+    swapped = plan[2]
     return (f"{swapped} invocation(s) re-pointed to another in-file macro_rules! "
             "template (name argument may change; templates, argument shape, "
             "generated #[test] count, invocation total and all other code identical)")

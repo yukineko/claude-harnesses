@@ -211,7 +211,7 @@ from weakening_macro_unignore import template_or_unignore_edit_is_safe  # noqa: 
 import weakening_macro as _wm  # noqa: E402  (tokenisers for the re-anchor shape)
 import weakening_callassert  # noqa: E402
 from weakening_reanchor_args import reanchor_args_detail  # noqa: E402
-from weakening_macro_swap import macro_swap_detail  # noqa: E402
+from weakening_realshape import realshape_detail  # noqa: E402
 from weakening_macro_fnbody import fn_body_edit_is_safe, make_item_edit_ok  # noqa: E402
 from weakening_macro_rows import (  # noqa: E402
     _INSERT_FORBIDDEN_RE,
@@ -1871,8 +1871,8 @@ def scan(repo: str, base: str, pending_msg=None) -> list:
                 # Fourth (2026-12-04, weakening_callassert.outside_macro_edit_is_safe): templates + invocations unchanged, edits only whitespace or in attribute-free assert-free fns -> ordinary counts.
                 # Computed: re-anchored invocations (74810d3e) -> `assertion-removed`; assert ARGUMENTS only, or an invocation re-pointed to another in-file template (weakening_macro_swap) -> `assertion-changed`.
                 reanchor, mk = (template_reanchor_detail(before_src, after_src, rep) if whole else None), (lambda t: _mask_noncode(t, rep))
-                argchg = ((reanchor_args_detail(before_src, after_src, mk, (TEST_ATTR_RE, IGNORE_ATTR_RE, SHOULD_PANIC_RE))
-                           or macro_swap_detail(before_src, after_src, mk)) if whole and reanchor is None else None)
+                argchg = ((reanchor_args_detail(before_src, after_src, mk, AT := (TEST_ATTR_RE, IGNORE_ATTR_RE, SHOULD_PANIC_RE))
+                           or realshape_detail(before_src, after_src, mk, AT)) if whole and reanchor is None else None)
                 if reanchor is None and argchg is None:
                     raise Undetermined(
                         f"{rep}: #[test] inside a macro_rules! template in a file that exists at the base "

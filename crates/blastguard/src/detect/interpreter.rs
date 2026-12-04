@@ -879,6 +879,13 @@ pub(super) struct ProgramTextSink {
     /// redirect arm (protected path, system directory, unplaceable target)
     /// still applies.
     pub(super) redirects_are_data: bool,
+    /// True ONLY when the program text being re-scanned as shell is PYTHON
+    /// (a [`PythonReader`] other than `NotPython`), so it is text a shell
+    /// never executes. False for a shell program (`bash <<< '…'`, `echo '…' |
+    /// bash`, whose text IS shell code) and for any reader not known to be
+    /// Python: those keep every shell judgement, including the fail-closed one
+    /// for a redirect whose target cannot be determined (backlog 62f55091).
+    pub(super) program_is_python: bool,
 }
 
 /// Judge interpreter code that this command will execute.
@@ -1029,6 +1036,7 @@ fn interpreter_code_verdict_in_budget(
         payloads
     };
     let redirects = ProgramTextSink {
+        program_is_python: python_reader,
         rows: std::cell::RefCell::new(Vec::new()),
         redirects_are_data: python
             && !payloads.is_empty()

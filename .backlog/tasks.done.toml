@@ -103819,3 +103819,66 @@ rev = "7dcf0ec18bb999174f987e81f36a038b62933460"
 kind = "not-executed"
 executed = false
 note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"
+
+[[task]]
+id = "62f55091"
+title = "blastguard: dollar-free relay-05b37 twin (python heredoc, empty redirect target) is denied as '> overwrites , which names command-running configuration'; must be Allow"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "blastguard",
+    "false-positive",
+    "p1",
+]
+touched_files = []
+status = "done"
+notes = ""
+created_at = 1796402402
+updated_at = 1796425619
+weight = 0.0
+issue_number = 2054
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2054"
+issue_closed_at = 1796425622
+rev = 1
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -q -p blastguard --test red_relay05b37_dollarfree_twin_fp_20261205"
+rev = "3875b5162d502c72f10c338c59768c2382ead527"
+observed_at = 1796402402
+detail = """
+exit 101: it under its own permission prompt and sends you the result.)
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    relay_05b37d8cbc85_dollar_free_twin_is_allow
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 3.66s
+
+error: test failed, to rerun pass `-p blastguard --test red_relay05b37_dollarfree_twin_fp_20261205`"""
+
+[task.closure]
+reason = "fixed"
+
+[task.closure.green]
+runner = "cargo-test"
+cmd = "cargo test -q -p blastguard --test red_relay05b37_dollarfree_twin_fp_20261205"
+exit = 0
+passed = 1
+rev = "618d57a89bb1ac5681f3aba5eeb138afde337127"
+observed_at = 1796425615
+output_digest = "sha256:2c91c37db5c39f48ae1b54c1f805a494a315b83f9dbbcc3d728b36dff5531411"
+excerpt = """
+
+running 1 test
+.
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 3.57s
+
+"""
+
+[task.closure.red]
+rev = "3875b5162d502c72f10c338c59768c2382ead527"
+kind = "not-executed"
+executed = false
+note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"

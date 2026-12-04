@@ -424,12 +424,19 @@ fn part_a_files_build_no_decisions() {
         for (n, line) in strip_comments(&read_src(f)).lines().enumerate() {
             for p in pats {
                 if line.contains(p) {
-                    left.push(format!("{f}: `{p}` at code line {}: {}", n + 1, line.trim()));
+                    left.push(format!(
+                        "{f}: `{p}` at code line {}: {}",
+                        n + 1,
+                        line.trim()
+                    ));
                 }
             }
         }
     }
-    assert!(left.is_empty(), "part-A files still build Decisions: {left:#?}");
+    assert!(
+        left.is_empty(),
+        "part-A files still build Decisions: {left:#?}"
+    );
 }
 
 /// The legacy reason text (long static fragments) is gone from the code; it
@@ -455,7 +462,10 @@ fn legacy_reason_text_removed_from_code() {
     // is not found today is a transcription error in THIS test, not progress.
     // (Only meaningful while the legacy text exists; it cannot be told apart
     // from a finished migration, so it is reported in the failure message.)
-    assert!(scanned >= 40, "scan is vacuous: only {scanned} fragments checked");
+    assert!(
+        scanned >= 40,
+        "scan is vacuous: only {scanned} fragments checked"
+    );
     assert!(
         left.is_empty(),
         "legacy reason text remains ({} of {scanned} scanned fragments still in code; not found in code: {absent_today:?}): {left:#?}",
@@ -470,9 +480,15 @@ fn scanner_is_not_vacuous() {
     let sample =
         "let d = Decision::deny(\"abc \\\n    def\");\nlet e = 1; // Decision::ask(\"x\")\n";
     let joined = join_continuations(&strip_comments(sample));
-    assert!(joined.contains("abc def"), "continuation not joined: {joined:?}");
+    assert!(
+        joined.contains("abc def"),
+        "continuation not joined: {joined:?}"
+    );
     assert!(joined.contains("Decision::deny("));
-    assert!(!joined.contains("Decision::ask("), "comment tail not stripped");
+    assert!(
+        !joined.contains("Decision::ask("),
+        "comment tail not stripped"
+    );
     // The real sources are read and long enough to contain strings at all.
     assert!(read_src(G).lines().count() > 1500);
     assert!(code_joined(G).contains("Decision::Allow"));

@@ -81,7 +81,9 @@ fn block_of(toml: &str, id: &str) -> Option<Vec<String>> {
     let want = format!("\"{id}\"");
     let at = lines.iter().position(|l| {
         let t = l.trim();
-        t.starts_with("id") && t.trim_start_matches("id").trim_start().starts_with('=') && t.split('=').nth(1).map(str::trim) == Some(want.as_str())
+        t.starts_with("id")
+            && t.trim_start_matches("id").trim_start().starts_with('=')
+            && t.split('=').nth(1).map(str::trim) == Some(want.as_str())
     })?;
     let mut out = Vec::new();
     for l in &lines[at..] {
@@ -101,7 +103,11 @@ fn field_of(block: &[String], key: &str) -> Option<String> {
             let rest = rest.trim_start();
             if let Some(v) = rest.strip_prefix('=') {
                 let v = v.trim();
-                if v.starts_with('"') && v.ends_with('"') && v.len() >= 2 && !v.starts_with("\"\"\"") {
+                if v.starts_with('"')
+                    && v.ends_with('"')
+                    && v.len() >= 2
+                    && !v.starts_with("\"\"\"")
+                {
                     return Some(v[1..v.len() - 1].to_string());
                 }
             }
@@ -179,13 +185,20 @@ fn r1b_rules_exist_and_own_the_reason_text() {
             match reason[from..].find(f) {
                 Some(i) => from += i + f.len(),
                 None => {
-                    bad.push(format!("{}: reason lacks fragment {f:?} in order; reason = {reason:?}", r.id));
+                    bad.push(format!(
+                        "{}: reason lacks fragment {f:?} in order; reason = {reason:?}",
+                        r.id
+                    ));
                     break;
                 }
             }
         }
     }
-    assert!(bad.is_empty(), "R1b rules wrong ({} problems): {bad:#?}", bad.len());
+    assert!(
+        bad.is_empty(),
+        "R1b rules wrong ({} problems): {bad:#?}",
+        bad.len()
+    );
 }
 
 /// The detail relay of executors is gone: every `{exec.detail}` user (X1-X5) now
@@ -197,7 +210,10 @@ fn executors_toml_has_no_detail_relay() {
         .lines()
         .filter(|l| !l.trim_start().starts_with('#') && l.contains("{exec.detail}"))
         .collect();
-    assert!(live.is_empty(), "rules/executors.toml still relays {{exec.detail}}: {live:?}");
+    assert!(
+        live.is_empty(),
+        "rules/executors.toml still relays {{exec.detail}}: {live:?}"
+    );
 }
 
 /// Source text with `//` comment lines and the `#[cfg(test)]` tail removed.
@@ -249,23 +265,41 @@ fn scanner_is_not_vacuous() {
     assert_eq!(present(&code, WRITE_FRAGS).len(), 1);
     assert_eq!(count(&code, "Decision::ask("), 1);
     let ex = code_only(&read_src("src/detect/executors.rs"));
-    assert!(ex.contains("fn judge(") && ex.contains("fn note_payload("), "executors.rs anchors missing");
+    assert!(
+        ex.contains("fn judge(") && ex.contains("fn note_payload("),
+        "executors.rs anchors missing"
+    );
     let wt = code_only(&read_src("src/detect/fileops/write_targets.rs"));
-    assert!(wt.contains("fn git_write_target_verdict_one("), "write_targets.rs anchor missing");
-    assert!(wt.contains("Decision::Allow"), "write_targets.rs scan read nothing");
+    assert!(
+        wt.contains("fn git_write_target_verdict_one("),
+        "write_targets.rs anchor missing"
+    );
+    assert!(
+        wt.contains("Decision::Allow"),
+        "write_targets.rs scan read nothing"
+    );
 }
 
 #[test]
 fn executors_rs_does_not_author_site_text() {
     let code = code_only(&read_src("src/detect/executors.rs"));
     let still = present(&code, EXEC_FRAGS);
-    assert!(still.is_empty(), "executors.rs still authors reason text owned by rules: {still:?}");
+    assert!(
+        still.is_empty(),
+        "executors.rs still authors reason text owned by rules: {still:?}"
+    );
     // judge()'s 2 fallback Asks stay; no other ask builder.
     let asks = count(&code, "Decision::ask(");
-    assert!(asks <= 2, "executors.rs has {asks} `Decision::ask(` builders (allowed: 2 = judge fallbacks)");
+    assert!(
+        asks <= 2,
+        "executors.rs has {asks} `Decision::ask(` builders (allowed: 2 = judge fallbacks)"
+    );
     // the 2 env_exec_ban_reason Denies are part A territory.
     let denies = count(&code, "Decision::deny(");
-    assert!(denies <= 2, "executors.rs has {denies} `Decision::deny(` builders (allowed: 2 = part-A ban text)");
+    assert!(
+        denies <= 2,
+        "executors.rs has {denies} `Decision::deny(` builders (allowed: 2 = part-A ban text)"
+    );
     assert_eq!(count(&code, "Decision::deny_system_harm("), 0);
 }
 
@@ -273,9 +307,20 @@ fn executors_rs_does_not_author_site_text() {
 fn write_targets_rs_builds_no_decision_text() {
     let code = code_only(&read_src("src/detect/fileops/write_targets.rs"));
     let still = present(&code, WRITE_FRAGS);
-    assert!(still.is_empty(), "write_targets.rs still authors reason text owned by rules: {still:?}");
-    for pat in ["Decision::ask(", "Decision::deny(", "Decision::deny_system_harm("] {
-        assert_eq!(count(&code, pat), 0, "write_targets.rs still has `{pat}` builders");
+    assert!(
+        still.is_empty(),
+        "write_targets.rs still authors reason text owned by rules: {still:?}"
+    );
+    for pat in [
+        "Decision::ask(",
+        "Decision::deny(",
+        "Decision::deny_system_harm(",
+    ] {
+        assert_eq!(
+            count(&code, pat),
+            0,
+            "write_targets.rs still has `{pat}` builders"
+        );
     }
 }
 
@@ -392,7 +437,10 @@ fn payload_deny_keeps_system_harm_mark() {
         "awk 'BEGIN{system(\"rm -rf /\")}'",
     ] {
         match run(cmd) {
-            Decision::Deny(r) => assert!(r.contains(SYSTEM_HARM_MARK), "`{cmd}`: Deny lacks the system-harm mark: {r}"),
+            Decision::Deny(r) => assert!(
+                r.contains(SYSTEM_HARM_MARK),
+                "`{cmd}`: Deny lacks the system-harm mark: {r}"
+            ),
             other => panic!("`{cmd}`: expected Deny, got {other:?}"),
         }
     }

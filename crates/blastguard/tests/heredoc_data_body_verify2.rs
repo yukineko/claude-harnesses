@@ -120,9 +120,11 @@ fn smuggle_consumer_redefined_out_of_sight() {
 fn parity_cargo_env_source_before_commit_heredoc() {
     let bare = format!("git commit -F - <<'EOF'\nfix: do not {RM}\nEOF");
     let combined = format!(". \"$HOME/.cargo/env\"\n{bare}");
-    let want = verdict(&bare);
-    let got = verdict(&combined);
-    assert_eq!(got, want, "bare {bare:?} vs combined {combined:?}");
+    // re-anchored: user ruling 2026-12-04 — every `$` outside a regex is Deny,
+    // so the `$HOME` in the leading source line is refused (the former parity
+    // with the bare commit no longer holds); the bare commit stays Allow.
+    assert_eq!(verdict(&bare), "allow", "bare {bare:?}");
+    assert_eq!(verdict(&combined), "deny", "combined {combined:?}");
 }
 
 /// Non-regression for the rework: the data contract still holds.

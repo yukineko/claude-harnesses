@@ -316,9 +316,10 @@ fn prefixed_system_write_is_deny() {
 // (d) sh -c 'echo "$HOME"' false positive
 // ---------------------------------------------------------------------------
 
-// user ruling 2026-11-19 (S5b d): echoing $HOME through sh -c / bash -c → Allow.
+// user ruling 2026-11-19 (S5b d) said echoing $HOME through sh -c / bash -c
+// is Allow; superseded by the 2026-12-04 ruling (any `$` is Deny).
 #[test]
-fn sh_c_echo_home_is_allow() {
+fn sh_c_echo_home_is_deny() {
     let mut bad = Vec::new();
     for cmd in [r#"sh -c 'echo "$HOME"'"#, r#"bash -c 'echo "$HOME"'"#] {
         let (m, mr) = main_of(cmd, "d-echo");

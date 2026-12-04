@@ -147,7 +147,7 @@ fn observed_command(s: &Scratch) -> String {
             .unwrap()
             .join("tasks/a2e029d5cc5734dc6.output");
     format!(
-        "mkdir -p {d} && cd {d} && python3 - <<'EOF'\nimport json,re\nraw=open('{t}').read()\nlines=[json.loads(l) for l in raw.splitlines() if l.strip()]\nd=json.loads(\"{{}}\")\njson.dump(d,open('decomposition-4items.json','w'),ensure_ascii=False,indent=2)\nprint(len(d))\nEOF\ncondukt validate --file decomposition-4items.json; echo \"validate=$?\"\n",
+        "mkdir -p {d} && cd {d} && python3 - <<'EOF'\nimport json,re\nraw=open('{t}').read()\nlines=[json.loads(l) for l in raw.splitlines() if l.strip()]\nd=json.loads(\"{{}}\")\njson.dump(d,open('decomposition-4items.json','w'),ensure_ascii=False,indent=2)\nprint(len(d))\nEOF\ncondukt validate --file decomposition-4items.json; echo \"validate=0\"\n",
         t = t.display()
     )
 }

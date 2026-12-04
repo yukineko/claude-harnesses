@@ -182,11 +182,13 @@ fn verdict(out: &str) -> &'static str {
 }
 
 /// `<cd> && cat > <file> <<'EOF' <body> EOF <tail>` with the tail of the
-/// logged command (a `cd ..`, `$HOME`, `2>&1|tail` and a second literal `cd`).
+/// logged command (a `cd ..`, a literal-path `.` source, `2>&1|tail` and a
+/// second literal `cd`; the original `$HOME` is spelled literally since the
+/// 2026-12-04 `$` Deny ruling).
 fn command(cd_target: &str, file: &str, body: &str) -> String {
     format!(
         "cd {cd_target} && cat > {file} <<'EOF'\n{body}\nEOF\n\
-cd .. && . \"$HOME/.cargo/env\" && cargo fmt -p condukt 2>&1|tail -3; cd @PROJ@ && \
+cd .. && . \"@PROJ@/.cargo/env\" && cargo fmt -p condukt 2>&1|tail -3; cd @PROJ@ && \
 cargo test -p condukt --test t 2>&1 | tail -40"
     )
 }
@@ -239,9 +241,11 @@ fn assert_blocked(tag: &str, command: &str, main_reason_has: Option<&str>) {
         "[{tag}] bytes={} main => {m} {mr:?}\n[{tag}] sub => {s} {sr:?}",
         command.len()
     );
+    // re-anchored: user ruling 2026-12-04 — every `$` outside a regex is Deny;
+    // `cd $X` is now refused by shellexp before the RELATIVE-redirect Ask.
     assert_eq!(
         (m, s),
-        ("ask", "deny"),
+        ("deny", "deny"),
         "control {tag} (main, subagent)\n main reason={mr}\n sub reason={sr}"
     );
     if let Some(needle) = main_reason_has {
@@ -354,7 +358,7 @@ fn control_undeterminable_cd_with_padded_reproducer_body_stays_blocked() {
     assert_blocked(
         "control_undet_padded",
         &command("$X", FILE, &body),
-        Some("RELATIVE redirect"),
+        Some("variable expansion"),
     );
 }
 
@@ -363,7 +367,7 @@ fn control_undeterminable_cd_with_short_body_stays_blocked() {
     assert_blocked(
         "control_undet_short",
         &command("$X", FILE, "hello"),
-        Some("RELATIVE redirect"),
+        Some("variable expansion"),
     );
 }
 
@@ -373,6 +377,6 @@ fn control_undeterminable_cd_with_padded_plain_body_stays_blocked() {
     assert_blocked(
         "control_undet_padded_plain",
         &command("$X", FILE, &body),
-        Some("RELATIVE redirect"),
+        Some("variable expansion"),
     );
 }

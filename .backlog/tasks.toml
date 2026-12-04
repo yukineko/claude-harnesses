@@ -429,3 +429,38 @@ failures:
 test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 3.66s
 
 error: test failed, to rerun pass `-p blastguard --test red_relay05b37_dollarfree_twin_fp_20261205`"""
+
+[[task]]
+id = "616a8fa8"
+title = "shellexp: single-quoted backtick in arithmetic re-evaluation (let / [[ -eq ]] / declare -i) must be Forbidden"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "blastguard",
+    "fail-open",
+    "shellexp",
+    "p1",
+]
+touched_files = []
+status = "pending"
+notes = "User ruling 2026-12-05 (AskUserQuestion, recommended picked): single-quote exemption does not cover arithmetic re-evaluation. Verifier R6-3. RED at main 3fbad197a: 3 failed (Clean), 2 controls pass."
+created_at = 1796405381
+updated_at = 1796405381
+weight = 0.0
+rev = 0
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -q -p harness-core --test shellexp_arith_reeval_backtick_red_20261205"
+rev = "1daaf2ffafec37c8e93f1b60d5723ce0bd9f3da1"
+observed_at = 1796405381
+detail = """
+exit 101: 
+failures:
+    dbracket_arith_compare_single_quoted_backtick_subscript_is_forbidden
+    declare_i_single_quoted_backtick_subscript_is_forbidden
+    let_single_quoted_backtick_subscript_is_forbidden
+
+test result: FAILED. 2 passed; 3 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+error: test failed, to rerun pass `-p harness-core --test shellexp_arith_reeval_backtick_red_20261205`"""

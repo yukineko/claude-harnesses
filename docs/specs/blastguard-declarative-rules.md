@@ -166,4 +166,6 @@ spec 〜 kill 移行まで(facts-lib → rule-engine → shadow-compose → kill
 
 免除の判定は**パーサ**で行う(生の行へのヒューリスティック/正規表現は不可): 引用符追跡つきの単語分割 → 単純コマンド分割 → consumer 別の引数パーサ(`crates/harness-core/src/shellexp/regex_exempt.rs`)。consumer の引数が解析できない場合(未知オプション・未終端・BSD `sed -i SUFFIX` の曖昧さ等)は免除なし = Forbidden(判定不能は制限側)。regex 内でも、シェル展開/補間を始められる `$`(後続が識別子・`{`・`(` 等、非引用文脈で直後が生の引用符 = `$'…'`)は免除しない。`grep -E '^foo$' x` の `$'` は regex の `$` と閉じ引用符であり ANSI-C 引用ではない(トークン化で区別する)。`harness_core::shellexp::expand_home` は `$HOME` を書き換えなくなった(`$HOME` を含むコマンドは `None`、チルダ展開のみ)。
 
+バッククォート・プロセス置換(`<(` `>(` および zsh の `=(cmd)`)は構造的に fail-closed(harness-core 0.2.151): **単一引用符の内側** と **引用符付き区切りの heredoc 本体(opener が曖昧でないもの)** を除く**すべての文脈**で Forbidden。コメント内・`((`..`))` 内・非引用 heredoc 本体も Forbidden(プロセス置換は二重引用符内では実行されないため Clean、バッククォートは二重引用符内でも Forbidden。コメント中のバッククォートも Deny: `$` と同じ扱い)。判定の前に、シェルが削除する backslash-newline(単一引用符・コメント・heredoc 本体の外)を固定点まで除去した連結テキストで字句解析する(`(\<LF>(`、`<\<LF><`、`<<E\<LF>OF` の分割を見逃さない)。`((`..`))` の内側は算術かサブシェルか判別不能なので、`<<` を heredoc として開かず `#` をコメントとして扱わない(以降の行はコードとして走査 = 制限側)。
+
 未解消の記述食い違い: blastguard の拒否理由文(`crates/blastguard/src/`)は今も「許可される展開は $HOME, $PWD, ...」と案内している。blastguard src は本変更の範囲外(別担当)のため未修正。

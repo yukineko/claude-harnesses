@@ -20,7 +20,10 @@ fn assert_forbidden(cmd: &str) {
 
 fn assert_clean(cmd: &str) {
     let s = scan_command(cmd);
-    assert!(matches!(s, Scan::Clean), "expected Clean for {cmd:?}: {s:?}");
+    assert!(
+        matches!(s, Scan::Clean),
+        "expected Clean for {cmd:?}: {s:?}"
+    );
 }
 
 // ---- F1: line continuation after `$` ----

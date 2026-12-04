@@ -139,6 +139,7 @@ fn control_escaped_space_without_hash_substitution_free() {
 }
 
 #[test]
-fn control_real_comment_after_space_with_backtick() {
-    assert_clean("echo a #`echo not-run`");
+fn real_comment_after_space_with_backtick_is_forbidden() {
+    // re-anchored: user ruling 2026-12-04 — backticks inside # comments are Forbidden (fail-closed)
+    assert_forbidden("echo a #`echo not-run`");
 }

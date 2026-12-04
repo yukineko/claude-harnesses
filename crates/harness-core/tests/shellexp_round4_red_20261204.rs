@@ -119,8 +119,9 @@ fn control_equals_in_arg() {
 }
 
 #[test]
-fn control_even_backslash_comment() {
+fn even_backslash_comment_with_backtick_is_forbidden() {
     // `a\\` ends the word with a literal backslash; ` #` is a real comment,
-    // so the backtick is never run.
-    assert_clean("echo a\\\\ #`touch PWN_p8`");
+    // so the shell never runs the backtick, but it is Forbidden anyway.
+    // re-anchored: user ruling 2026-12-04 — backticks inside # comments are Forbidden (fail-closed)
+    assert_forbidden("echo a\\\\ #`touch PWN_p8`");
 }

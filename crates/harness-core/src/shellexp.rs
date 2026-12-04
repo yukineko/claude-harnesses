@@ -70,15 +70,26 @@
 //! 1. **Any `$` that is not a regex `$`** (previous section), wherever it
 //!    appears in the raw text: unquoted, single- or double-quoted, escaped,
 //!    in comments or heredoc bodies.
-//! 2. **Backticks.** A `` ` `` is Forbidden when it is in a context this shell
-//!    expands: unquoted text, double-quoted text, or the body of a heredoc
-//!    whose delimiter is unquoted. A backslash-escaped `` \` `` in those
-//!    contexts is still Forbidden (an inner shell may unescape it). A backtick
-//!    inside single quotes or inside a quoted-delimiter heredoc body
-//!    (`<<'EOF'`, `<<"EOF"`, `<<\EOF`, `<<E"O"F`) is literal and allowed —
-//!    UNLESS the command contains a shell re-entry word (see 4), in which case
-//!    every backtick anywhere is Forbidden.
-//! 3. **Process substitution.** `<(` or `>(` in unquoted text: Forbidden.
+//! 2. **Backticks.** A `` ` `` is Forbidden in EVERY context except (a) inside
+//!    a single-quoted string and (b) inside the body of a heredoc whose
+//!    delimiter is quoted (`<<'EOF'`, `<<"EOF"`, `<<\EOF`, `<<E"O"F`) and
+//!    whose opener the lexer recognised unambiguously. Comments, double
+//!    quotes, `\``, unquoted heredoc bodies and `((`..`))` spans are all
+//!    Forbidden (a `#` comment containing a backtick is Forbidden: accepted
+//!    cost, consistent with `$` in comments). If the command contains a shell
+//!    re-entry word (see 4), every backtick anywhere is Forbidden.
+//! 3. **Process substitution.** `<(` and `>(` (and zsh `=(cmd)`, where the
+//!    `=` begins a word or directly follows another word-initial `=`; `a=(x)`
+//!    and `a==b` are not matches) are Forbidden in every context except (a)
+//!    and (b) of rule 2 and inside double quotes, where bash and zsh print
+//!    them literally (ruling 2026-12-04; unlike backticks, which expand there).
+//!
+//! Rules 2 and 3 are judged on the continuation-joined text: backslash-newline
+//! pairs the shell deletes (unquoted / double-quoted, unescaped backslash;
+//! not single quotes, comments or heredoc bodies) are spliced out before
+//! lexing, iterating to a fixed point, so `(\<LF>(`, `<\<LF><` and
+//! `<<E\<LF>OF` are seen as the shell sees them. Non-convergence is
+//! Forbidden.
 //! 4. **Shell re-entry words** (only affect rule 2): `bash sh zsh dash ksh mksh
 //!    busybox eval source ssh su watch parallel tmux screen script`, matched as
 //!    a whole word whose preceding character is not one of `[A-Za-z0-9_.-]`
@@ -94,10 +105,12 @@
 //! Comment and heredoc recognition: a `#` starts a comment only at a word
 //! boundary, and a boundary byte (space, `;`, `|`, `&`, `(`, `)`, `<`, `>`)
 //! escaped by an odd run of backslashes is a word byte, not a boundary
-//! (`echo a\ #` + backtick is still scanned as code). Inside `((`..`))` /
-//! `$((`..`))` `<<` is a shift operator, not a heredoc opener; the lexer
-//! does not open a heredoc there, so following lines are scanned as code
-//! (the restrictive reading when the context is ambiguous).
+//! (`echo a\ #` + backtick is still scanned as code). Inside a `((`..`))`
+//! span (arithmetic OR a subshell of a subshell — undecidable here) `<<` is
+//! not opened as a heredoc and `#` is not a comment; the following lines are
+//! scanned as code. That is restrictive only because rules 2/3 exempt just
+//! single quotes and recognised quoted-heredoc bodies; no quoted-heredoc
+//! exemption is granted for a `<<` that could be a shift.
 //!
 //! # [`expand_home`]
 //!
@@ -154,13 +167,6 @@ enum Ctx {
     Comment,
     HeredocQuoted,
     HeredocUnquoted,
-}
-
-impl Ctx {
-    /// This shell expands `$`/backticks here.
-    fn expanding(self) -> bool {
-        matches!(self, Ctx::Normal | Ctx::Double | Ctx::HeredocUnquoted)
-    }
 }
 
 struct Lexed {
@@ -297,9 +303,11 @@ fn lex(command: &str) -> Option<Lexed> {
     let mut escaped = vec![false; n];
     let mut pending: Vec<PendingDoc> = Vec::new();
     let mut i = 0;
-    // End of the innermost-so-far `((`..`))` arithmetic span: `<<` there is a
-    // shift, not a heredoc. Ambiguity resolves to "not a heredoc" (the
-    // following lines are then scanned as code, the restrictive reading).
+    // End of the outermost-so-far `((`..`))` span, which may be arithmetic or
+    // a subshell of a subshell (undecidable here). `<<` inside it is not
+    // opened as a heredoc and `#` is not a comment: the following lines are
+    // scanned as code, and since only single quotes and quoted-heredoc bodies
+    // are literal for backticks / process substitution, that is restrictive.
     let mut arith_until = 0usize;
     while i < n {
         let c = b[i];
@@ -350,7 +358,9 @@ fn lex(command: &str) -> Option<Lexed> {
                 ctx[j] = Ctx::Double;
                 i = j + 1;
             }
-            b'#' if word_boundary_before(b, i) => {
+            // `#` inside `((`..`))` is not a comment (arithmetic or a nested
+            // subshell: ambiguous, so it is scanned as code).
+            b'#' if i >= arith_until && word_boundary_before(b, i) => {
                 while i < n && b[i] != b'\n' {
                     ctx[i] = Ctx::Comment;
                     i += 1;
@@ -489,20 +499,90 @@ pub fn scan_command(command: &str) -> Scan {
             return Scan::Forbidden(describe_dollar(b, i));
         }
     }
-    let reentry = has_reentry_word(command);
-    for (k, &c) in b.iter().enumerate() {
-        if c == b'`' && (reentry || lexed.ctx[k].expanding()) {
+    // Backticks and process substitution are judged on the text the shell
+    // actually reads: backslash-newline pairs the shell deletes are spliced
+    // out first, so `(\<LF>(`, `<\<LF><` and `<<E\<LF>OF` are seen joined.
+    let Some(joined) = join_continuations(command) else {
+        return Scan::Forbidden(
+            "cannot determine line-continuation structure (fail closed)".into(),
+        );
+    };
+    let Some(jlex) = lex(&joined) else {
+        return Scan::Forbidden("unterminated quote: cannot determine quoting contexts".into());
+    };
+    let jb = joined.as_bytes();
+    let reentry = has_reentry_word(command) || has_reentry_word(&joined);
+    for (k, &c) in jb.iter().enumerate() {
+        // Only single-quoted text and the body of a quoted-delimiter heredoc
+        // whose opener the lexer recognised are literal. Comments, double
+        // quotes, escapes and arithmetic spans are NOT exempt: an ambiguous
+        // context resolves to Forbidden.
+        let literal = matches!(jlex.ctx[k], Ctx::Single | Ctx::HeredocQuoted);
+        if c == b'`' && (reentry || !literal) {
             return Scan::Forbidden("command substitution with backticks".into());
         }
-        if (c == b'<' || c == b'>')
-            && b.get(k + 1) == Some(&b'(')
-            && matches!(lexed.ctx[k], Ctx::Normal | Ctx::HeredocUnquoted)
-            && !lexed.escaped[k]
-        {
+        // Process substitution does not happen inside double quotes
+        // (observed in bash and zsh), unlike backticks.
+        if literal || jlex.ctx[k] == Ctx::Double {
+            continue;
+        }
+        if (c == b'<' || c == b'>') && jb.get(k + 1) == Some(&b'(') {
             return Scan::Forbidden(format!("process substitution `{}(`", c as char));
+        }
+        if c == b'=' && jb.get(k + 1) == Some(&b'(') && eq_paren_word_start(jb, k) {
+            return Scan::Forbidden("zsh `=(` process substitution".into());
         }
     }
     Scan::Clean
+}
+
+fn is_word_sep(c: u8) -> bool {
+    matches!(
+        c,
+        b' ' | b'\t' | b'\n' | b';' | b'&' | b'|' | b'(' | b')' | b'{' | b'}' | b'<' | b'>'
+    )
+}
+
+/// zsh `=(cmd)`: the `=` begins a word, or directly follows another `=` that
+/// begins a word. `a=(x)` (array assignment) and `a==b` do not match.
+fn eq_paren_word_start(b: &[u8], k: usize) -> bool {
+    let starts = |p: usize| p == 0 || is_word_sep(b[p - 1]);
+    starts(k) || (b[k - 1] == b'=' && starts(k - 1))
+}
+
+/// Remove every backslash-newline pair the shell deletes (an unescaped
+/// backslash in unquoted or double-quoted text; NOT inside single quotes,
+/// comments or heredoc bodies). Which pairs qualify depends on the lexed
+/// contexts, which in turn depend on the joined text, so iterate to a fixed
+/// point. `None` when it does not converge or the text cannot be lexed
+/// (undetermined → the caller resolves to Forbidden).
+fn join_continuations(command: &str) -> Option<String> {
+    let mut cur = command.to_string();
+    for _ in 0..32 {
+        let lexed = lex(&cur)?;
+        let b = cur.as_bytes();
+        let mut out: Vec<u8> = Vec::with_capacity(b.len());
+        let mut changed = false;
+        let mut i = 0;
+        while i < b.len() {
+            if b[i] == b'\\'
+                && b.get(i + 1) == Some(&b'\n')
+                && !lexed.escaped[i]
+                && matches!(lexed.ctx[i], Ctx::Normal | Ctx::Double)
+            {
+                changed = true;
+                i += 2;
+                continue;
+            }
+            out.push(b[i]);
+            i += 1;
+        }
+        if !changed {
+            return Some(cur);
+        }
+        cur = String::from_utf8(out).ok()?;
+    }
+    None
 }
 
 fn plain_home(home: &str) -> bool {

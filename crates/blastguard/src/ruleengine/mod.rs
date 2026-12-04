@@ -46,6 +46,9 @@ use crate::facts::rm::RmFacts;
 use crate::facts::scratch_place::ScratchPlaceFacts;
 use crate::facts::script_file::ScriptFileFacts;
 use crate::facts::stdin_program::StdinProgramFacts;
+use stdin_reason::expand_stdin_program;
+
+mod stdin_reason;
 use crate::facts::system_paths::SystemPathsFacts;
 use crate::facts::tee::TeeFacts;
 use crate::facts::var_expansion_ban::VarExpansionBanFacts;
@@ -343,6 +346,7 @@ enum Field {
     GitSub,
     GitPush,
     GitProbe,
+    GitSeen,
     GitAdj,
     GitRefspec,
     FxDelete,
@@ -354,6 +358,7 @@ enum Field {
     FxSeparatorsLost,
     FxSite,
     FxPayload,
+    FxParallelAsk,
     FxFeedClasses,
     FileopsRecursive,
     FileopsClasses,
@@ -510,6 +515,7 @@ impl View<'_> {
             }
             (View::FindXargs(x), Field::FxSite) => vec![x.site],
             (View::FindXargs(x), Field::FxPayload) => vec![x.payload],
+            (View::FindXargs(x), Field::FxParallelAsk) => vec![x.parallel_ask],
             (View::FindXargs(x), Field::FxFeedClasses) => {
                 x.feed_classes.iter().map(String::as_str).collect()
             }
@@ -552,6 +558,7 @@ impl View<'_> {
             (View::Git(g), Field::GitSub) => one(&g.sub),
             (View::Git(g), Field::GitPush) => g.push.iter().map(String::as_str).collect(),
             (View::Git(g), Field::GitProbe) => vec![g.probe.as_str()],
+            (View::Git(g), Field::GitSeen) => g.seen.iter().map(String::as_str).collect(),
             (View::Git(g), Field::GitAdj) => g.adj.iter().map(String::as_str).collect(),
             (View::Git(g), Field::GitRefspec) => one(&g.refspec),
             (View::Gh(g), Field::GhMethod) => one(&g.method),
@@ -625,28 +632,11 @@ impl View<'_> {
             // ast_table: `{ast.why}` / `{ast.detail}` are the call site's text, inserted
             // verbatim in ONE pass, so an inserted text that itself contains a
             // placeholder is not re-expanded.
-            View::AstTable(a) => {
-                let mut out = String::with_capacity(reason.len());
-                let mut rest = reason;
-                while let Some(at) = rest.find("{ast.") {
-                    out.push_str(&rest[..at]);
-                    let tail = &rest[at..];
-                    let table: [(&str, &String); 2] =
-                        [("{ast.why}", &a.why), ("{ast.detail}", &a.detail)];
-                    match table.iter().find(|(n, _)| tail.starts_with(n)) {
-                        Some((name, val)) => {
-                            out.push_str(val);
-                            rest = &tail[name.len()..];
-                        }
-                        None => {
-                            out.push('{');
-                            rest = &tail[1..];
-                        }
-                    }
-                }
-                out.push_str(rest);
-                out
-            }
+            View::AstTable(a) => expand_one_pass(
+                reason,
+                "{ast.",
+                &[("{ast.why}", &a.why), ("{ast.detail}", &a.detail)],
+            ),
             // system_paths: `{syspaths.detail}` は事実抽出側が組んだ理由文 (コマンド・対象
             // パス名・SYSTEM_HARM_MARK を含みうる) をそのまま差し込む。
             View::SystemPaths(s) => reason.replace("{syspaths.detail}", &s.detail),
@@ -695,39 +685,23 @@ impl View<'_> {
             // analysis_limit: `{analysis.*}` are the call site's observed text,
             // inserted verbatim in ONE pass, so an inner reason that itself contains
             // a placeholder is not re-expanded.
-            View::AnalysisLimit(a) => {
-                let mut out = String::with_capacity(reason.len());
-                let mut rest = reason;
-                while let Some(at) = rest.find("{analysis.") {
-                    out.push_str(&rest[..at]);
-                    let tail = &rest[at..];
-                    let table: [(&str, &String); 11] = [
-                        ("{analysis.word}", &a.word),
-                        ("{analysis.name}", &a.name),
-                        ("{analysis.count}", &a.count),
-                        ("{analysis.limit}", &a.limit),
-                        ("{analysis.head}", &a.head),
-                        ("{analysis.program}", &a.program),
-                        ("{analysis.cmd}", &a.cmd),
-                        ("{analysis.detail}", &a.detail),
-                        ("{analysis.operand}", &a.operand),
-                        ("{analysis.sub}", &a.sub),
-                        ("{analysis.config}", &a.config),
-                    ];
-                    match table.iter().find(|(n, _)| tail.starts_with(n)) {
-                        Some((name, val)) => {
-                            out.push_str(val);
-                            rest = &tail[name.len()..];
-                        }
-                        None => {
-                            out.push('{');
-                            rest = &tail[1..];
-                        }
-                    }
-                }
-                out.push_str(rest);
-                out
-            }
+            View::AnalysisLimit(a) => expand_one_pass(
+                reason,
+                "{analysis.",
+                &[
+                    ("{analysis.word}", &a.word),
+                    ("{analysis.name}", &a.name),
+                    ("{analysis.count}", &a.count),
+                    ("{analysis.limit}", &a.limit),
+                    ("{analysis.head}", &a.head),
+                    ("{analysis.program}", &a.program),
+                    ("{analysis.cmd}", &a.cmd),
+                    ("{analysis.detail}", &a.detail),
+                    ("{analysis.operand}", &a.operand),
+                    ("{analysis.sub}", &a.sub),
+                    ("{analysis.config}", &a.config),
+                ],
+            ),
             // var_expansion_ban: `{varexp.detail}` is scan_command's reason, inserted
             // verbatim (one pass: text it carries is not re-expanded).
             View::VarExpansionBan(v) => reason.replace("{varexp.detail}", &v.detail),
@@ -741,61 +715,47 @@ impl View<'_> {
             // interpreter: `{interp.*}` are the call site's observed text, inserted
             // verbatim in ONE pass, so an inner reason that itself contains a
             // placeholder is not re-expanded.
-            View::Interpreter(i) => {
-                let mut out = String::with_capacity(reason.len());
-                let mut rest = reason;
-                while let Some(at) = rest.find("{interp.") {
-                    out.push_str(&rest[..at]);
-                    let tail = &rest[at..];
-                    let table: [(&str, &String); 15] = [
-                        ("{interp.head}", &i.head),
-                        ("{interp.root}", &i.root),
-                        ("{interp.operand}", &i.operand),
-                        ("{interp.redirect}", &i.redirect),
-                        ("{interp.detail}", &i.detail),
-                        ("{interp.line}", &i.line),
-                        ("{interp.call}", &i.call),
-                        ("{interp.path}", &i.path),
-                        ("{interp.shape}", &i.shape),
-                        ("{interp.app}", &i.app),
-                        ("{interp.what}", &i.what),
-                        ("{interp.shown}", &i.shown),
-                        ("{interp.candidate}", &i.candidate),
-                        ("{interp.holes}", &i.holes),
-                        ("{interp.why}", &i.why),
-                    ];
-                    match table.iter().find(|(n, _)| tail.starts_with(n)) {
-                        Some((name, val)) => {
-                            out.push_str(val);
-                            rest = &tail[name.len()..];
-                        }
-                        None => {
-                            out.push('{');
-                            rest = &tail[1..];
-                        }
-                    }
-                }
-                out.push_str(rest);
-                out
-            }
+            View::Interpreter(i) => expand_one_pass(
+                reason,
+                "{interp.",
+                &[
+                    ("{interp.head}", &i.head),
+                    ("{interp.root}", &i.root),
+                    ("{interp.operand}", &i.operand),
+                    ("{interp.redirect}", &i.redirect),
+                    ("{interp.detail}", &i.detail),
+                    ("{interp.line}", &i.line),
+                    ("{interp.call}", &i.call),
+                    ("{interp.path}", &i.path),
+                    ("{interp.shape}", &i.shape),
+                    ("{interp.app}", &i.app),
+                    ("{interp.what}", &i.what),
+                    ("{interp.shown}", &i.shown),
+                    ("{interp.candidate}", &i.candidate),
+                    ("{interp.holes}", &i.holes),
+                    ("{interp.why}", &i.why),
+                ],
+            ),
             // harm: `{harm.reason}` は mark 対象の shape Deny の理由文 (そのまま差し込む)。
             View::Harm(h) => reason.replace("{harm.reason}", &h.reason),
-            // git: `{git.sub}` / `{git.refspec}` first, `{git.probe_reason}` LAST so the
-            // classifier's reason (which may itself contain braces) is inserted verbatim.
-            View::Git(g) => {
-                if !reason.contains('{') {
-                    return reason.to_string();
-                }
-                reason
-                    .replace("{git.sub}", g.sub.as_deref().unwrap_or(""))
-                    .replace("{git.refspec}", g.refspec.as_deref().unwrap_or(""))
-                    .replace("{git.adj_reason}", &g.adj_reason)
-                    .replace("{git.probe_reason}", &g.probe_reason)
-            }
-            // `{exec.detail}` last: it is a call-site-built sentence, inserted verbatim.
-            View::Executors(e) => reason
-                .replace("{exec.reason}", &e.payload_reason)
-                .replace("{exec.detail}", &e.detail),
+            // git: `{git.*}` names are fact values inserted verbatim in ONE pass (text a
+            // value carries is not re-expanded). Only the names in the table are
+            // placeholders; any other brace (a literal `{stash,push}` in a reason) is kept
+            // as written.
+            View::Git(g) => g.expand_reason(reason),
+            // `{exec.reason}` (the re-analysed inner verdict's text) and `{exec.name}` /
+            // `{exec.arg}` (the observed names/values the rule's own sentence mentions)
+            // are inserted verbatim in ONE pass, so an inserted text that itself
+            // contains a placeholder is not re-expanded.
+            View::Executors(e) => expand_one_pass(
+                reason,
+                "{exec.",
+                &[
+                    ("{exec.reason}", &e.payload_reason),
+                    ("{exec.name}", &e.name),
+                    ("{exec.arg}", &e.arg),
+                ],
+            ),
             View::FindXargs(x) => reason
                 .replace("{exec.reason}", &x.payload_reason)
                 .replace("{xargs.detail}", &x.detail)
@@ -803,9 +763,23 @@ impl View<'_> {
                 .replace("{find.confined_root}", &x.confined_root)
                 .replace("{find.roots}", &x.roots),
             // fileops: `{fileops.detail}` = the deciding path classifier's own reason text.
-            View::Fileops(f) => reason.replace("{fileops.detail}", &f.detail),
+            // `{fileops.action}` / `{fileops.path}` / `{fileops.why}` are the observed
+            // names of a git write target, inserted verbatim in ONE pass (a path that
+            // itself contains a placeholder is not re-expanded).
+            View::Fileops(f) => expand_one_pass(
+                reason,
+                "{fileops.",
+                &[
+                    ("{fileops.detail}", &f.detail),
+                    ("{fileops.action}", &f.action),
+                    ("{fileops.path}", &f.path),
+                    ("{fileops.why}", &f.why),
+                ],
+            ),
             // script_file: `{script.detail}` = the re-analysis / reader reason text, verbatim.
-            View::ScriptFile(s) => reason.replace("{script.detail}", &s.detail),
+            View::ScriptFile(s) => reason
+                .replace("{script.shape}", &s.shape)
+                .replace("{script.detail}", &s.detail),
             View::Readonly(r) => reason
                 .replace("{cmd}", &r.cmd)
                 .replace("{operand}", r.protected_operand.as_deref().unwrap_or("")),
@@ -877,6 +851,7 @@ fn parse_field(family: Family, name: &str) -> Option<Field> {
         (Family::FindXargs, "exec.separators_lost") => Some(Field::FxSeparatorsLost),
         (Family::FindXargs, "exec.site") => Some(Field::FxSite),
         (Family::FindXargs, "exec.payload") => Some(Field::FxPayload),
+        (Family::FindXargs, "parallel.ask") => Some(Field::FxParallelAsk),
         (Family::FindXargs, "xargs.feed_classes") => Some(Field::FxFeedClasses),
         (Family::FindXargs, "parallel.feed_classes") => Some(Field::FxFeedClasses),
         (Family::Fileops, "fileops.recursive") => Some(Field::FileopsRecursive),
@@ -919,6 +894,7 @@ fn parse_field(family: Family, name: &str) -> Option<Field> {
         (Family::Git, "git.sub") => Some(Field::GitSub),
         (Family::Git, "git.push") => Some(Field::GitPush),
         (Family::Git, "git.probe") => Some(Field::GitProbe),
+        (Family::Git, "git.seen") => Some(Field::GitSeen),
         (Family::Git, "git.adj") => Some(Field::GitAdj),
         (Family::Git, "git.refspec") => Some(Field::GitRefspec),
         (Family::Gh, "gh.method") => Some(Field::GhMethod),
@@ -928,24 +904,17 @@ fn parse_field(family: Family, name: &str) -> Option<Field> {
     }
 }
 
-/// stdin_program reason expansion. The template is trusted (it is the rule file); the
-/// values are the call site's observed text and are inserted verbatim in ONE pass, so
-/// command text that itself contains a placeholder is not re-expanded.
-fn expand_stdin_program(reason: &str, p: &StdinProgramFacts) -> String {
+/// Expand the `table` placeholders (all starting with `prefix`) of a trusted rule
+/// template in ONE pass: the values are the call site's observed text, inserted
+/// verbatim, so a value that itself contains a placeholder is not re-expanded. A `{`
+/// that starts no known placeholder is kept as is.
+fn expand_one_pass(reason: &str, prefix: &str, table: &[(&str, &String)]) -> String {
     let mut out = String::with_capacity(reason.len());
     let mut rest = reason;
-    while let Some(at) = rest.find("{stdin.") {
+    while let Some(at) = rest.find(prefix) {
         out.push_str(&rest[..at]);
         let tail = &rest[at..];
-        let slots: [(&str, &String); 6] = [
-            ("{stdin.shape}", &p.shape),
-            ("{stdin.stage}", &p.stage),
-            ("{stdin.inner}", &p.inner),
-            ("{stdin.why}", &p.why),
-            ("{stdin.word}", &p.word),
-            ("{stdin.fd}", &p.fd),
-        ];
-        match slots.iter().find(|(name, _)| tail.starts_with(name)) {
+        match table.iter().find(|(n, _)| tail.starts_with(n)) {
             Some((name, val)) => {
                 out.push_str(val);
                 rest = &tail[name.len()..];

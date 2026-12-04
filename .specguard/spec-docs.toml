@@ -263,6 +263,11 @@ doc = "docs/specs/blastguard.md"
 reason = "'振る舞い' bullets 'コマンド別 deny 規則' (analyze_rm) and 'system-harm（システムを壊すコマンド）は常に Deny' (rm_system_harm_deny, backlog fb338793)."
 
 [[spec]]
+path = "crates/blastguard/src/detect/rm/dd_of.rs"
+doc = "docs/specs/blastguard.md"
+reason = "'振る舞い' bullet 'コマンド別 deny 規則' `dd of=` clause (`rm::dd_of_operands`, 0.2.792: of= read after shell quote removal, indeterminate words count as of=); moved verbatim out of rm.rs for the 2000-line cap (572c7c487)."
+
+[[spec]]
 path = "crates/blastguard/src/detect/rm/prefix_inert.rs"
 doc = "docs/specs/blastguard.md"
 reason = "whose-tree redirect bullet (`write_prefix_cannot_relink`): the inert `mkdir [-p] DIR...` prefix segment and the single trailing quoted here-doc opener on the write segment, backlog 1b23e133."
@@ -1143,6 +1148,16 @@ doc = "docs/specs/blastguard.md"
 reason = "module list bullet `detect/ast/cargo_floor` (backlog 596ef57d): a line that writes build.rs / .cargo/config / (for cargo run) a .rs or .toml and also runs cargo is Ask; wrappers, global options, case-insensitive names, log redirects excluded; raise-only."
 
 [[spec]]
+path = "crates/blastguard/src/detect/ast/b5/fn_def.rs"
+doc = "docs/specs/blastguard.md"
+reason = "module list bullet `detect/ast/b5/fn_def` (user ruling 2026-11-20 'AST gains function definitions'): a line defining a shell function is analysed with analyze_with_function_definitions so Table B.5 judges its body commands; an unlistable definition on a line that runs an interpreter is Ask (exception to ruling 2026-11-18 (b))."
+
+[[spec]]
+path = "crates/blastguard/src/detect/ast/b5/fn_def/walk.rs"
+doc = "docs/specs/blastguard.md"
+reason = "module list bullet `detect/ast/b5/fn_def` (user ruling 2026-11-20, main-session ruling 2026-12-04): walk.rs finds a Command::Function anywhere in the parsed program, through every command position and every word (command substitutions, parameter-expansion operands, arithmetic, [[ ]] operands, assignment values, nested programs); exhaustive on parser nodes; unparsable text/word counts as a definition."
+
+[[spec]]
 path = "crates/blastguard/src/detect/ast/b5/closed_heredoc.rs"
 doc = "docs/specs/blastguard.md"
 reason = "module list bullet `detect/ast/b5/closed_heredoc` (backlog 596ef57d, R-fakeeof, user ruling 2026-11-21): a line unparsable AFTER a here-document closed is Ask (Table B.5 Undetermined); every other parse failure keeps no opinion."
@@ -1266,6 +1281,11 @@ reason = "section '4. ルールスキーマ(b)' subsection 'facts 語彙' (kill.
 path = "crates/blastguard/src/ruleengine/mod.rs"
 doc = "docs/specs/blastguard-declarative-rules.md"
 reason = "sections '4. ルールスキーマ(b)', '5. 評価順(c)', '6. 移行期間の区別(e)' (MIGRATED_FAMILIES), '7. fail-closed(d)' and '9. permissive 側の regex 禁止(g)': the declarative rule engine (Outcome Covered/NotCovered/Undetermined, deny > ask > allow, load error = Deny everywhere)."
+
+[[spec]]
+path = "crates/blastguard/src/ruleengine/stdin_reason.rs"
+doc = "docs/specs/blastguard-declarative-rules.md"
+reason = "section '4. ルールスキーマ(b)': stdin_program reason placeholder expansion ({stdin.*}), split out of ruleengine/mod.rs; single-pass so observed command text is never re-expanded."
 
 [[spec]]
 path = "crates/blastguard/src/shadow.rs"

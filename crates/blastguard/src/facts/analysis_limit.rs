@@ -24,6 +24,9 @@ pub mod class {
     pub const UNKNOWN_HEAD_UNKNOWN_TAIL: &str = "unknown_head_unknown_tail";
     /// The `eval` / `-c` text lost its line breaks.
     pub const EVAL_LINE_BREAKS_LOST: &str = "eval_line_breaks_lost";
+    /// An unknown wrapper's tail could not be read with its line breaks intact
+    /// (`head` names the wrapper's command word).
+    pub const UNKNOWN_WRAPPER_TAIL_LINE_BREAKS_LOST: &str = "unknown_wrapper_tail_line_breaks_lost";
     /// A non-POSIX shell language.
     pub const NON_POSIX_SHELL: &str = "non_posix_shell";
     /// The per-command analysis budget is spent.

@@ -112,6 +112,14 @@ tool = "interpreter"
 "interp.classes" = ["python-untokenisable"]
 
 [[rule]]
+id       = "interpreter-python-stdin-body-no-stand-in"
+decision = "ask"
+reason   = "the lines after a Python program fed on stdin could not be judged apart from its text (no stand-in line stays clear of the here-document delimiter)"
+[rule.match]
+tool = "interpreter"
+"interp.classes" = ["python-stdin-body-no-stand-in"]
+
+[[rule]]
 id       = "interpreter-python-computed-command"
 decision = "ask"
 reason   = "{interp.shape}, and that program runs a command it computes (`{interp.call}` with a non-literal argument) — blastguard cannot see what would actually execute"

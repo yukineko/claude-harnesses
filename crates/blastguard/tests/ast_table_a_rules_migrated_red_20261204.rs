@@ -32,11 +32,11 @@
 //!  - `rules/ast_table.toml` exists, every rule has `tool = "ast_table"`;
 //!  - fixed rule ids with the right decision and the legacy reason fragments in
 //!    order (byte-identical static text, rule-engine placeholders for the rest):
-//!      ast-table-b-undetermined (ask), ast-table-b-unresolved (ask),
-//!      ast-table-b-denied (deny, reason `{ast.detail}`),
-//!      ast-deny-target (deny, reason `{ast.detail}`),
-//!      ast-deny-target-undetermined (ask), ast-deny-target-table-unloadable (ask),
-//!      ast-deny-target-panicked (ask), ast-cargo-floor (ask);
+//!    ast-table-b-undetermined (ask), ast-table-b-unresolved (ask),
+//!    ast-table-b-denied (deny, reason `{ast.detail}`),
+//!    ast-deny-target (deny, reason `{ast.detail}`),
+//!    ast-deny-target-undetermined (ask), ast-deny-target-table-unloadable (ask),
+//!    ast-deny-target-panicked (ask), ast-cargo-floor (ask);
 //!  - the covered files build no `Decision` directly and the legacy static reason
 //!    text is gone from the code;
 //!  - the engine alone (legacy forced Allow) decides the behaviour rows with the

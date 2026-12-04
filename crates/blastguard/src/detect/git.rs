@@ -1,10 +1,47 @@
 use super::{
     analyze_shell_payload, confined_ask, has_short, irreversible_git_subcommand, is_short_flag,
     normalized_command, positional_operands, protected_disarm_deny, protected_glob_deny,
-    protected_tree_deny, Ctx, Decision, Determination, VerdictAcc, MAX_SHELL_DEPTH,
+    protected_tree_deny, Ctx, Decision, Determination, MAX_SHELL_DEPTH,
 };
 
 use super::fileops::write_targets::AliasStep;
+use crate::facts::git::{seen_class as sc, Seen};
+
+/// What a git state / path classifier concluded about one invocation (r1-relay
+/// part A). The classifiers here do not pick deny or ask and own no reason
+/// text: they say WHAT they observed ([`Seen`], one class word per site plus the
+/// dynamic parts), and `rules/git.toml` judges it
+/// ([`super::git_call::git_verdict`]).
+pub(super) enum Probe {
+    /// Nothing observed that these classifiers object to.
+    Allow,
+    /// One or more observations, judged in order by the call site.
+    Seen(Vec<Seen>),
+    /// Another family's already-judged outcome (write targets, protected
+    /// paths, scratch tree, ...), passed through unchanged.
+    Foreign(Decision),
+}
+
+impl From<Decision> for Probe {
+    fn from(d: Decision) -> Self {
+        match d {
+            Decision::Allow => Probe::Allow,
+            other => Probe::Foreign(other),
+        }
+    }
+}
+
+impl Probe {
+    /// A single observation.
+    pub(super) fn seen(s: Seen) -> Self {
+        Probe::Seen(vec![s])
+    }
+
+    /// True when nothing was observed.
+    pub(super) fn is_allow(&self) -> bool {
+        matches!(self, Probe::Allow)
+    }
+}
 
 // Backlog 606a93ab: the other-worktree discard verdict (user ruling
 // 2026-11-20), split out to keep this file under the file-growth limit.
@@ -64,19 +101,17 @@ pub(super) fn git_subcommand_index(rest: &[&str]) -> Option<usize> {
     None
 }
 
-/// The shared reason for every way of repointing `core.hooksPath`. One wording
-/// so [`crate::rule_id`] gives the whole class one signature.
+/// Every way of repointing `core.hooksPath` is one observation
+/// ([`sc::HOOKSPATH`]); the wording is the `git-hookspath-deny` rule's, so the
+/// whole class has one signature.
 ///
-/// The second clause names the explicit read spelling, so a caller whose
+/// The rule's second clause names the explicit read spelling, so a caller whose
 /// command was refused can read the value without asking (backlog 326edfee:
 /// every field occurrence measured on 2026-09-24 was a read retried until it
 /// tripped the repeat signal). The bare one-argument read `git config
 /// core.hooksPath` is itself Allow since user ruling 2026-11-08 (backlog
-/// 8fe3a5c3, `config_argv_is_read`), so it never carries this reason.
-const HOOKSPATH_REASON: &str =
-    "git config core.hooksPath repoints every git hook at once, disabling the repo's hook gates \
-     — to only READ the current value, use `git config --get core.hooksPath`";
-
+/// 8fe3a5c3, `config_argv_is_read`), so it is never observed as this class.
+///
 /// Config assignments carried by git's GLOBAL options, in every spelling git
 /// accepts: `-c k=v`, `-ck=v` (glued), `--config-env k=v`, `--config-env=k=v`.
 ///
@@ -414,12 +449,13 @@ fn reset_hard_head_in_clean_linked_worktree(ctx: &Ctx<'_>, rest: &[&str], idx: u
 /// probed) or when `pathspec_globals` (a `--*-pathspecs` global option, e.g.
 /// `--icase-pathspecs`, which can match an existing file by another
 /// spelling).
-fn checkout_pathspec_verdict(ctx: &Ctx<'_>, op: &str, pathspec_globals: bool) -> Decision {
+fn checkout_pathspec_verdict(ctx: &Ctx<'_>, op: &str, pathspec_globals: bool) -> Probe {
     let undetermined = |why: &str| {
-        Decision::ask(format!(
-            "git checkout -- `{op}` overwrites the file from git and would destroy any \
-uncommitted changes in it, and blastguard cannot tell whether it has any ({why})"
-        ))
+        Probe::seen(
+            Seen::new(sc::CHECKOUT_PATHSPEC_UNDETERMINED)
+                .op(op)
+                .why(why),
+        )
     };
     let lexical = match ctx.scope.lexical_absolute(op, ctx.base_for("git")) {
         Determination::Known(l) => l,
@@ -442,13 +478,10 @@ uncommitted changes in it, and blastguard cannot tell whether it has any ({why})
             };
             return match absent(&real) {
                 Determination::Known(crate::reversible::AbsentPathIndex::MatchesHead) => {
-                    Decision::Allow
+                    Probe::Allow
                 }
                 Determination::Known(crate::reversible::AbsentPathIndex::DiffersFromHead) => {
-                    Decision::deny(format!(
-                        "git checkout -- `{op}` would overwrite a staged version that differs \
-from HEAD. Commit or stash it first."
-                    ))
+                    Probe::seen(Seen::new(sc::CHECKOUT_ABSENT_STAGED).op(op))
                 }
                 Determination::Undetermined(_) => undetermined("git could not be asked"),
             };
@@ -458,7 +491,7 @@ from HEAD. Commit or stash it first."
         return undetermined("an index entry is assume-unchanged / skip-worktree / unmerged");
     }
     if facts.status.iter().all(|(xy, _)| xy == "!!") {
-        return Decision::Allow;
+        return Probe::Allow;
     }
     let examples: Vec<String> = facts
         .status
@@ -467,15 +500,12 @@ from HEAD. Commit or stash it first."
         .take(3)
         .map(|(xy, p)| format!("`{p}` ({xy})"))
         .collect();
-    Decision::deny(format!(
-        "git checkout -- `{op}` would destroy uncommitted changes (e.g. {}). Commit or stash \
-them first.",
-        examples.join(", ")
-    ))
+    Probe::seen(
+        Seen::new(sc::CHECKOUT_DIRTY)
+            .op(op)
+            .what(examples.join(", ")),
+    )
 }
-
-/// The fixed prefix of every working-tree `git restore` Deny.
-const RESTORE_DISCARD_REASON: &str = "git restore discards working-tree changes";
 
 /// The working-tree `git restore` verdict (user ruling 2026-11-08, issue
 /// #1604): when the index content AND the working-tree content of every path
@@ -494,8 +524,8 @@ const RESTORE_DISCARD_REASON: &str = "git restore discards working-tree changes"
 ///     magic, a directory, an untracked or absent file — the probe needs
 ///     exactly one ordinary index entry), no probe in this session model, or a
 ///     git that fails or times out.
-fn restore_discard_verdict(ctx: &Ctx<'_>, rest: &[&str], idx: usize) -> Decision {
-    let refuse = |why: &str| Decision::deny(format!("{RESTORE_DISCARD_REASON} ({why})"));
+fn restore_discard_verdict(ctx: &Ctx<'_>, rest: &[&str], idx: usize) -> Probe {
+    let refuse = |why: &str| Probe::seen(Seen::new(sc::RESTORE_REFUSED).why(why));
     if idx > 0 {
         return refuse(
             "a git global option before `restore` changes how its paths are found, so blastguard \
@@ -540,13 +570,13 @@ cannot tell whether their content is in a commit",
     }
     for op in &paths {
         if let Some(deny) = protected_disarm_deny(ctx, "git restore", op) {
-            return deny;
+            return deny.into();
         }
         if let Some(deny) = protected_tree_deny(ctx, "git restore", op) {
-            return deny;
+            return deny.into();
         }
         if let Some(deny) = protected_glob_deny("git restore operand", op) {
-            return deny;
+            return deny.into();
         }
     }
     let Some(probe) = ctx.scope.git_restore_probe else {
@@ -568,10 +598,11 @@ cannot tell whether their content is in a commit",
         match probe(&real) {
             Determination::Known(crate::reversible::RestoreContent::InCommits) => {}
             Determination::Known(crate::reversible::RestoreContent::NotInAnyCommit(which)) => {
-                return Decision::deny(format!(
-                    "{RESTORE_DISCARD_REASON}: the {which} content of `{op}` is in no commit, so \
-restoring it loses that content. Commit or stash it first."
-                ));
+                return Probe::seen(
+                    Seen::new(sc::RESTORE_NOT_IN_COMMIT)
+                        .op(op)
+                        .what(which.to_string()),
+                );
             }
             Determination::Undetermined(u) => {
                 return refuse(&format!(
@@ -580,15 +611,8 @@ restoring it loses that content. Commit or stash it first."
             }
         }
     }
-    Decision::Allow
+    Probe::Allow
 }
-
-/// Reason for the head-brace Ask: an unexpanded brace list among the words up
-/// to and including the git subcommand word.
-const HEAD_BRACE_REASON: &str = "blastguard cannot determine which git subcommand this runs: \
-bash brace expansion (a comma list or a `..` range) in the words up to the subcommand can build \
-a different subcommand and arguments (e.g. `git {stash,push} -u` runs `git stash push -u`, \
-which removes untracked files from the working tree)";
 
 /// Backlog debc6df3: the words from `git`'s first argument up to and including
 /// the subcommand word (global options and their values included; every word
@@ -610,7 +634,7 @@ pub(super) fn git_state_probe(
     seg: Option<&str>,
     env: &[&str],
     ctx: &Ctx<'_>,
-) -> Decision {
+) -> Probe {
     // A quoted global option value with blanks (`-c alias.pf='push --force'`)
     // arrives split; re-join it before anything reads the words.
     let merged = argv::merge_quoted_globals(rest);
@@ -625,8 +649,8 @@ pub(super) fn git_state_probe(
     let head_end = git_subcommand_index(rest).map_or(rest.len(), |i| i + 1);
     let head_brace = rest[..head_end].iter().any(|w| has_brace_expansion(w));
     let verdict = git_state_probe_words(rest, seg, env, ctx);
-    if head_brace && matches!(verdict, Decision::Allow) {
-        return Decision::ask(HEAD_BRACE_REASON);
+    if head_brace && verdict.is_allow() {
+        return Probe::seen(Seen::new(sc::HEAD_BRACE));
     }
     verdict
 }
@@ -635,7 +659,9 @@ pub(super) fn git_state_probe(
 /// the command line(s) git would run when they are spelled out on the line
 /// (empty when the command is only named by reference, e.g. an env var).
 pub(super) struct GitExecBan {
-    pub(super) reason: String,
+    /// The observation's lead sentence (what makes git run a command); the
+    /// refusal wording that follows it is `git-exec-ban-deny`'s.
+    pub(super) lead: String,
     pub(super) embedded: Vec<String>,
 }
 
@@ -661,25 +687,22 @@ pub(super) fn git_exec_ban_embedded_deny(
         })
 }
 
-/// The shared tail of every exec-ban reason. It claims the shapes blastguard
-/// RECOGNISES, not every shape: git also runs commands from settings this ban
-/// does not model (e.g. `PAGER`/`EDITOR`, `sendemail.smtpServer` naming a
-/// program, `instaweb --httpd`, config already stored in a file), which keep
-/// their ordinary analysis — see docs/specs/blastguard.md.
-const EXEC_BAN_TAIL: &str = "Every git shape blastguard recognises as running a \
-command of the caller's choosing is refused outright, whatever that command is (user ruling \
-2026-11-07) — run the command directly, where blastguard judges it, instead of through git";
-
 /// The ban reason for an ENVIRONMENT variable that makes git run a command
 /// (`GIT_PAGER=…`, `GIT_SSH=…`, `GIT_CONFIG_KEY_<n>`/`GIT_CONFIG_VALUE_<n>`,
 /// `GIT_CONFIG_PARAMETERS`; backlog 3c750df2). `what` names the variable(s).
+/// The sentence is the `git-exec-ban-deny` rule's (it claims the shapes
+/// blastguard RECOGNISES, not every shape: git also runs commands from settings
+/// this ban does not model, which keep their ordinary analysis — see
+/// docs/specs/blastguard.md); the lead is the observation.
 pub(super) fn env_exec_ban_reason(what: &str) -> String {
-    format!("`{what}` makes git run a command. {EXEC_BAN_TAIL}")
+    super::git_call::seen_reason(
+        Seen::new(sc::EXEC_BAN).what(format!("`{what}` makes git run a command.")),
+    )
 }
 
 fn exec_ban(shape: &str, embedded: Option<String>) -> Option<GitExecBan> {
     Some(GitExecBan {
-        reason: format!("`git {shape}` makes git run a command. {EXEC_BAN_TAIL}"),
+        lead: format!("`git {shape}` makes git run a command."),
         embedded: embedded.into_iter().filter(|e| !e.is_empty()).collect(),
     })
 }
@@ -852,10 +875,9 @@ pub(super) fn git_exec_ban(rest: &[&str]) -> Option<GitExecBan> {
     let globals = &refs[..idx.unwrap_or(refs.len())];
     if !decoded && globals.iter().any(|g| g.contains("$'")) {
         return Some(GitExecBan {
-            reason: format!(
-                "`git` global options use `$'…'` quoting blastguard cannot decode, so it cannot \
-tell whether they set a command git runs. {EXEC_BAN_TAIL}"
-            ),
+            lead: "`git` global options use `$'…'` quoting blastguard cannot decode, so it \
+cannot tell whether they set a command git runs."
+                .to_string(),
             embedded: Vec::new(),
         });
     }
@@ -1203,16 +1225,11 @@ fn config_argv_is_read(args: &[&str]) -> bool {
     }
 }
 
-fn git_state_probe_words(
-    rest: &[&str],
-    seg: Option<&str>,
-    env: &[&str],
-    ctx: &Ctx<'_>,
-) -> Decision {
+fn git_state_probe_words(rest: &[&str], seg: Option<&str>, env: &[&str], ctx: &Ctx<'_>) -> Probe {
     // Backlog fb338793: exec-capable shapes never reach the per-subcommand
     // arms (and so never the `_ => Allow` at the end). See `git_exec_ban`.
     if let Some(ban) = git_exec_ban(rest) {
-        return Decision::deny(ban.reason);
+        return Probe::seen(Seen::new(sc::EXEC_BAN).what(ban.lead));
     }
     let idx = match git_subcommand_index(rest) {
         Some(i) => i,
@@ -1222,9 +1239,9 @@ fn git_state_probe_words(
         // line does set.
         None => {
             return if sets_hookspath_inline(rest) {
-                Decision::deny(HOOKSPATH_REASON)
+                Probe::seen(Seen::new(sc::HOOKSPATH))
             } else {
-                Decision::Allow
+                Probe::Allow
             }
         }
     };
@@ -1232,7 +1249,7 @@ fn git_state_probe_words(
     // to whatever subcommand follows, so it is checked for every git command,
     // not just `git config`.
     if sets_hookspath_inline(&rest[..idx]) {
-        return Decision::deny(HOOKSPATH_REASON);
+        return Probe::seen(Seen::new(sc::HOOKSPATH));
     }
     // An alias is expanded BEFORE any arm looks at the subcommand (backlog
     // badf720d): `-c alias.hh='reset --hard' hh`, a stored `alias.hh`, an alias
@@ -1244,21 +1261,20 @@ fn git_state_probe_words(
     match super::fileops::write_targets::expand_alias(ctx, env, rest, idx) {
         AliasStep::None => {}
         AliasStep::Shell(value) => {
-            return Decision::deny(format!(
-                "`git {}` is an alias whose value `{}` starts with `!`, so git runs it as a \
-shell command. {EXEC_BAN_TAIL}",
-                normalized_command(rest[idx]),
-                value.trim()
-            ))
+            return Probe::seen(
+                Seen::new(sc::ALIAS_SHELL)
+                    .op(normalized_command(rest[idx]))
+                    .what(value.trim()),
+            )
         }
-        AliasStep::Unsettled(why) => return Decision::ask(why),
+        AliasStep::Unsettled(why) => return Probe::seen(Seen::new(sc::ALIAS_UNSETTLED).why(why)),
         AliasStep::Expanded(words) => {
             let refs: Vec<&str> = words.iter().map(String::as_str).collect();
             let verdict = git_state_probe_words(&refs, None, env, ctx);
-            if !matches!(verdict, Decision::Allow) {
+            if !verdict.is_allow() {
                 return verdict;
             }
-            return super::git_call::git_push_refusal(&refs).unwrap_or(Decision::Allow);
+            return super::git_call::git_push_refusal(&refs).map_or(Probe::Allow, Probe::Foreign);
         }
     }
     let sub = normalized_command(rest[idx]);
@@ -1280,8 +1296,8 @@ shell command. {EXEC_BAN_TAIL}",
     // that throw that copy away. Leaving them at Allow — which is where they
     // were, measured 2026-09-09 against 0.2.58 — meant the gate would silently
     // dismantle the very thing its other verdicts rely on.
-    if let Some(reason) = irreversible_git_subcommand(&sub, &rest[idx + 1..]) {
-        return Decision::deny(reason);
+    if let Some(class) = irreversible_git_subcommand(&sub, &rest[idx + 1..]) {
+        return Probe::seen(Seen::new(class));
     }
     // Backlog 96faed52: a path git itself writes (`--output=F`, `-o DIR`,
     // `worktree add PATH`, `bundle create F`) goes through the same
@@ -1296,7 +1312,7 @@ shell command. {EXEC_BAN_TAIL}",
         &rest[idx + 1..],
     );
     if !matches!(write_verdict, Decision::Allow) {
-        return write_verdict;
+        return Probe::Foreign(write_verdict);
     }
     match sub.as_str() {
         "clean" => {
@@ -1336,12 +1352,10 @@ shell command. {EXEC_BAN_TAIL}",
                 confined_ask(action, root, &clean_targets),
                 &unplaced,
             ) {
-                (Decision::Ask(reason), Some(why)) => Decision::Ask(format!(
-                    "{reason} NOTE: the directory git -C / --work-tree names could not be placed \
-({why}); the targets were judged against the current directory instead, so where git will \
-actually delete is undetermined."
-                )),
-                (d, _) => d,
+                (Decision::Ask(reason), Some(why)) => {
+                    Probe::seen(Seen::new(sc::CLEAN_UNPLACED_DIR).what(reason).why(why))
+                }
+                (d, _) => Probe::from(d),
             };
             let managed_v = if has_f {
                 managed_discard(
@@ -1357,9 +1371,7 @@ actually delete is undetermined."
             } else if has_f && (has_d || has_x) {
                 match &clean_confined {
                     Some(root) => confined_ask("git clean -f with -d/-x", root),
-                    None => {
-                        Decision::deny("git clean -f with -d/-x deletes untracked files & dirs")
-                    }
+                    None => Probe::seen(Seen::new(sc::CLEAN_DIRS)),
                 }
             } else if has_f {
                 // Round 2: the `&& (has_d || has_x)` conjunction read as if `-d`
@@ -1370,10 +1382,10 @@ actually delete is undetermined."
                 // carries no `f` and is unaffected.
                 match &clean_confined {
                     Some(root) => confined_ask("git clean -f", root),
-                    None => Decision::deny("git clean -f deletes untracked files irreversibly"),
+                    None => Probe::seen(Seen::new(sc::CLEAN_FORCE)),
                 }
             } else {
-                Decision::Allow
+                Probe::Allow
             }
         }
         "reset" => {
@@ -1381,22 +1393,18 @@ actually delete is undetermined."
                 if let Some(v) = managed_discard(&managed, "git reset --hard", false) {
                     v
                 } else if reset_hard_head_in_clean_linked_worktree(ctx, rest, idx) {
-                    Decision::Allow
+                    Probe::Allow
                 } else {
-                    Decision::deny(
-                        "git reset --hard discards working-tree changes (allowed only for \
-`git reset --hard HEAD` run in a linked worktree checkout that a git status probe positively \
-reports clean)",
-                    )
+                    Probe::seen(Seen::new(sc::RESET_HARD))
                 }
             } else {
-                Decision::Allow
+                Probe::Allow
             }
         }
         "checkout" => {
             let force = rest.contains(&"--force") || has_short(rest, 'f');
             if force && matches!(managed, ManagedWt::No | ManagedWt::Redirected) {
-                return Decision::deny("git checkout --force discards working-tree changes");
+                return Probe::seen(Seen::new(sc::CHECKOUT_FORCE));
             }
             // Round 3, MIRROR GAP. The `restore` arm below denies
             // `git restore <path>` UNCONDITIONALLY (outside a managed linked
@@ -1415,10 +1423,10 @@ reports clean)",
             // disarm reason (and its own rule id) rather than the generic one.
             for op in positional_operands(&rest[idx + 1..], &[]) {
                 if let Some(deny) = protected_disarm_deny(ctx, "git checkout", op) {
-                    return deny;
+                    return deny.into();
                 }
                 if let Some(deny) = protected_tree_deny(ctx, "git checkout", op) {
-                    return deny;
+                    return deny.into();
                 }
             }
             // Inside the session's own linked worktree checkout every
@@ -1439,20 +1447,20 @@ reports clean)",
                         return redirected_deny("git checkout");
                     }
                 }
-                ManagedWt::Own => return Decision::Allow,
+                ManagedWt::Own => return Probe::Allow,
                 ManagedWt::Other(dir) => {
                     let can_discard = force
                         || rest[idx + 1..].contains(&"--")
                         || !positional_operands(&rest[idx + 1..], &[]).is_empty();
                     if !can_discard {
-                        return Decision::Allow;
+                        return Probe::Allow;
                     }
                     return other_worktree_discard(dir, "git checkout", false);
                 }
             }
             if let Some(pos) = rest.iter().position(|t| *t == "--") {
                 if rest[pos + 1..].iter().any(|t| *t == "." || *t == "./") {
-                    return Decision::deny("git checkout -- . discards all working-tree changes");
+                    return Probe::seen(Seen::new(sc::CHECKOUT_DASHDASH_DOT));
                 }
             }
             // Over-block narrowing (round 2 follow-up). The earlier round denied
@@ -1478,10 +1486,7 @@ reports clean)",
             // a branch name.
             for op in positional_operands(&rest[idx + 1..], &[]) {
                 if op == "." || op == "./" {
-                    return Decision::deny(
-                        "git checkout . discards all working-tree changes under the current \
-directory",
-                    );
+                    return Probe::seen(Seen::new(sc::CHECKOUT_DOT));
                 }
             }
             // Memory rule: `git checkout -- <file>` overwrites the file from
@@ -1498,23 +1503,27 @@ directory",
                         || (t.starts_with("-C") && t.len() > 2)
                 });
                 let pathspec_globals = rest[..idx].iter().any(|t| t.ends_with("-pathspecs"));
-                let mut acc = VerdictAcc::default();
+                // One observation per operand, in order; the call site judges them
+                // in that order (the first refusing one wins, else the first
+                // undetermined one — `VerdictAcc`), so the weights stay the rules'.
+                let mut seen: Vec<Seen> = Vec::new();
                 for op in &rest[pos + 1..] {
                     let v = if moved_base {
-                        Decision::ask(format!(
-                            "git checkout -- `{op}`: the repository base is moved by a global \
-option, so blastguard cannot tell whether the file has uncommitted changes it would discard"
-                        ))
+                        Probe::seen(Seen::new(sc::CHECKOUT_GLOBAL_OPT).op(*op))
                     } else {
                         checkout_pathspec_verdict(ctx, op, pathspec_globals)
                     };
-                    if let Some(deny) = acc.record(v) {
-                        return deny;
+                    if let Probe::Seen(s) = v {
+                        seen.extend(s);
                     }
                 }
-                return acc.finish();
+                return if seen.is_empty() {
+                    Probe::Allow
+                } else {
+                    Probe::Seen(seen)
+                };
             }
-            Decision::Allow
+            Probe::Allow
         }
         // Round 2, MIRROR GAP (the same one twice). `restore` and `switch` are
         // the two halves git split `checkout` into; round 1 adopted `restore`'s
@@ -1531,13 +1540,9 @@ option, so blastguard cannot tell whether the file has uncommitted changes it wo
                 || has_short(rest, 'f')
             {
                 managed_discard(&managed, "git switch --force/--discard-changes", false)
-                    .unwrap_or_else(|| {
-                        Decision::deny(
-                            "git switch --force/--discard-changes discards working-tree changes",
-                        )
-                    })
+                    .unwrap_or_else(|| Probe::seen(Seen::new(sc::SWITCH_FORCE)))
             } else {
-                Decision::Allow
+                Probe::Allow
             }
         }
         // `git rm`: protected targets and the recursive main-tree refusal (see rm.rs).
@@ -1557,7 +1562,7 @@ option, so blastguard cannot tell whether the file has uncommitted changes it wo
             let staged = rest.contains(&"--staged") || has_short(rest, 'S');
             let worktree = rest.contains(&"--worktree") || has_short(rest, 'W');
             if staged && !worktree {
-                Decision::Allow
+                Probe::Allow
             } else if let Some(v) = managed_discard(&managed, "git restore", false) {
                 v
             } else {
@@ -1587,9 +1592,9 @@ option, so blastguard cannot tell whether the file has uncommitted changes it wo
             });
             let read_only = config_argv_is_read(&rest[idx + 1..]);
             if mentions_hookspath && !read_only {
-                Decision::deny(HOOKSPATH_REASON)
+                Probe::seen(Seen::new(sc::HOOKSPATH))
             } else {
-                Decision::Allow
+                Probe::Allow
             }
         }
         "stash" => {
@@ -1612,10 +1617,7 @@ option, so blastguard cannot tell whether the file has uncommitted changes it wo
                 .map(|t| normalized_command(t))
                 .unwrap_or_default();
             if subcmd == "clear" {
-                return Decision::deny(
-                    "git stash clear irreversibly deletes every stash entry, and refs/stash is \
-shared by all worktrees (other sessions' stashes too)",
-                );
+                return Probe::seen(Seen::new(sc::STASH_CLEAR));
             }
             // Round 2: the scan above is `.find(|t| !t.starts_with('-'))`, so it
             // SKIPS every flag — and the flags are where the destruction is.
@@ -1630,8 +1632,6 @@ shared by all worktrees (other sessions' stashes too)",
             // whitespace-split tokens, so `"-u"`, `--"all"`, `\-u` and
             // `$'-u'` are the `-u`/`--all` they become.
             let args = &rest[idx + 1..];
-            const SWEEP_REASON: &str = "git stash -u/-a removes untracked (and with -a, ignored) \
-files from the working tree, like git clean";
             match stash_argv_words(&args.join(" ")) {
                 Determination::Known(words) => {
                     // The brace test covers EVERY word, message values
@@ -1662,28 +1662,20 @@ files from the working tree, like git clean";
                     } else {
                         None
                     };
-                    if let Some(Decision::Allow) = managed_v {
+                    if let Some(Probe::Allow) = managed_v {
                         if any_brace {
-                            Decision::ask(
-                                "blastguard cannot determine the argument words of this git stash \
-(bash brace expansion such as a comma list can produce -u/-a, which removes untracked files \
-from the working tree)",
-                            )
+                            Probe::seen(Seen::new(sc::STASH_BRACE))
                         } else {
-                            Decision::Allow
+                            Probe::Allow
                         }
                     } else if let Some(v) = managed_v {
                         v
                     } else if sweep {
-                        Decision::deny(SWEEP_REASON)
+                        Probe::seen(Seen::new(sc::STASH_SWEEP))
                     } else if any_brace {
-                        Decision::ask(
-                            "blastguard cannot determine the argument words of this git stash \
-(bash brace expansion such as a comma list can produce -u/-a, which removes untracked files \
-from the working tree)",
-                        )
+                        Probe::seen(Seen::new(sc::STASH_BRACE))
                     } else {
-                        Decision::Allow
+                        Probe::Allow
                     }
                 }
                 // Where the argv words are cannot be determined, every
@@ -1702,13 +1694,9 @@ from the working tree)",
                                 .is_some_and(|w| is_stash_sweep_flag(&w))
                     });
                     if any_reading_sweeps {
-                        Decision::deny(SWEEP_REASON)
+                        Probe::seen(Seen::new(sc::STASH_SWEEP))
                     } else {
-                        Decision::ask(
-                            "blastguard cannot determine the argument words of this git stash \
-(an unclosed quote, a command substitution or an escaped line break), so it cannot rule out \
--u/-a, which removes untracked files from the working tree",
-                        )
+                        Probe::seen(Seen::new(sc::STASH_UNREADABLE))
                     }
                 }
             }
@@ -1716,21 +1704,25 @@ from the working tree)",
         // Backlog 43034f75: force-deleting a branch / force-removing a
         // worktree. Judged in `git_unmerged`; every cannot-determine state
         // there is Ask.
-        "branch" => super::git_call::unmerged_outcome(ctx, false, &rest[..idx], &rest[idx + 1..]),
-        "worktree" => super::git_call::unmerged_outcome(ctx, true, &rest[..idx], &rest[idx + 1..]),
+        "branch" => {
+            super::git_call::unmerged_outcome(ctx, false, &rest[..idx], &rest[idx + 1..]).into()
+        }
+        "worktree" => {
+            super::git_call::unmerged_outcome(ctx, true, &rest[..idx], &rest[idx + 1..]).into()
+        }
         // Backlog e9325654: whole-tree staging sweeps in other sessions' WIP.
         // Judged in `git_stage` from the argv alone (any repository); every
         // cannot-determine state there is Ask. `stage` is git's synonym for
         // `add`.
-        "add" | "stage" => super::git_call::stage_outcome(true, &rest[idx + 1..], seg),
-        "commit" => super::git_call::stage_outcome(false, &rest[idx + 1..], seg),
+        "add" | "stage" => super::git_call::stage_outcome(true, &rest[idx + 1..], seg).into(),
+        "commit" => super::git_call::stage_outcome(false, &rest[idx + 1..], seg).into(),
         // Backlog ef7c9fbe: a clone outside the managed places is Ask. See
         // `scratch_place`.
-        "clone" => super::scratch_tree::clone_verdict(ctx, &rest[..idx], &rest[idx + 1..]),
+        "clone" => super::scratch_tree::clone_verdict(ctx, &rest[..idx], &rest[idx + 1..]).into(),
         // Backlog ea96e65d: `--directory` / `--unsafe-paths` move where the
         // patch is written. See `git_apply_verdict`.
         "apply" => apply::git_apply_verdict(ctx, &rest[..idx], &rest[idx + 1..]),
-        _ => Decision::Allow,
+        _ => Probe::Allow,
     }
 }
 

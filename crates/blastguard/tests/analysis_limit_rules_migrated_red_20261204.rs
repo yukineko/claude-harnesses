@@ -182,8 +182,7 @@ struct Rule {
     placeholders: &'static [&'static str],
 }
 
-const HARM_MARK: &str =
-    "[system harm: refused on every request, never handed back as a question]";
+const HARM_MARK: &str = "[system harm: refused on every request, never handed back as a question]";
 
 const TOO_COMPLEX: &str = "command is too complex to analyse within the safety budget — \
 blastguard cannot vouch for it either way";
@@ -412,7 +411,10 @@ fn every_analysis_limit_rule_defined_with_decision_and_reason() {
             continue;
         };
         if block_of(&own, r.id).is_none() {
-            bad.push(format!("{}: not defined in rules/analysis_limit.toml", r.id));
+            bad.push(format!(
+                "{}: not defined in rules/analysis_limit.toml",
+                r.id
+            ));
         }
         if field_of(&toml, r.id, "decision").as_deref() != Some(r.decision) {
             bad.push(format!(
@@ -422,10 +424,7 @@ fn every_analysis_limit_rule_defined_with_decision_and_reason() {
                 r.decision
             ));
         }
-        if !blk
-            .iter()
-            .any(|l| l.trim() == "tool = \"analysis_limit\"")
-        {
+        if !blk.iter().any(|l| l.trim() == "tool = \"analysis_limit\"") {
             bad.push(format!("{}: missing tool = \"analysis_limit\"", r.id));
         }
         let Some(reason) = field_of(&toml, r.id, "reason") else {
@@ -479,12 +478,19 @@ fn c12_files_build_no_decisions() {
         for (n, line) in body.lines().enumerate() {
             for p in pats {
                 if line.contains(p) {
-                    left.push(format!("{f}: builder `{p}` at code line {}: {}", n + 1, line.trim()));
+                    left.push(format!(
+                        "{f}: builder `{p}` at code line {}: {}",
+                        n + 1,
+                        line.trim()
+                    ));
                 }
             }
         }
     }
-    assert!(left.is_empty(), "C12 files still build Decisions: {left:#?}");
+    assert!(
+        left.is_empty(),
+        "C12 files still build Decisions: {left:#?}"
+    );
 }
 
 /// The legacy reason strings are gone from the code (they live in the rules).

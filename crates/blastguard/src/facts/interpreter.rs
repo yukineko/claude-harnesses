@@ -28,6 +28,8 @@ pub mod class {
     pub const ARGV_RELAYED: &str = "argv-relayed";
     pub const LINE_BREAKS_LOST: &str = "line-breaks-lost";
     pub const PYTHON_UNTOKENISABLE: &str = "python-untokenisable";
+    /// A Python program fed on stdin: no stand-in line can replace its body.
+    pub const PYTHON_STDIN_BODY_NO_STAND_IN: &str = "python-stdin-body-no-stand-in";
     pub const LITERAL_UNDECODABLE: &str = "literal-undecodable";
     pub const LITERAL_TOO_MANY_HOLES: &str = "literal-too-many-holes";
     pub const LITERAL_HOLE_IN_DIRECTORY: &str = "literal-hole-in-directory";

@@ -568,21 +568,20 @@ fn interpreter_destructive_calls(payload: &str) -> Vec<&'static str> {
 /// commands that invalidate the assumption [`crate::reversible`] runs on. That
 /// module answers "these bytes are recoverable" with "git has a copy"; these
 /// three commands are how the copy stops existing.
+///
+/// Returns the [`crate::facts::git::seen_class`] word naming which one was
+/// observed; the weight and the wording are the `git-irreversible-*` rules' in
+/// `rules/git.toml`.
 pub(super) fn irreversible_git_subcommand(sub: &str, args: &[&str]) -> Option<&'static str> {
     let joined = args.join(" ");
     match sub {
-        "gc" if joined.contains("--prune=now") || joined.contains("--prune=all") => Some(
-            "git gc --prune=now deletes unreachable objects with no grace period — the dangling \
-commits that make dropped stashes, deleted branches and hard resets recoverable are gone",
-        ),
-        "reflog" if args.first() == Some(&"expire") && joined.contains("--expire=now") => Some(
-            "git reflog expire --expire=now drops the reflog entries that are the last handle on \
-commits nothing else references",
-        ),
-        "filter-branch" | "filter-repo" => Some(
-            "rewriting history detaches every existing clone and worktree from the commits they \
-are built on",
-        ),
+        "gc" if joined.contains("--prune=now") || joined.contains("--prune=all") => {
+            Some(crate::facts::git::seen_class::GC_PRUNE)
+        }
+        "reflog" if args.first() == Some(&"expire") && joined.contains("--expire=now") => {
+            Some(crate::facts::git::seen_class::REFLOG_EXPIRE)
+        }
+        "filter-branch" | "filter-repo" => Some(crate::facts::git::seen_class::HISTORY_REWRITE),
         _ => None,
     }
 }
@@ -1113,6 +1112,13 @@ pub(super) fn judge_stdin_program_denied(detail: String) -> Decision {
     let mut facts = InterpreterFacts::new(class::STDIN_PROGRAM_DENIED);
     facts.detail = detail;
     judge::judge(&facts)
+}
+
+/// The refusal of `heredoc_data::judged_with_python_body_replaced` when no
+/// stand-in line can replace a python-stdin here-document body: the observation
+/// only, the Ask and its text are `rules/interpreter.toml`.
+pub(super) fn judge_python_stdin_body_no_stand_in() -> Decision {
+    judge::judge(&InterpreterFacts::new(class::PYTHON_STDIN_BODY_NO_STAND_IN))
 }
 
 /// Judge one "only seen in a literal / comment / `>` row" finding through the

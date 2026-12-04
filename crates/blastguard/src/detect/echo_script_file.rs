@@ -83,7 +83,7 @@
 //!     after the format (format reuse is not modelled).
 
 use super::program_shape::{ProgramFeed, Shape};
-use super::script_file_decide::{decide, payload_class};
+use super::script_file_decide::{decide, decide_shaped, payload_class};
 use super::words::basename;
 use super::{
     analyze_shell_payload, command_candidates, executed_substitution_payloads,
@@ -261,7 +261,9 @@ written text is judged as the {what} it is",
             false,
         ),
         Reader::Shell => match analyze_shell_payload(text, depth, ctx) {
-            Decision::Ask(r) => Decision::ask(format!("{shape}: {r}")),
+            Decision::Ask(r) => {
+                return decide_shaped(TOOL_ECHO, class::PAYLOAD_SHELL_ASK, r, shape);
+            }
             d => d,
         },
     };

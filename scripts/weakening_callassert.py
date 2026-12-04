@@ -151,13 +151,18 @@ def generated_tests_unchanged(raw_b: str, raw_a: str, masked_b: str, masked_a: s
     caller then judges the rest of the file by the ordinary non-macro count
     analysis -- this proves nothing about it. Unreadable input (length-changing
     mask, unparsable definition, unbalanced / non-delimited invocation) answers
-    False, so the caller keeps UNDETERMINED."""
+    False, so the caller keeps UNDETERMINED. A text with NO `macro_rules!`
+    definition also answers False (nothing proven; never vacuously True), and
+    the caller additionally requires `whole` (same path, integration test file,
+    test surface == whole file) so out-of-line `#[cfg(test)]` bodies are judged."""
     if len(masked_b) != len(raw_b) or len(masked_a) != len(raw_a):
         return False
     db = _fb._macro_defs(raw_b, masked_b)
     da = _fb._macro_defs(raw_a, masked_a)
     if db is None or da is None or db[0] != da[0]:
         return False
+    if not db[0]:
+        return False  # no template in this text: nothing proven (never vacuous)
     names = db[1] | da[1]
     ib = _fb._invocations(raw_b, masked_b, names)
     ia = _fb._invocations(raw_a, masked_a, names)

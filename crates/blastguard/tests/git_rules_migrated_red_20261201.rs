@@ -26,7 +26,7 @@ fn crate_path(rel: &str) -> PathBuf {
 }
 
 /// 1. The engine has a git family and it is migrated.
-/// (Debug-name form so a missing `Family::Git` is a runtime RED, not a compile error.)
+///    (Debug-name form so a missing `Family::Git` is a runtime RED, not a compile error.)
 #[test]
 fn git_family_is_in_migrated_families() {
     let names: Vec<String> = MIGRATED_FAMILIES.iter().map(|f| format!("{f:?}")).collect();
@@ -54,11 +54,11 @@ fn rules_git_toml_exists_with_refusing_rule() {
 }
 
 /// 2. Rows whose verdict is repo-state independent: existing
-/// `high_blast_tier.rs::git_force_push_is_asked` and `git_force_refspec_is_asked`
-/// assert `is_ask()` for exactly these command strings (VERBATIM). With the
-/// legacy verdict faked to Allow, the final decision must still refuse
-/// (Ask or Deny) and the diff must name a rule id defined in rules/git.toml:
-/// only the engine can supply that.
+///    `high_blast_tier.rs::git_force_push_is_asked` and `git_force_refspec_is_asked`
+///    assert `is_ask()` for exactly these command strings (VERBATIM). With the
+///    legacy verdict faked to Allow, the final decision must still refuse
+///    (Ask or Deny) and the diff must name a rule id defined in rules/git.toml:
+///    only the engine can supply that.
 const REFUSE_ROWS: &[&str] = &[
     "git push --force origin main",
     "git push -f origin main",
@@ -104,9 +104,9 @@ fn rs_files(dir: &Path, out: &mut Vec<PathBuf>) {
 }
 
 /// 3. Legacy git judgment is gone: no definition of `analyze_git` /
-/// `analyze_git_words` and no call / import of them anywhere under src/.
-/// Never vacuous: the scan must have read a non-trivial number of non-empty
-/// files, including detect.rs.
+///    `analyze_git_words` and no call / import of them anywhere under src/.
+///    Never vacuous: the scan must have read a non-trivial number of non-empty
+///    files, including detect.rs.
 #[test]
 fn legacy_git_judgment_removed() {
     let mut files = Vec::new();

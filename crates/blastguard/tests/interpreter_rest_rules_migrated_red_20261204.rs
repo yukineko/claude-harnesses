@@ -268,7 +268,10 @@ fn c7_files_build_no_decisions() {
             }
         }
     }
-    assert!(left.is_empty(), "legacy C7 Decision builders remain: {left:#?}");
+    assert!(
+        left.is_empty(),
+        "legacy C7 Decision builders remain: {left:#?}"
+    );
 }
 
 /// The legacy reason texts are gone from the code (they live in the rules).

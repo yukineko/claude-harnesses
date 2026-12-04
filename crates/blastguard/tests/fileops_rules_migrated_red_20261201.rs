@@ -64,12 +64,12 @@ fn rules_fileops_toml_exists_with_deny_rule() {
 }
 
 /// 2. Rows taken from existing tests that already assert Deny:
-/// `mv /etc/hosts /tmp/hosts`, `unlink /etc/passwd`
-/// (system_harm_bypass_round2_20261107.rs g2); `chmod -R 777 /usr`,
-/// `dd if=/dev/zero of=/dev/disk0`, `truncate -s 0 /etc/passwd` (same file, g6);
-/// `truncate -s 0 /usr/lib/libc.so` (s6_4_truncate_retire_20261120.rs).
-/// With legacy faked to Allow the final decision must be Deny and the diff must
-/// name a rule id defined in rules/fileops.toml: only the engine can supply that.
+///    `mv /etc/hosts /tmp/hosts`, `unlink /etc/passwd`
+///    (system_harm_bypass_round2_20261107.rs g2); `chmod -R 777 /usr`,
+///    `dd if=/dev/zero of=/dev/disk0`, `truncate -s 0 /etc/passwd` (same file, g6);
+///    `truncate -s 0 /usr/lib/libc.so` (s6_4_truncate_retire_20261120.rs).
+///    With legacy faked to Allow the final decision must be Deny and the diff must
+///    name a rule id defined in rules/fileops.toml: only the engine can supply that.
 const DENY_ROWS: &[&str] = &[
     "mv /etc/hosts /tmp/hosts",
     "unlink /etc/passwd",
@@ -114,9 +114,9 @@ fn rs_files(dir: &Path, out: &mut Vec<PathBuf>) {
 }
 
 /// 3. The legacy top-level fileops judgment functions are gone (definition and
-/// every call site, anywhere under src/). Path-class helpers (write_targets,
-/// copy_split, ...) stay as fact producers and are NOT asserted. Never vacuous:
-/// the scan must have read a non-trivial amount of source.
+///    every call site, anywhere under src/). Path-class helpers (write_targets,
+///    copy_split, ...) stay as fact producers and are NOT asserted. Never vacuous:
+///    the scan must have read a non-trivial amount of source.
 #[test]
 fn legacy_fileops_judgment_functions_removed() {
     let mut files = Vec::new();

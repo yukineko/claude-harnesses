@@ -48,9 +48,15 @@ The change is proven safe only when ALL hold:
      literal or block comment -- by re-masking a probe copy;
    * lines all in the interior of ONE fn on each side, with the same identity
      on both sides, whose masked text is bracket-balanced on each side and
-     holds no attribute (`#[` / `#!`), `macro_rules`, `macro_use` or `return`
-     -- so a hunk cannot close the fn, gate a statement with
-     `#[cfg(any())]`, or return before the checks;
+     holds no attribute (`#[` / `#!`), `macro_rules` or `macro_use`
+     -- so a hunk cannot close the fn or gate a statement with
+     `#[cfg(any())]`. A hunk touching `return` is accepted only in an
+     attribute-free (not `#[test]`) fn and only under `return_edits_ok`:
+     (A) each return hunk starts at fn-body top level (bracket depth 0) and
+     holds no `|`/`fn`/`async`, and the body has no `for`/`while`/`loop`; (B) the
+     code after the first return hunk holds no call, macro, `?` or `|`
+     (identifiers, literals, tuples, fields, brackets, commas only), so no
+     check, helper or closure can run after the early return;
 5. no line moves between items: a removed fn-body line (non-blank, with an
    identifier or literal on it) may not reappear among the added lines of a
    DIFFERENT fn or of an inserted top-level item;
@@ -82,7 +88,13 @@ _FN_HEAD_RE = re.compile(
 )
 _IMPL_HEAD_RE = re.compile(r"\A(?:unsafe\s+)?impl\b")
 _MOD_HEAD_RE = re.compile(r"\A(?:pub(?:\s*\([^()]*\))?\s+)?mod\s+[A-Za-z_][A-Za-z0-9_]*\s*\{")
-_FORBIDDEN_EDIT_RE = re.compile(r"#\s*!?\s*\[|\bmacro_rules\b|\bmacro_use\b|\breturn\b")
+_FORBIDDEN_EDIT_RE = re.compile(r"#\s*!?\s*\[|\bmacro_rules\b|\bmacro_use\b")
+_RETURN_RE = re.compile(r"\breturn\b")
+_LOOP_RE = re.compile(r"\b(?:for|while|loop)\b")
+_CLOSURE_RE = re.compile(r"\||\bfn\b|\basync\b")  # applied to the HUNK text only
+_TAIL_FORBIDDEN_RE = re.compile(
+    r"(?<![A-Za-z0-9_])(?!(?:if|while|match|return|in|else|for|loop|let)\b)[A-Za-z_][A-Za-z0-9_]*\s*\("
+    r"|[A-Za-z_][A-Za-z0-9_]*\s*!(?!=)|\?|\|")
 _CHECK_MACRO_RE = re.compile(
     r"(?<![A-Za-z0-9_])((?:debug_)?assert[A-Za-z0-9_]*|panic|unreachable|unimplemented|todo)"
     r"\s*!\s*([({\[])"
@@ -242,6 +254,59 @@ def _check_macros(raw: str, masked: str, a: int, b: int):
     return out
 
 
+def _return_hunk_ends(raw: str, masked: str, other_raw: str, other_masked: str):
+    """Offsets (in `masked`) of the END of every diff hunk of `raw` vs
+    `other_raw` (line diff) whose masked text on either side holds `return`."""
+    lr, lo = raw.splitlines(keepends=True), other_raw.splitlines(keepends=True)
+    mr, mo = masked.splitlines(keepends=True), other_masked.splitlines(keepends=True)
+    if len(lr) != len(mr) or len(lo) != len(mo):
+        return None
+    starts, pos = [], 0
+    for ln in mr:
+        starts.append(pos)
+        pos += len(ln)
+    starts.append(pos)
+    ends = []
+    for tag, i1, i2, j1, j2 in difflib.SequenceMatcher(None, lr, lo, autojunk=False).get_opcodes():
+        if tag != "equal" and (_RETURN_RE.search("".join(mr[i1:i2]))
+                               or _RETURN_RE.search("".join(mo[j1:j2]))):
+            ends.append((starts[i1], starts[i2], "".join(mr[i1:i2])))
+    return ends
+
+
+def _depth(text: str) -> int:
+    """Net `{ ( [` nesting of masked `text` (0 = fn-body top level)."""
+    return sum(1 for c in text if c in "([{") - sum(1 for c in text if c in ")]}")
+
+
+def return_edits_ok(raw_b: str, masked_b: str, raw_a: str, masked_a: str) -> bool:
+    """Late-return rule on two fn BODY interiors (raw + masked). True when no
+    diff hunk touches `return`; else True only if, on BOTH sides, (A) every
+    return hunk STARTS at bracket depth 0 of the body (`{ ( [` nesting counted
+    on masked text from the body start; closures defined and closed earlier do
+    not matter) and the hunk text itself holds no `|`, `fn` or `async`, the
+    body has no `for`/`while`/`loop` word, and (B) the code from the end of the
+    first return hunk to the body end holds no call `ident(`, macro `ident!`,
+    `?` or `|` -- only identifiers, literals, tuples, fields, brackets and
+    commas -- so nothing after the early return could run a check. Anything
+    unreadable -> False."""
+    eb = _return_hunk_ends(raw_b, masked_b, raw_a, masked_a)
+    ea = _return_hunk_ends(raw_a, masked_a, raw_b, masked_b)
+    if eb is None or ea is None:
+        return False
+    if not eb and not ea:
+        return True
+    for masked, ends in ((masked_b, eb), (masked_a, ea)):
+        if not ends:
+            continue  # the other side's hunk is a pure deletion here
+        for s, _e, text in ends:
+            if (_depth(masked[:s]) != 0 or _CLOSURE_RE.search(text)):
+                return False
+        if _LOOP_RE.search(masked) or _TAIL_FORBIDDEN_RE.search(masked[min(e for _, e, _ in ends):]):
+            return False
+    return True
+
+
 def _balanced(text: str) -> bool:
     depth = 0
     for c in text:
@@ -373,7 +438,8 @@ def fn_body_edit_is_safe(before: str, after: str, masked_before: str, masked_aft
     edited: dict = {}  # identity -> (before owner, after owner)
     removed, added = [], []  # (stripped line, owner identity or None)
     doc_b, doc_a = [], []
-    sm = difflib.SequenceMatcher(None, b, a, autojunk=False)
+    ret_keys: set = set()  # fns whose edited text touches `return`
+    sm =difflib.SequenceMatcher(None, b, a, autojunk=False)
     for tag, i1, i2, j1, j2 in sm.get_opcodes():
         if tag == "equal":
             if mb[i1:i2] != ma[j1:j2]:
@@ -403,6 +469,11 @@ def fn_body_edit_is_safe(before: str, after: str, masked_before: str, masked_aft
             return False
         if _FORBIDDEN_EDIT_RE.search(text_b) or _FORBIDDEN_EDIT_RE.search(text_a):
             return False
+        # `return` is tolerated only under the late-return rule (checked in 6.)
+        if _RETURN_RE.search(text_b) or _RETURN_RE.search(text_a):
+            if "#" in repr(key):  # attributed fn (e.g. #[test]): never
+                return False
+            ret_keys.add(key)
         removed.extend((b[k].strip(), key) for k in lines_b if _WORD_RE.search(b[k]))
         added.extend((a[k].strip(), key) for k in lines_a)
         edited[key] = None
@@ -417,6 +488,10 @@ def fn_body_edit_is_safe(before: str, after: str, masked_before: str, masked_aft
         cb = _check_macros(before, masked_before, bo, bc + 1)
         ca = _check_macros(after, masked_after, ao, ac + 1)
         if cb is None or ca is None or cb - ca:
+            return False
+        if key in ret_keys and not return_edits_ok(
+                before[bo + 1:bc], masked_before[bo + 1:bc],
+                after[ao + 1:ac], masked_after[ao + 1:ac]):
             return False
     return _doc_lines_in_code(before, sb, doc_b, mask) and _doc_lines_in_code(
         after, sa, doc_a, mask)

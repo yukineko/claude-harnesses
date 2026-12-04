@@ -18,8 +18,10 @@ KIND_ASSERTION_REMOVED = "assertion-removed"
 KIND_TEST_REMOVED = "test-removed"
 KIND_IGNORE_ADDED = "ignore-added"
 KIND_SHOULD_PANIC_ADDED = "should-panic-added"
+KIND_ASSERTION_CHANGED = "assertion-changed"
 
 ALL_KINDS = (
+    KIND_ASSERTION_CHANGED,
     KIND_ASSERTION_REMOVED,
     KIND_TEST_REMOVED,
     KIND_IGNORE_ADDED,

@@ -45,10 +45,15 @@ pub(super) fn script(text: &str) -> Result<Script, Decision> {
                         "the line defines a function the evaluator cannot list ({w2}; first: {why})"
                     )))
                 }
-                _ => Err(closed_heredoc::parse_failure_opinion(
-                    text,
-                    &Cause::Unsupported(why),
-                )),
+                // Unsupported again with no definition: legacy opinion.
+                Analysis::Undetermined(Cause::Unsupported(_)) => Err(
+                    closed_heredoc::parse_failure_opinion(text, &Cause::Unsupported(why)),
+                ),
+                // Any other second-analysis cause (Timeout/TooDeep/...) was
+                // never walked: cannot determine -> restrictive side.
+                Analysis::Undetermined(c2) => Err(undetermined(format!(
+                    "the line defines a function and its listing failed ({c2:?}; first: {why})"
+                ))),
             }
         }
         Analysis::Undetermined(c) => Err(closed_heredoc::parse_failure_opinion(text, &c)),

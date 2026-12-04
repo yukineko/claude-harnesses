@@ -1773,7 +1773,11 @@ forge・condukt のスケジューラが再利用）。
   それでも列挙できず、かつ行のどこかに**実際の関数定義**がある場合に限り、行の他の語に関わらず Ask
   （判定は `b5/fn_def/walk.rs`: parse 済み AST の全 command 位置と全 word — `$( )`・backquote・
   parameter 展開の operand・算術式・`[[ ]]` operand・代入値・redirect 先・here-document 本体・入れ子 program —
-  を歩いて `Command::Function` を探す。評価器の理由文字列は見ない。parse できない text/word は定義ありとして Ask）（定義の無い `Unsupported` 行 — `coproc`・`(( i++ ))`・`let`・
+  を歩いて `Command::Function` を探す。here-document 本体は word 文法ではなく here-document 文法
+  （評価器と同じ `parse_heredoc_contained`）で parse し、delimiter が quote された本体（展開なし＝inert な
+  データ）は歩かない。評価器の理由文字列は見ない。parse できない text/word（展開される本体の parse 失敗も）は
+  定義ありとして Ask。2 回目の解析が `Unsupported` 以外（Timeout/TooDeep 等）で失敗した場合も未歩行のまま
+  従来 verdict に戻さず Ask）（定義の無い `Unsupported` 行 — `coproc`・`(( i++ ))`・`let`・
   `${x:-$(ls)}` — は従来どおり closed_heredoc の意見へ戻す）（B.5 Undetermined、判定不能は制限側、
   main-session ruling 2026-12-04）。interpreter 語のテキスト照合は行わない（`f() { :; } >x; ./src/a.sh` は
   interpreter 語を含まない）。列挙できる行（`f() { echo hi; }; f`・`f() { ls; }; f`・`f() { :; }`）は通常どおり判定され Allow のまま。

@@ -6,7 +6,9 @@
 //! command substitutions (`$( )`, backquotes), the operands of parameter
 //! expansions (`${x:-$( )}`, patterns, replacements, subscripts, substring
 //! offsets), arithmetic expressions, `[[ ]]` operands, assignment values
-//! (array elements too), redirect targets and here-document bodies, `for` /
+//! (array elements too), redirect targets and here-document bodies (parsed
+//! with the here-document grammar; a quoted-delimiter body is inert and
+//! skipped), `for` /
 //! `case` words, and process substitutions. A nested program is parsed and
 //! walked in turn. The match arms are exhaustive on purpose: a new parser
 //! node is a compile error here, not a silent hole. A text or word that does
@@ -14,6 +16,7 @@
 //! side). This is the ONLY decision input: no evaluator reason string is read.
 
 use crate::detect::ast::parse::{parse, parse_word};
+use crate::detect::ast::support::parse_heredoc_contained;
 use brush_parser::ast as bp;
 use brush_parser::word as bw;
 
@@ -90,7 +93,17 @@ fn redirect(r: &bp::IoRedirect) -> bool {
             bp::IoFileRedirectTarget::Fd(_) => false,
             bp::IoFileRedirectTarget::ProcessSubstitution(_, sub) => list(&sub.list),
         },
-        bp::IoRedirect::HereDocument(_, h) => word(&h.doc.value),
+        // A quoted-delimiter body is inert data (no expansion, no command
+        // text). An expanding body is parsed with the here-document grammar
+        // (as the evaluator does), not the word grammar: `it's` is text
+        // there. A body that does not parse stays the restrictive side.
+        bp::IoRedirect::HereDocument(_, h) => {
+            h.requires_expansion
+                && match parse_heredoc_contained(&h.doc.value) {
+                    Ok(pieces) => pieces.iter().any(|p| piece(&p.piece)),
+                    Err(_) => true,
+                }
+        }
         bp::IoRedirect::HereString(_, w) => word(&w.value),
         bp::IoRedirect::OutputAndError(w, _) => word(&w.value),
     }

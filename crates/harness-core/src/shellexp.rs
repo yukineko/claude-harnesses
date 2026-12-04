@@ -56,7 +56,10 @@
 //! ANSI-C quoting there), and within the regex it is the last byte or is
 //! followed by `)`, `|`, `\` or whitespace; and, unless inside single quotes,
 //! the raw byte after it is literal for the shell (end, whitespace, a closing
-//! `"`, or one of `/ | , : ) } ] > % ~ \ ; & <`), so a custom delimiter such as
+//! `"`, or one of `/ | , : ) } ] > % ; & <`, or a backslash that is not part
+//! of a backslash-newline line continuation, which the shell deletes so the
+//! `$` would join the next line's byte; `~` is NOT literal because zsh expands
+//! `$~NAME`), so a custom delimiter such as
 //! `s(x$(id)(y(` or `s#x$#y#` is Forbidden. Tokenization, not text, tells
 //! `grep -E '^foo$' x` (a regex `$` then a closing quote) from ANSI-C `$'…'`.
 //!
@@ -165,6 +168,16 @@ struct PendingDoc {
 }
 
 fn word_boundary_before(b: &[u8], i: usize) -> bool {
+    // Look through backslash-newline line continuations (the shell deletes
+    // them), so `x\<LF>#` is still the middle of a word, not a comment start.
+    let mut i = i;
+    while i >= 2 && b[i - 1] == b'\n' && b[i - 2] == b'\\' {
+        let run = b[..i - 1].iter().rev().take_while(|&&c| c == b'\\').count();
+        if run % 2 == 0 {
+            break;
+        }
+        i -= 2;
+    }
     i == 0
         || matches!(
             b[i - 1],

@@ -28,7 +28,10 @@
 //!    followed by `)`, `|`, `\` or whitespace. In addition, unless the `$` is
 //!    inside single quotes, the RAW byte after it must be literal for the
 //!    shell: end of text, whitespace, the closing `"` of a double-quoted span,
-//!    or one of `/ | , : ) } ] > % ~ \ ; & <`. A custom sed/perl delimiter there
+//!    or one of `/ | , : ) } ] > % ; & <`, or a backslash NOT followed by a
+//!    newline (backslash-newline is a line continuation the shell deletes, so
+//!    the `$` would join the next line's byte: `$(`, `$#`, `$!`, `$'`). `~` is
+//!    not literal: zsh, which runs the Bash tool, expands `$~NAME`. A custom sed/perl delimiter there
 //!    (`s(x$(id)(y(`, `s#x$#y#`, `m!x$!`, `sax$aya`) would be expanded by the
 //!    shell, so it stays Forbidden.
 
@@ -71,7 +74,11 @@ fn shell_literal_after_dollar(b: &[u8], raw: usize, ctx: Ctx) -> bool {
         None => true,
         Some(b' ' | b'\t' | b'\n') => true,
         Some(b'"') => ctx == Ctx::Double,
-        Some(c) => b"/|,:)}]>%~\\;&<".contains(c),
+        // Backslash-newline is deleted by the shell: the `$` then joins the
+        // next line's byte, so refuse the exemption (fail closed).
+        Some(b'\\') => b.get(raw + 2) != Some(&b'\n'),
+        // `~` is deliberately absent: zsh expands `$~NAME`.
+        Some(c) => b"/|,:)}]>%;&<".contains(c),
     }
 }
 

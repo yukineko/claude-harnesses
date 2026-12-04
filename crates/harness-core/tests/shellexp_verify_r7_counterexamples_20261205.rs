@@ -22,7 +22,10 @@ fn assert_forbidden(cmd: &str) {
 
 fn assert_clean(cmd: &str) {
     let s = scan_command(cmd);
-    assert!(matches!(s, Scan::Clean), "expected Clean for {cmd:?}, got {s:?}");
+    assert!(
+        matches!(s, Scan::Clean),
+        "expected Clean for {cmd:?}, got {s:?}"
+    );
 }
 
 /// r7a: `# (b))'` is a comment for bash (nested reading); arith_end ends the

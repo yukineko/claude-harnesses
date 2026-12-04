@@ -14,7 +14,10 @@ fn assert_forbidden(cmd: &str) {
 
 fn assert_clean(cmd: &str) {
     let s = scan_command(cmd);
-    assert!(matches!(s, Scan::Clean), "expected Clean for {cmd:?}, got {s:?}");
+    assert!(
+        matches!(s, Scan::Clean),
+        "expected Clean for {cmd:?}, got {s:?}"
+    );
 }
 
 /// P5-1 (fail-open): join_continuations deletes `\`+LF when EITHER reading

@@ -6,9 +6,7 @@
 //! targets are learnable. System harm / System targets stay never-Allow; any
 //! decline stays Deny. Written by a non-implementer (CLAUDE.md 2(a)).
 
-use harness_core::asklearn::{
-    learn, LearnedVerdict, Outcome, OutcomeRecord, Shape, TargetClass,
-};
+use harness_core::asklearn::{learn, LearnedVerdict, Outcome, OutcomeRecord, Shape, TargetClass};
 
 fn shape(class: TargetClass, verb: &str) -> Shape {
     Shape {
@@ -31,14 +29,21 @@ fn rec(s: &Shape, sid: &str, outcome: Outcome, harm: bool) -> OutcomeRecord {
 
 fn verdict(records: &[OutcomeRecord], s: &Shape) -> Option<LearnedVerdict> {
     let t = learn(records);
-    t.entries.iter().find(|e| e.shape == s.key()).map(|e| e.decision)
+    t.entries
+        .iter()
+        .find(|e| e.shape == s.key())
+        .map(|e| e.decision)
 }
 
 #[test]
 fn one_approval_one_session_is_learned_allow() {
     let s = shape(TargetClass::Worktree, "rm");
     let got = verdict(&[rec(&s, "a", Outcome::Approved, false)], &s);
-    assert_eq!(got, Some(LearnedVerdict::Allow), "one approval must learn Allow");
+    assert_eq!(
+        got,
+        Some(LearnedVerdict::Allow),
+        "one approval must learn Allow"
+    );
 }
 
 #[test]
@@ -105,7 +110,11 @@ fn system_harm_record_is_never_learned_allow() {
 
 #[test]
 fn any_decline_is_learned_deny_even_with_many_approvals() {
-    for c in [TargetClass::Worktree, TargetClass::ProtectedConfig, TargetClass::Home] {
+    for c in [
+        TargetClass::Worktree,
+        TargetClass::ProtectedConfig,
+        TargetClass::Home,
+    ] {
         let s = shape(c, "rm");
         let mut r: Vec<_> = (0..4)
             .map(|i| rec(&s, &format!("s{i}"), Outcome::Approved, false))

@@ -634,6 +634,7 @@ pub(super) fn git_state_probe(
     seg: Option<&str>,
     env: &[&str],
     ctx: &Ctx<'_>,
+    ignore_write_ask: bool,
 ) -> Probe {
     // A quoted global option value with blanks (`-c alias.pf='push --force'`)
     // arrives split; re-join it before anything reads the words.
@@ -648,7 +649,7 @@ pub(super) fn git_state_probe(
     };
     let head_end = git_subcommand_index(rest).map_or(rest.len(), |i| i + 1);
     let head_brace = rest[..head_end].iter().any(|w| has_brace_expansion(w));
-    let verdict = git_state_probe_words(rest, seg, env, ctx);
+    let verdict = git_state_probe_words(rest, seg, env, ctx, ignore_write_ask);
     if head_brace && verdict.is_allow() {
         return Probe::seen(Seen::new(sc::HEAD_BRACE));
     }
@@ -1225,7 +1226,13 @@ fn config_argv_is_read(args: &[&str]) -> bool {
     }
 }
 
-fn git_state_probe_words(rest: &[&str], seg: Option<&str>, env: &[&str], ctx: &Ctx<'_>) -> Probe {
+fn git_state_probe_words(
+    rest: &[&str],
+    seg: Option<&str>,
+    env: &[&str],
+    ctx: &Ctx<'_>,
+    ignore_write_ask: bool,
+) -> Probe {
     // Backlog fb338793: exec-capable shapes never reach the per-subcommand
     // arms (and so never the `_ => Allow` at the end). See `git_exec_ban`.
     if let Some(ban) = git_exec_ban(rest) {
@@ -1270,7 +1277,7 @@ fn git_state_probe_words(rest: &[&str], seg: Option<&str>, env: &[&str], ctx: &C
         AliasStep::Unsettled(why) => return Probe::seen(Seen::new(sc::ALIAS_UNSETTLED).why(why)),
         AliasStep::Expanded(words) => {
             let refs: Vec<&str> = words.iter().map(String::as_str).collect();
-            let verdict = git_state_probe_words(&refs, None, env, ctx);
+            let verdict = git_state_probe_words(&refs, None, env, ctx, ignore_write_ask);
             if !verdict.is_allow() {
                 return verdict;
             }
@@ -1301,9 +1308,9 @@ fn git_state_probe_words(rest: &[&str], seg: Option<&str>, env: &[&str], ctx: &C
     }
     // Backlog 96faed52: a path git itself writes (`--output=F`, `-o DIR`,
     // `worktree add PATH`, `bundle create F`) goes through the same
-    // protected-path judgement as a `cp` destination. Only a non-Allow
-    // verdict is returned here; the per-subcommand arms below still run for
-    // everything else.
+    // protected-path judgement as a `cp` destination. A Deny returns here; an
+    // Ask returns too unless `ignore_write_ask` (the second pass of
+    // `git_call::git_verdict`, so the arms' own Deny is not hidden by it).
     let write_verdict = super::fileops::write_targets::git_write_target_verdict(
         ctx,
         env,
@@ -1311,7 +1318,7 @@ fn git_state_probe_words(rest: &[&str], seg: Option<&str>, env: &[&str], ctx: &C
         &sub,
         &rest[idx + 1..],
     );
-    if !matches!(write_verdict, Decision::Allow) {
+    if write_verdict.is_deny() || (!ignore_write_ask && write_verdict.is_ask()) {
         return Probe::Foreign(write_verdict);
     }
     match sub.as_str() {

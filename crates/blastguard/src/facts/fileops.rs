@@ -63,6 +63,10 @@ pub mod class {
     pub const GIT_WRITE_UNPLACED_RELATIVE: &str = "git_write_unplaced_relative";
     /// git の書き込み先: コマンド行を確実には読めず (推測の読み)、その先が protected / system。
     pub const GIT_WRITE_GUESS_PROTECTED: &str = "git_write_guess_protected";
+    /// git の書き込み先: 名指しされたパスの実体 (symlink 解決後) を確定できない。
+    pub const GIT_WRITE_UNRESOLVED_REAL: &str = "git_write_unresolved_real";
+    /// git の書き込み先: 名指しされたディレクトリの下で git が書く追跡ファイルを列挙できない。
+    pub const GIT_WRITE_SUBTREE_UNDETERMINED: &str = "git_write_subtree_undetermined";
 }
 
 /// 1 つの fileops 呼び出し (1 セグメント / 1 リーディング) の事実。

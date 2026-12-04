@@ -40,7 +40,10 @@
 //!   not regex.
 //! * `awk`: `/re/` literals. `perl`: `m//`, `s///`, `qr//`, bare `//`.
 //!   `jq`: the first string argument of `test` / `match` / `capture` / `scan` /
-//!   `sub` / `gsub` / `split` / `splits`. `[[ x =~ re ]]`: the right-hand side.
+//!   `sub` / `gsub` / `splits`, and `split` only in its two-argument form
+//!   (one-argument `split("x$")` is a literal separator: Forbidden).
+//!   `grep` / `git grep` are recognised by basename for absolute paths
+//!   (`/usr/bin/grep`) and after git global options (`git -C d grep`). `[[ x =~ re ]]`: the right-hand side.
 //!
 //! Fail closed: if the consumer's arguments cannot be parsed (unknown option,
 //! unterminated construct, ambiguous BSD `sed -i SUFFIX`, ...) no `$` of that
@@ -218,7 +221,7 @@ fn heredoc_at(b: &[u8], i: usize) -> Option<PendingDoc> {
 }
 
 /// Lex `command` into per-byte contexts. `None` when a quote is unterminated
-/// (rule 6).
+/// (rule 5).
 fn lex(command: &str) -> Option<Lexed> {
     let b = command.as_bytes();
     let n = b.len();
@@ -371,7 +374,9 @@ fn has_reentry_word(command: &str) -> bool {
 fn describe_dollar(b: &[u8], i: usize) -> String {
     let what = match b.get(i + 1).copied() {
         Some(b'(') => "command/arithmetic substitution `$(`".to_string(),
-        Some(b'\'' | b'"') => "ANSI-C/locale quoting `$'…'` / `$\"…\"`".to_string(),
+        Some(b'\'' | b'"') => {
+            "a `$` directly before a quote (ANSI-C/locale quoting when unquoted, otherwise a literal `$` that is not part of a regex pattern)".to_string()
+        }
         Some(b'{') => "parameter expansion `${`".to_string(),
         Some(c) if is_name_start(c) => {
             let mut j = i + 1;

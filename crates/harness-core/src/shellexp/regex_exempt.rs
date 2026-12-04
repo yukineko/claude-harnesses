@@ -268,13 +268,18 @@ fn segment_spans(seg: &[Word]) -> Vec<Span> {
         return Vec::new();
     };
     let args = k + 1;
-    let r = match cmd.text() {
+    // An absolute path is judged by its basename (`/usr/bin/grep`); a relative
+    // or bare-slash path (`./grep`) is not a known consumer.
+    let name: &[u8] = if cmd.text().first() == Some(&b'/') {
+        cmd.text().rsplit(|&c| c == b'/').next().unwrap_or(&[])
+    } else {
+        cmd.text()
+    };
+    let r = match name {
         b"[[" => dbracket(seg, args),
         b"grep" | b"egrep" => grep_like(seg, args, &GREP),
         b"rg" => grep_like(seg, args, &RG),
-        b"git" if seg.get(args).is_some_and(|w| w.text() == b"grep") => {
-            grep_like(seg, args + 1, &GITGREP)
-        }
+        b"git" => git_grep(seg, args),
         b"sed" => sed(seg, args),
         b"awk" | b"gawk" | b"mawk" => awk(seg, args),
         b"perl" => perl(seg, args),
@@ -282,6 +287,33 @@ fn segment_spans(seg: &[Word]) -> Vec<Span> {
         _ => None,
     };
     r.unwrap_or_default()
+}
+
+/// `git [global options] grep ...`: skip the global options, then parse the
+/// `grep` subcommand. An unknown global option or another subcommand: no
+/// exemption (fail closed).
+fn git_grep(seg: &[Word], mut i: usize) -> Option<Vec<Span>> {
+    while let Some(w) = seg.get(i) {
+        match w.text() {
+            b"grep" => return grep_like(seg, i + 1, &GITGREP),
+            b"-C" | b"-c" | b"--git-dir" | b"--work-tree" | b"--namespace" | b"--exec-path"
+            | b"--super-prefix" | b"--config-env" => i += 2,
+            b"--no-pager"
+            | b"--paginate"
+            | b"-p"
+            | b"-P"
+            | b"--bare"
+            | b"--no-replace-objects"
+            | b"--literal-pathspecs"
+            | b"--glob-pathspecs"
+            | b"--noglob-pathspecs"
+            | b"--icase-pathspecs"
+            | b"--no-optional-locks" => i += 1,
+            t if t.starts_with(b"--") && t.contains(&b'=') => i += 1,
+            _ => return None,
+        }
+    }
+    None
 }
 
 fn dbracket(seg: &[Word], args: usize) -> Option<Vec<Span>> {
@@ -1198,7 +1230,19 @@ fn jq_regex_ranges(s: &[u8]) -> Option<Vec<(usize, usize)>> {
                     skip_ws(s, &mut j);
                     if s.get(j) == Some(&b'"') {
                         j += 1;
-                        out.push(read_str(&mut j)?);
+                        let range = read_str(&mut j)?;
+                        // One-argument `split("x")` is a literal separator, not
+                        // a regex; only `split(str; flags)` is.
+                        let is_regex = if &s[st..i] == b"split" {
+                            let mut k = j;
+                            skip_ws(s, &mut k);
+                            s.get(k) == Some(&b';')
+                        } else {
+                            true
+                        };
+                        if is_regex {
+                            out.push(range);
+                        }
                         i = j;
                     }
                 }

@@ -112,14 +112,18 @@ fn smuggle_consumer_redefined_out_of_sight() {
     assert_all(&rows, false);
 }
 
-/// User ruling 2026-11-18 (B-1): a leading `. "$HOME/.cargo/env"` (this exact
-/// literal) is trusted, so it does not make a data here-document behind it
+/// User ruling 2026-11-18 (B-1): a leading source of the hook's own
+/// `HOME/.cargo/env` (spelled as the absolute literal path here, since the
+/// 2026-12-04 ruling denies the `$HOME` spelling) is trusted, so it does not make a data here-document behind it
 /// stricter: the combined command gets the same verdict as the bare commit.
 /// Other sourced files (`. ./defs.sh`) stay pinned above.
 #[test]
 fn parity_cargo_env_source_before_commit_heredoc() {
     let bare = format!("git commit -F - <<'EOF'\nfix: do not {RM}\nEOF");
-    let combined = format!(". \"$HOME/.cargo/env\"\n{bare}");
+    // The source line is spelled with a `$`-free literal path (the 2026-12-04
+    // ruling denies every `$`); the parity property is kept as it was.
+    let home = std::path::Path::new(env!("CARGO_TARGET_TMPDIR")).join("heredoc_data_body_verify2");
+    let combined = format!(". \"{}/.cargo/env\"\n{bare}", home.display());
     let want = verdict(&bare);
     let got = verdict(&combined);
     assert_eq!(got, want, "bare {bare:?} vs combined {combined:?}");

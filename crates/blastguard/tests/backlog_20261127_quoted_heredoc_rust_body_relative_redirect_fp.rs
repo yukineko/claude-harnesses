@@ -174,7 +174,7 @@ const FILE: &str = "crates/modelguard/src/main.rs";
 fn command(cd_target: &str, file: &str, body: &str) -> String {
     format!(
         "cd {cd_target} && cat > {file} <<'EOF'\n{body}EOF\n\
-. \"$HOME/.cargo/env\"; cargo test -p modelguard --test model_policy 2>&1 | tail -8"
+true; cargo test -p modelguard --test model_policy 2>&1 | tail -8"
     )
 }
 

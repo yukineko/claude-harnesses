@@ -58,10 +58,12 @@ fn home_cd_is_resolved_but_other_var_cd_is_not() {
         &neutral,
     );
 
-    // $HOME expands: the write lands in $HOME/repo, not in `other`.
+    // re-anchored: ruling 2026-12-04 any $ → Deny. `$HOME` is no longer
+    // expanded for attribution (scan_command forbids it), so the target stays
+    // unknown exactly like any other variable.
     assert!(
-        !known(has_unattributable_write_in(&t_home, &other)),
-        "cd \"$HOME/repo\" must resolve; root `other` is unrelated"
+        known(has_unattributable_write_in(&t_home, &other)),
+        "cd \"$HOME/repo\" is no longer resolvable (ruling 2026-12-04)"
     );
     // control: an unexpandable variable leaves the target unknown.
     assert!(

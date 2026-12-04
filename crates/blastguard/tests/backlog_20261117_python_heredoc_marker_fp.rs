@@ -167,8 +167,14 @@ fn backtick_in_python_string_does_not_drop_literal_write_paths() {
 
 #[test]
 fn control_no_backtick_twin_is_allow() {
-    let cmds =
+    // re-anchored: ruling 2026-12-04 any $ → Deny. The `$HOME` twin is now
+    // Deny; the `$`-free twin below is the Allow control.
+    let denied =
         ["python3 - <<'EOF'\ns = \"x\"\nopen('a.rs','w').write(s)\nEOF\n. \"$HOME/.cargo/env\""];
+    for (s, c, d, r) in decisions(&denied, "ctl-deny") {
+        assert_eq!(d, "deny", "subagent={s} {c:?} => {d} ({r})");
+    }
+    let cmds = ["python3 - <<'EOF'\ns = \"x\"\nopen('a.rs','w').write(s)\nEOF\n. ~/.cargo/env"];
     for (s, c, d, r) in decisions(&cmds, "ctl-allow") {
         assert_eq!(d, "allow", "subagent={s} {c:?} => {d} ({r})");
     }

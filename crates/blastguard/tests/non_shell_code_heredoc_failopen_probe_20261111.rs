@@ -403,24 +403,22 @@ hostile!(
     opener("cat {DIR}/src/x.rs", "sh\n")
 );
 hostile!(target_glob, opener("cat > {DIR}/src/*.rs", "ls\n"));
-// Re-anchored to user ruling 2026-11-18 (and SUBSET.md ruling 12: `$HOME` is
-// a Known value): the old tail was `ls\n`, so the `.rs` body landing in
-// `$HOME/x.rs` is never run and the ruling makes it Allow
-// (`target_var_ruled_allow` below). The hostile case now runs that file with
-// `sh` through the same `$HOME` spelling.
+// Re-anchored to user ruling 2026-11-18 (SUBSET.md ruling 12 treated `$HOME`
+// as a Known value, which made the `ls\n` tail an Allow), then superseded by
+// ruling 2026-12-04 (every `$` is Deny): `target_var_ruled_allow` below now
+// asserts deny. The hostile case runs that file with `sh` through the same
+// `$HOME` spelling.
 hostile!(target_var, opener("cat > $HOME/x.rs", "sh $HOME/x.rs\n"));
 
-/// Ruling 2026-11-18 side of `target_var`'s old command: a `.rs` body written
-/// to `$HOME/x.rs` (Known `HOME`, ruling 12) and then only `ls` is data, Allow.
+/// `target_var`'s old command: a `.rs` body written to `$HOME/x.rs` and then
+/// only `ls`. Allow under ruling 2026-11-18; Deny under ruling 2026-12-04.
 #[test]
 fn target_var_ruled_allow() {
     let fx = Fixture::new("targetvar-ruled-allow");
     let cmd = opener("cat > $HOME/x.rs", "ls\n");
     let (d, out) = fx.decision(&cmd);
-    assert_eq!(
-        d, "allow",
-        "ruling 2026-11-18; command {cmd:?}; got {out:?}"
-    );
+    // re-anchored: ruling 2026-12-04 any $ → Deny (was allow, ruling 2026-11-18).
+    assert_eq!(d, "deny", "ruling 2026-12-04; command {cmd:?}; got {out:?}");
 }
 hostile!(
     target_cmdsub,

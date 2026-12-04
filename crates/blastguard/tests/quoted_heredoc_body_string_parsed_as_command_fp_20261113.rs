@@ -131,7 +131,7 @@ fn r2_observed_probe_append_shape_is_allowed() {
     let f = Fx::new("r2");
     let cmd = format!(
         "cd {} && sed -e 's/a/b/' notes.txt > scratch/x.py && cat >> scratch/x.py <<'X'\n\
-for cmd in [\"a\",\n            \"L=/etc; cp README.md $L/hosts\", \"L=/etc/hosts; mv README.md $L\", \"mv README.md /etc/hosts\",\n            \"b\"]:\n    print(cmd)\nX",
+for cmd in [\"a\",\n            \"L=/etc; cp README.md L/hosts\", \"L=/etc/hosts; mv README.md L\", \"mv README.md /etc/hosts\",\n            \"b\"]:\n    print(cmd)\nX",
         f.proj.display()
     );
     assert_eq!(f.bash(&cmd), "allow", "quoted here-doc body is data: {cmd}");
@@ -140,7 +140,7 @@ for cmd in [\"a\",\n            \"L=/etc; cp README.md $L/hosts\", \"L=/etc/host
 #[test]
 fn r3_git_commit_body_string_line_with_trailing_command_is_allowed() {
     let f = Fx::new("r3");
-    let cmd = "git commit -q -F - <<'X'\n\"cp notes.txt /etc/hosts\",\nX\necho rc=$?";
+    let cmd = "git commit -q -F - <<'X'\n\"cp notes.txt /etc/hosts\",\nX\necho rc=0";
     assert_eq!(f.bash(cmd), "allow", "quoted here-doc body is data: {cmd}");
 }
 

@@ -1450,10 +1450,12 @@ fn absent_path_block(
     err: &std::io::Error,
 ) -> Option<Decision> {
     let ask = |why: &str| {
-        Some(Decision::ask(format!(
-            "{action} names `{path}`, whose real path cannot be resolved ({why}) — \
-blastguard refuses to guess where git writes"
-        )))
+        Some(super::decide::decide_git_write(
+            class::GIT_WRITE_UNRESOLVED_REAL,
+            action,
+            path,
+            why,
+        ))
     };
     if err.kind() != std::io::ErrorKind::NotFound {
         return ask(&err.to_string());
@@ -1857,11 +1859,12 @@ fn git_write_target_verdict_one(
                     Determination::Known(files) => files
                         .iter()
                         .find_map(|f| named_file_block_if_protected(wctx, &action, f)),
-                    Determination::Undetermined(why) => Some(Decision::ask(format!(
-                    "{action} names the directory `{path}`, and which tracked files below it git \
-writes could not be determined ({}) — blastguard refuses to guess",
-                    why.reason().as_str()
-                ))),
+                    Determination::Undetermined(why) => Some(super::decide::decide_git_write(
+                        class::GIT_WRITE_SUBTREE_UNDETERMINED,
+                        &action,
+                        &path,
+                        why.reason().as_str(),
+                    )),
                 },
                 Kind::Dir => dir_block(wctx, &action, &path, mode == Mode::Exact),
                 // A work tree that a work-tree-writing verb fills: also an ASK when

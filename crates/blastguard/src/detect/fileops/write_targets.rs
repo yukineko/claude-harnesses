@@ -1414,29 +1414,41 @@ fn without_work_tree<'a>(globals: &[&'a str]) -> Vec<&'a str> {
     out
 }
 
-/// A file `git checkout|restore` overwrites. Checks, in order, first hit wins:
-/// 1. `protected_path_block` on the SPELLED path only;
-/// 2. `overwrite_path_deny_target` (the Q3/Q4 deny-target table) on the spelled
-///    path;
-/// 3. `std::fs::canonicalize(path)`: if the file EXISTS, the resolved path goes
+/// A file `git checkout|restore` overwrites. The most severe verdict wins
+/// (Deny > Ask, first of equals):
+/// 1. `protected_path_block` on the SPELLED path and
+///    `overwrite_path_deny_target` (the Q3/Q4 deny-target table) on the spelled
+///    path are BOTH evaluated; a Deny returns at once, an Ask is kept;
+/// 2. `std::fs::canonicalize(path)`: if the file EXISTS, the resolved path goes
 ///    through `overwrite_path_deny_target` ONLY (not `protected_path_block`);
 ///    if canonicalize fails (file absent or unresolvable), `absent_path_block`
 ///    decides, which judges the joined real-ancestor path with BOTH
 ///    `protected_path_block` and `overwrite_path_deny_target`, or asks.
 fn named_file_block(ctx: &Ctx<'_>, action: &str, path: &str) -> Option<Decision> {
-    protected_path_block(ctx, action, path)
-        .or_else(|| {
-            let d = super::super::ast::overwrite_path_deny_target(path, ctx.scope);
+    let spelled = named_file_block_if_protected(ctx, action, path);
+    if spelled.as_ref().is_some_and(Decision::is_deny) {
+        return spelled;
+    }
+    let resolved = match std::fs::canonicalize(path) {
+        Ok(real) => {
+            let real = real.to_string_lossy().into_owned();
+            let d = super::super::ast::overwrite_path_deny_target(&real, ctx.scope);
             (!matches!(d, Decision::Allow)).then_some(d)
-        })
-        .or_else(|| match std::fs::canonicalize(path) {
-            Ok(real) => {
-                let real = real.to_string_lossy().into_owned();
-                let d = super::super::ast::overwrite_path_deny_target(&real, ctx.scope);
-                (!matches!(d, Decision::Allow)).then_some(d)
-            }
-            Err(e) => absent_path_block(ctx, action, path, &e),
-        })
+        }
+        Err(e) => absent_path_block(ctx, action, path, &e),
+    };
+    more_severe(spelled, resolved)
+}
+
+/// The more severe of two optional verdicts (Deny > Ask > none); on a tie the
+/// first wins. Same ordering as the per-target loop in
+/// `git_write_target_verdict_one`.
+fn more_severe(a: Option<Decision>, b: Option<Decision>) -> Option<Decision> {
+    match (a, b) {
+        (Some(x), Some(y)) => Some(if !x.is_deny() && y.is_deny() { y } else { x }),
+        (x, None) => x,
+        (None, y) => y,
+    }
 }
 
 /// A named path that is not on disk: the nearest existing ancestor is resolved
@@ -1491,14 +1503,16 @@ fn absent_path_block(
 
 /// [`named_file_block`] for a file that merely lies below a named directory:
 /// a file that is not protected is not a finding (the directory is judged on
-/// its own elsewhere), so only a protected-path or deny-target hit counts. A
+/// its own elsewhere), so only a protected-path or deny-target hit counts; both
+/// are evaluated and the more severe (Deny over Ask) is returned. A
 /// tracked file that no longer exists (git restores it) has no real path to
 /// resolve; its spelled path is still judged.
 fn named_file_block_if_protected(ctx: &Ctx<'_>, action: &str, path: &str) -> Option<Decision> {
-    protected_path_block(ctx, action, path).or_else(|| {
+    let deny_target = {
         let d = super::super::ast::overwrite_path_deny_target(path, ctx.scope);
         (!matches!(d, Decision::Allow)).then_some(d)
-    })
+    };
+    more_severe(protected_path_block(ctx, action, path), deny_target)
 }
 
 /// A directory landing: the directory as a path (`protected_path_block`), the
@@ -1856,9 +1870,13 @@ fn git_write_target_verdict_one(
                 // Every tracked file below a named directory is a named file; the
                 // listing failing is undetermined (Ask), never "nothing below".
                 Kind::Subtree => match tracked_files_under(&path) {
+                    // Every listed file is judged and the most severe verdict
+                    // wins (Deny > Ask, first of equals): an earlier Ask file
+                    // must never hide a later Deny file.
                     Determination::Known(files) => files
                         .iter()
-                        .find_map(|f| named_file_block_if_protected(wctx, &action, f)),
+                        .map(|f| named_file_block_if_protected(wctx, &action, f))
+                        .fold(None, more_severe),
                     Determination::Undetermined(why) => Some(super::decide::decide_git_write(
                         class::GIT_WRITE_SUBTREE_UNDETERMINED,
                         &action,

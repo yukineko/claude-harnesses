@@ -507,13 +507,16 @@ fn add_guesses(out: &mut Vec<Target>, action: &str, p: &Parsed<'_>, args: &[&str
 /// into an Ask).
 /// Independent of the return value, every file operand seen before the loop
 /// ends is pushed to `named_files` (the caller judges each as a named path) and
-/// every directory operand to `named_dirs` (judged as a named path and as a
-/// tree that may hold protected paths); a directory no longer aborts the scan,
+/// every directory operand to `named_dirs` together with the tree-ish (judged
+/// as a named path, as a tree that may hold protected paths, and — with a
+/// tree-ish — through the files that tree-ish holds below it, see
+/// `treeish_files_under`); a directory no longer aborts the scan,
 /// so operand order cannot hide a protected file.
 /// Before `--`, `checkout` may carry one tree-ish; `restore` none.
 ///
 /// The git-tracked files under the directory `dir_abs` (absolute paths) — what
-/// `git checkout|restore` rewrites below a named directory. A git failure is
+/// `git checkout|restore` rewrites below a named directory (the INDEX side; the
+/// tree-ish side is `treeish_files_under`). A git failure is
 /// `Undetermined`, never an empty list.
 fn tracked_files_under(dir_abs: &str) -> Determination<Vec<String>> {
     let mut cmd = std::process::Command::new("git");
@@ -537,6 +540,44 @@ fn tracked_files_under(dir_abs: &str) -> Determination<Vec<String>> {
         ),
         Determination::Undetermined(_) => {
             Determination::undetermined("git ls-files exited non-zero or gave unreadable output")
+        }
+    }
+}
+
+/// The files the tree-ish `rev` holds below the directory `dir_abs` (absolute
+/// paths) — what `git checkout <rev> -- <dir>` / `git restore --source <rev>
+/// <dir>` writes even when the index and work tree lack them. `git ls-tree`
+/// failing, exiting non-zero or giving unreadable output is `Undetermined`,
+/// never an empty list; `rev` is passed as one literal argument (no shell).
+fn treeish_files_under(dir_abs: &str, rev: &str) -> Determination<Vec<String>> {
+    if rev.is_empty() || rev.starts_with('-') || has_unresolvable_expansion(rev) {
+        return Determination::undetermined("the tree-ish is not a readable literal");
+    }
+    let mut cmd = std::process::Command::new("git");
+    cmd.arg("-C")
+        .arg(dir_abs)
+        .args(["ls-tree", "-r", "-z", "--name-only"])
+        .arg(rev)
+        .args(["--", "."]);
+    let listing = match harness_core::boundary::run_with_timeout(
+        &mut cmd,
+        std::time::Duration::from_millis(3000),
+    ) {
+        Determination::Known(o) => o.stdout_on_success(),
+        Determination::Undetermined(_) => {
+            return Determination::undetermined("git ls-tree did not answer");
+        }
+    };
+    match listing {
+        Determination::Known(s) => Determination::Known(
+            s.split('\0')
+                .filter(|f| !f.is_empty())
+                // `git ls-tree` prints paths relative to the directory it ran in.
+                .map(|f| format!("{}/{f}", dir_abs.trim_end_matches('/')))
+                .collect(),
+        ),
+        Determination::Undetermined(_) => {
+            Determination::undetermined("git ls-tree exited non-zero or gave unreadable output")
         }
     }
 }
@@ -577,7 +618,7 @@ fn explicit_file_operands(
     args: &[&str],
     cwd: Option<&std::path::Path>,
     und: &mut Option<String>,
-    named_dirs: &mut Vec<String>,
+    named_dirs: &mut Vec<(String, Option<String>)>,
     named_files: &mut Vec<String>,
 ) -> Option<Vec<String>> {
     let cwd = cwd?;
@@ -707,7 +748,7 @@ git writes is undetermined"
         let abs = cwd.join(&p);
         let is_file = match std::fs::symlink_metadata(&abs) {
             Ok(m) if m.is_dir() => {
-                named_dirs.push(abs.to_string_lossy().into_owned());
+                named_dirs.push((abs.to_string_lossy().into_owned(), rev.map(str::to_string)));
                 saw_dir = true;
                 continue;
             }
@@ -828,7 +869,7 @@ fn git_write_targets(
     if !explicit_work_tree && sub != "init" && unmodelled::writes_work_tree(sub) {
         let git_dir_only = !git_dirs.is_empty();
         let mut und: Option<String> = None;
-        let mut named_dirs: Vec<String> = Vec::new();
+        let mut named_dirs: Vec<(String, Option<String>)> = Vec::new();
         let mut named_files: Vec<String> = Vec::new();
         let narrowed = explicit_file_operands(
             sub,
@@ -838,7 +879,7 @@ fn git_write_targets(
             &mut named_dirs,
             &mut named_files,
         );
-        for d in named_dirs {
+        for (d, rev) in named_dirs {
             out.push(Target::exact(
                 &format!("git {sub} (named directory)"),
                 Some(d.clone()),
@@ -854,9 +895,35 @@ fn git_write_targets(
             ));
             out.push(Target::exact(
                 &format!("git {sub} (named directory contents)"),
-                Some(d),
+                Some(d.clone()),
                 Kind::Subtree,
             ));
+            // With a tree-ish, git also writes every file the tree-ish holds
+            // below the directory — including ones absent from the index and
+            // the work tree. Each is judged as a named file; a listing that
+            // cannot be read is an Ask (a valueless Exact target), never "none".
+            if let Some(rev) = rev {
+                match treeish_files_under(&d, &rev) {
+                    Determination::Known(files) => {
+                        for f in files {
+                            out.push(Target::exact(
+                                &format!("git {sub} (named directory contents at `{rev}`)"),
+                                Some(f),
+                                Kind::Named,
+                            ));
+                        }
+                    }
+                    Determination::Undetermined(why) => out.push(Target::exact(
+                        &format!(
+                            "git {sub} names the directory `{d}` at `{rev}`, and which files \
+`{rev}` holds below it could not be determined ({})",
+                            why.reason().as_str()
+                        ),
+                        None,
+                        Kind::Named,
+                    )),
+                }
+            }
         }
         for f in named_files {
             out.push(Target::exact(

@@ -802,6 +802,38 @@ fn glob_spelling_hits(ctx: &Ctx<'_>, p: &str) -> Vec<String> {
         .unwrap_or_default()
 }
 
+/// Whether `hit` holds for the operand with its PARENT directory canonicalised
+/// (symlinks resolved): `rm lnk/f` removes `f` inside the real directory `lnk`
+/// points at, so that is the path judged. The final component is kept as
+/// spelled (a symlink there is removed itself). When the parent cannot be
+/// canonicalised the literal verdict stands (this adds a Deny route only; it
+/// never turns a literal hit into a miss).
+fn hit_via_real_parent(ctx: &Ctx<'_>, path: &str, hit: impl Fn(&str) -> bool) -> bool {
+    let unquoted = unquoted_operand(path);
+    let found = [Some(path), unquoted.as_deref()]
+        .into_iter()
+        .flatten()
+        .any(|p| {
+            let abs = if p.starts_with('/') {
+                Some(p.to_string())
+            } else {
+                cwd_joined(ctx, p)
+            };
+            let Some(abs) = abs else { return false };
+            let ap = std::path::Path::new(&abs);
+            let (Some(parent), Some(name)) = (ap.parent(), ap.file_name()) else {
+                return false;
+            };
+            match std::fs::canonicalize(parent) {
+                Ok(real) => hit(&real.join(name).to_string_lossy()),
+                // Unresolvable parent: no extra spelling to judge; the
+                // literal spellings were already judged by the caller.
+                Err(_) => false,
+            }
+        });
+    found
+}
+
 /// Deny reason for an operation that DISARMS a protected gate/hook/policy path
 /// without writing a single byte to it, or `None` when the target is not one.
 ///
@@ -818,7 +850,7 @@ fn glob_spelling_hits(ctx: &Ctx<'_>, p: &str) -> Vec<String> {
 /// are different recurring failures and want different signatures.
 pub(super) fn protected_disarm_deny(ctx: &Ctx<'_>, action: &str, path: &str) -> Option<Decision> {
     let hit = |p: &str| exclude::is_protected_path(p) && !ctx.in_worktree_checkout(p);
-    if hit_any_spelling(ctx, path, hit) {
+    if hit_any_spelling(ctx, path, hit) || hit_via_real_parent(ctx, path, hit) {
         Some(judge(
             action,
             class::DISARM,

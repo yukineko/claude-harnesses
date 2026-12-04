@@ -394,43 +394,6 @@ exit 101: : FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 5 filtered out; f
 error: test failed, to rerun pass `-p blastguard --test quoted_glob_arg_not_redirect_fp_20261120`"""
 
 [[task]]
-id = "62f55091"
-title = "blastguard: dollar-free relay-05b37 twin (python heredoc, empty redirect target) is denied as '> overwrites , which names command-running configuration'; must be Allow"
-project = "/Users/yuki/src/harness"
-project_unresolved = false
-tags = [
-    "blastguard",
-    "false-positive",
-    "p1",
-]
-touched_files = []
-status = "pending"
-notes = ""
-created_at = 1796402402
-updated_at = 1796402402
-weight = 0.0
-issue_number = 2054
-issue_url = "https://github.com/yukineko/claude-harnesses/issues/2054"
-rev = 0
-
-[task.repro]
-outcome = "reproduced"
-cmd = "cargo test -q -p blastguard --test red_relay05b37_dollarfree_twin_fp_20261205"
-rev = "3875b5162d502c72f10c338c59768c2382ead527"
-observed_at = 1796402402
-detail = """
-exit 101: it under its own permission prompt and sends you the result.)
-note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
-
-
-failures:
-    relay_05b37d8cbc85_dollar_free_twin_is_allow
-
-test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 3.66s
-
-error: test failed, to rerun pass `-p blastguard --test red_relay05b37_dollarfree_twin_fp_20261205`"""
-
-[[task]]
 id = "616a8fa8"
 title = "shellexp: single-quoted backtick in arithmetic re-evaluation (let / [[ -eq ]] / declare -i) must be Forbidden"
 project = "/Users/yuki/src/harness"

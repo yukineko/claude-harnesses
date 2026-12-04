@@ -132,8 +132,9 @@ def fn_bodies_only_edit(raw_b: str, raw_a: str, masked_b: str, masked_a: str,
         tb, ta = masked_b[ob + 1:cb], masked_a[oa + 1:ca]
         if not (_fb._balanced(tb) and _fb._balanced(ta)):
             return False
-        # `return` stays forbidden here (the late-return rule lives only in
-        # weakening_macro_fnbody.fn_body_edit_is_safe).
+        # `return` stays forbidden in this path (the late-return rule,
+        # weakening_macro_fnbody.return_edits_ok, is applied by fn_body_edit_is_safe
+        # and outside_macro_edit_is_safe only).
         if (_fb._FORBIDDEN_EDIT_RE.search(tb) or _fb._FORBIDDEN_EDIT_RE.search(ta)
                 or _fb._RETURN_RE.search(tb) or _fb._RETURN_RE.search(ta)):
             return False
@@ -214,7 +215,8 @@ def outside_macro_edit_is_safe(raw_b: str, raw_a: str, masked_b: str, masked_a: 
     either (a) whitespace-only (`_ws_skeleton` equal) or (b) the body of an
     attribute-free fn (so never a `#[test]`) holding no assert-family macro and
     no assertion-style call on either side, bracket-balanced, with no attribute
-    / `macro_rules` / `macro_use`. Anything not proven answers False."""
+    / `macro_rules` / `macro_use`, and any hunk touching `return` passing
+    `weakening_macro_fnbody.return_edits_ok`. Anything not proven answers False."""
     if not arrays_ok or not generated_tests_unchanged(raw_b, raw_a, masked_b, masked_a):
         return False
     for rx in attr_res:
@@ -250,5 +252,8 @@ def outside_macro_edit_is_safe(raw_b: str, raw_a: str, masked_b: str, masked_a: 
             return False
         kb, ka = _calls(rb, tb), _calls(ra, ta)
         if kb is None or ka is None or kb or ka:
+            return False
+        # an inserted/changed `return` must satisfy the late-return rule too
+        if not _fb.return_edits_ok(rb, tb, ra, ta):
             return False
     return True

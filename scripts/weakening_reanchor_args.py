@@ -13,10 +13,15 @@ caller then keeps its fail-closed Undetermined):
 4. in every fn whose body text differs: the sequence of assert-family
    invocations (`assert*!` / `debug_assert*!`, outermost only) has the same
    macro names in the same order and count; with each such invocation cut out,
-   the rest of the body is identical raw (whole-line `//` comment lines and
-   whitespace ignored) and masked; and the changed invocations' texts hold no
-   `return`, `?`, attribute, `macro_rules` or `macro_use` (so a changed
-   argument cannot leave the test before a later check);
+   the rest of the body is identical raw (whole-line `//` comment lines that
+   start in code state, and whitespace, ignored; a `//` line inside a
+   multi-line string literal is NOT ignored) and masked; and the changed
+   invocations' masked texts hold no `return`, `?`, attribute, `macro_rules`
+   or `macro_use`. This does NOT rule out other ways a changed argument can
+   leave the test early (`continue` / `break` in a block argument,
+   `std::process::exit`, a called fn that panics or diverges): the shape is
+   ackable (`assertion-changed`), not proven safe, so a human acknowledges it.
+   The rule applies to EVERY fn whose body differs, `#[test]` or helper alike;
 5. at least one assert invocation's raw text actually differs.
 
 Only the ARGUMENTS of assertions change: an assert deleted/added, any other
@@ -58,10 +63,32 @@ def _cut(raw: str, masked: str, o: int, c: int):
     return "".join(raw_parts), "".join(masked_parts), calls
 
 
-def _norm(text: str, drop_comment_lines: bool) -> str:
-    if drop_comment_lines:
-        text = "\n".join(ln for ln in text.split("\n") if not ln.lstrip().startswith("//"))
+def _norm(text: str) -> str:
     return _SPACE_RE.sub(" ", text).strip()
+
+
+def _blank_comment_lines(raw: str, mask):
+    """`raw` with every whole-line `//` comment line blanked to spaces (same
+    length). A line counts as a comment only when it STARTS in code state -- a
+    probe `@` inserted at its start survives `mask`; inside a (multi-line)
+    string literal or block comment the probe is blanked, so such a line is
+    kept verbatim. `mask` may raise the gate's Undetermined; it propagates."""
+    lines = raw.splitlines(keepends=True)
+    cand = [i for i, ln in enumerate(lines) if ln.lstrip().startswith("//")]
+    if not cand:
+        return raw
+    probe, marks = [], []
+    for i, ln in enumerate(lines):
+        if i in cand:
+            marks.append((i, sum(len(p) for p in probe)))
+            probe.append("@\n")
+        probe.append(ln)
+    masked = mask("".join(probe))
+    out = list(lines)
+    for i, k in marks:
+        if masked[k] == "@":
+            out[i] = "".join(ch if ch == "\n" else " " for ch in lines[i])
+    return "".join(out)
 
 
 def reanchor_args_detail(raw_b: str, raw_a: str, mask, attr_res):
@@ -97,19 +124,20 @@ def reanchor_args_detail(raw_b: str, raw_a: str, mask, attr_res):
     if (_ca._skeleton(raw_b, sb) != _ca._skeleton(raw_a, sa)
             or _ca._skeleton(masked_b, sb) != _ca._skeleton(masked_a, sa)):
         return None
+    nc_b, nc_a = _blank_comment_lines(raw_b, mask), _blank_comment_lines(raw_a, mask)
     changed = 0
     for (ob, cb), (oa, ca) in zip(sb, sa):
         if raw_b[ob + 1:cb] == raw_a[oa + 1:ca]:
             continue
-        xb = _cut(raw_b, masked_b, ob, cb)
-        xa = _cut(raw_a, masked_a, oa, ca)
+        xb = _cut(nc_b, masked_b, ob, cb)
+        xa = _cut(nc_a, masked_a, oa, ca)
         if xb is None or xa is None:
             return None
         rb, mb, callsb = xb
         ra, ma, callsa = xa
         if [n for n, _, _ in callsb] != [n for n, _, _ in callsa]:
             return None
-        if _norm(rb, True) != _norm(ra, True) or _norm(mb, False) != _norm(ma, False):
+        if _norm(rb) != _norm(ra) or _norm(mb) != _norm(ma):
             return None
         for (_, tb, mtb), (_, ta, mta) in zip(callsb, callsa):
             if tb == ta:
@@ -121,5 +149,5 @@ def reanchor_args_detail(raw_b: str, raw_a: str, mask, attr_res):
             changed += 1
     if not changed:
         return None
-    return (f"{changed} assert-family macro invocation(s) changed arguments only "
+    return (f"{changed} assert-family macro invocation(s) changed arguments only in fn bodies (any fn, test or helper) "
             "(count, order, templates, invocations and all other code identical)")

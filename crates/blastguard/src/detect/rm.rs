@@ -3,8 +3,8 @@ use super::redirect::single_quoted_cd_dir;
 use super::{
     confined_ask, dotgit_link_deny, exclude, glob_literal_prefix, has_glob_meta,
     has_unresolvable_expansion, home_asset_deny, is_assignment, is_short_flag,
-    protected_disarm_deny, protected_tree_deny, split_segments_with_separators, Ctx, Decision,
-    Determination, Placement, SafeRoots, SegmentSep,
+    protected_disarm_deny, protected_real_parent_undetermined, protected_tree_deny,
+    split_segments_with_separators, Ctx, Decision, Determination, Placement, SafeRoots, SegmentSep,
 };
 use crate::facts::rm::{class, RmFacts};
 
@@ -569,6 +569,14 @@ fn rm_facts_literal(rest: &[&str], ctx: &Ctx<'_>) -> RmFacts {
         // its own protected check on every name it could expand to).
         if let Some(deny) = protected_disarm_deny(ctx, "rm", operand) {
             return mk_early(class::PROTECTED_DISARM, decision_reason(&deny));
+        }
+        // Parent directory unresolvable (not "missing"): where the file lands
+        // is undetermined, so this is never Allow (Ask).
+        if let Some(why) = protected_real_parent_undetermined(ctx, operand) {
+            return mk_early(
+                class::PROTECTED_UNDETERMINED,
+                format!("rm: {why}; blastguard cannot tell whether it removes a protected path"),
+            );
         }
         // The CONTAINER case: `.claude` matches no protected glob but is where
         // the protected files live. Asked for a recursive rm (`-r`) OR a

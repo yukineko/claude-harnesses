@@ -17,6 +17,8 @@ pub mod class {
     pub const QUOTED_GLOB_PROTECTED: &str = "quoted_glob_protected";
     /// gate / config を無効化するパス (protected) を消す。
     pub const PROTECTED_DISARM: &str = "protected_disarm";
+    /// 親ディレクトリが NotFound 以外の理由で解決できず、protected を消すか判定不能 (Ask)。
+    pub const PROTECTED_UNDETERMINED: &str = "protected_undetermined";
     /// protected を抱えるコンテナ (`.claude` 等) を `-r` / `-d` で消す。
     pub const PROTECTED_TREE: &str = "protected_tree";
     /// システムディレクトリ等 (system harm。理由に SYSTEM_HARM_MARK を含む)。

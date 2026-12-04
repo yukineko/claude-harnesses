@@ -408,9 +408,33 @@ fn is_claude_settings(path: &str) -> bool {
 /// ruling 2026-12-04). A gate self-file on either is `GateSelf`.
 pub fn class_of_path(raw: &str, ctx: &Ctx<'_>) -> TargetClass {
     let lexical = class_of_path_spelled(raw, ctx);
-    if matches!(lexical, TargetClass::System | TargetClass::GateSelf) {
+    if lexical == TargetClass::GateSelf {
         return lexical;
     }
+    if lexical == TargetClass::System {
+        // A spelling under a system prefix (macOS `/var/...` is a symlink into
+        // `/private/var`) may still BE a gate self-file through a symlink:
+        // that is the more specific class. Both are never learned-Allow.
+        let real_self = absolute_of(raw, ctx)
+            .and_then(|a| realpath_opt(&a))
+            .is_some_and(|r| crate::exclude::is_gate_self_file(&r));
+        return if real_self {
+            TargetClass::GateSelf
+        } else {
+            lexical
+        };
+    }
+    // The session roots are compared against the real path, so they are
+    // canonicalised too (a symlinked `$TMPDIR` / cwd / home is not a mismatch).
+    let canon_tmp = ctx.tmpdir.and_then(realpath_existing);
+    let canon_cwd = ctx.cwd.and_then(realpath_existing);
+    let canon_home = ctx.home.and_then(realpath_existing);
+    let real_ctx = Ctx {
+        tmpdir: canon_tmp.as_deref().or(ctx.tmpdir),
+        cwd: canon_cwd.as_deref().or(ctx.cwd),
+        home: canon_home.as_deref().or(ctx.home),
+        ..*ctx
+    };
     if matches!(
         lexical,
         TargetClass::ProtectedConfig | TargetClass::Undetermined
@@ -421,7 +445,7 @@ pub fn class_of_path(raw: &str, ctx: &Ctx<'_>) -> TargetClass {
         // be resolved keeps the spelled class (already restrictive: never
         // placed, and a protected spelling stays protected).
         if let Some(real) = absolute_of(raw, ctx).and_then(|a| realpath_opt(&a)) {
-            let real_class = class_of_path_spelled(&real, ctx);
+            let real_class = class_of_path_spelled(&real, &real_ctx);
             if matches!(real_class, TargetClass::System | TargetClass::GateSelf) {
                 return real_class;
             }
@@ -433,17 +457,6 @@ pub fn class_of_path(raw: &str, ctx: &Ctx<'_>) -> TargetClass {
     };
     let Some(real) = realpath_opt(&abs) else {
         return TargetClass::Undetermined;
-    };
-    // The session roots are compared against the real path, so they are
-    // canonicalised too (a symlinked `$TMPDIR` / cwd / home is not a mismatch).
-    let canon_tmp = ctx.tmpdir.and_then(realpath_existing);
-    let canon_cwd = ctx.cwd.and_then(realpath_existing);
-    let canon_home = ctx.home.and_then(realpath_existing);
-    let real_ctx = Ctx {
-        tmpdir: canon_tmp.as_deref().or(ctx.tmpdir),
-        cwd: canon_cwd.as_deref().or(ctx.cwd),
-        home: canon_home.as_deref().or(ctx.home),
-        ..*ctx
     };
     let physical = class_of_path_spelled(&real, &real_ctx);
     if matches!(
@@ -515,7 +528,7 @@ fn no_symlink_component(abs: &str) -> bool {
 
 /// `p` with every symlink resolved ([`realpath`]), or `None` when no prefix of
 /// it canonicalises.
-fn realpath_opt(p: &str) -> Option<String> {
+pub(crate) fn realpath_opt(p: &str) -> Option<String> {
     let mut cur = std::path::Path::new(p);
     loop {
         if std::fs::canonicalize(cur).is_ok() {
@@ -598,7 +611,8 @@ fn class_of_path_spelled(raw: &str, ctx: &Ctx<'_>) -> TargetClass {
     // "strictly inside a real linked-worktree checkout that sits directly in a
     // fixed container" -- ANY session's, the cwd need not be in it. A
     // checkout's own root and the storage container itself are not Worktree
-    // (they fall to Home / Undetermined below, never Allow-eligible).
+    // (they fall to Home / Undetermined below; both are Allow-learnable after
+    // one approval, ruling 2026-12-04: only System and GateSelf never are).
     if containing_linked_root(&norm, ctx).is_some() {
         return TargetClass::Worktree;
     }

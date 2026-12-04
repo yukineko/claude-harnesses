@@ -54,19 +54,26 @@ pub enum TargetClass {
     Worktree,
     /// Inside a session scratchpad.
     Scratchpad,
-    /// Gate / hook / policy / shell-rc config. Never auto-Allowed.
+    /// Gate / hook / policy / shell-rc config. Learnable as Allow after 1
+    /// approval / 0 declines (user ruling 2026-12-04), except the gate's own
+    /// files, which are [`TargetClass::GateSelf`].
     ProtectedConfig,
-    /// A system directory. Never auto-Allowed.
+    /// A system directory. Never learned as Allow.
     System,
     /// The gate's own files (blastguard's learned table, its rules dir, its
     /// installed plugin bins/hooks/rules). Protected config, but a distinct
     /// class so an approval of an ordinary protected-config write can never
     /// share a key with (and thereby grant) a write to the gate itself
-    /// (user ruling 2026-12-04). Never auto-Allowed.
+    /// (user ruling 2026-12-04). Covers the learned table
+    /// (`~/.blastguard/learned`), the rules dir (`crates/blastguard/rules`),
+    /// the installed plugin cache (`.claude/plugins/cache/*/blastguard`) and
+    /// the marketplace checkout (`.claude/plugins/marketplaces/**/crates/blastguard`),
+    /// also through a symlink. Never learned as Allow.
     GateSelf,
     /// The MAIN working tree of a git repository (git-dir == common-dir, not a
-    /// linked worktree). CLAUDE.md §8: main only receives merges, so a git
-    /// write there is never learned as Allow (deny learning still applies).
+    /// linked worktree). CLAUDE.md §8: main only receives merges. Allow-learnable
+    /// after 1 approval / 0 declines like every class but System / GateSelf
+    /// (ruling 2026-12-04; Deny learning applies as always).
     MainTree,
     /// Any other path under `$HOME`.
     Home,

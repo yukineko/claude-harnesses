@@ -187,8 +187,13 @@ fn shape_facts_in(command: &str) -> Option<Facts> {
         // 2026-12-04: gate self-files get the never-learned `GateSelf` class).
         for a in cmd.argv.iter().skip(1) {
             if let Value::Literal(p) = &a.value {
+                // Spelling, cwd-resolved spelling, AND the symlink-resolved
+                // real path (`lnk -> ~/.blastguard/learned`).
+                let abs = key_of(p, &cmd.cwd);
                 if crate::exclude::is_gate_self_file(p)
-                    || crate::exclude::is_gate_self_file(&key_of(p, &cmd.cwd))
+                    || crate::exclude::is_gate_self_file(&abs)
+                    || crate::shape::realpath_opt(&abs)
+                        .is_some_and(|r| crate::exclude::is_gate_self_file(&r))
                 {
                     facts.targets.push(Target::Path(key_of(p, &cmd.cwd)));
                 }

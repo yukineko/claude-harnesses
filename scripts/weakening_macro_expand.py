@@ -33,8 +33,11 @@ out. `expand_or_untouched_is_safe` returns True only when ALL of these hold:
       another proven-unreferenced top-level item (`_unreached_changed_consts`;
       any `use`, type/impl item, macro text or inline `{NAME` format
       occurrence outside such spans blocks; an out-of-file `mod x;`,
-      `#[macro_use]`, `r#` raw identifier, or any macro call outside the std
-      allowlist / same-file `macro_rules!` anywhere refuses every cut). This
+      `#[macro_use]`, `r#` raw identifier, `$ident!`, a macro call outside
+      the std allowlist / earlier-defined same-file `macro_rules!` /
+      serde_json `json!`, a glob or `as` or shadowing `use`, or an attribute
+      outside a fixed allowlist anywhere refuses every cut -- see `_opaque`
+      for exactly what is and is not checked). This
       proves "no GENERATED test reads it", not "no test reads it". Case (a)
       also refuses an inline `{NAME` occurrence in the raw text. Any change to `use`, `fn`, `impl`, `mod`, attributes, a
       literal or a comment outside those items is not proven;
@@ -360,14 +363,20 @@ def expand_or_untouched_is_safe(before: str, after: str, masked_b: str, masked_a
 
 _CONST_ITEM_RE = re.compile(
     r"(?<![\w$])(?:pub(?:\s*\([^()]*\))?\s+)?(?:const|static)\s+(?:mut\s+)?([A-Za-z_]\w*)\s*:")
-# ALLOWLIST precondition for every const cut: the masked code of the file may
-# use only macros we can account for. Refused outright: `r#` (raw identifiers
-# hide names from the identifier scan), an out-of-file `mod x;`, `#[macro_use]`
-# / `#![macro_use]`, and any macro invocation `ident!` / `path::ident!` that is
-# neither a std macro below (bare, or reached through a std/core/alloc path)
-# nor a `macro_rules!` defined in this same file (its body is file text, so a
-# name used in it is already an occurrence). A `use` of an allowlisted name
-# from outside std/core/alloc is refused too (it could shadow the std macro).
+# ALLOWLIST precondition for every const cut (`_opaque`, on the masked code of
+# BOTH sides). Refused: `r#`; an out-of-file `mod x;`; `#[macro_use]`; a call
+# `$ident!` (a template parameter used as a macro); a macro call `ident!` /
+# `path::ident!` whose final ident is not a std macro below (bare, or through a
+# std/core/alloc path), not a same-file `macro_rules!` that is defined BEFORE
+# its first call, and not `json!` imported from / called through `serde_json`;
+# a `use` that is a glob (`*`), contains `as`, or names an allowlisted macro or
+# a same-file macro name while not rooted at std/core/alloc (`serde_json::json`
+# excepted); any attribute whose first path segment is not in `_ATTRS` (a
+# `::` path such as `#[foo::test]`, `$meta`, `path`, ... all refuse) and any
+# `derive` of a non-std trait. NOT checked: what an external macro that is not
+# called at all does, and calls our regex cannot see (e.g. `ident !` split by
+# comments). A same-file macro's body is file text, so a name used in it is an
+# occurrence like any other.
 _OPAQUE_RE = re.compile(r"\bmod\s+[A-Za-z_]\w*\s*;|#\s*!?\s*\[\s*macro_use\b|(?<![\w])r#")
 _STD_MACROS = frozenset(
     "assert assert_eq assert_ne debug_assert debug_assert_eq debug_assert_ne "
@@ -376,7 +385,14 @@ _STD_MACROS = frozenset(
     "env line file column cfg".split())
 _STD_ROOTS = frozenset(("std", "core", "alloc"))
 _MACRO_CALL_RE = re.compile(
-    r"((?:::\s*)?(?:[A-Za-z_]\w*\s*::\s*)*)([A-Za-z_]\w*)\s*!(?!=)")
+    r"(?<![\w$])((?:::\s*)?(?:[A-Za-z_]\w*\s*::\s*)*)([A-Za-z_]\w*)\s*!(?!=)")
+_PARAM_CALL_RE = re.compile(r"\$\s*[A-Za-z_]\w*\s*!(?!=)")
+_ATTRS = frozenset(
+    "test ignore should_panic allow warn deny expect cfg cfg_attr derive doc "
+    "inline must_use".split())
+_STD_DERIVES = frozenset(
+    "Debug Clone Copy PartialEq Eq PartialOrd Ord Hash Default".split())
+_ATTR_RE = re.compile(r"#\s*!?\s*\[")
 _USE_STMT_RE = re.compile(r"\buse\b([^;]*);")
 # a keyword followed by the unary `!` operator is not a macro call
 _KEYWORDS = frozenset(
@@ -387,24 +403,62 @@ _KEYWORDS = frozenset(
 def _opaque(masked: str) -> bool:
     """True when the file's code is not provably limited to allowlisted macros
     (see `_OPAQUE_RE`); every const cut is refused then."""
-    if _OPAQUE_RE.search(masked):
+    if _OPAQUE_RE.search(masked) or _PARAM_CALL_RE.search(masked):
         return True
-    local = set(re.findall(r"\bmacro_rules\s*!\s*([A-Za-z_]\w*)", masked))
+    defs: dict = {}
+    for m in re.finditer(r"\bmacro_rules\s*!\s*([A-Za-z_]\w*)", masked):
+        defs[m.group(1)] = min(m.start(), defs.get(m.group(1), m.start()))
+    json_ok = False
+    for m in _USE_STMT_RE.finditer(masked):
+        body = m.group(1)
+        words = re.findall(r"[A-Za-z_]\w*", body)
+        if not words or words[0] in _STD_ROOTS and "as" not in words:
+            continue
+        if words[0] in _STD_ROOTS:
+            continue  # std-rooted alias: still std
+        if "*" in body or "as" in words:
+            return True
+        if _STD_MACROS.intersection(words) or set(defs).intersection(words):
+            return True
+        if words[0] == "serde_json" and "json" in words:
+            json_ok = True
     for m in _MACRO_CALL_RE.finditer(masked):
         path = re.findall(r"[A-Za-z_]\w*", m.group(1))
         name = m.group(2)
         if name == "macro_rules" or (not path and name in _KEYWORDS):
             continue
         if path:
-            if path[0] not in _STD_ROOTS or name not in _STD_MACROS:
+            if (path[0] in _STD_ROOTS and name in _STD_MACROS) or (
+                    path == ["serde_json"] and name == "json"):
+                continue
+            return True
+        if name in _STD_MACROS or (name == "json" and json_ok):
+            continue
+        if name in defs and m.start() > defs[name]:
+            continue
+        return True
+    for m in _ATTR_RE.finditer(masked):
+        op = m.end() - 1
+        cl = _close(masked, op)
+        if cl is None:
+            return True
+        inner = masked[op + 1:cl]
+        am = re.match(r"\s*([A-Za-z_]\w*)\s*(::)?", inner)
+        if am is None or am.group(2) or am.group(1) not in _ATTRS:
+            return True
+        if am.group(1) in ("cfg", "cfg_attr") and "::" in inner:
+            return True
+        for dm in re.finditer(r"\bderive\s*\(([^)]*)\)", inner):
+            if not set(re.findall(r"[A-Za-z_]\w*", dm.group(1))) <= _STD_DERIVES:
                 return True
-        elif name not in _STD_MACROS and name not in local:
-            return True
-    for m in _USE_STMT_RE.finditer(masked):
-        words = re.findall(r"[A-Za-z_]\w*", m.group(1))
-        if words and words[0] not in _STD_ROOTS and _STD_MACROS.intersection(words):
-            return True
+        if am.group(1) == "cfg_attr":
+            tail = inner.split(",", 1)[1] if "," in inner else ""
+            if not set(re.findall(r"[A-Za-z_]\w*", tail)) <= (_ATTRS | _STD_DERIVES):
+                return True
     return False
+
+
+
 _IDENT_RE = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
 
 
@@ -442,11 +496,12 @@ def _unreached_changed_consts(before, after, masked_b, masked_a, tests_b, tests_
     an inline `{NAME}` format argument in a string, a nested fn -- means no cut.
     The proof is "no GENERATED test reads it" (plain tests may read it -- that
     is the point), not "no test reads it". ALLOWLIST precondition (`_opaque`):
-    the file's masked code must contain no `r#`, no out-of-file `mod x;`, no
-    `#[macro_use]` / `#![macro_use]`, and only macro calls that are in the
-    fixed std allowlist (`_STD_MACROS`, bare or via a std/core/alloc path) or
-    are `macro_rules!` defined in the same file; anything else refuses every
-    cut. LIMITS (not proven): the allowlist cannot see a std macro name
+    the file's masked code must pass `_opaque` (rules listed above `_STD_MACROS`
+    in this module: no `r#` / out-of-file `mod` / `macro_use` / `$ident!`;
+    macro calls only std allowlist, earlier same-file `macro_rules!` or
+    serde_json `json!`; restricted `use`; attribute allowlist); anything else
+    refuses every cut. The macro-call and attribute scans are regexes over
+    masked text, not a parser. LIMITS (not proven): a std macro name
     shadowed by a same-file `macro_rules!` of that name (its body is file text,
     so a use of the const inside it is still an occurrence), a name built from
     pieces at expansion time by an allowlisted macro, and a top-level fn

@@ -309,6 +309,9 @@ const INTERPRETER_DESTRUCTIVE_CALLS: &[&str] = &[
 const INTERPRETER_WRITE_CALLS: &[&str] = &[
     "os.truncate(",
     ".truncate(",
+    // Perl spells them as bare functions (backlog 1f6e5e90).
+    "truncate(",
+    "sysopen(",
     "ftruncate(",
     "copyfile(",
     "copyfileobj(",

@@ -158,13 +158,12 @@ write prints a `systemMessage` and never blocks.
 **`tdd` red/green routes (backlog 8f82f09d, 0c301e8b).** `tdd red --cmd <c>` is
 checked like a bare run of `<c>` and additionally records a red-tagged key for
 `<c>`. A `tdd green --cmd <c>` on the same tree is checked against that red key
-too: on the same unchanged tree a **confirmed** `tdd red` of `<c>` makes the
-following `tdd green --cmd <c>` **denied**, and a **pending** one makes it
-**ask**; it is never allowed there (the F->P oracle would prove nothing without a
-change in between). After the tree changed, the green is allowed. The 8f82f09d
-exception is unchanged and covers only a bare run: after a bare run of `<c>` on
-the same tree, one `tdd green --cmd <c>` is allowed (nested green counts as one),
-and a second one is denied.
+too, but since user ruling 2026-12-06 (tdd/testscope/condukt must not stop work)
+`tdd red` / `tdd green` proof recording is **never refused** by this ledger: on
+the same unchanged tree a `tdd green --cmd <c>` after a `tdd red` of `<c>`, a
+repeated `tdd red`, or a green after a bare run is allowed. Their rows are still
+recorded, so a later **bare** run of `<c>` on that tree is refused. The F->P
+oracle (`condukt state check-oracle`) still demands the RED-then-GREEN evidence.
 
 Measured fact (claude 2.1.284, headless `claude -p`; spec `testscope-confirmed-run`
 R10): a Bash call that a hook answered with `ask` becomes `permission_denied`
@@ -188,7 +187,7 @@ its token:
 | `merge-proof-contract(missing-green)` | a RED slot's `cmd` is recorded by no GREEN slot (a GREEN slot without a RED one is not a refusal) |
 | `merge-proof-contract(f)` | on some GREEN slot, a name in `red_failed_tests` is not `"pass"` in `tests` |
 | `merge-proof-contract(g)` | on some GREEN slot, `counts.determined` is true and `counts.passed` is 0 |
-| `merge-proof-contract(h)` | on some GREEN slot, `tree_identity.tree` differs from the branch tip's commit tree with `.tdd` and tdd's effective proof dir removed |
+| `merge-proof-contract(h)` | on some GREEN slot, `tree_identity.tree` differs from the branch tip's commit tree with `.tdd` and tdd's effective proof dir removed. Since 2026-12-06 merge first re-greens automatically: with the worktree at the pinned tip and clean (tracked and untracked), it runs `tdd green --task <t> --cmd <slot cmd>` per GREEN slot (timeout `CONDUKT_REGREEN_TIMEOUT_SECS`, default 1800; a timeout refuses), then reloads the proofs and re-evaluates every item. (h) is dropped only if that passes (each GREEN slot bound to the tip tree, `counts.determined` true); tdd's exit code alone is not evidence. Any failure refuses, quoting both the original reason and the re-green outcome |
 | `merge-proof-contract(undetermined-proof)` | a proof input cannot be judged: `red_failed_tests`, `tests`, `counts`, `tree_identity` or its `tree` missing / null, `counts.determined` false, a `cmd` missing, an unreadable or unparsable proof, a proof dir that cannot be listed, a tip tree that cannot be computed, worktree and archive copies with different content, proofs in more than one of the worktree's `proof_dir_candidates`, a proof dir that cannot be placed. Old-layout hand-written proofs (no per-test fields) are refused here |
 | `merge-proof-contract(undetermined-task)` | the task is named or resolved, but its run state cannot be read (including a run that does not exist), the task is not in it, or its decomposition entry or `kind` cannot be read |
 

@@ -30,6 +30,8 @@
 - **unmeasured** — 「データ無し・測定不能」を表す表示値。0 / pass / 問題なしと区別する（fail-closed の表示側）。
 - **reach_hash** — テストの call graph 到達集合（テスト本体＋到達コード＋include/fixture/build.rs 等の依存）の内容 hash。前回 pass と同一ならそのテストの実行は不適切（ユーザー裁定 2026-12-06）。判定不能は実行。S2。
 - **call-graph test selection** — `reach_hash` が変わったテストだけ実行する選択。graph が決まらないときだけ file/crate 単位の fallback に落とし、発動は log に記録して測定する。S2。
+- **testplan.toml** — `crates/<c>/testplan.toml` の `aggregate = [...]` で、その crate の結合/集約テスト target を宣言する。aggregate は completion phase で 1 回だけ実行する（ユーザー裁定 2026-12-06）。S2-T7。
+- **判定不能述語（reach）** — 未知マクロ・非 std の derive/proc-macro・`include!`・解決不能 mod・実行時 env/設定の読み取り等、call graph で到達を確定できない形を列挙した純関数。該当テストは常に実行。S2-T3。
 - **AI Optimizer / 自己改善ループ** — 観測 ledger→決定論的採掘→提案（型>gate>test>skill>prose）→独立 RED→held-out replay→批准→効果追跡/revert。evalkit/curate/replaykit/tracekit/trajectoryeval が評価基盤。S3。
 - **held-out replay** — 時間分割した corpus の新しい側で候補変更を再生し FP/FN を測る評価。generator≠scorer。
 - **prose→mechanism 昇格** — 同一是正が ≥2 session で再発し検査可能な述語にできるものを hook/gate へ移し、CLAUDE.md には 1 行ポインタだけ残す規則。S4。

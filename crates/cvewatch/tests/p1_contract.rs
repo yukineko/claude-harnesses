@@ -311,3 +311,223 @@ fn i_usage_errors_exit_2() {
         assert_eq!(out.status.code(), Some(2), "args {args:?}");
     }
 }
+
+// ---- verifier follow-up (round 2) ----
+
+/// Like `Env::scan` but with extra env vars (e.g. CVEWATCH_MAX_AGE_HOURS).
+fn scan_with(e: &Env, osv: &Path, kev: &Path, extra: &[(&str, &str)]) -> (i32, Value, String) {
+    let mut cmd = Command::new(env!("CARGO_BIN_EXE_cvewatch"));
+    cmd.args(["scan", e.repo().to_str().unwrap(), "--json"])
+        .env("CVEWATCH_HOME", e.home())
+        .env("CVEWATCH_OSV_URL", format!("file://{}", osv.display()))
+        .env("CVEWATCH_KEV_URL", format!("file://{}", kev.display()))
+        .env_remove("CVEWATCH_MAX_AGE_HOURS");
+    for (k, v) in extra {
+        cmd.env(k, v);
+    }
+    let out = cmd.output().unwrap();
+    let stdout = String::from_utf8_lossy(&out.stdout).to_string();
+    let json = serde_json::from_str(&stdout).unwrap_or(Value::Null);
+    (out.status.code().unwrap_or(-1), json, stdout)
+}
+
+fn osv_cache_aged(e: &Env, age_secs: u64) {
+    e.write_cache(
+        "osv.json",
+        json!({"fetched_at": now() - age_secs, "packages": {"badcrate@1.0.0": {"osv_ids": [VULN_ID], "cves": [VULN_CVE]}}}),
+    );
+}
+
+#[test]
+fn j_clean_package_with_kev_unavailable_is_clean_exit_0() {
+    // CONTRACT DECISION: KEV is consulted only to classify a CVE that OSV
+    // already reported. A package with no OSV vulns needs no KEV lookup, so
+    // KEV being unavailable/uncached does not make it undetermined: clean,
+    // exit 0. (The fail-closed side is covered by `k_*`: whenever a vuln
+    // exists and KEV cannot be consulted, kev is "unknown" and named.)
+    let e = Env::new();
+    e.lock(&lock_of(&[pkg("alpha", "1.0.0", Some(CRATES_IO))]));
+    e.osv_batch(r#"{"results": [{}]}"#);
+    let missing = e.root.join("no-such-kev.json");
+    let (code, j, raw) = e.scan(&e.osv_dir(), &missing);
+    assert_eq!(code, 0, "{raw}");
+    assert_eq!(j["status"], "clean", "{raw}");
+    assert_eq!(finding(&j, "alpha")["status"], "clean", "{raw}");
+}
+
+#[test]
+fn k_vulnerable_with_kev_unknown_is_not_clean_and_reason_names_kev() {
+    let e = vulnerable_env();
+    let missing = e.root.join("no-such-kev.json");
+    let (code, j, raw) = e.scan(&e.osv_dir(), &missing);
+    assert_eq!(code, 1, "{raw}");
+    assert_ne!(j["status"], "clean", "{raw}");
+    let f = finding(&j, "badcrate");
+    assert_eq!(f["kev"], "unknown", "{raw}");
+    assert!(
+        f["reason"]
+            .as_str()
+            .unwrap_or("")
+            .to_lowercase()
+            .contains("kev"),
+        "reason must name KEV unknown: {raw}"
+    );
+}
+
+#[test]
+fn l_missing_vuln_detail_never_yields_kev_no() {
+    // KEV contains the CVE; the details (aliases) cannot be read, so the
+    // alias is unknowable. Exact contract: violation (the OSV id is known
+    // from the batch), osv_ids kept, kev "unknown" (never "no").
+    let e = Env::new();
+    e.lock(&lock_of(&[pkg("badcrate", "1.0.0", Some(CRATES_IO))]));
+    e.osv_batch(&json!({"results": [{"vulns": [{"id": VULN_ID, "modified": "x"}]}]}).to_string());
+    e.kev(&[VULN_CVE]);
+    let (code, j, raw) = e.scan(&e.osv_dir(), &e.kev_file());
+    assert_eq!(code, 1, "{raw}");
+    let f = finding(&j, "badcrate");
+    assert_eq!(f["status"], "violation", "{raw}");
+    assert_eq!(f["osv_ids"], json!([VULN_ID]), "{raw}");
+    assert_eq!(f["kev"], "unknown", "{raw}");
+}
+
+#[test]
+fn l_malformed_vuln_detail_never_yields_kev_no() {
+    let e = Env::new();
+    e.lock(&lock_of(&[pkg("badcrate", "1.0.0", Some(CRATES_IO))]));
+    e.osv_batch(&json!({"results": [{"vulns": [{"id": VULN_ID, "modified": "x"}]}]}).to_string());
+    fs::write(
+        e.osv_dir().join("vulns").join(format!("{VULN_ID}.json")),
+        "{ not json",
+    )
+    .unwrap();
+    e.kev(&[VULN_CVE]);
+    let (code, j, raw) = e.scan(&e.osv_dir(), &e.kev_file());
+    assert_eq!(code, 1, "{raw}");
+    let f = finding(&j, "badcrate");
+    assert_eq!(f["status"], "violation", "{raw}");
+    assert_eq!(f["osv_ids"], json!([VULN_ID]), "{raw}");
+    assert_eq!(f["kev"], "unknown", "{raw}");
+}
+
+#[test]
+fn m_kev_unreachable_with_fresh_cache_uses_cache() {
+    let e = vulnerable_env();
+    e.write_cache("kev.json", json!({"fetched_at": now(), "cves": [VULN_CVE]}));
+    let missing = e.root.join("no-such-kev.json");
+    let (code, j, raw) = e.scan(&e.osv_dir(), &missing);
+    assert_eq!(code, 1, "{raw}");
+    assert_eq!(finding(&j, "badcrate")["kev"], "yes", "{raw}");
+}
+
+#[test]
+fn m_malformed_kev_without_cache_is_unknown() {
+    let e = vulnerable_env();
+    fs::write(e.kev_file(), "<<< not json").unwrap();
+    let (code, j, raw) = e.scan(&e.osv_dir(), &e.kev_file());
+    assert_eq!(code, 1, "{raw}");
+    assert_eq!(finding(&j, "badcrate")["kev"], "unknown", "{raw}");
+}
+
+#[test]
+fn n_query_body_has_ecosystem_and_exact_version() {
+    let e = Env::new();
+    e.lock(&lock_of(&[
+        pkg("alpha", "1.2.3", Some(CRATES_IO)),
+        pkg("beta", "0.9.0-rc.1", Some(CRATES_IO)),
+    ]));
+    e.osv_batch(r#"{"results": [{}, {}]}"#);
+    e.kev(&[]);
+    let _ = e.scan(&e.osv_dir(), &e.kev_file());
+    let q: Value =
+        serde_json::from_str(&fs::read_to_string(e.home().join("last-osv-query.json")).unwrap())
+            .unwrap();
+    let qs = q["queries"].as_array().unwrap();
+    assert_eq!(qs.len(), 2, "{q}");
+    assert_eq!(qs[0]["package"]["name"], "alpha");
+    assert_eq!(qs[0]["version"], "1.2.3");
+    assert_eq!(qs[1]["package"]["name"], "beta");
+    assert_eq!(qs[1]["version"], "0.9.0-rc.1");
+    for x in qs {
+        assert_eq!(x["package"]["ecosystem"], "crates.io", "{q}");
+    }
+}
+
+#[test]
+fn o_no_cargo_lock_sends_no_query() {
+    let e = Env::new();
+    e.kev(&[]);
+    let (code, _j, raw) = e.scan(&e.osv_dir(), &e.kev_file());
+    assert_eq!(code, 0, "{raw}");
+    assert!(
+        !e.home().join("last-osv-query.json").exists(),
+        "no Cargo.lock must not send any OSV query"
+    );
+}
+
+#[test]
+fn p_unknown_flag_is_usage_error() {
+    let e = Env::new();
+    let out = Command::new(env!("CARGO_BIN_EXE_cvewatch"))
+        .args(["scan", e.repo().to_str().unwrap(), "--bogus"])
+        .output()
+        .unwrap();
+    assert_eq!(out.status.code(), Some(2));
+}
+
+#[test]
+fn q_max_age_override_makes_two_hour_cache_stale() {
+    let e = vulnerable_env();
+    e.kev(&[]);
+    osv_cache_aged(&e, 2 * 3600);
+    let missing = e.root.join("no-such-osv");
+    let (code, j, raw) = scan_with(
+        &e,
+        &missing,
+        &e.kev_file(),
+        &[("CVEWATCH_MAX_AGE_HOURS", "1")],
+    );
+    assert_eq!(code, 1, "{raw}");
+    assert_eq!(finding(&j, "badcrate")["status"], "undetermined", "{raw}");
+}
+
+#[test]
+fn q_max_age_clamp_lower_bound_zero_means_one_hour() {
+    // CLAMP 1..=168 hours: 0 clamps UP to 1 (never "no cache is fresh").
+    // A 30-minute-old cache is therefore still usable with MAX_AGE_HOURS=0.
+    let e = vulnerable_env();
+    e.kev(&[]);
+    osv_cache_aged(&e, 1800);
+    let missing = e.root.join("no-such-osv");
+    let (_c, j, raw) = scan_with(
+        &e,
+        &missing,
+        &e.kev_file(),
+        &[("CVEWATCH_MAX_AGE_HOURS", "0")],
+    );
+    assert_eq!(finding(&j, "badcrate")["status"], "violation", "{raw}");
+}
+
+#[test]
+fn q_max_age_clamp_upper_bound_means_168_hours() {
+    // 100000 clamps DOWN to 168: a 100h cache is usable, a 200h cache is not.
+    let e = vulnerable_env();
+    e.kev(&[]);
+    let missing = e.root.join("no-such-osv");
+    osv_cache_aged(&e, 100 * 3600);
+    let (_c, j, raw) = scan_with(
+        &e,
+        &missing,
+        &e.kev_file(),
+        &[("CVEWATCH_MAX_AGE_HOURS", "100000")],
+    );
+    assert_eq!(finding(&j, "badcrate")["status"], "violation", "{raw}");
+    osv_cache_aged(&e, 200 * 3600);
+    let (_c, j, raw) = scan_with(
+        &e,
+        &missing,
+        &e.kev_file(),
+        &[("CVEWATCH_MAX_AGE_HOURS", "100000")],
+    );
+    assert_eq!(finding(&j, "badcrate")["status"], "undetermined", "{raw}");
+}

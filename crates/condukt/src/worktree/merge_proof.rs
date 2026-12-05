@@ -166,6 +166,7 @@ fn regreen_on_tip(
     task: &str,
     tip: &str,
     cmds: &[String],
+    proof_excludes: &[String],
 ) -> Result<(), String> {
     use std::process::{Command, Stdio};
     use std::time::{Duration, Instant};
@@ -190,6 +191,21 @@ fn regreen_on_tip(
     }
     let dirty = git(&wt, &["status", "--porcelain", "--untracked-files=all"])
         .map_err(|e| format!("cannot read the status of {}: {e}", wt.display()))?;
+    // tdd's own proof dir(s) are excluded from the tree identity, so changes
+    // there do not make the tree "dirty" (they are what a re-green rewrites).
+    let in_proof_dir = |line: &str| {
+        let p = line.get(3..).unwrap_or("").trim().trim_matches('"');
+        proof_excludes.iter().any(|e| {
+            p == e
+                || p.strip_prefix(e.as_str())
+                    .is_some_and(|r| r.starts_with('/'))
+        })
+    };
+    let dirty: String = dirty
+        .lines()
+        .filter(|l| !in_proof_dir(l))
+        .collect::<Vec<_>>()
+        .join("\n");
     if !dirty.trim().is_empty() {
         return Err(format!(
             "the worktree {} is not clean (tracked or untracked changes), so a re-green would \
@@ -332,8 +348,10 @@ fn check(
         // re-run on the tip automatically (each GREEN slot with its own cmd).
         // tdd's exit code is not evidence: the proofs are reloaded and every
         // item re-evaluated, and item h is only dropped when that passes.
-        let regreen = green_cmds(&st, &source.files)
-            .and_then(|cmds| regreen_on_tip(repo, branch, &task, tip, &cmds));
+        let regreen = green_cmds(&st, &source.files).and_then(|cmds| {
+            let ex = source.excludes.clone()?;
+            regreen_on_tip(repo, branch, &task, tip, &cmds, &ex)
+        });
         match regreen {
             Ok(()) => match load_proofs(cfg, repo, branch, &run, &task) {
                 Ok(fresh) => {

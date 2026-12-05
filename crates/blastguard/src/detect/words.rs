@@ -138,8 +138,12 @@ pub(super) fn first_shell_word(s: &str) -> Option<String> {
 pub(super) fn normalized_command(tok: &str) -> String {
     let tok = equals_command_word(tok).unwrap_or(tok);
     let unquoted = first_shell_word(tok).unwrap_or_else(|| tok.to_string());
-    let name = basename(&unquoted);
-    canonical_program_name(name).unwrap_or(name).to_string()
+    // Case-insensitive volumes (macOS APFS) run `REBOOT`/`SUDO` as the real
+    // binaries, so the command name is folded to ASCII lowercase here, the one
+    // normalisation point every rule reads. Basename only: directories and
+    // arguments are not folded.
+    let name = basename(&unquoted).to_ascii_lowercase();
+    canonical_program_name(&name).unwrap_or(&name).to_string()
 }
 
 /// Alias name table (data): Homebrew/GNU `g`-prefixed names of the find and

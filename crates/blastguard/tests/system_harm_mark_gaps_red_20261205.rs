@@ -147,3 +147,74 @@ fn project_paths_never_marked() {
     .collect();
     assert!(failures.is_empty(), "{}", failures.join("\n"));
 }
+
+/// macOS per-user scratch (`/var/folders/.../T`) is not a system-harm target:
+/// a write there must not be Deny.
+#[test]
+fn var_folders_scratch_output_not_denied() {
+    let failures: Vec<String> = [
+        "find . -fprint /var/folders/zz/other/T/out",
+        "find . -fprint /private/var/folders/zz/other/T/out",
+    ]
+    .iter()
+    .filter_map(|c| {
+        let d = run(c);
+        matches!(d, Decision::Deny(_)).then(|| format!("{c:?} must not be Deny, got {d:?}"))
+    })
+    .collect();
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
+/// The session's own TMPDIR (a /var/folders path) wildcard is scratch, not
+/// system harm: it must not carry the system-harm mark.
+#[test]
+fn own_tmpdir_wildcard_not_marked() {
+    let roots = SafeRoots::new(
+        Some("/Users/yuki/src/proj"),
+        Some("/Users/yuki/src/proj"),
+        Some("/Users/yuki"),
+        Some("/var/folders/ab/xyz/T"),
+        Some(identity),
+    );
+    let failures: Vec<String> = ["rm -rf /var/folders/ab/xyz/T/*"]
+        .iter()
+        .filter_map(|c| {
+            let d = detect::detect_scoped("Bash", Some(&json!({ "command": c })), &roots);
+            d.is_system_harm()
+                .then(|| format!("{c:?} wrongly marked: {d:?}"))
+        })
+        .collect();
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
+/// Globs in the middle of / around a /var path still target the system.
+#[test]
+fn var_mid_path_globs_marked() {
+    assert_all_marked(&[
+        "rm -rf /var/log/*.log",
+        "env rm -rf /var/log/*.log",
+        "rm -rf /var/*/*",
+        "rm -rf /var/lo*",
+        "rm -rf \"/var/\"*",
+        "rm -rf \"/var\"/*",
+        "rm -rf \"/Users/\"*",
+        "echo /var | xargs rm -rf",
+    ]);
+}
+
+/// The mark must be decided from the injected SafeRoots home, never the
+/// process HOME. NOTE: this test mutates process env (HOME); other tests in
+/// this binary that read HOME could race with it (accepted, one test).
+#[test]
+fn marks_do_not_depend_on_process_home() {
+    std::env::set_var("HOME", "/tmp");
+    let failures: Vec<String> = ["rm -rf /tmp/*", "rm -rf ./*"]
+        .iter()
+        .filter_map(|c| {
+            let d = run(c);
+            d.is_system_harm()
+                .then(|| format!("{c:?} wrongly marked with HOME=/tmp: {d:?}"))
+        })
+        .collect();
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}

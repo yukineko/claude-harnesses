@@ -1352,7 +1352,38 @@ fn main_tree_fact(cwd: &str) -> blastguard::main_tree::MainTreeFact {
         .into_iter()
         .filter(|p| *p != own && *p != main)
         .collect();
-    F::Linked { main, own, others }
+    let own_admin = own_admin_dir(cwd, &main);
+    F::Linked {
+        main,
+        own,
+        others,
+        own_admin,
+    }
+}
+
+/// Canonical own-worktree admin dir (`git rev-parse --absolute-git-dir` in
+/// `cwd`), accepted only when it is a direct child of `<main>/.git/worktrees/`.
+/// Any failure yields `None`, which grants no exemption.
+fn own_admin_dir(cwd: &str, main: &str) -> Option<String> {
+    use harness_core::verdict::Determination;
+    let mut cmd = std::process::Command::new("git");
+    cmd.arg("-C")
+        .arg(cwd)
+        .args(["rev-parse", "--absolute-git-dir"]);
+    let Determination::Known(o) =
+        harness_core::boundary::run_with_timeout(&mut cmd, std::time::Duration::from_secs(3))
+    else {
+        return None;
+    };
+    let Determination::Known(out) = o.stdout_on_success() else {
+        return None;
+    };
+    let admin = real_path(out.trim())?;
+    let name = admin.strip_prefix(&format!("{main}/.git/worktrees/"))?;
+    if name.is_empty() || name.contains('/') {
+        return None;
+    }
+    Some(admin)
 }
 
 /// Resolve `path` to its real path — symlinked components included — WITHOUT

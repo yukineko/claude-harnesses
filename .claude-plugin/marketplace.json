@@ -180,7 +180,7 @@
     {
       "name": "condukt",
       "description": "Deterministic orchestration engine for Claude Code: schedules parallel and serial task batches by file-conflict analysis, manages git worktrees, tracks run state and gates completion.",
-      "version": "0.7.506",
+      "version": "0.7.507",
       "category": "orchestration",
       "keywords": [
         "orchestration",
@@ -456,7 +456,7 @@
     {
       "name": "fugu-router",
       "description": "Per-model routing for Claude Code orchestration: learns from past task outcomes via a local episode store and suggests the cheapest model tier that historically cleared similar work.",
-      "version": "0.1.71",
+      "version": "0.1.72",
       "category": "orchestration",
       "keywords": [
         "routing",
@@ -1148,7 +1148,7 @@
     {
       "name": "modelguard",
       "description": "PreToolUse gate on Agent and Task that denies Fable/Mythos models on every subagent spawn and requires a Sonnet model for implementer spawns, failing closed on unparseable payloads.",
-      "version": "0.1.3",
+      "version": "0.1.4",
       "category": "quality",
       "keywords": [
         "hooks",

@@ -440,10 +440,16 @@ run_target() {
     set -- $res
     n="${1:-}"; ok="${2:-}"; pass="${3:-}"; fail="${4:-}"; filt="${5:-}"
     case "$n$ok$pass$fail$filt" in '' | *[!0-9]*) return 0 ;; esac
-    # The --doc call is attributed no tests and no filtered-out check: it is made
-    # with no name filter by construction, and its libtest block is not separable
-    # from the other targets' lines in --quiet output, so counting/filtering on it
-    # would mis-attribute them. Its result (exit status, ok lines) still decides.
+    # The --doc call is attributed no tests and no filtered-out check. This is NOT
+    # because real cargo cannot separate its output: with real cargo `--doc` is its
+    # own invocation and its result lines are only the doc-test block. The sole
+    # reason is compatibility with the test shim in
+    # crates/donegate/tests/test_changed_tree_key.rs, whose `--doc` call also prints
+    # the lib/tb result blocks, so counting or filter-checking them would double
+    # count (tests=8 instead of 4) and let tb's "5 filtered out" block recording.
+    # Consequence: cost-log tests= undercounts doc tests relative to the header
+    # contract. That is a measurement gap, not a gate effect: the doc target's exit
+    # status and ok lines still decide whether it is recorded.
     if [ "$tag" = doc ]; then
         filt=0
     else

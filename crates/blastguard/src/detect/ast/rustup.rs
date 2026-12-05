@@ -496,10 +496,6 @@ const COMMAND_EFFECTS: &[(&str, Effect)] = &[
     ("touch", Effect::NoContentWrite),
     ("mkdir", Effect::NoContentWrite),
     ("which", Effect::NoContentWrite),
-    ("pytest", Effect::NoContentWrite),
-    ("flake8", Effect::NoContentWrite),
-    ("mypy", Effect::NoContentWrite),
-    ("pylint", Effect::NoContentWrite),
     ("test", Effect::NoContentWrite),
     ("[", Effect::NoContentWrite),
     ("tar", Effect::Anywhere),
@@ -511,6 +507,16 @@ const COMMAND_EFFECTS: &[(&str, Effect)] = &[
     ("7z", Effect::Anywhere),
     ("patch", Effect::Anywhere),
     ("make", Effect::Anywhere),
+    // Run project code (conftest.py, npm lifecycle scripts, build.rs, test
+    // binaries, linter plugins) and take output-file options (driver ruling
+    // 2026-12-05).
+    ("pytest", Effect::Anywhere),
+    ("flake8", Effect::Anywhere),
+    ("mypy", Effect::Anywhere),
+    ("pylint", Effect::Anywhere),
+    ("npm", Effect::Anywhere),
+    ("cargo", Effect::Anywhere),
+    ("go", Effect::Anywhere),
     ("ninja", Effect::Anywhere),
     ("cmake", Effect::Anywhere),
     ("cp", Effect::DestLast(false)),
@@ -542,34 +548,29 @@ const COMMAND_EFFECTS: &[(&str, Effect)] = &[
 
 /// Subcommands that leave the sources' content alone, by command word. For
 /// `git` every other subcommand (`pull`, `checkout`, `reset`, `apply`, …) is
-/// [`Effect::Anywhere`]; for the build tools another subcommand is judged as
-/// an unlisted command.
-const SUBCOMMAND_NO_WRITE: &[(&str, &[&str])] = &[
-    (
-        "git",
-        &[
-            "add",
-            "status",
-            "log",
-            "diff",
-            "show",
-            "rev-parse",
-            "ls-files",
-            "blame",
-            "branch",
-            "remote",
-            "config",
-            "commit",
-            "describe",
-            "grep",
-            "shortlog",
-            "tag",
-        ],
-    ),
-    ("cargo", &["test", "check", "clippy", "bench"]),
-    ("go", &["test", "vet"]),
-    ("npm", &["test"]),
-];
+/// [`Effect::Anywhere`]. Tools that run project code (pytest, npm, cargo,
+/// go, linters) are NOT here: they are `Anywhere` rows of [`COMMAND_EFFECTS`].
+const SUBCOMMAND_NO_WRITE: &[(&str, &[&str])] = &[(
+    "git",
+    &[
+        "add",
+        "status",
+        "log",
+        "diff",
+        "show",
+        "rev-parse",
+        "ls-files",
+        "blame",
+        "branch",
+        "remote",
+        "config",
+        "commit",
+        "describe",
+        "grep",
+        "shortlog",
+        "tag",
+    ],
+)];
 
 /// The command word with the verb wrappers `command` / `builtin` peeled.
 fn peeled_argv(sc: &SimpleCommand) -> &[super::Word] {

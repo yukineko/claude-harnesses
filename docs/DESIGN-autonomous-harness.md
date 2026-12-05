@@ -532,7 +532,8 @@ cost が scored episode の 9.3% にしか載らない、harvest が timeout す
 - `crates/fugu-router/src/subagent.rs` の `agent-record` は `store::Episode`（`crates/fugu-router/src/store.rs`）を作る。`agent_id`・`tokens_input` / `tokens_output` /
   `tokens_cache_read` / `tokens_cache_creation`・`model`・`model_choice`・`role`（subagent 記録では固定で `"worker"`）・`outcome`（`unscored` で書き、後から確定）を持つ。
   token が読めないときは `tokens_*` を absent のままにする（0 にしない）。
-- `Episode` に **backlog item id・condukt run id・task id のフィールドは無い**（`store.rs` を `run_id|task_id|backlog` で grep して 0 件）。
+- `Episode` に **backlog item id・condukt run id・task id のフィールドは無い**（`grep -cE 'run_id|task_id|backlog' crates/fugu-router/src/store.rs` は **3 件**。測定 2026-12-06、rev 056efd0e0。
+  3 件とも doc コメント（44・53・234 行目。いずれも別件の backlog 参照）で、フィールドは存在しない）。
 - `Episode` には `suggested_model` / `route_basis` / `route_confidence` / `route_rationale`（routing 時の根拠。計測専用）はあるが、**policy clamp や override が掛かったか**を表すフィールドは無い。
   選択の理由は `model_choice` 文字列に限られる。
 - backlog id の運搬: `crates/condukt/src/claim.rs` の `ExecutionEntry.backlog_id` は claim と backlog の **title 一致 join**（`join_execution_state`、コメントに
@@ -638,14 +639,22 @@ cost が scored episode の 9.3% にしか載らない、harvest が timeout す
 **S6-1 `relay-real-ask`**（**S2-T1 の直後に着手**。ロードマップ参照）
 - touched_files: `crates/blastguard/src/main.rs`、`crates/harness-core/src/relay.rs`（読み取り専用の照合関数を追加。`mark_denied` と違い記録しない）、
   `crates/blastguard/rules/pipeline_overlay.toml`（site を足す場合のみ。規則はデータ、コードは例外）、`crates/blastguard/tests/relay_real_ask.rs`（新規）
-- done_criteria: 上記設計 1。FINAL OVERLAY の直前で照合し、一致 + main 対話 + 非 system-harm + 非 gate-self のときだけ Ask を出力する。block log には
+- done_criteria: 上記設計 1。FINAL OVERLAY の直前で照合し、次を**すべて**満たすときだけ Ask を出力する。block log には
   通常の `ask` として残り、`ask_learn` の入力条件に合致する。
-- RED: ①pending relay と一致する main 対話の Ask → Ask が出る ②一致しない Ask → 従来どおり `ask-hardened-to-deny`
+  (a) main 対話 + 非 system-harm + 非 gate-self。
+  (b) **(command, cwd) が byte 単位で完全一致**（`crates/harness-core/src/relay.rs` の `mark_denied` と同じ規則。正規化・trim・部分一致をしない）。
+  (c) 一致した行が**この session 自身の queue ファイル**にある（他 session のファイルの行は対象外）。
+  (d) その行の `relay::provenance` が **`Verified`**（queue dir は信頼境界ではない。`relay.rs` の "Trust boundary"、backlog #1808）。
+  `Refuted` と `Undetermined` は Deny のまま（`Undetermined` を `Refuted` や `Verified` に潰さない）。
+- RED: ①Verified な pending relay と (command, cwd) 完全一致する main 対話の Ask → Ask が出る ②一致しない Ask → 従来どおり `ask-hardened-to-deny`
   ③relay dir が読めない / parse 不能 → Deny（Ask にしない）④subagent・flow driver・headless は一致していても Deny ⑤system harm は一致していても Deny
-  ⑥yes 後の fixture を `overwatch ask-learn` に通すと promotion が 1 件増える（end-to-end）。
+  ⑥yes 後の fixture を `overwatch ask-learn` に通すと promotion が 1 件増える（end-to-end）
+  ⑦**手書きで偽造した行**（`session_id` がファイルの session と食い違う、または `agent_id` に対応する subagent transcript が無い）→ Deny
+  ⑧**別 session の queue ファイルにだけある行**（command, cwd は完全一致）→ Deny ⑨**near-miss**（末尾空白 1 文字・cwd の末尾 `/` 差・大文字小文字差）→ Deny
+  ⑩provenance が `Refuted` → Deny、`Undetermined`（transcript_path 無し等）→ Deny（⑦〜⑩はいずれも Ask を出さず、block log は従来どおり `ask-hardened-to-deny`）。
 - fail-closed: 照合が判定不能（IO・panic・複数一致の曖昧さ）なら Ask を出さず Deny。**Ask を増やす方向の変更なので、緩和ではなく「判定を人間に渡す」変更**であることを
   PR 説明に明記する（ゲート緩和件数 KPI には Ask 件数を別行で出す）。
-- 依存: S2-T1。
+- 依存: **技術的な依存は無い**（`S1〜S5` のどれにも依存しない。依存順序図と同じ）。**着手順だけ** S2-T1 の直後（ロードマップ。ユーザー裁定）。
 
 **S6-2 `batch-review`**（S6-1 と独立に並行可。ロードマップ参照）
 - touched_files: `crates/overwatch/src/ask_learn.rs`（もしくは同 dir の新規 `ask_learn_review.rs`）、`crates/harness-core/src/asklearn.rs`
@@ -653,20 +662,27 @@ cost が scored episode の 9.3% にしか載らない、harvest が timeout す
 - done_criteria: `overwatch ask-learn review`（提案名）が ①全 session の `ask-hardened-to-deny` を shape 単位に集計して一覧（件数・session 数・サンプル command）を出す
   （読み取り専用） ②人間の回答（skill 側が AskUserQuestion で取得）を受けて provenance=manual の `OutcomeRecord` を state.json に追記する。
   追記は既存の ask-learn ロック下（`ask_learn.rs` の「another run holds the lock」経路）で行う。
+  **人間の回答の証跡（必須）**: approval は、**session transcript（`~/.claude/projects/<slug>/<session>.jsonl`）内の、人間が答えた `AskUserQuestion` の tool_result に辿れる**場合だけ書く。
+  回答レコードは `tool_use_id`（質問の id）と回答テキストを持ち、書込み前に transcript で ①その id の `AskUserQuestion` tool_use が在る ②同じ id の tool_result が在る
+  ③回答テキストが tool_result の内容と一致する、の 3 点を機械照合する。照合できない回答ファイル、agent が自分で作った回答ファイルは**拒否**する（回答ファイルの存在は人間の yes の証拠ではない）。
 - RED: ①shape key が読めない行は候補に出さず件数だけ表示（黙って捨てない） ②`allow_permitted()` が false の shape は yes を受け付けない
   （undetermined は S7 キュー枠） ③system harm / gate-self は一覧に出ない ④回答ファイルが壊れていれば何も書かない ⑤ロック取得失敗は書かずに非0 終了
-  ⑥追記された record が既存の集計（1 approval → Allow）で Allow になる。
+  ⑥追記された record が既存の集計（1 approval → Allow）で Allow になる
+  ⑦**transcript に該当 `AskUserQuestion` tool_result が無い回答ファイル**（id 不在・回答テキスト不一致を含む）→ 何も書かず非0 終了
+  ⑧**agent が書いた回答ファイル**（手書きの JSON を直接渡す。transcript に対応する人間の回答が無い）→ 拒否。⑦⑧とも state.json は byte 単位で不変。
+  ⑨transcript が読めない・parse 不能 → `Undetermined`（書かない。回答を信じる側に倒さない）。
 - fail-closed: 一覧が作れない（blocks.jsonl 不在・読めない）は「候補 0 件」ではなく `Undetermined` 終了。自動 yes はしない。
 
 **S6-3 `learner-input-hygiene`**
-- touched_files: `crates/overwatch/src/ask_learn.rs`、`crates/harness-core/src/asklearn.rs`、対応する tests
+- touched_files: `crates/overwatch/src/ask_learn.rs`、`crates/harness-core/src/asklearn.rs`、`crates/overwatch/tests/ask_learn_hygiene.rs`（新規）
 - done_criteria: 自バイナリ呼び出しの deny を decline として数えない。system harm / gate-self を学習しない既存挙動を RED で固定。「自バイナリ」の集合の定義は Q13。
 - RED: ①自バイナリの deny を含む fixture で decline が増えない ②system harm の approve が来ても Allow に昇格しない ③gate-self（blastguard の learned table・rules）も同様
   ④自バイナリ集合が読めない → どれも decline に数えない側ではなく**学習しない側**（promotion 0、理由表示）。
 - fail-closed: 集合が決まらない間は S6-3 全体をブロック（Q13）。
 
 **S6-4 `cross-session-miner`**（依存 S6-2。S3-O1/O3 の reader を再利用）
-- touched_files: `crates/harness-core/src/optimizer/`（S3-O1 の reader に shape 集計を足す。O1 未着手なら本 phase は待つ）、対応 tests
+- touched_files: `crates/harness-core/src/optimizer/ledger.rs`（S3-O1 が新規作成する reader に shape 集計関数を足す。O1 未 merge なら本 phase は待つ）、
+  `crates/harness-core/tests/optimizer_shape_mining.rs`（新規）
 - done_criteria: 全 session の block / ask / 回答を shape key で束ね、session 数・承認数・decline 数・直近 ts を出す。出力は S7-D2 の入力。
   Q20 の測定（684 / 574 / 489 の再測定）をここで一度行い、コマンドを本書に追記する。
 - RED: ①1 session だけの shape は「再発」に数えない ②壊れ行は件数を表示 ③源が読めなければ `Undetermined`（空集合にしない）。
@@ -715,14 +731,22 @@ flow で消化し、統合は verdict を保存する**ことを機械で担保�
 - done_criteria: `blocks.jsonl` の command 群（shape で重複排除）を統合の前後の blastguard に通し、**verdict の差分を全件列挙**する。差分 0 のときだけ
   「verdict 保存」。Deny 側への差分は厳格化として列挙、Allow 側への差分は緩和として**批准待ち**（D-Q4）。corpus は書込み保護された場所に置く（S3-O2）。
 - RED: ①意図的に 1 件 verdict を変える fixture が差分 1 として出る ②corpus が読めない → `Undetermined`（pass にしない） ③corpus が 0 件 → pass ではなく
-  `Undetermined`（空集合は検査対象なし = 合格と読まれる）④再実行で同じ結果（決定論）。
+  `Undetermined`（空集合は検査対象なし = 合格と読まれる）④再実行で同じ結果（決定論）
+  ⑤**command 単位の replay エラー**（片側の blastguard が 1 件の command で panic・タイムアウト・非0 異常終了・出力 parse 不能）→ その command は `Undetermined`。
+  「両側とも落ちたから同じ」を `equal` に数えない ⑥**どちらか一方の build 失敗**（統合前または統合後の blastguard が build できない）→ 全体 `Undetermined`（差分 0 にしない）
+  ⑦**crash 後に残りの command を打ち切った**場合は、未実行の件数を `Undetermined` として表示（実行できた分だけで pass にしない）。
+- fail-closed: `equal` と言えるのは「前後の両側が `Known` な verdict を返し、かつ一致した」command だけ。1 件でも `Undetermined` があれば全体は `Undetermined`。
 - 依存: S3-O2 / S3-O4 / **Q7**。
 
 **S7-D4 `consolidation-gate-and-flow`**（依存 D2, D3）
-- touched_files: flow の backlog 取り込み側の設定、`scripts/check-consolidation-equivalence.py`（新規。pre-commit から呼ぶ。置き場は Q15）、tests
-- done_criteria: `consolidation` タグの backlog item の変更は D3 が差分 0 を示さない限り merge できない。flow が D2 の item を自動で取る。
-  差分が緩和側なら auto-merge に載せず批准へ送る。
-- RED: ①差分ありの consolidation 変更 → block ②タグ無しの変更は本ゲートの対象外（他ゲートは通常どおり） ③D3 が判定不能 → block。
+- touched_files: `scripts/check-consolidation-equivalence.py`（新規。置き場は Q15）、`scripts/tests/test_check_consolidation_equivalence.py`（新規）、
+  `.githooks/pre-commit`（上記を呼ぶ 1 行。存在確認済み）。flow 側の変更は無い（D2 が起票した item は通常の backlog item として flow が取る。`crates/flow/` を触らない）
+- done_criteria: **blastguard の rule / detect パス（`crates/blastguard/src/detect/` と `crates/blastguard/rules/`）に触れる変更は、すべて** D3 が差分 0 を示さない限り commit / merge できない。
+  対象は変更されたパスで機械的に決める（**`consolidation` タグは付加情報にすぎず、無くても対象**。タグを外せば逃げられる設計にしない）。
+  flow が D2 の item を自動で取る。差分が緩和側なら auto-merge に載せず批准へ送る。
+- RED: ①差分ありの変更 → block ②**`consolidation` タグ無しでも** `detect/` か `rules/` を触る変更は同じく検査される（タグの有無で結果が変わらない）
+  ③D3 が判定不能（replay エラー・build 失敗・crash を含む） → block ④rule/detect パスに触れない変更は本ゲートの対象外（他ゲートは通常どおり）
+  ⑤パス判定が不能（差分が読めない） → block。
 - fail-closed: 判定不能は block。skip 機構を恒常迂回に使わない（CLAUDE.md §5）。
 
 **S7 KPI**: family 数（D1）、`allow_permitted()` 不許可率（基準 [I] 489/574。測り直してから比較）、統合 1 件あたりの verdict 差分数（目標 0）、
@@ -794,7 +818,8 @@ scout 側の文言の扱いは Q17。
 **S8-K4 `refresh-schedule`**（依存 K2, K3。ブロッカー: Q18 の間隔）
 - touched_files: `daily` の登録タスク（S2-T8 と同じ local 機構）の設定、`crates/harness-core/src/knowledge/refresh.rs`（新規）、tests
 - done_criteria: `refresh_after` 超過 entry を再取得または再構築し、版を上げる。間隔は設定値で、**既定値を本書では決めない**（Q18）。
-- RED: ①期限内は再取得しない ②期限超過で版が増え `supersedes` が残る ③再取得失敗で stale ④設定が不正 → 実行する側（取得 0 にしない）。
+- RED: ①期限内は再取得しない ②期限超過で版が増え `supersedes` が残る ③再取得失敗で stale
+  ④**設定が不正または判定不能**（間隔が未設定・parse 不能・範囲外）→ 対象 entry を **stale と印し、非0 で終了し、取得は行わない**（取得 0 件で成功に見せない。設定が決まらないまま外部へ fetch しない）。
 
 **S8-K5 `knowledge-consumers`**（依存 K1。K3 無しでも log 由来の entry だけで先行可）
 - touched_files: `crates/condukt/src/main.rs` の `knowledge` 経路（worker に渡す `knowledge_context` への出力。既存の取り扱いを実装時に確認）、tests
@@ -849,4 +874,9 @@ scout 側の文言の扱いは Q17。
 - **Q18**（S8-K4）知識の再取得間隔（**既定値を置かない**。測定後に人間が決める）。**ブロッカー: S8-K4**。
 - **Q19**（S5X-F4）「近い規模の item」の比較軸（touched_files 数か diff 行数か）と `insufficient-sample` の最小標本数。**ブロッカー: S5X-F4 の比較列**。
 - **Q20**（S6-4）[I] の 684 / 574 / 489 を再現する測定コマンドが memory に無い。S6-4 で測り直して本書に追記するまで、これらは基準線として**未検証**。
+- **Q22**（S6-1）同一 session の subagent が、system harm ではないが有害な command を自分で relay queue に積み、main に Ask を出させ、yes が shape 全体に対して学習される。
+  これは許容するか、relay 由来の Ask からの学習に N>1 の承認を要求するか、特定の class を除外するか。**本書では決めない**（S6-1 の (b)〜(d) は偽造・他 session・近似一致を塞ぐが、
+  正規の subagent 自身が積む行は塞がない）。
+- **Q23**（S6-2）transcript の `AskUserQuestion` tool_result を「人間の回答の証跡」とするには、agent が transcript ファイルを書き換えられないことが前提になる。
+  その書込み保護が現状あるかは**本書では確認していない**。無ければ、証跡の置き場を別に決める必要がある。**ブロッカー: S6-2**。
 - **Q21**（S5X-F1）flow → condukt の backlog id 運搬の実装先（flow 側か condukt 側か）。grep では既存経路が見つからなかった。**ブロッカー: S5X-F1**。

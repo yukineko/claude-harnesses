@@ -30,25 +30,33 @@ fn tilde_value_with_home_is_probed() {
     assert_eq!(f.classes, vec![class::PROBE_REFUSED.to_string()]);
 }
 
-/// RED: without a home the same value must not be "nothing observed".
+/// Fixed: without a home the same value is an undetermined fact.
 #[test]
-#[ignore = "RED(c02c1e07): unknown home gives no GitEnvRange fact"]
 fn tilde_value_without_home_is_not_nothing_observed() {
     for cmd in ["GIT_DIR=~/x git status", "GIT_WORK_TREE=~/w git clean -fdx"] {
-        assert!(
-            extract(cmd, None, &refuse_all).is_some(),
-            "{cmd:?}: home unknown -> no fact (fail-open)"
-        );
+        let f = extract(cmd, None, &refuse_all)
+            .unwrap_or_else(|| panic!("{cmd:?}: home unknown -> no fact (fail-open)"));
+        assert_eq!(f.classes, vec![class::HOME_UNKNOWN.to_string()], "{cmd:?}");
     }
 }
 
-/// RED: `. ~/FILE` without a home — what it exports is unknown.
+/// Fixed: `. ~/FILE` without a home — what it exports is unknown.
 #[test]
-#[ignore = "RED(c02c1e07): unknown home gives no GitEnvRange fact"]
 fn sourced_tilde_file_without_home_is_not_nothing_observed() {
     let cmd = ". ~/env.sh; git status";
-    assert!(
-        extract(cmd, None, &refuse_all).is_some(),
-        "{cmd:?}: home unknown -> no fact (fail-open)"
-    );
+    let f = extract(cmd, None, &refuse_all)
+        .unwrap_or_else(|| panic!("{cmd:?}: home unknown -> no fact (fail-open)"));
+    assert_eq!(f.classes, vec![class::HOME_UNKNOWN.to_string()]);
+}
+
+/// Control: values without `~/` are unaffected when home is unknown.
+#[test]
+fn non_tilde_values_without_home_unaffected() {
+    // Probe never refuses: nothing observed, exactly as before.
+    let allow = |_: &str| None;
+    assert!(extract("GIT_DIR=/abs/x git status", None, &allow).is_none());
+    assert!(extract(". /nonexistent/env.sh; git status", None, &allow).is_none());
+    // Probe refuses: the probe's objection still arrives, not HOME_UNKNOWN.
+    let f = extract("GIT_DIR=/abs/x git status", None, &refuse_all).expect("objection");
+    assert_eq!(f.classes, vec![class::PROBE_REFUSED.to_string()]);
 }

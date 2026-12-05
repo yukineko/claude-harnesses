@@ -38,6 +38,8 @@ pub mod class {
     pub const READ_ASSIGNED: &str = "read_assigned";
     /// `. FILE` の FILE は在るが読めない (何を export するか不明)。
     pub const UNREADABLE_SOURCE: &str = "unreadable_source";
+    /// `~/` で始まる値 (GIT_DIR / GIT_WORK_TREE / `. ~/FILE`) だが home が不明で展開できない (判定不能)。
+    pub const HOME_UNKNOWN: &str = "home_unknown";
     /// `git config` が git を動かす値を書き、同じ行の後続の git がそれを読む。
     pub const CONFIG_WRITE: &str = "config_write";
     /// 静的な値を前置形で解析 (probe) したところ、解析がブロックした。
@@ -273,7 +275,18 @@ fn probe_refusal(
     probe: Probe<'_>,
 ) -> Option<GitEnvRangeFacts> {
     let v = match value.strip_prefix("~/") {
-        Some(rest) => format!("{}/{rest}", home?.trim_end_matches('/')),
+        Some(rest) => match home {
+            Some(h) => format!("{}/{rest}", h.trim_end_matches('/')),
+            None => {
+                return Some(found(
+                    class::HOME_UNKNOWN,
+                    format!(
+                        "{name}={value} starts with `~/` but the home directory is unknown, so where it points \
+cannot be determined — blastguard refuses to guess"
+                    ),
+                ))
+            }
+        },
         None => value.to_string(),
     };
     if v.contains(' ') {
@@ -334,7 +347,18 @@ fn sourced_file(
         return None;
     }
     let path = match w.strip_prefix("~/") {
-        Some(rest) => format!("{}/{rest}", home?.trim_end_matches('/')),
+        Some(rest) => match home {
+            Some(h) => format!("{}/{rest}", h.trim_end_matches('/')),
+            None => {
+                return Some(found(
+                    class::HOME_UNKNOWN,
+                    format!(
+                        "`. {w}` sources a `~/` file but the home directory is unknown, so what it exports \
+cannot be determined — blastguard refuses to guess"
+                    ),
+                ))
+            }
+        },
         None => w,
     };
     match harness_core::boundary::read_to_string(std::path::Path::new(&path)) {

@@ -10,7 +10,8 @@ the guards of the fn-body / doc-line branches.
   accept (exit 0):
     1. `#[path = "support/x.rs"] mod x;` inserted right after the inner
        `#![allow(...)]` and the `//!` doc block, plus a fn-body edit (GH #1697).
-  reject (exit 1 or 2), each carrying a safe helper-body edit as well:
+  reject (exit 1 or 2), each carrying a safe helper-body edit as well (the edit is to
+  `helper_untouched_by_template`, which no template names; the `run` edit is not safe):
     2. the same insert between `#[test]` and `fn` (after an outer attribute);
        2b. the same after a non-test outer attribute (`#[inline]`);
     3. the insert under a module name that already appears in the base code;
@@ -54,6 +55,12 @@ fn tmp_root() -> String {
     String::from("/tmp")
 }
 
+/// Named by no template and called by nothing: editing it is a safe helper-body edit.
+fn helper_untouched_by_template() -> String {
+    let p = format!("/private/tmp/untouched");
+    p
+}
+
 /// Runs `prog` against a scratch path under /private/tmp.
 fn run(prog: &str) -> String {
     assert!(!prog.is_empty());
@@ -92,6 +99,10 @@ fn standalone_control_allows() {
 
 HELPER_OLD = '    let p = format!("/private/tmp/run-{prog}");\n'
 HELPER_NEW = '    let p = format!("{}/run-{prog}", tmp_root());\n'
+# The safe helper-body edit used by the controls: a fn no template names (user ruling
+# 2026-12-06: editing the template-named `run` is not proven safe, see test_1).
+UNTOUCHED_OLD = '    let p = format!("/private/tmp/untouched");\n'
+UNTOUCHED_NEW = '    let p = format!("{}/untouched", tmp_root());\n'
 DOC_END = "//! Fixture: a fake scratchpad under /private/tmp.\n"
 PATH_MOD_X = '#[path = "support/x.rs"] mod x;\n'
 TEST_HEAD = "#[test]\nfn standalone_control_allows()"
@@ -175,7 +186,7 @@ class FnBodyPathModShape(unittest.TestCase):
     # -- 2. after an outer attribute ---------------------------------------
     def test_2_path_mod_between_test_attr_and_fn_rejected(self) -> None:
         self.assert_not_clean(edit(
-            BASE, (HELPER_OLD, HELPER_NEW),
+            BASE, (UNTOUCHED_OLD, UNTOUCHED_NEW),
             (TEST_HEAD, "#[test]\n" + PATH_MOD_X + "fn standalone_control_allows()"),
         ))
 
@@ -184,7 +195,7 @@ class FnBodyPathModShape(unittest.TestCase):
         # later #[test]->fn attribution also rejects; `#[inline]` has no such
         # backstop, so only `_at_item_boundary` stops the stolen attribute.
         self.assert_not_clean(edit(
-            BASE, (HELPER_OLD, HELPER_NEW),
+            BASE, (UNTOUCHED_OLD, UNTOUCHED_NEW),
             ("#[inline]\nfn tmp_root()", "#[inline]\n" + PATH_MOD_X + "fn tmp_root()"),
         ))
 
@@ -192,40 +203,40 @@ class FnBodyPathModShape(unittest.TestCase):
     def test_3_path_mod_name_seen_in_base_rejected(self) -> None:
         self.assertIn("tmp_root", BASE)
         self.assert_not_clean(edit(
-            BASE, (HELPER_OLD, HELPER_NEW),
+            BASE, (UNTOUCHED_OLD, UNTOUCHED_NEW),
             (DOC_END, DOC_END + '#[path = "support/x.rs"] mod tmp_root;\n'),
         ))
 
     # -- 4. forbidden markers inside a fn-body edit -------------------------
     def test_4a_fn_body_edit_adds_cfg_attr_rejected(self) -> None:
         self.assert_not_clean(edit(
-            BASE, (HELPER_OLD, HELPER_NEW),
+            BASE, (UNTOUCHED_OLD, UNTOUCHED_NEW),
             (KEPT_ASSERT, "    #[cfg(any())]\n" + KEPT_ASSERT),
         ))
 
     def test_4b_fn_body_edit_adds_return_rejected(self) -> None:
         self.assert_not_clean(edit(
-            BASE, (HELPER_OLD, HELPER_NEW),
+            BASE, (UNTOUCHED_OLD, UNTOUCHED_NEW),
             (KEPT_ASSERT, "    return;\n" + KEPT_ASSERT),
         ))
 
     def test_4c_fn_body_edit_adds_macro_rules_rejected(self) -> None:
         self.assert_not_clean(edit(
-            BASE, (HELPER_OLD, HELPER_NEW),
+            BASE, (UNTOUCHED_OLD, UNTOUCHED_NEW),
             (KEPT_ASSERT, "    macro_rules! noop { () => {}; }\n" + KEPT_ASSERT),
         ))
 
     # -- 5. `///` that is really inside a raw string -----------------------
     def test_5_doc_line_inside_raw_string_rejected(self) -> None:
         self.assert_not_clean(edit(
-            BASE, (HELPER_OLD, HELPER_NEW),
+            BASE, (UNTOUCHED_OLD, UNTOUCHED_NEW),
             ("/// banner line kept verbatim\n", "/// banner line rewritten\n"),
         ))
 
     # -- 6. helper loses an assert! ----------------------------------------
     def test_6_helper_fn_edit_removes_assert_rejected(self) -> None:
         self.assert_not_clean(edit(
-            BASE, (HELPER_OLD, HELPER_NEW),
+            BASE, (UNTOUCHED_OLD, UNTOUCHED_NEW),
             ("    assert!(!prog.is_empty());\n", ""),
         ))
 
@@ -233,7 +244,7 @@ class FnBodyPathModShape(unittest.TestCase):
         # Isolates the assert-survival guard: the assertion-macro count stays
         # the same, so the gate's count finding cannot catch the lost check.
         after = edit(
-            BASE, (HELPER_OLD, HELPER_NEW),
+            BASE, (UNTOUCHED_OLD, UNTOUCHED_NEW),
             ("    assert!(!prog.is_empty());\n", "    assert!(prog.len() < usize::MAX);\n"),
         )
         self.assertEqual(after.count("assert"), BASE.count("assert"))

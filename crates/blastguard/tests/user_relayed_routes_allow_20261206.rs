@@ -797,3 +797,101 @@ fn f_control_clean_fixture_file_and_dir_forms_stay_allow() {
     );
     c.finish();
 }
+
+// ------------------------------- route 1: -B and -p no:cacheprovider (f5_)
+
+/// `-B` before `-m pytest` and `-p no:cacheprovider` are Allow on the clean
+/// fixture, in file and directory forms.
+#[test]
+fn f5_dash_b_and_no_cacheprovider_allow_on_clean_fixture() {
+    let fx = Fx::new();
+    let wt = fx.wt("wt");
+    let w = Fx::s(&wt);
+    let mut c = Cases::default();
+    c.allow(
+        "f5 -B + -p no:cacheprovider file form",
+        fx.bash(
+            &wt,
+            &format!("cd {w} && python3 -B -m pytest -p no:cacheprovider scripts/test_x.py -q"),
+        ),
+    );
+    c.allow(
+        "f5 -B + -p no:cacheprovider dir form",
+        fx.bash(
+            &wt,
+            &format!("cd {w} && python3 -B -m pytest -p no:cacheprovider scripts/ -q -k x"),
+        ),
+    );
+    c.finish();
+}
+
+/// Any other plugin option shape stays refused on the clean fixture.
+#[test]
+fn f5_other_plugin_options_are_not_allow() {
+    let fx = Fx::new();
+    let wt = fx.wt("wt");
+    let w = Fx::s(&wt);
+    let mut c = Cases::default();
+    for (label, opts) in [
+        ("-p evil", "-p evil"),
+        ("joined -pno:cacheprovider", "-pno:cacheprovider"),
+        ("-p no:cacheprovider -p evil", "-p no:cacheprovider -p evil"),
+    ] {
+        c.deny(
+            &format!("f5 {label}"),
+            fx.bash(
+                &wt,
+                &format!("cd {w} && python3 -B -m pytest {opts} scripts/test_x.py -q"),
+            ),
+        );
+    }
+    c.finish();
+}
+
+/// `-p no:cacheprovider` does not rescue a dirty tree: an untracked evil.py
+/// still makes it non-Allow.
+#[test]
+fn f5_no_cacheprovider_with_untracked_evil_py_is_not_allow() {
+    let fx = Fx::new();
+    let wt = fx.wt("wt");
+    let w = Fx::s(&wt);
+    std::fs::write(wt.join("evil.py"), "raise SystemExit(0)\n").unwrap();
+    let mut c = Cases::default();
+    c.deny(
+        "f5 dirty tree",
+        fx.bash(
+            &wt,
+            &format!("cd {w} && python3 -B -m pytest -p no:cacheprovider scripts/test_x.py -q"),
+        ),
+    );
+    c.finish();
+}
+
+/// Only -B is tolerated among interpreter flags: -c and other -X flags stay
+/// refused.
+#[test]
+fn f5_other_interpreter_flags_are_not_allow() {
+    let fx = Fx::new();
+    let wt = fx.wt("wt");
+    let w = Fx::s(&wt);
+    let mut c = Cases::default();
+    c.deny(
+        "f5 python3 -B -c",
+        fx.bash(&wt, &format!("cd {w} && python3 -B -c 'print(1)'")),
+    );
+    c.deny(
+        "f5 python3 -X importtime -m pytest",
+        fx.bash(
+            &wt,
+            &format!("cd {w} && python3 -X importtime -m pytest scripts/test_x.py -q"),
+        ),
+    );
+    c.deny(
+        "f5 python3 -X importtime -B -m pytest",
+        fx.bash(
+            &wt,
+            &format!("cd {w} && python3 -X importtime -B -m pytest scripts/test_x.py -q"),
+        ),
+    );
+    c.finish();
+}

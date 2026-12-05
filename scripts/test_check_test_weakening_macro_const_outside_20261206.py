@@ -85,6 +85,77 @@ class MacroConstOutside(unittest.TestCase):
         rc, out = self.base_then_head(head, base)
         self.assertNotEqual(rc, 0, f"G6: output={out!r}")
 
+    # ---- reach paths the transitive closure may miss (h1..h5) + controls ----
+
+    def _reach(self, extra: str, body: str):
+        tmpl = TEMPLATE.replace("assert_eq!($v, 1);", body)
+        const = "const MIN: usize = {};\n\n"
+        base = const.format(5) + extra + tmpl + INVOCATIONS
+        head = const.format(0) + extra + tmpl + INVOCATIONS
+        return self.base_then_head(head, base)
+
+    def test_h0a_multiline_const_only_in_plain_test_is_clean(self) -> None:
+        const = "const MIN: &str = {};\n\n"
+        plain_t = "#[test]\nfn plain_a() {\n    assert_eq!(MIN.len(), 3);\n}\n\n"
+        base = const.format('"a\\n\\\nb"') + plain_t + TEMPLATE + INVOCATIONS
+        head = const.format('r#"a\nb"#') + plain_t + TEMPLATE + INVOCATIONS
+        rc, out = self.base_then_head(head, base)
+        self.assertEqual(rc, 0, f"h0a: output={out!r}")
+
+    def test_h0b_const_via_plain_helper_only_plain_tests_is_clean(self) -> None:
+        const = "const MIN: &str = {};\n\n"
+        extra = ("fn helper() -> usize {\n    MIN.len()\n}\n\n"
+                 "#[test]\nfn plain_b() {\n    assert_eq!(helper(), 3);\n}\n\n")
+        base = const.format('"a\\n\\\nb"') + extra + TEMPLATE + INVOCATIONS
+        head = const.format('r#"a\nb"#') + extra + TEMPLATE + INVOCATIONS
+        rc, out = self.base_then_head(head, base)
+        self.assertEqual(rc, 0, f"h0b: output={out!r}")
+
+    def test_h1_use_alias_blocks(self) -> None:
+        rc, out = self._reach("use self::MIN as M;\n\n", "assert!(M >= $v);")
+        self.assertNotEqual(rc, 0, f"h1: output={out!r}")
+
+    def test_h2_format_inline_variable_blocks(self) -> None:
+        rc, out = self._reach("", 'assert!(format!("{MIN}").len() >= $v);')
+        self.assertNotEqual(rc, 0, f"h2: output={out!r}")
+
+    def test_h3_type_struct_enum_items_block(self) -> None:
+        cases = {
+            "type": ("type A = [u8; MIN];\n\n", "assert!(A::default().len() >= $v);"),
+            "struct": ("struct B { a: [u8; MIN] }\n\n",
+                       "assert!(B { a: [0; MIN] }.a.len() >= $v);"),
+            "enum": ("#[repr(usize)]\nenum E { A = MIN }\n\n",
+                     "assert!(E::A as usize >= $v);"),
+        }
+        for kind, (extra, body) in cases.items():
+            with self.subTest(kind=kind):
+                rc, out = self._reach(extra, body)
+                self.assertNotEqual(rc, 0, f"h3 {kind}: output={out!r}")
+
+    def test_h4_trait_impl_implicit_calls_block(self) -> None:
+        cases = {
+            "display": ("struct X;\nimpl std::fmt::Display for X {\n"
+                        "    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {\n"
+                        '        write!(f, "{}", MIN)\n    }\n}\n\n',
+                        "assert!(X.to_string().len() >= $v);"),
+            "from": ("struct X;\nimpl From<X> for usize {\n"
+                     "    fn from(_: X) -> usize {\n        MIN\n    }\n}\n\n",
+                     "let n: usize = X.into(); assert!(n >= $v);"),
+            "partialeq": ("struct X(usize);\nimpl PartialEq for X {\n"
+                          "    fn eq(&self, o: &X) -> bool {\n"
+                          "        self.0 + MIN == o.0 + MIN\n    }\n}\n\n",
+                          "assert!(X(1) == X(1));"),
+        }
+        for kind, (extra, body) in cases.items():
+            with self.subTest(kind=kind):
+                rc, out = self._reach(extra, body)
+                self.assertNotEqual(rc, 0, f"h4 {kind}: output={out!r}")
+
+    def test_h5_lazy_static_blocks(self) -> None:
+        extra = "lazy_static! {\n    static ref L: usize = MIN;\n}\n\n"
+        rc, out = self._reach(extra, "assert!(*L >= $v);")
+        self.assertNotEqual(rc, 0, f"h5: output={out!r}")
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -487,6 +487,8 @@ notes = "Red on main 3fbad197a: heredoc_quoted_body_redirect_false_positive (pyt
 created_at = 1796439384
 updated_at = 1796439384
 weight = 0.0
+issue_number = 2058
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2058"
 rev = 0
 
 [task.repro]

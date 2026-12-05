@@ -64,3 +64,32 @@ test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 4 filtered out; 
     Finished `test` profile [unoptimized + debuginfo] target(s) in 0.11s
      Running tests/host_power_off_allow_red_20261202.rs (target/debug/deps/host_power_off_allow_red_20261202-e1bea60df3096377)
 error: test failed, to rerun pass `-p blastguard --test host_power_off_allow_red_20261202`"""
+
+[[task]]
+id = "1f6e5e90"
+title = "blastguard: perl -pe 's/a/b/' with literal path is Deny ('> overwrites' former-Ask) — FP unmasked after $ re-anchor"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "blastguard",
+    "false-positive",
+    "p1",
+]
+touched_files = []
+status = "pending"
+notes = ""
+created_at = 1796447236
+updated_at = 1796447236
+weight = 0.0
+rev = 0
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p blastguard --test backlog_20261118_perl_regex_arrow_read_as_redirect_fp blocked_perl_regex_rewrite_is_not_deny_in_main_mode"
+rev = "a16109d5d02c85179f0e232a7819698b5cb42113"
+observed_at = 1796447236
+detail = """
+exit 101: ess-worktrees/session-7ee2c7d1/crates/blastguard)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 1.69s
+     Running tests/backlog_20261118_perl_regex_arrow_read_as_redirect_fp.rs (target/debug/deps/backlog_20261118_perl_regex_arrow_read_as_redirect_fp-0197d1797dfaa869)
+error: test failed, to rerun pass `-p blastguard --test backlog_20261118_perl_regex_arrow_read_as_redirect_fp`"""

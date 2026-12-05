@@ -82,6 +82,7 @@ mod eval;
 /// word values, re-exported as `blastguard::detect::expand`.
 pub mod expand;
 mod judge;
+mod node_named;
 mod parse;
 mod shape;
 pub(crate) use shape::{shape_facts, static_words};

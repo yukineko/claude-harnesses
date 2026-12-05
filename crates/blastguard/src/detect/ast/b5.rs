@@ -648,25 +648,25 @@ fn classify_walk(
         }
     };
     let sys_dir = |d: &str| SYSTEM_BIN_DIRS.contains(&d);
-    if name.contains('/') && basename(name) != "node" && !dirname(name).is_some_and(sys_dir) {
+    if name.contains('/') && !dirname(name).is_some_and(sys_dir) {
         let target = super::eval::resolve_at(&cmd.cwd, Value::Literal(name.to_string()));
         if let Some(d) = written_then_run(text, commands, idx, &target, Runner::Direct, judge) {
             return d;
         }
-        // Ruling 2026-11-18 T1: a git-tracked, unmodified program file gets
-        // no B.5 opinion (the legacy verdict stands).
-        if depth == 0 && tracked_unmodified(text, commands, idx, &target, judge.scope) {
-            return Decision::Allow;
+        if basename(name) != "node" || super::node_named::line_creates_node(commands, idx) {
+            // 2026-12-05: real `node` skips this. 2026-11-18 T1: tracked file.
+            if depth == 0 && tracked_unmodified(text, commands, idx, &target, judge.scope) {
+                return Decision::Allow;
+            }
+            // Ruling 2026-11-21: a live `/flow` driver's own scratchpad script
+            // / own-worktree `target/` binary gets no B.5 opinion.
+            if depth == 0 && driver_trusted(text, commands, idx, &target, judge.scope) {
+                return Decision::Allow;
+            }
+            return undetermined(format_args!(
+                "direct execution of the program file `{name}`, whose text is not in the command"
+            ));
         }
-        // User ruling 2026-11-21: a live `/flow` driver session's own
-        // scratchpad script / own-worktree `target/` binary gets no B.5
-        // opinion (the legacy verdict stands).
-        if depth == 0 && driver_trusted(text, commands, idx, &target, judge.scope) {
-            return Decision::Allow;
-        }
-        return undetermined(format_args!(
-            "direct execution of the program file `{name}`, whose text is not in the command"
-        ));
     }
     let base = basename(name);
     let args = cmd.argv.get(k + 1..).unwrap_or(&[]);

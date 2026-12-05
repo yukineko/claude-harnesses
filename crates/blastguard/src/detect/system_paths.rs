@@ -122,7 +122,31 @@ fn is_mutator(cmd: &str) -> bool {
             | "chgrp"
             | "rsync"
             | "sort"
+            | "adb"
     )
+}
+
+/// `adb [global opts] pull [opts] REMOTE... LOCAL`: the LAST operand is a path
+/// on the HOST that `adb pull` writes. `None` for any other `adb` subcommand or
+/// a pull with a single operand (it writes into the cwd).
+fn adb_pull_dest<'a>(words: &[&'a str]) -> Option<&'a str> {
+    let mut it = words.iter().copied();
+    loop {
+        let w = it.next()?;
+        if matches!(w, "-s" | "-H" | "-P" | "-t" | "-L") {
+            it.next();
+        } else if !w.starts_with('-') {
+            if w != "pull" {
+                return None;
+            }
+            break;
+        }
+    }
+    let ops: Vec<&str> = it.filter(|w| !w.starts_with('-')).collect();
+    if ops.len() < 2 {
+        return None;
+    }
+    ops.last().copied()
 }
 
 /// The reason text of a system-directory hit (carries `SYSTEM_HARM_MARK`).
@@ -293,6 +317,7 @@ fn mutated_files<'a>(cmd: &str, words: &[&'a str]) -> Option<(&'static str, Vec<
         "chmod" => Some(("re-permissions", chmod_mode_and_targets(words).1)),
         "chown" | "chgrp" => Some(("re-owns", chown_owner_and_targets(words).1)),
         "rsync" => rsync_mutated(words),
+        "adb" => adb_pull_dest(words).map(|d| ("overwrites", vec![d])),
         _ => None,
     }
 }

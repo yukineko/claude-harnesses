@@ -366,6 +366,19 @@ pub(super) enum LookupPager {
     Undetermined,
 }
 
+/// The unquoted shell word that starts at byte `off` of token `j`, and how many
+/// whitespace tokens it spans (`'rm -rf /'` is one word over three tokens).
+/// `None` when the word is not determinable (past the end, an open quote).
+fn word_value(args: &[&str], j: usize, off: usize) -> Option<(String, usize)> {
+    if j >= args.len() {
+        return None;
+    }
+    let span = super::payload::shell_word_token_span(args, j)?;
+    let text = args[j..j + span].join(" ");
+    let v = first_shell_word(text.get(off..)?)?;
+    Some((v, span))
+}
+
 /// STATED EXCEPTION to rules-as-data: the engine has no fact for "value of a
 /// `man` option", so the option table (`-P`, `--pager`, `-H`, `-B`, `--html`) is
 /// code here. Everything beyond extraction (judging the program) is delegated to
@@ -385,15 +398,15 @@ pub(super) fn lookup_pager_options(args: &[&str]) -> LookupPager {
                 None => (long, None),
             };
             if name.len() >= 3 && "pager".starts_with(name) {
-                let v = match val {
-                    Some(v) => Some(v),
-                    None => {
-                        i += 1;
-                        args.get(i).copied()
-                    }
+                let (j, off) = match val {
+                    Some(v) => (i, a.len() - v.len()),
+                    None => (i + 1, 0),
                 };
-                match v {
-                    Some(v) if !v.is_empty() => progs.push(v.to_string()),
+                match word_value(args, j, off) {
+                    Some((v, span)) if !v.is_empty() => {
+                        progs.push(v);
+                        i = j + span - 1;
+                    }
                     _ => undetermined = true,
                 }
             } else if name.len() >= 2 && "html".starts_with(name) {
@@ -403,17 +416,17 @@ pub(super) fn lookup_pager_options(args: &[&str]) -> LookupPager {
             let body = &a[1..];
             for (k, c) in body.char_indices() {
                 if c == 'P' {
-                    let rest = &body[k + 1..];
-                    let v = if rest.is_empty() {
-                        i += 1;
-                        args.get(i).copied().unwrap_or("")
+                    let (j, off) = if k + 1 < body.len() {
+                        (i, 1 + k + 1)
                     } else {
-                        rest
+                        (i + 1, 0)
                     };
-                    if v.is_empty() {
-                        undetermined = true;
-                    } else {
-                        progs.push(v.to_string());
+                    match word_value(args, j, off) {
+                        Some((v, span)) if !v.is_empty() => {
+                            progs.push(v);
+                            i = j + span - 1;
+                        }
+                        _ => undetermined = true,
                     }
                     break;
                 }
@@ -451,22 +464,53 @@ pub(super) fn lookup_pager_verdict(
     if !matches!(head_name, "man" | "whatis" | "apropos") {
         return None;
     }
-    let mut pager = lookup_pager_options(args);
-    for t in before {
-        if let Some(v) = t
-            .strip_prefix("MANPAGER=")
-            .or_else(|| t.strip_prefix("PAGER="))
-        {
-            pager = match pager {
-                LookupPager::Undetermined => LookupPager::Undetermined,
-                _ if v.is_empty() => LookupPager::Undetermined,
-                LookupPager::Programs(mut p) => {
-                    p.push(v.to_string());
-                    LookupPager::Programs(p)
+    // `MANOPT=` carries man options (read before the argv ones); `MANPAGER=` /
+    // `PAGER=` name the pager. Values are unquoted shell words (a quoted value
+    // spans several whitespace tokens).
+    let mut env_pagers: Vec<String> = Vec::new();
+    let mut manopt: Vec<String> = Vec::new();
+    let mut undetermined = false;
+    let mut i = 0;
+    while i < before.len() {
+        let t = before[i];
+        let hit = ["MANPAGER=", "PAGER=", "MANOPT="]
+            .into_iter()
+            .find(|n| t.starts_with(n));
+        if let Some(name) = hit {
+            match word_value(before, i, name.len()) {
+                Some((v, span)) => {
+                    if name == "MANOPT=" {
+                        manopt.extend(v.split_whitespace().map(str::to_string));
+                    } else if v.is_empty() {
+                        undetermined = true;
+                    } else {
+                        env_pagers.push(v);
+                    }
+                    i += span;
+                    continue;
                 }
-                LookupPager::None => LookupPager::Programs(vec![v.to_string()]),
-            };
+                None => undetermined = true,
+            }
         }
+        i += 1;
+    }
+    let opt_words: Vec<&str> = manopt
+        .iter()
+        .map(String::as_str)
+        .chain(args.iter().copied())
+        .collect();
+    let mut pager = lookup_pager_options(&opt_words);
+    if undetermined {
+        pager = LookupPager::Undetermined;
+    } else if !env_pagers.is_empty() {
+        pager = match pager {
+            LookupPager::Undetermined => LookupPager::Undetermined,
+            LookupPager::Programs(mut p) => {
+                p.extend(env_pagers);
+                LookupPager::Programs(p)
+            }
+            LookupPager::None => LookupPager::Programs(env_pagers),
+        };
     }
     match pager {
         LookupPager::None => None,
@@ -483,7 +527,11 @@ pub(super) fn lookup_pager_verdict(
         LookupPager::Programs(progs) => {
             let mut v = Decision::Allow;
             for p in progs {
-                v = super::stronger(v, judge_line(&format!("cat manpage | {p}")));
+                // The value is a shell command line (man-db runs the pager
+                // through a shell): judge each statement with the page as stdin.
+                for seg in super::segment::split_segments(&p) {
+                    v = super::stronger(v, judge_line(&format!("cat manpage | {seg}")));
+                }
             }
             if matches!(v, Decision::Allow) {
                 None

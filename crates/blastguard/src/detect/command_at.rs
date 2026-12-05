@@ -164,6 +164,19 @@ pub(super) fn analyze_command_at(
             return deny;
         }
     }
+    // 419bd9f2: a lookup head's (man / whatis / apropos) pager / browser option,
+    // MANPAGER= / PAGER= / MANOPT= prefix runs a program. Judged here, per command
+    // position, so wrapper-carried forms (`env MANPAGER=sh man`, `command man`)
+    // are covered; see `readonly::lookup_pager_verdict`.
+    if let Some(v) =
+        readonly::lookup_pager_verdict(cmd, tokens[idx], &tokens[..idx], rest, &mut |line| {
+            detect_bash(line, depth + 1, ctx)
+        })
+    {
+        if let Some(deny) = acc.record(v) {
+            return deny;
+        }
+    }
     let verdict = match cmd {
         // BG-3 (second instance): `split_segments` splits on `;`, so the `\;`
         // terminator of a `find -exec` CUTS THE LINE before `find_decision` ever

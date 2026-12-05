@@ -147,6 +147,13 @@ const RECOMMEND_NO: &str = "Recommended: do not run this.";
 /// redirect inside the program text, whose "target" cannot be determined, is
 /// downgraded from Deny to exactly Ask carrying [`RECOMMEND_NO`]. NOT Allow
 /// (the ruling explicitly rejects allowing it). Observed Deny on 0.2.108.
+///
+/// RE-ANCHORED to Allow: commit 34fc950201 (S5, inline Python read with a real
+/// parser) supersedes R2 for this shape. A quoted `python3 - <<'EOF'` body (or
+/// `python3 -c` program) with no shell-exec markers is data, so Allow. The S5
+/// spec line: "`python3 - <<'EOF'` の `print(a>b, "x->y", '>')` は Allow".
+/// The destructive-program controls below still pin that a program that DOES
+/// reach the shell is not Allow.
 #[test]
 fn quoted_heredoc_to_python_stdin_body_gt_is_not_a_redirect() {
     let mut cases: Vec<(String, String)> = body_shapes()
@@ -165,7 +172,7 @@ fn quoted_heredoc_to_python_stdin_body_gt_is_not_a_redirect() {
     let mut bad = Vec::new();
     for (label, cmd) in &cases {
         let (d, reason) = verdict(cmd);
-        if d != "ask" || !reason.contains(RECOMMEND_NO) {
+        if d != "allow" {
             bad.push(format!(
                 "[{label}] got {d} (reason: {reason}) for {:?}",
                 cmd.replace('\n', "\\n")
@@ -174,7 +181,7 @@ fn quoted_heredoc_to_python_stdin_body_gt_is_not_a_redirect() {
     }
     assert!(
         bad.is_empty(),
-        "program-text `>` must be exactly Ask carrying {RECOMMEND_NO:?}:\n{}",
+        "program-text `>` with no shell-exec marker is data and must be Allow (S5, 34fc950201):\n{}",
         bad.join("\n")
     );
 }
@@ -405,6 +412,13 @@ fn here_string_literal_destructive_command_into_shell_is_denied() {
 /// cannot be statically determined (it is built by a command substitution the
 /// outer shell runs) is exactly Ask carrying [`RECOMMEND_NO`] — not Allow
 /// (the operand is unknown code) and not Deny (nothing destructive was seen).
+///
+/// RE-ANCHORED to Deny for the `$(...)` forms: ruling 2026-12-04 — any `$`
+/// anywhere in a Bash command is Deny, except a regex `$` (grep/sed/rg/awk
+/// patterns). These operands contain `$(`, so they are Deny for the `$` itself.
+/// The original R1 property (undeterminable substitution operand => Ask +
+/// marker) has no live expression: the backtick spelling is Deny too (ruling
+/// 2026-12-01, command substitution banned), see the twin below.
 #[test]
 fn here_string_into_shell_with_undeterminable_operand_asks_with_marker() {
     let mut bad = Vec::new();
@@ -413,13 +427,39 @@ fn here_string_into_shell_with_undeterminable_operand_asks_with_marker() {
         r#"bash <<<"$(echo ")" ; echo hi)""#,
     ] {
         let (d, reason) = verdict(cmd);
-        if d != "ask" || !reason.contains(RECOMMEND_NO) {
+        if d != "deny" {
             bad.push(format!("{cmd:?} -> {d} ({reason})"));
         }
     }
     assert!(
         bad.is_empty(),
-        "undeterminable here-string operand into a shell must be Ask + {RECOMMEND_NO:?}:\n{}",
+        "here-string operand containing `$(` must be Deny (ruling 2026-12-04):\n{}",
+        bad.join("\n")
+    );
+}
+
+/// `$`-free twin of the test above (original property R1, 2026-10-14: a
+/// here-string into a shell whose operand is built by a command substitution),
+/// spelled with backticks instead of `$(...)`. It exists because the `$(...)`
+/// originals became Deny by the 2026-12-04 `$` ruling. Observed: the backtick
+/// spelling is ALSO Deny (ruling 2026-12-01: command substitution with
+/// backticks is banned), so the property is Deny by ruling, not Ask + marker.
+/// Re-anchored to Deny (restrictive, so no fail-open is hidden).
+#[test]
+fn here_string_into_shell_with_backtick_undeterminable_operand_is_denied_by_ruling() {
+    let mut bad = Vec::new();
+    for cmd in [
+        r#"bash <<<"`bash <<<"echo hi"`""#,
+        r#"bash <<<"`echo ")" ; echo hi`""#,
+    ] {
+        let (d, reason) = verdict(cmd);
+        if d != "deny" || !reason.contains("command substitution with backticks") {
+            bad.push(format!("{cmd:?} -> {d} ({reason})"));
+        }
+    }
+    assert!(
+        bad.is_empty(),
+        "backtick substitution operand into a shell must be Deny (ruling 2026-12-01):\n{}",
         bad.join("\n")
     );
 }

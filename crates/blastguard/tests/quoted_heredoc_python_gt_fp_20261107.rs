@@ -214,7 +214,12 @@ fn minimal_python_heredoc_then_quoted_gt_argument_is_not_denied() {
 #[test]
 fn quoted_heredoc_python_body_gt_comparison_or_string_is_not_denied() {
     for (i, cmd) in [
-        "F=a.rs; python3 - \"$F\" <<'PY'\nimport sys\ns=open(sys.argv[1]).read()\nif len(s) > 0:\n    print('nonempty')\nPY",
+        // guard0 is the `$`-free twin of the original `F=a.rs; python3 - "<F>"`
+        // fixture: ruling 2026-12-04 makes any `$` in a Bash command Deny, so the
+        // original could not exercise the `>`-in-a-quoted-python-body property.
+        // The twin keeps it (program reads its argv file and compares with `>`)
+        // with a literal argv path.
+        "python3 - a.rs <<'PY'\nimport sys\ns=open(sys.argv[1]).read()\nif len(s) > 0:\n    print('nonempty')\nPY",
         "python3 - <<'PY'\nprint('a > b')\nPY",
         "python3 - <<'PY'\nprint('a > b')\nPY\necho 'a > b'",
     ]

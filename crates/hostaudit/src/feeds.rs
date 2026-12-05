@@ -2,9 +2,12 @@
 //! endoflife.date, each with a local cache that records its fetch time.
 //!
 //! A failed fetch is NEVER an empty feed: it falls back to a cache no older
-//! than the shared `osv_cache_max_age_hours`, otherwise it is `Err` (the
-//! caller turns that into `kev: unknown` / an Undetermined item). Only the
-//! fixed KEV URL and the product slug leave the machine.
+//! than the shared max age (config `osv_cache_max_age_hours`, overridden by
+//! env `HOSTAUDIT_MAX_AGE_HOURS`; clamp 1..=168h), otherwise it is `Err` (the
+//! caller turns that into `kev: unknown` / an Undetermined item). Leaving the
+//! machine: the fixed KEV URL and the product slug, plus (via `post_json`,
+//! `hostaudit deps scan` only) the name and version of each crates.io package
+//! of the scanned `Cargo.lock`, POSTed to the OSV querybatch API.
 
 use crate::config::Ctx;
 use chrono::NaiveDate;

@@ -13,7 +13,7 @@
 //!   seam, `Ctx::state_dir`). Files, all under it:
 //!   * `cache/osv.json`: `{"fetched_at": <unix secs>, "packages": {"<name>@<version>":
 //!     {"osv_ids": ["RUSTSEC-..."], "cves": ["CVE-..."]}}}`
-//!   * `cache/kev.json`: `{"fetched_at": <unix secs>, "cves": ["CVE-..."]}`
+//!   * KEV uses hostaudit's shared `kev-cache/kev.json` (`feeds::load_kev`).
 //!   * `last-osv-query.json`: the exact JSON body of the last querybatch request
 //!     (written on every scan that queries OSV, even if the fetch then fails).
 //! * `HOSTAUDIT_OSV_API_URL` — OSV API base URL (distinct from
@@ -43,7 +43,7 @@
 //! violation or undetermined; 2 = usage error (clap).
 
 use crate::config::Ctx;
-use crate::feeds::{fetch_text, is_http, kev_ids, post_json, read_stamped, write_json_atomic};
+use crate::feeds::{fetch_text, is_http, post_json, read_stamped, write_json_atomic};
 use crate::finding::{print_err, print_out};
 use harness_core::verdict::{Required, Verdict};
 use serde::{Deserialize, Serialize};
@@ -393,35 +393,10 @@ fn query_osv(ctx: &Ctx, queried: &[&Package]) -> Vec<Osv> {
     out
 }
 
-/// The KEV CVE set, from the feed or a fresh cache; Err = unknown.
+/// The KEV CVE set via the one shared loader (`feeds::load_kev`: feed or a
+/// fresh `kev-cache/kev.json`); Err = unknown.
 fn load_kev(ctx: &Ctx) -> Result<HashSet<String>, String> {
-    // Fetch + shape check are the shared `feeds` ones (empty/missing list = Err).
-    let fetched = fetch_text(&ctx.kev_url).and_then(|t| {
-        let v: Value = serde_json::from_str(&t).map_err(|e| format!("KEV feed: not JSON: {e}"))?;
-        kev_ids(&v)
-    });
-    match fetched {
-        Ok(cves) => {
-            write_cache(ctx, "kev.json", serde_json::json!({ "cves": cves }));
-            Ok(cves.into_iter().collect())
-        }
-        Err(why) => {
-            let c = read_cache(ctx, "kev.json").map_err(|e| format!("{why}; {e}"))?;
-            let arr = c
-                .get("cves")
-                .and_then(Value::as_array)
-                .ok_or_else(|| format!("{why}; KEV cache has no cves array"))?;
-            let set = arr
-                .iter()
-                .map(|x| x.as_str().map(str::to_string))
-                .collect::<Option<HashSet<_>>>()
-                .ok_or_else(|| format!("{why}; KEV cache has a non-string cve"))?;
-            if set.is_empty() {
-                return Err(format!("{why}; KEV cache is empty"));
-            }
-            Ok(set)
-        }
-    }
+    crate::feeds::load_kev(ctx).map(|f| f.data.into_iter().collect())
 }
 
 // ----------------------------------------------------------------- scan

@@ -105115,3 +105115,116 @@ rev = "7482ce043bf5b58db3ab4262e218bbd08c563036"
 kind = "not-executed"
 executed = false
 note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"
+
+[[task]]
+id = "d7982531"
+title = "blastguard: 43 red tests on main in backlog_20261118_* / 20261122 perl (likely stale after $ ban rulings) need triage+re-anchor"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "blastguard",
+    "false-positive",
+    "p1",
+]
+touched_files = []
+status = "done"
+notes = ""
+created_at = 1796448793
+updated_at = 1796449518
+weight = 0.0
+issue_number = 2075
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2075"
+issue_closed_at = 1796449521
+rev = 1
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p blastguard --no-fail-fast --test backlog_20261118_static_resolve_fp --test backlog_20261118_assigned_literal_pathspec_git_add_fp --test backlog_20261118_python_c_argv_expansion_read_as_program_fp --test backlog_20261118_zsh_equals_cmd_fail_open --test backlog_20261122_perl_literal_var_path_fp"
+rev = "51592ca19fe13f5af725dc2d5a148213465a894b"
+observed_at = 1796448793
+detail = """
+exit 101: ath_fp`
+error: 5 targets failed:
+    `-p blastguard --test backlog_20261118_assigned_literal_pathspec_git_add_fp`
+    `-p blastguard --test backlog_20261118_python_c_argv_expansion_read_as_program_fp`
+    `-p blastguard --test backlog_20261118_static_resolve_fp`
+    `-p blastguard --test backlog_20261118_zsh_equals_cmd_fail_open`
+    `-p blastguard --test backlog_20261122_perl_literal_var_path_fp`"""
+
+[task.closure]
+reason = "fixed"
+
+[task.closure.green]
+runner = "cargo-test"
+cmd = "cargo test -p blastguard --test backlog_20261118_static_resolve_fp"
+exit = 0
+passed = 50
+rev = "0b3cb3fb294b58531a58e7e64749c4e77465054a"
+observed_at = 1796449496
+output_digest = "sha256:04e61617e8238bf2e626628e65fd62082123487ecf78793a14949c711a88389d"
+excerpt = """
+
+running 50 tests
+test g08_git_add_bounded_glob_allows ... ok
+test g06_git_add_backslash_newline_continuation ... ok
+test g07_git_add_continuation_then_commit_heredoc ... ok
+test g02_git_add_double_quoted_var ... ok
+test g01_git_add_literal_bound_var ... ok
+test g05_git_add_two_vars ... ok
+test g10_git_add_bounded_glob_and_paths_then_commit_allows ... ok
+test g03_git_add_var_then_commit_heredoc ... ok
+test gc2_git_add_var_dash_a_restricts ... ok
+test g04_git_commit_pathspec_var ... ok
+test gc4_git_add_value_from_command_substitution_restricts ... ok
+test g11_git_commit_unquoted_heredoc_body_expands_literal_var ... ok
+test gc3_git_add_var_unbounded_glob_restricts ... ok
+test gc1_git_add_var_dot_restricts ... ok
+test gc5_git_add_conditionally_reassigned_restricts ... ok
+test r01_redirect_through_literal_bound_var ... ok
+test r02_redirect_through_braced_var ... ok
+test r03_redirect_through_double_quoted_var ... ok
+test g09_git_add_dashdash_continuation_then_commit_substitution ... ok
+test r04_redirect_with_stderr_dup_through_var ... ok
+test r05_mkdir_then_redirect_through_var ... ok
+test r06_redirect_in_literal_for_list ... ok
+test r07_heredoc_cat_through_var ... ok
+test r09_two_vars_concatenated ... ok
+test r12_newline_separated_assignment ... ok
+test r10_own_worktree_target_through_var ... ok
+test r08_literal_cd_then_var_redirect ... ok
+test r11_var_then_literal_cd_and_redirect ... ok
+test r13_redirect_inside_if_body_var_bound_before ... ok
+test r21_control_for_list_var_after_other_source_stays_restricted ... ok
+test r14_redirect_at_pipeline_end_through_var ... ok
+test r17_target_var_literal_other_var_runtime ... ok
+test r18_or_list_redirects_through_var ... ok
+test r16_relative_own_worktree_target_through_var ... ok
+test r15_for_list_var_in_target_name ... ok
+test r20_conditional_other_var_closed_then_target_var ... ok
+test r19_cd_then_var_mkdir_tar_heredoc_cat ... ok
+test r22_heredoc_cat_through_var_body_with_apostrophe ... ok
+test r21_for_list_var_after_dot_source ... ok
+test rc1_value_from_command_substitution_restricts ... ok
+test rc2_conditionally_reassigned_value_restricts ... ok
+test r23_dot_source_after_redirect_through_var ... ok
+test rc3_system_target_through_var_denies ... ok
+test rc5_assignment_inside_and_or_list_restricts ... ok
+test rc6_var_bound_before_dot_source_restricts ... ok
+test rc4_system_target_in_for_list_denies ... ok
+test r24_heredoc_apostrophes_then_dot_source_and_env_prefix_after ... ok
+test r25_dot_then_var_env_prefix_and_redirect ... ok
+test rc6_var_bound_before_cargo_env_source_allows ... ok
+test r26_heredoc_body_then_dot_var_env_prefix_and_redirect ... ok
+
+test result: ok. 50 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 7.41s
+
+   Compiling blastguard v0.2.1373 (/Users/yuki/src/.harness-worktrees/session-7ee2c7d1/crates/blastguard)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 13.83s
+     Running tests/backlog_20261118_static_resolve_fp.rs (target/debug/deps/backlog_20261118_static_resolve_fp-81ba3a3ac4713731)
+"""
+
+[task.closure.red]
+rev = "51592ca19fe13f5af725dc2d5a148213465a894b"
+kind = "not-executed"
+executed = false
+note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"

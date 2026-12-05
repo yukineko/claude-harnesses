@@ -817,6 +817,17 @@ fn rm_facts_literal(rest: &[&str], ctx: &Ctx<'_>) -> RmFacts {
         }
     }
 
+    // 5aa7b092: the system-directory refusal only RAISES, so it must not depend
+    // on `judge_rm` eligibility (a wrapped `env rm -rf /var` is ineligible) nor
+    // on the confined branch above: an unconfined recursive rm of a system
+    // directory is the marked Deny, not the unmarked shape Deny.
+    if recursive && !wildcard {
+        if let Some(reason) =
+            crate::deletion::system_dir_refusal(ctx.scope, &operands, ctx.base_for("rm"))
+        {
+            return mk(class::SYSTEM_DIR_REFUSAL, reason);
+        }
+    }
     mk(class::UNCONFINED, String::new())
 }
 

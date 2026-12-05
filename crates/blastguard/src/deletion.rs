@@ -191,6 +191,7 @@ pub const SYSTEM_PREFIXES: &[&str] = &[
     "/proc",
     "/root",
     "/sbin",
+    "/srv",
     "/sys",
     "/usr",
     "/var",

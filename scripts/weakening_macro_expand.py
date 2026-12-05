@@ -272,6 +272,9 @@ def expand_or_untouched_is_safe(before: str, after: str, masked_b: str, masked_a
     if any("cfg" in masked_a[a:b] for a, b in tests_a):
         return False
     cut_b, cut_a = list(spans_b) + [(a, b) for a, b in tests_b], list(spans_a) + [(a, b) for a, b in tests_a]
+    # kept (byte-identical) templates and invocations: their ORDER must not change
+    kept_a = [(a, after[a:b]) for a, b in ta.values()]
+    kept_b = [(tb[n][0], before[tb[n][0]:tb[n][1]]) for n in ta]
     for name, span in tb.items():
         inv_b = _invocations(masked_b, name, spans_b)
         inv_a = _invocations(masked_a, name, spans_a)
@@ -280,8 +283,8 @@ def expand_or_untouched_is_safe(before: str, after: str, masked_b: str, masked_a
         cut_b += [(s, e) for s, e, _, _ in inv_b]
         cut_a += [(s, e) for s, e, _, _ in inv_a]
         if name in ta:  # untouched
-            if Counter(before[s:e] for s, e, _, _ in inv_b) != Counter(after[s:e] for s, e, _, _ in inv_a):
-                return False
+            kept_b += [(s, before[s:e]) for s, e, _, _ in inv_b]
+            kept_a += [(s, after[s:e]) for s, e, _, _ in inv_a]
             continue
         if inv_a:  # template gone but an invocation of it remains
             return False
@@ -297,6 +300,8 @@ def expand_or_untouched_is_safe(before: str, after: str, masked_b: str, masked_a
             if head_items.get(key, 0) <= 0:
                 return False
             head_items[key] -= 1
+    if [t for _, t in sorted(kept_b)] != [t for _, t in sorted(kept_a)]:
+        return False  # a kept template/invocation was changed, added, dropped or reordered
     lb, la = _rest(masked_b, cut_b), _rest(masked_a, cut_a)
     if lb is None or la is None:
         return False
@@ -316,11 +321,27 @@ def expand_or_untouched_is_safe(before: str, after: str, masked_b: str, masked_a
     return lost is not None and not lost
 
 
+def _fn_texts(raw: str, masked: str):
+    """Counter of (fn name, raw text of the fn with its body) for every `fn` with
+    a body in the item; None when a body cannot be delimited."""
+    out: Counter = Counter()
+    for m in re.finditer(r"\bfn\s+([A-Za-z_][A-Za-z0-9_]*)", masked):
+        br = masked.find("{", m.end())
+        if br == -1:
+            continue
+        end = _close(masked, br)
+        if end is None:
+            return None
+        out[(m.group(1), raw[m.start():end + 1])] += 1
+    return out
+
+
 def guard_item_edit(item_edit_ok, masked_before: str):
     """Wrap the `item_edit_ok` of `template_invocation_edit_is_safe` (an in-body
     edit of one changed helper fn, accepted when it holds no assert-family
     macro): in a file with `macro_rules!` templates, refuse the edit when the
-    fn's name occurs as an identifier inside ANY template body of the base --
+    name of a fn whose text CHANGED in the item occurs as an identifier inside
+    ANY template body of the base (unchanged fns of the item do not count) --
     `assert!(helper($v))` is then weakened by editing `helper`, which that
     shape cannot see. Not covered here: an edit of a helper the template
     reaches only through another fn, or one used only by plain tests.
@@ -333,8 +354,10 @@ def guard_item_edit(item_edit_ok, masked_before: str):
         words: set = set()
         for a, b in tpl.values():
             words.update(re.findall(r"[A-Za-z_][A-Za-z0-9_]*", masked_before[a:b]))
-        names = set(re.findall(r"\bfn\s+([A-Za-z_][A-Za-z0-9_]*)", masked_b))
-        names.update(re.findall(r"\bfn\s+([A-Za-z_][A-Za-z0-9_]*)", masked_a))
+        fb, fa = _fn_texts(raw_b, masked_b), _fn_texts(raw_a, masked_a)
+        if fb is None or fa is None:
+            return False
+        names = {n for n, _ in list((fb - fa).elements()) + list((fa - fb).elements())}
         if names & words:
             return False
         return item_edit_ok(raw_b, raw_a, masked_b, masked_a)

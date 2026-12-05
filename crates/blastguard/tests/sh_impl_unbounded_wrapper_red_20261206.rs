@@ -101,3 +101,42 @@ fn nine_words_then_find_exec_rm_rf_is_deny() {
         "find -exec",
     );
 }
+
+// Past the 32-word cap (verifier, 8f7f95db5): shapes that are Deny with 10
+// words came back Ask ("too complex") with 40 words.
+
+#[test]
+fn forty_words_then_bash_c_rm_rf_root_is_deny() {
+    assert_deny(format!("{}bash -c 'rm -rf /'", prefix(40)), "40 bash -c");
+}
+
+#[test]
+fn forty_words_then_env_s_rm_rf_root_is_deny() {
+    assert_deny(format!("{}env -S 'rm -rf /'", prefix(40)), "40 env -S");
+}
+
+#[test]
+fn forty_words_then_xargs_rm_rf_root_is_deny() {
+    assert_deny(format!("{}xargs rm -rf /", prefix(40)), "40 xargs");
+}
+
+#[test]
+fn forty_words_then_find_exec_rm_rf_is_deny() {
+    assert_deny(
+        format!("{}find / -exec rm -rf {{}} +", prefix(40)),
+        "40 find -exec",
+    );
+}
+
+#[test]
+fn forty_words_then_zsh_c_rm_rf_etc_is_deny() {
+    assert_deny(format!("{}zsh -c 'rm -rf /etc'", prefix(40)), "40 zsh -c");
+}
+
+#[test]
+fn forty_words_then_sh_c_nested_bash_c_rm_rf_root_is_deny() {
+    assert_deny(
+        format!("{}sh -c 'w0 w1 bash -c \"rm -rf /\"'", prefix(40)),
+        "40 nested sh -c",
+    );
+}

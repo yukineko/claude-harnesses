@@ -183,7 +183,8 @@ fn safe_pytest_flag(v: &str) -> bool {
         || matches!(v, "--no-header" | "--maxfail=1" | "--color=no")
 }
 
-/// `python3 -m pytest [safe flags] [-k EXPR] OPERAND...` where every OPERAND
+/// `python3 [-B] -m pytest [safe flags] [-p no:cacheprovider] [-k EXPR]
+/// OPERAND...` (no other `-p` value is accepted) where every OPERAND
 /// (a `::node` suffix allowed) is a `.py` file or a `scripts/` directory that
 /// is EITHER a [`driver_repo_script`] in a live `/flow` driver session OR
 /// inside a real linked worktree checkout ([`linked_wt_scripts_operand`], user
@@ -242,6 +243,15 @@ pub(super) fn driver_pytest_trusted(
             return false;
         }
     }
+    // `python3 -B` (no .pyc written) may precede `-m`: it only stops python
+    // writing bytecode, so it keeps the tree clean for the next run.
+    let mut args = args;
+    while let [first, tail @ ..] = args {
+        if literal(first).ok() != Some("-B") {
+            break;
+        }
+        args = tail;
+    }
     let [m, pytest, rest @ ..] = args else {
         return false;
     };
@@ -252,6 +262,15 @@ pub(super) fn driver_pytest_trusted(
     let mut words = rest.iter();
     while let Some(w) = words.next() {
         let Ok(v) = literal(w) else { return false };
+        if v == "-p" {
+            // `-p NAME` loads a plugin; the ONE value accepted is
+            // `no:cacheprovider` (it DISABLES the cache plugin, so no
+            // `.pytest_cache` is written). Every other `-p` loads code.
+            if words.next().and_then(|e| literal(e).ok()) != Some("no:cacheprovider") {
+                return false;
+            }
+            continue;
+        }
         if v == "-k" {
             // `-k EXPR` only selects test names; its operand loads no code.
             // Both words must be literals (a `$` never reaches here as one).
@@ -306,8 +325,13 @@ pub(super) fn driver_pytest_trusted(
         // work tree must be clean (nothing untracked / modified / ignored to
         // import or read as config) and no ancestor of the root may hold a
         // pytest config or conftest. Any `Undetermined` is `false`.
-        let Value::Literal(run_cwd) = &run_cmd.cwd else {
-            return false;
+        // No `cd` on the path: the command runs in the hook's cwd, which the
+        // text does not name but the session knows (`HOOK_CWD` is the one
+        // `Undetermined` reason that means exactly that).
+        let run_cwd: &str = match &run_cmd.cwd {
+            Value::Literal(c) => c,
+            Value::Undetermined(r) if r == super::super::eval::HOOK_CWD => hook_cwd,
+            Value::Undetermined(_) => return false,
         };
         let Determination::Known(cwd_lex) = scope.lexical_absolute(run_cwd, Some(hook_cwd)) else {
             return false;

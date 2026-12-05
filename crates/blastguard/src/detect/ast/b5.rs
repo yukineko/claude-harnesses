@@ -676,6 +676,10 @@ fn classify_walk(
     if info_only(fam, args) {
         return Decision::Allow;
     }
+    // User ruling 2026-12-05: every `node` is Allow in B.5 (perl / ruby stay).
+    if fam == Family::Node {
+        return Decision::Allow;
+    }
     // Ruling 2026-11-18 T3: a noexec syntax check runs no program.
     if fam == Family::Shell && noexec_only(args) {
         return Decision::Allow;

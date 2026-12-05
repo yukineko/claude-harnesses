@@ -554,6 +554,10 @@ pub(super) fn operands_are_data(cmd: &str, args: &[&str]) -> bool {
     }
     match cmd {
         "echo" | "printf" => true,
+        // User ruling 2026-12-05: `adb` is a different command word from the host
+        // `reboot` family; `adb reboot` reboots the device, so its operands are
+        // data to the host-side rules.
+        "adb" => true,
         "man" | "whatis" | "apropos" => args
             .iter()
             .filter(|a| a.starts_with('-') && a.len() > 1)

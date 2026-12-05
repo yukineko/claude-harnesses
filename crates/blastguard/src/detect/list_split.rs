@@ -143,6 +143,15 @@ fn skip_heredoc_bodies(
     Ok(i)
 }
 
+/// True when the pipeline stage being built in `cur` is exactly a bare `node` /
+/// `nodejs` word (no arguments yet; a path prefix is allowed), i.e. a following
+/// `<(…)` is that program's own input (ruling 2026-12-05).
+fn node_is_consumer(cur: &str) -> bool {
+    let stage = cur.rsplit('|').next().unwrap_or("").trim();
+    let base = stage.rsplit('/').next().unwrap_or("");
+    !stage.contains(char::is_whitespace) && matches!(base, "node" | "nodejs")
+}
+
 /// For a command substitution starting at `start` (a `$(` or a backtick), returns
 /// the index just past its closing `)` / backtick, or `None` when that end
 /// cannot be found with certainty. The substitution is copied into the segment
@@ -319,6 +328,19 @@ pub fn split_list(cmd: &str) -> Determination<Vec<String>> {
             '$' if next == Some('(') => {
                 let Some(end) = substitution_end(&chars, i) else {
                     return undetermined("command substitution whose end cannot be found");
+                };
+                cur.extend(&chars[i..end]);
+                i = end;
+                continue;
+            }
+            // User ruling 2026-12-05 (「nodeやadbも通して」, 「両方常に Allow」): a
+            // `<(…)` whose consumer is bare `node` / `nodejs` is one balanced region
+            // of the segment, like `$(…)`; its body is still judged as part of the
+            // segment. `substitution_end` is `None` (so Undetermined) when the end
+            // cannot be found. Any other consumer stays Undetermined.
+            '<' if next == Some('(') && node_is_consumer(&cur) => {
+                let Some(end) = substitution_end(&chars, i) else {
+                    return undetermined("process substitution whose end cannot be found");
                 };
                 cur.extend(&chars[i..end]);
                 i = end;

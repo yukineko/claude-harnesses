@@ -25,6 +25,9 @@
 //! * `rsync` with a `--del*` flag — the destination; with
 //!   `--remove-source-files` — the sources.
 //!
+//! * `curl -o/--output`, `wget -O/--output-document` — the output file;
+//! * `tar` that extracts (`x`/`--extract`/`--get`) — each `-C`/`--directory`.
+//!
 //! For `rsync` only, a judged file is ALSO system harm when
 //! [`super::harm_mark::harms_system`] says so — the home directory itself or
 //! an irreplaceable home-level asset (`~/.ssh`, …), with no safe-root escape
@@ -122,6 +125,9 @@ fn is_mutator(cmd: &str) -> bool {
             | "chgrp"
             | "rsync"
             | "sort"
+            | "curl"
+            | "wget"
+            | "tar"
             | "adb"
     )
 }
@@ -351,6 +357,18 @@ fn mutated_files<'a>(cmd: &str, words: &[&'a str]) -> Option<(&'static str, Vec<
         "chmod" => Some(("re-permissions", chmod_mode_and_targets(words).1)),
         "chown" | "chgrp" => Some(("re-owns", chown_owner_and_targets(words).1)),
         "rsync" => rsync_mutated(words),
+        // Download / extract options that name a file or directory the
+        // command writes (user ruling: system harm is Deny through every
+        // spelling; red_download_syswrite_20261205).
+        "curl" => Some((
+            "downloads into",
+            write_option_values(words, CURL_WRITE_OPTS, CURL_VALUE_SHORT),
+        )),
+        "wget" => Some((
+            "downloads into",
+            write_option_values(words, WGET_WRITE_OPTS, WGET_VALUE_SHORT),
+        )),
+        "tar" => tar_extract_dirs(words).map(|d| ("extracts into", d)),
         "adb" => match adb_pull_dest(words) {
             AdbPull::Dest(d) => Some(("overwrites", vec![d])),
             AdbPull::Cwd => Some(("overwrites", vec!["."])),
@@ -358,6 +376,145 @@ fn mutated_files<'a>(cmd: &str, words: &[&'a str]) -> Option<(&'static str, Vec<
         },
         _ => None,
     }
+}
+
+/// One write-target option of a download / extract command, as data: the
+/// short letter and long name that carry a path the command WRITES. Short
+/// letters are read through bundles (`curl -so PATH`, `wget -qO PATH`).
+struct WriteOpt {
+    short: char,
+    long: &'static str,
+}
+
+/// `curl -o` / `--output`.
+const CURL_WRITE_OPTS: &[WriteOpt] = &[WriteOpt {
+    short: 'o',
+    long: "--output",
+}];
+/// `wget -O` / `--output-document`.
+const WGET_WRITE_OPTS: &[WriteOpt] = &[WriteOpt {
+    short: 'O',
+    long: "--output-document",
+}];
+/// `tar -C` / `--directory` (judged only when the call extracts).
+const TAR_WRITE_OPTS: &[WriteOpt] = &[WriteOpt {
+    short: 'C',
+    long: "--directory",
+}];
+/// Short options that take a value (rest of the bundle, else the next word),
+/// so a value spelled `-o` is not read as an option. Not a verdict: it only
+/// keeps option VALUES out of the write-target scan.
+const CURL_VALUE_SHORT: &str = "AbcCdDeEFhHKmPQrtTuUwxXyYzo";
+const WGET_VALUE_SHORT: &str = "aABeCdFHiIlnoPQtTUwXYOb";
+const TAR_VALUE_SHORT: &str = "fCbFILNTVXgK";
+
+/// The raw paths named by the write-target options of `words` (everything
+/// after the command word). Bundled short letters are walked in order; a
+/// value-taking letter ends the bundle and takes the rest of it, else the next
+/// word.
+fn write_option_values<'a>(
+    words: &[&'a str],
+    opts: &[WriteOpt],
+    value_short: &str,
+) -> Vec<&'a str> {
+    let mut out = Vec::new();
+    let mut i = 0;
+    while i < words.len() {
+        let w = words[i];
+        i += 1;
+        if w == "--" {
+            break;
+        }
+        if let Some(long) = w.strip_prefix("--") {
+            for o in opts {
+                let name = &o.long[2..];
+                if long == name {
+                    if let Some(v) = words.get(i) {
+                        out.push(*v);
+                    }
+                    i += 1;
+                } else if let Some(v) = long.strip_prefix(name).and_then(|r| r.strip_prefix('=')) {
+                    out.push(v);
+                }
+            }
+            continue;
+        }
+        let Some(bundle) = w.strip_prefix('-').filter(|b| !b.is_empty()) else {
+            continue;
+        };
+        for (pos, c) in bundle.char_indices() {
+            if !value_short.contains(c) {
+                continue;
+            }
+            let rest = &bundle[pos + c.len_utf8()..];
+            let value = if rest.is_empty() {
+                let v = words.get(i).copied();
+                i += 1;
+                v
+            } else {
+                Some(rest)
+            };
+            if opts.iter().any(|o| o.short == c) {
+                out.extend(value);
+            }
+            break;
+        }
+    }
+    out
+}
+
+/// The directories `tar` extracts into (`-C` / `--directory`), or `None` when
+/// the call does not extract (`x`, `-x`, `--extract`, `--get`). The first word
+/// without a leading dash is the old-style bundle (`tar xCf DIR a.tar`), whose
+/// value-taking letters consume the following words in order.
+fn tar_extract_dirs<'a>(words: &[&'a str]) -> Option<Vec<&'a str>> {
+    let mut extracts = false;
+    let mut dirs: Vec<&'a str> = Vec::new();
+    let mut rest_start = 0;
+    if let Some(first) = words.first().filter(|w| !w.starts_with('-')) {
+        rest_start = 1;
+        let mut arg_idx = 1;
+        for c in first.chars() {
+            if c == 'x' {
+                extracts = true;
+            }
+            if TAR_VALUE_SHORT.contains(c) {
+                if c == 'C' {
+                    dirs.extend(words.get(arg_idx).copied());
+                }
+                arg_idx += 1;
+            }
+        }
+        // The old-style value words are not options.
+        rest_start = rest_start.max(arg_idx.min(words.len()));
+    }
+    let opt_words = &words[rest_start..];
+    for w in opt_words {
+        if *w == "--" {
+            break;
+        }
+        if matches!(*w, "--extract" | "--get") {
+            extracts = true;
+        } else if !w.starts_with("--") {
+            if let Some(b) = w.strip_prefix('-') {
+                // Letters up to the first value-taking one are flags.
+                for c in b.chars() {
+                    if c == 'x' {
+                        extracts = true;
+                    }
+                    if TAR_VALUE_SHORT.contains(c) {
+                        break;
+                    }
+                }
+            }
+        }
+    }
+    dirs.extend(write_option_values(
+        opt_words,
+        TAR_WRITE_OPTS,
+        TAR_VALUE_SHORT,
+    ));
+    extracts.then_some(dirs)
 }
 
 const SED_VALUE_FLAGS: &[&str] = &["-e", "--expression", "-f", "--file", "-l", "--line-length"];

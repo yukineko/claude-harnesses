@@ -573,6 +573,16 @@ fn perl_brace_block_after_print_word(cs: &[char], i: usize) -> bool {
             '{' => {
                 depth -= 1;
                 if depth == 0 {
+                    // A filehandle block is a plain expression. A quote, `#`,
+                    // backtick or newline inside it means this naive brace
+                    // match may have paired a brace that sits in a string or
+                    // comment: not provably a filehandle block (shift reading).
+                    if cs[j + 1..k - 1]
+                        .iter()
+                        .any(|c| matches!(c, '"' | '\'' | '`' | '#' | '\n'))
+                    {
+                        return false;
+                    }
                     let mut e = j;
                     while e > 0 && cs[e - 1].is_whitespace() {
                         e -= 1;
@@ -589,6 +599,36 @@ fn perl_brace_block_after_print_word(cs: &[char], i: usize) -> bool {
                 }
             }
             _ => {}
+        }
+    }
+    false
+}
+
+/// Can an interpolating heredoc body run code? `@{` / `${` blocks, a subscript
+/// on an interpolated variable (`@a[...]`, `@h{...}`, `$x[...]`, `$x->{...}`,
+/// whose index is an expression), or a regex code block (`(?{` / `(??{`: the
+/// heredoc may be a pattern under `use re 'eval'`). A bare backtick is text.
+fn perl_heredoc_body_may_run_code(body: &str) -> bool {
+    if body.contains("(?{") || body.contains("(??{") {
+        return true;
+    }
+    let cs: Vec<char> = body.chars().collect();
+    for (k, &c) in cs.iter().enumerate() {
+        if c != '@' && c != '$' {
+            continue;
+        }
+        let mut j = k + 1;
+        while cs
+            .get(j)
+            .is_some_and(|x| x.is_alphanumeric() || matches!(x, '_' | ':' | '$'))
+        {
+            j += 1;
+        }
+        if cs.get(j..j + 2) == Some(&['-', '>'][..]) {
+            j += 2;
+        }
+        if matches!(cs.get(j), Some('[' | '{')) {
+            return true;
         }
     }
     false
@@ -729,7 +769,7 @@ fn perl_exec_scan(program: &str, unread: &mut bool, depth: usize, init: Option<c
                 // A backtick or `(?{` in an interpolating heredoc body is plain
                 // text; only `@{` / `${` interpolate code there.
                 if quote != Some('\'')
-                    && (body.contains("@{") || body.contains("${"))
+                    && perl_heredoc_body_may_run_code(&body)
                     && perl_exec_scan(&body, unread, depth + 1, None)
                 {
                     return true;
@@ -932,6 +972,7 @@ fn perl_exec_scan(program: &str, unread: &mut bool, depth: usize, init: Option<c
                         let mut args = String::new();
                         let mut expect_args = false;
                         let mut brace = 0i32;
+                        let mut all_args = false;
                         let mut end = None;
                         while pos <= cs.len() {
                             let line_end = cs[pos..]
@@ -948,11 +989,17 @@ fn perl_exec_scan(program: &str, unread: &mut bool, depth: usize, init: Option<c
                                 }
                                 break;
                             }
-                            if expect_args {
+                            if expect_args || all_args {
                                 args.push_str(line);
                                 args.push('\n');
-                                // A `{` argument list may span lines: keep
-                                // reading it as code until the braces balance.
+                                // A `{` argument list may span lines. A brace
+                                // inside a string or comment makes the count
+                                // unreliable, so once an argument line opens a
+                                // `{` EVERY remaining line up to the `.` is
+                                // scanned as code (never as picture text).
+                                if line.contains('{') {
+                                    all_args = true;
+                                }
                                 brace += line.matches('{').count() as i32;
                                 brace -= line.matches('}').count() as i32;
                                 expect_args = brace > 0;

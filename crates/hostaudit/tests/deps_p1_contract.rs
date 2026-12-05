@@ -63,6 +63,16 @@ impl Env {
         fs::create_dir_all(&d).unwrap();
         fs::write(d.join(name), body.to_string()).unwrap();
     }
+    /// Seed the KEV cache in hostaudit's canonical `feeds::cached` shape and
+    /// location: `<state_dir>/kev-cache/kev.json` =
+    /// `{"key":"kev","fetched_at":<secs>,"data":{"vulnerabilities":[<cve ids>]}}`.
+    fn seed_kev_cache(&self, fetched_at: u64, cves: &[&str]) {
+        let d = self.home().join("kev-cache");
+        fs::create_dir_all(&d).unwrap();
+        let body =
+            json!({"key": "kev", "fetched_at": fetched_at, "data": {"vulnerabilities": cves}});
+        fs::write(d.join("kev.json"), body.to_string()).unwrap();
+    }
     /// Run `hostaudit deps scan <repo> --json`. `osv`/`kev` are the URL env values.
     fn scan(&self, osv: &Path, kev: &Path) -> (i32, Value, String) {
         let out = Command::new(env!("CARGO_BIN_EXE_hostaudit"))
@@ -306,6 +316,7 @@ fn i_usage_errors_exit_2() {
     for args in [vec![], vec!["bogus"], vec!["deps", "scan"]] {
         let out = Command::new(env!("CARGO_BIN_EXE_hostaudit"))
             .args(&args)
+            .env_remove("HOSTAUDIT_MAX_AGE_HOURS")
             .output()
             .unwrap();
         assert_eq!(out.status.code(), Some(2), "args {args:?}");
@@ -413,7 +424,7 @@ fn l_malformed_vuln_detail_never_yields_kev_no() {
 #[test]
 fn m_kev_unreachable_with_fresh_cache_uses_cache() {
     let e = vulnerable_env();
-    e.write_cache("kev.json", json!({"fetched_at": now(), "cves": [VULN_CVE]}));
+    e.seed_kev_cache(now(), &[VULN_CVE]);
     let missing = e.root.join("no-such-kev.json");
     let (code, j, raw) = e.scan(&e.osv_dir(), &missing);
     assert_eq!(code, 1, "{raw}");
@@ -470,6 +481,7 @@ fn p_unknown_flag_is_usage_error() {
     let e = Env::new();
     let out = Command::new(env!("CARGO_BIN_EXE_hostaudit"))
         .args(["deps", "scan", e.repo().to_str().unwrap(), "--bogus"])
+        .env_remove("HOSTAUDIT_MAX_AGE_HOURS")
         .output()
         .unwrap();
     assert_eq!(out.status.code(), Some(2));

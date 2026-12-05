@@ -61,7 +61,8 @@ pub(super) fn bad_os_temp(tmpdir: &str) -> bool {
 
 /// The session's own `$TMPDIR`, canonical (new code, not part of the split-out
 /// root derivation, but under the same guards as [`deletion_roots`]'s temp
-/// roots); needs no directory probe. `None` unless ALL hold:
+/// roots); needs no directory probe. Returns its resolved and lexical
+/// spellings, or an EMPTY vector unless ALL hold:
 /// - HOME is known (nothing to compare against otherwise);
 /// - the raw spelling is absolute with no `..` / `.` component
 ///   ([`raw_session_path_refusal`]);
@@ -112,11 +113,13 @@ fn own_tmpdir_pair(
 
 impl super::SafeRoots {
     /// True when the normalised absolute path `abs` is this session's own
-    /// `$TMPDIR` or lies inside it. BOTH the lexical spelling and the resolved
-    /// one must lie inside a stored spelling (a symlink below TMPDIR that leaves
-    /// it is not own temp). When `abs` cannot be resolved the answer is `false`
-    /// (fail closed: the mark stays). Used to keep the system-harm mark off the
-    /// session's own TMPDIR.
+    /// `$TMPDIR` or lies inside it. The RESOLVED `abs` must lie inside a stored
+    /// root (a symlink below TMPDIR that leaves it is not own temp), and the
+    /// lexical spelling must either lie inside a stored spelling or have an
+    /// ancestor (itself included) that resolves to a stored root exactly (the
+    /// `/var` <-> `/private/var` correspondence). When `abs` cannot be resolved
+    /// the answer is `false` (fail closed: the mark stays). Used to keep the
+    /// system-harm mark off the session's own TMPDIR.
     pub(crate) fn within_own_temp(&self, abs: &str) -> bool {
         let inside = |p: &str| {
             let p = p.trim_end_matches('/');
@@ -125,7 +128,28 @@ impl super::SafeRoots {
                 !r.is_empty() && (p == r || p.starts_with(&format!("{r}/")))
             })
         };
-        inside(abs) && self.resolve(abs).is_some_and(|real| inside(&real))
+        if !self.resolve(abs).is_some_and(|real| inside(&real)) {
+            return false;
+        }
+        if inside(abs) {
+            return true;
+        }
+        let is_root = |p: &str| {
+            self.resolve(p).is_some_and(|real| {
+                let real = real.trim_end_matches('/');
+                self.tmpdir_root
+                    .iter()
+                    .any(|r| r.trim_end_matches('/') == real)
+            })
+        };
+        let mut cur = abs.trim_end_matches('/');
+        while !cur.is_empty() {
+            if is_root(cur) {
+                return true;
+            }
+            cur = cur.rsplit_once('/').map_or("", |(parent, _)| parent);
+        }
+        false
     }
 }
 

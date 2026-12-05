@@ -57,7 +57,14 @@ fn mark_system_harm(tokens: &[&str], idx: usize, ctx: &Ctx<'_>, decision: Decisi
     let rest = &tokens[idx + 1..];
     let targets: Vec<String> = match cmd.as_str() {
         "rm" => rm_operands(rest),
-        "find" if rest.contains(&"-delete") => find_roots(rest),
+        "find" if rest.contains(&"-delete") || find_exec_remover(rest) => find_roots(rest),
+        // `parallel rm -rf ::: /var`: the words after `:::` are what it removes.
+        "parallel" if rest.iter().any(|t| normalized_command(t) == "rm") => rest
+            .iter()
+            .skip_while(|t| **t != ":::")
+            .skip(1)
+            .map(|t| (*t).to_string())
+            .collect(),
         "truncate" => owned(positional_operands(
             rest,
             &["-s", "--size", "-r", "--reference", "-o", "--io-blocks"],
@@ -78,8 +85,15 @@ fn mark_system_harm(tokens: &[&str], idx: usize, ctx: &Ctx<'_>, decision: Decisi
         "osascript" if reason.contains("`osascript` tells ") => quoted_paths(&rest.join(" ")),
         _ => return decision,
     };
+    // Shapes that reach a whole tree: recursive `rm`, `find -delete` / `-exec rm`,
+    // `parallel rm`, recursive chmod/chown. (A glob widens an operand itself.)
+    let wide = match cmd.as_str() {
+        "rm" => has_short(rest, 'r') || has_short(rest, 'R') || rest.contains(&"--recursive"),
+        "find" | "parallel" | "chmod" | "chown" | "chgrp" => true,
+        _ => false,
+    };
     let facts = HarmFacts {
-        system_target: targets.iter().any(|t| harms_system(ctx, &cmd, t)),
+        system_target: targets.iter().any(|t| harms_system_in(ctx, &cmd, t, wide)),
         reason: reason.clone(),
     };
     judge(&facts, decision)
@@ -136,7 +150,16 @@ fn rm_operands(rest: &[&str]) -> Vec<String> {
 pub(super) fn find_delete_harms_system(rest: &[&str], ctx: &Ctx<'_>) -> bool {
     find_roots(rest)
         .iter()
-        .any(|t| harms_system(ctx, "find", t))
+        .any(|t| harms_system_in(ctx, "find", t, true))
+}
+
+/// True when a `find` runs `rm` / `unlink` through `-exec`, `-execdir` or
+/// `-ok` (the removal reaches every match under the roots).
+fn find_exec_remover(rest: &[&str]) -> bool {
+    rest.windows(2).any(|w| {
+        matches!(w[0], "-exec" | "-execdir" | "-ok" | "-okdir")
+            && matches!(normalized_command(w[1]).as_str(), "rm" | "unlink")
+    })
 }
 
 /// find predicates whose next word is a FILE find writes (name table).
@@ -197,6 +220,14 @@ const HOME_CONTAINERS: &[&str] = &["/home", "/Users"];
 /// deletes ([`super::system_paths`]): an rsync that empties `$HOME` or
 /// `~/.ssh` is the same system harm as `rm -rf ~` (SUBSET.md ruling 3).
 pub(super) fn harms_system(ctx: &Ctx<'_>, verb: &str, operand: &str) -> bool {
+    harms_system_in(ctx, verb, operand, false)
+}
+
+/// [`harms_system`] with `wide`: the command's SHAPE reaches a whole tree
+/// (recursive, `find -delete`, a glob), so `/var`, `/private/var` and `/srv`
+/// count as system too. A single-file operation there keeps its base verdict.
+/// Only the session's own TMPDIR (a safe root) escapes under `/var/folders`.
+pub(super) fn harms_system_in(ctx: &Ctx<'_>, verb: &str, operand: &str, wide: bool) -> bool {
     // Statically readable spelling: quotes removed, a glob cut back to its
     // glob-free directory (emptying or thinning a directory harms it).
     let (spelled, globbed) = static_spelling(operand);
@@ -247,7 +278,7 @@ pub(super) fn harms_system(ctx: &Ctx<'_>, verb: &str, operand: &str) -> bool {
             || is_raw_disk(p)
             // `/var`, `/private/var`, `/srv` (and below, wildcard spellings
             // included): the deletion principle's table, minus `/dev`.
-            || is_var_srv_system(p)
+            || ((wide || globbed) && is_var_srv_system(p))
     };
     // A system path the session owns (a project checked out under `/opt` —
     // strictly inside a safe root, as for `rm_system_harm_deny`) escapes.
@@ -262,19 +293,10 @@ pub(super) fn harms_system(ctx: &Ctx<'_>, verb: &str, operand: &str) -> bool {
 }
 
 /// True at or below `/var`, `/private/var` or `/srv` (the deletion principle's
-/// table, minus `/dev` and the macOS per-user scratch under `/var/folders`).
+/// table, minus `/dev`). `/var/folders` is included: only the session's own
+/// TMPDIR escapes, through the safe-root confinement of the callers.
 pub(super) fn is_var_srv_system(p: &str) -> bool {
-    !p.starts_with("/dev") && !is_var_folders(p) && crate::deletion::is_system_path(p)
-}
-
-/// STRICTLY below macOS per-user scratch (`/var/folders/…`,
-/// `/private/var/folders/…`): not a system directory (`$TMPDIR` lives there).
-/// The containers themselves (`/var/folders`, and `/var/folders/*` cut back to
-/// it) stay system: deleting them deletes every user's scratch.
-fn is_var_folders(p: &str) -> bool {
-    ["/var/folders", "/private/var/folders"]
-        .iter()
-        .any(|d| p.starts_with(&format!("{d}/")))
+    !p.starts_with("/dev") && crate::deletion::is_system_path(p)
 }
 
 /// The statically readable spelling of `operand`: quote characters removed

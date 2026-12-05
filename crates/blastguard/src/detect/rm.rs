@@ -989,6 +989,16 @@ blastguard cannot establish that it is outside every system directory"
     if ctx.confined_root("rm", &[lexical.as_str()]).is_some() {
         return SystemHarm::Clear;
     }
+    // A glob under a safe root names its CHILDREN (`<own TMPDIR>/*`): only for
+    // the `/var` / `/srv` class this check adds, so it is judged on a child.
+    if has_glob_meta(op)
+        && !crate::scope::is_inside_system_dir(&lexical)
+        && ctx
+            .confined_root("rm", &[format!("{}/x", lexical.trim_end_matches('/')).as_str()])
+            .is_some()
+    {
+        return SystemHarm::Clear;
+    }
     let shown = if hit == lexical {
         format!("`{word}`")
     } else {

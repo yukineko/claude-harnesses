@@ -564,12 +564,13 @@ dependencies = [
 
 [[package]]
 name = "cvewatch"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "harness-core",
  "serde",
  "serde_json",
  "tempfile",
+ "toml 0.8.23",
 ]
 
 [[package]]

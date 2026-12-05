@@ -1,7 +1,7 @@
 [package]
 rust-version = "1.85"
 name = "cvewatch"
-version = "0.1.1"
+version = "0.1.2"
 edition = "2021"
 description = "Deterministic CVE/advisory watch: scans lockfiles against OSV (public-registry packages only) and CISA KEV, with fail-closed feeds (a failed or unparsable feed is undetermined, never clean)."
 license = "MIT"
@@ -14,6 +14,7 @@ path = "src/main.rs"
 harness-core = { path = "../harness-core" }
 serde = { workspace = true }
 serde_json = { workspace = true }
+toml = { workspace = true }
 
 [dev-dependencies]
 tempfile = { workspace = true }

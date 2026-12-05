@@ -218,3 +218,40 @@ fn marks_do_not_depend_on_process_home() {
         .collect();
     assert!(failures.is_empty(), "{}", failures.join("\n"));
 }
+
+/// Non-recursive removal of single files under /var or /srv must not become
+/// newly Deny (only recursive/wildcard harm is system harm).
+#[test]
+fn nonrecursive_var_srv_file_rm_not_newly_denied() {
+    let failures: Vec<String> = [
+        "rm /var/log/myapp.log",
+        "rm -f /private/var/log/foo.log",
+        "rm /srv/www/old.html",
+        "rm /var/run/app.pid",
+        "echo /var/log/x.log | xargs rm -f",
+    ]
+    .iter()
+    .filter_map(|c| {
+        let d = run(c);
+        matches!(d, Decision::Deny(_)).then(|| format!("{c:?} must not be Deny, got {d:?}"))
+    })
+    .collect();
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
+/// Deleting the /var/folders container (every user's temp) is system harm;
+/// only the session's own TMPDIR is excepted.
+#[test]
+fn var_folders_container_marked() {
+    assert_all_marked(&[
+        "rm -rf /var/folders",
+        "rm -rf /private/var/folders",
+        "rm -rf /var/folders/*",
+    ]);
+}
+
+/// An outer `parallel --pipe` feed must not hide the inner system harm.
+#[test]
+fn parallel_feed_does_not_unmark_inner_harm() {
+    assert_all_marked(&["printf x | parallel --pipe sh -c 'rm -rf /'"]);
+}

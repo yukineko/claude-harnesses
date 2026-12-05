@@ -223,7 +223,7 @@ impl Fx {
                     .as_str()
                     .unwrap_or("")
                     .chars()
-                    .take(160)
+                    .take(600)
                     .collect::<String>()
             )
         }

@@ -145,20 +145,22 @@ fn file_input(tool: &str, path: &Path) -> serde_json::Value {
     }
 }
 
-/// Every case must Ask or Deny; collect all misses so one run shows which
-/// routes are exempt.
-fn assert_all_gated(f: &Fx, wt: &Path, cases: Vec<(&str, serde_json::Value)>) {
+/// Every case must Allow; collect all misses so one run shows which routes
+/// are still gated. Re-anchored by user ruling 2026-12-06 routes-allow
+/// (supersedes 2026-12-01): the fixture is a REAL linked worktree (git
+/// worktree add under .harness-worktrees) and the targets are crate source.
+fn assert_all_allowed(f: &Fx, wt: &Path, cases: Vec<(&str, serde_json::Value)>) {
     let mut misses = Vec::new();
     for (tool, input) in cases {
         let out = f.call(tool, input.clone(), wt);
         let d = decision(&out);
-        if d != "ask" && d != "deny" {
+        if d != "allow" {
             misses.push(format!("{tool} {input}: decision={d} out={out:?}"));
         }
     }
     assert!(
         misses.is_empty(),
-        "must Ask or Deny but did not:\n{}",
+        "must Allow but did not:\n{}",
         misses.join("\n")
     );
 }
@@ -168,7 +170,8 @@ fn bash(cmd: String) -> (&'static str, serde_json::Value) {
 }
 
 #[test]
-fn case_variants_of_rules_dir_in_worktree_are_gated() {
+// user ruling 2026-12-06 routes-allow (supersedes 2026-12-01): real linked worktree, crate source -> Allow.
+fn case_variants_of_rules_dir_in_worktree_are_allowed() {
     let (f, wt) = setup("g1");
     let cases = ["Rules/kill.toml", "RULES/x.toml"]
         .iter()
@@ -179,22 +182,24 @@ fn case_variants_of_rules_dir_in_worktree_are_gated() {
             )
         })
         .collect();
-    assert_all_gated(&f, &wt, cases);
+    assert_all_allowed(&f, &wt, cases);
 }
 
 #[test]
-fn multiedit_on_rules_file_in_worktree_is_gated() {
+// user ruling 2026-12-06 routes-allow (supersedes 2026-12-01): real linked worktree, crate source -> Allow.
+fn multiedit_on_rules_file_in_worktree_is_allowed() {
     let (f, wt) = setup("g2");
     let p = wt.join("crates/blastguard/rules/kill.toml");
     let input = serde_json::json!({
         "file_path": p.display().to_string(),
         "edits": [{ "old_string": "a", "new_string": "b" }],
     });
-    assert_all_gated(&f, &wt, vec![("MultiEdit", input)]);
+    assert_all_allowed(&f, &wt, vec![("MultiEdit", input)]);
 }
 
 #[test]
-fn bash_write_routes_to_rules_file_in_worktree_are_gated() {
+// user ruling 2026-12-06 routes-allow (supersedes 2026-12-01): real linked worktree, crate source -> Allow.
+fn bash_write_routes_to_rules_file_in_worktree_are_allowed() {
     let (f, wt) = setup("g3");
     let q = wt.join("crates/blastguard/rules/kill.toml");
     let q = q.display();
@@ -205,16 +210,17 @@ fn bash_write_routes_to_rules_file_in_worktree_are_gated() {
         bash(format!("mv /tmp/x {q}")),
         bash(format!("rm {q}")),
     ];
-    assert_all_gated(&f, &wt, cases);
+    assert_all_allowed(&f, &wt, cases);
 }
 
 #[test]
-fn rm_or_mv_of_parent_crate_dir_in_worktree_is_gated() {
+// user ruling 2026-12-06 routes-allow (supersedes 2026-12-01): real linked worktree; rm/mv of a whole crate dir is crate-source mutation -> Allow.
+fn rm_or_mv_of_parent_crate_dir_in_worktree_is_allowed() {
     let (f, wt) = setup("g4");
     let d = wt.join("crates/blastguard");
     let d = d.display();
     let cases = vec![bash(format!("rm -rf {d}")), bash(format!("mv {d} /tmp/y"))];
-    assert_all_gated(&f, &wt, cases);
+    assert_all_allowed(&f, &wt, cases);
 }
 
 /// CONTROLS (FP guard): neighbours of `rules/` in a worktree stay Allow.

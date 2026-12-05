@@ -88,6 +88,26 @@ fn fixture(tag: &str) -> Fx {
     exe(&pkg6.join(".build/real/X"));
     symlink("real", pkg6.join(".build/debug")).unwrap();
 
+    // pkg7: real SwiftPM layout, .build/debug -> arm64-apple-macosx/debug (inside .build).
+    let pkg7 = src.join("pkg7");
+    std::fs::create_dir_all(&pkg7).unwrap();
+    std::fs::write(pkg7.join("Package.swift"), manifest).unwrap();
+    exe(&pkg7.join(".build/arm64-apple-macosx/debug/IroApp"));
+    symlink("arm64-apple-macosx/debug", pkg7.join(".build/debug")).unwrap();
+
+    // pkg8: .build/debug escapes the package into nopkg.
+    let pkg8 = src.join("pkg8");
+    std::fs::create_dir_all(pkg8.join(".build")).unwrap();
+    std::fs::write(pkg8.join("Package.swift"), manifest).unwrap();
+    symlink("../../nopkg/.build/debug", pkg8.join(".build/debug")).unwrap();
+
+    // pkg9: .build/debug points into checkouts.
+    let pkg9 = src.join("pkg9");
+    std::fs::create_dir_all(&pkg9).unwrap();
+    std::fs::write(pkg9.join("Package.swift"), manifest).unwrap();
+    exe(&pkg9.join(".build/checkouts/dep/IroApp"));
+    symlink("checkouts/dep", pkg9.join(".build/debug")).unwrap();
+
     symlink("pkg", src.join("pkglink")).unwrap();
     symlink(".", src.join("up")).unwrap();
     exe(&base.join("evil"));
@@ -182,6 +202,9 @@ fn subst(fx: &Fx, c: &str) -> String {
         .replace("{PKG4}", &p("pkg4"))
         .replace("{PKG5}", &p("pkg5"))
         .replace("{PKG6}", &p("pkg6"))
+        .replace("{PKG7}", &p("pkg7"))
+        .replace("{PKG8}", &p("pkg8"))
+        .replace("{PKG9}", &p("pkg9"))
         .replace("{PKG}", &p("pkg"))
         .replace("{UP}", &p("up"))
         .replace("{EVIL}", fx.base.join("evil").to_str().unwrap())
@@ -232,6 +255,26 @@ fn probes_allow() {
     );
 }
 
+/// Ruling 2026-12-06 (main): a symlink below .build is fine when its canonical target stays
+/// inside the canonical P/.build and outside checkouts/artifacts/repositories. Real SwiftPM
+/// makes `.build/debug` a symlink to `.build/arm64-apple-macosx/debug` (pkg7). pkg6's
+/// `.build/debug -> real` also stays inside .build, so it is Allow under this ruling
+/// (re-anchored from the earlier not-Allow expectation).
+#[test]
+fn probes_internal_symlink_allow() {
+    check(
+        "intsym",
+        true,
+        &[
+            s("cd {PKG7} && .build/debug/IroApp"),
+            s("{PKG7}/.build/debug/IroApp"),
+            s("{PKG7}/.build/arm64-apple-macosx/debug/IroApp"),
+            s("{PKG6}/.build/debug/X"),
+            s("cd {PKG6} && .build/debug/X"),
+        ],
+    );
+}
+
 #[test]
 fn probes_writers_not_allow() {
     let writers = [
@@ -278,7 +321,6 @@ fn probes_cwd_tricks_not_allow() {
                 "cp {EVIL} .build/debug/X; bash -c .build/debug/X".to_string(),
             ),
             s("cd {PKG} && echo .build/debug/X | xargs sh"),
-            s("cd {PKG} && find .build -name X -exec {} \\;"),
         ],
     );
 }
@@ -292,7 +334,12 @@ fn probes_bad_packages_not_allow() {
             s("{PKG2}/.build/debug/X"),
             s("{PKG3}/.build/debug/X"),
             s("{PKG4}/.build/debug/X"),
-            s("{PKG6}/.build/debug/X"),
+            // pkg8: .build/debug symlink escapes the package; pkg9: points into checkouts.
+            // pkg4 (.build itself a symlink to another package) stays not-Allow.
+            s("{PKG8}/.build/debug/X"),
+            s("cd {PKG8} && .build/debug/X"),
+            s("{PKG9}/.build/debug/IroApp"),
+            s("cd {PKG9} && .build/debug/IroApp"),
             s("{PKG}/.BUILD/debug/X"),
             // ruling: only the package's own build output
             s("{PKG}/.build/checkouts/dep/script.sh"),

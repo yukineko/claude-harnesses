@@ -213,3 +213,28 @@ fn round2_controls_stay_allow() {
     let cases: Vec<(&str, &str)> = cmds.iter().map(|c| (*c, "allow")).collect();
     assert_all("c", &cases);
 }
+
+/// Round 3 (main-session probe of f42147f52): a quoted system path holding a
+/// space, quote or backslash is not read as a literal path on the cp/mv
+/// route (`protected_call` / `system_path_block`), so it falls through to
+/// Allow. f42147f52 fixed the same defect only for `judge()`.
+#[test]
+fn quoted_system_paths_on_copy_route_are_deny() {
+    let cmds = [
+        "cp f '/etc/new file'",
+        "mv f \"/etc/a b\"",
+        "cp f /etc/new\\ file",
+        "install f '/usr/local/bin/a b'",
+        "ln -s f '/etc/a b'",
+        "cp -r d '/Library/LaunchDaemons/a b'",
+    ];
+    let cases: Vec<(&str, &str)> = cmds.iter().map(|c| (*c, "deny")).collect();
+    assert_all("q", &cases);
+}
+
+#[test]
+fn quoted_local_paths_stay_allow() {
+    let cmds = ["cp f './new file'", "mv f \"a b\"", "cp f new\\ file"];
+    let cases: Vec<(&str, &str)> = cmds.iter().map(|c| (*c, "allow")).collect();
+    assert_all("ql", &cases);
+}

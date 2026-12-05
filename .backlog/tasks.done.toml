@@ -104081,3 +104081,72 @@ rev = "062aed01c30b6d905fdaecf6f755c1fb8ce5fd4c"
 kind = "not-executed"
 executed = false
 note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"
+
+[[task]]
+id = "15556cf0"
+title = "blastguard: backlog_4a1cf1ad downgrade control returns allow, expected ask, on main"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "blastguard",
+    "fail-open",
+    "p1",
+]
+touched_files = []
+status = "done"
+notes = "Observed at main 3fbad197a and at 8308b5ba6 (fresh worktree): controls_downgrade_is_ask_and_stays_inside_interpreter_program_text gets allow (empty hook stdout) instead of ask. Bisect inconclusive (fails at the supposed good rev). Classification undetermined."
+created_at = 1796439346
+updated_at = 1796444045
+weight = 0.0
+issue_number = 2057
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2057"
+issue_closed_at = 1796444048
+rev = 1
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -q -p blastguard --test backlog_4a1cf1ad controls_downgrade_is_ask_and_stays_inside_interpreter_program_text"
+rev = "2331e52278083fbb6baac331174b05e0f79960ba"
+observed_at = 1796439346
+detail = """
+exit 101: aded case must be Ask, not allow: 
+  left: "allow"
+ right: "ask"
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    controls_downgrade_is_ask_and_stays_inside_interpreter_program_text
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 1 filtered out; finished in 0.48s
+
+error: test failed, to rerun pass `-p blastguard --test backlog_4a1cf1ad`"""
+
+[task.closure]
+reason = "fixed"
+
+[task.closure.green]
+runner = "cargo-test"
+cmd = "cargo test -p blastguard --test backlog_4a1cf1ad"
+exit = 0
+passed = 2
+rev = "d993e7e2a5e98c07175edffa2c04595144ed3a66"
+observed_at = 1796444044
+output_digest = "sha256:dbc8ae8ae6aa53e696f5cee2c71b574120219c1817ec5047552f48bea165f081"
+excerpt = """
+
+running 2 tests
+test backtick_claims_json_in_quoted_python_heredoc_is_not_denied ... ok
+test controls_downgrade_is_allow_and_stays_inside_interpreter_program_text ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.86s
+
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.09s
+     Running tests/backlog_4a1cf1ad.rs (target/debug/deps/backlog_4a1cf1ad-d62e5d5a05d127a1)
+"""
+
+[task.closure.red]
+rev = "062aed01c30b6d905fdaecf6f755c1fb8ce5fd4c"
+kind = "not-executed"
+executed = false
+note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"

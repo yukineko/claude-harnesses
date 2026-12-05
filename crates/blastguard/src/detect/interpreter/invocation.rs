@@ -1049,7 +1049,9 @@ fn perl_exec_scan(program: &str, unread: &mut bool, depth: usize, init: Option<c
                     let delim_ok = !d.is_alphanumeric()
                         && d != '_'
                         && !is_key
-                        && (!spaced || matches!(d, '(' | '{' | '[' | '<' | '/'));
+                        // After whitespace any punctuation except `#` (a comment
+                        // there) opens the quote-like (`q !x!`).
+                        && (!spaced || d != '#');
                     if delim_ok {
                         i = j;
                         let bracket = matches!(d, '{' | '(' | '[' | '<');
@@ -1100,7 +1102,8 @@ fn perl_exec_scan(program: &str, unread: &mut bool, depth: usize, init: Option<c
             while b > 0 && cs[b - 1].is_whitespace() {
                 b -= 1;
             }
-            last_word_is_builtin_position = b == 0 || !matches!(cs[b - 1], '>' | ':' | '%' | '&');
+            last_word_is_builtin_position =
+                b == 0 || !matches!(cs[b - 1], '>' | ':' | '%' | '&' | '*');
             last_word = word;
             continue;
         }

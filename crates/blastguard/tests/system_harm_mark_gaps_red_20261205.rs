@@ -351,6 +351,81 @@ fn own_tmpdir_and_contents_never_marked() {
     assert!(failures.is_empty(), "{}", failures.join("\n"));
 }
 
+fn run_tmp(tmp: &str, cmd: &str) -> Decision {
+    let roots = SafeRoots::new(
+        Some("/Users/yuki/src/proj"),
+        Some("/Users/yuki/src/proj"),
+        Some("/Users/yuki"),
+        Some(tmp),
+        Some(identity),
+    );
+    detect::detect_scoped("Bash", Some(&json!({ "command": cmd })), &roots)
+}
+
+fn marked_deny_failure_tmp(tmp: &str, cmd: &str) -> Option<String> {
+    let d = run_tmp(tmp, cmd);
+    if !matches!(d, Decision::Deny(_)) {
+        return Some(format!("[tmp={tmp}] {cmd:?} must be Deny, got {d:?}"));
+    }
+    if !d.is_system_harm() {
+        return Some(format!(
+            "[tmp={tmp}] {cmd:?} is Deny but lacks the mark: {d:?}"
+        ));
+    }
+    None
+}
+
+/// F-A: a TMPDIR at/under home must not unmark home.
+#[test]
+fn tmpdir_at_or_under_home_keeps_home_marked() {
+    let mut failures: Vec<String> = [
+        "rm -rf ~",
+        "rm -rf ~/.ssh",
+        "find ~ -delete",
+        "sudo rm -rf ~",
+        "rm -rf /Users/yuki",
+    ]
+    .iter()
+    .filter_map(|c| marked_deny_failure_tmp("/Users/yuki", c))
+    .collect();
+    failures.extend(marked_deny_failure_tmp("/Users/yuki/.ssh", "rm -rf ~/.ssh"));
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
+/// F-B: the session's own TMPDIR root itself is not marked.
+#[test]
+fn own_tmpdir_root_not_marked() {
+    let tmp = "/var/folders/ab/xyz/T";
+    let failures: Vec<String> = [
+        "rm -rf /var/folders/ab/xyz/T",
+        "rm -rf /var/folders/ab/xyz/T/",
+        "find /var/folders/ab/xyz/T | xargs rm -rf",
+    ]
+    .iter()
+    .filter_map(|c| {
+        let d = run_tmp(tmp, c);
+        d.is_system_harm()
+            .then(|| format!("{c:?} wrongly marked: {d:?}"))
+    })
+    .collect();
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
+/// F-C: a bucket TMPDIR (/var/folders/ab) is not accepted as own TMPDIR
+/// (policy: restrictive). Only /var/folders/<xx>/<id>/T and below count.
+#[test]
+fn bucket_tmpdir_not_accepted_as_own() {
+    let tmp = "/var/folders/ab";
+    let failures: Vec<String> = ["rm -rf /var/folders/ab/*", "rm -rf /var/folders/ab/xyz"]
+        .iter()
+        .filter_map(|c| {
+            let d = run_tmp(tmp, c);
+            (!d.is_system_harm()).then(|| format!("{c:?} must be marked, got {d:?}"))
+        })
+        .collect();
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
 /// F3: a quoted tilde is not expanded; it names the relative path `./~`.
 #[test]
 fn quoted_tilde_not_marked() {

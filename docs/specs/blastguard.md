@@ -2174,4 +2174,5 @@ driver セッションでは `ask` を出さない機構を blastguard 自身に
 - 未知 wrapper: 表に無い head の最後の operand が interpreter 語（`cat x.py | foo python`）なら、その interpreter の stdin program として Deny。operand を実行しないと分かっている head は `INERT` 表（grep、git、pip 等）。
 - stdin がリテラル（`echo ls | ssh host`）なら本文として判定し、`echo ls | sh` と同じ判定にする。`echo`/`printf` feeder で FromCommand の場合は interpreter 直接と同じく Undetermined。
 - 変わらないもの: stdin の無い `ssh host ls`、`docker exec c ls`。テスト: `remote_deferred_stdin_exec_red_20261202.rs`、`unknown_wrapper_stdin_program_red_20261202.rs`、`stdin_executor_controls_20261205.rs`。
-- 証明しないこと: 表に無い executor / runner、`-c` shell の inherited stdin 経由の executor。
+- 0.2.1354 の是正（verifier、`stdin_executor_verifier_20261205.rs`）: ssh の短オプションは getopt 解釈（`-Tp 22`、`-lnobody`、`-Jbastion`、値文字 B/P/J/l/p 等）、ssh の remote command は 1 語でも空白で再分割（`'bash -s'`）、`exec` / `sudo` は透過、`-s` / `--` / `-` の後ろの operand があっても interpreter は stdin を読む、`compose exec` / `at -v|-b|-q` / kubectl `-f` を修正、pyenv / asdf / conda run / npm exec は executor 行にした。未知 wrapper では option の直後の語はその値として interpreter 語に数えない（`shellcheck -s bash`、`pygmentize -l python`、`fzf --query python`）。表が Rust なのは、facts 抽出が head 一覧を toml から読めないため（例外）。
+- 証明しないこと: 表に無い executor / runner、`-c` shell の inherited stdin 経由の executor、interpreter が option の直後に来る未知 wrapper（`foo -x python`）。

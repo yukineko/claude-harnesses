@@ -5,191 +5,213 @@
 //! Two row tables, no per-command shape function:
 //!
 //! * [`EXECUTORS`]: remote or deferred executors (`ssh host`, `docker exec -i`,
-//!   `kubectl exec -i`, `at`, ...). Each row says how to find the command the
-//!   executor runs (its operand words after `skip` positionals) and which flag
-//!   forwards stdin. The stdin text is the program that runs on the remote host /
-//!   in the container / from the `at` queue, so a stdin that is not literal text
-//!   is Deny, with the same rule (`interpreter-stdin-program-denied`) as
-//!   `cat x.sh | sh`; a literal stdin is judged as that shell's body, as
+//!   `kubectl exec -i`, `at`, `conda run`, ...). Each row says how to find the
+//!   command the executor runs (options by getopt rules, then `skip` positionals)
+//!   and which flag forwards stdin. The stdin text is the program that runs on the
+//!   remote host / in the container / from the `at` queue, so a stdin that is not
+//!   literal text is Deny, with the same rule (`interpreter-stdin-program-denied`)
+//!   as `cat x.sh | sh`; a literal stdin is judged as that shell's body, as
 //!   `echo ls | sh` is.
 //! * [`INERT`]: heads known never to run their operands. An unknown head with an
-//!   interpreter word as its last operand (`cat x.py | foo python`) may be a
-//!   wrapper that starts that interpreter, so its stdin is the interpreter's
-//!   program. `grep python` etc. are listed here and unchanged.
+//!   interpreter word as an operand (`cat x.py | foo python`) may be a wrapper
+//!   that starts that interpreter, so its stdin is the interpreter's program. An
+//!   interpreter word that directly follows an option word (`-s bash`,
+//!   `--query python`) is taken as that option's value, not as the interpreter.
 //!
-//! Does NOT prove: executors or runners that are in neither table; an executor
-//! reached through an inherited stdin of an enclosing `-c` shell; `ssh` options
-//! whose arity is missing from the row (the option's value is then read as the
-//! host or command, which widens toward Deny only when it spells an interpreter).
+//! Exception to rules-as-data (docs/specs/blastguard-declarative-rules.md): these
+//! tables are Rust, not toml, because the facts extraction cannot read head lists
+//! from toml yet. The verdict itself is the toml rule
+//! `interpreter-stdin-program-denied`.
+//!
+//! Does NOT prove: executors or runners in neither table; an executor reached
+//! through the inherited stdin of an enclosing `-c` shell; an unknown wrapper
+//! whose interpreter follows an option (`foo -x python`); an interpreter option
+//! value spelled outside the small value-letter sets below.
 
 use super::*;
 
 /// One remote / deferred executor. `subs` are the accepted subcommand spellings
-/// (empty: the head itself executes). `val_opts` take a separate value word.
-/// `stdin_flags` are the (short letters, long names) that forward stdin; both
-/// empty means stdin is always forwarded. `skip` positionals (host, container,
-/// pod) precede the remote command. `no_stdin_opts` are short letters that make
-/// the executor read no program from stdin.
+/// (empty: the head itself executes). `val_short` / `val_long` take a value (getopt:
+/// a clustered letter takes the rest of the word). Both `stdin_*` empty means stdin
+/// is always forwarded. `skip` positionals (host, container, pod) precede the
+/// command; `dashdash` makes `--` start the command (`kubectl exec p -- sh`);
+/// `joins` re-splits the words as the remote shell does (`ssh host 'bash -s'`).
 struct Executor {
     head: &'static str,
     subs: &'static [&'static str],
-    val_opts: &'static [&'static str],
+    val_short: &'static str,
+    val_long: &'static [&'static str],
     stdin_short: &'static str,
     stdin_long: &'static [&'static str],
-    skip: usize,
     no_stdin_short: &'static str,
-    /// True when no remote command word means the executor's own shell / job
-    /// reads stdin (`ssh host`, `at now`); false when stdin is then not forwarded
-    /// as a program (`docker exec c` has no command and fails).
+    skip: usize,
+    dashdash: bool,
+    joins: bool,
+    /// No command word means the executor's own shell / job reads stdin.
     bare_reads_stdin: bool,
 }
+
+const BASE: Executor = Executor {
+    head: "",
+    subs: &[],
+    val_short: "",
+    val_long: &[],
+    stdin_short: "",
+    stdin_long: &[],
+    no_stdin_short: "",
+    skip: 1,
+    dashdash: false,
+    joins: false,
+    bare_reads_stdin: false,
+};
+
+const CONTAINER_LONG: &[&str] = &[
+    "env",
+    "env-file",
+    "user",
+    "workdir",
+    "detach-keys",
+    "host",
+    "context",
+    "config",
+    "log-level",
+    "connection",
+    "index",
+    "file",
+    "project-name",
+    "profile",
+];
+const KUBE_LONG: &[&str] = &[
+    "container",
+    "namespace",
+    "filename",
+    "pod-running-timeout",
+    "context",
+    "kubeconfig",
+    "server",
+    "user",
+    "cluster",
+    "token",
+];
 
 const EXECUTORS: &[Executor] = &[
     Executor {
         head: "ssh",
-        subs: &[],
-        val_opts: &[
-            "-b", "-c", "-D", "-E", "-e", "-F", "-I", "-i", "-J", "-L", "-l", "-m", "-O", "-o",
-            "-p", "-Q", "-R", "-S", "-W", "-w",
-        ],
-        stdin_short: "",
-        stdin_long: &[],
-        skip: 1,
+        val_short: "BbcDEeFIiJLlmOoPpQRSWw",
         no_stdin_short: "n",
+        joins: true,
         bare_reads_stdin: true,
+        ..BASE
     },
     Executor {
         head: "docker",
         subs: &["exec", "container exec"],
-        val_opts: &[
-            "-e",
-            "-u",
-            "-w",
-            "--env",
-            "--env-file",
-            "--user",
-            "--workdir",
-            "--detach-keys",
-            "-H",
-            "--host",
-            "--context",
-            "-c",
-            "--config",
-            "-l",
-            "--log-level",
-        ],
+        val_short: "euwHcl",
+        val_long: CONTAINER_LONG,
         stdin_short: "i",
-        stdin_long: &["--interactive"],
-        skip: 1,
-        no_stdin_short: "",
-        bare_reads_stdin: false,
+        stdin_long: &["interactive"],
+        ..BASE
+    },
+    // `compose exec` forwards stdin unless detached; `-T` only drops the tty.
+    Executor {
+        head: "docker",
+        subs: &["compose exec"],
+        val_short: "euwHclfp",
+        val_long: CONTAINER_LONG,
+        ..BASE
+    },
+    Executor {
+        head: "docker-compose",
+        subs: &["exec"],
+        val_short: "euwfp",
+        val_long: CONTAINER_LONG,
+        ..BASE
     },
     Executor {
         head: "podman",
         subs: &["exec", "container exec"],
-        val_opts: &[
-            "-e",
-            "-u",
-            "-w",
-            "--env",
-            "--env-file",
-            "--user",
-            "--workdir",
-            "--detach-keys",
-            "-H",
-            "--host",
-            "--context",
-            "--connection",
-            "-c",
-        ],
+        val_short: "euwHc",
+        val_long: CONTAINER_LONG,
         stdin_short: "i",
-        stdin_long: &["--interactive"],
-        skip: 1,
-        no_stdin_short: "",
-        bare_reads_stdin: false,
+        stdin_long: &["interactive"],
+        ..BASE
     },
     Executor {
         head: "nerdctl",
         subs: &["exec", "container exec"],
-        val_opts: &[
-            "-e",
-            "-u",
-            "-w",
-            "--env",
-            "--env-file",
-            "--user",
-            "--workdir",
-            "-n",
-        ],
+        val_short: "euwn",
+        val_long: CONTAINER_LONG,
         stdin_short: "i",
-        stdin_long: &["--interactive"],
-        skip: 1,
-        no_stdin_short: "",
-        bare_reads_stdin: false,
+        stdin_long: &["interactive"],
+        ..BASE
     },
     Executor {
         head: "kubectl",
         subs: &["exec"],
-        val_opts: &[
-            "-c",
-            "--container",
-            "-n",
-            "--namespace",
-            "-f",
-            "--filename",
-            "--pod-running-timeout",
-            "--context",
-            "--kubeconfig",
-            "-s",
-            "--server",
-            "--user",
-            "--cluster",
-            "--token",
-        ],
+        val_short: "cnfs",
+        val_long: KUBE_LONG,
         stdin_short: "i",
-        stdin_long: &["--stdin"],
-        skip: 1,
-        no_stdin_short: "",
-        bare_reads_stdin: false,
+        stdin_long: &["stdin"],
+        dashdash: true,
+        ..BASE
     },
     Executor {
         head: "oc",
         subs: &["exec", "rsh"],
-        val_opts: &[
-            "-c",
-            "--container",
-            "-n",
-            "--namespace",
-            "--context",
-            "--token",
-        ],
+        val_short: "cnfs",
+        val_long: KUBE_LONG,
         stdin_short: "i",
-        stdin_long: &["--stdin"],
-        skip: 1,
-        no_stdin_short: "",
-        bare_reads_stdin: false,
+        stdin_long: &["stdin"],
+        dashdash: true,
+        ..BASE
     },
-    // `at` / `batch`: the job text is read from stdin unless `-f FILE` names a
-    // file or the flag lists / removes / shows jobs.
+    // `at` / `batch`: the job text is read from stdin unless `-f FILE` names a file
+    // or the flag lists / removes / shows jobs (`-v` and `-b` still read stdin).
     Executor {
         head: "at",
-        subs: &[],
-        val_opts: &["-q", "-f", "-t", "-m"],
-        stdin_short: "",
-        stdin_long: &[],
+        val_short: "qft",
+        no_stdin_short: "frdlcV",
         skip: usize::MAX,
-        no_stdin_short: "frdlcvVbk",
         bare_reads_stdin: true,
+        ..BASE
     },
     Executor {
         head: "batch",
-        subs: &[],
-        val_opts: &["-q", "-f", "-t"],
-        stdin_short: "",
-        stdin_long: &[],
+        val_short: "qft",
+        no_stdin_short: "frdlcV",
         skip: usize::MAX,
-        no_stdin_short: "frdlcvVbk",
         bare_reads_stdin: true,
+        ..BASE
+    },
+    // Tool launchers: the words after the subcommand run as a command.
+    Executor {
+        head: "pyenv",
+        subs: &["exec"],
+        skip: 0,
+        ..BASE
+    },
+    Executor {
+        head: "asdf",
+        subs: &["exec"],
+        skip: 0,
+        ..BASE
+    },
+    Executor {
+        head: "conda",
+        subs: &["run"],
+        val_short: "np",
+        val_long: &["name", "prefix"],
+        skip: 0,
+        ..BASE
+    },
+    Executor {
+        head: "npm",
+        subs: &["exec"],
+        val_short: "p",
+        val_long: &["package", "workspace"],
+        skip: 0,
+        dashdash: true,
+        ..BASE
     },
 ];
 
@@ -300,126 +322,206 @@ const INERT: &[&str] = &[
     "rsync",
 ];
 
+/// Heads that run the command after them without changing its stdin.
+const TRANSPARENT: &[&str] = &["exec", "sudo", "doas", "nohup", "command"];
+
+type Words = Vec<Option<String>>;
+
 fn lit(w: &Word) -> Option<&str> {
     literal(w).ok()
 }
 
-/// The remote command words of `args` for `ex`, `None` when the executor reads no
-/// program from stdin (no subcommand match, stdin not forwarded, an excluded flag).
-/// An empty vector is "no command word": the executor's own shell / job.
-fn remote_command<'a>(ex: &Executor, args: &'a [Word]) -> Option<Vec<&'a Word>> {
-    let mut i = 0;
-    // The subcommand words, with option words (and their values) skipped.
-    let mut subs_seen: Vec<String> = Vec::new();
-    let want = ex
-        .subs
-        .iter()
-        .map(|s| s.split(' ').count())
-        .max()
-        .unwrap_or(0);
-    while subs_seen.len() < want {
-        let w = args.get(i)?;
-        let t = lit(w)?;
-        i += 1;
-        if t.starts_with('-') && t.len() > 1 {
-            if ex.val_opts.contains(&t) {
-                i += 1;
-            }
-            continue;
+fn is_opt(t: &str) -> bool {
+    t.starts_with('-') && t.len() > 1
+}
+
+struct OptFx {
+    /// The option's value is the next word.
+    next: bool,
+    stdin: bool,
+    no_stdin: bool,
+}
+
+/// One option word `t` of `ex`, read as getopt does: a clustered value letter
+/// takes the rest of the word as its value.
+fn opt_fx(ex: &Executor, t: &str) -> OptFx {
+    let mut fx = OptFx {
+        next: false,
+        stdin: false,
+        no_stdin: false,
+    };
+    if let Some(long) = t.strip_prefix("--") {
+        let (name, has_value) = match long.split_once('=') {
+            Some((n, _)) => (n, true),
+            None => (long, false),
+        };
+        fx.stdin = ex.stdin_long.contains(&name);
+        fx.next = !has_value && ex.val_long.contains(&name);
+        return fx;
+    }
+    let letters: Vec<char> = t.chars().skip(1).collect();
+    for (n, c) in letters.iter().enumerate() {
+        if ex.no_stdin_short.contains(*c) {
+            fx.no_stdin = true;
         }
-        subs_seen.push(t.to_string());
-        let joined = subs_seen.join(" ");
-        if ex.subs.contains(&joined.as_str()) {
+        if ex.val_short.contains(*c) {
+            fx.next = n + 1 == letters.len();
             break;
         }
-        if !ex.subs.iter().any(|s| s.starts_with(&joined)) {
-            return None;
+        if ex.stdin_short.contains(*c) {
+            fx.stdin = true;
         }
     }
-    if ex.subs.is_empty() {
-        i = 0;
+    fx
+}
+
+/// The command words of `args` for `ex`, `None` when the executor reads no program
+/// from stdin (subcommand not matched, stdin not forwarded, an excluded flag).
+/// An empty vector is "no command word": the executor's own shell / job.
+fn remote_command(ex: &Executor, args: &[Word]) -> Option<Words> {
+    let mut i = 0;
+    if !ex.subs.is_empty() {
+        let want = ex
+            .subs
+            .iter()
+            .map(|s| s.split(' ').count())
+            .max()
+            .unwrap_or(0);
+        let mut seen: Vec<String> = Vec::new();
+        while seen.len() < want {
+            let t = lit(args.get(i)?)?;
+            i += 1;
+            if is_opt(t) {
+                if opt_fx(ex, t).next {
+                    i += 1;
+                }
+                continue;
+            }
+            seen.push(t.to_string());
+            let joined = seen.join(" ");
+            if ex.subs.contains(&joined.as_str()) {
+                break;
+            }
+            if !ex.subs.iter().any(|s| s.starts_with(&joined)) {
+                return None;
+            }
+        }
     }
-    let mut stdin_forwarded = ex.stdin_short.is_empty() && ex.stdin_long.is_empty();
+    let mut forwarded = ex.stdin_short.is_empty() && ex.stdin_long.is_empty();
     let mut positionals = 0;
-    let mut command: Vec<&Word> = Vec::new();
-    let mut after_sep = false;
+    let mut command: Words = Vec::new();
+    let mut in_command = false;
     while let Some(w) = args.get(i) {
         i += 1;
         let t = lit(w);
-        if after_sep || (positionals >= ex.skip && ex.skip != usize::MAX && !is_opt(t)) {
-            command.push(w);
-            after_sep = true;
+        let opt = t.is_some_and(is_opt);
+        if in_command || (positionals >= ex.skip && !opt) {
+            in_command = true;
+            command.push(t.map(str::to_string));
             continue;
         }
         match t {
-            Some("--") => {
-                if positionals >= ex.skip {
-                    after_sep = true;
+            Some("--") => in_command = ex.dashdash || positionals >= ex.skip,
+            Some(o) if opt => {
+                let fx = opt_fx(ex, o);
+                if fx.no_stdin {
+                    return None;
                 }
-            }
-            Some(o) if is_opt(Some(o)) => {
-                if let Some(long) = o.strip_prefix("--") {
-                    let name = long.split('=').next().unwrap_or(long);
-                    if ex
-                        .stdin_long
-                        .iter()
-                        .any(|l| l.trim_start_matches("--") == name)
-                    {
-                        stdin_forwarded = true;
-                    }
-                } else if !o.contains('=') {
-                    let letters = &o[1..];
-                    if letters.chars().any(|c| ex.no_stdin_short.contains(c)) {
-                        return None;
-                    }
-                    if letters.chars().any(|c| ex.stdin_short.contains(c)) {
-                        stdin_forwarded = true;
-                    }
-                }
-                if ex.val_opts.contains(&o) {
-                    i += 1;
-                }
+                forwarded |= fx.stdin;
+                i += usize::from(fx.next);
             }
             _ => positionals += 1,
         }
     }
-    if ex.skip == usize::MAX {
-        command.clear();
+    if ex.joins {
+        command = command
+            .into_iter()
+            .flat_map(|w| match w {
+                Some(s) => s.split_whitespace().map(|p| Some(p.to_string())).collect(),
+                None => vec![None],
+            })
+            .collect();
     }
-    stdin_forwarded.then_some(command)
+    forwarded.then_some(command)
 }
 
-fn is_opt(t: Option<&str>) -> bool {
-    t.is_some_and(|t| t.starts_with('-') && t.len() > 1)
+/// Drop leading transparent heads (`exec`, `sudo -u x`, ...) and their options.
+fn strip_transparent(mut words: &[Option<String>]) -> &[Option<String>] {
+    while let Some(Some(first)) = words.first() {
+        let b = basename(first);
+        if !TRANSPARENT.contains(&b) {
+            break;
+        }
+        words = &words[1..];
+        while let Some(Some(o)) = words.first() {
+            if !is_opt(o) {
+                break;
+            }
+            let takes = matches!(b, "sudo" | "doas") && matches!(o.as_str(), "-u" | "-g" | "-h");
+            words = &words[if takes { 2.min(words.len()) } else { 1 }..];
+        }
+    }
+    words
 }
 
-/// The interpreter a remote command hands its stdin to as the program, or `None`
-/// when the command is something else (data on stdin) or runs a file / `-c` text.
-fn stdin_interpreter(ex: &Executor, command: &[&Word]) -> Option<(Family, String)> {
-    let Some(first) = command.first() else {
-        return ex
-            .bare_reads_stdin
+/// Whether an interpreter of `fam` given `rest` (the words after its name) reads
+/// its program from stdin: `-s` / `-` / no operand, not `-c` / `-e` / `-m` / a
+/// script operand. Operands after `-s` or `--` are arguments of the stdin program.
+fn reads_stdin(fam: Family, rest: &[Option<String>]) -> bool {
+    let (cmd_letters, val_letters) = match fam {
+        Family::Shell => ("c", "oO"),
+        Family::Python => ("cm", "WX"),
+        Family::PerlLike => ("eEmM", ""),
+        Family::Node => ("ep", "r"),
+    };
+    let (mut s_seen, mut after_dd, mut i) = (false, false, 0);
+    while let Some(w) = rest.get(i) {
+        i += 1;
+        let Some(t) = w.as_deref() else { continue };
+        if t == "-" {
+            return true;
+        }
+        if after_dd || !is_opt(t) {
+            return s_seen;
+        }
+        if t == "--" {
+            after_dd = true;
+        } else if let Some(long) = t.strip_prefix("--") {
+            i += usize::from(matches!(long, "rcfile" | "init-file"));
+        } else {
+            let letters: Vec<char> = t.chars().skip(1).collect();
+            for (n, c) in letters.iter().enumerate() {
+                if cmd_letters.contains(*c) {
+                    return false;
+                }
+                if matches!(fam, Family::Shell) && *c == 's' {
+                    s_seen = true;
+                }
+                if val_letters.contains(*c) {
+                    i += usize::from(n + 1 == letters.len());
+                    break;
+                }
+            }
+        }
+    }
+    true
+}
+
+/// The interpreter a command hands its stdin to as the program, or `None` when the
+/// command is something else (data on stdin) or runs a file / `-c` text.
+fn stdin_interpreter(ex: &Executor, command: &[Option<String>]) -> Option<(Family, String)> {
+    let words = strip_transparent(command);
+    let Some(first) = words.first() else {
+        return (ex.bare_reads_stdin && command.is_empty())
             .then(|| (Family::Shell, "sh".to_string()));
     };
     // An undetermined command word may be an interpreter: restrictive side.
-    let Some(name) = lit(first) else {
+    let Some(name) = first.as_deref() else {
         return Some((Family::Shell, "sh".to_string()));
     };
     let base = basename(name);
     let fam = family(base)?;
-    for w in &command[1..] {
-        match lit(w) {
-            Some(t) if t.starts_with('-') && t.len() > 1 => {
-                if !t.starts_with("--") && t[1..].contains('c') {
-                    return None;
-                }
-            }
-            Some("-") => {}
-            Some(_) => return None,
-            None => {}
-        }
-    }
-    Some((fam, base.to_string()))
+    reads_stdin(fam, &words[1..]).then(|| (fam, base.to_string()))
 }
 
 /// The verdict of a non-interpreter head. `Allow` when it is neither a listed
@@ -476,25 +578,25 @@ cannot judge what it would do (Table B.5)",
     }
 }
 
-/// `foo python`: an unknown head whose last operand is an interpreter word (after
-/// optional options) may start that interpreter, which then reads the stdin.
+/// `foo python`: an unknown head with an interpreter word among its operands may
+/// start that interpreter, which then reads the stdin. A word right after an
+/// option word is that option's value (`-s bash`), not the interpreter.
 fn unknown_wrapper_interpreter(base: &str, args: &[Word]) -> Option<(Family, String)> {
     if INERT.contains(&base) || EXECUTORS.iter().any(|e| e.head == base) {
         return None;
     }
-    let mut found = None;
-    for w in args {
-        match lit(w) {
-            Some(t) if t.starts_with('-') && t.len() > 1 => {}
-            Some(t) => {
-                if found.is_some() {
-                    // A word after the interpreter: its operand, not a bare wrapper.
-                    return None;
-                }
-                found = family(basename(t)).map(|f| (f, basename(t).to_string()));
-            }
-            None => found = None,
+    let words: Words = args.iter().map(|w| lit(w).map(str::to_string)).collect();
+    (0..words.len()).find_map(|j| {
+        let t = words[j].as_deref()?;
+        let after_opt = j > 0
+            && words[j - 1]
+                .as_deref()
+                .is_some_and(|p| is_opt(p) && p != "--");
+        if is_opt(t) || after_opt {
+            return None;
         }
-    }
-    found
+        let b = basename(t);
+        let fam = family(b)?;
+        reads_stdin(fam, &words[j + 1..]).then(|| (fam, b.to_string()))
+    })
 }

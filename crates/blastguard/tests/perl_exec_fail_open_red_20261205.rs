@@ -192,3 +192,57 @@ fn perl_inert_programs_mentioning_do_exec_stay_allow() {
     }
     assert!(failures.is_empty(), "{}", failures.join("\n"));
 }
+
+/// Wrap a perl program as `perl -pi -e '<program>' f`, escaping each `'` the
+/// shell way (`'"'"'`) so the test source needs no hand-nested quoting.
+fn perl_cmd(program: &str) -> String {
+    format!("perl -pi -e '{}' f", program.replace('\'', "'\"'\"'"))
+}
+
+/// Round 3 (verifier FAIL on b39ea9901): programs that run code or a shell and
+/// are still Allow at HEAD b39ea9901 (also Allow on base 4b3543800). Rows that
+/// HEAD already denies were dropped.
+const EXEC_PROGRAMS: [&str; 6] = [
+    "print /'/; system q(touch /tmp/pwn); #'",
+    "{ 1 } /'/ and system q(touch /tmp/pwn); #'",
+    "open F, \"touch x\\x7c\"",
+    "open F, \"\\174touch x\"",
+    "open(F, chr(124).q(touch x))",
+    "use IPC::Open2; open2 F, G, q(touch /tmp/pwn)",
+];
+
+/// Round 3 inert programs: Allow on base 4b3543800, Deny at HEAD b39ea9901
+/// (false positives); they must stay Allow.
+const INERT_PROGRAMS: [&str; 5] = [
+    "my %h = (system => 1); print 1",
+    "print; # do not",
+    "eval {1}",
+    "require 5.006; print",
+    "print if /a/ .. /do it/",
+];
+
+#[test]
+fn perl_round3_exec_programs_are_not_allow() {
+    let mut failures = Vec::new();
+    for (i, p) in EXEC_PROGRAMS.iter().enumerate() {
+        let cmd = perl_cmd(p);
+        let (d, r) = perl_rework_decision(&format!("r3-exec-{i}"), &cmd);
+        if d == "allow" {
+            failures.push(format!("{cmd} was allowed ({r})"));
+        }
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
+#[test]
+fn perl_round3_inert_programs_stay_allow() {
+    let mut failures = Vec::new();
+    for (i, p) in INERT_PROGRAMS.iter().enumerate() {
+        let cmd = perl_cmd(p);
+        let (d, r) = perl_rework_decision(&format!("r3-inert-{i}"), &cmd);
+        if d != "allow" {
+            failures.push(format!("{cmd} was {d}, base was allow ({r})"));
+        }
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}

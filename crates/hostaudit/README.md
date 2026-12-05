@@ -57,11 +57,32 @@ clamped to 1..=168).
 - What leaves the machine: source package names and versions to OSV, TLS
   connections to port 443 of the audited hosts, AWS API calls, and (only for
   `hostaudit deps scan`, ruling 2026-12-06) the name and version of each
-  public-registry (crates.io) package in the scanned `Cargo.lock`, sent to
-  the OSV querybatch API. Git, path and other-registry packages are never sent.
+  public-registry package (crates.io, npm via registry.npmjs.org, PyPI, Go
+  modules) in the scanned lockfiles, sent to the OSV querybatch API. Git,
+  path, private-registry, replaced and workspace-member packages are never
+  sent (npm scopes overridden in `.npmrc`, requirements with a custom index
+  and Go modules matching GOPRIVATE/GONOPROXY/GONOSUMDB included).
 - `hostaudit deps scan <repo> [--json]` (folded in from the former cvewatch)
-  checks a repo's `Cargo.lock` against OSV and CISA KEV; exit 0 clean or
-  not_applicable, 1 violation or undetermined, 2 usage error.
+  recursively finds lockfiles (skipping node_modules, target, .git, vendor,
+  .venv): Cargo.lock, package-lock.json (v2/v3; v1 is unsupported),
+  pnpm-lock.yaml (parsed with a real YAML parser; `link:` importers are
+  workspace members, `packages:` entries are default-registry packages unless
+  `.npmrc` overrides the registry), yarn.lock v1 (only entries with a public
+  `resolved` URL are sent), poetry.lock, uv.lock, requirements*.txt (only
+  `==` pins) and go.mod (`require` is the version source; replaced modules
+  are undetermined; go.sum is ignored). Cargo/JS/Python workspace members are
+  not_applicable; any other lockfile type (Gemfile.lock, composer.lock, ...)
+  is undetermined (unsupported). It checks against OSV and CISA KEV; exit 0
+  clean or not_applicable, 1 violation or undetermined, 2 usage error.
+  Known limit: yarn Berry lockfiles are unsupported; uv/pip index settings
+  are only detected from pip.conf, uv.toml, pyproject.toml and env vars.
+- `hostaudit deps scan-all` scans every repo path listed in
+  `~/.hostaudit/deps-targets.json` (JSON array) and appends one row per repo
+  to `~/.hostaudit/deps-reports.jsonl`; a missing/empty/unparsable targets
+  file exits 1. `daily-task --print` includes a `deps scan-all` task, and the
+  single SessionStart line ends with a `deps: V violation / U undetermined /
+  C clean` segment that says UNKNOWN (no/unreadable/garbage rows) or STALE
+  (any repo's newest row older than `HOSTAUDIT_DEPS_STALE_HOURS`, default 36).
 - Secrets: lines containing `-----BEGIN` are dropped, runs of 40 or more
   token characters become `<redacted>`, and settings `env` values and AWS
   credentials are never written.

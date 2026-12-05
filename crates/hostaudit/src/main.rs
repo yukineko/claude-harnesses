@@ -17,6 +17,7 @@ mod finding;
 mod inventory;
 mod linux11;
 mod local;
+mod lockfiles;
 mod osv;
 mod products;
 mod redact;
@@ -79,8 +80,8 @@ enum Cmd {
         #[command(subcommand)]
         sub: Option<AwsCmd>,
     },
-    /// Repository dependency audit (Cargo.lock vs OSV + CISA KEV); package
-    /// names and versions of public-registry crates are sent to OSV.
+    /// Repository dependency audit (lockfiles vs OSV + CISA KEV); package
+    /// names and versions of public-registry packages (crates.io, npm, PyPI, Go) are sent to OSV.
     Deps {
         #[command(subcommand)]
         sub: DepsCmd,
@@ -97,12 +98,16 @@ enum Cmd {
 
 #[derive(Subcommand)]
 enum DepsCmd {
-    /// Scan `<repo>/Cargo.lock` (crates.io packages only) against OSV and CISA KEV.
+    /// Scan the lockfiles under `<repo>` (Cargo/npm/pnpm/yarn/poetry/uv/requirements/go.mod;
+    /// public-registry packages only are sent) against OSV and CISA KEV.
     Scan {
         repo: std::path::PathBuf,
         #[arg(long)]
         json: bool,
     },
+    /// Scan every repo listed in `~/.hostaudit/deps-targets.json` and append one
+    /// row per repo to `~/.hostaudit/deps-reports.jsonl`.
+    ScanAll,
 }
 
 #[derive(Subcommand)]
@@ -296,6 +301,9 @@ fn run(cli: Cli) -> i32 {
         Cmd::Deps {
             sub: DepsCmd::Scan { repo, json },
         } => deps::run_scan(&ctx, &repo, json),
+        Cmd::Deps {
+            sub: DepsCmd::ScanAll,
+        } => deps::run_scan_all(&ctx),
         Cmd::Aws { json, sub } => match sub {
             None => aws::run_aws(&ctx, json),
             Some(AwsCmd::Apply {

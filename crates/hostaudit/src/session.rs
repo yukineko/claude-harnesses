@@ -142,16 +142,26 @@ pub fn daily_stanza() -> Result<String, String> {
          # ~/.hostaudit/reports.jsonl or `overwatch review-queue`. The last output line\n\
          # counts violation / undetermined / warning / clean separately.\n\
          \n\
-         {}\n{}\n{}",
+         {}\n{}\n{}\n{}",
         task("hostaudit-audit", "audit"),
         task("hostaudit-local", "local"),
-        task("hostaudit-aws", "aws")
+        task("hostaudit-aws", "aws"),
+        task("hostaudit-deps", "deps scan-all")
     ))
 }
 
 /// The SessionStart line. Never silent: no report and an unreadable report
 /// both say the state is UNKNOWN.
 pub fn session_message(ctx: &Ctx) -> String {
+    // ONE line: the host part, then the deps segment (never omitted).
+    format!(
+        "{}; {}",
+        host_message(ctx),
+        crate::deps::session_segment(ctx)
+    )
+}
+
+fn host_message(ctx: &Ctx) -> String {
     let p = ctx.state_dir().join("reports.jsonl");
     let text = match harness_core::boundary::read_to_string(&p).require() {
         Required::Determined(Some(t)) => t,

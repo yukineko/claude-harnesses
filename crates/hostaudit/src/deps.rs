@@ -1,21 +1,37 @@
-//! `hostaudit deps scan` (folded in from the former cvewatch P1, ruling
-//! 2026-12-06) — scans a repo's `Cargo.lock` against OSV (crates.io packages
-//! only) and CISA KEV with fail-closed feeds; driven by
-//! `tests/deps_p1_contract.rs`. A failed/empty/unparsable feed or lockfile is
-//! never clean. Fetching, cache freshness and KEV parsing are the shared
-//! implementations in `feeds.rs`; this module only adds the OSV querybatch
-//! flow and its cache layout. Other ecosystems, digest and propose are not
+//! `hostaudit deps scan` / `deps scan-all` (folded in from the former
+//! cvewatch, ruling 2026-12-06) — scans a repo's lockfiles against OSV and
+//! CISA KEV with fail-closed feeds; driven by `tests/deps_p1_contract.rs`,
+//! `tests/deps_p2_lockfiles.rs` and `tests/deps_p2_ops.rs`. A failed/empty/
+//! unparsable feed or lockfile is never clean. Fetching, cache freshness and
+//! KEV parsing are the shared implementations in `feeds.rs`; lockfile
+//! discovery/parsing and the per-package disposition are in `lockfiles.rs`;
+//! this module adds the OSV querybatch flow, its cache layout, `scan-all`, the
+//! reports file and the SessionStart segment. Digest and propose are not
 //! implemented.
+//!
+//! # Lockfiles (recursive; `node_modules`, `target`, `.git`, `vendor`, `.venv` skipped)
+//!
+//! `Cargo.lock`, `package-lock.json` (lockfileVersion 2/3 via `packages`; 1 is
+//! unsupported), `pnpm-lock.yaml`, `yarn.lock` (v1), `poetry.lock`, `uv.lock`,
+//! `requirements*.txt`, `go.mod`. Gemfile.lock, composer.lock and other
+//! lockfile types are reported `undetermined` (`unsupported`), never skipped.
+//! Only public-registry packages (crates.io, registry.npmjs.org, PyPI, the Go
+//! proxy) have name+version sent to OSV; workspace members are
+//! `not_applicable`; everything else is `undetermined` with a reason starting
+//! `not queried`. No lockfile at all is `not_applicable`.
 //!
 //! # Env seam (the contract the tests drive)
 //!
 //! * `HOME` — `~/.hostaudit` is the state/cache dir (hostaudit's state-dir
 //!   seam, `Ctx::state_dir`). Files, all under it:
-//!   * `cache/osv.json`: `{"fetched_at": <unix secs>, "packages": {"<name>@<version>":
-//!     {"osv_ids": ["RUSTSEC-..."], "cves": ["CVE-..."]}}}`
+//!   * `cache/osv.json`: `{"fetched_at": <unix secs>, "packages": {"<key>":
+//!     {"osv_ids": ["RUSTSEC-..."], "cves": ["CVE-..."]}}}` where `<key>` is
+//!     `<name>@<version>` for crates.io and `<ecosystem>/<name>@<version>` otherwise
 //!   * KEV uses hostaudit's shared `kev-cache/kev.json` (`feeds::load_kev`).
 //!   * `last-osv-query.json`: the exact JSON body of the last querybatch request
 //!     (written on every scan that queries OSV, even if the fetch then fails).
+//!   * `deps-targets.json` (array of repo paths) and `deps-reports.jsonl`
+//!     (append-only; one row per target per `scan-all` run).
 //! * `HOSTAUDIT_OSV_API_URL` — OSV API base URL (distinct from
 //!   `HOSTAUDIT_OSV_URL`, the ecosystem-dump feed). `https://...` is fetched
 //!   over the network; `file://<dir>` reads `<dir>/querybatch.json` (batch
@@ -24,27 +40,26 @@
 //! * `HOSTAUDIT_KEV_URL` — KEV feed URL (shared with the other subcommands);
 //!   `file://<path>` reads that JSON file.
 //! * `HOSTAUDIT_MAX_AGE_HOURS` — cache max age for every feed (default 24,
-//!   clamped to 1..=168: 0 means 1, 100000 means 168; an unparsable value means
-//!   1, the restrictive side; parsed in `config.rs`). A cache whose
-//!   `fetched_at` is older than this (or absent/unreadable/in the future) is
-//!   NOT usable.
+//!   clamped to 1..=168; parsed in `config`).
+//! * `HOSTAUDIT_DEPS_STALE_HOURS` — SessionStart staleness threshold per repo
+//!   (default 36h; an unparsable or non-positive value means 1h, the
+//!   restrictive side).
 //!
-//! # Semantics
-//!
-//! A failed fetch falls back to a fresh-enough cache, otherwise the affected
-//! findings are `undetermined` (OSV) / `kev: unknown` (KEV). Never clean, never
-//! `kev: no`, from a failure. Only crates.io packages are sent to OSV; git,
-//! path (no `source`) and other-registry packages are `undetermined` with a
-//! reason containing "not queried".
+//! A failed OSV fetch falls back to a fresh `cache/osv.json` entry; otherwise
+//! findings are `undetermined` (OSV) / `kev: unknown` (KEV). Never clean,
+//! never `kev: no`, from a failure.
 //!
 //! # CLI / exit codes
 //!
 //! `hostaudit deps scan <repo> [--json]`: exit 0 = clean or not_applicable; 1 =
-//! violation or undetermined; 2 = usage error (clap).
+//! violation or undetermined; 2 = usage error (clap). `hostaudit deps
+//! scan-all`: scans `deps-targets.json`, exit 0 only if every target is clean
+//! or not_applicable.
 
 use crate::config::Ctx;
 use crate::feeds::{fetch_text, is_http, post_json, read_stamped, write_json_atomic};
 use crate::finding::{print_err, print_out};
+use crate::lockfiles::{self, Disp, Pkg};
 use harness_core::verdict::{Required, Verdict};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -71,24 +86,8 @@ pub enum Kev {
     Unknown,
 }
 
-/// Where a lockfile package comes from (decides whether it may go to OSV).
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum Source {
-    CratesIo,
-    Git,
-    Path,
-    OtherRegistry,
-}
-
-/// One `[[package]]` of a Cargo.lock.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Package {
-    pub name: String,
-    pub version: String,
-    pub source: Source,
-}
-
-/// Per-package result. JSON: `package`, `version`, `status`, `osv_ids`, `kev`, `reason`.
+/// Per-package result. JSON: `package`, `version`, `status`, `osv_ids`, `kev`,
+/// `reason`, plus `ecosystem` and `lockfile` (repo-relative) for P2.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Finding {
     pub package: String,
@@ -97,67 +96,20 @@ pub struct Finding {
     pub osv_ids: Vec<String>,
     pub kev: Kev,
     pub reason: String,
+    #[serde(default)]
+    pub ecosystem: String,
+    #[serde(default)]
+    pub lockfile: String,
 }
 
-/// Whole-scan report. JSON: `repo`, `status` (overall, worst of findings;
-/// `not_applicable` when there is no Cargo.lock), `findings`.
+/// Whole-scan report. JSON: `repo`, `status` (overall: violation >
+/// undetermined > clean; `not_applicable` when nothing is left to check),
+/// `findings`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Report {
     pub repo: String,
     pub status: Status,
     pub findings: Vec<Finding>,
-}
-
-const CRATES_IO_GIT_INDEX: &str = "registry+https://github.com/rust-lang/crates.io-index";
-const CRATES_IO_SPARSE: &str = "sparse+https://index.crates.io/";
-
-fn classify_source(source: Option<&str>) -> Source {
-    match source {
-        None => Source::Path,
-        Some(s) if s == CRATES_IO_GIT_INDEX || s == CRATES_IO_SPARSE => Source::CratesIo,
-        Some(s) if s.starts_with("git+") => Source::Git,
-        Some(_) => Source::OtherRegistry,
-    }
-}
-
-/// Parse a Cargo.lock. Err = unparsable (caller reports `undetermined`).
-pub fn parse_cargo_lock(text: &str) -> Result<Vec<Package>, String> {
-    let v: toml::Value = toml::from_str(text).map_err(|e| format!("Cargo.lock: {e}"))?;
-    let table = v.as_table().ok_or("Cargo.lock: not a table")?;
-    if !table.contains_key("package") && !table.contains_key("version") {
-        return Err("Cargo.lock: neither `package` nor `version` key (not a lockfile)".into());
-    }
-    // An empty package set would read downstream as "nothing to check = pass".
-    let Some(pkgs) = table.get("package") else {
-        return Err("Cargo.lock: no [[package]] entries (empty set is undetermined)".into());
-    };
-    let arr = pkgs
-        .as_array()
-        .ok_or("Cargo.lock: `package` is not an array")?;
-    let mut out = Vec::with_capacity(arr.len());
-    for (i, p) in arr.iter().enumerate() {
-        let name = p
-            .get("name")
-            .and_then(toml::Value::as_str)
-            .ok_or_else(|| format!("Cargo.lock: package #{i} has no string `name`"))?;
-        let version = p
-            .get("version")
-            .and_then(toml::Value::as_str)
-            .ok_or_else(|| format!("Cargo.lock: package {name} has no string `version`"))?;
-        let source =
-            match p.get("source") {
-                None => None,
-                Some(s) => Some(s.as_str().ok_or_else(|| {
-                    format!("Cargo.lock: package {name} has a non-string `source`")
-                })?),
-            };
-        out.push(Package {
-            name: name.to_string(),
-            version: version.to_string(),
-            source: classify_source(source),
-        });
-    }
-    Ok(out)
 }
 
 // ---------------------------------------------------------------- feeds
@@ -296,11 +248,14 @@ enum Osv {
     Unknown(String),
 }
 
-fn pkg_key(p: &Package) -> String {
-    format!("{}@{}", p.name, p.version)
+fn pkg_key(p: &Pkg) -> String {
+    match p.eco {
+        lockfiles::Eco::Crates => format!("{}@{}", p.name, p.version),
+        e => format!("{}/{}@{}", e.osv(), p.name, p.version),
+    }
 }
 
-fn from_cache(ctx: &Ctx, queried: &[&Package], why: &str) -> Vec<Osv> {
+fn from_cache(ctx: &Ctx, queried: &[&Pkg], why: &str) -> Vec<Osv> {
     let cache = match read_cache(ctx, "osv.json") {
         Ok(c) => c,
         Err(e) => {
@@ -333,7 +288,7 @@ fn from_cache(ctx: &Ctx, queried: &[&Package], why: &str) -> Vec<Osv> {
         .collect()
 }
 
-fn query_osv(ctx: &Ctx, queried: &[&Package]) -> Vec<Osv> {
+fn query_osv(ctx: &Ctx, queried: &[&Pkg]) -> Vec<Osv> {
     let base_raw =
         std::env::var("HOSTAUDIT_OSV_API_URL").unwrap_or_else(|_| DEFAULT_OSV_URL.into());
     let base = base_raw.trim_end_matches('/');
@@ -341,7 +296,7 @@ fn query_osv(ctx: &Ctx, queried: &[&Package]) -> Vec<Osv> {
         .iter()
         .map(|p| {
             serde_json::json!({
-                "package": {"name": p.name, "ecosystem": "crates.io"},
+                "package": {"name": p.name, "ecosystem": p.eco.osv()},
                 "version": p.version,
             })
         })
@@ -401,7 +356,14 @@ fn load_kev(ctx: &Ctx) -> Result<HashSet<String>, String> {
 
 // ----------------------------------------------------------------- scan
 
-fn finding(p: &Package, status: Status, kev: Kev, ids: Vec<String>, reason: String) -> Finding {
+fn mk_finding(
+    p: &Pkg,
+    lockfile: &str,
+    status: Status,
+    kev: Kev,
+    ids: Vec<String>,
+    reason: String,
+) -> Finding {
     Finding {
         package: p.name.clone(),
         version: p.version.clone(),
@@ -409,59 +371,86 @@ fn finding(p: &Package, status: Status, kev: Kev, ids: Vec<String>, reason: Stri
         osv_ids: ids,
         kev,
         reason,
+        ecosystem: p.eco.osv().to_string(),
+        lockfile: lockfile.to_string(),
     }
 }
 
+/// A whole-file / whole-repo problem (unparsable, unreadable, unsupported).
+fn file_finding(name: &str, reason: String) -> Finding {
+    Finding {
+        package: name.to_string(),
+        version: String::new(),
+        status: Status::Undetermined,
+        osv_ids: Vec::new(),
+        kev: Kev::Unknown,
+        reason,
+        ecosystem: String::new(),
+        lockfile: name.to_string(),
+    }
+}
+
+/// violation > undetermined > clean; no clean finding left (none at all, or
+/// only not_applicable ones) = not_applicable.
 fn overall(findings: &[Finding]) -> Status {
     if findings.iter().any(|f| f.status == Status::Violation) {
         Status::Violation
     } else if findings.iter().any(|f| f.status == Status::Undetermined) {
         Status::Undetermined
-    } else {
+    } else if findings.iter().any(|f| f.status == Status::Clean) {
         Status::Clean
+    } else {
+        Status::NotApplicable
     }
 }
 
-fn undetermined_report(repo: &Path, reason: String) -> Report {
+fn report_of(repo: &Path, findings: Vec<Finding>) -> Report {
     Report {
         repo: repo.display().to_string(),
-        status: Status::Undetermined,
-        findings: vec![Finding {
-            package: "Cargo.lock".into(),
-            version: String::new(),
-            status: Status::Undetermined,
-            osv_ids: Vec::new(),
-            kev: Kev::Unknown,
-            reason,
-        }],
+        status: overall(&findings),
+        findings,
     }
 }
 
 /// Scan a repo directory (see the module docs for semantics).
 pub fn scan(ctx: &Ctx, repo: &Path) -> Report {
-    let lock = repo.join("Cargo.lock");
-    let text = match harness_core::boundary::read_to_string(&lock).require() {
-        Required::Determined(Some(t)) => t,
-        Required::Determined(None) => {
-            return Report {
-                repo: repo.display().to_string(),
-                status: Status::NotApplicable,
-                findings: Vec::new(),
-            }
-        }
-        Required::Blocked(why) => {
-            return undetermined_report(repo, format!("Cargo.lock unreadable: {why}"))
+    let disc = match lockfiles::discover(repo) {
+        Ok(d) => d,
+        Err(e) => {
+            return report_of(
+                repo,
+                vec![file_finding(
+                    &repo.display().to_string(),
+                    format!("repo cannot be scanned: {e}"),
+                )],
+            )
         }
     };
-    let pkgs = match parse_cargo_lock(&text) {
-        Ok(p) => p,
-        Err(e) => return undetermined_report(repo, e),
-    };
-    let queried: Vec<&Package> = pkgs
+    let mut findings: Vec<Finding> = disc
+        .errors
         .iter()
-        .filter(|p| p.source == Source::CratesIo)
+        .map(|e| file_finding("(directory walk)", format!("incomplete walk: {e}")))
         .collect();
-    let mut osv: Vec<Osv> = if queried.is_empty() {
+
+    // (lockfile, package) in discovery order; whole-file failures go straight
+    // to findings.
+    let mut all: Vec<(String, Pkg)> = Vec::new();
+    for f in &disc.files {
+        match lockfiles::parse(f, &disc.files) {
+            Ok(pkgs) => all.extend(pkgs.into_iter().map(|p| (f.rel.clone(), p))),
+            Err(e) => findings.push(file_finding(&f.rel, e)),
+        }
+    }
+
+    // One query per distinct sendable package.
+    let mut seen: HashSet<(lockfiles::Eco, String, String)> = HashSet::new();
+    let mut queried: Vec<&Pkg> = Vec::new();
+    for (_, p) in &all {
+        if p.disp == Disp::Send && seen.insert(lockfiles::dedupe_key(p)) {
+            queried.push(p);
+        }
+    }
+    let osv: Vec<Osv> = if queried.is_empty() {
         Vec::new()
     } else {
         query_osv(ctx, &queried)
@@ -471,69 +460,98 @@ pub fn scan(ctx: &Ctx, repo: &Path) -> Report {
         .iter()
         .any(|o| matches!(o, Osv::Known { ids, .. } if !ids.is_empty()));
     let kev = if any_vuln { Some(load_kev(ctx)) } else { None };
+    let mut by_key: HashMap<(lockfiles::Eco, String, String), &Osv> = HashMap::new();
+    for (p, o) in queried.iter().zip(osv.iter()) {
+        by_key.insert(lockfiles::dedupe_key(p), o);
+    }
 
-    osv.reverse();
-    let mut findings = Vec::with_capacity(pkgs.len());
-    for p in &pkgs {
-        if p.source != Source::CratesIo {
-            let what = match p.source {
-                Source::Git => "git source",
-                Source::Path => "path/workspace package (no registry source)",
-                _ => "non-crates.io registry",
-            };
-            findings.push(finding(
-                p,
-                Status::Undetermined,
-                Kev::Unknown,
-                Vec::new(),
-                format!("not queried: {what}; only crates.io packages are sent to OSV"),
-            ));
+    let mut emitted: HashSet<(lockfiles::Eco, String, String, String)> = HashSet::new();
+    for (lock, p) in &all {
+        let (k0, k1, k2) = lockfiles::dedupe_key(p);
+        let tag = match &p.disp {
+            Disp::Send => "send".to_string(),
+            Disp::Na(r) => format!("na:{r}"),
+            Disp::Undet(r) => format!("undet:{r}"),
+        };
+        if !emitted.insert((k0, k1, k2, tag)) {
             continue;
         }
-        let Some(o) = osv.pop() else {
-            findings.push(finding(
+        let f = match &p.disp {
+            Disp::Na(r) => mk_finding(
                 p,
+                lock,
+                Status::NotApplicable,
+                Kev::No,
+                Vec::new(),
+                r.clone(),
+            ),
+            Disp::Undet(r) => mk_finding(
+                p,
+                lock,
                 Status::Undetermined,
                 Kev::Unknown,
                 Vec::new(),
-                "internal: no OSV result for queried package".into(),
-            ));
-            continue;
-        };
-        findings.push(match o {
-            Osv::Unknown(r) => finding(p, Status::Undetermined, Kev::Unknown, Vec::new(), r),
-            Osv::Known { ids, .. } if ids.is_empty() => finding(
-                p,
-                Status::Clean,
-                Kev::No,
-                ids,
-                "no known vulnerabilities in OSV".into(),
+                r.clone(),
             ),
-            Osv::Known { ids, cves } => {
-                let (k, note) = match (&cves, &kev) {
-                    (None, _) => (
-                        Kev::Unknown,
-                        "vuln details unreadable, aliases unknown; KEV unknown".to_string(),
-                    ),
-                    (Some(_), Some(Err(e))) => (Kev::Unknown, format!("KEV feed unavailable: {e}")),
-                    (Some(c), Some(Ok(set))) => {
-                        if c.iter().any(|x| set.contains(x)) {
-                            (Kev::Yes, "in CISA KEV (known exploited)".to_string())
-                        } else {
-                            (Kev::No, "not in CISA KEV".to_string())
-                        }
-                    }
-                    (Some(_), None) => (Kev::Unknown, "KEV not consulted".to_string()),
-                };
-                let reason = format!("vulnerable: {}; {note}", ids.join(", "));
-                finding(p, Status::Violation, k, ids, reason)
-            }
-        });
+            Disp::Send => match by_key.get(&lockfiles::dedupe_key(p)) {
+                None => mk_finding(
+                    p,
+                    lock,
+                    Status::Undetermined,
+                    Kev::Unknown,
+                    Vec::new(),
+                    "internal: no OSV result for queried package".into(),
+                ),
+                Some(o) => osv_finding(p, lock, o, &kev),
+            },
+        };
+        findings.push(f);
     }
-    Report {
-        repo: repo.display().to_string(),
-        status: overall(&findings),
-        findings,
+    report_of(repo, findings)
+}
+
+fn osv_finding(
+    p: &Pkg,
+    lock: &str,
+    o: &Osv,
+    kev: &Option<Result<HashSet<String>, String>>,
+) -> Finding {
+    match o {
+        Osv::Unknown(r) => mk_finding(
+            p,
+            lock,
+            Status::Undetermined,
+            Kev::Unknown,
+            Vec::new(),
+            r.clone(),
+        ),
+        Osv::Known { ids, .. } if ids.is_empty() => mk_finding(
+            p,
+            lock,
+            Status::Clean,
+            Kev::No,
+            Vec::new(),
+            "no known vulnerabilities in OSV".into(),
+        ),
+        Osv::Known { ids, cves } => {
+            let (k, note) = match (cves, kev) {
+                (None, _) => (
+                    Kev::Unknown,
+                    "vuln details unreadable, aliases unknown; KEV unknown".to_string(),
+                ),
+                (Some(_), Some(Err(e))) => (Kev::Unknown, format!("KEV feed unavailable: {e}")),
+                (Some(c), Some(Ok(set))) => {
+                    if c.iter().any(|x| set.contains(x)) {
+                        (Kev::Yes, "in CISA KEV (known exploited)".to_string())
+                    } else {
+                        (Kev::No, "not in CISA KEV".to_string())
+                    }
+                }
+                (Some(_), None) => (Kev::Unknown, "KEV not consulted".to_string()),
+            };
+            let reason = format!("vulnerable: {}; {note}", ids.join(", "));
+            mk_finding(p, lock, Status::Violation, k, ids.clone(), reason)
+        }
     }
 }
 
@@ -579,4 +597,177 @@ pub fn run_scan(ctx: &Ctx, repo: &Path, json: bool) -> i32 {
         }
     }
     verdict_of(&report).exit_code(1)
+}
+
+// -------------------------------------------------------------- scan-all
+
+const TARGETS_FILE: &str = "deps-targets.json";
+const REPORTS_FILE: &str = "deps-reports.jsonl";
+
+/// The targets list; every failure (missing, unparsable, not an array of
+/// strings, empty) is an `Err`: nothing is reported clean.
+fn load_targets(ctx: &Ctx) -> Result<Vec<String>, String> {
+    let p = ctx.state_dir().join(TARGETS_FILE);
+    let text = match harness_core::boundary::read_to_string(&p).require() {
+        Required::Determined(Some(t)) => t,
+        Required::Determined(None) => {
+            return Err(format!(
+                "{} does not exist (create it as a JSON array of repo paths)",
+                p.display()
+            ))
+        }
+        Required::Blocked(why) => return Err(format!("{} unreadable: {why}", p.display())),
+    };
+    let v: Vec<String> = serde_json::from_str(&text)
+        .map_err(|e| format!("{} is not a JSON array of strings: {e}", p.display()))?;
+    if v.is_empty() {
+        return Err(format!(
+            "{} is empty: no repo would be checked",
+            p.display()
+        ));
+    }
+    Ok(v)
+}
+
+fn count_of(r: &Report, s: Status) -> usize {
+    r.findings.iter().filter(|f| f.status == s).count()
+}
+
+fn append_row(ctx: &Ctx, row: &Value) -> Result<(), String> {
+    use std::io::Write;
+    let dir = ctx.state_dir();
+    std::fs::create_dir_all(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+    let p = dir.join(REPORTS_FILE);
+    let mut f = std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(&p)
+        .map_err(|e| format!("{}: {e}", p.display()))?;
+    f.write_all(format!("{row}\n").as_bytes())
+        .map_err(|e| format!("{}: {e}", p.display()))
+}
+
+/// `hostaudit deps scan-all`: one report row per target, appended.
+pub fn run_scan_all(ctx: &Ctx) -> i32 {
+    let targets = match load_targets(ctx) {
+        Ok(t) => t,
+        Err(e) => {
+            print_err(&format!(
+                "hostaudit deps scan-all: UNDETERMINED — {e}; nothing was scanned"
+            ));
+            return 1;
+        }
+    };
+    let mut code = 0;
+    for t in &targets {
+        let report = scan(ctx, Path::new(t));
+        let row = serde_json::json!({
+            "repo": t,
+            "status": report.status,
+            "counts": {
+                "violation": count_of(&report, Status::Violation),
+                "undetermined": count_of(&report, Status::Undetermined),
+                "clean": count_of(&report, Status::Clean),
+                "not_applicable": count_of(&report, Status::NotApplicable),
+            },
+            "time": ctx.now,
+        });
+        if let Err(e) = append_row(ctx, &row) {
+            print_err(&format!(
+                "hostaudit deps scan-all: cannot record the report for {t}: {e}"
+            ));
+            code = 1;
+        }
+        print_out(&format!("{t}: {:?}", report.status));
+        if verdict_of(&report).exit_code(1) != 0 {
+            code = 1;
+        }
+    }
+    code
+}
+
+// ---------------------------------------------------------- session line
+
+const STALE_HOURS_DEFAULT: i64 = 36;
+
+fn stale_secs() -> i64 {
+    let h = match std::env::var("HOSTAUDIT_DEPS_STALE_HOURS") {
+        Ok(v) => v
+            .trim()
+            .parse::<i64>()
+            .ok()
+            .filter(|h| *h >= 1)
+            .unwrap_or(1),
+        Err(_) => STALE_HOURS_DEFAULT,
+    };
+    h.saturating_mul(3600)
+}
+
+/// The deps part of the SessionStart line. Never silent: no report, an
+/// unreadable report, a row that cannot be read, or a file with no readable
+/// row all say UNKNOWN; any repo whose newest row is older than the
+/// threshold says STALE.
+pub fn session_segment(ctx: &Ctx) -> String {
+    let p = ctx.state_dir().join(REPORTS_FILE);
+    let text = match harness_core::boundary::read_to_string(&p).require() {
+        Required::Determined(Some(t)) => t,
+        Required::Determined(None) => {
+            return "deps: no scan recorded yet — dependency CVE state UNKNOWN (fill ~/.hostaudit/deps-targets.json and run `hostaudit deps scan-all`)".to_string()
+        }
+        Required::Blocked(why) => {
+            return format!("deps: report file unreadable — dependency CVE state UNKNOWN ({why})")
+        }
+    };
+    let mut latest: std::collections::BTreeMap<String, (i64, String)> =
+        std::collections::BTreeMap::new();
+    let mut bad = 0usize;
+    for line in text.lines().filter(|l| !l.trim().is_empty()) {
+        let Ok(v) = serde_json::from_str::<Value>(line) else {
+            bad += 1;
+            continue;
+        };
+        let (Some(repo), Some(status), Some(time)) =
+            (v["repo"].as_str(), v["status"].as_str(), v["time"].as_i64())
+        else {
+            bad += 1;
+            continue;
+        };
+        let e = latest
+            .entry(repo.to_string())
+            .or_insert((i64::MIN, String::new()));
+        if time >= e.0 {
+            *e = (time, status.to_string());
+        }
+    }
+    if latest.is_empty() {
+        return "deps: report file has no readable rows — dependency CVE state UNKNOWN".to_string();
+    }
+    let viol = latest.values().filter(|(_, s)| s == "violation").count();
+    let clean = latest
+        .values()
+        .filter(|(_, s)| matches!(s.as_str(), "clean" | "not_applicable"))
+        .count();
+    // Any status other than the known ones counts as undetermined.
+    let und = latest.len() - viol - clean;
+    let limit = stale_secs();
+    let stale: Vec<&String> = latest
+        .iter()
+        .filter(|(_, (t, _))| ctx.now.saturating_sub(*t) > limit)
+        .map(|(r, _)| r)
+        .collect();
+    let mut seg = format!("deps: {viol} violation / {und} undetermined / {clean} clean");
+    if !stale.is_empty() {
+        seg.push_str(&format!(
+            " — STALE: {} repo(s) not scanned within {}h (e.g. {})",
+            stale.len(),
+            limit / 3600,
+            stale[0]
+        ));
+    }
+    if bad > 0 {
+        seg.push_str(&format!(
+            " — UNKNOWN: {bad} unreadable report row(s), counts may be incomplete"
+        ));
+    }
+    seg
 }

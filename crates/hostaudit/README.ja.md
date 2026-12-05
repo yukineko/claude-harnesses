@@ -63,9 +63,15 @@ hostaudit daily-task --print         # ~/.daily/config.toml 用 stanza
   - OSV へのソースパッケージ名とバージョン
   - 監査対象の 443 番への TLS 接続
   - AWS API
-  - `hostaudit deps scan` のみ（2026-12-06 裁定で cvewatch を統合）: 走査する `Cargo.lock` の公開レジストリ（crates.io）パッケージの名前とバージョンを OSV querybatch へ。git・path・他レジストリのパッケージは送らない。
-- `hostaudit deps scan <repo> [--json]`: repo の `Cargo.lock` を OSV と CISA KEV で照合する
-  （旧 cvewatch）。exit 0 = clean / not_applicable、1 = violation / undetermined、2 = usage エラー。
+  - `hostaudit deps scan` のみ（2026-12-06 裁定で cvewatch を統合）: 走査するロックファイルの公開レジストリ（crates.io・registry.npmjs.org の npm・PyPI・Go モジュール）パッケージの名前とバージョンを OSV querybatch へ。git・path・私設レジストリ・replace 済み・ワークスペースメンバーは送らない（`.npmrc` で上書きされた npm スコープ、独自 index の requirements、GOPRIVATE/GONOPROXY/GONOSUMDB に一致する Go モジュールも送らない）。
+- `hostaudit deps scan <repo> [--json]`: repo 配下のロックファイルを再帰的に探索（node_modules・target・.git・vendor・.venv は除外）し、OSV と CISA KEV で照合する
+  （旧 cvewatch）。対応: Cargo.lock / package-lock.json（v2・v3。v1 は unsupported）/ pnpm-lock.yaml（実 YAML パーサ。`importers` の `link:` = ワークスペースメンバー、`packages:` は `.npmrc` の上書きが無ければ既定レジストリ）/ yarn.lock v1（公開 `resolved` URL のみ送信）/ poetry.lock / uv.lock / requirements*.txt（`==` ピンのみ）/ go.mod（`require` が版の源、replace 済みは undetermined、go.sum は無視）。
+  Cargo・JS・Python のワークスペースメンバーは not_applicable。Gemfile.lock・composer.lock 等の未対応型は undetermined（unsupported）。
+  既知の制限: yarn Berry は未対応。pip/uv の index 設定は pip.conf・uv.toml・pyproject.toml・環境変数からのみ検出。
+  exit 0 = clean / not_applicable、1 = violation / undetermined、2 = usage エラー。
+- `hostaudit deps scan-all`: `~/.hostaudit/deps-targets.json`（repo パスの JSON 配列）の全 repo を走査し、1 repo 1 行を `~/.hostaudit/deps-reports.jsonl` へ追記する。targets が無い・空・不正なら exit 1。
+  `daily-task --print` に `deps scan-all` タスクが加わり、SessionStart の 1 行末尾に `deps: V violation / U undetermined / C clean` が付く
+  （報告なし・読めない行・不正行は UNKNOWN、いずれかの repo の最新行が `HOSTAUDIT_DEPS_STALE_HOURS`（既定 36）超過なら STALE）。
 - secret の扱い。
   - `-----BEGIN` を含む行は除外する。
   - 40 文字以上のトークン文字の連続は `<redacted>` に置き換える。

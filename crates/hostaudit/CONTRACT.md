@@ -315,11 +315,22 @@ with the canon text verbatim and `|` unescaped (constants `common::WN1..WN5`):
 
 ## 12.4a `hostaudit deps scan` (folded in from cvewatch, ruling 2026-12-06; tests: `deps_p1_contract.rs`)
 
-`hostaudit deps scan <repo> [--json]` scans `<repo>/Cargo.lock` against OSV (crates.io packages only;
-git/path/other-registry packages are `undetermined`, "not queried") and CISA KEV. 4-valued status
-(`clean` / `not_applicable` / `violation` / `undetermined`), per-package `kev` = `yes` / `no` / `unknown`.
-Egress: the name and version of each crates.io package to OSV querybatch (recorded verbatim in
-`~/.hostaudit/last-osv-query.json`). Exit codes: 0 clean or not_applicable, 1 violation or undetermined,
+`hostaudit deps scan <repo> [--json]` recursively scans the lockfiles under `<repo>` (node_modules, target, .git,
+vendor, .venv skipped) against OSV and CISA KEV (tests: `deps_p2_lockfiles.rs`, `deps_p2_ops.rs`). Supported:
+Cargo.lock, package-lock.json (lockfileVersion 2/3 via `packages`; 1 = undetermined "unsupported"), pnpm-lock.yaml
+(importers `link:` = member = not_applicable; `packages:` entries are always registry packages, no name-match
+exemption; `.npmrc` default/scope registry overrides => not sent; unreadable `.npmrc` => undetermined), yarn.lock v1
+(`resolved` on registry.npmjs.org/registry.yarnpkg.com is sent; no `resolved` => undetermined), poetry.lock, uv.lock,
+requirements*.txt (`==` pins only; custom index => nothing sent), go.mod (`require` = version source; `replace`d
+modules and modules matching GOPRIVATE/GONOPROXY/GONOSUMDB — env or `go env` file — are not sent; go.sum ignored).
+Gemfile.lock, composer.lock and other lockfile types: `undetermined` with "unsupported". No lockfile: `not_applicable`.
+Cargo workspace members/root package (sourceless, resolved from `Cargo.toml` `[workspace]` members minus `exclude`)
+are `not_applicable`; other sourceless packages, git, private registries are `undetermined` ("not queried").
+Per-package `ecosystem` and `lockfile` fields are added to the findings.
+4-valued status (`clean` / `not_applicable` / `violation` / `undetermined`), per-package `kev` = `yes` / `no` / `unknown`.
+Egress (revised 2026-12-06): the name and version of each public-registry package (OSV ecosystems `crates.io`, `npm`,
+`PyPI`, `Go`; Go versions as written in go.mod) to OSV querybatch, one batch per scan (recorded verbatim in
+`~/.hostaudit/last-osv-query.json`); nothing else from the repo leaves the machine. Exit codes: 0 clean or not_applicable, 1 violation or undetermined,
 2 usage error. An empty KEV feed, a zero-package lockfile and any malformed feed are `undetermined`/`unknown`, never clean/`no`.
 
 | variable | meaning |
@@ -327,7 +338,19 @@ Egress: the name and version of each crates.io package to OSV querybatch (record
 | `HOSTAUDIT_OSV_API_URL` | OSV API base URL (default `https://api.osv.dev`); `file://<dir>` reads `<dir>/querybatch.json` and `<dir>/vulns/<id>.json`. Distinct from `HOSTAUDIT_OSV_URL` (ecosystem dump). |
 | `HOSTAUDIT_KEV_URL` | shared with §12.4 |
 | `HOSTAUDIT_MAX_AGE_HOURS` | cache max age for every feed cache (default 24; clamp 1..=168; unparsable = 1); overrides config `osv_cache_max_age_hours` |
-| `HOME` | state dir is `~/.hostaudit`; deps keeps `cache/osv.json` (`{fetched_at, packages}`); KEV uses the shared `kev-cache/kev.json` (§12.4) |
+| `HOME` | state dir is `~/.hostaudit`; deps keeps `cache/osv.json` (`{fetched_at, packages}`, key `name@version` for crates.io, `<ecosystem>/name@version` otherwise); KEV uses the shared `kev-cache/kev.json` (§12.4) |
+| `HOSTAUDIT_DEPS_STALE_HOURS` | SessionStart staleness threshold per repo (default 36; unparsable or < 1 = 1) |
+
+`hostaudit deps scan-all` (no args) reads `~/.hostaudit/deps-targets.json` (JSON array of repo paths; missing,
+empty, unparsable or non-array => exit 1, nothing reported clean), scans each target like `deps scan` (an
+unscannable target is `undetermined`, the rest are still scanned) and appends one row per target to
+`~/.hostaudit/deps-reports.jsonl`: `{"repo","status","counts":{"violation","undetermined","clean","not_applicable"},"time"}`.
+Exit 0 only if every target is clean/not_applicable. `daily-task --print` has a `deps scan-all` task with the same
+stable absolute exe. The SessionStart `systemMessage` stays ONE line; after the host part it appends
+`deps: <V> violation / <U> undetermined / <C> clean` (newest row per repo). No/unreadable report file, no readable row,
+or any unreadable row => `UNKNOWN`; any repo whose newest row is older than the threshold => `STALE`.
+YAML (pnpm) is parsed by the `serde_yaml_ng` crate, never by hand. pnpm `snapshots:` keys with no `packages:` entry
+count as registry packages only when the version is a plain semver (otherwise `undetermined`, "non-registry specifier").
 
 ## 12.4 External feeds, caches, env seams
 

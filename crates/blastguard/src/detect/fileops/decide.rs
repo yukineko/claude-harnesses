@@ -156,6 +156,13 @@ fn evaluate(facts: &FileopsFacts) -> Decision {
 /// from either stands; otherwise the system stage's Ask (it was recorded
 /// first) outranks the verb's own Ask.
 pub(in crate::detect) fn fileops_decision(cmd: &str, rest: &[&str], ctx: &Ctx<'_>) -> Decision {
+    // The segment's words are split on blanks with their quoting kept, so a
+    // quoted operand with a space (`'/etc/new file'`, `/etc/new\ file`) arrives
+    // in pieces and its last piece (`file'`) reads as a relative path. Rejoin
+    // by the shell's quoting rules first (the system pre-pass does the same).
+    let words = crate::detect::vars::quote_aware_words(&rest.join(" "));
+    let rest: Vec<&str> = words.iter().map(String::as_str).collect();
+    let rest = rest.as_slice();
     let system = Stage::tagged(
         class::SYSTEM_DENY,
         class::SYSTEM_ASK,

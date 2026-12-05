@@ -14,9 +14,16 @@
 //!    actually deliver. A stronger model cannot implement its way out of a
 //!    scope mismatch; the task needs to be re-decomposed.
 //!
-//! Anything else — an assertion failure, a compile error, a type mismatch —
-//! looks like an ordinary implementation bug that a stronger model has a
-//! real shot at fixing, so it escalates the model instead.
+//! 3. The worker is **at the model-escalation ceiling** per
+//!    `harness_core::model_policy` (2026-12-06 ruling): implementers are
+//!    sonnet and are never model-escalated, and an unrecognised / empty
+//!    model tier is treated the same way (unknown is never permissive).
+//!    Only a haiku worker has a ladder step left.
+//!
+//! Anything else — i.e. a haiku worker hitting an assertion failure, a
+//! compile error, a type mismatch — looks like an ordinary implementation
+//! bug that a stronger model has a real shot at fixing, so it escalates the
+//! model instead.
 //!
 //! This module is the deterministic core only: given the reflux facts
 //! (`reason`, `failed_tests`, `model_tier`) it computes the resolution. No LLM
@@ -185,9 +192,14 @@ fn reason_indicates_scope_mismatch(reason: &str) -> bool {
 /// 2. The scope-mismatch signal (structured if present, else prose fallback)
 ///    fires → [`Resolution::Replan`] (a stronger model can't fix a
 ///    mis-scoped task).
-/// 3. Otherwise → [`Resolution::EscalateModel`] (looks like an ordinary
-///    implementation bug — assertion failure, compile error, type mismatch —
-///    that a stronger model has a real shot at fixing).
+/// 3. `harness_core::model_policy::escalation_for_implementer(model_tier)` is
+///    `Ceiling` — i.e. anything but haiku: sonnet (implementers are never
+///    model-escalated, 2026-12-06 ruling) and unrecognised / empty /
+///    whitespace tiers (unknown never maps to a permissive answer) →
+///    [`Resolution::Replan`] (cap 1, then escalate_to_user).
+/// 4. Otherwise (haiku only) → [`Resolution::EscalateModel`] (looks like an
+///    ordinary implementation bug — assertion failure, compile error, type
+///    mismatch — that a stronger model has a real shot at fixing).
 ///
 /// `failed_tests` is accepted for symmetry with the reflux shape (and future
 /// callers) but does not currently change the decision; it is not inspected
@@ -235,10 +247,9 @@ pub fn classify_failure(
     // 2026-12-06 ruling (harness_core::model_policy): an implementer is
     // sonnet and is never model-escalated. A recognised tier at the
     // escalation ceiling (sonnet) is replanned (cap -> escalate_to_user).
-    // An unrecognised tier keeps the legacy fall-through (see notes).
-    if canonical_tier(model_tier).is_some()
-        && escalation_for_implementer(model_tier) == Escalation::Ceiling
-    {
+    // Unrecognised / empty / whitespace tiers are also Ceiling (user ruling
+    // 2026-12-06: unknown follows the table).
+    if escalation_for_implementer(model_tier) == Escalation::Ceiling {
         return FailureClassification {
             resolution: Resolution::Replan,
             reason: format!(
@@ -718,11 +729,12 @@ mod tests {
     // ── defensive: empty / garbage input never panics ──────────────────────
 
     #[test]
-    fn empty_inputs_do_not_panic_and_escalate_model() {
+    fn empty_inputs_do_not_panic_and_replan() {
         let c = classify_failure("", "", "", None);
-        // An empty model_tier is not recognised as top tier, and an empty
-        // reason carries no scope-mismatch marker → falls through to escalate.
-        assert_eq!(c.resolution, Resolution::EscalateModel);
+        // Re-anchored per user ruling 2026-12-06 (unknown/empty implementer
+        // tier follows the model_policy table: Ceiling -> Replan): was
+        // EscalateModel.
+        assert_eq!(c.resolution, Resolution::Replan);
     }
 
     #[test]
@@ -730,14 +742,18 @@ mod tests {
         let garbage_reason = "\u{0}\t!@#$%^&*()_+{}|:<>?~`-=[]\\;',./\u{1b}[31m";
         let garbage_tier = "🦀🦀🦀not-a-real-tier🦀🦀🦀";
         let c = classify_failure(garbage_reason, garbage_reason, garbage_tier, None);
-        assert_eq!(c.resolution, Resolution::EscalateModel);
+        // Re-anchored per user ruling 2026-12-06 (unknown tier -> Ceiling ->
+        // Replan): was EscalateModel.
+        assert_eq!(c.resolution, Resolution::Replan);
         assert!(!c.reason.is_empty());
     }
 
     #[test]
     fn whitespace_only_model_tier_is_not_top_tier() {
         let c = classify_failure("boom", "", "   ", None);
-        assert_eq!(c.resolution, Resolution::EscalateModel);
+        // Re-anchored per user ruling 2026-12-06 (unknown tier -> Ceiling ->
+        // Replan): was EscalateModel.
+        assert_eq!(c.resolution, Resolution::Replan);
     }
 
     // ── decision order: (a) wins over (b) when both apply ───────────────────
@@ -855,9 +871,10 @@ mod tests {
     #[test]
     fn build_replan_handoff_never_panics_on_empty_input() {
         let result = build_replan_handoff("", "", "", "", "", "", None);
-        // Empty model_tier is not top tier and empty reason has no
-        // scope-mismatch marker → EscalateModel, but must not panic either way.
-        assert!(result.is_err());
+        // Re-anchored per user ruling 2026-12-06 (unknown/empty implementer
+        // tier follows the model_policy table: Ceiling -> Replan, so a handoff
+        // is built): was `result.is_err()` (EscalateModel). Must not panic.
+        assert!(result.is_ok());
     }
 
     // ── decide_replan: 3-way directive ────────────────────────────────────

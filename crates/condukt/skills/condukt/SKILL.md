@@ -1039,7 +1039,7 @@ verifier が fail したら、**同じターン内で**以下を実行して再�
    ```
 4. `DIRECTIVE` で 3 値分岐する:
    - **`escalate_model`**: haiku 実装担当だけを 1 ティア上げる (haiku→sonnet のみ。実装担当は sonnet であり、
-     sonnet / opus は model 昇格しない — 2026-12-06 ユーザー裁定、`harness_core::model_policy`。sonnet の失敗は `replan` → 上限後 `escalate_to_user` になる)、
+     sonnet / opus は model 昇格しない — 2026-12-06 ユーザー裁定、`harness_core::model_policy`。sonnet の失敗は `replan` → 上限後 `escalate_to_user` になる。**`escalate_model` は haiku のときだけ**であり、未知・空・空白の model_tier も表どおり Ceiling として `replan` → 上限後 `escalate_to_user` になる — 同裁定)、
      そのタスク用の**新しい per-task worktree** を作成し、`failure_context` と escalated model で Phase 5 worker を再起動する
      （**元の decomposition の同じタスクをそのまま**再実行 — タスク形は変えない）。
    - **`replan`**: **model は上げない**。`$REPLAN` は `handoff.instruction` フィールドを含み、これが

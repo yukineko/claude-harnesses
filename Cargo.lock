@@ -446,7 +446,7 @@ dependencies = [
 
 [[package]]
 name = "condukt"
-version = "0.7.507"
+version = "0.7.508"
 dependencies = [
  "anyhow",
  "blastguard",
@@ -854,7 +854,7 @@ checksum = "77ce24cb58228fbb8aa041425bb1050850ac19177686ea6e0f41a70416f56fdb"
 
 [[package]]
 name = "fugu-router"
-version = "0.1.72"
+version = "0.1.73"
 dependencies = [
  "anyhow",
  "clap",
@@ -1254,7 +1254,7 @@ dependencies = [
 
 [[package]]
 name = "modelguard"
-version = "0.1.4"
+version = "0.1.5"
 dependencies = [
  "harness-core",
  "serde_json",

@@ -17,7 +17,8 @@ use std::sync::atomic::{AtomicU32, Ordering};
 const DECOMP: &str = r#"{"goal":"g","tasks":[
 {"id":"design","title":"redesign auth architecture","class":"serial","touched_files":["src/auth.rs"]},
 {"id":"trivial","title":"fix a typo in the readme","class":"parallel","touched_files":["README.md"]},
-{"id":"plain","title":"refactor the parser module","class":"refactor","touched_files":["src/parser.rs"]}
+{"id":"plain","title":"refactor the parser module","class":"refactor","touched_files":["src/parser.rs"]},
+{"id":"mid","title":"add a retry flag to the uploader","class":"parallel","touched_files":["a.rs","b.rs","c.rs","d.rs","e.rs","f.rs","g.rs"]}
 ]}"#;
 
 struct TempDir(PathBuf);
@@ -84,7 +85,7 @@ fn check_policy(stdout: &str, stderr: &str, rep: &serde_json::Value) {
             "implementer must be clamped to sonnet: {t}"
         );
     }
-    for id in ["design", "trivial", "plain"] {
+    for id in ["design", "trivial", "plain", "mid"] {
         let r = &rep[id];
         assert_eq!(r["worker_model"], "sonnet", "report worker for {id}: {r}");
         assert_eq!(
@@ -109,23 +110,23 @@ fn rationale(rep: &serde_json::Value, id: &str) -> String {
 fn design_keyword_title_is_clamped_to_sonnet() {
     let tmp = TempDir::new("design");
     let (o, e, rep) = route(&tmp, &[]);
-    check_policy(&o, &e, &rep);
     // The router's own pick for a design title is opus; the clamp must be visible.
     assert!(
         rationale(&rep, "design").contains("clamped by policy"),
         "design task rationale must record the clamp: {rep}"
     );
+    check_policy(&o, &e, &rep);
 }
 
 #[test]
 fn trivial_title_is_routed_to_sonnet_not_haiku() {
     let tmp = TempDir::new("trivial");
     let (o, e, rep) = route(&tmp, &[]);
-    check_policy(&o, &e, &rep);
     assert!(
         rationale(&rep, "trivial").contains("clamped by policy"),
         "a haiku pick must be recorded as clamped: {rep}"
     );
+    check_policy(&o, &e, &rep);
 }
 
 #[test]
@@ -139,8 +140,7 @@ fn budget_pressure_never_downgrades_below_sonnet() {
     std::fs::create_dir_all(bg.join("0.1.0/bin")).unwrap();
     std::fs::set_permissions(&bg, std::fs::Permissions::from_mode(0o000)).unwrap();
     if std::fs::read_dir(&bg).is_ok() {
-        eprintln!("SKIP: chmod 000 does not deny access here (root?)");
-        return;
+        panic!("cannot simulate budget pressure: chmod 000 does not deny access here (root?)");
     }
     let (o, e, rep) = route(&tmp, &[]);
     assert!(e.contains("daily budget pressure"), "not pressured: {e}");
@@ -148,12 +148,27 @@ fn budget_pressure_never_downgrades_below_sonnet() {
 }
 
 #[test]
+fn normal_mode_sonnet_pick_is_not_stamped_clamped() {
+    let tmp = TempDir::new("neg");
+    let (o, e, rep) = route(&tmp, &[]);
+    check_policy(&o, &e, &rep);
+    // The router itself picks sonnet for "mid" (non-design, non-trivial, 7
+    // files): nothing was clamped, so the rationale must not claim it.
+    assert!(
+        !rationale(&rep, "mid").contains("clamped by policy"),
+        "an unclamped sonnet pick must not carry the clamp note: {rep}"
+    );
+}
+
+#[test]
 fn high_mode_never_escalates_above_sonnet() {
     let tmp = TempDir::new("high");
     let (o, e, rep) = route(&tmp, &["--mode", "high"]);
-    check_policy(&o, &e, &rep);
+    // High mode lifts the router's sonnet pick for "mid" to opus; the final
+    // choice is clamped back to sonnet and that must be recorded.
     assert!(
-        rationale(&rep, "trivial").contains("clamped by policy"),
+        rationale(&rep, "mid").contains("clamped by policy"),
         "high-mode pick above sonnet must be recorded as clamped: {rep}"
     );
+    check_policy(&o, &e, &rep);
 }

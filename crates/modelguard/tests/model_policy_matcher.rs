@@ -45,7 +45,11 @@ fn gate(subagent_type: &str, model: &str) -> Option<String> {
     let out = child.wait_with_output().expect("wait");
     assert_eq!(out.status.code(), Some(0), "gate exits 0 (deny is JSON)");
     let stdout = String::from_utf8_lossy(&out.stdout).into_owned();
-    let v: Value = serde_json::from_str(stdout.trim()).ok()?;
+    if stdout.trim().is_empty() {
+        return None;
+    }
+    let v: Value = serde_json::from_str(stdout.trim())
+        .unwrap_or_else(|e| panic!("non-JSON gate stdout {stdout:?}: {e}"));
     let hso = v.get("hookSpecificOutput")?;
     if hso.get("permissionDecision")?.as_str()? != "deny" {
         return None;
@@ -97,8 +101,14 @@ fn implementer_denies_ambiguous_two_tier_model() {
 
 #[test]
 fn fable_and_mythos_substrings_denied_for_every_type() {
-    for ty in [IMPLEMENTER, CONTROL] {
-        for m in ["fable5-sonnet", "claude-fable-5", "mythos", "sonnet-mythos"] {
+    for ty in [IMPLEMENTER, CONTROL, "general-purpose"] {
+        for m in [
+            "fable5-sonnet",
+            "claude-fable-5",
+            "mythos",
+            "sonnet-mythos",
+            "claude-sonnet-fable",
+        ] {
             assert!(
                 gate(ty, m).is_some(),
                 "{m} must be denied for subagent_type {ty}"

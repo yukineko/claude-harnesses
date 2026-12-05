@@ -8,9 +8,9 @@ use crate::facts::interpreter::{class, InterpreterFacts};
 use super::super::program_shape::{ProgramFeed, Shape};
 use super::super::{
     faithful_tail, here_document_delimiter_is_quoted, here_string_operands,
-    inline_command_payloads, inline_eval_program_word, interpreter_payloads_after,
-    interpreter_stdin_operand, is_short_flag, opens_here_document, process_substitution_payloads,
-    word_separators_lost, Ctx, Decision,
+    inline_command_payloads, inline_eval_program_shape, inline_eval_program_word,
+    interpreter_payloads_after, interpreter_stdin_operand, is_short_flag, opens_here_document,
+    process_substitution_payloads, word_separators_lost, Ctx, Decision,
 };
 use super::inert_literal::has_dynamic_code_execution;
 use super::{
@@ -113,6 +113,35 @@ fn python_argv_expansions_are_data(
         && !runs_shell_strings(&program)
         && !has_dynamic_code_execution(&program)
         && python_file::python_strings_never_reach_a_shell(&program)
+}
+
+/// A perl program that is exactly ONE single-quoted shell word (nothing for the
+/// shell to expand), holds no `$`, and that the perl lexer
+/// ([`perl_runs_unjudged_code`]) reads to its end with no exec or backtick in
+/// CODE. A backtick left over is text (a heredoc body, a comment), not a
+/// template the shell will substitute. Anything else answers `false`.
+fn perl_single_quoted_program_is_data(
+    cmd: &str,
+    rest: &[&str],
+    pos: usize,
+    inline: &str,
+    source: Option<&str>,
+    payloads: &[String],
+) -> bool {
+    if strip_version_suffix(cmd) != "perl" {
+        return false;
+    }
+    let Some((_, true)) = inline_eval_program_shape(rest, pos, inline, source) else {
+        return false;
+    };
+    let Some(program) = inline_eval_program_word(rest, pos, inline, source) else {
+        return false;
+    };
+    // The first payload must be this very program (it is what gets lexed);
+    // the later payloads are re-splits of the same tail.
+    !program.contains('$')
+        && payloads.first() == Some(&program)
+        && !perl_runs_unjudged_code(std::slice::from_ref(&program))
 }
 
 /// Backlog 1f6e5e90. An ALLOWLIST judgment: true only when every inline Perl
@@ -524,6 +553,47 @@ fn perl_open_pipes(cs: &[char], from: usize) -> bool {
     !matches!(cs.get(k), None | Some(',' | ')' | ';'))
 }
 
+/// `cs[..i]` ends (past whitespace) with `}`: is its matching `{` directly
+/// preceded by `print` / `printf` / `say` / `exec` / `system`? Unmatched or
+/// anything else is false (the caller then reads `<<` as a shift: code stays scanned).
+fn perl_brace_block_after_print_word(cs: &[char], i: usize) -> bool {
+    let mut k = i;
+    while k > 0 && cs[k - 1].is_whitespace() {
+        k -= 1;
+    }
+    if k == 0 || cs[k - 1] != '}' {
+        return false;
+    }
+    let mut depth = 0i32;
+    let mut j = k;
+    while j > 0 {
+        j -= 1;
+        match cs[j] {
+            '}' => depth += 1,
+            '{' => {
+                depth -= 1;
+                if depth == 0 {
+                    let mut e = j;
+                    while e > 0 && cs[e - 1].is_whitespace() {
+                        e -= 1;
+                    }
+                    let mut s = e;
+                    while s > 0 && (cs[s - 1].is_alphanumeric() || cs[s - 1] == '_') {
+                        s -= 1;
+                    }
+                    if s > 0 && matches!(cs[s - 1], '$' | '@' | '%' | '>' | ':') {
+                        return false;
+                    }
+                    let w: String = cs[s..e].iter().collect();
+                    return matches!(w.as_str(), "print" | "printf" | "say" | "exec" | "system");
+                }
+            }
+            _ => {}
+        }
+    }
+    false
+}
+
 /// At `cs[i..]` (just after a package-name word): a package separator (`::`
 /// or the old `'`) followed by `name`.
 fn perl_pkg_sep_then(cs: &[char], i: usize, name: &str) -> bool {
@@ -585,12 +655,16 @@ fn perl_exec_scan(program: &str, unread: &mut bool, depth: usize, init: Option<c
         // would cut the following lines out of the scan and hide code. Only a
         // bareword (`print`, `push`, a bareword function) or an operator
         // precedes a real heredoc, so after a value the lines stay code.
-        let after_value = match last_sig {
-            None => false,
-            Some(p) if matches!(p, ')' | ']' | '}' | '"') => true,
-            Some(p) if p.is_alphanumeric() || p == '_' => last_word.is_empty(),
-            Some(_) => false,
-        };
+        let after_value = c == '<'
+            && match last_sig {
+                None => false,
+                // `print {$fh} <<E`: a `{...}` block right after a print-like word
+                // is a filehandle block, so `<<` after it opens a heredoc.
+                Some('}') => !perl_brace_block_after_print_word(&cs, i),
+                Some(p) if matches!(p, ')' | ']' | '"') => true,
+                Some(p) if p.is_alphanumeric() || p == '_' => last_word.is_empty(),
+                Some(_) => false,
+            };
         if c == '<' && cs.get(i + 1) == Some(&'<') && !after_value {
             let mut j = i + 2;
             let indent = cs.get(j) == Some(&'~');
@@ -652,8 +726,10 @@ fn perl_exec_scan(program: &str, unread: &mut bool, depth: usize, init: Option<c
                 };
                 let body: String = cs[body_start..term_start].iter().collect();
                 cs.drain(body_start..term_end);
+                // A backtick or `(?{` in an interpolating heredoc body is plain
+                // text; only `@{` / `${` interpolate code there.
                 if quote != Some('\'')
-                    && perl_has_code_interpolation(&body)
+                    && (body.contains("@{") || body.contains("${"))
                     && perl_exec_scan(&body, unread, depth + 1, None)
                 {
                     return true;
@@ -834,7 +910,8 @@ fn perl_exec_scan(program: &str, unread: &mut bool, depth: usize, init: Option<c
             // A `format NAME =` body is picture text up to a lone `.` line, not
             // code: a quote in it opens nothing. Its argument lines (the line
             // after a picture line holding `@` / `^`) ARE Perl and are scanned.
-            if word == "format" && !fat_comma {
+            // Only at statement start: `F->format =` is a method call.
+            if word == "format" && !fat_comma && matches!(last_sig, None | Some(';' | '{' | '}')) {
                 let mut j = nj;
                 while cs
                     .get(j)
@@ -854,6 +931,7 @@ fn perl_exec_scan(program: &str, unread: &mut bool, depth: usize, init: Option<c
                         let mut pos = e + 1;
                         let mut args = String::new();
                         let mut expect_args = false;
+                        let mut brace = 0i32;
                         let mut end = None;
                         while pos <= cs.len() {
                             let line_end = cs[pos..]
@@ -863,13 +941,24 @@ fn perl_exec_scan(program: &str, unread: &mut bool, depth: usize, init: Option<c
                             let raw: String = cs[pos..line_end].iter().collect();
                             let line = raw.trim_end_matches('\r');
                             if line == "." {
-                                end = Some((line_end + 1).min(cs.len()));
+                                // An argument block whose `{` never closed is
+                                // unreadable: leave `end` unset (Deny).
+                                if brace <= 0 {
+                                    end = Some((line_end + 1).min(cs.len()));
+                                }
                                 break;
                             }
                             if expect_args {
                                 args.push_str(line);
                                 args.push('\n');
-                                expect_args = false;
+                                // A `{` argument list may span lines: keep
+                                // reading it as code until the braces balance.
+                                brace += line.matches('{').count() as i32;
+                                brace -= line.matches('}').count() as i32;
+                                expect_args = brace > 0;
+                                if !expect_args {
+                                    brace = 0;
+                                }
                             } else if !line.starts_with('#') {
                                 expect_args = line.contains('@') || line.contains('^');
                             }
@@ -1066,7 +1155,8 @@ fn judge_invocation(
             &payloads,
             depth,
             ctx,
-            !python_argv_expansions_are_data(cmd, rest, pos, inline, source),
+            !(python_argv_expansions_are_data(cmd, rest, pos, inline, source)
+                || perl_single_quoted_program_is_data(cmd, rest, pos, inline, source, &payloads)),
             if strip_version_suffix(cmd) == "python" {
                 PythonReader::InlineEval
             } else if strip_version_suffix(cmd) == "perl"
@@ -1142,7 +1232,43 @@ fn judge_invocation(
         // has a harmless program and a gate file for an operand, and until the
         // arm above started allowing benign programs, its blanket Ask was the
         // only thing stopping it.
-        if let Some(ask) = protected_operand_ask(cmd, rest, interpreter_edits_in_place(cmd, rest)) {
+        // The word after a separate `-e` is the PROGRAM, not a file operand: a
+        // `{*STDOUT}` or `*` inside it is Perl text, not a glob over a path.
+        // `rest` is the whitespace-split source, so a quoted program spans
+        // several tokens (`'print`, `{*STDOUT}`, `E'`). Dropped only when the
+        // tokens from `pos + 1` on, with blanks and quote characters removed,
+        // add up EXACTLY to the program payload so normalised; otherwise every
+        // word stays an operand.
+        let norm = |s: &str| -> String {
+            s.chars()
+                .filter(|c| !c.is_whitespace() && !matches!(c, '\'' | '"'))
+                .collect()
+        };
+        let mut drop_len = 0usize;
+        if strip_version_suffix(cmd) == "perl" && inline.is_empty() {
+            if let Some(target) = payloads.first().map(|p| norm(p)) {
+                let mut acc = String::new();
+                for k in 1..=rest.len().saturating_sub(pos + 1) {
+                    acc.push_str(&norm(rest[pos + k]));
+                    if !target.is_empty() && acc == target {
+                        drop_len = k;
+                        break;
+                    }
+                    if acc.len() >= target.len() {
+                        break;
+                    }
+                }
+            }
+        }
+        let operand_words: Vec<&str> = rest
+            .iter()
+            .enumerate()
+            .filter(|(n, _)| !(*n > pos && *n <= pos + drop_len))
+            .map(|(_, w)| *w)
+            .collect();
+        if let Some(ask) =
+            protected_operand_ask(cmd, &operand_words, interpreter_edits_in_place(cmd, rest))
+        {
             return ask;
         }
         return Decision::Allow;

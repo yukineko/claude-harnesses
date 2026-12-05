@@ -105,10 +105,19 @@ fn man_with_program_running_options_is_not_allow() {
 /// commit (same code path). A pager/browser option that runs a program must be
 /// Ask or Deny: needs its own rule row for `man`.
 #[test]
-#[ignore = "RED(1f502d8c-man-pager): man -P / -H with a program word is Allow via the unknown-head tail rule"]
 fn man_pager_option_with_separate_program_is_not_allow() {
     let mut bad = Vec::new();
-    for cmd in ["man -P sh shutdown", "man -H sh shutdown"] {
+    for cmd in [
+        "man -P sh shutdown",
+        "man -H sh shutdown",
+        "man --pager sh shutdown",
+        "man --pag=sh shutdown",
+        "man -aPsh shutdown",
+        "man --html shutdown",
+        "man -P",
+        "MANPAGER=sh man shutdown",
+        "PAGER=sh man shutdown",
+    ] {
         let v = verdict(cmd);
         if matches!(v, Decision::Allow) {
             bad.push(format!("{cmd:?} -> {v:?}"));
@@ -133,6 +142,9 @@ fn echo_and_man_of_power_words_stay_allow() {
         "man shutdown",
         "man reboot",
         "man -a shutdown",
+        "man ls",
+        "man -k shutdown",
+        "whatis reboot",
         "whatis shutdown",
         "apropos reboot",
         "printf '%s' reboot",

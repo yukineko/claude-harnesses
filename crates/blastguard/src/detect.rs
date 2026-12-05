@@ -1830,7 +1830,19 @@ fn unknown_wrapper_ask(
     // A read-only head never runs its operands, so there is no command line
     // behind it to examine: `grep -rn truncate <glob>` has `truncate` as its
     // PATTERN, not as a command. See `readonly::argv_is_data_only`.
-    if operands_are_data(&normalized_command(tokens[idx]), &tokens[idx + 1..]) {
+    // 419bd9f2: a lookup head's pager / browser option runs a program; see
+    // `readonly::lookup_pager_verdict`.
+    let head_name = normalized_command(tokens[idx]);
+    if let Some(v) = readonly::lookup_pager_verdict(
+        &head_name,
+        tokens[idx],
+        &tokens[..idx],
+        &tokens[idx + 1..],
+        &mut |line| detect_bash(line, depth + 1, ctx),
+    ) {
+        return v;
+    }
+    if operands_are_data(&head_name, &tokens[idx + 1..]) {
         return Decision::Allow;
     }
     // First plausible command-line start behind the unknown head. Redirect

@@ -352,6 +352,148 @@ const LOOKUP_SAFE_OPTIONS: &[&str] = &[
     "--version",
 ];
 
+/// What the pager / browser options of a lookup head (`man` / `whatis` /
+/// `apropos`) name (419bd9f2). `-P CMD` / `-PCMD` / `--pager CMD` / `--pager=CMD`
+/// (and unambiguous abbreviations `--pag`..) name a program that is fed the page
+/// on stdin; `-H` / `-B` / `--html[=B]` run a browser that no argument pins down.
+pub(super) enum LookupPager {
+    /// No such option: the allowlist ([`operands_are_data`]) decides.
+    None,
+    /// Program words (each judged by the caller as a command head).
+    Programs(Vec<String>),
+    /// A program is run but its identity is not on the command line (browser
+    /// options, a pager option without a value, an empty value): restrictive side.
+    Undetermined,
+}
+
+/// STATED EXCEPTION to rules-as-data: the engine has no fact for "value of a
+/// `man` option", so the option table (`-P`, `--pager`, `-H`, `-B`, `--html`) is
+/// code here. Everything beyond extraction (judging the program) is delegated to
+/// the ordinary command judgement by the caller.
+pub(super) fn lookup_pager_options(args: &[&str]) -> LookupPager {
+    let mut progs: Vec<String> = Vec::new();
+    let mut undetermined = false;
+    let mut i = 0;
+    while i < args.len() {
+        let a = args[i];
+        if a == "--" {
+            break;
+        }
+        if let Some(long) = a.strip_prefix("--") {
+            let (name, val) = match long.split_once('=') {
+                Some((n, v)) => (n, Some(v)),
+                None => (long, None),
+            };
+            if name.len() >= 3 && "pager".starts_with(name) {
+                let v = match val {
+                    Some(v) => Some(v),
+                    None => {
+                        i += 1;
+                        args.get(i).copied()
+                    }
+                };
+                match v {
+                    Some(v) if !v.is_empty() => progs.push(v.to_string()),
+                    _ => undetermined = true,
+                }
+            } else if name.len() >= 2 && "html".starts_with(name) {
+                undetermined = true;
+            }
+        } else if a.starts_with('-') && a.len() > 1 {
+            let body = &a[1..];
+            for (k, c) in body.char_indices() {
+                if c == 'P' {
+                    let rest = &body[k + 1..];
+                    let v = if rest.is_empty() {
+                        i += 1;
+                        args.get(i).copied().unwrap_or("")
+                    } else {
+                        rest
+                    };
+                    if v.is_empty() {
+                        undetermined = true;
+                    } else {
+                        progs.push(v.to_string());
+                    }
+                    break;
+                }
+                if c == 'H' || c == 'B' {
+                    undetermined = true;
+                    break;
+                }
+            }
+        }
+        i += 1;
+    }
+    if undetermined {
+        LookupPager::Undetermined
+    } else if progs.is_empty() {
+        LookupPager::None
+    } else {
+        LookupPager::Programs(progs)
+    }
+}
+
+/// Verdict (419bd9f2) for a lookup head whose pager / browser option runs a
+/// program, `None` when it has none that is not Allow (the caller then applies
+/// [`operands_are_data`]). The program is judged as the shell would run it, with
+/// the page on stdin: `cat manpage | PROG` (the page text is not a literal the
+/// gate can read, so `printf x | PROG` would be wrongly Allow). `MANPAGER=` /
+/// `PAGER=` prefixes (`before`) name the same program. A program the command
+/// line does not name resolves to Ask.
+pub(super) fn lookup_pager_verdict(
+    head_name: &str,
+    head_tok: &str,
+    before: &[&str],
+    args: &[&str],
+    judge_line: &mut dyn FnMut(&str) -> Decision,
+) -> Option<Decision> {
+    if !matches!(head_name, "man" | "whatis" | "apropos") {
+        return None;
+    }
+    let mut pager = lookup_pager_options(args);
+    for t in before {
+        if let Some(v) = t
+            .strip_prefix("MANPAGER=")
+            .or_else(|| t.strip_prefix("PAGER="))
+        {
+            pager = match pager {
+                LookupPager::Undetermined => LookupPager::Undetermined,
+                _ if v.is_empty() => LookupPager::Undetermined,
+                LookupPager::Programs(mut p) => {
+                    p.push(v.to_string());
+                    LookupPager::Programs(p)
+                }
+                LookupPager::None => LookupPager::Programs(vec![v.to_string()]),
+            };
+        }
+    }
+    match pager {
+        LookupPager::None => None,
+        LookupPager::Undetermined => {
+            let mut facts = crate::facts::analysis_limit::AnalysisLimitFacts::new(
+                crate::facts::analysis_limit::class::UNKNOWN_HEAD_UNKNOWN_TAIL,
+            );
+            facts.head = head_tok.to_string();
+            facts.detail =
+                "its pager / browser option runs a program that the command line does not name"
+                    .to_string();
+            Some(super::analysis_call::judge(&facts))
+        }
+        LookupPager::Programs(progs) => {
+            let mut v = Decision::Allow;
+            for p in progs {
+                v = super::stronger(v, judge_line(&format!("cat manpage | {p}")));
+            }
+            if matches!(v, Decision::Allow) {
+                None
+            } else {
+                Some(v)
+            }
+        }
+    }
+}
+
 /// True when the operands of `cmd` (with its arguments `args`) are data that no
 /// option can turn into a command to run, so the unknown-head tail rule must not
 /// re-read them: [`argv_is_data_only`] heads, plus (1f502d8c) `echo` / `printf`,

@@ -164,6 +164,13 @@ pub(super) struct DataView {
 }
 
 impl DataView {
+    /// The text with the data bodies removed, only when no undetermined word
+    /// may name a landing file another command uses (`unsure` false). Else
+    /// `None`: the caller must keep judging the whole line (restrictive side).
+    pub(super) fn text_if_determined(&self) -> Option<&str> {
+        (!self.unsure).then_some(self.text.as_str())
+    }
+
     /// `verdict` (of [`DataView::text`]). When an undetermined word may name a
     /// landing file, whether the body reaches a file another command uses
     /// cannot be determined, so an Allow stands only if `whole` (the line

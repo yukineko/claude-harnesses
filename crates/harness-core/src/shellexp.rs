@@ -561,6 +561,19 @@ fn backtick_in_single_quoted_subscript(jb: &[u8], lex: &Lexed, k: usize) -> bool
 
 /// See the module documentation for the exact rule.
 pub fn scan_command(command: &str) -> Scan {
+    scan_command_with_reentry_text(command, None)
+}
+
+/// [`scan_command`] with the shell re-entry words (rule 4) looked for in
+/// `reentry_text` instead of `command`. The caller passes `command` with the
+/// quoted heredoc bodies that its own parser proved are inert data written to
+/// a file removed (backlog d83ff7b3, ruling 2026-12-02: such a body is data).
+/// Only rule 4 reads `reentry_text`: every `$` (rule 1), every backtick outside
+/// a single-quoted string or quoted-heredoc body (rule 2) and process
+/// substitution (rule 3) are still judged on the whole `command`. A
+/// `reentry_text` whose continuation structure cannot be determined is
+/// Forbidden (fail closed).
+pub fn scan_command_with_reentry_text(command: &str, reentry_text: Option<&str>) -> Scan {
     let b = command.as_bytes();
     let Some(lexed) = lex(command) else {
         return Scan::Forbidden(
@@ -593,7 +606,17 @@ pub fn scan_command(command: &str) -> Scan {
         );
     };
     let jb = joined.as_bytes();
-    let reentry = has_reentry_word(command) || has_reentry_word(&joined);
+    let reentry = match reentry_text {
+        None => has_reentry_word(command) || has_reentry_word(&joined),
+        Some(text) => {
+            let Some(text_joined) = join_continuations(text) else {
+                return Scan::Forbidden(
+                    "cannot determine line-continuation structure (fail closed)".into(),
+                );
+            };
+            has_reentry_word(text) || has_reentry_word(&text_joined)
+        }
+    };
     for (k, &c) in jb.iter().enumerate() {
         // Only single-quoted text and the body of a quoted-delimiter heredoc
         // whose opener the lexer recognised are literal. Comments, double

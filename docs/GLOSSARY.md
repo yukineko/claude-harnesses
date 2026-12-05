@@ -26,6 +26,14 @@
 - **activation scope（発火スコープ）** — プラグインをフック頻度で分類する軸。**always-on**（毎ターン級のイベントを持つ）/ **event-scoped**（低頻度イベントのみ）/ **manual**（フックなし・skill か CLI 起動）。`harness-status plugins` が自動分類する。
 - **golden eval** — `*.jsonl` の期待値でオフライン回帰検証する仕組み。evalkit が実行、curate（playbook→golden）と replaykit（trace→golden）が供給する。
 - **span / trace** — condukt run の interpreter→worker→verifier を親子リンクした span 木（phase/model/ms/cost/status）。tracekit が記録・描画する。
+- **usage telemetry** — plugin/hook/CLI/skill の利用回数を `~/.harness/usage/` に記録する常設観測（本文は書かない）。記録欠落の日は 0 でなく `unmeasured`。設計は [DESIGN-autonomous-harness.md](DESIGN-autonomous-harness.md) S1。
+- **unmeasured** — 「データ無し・測定不能」を表す表示値。0 / pass / 問題なしと区別する（fail-closed の表示側）。
+- **reach_hash** — テストの call graph 到達集合（テスト本体＋到達コード＋include/fixture/build.rs 等の依存）の内容 hash。前回 pass と同一ならそのテストの実行は不適切（ユーザー裁定 2026-12-06）。判定不能は実行。S2。
+- **call-graph test selection** — `reach_hash` が変わったテストだけ実行する選択。graph が決まらないときだけ file/crate 単位の fallback に落とし、発動は log に記録して測定する。S2。
+- **AI Optimizer / 自己改善ループ** — 観測 ledger→決定論的採掘→提案（型>gate>test>skill>prose）→独立 RED→held-out replay→批准→効果追跡/revert。evalkit/curate/replaykit/tracekit/trajectoryeval が評価基盤。S3。
+- **held-out replay** — 時間分割した corpus の新しい側で候補変更を再生し FP/FN を測る評価。generator≠scorer。
+- **prose→mechanism 昇格** — 同一是正が ≥2 session で再発し検査可能な述語にできるものを hook/gate へ移し、CLAUDE.md には 1 行ポインタだけ残す規則。S4。
+- **memory frontmatter** — memory ファイルの機械可読メタ（status / supersedes / enforced_by / expires）。S4。
 
 ## クレート一覧（プラグイン）
 
@@ -101,4 +109,5 @@
 - [fork-subagent-type.md](fork-subagent-type.md) — fork（subagent_type）の定義・context rot・監査独立性
 - [design-delegation-strategy-measurement.md](design-delegation-strategy-measurement.md) — fork/inline 選択のコスト最適性を計測する設計（`fork-subagent-type.md` の後続）
 - [jev-integration-scenes.md](jev-integration-scenes.md) — jev (TypeSafe System One) をどのシーンに配線してよいか／恒久的に配線しないか（Tier A/B/C）
+- [DESIGN-autonomous-harness.md](DESIGN-autonomous-harness.md) — ハーネス自身の開発を自律化する設計（S0 ロードマップ / S1 利用 telemetry / S2 テスト call-graph 選択 / S3 AI Optimizer / S4 prose 肥大防止）
 - [backlog-tag-taxonomy.md](backlog-tag-taxonomy.md) — クロスプロジェクトで繰り返し発生する作業種別（worktree-hygiene / deploy-verify / network-infra 等）向けの共通 backlog タグ規約

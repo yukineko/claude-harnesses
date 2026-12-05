@@ -334,12 +334,15 @@ def expand_or_untouched_is_safe(before: str, after: str, masked_b: str, masked_a
         # the only change allowed outside templates / invocations / plain tests:
         # a single-line const or static whose name occurs exactly once (the
         # multi-line / referenced case was already cut above when proven)
-        for lines, whole in ((lb[i1:i2], masked_b), (la[j1:j2], masked_a)):
+        for lines, whole, rawtxt in ((lb[i1:i2], masked_b, before), (la[j1:j2], masked_a, after)):
             for ln in lines:
                 cm = _CONST_LINE_RE.match(ln)
                 if cm is None:
                     return False
                 if len(re.findall(r"(?<![\w$])" + re.escape(cm.group(1)) + r"(?!\w)", whole)) != 1:
+                    return False
+                # an inline format argument `{NAME}` hides inside a string literal
+                if re.search(r"\{\s*" + re.escape(cm.group(1)) + r"(?!\w)", rawtxt):
                     return False
     lost = weakening_callassert.call_losses(before, masked_b, after, masked_a)
     return lost is not None and not lost

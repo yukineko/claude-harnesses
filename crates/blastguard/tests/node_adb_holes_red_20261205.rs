@@ -246,6 +246,23 @@ fn adb_pull_unresolved_destination_is_deny() {
     );
 }
 
+// Round 3 (implementer's own open-hole report on 1dbe1a430): another node or
+// adb invocation on the same line can plant `./node` (node's program text is
+// not judged under the ruling, and `adb pull` of a directory names no `node`).
+#[test]
+fn node_planted_by_other_node_or_adb_is_deny() {
+    assert_all(
+        "byself",
+        "deny",
+        &[
+            "node -e 1; ./node x.sh",
+            "node script.js && ./node x.sh",
+            "adb pull /sdcard/dir/ .; ./node",
+            "adb pull /sdcard/dir/ . && ./node x.sh",
+        ],
+    );
+}
+
 #[test]
 fn round2_controls_stay_allow() {
     assert_all(

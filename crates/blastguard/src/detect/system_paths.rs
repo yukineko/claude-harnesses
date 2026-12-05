@@ -127,26 +127,43 @@ fn is_mutator(cmd: &str) -> bool {
 }
 
 /// `adb [global opts] pull [opts] REMOTE... LOCAL`: the LAST operand is a path
-/// on the HOST that `adb pull` writes. `None` for any other `adb` subcommand or
-/// a pull with a single operand (it writes into the cwd).
-fn adb_pull_dest<'a>(words: &[&'a str]) -> Option<&'a str> {
+/// on the HOST that `adb pull` writes.
+enum AdbPull<'a> {
+    /// Any other `adb` subcommand (user ruling 2026-12-05: always Allow).
+    NotPull,
+    /// A global option before the subcommand that is not known to take (or
+    /// not take) a value: where `pull` starts, hence its destination, is
+    /// undeterminable.
+    UnknownOption,
+    /// One operand only: `adb` writes into the cwd.
+    Cwd,
+    /// The destination operand (a trailing `/` makes it a directory; the
+    /// path judged is the directory itself).
+    Dest(&'a str),
+}
+
+fn adb_pull_dest<'a>(words: &[&'a str]) -> AdbPull<'a> {
     let mut it = words.iter().copied();
     loop {
-        let w = it.next()?;
+        let Some(w) = it.next() else {
+            return AdbPull::NotPull;
+        };
         if matches!(w, "-s" | "-H" | "-P" | "-t" | "-L") {
             it.next();
-        } else if !w.starts_with('-') {
+        } else if w.starts_with('-') {
+            return AdbPull::UnknownOption;
+        } else {
             if w != "pull" {
-                return None;
+                return AdbPull::NotPull;
             }
             break;
         }
     }
     let ops: Vec<&str> = it.filter(|w| !w.starts_with('-')).collect();
-    if ops.len() < 2 {
-        return None;
+    match ops.as_slice() {
+        [] | [_] => AdbPull::Cwd,
+        [.., last] => AdbPull::Dest(last),
     }
-    ops.last().copied()
 }
 
 /// The reason text of a system-directory hit (carries `SYSTEM_HARM_MARK`).
@@ -238,6 +255,23 @@ fn system_mutation_facts(cmd: &str, rest: &[&str], ctx: &Ctx<'_>) -> Option<Syst
     }
     let words = quote_aware_words(&rest.join(" "));
     let words: Vec<&str> = words.iter().map(String::as_str).collect();
+    if cmd == "adb" {
+        let why = match adb_pull_dest(&words) {
+            AdbPull::UnknownOption => Some("an unknown global option before the subcommand"),
+            AdbPull::Cwd if ctx.base_for(cmd).is_none() => Some("a pull into an unknown cwd"),
+            _ => None,
+        };
+        if let Some(why) = why {
+            return Some(facts_of(
+                cmd,
+                class::UNRESOLVED,
+                format!(
+                    "`adb` has {why}, so where `pull` writes on the host cannot be determined; \
+                     blastguard refuses to guess"
+                ),
+            ));
+        }
+    }
     let Some((what, targets)) = mutated_files(cmd, &words) else {
         return Some(facts_of(cmd, class::NO_TARGET, String::new()));
     };
@@ -317,7 +351,11 @@ fn mutated_files<'a>(cmd: &str, words: &[&'a str]) -> Option<(&'static str, Vec<
         "chmod" => Some(("re-permissions", chmod_mode_and_targets(words).1)),
         "chown" | "chgrp" => Some(("re-owns", chown_owner_and_targets(words).1)),
         "rsync" => rsync_mutated(words),
-        "adb" => adb_pull_dest(words).map(|d| ("overwrites", vec![d])),
+        "adb" => match adb_pull_dest(words) {
+            AdbPull::Dest(d) => Some(("overwrites", vec![d])),
+            AdbPull::Cwd => Some(("overwrites", vec!["."])),
+            AdbPull::NotPull | AdbPull::UnknownOption => None,
+        },
         _ => None,
     }
 }

@@ -653,8 +653,7 @@ fn classify_walk(
         if let Some(d) = written_then_run(text, commands, idx, &target, Runner::Direct, judge) {
             return d;
         }
-        if basename(name) != "node" || super::node_named::line_creates_node(commands, idx) {
-            // 2026-12-05: real `node` skips this. 2026-11-18 T1: tracked file.
+        if basename(name) != "node" || super::node_named::line_unsafe_for_node(commands, idx) {
             if depth == 0 && tracked_unmodified(text, commands, idx, &target, judge.scope) {
                 return Decision::Allow;
             }
@@ -673,8 +672,9 @@ fn classify_walk(
     let Some(fam) = family(base) else {
         return stdin_executor::judge_head(text, commands, idx, cmd, base, args, depth, judge);
     };
-    // Ruling 2026-12-05: every `node` is Allow in B.5.
-    if info_only(fam, args) || fam == Family::Node {
+    // Ruling 2026-12-05: `node` is Allow unless the line may plant it / move PATH.
+    let node_ok = fam == Family::Node && !super::node_named::line_unsafe_for_node(commands, idx);
+    if info_only(fam, args) || node_ok {
         return Decision::Allow;
     }
     // Ruling 2026-11-18 T3: a noexec syntax check runs no program.

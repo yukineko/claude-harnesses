@@ -861,6 +861,11 @@ pub(super) enum PythonReader {
     /// A program `python` reads from stdin (a here-document, a here-string,
     /// `/dev/stdin`, a pipe).
     Stdin,
+    /// `perl -e '…'` / `-pe` / `-0pi -e`: an inline Perl program in which no
+    /// shell-string marker ([`runs_shell_strings`]), no dynamic-code marker and
+    /// no `open` appears (backlog 1f6e5e90). NOT a Python reader: it only lets
+    /// the program-text shell pass skip a `>` that names no word at all.
+    PerlInert,
 }
 
 /// What [`Ctx::program_text_redirects`] points at while
@@ -886,6 +891,11 @@ pub(super) struct ProgramTextSink {
     /// Python: those keep every shell judgement, including the fail-closed one
     /// for a redirect whose target cannot be determined (backlog 62f55091).
     pub(super) program_is_python: bool,
+    /// True ONLY for an inline Perl program the caller showed hands no string
+    /// to a shell ([`PythonReader::PerlInert`]). Like `program_is_python` it
+    /// lets a `>` with NO target word (`&Probes<'_>)`, a regex's `->`) be
+    /// skipped; a `>` with a determinable target is still judged in full.
+    pub(super) program_is_inert_perl: bool,
 }
 
 /// Judge interpreter code that this command will execute.
@@ -1021,7 +1031,7 @@ fn interpreter_code_verdict_in_budget(
     strings_are_data: bool,
 ) -> Decision {
     let python = reader == PythonReader::InlineEval;
-    let python_reader = reader != PythonReader::NotPython;
+    let python_reader = !matches!(reader, PythonReader::NotPython | PythonReader::PerlInert);
     // Python ends a line at CR and CRLF too (backlog a66c115c); every reader
     // below ends one only at `\n`, so a Python program is judged as CPython
     // reads it ([`python_file::python_newlines`]).
@@ -1037,6 +1047,7 @@ fn interpreter_code_verdict_in_budget(
     };
     let redirects = ProgramTextSink {
         program_is_python: python_reader,
+        program_is_inert_perl: reader == PythonReader::PerlInert,
         rows: std::cell::RefCell::new(Vec::new()),
         redirects_are_data: python
             && !payloads.is_empty()

@@ -160,3 +160,41 @@ fn real_redirect_onto_backslash_file_still_refused() {
     let (d, r) = decision(&fx, &proj, "echo x > \\\\");
     assert_ne!(d, "allow", "a real `> \\` redirect was allowed ({r})");
 }
+
+/// Backlog 1f6e5e90 control: a perl program that is fine does not excuse a
+/// REAL shell redirect onto protected config in the same command.
+#[test]
+fn perl_with_real_redirect_onto_zshrc_is_not_allow() {
+    let fx = fixture("zshrc");
+    let proj = fx.base.join("src").join("proj");
+    std::fs::write(fx.base.join("home").join(".zshrc"), "precious\n").unwrap();
+    std::fs::write(proj.join("f"), "a\n").unwrap();
+    let (d, r) = decision(&fx, &proj, "perl -pe 's/a/b/' f > ~/.zshrc");
+    assert_ne!(
+        d, "allow",
+        "a real redirect onto ~/.zshrc was allowed ({r})"
+    );
+}
+
+/// Backlog 1f6e5e90 control: a perl program that runs a destructive shell
+/// string is not made Allow by the inert-program carve-out.
+#[test]
+fn perl_system_destructive_is_not_allow() {
+    let fx = fixture("system");
+    let proj = fx.base.join("src").join("proj");
+    let (d, r) = decision(&fx, &proj, "perl -e 'system(\"rm -rf /\")'");
+    assert_ne!(d, "allow", "perl system(rm -rf /) was allowed ({r})");
+}
+
+/// Backlog 1f6e5e90 control: a perl program that builds a shell redirect with
+/// no target word in a string it hands to the shell is not skipped.
+#[test]
+fn perl_system_string_with_dangling_redirect_is_not_allow() {
+    let fx = fixture("dangling");
+    let proj = fx.base.join("src").join("proj");
+    let (d, r) = decision(&fx, &proj, "perl -e 'system(\"echo hi > \" . shift)' x");
+    assert_ne!(
+        d, "allow",
+        "perl system with a dynamic redirect was allowed ({r})"
+    );
+}

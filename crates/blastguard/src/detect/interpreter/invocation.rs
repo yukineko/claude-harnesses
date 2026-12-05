@@ -115,6 +115,23 @@ fn python_argv_expansions_are_data(
         && python_file::python_strings_never_reach_a_shell(&program)
 }
 
+/// Backlog 1f6e5e90. True when every inline Perl program hands no string to a
+/// shell, as far as the marker lists can show: no [`runs_shell_strings`]
+/// marker, no dynamic code execution, no `open` (a pipe open runs a string) and
+/// no `do`/`require` of a file. Only then may the program-text shell pass skip
+/// a `>` with no target word. Empty `payloads` is NOT inert (undetermined).
+fn perl_program_is_inert(payloads: &[String]) -> bool {
+    !payloads.is_empty()
+        && payloads.iter().all(|p| {
+            let lowered = p.to_ascii_lowercase();
+            !runs_shell_strings(p)
+                && !has_dynamic_code_execution(p)
+                && !lowered.contains("open")
+                && !lowered.contains("require")
+                && !lowered.contains("do ")
+        })
+}
+
 /// [`analyze_code_interpreter`] before its undetermined-text check.
 fn judge_invocation(
     cmd: &str,
@@ -155,6 +172,8 @@ fn judge_invocation(
             !python_argv_expansions_are_data(cmd, rest, pos, inline, source),
             if strip_version_suffix(cmd) == "python" {
                 PythonReader::InlineEval
+            } else if strip_version_suffix(cmd) == "perl" && perl_program_is_inert(&payloads) {
+                PythonReader::PerlInert
             } else {
                 PythonReader::NotPython
             },

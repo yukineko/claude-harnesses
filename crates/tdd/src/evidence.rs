@@ -599,6 +599,75 @@ const UNRECONCILED: &str = "the libtest framing of the run log did not reconcile
                             `test result:` counts do not match, or a block never closed); every \
                             matching line was taken as a result and the pass count is unknown";
 
+const PYTEST_MIXED: &str = "run log has both a libtest `test result:` line and a pytest summary \
+                            line; which one is the run is unknown";
+const PYTEST_MULTI: &str = "run log has more than one pytest summary line; the counts of the run \
+                            are unknown";
+const PYTEST_UNRECOGNISED: &str = "pytest-looking summary line has an unrecognised item";
+
+/// pytest summary keywords -> (counts as passed, counts as failed).
+/// `subtests passed` is a sub-case tally of already-counted tests, so it is 0.
+const PYTEST_KEYWORDS: &[(&str, u8, u8)] = &[
+    ("passed", 1, 0),
+    ("failed", 0, 1),
+    ("error", 0, 1),
+    ("errors", 0, 1),
+    ("skipped", 0, 0),
+    ("deselected", 0, 0),
+    ("xfailed", 0, 0),
+    ("xpassed", 0, 0),
+    ("warning", 0, 0),
+    ("warnings", 0, 0),
+    ("subtests passed", 0, 0),
+];
+
+/// Strip the `=====` banner and the ` in 1.5s` / ` in 1.5s (0:00:01)` tail.
+/// `None` = not shaped like a pytest summary at all; `Some(None)` = shaped
+/// like one but an item is unrecognised or a number does not parse.
+fn pytest_summary_candidate(line: &str) -> Option<Option<(u64, u64)>> {
+    let t = line.trim();
+    let t = t.trim_matches('=').trim();
+    let (body, tail) = t.rsplit_once(" in ").or_else(|| {
+        t.strip_prefix("no tests ran in ")
+            .map(|rest| ("no tests ran", rest))
+    })?;
+    let tail = tail.split(" (").next().unwrap_or(tail);
+    let secs = tail.strip_suffix('s')?;
+    if secs.is_empty() || !secs.bytes().all(|b| b.is_ascii_digit() || b == b'.') {
+        return None;
+    }
+    if body == "no tests ran" {
+        return Some(Some((0, 0)));
+    }
+    // Shaped like a summary only if the first item starts with a number
+    // (ordinary log lines containing " in 3s" are not summaries).
+    let first_is_num = body
+        .split(", ")
+        .next()
+        .and_then(|i| i.split_once(' '))
+        .is_some_and(|(n, _)| n.parse::<u64>().is_ok());
+    if !first_is_num {
+        return None;
+    }
+    let (mut p, mut f) = (0u64, 0u64);
+    let mut ok = true;
+    for item in body.split(", ") {
+        let parsed = item.split_once(' ').and_then(|(n, w)| {
+            let n: u64 = n.parse().ok()?;
+            let k = PYTEST_KEYWORDS.iter().find(|(k, _, _)| *k == w)?;
+            Some((n, k))
+        });
+        match parsed {
+            Some((n, (_, ip, ifl))) => {
+                p = p.saturating_add(n.saturating_mul(u64::from(*ip)));
+                f = f.saturating_add(n.saturating_mul(u64::from(*ifl)));
+            }
+            None => ok = false,
+        }
+    }
+    Some(ok.then_some((p, f)))
+}
+
 /// Per-test results and counts of one run, from its full log.
 ///
 /// * `tests`: name -> `"pass"` / `"fail"` / `"ignored"` from libtest
@@ -647,6 +716,26 @@ pub fn parse_test_log(log: &Path) -> (Value, Value) {
         lines.push(line.trim_end_matches(['\n', '\r']).to_string());
     }
     let framed = lines.iter().any(|l| parse_running_line(l).is_some());
+    let pytest: Vec<Option<(u64, u64)>> = lines
+        .iter()
+        .filter_map(|l| pytest_summary_candidate(l))
+        .collect();
+    if !pytest.is_empty() {
+        let libtest = framed
+            || lines
+                .iter()
+                .any(|l| l.trim_start().starts_with("test result:"));
+        let counts = if libtest {
+            json!({"determined": false, "reason": PYTEST_MIXED})
+        } else if pytest.len() > 1 {
+            json!({"determined": false, "reason": PYTEST_MULTI})
+        } else if let Some((p, f)) = pytest[0] {
+            json!({"determined": true, "passed": p, "failed": f, "ignored": 0, "result_lines": 1})
+        } else {
+            json!({"determined": false, "reason": PYTEST_UNRECOGNISED})
+        };
+        return (json!({}), counts);
+    }
     let (tests, counts) = if !framed {
         let (tests, counts) = scan_conservative(&lines);
         // No libtest framing to tell a real result from a nested one: any

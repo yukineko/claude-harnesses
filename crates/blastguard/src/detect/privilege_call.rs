@@ -72,7 +72,7 @@ const SHAPES: &[Shape] = &[
     },
     Shape {
         name: super::words::NON_ASCII_NAME,
-        form: Form::Any,
+        form: Form::CommandWord,
         class: class::NON_ASCII_COMMAND,
     },
     Shape {
@@ -265,10 +265,16 @@ fn segment_facts(tokens: &[&str]) -> Option<PrivilegeFacts> {
         .iter()
         .position(|t| !t.is_empty() && !is_assignment(t));
     let in_tail = TAIL_FIRST_WORD.with(|c| c.replace(false));
+    // Words the wrapper chain actually runs; `cands` behind a wrapper also lists
+    // operands (`FOO=é`, `日本`), which are not command names.
+    let heads = super::runner_wrapper::command_heads(tokens);
     for i in lead.into_iter().chain(cands.iter().copied()) {
         let name = normalized_command(tokens[i]);
         for shape in SHAPES {
             if in_tail && matches!(shape.form, Form::CommandWord) {
+                continue;
+            }
+            if shape.class == class::NON_ASCII_COMMAND && !heads.contains(&i) {
                 continue;
             }
             let named = shape.name == name

@@ -679,6 +679,11 @@ mod prog {
         timeout time stdbuf chrt taskset setsid caffeinate arch unbuffer flock";
 
     fn basename(s: &str) -> &str {
+        s.rsplit('/').next().unwrap_or(s)
+    }
+
+    /// Basename of a COMMAND WORD only (folded; non-ASCII -> sentinel).
+    fn cmd_base(s: &str) -> &str {
         crate::detect::words::fold_basename(s)
     }
 
@@ -692,7 +697,7 @@ mod prog {
                 )))
             }
         };
-        let base = basename(name);
+        let base = cmd_base(name);
         let args = cmd.argv.get(1..).unwrap_or(&[]);
         match family(base) {
             Some(Family::Shell) => Some(shell_source(cmd, args)),
@@ -707,7 +712,7 @@ mod prog {
                     && args.iter().any(|a| match &a.value {
                         Value::Undetermined(_) => true,
                         Value::Literal(s) => {
-                            family(basename(s)).is_some() || matches!(s.as_str(), "eval" | "source")
+                            family(cmd_base(s)).is_some() || matches!(s.as_str(), "eval" | "source")
                         }
                     });
                 runs_interpreter.then(|| ps_undet(format!("`{base}` may run an interpreter")))

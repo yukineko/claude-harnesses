@@ -99,6 +99,7 @@ use super::{
     analyze, program_source, Analysis, Context, CwdCandidates, ProgramSource, RedirOp, RedirTarget,
     SimpleCommand, StdinSource, Value, Word,
 };
+use crate::detect::words::fold_basename as cmd_base;
 use crate::detect::VerdictAcc;
 use crate::model::Decision;
 
@@ -398,7 +399,7 @@ fn python_program(
     if name.contains('/') && !b5::dirname(name).is_some_and(|d| b5::SYSTEM_BIN_DIRS.contains(&d)) {
         return None;
     }
-    if b5::family(b5::basename(name)) != Some(Family::Python) {
+    if b5::family(cmd_base(name)) != Some(Family::Python) {
         return None;
     }
     let args = cmd.argv.get(k + 1..).unwrap_or(&[]);
@@ -1214,7 +1215,7 @@ fn shell_c_script(commands: &[SimpleCommand], cmd: &SimpleCommand) -> ShellCRead
     if name.contains('/') && !b5::dirname(name).is_some_and(|d| b5::SYSTEM_BIN_DIRS.contains(&d)) {
         return NotShellC;
     }
-    if !matches!(b5::basename(name), "bash" | "sh") {
+    if !matches!(cmd_base(name), "bash" | "sh") {
         return NotShellC;
     }
     let Some([flag, script]) = cmd.argv.get(k + 1..) else {
@@ -1412,9 +1413,9 @@ fn may_run_file(c: &SimpleCommand) -> bool {
         return true;
     };
     name.contains('/')
-        || matches!(b5::basename(name), "source" | "." | "eval" | "exec")
+        || matches!(cmd_base(name), "source" | "." | "eval" | "exec")
         || c.argv.iter().any(|w| match b5::literal(w) {
-            Ok(s) => b5::family(b5::basename(s)).is_some() || matches!(s, "source" | "eval" | "."),
+            Ok(s) => b5::family(cmd_base(s)).is_some() || matches!(s, "source" | "eval" | "."),
             Err(_) => false,
         })
 }

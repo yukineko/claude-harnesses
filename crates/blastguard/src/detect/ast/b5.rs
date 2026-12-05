@@ -164,6 +164,7 @@ use super::{
     analyze, program_source, support::is_echo_option, Analysis, Cause, Context, FdTarget,
     ProgramSource, RedirOp, RedirTarget, SimpleCommand, StdinSource, Value, Word,
 };
+use crate::detect::words::fold_basename as cmd_base;
 use crate::detect::VerdictAcc;
 use crate::model::Decision;
 mod closed_heredoc;
@@ -352,7 +353,7 @@ fn literals(argv: &[Word]) -> Result<Vec<&str>, &str> {
 }
 
 pub(super) fn basename(s: &str) -> &str {
-    crate::detect::words::fold_basename(s)
+    s.rsplit('/').next().unwrap_or(s)
 }
 
 /// The directory part of a path (`None` without a slash).
@@ -430,7 +431,7 @@ fn unwrap_at_shell(argv: &[Word], k: usize, shell_cmd: &mut bool) -> Unwrapped {
     let Some(Ok(name)) = argv.get(k).map(literal) else {
         return Unwrapped::NotWrapper;
     };
-    let base = basename(name);
+    let base = cmd_base(name);
     let word = |i: usize| argv.get(i).map(literal);
     let mut i = k + 1;
     let undet = |o: &str| Unwrapped::Undetermined(format!("`{base}` option `{o}` is not modelled"));
@@ -630,7 +631,7 @@ fn classify_walk(
                     .argv
                     .get(k)
                     .and_then(|w| literal(w).ok())
-                    .is_some_and(|n| matches!(basename(n), "sudo" | "doas"));
+                    .is_some_and(|n| matches!(cmd_base(n), "sudo" | "doas"));
                 k = next;
             }
         }
@@ -668,7 +669,7 @@ fn classify_walk(
             "direct execution of the program file `{name}`, whose text is not in the command"
         ));
     }
-    let base = basename(name);
+    let base = cmd_base(name);
     let args = cmd.argv.get(k + 1..).unwrap_or(&[]);
     let Some(fam) = family(base) else {
         return stdin_executor::judge_head(text, commands, idx, cmd, base, args, depth, judge);
@@ -1523,9 +1524,9 @@ fn shebang_shell(body: &str) -> Option<&str> {
         return Some("sh");
     };
     let mut words = line.split_whitespace();
-    let first = basename(words.next()?);
+    let first = cmd_base(words.next()?);
     let prog = if first == "env" {
-        basename(words.next()?)
+        cmd_base(words.next()?)
     } else {
         first
     };
@@ -1738,7 +1739,7 @@ impl Target<'_> {
         if name.contains('/') && !dirname(name).is_some_and(|d| SYSTEM_BIN_DIRS.contains(&d)) {
             return true;
         }
-        let base = basename(name);
+        let base = cmd_base(name);
         let ops = c.argv.get(k + 1..).unwrap_or(&[]);
         let named = NAMED_WRITERS.contains(&base)
             || (base == "git"

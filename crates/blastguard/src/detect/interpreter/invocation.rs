@@ -115,21 +115,136 @@ fn python_argv_expansions_are_data(
         && python_file::python_strings_never_reach_a_shell(&program)
 }
 
-/// Backlog 1f6e5e90. True when every inline Perl program hands no string to a
-/// shell, as far as the marker lists can show: no [`runs_shell_strings`]
-/// marker, no dynamic code execution, no `open` (a pipe open runs a string) and
-/// no `do`/`require` of a file. Only then may the program-text shell pass skip
-/// a `>` with no target word. Empty `payloads` is NOT inert (undetermined).
-fn perl_program_is_inert(payloads: &[String]) -> bool {
-    !payloads.is_empty()
-        && payloads.iter().all(|p| {
-            let lowered = p.to_ascii_lowercase();
-            !runs_shell_strings(p)
-                && !has_dynamic_code_execution(p)
-                && !lowered.contains("open")
-                && !lowered.contains("require")
-                && !lowered.contains("do ")
-        })
+/// Backlog 1f6e5e90. An ALLOWLIST judgment: true only when every inline Perl
+/// program is positively recognised as nothing but `s`/`tr`/`y` operators
+/// ([`perl_substitution_only`]) and none of the old marker lists fires.
+/// Anything else (a call, `CORE::`, `readpipe`, an `e` flag, an unparsable
+/// shape) is NOT inert. Only an inert program may have its target-less `>`
+/// skipped in the program-text shell pass. Empty `payloads` is NOT inert.
+///
+/// `payloads` holds the program word FIRST, then the other candidate readings
+/// of the same tail ([`interpreter_payloads_after`]); only the first must be a
+/// substitution-only program, every one must clear the marker lists, and no
+/// later word may carry another eval flag (a second `-e` program would be one
+/// of those candidates and is not parsed here, so it makes the call not inert).
+fn perl_program_is_inert(payloads: &[String], rest: &[&str], pos: usize) -> bool {
+    let second_program = rest.iter().skip(pos + 1).any(|w| {
+        w.starts_with('-') && !w.starts_with("--") && w[1..].chars().any(|c| c == 'e' || c == 'E')
+            || w.starts_with("--")
+    });
+    !second_program
+        && payloads.first().is_some_and(|p| perl_substitution_only(p))
+        && payloads
+            .iter()
+            .all(|p| !runs_shell_strings(p) && !has_dynamic_code_execution(p))
+}
+
+/// Reads one delimited part starting at `cs[*i]` (the opener); a bracket
+/// opener nests. Returns the body and leaves `*i` past the closer, or `None`
+/// when unterminated.
+fn perl_read_delimited(cs: &[char], i: &mut usize) -> Option<String> {
+    let open = *cs.get(*i)?;
+    let close = match open {
+        '{' => '}',
+        '(' => ')',
+        '[' => ']',
+        '<' => '>',
+        c => c,
+    };
+    let nests = close != open;
+    let mut depth = 1usize;
+    let mut body = String::new();
+    *i += 1;
+    while let Some(&c) = cs.get(*i) {
+        if c == '\\' {
+            body.push(c);
+            *i += 1;
+            body.push(*cs.get(*i)?);
+            *i += 1;
+            continue;
+        }
+        if nests && c == open {
+            depth += 1;
+        } else if c == close {
+            depth -= 1;
+            if depth == 0 {
+                *i += 1;
+                return Some(body);
+            }
+        }
+        body.push(c);
+        *i += 1;
+    }
+    None
+}
+
+/// True only for a program made of `s<d>..<d>..<d>flags`, `tr`/`y` forms
+/// separated by `;` and whitespace, with no `e` flag and no code-bearing
+/// interpolation (`(?{`, `(??{`, `@{`, `${`) in any part. Any other token makes
+/// it false, so an unknown shape is never inert.
+fn perl_substitution_only(program: &str) -> bool {
+    let cs: Vec<char> = program.chars().collect();
+    let mut i = 0usize;
+    let mut statements = 0usize;
+    loop {
+        while cs.get(i).is_some_and(|c| c.is_whitespace() || *c == ';') {
+            i += 1;
+        }
+        if i >= cs.len() {
+            return statements > 0;
+        }
+        let (is_subst, skip) = if cs[i] == 's' {
+            (true, 1)
+        } else if cs[i] == 'y' {
+            (false, 1)
+        } else if cs[i] == 't' && cs.get(i + 1) == Some(&'r') {
+            (false, 2)
+        } else {
+            return false;
+        };
+        i += skip;
+        let Some(&d) = cs.get(i) else { return false };
+        if d.is_alphanumeric() || d == '_' || d.is_whitespace() || d == ';' || d == '=' || d == ','
+        {
+            return false;
+        }
+        let bracket = matches!(d, '{' | '(' | '[' | '<');
+        let Some(first) = perl_read_delimited(&cs, &mut i) else {
+            return false;
+        };
+        let second_ok = if bracket {
+            while cs.get(i).is_some_and(|c| c.is_whitespace()) {
+                i += 1;
+            }
+            // The replacement of a bracketed form opens with its own delimiter.
+            match cs.get(i) {
+                Some(c) if !c.is_alphanumeric() && *c != '_' && *c != ';' => {}
+                _ => return false,
+            }
+            perl_read_delimited(&cs, &mut i)
+        } else {
+            i -= 1;
+            perl_read_delimited(&cs, &mut i)
+        };
+        let Some(second) = second_ok else {
+            return false;
+        };
+        let flags_start = i;
+        while cs.get(i).is_some_and(|c| c.is_ascii_alphabetic()) {
+            i += 1;
+        }
+        let flags: String = cs[flags_start..i].iter().collect();
+        let allowed = if is_subst { "gimsxnpuadlr" } else { "cdsr" };
+        if !flags.chars().all(|f| allowed.contains(f)) {
+            return false;
+        }
+        for part in [&first, &second] {
+            if ["(?{", "(??{", "@{", "${"].iter().any(|m| part.contains(m)) {
+                return false;
+            }
+        }
+        statements += 1;
+    }
 }
 
 /// [`analyze_code_interpreter`] before its undetermined-text check.
@@ -161,6 +276,10 @@ fn judge_invocation(
                 payloads.extend(inline_command_payloads(rest, pos, inline, source));
             }
         }
+        let perl_readpipe = strip_version_suffix(cmd) == "perl"
+            && payloads
+                .iter()
+                .any(|p| p.to_ascii_lowercase().contains("readpipe"));
         let verdict = interpreter_code_verdict(
             &Shape::new(
                 format!("`{cmd}` is invoked with an inline-eval flag"),
@@ -172,7 +291,9 @@ fn judge_invocation(
             !python_argv_expansions_are_data(cmd, rest, pos, inline, source),
             if strip_version_suffix(cmd) == "python" {
                 PythonReader::InlineEval
-            } else if strip_version_suffix(cmd) == "perl" && perl_program_is_inert(&payloads) {
+            } else if strip_version_suffix(cmd) == "perl"
+                && perl_program_is_inert(&payloads, rest, pos)
+            {
                 PythonReader::PerlInert
             } else {
                 PythonReader::NotPython
@@ -198,6 +319,11 @@ fn judge_invocation(
         }
         if !matches!(verdict, Decision::Allow) {
             return verdict;
+        }
+        if perl_readpipe {
+            let mut facts = InterpreterFacts::new(class::PERL_READPIPE_UNJUDGED);
+            facts.call = cmd.to_string();
+            return super::judge::judge(&facts);
         }
         // An interpreter is also an EDITOR. `perl -i -pe 's/x//' .githooks/pre-commit`
         // has a harmless program and a gate file for an operand, and until the
@@ -306,4 +432,30 @@ fn judge_invocation(
         }
     }
     verdict
+}
+
+#[cfg(test)]
+mod perl_inert_tests {
+    use super::perl_substitution_only;
+
+    #[test]
+    fn blocked_repro_programs_are_substitution_only() {
+        assert!(perl_substitution_only(
+            r"s/judge: &dyn Fn\(&str\) -> Decision\)/judge: &Probes<'_>)/g; s/judge: &dyn Fn\(&str\) -> Decision,/judge: &Probes<'_>,/g; s/let verdict = judge\(&format!/let verdict = (judge.judge)(&format!/"
+        ));
+        assert!(perl_substitution_only(
+            r"s/pub\(crate\) fn raise\(legacy: Decision, command: &str, judge: &Probes<.\_>\) -> Decision \{/pub(crate) fn raise(legacy: Decision, command: &str, judge: &Probes<'_>) -> Decision {/"
+        ));
+    }
+
+    #[test]
+    fn code_bearing_shapes_are_not_inert() {
+        assert!(!perl_substitution_only(
+            "s{x}{CORE::readpipe(q(echo hi >))}e"
+        ));
+        assert!(!perl_substitution_only("s/x/y/e"));
+        assert!(!perl_substitution_only("s/x/@{[ system q(id) ]}/"));
+        assert!(!perl_substitution_only("print 1"));
+        assert!(!perl_substitution_only(""));
+    }
 }

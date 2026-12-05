@@ -1180,6 +1180,8 @@ const SHELL_STRING_EXEC_MARKERS: &[&str] = &[
     "os.popen",
     "subprocess",
     "popen",
+    // Perl's `readpipe` is `qx` spelled as a function (backlog 1f6e5e90).
+    "readpipe",
     "commands.getoutput",
     "commands.getstatusoutput",
     "pty.spawn",

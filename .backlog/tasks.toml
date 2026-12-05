@@ -166,3 +166,35 @@ test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 4 filtered out; 
     Finished `test` profile [unoptimized + debuginfo] target(s) in 0.09s
      Running tests/system_harm_mark_gaps_red_20261205.rs (target/debug/deps/system_harm_mark_gaps_red_20261205-9197c215b1e01ea9)
 error: test failed, to rerun pass `-p blastguard --test system_harm_mark_gaps_red_20261205`"""
+
+[[task]]
+id = "d7982531"
+title = "blastguard: 43 red tests on main in backlog_20261118_* / 20261122 perl (likely stale after $ ban rulings) need triage+re-anchor"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "blastguard",
+    "false-positive",
+    "p1",
+]
+touched_files = []
+status = "pending"
+notes = ""
+created_at = 1796448793
+updated_at = 1796448793
+weight = 0.0
+rev = 0
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p blastguard --no-fail-fast --test backlog_20261118_static_resolve_fp --test backlog_20261118_assigned_literal_pathspec_git_add_fp --test backlog_20261118_python_c_argv_expansion_read_as_program_fp --test backlog_20261118_zsh_equals_cmd_fail_open --test backlog_20261122_perl_literal_var_path_fp"
+rev = "51592ca19fe13f5af725dc2d5a148213465a894b"
+observed_at = 1796448793
+detail = """
+exit 101: ath_fp`
+error: 5 targets failed:
+    `-p blastguard --test backlog_20261118_assigned_literal_pathspec_git_add_fp`
+    `-p blastguard --test backlog_20261118_python_c_argv_expansion_read_as_program_fp`
+    `-p blastguard --test backlog_20261118_static_resolve_fp`
+    `-p blastguard --test backlog_20261118_zsh_equals_cmd_fail_open`
+    `-p blastguard --test backlog_20261122_perl_literal_var_path_fp`"""

@@ -147,22 +147,35 @@ fn worktree_clean(top: &str) -> bool {
         .all(|e| e == "!! target/" || e == "!! .tdd/")
 }
 
-/// Does any ANCESTOR directory of `top` (up to `/`) hold a file python or
-/// pytest reads as configuration or code (`pytest.ini`, `tox.ini`,
-/// `setup.cfg`, `pyproject.toml`, `conftest.py`)? Pytest walks up from its
-/// rootdir / operands looking for these, so one above the work tree can add
-/// `-p` plugins or `pythonpath`. Anything but a definite "absent" (an
-/// unreadable entry included) answers `true`.
+/// Every file name pytest reads as configuration or as a conftest, per its
+/// documented discovery (docs.pytest.org, "Configuration" > "Finding the
+/// rootdir" and "Configuration file formats"; "Good Integration Practices" for
+/// conftest): the ini-file candidates searched in the args' common ancestor and
+/// then each ancestor in turn are `pytest.ini`, `.pytest.ini`, `pytest.toml`,
+/// `.pytest.toml`, `pyproject.toml` (a `[tool.pytest]` table), `tox.ini` and
+/// `setup.cfg` (a `[pytest]` / `[tool:pytest]` section); `conftest.py` is
+/// loaded from every directory between the rootdir and a test file. Data, not a
+/// per-shape check: add a name here to refuse another.
+const PYTEST_CONFIG_NAMES: &[&str] = &[
+    "pytest.ini",
+    ".pytest.ini",
+    "pytest.toml",
+    ".pytest.toml",
+    "tox.ini",
+    "setup.cfg",
+    "pyproject.toml",
+    "conftest.py",
+];
+
+/// Does any ANCESTOR directory of `top` (up to `/`) hold one of
+/// [`PYTEST_CONFIG_NAMES`]? Pytest walks up from its rootdir / operands
+/// looking for these, so one above the work tree can add `-p` plugins or
+/// `pythonpath`. Anything but a definite "absent" (an unreadable entry
+/// included) answers `true`.
 fn ancestor_config_present(top: &str) -> bool {
     let mut dir = std::path::Path::new(top);
     while let Some(parent) = dir.parent() {
-        for name in [
-            "pytest.ini",
-            "tox.ini",
-            "setup.cfg",
-            "pyproject.toml",
-            "conftest.py",
-        ] {
+        for name in PYTEST_CONFIG_NAMES {
             match std::fs::symlink_metadata(parent.join(name)) {
                 Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
                 _ => return true,

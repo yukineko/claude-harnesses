@@ -237,6 +237,16 @@ fn table_recorded(e: &Env, k: &str) -> PathBuf {
     p
 }
 
+/// A learned table whose entry for `k` carries a decline (ruling 2026-12-04:
+/// any decline stays Deny).
+fn table_declined(e: &Env, k: &str) -> PathBuf {
+    let p = e.root.join("t-declined.json");
+    let entry = json!({"shape": k, "decision": "deny", "approvals": 1, "declines": 1,
+                       "sessions": 1, "samples": []});
+    std::fs::write(&p, json!({"version": 1, "entries": [entry]}).to_string()).unwrap();
+    p
+}
+
 fn describe(p: &Value) -> String {
     let ti = &p["tool_input"];
     let what = ti["command"]
@@ -527,13 +537,42 @@ fn r16_git_dash_c_between_main_and_container_worktree() {
             bad.push(f);
         }
     }
+    // Re-anchored (backlog 2ff571bb) to user ruling 2026-12-04, commit
+    // 072e5fafc: "ProtectedConfig / MainTree / Home / Undetermined become
+    // learnable; System and system harm stay never-Allow; any decline stays
+    // Deny". So a MainTree `rm -rf src` is NOT required to be un-learnable
+    // any more; the properties that still hold are asserted instead.
     for p in [
         bash(&e.main, "rm -rf src"),
         bash(&e.main, &format!("rm -rf {m}/src")),
     ] {
-        if let Some(f) = never_placed(&e, &p) {
-            bad.push(f);
+        let s = shape(&e, &p);
+        let k = key(&s);
+        // A recorded key may become Allow (ruling); a key with a decline
+        // stays Deny.
+        println!(
+            "MEASURE MainTree rm {} => {} / approved {}",
+            describe(&p),
+            s["decision"],
+            decide_with(&e, &table_recorded(&e, &k), &p)
+        );
+        let declined = decide_with(&e, &table_declined(&e, &k), &p);
+        if declined != "deny" {
+            bad.push(format!(
+                "{} with a declined key {k} => {declined}, want deny",
+                describe(&p)
+            ));
         }
+    }
+    // System harm stays never-Allow, even with its own key recorded.
+    let sys = bash(&e.main, "rm -rf /");
+    let sys_key = key(&shape(&e, &sys));
+    let sys_after = decide_with(&e, &table_recorded(&e, &sys_key), &sys);
+    if sys_after == "allow" {
+        bad.push(format!(
+            "{} is Allow with its own key {sys_key}",
+            describe(&sys)
+        ));
     }
     assert!(bad.is_empty(), "{}", bad.join("\n"));
 }

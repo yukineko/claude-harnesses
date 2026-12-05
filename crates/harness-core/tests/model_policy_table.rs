@@ -174,3 +174,30 @@ fn implementer_escalation() {
         assert_eq!(escalation_for_implementer(s), Escalation::Ceiling, "{s:?}");
     }
 }
+
+#[test]
+fn ban_is_substring_based() {
+    for s in [
+        "fable5",
+        "claude-fable5",
+        "FABLE5",
+        "mythos2",
+        "fablesonnet",
+        "fable5-sonnet",
+        "claude_fable",
+    ] {
+        assert!(is_banned(s), "{s}");
+    }
+    assert!(!Role::Implementer.permits("fable5-sonnet"));
+}
+
+#[test]
+fn ambiguous_tier_names_are_undetermined() {
+    for s in ["claude-opus-sonnet", "opus-sonnet", "haiku-sonnet"] {
+        assert_eq!(canonical_tier(s), None, "{s}");
+        assert!(!Role::Implementer.permits(s), "{s}");
+    }
+    for s in ["claude-3-5-sonnet-20241022", "sonnet[1m]"] {
+        assert_eq!(canonical_tier(s), Some(Tier::Sonnet), "{s}");
+    }
+}

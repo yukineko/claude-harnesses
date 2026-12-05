@@ -973,7 +973,7 @@ dependencies = [
 
 [[package]]
 name = "harness-core"
-version = "0.2.160"
+version = "0.2.161"
 dependencies = [
  "anyhow",
  "chrono",
@@ -1243,7 +1243,7 @@ dependencies = [
 
 [[package]]
 name = "modelguard"
-version = "0.1.5"
+version = "0.1.6"
 dependencies = [
  "harness-core",
  "serde_json",

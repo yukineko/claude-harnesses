@@ -10,9 +10,9 @@
 //!   model-escalated: only haiku -> sonnet is a ladder step; sonnet/opus/
 //!   unknown hit the ceiling, and the caller replans and then asks the user.
 //!   fugu clamps forbidden implementer models to sonnet. modelguard is
-//!   planned to use this same matcher ([`canonical_tier`] / [`is_banned`]) so
-//!   the hook and the orchestrator cannot drift apart; a later task of this
-//!   run wires it (NOT yet adopted at the time of writing).
+//!   uses this same matcher ([`is_banned`] / [`Role::permits`]) so the hook
+//!   and the orchestrator cannot drift apart. The control-subagent list
+//!   ([`CONTROL_SUBAGENT_TYPES`]) lives here too, for the same reason.
 //!
 //! Tier matching is word-boundary based: the model string is lowercased and
 //! split on non-alphanumeric characters, and a tier is recognised only when a
@@ -44,6 +44,30 @@ impl Tier {
             Tier::Opus => "opus",
         }
     }
+}
+
+/// Subagent types that are controls (read-only / verification roles); they
+/// are exempt from the implementer-must-be-sonnet rule only (the ban still
+/// applies to them). Kept here so modelguard and fugu-router share one list
+/// instead of two copies that can drift.
+pub const CONTROL_SUBAGENT_TYPES: [&str; 11] = [
+    "Explore",
+    "Plan",
+    "condukt:condukt-verifier",
+    "condukt:condukt-researcher",
+    "condukt:condukt-interpreter",
+    "specguard:specguard-auditor",
+    "reviewgate:reviewgate-typing",
+    "ctxrot:ctxrot-distiller",
+    "claude-code-guide",
+    "web-fetch",
+    "statusline-setup",
+];
+
+/// Whether `subagent_type` is exactly one of [`CONTROL_SUBAGENT_TYPES`]
+/// (case-sensitive, no trimming; empty/unknown is not a control).
+pub fn is_control(subagent_type: &str) -> bool {
+    CONTROL_SUBAGENT_TYPES.contains(&subagent_type)
 }
 
 /// Banned model name tokens (2026-11-27 ruling).

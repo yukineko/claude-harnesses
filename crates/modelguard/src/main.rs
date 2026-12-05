@@ -5,36 +5,25 @@
 //!
 //! `modelguard gate` reads the hook payload and denies (JSON on stdout, exit 0)
 //! when:
-//! * Rule A (every spawn): `tool_input.model`, lowercased, contains "fable" or
-//!   "mythos"; or `model` is present but not a string (including null); or the
-//!   payload is not JSON / `tool_input` is missing or not an object.
-//! * Rule B (implementers): `subagent_type` is not in the fixed control
-//!   allowlist (a missing, empty or unknown type is an implementer) and the
-//!   model is neither "sonnet" (case-insensitive) nor starting with
-//!   "claude-sonnet-". An absent model is therefore denied for implementers.
+//! * Rule A (every spawn): `harness_core::model_policy::is_banned` is true for
+//!   `tool_input.model` (substring match on the lowercased string); or `model`
+//!   is present but not a string (including null); or the payload is not JSON /
+//!   `tool_input` is missing or not an object.
+//! * Rule B (implementers): `subagent_type` is not a control
+//!   (`model_policy::is_control`; a missing, empty or unknown type is an
+//!   implementer) and `Role::Implementer.permits(model)` is false, i.e. the
+//!   model is not recognised as sonnet by the table's word-boundary matcher
+//!   (ambiguous multi-tier names and unknown names are denied). An absent
+//!   model is therefore denied for implementers. The matcher is the shared
+//!   table, per the 2026-12-06 ruling.
 //! * `subagent_type` "fork" is always denied: a fork ignores `model` and
 //!   inherits the parent model, which cannot be determined from the payload.
 //!
 //! Otherwise nothing is printed (allow). The gate runs under
 //! `run_pretooluse_guarded`, so a panic is not turned into an allow.
 
+use harness_core::model_policy::{self, Role};
 use serde_json::Value;
-
-/// Subagent types that are controls (read-only / verification roles); they are
-/// exempt from Rule B only. Rule A still applies to them.
-const CONTROLS: [&str; 11] = [
-    "Explore",
-    "Plan",
-    "condukt:condukt-verifier",
-    "condukt:condukt-researcher",
-    "condukt:condukt-interpreter",
-    "specguard:specguard-auditor",
-    "reviewgate:reviewgate-typing",
-    "ctxrot:ctxrot-distiller",
-    "claude-code-guide",
-    "web-fetch",
-    "statusline-setup",
-];
 
 fn deny(reason: &str) {
     let out = serde_json::json!({
@@ -45,11 +34,6 @@ fn deny(reason: &str) {
         }
     });
     println!("{out}");
-}
-
-fn is_sonnet(model: &str) -> bool {
-    let m = model.to_lowercase();
-    m == "sonnet" || m.starts_with("claude-sonnet-")
 }
 
 /// Ok(()) = allow; Err(reason) = deny.
@@ -68,10 +52,9 @@ fn judge(raw: &str) -> Result<(), String> {
         }
     };
     if let Some(m) = model {
-        let lower = m.to_lowercase();
-        if lower.contains("fable") || lower.contains("mythos") {
+        if model_policy::is_banned(m) {
             return Err(format!(
-                "[modelguard] model {m:?} is forbidden (Fable/Mythos are banned, user ruling 2026-11-27). Implementers must use sonnet: pass model: \"sonnet\"."
+                "[modelguard] model {m:?} is banned by the model policy table (user ruling 2026-11-27). Implementers must use sonnet: pass model: \"sonnet\"."
             ));
         }
     }
@@ -84,13 +67,13 @@ fn judge(raw: &str) -> Result<(), String> {
     // A fork ignores `model` and always inherits the parent model, so its real
     // model cannot be determined from the payload: undetermined denies.
     if ty == "fork" {
-        return Err("[modelguard] subagent_type \"fork\" always inherits the parent model and ignores `model`, which may be Fable or non-sonnet, so its model cannot be verified and it is denied (fail-closed). Spawn a typed agent with model: \"sonnet\" instead.".to_string());
+        return Err("[modelguard] subagent_type \"fork\" always inherits the parent model and ignores `model`, which may be a banned or non-sonnet model, so its model cannot be verified and it is denied (fail-closed). Spawn a typed agent with model: \"sonnet\" instead.".to_string());
     }
-    if CONTROLS.contains(&ty) {
+    if model_policy::is_control(ty) {
         return Ok(());
     }
     match model {
-        Some(m) if is_sonnet(m) => Ok(()),
+        Some(m) if Role::Implementer.permits(m) => Ok(()),
         _ => Err(format!(
             "[modelguard] implementer spawn (subagent_type {ty:?}) must use a Sonnet model (user ruling 2026-11-27); got {:?}. Pass model: \"sonnet\".",
             model.unwrap_or("<none>")

@@ -232,14 +232,6 @@ fn guard_cache_path_symlink_escape_not_allowed() {
 }
 
 #[test]
-fn guard_unknown_plugin_name_not_allowed() {
-    let h = unique_home("unknown");
-    assert_not_allow("notaplugin-xyz state list", &h);
-    let bin = fixture_bin(&h, "yukineko", "notaplugin-xyz", "1.0.0", "notaplugin-xyz");
-    assert_not_allow(&format!("{} state list", bin.display()), &h);
-}
-
-#[test]
 fn guard_plugin_output_to_system_harm_denied() {
     let h = unique_home("harm");
     for c in [

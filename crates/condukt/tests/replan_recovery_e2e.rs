@@ -141,7 +141,9 @@ fn ordinary_failure_below_top_tier_escalates_model_not_replan() {
         ORDINARY_BUG_REASON,
         ORDINARY_BUG_FAILED_TESTS,
         "diff --git a/x b/x",
-        "sonnet",
+        // Re-anchored per user ruling 2026-12-06 (implementer=sonnet is never
+        // model-escalated): was "sonnet"; a below-sonnet worker is still escalated.
+        "haiku",
         "done_criteria: fix the off-by-one",
         "fix the counter bug",
         0,
@@ -273,7 +275,9 @@ fn replan_reopens_the_convergent_escalate_path_toward_pass() {
         "assertion `left == right` failed\n  left: 1\n right: 2",
         "test_new_approach::test_case",
         "diff --git a/y b/y",
-        "sonnet",
+        // Re-anchored per user ruling 2026-12-06 (implementer=sonnet is never
+        // model-escalated): was "sonnet"; a below-sonnet worker is still escalated.
+        "haiku",
         "done_criteria: fix the off-by-one (re-scoped)",
         "fix the counter bug (re-decomposed)",
         1,
@@ -343,7 +347,9 @@ fn replan_stats_distinguish_all_three_directives() {
         ORDINARY_BUG_REASON,
         ORDINARY_BUG_FAILED_TESTS,
         "diff --git a/x b/x",
-        "sonnet",
+        // Re-anchored per user ruling 2026-12-06 (implementer=sonnet is never
+        // model-escalated): was "sonnet"; a below-sonnet worker is still escalated.
+        "haiku",
         "done_criteria: fix the off-by-one",
         "fix the counter bug",
         0,
@@ -407,4 +413,24 @@ fn replan_stats_distinguish_all_three_directives() {
         stats["escalate_to_user"].as_u64().unwrap_or(0) >= 1,
         "stats must count at least one escalate_to_user record: {stats}"
     );
+}
+
+#[test]
+fn sonnet_implementer_ordinary_failure_replans_not_escalates() {
+    // User ruling 2026-12-06: a failing sonnet implementer is never
+    // model-escalated; it is replanned (replaces the old sonnet ->
+    // escalate_model pin, see the re-anchored tests above).
+    let dir = unique_dir("sonnet-replan");
+    let home = unique_dir("sonnet-replan-home");
+    let input = handoff_input_json(
+        ORDINARY_BUG_REASON,
+        ORDINARY_BUG_FAILED_TESTS,
+        "diff --git a/x b/x",
+        "sonnet",
+        "done_criteria: fix the off-by-one",
+        "fix the counter bug",
+        0,
+    );
+    let v = run_handoff(&dir, &home, "sonnet-replan", &input, None);
+    assert_eq!(v["directive"].as_str(), Some("replan"), "{v}");
 }

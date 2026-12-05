@@ -4037,14 +4037,10 @@ struct ReplanHandoffInput {
 /// normalization, not part of the replan decision itself). Never panics on
 /// empty/garbage input.
 fn canonical_tier_for_log(model_tier: &str) -> String {
-    const TIERS: [&str; 3] = ["haiku", "sonnet", "opus"];
-    let m = model_tier.trim().to_lowercase();
-    for t in TIERS {
-        if m.contains(t) {
-            return t.to_string();
-        }
+    match harness_core::model_policy::canonical_tier(model_tier) {
+        Some(t) => t.as_str().to_string(),
+        None => model_tier.trim().to_lowercase(),
     }
-    m
 }
 
 fn run_consensus(cfg: &Config, action: ConsensusAction) -> Result<()> {

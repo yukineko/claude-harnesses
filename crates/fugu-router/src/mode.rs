@@ -203,7 +203,8 @@ mod tests {
 
         let high = apply(d, Mode::High, "parallel", "add a field");
         assert_eq!(high.worker_model, "sonnet");
-        assert_eq!(high.verifier_model, "haiku"); // verifier_model(sonnet,..) low-stakes
+        // Re-anchored (user ruling 2026-12-06): a sonnet worker is always verified by opus.
+        assert_eq!(high.verifier_model, "opus");
     }
 
     #[test]
@@ -212,7 +213,10 @@ mod tests {
 
         let fast = apply(d.clone(), Mode::Fast, "parallel", "add a field");
         assert_eq!(fast.worker_model, "sonnet");
-        assert_eq!(fast.verifier_model, "haiku"); // verifier_model(sonnet,..) low-stakes
+        // Re-anchored (user ruling 2026-12-06): verifier_model(sonnet, ..) is now
+        // opus (was haiku); fast mode caps the verifier at sonnet. The final
+        // sonnet->opus verifier is applied afterwards by policy::clamp_to_policy.
+        assert_eq!(fast.verifier_model, "sonnet");
 
         let normal = apply(d.clone(), Mode::Normal, "parallel", "add a field");
         assert_eq!(normal.worker_model, "opus");

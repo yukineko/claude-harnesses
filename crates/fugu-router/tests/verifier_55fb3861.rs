@@ -222,6 +222,10 @@ fn v_decide_nothing_measured_is_cheapest_first() {
         rec(&h, t, "sonnet", None);
     }
     let o = suggest(&h);
-    assert!(o.starts_with("worker=haiku"), "{o}");
+    // Re-anchored (user ruling 2026-12-06, harness_core::model_policy): the
+    // router's cheapest-first pick is still haiku, but implementers are
+    // clamped to sonnet and the clamp is recorded in the rationale.
+    assert!(o.starts_with("worker=sonnet"), "{o}");
+    assert!(o.contains("clamped by policy"), "{o}");
     assert!(!o.contains("NaN") && !o.contains("inf"), "{o}");
 }

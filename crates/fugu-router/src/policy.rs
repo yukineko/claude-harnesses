@@ -7,9 +7,14 @@ use std::collections::BTreeMap;
 
 use crate::rag::Neighbor;
 use crate::rng::Rng;
+use harness_core::model_policy::{canonical_tier, verifier_for, Role, Tier};
 
-/// Cost order of the model tiers condukt understands. Index = cheapest-first.
-const TIERS: &[&str] = &["haiku", "sonnet", "opus"];
+/// Cost order of the model tiers condukt understands, cheapest first. Derived
+/// from the shared table (`harness_core::model_policy::Tier::LADDER`) so there
+/// is one source of truth for the ladder.
+fn tiers() -> [&'static str; 3] {
+    Tier::LADDER.map(Tier::as_str)
+}
 
 /// Exploration bonus the bandit adds to a tier's sampled pass-rate, scaled by how
 /// cheap the tier is (cheapest tier gets the full bonus, the priciest gets none).
@@ -19,11 +24,11 @@ const TIERS: &[&str] = &["haiku", "sonnet", "opus"];
 /// with a genuinely poor record still loses; it only tips near-ties cheapward.
 const EXPLORE_CHEAP_BONUS: f64 = 0.15;
 
-/// Cheap-tier exploration bonus for `TIERS[idx]`: full bonus at the cheapest tier
+/// Cheap-tier exploration bonus for `tiers()[idx]`: full bonus at the cheapest tier
 /// (idx 0), linearly down to 0 at the priciest. opus never gets a bonus, so this
 /// only ever biases sampling *toward* cheaper models, never toward opus.
 fn cheap_bonus(idx: usize) -> f64 {
-    let last = TIERS.len() - 1;
+    let last = tiers().len() - 1;
     if last == 0 {
         return 0.0;
     }
@@ -122,7 +127,7 @@ pub fn prior_model(title: &str, file_count: usize) -> &'static str {
 pub fn verifier_model(worker: &str, class: &str, title: &str) -> &'static str {
     let t = title.to_lowercase();
     let high_stakes = class == "serial" || DESIGN_KW.iter().any(|k| t.contains(k));
-    match worker {
+    let stake_pick = match worker {
         "opus" => "sonnet", // strong worker → independent (cheaper) second pair of eyes
         _ => {
             if high_stakes {
@@ -140,7 +145,11 @@ pub fn verifier_model(worker: &str, class: &str, title: &str) -> &'static str {
                 "haiku"
             }
         }
-    }
+    };
+    // The shared table has the last word: a sonnet worker is ALWAYS verified by
+    // opus (user ruling 2026-12-06); otherwise the stake-based pick is honoured
+    // when it is a distinct, recognised, non-banned tier.
+    verifier_for(worker, Some(stake_pick)).as_str()
 }
 
 /// Drop a model one tier toward the cheapest. haiku is the floor.
@@ -149,20 +158,46 @@ pub fn verifier_model(worker: &str, class: &str, title: &str) -> &'static str {
 /// `downgrade_for_budget` uses for its `fast`-mode worker shift, instead of
 /// re-deriving the tier table.
 pub(crate) fn one_tier_down(model: &str) -> &'static str {
-    match model {
-        "opus" => "sonnet",
-        "sonnet" => "haiku",
-        _ => "haiku",
+    let ladder = Tier::LADDER;
+    match canonical_tier(model).and_then(|t| ladder.iter().position(|l| *l == t)) {
+        Some(i) => ladder[i.saturating_sub(1)].as_str(),
+        None => ladder[0].as_str(), // unknown -> the floor
     }
 }
 
 /// Raise a model one tier toward the priciest. opus is the ceiling.
 /// Sibling of [`one_tier_down`], for `mode::apply`'s `high`-mode worker shift.
 pub(crate) fn one_tier_up(model: &str) -> &'static str {
-    match model {
-        "haiku" => "sonnet",
-        _ => "opus", // sonnet/opus/unknown -> opus (opus is already the ceiling)
+    let ladder = Tier::LADDER;
+    let top = ladder.len() - 1;
+    match canonical_tier(model).and_then(|t| ladder.iter().position(|l| *l == t)) {
+        Some(i) => ladder[(i + 1).min(top)].as_str(),
+        None => ladder[top].as_str(), // unknown -> the ceiling (restrictive for the clamp to catch)
     }
+}
+
+/// Apply the shared model policy (`harness_core::model_policy`, user ruling
+/// 2026-12-06) to the router's FINAL decision, after `decide`/`decide_bandit`,
+/// `mode::apply` and `downgrade_for_budget`: an implementer model the table
+/// does not permit (anything but sonnet; fable/mythos; unrecognised) is clamped
+/// to sonnet and the rationale records "clamped by policy". The verifier is
+/// then re-derived with `verifier_for` (a sonnet worker is always verified by
+/// opus). `gated` decisions are human-approved and left untouched.
+pub fn clamp_to_policy(mut d: Decision) -> Decision {
+    if d.basis == "gated" {
+        return d;
+    }
+    if !Role::Implementer.permits(&d.worker_model) {
+        d.rationale = format!(
+            "{}; clamped by policy: worker {} -> sonnet",
+            d.rationale, d.worker_model
+        );
+        d.worker_model = Tier::Sonnet.as_str().to_string();
+    }
+    d.verifier_model = verifier_for(&d.worker_model, Some(&d.verifier_model))
+        .as_str()
+        .to_string();
+    d
 }
 
 /// Under daily budget pressure (budgetguard reports the warn threshold reached),
@@ -272,19 +307,19 @@ pub fn decide(
     // Among tiers that clear the pass threshold with enough samples, prefer the
     // one with the lowest cost-per-success (`ModelStat::cost_per_pass`). When cost
     // data is absent this degenerates to the original cheapest-first ordering
-    // (TIERS is haiku→sonnet→opus, so the first qualifying tier wins).
+    // (tiers() is haiku→sonnet→opus, so the first qualifying tier wins).
     // Cost-per-pass is computed over cost-MEASURED episodes only. A tier with
     // no measured cost is NOT free: it takes the most expensive measured cpp
     // (the same pessimistic prior `decide_bandit` uses for untested tiers), so
     // it can tie but never undercut a tier whose cost was actually observed.
-    let max_known_cpp = TIERS
+    let max_known_cpp = tiers()
         .iter()
         .filter_map(|t| stats.get(*t))
         .filter_map(ModelStat::cost_per_pass)
         .fold(0.0f64, f64::max);
     let mut chosen: Option<(String, f64, f64)> = None; // (model, pass_rate, cost_per_pass)
-    for tier in TIERS {
-        if let Some(s) = stats.get(*tier) {
+    for tier in tiers() {
+        if let Some(s) = stats.get(tier) {
             if s.count >= min_samples {
                 let rate = s.passes as f64 / s.count as f64;
                 if rate >= pass_threshold {
@@ -403,7 +438,7 @@ pub fn decide_bandit(
     // everywhere and this degenerates to cheapest-first sampling. Cost-per-pass
     // is over cost-MEASURED episodes only (`ModelStat::cost_per_pass`), so an
     // unmeasured pass never dilutes a tier's cost toward free.
-    let cpps: Vec<f64> = TIERS
+    let cpps: Vec<f64> = tiers()
         .iter()
         .filter_map(|t| stats.get(*t))
         .filter_map(ModelStat::cost_per_pass)
@@ -416,7 +451,7 @@ pub fn decide_bandit(
     let default_cpp = if max_cpp > 0.0 { max_cpp } else { 0.0 };
 
     let mut chosen: Option<(String, f64, usize, f64, f64)> = None; // (tier, mean, count, efficiency, draw)
-    for (idx, tier) in TIERS.iter().enumerate() {
+    for (idx, tier) in tiers().iter().enumerate() {
         let (mean, sd, count) = posterior(tier);
         // Draw a pass-rate, then add a cheap-tier exploration bonus so the cheaper
         // tiers clear the gate (and score) a little more readily. opus gets no
@@ -479,7 +514,7 @@ pub fn decide_bandit(
         None => {
             // No tier sampled the bar — exploit the best posterior mean we have,
             // else fall back to the cold-start prior.
-            let best = TIERS
+            let best = tiers()
                 .iter()
                 .filter_map(|t| stats.get(*t).map(|_| (*t, posterior(t).0)))
                 .max_by(|x, y| x.1.partial_cmp(&y.1).unwrap_or(std::cmp::Ordering::Equal));
@@ -569,8 +604,9 @@ mod tests {
 
     #[test]
     fn verifier_is_cheap_for_low_stakes_but_stays_independent() {
-        // Low-stakes sonnet worker → a cheap haiku verifier is enough.
-        assert_eq!(verifier_model("sonnet", "parallel", "add a field"), "haiku");
+        // Re-anchored (user ruling 2026-12-06): a sonnet worker is ALWAYS
+        // verified by opus, even low-stakes (was: cheap haiku verifier).
+        assert_eq!(verifier_model("sonnet", "parallel", "add a field"), "opus");
         // Low-stakes haiku worker → can't verify haiku with haiku; step up to
         // sonnet to keep the check independent.
         assert_eq!(
@@ -600,7 +636,7 @@ mod tests {
         // bias can only ever tip the choice toward cheaper models.
         assert_eq!(cheap_bonus(0), EXPLORE_CHEAP_BONUS);
         assert!(cheap_bonus(1) > 0.0 && cheap_bonus(1) < EXPLORE_CHEAP_BONUS);
-        assert_eq!(cheap_bonus(TIERS.len() - 1), 0.0);
+        assert_eq!(cheap_bonus(tiers().len() - 1), 0.0);
     }
 
     #[test]

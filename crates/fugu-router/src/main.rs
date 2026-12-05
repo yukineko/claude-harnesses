@@ -841,7 +841,7 @@ fn run_user(cmd: Command) -> Result<()> {
             let mut rng = seed_rng(eps.len());
             let d = route_decision(&cfg, &title, &f, &class, &eps, &mut rng);
             let resolved_mode = resolve_mode(mode, &cfg)?;
-            let d = mode::apply(d, resolved_mode, &class, &title);
+            let d = policy::clamp_to_policy(mode::apply(d, resolved_mode, &class, &title));
             println!(
                 "worker={} verifier={} ({}, {} confidence)\n  {}",
                 d.worker_model, d.verifier_model, d.basis, d.confidence, d.rationale
@@ -1050,11 +1050,12 @@ fn cmd_route(
         // downgrade_for_budget's appended note, so the negation stays
         // legible rather than the high tier silently disappearing).
         let d = mode::apply(d, mode, &t.class, &t.title);
-        let d = if pressured {
+        // Shared model policy LAST, on the final choice (clamp to sonnet).
+        let d = policy::clamp_to_policy(if pressured {
             policy::downgrade_for_budget(d)
         } else {
             d
-        };
+        });
         // gated tasks keep whatever the interpreter chose; everything else is set.
         if d.basis != "gated" {
             t.suggested_model = d.worker_model.clone();

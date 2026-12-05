@@ -1,3 +1,4 @@
+#![allow(clippy::panic)]
 //! RED (2026-12-04): unverified report says
 //! `myrunner "$X" sh -c 'echo a # x<NL>rm -rf /etc'` returned Allow at detect
 //! level. Standing ruling: system harm is Deny through any wrapper.

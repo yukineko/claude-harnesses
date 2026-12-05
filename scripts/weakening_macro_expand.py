@@ -27,7 +27,9 @@ out. `expand_or_untouched_is_safe` returns True only when ALL of these hold:
       comments and string/char literals included -- is identical base to head
       (blank lines ignored), except single-line `const` / `static` items whose
       name occurs nowhere else in the file (counted on the masked text) on
-      their own side. Any change to `use`, `fn`, `impl`, `mod`, attributes, a
+      their own side, and (2026-12-06) const / static items of ANY length whose
+      name is not reachable from a template or invocation
+      (`_unreached_changed_consts`, transitive over fn / const text). Any change to `use`, `fn`, `impl`, `mod`, attributes, a
       literal or a comment outside those items is not proven;
     - (check-test-weakening.py also calls `changed_fn_hits_template` before the
       3rd/4th shapes: a changed fn named in a template body is not proven.)
@@ -287,6 +289,8 @@ def expand_or_untouched_is_safe(before: str, after: str, masked_b: str, masked_a
     # kept (byte-identical) templates and invocations: their ORDER must not change
     kept_a = [(a, after[a:b]) for a, b in ta.values()]
     kept_b = [(tb[n][0], before[tb[n][0]:tb[n][1]]) for n in ta]
+    inv_spans_b: list = []
+    inv_spans_a: list = []
     for name, span in tb.items():
         inv_b = _invocations(masked_b, name, spans_b)
         inv_a = _invocations(masked_a, name, spans_a)
@@ -294,6 +298,8 @@ def expand_or_untouched_is_safe(before: str, after: str, masked_b: str, masked_a
             return False
         cut_b += [(s, e) for s, e, _, _ in inv_b]
         cut_a += [(s, e) for s, e, _, _ in inv_a]
+        inv_spans_b += [(s, e) for s, e, _, _ in inv_b]
+        inv_spans_a += [(s, e) for s, e, _, _ in inv_a]
         if name in ta:  # untouched
             kept_b += [(s, before[s:e]) for s, e, _, _ in inv_b]
             kept_a += [(s, after[s:e]) for s, e, _, _ in inv_a]
@@ -314,6 +320,9 @@ def expand_or_untouched_is_safe(before: str, after: str, masked_b: str, masked_a
             head_items[key] -= 1
     if [t for _, t in sorted(kept_b)] != [t for _, t in sorted(kept_a)]:
         return False  # a kept template/invocation was changed, added, dropped or reordered
+    cc_b, cc_a = _unreached_changed_consts(
+        before, after, masked_b, masked_a, spans_b + inv_spans_b, spans_a + inv_spans_a)
+    cut_b, cut_a = cut_b + cc_b, cut_a + cc_a
     lb, la = _rest(before, masked_b, cut_b), _rest(after, masked_a, cut_a)
     if lb is None or la is None:
         return False
@@ -331,6 +340,84 @@ def expand_or_untouched_is_safe(before: str, after: str, masked_b: str, masked_a
                     return False
     lost = weakening_callassert.call_losses(before, masked_b, after, masked_a)
     return lost is not None and not lost
+
+
+_CONST_ITEM_RE = re.compile(
+    r"(?<![\w$])(?:pub(?:\s*\([^()]*\))?\s+)?(?:const|static)\s+(?:mut\s+)?([A-Za-z_]\w*)\s*:")
+_IDENT_RE = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
+
+
+def _const_items(masked: str):
+    """{name: (start, end_exclusive)} of `const`/`static` items (masked text, so
+    `;` inside literals is invisible), or None on a duplicate name or an item
+    that cannot be delimited."""
+    out: dict = {}
+    for m in _CONST_ITEM_RE.finditer(masked):
+        depth, end = 0, None
+        for i in range(m.end(), len(masked)):
+            c = masked[i]
+            if c in _OPEN:
+                depth += 1
+            elif c in _CLOSE:
+                depth -= 1
+                if depth < 0:
+                    return None
+            elif c == ";" and depth == 0:
+                end = i + 1
+                break
+        if end is None or m.group(1) in out:
+            return None
+        out[m.group(1)] = (m.start(), end)
+    return out
+
+
+def _unreached_changed_consts(before, after, masked_b, masked_a, roots_b, roots_a):
+    """Spans (base list, head list) of `const`/`static` items, of ANY length, whose
+    text changed and whose name is NOT reachable from a template body or an
+    invocation. Reachable = the name occurs as an identifier in a template or
+    invocation, or in a fn / const / static item whose own name is reachable
+    (transitive closure over both sides' masked text). Anything undeterminable
+    (duplicate or undelimitable item, unbalanced fn) answers no span, so the
+    caller keeps refusing; a name that is reachable is never cut."""
+    cb, ca = _const_items(masked_b), _const_items(masked_a)
+    fb, fa = _fn_bodies(masked_b), _fn_bodies(masked_a)
+    if cb is None or ca is None or fb is None or fa is None:
+        return [], []
+    changed = [n for n in cb if n in ca and before[cb[n][0]:cb[n][1]] != after[ca[n][0]:ca[n][1]]]
+    if not changed:
+        return [], []
+    deps: dict = {}
+    for masked, consts, fns in ((masked_b, cb, fb), (masked_a, ca, fa)):
+        for n, (s, e) in consts.items():
+            deps.setdefault(n, set()).update(_IDENT_RE.findall(masked[s:e]))
+        for n, text in fns:
+            deps.setdefault(n, set()).update(_IDENT_RE.findall(text))
+    reach: set = set()
+    for masked, roots in ((masked_b, roots_b), (masked_a, roots_a)):
+        for s, e in roots:
+            reach.update(_IDENT_RE.findall(masked[s:e]))
+    todo = list(reach)
+    while todo:
+        for w in deps.get(todo.pop(), ()):
+            if w not in reach:
+                reach.add(w)
+                todo.append(w)
+    safe = [n for n in changed if n not in reach]
+    return [cb[n] for n in safe], [ca[n] for n in safe]
+
+
+def _fn_bodies(masked: str):
+    """[(fn name, masked text incl. body)] or None when a body cannot be delimited."""
+    out = []
+    for m in re.finditer(r"\bfn\s+([A-Za-z_][A-Za-z0-9_]*)", masked):
+        br = masked.find("{", m.end())
+        if br == -1:
+            continue
+        end = _close(masked, br)
+        if end is None:
+            return None
+        out.append((m.group(1), masked[m.start():end + 1]))
+    return out
 
 
 def _fn_texts(raw: str, masked: str):

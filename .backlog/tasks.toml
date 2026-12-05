@@ -167,3 +167,34 @@ exit 101:   Compiling blastguard v0.2.1378 (/Users/yuki/src/.harness-worktrees/r
     Finished `test` profile [unoptimized + debuginfo] target(s) in 10.53s
      Running tests/perl_exec_fail_open_red_20261205.rs (target/debug/deps/perl_exec_fail_open_red_20261205-07e705f5dfe52816)
 error: test failed, to rerun pass `-p blastguard --test perl_exec_fail_open_red_20261205`"""
+
+[[task]]
+id = "aa2fa8ac"
+title = "blastguard: '. <file> && cmd > path' Denied (source taints redirect though no earlier command writes the file; FP)"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "blastguard",
+    "false-positive",
+    "p2",
+]
+touched_files = []
+status = "pending"
+notes = ""
+created_at = 1796454718
+updated_at = 1796454718
+weight = 0.0
+rev = 0
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p blastguard --test source_env_relink_fp_red_20261205 source_of_unwritten_file_then_redirect_is_not_relink_denied"
+rev = "246008df2dd90908d16a222c335782098dca742c"
+observed_at = 1796454718
+detail = """
+exit 101: s
+
+   Compiling blastguard v0.2.1380 (/Users/yuki/src/.harness-worktrees/session-7ee2c7d1/crates/blastguard)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 10.07s
+     Running tests/source_env_relink_fp_red_20261205.rs (target/debug/deps/source_env_relink_fp_red_20261205-91a2f36ddb91c4b1)
+error: test failed, to rerun pass `-p blastguard --test source_env_relink_fp_red_20261205`"""

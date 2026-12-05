@@ -553,10 +553,39 @@ fn perl_open_pipes(cs: &[char], from: usize) -> bool {
     !matches!(cs.get(k), None | Some(',' | ')' | ';'))
 }
 
+/// Does the program prefix `prefix` (everything before some position) end in
+/// CODE context, i.e. is the position not inside a string, a quote-like
+/// operator, a heredoc or a comment? Decided by lexing the prefix forward with
+/// [`perl_exec_scan`], twice:
+///   1. the prefix alone must scan clean (no hit, nothing unterminated): a quote
+///      or heredoc still open at its end makes the scan report `unread`, and
+///      any hit means the scan stopped early so the context is unknown;
+///   2. the prefix plus a probe `'` must be UNREAD: in code the probe opens a
+///      string that never closes, whereas inside a comment it is swallowed
+///      (clean) and inside a `'` string it would close it (clean).
+/// Every other outcome, and a recursion depth at the cap, is `false` ("not
+/// code"), so the caller reads `<<` as a shift (fail closed).
+fn perl_position_is_code(prefix: &[char], depth: usize) -> bool {
+    // Each level rescans the prefix twice and may probe again for every
+    // `} <<` inside it, so the cap is low; past it the answer is "not code".
+    if depth >= 3 {
+        return false;
+    }
+    let text: String = prefix.iter().collect();
+    let mut unread = false;
+    if perl_exec_scan(&text, &mut unread, depth + 1, None) || unread {
+        return false;
+    }
+    let probed = format!("{text} '");
+    let mut probe_unread = false;
+    let hit = perl_exec_scan(&probed, &mut probe_unread, depth + 1, None);
+    hit && probe_unread
+}
+
 /// `cs[..i]` ends (past whitespace) with `}`: is its matching `{` directly
 /// preceded by `print` / `printf` / `say` / `exec` / `system`? Unmatched or
 /// anything else is false (the caller then reads `<<` as a shift: code stays scanned).
-fn perl_brace_block_after_print_word(cs: &[char], i: usize) -> bool {
+fn perl_brace_block_after_print_word(cs: &[char], i: usize, scan_depth: usize) -> bool {
     let mut k = i;
     while k > 0 && cs[k - 1].is_whitespace() {
         k -= 1;
@@ -594,32 +623,12 @@ fn perl_brace_block_after_print_word(cs: &[char], i: usize) -> bool {
                     if s > 0 && matches!(cs[s - 1], '$' | '@' | '%' | '>' | ':') {
                         return false;
                     }
-                    // The print word must start a statement or follow another
-                    // word (`and print {$fh}`), never sit right after an open
-                    // bracket or delimiter: `qw(print {` / `q[print {` put the
-                    // `{` INSIDE a quote-like operator, not a filehandle block.
-                    // Undeterminable placement resolves to "not a block".
-                    let mut p = s;
-                    while p > 0 && cs[p - 1].is_whitespace() {
-                        p -= 1;
-                    }
-                    if p > 0 {
-                        let prev = cs[p - 1];
-                        if prev.is_alphanumeric() || prev == '_' {
-                            let mut ps = p;
-                            while ps > 0 && (cs[ps - 1].is_alphanumeric() || cs[ps - 1] == '_') {
-                                ps -= 1;
-                            }
-                            let pw: String = cs[ps..p].iter().collect();
-                            if matches!(
-                                pw.as_str(),
-                                "q" | "qq" | "qw" | "qr" | "qx" | "m" | "s" | "tr" | "y"
-                            ) {
-                                return false;
-                            }
-                        } else if !matches!(prev, ';' | '{' | '}') {
-                            return false;
-                        }
+                    // Is this `{` in CODE? Lex the program from its start up to
+                    // the `{` with the real scanner (strings, quote-like
+                    // operators, comments, heredocs): see
+                    // `perl_position_is_code`. Undeterminable is "not a block".
+                    if !perl_position_is_code(&cs[..j], scan_depth) {
+                        return false;
                     }
                     let w: String = cs[s..e].iter().collect();
                     return matches!(w.as_str(), "print" | "printf" | "say" | "exec" | "system");
@@ -727,7 +736,7 @@ fn perl_exec_scan(program: &str, unread: &mut bool, depth: usize, init: Option<c
                 None => false,
                 // `print {$fh} <<E`: a `{...}` block right after a print-like word
                 // is a filehandle block, so `<<` after it opens a heredoc.
-                Some('}') => !perl_brace_block_after_print_word(&cs, i),
+                Some('}') => !perl_brace_block_after_print_word(&cs, i, depth),
                 Some(p) if matches!(p, ')' | ']' | '"') => true,
                 Some(p) if p.is_alphanumeric() || p == '_' => last_word.is_empty(),
                 Some(_) => false,

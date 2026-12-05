@@ -335,6 +335,8 @@ notes = "Observed 2026-12-05 at main 6b5df9014: test result FAILED 12 passed 1 f
 created_at = 1796445160
 updated_at = 1796445160
 weight = 0.0
+issue_number = 2068
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2068"
 rev = 0
 
 [task.repro]

@@ -603,6 +603,14 @@ const PYTEST_MIXED: &str = "run log has both a libtest `test result:` line and a
                             line; which one is the run is unknown";
 const PYTEST_MULTI: &str = "run log has more than one pytest summary line; the counts of the run \
                             are unknown";
+const PYTEST_NOT_LAST: &str = "the pytest summary is not the last non-empty line of the log; the \
+                               log was truncated or has trailing output";
+const PYTEST_BAD_ENTRY: &str = "pytest log has more than one `short test summary info` header or \
+                                an unrecognised entry in it (run pytest with -rA)";
+const PYTEST_NO_ENTRIES: &str = "pytest summary has a non-zero tally but no `short test summary \
+                                 info` entries (run pytest with -rA)";
+const PYTEST_CONTRADICTS: &str = "pytest `short test summary info` entries disagree with the \
+                                  final summary tally";
 const PYTEST_UNRECOGNISED: &str = "pytest-looking summary line has an unrecognised item";
 
 /// pytest summary keywords -> (counts as passed, counts as failed).
@@ -686,6 +694,16 @@ fn pytest_summary_candidate(line: &str) -> Option<Option<(u64, u64)>> {
 /// libtest's pretty format) takes `tests` from the conservative scan and its
 /// `counts` are `determined: false` (3a90dee4): nothing separates a real
 /// `test result:` line from a nested one, so the sum is not claimed.
+///
+/// pytest (user ruling 2026-12-06: run it with `-rA`): after ANSI stripping, a
+/// log with a pytest final summary line (`1 failed, 2 passed in 0.5s`) is read
+/// by [`pytest_result`]. `tests` comes from the `short test summary info`
+/// entries (`PASSED|FAILED|ERROR|XFAIL|XPASS|SKIPPED <nodeid>`) in the libtest
+/// shape (`pass`/`fail`/`ignored`); `counts` come from the final line and are
+/// determined only if it is the single pytest summary, the last non-empty line,
+/// and agrees with the entries. Otherwise `counts.determined` is `false` and
+/// `tests` is `null` (unknown), never `{}`. A log that also has libtest
+/// structure keeps its libtest `tests` map and only its counts are undetermined.
 pub fn parse_test_log(log: &Path) -> (Value, Value) {
     let file = match std::fs::File::open(log) {
         Ok(f) => f,
@@ -716,26 +734,6 @@ pub fn parse_test_log(log: &Path) -> (Value, Value) {
         lines.push(line.trim_end_matches(['\n', '\r']).to_string());
     }
     let framed = lines.iter().any(|l| parse_running_line(l).is_some());
-    let pytest: Vec<Option<(u64, u64)>> = lines
-        .iter()
-        .filter_map(|l| pytest_summary_candidate(l))
-        .collect();
-    if !pytest.is_empty() {
-        let libtest = framed
-            || lines
-                .iter()
-                .any(|l| l.trim_start().starts_with("test result:"));
-        let counts = if libtest {
-            json!({"determined": false, "reason": PYTEST_MIXED})
-        } else if pytest.len() > 1 {
-            json!({"determined": false, "reason": PYTEST_MULTI})
-        } else if let Some((p, f)) = pytest[0] {
-            json!({"determined": true, "passed": p, "failed": f, "ignored": 0, "result_lines": 1})
-        } else {
-            json!({"determined": false, "reason": PYTEST_UNRECOGNISED})
-        };
-        return (json!({}), counts);
-    }
     let (tests, counts) = if !framed {
         let (tests, counts) = scan_conservative(&lines);
         // No libtest framing to tell a real result from a nested one: any
@@ -760,7 +758,142 @@ pub fn parse_test_log(log: &Path) -> (Value, Value) {
             "result_lines": results,
         }),
     };
-    (tests_json(&tests), counts)
+    let clean: Vec<String> = lines.iter().map(|l| strip_ansi(l)).collect();
+    let pytest: Vec<Option<(u64, u64)>> = clean
+        .iter()
+        .filter_map(|l| pytest_summary_candidate(l))
+        .collect();
+    if pytest.is_empty() {
+        return (tests_json(&tests), counts);
+    }
+    let libtest = framed
+        || clean
+            .iter()
+            .any(|l| l.trim_start().starts_with("test result:"));
+    if libtest {
+        // Keep the libtest per-test map; only the counts become unknown.
+        return (
+            tests_json(&tests),
+            json!({"determined": false, "reason": PYTEST_MIXED}),
+        );
+    }
+    pytest_result(&clean, &pytest)
+}
+
+/// Remove ANSI CSI escape sequences (`ESC [ ... <final byte>`), so a coloured
+/// pytest summary is matched like a plain one.
+fn strip_ansi(line: &str) -> String {
+    let mut out = String::with_capacity(line.len());
+    let mut it = line.chars().peekable();
+    while let Some(c) = it.next() {
+        if c == '\u{1b}' && it.peek() == Some(&'[') {
+            it.next();
+            for d in it.by_ref() {
+                if ('\u{40}'..='\u{7e}').contains(&d) {
+                    break;
+                }
+            }
+        } else {
+            out.push(c);
+        }
+    }
+    out
+}
+
+/// The nodeid of a short-summary entry: the text before ` - <message>`, where
+/// the separator counts only outside `[...]` (a parametrize id may hold it).
+fn nodeid_of(rest: &str) -> &str {
+    let mut depth = 0i32;
+    for (i, c) in rest.char_indices() {
+        match c {
+            '[' => depth += 1,
+            ']' => depth -= 1,
+            ' ' if depth <= 0 && rest[i..].starts_with(" - ") => return &rest[..i],
+            _ => {}
+        }
+    }
+    rest
+}
+
+fn pytest_undetermined(reason: &str) -> (Value, Value) {
+    (Value::Null, json!({"determined": false, "reason": reason}))
+}
+
+/// pytest (`-rA`) result: the final summary line must be the only one and the
+/// last non-empty line, and the `short test summary info` entries must agree
+/// with its tally. Anything else is undetermined and `tests` is `null`
+/// (unknown), never `{}`.
+fn pytest_result(clean: &[String], summaries: &[Option<(u64, u64)>]) -> (Value, Value) {
+    if summaries.len() > 1 {
+        return pytest_undetermined(PYTEST_MULTI);
+    }
+    let Some((p, f)) = summaries[0] else {
+        return pytest_undetermined(PYTEST_UNRECOGNISED);
+    };
+    let Some(last) = clean.iter().rposition(|l| !l.trim().is_empty()) else {
+        return pytest_undetermined(PYTEST_NOT_LAST);
+    };
+    if pytest_summary_candidate(&clean[last]).is_none() {
+        return pytest_undetermined(PYTEST_NOT_LAST);
+    }
+    let headers: Vec<usize> = clean
+        .iter()
+        .enumerate()
+        .filter(|(_, l)| l.contains("short test summary info"))
+        .map(|(i, _)| i)
+        .collect();
+    let mut tests: BTreeMap<String, T> = BTreeMap::new();
+    let (mut ep, mut ef, mut ei) = (0u64, 0u64, 0u64);
+    match headers.as_slice() {
+        [] => {}
+        [h] => {
+            for l in &clean[h + 1..last] {
+                let l = l.trim();
+                if l.is_empty() {
+                    continue;
+                }
+                let (word, rest) = l.split_once(' ').unwrap_or((l, ""));
+                let (t, key) = match word {
+                    "PASSED" => (T::Pass, nodeid_of(rest)),
+                    "XPASS" => (T::Pass, nodeid_of(rest)),
+                    "FAILED" | "ERROR" => (T::Fail, nodeid_of(rest)),
+                    "XFAIL" => (T::Ignored, nodeid_of(rest)),
+                    "SKIPPED" => (T::Ignored, rest),
+                    w if w.starts_with("SUBPASSED") => continue,
+                    _ => return pytest_undetermined(PYTEST_BAD_ENTRY),
+                };
+                if key.is_empty() {
+                    return pytest_undetermined(PYTEST_BAD_ENTRY);
+                }
+                match word {
+                    "PASSED" => ep += 1,
+                    "FAILED" | "ERROR" => ef += 1,
+                    "SKIPPED" | "XFAIL" => ei += 1,
+                    _ => {}
+                }
+                let slot = tests.entry(key.to_string()).or_insert(t);
+                if t.rank() > slot.rank() {
+                    *slot = t;
+                }
+            }
+        }
+        _ => return pytest_undetermined(PYTEST_BAD_ENTRY),
+    }
+    if tests.is_empty() && (p > 0 || f > 0) {
+        return pytest_undetermined(PYTEST_NO_ENTRIES);
+    }
+    if (ep, ef) != (p, f) {
+        return pytest_undetermined(PYTEST_CONTRADICTS);
+    }
+    let tests = if tests.is_empty() {
+        Value::Null
+    } else {
+        tests_json(&tests)
+    };
+    (
+        tests,
+        json!({"determined": true, "passed": p, "failed": f, "ignored": ei, "result_lines": 1}),
+    )
 }
 
 #[cfg(test)]

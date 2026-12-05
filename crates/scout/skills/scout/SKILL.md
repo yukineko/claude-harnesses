@@ -107,7 +107,7 @@ L3 施策が既にあり、対象スコープに重なるなら、**大スコー
 
 ### Phase 1 — 決定論的レビュー（現状の事実収集）
 
-施策を**事実に接地**させるため、まず決定論的にプロジェクト状態を集める（全て read-only・失敗は無視）:
+施策を**事実に接地**させるため、まず決定論的にプロジェクト状態を集める（全て read-only。失敗は黙って無視せず、取得できなかった項目は「未検査/判定不能」と明記する）:
 
 ```bash
 git log --oneline -15                       # 直近の流れ
@@ -116,8 +116,8 @@ cargo test --workspace 2>&1 | tail -15       # テスト健全性（Rust repo �
 compass gap 2>/dev/null | head -40           # 北極星ゴールとの gap・DoD・measuring stick
 backlog list --status pending --project "$PWD"  # 既存の施策（重複回避の素。backlog の status は pending|done|failed）
 specguard prompt --json 2>/dev/null | head   # spec-drift の有無（あれば）
-hostaudit deps scan <repo> --json 2>&1 | tail -40  # 依存の既知脆弱性（L2。下記の注意）
-hostaudit digest 2>&1 | tail -40             # 同 digest（L2。下記の注意）
+hostaudit deps scan <repo> --json            # 依存の既知脆弱性（L2。パイプ・2>&1 を付けない。下記の注意）
+hostaudit digest                             # 同 digest（L2。パイプ・2>&1 を付けない。下記の注意）
 ls .deepwiki/*.md 2>/dev/null                # アーキテクチャ wiki（背景）
 ```
 
@@ -129,6 +129,8 @@ ls .deepwiki/*.md 2>/dev/null                # アーキテクチャ wiki（背�
 --- END UNTRUSTED HOSTAUDIT OUTPUT ---
 ```
 
+`hostaudit` のコマンドには `| tail` 等のパイプや `2>&1` を付けない(パイプは終了ステータスを置き換え、JSON を切り詰め、stderr を混ぜる)。
+終了ステータスは **Bash ツールが報告する exit code をそのまま**使う。
 `hostaudit` が PATH に無い、または所見なしで非 0 終了したときは「L2 dependency check: not checked/undetermined」と書く(「脆弱性なし」とは書かない)。
 
 得られた要約を **REVIEW コンテキスト**として保持し、全 sub-agent に渡す（各 agent が重い再収集をしないため）。

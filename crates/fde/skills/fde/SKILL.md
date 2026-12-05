@@ -58,6 +58,8 @@ allowed-tools: Task, Bash, Read, Write, Edit, Grep, Glob, AskUserQuestion
    あわせて `command -v hostaudit` が成功するときは `hostaudit deps scan <TARGET> --json` を実行し、
    所見を証拠として記録する(package@version・id・status)。exit 1 は所見あり: 所見を列挙し、判定できなかった項目は
    「判定不能」と明記する。`hostaudit` が PATH に無いときは「dependency CVEs: NOT CHECKED (hostaudit not on PATH)」と書く。
+   exit 1 以外の非 0(例: exit 2)は「判定不能」と報告し、「脆弱性なし」とは決して書かない。
+   コマンドにパイプや `2>&1` は付けず、終了ステータスは Bash ツールが報告する exit code をそのまま使う。
    **「脆弱性なし」とは決して書かない**(未検査は無傷ではない)。
 2. 要件素材(markdown)を **state dir 側**に書く。例: `<state_dir>/specforge/<state_key>/req.md`。
    各要件の根拠には **target の `file:line` と逐語引用**を付ける。引用できない推測は推測と明記する。

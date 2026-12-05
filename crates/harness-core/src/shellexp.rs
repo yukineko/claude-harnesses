@@ -71,7 +71,13 @@
 //!    appears in the raw text: unquoted, single- or double-quoted, escaped,
 //!    in comments or heredoc bodies.
 //! 2. **Backticks.** A `` ` `` is Forbidden in EVERY context except (a) inside
-//!    a single-quoted string and (b) inside the body of a heredoc whose
+//!    a single-quoted string (but NOT when the backtick is inside `[ … ]`
+//!    subscript form: a `[` before it and a `]` after it in the same quoted
+//!    span, or the span directly wrapped by `[` and `]` as in
+//!    `y=( ['`x`']=1 )`; bash re-evaluates subscripts in `[[ -eq ]]`, `let`,
+//!    `unset`, `read`, `declare`, … so this is judged by shape whatever the
+//!    command; ruling 2026-12-05, see `backtick_in_single_quoted_subscript`;
+//!    accepted false positive `echo 'a[`b`]'`) and (b) inside the body of a heredoc whose
 //!    delimiter is quoted (`<<'EOF'`, `<<"EOF"`, `<<\EOF`, `<<E"O"F`) and
 //!    whose opener the lexer recognised unambiguously. Comments, double
 //!    quotes, `\``, unquoted heredoc bodies and `((`..`))` spans are all
@@ -516,6 +522,43 @@ fn describe_dollar(b: &[u8], i: usize) -> String {
     format!("{what} (ruling 2026-12-04: every `$` outside a regex pattern given to a regex consumer is forbidden)")
 }
 
+/// Subscript-form backtick (ruling 2026-12-05, refined; detected by SHAPE,
+/// never by command context). bash evaluates an array subscript found in a
+/// string (`[[ -eq ]]`, `let`, `unset`, `read`, `declare 'a[..]=1'`,
+/// `y=( ['..']=1 )`, assignment to an integer variable, …), and a backtick in
+/// the subscript runs. Context detection missed `function`, `time -p`,
+/// redirect prefixes, `coproc`, `declare -ai` and cross-command integer
+/// variables, so the shape is the rule: the backtick at byte `k` (already
+/// known to be in a single-quoted span) is "inside `[ … ]`" when
+/// (a) the same quoted span holds a `[` before `k` AND a `]` after `k`, or
+/// (b) the span is immediately wrapped by brackets outside the quotes
+/// (`'…`x`…'` directly preceded by `[` and directly followed by `]`, the
+/// `y=( ['`x`']=1 )` form). A backtick with no `[` before it or no `]` after
+/// it in that span (`'a `b` [c]'`, `'`b`'`) is not a subscript and stays
+/// literal. Accepted false positive: `echo 'a[`b`]'` is Forbidden. The span
+/// boundaries are the nearest non-single-quoted byte or `'` on each side; an
+/// unterminated span cannot reach here (`lex` already resolved it to
+/// Forbidden), and a span whose edges cannot be found fails closed.
+fn backtick_in_single_quoted_subscript(jb: &[u8], lex: &Lexed, k: usize) -> bool {
+    let is_content = |p: usize| lex.ctx[p] == Ctx::Single && jb[p] != b'\'';
+    let mut s = k;
+    while s > 0 && is_content(s - 1) {
+        s -= 1;
+    }
+    let mut e = k + 1;
+    while e < jb.len() && is_content(e) {
+        e += 1;
+    }
+    if e >= jb.len() {
+        // No closing delimiter byte found: shape undetermined → fail closed.
+        return true;
+    }
+    if jb[s..k].contains(&b'[') && jb[k + 1..e].contains(&b']') {
+        return true;
+    }
+    s >= 2 && jb[s - 2] == b'[' && jb.get(e + 1) == Some(&b']')
+}
+
 /// See the module documentation for the exact rule.
 pub fn scan_command(command: &str) -> Scan {
     let b = command.as_bytes();
@@ -559,6 +602,15 @@ pub fn scan_command(command: &str) -> Scan {
         let literal = matches!(jlex.ctx[k], Ctx::Single | Ctx::HeredocQuoted);
         if c == b'`' && (reentry || !literal) {
             return Scan::Forbidden("command substitution with backticks".into());
+        }
+        if c == b'`'
+            && jlex.ctx[k] == Ctx::Single
+            && backtick_in_single_quoted_subscript(jb, &jlex, k)
+        {
+            return Scan::Forbidden(
+                "backtick inside a `[ … ]` subscript in a single-quoted string (bash re-evaluates subscripts)"
+                    .into(),
+            );
         }
         // Process substitution does not happen inside double quotes
         // (observed in bash and zsh), unlike backticks.

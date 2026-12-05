@@ -823,6 +823,11 @@ fn detect_bash_rules(cmd: &str, depth: usize, ctx: &Ctx<'_>) -> Decision {
         return deny;
     }
 
+    // 1a. `.` / `source` after a command off the allowlist (ruling 2026-12-05).
+    if let Some(why) = ast::rustup::source_unlisted(cmd, ctx.raw_base.as_deref(), ctx.scope) {
+        return Decision::deny(why);
+    }
+
     // 1b. Egress: bash's `/dev/tcp/`/`/dev/udp/` pseudo-devices open a raw
     // network socket in ANY position (redirect, `exec N<>`, bare read), not
     // only the `>`-redirect form rule 2 below happens to catch. See

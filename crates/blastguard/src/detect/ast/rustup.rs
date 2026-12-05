@@ -384,3 +384,314 @@ pub(crate) fn source_line_tainted(text: &str, cmds: &[SimpleCommand]) -> bool {
             c.span.start < last && !dots.iter().any(|d| std::ptr::eq(*d, c)) && !source_pure(c)
         })
 }
+
+// ---------------------------------------------------------------------------
+// Sourcing content the line itself produced with a writer blastguard cannot
+// model (backlog 1628e831). `source_line_tainted` only decides whether a
+// LATER write has a determined landing; it never denies by itself, so
+// `curl -o f URL; . f` or `. /dev/stdin < a` ran an unknown program with no
+// write left on the line to trip it. Here the sourced content itself is
+// judged: unknown content run as a program is Deny, undecidable included.
+// ---------------------------------------------------------------------------
+
+/// The allowlist (user ruling 2026-12-05): a command before a sourcing `.`
+/// leaves the sourced file alone only if it is one of these bare command
+/// words. Everything else (unknown commands, `rg`, `cp`, wrappers, any
+/// assignment prefix) is a possible writer.
+const PURE_READERS: &[&str] = &[
+    "ls", "cat", "grep", "echo", "printf", "pwd", "cd", "test", "[", "true", "head", "tail", "wc",
+];
+
+/// `git` subcommands that only read.
+const GIT_READ_SUBCOMMANDS: &[&str] = &["status", "log", "diff", "show"];
+
+/// `git` words (prefixes) that write a file or run a program: `--output`,
+/// `-c` (config can name a pager / helper), `--ext-diff`, `--textconv`.
+const GIT_WRITING_OPTIONS: &[&str] = &["--output", "-c", "--ext-diff", "--textconv", "--exec"];
+
+/// The command word with the verb wrappers `command` / `builtin` peeled.
+fn peeled_argv(sc: &SimpleCommand) -> &[super::Word] {
+    let mut a = sc.argv.as_slice();
+    while a.len() > 1 {
+        let skip_opts = |a: &'_ [super::Word]| {
+            a.iter()
+                .skip(1)
+                .take_while(|w| lit(&w.value).is_some_and(|s| s.starts_with('-')))
+                .count()
+        };
+        match lit(&a[0].value) {
+            Some("command" | "builtin") => a = &a[1 + skip_opts(a)..],
+            // `timeout [OPTION]... DURATION CMD...`
+            Some("timeout") if a.len() > 2 + skip_opts(a) => a = &a[2 + skip_opts(a)..],
+            _ => break,
+        }
+    }
+    a
+}
+
+/// The path operand of a `.` / `source` command, behind `command` /
+/// `builtin` and a `--`; further words are positional parameters.
+fn dot_operand(sc: &SimpleCommand) -> Option<&super::Word> {
+    let a = peeled_argv(sc);
+    if !matches!(a.first().and_then(|w| lit(&w.value)), Some("." | "source")) {
+        return None;
+    }
+    let mut rest = a[1..].iter();
+    let first = rest.next()?;
+    if lit(&first.value) == Some("--") {
+        rest.next()
+    } else {
+        Some(first)
+    }
+}
+
+/// Lexical components of `p` and whether it is absolute; `None` when a `..`
+/// makes the place undeterminable.
+fn path_parts(p: &str) -> Option<(bool, Vec<&str>)> {
+    let mut v = Vec::new();
+    for c in p.split('/') {
+        match c {
+            "" | "." => {}
+            ".." => {
+                if v.pop().is_none() && !p.starts_with('/') {
+                    return None;
+                }
+            }
+            c => v.push(c),
+        }
+    }
+    Some((p.starts_with('/'), v))
+}
+
+/// `p` against the command's cwd `base` as an absolute path; `None` when a
+/// relative `p` has no known cwd. A path with a `..` component is resolved
+/// on the filesystem by `res` (a `..` is the REAL parent, user ruling, so a
+/// symlink in front of it matters); one `res` cannot resolve is `None`.
+fn place(p: &str, base: Option<&str>, res: &Resolver) -> Option<String> {
+    let abs = if p.starts_with('/') {
+        p.to_string()
+    } else {
+        base.map(|b| format!("{b}/{p}"))?
+    };
+    if abs.split('/').any(|c| c == "..") {
+        res(&abs)
+    } else {
+        Some(abs)
+    }
+}
+
+/// Resolves an absolute path with a `..` on the filesystem (`None`: cannot).
+pub(crate) type Resolver<'a> = dyn Fn(&str) -> Option<String> + 'a;
+
+/// A venv directory name made only of `[A-Za-z0-9._-]` and `/`.
+pub(super) fn venv_name_ok(d: &str) -> bool {
+    !d.is_empty()
+        && d.chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-' | '/'))
+}
+
+/// The cwd `sc` runs in as an absolute path: the literal one a `cd` set, or
+/// the hook's cwd when no `cd` applies. `None` when it is undetermined.
+fn cmd_cwd(sc: &SimpleCommand, hook_cwd: Option<&str>) -> Option<String> {
+    match &sc.cwd {
+        Value::Literal(p) => Some(p.clone()),
+        // Any other undetermined cwd stays `None`: callers read `None` as
+        // "cannot place" and treat the path as written (restrictive).
+        Value::Undetermined(r) => hook_cwd
+            .filter(|_| r.starts_with("cwd: the hook's cwd"))
+            .map(str::to_string),
+    }
+}
+
+/// A write to the absolute path `written` may change the absolute path `op`:
+/// they are the same path or, unless `eq_only`, `written` is a directory
+/// above `op`. A path that cannot be normalised is undeterminable: covered.
+fn path_covers(written: &str, op: &str, eq_only: bool) -> bool {
+    match (path_parts(written), path_parts(op)) {
+        (Some((_, w)), Some((_, o))) => {
+            if eq_only {
+                w == o
+            } else {
+                o.starts_with(&w)
+            }
+        }
+        _ => true,
+    }
+}
+
+/// `commands[idx]` is `python -m venv D` (a relative literal `D` without
+/// `..`) and the very next command sources `D/bin/activate`, the fixed file
+/// the tool generates (driver ruling 2026-12-05, provisional, to be
+/// confirmed by the user). Only this adjacent form is exempt.
+pub(super) fn venv_then_activate(
+    commands: &[SimpleCommand],
+    idx: usize,
+    args: &[super::Word],
+) -> bool {
+    let lits: Vec<&str> = args.iter().filter_map(|w| lit(&w.value)).collect();
+    let ["-m", "venv", d] = lits.as_slice() else {
+        return false;
+    };
+    let d = d.trim_end_matches('/');
+    if !venv_name_ok(d) || d.starts_with(['/', '-']) || d.split('/').any(|c| c == "..") {
+        return false;
+    }
+    let Some(next) = commands.get(idx + 1) else {
+        return false;
+    };
+    let want = format!("{}/bin/activate", d.trim_start_matches("./"));
+    dot_operand(next)
+        .and_then(|w| lit(&w.value))
+        .is_some_and(|f| f.trim_start_matches("./") == want)
+}
+
+/// `c` may replace the content of the file `op`: it is NOT on the allowlist
+/// ([`PURE_READERS`], read-only `git`), or one of its redirects writes `op`.
+///
+/// `op` is the operand placed against the dot's cwd (`None` when that cannot
+/// be done: every path written then counts). Every path the command writes
+/// is placed against ITS cwd; one that cannot be placed counts as written.
+/// `adjacent`: `c` is the command right before the dot.
+fn may_write_path(
+    c: &SimpleCommand,
+    op: Option<&str>,
+    hook_cwd: Option<&str>,
+    res: &Resolver,
+    adjacent: bool,
+) -> bool {
+    use super::RedirOp::*;
+    let cwd = cmd_cwd(c, hook_cwd);
+    // `w` (as the command's word) names a file or directory the command
+    // writes: it covers `op`, or either path is undeterminable.
+    let covers = |w: &str, eq_only: bool| match (place(w, cwd.as_deref(), res), op) {
+        (Some(w), Some(o)) => path_covers(&w, o, eq_only),
+        _ => true,
+    };
+    // No wrapper is peeled and no assignment prefix is allowed: both can
+    // change what the command is or does.
+    let argv = c.argv.as_slice();
+    if !c.assignments.is_empty() || argv.iter().any(|w| lit(&w.value).is_none()) {
+        return true;
+    }
+    for r in &c.redirects {
+        if matches!(r.op, Out | Append | Clobber | InOut | OutErr | AppendOutErr) {
+            match &r.target {
+                RedirTarget::Path(Value::Literal(p)) if !covers(p, true) => {}
+                RedirTarget::Path(_) => return true,
+                _ => {}
+            }
+        }
+    }
+    let Some(head) = argv.first().and_then(|w| lit(&w.value)) else {
+        return false;
+    };
+    // Only a bare command word can be an allowlisted one (`/tmp/x/ls` is not).
+    let base = head;
+    let args: Vec<&str> = argv[1..].iter().filter_map(|w| lit(&w.value)).collect();
+    // `python3 -m venv D` / `virtualenv D` generate a fixed `bin/activate`:
+    // the file sourced right after is the tool's own text (driver ruling
+    // 2026-12-05, provisional); anything else under D is not known.
+    let venv_dir = match args.as_slice() {
+        ["-m", "venv", rest @ ..] if base.starts_with("python") => rest.last().copied(),
+        rest if base == "virtualenv" => rest.last().copied(),
+        _ => None,
+    };
+    if let Some(d) = venv_dir {
+        let activate = format!("{}/bin/activate", d.trim_end_matches('/'));
+        let named = |o: &str| {
+            place(&activate, cwd.as_deref(), res).is_some_and(
+                |a| matches!((path_parts(&a), path_parts(o)), (Some(x), Some(y)) if x == y),
+            )
+        };
+        if adjacent && venv_name_ok(d) && op.is_some_and(named) {
+            return false;
+        }
+        return covers(d, false);
+    }
+    // The allowlist: a pure reader, or `git` with a reading subcommand as
+    // its FIRST word and no writing / program-running option.
+    if base == "git" {
+        return !(args
+            .first()
+            .is_some_and(|s| GIT_READ_SUBCOMMANDS.contains(s))
+            && !args
+                .iter()
+                .any(|a| GIT_WRITING_OPTIONS.iter().any(|o| a.starts_with(o))));
+    }
+    !PURE_READERS.contains(&base)
+}
+
+/// Deny reason when a `.` / `source` of `cmd` follows a command off the
+/// source allowlist (user ruling 2026-12-05, see [`source_unknown_content`]).
+/// A `..` in a path is resolved on the filesystem with `scope`; undetermined
+/// resolves to `None`, which the check reads on the restrictive side.
+pub(crate) fn source_unlisted(
+    cmd: &str,
+    raw_base: Option<&str>,
+    scope: &crate::scope::SafeRoots,
+) -> Option<String> {
+    let phys = |p: &str| match scope.physical_absolute(p, None) {
+        harness_core::verdict::Determination::Known(s) => Some(s),
+        _ => None,
+    };
+    super::source_of_unknown_content(cmd, raw_base, &phys)
+}
+
+/// Some plain-file `.` / `source` of the line (the cargo env form excluded)
+/// runs text the line itself may have produced and blastguard cannot read:
+///
+/// * its operand is a device / proc path (stdin) fed from a file, a pipe, an
+///   fd or something undetermined;
+/// * or another command of the line, run before it (any command of a line
+///   with a loop; a command of the same pipeline / background group, which
+///   runs concurrently), is outside the allowlist ([`PURE_READERS`], read-only
+///   `git`, the venv activate exemption) or redirects output onto the operand
+///   (user ruling 2026-12-05).
+///
+/// Returns the offending operand for the reason text.
+pub(crate) fn source_unknown_content(
+    text: &str,
+    cmds: &[SimpleCommand],
+    hook_cwd: Option<&str>,
+    res: &Resolver,
+) -> Option<String> {
+    use super::{Context, StdinSource};
+    let is_dot = |c: &SimpleCommand| dot_operand(c).is_some() && !is_cargo_env_dot(c);
+    let loop_word = text
+        .split(|ch: char| !ch.is_ascii_alphanumeric() && ch != '_')
+        .any(|w| matches!(w, "for" | "while" | "until" | "select"));
+    let parallel =
+        |c: &SimpleCommand| matches!(c.context, Context::Pipeline { .. } | Context::Background);
+    for d in cmds.iter().filter(|c| is_dot(c)) {
+        let Some(f) = dot_operand(d) else { continue };
+        let Some(op) = lit(&f.value) else { continue };
+        if op.starts_with("/dev/") || op.starts_with("/proc/") {
+            if matches!(
+                d.stdin,
+                StdinSource::File(_)
+                    | StdinSource::FromCommand
+                    | StdinSource::Fd(_)
+                    | StdinSource::Undetermined(_)
+            ) {
+                return Some(op.to_string());
+            }
+            continue;
+        }
+        let op_abs = cmd_cwd(d, hook_cwd).and_then(|b| place(op, Some(&b), res));
+        let d_idx = cmds.iter().position(|c| std::ptr::eq(c, d));
+        for (i, c) in cmds.iter().enumerate() {
+            if std::ptr::eq(c, d) || is_dot(c) || c.argv.is_empty() && c.redirects.is_empty() {
+                continue;
+            }
+            let adjacent = d_idx.is_some_and(|k| k > 0 && k - 1 == i);
+            let before = loop_word || c.span.start < d.span.start || (parallel(d) && parallel(c));
+            if !before {
+                continue;
+            }
+            if may_write_path(c, op_abs.as_deref(), hook_cwd, res, adjacent) {
+                return Some(op.to_string());
+            }
+        }
+    }
+    None
+}

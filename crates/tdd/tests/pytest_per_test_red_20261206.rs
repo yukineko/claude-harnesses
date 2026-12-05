@@ -463,3 +463,87 @@ fn x4_ansi_coloured_real_summary_with_entries_is_determined() {
         p["tests"]
     );
 }
+
+// ---------------------------------------------------------------------------
+// Negative guards for proof.rs `module_resolved` (verifier, 3284b604a): a
+// module-level collection-error id is dropped from `red_failed_tests` only when
+// GREEN has >= 1 test under `<id>::` and every one is "pass". In each case
+// below the id must REMAIN in `red_failed_tests`.
+// ---------------------------------------------------------------------------
+
+const COLLECT_ERR_RED_ENTRY: &str =
+    "ERROR tests/t.py - ModuleNotFoundError: No module named 'impl'";
+
+fn assert_module_id_remains(
+    tag: &str,
+    red_entry: &str,
+    id: &str,
+    green_entries: &[&str],
+    gt: &str,
+) {
+    let red = log_with(&[red_entry], "1 error in 0.1s");
+    let green = log_with(green_entries, gt);
+    let (_r, g) = red_green(tag, &red, &green);
+    let rf = g["red_failed_tests"]
+        .as_array()
+        .unwrap_or_else(|| panic!("red_failed_tests must be a list: {g}"));
+    assert!(
+        rf.contains(&json!(id)),
+        "{id:?} must remain in red_failed_tests (GREEN tests: {}), got {rf:?}",
+        g["tests"]
+    );
+}
+
+/// (a) GREEN has no test under `tests/t.py::` (only `tests/u.py::test_a`).
+#[test]
+fn g_a_module_id_remains_when_green_has_nothing_under_it() {
+    assert_module_id_remains(
+        "ga",
+        COLLECT_ERR_RED_ENTRY,
+        "tests/t.py",
+        &["PASSED tests/u.py::test_a"],
+        "1 passed in 0.1s",
+    );
+}
+
+/// (b) GREEN has only `tests/t.py2::test_x`: a string prefix of the id but
+/// not under `tests/t.py::`.
+#[test]
+fn g_b_module_id_remains_for_prefix_without_double_colon() {
+    assert_module_id_remains(
+        "gb",
+        COLLECT_ERR_RED_ENTRY,
+        "tests/t.py",
+        &["PASSED tests/t.py2::test_x"],
+        "1 passed in 0.1s",
+    );
+}
+
+/// (c) GREEN's only test under `tests/t.py::` is XFAIL (ignored, not a pass).
+#[test]
+fn g_c_module_id_remains_when_only_test_under_it_is_xfail() {
+    assert_module_id_remains(
+        "gc",
+        COLLECT_ERR_RED_ENTRY,
+        "tests/t.py",
+        &[
+            "PASSED tests/u.py::test_a",
+            "XFAIL tests/t.py::test_x - known bug",
+        ],
+        "1 passed, 1 xfailed in 0.1s",
+    );
+}
+
+/// (d) Pins what the code does today: an id with neither `/` nor `.py`
+/// (`ERROR README - ...`) is not treated as a module path, so it REMAINS in
+/// `red_failed_tests` even though GREEN has `README::x` PASSED.
+#[test]
+fn g_d_non_path_id_remains_even_when_green_passes_under_it() {
+    assert_module_id_remains(
+        "gd",
+        "ERROR README - ModuleNotFoundError: x",
+        "README",
+        &["PASSED README::x"],
+        "1 passed in 0.1s",
+    );
+}

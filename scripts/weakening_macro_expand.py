@@ -243,6 +243,31 @@ _CONST_LINE_RE = re.compile(
     r"\s*(?:pub(?:\s*\([^()]*\))?\s+)?(?:const|static)\s+([A-Za-z_][A-Za-z0-9_]*)\s*:[^;{}]*;\s*\Z")
 
 
+def _ends_with_outer_attr(prefix: str) -> bool:
+    """True when `prefix` ends in a `]` that closes an OUTER attribute `#[..]`
+    (which would attach to the next item) -- or when that cannot be told. An
+    inner attribute `#![..]` attaches to the enclosing scope, not to the next
+    item, so it answers False (m4: `#![allow(..)]` before a const)."""
+    p = prefix.rstrip()
+    if not p.endswith("]"):
+        return False
+    depth = 0
+    for i in range(len(p) - 1, -1, -1):
+        c = p[i]
+        if c in _CLOSE:
+            depth += 1
+        elif c in _OPEN:
+            depth -= 1
+            if depth == 0:
+                if c != "[":
+                    return True
+                before = p[:i].rstrip()
+                if before.endswith("#!"):
+                    return False
+                return True
+    return True
+
+
 def _rest(raw: str, masked: str, spans):
     """`raw` (comments and string/char literals included) with every span removed
     (empty string, not a marker), as non-blank right-stripped lines -- or None
@@ -262,7 +287,7 @@ def _rest(raw: str, masked: str, spans):
             depth -= 1
     out, last = [], 0
     for a, b in sorted(spans):
-        if a < last or depths[a] != 0 or masked[:a].rstrip().endswith("]"):
+        if a < last or depths[a] != 0 or _ends_with_outer_attr(masked[:a]):
             return None
         out.append(raw[last:a])
         last = b
@@ -369,14 +394,20 @@ _CONST_ITEM_RE = re.compile(
 # `path::ident!` whose final ident is not a std macro below (bare, or through a
 # std/core/alloc path), not a same-file `macro_rules!` that is defined BEFORE
 # its first call, and not `json!` imported from / called through `serde_json`;
-# a `use` that is a glob (`*`), contains `as`, or names an allowlisted macro or
-# a same-file macro name while not rooted at std/core/alloc (`serde_json::json`
-# excepted); any attribute whose first path segment is not in `_ATTRS` (a
-# `::` path such as `#[foo::test]`, `$meta`, `path`, ... all refuse) and any
-# `derive` of a non-std trait. NOT checked: what an external macro that is not
-# called at all does, and calls our regex cannot see (e.g. `ident !` split by
-# comments). A same-file macro's body is file text, so a name used in it is an
-# occurrence like any other.
+# an `extern crate`; an inline or out-of-file `mod` named std/core/alloc/
+# serde_json; a `use` rooted outside std/core/alloc that starts with `{`, is a
+# glob (`*`), contains `as`, names an allowlisted or same-file macro, or (unless
+# rooted at serde_json) imports a name the file uses as a macro call, in an
+# attribute / derive, or `json`; any attribute whose first path segment is not
+# in `_ATTRS` (a `::` path such as `#[foo::test]`, `$meta`, `path`, ... all
+# refuse) and any `derive` of a non-std trait. The scans are regexes over
+# masked text (comments and literals blanked), so a macro name split from its
+# `!` by a comment is seen as `ident !`. NOT checked: calls the regexes miss,
+# what an external macro that is never called does, and a Cargo.toml
+# dependency rename (`package = "evil"`) that makes `serde_json` or `std`-like
+# names point at another crate -- invisible to a file-level check. A same-file
+# macro's body is file text, so a name used in it is an occurrence like any
+# other.
 _OPAQUE_RE = re.compile(r"\bmod\s+[A-Za-z_]\w*\s*;|#\s*!?\s*\[\s*macro_use\b|(?<![\w])r#")
 _STD_MACROS = frozenset(
     "assert assert_eq assert_ne debug_assert debug_assert_eq debug_assert_ne "
@@ -386,6 +417,8 @@ _STD_MACROS = frozenset(
 _STD_ROOTS = frozenset(("std", "core", "alloc"))
 _MACRO_CALL_RE = re.compile(
     r"(?<![\w$])((?:::\s*)?(?:[A-Za-z_]\w*\s*::\s*)*)([A-Za-z_]\w*)\s*!(?!=)")
+_EXTERN_CRATE_RE = re.compile(r"\bextern\s+crate\b")
+_ROOT_MOD_RE = re.compile(r"\bmod\s+(?:std|core|alloc|serde_json)\b")
 _PARAM_CALL_RE = re.compile(r"\$\s*[A-Za-z_]\w*\s*!(?!=)")
 _ATTRS = frozenset(
     "test ignore should_panic allow warn deny expect cfg cfg_attr derive doc "
@@ -408,6 +441,16 @@ def _opaque(masked: str) -> bool:
     defs: dict = {}
     for m in re.finditer(r"\bmacro_rules\s*!\s*([A-Za-z_]\w*)", masked):
         defs[m.group(1)] = min(m.start(), defs.get(m.group(1), m.start()))
+    if _EXTERN_CRATE_RE.search(masked) or _ROOT_MOD_RE.search(masked):
+        return True
+    # names a non-std `use` must not import: any macro called as `name!`, any
+    # attribute / derive name the file uses, and `json`
+    used = {"json"}
+    used.update(m.group(2) for m in _MACRO_CALL_RE.finditer(masked))
+    for m in _ATTR_RE.finditer(masked):
+        cl = _close(masked, m.end() - 1)
+        if cl is not None:
+            used.update(_IDENT_RE.findall(masked[m.end():cl]))
     json_ok = False
     for m in _USE_STMT_RE.finditer(masked):
         body = m.group(1)
@@ -416,9 +459,11 @@ def _opaque(masked: str) -> bool:
             continue
         if words[0] in _STD_ROOTS:
             continue  # std-rooted alias: still std
-        if "*" in body or "as" in words:
+        if body.lstrip().startswith("{") or "*" in body or "as" in words:
             return True
         if _STD_MACROS.intersection(words) or set(defs).intersection(words):
+            return True
+        if words[0] != "serde_json" and used.intersection(words[1:]):
             return True
         if words[0] == "serde_json" and "json" in words:
             json_ok = True
@@ -501,7 +546,9 @@ def _unreached_changed_consts(before, after, masked_b, masked_a, tests_b, tests_
     macro calls only std allowlist, earlier same-file `macro_rules!` or
     serde_json `json!`; restricted `use`; attribute allowlist); anything else
     refuses every cut. The macro-call and attribute scans are regexes over
-    masked text, not a parser. LIMITS (not proven): a std macro name
+    masked text, not a parser. LIMITS (not proven): a Cargo.toml dependency
+    rename (`package = "evil"`) behind `serde_json`, invisible at file level;
+    a std macro name
     shadowed by a same-file `macro_rules!` of that name (its body is file text,
     so a use of the const inside it is still an occurrence), a name built from
     pieces at expansion time by an allowlisted macro, and a top-level fn

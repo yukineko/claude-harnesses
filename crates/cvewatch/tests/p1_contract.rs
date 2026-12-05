@@ -531,3 +531,32 @@ fn q_max_age_clamp_upper_bound_means_168_hours() {
     );
     assert_eq!(finding(&j, "badcrate")["status"], "undetermined", "{raw}");
 }
+
+// ---- verifier follow-up (round 3): fail-opens on empty sets ----
+
+#[test]
+fn r_empty_kev_feed_is_unknown_and_not_cached_as_usable() {
+    // An empty KEV array is "feed gave us nothing usable", not "nothing is
+    // exploited": kev must be unknown, never no.
+    let e = vulnerable_env();
+    e.kev(&[]);
+    let (code, j, raw) = e.scan(&e.osv_dir(), &e.kev_file());
+    assert_eq!(code, 1, "{raw}");
+    assert_eq!(finding(&j, "badcrate")["kev"], "unknown", "{raw}");
+    // The empty set must not have been persisted as usable data: a follow-up
+    // run with KEV unreachable must still be unknown (not served from cache).
+    let missing = e.root.join("no-such-kev.json");
+    let (code2, j2, raw2) = e.scan(&e.osv_dir(), &missing);
+    assert_eq!(code2, 1, "{raw2}");
+    assert_eq!(finding(&j2, "badcrate")["kev"], "unknown", "{raw2}");
+}
+
+#[test]
+fn s_cargo_lock_with_zero_packages_is_undetermined() {
+    let e = Env::new();
+    e.lock("version = 3\n");
+    e.kev(&[VULN_CVE]);
+    let (code, j, raw) = e.scan(&e.osv_dir(), &e.kev_file());
+    assert_eq!(code, 1, "{raw}");
+    assert_eq!(j["status"], "undetermined", "{raw}");
+}

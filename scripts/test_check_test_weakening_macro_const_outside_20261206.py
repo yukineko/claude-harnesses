@@ -377,6 +377,37 @@ class MacroConstOutside(unittest.TestCase):
         rc, out = self.base_then_head(head, base)
         self.assertEqual(rc, 0, f"m4: output={out!r}")
 
+    # ---- seventh round (m5, m6): nested use trees ----
+
+    def test_m5_nested_use_tree_with_foreign_branch_blocks(self) -> None:
+        cases = {
+            "assert_eq_import": ("use ::{std::fmt, evil::assert_eq};\n\n",
+                                 "assert_eq!($v, 1);"),
+            "core_alias": ("use ::{std::fmt, evil as core};\n\n",
+                           "core::assert_eq!($v, 1);"),
+            "glob": ("use ::{std::fmt, evil::*};\n\n", "assert!($v >= 0);"),
+            "derive_debug": ("use ::{std::fmt, evil::Debug};\n\n#[derive(Debug)]\nstruct S;\n\n",
+                             "assert!($v >= 0);"),
+            "split_use_test": ("use std::{fmt, io};\n\nuse ::{std::io, evil::test};\n\n"
+                               "#[test]\nfn plain_m5() {\n    assert!(8 >= MIN);\n}\n\n",
+                               "assert!($v >= 0);"),
+        }
+        for kind, (extra, body) in cases.items():
+            with self.subTest(kind=kind):
+                rc, out = self._reach(extra, body)
+                self.assertNotEqual(rc, 0, f"m5 {kind}: output={out!r}")
+
+    def test_m6_std_only_nested_use_tree_p2_shape_is_clean(self) -> None:
+        const = "const LOCK: &str = {};\n\n"
+        extra = ("use std::{fmt, io::{self, Read}};\n\n"
+                 "fn lock_text() -> String {\n    LOCK.to_string()\n}\n\n"
+                 "#[test]\nfn plain_m6() {\n    assert_eq!(lock_text().len(), 3);\n}\n\n")
+        base = const.format('"a\\n\\\nb"') + extra + TEMPLATE + INVOCATIONS
+        head = const.format('r#"a\nb"#') + extra + TEMPLATE + INVOCATIONS
+        self.setUp()
+        rc, out = self.base_then_head(head, base)
+        self.assertEqual(rc, 0, f"m6: output={out!r}")
+
 
 if __name__ == "__main__":
     unittest.main()

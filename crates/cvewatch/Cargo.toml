@@ -1,7 +1,7 @@
 [package]
 rust-version = "1.85"
 name = "cvewatch"
-version = "0.1.3"
+version = "0.1.4"
 edition = "2021"
 description = "Deterministic CVE/advisory watch: scans lockfiles against OSV (public-registry packages only) and CISA KEV, with fail-closed feeds (a failed or unparsable feed is undetermined, never clean)."
 license = "MIT"

@@ -1,5 +1,8 @@
-//! cvewatch P1 — public API skeleton (STUBS ONLY; the logic is implemented by a
-//! different agent against `tests/p1_contract.rs`, CLAUDE.md §2(a)).
+//! cvewatch P1 — scans a repo's `Cargo.lock` against OSV (crates.io packages
+//! only) and CISA KEV with fail-closed feeds; implemented against
+//! `tests/p1_contract.rs`. A failed/empty/unparsable feed or lockfile is never
+//! clean. P2-P5 (other ecosystems, digest, propose, hostaudit sharing) are not
+//! implemented.
 //!
 //! # Env seam (the contract the tests drive)
 //!
@@ -188,8 +191,9 @@ pub fn parse_cargo_lock(text: &str) -> Result<Vec<Package>, String> {
     if !table.contains_key("package") && !table.contains_key("version") {
         return Err("Cargo.lock: neither `package` nor `version` key (not a lockfile)".into());
     }
+    // An empty package set would read downstream as "nothing to check = pass".
     let Some(pkgs) = table.get("package") else {
-        return Ok(Vec::new());
+        return Err("Cargo.lock: no [[package]] entries (empty set is undetermined)".into());
     };
     let arr = pkgs
         .as_array()
@@ -234,7 +238,9 @@ fn now_secs() -> Option<i64> {
 /// Cache max age in seconds: default 24h, clamped to 1..=168h.
 fn max_age_secs() -> i64 {
     let hours = match std::env::var("CVEWATCH_MAX_AGE_HOURS") {
-        Err(_) => 24,
+        Err(std::env::VarError::NotPresent) => 24,
+        // Non-unicode: unreadable setting takes the restrictive floor.
+        Err(std::env::VarError::NotUnicode(_)) => 1,
         // An unparsable value takes the restrictive floor (never a longer window).
         Ok(s) => s.trim().parse::<u64>().unwrap_or(1),
     };
@@ -502,21 +508,30 @@ fn query_osv(queried: &[&Package]) -> Vec<Osv> {
 /// The KEV CVE set, from the feed or a fresh cache; Err = unknown.
 fn load_kev() -> Result<HashSet<String>, String> {
     let url = std::env::var("CVEWATCH_KEV_URL").unwrap_or_else(|_| DEFAULT_KEV_URL.into());
-    let fetched = fetch_text(&url).and_then(|t| {
-        let v: Value = serde_json::from_str(&t).map_err(|e| format!("KEV feed: {e}"))?;
-        let arr = v
-            .get("vulnerabilities")
-            .and_then(Value::as_array)
-            .ok_or("KEV feed: no `vulnerabilities` array")?;
-        arr.iter()
-            .map(|x| {
-                x.get("cveID")
-                    .and_then(Value::as_str)
-                    .map(str::to_string)
-                    .ok_or_else(|| "KEV feed: entry without string cveID".to_string())
-            })
-            .collect::<Result<Vec<_>, _>>()
-    });
+    let fetched = fetch_text(&url)
+        .and_then(|t| {
+            let v: Value = serde_json::from_str(&t).map_err(|e| format!("KEV feed: {e}"))?;
+            let arr = v
+                .get("vulnerabilities")
+                .and_then(Value::as_array)
+                .ok_or("KEV feed: no `vulnerabilities` array")?;
+            arr.iter()
+                .map(|x| {
+                    x.get("cveID")
+                        .and_then(Value::as_str)
+                        .map(str::to_string)
+                        .ok_or_else(|| "KEV feed: entry without string cveID".to_string())
+                })
+                .collect::<Result<Vec<_>, _>>()
+        })
+        .and_then(|cves| {
+            // An empty KEV feed is not a real feed: "no CVE is exploited" must not be inferred.
+            if cves.is_empty() {
+                Err("KEV feed: empty vulnerabilities list".to_string())
+            } else {
+                Ok(cves)
+            }
+        });
     match fetched {
         Ok(cves) => {
             write_cache("kev.json", serde_json::json!({ "cves": cves }));
@@ -528,10 +543,15 @@ fn load_kev() -> Result<HashSet<String>, String> {
                 .get("cves")
                 .and_then(Value::as_array)
                 .ok_or_else(|| format!("{why}; KEV cache has no cves array"))?;
-            arr.iter()
+            let set = arr
+                .iter()
                 .map(|x| x.as_str().map(str::to_string))
                 .collect::<Option<HashSet<_>>>()
-                .ok_or_else(|| format!("{why}; KEV cache has a non-string cve"))
+                .ok_or_else(|| format!("{why}; KEV cache has a non-string cve"))?;
+            if set.is_empty() {
+                return Err(format!("{why}; KEV cache is empty"));
+            }
+            Ok(set)
         }
     }
 }

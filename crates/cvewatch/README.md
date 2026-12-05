@@ -55,8 +55,11 @@ Caches: `<home>/cache/osv.json` and `<home>/cache/kev.json`, each with a `fetche
 * A failed fetch (curl non-zero, missing file, malformed JSON, wrong shape) is never an
   empty feed. It falls back to a cache no older than the max age; otherwise OSV-side
   findings are `undetermined` and KEV is `unknown`.
-* OSV `results` count different from the number of queries, or a `next_page_token`, is
-  `undetermined` for the affected packages (whole batch on a count mismatch).
+* An OSV `results` count different from the number of queries is a failed fetch of the
+  whole batch (fresh cache first, else `undetermined`). A `next_page_token` makes the
+  affected package `undetermined`.
+* An empty KEV feed (or empty KEV cache) is an error, so `kev` is `unknown`, and it is not
+  cached. A `Cargo.lock` with zero packages is `undetermined`, not `clean`.
 * OSV reported an id but `vulns/<id>.json` is missing or malformed: `violation`, the id is
   kept in `osv_ids`, `kev` is `unknown` (never `no`).
 * KEV is consulted only to classify CVEs OSV reported. A clean package with KEV unavailable

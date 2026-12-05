@@ -54,8 +54,11 @@ finding の最悪値（violation > undetermined > clean）。
 * fetch 失敗（curl 非 0・ファイル無し・JSON 破損・形が違う）は決して「空のフィード」にならない。
   最大年齢以内のキャッシュにフォールバックし、無ければ OSV 側の finding は `undetermined`、
   KEV は `unknown` になる。
-* OSV の `results` 件数がクエリ数と異なる場合（バッチ全体）、または `next_page_token` がある場合
-  （該当パッケージ）は `undetermined`。
+* OSV の `results` 件数がクエリ数と異なる場合はバッチ全体の fetch 失敗として扱う
+  （最大年齢以内のキャッシュを優先、無ければ `undetermined`）。`next_page_token` がある場合は
+  該当パッケージが `undetermined`。
+* 空の KEV フィード（または空の KEV キャッシュ）はエラーで `kev` は `unknown`、キャッシュもしない。
+  パッケージが 0 件の `Cargo.lock` は `clean` ではなく `undetermined`。
 * OSV が id を返したのに `vulns/<id>.json` が無い/壊れている: `violation`。id は `osv_ids` に残り、
   `kev` は `unknown`（`no` にはしない）。
 * KEV は OSV が報告した CVE の分類にだけ使う。脆弱性の無いパッケージは KEV 不通でも `clean`（exit 0）。

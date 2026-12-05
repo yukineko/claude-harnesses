@@ -677,7 +677,7 @@
     {
       "name": "cvewatch",
       "description": "Deterministic CVE/advisory watch: scans lockfiles against OSV (public-registry packages only) and CISA KEV, with fail-closed feeds (a failed or unparsable feed is undetermined, never clean).",
-      "version": "0.1.3",
+      "version": "0.1.4",
       "category": "security",
       "keywords": [
         "security",

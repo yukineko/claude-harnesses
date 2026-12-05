@@ -264,7 +264,18 @@ git config of every later git command, so blastguard refuses to guess where it p
             class::NONSTATIC_VALUE,
             "a value the command text does not fix",
         ),
-        EnvPolicy::PathProbe => probe_refusal(name, &v, home, probe),
+        EnvPolicy::PathProbe => {
+            // A quoted `~` is a literal relative path (`./~/x`), not home.
+            let quoted = raw_value.starts_with(['"', '\'']);
+            let lit;
+            let value = if quoted && v.starts_with("~/") {
+                lit = format!("./{v}");
+                lit.as_str()
+            } else {
+                v.as_str()
+            };
+            probe_refusal(name, value, home, probe)
+        }
     }
 }
 
@@ -328,13 +339,28 @@ tree / repository / git config of every later git command, so blastguard refuses
                 ));
             }
         }
-        if depth == 0 && matches!(head, "." | "source") {
-            if let Some(f) = sourced_file(st.get(1), home, probe) {
+        // `source` / `.` may sit behind prefix assignments and the
+        // `builtin` / `command` wrappers.
+        let at = st
+            .iter()
+            .position(|w| !(matches!(w.as_str(), "builtin" | "command") || is_assignment_word(w)))
+            .unwrap_or(st.len());
+        if depth == 0 && matches!(st.get(at).map(String::as_str), Some("." | "source")) {
+            if let Some(f) = sourced_file(st.get(at + 1), home, probe) {
                 return Some(f);
             }
         }
     }
     None
+}
+
+/// `NAME=value` with an identifier `NAME`.
+fn is_assignment_word(w: &str) -> bool {
+    w.split_once('=').is_some_and(|(n, _)| {
+        !n.is_empty()
+            && !n.starts_with(|c: char| c.is_ascii_digit())
+            && n.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
+    })
 }
 
 fn sourced_file(
@@ -344,7 +370,14 @@ fn sourced_file(
 ) -> Option<GitEnvRangeFacts> {
     let w = strip_quotes(word?);
     if !static_literal(&w) {
-        return None;
+        // The text does not fix which file is sourced: undetermined, not "nothing".
+        return Some(found(
+            class::NONSTATIC_VALUE,
+            format!(
+                "`. {w}` sources a path the command text does not fix — it may export GIT_WORK_TREE / GIT_DIR, \
+so blastguard refuses to guess"
+            ),
+        ));
     }
     let path = match w.strip_prefix("~/") {
         Some(rest) => match home {
@@ -546,7 +579,11 @@ fn config_row(text: &str) -> Option<GitEnvRangeFacts> {
 /// the hook would and reports the reason when that analysis blocks it.
 /// `None` is "nothing observed", never a verdict.
 pub fn extract(text: &str, home: Option<&str>, probe: Probe<'_>) -> Option<GitEnvRangeFacts> {
-    if text.contains("GIT_") || text.contains("source") || text.contains(". ") {
+    if text.contains("GIT_")
+        || text.contains("source")
+        || text.contains(". ")
+        || text.contains(".\t")
+    {
         if let Some(f) = env_row(text, home, probe, 0) {
             return Some(f);
         }

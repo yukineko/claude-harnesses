@@ -426,6 +426,52 @@ fn bucket_tmpdir_not_accepted_as_own() {
     assert!(failures.is_empty(), "{}", failures.join("\n"));
 }
 
+/// A `find <home-ish> | xargs rm -rf` feed is Deny AND carries the mark.
+#[test]
+fn find_xargs_home_is_marked() {
+    assert_all_marked(&[
+        "find ~ | xargs rm -rf",
+        "find /Users/yuki | xargs rm -rf",
+        "find /Users | xargs rm -rf",
+        "find /home -print0 | xargs -0 rm -rf",
+    ]);
+}
+
+/// Resolver that maps `/var...` to `/private/var...` like macOS.
+fn macos_like(p: &str) -> Option<String> {
+    if p == "/var" || p.starts_with("/var/") {
+        Some(format!("/private{p}"))
+    } else {
+        Some(p.to_string())
+    }
+}
+
+/// The own-TMPDIR exception must hold when the resolver rewrites `/var` to
+/// `/private/var` (lexical command paths vs resolved stored TMPDIR).
+#[test]
+fn own_tmpdir_unmarked_under_symlinked_var_resolver() {
+    let roots = SafeRoots::new(
+        Some("/Users/yuki/src/proj"),
+        Some("/Users/yuki/src/proj"),
+        Some("/Users/yuki"),
+        Some("/var/folders/ab/xyz/T"),
+        Some(macos_like),
+    );
+    let failures: Vec<String> = [
+        "rm -rf /var/folders/ab/xyz/T/build",
+        "rm -rf /var/folders/ab/xyz/T",
+        "find /var/folders/ab/xyz/T -delete",
+    ]
+    .iter()
+    .filter_map(|c| {
+        let d = detect::detect_scoped("Bash", Some(&json!({ "command": c })), &roots);
+        d.is_system_harm()
+            .then(|| format!("{c:?} wrongly marked: {d:?}"))
+    })
+    .collect();
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
 /// F3: a quoted tilde is not expanded; it names the relative path `./~`.
 #[test]
 fn quoted_tilde_not_marked() {

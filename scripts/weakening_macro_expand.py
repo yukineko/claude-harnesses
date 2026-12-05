@@ -25,11 +25,13 @@ out. `expand_or_untouched_is_safe` returns True only when ALL of these hold:
       brace/paren/bracket depth 0 and does not directly follow an attribute;
     - with all of those removed (no marker left), the remaining RAW text --
       comments and string/char literals included -- is identical base to head
-      (blank lines ignored), except single-line `const` / `static` items whose
-      name occurs nowhere else in the file (counted on the masked text) on
-      their own side, and (2026-12-06) const / static items of ANY length whose
-      name is not reachable from a template or invocation
-      (`_unreached_changed_consts`, transitive over fn / const text). Any change to `use`, `fn`, `impl`, `mod`, attributes, a
+      (blank lines ignored), except (a) single-line `const` / `static` items
+      whose name occurs exactly once in the file (masked text) on their own
+      side, and (b) top-level `const` / `static` items of ANY length proven
+      unreferenced: every occurrence of the name outside the item sits in a
+      plain `#[test]` fn or in another proven-unreferenced top-level item
+      (`_unreached_changed_consts`; any `use`, type/impl item, macro text or
+      inline `{NAME}` format argument occurrence blocks). Any change to `use`, `fn`, `impl`, `mod`, attributes, a
       literal or a comment outside those items is not proven;
     - (check-test-weakening.py also calls `changed_fn_hits_template` before the
       3rd/4th shapes: a changed fn named in a template body is not proven.)
@@ -321,7 +323,7 @@ def expand_or_untouched_is_safe(before: str, after: str, masked_b: str, masked_a
     if [t for _, t in sorted(kept_b)] != [t for _, t in sorted(kept_a)]:
         return False  # a kept template/invocation was changed, added, dropped or reordered
     cc_b, cc_a = _unreached_changed_consts(
-        before, after, masked_b, masked_a, spans_b + inv_spans_b, spans_a + inv_spans_a)
+        before, after, masked_b, masked_a, tests_b, tests_a)
     cut_b, cut_a = cut_b + cc_b, cut_a + cc_a
     lb, la = _rest(before, masked_b, cut_b), _rest(after, masked_a, cut_a)
     if lb is None or la is None:
@@ -330,7 +332,8 @@ def expand_or_untouched_is_safe(before: str, after: str, masked_b: str, masked_a
         if tag == "equal":
             continue
         # the only change allowed outside templates / invocations / plain tests:
-        # a single-line const or static whose name occurs nowhere else
+        # a single-line const or static whose name occurs exactly once (the
+        # multi-line / referenced case was already cut above when proven)
         for lines, whole in ((lb[i1:i2], masked_b), (la[j1:j2], masked_a)):
             for ln in lines:
                 cm = _CONST_LINE_RE.match(ln)
@@ -371,14 +374,20 @@ def _const_items(masked: str):
     return out
 
 
-def _unreached_changed_consts(before, after, masked_b, masked_a, roots_b, roots_a):
-    """Spans (base list, head list) of `const`/`static` items, of ANY length, whose
-    text changed and whose name is NOT reachable from a template body or an
-    invocation. Reachable = the name occurs as an identifier in a template or
-    invocation, or in a fn / const / static item whose own name is reachable
-    (transitive closure over both sides' masked text). Anything undeterminable
-    (duplicate or undelimitable item, unbalanced fn) answers no span, so the
-    caller keeps refusing; a name that is reachable is never cut."""
+def _unreached_changed_consts(before, after, masked_b, masked_a, tests_b, tests_a):
+    """Spans (base list, head list) of top-level `const`/`static` items, of ANY
+    length, whose text changed and which are PROVEN unreferenced: every
+    occurrence of the name, outside its own item, sits in a plain `#[test]` fn or
+    in another top-level fn/const/static item that is itself proven unreferenced
+    (`_unreferenced_items`, on both sides). Any other occurrence -- a `use`
+    alias, a struct/enum/type/impl/trait item, a macro invocation or template,
+    an inline `{NAME}` format argument in a string, a nested fn -- means no cut.
+    LIMITS (not proven): a name occurring in no text (`include!`, `concat!`
+    built identifiers, `stringify!`) and a top-level fn reached only by a
+    mechanism that never writes its name (trait-object dispatch is irrelevant
+    to a free fn; `#[ctor]`-style attribute registration is not seen). An
+    undeterminable item (duplicate or undelimitable) answers no span, so the
+    caller keeps refusing."""
     cb, ca = _const_items(masked_b), _const_items(masked_a)
     fb, fa = _fn_bodies(masked_b), _fn_bodies(masked_a)
     if cb is None or ca is None or fb is None or fa is None:
@@ -386,28 +395,64 @@ def _unreached_changed_consts(before, after, masked_b, masked_a, roots_b, roots_
     changed = [n for n in cb if n in ca and before[cb[n][0]:cb[n][1]] != after[ca[n][0]:ca[n][1]]]
     if not changed:
         return [], []
-    deps: dict = {}
-    for masked, consts, fns in ((masked_b, cb, fb), (masked_a, ca, fa)):
-        for n, (s, e) in consts.items():
-            deps.setdefault(n, set()).update(_IDENT_RE.findall(masked[s:e]))
-        for n, text in fns:
-            deps.setdefault(n, set()).update(_IDENT_RE.findall(text))
-    reach: set = set()
-    for masked, roots in ((masked_b, roots_b), (masked_a, roots_a)):
-        for s, e in roots:
-            reach.update(_IDENT_RE.findall(masked[s:e]))
-    todo = list(reach)
-    while todo:
-        for w in deps.get(todo.pop(), ()):
-            if w not in reach:
-                reach.add(w)
-                todo.append(w)
-    safe = [n for n in changed if n not in reach]
+    ub = _unreferenced_items(before, masked_b, cb, fb, tests_b)
+    ua = _unreferenced_items(after, masked_a, ca, fa, tests_a)
+    safe = [n for n in changed if n in ub and n in ua]
     return [cb[n] for n in safe], [ca[n] for n in safe]
 
 
+def _depth_at(masked: str) -> list:
+    depth, out = 0, []
+    for c in masked:
+        out.append(depth)
+        if c in _OPEN:
+            depth += 1
+        elif c in _CLOSE:
+            depth -= 1
+    return out
+
+
+def _unreferenced_items(raw, masked, consts, fns, tests):
+    """Names of top-level (depth 0) const/static/fn items every occurrence of
+    which, outside the item's own span, sits inside a plain `#[test]` fn or
+    inside another item of this same set (greatest fixpoint: start with all
+    items, drop one while any occurrence is elsewhere). `elsewhere` is anything
+    else: a `use`, struct/enum/type/impl/trait item, a macro invocation or
+    template body (`lazy_static!`, `macro_rules!`), a nested fn, or an inline
+    format argument `{NAME` / `{NAME:` inside a string literal (searched in the
+    RAW text, where masking hides it)."""
+    depth = _depth_at(masked)
+    spans: dict = {}
+    for n, (s, e) in consts.items():
+        if depth[s] == 0:
+            spans.setdefault(n, []).append((s, e))
+    for n, s, e in fns:
+        if depth[s] == 0:
+            spans.setdefault(n, []).append((s, e))
+    occ: dict = {}
+    for n in spans:
+        pos = [m.start() for m in re.finditer(r"(?<![\w$])" + re.escape(n) + r"(?!\w)", masked)]
+        pos += [m.start() for m in re.finditer(r"\{\s*" + re.escape(n) + r"(?!\w)", raw)]
+        occ[n] = pos
+    live = set(spans)
+    changed = True
+    while changed:
+        changed = False
+        for n in sorted(live):
+            own = spans[n]
+            for p in occ[n]:
+                if any(s <= p < e for s, e in own) or any(s <= p < e for s, e in tests):
+                    continue
+                if any(s <= p < e for m in live if m != n for s, e in spans[m]):
+                    continue
+                live.discard(n)
+                changed = True
+                break
+    return live
+
+
 def _fn_bodies(masked: str):
-    """[(fn name, masked text incl. body)] or None when a body cannot be delimited."""
+    """[(fn name, start, end_exclusive)] or None when a body cannot be delimited."""
     out = []
     for m in re.finditer(r"\bfn\s+([A-Za-z_][A-Za-z0-9_]*)", masked):
         br = masked.find("{", m.end())
@@ -416,7 +461,7 @@ def _fn_bodies(masked: str):
         end = _close(masked, br)
         if end is None:
             return None
-        out.append((m.group(1), masked[m.start():end + 1]))
+        out.append((m.group(1), m.start(), end + 1))
     return out
 
 

@@ -302,8 +302,10 @@ fn controls_benign_values_stay_allowed() {
             ("EDITOR=\"code --wait\" git commit", Expect::Allow),
             ("GIT_PAGER= git log", Expect::Allow),
             ("PAGER=cat git log", Expect::Allow),
+            // `$`-free twin (user ruling 2026-12-04: any `$` is Deny; 0ac5a18d):
+            // the same benign GIT_SSH_COMMAND value with a literal path.
             (
-                "GIT_SSH_COMMAND=\"ssh -i $HOME/.ssh/k\" git fetch",
+                "GIT_SSH_COMMAND=\"ssh -i /Users/yuki/.ssh/k\" git fetch",
                 Expect::Allow,
             ),
             ("GH_PAGER=cat gh pr list", Expect::Allow),

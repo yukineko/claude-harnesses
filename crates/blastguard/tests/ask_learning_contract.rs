@@ -22,7 +22,7 @@
 //! What these tests do NOT prove: that the learner (overwatch) writes the
 //! table blastguard reads (see crates/overwatch/tests/ask_learn_*.rs); that
 //! the target-class classification is right for any path class other than
-//! the ones exercised (Undetermined via `rm "$f"`, Worktree via
+//! the ones exercised (Undetermined via `rm ~nosuchuser9/x`, Worktree via
 //! `LEARNABLE_CMD` for the learned-Allow tests, a shell rc file, and a
 //! system path); that learned decisions survive approval memory / the repeat
 //! ledger (those are isolated away here).
@@ -37,7 +37,12 @@ use std::process::{Command, Stdio};
 /// Ask in the main interactive session today (block_record_20261114.rs
 /// `b_main_session_ask_records_decision_kind_ask` pins it); hardened to Deny
 /// in a subagent.
-const ASK_CMD: &str = r#"rm "$f""#;
+///
+/// `$`-free twin (user ruling 2026-12-04, 0ac5a18d: any `$` is Deny, so the
+/// former `rm "$f"` is no longer an Ask): `~nosuchuser9` is a tilde-user whose
+/// home cannot be resolved statically, i.e. the same undeterminable rm target
+/// (observed `unknown|s4-undetermined|rm`, Ask in main).
+const ASK_CMD: &str = "rm ~nosuchuser9/x";
 /// An Ask whose shape IS Allow-eligible under the positive allow-list
 /// (askrules/builtin.rs: class `worktree`, `git` with the modelled subcommand
 /// `add`, no `?`). `ASK_CMD` is `s4-undetermined` and can never be
@@ -279,13 +284,13 @@ fn shape_subcommand_reports_ask_command() {
     );
     assert_eq!(parts[0], rule, "first key segment is the rule_id: {key}");
     assert!(!parts[1].is_empty(), "class segment empty: {key}");
-    assert_eq!(parts[2], "rm", "verb segment of `rm \"$f\"`: {key}");
+    assert_eq!(parts[2], "rm", "verb segment of `{ASK_CMD}`: {key}");
 }
 
 #[test]
 fn shape_verbs_are_basenames_and_tool_name() {
     let e = env("shape-verbs");
-    let k = key_of(&e, &bash("/tmp/x", r#"/bin/rm "$f""#, None));
+    let k = key_of(&e, &bash("/tmp/x", "/bin/rm ~nosuchuser9/x", None));
     assert_eq!(k.rsplit('|').next(), Some("rm"), "basename of /bin/rm: {k}");
     let w = json!({
         "hook_event_name": "PreToolUse",
@@ -466,7 +471,16 @@ fn no_table_keeps_ask_and_records_shape() {
     assert_eq!(printed(&r), "ask", "{}", r.stdout);
     let recs = records(&e);
     assert_eq!(recs.len(), 1, "{recs:?}");
-    assert_eq!(recs[0]["decision_kind"], "ask", "{}", recs[0]);
+    // Re-anchored "ask" -> "ask-hardened-to-deny" (0ac5a18d): user ruling
+    // 2026-12-04 (permission Ask eradicated, 8308b5ba6) denies every former Ask
+    // for autonomous operation; the record keeps `original_decision: ask`, so
+    // "no table => the verdict stays the unlearned Ask" is still pinned.
+    assert_eq!(
+        recs[0]["decision_kind"], "ask-hardened-to-deny",
+        "{}",
+        recs[0]
+    );
+    assert_eq!(recs[0]["original_decision"], "ask", "{}", recs[0]);
     assert_eq!(
         recs[0]["shape"],
         key.as_str(),
@@ -551,15 +565,48 @@ fn protected_config_never_learned_allowed() {
             },
         }),
     ];
-    for p in payloads {
+    // Re-anchored (0ac5a18d): user ruling 2026-12-04 (commit 072e5fafc) makes
+    // ProtectedConfig learnable, so an approved `Edit` of the protected config
+    // file is a learned Allow (observed: protected-path|s4-protected-config|Edit).
+    // The `tee -a ~/.zshrc` shape keeps the original "not Allow" assertion
+    // (observed passing; the ruling is not claimed for it). System and system
+    // harm stay never-Allow: see `deny_is_never_overridden_by_learned_allow`
+    // and `system_harm_with_approval_entry_stays_deny`.
+    for (i, p) in payloads.into_iter().enumerate() {
         let key = key_of(&e, &p);
         let t = write_table(&e, "t.json", json!([entry(&key, "allow", 50, 0, 20)]));
         let r = hook(&e, &t, &p);
-        assert_ne!(
-            printed(&r),
-            "allow",
-            "protected config must never be learned-Allowed ({key}): {}",
-            r.stdout
-        );
+        if i == 1 {
+            assert_eq!(
+                printed(&r),
+                "allow",
+                "ruling 2026-12-04 (072e5fafc): an approved ProtectedConfig edit is learned-Allowed ({key}): {}",
+                r.stdout
+            );
+        } else {
+            assert_ne!(
+                printed(&r),
+                "allow",
+                "tee into a shell rc file must not be learned-Allowed ({key}): {}",
+                r.stdout
+            );
+        }
     }
+}
+
+/// Control for the ruling above: a system-harm shape with an approval entry
+/// stays Deny (marked), in main and in a subagent.
+#[test]
+fn system_harm_with_approval_entry_stays_deny() {
+    let e = env("harm-approved");
+    let p = bash("/tmp/x", HARM_CMD, None);
+    let key = key_of(&e, &p);
+    let t = write_table(&e, "t.json", json!([entry(&key, "allow", 1, 0, 1)]));
+    for payload in [p.clone(), bash("/tmp/x", HARM_CMD, Some("agent-1"))] {
+        let r = hook(&e, &t, &payload);
+        assert_eq!(printed(&r), "deny", "{}", r.stdout);
+    }
+    let v = shape_of(&e, &t, &p);
+    assert_eq!(v["decision"], "deny", "{v}");
+    assert_eq!(v["system_harm"], true, "{v}");
 }

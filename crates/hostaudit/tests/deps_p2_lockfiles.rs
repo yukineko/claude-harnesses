@@ -18,6 +18,11 @@
 //!   contains `not queried`; an unsupported lockfile type (Gemfile.lock,
 //!   composer.lock) makes the report `undetermined` with `unsupported` in the
 //!   output.
+//! * package-lock.json lockfileVersion 2/3 are read via `packages`;
+//!   lockfileVersion 1 (`dependencies` only) is undetermined with
+//!   `unsupported` in the output, exit 1. pnpm workspace members are the
+//!   `link:` entries under `importers:`; a `packages:` entry is always a
+//!   registry package (no name-match exemption, also for yarn v1).
 //! * One OSV querybatch per scan; the file:// fixture therefore holds exactly
 //!   as many results as packages expected to be sent.
 //!
@@ -85,7 +90,10 @@ impl Env {
     }
     fn scan(&self) -> (i32, Value, String) {
         let mut c = Command::new(env!("CARGO_BIN_EXE_hostaudit"));
+        // env_clear: HOSTAUDIT_NOW, NPM_CONFIG_*, PIP_*, UV_*, GO* must not leak in
         c.args(["deps", "scan", self.repo().to_str().unwrap(), "--json"])
+            .env_clear()
+            .env("PATH", "/usr/bin:/bin")
             .env("HOME", self.root.join("home"))
             .env(
                 "HOSTAUDIT_OSV_API_URL",
@@ -310,6 +318,46 @@ fn npm_lock_v3() -> String {
 }
 
 #[test]
+fn npm_lock_v2_is_parsed_via_packages_like_v3() {
+    let e = Env::new();
+    let mut v: Value = serde_json::from_str(&npm_lock_v3()).unwrap();
+    v["lockfileVersion"] = json!(2);
+    // v2 also carries the legacy `dependencies` tree; `packages` is the source
+    v["dependencies"] = json!({"left-pad": {"version": "1.3.0"}});
+    e.w("package-lock.json", &v.to_string());
+    e.osv_clean(2);
+    let (code, j, raw) = e.scan();
+    assert_eq!(
+        e.sent(),
+        sorted(vec![
+            t("npm", "left-pad", "1.3.0"),
+            t("npm", "@scope/pub", "2.0.0")
+        ]),
+        "{raw}"
+    );
+    assert_not_queried(&j, "privpkg", &raw);
+    assert_eq!(code, 1, "{raw}");
+}
+
+#[test]
+fn npm_lock_v1_dependencies_only_is_undetermined_never_clean() {
+    let e = Env::new();
+    e.w(
+        "package-lock.json",
+        &json!({"name": "x", "lockfileVersion": 1, "dependencies": {
+            "left-pad": {"version": "1.3.0",
+                "resolved": "https://registry.npmjs.org/left-pad/-/left-pad-1.3.0.tgz"}
+        }})
+        .to_string(),
+    );
+    let (code, j, raw) = e.scan();
+    assert!(e.sent().is_empty(), "{raw}");
+    assert_eq!(j["status"], "undetermined", "{raw}");
+    assert!(raw.contains("unsupported"), "{raw}");
+    assert_eq!(code, 1, "{raw}");
+}
+
+#[test]
 fn npm_lock_v3_sends_only_public_registry_packages() {
     let e = Env::new();
     e.w("package-lock.json", &npm_lock_v3());
@@ -333,12 +381,20 @@ fn npm_lock_v3_sends_only_public_registry_packages() {
 // ---------------------------------------------------------------- pnpm
 
 const PNPM_LOCK: &str = "lockfileVersion: '9.0'\n\
-importers:\n  .:\n    dependencies:\n      left-pad:\n        specifier: ^1.3.0\n        version: 1.3.0\n\
+importers:\n  .:\n    dependencies:\n      left-pad:\n        specifier: ^1.3.0\n        version: 1.3.0\n      ws-a:\n        specifier: workspace:*\n        version: link:packages/a\n\
+  packages/a:\n    dependencies:\n      '@scope/pkg':\n        specifier: ^2.0.0\n        version: 2.0.0\n\
 packages:\n\
   'left-pad@1.3.0':\n    resolution: {integrity: sha512-aaa}\n\
   '@scope/pkg@2.0.0':\n    resolution: {integrity: sha512-bbb}\n\
-  'ws-a@1.0.0':\n    resolution: {integrity: sha512-ccc}\n\
-snapshots:\n  'left-pad@1.3.0': {}\n  '@scope/pkg@2.0.0': {}\n  'ws-a@1.0.0': {}\n";
+snapshots:\n  'left-pad@1.3.0': {}\n  '@scope/pkg@2.0.0': {}\n";
+
+/// A registry entry that merely shares a workspace member's name.
+const PNPM_LOCK_SAME_NAME: &str = "lockfileVersion: '9.0'\n\
+importers:\n  .:\n    dependencies:\n      ws-a:\n        specifier: workspace:*\n        version: link:packages/a\n\
+packages:\n\
+  'left-pad@1.3.0':\n    resolution: {integrity: sha512-aaa}\n\
+  'ws-a@9.9.9':\n    resolution: {integrity: sha512-ccc}\n\
+snapshots:\n  'left-pad@1.3.0': {}\n  'ws-a@9.9.9': {}\n";
 
 fn pnpm_env() -> Env {
     let e = Env::new();
@@ -366,6 +422,29 @@ fn pnpm_packages_are_default_registry_and_members_not_applicable() {
     );
     assert_status(&j, "ws-a", "not_applicable", &raw);
     assert_eq!(code, 0, "{raw}");
+}
+
+#[test]
+fn pnpm_registry_package_sharing_a_member_name_is_still_sent() {
+    let e = Env::new();
+    e.w("pnpm-lock.yaml", PNPM_LOCK_SAME_NAME);
+    e.w("pnpm-workspace.yaml", "packages:\n  - 'packages/*'\n");
+    e.w(
+        "packages/a/package.json",
+        r#"{"name":"ws-a","version":"1.0.0"}"#,
+    );
+    e.osv_clean(2);
+    let (_code, j, raw) = e.scan();
+    // no name-match exemption: a `packages:` entry is a registry package
+    assert_eq!(
+        e.sent(),
+        sorted(vec![
+            t("npm", "left-pad", "1.3.0"),
+            t("npm", "ws-a", "9.9.9")
+        ]),
+        "{raw}"
+    );
+    assert_status(&j, "ws-a", "clean", &raw);
 }
 
 #[test]
@@ -412,7 +491,7 @@ noresolved@^4.0.0:\n  version \"4.0.0\"\n\n\
 ws-a@1.0.0:\n  version \"1.0.0\"\n";
 
 #[test]
-fn yarn_v1_sends_only_public_resolved_and_workspace_members_not_applicable() {
+fn yarn_v1_sends_only_public_resolved_and_no_name_match_exemption() {
     let e = Env::new();
     e.w("yarn.lock", YARN_LOCK);
     e.w(
@@ -435,7 +514,8 @@ fn yarn_v1_sends_only_public_resolved_and_workspace_members_not_applicable() {
     );
     assert_not_queried(&j, "privpkg", &raw);
     assert_not_queried(&j, "noresolved", &raw);
-    assert_status(&j, "ws-a", "not_applicable", &raw);
+    // yarn v1 never lists members; an entry without `resolved` is no member by name
+    assert_not_queried(&j, "ws-a", &raw);
     assert_eq!(code, 1, "{raw}");
 }
 

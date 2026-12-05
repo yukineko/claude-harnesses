@@ -24,10 +24,13 @@
 //!   existing host part it appends a deps segment starting with `deps` that
 //!   counts the newest row per repo by status:
 //!   `deps: <V> violation / <U> undetermined / <C> clean`. No / unreadable
-//!   report file => the segment contains `UNKNOWN`. Newest row (any repo)
-//!   older than the stale threshold => the segment contains `STALE`. The
-//!   threshold is env `HOSTAUDIT_DEPS_STALE_HOURS` (default > 24h, well under
-//!   30 days).
+//!   report file => the segment contains `UNKNOWN`. Staleness is PER REPO: if
+//!   the newest row of ANY repo is older than the stale threshold the segment
+//!   contains `STALE` (fresh repos cannot hide a repo whose scans stopped).
+//!   The threshold is env `HOSTAUDIT_DEPS_STALE_HOURS` (default > 24h, well
+//!   under 30 days). A row that cannot be read (garbage line) mixed with
+//!   valid rows is never dropped silently: the segment then contains
+//!   `UNKNOWN` (the valid rows' counts may still be shown).
 //!
 //! Every test sets/clears HOME, GOPRIVATE, GONOPROXY, GONOSUMDB; no network.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
@@ -400,6 +403,37 @@ fn session_line_fresh_deps_report_shows_counts_of_newest_row_per_repo() {
     assert!(seg.contains("1 violation"), "{msg}");
     assert!(seg.contains("2 undetermined"), "{msg}");
     assert!(seg.contains("2 clean"), "{msg}");
+}
+
+#[test]
+fn session_line_one_stale_repo_is_not_hidden_by_fresh_ones() {
+    let e = Env::new();
+    seed_host(&e);
+    let t = now();
+    let rows = [
+        row("/r/fresh1", "clean", t - 60),
+        row("/r/stopped", "clean", t - 2 * 3600),
+        row("/r/fresh2", "clean", t - 30),
+    ]
+    .concat();
+    fs::write(e.reports_file(), rows).unwrap();
+    let (msg, seg) = session(&e, Some("1"));
+    assert!(seg.contains("STALE"), "{msg}");
+}
+
+#[test]
+fn session_line_garbage_row_among_valid_rows_is_not_silently_dropped() {
+    let e = Env::new();
+    seed_host(&e);
+    let t = now();
+    let rows = format!(
+        "{}this is not json\n{}",
+        row("/r/a", "clean", t - 60),
+        row("/r/b", "clean", t - 30)
+    );
+    fs::write(e.reports_file(), rows).unwrap();
+    let (msg, seg) = session(&e, None);
+    assert!(seg.contains("UNKNOWN"), "{msg}");
 }
 
 #[test]

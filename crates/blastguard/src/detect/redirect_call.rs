@@ -54,6 +54,8 @@ pub(super) fn judge_observed(op: &str, obs: Observed) -> Decision {
         | pclass::PROTECTED_PATH
         | pclass::PROTECTED_UNRESOLVED
         | pclass::LAUNCH_AGENTS => class::PROTECTED,
+        // The session transcript tree is refused outright (Deny), like a system landing.
+        pclass::TRANSCRIPT_TREE => class::SYSTEM,
         _ => class::SYSTEM,
     };
     judge(op, word, obs.detail)

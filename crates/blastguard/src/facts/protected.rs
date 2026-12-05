@@ -21,6 +21,8 @@ pub mod class {
     pub const SYSTEM_NEW_FILE: &str = "system_new_file";
     /// 個人用 `Library/LaunchAgents` に新しいファイルを作る (または存在確認ができない)。
     pub const LAUNCH_AGENTS: &str = "launch_agents";
+    /// 対象が HOME の `.claude/projects/` 以下 (セッション transcript。S6-1(d) / S6-2 の証明の根)。
+    pub const TRANSCRIPT_TREE: &str = "transcript_tree";
     /// protected パスを書かずに無効化するオペランド。
     pub const DISARM: &str = "disarm";
     /// protected パスを抱えるディレクトリツリーを破壊するオペランド。

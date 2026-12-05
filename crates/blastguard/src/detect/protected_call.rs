@@ -217,6 +217,23 @@ configuration requires an explicit user request"
             ),
         ));
     }
+    // Session transcripts: no worktree lift (they are never a checkout's own file).
+    let env_home = std::env::var("HOME").ok().filter(|h| h.starts_with('/'));
+    let homes: Vec<&str> = ctx
+        .scope
+        .home_real()
+        .into_iter()
+        .chain(env_home.as_deref())
+        .collect();
+    if exclude::is_transcript_path(judged, &homes) {
+        return Some(observed(
+            class::TRANSCRIPT_TREE,
+            format!(
+                "{action} targets the session transcript tree ({shown}) — ~/.claude/projects/ is the \
+proof root for session evidence, and an agent that can write it can forge its own proof"
+            ),
+        ));
+    }
     if exclude::is_protected_path(judged)
         && !ctx.in_worktree_checkout(judged)
         && !literal_dir_glob_in_worktree_checkout(ctx, judged)

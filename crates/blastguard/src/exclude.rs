@@ -790,6 +790,47 @@ pub fn is_config_file(path: &str) -> bool {
     }
 }
 
+/// Whether `path` is the user's session transcript tree: HOME's
+/// `.claude/projects` or anything under it (Q23, DESIGN-autonomous-harness).
+///
+/// HOME-anchored: only `<home>/.claude/projects[/..]` for one of `homes`
+/// matches, with a leading `~/` expanded, in the collapsed or the
+/// `..`-resolved spelling (the union denies more). A project-local
+/// `.claude/projects/` is NOT matched. If `homes` is empty (HOME could not
+/// be determined) nothing can be anchored, so any `.claude/projects` component
+/// pair matches (undeterminable is restrictive, CLAUDE.md section 3), as does a
+/// path whose `..` cannot be resolved while naming that pair.
+pub fn is_transcript_path(path: &str, homes: &[&str]) -> bool {
+    fn pair(p: &str) -> bool {
+        let comps: Vec<&str> = p.split('/').filter(|c| !c.is_empty()).collect();
+        comps
+            .windows(2)
+            .any(|w| w[0] == ".claude" && w[1] == "projects")
+    }
+    let under = |p: &str| -> bool {
+        if homes.is_empty() {
+            return pair(p);
+        }
+        homes.iter().any(|h| {
+            let h = h.trim_end_matches('/');
+            let root = format!("{h}/.claude/projects");
+            let expanded = match p.strip_prefix("~/") {
+                Some(rest) => format!("{h}/{rest}"),
+                None => p.to_string(),
+            };
+            expanded == root || expanded.starts_with(&format!("{root}/"))
+        })
+    };
+    let collapsed = collapse(path);
+    if under(&collapsed) {
+        return true;
+    }
+    match resolve_parents_det(&collapsed) {
+        Determination::Known(resolved) => under(&resolved),
+        Determination::Undetermined(_) => pair(&collapsed),
+    }
+}
+
 /// True when `path` is a gate/hook/policy file whose modification disarms a
 /// guard. This is checked BEFORE [`is_config_file`] everywhere a path is
 /// classified: "it is a config file" was previously enough to wave through a

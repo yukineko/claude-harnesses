@@ -202,3 +202,34 @@ test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 2 filtered out; 
     Finished `test` profile [unoptimized + debuginfo] target(s) in 0.16s
      Running tests/source_env_relink_fp_red_20261205.rs (target/debug/deps/source_env_relink_fp_red_20261205-91a2f36ddb91c4b1)
 error: test failed, to rerun pass `-p blastguard --test source_env_relink_fp_red_20261205`"""
+
+[[task]]
+id = "0137399a"
+title = "blastguard: perl -pi programs still Allow via odd quote delimiters, shift-vs-heredoc, format body, IPC'Cmd, Module::Load (fail-open)"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "blastguard",
+    "fail-open",
+    "p1",
+]
+touched_files = []
+status = "pending"
+notes = ""
+created_at = 1796456335
+updated_at = 1796456335
+weight = 0.0
+rev = 0
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p blastguard --test perl_exec_leftover_red_20261205"
+rev = "e6dba85e797a308d7ec2e13b03a47c1d90a7c0b5"
+observed_at = 1796456335
+detail = """
+exit 101: n 2.96s
+
+   Compiling blastguard v0.2.1387 (/Users/yuki/src/.harness-worktrees/session-7ee2c7d1/crates/blastguard)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 10.95s
+     Running tests/perl_exec_leftover_red_20261205.rs (target/debug/deps/perl_exec_leftover_red_20261205-4ab3a07079da84ee)
+error: test failed, to rerun pass `-p blastguard --test perl_exec_leftover_red_20261205`"""

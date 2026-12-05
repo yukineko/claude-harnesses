@@ -472,6 +472,44 @@ fn own_tmpdir_unmarked_under_symlinked_var_resolver() {
     assert!(failures.is_empty(), "{}", failures.join("\n"));
 }
 
+/// TMPDIR given in its `/private/var/...` spelling (macOS-like resolver):
+/// operands spelled `/var/...` or `/private/var/...` under it are the
+/// session's own scratch and must not be marked; its ancestors still are.
+#[test]
+fn own_tmpdir_private_spelling_unmarked_for_var_operand() {
+    let roots = SafeRoots::new(
+        Some("/Users/yuki/src/proj"),
+        Some("/Users/yuki/src/proj"),
+        Some("/Users/yuki"),
+        Some("/private/var/folders/ab/xyz/T"),
+        Some(macos_like),
+    );
+    let verdict = |c: &str| detect::detect_scoped("Bash", Some(&json!({ "command": c })), &roots);
+    let mut failures: Vec<String> = [
+        "find /var/folders/ab/xyz/T -delete",
+        "find /var/folders/ab/xyz/T/ -delete",
+        "find /var/folders/ab/xyz/T | xargs rm -rf",
+        "find /var/folders/ab/xyz/T -print0 | xargs -0 rm -rf",
+        "rm -rf /var/folders/ab/xyz/T/build",
+        "rm -rf /private/var/folders/ab/xyz/T/build",
+    ]
+    .iter()
+    .filter_map(|c| {
+        let d = verdict(c);
+        d.is_system_harm()
+            .then(|| format!("{c:?} wrongly marked: {d:?}"))
+    })
+    .collect();
+    // Controls: ancestors of the own TMPDIR stay marked.
+    for c in ["rm -rf /var/folders/ab/xyz", "rm -rf /var/folders/ab"] {
+        let d = verdict(c);
+        if !d.is_system_harm() {
+            failures.push(format!("control {c:?} must be marked, got {d:?}"));
+        }
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
 /// F3: a quoted tilde is not expanded; it names the relative path `./~`.
 #[test]
 fn quoted_tilde_not_marked() {

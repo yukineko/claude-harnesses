@@ -321,6 +321,63 @@ fn perl_quote_like_as_quoted(program: &str) -> Option<String> {
     changed.then_some(out)
 }
 
+/// Does any inline Perl program spell code execution this module cannot
+/// evaluate: `qx`, `readpipe`, `system`, `exec`, `eval`, `do EXPR`, or a
+/// backtick? A pure `s`/`tr` rewrite ([`perl_substitution_only`]) is skipped,
+/// and the contents of plain single-quoted and non-interpolating
+/// double-quoted literals are not scanned. Unterminated quotes are scanned as
+/// code, so a parse failure only makes this stricter.
+fn perl_runs_unjudged_code(payloads: &[String]) -> bool {
+    payloads.iter().any(|p| {
+        if perl_substitution_only(p) {
+            return false;
+        }
+        perl_exec_tokens(p)
+    })
+}
+
+fn perl_exec_tokens(program: &str) -> bool {
+    let cs: Vec<char> = program.chars().collect();
+    let mut i = 0usize;
+    while i < cs.len() {
+        let c = cs[i];
+        let prev_word = i > 0
+            && (cs[i - 1].is_alphanumeric()
+                || matches!(cs[i - 1], '_' | '$' | '@' | '%' | '>' | '&'));
+        if c == '`' {
+            return true;
+        }
+        if (c == '\'' || c == '"') && !prev_word {
+            if let Some(end) = cs[i + 1..].iter().position(|&x| x == c) {
+                let body: String = cs[i + 1..i + 1 + end].iter().collect();
+                let interpolates =
+                    c == '"' && (body.contains("@{") || body.contains("${") || body.contains('`'));
+                if interpolates && perl_exec_tokens(&body) {
+                    return true;
+                }
+                i += end + 2;
+                continue;
+            }
+        }
+        if c.is_alphabetic() && !prev_word {
+            let start = i;
+            while i < cs.len() && (cs[i].is_alphanumeric() || cs[i] == '_') {
+                i += 1;
+            }
+            let word: String = cs[start..i].iter().collect();
+            if matches!(
+                word.as_str(),
+                "qx" | "readpipe" | "system" | "exec" | "eval" | "do" | "fork" | "syscall"
+            ) {
+                return true;
+            }
+            continue;
+        }
+        i += 1;
+    }
+    false
+}
+
 fn char_byte_offset(cs: &[char], i: usize) -> usize {
     cs[..i].iter().map(|c| c.len_utf8()).sum()
 }
@@ -407,6 +464,35 @@ fn judge_invocation(
         }
         if perl_readpipe {
             let mut facts = InterpreterFacts::new(class::PERL_READPIPE_UNJUDGED);
+            facts.call = cmd.to_string();
+            return super::judge::judge(&facts);
+        }
+        // Any other Perl spelling that runs code or a shell string blastguard
+        // does not evaluate (`qx`, `system`, `exec`, `eval`, `do`, backticks):
+        // undetermined, so Deny. A path-shaped word in the program that is a
+        // system path makes it system harm instead (the shell string may write
+        // it, e.g. `system sprintf(q(echo hi %s /etc/hosts), chr 62)`).
+        if strip_version_suffix(cmd) == "perl" && perl_runs_unjudged_code(&payloads) {
+            for p in &payloads {
+                for word in p.split(|c: char| {
+                    c.is_whitespace()
+                        || matches!(
+                            c,
+                            '(' | ')' | '{' | '}' | '[' | ']' | '"' | '\'' | ',' | ';'
+                        )
+                }) {
+                    if word.starts_with('/') || word.starts_with('~') {
+                        if let Some(d) =
+                            super::super::system_path_block("perl shell string", word, ctx)
+                        {
+                            if d.is_deny() {
+                                return d;
+                            }
+                        }
+                    }
+                }
+            }
+            let mut facts = InterpreterFacts::new(class::PERL_EXEC_UNJUDGED);
             facts.call = cmd.to_string();
             return super::judge::judge(&facts);
         }

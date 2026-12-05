@@ -109,14 +109,19 @@ def _inside(pos: int, spans) -> bool:
     return any(a <= pos < b for a, b in spans)
 
 
-def _invocations(masked: str, name: str, tpl_spans):
+def _invocations(masked: str, name: str, tpl_spans, inside_ok: bool = False):
     """[(start, end_exclusive, open_idx, close_idx)] of `name!(..)` outside every
     template span, or None when one cannot be delimited or lies inside a
-    template."""
+    template. With `inside_ok` (the macro's own template is kept byte-identical)
+    a call inside ANOTHER template is skipped: that text is itself compared
+    byte-for-byte as a kept template (j5: a template calling a same-file
+    helper macro)."""
     out = []
     pat = re.compile(r"(?<![\w$])" + re.escape(name) + r"\s*!\s*([(\[{])")
     for m in pat.finditer(masked):
         if _inside(m.start(), tpl_spans):
+            if inside_ok:
+                continue
             return None
         op = m.end() - 1
         cl = _close(masked, op)
@@ -299,8 +304,8 @@ def expand_or_untouched_is_safe(before: str, after: str, masked_b: str, masked_a
     inv_spans_b: list = []
     inv_spans_a: list = []
     for name, span in tb.items():
-        inv_b = _invocations(masked_b, name, spans_b)
-        inv_a = _invocations(masked_a, name, spans_a)
+        inv_b = _invocations(masked_b, name, spans_b, name in ta)
+        inv_a = _invocations(masked_a, name, spans_a, name in ta)
         if inv_b is None or inv_a is None:
             return False
         cut_b += [(s, e) for s, e, _, _ in inv_b]

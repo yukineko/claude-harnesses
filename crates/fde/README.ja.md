@@ -156,7 +156,9 @@ exit 2(判定不能、理由は stderr)とする。したがって **evidence re
   英数字と `-_./=:,@+%` だけの語を空白/タブで区切ったもので、第 1 語がちょうど `fde`、第 2 語が
   `status` / `report` / `begin` のいずれか、以降の語が `ratify` を含まないときだけ通る(連結・リダイレクト・
   置換・引用符・環境変数の前置・パス指定の `fde`・ラッパーはすべて deny)。`fde ratify` は人間専用で、
-  未批准の間は deny のまま。人間が承認したら、人間自身が Claude Code のプロンプトで `! fde ratify [TARGET]`
+  未批准の間は deny のまま。同じ条件(許可リスト文字のみ・単独呼び出し)で、**ちょうど**
+  `hostaudit deps scan <target> [--json]` も allow する(リダイレクト・連結・追加引数・`hostaudit digest` は deny)。
+  人間が承認したら、人間自身が Claude Code のプロンプトで `! fde ratify [TARGET]`
   または自分の端末で実行する。状態が判定不能な target、Edit 系ツールにはこの例外は適用されない。
 - **`fde forget` は人間専用**(`fde ratify` と同じ)。登録 target が 1 つでもある間(消えた target を含む)、
   コマンドが `fde forget` を呼ぶ Bash は、どこで実行しても何を指しても deny する。判定は文字列ベースで保守的:

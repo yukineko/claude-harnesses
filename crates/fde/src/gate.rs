@@ -104,7 +104,9 @@
 //!      touches a target whose status is `Unratified` is not a violation when
 //!      its command is an exact single `fde status|report|begin` invocation
 //!      ([`is_allowed_fde_invocation`]). `fde ratify` stays human-only and
-//!      denied. The exception does not apply to a target whose status is
+//!      denied. The same exception covers exactly one
+//!      `hostaudit deps scan <target> [--json]` ([`is_allowed_hostaudit_deps_scan`]):
+//!      no redirect, chain or extra argument. The exception does not apply to a target whose status is
 //!      `Undetermined` (still `Undetermined`, i.e. deny — the gate does not
 //!      know the target is merely unratified), nor to an area that cannot be
 //!      determined, nor to Edit / Write / MultiEdit / NotebookEdit.
@@ -411,6 +413,34 @@ pub fn is_allowed_fde_invocation(command: &str) -> bool {
     words.all(|w| !w.contains("ratify"))
 }
 
+/// Whether `command` is exactly one read-only `hostaudit deps scan <target>
+/// [--json]` invocation. Same conservative allowlist as
+/// [`is_allowed_fde_invocation`]: every character is a space, a tab or
+/// [`is_safe_word_char`] (so no redirect, chain, substitution, quote, glob),
+/// the words are exactly `hostaudit`, `deps`, `scan`, one target word that
+/// does not start with `-`, and optionally a final `--json`. Any other
+/// argument or subcommand (including `hostaudit digest`) answers `false`
+/// (stay denied). As for fde, the gate cannot see which binary `hostaudit`
+/// resolves to through `PATH`.
+pub fn is_allowed_hostaudit_deps_scan(command: &str) -> bool {
+    let trimmed = command.trim_matches(|c| c == ' ' || c == '\t');
+    if !trimmed
+        .chars()
+        .all(|c| c == ' ' || c == '\t' || is_safe_word_char(c))
+    {
+        return false;
+    }
+    let words: Vec<&str> = trimmed
+        .split([' ', '\t'])
+        .filter(|w| !w.is_empty())
+        .collect();
+    match words.as_slice() {
+        ["hostaudit", "deps", "scan", target] => !target.starts_with('-'),
+        ["hostaudit", "deps", "scan", target, "--json"] => !target.starts_with('-'),
+        _ => false,
+    }
+}
+
 /// Split `command` into words for conservative textual checks — not a shell
 /// parser. Separators are whitespace (newline and tab included) and the shell
 /// operator characters `;&|()<>`; quote characters (`'`, `"`) and backslashes
@@ -654,7 +684,9 @@ fn evaluate_with(req: Request, state: &Path) -> Verdict {
     // `fde status|report|begin`, only against an `Unratified` status or a
     // gone root (step 5).
     let fde_allowance = match &checked {
-        Checked::Bash { command, .. } => is_allowed_fde_invocation(command),
+        Checked::Bash { command, .. } => {
+            is_allowed_fde_invocation(command) || is_allowed_hostaudit_deps_scan(command)
+        }
         Checked::Path { .. } => false,
     };
 

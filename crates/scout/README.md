@@ -21,7 +21,7 @@ sub-agents doing read-only investigation:
 | Phase | What happens |
 |---|---|
 | Scope + reduce | Take the audit scope; reduce lens count by scope size to control cost (small → L1/L5, large → all 5) |
-| Deterministic review | Collect facts read-only (`git log`, `cargo test`, `compass gap`, `backlog list`, `cargo deny`, …) |
+| Deterministic review | Collect facts read-only (`git log`, `cargo test`, `compass gap`, `backlog list`, `hostaudit deps scan` / `hostaudit digest` (output quoted as untrusted data), …) |
 | 5-lens fan-out | Parallel read-only sub-agents return measure candidates with verbatim evidence |
 | Synthesize | Dedupe, evidence-filter, then check each candidate's touched files against specguard's spec-map (`specguard map list`) and drop candidates whose `spec_doc`/`test_files` show the behavior is intended or already covered (skipped fail-soft if specguard is absent). Then score: the LLM estimates `goal_proximity` per candidate and hands `severity`/`effort`/`lens`/`goal_proximity` to the deterministic `compass score` binary, which ranks (L2/L5 weighted up internally); fail-soft to a hand-computed `(severity × goal-proximity) ÷ effort` if `compass score` is unavailable. Tag `p0/p1/p2` |
 | Agree (HOTL) | Default: `AskUserQuestion` (multiSelect) — the user picks which measures to queue. Autonomy-gated: if `condukt state autonomy-check` reports autonomous, the selection gate goes through `condukt policy answer` (auto → skip the prompt and auto-queue the top-N, default top 8, `p0`/`p1` first; escalate → ask; block → queue nothing). A decision that turns out to be unmeasurable is sent with `--untestable`, which clamps auto up to escalate |

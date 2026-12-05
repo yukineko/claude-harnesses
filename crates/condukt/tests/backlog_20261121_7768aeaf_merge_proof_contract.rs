@@ -269,16 +269,19 @@ fn setup(spec: Spec) -> Fx {
 
 /// A libtest-shaped script whose behaviour is chosen by the content of
 /// `mode_file`. Every `test result:` line carries all three counts, so tdd
-/// records `counts.determined: true` whenever one is printed.
+/// records `counts.determined: true` whenever one is printed. Every mode that
+/// reports tests also prints the libtest `running N tests` header (tdd needs it
+/// to determine counts, fc24c8cd1). The `zero` mode (header `running 0 tests`)
+/// is refused by tdd as a GREEN and is no longer used by R3 (see there).
 fn script(mode_file: &str) -> String {
     format!(
         "mode=none; [ -f {mode_file} ] && mode=$(cat {mode_file})
 case $mode in
-  none) echo 'test m::a ... ok'; echo 'test m::b ... FAILED'; echo 'test result: FAILED. 1 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out'; exit 1;;
-  good) echo 'test m::a ... ok'; echo 'test m::b ... ok'; echo 'test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out'; exit 0;;
-  lost) echo 'test m::a ... ok'; echo 'test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out'; exit 0;;
+  none) echo 'running 2 tests'; echo 'test m::a ... ok'; echo 'test m::b ... FAILED'; echo 'test result: FAILED. 1 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out'; exit 1;;
+  good) echo 'running 2 tests'; echo 'test m::a ... ok'; echo 'test m::b ... ok'; echo 'test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out'; exit 0;;
+  lost) echo 'running 1 test'; echo 'test m::a ... ok'; echo 'test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out'; exit 0;;
   nocompile) echo 'error: could not compile'; exit 1;;
-  zero) echo 'test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out'; exit 0;;
+  zero) echo 'running 0 tests'; echo 'test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out'; exit 0;;
 esac
 "
     )
@@ -660,11 +663,19 @@ fn r2_second_green_slot_violating_f_is_refused() {
 
 // ── R3 (g) ──────────────────────────────────────────────────────────────────
 
-/// R3 (g): GREEN ran zero tests (determined count 0).
+/// R3 (g): GREEN ran zero tests (determined count 0). tdd itself now refuses
+/// to record a determined 0-test GREEN ("a GREEN that ran no test proves
+/// nothing"), so after the fc24c8cd1 fixture fix the 0-passed GREEN slot is
+/// forged: a real GREEN is recorded, then its `counts.passed` is set to 0 in
+/// the proof file (counts stay determined, bound to the tip).
 #[test]
 fn r3_green_zero_passed_is_refused_g() {
     let f = setup(FIX);
-    record(&f, &single("nocompile", "zero"));
+    record(&f, &single("nocompile", "good"));
+    let slot = slots(&f, "green")[0].clone();
+    let mut g = read_json(&slot);
+    g["counts"]["passed"] = serde_json::json!(0);
+    std::fs::write(&slot, serde_json::to_string_pretty(&g).unwrap()).unwrap();
     assert_isolated(&f, 1);
     let g = read_json(&slots(&f, "green")[0]);
     assert_eq!(g["counts"]["passed"].as_u64(), Some(0), "fixture: {g}");
@@ -673,15 +684,33 @@ fn r3_green_zero_passed_is_refused_g() {
 
 // ── R4 (h) ──────────────────────────────────────────────────────────────────
 
-/// R4 (h): a trailered commit after GREEN changes the tip tree.
+/// R4 (h), re-anchored 2026-12-06 (user ruling, memory ruling-20261206-
+/// process-gates-dont-stop item 3, and the opus verifier's finding that exit 0
+/// of the re-green is not evidence): a trailered commit after GREEN changes
+/// the tip tree, which makes the GREEN stale. The merge no longer refuses
+/// outright; it re-runs the slot's `tdd green --cmd <cmd>` on the tip (the real
+/// tdd is on PATH here), and passes only because the re-green proof is bound
+/// to the tip. It used to `assert_task_merge_refused(.., "h", ..)`.
 #[test]
-fn r4_commit_after_green_is_refused_h() {
+fn r4_commit_after_green_is_regreened_and_merges() {
     let f = setup(FIX);
     record(&f, &single("none", "good"));
     assert_isolated(&f, 1);
+    let stale_tree = read_json(&slots(&f, "green")[0])["tree_identity"]["tree"]
+        .as_str()
+        .unwrap()
+        .to_string();
     std::fs::write(f.wt.join("late.txt"), "changed after GREEN\n").unwrap();
     f.commit(&["late.txt"], "late change");
-    assert_task_merge_refused(&f, "h", "R4 commit after GREEN");
+    assert_task_merge_succeeds(&f, "R4 commit after GREEN is re-greened on the tip");
+    let fresh_tree = read_json(&slots(&f, "green")[0])["tree_identity"]["tree"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    assert_ne!(
+        fresh_tree, stale_tree,
+        "the merge may pass only because a fresh GREEN proof bound to the tip was written"
+    );
 }
 
 /// R4: committing only `.tdd/` after GREEN keeps (h) (proof dir excluded).
@@ -1074,14 +1103,35 @@ fn assert_resolve_refused(f: &Fx, id: &str, item: &str, why: &str) {
     );
 }
 
-/// R7 Theirs: a trailered commit after GREEN (h is compared with the tip at
-/// resolve time) -> refused before the merge.
+/// R7 Theirs, re-anchored 2026-12-06 (user ruling, memory ruling-20261206-
+/// process-gates-dont-stop item 3): a trailered commit after GREEN makes the
+/// GREEN stale at resolve time; resolve re-runs the slot's `tdd green --cmd
+/// <cmd>` on the tip (real tdd on PATH) and completes only because the new
+/// proof is bound to the tip. It used to `assert_resolve_refused(.., "h", ..)`.
 #[test]
-fn r7_resolve_theirs_with_violation_is_refused_h() {
+fn r7_resolve_theirs_after_post_green_commit_is_regreened_and_resolves() {
     let (f, id) = held_task_named("theirs");
+    let stale_tree = read_json(&slots(&f, "green")[0])["tree_identity"]["tree"]
+        .as_str()
+        .unwrap()
+        .to_string();
     std::fs::write(f.wt.join("late.txt"), "changed after GREEN\n").unwrap();
     f.commit(&["late.txt"], "late change");
-    assert_resolve_refused(&f, &id, "h", "R7 Theirs after a post-GREEN commit");
+    let out = resolve(&f, &id);
+    let stderr = String::from_utf8_lossy(&out.stderr).to_string();
+    assert!(
+        out.status.success() && !stderr.contains("merge-proof-contract("),
+        "R7 Theirs after a post-GREEN commit must re-green and resolve; exit={:?} stderr={stderr}",
+        out.status.code()
+    );
+    let fresh_tree = read_json(&slots(&f, "green")[0])["tree_identity"]["tree"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    assert_ne!(
+        fresh_tree, stale_tree,
+        "resolve may pass only because a fresh GREEN proof bound to the tip was written"
+    );
 }
 
 /// R7 Manual, clean-mergeable path: the branch now matches main's

@@ -123,6 +123,7 @@ fn check_allow(cmds: &[&str]) {
     }
 }
 
+#[allow(dead_code)] // no deny case remains after the 2026-12-06 revocation
 fn check_deny(cmds: &[&str]) {
     for c in cmds {
         let env = Env::new();
@@ -149,9 +150,13 @@ fn allow_tag_ref_and_message_mentioning_main() {
     ]);
 }
 
+// Re-anchored 2026-12-06: the main-merge deny these tests pinned is revoked by
+// the user ruling (memory ruling-20261206-process-gates-dont-stop, item 4:
+// merging main into a task worktree mid-run is allowed). They used to
+// check_deny; every spelling of main is now allowed.
 #[test]
-fn deny_full_ref_spellings() {
-    check_deny(&[
+fn allow_full_ref_spellings() {
+    check_allow(&[
         "git merge refs/heads/main",
         "git rebase refs/remotes/origin/main",
         "git merge heads/main",
@@ -160,8 +165,8 @@ fn deny_full_ref_spellings() {
 }
 
 #[test]
-fn deny_qualified_and_symbolic_spellings() {
-    check_deny(&[
+fn allow_qualified_and_symbolic_spellings() {
+    check_allow(&[
         "git merge origin/HEAD",
         "git merge main~0",
         "git merge main^0",
@@ -170,6 +175,6 @@ fn deny_qualified_and_symbolic_spellings() {
 }
 
 #[test]
-fn deny_undeterminable_spelling() {
-    check_deny(&["git merge \"$B\""]);
+fn allow_undeterminable_spelling() {
+    check_allow(&["git merge \"$B\""]);
 }

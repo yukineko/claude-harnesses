@@ -105,21 +105,23 @@ fn decision(cmd: &str) -> String {
         .to_string()
 }
 
-/// Controls: the fixture does deny the separated `--onto main` and `@{-1}`
-/// forms and allows a plain branch, so a RED below is about the spelling.
+// Re-anchored 2026-12-06: the main-merge deny these tests pinned is revoked by
+// the user ruling (memory ruling-20261206-process-gates-dont-stop, item 4:
+// merging main into a task worktree mid-run is allowed). Every spelling that
+// used to assert "deny" is now "allow"; the plain-branch control is unchanged.
 #[test]
-fn controls_separated_onto_and_at_minus_one_are_denied() {
-    assert_eq!(decision("git rebase --onto main x"), "deny");
-    assert_eq!(decision("git merge @{-1}"), "deny");
+fn controls_separated_onto_and_at_minus_one_are_allowed() {
+    assert_eq!(decision("git rebase --onto main x"), "allow");
+    assert_eq!(decision("git merge @{-1}"), "allow");
     assert_eq!(decision("git merge feature-x"), "allow");
 }
 
 #[test]
-fn deny_rebase_onto_attached_main() {
-    assert_eq!(decision("git rebase --onto=main x"), "deny");
+fn allow_rebase_onto_attached_main() {
+    assert_eq!(decision("git rebase --onto=main x"), "allow");
 }
 
 #[test]
-fn deny_merge_dash_previous_branch() {
-    assert_eq!(decision("git merge -"), "deny");
+fn allow_merge_dash_previous_branch() {
+    assert_eq!(decision("git merge -"), "allow");
 }

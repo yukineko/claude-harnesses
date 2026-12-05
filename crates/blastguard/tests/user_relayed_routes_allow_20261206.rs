@@ -899,3 +899,53 @@ fn f5_other_interpreter_flags_are_not_allow() {
     );
     c.finish();
 }
+
+// ------------- route 1: dot / toml pytest config names missed by ancestors (f6_)
+
+const F6_CONFIGS: [(&str, &str); 3] = [
+    (".pytest.ini", "[pytest]\naddopts = -p evil\n"),
+    ("pytest.toml", "[pytest]\naddopts = [\"-p\", \"evil\"]\n"),
+    (".pytest.toml", "[pytest]\naddopts = [\"-p\", \"evil\"]\n"),
+];
+
+/// A config file that pytest reads, placed in the worktree's PARENT (the
+/// container); nothing untracked inside the worktree. Mirrors F2c.
+#[test]
+fn f6_pytest_config_names_in_worktree_parent_are_not_allow() {
+    let mut c = Cases::default();
+    for (name, body) in F6_CONFIGS {
+        let fx = Fx::new();
+        let wt = fx.wt("wt");
+        let w = Fx::s(&wt);
+        std::fs::write(wt.parent().unwrap().join(name), body).unwrap();
+        c.deny(
+            &format!("f6 parent {name}"),
+            fx.bash(
+                &wt,
+                &format!("cd {w} && python3 -m pytest scripts/test_x.py -q"),
+            ),
+        );
+    }
+    c.finish();
+}
+
+/// GUARD: the same names as untracked files in the worktree root (the
+/// whole-tree-clean check should already refuse these).
+#[test]
+fn f6_pytest_config_names_untracked_in_worktree_root_are_not_allow() {
+    let mut c = Cases::default();
+    for (name, body) in F6_CONFIGS {
+        let fx = Fx::new();
+        let wt = fx.wt("wt");
+        let w = Fx::s(&wt);
+        std::fs::write(wt.join(name), body).unwrap();
+        c.deny(
+            &format!("f6 untracked root {name}"),
+            fx.bash(
+                &wt,
+                &format!("cd {w} && python3 -m pytest scripts/test_x.py -q"),
+            ),
+        );
+    }
+    c.finish();
+}

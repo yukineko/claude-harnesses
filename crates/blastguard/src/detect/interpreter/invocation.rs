@@ -594,6 +594,33 @@ fn perl_brace_block_after_print_word(cs: &[char], i: usize) -> bool {
                     if s > 0 && matches!(cs[s - 1], '$' | '@' | '%' | '>' | ':') {
                         return false;
                     }
+                    // The print word must start a statement or follow another
+                    // word (`and print {$fh}`), never sit right after an open
+                    // bracket or delimiter: `qw(print {` / `q[print {` put the
+                    // `{` INSIDE a quote-like operator, not a filehandle block.
+                    // Undeterminable placement resolves to "not a block".
+                    let mut p = s;
+                    while p > 0 && cs[p - 1].is_whitespace() {
+                        p -= 1;
+                    }
+                    if p > 0 {
+                        let prev = cs[p - 1];
+                        if prev.is_alphanumeric() || prev == '_' {
+                            let mut ps = p;
+                            while ps > 0 && (cs[ps - 1].is_alphanumeric() || cs[ps - 1] == '_') {
+                                ps -= 1;
+                            }
+                            let pw: String = cs[ps..p].iter().collect();
+                            if matches!(
+                                pw.as_str(),
+                                "q" | "qq" | "qw" | "qr" | "qx" | "m" | "s" | "tr" | "y"
+                            ) {
+                                return false;
+                            }
+                        } else if !matches!(prev, ';' | '{' | '}') {
+                            return false;
+                        }
+                    }
                     let w: String = cs[s..e].iter().collect();
                     return matches!(w.as_str(), "print" | "printf" | "say" | "exec" | "system");
                 }

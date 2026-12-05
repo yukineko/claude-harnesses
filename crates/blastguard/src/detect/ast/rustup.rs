@@ -457,6 +457,15 @@ enum Effect {
     /// The last positional word (or `-t DIR`) is written; with `true` every
     /// positional word is (a `mv` also removes its sources).
     DestLast(bool),
+    /// Writes the file its output option names, or (name flag / `always_names`)
+    /// the basename of each URL word, in its cwd.
+    Download {
+        out_short: char,
+        out_long: &'static str,
+        name_short: Option<char>,
+        name_long: Option<&'static str>,
+        always_names: bool,
+    },
 }
 
 const COMMAND_EFFECTS: &[(&str, Effect)] = &[
@@ -505,6 +514,26 @@ const COMMAND_EFFECTS: &[(&str, Effect)] = &[
     ("install", Effect::DestLast(false)),
     ("rsync", Effect::DestLast(false)),
     ("mv", Effect::DestLast(true)),
+    (
+        "curl",
+        Effect::Download {
+            out_short: 'o',
+            out_long: "--output",
+            name_short: Some('O'),
+            name_long: Some("--remote-name"),
+            always_names: false,
+        },
+    ),
+    (
+        "wget",
+        Effect::Download {
+            out_short: 'O',
+            out_long: "--output-document",
+            name_short: None,
+            name_long: None,
+            always_names: true,
+        },
+    ),
 ];
 
 /// `git` subcommands that leave the work tree's file content alone; every
@@ -532,8 +561,19 @@ const GIT_NO_CONTENT_WRITE: &[&str] = &[
 /// The command word with the verb wrappers `command` / `builtin` peeled.
 fn peeled_argv(sc: &SimpleCommand) -> &[super::Word] {
     let mut a = sc.argv.as_slice();
-    while a.len() > 1 && matches!(lit(&a[0].value), Some("command" | "builtin")) {
-        a = &a[1..];
+    while a.len() > 1 {
+        let skip_opts = |a: &'_ [super::Word]| {
+            a.iter()
+                .skip(1)
+                .take_while(|w| lit(&w.value).is_some_and(|s| s.starts_with('-')))
+                .count()
+        };
+        match lit(&a[0].value) {
+            Some("command" | "builtin") => a = &a[1 + skip_opts(a)..],
+            // `timeout [OPTION]... DURATION CMD...`
+            Some("timeout") if a.len() > 2 + skip_opts(a) => a = &a[2 + skip_opts(a)..],
+            _ => break,
+        }
     }
     a
 }
@@ -561,27 +601,102 @@ fn path_parts(p: &str) -> Option<(bool, Vec<&str>)> {
     for c in p.split('/') {
         match c {
             "" | "." => {}
-            ".." => return None,
+            ".." => {
+                if v.pop().is_none() && !p.starts_with('/') {
+                    return None;
+                }
+            }
             c => v.push(c),
         }
     }
     Some((p.starts_with('/'), v))
 }
 
-/// A write to `written` may change `op`: they are the same path, or
-/// `written` is a directory above `op`. Undeterminable (a `..`, or one
-/// absolute and one relative path) is `undetermined`.
-fn path_covers(written: &str, op: &str, undetermined: bool) -> bool {
+/// `p` against the command's cwd `base` as an absolute path; `None` when a
+/// relative `p` has no known cwd.
+fn place(p: &str, base: Option<&str>) -> Option<String> {
+    if p.starts_with('/') {
+        Some(p.to_string())
+    } else {
+        base.map(|b| format!("{b}/{p}"))
+    }
+}
+
+/// The cwd `sc` runs in as an absolute path: the literal one a `cd` set, or
+/// the hook's cwd when no `cd` applies. `None` when it is undetermined.
+fn cmd_cwd(sc: &SimpleCommand, hook_cwd: Option<&str>) -> Option<String> {
+    match &sc.cwd {
+        Value::Literal(p) => Some(p.clone()),
+        // Any other undetermined cwd stays `None`: callers read `None` as
+        // "cannot place" and treat the path as written (restrictive).
+        Value::Undetermined(r) => hook_cwd
+            .filter(|_| r.starts_with("cwd: the hook's cwd"))
+            .map(str::to_string),
+    }
+}
+
+/// A write to the absolute path `written` may change the absolute path `op`:
+/// they are the same path or, unless `eq_only`, `written` is a directory
+/// above `op`. A path that cannot be normalised is undeterminable: covered.
+fn path_covers(written: &str, op: &str, eq_only: bool) -> bool {
     match (path_parts(written), path_parts(op)) {
-        (Some((wa, w)), Some((oa, o))) if wa == oa => o.starts_with(&w),
-        (Some(_), Some(_)) => undetermined,
+        (Some((_, w)), Some((_, o))) => {
+            if eq_only {
+                w == o
+            } else {
+                o.starts_with(&w)
+            }
+        }
         _ => true,
     }
 }
 
+/// `commands[idx]` is `python -m venv D` (a relative literal `D` without
+/// `..`) and the very next command sources `D/bin/activate`, the fixed file
+/// the tool generates (driver ruling 2026-12-05, provisional, to be
+/// confirmed by the user). Only this adjacent form is exempt.
+pub(super) fn venv_then_activate(
+    commands: &[SimpleCommand],
+    idx: usize,
+    args: &[super::Word],
+) -> bool {
+    let lits: Vec<&str> = args.iter().filter_map(|w| lit(&w.value)).collect();
+    let ["-m", "venv", d] = lits.as_slice() else {
+        return false;
+    };
+    let d = d.trim_end_matches('/');
+    if d.is_empty() || d.starts_with(['/', '-', '~']) || d.split('/').any(|c| c == "..") {
+        return false;
+    }
+    let Some(next) = commands.get(idx + 1) else {
+        return false;
+    };
+    let want = format!("{}/bin/activate", d.trim_start_matches("./"));
+    dot_operand(next)
+        .and_then(|w| lit(&w.value))
+        .is_some_and(|f| f.trim_start_matches("./") == want)
+}
+
 /// `c` may replace the content of the file `op` (see [`COMMAND_EFFECTS`]).
-fn may_write_path(c: &SimpleCommand, op: &str) -> bool {
+///
+/// `op` is the operand placed against the dot's cwd (`None` when that cannot
+/// be done: every path written then counts). Every path the command writes
+/// is placed against ITS cwd; one that cannot be placed counts as written.
+/// `adjacent`: `c` is the command right before the dot.
+fn may_write_path(
+    c: &SimpleCommand,
+    op: Option<&str>,
+    hook_cwd: Option<&str>,
+    adjacent: bool,
+) -> bool {
     use super::RedirOp::*;
+    let cwd = cmd_cwd(c, hook_cwd);
+    // `w` (as the command's word) names a file or directory the command
+    // writes: it covers `op`, or either path is undeterminable.
+    let covers = |w: &str, eq_only: bool| match (place(w, cwd.as_deref()), op) {
+        (Some(w), Some(o)) => path_covers(&w, o, eq_only),
+        _ => true,
+    };
     let argv = peeled_argv(c);
     if argv.iter().any(|w| lit(&w.value).is_none()) {
         return true;
@@ -589,7 +704,7 @@ fn may_write_path(c: &SimpleCommand, op: &str) -> bool {
     for r in &c.redirects {
         if matches!(r.op, Out | Append | Clobber | InOut | OutErr | AppendOutErr) {
             match &r.target {
-                RedirTarget::Path(Value::Literal(p)) if !path_covers(p, op, true) => {}
+                RedirTarget::Path(Value::Literal(p)) if !covers(p, true) => {}
                 RedirTarget::Path(_) => return true,
                 _ => {}
             }
@@ -598,11 +713,42 @@ fn may_write_path(c: &SimpleCommand, op: &str) -> bool {
     let Some(head) = argv.first().and_then(|w| lit(&w.value)) else {
         return false;
     };
+    let base = head.rsplit('/').next().unwrap_or(head);
+    let args: Vec<&str> = argv[1..].iter().filter_map(|w| lit(&w.value)).collect();
+    // `--output F` / `--output=F` is a write of F whatever the command is.
+    for (i, a) in args.iter().enumerate() {
+        let v = a.strip_prefix("--output=").or_else(|| {
+            (*a == "--output")
+                .then(|| args.get(i + 1).copied())
+                .flatten()
+        });
+        if v.is_some_and(|v| covers(v, true)) {
+            return true;
+        }
+    }
+    // `python3 -m venv D` / `virtualenv D` generate a fixed `bin/activate`:
+    // the file sourced right after is the tool's own text (driver ruling
+    // 2026-12-05, provisional); anything else under D is not known.
+    let venv_dir = match args.as_slice() {
+        ["-m", "venv", rest @ ..] if base.starts_with("python") => rest.last().copied(),
+        rest if base == "virtualenv" => rest.last().copied(),
+        _ => None,
+    };
+    if let Some(d) = venv_dir {
+        let activate = format!("{}/bin/activate", d.trim_end_matches('/'));
+        let named = |o: &str| {
+            place(&activate, cwd.as_deref()).is_some_and(
+                |a| matches!((path_parts(&a), path_parts(o)), (Some(x), Some(y)) if x == y),
+            )
+        };
+        if adjacent && op.is_some_and(named) {
+            return false;
+        }
+        return covers(d, false);
+    }
     if runs_other_code(head) {
         return true;
     }
-    let base = head.rsplit('/').next().unwrap_or(head);
-    let args: Vec<&str> = argv[1..].iter().filter_map(|w| lit(&w.value)).collect();
     if base == "git" {
         let sub = args.iter().find(|a| !a.starts_with('-'));
         return !sub.is_some_and(|s| GIT_NO_CONTENT_WRITE.contains(s));
@@ -614,6 +760,70 @@ fn may_write_path(c: &SimpleCommand, op: &str) -> bool {
     match effect {
         Some(Effect::NoContentWrite) => false,
         Some(Effect::Anywhere) => true,
+        Some(Effect::Download {
+            out_short,
+            out_long,
+            name_short,
+            name_long,
+            always_names,
+        }) => {
+            // Output files from the words: the `-o F` / `--output F` value,
+            // and the URL basename for `-O` (or always, for wget, when no
+            // output file is given). `-K FILE` / `--config` can say anything.
+            let mut outs: Vec<&str> = Vec::new();
+            let mut names = *always_names;
+            let mut pos: Vec<&str> = Vec::new();
+            let mut it = args.iter().copied();
+            while let Some(a) = it.next() {
+                if matches!(
+                    a,
+                    "-K" | "--config" | "-P" | "--directory-prefix" | "--output-dir"
+                ) || a.starts_with("--config=")
+                    || a.starts_with("--directory-prefix=")
+                    || a.starts_with("--output-dir=")
+                {
+                    // The place of the output cannot be read from the words.
+                    return true;
+                } else if let Some(v) = a.strip_prefix(*out_long).and_then(|r| r.strip_prefix('='))
+                {
+                    outs.push(v);
+                } else if a == *out_long {
+                    outs.extend(it.next());
+                } else if a.starts_with("--") {
+                    if Some(a) == *name_long {
+                        names = true;
+                    }
+                } else if let Some(cluster) = a.strip_prefix('-').filter(|c| !c.is_empty()) {
+                    let mut chars = cluster.char_indices();
+                    while let Some((i, ch)) = chars.next() {
+                        if ch == *out_short {
+                            let rest = &cluster[i + ch.len_utf8()..];
+                            if rest.is_empty() {
+                                outs.extend(it.next());
+                            } else {
+                                outs.push(rest);
+                            }
+                            break;
+                        }
+                        if Some(ch) == *name_short {
+                            names = true;
+                        }
+                    }
+                } else {
+                    pos.push(a);
+                }
+            }
+            if outs.iter().any(|o| covers(o, false)) {
+                return true;
+            }
+            let remote_name = names && (outs.is_empty() || name_short.is_some());
+            remote_name
+                && pos.iter().any(|u| {
+                    let b = u.split(['?', '#']).next().unwrap_or(u);
+                    let b = b.trim_end_matches('/').rsplit('/').next().unwrap_or(b);
+                    covers(if b.is_empty() { "index.html" } else { b }, false)
+                })
+        }
         Some(Effect::DestLast(all)) => {
             let mut pos: Vec<&str> = Vec::new();
             let mut dir: Option<&str> = None;
@@ -637,17 +847,18 @@ fn may_write_path(c: &SimpleCommand, op: &str) -> bool {
             } else {
                 pos.last().copied().into_iter().collect()
             };
-            written.iter().any(|w| path_covers(w, op, true))
+            written.iter().any(|w| covers(w, false))
         }
-        // Unknown command: only the paths its words name count (`-o f`,
-        // `of=f`, `--output=f`, a bare `f`).
+        // Unlisted command (read-mostly unless a table row says otherwise):
+        // a word is a write only when it is the very same path (`of=f`,
+        // `--out=f`, a bare `f`), not a directory above it.
         None => args.iter().any(|a| {
             let w = if a.starts_with('-') || a.contains('=') {
                 a.split_once('=').map_or("", |(_, v)| v)
             } else {
                 a
             };
-            !w.is_empty() && path_covers(w, op, false)
+            !w.is_empty() && covers(w, true)
         }),
     }
 }
@@ -664,7 +875,11 @@ fn may_write_path(c: &SimpleCommand, op: &str) -> bool {
 ///   that is not a literal, or runs other code.
 ///
 /// Returns the offending operand for the reason text.
-pub(crate) fn source_unknown_content(text: &str, cmds: &[SimpleCommand]) -> Option<String> {
+pub(crate) fn source_unknown_content(
+    text: &str,
+    cmds: &[SimpleCommand],
+    hook_cwd: Option<&str>,
+) -> Option<String> {
     use super::{Context, StdinSource};
     let is_dot = |c: &SimpleCommand| dot_operand(c).is_some() && !is_cargo_env_dot(c);
     let loop_word = text
@@ -687,15 +902,18 @@ pub(crate) fn source_unknown_content(text: &str, cmds: &[SimpleCommand]) -> Opti
             }
             continue;
         }
-        for c in cmds {
+        let op_abs = cmd_cwd(d, hook_cwd).and_then(|b| place(op, Some(&b)));
+        let d_idx = cmds.iter().position(|c| std::ptr::eq(c, d));
+        for (i, c) in cmds.iter().enumerate() {
             if std::ptr::eq(c, d) || is_dot(c) || c.argv.is_empty() && c.redirects.is_empty() {
                 continue;
             }
+            let adjacent = d_idx.is_some_and(|k| k > 0 && k - 1 == i);
             let before = loop_word || c.span.start < d.span.start || (parallel(d) && parallel(c));
             if !before || known_content_writer(c) {
                 continue;
             }
-            if may_write_path(c, op) {
+            if may_write_path(c, op_abs.as_deref(), hook_cwd, adjacent) {
                 return Some(op.to_string());
             }
         }

@@ -825,7 +825,7 @@ fn detect_bash_rules(cmd: &str, depth: usize, ctx: &Ctx<'_>) -> Decision {
 
     // 1a. `.` / `source` of content the line itself produced with a writer
     // that cannot be modelled (download, unknown cp/mv, stdin, pipe stage).
-    if let Some(why) = ast::source_of_unknown_content(cmd) {
+    if let Some(why) = ast::source_of_unknown_content(cmd, ctx.raw_base.as_deref()) {
         return Decision::deny(why);
     }
 

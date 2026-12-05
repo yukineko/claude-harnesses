@@ -735,7 +735,10 @@ fn classify_walk(
             // `python -m pytest` on clean tracked repo `scripts/` files.
             if depth == 0
                 && fam == Family::Python
-                && driver_pytest_trusted(commands, idx, args, judge.scope)
+                // Also driver ruling 2026-12-05 (provisional): `python -m
+                // venv D` directly followed by sourcing `D/bin/activate`.
+                && (driver_pytest_trusted(commands, idx, args, judge.scope)
+                    || super::rustup::venv_then_activate(commands, idx, args))
             {
                 return Decision::Allow;
             }

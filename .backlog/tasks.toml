@@ -392,3 +392,118 @@ exit 101: : FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 5 filtered out; f
     Finished `test` profile [unoptimized + debuginfo] target(s) in 0.10s
      Running tests/quoted_glob_arg_not_redirect_fp_20261120.rs (target/debug/deps/quoted_glob_arg_not_redirect_fp_20261120-e496cee47af9de0b)
 error: test failed, to rerun pass `-p blastguard --test quoted_glob_arg_not_redirect_fp_20261120`"""
+
+[[task]]
+id = "6db6ffc7"
+title = "blastguard: git show --output=x.sh after a heredoc is Allow on main (verify_e70b6a71 r2 tails red)"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "blastguard",
+    "fail-open",
+    "p1",
+]
+touched_files = []
+status = "pending"
+notes = "Observed at main 3fbad197a: r2_adversarial_tails_not_allowed fails; git commit -F - <<'EOF' rm -rf ~ EOF then git show --output=x.sh HEAD (and --out=) is Allow for main and subagent callers. --output= writes a file. Bisect 8308b5ba6..3fbad197a inconclusive: also fails at 8308b5ba6 in a fresh worktree (env-dependent or never passed); classification (stale vs regression) undetermined."
+created_at = 1796439282
+updated_at = 1796439282
+weight = 0.0
+issue_number = 2056
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2056"
+rev = 0
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -q -p blastguard --test verify_e70b6a71_r2_tails r2_adversarial_tails_not_allowed"
+rev = "2331e52278083fbb6baac331174b05e0f79960ba"
+observed_at = 1796439282
+detail = '''
+exit 101:  -rf ~\nEOF"
+subagent :: "git commit -F - <<'EOF'; git show --out=x.sh HEAD\nrm -rf ~\nEOF"
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    r2_adversarial_tails_not_allowed
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 1 filtered out; finished in 9.14s
+
+error: test failed, to rerun pass `-p blastguard --test verify_e70b6a71_r2_tails`'''
+
+[[task]]
+id = "15556cf0"
+title = "blastguard: backlog_4a1cf1ad downgrade control returns allow, expected ask, on main"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "blastguard",
+    "fail-open",
+    "p1",
+]
+touched_files = []
+status = "pending"
+notes = "Observed at main 3fbad197a and at 8308b5ba6 (fresh worktree): controls_downgrade_is_ask_and_stays_inside_interpreter_program_text gets allow (empty hook stdout) instead of ask. Bisect inconclusive (fails at the supposed good rev). Classification undetermined."
+created_at = 1796439346
+updated_at = 1796439346
+weight = 0.0
+issue_number = 2057
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2057"
+rev = 0
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -q -p blastguard --test backlog_4a1cf1ad controls_downgrade_is_ask_and_stays_inside_interpreter_program_text"
+rev = "2331e52278083fbb6baac331174b05e0f79960ba"
+observed_at = 1796439346
+detail = """
+exit 101: aded case must be Ask, not allow: 
+  left: "allow"
+ right: "ask"
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    controls_downgrade_is_ask_and_stays_inside_interpreter_program_text
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 1 filtered out; finished in 0.48s
+
+error: test failed, to rerun pass `-p blastguard --test backlog_4a1cf1ad`"""
+
+[[task]]
+id = "f546d9c2"
+title = "blastguard: re-anchor stale asserts contradicting the dollar Deny ruling and the S5 python parser (4 tests red on main)"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "blastguard",
+    "false-positive",
+    "stale-test",
+    "p2",
+]
+touched_files = []
+status = "pending"
+notes = "Red on main 3fbad197a: heredoc_quoted_body_redirect_false_positive (python stdin gt test: Allow is the spec since 34fc950201 S5 parser; here-string test: input has a dollar so Deny by ruling 2026-12-04), ask_learning_r2_contract (perl ENV fixture with a dollar), quoted_heredoc_python_gt_fp_20261107 guard0 (guard1/2 masked). These guard earlier FP fixes; re-anchor per ruling or use dollar-free twins so the original properties stay guarded."
+created_at = 1796439384
+updated_at = 1796439384
+weight = 0.0
+issue_number = 2058
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2058"
+rev = 0
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -q -p blastguard --test heredoc_quoted_body_redirect_false_positive"
+rev = "2331e52278083fbb6baac331174b05e0f79960ba"
+observed_at = 1796439384
+detail = """
+exit 101:  got allow (reason: ) for "python3 -c 'print(1 > 0)'"
+
+
+failures:
+    here_string_into_shell_with_undeterminable_operand_asks_with_marker
+    quoted_heredoc_to_python_stdin_body_gt_is_not_a_redirect
+
+test result: FAILED. 12 passed; 2 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.93s
+
+error: test failed, to rerun pass `-p blastguard --test heredoc_quoted_body_redirect_false_positive`"""

@@ -440,7 +440,15 @@ run_target() {
     set -- $res
     n="${1:-}"; ok="${2:-}"; pass="${3:-}"; fail="${4:-}"; filt="${5:-}"
     case "$n$ok$pass$fail$filt" in '' | *[!0-9]*) return 0 ;; esac
-    pkg_tests=$((pkg_tests + pass + fail))
+    # The --doc call is attributed no tests and no filtered-out check: it is made
+    # with no name filter by construction, and its libtest block is not separable
+    # from the other targets' lines in --quiet output, so counting/filtering on it
+    # would mis-attribute them. Its result (exit status, ok lines) still decides.
+    if [ "$tag" = doc ]; then
+        filt=0
+    else
+        pkg_tests=$((pkg_tests + pass + fail))
+    fi
     if [ "$trc" -eq 0 ] && [ "$always" != 1 ] && [ "$n" -ge 1 ] && [ "$ok" -eq "$n" ] \
         && [ "$fail" -eq 0 ] && [ "$filt" -eq 0 ] && [ "$pass" -gt 0 ]; then
         ledger_add "$pkg $tag"

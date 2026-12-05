@@ -39,6 +39,10 @@ enum Args {
     /// The first argument that is not an option (`-...`) is one of these words
     /// (a subcommand, e.g. `systemctl --force reboot`).
     SubcommandIn(&'static [&'static str]),
+    /// Like `SubcommandIn` but the subcommand is compared ASCII
+    /// case-insensitively (words given in lowercase), for programs whose verbs
+    /// are case-insensitive (`diskutil eraseDisk` == `diskutil ERASEDISK`).
+    SubcommandInCi(&'static [&'static str]),
 }
 
 impl Args {
@@ -54,6 +58,10 @@ impl Args {
                 .iter()
                 .find(|a| !a.starts_with('-'))
                 .is_some_and(|a| words.contains(a)),
+            Args::SubcommandInCi(words) => rest
+                .iter()
+                .find(|a| !a.starts_with('-'))
+                .is_some_and(|a| words.contains(&a.to_ascii_lowercase().as_str())),
         }
     }
 }
@@ -96,6 +104,21 @@ const SHAPES: &[Shape] = &[
         names: &["nvme"],
         args: Args::JoinedContainsAny(&["format"]),
         class: class::NVME_FORMAT,
+    },
+    // macOS disk erasure: `diskutil eraseDisk|eraseVolume|reformat|partitionDisk|
+    // zeroDisk|randomDisk|secureErase` destroys a volume or disk.
+    Shape {
+        names: &["diskutil"],
+        args: Args::SubcommandInCi(&[
+            "erasedisk",
+            "erasevolume",
+            "reformat",
+            "partitiondisk",
+            "zerodisk",
+            "randomdisk",
+            "secureerase",
+        ]),
+        class: class::FORMAT,
     },
     Shape {
         names: &["cryptsetup"],

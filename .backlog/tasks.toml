@@ -28,3 +28,34 @@ exit 101:  blastguard v0.2.1389 (/Users/yuki/src/.harness-worktrees/session-7ee2
     Finished `test` profile [unoptimized + debuginfo] target(s) in 20.98s
      Running tests/source_residual_fail_open_red_20261205.rs (target/debug/deps/source_residual_fail_open_red_20261205-4d4871f4570c49bd)
 error: test failed, to rerun pass `-p blastguard --test source_residual_fail_open_red_20261205`"""
+
+[[task]]
+id = "648286ab"
+title = "blastguard: perl q-bang delimiter and *print{IO} << shift hide system (fail-open)"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "blastguard",
+    "fail-open",
+    "p1",
+]
+touched_files = []
+status = "pending"
+notes = ""
+created_at = 1796471797
+updated_at = 1796471797
+weight = 0.0
+rev = 0
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p blastguard --test perl_preexisting_red_20261205"
+rev = "a2eaa415ad0eca30272f83044fa937ed8f3743a7"
+observed_at = 1796471797
+detail = """
+exit 101: shed in 1.33s
+
+   Compiling blastguard v0.2.1403 (/Users/yuki/src/.harness-worktrees/session-7ee2c7d1/crates/blastguard)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 11.17s
+     Running tests/perl_preexisting_red_20261205.rs (target/debug/deps/perl_preexisting_red_20261205-3e4352fdbe185cec)
+error: test failed, to rerun pass `-p blastguard --test perl_preexisting_red_20261205`"""

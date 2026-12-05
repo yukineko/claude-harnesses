@@ -394,196 +394,20 @@ pub(crate) fn source_line_tainted(text: &str, cmds: &[SimpleCommand]) -> bool {
 // judged: unknown content run as a program is Deny, undecidable included.
 // ---------------------------------------------------------------------------
 
-/// `sc` is a writer whose output content blastguard knows statically: a
-/// command that writes no file ([`source_pure`]) or `echo` / `printf` of
-/// literal words whose redirects are literal-path outputs.
-fn known_content_writer(sc: &SimpleCommand) -> bool {
-    if source_pure(sc) {
-        return true;
-    }
-    if !sc.assignments.is_empty()
-        || !matches!(
-            sc.argv.first().and_then(|w| lit(&w.value)),
-            Some("echo" | "printf")
-        )
-        || sc.argv.iter().any(|w| lit(&w.value).is_none())
-    {
-        return false;
-    }
-    sc.redirects.iter().all(|r| match r.op {
-        RedirOp::Out | RedirOp::Append | RedirOp::Clobber => {
-            matches!(&r.target, RedirTarget::Path(Value::Literal(_)))
-        }
-        _ => false,
-    })
-}
-
-/// Heads that run code of their own (or run another command): what they
-/// write cannot be read from the words, whether or not a word names the file.
-fn runs_other_code(head: &str) -> bool {
-    let base = head.rsplit('/').next().unwrap_or(head);
-    matches!(
-        base,
-        "sh" | "bash"
-            | "zsh"
-            | "dash"
-            | "ksh"
-            | "eval"
-            | "exec"
-            | "env"
-            | "command"
-            | "builtin"
-            | "xargs"
-            | "nohup"
-            | "nice"
-            | "sudo"
-            | "perl"
-            | "ruby"
-            | "node"
-            | "source"
-            | "."
-    ) || base.starts_with("python")
-}
-
-/// What a command does to files, by command word (data, not per-shape
-/// code): the words of a command not listed are only judged by the paths
-/// they name.
-enum Effect {
-    /// Reads, inspects or changes metadata only: its words never name a
-    /// file whose content it replaces.
-    NoContentWrite,
-    /// Writes anywhere under the tree, whatever its words say.
-    Anywhere,
-    /// The last positional word (or `-t DIR`) is written; with `true` every
-    /// positional word is (a `mv` also removes its sources).
-    DestLast(bool),
-    /// Writes the file its output option names, or (name flag / `always_names`)
-    /// the basename of each URL word, in its cwd.
-    Download {
-        out_short: char,
-        out_long: &'static str,
-        name_short: Option<char>,
-        name_long: Option<&'static str>,
-        always_names: bool,
-    },
-}
-
-const COMMAND_EFFECTS: &[(&str, Effect)] = &[
-    ("ls", Effect::NoContentWrite),
-    ("stat", Effect::NoContentWrite),
-    ("diff", Effect::NoContentWrite),
-    ("cmp", Effect::NoContentWrite),
-    ("grep", Effect::NoContentWrite),
-    ("egrep", Effect::NoContentWrite),
-    ("fgrep", Effect::NoContentWrite),
-    ("rg", Effect::NoContentWrite),
-    ("shellcheck", Effect::NoContentWrite),
-    ("cat", Effect::NoContentWrite),
-    ("head", Effect::NoContentWrite),
-    ("tail", Effect::NoContentWrite),
-    ("wc", Effect::NoContentWrite),
-    ("file", Effect::NoContentWrite),
-    ("readlink", Effect::NoContentWrite),
-    ("realpath", Effect::NoContentWrite),
-    ("dirname", Effect::NoContentWrite),
-    ("basename", Effect::NoContentWrite),
-    ("sha256sum", Effect::NoContentWrite),
-    ("shasum", Effect::NoContentWrite),
-    ("md5sum", Effect::NoContentWrite),
-    ("chmod", Effect::NoContentWrite),
-    ("chown", Effect::NoContentWrite),
-    ("chgrp", Effect::NoContentWrite),
-    ("touch", Effect::NoContentWrite),
-    ("mkdir", Effect::NoContentWrite),
-    ("which", Effect::NoContentWrite),
-    ("test", Effect::NoContentWrite),
-    ("[", Effect::NoContentWrite),
-    ("tar", Effect::Anywhere),
-    ("unzip", Effect::Anywhere),
-    ("gunzip", Effect::Anywhere),
-    ("gzip", Effect::Anywhere),
-    ("bunzip2", Effect::Anywhere),
-    ("xz", Effect::Anywhere),
-    ("7z", Effect::Anywhere),
-    ("patch", Effect::Anywhere),
-    ("make", Effect::Anywhere),
-    // Run project code (conftest.py, npm lifecycle scripts, build.rs, test
-    // binaries, linter plugins) and take output-file options (driver ruling
-    // 2026-12-05).
-    ("pytest", Effect::Anywhere),
-    ("flake8", Effect::Anywhere),
-    ("mypy", Effect::Anywhere),
-    ("pylint", Effect::Anywhere),
-    ("npm", Effect::Anywhere),
-    ("cargo", Effect::Anywhere),
-    ("go", Effect::Anywhere),
-    ("yarn", Effect::Anywhere),
-    ("pnpm", Effect::Anywhere),
-    ("npx", Effect::Anywhere),
-    ("tox", Effect::Anywhere),
-    ("uv", Effect::Anywhere),
-    ("py.test", Effect::Anywhere),
-    ("bundle", Effect::Anywhere),
-    ("gradle", Effect::Anywhere),
-    ("mvn", Effect::Anywhere),
-    ("ninja", Effect::Anywhere),
-    ("cmake", Effect::Anywhere),
-    ("cp", Effect::DestLast(false)),
-    ("ln", Effect::DestLast(false)),
-    ("install", Effect::DestLast(false)),
-    ("rsync", Effect::DestLast(false)),
-    ("mv", Effect::DestLast(true)),
-    (
-        "curl",
-        Effect::Download {
-            out_short: 'o',
-            out_long: "--output",
-            name_short: Some('O'),
-            name_long: Some("--remote-name"),
-            always_names: false,
-        },
-    ),
-    (
-        "wget",
-        Effect::Download {
-            out_short: 'O',
-            out_long: "--output-document",
-            name_short: None,
-            name_long: None,
-            always_names: true,
-        },
-    ),
+/// The allowlist (user ruling 2026-12-05): a command before a sourcing `.`
+/// leaves the sourced file alone only if it is one of these bare command
+/// words. Everything else (unknown commands, `rg`, `cp`, wrappers, any
+/// assignment prefix) is a possible writer.
+const PURE_READERS: &[&str] = &[
+    "ls", "cat", "grep", "echo", "printf", "pwd", "cd", "test", "[", "true", "head", "tail", "wc",
 ];
 
-/// Subcommands that leave the sources' content alone, by command word. For
-/// `git` every other subcommand (`pull`, `checkout`, `reset`, `apply`, …) is
-/// [`Effect::Anywhere`]. Tools that run project code (pytest, npm, cargo,
-/// go, linters) are NOT here: they are `Anywhere` rows of [`COMMAND_EFFECTS`].
-/// `git commit` (runs project hooks) and `git config` (`-f` / `--file` write
-/// the named file) are NOT here either.
-const SUBCOMMAND_NO_WRITE: &[(&str, &[&str])] = &[(
-    "git",
-    &[
-        "add",
-        "status",
-        "log",
-        "diff",
-        "show",
-        "rev-parse",
-        "ls-files",
-        "blame",
-        "branch",
-        "remote",
-        "describe",
-        "grep",
-        "shortlog",
-        "tag",
-    ],
-)];
+/// `git` subcommands that only read.
+const GIT_READ_SUBCOMMANDS: &[&str] = &["status", "log", "diff", "show"];
 
-/// Options that make an otherwise reading command run another command (per
-/// file, per event), by command word: such a command is `Anywhere`.
-const RUNS_COMMAND_OPTIONS: &[(&str, &[&str])] = &[("rg", &["--pre"])];
+/// `git` words (prefixes) that write a file or run a program: `--output`,
+/// `-c` (config can name a pager / helper), `--ext-diff`, `--textconv`.
+const GIT_WRITING_OPTIONS: &[&str] = &["--output", "-c", "--ext-diff", "--textconv", "--exec"];
 
 /// The command word with the verb wrappers `command` / `builtin` peeled.
 fn peeled_argv(sc: &SimpleCommand) -> &[super::Word] {
@@ -721,7 +545,8 @@ pub(super) fn venv_then_activate(
         .is_some_and(|f| f.trim_start_matches("./") == want)
 }
 
-/// `c` may replace the content of the file `op` (see [`COMMAND_EFFECTS`]).
+/// `c` may replace the content of the file `op`: it is NOT on the allowlist
+/// ([`PURE_READERS`], read-only `git`), or one of its redirects writes `op`.
 ///
 /// `op` is the operand placed against the dot's cwd (`None` when that cannot
 /// be done: every path written then counts). Every path the command writes
@@ -742,8 +567,10 @@ fn may_write_path(
         (Some(w), Some(o)) => path_covers(&w, o, eq_only),
         _ => true,
     };
-    let argv = peeled_argv(c);
-    if argv.iter().any(|w| lit(&w.value).is_none()) {
+    // No wrapper is peeled and no assignment prefix is allowed: both can
+    // change what the command is or does.
+    let argv = c.argv.as_slice();
+    if !c.assignments.is_empty() || argv.iter().any(|w| lit(&w.value).is_none()) {
         return true;
     }
     for r in &c.redirects {
@@ -758,28 +585,9 @@ fn may_write_path(
     let Some(head) = argv.first().and_then(|w| lit(&w.value)) else {
         return false;
     };
-    let base = head.rsplit('/').next().unwrap_or(head);
+    // Only a bare command word can be an allowlisted one (`/tmp/x/ls` is not).
+    let base = head;
     let args: Vec<&str> = argv[1..].iter().filter_map(|w| lit(&w.value)).collect();
-    // `--output F` / `--output=F` is a write of F whatever the command is.
-    for (i, a) in args.iter().enumerate() {
-        let v = a.strip_prefix("--output=").or_else(|| {
-            (*a == "--output")
-                .then(|| args.get(i + 1).copied())
-                .flatten()
-        });
-        if v.is_some_and(|v| covers(v, true)) {
-            return true;
-        }
-    }
-    if RUNS_COMMAND_OPTIONS.iter().any(|(n, opts)| {
-        *n == base
-            && args.iter().any(|a| {
-                opts.iter()
-                    .any(|o| a == o || a.starts_with(&format!("{o}=")))
-            })
-    }) {
-        return true;
-    }
     // `python3 -m venv D` / `virtualenv D` generate a fixed `bin/activate`:
     // the file sourced right after is the tool's own text (driver ruling
     // 2026-12-05, provisional); anything else under D is not known.
@@ -800,127 +608,17 @@ fn may_write_path(
         }
         return covers(d, false);
     }
-    if runs_other_code(head) {
-        return true;
+    // The allowlist: a pure reader, or `git` with a reading subcommand as
+    // its FIRST word and no writing / program-running option.
+    if base == "git" {
+        return !(args
+            .first()
+            .is_some_and(|s| GIT_READ_SUBCOMMANDS.contains(s))
+            && !args
+                .iter()
+                .any(|a| GIT_WRITING_OPTIONS.iter().any(|o| a.starts_with(o))));
     }
-    if let Some((_, subs)) = SUBCOMMAND_NO_WRITE.iter().find(|(n, _)| *n == base) {
-        let sub = args.iter().find(|a| !a.starts_with('-'));
-        if sub.is_some_and(|s| subs.contains(s)) {
-            return false;
-        }
-        // Every other `git` subcommand may rewrite the work tree.
-        if base == "git" {
-            return true;
-        }
-    }
-    let effect = COMMAND_EFFECTS
-        .iter()
-        .find(|(n, _)| *n == base)
-        .map(|(_, e)| e);
-    match effect {
-        Some(Effect::NoContentWrite) => false,
-        Some(Effect::Anywhere) => true,
-        Some(Effect::Download {
-            out_short,
-            out_long,
-            name_short,
-            name_long,
-            always_names,
-        }) => {
-            // Output files from the words: the `-o F` / `--output F` value,
-            // and the URL basename for `-O` (or always, for wget, when no
-            // output file is given). `-K FILE` / `--config` can say anything.
-            let mut outs: Vec<&str> = Vec::new();
-            let mut names = *always_names;
-            let mut pos: Vec<&str> = Vec::new();
-            let mut it = args.iter().copied();
-            while let Some(a) = it.next() {
-                if matches!(
-                    a,
-                    "-K" | "--config" | "-P" | "--directory-prefix" | "--output-dir"
-                ) || a.starts_with("--config=")
-                    || a.starts_with("--directory-prefix=")
-                    || a.starts_with("--output-dir=")
-                {
-                    // The place of the output cannot be read from the words.
-                    return true;
-                } else if let Some(v) = a.strip_prefix(*out_long).and_then(|r| r.strip_prefix('='))
-                {
-                    outs.push(v);
-                } else if a == *out_long {
-                    outs.extend(it.next());
-                } else if a.starts_with("--") {
-                    if Some(a) == *name_long {
-                        names = true;
-                    }
-                } else if let Some(cluster) = a.strip_prefix('-').filter(|c| !c.is_empty()) {
-                    let mut chars = cluster.char_indices();
-                    while let Some((i, ch)) = chars.next() {
-                        if ch == *out_short {
-                            let rest = &cluster[i + ch.len_utf8()..];
-                            if rest.is_empty() {
-                                outs.extend(it.next());
-                            } else {
-                                outs.push(rest);
-                            }
-                            break;
-                        }
-                        if Some(ch) == *name_short {
-                            names = true;
-                        }
-                    }
-                } else {
-                    pos.push(a);
-                }
-            }
-            if outs.iter().any(|o| covers(o, false)) {
-                return true;
-            }
-            let remote_name = names && (outs.is_empty() || name_short.is_some());
-            remote_name
-                && pos.iter().any(|u| {
-                    let b = u.split(['?', '#']).next().unwrap_or(u);
-                    let b = b.trim_end_matches('/').rsplit('/').next().unwrap_or(b);
-                    covers(if b.is_empty() { "index.html" } else { b }, false)
-                })
-        }
-        Some(Effect::DestLast(all)) => {
-            let mut pos: Vec<&str> = Vec::new();
-            let mut dir: Option<&str> = None;
-            let mut it = args.iter();
-            while let Some(a) = it.next() {
-                if *a == "-t" {
-                    dir = it.next().copied();
-                } else if let Some(d) = a.strip_prefix("--target-directory=") {
-                    dir = Some(d);
-                } else if !a.starts_with('-') {
-                    pos.push(a);
-                }
-            }
-            let single_link = base == "ln" && pos.len() == 1 && dir.is_none();
-            let written: Vec<&str> = if single_link {
-                vec!["."]
-            } else if let Some(d) = dir {
-                vec![d]
-            } else if *all {
-                pos
-            } else {
-                pos.last().copied().into_iter().collect()
-            };
-            written.iter().any(|w| covers(w, false))
-        }
-        // Unlisted command: a word naming the file or a directory above it
-        // (`of=f`, `--out=f`, `-C d`, a bare `d`) may be written; commands
-        // known to only read are rows of the table above.
-        None => args.iter().any(|a| {
-            let w = if a.starts_with('-') || a.contains('=') {
-                a.split_once('=').map_or("", |(_, v)| v)
-            } else {
-                a
-            };
-            !w.is_empty() && covers(w, false)
-        }),
-    }
+    !PURE_READERS.contains(&base)
 }
 
 /// Some plain-file `.` / `source` of the line (the cargo env form excluded)
@@ -930,9 +628,9 @@ fn may_write_path(
 ///   fd or something undetermined;
 /// * or another command of the line, run before it (any command of a line
 ///   with a loop; a command of the same pipeline / background group, which
-///   runs concurrently), is not a [`known_content_writer`] and may write the
-///   operand: it names the operand's file name, has a word or redirect target
-///   that is not a literal, or runs other code.
+///   runs concurrently), is outside the allowlist ([`PURE_READERS`], read-only
+///   `git`, the venv activate exemption) or redirects output onto the operand
+///   (user ruling 2026-12-05).
 ///
 /// Returns the offending operand for the reason text.
 pub(crate) fn source_unknown_content(
@@ -971,7 +669,7 @@ pub(crate) fn source_unknown_content(
             }
             let adjacent = d_idx.is_some_and(|k| k > 0 && k - 1 == i);
             let before = loop_word || c.span.start < d.span.start || (parallel(d) && parallel(c));
-            if !before || known_content_writer(c) {
+            if !before {
                 continue;
             }
             if may_write_path(c, op_abs.as_deref(), hook_cwd, res, adjacent) {

@@ -1568,9 +1568,10 @@ pub(crate) fn later_commands_cannot_run_stored_message(text: &str) -> bool {
             Some((head, rest)) if head == "git" => {
                 rest.split_first().is_some_and(|(sub, options)| {
                     LATER_GIT_READS.contains(&sub.as_str())
-                        && options
-                            .iter()
-                            .all(|w| !w.contains('$') && !w.starts_with("--ou"))
+                        && options.iter().all(|w| {
+                            !w.contains(['$', '\'', '"'])
+                                && !super::heredoc_data::is_git_output_option(w)
+                        })
                 })
             }
             _ => false,

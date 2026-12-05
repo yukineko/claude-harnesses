@@ -867,8 +867,9 @@ fn f5_no_cacheprovider_with_untracked_evil_py_is_not_allow() {
     c.finish();
 }
 
-/// Only -B is tolerated among interpreter flags: -c and other -X flags stay
-/// refused.
+/// Only -B is tolerated among interpreter flags: a -c that drives pytest and
+/// other -X flags stay refused. (A benign `python3 -c 'print(1)'` is Allow
+/// under the standing S5 / python -ic rulings and is not asserted here.)
 #[test]
 fn f5_other_interpreter_flags_are_not_allow() {
     let fx = Fx::new();
@@ -876,8 +877,11 @@ fn f5_other_interpreter_flags_are_not_allow() {
     let w = Fx::s(&wt);
     let mut c = Cases::default();
     c.deny(
-        "f5 python3 -B -c",
-        fx.bash(&wt, &format!("cd {w} && python3 -B -c 'print(1)'")),
+        "f5 python3 -B -c pytest.main",
+        fx.bash(
+            &wt,
+            &format!("cd {w} && python3 -B -c 'import pytest; pytest.main()'"),
+        ),
     );
     c.deny(
         "f5 python3 -X importtime -m pytest",

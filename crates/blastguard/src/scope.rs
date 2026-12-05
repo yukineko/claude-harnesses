@@ -318,7 +318,7 @@ pub(crate) use reading::Reading;
 
 use case_fold::is_case_only_same_entry;
 use checkout::{is_linked_checkout, CheckoutProbe};
-use deletion_roots::{deletion_roots, own_tmpdir, push_root, DELETION_TEMP_ROOTS};
+use deletion_roots::{bad_os_temp, deletion_roots, own_tmpdir, push_root, DELETION_TEMP_ROOTS};
 
 /// A function that maps a lexically-normalised absolute path to its REAL path,
 /// resolving symlinked components against the filesystem.
@@ -758,7 +758,11 @@ impl SafeRoots {
                 }
             }
         }
-        for temp in TEMP_ROOTS.iter().copied().chain(tmpdir) {
+        for temp in TEMP_ROOTS
+            .iter()
+            .copied()
+            .chain(tmpdir.filter(|t| !bad_os_temp(t)))
+        {
             if let Some(norm) = normalize_abs(temp) {
                 // A temp root still may not be `/` or a system directory: a
                 // `TMPDIR=/usr` in the environment must not hand out `/usr`.
@@ -810,7 +814,7 @@ impl SafeRoots {
             .and_then(normalize_abs)
             .and_then(|c| resolve_with(&c, resolver));
         SafeRoots {
-            tmpdir_root: own_tmpdir(tmpdir, resolver),
+            tmpdir_root: own_tmpdir(tmpdir, home, resolver),
             roots,
             cwd,
             resolver,

@@ -973,6 +973,11 @@ blastguard cannot establish that it is outside every system directory"
     // `/var`, `/private/var`, `/srv` count only for a recursive or glob rm (a
     // single named file there keeps its pre-existing verdict).
     let wide = recursive || has_glob_meta(op);
+    // The session's own TMPDIR, its root included, is never system harm (a `..`
+    // after a glob can leave it, so those spellings are judged normally).
+    if !op.contains("..") && ctx.scope.within_own_temp(&lexical) {
+        return SystemHarm::Clear;
+    }
     let is_system = |p: &str| {
         p == "/"
             || crate::scope::is_inside_system_dir(p)

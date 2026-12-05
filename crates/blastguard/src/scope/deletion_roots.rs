@@ -1,6 +1,7 @@
 //! The temp and cache DELETION roots for [`SafeRoots`](super::SafeRoots)
 //! (module doc of [`crate::scope`], "Temp and cache roots"). Split out of
-//! `scope.rs` unchanged (file-growth cap).
+//! `scope.rs` (file-growth cap); [`own_tmpdir`] and `SafeRoots::within_own_temp`
+//! are NEW code added here for the system-harm mark, not part of that split.
 
 #[cfg(doc)]
 use super::TEMP_ROOTS;
@@ -35,23 +36,59 @@ pub(super) fn push_root(roots: &mut Vec<String>, root: String, resolver: Option<
     }
 }
 
-/// The session's own `$TMPDIR`, canonical, when it is the OS per-user temp
-/// directory (under `/var/folders`) or not a system path at all; `None` for
-/// anything else (`TMPDIR=/usr` is never "own temp"). Needs no directory probe.
+/// True when `real` has the OS per-user temp shape
+/// `/var/folders/<xx>/<id>/T[/...]` (either spelling of `/var`).
+fn os_user_temp(real: &str) -> bool {
+    OS_TEMP_PARENTS.iter().any(|p| {
+        real.strip_prefix(&format!("{p}/")).is_some_and(|rest| {
+            let c: Vec<&str> = rest.split('/').collect();
+            c.len() >= 3 && !c[0].is_empty() && !c[1].is_empty() && c[2] == "T"
+        })
+    })
+}
+
+/// True for a `$TMPDIR` at or under `/var/folders` that is NOT the per-user
+/// temp shape (`/var/folders`, a bucket `/var/folders/ab`, `/var/folders/ab/id`):
+/// it is never a safe root (policy ruling: restrictive).
+pub(super) fn bad_os_temp(tmpdir: &str) -> bool {
+    let Some(norm) = normalize_abs(tmpdir) else {
+        return false;
+    };
+    OS_TEMP_PARENTS
+        .iter()
+        .any(|p| norm == *p || norm.starts_with(&format!("{p}/")))
+        && !os_user_temp(&norm)
+}
+
+/// The session's own `$TMPDIR`, canonical (new code, not part of the split-out
+/// root derivation, but under the same guards as [`deletion_roots`]'s temp
+/// roots); needs no directory probe. `None` unless ALL hold:
+/// - HOME is known (nothing to compare against otherwise);
+/// - the raw spelling is absolute with no `..` / `.` component
+///   ([`raw_session_path_refusal`]);
+/// - it is not on [`NEVER_A_ROOT`], not the home directory or an ancestor of
+///   it, and not at or below the home directory (every spelling of HOME);
+/// - under a system path, it is `/var/folders/<xx>/<id>/T` or below that (the
+///   OS per-user temp dir; a bucket such as `/var/folders/ab` or
+///   `/var/folders` itself is never "own temp"); anywhere else a system path
+///   (`TMPDIR=/usr`) is refused.
 pub(super) fn own_tmpdir(
     tmpdir: Option<&str>,
+    home: Option<&str>,
     resolver: Option<RealPathResolver>,
 ) -> Option<String> {
-    tmpdir
-        .and_then(normalize_abs)
-        .filter(|t| !NEVER_A_ROOT.contains(&t.as_str()))
-        .and_then(|t| resolve_with(&t, resolver))
-        .filter(|t| {
-            !crate::deletion::is_system_path(t)
-                || OS_TEMP_PARENTS
-                    .iter()
-                    .any(|p| t.starts_with(&format!("{p}/")))
-        })
+    let home_norm = home.and_then(normalize_abs)?;
+    let mut homes = vec![home_norm.clone()];
+    homes.extend(resolve_with(&home_norm, resolver));
+    let homes: Vec<&str> = homes.iter().map(String::as_str).collect();
+    let raw = tmpdir.filter(|t| raw_session_path_refusal(t, true).is_none())?;
+    let norm = normalize_abs(raw).filter(|t| !NEVER_A_ROOT.contains(&t.as_str()))?;
+    let real = resolve_with(&norm, resolver)?;
+    let bad_home = |p: &str| contains_home(p, &homes) || below_home(p, &homes);
+    if bad_home(&norm) || bad_home(&real) {
+        return None;
+    }
+    (os_user_temp(&real) || !crate::deletion::is_system_path(&real)).then_some(real)
 }
 
 impl super::SafeRoots {

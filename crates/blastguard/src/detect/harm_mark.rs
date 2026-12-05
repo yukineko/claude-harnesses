@@ -251,11 +251,6 @@ pub(super) fn harms_system_in(ctx: &Ctx<'_>, verb: &str, operand: &str, wide: bo
     else {
         return false;
     };
-    // The session's own TMPDIR (a safe temp root) and everything inside it is
-    // never system harm, the root itself included.
-    if ctx.scope.within_own_temp(&lexical) {
-        return false;
-    }
     let mut candidates = vec![lexical.clone()];
     if let Some(real) = ctx.scope.resolve(&lexical) {
         candidates.push(real);
@@ -278,6 +273,12 @@ pub(super) fn harms_system_in(ctx: &Ctx<'_>, verb: &str, operand: &str, wide: bo
             .is_some()
     {
         return true;
+    }
+    // The session's own TMPDIR and everything inside it is never system harm,
+    // the root itself included. Judged AFTER home: the home directory and its
+    // assets keep their mark whatever TMPDIR says.
+    if ctx.scope.within_own_temp(&lexical) {
+        return false;
     }
     let is_system = |p: &str| {
         let p = p.trim_end_matches('/');

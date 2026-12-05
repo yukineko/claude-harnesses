@@ -172,6 +172,7 @@ mod driver_repo;
 mod fn_def;
 use driver_repo::{driver_pytest_trusted, driver_repo_script, git_probe};
 mod env;
+mod stdin_executor;
 mod sudo;
 use determined::{
     determined_builtin_eval, determined_dash_c_program, determined_delivered_program,
@@ -670,12 +671,7 @@ fn classify_walk(
     let base = basename(name);
     let args = cmd.argv.get(k + 1..).unwrap_or(&[]);
     let Some(fam) = family(base) else {
-        return match base {
-            "eval" if !args.is_empty() => determined_eval_program(text, args, judge)
-                .unwrap_or_else(|| undetermined("`eval` runs shell code built at run time")),
-            "builtin" => determined_builtin_eval(text, args, judge).unwrap_or(Decision::Allow),
-            _ => Decision::Allow,
-        };
+        return stdin_executor::judge_head(text, commands, idx, cmd, base, args, depth, judge);
     };
     if info_only(fam, args) {
         return Decision::Allow;

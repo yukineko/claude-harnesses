@@ -2165,3 +2165,13 @@ driver セッションでは `ask` を出さない機構を blastguard 自身に
 - **`BLASTGUARD_ASK=always` の意味**: 「人間が答えられるセッション」と見なす固定のままだが、結果の Ask は Deny に変換されて出力される（テストはこの env で detector の Ask 経路を通し、出力が `deny` であることを見る）。
 - Allow へ上げてよい形は、記録をバッチレビューして RED + ルールで Allow にする。
 - テスト: `crates/blastguard/tests/ask_eradication_ruling_20261204.rs`。hook 出力の `ask` を assert していた既存テストは `deny` に re-anchor（コメント `re-anchored: ruling 2026-12-04 Ask eradication`）。
+
+## stdin 経由のプログラム: リモート / 遅延 executor と未知 wrapper（a5520049, cb3f42a0）
+
+裁定 2026-12-02「stdin 経由だけ Deny」の適用範囲。コマンドラインに無い stdin の text が program として走る形は、interpreter 直接（`cat x.sh | sh`、規則 `interpreter-stdin-program-denied`）と同じく Deny。実装は `src/detect/ast/b5/stdin_executor.rs` の 2 つの行表（形ごとの関数は作らない）。
+
+- `EXECUTORS`: `ssh host`、`docker|podman|nerdctl exec -i`、`kubectl|oc exec -i`、`at` / `batch`。remote command が無い（`ssh host`、`at now`）か、interpreter 語だけ（`sh`、`bash -s`）のとき stdin が program。`-c` や script file を取る形・stdin を転送しない形（`docker exec c sh`、`ssh -n`）・データを渡す形（`ssh host 'cat > f'`）は対象外で従来どおり。
+- 未知 wrapper: 表に無い head の最後の operand が interpreter 語（`cat x.py | foo python`）なら、その interpreter の stdin program として Deny。operand を実行しないと分かっている head は `INERT` 表（grep、git、pip 等）。
+- stdin がリテラル（`echo ls | ssh host`）なら本文として判定し、`echo ls | sh` と同じ判定にする。`echo`/`printf` feeder で FromCommand の場合は interpreter 直接と同じく Undetermined。
+- 変わらないもの: stdin の無い `ssh host ls`、`docker exec c ls`。テスト: `remote_deferred_stdin_exec_red_20261202.rs`、`unknown_wrapper_stdin_program_red_20261202.rs`、`stdin_executor_controls_20261205.rs`。
+- 証明しないこと: 表に無い executor / runner、`-c` shell の inherited stdin 経由の executor。

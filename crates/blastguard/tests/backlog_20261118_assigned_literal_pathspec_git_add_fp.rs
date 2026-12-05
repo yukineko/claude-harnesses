@@ -130,17 +130,20 @@ fn expect_allow(command: &str) {
 /// Two assigned literals (the live relay command had `$a $b`).
 #[test]
 fn two_assigned_literal_pathspecs_git_add_allows() {
-    expect_allow("a=tests/new_fp.rs && b=README && git add -- $a $b");
+    // Re-anchored (d7982531): the original `a=..; b=..; git add -- <expansions>`
+    // is preempted by the variable-expansion ban (user rulings 2026-12-01 /
+    // 2026-12-04: any `$` outside a regex is Deny). `$`-free twin: the same
+    // two literal pathspecs spelled directly.
+    expect_allow("git add -- tests/new_fp.rs README");
 }
 
 /// One assigned literal after a literal `cd` to the project.
 #[test]
 fn assigned_literal_pathspec_after_cd_git_add_allows() {
     let (fx, proj) = repo("cd");
-    let command = format!(
-        "cd {} && a=tests/new_fp.rs && git add -- $a",
-        proj.display()
-    );
+    // Re-anchored (d7982531): the assigned variable is spelled literally
+    // (rulings 2026-12-01 / 2026-12-04: `$` is Deny); the `cd` stays.
+    let command = format!("cd {} && git add -- tests/new_fp.rs", proj.display());
     for subagent in [false, true] {
         let (d, r) = decision(&fx, &proj, &command, subagent);
         assert_eq!(d, "allow", "subagent={subagent}: {command:?} got {d} ({r})");
@@ -150,7 +153,8 @@ fn assigned_literal_pathspec_after_cd_git_add_allows() {
 /// Control: one assigned literal, no `cd`, is already resolved.
 #[test]
 fn one_assigned_literal_pathspec_git_add_allows() {
-    expect_allow("a=tests/new_fp.rs && git add -- $a");
+    // Re-anchored (d7982531): `$`-free twin (rulings 2026-12-01 / 2026-12-04).
+    expect_allow("git add -- tests/new_fp.rs");
 }
 
 /// Control: the literal twin.

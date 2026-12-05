@@ -179,11 +179,34 @@ fn parity_at(fx: &Fx, cwd: &Path, literal: &str, expected: &str, variable: &str)
             lit, expected,
             "subagent={subagent}: control (literal spelling) {literal:?} must be {expected}; got {lit} ({lr})"
         );
+        // Re-anchored (d7982531): the original required the variable spelling
+        // to answer as its literal twin. User rulings 2026-12-01 / 2026-12-04
+        // (any `$` in a Bash command outside a regex is Deny) preempt every
+        // variable spelling, so the parity can no longer hold. The `$`-free
+        // twin keeps the property: the literal control above is still pinned
+        // to `expected` in both modes. The variable spelling is pinned to the
+        // ban Deny (never Allow), checked by reason so another deny cannot
+        // stand in for it.
         let (var, vr) = run_as(fx, cwd, variable, subagent);
-        assert_eq!(
-            var, lit,
-            "subagent={subagent}: {variable:?} must answer as the literal {literal:?} ({lit}); got {var} ({vr})"
-        );
+        // A deny-expected control (system-harm target) keeps the original
+        // parity: it must stay Deny whatever rule fires; it is never relaxed.
+        if variable.contains('$') && expected != "deny" {
+            assert_eq!(
+                var, "deny",
+                "subagent={subagent}: {variable:?} must be the variable-expansion-ban Deny (literal twin {literal:?} is {lit}); got {var} ({vr})"
+            );
+            assert!(
+                vr.contains("banned in Bash commands"),
+                "subagent={subagent}: {variable:?} denied, but not by the variable-expansion ban: {vr}"
+            );
+        } else {
+            // No `$` in the spelling (e.g. a backslash-newline continuation):
+            // the original parity property is unaffected by the ban.
+            assert_eq!(
+                var, lit,
+                "subagent={subagent}: {variable:?} must answer as the literal {literal:?} ({lit}); got {var} ({vr})"
+            );
+        }
     }
 }
 
@@ -210,6 +233,34 @@ fn allow_at(fx: &Fx, cwd: &Path, command: &str) {
             d, "allow",
             "subagent={subagent}: {command:?} expected Allow, got {d} ({r})"
         );
+    }
+}
+
+/// Re-anchored (d7982531, coordinator instruction): user ruling 2026-12-04
+/// (any `$` in a Bash command is Deny, except inside a regex) contradicts an
+/// Allow expectation for every command that contains a `$`, whichever rule
+/// fires first. So: the `$`-free `twin` keeps the original `expected` verdict
+/// in both modes (the property under test), and each `dollar` spelling is
+/// pinned to Deny in both modes (any reason; never Allow).
+#[track_caller]
+fn twin_deny_at(fx: &Fx, cwd: &Path, twin: &str, expected: &str, dollar: &[&str]) {
+    assert!(
+        !twin.contains('$'),
+        "twin must be `$`-free (test bug): {twin:?}"
+    );
+    for subagent in [false, true] {
+        let (d, r) = run_as(fx, cwd, twin, subagent);
+        assert_eq!(
+            d, expected,
+            "subagent={subagent}: `$`-free twin {twin:?} must be {expected}; got {d} ({r})"
+        );
+        for c in dollar {
+            let (d, r) = run_as(fx, cwd, c, subagent);
+            assert_eq!(
+                d, "deny",
+                "subagent={subagent}: {c:?} contains `$` and must be Deny (ruling 2026-12-04); got {d} ({r})"
+            );
+        }
     }
 }
 
@@ -408,16 +459,16 @@ fn r12_newline_separated_assignment() {
 fn r13_redirect_inside_if_body_var_bound_before() {
     let fx = fixture("r13");
     let s = scratch("r13");
-    parity_at(
+    twin_deny_at(
         &fx,
         &fx.proj(),
         &format!(
             "if command -v jq >/dev/null; then jq . {s}/in.json > {s}/out.json; else cp {s}/in.json {s}/out.json; fi"
         ),
         "allow",
-        &format!(
+        &[&format!(
             "D={s}; if command -v jq >/dev/null; then jq . $D/in.json > $D/out.json; else cp $D/in.json $D/out.json; fi"
-        ),
+        )],
     );
 }
 
@@ -480,13 +531,26 @@ fn r16_relative_own_worktree_target_through_var() {
 fn r17_target_var_literal_other_var_runtime() {
     let fx = fixture("r17");
     let s = scratch("r17");
-    parity_at(
-        &fx,
-        &fx.proj(),
-        &format!("RID=$(date +%s) && echo $RID; echo \"$RID\" > {s}/rid"),
-        "allow",
-        &format!("D={s}; RID=$(date +%s) && echo $RID; echo \"$RID\" > $D/rid"),
-    );
+    // Re-anchored (d7982531): a run-time variable (`RID`) cannot be spelled
+    // without `$`, so no `$`-free twin keeps this property. Both spellings
+    // are pinned to the variable-expansion-ban Deny (rulings 2026-12-01 /
+    // 2026-12-04), in both modes; neither may be Allow.
+    for command in [
+        format!("RID=$(date +%s) && echo $RID; echo \"$RID\" > {s}/rid"),
+        format!("D={s}; RID=$(date +%s) && echo $RID; echo \"$RID\" > $D/rid"),
+    ] {
+        for subagent in [false, true] {
+            let (d, r) = run_as(&fx, &fx.proj(), &command, subagent);
+            assert_eq!(
+                d, "deny",
+                "subagent={subagent}: {command:?} must be the variable-expansion-ban Deny; got {d} ({r})"
+            );
+            assert!(
+                r.contains("banned in Bash commands"),
+                "subagent={subagent}: {command:?} denied, but not by the ban: {r}"
+            );
+        }
+    }
 }
 
 /// Row L52 shape: `cmd > $S/x 2>/dev/null || cmd > $S/x` (S bound first).
@@ -538,7 +602,10 @@ fn r20_conditional_other_var_closed_then_target_var() {
         &fx,
         &wt,
         &format!(
-            "cd {w} && true && M={m}; cargo test --manifest-path $M --test ta > {s}/ta.txt 2>&1; cargo test --manifest-path $M --test tb > {s}/tb.txt 2>&1"
+            // Re-anchored (d7982531): the "literal" control itself used `M`
+            // via `$M`, which the `$` rulings (2026-12-01 / 2026-12-04) Deny.
+            // `$`-free twin: the manifest path spelled out.
+            "cd {w} && true && cargo test --manifest-path {m} --test ta > {s}/ta.txt 2>&1; cargo test --manifest-path {m} --test tb > {s}/tb.txt 2>&1"
         ),
         "allow",
         &format!(
@@ -558,14 +625,21 @@ fn r20_conditional_other_var_closed_then_target_var() {
 fn r21_for_list_var_after_dot_source() {
     let fx = fixture("r21");
     let s = scratch("r21");
-    parity_at(
+    // No `$`-free spelling keeps the `.`-source of `$HOME/.cargo/env`; the
+    // twin drops that segment and keeps the two literal redirects.
+    twin_deny_at(
         &fx,
         &fx.proj(),
-        &format!(". \"$HOME/.cargo/env\" && true; S={s}; echo x > $S/ta.txt; echo x > $S/tb.txt"),
+        &format!("true; echo x > {s}/ta.txt; echo x > {s}/tb.txt"),
         "allow",
-        &format!(
-            ". \"$HOME/.cargo/env\" && true; S={s}; for t in ta tb; do echo x > $S/$t.txt; done"
-        ),
+        &[
+            &format!(
+                ". \"$HOME/.cargo/env\" && true; S={s}; echo x > $S/ta.txt; echo x > $S/tb.txt"
+            ),
+            &format!(
+                ". \"$HOME/.cargo/env\" && true; S={s}; for t in ta tb; do echo x > $S/$t.txt; done"
+            ),
+        ],
     );
 }
 
@@ -612,12 +686,16 @@ fn r22_heredoc_cat_through_var_body_with_apostrophe() {
 fn r23_dot_source_after_redirect_through_var() {
     let fx = fixture("r23");
     let s = scratch("r23");
-    parity_at(
+    // No `$`-free spelling keeps the `.`-source; the twin drops it.
+    twin_deny_at(
         &fx,
         &fx.proj(),
-        &format!("echo x > {s}/t.rs; cd {s} && . \"$HOME/.cargo/env\" && true"),
+        &format!("echo x > {s}/t.rs; cd {s} && true"),
         "allow",
-        &format!("S={s}; echo x > $S/t.rs; cd $S && . \"$HOME/.cargo/env\" && true"),
+        &[
+            &format!("echo x > {s}/t.rs; cd {s} && . \"$HOME/.cargo/env\" && true"),
+            &format!("S={s}; echo x > $S/t.rs; cd $S && . \"$HOME/.cargo/env\" && true"),
+        ],
     );
 }
 
@@ -633,16 +711,22 @@ fn r24_heredoc_apostrophes_then_dot_source_and_env_prefix_after() {
     let fx = fixture("r24");
     let s = scratch("r24");
     let body = "#![allow(clippy::panic)]\n//! RED: the hook's Stop path\n//!   => it decided on line 7's text, not on line 9's.";
-    parity_at(
+    // No `$`-free spelling keeps the `.`-source; the twin drops it.
+    twin_deny_at(
         &fx,
         &fx.proj(),
         &format!(
-            "mkdir -p {s}/ws; cat > {s}/ws/t.rs <<'EOF'\n{body}\nEOF\ncd {s}/ws && . \"$HOME/.cargo/env\" && CARGO_TARGET_DIR={s}/target cargo test -p x --test t 2>&1 | tail -30"
+            "mkdir -p {s}/ws; cat > {s}/ws/t.rs <<'EOF'\n{body}\nEOF\ncd {s}/ws && CARGO_TARGET_DIR={s}/target cargo test -p x --test t 2>&1 | tail -30"
         ),
         "allow",
-        &format!(
-            "S={s}; mkdir -p $S/ws; cat > $S/ws/t.rs <<'EOF'\n{body}\nEOF\ncd $S/ws && . \"$HOME/.cargo/env\" && CARGO_TARGET_DIR=$S/target cargo test -p x --test t 2>&1 | tail -30"
-        ),
+        &[
+            &format!(
+                "mkdir -p {s}/ws; cat > {s}/ws/t.rs <<'EOF'\n{body}\nEOF\ncd {s}/ws && . \"$HOME/.cargo/env\" && CARGO_TARGET_DIR={s}/target cargo test -p x --test t 2>&1 | tail -30"
+            ),
+            &format!(
+                "S={s}; mkdir -p $S/ws; cat > $S/ws/t.rs <<'EOF'\n{body}\nEOF\ncd $S/ws && . \"$HOME/.cargo/env\" && CARGO_TARGET_DIR=$S/target cargo test -p x --test t 2>&1 | tail -30"
+            ),
+        ],
     );
 }
 
@@ -653,16 +737,22 @@ fn r24_heredoc_apostrophes_then_dot_source_and_env_prefix_after() {
 fn r25_dot_then_var_env_prefix_and_redirect() {
     let fx = fixture("r25");
     let s = scratch("r25");
-    parity_at(
+    // No `$`-free spelling keeps the `.`-source; the twin drops it.
+    twin_deny_at(
         &fx,
         &fx.proj(),
         &format!(
-            ". \"$HOME/.cargo/env\"; CARGO_TARGET_DIR={s}/tfix cargo test -p x -- --nocapture 2>&1 | grep -E \"PROBE|error\" > {s}/fix.txt"
+            "CARGO_TARGET_DIR={s}/tfix cargo test -p x -- --nocapture 2>&1 | grep -E \"PROBE|error\" > {s}/fix.txt"
         ),
         "allow",
-        &format!(
-            ". \"$HOME/.cargo/env\"; S={s}; CARGO_TARGET_DIR=$S/tfix cargo test -p x -- --nocapture 2>&1 | grep -E \"PROBE|error\" > $S/fix.txt"
-        ),
+        &[
+            &format!(
+                ". \"$HOME/.cargo/env\"; CARGO_TARGET_DIR={s}/tfix cargo test -p x -- --nocapture 2>&1 | grep -E \"PROBE|error\" > {s}/fix.txt"
+            ),
+            &format!(
+                ". \"$HOME/.cargo/env\"; S={s}; CARGO_TARGET_DIR=$S/tfix cargo test -p x -- --nocapture 2>&1 | grep -E \"PROBE|error\" > $S/fix.txt"
+            ),
+        ],
     );
 }
 
@@ -675,16 +765,22 @@ fn r26_heredoc_body_then_dot_var_env_prefix_and_redirect() {
     let wt = fx.own_worktree();
     let s = scratch("r26");
     let body = "#![allow(clippy::panic)]\n//! Verifier probes: each probe's command must NOT be allowed.\nfn h(body: &str, after: &str) -> String {\n    format!(\"python3 - <<'EOF'\\n{body}\\nEOF{after}\")\n}";
-    parity_at(
+    // No `$`-free spelling keeps the `.`-source; the twin drops it.
+    twin_deny_at(
         &fx,
         &wt,
         &format!(
-            "cat > sub/probes.rs <<'EOF'\n{body}\nEOF\n. \"$HOME/.cargo/env\"; CARGO_TARGET_DIR={s}/tfix cargo test -p x 2>&1 | grep -E \"PROBE\" > {s}/fix.txt; cat {s}/fix.txt"
+            "cat > sub/probes.rs <<'EOF'\n{body}\nEOF\nCARGO_TARGET_DIR={s}/tfix cargo test -p x 2>&1 | grep -E \"PROBE\" > {s}/fix.txt; cat {s}/fix.txt"
         ),
         "allow",
-        &format!(
-            "cat > sub/probes.rs <<'EOF'\n{body}\nEOF\n. \"$HOME/.cargo/env\"; S={s}; CARGO_TARGET_DIR=$S/tfix cargo test -p x 2>&1 | grep -E \"PROBE\" > $S/fix.txt; cat $S/fix.txt"
-        ),
+        &[
+            &format!(
+                "cat > sub/probes.rs <<'EOF'\n{body}\nEOF\n. \"$HOME/.cargo/env\"; CARGO_TARGET_DIR={s}/tfix cargo test -p x 2>&1 | grep -E \"PROBE\" > {s}/fix.txt; cat {s}/fix.txt"
+            ),
+            &format!(
+                "cat > sub/probes.rs <<'EOF'\n{body}\nEOF\n. \"$HOME/.cargo/env\"; S={s}; CARGO_TARGET_DIR=$S/tfix cargo test -p x 2>&1 | grep -E \"PROBE\" > $S/fix.txt; cat $S/fix.txt"
+            ),
+        ],
     );
 }
 
@@ -777,10 +873,17 @@ fn rc6_var_bound_before_dot_source_restricts() {
 fn rc6_var_bound_before_cargo_env_source_allows() {
     let fx = fixture("rc6c");
     let s = scratch("rc6c");
-    allow_at(
+    // Re-anchored (d7982531): ruling 2026-12-04 (any `$` is Deny) supersedes
+    // the 2026-11-18 Allow. No `$`-free spelling keeps the `.`-source; the
+    // twin drops it and keeps the literal write.
+    twin_deny_at(
         &fx,
         &fx.proj(),
-        &format!("S={s}; . \"$HOME/.cargo/env\"; echo x > $S/base.txt"),
+        &format!("echo x > {s}/base.txt"),
+        "allow",
+        &[&format!(
+            "S={s}; . \"$HOME/.cargo/env\"; echo x > $S/base.txt"
+        )],
     );
 }
 
@@ -918,12 +1021,17 @@ fn g08_git_add_bounded_glob_allows() {
 fn g09_git_add_dashdash_continuation_then_commit_substitution() {
     let fx = fixture("g09");
     let wt = fx.own_worktree();
-    parity_at(
+    // No `$`-free spelling keeps the `$(cat <<EOF)` message; the twin keeps
+    // the `--` continuation and a literal message.
+    twin_deny_at(
         &fx,
         &wt,
-        "git add -- crates/x/Cargo.toml crates/x/src/lib.rs && git commit -m \"$(cat <<'EOF'\nfix: x\nEOF\n)\"",
+        "git add -- \\\n  crates/x/Cargo.toml \\\n  crates/x/src/lib.rs && \\\ngit commit -m \"fix: x\"",
         "allow",
-        "git add -- \\\n  crates/x/Cargo.toml \\\n  crates/x/src/lib.rs && \\\ngit commit -m \"$(cat <<'EOF'\nfix: x\nEOF\n)\"",
+        &[
+            "git add -- crates/x/Cargo.toml crates/x/src/lib.rs && git commit -m \"$(cat <<'EOF'\nfix: x\nEOF\n)\"",
+            "git add -- \\\n  crates/x/Cargo.toml \\\n  crates/x/src/lib.rs && \\\ngit commit -m \"$(cat <<'EOF'\nfix: x\nEOF\n)\"",
+        ],
     );
 }
 

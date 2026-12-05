@@ -101,9 +101,16 @@ fn rank(d: &str) -> u8 {
     }
 }
 
-const LOOP_HEAD: &str = "while IFS='|' read -r a b; do echo \"$a $b\"; done";
+// `$`-free twin (user ruling 2026-12-04, 0ac5a18d): the loop body used to echo
+// the read variables; a literal word keeps the "harmless loop reading a data
+// heredoc" shape without a `$` in the shell code. The `$fd` in FP_DATA stays:
+// it is quoted-heredoc DATA, not shell code.
+const LOOP_HEAD: &str = "while IFS='|' read -r a b; do echo hello; done";
 const HARMLESS: &str = "x|hello\ny|world\n";
-const FP_DATA: &str = "x|echo hi >&$fd\ny|probe 3<<< x\n";
+// `$`-free twin (user ruling 2026-12-04, 0ac5a18d): even `$fd` inside a quoted
+// heredoc body is Deny now, so the data lines spell the fd literally; the
+// redirect-looking data text (`>&fd`, `3<<< x`) is the guarded property.
+const FP_DATA: &str = "x|echo hi >&fd\ny|probe 3<<< x\n";
 
 fn loop_cmd(data: &str) -> String {
     format!("{LOOP_HEAD} <<'EOF'\n{data}EOF\n")

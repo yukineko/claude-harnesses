@@ -1120,7 +1120,9 @@ fn symlink_without_a_dotdot_is_caught_by_the_symlink_axis() {
 fn symlink_fixture_still_allows_an_ordinary_confined_suffix() {
     let f = SymlinkFx::new("control");
     for suffix in ["absent.log", "sub/absent.log"] {
-        let cmd = format!("P={}; : > $P/{suffix}", f.proj.display());
+        // `$`-free twin (user ruling 2026-12-04, 0ac5a18d): the project path is
+        // spelled literally instead of through a `P` variable.
+        let cmd = format!(": > {}/{suffix}", f.proj.display());
         let out = f.verdict(&cmd);
         assert!(
             out.trim().is_empty(),

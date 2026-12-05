@@ -281,7 +281,12 @@ fn red_corpus_1174_exact() {
 /// call with a quoted argument carrying `> <glob>`. Measured at f61fb9a6b:
 /// without the heredoc (plain `python3 - ...;`) or with `echo` in place of
 /// `python3 -`, both spellings already agree, so those are not REDs here.
-const MINIMAL: &str = "M={H}/m\nmut(){ name=$1; old=$2; python3 - \"$old\" \"$M/$name.py\" <<'EOF'\nimport sys\nEOF\n}\nmut ratchet 'a > @ARG@'";
+///
+/// `$`-free twin (user ruling 2026-12-04, 0ac5a18d: any `$` is Deny): the
+/// function's `$1` / `$2` / `$M` / `$name` operands are spelled literally; the
+/// shape (function whose body runs `python3 -` with a quoted heredoc, called
+/// with a quoted argument carrying `> <glob>`) is unchanged.
+const MINIMAL: &str = "M={H}/m\nmut(){ python3 - old {H}/m/ratchet.py <<'EOF'\nimport sys\nEOF\n}\nmut ratchet 'a > @ARG@'";
 
 #[test]
 fn red_minimal_function_quoted_arg() {
@@ -338,6 +343,9 @@ fn control_minimal_plain_arg_not_main_deny() {
 fn control_echo_subst_shape_already_data() {
     expect_quoted_gt_is_data(
         "ctl-echo",
-        "M=/tmp/m\nf(){ name=$1; old=$2; r=$(X=$M/$name.py echo $old); }\nf ratchet 'a > @ARG@'",
+        // `$`-free twin (user ruling 2026-12-04, 0ac5a18d): the `$(...)` /
+        // `$M` / `$1` spellings are Deny by ruling; an `echo` function body
+        // keeps the "echo shape is already data" property.
+        "M=/tmp/m\nf(){ echo ratchet; }\nf ratchet 'a > @ARG@'",
     );
 }

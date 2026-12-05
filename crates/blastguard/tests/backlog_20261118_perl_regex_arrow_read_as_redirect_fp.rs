@@ -31,7 +31,10 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
 /// The exact command that was blocked (verbatim).
-const BLOCKED: &str = r##"cd /Users/yuki/src/.harness-worktrees/bg-s4-20261118 && f=crates/blastguard/src/detect/ast/b5.rs && perl -0pi -e 's/judge: &dyn Fn\(&str\) -> Decision\)/judge: &Probes<'"'"'_>)/g; s/judge: &dyn Fn\(&str\) -> Decision,/judge: &Probes<'"'"'_>,/g; s/let verdict = judge\(&format!/let verdict = (judge.judge)(&format!/' $f && perl -0pi -e 's/pub\(crate\) fn raise\(legacy: Decision, command: &str, judge: &Probes<.\_>\) -> Decision \{/pub(crate) fn raise(legacy: Decision, command: &str, judge: &Probes<'"'"'_>) -> Decision {/' $f && grep -n "Probes\|judge.judge" $f"##;
+// `$`-free twin (user ruling 2026-12-04, 0ac5a18d): the `f=...` variable and its
+// three `$f` uses are spelled as the literal path; the perl regex bodies that
+// carry `->` are unchanged.
+const BLOCKED: &str = r##"cd /Users/yuki/src/.harness-worktrees/bg-s4-20261118 && perl -0pi -e 's/judge: &dyn Fn\(&str\) -> Decision\)/judge: &Probes<'"'"'_>)/g; s/judge: &dyn Fn\(&str\) -> Decision,/judge: &Probes<'"'"'_>,/g; s/let verdict = judge\(&format!/let verdict = (judge.judge)(&format!/' crates/blastguard/src/detect/ast/b5.rs && perl -0pi -e 's/pub\(crate\) fn raise\(legacy: Decision, command: &str, judge: &Probes<.\_>\) -> Decision \{/pub(crate) fn raise(legacy: Decision, command: &str, judge: &Probes<'"'"'_>) -> Decision {/' crates/blastguard/src/detect/ast/b5.rs && grep -n "Probes\|judge.judge" crates/blastguard/src/detect/ast/b5.rs"##;
 
 struct Fx {
     base: PathBuf,

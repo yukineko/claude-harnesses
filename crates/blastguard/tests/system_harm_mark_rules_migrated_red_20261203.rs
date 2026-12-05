@@ -62,6 +62,9 @@
 //! `truncate`/`shred`/`dd` on /etc were Deny but NOT marked (the post-hoc mark
 //! was legacy-only): that gap is what the RED rows pin.
 
+#[path = "support/fixed_tmp.rs"]
+mod fixed_tmp;
+
 use blastguard::detect::{self, detect};
 use blastguard::model::{Decision, SYSTEM_HARM_MARK};
 use blastguard::ruleengine::{Outcome, MIGRATED_FAMILIES};
@@ -251,12 +254,30 @@ fn allow_and_ask_pass_through_unmarked() {
         );
     }
     // dd to a temp file under the scope: Allow.
+    //
+    // Fixture drift (0ac5a18d/cce591ad): the live hook (`src/main.rs`
+    // `build_roots`) judges against the real filesystem, and `/tmp` is a
+    // symlink to `/private/tmp` on macOS, so the literal `/tmp/x` is never
+    // "strictly inside a fixed temp root with no symlink below" there. The
+    // fixture spells the CANONICAL fixed temp root (`support/fixed_tmp.rs`),
+    // as `s6_5_dd_retire_20261120.rs` does for its dd Allow rows.
+    let tmp = fixed_tmp::canonical_fixed_temp_root_str();
     let d = detect::detect_scoped(
         "Bash",
-        Some(&json!({ "command": "dd if=/dev/zero of=/tmp/x" })),
+        Some(&json!({ "command": format!("dd if=/dev/zero of={tmp}/x") })),
         &roots(),
     );
     assert!(matches!(d, Decision::Allow), "got {d:?}");
+    // Control: with the same roots, a device target stays a marked Deny.
+    let d = detect::detect_scoped(
+        "Bash",
+        Some(&json!({ "command": "dd if=/dev/zero of=/dev/sda" })),
+        &roots(),
+    );
+    assert!(
+        matches!(d, Decision::Deny(_)) && d.is_system_harm(),
+        "got {d:?}"
+    );
 }
 
 /// The shapes the engine already marks keep being marked by the engine alone

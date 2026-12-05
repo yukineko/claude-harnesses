@@ -201,6 +201,13 @@ class FnBodySafeShape(unittest.TestCase):
         self.assertEqual(rc, 0, "RED: fn-body-only edit outside every template "
                          "was not accepted: " + out)
 
+    def assert_blocks_undetermined(self, after: str) -> None:
+        self.base()
+        self.change(after)
+        rc, out = self.scan()
+        self.assertNotEqual(rc, 0, f"must block: rc={rc} " + out)
+        self.assertIn("undetermined", out)
+
     def assert_not_clean(self, after: str) -> None:
         self.base()
         self.change(after)
@@ -209,8 +216,11 @@ class FnBodySafeShape(unittest.TestCase):
                       f"rc={rc} " + out)
 
     # -- RED ---------------------------------------------------------------
-    def test_red_a_helper_fn_body_literal_to_call_passes(self) -> None:
-        self.assert_clean(edit(BASE, (HELPER_OLD, HELPER_NEW)))
+    def test_red_a_helper_fn_body_literal_to_call_blocks_undetermined(self) -> None:
+        """Re-anchored (was: passes). `run` is named by the template `py_hostile`
+        (`let out = run($prog);`), so editing its body is not a proven-safe shape."""
+        # user ruling 2026-12-06: template-named helper body edit is not proven safe (F3d)
+        self.assert_blocks_undetermined(edit(BASE, (HELPER_OLD, HELPER_NEW)))
 
     def test_red_b_impl_drop_fn_body_edit_passes(self) -> None:
         self.assert_clean(edit(BASE, (DROP_OLD, DROP_NEW)))
@@ -221,7 +231,10 @@ class FnBodySafeShape(unittest.TestCase):
         self.assertEqual(after.count("#[test]"), BASE.count("#[test]"))
         self.assert_clean(after)
 
-    def test_red_d_gh1697_shape_passes(self) -> None:
+    def test_red_d_gh1697_shape_blocks_undetermined(self) -> None:
+        """Re-anchored (was: passes). The gh1697 shape includes the HELPER edit of
+        `run`, which the template `py_hostile` names."""
+        # user ruling 2026-12-06: template-named helper body edit is not proven safe (F3d)
         after = edit(
             BASE,
             (NEW_OLD, NEW_NEW), (DROP_OLD, DROP_NEW), (TEST_OLD, TEST_NEW),
@@ -230,7 +243,7 @@ class FnBodySafeShape(unittest.TestCase):
             (INNER_DOC_OLD, INNER_DOC_NEW), (OUTER_DOC_OLD, OUTER_DOC_NEW),
         )
         self.assertLess(after.index("#![allow("), after.index("mod tmp_root_support;"))
-        self.assert_clean(after)
+        self.assert_blocks_undetermined(after)
 
     # -- CONTROLS (each also carries the safe helper-body edit) -------------
     def test_control_template_body_edit_blocks(self) -> None:

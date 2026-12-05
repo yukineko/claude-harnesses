@@ -157,14 +157,20 @@ class FnBodyPathModShape(unittest.TestCase):
         self.assertIn(rc, (1, 2), f"must block (finding=1 / undetermined=2): rc={rc} " + out)
 
     # -- 1. accept ----------------------------------------------------------
-    def test_1_path_mod_after_inner_attr_and_doc_block_accepted(self) -> None:
+    def test_1_path_mod_after_inner_attr_and_doc_block_now_blocks_undetermined(self) -> None:
+        """Re-anchored (was: accepted). The path mod placement is still well formed, but
+        the HELPER edit changes the body of `run`, which the template `py_hostile`
+        names (`let out = run($prog);`)."""
+        # user ruling 2026-12-06: template-named helper body edit is not proven safe (F3d)
         after = edit(BASE, (HELPER_OLD, HELPER_NEW), (DOC_END, DOC_END + PATH_MOD_X))
         lines = after.splitlines()
         # The insert directly follows the //! block, which follows #![allow(..)].
         k = lines.index(PATH_MOD_X.rstrip("\n"))
         self.assertTrue(all(ln.startswith("//!") for ln in lines[1:k]))
         self.assertTrue(lines[0].startswith("#![allow("))
-        self.assert_clean(after)
+        rc, out = self.run_gate(after)
+        self.assertNotEqual(rc, 0, f"must block: rc={rc} " + out)
+        self.assertIn("undetermined", out)
 
     # -- 2. after an outer attribute ---------------------------------------
     def test_2_path_mod_between_test_attr_and_fn_rejected(self) -> None:

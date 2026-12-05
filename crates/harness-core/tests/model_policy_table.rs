@@ -8,6 +8,7 @@
 //!
 //! Written by an independent test author (CLAUDE.md 2(a)) before the
 //! implementation exists.
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use harness_core::model_policy::{
     canonical_tier, escalation_for_implementer, is_banned, skeptic_for, verifier_for, Escalation,
@@ -79,7 +80,14 @@ fn banned_is_never_permitted() {
 
 #[test]
 fn verifier_for_enumerated() {
-    let workers = ["haiku", "sonnet", "opus", "claude-sonnet-5-5", "unknown", ""];
+    let workers = [
+        "haiku",
+        "sonnet",
+        "opus",
+        "claude-sonnet-5-5",
+        "unknown",
+        "",
+    ];
     let suggestions: [Option<&str>; 6] = [
         None,
         Some("haiku"),
@@ -118,7 +126,10 @@ fn verifier_for_enumerated() {
     }
     // explicit spot checks
     assert_eq!(verifier_for("sonnet", Some("haiku")), Tier::Opus);
-    assert_eq!(verifier_for("claude-sonnet-5-5", Some("sonnet")), Tier::Opus);
+    assert_eq!(
+        verifier_for("claude-sonnet-5-5", Some("sonnet")),
+        Tier::Opus
+    );
     assert_eq!(verifier_for("haiku", None), Tier::Sonnet);
     assert_eq!(verifier_for("haiku", Some("opus")), Tier::Opus);
     assert_eq!(verifier_for("haiku", Some("haiku")), Tier::Sonnet);
@@ -155,7 +166,10 @@ fn skeptic_alternates_non_worker_tiers() {
 
 #[test]
 fn implementer_escalation() {
-    assert_eq!(escalation_for_implementer("haiku"), Escalation::To(Tier::Sonnet));
+    assert_eq!(
+        escalation_for_implementer("haiku"),
+        Escalation::To(Tier::Sonnet)
+    );
     for s in ["sonnet", "opus", "unknown", ""] {
         assert_eq!(escalation_for_implementer(s), Escalation::Ceiling, "{s:?}");
     }

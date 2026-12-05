@@ -27,6 +27,13 @@
 - **golden eval** — `*.jsonl` の期待値でオフライン回帰検証する仕組み。evalkit が実行、curate（playbook→golden）と replaykit（trace→golden）が供給する。
 - **span / trace** — condukt run の interpreter→worker→verifier を親子リンクした span 木（phase/model/ms/cost/status）。tracekit が記録・描画する。
 - **usage telemetry** — plugin/hook/CLI/skill の利用回数を `~/.harness/usage/` に記録する常設観測（本文は書かない）。記録欠落の日は 0 でなく `unmeasured`。設計は [DESIGN-autonomous-harness.md](DESIGN-autonomous-harness.md) S1。
+- **Ask learning loop（Ask 学習ループ）** — 人間が Ask に yes と答えた shape を learned Allow に昇格させる仕組み（`overwatch ask-learn`）。relay 再実行を main で本物の Ask にし、batch review で過去分を拾う。設計は [DESIGN-autonomous-harness.md](DESIGN-autonomous-harness.md) S6。
+- **batch review（バッチレビュー）** — 全 session の `ask-hardened-to-deny` を shape 単位に束ねて人間に聞き、provenance=manual の OutcomeRecord を learned state に書く一括確認。S6-2。
+- **provenance=manual** — 学習記録が対話 Ask ではなく batch review の人間回答由来であることを示す印。S6-2。
+- **rule consolidation（ルール統合）** — 断片化・重複した判定述語を束ねる変更。**verdict 保存**（blocks.jsonl の replay で差分 0）を機械で検査してから merge する。S7。
+- **fragmentation detector（断片化検出器）** — 同一ドメインの判定述語の分散を構文的に数える決定論的検出器。blastguard の shape 単位修正より先に入れる。S7-D1。
+- **knowledge store（知識 store）** — 局所で観測した問題（`problem_key`）に紐づく、版管理・出典付きの学習データ置き場。外部由来は常に untrusted で、RED と批准無しに規則化しない。S8。
+- **unlinked / undefined（連携）** — fugu-router episode の backlog 連携の 2 状態。`unlinked` は出荷後に id が運搬されなかった記録、`undefined` は出荷前の過去記録（backfill しない）。どちらも 0 や推測値にしない。S5 拡張。
 - **unmeasured** — 「データ無し・測定不能」を表す表示値。0 / pass / 問題なしと区別する（fail-closed の表示側）。
 - **reach_hash** — テストの call graph 到達集合（テスト本体＋到達コード＋include/fixture/build.rs 等の依存）の内容 hash。前回 pass と同一ならそのテストの実行は不適切（ユーザー裁定 2026-12-06）。判定不能は実行。S2。
 - **call-graph test selection** — `reach_hash` が変わったテストだけ実行する選択。graph が決まらないときだけ file/crate 単位の fallback に落とし、発動は log に記録して測定する。S2。
@@ -111,5 +118,5 @@
 - [fork-subagent-type.md](fork-subagent-type.md) — fork（subagent_type）の定義・context rot・監査独立性
 - [design-delegation-strategy-measurement.md](design-delegation-strategy-measurement.md) — fork/inline 選択のコスト最適性を計測する設計（`fork-subagent-type.md` の後続）
 - [jev-integration-scenes.md](jev-integration-scenes.md) — jev (TypeSafe System One) をどのシーンに配線してよいか／恒久的に配線しないか（Tier A/B/C）
-- [DESIGN-autonomous-harness.md](DESIGN-autonomous-harness.md) — ハーネス自身の開発を自律化する設計（S0 ロードマップ / S1 利用 telemetry / S2 テスト call-graph 選択 / S3 AI Optimizer / S4 prose 肥大防止）
+- [DESIGN-autonomous-harness.md](DESIGN-autonomous-harness.md) — ハーネス自身の開発を自律化する設計（S0 ロードマップ / S1 利用 telemetry / S2 テスト call-graph 選択 / S3 AI Optimizer / S4 prose 肥大防止 / S5 拡張 fugu-router↔backlog 連携 / S6 Ask 学習ループ / S7 ルール統合 / S8 知識獲得）
 - [backlog-tag-taxonomy.md](backlog-tag-taxonomy.md) — クロスプロジェクトで繰り返し発生する作業種別（worktree-hygiene / deploy-verify / network-infra 等）向けの共通 backlog タグ規約

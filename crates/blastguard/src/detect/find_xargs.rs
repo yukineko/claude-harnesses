@@ -656,7 +656,8 @@ fn xargs_feed_scan(tokens: &[&str], line: &str, seg_idx: usize, ctx: &Ctx<'_>) -
         for out in &outputs {
             match out {
                 Some(StageOutput::Paths(paths)) => {
-                    match placed_paths_feed(paths, stage, &remover, ctx) {
+                    match placed_paths_feed(paths, stage, &remover, remover_is_recursive(tokens), ctx)
+                    {
                         f @ Feed::System(_) => return f,
                         Feed::Undetermined(why) => {
                             undetermined.get_or_insert(why);
@@ -761,10 +762,26 @@ pub(super) fn xargs_feed_decision(
 /// the raw base — the directory the earlier `cd`s left (`cd /etc && find . |
 /// xargs rm`). With no base to place it against, it cannot be told apart from
 /// a system path.
-fn placed_paths_feed(paths: &[String], stage: &str, remover: &str, ctx: &Ctx<'_>) -> Feed {
+fn placed_paths_feed(
+    paths: &[String],
+    stage: &str,
+    remover: &str,
+    recursive: bool,
+    ctx: &Ctx<'_>,
+) -> Feed {
     let mut placed = Vec::with_capacity(paths.len());
     for p in paths {
         if p.starts_with('/') || p.starts_with('~') {
+            // The home directory (or an ancestor / container of it) fed to a
+            // remover is system harm, by the same judge as `rm -rf ~`.
+            if super::harm_mark::harms_system_in(ctx, "rm", p, recursive) {
+                if let Decision::Deny(marked) = Decision::deny_system_harm(format!(
+                    "`{stage}` feeds `xargs {remover}` the system or home directory `{p}`, and \
+xargs runs the remover on everything below it"
+                )) {
+                    return Feed::System(marked);
+                }
+            }
             placed.push(p.clone());
             continue;
         }
@@ -778,7 +795,7 @@ fn placed_paths_feed(paths: &[String], stage: &str, remover: &str, ctx: &Ctx<'_>
             }
         }
     }
-    match super::rm::rm_system_harm_deny(ctx, &placed, false) {
+    match super::rm::rm_system_harm_deny(ctx, &placed, recursive) {
         super::rm::SystemHarm::Deny(Decision::Deny(reason)) => {
             match Decision::deny_system_harm(format!(
                 "`{stage}` feeds `xargs {remover}` paths from a system directory, and xargs runs \
@@ -803,6 +820,20 @@ the remover on them — {reason}"
 
 /// The remover (`rm`/`unlink`) an `xargs` among `tokens` runs, when one does
 /// and its items come from stdin.
+/// True when the `rm` / `unlink` word of an `xargs` segment carries a
+/// recursive flag (`-r`, `-R`, `-rf`, `--recursive`) among the words after it.
+fn remover_is_recursive(tokens: &[&str]) -> bool {
+    let Some(at) = tokens
+        .iter()
+        .position(|t| matches!(normalized_command(t).as_str(), "rm" | "unlink"))
+    else {
+        return false;
+    };
+    tokens[at + 1..].iter().any(|t| {
+        *t == "--recursive" || (t.starts_with('-') && !t.starts_with("--") && t.contains(['r', 'R']))
+    })
+}
+
 fn xargs_remover(tokens: &[&str]) -> Option<String> {
     for idx in command_candidates(tokens) {
         if matches!(normalized_command(tokens[idx]).as_str(), "parallel" | "sem") {

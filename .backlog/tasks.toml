@@ -1,142 +1,4 @@
 [[task]]
-id = "15783cf1"
-title = "blastguard: rm -rf /var/* /srv/* (wildcard into system dir) is Deny without system-harm mark (learnable)"
-project = "/Users/yuki/src/harness"
-project_unresolved = false
-tags = [
-    "blastguard",
-    "fail-open",
-    "system-harm",
-    "p1",
-]
-touched_files = []
-status = "pending"
-notes = ""
-created_at = 1796447800
-updated_at = 1796447800
-weight = 0.0
-issue_number = 2071
-issue_url = "https://github.com/yukineko/claude-harnesses/issues/2071"
-rev = 0
-
-[task.repro]
-outcome = "reproduced"
-cmd = "cargo test -p blastguard --test system_harm_mark_gaps_red_20261205 -- --include-ignored wildcard_var_srv_is_marked"
-rev = "f0939ec0da565f60663809fd7b37980bbc93f391"
-observed_at = 1796447800
-detail = """
-exit 101: 
-   Compiling blastguard v0.2.1364 (/Users/yuki/src/.harness-worktrees/session-7ee2c7d1/crates/blastguard)
-    Finished `test` profile [unoptimized + debuginfo] target(s) in 8.01s
-     Running tests/system_harm_mark_gaps_red_20261205.rs (target/debug/deps/system_harm_mark_gaps_red_20261205-9197c215b1e01ea9)
-error: test failed, to rerun pass `-p blastguard --test system_harm_mark_gaps_red_20261205`"""
-
-[[task]]
-id = "0977d1f3"
-title = "blastguard: rm -rf ~ / /home / /Users (wrapped or bare) is Deny without system-harm mark (learnable)"
-project = "/Users/yuki/src/harness"
-project_unresolved = false
-tags = [
-    "blastguard",
-    "fail-open",
-    "system-harm",
-    "p1",
-]
-touched_files = []
-status = "pending"
-notes = ""
-created_at = 1796447997
-updated_at = 1796447997
-weight = 0.0
-issue_number = 2072
-issue_url = "https://github.com/yukineko/claude-harnesses/issues/2072"
-rev = 0
-
-[task.repro]
-outcome = "reproduced"
-cmd = "cargo test -p blastguard --test system_harm_mark_gaps_red_20261205 -- --include-ignored wrapped_home_is_marked"
-rev = "f0939ec0da565f60663809fd7b37980bbc93f391"
-observed_at = 1796447997
-detail = """
-exit 101: marked
-
-test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 4 filtered out; finished in 0.33s
-
-    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.18s
-     Running tests/system_harm_mark_gaps_red_20261205.rs (target/debug/deps/system_harm_mark_gaps_red_20261205-9197c215b1e01ea9)
-error: test failed, to rerun pass `-p blastguard --test system_harm_mark_gaps_red_20261205`"""
-
-[[task]]
-id = "a7234968"
-title = "blastguard: find /var|/srv -delete is Deny without system-harm mark (learnable)"
-project = "/Users/yuki/src/harness"
-project_unresolved = false
-tags = [
-    "blastguard",
-    "fail-open",
-    "system-harm",
-    "p1",
-]
-touched_files = []
-status = "pending"
-notes = ""
-created_at = 1796448017
-updated_at = 1796448017
-weight = 0.0
-issue_number = 2073
-issue_url = "https://github.com/yukineko/claude-harnesses/issues/2073"
-rev = 0
-
-[task.repro]
-outcome = "reproduced"
-cmd = "cargo test -p blastguard --test system_harm_mark_gaps_red_20261205 -- --include-ignored wrappers_var_srv_are_marked"
-rev = "f0939ec0da565f60663809fd7b37980bbc93f391"
-observed_at = 1796448017
-detail = """
-exit 101: marked
-
-test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 4 filtered out; finished in 0.60s
-
-    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.09s
-     Running tests/system_harm_mark_gaps_red_20261205.rs (target/debug/deps/system_harm_mark_gaps_red_20261205-9197c215b1e01ea9)
-error: test failed, to rerun pass `-p blastguard --test system_harm_mark_gaps_red_20261205`"""
-
-[[task]]
-id = "850544c8"
-title = "blastguard: env rm -rf '/var' (quoted system dir) is Deny without system-harm mark (learnable)"
-project = "/Users/yuki/src/harness"
-project_unresolved = false
-tags = [
-    "blastguard",
-    "fail-open",
-    "system-harm",
-    "p1",
-]
-touched_files = []
-status = "pending"
-notes = ""
-created_at = 1796448038
-updated_at = 1796448038
-weight = 0.0
-issue_number = 2074
-issue_url = "https://github.com/yukineko/claude-harnesses/issues/2074"
-rev = 0
-
-[task.repro]
-outcome = "reproduced"
-cmd = "cargo test -p blastguard --test system_harm_mark_gaps_red_20261205 -- --include-ignored spellings_are_marked"
-rev = "f0939ec0da565f60663809fd7b37980bbc93f391"
-observed_at = 1796448038
-detail = """
-exit 101: marked
-
-test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 4 filtered out; finished in 0.46s
-
-    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.09s
-     Running tests/system_harm_mark_gaps_red_20261205.rs (target/debug/deps/system_harm_mark_gaps_red_20261205-9197c215b1e01ea9)
-error: test failed, to rerun pass `-p blastguard --test system_harm_mark_gaps_red_20261205`"""
-
-[[task]]
 id = "0137399a"
 title = "blastguard: perl -pi programs still Allow via odd quote delimiters, shift-vs-heredoc, format body, IPC'Cmd, Module::Load (fail-open)"
 project = "/Users/yuki/src/harness"
@@ -168,3 +30,34 @@ exit 101: n 2.96s
     Finished `test` profile [unoptimized + debuginfo] target(s) in 10.95s
      Running tests/perl_exec_leftover_red_20261205.rs (target/debug/deps/perl_exec_leftover_red_20261205-4ab3a07079da84ee)
 error: test failed, to rerun pass `-p blastguard --test perl_exec_leftover_red_20261205`"""
+
+[[task]]
+id = "1628e831"
+title = "blastguard: source/. of unknown content still Allow (curl -o/mv/cp writer then . f, . /dev/stdin, pipe-parallel writer) (fail-open)"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "blastguard",
+    "fail-open",
+    "p1",
+]
+touched_files = []
+status = "pending"
+notes = ""
+created_at = 1796457262
+updated_at = 1796457262
+weight = 0.0
+issue_number = 2080
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2080"
+rev = 0
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p blastguard --test source_residual_fail_open_red_20261205"
+rev = "204e6edd7e4afab69f9196232aed54202dc6dc20"
+observed_at = 1796457262
+detail = """
+exit 101:  blastguard v0.2.1389 (/Users/yuki/src/.harness-worktrees/session-7ee2c7d1/crates/blastguard)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 20.98s
+     Running tests/source_residual_fail_open_red_20261205.rs (target/debug/deps/source_residual_fail_open_red_20261205-4d4871f4570c49bd)
+error: test failed, to rerun pass `-p blastguard --test source_residual_fail_open_red_20261205`"""

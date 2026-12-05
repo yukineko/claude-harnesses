@@ -1608,6 +1608,16 @@ fn analyze_segment_with(
     if let Some(deny) = acc.record(rm::known_path_harm(&tokens, seg, line, seg_idx, ctx)) {
         return deny;
     }
+    // The feed verdicts come BEFORE the command-word loop: a feed from a system
+    // directory is a MARKED Deny, and the loop's plain shape Deny of the same
+    // `xargs rm -rf` (which cannot see the producer) would otherwise win and
+    // lose the mark.
+    if let Some(deny) = acc.record(find_xargs::xargs_feed_decision(&tokens, line, seg_idx, ctx)) {
+        return deny;
+    }
+    if let Some(deny) = acc.record(find_xargs::parallel_feed_decision(&tokens, line, seg_idx)) {
+        return deny;
+    }
     // D3: every candidate command word; deny if ANY is destructive (`command_candidates`).
     for idx in command_candidates(&tokens) {
         if let Some(ask) = readonly::ack_exported_ask(&tokens, idx, line, seg_idx) {
@@ -1624,12 +1634,6 @@ fn analyze_segment_with(
         )) {
             return deny;
         }
-    }
-    if let Some(deny) = acc.record(find_xargs::xargs_feed_decision(&tokens, line, seg_idx, ctx)) {
-        return deny;
-    }
-    if let Some(deny) = acc.record(find_xargs::parallel_feed_decision(&tokens, line, seg_idx)) {
-        return deny;
     }
 
     // ASK-2: an UNRECOGNISED wrapper standing in front of a destructive command

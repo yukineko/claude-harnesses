@@ -230,7 +230,7 @@ fn every_reading_on_line(c: &str, scope: &SafeRoots) -> Decision {
     // each — judges the text with the line's own literal bindings already
     // resolved (`W=/x; sed -i … $W/f` is judged as `sed -i … /x/f`). One
     // resolver, run once, before anything else; see `static_bindings`.
-    let resolved = static_bindings::resolve_static_bindings(c);
+    let resolved = static_bindings::resolve_static_bindings(c, scope.home_real());
     // Backlog 5ab1661f (ruling 2026-11-30): the git-environment / git-config
     // range rows. A Deny from them is final; they never lower anything.
     let probe = |t: &str| -> Option<String> {

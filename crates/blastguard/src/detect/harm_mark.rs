@@ -57,7 +57,14 @@ fn mark_system_harm(tokens: &[&str], idx: usize, ctx: &Ctx<'_>, decision: Decisi
     let rest = &tokens[idx + 1..];
     let targets: Vec<String> = match cmd.as_str() {
         "rm" => rm_operands(rest),
-        "find" if rest.contains(&"-delete") => find_roots(rest),
+        "find" if rest.contains(&"-delete") || find_exec_remover(rest) => find_roots(rest),
+        // `parallel rm -rf ::: /var`: the words after `:::` are what it removes.
+        "parallel" if rest.iter().any(|t| normalized_command(t) == "rm") => rest
+            .iter()
+            .skip_while(|t| **t != ":::")
+            .skip(1)
+            .map(|t| (*t).to_string())
+            .collect(),
         "truncate" => owned(positional_operands(
             rest,
             &["-s", "--size", "-r", "--reference", "-o", "--io-blocks"],
@@ -78,8 +85,15 @@ fn mark_system_harm(tokens: &[&str], idx: usize, ctx: &Ctx<'_>, decision: Decisi
         "osascript" if reason.contains("`osascript` tells ") => quoted_paths(&rest.join(" ")),
         _ => return decision,
     };
+    // Shapes that reach a whole tree: recursive `rm`, `find -delete` / `-exec rm`,
+    // `parallel rm`, recursive chmod/chown. (A glob widens an operand itself.)
+    let wide = match cmd.as_str() {
+        "rm" => has_short(rest, 'r') || has_short(rest, 'R') || rest.contains(&"--recursive"),
+        "find" | "parallel" | "chmod" | "chown" | "chgrp" => true,
+        _ => false,
+    };
     let facts = HarmFacts {
-        system_target: targets.iter().any(|t| harms_system(ctx, &cmd, t)),
+        system_target: targets.iter().any(|t| harms_system_in(ctx, &cmd, t, wide)),
         reason: reason.clone(),
     };
     judge(&facts, decision)
@@ -136,7 +150,16 @@ fn rm_operands(rest: &[&str]) -> Vec<String> {
 pub(super) fn find_delete_harms_system(rest: &[&str], ctx: &Ctx<'_>) -> bool {
     find_roots(rest)
         .iter()
-        .any(|t| harms_system(ctx, "find", t))
+        .any(|t| harms_system_in(ctx, "find", t, true))
+}
+
+/// True when a `find` runs `rm` / `unlink` through `-exec`, `-execdir` or
+/// `-ok` (the removal reaches every match under the roots).
+fn find_exec_remover(rest: &[&str]) -> bool {
+    rest.windows(2).any(|w| {
+        matches!(w[0], "-exec" | "-execdir" | "-ok" | "-okdir")
+            && matches!(normalized_command(w[1]).as_str(), "rm" | "unlink")
+    })
 }
 
 /// find predicates whose next word is a FILE find writes (name table).
@@ -181,6 +204,9 @@ fn quoted_paths(program: &str) -> Vec<String> {
         .collect()
 }
 
+/// Account containers: deleting one deletes every home below it.
+const HOME_CONTAINERS: &[&str] = &["/home", "/Users"];
+
 /// True when `operand` of `verb` names `/`, a path at or below a system
 /// directory ([`crate::scope::is_inside_system_dir`]), a raw disk device, the
 /// home directory itself, or an irreplaceable home-level asset (`~/.ssh`,
@@ -194,10 +220,25 @@ fn quoted_paths(program: &str) -> Vec<String> {
 /// deletes ([`super::system_paths`]): an rsync that empties `$HOME` or
 /// `~/.ssh` is the same system harm as `rm -rf ~` (SUBSET.md ruling 3).
 pub(super) fn harms_system(ctx: &Ctx<'_>, verb: &str, operand: &str) -> bool {
+    harms_system_in(ctx, verb, operand, false)
+}
+
+/// [`harms_system`] with `wide`: the command's SHAPE reaches a whole tree
+/// (recursive, `find -delete`, a glob), so `/var`, `/private/var` and `/srv`
+/// count as system too. A single-file operation there keeps its base verdict.
+/// Only the session's own TMPDIR (a safe root) escapes under `/var/folders`.
+pub(super) fn harms_system_in(ctx: &Ctx<'_>, verb: &str, operand: &str, wide: bool) -> bool {
+    // Statically readable spelling: quotes removed, a glob cut back to its
+    // glob-free directory (emptying or thinning a directory harms it).
+    let (spelled, globbed) = static_spelling(operand);
+    // A quoted `~` is not tilde-expanded (it names the relative path `./~`).
+    let tilde_ok = !operand.starts_with(['\'', '"']);
+    let operand = spelled.as_str();
     let home = ctx.scope.home_real().map(|h| h.trim_end_matches('/'));
     let expanded = match home {
         Some(h) => ["${HOME}", "$HOME", "~"]
             .iter()
+            .filter(|p| tilde_ok || **p != "~")
             .find_map(|p| {
                 operand.strip_prefix(p).and_then(|rest| {
                     (rest.is_empty() || rest.starts_with('/')).then(|| format!("{h}{rest}"))
@@ -217,7 +258,17 @@ pub(super) fn harms_system(ctx: &Ctx<'_>, verb: &str, operand: &str) -> bool {
     // The home directory and its irreplaceable assets have no escape: a
     // session whose project IS `$HOME` (cwd `~`) owns it as a safe root, and
     // `rm -rf ~` there is the worst case, not a confined one.
-    let is_home = |p: &str| home.is_some_and(|h| p.trim_end_matches('/') == h);
+    // Also the user-account containers themselves (`/home`, `/Users`) and any
+    // ancestor of the real home: deleting one deletes every home below it.
+    // Only the session model's home counts (never the process environment).
+    let is_home = |p: &str| {
+        let p = p.trim_end_matches('/');
+        HOME_CONTAINERS.contains(&p)
+            // `/Users/<name>`, `/home/<name>`: some account's home directory.
+            || p.rsplit_once('/')
+                .is_some_and(|(parent, name)| !name.is_empty() && HOME_CONTAINERS.contains(&parent))
+            || home.is_some_and(|h| p == h || (!p.is_empty() && h.starts_with(&format!("{p}/"))))
+    };
     if candidates.iter().any(|p| is_home(p))
         || ctx
             .scope
@@ -226,15 +277,89 @@ pub(super) fn harms_system(ctx: &Ctx<'_>, verb: &str, operand: &str) -> bool {
     {
         return true;
     }
+    // The session's own TMPDIR and everything inside it is never system harm,
+    // the root itself included. Judged AFTER home: the home directory and its
+    // assets keep their mark whatever TMPDIR says.
+    if ctx.scope.within_own_temp(&lexical) {
+        return false;
+    }
     let is_system = |p: &str| {
         let p = p.trim_end_matches('/');
-        p.is_empty() || crate::scope::is_inside_system_dir(p) || is_raw_disk(p)
+        p.is_empty()
+            || crate::scope::is_inside_system_dir(p)
+            || is_raw_disk(p)
+            // `/var`, `/private/var`, `/srv` (and below, wildcard spellings
+            // included): the deletion principle's table, minus `/dev`.
+            || ((wide || globbed) && is_var_srv_system(p))
     };
     // A system path the session owns (a project checked out under `/opt` —
     // strictly inside a safe root, as for `rm_system_harm_deny`) escapes.
+    // A glob names the CHILDREN of `lexical`: confinement is judged on one.
+    let confine = if globbed {
+        format!("{}/x", lexical.trim_end_matches('/'))
+    } else {
+        lexical.clone()
+    };
     candidates.iter().any(|p| is_system(p))
-        && ctx.confined_root(verb, &[lexical.as_str()]).is_none()
+        && ctx.confined_root(verb, &[confine.as_str()]).is_none()
 }
+
+/// True at or below `/var`, `/private/var` or `/srv` (the deletion principle's
+/// table, minus `/dev`). `/var/folders` is included: only the session's own
+/// TMPDIR escapes, through the safe-root confinement of the callers.
+pub(super) fn is_var_srv_system(p: &str) -> bool {
+    !p.starts_with("/dev") && crate::deletion::is_system_path(p)
+}
+
+/// The statically readable spelling of `operand`: quote characters removed
+/// (when nothing expands or escapes inside), and, when it holds a glob, its
+/// leading glob-free directory (`/var/log/*.log` -> `/var/log`; `/var/lo*` ->
+/// `/var`; `./*` -> `.`). The flag says a glob was cut off.
+fn static_spelling(operand: &str) -> (String, bool) {
+    let plain = if operand.contains(['\\', '$', '`']) {
+        operand.to_string()
+    } else {
+        operand.replace(['\'', '"'], "")
+    };
+    if !plain.contains(['*', '?', '[']) {
+        return (plain, false);
+    }
+    let absolute = plain.starts_with('/');
+    // Walk the components with each glob component standing for ONE unknown
+    // directory (`\u{1}`): a later `..` pops it (or a real component below
+    // it), so `T/*/../..` is the parent of `T`, not `T`. The dir is what lies
+    // before the first unknown component left on the stack.
+    let mut stack: Vec<&str> = Vec::new();
+    for c in plain.split('/') {
+        match c {
+            "" | "." => {}
+            ".." => {
+                if stack.last().is_some_and(|l| *l != "..") {
+                    stack.pop();
+                } else if !absolute {
+                    stack.push("..");
+                }
+            }
+            c if c.contains(['*', '?', '[']) => stack.push(UNKNOWN_COMPONENT),
+            c => stack.push(c),
+        }
+    }
+    let known: Vec<&str> = stack
+        .into_iter()
+        .take_while(|c| *c != UNKNOWN_COMPONENT)
+        .collect();
+    let dir = known.join("/");
+    let dir = match (dir.is_empty(), absolute) {
+        (true, true) => "/".to_string(),
+        (true, false) => ".".to_string(),
+        (false, true) => format!("/{dir}"),
+        (false, false) => dir,
+    };
+    (dir, true)
+}
+
+/// Stands for one glob-matched directory component in [`static_spelling`].
+const UNKNOWN_COMPONENT: &str = "\u{1}";
 
 /// A block device that IS a disk or partition (`/dev/disk0`, `/dev/rdisk2s1`,
 /// `/dev/sda`, `/dev/nvme0n1`): raw bytes written there destroy a filesystem.

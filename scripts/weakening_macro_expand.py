@@ -29,9 +29,13 @@ out. `expand_or_untouched_is_safe` returns True only when ALL of these hold:
       whose name occurs exactly once in the file (masked text) on their own
       side, and (b) top-level `const` / `static` items of ANY length proven
       unreferenced: every occurrence of the name outside the item sits in a
-      plain `#[test]` fn or in another proven-unreferenced top-level item
-      (`_unreached_changed_consts`; any `use`, type/impl item, macro text or
-      inline `{NAME}` format argument occurrence blocks). Any change to `use`, `fn`, `impl`, `mod`, attributes, a
+      plain `#[test]` fn (whose own name is itself unreferenced) or in
+      another proven-unreferenced top-level item (`_unreached_changed_consts`;
+      any `use`, type/impl item, macro text or inline `{NAME` format
+      occurrence outside such spans blocks; an out-of-file `mod x;`,
+      `#[macro_use]`, `include!` or `paste!` anywhere refuses every cut). This
+      proves "no GENERATED test reads it", not "no test reads it". Case (a)
+      also refuses an inline `{NAME` occurrence in the raw text. Any change to `use`, `fn`, `impl`, `mod`, attributes, a
       literal or a comment outside those items is not proven;
     - (check-test-weakening.py also calls `changed_fn_hits_template` before the
       3rd/4th shapes: a changed fn named in a template body is not proven.)
@@ -350,6 +354,12 @@ def expand_or_untouched_is_safe(before: str, after: str, masked_b: str, masked_a
 
 _CONST_ITEM_RE = re.compile(
     r"(?<![\w$])(?:pub(?:\s*\([^()]*\))?\s+)?(?:const|static)\s+(?:mut\s+)?([A-Za-z_]\w*)\s*:")
+# Code the file's own text cannot bound: an out-of-file `mod x;`, `#[macro_use]`,
+# `include!` and identifier-building macros -- any of them in the file refuses
+# every const cut.
+_OPAQUE_RE = re.compile(
+    r"\bmod\s+[A-Za-z_]\w*\s*;|#\s*\[\s*macro_use\b|\binclude(?:_str|_bytes)?\s*!"
+    r"|\bpaste\s*!|\bconcat_idents\s*!")
 _IDENT_RE = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
 
 
@@ -385,12 +395,16 @@ def _unreached_changed_consts(before, after, masked_b, masked_a, tests_b, tests_
     (`_unreferenced_items`, on both sides). Any other occurrence -- a `use`
     alias, a struct/enum/type/impl/trait item, a macro invocation or template,
     an inline `{NAME}` format argument in a string, a nested fn -- means no cut.
-    LIMITS (not proven): a name occurring in no text (`include!`, `concat!`
-    built identifiers, `stringify!`) and a top-level fn reached only by a
-    mechanism that never writes its name (trait-object dispatch is irrelevant
-    to a free fn; `#[ctor]`-style attribute registration is not seen). An
+    The proof is "no GENERATED test reads it" (plain tests may read it -- that
+    is the point), not "no test reads it". A file with an out-of-file
+    `mod x;`, `#[macro_use]`, `include!` or `paste!` / `concat_idents!` is
+    refused outright (`_OPAQUE_RE`). LIMITS (not proven): a name built by
+    `concat!` and a top-level fn reached only by a mechanism that never writes
+    its name (e.g. `#[ctor]`-style attribute registration). An
     undeterminable item (duplicate or undelimitable) answers no span, so the
     caller keeps refusing."""
+    if _OPAQUE_RE.search(masked_b) or _OPAQUE_RE.search(masked_a):
+        return [], []
     cb, ca = _const_items(masked_b), _const_items(masked_a)
     fb, fa = _fn_bodies(masked_b), _fn_bodies(masked_a)
     if cb is None or ca is None or fb is None or fa is None:
@@ -417,15 +431,25 @@ def _depth_at(masked: str) -> list:
 
 def _unreferenced_items(raw, masked, consts, fns, tests):
     """Names of top-level (depth 0) const/static/fn items every occurrence of
-    which, outside the item's own span, sits inside a plain `#[test]` fn or
-    inside another item of this same set (greatest fixpoint: start with all
-    items, drop one while any occurrence is elsewhere). `elsewhere` is anything
-    else: a `use`, struct/enum/type/impl/trait item, a macro invocation or
-    template body (`lazy_static!`, `macro_rules!`), a nested fn, or an inline
+    which, outside the item's own span, sits inside another item of this same
+    set -- plain `#[test]` fns included, as items whose own name must also be
+    unreferenced (greatest fixpoint: start with all items, drop one while any
+    occurrence is elsewhere). `elsewhere` is anything outside those live
+    spans: a `use`, struct/enum/type/impl/trait item, a macro invocation or
+    template body (`lazy_static!`, `macro_rules!`), a nested fn (these block
+    only when they are not inside a live or test span), or an inline
     format argument `{NAME` / `{NAME:` inside a string literal (searched in the
     RAW text, where masking hides it)."""
     depth = _depth_at(masked)
     spans: dict = {}
+    # plain #[test] fns are items too: an occurrence inside a test is a safe
+    # sink only while that test's own name occurs nowhere outside it (a template
+    # calling a test fn by name makes it live).
+    for s, e in tests:
+        fm = re.search(r"\bfn\s+([A-Za-z_][A-Za-z0-9_]*)", masked[s:e])
+        if fm is None or depth[s] != 0:
+            continue
+        spans.setdefault(fm.group(1), []).append((s, e))
     for n, (s, e) in consts.items():
         if depth[s] == 0:
             spans.setdefault(n, []).append((s, e))
@@ -444,7 +468,7 @@ def _unreferenced_items(raw, masked, consts, fns, tests):
         for n in sorted(live):
             own = spans[n]
             for p in occ[n]:
-                if any(s <= p < e for s, e in own) or any(s <= p < e for s, e in tests):
+                if any(s <= p < e for s, e in own):
                     continue
                 if any(s <= p < e for m in live if m != n for s, e in spans[m]):
                     continue

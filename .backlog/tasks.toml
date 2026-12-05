@@ -137,38 +137,6 @@ test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 4 filtered out; 
 error: test failed, to rerun pass `-p blastguard --test system_harm_mark_gaps_red_20261205`"""
 
 [[task]]
-id = "56e92fdf"
-title = "blastguard: perl -pi programs using qx/do/eval/system sprintf are Allow (fail-open; sprintf onto /etc/hosts is system harm)"
-project = "/Users/yuki/src/harness"
-project_unresolved = false
-tags = [
-    "blastguard",
-    "fail-open",
-    "system-harm",
-    "p1",
-]
-touched_files = []
-status = "pending"
-notes = ""
-created_at = 1796451574
-updated_at = 1796451574
-weight = 0.0
-issue_number = 2076
-issue_url = "https://github.com/yukineko/claude-harnesses/issues/2076"
-rev = 0
-
-[task.repro]
-outcome = "reproduced"
-cmd = "cargo test -p blastguard --test perl_exec_fail_open_red_20261205"
-rev = "add2111989d836cf58418a2e2235cb5dc34f9f47"
-observed_at = 1796451574
-detail = """
-exit 101:   Compiling blastguard v0.2.1378 (/Users/yuki/src/.harness-worktrees/red-perl-exec-fail-open/crates/blastguard)
-    Finished `test` profile [unoptimized + debuginfo] target(s) in 10.53s
-     Running tests/perl_exec_fail_open_red_20261205.rs (target/debug/deps/perl_exec_fail_open_red_20261205-07e705f5dfe52816)
-error: test failed, to rerun pass `-p blastguard --test perl_exec_fail_open_red_20261205`"""
-
-[[task]]
 id = "aa2fa8ac"
 title = "blastguard: '. <file> && cmd > path' Denied (source taints redirect though no earlier command writes the file; FP)"
 project = "/Users/yuki/src/harness"

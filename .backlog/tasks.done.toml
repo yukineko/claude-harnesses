@@ -105302,3 +105302,73 @@ rev = "f053ed95737fee0c1943c8d86524e0291b280003"
 kind = "not-executed"
 executed = false
 note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"
+
+[[task]]
+id = "56e92fdf"
+title = "blastguard: perl -pi programs using qx/do/eval/system sprintf are Allow (fail-open; sprintf onto /etc/hosts is system harm)"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "blastguard",
+    "fail-open",
+    "system-harm",
+    "p1",
+]
+touched_files = []
+status = "done"
+notes = ""
+created_at = 1796451574
+updated_at = 1796455947
+weight = 0.0
+issue_number = 2076
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2076"
+issue_closed_at = 1796455950
+rev = 1
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p blastguard --test perl_exec_fail_open_red_20261205"
+rev = "add2111989d836cf58418a2e2235cb5dc34f9f47"
+observed_at = 1796451574
+detail = """
+exit 101:   Compiling blastguard v0.2.1378 (/Users/yuki/src/.harness-worktrees/red-perl-exec-fail-open/crates/blastguard)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 10.53s
+     Running tests/perl_exec_fail_open_red_20261205.rs (target/debug/deps/perl_exec_fail_open_red_20261205-07e705f5dfe52816)
+error: test failed, to rerun pass `-p blastguard --test perl_exec_fail_open_red_20261205`"""
+
+[task.closure]
+reason = "fixed"
+
+[task.closure.green]
+runner = "cargo-test"
+cmd = "cargo test -p blastguard --test perl_exec_fail_open_red_20261205"
+exit = 0
+passed = 9
+rev = "e7f6c166ef4611774a7a1340d9810adcd7112cd0"
+observed_at = 1796455927
+output_digest = "sha256:f4137d6753c085de761d8c30cd131d9d2a9550be1315e1660601f414ff734420"
+excerpt = """
+
+running 9 tests
+test perl_system_sprintf_onto_system_file_is_deny ... ok
+test perl_inert_programs_mentioning_do_exec_stay_allow ... ok
+test perl_round4_inert_programs_stay_allow ... ok
+test perl_round3_inert_programs_stay_allow ... ok
+test perl_use_lib_is_deny_but_plain_pragmas_stay_allow ... ok
+test perl_qx_do_eval_programs_are_not_allow ... ok
+test perl_round4_exec_programs_are_not_allow ... ok
+test perl_exec_forms_still_allowed_at_head_are_not_allow ... ok
+test perl_round3_exec_programs_are_not_allow ... ok
+
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 6.83s
+
+   Compiling blastguard v0.2.1386 (/Users/yuki/src/.harness-worktrees/session-7ee2c7d1/crates/blastguard)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 12.16s
+     Running tests/perl_exec_fail_open_red_20261205.rs (target/debug/deps/perl_exec_fail_open_red_20261205-0876d91e2f1a3adf)
+"""
+
+[task.closure.red]
+rev = "4b3543800c87b5eeca4460d29294577b269a2371"
+kind = "not-executed"
+executed = false
+note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"

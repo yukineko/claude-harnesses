@@ -229,6 +229,32 @@ class MacroConstOutside(unittest.TestCase):
         rc, out = self.base_then_head(head, base)
         self.assertEqual(rc, 0, f"j5: output={out!r}")
 
+    # ---- fourth round (k1, k1b, k2): local non-template macro ----
+
+    CHECK_MIN = ("macro_rules! check_min {\n    () => {\n"
+                 "        assert!([0u8; 8].len() >= MIN);\n    };\n}\n\n")
+
+    def test_k1_local_macro_mentioning_const_invoked_by_template_blocks(self) -> None:
+        rc, out = self._reach(self.CHECK_MIN, "check_min!(); assert!($v >= 0);")
+        self.assertNotEqual(rc, 0, f"k1: output={out!r}")
+
+    def test_k1b_local_macro_via_plain_test_called_by_template_blocks(self) -> None:
+        extra = self.CHECK_MIN + "#[test]\nfn sanity() {\n    check_min!();\n}\n\n"
+        rc, out = self._reach(extra, "sanity(); assert!($v >= 0);")
+        self.assertNotEqual(rc, 0, f"k1b: output={out!r}")
+
+    def test_k2_local_macro_without_const_and_helper_for_plain_tests_is_clean(self) -> None:
+        const = "const LOCK: &str = {};\n\n"
+        extra = ("macro_rules! check_min {\n    () => {\n"
+                 "        assert!([0u8; 8].len() >= 1);\n    };\n}\n\n"
+                 "fn lock_text() -> String {\n    LOCK.to_string()\n}\n\n"
+                 "#[test]\nfn plain_k2() {\n    assert_eq!(lock_text().len(), 3);\n}\n\n")
+        tmpl = TEMPLATE.replace("assert_eq!($v, 1);", "check_min!(); assert!($v >= 0);")
+        base = const.format('"a\\n\\\nb"') + extra + tmpl + INVOCATIONS
+        head = const.format('r#"a\nb"#') + extra + tmpl + INVOCATIONS
+        rc, out = self.base_then_head(head, base)
+        self.assertEqual(rc, 0, f"k2: output={out!r}")
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -96,3 +96,37 @@ exit 101: : FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 5 filtered out; f
     Finished `test` profile [unoptimized + debuginfo] target(s) in 0.10s
      Running tests/quoted_glob_arg_not_redirect_fp_20261120.rs (target/debug/deps/quoted_glob_arg_not_redirect_fp_20261120-e496cee47af9de0b)
 error: test failed, to rerun pass `-p blastguard --test quoted_glob_arg_not_redirect_fp_20261120`"""
+
+[[task]]
+id = "419bd9f2"
+title = "blastguard: man -P/-H <program> (pager/browser option runs a program) is Allow"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "blastguard",
+    "fail-open",
+    "p1",
+]
+touched_files = []
+status = "pending"
+notes = ""
+created_at = 1796446853
+updated_at = 1796446853
+weight = 0.0
+issue_number = 2069
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2069"
+rev = 0
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p blastguard --test host_power_off_allow_red_20261202 -- --include-ignored man_pager_option_with_separate_program_is_not_allow"
+rev = "7482ce043bf5b58db3ab4262e218bbd08c563036"
+observed_at = 1796446853
+detail = """
+exit 101: not_allow
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 4 filtered out; finished in 0.07s
+
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.11s
+     Running tests/host_power_off_allow_red_20261202.rs (target/debug/deps/host_power_off_allow_red_20261202-e1bea60df3096377)
+error: test failed, to rerun pass `-p blastguard --test host_power_off_allow_red_20261202`"""

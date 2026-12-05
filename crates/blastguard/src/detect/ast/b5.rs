@@ -638,8 +638,7 @@ fn classify_walk(
     let Some(first) = cmd.argv.get(k) else {
         return Decision::Allow;
     };
-    // An undetermined command word may be an interpreter (Table B common
-    // rules): Undetermined.
+    // An undetermined command word may be an interpreter: Undetermined.
     let name = match literal(first) {
         Ok(name) => name,
         Err(r) => {
@@ -648,7 +647,8 @@ fn classify_walk(
             ))
         }
     };
-    if name.contains('/') && !dirname(name).is_some_and(|d| SYSTEM_BIN_DIRS.contains(&d)) {
+    let sys_dir = |d: &str| SYSTEM_BIN_DIRS.contains(&d);
+    if name.contains('/') && basename(name) != "node" && !dirname(name).is_some_and(sys_dir) {
         let target = super::eval::resolve_at(&cmd.cwd, Value::Literal(name.to_string()));
         if let Some(d) = written_then_run(text, commands, idx, &target, Runner::Direct, judge) {
             return d;

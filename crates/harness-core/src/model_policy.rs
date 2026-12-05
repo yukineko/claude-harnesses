@@ -9,14 +9,17 @@
 //!   route suggestion cannot override it). Implementers are never
 //!   model-escalated: only haiku -> sonnet is a ladder step; sonnet/opus/
 //!   unknown hit the ceiling, and the caller replans and then asks the user.
-//!   fugu clamps forbidden implementer models to sonnet. modelguard uses
-//!   this same matcher ([`canonical_tier`] / [`is_banned`]) so the hook and
-//!   the orchestrator cannot drift apart.
+//!   fugu clamps forbidden implementer models to sonnet. modelguard is
+//!   planned to use this same matcher ([`canonical_tier`] / [`is_banned`]) so
+//!   the hook and the orchestrator cannot drift apart; a later task of this
+//!   run wires it (NOT yet adopted at the time of writing).
 //!
-//! Matching is word-boundary based: the model string is lowercased and split
-//! on non-alphanumeric characters, and a tier or banned name is recognised
-//! only when a whole token equals it. No substring heuristics, so `xopusy`
-//! or `supersonic` never collapse to a tier.
+//! Tier matching is word-boundary based: the model string is lowercased and
+//! split on non-alphanumeric characters, and a tier is recognised only when a
+//! whole token equals it (so `xopusy` or `supersonic` never collapse to a
+//! tier); two different tier tokens (`claude-opus-sonnet`) are ambiguous and
+//! yield `None`. The ban is the opposite, restrictive direction: fable/mythos
+//! anywhere in the lowercased string (substring) is banned.
 //!
 //! Unknown input never maps to a permissive answer: [`Role::permits`] is
 //! false for an unrecognised model and [`escalation_for_implementer`]
@@ -55,20 +58,29 @@ fn tokens(model: &str) -> Vec<String> {
         .collect()
 }
 
-/// Canonical tier of a model string, by whole-token match (ladder order:
-/// haiku, sonnet, opus). `None` when no token is a tier name.
+/// Canonical tier of a model string, by whole-token match. `None` when no
+/// token is a tier name, or when tokens name two different tiers
+/// (ambiguous = undetermined, never a guess).
 pub fn canonical_tier(model: &str) -> Option<Tier> {
     let toks = tokens(model);
-    Tier::LADDER
-        .into_iter()
-        .find(|t| toks.iter().any(|tok| tok == t.as_str()))
+    let mut found: Option<Tier> = None;
+    for t in Tier::LADDER {
+        if toks.iter().any(|tok| tok == t.as_str()) {
+            if found.is_some() {
+                return None;
+            }
+            found = Some(t);
+        }
+    }
+    found
 }
 
-/// True when any token of the model string is a banned name (fable/mythos).
+/// True when the lowercased string contains a banned name (fable/mythos)
+/// anywhere. Deliberately substring-based (restrictive direction, CLAUDE.md
+/// section 3), unlike tier matching.
 pub fn is_banned(model: &str) -> bool {
-    tokens(model)
-        .iter()
-        .any(|tok| BANNED.contains(&tok.as_str()))
+    let m = model.to_lowercase();
+    BANNED.iter().any(|b| m.contains(b))
 }
 
 /// Who a model is being chosen for.

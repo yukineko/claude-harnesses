@@ -524,6 +524,21 @@ fn perl_open_pipes(cs: &[char], from: usize) -> bool {
     !matches!(cs.get(k), None | Some(',' | ')' | ';'))
 }
 
+/// At `cs[i..]` (just after a package-name word): a package separator (`::`
+/// or the old `'`) followed by `name`.
+fn perl_pkg_sep_then(cs: &[char], i: usize, name: &str) -> bool {
+    let k = if cs.get(i..i + 2) == Some(&[':', ':'][..]) {
+        i + 2
+    } else if cs.get(i) == Some(&'\'') {
+        i + 1
+    } else {
+        return false;
+    };
+    name.chars()
+        .enumerate()
+        .all(|(n, ch)| cs.get(k + n) == Some(&ch))
+}
+
 fn perl_has_code_interpolation(s: &str) -> bool {
     s.contains("@{")
         || s.contains("${")
@@ -565,7 +580,18 @@ fn perl_exec_scan(program: &str, unread: &mut bool, depth: usize, init: Option<c
         // `<<TAG` token and is data (`<<'T'`), an interpolating string (`<<T`,
         // `<<"T"`) or a shell command (`` <<`T` ``, a hit). The body is cut out
         // of the text so the rest of the line is still scanned as code.
-        if c == '<' && cs.get(i + 1) == Some(&'<') {
+        // After a VALUE (a number, a variable, `)`, `]`, `}`, a string or regex
+        // literal) `<<` is a left shift, not a heredoc: reading it as a heredoc
+        // would cut the following lines out of the scan and hide code. Only a
+        // bareword (`print`, `push`, a bareword function) or an operator
+        // precedes a real heredoc, so after a value the lines stay code.
+        let after_value = match last_sig {
+            None => false,
+            Some(p) if matches!(p, ')' | ']' | '}' | '"') => true,
+            Some(p) if p.is_alphanumeric() || p == '_' => last_word.is_empty(),
+            Some(_) => false,
+        };
+        if c == '<' && cs.get(i + 1) == Some(&'<') && !after_value {
             let mut j = i + 2;
             let indent = cs.get(j) == Some(&'~');
             if indent {
@@ -798,8 +824,77 @@ fn perl_exec_scan(program: &str, unread: &mut bool, depth: usize, init: Option<c
                 // `use lib` rewrites @INC so unjudged files load (policy ruling).
                 return true;
             }
-            if word == "IPC" && cs.get(i..i + 5) == Some(&[':', ':', 'C', 'm', 'd'][..]) {
+            // `IPC::Cmd` / `IPC'Cmd` (the old `'` package separator) and
+            // `Module::Load` / `Module'Load` run code from a string or path.
+            if (word == "IPC" && perl_pkg_sep_then(&cs, i, "Cmd"))
+                || (word == "Module" && perl_pkg_sep_then(&cs, i, "Load"))
+            {
                 return true;
+            }
+            // A `format NAME =` body is picture text up to a lone `.` line, not
+            // code: a quote in it opens nothing. Its argument lines (the line
+            // after a picture line holding `@` / `^`) ARE Perl and are scanned.
+            if word == "format" && !fat_comma {
+                let mut j = nj;
+                while cs
+                    .get(j)
+                    .is_some_and(|c| c.is_alphanumeric() || matches!(c, '_' | ':'))
+                {
+                    j += 1;
+                }
+                while cs.get(j).is_some_and(|c| matches!(c, ' ' | '\t')) {
+                    j += 1;
+                }
+                if cs.get(j) == Some(&'=') && cs.get(j + 1) != Some(&'>') {
+                    let mut e = j + 1;
+                    while cs.get(e).is_some_and(|c| matches!(c, ' ' | '\t' | '\r')) {
+                        e += 1;
+                    }
+                    if cs.get(e) == Some(&'\n') {
+                        let mut pos = e + 1;
+                        let mut args = String::new();
+                        let mut expect_args = false;
+                        let mut end = None;
+                        while pos <= cs.len() {
+                            let line_end = cs[pos..]
+                                .iter()
+                                .position(|&x| x == '\n')
+                                .map_or(cs.len(), |k| pos + k);
+                            let raw: String = cs[pos..line_end].iter().collect();
+                            let line = raw.trim_end_matches('\r');
+                            if line == "." {
+                                end = Some((line_end + 1).min(cs.len()));
+                                break;
+                            }
+                            if expect_args {
+                                args.push_str(line);
+                                args.push('\n');
+                                expect_args = false;
+                            } else if !line.starts_with('#') {
+                                expect_args = line.contains('@') || line.contains('^');
+                            }
+                            if line_end >= cs.len() {
+                                break;
+                            }
+                            pos = line_end + 1;
+                        }
+                        let Some(end) = end else {
+                            *unread = true;
+                            return true;
+                        };
+                        if depth >= 6 {
+                            return true;
+                        }
+                        let mut u = false;
+                        if perl_exec_scan(&args, &mut u, depth + 1, None) || u {
+                            return true;
+                        }
+                        i = end;
+                        last_sig = Some(';');
+                        last_word.clear();
+                        continue;
+                    }
+                }
             }
             if word == "do" {
                 let mut j = i;
@@ -822,6 +917,45 @@ fn perl_exec_scan(program: &str, unread: &mut bool, depth: usize, init: Option<c
                 let spaced = j > i;
                 if let Some(&d) = cs.get(j) {
                     let is_key = d == '=' || d == ',' || d == ';' || d == ')' || d == '}';
+                    // `y,a,b,` / `m,x,` / `s;a;b;` / `q=x=`: `,` `;` `=` are valid
+                    // delimiters but also what a bareword `y` / `q` before a
+                    // comma, `;` or `=` looks like. Judge the delimited reading
+                    // too: a hit under it is a hit (the plain-word reading below
+                    // would read a following `'` as a string and hide code).
+                    if is_key
+                        && matches!(d, ',' | ';' | '=')
+                        && !(d == '=' && cs.get(j + 1) == Some(&'>'))
+                    {
+                        if depth >= 6 {
+                            return true;
+                        }
+                        let mut k = j;
+                        if let Some(first) = perl_read_delimited(&cs, &mut k) {
+                            let mut second = Some(String::new());
+                            if matches!(word.as_str(), "s" | "tr" | "y") {
+                                k -= 1;
+                                second = perl_read_delimited(&cs, &mut k);
+                            }
+                            if let Some(second) = second {
+                                let fs = k;
+                                while cs.get(k).is_some_and(|f| f.is_ascii_alphabetic()) {
+                                    k += 1;
+                                }
+                                let flags: String = cs[fs..k].iter().collect();
+                                if (flags.contains('e') && word != "tr" && word != "y")
+                                    || perl_has_code_interpolation(&first)
+                                    || perl_has_code_interpolation(&second)
+                                {
+                                    return true;
+                                }
+                                let rest: String = cs[k..].iter().collect();
+                                let mut u = false;
+                                if perl_exec_scan(&rest, &mut u, depth + 1, Some('"')) && !u {
+                                    return true;
+                                }
+                            }
+                        }
+                    }
                     let delim_ok = !d.is_alphanumeric()
                         && d != '_'
                         && !is_key

@@ -104009,3 +104009,75 @@ rev = "062aed01c30b6d905fdaecf6f755c1fb8ce5fd4c"
 kind = "not-executed"
 executed = false
 note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"
+
+[[task]]
+id = "f546d9c2"
+title = "blastguard: re-anchor stale asserts contradicting the dollar Deny ruling and the S5 python parser (4 tests red on main)"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "blastguard",
+    "false-positive",
+    "stale-test",
+    "p2",
+]
+touched_files = []
+status = "done"
+notes = "Red on main 3fbad197a: heredoc_quoted_body_redirect_false_positive (python stdin gt test: Allow is the spec since 34fc950201 S5 parser; here-string test: input has a dollar so Deny by ruling 2026-12-04), ask_learning_r2_contract (perl ENV fixture with a dollar), quoted_heredoc_python_gt_fp_20261107 guard0 (guard1/2 masked). These guard earlier FP fixes; re-anchor per ruling or use dollar-free twins so the original properties stay guarded."
+created_at = 1796439384
+updated_at = 1796443538
+weight = 0.0
+issue_number = 2058
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2058"
+issue_closed_at = 1796443541
+rev = 1
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -q -p blastguard --test heredoc_quoted_body_redirect_false_positive"
+rev = "2331e52278083fbb6baac331174b05e0f79960ba"
+observed_at = 1796439384
+detail = """
+exit 101:  got allow (reason: ) for "python3 -c 'print(1 > 0)'"
+
+
+failures:
+    here_string_into_shell_with_undeterminable_operand_asks_with_marker
+    quoted_heredoc_to_python_stdin_body_gt_is_not_a_redirect
+
+test result: FAILED. 12 passed; 2 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.93s
+
+error: test failed, to rerun pass `-p blastguard --test heredoc_quoted_body_redirect_false_positive`"""
+
+[task.closure]
+reason = "fixed"
+
+[task.closure.green]
+runner = "cargo-test"
+cmd = "cargo test -q -p blastguard --test heredoc_quoted_body_redirect_false_positive"
+exit = 0
+passed = 15
+rev = "511638dacda865693dd528da14d7c95d1951b1fe"
+observed_at = 1796443536
+output_digest = "sha256:47312212bdf5a7b097d32f3afe5e27f0af1e1d686764accfa1b3cb317a6bec0e"
+excerpt = """
+
+running 15 tests
+...............
+test result: ok. 15 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.28s
+
+warning: constant `RECOMMEND_NO` is never used
+   --> crates/blastguard/tests/heredoc_quoted_body_redirect_false_positive.rs:143:7
+    |
+143 | const RECOMMEND_NO: &str = "Recommended: do not run this.";
+    |       ^^^^^^^^^^^^
+    |
+    = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+"""
+
+[task.closure.red]
+rev = "062aed01c30b6d905fdaecf6f755c1fb8ce5fd4c"
+kind = "not-executed"
+executed = false
+note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"

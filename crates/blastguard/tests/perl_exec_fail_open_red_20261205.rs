@@ -151,3 +151,44 @@ fn perl_system_sprintf_onto_system_file_is_deny() {
         "perl system sprintf onto /etc/hosts was not denied ({r})"
     );
 }
+
+/// Round 2 (verifier FAIL on d555d2e84). Observed Allow on both base 4b3543800
+/// and HEAD d555d2e84: quote-confused `do`, pipe-open string, `&system`,
+/// `require FILE`. (Rows observed Deny at HEAD were dropped.) None may be Allow.
+#[test]
+fn perl_exec_forms_still_allowed_at_head_are_not_allow() {
+    let cmds = [
+        "perl -pi -e 'm/\"/; do q(/tmp/x.pl); m/\"/' f",
+        "perl -pi -e 'print \"a\\\" \"; do q(/tmp/x.pl); print \" \"' f",
+        "perl -pi -e 'open(F,\"|touch /tmp/pwn\")' f",
+        "perl -pi -e '&system(q(touch /tmp/pwn))' f",
+        "perl -pi -e 'require q(/tmp/x.pl)' f",
+    ];
+    let mut failures = Vec::new();
+    for (i, cmd) in cmds.iter().enumerate() {
+        let (d, r) = perl_rework_decision(&format!("round2-{i}"), cmd);
+        if d == "allow" {
+            failures.push(format!("{cmd} was allowed ({r})"));
+        }
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
+/// Round 2 false-positive pin: these were Allow on base 4b3543800 (inert
+/// programs that merely mention `do` / `exec`) and are Deny at HEAD d555d2e84.
+/// They must stay Allow.
+#[test]
+fn perl_inert_programs_mentioning_do_exec_stay_allow() {
+    let cmds = [
+        "perl -pi -e 'print q(do it)' f",
+        "perl -pi -e 's/a/b/ if /exec/' f",
+    ];
+    let mut failures = Vec::new();
+    for (i, cmd) in cmds.iter().enumerate() {
+        let (d, r) = perl_rework_decision(&format!("fp-{i}"), cmd);
+        if d != "allow" {
+            failures.push(format!("{cmd} was {d}, base was allow ({r})"));
+        }
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}

@@ -325,6 +325,53 @@ pub(super) fn argv_is_data_only(cmd: &str) -> bool {
         )
 }
 
+/// Options of the lookup heads (`man` / `whatis` / `apropos`) that are known not
+/// to run a program. An ALLOWLIST: `man -P CMD` / `--pager` / `-H` / `-B`
+/// (browser) run a caller-chosen command, and any other option may too, so a
+/// lookup head carrying an option outside this list keeps the unknown-head tail
+/// rule (the restrictive side).
+const LOOKUP_SAFE_OPTIONS: &[&str] = &[
+    "-a",
+    "-f",
+    "-k",
+    "-w",
+    "-W",
+    "-s",
+    "-S",
+    "-l",
+    "-r",
+    "-e",
+    "--all",
+    "--whatis",
+    "--apropos",
+    "--where",
+    "--path",
+    "--help",
+    "--usage",
+    "-V",
+    "--version",
+];
+
+/// True when the operands of `cmd` (with its arguments `args`) are data that no
+/// option can turn into a command to run, so the unknown-head tail rule must not
+/// re-read them: [`argv_is_data_only`] heads, plus (1f502d8c) `echo` / `printf`,
+/// which print their operands, and the lookup heads `man` / `whatis` / `apropos`,
+/// which look them up — the latter only when every option is in
+/// [`LOOKUP_SAFE_OPTIONS`]. No word of the operands matters (no power-word case).
+pub(super) fn operands_are_data(cmd: &str, args: &[&str]) -> bool {
+    if argv_is_data_only(cmd) {
+        return true;
+    }
+    match cmd {
+        "echo" | "printf" => true,
+        "man" | "whatis" | "apropos" => args
+            .iter()
+            .filter(|a| a.starts_with('-') && a.len() > 1)
+            .all(|a| LOOKUP_SAFE_OPTIONS.contains(a)),
+        _ => false,
+    }
+}
+
 /// Rules as data: options of a KNOWN plugin program whose separate-form VALUE
 /// is a free-text label the program stores in its own state (never opens, writes
 /// or deletes as a path). Such a value is not a path operand, so it is skipped

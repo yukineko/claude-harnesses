@@ -36,6 +36,9 @@ pub mod class {
     pub const CRONTAB_REMOVE: &str = "crontab_remove";
     /// `chattr` で引数に `+i` を含む。
     pub const CHATTR_IMMUTABLE: &str = "chattr_immutable";
+    /// `shutdown` / `reboot` / `poweroff` / `halt`, or `systemctl` with the
+    /// `reboot` / `poweroff` / `halt` / `kexec` subcommand (host power-off).
+    pub const HOST_POWER_OFF: &str = "host_power_off";
     /// `shred`。全ターゲットが安全な root の内側と確定できなかった。
     pub const SHRED: &str = "shred";
     /// `shred`。全ターゲットが安全な root の内側と確定できた (影響範囲が有限)。

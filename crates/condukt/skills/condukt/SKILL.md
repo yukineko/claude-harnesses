@@ -727,7 +727,8 @@ PLAN_EXIT=$?
 1. N 体の skeptic subagent を **1 メッセージで並列 Task 起動**する。各 Task の description は
    `"<t.id>-skeptic<k>"`。モデルは `condukt state skeptic-model --worker "<worker_model>"
    --index <k>` で決定論的に解決する（worker とは異なる tier を保証し、複数 skeptic がいる
-   場合は残り tier に分散させる）。
+   場合は残り tier に分散させる）。skeptic は必ず `subagent_type: condukt:condukt-verifier` で起動する
+   （modelguard の CONTROLS が検証系 subagent としてこの型を前提にする。model は上記 skeptic-model の出力を指定）。
 2. 各 skeptic のプロンプトは次を指示する（既定は abstain ＝ 判定不能）: 「done_criteria と実装差分を読み、
    done_criteria 違反をコード上の逐語引用 (file:line) と経路で立証できたら refute、全 done_criteria を
    満たすことを同水準の逐語引用と経路追跡で立証できたら pass、どちらも示せなければ abstain」。
@@ -1037,7 +1038,8 @@ verifier が fail したら、**同じターン内で**以下を実行して再�
    DIRECTIVE=$(echo "$REPLAN" | jq -r '.directive')
    ```
 4. `DIRECTIVE` で 3 値分岐する:
-   - **`escalate_model`**: 従来通り `suggested_model` を 1 ティア上げ (haiku→sonnet、sonnet→opus)、
+   - **`escalate_model`**: haiku 実装担当だけを 1 ティア上げる (haiku→sonnet のみ。実装担当は sonnet であり、
+     sonnet / opus は model 昇格しない — 2026-12-06 ユーザー裁定、`harness_core::model_policy`。sonnet の失敗は `replan` → 上限後 `escalate_to_user` になる)、
      そのタスク用の**新しい per-task worktree** を作成し、`failure_context` と escalated model で Phase 5 worker を再起動する
      （**元の decomposition の同じタスクをそのまま**再実行 — タスク形は変えない）。
    - **`replan`**: **model は上げない**。`$REPLAN` は `handoff.instruction` フィールドを含み、これが
@@ -1049,9 +1051,9 @@ verifier が fail したら、**同じターン内で**以下を実行して再�
      fail-soft でユーザーにエスカレーションする（`.user_escalation` の文言を報告）。これは自律モードでも残る安全停止
      (worker blocked と同種の give-up) として扱い、ループを止めてユーザーの指示を仰ぐ。
 
-リトライ上限: **ティア数 = 最大 3 回** (haiku 初回 → sonnet 1回目 → opus 2回目) で escalate_model、
+リトライ上限: **model 昇格は haiku→sonnet の 1 回のみ** (sonnet 実装担当は昇格しない — 2026-12-06 裁定)、
 **replan = 最大 1 回** (最初の replan が自身も失敗したら escalate_to_user に fail-soft)。
-opus で失敗した場合、または初回から opus を使っていた場合は即 escalate_to_user (それ以上上げられず、replan 上限も限定的)。
+sonnet / opus で失敗した場合は model を上げず replan、replan 上限後は escalate_to_user。
 
 **決定論の循環ブレーカー (cost・failure-streak・stall を1本に集約した停止ゲート)**: 上記のカスケード上限に加えて、
 自己駆動ループ (flow など) や再試行の各イテレーションは `condukt circuit check --run RID` を consult する。この 1

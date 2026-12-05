@@ -36,18 +36,13 @@
 //! FORMATTING here is deterministic Rust, the actual re-decomposition stays
 //! the interpreter LLM's job.
 
+use harness_core::model_policy::{canonical_tier, escalation_for_implementer, Escalation, Tier};
 use serde::Serialize;
 
 /// The deterministic replan-attempt cap (phase-4 DoD#3): at most this many
 /// replans per task before the cascade fail-softs to user escalation. Keeps
 /// the replan loop finite (a replan that itself fails must not replan forever).
 pub const MAX_REPLANS: usize = 1;
-
-/// Known model tiers, cheapest → strongest. Kept local (rather than reusing
-/// `verify::TIERS`) since that table is private to `verify.rs` and this
-/// module's tier concern (top-tier detection) is narrower than the verifier's
-/// (distinct-model resolution).
-const TIERS: [&str; 3] = ["haiku", "sonnet", "opus"];
 
 /// The top tier: once a worker is here and still failing, there is no
 /// stronger tier left to escalate to.
@@ -143,30 +138,11 @@ pub struct ReplanDirective {
     pub user_escalation: Option<String>,
 }
 
-/// Collapse a model string to its canonical tier keyword when recognised
-/// (e.g. `"claude-opus-4"` → `"opus"`), else the trimmed lowercase string.
-/// Empty/garbage input collapses to an empty/garbage string, never panics.
-///
-/// Matching is token/word-boundary based, not substring: the model string is
-/// split on non-alphanumeric characters, and a tier is recognised only if one
-/// of the resulting tokens equals the tier keyword exactly. This avoids
-/// false positives like `"isonnet"` or `"opuscule"` spuriously collapsing to
-/// `"sonnet"`/`"opus"`.
-fn canonical_tier(model_tier: &str) -> String {
-    let m = model_tier.trim().to_lowercase();
-    let tokens: Vec<&str> = m.split(|c: char| !c.is_alphanumeric()).collect();
-    for t in TIERS {
-        if tokens.contains(&t) {
-            return t.to_string();
-        }
-    }
-    m
-}
-
 /// True iff `model_tier` denotes the top tier (`opus`) — no higher tier to
-/// escalate to.
+/// escalate to. Tier recognition is the shared `harness_core::model_policy`
+/// matcher (word-boundary, never substring).
 fn is_top_tier(model_tier: &str) -> bool {
-    canonical_tier(model_tier) == TOP_TIER
+    canonical_tier(model_tier) == Some(Tier::Opus)
 }
 
 /// True iff `reason` carries any scope/done_criteria-mismatch marker.
@@ -253,6 +229,23 @@ pub fn classify_failure(
         return FailureClassification {
             resolution: Resolution::Replan,
             reason: reason_text.to_string(),
+        };
+    }
+
+    // 2026-12-06 ruling (harness_core::model_policy): an implementer is
+    // sonnet and is never model-escalated. A recognised tier at the
+    // escalation ceiling (sonnet) is replanned (cap -> escalate_to_user).
+    // An unrecognised tier keeps the legacy fall-through (see notes).
+    if canonical_tier(model_tier).is_some()
+        && escalation_for_implementer(model_tier) == Escalation::Ceiling
+    {
+        return FailureClassification {
+            resolution: Resolution::Replan,
+            reason: format!(
+                "model_tier '{model_tier}' is an implementer at the model-escalation ceiling \
+                 (2026-12-06 ruling: implementer=sonnet is never model-escalated) → replan, \
+                 then escalate to the user"
+            ),
         };
     }
 
@@ -562,7 +555,9 @@ mod proptests {
         fn structured_scope_mismatch_false_ignores_prose_on_non_top_tier(
             reason in ".{0,80}", failed in ".{0,40}",
         ) {
-            let c = classify_failure(&reason, &failed, "sonnet", Some(false));
+            // Re-anchored per user ruling 2026-12-06 (implementer=sonnet is never
+            // model-escalated): was "sonnet"; haiku is still model-escalated.
+            let c = classify_failure(&reason, &failed, "haiku", Some(false));
             prop_assert_eq!(c.resolution, Resolution::EscalateModel);
         }
     }
@@ -614,13 +609,13 @@ mod tests {
     /// collapses to the expected tier after the word-boundary fix.
     #[test]
     fn canonical_tier_recognises_known_model_names() {
-        assert_eq!(canonical_tier("claude-haiku-4-5"), "haiku");
-        assert_eq!(canonical_tier("claude-sonnet-5"), "sonnet");
-        assert_eq!(canonical_tier("claude-opus-4-8"), "opus");
-        assert_eq!(canonical_tier("claude-opus-4-8[1m]"), "opus");
-        assert_eq!(canonical_tier("haiku"), "haiku");
-        assert_eq!(canonical_tier("sonnet"), "sonnet");
-        assert_eq!(canonical_tier("opus"), "opus");
+        assert_eq!(canonical_tier("claude-haiku-4-5"), Some(Tier::Haiku));
+        assert_eq!(canonical_tier("claude-sonnet-5"), Some(Tier::Sonnet));
+        assert_eq!(canonical_tier("claude-opus-4-8"), Some(Tier::Opus));
+        assert_eq!(canonical_tier("claude-opus-4-8[1m]"), Some(Tier::Opus));
+        assert_eq!(canonical_tier("haiku"), Some(Tier::Haiku));
+        assert_eq!(canonical_tier("sonnet"), Some(Tier::Sonnet));
+        assert_eq!(canonical_tier("opus"), Some(Tier::Opus));
     }
 
     /// Strings that contain a tier keyword as a substring but not as a
@@ -629,11 +624,10 @@ mod tests {
     #[test]
     fn canonical_tier_rejects_substring_false_positives() {
         for m in ["xopusy", "opuscule", "supersonic", "isonnet"] {
-            let c = canonical_tier(m);
-            assert_eq!(c, m.to_lowercase(), "{m:?} must not collapse to a tier");
+            assert_eq!(canonical_tier(m), None, "{m:?} must not collapse to a tier");
             assert!(
-                !TIERS.contains(&c.as_str()),
-                "{m:?} incorrectly canonicalised to tier {c:?}"
+                !Tier::LADDER.iter().any(|t| Some(*t) == canonical_tier(m)),
+                "{m:?} incorrectly canonicalised to a ladder tier"
             );
             // These must not be classified as top-tier either.
             assert!(!is_top_tier(m), "{m:?} must not be treated as top tier");
@@ -699,11 +693,13 @@ mod tests {
         let c = classify_failure(
             "assertion `left == right` failed\n  left: 3\n right: 4",
             "foo::bar",
-            "sonnet",
+            // Re-anchored per user ruling 2026-12-06 (implementer=sonnet is never
+            // model-escalated): was "sonnet"; haiku is still model-escalated.
+            "haiku",
             None,
         );
         assert_eq!(c.resolution, Resolution::EscalateModel);
-        assert!(c.reason.contains("sonnet"), "{}", c.reason);
+        assert!(c.reason.contains("haiku"), "{}", c.reason);
     }
 
     #[test]
@@ -714,7 +710,8 @@ mod tests {
 
     #[test]
     fn type_mismatch_below_top_tier_escalates_model() {
-        let c = classify_failure("expected `String`, found `&str`", "", "sonnet", None);
+        // Re-anchored per user ruling 2026-12-06: was "sonnet".
+        let c = classify_failure("expected `String`, found `&str`", "", "haiku", None);
         assert_eq!(c.resolution, Resolution::EscalateModel);
     }
 
@@ -823,12 +820,14 @@ mod tests {
             "assertion `left == right` failed",
             "foo::bar",
             "diff --git a/x b/x",
-            "sonnet",
+            // Re-anchored per user ruling 2026-12-06 (implementer=sonnet is never
+            // model-escalated): was "sonnet".
+            "haiku",
             "some done_criteria",
             "some task",
             None,
         )
-        .expect_err("ordinary implementation bug at sonnet should resolve to EscalateModel");
+        .expect_err("ordinary implementation bug at haiku should resolve to EscalateModel");
         assert_eq!(err.resolution, Resolution::EscalateModel);
     }
 
@@ -962,7 +961,9 @@ mod tests {
             "assertion `left == right` failed",
             "foo::bar",
             "diff",
-            "sonnet",
+            // Re-anchored per user ruling 2026-12-06 (implementer=sonnet is never
+            // model-escalated): was "sonnet".
+            "haiku",
             "criteria",
             "task",
             5, // replan_count = 5 (doesn't matter)
@@ -1156,7 +1157,8 @@ mod tests {
         let c = classify_failure(
             "SCOPE MISMATCH: this looks like a scope mismatch in prose",
             "",
-            "sonnet",
+            // Re-anchored per user ruling 2026-12-06: was "sonnet".
+            "haiku",
             Some(false),
         );
         assert_eq!(
@@ -1177,7 +1179,8 @@ mod tests {
         assert_eq!(with_marker.resolution, Resolution::Replan);
 
         let without_marker =
-            classify_failure("assertion failed: left != right", "", "sonnet", None);
+            // Re-anchored per user ruling 2026-12-06: was "sonnet".
+            classify_failure("assertion failed: left != right", "", "haiku", None);
         assert_eq!(without_marker.resolution, Resolution::EscalateModel);
     }
 

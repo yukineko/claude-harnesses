@@ -177,6 +177,10 @@ system 1; #""##,
 a "
 E
 system 1; #""##,
+            r##"print STDERR <<E;
+a "
+E
+system 1; #""##,
         ],
     );
 }
@@ -190,7 +194,7 @@ fn f2_heredoc_data_mentioning_system_or_backticks_is_allow() {
 the system is up
 E
 "##,
-            r##"print $fh <<E;
+            r##"print STDERR <<E;
 run `make`
 E
 "##,

@@ -170,10 +170,11 @@ fn c1_control_literal_system_destinations_stay_not_allowed() {
 }
 
 #[test]
-fn c2_control_safe_variable_destination_is_allowed() {
+fn c2_variable_destination_is_deny_by_dollar_ruling() {
     let f = Fx::new("c2");
     let cmd = format!("L={}; cp notes.txt $L", f.safe());
-    assert_eq!(f.bash(&cmd), "allow", "control must be Allow: {cmd}");
+    // re-anchored: ruling 2026-12-04 any $ -> Deny
+    assert_eq!(f.bash(&cmd), "deny", "any `$` must be Deny: {cmd}");
 }
 
 #[test]

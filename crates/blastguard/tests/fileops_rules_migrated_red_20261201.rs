@@ -83,6 +83,16 @@ fn system_target_fileops_denied_by_engine_rule_with_id() {
     let toml = fs::read_to_string(crate_path("rules/fileops.toml"))
         .unwrap_or_else(|e| panic!("cannot read rules/fileops.toml: {e}"));
     assert!(!toml.trim().is_empty(), "rules/fileops.toml is empty");
+    // re-anchored: C11 (3d40e7691) moved system-target attribution to
+    // rules/system_harm_mark.toml (`harm-mark-system-target`); the id must still be
+    // defined in one of the engine rule files.
+    let mark = fs::read_to_string(crate_path("rules/system_harm_mark.toml"))
+        .unwrap_or_else(|e| panic!("cannot read rules/system_harm_mark.toml: {e}"));
+    assert!(
+        !mark.trim().is_empty(),
+        "rules/system_harm_mark.toml is empty"
+    );
+    let toml = format!("{toml}\n{mark}");
     for cmd in DENY_ROWS {
         let (fin, diff) = compose_detect(cmd, Decision::Allow, None);
         assert!(

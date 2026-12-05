@@ -105049,3 +105049,69 @@ rev = "e928383bbf3380b4716179270dcb95bd4417de84"
 kind = "not-executed"
 executed = false
 note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"
+
+[[task]]
+id = "419bd9f2"
+title = "blastguard: man -P/-H <program> (pager/browser option runs a program) is Allow"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "blastguard",
+    "fail-open",
+    "p1",
+]
+touched_files = []
+status = "done"
+notes = ""
+created_at = 1796446853
+updated_at = 1796448422
+weight = 0.0
+issue_number = 2069
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2069"
+issue_closed_at = 1796448424
+rev = 1
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p blastguard --test host_power_off_allow_red_20261202 -- --include-ignored man_pager_option_with_separate_program_is_not_allow"
+rev = "7482ce043bf5b58db3ab4262e218bbd08c563036"
+observed_at = 1796446853
+detail = """
+exit 101: not_allow
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 4 filtered out; finished in 0.07s
+
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.11s
+     Running tests/host_power_off_allow_red_20261202.rs (target/debug/deps/host_power_off_allow_red_20261202-e1bea60df3096377)
+error: test failed, to rerun pass `-p blastguard --test host_power_off_allow_red_20261202`"""
+
+[task.closure]
+reason = "fixed"
+
+[task.closure.green]
+runner = "cargo-test"
+cmd = "cargo test -p blastguard --test man_pager_verifier_20261205"
+exit = 0
+passed = 3
+rev = "887042875077a1f03c9c887f38d5ac2eb68225a5"
+observed_at = 1796448397
+output_digest = "sha256:5636918528c49ac5702eb1d2fc2b459b0aeed64ca7a4c006c861425ec0534abc"
+excerpt = """
+
+running 3 tests
+test quoted_destructive_pager_value_is_system_harm_deny ... ok
+test shell_composed_env_wrapped_and_manopt_pagers_are_not_allow ... ok
+test benign_lookups_and_known_pagers_stay_allow ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.08s
+
+   Compiling blastguard v0.2.1369 (/Users/yuki/src/.harness-worktrees/session-7ee2c7d1/crates/blastguard)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 23.05s
+     Running tests/man_pager_verifier_20261205.rs (target/debug/deps/man_pager_verifier_20261205-15eee3cd1bb1fd40)
+"""
+
+[task.closure.red]
+rev = "7482ce043bf5b58db3ab4262e218bbd08c563036"
+kind = "not-executed"
+executed = false
+note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"

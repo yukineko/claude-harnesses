@@ -31,37 +31,6 @@ exit 101: /home/hiroyuki_nakayama/src/.harness-worktrees/session-7177fd2a/crates
 error: test failed, to rerun pass `-p blastguard --test shadow_readonly_partial_allow_red_20261202`"""
 
 [[task]]
-id = "aa561e6d"
-title = "blastguard: stdin-fed interpreter program (cat x.sh | sh, sh < x.sh, xargs sh -c) must be Deny, not Ask (ruling 2026-12-02)"
-project = "/home/hiroyuki_nakayama/src/harness"
-project_unresolved = false
-tags = [
-    "blastguard",
-    "fail-open",
-    "p1",
-]
-touched_files = []
-status = "pending"
-notes = "User ruling 2026-12-02 verbatim: 正直ファイル内にあるコマンドをそのままshellにながされるとかのpipeとかは死ぬので、Denyとかにすべきかと思う / Denyにして. Scope (AskUserQuestion): stdin 経由だけ Deny. Named script files (bash scripts/x.sh) stay Ask; literal stdin (echo ls | sh) keeps body judgement. Live 0.2.1192 observed Ask for all cases. Spec: docs/specs/blastguard.md last section. RED test 27f660444."
-created_at = 1796175195
-updated_at = 1796175195
-weight = 0.0
-issue_number = 2060
-issue_url = "https://github.com/yukineko/claude-harnesses/issues/2060"
-rev = 0
-
-[task.repro]
-outcome = "reproduced"
-cmd = "cargo test -p blastguard --test stdin_program_to_interpreter_deny_red_20261202 -- --include-ignored"
-rev = "27f660444f0c83e886f9f981656fa5181efd5c35"
-observed_at = 1796175195
-detail = """
-exit 101: oyuki_nakayama/src/.harness-worktrees/fix-887c26fe/crates/blastguard)
-    Finished `test` profile [unoptimized + debuginfo] target(s) in 12.71s
-     Running tests/stdin_program_to_interpreter_deny_red_20261202.rs (target/debug/deps/stdin_program_to_interpreter_deny_red_20261202-13f5d2d11e1daa0f)
-error: test failed, to rerun pass `-p blastguard --test stdin_program_to_interpreter_deny_red_20261202`"""
-
-[[task]]
 id = "d83ff7b3"
 title = "blastguard: text written to a file via quoted heredoc must be neither Ask nor Deny for its content (ruling 2026-12-02)"
 project = "/home/hiroyuki_nakayama/src/harness"
@@ -107,21 +76,22 @@ touched_files = []
 status = "pending"
 notes = "User ruling 2026-12-02 verbatim: 正直ファイル内にあるコマンドをそのままshellにながされるとかのpipeとかは死ぬので、Denyとかにすべきかと思う / Denyにして; scope stdin 経由だけ Deny. Observed Allow via hook binary (fix-887c26fe 1780fa9c8, scratchpad b6/b7) and cargo test at ee178b7c4. Separate responsibility from interpreter detection (aa561e6d / fix-887c26fe): the program runs on a remote host / container / pod / at queue. Candidate family: C5 Egress or C6 StdinProgram (docs/specs/blastguard-family-catalog.md). Not covered: other executors (nix develop -c, systemd-run --pipe, batch, crontab -)."
 created_at = 1796185142
-updated_at = 1796185142
+updated_at = 1796444482
 weight = 0.0
 issue_number = 2062
 issue_url = "https://github.com/yukineko/claude-harnesses/issues/2062"
-rev = 0
+rev = 1
 
 [task.repro]
 outcome = "reproduced"
-cmd = "cargo test -p blastguard --test remote_deferred_stdin_exec_red_20261202"
-rev = "ee178b7c42b6bc77744f3e4224678889a0db28c3"
-observed_at = 1796185142
+cmd = "cargo test -p blastguard --test remote_deferred_stdin_exec_red_20261202 -- --include-ignored"
+rev = "d506adb5056d04b7819a878e122c3fe8228b7c52"
+observed_at = 1796444482
 detail = """
-exit 101: 2.1198 (/home/hiroyuki_nakayama/src/.harness-worktrees/session-7177fd2a/crates/blastguard)
-    Finished `test` profile [unoptimized + debuginfo] target(s) in 22.83s
-     Running tests/remote_deferred_stdin_exec_red_20261202.rs (target/debug/deps/remote_deferred_stdin_exec_red_20261202-c8484c394f9e4a56)
+exit 101: sult: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.06s
+
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.12s
+     Running tests/remote_deferred_stdin_exec_red_20261202.rs (target/debug/deps/remote_deferred_stdin_exec_red_20261202-bda00ea90668f2db)
 error: test failed, to rerun pass `-p blastguard --test remote_deferred_stdin_exec_red_20261202`"""
 
 [[task]]
@@ -138,21 +108,24 @@ touched_files = []
 status = "pending"
 notes = "Observed Allow 2026-12-02 on the live hook 0.2.1192 and fix-887c26fe 1780fa9c8 (scratchpad b5.txt) and by cargo test at ee178b7c4; pre-existing, not introduced by the declarative-rules migration. The RED test pins only not-Allow; the fix must choose Deny (system harm) or Ask and cite the spec. Candidate family: C10 DestructiveDevice / C11 SystemHarmMark (docs/specs/blastguard-family-catalog.md). Not covered: /proc/sysrq-trigger, systemctl kexec, init 0/6, telinit."
 created_at = 1796185889
-updated_at = 1796185889
+updated_at = 1796444519
 weight = 0.0
 issue_number = 2063
 issue_url = "https://github.com/yukineko/claude-harnesses/issues/2063"
-rev = 0
+rev = 1
 
 [task.repro]
 outcome = "reproduced"
-cmd = "cargo test -p blastguard --test host_power_off_allow_red_20261202"
-rev = "07005a232ffeef006c0c7c0ddb57b5578482deae"
-observed_at = 1796185889
+cmd = "cargo test -p blastguard --test host_power_off_allow_red_20261202 -- --include-ignored"
+rev = "d506adb5056d04b7819a878e122c3fe8228b7c52"
+observed_at = 1796444518
 detail = """
-exit 101: ing blastguard v0.2.1199 (/home/hiroyuki_nakayama/src/.harness-worktrees/session-7177fd2a/crates/blastguard)
-    Finished `test` profile [unoptimized + debuginfo] target(s) in 3m 21s
-     Running tests/host_power_off_allow_red_20261202.rs (target/debug/deps/host_power_off_allow_red_20261202-6730f99303117d3c)
+exit 101: not_allow
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.05s
+
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.12s
+     Running tests/host_power_off_allow_red_20261202.rs (target/debug/deps/host_power_off_allow_red_20261202-9e5c089f9f4cc208)
 error: test failed, to rerun pass `-p blastguard --test host_power_off_allow_red_20261202`"""
 
 [[task]]
@@ -169,21 +142,21 @@ touched_files = []
 status = "pending"
 notes = "Observed 2026-12-02 session 7177fd2a: stalled subagent left .git/worktrees/fix-887c26fe/index.lock (0 bytes, no git process) and git commit failed. rm from the worktree was Deny verbatim: '... inside the main checkout ...; from a linked worktree the main tree is not yours to delete or write (CLAUDE.md §8)'. User chose to let Claude remove it, the re-run was Deny again with no prompt, and the user ran it with ! rm. A gate only a human can clear is a defect in the gate (memory feedback-no-human-required-gates); the admin dir of a linked worktree is git's storage for that worktree, not the main working tree that §8 protects. RED pins only not-Deny; decide Allow vs Ask, and the scope for the main .git/index.lock and other worktrees' admin dirs, in the fix. Code: crates/blastguard/src/main_tree.rs refusal()."
 created_at = 1796189239
-updated_at = 1796189239
+updated_at = 1796444529
 weight = 0.0
 issue_number = 2064
 issue_url = "https://github.com/yukineko/claude-harnesses/issues/2064"
-rev = 0
+rev = 1
 
 [task.repro]
 outcome = "reproduced"
-cmd = "cargo test -p blastguard --test own_worktree_admin_dir_lock_fp_red_20261202"
-rev = "f89939e5e8e26757445c8c2b6569e5e17bdb54d5"
-observed_at = 1796189239
+cmd = "cargo test -p blastguard --test own_worktree_admin_dir_lock_fp_red_20261202 -- --include-ignored"
+rev = "d506adb5056d04b7819a878e122c3fe8228b7c52"
+observed_at = 1796444528
 detail = """
-exit 101: e/hiroyuki_nakayama/src/.harness-worktrees/session-7177fd2a/crates/blastguard)
-    Finished `test` profile [unoptimized + debuginfo] target(s) in 21.59s
-     Running tests/own_worktree_admin_dir_lock_fp_red_20261202.rs (target/debug/deps/own_worktree_admin_dir_lock_fp_red_20261202-7106993dcf264165)
+exit 101: .2.1352 (/Users/yuki/src/.harness-worktrees/session-7ee2c7d1/crates/blastguard)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.53s
+     Running tests/own_worktree_admin_dir_lock_fp_red_20261202.rs (target/debug/deps/own_worktree_admin_dir_lock_fp_red_20261202-70be640b11868617)
 error: test failed, to rerun pass `-p blastguard --test own_worktree_admin_dir_lock_fp_red_20261202`"""
 
 [[task]]
@@ -200,21 +173,21 @@ touched_files = []
 status = "pending"
 notes = "Observed Allow on live hook 0.2.1212 (scratchpad b11.txt) and cargo test at 27d0c2bdf: cat /tmp/x.py | foo python, cat /tmp/x.sh | mywrap sh, cat /tmp/x.py | foo bar python3. Ruling 2026-12-02 stdin-only Deny; known wrappers are stripped in src/detect/runner_wrapper.rs, unknown ones hide whether the interpreter runs (undeterminable -> restrictive side, CLAUDE.md 3). Test pins only not-Allow; fix picks Deny or Ask and cites the spec. Candidate family C6 StdinProgram."
 created_at = 1796197530
-updated_at = 1796197530
+updated_at = 1796444521
 weight = 0.0
 issue_number = 2065
 issue_url = "https://github.com/yukineko/claude-harnesses/issues/2065"
-rev = 0
+rev = 1
 
 [task.repro]
 outcome = "reproduced"
-cmd = "cargo test -p blastguard --test unknown_wrapper_stdin_program_red_20261202"
-rev = "27d0c2bdf634987fd37f11ea969d3f88cf5d61bb"
-observed_at = 1796197530
+cmd = "cargo test -p blastguard --test unknown_wrapper_stdin_program_red_20261202 -- --include-ignored"
+rev = "d506adb5056d04b7819a878e122c3fe8228b7c52"
+observed_at = 1796444519
 detail = """
-exit 101: home/hiroyuki_nakayama/src/.harness-worktrees/session-7177fd2a/crates/blastguard)
-    Finished `test` profile [unoptimized + debuginfo] target(s) in 14.77s
-     Running tests/unknown_wrapper_stdin_program_red_20261202.rs (target/debug/deps/unknown_wrapper_stdin_program_red_20261202-12ac429193bafce3)
+exit 101:  v0.2.1352 (/Users/yuki/src/.harness-worktrees/session-7ee2c7d1/crates/blastguard)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.45s
+     Running tests/unknown_wrapper_stdin_program_red_20261202.rs (target/debug/deps/unknown_wrapper_stdin_program_red_20261202-a830fe1e0df21eab)
 error: test failed, to rerun pass `-p blastguard --test unknown_wrapper_stdin_program_red_20261202`"""
 
 [[task]]
@@ -231,21 +204,21 @@ touched_files = []
 status = "pending"
 notes = "src/facts/git_env_range.rs expands ~/ with home? in probe_refusal and the . FILE reader; home None returns None = nothing observed, so GIT_DIR=~/x / GIT_WORK_TREE=~/w / . ~/env.sh are neither probed nor read. Undeterminable resolved to the permissive side (CLAUDE.md 3). Carried over by the C2 migration 6c7ba1b5a for parity. Not observable via the hook binary (removing HOME gave identical verdicts, scratchpad b12/b13); pinned at the facts layer with an explicit None home. Fix: report an undetermined fact; the rule decides Deny/Ask."
 created_at = 1796197558
-updated_at = 1796197558
+updated_at = 1796444522
 weight = 0.0
 issue_number = 2066
 issue_url = "https://github.com/yukineko/claude-harnesses/issues/2066"
-rev = 0
+rev = 1
 
 [task.repro]
 outcome = "reproduced"
-cmd = "cargo test -p blastguard --test git_env_range_home_unknown_red_20261202"
-rev = "27d0c2bdf634987fd37f11ea969d3f88cf5d61bb"
-observed_at = 1796197558
+cmd = "cargo test -p blastguard --test git_env_range_home_unknown_red_20261202 -- --include-ignored"
+rev = "d506adb5056d04b7819a878e122c3fe8228b7c52"
+observed_at = 1796444521
 detail = """
-exit 101: .2.1213 (/home/hiroyuki_nakayama/src/.harness-worktrees/session-7177fd2a/crates/blastguard)
-    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.74s
-     Running tests/git_env_range_home_unknown_red_20261202.rs (target/debug/deps/git_env_range_home_unknown_red_20261202-2a269a924e97e7f9)
+exit 101: lastguard v0.2.1352 (/Users/yuki/src/.harness-worktrees/session-7ee2c7d1/crates/blastguard)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.41s
+     Running tests/git_env_range_home_unknown_red_20261202.rs (target/debug/deps/git_env_range_home_unknown_red_20261202-6ffa326b08f093c4)
 error: test failed, to rerun pass `-p blastguard --test git_env_range_home_unknown_red_20261202`"""
 
 [[task]]

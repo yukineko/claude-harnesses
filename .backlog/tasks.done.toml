@@ -104150,3 +104150,50 @@ rev = "062aed01c30b6d905fdaecf6f755c1fb8ce5fd4c"
 kind = "not-executed"
 executed = false
 note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"
+
+[[task]]
+id = "aa561e6d"
+title = "blastguard: stdin-fed interpreter program (cat x.sh | sh, sh < x.sh, xargs sh -c) must be Deny, not Ask (ruling 2026-12-02)"
+project = "/home/hiroyuki_nakayama/src/harness"
+project_unresolved = false
+tags = [
+    "blastguard",
+    "fail-open",
+    "p1",
+]
+touched_files = []
+status = "cancelled"
+notes = """
+User ruling 2026-12-02 verbatim: 正直ファイル内にあるコマンドをそのままshellにながされるとかのpipeとかは死ぬので、Denyとかにすべきかと思う / Denyにして. Scope (AskUserQuestion): stdin 経由だけ Deny. Named script files (bash scripts/x.sh) stay Ask; literal stdin (echo ls | sh) keeps body judgement. Live 0.2.1192 observed Ask for all cases. Spec: docs/specs/blastguard.md last section. RED test 27f660444.
+auto-cancel by `backlog next --claim` (user ruling 2026-11-13 「保留はありえない実証されないならclose,実証されたらopen」): the stored repro was re-run and did NOT demonstrate the defect. verdict: not-reproduced; exit 0; cmd: cargo test -p blastguard --test stdin_program_to_interpreter_deny_red_20261202 -- --include-ignored; rev: d506adb5056d04b7819a878e122c3fe8228b7c52; observed: exit 0:  0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.06s
+
+   Compiling blastguard v0.2.1352 (/Users/yuki/src/.harness-worktrees/session-7ee2c7d1/crates/blastguard)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 1.30s
+     Running tests/stdin_program_to_interpreter_deny_red_20261202.rs (target/debug/deps/stdin_program_to_interpreter_deny_red_20261202-49dc97638be48685)"""
+created_at = 1796175195
+updated_at = 1796444441
+weight = 0.0
+issue_number = 2060
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2060"
+issue_closed_at = 1796444444
+rev = 1
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p blastguard --test stdin_program_to_interpreter_deny_red_20261202 -- --include-ignored"
+rev = "27f660444f0c83e886f9f981656fa5181efd5c35"
+observed_at = 1796175195
+detail = """
+exit 101: oyuki_nakayama/src/.harness-worktrees/fix-887c26fe/crates/blastguard)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 12.71s
+     Running tests/stdin_program_to_interpreter_deny_red_20261202.rs (target/debug/deps/stdin_program_to_interpreter_deny_red_20261202-13f5d2d11e1daa0f)
+error: test failed, to rerun pass `-p blastguard --test stdin_program_to_interpreter_deny_red_20261202`"""
+
+[task.closure]
+reason = "discard"
+discard_reason = """
+auto-cancel by `backlog next --claim` (user ruling 2026-11-13 「保留はありえない実証されないならclose,実証されたらopen」): the stored repro was re-run and did NOT demonstrate the defect. verdict: not-reproduced; exit 0; cmd: cargo test -p blastguard --test stdin_program_to_interpreter_deny_red_20261202 -- --include-ignored; rev: d506adb5056d04b7819a878e122c3fe8228b7c52; observed: exit 0:  0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.06s
+
+   Compiling blastguard v0.2.1352 (/Users/yuki/src/.harness-worktrees/session-7ee2c7d1/crates/blastguard)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 1.30s
+     Running tests/stdin_program_to_interpreter_deny_red_20261202.rs (target/debug/deps/stdin_program_to_interpreter_deny_red_20261202-49dc97638be48685)"""

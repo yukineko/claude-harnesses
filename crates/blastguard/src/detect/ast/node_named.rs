@@ -8,14 +8,12 @@
 //! tables, no writer enumeration): [`line_unsafe_for_node`] is `false` only if
 //! EVERY other simple command of the line (earlier, later, in loops, groups,
 //! substitutions or function bodies) is a pure reader, a read-only `git`
-//! ([`super::rustup::read_only_command`]), or another `node` / `adb`
-//! invocation that names no `node` file; no command of the line assigns
+//! ([`super::rustup::read_only_command`]) (another `node` / `adb` invocation
+//! is not: it can plant `./node`); no command of the line assigns
 //! `PATH` (env prefix or otherwise); and none writes a file by redirect
 //! (except to `/dev/null`). Anything unreadable counts as unsafe, and the
 //! `node` invocation then keeps its non-exempt verdict.
 //!
-//! Not covered (the ruling is no content judgement): the program text of
-//! another `node` invocation of the line may itself copy a file to `./node`.
 
 use super::{RedirOp, RedirTarget, SimpleCommand, Value};
 
@@ -68,18 +66,8 @@ fn other_is_safe(c: &SimpleCommand) -> bool {
         .skip(1)
         .filter_map(|w| literal(&w.value))
         .collect();
-    if base == "node" || base == "adb" {
-        // Every word must be readable and none may name a `node` file
-        // (`adb pull /sdcard/node`).
-        return words.len() + 1 == c.argv.len()
-            && words.iter().all(|w| {
-                w.trim_end_matches('/')
-                    .rsplit('/')
-                    .next()
-                    .map(str::to_ascii_lowercase)
-                    != Some("node".to_string())
-            });
-    }
+    // Another node / adb invocation is NOT safe: its program text or a pull
+    // may plant `./node` (`node -e 1; ./node`, `adb pull d .; ./node`).
     // Only a bare, folded command word can be an allowlisted reader.
     let bare = literal(&head.value).is_some_and(|h| !h.contains('/'));
     bare && super::rustup::read_only_command(&base, &words)

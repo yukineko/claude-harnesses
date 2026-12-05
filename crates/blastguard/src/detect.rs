@@ -203,7 +203,7 @@ use interpreter::{
 
 use payload::{
     analyze_interpreter_stdin_exec, dash_c_payloads, faithful_tail, inline_command_payloads,
-    inline_eval_program_shape, inline_eval_program_word, interpreter_payloads_after, interpreter_stdin_operand,
+    inline_eval_program_word, interpreter_payloads_after, interpreter_stdin_operand,
     payloads_after, split_substitution_opening_assignments, strip_wrapping_quotes,
     word_separators_lost,
 };
@@ -882,7 +882,7 @@ fn detect_bash_rules(cmd: &str, depth: usize, ctx: &Ctx<'_>) -> Decision {
         if raw_target.is_empty()
             && (ctx
                 .program_text_redirects
-                .is_some_and(|s| s.program_is_python || s.program_is_inert_perl)
+                .is_some_and(|s| s.program_is_python)
                 || seg_idx.is_some_and(|i| program_body.get(i) == Some(&true)))
         {
             continue;

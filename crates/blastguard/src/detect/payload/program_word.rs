@@ -28,31 +28,3 @@ pub(in crate::detect) fn inline_eval_program_word(
     shell_word_token_span(&words, 0)?;
     first_shell_word(&tail_text(source, &words, 0))
 }
-
-/// How the program word after a SEPARATE inline-eval flag sits in `rest`:
-/// `(tokens, single_quoted)` where `tokens` is how many whitespace-split tokens
-/// from `rest[pos + 1]` the one shell word spans, and `single_quoted` is true
-/// only when that word is exactly ONE `'…'` segment (no concatenation, no
-/// other quoting), so the shell expands nothing in it. `None` when the flag
-/// value is glued (`inline` non-empty), absent, or its quote never closes.
-pub(in crate::detect) fn inline_eval_program_shape(
-    rest: &[&str],
-    pos: usize,
-    inline: &str,
-    source: Option<&str>,
-) -> Option<(usize, bool)> {
-    if !inline.is_empty() {
-        return None;
-    }
-    let words = rest.get(pos + 1..)?;
-    if words.is_empty() {
-        return None;
-    }
-    let span = shell_word_token_span(words, 0)?;
-    let raw = tail_text(source, &words[..span], 0);
-    let single = raw.len() >= 2
-        && raw.starts_with('\'')
-        && raw.ends_with('\'')
-        && raw[1..raw.len() - 1].find('\'').is_none();
-    Some((span, single))
-}

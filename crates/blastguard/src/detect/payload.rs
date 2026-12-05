@@ -29,7 +29,7 @@ mod word_boundary_tests;
 use super::program_shape::Shape;
 use super::stdin_program_call;
 use crate::facts::stdin_program::class;
-pub(super) use program_word::{inline_eval_program_shape, inline_eval_program_word};
+pub(super) use program_word::inline_eval_program_word;
 pub(super) use stdin_operand::interpreter_stdin_operand;
 use stdin_operand::stage_stdin_operand;
 use stdin_program_shape::{stdin_program_shape, xargs_fed_verdict};

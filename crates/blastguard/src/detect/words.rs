@@ -952,6 +952,40 @@ pub(super) fn foreign_shell_runs_code(rest: &[&str]) -> bool {
     })
 }
 
+/// Most unknown wrapper words judged by nested recursion at one shell depth.
+/// Each level holds a full analysis frame, so this bounds the native stack.
+const MAX_WRAPPER_CHAIN: usize = 32;
+
+thread_local! {
+    static WRAPPER_CHAIN: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+/// RAII count of nested [`harm_first_tail`] calls (released on unwind too).
+struct ChainGuard;
+
+impl ChainGuard {
+    fn enter() -> Self {
+        WRAPPER_CHAIN.with(|c| c.set(c.get() + 1));
+        ChainGuard
+    }
+    fn over_cap() -> bool {
+        WRAPPER_CHAIN.with(|c| c.get() > MAX_WRAPPER_CHAIN)
+    }
+}
+
+impl Drop for ChainGuard {
+    fn drop(&mut self) {
+        WRAPPER_CHAIN.with(|c| c.set(c.get().saturating_sub(1)));
+    }
+}
+
+/// True for the Asks that mean "analysis did not finish" (budget spent, too
+/// complex, depth cap). The unknown-wrapper rule forwards these rather than
+/// folding them into Allow: only an unknown verb with no payload is Allow.
+pub(super) fn is_exhaustion_ask(d: &super::Decision) -> bool {
+    *d == super::budget::too_complex() || *d == super::budget::depth_exhausted()
+}
+
 /// Judge the tail behind an unknown wrapper head, system harm first.
 ///
 /// `rest` is the segment's tokens up to the tail's end, `start` where the tail
@@ -972,6 +1006,19 @@ pub(super) fn harm_first_tail(
     seg: &str,
     judge: impl Fn(&str) -> super::Decision + Copy,
 ) -> super::Decision {
+    // Bound the same-depth recursion (stack) and answer past the bound from a
+    // structural scan, never Allow: a system-harm candidate is Deny, anything
+    // else the too-complex Ask (forwarded by the caller, see `is_exhaustion_ask`).
+    let _guard = ChainGuard::enter();
+    if ChainGuard::over_cap() {
+        return if super::budget::is_system_harm_candidate(tail) {
+            super::analysis_call::judge_class(
+                crate::facts::analysis_limit::class::TOO_COMPLEX_SYSTEM_HARM,
+            )
+        } else {
+            super::budget::too_complex()
+        };
+    }
     let verdict = judge_tail_equals_arg(tail, judge);
     if verdict.is_system_harm() || !super::vars::has_unresolvable_expansion(rest[start]) {
         return verdict;

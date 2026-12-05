@@ -1960,7 +1960,7 @@ fn unknown_wrapper_ask(
     let tail_verdict = words::harm_first_tail(&tail, &tokens[..end], (start, idx), seg, judge);
     tee::drop_unknown_head_tee_outcomes(tee_mark);
     match tail_verdict {
-        d if d.is_system_harm() => d,
+        d if d.is_system_harm() || words::is_exhaustion_ask(&d) => d,
         Decision::Deny(_) => {
             let head = tokens[idx];
             analysis_call::judge_head(

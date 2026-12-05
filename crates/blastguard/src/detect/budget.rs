@@ -213,7 +213,7 @@ fn reaches_system_dir(p: &str) -> bool {
 /// literal cwd that does (`cd / && rm -rf etc`). Fan-out padding
 /// (`find . -exec find ...`) is fully determined and reaches none, so it is no
 /// candidate and does not consume the priority slots.
-fn is_system_harm_candidate(cmd: &str) -> bool {
+pub(super) fn is_system_harm_candidate(cmd: &str) -> bool {
     use super::ast::{Analysis, Value};
     let Analysis::Known(script) = super::ast::analyze(cmd) else {
         return true;
@@ -336,6 +336,6 @@ pub(super) fn depth_exhausted() -> Decision {
 }
 
 /// The budget Ask: the per-command analysis budget is spent.
-fn too_complex() -> Decision {
+pub(super) fn too_complex() -> Decision {
     super::analysis_call::judge_class(class::TOO_COMPLEX)
 }

@@ -43,7 +43,7 @@ fn run_condukt(dir: &Path, home: &Path, args: &[&str]) -> (i32, String, String) 
 /// An ordinary assertion failure (not a scope mismatch).
 const REASON: &str = "assertion `left == right` failed\n  left: 4\n right: 5";
 
-fn directive(tag: &str, model_tier: &str, replan_count: usize) -> String {
+fn handoff_output(tag: &str, model_tier: &str, replan_count: usize) -> (serde_json::Value, String) {
     let dir = unique_dir(tag);
     let home = unique_dir(&format!("{tag}-home"));
     let input = serde_json::json!({
@@ -68,6 +68,11 @@ fn directive(tag: &str, model_tier: &str, replan_count: usize) -> String {
         "handoff must exit 0\nstdout: {stdout}\nstderr: {stderr}"
     );
     let v: serde_json::Value = serde_json::from_str(&stdout).unwrap();
+    (v, stdout)
+}
+
+fn directive(tag: &str, model_tier: &str, replan_count: usize) -> String {
+    let (v, _) = handoff_output(tag, model_tier, replan_count);
     v["directive"].as_str().unwrap_or("<missing>").to_string()
 }
 
@@ -101,4 +106,39 @@ fn verifier_for_sonnet_worker_is_opus() {
         assert_eq!(code, 0, "exit 0 for {extra:?}: {stderr}");
         assert_eq!(stdout.trim(), "opus", "verifier for {extra:?}");
     }
+}
+
+/// User ruling 2026-12-06: an unknown / empty / whitespace implementer tier
+/// follows the table (Ceiling -> replan (cap 1) -> escalate_to_user); it is
+/// never model-escalated.
+const UNKNOWN_TIERS: [&str; 4] = ["", "   ", "gpt-9", "xsonnetx"];
+
+#[test]
+fn unknown_tier_failure_replans_not_escalates() {
+    for tier in UNKNOWN_TIERS {
+        assert_eq!(directive("unk0", tier, 0), "replan", "tier {tier:?}");
+    }
+}
+
+#[test]
+fn unknown_tier_after_one_replan_escalates_to_user() {
+    for tier in UNKNOWN_TIERS {
+        assert_eq!(
+            directive("unk1", tier, 1),
+            "escalate_to_user",
+            "tier {tier:?}"
+        );
+    }
+}
+
+#[test]
+fn sonnet_replan_output_cites_the_2026_12_06_ruling() {
+    // The classification reason is exposed to callers inside the handoff
+    // instruction text (replan.rs: class_reason).
+    let (v, stdout) = handoff_output("cite", "sonnet", 0);
+    assert_eq!(v["directive"], "replan", "precondition: {stdout}");
+    assert!(
+        stdout.contains("2026-12-06"),
+        "handoff output must cite the 2026-12-06 ruling: {stdout}"
+    );
 }

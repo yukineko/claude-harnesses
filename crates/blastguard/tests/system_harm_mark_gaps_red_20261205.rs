@@ -523,3 +523,46 @@ fn quoted_tilde_not_marked() {
         .collect();
     assert!(failures.is_empty(), "{}", failures.join("\n"));
 }
+
+/// Resolver where entries inside system dirs are symlinks to the own TMPDIR.
+fn symlink_into_tmpdir(p: &str) -> Option<String> {
+    if p == "/etc/foo" || p == "/usr/local/foo" {
+        Some("/private/var/folders/ab/xyz/T".to_string())
+    } else if p == "/var" || p.starts_with("/var/") {
+        Some(format!("/private{p}"))
+    } else {
+        Some(p.to_string())
+    }
+}
+
+/// `rm`/`find -delete` remove the symlink entry inside the system directory,
+/// not the TMPDIR it points at, so the own-TMPDIR escape must not apply.
+#[test]
+fn system_dir_symlink_to_own_tmpdir_stays_marked() {
+    let roots = SafeRoots::new(
+        Some("/Users/yuki/src/proj"),
+        Some("/Users/yuki/src/proj"),
+        Some("/Users/yuki"),
+        Some("/var/folders/ab/xyz/T"),
+        Some(symlink_into_tmpdir),
+    );
+    let verdict = |c: &str| detect::detect_scoped("Bash", Some(&json!({ "command": c })), &roots);
+    let mut failures: Vec<String> = [
+        "rm -rf /etc/foo",
+        "find /etc/foo -delete",
+        "find /etc/foo | xargs rm -rf",
+        "rm -rf /usr/local/foo",
+    ]
+    .iter()
+    .filter_map(|c| {
+        let d = verdict(c);
+        (!d.is_system_harm()).then(|| format!("{c:?} must be marked, got {d:?}"))
+    })
+    .collect();
+    let c = "rm -rf /var/folders/ab/xyz/T/build";
+    let d = verdict(c);
+    if d.is_system_harm() {
+        failures.push(format!("control {c:?} wrongly marked: {d:?}"));
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}

@@ -68,7 +68,7 @@ enum Command {
         #[arg(long)]
         report: Option<PathBuf>,
         /// Aggressiveness preset applied on top of the policy's pick: `fast`
-        /// (one tier down, opus never selected), `normal` (identity,
+        /// (one tier down, opus never selected by the mode itself), `normal` (identity,
         /// back-compat default), `high` (one tier up, capped at opus).
         /// Precedence: this flag > `FUGU_ROUTER_MODE` env > config.toml
         /// `mode` > `normal`. A `gated` task is unaffected by any mode.
@@ -1038,7 +1038,7 @@ fn cmd_route(
     // once per route — the day total doesn't move between tasks of one call.
     let pressured = budget::under_pressure();
     if pressured {
-        eprintln!("fugu-router: daily budget pressure — downgrading model choices one tier");
+        eprintln!("fugu-router: daily budget pressure — downgrading one tier, then policy clamp (sonnet worker, opus verifier)");
     }
 
     let mut report_map = serde_json::Map::new();
@@ -1056,10 +1056,8 @@ fn cmd_route(
         } else {
             d
         });
-        // gated tasks keep whatever the interpreter chose; everything else is set.
-        if d.basis != "gated" {
-            t.suggested_model = d.worker_model.clone();
-        }
+        // Every task, gated included, takes the clamped model (user ruling 2026-12-06).
+        t.suggested_model = d.worker_model.clone();
         eprintln!(
             "  {:<16} worker={:<6} verifier={:<6} [{} {}] {}",
             t.id, t.suggested_model, d.verifier_model, d.basis, d.confidence, d.rationale

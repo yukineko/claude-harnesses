@@ -182,11 +182,10 @@ pub(crate) fn one_tier_up(model: &str) -> &'static str {
 /// does not permit (anything but sonnet; fable/mythos; unrecognised) is clamped
 /// to sonnet and the rationale records "clamped by policy". The verifier is
 /// then re-derived with `verifier_for` (a sonnet worker is always verified by
-/// opus). `gated` decisions are human-approved and left untouched.
+/// opus). `gated` decisions are clamped too (user ruling 2026-12-06): their
+/// router-side worker is opus, so they come out sonnet + opus verifier with
+/// the clamp recorded.
 pub fn clamp_to_policy(mut d: Decision) -> Decision {
-    if d.basis == "gated" {
-        return d;
-    }
     if !Role::Implementer.permits(&d.worker_model) {
         d.rationale = format!(
             "{}; clamped by policy: worker {} -> sonnet",
@@ -203,8 +202,11 @@ pub fn clamp_to_policy(mut d: Decision) -> Decision {
 /// Under daily budget pressure (budgetguard reports the warn threshold reached),
 /// bias the decision cheaper: shave the worker one tier and cap the verifier at
 /// sonnet (suppress opus escalation). Deterministic and explicitly recorded in
-/// the rationale. A no-op for `gated` tasks (human-approved, never auto-routed)
-/// and when nothing can be lowered (worker already haiku, verifier not opus).
+/// the rationale. A no-op for `gated` tasks and when nothing can be lowered
+/// (worker already haiku, verifier not opus). Runs BEFORE `clamp_to_policy`,
+/// which has the last word: it forces the worker to sonnet and a sonnet
+/// worker's verifier to opus, so the verifier cap here does not survive in
+/// the final routed decision.
 pub fn downgrade_for_budget(d: Decision) -> Decision {
     if d.basis == "gated" {
         return d;

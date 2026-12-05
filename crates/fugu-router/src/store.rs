@@ -279,8 +279,10 @@ pub fn save_all(path: &Path, eps: &[Episode]) -> std::io::Result<()> {
 /// Anything else (`claude-fable-5-1`, `gpt-5`, `none`, a panel label, `""`) is
 /// `None`: it cannot be determined, so it is not guessed onto a tier.
 pub fn model_tier(raw: &str) -> Option<&'static str> {
-    const TIERS: [&str; 3] = ["haiku", "sonnet", "opus"];
-    if let Some(t) = TIERS.iter().find(|t| **t == raw) {
+    // Tier names come from the shared table (harness_core::model_policy).
+    let tiers =
+        harness_core::model_policy::Tier::LADDER.map(harness_core::model_policy::Tier::as_str);
+    if let Some(t) = tiers.iter().find(|t| **t == raw) {
         return Some(t);
     }
     if !raw.starts_with("claude-") {
@@ -288,7 +290,7 @@ pub fn model_tier(raw: &str) -> Option<&'static str> {
     }
     let mut found = raw
         .split('-')
-        .filter_map(|seg| TIERS.iter().find(|t| **t == seg).copied());
+        .filter_map(|seg| tiers.iter().find(|t| **t == seg).copied());
     match (found.next(), found.next()) {
         (Some(t), None) => Some(t),
         _ => None,

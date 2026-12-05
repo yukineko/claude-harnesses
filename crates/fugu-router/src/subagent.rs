@@ -23,6 +23,7 @@
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
+use harness_core::model_policy::{Role, Tier};
 use serde_json::{json, Value};
 
 use crate::{config, store};
@@ -183,8 +184,39 @@ fn suggest(cfg: &config::Config, tool_input: &Value) -> Result<String, String> {
             d.worker_model
         ));
     }
-    Ok(d.worker_model)
+    // Role split (user ruling 2026-12-06, harness_core::model_policy): a control
+    // keeps its learned pick if the table permits it; every other spawn
+    // (including a missing/empty subagent_type) is an implementer -> sonnet.
+    let ty = str_field(tool_input, "subagent_type");
+    if CONTROLS.contains(&ty) {
+        return if Role::Verifier.permits(&d.worker_model) {
+            Ok(d.worker_model)
+        } else {
+            Err(format!(
+                "control routed to model {:?} the table does not permit",
+                d.worker_model
+            ))
+        };
+    }
+    Ok(Tier::Sonnet.as_str().to_string())
 }
+
+/// Subagent types that are controls (read-only / verification roles). COPY of
+/// `CONTROLS` in crates/modelguard/src/main.rs (the source of truth;
+/// harness_core::model_policy has no such list) -- keep the two in sync.
+const CONTROLS: [&str; 11] = [
+    "Explore",
+    "Plan",
+    "condukt:condukt-verifier",
+    "condukt:condukt-researcher",
+    "condukt:condukt-interpreter",
+    "specguard:specguard-auditor",
+    "reviewgate:reviewgate-typing",
+    "ctxrot:ctxrot-distiller",
+    "claude-code-guide",
+    "web-fetch",
+    "statusline-setup",
+];
 
 /// PreToolUse `Agent|Task`: print an `updatedInput` with `model` set, or nothing.
 pub fn cmd_agent_model() {

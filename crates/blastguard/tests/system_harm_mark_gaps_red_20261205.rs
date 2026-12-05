@@ -297,3 +297,70 @@ fn other_var_folders_bucket_marked() {
         "rm -f /var/folders/zz/*",
     ]);
 }
+
+fn run_with_tmpdir(cmd: &str) -> Decision {
+    let roots = SafeRoots::new(
+        Some("/Users/yuki/src/proj"),
+        Some("/Users/yuki/src/proj"),
+        Some("/Users/yuki"),
+        Some("/var/folders/ab/xyz/T"),
+        Some(identity),
+    );
+    detect::detect_scoped("Bash", Some(&json!({ "command": cmd })), &roots)
+}
+
+/// F1: a `..` after a glob escapes the session's own TMPDIR: marked Deny.
+#[test]
+fn tmpdir_glob_dotdot_escape_marked() {
+    let failures: Vec<String> = [
+        "find /var/folders/ab/xyz/T/*/../.. -delete",
+        "chmod -R 777 /var/folders/ab/xyz/T/*/../..",
+        "rm -rf /var/folders/ab/xyz/T/*/../../*",
+    ]
+    .iter()
+    .filter_map(|c| {
+        let d = run_with_tmpdir(c);
+        if !matches!(d, Decision::Deny(_)) {
+            Some(format!("{c:?} must be Deny, got {d:?}"))
+        } else if !d.is_system_harm() {
+            Some(format!("{c:?} is Deny but lacks the mark: {d:?}"))
+        } else {
+            None
+        }
+    })
+    .collect();
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
+/// F2: the session's own TMPDIR and its contents are never marked (verdict
+/// itself may still be Deny).
+#[test]
+fn own_tmpdir_and_contents_never_marked() {
+    let failures: Vec<String> = [
+        "find /var/folders/ab/xyz/T -exec rm -rf {} +",
+        "rm -rf /var/folders/ab/xyz/T/x",
+        "env rm -rf /var/folders/ab/xyz/T/x",
+    ]
+    .iter()
+    .filter_map(|c| {
+        let d = run_with_tmpdir(c);
+        d.is_system_harm()
+            .then(|| format!("{c:?} wrongly marked: {d:?}"))
+    })
+    .collect();
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
+/// F3: a quoted tilde is not expanded; it names the relative path `./~`.
+#[test]
+fn quoted_tilde_not_marked() {
+    let failures: Vec<String> = ["rm -rf \"~\"", "rm -rf '~'"]
+        .iter()
+        .filter_map(|c| {
+            let d = run_with_tmpdir(c);
+            d.is_system_harm()
+                .then(|| format!("{c:?} wrongly marked: {d:?}"))
+        })
+        .collect();
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}

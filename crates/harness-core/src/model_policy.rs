@@ -9,10 +9,12 @@
 //!   route suggestion cannot override it). Implementers are never
 //!   model-escalated: only haiku -> sonnet is a ladder step; sonnet/opus/
 //!   unknown hit the ceiling, and the caller replans and then asks the user.
-//!   fugu clamps forbidden implementer models to sonnet. modelguard is
+//!   fugu clamps forbidden implementer models to sonnet. modelguard
 //!   uses this same matcher ([`is_banned`] / [`Role::permits`]) so the hook
 //!   and the orchestrator cannot drift apart. The control-subagent list
-//!   ([`CONTROL_SUBAGENT_TYPES`]) lives here too, for the same reason.
+//!   ([`CONTROL_SUBAGENT_TYPES`]) lives here too; modelguard uses it.
+//!   fugu-router still keeps its own copy of that list (crates/fugu-router/
+//!   src/subagent.rs); replacing it with [`is_control`] is planned, not done.
 //!
 //! Tier matching is word-boundary based: the model string is lowercased and
 //! split on non-alphanumeric characters, and a tier is recognised only when a
@@ -48,8 +50,8 @@ impl Tier {
 
 /// Subagent types that are controls (read-only / verification roles); they
 /// are exempt from the implementer-must-be-sonnet rule only (the ban still
-/// applies to them). Kept here so modelguard and fugu-router share one list
-/// instead of two copies that can drift.
+/// applies to them). modelguard uses this list; fugu-router still keeps a
+/// separate copy (planned to be replaced by [`is_control`], not done yet).
 pub const CONTROL_SUBAGENT_TYPES: [&str; 11] = [
     "Explore",
     "Plan",

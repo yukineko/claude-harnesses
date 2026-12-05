@@ -157,6 +157,38 @@ class MacroConstOutside(unittest.TestCase):
         rc, out = self._reach(extra, "assert!(*L >= $v);")
         self.assertNotEqual(rc, 0, f"h5: output={out!r}")
 
+    # ---- second verifier round (i1..i4) ----
+
+    def test_i1_template_calls_plain_test_fn_by_name_blocks(self) -> None:
+        extra = ("#[test]\nfn sanity() {\n"
+                 "    assert!([0u8; 8].len() >= MIN);\n}\n\n")
+        rc, out = self._reach(extra, "sanity(); assert!($v >= 0);")
+        self.assertNotEqual(rc, 0, f"i1: output={out!r}")
+
+    def test_i2_out_of_file_mod_declaration_blocks(self) -> None:
+        rc, out = self._reach("mod helpers;\n\n", "helpers::check(); assert!($v >= 0);")
+        self.assertNotEqual(rc, 0, f"i2: output={out!r}")
+
+    def test_i3_macro_use_or_include_blocks(self) -> None:
+        cases = {
+            "macro_use": ("#[macro_use]\nextern crate shared;\n\n", "assert!($v >= 0);"),
+            "include": ('include!("gen_checks.rs");\n\n', "assert!($v >= 0);"),
+        }
+        for kind, (extra, body) in cases.items():
+            with self.subTest(kind=kind):
+                rc, out = self._reach(extra, body)
+                self.assertNotEqual(rc, 0, f"i3 {kind}: output={out!r}")
+
+    def test_i4_p2_shape_helper_for_plain_tests_unrelated_template_is_clean(self) -> None:
+        const = "const LOCK: &str = {};\n\n"
+        extra = ("fn lock_text() -> String {\n    LOCK.to_string()\n}\n\n"
+                 "#[test]\nfn plain_p2_a() {\n    assert_eq!(lock_text().len(), 3);\n}\n\n"
+                 "#[test]\nfn plain_p2_b() {\n    assert!(lock_text().contains('a'));\n}\n\n")
+        base = const.format('"a\\n\\\nb"') + extra + TEMPLATE + INVOCATIONS
+        head = const.format('r#"a\nb"#') + extra + TEMPLATE + INVOCATIONS
+        rc, out = self.base_then_head(head, base)
+        self.assertEqual(rc, 0, f"i4: output={out!r}")
+
 
 if __name__ == "__main__":
     unittest.main()

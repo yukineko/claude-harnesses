@@ -40,11 +40,15 @@ fn git(dir: &Path, args: &[&str]) {
 }
 
 fn decision(cwd: &Path, home: &Path, command: &str) -> String {
+    decision_tool(cwd, home, "Bash", serde_json::json!({ "command": command }))
+}
+
+fn decision_tool(cwd: &Path, home: &Path, tool: &str, input: serde_json::Value) -> String {
     let payload = serde_json::json!({
         "hook_event_name": "PreToolUse",
-        "tool_name": "Bash",
+        "tool_name": tool,
         "cwd": cwd.to_str().unwrap(),
-        "tool_input": { "command": command },
+        "tool_input": input,
     })
     .to_string();
     let mut hook = Command::new(env!("CARGO_BIN_EXE_blastguard"));
@@ -139,6 +143,46 @@ fn fixture(
     let main = main.canonicalize().unwrap();
     let wt = base.join("wt").canonicalize().unwrap();
     (base, main, wt, home)
+}
+
+/// Only `rm` is exempted: an Edit of the own admin lock stays Deny.
+#[test]
+fn edit_of_own_admin_lock_stays_deny() {
+    let (base, main, wt, home) = fixture("edit");
+    let head_lock = main.join(".git/worktrees/wt/HEAD.lock");
+    std::fs::write(&head_lock, "ref: refs/heads/wt\n").unwrap();
+    let got = decision_tool(
+        &wt,
+        &home,
+        "Edit",
+        serde_json::json!({
+            "file_path": head_lock.to_str().unwrap(),
+            "old_string": "refs/heads/wt",
+            "new_string": "refs/heads/main",
+        }),
+    );
+    let _ = std::fs::remove_dir_all(&base);
+    assert!(got.starts_with("deny"), "{got}");
+}
+
+/// Only `rm` is exempted: a Write through a symlink to the own admin dir
+/// stays Deny.
+#[test]
+fn write_via_symlink_to_own_admin_lock_stays_deny() {
+    let (base, main, wt, home) = fixture("symw");
+    let adm = base.join("adm");
+    std::os::unix::fs::symlink(main.join(".git/worktrees/wt"), &adm).unwrap();
+    let got = decision_tool(
+        &wt,
+        &home,
+        "Write",
+        serde_json::json!({
+            "file_path": adm.join("index.lock").to_str().unwrap(),
+            "content": "x",
+        }),
+    );
+    let _ = std::fs::remove_dir_all(&base);
+    assert!(got.starts_with("deny"), "{got}");
 }
 
 /// Control: the exemption is exactly index.lock / HEAD.lock of the own admin

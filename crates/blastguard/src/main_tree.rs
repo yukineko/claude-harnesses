@@ -46,7 +46,16 @@ pub fn set(fact: MainTreeFact) {
 /// physically lands in the main checkout. Spellings with shell expansion or
 /// globs are left to the other rules (`None`); a literal that cannot be
 /// resolved is refused.
-pub(crate) fn refusal(scope: &SafeRoots, operand: &str, cwd: Option<&str>) -> Option<String> {
+///
+/// `rm_only_admin_lock_exempt` is true only from the `rm` path: it enables the
+/// own-admin-lock exception below. Write/Edit callers pass false and keep the
+/// refusal.
+pub(crate) fn refusal(
+    scope: &SafeRoots,
+    operand: &str,
+    cwd: Option<&str>,
+    rm_only_admin_lock_exempt: bool,
+) -> Option<String> {
     let default = MainTreeFact::NotLinked;
     let (main, own, others, own_admin) = match FACT.get().unwrap_or(&default) {
         MainTreeFact::NotLinked => return None,
@@ -78,9 +87,11 @@ pub(crate) fn refusal(scope: &SafeRoots, operand: &str, cwd: Option<&str>) -> Op
     // session-resolved own admin dir, a runtime fact): exactly the two stale
     // lock files `index.lock` / `HEAD.lock` directly inside the OWN worktree's
     // admin dir are git's storage for this worktree, not the main working tree.
+    // Applies to `rm` only (`rm_only_admin_lock_exempt`); Write/Edit of these
+    // files stay refused.
     // The admin dir itself, other worktrees' admin dirs and the rest of
     // `.git/` keep the refusal.
-    if let Some(admin) = own_admin {
+    if let Some(admin) = own_admin.as_ref().filter(|_| rm_only_admin_lock_exempt) {
         if real == format!("{admin}/index.lock") || real == format!("{admin}/HEAD.lock") {
             return None;
         }
@@ -104,6 +115,6 @@ pub(crate) fn rm_refusal(scope: &SafeRoots, rest: &[&str], cwd: Option<&str>) ->
         if !after_dd && w.starts_with('-') {
             return None;
         }
-        refusal(scope, w, cwd)
+        refusal(scope, w, cwd, true)
     })
 }

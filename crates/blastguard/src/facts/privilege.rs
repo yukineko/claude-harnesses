@@ -18,6 +18,9 @@ pub mod class {
     pub const ALIAS: &str = "alias";
     /// `perl` (版付きの `perl5.36` を含む) の呼び出し。どの位置・どの引数でも (裁定 2026-12-05)。
     pub const PERL: &str = "perl";
+    /// 基本名に非 ASCII 文字を含むコマンド語 (APFS は Unicode で大文字小文字を畳むので
+    /// `ſh` は sh、`ﬁnd` は find を起動する。静的に解決できない)。
+    pub const NON_ASCII_COMMAND: &str = "non_ascii_command";
     /// `env` の `-S` / `--split-string` 形 (束ね書き `-iS…` と `--split-string=…` を含む)。
     pub const ENV_SPLIT_STRING: &str = "env_split_string";
     /// 最終パス成分が `.git` の宛先への cp / mv / ln / install / rsync / ditto / tee。

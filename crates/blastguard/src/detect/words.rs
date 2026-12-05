@@ -142,8 +142,46 @@ pub(super) fn normalized_command(tok: &str) -> String {
     // binaries, so the command name is folded to ASCII lowercase here, the one
     // normalisation point every rule reads. Basename only: directories and
     // arguments are not folded.
-    let name = basename(&unquoted).to_ascii_lowercase();
-    canonical_program_name(&name).unwrap_or(&name).to_string()
+    let name = fold_basename(&unquoted);
+    canonical_program_name(name).unwrap_or(name).to_string()
+}
+
+/// Name a command word takes when its basename holds a non-ASCII character.
+/// It contains a control character, so no real program name equals it.
+pub(crate) const NON_ASCII_NAME: &str = "\u{1}non-ascii-command";
+
+/// The ONE basename normaliser: ASCII-lowercased basename. A basename with any
+/// non-ASCII character (APFS folds Unicode case, so `ſh` runs `sh` and `ﬁnd`
+/// runs `find`) cannot be resolved statically and becomes [`NON_ASCII_NAME`],
+/// which `privilege_call` refuses.
+///
+/// Returns `&str` so every existing `matches!(basename(..), "bash" | ..)` site
+/// keeps its shape: an already-lowercase name borrows the input; a name that
+/// needed folding is interned (leaked once per distinct spelling, bounded by
+/// the one-shot hook process).
+pub(crate) fn fold_basename(tok: &str) -> &str {
+    use std::cell::RefCell;
+    use std::collections::HashSet;
+    thread_local! {
+        static INTERNED: RefCell<HashSet<&'static str>> = RefCell::new(HashSet::new());
+    }
+    let base = basename(tok);
+    if !base.is_ascii() {
+        return NON_ASCII_NAME;
+    }
+    if !base.bytes().any(|b| b.is_ascii_uppercase()) {
+        return base;
+    }
+    let lower = base.to_ascii_lowercase();
+    INTERNED.with(|set| {
+        let mut set = set.borrow_mut();
+        if let Some(s) = set.get(lower.as_str()) {
+            return *s;
+        }
+        let leaked: &'static str = Box::leak(lower.into_boxed_str());
+        set.insert(leaked);
+        leaked
+    })
 }
 
 /// Alias name table (data): Homebrew/GNU `g`-prefixed names of the find and

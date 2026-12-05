@@ -42,7 +42,8 @@
 //! cache roots exempt an entry (the ruling). The ONE location that does not
 //! raise is the existing protected-path lift (user ruling 2026-10-03): a
 //! repository-relative gate entry (`lift_in_checkout`: `.githooks`,
-//! `scripts/check-*.py`, `crates/*/hooks`) strictly inside a linked worktree
+//! `scripts/check-*.py`, `crates/*/hooks`, and since user ruling 2026-12-06
+//! `crates/blastguard/rules`) strictly inside a linked worktree
 //! checkout ([`SafeRoots::classify_worktree_checkout_value`] `Inside`) is that
 //! checkout's own tracked file. The Q3 entries and the plugin cache are never
 //! lifted. An undetermined placement is not lifted.
@@ -453,8 +454,9 @@ pub(crate) enum Rows {
     /// Only the rows NOT lifted inside a linked worktree checkout
     /// (`lift_in_checkout == false`: home, `.ssh`, `.gitconfig`, the plugin
     /// cache). User ruling 2026-11-20: in the own worktree the lifted gate
-    /// entries (`.githooks`, `scripts/check-*.py`, `crates/*/hooks`) are the
-    /// checkout's own files.
+    /// entries (`.githooks`, `scripts/check-*.py`, `crates/*/hooks`, and since
+    /// user ruling 2026-12-06 `crates/blastguard/rules`) are the checkout's
+    /// own files.
     NotLiftedInCheckout,
     /// Only the rows lifted inside a linked worktree checkout.
     LiftedInCheckout,

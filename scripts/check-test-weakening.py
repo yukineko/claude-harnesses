@@ -1823,11 +1823,11 @@ def scan(repo: str, base: str, pending_msg=None) -> list:
                     whole
                     and repetition_row_edit_is_safe(before_src, after_src, rep)
                 )
-                and not (whole and weakening_callassert.fn_bodies_only_edit(
+                and not (whole and not weakening_macro_expand.changed_fn_hits_template(before_src, after_src, _mask_noncode(before_src, rep), _mask_noncode(after_src, rep)) and weakening_callassert.fn_bodies_only_edit(
                     before_src, after_src, _mask_noncode(before_src, rep), _mask_noncode(after_src, rep),
                     (TEST_ATTR_RE, IGNORE_ATTR_RE, SHOULD_PANIC_RE))
                     and _array_literals_preserved(before_src, after_src, rep))
-                and not (whole and weakening_callassert.outside_macro_edit_is_safe(
+                and not (whole and not weakening_macro_expand.changed_fn_hits_template(before_src, after_src, _mask_noncode(before_src, rep), _mask_noncode(after_src, rep)) and weakening_callassert.outside_macro_edit_is_safe(
                     before_src, after_src, _mask_noncode(before_src, rep), _mask_noncode(after_src, rep),
                     (TEST_ATTR_RE, IGNORE_ATTR_RE, SHOULD_PANIC_RE), _array_literals_preserved(before_src, after_src, rep)))
                 and not (whole and weakening_macro_expand.expand_or_untouched_is_safe(before_src, after_src, _mask_noncode(before_src, rep), _mask_noncode(after_src, rep)))  # fifth shape, see weakening_macro_expand.py

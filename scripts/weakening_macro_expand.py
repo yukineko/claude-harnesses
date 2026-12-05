@@ -7,8 +7,10 @@ change to such a file (exit 2) because removed generated tests cannot be ruled
 out. `expand_or_untouched_is_safe` returns True only when ALL of these hold:
 
   per macro defined in the BASE file, one of
-    untouched  the template is byte-identical at HEAD and its invocations (raw
-               text, multiset) are byte-identical.
+    untouched  the template is byte-identical at HEAD and its invocations are
+               byte-identical (raw text); the ORDERED list of all kept
+               templates and invocations, by position, must be equal base to
+               head (a reorder, addition or drop is not proven).
     expanded   the template is gone at HEAD, no invocation of it remains, the
                template is a single restricted rule (word-token arguments, no
                repetition), no identifier argument also occurs as an
@@ -21,10 +23,16 @@ out. `expand_or_untouched_is_safe` returns True only when ALL of these hold:
       normalised body, as a multiset); no plain test at HEAD mentions `cfg`;
     - every template, invocation and plain `#[test]` fn (both sides) starts at
       brace/paren/bracket depth 0 and does not directly follow an attribute;
-    - with all of those removed in place, the remaining text is identical
-      base to head (blank lines ignored), except single-line `const` / `static`
-      items whose name occurs nowhere else in the file on their own side.
-      Any change to `use`, `fn`, `impl`, `mod`, attributes, ... is not proven;
+    - with all of those removed (no marker left), the remaining RAW text --
+      comments and string/char literals included -- is identical base to head
+      (blank lines ignored), except single-line `const` / `static` items whose
+      name occurs nowhere else in the file (counted on the masked text) on
+      their own side. Any change to `use`, `fn`, `impl`, `mod`, attributes, a
+      literal or a comment outside those items is not proven;
+    - (check-test-weakening.py also calls `changed_fn_hits_template` before the
+      3rd/4th shapes: a changed fn named in a template body is not proven.)
+      KNOWN GAPS (backlog): a helper passed as a macro argument (`$check`) and
+      transitive reach (template -> fn -> changed fn) are not seen;
     - no assertion-style call is lost.
 
 Everything else returns False, and the caller keeps its Undetermined answer.
@@ -218,12 +226,16 @@ _CONST_LINE_RE = re.compile(
     r"\s*(?:pub(?:\s*\([^()]*\))?\s+)?(?:const|static)\s+([A-Za-z_][A-Za-z0-9_]*)\s*:[^;{}]*;\s*\Z")
 
 
-def _rest(masked: str, spans):
-    """`masked` with every span removed (empty string, not a marker), as
-    non-blank right-stripped lines -- or None when a span does not start at
-    brace/paren/bracket depth 0, directly follows an attribute (a `]`), or
-    overlaps another span. Removing the spans in place means a span that
-    moved relative to the remaining items shows up as a changed rest."""
+def _rest(raw: str, masked: str, spans):
+    """`raw` (comments and string/char literals included) with every span removed
+    (empty string, not a marker), as non-blank right-stripped lines -- or None
+    when a span does not start at brace/paren/bracket depth 0 (judged on
+    `masked`), directly follows an attribute (a `]`), or overlaps another span.
+    The text is compared RAW so a change that only touches a literal or a
+    comment is a change. Spans are removed without a marker, so this does NOT
+    show where a span sat among the remaining items: positions are constrained
+    only by the depth-0 / not-after-an-attribute rules, and the relative order
+    of kept templates and invocations is checked separately (`kept_b/kept_a`)."""
     depth, depths = 0, []
     for c in masked:
         depths.append(depth)
@@ -235,9 +247,9 @@ def _rest(masked: str, spans):
     for a, b in sorted(spans):
         if a < last or depths[a] != 0 or masked[:a].rstrip().endswith("]"):
             return None
-        out.append(masked[last:a])
+        out.append(raw[last:a])
         last = b
-    out.append(masked[last:])
+    out.append(raw[last:])
     return [ln.rstrip() for ln in "".join(out).split("\n") if ln.strip()]
 
 
@@ -302,7 +314,7 @@ def expand_or_untouched_is_safe(before: str, after: str, masked_b: str, masked_a
             head_items[key] -= 1
     if [t for _, t in sorted(kept_b)] != [t for _, t in sorted(kept_a)]:
         return False  # a kept template/invocation was changed, added, dropped or reordered
-    lb, la = _rest(masked_b, cut_b), _rest(masked_a, cut_a)
+    lb, la = _rest(before, masked_b, cut_b), _rest(after, masked_a, cut_a)
     if lb is None or la is None:
         return False
     for tag, i1, i2, j1, j2 in difflib.SequenceMatcher(None, lb, la, autojunk=False).get_opcodes():
@@ -362,3 +374,23 @@ def guard_item_edit(item_edit_ok, masked_before: str):
             return False
         return item_edit_ok(raw_b, raw_a, masked_b, masked_a)
     return ok
+
+
+def changed_fn_hits_template(raw_b: str, raw_a: str, masked_b: str, masked_a: str) -> bool:
+    """True when, in a file with `macro_rules!` templates, a fn whose RAW text
+    (literals and comments included) changed between base and head has its name
+    as an identifier in a template body of either side -- or when that cannot
+    be determined. The caller refuses the 3rd/4th shapes then: they accept an
+    edit of an assert-free fn body, which is exactly how `expected()` in
+    `assert_eq!(out($v), expected())` is weakened. A file without templates
+    answers False (the shapes already require templates)."""
+    tb, ta = _templates(masked_b), _templates(masked_a)
+    fb, fa = _fn_texts(raw_b, masked_b), _fn_texts(raw_a, masked_a)
+    if tb is None or ta is None or fb is None or fa is None:
+        return True
+    words: set = set()
+    for masked, tpl in ((masked_b, tb), (masked_a, ta)):
+        for a, b in tpl.values():
+            words.update(re.findall(r"[A-Za-z_][A-Za-z0-9_]*", masked[a:b]))
+    names = {n for n, _ in list((fb - fa).elements()) + list((fa - fb).elements())}
+    return bool(names & words)

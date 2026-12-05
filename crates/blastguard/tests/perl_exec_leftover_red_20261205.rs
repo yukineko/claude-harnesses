@@ -153,7 +153,8 @@ fn perl_quote_op_odd_delimiter_hides_system_is_not_allow() {
     let mut control_failures = Vec::new();
     for (i, prog) in controls.iter().enumerate() {
         let (d, r) = perl_rework_decision(&format!("qc-{i}"), &perl_cmd(prog));
-        if d != "allow" {
+        // re-anchored to deny: user ruling 2026-12-05 perl deny-all
+        if d != "deny" {
             control_failures.push(format!("control {prog:?} was {d}, must stay allow ({r})"));
         }
     }
@@ -180,7 +181,8 @@ fn perl_quote_op_odd_delimiter_hides_system_is_not_allow() {
 fn perl_shift_after_value_is_not_heredoc() {
     let (d, r) = perl_rework_decision("hc", &perl_cmd("print <<x;\nsystem 1\nx"));
     let mut failures = Vec::new();
-    if d != "allow" {
+    // re-anchored to deny: user ruling 2026-12-05 perl deny-all
+    if d != "deny" {
         failures.push(format!("control heredoc was {d}, must stay allow ({r})"));
     }
     for (i, prog) in [

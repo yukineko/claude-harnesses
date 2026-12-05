@@ -673,11 +673,8 @@ fn classify_walk(
     let Some(fam) = family(base) else {
         return stdin_executor::judge_head(text, commands, idx, cmd, base, args, depth, judge);
     };
-    if info_only(fam, args) {
-        return Decision::Allow;
-    }
-    // User ruling 2026-12-05: every `node` is Allow in B.5 (perl / ruby stay).
-    if fam == Family::Node {
+    // Ruling 2026-12-05: every `node` is Allow in B.5.
+    if info_only(fam, args) || fam == Family::Node {
         return Decision::Allow;
     }
     // Ruling 2026-11-18 T3: a noexec syntax check runs no program.
@@ -739,7 +736,10 @@ fn classify_walk(
             // `python -m pytest` on clean tracked repo `scripts/` files.
             if depth == 0
                 && fam == Family::Python
-                && driver_pytest_trusted(commands, idx, args, judge.scope)
+                // Also driver ruling 2026-12-05 (provisional): `python -m
+                // venv D` directly followed by sourcing `D/bin/activate`.
+                && (driver_pytest_trusted(commands, idx, args, judge.scope)
+                    || super::rustup::venv_then_activate(commands, idx, args))
             {
                 return Decision::Allow;
             }

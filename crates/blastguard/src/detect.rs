@@ -203,7 +203,7 @@ use interpreter::{
 
 use payload::{
     analyze_interpreter_stdin_exec, dash_c_payloads, faithful_tail, inline_command_payloads,
-    inline_eval_program_shape, inline_eval_program_word, interpreter_payloads_after, interpreter_stdin_operand,
+    inline_eval_program_word, interpreter_payloads_after, interpreter_stdin_operand,
     payloads_after, split_substitution_opening_assignments, strip_wrapping_quotes,
     word_separators_lost,
 };
@@ -823,6 +823,11 @@ fn detect_bash_rules(cmd: &str, depth: usize, ctx: &Ctx<'_>) -> Decision {
         return deny;
     }
 
+    // 1a. `.` / `source` after a command off the allowlist (ruling 2026-12-05).
+    if let Some(why) = ast::rustup::source_unlisted(cmd, ctx.raw_base.as_deref(), ctx.scope) {
+        return Decision::deny(why);
+    }
+
     // 1b. Egress: bash's `/dev/tcp/`/`/dev/udp/` pseudo-devices open a raw
     // network socket in ANY position (redirect, `exec N<>`, bare read), not
     // only the `>`-redirect form rule 2 below happens to catch. See
@@ -882,7 +887,7 @@ fn detect_bash_rules(cmd: &str, depth: usize, ctx: &Ctx<'_>) -> Decision {
         if raw_target.is_empty()
             && (ctx
                 .program_text_redirects
-                .is_some_and(|s| s.program_is_python || s.program_is_inert_perl)
+                .is_some_and(|s| s.program_is_python)
                 || seg_idx.is_some_and(|i| program_body.get(i) == Some(&true)))
         {
             continue;

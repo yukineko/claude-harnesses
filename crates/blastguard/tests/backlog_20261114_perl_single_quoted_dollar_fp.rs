@@ -83,8 +83,9 @@ fn single_quoted_perl_special_variable_is_allowed() {
     let cmd = "perl -ne 'print if $.==9' /dev/null";
     let main = decide(cmd, &home, false);
     let sub = decide(cmd, &home, true);
+    // re-anchored to deny: user ruling 2026-12-05 perl deny-all
     assert!(
-        main == "allow" && sub == "allow",
+        main == "deny" && sub == "deny",
         "main={main} subagent={sub}"
     );
 }

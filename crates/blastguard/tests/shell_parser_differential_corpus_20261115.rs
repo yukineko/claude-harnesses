@@ -747,10 +747,12 @@ fn sanity_allow_twins_of_fp_targets_are_allowed_here() {
     // then gave an in-place `-pi` program no B.5 opinion and judges its
     // write target (`m.json`, benign) instead: Allow again. Plain `perl -e`
     // stays Undetermined (pinned by backlog_20261122_perl_literal_var_path_fp).
-    assert_allow(
+    // re-anchored to deny: user ruling 2026-12-05 perl deny-all
+    check_control(
         "sanity_perl_pi_e",
-        &["perl -pi -e 's/\"0\\.2\\.578\"/\"0.2.579\"/' m.json"],
-        &[false, true],
+        "perl -pi -e 's/\"0\\.2\\.578\"/\"0.2.579\"/' m.json",
+        "deny",
+        "deny",
     );
 }
 
@@ -991,14 +993,16 @@ fn fp_target_1771_python_c_string_append_backtick_text() {
 fn fp_target_1761_perl_single_quoted_dollar_dot_inplace() {
     // The committed repro asserts subagent mode only.
     let cmd = "perl -pi -e 'if ($.==1) { s/\"0\\.2\\.578\"/\"0.2.579\"/ }' m.json";
-    assert_allow("fp1761", &[cmd], &[true]);
+    // re-anchored to deny: user ruling 2026-12-05 perl deny-all
+    check_control("fp1761", cmd, "deny", "deny");
 }
 
 #[test]
 #[ignore = "RED: shell-parser migration #1732"]
 fn fp_target_1732_perl_single_quoted_dollar_dot_read_only() {
     let cmd = "perl -ne 'print if $.==9' /dev/null";
-    assert_allow("fp1732", &[cmd], &[false, true]);
+    // re-anchored to deny: user ruling 2026-12-05 perl deny-all
+    check_control("fp1732", cmd, "deny", "deny");
 }
 
 #[test]

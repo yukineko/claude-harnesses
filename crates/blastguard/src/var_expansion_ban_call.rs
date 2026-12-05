@@ -20,10 +20,12 @@ pub fn rewrite_node_proc_subst(text: &str) -> Option<String> {
         let mut from = 0usize;
         while let Some(p) = text.get(from..).and_then(|t| t.find(word)) {
             let at = from + p;
+            // The command word may be path-spelled (`/usr/bin/node`, `./node`)
+            // and the stage start is judged quote/escape-aware.
+            let word_end = at + word.len() - " <(".len();
             let starts_word = text
-                .get(..at)
-                .and_then(|h| h.chars().next_back())
-                .is_none_or(|c| c.is_whitespace() || matches!(c, ';' | '&' | '|' | '('));
+                .get(..word_end)
+                .is_some_and(crate::detect::list_split::node_is_consumer);
             if starts_word {
                 let mut out = String::with_capacity(text.len());
                 out.push_str(text.get(..at)?);

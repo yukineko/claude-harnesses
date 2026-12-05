@@ -105927,3 +105927,129 @@ rev = "c67ee23f317b74a8bcf34e600d148372d699c95d"
 kind = "not-executed"
 executed = false
 note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"
+
+[[task]]
+id = "648286ab"
+title = "blastguard: perl q-bang delimiter and *print{IO} << shift hide system (fail-open)"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "blastguard",
+    "fail-open",
+    "p1",
+]
+touched_files = []
+status = "done"
+notes = ""
+created_at = 1796471797
+updated_at = 1796477460
+weight = 0.0
+issue_number = 2081
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2081"
+issue_closed_at = 1796477463
+rev = 1
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p blastguard --test perl_preexisting_red_20261205"
+rev = "a2eaa415ad0eca30272f83044fa937ed8f3743a7"
+observed_at = 1796471797
+detail = """
+exit 101: shed in 1.33s
+
+   Compiling blastguard v0.2.1403 (/Users/yuki/src/.harness-worktrees/session-7ee2c7d1/crates/blastguard)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 11.17s
+     Running tests/perl_preexisting_red_20261205.rs (target/debug/deps/perl_preexisting_red_20261205-3e4352fdbe185cec)
+error: test failed, to rerun pass `-p blastguard --test perl_preexisting_red_20261205`"""
+
+[task.closure]
+reason = "fixed"
+
+[task.closure.green]
+runner = "cargo-test"
+cmd = "cargo test -p blastguard --test perl_preexisting_red_20261205"
+exit = 0
+passed = 2
+rev = "c91eebc004710814790b1aa1e79ae5ac01eaf4e7"
+observed_at = 1796477446
+output_digest = "sha256:503177e9282bc5941af36a5f479bc8ba37d9726a336dfce7f23a5d11c74d9972"
+excerpt = """
+
+running 2 tests
+test q_bang_delimiter ... ok
+test glob_io_print_heredoc ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.51s
+
+   Compiling blastguard v0.2.1408 (/Users/yuki/src/.harness-worktrees/session-7ee2c7d1/crates/blastguard)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 11.96s
+     Running tests/perl_preexisting_red_20261205.rs (target/debug/deps/perl_preexisting_red_20261205-640774960a3279d5)
+"""
+
+[task.closure.red]
+rev = "a2eaa415ad0eca30272f83044fa937ed8f3743a7"
+kind = "not-executed"
+executed = false
+note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"
+
+[[task]]
+id = "1628e831"
+title = "blastguard: source/. of unknown content still Allow (curl -o/mv/cp writer then . f, . /dev/stdin, pipe-parallel writer) (fail-open)"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "blastguard",
+    "fail-open",
+    "p1",
+]
+touched_files = []
+status = "done"
+notes = ""
+created_at = 1796457262
+updated_at = 1796477585
+weight = 0.0
+issue_number = 2080
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2080"
+issue_closed_at = 1796477588
+rev = 1
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p blastguard --test source_residual_fail_open_red_20261205"
+rev = "204e6edd7e4afab69f9196232aed54202dc6dc20"
+observed_at = 1796457262
+detail = """
+exit 101:  blastguard v0.2.1389 (/Users/yuki/src/.harness-worktrees/session-7ee2c7d1/crates/blastguard)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 20.98s
+     Running tests/source_residual_fail_open_red_20261205.rs (target/debug/deps/source_residual_fail_open_red_20261205-4d4871f4570c49bd)
+error: test failed, to rerun pass `-p blastguard --test source_residual_fail_open_red_20261205`"""
+
+[task.closure]
+reason = "fixed"
+
+[task.closure.green]
+runner = "cargo-test"
+cmd = "cargo test -p blastguard --test source_residual_fail_open_red_20261205"
+exit = 0
+passed = 2
+rev = "d517600039f10049815afed6e88c4b907e28845d"
+observed_at = 1796477574
+output_digest = "sha256:f332474209c79c1416b18f5d87d4736f5889f8de6456bf3c0760ce33f1301d23"
+excerpt = """
+
+running 2 tests
+test control_known_content_and_plain_source_stay_allow ... ok
+test source_of_unknown_content_must_deny ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.30s
+
+   Compiling blastguard v0.2.1409 (/Users/yuki/src/.harness-worktrees/session-7ee2c7d1/crates/blastguard)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 9.24s
+     Running tests/source_residual_fail_open_red_20261205.rs (target/debug/deps/source_residual_fail_open_red_20261205-1c7c717ddfcc19fb)
+"""
+
+[task.closure.red]
+rev = "204e6edd7e4afab69f9196232aed54202dc6dc20"
+kind = "not-executed"
+executed = false
+note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"

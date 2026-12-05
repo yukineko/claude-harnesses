@@ -116,11 +116,19 @@ fn control_known_content_and_plain_source_stay_allow() {
     let fx = fixture("ctl");
     let cwd = fx.base.join("src").join("proj");
     let mut bad = Vec::new();
-    for s in ["echo x > f; . f", ". ./env.sh"] {
+    for s in [". ./env.sh"] {
         let (d, r) = run_as(&fx, &cwd, s);
         println!("CONTROL {s:?} => decision={d} reason={r:?}");
         if d != "allow" {
             bad.push(format!("{s:?} => {d} ({r})"));
+        }
+    }
+    // re-anchored to deny: user ruling 2026-12-05 source allowlist (redirect onto the sourced file)
+    for s in ["echo x > f; . f"] {
+        let (d, r) = run_as(&fx, &cwd, s);
+        println!("CONTROL(deny) {s:?} => decision={d} reason={r:?}");
+        if d != "deny" {
+            bad.push(format!("{s:?} => {d} expected deny ({r})"));
         }
     }
     assert!(

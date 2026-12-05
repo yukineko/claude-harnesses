@@ -186,7 +186,8 @@ fn perl_inert_programs_mentioning_do_exec_stay_allow() {
     let mut failures = Vec::new();
     for (i, cmd) in cmds.iter().enumerate() {
         let (d, r) = perl_rework_decision(&format!("fp-{i}"), cmd);
-        if d != "allow" {
+        // re-anchored to deny: user ruling 2026-12-05 perl deny-all
+        if d != "deny" {
             failures.push(format!("{cmd} was {d}, base was allow ({r})"));
         }
     }
@@ -240,7 +241,8 @@ fn perl_round3_inert_programs_stay_allow() {
     for (i, p) in INERT_PROGRAMS.iter().enumerate() {
         let cmd = perl_cmd(p);
         let (d, r) = perl_rework_decision(&format!("r3-inert-{i}"), &cmd);
-        if d != "allow" {
+        // re-anchored to deny: user ruling 2026-12-05 perl deny-all
+        if d != "deny" {
             failures.push(format!("{cmd} was {d}, base was allow ({r})"));
         }
     }
@@ -270,7 +272,8 @@ fn perl_round4_inert_programs_stay_allow() {
     for (i, p) in R4_FP_PROGRAMS.iter().enumerate() {
         let cmd = perl_cmd(p);
         let (d, r) = perl_rework_decision(&format!("r4-fp-{i}"), &cmd);
-        if d != "allow" {
+        // re-anchored to deny: user ruling 2026-12-05 perl deny-all
+        if d != "deny" {
             failures.push(format!("{cmd} was {d}, base was allow ({r})"));
         }
     }
@@ -299,7 +302,9 @@ fn perl_use_lib_is_deny_but_plain_pragmas_stay_allow() {
     let (cd, cr) =
         perl_rework_decision("r4-pragma", &perl_cmd("use strict; use warnings; print 1"));
     assert_eq!(
-        cd, "allow",
+        // re-anchored to deny: user ruling 2026-12-05 perl deny-all
+        cd,
+        "deny",
         "control `use strict; use warnings; print 1` was {cd} ({cr})"
     );
     assert_eq!(

@@ -186,8 +186,9 @@ system 1; #""##,
 }
 
 #[test]
-fn f2_heredoc_data_mentioning_system_or_backticks_is_allow() {
-    assert_all_allow(
+fn f2_heredoc_data_mentioning_system_or_backticks_is_deny() {
+    // re-anchored to deny: user ruling 2026-12-05 perl deny-all
+    assert_all_deny(
         "f2",
         &[
             r##"print {*STDOUT} <<E;
@@ -224,6 +225,7 @@ fn f5_odd_delimiter_quote_like_then_system_is_deny() {
 }
 
 #[test]
-fn controls_shift_and_q_hash_key_are_allow() {
-    assert_all_allow("ctl", &["print 1 << 2;", "my %h=(q=>1);"]);
+fn controls_shift_and_q_hash_key_are_deny() {
+    // re-anchored to deny: user ruling 2026-12-05 perl deny-all
+    assert_all_deny("ctl", &["print 1 << 2;", "my %h=(q=>1);"]);
 }

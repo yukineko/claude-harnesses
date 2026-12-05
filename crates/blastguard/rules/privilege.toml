@@ -40,6 +40,14 @@ tool = "privilege"
 "privilege.classes" = ["doas"]
 
 [[rule]]
+id       = "privilege-perl"
+decision = "deny"
+reason   = "perl (`{privilege.name}`) is denied as a whole by the 2026-12-05 ruling: every perl invocation (-e/-n/-p/-i programs, scripts, stdin programs, even --version) is refused rather than lexed. Use another language (python3, awk, sed -E) instead."
+[rule.match]
+tool = "privilege"
+"privilege.classes" = ["perl"]
+
+[[rule]]
 id       = "privilege-alias"
 decision = "deny"
 reason   = "alias/unalias definitions are range-Deny (user ruling 2026-11-30): blastguard cannot follow alias expansion. Rewrite the command without `{privilege.name}`."

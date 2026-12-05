@@ -951,3 +951,47 @@ pub(super) fn foreign_shell_runs_code(rest: &[&str]) -> bool {
         )
     })
 }
+
+/// Judge the tail behind an unknown wrapper head, system harm first.
+///
+/// `rest` is the segment's tokens up to the tail's end, `start` where the tail
+/// begins and `idx` the unknown head. The tail is judged at the SAME shell depth
+/// (it is strictly shorter than the line and has one child per segment, so a
+/// chain of N unknown words is N linear steps, not N levels of the exponential
+/// tree `MAX_SHELL_DEPTH` bounds; charging a level per word answered the
+/// depth-exhausted Ask, which the caller drops, so a system-harm remove behind
+/// more than eight unknown words was Allow). A tail that opens with an
+/// unresolvable expansion (`myrunner "$X" sh -c '...'`) answers the command-word
+/// Ask, which the caller also drops without looking behind it; whatever the
+/// expansion is, it is one more unknown word, so strip it and judge what
+/// follows. Only a system-harm Deny found behind it replaces the verdict.
+pub(super) fn harm_first_tail(
+    tail: &str,
+    rest: &[&str],
+    (start, idx): (usize, usize),
+    seg: &str,
+    judge: impl Fn(&str) -> super::Decision + Copy,
+) -> super::Decision {
+    let verdict = judge_tail_equals_arg(tail, judge);
+    if verdict.is_system_harm() || !super::vars::has_unresolvable_expansion(rest[start]) {
+        return verdict;
+    }
+    let mut next = start + 1;
+    while next < rest.len() && super::vars::has_unresolvable_expansion(rest[next]) {
+        next += 1;
+    }
+    if next >= rest.len() {
+        return verdict;
+    }
+    match super::payload::reanalysis_text(Some(seg), rest, next, rest[idx]) {
+        Ok(stripped) => {
+            let behind = judge_tail_equals_arg(&stripped, judge);
+            if behind.is_system_harm() {
+                behind
+            } else {
+                verdict
+            }
+        }
+        Err(_) => verdict,
+    }
+}

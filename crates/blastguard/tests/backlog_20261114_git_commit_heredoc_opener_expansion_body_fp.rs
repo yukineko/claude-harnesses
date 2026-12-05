@@ -132,10 +132,13 @@ fn quoted_commit_heredoc_body_with_dollar_option_value_is_not_judged() {
                 !r.contains("protected gate/config path"),
                 "option={option} subagent={subagent}: commit message line read as a command: {d} | {r}"
             );
-            assert!(
-                d != "deny" && d != "ask",
-                "option={option} subagent={subagent}: {d} | {r}"
-            );
+            // re-anchored: ruling 2026-12-04 - any `$` anywhere in a Bash command
+            // is Deny (except a regex `$`), so these openers are Deny for the `$`
+            // itself. The original property (the commit-message body is NOT read
+            // as a command; asserted above) is unchanged. The `$`-free twin of the
+            // same commit, which stays Allow, is
+            // `sanity_literal_option_value_commit_is_allowed` below.
+            assert_eq!(d, "deny", "option={option} subagent={subagent}: {d} | {r}");
         }
     }
 }

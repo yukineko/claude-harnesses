@@ -344,15 +344,23 @@ fn r2_cases() -> Vec<(&'static str, String, String)> {
             r#"python3 -c 'import os; open(os.environ["OUT_A"], "w").write("x")'"#.into(),
             r#"python3 -c 'import os; open(os.environ["OUT_B"], "w").write("x")'"#.into(),
         ),
+        // `$`-free twins (ruling 2026-12-04: any `$` in a Bash command is Deny,
+        // except a regex `$`). The original perl/bash fixtures used `$ENV{..}` /
+        // `"$OUT_A"` as the undeterminable target; with `$` they are Deny, so
+        // they could no longer prove the R2 property (an Ask-class interpreter
+        // run whose allow entry for body A must not carry over to body B). The
+        // twins keep the same property: the target is undeterminable without
+        // `$` (a runtime argv / a bare `eval` operand) and A and B differ only
+        // in an identifier inside the program body.
         (
             "perl -e",
-            r#"perl -e 'open(F, ">", $ENV{OUT_A}); print F "x"'"#.into(),
-            r#"perl -e 'open(F, ">", $ENV{OUT_B}); print F "x"'"#.into(),
+            r#"perl -e 'open(F, ">", shift @ARGV); print F "out_a"'"#.into(),
+            r#"perl -e 'open(F, ">", shift @ARGV); print F "out_b"'"#.into(),
         ),
         (
             "bash -c",
-            r#"bash -c 'rm "$OUT_A"'"#.into(),
-            r#"bash -c 'rm "$OUT_B"'"#.into(),
+            r#"bash -c 'eval out_a'"#.into(),
+            r#"bash -c 'eval out_b'"#.into(),
         ),
     ]
 }

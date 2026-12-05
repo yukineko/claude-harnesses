@@ -138,9 +138,6 @@ fn harmless_stdin_piped_to_node_option_then_script_is_allow() {
         "node --experimental-strip-types s.ts",
         "node --trace-warnings script.js",
     ]);
-    // Re-anchored Allow -> Undetermined (main Ask / subagent Deny): user
-    // ruling 2026-11-18 (S4 B.5) -- node runs the script FILE (not stdin),
-    // and a program file run is Undetermined.
     // re-anchored to allow: user ruling 2026-12-05 node/adb always Allow
     let bad = mismatched(&cmds, "allow", "red");
     assert!(
@@ -157,8 +154,6 @@ fn control_harmless_stdin_piped_to_node_script_stays_allow() {
         "node -r m script.js",
         "node --no-warnings script.js",
     ]);
-    // Re-anchored Allow -> Undetermined: user ruling 2026-11-18 (S4 B.5) --
-    // a node program file run is Undetermined (main Ask / subagent Deny).
     // re-anchored to allow: user ruling 2026-12-05 node/adb always Allow
     let bad = mismatched(&cmds, "allow", "ctl-allow");
     assert!(

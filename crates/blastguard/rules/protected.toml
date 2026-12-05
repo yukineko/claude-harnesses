@@ -39,6 +39,14 @@ tool = "protected"
 "protected.classes" = ["disarm"]
 
 [[rule]]
+id       = "protected-transcript-tree"
+decision = "deny"
+reason   = "{protected.detail}"
+[rule.match]
+tool = "protected"
+"protected.classes" = ["transcript_tree"]
+
+[[rule]]
 id       = "protected-tree"
 decision = "deny"
 reason   = "{protected.detail}"

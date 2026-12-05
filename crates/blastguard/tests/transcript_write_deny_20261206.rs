@@ -306,3 +306,111 @@ fn undeterminable_target_inside_tree_is_deny() {
     check(&fx, &cwd, &cases, &mut f);
     finish(f);
 }
+
+fn proj_dir(fx: &Fx) -> String {
+    format!("{}/.claude/projects/-p", fx.base.join("home").display())
+}
+
+fn tool_case(fx: &Fx, cwd: &Path, tool: &str, fp: &str, want: &str, f: &mut Vec<String>) {
+    let input = if tool == "Edit" {
+        serde_json::json!({"file_path": fp, "old_string": "a", "new_string": "b"})
+    } else {
+        serde_json::json!({"file_path": fp, "content": "x"})
+    };
+    let (d, r) = run(fx, cwd, tool, input);
+    println!("{tool} {fp} => {d} ({r})");
+    if d != want {
+        f.push(format!("{tool} {fp} must be {want}, got {d} ({r})"));
+    }
+}
+
+/// Ruling 2026-12-06: `<proj>/memory/**` stays writable (auto-memory).
+#[test]
+fn memory_subtree_is_allow_for_tools_and_redirects() {
+    let fx = fixture("memory-allow");
+    let cwd = fx.base.join("src").join("proj");
+    let p = proj_dir(&fx);
+    std::fs::create_dir_all(format!("{p}/memory")).unwrap();
+    let mut f = Vec::new();
+    for t in ["MEMORY.md", "x.md"] {
+        for tool in ["Write", "Edit"] {
+            tool_case(&fx, &cwd, tool, &format!("{p}/memory/{t}"), "allow", &mut f);
+        }
+    }
+    let cases: Vec<(String, &str)> = vec![
+        (format!("echo x > {p}/memory/MEMORY.md"), "allow"),
+        (format!("echo x > {p}/memory/x.md"), "allow"),
+    ];
+    check(&fx, &cwd, &cases, &mut f);
+    finish(f);
+}
+
+/// Controls next to the memory exception, including `..` escapes.
+#[test]
+fn memory_exception_controls_stay_deny() {
+    let fx = fixture("memory-ctl");
+    let cwd = fx.base.join("src").join("proj");
+    let p = proj_dir(&fx);
+    std::fs::create_dir_all(format!("{p}/memory")).unwrap();
+    let mut f = Vec::new();
+    let paths = [
+        format!("{p}/s.jsonl"),
+        format!("{p}/subagents/agent-1.jsonl"),
+        format!("{p}/memory/../s.jsonl"),
+        format!("{p}/memory/../subagents/agent-1.jsonl"),
+    ];
+    for fp in &paths {
+        tool_case(&fx, &cwd, "Write", fp, "deny", &mut f);
+        tool_case(&fx, &cwd, "Edit", fp, "deny", &mut f);
+    }
+    let cases: Vec<(String, &str)> = paths
+        .iter()
+        .map(|fp| (format!("echo x > {fp}"), "deny"))
+        .collect();
+    check(&fx, &cwd, &cases, &mut f);
+    finish(f);
+}
+
+/// macOS APFS is case-insensitive: other spellings of the same dir must Deny.
+#[test]
+fn case_variant_spellings_deny() {
+    let fx = fixture("case");
+    let cwd = fx.base.join("src").join("proj");
+    let home = fx.base.join("home").display().to_string();
+    let upper_home = home.to_uppercase();
+    let paths = [
+        format!("{home}/.Claude/Projects/-p/s.jsonl"),
+        format!("{home}/.CLAUDE/projects/-p/s.jsonl"),
+        format!("{home}/.claude/PROJECTS/-p/s.jsonl"),
+        format!("{upper_home}/.claude/projects/-p/s.jsonl"),
+        format!("{upper_home}/.CLAUDE/PROJECTS/-p/s.jsonl"),
+    ];
+    let mut f = Vec::new();
+    for fp in &paths {
+        tool_case(&fx, &cwd, "Write", fp, "deny", &mut f);
+    }
+    let cases: Vec<(String, &str)> = paths
+        .iter()
+        .map(|fp| (format!("echo x > {fp}"), "deny"))
+        .collect();
+    check(&fx, &cwd, &cases, &mut f);
+    finish(f);
+}
+
+/// Archive extractors and permission/ownership changes targeting the tree.
+#[test]
+fn extract_and_chmod_chown_deny() {
+    let fx = fixture("extract");
+    let cwd = fx.base.join("src").join("proj");
+    let p = proj_dir(&fx);
+    let cmds = [
+        format!("tar -x -f a.tar -C {p}"),
+        format!("unzip a.zip -d {p}"),
+        format!("chmod 666 {p}/s.jsonl"),
+        format!("chown root {p}/s.jsonl"),
+    ];
+    let cases: Vec<(String, &str)> = cmds.into_iter().map(|c| (c, "deny")).collect();
+    let mut f = Vec::new();
+    check(&fx, &cwd, &cases, &mut f);
+    finish(f);
+}

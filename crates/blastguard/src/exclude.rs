@@ -790,6 +790,82 @@ pub fn is_config_file(path: &str) -> bool {
     }
 }
 
+/// Whether `path` is the user's session transcript tree: HOME's
+/// `.claude/projects` or anything under it (Q23, DESIGN-autonomous-harness).
+///
+/// HOME-anchored: only `<home>/.claude/projects[/..]` for one of `homes`
+/// matches, with a leading `~/` expanded, in the collapsed or the
+/// `..`-resolved spelling (the union denies more). The comparison is ASCII
+/// case-insensitive on the whole prefix, HOME included (macOS default
+/// filesystems fold case, so `.CLAUDE/PROJECTS` is the same directory). A
+/// project-local `.claude/projects/` is NOT matched. If `homes` is empty (HOME
+/// could not be determined) nothing can be anchored, so any `.claude/projects`
+/// component pair matches (undeterminable is restrictive, CLAUDE.md section
+/// 3), as does a path whose `..` cannot be resolved while naming that pair.
+///
+/// Exception (user ruling 2026-12-06): `<proj>/memory` and everything under
+/// it stay writable (auto-memory). It is granted ONLY when the spelling has no
+/// `..` component at all and the path is inside `<proj>/memory` -- so
+/// `<proj>/memory/../s.jsonl` and any spelling whose `..` could not be resolved
+/// stay denied. The exception is never decided on the lexical prefix alone.
+pub fn is_transcript_path(path: &str, homes: &[&str]) -> bool {
+    fn pair(p: &str) -> bool {
+        let comps: Vec<&str> = p.split('/').filter(|c| !c.is_empty()).collect();
+        comps
+            .windows(2)
+            .any(|w| w[0].eq_ignore_ascii_case(".claude") && w[1].eq_ignore_ascii_case("projects"))
+    }
+    // The components below `<home>/.claude/projects`, when `p` is inside it.
+    let below = |p: &str| -> Option<Vec<String>> {
+        homes.iter().find_map(|h| {
+            let h = h.trim_end_matches('/');
+            let root = format!("{h}/.claude/projects").to_ascii_lowercase();
+            let expanded = match p.strip_prefix("~/") {
+                Some(rest) => format!("{h}/{rest}"),
+                None => p.to_string(),
+            };
+            let lower = expanded.to_ascii_lowercase();
+            let tail = if lower == root {
+                Some("")
+            } else {
+                lower
+                    .starts_with(&format!("{root}/"))
+                    .then(|| &expanded[root.len() + 1..])
+            }?;
+            Some(
+                tail.split('/')
+                    .filter(|c| !c.is_empty())
+                    .map(str::to_string)
+                    .collect(),
+            )
+        })
+    };
+    let under = |p: &str| -> bool {
+        if homes.is_empty() {
+            pair(p)
+        } else {
+            below(p).is_some()
+        }
+    };
+    let in_memory = |p: &str| -> bool {
+        !homes.is_empty()
+            && below(p)
+                .is_some_and(|c| c.len() >= 2 && c[1] == "memory" && c.iter().all(|x| x != ".."))
+    };
+    let collapsed = collapse(path);
+    let lexically_clean = !collapsed.split('/').any(|c| c == "..");
+    match resolve_parents_det(&collapsed) {
+        Determination::Known(resolved) => {
+            if !(under(&collapsed) || under(&resolved)) {
+                return false;
+            }
+            // Exempt only when nothing was resolved away and it lands in memory.
+            !(lexically_clean && in_memory(&collapsed) && in_memory(&resolved))
+        }
+        Determination::Undetermined(_) => under(&collapsed) || pair(&collapsed),
+    }
+}
+
 /// True when `path` is a gate/hook/policy file whose modification disarms a
 /// guard. This is checked BEFORE [`is_config_file`] everywhere a path is
 /// classified: "it is a config file" was previously enough to wave through a

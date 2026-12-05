@@ -106,6 +106,16 @@ pub(super) fn protected_path_block(ctx: &Ctx<'_>, action: &str, path: &str) -> O
     protected_path_block_at(ctx, action, path, path)
 }
 
+/// Deny when `path` (judged lexically and through its symlinks, like
+/// [`protected_path_block`]) is in the session transcript tree, and `None` for
+/// every other finding. For writers whose own stage does not consult
+/// [`protected_path_block`] (`tar -C`, `unzip -d`, `chmod`, `chown`, ...).
+pub(super) fn transcript_path_block(ctx: &Ctx<'_>, action: &str, path: &str) -> Option<Decision> {
+    protected_path_observed_at(ctx, action, path, path)
+        .filter(|o| o.class == class::TRANSCRIPT_TREE)
+        .map(|o| o.decide(action))
+}
+
 /// [`protected_path_block`] with the two judgements fed different spellings:
 /// `path` is judged lexically, `physical` is resolved through its symlinks.
 /// They differ for a redirect after a `cd` ([`physical_redirect_spelling`]):
@@ -214,6 +224,17 @@ fn protected_verdict(ctx: &Ctx<'_>, action: &str, shown: &str, judged: &str) -> 
             format!(
                 "{action} targets a GitHub Actions workflow file ({shown}) — GitHub Actions \
 configuration requires an explicit user request"
+            ),
+        ));
+    }
+    // Session transcripts: no worktree lift (they are never a checkout's own file).
+    let homes: Vec<&str> = ctx.scope.home_real().into_iter().collect();
+    if exclude::is_transcript_path(judged, &homes) {
+        return Some(observed(
+            class::TRANSCRIPT_TREE,
+            format!(
+                "{action} targets the session transcript tree ({shown}) — ~/.claude/projects/ is the \
+proof root for session evidence, and an agent that can write it can forge its own proof"
             ),
         ));
     }

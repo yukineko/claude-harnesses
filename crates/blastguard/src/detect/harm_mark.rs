@@ -264,6 +264,9 @@ pub(super) fn harms_system_in(ctx: &Ctx<'_>, verb: &str, operand: &str, wide: bo
     let is_home = |p: &str| {
         let p = p.trim_end_matches('/');
         HOME_CONTAINERS.contains(&p)
+            // `/Users/<name>`, `/home/<name>`: some account's home directory.
+            || p.rsplit_once('/')
+                .is_some_and(|(parent, name)| !name.is_empty() && HOME_CONTAINERS.contains(&parent))
             || home.is_some_and(|h| p == h || (!p.is_empty() && h.starts_with(&format!("{p}/"))))
     };
     if candidates.iter().any(|p| is_home(p))

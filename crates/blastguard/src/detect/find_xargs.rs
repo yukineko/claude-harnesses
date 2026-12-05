@@ -772,6 +772,16 @@ fn placed_paths_feed(
     let mut placed = Vec::with_capacity(paths.len());
     for p in paths {
         if p.starts_with('/') || p.starts_with('~') {
+            // The home directory (or an ancestor / container of it) fed to a
+            // remover is system harm, by the same judge as `rm -rf ~`.
+            if super::harm_mark::harms_system_in(ctx, "rm", p, recursive) {
+                if let Decision::Deny(marked) = Decision::deny_system_harm(format!(
+                    "`{stage}` feeds `xargs {remover}` the system or home directory `{p}`, and \
+xargs runs the remover on everything below it"
+                )) {
+                    return Feed::System(marked);
+                }
+            }
             placed.push(p.clone());
             continue;
         }

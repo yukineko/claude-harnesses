@@ -607,11 +607,10 @@ pub struct SafeRoots {
     /// i.e. only by the recursive-`rm` arm (module doc, "Temp and cache
     /// roots"). Kept apart from `roots` for the same reason `worktree_roots` is.
     temp_roots: Vec<String>,
-    /// The session's own `$TMPDIR`, canonical, when it is the OS per-user temp
-    /// directory (under `/var/folders`) or not a system path at all. Read only
-    /// by [`SafeRoots::within_own_temp`] (the system-harm mark); unlike
-    /// `temp_roots` it needs no directory probe.
-    tmpdir_root: Option<String>,
+    /// The session's own `$TMPDIR` (resolved and lexical spelling; empty when
+    /// not accepted), see `deletion_roots::own_tmpdir`. Read only by
+    /// [`SafeRoots::within_own_temp`] (the system-harm mark); needs no probe.
+    tmpdir_root: Vec<String>,
     /// The CACHE deletion roots (`$HOME/.cache`, `$HOME/Library/Caches`), same
     /// discipline as `temp_roots`.
     cache_roots: Vec<String>,
@@ -699,7 +698,7 @@ impl SafeRoots {
     /// (condukt, specguard's forge, daily) get no placement-based `Allow`.
     pub fn none() -> SafeRoots {
         SafeRoots {
-            tmpdir_root: None,
+            tmpdir_root: Vec::new(),
             roots: Vec::new(),
             cwd: None,
             resolver: None,

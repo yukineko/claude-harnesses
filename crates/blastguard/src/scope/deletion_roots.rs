@@ -20,9 +20,8 @@ pub(super) const DELETION_TEMP_ROOTS: &[&str] = &["/tmp", "/private/tmp"];
 /// the canonicalised home directory.
 const DELETION_CACHE_ROOTS: &[&[&str]] = &[&[".cache"], &["Library", "Caches"]];
 
-/// True when `root` is `home` or an ancestor of it — a root that would put the
-/// whole home directory inside a delete-freely region.
-/// Push `root` unless an equal one is already present.
+/// Add the canonical form of `root` to `roots` unless an equal one is already
+/// there; a root the resolver cannot resolve is dropped (restrictive side).
 pub(super) fn push_root(roots: &mut Vec<String>, root: String, resolver: Option<RealPathResolver>) {
     // A root that cannot be resolved is dropped rather than kept unresolved: an
     // unresolved root would be compared against RESOLVED operands, and the two
@@ -76,7 +75,27 @@ pub(super) fn own_tmpdir(
     tmpdir: Option<&str>,
     home: Option<&str>,
     resolver: Option<RealPathResolver>,
-) -> Option<String> {
+) -> Vec<String> {
+    own_tmpdir_pair(tmpdir, home, resolver)
+        .map(|(real, norm)| {
+            let mut roots = vec![real];
+            if !roots.contains(&norm) {
+                // Both spellings (resolved and lexical) are kept: callers hand
+                // in lexical paths, and a resolver may rewrite `/var` to
+                // `/private/var`.
+                roots.push(norm);
+            }
+            roots
+        })
+        .unwrap_or_default()
+}
+
+/// [`own_tmpdir`]'s guards; `(resolved, lexical)` on success.
+fn own_tmpdir_pair(
+    tmpdir: Option<&str>,
+    home: Option<&str>,
+    resolver: Option<RealPathResolver>,
+) -> Option<(String, String)> {
     let home_norm = home.and_then(normalize_abs)?;
     let mut homes = vec![home_norm.clone()];
     homes.extend(resolve_with(&home_norm, resolver));
@@ -88,22 +107,30 @@ pub(super) fn own_tmpdir(
     if bad_home(&norm) || bad_home(&real) {
         return None;
     }
-    (os_user_temp(&real) || !crate::deletion::is_system_path(&real)).then_some(real)
+    (os_user_temp(&real) || !crate::deletion::is_system_path(&real)).then_some((real, norm))
 }
 
 impl super::SafeRoots {
     /// True when the normalised absolute path `abs` is this session's own
-    /// `$TMPDIR` or lies inside it (lexical; no filesystem access). Used to
-    /// keep the system-harm mark off the session's own TMPDIR.
+    /// `$TMPDIR` or lies inside it. BOTH the lexical spelling and the resolved
+    /// one must lie inside a stored spelling (a symlink below TMPDIR that leaves
+    /// it is not own temp). When `abs` cannot be resolved the answer is `false`
+    /// (fail closed: the mark stays). Used to keep the system-harm mark off the
+    /// session's own TMPDIR.
     pub(crate) fn within_own_temp(&self, abs: &str) -> bool {
-        let p = abs.trim_end_matches('/');
-        self.tmpdir_root.as_deref().is_some_and(|r| {
-            let r = r.trim_end_matches('/');
-            !r.is_empty() && (p == r || p.starts_with(&format!("{r}/")))
-        })
+        let inside = |p: &str| {
+            let p = p.trim_end_matches('/');
+            self.tmpdir_root.iter().any(|r| {
+                let r = r.trim_end_matches('/');
+                !r.is_empty() && (p == r || p.starts_with(&format!("{r}/")))
+            })
+        };
+        inside(abs) && self.resolve(abs).is_some_and(|real| inside(&real))
     }
 }
 
+/// True when `root` is `home` or an ancestor of it — a root that would put the
+/// whole home directory inside a delete-freely region.
 fn contains_home(root: &str, homes: &[&str]) -> bool {
     homes.iter().any(|h| {
         *h == root || root == "/" || h.starts_with(&format!("{}/", root.trim_end_matches('/')))

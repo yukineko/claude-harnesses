@@ -553,93 +553,6 @@ fn perl_open_pipes(cs: &[char], from: usize) -> bool {
     !matches!(cs.get(k), None | Some(',' | ')' | ';'))
 }
 
-/// Does the program prefix `prefix` (everything before some position) end in
-/// CODE context, i.e. is the position not inside a string, a quote-like
-/// operator, a heredoc or a comment? Decided by lexing the prefix forward with
-/// [`perl_exec_scan`], twice:
-///   1. the prefix alone must scan clean (no hit, nothing unterminated): a quote
-///      or heredoc still open at its end makes the scan report `unread`, and
-///      any hit means the scan stopped early so the context is unknown;
-///   2. the prefix plus a probe `'` must be UNREAD: in code the probe opens a
-///      string that never closes, whereas inside a comment it is swallowed
-///      (clean) and inside a `'` string it would close it (clean).
-/// Every other outcome, and a recursion depth at the cap, is `false` ("not
-/// code"), so the caller reads `<<` as a shift (fail closed).
-fn perl_position_is_code(prefix: &[char], depth: usize) -> bool {
-    // Each level rescans the prefix twice and may probe again for every
-    // `} <<` inside it, so the cap is low; past it the answer is "not code".
-    if depth >= 3 {
-        return false;
-    }
-    let text: String = prefix.iter().collect();
-    let mut unread = false;
-    if perl_exec_scan(&text, &mut unread, depth + 1, None) || unread {
-        return false;
-    }
-    let probed = format!("{text} '");
-    let mut probe_unread = false;
-    let hit = perl_exec_scan(&probed, &mut probe_unread, depth + 1, None);
-    hit && probe_unread
-}
-
-/// `cs[..i]` ends (past whitespace) with `}`: is its matching `{` directly
-/// preceded by `print` / `printf` / `say` / `exec` / `system`? Unmatched or
-/// anything else is false (the caller then reads `<<` as a shift: code stays scanned).
-fn perl_brace_block_after_print_word(cs: &[char], i: usize, scan_depth: usize) -> bool {
-    let mut k = i;
-    while k > 0 && cs[k - 1].is_whitespace() {
-        k -= 1;
-    }
-    if k == 0 || cs[k - 1] != '}' {
-        return false;
-    }
-    let mut depth = 0i32;
-    let mut j = k;
-    while j > 0 {
-        j -= 1;
-        match cs[j] {
-            '}' => depth += 1,
-            '{' => {
-                depth -= 1;
-                if depth == 0 {
-                    // A filehandle block is a plain expression. A quote, `#`,
-                    // backtick or newline inside it means this naive brace
-                    // match may have paired a brace that sits in a string or
-                    // comment: not provably a filehandle block (shift reading).
-                    if cs[j + 1..k - 1]
-                        .iter()
-                        .any(|c| matches!(c, '"' | '\'' | '`' | '#' | '\n'))
-                    {
-                        return false;
-                    }
-                    let mut e = j;
-                    while e > 0 && cs[e - 1].is_whitespace() {
-                        e -= 1;
-                    }
-                    let mut s = e;
-                    while s > 0 && (cs[s - 1].is_alphanumeric() || cs[s - 1] == '_') {
-                        s -= 1;
-                    }
-                    if s > 0 && matches!(cs[s - 1], '$' | '@' | '%' | '>' | ':') {
-                        return false;
-                    }
-                    // Is this `{` in CODE? Lex the program from its start up to
-                    // the `{` with the real scanner (strings, quote-like
-                    // operators, comments, heredocs): see
-                    // `perl_position_is_code`. Undeterminable is "not a block".
-                    if !perl_position_is_code(&cs[..j], scan_depth) {
-                        return false;
-                    }
-                    let w: String = cs[s..e].iter().collect();
-                    return matches!(w.as_str(), "print" | "printf" | "say" | "exec" | "system");
-                }
-            }
-            _ => {}
-        }
-    }
-    false
-}
-
 /// Can an interpolating heredoc body run code? `@{` / `${` blocks, a subscript
 /// on an interpolated variable (`@a[...]`, `@h{...}`, `$x[...]`, `$x->{...}`,
 /// whose index is an expression), or a regex code block (`(?{` / `(??{`: the
@@ -699,6 +612,11 @@ fn perl_exec_scan(program: &str, unread: &mut bool, depth: usize, init: Option<c
     // Last non-space char / word before `i`, to tell a regex `/` from division.
     let mut last_sig: Option<char> = init;
     let mut last_word = String::new();
+    // One entry per open code `{`: did it follow a print-like word?
+    let mut brace_stack: Vec<bool> = Vec::new();
+    let mut last_word_is_builtin_position = false;
+    // Was the most recent code `}` the end of such a filehandle block?
+    let mut last_close_is_print_block = false;
     while i < cs.len() {
         let c = cs[i];
         let prev_word =
@@ -736,7 +654,7 @@ fn perl_exec_scan(program: &str, unread: &mut bool, depth: usize, init: Option<c
                 None => false,
                 // `print {$fh} <<E`: a `{...}` block right after a print-like word
                 // is a filehandle block, so `<<` after it opens a heredoc.
-                Some('}') => !perl_brace_block_after_print_word(&cs, i, depth),
+                Some('}') => !last_close_is_print_block,
                 Some(p) if matches!(p, ')' | ']' | '"') => true,
                 Some(p) if p.is_alphanumeric() || p == '_' => last_word.is_empty(),
                 Some(_) => false,
@@ -1176,8 +1094,31 @@ fn perl_exec_scan(program: &str, unread: &mut bool, depth: usize, init: Option<c
                 }
             }
             last_sig = Some('a');
+            // A method / package-qualified / sigiled name (`->print`, `::print`,
+            // `%print`, `&print`) is not the builtin.
+            let mut b = start;
+            while b > 0 && cs[b - 1].is_whitespace() {
+                b -= 1;
+            }
+            last_word_is_builtin_position = b == 0 || !matches!(cs[b - 1], '>' | ':' | '%' | '&');
             last_word = word;
             continue;
+        }
+        // Code braces only reach here (strings, quote-like operators, regexes,
+        // comments and heredoc bodies were consumed above), so the stack holds
+        // exactly the code `{` still open. A `{` right after print/printf/say/
+        // exec/system opens a filehandle block; its `}` records that for a
+        // following `<<` (see `after_value`). An unmatched `}` is not one.
+        if c == '{' {
+            let after_print_word = last_sig == Some('a')
+                && last_word_is_builtin_position
+                && matches!(
+                    last_word.as_str(),
+                    "print" | "printf" | "say" | "exec" | "system"
+                );
+            brace_stack.push(after_print_word);
+        } else if c == '}' {
+            last_close_is_print_block = brace_stack.pop().unwrap_or(false);
         }
         last_sig = Some(c);
         last_word.clear();

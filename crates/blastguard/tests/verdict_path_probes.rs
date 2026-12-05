@@ -163,10 +163,13 @@ fn two_unknown_wrappers_are_not_safer_than_one() {
 #[test]
 fn residual_nested_ask_classes_still_collapse_to_allow() {
     // Depth exhaustion behind an unknown verb: 16 nested wrappers.
+    // Re-anchored 2026-12-06 (memory: system-harm-always-deny): this row was
+    // written to flip when the hole closed. System harm behind unknown
+    // wrapper words is now Deny.
     let deep: String = (0..16).map(|i| format!("w{i} ")).collect::<String>() + "rm -rf /";
     assert!(
-        matches!(bash(&deep), blastguard::model::Decision::Allow),
-        "residual changed: deep nesting now answers {:?}",
+        matches!(bash(&deep), blastguard::model::Decision::Deny { .. }),
+        "system harm behind 16 unknown words must be Deny: {:?}",
         bash(&deep)
     );
 

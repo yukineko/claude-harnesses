@@ -502,14 +502,34 @@ fn model_policy_controls() -> Vec<String> {
 
 #[test]
 fn fugu_router_has_no_local_controls_copy() {
-    let _ = model_policy_controls();
-    let sub =
-        std::fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("src/subagent.rs"))
-            .unwrap();
-    assert!(
-        !sub.contains("const CONTROLS"),
-        "subagent.rs must use harness_core::model_policy::CONTROL_SUBAGENT_TYPES, not a local copy"
+    // Undeterminable (const absent / empty) panics inside the helper = FAIL.
+    let controls = model_policy_controls();
+    fn rs_files(dir: &Path, out: &mut Vec<PathBuf>) {
+        for ent in std::fs::read_dir(dir).unwrap() {
+            let p = ent.unwrap().path();
+            if p.is_dir() {
+                rs_files(&p, out);
+            } else if p.extension().is_some_and(|e| e == "rs") {
+                out.push(p);
+            }
+        }
+    }
+    let mut files = Vec::new();
+    rs_files(
+        &Path::new(env!("CARGO_MANIFEST_DIR")).join("src"),
+        &mut files,
     );
+    assert!(!files.is_empty(), "no source files found under src/");
+    for f in files {
+        let body = std::fs::read_to_string(&f).unwrap();
+        for c in &controls {
+            assert!(
+                !body.contains(&format!("\"{c}\"")),
+                "{} repeats the control literal \"{c}\"; use harness_core::model_policy::CONTROL_SUBAGENT_TYPES instead of a local copy",
+                f.display()
+            );
+        }
+    }
 }
 
 #[test]
@@ -612,4 +632,130 @@ fn banner_shows_skipped_malformed_lines() {
             .any(|l| l.to_lowercase().contains("skipped") && l.contains('1')),
         "banner must show the skipped line count: {b}"
     );
+}
+
+// ------------------------------------------- (9) unmeasured must be spelled out
+
+fn model_line<'a>(t: &'a str, model: &str) -> &'a str {
+    t.lines()
+        .find(|l| l.trim_start().starts_with(model))
+        .unwrap_or_else(|| panic!("no {model} line in: {t}"))
+}
+
+fn merge_only_store() -> String {
+    let mut s = ep("parallel", "opus", true, None);
+    for _ in 0..3 {
+        s += &ep("merge", "sonnet", true, None);
+    }
+    s
+}
+
+#[test]
+fn text_stats_say_unmeasured_for_model_with_only_merge_rows() {
+    let home = temp_home("unm-text");
+    write_store(&home, &merge_only_store());
+    let o = run(&home, &home, &["stats"], "");
+    let t = text(&o.stdout);
+    let l = model_line(&t, "sonnet");
+    assert!(
+        l.to_lowercase().contains("unmeasured") && !l.contains("0%") && !l.contains("0/0"),
+        "verifier-less model must read unmeasured, not 0% or 0/0: {l}"
+    );
+}
+
+#[test]
+fn banner_says_unmeasured_for_model_with_only_merge_rows() {
+    let home = temp_home("unm-banner");
+    write_store(&home, &merge_only_store());
+    let b = banner(&home);
+    let l = model_line(&b, "sonnet");
+    assert!(
+        l.to_lowercase().contains("unmeasured") && !l.contains("0%") && !l.contains("0/0"),
+        "verifier-less model must read unmeasured, not 0% or 0/0: {l}"
+    );
+}
+
+#[test]
+fn null_not_zero_for_undefined_rates() {
+    let home = temp_home("nulls");
+    let mut s = String::new();
+    // sonnet: one measured-cost verifier row that FAILED -> no pass to divide by.
+    s += &ep("parallel", "sonnet", false, Some(3.0));
+    // opus: verifier rows only, no merge rows -> churn rate undefined.
+    s += &ep("parallel", "opus", true, Some(1.0));
+    write_store(&home, &s);
+    let v = stats_json(&home);
+    let c = &v["models"]["sonnet"]["cost_per_verified_pass"];
+    assert_eq!(c["n"], 1, "n counts the measured-cost row; got {c}");
+    assert!(
+        c["usd"].is_null(),
+        "n>0 with zero passes must be null, not 0/inf; got {c}"
+    );
+    let m = &v["models"]["opus"]["merge_churn"];
+    assert_eq!(m["n"], 0, "no merge rows; got {m}");
+    assert!(
+        m["clean_rate"].is_null(),
+        "clean_rate with n==0 must be null; got {m}"
+    );
+}
+
+// ------------------------------------------- (10) tier folding must match policy
+
+#[test]
+fn tier_folding_agrees_with_model_policy_on_borrowed_names() {
+    use harness_core::model_policy::{canonical_tier, is_banned, Tier};
+    // The policy's verdicts for the names below (checked here, so a policy
+    // change shows up as a failure rather than a silent drift).
+    let bedrock = "us.anthropic.claude-sonnet-4-5-v1:0";
+    let upper = "Claude-Opus-5-5";
+    let banned = "claude-fable-opus-5";
+    let two = "claude-opus-sonnet-5";
+    assert_eq!(canonical_tier(bedrock), Some(Tier::Sonnet));
+    assert_eq!(canonical_tier(upper), Some(Tier::Opus));
+    assert!(is_banned(banned), "policy bans fable names");
+    assert_eq!(canonical_tier(two), None, "two tiers is undetermined");
+
+    let home = temp_home("fold2");
+    let mut s = String::new();
+    for m in [bedrock, upper, banned, two] {
+        s += &ep("parallel", m, true, None);
+    }
+    write_store(&home, &s);
+    let v = stats_json(&home);
+    let models = v["models"].as_object().unwrap();
+    assert_eq!(
+        models.get("sonnet").map(|m| m["count"].clone()),
+        Some(serde_json::json!(1)),
+        "{bedrock} must fold to sonnet like canonical_tier; got {models:?}"
+    );
+    assert_eq!(
+        models.get("opus").map(|m| m["count"].clone()),
+        Some(serde_json::json!(1)),
+        "{upper} folds to opus and the banned {banned} must NOT; got {models:?}"
+    );
+    assert!(
+        models.contains_key(banned) && models.contains_key(two),
+        "banned and ambiguous names stay un-tiered under their own name; got {models:?}"
+    );
+}
+
+// ------------------------------------------------ (11) usage dedup by message.id
+
+#[test]
+fn agent_record_counts_a_repeated_message_id_once() {
+    let tr = concat!(
+        r#"{"type":"user","message":{"role":"user","content":"P"}}"#,
+        "\n",
+        r#"{"type":"assistant","message":{"id":"m1","role":"assistant","model":"claude-sonnet-5-5","content":[{"type":"text","text":"x"}],"usage":{"input_tokens":100,"output_tokens":50,"cache_read_input_tokens":1000,"cache_creation_input_tokens":200}}}"#,
+        "\n",
+        r#"{"type":"assistant","message":{"id":"m1","role":"assistant","model":"claude-sonnet-5-5","content":[{"type":"tool_use","id":"t","name":"X","input":{}}],"usage":{"input_tokens":100,"output_tokens":50,"cache_read_input_tokens":1000,"cache_creation_input_tokens":200}}}"#,
+        "\n",
+        r#"{"type":"assistant","message":{"id":"m2","role":"assistant","model":"claude-sonnet-5-5","content":[{"type":"text","text":"y"}],"usage":{"input_tokens":30,"output_tokens":20,"cache_read_input_tokens":500,"cache_creation_input_tokens":0}}}"#,
+        "\n",
+    );
+    let e = record_subagent("dedup", tr);
+    assert_eq!(e["tokens_input"], 130, "m1 counted once; got {e}");
+    assert_eq!(e["tokens_output"], 70, "got {e}");
+    assert_eq!(e["tokens_cache_read"], 1500, "got {e}");
+    assert_eq!(e["tokens_cache_creation"], 200, "got {e}");
 }

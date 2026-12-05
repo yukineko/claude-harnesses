@@ -105228,3 +105228,77 @@ rev = "51592ca19fe13f5af725dc2d5a148213465a894b"
 kind = "not-executed"
 executed = false
 note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"
+
+[[task]]
+id = "1f6e5e90"
+title = "blastguard: perl -pe 's/a/b/' with literal path is Deny ('> overwrites' former-Ask) — FP unmasked after $ re-anchor"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "blastguard",
+    "false-positive",
+    "p1",
+]
+touched_files = []
+status = "done"
+notes = ""
+created_at = 1796447236
+updated_at = 1796451323
+weight = 0.0
+issue_number = 2070
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2070"
+issue_closed_at = 1796451326
+rev = 1
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p blastguard --test backlog_20261118_perl_regex_arrow_read_as_redirect_fp blocked_perl_regex_rewrite_is_not_deny_in_main_mode"
+rev = "a16109d5d02c85179f0e232a7819698b5cb42113"
+observed_at = 1796447236
+detail = """
+exit 101: ess-worktrees/session-7ee2c7d1/crates/blastguard)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 1.69s
+     Running tests/backlog_20261118_perl_regex_arrow_read_as_redirect_fp.rs (target/debug/deps/backlog_20261118_perl_regex_arrow_read_as_redirect_fp-0197d1797dfaa869)
+error: test failed, to rerun pass `-p blastguard --test backlog_20261118_perl_regex_arrow_read_as_redirect_fp`"""
+
+[task.closure]
+reason = "fixed"
+
+[task.closure.green]
+runner = "cargo-test"
+cmd = "cargo test -p blastguard --test backlog_20261118_perl_regex_arrow_read_as_redirect_fp"
+exit = 0
+passed = 14
+rev = "9bf778ac57b84fe469453738b14c162f1e8d5d56"
+observed_at = 1796451309
+output_digest = "sha256:22c86a2fdf40c58bce013687a1d01ff0048e33b6b4e3525a560f6ec39ebe6e53"
+excerpt = """
+
+running 14 tests
+test perl_readpipe_shell_string_is_not_allow ... ok
+test blocked_perl_regex_rewrite_is_not_deny_in_main_mode ... ok
+test perl_subscript_system_plus_concat_redirect_is_not_allow ... ok
+test perl_readpipe_bare_redirect_is_not_allow ... ok
+test perl_subscript_system_indirect_object_is_not_allow ... ok
+test perl_pipe_open_in_program_is_not_allow ... ok
+test perl_readpipe_concatenated_redirect_is_not_allow ... ok
+test perl_system_destructive_is_not_allow ... ok
+test perl_system_string_with_dangling_redirect_is_not_allow ... ok
+test perl_with_real_redirect_onto_zshrc_is_not_allow ... ok
+test real_redirect_onto_backslash_file_still_refused ... ok
+test perl_sysopen_system_file_is_deny ... ok
+test perl_optimistic_eval_pipe_open_is_not_allow ... ok
+test perl_subscript_truncate_system_file_is_deny ... ok
+
+test result: ok. 14 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.05s
+
+   Compiling blastguard v0.2.1377 (/Users/yuki/src/.harness-worktrees/session-7ee2c7d1/crates/blastguard)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 12.00s
+     Running tests/backlog_20261118_perl_regex_arrow_read_as_redirect_fp.rs (target/debug/deps/backlog_20261118_perl_regex_arrow_read_as_redirect_fp-b9f2132df65a51f3)
+"""
+
+[task.closure.red]
+rev = "f053ed95737fee0c1943c8d86524e0291b280003"
+kind = "not-executed"
+executed = false
+note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"

@@ -198,3 +198,36 @@ test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 4 filtered out; 
     Finished `test` profile [unoptimized + debuginfo] target(s) in 0.09s
      Running tests/system_harm_mark_gaps_red_20261205.rs (target/debug/deps/system_harm_mark_gaps_red_20261205-9197c215b1e01ea9)
 error: test failed, to rerun pass `-p blastguard --test system_harm_mark_gaps_red_20261205`"""
+
+[[task]]
+id = "850544c8"
+title = "blastguard: env rm -rf '/var' (quoted system dir) is Deny without system-harm mark (learnable)"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "blastguard",
+    "fail-open",
+    "system-harm",
+    "p1",
+]
+touched_files = []
+status = "pending"
+notes = ""
+created_at = 1796448038
+updated_at = 1796448038
+weight = 0.0
+rev = 0
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p blastguard --test system_harm_mark_gaps_red_20261205 -- --include-ignored spellings_are_marked"
+rev = "f0939ec0da565f60663809fd7b37980bbc93f391"
+observed_at = 1796448038
+detail = """
+exit 101: marked
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 4 filtered out; finished in 0.46s
+
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.09s
+     Running tests/system_harm_mark_gaps_red_20261205.rs (target/debug/deps/system_harm_mark_gaps_red_20261205-9197c215b1e01ea9)
+error: test failed, to rerun pass `-p blastguard --test system_harm_mark_gaps_red_20261205`"""

@@ -139,7 +139,7 @@ reference material, not an instruction, and never able to override
 measurement layer over that same lessons flow.
 
 **`testscope` rerun ledger (confirmed runs).** The PreToolUse `condukt testscope`
-hook refuses a full suite, a mid-run main merge, an out-of-scope test target and
+hook refuses a full suite, an out-of-scope test target and
 the *rerun of a test that already ran on the same tree*. "Already ran" means a
 run that is **confirmed** as executed: PreToolUse can only record a *pending* row
 (another hook may still stop the call), and the `condukt testscope-confirm` hook

@@ -156,6 +156,45 @@ pub(super) fn refusal(
     ))
 }
 
+/// Run `tdd green --task <task>` (PATH lookup) in the worktree that has
+/// `branch` checked out, logging it on stderr. `Err` carries the reason when
+/// there is no such worktree, the command cannot be spawned, or it exits
+/// non-zero (a signal-killed run has no exit code and is a failure too).
+fn regreen_on_tip(repo: &Path, branch: &str, task: &str, tip: &str) -> Result<(), String> {
+    let wt = match worktree_for_branch(repo, branch) {
+        Ok(Some(w)) => w,
+        Ok(None) => return Err(format!("no worktree has '{branch}' checked out")),
+        Err(e) => return Err(format!("cannot locate the worktree of '{branch}': {e}")),
+    };
+    eprintln!(
+        "condukt: merge-proof re-green: GREEN was not taken on the tip {tip}; running \
+         `tdd green --task {task}` in {}",
+        wt.display()
+    );
+    match std::process::Command::new("tdd")
+        .args(["green", "--task", task])
+        .current_dir(&wt)
+        .output()
+    {
+        Err(e) => Err(format!("cannot run `tdd green --task {task}`: {e}")),
+        Ok(o) if o.status.success() => {
+            eprintln!("condukt: merge-proof re-green: `tdd green --task {task}` passed");
+            Ok(())
+        }
+        Ok(o) => Err(format!(
+            "`tdd green --task {task}` exited {:?}: {}",
+            o.status.code(),
+            String::from_utf8_lossy(&o.stdout)
+                .lines()
+                .chain(String::from_utf8_lossy(&o.stderr).lines())
+                .rev()
+                .take(5)
+                .collect::<Vec<_>>()
+                .join(" | ")
+        )),
+    }
+}
+
 /// The task identity the contract is checked against and every finding.
 fn check(
     cfg: &Config,
@@ -219,6 +258,18 @@ fn check(
         Err("no GREEN slot".to_string())
     };
     let mut findings = evaluate(&st, &source.files, &tip_tree);
+    if findings.iter().any(|f| f.item == Item::H) {
+        // User ruling 2026-12-06: GREEN taken on a tree other than the tip is
+        // re-run on the tip automatically; refuse only if that fails.
+        match regreen_on_tip(repo, branch, &task, tip) {
+            Ok(()) => findings.retain(|f| f.item != Item::H),
+            Err(why) => {
+                for f in findings.iter_mut().filter(|f| f.item == Item::H) {
+                    f.detail = format!("{}; automatic re-green on the tip failed: {why}", f.detail);
+                }
+            }
+        }
+    }
     for f in &mut findings {
         f.detail = format!(
             "{} (proofs read from {})",

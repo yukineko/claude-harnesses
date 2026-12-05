@@ -296,7 +296,7 @@ force-remove、ブランチを force-delete）で常に破棄される — 本�
 
 ## testscope の rerun ledger（実行確認済みの run）
 
-PreToolUse の `condukt testscope` は、フルスイート・run 途中の main merge・scope 外のテスト対象・
+PreToolUse の `condukt testscope` は、フルスイート・scope 外のテスト対象・
 「同一ツリーで既に走ったテストの再実行」を拒否する。「既に走った」とは実行が **確認済み**であること。
 PreToolUse は pending 行しか書けない（他の hook がその呼び出しを止めうる）ので、`condukt testscope-confirm`
 （PostToolUse / PostToolUseFailure、matcher `Bash`。中断された実行も実行済み）が同じ `tool_use_id` の行を昇格する。

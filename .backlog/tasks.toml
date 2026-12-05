@@ -1,37 +1,4 @@
 [[task]]
-id = "14dbb422"
-title = "blastguard: hook binary does not exit within 20s on allowed-corpus entry 1174 (red_corpus_1174_exact times out)"
-project = "/Users/yuki/src/harness"
-project_unresolved = false
-tags = [
-    "blastguard",
-    "red-on-main",
-    "fail-open",
-    "p2",
-]
-touched_files = []
-status = "pending"
-notes = 'Observed at main d8c75f973, reproduced twice (batch run and single --exact run; logs /Users/yuki/.claude/jobs/7ee2c7d1/tmp/triage_run.txt and triage_1174.txt). Classification (b/c) possible real regression, NOT a stale assert; tagged fail-open provisionally (a hung hook yields no verdict). support/bounded.rs:267 panicked: "target/debug/blastguard timed out waiting for exit: not done within 20s; sent SIGTERM to process group". The test got no verdict, so it is not the variable-expansion-ban deny (other tests in the file fail instantly with that deny). Input: multi-line command with M=... mkdir -p, a mut() function with a python3 - heredoc, r=$(... | tail -1), 7 mut calls. Suspects not bisected: C3 var ban c2b36ae85, C6 dc689c55b, C8 c3de47195 (newest). A minimised probe was attempted but a blastguard gate blocked the printf writing the input file (relay bgr-b83aa0dbf84d), so minimisation is NOT done. Suggested: one targeted run per candidate commit, then minimise input (function body vs heredoc vs command substitution) and add a timeout-bounded regression test.'
-created_at = 1796317943
-updated_at = 1796317943
-weight = 0.0
-issue_number = 2051
-issue_url = "https://github.com/yukineko/claude-harnesses/issues/2051"
-rev = 0
-
-[task.repro]
-outcome = "reproduced"
-cmd = "cargo test -p blastguard --test quoted_glob_arg_not_redirect_fp_20261120 red_corpus_1174_exact -- --exact"
-rev = "d8c75f973c14447f29794656aa5e527249c4df8d"
-observed_at = 1796317943
-detail = """
-exit 101: : FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 5 filtered out; finished in 69.96s
-
-    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.10s
-     Running tests/quoted_glob_arg_not_redirect_fp_20261120.rs (target/debug/deps/quoted_glob_arg_not_redirect_fp_20261120-e496cee47af9de0b)
-error: test failed, to rerun pass `-p blastguard --test quoted_glob_arg_not_redirect_fp_20261120`"""
-
-[[task]]
 id = "419bd9f2"
 title = "blastguard: man -P/-H <program> (pager/browser option runs a program) is Allow"
 project = "/Users/yuki/src/harness"

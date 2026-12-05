@@ -552,3 +552,64 @@ fn agent_model_skips_exactly_the_model_policy_control_types() {
         );
     }
 }
+
+// ------------------------------------------------ (8) UserPromptSubmit banner
+//
+// Banner contract (the prompt hook's additionalContext): the per-model
+// outcome line for a model shows the VERIFIER tally as passes/n (merge rows
+// excluded); merge rows appear separately, on a line containing the word
+// churn and the merge row count; when store lines were skipped as malformed
+// the banner has a line containing "skipped" and the count.
+
+fn banner(home: &Path) -> String {
+    let payload = r#"{"hook_event_name":"UserPromptSubmit","prompt":"add a login feature to the api","session_id":"S"}"#;
+    let o = run(home, home, &["prompt"], payload);
+    assert_eq!(o.status.code(), Some(0), "prompt hook: {}", text(&o.stderr));
+    let v: serde_json::Value = serde_json::from_slice(&o.stdout)
+        .unwrap_or_else(|e| panic!("prompt hook stdout not JSON ({e}): {}", text(&o.stdout)));
+    v["hookSpecificOutput"]["additionalContext"]
+        .as_str()
+        .unwrap_or_else(|| panic!("no additionalContext in {v}"))
+        .to_string()
+}
+
+#[test]
+fn banner_does_not_pool_merge_churn_into_model_pass_rate() {
+    let home = temp_home("banner");
+    let mut s = String::new();
+    s += &ep("parallel", "opus", true, None);
+    s += &ep("parallel", "opus", false, None);
+    for _ in 0..10 {
+        s += &ep("merge", "opus", true, None);
+    }
+    write_store(&home, &s);
+    let b = banner(&home);
+    assert!(b.contains("per-model outcomes"), "banner not produced: {b}");
+    let opus = b
+        .lines()
+        .find(|l| l.trim_start().starts_with("opus"))
+        .unwrap_or_else(|| panic!("no opus line in banner: {b}"));
+    assert!(
+        opus.contains("1/2") && !opus.contains("11/12"),
+        "opus line must show the verifier tally 1/2, not the pooled 11/12: {opus}"
+    );
+    assert!(
+        b.lines()
+            .any(|l| l.to_lowercase().contains("churn") && l.contains("10")),
+        "merge rows must be labelled churn with their count (10): {b}"
+    );
+}
+
+#[test]
+fn banner_shows_skipped_malformed_lines() {
+    let home = temp_home("banner-skip");
+    let mut s = ep("parallel", "sonnet", true, None);
+    s += "{not json\n";
+    write_store(&home, &s);
+    let b = banner(&home);
+    assert!(
+        b.lines()
+            .any(|l| l.to_lowercase().contains("skipped") && l.contains('1')),
+        "banner must show the skipped line count: {b}"
+    );
+}

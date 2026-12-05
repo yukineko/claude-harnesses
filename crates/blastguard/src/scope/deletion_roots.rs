@@ -142,9 +142,20 @@ impl super::SafeRoots {
                     .any(|r| r.trim_end_matches('/') == real)
             })
         };
-        let mut cur = abs.trim_end_matches('/');
+        // `abs` ITSELF names the root only when its last component is not a
+        // symlink: `/etc/foo -> TMPDIR` has `rm` remove the entry in `/etc`, not
+        // TMPDIR. That is `resolve(parent)/name == resolve(abs)`; undecidable
+        // keeps the mark.
+        let whole = abs.trim_end_matches('/');
+        let own_entry = || {
+            let (parent, name) = whole.rsplit_once('/')?;
+            let parent_real = self.resolve(if parent.is_empty() { "/" } else { parent })?;
+            let real = self.resolve(whole)?;
+            Some(format!("{}/{name}", parent_real.trim_end_matches('/')) == real)
+        };
+        let mut cur = whole;
         while !cur.is_empty() {
-            if is_root(cur) {
+            if is_root(cur) && (cur != whole || own_entry() == Some(true)) {
                 return true;
             }
             cur = cur.rsplit_once('/').map_or("", |(parent, _)| parent);

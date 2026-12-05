@@ -4,25 +4,32 @@ scripts/test_check_test_weakening_macro_expand_safe_shapes_20261206.py).
 
 Used by `scripts/check-test-weakening.py` (`scan`), which otherwise refuses any
 change to such a file (exit 2) because removed generated tests cannot be ruled
-out. `expand_or_untouched_is_safe` returns True only when, per macro defined in
-the BASE file, one of these holds, and nothing else changed except simple
-non-test lines:
+out. `expand_or_untouched_is_safe` returns True only when ALL of these hold:
 
-  untouched  the template is byte-identical at HEAD and its invocations (raw
-             text, multiset) are byte-identical.
-  expanded   the template is gone at HEAD, no invocation of it remains, the
-             template is a single restricted rule, and every base invocation,
-             textually expanded, equals (token-normalised) a distinct plain
-             `#[test]` fn that HEAD gained (the same name and the same body).
+  per macro defined in the BASE file, one of
+    untouched  the template is byte-identical at HEAD and its invocations (raw
+               text, multiset) are byte-identical.
+    expanded   the template is gone at HEAD, no invocation of it remains, the
+               template is a single restricted rule (word-token arguments, no
+               repetition), no identifier argument also occurs as an
+               identifier in the template body (macro hygiene), and every base
+               invocation, textually expanded, equals (token-normalised) a
+               distinct plain `#[test]` fn that HEAD gained.
+  and, for the whole file,
+    - HEAD has no template that is new or changed;
+    - no plain `#[test]` fn of the base is removed or changed (name and
+      normalised body, as a multiset); no plain test at HEAD mentions `cfg`;
+    - every template, invocation and plain `#[test]` fn (both sides) starts at
+      brace/paren/bracket depth 0 and does not directly follow an attribute;
+    - with all of those removed in place, the remaining text is identical
+      base to head (blank lines ignored), except single-line `const` / `static`
+      items whose name occurs nowhere else in the file on their own side.
+      Any change to `use`, `fn`, `impl`, `mod`, attributes, ... is not proven;
+    - no assertion-style call is lost.
 
-Everything else returns False, and the caller keeps its Undetermined answer:
-a new or changed template, a changed / added / removed invocation, an
-expansion with no matching plain test (N-1 expansions), an argument that is
-not a single word token (so no precedence question arises), repetitions,
-several rules, unmatched or overlapping spans, any `{` `}` `#` `mod` `fn` ...
-in the remaining diff, or an assertion-style call lost. Not being able to
-prove the shape is never a pass. The ordinary count findings still run
-afterwards on the same file.
+Everything else returns False, and the caller keeps its Undetermined answer.
+Not being able to prove the shape is never a pass. The ordinary count findings
+still run afterwards on the same file.
 """
 
 from __future__ import annotations
@@ -41,7 +48,6 @@ _WORD_RE = re.compile(r"[A-Za-z0-9_]+\Z")
 _TEST_ATTR_RE = re.compile(r"#\s*\[\s*(?:[A-Za-z_][A-Za-z0-9_]*\s*::\s*)*test\s*\]")
 _FN_RE = re.compile(r"\bfn\s+\$?[A-Za-z_][A-Za-z0-9_]*")
 _TOKEN_RE = re.compile(r'"(?:\\.|[^"\\])*"|\w+|[^\w\s]', re.S)
-_REST_FORBIDDEN_RE = re.compile(r"[{}#]|\b(?:mod|macro_rules|cfg|fn|impl|trait|extern)\b")
 _OPEN = "([{"
 _CLOSE = ")]}"
 
@@ -208,17 +214,40 @@ def _expand(rule, args):
     return "".join(out)
 
 
-def _skeleton(masked: str, spans) -> str | None:
-    spans = sorted(spans)
+_CONST_LINE_RE = re.compile(
+    r"\s*(?:pub(?:\s*\([^()]*\))?\s+)?(?:const|static)\s+([A-Za-z_][A-Za-z0-9_]*)\s*:[^;{}]*;\s*\Z")
+
+
+def _rest(masked: str, spans):
+    """`masked` with every span removed (empty string, not a marker), as
+    non-blank right-stripped lines -- or None when a span does not start at
+    brace/paren/bracket depth 0, directly follows an attribute (a `]`), or
+    overlaps another span. Removing the spans in place means a span that
+    moved relative to the remaining items shows up as a changed rest."""
+    depth, depths = 0, []
+    for c in masked:
+        depths.append(depth)
+        if c in _OPEN:
+            depth += 1
+        elif c in _CLOSE:
+            depth -= 1
     out, last = [], 0
-    for a, b in spans:
-        if a < last:
+    for a, b in sorted(spans):
+        if a < last or depths[a] != 0 or masked[:a].rstrip().endswith("]"):
             return None
         out.append(masked[last:a])
-        out.append("\n")
         last = b
     out.append(masked[last:])
-    return "".join(out)
+    return [ln.rstrip() for ln in "".join(out).split("\n") if ln.strip()]
+
+
+def _hygiene_clash(rule, args) -> bool:
+    """True when an identifier argument also occurs in the template body as an
+    identifier that is not a `$param` reference: macro hygiene makes the
+    textual expansion mean something else (a template-local `let x`)."""
+    _, _, t_mask = rule
+    words = set(re.findall(r"(?<![\w$])[A-Za-z_][A-Za-z0-9_]*", t_mask))
+    return any(a in words for a in args if re.match(r"[A-Za-z_]", a))
 
 
 def expand_or_untouched_is_safe(before: str, after: str, masked_b: str, masked_a: str) -> bool:
@@ -235,8 +264,13 @@ def expand_or_untouched_is_safe(before: str, after: str, masked_b: str, masked_a
     tests_b, tests_a = _test_items(masked_b, spans_b), _test_items(masked_a, spans_a)
     if tests_b is None or tests_a is None:
         return False
-    head_items = Counter(_norm(after[a:b]) for a, b in tests_a)
-    head_items.subtract(Counter(_norm(before[a:b]) for a, b in tests_b))
+    items_b = Counter(_norm(before[a:b]) for a, b in tests_b)
+    items_a = Counter(_norm(after[a:b]) for a, b in tests_a)
+    if items_b - items_a:  # an existing plain test was removed or changed
+        return False
+    head_items = items_a - items_b  # new plain tests only
+    if any("cfg" in masked_a[a:b] for a, b in tests_a):
+        return False
     cut_b, cut_a = list(spans_b) + [(a, b) for a, b in tests_b], list(spans_a) + [(a, b) for a, b in tests_a]
     for name, span in tb.items():
         inv_b = _invocations(masked_b, name, spans_b)
@@ -257,20 +291,26 @@ def expand_or_untouched_is_safe(before: str, after: str, masked_b: str, masked_a
         for _, _, op, cl in inv_b:
             args = _args(before, masked_b, op, cl)
             exp = _expand(rule, args) if args is not None else None
-            if exp is None:
+            if exp is None or _hygiene_clash(rule, args):
                 return False
             key = _norm(exp)
             if head_items.get(key, 0) <= 0:
                 return False
             head_items[key] -= 1
-    skel_b, skel_a = _skeleton(masked_b, cut_b), _skeleton(masked_a, cut_a)
-    if skel_b is None or skel_a is None:
+    lb, la = _rest(masked_b, cut_b), _rest(masked_a, cut_a)
+    if lb is None or la is None:
         return False
-    lb, la = skel_b.split("\n"), skel_a.split("\n")
     for tag, i1, i2, j1, j2 in difflib.SequenceMatcher(None, lb, la, autojunk=False).get_opcodes():
         if tag == "equal":
             continue
-        if _REST_FORBIDDEN_RE.search("\n".join(lb[i1:i2] + la[j1:j2])):
-            return False
+        # the only change allowed outside templates / invocations / plain tests:
+        # a single-line const or static whose name occurs nowhere else
+        for lines, whole in ((lb[i1:i2], masked_b), (la[j1:j2], masked_a)):
+            for ln in lines:
+                cm = _CONST_LINE_RE.match(ln)
+                if cm is None:
+                    return False
+                if len(re.findall(r"(?<![\w$])" + re.escape(cm.group(1)) + r"(?!\w)", whole)) != 1:
+                    return False
     lost = weakening_callassert.call_losses(before, masked_b, after, masked_a)
     return lost is not None and not lost

@@ -1865,6 +1865,7 @@ def scan(repo: str, base: str, pending_msg=None) -> list:
                 # added/removed, no line moved, no assert-family macro lost
                 # (`fn_body_edit_is_safe`, weakening_macro_fnbody.py).
                 # (+ leading-#[ignore] removal from forwarders, weakening_macro_unignore.py)
+                # Fifth (2026-12-06, weakening_macro_expand.py): per macro, template+invocations byte-identical, or template expanded to identical plain #[test] fns (hygiene-clash args excluded); rest of file identical but single-use const/static lines; all spans at depth 0, no base plain test removed/changed.
                 # Fourth (2026-12-04, weakening_callassert.outside_macro_edit_is_safe): templates + invocations unchanged, edits only whitespace or in attribute-free assert-free fns -> ordinary counts.
                 # Computed: re-anchored invocations (74810d3e) -> `assertion-removed`; assert ARGUMENTS only, or an invocation re-pointed to another in-file template (weakening_macro_swap) -> `assertion-changed`.
                 reanchor, mk = (template_reanchor_detail(before_src, after_src, rep) if whole else None), (lambda t: _mask_noncode(t, rep))

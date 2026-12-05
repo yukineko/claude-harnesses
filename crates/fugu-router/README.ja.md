@@ -189,6 +189,36 @@ sync ディレクトリには `episodes.jsonl` / `playbooks.jsonl` を `merge=un
 
 既定値もバイアスを補強する: `pass_threshold = 0.6`・`min_samples = 1` により、ほぼ信頼できる類似成功が1件あれば安いティアを信頼し、Thompson サンプリングの探索は安いティアに小さなボーナスを与えて未検証の安ティアを優先的に試す。
 
+## 統計の意味（`stats`・バナー・`agent-record`）
+
+各指標は対象母集団を明示する。「データなし」は `0` で表示・保存せず、テキストでは
+`unmeasured`、JSON では `null` または欠落とする。
+
+- **verifier と merge churn の分離。** `models.<tier>.verifier`（`n`・`passes`・
+  `pass_rate`）は `class` が `merge` でない採点済みエピソード（実際の verifier 判定）
+  のみ。`models.<tier>.merge_churn`（`n`・`clean`・`clean_rate`）は `harvest` が書く
+  `class == merge` 行で「マージ後に fix/revert が続かなかった」ことを示す。これは判定ではなく
+  churn であり、verifier の pass 率には混ぜない。従来の `count`/`passes`/`pass_rate`/
+  `avg_cost_usd` は verifier 母集団のみになった。UserPromptSubmit のバナーも同じ分離で、
+  `merge churn <model>` は別行。
+- **unmeasured と 0 の区別。** `n == 0` の率は `null`（テキストは `unmeasured`）で、
+  `0` や `0%` ではない。merge 行しかないモデルは `verifier pass rate unmeasured`。
+- **`skipped_lines`。** パースできず読み飛ばした非空ストア行の数。`stats --json` には常に
+  含まれ、テキスト・バナー・`delegation-stats` / `duration-outliers` は非 0 のとき
+  `skipped N` 行を出す。`0` は全行がパースできたことを意味する。ストアが読めない場合、
+  レポート系コマンドはエラー、ルーティング経路は stderr 警告で、空の履歴には見せない。
+- **`cost_per_verified_pass`**（`n`・`usd`）。コストが計測された verifier エピソードのみが対象:
+  `usd` = そのコスト合計 ÷ その中の pass 数。`n` は計測済み行数（カバレッジ）。`n == 0` または
+  pass が無ければ `usd` は `null`。merge 行は寄与しない。
+- **`agent-record` の tokens。** unscored の subagent エピソードに `tokens_input`・
+  `tokens_output`・`tokens_cache_read`・`tokens_cache_creation` を記録する。assistant の
+  `message.usage` を `message.id` で重複排除して合算した値。usage が判定できない場合
+  （usage なし・usage の無い assistant メッセージ・パース不能な行）は `0` ではなく
+  **欠落**とし、stderr に注記する。特定のカウンタだけ欠けた場合はそのカウンタのみ欠落。
+- **`agent_id`。** SubagentStop ペイロードの `agent_id` をエピソードに保存する。無ければ欠落。
+- モデル名は `harness_core::model_policy`（`canonical_tier`、禁止名は除外）で tier に畳む。
+  subagent の control 一覧は `model_policy::CONTROL_SUBAGENT_TYPES`。
+
 ## ライセンス
 
 MIT

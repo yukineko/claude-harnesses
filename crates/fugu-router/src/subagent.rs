@@ -335,55 +335,97 @@ fn add_opt(slot: &mut Option<u64>, v: Option<u64>) {
 /// Sum `message.usage` over the assistant lines of a transcript. A message
 /// that is written to the transcript in several lines (one per content block)
 /// repeats the same `message.id` and usage, so each id is counted once (the
-/// last line seen for it wins). Lines without an id are each counted.
-fn scan_usage(text: &str) -> Usage {
-    // Keyed by message id -> the last usage object seen; id-less usages kept apart.
-    let mut by_id: std::collections::BTreeMap<String, Value> = std::collections::BTreeMap::new();
+/// last usage seen for it wins). Lines without an id are each counted.
+///
+/// Fail-closed: the total is only reported when it is complete. `Err(reason)`
+/// (all tokens unmeasured) when any non-empty line is not JSON, when an
+/// assistant message never carries a `usage` object, or when no assistant
+/// message carries one. A single counter missing from a message makes just
+/// that counter unmeasured. A partial sum must not look measured.
+fn scan_usage(text: &str) -> Result<Usage, String> {
+    use std::collections::{BTreeMap, BTreeSet};
+    let mut by_id: BTreeMap<String, Value> = BTreeMap::new();
     let mut anon: Vec<Value> = Vec::new();
-    for line in text.lines().filter(|l| !l.trim().is_empty()) {
+    let mut ids_seen: BTreeSet<String> = BTreeSet::new();
+    let mut anon_missing = 0usize;
+    for (i, line) in text
+        .lines()
+        .enumerate()
+        .filter(|(_, l)| !l.trim().is_empty())
+    {
         let Ok(v) = serde_json::from_str::<Value>(line) else {
-            continue;
+            return Err(format!("transcript line {} is not JSON", i + 1));
         };
         if v.get("type").and_then(Value::as_str) != Some("assistant") {
             continue;
         }
         let Some(msg) = v.get("message") else {
+            anon_missing += 1;
             continue;
         };
-        let Some(usage) = msg.get("usage").filter(|u| u.is_object()) else {
-            continue;
-        };
-        match msg
+        let id = msg
             .get("id")
             .and_then(Value::as_str)
-            .filter(|i| !i.is_empty())
-        {
-            Some(id) => {
-                by_id.insert(id.to_string(), usage.clone());
+            .filter(|i| !i.is_empty());
+        if let Some(id) = id {
+            ids_seen.insert(id.to_string());
+        }
+        match (msg.get("usage").filter(|u| u.is_object()), id) {
+            (Some(u), Some(id)) => {
+                by_id.insert(id.to_string(), u.clone());
             }
-            None => anon.push(usage.clone()),
+            (Some(u), None) => anon.push(u.clone()),
+            (None, None) => anon_missing += 1,
+            (None, Some(_)) => {}
         }
     }
-    let mut out = Usage::default();
-    for u in by_id.values().chain(anon.iter()) {
-        add_opt(
-            &mut out.input,
-            u.get("input_tokens").and_then(Value::as_u64),
-        );
-        add_opt(
-            &mut out.output,
-            u.get("output_tokens").and_then(Value::as_u64),
-        );
-        add_opt(
-            &mut out.cache_read,
-            u.get("cache_read_input_tokens").and_then(Value::as_u64),
-        );
-        add_opt(
-            &mut out.cache_creation,
-            u.get("cache_creation_input_tokens").and_then(Value::as_u64),
-        );
+    if anon_missing > 0 {
+        return Err(format!(
+            "{anon_missing} assistant line(s) without message.usage"
+        ));
     }
-    out
+    if let Some(id) = ids_seen.iter().find(|id| !by_id.contains_key(*id)) {
+        return Err(format!("assistant message {id} has no usage"));
+    }
+    if by_id.is_empty() && anon.is_empty() {
+        return Err("no assistant message carries usage".to_string());
+    }
+    let mut out = Usage::default();
+    let mut dead = [false; 4];
+    for u in by_id.values().chain(anon.iter()) {
+        let vals = [
+            u.get("input_tokens").and_then(Value::as_u64),
+            u.get("output_tokens").and_then(Value::as_u64),
+            u.get("cache_read_input_tokens").and_then(Value::as_u64),
+            u.get("cache_creation_input_tokens").and_then(Value::as_u64),
+        ];
+        let slots = [
+            &mut out.input,
+            &mut out.output,
+            &mut out.cache_read,
+            &mut out.cache_creation,
+        ];
+        for (k, (slot, v)) in slots.into_iter().zip(vals).enumerate() {
+            match v {
+                Some(_) => add_opt(slot, v),
+                None => dead[k] = true,
+            }
+        }
+    }
+    for (slot, d) in [
+        &mut out.input,
+        &mut out.output,
+        &mut out.cache_read,
+        &mut out.cache_creation,
+    ]
+    .into_iter()
+    .zip(dead)
+    {
+        if d {
+            *slot = None;
+        }
+    }
+    Ok(out)
 }
 
 /// SubagentStop: append one class-subagent, unscored USAGE episode, or nothing
@@ -435,7 +477,16 @@ pub fn cmd_agent_record() {
         };
         let (prompt, model) = scan_transcript(&text);
         if let Some(model) = model {
-            break (prompt, model, scan_usage(&text));
+            break (
+                prompt,
+                model,
+                scan_usage(&text).unwrap_or_else(|why| {
+                    note(&format!(
+                        "agent-record: token usage unmeasured ({why}); tokens_* left absent"
+                    ));
+                    Usage::default()
+                }),
+            );
         }
         if Instant::now() >= deadline {
             note(&format!(

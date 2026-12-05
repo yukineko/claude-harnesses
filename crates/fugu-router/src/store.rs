@@ -284,11 +284,14 @@ pub fn save_all(path: &Path, eps: &[Episode]) -> std::io::Result<()> {
     std::fs::rename(&tmp, path)
 }
 
-/// The routing tier a model name belongs to: a bare tier name, or a full
-/// Claude model ID whose hyphen-separated segments name exactly one tier
-/// (`claude-opus-5-5`, `claude-haiku-4-5-20251001`, `claude-3-opus-20240229`).
-/// Anything else (`claude-fable-5-1`, `gpt-5`, `none`, a panel label, `""`) is
-/// `None`: it cannot be determined, so it is not guessed onto a tier.
+/// The routing tier a model name belongs to, per
+/// `harness_core::model_policy::canonical_tier`: the lowercased name is split
+/// on every non-alphanumeric character and exactly one token must be a tier
+/// name (`claude-opus-5-5`, `anthropic.claude-sonnet-4`, `Claude-Opus`; no
+/// `claude-` prefix is required). A name containing a banned token
+/// (`fable`/`mythos`, substring match) is `None` even if it also names a tier.
+/// No tier token (`gpt-5`, `none`, `""`) or two different tier tokens is also
+/// `None`: undetermined, never guessed onto a tier.
 pub fn model_tier(raw: &str) -> Option<&'static str> {
     // The tier table and the ban live in harness_core::model_policy; a banned
     // name is never folded onto a tier.
@@ -318,15 +321,29 @@ fn parse_line(line: &str) -> Option<Episode> {
     Some(ep)
 }
 
-/// Load all episodes, skipping any malformed line.
+/// Load all episodes for the routing paths. Degrades to what could be read,
+/// but never silently: an unreadable store or skipped malformed lines are
+/// warned about on stderr, so it cannot pass for empty/healthy history.
+/// Report commands must use [`load_report`] and surface the problem instead.
 pub fn load(path: &Path) -> Vec<Episode> {
-    let Ok(text) = std::fs::read_to_string(path) else {
-        return vec![];
-    };
-    text.lines()
-        .filter(|l| !l.trim().is_empty())
-        .filter_map(parse_line)
-        .collect()
+    match load_report(path) {
+        Ok((eps, skipped)) => {
+            if skipped > 0 {
+                eprintln!(
+                    "fugu-router: WARNING: skipped {skipped} unparseable line(s) in {}",
+                    path.display()
+                );
+            }
+            eps
+        }
+        Err(e) => {
+            eprintln!(
+                "fugu-router: WARNING: episode store {} unreadable ({e}); treating as NO history, which is not the same as an empty store",
+                path.display()
+            );
+            vec![]
+        }
+    }
 }
 
 /// Like [`load`], but an unreadable store is an `Err` instead of an empty

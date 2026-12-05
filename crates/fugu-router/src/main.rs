@@ -36,7 +36,9 @@ use anyhow::{Context, Result};
 use clap::{Parser, Subcommand};
 use harness_core::hook::{read_stdin, run_hook, HookInput};
 use serde_json::json;
-use stats::{fmt_avg_cost, model_stats, model_stats_json, print_model_rows, CostSum};
+use stats::{
+    fmt_avg_cost, load_for_report, model_stats, model_stats_json, print_model_rows, CostSum,
+};
 use wait_timeout::ChildExt;
 
 /// `harvest`'s default observation window, shared with the SessionEnd worker.
@@ -1172,8 +1174,9 @@ const GIT_LOCAL_TIMEOUT: Duration = Duration::from_secs(10);
 
 /// Run `git <args>` bounded by `timeout`: kills (and reaps) the child on
 /// expiry rather than letting a hung/network-stalled git subprocess wedge
-/// `cmd_sync` indefinitely. Fail-soft in the sense that a timeout is reported
-/// as a normal `Err` (not a panic) the same way a non-zero exit would be.
+/// `cmd_sync` indefinitely. A timeout, a spawn failure or an unreadable pipe is
+/// an `Err`. A non-zero exit is NOT: it returns `Ok(Output)` and the caller
+/// must check `output.status`.
 fn run_git_with_timeout(args: &[&str], timeout: Duration) -> Result<std::process::Output> {
     let mut cmd = std::process::Command::new("git");
     cmd.args(args);
@@ -1627,10 +1630,8 @@ fn delegation_buckets(
 
 fn cmd_delegation_stats(cfg: &config::Config, as_json: bool) -> Result<()> {
     // Pass rates below: unscored (usage-only) episodes carry no outcome.
-    let eps: Vec<store::Episode> = store::load(&cfg.store_path())
-        .into_iter()
-        .filter(|e| !e.is_unscored())
-        .collect();
+    let (loaded, skipped_lines) = load_for_report(cfg)?;
+    let eps: Vec<store::Episode> = loaded.into_iter().filter(|e| !e.is_unscored()).collect();
     let agg = delegation_buckets(&eps);
 
     let total: usize = agg.values().map(|b| b.count).sum();
@@ -1660,13 +1661,19 @@ fn cmd_delegation_stats(cfg: &config::Config, as_json: bool) -> Result<()> {
         println!(
             "{}",
             serde_json::to_string_pretty(
-                &json!({ "flow_delegation_episodes": total, "delegation": obj })
+                &json!({ "flow_delegation_episodes": total, "skipped_lines": skipped_lines, "delegation": obj })
             )?
         );
     } else if total == 0 {
+        if skipped_lines > 0 {
+            println!("skipped {skipped_lines} unparseable store line(s)");
+        }
         println!("no flow-delegation episodes recorded yet (fugu-router record --class flow-delegation --delegation fork|inline ...)");
     } else {
         println!("flow-delegation episodes: {total}");
+        if skipped_lines > 0 {
+            println!("skipped {skipped_lines} unparseable store line(s)");
+        }
         for (k, b) in &agg {
             let avg_dur = if b.duration_n > 0 {
                 format!(
@@ -1703,10 +1710,8 @@ struct ClassModelDuration {
 fn cmd_duration_outliers(cfg: &config::Config, as_json: bool, threshold: f64) -> Result<()> {
     use std::collections::BTreeMap;
     // Pass rates below: unscored (usage-only) episodes carry no outcome.
-    let eps: Vec<store::Episode> = store::load(&cfg.store_path())
-        .into_iter()
-        .filter(|e| !e.is_unscored())
-        .collect();
+    let (loaded, skipped_lines) = load_for_report(cfg)?;
+    let eps: Vec<store::Episode> = loaded.into_iter().filter(|e| !e.is_unscored()).collect();
 
     // Duration coverage: how many episodes carry a real measurement out of the
     // total. Surfaced so the (historically low) recording rate is visible
@@ -1815,6 +1820,7 @@ fn cmd_duration_outliers(cfg: &config::Config, as_json: bool, threshold: f64) ->
             serde_json::to_string_pretty(&json!({
                 "threshold": threshold,
                 "duration_coverage": {"recorded": measured_n, "total": total_n},
+                "skipped_lines": skipped_lines,
                 "classes": class_reports,
                 "outlier_vs_normal": {
                     "outlier": {"n": outlier_n, "passes": outlier_pass, "pass_rate": outlier_rate},
@@ -1823,6 +1829,9 @@ fn cmd_duration_outliers(cfg: &config::Config, as_json: bool, threshold: f64) ->
             }))?
         );
     } else {
+        if skipped_lines > 0 {
+            println!("skipped {skipped_lines} unparseable store line(s)");
+        }
         println!("duration coverage: {measured_n}/{total_n} episodes measured");
         if class_reports.is_empty() {
             println!(

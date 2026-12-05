@@ -163,3 +163,14 @@ pub(crate) fn print_model_rows(agg: &std::collections::BTreeMap<String, ModelAgg
         }
     }
 }
+
+/// Load the store for a report command: an unreadable store is an error (not
+/// an empty history) and the count of skipped malformed lines is returned so
+/// the report can show it.
+pub(crate) fn load_for_report(
+    cfg: &crate::config::Config,
+) -> anyhow::Result<(Vec<store::Episode>, usize)> {
+    use anyhow::Context;
+    let path = cfg.store_path();
+    store::load_report(&path).with_context(|| format!("reading {}", path.display()))
+}

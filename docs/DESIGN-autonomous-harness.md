@@ -868,11 +868,15 @@ scout 側の文言の扱いは Q17。
 - **Q12** reach_hash に混ぜる「実行時に読む env/設定」の宣言方法（テスト側の注釈か、静的検出か）。**ブロッカー: S2-T3 の
   「env/設定」項**（宣言が無い間は、`std::env::var`・`File::open`・`read_to_string` 等の参照を持つテストは判定不能 = 常に実行）。
 - **Q13**（S6-3）学習器が「decline と読んではいけない自バイナリ」の集合の定義（どのファイル・どの規則で決めるか）。**ブロッカー: S6-3**。
+  **【決定済み 2026-12-06】** ユーザー回答: 「S6-3 "own binaries" = ~/.claude/plugins/cache/yukineko/**/bin + committed repo scripts/ (same scope as driver Allow rulings)」。
+  出典: memory `ruling-20261206-ask-learning-restore.md` の「Answers 2026-12-06」。S6-3 のブロッカーは解消。
 - **Q14**（S8）知識 store の置き場（`~/.harness/knowledge/` 案は未決。`~/.harness` 自体は存在確認済み）と、外部取得に使うツール・host の制限（allowlist を持つか）。
   **ブロッカー: S8-K1、S8-K3**。
 - **Q15**（S7）検出器・equivalence ゲートの置き場（`scripts/` の python 案か、Rust crate か。blastguard は command safety のみなので blastguard 内には置かない前提）。**ブロッカー: S7-D1、S7-D4**。
 - **Q16**（S6-1）FINAL OVERLAY（ユーザー裁定 2026-12-04「permission の Ask を根絶」）に対する例外を、relay 再実行の main 対話に限る点は 2026-12-06 の裁定に従う。
   ただし **flow driver 配下の main**（driver は Ask を出さない裁定 2026-11-21）で relay 再実行が起きたときの扱いは本書で決めていない（S6-1 の RED ④は Deny 固定）。
+  **【決定済み 2026-12-06】** ユーザー回答: 「flow-driver main session: relayed re-run stays Deny, recorded, and listed in S6-2 batch review」。
+  すなわち RED ④の Deny 固定を維持し、記録し、S6-2 の batch review に載せる。出典: memory `ruling-20261206-ask-learning-restore.md`「Answers 2026-12-06」。
 - **Q17**（S8）`crates/scout/README.ja.md` の「Web ソース URL を証拠にできる」記述と `scout-l3-not-a-task-source` 裁定の食い違いの解消方法（文言修正か、scout 側の機械化か）。
 - **Q18**（S8-K4）知識の再取得間隔（**既定値を置かない**。測定後に人間が決める）。**ブロッカー: S8-K4**。
 - **Q19**（S5X-F4）「近い規模の item」の比較軸（touched_files 数か diff 行数か）と `insufficient-sample` の最小標本数。**ブロッカー: S5X-F4 の比較列**。
@@ -880,6 +884,8 @@ scout 側の文言の扱いは Q17。
 - **Q22**（S6-1）同一 session の subagent が、system harm ではないが有害な command を自分で relay queue に積み、main に Ask を出させ、yes が shape 全体に対して学習される。
   これは許容するか、relay 由来の Ask からの学習に N>1 の承認を要求するか、特定の class を除外するか。**本書では決めない**（S6-1 の (b)〜(d) は偽造・他 session・近似一致を塞ぐが、
   正規の subagent 自身が積む行は塞がない）。
+  **【決定済み 2026-12-06】** ユーザー回答: 「relay-originated prompts are NOT learner input (human still decides execution); learning only from direct Asks + S6-2 batch review」。
+  すなわち relay 由来の Ask は学習器の入力にしない（実行の可否は人間が決める）。学習は直接の Ask と S6-2 の batch review からのみ。出典: memory `ruling-20261206-ask-learning-restore.md`「Answers 2026-12-06」。
 - **Q23**（S6-2 と S6-1 (d)）**共通の信頼の根**: ①S6-2 は transcript の `AskUserQuestion` tool_result を「人間の回答の証跡」にし、②S6-1 の条件 (d)
   `relay::provenance == Verified` は `crates/harness-core/src/relay.rs` 84-87 行付近の定義（行の `session_id` が file の session と一致し、
   かつ `<transcript stem>/subagents/agent-<agent_id>.jsonl` が**存在する**）に依存する。どちらも「agent が `~/.claude/projects/` 配下へ書けない」ことが前提で、
@@ -889,4 +895,8 @@ scout 側の文言の扱いは Q17。
   （doc コメントに「a Write with content stays Allow」とある）。`crates/blastguard/rules/*.toml` に transcript / projects を扱う行は `grep -il 'transcript\|projects'` で 0 件。
   **blastguard を実際の書込みに対して走らせたことはない**ので、汎用規則がそのような書込みを止めるかは**未観測**（止める・止めないのどちらとも言えない）。
   保護が無い、または観測できないなら、証跡・provenance の置き場を別に決める必要がある。**ブロッカー: S6-2、S6-1 の (d) と RED ⑪**。
+  **【決定済み 2026-12-06】** ユーザー回答: 「BOTH — blastguard Deny for Bash/Write/Edit writes under ~/.claude/projects/ (RED first) AND proof from a hook-only answer log (itself write-protected). Unblocks S6-1(d)/S6-2 once both land.」
+  出典: memory `ruling-20261206-ask-learning-restore.md`「Answers 2026-12-06」。実装順は RED が先: blastguard の `~/.claude/projects/` 書込み Deny の RED は
+  `crates/blastguard/tests/transcript_write_deny_20261206.rs`（HEAD で 5 件が RED、読み取り・他の `~/.claude` 配下の書込みは Allow の対照）。
+  hook-only answer log（自身も書込み保護）は別タスク。**両方が入るまで S6-1 (d) と S6-2 のブロックは解除されない**。
 - **Q21**（S5X-F1）flow → condukt の backlog id 運搬の実装先（flow 側か condukt 側か）。grep では既存経路が見つからなかった。**ブロッカー: S5X-F1**。

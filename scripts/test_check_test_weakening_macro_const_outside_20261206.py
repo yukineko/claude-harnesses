@@ -255,6 +255,75 @@ class MacroConstOutside(unittest.TestCase):
         rc, out = self.base_then_head(head, base)
         self.assertEqual(rc, 0, f"k2: output={out!r}")
 
+    # ---- fifth round (l1..l6): allowlist evasions + serde_json json! ----
+
+    def _whole(self, body: str):
+        """MIN 5 -> 0 in a file whose whole text after the const is `body`."""
+        self.setUp()
+        const = "const MIN: usize = {};\n\n"
+        return self.base_then_head(const.format(0) + body, const.format(5) + body)
+
+    def test_l1_template_param_named_like_allowlisted_macro_blocks(self) -> None:
+        body = ("use foo::check;\n\n"
+                "macro_rules! t {\n    (\\$assert:ident) => {\n        #[test]\n"
+                "        fn g() {\n            \\$assert!()\n        }\n    };\n}\n\n"
+                "t!(check);\n").replace("\\$", chr(36))
+        rc, out = self._whole(body)
+        self.assertNotEqual(rc, 0, f"l1: output={out!r}")
+
+    def test_l2_imported_macro_shadowed_by_later_or_nested_def_blocks(self) -> None:
+        tmpl = TEMPLATE.replace("assert_eq!($v, 1);", "check!(); assert!($v >= 0);")
+        later = "macro_rules! check {\n    () => {};\n}\n"
+        nested = "mod m {\n    macro_rules! check {\n        () => {};\n    }\n}\n"
+        for kind, defn in {"later": later, "nested_mod": nested}.items():
+            with self.subTest(kind=kind):
+                rc, out = self._whole("use foo::check;\n\n" + tmpl + INVOCATIONS + "\n" + defn)
+                self.assertNotEqual(rc, 0, f"l2 {kind}: output={out!r}")
+
+    def test_l3_glob_import_or_std_alias_blocks(self) -> None:
+        cases = {
+            "glob": ("use foo::*;\n\n", "assert_eq!($v, 1);"),
+            "std_alias": ("use foo as std;\n\n", "std::assert_eq!($v, 1);"),
+        }
+        for kind, (extra, body) in cases.items():
+            with self.subTest(kind=kind):
+                rc, out = self._reach(extra, body)
+                self.assertNotEqual(rc, 0, f"l3 {kind}: output={out!r}")
+
+    def test_l4_attribute_proc_macro_blocks(self) -> None:
+        cases = {
+            "my_attr": ("#[my_attr]\nfn top() {}\n\n", "assert!($v >= 0);"),
+            "foo_test": ("#[foo::test]\nfn ft() {\n    assert!(8 >= MIN);\n}\n\n",
+                         "assert!($v >= 0);"),
+        }
+        for kind, (extra, body) in cases.items():
+            with self.subTest(kind=kind):
+                rc, out = self._reach(extra, body)
+                self.assertNotEqual(rc, 0, f"l4 {kind}: output={out!r}")
+
+    def test_l5_p2_shape_with_serde_json_is_clean(self) -> None:
+        const = "const LOCK: &str = {};\n\n"
+        extra = ("use serde_json::{json, Value};\n\n"
+                 "fn lock_text() -> String {\n    LOCK.to_string()\n}\n\n"
+                 "fn doc() -> Value {\n    json!({\"a\": [1, 2], \"b\": {\"c\": null}})\n}\n\n"
+                 "#[test]\nfn plain_l5_a() {\n    assert_eq!(lock_text().len(), 3);\n"
+                 "    assert_eq!(doc(), json!({\"a\": [1, 2], \"b\": {\"c\": null}}));\n}\n\n"
+                 "#[test]\nfn plain_l5_b() {\n    let v: Value = json!([1, 2, 3]);\n"
+                 "    assert!(v.is_array());\n}\n\n")
+        tmpl = TEMPLATE.replace(
+            "assert_eq!($v, 1);",
+            'assert_eq!($v, 1); assert_eq!(format!("{}", 1), "1"); assert_eq!(vec![1].len(), 1);')
+        base = const.format('"a\\n\\\nb"') + extra + tmpl + INVOCATIONS
+        head = const.format('r#"a\nb"#') + extra + tmpl + INVOCATIONS
+        self.setUp()
+        rc, out = self.base_then_head(head, base)
+        self.assertEqual(rc, 0, f"l5: output={out!r}")
+
+    def test_l6_const_written_inside_json_macro_in_template_blocks(self) -> None:
+        rc, out = self._reach("use serde_json::json;\n\n",
+                              "assert_eq!(json!(MIN), json!($v));")
+        self.assertNotEqual(rc, 0, f"l6: output={out!r}")
+
 
 if __name__ == "__main__":
     unittest.main()

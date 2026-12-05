@@ -679,7 +679,7 @@ mod prog {
         timeout time stdbuf chrt taskset setsid caffeinate arch unbuffer flock";
 
     fn basename(s: &str) -> &str {
-        s.rsplit('/').next().unwrap_or(s)
+        crate::detect::words::fold_basename(s)
     }
 
     pub(super) fn program_source(cmd: &SimpleCommand) -> Option<ProgramSource> {

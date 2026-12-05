@@ -352,7 +352,7 @@ fn literals(argv: &[Word]) -> Result<Vec<&str>, &str> {
 }
 
 pub(super) fn basename(s: &str) -> &str {
-    s.rsplit('/').next().unwrap_or(s)
+    crate::detect::words::fold_basename(s)
 }
 
 /// The directory part of a path (`None` without a slash).

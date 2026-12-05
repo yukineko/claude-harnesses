@@ -48,6 +48,14 @@ tool = "privilege"
 "privilege.classes" = ["perl"]
 
 [[rule]]
+id       = "privilege-non-ascii-command"
+decision = "deny"
+reason   = "a command word whose name holds a non-ASCII character cannot be resolved statically: case-insensitive Unicode-folding filesystems (APFS) run `ſh` as sh and `ﬁnd` as find. It is denied (undetermined resolves to Deny). Use the plain ASCII command name."
+[rule.match]
+tool = "privilege"
+"privilege.classes" = ["non_ascii_command"]
+
+[[rule]]
 id       = "privilege-alias"
 decision = "deny"
 reason   = "alias/unalias definitions are range-Deny (user ruling 2026-11-30): blastguard cannot follow alias expansion. Rewrite the command without `{privilege.name}`."

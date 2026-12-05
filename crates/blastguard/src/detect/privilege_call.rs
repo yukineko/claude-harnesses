@@ -71,6 +71,11 @@ const SHAPES: &[Shape] = &[
         class: class::DOAS,
     },
     Shape {
+        name: super::words::NON_ASCII_NAME,
+        form: Form::Any,
+        class: class::NON_ASCII_COMMAND,
+    },
+    Shape {
         name: "perl",
         form: Form::Any,
         class: class::PERL,

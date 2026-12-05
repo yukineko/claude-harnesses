@@ -43,6 +43,9 @@ enum Args {
     /// case-insensitively (words given in lowercase), for programs whose verbs
     /// are case-insensitive (`diskutil eraseDisk` == `diskutil ERASEDISK`).
     SubcommandInCi(&'static [&'static str]),
+    /// First non-option word equals the group (ASCII case-insensitive), the
+    /// next non-option word is one of the verbs (lowercase).
+    SubSubInCi(&'static str, &'static [&'static str]),
 }
 
 impl Args {
@@ -62,6 +65,13 @@ impl Args {
                 .iter()
                 .find(|a| !a.starts_with('-'))
                 .is_some_and(|a| words.contains(&a.to_ascii_lowercase().as_str())),
+            Args::SubSubInCi(group, verbs) => {
+                let mut ops = rest.iter().filter(|a| !a.starts_with('-'));
+                ops.next().is_some_and(|g| g.eq_ignore_ascii_case(group))
+                    && ops
+                        .next()
+                        .is_some_and(|v| verbs.contains(&v.to_ascii_lowercase().as_str()))
+            }
         }
     }
 }
@@ -118,6 +128,22 @@ const SHAPES: &[Shape] = &[
             "randomdisk",
             "secureerase",
         ]),
+        class: class::FORMAT,
+    },
+    // `diskutil apfs deleteContainer|eraseVolume|deleteVolume|deleteSnapshot|
+    // resizeContainer` destroys or shrinks an APFS container/volume.
+    Shape {
+        names: &["diskutil"],
+        args: Args::SubSubInCi(
+            "apfs",
+            &[
+                "deletecontainer",
+                "erasevolume",
+                "deletevolume",
+                "deletesnapshot",
+                "resizecontainer",
+            ],
+        ),
         class: class::FORMAT,
     },
     Shape {

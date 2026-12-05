@@ -823,6 +823,12 @@ fn detect_bash_rules(cmd: &str, depth: usize, ctx: &Ctx<'_>) -> Decision {
         return deny;
     }
 
+    // 1a. `.` / `source` of content the line itself produced with a writer
+    // that cannot be modelled (download, unknown cp/mv, stdin, pipe stage).
+    if let Some(why) = ast::source_of_unknown_content(cmd) {
+        return Decision::deny(why);
+    }
+
     // 1b. Egress: bash's `/dev/tcp/`/`/dev/udp/` pseudo-devices open a raw
     // network socket in ANY position (redirect, `exec N<>`, bare read), not
     // only the `>`-redirect form rule 2 below happens to catch. See

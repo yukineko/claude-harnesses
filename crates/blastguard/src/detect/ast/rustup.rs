@@ -384,3 +384,128 @@ pub(crate) fn source_line_tainted(text: &str, cmds: &[SimpleCommand]) -> bool {
             c.span.start < last && !dots.iter().any(|d| std::ptr::eq(*d, c)) && !source_pure(c)
         })
 }
+
+// ---------------------------------------------------------------------------
+// Sourcing content the line itself produced with a writer blastguard cannot
+// model (backlog 1628e831). `source_line_tainted` only decides whether a
+// LATER write has a determined landing; it never denies by itself, so
+// `curl -o f URL; . f` or `. /dev/stdin < a` ran an unknown program with no
+// write left on the line to trip it. Here the sourced content itself is
+// judged: unknown content run as a program is Deny, undecidable included.
+// ---------------------------------------------------------------------------
+
+/// `sc` is a writer whose output content blastguard knows statically: a
+/// command that writes no file ([`source_pure`]) or `echo` / `printf` of
+/// literal words whose redirects are literal-path outputs.
+fn known_content_writer(sc: &SimpleCommand) -> bool {
+    if source_pure(sc) {
+        return true;
+    }
+    if !sc.assignments.is_empty()
+        || !matches!(
+            sc.argv.first().and_then(|w| lit(&w.value)),
+            Some("echo" | "printf")
+        )
+        || sc.argv.iter().any(|w| lit(&w.value).is_none())
+    {
+        return false;
+    }
+    sc.redirects.iter().all(|r| match r.op {
+        RedirOp::Out | RedirOp::Append | RedirOp::Clobber => {
+            matches!(&r.target, RedirTarget::Path(Value::Literal(_)))
+        }
+        _ => false,
+    })
+}
+
+/// Heads that run code of their own (or run another command): what they
+/// write cannot be read from the words, whether or not a word names the file.
+fn runs_other_code(head: &str) -> bool {
+    let base = head.rsplit('/').next().unwrap_or(head);
+    matches!(
+        base,
+        "sh" | "bash"
+            | "zsh"
+            | "dash"
+            | "ksh"
+            | "eval"
+            | "exec"
+            | "env"
+            | "command"
+            | "builtin"
+            | "xargs"
+            | "nohup"
+            | "nice"
+            | "sudo"
+            | "perl"
+            | "ruby"
+            | "node"
+            | "source"
+            | "."
+    ) || base.starts_with("python")
+}
+
+/// Some plain-file `.` / `source` of the line (the cargo env form excluded)
+/// runs text the line itself may have produced and blastguard cannot read:
+///
+/// * its operand is a device / proc path (stdin) fed from a file, a pipe, an
+///   fd or something undetermined;
+/// * or another command of the line, run before it (any command of a line
+///   with a loop; a command of the same pipeline / background group, which
+///   runs concurrently), is not a [`known_content_writer`] and may write the
+///   operand: it names the operand's file name, has a word or redirect target
+///   that is not a literal, or runs other code.
+///
+/// Returns the offending operand for the reason text.
+pub(crate) fn source_unknown_content(text: &str, cmds: &[SimpleCommand]) -> Option<String> {
+    use super::{Context, StdinSource};
+    let is_dot = |c: &SimpleCommand| {
+        matches!(
+            c.argv.first().and_then(|w| lit(&w.value)),
+            Some("." | "source")
+        ) && !is_cargo_env_dot(c)
+    };
+    let loop_word = text
+        .split(|ch: char| !ch.is_ascii_alphanumeric() && ch != '_')
+        .any(|w| matches!(w, "for" | "while" | "until" | "select"));
+    let parallel =
+        |c: &SimpleCommand| matches!(c.context, Context::Pipeline { .. } | Context::Background);
+    for d in cmds.iter().filter(|c| is_dot(c)) {
+        let [_, f] = d.argv.as_slice() else { continue };
+        let Some(op) = lit(&f.value) else { continue };
+        if op.starts_with("/dev/") || op.starts_with("/proc/") {
+            if matches!(
+                d.stdin,
+                StdinSource::File(_)
+                    | StdinSource::FromCommand
+                    | StdinSource::Fd(_)
+                    | StdinSource::Undetermined(_)
+            ) {
+                return Some(op.to_string());
+            }
+            continue;
+        }
+        let name = op.rsplit('/').next().unwrap_or(op);
+        let name = if name.is_empty() { op } else { name };
+        for c in cmds {
+            if std::ptr::eq(c, d) || is_dot(c) || c.argv.is_empty() && c.redirects.is_empty() {
+                continue;
+            }
+            let before = loop_word || c.span.start < d.span.start || (parallel(d) && parallel(c));
+            if !before || known_content_writer(c) {
+                continue;
+            }
+            let head = c.argv.first().and_then(|w| lit(&w.value));
+            let opaque = c.argv.iter().any(|w| lit(&w.value).is_none())
+                || c.redirects.iter().any(|r| {
+                    matches!(&r.target, RedirTarget::Path(v) if !matches!(v, Value::Literal(_)))
+                })
+                || head.is_some_and(runs_other_code);
+            let names = text.get(c.span.clone()).is_none_or(|t| t.contains(name));
+            if opaque || names {
+                return Some(op.to_string());
+            }
+        }
+    }
+    None
+}

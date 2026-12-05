@@ -217,6 +217,7 @@ index・tree id・キャッシュ済み hash は使わない）。列挙/読み�
 3. `include!`（`_str`/`_bytes` 以外）、`#[path]`、解決できない `mod`、`build.rs` が `OUT_DIR` に生成するコードの取り込み、FFI/`extern`、動的ロード。
 4. 名前で定義に解決できない呼び出し（定義が repo 内に見つからず Cargo.lock 管理外とも言えない）。
 5. 実行時に読む env/設定/外部ファイル（`std::env::var`、`File::open`、`read_to_string` 等）。**宣言方法が決まるまで（Q12）は常に判定不能**。
+6. **plain path でない impl 対象**: blanket impl（`impl<T: Bound> Trait for T`）、`for &Type`・`for Vec<Type>`・`for Box<dyn ..>` 等、対象が plain path でない `impl` が到達ファイルにあれば `Undeterminable`（常に実行）。
 **sound な over-approximation として扱うもの**（判定不能にはしない）: 同名 symbol・trait method・generic は**同名の全定義の和集合**を到達に含める。
 暗黙の trait 呼び出し（`==`・`{:?}`・hash・順序・index・`Fn`・`Drop`・`Deref`・演算子・`?` 等）は trait 名を列挙せず、
 **規則「到達した Type について、repo 内の `impl <Trait> for <Type>` ブロックはすべて reach に含める」**で扱う（trait の種類を問わない）。
@@ -244,7 +245,8 @@ parse できない実行・終了コード非0 は pass を記録しない（0-t
 - RED: ①pass 済み・無変更の target のみの Stop → 実行 0 ②crate 内に**未記録の target があれば、他が記録済みでも Stop で実行される**（G）
   ③**src/ だけを変更 → `tests/x.rs` target が実行される**（key がツリー全体のため）④**harness-core だけを変更 → 以前 pass 済みの依存 plugin の
   target が実行される** ⑤**フィルタ付き部分実行の ok は target を記録しない**（次の Stop で実行される）⑥untracked 新規テストファイル → 実行
-  ⑦ledger 破損 → 実行 ⑧失敗は block のまま ⑨`running 0 tests` は記録されない ⑩toolchain / `.cargo/config` / feature 集合の変更 → 実行。
+  ⑦ledger 破損 → 実行 ⑧失敗は block のまま ⑨`running 0 tests` は記録されない ⑩toolchain / `.cargo/config` / feature 集合の変更 → 実行
+  ⑪**T3 の述語 5 を T1 にも適用**: env・gitignore 対象ファイル・working tree 外ファイルを読む target（字句検出: `std::env`・`env!`・ignore 対象パスへの `include_*`・絶対パス）は、同一 key で pass 済みでも skip せず常に実行する。テスト源を走査できない場合も実行。
 - fail-closed: スキップは「同内容で pass を観測できた」ときだけ。
 
 **S2-T2 `testlog`**（testscope 側の測定 log）
@@ -264,8 +266,8 @@ parse できない実行・終了コード非0 は pass を記録しない（0-t
   ⑤`include_str!` 先 fixture の変更 → hash 変化 ⑥**untracked の新規ファイルが到達経路に入る**変更 → hash 変化（C）
   ⑦`CARGO_BIN_EXE_x` を使うテスト: x の `main` から到達する関数の変更で実行（A）⑧bin 名が解決できない subprocess → 常に実行（A）
   ⑨`Cargo.lock`・`rust-toolchain.toml`・`.cargo/config.toml`・feature 集合の変更 → hash 変化（E）⑩**harness-core の関数を変更 → それを呼ぶ別 crate の
-  テストが選択される**（I）⑪述語 1〜5 の各形（未知マクロ、非 std derive、`include!`、解決不能 mod、`env::var`）→ `Undeterminable` → 実行
-  ⑫`test ... ok` が観測されない実行・`running 0 tests`・前回 fail → pass 扱いにならない（F）⑬graph load 失敗 → 実行（fallback、log に記録）⑭**手書きの `impl PartialEq for X` だけを変更し、テストは `assert_eq!` しか使っていない → テストが実行される**（暗黙の trait 呼び出し規則）。
+  テストが選択される**（I）⑪述語 1〜6 の各形（未知マクロ、非 std derive、`include!`、解決不能 mod、`env::var`）→ `Undeterminable` → 実行
+  ⑫`test ... ok` が観測されない実行・`running 0 tests`・前回 fail → pass 扱いにならない（F）⑬graph load 失敗 → 実行（fallback、log に記録）⑭**手書きの `impl PartialEq for X` だけを変更し、テストは `assert_eq!` しか使っていない → テストが実行される**（暗黙の trait 呼び出し規則）⑮**blanket impl（`impl<T: Bound> Trait for T`）だけを変更 → テストが実行される**。`for &Type`・`for Vec<Type>`・`for Box<dyn ..>` 等の非 plain path 対象も同様に判定不能 → 実行。
 - fail-closed: 判定不能・未立証 = 実行。「到達しないはず」は予測なので UNVERIFIED として実行する。
 
 **S2-T4 `donegate-reach`（依存 T3）**

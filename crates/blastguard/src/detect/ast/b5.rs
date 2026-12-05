@@ -175,6 +175,8 @@ use driver_repo::{driver_pytest_trusted, driver_repo_script, git_probe};
 mod env;
 mod stdin_executor;
 mod sudo;
+mod swiftpm_product;
+use swiftpm_product::swiftpm_product;
 mod trust;
 use determined::{
     determined_builtin_eval, determined_dash_c_program, determined_delivered_program,
@@ -666,6 +668,12 @@ fn classify_walk(
             // Ruling 2026-11-21: a live `/flow` driver's own scratchpad script
             // / own-worktree `target/` binary gets no B.5 opinion.
             if depth == 0 && driver_trusted(text, commands, idx, &target, judge.scope) {
+                return Decision::Allow;
+            }
+            // Ruling 2026-12-06: a SwiftPM build product equals `swift run`.
+            if matches!(&target, Value::Literal(_))
+                && swiftpm_product(commands, idx, &target, judge.scope)
+            {
                 return Decision::Allow;
             }
             return undetermined(format_args!(

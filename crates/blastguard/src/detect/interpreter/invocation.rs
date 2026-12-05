@@ -322,11 +322,11 @@ fn perl_quote_like_as_quoted(program: &str) -> Option<String> {
 }
 
 /// Does any inline Perl program spell code execution this module cannot
-/// evaluate: `qx`, `readpipe`, `system`, `exec`, `eval`, `do EXPR`, or a
-/// backtick? A pure `s`/`tr` rewrite ([`perl_substitution_only`]) is skipped,
-/// and the contents of plain single-quoted and non-interpolating
-/// double-quoted literals are not scanned. Unterminated quotes are scanned as
-/// code, so a parse failure only makes this stricter.
+/// evaluate: `qx`, `readpipe`, `system`, `exec`, `eval`, `require`, `do EXPR`,
+/// a pipe-open string, or a backtick? A pure `s`/`tr` rewrite
+/// ([`perl_substitution_only`]) is skipped; for the rest see
+/// [`perl_exec_tokens`]. A program that cannot be lexed to its end counts as a
+/// hit (Deny), never as clean.
 fn perl_runs_unjudged_code(payloads: &[String]) -> bool {
     payloads.iter().any(|p| {
         if perl_substitution_only(p) {
@@ -336,26 +336,101 @@ fn perl_runs_unjudged_code(payloads: &[String]) -> bool {
     })
 }
 
+/// Lexical scan of one Perl program (see [`perl_runs_unjudged_code`]). Quoted
+/// strings, `q`/`qq`/`qw`, `m`/`qr` and `s`/`tr`/`y` operators and bare `/re/`
+/// literals are read with their real delimiters (backslash escapes honoured), so
+/// a keyword inside one is data and a quote character inside a regex cannot
+/// hide later code. Anything that cannot be read to its end, an `e`-flagged
+/// substitution, a code-bearing interpolation (`@{`, `${`, backtick, `(?{`), a
+/// two-argument/`-|` pipe string next to an `open`, and the keywords `qx`,
+/// `readpipe`, `system` (also `&system`), `exec`, `eval`, `require`, `fork`,
+/// `syscall` and `do EXPR` (a `do BLOCK` is plain code, scanned as such) are
+/// unjudged. An unparsable shape is unjudged, never Allow.
 fn perl_exec_tokens(program: &str) -> bool {
+    let mut pipe = false;
+    let mut open = false;
+    perl_exec_scan(program, &mut pipe, &mut open) || (pipe && open)
+}
+
+fn perl_has_code_interpolation(s: &str) -> bool {
+    s.contains("@{")
+        || s.contains("${")
+        || s.contains('`')
+        || s.contains("(?{")
+        || s.contains("(??{")
+}
+
+fn perl_exec_scan(program: &str, pipe: &mut bool, open: &mut bool) -> bool {
     let cs: Vec<char> = program.chars().collect();
     let mut i = 0usize;
+    // Last non-space char / word before `i`, to tell a regex `/` from division.
+    let mut last_sig: Option<char> = None;
+    let mut last_word = String::new();
     while i < cs.len() {
         let c = cs[i];
         let prev_word = i > 0
-            && (cs[i - 1].is_alphanumeric()
-                || matches!(cs[i - 1], '_' | '$' | '@' | '%' | '>' | '&'));
+            && (cs[i - 1].is_alphanumeric() || matches!(cs[i - 1], '_' | '$' | '@' | '%' | '>'));
         if c == '`' {
             return true;
         }
+        if c == '\\' {
+            i += 2;
+            last_sig = Some('x');
+            continue;
+        }
+        if c.is_whitespace() {
+            i += 1;
+            continue;
+        }
         if (c == '\'' || c == '"') && !prev_word {
-            if let Some(end) = cs[i + 1..].iter().position(|&x| x == c) {
-                let body: String = cs[i + 1..i + 1 + end].iter().collect();
-                let interpolates =
-                    c == '"' && (body.contains("@{") || body.contains("${") || body.contains('`'));
-                if interpolates && perl_exec_tokens(&body) {
+            let Some(body) = perl_read_delimited(&cs, &mut i) else {
+                return true;
+            };
+            let t = body.trim();
+            if t.starts_with('|') || t.ends_with('|') {
+                *pipe = true;
+            }
+            if c == '"' && perl_has_code_interpolation(&body) && perl_exec_scan(&body, pipe, open) {
+                return true;
+            }
+            last_sig = Some('"');
+            last_word.clear();
+            continue;
+        }
+        if c == '/' {
+            let regex_here = match last_sig {
+                None => true,
+                Some(p)
+                    if matches!(p, '~' | '(' | ',' | ';' | '{' | '!' | '=' | '&' | '|' | '?') =>
+                {
+                    true
+                }
+                Some(_) => matches!(
+                    last_word.as_str(),
+                    "if" | "unless"
+                        | "and"
+                        | "or"
+                        | "not"
+                        | "split"
+                        | "grep"
+                        | "while"
+                        | "until"
+                        | "return"
+                        | "x"
+                ),
+            };
+            if regex_here {
+                let Some(body) = perl_read_delimited(&cs, &mut i) else {
+                    return true;
+                };
+                if perl_has_code_interpolation(&body) {
                     return true;
                 }
-                i += end + 2;
+                while cs.get(i).is_some_and(|f| f.is_ascii_alphabetic()) {
+                    i += 1;
+                }
+                last_sig = Some('"');
+                last_word.clear();
                 continue;
             }
         }
@@ -367,12 +442,93 @@ fn perl_exec_tokens(program: &str) -> bool {
             let word: String = cs[start..i].iter().collect();
             if matches!(
                 word.as_str(),
-                "qx" | "readpipe" | "system" | "exec" | "eval" | "do" | "fork" | "syscall"
+                "qx" | "readpipe" | "system" | "exec" | "eval" | "require" | "fork" | "syscall"
             ) {
                 return true;
             }
+            if word == "open" {
+                *open = true;
+            }
+            if word == "do" {
+                let mut j = i;
+                while cs.get(j).is_some_and(|c| c.is_whitespace()) {
+                    j += 1;
+                }
+                if cs.get(j) != Some(&'{') {
+                    return true;
+                }
+            }
+            if matches!(
+                word.as_str(),
+                "q" | "qq" | "qw" | "qr" | "m" | "s" | "tr" | "y"
+            ) && last_sig != Some('-')
+            {
+                let mut j = i;
+                while cs.get(j).is_some_and(|c| c.is_whitespace()) {
+                    j += 1;
+                }
+                let spaced = j > i;
+                if let Some(&d) = cs.get(j) {
+                    let is_key = d == '=' || d == ',' || d == ';' || d == ')' || d == '}';
+                    let delim_ok = !d.is_alphanumeric()
+                        && d != '_'
+                        && !is_key
+                        && (!spaced || matches!(d, '(' | '{' | '[' | '<' | '/'));
+                    if delim_ok {
+                        i = j;
+                        let bracket = matches!(d, '{' | '(' | '[' | '<');
+                        let Some(first) = perl_read_delimited(&cs, &mut i) else {
+                            return true;
+                        };
+                        let mut second = String::new();
+                        if matches!(word.as_str(), "s" | "tr" | "y") {
+                            if bracket {
+                                while cs.get(i).is_some_and(|c| c.is_whitespace()) {
+                                    i += 1;
+                                }
+                                match cs.get(i) {
+                                    Some(c) if !c.is_alphanumeric() && *c != '_' && *c != ';' => {}
+                                    _ => return true,
+                                }
+                            } else {
+                                i -= 1;
+                            }
+                            let Some(s2) = perl_read_delimited(&cs, &mut i) else {
+                                return true;
+                            };
+                            second = s2;
+                        }
+                        let fs = i;
+                        while cs.get(i).is_some_and(|f| f.is_ascii_alphabetic()) {
+                            i += 1;
+                        }
+                        let flags: String = cs[fs..i].iter().collect();
+                        if flags.contains('e') && word != "tr" && word != "y" {
+                            return true;
+                        }
+                        if perl_has_code_interpolation(&first)
+                            || perl_has_code_interpolation(&second)
+                        {
+                            return true;
+                        }
+                        if matches!(word.as_str(), "q" | "qq" | "qw") {
+                            let t = first.trim();
+                            if t.starts_with('|') || t.ends_with('|') {
+                                *pipe = true;
+                            }
+                        }
+                        last_sig = Some('"');
+                        last_word.clear();
+                        continue;
+                    }
+                }
+            }
+            last_sig = Some('a');
+            last_word = word;
             continue;
         }
+        last_sig = Some(c);
+        last_word.clear();
         i += 1;
     }
     false

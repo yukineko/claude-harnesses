@@ -517,6 +517,15 @@ const COMMAND_EFFECTS: &[(&str, Effect)] = &[
     ("npm", Effect::Anywhere),
     ("cargo", Effect::Anywhere),
     ("go", Effect::Anywhere),
+    ("yarn", Effect::Anywhere),
+    ("pnpm", Effect::Anywhere),
+    ("npx", Effect::Anywhere),
+    ("tox", Effect::Anywhere),
+    ("uv", Effect::Anywhere),
+    ("py.test", Effect::Anywhere),
+    ("bundle", Effect::Anywhere),
+    ("gradle", Effect::Anywhere),
+    ("mvn", Effect::Anywhere),
     ("ninja", Effect::Anywhere),
     ("cmake", Effect::Anywhere),
     ("cp", Effect::DestLast(false)),
@@ -550,6 +559,8 @@ const COMMAND_EFFECTS: &[(&str, Effect)] = &[
 /// `git` every other subcommand (`pull`, `checkout`, `reset`, `apply`, …) is
 /// [`Effect::Anywhere`]. Tools that run project code (pytest, npm, cargo,
 /// go, linters) are NOT here: they are `Anywhere` rows of [`COMMAND_EFFECTS`].
+/// `git commit` (runs project hooks) and `git config` (`-f` / `--file` write
+/// the named file) are NOT here either.
 const SUBCOMMAND_NO_WRITE: &[(&str, &[&str])] = &[(
     "git",
     &[
@@ -563,14 +574,16 @@ const SUBCOMMAND_NO_WRITE: &[(&str, &[&str])] = &[(
         "blame",
         "branch",
         "remote",
-        "config",
-        "commit",
         "describe",
         "grep",
         "shortlog",
         "tag",
     ],
 )];
+
+/// Options that make an otherwise reading command run another command (per
+/// file, per event), by command word: such a command is `Anywhere`.
+const RUNS_COMMAND_OPTIONS: &[(&str, &[&str])] = &[("rg", &["--pre"])];
 
 /// The command word with the verb wrappers `command` / `builtin` peeled.
 fn peeled_argv(sc: &SimpleCommand) -> &[super::Word] {
@@ -757,6 +770,15 @@ fn may_write_path(
         if v.is_some_and(|v| covers(v, true)) {
             return true;
         }
+    }
+    if RUNS_COMMAND_OPTIONS.iter().any(|(n, opts)| {
+        *n == base
+            && args.iter().any(|a| {
+                opts.iter()
+                    .any(|o| a == o || a.starts_with(&format!("{o}=")))
+            })
+    }) {
+        return true;
     }
     // `python3 -m venv D` / `virtualenv D` generate a fixed `bin/activate`:
     // the file sourced right after is the tool's own text (driver ruling

@@ -85,3 +85,31 @@ exit 101: LED. 0 passed; 1 failed; 0 ignored; 0 measured; 5 filtered out; finish
     Finished `test` profile [unoptimized + debuginfo] target(s) in 0.09s
      Running tests/analysis_limit_rules_migrated_red_20261204.rs (target/debug/deps/analysis_limit_rules_migrated_red_20261204-b4345b61126a91aa)
 error: test failed, to rerun pass `-p blastguard --test analysis_limit_rules_migrated_red_20261204`"""
+
+[[task]]
+id = "0a6e0148"
+title = "blastguard: find -exec/-execdir with {} program word must not be Allow"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = ["fail-open"]
+touched_files = []
+status = "pending"
+notes = ""
+created_at = 1796510420
+updated_at = 1796510420
+weight = 0.0
+rev = 0
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p blastguard --test find_exec_brace_program_red_20261206"
+rev = "50953f71c187b9e24154789060c5b7285d303628"
+observed_at = 1796510420
+detail = """
+exit 101: 
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.98s
+
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.13s
+     Running tests/find_exec_brace_program_red_20261206.rs (target/debug/deps/find_exec_brace_program_red_20261206-00982491e426aa0a)
+error: test failed, to rerun pass `-p blastguard --test find_exec_brace_program_red_20261206`"""

@@ -71,6 +71,11 @@ const SHAPES: &[Shape] = &[
         class: class::DOAS,
     },
     Shape {
+        name: "perl",
+        form: Form::Any,
+        class: class::PERL,
+    },
+    Shape {
         name: "alias",
         form: Form::CommandWord,
         class: class::ALIAS,
@@ -261,7 +266,10 @@ fn segment_facts(tokens: &[&str]) -> Option<PrivilegeFacts> {
             if in_tail && matches!(shape.form, Form::CommandWord) {
                 continue;
             }
-            if shape.name == name && shape.form.matches(&tokens[i + 1..]) {
+            let named = shape.name == name
+                || (shape.class == class::PERL
+                    && super::interpreter::strip_version_suffix(&name) == "perl");
+            if named && shape.form.matches(&tokens[i + 1..]) {
                 return Some(facts_of(shape.class, &name, ""));
             }
         }

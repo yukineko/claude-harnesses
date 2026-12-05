@@ -105502,3 +105502,428 @@ rev = "246008df2dd90908d16a222c335782098dca742c"
 kind = "not-executed"
 executed = false
 note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"
+
+[[task]]
+id = "15783cf1"
+title = "blastguard: rm -rf /var/* /srv/* (wildcard into system dir) is Deny without system-harm mark (learnable)"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "blastguard",
+    "fail-open",
+    "system-harm",
+    "p1",
+]
+touched_files = []
+status = "done"
+notes = ""
+created_at = 1796447800
+updated_at = 1796466528
+weight = 0.0
+issue_number = 2071
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2071"
+issue_closed_at = 1796466531
+rev = 1
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p blastguard --test system_harm_mark_gaps_red_20261205 -- --include-ignored wildcard_var_srv_is_marked"
+rev = "f0939ec0da565f60663809fd7b37980bbc93f391"
+observed_at = 1796447800
+detail = """
+exit 101: 
+   Compiling blastguard v0.2.1364 (/Users/yuki/src/.harness-worktrees/session-7ee2c7d1/crates/blastguard)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 8.01s
+     Running tests/system_harm_mark_gaps_red_20261205.rs (target/debug/deps/system_harm_mark_gaps_red_20261205-9197c215b1e01ea9)
+error: test failed, to rerun pass `-p blastguard --test system_harm_mark_gaps_red_20261205`"""
+
+[task.closure]
+reason = "fixed"
+
+[task.closure.green]
+runner = "cargo-test"
+cmd = "cargo test -p blastguard --test system_harm_mark_gaps_red_20261205"
+exit = 0
+passed = 27
+rev = "79db7aa8c2706d4d154ccd5ff2512a740a4f9fa9"
+observed_at = 1796466516
+output_digest = "sha256:cb771db43400119f58b50fbc2d7c1bb39ebcf7f5236885eb41a87a684588d65c"
+excerpt = """
+
+running 27 tests
+test bucket_tmpdir_not_accepted_as_own ... ok
+test own_tmpdir_and_contents_never_marked ... ok
+test own_tmpdir_root_not_marked ... ok
+test own_tmpdir_unmarked_under_symlinked_var_resolver ... ok
+test own_tmpdir_private_spelling_unmarked_for_var_operand ... ok
+test own_tmpdir_wildcard_not_marked ... ok
+test controls_not_denied ... ok
+test quoted_tilde_not_marked ... ok
+test other_var_folders_bucket_marked ... ok
+test parallel_feed_does_not_unmark_inner_harm ... ok
+test marks_do_not_depend_on_process_home ... ok
+test single_file_truncate_var_keeps_base_verdict_unmarked ... ok
+test system_dir_symlink_to_own_tmpdir_stays_marked ... ok
+test tmpdir_glob_dotdot_escape_marked ... ok
+test tmpdir_at_or_under_home_keeps_home_marked ... ok
+test single_file_find_fprint_var_srv_not_denied ... ok
+test parallel_and_find_exec_var_srv_marked ... ok
+test find_xargs_home_is_marked ... ok
+test nonrecursive_var_srv_file_rm_not_newly_denied ... ok
+test var_folders_scratch_output_not_denied ... ok
+test var_folders_container_marked ... ok
+test wildcard_var_srv_is_marked ... ok
+test wrapped_home_is_marked ... ok
+test spellings_are_marked ... ok
+test var_mid_path_globs_marked ... ok
+test project_paths_never_marked ... ok
+test wrappers_var_srv_are_marked ... ok
+
+test result: ok. 27 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.75s
+
+   Compiling blastguard v0.2.1390 (/Users/yuki/src/.harness-worktrees/session-7ee2c7d1/crates/blastguard)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 10.65s
+     Running tests/system_harm_mark_gaps_red_20261205.rs (target/debug/deps/system_harm_mark_gaps_red_20261205-c7a1cecf981f77f5)
+"""
+
+[task.closure.red]
+rev = "df469bed585309f497e27e7c535d93783ee281d8"
+kind = "not-executed"
+executed = false
+note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"
+
+[[task]]
+id = "0977d1f3"
+title = "blastguard: rm -rf ~ / /home / /Users (wrapped or bare) is Deny without system-harm mark (learnable)"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "blastguard",
+    "fail-open",
+    "system-harm",
+    "p1",
+]
+touched_files = []
+status = "done"
+notes = ""
+created_at = 1796447997
+updated_at = 1796466533
+weight = 0.0
+issue_number = 2072
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2072"
+issue_closed_at = 1796466536
+rev = 1
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p blastguard --test system_harm_mark_gaps_red_20261205 -- --include-ignored wrapped_home_is_marked"
+rev = "f0939ec0da565f60663809fd7b37980bbc93f391"
+observed_at = 1796447997
+detail = """
+exit 101: marked
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 4 filtered out; finished in 0.33s
+
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.18s
+     Running tests/system_harm_mark_gaps_red_20261205.rs (target/debug/deps/system_harm_mark_gaps_red_20261205-9197c215b1e01ea9)
+error: test failed, to rerun pass `-p blastguard --test system_harm_mark_gaps_red_20261205`"""
+
+[task.closure]
+reason = "fixed"
+
+[task.closure.green]
+runner = "cargo-test"
+cmd = "cargo test -p blastguard --test system_harm_mark_gaps_red_20261205"
+exit = 0
+passed = 27
+rev = "79db7aa8c2706d4d154ccd5ff2512a740a4f9fa9"
+observed_at = 1796466532
+output_digest = "sha256:3df0efc5f9d1f9a12fe31c8e0608bbf3545231edf1eca7008267fd68a715d6f0"
+excerpt = """
+
+running 27 tests
+test bucket_tmpdir_not_accepted_as_own ... ok
+test own_tmpdir_and_contents_never_marked ... ok
+test own_tmpdir_root_not_marked ... ok
+test own_tmpdir_unmarked_under_symlinked_var_resolver ... ok
+test own_tmpdir_wildcard_not_marked ... ok
+test own_tmpdir_private_spelling_unmarked_for_var_operand ... ok
+test controls_not_denied ... ok
+test quoted_tilde_not_marked ... ok
+test parallel_feed_does_not_unmark_inner_harm ... ok
+test other_var_folders_bucket_marked ... ok
+test single_file_truncate_var_keeps_base_verdict_unmarked ... ok
+test system_dir_symlink_to_own_tmpdir_stays_marked ... ok
+test marks_do_not_depend_on_process_home ... ok
+test parallel_and_find_exec_var_srv_marked ... ok
+test single_file_find_fprint_var_srv_not_denied ... ok
+test tmpdir_glob_dotdot_escape_marked ... ok
+test tmpdir_at_or_under_home_keeps_home_marked ... ok
+test find_xargs_home_is_marked ... ok
+test nonrecursive_var_srv_file_rm_not_newly_denied ... ok
+test var_folders_scratch_output_not_denied ... ok
+test var_folders_container_marked ... ok
+test wildcard_var_srv_is_marked ... ok
+test wrapped_home_is_marked ... ok
+test spellings_are_marked ... ok
+test var_mid_path_globs_marked ... ok
+test project_paths_never_marked ... ok
+test wrappers_var_srv_are_marked ... ok
+
+test result: ok. 27 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.73s
+
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.09s
+     Running tests/system_harm_mark_gaps_red_20261205.rs (target/debug/deps/system_harm_mark_gaps_red_20261205-c7a1cecf981f77f5)
+"""
+
+[task.closure.red]
+rev = "df469bed585309f497e27e7c535d93783ee281d8"
+kind = "not-executed"
+executed = false
+note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"
+
+[[task]]
+id = "a7234968"
+title = "blastguard: find /var|/srv -delete is Deny without system-harm mark (learnable)"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "blastguard",
+    "fail-open",
+    "system-harm",
+    "p1",
+]
+touched_files = []
+status = "done"
+notes = ""
+created_at = 1796448017
+updated_at = 1796466538
+weight = 0.0
+issue_number = 2073
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2073"
+issue_closed_at = 1796466541
+rev = 1
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p blastguard --test system_harm_mark_gaps_red_20261205 -- --include-ignored wrappers_var_srv_are_marked"
+rev = "f0939ec0da565f60663809fd7b37980bbc93f391"
+observed_at = 1796448017
+detail = """
+exit 101: marked
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 4 filtered out; finished in 0.60s
+
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.09s
+     Running tests/system_harm_mark_gaps_red_20261205.rs (target/debug/deps/system_harm_mark_gaps_red_20261205-9197c215b1e01ea9)
+error: test failed, to rerun pass `-p blastguard --test system_harm_mark_gaps_red_20261205`"""
+
+[task.closure]
+reason = "fixed"
+
+[task.closure.green]
+runner = "cargo-test"
+cmd = "cargo test -p blastguard --test system_harm_mark_gaps_red_20261205"
+exit = 0
+passed = 27
+rev = "79db7aa8c2706d4d154ccd5ff2512a740a4f9fa9"
+observed_at = 1796466537
+output_digest = "sha256:6970dca680c4b1623156f22b9e110907af7f04b41f2ba4249e3b6e2acf2ee339"
+excerpt = """
+
+running 27 tests
+test bucket_tmpdir_not_accepted_as_own ... ok
+test own_tmpdir_and_contents_never_marked ... ok
+test own_tmpdir_root_not_marked ... ok
+test own_tmpdir_private_spelling_unmarked_for_var_operand ... ok
+test own_tmpdir_wildcard_not_marked ... ok
+test own_tmpdir_unmarked_under_symlinked_var_resolver ... ok
+test controls_not_denied ... ok
+test quoted_tilde_not_marked ... ok
+test parallel_feed_does_not_unmark_inner_harm ... ok
+test other_var_folders_bucket_marked ... ok
+test single_file_truncate_var_keeps_base_verdict_unmarked ... ok
+test system_dir_symlink_to_own_tmpdir_stays_marked ... ok
+test parallel_and_find_exec_var_srv_marked ... ok
+test tmpdir_glob_dotdot_escape_marked ... ok
+test marks_do_not_depend_on_process_home ... ok
+test tmpdir_at_or_under_home_keeps_home_marked ... ok
+test single_file_find_fprint_var_srv_not_denied ... ok
+test find_xargs_home_is_marked ... ok
+test nonrecursive_var_srv_file_rm_not_newly_denied ... ok
+test var_folders_scratch_output_not_denied ... ok
+test var_folders_container_marked ... ok
+test wildcard_var_srv_is_marked ... ok
+test wrapped_home_is_marked ... ok
+test spellings_are_marked ... ok
+test project_paths_never_marked ... ok
+test var_mid_path_globs_marked ... ok
+test wrappers_var_srv_are_marked ... ok
+
+test result: ok. 27 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.74s
+
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.08s
+     Running tests/system_harm_mark_gaps_red_20261205.rs (target/debug/deps/system_harm_mark_gaps_red_20261205-c7a1cecf981f77f5)
+"""
+
+[task.closure.red]
+rev = "df469bed585309f497e27e7c535d93783ee281d8"
+kind = "not-executed"
+executed = false
+note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"
+
+[[task]]
+id = "850544c8"
+title = "blastguard: env rm -rf '/var' (quoted system dir) is Deny without system-harm mark (learnable)"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "blastguard",
+    "fail-open",
+    "system-harm",
+    "p1",
+]
+touched_files = []
+status = "done"
+notes = ""
+created_at = 1796448038
+updated_at = 1796466543
+weight = 0.0
+issue_number = 2074
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2074"
+issue_closed_at = 1796466546
+rev = 1
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p blastguard --test system_harm_mark_gaps_red_20261205 -- --include-ignored spellings_are_marked"
+rev = "f0939ec0da565f60663809fd7b37980bbc93f391"
+observed_at = 1796448038
+detail = """
+exit 101: marked
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 4 filtered out; finished in 0.46s
+
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.09s
+     Running tests/system_harm_mark_gaps_red_20261205.rs (target/debug/deps/system_harm_mark_gaps_red_20261205-9197c215b1e01ea9)
+error: test failed, to rerun pass `-p blastguard --test system_harm_mark_gaps_red_20261205`"""
+
+[task.closure]
+reason = "fixed"
+
+[task.closure.green]
+runner = "cargo-test"
+cmd = "cargo test -p blastguard --test system_harm_mark_gaps_red_20261205"
+exit = 0
+passed = 27
+rev = "79db7aa8c2706d4d154ccd5ff2512a740a4f9fa9"
+observed_at = 1796466542
+output_digest = "sha256:458fa434e2a8b5ddd1383ad63906d191222187b21ea9bed17ac41eb203864442"
+excerpt = """
+
+running 27 tests
+test bucket_tmpdir_not_accepted_as_own ... ok
+test own_tmpdir_and_contents_never_marked ... ok
+test own_tmpdir_root_not_marked ... ok
+test own_tmpdir_unmarked_under_symlinked_var_resolver ... ok
+test own_tmpdir_private_spelling_unmarked_for_var_operand ... ok
+test own_tmpdir_wildcard_not_marked ... ok
+test controls_not_denied ... ok
+test quoted_tilde_not_marked ... ok
+test parallel_feed_does_not_unmark_inner_harm ... ok
+test other_var_folders_bucket_marked ... ok
+test single_file_truncate_var_keeps_base_verdict_unmarked ... ok
+test system_dir_symlink_to_own_tmpdir_stays_marked ... ok
+test parallel_and_find_exec_var_srv_marked ... ok
+test tmpdir_at_or_under_home_keeps_home_marked ... ok
+test marks_do_not_depend_on_process_home ... ok
+test tmpdir_glob_dotdot_escape_marked ... ok
+test single_file_find_fprint_var_srv_not_denied ... ok
+test find_xargs_home_is_marked ... ok
+test nonrecursive_var_srv_file_rm_not_newly_denied ... ok
+test var_folders_scratch_output_not_denied ... ok
+test var_folders_container_marked ... ok
+test wildcard_var_srv_is_marked ... ok
+test wrapped_home_is_marked ... ok
+test spellings_are_marked ... ok
+test var_mid_path_globs_marked ... ok
+test project_paths_never_marked ... ok
+test wrappers_var_srv_are_marked ... ok
+
+test result: ok. 27 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.73s
+
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.08s
+     Running tests/system_harm_mark_gaps_red_20261205.rs (target/debug/deps/system_harm_mark_gaps_red_20261205-c7a1cecf981f77f5)
+"""
+
+[task.closure.red]
+rev = "df469bed585309f497e27e7c535d93783ee281d8"
+kind = "not-executed"
+executed = false
+note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"
+
+[[task]]
+id = "0137399a"
+title = "blastguard: perl -pi programs still Allow via odd quote delimiters, shift-vs-heredoc, format body, IPC'Cmd, Module::Load (fail-open)"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "blastguard",
+    "fail-open",
+    "p1",
+]
+touched_files = []
+status = "done"
+notes = ""
+created_at = 1796456335
+updated_at = 1796471402
+weight = 0.0
+issue_number = 2079
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2079"
+issue_closed_at = 1796471406
+rev = 1
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p blastguard --test perl_exec_leftover_red_20261205"
+rev = "e6dba85e797a308d7ec2e13b03a47c1d90a7c0b5"
+observed_at = 1796456335
+detail = """
+exit 101: n 2.96s
+
+   Compiling blastguard v0.2.1387 (/Users/yuki/src/.harness-worktrees/session-7ee2c7d1/crates/blastguard)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 10.95s
+     Running tests/perl_exec_leftover_red_20261205.rs (target/debug/deps/perl_exec_leftover_red_20261205-4ab3a07079da84ee)
+error: test failed, to rerun pass `-p blastguard --test perl_exec_leftover_red_20261205`"""
+
+[task.closure]
+reason = "fixed"
+
+[task.closure.green]
+runner = "cargo-test"
+cmd = "cargo test -p blastguard --test perl_exec_leftover_red_20261205"
+exit = 0
+passed = 4
+rev = "ec704bf3c20a06304d20af8606dc57a660542a57"
+observed_at = 1796471388
+output_digest = "sha256:518b102d4bec2ff82a1a7ae58cff288f539af49081d59e7b821cd19c6c256a89"
+excerpt = """
+
+running 4 tests
+test perl_format_body_quote_hides_system_is_not_allow ... ok
+test perl_ipc_cmd_old_separator_and_module_load_are_not_allow ... ok
+test perl_shift_after_value_is_not_heredoc ... ok
+test perl_quote_op_odd_delimiter_hides_system_is_not_allow ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.73s
+
+   Compiling blastguard v0.2.1402 (/Users/yuki/src/.harness-worktrees/session-7ee2c7d1/crates/blastguard)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 11.26s
+     Running tests/perl_exec_leftover_red_20261205.rs (target/debug/deps/perl_exec_leftover_red_20261205-b478efb19aaac81f)
+"""
+
+[task.closure.red]
+rev = "c67ee23f317b74a8bcf34e600d148372d699c95d"
+kind = "not-executed"
+executed = false
+note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"

@@ -621,6 +621,22 @@ fn may_write_path(
     !PURE_READERS.contains(&base)
 }
 
+/// Deny reason when a `.` / `source` of `cmd` follows a command off the
+/// source allowlist (user ruling 2026-12-05, see [`source_unknown_content`]).
+/// A `..` in a path is resolved on the filesystem with `scope`; undetermined
+/// resolves to `None`, which the check reads on the restrictive side.
+pub(crate) fn source_unlisted(
+    cmd: &str,
+    raw_base: Option<&str>,
+    scope: &crate::scope::SafeRoots,
+) -> Option<String> {
+    let phys = |p: &str| match scope.physical_absolute(p, None) {
+        harness_core::verdict::Determination::Known(s) => Some(s),
+        _ => None,
+    };
+    super::source_of_unknown_content(cmd, raw_base, &phys)
+}
+
 /// Some plain-file `.` / `source` of the line (the cargo env form excluded)
 /// runs text the line itself may have produced and blastguard cannot read:
 ///

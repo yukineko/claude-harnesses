@@ -104,22 +104,6 @@ tool = "interpreter"
 "interp.classes" = ["line-breaks-lost"]
 
 [[rule]]
-id       = "interpreter-perl-readpipe-unjudged"
-decision = "deny"
-reason   = "`{interp.call}`'s program runs a shell string through `readpipe` — the string is built in code blastguard does not evaluate (`q(…)`, concatenation), so it cannot tell what would execute"
-[rule.match]
-tool = "interpreter"
-"interp.classes" = ["perl-readpipe-unjudged"]
-
-[[rule]]
-id       = "interpreter-perl-exec-unjudged"
-decision = "deny"
-reason   = "`{interp.call}`'s program runs code or a shell string (`qx`, `system`, `exec`, `eval`, `do`, backticks) that blastguard does not evaluate, so it cannot tell what would execute"
-[rule.match]
-tool = "interpreter"
-"interp.classes" = ["perl-exec-unjudged"]
-
-[[rule]]
 id       = "interpreter-python-untokenisable"
 decision = "ask"
 reason   = "{interp.shape}, and its program cannot be tokenised as Python (an unterminated string or an unbalanced bracket) — blastguard cannot tell its code from its strings, so it cannot vouch for it"

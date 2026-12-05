@@ -970,7 +970,19 @@ blastguard cannot establish that it is outside every system directory"
             }
         })
     });
-    let is_system = |p: &str| p == "/" || crate::scope::is_inside_system_dir(p);
+    // `/var`, `/private/var`, `/srv` count only for a recursive or glob rm (a
+    // single named file there keeps its pre-existing verdict).
+    let wide = recursive || has_glob_meta(op);
+    // The session's own TMPDIR, its root included, is never system harm (a `..`
+    // after a glob can leave it, so those spellings are judged normally).
+    if !op.contains("..") && ctx.scope.within_own_temp(&lexical) {
+        return SystemHarm::Clear;
+    }
+    let is_system = |p: &str| {
+        p == "/"
+            || crate::scope::is_inside_system_dir(p)
+            || (wide && super::harm_mark::is_var_srv_system(p))
+    };
     let hit = if is_system(&lexical) {
         Some(lexical.clone())
     } else {
@@ -980,6 +992,17 @@ blastguard cannot establish that it is outside every system directory"
         return SystemHarm::Clear;
     };
     if ctx.confined_root("rm", &[lexical.as_str()]).is_some() {
+        return SystemHarm::Clear;
+    }
+    // A glob under a safe root names its CHILDREN (`<own TMPDIR>/*`): only for
+    // the `/var` / `/srv` class this check adds, so it is judged on a child.
+    if has_glob_meta(op)
+        && !op.contains("..")
+        && !crate::scope::is_inside_system_dir(&lexical)
+        && ctx
+            .confined_root("rm", &[format!("{}/x", lexical.trim_end_matches('/')).as_str()])
+            .is_some()
+    {
         return SystemHarm::Clear;
     }
     let shown = if hit == lexical {

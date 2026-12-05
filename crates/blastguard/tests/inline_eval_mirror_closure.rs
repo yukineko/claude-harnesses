@@ -201,6 +201,14 @@ fn destructive_inline_payload_is_denied() {
 ///
 /// The two "other side" blocks below are what stop this from becoming a
 /// rubber stamp — they were measured, not assumed.
+/// The perl case split out of the benign-payload test below: every perl
+/// invocation is Deny.
+#[test]
+fn benign_inline_perl_payload_is_deny() {
+    // re-anchored to deny: user ruling 2026-12-05 perl deny-all
+    assert_deny(r#"perl -e 'print 1'"#);
+}
+
 #[test]
 fn benign_inline_payload_is_allowed_and_the_allow_is_earned_by_reading() {
     assert_allow(r#"python3 -c "print(1)""#);
@@ -208,7 +216,6 @@ fn benign_inline_payload_is_allowed_and_the_allow_is_earned_by_reading() {
     // ruby / node inline programs (`-e`, `-p`) are Undetermined.
     assert_ask(r#"node -e "console.log(1)""#);
     assert_ask(r#"ruby -e 'puts 1'"#);
-    assert_ask(r#"perl -e 'print 1'"#);
     assert_allow(r#"php -r 'echo 1;'"#);
     assert_allow(r#"lua -e 'print(1)'"#);
     assert_ask(r#"node -p "1+1""#);

@@ -318,7 +318,7 @@ pub(crate) use reading::Reading;
 
 use case_fold::is_case_only_same_entry;
 use checkout::{is_linked_checkout, CheckoutProbe};
-use deletion_roots::{deletion_roots, DELETION_TEMP_ROOTS};
+use deletion_roots::{bad_os_temp, deletion_roots, own_tmpdir, push_root, DELETION_TEMP_ROOTS};
 
 /// A function that maps a lexically-normalised absolute path to its REAL path,
 /// resolving symlinked components against the filesystem.
@@ -607,6 +607,10 @@ pub struct SafeRoots {
     /// i.e. only by the recursive-`rm` arm (module doc, "Temp and cache
     /// roots"). Kept apart from `roots` for the same reason `worktree_roots` is.
     temp_roots: Vec<String>,
+    /// The session's own `$TMPDIR` (resolved and lexical spelling; empty when
+    /// not accepted), see `deletion_roots::own_tmpdir`. Read only by
+    /// [`SafeRoots::within_own_temp`] (the system-harm mark); needs no probe.
+    tmpdir_root: Vec<String>,
     /// The CACHE deletion roots (`$HOME/.cache`, `$HOME/Library/Caches`), same
     /// discipline as `temp_roots`.
     cache_roots: Vec<String>,
@@ -694,6 +698,7 @@ impl SafeRoots {
     /// (condukt, specguard's forge, daily) get no placement-based `Allow`.
     pub fn none() -> SafeRoots {
         SafeRoots {
+            tmpdir_root: Vec::new(),
             roots: Vec::new(),
             cwd: None,
             resolver: None,
@@ -752,7 +757,11 @@ impl SafeRoots {
                 }
             }
         }
-        for temp in TEMP_ROOTS.iter().copied().chain(tmpdir) {
+        for temp in TEMP_ROOTS
+            .iter()
+            .copied()
+            .chain(tmpdir.filter(|t| !bad_os_temp(t)))
+        {
             if let Some(norm) = normalize_abs(temp) {
                 // A temp root still may not be `/` or a system directory: a
                 // `TMPDIR=/usr` in the environment must not hand out `/usr`.
@@ -804,6 +813,7 @@ impl SafeRoots {
             .and_then(normalize_abs)
             .and_then(|c| resolve_with(&c, resolver));
         SafeRoots {
+            tmpdir_root: own_tmpdir(tmpdir, home, resolver),
             roots,
             cwd,
             resolver,
@@ -1580,20 +1590,6 @@ fn raw_session_path_refusal(raw: &str, must_be_absolute: bool) -> Option<&'stati
 /// The directory name the harness keeps session worktrees in, as a sibling of
 /// the main checkout (CLAUDE.md §8).
 const WORKTREE_DIR_NAME: &str = ".harness-worktrees";
-
-/// Push `root` unless an equal one is already present.
-fn push_root(roots: &mut Vec<String>, root: String, resolver: Option<RealPathResolver>) {
-    // A root that cannot be resolved is dropped rather than kept unresolved: an
-    // unresolved root would be compared against RESOLVED operands, and the two
-    // spellings of a symlinked project directory would then never match — which
-    // fails in the restrictive direction, but silently and confusingly.
-    let Some(real) = resolve_with(&root, resolver) else {
-        return;
-    };
-    if !roots.contains(&real) {
-        roots.push(real);
-    }
-}
 
 /// Apply the injected resolver, or answer "cannot resolve" when there is none.
 fn resolve_with(path: &str, resolver: Option<RealPathResolver>) -> Option<String> {

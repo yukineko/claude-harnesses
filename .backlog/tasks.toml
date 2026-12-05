@@ -95,3 +95,34 @@ exit 101: ess-worktrees/session-7ee2c7d1/crates/blastguard)
     Finished `test` profile [unoptimized + debuginfo] target(s) in 1.69s
      Running tests/backlog_20261118_perl_regex_arrow_read_as_redirect_fp.rs (target/debug/deps/backlog_20261118_perl_regex_arrow_read_as_redirect_fp-0197d1797dfaa869)
 error: test failed, to rerun pass `-p blastguard --test backlog_20261118_perl_regex_arrow_read_as_redirect_fp`"""
+
+[[task]]
+id = "15783cf1"
+title = "blastguard: rm -rf /var/* /srv/* (wildcard into system dir) is Deny without system-harm mark (learnable)"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "blastguard",
+    "fail-open",
+    "system-harm",
+    "p1",
+]
+touched_files = []
+status = "pending"
+notes = ""
+created_at = 1796447800
+updated_at = 1796447800
+weight = 0.0
+rev = 0
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p blastguard --test system_harm_mark_gaps_red_20261205 -- --include-ignored wildcard_var_srv_is_marked"
+rev = "f0939ec0da565f60663809fd7b37980bbc93f391"
+observed_at = 1796447800
+detail = """
+exit 101: 
+   Compiling blastguard v0.2.1364 (/Users/yuki/src/.harness-worktrees/session-7ee2c7d1/crates/blastguard)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 8.01s
+     Running tests/system_harm_mark_gaps_red_20261205.rs (target/debug/deps/system_harm_mark_gaps_red_20261205-9197c215b1e01ea9)
+error: test failed, to rerun pass `-p blastguard --test system_harm_mark_gaps_red_20261205`"""

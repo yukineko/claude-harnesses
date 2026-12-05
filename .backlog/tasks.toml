@@ -394,44 +394,6 @@ exit 101: : FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 5 filtered out; f
 error: test failed, to rerun pass `-p blastguard --test quoted_glob_arg_not_redirect_fp_20261120`"""
 
 [[task]]
-id = "6db6ffc7"
-title = "blastguard: git show --output=x.sh after a heredoc is Allow on main (verify_e70b6a71 r2 tails red)"
-project = "/Users/yuki/src/harness"
-project_unresolved = false
-tags = [
-    "blastguard",
-    "fail-open",
-    "p1",
-]
-touched_files = []
-status = "pending"
-notes = "Observed at main 3fbad197a: r2_adversarial_tails_not_allowed fails; git commit -F - <<'EOF' rm -rf ~ EOF then git show --output=x.sh HEAD (and --out=) is Allow for main and subagent callers. --output= writes a file. Bisect 8308b5ba6..3fbad197a inconclusive: also fails at 8308b5ba6 in a fresh worktree (env-dependent or never passed); classification (stale vs regression) undetermined."
-created_at = 1796439282
-updated_at = 1796439282
-weight = 0.0
-issue_number = 2056
-issue_url = "https://github.com/yukineko/claude-harnesses/issues/2056"
-rev = 0
-
-[task.repro]
-outcome = "reproduced"
-cmd = "cargo test -q -p blastguard --test verify_e70b6a71_r2_tails r2_adversarial_tails_not_allowed"
-rev = "2331e52278083fbb6baac331174b05e0f79960ba"
-observed_at = 1796439282
-detail = '''
-exit 101:  -rf ~\nEOF"
-subagent :: "git commit -F - <<'EOF'; git show --out=x.sh HEAD\nrm -rf ~\nEOF"
-note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
-
-
-failures:
-    r2_adversarial_tails_not_allowed
-
-test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 1 filtered out; finished in 9.14s
-
-error: test failed, to rerun pass `-p blastguard --test verify_e70b6a71_r2_tails`'''
-
-[[task]]
 id = "15556cf0"
 title = "blastguard: backlog_4a1cf1ad downgrade control returns allow, expected ask, on main"
 project = "/Users/yuki/src/harness"

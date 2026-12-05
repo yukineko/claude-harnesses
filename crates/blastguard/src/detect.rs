@@ -825,7 +825,11 @@ fn detect_bash_rules(cmd: &str, depth: usize, ctx: &Ctx<'_>) -> Decision {
 
     // 1a. `.` / `source` of content the line itself produced with a writer
     // that cannot be modelled (download, unknown cp/mv, stdin, pipe stage).
-    if let Some(why) = ast::source_of_unknown_content(cmd, ctx.raw_base.as_deref()) {
+    let phys = |p: &str| match ctx.scope.physical_absolute(p, None) {
+        harness_core::verdict::Determination::Known(s) => Some(s),
+        _ => None,
+    };
+    if let Some(why) = ast::source_of_unknown_content(cmd, ctx.raw_base.as_deref(), &phys) {
         return Decision::deny(why);
     }
 

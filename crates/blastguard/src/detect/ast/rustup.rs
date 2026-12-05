@@ -496,6 +496,10 @@ const COMMAND_EFFECTS: &[(&str, Effect)] = &[
     ("touch", Effect::NoContentWrite),
     ("mkdir", Effect::NoContentWrite),
     ("which", Effect::NoContentWrite),
+    ("pytest", Effect::NoContentWrite),
+    ("flake8", Effect::NoContentWrite),
+    ("mypy", Effect::NoContentWrite),
+    ("pylint", Effect::NoContentWrite),
     ("test", Effect::NoContentWrite),
     ("[", Effect::NoContentWrite),
     ("tar", Effect::Anywhere),
@@ -536,26 +540,35 @@ const COMMAND_EFFECTS: &[(&str, Effect)] = &[
     ),
 ];
 
-/// `git` subcommands that leave the work tree's file content alone; every
-/// other subcommand (`pull`, `checkout`, `reset`, `apply`, …) is
-/// [`Effect::Anywhere`].
-const GIT_NO_CONTENT_WRITE: &[&str] = &[
-    "add",
-    "status",
-    "log",
-    "diff",
-    "show",
-    "rev-parse",
-    "ls-files",
-    "blame",
-    "branch",
-    "remote",
-    "config",
-    "commit",
-    "describe",
-    "grep",
-    "shortlog",
-    "tag",
+/// Subcommands that leave the sources' content alone, by command word. For
+/// `git` every other subcommand (`pull`, `checkout`, `reset`, `apply`, …) is
+/// [`Effect::Anywhere`]; for the build tools another subcommand is judged as
+/// an unlisted command.
+const SUBCOMMAND_NO_WRITE: &[(&str, &[&str])] = &[
+    (
+        "git",
+        &[
+            "add",
+            "status",
+            "log",
+            "diff",
+            "show",
+            "rev-parse",
+            "ls-files",
+            "blame",
+            "branch",
+            "remote",
+            "config",
+            "commit",
+            "describe",
+            "grep",
+            "shortlog",
+            "tag",
+        ],
+    ),
+    ("cargo", &["test", "check", "clippy", "bench"]),
+    ("go", &["test", "vet"]),
+    ("npm", &["test"]),
 ];
 
 /// The command word with the verb wrappers `command` / `builtin` peeled.
@@ -613,13 +626,30 @@ fn path_parts(p: &str) -> Option<(bool, Vec<&str>)> {
 }
 
 /// `p` against the command's cwd `base` as an absolute path; `None` when a
-/// relative `p` has no known cwd.
-fn place(p: &str, base: Option<&str>) -> Option<String> {
-    if p.starts_with('/') {
-        Some(p.to_string())
+/// relative `p` has no known cwd. A path with a `..` component is resolved
+/// on the filesystem by `res` (a `..` is the REAL parent, user ruling, so a
+/// symlink in front of it matters); one `res` cannot resolve is `None`.
+fn place(p: &str, base: Option<&str>, res: &Resolver) -> Option<String> {
+    let abs = if p.starts_with('/') {
+        p.to_string()
     } else {
-        base.map(|b| format!("{b}/{p}"))
+        base.map(|b| format!("{b}/{p}"))?
+    };
+    if abs.split('/').any(|c| c == "..") {
+        res(&abs)
+    } else {
+        Some(abs)
     }
+}
+
+/// Resolves an absolute path with a `..` on the filesystem (`None`: cannot).
+pub(crate) type Resolver<'a> = dyn Fn(&str) -> Option<String> + 'a;
+
+/// A venv directory name made only of `[A-Za-z0-9._-]` and `/`.
+pub(super) fn venv_name_ok(d: &str) -> bool {
+    !d.is_empty()
+        && d.chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-' | '/'))
 }
 
 /// The cwd `sc` runs in as an absolute path: the literal one a `cd` set, or
@@ -665,7 +695,7 @@ pub(super) fn venv_then_activate(
         return false;
     };
     let d = d.trim_end_matches('/');
-    if d.is_empty() || d.starts_with(['/', '-', '~']) || d.split('/').any(|c| c == "..") {
+    if !venv_name_ok(d) || d.starts_with(['/', '-']) || d.split('/').any(|c| c == "..") {
         return false;
     }
     let Some(next) = commands.get(idx + 1) else {
@@ -687,13 +717,14 @@ fn may_write_path(
     c: &SimpleCommand,
     op: Option<&str>,
     hook_cwd: Option<&str>,
+    res: &Resolver,
     adjacent: bool,
 ) -> bool {
     use super::RedirOp::*;
     let cwd = cmd_cwd(c, hook_cwd);
     // `w` (as the command's word) names a file or directory the command
     // writes: it covers `op`, or either path is undeterminable.
-    let covers = |w: &str, eq_only: bool| match (place(w, cwd.as_deref()), op) {
+    let covers = |w: &str, eq_only: bool| match (place(w, cwd.as_deref(), res), op) {
         (Some(w), Some(o)) => path_covers(&w, o, eq_only),
         _ => true,
     };
@@ -737,11 +768,11 @@ fn may_write_path(
     if let Some(d) = venv_dir {
         let activate = format!("{}/bin/activate", d.trim_end_matches('/'));
         let named = |o: &str| {
-            place(&activate, cwd.as_deref()).is_some_and(
+            place(&activate, cwd.as_deref(), res).is_some_and(
                 |a| matches!((path_parts(&a), path_parts(o)), (Some(x), Some(y)) if x == y),
             )
         };
-        if adjacent && op.is_some_and(named) {
+        if adjacent && venv_name_ok(d) && op.is_some_and(named) {
             return false;
         }
         return covers(d, false);
@@ -749,9 +780,15 @@ fn may_write_path(
     if runs_other_code(head) {
         return true;
     }
-    if base == "git" {
+    if let Some((_, subs)) = SUBCOMMAND_NO_WRITE.iter().find(|(n, _)| *n == base) {
         let sub = args.iter().find(|a| !a.starts_with('-'));
-        return !sub.is_some_and(|s| GIT_NO_CONTENT_WRITE.contains(s));
+        if sub.is_some_and(|s| subs.contains(s)) {
+            return false;
+        }
+        // Every other `git` subcommand may rewrite the work tree.
+        if base == "git" {
+            return true;
+        }
     }
     let effect = COMMAND_EFFECTS
         .iter()
@@ -849,16 +886,16 @@ fn may_write_path(
             };
             written.iter().any(|w| covers(w, false))
         }
-        // Unlisted command (read-mostly unless a table row says otherwise):
-        // a word is a write only when it is the very same path (`of=f`,
-        // `--out=f`, a bare `f`), not a directory above it.
+        // Unlisted command: a word naming the file or a directory above it
+        // (`of=f`, `--out=f`, `-C d`, a bare `d`) may be written; commands
+        // known to only read are rows of the table above.
         None => args.iter().any(|a| {
             let w = if a.starts_with('-') || a.contains('=') {
                 a.split_once('=').map_or("", |(_, v)| v)
             } else {
                 a
             };
-            !w.is_empty() && covers(w, true)
+            !w.is_empty() && covers(w, false)
         }),
     }
 }
@@ -879,6 +916,7 @@ pub(crate) fn source_unknown_content(
     text: &str,
     cmds: &[SimpleCommand],
     hook_cwd: Option<&str>,
+    res: &Resolver,
 ) -> Option<String> {
     use super::{Context, StdinSource};
     let is_dot = |c: &SimpleCommand| dot_operand(c).is_some() && !is_cargo_env_dot(c);
@@ -902,7 +940,7 @@ pub(crate) fn source_unknown_content(
             }
             continue;
         }
-        let op_abs = cmd_cwd(d, hook_cwd).and_then(|b| place(op, Some(&b)));
+        let op_abs = cmd_cwd(d, hook_cwd).and_then(|b| place(op, Some(&b), res));
         let d_idx = cmds.iter().position(|c| std::ptr::eq(c, d));
         for (i, c) in cmds.iter().enumerate() {
             if std::ptr::eq(c, d) || is_dot(c) || c.argv.is_empty() && c.redirects.is_empty() {
@@ -913,7 +951,7 @@ pub(crate) fn source_unknown_content(
             if !before || known_content_writer(c) {
                 continue;
             }
-            if may_write_path(c, op_abs.as_deref(), hook_cwd, adjacent) {
+            if may_write_path(c, op_abs.as_deref(), hook_cwd, res, adjacent) {
                 return Some(op.to_string());
             }
         }

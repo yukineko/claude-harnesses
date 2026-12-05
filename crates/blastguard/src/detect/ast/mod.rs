@@ -93,11 +93,15 @@ pub(super) mod rustup;
 /// itself produced and blastguard cannot read
 /// ([`rustup::source_unknown_content`]). `None` for a line that does not
 /// parse as `Known` (other rules judge it).
-pub(crate) fn source_of_unknown_content(command: &str, cwd: Option<&str>) -> Option<String> {
+pub(crate) fn source_of_unknown_content(
+    command: &str,
+    cwd: Option<&str>,
+    res: &rustup::Resolver,
+) -> Option<String> {
     let Analysis::Known(script) = analyze(command) else {
         return None;
     };
-    rustup::source_unknown_content(command, &script.commands, cwd).map(|operand| {
+    rustup::source_unknown_content(command, &script.commands, cwd, res).map(|operand| {
         format!(
             "`. {operand}` runs text this line wrote or feeds with content that cannot be \
              read statically, so it is an unknown program"

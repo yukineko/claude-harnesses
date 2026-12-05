@@ -372,8 +372,19 @@ fn system_dir_operand(scope: &SafeRoots, operand: &str, cwd: Option<&str>) -> Op
         return None;
     }
     match never_project(&real, scope.home_real()) {
-        Some(OperandJudgement::Refused(why)) => Some(why),
+        Some(OperandJudgement::Refused(why)) => Some(unmark_own_temp(scope, &lexical, why)),
         _ => None,
+    }
+}
+
+/// `why` without the system-harm mark when `lexical` is the session's own temp
+/// root or inside it: the refusal stands (a `/var/folders/...` path is still
+/// not a project path), but it is not system harm to clean one's own TMPDIR.
+fn unmark_own_temp(scope: &SafeRoots, lexical: &str, why: String) -> String {
+    if scope.within_own_temp(lexical) {
+        why.replace(&format!(" {}", crate::model::SYSTEM_HARM_MARK), "")
+    } else {
+        why
     }
 }
 
@@ -415,7 +426,15 @@ pub fn judge_operand(scope: &SafeRoots, operand: &str, cwd: Option<&str>) -> Ope
         // no-symlink walk, so it cannot become an Allow by that route.
         Determination::Known(Placement::Outside { .. }) | Determination::Undetermined(_) => {}
     }
-    judge_project_operand(scope, operand, cwd)
+    match judge_project_operand(scope, operand, cwd) {
+        OperandJudgement::Refused(why) => match scope.lexical_absolute(operand, cwd) {
+            Determination::Known(lexical) => {
+                OperandJudgement::Refused(unmark_own_temp(scope, &lexical, why))
+            }
+            _ => OperandJudgement::Refused(why),
+        },
+        other => other,
+    }
 }
 
 /// Why a recursive `git rm` of `operand` must not be waved through (backlog

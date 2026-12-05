@@ -992,6 +992,7 @@ blastguard cannot establish that it is outside every system directory"
     // A glob under a safe root names its CHILDREN (`<own TMPDIR>/*`): only for
     // the `/var` / `/srv` class this check adds, so it is judged on a child.
     if has_glob_meta(op)
+        && !op.contains("..")
         && !crate::scope::is_inside_system_dir(&lexical)
         && ctx
             .confined_root("rm", &[format!("{}/x", lexical.trim_end_matches('/')).as_str()])

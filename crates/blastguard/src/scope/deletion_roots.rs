@@ -21,6 +21,52 @@ const DELETION_CACHE_ROOTS: &[&[&str]] = &[&[".cache"], &["Library", "Caches"]];
 
 /// True when `root` is `home` or an ancestor of it — a root that would put the
 /// whole home directory inside a delete-freely region.
+/// Push `root` unless an equal one is already present.
+pub(super) fn push_root(roots: &mut Vec<String>, root: String, resolver: Option<RealPathResolver>) {
+    // A root that cannot be resolved is dropped rather than kept unresolved: an
+    // unresolved root would be compared against RESOLVED operands, and the two
+    // spellings of a symlinked project directory would then never match — which
+    // fails in the restrictive direction, but silently and confusingly.
+    let Some(real) = resolve_with(&root, resolver) else {
+        return;
+    };
+    if !roots.contains(&real) {
+        roots.push(real);
+    }
+}
+
+/// The session's own `$TMPDIR`, canonical, when it is the OS per-user temp
+/// directory (under `/var/folders`) or not a system path at all; `None` for
+/// anything else (`TMPDIR=/usr` is never "own temp"). Needs no directory probe.
+pub(super) fn own_tmpdir(
+    tmpdir: Option<&str>,
+    resolver: Option<RealPathResolver>,
+) -> Option<String> {
+    tmpdir
+        .and_then(normalize_abs)
+        .filter(|t| !NEVER_A_ROOT.contains(&t.as_str()))
+        .and_then(|t| resolve_with(&t, resolver))
+        .filter(|t| {
+            !crate::deletion::is_system_path(t)
+                || OS_TEMP_PARENTS
+                    .iter()
+                    .any(|p| t.starts_with(&format!("{p}/")))
+        })
+}
+
+impl super::SafeRoots {
+    /// True when the normalised absolute path `abs` is this session's own
+    /// `$TMPDIR` or lies inside it (lexical; no filesystem access). Used to
+    /// keep the system-harm mark off the session's own TMPDIR.
+    pub(crate) fn within_own_temp(&self, abs: &str) -> bool {
+        let p = abs.trim_end_matches('/');
+        self.tmpdir_root.as_deref().is_some_and(|r| {
+            let r = r.trim_end_matches('/');
+            !r.is_empty() && (p == r || p.starts_with(&format!("{r}/")))
+        })
+    }
+}
+
 fn contains_home(root: &str, homes: &[&str]) -> bool {
     homes.iter().any(|h| {
         *h == root || root == "/" || h.starts_with(&format!("{}/", root.trim_end_matches('/')))

@@ -231,11 +231,14 @@ pub(super) fn harms_system_in(ctx: &Ctx<'_>, verb: &str, operand: &str, wide: bo
     // Statically readable spelling: quotes removed, a glob cut back to its
     // glob-free directory (emptying or thinning a directory harms it).
     let (spelled, globbed) = static_spelling(operand);
+    // A quoted `~` is not tilde-expanded (it names the relative path `./~`).
+    let tilde_ok = !operand.starts_with(['\'', '"']);
     let operand = spelled.as_str();
     let home = ctx.scope.home_real().map(|h| h.trim_end_matches('/'));
     let expanded = match home {
         Some(h) => ["${HOME}", "$HOME", "~"]
             .iter()
+            .filter(|p| tilde_ok || **p != "~")
             .find_map(|p| {
                 operand.strip_prefix(p).and_then(|rest| {
                     (rest.is_empty() || rest.starts_with('/')).then(|| format!("{h}{rest}"))
@@ -248,6 +251,11 @@ pub(super) fn harms_system_in(ctx: &Ctx<'_>, verb: &str, operand: &str, wide: bo
     else {
         return false;
     };
+    // The session's own TMPDIR (a safe temp root) and everything inside it is
+    // never system harm, the root itself included.
+    if ctx.scope.within_own_temp(&lexical) {
+        return false;
+    }
     let mut candidates = vec![lexical.clone()];
     if let Some(real) = ctx.scope.resolve(&lexical) {
         candidates.push(real);
@@ -313,18 +321,41 @@ fn static_spelling(operand: &str) -> (String, bool) {
         return (plain, false);
     }
     let absolute = plain.starts_with('/');
-    let keep: Vec<&str> = plain
-        .split('/')
-        .take_while(|c| !c.contains(['*', '?', '[']))
+    // Walk the components with each glob component standing for ONE unknown
+    // directory (`\u{1}`): a later `..` pops it (or a real component below
+    // it), so `T/*/../..` is the parent of `T`, not `T`. The dir is what lies
+    // before the first unknown component left on the stack.
+    let mut stack: Vec<&str> = Vec::new();
+    for c in plain.split('/') {
+        match c {
+            "" | "." => {}
+            ".." => {
+                if stack.last().is_some_and(|l| *l != "..") {
+                    stack.pop();
+                } else if !absolute {
+                    stack.push("..");
+                }
+            }
+            c if c.contains(['*', '?', '[']) => stack.push(UNKNOWN_COMPONENT),
+            c => stack.push(c),
+        }
+    }
+    let known: Vec<&str> = stack
+        .into_iter()
+        .take_while(|c| *c != UNKNOWN_COMPONENT)
         .collect();
-    let dir = keep.join("/");
+    let dir = known.join("/");
     let dir = match (dir.is_empty(), absolute) {
         (true, true) => "/".to_string(),
         (true, false) => ".".to_string(),
-        _ => dir,
+        (false, true) => format!("/{dir}"),
+        (false, false) => dir,
     };
     (dir, true)
 }
+
+/// Stands for one glob-matched directory component in [`static_spelling`].
+const UNKNOWN_COMPONENT: &str = "\u{1}";
 
 /// A block device that IS a disk or partition (`/dev/disk0`, `/dev/rdisk2s1`,
 /// `/dev/sda`, `/dev/nvme0n1`): raw bytes written there destroy a filesystem.

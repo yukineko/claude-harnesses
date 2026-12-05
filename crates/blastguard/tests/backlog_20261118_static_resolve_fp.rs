@@ -179,11 +179,34 @@ fn parity_at(fx: &Fx, cwd: &Path, literal: &str, expected: &str, variable: &str)
             lit, expected,
             "subagent={subagent}: control (literal spelling) {literal:?} must be {expected}; got {lit} ({lr})"
         );
+        // Re-anchored (d7982531): the original required the variable spelling
+        // to answer as its literal twin. User rulings 2026-12-01 / 2026-12-04
+        // (any `$` in a Bash command outside a regex is Deny) preempt every
+        // variable spelling, so the parity can no longer hold. The `$`-free
+        // twin keeps the property: the literal control above is still pinned
+        // to `expected` in both modes. The variable spelling is pinned to the
+        // ban Deny (never Allow), checked by reason so another deny cannot
+        // stand in for it.
         let (var, vr) = run_as(fx, cwd, variable, subagent);
-        assert_eq!(
-            var, lit,
-            "subagent={subagent}: {variable:?} must answer as the literal {literal:?} ({lit}); got {var} ({vr})"
-        );
+        // A deny-expected control (system-harm target) keeps the original
+        // parity: it must stay Deny whatever rule fires; it is never relaxed.
+        if variable.contains('$') && expected != "deny" {
+            assert_eq!(
+                var, "deny",
+                "subagent={subagent}: {variable:?} must be the variable-expansion-ban Deny (literal twin {literal:?} is {lit}); got {var} ({vr})"
+            );
+            assert!(
+                vr.contains("banned in Bash commands"),
+                "subagent={subagent}: {variable:?} denied, but not by the variable-expansion ban: {vr}"
+            );
+        } else {
+            // No `$` in the spelling (e.g. a backslash-newline continuation):
+            // the original parity property is unaffected by the ban.
+            assert_eq!(
+                var, lit,
+                "subagent={subagent}: {variable:?} must answer as the literal {literal:?} ({lit}); got {var} ({vr})"
+            );
+        }
     }
 }
 
@@ -480,13 +503,26 @@ fn r16_relative_own_worktree_target_through_var() {
 fn r17_target_var_literal_other_var_runtime() {
     let fx = fixture("r17");
     let s = scratch("r17");
-    parity_at(
-        &fx,
-        &fx.proj(),
-        &format!("RID=$(date +%s) && echo $RID; echo \"$RID\" > {s}/rid"),
-        "allow",
-        &format!("D={s}; RID=$(date +%s) && echo $RID; echo \"$RID\" > $D/rid"),
-    );
+    // Re-anchored (d7982531): a run-time variable (`RID`) cannot be spelled
+    // without `$`, so no `$`-free twin keeps this property. Both spellings
+    // are pinned to the variable-expansion-ban Deny (rulings 2026-12-01 /
+    // 2026-12-04), in both modes; neither may be Allow.
+    for command in [
+        format!("RID=$(date +%s) && echo $RID; echo \"$RID\" > {s}/rid"),
+        format!("D={s}; RID=$(date +%s) && echo $RID; echo \"$RID\" > $D/rid"),
+    ] {
+        for subagent in [false, true] {
+            let (d, r) = run_as(&fx, &fx.proj(), &command, subagent);
+            assert_eq!(
+                d, "deny",
+                "subagent={subagent}: {command:?} must be the variable-expansion-ban Deny; got {d} ({r})"
+            );
+            assert!(
+                r.contains("banned in Bash commands"),
+                "subagent={subagent}: {command:?} denied, but not by the ban: {r}"
+            );
+        }
+    }
 }
 
 /// Row L52 shape: `cmd > $S/x 2>/dev/null || cmd > $S/x` (S bound first).
@@ -538,7 +574,10 @@ fn r20_conditional_other_var_closed_then_target_var() {
         &fx,
         &wt,
         &format!(
-            "cd {w} && true && M={m}; cargo test --manifest-path $M --test ta > {s}/ta.txt 2>&1; cargo test --manifest-path $M --test tb > {s}/tb.txt 2>&1"
+            // Re-anchored (d7982531): the "literal" control itself used `M`
+            // via `$M`, which the `$` rulings (2026-12-01 / 2026-12-04) Deny.
+            // `$`-free twin: the manifest path spelled out.
+            "cd {w} && true && cargo test --manifest-path {m} --test ta > {s}/ta.txt 2>&1; cargo test --manifest-path {m} --test tb > {s}/tb.txt 2>&1"
         ),
         "allow",
         &format!(

@@ -175,7 +175,10 @@ fn control_echo_hi_is_allow() {
 #[test]
 fn control_pin_equals_shapes_outside_command_position_are_allow() {
     let bad = mismatches(
-        &["echo =x", "a==b", "[[ $a == b ]]", "x=1 echo hi"],
+        // Re-anchored (d7982531): `[[ $a == b ]]` is preempted by the
+        // variable-expansion ban (rulings 2026-12-01 / 2026-12-04); its
+        // `$`-free twin `[[ a == b ]]` keeps the `==` outside command position.
+        &["echo =x", "a==b", "[[ a == b ]]", "x=1 echo hi"],
         "ctl-pin",
         "allow",
         |d| d == "allow",
@@ -189,7 +192,11 @@ fn control_pin_undetermined_equals_command_word_is_ask_main_deny_subagent() {
     // "the command word `=$x` is an expansion whose value only exists at run time".
     let home = unique_home("ctl-undet");
     let mut bad = Vec::new();
-    for (subagent, want) in [(false, "ask"), (true, "deny")] {
+    // Re-anchored (d7982531): `=$x foo` now hits the variable-expansion ban
+    // (rulings 2026-12-01 / 2026-12-04: any `$` outside a regex is Deny) and
+    // Ask is eradicated (ruling 2026-12-04), so main is Deny like the subagent.
+    // No `$`-free twin keeps an undeterminable command word; still not Allow.
+    for (subagent, want) in [(false, "deny"), (true, "deny")] {
         let (d, r) = run_as("=$x foo", &home, subagent);
         if d != want {
             bad.push(format!(

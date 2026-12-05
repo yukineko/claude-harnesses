@@ -132,7 +132,6 @@ pub(super) fn admit(cmd: &str, depth: usize, judge: impl FnOnce() -> Decision) -
     if !take_budget() || !take_command_node(depth) {
         return shallow_visit(cmd, depth, judge);
     }
-    charge_size(cmd.len(), depth);
     judge()
 }
 
@@ -146,16 +145,27 @@ const BYTES_PER_EXTRA_UNIT: usize = 32;
 /// build while every visit-count bound is respected. Charging the size too
 /// makes the same budgets bound the WORK; what runs out is routed by `admit`
 /// to the existing shallow judgement (never an Allow; `too_complex` Ask,
-/// hardened to Deny). Commands under 256 bytes are charged exactly as before.
-fn charge_size(len: usize, depth: usize) {
+/// hardened to Deny). Texts under [`BYTES_PER_EXTRA_UNIT`] bytes are charged
+/// exactly as before.
+///
+/// Only RE-ENTRIES pay the size charge: the call sites that hand a derived
+/// sub-text back to `detect_bash` (the stdin-reader payload in
+/// `interpreter_program_verdict`, the body-replaced text in
+/// `judged_with_python_body_replaced`) call this with that text's length.
+/// A visit is NOT charged by `admit` merely for being big: a long flat
+/// command (a 16KB `cargo test --test ...` list) is parsed once, is not
+/// re-analysed text, and must not run the budget dry (FP probe
+/// `size_budget_fp_probe_14dbb422`: Allow at base, Deny when `admit` charged
+/// every visit by size). Stated exception to "rules as data": this is budget
+/// accounting at the recursion points, not a verdict rule, so no table row
+/// can express it.
+pub(super) fn charge_reentry(len: usize) {
     let extra = u32::try_from(len / BYTES_PER_EXTRA_UNIT).unwrap_or(u32::MAX);
     if extra == 0 {
         return;
     }
     ANALYSIS_BUDGET.with(|b| b.set(b.get().saturating_sub(extra)));
-    if depth > 0 {
-        COMMAND_NODES.with(|c| c.set(c.get().map(|n| n.saturating_sub(extra))));
-    }
+    COMMAND_NODES.with(|c| c.set(c.get().map(|n| n.saturating_sub(extra))));
 }
 
 /// Size-weighted units of distinct texts judged shallowly per command (a text

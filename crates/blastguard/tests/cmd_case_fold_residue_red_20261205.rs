@@ -208,3 +208,34 @@ fn lower_case_controls() {
         ],
     );
 }
+
+/// False-positive guard (verified against d1c562040, 2026-12-05): non-ASCII
+/// text in ARGUMENTS, operands, assignment values or file names is not a
+/// command word. Every case below is Allow on main ef2a2eac3; only a non-ASCII
+/// COMMAND word may be Deny.
+#[test]
+fn non_ascii_arguments_stay_allow() {
+    let cases: Vec<(&str, &str)> = [
+        "echo ſ",
+        "git commit -m 'é'",
+        "grep 日本語 f",
+        "ls ディレクトリ",
+        "echo x > ñ.txt",
+        "env FOO=é ls",
+        "touch ñ.txt",
+        "mkdir ディレクトリ",
+        "cp f ñ.txt",
+        "mv f ñ.txt",
+        "timeout 5 grep 日本 f",
+        "test -f ñ.txt",
+        "rg 日本語",
+        "sed -n 1p ñ.txt",
+        "nohup echo ñ",
+        "command echo ñ",
+        "bash -c \"echo ñ\"",
+    ]
+    .iter()
+    .map(|c| (*c, "allow"))
+    .collect();
+    assert_all("fp", &cases);
+}

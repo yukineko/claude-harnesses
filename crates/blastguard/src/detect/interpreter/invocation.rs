@@ -321,6 +321,565 @@ fn perl_quote_like_as_quoted(program: &str) -> Option<String> {
     changed.then_some(out)
 }
 
+/// Does any inline Perl program spell code execution this module cannot
+/// evaluate: `qx`, `readpipe`, `system`, `exec`, `eval`, `require`, `do EXPR`,
+/// a pipe-open string, or a backtick? A pure `s`/`tr` rewrite
+/// ([`perl_substitution_only`]) is skipped; for the rest see
+/// [`perl_exec_tokens`]. A program that cannot be lexed to its end counts as a
+/// hit (Deny), never as clean.
+fn perl_runs_unjudged_code(payloads: &[String]) -> bool {
+    payloads.iter().enumerate().any(|(n, p)| {
+        if perl_substitution_only(p) {
+            return false;
+        }
+        // Candidate readings after the program word are the operand words
+        // (`m.json`); a bare file name is not a program.
+        if n > 0
+            && (p.contains('.') || p.contains('/'))
+            && p.chars()
+                .all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '.' | '/' | '-' | '+'))
+        {
+            return false;
+        }
+        perl_exec_tokens(p)
+    })
+}
+
+/// Lexical scan of one Perl program (see [`perl_runs_unjudged_code`]). Quoted
+/// strings, `q`/`qq`/`qw`, `m`/`qr` and `s`/`tr`/`y` operators and bare `/re/`
+/// literals are read with their real delimiters (backslash escapes honoured), so
+/// a keyword inside one is data and a quote character inside a regex cannot
+/// hide later code. Anything that cannot be read to its end, an `e`-flagged
+/// substitution, a code-bearing interpolation (`@{`, `${`, backtick, `(?{`), a
+/// two-argument/`-|` pipe string next to an `open`, and the keywords `qx`,
+/// `readpipe`, `system` (also `&system`), `exec`, `eval`, `require`, `fork`,
+/// `syscall` and `do EXPR` (a `do BLOCK` is plain code, scanned as such) are
+/// unjudged. An unparsable shape is unjudged, never Allow.
+fn perl_exec_tokens(program: &str) -> bool {
+    // True for a detection AND for a program that cannot be read to the end.
+    let mut unread = false;
+    perl_exec_scan(program, &mut unread, 0, None)
+}
+
+/// Decode the numeric escapes of a double-quoted Perl string (`\x7c`,
+/// `\x{7c}`, `\174`, `\N{U+7C}`) so a `|` spelled that way is seen; other
+/// escapes are kept as written.
+fn perl_decode_escapes(s: &str) -> String {
+    let cs: Vec<char> = s.chars().collect();
+    let mut out = String::new();
+    let mut i = 0usize;
+    while i < cs.len() {
+        if cs[i] != '\\' || i + 1 >= cs.len() {
+            out.push(cs[i]);
+            i += 1;
+            continue;
+        }
+        let n = cs[i + 1];
+        let (digits, radix, next) = if n == 'x' {
+            if cs.get(i + 2) == Some(&'{') {
+                let end = cs[i + 2..].iter().position(|&c| c == '}');
+                match end {
+                    Some(e) => (
+                        cs[i + 3..i + 2 + e].iter().collect::<String>(),
+                        16,
+                        i + 3 + e,
+                    ),
+                    None => (String::new(), 16, i + 2),
+                }
+            } else {
+                let d: String = cs[i + 2..]
+                    .iter()
+                    .take(2)
+                    .take_while(|c| c.is_ascii_hexdigit())
+                    .collect();
+                let l = d.len();
+                (d, 16, i + 2 + l)
+            }
+        } else if n == 'N' && cs.get(i + 2) == Some(&'{') && cs.get(i + 3) == Some(&'U') {
+            let end = cs[i + 2..].iter().position(|&c| c == '}');
+            match end {
+                Some(e) => (
+                    cs[i + 3..i + 2 + e]
+                        .iter()
+                        .collect::<String>()
+                        .trim_start_matches("U+")
+                        .to_string(),
+                    16,
+                    i + 3 + e,
+                ),
+                None => (String::new(), 16, i + 2),
+            }
+        } else if n.is_digit(8) {
+            let d: String = cs[i + 1..]
+                .iter()
+                .take(3)
+                .take_while(|c| c.is_digit(8))
+                .collect();
+            let l = d.len();
+            (d, 8, i + 1 + l)
+        } else {
+            out.push('\\');
+            out.push(n);
+            i += 2;
+            continue;
+        };
+        match u32::from_str_radix(&digits, radix)
+            .ok()
+            .and_then(char::from_u32)
+        {
+            Some(ch) => {
+                out.push(ch);
+                i = next;
+            }
+            None => {
+                // Undecodable numeric escape: keep it visible and make the
+                // string look piped so the caller errs to Deny.
+                out.push('|');
+                i = next.max(i + 2);
+            }
+        }
+    }
+    out
+}
+
+/// After the word `open` (ending at `from`): does THIS call pipe, or can it not
+/// be told? True when the MODE argument (the second one) is not a single plain
+/// string literal (a variable, a `chr(..)` call or a concatenation can spell a
+/// pipe open that no literal scan sees), or when the literal, after decoding
+/// numeric escapes, starts or ends with `|`. A literal mode like `"<"` is false.
+fn perl_open_pipes(cs: &[char], from: usize) -> bool {
+    let mut j = from;
+    while cs.get(j).is_some_and(|c| c.is_whitespace()) {
+        j += 1;
+    }
+    if cs.get(j) == Some(&'(') {
+        j += 1;
+    }
+    let mut depth = 0i32;
+    loop {
+        let Some(&c) = cs.get(j) else { return false };
+        match c {
+            '\'' | '"' => {
+                if perl_read_delimited(cs, &mut j).is_none() {
+                    return true;
+                }
+                continue;
+            }
+            '(' | '[' | '{' => depth += 1,
+            ')' | ']' | '}' => {
+                depth -= 1;
+                if depth < 0 {
+                    return false;
+                }
+            }
+            ';' => return false,
+            ',' if depth == 0 => {
+                j += 1;
+                break;
+            }
+            '=' if depth == 0 && cs.get(j + 1) == Some(&'>') => {
+                j += 2;
+                break;
+            }
+            _ => {}
+        }
+        j += 1;
+    }
+    while cs.get(j).is_some_and(|c| c.is_whitespace()) {
+        j += 1;
+    }
+    // The mode must be ONE plain literal, followed by `,` / `)` / `;` / end; its
+    // decoded body decides whether this call pipes.
+    let (interpolating, mut k) = match cs.get(j) {
+        Some('\'') => (false, j),
+        Some('"') => (true, j),
+        Some('q') => {
+            let mut k = j + 1;
+            let qq = cs.get(k) == Some(&'q');
+            if qq {
+                k += 1;
+            }
+            match cs.get(k) {
+                Some(d) if !d.is_alphanumeric() && *d != '_' && !d.is_whitespace() => (qq, k),
+                _ => return true,
+            }
+        }
+        _ => return true,
+    };
+    let Some(body) = perl_read_delimited(cs, &mut k) else {
+        return true;
+    };
+    let dec = if interpolating {
+        perl_decode_escapes(&body)
+    } else {
+        body
+    };
+    let t = dec.trim();
+    if t.starts_with('|') || t.ends_with('|') {
+        return true;
+    }
+    while cs.get(k).is_some_and(|c| c.is_whitespace()) {
+        k += 1;
+    }
+    !matches!(cs.get(k), None | Some(',' | ')' | ';'))
+}
+
+fn perl_has_code_interpolation(s: &str) -> bool {
+    s.contains("@{")
+        || s.contains("${")
+        || s.contains('`')
+        || s.contains("(?{")
+        || s.contains("(??{")
+}
+
+fn perl_exec_scan(program: &str, unread: &mut bool, depth: usize, init: Option<char>) -> bool {
+    let mut cs: Vec<char> = program.chars().collect();
+    let mut i = 0usize;
+    // Last non-space char / word before `i`, to tell a regex `/` from division.
+    let mut last_sig: Option<char> = init;
+    let mut last_word = String::new();
+    while i < cs.len() {
+        let c = cs[i];
+        let prev_word =
+            i > 0 && (cs[i - 1].is_alphanumeric() || matches!(cs[i - 1], '_' | '$' | '@'));
+        if c == '`' {
+            return true;
+        }
+        if c == '\\' {
+            i += 2;
+            last_sig = Some('x');
+            continue;
+        }
+        if c.is_whitespace() {
+            i += 1;
+            continue;
+        }
+        // A `#` comment runs to the end of the line (`$#x` is a variable).
+        if c == '#' && (i == 0 || cs[i - 1] != '$') {
+            while i < cs.len() && cs[i] != '\n' {
+                i += 1;
+            }
+            continue;
+        }
+        // A here-document: the body starts on the line after the one holding the
+        // `<<TAG` token and is data (`<<'T'`), an interpolating string (`<<T`,
+        // `<<"T"`) or a shell command (`` <<`T` ``, a hit). The body is cut out
+        // of the text so the rest of the line is still scanned as code.
+        if c == '<' && cs.get(i + 1) == Some(&'<') {
+            let mut j = i + 2;
+            let indent = cs.get(j) == Some(&'~');
+            if indent {
+                j += 1;
+            }
+            let head: Option<(Option<char>, String, usize)> = match cs.get(j) {
+                Some(&q) if matches!(q, '"' | '\'' | '`') => {
+                    match cs[j + 1..].iter().position(|&x| x == q) {
+                        Some(e) => {
+                            Some((Some(q), cs[j + 1..j + 1 + e].iter().collect(), j + e + 2))
+                        }
+                        None => {
+                            *unread = true;
+                            return true;
+                        }
+                    }
+                }
+                Some(&t) if t.is_alphabetic() || t == '_' => {
+                    let mut e = j;
+                    while e < cs.len() && (cs[e].is_alphanumeric() || cs[e] == '_') {
+                        e += 1;
+                    }
+                    Some((None, cs[j..e].iter().collect(), e))
+                }
+                _ => None,
+            };
+            if let Some((quote, tag, after)) = head {
+                if quote == Some('`') {
+                    return true;
+                }
+                let Some(nl) = cs[after..].iter().position(|&x| x == '\n') else {
+                    *unread = true;
+                    return true;
+                };
+                let body_start = after + nl + 1;
+                let mut pos = body_start;
+                let mut found: Option<(usize, usize)> = None;
+                while pos <= cs.len() {
+                    let line_end = cs[pos..]
+                        .iter()
+                        .position(|&x| x == '\n')
+                        .map_or(cs.len(), |e| pos + e);
+                    let line: String = cs[pos..line_end].iter().collect();
+                    let line = line.trim_end_matches('\r');
+                    let line = if indent { line.trim_start() } else { line };
+                    if line == tag {
+                        found = Some((pos, (line_end + 1).min(cs.len())));
+                        break;
+                    }
+                    if line_end >= cs.len() {
+                        break;
+                    }
+                    pos = line_end + 1;
+                }
+                let Some((term_start, term_end)) = found else {
+                    *unread = true;
+                    return true;
+                };
+                let body: String = cs[body_start..term_start].iter().collect();
+                cs.drain(body_start..term_end);
+                if quote != Some('\'')
+                    && perl_has_code_interpolation(&body)
+                    && perl_exec_scan(&body, unread, depth + 1, None)
+                {
+                    return true;
+                }
+                i = after;
+                last_sig = Some('"');
+                last_word.clear();
+                continue;
+            }
+        }
+        // `"` opens a string even right after a letter (`print"x"`); only `$"`
+        // (the list-separator variable) is not one.
+        if (c == '"' && (i == 0 || cs[i - 1] != '$')) || (c == '\'' && !prev_word) {
+            let Some(body) = perl_read_delimited(&cs, &mut i) else {
+                *unread = true;
+                return true;
+            };
+            if c == '"'
+                && perl_has_code_interpolation(&body)
+                && perl_exec_scan(&body, unread, depth + 1, None)
+            {
+                return true;
+            }
+            last_sig = Some('"');
+            last_word.clear();
+            continue;
+        }
+        if c == '/' {
+            let regex_here = match last_sig {
+                None => true,
+                Some(p)
+                    if matches!(p, '~' | '(' | ',' | ';' | '{' | '!' | '=' | '&' | '|' | '?') =>
+                {
+                    true
+                }
+                Some(_) => matches!(
+                    last_word.as_str(),
+                    "if" | "unless"
+                        | "and"
+                        | "or"
+                        | "not"
+                        | "split"
+                        | "grep"
+                        | "while"
+                        | "until"
+                        | "return"
+                        | "x"
+                ),
+            };
+            let regex_here = regex_here
+                || matches!(last_sig, Some('.' | '<' | ':' | '+' | '*' | '%' | '^'))
+                || matches!(
+                    last_word.as_str(),
+                    "print"
+                        | "say"
+                        | "push"
+                        | "unshift"
+                        | "join"
+                        | "map"
+                        | "lt"
+                        | "gt"
+                        | "le"
+                        | "ge"
+                        | "eq"
+                        | "ne"
+                        | "cmp"
+                );
+            // After a value (`)`, `]`, `}`, a variable, a number, a bareword) a
+            // `/` is division OR a regex and only the program's grammar says
+            // which: judge BOTH readings. A `/` that opens no terminated regex is
+            // division.
+            if !regex_here {
+                let mut k = i;
+                if perl_read_delimited(&cs, &mut k).is_none() {
+                    last_sig = Some('/');
+                    last_word.clear();
+                    i += 1;
+                    continue;
+                }
+                if depth >= 6 {
+                    return true;
+                }
+                // Judge the program under each reading that can be read to the
+                // end: a detection under ANY readable reading is a hit; clean
+                // only if some reading was read through and none detected;
+                // unreadable under every reading is a hit too (unread).
+                let rest_div: String = cs[i + 1..].iter().collect();
+                let mut u_div = false;
+                let r_div = perl_exec_scan(&rest_div, &mut u_div, depth + 1, Some('/'));
+                let mut after = k;
+                while cs.get(after).is_some_and(|f| f.is_ascii_alphabetic()) {
+                    after += 1;
+                }
+                let body_text: String = cs[i + 1..k.saturating_sub(1).max(i + 1)].iter().collect();
+                let rest_re: String = cs[after..].iter().collect();
+                let mut u_re = false;
+                let r_re = if perl_has_code_interpolation(&body_text) {
+                    true
+                } else {
+                    perl_exec_scan(&rest_re, &mut u_re, depth + 1, Some('"'))
+                };
+                let detect = (r_div && !u_div) || (r_re && !u_re);
+                if detect {
+                    return true;
+                }
+                if u_div && u_re {
+                    *unread = true;
+                    return true;
+                }
+                return false;
+            }
+            if regex_here {
+                let Some(body) = perl_read_delimited(&cs, &mut i) else {
+                    *unread = true;
+                    return true;
+                };
+                if perl_has_code_interpolation(&body) {
+                    return true;
+                }
+                while cs.get(i).is_some_and(|f| f.is_ascii_alphabetic()) {
+                    i += 1;
+                }
+                last_sig = Some('"');
+                last_word.clear();
+                continue;
+            }
+        }
+        if c.is_alphabetic() && !prev_word {
+            let start = i;
+            while i < cs.len() && (cs[i].is_alphanumeric() || cs[i] == '_') {
+                i += 1;
+            }
+            let word: String = cs[start..i].iter().collect();
+            let mut nj = i;
+            while cs.get(nj).is_some_and(|c| c.is_whitespace()) {
+                nj += 1;
+            }
+            let next = cs.get(nj).copied();
+            // `system => 1`: a hash key, not a call.
+            let fat_comma = next == Some('=') && cs.get(nj + 1) == Some(&'>');
+            if !fat_comma {
+                match word.as_str() {
+                    "qx" | "readpipe" | "system" | "exec" | "fork" | "syscall" | "open2"
+                    | "open3" | "Open2" | "Open3" => return true,
+                    // `eval BLOCK` is plain code, scanned as such; `eval EXPR` is not.
+                    "eval" if next != Some('{') => return true,
+                    // `require VERSION` loads nothing; `require FILE` runs it.
+                    "require" => {
+                        let version = next.is_some_and(|n| n.is_ascii_digit())
+                            || (next == Some('v')
+                                && cs.get(nj + 1).is_some_and(|n| n.is_ascii_digit()));
+                        if !version {
+                            return true;
+                        }
+                    }
+                    _ => {}
+                }
+            }
+            if word == "open" && perl_open_pipes(&cs, i) {
+                return true;
+            }
+            if word == "use"
+                && cs.get(nj..nj + 3) == Some(&['l', 'i', 'b'][..])
+                && !cs
+                    .get(nj + 3)
+                    .is_some_and(|c| c.is_alphanumeric() || *c == '_')
+            {
+                // `use lib` rewrites @INC so unjudged files load (policy ruling).
+                return true;
+            }
+            if word == "IPC" && cs.get(i..i + 5) == Some(&[':', ':', 'C', 'm', 'd'][..]) {
+                return true;
+            }
+            if word == "do" {
+                let mut j = i;
+                while cs.get(j).is_some_and(|c| c.is_whitespace()) {
+                    j += 1;
+                }
+                if cs.get(j) != Some(&'{') {
+                    return true;
+                }
+            }
+            if matches!(
+                word.as_str(),
+                "q" | "qq" | "qw" | "qr" | "m" | "s" | "tr" | "y"
+            ) && last_sig != Some('-')
+            {
+                let mut j = i;
+                while cs.get(j).is_some_and(|c| c.is_whitespace()) {
+                    j += 1;
+                }
+                let spaced = j > i;
+                if let Some(&d) = cs.get(j) {
+                    let is_key = d == '=' || d == ',' || d == ';' || d == ')' || d == '}';
+                    let delim_ok = !d.is_alphanumeric()
+                        && d != '_'
+                        && !is_key
+                        && (!spaced || matches!(d, '(' | '{' | '[' | '<' | '/'));
+                    if delim_ok {
+                        i = j;
+                        let bracket = matches!(d, '{' | '(' | '[' | '<');
+                        let Some(first) = perl_read_delimited(&cs, &mut i) else {
+                            return true;
+                        };
+                        let mut second = String::new();
+                        if matches!(word.as_str(), "s" | "tr" | "y") {
+                            if bracket {
+                                while cs.get(i).is_some_and(|c| c.is_whitespace()) {
+                                    i += 1;
+                                }
+                                match cs.get(i) {
+                                    Some(c) if !c.is_alphanumeric() && *c != '_' && *c != ';' => {}
+                                    _ => return true,
+                                }
+                            } else {
+                                i -= 1;
+                            }
+                            let Some(s2) = perl_read_delimited(&cs, &mut i) else {
+                                return true;
+                            };
+                            second = s2;
+                        }
+                        let fs = i;
+                        while cs.get(i).is_some_and(|f| f.is_ascii_alphabetic()) {
+                            i += 1;
+                        }
+                        let flags: String = cs[fs..i].iter().collect();
+                        if flags.contains('e') && word != "tr" && word != "y" {
+                            return true;
+                        }
+                        if perl_has_code_interpolation(&first)
+                            || perl_has_code_interpolation(&second)
+                        {
+                            return true;
+                        }
+                        last_sig = Some('"');
+                        last_word.clear();
+                        continue;
+                    }
+                }
+            }
+            last_sig = Some('a');
+            last_word = word;
+            continue;
+        }
+        last_sig = Some(c);
+        last_word.clear();
+        i += 1;
+    }
+    false
+}
+
 fn char_byte_offset(cs: &[char], i: usize) -> usize {
     cs[..i].iter().map(|c| c.len_utf8()).sum()
 }
@@ -407,6 +966,41 @@ fn judge_invocation(
         }
         if perl_readpipe {
             let mut facts = InterpreterFacts::new(class::PERL_READPIPE_UNJUDGED);
+            facts.call = cmd.to_string();
+            return super::judge::judge(&facts);
+        }
+        // Any other Perl spelling that runs code or a shell string blastguard
+        // does not evaluate (`qx`, `system`, `exec`, `eval`, `do`, backticks):
+        // undetermined, so Deny. A path-shaped word in the program that is a
+        // system path makes it system harm instead (the shell string may write
+        // it, e.g. `system sprintf(q(echo hi %s /etc/hosts), chr 62)`).
+        // A positively inert program (nothing but `s`/`tr` rewrites, no marker,
+        // no second `-e`) runs nothing; its other candidate readings are operand
+        // words (`m.json`), not code.
+        if strip_version_suffix(cmd) == "perl"
+            && !perl_program_is_inert(&payloads, rest, pos)
+            && perl_runs_unjudged_code(&payloads)
+        {
+            for p in &payloads {
+                for word in p.split(|c: char| {
+                    c.is_whitespace()
+                        || matches!(
+                            c,
+                            '(' | ')' | '{' | '}' | '[' | ']' | '"' | '\'' | ',' | ';'
+                        )
+                }) {
+                    if word.starts_with('/') || word.starts_with('~') {
+                        if let Some(d) =
+                            super::super::system_path_block("perl shell string", word, ctx)
+                        {
+                            if d.is_deny() {
+                                return d;
+                            }
+                        }
+                    }
+                }
+            }
+            let mut facts = InterpreterFacts::new(class::PERL_EXEC_UNJUDGED);
             facts.call = cmd.to_string();
             return super::judge::judge(&facts);
         }

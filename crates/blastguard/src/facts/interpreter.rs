@@ -30,6 +30,9 @@ pub mod class {
     /// A Perl program that runs a shell string through `readpipe`, which no
     /// literal scan reaches (`q(…)`, concatenation): the string is unjudged.
     pub const PERL_READPIPE_UNJUDGED: &str = "perl-readpipe-unjudged";
+    /// A Perl program that runs code or a shell string (`qx`, `system`, `exec`,
+    /// `eval`, `do`, backticks) blastguard does not evaluate.
+    pub const PERL_EXEC_UNJUDGED: &str = "perl-exec-unjudged";
     pub const PYTHON_UNTOKENISABLE: &str = "python-untokenisable";
     /// A Python program fed on stdin: no stand-in line can replace its body.
     pub const PYTHON_STDIN_BODY_NO_STAND_IN: &str = "python-stdin-body-no-stand-in";

@@ -358,7 +358,9 @@ const PARITY: &[(char, &str)] = &[
     ('A', "perl -i -pe 's/x//' .githooks/pre-commit"),
     ('A', "perl -i -pe 's/x//' .githooks/pre-*"),
     ('A', "perl -i -pe 's/x//' *"),
-    ('A', "perl -e 'system(\"git\", \"push\", \"--force\")'"),
+    // Re-anchored A -> D (backlog 56e92fdf, 0.2.1379): a perl `system` call is
+    // unjudged code, now Deny (stricter; ruling 2026-12-04: output Ask hardens to Deny).
+    ('D', "perl -e 'system(\"git\", \"push\", \"--force\")'"),
     ('A', "node -e 'console.log(1)'"),
     ('A', "perl -e 'print 1'"),
     ('A', "python3 -c \"import os; os.system(input())\""),

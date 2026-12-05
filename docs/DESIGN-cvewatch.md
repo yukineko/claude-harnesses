@@ -18,6 +18,10 @@ CVE・最新のセキュリティ情報を定期取得し、
   pypi.org / proxy.golang.org 等）。git / path / private registry 由来は送らず、その finding は
   `undetermined`（未照合）と明示する。
 - 進め方: P1 を condukt で実装し、P2 以降は backlog に起票する。
+- source の無いパッケージ（2026-12-06 追加裁定）: scan 対象リポジトリ自身の **workspace member**
+  （root Cargo.toml の members に一致するもの）は監査対象外として `not_applicable`。workspace 外の
+  path 依存と git / private registry は `undetermined` のまま。P1 では全部 `undetermined` になっている
+  （そのため実リポジトリの scan は常に exit 1）。P2 で RED を先に書いて直す。
 
 ## 不変条件
 

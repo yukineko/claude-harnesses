@@ -364,6 +364,15 @@ fn data_bodies(script: &Script, text: &str) -> Option<(Vec<Range<usize>>, bool)>
         if !runs_no_landing_file(script, i, c, &landing) {
             return None;
         }
+        // backlog 6db6ffc7: `git commit -F -` stores the body in the commit
+        // object, and `git show|log|diff|format-patch --output=FILE` (git
+        // accepts the abbreviation `--out`) writes that history into FILE. A
+        // copy of the body in a file this command chooses is a landing the
+        // landing list does not name, so the body stays judged (as it does
+        // for `cat > x.sh <<'EOF'`).
+        if !readers.contains(&i) && git_may_write_output_file(c) {
+            return None;
+        }
         if !readers.contains(&i) {
             match names_landing_path(c, &landing, landing_unplaced, &script.function_names) {
                 Naming::Clear => {}
@@ -439,6 +448,22 @@ fn functions_harmless(script: &Script, readers: &[usize]) -> bool {
 fn is_defined_call(script: &Script, c: &SimpleCommand) -> bool {
     matches!(c.argv.first().map(|w| &w.value),
         Some(Value::Literal(h)) if script.function_names.contains(h))
+}
+
+/// True when `c` is `git …` and one of its words is `--output[=…]` or its
+/// accepted abbreviation `--out[=…]` (the file-writing option of `show`,
+/// `log`, `diff`, `format-patch`). Prefix test `--ou`, the same
+/// over-approximation as `heredoc::later_commands_cannot_run_stored_message`.
+/// An undetermined word is not matched here; the word rules of
+/// [`names_landing_path`] judge it.
+fn git_may_write_output_file(c: &SimpleCommand) -> bool {
+    if !matches!(c.argv.first().map(|w| &w.value), Some(Value::Literal(h)) if h == "git") {
+        return false;
+    }
+    c.argv
+        .iter()
+        .skip(1)
+        .any(|w| matches!(&w.value, Value::Literal(s) if s.starts_with("--ou")))
 }
 
 /// Whether a command names a landing path ([`names_landing_path`]).

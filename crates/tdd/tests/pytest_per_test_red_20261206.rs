@@ -272,3 +272,194 @@ fn p6_real_summary_not_last_non_empty_line_is_undetermined() {
     let p = red_proof(&s);
     assert_counts_undetermined(&p);
 }
+
+// ---------------------------------------------------------------------------
+// Verifier findings X1-X4 (opus verifier, cc2e4d3b9; found by reading, so each
+// is settled here by a test).
+// ---------------------------------------------------------------------------
+
+/// Session header + a short summary of `entries` + the tally banner.
+fn log_with(entries: &[&str], tally: &str) -> String {
+    let mut s = String::from("============================= test session starts ==============================\ncollected items\n\n");
+    s.push_str(&short_summary(entries));
+    s.push_str(&format!(
+        "========================= {tally} =========================\n"
+    ));
+    s
+}
+
+/// Run RED (exit 1) then GREEN (exit 0) over the two logs; return both proofs.
+fn red_green(tag: &str, red_log: &str, green_log: &str) -> (Value, Value) {
+    let (_d, home, work) = setup(tag, red_log, green_log);
+    let red = tdd(&home, &work, &["red", "--task", "t1", "--cmd", "sh run.sh"]);
+    assert_eq!(
+        red.status.code(),
+        Some(0),
+        "control: RED recorded; stderr: {}",
+        String::from_utf8_lossy(&red.stderr)
+    );
+    std::fs::write(work.join("impl.txt"), "x").unwrap();
+    let g = tdd(
+        &home,
+        &work,
+        &["green", "--task", "t1", "--cmd", "sh run.sh"],
+    );
+    assert_eq!(
+        g.status.code(),
+        Some(0),
+        "control: GREEN recorded; stderr: {}",
+        String::from_utf8_lossy(&g.stderr)
+    );
+    let rd = |n: &str| -> Value {
+        serde_json::from_str(&std::fs::read_to_string(work.join(n)).unwrap()).unwrap()
+    };
+    (rd(".tdd/t1.red.json"), rd(".tdd/t1.green.json"))
+}
+
+/// X1: an XPASS/XFAIL/SKIPPED entry is not checked against the tally, and a
+/// skip reason is printed verbatim by pytest and may contain a newline, so a
+/// forged `XPASS <nodeid>` line can be injected after it. The PASSED/FAILED
+/// counts still match; the tally has no xpassed. Must be undetermined, or at
+/// least the injected test must not read as a pass.
+#[test]
+fn x1_injected_xpass_after_skip_reason_newline_is_not_a_pass() {
+    let log = log_with(
+        &[
+            PASS_A,
+            PASS_B,
+            FAIL_C,
+            "SKIPPED [1] tests/test_x.py:3: reason line one",
+            "XPASS tests/t.py::test_gone",
+        ],
+        "1 failed, 2 passed, 1 skipped in 0.5s",
+    );
+    let p = red_proof(&log);
+    let undetermined = p["counts"]["determined"] == json!(false);
+    let gone_is_pass = p["tests"]["tests/t.py::test_gone"] == json!("pass");
+    assert!(
+        undetermined || !gone_is_pass,
+        "forged XPASS (tally has no xpassed) was accepted as a pass: counts={} tests={}",
+        p["counts"],
+        p["tests"]
+    );
+}
+
+/// X1 positive: XPASS / XFAIL / SKIPPED entries that match the tally's
+/// xpassed / xfailed / skipped are determined. `passed` is the tally's main
+/// `passed` figure (2), the xpassed one is separate.
+#[test]
+fn x1_positive_xpass_xfail_skipped_matching_tally_is_determined() {
+    let log = log_with(
+        &[
+            PASS_A,
+            PASS_B,
+            FAIL_C,
+            "SKIPPED [1] tests/test_x.py:3: not applicable",
+            "XFAIL tests/test_x.py::test_xf - known bug",
+            "XPASS tests/test_x.py::test_xp",
+        ],
+        "1 failed, 2 passed, 1 skipped, 1 xfailed, 1 xpassed in 0.5s",
+    );
+    let p = red_proof(&log);
+    let c = &p["counts"];
+    assert_eq!(c["determined"], json!(true), "{c}");
+    assert_eq!(c["passed"], json!(2), "{c}");
+    assert_eq!(c["failed"], json!(1), "{c}");
+}
+
+/// X2: a nodeid whose path contains ` - ` must be keyed by the FULL nodeid,
+/// and test_a (failing at RED, absent at GREEN) must not show as passing.
+#[test]
+fn x2_nodeid_path_containing_space_dash_space_keeps_full_key() {
+    let a = "dir - x/t.py::test_a";
+    let b = "dir - x/t.py::test_b";
+    let red = log_with(
+        &[&format!("FAILED {a} - assert 0"), &format!("PASSED {b}")],
+        "1 failed, 1 passed in 0.5s",
+    );
+    let green = log_with(&[&format!("PASSED {b}")], "1 passed in 0.4s");
+    let (r, g) = red_green("x2", &red, &green);
+    assert_eq!(r["tests"][a], json!("fail"), "RED tests: {}", r["tests"]);
+    assert_eq!(r["tests"][b], json!("pass"), "RED tests: {}", r["tests"]);
+    assert_eq!(
+        g["red_failed_tests"],
+        json!([a]),
+        "red_failed_tests must hold the full nodeid: {g}"
+    );
+    assert_ne!(
+        g["tests"][a],
+        json!("pass"),
+        "test_a is absent at GREEN, it must not read as passing: {}",
+        g["tests"]
+    );
+    assert_eq!(g["tests"][b], json!("pass"), "GREEN tests: {}", g["tests"]);
+}
+
+/// X3: collection error, the typical test-first RED.
+///
+/// What the libtest path does for the analogous RED (the crate does not
+/// compile): the log has no `test result:` line and no `running N tests`
+/// header, so `counts.determined=false` and `tests` is the (empty) scan result
+/// `{}`, hence `red_failed_tests=[]` (a Some(empty) list, from proof.rs
+/// `red_failed_tests`). merge_proof item (f) then has nothing to lose, and the
+/// merge hinges only on GREEN's counts. The failing set contains no name that
+/// GREEN could never report.
+///
+/// pytest's collection error reports `ERROR tests/t.py - ModuleNotFoundError`:
+/// the module path, not a test nodeid. GREEN reports `tests/t.py::test_a`, never
+/// `tests/t.py`. If that module id lands in `red_failed_tests`, merge_proof (f)
+/// reports "failed at RED but not pass at GREEN: tests/t.py" and the typical
+/// test-first pytest task can never merge. The pinned behaviour: every name in
+/// `red_failed_tests` must be `"pass"` in GREEN's `tests` (exactly merge_proof
+/// (f)'s condition), the libtest compile-fail analogue being an empty set.
+#[test]
+fn x3_collection_error_red_does_not_poison_merge_proof_f() {
+    let red = log_with(
+        &["ERROR tests/t.py - ModuleNotFoundError: No module named 'impl'"],
+        "1 error in 0.1s",
+    );
+    let green = log_with(&["PASSED tests/t.py::test_a"], "1 passed in 0.1s");
+    let (r, g) = red_green("x3", &red, &green);
+    // Control: RED was recorded as a failure with determined counts.
+    assert_eq!(r["counts"]["determined"], json!(true), "{}", r["counts"]);
+    assert_eq!(r["counts"]["failed"], json!(1), "{}", r["counts"]);
+    let rf = g["red_failed_tests"]
+        .as_array()
+        .unwrap_or_else(|| panic!("red_failed_tests must be a list, not null: {g}"));
+    let lost: Vec<&Value> = rf
+        .iter()
+        .filter(|n| g["tests"][n.as_str().unwrap()] != json!("pass"))
+        .collect();
+    assert!(
+        lost.is_empty(),
+        "merge-proof (f) would refuse: failed at RED, not pass at GREEN: {lost:?} (tests: {})",
+        g["tests"]
+    );
+}
+
+/// X4: a coloured REAL summary with matching -rA entries and no fake line is
+/// determined with the right counts; proves ANSI stripping is real.
+#[test]
+fn x4_ansi_coloured_real_summary_with_entries_is_determined() {
+    let esc = '\u{1b}';
+    let s = format!(
+        "{esc}[1m============================= test session starts =============================={esc}[0m\n\
+         collected 3 items\n\n\
+         =========================== short test summary info ============================\n\
+         {esc}[32mPASSED{esc}[0m tests/test_x.py::test_a\n\
+         {esc}[32mPASSED{esc}[0m tests/test_x.py::test_b\n\
+         {esc}[31mFAILED{esc}[0m tests/test_x.py::test_c - assert 1 == 2\n\
+         {esc}[31m{esc}[1m========================= 1 failed, 2 passed in 0.5s ========================={esc}[0m\n"
+    );
+    let p = red_proof(&s);
+    let c = &p["counts"];
+    assert_eq!(c["determined"], json!(true), "{c}");
+    assert_eq!(c["passed"], json!(2), "{c}");
+    assert_eq!(c["failed"], json!(1), "{c}");
+    assert_eq!(
+        p["tests"]["tests/test_x.py::test_c"],
+        json!("fail"),
+        "{}",
+        p["tests"]
+    );
+}

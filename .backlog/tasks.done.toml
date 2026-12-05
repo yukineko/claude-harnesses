@@ -104197,3 +104197,104 @@ auto-cancel by `backlog next --claim` (user ruling 2026-11-13 「保留はあり
    Compiling blastguard v0.2.1352 (/Users/yuki/src/.harness-worktrees/session-7ee2c7d1/crates/blastguard)
     Finished `test` profile [unoptimized + debuginfo] target(s) in 1.30s
      Running tests/stdin_program_to_interpreter_deny_red_20261202.rs (target/debug/deps/stdin_program_to_interpreter_deny_red_20261202-49dc97638be48685)"""
+
+[[task]]
+id = "887c26fe"
+title = "blastguard shadow: readonly top-level Allow from one segment is reported as the engine verdict on the whole command"
+project = "/home/hiroyuki_nakayama/src/harness"
+project_unresolved = false
+tags = [
+    "blastguard",
+    "declarative-rules",
+    "fail-open",
+    "p2",
+]
+touched_files = []
+status = "cancelled"
+notes = """
+LATENT fail-open (final decision safe today). RED test e5af53a60 (ignored). Observed: all 177 rows of ~/.blastguard/shadow/diffs.jsonl (ts 1796083436..1796172440) are new=allow rule readonly-read-only-verb vs old ask(166)/deny(11). detect::readonly::top_level_facts picks one read-only segment; shadow::compose_detect_with_tee feeds it as the whole-command engine verdict. Final decision = max(legacy, engine) so not loosened today. Blocks the declarative-rules final switch (NotCovered->Ask, spec §1/§12): diff log is not evidence of engine readiness, and the Allow would become the verdict once legacy is removed. tee already guards this shape (compose_detect_with_tee comment). Fix candidates undecided: scope readonly Allow to single-segment commands / drop it from the top-level view / per-segment evaluation.
+auto-cancel by `backlog next --claim` (user ruling 2026-11-13 「保留はありえない実証されないならclose,実証されたらopen」): the stored repro was re-run and did NOT demonstrate the defect. verdict: not-reproduced; exit 0; cmd: cargo test -p blastguard --test shadow_readonly_partial_allow_red_20261202 -- --include-ignored; rev: e928383bbf3380b4716179270dcb95bd4417de84; observed: exit 0:  passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.07s
+
+   Compiling blastguard v0.2.1352 (/Users/yuki/src/.harness-worktrees/session-7ee2c7d1/crates/blastguard)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.74s
+     Running tests/shadow_readonly_partial_allow_red_20261202.rs (target/debug/deps/shadow_readonly_partial_allow_red_20261202-9b63960c2ea264e4)"""
+created_at = 1796172846
+updated_at = 1796445013
+weight = 0.0
+issue_number = 2059
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2059"
+issue_closed_at = 1796445016
+rev = 1
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p blastguard --test shadow_readonly_partial_allow_red_20261202 -- --include-ignored"
+rev = "e5af53a6020439d17dbdc78372ebc43b96f074a5"
+observed_at = 1796172846
+detail = """
+exit 101: /home/hiroyuki_nakayama/src/.harness-worktrees/session-7177fd2a/crates/blastguard)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 3.85s
+     Running tests/shadow_readonly_partial_allow_red_20261202.rs (target/debug/deps/shadow_readonly_partial_allow_red_20261202-04505219ec9408b5)
+error: test failed, to rerun pass `-p blastguard --test shadow_readonly_partial_allow_red_20261202`"""
+
+[task.closure]
+reason = "discard"
+discard_reason = """
+auto-cancel by `backlog next --claim` (user ruling 2026-11-13 「保留はありえない実証されないならclose,実証されたらopen」): the stored repro was re-run and did NOT demonstrate the defect. verdict: not-reproduced; exit 0; cmd: cargo test -p blastguard --test shadow_readonly_partial_allow_red_20261202 -- --include-ignored; rev: e928383bbf3380b4716179270dcb95bd4417de84; observed: exit 0:  passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.07s
+
+   Compiling blastguard v0.2.1352 (/Users/yuki/src/.harness-worktrees/session-7ee2c7d1/crates/blastguard)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.74s
+     Running tests/shadow_readonly_partial_allow_red_20261202.rs (target/debug/deps/shadow_readonly_partial_allow_red_20261202-9b63960c2ea264e4)"""
+
+[[task]]
+id = "22528131"
+title = "blastguard: python3 - <<'EOF' heredoc with > in program text now Allow, test expects Ask + marker"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "blastguard",
+    "red-on-main",
+    "fail-open",
+    "p2",
+]
+touched_files = []
+status = "cancelled"
+notes = """
+Observed at main d8c75f973. Classification (c) other / undetermined (no variable expansion involved). Tagged fail-open provisionally: Allow where Ask expected. Assertion: "program-text > must be exactly Ask carrying Recommended: do not run this.: [python3 - / minimal repro] got allow (reason: ) for python3 - <<EOF s = x > y ... EOF", same for README body shapes and python3 -c print(1 > 0). The test (db259cfb2, 0.2.110) expects Ask+marker; HEAD returns Allow with empty reason. Suspects: C6 StdinProgram migration dc689c55b (0.2.1224) and d00f8bb83 (0.2.1226), rules/stdin_program.toml. Not determined whether Allow is an intended ruling (then stale assert, re-anchor; reclassify false-positive/none) or a regression of the Ask. Suggested: bisect dc689c55b^..HEAD on this one test; check 0.2.1224 parity claim; restore Ask or find the ruling and re-anchor.
+auto-cancel by `backlog next --claim` (user ruling 2026-11-13 「保留はありえない実証されないならclose,実証されたらopen」): the stored repro was re-run and did NOT demonstrate the defect. verdict: not-reproduced; exit 0; cmd: cargo test -p blastguard --test heredoc_quoted_body_redirect_false_positive quoted_heredoc_to_python_stdin_body_gt_is_not_a_redirect; rev: e928383bbf3380b4716179270dcb95bd4417de84; observed: exit 0: ^^^
+    |
+    = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: `blastguard` (test "heredoc_quoted_body_redirect_false_positive") generated 1 warning
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 3.89s
+     Running tests/heredoc_quoted_body_redirect_false_positive.rs (target/debug/deps/heredoc_quoted_body_redirect_false_positive-d9ed02a8f0ec35b8)"""
+created_at = 1796317895
+updated_at = 1796445038
+weight = 0.0
+issue_number = 2049
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2049"
+issue_closed_at = 1796445043
+rev = 1
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p blastguard --test heredoc_quoted_body_redirect_false_positive quoted_heredoc_to_python_stdin_body_gt_is_not_a_redirect"
+rev = "d8c75f973c14447f29794656aa5e527249c4df8d"
+observed_at = 1796317895
+detail = """
+exit 101:  0 passed; 1 failed; 0 ignored; 0 measured; 13 filtered out; finished in 0.72s
+
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.11s
+     Running tests/heredoc_quoted_body_redirect_false_positive.rs (target/debug/deps/heredoc_quoted_body_redirect_false_positive-d2711dd79cd2fc6b)
+error: test failed, to rerun pass `-p blastguard --test heredoc_quoted_body_redirect_false_positive`"""
+
+[task.closure]
+reason = "discard"
+discard_reason = """
+auto-cancel by `backlog next --claim` (user ruling 2026-11-13 「保留はありえない実証されないならclose,実証されたらopen」): the stored repro was re-run and did NOT demonstrate the defect. verdict: not-reproduced; exit 0; cmd: cargo test -p blastguard --test heredoc_quoted_body_redirect_false_positive quoted_heredoc_to_python_stdin_body_gt_is_not_a_redirect; rev: e928383bbf3380b4716179270dcb95bd4417de84; observed: exit 0: ^^^
+    |
+    = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: `blastguard` (test "heredoc_quoted_body_redirect_false_positive") generated 1 warning
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 3.89s
+     Running tests/heredoc_quoted_body_redirect_false_positive.rs (target/debug/deps/heredoc_quoted_body_redirect_false_positive-d9ed02a8f0ec35b8)"""

@@ -1806,7 +1806,7 @@ def scan(repo: str, base: str, pending_msg=None) -> list:
                     and template_or_unignore_edit_is_safe(
                         before_src, after_src,
                         _mask_noncode(before_src, rep), _mask_noncode(after_src, rep),
-                        TEST_ATTR_RE, make_item_edit_ok(lambda t: _mask_noncode(t, rep), _inserted_block_is_safe, (TEST_ATTR_RE, IGNORE_ATTR_RE, SHOULD_PANIC_RE)),
+                        TEST_ATTR_RE, weakening_macro_expand.guard_item_edit(make_item_edit_ok(lambda t: _mask_noncode(t, rep), _inserted_block_is_safe, (TEST_ATTR_RE, IGNORE_ATTR_RE, SHOULD_PANIC_RE)), _mask_noncode(before_src, rep)),
                     )
                 )
                 and not (

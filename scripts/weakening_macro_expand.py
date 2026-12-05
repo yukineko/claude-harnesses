@@ -314,3 +314,28 @@ def expand_or_untouched_is_safe(before: str, after: str, masked_b: str, masked_a
                     return False
     lost = weakening_callassert.call_losses(before, masked_b, after, masked_a)
     return lost is not None and not lost
+
+
+def guard_item_edit(item_edit_ok, masked_before: str):
+    """Wrap the `item_edit_ok` of `template_invocation_edit_is_safe` (an in-body
+    edit of one changed helper fn, accepted when it holds no assert-family
+    macro): in a file with `macro_rules!` templates, refuse the edit when the
+    fn's name occurs as an identifier inside ANY template body of the base --
+    `assert!(helper($v))` is then weakened by editing `helper`, which that
+    shape cannot see. Not covered here: an edit of a helper the template
+    reaches only through another fn, or one used only by plain tests.
+    Templates that cannot be delimited refuse every edit."""
+    tpl = _templates(masked_before)
+
+    def ok(raw_b: str, raw_a: str, masked_b: str, masked_a: str) -> bool:
+        if tpl is None:
+            return False
+        words: set = set()
+        for a, b in tpl.values():
+            words.update(re.findall(r"[A-Za-z_][A-Za-z0-9_]*", masked_before[a:b]))
+        names = set(re.findall(r"\bfn\s+([A-Za-z_][A-Za-z0-9_]*)", masked_b))
+        names.update(re.findall(r"\bfn\s+([A-Za-z_][A-Za-z0-9_]*)", masked_a))
+        if names & words:
+            return False
+        return item_edit_ok(raw_b, raw_a, masked_b, masked_a)
+    return ok

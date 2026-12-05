@@ -318,3 +318,37 @@ exit 101: : FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 5 filtered out; f
     Finished `test` profile [unoptimized + debuginfo] target(s) in 0.10s
      Running tests/quoted_glob_arg_not_redirect_fp_20261120.rs (target/debug/deps/quoted_glob_arg_not_redirect_fp_20261120-e496cee47af9de0b)
 error: test failed, to rerun pass `-p blastguard --test quoted_glob_arg_not_redirect_fp_20261120`"""
+
+[[task]]
+id = "2ff571bb"
+title = "blastguard: verifier16 r16_git_dash_c_between_main_and_container_worktree red on main (rm -rf src in main tree is Allow under scoped-destructive key)"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "blastguard",
+    "fail-open",
+    "p1",
+]
+touched_files = []
+status = "pending"
+notes = "Observed 2026-12-05 at main 6b5df9014: test result FAILED 12 passed 1 failed; panic at verifier16_ask_learning_20261128.rs:538 — rm -rf src (cwd main tree) is Allow with key scoped-destructive-confined|s4-main-tree|rm -f -r. Readings: (a) real fail-open in main-tree rm, (b) stale assert after a ruling. Distinguish by git log -S on the key and the rulings 2026-11-28 askrules/worktree."
+created_at = 1796445160
+updated_at = 1796445160
+weight = 0.0
+issue_number = 2068
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2068"
+rev = 0
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p blastguard --test verifier16_ask_learning_20261128 r16_git_dash_c_between_main_and_container_worktree"
+rev = "6b5df901489ef36b55963e3d6d31cfaeebaa6097"
+observed_at = 1796445160
+detail = """
+exit 101: r_worktree
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 12 filtered out; finished in 10.78s
+
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.45s
+     Running tests/verifier16_ask_learning_20261128.rs (target/debug/deps/verifier16_ask_learning_20261128-d958d2710ada46fc)
+error: test failed, to rerun pass `-p blastguard --test verifier16_ask_learning_20261128`"""

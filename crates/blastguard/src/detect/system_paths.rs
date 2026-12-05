@@ -112,24 +112,23 @@ fn facts_of(cmd: &str, class: &str, detail: String) -> SystemPathsFacts {
 }
 
 fn is_mutator(cmd: &str) -> bool {
-    matches!(
-        cmd,
-        "unlink"
-            | "rmdir"
-            | "mv"
-            | "sed"
-            | "gsed"
-            | "perl"
-            | "chmod"
-            | "chown"
-            | "chgrp"
-            | "rsync"
-            | "sort"
-            | "curl"
-            | "wget"
-            | "tar"
-            | "adb"
-    )
+    is_tar(cmd)
+        || option_table_has(cmd)
+        || matches!(
+            cmd,
+            "unlink"
+                | "rmdir"
+                | "mv"
+                | "sed"
+                | "gsed"
+                | "perl"
+                | "chmod"
+                | "chown"
+                | "chgrp"
+                | "rsync"
+                | "sort"
+                | "adb"
+        )
 }
 
 /// `adb [global opts] pull [opts] REMOTE... LOCAL`: the LAST operand is a path
@@ -236,6 +235,7 @@ pub(super) fn known_mutation_harm(
                         system_detail(cmd, what, raw, &hit),
                     ))
                 }
+                Judged::Home(_) if what == WRITES_INTO => {}
                 Judged::Home(hit) => {
                     return eval_facts(&facts_of(
                         cmd,
@@ -302,6 +302,9 @@ fn system_mutation_facts(cmd: &str, rest: &[&str], ctx: &Ctx<'_>) -> Option<Syst
                         system_detail(cmd, what, raw, &hit),
                     ))
                 }
+                // A plain write of a home path (`rsync -a x ~/`) is routine;
+                // the home-asset verdict is for deletions only.
+                Judged::Home(_) if what == WRITES_INTO => {}
                 Judged::Home(hit) => {
                     return Some(facts_of(
                         cmd,
@@ -360,15 +363,9 @@ fn mutated_files<'a>(cmd: &str, words: &[&'a str]) -> Option<(&'static str, Vec<
         // Download / extract options that name a file or directory the
         // command writes (user ruling: system harm is Deny through every
         // spelling; red_download_syswrite_20261205).
-        "curl" => Some((
-            "downloads into",
-            write_option_values(words, CURL_WRITE_OPTS, CURL_VALUE_SHORT),
-        )),
-        "wget" => Some((
-            "downloads into",
-            write_option_values(words, WGET_WRITE_OPTS, WGET_VALUE_SHORT),
-        )),
-        "tar" => tar_extract_dirs(words).map(|d| ("extracts into", d)),
+        c if is_tar(c) || option_table_has(c) => {
+            option_write_targets(c, words).map(|t| (WRITES_INTO, t))
+        }
         "adb" => match adb_pull_dest(words) {
             AdbPull::Dest(d) => Some(("overwrites", vec![d])),
             AdbPull::Cwd => Some(("overwrites", vec!["."])),
@@ -386,21 +383,85 @@ struct WriteOpt {
     long: &'static str,
 }
 
-/// `curl -o` / `--output`.
-const CURL_WRITE_OPTS: &[WriteOpt] = &[WriteOpt {
-    short: 'o',
-    long: "--output",
-}];
-/// `wget -O` / `--output-document`.
-const WGET_WRITE_OPTS: &[WriteOpt] = &[WriteOpt {
-    short: 'O',
-    long: "--output-document",
-}];
+const fn wo(short: char, long: &'static str) -> WriteOpt {
+    WriteOpt { short, long }
+}
+/// `'\0'` = the option has no short spelling.
+const NO_SHORT: char = '\0';
+
+/// `curl`: output file, output directory, and every other option that makes
+/// curl create / append to a file.
+const CURL_WRITE_OPTS: &[WriteOpt] = &[
+    wo('o', "--output"),
+    wo(NO_SHORT, "--output-dir"),
+    wo('D', "--dump-header"),
+    wo('c', "--cookie-jar"),
+    wo(NO_SHORT, "--trace"),
+    wo(NO_SHORT, "--trace-ascii"),
+    wo(NO_SHORT, "--stderr"),
+    wo(NO_SHORT, "--libcurl"),
+    wo(NO_SHORT, "--etag-save"),
+    wo(NO_SHORT, "--hsts"),
+    wo(NO_SHORT, "--alt-svc"),
+];
+/// `wget`: output document / log file / append log / download directory.
+const WGET_WRITE_OPTS: &[WriteOpt] = &[
+    wo('O', "--output-document"),
+    wo('o', "--output-file"),
+    wo('a', "--append-output"),
+    wo('P', "--directory-prefix"),
+];
 /// `tar -C` / `--directory` (judged only when the call extracts).
-const TAR_WRITE_OPTS: &[WriteOpt] = &[WriteOpt {
-    short: 'C',
-    long: "--directory",
-}];
+const TAR_DIR_OPTS: &[WriteOpt] = &[wo('C', "--directory")];
+/// `tar -f` / `--file` (the archive; written only when the call creates).
+const TAR_FILE_OPTS: &[WriteOpt] = &[wo('f', "--file")];
+/// `unzip -d DIR`.
+const UNZIP_WRITE_OPTS: &[WriteOpt] = &[wo('d', "--exdir")];
+/// `cpio -D DIR` (change directory), `-O` / `-F` archive file.
+const CPIO_WRITE_OPTS: &[WriteOpt] = &[
+    wo('D', "--directory"),
+    wo('O', "--file-out"),
+    wo('F', "--file"),
+];
+const UNZIP_VALUE_SHORT: &str = "dPx";
+const CPIO_VALUE_SHORT: &str = "CDEFHIMOR";
+
+/// Commands whose write targets are named by options, as data:
+/// (command words, write options, value-taking short letters).
+const WRITE_OPTION_TABLE: &[(&[&str], &[WriteOpt], &str)] = &[
+    (&["curl"], CURL_WRITE_OPTS, CURL_VALUE_SHORT),
+    (&["wget"], WGET_WRITE_OPTS, WGET_VALUE_SHORT),
+    (&["unzip"], UNZIP_WRITE_OPTS, UNZIP_VALUE_SHORT),
+    (&["cpio"], CPIO_WRITE_OPTS, CPIO_VALUE_SHORT),
+];
+/// Commands with single-dash long options (`openssl -out PATH`): the exact
+/// words whose NEXT word is a path the command writes.
+const SINGLE_DASH_WRITE_TABLE: &[(&[&str], &[&str])] = &[(&["openssl"], &["-out", "-keyout"])];
+/// Commands whose LAST operand is the destination they write (a remote
+/// `host:path` destination is not a local file). With the value-taking
+/// options that must not be read as operands.
+const DEST_OPERAND_TABLE: &[(&str, &[&str])] = &[
+    (
+        "scp",
+        &["-c", "-F", "-i", "-J", "-l", "-o", "-P", "-S", "-D"],
+    ),
+    ("ditto", &["--arch", "--bom"]),
+];
+/// Tar program names (`bsdtar` / `gtar` are the same grammar).
+fn is_tar(cmd: &str) -> bool {
+    matches!(cmd, "tar" | "gtar" | "bsdtar")
+}
+
+const WRITES_INTO: &str = "writes into";
+
+/// Whether `cmd` is one of the table-driven option / operand writers.
+fn option_table_has(cmd: &str) -> bool {
+    WRITE_OPTION_TABLE.iter().any(|(c, _, _)| c.contains(&cmd))
+        || SINGLE_DASH_WRITE_TABLE
+            .iter()
+            .any(|(c, _)| c.contains(&cmd))
+        || DEST_OPERAND_TABLE.iter().any(|(c, _)| *c == cmd)
+}
 /// Short options that take a value (rest of the bundle, else the next word),
 /// so a value spelled `-o` is not read as an option. Not a verdict: it only
 /// keeps option VALUES out of the write-target scan.
@@ -467,20 +528,34 @@ fn write_option_values<'a>(
 /// the call does not extract (`x`, `-x`, `--extract`, `--get`). The first word
 /// without a leading dash is the old-style bundle (`tar xCf DIR a.tar`), whose
 /// value-taking letters consume the following words in order.
-fn tar_extract_dirs<'a>(words: &[&'a str]) -> Option<Vec<&'a str>> {
+///
+/// Also collected: the archive (`-f` / `--file`) when the call creates or
+/// appends (`c`/`r`/`u`/`A`), and `/` when it extracts with `-P` /
+/// `--absolute-names` (members may then name any absolute path, so where they
+/// land cannot be determined — judged as the root).
+fn tar_write_targets<'a>(words: &[&'a str]) -> Option<Vec<&'a str>> {
     let mut extracts = false;
+    let mut writes_archive = false;
+    let mut absolute = false;
     let mut dirs: Vec<&'a str> = Vec::new();
+    let mut archives: Vec<&'a str> = Vec::new();
     let mut rest_start = 0;
     if let Some(first) = words.first().filter(|w| !w.starts_with('-')) {
         rest_start = 1;
         let mut arg_idx = 1;
         for c in first.chars() {
-            if c == 'x' {
-                extracts = true;
+            match c {
+                'x' => extracts = true,
+                'c' | 'r' | 'u' | 'A' => writes_archive = true,
+                'P' => absolute = true,
+                _ => {}
             }
             if TAR_VALUE_SHORT.contains(c) {
                 if c == 'C' {
                     dirs.extend(words.get(arg_idx).copied());
+                }
+                if c == 'f' {
+                    archives.extend(words.get(arg_idx).copied());
                 }
                 arg_idx += 1;
             }
@@ -493,14 +568,21 @@ fn tar_extract_dirs<'a>(words: &[&'a str]) -> Option<Vec<&'a str>> {
         if *w == "--" {
             break;
         }
-        if matches!(*w, "--extract" | "--get") {
-            extracts = true;
-        } else if !w.starts_with("--") {
+        match *w {
+            "--extract" | "--get" => extracts = true,
+            "--create" | "--append" | "--update" => writes_archive = true,
+            "--absolute-names" => absolute = true,
+            _ => {}
+        }
+        if !w.starts_with("--") {
             if let Some(b) = w.strip_prefix('-') {
                 // Letters up to the first value-taking one are flags.
                 for c in b.chars() {
-                    if c == 'x' {
-                        extracts = true;
+                    match c {
+                        'x' => extracts = true,
+                        'c' | 'r' | 'u' | 'A' => writes_archive = true,
+                        'P' => absolute = true,
+                        _ => {}
                     }
                     if TAR_VALUE_SHORT.contains(c) {
                         break;
@@ -511,10 +593,61 @@ fn tar_extract_dirs<'a>(words: &[&'a str]) -> Option<Vec<&'a str>> {
     }
     dirs.extend(write_option_values(
         opt_words,
-        TAR_WRITE_OPTS,
+        TAR_DIR_OPTS,
         TAR_VALUE_SHORT,
     ));
-    extracts.then_some(dirs)
+    archives.extend(write_option_values(
+        opt_words,
+        TAR_FILE_OPTS,
+        TAR_VALUE_SHORT,
+    ));
+    let mut out: Vec<&'a str> = Vec::new();
+    if extracts {
+        out.extend(dirs);
+        if absolute {
+            out.push("/");
+        }
+    }
+    if writes_archive {
+        out.extend(archives);
+    }
+    (extracts || writes_archive).then_some(out)
+}
+
+/// The raw paths a command's write-target OPTIONS name (the table-driven
+/// download / extract / archive writers), or `None` when `cmd` is not in a
+/// table.
+fn option_write_targets<'a>(cmd: &str, words: &[&'a str]) -> Option<Vec<&'a str>> {
+    if is_tar(cmd) {
+        return tar_write_targets(words);
+    }
+    for (cmds, opts, value_short) in WRITE_OPTION_TABLE {
+        if cmds.contains(&cmd) {
+            return Some(write_option_values(words, opts, value_short));
+        }
+    }
+    for (cmds, names) in SINGLE_DASH_WRITE_TABLE {
+        if cmds.contains(&cmd) {
+            let mut out = Vec::new();
+            for pair in words.windows(2) {
+                if names.contains(&pair[0]) {
+                    out.push(pair[1]);
+                }
+            }
+            return Some(out);
+        }
+    }
+    for (name, value_flags) in DEST_OPERAND_TABLE {
+        if *name == cmd {
+            let ops = positional_operands(words, value_flags);
+            // A remote `host:path` destination is not a local file.
+            return Some(match ops.split_last() {
+                Some((dest, init)) if !init.is_empty() => vec![*dest],
+                _ => Vec::new(),
+            });
+        }
+    }
+    None
 }
 
 const SED_VALUE_FLAGS: &[&str] = &["-e", "--expression", "-f", "--file", "-l", "--line-length"];
@@ -924,7 +1057,9 @@ fn rsync_mutated<'a>(words: &[&'a str]) -> Option<(&'static str, Vec<&'a str>)> 
         }
     }
     if out.is_empty() {
-        return None;
+        // A plain copy still WRITES its destination.
+        let dests = rsync_destinations(words).local;
+        return (!dests.is_empty()).then_some((WRITES_INTO, dests));
     }
     Some(("deletes files from", out))
 }
@@ -954,7 +1089,7 @@ fn judge(cmd: &str, raw: &str, ctx: &Ctx<'_>) -> Judged {
         return Judged::Elsewhere;
     }
     // Remote rsync operands (`host:/path`, `rsync://…`) are not local files.
-    if cmd == "rsync" && raw.split('/').next().is_some_and(|h| h.contains(':')) {
+    if matches!(cmd, "rsync" | "scp") && raw.split('/').next().is_some_and(|h| h.contains(':')) {
         return Judged::Elsewhere;
     }
     let Some(path) = expand_home(raw, ctx) else {
@@ -964,7 +1099,13 @@ fn judge(cmd: &str, raw: &str, ctx: &Ctx<'_>) -> Judged {
         Some(p) => p,
         None => return Judged::Elsewhere,
     };
-    let lexical = match ctx.scope.lexical_absolute(&spelled, ctx.base_for(cmd)) {
+    // `spelled` came out of `unquote`, so it is a value: a space or quote in
+    // it is a file-name character, and the shell-text reading would turn it
+    // into "not a literal path" and let it through as `Elsewhere`.
+    let lexical = match ctx
+        .scope
+        .lexical_absolute_value(&spelled, ctx.base_for(cmd))
+    {
         Determination::Known(l) => l,
         Determination::Undetermined(_) => return Judged::Elsewhere,
     };

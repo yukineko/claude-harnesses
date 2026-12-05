@@ -89,6 +89,18 @@ is not decided by where it is spelled"
         self.lexical_absolute_as(operand, cwd, Reading::Spelled)
     }
 
+    /// [`SafeRoots::lexical_absolute`] for an operand that is already an
+    /// UNQUOTED path value ([`Reading::Value`]): a space, quote or backslash
+    /// in it is part of the file name, not shell syntax, so it must not make
+    /// the path "not literal" (`/etc/hosts\ x` is a file in `/etc`).
+    pub(crate) fn lexical_absolute_value(
+        &self,
+        operand: &str,
+        cwd: Option<&str>,
+    ) -> Determination<String> {
+        self.lexical_absolute_as(operand, cwd, Reading::Value)
+    }
+
     /// [`SafeRoots::lexical_absolute`] under `reading` (module doc).
     pub(super) fn lexical_absolute_as(
         &self,

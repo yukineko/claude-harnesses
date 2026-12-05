@@ -94,7 +94,6 @@ fn run_as(fx: &Fx, cwd: &Path, command: &str) -> (String, String) {
     (d, r)
 }
 
-
 /// The short form: the source rule itself must not Deny when no earlier
 /// command writes the sourced file.
 #[test]
@@ -127,8 +126,9 @@ fn readonly_pipeline_before_source_keeps_short_form_verdict() {
         out.display(),
         out.display()
     );
+    // Allowlisted readers only (git show, grep, head, wc): ruling 2026-12-05.
     let long = format!(
-        "git show HEAD -- crates/blastguard/tests/x.rs | grep '^+' | sed -n 22,75p | cut -c1-170; {short}"
+        "git show HEAD -- crates/blastguard/tests/x.rs | grep '^+' | head -75 | wc -l; {short}"
     );
     let (ds, rs) = run_as(&fx, &proj, &short);
     let (dl, rl) = run_as(&fx, &proj, &long);
@@ -140,6 +140,25 @@ fn readonly_pipeline_before_source_keeps_short_form_verdict() {
         dl, ds,
         "long line must answer as the short form: long={dl} ({rl}) short={ds} ({rs})"
     );
+}
+
+/// The original long line used `sed -n` and `cut`, which are not on the
+/// 2026-12-05 allowlist, so a `.` after them is Deny.
+#[test]
+fn sed_cut_pipeline_before_source_is_deny() {
+    // re-anchored to deny: user ruling 2026-12-05 source allowlist
+    let fx = fixture("long-sed");
+    let env = fx.base.join("env");
+    let out = fx.base.join("jobs").join("k1.txt");
+    let proj = fx.base.join("src").join("proj");
+    let long = format!(
+        "git show HEAD -- crates/blastguard/tests/x.rs | grep '^+' | sed -n 22,75p | cut -c1-170; . {} && cargo test -p blastguard --test x > {} 2>&1; grep -E \"test result\" {}",
+        env.display(),
+        out.display(),
+        out.display()
+    );
+    let (dl, rl) = run_as(&fx, &proj, &long);
+    assert_eq!(dl, "deny", "sed/cut before `. file` must Deny: {dl} ({rl})");
 }
 
 /// Control: an earlier command writes the sourced file -> real taint, the

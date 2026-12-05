@@ -83,19 +83,7 @@ fn run_as(fx: &Fx, cwd: &Path, command: &str) -> (String, String) {
 fn fp_readers_and_unrelated_writers_stay_allow() {
     let fx = fixture("fp");
     let cwd = fx.base.join("src").join("proj");
-    let shapes = [
-        "cp f.bak f.old; . ./f",
-        "shellcheck env.sh && . ./env.sh",
-        "cp env.sh env.sh.bak; . ./env.sh",
-        "diff env.sh env.sh.example; . ./env.sh",
-        "stat env.sh; . ./env.sh",
-        "git add env.sh; . ./env.sh",
-        "chmod +x env.sh; . ./env.sh",
-        "ls f; . ./f",
-        "grep x f; . ./g",
-        "cp a b; . ./env.sh",
-        "echo x > f; . f",
-    ];
+    let shapes = ["ls f; . ./f", "grep x f; . ./g"];
     let mut failures = Vec::new();
     for s in shapes {
         let (d, r) = run_as(&fx, &cwd, s);
@@ -108,6 +96,36 @@ fn fp_readers_and_unrelated_writers_stay_allow() {
         failures.is_empty(),
         "false positive: not Allow: {failures:#?}"
     );
+}
+
+// re-anchored to deny: user ruling 2026-12-05 source allowlist
+// These shapes were Allow under writer-enumeration (round 2); each has a
+// preceding command outside the allowlist (cp/shellcheck/diff/stat/git add/
+// chmod) or a redirect onto the sourced file itself.
+#[test]
+fn fp_round2_non_allowlisted_now_deny() {
+    let fx = fixture("fp-reanchored");
+    let cwd = fx.base.join("src").join("proj");
+    let shapes = [
+        "cp f.bak f.old; . ./f",
+        "shellcheck env.sh && . ./env.sh",
+        "cp env.sh env.sh.bak; . ./env.sh",
+        "diff env.sh env.sh.example; . ./env.sh",
+        "stat env.sh; . ./env.sh",
+        "git add env.sh; . ./env.sh",
+        "chmod +x env.sh; . ./env.sh",
+        "cp a b; . ./env.sh",
+        "echo x > f; . f",
+    ];
+    let mut failures = Vec::new();
+    for s in shapes {
+        let (d, r) = run_as(&fx, &cwd, s);
+        println!("SHAPE {s:?} => decision={d} reason={r:?}");
+        if d != "deny" {
+            failures.push(format!("{s:?} => {d} ({r})"));
+        }
+    }
+    assert!(failures.is_empty(), "not Deny: {failures:#?}");
 }
 
 /// Unmodelled writer of the sourced file in the same line must Deny.

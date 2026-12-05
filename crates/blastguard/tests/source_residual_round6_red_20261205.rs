@@ -151,11 +151,14 @@ fn code_running_tools_not_in_table_then_source_is_deny() {
 fn git_read_controls_stay_allow() {
     check(
         "fp6",
-        &[
-            "git status; . ./env.sh",
-            "git log --oneline -3; . ./env.sh",
-            "rg foo src; . ./env.sh",
-        ],
+        &["git status; . ./env.sh", "git log --oneline -3; . ./env.sh"],
         "allow",
     );
+}
+
+/// `rg foo src` is not on the allowlist (rg can run `--pre`/`--hostname-bin`).
+#[test]
+fn rg_read_then_source_is_deny() {
+    // re-anchored to deny: user ruling 2026-12-05 source allowlist
+    check("fp6-rg", &["rg foo src; . ./env.sh"], "deny");
 }

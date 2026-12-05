@@ -970,8 +970,13 @@ blastguard cannot establish that it is outside every system directory"
             }
         })
     });
+    // `/var`, `/private/var`, `/srv` count only for a recursive or glob rm (a
+    // single named file there keeps its pre-existing verdict).
+    let wide = recursive || has_glob_meta(op);
     let is_system = |p: &str| {
-        p == "/" || crate::scope::is_inside_system_dir(p) || super::harm_mark::is_var_srv_system(p)
+        p == "/"
+            || crate::scope::is_inside_system_dir(p)
+            || (wide && super::harm_mark::is_var_srv_system(p))
     };
     let hit = if is_system(&lexical) {
         Some(lexical.clone())

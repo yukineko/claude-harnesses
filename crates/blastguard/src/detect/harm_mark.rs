@@ -267,12 +267,14 @@ pub(super) fn is_var_srv_system(p: &str) -> bool {
     !p.starts_with("/dev") && !is_var_folders(p) && crate::deletion::is_system_path(p)
 }
 
-/// macOS per-user scratch (`/var/folders/…`, `/private/var/folders/…`): not a
-/// system directory (`$TMPDIR` lives there).
+/// STRICTLY below macOS per-user scratch (`/var/folders/…`,
+/// `/private/var/folders/…`): not a system directory (`$TMPDIR` lives there).
+/// The containers themselves (`/var/folders`, and `/var/folders/*` cut back to
+/// it) stay system: deleting them deletes every user's scratch.
 fn is_var_folders(p: &str) -> bool {
     ["/var/folders", "/private/var/folders"]
         .iter()
-        .any(|d| p == *d || p.starts_with(&format!("{d}/")))
+        .any(|d| p.starts_with(&format!("{d}/")))
 }
 
 /// The statically readable spelling of `operand`: quote characters removed

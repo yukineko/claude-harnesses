@@ -1,4 +1,4 @@
-#![allow(clippy::expect_used)]
+#![allow(clippy::expect_used, clippy::panic)]
 //! RED reproduction (independent test author, 2026-12-05): suspected
 //! system-harm MARK gaps found by a verifier reading code (5aa7-gaps).
 //!
@@ -59,7 +59,6 @@ fn assert_all_marked(cmds: &[&str]) {
 }
 
 #[test]
-#[ignore = "RED(5aa7-gaps): all 4 Deny without mark (reason 'recursive rm (-r) can delete an entire directory tree'): rm -rf /var/*; env rm -rf /var/*; rm -rf /srv/*; env rm -rf /var/log/*"]
 fn wildcard_var_srv_is_marked() {
     assert_all_marked(&[
         "rm -rf /var/*",
@@ -70,7 +69,6 @@ fn wildcard_var_srv_is_marked() {
 }
 
 #[test]
-#[ignore = "RED(5aa7-gaps): all 5 Deny without mark: env rm -rf ~; sudo rm -rf ~ (reason: privilege-escalation wrappers denied as a whole); env rm -rf /home; rm -rf /home (reason names /home but unmarked); rm -rf /Users"]
 fn wrapped_home_is_marked() {
     assert_all_marked(&[
         "env rm -rf ~",
@@ -82,7 +80,6 @@ fn wrapped_home_is_marked() {
 }
 
 #[test]
-#[ignore = "RED(5aa7-gaps): Deny without mark (reason 'find -delete removes every matching file'): find /var -delete; find /srv -delete (the 11 wrapper+rm cases are marked)"]
 fn wrappers_var_srv_are_marked() {
     assert_all_marked(&[
         "sudo rm -rf /var",
@@ -102,7 +99,6 @@ fn wrappers_var_srv_are_marked() {
 }
 
 #[test]
-#[ignore = "RED(5aa7-gaps): Deny without mark (reason 'recursive rm (-r) can delete an entire directory tree'): env rm -rf '/var' (the other 8 spellings are marked)"]
 fn spellings_are_marked() {
     assert_all_marked(&[
         "env rm -rf /var/",
@@ -126,4 +122,28 @@ fn controls_not_denied() {
         !matches!(d, Decision::Deny(_)),
         "{cmd:?} must not be Deny, got {d:?}"
     );
+}
+
+/// The mark widening (var/srv, wildcard, home containers) must not reach
+/// project-relative or home-below-project paths: none may carry the mark.
+#[test]
+fn project_paths_never_marked() {
+    let failures: Vec<String> = [
+        "rm -rf ./var/x",
+        "rm -rf var/x",
+        "rm -rf target/*",
+        "rm -rf ~/proj/target",
+        "rm -rf ~/proj/target/*",
+        "rm -rf /tmp/x",
+        "env rm -rf ./var/x",
+        "env rm -rf target/*",
+    ]
+    .iter()
+    .filter_map(|c| {
+        let d = run(c);
+        d.is_system_harm()
+            .then(|| format!("{c:?} wrongly marked: {d:?}"))
+    })
+    .collect();
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
 }

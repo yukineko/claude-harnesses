@@ -181,6 +181,22 @@ fn quoted_paths(program: &str) -> Vec<String> {
         .collect()
 }
 
+/// `s` without one layer of matching single or double quotes; unchanged when
+/// the quotes do not match or the inside holds a quote of its own.
+fn unquote(s: &str) -> &str {
+    for q in ['\'', '"'] {
+        if let Some(inner) = s.strip_prefix(q).and_then(|r| r.strip_suffix(q)) {
+            if !inner.contains(q) {
+                return inner;
+            }
+        }
+    }
+    s
+}
+
+/// Account containers: deleting one deletes every home below it.
+const HOME_CONTAINERS: &[&str] = &["/home", "/Users"];
+
 /// True when `operand` of `verb` names `/`, a path at or below a system
 /// directory ([`crate::scope::is_inside_system_dir`]), a raw disk device, the
 /// home directory itself, or an irreplaceable home-level asset (`~/.ssh`,
@@ -194,6 +210,14 @@ fn quoted_paths(program: &str) -> Vec<String> {
 /// deletes ([`super::system_paths`]): an rsync that empties `$HOME` or
 /// `~/.ssh` is the same system harm as `rm -rf ~` (SUBSET.md ruling 3).
 pub(super) fn harms_system(ctx: &Ctx<'_>, verb: &str, operand: &str) -> bool {
+    // Statically readable spellings of the same path: one layer of matching
+    // quotes (`'/var'`) and a trailing `/*` (empty the directory = delete it).
+    let operand = unquote(operand);
+    let operand = match operand.strip_suffix("/*") {
+        Some("") => "/",
+        Some(dir) => dir,
+        None => operand,
+    };
     let home = ctx.scope.home_real().map(|h| h.trim_end_matches('/'));
     let expanded = match home {
         Some(h) => ["${HOME}", "$HOME", "~"]
@@ -217,7 +241,22 @@ pub(super) fn harms_system(ctx: &Ctx<'_>, verb: &str, operand: &str) -> bool {
     // The home directory and its irreplaceable assets have no escape: a
     // session whose project IS `$HOME` (cwd `~`) owns it as a safe root, and
     // `rm -rf ~` there is the worst case, not a confined one.
-    let is_home = |p: &str| home.is_some_and(|h| p.trim_end_matches('/') == h);
+    // Also the user-account containers themselves (`/home`, `/Users`) and any
+    // ancestor of the real home: deleting one deletes every home below it.
+    // The hook environment's `HOME` counts too: the word reading substitutes a
+    // bare `~` / `$HOME` with it (ruling 12) before the operand reaches here.
+    let process_home = std::env::var("HOME")
+        .ok()
+        .filter(|h| h.starts_with('/'))
+        .map(|h| h.trim_end_matches('/').to_string());
+    let is_home = |p: &str| {
+        let p = p.trim_end_matches('/');
+        HOME_CONTAINERS.contains(&p)
+            || home
+                .into_iter()
+                .chain(process_home.as_deref())
+                .any(|h| p == h || (!p.is_empty() && h.starts_with(&format!("{p}/"))))
+    };
     if candidates.iter().any(|p| is_home(p))
         || ctx
             .scope
@@ -228,7 +267,12 @@ pub(super) fn harms_system(ctx: &Ctx<'_>, verb: &str, operand: &str) -> bool {
     }
     let is_system = |p: &str| {
         let p = p.trim_end_matches('/');
-        p.is_empty() || crate::scope::is_inside_system_dir(p) || is_raw_disk(p)
+        p.is_empty()
+            || crate::scope::is_inside_system_dir(p)
+            || is_raw_disk(p)
+            // `/var`, `/private/var`, `/srv` (and below, wildcard spellings
+            // included): the deletion principle's table, minus `/dev`.
+            || (!p.starts_with("/dev") && crate::deletion::is_system_path(p))
     };
     // A system path the session owns (a project checked out under `/opt` —
     // strictly inside a safe root, as for `rm_system_harm_deny`) escapes.

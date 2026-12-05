@@ -95,7 +95,8 @@ fn perl_in_place_literal_path_is_allowed() {
     let home = unique_home("ctl1");
     let c = "perl -pi -e 's/0\\.2\\.578/0.2.579/' m.json";
     let (d, r) = run_as(c, &home, true);
-    assert_eq!(d, "allow", "{c:?} -> {d} | {r}");
+    // re-anchored to deny: user ruling 2026-12-05 perl deny-all
+    assert_eq!(d, "deny", "{c:?} -> {d} | {r}");
 }
 
 #[test]
@@ -149,7 +150,8 @@ fn perl_in_place_cluster_forms_on_cwd_file_are_allowed_in_both_modes() {
             "perl -0777pi -e 's/a/b/' m.json",
         ] {
             let (d, r) = run_as(c, &home, sub);
-            assert_eq!(d, "allow", "{c:?} subagent={sub} -> {d} | {r}");
+            // re-anchored to deny: user ruling 2026-12-05 perl deny-all
+            assert_eq!(d, "deny", "{c:?} subagent={sub} -> {d} | {r}");
         }
     }
 }

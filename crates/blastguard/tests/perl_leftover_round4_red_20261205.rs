@@ -215,7 +215,8 @@ E
 
 #[test]
 fn f1_f2_new_false_positive_controls_are_allow() {
-    assert_all_allow(
+    // re-anchored to deny: user ruling 2026-12-05 perl deny-all
+    assert_all_deny(
         "f12",
         // F1 (`Disk $d[0] system usage` heredoc text) was dropped: under the
         // 2026-12-04 user ruling any `$` in a Bash command is Deny (except in a
@@ -234,7 +235,8 @@ write;"##],
 
 #[test]
 fn existing_control_stays_allow() {
-    assert_all_allow(
+    // re-anchored to deny: user ruling 2026-12-05 perl deny-all
+    assert_all_deny(
         "ctl",
         &[
             r##"print {*STDOUT} <<E;

@@ -144,9 +144,24 @@ fn assert_all_allow(label: &str, programs: &[&str]) {
     assert!(failures.is_empty(), "{}", failures.join("\n"));
 }
 
+/// Every program must be Deny (perl deny-all ruling); prints each case's
+/// decision.
+fn assert_all_deny(label: &str, programs: &[&str]) {
+    let mut failures = Vec::new();
+    for (i, prog) in programs.iter().enumerate() {
+        let (d, r) = perl_rework_decision(&format!("{label}-{i}"), &perl_cmd(prog));
+        println!("{label}[{i}] {prog:?} => {d} ({r})");
+        if d != "deny" {
+            failures.push(format!("{prog:?} must be deny, got {d} ({r})"));
+        }
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
 #[test]
 fn earlier_heredoc_then_print_block_heredoc_stays_allow() {
-    assert_all_allow(
+    // re-anchored to deny: user ruling 2026-12-05 perl deny-all
+    assert_all_deny(
         "r6a",
         &[
             "print <<A;\nx\nA\nprint {*STDOUT} <<E;\nthe system is up\nE\n",

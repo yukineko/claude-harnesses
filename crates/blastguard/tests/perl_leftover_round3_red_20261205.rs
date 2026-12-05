@@ -236,7 +236,8 @@ write;"##,
 
 #[test]
 fn controls_stay_allow() {
-    assert_all_allow(
+    // re-anchored to deny: user ruling 2026-12-05 perl deny-all
+    assert_all_deny(
         "ctl",
         &[
             r##"print {*STDOUT} <<E;

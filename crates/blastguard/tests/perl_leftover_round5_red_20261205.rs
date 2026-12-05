@@ -173,7 +173,8 @@ fn r5_quote_like_with_open_brace_before_heredoc_is_deny() {
 
 #[test]
 fn controls_stay_allow() {
-    assert_all_allow(
+    // re-anchored to deny: user ruling 2026-12-05 perl deny-all
+    assert_all_deny(
         "ctl5",
         &[
             "print {*STDOUT} <<E;\nthe system is up\nE\n",

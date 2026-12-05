@@ -143,7 +143,8 @@ fn blocked_perl_regex_rewrite_is_not_deny_in_main_mode() {
     git(&proj, &["add", "-A"]);
     git(&proj, &["commit", "-q", "-m", "init"]);
     let (d, r) = decision(&fx, &proj, BLOCKED);
-    assert_ne!(d, "deny", "the perl regex rewrite was refused: {r}");
+    // re-anchored to deny: user ruling 2026-12-05 perl deny-all
+    assert_eq!(d, "deny", "the perl regex rewrite was not denied: {r}");
 }
 
 /// Control: a real `> \` onto an existing file outside any git work tree is

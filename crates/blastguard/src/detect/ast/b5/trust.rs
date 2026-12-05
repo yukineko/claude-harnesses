@@ -56,7 +56,7 @@ pub(in crate::detect::ast) fn injects_beyond_system_path(name: &str, value: Opti
 /// file `target` (the run's own redirects count)? The rule of
 /// [`tracked_unmodified`]: commands after the run in the text are skipped only
 /// when the run is top-level and the line has no loop or function.
-fn line_may_write(
+pub(super) fn line_may_write(
     text: &str,
     commands: &[SimpleCommand],
     run_cmd: &SimpleCommand,

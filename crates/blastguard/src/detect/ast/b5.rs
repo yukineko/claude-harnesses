@@ -671,8 +671,9 @@ fn classify_walk(
                 return Decision::Allow;
             }
             // Ruling 2026-12-06: a SwiftPM build product equals `swift run`.
-            if matches!(&target, Value::Literal(_))
-                && swiftpm_product(commands, idx, &target, judge.scope)
+            if depth == 0
+                && matches!(&target, Value::Literal(_))
+                && swiftpm_product(text, commands, idx, &target, judge.scope)
             {
                 return Decision::Allow;
             }
@@ -1638,10 +1639,14 @@ const READ_ONLY: &[&str] = &[
     "basename", "dirname", "realpath", "readlink", "stat", "cd", "unset",
 ];
 
+/// Commands whose writes are the build output the SwiftPM ruling (2026-12-06)
+/// already allows to run: not an unknown possible writer in `may_write`.
+const BUILD_TOOLS: &[&str] = &["swift"];
+
 /// Commands that write only files named in their operands.
 const NAMED_WRITERS: &[&str] = &[
     "cp", "mv", "tee", "sed", "chmod", "chown", "chgrp", "ln", "install", "truncate", "touch",
-    "rm", "rmdir", "mkdir",
+    "rm", "rmdir", "mkdir", "curl",
 ];
 
 /// `git` subcommands that change no work-tree file except through options
@@ -1761,7 +1766,7 @@ impl Target<'_> {
                     .iter()
                     .find_map(|w| literal(w).ok().filter(|s| !s.starts_with('-')))
                     .is_some_and(|s| GIT_READ_ONLY.contains(&s)));
-        if READ_ONLY.contains(&base) {
+        if READ_ONLY.contains(&base) || BUILD_TOOLS.contains(&base) {
             return false;
         }
         if !named {

@@ -7,15 +7,33 @@
 
 use harness_core::verdict::Determination;
 
-use super::{injects_beyond_system_path, sets_var_where, SimpleCommand, Value};
+use super::trust::line_may_write;
+use super::{basename, injects_beyond_system_path, sets_var_where, SimpleCommand, Target, Value};
 
 /// The SwiftPM build-output directory name.
 const BUILD_DIR: &str = ".build";
-/// The manifest a package directory must hold as a regular file.
+/// The manifest a package directory must hold as a regular file; compared
+/// case-sensitively against the directory listing (ruling 2026-12-06).
 const MANIFEST: &str = "Package.swift";
+/// First components under `.build` that hold fetched sources or tools, not
+/// the package's own build output (ruling 2026-12-06): never allowed.
+const NOT_BUILD_OUTPUT: &[&str] = &["checkouts", "artifacts", "repositories"];
 
 fn is_regular_file(path: &std::path::Path) -> bool {
     std::fs::symlink_metadata(path).is_ok_and(|m| m.file_type().is_file())
+}
+
+/// Does directory `dir` list an entry named exactly [`MANIFEST`] that is a
+/// regular file? The listing is read, not probed by path, so a case-folding
+/// filesystem cannot make `package.swift` match.
+fn has_manifest(dir: &std::path::Path) -> bool {
+    // An unreadable directory or entry is `Undetermined`: not Allow.
+    match harness_core::boundary::read_dir_entries(dir) {
+        Determination::Known(entries) => entries
+            .iter()
+            .any(|p| p.file_name().is_some_and(|n| n == MANIFEST) && is_regular_file(p)),
+        _ => false,
+    }
 }
 
 /// Is the operand `path` of `commands[run]` a regular, non-symlinked file
@@ -26,6 +44,7 @@ fn is_regular_file(path: &std::path::Path) -> bool {
 /// directory, an injecting variable on the line, or a failed inspection is
 /// `false`.
 pub(super) fn swiftpm_product(
+    text: &str,
     commands: &[SimpleCommand],
     run: usize,
     path: &Value,
@@ -34,9 +53,9 @@ pub(super) fn swiftpm_product(
     let Value::Literal(p) = path else {
         return false;
     };
-    if commands.get(run).is_none() {
+    let Some(run_cmd) = commands.get(run) else {
         return false;
-    }
+    };
     let Some(hook_cwd) = scope.session_cwd() else {
         return false;
     };
@@ -67,7 +86,7 @@ pub(super) fn swiftpm_product(
             let pkg: std::path::PathBuf = std::iter::once("/")
                 .chain(comps.iter().take(i).copied())
                 .collect();
-            is_regular_file(&pkg.join(MANIFEST))
+            has_manifest(&pkg)
         }
     }) else {
         return false;
@@ -75,7 +94,10 @@ pub(super) fn swiftpm_product(
     // `build_at` indexes `comps`; the product needs at least one component
     // under `.build`, and no `..` may follow it.
     let below = comps.get(build_at + 1..).unwrap_or(&[]);
-    if below.is_empty() || below.contains(&"..") {
+    let Some(first_below) = below.first() else {
+        return false;
+    };
+    if below.contains(&"..") || NOT_BUILD_OUTPUT.contains(first_below) {
         return false;
     }
     // No symlink at any component from `.build` down.
@@ -100,5 +122,20 @@ pub(super) fn swiftpm_product(
         return false;
     }
     // The canonical path must be the same regular file.
-    is_regular_file(std::path::Path::new(&real))
+    if !is_regular_file(std::path::Path::new(&real)) {
+        return false;
+    }
+    // No other part of the line may write the product (a `swift` command
+    // word is exempt in `may_write`, as the build tool).
+    let target = Target {
+        base: basename(&lex),
+        lex: lex.clone(),
+        real: real.clone(),
+        hook_cwd,
+        scope,
+    };
+    if target.base.is_empty() {
+        return false;
+    }
+    !line_may_write(text, commands, run_cmd, run, &target)
 }

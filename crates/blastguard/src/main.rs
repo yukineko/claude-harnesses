@@ -1206,7 +1206,12 @@ fn varexp_overlay(input: &HookInput, decision: Decision) -> Decision {
     else {
         return decision;
     };
-    match harness_core::shellexp::scan_command(cmd) {
+    // d83ff7b3 (ruling 2026-12-02): words inside a quoted heredoc body that is
+    // inert data written to a file are not shell re-entry words. Only that rule
+    // reads the view; every `$` is still judged on the whole command
+    // (ruling 2026-12-04).
+    let view = blastguard::detect::inert_heredoc_view(cmd);
+    match harness_core::shellexp::scan_command_with_reentry_text(cmd, view.as_deref()) {
         harness_core::shellexp::Scan::Clean => decision,
         harness_core::shellexp::Scan::Forbidden(why) => {
             blastguard::var_expansion_ban_call::forbidden(&why)

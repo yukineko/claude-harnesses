@@ -691,6 +691,17 @@ fn detect_bash(cmd: &str, depth: usize, ctx: &Ctx<'_>) -> Decision {
     budget::admit(cmd, depth, || detect_bash_admitted(cmd, depth, ctx))
 }
 
+/// `cmd` with the quoted heredoc bodies the shell parser shows are inert data
+/// (fed to `cat` / `tee` / `git commit -F -`, landing in no file any command of
+/// the line runs) removed; `None` when none can be removed or when an
+/// undetermined word may name the landing file (then the whole line must be
+/// judged). Used by the variable-expansion overlay so that words inside such a
+/// body do not count as shell re-entry words (backlog d83ff7b3).
+pub fn inert_heredoc_view(cmd: &str) -> Option<String> {
+    let view = heredoc_data::without_data_heredoc_bodies(cmd)?;
+    view.text_if_determined().map(str::to_string)
+}
+
 /// [`detect_bash`] after its budget checks.
 fn detect_bash_admitted(cmd: &str, depth: usize, ctx: &Ctx<'_>) -> Decision {
     if let Some(deny) = privilege_call::zsh_only_deny(cmd) {

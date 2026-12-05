@@ -164,6 +164,13 @@ pub(super) struct DataView {
 }
 
 impl DataView {
+    /// The text with the data bodies removed, only when no undetermined word
+    /// may name a landing file another command uses (`unsure` false). Else
+    /// `None`: the caller must keep judging the whole line (restrictive side).
+    pub(super) fn text_if_determined(&self) -> Option<&str> {
+        (!self.unsure).then_some(self.text.as_str())
+    }
+
     /// `verdict` (of [`DataView::text`]). When an undetermined word may name a
     /// landing file, whether the body reaches a file another command uses
     /// cannot be determined, so an Allow stands only if `whole` (the line
@@ -1166,6 +1173,9 @@ fn stdout_landing(c: &SimpleCommand) -> Option<Vec<String>> {
         let stdout = matches!(r.fd, None | Some(1));
         match r.op {
             RedirOp::Out | RedirOp::Append | RedirOp::Clobber if stdout => {}
+            // `1<> f` opens f read-write on fd 1: an output landing like `>`.
+            // A bare `<> f` is fd 0, not stdout.
+            RedirOp::InOut if r.fd == Some(1) => {}
             RedirOp::OutErr | RedirOp::AppendOutErr => {}
             RedirOp::DupOut if stdout => match &r.target {
                 RedirTarget::Fd(FdTarget::Number(2)) => continue,

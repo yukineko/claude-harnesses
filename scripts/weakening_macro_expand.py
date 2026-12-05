@@ -272,7 +272,9 @@ def _rest(raw: str, masked: str, spans):
     """`raw` (comments and string/char literals included) with every span removed
     (empty string, not a marker), as non-blank right-stripped lines -- or None
     when a span does not start at brace/paren/bracket depth 0 (judged on
-    `masked`), directly follows an attribute (a `]`), or overlaps another span.
+    `masked`), directly follows an OUTER attribute `#[..]` (an inner attribute
+    `#![..]` is exempt: it attaches to the enclosing scope, see
+    `_ends_with_outer_attr`), or overlaps another span.
     The text is compared RAW so a change that only touches a literal or a
     comment is a change. Spans are removed without a marker, so this does NOT
     show where a span sat among the remaining items: positions are constrained
@@ -395,10 +397,13 @@ _CONST_ITEM_RE = re.compile(
 # std/core/alloc path), not a same-file `macro_rules!` that is defined BEFORE
 # its first call, and not `json!` imported from / called through `serde_json`;
 # an `extern crate`; an inline or out-of-file `mod` named std/core/alloc/
-# serde_json; a `use` rooted outside std/core/alloc that starts with `{`, is a
-# glob (`*`), contains `as`, names an allowlisted or same-file macro, or (unless
-# rooted at serde_json) imports a name the file uses as a macro call, in an
-# attribute / derive, or `json`; any attribute whose first path segment is not
+# serde_json; a `use` body that does not parse into leaf paths (`_use_leaves`:
+# leading `::` stripped, nested `{..}` expanded, `self` resolved), and, per
+# LEAF (rooted is decided per leaf, not per statement), a leaf rooted outside
+# std/core/alloc that is a glob (`*`), has an `as` alias, names an allowlisted
+# or same-file macro, or (unless rooted at serde_json) imports a name the file
+# uses as a macro call, in an attribute / derive, or `json`; a bare
+# `std`/`core`/`alloc` leaf with an alias; any attribute whose first path segment is not
 # in `_ATTRS` (a `::` path such as `#[foo::test]`, `$meta`, `path`, ... all
 # refuse) and any `derive` of a non-std trait. The scans are regexes over
 # masked text (comments and literals blanked), so a macro name split from its
@@ -433,6 +438,70 @@ _KEYWORDS = frozenset(
     "loop for where unsafe".split())
 
 
+_USE_TOKEN_RE = re.compile(r"\s*(::|[A-Za-z_]\w*|[{},*])")
+
+
+def _use_leaves(body: str):
+    """Leaf paths of a `use` body: [(segments, alias_or_None, is_glob)] with a
+    leading `::` stripped, nested `{..}` expanded and a trailing `self` resolved
+    to its parent. None when the body does not parse completely (unbalanced
+    braces, stray characters, empty tree) -- the caller treats that as opaque."""
+    toks, pos, body = [], 0, body.rstrip()
+    while pos < len(body):
+        m = _USE_TOKEN_RE.match(body, pos)
+        if m is None:
+            return None
+        toks.append(m.group(1))
+        pos = m.end()
+
+    def tree(i, prefix):
+        if i < len(toks) and toks[i] == "::":
+            i += 1
+        segs = []
+        while True:
+            t = toks[i]
+            if t == "{":
+                i += 1
+                out = []
+                while True:
+                    if toks[i] == "}":
+                        return (out, i + 1) if out else None
+                    sub = tree(i, prefix + segs)
+                    if sub is None:
+                        return None
+                    out += sub[0]
+                    i = sub[1]
+                    if toks[i] == ",":
+                        i += 1
+                    elif toks[i] != "}":
+                        return None
+            if t == "*":
+                return [(prefix + segs, None, True)], i + 1
+            if not re.match(r"[A-Za-z_]", t):
+                return None
+            segs.append(t)
+            i += 1
+            if i < len(toks) and toks[i] == "::":
+                i += 1
+                continue
+            alias = None
+            if i < len(toks) and toks[i] == "as":
+                alias = toks[i + 1]
+                i += 2
+            full = prefix + segs
+            if full[-1] == "self" and len(full) > 1:
+                full = full[:-1]
+            return [(full, alias, False)], i
+
+    try:
+        res = tree(0, [])
+    except IndexError:
+        return None
+    if res is None or res[1] != len(toks):
+        return None
+    return res[0]
+
+
 def _opaque(masked: str) -> bool:
     """True when the file's code is not provably limited to allowlisted macros
     (see `_OPAQUE_RE`); every const cut is refused then."""
@@ -453,20 +522,23 @@ def _opaque(masked: str) -> bool:
             used.update(_IDENT_RE.findall(masked[m.end():cl]))
     json_ok = False
     for m in _USE_STMT_RE.finditer(masked):
-        body = m.group(1)
-        words = re.findall(r"[A-Za-z_]\w*", body)
-        if not words or words[0] in _STD_ROOTS and "as" not in words:
-            continue
-        if words[0] in _STD_ROOTS:
-            continue  # std-rooted alias: still std
-        if body.lstrip().startswith("{") or "*" in body or "as" in words:
-            return True
-        if _STD_MACROS.intersection(words) or set(defs).intersection(words):
-            return True
-        if words[0] != "serde_json" and used.intersection(words[1:]):
-            return True
-        if words[0] == "serde_json" and "json" in words:
-            json_ok = True
+        leaves = _use_leaves(m.group(1))
+        if not leaves:
+            return True  # unparsable (or empty) use tree: undetermined
+        for segs, alias, glob in leaves:
+            root = segs[0]
+            if root in _STD_ROOTS:
+                if len(segs) == 1 and (alias or glob):
+                    return True  # `use std as x` / `use std::*`-less root alias
+                continue
+            if glob or alias:
+                return True
+            if _STD_MACROS.intersection(segs) or set(defs).intersection(segs):
+                return True
+            if root != "serde_json" and used.intersection(segs[1:] or segs):
+                return True
+            if root == "serde_json" and "json" in segs:
+                json_ok = True
     for m in _MACRO_CALL_RE.finditer(masked):
         path = re.findall(r"[A-Za-z_]\w*", m.group(1))
         name = m.group(2)

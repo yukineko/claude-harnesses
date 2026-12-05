@@ -213,7 +213,20 @@ fn reaches_system_dir(p: &str) -> bool {
 /// literal cwd that does (`cd / && rm -rf etc`). Fan-out padding
 /// (`find . -exec find ...`) is fully determined and reaches none, so it is no
 /// candidate and does not consume the priority slots.
+///
+/// A literal operand that holds whitespace may be program text handed to a
+/// shell or an evaluator (`bash -c 'rm -rf /'`, `env -S '...'`, `eval`, nested
+/// `sh -c '... bash -c "..."'`): the whole word is not a system path, but the
+/// program inside it can be. Such a word is itself read as a script, to
+/// [`MAX_PAYLOAD_NEST`] levels (a deeper one is a candidate: undetermined).
 pub(super) fn is_system_harm_candidate(cmd: &str) -> bool {
+    candidate_at(cmd, 0)
+}
+
+/// Deepest payload-in-payload nesting the candidacy scan reads.
+const MAX_PAYLOAD_NEST: usize = 6;
+
+fn candidate_at(cmd: &str, nest: usize) -> bool {
     use super::ast::{Analysis, Value};
     let Analysis::Known(script) = super::ast::analyze(cmd) else {
         return true;
@@ -225,7 +238,11 @@ pub(super) fn is_system_harm_candidate(cmd: &str) -> bool {
         };
         cwd_hit
             || c.argv.iter().any(|w| match &w.value {
-                Value::Literal(v) => reaches_system_dir(v),
+                Value::Literal(v) => {
+                    reaches_system_dir(v)
+                        || (v.contains(char::is_whitespace)
+                            && (nest >= MAX_PAYLOAD_NEST || candidate_at(v, nest + 1)))
+                }
                 Value::Undetermined(_) => true,
             })
             || c.assignments

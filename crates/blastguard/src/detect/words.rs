@@ -992,11 +992,16 @@ pub(super) fn is_exhaustion_ask(d: &super::Decision) -> bool {
 /// begins and `idx` the unknown head. The tail is judged at the SAME shell depth
 /// (it is strictly shorter than the line and has one child per segment, so a
 /// chain of N unknown words is N linear steps, not N levels of the exponential
-/// tree `MAX_SHELL_DEPTH` bounds; charging a level per word answered the
-/// depth-exhausted Ask, which the caller drops, so a system-harm remove behind
-/// more than eight unknown words was Allow). A tail that opens with an
+/// tree `MAX_SHELL_DEPTH` bounds; charging a level per word hit the
+/// depth-exhausted cap after eight words, so a system-harm remove behind more
+/// unknown words went unexamined). The same-depth nesting is itself capped at
+/// `MAX_WRAPPER_CHAIN` (native stack); past it the tail is Deny when
+/// `is_system_harm_candidate` (which reads literal `-c` / `-S` / `eval`
+/// payload words as scripts too) says it may reach system harm, else the
+/// too-complex Ask, which the caller forwards (`is_exhaustion_ask`). A tail
+/// that opens with an
 /// unresolvable expansion (`myrunner "$X" sh -c '...'`) answers the command-word
-/// Ask, which the caller also drops without looking behind it; whatever the
+/// Ask, which the caller drops without looking behind it; whatever the
 /// expansion is, it is one more unknown word, so strip it and judge what
 /// follows. Only a system-harm Deny found behind it replaces the verdict.
 pub(super) fn harm_first_tail(

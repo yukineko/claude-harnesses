@@ -2176,3 +2176,13 @@ driver セッションでは `ask` を出さない機構を blastguard 自身に
 - 変わらないもの: stdin の無い `ssh host ls`、`docker exec c ls`。テスト: `remote_deferred_stdin_exec_red_20261202.rs`、`unknown_wrapper_stdin_program_red_20261202.rs`、`stdin_executor_controls_20261205.rs`。
 - 0.2.1354 の是正（verifier、`stdin_executor_verifier_20261205.rs`）: ssh の短オプションは getopt 解釈（`-Tp 22`、`-lnobody`、`-Jbastion`、値文字 B/P/J/l/p 等）、ssh の remote command は 1 語でも空白で再分割（`'bash -s'`）、`exec` / `sudo` は透過、`-s` / `--` / `-` の後ろの operand があっても interpreter は stdin を読む、`compose exec` / `at -v|-b|-q` / kubectl `-f` を修正、pyenv / asdf / conda run / npm exec は executor 行にした。未知 wrapper では option の直後の語はその値として interpreter 語に数えない（`shellcheck -s bash`、`pygmentize -l python`、`fzf --query python`）。表が Rust なのは、facts 抽出が head 一覧を toml から読めないため（例外）。
 - 証明しないこと: 表に無い executor / runner、`-c` shell の inherited stdin 経由の executor、interpreter が option の直後に来る未知 wrapper（`foo -x python`）。
+
+## node / adb は常に Allow — ユーザー裁定 2026-12-05
+
+裁定（逐語）「nodeやadbも通して」「両方常に Allow」。`node` / `adb` の呼び出しには内容判定をしない（B.5 の program file 判定・inline eval・process substitution を含む）。system harm と `$` の Deny は変わらない。
+
+- 対象は本物の `node` だけ（`src/detect/ast/node_named.rs`）。同じ行で `./node` 等を植えうる・PATH を変えうる行は例外にしない。判定は許可リスト（`.` / `source` 裁定と同じ考え方）: 同じ行の他の単純コマンドがすべて純粋な読み取りか読み取り専用の `git`（`detect/ast/rustup.rs::read_only_command`）で、`PATH` 代入が無く、`/dev/null` 以外へのリダイレクトが無いときだけ例外が成立する。別の `node` / `adb` 呼び出しも安全側に数えない（`./node` を植えうる）。読めない語は unsafe。代償として `cargo build && node x.js`・`node a.js | node b.js` は Deny（node 行単独なら Allow）。
+- `adb pull` の書き込み先は system path の書き込み対象として判定する（`detect/system_paths.rs`）: `pull` より前の未知 option は Deny、operand 1 つの pull は cwd の `.` として判定し、cwd 不明は Deny。
+- B.5 の program file 信頼判定（git 管理下で未変更のファイル・driver の信頼 root）は `src/detect/ast/b5/trust.rs` にある（`b5.rs` から純粋移動。挙動は script-quarantine.md の B.5 節のとおり）。
+- テスト: `node_adb_allow_red_20261205.rs`、`node_gap_red_20261205.rs`、`node_adb_holes_red_20261205.rs`。
+- 証明しないこと: 表に無い writer の網羅性ではなく許可リストに依存すること自体の FP 量、`adb pull` のディレクトリ書き込み先の全形。

@@ -1455,3 +1455,13 @@ reason = "section '4. ルールスキーマ(b)' subsection 'facts 語彙' and se
 path = "crates/blastguard/src/detect/ast/table_judge.rs"
 doc = "docs/specs/blastguard-declarative-rules.md"
 reason = "section '4. ルールスキーマ(b)' subsection 'facts 語彙' and section '10. facts lib の境界(h)': the call site handing the AST Table B, deny-target and cargo-floor observations to rules/ast_table.toml (mig-c9-ast-table part A); an unmatched record is refused (Deny)."
+
+[[spec]]
+path = "crates/blastguard/src/detect/ast/node_named.rs"
+doc = "docs/specs/blastguard.md"
+reason = "Section 'node / adb は常に Allow — ユーザー裁定 2026-12-05': line_unsafe_for_node, the allowlist that keeps the node exemption only when every other command of the line is a pure reader or read-only git, no PATH assignment and no non-/dev/null redirect."
+
+[[spec]]
+path = "crates/blastguard/src/detect/ast/b5/trust.rs"
+doc = "docs/specs/script-quarantine.md"
+reason = "Stage S4 Table B.5 layer: the program-file trust helpers (git-tracked unmodified files, driver-trusted roots, injecting env vars, loops/functions) moved verbatim out of b5.rs; same contract as the b5.rs binding (git-tracked unmodified files get no B.5 opinion)."

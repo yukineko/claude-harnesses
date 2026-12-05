@@ -252,6 +252,12 @@ fn judge_invocation(
         return in_place_ask.unwrap_or(Decision::Allow);
     }
 
+    // Ruling 2026-12-05: `node` is always Allow (no content judgement), in any
+    // path spelling; only the exact basename `node` counts.
+    if cmd.rsplit('/').next() == Some("node") {
+        return Decision::Allow;
+    }
+
     let shape = match stdin_operand {
         Some(op) => Shape::new(
             format!("`{cmd} {op}` reads its program from stdin"),

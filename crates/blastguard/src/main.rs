@@ -1210,11 +1210,29 @@ fn varexp_overlay(input: &HookInput, decision: Decision) -> Decision {
     // inert data written to a file are not shell re-entry words. Only that rule
     // reads the view; every `$` is still judged on the whole command
     // (ruling 2026-12-04).
-    let view = blastguard::detect::inert_heredoc_view(cmd);
-    match harness_core::shellexp::scan_command_with_reentry_text(cmd, view.as_deref()) {
-        harness_core::shellexp::Scan::Clean => decision,
-        harness_core::shellexp::Scan::Forbidden(why) => {
-            blastguard::var_expansion_ban_call::forbidden(&why)
+    //
+    // User ruling 2026-12-05 (「nodeやadbも通して」, 「両方常に Allow」): a `<(…)`
+    // handed to a bare `node` / `nodejs` is not banned. Each such `node <(` is
+    // rewritten to `node (` and the command is scanned AGAIN, so a `$` or any
+    // other process substitution elsewhere in the line is still `Forbidden`.
+    let mut text = cmd.to_string();
+    let mut rewrites = 0usize;
+    loop {
+        let view = blastguard::detect::inert_heredoc_view(&text);
+        match harness_core::shellexp::scan_command_with_reentry_text(&text, view.as_deref()) {
+            harness_core::shellexp::Scan::Clean => return decision,
+            harness_core::shellexp::Scan::Forbidden(why) => {
+                if why.starts_with("process substitution `<(`") && rewrites < 64 {
+                    if let Some(next) =
+                        blastguard::var_expansion_ban_call::rewrite_node_proc_subst(&text)
+                    {
+                        text = next;
+                        rewrites += 1;
+                        continue;
+                    }
+                }
+                return blastguard::var_expansion_ban_call::forbidden(&why);
+            }
         }
     }
 }

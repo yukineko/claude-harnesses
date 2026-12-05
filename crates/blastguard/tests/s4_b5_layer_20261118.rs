@@ -264,8 +264,9 @@ fn r1_perl_file_undetermined() {
 
 // test-weakening-justified: new RED for unbuilt S4 behaviour (2026-11-18)
 #[test]
-fn r1_node_file_undetermined() {
-    undetermined("r1node", "node x.js");
+fn r1_node_file_allow() {
+    // re-anchored to allow: user ruling 2026-12-05 node/adb always Allow
+    allow("r1node", "node x.js");
 }
 
 // test-weakening-justified: new RED for unbuilt S4 behaviour (2026-11-18)
@@ -325,8 +326,9 @@ fn r2_perl_e_undetermined() {
 
 // test-weakening-justified: new RED for unbuilt S4 behaviour (2026-11-18)
 #[test]
-fn r2_node_e_undetermined() {
-    undetermined("r2node", "node -e 1");
+fn r2_node_e_allow() {
+    // re-anchored to allow: user ruling 2026-12-05 node/adb always Allow
+    allow("r2node", "node -e 1");
 }
 
 // test-weakening-justified: new RED for unbuilt S4 behaviour (2026-11-18)
@@ -344,8 +346,9 @@ fn r2_perl_stdin_undetermined() {
 
 /// CONTROL (observed Ask / Deny at 0.2.697).
 #[test]
-fn r2_node_stdin_undetermined() {
-    undetermined("r2nodestdin", "echo 1 | node");
+fn r2_node_stdin_allow() {
+    // re-anchored to allow: user ruling 2026-12-05 node/adb always Allow
+    allow("r2nodestdin", "echo 1 | node");
 }
 
 /// CONTROL (observed Ask / Deny at 0.2.697).

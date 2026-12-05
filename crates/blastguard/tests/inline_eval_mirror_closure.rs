@@ -163,7 +163,8 @@ fn interpreter_script_file_invocation_stays_allow() {
     assert_ask("python3 script.py");
     assert_ask("python3 -u script.py");
     assert_ask("python3 -m http.server");
-    assert_ask("node server.js");
+    // re-anchored to allow: user ruling 2026-12-05 node/adb always Allow
+    assert_allow("node server.js");
     assert_ask("ruby app.rb");
 }
 
@@ -212,13 +213,13 @@ fn benign_inline_perl_payload_is_deny() {
 #[test]
 fn benign_inline_payload_is_allowed_and_the_allow_is_earned_by_reading() {
     assert_allow(r#"python3 -c "print(1)""#);
-    // Re-anchored Allow -> Ask: user ruling 2026-11-18 (S4 B.5) -- perl /
-    // ruby / node inline programs (`-e`, `-p`) are Undetermined.
-    assert_ask(r#"node -e "console.log(1)""#);
+    // re-anchored to allow: user ruling 2026-12-05 node/adb always Allow
+    assert_allow(r#"node -e "console.log(1)""#);
     assert_ask(r#"ruby -e 'puts 1'"#);
     assert_allow(r#"php -r 'echo 1;'"#);
     assert_allow(r#"lua -e 'print(1)'"#);
-    assert_ask(r#"node -p "1+1""#);
+    // re-anchored to allow: user ruling 2026-12-05 node/adb always Allow
+    assert_allow(r#"node -p "1+1""#);
     // OTHER SIDE 1 — the Allow is EARNED by reading, never a default. A payload
     // the shell will substitute, and an empty one, are both unread and must
     // still refuse to guess.
@@ -308,7 +309,8 @@ fn mirror_pipe_into_interpreter_is_not_allow() {
     assert_allow(r#"printf '%s' "import os" | node"#);
     // OTHER SIDE — a program the pipe cannot read still refuses to guess.
     assert_ask("cat evil.py | python3");
-    assert_ask("cat evil.js | node");
+    // re-anchored to allow: user ruling 2026-12-05 node/adb always Allow
+    assert_allow("cat evil.js | node");
     assert_ask("cat evil.py | python3 -");
 }
 
@@ -353,7 +355,8 @@ fn mirror_process_substitution_is_not_allow() {
     // OTHER SIDE — the substitution that emits no literal is unreadable, and
     // must land where its pipe twin lands rather than on Allow.
     assert_ask("python3 <(cat evil.py)");
-    assert_ask("node <(cat evil.js)");
+    // re-anchored to allow: user ruling 2026-12-05 node/adb always Allow
+    assert_allow("node <(cat evil.js)");
 }
 
 // ---------------------------------------------------------------------------

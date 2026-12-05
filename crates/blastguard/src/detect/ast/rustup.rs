@@ -610,15 +610,23 @@ fn may_write_path(
     }
     // The allowlist: a pure reader, or `git` with a reading subcommand as
     // its FIRST word and no writing / program-running option.
-    if base == "git" {
-        return !(args
+    !read_only_command(base, &args)
+}
+
+/// The allowlist itself: `head` (a bare command word) with `args` is a pure
+/// reader, or `git` with a reading subcommand as its FIRST word and no
+/// writing / program-running option. `printf -v` assigns a shell variable.
+/// Shared with the node exemption ([`super::node_named`]).
+pub(super) fn read_only_command(head: &str, args: &[&str]) -> bool {
+    if head == "git" {
+        return args
             .first()
             .is_some_and(|s| GIT_READ_SUBCOMMANDS.contains(s))
             && !args
                 .iter()
-                .any(|a| GIT_WRITING_OPTIONS.iter().any(|o| a.starts_with(o))));
+                .any(|a| GIT_WRITING_OPTIONS.iter().any(|o| a.starts_with(o)));
     }
-    !PURE_READERS.contains(&base)
+    PURE_READERS.contains(&head) && !(head == "printf" && args.contains(&"-v"))
 }
 
 /// Deny reason when a `.` / `source` of `cmd` follows a command off the

@@ -675,6 +675,29 @@
       }
     },
     {
+      "name": "cvewatch",
+      "description": "Deterministic CVE/advisory watch: scans lockfiles against OSV (public-registry packages only) and CISA KEV, with fail-closed feeds (a failed or unparsable feed is undetermined, never clean).",
+      "version": "0.1.0",
+      "category": "security",
+      "keywords": [
+        "security",
+        "cve",
+        "osv",
+        "rust"
+      ],
+      "license": "MIT",
+      "homepage": "https://github.com/yukineko/claude-harnesses/tree/main/crates/cvewatch",
+      "author": {
+        "name": "yukineko"
+      },
+      "source": {
+        "source": "git-subdir",
+        "url": "https://github.com/yukineko/claude-harnesses.git",
+        "path": "crates/cvewatch",
+        "ref": "main"
+      }
+    },
+    {
       "name": "session-master",
       "description": "Session group orchestration for Claude Code: one master per git common dir, a master-only serial queue, and a fail-closed PreToolUse gate that keeps push / rollout / main merge and cross-session relays on the master.",
       "version": "0.1.11",

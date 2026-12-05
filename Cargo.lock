@@ -563,6 +563,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "cvewatch"
+version = "0.1.0"
+dependencies = [
+ "harness-core",
+ "serde",
+ "serde_json",
+ "tempfile",
+]
+
+[[package]]
 name = "daily"
 version = "0.3.28"
 dependencies = [

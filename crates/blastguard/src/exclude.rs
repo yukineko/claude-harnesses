@@ -79,12 +79,12 @@ const ALLOW_GLOBS: &[&str] = &[
 ///
 /// That lift has a DATA-declared carve-out: a path matching
 /// [`WORKTREE_STILL_PROTECTED_GLOBS`] stays protected even inside a linked
-/// worktree checkout (user ruling 2026-12-01, spec
-/// docs/specs/blastguard-declarative-rules.md §11: `crates/blastguard/rules/**`
-/// is the declarative rule data blastguard itself judges by, so editing it in a
-/// worktree still asks). `Ctx::in_worktree_checkout` answers `false` for those,
-/// so every caller of the lift (Write/Edit, redirects, `sed -i`, cp/mv, tee,
-/// ...) inherits the carve-out.
+/// worktree checkout. The list is empty since user ruling 2026-12-06 (it held
+/// `crates/blastguard/rules/**` from the 2026-12-01 ruling, spec
+/// docs/specs/blastguard-declarative-rules.md §11, which that ruling
+/// supersedes). `Ctx::in_worktree_checkout` answers `false` for any entry, so
+/// every caller of the lift (Write/Edit, redirects, `sed -i`, cp/mv, tee, ...)
+/// inherits the carve-out.
 const PROTECTED_GLOBS: &[&str] = &[
     // ---- Claude Code settings & hook wiring (project, $HOME, or nested) ----
     // These decide which hooks fire, i.e. whether blastguard itself runs.
@@ -914,10 +914,13 @@ pub fn is_protected_path(path: &str) -> bool {
 /// 2026-12-01, spec docs/specs/blastguard-declarative-rules.md §11). Data, not a
 /// per-shape function: add a pattern here to keep another path protected inside
 /// worktree checkouts.
-pub const WORKTREE_STILL_PROTECTED_GLOBS: &[&str] = &[
-    "**/crates/blastguard/rules",
-    "**/crates/blastguard/rules/**",
-];
+///
+/// EMPTY since user ruling 2026-12-06 (「ここまでユーザに依頼した経路は実行できる
+/// ようにして」, route 2): `crates/blastguard/rules/**` (the 2026-12-01 entry)
+/// is editable inside a real linked worktree checkout like every other crate
+/// source. The main tree, the plugin cache and `~/.claude` are unaffected —
+/// this list only ever narrowed the linked-checkout lift.
+pub const WORKTREE_STILL_PROTECTED_GLOBS: &[&str] = &[];
 
 /// True when `path` matches [`WORKTREE_STILL_PROTECTED_GLOBS`] (on the collapsed
 /// and the `..`-resolved spelling). Any failure to compile or resolve answers

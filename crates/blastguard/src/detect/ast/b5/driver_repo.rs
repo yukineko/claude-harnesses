@@ -76,6 +76,46 @@ pub(super) fn driver_repo_script(
     mine == theirs && git_tracked_clean(scope, dir, real)
 }
 
+/// User ruling 2026-12-06 (「ここまでユーザに依頼した経路は実行できるように」,
+/// route 1): `real` (canonical) is strictly inside a REAL linked worktree
+/// checkout under the fixed container (`SafeRoots::classify_worktree_checkout`,
+/// the same fact the protected-path lift uses),
+/// is `scripts` or lies under `scripts/` of that checkout's own top level,
+/// and — when it is a file — is tracked and clean ([`git_tracked_clean`],
+/// asked from the file's own directory). Worktree-ness, tracked-ness or the
+/// top level undetermined is `false` (the Deny stands). The main tree and any
+/// other repository never match: they are not `Inside` a linked checkout.
+fn linked_wt_scripts_operand(scope: &crate::scope::SafeRoots, real: &str) -> bool {
+    let Determination::Known(crate::scope::Placement::Inside { root, .. }) =
+        scope.classify_worktree_checkout(real, None)
+    else {
+        return false;
+    };
+    let is_dir = std::fs::symlink_metadata(real).is_ok_and(|m| m.is_dir());
+    let dir = if is_dir {
+        real
+    } else {
+        match real.rsplit_once('/') {
+            Some((d, _)) => d,
+            None => return false,
+        }
+    };
+    let Determination::Known(top) = git_path(scope, dir, &["rev-parse", "--show-toplevel"]) else {
+        return false;
+    };
+    let top = top.trim_end_matches('/');
+    if top != root.trim_end_matches('/') {
+        return false;
+    }
+    let Some(rel) = real.strip_prefix(&format!("{top}/")) else {
+        return false;
+    };
+    if rel != "scripts" && !rel.starts_with("scripts/") {
+        return false;
+    }
+    is_dir || git_tracked_clean(scope, dir, real)
+}
+
 /// Is every file under `<top>/scripts` clean: no staged / unstaged change, no
 /// untracked file, and no git-ignored `conftest.py` / pytest config that
 /// pytest would still load? `false` on anything undecidable.
@@ -142,9 +182,11 @@ pub(super) fn driver_pytest_trusted(
     args: &[Word],
     scope: &crate::scope::SafeRoots,
 ) -> bool {
-    if !scope.is_driver_session() {
-        return false;
-    }
+    // Trust comes from one of two places, decided per operand below: a live
+    // driver session (the repo's own `scripts/` files), or a REAL linked
+    // worktree checkout under the fixed container (user ruling 2026-12-06,
+    // `linked_wt_scripts_operand`). Neither -> every operand fails.
+    let driver = scope.is_driver_session();
     let Some(run_cmd) = commands.get(run) else {
         return false;
     };
@@ -188,8 +230,17 @@ pub(super) fn driver_pytest_trusted(
         return false;
     }
     let mut files = 0;
-    for w in rest {
+    let mut words = rest.iter();
+    while let Some(w) = words.next() {
         let Ok(v) = literal(w) else { return false };
+        if v == "-k" {
+            // `-k EXPR` only selects test names; its operand loads no code.
+            // Both words must be literals (a `$` never reaches here as one).
+            if words.next().and_then(|e| literal(e).ok()).is_none() {
+                return false;
+            }
+            continue;
+        }
         if v.starts_with('-') {
             if !safe_pytest_flag(v) {
                 return false;
@@ -208,12 +259,24 @@ pub(super) fn driver_pytest_trusted(
         let Some(real) = scope.resolve(&lex) else {
             return false;
         };
-        if !real.ends_with(".py") || !driver_repo_script(scope, hook_cwd, &real) {
+        let is_dir = std::fs::symlink_metadata(&real).is_ok_and(|m| m.is_dir());
+        let trusted = if is_dir {
+            // A directory operand (linked-worktree mode only): its files are
+            // vouched for by `scripts_tree_clean` below (no untracked, no
+            // modified file under `scripts/`).
+            linked_wt_scripts_operand(scope, &real)
+        } else {
+            real.ends_with(".py")
+                && ((driver && driver_repo_script(scope, hook_cwd, &real))
+                    || linked_wt_scripts_operand(scope, &real))
+        };
+        if !trusted {
             return false;
         }
-        let Some((dir, _)) = real.rsplit_once('/') else {
+        let Some((parent, _)) = real.rsplit_once('/') else {
             return false;
         };
+        let dir = if is_dir { real.as_str() } else { parent };
         let Determination::Known(top) = git_path(scope, dir, &["rev-parse", "--show-toplevel"])
         else {
             return false;

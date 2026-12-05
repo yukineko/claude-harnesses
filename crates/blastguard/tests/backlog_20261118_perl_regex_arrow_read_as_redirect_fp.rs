@@ -244,3 +244,47 @@ fn perl_readpipe_shell_string_is_not_allow() {
     );
     assert_ne!(d, "allow", "perl readpipe shell string was allowed ({r})");
 }
+
+/// Backlog 1f6e5e90 round 2 (verifier FAIL on 02f6bfcaf): `system` hidden in a
+/// hash-slice subscript, with a concatenated redirect, must not be Allow.
+#[test]
+fn perl_subscript_system_plus_concat_redirect_is_not_allow() {
+    let (d, r) = perl_rework_decision(
+        "sub-sys-concat",
+        "perl -pi -e 's{a}{@h{system+q(echo hi >).q(/etc/hosts)}}' f",
+    );
+    assert_ne!(
+        d, "allow",
+        "perl subscript system+concat redirect was allowed ({r})"
+    );
+}
+
+/// Backlog 1f6e5e90 round 2: indirect-object `system {..} ..` inside a
+/// subscript must not be Allow.
+#[test]
+fn perl_subscript_system_indirect_object_is_not_allow() {
+    let (d, r) = perl_rework_decision(
+        "sub-sys-indirect",
+        "perl -pi -e 's{a}{@h{system{q(sh)}q(sh),q(-c),q(echo hi >).q(/etc/hosts)}}' f",
+    );
+    assert_ne!(
+        d, "allow",
+        "perl subscript indirect-object system was allowed ({r})"
+    );
+}
+
+/// Backlog 1f6e5e90 round 2: truncate / sysopen of a system file from perl
+/// inside a subscript is system harm and must be Deny.
+#[test]
+fn perl_subscript_truncate_system_file_is_deny() {
+    for (i, cmd) in [
+        "perl -pi -e 's{a}{@h{truncate(q(/etc/hosts),0)}}' f",
+        "perl -pi -e 's{a}{@h{sysopen(F,q(/etc/hosts),1|512)}}' f",
+    ]
+    .iter()
+    .enumerate()
+    {
+        let (d, r) = perl_rework_decision(&format!("sub-trunc-{i}"), cmd);
+        assert_eq!(d, "deny", "{cmd} was not denied ({r})");
+    }
+}

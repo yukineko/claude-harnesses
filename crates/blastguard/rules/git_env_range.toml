@@ -49,6 +49,15 @@ reason   = "{git_env_range.detail}"
 tool = "git_env_range"
 "git_env_range.classes" = ["unreadable_source"]
 
+# `~/` で始まる値 / `. ~/FILE` なのに home が不明: 展開先が決まらず、何を指すか / export するか判定不能。
+[[rule]]
+id       = "git_env_range.home_unknown"
+decision = "deny"
+reason   = "{git_env_range.detail}"
+[rule.match]
+tool = "git_env_range"
+"git_env_range.classes" = ["home_unknown"]
+
 # git config が git を動かす値を書き、同じ行の後続の git がそれを読む。
 [[rule]]
 id       = "git_env_range.config_write"

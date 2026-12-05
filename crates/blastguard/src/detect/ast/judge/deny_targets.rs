@@ -156,6 +156,22 @@ const TABLE: &[Entry] = &[
         exec_add_allowed: true,
     },
     Entry {
+        // Lifted in a linked checkout since user ruling 2026-12-06 (route 2 of
+        // ruling-20261206-user-relayed-routes-allow): this is the same lift
+        // `exclude::WORKTREE_STILL_PROTECTED_GLOBS` (now empty) gives Edit,
+        // Write and cp, so a redirect / tee into the checkout's own rule data
+        // must follow it. Outside a linked checkout the row still raises.
+        what: "the blastguard rule data in `crates/blastguard/rules/`",
+        ruling: "user ruling 2026-12-06",
+        patterns: &[
+            "**/crates/blastguard/rules",
+            "**/crates/blastguard/rules/**",
+        ],
+        effects: Effects::All,
+        lift_in_checkout: true,
+        exec_add_allowed: true,
+    },
+    Entry {
         what: "a deployed plugin `bin/` or `hooks/` under `.claude/plugins/cache/`",
         ruling: "Q4, user ruling 2026-11-14",
         patterns: &[

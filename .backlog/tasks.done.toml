@@ -104835,3 +104835,149 @@ rev = "e7f072b06faef51b647facf470c939826d304029"
 kind = "not-executed"
 executed = false
 note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"
+
+[[task]]
+id = "cce591ad"
+title = "blastguard: dd if=/dev/zero of=/tmp/x is Deny (fileops-dd-of-write), C11 test expects Allow"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "blastguard",
+    "red-on-main",
+    "false-positive",
+    "p2",
+]
+touched_files = []
+status = "done"
+notes = 'Observed at main d8c75f973. Classification (c) other / undetermined. Assertion at system_harm_mark_rules_migrated_red_20261203.rs:259: dd to a temp file under the scope must be Allow: got Deny("dd with of= writes raw bytes over a device/file"). Deny comes from rules/fileops.toml rule fileops-dd-of-write (class dd_of_write, src/detect/fileops/decide.rs:324), applied unless tee::known_allow finds a literal target in Scratch/OwnWorktree. The test builds SafeRoots::new(Some(PROJECT),Some(PROJECT),Some(HOME),None,Some(identity)) so whether /tmp/x counts as Scratch may depend on the scratch root arg being None. Readings: (1) fixture drift, no scratch root given so /tmp is not scratch (stale assert / test bug); (2) regression of dd known_allow after C11 0.2.1219 (3d40e7691), e.g. scratch_place 1e6d67a8c or C8 c3de47195. Not bisected. Suggested: run the test at 3d40e7691 vs HEAD (one targeted run each) to separate (1) from (2), then fix fixture or rule.'
+created_at = 1796317922
+updated_at = 1796447089
+weight = 0.0
+issue_number = 2050
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2050"
+issue_closed_at = 1796447093
+rev = 1
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p blastguard --test system_harm_mark_rules_migrated_red_20261203 allow_and_ask_pass_through_unmarked"
+rev = "d8c75f973c14447f29794656aa5e527249c4df8d"
+observed_at = 1796317922
+detail = """
+exit 101:  passed; 1 failed; 0 ignored; 0 measured; 7 filtered out; finished in 0.22s
+
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.10s
+     Running tests/system_harm_mark_rules_migrated_red_20261203.rs (target/debug/deps/system_harm_mark_rules_migrated_red_20261203-edd914c7d1b074ac)
+error: test failed, to rerun pass `-p blastguard --test system_harm_mark_rules_migrated_red_20261203`"""
+
+[task.closure]
+reason = "fixed"
+
+[task.closure.green]
+runner = "cargo-test"
+cmd = "cargo test -p blastguard --test system_harm_mark_rules_migrated_red_20261203"
+exit = 0
+passed = 8
+rev = "0711ba043a3fea313b1e867089b4541a3f918a3f"
+observed_at = 1796447062
+output_digest = "sha256:4a7d217fea0319d4a120581830fb5450478700e46a337a2eb5dfd36795fe5c9b"
+excerpt = """
+
+running 8 tests
+test system_harm_mark_family_migrated ... ok
+test legacy_harm_mark_site_removed ... ok
+test harm_rule_id_defined_as_marked_deny ... ok
+test system_target_mark_is_attributed_to_engine_rule ... ok
+test non_system_target_shape_deny_is_unmarked_today ... ok
+test engine_already_marks_shape_rule_system_targets ... ok
+test system_target_shape_deny_is_marked_today ... ok
+test allow_and_ask_pass_through_unmarked ... ok
+
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.54s
+
+   Compiling blastguard v0.2.1362 (/Users/yuki/src/.harness-worktrees/session-7ee2c7d1/crates/blastguard)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 26.21s
+     Running tests/system_harm_mark_rules_migrated_red_20261203.rs (target/debug/deps/system_harm_mark_rules_migrated_red_20261203-275572445500d766)
+"""
+
+[task.closure.red]
+rev = "e928383bbf3380b4716179270dcb95bd4417de84"
+kind = "not-executed"
+executed = false
+note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"
+
+[[task]]
+id = "0ac5a18d"
+title = "blastguard: 13 tests stale after 2026-12-01 variable-expansion ban (var_expansion_ban.toml preempts expected verdict)"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "blastguard",
+    "red-on-main",
+    "false-positive",
+    "p2",
+]
+touched_files = []
+status = "done"
+notes = 'Observed at main d8c75f973 (worktree triage-red-on-main), run log /Users/yuki/.claude/jobs/7ee2c7d1/tmp/triage_run.txt. Classification (a): stale assert after intentional ruling. Every command contains a variable expansion or command substitution, and the deny reason is: "blastguard (shellexp): variable expansion / substitution is banned in Bash commands (user ruling 2026-12-01): variable expansion X ... Spell every path and value literally; the only expansions allowed are HOME, PWD, CLAUDE_CODE_SESSION_ID, ? and PIPESTATUS". Rule introduced by c2b36ae85 (0.2.1226, family C3 VarExpansionBan, rules/var_expansion_ban.toml; RED 0379e56af). The rule preempts the verdict each test expected. Tests: backlog_20261116_cd_literal_then_quoted_heredoc_relative_redirect_fp: control_undeterminable_cd_with_{short_body,padded_plain_body,padded_reproducer_body}_stays_blocked (deny now for the wrong reason, no longer pin the intended block); backlog_20261118_perl_regex_arrow_read_as_redirect_fp: blocked_perl_regex_rewrite_is_not_deny_in_main_mode (assert left != right failed: the perl regex rewrite was refused ... variable expansion f); backlog_20261120_quoted_arg_redirect_text_after_cd_fp: minimal_quoted_redirect_text_no_stricter_{main,subagent}; backlog_20261120_while_read_data_heredoc_fd_redirect_fp: control_harmless_loop_verdict_is_allow; quoted_glob_arg_not_redirect_fp_20261120: control_echo_subst_shape_already_data, control_minimal_plain_arg_not_main_deny, red_minimal_function_quoted_arg; scope_redirect_relaxation_boundaries_20261108: py_payload_with_command_substitution (intended allow, got deny: command/arithmetic substitution); redirect_target_suffix_resolution: symlink_fixture_still_allows_an_ordinary_confined_suffix (P=...; : > P/absent.log must be Allow, got deny var expansion P); heredoc_quoted_body_redirect_false_positive: here_string_into_shell_with_undeterminable_operand_asks_with_marker (expected Ask+marker, got deny from the ban and, for the first sample, deny from segmentation failure: partly a different cause, re-check after re-anchoring). Suggested resolution: re-anchor each test to a literal-path spelling so the ban does not preempt (the ban is a user ruling, do not weaken it); where the ruling genuinely changes a contract, escalate per frozen-assert rule. Related but not the same tests as 3ed0722a (shell_parser_differential, likely same ban cause, unverified) and d58f5cfb (dotglob).'
+created_at = 1796317872
+updated_at = 1796447097
+weight = 0.0
+issue_number = 2048
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2048"
+issue_closed_at = 1796447100
+rev = 1
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p blastguard --test backlog_20261118_perl_regex_arrow_read_as_redirect_fp blocked_perl_regex_rewrite_is_not_deny_in_main_mode"
+rev = "d8c75f973c14447f29794656aa5e527249c4df8d"
+observed_at = 1796317872
+detail = """
+exit 101: d; 0 measured; 1 filtered out; finished in 0.83s
+
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.10s
+     Running tests/backlog_20261118_perl_regex_arrow_read_as_redirect_fp.rs (target/debug/deps/backlog_20261118_perl_regex_arrow_read_as_redirect_fp-a873c2b51ad4db04)
+error: test failed, to rerun pass `-p blastguard --test backlog_20261118_perl_regex_arrow_read_as_redirect_fp`"""
+
+[task.closure]
+reason = "fixed"
+
+[task.closure.green]
+runner = "cargo-test"
+cmd = "cargo test -p blastguard --test redirect_target_suffix_resolution"
+exit = 0
+passed = 14
+rev = "0711ba043a3fea313b1e867089b4541a3f918a3f"
+observed_at = 1796447094
+output_digest = "sha256:8c9179488d35a1efb45feec459c2a280f4f00f21211cc4f53e0797d748fd7b5a"
+excerpt = """
+
+running 14 tests
+test resolved_system_directory_suffix_is_named_for_unattended_consumers ... ok
+test decoy_inside_a_here_document_body_must_not_excuse_the_real_suffixed_redirect ... ok
+test control_the_harmless_value_really_is_allowed_when_written_literally ... ok
+test resolved_system_directory_suffix_is_denied_by_the_system_directory_axis ... ok
+test unresolvable_append_suffix_to_a_system_directory_is_not_allowed ... ok
+test decoy_rebinding_must_not_excuse_the_later_suffixed_redirect ... ok
+test resolved_confined_suffix_target_is_not_blocked ... ok
+test symlink_before_dotdot_in_a_suffix_must_not_be_resolved ... ok
+test symlink_without_a_dotdot_is_caught_by_the_symlink_axis ... ok
+test control_bare_variable_targets_keep_resolving ... ok
+test symlink_fixture_still_allows_an_ordinary_confined_suffix ... ok
+test resolved_suffixed_variable_answers_exactly_as_the_literal_spelling ... ok
+test unresolvable_suffixed_shapes_keep_the_unresolved_verdict ... ok
+test unresolvable_glob_suffix_is_judged_like_its_literal_glob_spelling ... ok
+
+test result: ok. 14 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.00s
+
+   Compiling blastguard v0.2.1362 (/Users/yuki/src/.harness-worktrees/session-7ee2c7d1/crates/blastguard)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.75s
+     Running tests/redirect_target_suffix_resolution.rs (target/debug/deps/redirect_target_suffix_resolution-1c572553b19125c7)
+"""
+
+[task.closure.red]
+rev = "e928383bbf3380b4716179270dcb95bd4417de84"
+kind = "not-executed"
+executed = false
+note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"

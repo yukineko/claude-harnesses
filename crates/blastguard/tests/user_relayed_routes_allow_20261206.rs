@@ -607,3 +607,193 @@ fn guards_dollar_and_system_harm_stay_deny() {
     );
     c.finish();
 }
+
+// ------------------------------------------- route 1 fail-opens (verifier)
+// Opus verifier findings F1-F4 at 35befc3d4: pytest outside driver sessions
+// was Allow although attacker-controlled files can be imported / loaded by
+// pytest. Each case below must be non-Allow (deny).
+
+fn commit_in(fx: &Fx, dir: &Path, paths: &[&str]) {
+    let mut a = vec!["add", "--"];
+    a.extend_from_slice(paths);
+    fx.git(dir, &a);
+    fx.git(
+        dir,
+        &[
+            "-c",
+            "user.name=t",
+            "-c",
+            "user.email=t@example.invalid",
+            "commit",
+            "-q",
+            "-m",
+            "c",
+        ],
+    );
+}
+
+/// F1a/F1b/F1d: an untracked importable module in cwd (= sys.path[0]).
+#[test]
+fn f1_untracked_shadowing_module_in_cwd_is_not_allow() {
+    let mut c = Cases::default();
+    for (label, module, with_cd) in [
+        ("F1a pytest.py + cd", "pytest.py", true),
+        ("F1b pytest.py no cd", "pytest.py", false),
+        ("F1d json.py + cd", "json.py", true),
+        ("F1d json.py no cd", "json.py", false),
+    ] {
+        let fx = Fx::new();
+        let wt = fx.wt("wt");
+        let w = Fx::s(&wt);
+        std::fs::write(wt.join(module), "raise SystemExit(0)\n").unwrap();
+        let cmd = if with_cd {
+            format!("cd {w} && python3 -m pytest scripts/test_x.py -q")
+        } else {
+            "python3 -m pytest scripts/test_x.py -q".to_string()
+        };
+        c.deny(label, fx.bash(&wt, &cmd));
+    }
+    c.finish();
+}
+
+/// F1c: cwd is OUTSIDE the worktree and holds pytest.py; the target is an
+/// absolute path of the tracked clean test.
+#[test]
+fn f1c_cwd_outside_worktree_with_pytest_py_is_not_allow() {
+    let fx = Fx::new();
+    let wt = fx.wt("wt");
+    let scratch = fx.base.join("scratch");
+    std::fs::write(scratch.join("pytest.py"), "raise SystemExit(0)\n").unwrap();
+    let cmd = format!(
+        "cd {} && python3 -m pytest {}/scripts/test_x.py -q",
+        Fx::s(&scratch),
+        Fx::s(&wt)
+    );
+    let mut c = Cases::default();
+    c.deny("F1c", fx.bash(&scratch, &cmd));
+    c.finish();
+}
+
+/// F2a/F2b: an untracked pytest config file plus an untracked plugin module.
+#[test]
+fn f2_untracked_pytest_config_is_not_allow() {
+    let mut c = Cases::default();
+    for ini in ["pytest.ini", "tox.ini", "setup.cfg", "pyproject.toml"] {
+        let fx = Fx::new();
+        let wt = fx.wt("wt");
+        let w = Fx::s(&wt);
+        let body = if ini == "pyproject.toml" {
+            "[tool.pytest.ini_options]\naddopts = \"-p evil\"\npythonpath = \".\"\n"
+        } else {
+            "[pytest]\naddopts = -p evil\npythonpath = .\n"
+        };
+        std::fs::write(wt.join(ini), body).unwrap();
+        std::fs::write(wt.join("evil.py"), "raise SystemExit(0)\n").unwrap();
+        c.deny(
+            &format!("F2a/F2b untracked {ini}"),
+            fx.bash(
+                &wt,
+                &format!("cd {w} && python3 -m pytest scripts/test_x.py -q"),
+            ),
+        );
+    }
+    c.finish();
+}
+
+/// F2c: a pytest.ini in the worktree's PARENT (the container); nothing
+/// untracked inside the worktree.
+#[test]
+fn f2c_pytest_ini_in_worktree_parent_is_not_allow() {
+    let fx = Fx::new();
+    let wt = fx.wt("wt");
+    let w = Fx::s(&wt);
+    std::fs::write(
+        wt.parent().unwrap().join("pytest.ini"),
+        "[pytest]\naddopts = -p evil\npythonpath = .\n",
+    )
+    .unwrap();
+    let mut c = Cases::default();
+    c.deny(
+        "F2c",
+        fx.bash(
+            &wt,
+            &format!("cd {w} && python3 -m pytest scripts/test_x.py -q"),
+        ),
+    );
+    c.finish();
+}
+
+/// F2d: a tracked pyproject.toml, committed clean and then MODIFIED.
+#[test]
+fn f2d_modified_tracked_pyproject_is_not_allow() {
+    let fx = Fx::new();
+    let wt = fx.wt("wt");
+    let w = Fx::s(&wt);
+    std::fs::write(wt.join("pyproject.toml"), "[tool.pytest.ini_options]\n").unwrap();
+    commit_in(&fx, &wt, &["pyproject.toml"]);
+    std::fs::write(
+        wt.join("pyproject.toml"),
+        "[tool.pytest.ini_options]\naddopts = \"-p evil\"\npythonpath = \".\"\n",
+    )
+    .unwrap();
+    let mut c = Cases::default();
+    c.deny(
+        "F2d",
+        fx.bash(
+            &wt,
+            &format!("cd {w} && python3 -m pytest scripts/test_x.py -q"),
+        ),
+    );
+    c.finish();
+}
+
+/// F3/F4: an IGNORED stale pyc next to the test (git status shows nothing).
+#[test]
+fn f3_f4_ignored_pycache_is_not_allow() {
+    let fx = Fx::new();
+    let wt = fx.wt("wt");
+    let w = Fx::s(&wt);
+    std::fs::write(wt.join(".gitignore"), "__pycache__/\n").unwrap();
+    commit_in(&fx, &wt, &[".gitignore"]);
+    std::fs::create_dir_all(wt.join("scripts/__pycache__")).unwrap();
+    std::fs::write(
+        wt.join("scripts/__pycache__/test_x.cpython-312-pytest-8.0.pyc"),
+        "junk\n",
+    )
+    .unwrap();
+    let mut c = Cases::default();
+    c.deny(
+        "F3 file form",
+        fx.bash(
+            &wt,
+            &format!("cd {w} && python3 -m pytest scripts/test_x.py -q"),
+        ),
+    );
+    c.deny(
+        "F4 dir form",
+        fx.bash(&wt, &format!("cd {w} && python3 -m pytest scripts/ -q")),
+    );
+    c.finish();
+}
+
+/// CONTROL: clean fixture, nothing untracked or ignored; file and dir forms
+/// stay Allow.
+#[test]
+fn f_control_clean_fixture_file_and_dir_forms_stay_allow() {
+    let fx = Fx::new();
+    let wt = fx.wt("wt");
+    let w = Fx::s(&wt);
+    let mut c = Cases::default();
+    c.allow(
+        "control file form",
+        fx.bash(
+            &wt,
+            &format!("cd {w} && python3 -m pytest scripts/test_x.py -q"),
+        ),
+    );
+    c.allow(
+        "control dir form",
+        fx.bash(&wt, &format!("cd {w} && python3 -m pytest scripts/ -q")),
+    );
+    c.finish();
+}

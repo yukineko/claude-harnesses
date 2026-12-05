@@ -1810,7 +1810,7 @@ def scan(repo: str, base: str, pending_msg=None) -> list:
                     )
                 )
                 and not (
-                    whole
+                    whole and not weakening_macro_expand.changed_fn_hits_template(before_src, after_src, _mask_noncode(before_src, rep), _mask_noncode(after_src, rep))
                     and fn_body_edit_is_safe(
                         before_src, after_src,
                         _mask_noncode(before_src, rep), _mask_noncode(after_src, rep),

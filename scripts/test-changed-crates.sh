@@ -188,8 +188,14 @@ fi
 # always-run targets (predicate 5: reads env / absolute paths / ignored include_*
 # files, where the tree key does not capture its inputs).
 #
-# CANNOT DETERMINE => RUN. An unreadable input file, a failed hash tool, an
-# unusable/corrupt ledger: nothing is skipped and nothing is recorded.
+# CANNOT DETERMINE => RUN. An unreadable input file, a failed hash tool or an
+# unusable state dir: nothing is skipped and nothing is recorded. A corrupt or
+# unreadable ledger FILE: nothing is skipped from it, and it is replaced by the
+# passes proven in this run. The key is recomputed after the runs; if the tree
+# changed meanwhile, nothing is recorded.
+#
+# ACCEPTED RISK: the ledger lives under HOME, so any local process running as this
+# user can forge a pass record. It is a local accelerator, not a security boundary.
 # ---------------------------------------------------------------------------
 work="$(mktemp -d)" || {
     echo "test-changed-crates: cannot create a temp dir — refusing to run unattributed" >&2
@@ -229,9 +235,19 @@ compute_key() {
     git ls-files -z -co --exclude-standard >"$work/all" 2>/dev/null || return 1
     : >"$work/present"
     : >"$work/deleted"
+    : >"$work/modes"
     while IFS= read -r -d '' f; do
         if [ -e "$f" ] || [ -L "$f" ]; then
             printf '%s\0' "$f" >>"$work/present"
+            # file mode (exec bit) and, for a symlink, its target path
+            if [ -L "$f" ]; then
+                link_to="$(readlink "$f")" || return 1
+                printf 'l %s\n' "$link_to" >>"$work/modes"
+            elif [ -x "$f" ]; then
+                printf 'x\n' >>"$work/modes"
+            else
+                printf -- '-\n' >>"$work/modes"
+            fi
         else
             printf '%s\0' "$f" >>"$work/deleted"
         fi
@@ -255,6 +271,7 @@ compute_key() {
     {
         printf 'present\n'; cat "$work/present"
         printf 'hashes\n'; cat "$work/hashes"
+        printf 'modes\n'; cat "$work/modes"
         printf 'deleted\n'; cat "$work/deleted"
         printf 'extra\n'; cat "$work/extra"; cat "$work/ehashes"
         printf 'env\n'
@@ -382,6 +399,28 @@ dir_reads_outside_tree() { # $1 = dir; scans every .rs under it
     return 1
 }
 
+# tests_tree_reads_outside <tests dir>: predicate 5 over EVERY .rs under tests/
+# (shared modules such as tests/common/mod.rs included) and over every
+# #[path = "..."] target they name, wherever it lives. Returns 0 (= always run) on
+# a hit, on a read error, and on a #[path] target that cannot be found.
+tests_tree_reads_outside() {
+    local d="$1" f p pf
+    dir_reads_outside_tree "$d" && return 0
+    find "$d" -name '*.rs' -type f >"$work/rsfiles2" || return 0
+    while IFS= read -r f; do
+        LC_ALL=C grep -Eo '#\[path[[:space:]]*=[[:space:]]*"[^"]*"' "$f" >"$work/pathattrs"
+        case "$?" in 0) ;; 1) continue ;; *) return 0 ;; esac
+        while IFS= read -r p; do
+            p="${p#*\"}"
+            p="${p%\"}"
+            case "$p" in /*) pf="$p" ;; *) pf="$(dirname "$f")/$p" ;; esac
+            [ -f "$pf" ] || return 0
+            reads_outside_tree "$pf" && return 0
+        done <"$work/pathattrs"
+    done <"$work/rsfiles2"
+    return 1
+}
+
 # run_target <pkg> <tag> <cargo selector args...>
 # Runs ONE cargo call (so --quiet output is attributable), appends its output to
 # out_file, accumulates pkg_tests / pkg_rc / pkg_ran, records a pass when proven.
@@ -432,12 +471,16 @@ run_pkg() {
         dir_reads_outside_tree "$dir/src" && src_always=1
         if [ -f "$dir/src/lib.rs" ]; then
             run_target "$pkg" lib "$src_always" --lib
-            # grep rc: 0 doctests present, 1 none, >1 could not scan => run (fail closed)
-            grep -rEq '^[[:space:]]*(///|//!).*```' "$dir/src"
-            doc_rc=$?
-            if [ "$doc_rc" -ne 1 ]; then
-                run_target "$pkg" doc "$src_always" --doc
-            fi
+            # Doc tests come from many places (///, //!, /*! */, ~~~ fences,
+            # include_str!'d READMEs), so no text heuristic decides "has none":
+            # every crate with a lib gets a normal per-target --doc call.
+            run_target "$pkg" doc "$src_always" --doc
+        fi
+        # Predicate 5 for shared test modules (mod common; #[path] targets): any
+        # hit anywhere under tests/ makes EVERY test target of this crate always-run.
+        tests_always=0
+        if [ -d "$dir/tests" ]; then
+            tests_tree_reads_outside "$dir/tests" && tests_always=1
         fi
         [ -f "$dir/src/main.rs" ] && run_target "$pkg" "bin:$pkg" "$src_always" --bin "$pkg"
         for f in "$dir"/src/bin/*.rs; do
@@ -453,7 +496,7 @@ run_pkg() {
         for f in "$dir"/tests/*.rs; do
             [ -f "$f" ] || continue
             stem="$(basename "$f" .rs)"
-            t_always=0
+            t_always="$tests_always"
             reads_outside_tree "$f" && t_always=1
             [ -d "$dir/tests/$stem" ] && dir_reads_outside_tree "$dir/tests/$stem" && t_always=1
             run_target "$pkg" "test:$stem" "$t_always" --test "$stem"
@@ -461,7 +504,7 @@ run_pkg() {
         for f in "$dir"/tests/*/main.rs; do
             [ -f "$f" ] || continue
             stem="$(basename "$(dirname "$f")")"
-            t_always=0
+            t_always="$tests_always"
             dir_reads_outside_tree "$dir/tests/$stem" && t_always=1
             run_target "$pkg" "test:$stem" "$t_always" --test "$stem"
         done
@@ -472,7 +515,6 @@ run_pkg() {
         [ "$pkg_rc" -ne 0 ] && res_word="fail"
         cost_log_line "crate=$pkg duration_ms=$((t1 - t0)) tests=$pkg_tests key=${KEY:-undetermined} result=$res_word"
     fi
-    ledger_flush
 }
 
 failed=""
@@ -499,6 +541,18 @@ for p in $pkgs; do
     fi
     rm -f "$out_file"
 done
+
+# Record passes only if the tree is byte-identical to the one the key was taken
+# from: a pass observed while the tree changed belongs to no key. A key that
+# cannot be recomputed is likewise not trusted.
+if [ "$LEDGER_USE" = 1 ] || [ "$LEDGER_USE" = 2 ]; then
+    start_key="$KEY"
+    if compute_key && [ "$KEY" = "$start_key" ]; then
+        ledger_flush
+    else
+        echo "test-changed-crates: tree changed (or became unreadable) while the tests ran — nothing recorded" >&2
+    fi
+fi
 
 if [ -n "$env_failed" ]; then
     echo "test-changed-crates: ENVIRONMENT failure for$env_failed - undetermined, not a test verdict: the target dir was cleaned (cap-target-dir.sh cargo clean) while this run was executing, deleting the test binary (NotFound on spawn). Re-run." >&2

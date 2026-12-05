@@ -1978,6 +1978,9 @@ use command_at::analyze_command_at;
 mod tests;
 
 #[cfg(test)]
+mod budget_tests;
+
+#[cfg(test)]
 mod heredoc_subst_tests;
 
 #[cfg(test)]

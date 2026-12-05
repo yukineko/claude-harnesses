@@ -599,6 +599,91 @@ const UNRECONCILED: &str = "the libtest framing of the run log did not reconcile
                             `test result:` counts do not match, or a block never closed); every \
                             matching line was taken as a result and the pass count is unknown";
 
+const PYTEST_MIXED: &str = "run log has both a libtest `test result:` line and a pytest summary \
+                            line; which one is the run is unknown";
+const PYTEST_MULTI: &str = "run log has more than one pytest summary line; the counts of the run \
+                            are unknown";
+const PYTEST_NOT_LAST: &str = "the pytest summary is not the last non-empty line of the log; the \
+                               log was truncated or has trailing output";
+const PYTEST_BAD_ENTRY: &str = "pytest log has more than one `short test summary info` header or \
+                                an unrecognised entry in it (run pytest with -rA)";
+const PYTEST_NO_ENTRIES: &str = "pytest summary has a non-zero tally but no `short test summary \
+                                 info` entries (run pytest with -rA)";
+const PYTEST_CONTRADICTS: &str = "pytest `short test summary info` entries disagree with the \
+                                  final summary tally";
+const PYTEST_UNRECOGNISED: &str = "pytest-looking summary line has an unrecognised item";
+
+/// The tally slots of a pytest final line: passed, failed (incl. errors),
+/// skipped, xfailed, xpassed.
+type Tally = [u64; 5];
+const T_PASSED: usize = 0;
+const T_FAILED: usize = 1;
+const T_SKIPPED: usize = 2;
+const T_XFAILED: usize = 3;
+const T_XPASSED: usize = 4;
+const T_NONE: usize = usize::MAX;
+
+/// pytest summary keywords -> tally slot. `deselected`, warnings and
+/// `subtests passed` (sub-cases of already-counted tests) are not tallied.
+const PYTEST_KEYWORDS: &[(&str, usize)] = &[
+    ("passed", T_PASSED),
+    ("failed", T_FAILED),
+    ("error", T_FAILED),
+    ("errors", T_FAILED),
+    ("skipped", T_SKIPPED),
+    ("deselected", T_NONE),
+    ("xfailed", T_XFAILED),
+    ("xpassed", T_XPASSED),
+    ("warning", T_NONE),
+    ("warnings", T_NONE),
+    ("subtests passed", T_NONE),
+];
+
+/// Strip the `=====` banner and the ` in 1.5s` / ` in 1.5s (0:00:01)` tail.
+/// `None` = not shaped like a pytest summary at all; `Some(None)` = shaped
+/// like one but an item is unrecognised or a number does not parse.
+fn pytest_summary_candidate(line: &str) -> Option<Option<Tally>> {
+    let t = line.trim();
+    let t = t.trim_matches('=').trim();
+    let (body, tail) = t.rsplit_once(" in ").or_else(|| {
+        t.strip_prefix("no tests ran in ")
+            .map(|rest| ("no tests ran", rest))
+    })?;
+    let tail = tail.split(" (").next().unwrap_or(tail);
+    let secs = tail.strip_suffix('s')?;
+    if secs.is_empty() || !secs.bytes().all(|b| b.is_ascii_digit() || b == b'.') {
+        return None;
+    }
+    if body == "no tests ran" {
+        return Some(Some([0; 5]));
+    }
+    // Shaped like a summary only if the first item starts with a number
+    // (ordinary log lines containing " in 3s" are not summaries).
+    let first_is_num = body
+        .split(", ")
+        .next()
+        .and_then(|i| i.split_once(' '))
+        .is_some_and(|(n, _)| n.parse::<u64>().is_ok());
+    if !first_is_num {
+        return None;
+    }
+    let mut tally: Tally = [0; 5];
+    let mut ok = true;
+    for item in body.split(", ") {
+        let parsed = item.split_once(' ').and_then(|(n, w)| {
+            let n: u64 = n.parse().ok()?;
+            let k = PYTEST_KEYWORDS.iter().find(|(k, _)| *k == w)?;
+            Some((n, k.1))
+        });
+        match parsed {
+            Some((n, slot)) if slot != T_NONE => tally[slot] = tally[slot].saturating_add(n),
+            Some(_) => {}
+            None => ok = false,
+        }
+    }
+    Some(ok.then_some(tally))
+}
+
 /// Per-test results and counts of one run, from its full log.
 ///
 /// * `tests`: name -> `"pass"` / `"fail"` / `"ignored"` from libtest
@@ -617,6 +702,22 @@ const UNRECONCILED: &str = "the libtest framing of the run log did not reconcile
 /// libtest's pretty format) takes `tests` from the conservative scan and its
 /// `counts` are `determined: false` (3a90dee4): nothing separates a real
 /// `test result:` line from a nested one, so the sum is not claimed.
+///
+/// pytest (user ruling 2026-12-06: run it with `-rA`): after ANSI stripping, a
+/// log with a pytest final summary line (`1 failed, 2 passed in 0.5s`) is read
+/// by [`pytest_result`]. `tests` comes from the `short test summary info`
+/// entries (`PASSED|FAILED|ERROR|XFAIL|XPASS|SKIPPED <nodeid>`) in the libtest
+/// shape (`pass`/`fail`/`ignored`). A `SKIPPED` entry has no nodeid: under
+/// pytest's default folding its key is the rest of the line,
+/// `[N] path:line: reason`. `counts` come from the final line and are
+/// determined only if it is the single pytest summary, the last non-empty line,
+/// and agrees with the entries. `counts.passed` is the tally's `passed` only
+/// (`xpassed` is not counted in it), `counts.failed` includes errors, and
+/// `counts.ignored` is skipped + xfailed. Otherwise `counts.determined` is
+/// `false` and `tests` is `null` (unknown), never `{}`. A determined result
+/// with a zero tally and no entries (`no tests ran`, deselected-only) also
+/// has `tests` `null`. A log that also has libtest
+/// structure keeps its libtest `tests` map and only its counts are undetermined.
 pub fn parse_test_log(log: &Path) -> (Value, Value) {
     let file = match std::fs::File::open(log) {
         Ok(f) => f,
@@ -671,7 +772,177 @@ pub fn parse_test_log(log: &Path) -> (Value, Value) {
             "result_lines": results,
         }),
     };
-    (tests_json(&tests), counts)
+    let clean: Vec<String> = lines.iter().map(|l| strip_ansi(l)).collect();
+    let pytest: Vec<Option<Tally>> = clean
+        .iter()
+        .filter_map(|l| pytest_summary_candidate(l))
+        .collect();
+    if pytest.is_empty() {
+        return (tests_json(&tests), counts);
+    }
+    let libtest = framed
+        || clean
+            .iter()
+            .any(|l| l.trim_start().starts_with("test result:"));
+    if libtest {
+        // Keep the libtest per-test map; only the counts become unknown.
+        return (
+            tests_json(&tests),
+            json!({"determined": false, "reason": PYTEST_MIXED}),
+        );
+    }
+    pytest_result(&clean, &pytest)
+}
+
+/// Remove ANSI CSI escape sequences (`ESC [ ... <final byte>`), so a coloured
+/// pytest summary is matched like a plain one.
+fn strip_ansi(line: &str) -> String {
+    let mut out = String::with_capacity(line.len());
+    let mut it = line.chars().peekable();
+    while let Some(c) = it.next() {
+        if c == '\u{1b}' && it.peek() == Some(&'[') {
+            it.next();
+            for d in it.by_ref() {
+                if ('\u{40}'..='\u{7e}').contains(&d) {
+                    break;
+                }
+            }
+        } else {
+            out.push(c);
+        }
+    }
+    out
+}
+
+/// The nodeid of a failure-style short-summary entry (`FAILED`, `ERROR`,
+/// `XFAIL`, `XPASS`): the text before ` - <message>`. A path may itself hold
+/// ` - `, so the cut is only valid AFTER the nodeid ends: a nodeid with `::`
+/// ends at the first space outside `[...]` after the first `::`. A
+/// module-level id (no `::`, e.g. a collection error) has no such anchor, so
+/// more than one ` - ` is ambiguous. `None` = ambiguous or malformed.
+fn nodeid_of(rest: &str) -> Option<&str> {
+    if let Some(i) = rest.find("::") {
+        let mut depth = 0i32;
+        let mut end = rest.len();
+        for (j, c) in rest.char_indices().skip_while(|(j, _)| *j < i + 2) {
+            match c {
+                '[' => depth += 1,
+                ']' => depth -= 1,
+                ' ' if depth <= 0 => {
+                    end = j;
+                    break;
+                }
+                _ => {}
+            }
+        }
+        let (id, tail) = rest.split_at(end);
+        if tail.is_empty() || tail.starts_with(" - ") {
+            Some(id)
+        } else {
+            None
+        }
+    } else {
+        match rest.matches(" - ").count() {
+            0 => Some(rest),
+            1 => rest.split_once(" - ").map(|(id, _)| id),
+            _ => None,
+        }
+    }
+}
+
+/// `SKIPPED [N] path:line: reason` -> N (a bare `SKIPPED path:line: reason`
+/// is 1).
+fn skipped_count(rest: &str) -> Option<u64> {
+    match rest.strip_prefix('[') {
+        None => Some(1),
+        Some(r) => r.split_once(']')?.0.parse().ok(),
+    }
+}
+
+fn pytest_undetermined(reason: &str) -> (Value, Value) {
+    (Value::Null, json!({"determined": false, "reason": reason}))
+}
+
+/// pytest (`-rA`) result: the final summary line must be the only one and the
+/// last non-empty line, and the `short test summary info` entries must agree
+/// with its whole tally (passed, failed, skipped, xfailed, xpassed). Anything
+/// else is undetermined and `tests` is `null` (unknown), never `{}`.
+fn pytest_result(clean: &[String], summaries: &[Option<Tally>]) -> (Value, Value) {
+    if summaries.len() > 1 {
+        return pytest_undetermined(PYTEST_MULTI);
+    }
+    let Some(tally) = summaries[0] else {
+        return pytest_undetermined(PYTEST_UNRECOGNISED);
+    };
+    let Some(last) = clean.iter().rposition(|l| !l.trim().is_empty()) else {
+        return pytest_undetermined(PYTEST_NOT_LAST);
+    };
+    if pytest_summary_candidate(&clean[last]).is_none() {
+        return pytest_undetermined(PYTEST_NOT_LAST);
+    }
+    let headers: Vec<usize> = clean
+        .iter()
+        .enumerate()
+        .filter(|(_, l)| l.contains("short test summary info"))
+        .map(|(i, _)| i)
+        .collect();
+    let mut tests: BTreeMap<String, T> = BTreeMap::new();
+    let mut seen: Tally = [0; 5];
+    match headers.as_slice() {
+        [] => {}
+        [h] => {
+            for l in &clean[h + 1..last] {
+                let l = l.trim();
+                if l.is_empty() {
+                    continue;
+                }
+                let (word, rest) = l.split_once(' ').unwrap_or((l, ""));
+                let (t, key, slot, n) = match word {
+                    "PASSED" => (T::Pass, Some(rest), T_PASSED, 1),
+                    "XPASS" => (T::Pass, nodeid_of(rest), T_XPASSED, 1),
+                    "FAILED" | "ERROR" => (T::Fail, nodeid_of(rest), T_FAILED, 1),
+                    "XFAIL" => (T::Ignored, nodeid_of(rest), T_XFAILED, 1),
+                    "SKIPPED" => match skipped_count(rest) {
+                        Some(n) => (T::Ignored, Some(rest), T_SKIPPED, n),
+                        None => return pytest_undetermined(PYTEST_BAD_ENTRY),
+                    },
+                    w if w.starts_with("SUBPASSED") => continue,
+                    _ => return pytest_undetermined(PYTEST_BAD_ENTRY),
+                };
+                let Some(key) = key.filter(|k| !k.is_empty()) else {
+                    return pytest_undetermined(PYTEST_BAD_ENTRY);
+                };
+                seen[slot] = seen[slot].saturating_add(n);
+                let slot = tests.entry(key.to_string()).or_insert(t);
+                if t.rank() > slot.rank() {
+                    *slot = t;
+                }
+            }
+        }
+        _ => return pytest_undetermined(PYTEST_BAD_ENTRY),
+    }
+    if tests.is_empty() && tally.iter().any(|n| *n > 0) {
+        return pytest_undetermined(PYTEST_NO_ENTRIES);
+    }
+    if seen != tally {
+        return pytest_undetermined(PYTEST_CONTRADICTS);
+    }
+    let tests = if tests.is_empty() {
+        Value::Null
+    } else {
+        tests_json(&tests)
+    };
+    (
+        tests,
+        json!({
+            "determined": true,
+            "passed": tally[T_PASSED],
+            "failed": tally[T_FAILED],
+            // skipped + xfailed; xpassed is in neither `passed` nor `ignored`.
+            "ignored": tally[T_SKIPPED] + tally[T_XFAILED],
+            "result_lines": 1,
+        }),
+    )
 }
 
 #[cfg(test)]

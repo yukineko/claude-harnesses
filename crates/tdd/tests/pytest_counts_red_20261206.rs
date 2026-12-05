@@ -112,47 +112,98 @@ fn banner(s: &str) -> String {
     format!("===== {s} =====")
 }
 
+// Ruling 2026-12-06 (AskUserQuestion answer "-rA でテストごとに照合 (推奨)"):
+// pytest proofs must use -rA. A pytest log whose short-summary entries are
+// missing, or do not match its final tally line, has undetermined counts. So
+// each determined case below carries a realistic `short test summary info`
+// section matching its tally, and a sibling assertion checks the bare
+// final-line version of the same log is determined=false.
+
+/// A realistic `-rA` log: PASSED / SKIPPED / FAILED / ERROR entries in a
+/// short-summary section, then the tally line wrapped in a banner.
+fn ra_log(passed: usize, failed: usize, errors: usize, skipped: usize, tally: &str) -> String {
+    let mut s = String::from("==== test session starts ====\ncollected items\n\n");
+    s.push_str(
+        "=========================== short test summary info ============================\n",
+    );
+    for i in 0..passed {
+        s.push_str(&format!("PASSED tests/test_x.py::test_p{i}\n"));
+    }
+    for i in 0..skipped {
+        s.push_str(&format!(
+            "SKIPPED [1] tests/test_x.py:{}: not applicable\n",
+            i + 1
+        ));
+    }
+    for i in 0..failed {
+        s.push_str(&format!(
+            "FAILED tests/test_x.py::test_f{i} - AssertionError: boom\n"
+        ));
+    }
+    for i in 0..errors {
+        s.push_str(&format!(
+            "ERROR tests/test_x.py::test_e{i} - RuntimeError: setup\n"
+        ));
+    }
+    s.push_str(&banner(tally));
+    s.push('\n');
+    s
+}
+
 #[test]
 fn pytest_all_passed_with_subtests_and_deselected() {
-    assert_counts(WEAKENING, 319, 0);
+    assert_counts(&ra_log(319, 0, 0, 2, WEAKENING), 319, 0);
+    assert_undetermined(WEAKENING);
 }
 
 #[test]
 fn pytest_failed_and_passed_mixed() {
-    assert_counts(WITH_FAILS, 316, 3);
+    assert_counts(&ra_log(316, 3, 0, 2, WITH_FAILS), 316, 3);
+    assert_undetermined(WITH_FAILS);
 }
 
 #[test]
 fn pytest_one_failed_fifteen_passed() {
-    assert_counts("1 failed, 15 passed in 5.85s", 15, 1);
+    let t = "1 failed, 15 passed in 5.85s";
+    assert_counts(&ra_log(15, 1, 0, 0, t), 15, 1);
+    assert_undetermined(t);
 }
 
 #[test]
 fn pytest_five_passed() {
-    assert_counts("5 passed in 0.10s", 5, 0);
+    let t = "5 passed in 0.10s";
+    assert_counts(&ra_log(5, 0, 0, 0, t), 5, 0);
+    assert_undetermined(t);
 }
 
 #[test]
 fn pytest_banner_wrapped_lines() {
-    assert_counts(&banner(WEAKENING), 319, 0);
-    assert_counts(&banner(WITH_FAILS), 316, 3);
-    assert_counts(&banner("1 failed, 15 passed in 5.85s"), 15, 1);
-    assert_counts(&banner("5 passed in 0.10s"), 5, 0);
+    assert_counts(&ra_log(319, 0, 0, 2, WEAKENING), 319, 0);
+    assert_counts(&ra_log(316, 3, 0, 2, WITH_FAILS), 316, 3);
+    assert_counts(&ra_log(15, 1, 0, 0, "1 failed, 15 passed in 5.85s"), 15, 1);
+    assert_counts(&ra_log(5, 0, 0, 0, "5 passed in 0.10s"), 5, 0);
+    // Bare banner-wrapped final lines, no short summary: undetermined.
+    assert_undetermined(&banner(WEAKENING));
+    assert_undetermined(&banner(WITH_FAILS));
+    assert_undetermined(&banner("1 failed, 15 passed in 5.85s"));
+    assert_undetermined(&banner("5 passed in 0.10s"));
 }
 
 #[test]
 fn pytest_banner_with_preceding_session_output() {
-    let log = format!(
-        "==== test session starts ====\ncollected 5 items\n\n.....\n\n{}\n",
-        banner("5 passed in 0.10s")
-    );
+    let head = "==== test session starts ====\ncollected 5 items\n\n.....\n\n";
+    let log = format!("{head}{}", ra_log(5, 0, 0, 0, "5 passed in 0.10s"));
     assert_counts(&log, 5, 0);
+    let bare = format!("{head}{}\n", banner("5 passed in 0.10s"));
+    assert_undetermined(&bare);
 }
 
 #[test]
 fn pytest_errors_count_as_failures() {
-    assert_counts("2 errors in 0.5s", 0, 2);
-    assert_counts("1 failed, 1 error in 1s", 0, 2);
+    assert_counts(&ra_log(0, 0, 2, 0, "2 errors in 0.5s"), 0, 2);
+    assert_counts(&ra_log(0, 1, 1, 0, "1 failed, 1 error in 1s"), 0, 2);
+    assert_undetermined("2 errors in 0.5s");
+    assert_undetermined("1 failed, 1 error in 1s");
 }
 
 #[test]

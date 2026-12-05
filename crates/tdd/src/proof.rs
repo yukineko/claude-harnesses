@@ -246,7 +246,13 @@ fn run_evidence(root: &Path, cfg: &Config, out: &runner::Outcome) -> serde_json:
 /// pass everything RED failed". `null` (NOT an empty list) when the RED proof
 /// has no readable `tests` map (an older tdd, or an unreadable file): "RED's
 /// failing set is unknown" must not read as "RED failed nothing".
-fn red_failed_tests(red_path: &Path) -> serde_json::Value {
+///
+/// A module-level id (pytest collection error `ERROR tests/t.py - ...`: a
+/// path with no `::`) can never be a name GREEN reports. It is resolved
+/// against GREEN's `tests` map: satisfied (dropped) only if GREEN has at least
+/// one test named `<module>::...` and every such test is `"pass"`; otherwise
+/// the id is kept, so merge_proof (f) still refuses.
+fn red_failed_tests(red_path: &Path, green_tests: &serde_json::Value) -> serde_json::Value {
     let tests = match harness_core::boundary::read_to_string(red_path) {
         Determination::Known(Some(text)) => serde_json::from_str::<serde_json::Value>(&text)
             .ok()
@@ -257,11 +263,30 @@ fn red_failed_tests(red_path: &Path) -> serde_json::Value {
         Some(map) => serde_json::Value::Array(
             map.iter()
                 .filter(|(_, v)| v.as_str() == Some("fail"))
+                .filter(|(k, _)| !module_resolved(k, green_tests))
                 .map(|(k, _)| serde_json::Value::String(k.clone()))
                 .collect(),
         ),
         None => serde_json::Value::Null,
     }
+}
+
+/// True iff `id` is a module-level path id (no `::`, ends in `.py` or has a
+/// `/`) and GREEN has >= 1 test under `<id>::` with every one `"pass"`.
+fn module_resolved(id: &str, green_tests: &serde_json::Value) -> bool {
+    if id.contains("::") || !(id.ends_with(".py") || id.contains('/')) {
+        return false;
+    }
+    let prefix = format!("{id}::");
+    let Some(map) = green_tests.as_object() else {
+        return false;
+    };
+    let under: Vec<&serde_json::Value> = map
+        .iter()
+        .filter(|(k, _)| k.starts_with(&prefix))
+        .map(|(_, v)| v)
+        .collect();
+    !under.is_empty() && under.iter().all(|v| v.as_str() == Some("pass"))
 }
 
 fn merge_into(base: &mut serde_json::Value, extra: serde_json::Value) {
@@ -752,7 +777,7 @@ pub fn green(
         "author": author,
     });
     merge_into(&mut proof, run_evidence(root, cfg, &out));
-    proof["red_failed_tests"] = red_failed_tests(&red_path);
+    proof["red_failed_tests"] = red_failed_tests(&red_path, &out.tests);
     write_artifact(&path, &proof)?;
     println!(
         "🟢 GREEN recorded for `{task}` — tests pass after RED.\n   {}",

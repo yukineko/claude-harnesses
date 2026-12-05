@@ -341,7 +341,7 @@ def expand_or_untouched_is_safe(before: str, after: str, masked_b: str, masked_a
         for lines, whole, rawtxt in ((lb[i1:i2], masked_b, before), (la[j1:j2], masked_a, after)):
             for ln in lines:
                 cm = _CONST_LINE_RE.match(ln)
-                if cm is None:
+                if cm is None or _OPAQUE_RE.search(whole):
                     return False
                 if len(re.findall(r"(?<![\w$])" + re.escape(cm.group(1)) + r"(?!\w)", whole)) != 1:
                     return False

@@ -255,3 +255,45 @@ fn var_folders_container_marked() {
 fn parallel_feed_does_not_unmark_inner_harm() {
     assert_all_marked(&["printf x | parallel --pipe sh -c 'rm -rf /'"]);
 }
+
+/// `find -fprint` into a single file under /var or /srv is not system harm.
+#[test]
+fn single_file_find_fprint_var_srv_not_denied() {
+    let failures: Vec<String> = [
+        "find . -fprint /var/log/myapp/out.txt",
+        "find . -fprint /srv/www/list.txt",
+    ]
+    .iter()
+    .filter_map(|c| {
+        let d = run(c);
+        matches!(d, Decision::Deny(_)).then(|| format!("{c:?} must not be Deny, got {d:?}"))
+    })
+    .collect();
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
+/// Single-file ops under /var and /srv keep their base verdict (Deny without
+/// the system-harm mark).
+#[test]
+fn single_file_truncate_var_keeps_base_verdict_unmarked() {
+    let c = "truncate -s 0 /var/log/app.log";
+    let d = run(c);
+    assert!(
+        !d.is_system_harm(),
+        "{c:?} must not be marked system harm, got {d:?}"
+    );
+}
+
+#[test]
+fn parallel_and_find_exec_var_srv_marked() {
+    assert_all_marked(&["parallel rm -rf ::: /var", "find /srv -exec rm -rf {} +"]);
+}
+
+/// run() has no TMPDIR, so nothing under /var/folders is the session's own.
+#[test]
+fn other_var_folders_bucket_marked() {
+    assert_all_marked(&[
+        "find /var/folders/zz/other -delete",
+        "rm -f /var/folders/zz/*",
+    ]);
+}

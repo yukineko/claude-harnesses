@@ -33,7 +33,8 @@ out. `expand_or_untouched_is_safe` returns True only when ALL of these hold:
       another proven-unreferenced top-level item (`_unreached_changed_consts`;
       any `use`, type/impl item, macro text or inline `{NAME` format
       occurrence outside such spans blocks; an out-of-file `mod x;`,
-      `#[macro_use]`, `include!` or `paste!` anywhere refuses every cut). This
+      `#[macro_use]`, `r#` raw identifier, or any macro call outside the std
+      allowlist / same-file `macro_rules!` anywhere refuses every cut). This
       proves "no GENERATED test reads it", not "no test reads it". Case (a)
       also refuses an inline `{NAME` occurrence in the raw text. Any change to `use`, `fn`, `impl`, `mod`, attributes, a
       literal or a comment outside those items is not proven;
@@ -341,7 +342,7 @@ def expand_or_untouched_is_safe(before: str, after: str, masked_b: str, masked_a
         for lines, whole, rawtxt in ((lb[i1:i2], masked_b, before), (la[j1:j2], masked_a, after)):
             for ln in lines:
                 cm = _CONST_LINE_RE.match(ln)
-                if cm is None or _OPAQUE_RE.search(whole):
+                if cm is None or _opaque(whole):
                     return False
                 if len(re.findall(r"(?<![\w$])" + re.escape(cm.group(1)) + r"(?!\w)", whole)) != 1:
                     return False
@@ -354,12 +355,51 @@ def expand_or_untouched_is_safe(before: str, after: str, masked_b: str, masked_a
 
 _CONST_ITEM_RE = re.compile(
     r"(?<![\w$])(?:pub(?:\s*\([^()]*\))?\s+)?(?:const|static)\s+(?:mut\s+)?([A-Za-z_]\w*)\s*:")
-# Code the file's own text cannot bound: an out-of-file `mod x;`, `#[macro_use]`,
-# `include!` and identifier-building macros -- any of them in the file refuses
-# every const cut.
-_OPAQUE_RE = re.compile(
-    r"\bmod\s+[A-Za-z_]\w*\s*;|#\s*\[\s*macro_use\b|\binclude(?:_str|_bytes)?\s*!"
-    r"|\bpaste\s*!|\bconcat_idents\s*!")
+# ALLOWLIST precondition for every const cut: the masked code of the file may
+# use only macros we can account for. Refused outright: `r#` (raw identifiers
+# hide names from the identifier scan), an out-of-file `mod x;`, `#[macro_use]`
+# / `#![macro_use]`, and any macro invocation `ident!` / `path::ident!` that is
+# neither a std macro below (bare, or reached through a std/core/alloc path)
+# nor a `macro_rules!` defined in this same file (its body is file text, so a
+# name used in it is already an occurrence). A `use` of an allowlisted name
+# from outside std/core/alloc is refused too (it could shadow the std macro).
+_OPAQUE_RE = re.compile(r"\bmod\s+[A-Za-z_]\w*\s*;|#\s*!?\s*\[\s*macro_use\b|(?<![\w])r#")
+_STD_MACROS = frozenset(
+    "assert assert_eq assert_ne debug_assert debug_assert_eq debug_assert_ne "
+    "format format_args vec panic println print eprintln eprint write writeln "
+    "matches unreachable todo unimplemented dbg concat stringify include_str "
+    "env line file column cfg".split())
+_STD_ROOTS = frozenset(("std", "core", "alloc"))
+_MACRO_CALL_RE = re.compile(
+    r"((?:::\s*)?(?:[A-Za-z_]\w*\s*::\s*)*)([A-Za-z_]\w*)\s*!(?!=)")
+_USE_STMT_RE = re.compile(r"\buse\b([^;]*);")
+# a keyword followed by the unary `!` operator is not a macro call
+_KEYWORDS = frozenset(
+    "if while return match in else let break continue yield await mut as move "
+    "loop for where unsafe".split())
+
+
+def _opaque(masked: str) -> bool:
+    """True when the file's code is not provably limited to allowlisted macros
+    (see `_OPAQUE_RE`); every const cut is refused then."""
+    if _OPAQUE_RE.search(masked):
+        return True
+    local = set(re.findall(r"\bmacro_rules\s*!\s*([A-Za-z_]\w*)", masked))
+    for m in _MACRO_CALL_RE.finditer(masked):
+        path = re.findall(r"[A-Za-z_]\w*", m.group(1))
+        name = m.group(2)
+        if name == "macro_rules" or (not path and name in _KEYWORDS):
+            continue
+        if path:
+            if path[0] not in _STD_ROOTS or name not in _STD_MACROS:
+                return True
+        elif name not in _STD_MACROS and name not in local:
+            return True
+    for m in _USE_STMT_RE.finditer(masked):
+        words = re.findall(r"[A-Za-z_]\w*", m.group(1))
+        if words and words[0] not in _STD_ROOTS and _STD_MACROS.intersection(words):
+            return True
+    return False
 _IDENT_RE = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
 
 
@@ -396,14 +436,20 @@ def _unreached_changed_consts(before, after, masked_b, masked_a, tests_b, tests_
     alias, a struct/enum/type/impl/trait item, a macro invocation or template,
     an inline `{NAME}` format argument in a string, a nested fn -- means no cut.
     The proof is "no GENERATED test reads it" (plain tests may read it -- that
-    is the point), not "no test reads it". A file with an out-of-file
-    `mod x;`, `#[macro_use]`, `include!` or `paste!` / `concat_idents!` is
-    refused outright (`_OPAQUE_RE`). LIMITS (not proven): a name built by
-    `concat!` and a top-level fn reached only by a mechanism that never writes
-    its name (e.g. `#[ctor]`-style attribute registration). An
+    is the point), not "no test reads it". ALLOWLIST precondition (`_opaque`):
+    the file's masked code must contain no `r#`, no out-of-file `mod x;`, no
+    `#[macro_use]` / `#![macro_use]`, and only macro calls that are in the
+    fixed std allowlist (`_STD_MACROS`, bare or via a std/core/alloc path) or
+    are `macro_rules!` defined in the same file; anything else refuses every
+    cut. LIMITS (not proven): the allowlist cannot see a std macro name
+    shadowed by a same-file `macro_rules!` of that name (its body is file text,
+    so a use of the const inside it is still an occurrence), a name built from
+    pieces at expansion time by an allowlisted macro, and a top-level fn
+    reached only by a mechanism that never writes its name (e.g.
+    `#[ctor]`-style attribute registration). An
     undeterminable item (duplicate or undelimitable) answers no span, so the
     caller keeps refusing."""
-    if _OPAQUE_RE.search(masked_b) or _OPAQUE_RE.search(masked_a):
+    if _opaque(masked_b) or _opaque(masked_a):
         return [], []
     cb, ca = _const_items(masked_b), _const_items(masked_a)
     fb, fa = _fn_bodies(masked_b), _fn_bodies(masked_a)

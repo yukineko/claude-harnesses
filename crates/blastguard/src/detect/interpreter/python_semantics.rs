@@ -1349,6 +1349,7 @@ pub(super) fn path_mutation_verdict(src: &str, depth: usize, ctx: &Ctx<'_>) -> D
         rows: std::cell::RefCell::new(Vec::new()),
         redirects_are_data: false,
         program_is_python: false,
+        program_is_inert_perl: false,
     };
     let sink_ctx = Ctx {
         program_text_redirects: Some(&undeterminable),

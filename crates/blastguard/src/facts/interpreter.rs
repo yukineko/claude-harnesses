@@ -27,6 +27,9 @@ pub mod class {
     pub const SHELL_LINE_RELAYED: &str = "shell-line-relayed";
     pub const ARGV_RELAYED: &str = "argv-relayed";
     pub const LINE_BREAKS_LOST: &str = "line-breaks-lost";
+    /// A Perl program that runs a shell string through `readpipe`, which no
+    /// literal scan reaches (`q(…)`, concatenation): the string is unjudged.
+    pub const PERL_READPIPE_UNJUDGED: &str = "perl-readpipe-unjudged";
     pub const PYTHON_UNTOKENISABLE: &str = "python-untokenisable";
     /// A Python program fed on stdin: no stand-in line can replace its body.
     pub const PYTHON_STDIN_BODY_NO_STAND_IN: &str = "python-stdin-body-no-stand-in";

@@ -882,7 +882,7 @@ fn detect_bash_rules(cmd: &str, depth: usize, ctx: &Ctx<'_>) -> Decision {
         if raw_target.is_empty()
             && (ctx
                 .program_text_redirects
-                .is_some_and(|s| s.program_is_python)
+                .is_some_and(|s| s.program_is_python || s.program_is_inert_perl)
                 || seg_idx.is_some_and(|i| program_body.get(i) == Some(&true)))
         {
             continue;

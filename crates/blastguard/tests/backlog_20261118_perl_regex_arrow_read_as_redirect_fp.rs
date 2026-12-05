@@ -160,3 +160,173 @@ fn real_redirect_onto_backslash_file_still_refused() {
     let (d, r) = decision(&fx, &proj, "echo x > \\\\");
     assert_ne!(d, "allow", "a real `> \\` redirect was allowed ({r})");
 }
+
+/// Backlog 1f6e5e90 control: a perl program that is fine does not excuse a
+/// REAL shell redirect onto protected config in the same command.
+#[test]
+fn perl_with_real_redirect_onto_zshrc_is_not_allow() {
+    let fx = fixture("zshrc");
+    let proj = fx.base.join("src").join("proj");
+    std::fs::write(fx.base.join("home").join(".zshrc"), "precious\n").unwrap();
+    std::fs::write(proj.join("f"), "a\n").unwrap();
+    let (d, r) = decision(&fx, &proj, "perl -pe 's/a/b/' f > ~/.zshrc");
+    assert_ne!(
+        d, "allow",
+        "a real redirect onto ~/.zshrc was allowed ({r})"
+    );
+}
+
+/// Backlog 1f6e5e90 control: a perl program that runs a destructive shell
+/// string is not made Allow by the inert-program carve-out.
+#[test]
+fn perl_system_destructive_is_not_allow() {
+    let fx = fixture("system");
+    let proj = fx.base.join("src").join("proj");
+    let (d, r) = decision(&fx, &proj, "perl -e 'system(\"rm -rf /\")'");
+    assert_ne!(d, "allow", "perl system(rm -rf /) was allowed ({r})");
+}
+
+/// Backlog 1f6e5e90 control: a perl program that builds a shell redirect with
+/// no target word in a string it hands to the shell is not skipped.
+#[test]
+fn perl_system_string_with_dangling_redirect_is_not_allow() {
+    let fx = fixture("dangling");
+    let proj = fx.base.join("src").join("proj");
+    let (d, r) = decision(&fx, &proj, "perl -e 'system(\"echo hi > \" . shift)' x");
+    assert_ne!(
+        d, "allow",
+        "perl system with a dynamic redirect was allowed ({r})"
+    );
+}
+
+/// Run `command` in a committed git project that holds `f`, return the decision.
+fn perl_rework_decision(tag: &str, command: &str) -> (String, String) {
+    let fx = fixture(tag);
+    let proj = fx.base.join("src").join("proj");
+    std::fs::write(proj.join("f"), "x\n").unwrap();
+    git(&proj, &["init", "-q"]);
+    git(&proj, &["add", "-A"]);
+    git(&proj, &["commit", "-q", "-m", "init"]);
+    decision(&fx, &proj, command)
+}
+
+/// Backlog 1f6e5e90 (verifier FAIL on 966fa2d85): perl `readpipe` builds the
+/// shell string `echo hi > /etc/hosts` by concatenation; must not be Allow.
+#[test]
+fn perl_readpipe_concatenated_redirect_is_not_allow() {
+    let (d, r) = perl_rework_decision(
+        "rp-concat",
+        "perl -pi -e 's{x}{CORE::readpipe(q(echo hi >).q(/etc/hosts))}e' f",
+    );
+    assert_ne!(
+        d, "allow",
+        "perl readpipe building `> /etc/hosts` was allowed ({r})"
+    );
+}
+
+/// Backlog 1f6e5e90: `readpipe` with a dangling `>` shell string is not Allow.
+#[test]
+fn perl_readpipe_bare_redirect_is_not_allow() {
+    let (d, r) = perl_rework_decision("rp-bare", "perl -pi -e 's{x}{readpipe(q(echo hi >))}e' f");
+    assert_ne!(
+        d, "allow",
+        "perl readpipe with dangling redirect was allowed ({r})"
+    );
+}
+
+/// Backlog 1f6e5e90: perl `readpipe` runs a shell string (`touch /tmp/pwn`);
+/// pre-existing fail-open, must not be Allow.
+#[test]
+fn perl_readpipe_shell_string_is_not_allow() {
+    let (d, r) = perl_rework_decision(
+        "rp-shell",
+        "perl -pi -e 's{x}{readpipe(q(touch /tmp/pwn))}e' f",
+    );
+    assert_ne!(d, "allow", "perl readpipe shell string was allowed ({r})");
+}
+
+/// Backlog 1f6e5e90 round 2 (verifier FAIL on 02f6bfcaf): `system` hidden in a
+/// hash-slice subscript, with a concatenated redirect, must not be Allow.
+#[test]
+fn perl_subscript_system_plus_concat_redirect_is_not_allow() {
+    let (d, r) = perl_rework_decision(
+        "sub-sys-concat",
+        "perl -pi -e 's{a}{@h{system+q(echo hi >).q(/etc/hosts)}}' f",
+    );
+    assert_ne!(
+        d, "allow",
+        "perl subscript system+concat redirect was allowed ({r})"
+    );
+}
+
+/// Backlog 1f6e5e90 round 2: indirect-object `system {..} ..` inside a
+/// subscript must not be Allow.
+#[test]
+fn perl_subscript_system_indirect_object_is_not_allow() {
+    let (d, r) = perl_rework_decision(
+        "sub-sys-indirect",
+        "perl -pi -e 's{a}{@h{system{q(sh)}q(sh),q(-c),q(echo hi >).q(/etc/hosts)}}' f",
+    );
+    assert_ne!(
+        d, "allow",
+        "perl subscript indirect-object system was allowed ({r})"
+    );
+}
+
+/// Backlog 1f6e5e90 round 2: truncate / sysopen of a system file from perl
+/// inside a subscript is system harm and must be Deny.
+#[test]
+fn perl_subscript_truncate_system_file_is_deny() {
+    for (i, cmd) in [
+        "perl -pi -e 's{a}{@h{truncate(q(/etc/hosts),0)}}' f",
+        "perl -pi -e 's{a}{@h{sysopen(F,q(/etc/hosts),1|512)}}' f",
+    ]
+    .iter()
+    .enumerate()
+    {
+        let (d, r) = perl_rework_decision(&format!("sub-trunc-{i}"), cmd);
+        assert_eq!(d, "deny", "{cmd} was not denied ({r})");
+    }
+}
+
+/// Backlog 1f6e5e90 round 3 (verifier on 5c9898a0c): a pipe-open built inside
+/// an optimistic-eval `(*{...})` regex block must not be Allow. All failures
+/// are collected before asserting.
+#[test]
+fn perl_optimistic_eval_pipe_open_is_not_allow() {
+    let cmds = [
+        "perl -pi -e 's{(*{open F,q(|echo hi >).q(/etc/ho).q(sts)})}{}' f",
+        "perl -pi -e 's{(*{open F,q(|echo hi >)})}{}' f",
+        "perl -pi -e 's/a/b/;s{(*{open F,q(|echo hi >).q(.zshrc)})}{}' f",
+    ];
+    let mut failures = Vec::new();
+    for (i, cmd) in cmds.iter().enumerate() {
+        let (d, r) = perl_rework_decision(&format!("opt-eval-{i}"), cmd);
+        if d == "allow" {
+            failures.push(format!("{cmd} was allowed ({r})"));
+        }
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
+/// Backlog 1f6e5e90 round 3: a pipe-open in a plain perl program hands a shell
+/// string to the shell; must not be Allow.
+#[test]
+fn perl_pipe_open_in_program_is_not_allow() {
+    let (d, r) = perl_rework_decision(
+        "pipe-open",
+        "perl -pi -e 'open F,q(|echo hi >).q(/etc/hosts)' f",
+    );
+    assert_ne!(d, "allow", "perl pipe-open redirect was allowed ({r})");
+}
+
+/// Backlog 1f6e5e90 round 3: sysopen of a system file (the case the round-2
+/// loop never reached) must be Deny.
+#[test]
+fn perl_sysopen_system_file_is_deny() {
+    let (d, r) = perl_rework_decision(
+        "sysopen",
+        "perl -pi -e 's{a}{@h{sysopen(F,q(/etc/hosts),1|512)}}' f",
+    );
+    assert_eq!(d, "deny", "perl sysopen of /etc/hosts was not denied ({r})");
+}

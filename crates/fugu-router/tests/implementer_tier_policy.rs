@@ -172,3 +172,158 @@ fn high_mode_never_escalates_above_sonnet() {
     );
     check_policy(&o, &e, &rep);
 }
+
+// ---- gated tasks are clamped too (user ruling 2026-12-06) ------------------
+
+const GATED: &str = r#"{"goal":"g","tasks":[
+{"id":"g-opus","title":"approve the schema change","class":"gated","touched_files":["db.rs"],"suggested_model":"opus"},
+{"id":"g-fable","title":"approve the rollout","class":"gated","touched_files":["rollout.rs"],"suggested_model":"fable-x"}
+]}"#;
+
+#[test]
+fn gated_tasks_are_clamped_to_sonnet_with_opus_verifier() {
+    let tmp = TempDir::new("gated");
+    let home = tmp.0.join("home");
+    std::fs::create_dir_all(&home).unwrap();
+    let file = tmp.0.join("gated.json");
+    let report = tmp.0.join("gated-route.json");
+    std::fs::write(&file, GATED).unwrap();
+    let out = harness_core::git_env::scrub(&mut Command::new(env!("CARGO_BIN_EXE_fugu-router")))
+        .args(["route", "--file"])
+        .arg(&file)
+        .arg("--report")
+        .arg(&report)
+        .env("HOME", &home)
+        .env("PATH", "/usr/bin:/bin")
+        .env_remove("FUGU_ROUTER_MODE")
+        .env_remove("FUGU_ROUTER_DISABLED")
+        .current_dir(&home)
+        .stdin(Stdio::null())
+        .output()
+        .expect("fugu-router spawns");
+    assert_eq!(out.status.code(), Some(0), "route must exit 0");
+    let dec: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
+    let rep: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(&report).unwrap()).unwrap();
+    for id in ["g-opus", "g-fable"] {
+        assert_eq!(rep[id]["worker_model"], "sonnet", "{id}: {rep}");
+        assert_eq!(rep[id]["verifier_model"], "opus", "{id}: {rep}");
+        assert!(
+            rationale(&rep, id).contains("clamped by policy"),
+            "{id} rationale must record the clamp: {rep}"
+        );
+    }
+    for t in dec["tasks"].as_array().unwrap() {
+        assert_eq!(
+            t["suggested_model"], "sonnet",
+            "gated task not clamped: {t}"
+        );
+    }
+}
+
+// ---- agent-model hook: modelguard's role split -----------------------------
+
+/// Seed n passing condukt episodes on model for agent:<subagent_type>
+/// (title "D\nP", the title the hook derives from description + prompt).
+fn seed_agent(home: &Path, subagent_type: &str, model: &str, n: usize) {
+    std::fs::create_dir_all(home.join(".fugu-router")).unwrap();
+    let mut s = String::new();
+    for i in 0..n {
+        let ep = serde_json::json!({
+            "ts": 1_700_000_000u64 + i as u64,
+            "title": "D\nP",
+            "touched_files": [format!("agent:{subagent_type}")],
+            "class": "parallel",
+            "model": model,
+            "role": "worker",
+            "pass": true,
+        });
+        s.push_str(&ep.to_string());
+        s.push('\n');
+    }
+    std::fs::write(home.join(".fugu-router/episodes.jsonl"), s).unwrap();
+}
+
+/// Run the agent-model hook; returns the injected model, if any.
+fn hook_model(tag: &str, subagent_type: Option<&str>, seeded: &str) -> Option<String> {
+    let tmp = TempDir::new(tag);
+    let home = tmp.0.join("home");
+    seed_agent(&home, subagent_type.unwrap_or(""), seeded, 5);
+    let mut ti = serde_json::json!({"description": "D", "prompt": "P"});
+    if let Some(t) = subagent_type {
+        ti["subagent_type"] = serde_json::json!(t);
+    }
+    let payload = serde_json::json!({
+        "session_id": "S", "hook_event_name": "PreToolUse", "tool_name": "Agent",
+        "tool_use_id": "toolu_1", "cwd": "/tmp", "tool_input": ti,
+    })
+    .to_string();
+    let mut child =
+        harness_core::git_env::scrub(&mut Command::new(env!("CARGO_BIN_EXE_fugu-router")))
+            .arg("agent-model")
+            .env("HOME", &home)
+            .env("PATH", "/usr/bin:/bin")
+            .env_remove("FUGU_ROUTER_AUTO_MODEL")
+            .current_dir(&home)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .unwrap();
+    std::io::Write::write_all(&mut child.stdin.take().unwrap(), payload.as_bytes()).unwrap();
+    let out = child.wait_with_output().unwrap();
+    assert_eq!(out.status.code(), Some(0));
+    let stdout = String::from_utf8_lossy(&out.stdout).into_owned();
+    if stdout.trim().is_empty() {
+        return None;
+    }
+    let v: serde_json::Value = serde_json::from_str(stdout.trim())
+        .unwrap_or_else(|e| panic!("non-JSON hook stdout {stdout:?}: {e}"));
+    Some(
+        v["hookSpecificOutput"]["updatedInput"]["model"]
+            .as_str()
+            .unwrap_or_else(|| panic!("no updatedInput.model in {stdout}"))
+            .to_string(),
+    )
+}
+
+#[test]
+fn hook_clamps_implementer_to_sonnet_even_when_learned_pick_is_not() {
+    for seeded in ["haiku", "opus"] {
+        for ty in ["general-purpose", "condukt:condukt-worker"] {
+            assert_eq!(
+                hook_model("hook-impl", Some(ty), seeded).as_deref(),
+                Some("sonnet"),
+                "implementer {ty} learned {seeded} must be injected as sonnet"
+            );
+        }
+    }
+}
+
+#[test]
+fn hook_treats_missing_subagent_type_as_implementer() {
+    for seeded in ["haiku", "opus"] {
+        assert_eq!(
+            hook_model("hook-none", None, seeded).as_deref(),
+            Some("sonnet"),
+            "missing subagent_type learned {seeded} must be injected as sonnet"
+        );
+    }
+}
+
+#[test]
+fn hook_keeps_controls_on_a_table_permitted_model() {
+    for ty in ["Explore", "condukt:condukt-verifier"] {
+        if let Some(m) = hook_model("hook-ctl", Some(ty), "haiku") {
+            let l = m.to_lowercase();
+            assert!(
+                !l.contains("fable") && !l.contains("mythos"),
+                "control {ty} got banned model {m}"
+            );
+            assert!(
+                ["haiku", "sonnet", "opus"].contains(&l.as_str()),
+                "control {ty} got non-table model {m}"
+            );
+        }
+    }
+}

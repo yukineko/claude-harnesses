@@ -88,6 +88,7 @@ class MacroConstOutside(unittest.TestCase):
     # ---- reach paths the transitive closure may miss (h1..h5) + controls ----
 
     def _reach(self, extra: str, body: str):
+        self.setUp()  # fresh temp repo per call (subTest loops would reuse branch `feat`)
         tmpl = TEMPLATE.replace("assert_eq!($v, 1);", body)
         const = "const MIN: usize = {};\n\n"
         base = const.format(5) + extra + tmpl + INVOCATIONS

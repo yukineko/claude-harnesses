@@ -189,6 +189,46 @@ class MacroConstOutside(unittest.TestCase):
         rc, out = self.base_then_head(head, base)
         self.assertEqual(rc, 0, f"i4: output={out!r}")
 
+    # ---- third verifier round (j1..j5) ----
+
+    def test_j1_raw_identifier_test_fn_called_by_template_blocks(self) -> None:
+        extra = "#[test]\nfn r#sanity() {\n    assert!(8 >= MIN);\n}\n\n"
+        rc, out = self._reach(extra, "sanity(); assert!($v >= 0);")
+        self.assertNotEqual(rc, 0, f"j1: output={out!r}")
+
+    def test_j2_raw_identifier_mod_declaration_blocks(self) -> None:
+        rc, out = self._reach("mod r#helpers;\n\n", "helpers::check(); assert!($v >= 0);")
+        self.assertNotEqual(rc, 0, f"j2: output={out!r}")
+
+    def test_j3_external_macro_by_path_or_use_blocks(self) -> None:
+        cases = {
+            "path": ("", "shared::check_min!(); assert!($v >= 0);"),
+            "use": ("use shared::check_min;\n\n", "check_min!(); assert!($v >= 0);"),
+            "seq_macro": ("", "seq_macro::seq!(N in 0..3 { assert!(N >= 0); }); assert!($v >= 0);"),
+        }
+        for kind, (extra, body) in cases.items():
+            with self.subTest(kind=kind):
+                rc, out = self._reach(extra, body)
+                self.assertNotEqual(rc, 0, f"j3 {kind}: output={out!r}")
+
+    def test_j4_inner_macro_use_attribute_blocks(self) -> None:
+        rc, out = self._reach("#![macro_use]\n\n", "assert!($v >= 0);")
+        self.assertNotEqual(rc, 0, f"j4: output={out!r}")
+
+    def test_j5_std_and_same_file_macros_only_is_clean(self) -> None:
+        const = "const LOCK: &str = {};\n\n"
+        extra = ("macro_rules! local_ok {\n    () => {\n        assert_eq!(1, 1);\n    };\n}\n\n"
+                 "fn lock_text() -> String {\n    LOCK.to_string()\n}\n\n"
+                 "#[test]\nfn plain_p2_a() {\n    assert_eq!(lock_text().len(), 3);\n}\n\n")
+        tmpl = TEMPLATE.replace(
+            "assert_eq!($v, 1);",
+            'assert!($v >= 0); assert_eq!(format!("{}", 1), "1"); '
+            "assert_eq!(vec![1].len(), 1); local_ok!();")
+        base = const.format('"a\\n\\\nb"') + extra + tmpl + INVOCATIONS
+        head = const.format('r#"a\nb"#') + extra + tmpl + INVOCATIONS
+        rc, out = self.base_then_head(head, base)
+        self.assertEqual(rc, 0, f"j5: output={out!r}")
+
 
 if __name__ == "__main__":
     unittest.main()

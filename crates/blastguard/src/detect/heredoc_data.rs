@@ -1173,6 +1173,9 @@ fn stdout_landing(c: &SimpleCommand) -> Option<Vec<String>> {
         let stdout = matches!(r.fd, None | Some(1));
         match r.op {
             RedirOp::Out | RedirOp::Append | RedirOp::Clobber if stdout => {}
+            // `1<> f` opens f read-write on fd 1: an output landing like `>`.
+            // A bare `<> f` is fd 0, not stdout.
+            RedirOp::InOut if r.fd == Some(1) => {}
             RedirOp::OutErr | RedirOp::AppendOutErr => {}
             RedirOp::DupOut if stdout => match &r.target {
                 RedirTarget::Fd(FdTarget::Number(2)) => continue,

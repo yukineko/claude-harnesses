@@ -447,6 +447,8 @@ notes = "Observed at main 3fbad197a and at 8308b5ba6 (fresh worktree): controls_
 created_at = 1796439346
 updated_at = 1796439346
 weight = 0.0
+issue_number = 2057
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2057"
 rev = 0
 
 [task.repro]

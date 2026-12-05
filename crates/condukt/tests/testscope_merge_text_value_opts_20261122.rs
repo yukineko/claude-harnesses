@@ -104,15 +104,15 @@ fn decision(cmd: &str) -> String {
         .to_string()
 }
 
-/// Controls: the fixture denies a plain main merge and allows a plain branch.
+/// Controls: a plain main merge and a plain branch merge are both allowed.
+/// Re-anchored 2026-12-06: the main-merge deny is revoked by the user ruling
+/// (memory ruling-20261206-process-gates-dont-stop, item 4); `git merge main`
+/// used to assert "deny". The ignored RED(11eb1a1e) test that was here
+/// (`git merge --into-name main x` must be allowed) lost its premise -- the
+/// whole deny it complained about no longer exists -- so it was removed;
+/// backlog 11eb1a1e can close.
 #[test]
-fn controls_main_merge_denied_feature_allowed() {
-    assert_eq!(decision("git merge main"), "deny");
+fn controls_main_merge_and_feature_merge_allowed() {
+    assert_eq!(decision("git merge main"), "allow");
     assert_eq!(decision("git merge x"), "allow");
-}
-
-#[test]
-#[ignore = "RED(11eb1a1e): merge text-value skip list is exact-match, so --into-name's value is judged as a commit operand"]
-fn allow_merge_into_name_value_is_not_a_commit_operand() {
-    assert_eq!(decision("git merge --into-name main x"), "allow");
 }

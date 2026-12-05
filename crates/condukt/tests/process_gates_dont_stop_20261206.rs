@@ -698,24 +698,175 @@ fn stale_green_fixture() -> Fx {
 /// stub says it passes, so the merge completes.
 #[test]
 fn stale_green_is_regreened_on_tip_and_merges() {
+    // Re-anchored 2026-12-06 (verifier finding: merge_proof.rs dropped item h
+    // as soon as `tdd green` exited 0 without re-reading the proofs). The stub
+    // now delegates to the real tdd, so a GREEN proof bound to the tip tree is
+    // written in the real format/location; the merge may succeed only because
+    // that proof matches the tip.
     let f = stale_green_fixture();
-    let dir = f._tmp.path().join("stub-ok");
-    let log = f._tmp.path().join("stub-ok.log");
-    stub_tdd(&dir, &log, 0);
-    let (out, before, after) = merge_with_stub(&f, &dir);
+    let (out, before, after, calls) = stale_merge(&f, "ok", &|d, l| stub_tdd_real(d, l, ":"));
     let stderr = String::from_utf8_lossy(&out.stderr).to_string();
     assert!(
         out.status.success() && before != after && !stderr.contains("merge-proof-contract("),
-        "stale GREEN with a passing tip re-green must merge; exit={:?} stderr={stderr}",
+        "stale GREEN with a re-green proof bound to the tip must merge; exit={:?} stderr={stderr}",
         out.status.code()
     );
-    let calls = std::fs::read_to_string(&log).unwrap_or_default();
     assert!(
         calls
             .lines()
             .any(|l| l.contains("green") && l.contains(&f.task)),
         "merge must run `tdd green` for task {} on the tip; stub log: {calls:?}",
         f.task
+    );
+}
+
+/// A `tdd` stub that logs `<cwd> <argv>` to `log`, then runs `body` (shell).
+fn stub_tdd_body(dir: &Path, log: &Path, body: &str) {
+    std::fs::create_dir_all(dir).unwrap();
+    let p = dir.join("tdd");
+    std::fs::write(
+        &p,
+        format!(
+            "#!/bin/sh\necho \"$PWD $*\" >> '{}'\n{body}\n",
+            log.display()
+        ),
+    )
+    .unwrap();
+    use std::os::unix::fs::PermissionsExt;
+    std::fs::set_permissions(&p, std::fs::Permissions::from_mode(0o755)).unwrap();
+}
+
+/// A stub that delegates to the REAL `tdd` with the argv it was given (so the
+/// proof it writes has the real format and location, bound to the tree the
+/// cwd holds), then runs `post` (shell) and exits with tdd's status. Real
+/// `tdd green` without `--cmd` falls back to the config default and fails in
+/// this fixture, so a re-green that drops the slot's `--cmd` cannot pass.
+fn stub_tdd_real(dir: &Path, log: &Path, post: &str) {
+    let real = tdd_bin_dir().join("tdd");
+    stub_tdd_body(
+        dir,
+        log,
+        &format!("'{}' \"$@\"\nrc=$?\n{post}\nexit $rc", real.display()),
+    );
+}
+
+/// Like `stub_tdd_real`, but supplies the slot's `--cmd sh t.sh` when the
+/// caller omitted it. Used by the tests whose subject is NOT the cmd (dirty
+/// worktree, undetermined counts): without this they would be refused today
+/// merely because a cmd-less real `tdd green` fails, which proves nothing about
+/// the property under test.
+fn stub_tdd_real_lenient(dir: &Path, log: &Path, post: &str) {
+    let real = tdd_bin_dir().join("tdd");
+    let r = real.display();
+    stub_tdd_body(
+        dir,
+        log,
+        &format!(
+            "case \"$*\" in\n*--cmd*) '{r}' \"$@\";;\n*) '{r}' \"$@\" --cmd 'sh t.sh';;\nesac\nrc=$?\n{post}\nexit $rc"
+        ),
+    );
+}
+
+/// Run the merge with a stub built by `mk`; returns (out, main before, main
+/// after, stub log).
+fn stale_merge(f: &Fx, name: &str, mk: &dyn Fn(&Path, &Path)) -> (Output, String, String, String) {
+    let dir = f._tmp.path().join(format!("stub-{name}"));
+    let log = f._tmp.path().join(format!("stub-{name}.log"));
+    mk(&dir, &log);
+    let (out, before, after) = merge_with_stub(f, &dir);
+    let calls = std::fs::read_to_string(&log).unwrap_or_default();
+    (out, before, after, calls)
+}
+
+fn assert_refused_unchanged(out: &Output, before: &str, after: &str, why: &str) {
+    let stderr = String::from_utf8_lossy(&out.stderr).to_string();
+    assert!(
+        !out.status.success() && before == after,
+        "{why}: merge must be refused with main unchanged; exit={:?} main {before} -> {after} stderr={stderr}",
+        out.status.code()
+    );
+}
+
+/// A2a. The stub exits 0 but writes no proof: the stale GREEN is still stale,
+/// so the merge must be refused (tdd's exit 0 is not evidence).
+#[test]
+fn regreen_exit0_without_proof_is_refused() {
+    let f = stale_green_fixture();
+    let (out, before, after, calls) =
+        stale_merge(&f, "noproof", &|d, l| stub_tdd_body(d, l, "exit 0"));
+    assert_refused_unchanged(&out, &before, &after, "exit 0 and no proof");
+    assert!(
+        calls.contains("green"),
+        "re-green must have been attempted: {calls:?}"
+    );
+}
+
+/// A2b. The stub exits 0 and only rewrites the existing (stale) GREEN proofs,
+/// so they stay bound to a tree other than the tip: refused.
+#[test]
+fn regreen_exit0_with_proof_bound_to_other_tree_is_refused() {
+    let f = stale_green_fixture();
+    let post =
+        "for p in .tdd/*.green.json; do cp \"$p\" \"$p.tmp\" && mv \"$p.tmp\" \"$p\"; done\nexit 0";
+    let (out, before, after, _calls) =
+        stale_merge(&f, "othertree", &|d, l| stub_tdd_body(d, l, post));
+    assert_refused_unchanged(&out, &before, &after, "proof bound to a different tree");
+}
+
+/// A3a. The task worktree has an untracked file. Re-green must not be
+/// attempted or the merge must be refused; either way the merge must not pass.
+#[test]
+fn regreen_in_dirty_worktree_untracked_is_not_merged() {
+    let f = stale_green_fixture();
+    std::fs::write(f.wt.join("dirty-untracked.txt"), "uncommitted\n").unwrap();
+    let (out, before, after, _calls) =
+        stale_merge(&f, "dirty-u", &|d, l| stub_tdd_real_lenient(d, l, ":"));
+    assert_refused_unchanged(&out, &before, &after, "untracked file in the task worktree");
+}
+
+/// A3b. The task worktree has an uncommitted change to a tracked file.
+#[test]
+fn regreen_in_dirty_worktree_tracked_is_not_merged() {
+    let f = stale_green_fixture();
+    std::fs::write(f.wt.join("impl.txt"), "impl edited, uncommitted\n").unwrap();
+    let (out, before, after, _calls) =
+        stale_merge(&f, "dirty-t", &|d, l| stub_tdd_real_lenient(d, l, ":"));
+    assert_refused_unchanged(
+        &out,
+        &before,
+        &after,
+        "uncommitted change in the task worktree",
+    );
+}
+
+/// A4. The original GREEN slot used `--cmd "sh t.sh"` (not the config
+/// default). The re-green argv must carry that cmd.
+#[test]
+fn regreen_reuses_the_slot_cmd() {
+    let f = stale_green_fixture();
+    let (_out, _before, _after, calls) =
+        stale_merge(&f, "cmd", &|d, l| stub_tdd_body(d, l, "exit 0"));
+    assert!(
+        calls
+            .lines()
+            .any(|l| l.contains("green") && l.contains("--cmd sh t.sh")),
+        "re-green must re-run the slot's cmd (`--cmd sh t.sh`); stub log: {calls:?}"
+    );
+}
+
+/// A5. The re-green proof is bound to the tip but has counts.determined=false
+/// (the real tdd's proof, post-edited): refused.
+#[test]
+fn regreen_proof_with_undetermined_counts_is_refused() {
+    let f = stale_green_fixture();
+    let post = "for p in .tdd/*.green.json; do sed 's/\"determined\": *true/\"determined\": false/' \"$p\" > \"$p.tmp\" && mv \"$p.tmp\" \"$p\"; done";
+    let (out, before, after, _calls) =
+        stale_merge(&f, "undet", &|d, l| stub_tdd_real_lenient(d, l, post));
+    assert_refused_unchanged(
+        &out,
+        &before,
+        &after,
+        "re-green proof with determined=false",
     );
 }
 

@@ -214,7 +214,10 @@ fn non_bash_tool_is_allowed() {
 }
 
 #[test]
-fn rule2_main_merge_inside_condukt_worktree_is_denied() {
+fn rule2_main_merge_inside_condukt_worktree_is_allowed() {
+    // Re-anchored 2026-12-06: the 2026-11-08/11-14 "integrate once at the end"
+    // deny is revoked by the user ruling (memory ruling-20261206-process-gates-
+    // dont-stop, item 4); this used to assert_deny.
     for c in [
         "git merge main",
         "git merge origin/main",
@@ -227,7 +230,7 @@ fn rule2_main_merge_inside_condukt_worktree_is_denied() {
         std::fs::create_dir_all(&wt).unwrap();
         git(&wt, &["init", "-q"]);
         let res = run(&env, c, &wt);
-        assert_deny(&res, c);
+        assert_allow(&res, c);
     }
 }
 

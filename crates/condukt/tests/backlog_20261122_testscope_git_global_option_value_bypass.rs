@@ -92,6 +92,7 @@ fn hook(env: &Env, cmd: &str, cwd: &Path) -> (Option<i32>, String) {
     )
 }
 
+#[allow(dead_code)] // no deny case remains after the 2026-12-06 revocation
 fn assert_deny(res: &(Option<i32>, String), what: &str) {
     assert_eq!(
         res.0,
@@ -118,18 +119,36 @@ fn worktree(env: &Env) -> PathBuf {
     wt
 }
 
+fn assert_allow(res: &(Option<i32>, String), what: &str) {
+    assert_eq!(
+        res.0,
+        Some(0),
+        "{what}: exit must be 0 (stdout={:?})",
+        res.1
+    );
+    assert!(
+        res.1.trim().is_empty(),
+        "{what}: expected empty stdout, got {:?}",
+        res.1
+    );
+}
+
+// Re-anchored 2026-12-06: the pull-in-a-task-worktree deny these tests pinned
+// is revoked by the user ruling (memory ruling-20261206-process-gates-dont-
+// stop, item 4: merging main into a task worktree mid-run is allowed). Both
+// the control and the global-option-value spellings used to assert_deny.
 #[test]
-fn control_equals_spelling_is_denied() {
+fn control_equals_spelling_is_allowed() {
     let env = Env::new();
     let wt = worktree(&env);
-    assert_deny(
+    assert_allow(
         &hook(&env, "git --work-tree=. pull", &wt),
         "git --work-tree=. pull",
     );
 }
 
 #[test]
-fn git_global_option_value_before_pull_is_still_denied() {
+fn git_global_option_value_before_pull_is_allowed() {
     for c in [
         "git --work-tree . pull",
         "git --git-dir .git pull",
@@ -137,6 +156,6 @@ fn git_global_option_value_before_pull_is_still_denied() {
     ] {
         let env = Env::new();
         let wt = worktree(&env);
-        assert_deny(&hook(&env, c, &wt), c);
+        assert_allow(&hook(&env, c, &wt), c);
     }
 }

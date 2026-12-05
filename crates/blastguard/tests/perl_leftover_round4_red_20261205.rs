@@ -6,8 +6,9 @@
 //! R2: `$#{ ... }` in an interpolating heredoc runs code (must be Deny).
 //! R3: postfix deref slice `$x->@[ ... ]` in a heredoc (must be Deny).
 //! R4: `(*{ ... })` regex code from a heredoc under `use re "eval"` (Deny).
-//! F1/F2 (must be Allow, new false-positive controls): `$d[0]` as plain
-//!     heredoc text; a format with a picture line after the block argument.
+//! F2 (must be Allow, false-positive control): a format with a picture line
+//!     after the block argument. (F1, `$d[0]` heredoc text, was dropped: any
+//!     `$` is Deny by the 2026-12-04 ruling, so it is not a false positive.)
 //! Plus one round 3 control that stays Allow.
 //!
 //! Each test collects every failing case and prints each case's decision.
@@ -216,20 +217,18 @@ E
 fn f1_f2_new_false_positive_controls_are_allow() {
     assert_all_allow(
         "f12",
-        &[
-            r##"print <<E;
-Disk $d[0] system usage
-E
-"##,
-            r##"format STDOUT =
+        // F1 (`Disk $d[0] system usage` heredoc text) was dropped: under the
+        // 2026-12-04 user ruling any `$` in a Bash command is Deny (except in a
+        // regex), so that Deny is the ruled verdict, not a false positive.
+        // R2-R4 likewise stay Deny through that ruling.
+        &[r##"format STDOUT =
 @<< @<<
 { 1,
 2 }
 @<<
 3
 .
-write;"##,
-        ],
+write;"##],
     );
 }
 

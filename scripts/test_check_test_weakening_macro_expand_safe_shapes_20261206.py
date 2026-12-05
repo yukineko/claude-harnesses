@@ -187,6 +187,32 @@ class MacroExpandSafeShapes(unittest.TestCase):
         head = pre + ("#[test]\nfn a() {\n    let x = 5;\n    assert_eq!(x, x);\n}\n")
         self._blocks("F5", head, base)
 
+    # ---- string-literal-only edits: the "rest" diff runs on masked text, which blanks
+    # string/char literals, so a literal-only change must not be invisible.
+
+    def test_f3c_b_shape_referenced_str_const_value_changed_blocks(self) -> None:
+        tmpl = TEMPLATE.replace("assert_eq!($v, 1);", 'assert!("x".contains(NEEDLE));')
+        body = tmpl + "".join(INVOCATIONS)
+        base = 'const NEEDLE: &str = "x";\n\n' + body
+        head = 'const NEEDLE: &str = "";\n\n' + body
+        self._blocks("F3c", head, base)
+
+    def test_f3d_b_shape_helper_fn_string_literal_only_changed_blocks(self) -> None:
+        tmpl = TEMPLATE.replace("assert_eq!($v, 1);", "assert_eq!(out($v), expected());")
+        body = tmpl + "".join(INVOCATIONS)
+        base = "fn expected() -> &'static str {\n    \"error: x\"\n}\n\n" + body
+        head = "fn expected() -> &'static str {\n    \"\"\n}\n\n" + body
+        self._blocks("F3d", head, base)
+
+    def test_f3e_b_shape_unreferenced_str_const_value_changed_is_clean(self) -> None:
+        # Guard: same shape as F3c but NEEDLE is referenced nowhere (the template
+        # asserts assert_eq!($v, 1)), exactly like B's unreferenced u32 const.
+        body = TEMPLATE + "".join(INVOCATIONS)
+        base = 'const NEEDLE: &str = "x";\n\n' + body
+        head = 'const NEEDLE: &str = "";\n\n' + body
+        rc, out = self.base_then_head(head, base)
+        self.assertEqual(rc, 0, f"F3e: unreferenced const value edit is clean; output={out!r}")
+
 
 if __name__ == "__main__":
     unittest.main()

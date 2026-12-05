@@ -273,7 +273,22 @@ mut fence 'if stripped.startswith("```"):' 'if False:'"#;
 
 #[test]
 fn red_corpus_1174_exact() {
-    expect_quoted_gt_is_data("corpus1174", CORPUS_1174);
+    // Re-anchored (14dbb422): this entry used to hang the hook past the 20s
+    // deadline (no verdict). The main property is now "the hook returns a
+    // verdict within `bounded::HOOK_DEADLINE`" (`run_as` panics on a timeout).
+    // The command holds `$`, so under the 2026-12-04 ruling the verdict is a
+    // block (here the analysis-budget deny), in both modes. The old
+    // glob-vs-plain equality is not asserted: it is unreachable for any
+    // command containing `$`.
+    let fx = fixture("corpus1174");
+    let c = expand(&fx, &CORPUS_1174.replace("@ARG@", GLOB_ARG));
+    for subagent in [false, true] {
+        let (decision, reason) = run_as(&fx, &c, subagent);
+        assert_eq!(
+            decision, "deny",
+            "subagent={subagent}: a `$` command must be denied with a verdict, got {decision}: {reason}"
+        );
+    }
 }
 
 /// Minimal reproduction: a literal `M=` dir, a function whose body runs

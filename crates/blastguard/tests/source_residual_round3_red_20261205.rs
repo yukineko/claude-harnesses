@@ -92,8 +92,10 @@ fn fp_round3_stay_allow() {
     let shapes = [
         "ls > /tmp/x.txt; . ./env.sh",
         "cd /tmp/proj && cat a > out.txt && . ./env.sh",
-        "npm ci && . ../env.sh",
-        "pytest tests; . tests/env.sh",
+        // `npm ci && . ../env.sh` and `pytest tests; . tests/env.sh` moved to
+        // Deny in round 5 (source_residual_round5_red_20261205.rs): npm runs
+        // lifecycle scripts and pytest runs conftest.py, i.e. arbitrary code
+        // that can write the sourced file, the same as python/make.
         // driver 暫定裁定 2026-12-05、要ユーザー確認
         "python3 -m venv .venv && . .venv/bin/activate",
         // driver 暫定裁定 2026-12-05、要ユーザー確認

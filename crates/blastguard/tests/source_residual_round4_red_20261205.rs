@@ -150,8 +150,8 @@ fn round3_fp_controls_stay_allow() {
         "fp4",
         "",
         &[
-            "pytest tests; . tests/env.sh",
-            "npm ci && . ../env.sh",
+            // pytest/npm shapes moved to Deny in round 5 (they run project
+            // code that can write the sourced file).
             "ls > /tmp/x.txt; . ./env.sh",
             "python3 -m venv .venv && . .venv/bin/activate",
         ],

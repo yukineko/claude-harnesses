@@ -129,6 +129,16 @@ reason   = "chattr +i makes a file immutable — the gates that need to rewrite 
 tool = "device"
 "device.classes" = ["chattr_immutable"]
 
+# ホストの電源断・再起動 (1f502d8c)。system harm なので理由文に SYSTEM_HARM_MARK を持つ
+# (user ruling 2026-11-07: a command harmful to the system is denied through any wrapper)。
+[[rule]]
+id       = "device-host-power-off"
+decision = "deny"
+reason   = "this powers off, halts or reboots the host machine, killing every running session and process [system harm: refused on every request, never handed back as a question]"
+[rule.match]
+tool = "device"
+"device.classes" = ["host_power_off"]
+
 # shred の形そのものが問題で、全ターゲットが安全な root の内側と確定できなかった。
 [[rule]]
 id       = "device-shred"

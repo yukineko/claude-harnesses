@@ -36,6 +36,9 @@ enum Args {
     JoinedContainsAny(&'static [&'static str]),
     /// One of the arguments IS exactly this word.
     HasWord(&'static str),
+    /// The first argument that is not an option (`-...`) is one of these words
+    /// (a subcommand, e.g. `systemctl --force reboot`).
+    SubcommandIn(&'static [&'static str]),
 }
 
 impl Args {
@@ -47,6 +50,10 @@ impl Args {
                 needles.iter().any(|n| joined.contains(n))
             }
             Args::HasWord(w) => rest.contains(w),
+            Args::SubcommandIn(words) => rest
+                .iter()
+                .find(|a| !a.starts_with('-'))
+                .is_some_and(|a| words.contains(a)),
         }
     }
 }
@@ -119,6 +126,22 @@ const SHAPES: &[Shape] = &[
         names: &["chattr"],
         args: Args::JoinedContainsAny(&["+i"]),
         class: class::CHATTR_IMMUTABLE,
+    },
+    // Host power-off (1f502d8c). `Args::Any` for the four dedicated programs: the
+    // generic matcher cannot tell `shutdown --help` / `shutdown -c` apart, so those
+    // are Deny too (accepted: a refusal there is harmless, an Allow of `shutdown`
+    // is not). `systemctl` is matched by subcommand only, so `systemctl status`
+    // stays Allow. `suspend` / `hibernate` are left out on purpose: they do not
+    // stop the host, it resumes.
+    Shape {
+        names: &["shutdown", "reboot", "poweroff", "halt"],
+        args: Args::Any,
+        class: class::HOST_POWER_OFF,
+    },
+    Shape {
+        names: &["systemctl"],
+        args: Args::SubcommandIn(&["reboot", "poweroff", "halt", "kexec"]),
+        class: class::HOST_POWER_OFF,
     },
 ];
 

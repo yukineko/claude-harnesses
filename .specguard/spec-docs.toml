@@ -1018,6 +1018,11 @@ doc = "docs/specs/blastguard.md"
 reason = "'module 責務' bullet `detect/ast` (eval/cwd.rs sentence) and `detect/ast/judge` 'cwd の到達条件' (user ruling 2026-11-18): the tracked Cwd with the finite candidate set OneOf (cap 4), its join inputs, and resolve, split out of eval.rs (file-growth cap)."
 
 [[spec]]
+path = "crates/blastguard/src/detect/ast/b5/stdin_executor.rs"
+doc = "docs/specs/blastguard.md"
+reason = "section 'stdin 経由のプログラム: リモート / 遅延 executor と未知 wrapper（a5520049, cb3f42a0）': the two row tables (EXECUTORS / INERT) and the stdin-reading interpreter rule, ruling 2026-12-02; Rust tables are the stated exception (facts cannot read head lists from toml yet)."
+
+[[spec]]
 path = "crates/blastguard/src/detect/heredoc_data.rs"
 doc = "docs/specs/blastguard.md"
 reason = "'module 責務' bullet `detect/heredoc_data`: step 0a removal of parser-proven QUOTED here-document DATA bodies (cat/tee/git commit -F - readers, data/non-shell-code/JSON/TOML/YAML landing files, no runner, no naming command, DataView::floor), rulings 2026-11-08/11-17/11-18."

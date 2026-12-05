@@ -409,6 +409,8 @@ notes = "Observed at main 3fbad197a: r2_adversarial_tails_not_allowed fails; git
 created_at = 1796439282
 updated_at = 1796439282
 weight = 0.0
+issue_number = 2056
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2056"
 rev = 0
 
 [task.repro]

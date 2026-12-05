@@ -183,7 +183,7 @@ use fileops::{
 };
 
 use readonly::{
-    argv_is_data_only, is_recognized_command, unknown_verb_protected_ask,
+    is_recognized_command, operands_are_data, unknown_verb_protected_ask,
     unknown_verb_protected_ask_after,
 };
 
@@ -1819,7 +1819,7 @@ fn unknown_wrapper_ask(
     // A read-only head never runs its operands, so there is no command line
     // behind it to examine: `grep -rn truncate <glob>` has `truncate` as its
     // PATTERN, not as a command. See `readonly::argv_is_data_only`.
-    if argv_is_data_only(&normalized_command(tokens[idx])) {
+    if operands_are_data(&normalized_command(tokens[idx]), &tokens[idx + 1..]) {
         return Decision::Allow;
     }
     // First plausible command-line start behind the unknown head. Redirect

@@ -39,6 +39,8 @@ fn host_power_off_or_reboot_is_marked_system_harm_deny() {
         "systemctl kexec",
         "systemctl --force reboot",
         "ls; reboot",
+        "echo x; reboot",
+        "echo reboot | sh",
         "ls && shutdown -h now",
         "sudo reboot",
         "env reboot",
@@ -81,20 +83,62 @@ fn power_words_as_data_or_non_power_subcommands_stay_allow() {
     assert!(bad.is_empty(), "no longer Allow:\n{}", bad.join("\n"));
 }
 
-/// RED (not fixed here): `echo shutdown` / `man shutdown` were Allow before the
-/// host-power-off row and now Deny. Cause (observed by probe 2026-12-05): `echo`
-/// and `man` are not data-only heads, so the unknown-head rule in `detect.rs`
-/// re-analyses their tail as a command line; a tail Deny becomes an Ask, and a
-/// MARKED (system-harm) tail Deny is kept through shadow composition
-/// (`tee::drop_unknown_head_tee_outcomes` keeps `is_system_harm` outcomes), so
-/// the result is Deny. The same path already makes `echo wipefs` an Ask. Fixing
-/// it means changing the unknown-head / data-only-head policy, which is outside
-/// a table-row change and needs a ruling.
+/// Restrictive controls for the data-only head change: `man` options that run a
+/// program (`-P` pager, `--pager`, `-H` browser) must not become Allow.
 #[test]
-#[ignore = "RED(1f502d8c-followup): echo/man with a power word as DATA Deny via unknown-head tail re-analysis"]
+fn man_with_program_running_options_is_not_allow() {
+    let mut bad = Vec::new();
+    for cmd in ["man --pager=sh shutdown", "man -Psh shutdown"] {
+        let v = verdict(cmd);
+        if matches!(v, Decision::Allow) {
+            bad.push(format!("{cmd:?} -> {v:?}"));
+        }
+    }
+    assert!(bad.is_empty(), "Allow:\n{}", bad.join("\n"));
+}
+
+/// RED (not fixed here): `man -P sh shutdown` and `man -H sh shutdown` are Allow.
+/// `man` carries an option outside `LOOKUP_SAFE_OPTIONS`, so this change does not
+/// take the data-only path for it and the unknown-head tail rule runs exactly as
+/// before; that rule reads `sh shutdown` as a script-file run and answers Allow.
+/// Observed 2026-12-05 on the reworked branch; not separately run on the parent
+/// commit (same code path). A pager/browser option that runs a program must be
+/// Ask or Deny: needs its own rule row for `man`.
+#[test]
+#[ignore = "RED(1f502d8c-man-pager): man -P / -H with a program word is Allow via the unknown-head tail rule"]
+fn man_pager_option_with_separate_program_is_not_allow() {
+    let mut bad = Vec::new();
+    for cmd in ["man -P sh shutdown", "man -H sh shutdown"] {
+        let v = verdict(cmd);
+        if matches!(v, Decision::Allow) {
+            bad.push(format!("{cmd:?} -> {v:?}"));
+        }
+    }
+    assert!(bad.is_empty(), "Allow:\n{}", bad.join("\n"));
+}
+
+/// `echo shutdown` / `man shutdown` were Allow before the host-power-off row,
+/// then became Deny: `echo` / `man` were not data-only heads, so the unknown-head
+/// rule in `detect.rs` re-read their operands as a command line (and a MARKED
+/// tail Deny survives shadow composition). Fixed by classifying the heads, not
+/// the words: `readonly::operands_are_data` (echo, printf, and man / whatis /
+/// apropos with only allowlisted options). `echo wipefs` was the same
+/// pre-existing false positive (Ask) and is Allow now too.
+#[test]
 fn echo_and_man_of_power_words_stay_allow() {
     let mut bad = Vec::new();
-    for cmd in ["echo shutdown", "echo reboot", "man shutdown", "man reboot"] {
+    for cmd in [
+        "echo shutdown",
+        "echo reboot",
+        "man shutdown",
+        "man reboot",
+        "man -a shutdown",
+        "whatis shutdown",
+        "apropos reboot",
+        "printf '%s' reboot",
+        "echo wipefs",
+        "echo mkfs.ext4",
+    ] {
         let v = verdict(cmd);
         if !matches!(v, Decision::Allow) {
             bad.push(format!("{cmd:?} -> {v:?}"));

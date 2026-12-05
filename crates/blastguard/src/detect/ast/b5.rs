@@ -1640,13 +1640,14 @@ const READ_ONLY: &[&str] = &[
 ];
 
 /// Commands whose writes are the build output the SwiftPM ruling (2026-12-06)
-/// already allows to run: not an unknown possible writer in `may_write`.
+/// already allows to run: not an unknown possible writer in `may_write`, but
+/// ONLY when `Target::build_tools_ok` is set (the SwiftPM product path).
 const BUILD_TOOLS: &[&str] = &["swift"];
 
 /// Commands that write only files named in their operands.
 const NAMED_WRITERS: &[&str] = &[
     "cp", "mv", "tee", "sed", "chmod", "chown", "chgrp", "ln", "install", "truncate", "touch",
-    "rm", "rmdir", "mkdir", "curl",
+    "rm", "rmdir", "mkdir",
 ];
 
 /// `git` subcommands that change no work-tree file except through options
@@ -1670,6 +1671,10 @@ struct Target<'a> {
     base: &'a str,
     hook_cwd: &'a str,
     scope: &'a crate::scope::SafeRoots,
+    /// Set ONLY by the SwiftPM product path ([`swiftpm_product`]): the
+    /// [`BUILD_TOOLS`] command words are then not unknown possible writers.
+    /// The tracked-script and driver-trust paths leave it `false`.
+    build_tools_ok: bool,
 }
 
 impl Target<'_> {
@@ -1766,7 +1771,7 @@ impl Target<'_> {
                     .iter()
                     .find_map(|w| literal(w).ok().filter(|s| !s.starts_with('-')))
                     .is_some_and(|s| GIT_READ_ONLY.contains(&s)));
-        if READ_ONLY.contains(&base) || BUILD_TOOLS.contains(&base) {
+        if READ_ONLY.contains(&base) || (self.build_tools_ok && BUILD_TOOLS.contains(&base)) {
             return false;
         }
         if !named {

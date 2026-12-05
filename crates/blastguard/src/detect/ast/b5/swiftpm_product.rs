@@ -2,7 +2,7 @@
 //! swiftをすべて許可せよ」): directly executing a SwiftPM build product
 //! `P/.build/<...>/<name>`, where `P` holds a regular `Package.swift`, is the
 //! same program `swift run <name>` starts, so Table B.5 has no objection. The
-//! rule is data ([`BUILD_DIR`], [`MANIFEST`]); [`swiftpm_product`] is the
+//! rule is data ([`BUILD_DIR`], [`MANIFEST`], [`NOT_BUILD_OUTPUT`]); [`swiftpm_product`] is the
 //! generic resolver. Anything undecidable is `false` (the Undetermined stands).
 
 use harness_core::verdict::Determination;
@@ -133,14 +133,16 @@ pub(super) fn swiftpm_product(
     if !is_regular_file(std::path::Path::new(&real)) {
         return false;
     }
-    // No other part of the line may write the product (a `swift` command
-    // word is exempt in `may_write`, as the build tool).
+    // No other part of the line may write the product. Only on this path is
+    // a `swift` command word exempt in `may_write` (`build_tools_ok`), as
+    // the build tool; tracked_unmodified / driver_trusted never set it.
     let target = Target {
         base: basename(&lex),
         lex: lex.clone(),
         real: real.clone(),
         hook_cwd,
         scope,
+        build_tools_ok: true,
     };
     if target.base.is_empty() {
         return false;

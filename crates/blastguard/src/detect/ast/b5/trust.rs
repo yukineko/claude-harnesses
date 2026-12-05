@@ -124,6 +124,7 @@ pub(super) fn driver_trusted(
         real: real.clone(),
         hook_cwd,
         scope,
+        build_tools_ok: false,
     };
     if target.base.is_empty() {
         return false;
@@ -182,6 +183,7 @@ pub(super) fn tracked_unmodified(
         real: real.clone(),
         hook_cwd,
         scope,
+        build_tools_ok: false,
     };
     if target.base.is_empty() {
         return false;

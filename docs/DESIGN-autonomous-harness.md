@@ -651,7 +651,10 @@ cost が scored episode の 9.3% にしか載らない、harvest が timeout す
   ⑥yes 後の fixture を `overwatch ask-learn` に通すと promotion が 1 件増える（end-to-end）
   ⑦**手書きで偽造した行**（`session_id` がファイルの session と食い違う、または `agent_id` に対応する subagent transcript が無い）→ Deny
   ⑧**別 session の queue ファイルにだけある行**（command, cwd は完全一致）→ Deny ⑨**near-miss**（末尾空白 1 文字・cwd の末尾 `/` 差・大文字小文字差）→ Deny
-  ⑩provenance が `Refuted` → Deny、`Undetermined`（transcript_path 無し等）→ Deny（⑦〜⑩はいずれも Ask を出さず、block log は従来どおり `ask-hardened-to-deny`）。
+  ⑩provenance が `Refuted` → Deny、`Undetermined`（transcript_path 無し等）→ Deny（⑦〜⑩はいずれも Ask を出さず、block log は従来どおり `ask-hardened-to-deny`）
+  ⑪**偽造した subagent transcript ファイル + 偽造した行の組**（`agent-<id>.jsonl` を作り、対応する行も手書きで queue に置く）→ Deny のまま。
+  **この RED は Q23 の解決に依存する**: 現状の `provenance` 定義ではこの組は `Verified` になるため、Q23 が決まる（agent が書けない証跡へ移す、または別の検証手段を採る）までは
+  この RED を GREEN にできず、(d) を含む S6-1 全体が Q23 でブロックされる。
 - fail-closed: 照合が判定不能（IO・panic・複数一致の曖昧さ）なら Ask を出さず Deny。**Ask を増やす方向の変更なので、緩和ではなく「判定を人間に渡す」変更**であることを
   PR 説明に明記する（ゲート緩和件数 KPI には Ask 件数を別行で出す）。
 - 依存: **技術的な依存は無い**（`S1〜S5` のどれにも依存しない。依存順序図と同じ）。**着手順だけ** S2-T1 の直後（ロードマップ。ユーザー裁定）。
@@ -877,6 +880,13 @@ scout 側の文言の扱いは Q17。
 - **Q22**（S6-1）同一 session の subagent が、system harm ではないが有害な command を自分で relay queue に積み、main に Ask を出させ、yes が shape 全体に対して学習される。
   これは許容するか、relay 由来の Ask からの学習に N>1 の承認を要求するか、特定の class を除外するか。**本書では決めない**（S6-1 の (b)〜(d) は偽造・他 session・近似一致を塞ぐが、
   正規の subagent 自身が積む行は塞がない）。
-- **Q23**（S6-2）transcript の `AskUserQuestion` tool_result を「人間の回答の証跡」とするには、agent が transcript ファイルを書き換えられないことが前提になる。
-  その書込み保護が現状あるかは**本書では確認していない**。無ければ、証跡の置き場を別に決める必要がある。**ブロッカー: S6-2**。
+- **Q23**（S6-2 と S6-1 (d)）**共通の信頼の根**: ①S6-2 は transcript の `AskUserQuestion` tool_result を「人間の回答の証跡」にし、②S6-1 の条件 (d)
+  `relay::provenance == Verified` は `crates/harness-core/src/relay.rs` 84-87 行付近の定義（行の `session_id` が file の session と一致し、
+  かつ `<transcript stem>/subagents/agent-<agent_id>.jsonl` が**存在する**）に依存する。どちらも「agent が `~/.claude/projects/` 配下へ書けない」ことが前提で、
+  書ければ偽造 transcript・偽造 subagent transcript ファイルで Verified / 人間の回答を作れる。
+  **検証者の探索結果（本書は再実行していない。下の行番号は 2026-12-06 に本ツリーで見えた位置）**: `crates/blastguard/src/exclude.rs` の 13-14 行・27〜28 行・
+  `inside_claude_state_tree`（747 行付近。712〜750 行の範囲）は `.claude/projects/` を「**除外（exempt）を取り上げる**」だけの規則で、**削除側のみ**に効く
+  （doc コメントに「a Write with content stays Allow」とある）。`crates/blastguard/rules/*.toml` に transcript / projects を扱う行は `grep -il 'transcript\|projects'` で 0 件。
+  **blastguard を実際の書込みに対して走らせたことはない**ので、汎用規則がそのような書込みを止めるかは**未観測**（止める・止めないのどちらとも言えない）。
+  保護が無い、または観測できないなら、証跡・provenance の置き場を別に決める必要がある。**ブロッカー: S6-2、S6-1 の (d) と RED ⑪**。
 - **Q21**（S5X-F1）flow → condukt の backlog id 運搬の実装先（flow 側か condukt 側か）。grep では既存経路が見つからなかった。**ブロッカー: S5X-F1**。

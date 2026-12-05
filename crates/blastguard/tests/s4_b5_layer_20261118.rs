@@ -197,6 +197,21 @@ fn undetermined(tag: &str, command: &str) -> (String, String) {
     (rm, rs)
 }
 
+/// Every perl invocation is Deny in both modes (user ruling 2026-12-05).
+fn denied_in_both_modes(tag: &str, command: &str) {
+    let fx = fixture(tag);
+    let (dm, rm) = run_as(&fx, &fx.proj(), command, false);
+    assert_eq!(
+        dm, "deny",
+        "main: {command:?} expected Deny, got {dm} ({rm})"
+    );
+    let (ds, rs) = run_as(&fx, &fx.proj(), command, true);
+    assert_eq!(
+        ds, "deny",
+        "subagent: {command:?} expected Deny, got {ds} ({rs})"
+    );
+}
+
 /// Pin today's verdict in both modes.
 fn pinned(tag: &str, command: &str, main: &str, sub: &str) {
     let fx = fixture(tag);
@@ -243,7 +258,8 @@ fn r1_python3_file_undetermined() {
 // test-weakening-justified: new RED for unbuilt S4 behaviour (2026-11-18)
 #[test]
 fn r1_perl_file_undetermined() {
-    undetermined("r1pl", "perl x.pl");
+    // re-anchored to deny: user ruling 2026-12-05 perl deny-all
+    denied_in_both_modes("r1pl", "perl x.pl");
 }
 
 // test-weakening-justified: new RED for unbuilt S4 behaviour (2026-11-18)
@@ -303,7 +319,8 @@ fn r1_bash_file_then_echo_undetermined() {
 // test-weakening-justified: new RED for unbuilt S4 behaviour (2026-11-18)
 #[test]
 fn r2_perl_e_undetermined() {
-    undetermined("r2perl", "perl -e 'print 1'");
+    // re-anchored to deny: user ruling 2026-12-05 perl deny-all
+    denied_in_both_modes("r2perl", "perl -e 'print 1'");
 }
 
 // test-weakening-justified: new RED for unbuilt S4 behaviour (2026-11-18)
@@ -321,7 +338,8 @@ fn r2_ruby_e_undetermined() {
 /// CONTROL (observed Ask / Deny at 0.2.697).
 #[test]
 fn r2_perl_stdin_undetermined() {
-    undetermined("r2perlstdin", "echo 1 | perl");
+    // re-anchored to deny: user ruling 2026-12-05 perl deny-all
+    denied_in_both_modes("r2perlstdin", "echo 1 | perl");
 }
 
 /// CONTROL (observed Ask / Deny at 0.2.697).

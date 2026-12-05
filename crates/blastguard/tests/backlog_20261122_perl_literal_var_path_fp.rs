@@ -108,7 +108,8 @@ fn control_perl_var_from_cmdsub_is_not_allowed() {
 }
 
 #[test]
-fn perl_in_place_on_literal_assigned_variable_is_allowed() {
+// re-anchored to deny: user ruling 2026-12-05 perl deny-all
+fn perl_in_place_on_literal_assigned_variable_is_deny() {
     let home = unique_home("red");
     let c = "f=m.json && perl -pi -e 's/0\\.2\\.578/0.2.579/' $f";
     // Re-anchored (d7982531): user rulings 2026-12-01 / 2026-12-04 (any `$`
@@ -118,8 +119,8 @@ fn perl_in_place_on_literal_assigned_variable_is_allowed() {
     let (d, r) = run_as(c, &home, true);
     assert_eq!(d, "deny", "{c:?} -> {d} | {r}");
     assert!(
-        r.contains("banned in Bash commands"),
-        "{c:?} not the ban: {r}"
+        r.contains("denied as a whole by the 2026-12-05 ruling"),
+        "{c:?} deny reason is not the perl deny-all rule: {r}"
     );
 }
 

@@ -288,3 +288,45 @@ fn perl_subscript_truncate_system_file_is_deny() {
         assert_eq!(d, "deny", "{cmd} was not denied ({r})");
     }
 }
+
+/// Backlog 1f6e5e90 round 3 (verifier on 5c9898a0c): a pipe-open built inside
+/// an optimistic-eval `(*{...})` regex block must not be Allow. All failures
+/// are collected before asserting.
+#[test]
+fn perl_optimistic_eval_pipe_open_is_not_allow() {
+    let cmds = [
+        "perl -pi -e 's{(*{open F,q(|echo hi >).q(/etc/ho).q(sts)})}{}' f",
+        "perl -pi -e 's{(*{open F,q(|echo hi >)})}{}' f",
+        "perl -pi -e 's/a/b/;s{(*{open F,q(|echo hi >).q(.zshrc)})}{}' f",
+    ];
+    let mut failures = Vec::new();
+    for (i, cmd) in cmds.iter().enumerate() {
+        let (d, r) = perl_rework_decision(&format!("opt-eval-{i}"), cmd);
+        if d == "allow" {
+            failures.push(format!("{cmd} was allowed ({r})"));
+        }
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
+/// Backlog 1f6e5e90 round 3: a pipe-open in a plain perl program hands a shell
+/// string to the shell; must not be Allow.
+#[test]
+fn perl_pipe_open_in_program_is_not_allow() {
+    let (d, r) = perl_rework_decision(
+        "pipe-open",
+        "perl -pi -e 'open F,q(|echo hi >).q(/etc/hosts)' f",
+    );
+    assert_ne!(d, "allow", "perl pipe-open redirect was allowed ({r})");
+}
+
+/// Backlog 1f6e5e90 round 3: sysopen of a system file (the case the round-2
+/// loop never reached) must be Deny.
+#[test]
+fn perl_sysopen_system_file_is_deny() {
+    let (d, r) = perl_rework_decision(
+        "sysopen",
+        "perl -pi -e 's{a}{@h{sysopen(F,q(/etc/hosts),1|512)}}' f",
+    );
+    assert_eq!(d, "deny", "perl sysopen of /etc/hosts was not denied ({r})");
+}

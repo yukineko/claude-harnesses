@@ -324,6 +324,59 @@ class MacroConstOutside(unittest.TestCase):
                               "assert_eq!(json!(MIN), json!($v));")
         self.assertNotEqual(rc, 0, f"l6: output={out!r}")
 
+    # ---- sixth round (m1..m4): imported/aliased names in the engaged path ----
+
+    def test_m1_imported_attribute_or_derive_name_blocks(self) -> None:
+        cases = {
+            "use_test": ("use evil::test;\n\n#[test]\nfn plain_m1() {\n    assert!(8 >= MIN);\n}\n\n",
+                         "assert!($v >= 0);"),
+            "use_debug": ("use evil::Debug;\n\n#[derive(Debug)]\nstruct S;\n\n",
+                          "assert!($v >= 0);"),
+        }
+        for kind, (extra, body) in cases.items():
+            with self.subTest(kind=kind):
+                rc, out = self._reach(extra, body)
+                self.assertNotEqual(rc, 0, f"m1 {kind}: output={out!r}")
+
+    def test_m2_fake_serde_json_or_core_root_blocks(self) -> None:
+        cases = {
+            "extern_crate_serde_json": ("extern crate evil as serde_json;\n\n",
+                                        "let _ = serde_json::json!{1}; assert!($v >= 0);"),
+            "inline_mod_serde_json": ("mod serde_json {\n    pub use evil::json;\n}\n\n",
+                                      "let _ = serde_json::json!{1}; assert!($v >= 0);"),
+            "extern_crate_core": ("extern crate evil as core;\n\n",
+                                  "core::assert_eq!($v, 1);"),
+        }
+        for kind, (extra, body) in cases.items():
+            with self.subTest(kind=kind):
+                rc, out = self._reach(extra, body)
+                self.assertNotEqual(rc, 0, f"m2 {kind}: output={out!r}")
+
+    def test_m3_json_imported_elsewhere_then_shadowed_blocks(self) -> None:
+        extra = "mod a {\n    use serde_json::json;\n}\n\nuse evil::json;\n\n"
+        rc, out = self._reach(extra, "let _ = json!{1}; assert!($v >= 0);")
+        self.assertNotEqual(rc, 0, f"m3: output={out!r}")
+
+    def test_m4_p2_real_imports_tempdir_and_inner_allow_is_clean(self) -> None:
+        const = "const LOCK: &str = {};\n\n"
+        head_attr = "#![allow(clippy::unwrap_used)]\n\n"
+        extra = ("use serde_json::{json, Value};\nuse tempfile::TempDir;\n\n"
+                 "fn lock_text() -> String {\n    LOCK.to_string()\n}\n\n"
+                 "fn doc() -> Value {\n    json!({\"a\": [1, 2], \"b\": {\"c\": null}})\n}\n\n"
+                 "#[test]\nfn plain_m4_a() {\n    let dir = TempDir::new().unwrap();\n"
+                 "    assert!(dir.path().exists());\n    assert_eq!(lock_text().len(), 3);\n"
+                 "    assert_eq!(doc(), json!({\"a\": [1, 2], \"b\": {\"c\": null}}));\n}\n\n"
+                 "#[test]\nfn plain_m4_b() {\n    let v: Value = json!([1, 2, 3]);\n"
+                 "    assert!(v.is_array());\n}\n\n")
+        tmpl = TEMPLATE.replace(
+            "assert_eq!($v, 1);",
+            'assert_eq!($v, 1); assert_eq!(format!("{}", 1), "1"); assert_eq!(vec![1].len(), 1);')
+        base = head_attr + const.format('"a\\n\\\nb"') + extra + tmpl + INVOCATIONS
+        head = head_attr + const.format('r#"a\nb"#') + extra + tmpl + INVOCATIONS
+        self.setUp()
+        rc, out = self.base_then_head(head, base)
+        self.assertEqual(rc, 0, f"m4: output={out!r}")
+
 
 if __name__ == "__main__":
     unittest.main()

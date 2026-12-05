@@ -40,14 +40,21 @@ fn declare_i_single_quoted_backtick_subscript_is_forbidden() {
     assert_forbidden("declare -i n='a[`touch PWN_c`]'");
 }
 
-/// Control: outside an arithmetic context the single-quote exemption holds.
+/// Refined ruling 2026-12-05 (detect by shape, not context): the subscript
+/// form 'a[`b`]' is Forbidden even where bash would not evaluate it; this is
+/// the accepted false positive of the shape rule.
 #[test]
-fn ctl_echo_single_quoted_backtick_is_clean() {
-    assert_clean("echo 'a[`b`]'");
+fn echo_single_quoted_subscript_backtick_is_forbidden_by_shape() {
+    assert_forbidden("echo 'a[`b`]'");
 }
 
-/// Control: string comparison in `[[ ]]` is not arithmetic.
 #[test]
-fn ctl_dbracket_string_compare_single_quoted_backtick_is_clean() {
-    assert_clean("[[ 'a[`b`]' == x ]]");
+fn dbracket_string_compare_subscript_backtick_is_forbidden_by_shape() {
+    assert_forbidden("[[ 'a[`b`]' == x ]]");
+}
+
+/// Control: a single-quoted backtick with no subscript stays Clean.
+#[test]
+fn ctl_echo_single_quoted_backtick_without_subscript_is_clean() {
+    assert_clean("echo 'a `b` [c]'");
 }

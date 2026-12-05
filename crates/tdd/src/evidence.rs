@@ -613,26 +613,36 @@ const PYTEST_CONTRADICTS: &str = "pytest `short test summary info` entries disag
                                   final summary tally";
 const PYTEST_UNRECOGNISED: &str = "pytest-looking summary line has an unrecognised item";
 
-/// pytest summary keywords -> (counts as passed, counts as failed).
-/// `subtests passed` is a sub-case tally of already-counted tests, so it is 0.
-const PYTEST_KEYWORDS: &[(&str, u8, u8)] = &[
-    ("passed", 1, 0),
-    ("failed", 0, 1),
-    ("error", 0, 1),
-    ("errors", 0, 1),
-    ("skipped", 0, 0),
-    ("deselected", 0, 0),
-    ("xfailed", 0, 0),
-    ("xpassed", 0, 0),
-    ("warning", 0, 0),
-    ("warnings", 0, 0),
-    ("subtests passed", 0, 0),
+/// The tally slots of a pytest final line: passed, failed (incl. errors),
+/// skipped, xfailed, xpassed.
+type Tally = [u64; 5];
+const T_PASSED: usize = 0;
+const T_FAILED: usize = 1;
+const T_SKIPPED: usize = 2;
+const T_XFAILED: usize = 3;
+const T_XPASSED: usize = 4;
+const T_NONE: usize = usize::MAX;
+
+/// pytest summary keywords -> tally slot. `deselected`, warnings and
+/// `subtests passed` (sub-cases of already-counted tests) are not tallied.
+const PYTEST_KEYWORDS: &[(&str, usize)] = &[
+    ("passed", T_PASSED),
+    ("failed", T_FAILED),
+    ("error", T_FAILED),
+    ("errors", T_FAILED),
+    ("skipped", T_SKIPPED),
+    ("deselected", T_NONE),
+    ("xfailed", T_XFAILED),
+    ("xpassed", T_XPASSED),
+    ("warning", T_NONE),
+    ("warnings", T_NONE),
+    ("subtests passed", T_NONE),
 ];
 
 /// Strip the `=====` banner and the ` in 1.5s` / ` in 1.5s (0:00:01)` tail.
 /// `None` = not shaped like a pytest summary at all; `Some(None)` = shaped
 /// like one but an item is unrecognised or a number does not parse.
-fn pytest_summary_candidate(line: &str) -> Option<Option<(u64, u64)>> {
+fn pytest_summary_candidate(line: &str) -> Option<Option<Tally>> {
     let t = line.trim();
     let t = t.trim_matches('=').trim();
     let (body, tail) = t.rsplit_once(" in ").or_else(|| {
@@ -645,7 +655,7 @@ fn pytest_summary_candidate(line: &str) -> Option<Option<(u64, u64)>> {
         return None;
     }
     if body == "no tests ran" {
-        return Some(Some((0, 0)));
+        return Some(Some([0; 5]));
     }
     // Shaped like a summary only if the first item starts with a number
     // (ordinary log lines containing " in 3s" are not summaries).
@@ -657,23 +667,21 @@ fn pytest_summary_candidate(line: &str) -> Option<Option<(u64, u64)>> {
     if !first_is_num {
         return None;
     }
-    let (mut p, mut f) = (0u64, 0u64);
+    let mut tally: Tally = [0; 5];
     let mut ok = true;
     for item in body.split(", ") {
         let parsed = item.split_once(' ').and_then(|(n, w)| {
             let n: u64 = n.parse().ok()?;
-            let k = PYTEST_KEYWORDS.iter().find(|(k, _, _)| *k == w)?;
-            Some((n, k))
+            let k = PYTEST_KEYWORDS.iter().find(|(k, _)| *k == w)?;
+            Some((n, k.1))
         });
         match parsed {
-            Some((n, (_, ip, ifl))) => {
-                p = p.saturating_add(n.saturating_mul(u64::from(*ip)));
-                f = f.saturating_add(n.saturating_mul(u64::from(*ifl)));
-            }
+            Some((n, slot)) if slot != T_NONE => tally[slot] = tally[slot].saturating_add(n),
+            Some(_) => {}
             None => ok = false,
         }
     }
-    Some(ok.then_some((p, f)))
+    Some(ok.then_some(tally))
 }
 
 /// Per-test results and counts of one run, from its full log.
@@ -759,7 +767,7 @@ pub fn parse_test_log(log: &Path) -> (Value, Value) {
         }),
     };
     let clean: Vec<String> = lines.iter().map(|l| strip_ansi(l)).collect();
-    let pytest: Vec<Option<(u64, u64)>> = clean
+    let pytest: Vec<Option<Tally>> = clean
         .iter()
         .filter_map(|l| pytest_summary_candidate(l))
         .collect();
@@ -800,19 +808,49 @@ fn strip_ansi(line: &str) -> String {
     out
 }
 
-/// The nodeid of a short-summary entry: the text before ` - <message>`, where
-/// the separator counts only outside `[...]` (a parametrize id may hold it).
-fn nodeid_of(rest: &str) -> &str {
-    let mut depth = 0i32;
-    for (i, c) in rest.char_indices() {
-        match c {
-            '[' => depth += 1,
-            ']' => depth -= 1,
-            ' ' if depth <= 0 && rest[i..].starts_with(" - ") => return &rest[..i],
-            _ => {}
+/// The nodeid of a failure-style short-summary entry (`FAILED`, `ERROR`,
+/// `XFAIL`, `XPASS`): the text before ` - <message>`. A path may itself hold
+/// ` - `, so the cut is only valid AFTER the nodeid ends: a nodeid with `::`
+/// ends at the first space outside `[...]` after the first `::`. A
+/// module-level id (no `::`, e.g. a collection error) has no such anchor, so
+/// more than one ` - ` is ambiguous. `None` = ambiguous or malformed.
+fn nodeid_of(rest: &str) -> Option<&str> {
+    if let Some(i) = rest.find("::") {
+        let mut depth = 0i32;
+        let mut end = rest.len();
+        for (j, c) in rest.char_indices().skip_while(|(j, _)| *j < i + 2) {
+            match c {
+                '[' => depth += 1,
+                ']' => depth -= 1,
+                ' ' if depth <= 0 => {
+                    end = j;
+                    break;
+                }
+                _ => {}
+            }
+        }
+        let (id, tail) = rest.split_at(end);
+        if tail.is_empty() || tail.starts_with(" - ") {
+            Some(id)
+        } else {
+            None
+        }
+    } else {
+        match rest.matches(" - ").count() {
+            0 => Some(rest),
+            1 => rest.split_once(" - ").map(|(id, _)| id),
+            _ => None,
         }
     }
-    rest
+}
+
+/// `SKIPPED [N] path:line: reason` -> N (a bare `SKIPPED path:line: reason`
+/// is 1).
+fn skipped_count(rest: &str) -> Option<u64> {
+    match rest.strip_prefix('[') {
+        None => Some(1),
+        Some(r) => r.split_once(']')?.0.parse().ok(),
+    }
 }
 
 fn pytest_undetermined(reason: &str) -> (Value, Value) {
@@ -821,13 +859,13 @@ fn pytest_undetermined(reason: &str) -> (Value, Value) {
 
 /// pytest (`-rA`) result: the final summary line must be the only one and the
 /// last non-empty line, and the `short test summary info` entries must agree
-/// with its tally. Anything else is undetermined and `tests` is `null`
-/// (unknown), never `{}`.
-fn pytest_result(clean: &[String], summaries: &[Option<(u64, u64)>]) -> (Value, Value) {
+/// with its whole tally (passed, failed, skipped, xfailed, xpassed). Anything
+/// else is undetermined and `tests` is `null` (unknown), never `{}`.
+fn pytest_result(clean: &[String], summaries: &[Option<Tally>]) -> (Value, Value) {
     if summaries.len() > 1 {
         return pytest_undetermined(PYTEST_MULTI);
     }
-    let Some((p, f)) = summaries[0] else {
+    let Some(tally) = summaries[0] else {
         return pytest_undetermined(PYTEST_UNRECOGNISED);
     };
     let Some(last) = clean.iter().rposition(|l| !l.trim().is_empty()) else {
@@ -843,7 +881,7 @@ fn pytest_result(clean: &[String], summaries: &[Option<(u64, u64)>]) -> (Value, 
         .map(|(i, _)| i)
         .collect();
     let mut tests: BTreeMap<String, T> = BTreeMap::new();
-    let (mut ep, mut ef, mut ei) = (0u64, 0u64, 0u64);
+    let mut seen: Tally = [0; 5];
     match headers.as_slice() {
         [] => {}
         [h] => {
@@ -853,24 +891,22 @@ fn pytest_result(clean: &[String], summaries: &[Option<(u64, u64)>]) -> (Value, 
                     continue;
                 }
                 let (word, rest) = l.split_once(' ').unwrap_or((l, ""));
-                let (t, key) = match word {
-                    "PASSED" => (T::Pass, nodeid_of(rest)),
-                    "XPASS" => (T::Pass, nodeid_of(rest)),
-                    "FAILED" | "ERROR" => (T::Fail, nodeid_of(rest)),
-                    "XFAIL" => (T::Ignored, nodeid_of(rest)),
-                    "SKIPPED" => (T::Ignored, rest),
+                let (t, key, slot, n) = match word {
+                    "PASSED" => (T::Pass, Some(rest), T_PASSED, 1),
+                    "XPASS" => (T::Pass, nodeid_of(rest), T_XPASSED, 1),
+                    "FAILED" | "ERROR" => (T::Fail, nodeid_of(rest), T_FAILED, 1),
+                    "XFAIL" => (T::Ignored, nodeid_of(rest), T_XFAILED, 1),
+                    "SKIPPED" => match skipped_count(rest) {
+                        Some(n) => (T::Ignored, Some(rest), T_SKIPPED, n),
+                        None => return pytest_undetermined(PYTEST_BAD_ENTRY),
+                    },
                     w if w.starts_with("SUBPASSED") => continue,
                     _ => return pytest_undetermined(PYTEST_BAD_ENTRY),
                 };
-                if key.is_empty() {
+                let Some(key) = key.filter(|k| !k.is_empty()) else {
                     return pytest_undetermined(PYTEST_BAD_ENTRY);
-                }
-                match word {
-                    "PASSED" => ep += 1,
-                    "FAILED" | "ERROR" => ef += 1,
-                    "SKIPPED" | "XFAIL" => ei += 1,
-                    _ => {}
-                }
+                };
+                seen[slot] = seen[slot].saturating_add(n);
                 let slot = tests.entry(key.to_string()).or_insert(t);
                 if t.rank() > slot.rank() {
                     *slot = t;
@@ -879,10 +915,10 @@ fn pytest_result(clean: &[String], summaries: &[Option<(u64, u64)>]) -> (Value, 
         }
         _ => return pytest_undetermined(PYTEST_BAD_ENTRY),
     }
-    if tests.is_empty() && (p > 0 || f > 0) {
+    if tests.is_empty() && tally.iter().any(|n| *n > 0) {
         return pytest_undetermined(PYTEST_NO_ENTRIES);
     }
-    if (ep, ef) != (p, f) {
+    if seen != tally {
         return pytest_undetermined(PYTEST_CONTRADICTS);
     }
     let tests = if tests.is_empty() {
@@ -892,7 +928,13 @@ fn pytest_result(clean: &[String], summaries: &[Option<(u64, u64)>]) -> (Value, 
     };
     (
         tests,
-        json!({"determined": true, "passed": p, "failed": f, "ignored": ei, "result_lines": 1}),
+        json!({
+            "determined": true,
+            "passed": tally[T_PASSED],
+            "failed": tally[T_FAILED],
+            "ignored": tally[T_SKIPPED] + tally[T_XFAILED],
+            "result_lines": 1,
+        }),
     )
 }
 

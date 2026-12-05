@@ -1,5 +1,5 @@
 //! P1 contract tests: drive the built binary against file:// fixtures.
-//! Env seam is documented in `src/lib.rs`.
+//! Env seam is documented in `src/deps.rs`.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use serde_json::{json, Value};
@@ -31,7 +31,7 @@ impl Env {
         self.root.join("repo")
     }
     fn home(&self) -> PathBuf {
-        self.root.join("home")
+        self.root.join("home").join(".hostaudit")
     }
     fn osv_dir(&self) -> PathBuf {
         self.root.join("osv")
@@ -63,14 +63,14 @@ impl Env {
         fs::create_dir_all(&d).unwrap();
         fs::write(d.join(name), body.to_string()).unwrap();
     }
-    /// Run `cvewatch scan <repo> --json`. `osv`/`kev` are the URL env values.
+    /// Run `hostaudit deps scan <repo> --json`. `osv`/`kev` are the URL env values.
     fn scan(&self, osv: &Path, kev: &Path) -> (i32, Value, String) {
-        let out = Command::new(env!("CARGO_BIN_EXE_cvewatch"))
-            .args(["scan", self.repo().to_str().unwrap(), "--json"])
-            .env("CVEWATCH_HOME", self.home())
-            .env("CVEWATCH_OSV_URL", format!("file://{}", osv.display()))
-            .env("CVEWATCH_KEV_URL", format!("file://{}", kev.display()))
-            .env_remove("CVEWATCH_MAX_AGE_HOURS")
+        let out = Command::new(env!("CARGO_BIN_EXE_hostaudit"))
+            .args(["deps", "scan", self.repo().to_str().unwrap(), "--json"])
+            .env("HOME", self.root.join("home"))
+            .env("HOSTAUDIT_OSV_API_URL", format!("file://{}", osv.display()))
+            .env("HOSTAUDIT_KEV_URL", format!("file://{}", kev.display()))
+            .env_remove("HOSTAUDIT_MAX_AGE_HOURS")
             .output()
             .unwrap();
         let stdout = String::from_utf8_lossy(&out.stdout).to_string();
@@ -303,8 +303,8 @@ fn h_all_clean_exit_0() {
 
 #[test]
 fn i_usage_errors_exit_2() {
-    for args in [vec![], vec!["bogus"], vec!["scan"]] {
-        let out = Command::new(env!("CARGO_BIN_EXE_cvewatch"))
+    for args in [vec![], vec!["bogus"], vec!["deps", "scan"]] {
+        let out = Command::new(env!("CARGO_BIN_EXE_hostaudit"))
             .args(&args)
             .output()
             .unwrap();
@@ -314,14 +314,14 @@ fn i_usage_errors_exit_2() {
 
 // ---- verifier follow-up (round 2) ----
 
-/// Like `Env::scan` but with extra env vars (e.g. CVEWATCH_MAX_AGE_HOURS).
+/// Like `Env::scan` but with extra env vars (e.g. HOSTAUDIT_MAX_AGE_HOURS).
 fn scan_with(e: &Env, osv: &Path, kev: &Path, extra: &[(&str, &str)]) -> (i32, Value, String) {
-    let mut cmd = Command::new(env!("CARGO_BIN_EXE_cvewatch"));
-    cmd.args(["scan", e.repo().to_str().unwrap(), "--json"])
-        .env("CVEWATCH_HOME", e.home())
-        .env("CVEWATCH_OSV_URL", format!("file://{}", osv.display()))
-        .env("CVEWATCH_KEV_URL", format!("file://{}", kev.display()))
-        .env_remove("CVEWATCH_MAX_AGE_HOURS");
+    let mut cmd = Command::new(env!("CARGO_BIN_EXE_hostaudit"));
+    cmd.args(["deps", "scan", e.repo().to_str().unwrap(), "--json"])
+        .env("HOME", e.root.join("home"))
+        .env("HOSTAUDIT_OSV_API_URL", format!("file://{}", osv.display()))
+        .env("HOSTAUDIT_KEV_URL", format!("file://{}", kev.display()))
+        .env_remove("HOSTAUDIT_MAX_AGE_HOURS");
     for (k, v) in extra {
         cmd.env(k, v);
     }
@@ -468,8 +468,8 @@ fn o_no_cargo_lock_sends_no_query() {
 #[test]
 fn p_unknown_flag_is_usage_error() {
     let e = Env::new();
-    let out = Command::new(env!("CARGO_BIN_EXE_cvewatch"))
-        .args(["scan", e.repo().to_str().unwrap(), "--bogus"])
+    let out = Command::new(env!("CARGO_BIN_EXE_hostaudit"))
+        .args(["deps", "scan", e.repo().to_str().unwrap(), "--bogus"])
         .output()
         .unwrap();
     assert_eq!(out.status.code(), Some(2));
@@ -485,7 +485,7 @@ fn q_max_age_override_makes_two_hour_cache_stale() {
         &e,
         &missing,
         &e.kev_file(),
-        &[("CVEWATCH_MAX_AGE_HOURS", "1")],
+        &[("HOSTAUDIT_MAX_AGE_HOURS", "1")],
     );
     assert_eq!(code, 1, "{raw}");
     assert_eq!(finding(&j, "badcrate")["status"], "undetermined", "{raw}");
@@ -503,7 +503,7 @@ fn q_max_age_clamp_lower_bound_zero_means_one_hour() {
         &e,
         &missing,
         &e.kev_file(),
-        &[("CVEWATCH_MAX_AGE_HOURS", "0")],
+        &[("HOSTAUDIT_MAX_AGE_HOURS", "0")],
     );
     assert_eq!(finding(&j, "badcrate")["status"], "violation", "{raw}");
 }
@@ -519,7 +519,7 @@ fn q_max_age_clamp_upper_bound_means_168_hours() {
         &e,
         &missing,
         &e.kev_file(),
-        &[("CVEWATCH_MAX_AGE_HOURS", "100000")],
+        &[("HOSTAUDIT_MAX_AGE_HOURS", "100000")],
     );
     assert_eq!(finding(&j, "badcrate")["status"], "violation", "{raw}");
     osv_cache_aged(&e, 200 * 3600);
@@ -527,7 +527,7 @@ fn q_max_age_clamp_upper_bound_means_168_hours() {
         &e,
         &missing,
         &e.kev_file(),
-        &[("CVEWATCH_MAX_AGE_HOURS", "100000")],
+        &[("HOSTAUDIT_MAX_AGE_HOURS", "100000")],
     );
     assert_eq!(finding(&j, "badcrate")["status"], "undetermined", "{raw}");
 }

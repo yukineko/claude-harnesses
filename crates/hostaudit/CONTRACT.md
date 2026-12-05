@@ -313,6 +313,22 @@ with the canon text verbatim and `|` unescaped (constants `common::WN1..WN5`):
 
 [choice] Windows "now" is `HOSTAUDIT_NOW` (no remote clock command is in the whitelist).
 
+## 12.4a `hostaudit deps scan` (folded in from cvewatch, ruling 2026-12-06; tests: `deps_p1_contract.rs`)
+
+`hostaudit deps scan <repo> [--json]` scans `<repo>/Cargo.lock` against OSV (crates.io packages only;
+git/path/other-registry packages are `undetermined`, "not queried") and CISA KEV. 4-valued status
+(`clean` / `not_applicable` / `violation` / `undetermined`), per-package `kev` = `yes` / `no` / `unknown`.
+Egress: the name and version of each crates.io package to OSV querybatch (recorded verbatim in
+`~/.hostaudit/last-osv-query.json`). Exit codes: 0 clean or not_applicable, 1 violation or undetermined,
+2 usage error. An empty KEV feed, a zero-package lockfile and any malformed feed are `undetermined`/`unknown`, never clean/`no`.
+
+| variable | meaning |
+|---|---|
+| `HOSTAUDIT_OSV_API_URL` | OSV API base URL (default `https://api.osv.dev`); `file://<dir>` reads `<dir>/querybatch.json` and `<dir>/vulns/<id>.json`. Distinct from `HOSTAUDIT_OSV_URL` (ecosystem dump). |
+| `HOSTAUDIT_KEV_URL` | shared with §12.4 |
+| `HOSTAUDIT_MAX_AGE_HOURS` | cache max age for every feed cache (default 24; clamp 1..=168; unparsable = 1); overrides config `osv_cache_max_age_hours` |
+| `HOME` | state dir is `~/.hostaudit`; deps caches `cache/osv.json` (`{fetched_at, packages}`) and `cache/kev.json` (`{fetched_at, cves}`) |
+
 ## 12.4 External feeds, caches, env seams
 
 | variable | meaning | default when unset |

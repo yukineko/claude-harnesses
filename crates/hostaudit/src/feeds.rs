@@ -32,22 +32,121 @@ pub fn fetch_text(url: &str) -> Result<String, String> {
             Required::Blocked(why) => Err(why.to_string()),
         };
     }
-    if url.starts_with("https://") || url.starts_with("http://") {
-        let mut curl = std::process::Command::new("curl");
-        curl.args(["-fsSL", "--max-time", "120"])
-            .arg(url)
-            .stdin(std::process::Stdio::null());
-        return match harness_core::boundary::run_with_timeout(&mut curl, Duration::from_secs(150))
-            .require()
-        {
-            Required::Determined(o) => match o.stdout_on_success().require() {
-                Required::Determined(s) => Ok(s),
-                Required::Blocked(why) => Err(why.to_string()),
-            },
-            Required::Blocked(why) => Err(why.to_string()),
-        };
+    if is_http(url) {
+        return curl(url, None);
     }
     Err(format!("unsupported feed URL {url:?}"))
+}
+
+/// POST a JSON body (sent on stdin, never on argv) to an http(s) URL; the
+/// curl exit status decides. `file://` and other schemes are the caller's
+/// business (the OSV API `file://` seam maps to files, not to a POST).
+pub fn post_json(url: &str, body: &str) -> Result<String, String> {
+    if is_http(url) {
+        return curl(url, Some(body));
+    }
+    Err(format!("unsupported POST URL {url:?}"))
+}
+
+pub fn is_http(url: &str) -> bool {
+    url.starts_with("https://") || url.starts_with("http://")
+}
+
+/// GET (`body` = None) or POST JSON via curl; the exit status decides
+/// (`-f`: HTTP >= 400 is a failure); stdout alone is never trusted.
+fn curl(url: &str, body: Option<&str>) -> Result<String, String> {
+    let mut cmd = std::process::Command::new("curl");
+    cmd.args(["-fsSL", "--proto", "=https,http", "--max-time", "120"]);
+    if body.is_some() {
+        cmd.args([
+            "-X",
+            "POST",
+            "-H",
+            "Content-Type: application/json",
+            "--data-binary",
+            "@-",
+        ]);
+        cmd.stdin(std::process::Stdio::piped());
+    } else {
+        cmd.stdin(std::process::Stdio::null());
+    }
+    cmd.arg("--").arg(url);
+    let stdin = body.map(|b| b.as_bytes().to_vec());
+    match harness_core::boundary::run_with_timeout_and_stdin(
+        &mut cmd,
+        Duration::from_secs(150),
+        stdin,
+    )
+    .require()
+    {
+        Required::Determined(o) => match o.stdout_on_success().require() {
+            Required::Determined(s) => Ok(s),
+            Required::Blocked(why) => Err(why.to_string()),
+        },
+        Required::Blocked(why) => Err(why.to_string()),
+    }
+}
+
+/// A cache entry is usable only if it was fetched in the past and no longer
+/// ago than `max_age_secs`; a future `fetched_at` is rejected, never trusted.
+pub fn check_fresh(now: i64, fetched_at: i64, max_age_secs: i64) -> Result<(), String> {
+    let age = now - fetched_at;
+    if age < 0 || age > max_age_secs {
+        return Err(format!(
+            "cache is {}h old (limit {}h)",
+            age / 3600,
+            max_age_secs / 3600
+        ));
+    }
+    Ok(())
+}
+
+/// Read a JSON cache file carrying a top-level integer `fetched_at` and
+/// return it iff it parses and is fresh enough (`check_fresh`).
+pub fn read_stamped(path: &Path, now: i64, max_age_secs: i64) -> Result<(Value, i64), String> {
+    let text = match harness_core::boundary::read_to_string(path).require() {
+        Required::Determined(Some(t)) => t,
+        Required::Determined(None) => return Err("no cache".to_string()),
+        Required::Blocked(why) => return Err(format!("cache unreadable: {why}")),
+    };
+    let v: Value = serde_json::from_str(&text).map_err(|e| format!("cache corrupt: {e}"))?;
+    let fetched_at = v["fetched_at"].as_i64().ok_or("cache has no fetched_at")?;
+    check_fresh(now, fetched_at, max_age_secs)?;
+    Ok((v, fetched_at))
+}
+
+/// Write `value` to `path` (parents created) via a temp file and rename.
+pub fn write_json_atomic(path: &Path, value: &Value) -> Result<(), String> {
+    let d = path.parent().ok_or("path has no parent")?;
+    std::fs::create_dir_all(d).map_err(|e| format!("cannot create {}: {e}", d.display()))?;
+    let name = path
+        .file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .ok_or("path has no file name")?;
+    let tmp = d.join(format!(".{name}.{}", std::process::id()));
+    std::fs::write(&tmp, value.to_string())
+        .map_err(|e| format!("cannot write {}: {e}", tmp.display()))?;
+    std::fs::rename(&tmp, path).map_err(|e| format!("cannot replace {}: {e}", path.display()))
+}
+
+/// The CVE ids of a CISA KEV catalogue. A missing or empty
+/// `vulnerabilities` array is `Err` (CONTRACT §12.10 item 2: an empty
+/// catalogue is not "no CVE is in KEV"), never an empty list.
+pub fn kev_ids(v: &Value) -> Result<Vec<String>, String> {
+    let arr = v["vulnerabilities"]
+        .as_array()
+        .ok_or("KEV feed has no `vulnerabilities` array")?;
+    if arr.is_empty() {
+        return Err("KEV feed has an empty `vulnerabilities` list".into());
+    }
+    let mut ids = Vec::with_capacity(arr.len());
+    for x in arr {
+        let id = x["cveID"]
+            .as_str()
+            .ok_or("KEV entry without a string `cveID`")?;
+        ids.push(id.to_string());
+    }
+    Ok(ids)
 }
 
 fn cache_file(ctx: &Ctx, dir: &str, key: &str) -> PathBuf {
@@ -55,35 +154,14 @@ fn cache_file(ctx: &Ctx, dir: &str, key: &str) -> PathBuf {
 }
 
 fn write_cache(ctx: &Ctx, dir: &str, key: &str, data: &Value) -> Result<(), String> {
-    let p = cache_file(ctx, dir, key);
-    let d = p.parent().ok_or("cache path has no parent")?;
-    std::fs::create_dir_all(d).map_err(|e| format!("cannot create {}: {e}", d.display()))?;
     let body = serde_json::json!({"key": key, "fetched_at": ctx.now, "data": data});
-    let tmp = d.join(format!(".{key}.json.{}", std::process::id()));
-    std::fs::write(&tmp, body.to_string())
-        .map_err(|e| format!("cannot write {}: {e}", tmp.display()))?;
-    std::fs::rename(&tmp, &p).map_err(|e| format!("cannot replace {}: {e}", p.display()))
+    write_json_atomic(&cache_file(ctx, dir, key), &body)
 }
 
 fn read_cache(ctx: &Ctx, dir: &str, key: &str) -> Result<(Value, i64), String> {
-    let p = cache_file(ctx, dir, key);
-    let text = match harness_core::boundary::read_to_string(&p).require() {
-        Required::Determined(Some(t)) => t,
-        Required::Determined(None) => return Err("no cache".to_string()),
-        Required::Blocked(why) => return Err(format!("cache unreadable: {why}")),
-    };
-    let v: Value = serde_json::from_str(&text).map_err(|e| format!("cache corrupt: {e}"))?;
+    let (v, fetched_at) = read_stamped(&cache_file(ctx, dir, key), ctx.now, ctx.osv_max_age_secs)?;
     if v["key"].as_str() != Some(key) {
         return Err("cache is for another key".to_string());
-    }
-    let fetched_at = v["fetched_at"].as_i64().ok_or("cache has no fetched_at")?;
-    let age = ctx.now - fetched_at;
-    if age < 0 || age > ctx.osv_max_age_secs {
-        return Err(format!(
-            "cache is {}h old (limit {}h)",
-            age / 3600,
-            ctx.osv_max_age_secs / 3600
-        ));
     }
     Ok((v["data"].clone(), fetched_at))
 }
@@ -129,20 +207,7 @@ fn cached(
 /// catalogue is `Err` (KEV unknown), never an empty set.
 pub fn load_kev(ctx: &Ctx) -> Result<Fetched<BTreeSet<String>>, String> {
     let f = cached(ctx, "kev-cache", "kev", &ctx.kev_url, |v| {
-        let arr = v["vulnerabilities"]
-            .as_array()
-            .ok_or("KEV feed has no `vulnerabilities` array")?;
-        // CONTRACT §12.10 item 2: an empty catalogue is not "no CVE is in KEV".
-        if arr.is_empty() {
-            return Err("KEV feed has an empty `vulnerabilities` list".into());
-        }
-        let mut ids = Vec::new();
-        for x in arr {
-            let id = x["cveID"]
-                .as_str()
-                .ok_or("KEV entry without a string `cveID`")?;
-            ids.push(Value::String(id.to_string()));
-        }
+        let ids = kev_ids(&v)?;
         Ok(serde_json::json!({ "vulnerabilities": ids }))
     })?;
     let ids = f.data["vulnerabilities"]

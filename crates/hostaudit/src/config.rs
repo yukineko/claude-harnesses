@@ -74,8 +74,19 @@ pub fn load() -> Result<Ctx, String> {
         .ssh_connect_timeout_secs
         .unwrap_or(SSH_TIMEOUT_DEFAULT)
         .clamp(SSH_TIMEOUT_MIN, SSH_TIMEOUT_MAX);
-    let osv_h = fc
-        .osv_cache_max_age_hours
+    // `HOSTAUDIT_MAX_AGE_HOURS` overrides the config value for every feed cache
+    // (one shared setting). A set-but-unreadable or unparsable value takes the
+    // restrictive floor, never a longer window.
+    let age_h = match std::env::var("HOSTAUDIT_MAX_AGE_HOURS") {
+        Err(std::env::VarError::NotPresent) => fc.osv_cache_max_age_hours,
+        Err(std::env::VarError::NotUnicode(_)) => Some(OSV_AGE_MIN_H),
+        Ok(s) => Some(
+            s.trim()
+                .parse::<u64>()
+                .map_or(OSV_AGE_MIN_H, |h| i64::try_from(h).unwrap_or(OSV_AGE_MAX_H)),
+        ),
+    };
+    let osv_h = age_h
         .unwrap_or(OSV_AGE_DEFAULT_H)
         .clamp(OSV_AGE_MIN_H, OSV_AGE_MAX_H);
     let remote_command_timeout = fc

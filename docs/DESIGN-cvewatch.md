@@ -92,6 +92,14 @@ Cargo.lock → package-lock.json / pnpm-lock.yaml / yarn.lock → poetry.lock / 
 | P4 | `propose`（CWE 差分）・改訂案の起票フロー | 未反映 CWE の抽出テスト、空 feed → undetermined のテスト |
 | P5 | hostaudit との feed 層共有・blastguard / scout L2 への規則候補ルート | hostaudit の既存テストが green のまま |
 
+## 統合裁定（2026-12-06）
+
+ユーザー裁定: cvewatch は hostaudit plugin に統合する（1 plugin・1 binary・機能は subcommand で分ける・名前は hostaudit のまま・feed 実装は 1 つ）。
+P1 は `hostaudit deps scan <repo> [--json]` として再現し、`crates/cvewatch`（未 rollout）は削除した。
+契約テストは `crates/hostaudit/tests/deps_p1_contract.rs`、env seam は `HOSTAUDIT_OSV_API_URL` / `HOSTAUDIT_KEV_URL` / `HOSTAUDIT_MAX_AGE_HOURS`。
+P5 の「hostaudit との feed 層共有」は、この統合で達成済み（fetch・キャッシュ鮮度・KEV 読み込みは `crates/hostaudit/src/feeds.rs` の単一実装）。
+以降の記述の「cvewatch」「plugin 名」は履歴であり、現行の名前は hostaudit。
+
 ## 未決事項（人間に確認する）
 
 - NVD API key を使うか（無しでもレート制限内で動く想定）。

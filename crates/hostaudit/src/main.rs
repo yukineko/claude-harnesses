@@ -11,6 +11,7 @@ mod aws;
 mod baseline;
 mod config;
 mod cve;
+mod deps;
 mod feeds;
 mod finding;
 mod inventory;
@@ -78,6 +79,12 @@ enum Cmd {
         #[command(subcommand)]
         sub: Option<AwsCmd>,
     },
+    /// Repository dependency audit (Cargo.lock vs OSV + CISA KEV); package
+    /// names and versions of public-registry crates are sent to OSV.
+    Deps {
+        #[command(subcommand)]
+        sub: DepsCmd,
+    },
     /// Print the ~/.daily/config.toml stanza.
     DailyTask {
         #[arg(long)]
@@ -86,6 +93,16 @@ enum Cmd {
     /// SessionStart hook: one-line systemMessage with the latest counts.
     #[command(hide = true)]
     SessionStart,
+}
+
+#[derive(Subcommand)]
+enum DepsCmd {
+    /// Scan `<repo>/Cargo.lock` (crates.io packages only) against OSV and CISA KEV.
+    Scan {
+        repo: std::path::PathBuf,
+        #[arg(long)]
+        json: bool,
+    },
 }
 
 #[derive(Subcommand)]
@@ -276,6 +293,9 @@ fn run(cli: Cli) -> i32 {
         }
         Cmd::Audit { json } => audit::run_audit(&ctx, json),
         Cmd::Local { json } => local::run_local(&ctx, json),
+        Cmd::Deps {
+            sub: DepsCmd::Scan { repo, json },
+        } => deps::run_scan(&ctx, &repo, json),
         Cmd::Aws { json, sub } => match sub {
             None => aws::run_aws(&ctx, json),
             Some(AwsCmd::Apply {

@@ -55,7 +55,13 @@ clamped to 1..=168).
 - Only hosts you `select` are ever passed to ssh. `ssh` runs with
   `BatchMode=yes` and a connect timeout, and the whole call has a time limit.
 - What leaves the machine: source package names and versions to OSV, TLS
-  connections to port 443 of the audited hosts, and AWS API calls.
+  connections to port 443 of the audited hosts, AWS API calls, and (only for
+  `hostaudit deps scan`, ruling 2026-12-06) the name and version of each
+  public-registry (crates.io) package in the scanned `Cargo.lock`, sent to
+  the OSV querybatch API. Git, path and other-registry packages are never sent.
+- `hostaudit deps scan <repo> [--json]` (folded in from the former cvewatch)
+  checks a repo's `Cargo.lock` against OSV and CISA KEV; exit 0 clean or
+  not_applicable, 1 violation or undetermined, 2 usage error.
 - Secrets: lines containing `-----BEGIN` are dropped, runs of 40 or more
   token characters become `<redacted>`, and settings `env` values and AWS
   credentials are never written.

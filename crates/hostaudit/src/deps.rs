@@ -1,26 +1,33 @@
-//! cvewatch P1 — scans a repo's `Cargo.lock` against OSV (crates.io packages
-//! only) and CISA KEV with fail-closed feeds; implemented against
-//! `tests/p1_contract.rs`. A failed/empty/unparsable feed or lockfile is never
-//! clean. P2-P5 (other ecosystems, digest, propose, hostaudit sharing) are not
+//! `hostaudit deps scan` (folded in from the former cvewatch P1, ruling
+//! 2026-12-06) — scans a repo's `Cargo.lock` against OSV (crates.io packages
+//! only) and CISA KEV with fail-closed feeds; driven by
+//! `tests/deps_p1_contract.rs`. A failed/empty/unparsable feed or lockfile is
+//! never clean. Fetching, cache freshness and KEV parsing are the shared
+//! implementations in `feeds.rs`; this module only adds the OSV querybatch
+//! flow and its cache layout. Other ecosystems, digest and propose are not
 //! implemented.
 //!
 //! # Env seam (the contract the tests drive)
 //!
-//! * `CVEWATCH_HOME` — state/cache dir. Files, all under it:
+//! * `HOME` — `~/.hostaudit` is the state/cache dir (hostaudit's state-dir
+//!   seam, `Ctx::state_dir`). Files, all under it:
 //!   * `cache/osv.json`: `{"fetched_at": <unix secs>, "packages": {"<name>@<version>":
 //!     {"osv_ids": ["RUSTSEC-..."], "cves": ["CVE-..."]}}}`
-//!   * `cache/kev.json`: `{"fetched_at": <unix secs>, "cves": ["CVE-..."]}`
+//!   * KEV uses hostaudit's shared `kev-cache/kev.json` (`feeds::load_kev`).
 //!   * `last-osv-query.json`: the exact JSON body of the last querybatch request
 //!     (written on every scan that queries OSV, even if the fetch then fails).
-//! * `CVEWATCH_OSV_URL` — OSV base URL. `https://...` is fetched over the network;
-//!   `file://<dir>` reads `<dir>/querybatch.json` (batch response) and
-//!   `<dir>/vulns/<id>.json` (details). A missing/unreadable/malformed file is a
-//!   failed fetch.
-//! * `CVEWATCH_KEV_URL` — KEV feed URL; `file://<path>` reads that JSON file.
-//! * `CVEWATCH_MAX_AGE_HOURS` — cache max age (default 24, clamped to 1..=168:
-//!   0 means 1, 100000 means 168; an unparsable value means 1, the restrictive
-//!   side). A cache whose `fetched_at` is older than this (or absent/unreadable)
-//!   is NOT usable.
+//! * `HOSTAUDIT_OSV_API_URL` — OSV API base URL (distinct from
+//!   `HOSTAUDIT_OSV_URL`, the ecosystem-dump feed). `https://...` is fetched
+//!   over the network; `file://<dir>` reads `<dir>/querybatch.json` (batch
+//!   response) and `<dir>/vulns/<id>.json` (details). A missing/unreadable/
+//!   malformed file is a failed fetch.
+//! * `HOSTAUDIT_KEV_URL` — KEV feed URL (shared with the other subcommands);
+//!   `file://<path>` reads that JSON file.
+//! * `HOSTAUDIT_MAX_AGE_HOURS` — cache max age for every feed (default 24,
+//!   clamped to 1..=168: 0 means 1, 100000 means 168; an unparsable value means
+//!   1, the restrictive side; parsed in `config.rs`). A cache whose
+//!   `fetched_at` is older than this (or absent/unreadable/in the future) is
+//!   NOT usable.
 //!
 //! # Semantics
 //!
@@ -32,15 +39,17 @@
 //!
 //! # CLI / exit codes
 //!
-//! `cvewatch scan <repo> [--json]`: exit 0 = clean or not_applicable; 1 =
-//! violation or undetermined; 2 = usage error.
+//! `hostaudit deps scan <repo> [--json]`: exit 0 = clean or not_applicable; 1 =
+//! violation or undetermined; 2 = usage error (clap).
 
+use crate::config::Ctx;
+use crate::feeds::{fetch_text, is_http, post_json, read_stamped, write_json_atomic};
+use crate::finding::{print_err, print_out};
 use harness_core::verdict::{Required, Verdict};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::{HashMap, HashSet};
-use std::path::{Path, PathBuf};
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::path::Path;
 
 /// 4-valued per-package / overall status. JSON spelling is snake_case:
 /// `clean`, `not_applicable`, `violation`, `undetermined`.
@@ -99,79 +108,6 @@ pub struct Report {
     pub findings: Vec<Finding>,
 }
 
-/// The state dir from `CVEWATCH_HOME`.
-///
-/// Without `CVEWATCH_HOME`: `$HOME/.cvewatch`; with neither, a `cvewatch`
-/// dir under the OS temp dir (the cache is only a fallback, so a transient
-/// location can only make a scan *less* able to fall back, never cleaner).
-pub fn home_dir() -> PathBuf {
-    if let Some(h) = std::env::var_os("CVEWATCH_HOME") {
-        if !h.is_empty() {
-            return PathBuf::from(h);
-        }
-    }
-    match std::env::var_os("HOME") {
-        Some(h) if !h.is_empty() => PathBuf::from(h).join(".cvewatch"),
-        _ => std::env::temp_dir().join("cvewatch"),
-    }
-}
-
-/// Fetch a feed body: `file://` path or http(s) URL. Err = failed fetch.
-///
-/// For http(s) the curl exit status decides (`-f`: HTTP >= 400 is a failure);
-/// stdout alone is never trusted.
-pub fn fetch_text(url: &str) -> Result<String, String> {
-    if let Some(path) = url.strip_prefix("file://") {
-        return match harness_core::boundary::read_to_string(Path::new(path)).require() {
-            Required::Determined(Some(t)) => Ok(t),
-            Required::Determined(None) => Err(format!("{path} does not exist")),
-            Required::Blocked(why) => Err(why.to_string()),
-        };
-    }
-    if is_http(url) {
-        return curl(url, None);
-    }
-    Err(format!("unsupported feed URL {url:?}"))
-}
-
-fn is_http(url: &str) -> bool {
-    url.starts_with("https://") || url.starts_with("http://")
-}
-
-/// GET (`body` = None) or POST JSON via curl; exit status decides.
-fn curl(url: &str, body: Option<&str>) -> Result<String, String> {
-    let mut cmd = std::process::Command::new("curl");
-    cmd.args(["-fsSL", "--proto", "=https,http", "--max-time", "120"]);
-    if body.is_some() {
-        cmd.args([
-            "-X",
-            "POST",
-            "-H",
-            "Content-Type: application/json",
-            "--data-binary",
-            "@-",
-        ]);
-        cmd.stdin(std::process::Stdio::piped());
-    } else {
-        cmd.stdin(std::process::Stdio::null());
-    }
-    cmd.arg("--").arg(url);
-    let stdin = body.map(|b| b.as_bytes().to_vec());
-    match harness_core::boundary::run_with_timeout_and_stdin(
-        &mut cmd,
-        Duration::from_secs(150),
-        stdin,
-    )
-    .require()
-    {
-        Required::Determined(o) => match o.stdout_on_success().require() {
-            Required::Determined(s) => Ok(s),
-            Required::Blocked(why) => Err(why.to_string()),
-        },
-        Required::Blocked(why) => Err(why.to_string()),
-    }
-}
-
 const CRATES_IO_GIT_INDEX: &str = "registry+https://github.com/rust-lang/crates.io-index";
 const CRATES_IO_SPARSE: &str = "sparse+https://index.crates.io/";
 
@@ -227,69 +163,20 @@ pub fn parse_cargo_lock(text: &str) -> Result<Vec<Package>, String> {
 // ---------------------------------------------------------------- feeds
 
 const DEFAULT_OSV_URL: &str = "https://api.osv.dev";
-const DEFAULT_KEV_URL: &str =
-    "https://www.cisa.gov/sites/default/files/feeds/known_exploited_vulnerabilities.json";
-
-fn now_secs() -> Option<i64> {
-    let d = SystemTime::now().duration_since(UNIX_EPOCH).ok()?;
-    i64::try_from(d.as_secs()).ok()
-}
-
-/// Cache max age in seconds: default 24h, clamped to 1..=168h.
-fn max_age_secs() -> i64 {
-    let hours = match std::env::var("CVEWATCH_MAX_AGE_HOURS") {
-        Err(std::env::VarError::NotPresent) => 24,
-        // Non-unicode: unreadable setting takes the restrictive floor.
-        Err(std::env::VarError::NotUnicode(_)) => 1,
-        // An unparsable value takes the restrictive floor (never a longer window).
-        Ok(s) => s.trim().parse::<u64>().unwrap_or(1),
-    };
-    i64::try_from(hours.clamp(1, 168)).unwrap_or(1) * 3600
-}
-
-/// Read `cache/<name>` and return it iff it parses and is fresh enough.
-fn read_cache(name: &str) -> Result<Value, String> {
-    let path = home_dir().join("cache").join(name);
-    let text = match harness_core::boundary::read_to_string(&path).require() {
-        Required::Determined(Some(t)) => t,
-        Required::Determined(None) => return Err("no cache".to_string()),
-        Required::Blocked(why) => return Err(format!("cache unreadable: {why}")),
-    };
-    let v: Value = serde_json::from_str(&text).map_err(|e| format!("cache corrupt: {e}"))?;
-    let fetched = v
-        .get("fetched_at")
-        .and_then(Value::as_i64)
-        .ok_or("cache has no fetched_at")?;
-    let now = now_secs().ok_or("clock unreadable")?;
-    let age = now - fetched;
-    if age < 0 || age > max_age_secs() {
-        return Err(format!(
-            "cache is {}h old (limit {}h)",
-            age / 3600,
-            max_age_secs() / 3600
-        ));
-    }
-    Ok(v)
-}
-
-fn write_json(path: &Path, v: &Value) -> Result<(), String> {
-    let dir = path.parent().ok_or("path has no parent")?;
-    std::fs::create_dir_all(dir).map_err(|e| format!("cannot create {}: {e}", dir.display()))?;
-    let text = serde_json::to_string(v).map_err(|e| e.to_string())?;
-    std::fs::write(path, text).map_err(|e| format!("cannot write {}: {e}", path.display()))
+/// `cache/<name>` under the state dir: return it iff it parses and is fresh
+/// enough (shared freshness rule, `feeds::read_stamped`).
+fn read_cache(ctx: &Ctx, name: &str) -> Result<Value, String> {
+    let path = ctx.state_dir().join("cache").join(name);
+    read_stamped(&path, ctx.now, ctx.osv_max_age_secs).map(|(v, _)| v)
 }
 
 /// Cache writes only feed the fallback path; a failure is surfaced on stderr
 /// (the scan result itself is not affected by it).
-fn write_cache(name: &str, body: Value) {
-    let Some(now) = now_secs() else {
-        eprintln!("cvewatch: warning: clock unreadable, cache {name} not written");
-        return;
-    };
+fn write_cache(ctx: &Ctx, name: &str, body: Value) {
     let mut body = body;
-    body["fetched_at"] = Value::from(now);
-    if let Err(e) = write_json(&home_dir().join("cache").join(name), &body) {
-        eprintln!("cvewatch: warning: {e}");
+    body["fetched_at"] = Value::from(ctx.now);
+    if let Err(e) = write_json_atomic(&ctx.state_dir().join("cache").join(name), &body) {
+        print_err(&format!("hostaudit deps: warning: {e}"));
     }
 }
 
@@ -353,7 +240,7 @@ fn fetch_batch(base: &str, body: &str, expected: usize) -> Result<Vec<BatchEntry
     let text = if let Some(dir) = base.strip_prefix("file://") {
         fetch_text(&format!("file://{dir}/querybatch.json"))?
     } else if is_http(base) {
-        curl(&format!("{base}/v1/querybatch"), Some(body))?
+        post_json(&format!("{base}/v1/querybatch"), body)?
     } else {
         return Err(format!("unsupported OSV URL {base:?}"));
     };
@@ -368,7 +255,7 @@ fn fetch_vuln_cves(base: &str, id: &str) -> Result<Vec<String>, String> {
     let text = if let Some(dir) = base.strip_prefix("file://") {
         fetch_text(&format!("file://{dir}/vulns/{id}.json"))?
     } else if is_http(base) {
-        curl(&format!("{base}/v1/vulns/{id}"), None)?
+        fetch_text(&format!("{base}/v1/vulns/{id}"))?
     } else {
         return Err(format!("unsupported OSV URL {base:?}"));
     };
@@ -413,8 +300,8 @@ fn pkg_key(p: &Package) -> String {
     format!("{}@{}", p.name, p.version)
 }
 
-fn from_cache(queried: &[&Package], why: &str) -> Vec<Osv> {
-    let cache = match read_cache("osv.json") {
+fn from_cache(ctx: &Ctx, queried: &[&Package], why: &str) -> Vec<Osv> {
+    let cache = match read_cache(ctx, "osv.json") {
         Ok(c) => c,
         Err(e) => {
             let r = format!("OSV fetch failed ({why}); {e}");
@@ -446,8 +333,9 @@ fn from_cache(queried: &[&Package], why: &str) -> Vec<Osv> {
         .collect()
 }
 
-fn query_osv(queried: &[&Package]) -> Vec<Osv> {
-    let base_raw = std::env::var("CVEWATCH_OSV_URL").unwrap_or_else(|_| DEFAULT_OSV_URL.into());
+fn query_osv(ctx: &Ctx, queried: &[&Package]) -> Vec<Osv> {
+    let base_raw =
+        std::env::var("HOSTAUDIT_OSV_API_URL").unwrap_or_else(|_| DEFAULT_OSV_URL.into());
     let base = base_raw.trim_end_matches('/');
     let queries: Vec<Value> = queried
         .iter()
@@ -460,12 +348,12 @@ fn query_osv(queried: &[&Package]) -> Vec<Osv> {
         .collect();
     let body = serde_json::json!({ "queries": queries });
     // Record exactly what is about to leave the machine, before fetching.
-    if let Err(e) = write_json(&home_dir().join("last-osv-query.json"), &body) {
-        eprintln!("cvewatch: warning: {e}");
+    if let Err(e) = write_json_atomic(&ctx.state_dir().join("last-osv-query.json"), &body) {
+        print_err(&format!("hostaudit deps: warning: {e}"));
     }
     let batch = match fetch_batch(base, &body.to_string(), queried.len()) {
         Ok(b) => b,
-        Err(e) => return from_cache(queried, &e),
+        Err(e) => return from_cache(ctx, queried, &e),
     };
     let mut details: HashMap<String, Result<Vec<String>, String>> = HashMap::new();
     let mut out = Vec::with_capacity(queried.len());
@@ -501,59 +389,14 @@ fn query_osv(queried: &[&Package]) -> Vec<Osv> {
             );
         }
     }
-    write_cache("osv.json", serde_json::json!({ "packages": pk }));
+    write_cache(ctx, "osv.json", serde_json::json!({ "packages": pk }));
     out
 }
 
-/// The KEV CVE set, from the feed or a fresh cache; Err = unknown.
-fn load_kev() -> Result<HashSet<String>, String> {
-    let url = std::env::var("CVEWATCH_KEV_URL").unwrap_or_else(|_| DEFAULT_KEV_URL.into());
-    let fetched = fetch_text(&url)
-        .and_then(|t| {
-            let v: Value = serde_json::from_str(&t).map_err(|e| format!("KEV feed: {e}"))?;
-            let arr = v
-                .get("vulnerabilities")
-                .and_then(Value::as_array)
-                .ok_or("KEV feed: no `vulnerabilities` array")?;
-            arr.iter()
-                .map(|x| {
-                    x.get("cveID")
-                        .and_then(Value::as_str)
-                        .map(str::to_string)
-                        .ok_or_else(|| "KEV feed: entry without string cveID".to_string())
-                })
-                .collect::<Result<Vec<_>, _>>()
-        })
-        .and_then(|cves| {
-            // An empty KEV feed is not a real feed: "no CVE is exploited" must not be inferred.
-            if cves.is_empty() {
-                Err("KEV feed: empty vulnerabilities list".to_string())
-            } else {
-                Ok(cves)
-            }
-        });
-    match fetched {
-        Ok(cves) => {
-            write_cache("kev.json", serde_json::json!({ "cves": cves }));
-            Ok(cves.into_iter().collect())
-        }
-        Err(why) => {
-            let c = read_cache("kev.json").map_err(|e| format!("{why}; {e}"))?;
-            let arr = c
-                .get("cves")
-                .and_then(Value::as_array)
-                .ok_or_else(|| format!("{why}; KEV cache has no cves array"))?;
-            let set = arr
-                .iter()
-                .map(|x| x.as_str().map(str::to_string))
-                .collect::<Option<HashSet<_>>>()
-                .ok_or_else(|| format!("{why}; KEV cache has a non-string cve"))?;
-            if set.is_empty() {
-                return Err(format!("{why}; KEV cache is empty"));
-            }
-            Ok(set)
-        }
-    }
+/// The KEV CVE set via the one shared loader (`feeds::load_kev`: feed or a
+/// fresh `kev-cache/kev.json`); Err = unknown.
+fn load_kev(ctx: &Ctx) -> Result<HashSet<String>, String> {
+    crate::feeds::load_kev(ctx).map(|f| f.data.into_iter().collect())
 }
 
 // ----------------------------------------------------------------- scan
@@ -595,7 +438,7 @@ fn undetermined_report(repo: &Path, reason: String) -> Report {
 }
 
 /// Scan a repo directory (see the module docs for semantics).
-pub fn scan(repo: &Path) -> Report {
+pub fn scan(ctx: &Ctx, repo: &Path) -> Report {
     let lock = repo.join("Cargo.lock");
     let text = match harness_core::boundary::read_to_string(&lock).require() {
         Required::Determined(Some(t)) => t,
@@ -621,13 +464,13 @@ pub fn scan(repo: &Path) -> Report {
     let mut osv: Vec<Osv> = if queried.is_empty() {
         Vec::new()
     } else {
-        query_osv(&queried)
+        query_osv(ctx, &queried)
     };
     // KEV only classifies CVEs OSV reported: load it lazily.
     let any_vuln = osv
         .iter()
         .any(|o| matches!(o, Osv::Known { ids, .. } if !ids.is_empty()));
-    let kev = if any_vuln { Some(load_kev()) } else { None };
+    let kev = if any_vuln { Some(load_kev(ctx)) } else { None };
 
     osv.reverse();
     let mut findings = Vec::with_capacity(pkgs.len());
@@ -714,49 +557,25 @@ pub fn verdict_of(report: &Report) -> Verdict {
     Verdict::worst_of(per.chain(std::iter::once(top)))
 }
 
-fn usage() -> i32 {
-    eprintln!("usage: cvewatch scan <repo> [--json]");
-    2
-}
-
-/// CLI entry. Returns the process exit code (0 / 1 / 2).
-pub fn run(args: &[String]) -> i32 {
-    let Some((cmd, rest)) = args.split_first() else {
-        return usage();
-    };
-    if cmd != "scan" {
-        return usage();
-    }
-    let mut json = false;
-    let mut repo: Option<&String> = None;
-    for a in rest {
-        if a == "--json" {
-            json = true;
-        } else if a.starts_with("--") || repo.is_some() {
-            return usage();
-        } else {
-            repo = Some(a);
-        }
-    }
-    let Some(repo) = repo else {
-        return usage();
-    };
-    let report = scan(Path::new(repo));
+/// `hostaudit deps scan <repo> [--json]` body (argument parsing is clap's,
+/// so usage errors exit 2 before this runs). Returns the exit code (0 / 1).
+pub fn run_scan(ctx: &Ctx, repo: &Path, json: bool) -> i32 {
+    let report = scan(ctx, repo);
     if json {
         match serde_json::to_string_pretty(&report) {
-            Ok(s) => println!("{s}"),
+            Ok(s) => print_out(&s),
             Err(e) => {
-                eprintln!("cvewatch: cannot serialize report: {e}");
+                print_err(&format!("hostaudit deps: cannot serialize report: {e}"));
                 return 1;
             }
         }
     } else {
-        println!("{}: {:?}", report.repo, report.status);
+        print_out(&format!("{}: {:?}", report.repo, report.status));
         for f in &report.findings {
-            println!(
+            print_out(&format!(
                 "  {} {} {:?} kev={:?} {}",
                 f.package, f.version, f.status, f.kev, f.reason
-            );
+            ));
         }
     }
     verdict_of(&report).exit_code(1)

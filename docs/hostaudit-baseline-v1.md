@@ -119,3 +119,4 @@
 - `~/.hostaudit/reports.jsonl` に target・rule・verdict・evidence（whitelist 出力の該当行のみ、各 512 byte 以下）・修正手順・時刻・advisory 取得時刻・apt index 時刻。
 - secret 除去: `-----BEGIN` を含む行は除外、settings の env 値は `<redacted>`、40 文字以上の `[A-Za-z0-9_/+=-]` 連続はその部分だけ `<redacted>`（行は残す）。AWS のアクセスキー・セッショントークンは記録しない。
 - 外部へ送るもの: OSV へのソースパッケージ名/バージョン、TLS 接続、AWS API（Describe/List/Get、§5 の apply のみ変更系）。
+  加えて `hostaudit deps scan`（2026-12-06 裁定で cvewatch を統合）のみ、走査する `Cargo.lock` の公開レジストリ（crates.io）パッケージの名前とバージョンを OSV querybatch へ送る（git・path・他レジストリは送らない）。

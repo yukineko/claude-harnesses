@@ -146,6 +146,7 @@ B5 は v1 どおり **host ごとに 1 finding**（該当あり → Violation）
 |---|---|---|---|
 | OSV（v1 から） | 該当判定・深刻度・修正版（B5 / K2） | 24h（v1 §7 の clamp） | B5 / K2 Undetermined |
 | CISA KEV | 悪用実績（§3） | 24h（同じ clamp） | `kev: unknown`（B5 自体の判定は変えない） |
+| OSV querybatch（`deps scan` のみ・2026-12-06 裁定） | `Cargo.lock` の crates.io パッケージ（名前＋バージョンを送信）の脆弱性照合 | 24h（同じ clamp、KEV と同じ feeds 実装） | その package は Undetermined（clean にしない） |
 | endoflife.date（製品ごと） | S8 / S9 / K1 / WN1 のサポート期限 | 24h（同じ clamp） | その項目 Undetermined（K1 は W17 にフォールバック） |
 
 - いずれもローカルにキャッシュし、取得時刻をレポート行に残す（v1 の `advisory_fetched_at` と同様）。外部へ送るのは製品 slug と既定の公開 URL への GET だけで、host 名や版は送らない。

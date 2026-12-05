@@ -59,10 +59,13 @@ hostaudit daily-task --print         # ~/.daily/config.toml 用 stanza
   - 任意のコマンド文字列を組み立てる経路は無い。
 - ssh に渡すのは `select` した host だけ。`BatchMode=yes` と接続 timeout を付け、
   呼び出し全体にも時間上限を掛ける。
-- 外部へ出るのは次の 3 つ。
+- 外部へ出るのは次の 4 つ。
   - OSV へのソースパッケージ名とバージョン
   - 監査対象の 443 番への TLS 接続
   - AWS API
+  - `hostaudit deps scan` のみ（2026-12-06 裁定で cvewatch を統合）: 走査する `Cargo.lock` の公開レジストリ（crates.io）パッケージの名前とバージョンを OSV querybatch へ。git・path・他レジストリのパッケージは送らない。
+- `hostaudit deps scan <repo> [--json]`: repo の `Cargo.lock` を OSV と CISA KEV で照合する
+  （旧 cvewatch）。exit 0 = clean / not_applicable、1 = violation / undetermined、2 = usage エラー。
 - secret の扱い。
   - `-----BEGIN` を含む行は除外する。
   - 40 文字以上のトークン文字の連続は `<redacted>` に置き換える。

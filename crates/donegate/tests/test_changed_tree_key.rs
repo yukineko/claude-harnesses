@@ -1192,3 +1192,219 @@ fn cost_log_unwritable_is_surfaced_not_silent() {
         dump(&r1)
     );
 }
+
+// ---------------------------------------------------------------------------
+// Verifier rework gaps F1-F4 (independent test author; each is a RED at the
+// implementation that preceded them).
+// ---------------------------------------------------------------------------
+
+/// F1: the env read lives only in a module the test target pulls in, so the
+/// target must be always-run (predicate 5) although its own file is benign.
+fn shared_module_env(files: &[(&str, &str)]) {
+    predicate5(files, false, "tb");
+}
+
+/// F1a: `mod common;` resolved to tests/common/mod.rs containing `env!`.
+#[test]
+fn f1a_mod_dir_with_env_macro_always_runs() {
+    shared_module_env(&[
+        (
+            "crates/b/tests/tb.rs",
+            "mod common;\n#[test]\nfn t() { let _ = common::e(); }\n",
+        ),
+        (
+            "crates/b/tests/common/mod.rs",
+            "pub fn e() -> &'static str { env!(\"CARGO_BIN_EXE_x\") }\n",
+        ),
+    ]);
+}
+
+/// F1b: `mod common;` resolved to tests/common/mod.rs containing `std::env`.
+#[test]
+fn f1b_mod_dir_with_std_env_always_runs() {
+    shared_module_env(&[
+        (
+            "crates/b/tests/tb.rs",
+            "mod common;\n#[test]\nfn t() { let _ = common::e(); }\n",
+        ),
+        (
+            "crates/b/tests/common/mod.rs",
+            "pub fn e() -> Option<String> { std::env::var(\"X\").ok() }\n",
+        ),
+    ]);
+}
+
+/// F1c: `mod common;` resolved to tests/common.rs (itself a test target).
+#[test]
+fn f1c_mod_file_with_std_env_always_runs() {
+    shared_module_env(&[
+        (
+            "crates/b/tests/tb.rs",
+            "mod common;\n#[test]\nfn t() { let _ = common::e(); }\n",
+        ),
+        (
+            "crates/b/tests/common.rs",
+            "pub fn e() -> Option<String> { std::env::var(\"X\").ok() }\n",
+        ),
+    ]);
+}
+
+/// F1d: `#[path = "support/x.rs"] mod x;` with the env read in that file.
+#[test]
+fn f1d_path_attribute_module_with_env_always_runs() {
+    shared_module_env(&[
+        (
+            "crates/b/tests/tb.rs",
+            "#[path = \"support/x.rs\"]\nmod x;\n#[test]\nfn t() { let _ = x::e(); }\n",
+        ),
+        (
+            "crates/b/tests/support/x.rs",
+            "pub fn e() -> Option<String> { std::env::var(\"X\").ok() }\n",
+        ),
+    ]);
+}
+
+/// A `cargo test` call that runs doc tests of `pkg`.
+fn doc_ran(run: &Run, pkg: &str) -> bool {
+    run.calls
+        .iter()
+        .any(|c| c.split_whitespace().any(|t| t == "--doc") && covers(c, pkg, "lib"))
+}
+
+fn assert_doc_runs(run: &Run, pkg: &str, why: &str) {
+    assert!(
+        doc_ran(run, pkg),
+        "{why}: expected a --doc run for {pkg}\n{}",
+        dump(run)
+    );
+}
+
+const README_FENCE: &str = "# b\n\n```rust\nassert_eq!(1, 1);\n```\n";
+
+/// F2a: doc tests come only from `#![doc = include_str!("../README.md")]`.
+/// Doc is run on the first Stop, and a changed README re-runs it.
+#[test]
+fn f2a_readme_include_doc_fence_runs_doc_and_readme_change_reruns() {
+    let fx = Fx::with(&[
+        (
+            "crates/b/src/lib.rs",
+            "#![doc = include_str!(\"../README.md\")]\npub fn b() -> u32 { 1 }\n",
+        ),
+        ("crates/b/README.md", README_FENCE),
+    ]);
+    let r1 = first_pass(&fx);
+    assert_doc_runs(&r1, "b", "README doc fence, first Stop");
+    let _r2 = fx.run();
+    fx.touch("crates/b/README.md");
+    let r3 = fx.run();
+    assert_doc_runs(&r3, "b", "README changed, doc must re-run");
+}
+
+/// F2b: doc fence inside a `/*! ... */` block doc comment.
+#[test]
+fn f2b_block_inner_doc_fence_runs_doc() {
+    let fx = Fx::with(&[(
+        "crates/b/src/lib.rs",
+        "/*!\n```\nlet x = 1;\nassert_eq!(x, 1);\n```\n*/\npub fn b() -> u32 { 1 }\n",
+    )]);
+    let r1 = first_pass(&fx);
+    assert_doc_runs(&r1, "b", "/*! block doc fence, first Stop");
+}
+
+/// F2c: doc fence written with `~~~`.
+#[test]
+fn f2c_tilde_fence_runs_doc() {
+    let fx = Fx::with(&[(
+        "crates/b/src/lib.rs",
+        "//! ~~~\n//! let x = 1;\n//! assert_eq!(x, 1);\n//! ~~~\npub fn b() -> u32 { 1 }\n",
+    )]);
+    let r1 = first_pass(&fx);
+    assert_doc_runs(&r1, "b", "~~~ doc fence, first Stop");
+}
+
+/// F3a: a mode-only change (chmod +x) of a tracked file must change the key.
+#[test]
+fn f3a_chmod_only_change_runs() {
+    let fx = Fx::with(&[("crates/b/tests/data/run.sh", "#!/bin/sh\necho hi\n")]);
+    first_pass(&fx);
+    let r2 = fx.run();
+    assert_not_runs(&r2, "b", "tb", "precondition: unchanged tree is skipped");
+    fs::set_permissions(
+        fx.repo.join("crates/b/tests/data/run.sh"),
+        fs::Permissions::from_mode(0o755),
+    )
+    .unwrap();
+    let r3 = fx.run();
+    assert_runs(&r3, "b", "tb", "chmod +x on a tracked file");
+    assert_runs(&r3, "b", "lib", "chmod +x on a tracked file");
+}
+
+/// F3b: retargeting a symlink to a file with identical bytes must change the key.
+#[test]
+fn f3b_symlink_retarget_same_bytes_runs() {
+    let fx = Fx::with(&[
+        ("crates/b/tests/data/one.txt", "same\n"),
+        ("crates/b/tests/data/two.txt", "same\n"),
+    ]);
+    let link = fx.repo.join("crates/b/tests/data/link.txt");
+    std::os::unix::fs::symlink("one.txt", &link).unwrap();
+    fx.sh("git", &["add", "-A"], true);
+    fx.sh("git", &["commit", "-q", "-m", "add symlink"], true);
+    first_pass(&fx);
+    let r2 = fx.run();
+    assert_not_runs(&r2, "b", "tb", "precondition: unchanged tree is skipped");
+    fs::remove_file(&link).unwrap();
+    std::os::unix::fs::symlink("two.txt", &link).unwrap();
+    let r3 = fx.run();
+    assert_runs(&r3, "b", "tb", "symlink retargeted to identical bytes");
+    assert_runs(&r3, "b", "lib", "symlink retargeted to identical bytes");
+}
+
+/// F4: the tree changes while `cargo test` runs. The pass must not be recorded
+/// under the stale (start-of-run) key: restoring the original bytes afterwards
+/// must NOT make the next Stop skip.
+#[test]
+fn f4_tree_change_during_run_does_not_record_stale_pass() {
+    let fx = Fx::new();
+    // wrap the shim: on the first `cargo test`, append to a tracked file
+    let orig = fx.bin.join("cargo.orig");
+    fs::rename(fx.bin.join("cargo"), &orig).unwrap();
+    let wrapper = fx.bin.join("cargo");
+    let lib = fx.repo.join("crates/b/src/lib.rs");
+    fs::write(
+        &wrapper,
+        format!(
+            "#!/bin/sh\nd=\"${{TC_SHIM_DIR:?}}\"\nif [ \"$1\" = test ] && [ -f \"$d/mutate\" ]; then\n  rm -f \"$d/mutate\"\n  echo '// mutated mid-run' >> '{}'\nfi\nexec \"$(dirname \"$0\")/cargo.orig\" \"$@\"\n",
+            lib.display()
+        ),
+    )
+    .unwrap();
+    fs::set_permissions(&wrapper, fs::Permissions::from_mode(0o755)).unwrap();
+
+    fx.touch("crates/b/src/lib.rs");
+    let original = fs::read_to_string(&lib).unwrap();
+    fx.ctl_set("mutate", "1");
+    let r1 = fx.run();
+    assert_eq!(r1.code, 0, "first run must pass\n{}", dump(&r1));
+    assert!(
+        fs::read_to_string(&lib)
+            .unwrap()
+            .contains("mutated mid-run"),
+        "precondition: the shim mutated the tree during the run\n{}",
+        dump(&r1)
+    );
+    fs::write(&lib, &original).unwrap();
+    let r2 = fx.run();
+    assert_runs(
+        &r2,
+        "b",
+        "lib",
+        "tree changed mid-run; stale pass must not be recorded",
+    );
+    assert_runs(
+        &r2,
+        "b",
+        "tb",
+        "tree changed mid-run; stale pass must not be recorded",
+    );
+}

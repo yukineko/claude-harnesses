@@ -1365,6 +1365,7 @@ fn interpreter_program_verdict(
             let sink_rows = program_ctx
                 .program_text_redirects
                 .map(|s| s.rows.borrow().len());
+            super::budget::charge_reentry(payload.len());
             let verdict = super::detect_bash(payload, depth + 1, program_ctx);
             if depth_of_layer > 0 && !shell_strings {
                 if let (Some(sink), Some(rows)) = (program_ctx.program_text_redirects, sink_rows) {

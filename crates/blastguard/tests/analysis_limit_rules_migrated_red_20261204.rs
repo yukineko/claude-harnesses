@@ -607,7 +607,8 @@ fn behaviour_rows() -> Vec<(String, V)> {
     big.push_str("rm $a$b$c; done; done; done");
     vec![
         ("$FOO x".to_string(), V::Ask),
-        (nest, V::Ask),
+        // re-anchored: 14dbb422 size-weighted budget; Ask->Deny is restrictive, ruling 2026-12-04 Ask eradication
+        (nest, V::Deny),
         ("fish -c 'echo hi'".to_string(), V::Ask),
         (big, V::Ask),
         (

@@ -135,7 +135,41 @@ pub(super) fn admit(cmd: &str, depth: usize, judge: impl FnOnce() -> Decision) -
     judge()
 }
 
-/// Most distinct texts judged shallowly per command (see [`shallow_visit`]).
+/// Text bytes that cost one extra budget unit on top of the flat unit per visit.
+const BYTES_PER_EXTRA_UNIT: usize = 32;
+
+/// 14dbb422: a visit costs time in proportion to the text it re-parses, not a
+/// flat unit. Allowed-corpus entry 1174 (a ~3.4KB text holding 7 inlined
+/// `python3 -` here-documents) fans out through the stdin-reader recursion into
+/// ~2000 admitted visits of ~3KB each, which is more than 20s in a debug
+/// build while every visit-count bound is respected. Charging the size too
+/// makes the same budgets bound the WORK; what runs out is routed by `admit`
+/// to the existing shallow judgement (never an Allow; `too_complex` Ask,
+/// hardened to Deny). Texts under [`BYTES_PER_EXTRA_UNIT`] bytes are charged
+/// exactly as before.
+///
+/// Only RE-ENTRIES pay the size charge: the call sites that hand a derived
+/// sub-text back to `detect_bash` (the stdin-reader payload in
+/// `interpreter_program_verdict`, the body-replaced text in
+/// `judged_with_python_body_replaced`) call this with that text's length.
+/// A visit is NOT charged by `admit` merely for being big: a long flat
+/// command (a 16KB `cargo test --test ...` list) is parsed once, is not
+/// re-analysed text, and must not run the budget dry (FP probe
+/// `size_budget_fp_probe_14dbb422`: Allow at base, Deny when `admit` charged
+/// every visit by size). Stated exception to "rules as data": this is budget
+/// accounting at the recursion points, not a verdict rule, so no table row
+/// can express it.
+pub(super) fn charge_reentry(len: usize) {
+    let extra = u32::try_from(len / BYTES_PER_EXTRA_UNIT).unwrap_or(u32::MAX);
+    if extra == 0 {
+        return;
+    }
+    ANALYSIS_BUDGET.with(|b| b.set(b.get().saturating_sub(extra)));
+    COMMAND_NODES.with(|c| c.set(c.get().map(|n| n.saturating_sub(extra))));
+}
+
+/// Size-weighted units of distinct texts judged shallowly per command (a text
+/// under [`BYTES_PER_EXTRA_UNIT`] bytes is one unit; see [`shallow_visit`]).
 const MAX_SHALLOW_VISITS: usize = 600;
 
 /// Extra distinct texts that may still be judged once the memo is full, if
@@ -150,6 +184,7 @@ const MAX_SHALLOW_DEPTH: usize = 8;
 struct Shallow {
     depth: usize,
     priority: usize,
+    units: usize,
     memo: std::collections::HashMap<(String, usize), Decision>,
 }
 
@@ -224,7 +259,11 @@ pub(super) fn shallow_visit(cmd: &str, depth: usize, judge: impl FnOnce() -> Dec
         if let Some(d) = s.memo.get(&key) {
             return Some(d.clone());
         }
-        if s.memo.len() >= MAX_SHALLOW_VISITS {
+        // 14dbb422: a shallow visit is charged by size like an admitted one
+        // (see `charge_size`), so ~1000 judged texts of 3KB cannot run for
+        // minutes. A text under `BYTES_PER_EXTRA_UNIT` costs 1, as before.
+        let weight = 1 + cmd.len() / BYTES_PER_EXTRA_UNIT;
+        if s.units >= MAX_SHALLOW_VISITS {
             if !is_system_harm_candidate(cmd) {
                 return Some(too_complex());
             }
@@ -235,7 +274,9 @@ pub(super) fn shallow_visit(cmd: &str, depth: usize, judge: impl FnOnce() -> Dec
                     class::TOO_COMPLEX_SYSTEM_HARM,
                 ));
             }
-            s.priority += 1;
+            s.priority += weight;
+        } else {
+            s.units += weight;
         }
         s.depth += 1;
         None

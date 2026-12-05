@@ -707,10 +707,16 @@ fn pytest_summary_candidate(line: &str) -> Option<Option<Tally>> {
 /// log with a pytest final summary line (`1 failed, 2 passed in 0.5s`) is read
 /// by [`pytest_result`]. `tests` comes from the `short test summary info`
 /// entries (`PASSED|FAILED|ERROR|XFAIL|XPASS|SKIPPED <nodeid>`) in the libtest
-/// shape (`pass`/`fail`/`ignored`); `counts` come from the final line and are
+/// shape (`pass`/`fail`/`ignored`). A `SKIPPED` entry has no nodeid: under
+/// pytest's default folding its key is the rest of the line,
+/// `[N] path:line: reason`. `counts` come from the final line and are
 /// determined only if it is the single pytest summary, the last non-empty line,
-/// and agrees with the entries. Otherwise `counts.determined` is `false` and
-/// `tests` is `null` (unknown), never `{}`. A log that also has libtest
+/// and agrees with the entries. `counts.passed` is the tally's `passed` only
+/// (`xpassed` is not counted in it), `counts.failed` includes errors, and
+/// `counts.ignored` is skipped + xfailed. Otherwise `counts.determined` is
+/// `false` and `tests` is `null` (unknown), never `{}`. A determined result
+/// with a zero tally and no entries (`no tests ran`, deselected-only) also
+/// has `tests` `null`. A log that also has libtest
 /// structure keeps its libtest `tests` map and only its counts are undetermined.
 pub fn parse_test_log(log: &Path) -> (Value, Value) {
     let file = match std::fs::File::open(log) {
@@ -932,6 +938,7 @@ fn pytest_result(clean: &[String], summaries: &[Option<Tally>]) -> (Value, Value
             "determined": true,
             "passed": tally[T_PASSED],
             "failed": tally[T_FAILED],
+            // skipped + xfailed; xpassed is in neither `passed` nor `ignored`.
             "ignored": tally[T_SKIPPED] + tally[T_XFAILED],
             "result_lines": 1,
         }),

@@ -533,44 +533,101 @@ fn fugu_router_has_no_local_controls_copy() {
 }
 
 #[test]
-fn agent_model_skips_exactly_the_model_policy_control_types() {
+fn agent_model_follows_the_model_policy_role_split() {
+    use harness_core::model_policy::Role;
+    // Re-anchored (user ruling 2026-12-06, same role split as modelguard): a
+    // control keeps its learned pick when Role::Verifier permits it; every
+    // other spawn is an implementer (Role::Implementer permits sonnet only).
     let controls = model_policy_controls();
-    let home = temp_home("controls");
-    let mut s = String::new();
-    let mut types: Vec<String> = controls.clone();
-    types.push("general-purpose".to_string());
-    for t in &types {
-        for i in 0..5u64 {
-            let v = serde_json::json!({
-                "ts": 1_700_000_000u64 + i, "title": "D\nP",
-                "touched_files": [format!("agent:{t}")], "class": "parallel",
-                "model": "sonnet", "role": "worker", "pass": true,
-            });
-            s += &format!("{v}\n");
-        }
-    }
-    write_store(&home, &s);
-    let emits = |ty: &str| -> bool {
+    let emitted = |home: &Path, ty: &str| -> Option<String> {
         let payload = serde_json::json!({
             "session_id": "S", "hook_event_name": "PreToolUse", "tool_name": "Agent",
             "tool_use_id": "toolu_x", "cwd": "/tmp",
             "tool_input": {"description": "D", "prompt": "P", "subagent_type": ty},
         })
         .to_string();
-        let o = run(&home, &home, &["agent-model"], &payload);
+        let o = run(home, home, &["agent-model"], &payload);
         assert_eq!(o.status.code(), Some(0), "{ty}: {}", text(&o.stderr));
-        !text(&o.stdout).trim().is_empty()
+        let out = text(&o.stdout);
+        if out.trim().is_empty() {
+            return None;
+        }
+        let v: serde_json::Value = serde_json::from_str(out.trim())
+            .unwrap_or_else(|e| panic!("{ty}: stdout not JSON ({e}): {out}"));
+        Some(
+            v["hookSpecificOutput"]["updatedInput"]["model"]
+                .as_str()
+                .unwrap_or_else(|| panic!("{ty}: emitted without a model: {v}"))
+                .to_string(),
+        )
     };
-    assert!(
-        emits("general-purpose"),
-        "sanity: a non-control type with history must get a model"
-    );
+    let seed = |home: &Path, types: &[String], good: &str, bad: &str| {
+        let mut s = String::new();
+        for t in types {
+            for i in 0..5u64 {
+                for (m, pass) in [(good, true), (bad, false)] {
+                    if m.is_empty() {
+                        continue;
+                    }
+                    let v = serde_json::json!({
+                        "ts": 1_700_000_000u64 + i, "title": "D\nP",
+                        "touched_files": [format!("agent:{t}")], "class": "parallel",
+                        "model": m, "role": "worker", "pass": pass,
+                    });
+                    s += &format!("{v}\n");
+                }
+            }
+        }
+        write_store(home, &s);
+    };
+
+    // History where opus clears the work and sonnet does not.
+    let home = temp_home("controls");
+    let mut types: Vec<String> = controls.clone();
+    types.push("general-purpose".to_string());
+    seed(&home, &types, "opus", "sonnet");
+
+    // (a) every control: nothing, or a model Role::Verifier permits.
+    let mut learned_opus_seen = false;
     for t in &controls {
-        assert!(
-            !emits(t),
-            "control type {t} must not be given a model override"
-        );
+        if let Some(m) = emitted(&home, t) {
+            assert!(
+                Role::Verifier.permits(&m),
+                "control {t} got {m:?}, which Role::Verifier does not permit"
+            );
+            learned_opus_seen |= m == "opus";
+        }
     }
+    // Proves the learned pick really is opus, so (b) below can tell an
+    // implementer clamp from a hook that ignores the role split.
+    assert!(
+        learned_opus_seen,
+        "no control kept the learned opus pick; the (b) check would prove nothing"
+    );
+
+    // (b) a non-control type gets an implementer-permitted model despite the
+    // opus-best history (a hook that ignores the role split would emit opus).
+    let m = emitted(&home, "general-purpose")
+        .expect("a non-control type with history must get a model");
+    assert!(
+        Role::Implementer.permits(&m),
+        "general-purpose got {m:?}; Role::Implementer permits sonnet only"
+    );
+
+    // (c) a control whose only history is a banned pick must not be given it.
+    // NOTE: with the current Role table a Verifier permits every recognised
+    // non-banned tier, so a banned/unknown pick is the only non-permitted one;
+    // it is also rejected earlier by the non-tier guard, so (c) guards
+    // "never emit a banned model", not the role split itself.
+    let home2 = temp_home("controls-banned");
+    seed(&home2, &controls[..1], "fable", "");
+    let got = emitted(&home2, &controls[0]);
+    assert!(
+        got.as_deref().is_none_or(|m| Role::Verifier.permits(m)),
+        "control {} was given non-permitted model {got:?}",
+        controls[0]
+    );
+    assert_ne!(got.as_deref(), Some("fable"), "banned pick emitted");
 }
 
 // ------------------------------------------------ (8) UserPromptSubmit banner

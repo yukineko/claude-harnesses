@@ -23,6 +23,7 @@ mod rag;
 mod rng;
 mod semantic;
 mod sessionend;
+mod stats;
 mod store;
 mod subagent;
 mod syncstate;
@@ -35,6 +36,9 @@ use anyhow::{Context, Result};
 use clap::{Parser, Subcommand};
 use harness_core::hook::{read_stdin, run_hook, HookInput};
 use serde_json::json;
+use stats::{
+    fmt_avg_cost, load_for_report, model_stats, model_stats_json, print_model_rows, CostSum,
+};
 use wait_timeout::ChildExt;
 
 /// `harvest`'s default observation window, shared with the SessionEnd worker.
@@ -598,8 +602,16 @@ fn main() {
             let summary = if inject::looks_actionable(&input.prompt) {
                 // Routing-memory summary = scored condukt population only;
                 // class "subagent" and unscored episodes never count.
-                let eps = condukt_eps(store::load(&cfg.store_path()));
-                inject::summary(&eps, cfg.inject_limit)
+                match store::load_report(&cfg.store_path()) {
+                    Ok((all, skipped)) => {
+                        let eps = condukt_eps(all);
+                        inject::summary_with_skipped(&eps, skipped, cfg.inject_limit)
+                    }
+                    // An unreadable store is not "no history": say so.
+                    Err(e) => Some(format!(
+                        "[fugu-router] WARNING: routing store unreadable ({e}); no per-model outcomes available"
+                    )),
+                }
             } else {
                 None
             };
@@ -759,6 +771,9 @@ fn run_user(cmd: Command) -> Result<()> {
                 mode: mode.map(|m| m.as_str().to_string()),
                 model_choice: None,
                 outcome: None,
+                agent_id: None,
+                tokens_cache_read: None,
+                tokens_cache_creation: None,
             };
             // A full model ID (`claude-opus-5-5`) is stored under its routing
             // tier with the ID kept as `model_id`, so routing learns from it.
@@ -1159,8 +1174,9 @@ const GIT_LOCAL_TIMEOUT: Duration = Duration::from_secs(10);
 
 /// Run `git <args>` bounded by `timeout`: kills (and reaps) the child on
 /// expiry rather than letting a hung/network-stalled git subprocess wedge
-/// `cmd_sync` indefinitely. Fail-soft in the sense that a timeout is reported
-/// as a normal `Err` (not a panic) the same way a non-zero exit would be.
+/// `cmd_sync` indefinitely. A timeout, a spawn failure or an unreadable pipe is
+/// an `Err`. A non-zero exit is NOT: it returns `Ok(Output)` and the caller
+/// must check `output.status`.
 fn run_git_with_timeout(args: &[&str], timeout: Duration) -> Result<std::process::Output> {
     let mut cmd = std::process::Command::new("git");
     cmd.args(args);
@@ -1179,18 +1195,44 @@ fn spawn_and_wait_timeout(
         .stderr(Stdio::piped())
         .spawn()
         .context("spawning subprocess")?;
-    match child.wait_timeout(timeout) {
-        Ok(Some(_status)) => {}
+    // Drain both pipes concurrently with the wait: a child that writes more
+    // than a pipe buffer (~64 KiB) blocks until someone reads, so waiting
+    // first would deadlock until the timeout killed a healthy process.
+    fn drain<R: std::io::Read + Send + 'static>(
+        pipe: Option<R>,
+    ) -> std::thread::JoinHandle<std::io::Result<Vec<u8>>> {
+        std::thread::spawn(move || {
+            let mut buf = Vec::new();
+            if let Some(mut p) = pipe {
+                p.read_to_end(&mut buf)?;
+            }
+            Ok(buf)
+        })
+    }
+    let out_h = drain(child.stdout.take());
+    let err_h = drain(child.stderr.take());
+    let status = match child.wait_timeout(timeout) {
+        Ok(Some(status)) => status,
         Ok(None) => {
+            // The reader threads end when the killed child's pipes close.
             let _ = child.kill();
             let _ = child.wait();
             anyhow::bail!("subprocess timed out after {timeout:?} and was killed");
         }
         Err(e) => anyhow::bail!("waiting on subprocess: {e}"),
-    }
-    child
-        .wait_with_output()
-        .context("collecting subprocess output")
+    };
+    let join = |h: std::thread::JoinHandle<std::io::Result<Vec<u8>>>, which: &str| {
+        h.join()
+            .map_err(|_| anyhow::anyhow!("{which} reader thread panicked"))?
+            .with_context(|| format!("reading subprocess {which}"))
+    };
+    let stdout = join(out_h, "stdout")?;
+    let stderr = join(err_h, "stderr")?;
+    Ok(std::process::Output {
+        status,
+        stdout,
+        stderr,
+    })
 }
 
 /// Sync the record store with `sync_repo`, and leave a durable trace when it
@@ -1443,90 +1485,6 @@ fn is_ahead_of_upstream(sync_dir_str: &str) -> Option<bool> {
     Some(count > 0)
 }
 
-/// Running sum of MEASURED costs only (backlog 55fb3861). An episode whose
-/// `cost_usd` is `None` (unmeasured) never enters it — folding it in as `0.0`
-/// would pull the average toward "free". `avg()` is `None` when nothing was
-/// measured, so no aggregate can report an unmeasured bucket as `$0`.
-#[derive(Default, Clone, Copy)]
-struct CostSum {
-    n: usize,
-    total: f64,
-}
-
-impl CostSum {
-    fn add(&mut self, cost: Option<f64>) {
-        if let Some(c) = cost {
-            self.n += 1;
-            self.total += c;
-        }
-    }
-    fn avg(&self) -> Option<f64> {
-        (self.n > 0).then(|| self.total / self.n as f64)
-    }
-}
-
-/// Human rendering of a [`CostSum`] average: `$x.xxxx (n=k)` or `unmeasured`.
-fn fmt_avg_cost(c: &CostSum) -> String {
-    match c.avg() {
-        Some(a) => format!("${a:.4} (n={})", c.n),
-        None => "unmeasured".to_string(),
-    }
-}
-
-/// Per-model `(count, passes, measured cost)` for `stats`.
-fn model_stats(
-    eps: &[store::Episode],
-) -> std::collections::BTreeMap<String, (usize, usize, CostSum)> {
-    let mut agg: std::collections::BTreeMap<String, (usize, usize, CostSum)> =
-        std::collections::BTreeMap::new();
-    for e in eps {
-        let s = agg
-            .entry(e.model.clone())
-            .or_insert((0, 0, CostSum::default()));
-        s.0 += 1;
-        if e.pass {
-            s.1 += 1;
-        }
-        s.2.add(e.cost_usd);
-    }
-    agg
-}
-
-/// JSON rendering of a [`model_stats`] table.
-fn model_stats_json(
-    agg: &std::collections::BTreeMap<String, (usize, usize, CostSum)>,
-) -> serde_json::Map<String, serde_json::Value> {
-    agg.iter()
-        .map(|(m, (n, p, c))| {
-            (
-                m.clone(),
-                json!({
-                    "count": n,
-                    "passes": p,
-                    "pass_rate": if *n > 0 { *p as f64 / *n as f64 } else { 0.0 },
-                    // `null` when no episode of this model has a measured cost.
-                    "avg_cost_usd": c.avg(),
-                    "cost_samples": c.n,
-                }),
-            )
-        })
-        .collect()
-}
-
-fn print_model_rows(agg: &std::collections::BTreeMap<String, (usize, usize, CostSum)>) {
-    for (m, (n, p, c)) in agg {
-        println!(
-            "  {m:<6} {p}/{n} pass ({:.0}%)  avg {}",
-            if *n > 0 {
-                *p as f64 / *n as f64 * 100.0
-            } else {
-                0.0
-            },
-            fmt_avg_cost(c)
-        );
-    }
-}
-
 /// Usage counts for class-"subagent" episodes: `(per tier, per model_choice)`.
 /// No pass rate — these episodes are usage records. A missing `model_choice`
 /// is counted under `"unrecorded"`, never folded into a real choice.
@@ -1551,7 +1509,11 @@ fn subagent_usage(eps: &[store::Episode]) -> UsageCounts {
 /// Class-"subagent" episodes are reported apart under `subagent` as usage
 /// counts (per tier, per model_choice) with no pass rate.
 fn cmd_stats(cfg: &config::Config, as_json: bool) -> Result<()> {
-    let all = store::load(&cfg.store_path());
+    let store_path = cfg.store_path();
+    // An unreadable store is an error, and unparseable lines are counted:
+    // neither may read as "less history".
+    let (all, skipped_lines) = store::load_report(&store_path)
+        .with_context(|| format!("reading {}", store_path.display()))?;
     let sub_eps: Vec<store::Episode> = all
         .iter()
         .filter(|e| e.class == subagent::CLASS)
@@ -1572,6 +1534,7 @@ fn cmd_stats(cfg: &config::Config, as_json: bool) -> Result<()> {
             "{}",
             serde_json::to_string_pretty(&json!({
                 "episodes": eps.len(),
+                "skipped_lines": skipped_lines,
                 "duration_coverage": {"recorded": measured_n, "total": total_n},
                 "cost_coverage": {"recorded": cost_measured_n, "total": total_n},
                 "models": model_stats_json(&agg),
@@ -1584,6 +1547,9 @@ fn cmd_stats(cfg: &config::Config, as_json: bool) -> Result<()> {
         );
     } else {
         println!("episodes: {}", eps.len());
+        if skipped_lines > 0 {
+            println!("skipped {skipped_lines} unparseable store line(s)");
+        }
         println!("duration coverage: {measured_n}/{total_n} episodes measured");
         println!("cost coverage: {cost_measured_n}/{total_n} episodes measured");
         print_model_rows(&agg);
@@ -1664,10 +1630,8 @@ fn delegation_buckets(
 
 fn cmd_delegation_stats(cfg: &config::Config, as_json: bool) -> Result<()> {
     // Pass rates below: unscored (usage-only) episodes carry no outcome.
-    let eps: Vec<store::Episode> = store::load(&cfg.store_path())
-        .into_iter()
-        .filter(|e| !e.is_unscored())
-        .collect();
+    let (loaded, skipped_lines) = load_for_report(cfg)?;
+    let eps: Vec<store::Episode> = loaded.into_iter().filter(|e| !e.is_unscored()).collect();
     let agg = delegation_buckets(&eps);
 
     let total: usize = agg.values().map(|b| b.count).sum();
@@ -1697,13 +1661,19 @@ fn cmd_delegation_stats(cfg: &config::Config, as_json: bool) -> Result<()> {
         println!(
             "{}",
             serde_json::to_string_pretty(
-                &json!({ "flow_delegation_episodes": total, "delegation": obj })
+                &json!({ "flow_delegation_episodes": total, "skipped_lines": skipped_lines, "delegation": obj })
             )?
         );
     } else if total == 0 {
+        if skipped_lines > 0 {
+            println!("skipped {skipped_lines} unparseable store line(s)");
+        }
         println!("no flow-delegation episodes recorded yet (fugu-router record --class flow-delegation --delegation fork|inline ...)");
     } else {
         println!("flow-delegation episodes: {total}");
+        if skipped_lines > 0 {
+            println!("skipped {skipped_lines} unparseable store line(s)");
+        }
         for (k, b) in &agg {
             let avg_dur = if b.duration_n > 0 {
                 format!(
@@ -1740,10 +1710,8 @@ struct ClassModelDuration {
 fn cmd_duration_outliers(cfg: &config::Config, as_json: bool, threshold: f64) -> Result<()> {
     use std::collections::BTreeMap;
     // Pass rates below: unscored (usage-only) episodes carry no outcome.
-    let eps: Vec<store::Episode> = store::load(&cfg.store_path())
-        .into_iter()
-        .filter(|e| !e.is_unscored())
-        .collect();
+    let (loaded, skipped_lines) = load_for_report(cfg)?;
+    let eps: Vec<store::Episode> = loaded.into_iter().filter(|e| !e.is_unscored()).collect();
 
     // Duration coverage: how many episodes carry a real measurement out of the
     // total. Surfaced so the (historically low) recording rate is visible
@@ -1852,6 +1820,7 @@ fn cmd_duration_outliers(cfg: &config::Config, as_json: bool, threshold: f64) ->
             serde_json::to_string_pretty(&json!({
                 "threshold": threshold,
                 "duration_coverage": {"recorded": measured_n, "total": total_n},
+                "skipped_lines": skipped_lines,
                 "classes": class_reports,
                 "outlier_vs_normal": {
                     "outlier": {"n": outlier_n, "passes": outlier_pass, "pass_rate": outlier_rate},
@@ -1860,6 +1829,9 @@ fn cmd_duration_outliers(cfg: &config::Config, as_json: bool, threshold: f64) ->
             }))?
         );
     } else {
+        if skipped_lines > 0 {
+            println!("skipped {skipped_lines} unparseable store line(s)");
+        }
         println!("duration coverage: {measured_n}/{total_n} episodes measured");
         if class_reports.is_empty() {
             println!(

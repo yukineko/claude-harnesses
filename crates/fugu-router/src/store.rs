@@ -167,6 +167,17 @@ pub struct Episode {
     /// unchanged.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub outcome: Option<String>,
+    /// For class-"subagent" episodes: the sub-agent id from the SubagentStop
+    /// payload. `None` = not recorded.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub agent_id: Option<String>,
+    /// Cache token usage, same provenance as `tokens_input`/`tokens_output`
+    /// (for `agent-record`: summed over the sub-agent transcript's assistant
+    /// messages, deduplicated by `message.id`). `None` = **unmeasured**, never 0.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tokens_cache_read: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tokens_cache_creation: Option<u64>,
 }
 
 /// [`Episode::outcome`] value for a usage-only record that has no pass/fail.
@@ -273,28 +284,21 @@ pub fn save_all(path: &Path, eps: &[Episode]) -> std::io::Result<()> {
     std::fs::rename(&tmp, path)
 }
 
-/// The routing tier a model name belongs to: a bare tier name, or a full
-/// Claude model ID whose hyphen-separated segments name exactly one tier
-/// (`claude-opus-5-5`, `claude-haiku-4-5-20251001`, `claude-3-opus-20240229`).
-/// Anything else (`claude-fable-5-1`, `gpt-5`, `none`, a panel label, `""`) is
-/// `None`: it cannot be determined, so it is not guessed onto a tier.
+/// The routing tier a model name belongs to, per
+/// `harness_core::model_policy::canonical_tier`: the lowercased name is split
+/// on every non-alphanumeric character and exactly one token must be a tier
+/// name (`claude-opus-5-5`, `anthropic.claude-sonnet-4`, `Claude-Opus`; no
+/// `claude-` prefix is required). A name containing a banned token
+/// (`fable`/`mythos`, substring match) is `None` even if it also names a tier.
+/// No tier token (`gpt-5`, `none`, `""`) or two different tier tokens is also
+/// `None`: undetermined, never guessed onto a tier.
 pub fn model_tier(raw: &str) -> Option<&'static str> {
-    // Tier names come from the shared table (harness_core::model_policy).
-    let tiers =
-        harness_core::model_policy::Tier::LADDER.map(harness_core::model_policy::Tier::as_str);
-    if let Some(t) = tiers.iter().find(|t| **t == raw) {
-        return Some(t);
-    }
-    if !raw.starts_with("claude-") {
+    // The tier table and the ban live in harness_core::model_policy; a banned
+    // name is never folded onto a tier.
+    if harness_core::model_policy::is_banned(raw) {
         return None;
     }
-    let mut found = raw
-        .split('-')
-        .filter_map(|seg| tiers.iter().find(|t| **t == seg).copied());
-    match (found.next(), found.next()) {
-        (Some(t), None) => Some(t),
-        _ => None,
-    }
+    harness_core::model_policy::canonical_tier(raw).map(harness_core::model_policy::Tier::as_str)
 }
 
 /// Fold a full model ID in `ep.model` onto its tier, keeping the ID in
@@ -317,15 +321,29 @@ fn parse_line(line: &str) -> Option<Episode> {
     Some(ep)
 }
 
-/// Load all episodes, skipping any malformed line.
+/// Load all episodes for the routing paths. Degrades to what could be read,
+/// but never silently: an unreadable store or skipped malformed lines are
+/// warned about on stderr, so it cannot pass for empty/healthy history.
+/// Report commands must use [`load_report`] and surface the problem instead.
 pub fn load(path: &Path) -> Vec<Episode> {
-    let Ok(text) = std::fs::read_to_string(path) else {
-        return vec![];
-    };
-    text.lines()
-        .filter(|l| !l.trim().is_empty())
-        .filter_map(parse_line)
-        .collect()
+    match load_report(path) {
+        Ok((eps, skipped)) => {
+            if skipped > 0 {
+                eprintln!(
+                    "fugu-router: WARNING: skipped {skipped} unparseable line(s) in {}",
+                    path.display()
+                );
+            }
+            eps
+        }
+        Err(e) => {
+            eprintln!(
+                "fugu-router: WARNING: episode store {} unreadable ({e}); treating as NO history, which is not the same as an empty store",
+                path.display()
+            );
+            vec![]
+        }
+    }
 }
 
 /// Like [`load`], but an unreadable store is an `Err` instead of an empty
@@ -334,16 +352,27 @@ pub fn load(path: &Path) -> Vec<Episode> {
 /// file's place, invalid UTF-8) cannot be told apart from "no history" by
 /// [`load`], so callers that must say *why* they have nothing use this.
 pub fn load_strict(path: &Path) -> std::io::Result<Vec<Episode>> {
+    load_report(path).map(|(eps, _)| eps)
+}
+
+/// Like [`load_strict`], but also returns how many non-empty lines could not
+/// be parsed and were skipped. A silent skip would let a corrupted store read
+/// as a smaller (healthier-looking) history.
+pub fn load_report(path: &Path) -> std::io::Result<(Vec<Episode>, usize)> {
     let text = match std::fs::read_to_string(path) {
         Ok(t) => t,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(vec![]),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok((vec![], 0)),
         Err(e) => return Err(e),
     };
-    Ok(text
-        .lines()
-        .filter(|l| !l.trim().is_empty())
-        .filter_map(parse_line)
-        .collect())
+    let mut eps = Vec::new();
+    let mut skipped = 0usize;
+    for l in text.lines().filter(|l| !l.trim().is_empty()) {
+        match parse_line(l) {
+            Some(ep) => eps.push(ep),
+            None => skipped += 1,
+        }
+    }
+    Ok((eps, skipped))
 }
 
 /// Append one episode as a JSON line, creating parent dirs as needed.

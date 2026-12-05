@@ -241,6 +241,44 @@ fugu-router label --latest     --verdict good             # the last episode rec
 as a pass for its model in k-NN voting; a labeled-good one rescues a verifier
 failure. Pass a title selector **or** `--latest`.
 
+## What the statistics mean (`stats`, banner, `agent-record`)
+
+Every indicator says what population it covers. "No data" is never printed or
+stored as `0`: it is `unmeasured` in text and `null` / absent in JSON.
+
+- **verifier vs merge churn.** `models.<tier>.verifier` (`n`, `passes`,
+  `pass_rate`) covers scored episodes whose `class` is not `merge`, i.e. real
+  verifier verdicts. `models.<tier>.merge_churn` (`n`, `clean`, `clean_rate`)
+  covers `class == merge` rows written by `harvest`: "a merge landed and no
+  fix/revert followed". That is churn, not a verdict, and is never pooled into
+  the verifier pass rate. The legacy `count`/`passes`/`pass_rate`/`avg_cost_usd`
+  keys now cover the verifier population only. The UserPromptSubmit banner shows
+  the same split (`merge churn <model>` is its own line).
+- **unmeasured vs 0.** A rate with `n == 0` is `null` (`unmeasured` in text),
+  never `0` or `0%`. A model that has only merge rows reads
+  `verifier pass rate unmeasured`.
+- **`skipped_lines`.** Number of non-empty store lines that could not be parsed
+  and were skipped. Always present in `stats --json`; text, banner and the
+  `delegation-stats` / `duration-outliers` reports print a `skipped N` line
+  when it is non-zero. `0` means every line parsed. An unreadable store is an
+  error in report commands and a stderr warning in routing paths; it is never
+  shown as an empty history.
+- **`cost_per_verified_pass`** (`n`, `usd`). Over verifier episodes with a
+  measured cost only: `usd` = sum of those costs / passes among them. `n` is
+  the number of costed verifier rows (the coverage). `usd` is `null` when
+  `n == 0` or when those rows contain no pass. Merge rows never contribute.
+- **`agent-record` tokens.** The unscored subagent episode gets `tokens_input`,
+  `tokens_output`, `tokens_cache_read`, `tokens_cache_creation`: sums of
+  assistant `message.usage` deduplicated by `message.id`. When usage cannot be
+  determined (no usage, an assistant message without usage, an unparseable
+  transcript line) the fields are **absent**, not `0`, and a note goes to
+  stderr. A counter missing from a message makes only that counter absent.
+- **`agent_id`.** The SubagentStop payload's `agent_id`, stored on the episode;
+  absent when the payload had none.
+- Model names fold onto tiers through `harness_core::model_policy`
+  (`canonical_tier`, banned names excluded); the subagent control list is
+  `model_policy::CONTROL_SUBAGENT_TYPES`.
+
 ## Integration with condukt
 
 condukt is the orchestration spine; fugu-router is its routing brain. The

@@ -188,7 +188,7 @@ fn suggest(cfg: &config::Config, tool_input: &Value) -> Result<String, String> {
     // keeps its learned pick if the table permits it; every other spawn
     // (including a missing/empty subagent_type) is an implementer -> sonnet.
     let ty = str_field(tool_input, "subagent_type");
-    if CONTROLS.contains(&ty) {
+    if harness_core::model_policy::is_control(ty) {
         return if Role::Verifier.permits(&d.worker_model) {
             Ok(d.worker_model)
         } else {
@@ -200,23 +200,6 @@ fn suggest(cfg: &config::Config, tool_input: &Value) -> Result<String, String> {
     }
     Ok(Tier::Sonnet.as_str().to_string())
 }
-
-/// Subagent types that are controls (read-only / verification roles). COPY of
-/// `CONTROLS` in crates/modelguard/src/main.rs (the source of truth;
-/// harness_core::model_policy has no such list) -- keep the two in sync.
-const CONTROLS: [&str; 11] = [
-    "Explore",
-    "Plan",
-    "condukt:condukt-verifier",
-    "condukt:condukt-researcher",
-    "condukt:condukt-interpreter",
-    "specguard:specguard-auditor",
-    "reviewgate:reviewgate-typing",
-    "ctxrot:ctxrot-distiller",
-    "claude-code-guide",
-    "web-fetch",
-    "statusline-setup",
-];
 
 /// PreToolUse `Agent|Task`: print an `updatedInput` with `model` set, or nothing.
 pub fn cmd_agent_model() {
@@ -333,6 +316,118 @@ fn scan_transcript(text: &str) -> (Option<String>, Option<String>) {
     (prompt, model)
 }
 
+/// Token usage summed over a transcript's assistant messages. Each field is
+/// `None` (unmeasured) unless at least one message carried that counter.
+#[derive(Debug, Default, PartialEq, Eq)]
+struct Usage {
+    input: Option<u64>,
+    output: Option<u64>,
+    cache_read: Option<u64>,
+    cache_creation: Option<u64>,
+}
+
+fn add_opt(slot: &mut Option<u64>, v: Option<u64>) {
+    if let Some(n) = v {
+        *slot = Some(slot.unwrap_or(0).saturating_add(n));
+    }
+}
+
+/// Sum `message.usage` over the assistant lines of a transcript. A message
+/// that is written to the transcript in several lines (one per content block)
+/// repeats the same `message.id` and usage, so each id is counted once (the
+/// last usage seen for it wins). Lines without an id are each counted.
+///
+/// Fail-closed: the total is only reported when it is complete. `Err(reason)`
+/// (all tokens unmeasured) when any non-empty line is not JSON, when an
+/// assistant message never carries a `usage` object, or when no assistant
+/// message carries one. A single counter missing from a message makes just
+/// that counter unmeasured. A partial sum must not look measured.
+fn scan_usage(text: &str) -> Result<Usage, String> {
+    use std::collections::{BTreeMap, BTreeSet};
+    let mut by_id: BTreeMap<String, Value> = BTreeMap::new();
+    let mut anon: Vec<Value> = Vec::new();
+    let mut ids_seen: BTreeSet<String> = BTreeSet::new();
+    let mut anon_missing = 0usize;
+    for (i, line) in text
+        .lines()
+        .enumerate()
+        .filter(|(_, l)| !l.trim().is_empty())
+    {
+        let Ok(v) = serde_json::from_str::<Value>(line) else {
+            return Err(format!("transcript line {} is not JSON", i + 1));
+        };
+        if v.get("type").and_then(Value::as_str) != Some("assistant") {
+            continue;
+        }
+        let Some(msg) = v.get("message") else {
+            anon_missing += 1;
+            continue;
+        };
+        let id = msg
+            .get("id")
+            .and_then(Value::as_str)
+            .filter(|i| !i.is_empty());
+        if let Some(id) = id {
+            ids_seen.insert(id.to_string());
+        }
+        match (msg.get("usage").filter(|u| u.is_object()), id) {
+            (Some(u), Some(id)) => {
+                by_id.insert(id.to_string(), u.clone());
+            }
+            (Some(u), None) => anon.push(u.clone()),
+            (None, None) => anon_missing += 1,
+            (None, Some(_)) => {}
+        }
+    }
+    if anon_missing > 0 {
+        return Err(format!(
+            "{anon_missing} assistant line(s) without message.usage"
+        ));
+    }
+    if let Some(id) = ids_seen.iter().find(|id| !by_id.contains_key(*id)) {
+        return Err(format!("assistant message {id} has no usage"));
+    }
+    if by_id.is_empty() && anon.is_empty() {
+        return Err("no assistant message carries usage".to_string());
+    }
+    let mut out = Usage::default();
+    let mut dead = [false; 4];
+    for u in by_id.values().chain(anon.iter()) {
+        let vals = [
+            u.get("input_tokens").and_then(Value::as_u64),
+            u.get("output_tokens").and_then(Value::as_u64),
+            u.get("cache_read_input_tokens").and_then(Value::as_u64),
+            u.get("cache_creation_input_tokens").and_then(Value::as_u64),
+        ];
+        let slots = [
+            &mut out.input,
+            &mut out.output,
+            &mut out.cache_read,
+            &mut out.cache_creation,
+        ];
+        for (k, (slot, v)) in slots.into_iter().zip(vals).enumerate() {
+            match v {
+                Some(_) => add_opt(slot, v),
+                None => dead[k] = true,
+            }
+        }
+    }
+    for (slot, d) in [
+        &mut out.input,
+        &mut out.output,
+        &mut out.cache_read,
+        &mut out.cache_creation,
+    ]
+    .into_iter()
+    .zip(dead)
+    {
+        if d {
+            *slot = None;
+        }
+    }
+    Ok(out)
+}
+
 /// SubagentStop: append one class-subagent, unscored USAGE episode, or nothing
 /// (with a note). The payload has no stop_reason or any other success signal
 /// (measured 2026-10-24), so no pass/fail is inferred from the stop.
@@ -369,7 +464,7 @@ pub fn cmd_agent_record() {
     // lines reach the transcript (measured 2026-10-24), so a readable
     // transcript without a model id is re-read for a bounded time.
     let deadline = Instant::now() + FLUSH_WAIT;
-    let (prompt, model) = loop {
+    let (prompt, model, usage) = loop {
         let text = match std::fs::read_to_string(&tpath) {
             Ok(t) => t,
             Err(e) => {
@@ -382,7 +477,16 @@ pub fn cmd_agent_record() {
         };
         let (prompt, model) = scan_transcript(&text);
         if let Some(model) = model {
-            break (prompt, model);
+            break (
+                prompt,
+                model,
+                scan_usage(&text).unwrap_or_else(|why| {
+                    note(&format!(
+                        "agent-record: token usage unmeasured ({why}); tokens_* left absent"
+                    ));
+                    Usage::default()
+                }),
+            );
         }
         if Instant::now() >= deadline {
             note(&format!(
@@ -417,6 +521,13 @@ pub fn cmd_agent_record() {
         pass: false,
         model_choice: Some(model_choice),
         outcome: Some(store::OUTCOME_UNSCORED.to_string()),
+        agent_id: Some(str_field(&v, "agent_id"))
+            .filter(|a| !a.is_empty())
+            .map(str::to_string),
+        tokens_input: usage.input,
+        tokens_output: usage.output,
+        tokens_cache_read: usage.cache_read,
+        tokens_cache_creation: usage.cache_creation,
         ..Default::default()
     };
     store::normalize_model(&mut ep);

@@ -150,7 +150,7 @@ fn control_written_then_sourced_file_stays_restricted() {
     let e = std::path::PathBuf::from("/tmp/bg-src-relink-ctl-e");
     let out = fx.base.join("jobs").join("k1.txt");
     let cmd = format!(
-        "echo x > {e}; . {e} && cargo test > {o}",
+        "cp /Users/yuki/unknown-src {e}; . {e} && cargo test > {o}",
         e = e.display(),
         o = out.display()
     );

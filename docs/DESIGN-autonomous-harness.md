@@ -201,7 +201,7 @@ doc comment（`#[derive]`/`#[cfg]`/`#[should_panic]`/`#[serde]`）、`use`（ali
 **subprocess reach（A）**: テストファイルが `CARGO_BIN_EXE_<bin>`・`cargo_bin("<bin>")` を参照するとき、その bin の entry
 （`src/main.rs` または `src/bin/<bin>.rs` の `fn main`）への edge を張り、**そこからの到達集合を丸ごと** T の reach に加える。bin 名は当該 crate の
 `Cargo.toml`（`[[bin]]`/package 名）で解決する。**解決できない subprocess（動的な文字列・環境変数由来・`Command::new(<パス>)`）は判定不能 = 常に実行**。
-（件数: verifier 報告で 1,618 テストファイル中 1,211 がこの形。[F] の 1,655 とは別測定で、T3 の task が測り直す。）
+（測定条件: rev 9e11d5850、2026-12-06。`git grep -lE 'CARGO_BIN_EXE|cargo_bin' -- 'crates/*.rs'` = 1211（全 crates/*.rs が対象）、`git grep -l '#[test]' -- 'crates/*/tests/*.rs'` = 1618。**母集団の範囲が違う**ため比率としては使えず、[F] の 1,655 とも別測定。T3 の task が同一範囲で測り直す。）
 
 **hash 入力（C・E）**: 判定時に**作業ツリーの現在のバイト**を読む（untracked ファイルを含む。`git ls-files -co --exclude-standard` の列挙＋読み取り。
 index・tree id・キャッシュ済み hash は使わない）。列挙/読み取りに失敗したら判定不能 = 実行。追加入力: `Cargo.lock`、到達経路上の crate の
@@ -218,7 +218,8 @@ index・tree id・キャッシュ済み hash は使わない）。列挙/読み�
 4. 名前で定義に解決できない呼び出し（定義が repo 内に見つからず Cargo.lock 管理外とも言えない）。
 5. 実行時に読む env/設定/外部ファイル（`std::env::var`、`File::open`、`read_to_string` 等）。**宣言方法が決まるまで（Q12）は常に判定不能**。
 **sound な over-approximation として扱うもの**（判定不能にはしない）: 同名 symbol・trait method・generic は**同名の全定義の和集合**を到達に含める。
-演算子・`?`・`for`・`Drop`・`Display`・`Deref` が暗黙に呼ぶ repo 内の impl は、同 crate とその依存内の当該 trait の全 impl を到達に含める。
+暗黙の trait 呼び出し（`==`・`{:?}`・hash・順序・index・`Fn`・`Drop`・`Deref`・演算子・`?` 等）は trait 名を列挙せず、
+**規則「到達した Type について、repo 内の `impl <Trait> for <Type>` ブロックはすべて reach に含める」**で扱う（trait の種類を問わない）。
 本書は過小近似を許容しない（D-Q11）。上記の述語に漏れがある場合は RED を足し、漏れが塞がるまで該当形は述語に追加して実行側へ倒す。
 
 **pass の帰属（F）**: libtest 出力の `test <name> ... ok` 行として**観測された test だけ**を pass とする。`running 0 tests`・`ignored`・出力が
@@ -233,11 +234,17 @@ parse できない実行・終了コード非0 は pass を記録しない（0-t
 **S2-T1 `donegate-testchanged-fix`（最初に直す。reach 導入前の暫定）**
 - touched_files: `donegate.toml`（:63-67 の `[[check]] name = "test-changed"`）、`scripts/test-changed-crates.sh`（:178 の whole-crate `cargo test -p`）、
   `scripts/tests/test_test_changed_crates.py`（新規）。donegate の Rust 側は触らない。
-- done_criteria: (1) crate ごとに (crate, 所要時間, 実行テスト数, 内容 hash, 結果) を測定 log に記録（[F]: transcript に出ず費用未測定）。
-  (2) test target（lib・bins・`tests/<name>.rs`）単位で、**作業ツリーの現在の内容 hash（untracked 含む）が同一で pass 済み（`ok` 観測・実行数>0）**の
-  target は再実行しない。(3) **未記録の target・hash 不一致・ledger 読込不能・target 列挙不能は従来どおり実行**（列挙不能は crate 全体）。
-- RED: ①pass 済み・無変更の target のみの Stop → 実行 0 ②crate 内に**未記録の target があれば、他が記録済みでも Stop で実行される**（G）③ファイルを
-  1 つ変えれば当該 target は実行 ④untracked 新規テストファイル → 実行 ⑤ledger 破損 → 実行 ⑥失敗は block のまま ⑦`running 0 tests` は記録されない。
+- done_criteria: (1) crate ごとに (crate, 所要時間, 実行テスト数, key, 結果) を測定 log に記録（[F]: transcript に出ず費用未測定）。
+  (2) **key** = 作業ツリー全体のバイトの hash（`git ls-files -co --exclude-standard` の列挙、untracked 含む。index・tree id は使わない）＋ `Cargo.lock`
+  ＋ toolchain（`rust-toolchain(.toml)`）＋ `.cargo/config*` ＋ feature 集合。crate 単位ではなく**ツリー全体**で取るので、src/ だけの変更も、
+  harness-core だけの変更も、他 crate の target の key を変える（過小近似にならない粗い側）。
+  (3) **target（lib・bins・`tests/<name>.rs`）が pass 済みと数える条件**: その target の**フィルタ無し実行**が、無視されていない全テストを実行し、
+  その全てが `test ... ok` を出したときだけ（libtest 出力で観測。`running 0 tests`・非0終了は不可）。**名前フィルタ付きの部分実行は target を記録しない**。
+  同一 key で pass 済みの target は再実行しない。(4) **未記録の target・key 不一致・ledger 読込不能・target 列挙不能は従来どおり実行**（列挙不能は crate 全体）。
+- RED: ①pass 済み・無変更の target のみの Stop → 実行 0 ②crate 内に**未記録の target があれば、他が記録済みでも Stop で実行される**（G）
+  ③**src/ だけを変更 → `tests/x.rs` target が実行される**（key がツリー全体のため）④**harness-core だけを変更 → 以前 pass 済みの依存 plugin の
+  target が実行される** ⑤**フィルタ付き部分実行の ok は target を記録しない**（次の Stop で実行される）⑥untracked 新規テストファイル → 実行
+  ⑦ledger 破損 → 実行 ⑧失敗は block のまま ⑨`running 0 tests` は記録されない ⑩toolchain / `.cargo/config` / feature 集合の変更 → 実行。
 - fail-closed: スキップは「同内容で pass を観測できた」ときだけ。
 
 **S2-T2 `testlog`**（testscope 側の測定 log）
@@ -258,14 +265,14 @@ parse できない実行・終了コード非0 は pass を記録しない（0-t
   ⑦`CARGO_BIN_EXE_x` を使うテスト: x の `main` から到達する関数の変更で実行（A）⑧bin 名が解決できない subprocess → 常に実行（A）
   ⑨`Cargo.lock`・`rust-toolchain.toml`・`.cargo/config.toml`・feature 集合の変更 → hash 変化（E）⑩**harness-core の関数を変更 → それを呼ぶ別 crate の
   テストが選択される**（I）⑪述語 1〜5 の各形（未知マクロ、非 std derive、`include!`、解決不能 mod、`env::var`）→ `Undeterminable` → 実行
-  ⑫`test ... ok` が観測されない実行・`running 0 tests`・前回 fail → pass 扱いにならない（F）⑬graph load 失敗 → 実行（fallback、log に記録）。
+  ⑫`test ... ok` が観測されない実行・`running 0 tests`・前回 fail → pass 扱いにならない（F）⑬graph load 失敗 → 実行（fallback、log に記録）⑭**手書きの `impl PartialEq for X` だけを変更し、テストは `assert_eq!` しか使っていない → テストが実行される**（暗黙の trait 呼び出し規則）。
 - fail-closed: 判定不能・未立証 = 実行。「到達しないはず」は予測なので UNVERIFIED として実行する。
 
 **S2-T4 `donegate-reach`（依存 T3）**
 - touched_files: `donegate.toml`、`scripts/test-changed-crates.sh`、`scripts/tests/test_test_changed_crates.py`
 - done_criteria: `test-changed` が T3 の選択を使い、**crate をまたいで**到達するテストを実行する。`test-changed-crates.sh:13-16` の
-  「依存 crate の fan-out は CI の仕事」という KNOWN LIMITATION を撤去する（CI 依存は §7 違反）。T3 が判定不能のものは T1 の暫定へ落とす。
-- RED: ①harness-core の関数変更 → 依存 plugin の当該テストが Stop で実行される ②到達しない plugin のテストは実行されない ③選択器の失敗 → 暫定へ（実行）。
+  「依存 crate の fan-out は CI の仕事」という KNOWN LIMITATION を撤去する（CI 依存は §7 違反）。T3 が判定不能のテストは**常に実行**する（T1 の暫定へ落として skip することはしない。D-Q11・T3 と同じ）。T1 の暫定は T3 が graph を作れない場合の crate/target 単位 fallback としてのみ残り、その発動は log に記録する。
+- RED: ①harness-core の関数変更 → 依存 plugin の当該テストが Stop で実行される ②到達しない plugin のテストは実行されない ③T3 が判定不能のテスト → 常に実行（T1 の ledger に pass があっても skip しない）④選択器そのものの失敗 → fallback（実行）で log に記録。
 
 **S2-T5 `ledger-key-normalize`**（依存なし）
 - touched_files: `crates/condukt/src/testscope/rerun.rs`、`crates/condukt/tests/testscope_keynorm.rs`
@@ -289,7 +296,7 @@ parse できない実行・終了コード非0 は pass を記録しない（0-t
 
 **S2-T8 `skip-audit-sample`（依存 T2, T3）**（H）
 - touched_files: `crates/condukt/src/testscope.rs`（`condukt testscope audit` サブコマンド）、`crates/condukt/tests/testscope_audit.rs`
-- done_criteria: reach_hash 一致で skip された test を、固定割合（Q2。(test id, 日付) の hash による決定論的抽出）で実際に再実行し、結果を T2 の log に
+- done_criteria: reach_hash 一致で skip された test を、割合（**Q2 で未決。暫定値は置かず、Q2 の裁定までこの phase はブロック**。抽出は (test id, 日付) の hash による決定論的抽出）で実際に再実行し、結果を T2 の log に
   `audit=true` で記録。再実行で fail したら「skip したが fail」件数を表面化し、当該判定規則を疑う finding を起票する。実行は `daily` の登録タスク（local）。
 - RED: ①抽出が決定論的 ②skip 済みでも fail する fixture → 件数 1 と finding ③割合設定が不正 → 実行（抽出 0 にしない）。
 - fail-closed: audit が一度も走っていない期間、KPI「skip したが後で fail」は **`unmeasured`**（0 にしない）。
@@ -437,12 +444,15 @@ expires: YYYY-MM-DD           # status=handoff では必須
 
 **S4-M1 `memory-frontmatter-check`**
 - touched_files: `scripts/check-memory-frontmatter.py`（新規）、`scripts/tests/test_check_memory_frontmatter.py`、`.githooks/pre-commit`
-- done_criteria: memory ディレクトリ（`~/.claude/projects/<slug>/memory/`、repo 外）の全 memory を検査。status 無し・未知値・`enforced_by` が
-  実在しない・`supersedes` が実在しない・handoff に `expires` 無しはエラー。pre-commit に配線。
-  **ディレクトリが存在しない（他 clone・CI 無しの環境）→ 「not applicable: memory dir 不在」を明示メッセージで出し exit 0**（他 clone を block しない）。
+- done_criteria: memory ディレクトリ `~/.claude/projects/<slug>/memory/`（repo 外）の全 memory を検査。**`<slug>` は cwd から作らず、git の common dir
+  （`git rev-parse --git-common-dir`）から求めた main working tree のパスで導出する**（commit は linked worktree で行われるため。worktree の cwd から導出すると
+  存在しない slug になり、検査が常に not applicable に倒れる）。common dir を解決できない → block。status 無し・未知値・`enforced_by` が実在しない・
+  `supersedes` が実在しない・handoff に `expires` 無しはエラー。pre-commit に配線。
+  **main の slug の dir が存在しない（他 clone・CI 無しの環境）→ 「not applicable: memory dir 不在」を明示メッセージで出し exit 0**（これが唯一の not applicable）。
   **存在するが読めない（権限・IO 失敗）→ block**。
-- RED: 各違反 1 件ずつで非0／正常は 0／dir 不在 → exit 0 かつ `not applicable` を stdout に出す（沈黙しない）／dir が存在して chmod 000 → 非0／
-  パース不能ファイル → 違反として列挙。
+- RED: 各違反 1 件ずつで非0／正常は 0／**linked worktree から実行しても main repo の slug を解決する**／**main の slug の下に dir が無い場合だけ**
+  exit 0 かつ `not applicable` を stdout に出す（worktree の cwd 由来 slug が無いことを理由にした not applicable は不可。沈黙しない）／
+  common dir 解決失敗 → 非0／dir が存在して chmod 000 → 非0／パース不能ファイル → 違反として列挙。
 - fail-closed: 「存在しない」と「読めない」を区別し、後者は block。
 
 **S4-M2 `prose-budget-ratchet`**（D-Q9）

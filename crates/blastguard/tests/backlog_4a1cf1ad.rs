@@ -51,24 +51,28 @@ fn verdict(command: &str) -> (String, String) {
 /// COMMENT contains `)>` (e.g. `<k(r)>/claims.json`); the same text inside a
 /// string literal gets Ask, and `<k>/claims.json` is allowed.
 /// Restrictive controls for the fix (`interpreter_program_body_segments`):
-/// the downgrade is Ask carrying the R2 marker, never Allow; and it does not
+/// the python-comment case is Allow (user ruling 2026-12-05: the S5 Allow of
+/// ruling 2026-11-20, 266b5ded, supersedes R2 of 2026-10-14 for quoted python
+/// heredoc text that only builds/prints data); and it does not
 /// reach a body the SHELL parses (unquoted delimiter, shell consumer), code
 /// after the closing delimiter, or a definite target.
 #[test]
-fn controls_downgrade_is_ask_and_stays_inside_interpreter_program_text() {
+fn controls_downgrade_is_allow_and_stays_inside_interpreter_program_text() {
     let downgraded = "python3 - <<'PY'\n# writes `<k(r)>/claims.json`\nprint(1)\nPY";
     let (d, r) = verdict(downgraded);
-    assert_eq!(d, "ask", "downgraded case must be Ask, not {d}: {r}");
-    assert!(
-        r.contains("Recommended: do not run this."),
-        "the Ask must carry the R2 marker: {r}"
+    assert_eq!(
+        d, "allow",
+        "S5 (266b5ded) over R2: must be Allow, not {d}: {r}"
     );
+    // 2026-12-05: S5 Allow applies to a definite system path inside python
+    // comment/string text (a quoted heredoc body is data the shell never parses).
+    let (d, r) = verdict("python3 - <<'PY'\n# a(b)> /etc/hosts\nPY");
+    assert_eq!(d, "allow", "S5 (2026-12-05 ruling): must be Allow: {r}");
     for cmd in [
         "python3 - <<PY\n# writes `<k(r)>/claims.json`\nPY",
         "bash <<'EOF'\necho hi > `x`\nEOF",
         "python3 - <<'PY'\nprint(1)\nPY\necho hi > `x`",
         "python3 - <<'PY'\n# writes `<k(r)>/claims.json`\nPY\necho hi >/claims.json`x`",
-        "python3 - <<'PY'\n# a(b)> /etc/hosts\nPY",
         // No closing delimiter line: where the body ends was not observed, so
         // nothing is downgraded (restrictive on doubt).
         "python3 - <<'PY'\n# writes `<k(r)>/claims.json`",

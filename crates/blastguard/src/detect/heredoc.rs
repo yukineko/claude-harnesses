@@ -499,10 +499,12 @@ fn quoted_here_document_body_walks_checked(cmd: &str) -> Option<Vec<Option<usize
 /// Backlog 4a1cf1ad: the line-level redirect scan read such a body as shell,
 /// so a `>` in a Python comment (`# writes \`<k(r)>/claims.json\``) was a
 /// truncating redirect with an undeterminable target and was DENIED — before
-/// [`interpreter_code_verdict`] could apply user ruling R2 (2026-10-14: an
-/// undeterminable `>` in program text is an Ask carrying [`RECOMMEND_NO`],
-/// never Deny and never Allow). With a quoted delimiter the shell does not
-/// parse the body at all.
+/// [`interpreter_code_verdict`] could judge the program text. Under user
+/// ruling 2026-12-05 the S5 Allow (ruling 2026-11-20, 266b5ded) supersedes
+/// R2 (2026-10-14: Ask, never Allow) for python text that only builds or
+/// prints data: a `>` in such a comment/literal is Allow. Program text with a
+/// sink is judged by the interpreter rules, not here. With a quoted
+/// delimiter the shell does not parse the body at all.
 ///
 /// Restrictive on every doubt: an opener segment that opens more than one
 /// here-document, an unquoted delimiter, or a command word that is not plainly

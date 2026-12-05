@@ -57,3 +57,29 @@ test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 1 filtered out; 
     Finished `test` profile [unoptimized + debuginfo] target(s) in 0.24s
      Running tests/sh_followups_red_20261206.rs (target/debug/deps/sh_followups_red_20261206-80f3548db94e8826)
 error: test failed, to rerun pass `-p blastguard --test sh_followups_red_20261206`"""
+
+[[task]]
+id = "7935b843"
+title = "detect.rs: remove Decision::deny builder (C12 files build no decisions)"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = []
+touched_files = []
+status = "pending"
+notes = ""
+created_at = 1796498797
+updated_at = 1796498797
+weight = 0.0
+rev = 0
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p blastguard --test analysis_limit_rules_migrated_red_20261204 c12_files_build_no_decisions"
+rev = "2590e874a018283ad387e72191feeebfd2058c0d"
+observed_at = 1796498797
+detail = """
+exit 101: LED. 0 passed; 1 failed; 0 ignored; 0 measured; 5 filtered out; finished in 0.02s
+
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.09s
+     Running tests/analysis_limit_rules_migrated_red_20261204.rs (target/debug/deps/analysis_limit_rules_migrated_red_20261204-b4345b61126a91aa)
+error: test failed, to rerun pass `-p blastguard --test analysis_limit_rules_migrated_red_20261204`"""

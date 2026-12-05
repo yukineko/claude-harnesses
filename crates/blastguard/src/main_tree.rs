@@ -24,6 +24,12 @@ pub enum MainTreeFact {
         main: String,
         own: String,
         others: Vec<String>,
+        /// Canonical absolute git dir of the own worktree
+        /// (`<main>/.git/worktrees/<name>`), from `git rev-parse
+        /// --absolute-git-dir` run in cwd. `None` when it could not be
+        /// determined or is not directly under `<main>/.git/worktrees/`: no
+        /// exemption is then granted (restrictive side).
+        own_admin: Option<String>,
     },
     /// The git facts could not be determined: refused.
     Undetermined,
@@ -42,14 +48,19 @@ pub fn set(fact: MainTreeFact) {
 /// resolved is refused.
 pub(crate) fn refusal(scope: &SafeRoots, operand: &str, cwd: Option<&str>) -> Option<String> {
     let default = MainTreeFact::NotLinked;
-    let (main, own, others) = match FACT.get().unwrap_or(&default) {
+    let (main, own, others, own_admin) = match FACT.get().unwrap_or(&default) {
         MainTreeFact::NotLinked => return None,
         MainTreeFact::Undetermined => {
             return Some(format!(
                 "cannot determine the main checkout, so {operand} cannot be placed — refusing"
             ))
         }
-        MainTreeFact::Linked { main, own, others } => (main, own, others),
+        MainTreeFact::Linked {
+            main,
+            own,
+            others,
+            own_admin,
+        } => (main, own, others, own_admin),
     };
     if operand.is_empty() || operand.chars().any(|c| "$`*?[]{}~\\\"'".contains(c)) {
         return None;
@@ -63,6 +74,17 @@ pub(crate) fn refusal(scope: &SafeRoots, operand: &str, cwd: Option<&str>) -> Op
         return Some(format!("cannot resolve {operand} physically — refusing"));
     };
     let inside = |root: &str| real == root || real.starts_with(&format!("{root}/"));
+    // Stated exception (backlog 7141fb2b, not a table row: it needs the
+    // session-resolved own admin dir, a runtime fact): exactly the two stale
+    // lock files `index.lock` / `HEAD.lock` directly inside the OWN worktree's
+    // admin dir are git's storage for this worktree, not the main working tree.
+    // The admin dir itself, other worktrees' admin dirs and the rest of
+    // `.git/` keep the refusal.
+    if let Some(admin) = own_admin {
+        if real == format!("{admin}/index.lock") || real == format!("{admin}/HEAD.lock") {
+            return None;
+        }
+    }
     if inside(main) && !inside(own) && !others.iter().any(|o| inside(o)) {
         return Some(format!(
             "{operand} resolves to {real}, inside the main checkout {main}; from a linked worktree the main tree is not yours to delete or write (CLAUDE.md §8)"

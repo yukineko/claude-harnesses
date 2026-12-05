@@ -268,3 +268,119 @@ pub(crate) fn line_tainted(text: &str, cmds: &[SimpleCommand]) -> bool {
         || dots.iter().any(|c| !is_rustup_env_source(c))
         || cmds.iter().any(|c| c.span.start < last && tainted_by(c))
 }
+
+// ---------------------------------------------------------------------------
+// Plain `. FILE` / `source FILE` (backlog aa2fa8ac FP / cc960d8f fail-open).
+//
+// Same allowlist shape as the cargo env exemption above, for a sourced file
+// that is NOT the cargo env: the `.` runs the text of FILE, which is judged
+// on its own, so it does not make every later write's landing unknown — but
+// only if no EARLIER command of the line could have written or replaced FILE
+// (`cp unknown F; . F` runs unjudged text) or fed it through stdin. The
+// earlier commands must all be one of a few commands read as writing no
+// file ([`source_pure`]); anything else (an unknown command, a wrapper, an
+// output redirect to anything but /dev/null) keeps the old, restrictive
+// reading.
+// ---------------------------------------------------------------------------
+
+/// `sc` is `. FILE` / `source FILE` of one literal, non-device operand, with
+/// no assignment and no redirection (so no stdin is rebound).
+pub(crate) fn is_plain_file_dot(sc: &SimpleCommand) -> bool {
+    if !sc.assignments.is_empty() || !sc.redirects.is_empty() {
+        return false;
+    }
+    match sc.argv.as_slice() {
+        [dot, f] if matches!(lit(&dot.value), Some("." | "source")) => lit(&f.value)
+            .is_some_and(|p| !p.is_empty() && !p.starts_with("/dev/") && !p.starts_with("/proc/")),
+        _ => false,
+    }
+}
+
+/// A `sed` that only reads: options limited to `-n`/`-E`/`-r`, and a script
+/// (the first operand) without a write / execute command or flag.
+fn sed_reads_only(args: &[super::Word]) -> bool {
+    let mut script_seen = false;
+    for w in args {
+        let Some(s) = lit(&w.value) else {
+            return false;
+        };
+        if !script_seen {
+            if s.starts_with('-') {
+                if !matches!(s, "-n" | "-E" | "-r") {
+                    return false;
+                }
+                continue;
+            }
+            script_seen = true;
+            if s.contains(['w', 'W', 'e', 'E', 'r', 'R']) {
+                return false;
+            }
+        } else if s.starts_with('-') && s != "-" {
+            // An option after the script (GNU permutes): not read here.
+            return false;
+        }
+    }
+    script_seen
+}
+
+/// `sc` writes no file and rebinds no stdin: [`pure_head`] commands plus the
+/// pure filters `grep`/`egrep`/`fgrep`/`cut`/`tr` and a read-only `sed`, whose
+/// every output redirect goes to /dev/null.
+fn source_pure(sc: &SimpleCommand) -> bool {
+    if !sc.assignments.is_empty() {
+        return false;
+    }
+    for r in &sc.redirects {
+        if matches!(
+            r.op,
+            RedirOp::Out
+                | RedirOp::Append
+                | RedirOp::Clobber
+                | RedirOp::InOut
+                | RedirOp::OutErr
+                | RedirOp::AppendOutErr
+        ) && !matches!(&r.target, RedirTarget::Path(Value::Literal(p)) if p == "/dev/null")
+        {
+            return false;
+        }
+    }
+    if sc.argv.is_empty() {
+        return true;
+    }
+    match sc.argv.first().and_then(|w| lit(&w.value)) {
+        Some("grep" | "egrep" | "fgrep" | "cut" | "tr") => {
+            sc.argv.iter().all(|w| lit(&w.value).is_some())
+        }
+        Some("sed") => sed_reads_only(&sc.argv[1..]),
+        _ => pure_head(sc),
+    }
+}
+
+/// The line holds a plain-file `.` / `source` that is not provably safe: a
+/// command before it is not [`source_pure`], it sits in a loop, or some `.`
+/// of the line is not [`is_plain_file_dot`] (the cargo env form is read by
+/// [`line_tainted`]). A line with no such `.` is not tainted.
+pub(crate) fn source_line_tainted(text: &str, cmds: &[SimpleCommand]) -> bool {
+    let dots: Vec<&SimpleCommand> = cmds
+        .iter()
+        .filter(|c| {
+            !c.argv.is_empty()
+                && matches!(
+                    c.argv.first().and_then(|w| lit(&w.value)),
+                    Some("." | "source")
+                )
+                && !is_cargo_env_dot(c)
+        })
+        .collect();
+    let Some(last) = dots.iter().map(|c| c.span.start).max() else {
+        return false;
+    };
+    // Textual order is not run order inside a loop: any loop word on the
+    // line (a quoted one only errs restrictive) drops the exemption.
+    text.split(|ch: char| !ch.is_ascii_alphanumeric() && ch != '_')
+        .any(|w| matches!(w, "for" | "while" | "until" | "select"))
+        || dots.iter().any(|c| !is_plain_file_dot(c))
+        || cmds.iter().any(|c| {
+            c.span.start < last && !dots.iter().any(|d| std::ptr::eq(*d, c)) && !source_pure(c)
+        })
+}

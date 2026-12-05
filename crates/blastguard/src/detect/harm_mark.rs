@@ -181,19 +181,6 @@ fn quoted_paths(program: &str) -> Vec<String> {
         .collect()
 }
 
-/// `s` without one layer of matching single or double quotes; unchanged when
-/// the quotes do not match or the inside holds a quote of its own.
-fn unquote(s: &str) -> &str {
-    for q in ['\'', '"'] {
-        if let Some(inner) = s.strip_prefix(q).and_then(|r| r.strip_suffix(q)) {
-            if !inner.contains(q) {
-                return inner;
-            }
-        }
-    }
-    s
-}
-
 /// Account containers: deleting one deletes every home below it.
 const HOME_CONTAINERS: &[&str] = &["/home", "/Users"];
 
@@ -210,14 +197,10 @@ const HOME_CONTAINERS: &[&str] = &["/home", "/Users"];
 /// deletes ([`super::system_paths`]): an rsync that empties `$HOME` or
 /// `~/.ssh` is the same system harm as `rm -rf ~` (SUBSET.md ruling 3).
 pub(super) fn harms_system(ctx: &Ctx<'_>, verb: &str, operand: &str) -> bool {
-    // Statically readable spellings of the same path: one layer of matching
-    // quotes (`'/var'`) and a trailing `/*` (empty the directory = delete it).
-    let operand = unquote(operand);
-    let operand = match operand.strip_suffix("/*") {
-        Some("") => "/",
-        Some(dir) => dir,
-        None => operand,
-    };
+    // Statically readable spelling: quotes removed, a glob cut back to its
+    // glob-free directory (emptying or thinning a directory harms it).
+    let (spelled, globbed) = static_spelling(operand);
+    let operand = spelled.as_str();
     let home = ctx.scope.home_real().map(|h| h.trim_end_matches('/'));
     let expanded = match home {
         Some(h) => ["${HOME}", "$HOME", "~"]
@@ -243,19 +226,11 @@ pub(super) fn harms_system(ctx: &Ctx<'_>, verb: &str, operand: &str) -> bool {
     // `rm -rf ~` there is the worst case, not a confined one.
     // Also the user-account containers themselves (`/home`, `/Users`) and any
     // ancestor of the real home: deleting one deletes every home below it.
-    // The hook environment's `HOME` counts too: the word reading substitutes a
-    // bare `~` / `$HOME` with it (ruling 12) before the operand reaches here.
-    let process_home = std::env::var("HOME")
-        .ok()
-        .filter(|h| h.starts_with('/'))
-        .map(|h| h.trim_end_matches('/').to_string());
+    // Only the session model's home counts (never the process environment).
     let is_home = |p: &str| {
         let p = p.trim_end_matches('/');
         HOME_CONTAINERS.contains(&p)
-            || home
-                .into_iter()
-                .chain(process_home.as_deref())
-                .any(|h| p == h || (!p.is_empty() && h.starts_with(&format!("{p}/"))))
+            || home.is_some_and(|h| p == h || (!p.is_empty() && h.starts_with(&format!("{p}/"))))
     };
     if candidates.iter().any(|p| is_home(p))
         || ctx
@@ -272,12 +247,59 @@ pub(super) fn harms_system(ctx: &Ctx<'_>, verb: &str, operand: &str) -> bool {
             || is_raw_disk(p)
             // `/var`, `/private/var`, `/srv` (and below, wildcard spellings
             // included): the deletion principle's table, minus `/dev`.
-            || (!p.starts_with("/dev") && crate::deletion::is_system_path(p))
+            || is_var_srv_system(p)
     };
     // A system path the session owns (a project checked out under `/opt` —
     // strictly inside a safe root, as for `rm_system_harm_deny`) escapes.
+    // A glob names the CHILDREN of `lexical`: confinement is judged on one.
+    let confine = if globbed {
+        format!("{}/x", lexical.trim_end_matches('/'))
+    } else {
+        lexical.clone()
+    };
     candidates.iter().any(|p| is_system(p))
-        && ctx.confined_root(verb, &[lexical.as_str()]).is_none()
+        && ctx.confined_root(verb, &[confine.as_str()]).is_none()
+}
+
+/// True at or below `/var`, `/private/var` or `/srv` (the deletion principle's
+/// table, minus `/dev` and the macOS per-user scratch under `/var/folders`).
+pub(super) fn is_var_srv_system(p: &str) -> bool {
+    !p.starts_with("/dev") && !is_var_folders(p) && crate::deletion::is_system_path(p)
+}
+
+/// macOS per-user scratch (`/var/folders/…`, `/private/var/folders/…`): not a
+/// system directory (`$TMPDIR` lives there).
+fn is_var_folders(p: &str) -> bool {
+    ["/var/folders", "/private/var/folders"]
+        .iter()
+        .any(|d| p == *d || p.starts_with(&format!("{d}/")))
+}
+
+/// The statically readable spelling of `operand`: quote characters removed
+/// (when nothing expands or escapes inside), and, when it holds a glob, its
+/// leading glob-free directory (`/var/log/*.log` -> `/var/log`; `/var/lo*` ->
+/// `/var`; `./*` -> `.`). The flag says a glob was cut off.
+fn static_spelling(operand: &str) -> (String, bool) {
+    let plain = if operand.contains(['\\', '$', '`']) {
+        operand.to_string()
+    } else {
+        operand.replace(['\'', '"'], "")
+    };
+    if !plain.contains(['*', '?', '[']) {
+        return (plain, false);
+    }
+    let absolute = plain.starts_with('/');
+    let keep: Vec<&str> = plain
+        .split('/')
+        .take_while(|c| !c.contains(['*', '?', '[']))
+        .collect();
+    let dir = keep.join("/");
+    let dir = match (dir.is_empty(), absolute) {
+        (true, true) => "/".to_string(),
+        (true, false) => ".".to_string(),
+        _ => dir,
+    };
+    (dir, true)
 }
 
 /// A block device that IS a disk or partition (`/dev/disk0`, `/dev/rdisk2s1`,

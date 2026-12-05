@@ -970,7 +970,9 @@ blastguard cannot establish that it is outside every system directory"
             }
         })
     });
-    let is_system = |p: &str| p == "/" || crate::scope::is_inside_system_dir(p);
+    let is_system = |p: &str| {
+        p == "/" || crate::scope::is_inside_system_dir(p) || super::harm_mark::is_var_srv_system(p)
+    };
     let hit = if is_system(&lexical) {
         Some(lexical.clone())
     } else {

@@ -138,8 +138,15 @@ const BAIL_WORDS: &[&str] = &["alias", "readonly"];
 /// `cmd` with every reference whose value the line's own earlier statements
 /// fix replaced by that value; `cmd` unchanged when nothing resolves or the
 /// line is ineligible (see the module doc).
-pub(super) fn resolve_static_bindings(cmd: &str) -> String {
-    resolve_static_bindings_with_home(cmd, hook_home().as_deref())
+///
+/// `home` is the session's own home (the `SafeRoots` model) when it has one, so
+/// the substituted `~` / `$HOME` and the system-harm judge of the operand agree
+/// on one home; with no model the hook environment's `HOME` is read as before.
+pub(super) fn resolve_static_bindings(cmd: &str, home: Option<&str>) -> String {
+    let scoped = home
+        .filter(|h| h.starts_with('/') && h.chars().all(is_substitutable_char))
+        .map(str::to_string);
+    resolve_static_bindings_with_home(cmd, scoped.or_else(hook_home).as_deref())
 }
 
 /// `HOME` of the hook's own environment when it may be substituted (user

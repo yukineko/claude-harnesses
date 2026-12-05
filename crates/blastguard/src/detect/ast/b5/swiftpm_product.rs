@@ -36,12 +36,12 @@ fn has_manifest(dir: &std::path::Path) -> bool {
     }
 }
 
-/// Is the operand `path` of `commands[run]` a regular, non-symlinked file
-/// below a `.build` directory whose parent directly holds a regular
+/// Is the operand `path` of `commands[run]` a file that
+/// canonically is a regular file below a `.build` directory whose parent directly holds a regular
 /// `Package.swift`? The operand must already be resolved against the command's
 /// statically known cwd (`Value::Literal`); a `..` component after the
-/// `.build` component, a symlink at any component below the package
-/// directory, an injecting variable on the line, or a failed inspection is
+/// `.build` component, a symlink `.build`, a symlink whose canonical target
+/// leaves the canonical `P/.build` or enters a non-output directory, an injecting variable on the line, or a failed inspection is
 /// `false`.
 pub(super) fn swiftpm_product(
     text: &str,
@@ -100,18 +100,26 @@ pub(super) fn swiftpm_product(
     if below.contains(&"..") || NOT_BUILD_OUTPUT.contains(first_below) {
         return false;
     }
-    // No symlink at any component from `.build` down.
-    let mut walk: std::path::PathBuf = std::iter::once("/")
-        .chain(comps.iter().take(build_at + 1).copied())
+    // A symlink below `.build` is fine (SwiftPM links `.build/debug` to
+    // `.build/<triple>/debug`) only if the canonical target stays inside the
+    // canonical `P/.build`, outside the non-output directories, and is a
+    // regular file (ruling 2026-12-06). `.build` itself must not be a symlink
+    // (checked below), so the canonical build dir is canonical(P)/.build.
+    let pkg_lex: std::path::PathBuf = std::iter::once("/")
+        .chain(comps.iter().take(build_at).copied())
         .collect();
-    for c in below {
-        walk.push(c);
-        match std::fs::symlink_metadata(&walk) {
-            Ok(m) if !m.file_type().is_symlink() => {}
-            Ok(_) | Err(_) => return false,
-        }
-    }
-    if !is_regular_file(&walk) {
+    let Some(pkg_real) = scope.resolve(&pkg_lex.to_string_lossy()) else {
+        return false;
+    };
+    let Some(inside) =
+        real.strip_prefix(&format!("{}/{BUILD_DIR}/", pkg_real.trim_end_matches('/')))
+    else {
+        return false;
+    };
+    let Some(first_real) = inside.split('/').next() else {
+        return false;
+    };
+    if first_real == ".." || NOT_BUILD_OUTPUT.contains(&first_real) {
         return false;
     }
     // `.build` itself must not be a symlink either.

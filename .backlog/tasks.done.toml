@@ -103945,3 +103945,67 @@ rev = "1daaf2ffafec37c8e93f1b60d5723ce0bd9f3da1"
 kind = "not-executed"
 executed = false
 note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"
+
+[[task]]
+id = "6db6ffc7"
+title = "blastguard: git show --output=x.sh after a heredoc is Allow on main (verify_e70b6a71 r2 tails red)"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "blastguard",
+    "fail-open",
+    "p1",
+]
+touched_files = []
+status = "done"
+notes = "Observed at main 3fbad197a: r2_adversarial_tails_not_allowed fails; git commit -F - <<'EOF' rm -rf ~ EOF then git show --output=x.sh HEAD (and --out=) is Allow for main and subagent callers. --output= writes a file. Bisect 8308b5ba6..3fbad197a inconclusive: also fails at 8308b5ba6 in a fresh worktree (env-dependent or never passed); classification (stale vs regression) undetermined."
+created_at = 1796439282
+updated_at = 1796440508
+weight = 0.0
+issue_number = 2056
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2056"
+issue_closed_at = 1796440511
+rev = 1
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -q -p blastguard --test verify_e70b6a71_r2_tails r2_adversarial_tails_not_allowed"
+rev = "2331e52278083fbb6baac331174b05e0f79960ba"
+observed_at = 1796439282
+detail = '''
+exit 101:  -rf ~\nEOF"
+subagent :: "git commit -F - <<'EOF'; git show --out=x.sh HEAD\nrm -rf ~\nEOF"
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    r2_adversarial_tails_not_allowed
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 1 filtered out; finished in 9.14s
+
+error: test failed, to rerun pass `-p blastguard --test verify_e70b6a71_r2_tails`'''
+
+[task.closure]
+reason = "fixed"
+
+[task.closure.green]
+runner = "cargo-test"
+cmd = "cargo test -q -p blastguard --test verify_e70b6a71_r2_tails r2_adversarial_tails_not_allowed"
+exit = 0
+passed = 1
+rev = "9a2aaaa2376a06ae73292761c1b839d276b3d9c0"
+observed_at = 1796440499
+output_digest = "sha256:7421f5c3559d83c7c9bda34d751e2a682646b0ab4a472ca84ecf8792455594de"
+excerpt = """
+
+running 1 test
+.
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1 filtered out; finished in 9.32s
+
+"""
+
+[task.closure.red]
+rev = "062aed01c30b6d905fdaecf6f755c1fb8ce5fd4c"
+kind = "not-executed"
+executed = false
+note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"

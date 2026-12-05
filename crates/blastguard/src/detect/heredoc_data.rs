@@ -364,6 +364,15 @@ fn data_bodies(script: &Script, text: &str) -> Option<(Vec<Range<usize>>, bool)>
         if !runs_no_landing_file(script, i, c, &landing) {
             return None;
         }
+        // backlog 6db6ffc7: `git commit -F -` stores the body in the commit
+        // object, and `git show|log|diff|format-patch --output=FILE` writes
+        // that history into FILE (exact option names only). A
+        // copy of the body in a file this command chooses is a landing the
+        // landing list does not name, so the body stays judged (as it does
+        // for `cat > x.sh <<'EOF'`).
+        if !readers.contains(&i) && git_may_write_output_file(c) {
+            return None;
+        }
         if !readers.contains(&i) {
             match names_landing_path(c, &landing, landing_unplaced, &script.function_names) {
                 Naming::Clear => {}
@@ -439,6 +448,62 @@ fn functions_harmless(script: &Script, readers: &[usize]) -> bool {
 fn is_defined_call(script: &Script, c: &SimpleCommand) -> bool {
     matches!(c.argv.first().map(|w| &w.value),
         Some(Value::Literal(h)) if script.function_names.contains(h))
+}
+
+/// True when `w` names a git option that writes history to a file:
+/// `--output`, `--output-directory` (optionally `=value`), or an
+/// abbreviation of one with at least `--ou` (`--out=x`). Observed 2026-12-05
+/// with git 2.54.0 (Apple Git-157): `git show --out=x.sh HEAD` is
+/// `fatal: unrecognized argument`, so that spelling writes nothing there; it
+/// is still matched because older git builds accepted unambiguous
+/// abbreviations and a fatal-or-write answer is not determinable from the
+/// text (fail closed). The match is on the option NAME (before `=`) being a
+/// prefix of an output option, so `--output-indicator-new`, `--ours` and
+/// `--o` are other options and do not match. The `format-patch` short option
+/// `-o` is judged by the caller that sees the subcommand. A word with quote
+/// characters is not matched here; callers refuse those (undeterminable
+/// spelling).
+pub(super) fn is_git_output_option(w: &str) -> bool {
+    let name = w.split('=').next().unwrap_or(w);
+    name.len() >= 4
+        && ("--output".starts_with(name)
+            || (name.starts_with("--output") && "--output-directory".starts_with(name)))
+}
+
+/// True when `c` may run `git` with an option that writes history to a file
+/// the command names: some literal (dequoted) word of `c` has the basename
+/// `git` (`git`, `/usr/bin/git`, and the operand of `env` / `command` /
+/// `xargs` / `nice` / `time` / `exec` wrappers, wherever it sits in argv), and
+/// a literal word of `c` is an output option
+/// ([`is_git_output_option`]: `--output`, `--output-directory`, `=value`, or
+/// an abbreviation of at least `--ou`; `show` / `log` / `diff` /
+/// `format-patch`), the `format-patch` short option `-o` (alone or with its
+/// directory attached: `-odir`), or an alias definition (`alias.NAME=…` as a
+/// `-c` value, bare or glued to `-c`), whose value is a git command line this
+/// check does not parse (fail closed: the strip is refused).
+/// `--output-indicator-new` / `--ours` are different options and do not
+/// match. An undetermined word is not matched here;
+/// the word rules of [`names_landing_path`] judge it.
+fn git_may_write_output_file(c: &SimpleCommand) -> bool {
+    let lits: Vec<&str> = c
+        .argv
+        .iter()
+        .filter_map(|w| match &w.value {
+            Value::Literal(s) => Some(s.as_str()),
+            _ => None,
+        })
+        .collect();
+    if !lits.iter().any(|s| basename(s) == "git") {
+        return false;
+    }
+    let format_patch = lits.contains(&"format-patch");
+    lits.iter().any(|s| {
+        is_git_output_option(s)
+            || *s == "-o"
+            || s.starts_with("alias.")
+            || s.starts_with("-calias.")
+            || (format_patch && s.starts_with("-o"))
+    })
 }
 
 /// Whether a command names a landing path ([`names_landing_path`]).

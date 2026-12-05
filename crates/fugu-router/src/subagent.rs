@@ -188,7 +188,7 @@ fn suggest(cfg: &config::Config, tool_input: &Value) -> Result<String, String> {
     // keeps its learned pick if the table permits it; every other spawn
     // (including a missing/empty subagent_type) is an implementer -> sonnet.
     let ty = str_field(tool_input, "subagent_type");
-    if CONTROLS.contains(&ty) {
+    if harness_core::model_policy::is_control(ty) {
         return if Role::Verifier.permits(&d.worker_model) {
             Ok(d.worker_model)
         } else {
@@ -200,23 +200,6 @@ fn suggest(cfg: &config::Config, tool_input: &Value) -> Result<String, String> {
     }
     Ok(Tier::Sonnet.as_str().to_string())
 }
-
-/// Subagent types that are controls (read-only / verification roles). COPY of
-/// `CONTROLS` in crates/modelguard/src/main.rs (the source of truth;
-/// harness_core::model_policy has no such list) -- keep the two in sync.
-const CONTROLS: [&str; 11] = [
-    "Explore",
-    "Plan",
-    "condukt:condukt-verifier",
-    "condukt:condukt-researcher",
-    "condukt:condukt-interpreter",
-    "specguard:specguard-auditor",
-    "reviewgate:reviewgate-typing",
-    "ctxrot:ctxrot-distiller",
-    "claude-code-guide",
-    "web-fetch",
-    "statusline-setup",
-];
 
 /// PreToolUse `Agent|Task`: print an `updatedInput` with `model` set, or nothing.
 pub fn cmd_agent_model() {
@@ -333,6 +316,76 @@ fn scan_transcript(text: &str) -> (Option<String>, Option<String>) {
     (prompt, model)
 }
 
+/// Token usage summed over a transcript's assistant messages. Each field is
+/// `None` (unmeasured) unless at least one message carried that counter.
+#[derive(Debug, Default, PartialEq, Eq)]
+struct Usage {
+    input: Option<u64>,
+    output: Option<u64>,
+    cache_read: Option<u64>,
+    cache_creation: Option<u64>,
+}
+
+fn add_opt(slot: &mut Option<u64>, v: Option<u64>) {
+    if let Some(n) = v {
+        *slot = Some(slot.unwrap_or(0).saturating_add(n));
+    }
+}
+
+/// Sum `message.usage` over the assistant lines of a transcript. A message
+/// that is written to the transcript in several lines (one per content block)
+/// repeats the same `message.id` and usage, so each id is counted once (the
+/// last line seen for it wins). Lines without an id are each counted.
+fn scan_usage(text: &str) -> Usage {
+    // Keyed by message id -> the last usage object seen; id-less usages kept apart.
+    let mut by_id: std::collections::BTreeMap<String, Value> = std::collections::BTreeMap::new();
+    let mut anon: Vec<Value> = Vec::new();
+    for line in text.lines().filter(|l| !l.trim().is_empty()) {
+        let Ok(v) = serde_json::from_str::<Value>(line) else {
+            continue;
+        };
+        if v.get("type").and_then(Value::as_str) != Some("assistant") {
+            continue;
+        }
+        let Some(msg) = v.get("message") else {
+            continue;
+        };
+        let Some(usage) = msg.get("usage").filter(|u| u.is_object()) else {
+            continue;
+        };
+        match msg
+            .get("id")
+            .and_then(Value::as_str)
+            .filter(|i| !i.is_empty())
+        {
+            Some(id) => {
+                by_id.insert(id.to_string(), usage.clone());
+            }
+            None => anon.push(usage.clone()),
+        }
+    }
+    let mut out = Usage::default();
+    for u in by_id.values().chain(anon.iter()) {
+        add_opt(
+            &mut out.input,
+            u.get("input_tokens").and_then(Value::as_u64),
+        );
+        add_opt(
+            &mut out.output,
+            u.get("output_tokens").and_then(Value::as_u64),
+        );
+        add_opt(
+            &mut out.cache_read,
+            u.get("cache_read_input_tokens").and_then(Value::as_u64),
+        );
+        add_opt(
+            &mut out.cache_creation,
+            u.get("cache_creation_input_tokens").and_then(Value::as_u64),
+        );
+    }
+    out
+}
+
 /// SubagentStop: append one class-subagent, unscored USAGE episode, or nothing
 /// (with a note). The payload has no stop_reason or any other success signal
 /// (measured 2026-10-24), so no pass/fail is inferred from the stop.
@@ -369,7 +422,7 @@ pub fn cmd_agent_record() {
     // lines reach the transcript (measured 2026-10-24), so a readable
     // transcript without a model id is re-read for a bounded time.
     let deadline = Instant::now() + FLUSH_WAIT;
-    let (prompt, model) = loop {
+    let (prompt, model, usage) = loop {
         let text = match std::fs::read_to_string(&tpath) {
             Ok(t) => t,
             Err(e) => {
@@ -382,7 +435,7 @@ pub fn cmd_agent_record() {
         };
         let (prompt, model) = scan_transcript(&text);
         if let Some(model) = model {
-            break (prompt, model);
+            break (prompt, model, scan_usage(&text));
         }
         if Instant::now() >= deadline {
             note(&format!(
@@ -417,6 +470,13 @@ pub fn cmd_agent_record() {
         pass: false,
         model_choice: Some(model_choice),
         outcome: Some(store::OUTCOME_UNSCORED.to_string()),
+        agent_id: Some(str_field(&v, "agent_id"))
+            .filter(|a| !a.is_empty())
+            .map(str::to_string),
+        tokens_input: usage.input,
+        tokens_output: usage.output,
+        tokens_cache_read: usage.cache_read,
+        tokens_cache_creation: usage.cache_creation,
         ..Default::default()
     };
     store::normalize_model(&mut ep);

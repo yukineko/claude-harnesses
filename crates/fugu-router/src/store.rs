@@ -167,6 +167,17 @@ pub struct Episode {
     /// unchanged.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub outcome: Option<String>,
+    /// For class-"subagent" episodes: the sub-agent id from the SubagentStop
+    /// payload. `None` = not recorded.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub agent_id: Option<String>,
+    /// Cache token usage, same provenance as `tokens_input`/`tokens_output`
+    /// (for `agent-record`: summed over the sub-agent transcript's assistant
+    /// messages, deduplicated by `message.id`). `None` = **unmeasured**, never 0.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tokens_cache_read: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tokens_cache_creation: Option<u64>,
 }
 
 /// [`Episode::outcome`] value for a usage-only record that has no pass/fail.
@@ -279,22 +290,12 @@ pub fn save_all(path: &Path, eps: &[Episode]) -> std::io::Result<()> {
 /// Anything else (`claude-fable-5-1`, `gpt-5`, `none`, a panel label, `""`) is
 /// `None`: it cannot be determined, so it is not guessed onto a tier.
 pub fn model_tier(raw: &str) -> Option<&'static str> {
-    // Tier names come from the shared table (harness_core::model_policy).
-    let tiers =
-        harness_core::model_policy::Tier::LADDER.map(harness_core::model_policy::Tier::as_str);
-    if let Some(t) = tiers.iter().find(|t| **t == raw) {
-        return Some(t);
-    }
-    if !raw.starts_with("claude-") {
+    // The tier table and the ban live in harness_core::model_policy; a banned
+    // name is never folded onto a tier.
+    if harness_core::model_policy::is_banned(raw) {
         return None;
     }
-    let mut found = raw
-        .split('-')
-        .filter_map(|seg| tiers.iter().find(|t| **t == seg).copied());
-    match (found.next(), found.next()) {
-        (Some(t), None) => Some(t),
-        _ => None,
-    }
+    harness_core::model_policy::canonical_tier(raw).map(harness_core::model_policy::Tier::as_str)
 }
 
 /// Fold a full model ID in `ep.model` onto its tier, keeping the ID in
@@ -334,16 +335,27 @@ pub fn load(path: &Path) -> Vec<Episode> {
 /// file's place, invalid UTF-8) cannot be told apart from "no history" by
 /// [`load`], so callers that must say *why* they have nothing use this.
 pub fn load_strict(path: &Path) -> std::io::Result<Vec<Episode>> {
+    load_report(path).map(|(eps, _)| eps)
+}
+
+/// Like [`load_strict`], but also returns how many non-empty lines could not
+/// be parsed and were skipped. A silent skip would let a corrupted store read
+/// as a smaller (healthier-looking) history.
+pub fn load_report(path: &Path) -> std::io::Result<(Vec<Episode>, usize)> {
     let text = match std::fs::read_to_string(path) {
         Ok(t) => t,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(vec![]),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok((vec![], 0)),
         Err(e) => return Err(e),
     };
-    Ok(text
-        .lines()
-        .filter(|l| !l.trim().is_empty())
-        .filter_map(parse_line)
-        .collect())
+    let mut eps = Vec::new();
+    let mut skipped = 0usize;
+    for l in text.lines().filter(|l| !l.trim().is_empty()) {
+        match parse_line(l) {
+            Some(ep) => eps.push(ep),
+            None => skipped += 1,
+        }
+    }
+    Ok((eps, skipped))
 }
 
 /// Append one episode as a JSON line, creating parent dirs as needed.

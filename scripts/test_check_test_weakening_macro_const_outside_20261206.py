@@ -265,9 +265,9 @@ class MacroConstOutside(unittest.TestCase):
 
     def test_l1_template_param_named_like_allowlisted_macro_blocks(self) -> None:
         body = ("use foo::check;\n\n"
-                "macro_rules! t {\n    (\\$assert:ident) => {\n        #[test]\n"
-                "        fn g() {\n            \\$assert!()\n        }\n    };\n}\n\n"
-                "t!(check);\n").replace("\\$", chr(36))
+                "macro_rules! t {\n    (\\$name:ident, \\$assert:ident) => {\n        #[test]\n"
+                "        fn \\$name() {\n            \\$assert!()\n        }\n    };\n}\n\n"
+                "t!(g, check);\n").replace("\\$", chr(36))
         rc, out = self._whole(body)
         self.assertNotEqual(rc, 0, f"l1: output={out!r}")
 

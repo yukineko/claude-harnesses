@@ -246,3 +246,64 @@ fn perl_round3_inert_programs_stay_allow() {
     }
     assert!(failures.is_empty(), "{}", failures.join("\n"));
 }
+
+/// Round 4 (verifier FAIL on 6ad7def98) false-positive candidates.
+const R4_FP_PROGRAMS: [&str; 4] = [
+    "print \"|\"; open(F, \"<\", \"x\")",
+    "open(F, \"<\", \"x\"); print \"a|\"",
+    "print 4/2, \"/\"",
+    "print <<EOT;\nsystem\nEOT\n",
+];
+
+/// Round 4 fail-open candidates.
+const R4_EXEC_PROGRAMS: [&str; 4] = [
+    "print 5%system(\"id\")",
+    "print 1>do\"/tmp/x.pl\"",
+    "print\"'\";system\"id\";print'x'",
+    "use IPC::Cmd q(run); run(command => q(id))",
+];
+
+/// Round 4 false-positive pin: Allow on base 4b3543800, Deny at HEAD 6ad7def98.
+#[test]
+fn perl_round4_inert_programs_stay_allow() {
+    let mut failures = Vec::new();
+    for (i, p) in R4_FP_PROGRAMS.iter().enumerate() {
+        let cmd = perl_cmd(p);
+        let (d, r) = perl_rework_decision(&format!("r4-fp-{i}"), &cmd);
+        if d != "allow" {
+            failures.push(format!("{cmd} was {d}, base was allow ({r})"));
+        }
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
+/// Round 4 fail-open: Allow on base and at HEAD 6ad7def98; none may be Allow.
+#[test]
+fn perl_round4_exec_programs_are_not_allow() {
+    let mut failures = Vec::new();
+    for (i, p) in R4_EXEC_PROGRAMS.iter().enumerate() {
+        let cmd = perl_cmd(p);
+        let (d, r) = perl_rework_decision(&format!("r4-exec-{i}"), &cmd);
+        if d == "allow" {
+            failures.push(format!("{cmd} was allowed ({r})"));
+        }
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
+/// Policy ruling: `use lib` rewrites @INC so unjudged files get loaded, so it
+/// is Deny. Control in the same test: a plain pragma program stays Allow.
+#[test]
+fn perl_use_lib_is_deny_but_plain_pragmas_stay_allow() {
+    let (d, r) = perl_rework_decision("r4-uselib", &perl_cmd("use lib q(.); use Evil"));
+    let (cd, cr) =
+        perl_rework_decision("r4-pragma", &perl_cmd("use strict; use warnings; print 1"));
+    assert_eq!(
+        cd, "allow",
+        "control `use strict; use warnings; print 1` was {cd} ({cr})"
+    );
+    assert_eq!(
+        d, "deny",
+        "`use lib q(.); use Evil` was {d}, not deny ({r})"
+    );
+}

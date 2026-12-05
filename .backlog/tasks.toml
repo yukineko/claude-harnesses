@@ -430,3 +430,40 @@ failures:
 test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 1 filtered out; finished in 9.14s
 
 error: test failed, to rerun pass `-p blastguard --test verify_e70b6a71_r2_tails`'''
+
+[[task]]
+id = "15556cf0"
+title = "blastguard: backlog_4a1cf1ad downgrade control returns allow, expected ask, on main"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "blastguard",
+    "fail-open",
+    "p1",
+]
+touched_files = []
+status = "pending"
+notes = "Observed at main 3fbad197a and at 8308b5ba6 (fresh worktree): controls_downgrade_is_ask_and_stays_inside_interpreter_program_text gets allow (empty hook stdout) instead of ask. Bisect inconclusive (fails at the supposed good rev). Classification undetermined."
+created_at = 1796439346
+updated_at = 1796439346
+weight = 0.0
+rev = 0
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -q -p blastguard --test backlog_4a1cf1ad controls_downgrade_is_ask_and_stays_inside_interpreter_program_text"
+rev = "2331e52278083fbb6baac331174b05e0f79960ba"
+observed_at = 1796439346
+detail = """
+exit 101: aded case must be Ask, not allow: 
+  left: "allow"
+ right: "ask"
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    controls_downgrade_is_ask_and_stays_inside_interpreter_program_text
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 1 filtered out; finished in 0.48s
+
+error: test failed, to rerun pass `-p blastguard --test backlog_4a1cf1ad`"""

@@ -1,0 +1,396 @@
+"""Two proven-safe shapes for an integration test file holding `macro_rules!`
+test templates (user ruling 2026-12-06; RED repro
+scripts/test_check_test_weakening_macro_expand_safe_shapes_20261206.py).
+
+Used by `scripts/check-test-weakening.py` (`scan`), which otherwise refuses any
+change to such a file (exit 2) because removed generated tests cannot be ruled
+out. `expand_or_untouched_is_safe` returns True only when ALL of these hold:
+
+  per macro defined in the BASE file, one of
+    untouched  the template is byte-identical at HEAD and its invocations are
+               byte-identical (raw text); the ORDERED list of all kept
+               templates and invocations, by position, must be equal base to
+               head (a reorder, addition or drop is not proven).
+    expanded   the template is gone at HEAD, no invocation of it remains, the
+               template is a single restricted rule (word-token arguments, no
+               repetition), no identifier argument also occurs as an
+               identifier in the template body (macro hygiene), and every base
+               invocation, textually expanded, equals (token-normalised) a
+               distinct plain `#[test]` fn that HEAD gained.
+  and, for the whole file,
+    - HEAD has no template that is new or changed;
+    - no plain `#[test]` fn of the base is removed or changed (name and
+      normalised body, as a multiset); no plain test at HEAD mentions `cfg`;
+    - every template, invocation and plain `#[test]` fn (both sides) starts at
+      brace/paren/bracket depth 0 and does not directly follow an attribute;
+    - with all of those removed (no marker left), the remaining RAW text --
+      comments and string/char literals included -- is identical base to head
+      (blank lines ignored), except single-line `const` / `static` items whose
+      name occurs nowhere else in the file (counted on the masked text) on
+      their own side. Any change to `use`, `fn`, `impl`, `mod`, attributes, a
+      literal or a comment outside those items is not proven;
+    - (check-test-weakening.py also calls `changed_fn_hits_template` before the
+      3rd/4th shapes: a changed fn named in a template body is not proven.)
+      KNOWN GAPS (backlog): a helper passed as a macro argument (`$check`) and
+      transitive reach (template -> fn -> changed fn) are not seen;
+    - no assertion-style call is lost.
+
+Everything else returns False, and the caller keeps its Undetermined answer.
+Not being able to prove the shape is never a pass. The ordinary count findings
+still run afterwards on the same file.
+"""
+
+from __future__ import annotations
+
+import difflib
+import re
+from collections import Counter
+
+import weakening_callassert
+
+_MACRO_DEF_RE = re.compile(r"\bmacro_rules\s*!\s*([A-Za-z_][A-Za-z0-9_]*)\s*\{")
+_MACRO_ANY_RE = re.compile(r"\bmacro_rules\s*!")
+_PARAM_RE = re.compile(r"\$([A-Za-z_][A-Za-z0-9_]*)\s*:\s*([A-Za-z_][A-Za-z0-9_]*)")
+_FRAGS = {"ident", "expr", "ty", "literal", "tt"}
+_WORD_RE = re.compile(r"[A-Za-z0-9_]+\Z")
+_TEST_ATTR_RE = re.compile(r"#\s*\[\s*(?:[A-Za-z_][A-Za-z0-9_]*\s*::\s*)*test\s*\]")
+_FN_RE = re.compile(r"\bfn\s+\$?[A-Za-z_][A-Za-z0-9_]*")
+_TOKEN_RE = re.compile(r'"(?:\\.|[^"\\])*"|\w+|[^\w\s]', re.S)
+_OPEN = "([{"
+_CLOSE = ")]}"
+
+
+def _close(masked: str, open_idx: int):
+    """Index of the bracket closing the one at `open_idx` (masked text: no
+    literals or comments), or None."""
+    depth = 0
+    for i in range(open_idx, len(masked)):
+        c = masked[i]
+        if c in _OPEN:
+            depth += 1
+        elif c in _CLOSE:
+            depth -= 1
+            if depth == 0:
+                return i
+            if depth < 0:
+                return None
+    return None
+
+
+def _norm(raw: str) -> tuple:
+    return tuple(_TOKEN_RE.findall(raw))
+
+
+def _templates(masked: str):
+    """{name: (start, end_exclusive)} or None (duplicate, unbalanced, or a
+    `macro_rules!` not of the `name {` form)."""
+    found = _MACRO_DEF_RE.findall(masked)
+    if len(_MACRO_ANY_RE.findall(masked)) != len(found):
+        return None
+    out: dict = {}
+    for m in _MACRO_DEF_RE.finditer(masked):
+        end = _close(masked, m.end() - 1)
+        if end is None or m.group(1) in out:
+            return None
+        out[m.group(1)] = (m.start(), end + 1)
+    return out
+
+
+def _inside(pos: int, spans) -> bool:
+    return any(a <= pos < b for a, b in spans)
+
+
+def _invocations(masked: str, name: str, tpl_spans):
+    """[(start, end_exclusive, open_idx, close_idx)] of `name!(..)` outside every
+    template span, or None when one cannot be delimited or lies inside a
+    template."""
+    out = []
+    pat = re.compile(r"(?<![\w$])" + re.escape(name) + r"\s*!\s*([(\[{])")
+    for m in pat.finditer(masked):
+        if _inside(m.start(), tpl_spans):
+            return None
+        op = m.end() - 1
+        cl = _close(masked, op)
+        if cl is None:
+            return None
+        end = cl + 1
+        semi = re.compile(r"\s*;").match(masked, end)
+        if semi:
+            end = semi.end()
+        out.append((m.start(), end, op, cl))
+    return out
+
+
+def _test_items(masked: str, tpl_spans):
+    """[(start, end_exclusive)] of `#[test] fn .. { .. }` outside templates, or
+    None if one cannot be delimited."""
+    out = []
+    for m in _TEST_ATTR_RE.finditer(masked):
+        if _inside(m.start(), tpl_spans):
+            continue
+        fm = _FN_RE.search(masked, m.end())
+        if fm is None:
+            return None
+        br = masked.find("{", fm.end())
+        if br == -1:
+            return None
+        end = _close(masked, br)
+        if end is None:
+            return None
+        out.append((m.start(), end + 1))
+    return out
+
+
+def _rule(raw: str, masked: str, span):
+    """(params, transcriber raw, transcriber masked) for a template that is
+    exactly one `($a:frag, ..) => { .. };` rule, else None."""
+    a, b = span
+    body_a = masked.index("{", a) + 1
+    body_b = b - 1
+    i = body_a
+    while i < body_b and masked[i].isspace():
+        i += 1
+    if i >= body_b or masked[i] != "(":
+        return None
+    mc = _close(masked, i)
+    if mc is None:
+        return None
+    matcher = raw[i + 1:mc]
+    j = mc + 1
+    while j < body_b and masked[j].isspace():
+        j += 1
+    if masked[j:j + 2] != "=>":
+        return None
+    j += 2
+    while j < body_b and masked[j].isspace():
+        j += 1
+    if j >= body_b or masked[j] != "{":
+        return None
+    tc = _close(masked, j)
+    if tc is None:
+        return None
+    rest = masked[tc + 1:body_b].strip()
+    if rest not in ("", ";"):
+        return None
+    params = []
+    for piece in matcher.split(","):
+        pm = _PARAM_RE.fullmatch(piece.strip())
+        if pm is None or pm.group(2) not in _FRAGS:
+            return None
+        params.append(pm.group(1))
+    if len(set(params)) != len(params):
+        return None
+    t_raw, t_mask = raw[j + 1:tc], masked[j + 1:tc]
+    if re.search(r"\$(?![A-Za-z_])", t_mask):
+        return None
+    if any(n not in params for n in re.findall(r"\$([A-Za-z_][A-Za-z0-9_]*)", t_mask)):
+        return None
+    return params, t_raw, t_mask
+
+
+def _args(raw: str, masked: str, op: int, cl: int):
+    """Top-level comma-separated args of an invocation, each required to be one
+    word token; None otherwise."""
+    parts, depth, last = [], 0, op + 1
+    for i in range(op + 1, cl):
+        c = masked[i]
+        if c in _OPEN:
+            depth += 1
+        elif c in _CLOSE:
+            depth -= 1
+        elif c == "," and depth == 0:
+            parts.append(raw[last:i])
+            last = i + 1
+    parts.append(raw[last:cl])
+    parts = [p.strip() for p in parts]
+    if not all(_WORD_RE.match(p) for p in parts):
+        return None
+    return parts
+
+
+def _expand(rule, args):
+    params, t_raw, t_mask = rule
+    if len(args) != len(params):
+        return None
+    sub = dict(zip(params, args))
+    out, last = [], 0
+    for m in re.finditer(r"\$([A-Za-z_][A-Za-z0-9_]*)", t_mask):
+        out.append(t_raw[last:m.start()])
+        out.append(sub[m.group(1)])
+        last = m.end()
+    out.append(t_raw[last:])
+    return "".join(out)
+
+
+_CONST_LINE_RE = re.compile(
+    r"\s*(?:pub(?:\s*\([^()]*\))?\s+)?(?:const|static)\s+([A-Za-z_][A-Za-z0-9_]*)\s*:[^;{}]*;\s*\Z")
+
+
+def _rest(raw: str, masked: str, spans):
+    """`raw` (comments and string/char literals included) with every span removed
+    (empty string, not a marker), as non-blank right-stripped lines -- or None
+    when a span does not start at brace/paren/bracket depth 0 (judged on
+    `masked`), directly follows an attribute (a `]`), or overlaps another span.
+    The text is compared RAW so a change that only touches a literal or a
+    comment is a change. Spans are removed without a marker, so this does NOT
+    show where a span sat among the remaining items: positions are constrained
+    only by the depth-0 / not-after-an-attribute rules, and the relative order
+    of kept templates and invocations is checked separately (`kept_b/kept_a`)."""
+    depth, depths = 0, []
+    for c in masked:
+        depths.append(depth)
+        if c in _OPEN:
+            depth += 1
+        elif c in _CLOSE:
+            depth -= 1
+    out, last = [], 0
+    for a, b in sorted(spans):
+        if a < last or depths[a] != 0 or masked[:a].rstrip().endswith("]"):
+            return None
+        out.append(raw[last:a])
+        last = b
+    out.append(raw[last:])
+    return [ln.rstrip() for ln in "".join(out).split("\n") if ln.strip()]
+
+
+def _hygiene_clash(rule, args) -> bool:
+    """True when an identifier argument also occurs in the template body as an
+    identifier that is not a `$param` reference: macro hygiene makes the
+    textual expansion mean something else (a template-local `let x`)."""
+    _, _, t_mask = rule
+    words = set(re.findall(r"(?<![\w$])[A-Za-z_][A-Za-z0-9_]*", t_mask))
+    return any(a in words for a in args if re.match(r"[A-Za-z_]", a))
+
+
+def expand_or_untouched_is_safe(before: str, after: str, masked_b: str, masked_a: str) -> bool:
+    if len(before) != len(masked_b) or len(after) != len(masked_a):
+        return False
+    tb, ta = _templates(masked_b), _templates(masked_a)
+    if not tb or ta is None:
+        return False
+    # head may only keep byte-identical base templates; a new template adds tests
+    for name, (a, b) in ta.items():
+        if name not in tb or after[a:b] != before[tb[name][0]:tb[name][1]]:
+            return False
+    spans_b, spans_a = list(tb.values()), list(ta.values())
+    tests_b, tests_a = _test_items(masked_b, spans_b), _test_items(masked_a, spans_a)
+    if tests_b is None or tests_a is None:
+        return False
+    items_b = Counter(_norm(before[a:b]) for a, b in tests_b)
+    items_a = Counter(_norm(after[a:b]) for a, b in tests_a)
+    if items_b - items_a:  # an existing plain test was removed or changed
+        return False
+    head_items = items_a - items_b  # new plain tests only
+    if any("cfg" in masked_a[a:b] for a, b in tests_a):
+        return False
+    cut_b, cut_a = list(spans_b) + [(a, b) for a, b in tests_b], list(spans_a) + [(a, b) for a, b in tests_a]
+    # kept (byte-identical) templates and invocations: their ORDER must not change
+    kept_a = [(a, after[a:b]) for a, b in ta.values()]
+    kept_b = [(tb[n][0], before[tb[n][0]:tb[n][1]]) for n in ta]
+    for name, span in tb.items():
+        inv_b = _invocations(masked_b, name, spans_b)
+        inv_a = _invocations(masked_a, name, spans_a)
+        if inv_b is None or inv_a is None:
+            return False
+        cut_b += [(s, e) for s, e, _, _ in inv_b]
+        cut_a += [(s, e) for s, e, _, _ in inv_a]
+        if name in ta:  # untouched
+            kept_b += [(s, before[s:e]) for s, e, _, _ in inv_b]
+            kept_a += [(s, after[s:e]) for s, e, _, _ in inv_a]
+            continue
+        if inv_a:  # template gone but an invocation of it remains
+            return False
+        rule = _rule(before, masked_b, span)
+        if rule is None:
+            return False
+        for _, _, op, cl in inv_b:
+            args = _args(before, masked_b, op, cl)
+            exp = _expand(rule, args) if args is not None else None
+            if exp is None or _hygiene_clash(rule, args):
+                return False
+            key = _norm(exp)
+            if head_items.get(key, 0) <= 0:
+                return False
+            head_items[key] -= 1
+    if [t for _, t in sorted(kept_b)] != [t for _, t in sorted(kept_a)]:
+        return False  # a kept template/invocation was changed, added, dropped or reordered
+    lb, la = _rest(before, masked_b, cut_b), _rest(after, masked_a, cut_a)
+    if lb is None or la is None:
+        return False
+    for tag, i1, i2, j1, j2 in difflib.SequenceMatcher(None, lb, la, autojunk=False).get_opcodes():
+        if tag == "equal":
+            continue
+        # the only change allowed outside templates / invocations / plain tests:
+        # a single-line const or static whose name occurs nowhere else
+        for lines, whole in ((lb[i1:i2], masked_b), (la[j1:j2], masked_a)):
+            for ln in lines:
+                cm = _CONST_LINE_RE.match(ln)
+                if cm is None:
+                    return False
+                if len(re.findall(r"(?<![\w$])" + re.escape(cm.group(1)) + r"(?!\w)", whole)) != 1:
+                    return False
+    lost = weakening_callassert.call_losses(before, masked_b, after, masked_a)
+    return lost is not None and not lost
+
+
+def _fn_texts(raw: str, masked: str):
+    """Counter of (fn name, raw text of the fn with its body) for every `fn` with
+    a body in the item; None when a body cannot be delimited."""
+    out: Counter = Counter()
+    for m in re.finditer(r"\bfn\s+([A-Za-z_][A-Za-z0-9_]*)", masked):
+        br = masked.find("{", m.end())
+        if br == -1:
+            continue
+        end = _close(masked, br)
+        if end is None:
+            return None
+        out[(m.group(1), raw[m.start():end + 1])] += 1
+    return out
+
+
+def guard_item_edit(item_edit_ok, masked_before: str):
+    """Wrap the `item_edit_ok` of `template_invocation_edit_is_safe` (an in-body
+    edit of one changed helper fn, accepted when it holds no assert-family
+    macro): in a file with `macro_rules!` templates, refuse the edit when the
+    name of a fn whose text CHANGED in the item occurs as an identifier inside
+    ANY template body of the base (unchanged fns of the item do not count) --
+    `assert!(helper($v))` is then weakened by editing `helper`, which that
+    shape cannot see. Not covered here: an edit of a helper the template
+    reaches only through another fn, or one used only by plain tests.
+    Templates that cannot be delimited refuse every edit."""
+    tpl = _templates(masked_before)
+
+    def ok(raw_b: str, raw_a: str, masked_b: str, masked_a: str) -> bool:
+        if tpl is None:
+            return False
+        words: set = set()
+        for a, b in tpl.values():
+            words.update(re.findall(r"[A-Za-z_][A-Za-z0-9_]*", masked_before[a:b]))
+        fb, fa = _fn_texts(raw_b, masked_b), _fn_texts(raw_a, masked_a)
+        if fb is None or fa is None:
+            return False
+        names = {n for n, _ in list((fb - fa).elements()) + list((fa - fb).elements())}
+        if names & words:
+            return False
+        return item_edit_ok(raw_b, raw_a, masked_b, masked_a)
+    return ok
+
+
+def changed_fn_hits_template(raw_b: str, raw_a: str, masked_b: str, masked_a: str) -> bool:
+    """True when, in a file with `macro_rules!` templates, a fn whose RAW text
+    (literals and comments included) changed between base and head has its name
+    as an identifier in a template body of either side -- or when that cannot
+    be determined. The caller refuses the 3rd/4th shapes then: they accept an
+    edit of an assert-free fn body, which is exactly how `expected()` in
+    `assert_eq!(out($v), expected())` is weakened. A file without templates
+    answers False (the shapes already require templates)."""
+    tb, ta = _templates(masked_b), _templates(masked_a)
+    fb, fa = _fn_texts(raw_b, masked_b), _fn_texts(raw_a, masked_a)
+    if tb is None or ta is None or fb is None or fa is None:
+        return True
+    words: set = set()
+    for masked, tpl in ((masked_b, tb), (masked_a, ta)):
+        for a, b in tpl.values():
+            words.update(re.findall(r"[A-Za-z_][A-Za-z0-9_]*", masked[a:b]))
+    names = {n for n, _ in list((fb - fa).elements()) + list((fa - fb).elements())}
+    return bool(names & words)

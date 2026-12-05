@@ -87,12 +87,12 @@ class MacroExpandSafeShapes(unittest.TestCase):
         return subprocess.run(["git", *args], cwd=self.repo, env=self.env, check=True,
                               capture_output=True, text=True).stdout
 
-    def base_then_head(self, head: str) -> tuple[int, str]:
-        self.file.write_text(BASE)
+    def base_then_head(self, head: str, base: str = BASE) -> tuple[int, str]:
+        self.file.write_text(base)
         self.git("add", "-A")
         self.git("commit", "-q", "-m", "C0")
         self.git("checkout", "-q", "-b", "feat")
-        self.assertNotEqual(head, BASE, "anti-vacuity: head differs from base")
+        self.assertNotEqual(head, base,"anti-vacuity: head differs from base")
         self.file.write_text(head)
         self.git("add", "-A")
         self.assertIn("macro_expand.rs", self.git("diff", "--cached", "--name-only"),
@@ -125,6 +125,93 @@ class MacroExpandSafeShapes(unittest.TestCase):
     def test_e_added_macro_invocation_is_clean(self) -> None:
         rc, out = self.base_then_head(BASE + "case!(d, 1);\n")
         self.assertEqual(rc, 0, f"E: output={out!r}")
+
+    # ---- fail-open probes found by the verifier (user ruling 2026-12-06): only provably
+    # safe shapes may pass; everything below must block (rc != 0).
+
+    def _blocks(self, label: str, head: str, base: str) -> None:
+        rc, out = self.base_then_head(head, base)
+        self.assertNotEqual(rc, 0, f"{label}: must block; output={out!r}")
+
+    def test_f1a_expansion_into_existing_dead_cfg_mod_blocks(self) -> None:
+        dead_open = "#[cfg(any())]\nmod dead {\n"
+        base = BASE + dead_open + "}\n"
+        head = CONST_BASE + dead_open + "".join(PLAIN[n] for n in "abc") + "}\n"
+        self._blocks("F1a", head, base)
+
+    def test_f1b_expansion_into_existing_helper_fn_body_blocks(self) -> None:
+        base = BASE + "fn helper() {\n}\n"
+        head = CONST_BASE + "fn helper() {\n" + "".join(PLAIN[n] for n in "abc") + "}\n"
+        self._blocks("F1b", head, base)
+
+    def test_f1c_b_shape_invocation_moved_into_dead_cfg_mod_blocks(self) -> None:
+        base = BASE + "#[cfg(any())]\nmod dead {\n}\n"
+        head = (CONST_BASE + TEMPLATE + INVOCATIONS[0] + INVOCATIONS[1]
+                + "#[cfg(any())]\nmod dead {\n" + INVOCATIONS[2] + "}\n")
+        self._blocks("F1c", head, base)
+
+    def test_f2_expansion_also_deleting_existing_plain_test_blocks(self) -> None:
+        other = "#[test]\nfn other() {\n    assert!(important());\n}\n\n"
+        base = BASE + other
+        head = CONST_BASE + "".join(PLAIN[n] for n in "abc")
+        self._blocks("F2", head, base)
+
+    def test_f3a_b_shape_const_used_by_template_assertion_changed_blocks(self) -> None:
+        tmpl = TEMPLATE.replace("assert_eq!($v, 1);", "assert_eq!($v, LIMIT);")
+        base = CONST_BASE + tmpl + "".join(INVOCATIONS)
+        head = CONST_HEAD + tmpl + "".join(INVOCATIONS) + "\n" + plain("d")
+        self._blocks("F3a", head, base)
+
+    def test_f3b_b_shape_use_swapped_real_to_fake_blocks(self) -> None:
+        tmpl = TEMPLATE.replace("assert_eq!($v, 1);", "assert!(check($v));")
+        body = tmpl + "".join(INVOCATIONS)
+        base = "use crate::real::check;\n\n" + body
+        head = "use crate::fake::check;\n\n" + body + "\n" + plain("d")
+        self._blocks("F3b", head, base)
+
+    def test_f4_b_shape_helper_fn_body_used_by_tests_weakened_blocks(self) -> None:
+        tmpl = TEMPLATE.replace("assert_eq!($v, 1);", "assert!(helper($v));")
+        body = tmpl + "".join(INVOCATIONS)
+        base = "fn helper(x: u32) -> bool {\n    x == 1\n}\n\n" + body
+        head = "fn helper(x: u32) -> bool {\n    true\n}\n\n" + body + "\n" + plain("d")
+        self._blocks("F4", head, base)
+
+    def test_f5_expansion_changing_meaning_by_macro_hygiene_blocks(self) -> None:
+        # The macro's own `let x` is hygienic: the invocation's `x` is the module const
+        # (7), not the template's local (5). Textual expansion makes both the local.
+        tmpl = ("macro_rules! case {\n    ($name:ident, $v:expr) => {\n"
+                "        #[test]\n        fn $name() {\n            let x = 5;\n"
+                "            assert_eq!($v, x);\n        }\n    };\n}\n\n")
+        pre = "#[allow(non_upper_case_globals)]\nconst x: u32 = 7;\n\n"
+        base = pre + tmpl + "case!(a, x);\n"
+        head = pre + ("#[test]\nfn a() {\n    let x = 5;\n    assert_eq!(x, x);\n}\n")
+        self._blocks("F5", head, base)
+
+    # ---- string-literal-only edits: the "rest" diff runs on masked text, which blanks
+    # string/char literals, so a literal-only change must not be invisible.
+
+    def test_f3c_b_shape_referenced_str_const_value_changed_blocks(self) -> None:
+        tmpl = TEMPLATE.replace("assert_eq!($v, 1);", 'assert!("x".contains(NEEDLE));')
+        body = tmpl + "".join(INVOCATIONS)
+        base = 'const NEEDLE: &str = "x";\n\n' + body
+        head = 'const NEEDLE: &str = "";\n\n' + body
+        self._blocks("F3c", head, base)
+
+    def test_f3d_b_shape_helper_fn_string_literal_only_changed_blocks(self) -> None:
+        tmpl = TEMPLATE.replace("assert_eq!($v, 1);", "assert_eq!(out($v), expected());")
+        body = tmpl + "".join(INVOCATIONS)
+        base = "fn expected() -> &'static str {\n    \"error: x\"\n}\n\n" + body
+        head = "fn expected() -> &'static str {\n    \"\"\n}\n\n" + body
+        self._blocks("F3d", head, base)
+
+    def test_f3e_b_shape_unreferenced_str_const_value_changed_is_clean(self) -> None:
+        # Guard: same shape as F3c but NEEDLE is referenced nowhere (the template
+        # asserts assert_eq!($v, 1)), exactly like B's unreferenced u32 const.
+        body = TEMPLATE + "".join(INVOCATIONS)
+        base = 'const NEEDLE: &str = "x";\n\n' + body
+        head = 'const NEEDLE: &str = "";\n\n' + body
+        rc, out = self.base_then_head(head, base)
+        self.assertEqual(rc, 0, f"F3e: unreferenced const value edit is clean; output={out!r}")
 
 
 if __name__ == "__main__":

@@ -26,7 +26,8 @@ exit 0):
      `#[path] mod` items) and edited `//!` / `///` doc comment lines.
 
 CONTROLS (non-zero today, must stay non-zero after the shape lands). Each
-one carries a safe helper-fn-body edit as well, so the new shape cannot
+one carries a safe helper-fn-body edit as well (to `helper_untouched_by_template`, which
+no template names; editing the template-named `run` is not safe, 2026-12-06), so the new shape cannot
 accept it by ignoring the unsafe part:
   template body edit; removed invocation; an invocation's arguments edited
   inside a fn body that holds it; deleted #[test] fn; assert! removed from a
@@ -80,6 +81,12 @@ impl Drop for Fx {
     }
 }
 
+/// Named by no template and called by nothing: editing it is a safe helper-body edit.
+fn helper_untouched_by_template() -> String {
+    let p = format!("/private/tmp/untouched");
+    p
+}
+
 /// Runs `prog` against a scratch path under /private/tmp.
 fn run(prog: &str) -> String {
     assert!(!prog.is_empty());
@@ -123,6 +130,10 @@ fn standalone_control_allows() {
 # Safe single-line fn-body edits (literal -> helper call), one per fn kind.
 HELPER_OLD = '    let p = format!("/private/tmp/run-{prog}");\n'
 HELPER_NEW = '    let p = format!("{}/run-{prog}", tmp_root());\n'
+# The safe helper-body edit used by the controls: a fn no template names (user ruling
+# 2026-12-06: editing the template-named `run` is not proven safe, see test_red_a).
+UNTOUCHED_OLD = '    let p = format!("/private/tmp/untouched");\n'
+UNTOUCHED_NEW = '    let p = format!("{}/untouched", tmp_root());\n'
 NEW_OLD = '        let dir = PathBuf::from(format!("/private/tmp/bg-fx-{uniq}"));\n'
 NEW_NEW = '        let dir = PathBuf::from(format!("{}/bg-fx-{uniq}", tmp_root()));\n'
 DROP_OLD = '        let _ = std::fs::remove_dir_all(format!("/private/tmp/bg-fx-{}", self.uniq));\n'
@@ -201,6 +212,13 @@ class FnBodySafeShape(unittest.TestCase):
         self.assertEqual(rc, 0, "RED: fn-body-only edit outside every template "
                          "was not accepted: " + out)
 
+    def assert_blocks_undetermined(self, after: str) -> None:
+        self.base()
+        self.change(after)
+        rc, out = self.scan()
+        self.assertNotEqual(rc, 0, f"must block: rc={rc} " + out)
+        self.assertIn("undetermined", out)
+
     def assert_not_clean(self, after: str) -> None:
         self.base()
         self.change(after)
@@ -209,8 +227,11 @@ class FnBodySafeShape(unittest.TestCase):
                       f"rc={rc} " + out)
 
     # -- RED ---------------------------------------------------------------
-    def test_red_a_helper_fn_body_literal_to_call_passes(self) -> None:
-        self.assert_clean(edit(BASE, (HELPER_OLD, HELPER_NEW)))
+    def test_red_a_helper_fn_body_literal_to_call_blocks_undetermined(self) -> None:
+        """Re-anchored (was: passes). `run` is named by the template `py_hostile`
+        (`let out = run($prog);`), so editing its body is not a proven-safe shape."""
+        # user ruling 2026-12-06: template-named helper body edit is not proven safe (F3d)
+        self.assert_blocks_undetermined(edit(BASE, (HELPER_OLD, HELPER_NEW)))
 
     def test_red_b_impl_drop_fn_body_edit_passes(self) -> None:
         self.assert_clean(edit(BASE, (DROP_OLD, DROP_NEW)))
@@ -221,7 +242,10 @@ class FnBodySafeShape(unittest.TestCase):
         self.assertEqual(after.count("#[test]"), BASE.count("#[test]"))
         self.assert_clean(after)
 
-    def test_red_d_gh1697_shape_passes(self) -> None:
+    def test_red_d_gh1697_shape_blocks_undetermined(self) -> None:
+        """Re-anchored (was: passes). The gh1697 shape includes the HELPER edit of
+        `run`, which the template `py_hostile` names."""
+        # user ruling 2026-12-06: template-named helper body edit is not proven safe (F3d)
         after = edit(
             BASE,
             (NEW_OLD, NEW_NEW), (DROP_OLD, DROP_NEW), (TEST_OLD, TEST_NEW),
@@ -230,41 +254,41 @@ class FnBodySafeShape(unittest.TestCase):
             (INNER_DOC_OLD, INNER_DOC_NEW), (OUTER_DOC_OLD, OUTER_DOC_NEW),
         )
         self.assertLess(after.index("#![allow("), after.index("mod tmp_root_support;"))
-        self.assert_clean(after)
+        self.assert_blocks_undetermined(after)
 
-    # -- CONTROLS (each also carries the safe helper-body edit) -------------
+    # -- CONTROLS (each also carries a helper-body edit to a fn no template names) --
     def test_control_template_body_edit_blocks(self) -> None:
         self.assert_not_clean(edit(
-            BASE, (HELPER_OLD, HELPER_NEW),
+            BASE, (UNTOUCHED_OLD, UNTOUCHED_NEW),
             ("            assert_eq!(out.len(), out.trim().len());\n",
              "            assert_eq!(out.len(), out.len());\n"),
         ))
 
     def test_control_removed_invocation_blocks(self) -> None:
         self.assert_not_clean(edit(
-            BASE, (HELPER_OLD, HELPER_NEW),
+            BASE, (UNTOUCHED_OLD, UNTOUCHED_NEW),
             ('py_hostile!(hostile_three, "c");\n', ""),
         ))
 
     def test_control_invocation_args_edited_inside_fn_body_blocks(self) -> None:
         self.assert_not_clean(edit(
-            BASE, (HELPER_OLD, HELPER_NEW),
+            BASE, (UNTOUCHED_OLD, UNTOUCHED_NEW),
             ('    py_hostile!(nested_t, "z");\n', '    py_hostile!(nested_t, "zz");\n'),
         ))
 
     def test_control_deleted_test_fn_blocks(self) -> None:
         start = BASE.index("#[test]\nfn standalone_control_allows()")
-        self.assert_not_clean(edit(BASE[:start], (HELPER_OLD, HELPER_NEW)))
+        self.assert_not_clean(edit(BASE[:start], (UNTOUCHED_OLD, UNTOUCHED_NEW)))
 
     def test_control_assert_removed_from_test_fn_blocks(self) -> None:
         self.assert_not_clean(edit(
-            BASE, (HELPER_OLD, HELPER_NEW),
+            BASE, (UNTOUCHED_OLD, UNTOUCHED_NEW),
             ("    assert_eq!(p.len(), 22);\n", ""),
         ))
 
     def test_control_ignore_added_blocks(self) -> None:
         self.assert_not_clean(edit(
-            BASE, (HELPER_OLD, HELPER_NEW),
+            BASE, (UNTOUCHED_OLD, UNTOUCHED_NEW),
             ("#[test]\nfn standalone_control_allows()",
              "#[test]\n#[ignore]\nfn standalone_control_allows()"),
         ))
@@ -273,14 +297,14 @@ class FnBodySafeShape(unittest.TestCase):
         # `run`'s guard (exercised by every generated test) moves into Fx::new.
         moved = "    assert!(!prog.is_empty());\n"
         self.assert_not_clean(edit(
-            BASE, (HELPER_OLD, HELPER_NEW), (moved, ""),
+            BASE, (UNTOUCHED_OLD, UNTOUCHED_NEW), (moved, ""),
             ("        Fx { dir, uniq }\n", "    " + moved + "        Fx { dir, uniq }\n"),
         ))
 
     def test_control_new_invocation_inside_edited_fn_body_blocks(self) -> None:
         self.assert_not_clean(edit(
             BASE,
-            (HELPER_OLD, HELPER_NEW + '    py_hostile!(#[ignore] smuggled, "q");\n'),
+            (UNTOUCHED_OLD, UNTOUCHED_NEW + '    py_hostile!(#[ignore] smuggled, "q");\n'),
         ))
 
 

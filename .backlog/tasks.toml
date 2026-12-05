@@ -200,3 +200,35 @@ exit 101: s
     Finished `test` profile [unoptimized + debuginfo] target(s) in 10.07s
      Running tests/source_env_relink_fp_red_20261205.rs (target/debug/deps/source_env_relink_fp_red_20261205-91a2f36ddb91c4b1)
 error: test failed, to rerun pass `-p blastguard --test source_env_relink_fp_red_20261205`"""
+
+[[task]]
+id = "cc960d8f"
+title = "blastguard: sourcing a file overwritten with unknown content (cp X f; . f) is Allow (script-quarantine fail-open)"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "blastguard",
+    "fail-open",
+    "p1",
+]
+touched_files = []
+status = "pending"
+notes = ""
+created_at = 1796454929
+updated_at = 1796454929
+weight = 0.0
+rev = 0
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p blastguard --test source_env_relink_fp_red_20261205 control_written_then_sourced_file_stays_restricted"
+rev = "246008df2dd90908d16a222c335782098dca742c"
+observed_at = 1796454929
+detail = """
+exit 101: estricted
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 2 filtered out; finished in 0.75s
+
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.16s
+     Running tests/source_env_relink_fp_red_20261205.rs (target/debug/deps/source_env_relink_fp_red_20261205-91a2f36ddb91c4b1)
+error: test failed, to rerun pass `-p blastguard --test source_env_relink_fp_red_20261205`"""

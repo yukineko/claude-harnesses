@@ -106,6 +106,9 @@ struct Index {
     /// An earlier command of the line may have changed what
     /// `. "$HOME/.cargo/env"` sources ([`super::rustup::line_tainted`]).
     rustup_tainted: bool,
+    /// A plain-file `.` / `source` of the line is not provably safe
+    /// ([`super::rustup::source_line_tainted`]).
+    source_tainted: bool,
 }
 
 /// One evaluated top-level command of [`Index::commands`].
@@ -208,6 +211,7 @@ impl Index {
             commands,
             assignment_values,
             rustup_tainted: super::rustup::line_tainted(text, &script.commands),
+            source_tainted: super::rustup::source_line_tainted(text, &script.commands),
         }
     }
 
@@ -547,6 +551,13 @@ pub(crate) fn suspended<R>(f: impl FnOnce() -> R) -> R {
 /// stdin. `false` when that is not proven (backlog 92f4a28d).
 pub(crate) fn rustup_exempt_allowed() -> bool {
     with_known(|i| Some(!i.rustup_tainted)).unwrap_or(false)
+}
+
+/// The top-level line's AST is known and no plain-file `.` / `source` of it
+/// can run text an earlier command wrote or replaced. `false` when that is
+/// not proven (backlog aa2fa8ac / cc960d8f).
+pub(crate) fn source_untainted_proven() -> bool {
+    with_known(|i| Some(!i.source_tainted)).unwrap_or(false)
 }
 
 /// The top-level line is proven to hold a command that may have replaced

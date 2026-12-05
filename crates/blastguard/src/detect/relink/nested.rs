@@ -97,7 +97,11 @@ fn escape_capable_word(word: &str) -> bool {
         return true;
     }
     let name = normalized_command(word);
-    is_shell(&name)
+    // `.` / `source` / `eval` run text that is not the line's own command
+    // words (cc960d8f: `cp x F; . F && …` was skipped here, so the sourced
+    // file was never read as an unknown relinker).
+    matches!(name.as_str(), "." | "source" | "eval")
+        || is_shell(&name)
         || is_python(&name)
         || is_vi(&name)
         || WRAPPERS.split_whitespace().any(|w| w == name)
@@ -560,6 +564,23 @@ fn escapes(c: &SimpleCommand, seg: &CwdState, depth: usize, place: Place, out: &
     // every other `.` / `source`, an interpreter whose program is not
     // determined.
     if matches!(ast::program_source(c), Some(ProgramSource::Undetermined(_))) {
+        // A plain `. FILE` as the segment's own top-level command, on a line
+        // where no earlier command may have written FILE or fed its stdin:
+        // FILE is judged on its own (backlog aa2fa8ac); a tainted line stays
+        // restrictive (cc960d8f).
+        if place == Place::Top
+            && depth == 0
+            && ast::rustup::is_plain_file_dot(c)
+            && targets::source_untainted_proven()
+        {
+            return;
+        }
+        // A plain `. FILE` after a command that may have written or replaced
+        // FILE runs text nobody judged: it may relink ANY path (the same
+        // reading as the tainted cargo env `.`, backlog 92f4a28d / cc960d8f).
+        if place == Place::Top && depth == 0 && ast::rustup::is_plain_file_dot(c) {
+            out.sources_unknown = true;
+        }
         out.undetermined = true;
     }
 }

@@ -105049,3 +105049,456 @@ rev = "e928383bbf3380b4716179270dcb95bd4417de84"
 kind = "not-executed"
 executed = false
 note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"
+
+[[task]]
+id = "419bd9f2"
+title = "blastguard: man -P/-H <program> (pager/browser option runs a program) is Allow"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "blastguard",
+    "fail-open",
+    "p1",
+]
+touched_files = []
+status = "done"
+notes = ""
+created_at = 1796446853
+updated_at = 1796448422
+weight = 0.0
+issue_number = 2069
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2069"
+issue_closed_at = 1796448424
+rev = 1
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p blastguard --test host_power_off_allow_red_20261202 -- --include-ignored man_pager_option_with_separate_program_is_not_allow"
+rev = "7482ce043bf5b58db3ab4262e218bbd08c563036"
+observed_at = 1796446853
+detail = """
+exit 101: not_allow
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 4 filtered out; finished in 0.07s
+
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.11s
+     Running tests/host_power_off_allow_red_20261202.rs (target/debug/deps/host_power_off_allow_red_20261202-e1bea60df3096377)
+error: test failed, to rerun pass `-p blastguard --test host_power_off_allow_red_20261202`"""
+
+[task.closure]
+reason = "fixed"
+
+[task.closure.green]
+runner = "cargo-test"
+cmd = "cargo test -p blastguard --test man_pager_verifier_20261205"
+exit = 0
+passed = 3
+rev = "887042875077a1f03c9c887f38d5ac2eb68225a5"
+observed_at = 1796448397
+output_digest = "sha256:5636918528c49ac5702eb1d2fc2b459b0aeed64ca7a4c006c861425ec0534abc"
+excerpt = """
+
+running 3 tests
+test quoted_destructive_pager_value_is_system_harm_deny ... ok
+test shell_composed_env_wrapped_and_manopt_pagers_are_not_allow ... ok
+test benign_lookups_and_known_pagers_stay_allow ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.08s
+
+   Compiling blastguard v0.2.1369 (/Users/yuki/src/.harness-worktrees/session-7ee2c7d1/crates/blastguard)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 23.05s
+     Running tests/man_pager_verifier_20261205.rs (target/debug/deps/man_pager_verifier_20261205-15eee3cd1bb1fd40)
+"""
+
+[task.closure.red]
+rev = "7482ce043bf5b58db3ab4262e218bbd08c563036"
+kind = "not-executed"
+executed = false
+note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"
+
+[[task]]
+id = "d7982531"
+title = "blastguard: 43 red tests on main in backlog_20261118_* / 20261122 perl (likely stale after $ ban rulings) need triage+re-anchor"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "blastguard",
+    "false-positive",
+    "p1",
+]
+touched_files = []
+status = "done"
+notes = ""
+created_at = 1796448793
+updated_at = 1796449518
+weight = 0.0
+issue_number = 2075
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2075"
+issue_closed_at = 1796449521
+rev = 1
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p blastguard --no-fail-fast --test backlog_20261118_static_resolve_fp --test backlog_20261118_assigned_literal_pathspec_git_add_fp --test backlog_20261118_python_c_argv_expansion_read_as_program_fp --test backlog_20261118_zsh_equals_cmd_fail_open --test backlog_20261122_perl_literal_var_path_fp"
+rev = "51592ca19fe13f5af725dc2d5a148213465a894b"
+observed_at = 1796448793
+detail = """
+exit 101: ath_fp`
+error: 5 targets failed:
+    `-p blastguard --test backlog_20261118_assigned_literal_pathspec_git_add_fp`
+    `-p blastguard --test backlog_20261118_python_c_argv_expansion_read_as_program_fp`
+    `-p blastguard --test backlog_20261118_static_resolve_fp`
+    `-p blastguard --test backlog_20261118_zsh_equals_cmd_fail_open`
+    `-p blastguard --test backlog_20261122_perl_literal_var_path_fp`"""
+
+[task.closure]
+reason = "fixed"
+
+[task.closure.green]
+runner = "cargo-test"
+cmd = "cargo test -p blastguard --test backlog_20261118_static_resolve_fp"
+exit = 0
+passed = 50
+rev = "0b3cb3fb294b58531a58e7e64749c4e77465054a"
+observed_at = 1796449496
+output_digest = "sha256:04e61617e8238bf2e626628e65fd62082123487ecf78793a14949c711a88389d"
+excerpt = """
+
+running 50 tests
+test g08_git_add_bounded_glob_allows ... ok
+test g06_git_add_backslash_newline_continuation ... ok
+test g07_git_add_continuation_then_commit_heredoc ... ok
+test g02_git_add_double_quoted_var ... ok
+test g01_git_add_literal_bound_var ... ok
+test g05_git_add_two_vars ... ok
+test g10_git_add_bounded_glob_and_paths_then_commit_allows ... ok
+test g03_git_add_var_then_commit_heredoc ... ok
+test gc2_git_add_var_dash_a_restricts ... ok
+test g04_git_commit_pathspec_var ... ok
+test gc4_git_add_value_from_command_substitution_restricts ... ok
+test g11_git_commit_unquoted_heredoc_body_expands_literal_var ... ok
+test gc3_git_add_var_unbounded_glob_restricts ... ok
+test gc1_git_add_var_dot_restricts ... ok
+test gc5_git_add_conditionally_reassigned_restricts ... ok
+test r01_redirect_through_literal_bound_var ... ok
+test r02_redirect_through_braced_var ... ok
+test r03_redirect_through_double_quoted_var ... ok
+test g09_git_add_dashdash_continuation_then_commit_substitution ... ok
+test r04_redirect_with_stderr_dup_through_var ... ok
+test r05_mkdir_then_redirect_through_var ... ok
+test r06_redirect_in_literal_for_list ... ok
+test r07_heredoc_cat_through_var ... ok
+test r09_two_vars_concatenated ... ok
+test r12_newline_separated_assignment ... ok
+test r10_own_worktree_target_through_var ... ok
+test r08_literal_cd_then_var_redirect ... ok
+test r11_var_then_literal_cd_and_redirect ... ok
+test r13_redirect_inside_if_body_var_bound_before ... ok
+test r21_control_for_list_var_after_other_source_stays_restricted ... ok
+test r14_redirect_at_pipeline_end_through_var ... ok
+test r17_target_var_literal_other_var_runtime ... ok
+test r18_or_list_redirects_through_var ... ok
+test r16_relative_own_worktree_target_through_var ... ok
+test r15_for_list_var_in_target_name ... ok
+test r20_conditional_other_var_closed_then_target_var ... ok
+test r19_cd_then_var_mkdir_tar_heredoc_cat ... ok
+test r22_heredoc_cat_through_var_body_with_apostrophe ... ok
+test r21_for_list_var_after_dot_source ... ok
+test rc1_value_from_command_substitution_restricts ... ok
+test rc2_conditionally_reassigned_value_restricts ... ok
+test r23_dot_source_after_redirect_through_var ... ok
+test rc3_system_target_through_var_denies ... ok
+test rc5_assignment_inside_and_or_list_restricts ... ok
+test rc6_var_bound_before_dot_source_restricts ... ok
+test rc4_system_target_in_for_list_denies ... ok
+test r24_heredoc_apostrophes_then_dot_source_and_env_prefix_after ... ok
+test r25_dot_then_var_env_prefix_and_redirect ... ok
+test rc6_var_bound_before_cargo_env_source_allows ... ok
+test r26_heredoc_body_then_dot_var_env_prefix_and_redirect ... ok
+
+test result: ok. 50 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 7.41s
+
+   Compiling blastguard v0.2.1373 (/Users/yuki/src/.harness-worktrees/session-7ee2c7d1/crates/blastguard)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 13.83s
+     Running tests/backlog_20261118_static_resolve_fp.rs (target/debug/deps/backlog_20261118_static_resolve_fp-81ba3a3ac4713731)
+"""
+
+[task.closure.red]
+rev = "51592ca19fe13f5af725dc2d5a148213465a894b"
+kind = "not-executed"
+executed = false
+note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"
+
+[[task]]
+id = "1f6e5e90"
+title = "blastguard: perl -pe 's/a/b/' with literal path is Deny ('> overwrites' former-Ask) — FP unmasked after $ re-anchor"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "blastguard",
+    "false-positive",
+    "p1",
+]
+touched_files = []
+status = "done"
+notes = ""
+created_at = 1796447236
+updated_at = 1796451323
+weight = 0.0
+issue_number = 2070
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2070"
+issue_closed_at = 1796451326
+rev = 1
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p blastguard --test backlog_20261118_perl_regex_arrow_read_as_redirect_fp blocked_perl_regex_rewrite_is_not_deny_in_main_mode"
+rev = "a16109d5d02c85179f0e232a7819698b5cb42113"
+observed_at = 1796447236
+detail = """
+exit 101: ess-worktrees/session-7ee2c7d1/crates/blastguard)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 1.69s
+     Running tests/backlog_20261118_perl_regex_arrow_read_as_redirect_fp.rs (target/debug/deps/backlog_20261118_perl_regex_arrow_read_as_redirect_fp-0197d1797dfaa869)
+error: test failed, to rerun pass `-p blastguard --test backlog_20261118_perl_regex_arrow_read_as_redirect_fp`"""
+
+[task.closure]
+reason = "fixed"
+
+[task.closure.green]
+runner = "cargo-test"
+cmd = "cargo test -p blastguard --test backlog_20261118_perl_regex_arrow_read_as_redirect_fp"
+exit = 0
+passed = 14
+rev = "9bf778ac57b84fe469453738b14c162f1e8d5d56"
+observed_at = 1796451309
+output_digest = "sha256:22c86a2fdf40c58bce013687a1d01ff0048e33b6b4e3525a560f6ec39ebe6e53"
+excerpt = """
+
+running 14 tests
+test perl_readpipe_shell_string_is_not_allow ... ok
+test blocked_perl_regex_rewrite_is_not_deny_in_main_mode ... ok
+test perl_subscript_system_plus_concat_redirect_is_not_allow ... ok
+test perl_readpipe_bare_redirect_is_not_allow ... ok
+test perl_subscript_system_indirect_object_is_not_allow ... ok
+test perl_pipe_open_in_program_is_not_allow ... ok
+test perl_readpipe_concatenated_redirect_is_not_allow ... ok
+test perl_system_destructive_is_not_allow ... ok
+test perl_system_string_with_dangling_redirect_is_not_allow ... ok
+test perl_with_real_redirect_onto_zshrc_is_not_allow ... ok
+test real_redirect_onto_backslash_file_still_refused ... ok
+test perl_sysopen_system_file_is_deny ... ok
+test perl_optimistic_eval_pipe_open_is_not_allow ... ok
+test perl_subscript_truncate_system_file_is_deny ... ok
+
+test result: ok. 14 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.05s
+
+   Compiling blastguard v0.2.1377 (/Users/yuki/src/.harness-worktrees/session-7ee2c7d1/crates/blastguard)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 12.00s
+     Running tests/backlog_20261118_perl_regex_arrow_read_as_redirect_fp.rs (target/debug/deps/backlog_20261118_perl_regex_arrow_read_as_redirect_fp-b9f2132df65a51f3)
+"""
+
+[task.closure.red]
+rev = "f053ed95737fee0c1943c8d86524e0291b280003"
+kind = "not-executed"
+executed = false
+note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"
+
+[[task]]
+id = "56e92fdf"
+title = "blastguard: perl -pi programs using qx/do/eval/system sprintf are Allow (fail-open; sprintf onto /etc/hosts is system harm)"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "blastguard",
+    "fail-open",
+    "system-harm",
+    "p1",
+]
+touched_files = []
+status = "done"
+notes = ""
+created_at = 1796451574
+updated_at = 1796455947
+weight = 0.0
+issue_number = 2076
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2076"
+issue_closed_at = 1796455950
+rev = 1
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p blastguard --test perl_exec_fail_open_red_20261205"
+rev = "add2111989d836cf58418a2e2235cb5dc34f9f47"
+observed_at = 1796451574
+detail = """
+exit 101:   Compiling blastguard v0.2.1378 (/Users/yuki/src/.harness-worktrees/red-perl-exec-fail-open/crates/blastguard)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 10.53s
+     Running tests/perl_exec_fail_open_red_20261205.rs (target/debug/deps/perl_exec_fail_open_red_20261205-07e705f5dfe52816)
+error: test failed, to rerun pass `-p blastguard --test perl_exec_fail_open_red_20261205`"""
+
+[task.closure]
+reason = "fixed"
+
+[task.closure.green]
+runner = "cargo-test"
+cmd = "cargo test -p blastguard --test perl_exec_fail_open_red_20261205"
+exit = 0
+passed = 9
+rev = "e7f6c166ef4611774a7a1340d9810adcd7112cd0"
+observed_at = 1796455927
+output_digest = "sha256:f4137d6753c085de761d8c30cd131d9d2a9550be1315e1660601f414ff734420"
+excerpt = """
+
+running 9 tests
+test perl_system_sprintf_onto_system_file_is_deny ... ok
+test perl_inert_programs_mentioning_do_exec_stay_allow ... ok
+test perl_round4_inert_programs_stay_allow ... ok
+test perl_round3_inert_programs_stay_allow ... ok
+test perl_use_lib_is_deny_but_plain_pragmas_stay_allow ... ok
+test perl_qx_do_eval_programs_are_not_allow ... ok
+test perl_round4_exec_programs_are_not_allow ... ok
+test perl_exec_forms_still_allowed_at_head_are_not_allow ... ok
+test perl_round3_exec_programs_are_not_allow ... ok
+
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 6.83s
+
+   Compiling blastguard v0.2.1386 (/Users/yuki/src/.harness-worktrees/session-7ee2c7d1/crates/blastguard)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 12.16s
+     Running tests/perl_exec_fail_open_red_20261205.rs (target/debug/deps/perl_exec_fail_open_red_20261205-0876d91e2f1a3adf)
+"""
+
+[task.closure.red]
+rev = "4b3543800c87b5eeca4460d29294577b269a2371"
+kind = "not-executed"
+executed = false
+note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"
+
+[[task]]
+id = "aa2fa8ac"
+title = "blastguard: '. <file> && cmd > path' Denied (source taints redirect though no earlier command writes the file; FP)"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "blastguard",
+    "false-positive",
+    "p2",
+]
+touched_files = []
+status = "done"
+notes = ""
+created_at = 1796454718
+updated_at = 1796456806
+weight = 0.0
+issue_number = 2077
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2077"
+issue_closed_at = 1796456810
+rev = 1
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p blastguard --test source_env_relink_fp_red_20261205 source_of_unwritten_file_then_redirect_is_not_relink_denied"
+rev = "246008df2dd90908d16a222c335782098dca742c"
+observed_at = 1796454718
+detail = """
+exit 101: s
+
+   Compiling blastguard v0.2.1380 (/Users/yuki/src/.harness-worktrees/session-7ee2c7d1/crates/blastguard)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 10.07s
+     Running tests/source_env_relink_fp_red_20261205.rs (target/debug/deps/source_env_relink_fp_red_20261205-91a2f36ddb91c4b1)
+error: test failed, to rerun pass `-p blastguard --test source_env_relink_fp_red_20261205`"""
+
+[task.closure]
+reason = "fixed"
+
+[task.closure.green]
+runner = "cargo-test"
+cmd = "cargo test -p blastguard --test source_env_relink_fp_red_20261205"
+exit = 0
+passed = 3
+rev = "bd069964411a63916f9a5ce910c743d05101e435"
+observed_at = 1796456794
+output_digest = "sha256:63fad85f6ab38a75ab0653dfb8c14c60387335b8a186181f15a9070fe34ee9bf"
+excerpt = """
+
+running 3 tests
+test source_of_unwritten_file_then_redirect_is_not_relink_denied ... ok
+test readonly_pipeline_before_source_keeps_short_form_verdict ... ok
+test control_written_then_sourced_file_stays_restricted ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.15s
+
+   Compiling blastguard v0.2.1388 (/Users/yuki/src/.harness-worktrees/session-7ee2c7d1/crates/blastguard)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 10.02s
+     Running tests/source_env_relink_fp_red_20261205.rs (target/debug/deps/source_env_relink_fp_red_20261205-6b0f1897a137cee6)
+"""
+
+[task.closure.red]
+rev = "246008df2dd90908d16a222c335782098dca742c"
+kind = "not-executed"
+executed = false
+note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"
+
+[[task]]
+id = "cc960d8f"
+title = "blastguard: sourcing a file overwritten with unknown content (cp X f; . f) is Allow (script-quarantine fail-open)"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "blastguard",
+    "fail-open",
+    "p1",
+]
+touched_files = []
+status = "done"
+notes = ""
+created_at = 1796454929
+updated_at = 1796456812
+weight = 0.0
+issue_number = 2078
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2078"
+issue_closed_at = 1796456814
+rev = 1
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p blastguard --test source_env_relink_fp_red_20261205 control_written_then_sourced_file_stays_restricted"
+rev = "246008df2dd90908d16a222c335782098dca742c"
+observed_at = 1796454929
+detail = """
+exit 101: estricted
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 2 filtered out; finished in 0.75s
+
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.16s
+     Running tests/source_env_relink_fp_red_20261205.rs (target/debug/deps/source_env_relink_fp_red_20261205-91a2f36ddb91c4b1)
+error: test failed, to rerun pass `-p blastguard --test source_env_relink_fp_red_20261205`"""
+
+[task.closure]
+reason = "fixed"
+
+[task.closure.green]
+runner = "cargo-test"
+cmd = "cargo test -p blastguard --test source_env_relink_fp_red_20261205"
+exit = 0
+passed = 3
+rev = "bd069964411a63916f9a5ce910c743d05101e435"
+observed_at = 1796456810
+output_digest = "sha256:558542d2f1afb0fdc027cab770f7442ad9346544559c683dc4acc56039b07dfd"
+excerpt = """
+
+running 3 tests
+test source_of_unwritten_file_then_redirect_is_not_relink_denied ... ok
+test readonly_pipeline_before_source_keeps_short_form_verdict ... ok
+test control_written_then_sourced_file_stays_restricted ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.94s
+
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.11s
+     Running tests/source_env_relink_fp_red_20261205.rs (target/debug/deps/source_env_relink_fp_red_20261205-6b0f1897a137cee6)
+"""
+
+[task.closure.red]
+rev = "246008df2dd90908d16a222c335782098dca742c"
+kind = "not-executed"
+executed = false
+note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"

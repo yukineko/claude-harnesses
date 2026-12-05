@@ -117,7 +117,11 @@ impl super::SafeRoots {
     /// root (a symlink below TMPDIR that leaves it is not own temp), and the
     /// lexical spelling must either lie inside a stored spelling or have an
     /// ancestor (itself included) that resolves to a stored root exactly (the
-    /// `/var` <-> `/private/var` correspondence). When `abs` cannot be resolved
+    /// `/var` <-> `/private/var` correspondence). When the matching ancestor is
+    /// `abs` itself, its last component must not be a symlink: the resolved
+    /// parent joined with the name must equal the resolved `abs`, so a system
+    /// path that is a symlink to TMPDIR keeps the mark (an unresolvable parent
+    /// keeps it too). When `abs` cannot be resolved
     /// the answer is `false` (fail closed: the mark stays). Used to keep the
     /// system-harm mark off the session's own TMPDIR.
     pub(crate) fn within_own_temp(&self, abs: &str) -> bool {

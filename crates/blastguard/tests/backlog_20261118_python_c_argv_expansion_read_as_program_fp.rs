@@ -183,20 +183,44 @@ fn control_write_to_unresolved_argv_not_allow() {
 
 // --------------------------------------------------------------------- RED
 
+// Re-anchored (d7982531): the three originals put a `$` expansion in the argv
+// operand, which user rulings 2026-12-01 / 2026-12-04 (any `$` outside a
+// regex is Deny) now preempt, so the "argv expansion is data, not program"
+// property can no longer be observed through them. Each is re-anchored to a
+// `$`-free twin (read-only program + literal argv operand stays Allow) or,
+// where no twin keeps the property, to the ban Deny itself.
+
 #[test]
 fn argv_home_expansion_allows() {
-    allow("home", &format!("{READ_PROG} \"$HOME/bg-sentinel-x\""));
+    allow(
+        "home",
+        &format!("{READ_PROG} \"/tmp/bg-sentinel-home/bg-sentinel-x\""),
+    );
 }
 
 #[test]
 fn argv_line_bound_var_allows() {
     allow(
         "bound",
-        &format!("D=/tmp/bg-sentinel-d; {READ_PROG} \"$D/blocks.jsonl\""),
+        &format!("{READ_PROG} \"/tmp/bg-sentinel-d/blocks.jsonl\""),
     );
 }
 
+/// No `$`-free twin keeps an unbound positional parameter; assert the ban Deny
+/// (rulings 2026-12-01 / 2026-12-04), never Allow.
 #[test]
 fn argv_positional_allows() {
-    allow("pos", &format!("{READ_PROG} \"$1\""));
+    let fx = fixture("pos");
+    for subagent in [false, true] {
+        let command = format!("{READ_PROG} \"$1\"");
+        let (d, r) = run_as(&fx, &fx.proj(), &command, subagent);
+        assert_eq!(
+            d, "deny",
+            "subagent={subagent}: {command:?} expected the variable-expansion-ban Deny, got {d} ({r})"
+        );
+        assert!(
+            r.contains("banned in Bash commands"),
+            "subagent={subagent}: {command:?} denied, but not by the ban: {r}"
+        );
+    }
 }

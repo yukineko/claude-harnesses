@@ -1,69 +1,4 @@
 [[task]]
-id = "419bd9f2"
-title = "blastguard: man -P/-H <program> (pager/browser option runs a program) is Allow"
-project = "/Users/yuki/src/harness"
-project_unresolved = false
-tags = [
-    "blastguard",
-    "fail-open",
-    "p1",
-]
-touched_files = []
-status = "pending"
-notes = ""
-created_at = 1796446853
-updated_at = 1796446853
-weight = 0.0
-issue_number = 2069
-issue_url = "https://github.com/yukineko/claude-harnesses/issues/2069"
-rev = 0
-
-[task.repro]
-outcome = "reproduced"
-cmd = "cargo test -p blastguard --test host_power_off_allow_red_20261202 -- --include-ignored man_pager_option_with_separate_program_is_not_allow"
-rev = "7482ce043bf5b58db3ab4262e218bbd08c563036"
-observed_at = 1796446853
-detail = """
-exit 101: not_allow
-
-test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 4 filtered out; finished in 0.07s
-
-    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.11s
-     Running tests/host_power_off_allow_red_20261202.rs (target/debug/deps/host_power_off_allow_red_20261202-e1bea60df3096377)
-error: test failed, to rerun pass `-p blastguard --test host_power_off_allow_red_20261202`"""
-
-[[task]]
-id = "1f6e5e90"
-title = "blastguard: perl -pe 's/a/b/' with literal path is Deny ('> overwrites' former-Ask) — FP unmasked after $ re-anchor"
-project = "/Users/yuki/src/harness"
-project_unresolved = false
-tags = [
-    "blastguard",
-    "false-positive",
-    "p1",
-]
-touched_files = []
-status = "pending"
-notes = ""
-created_at = 1796447236
-updated_at = 1796447236
-weight = 0.0
-issue_number = 2070
-issue_url = "https://github.com/yukineko/claude-harnesses/issues/2070"
-rev = 0
-
-[task.repro]
-outcome = "reproduced"
-cmd = "cargo test -p blastguard --test backlog_20261118_perl_regex_arrow_read_as_redirect_fp blocked_perl_regex_rewrite_is_not_deny_in_main_mode"
-rev = "a16109d5d02c85179f0e232a7819698b5cb42113"
-observed_at = 1796447236
-detail = """
-exit 101: ess-worktrees/session-7ee2c7d1/crates/blastguard)
-    Finished `test` profile [unoptimized + debuginfo] target(s) in 1.69s
-     Running tests/backlog_20261118_perl_regex_arrow_read_as_redirect_fp.rs (target/debug/deps/backlog_20261118_perl_regex_arrow_read_as_redirect_fp-0197d1797dfaa869)
-error: test failed, to rerun pass `-p blastguard --test backlog_20261118_perl_regex_arrow_read_as_redirect_fp`"""
-
-[[task]]
 id = "15783cf1"
 title = "blastguard: rm -rf /var/* /srv/* (wildcard into system dir) is Deny without system-harm mark (learnable)"
 project = "/Users/yuki/src/harness"
@@ -200,3 +135,67 @@ test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 4 filtered out; 
     Finished `test` profile [unoptimized + debuginfo] target(s) in 0.09s
      Running tests/system_harm_mark_gaps_red_20261205.rs (target/debug/deps/system_harm_mark_gaps_red_20261205-9197c215b1e01ea9)
 error: test failed, to rerun pass `-p blastguard --test system_harm_mark_gaps_red_20261205`"""
+
+[[task]]
+id = "0137399a"
+title = "blastguard: perl -pi programs still Allow via odd quote delimiters, shift-vs-heredoc, format body, IPC'Cmd, Module::Load (fail-open)"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "blastguard",
+    "fail-open",
+    "p1",
+]
+touched_files = []
+status = "pending"
+notes = ""
+created_at = 1796456335
+updated_at = 1796456335
+weight = 0.0
+issue_number = 2079
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2079"
+rev = 0
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p blastguard --test perl_exec_leftover_red_20261205"
+rev = "e6dba85e797a308d7ec2e13b03a47c1d90a7c0b5"
+observed_at = 1796456335
+detail = """
+exit 101: n 2.96s
+
+   Compiling blastguard v0.2.1387 (/Users/yuki/src/.harness-worktrees/session-7ee2c7d1/crates/blastguard)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 10.95s
+     Running tests/perl_exec_leftover_red_20261205.rs (target/debug/deps/perl_exec_leftover_red_20261205-4ab3a07079da84ee)
+error: test failed, to rerun pass `-p blastguard --test perl_exec_leftover_red_20261205`"""
+
+[[task]]
+id = "1628e831"
+title = "blastguard: source/. of unknown content still Allow (curl -o/mv/cp writer then . f, . /dev/stdin, pipe-parallel writer) (fail-open)"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "blastguard",
+    "fail-open",
+    "p1",
+]
+touched_files = []
+status = "pending"
+notes = ""
+created_at = 1796457262
+updated_at = 1796457262
+weight = 0.0
+issue_number = 2080
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2080"
+rev = 0
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p blastguard --test source_residual_fail_open_red_20261205"
+rev = "204e6edd7e4afab69f9196232aed54202dc6dc20"
+observed_at = 1796457262
+detail = """
+exit 101:  blastguard v0.2.1389 (/Users/yuki/src/.harness-worktrees/session-7ee2c7d1/crates/blastguard)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 20.98s
+     Running tests/source_residual_fail_open_red_20261205.rs (target/debug/deps/source_residual_fail_open_red_20261205-4d4871f4570c49bd)
+error: test failed, to rerun pass `-p blastguard --test source_residual_fail_open_red_20261205`"""

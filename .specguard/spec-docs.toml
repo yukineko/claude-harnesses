@@ -728,6 +728,11 @@ doc = "docs/specs/blastguard-declarative-rules.md"
 reason = "section '4. ルールスキーマ(b)' subsection 'facts 語彙' (protected.classes) and section '10. facts lib の境界(h)': protected / file_tool fact extraction feeding rules/protected.toml."
 
 [[spec]]
+path = "crates/blastguard/src/detect/budget_tests.rs"
+doc = "docs/specs/blastguard.md"
+reason = "module list bullet `detect/budget`: unit tests of the analysis budget (size charge at re-entries, 14dbb422), split out of detect/tests.rs (file-growth cap); holds no verdict."
+
+[[spec]]
 path = "crates/blastguard/src/detect/budget.rs"
 doc = "docs/specs/blastguard.md"
 reason = "module list bullet `detect/budget`: MAX_SHELL_DEPTH + depth_exhausted (depth cap -> Ask) and MAX_ANALYSIS_NODES / ANALYSIS_BUDGET / take_budget (per-command node budget); moved out of detect.rs unchanged (file-growth cap)."

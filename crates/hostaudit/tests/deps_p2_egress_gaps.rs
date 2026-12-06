@@ -315,3 +315,182 @@ fn uv_lock_with_unreadable_pyproject_names_pyproject_in_reason() {
         fs::create_dir_all(e.repo().join("pyproject.toml")).unwrap();
     });
 }
+
+// ===================== round 2 =====================
+
+fn req_case(what: &str, setup: impl FnOnce(&mut Env)) {
+    let mut e = Env::new();
+    setup(&mut e);
+    e.osv_clean(2);
+    let (code, j, raw) = e.scan();
+    assert!(
+        e.sent().is_empty(),
+        "{what}: no pin from any scanned requirements file may reach OSV: sent {:?}: {raw}",
+        e.sent()
+    );
+    assert_eq!(
+        j["status"], "undetermined",
+        "{what}: scan must be undetermined: {raw}"
+    );
+    assert_eq!(code, 1, "{what}: exit code must be 1: {raw}");
+}
+
+#[test]
+fn requirements_r_include_with_extra_index_blocks_egress() {
+    req_case("-r requirements-dev.txt with extra-index", |e| {
+        e.w(
+            "requirements.txt",
+            "-r requirements-dev.txt\ninternalpkg==1.0.0\n",
+        );
+        e.w(
+            "requirements-dev.txt",
+            "--extra-index-url https://corp.example/simple\ndevpkg==2.0.0\n",
+        );
+    });
+}
+
+#[test]
+fn requirements_r_include_outside_repo_blocks_egress() {
+    req_case("-r ../outside.txt", |e| {
+        e.w(
+            "requirements.txt",
+            "-r ../outside.txt\ninternalpkg==1.0.0\n",
+        );
+        fs::write(
+            e.root.join("outside.txt"),
+            "--extra-index-url https://corp.example/simple\n",
+        )
+        .unwrap();
+    });
+}
+
+#[test]
+fn requirements_c_constraints_with_index_option_blocks_egress() {
+    req_case("-c constraints.txt with index option", |e| {
+        e.w(
+            "requirements.txt",
+            "-c constraints.txt\ninternalpkg==1.0.0\n",
+        );
+        e.w(
+            "constraints.txt",
+            "--index-url https://corp.example/simple\n",
+        );
+    });
+}
+
+#[test]
+fn pip_and_uv_index_affecting_env_vars_block_egress() {
+    for (var, val) in [
+        ("PIP_FIND_LINKS", "https://corp.example/wheels"),
+        ("UV_FIND_LINKS", "https://corp.example/wheels"),
+        ("PIP_NO_INDEX", "1"),
+    ] {
+        req_case(var, |e| {
+            e.w("requirements.txt", "internalpkg==1.0.0\n");
+            e.env(var, val);
+        });
+    }
+}
+
+#[test]
+fn pip_conf_under_xdg_config_dirs_blocks_egress() {
+    pip_cfg_case("XDG_CONFIG_DIRS/pip/pip.conf", |e| {
+        let x = e.root.join("xdgdirs");
+        fs::create_dir_all(x.join("pip")).unwrap();
+        fs::write(x.join("pip/pip.conf"), PIP_PRIVATE).unwrap();
+        e.env("XDG_CONFIG_DIRS", x.to_str().unwrap());
+    });
+}
+
+#[test]
+fn pip_conf_under_xdg_data_home_blocks_egress() {
+    pip_cfg_case("XDG_DATA_HOME/pip/pip.conf", |e| {
+        let x = e.root.join("xdgdata");
+        fs::create_dir_all(x.join("pip")).unwrap();
+        fs::write(x.join("pip/pip.conf"), PIP_PRIVATE).unwrap();
+        e.env("XDG_DATA_HOME", x.to_str().unwrap());
+    });
+}
+
+#[test]
+fn pip_conf_in_virtual_env_blocks_egress() {
+    pip_cfg_case("VIRTUAL_ENV/pip.conf", |e| {
+        let x = e.root.join("venv");
+        fs::create_dir_all(&x).unwrap();
+        fs::write(x.join("pip.conf"), PIP_PRIVATE).unwrap();
+        e.env("VIRTUAL_ENV", x.to_str().unwrap());
+    });
+}
+
+fn pnpm_importers_lock(importers: &str) -> String {
+    format!(
+        "lockfileVersion: '9.0'\n\nimporters:\n\n{importers}\npackages: {{}}\n\nsnapshots: {{}}\n"
+    )
+}
+
+fn pnpm_member(e: &Env, dir: &str, name: &str) {
+    e.w(
+        &format!("{dir}/package.json"),
+        &format!("{{\"name\":\"{name}\",\"version\":\"1.0.0\"}}"),
+    );
+}
+
+#[test]
+fn pnpm_link_resolves_relative_to_importer_not_workspace_root() {
+    let e = Env::new();
+    e.w(
+        "pnpm-lock.yaml",
+        &pnpm_importers_lock(
+            "  tools/x:\n    dependencies:\n      evil:\n        specifier: link:packages/evil\n        version: link:packages/evil\n",
+        ),
+    );
+    e.w("pnpm-workspace.yaml", "packages:\n  - 'packages/*'\n");
+    pnpm_member(&e, "packages/evil", "evil");
+    e.osv_clean(0);
+    let (_code, j, raw) = e.scan();
+    assert_ne!(
+        finding(&j, "evil")["status"],
+        "not_applicable",
+        "tools/x link:packages/evil resolves to tools/x/packages/evil, which is not a member, so must not be not_applicable: {raw}"
+    );
+}
+
+#[test]
+fn pnpm_sibling_link_via_dotdot_is_workspace_member() {
+    let e = Env::new();
+    e.w(
+        "pnpm-lock.yaml",
+        &pnpm_importers_lock(
+            "  packages/a:\n    dependencies:\n      b:\n        specifier: workspace:*\n        version: link:../b\n\n  packages/b: {}\n",
+        ),
+    );
+    e.w("pnpm-workspace.yaml", "packages:\n  - 'packages/*'\n");
+    pnpm_member(&e, "packages/a", "a");
+    pnpm_member(&e, "packages/b", "b");
+    e.osv_clean(0);
+    let (_code, j, raw) = e.scan();
+    assert_status(&j, "b", "not_applicable", &raw);
+}
+
+#[test]
+fn pnpm_negation_before_inclusion_still_excludes_private() {
+    let e = Env::new();
+    e.w(
+        "pnpm-lock.yaml",
+        &pnpm_importers_lock(
+            "  .:\n    dependencies:\n      priv:\n        specifier: link:packages/private\n        version: link:packages/private\n",
+        ),
+    );
+    e.w(
+        "pnpm-workspace.yaml",
+        "packages:\n  - '!packages/private'\n  - 'packages/*'\n",
+    );
+    pnpm_member(&e, "packages/private", "priv");
+    e.osv_clean(0);
+    let (_code, j, raw) = e.scan();
+    assert_ne!(
+        finding(&j, "priv")["status"],
+        "not_applicable",
+        "negated packages/private listed before packages/* is still excluded, so a link to it must not be not_applicable: {raw}"
+    );
+}

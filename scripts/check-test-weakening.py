@@ -1832,6 +1832,7 @@ def scan(repo: str, base: str, pending_msg=None) -> list:
                     before_src, after_src, _mask_noncode(before_src, rep), _mask_noncode(after_src, rep),
                     (TEST_ATTR_RE, IGNORE_ATTR_RE, SHOULD_PANIC_RE), _array_literals_preserved(before_src, after_src, rep)))
                 and not (whole and weakening_macro_expand.expand_or_untouched_from_source(before_src, after_src, rep, _mask_noncode))  # fifth shape, see weakening_macro_expand.py
+                and not (whole and weakening_macro_expand.plain_body_edit_from_source(before_src, after_src, rep, _mask_noncode))  # hand-off: only unreached plain #[test] bodies changed -> ordinary counts judge
             ):
                 # A `macro_rules!` test template expands once per invocation,
                 # and invocations are not counted: dropping `t!(case, ...)` or

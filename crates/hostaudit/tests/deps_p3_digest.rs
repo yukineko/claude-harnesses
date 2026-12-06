@@ -219,6 +219,19 @@ fn assert_unknown_with_reason(sec: &Value, what: &str, data_keys: &[&str]) {
             "{what} unknown must not carry `{k}` (an empty list reads as 'nothing found'): {sec}"
         );
     }
+    assert!(
+        !sec.to_string().contains("[]"),
+        "{what} unknown must not contain any empty list anywhere in the section (unreadable -> unknown with reason, never an empty list): {sec}"
+    );
+}
+
+/// A section counts as known only when it carries a non-empty string status
+/// that is not "unknown" (a missing status must not pass as known).
+fn assert_known_status(sec: &Value, what: &str) {
+    assert!(
+        sec["status"].as_str().is_some_and(|s| !s.trim().is_empty() && s != "unknown"),
+        "{what} must have a non-empty status other than \"unknown\" (missing status is not known): {sec}"
+    );
 }
 
 // ------------------------------------------------------------------ files
@@ -236,7 +249,7 @@ fn digest_writes_latest_json_and_md_with_generated_at() {
         "generated_at must be the clock instant: {g}"
     );
     for s in ["host", "deps", "kev"] {
-        assert_ne!(section(&j, s)["status"], "unknown", "{s} known here: {j}");
+        assert_known_status(section(&j, s), s);
     }
     assert!(
         !e.latest_md().trim().is_empty(),
@@ -285,8 +298,15 @@ fn undetermined_deps_row_makes_digest_exit_1() {
     let j = e.latest_json();
     let mut found = Vec::new();
     objects_with(section(&j, "deps"), "repo", "/repo/a", &mut found);
-    assert_eq!(found.len(), 1);
-    assert_eq!(found[0]["status"], "undetermined");
+    assert_eq!(
+        found.len(),
+        1,
+        "an undetermined target must appear exactly once in the deps section, not be dropped: {j}"
+    );
+    assert_eq!(
+        found[0]["status"], "undetermined",
+        "an undetermined target must keep status `undetermined` in the digest (never read as clean): {j}"
+    );
 }
 
 #[test]
@@ -315,7 +335,7 @@ fn host_cves_are_included_as_structured_fields() {
     let (_, text) = e.digest(NOW);
     let j = e.latest_json();
     let host = section(&j, "host");
-    assert_ne!(host["status"], "unknown", "{host}");
+    assert_known_status(host, "host");
     let mut found = Vec::new();
     objects_with(host, "cve", "CVE-2099-1111", &mut found);
     assert!(
@@ -359,7 +379,10 @@ fn kev_entries_within_recent_days_are_listed() {
         ("CVE-2099-0200", &ymd(NOW - 40 * DAY)), // old
     ]);
     let (code, text) = e.digest(NOW);
-    assert_eq!(code, 0, "{text}");
+    assert_eq!(
+        code, 0,
+        "a readable KEV feed with recent entries => exit 0: {text}"
+    );
     let j = e.latest_json();
     let kev = section(&j, "kev").to_string();
     assert!(

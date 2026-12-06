@@ -321,12 +321,17 @@ def expand_or_untouched_from_source(before: str, after: str, path: str, mask) ->
     return expand_or_untouched_is_safe(before, after, mb, ma, cb, ca, amb_b or amb_a)
 
 
-def plain_body_edit_from_source(before: str, after: str, path: str, mask) -> bool:
-    """HAND-OFF, NEVER a clean verdict: returns the (non-empty) list of changed
-    plain test names, or False. The caller turns Undetermined into the ordinary
-    per-fn findings PLUS one ackable `assertion-changed` finding per returned
-    name (a count-preserving body edit is not provably non-weakening). False
-    keeps Undetermined. Returned only when the differences between base and
+def plain_body_edit_from_source(before: str, after: str, path: str, mask):
+    """Returns `list[str] | False`: the (non-empty) names of changed plain
+    `#[test]` fns, or False. On the HAND-OFF route (no proven-safe shape
+    matched) a list skips the Undetermined and the hand-off is NEVER clean: the
+    caller appends one ackable `assertion-changed` finding per name (a
+    count-preserving body edit is not provably non-weakening), and False there
+    keeps Undetermined. On the earlier proven-safe-shape route the caller also
+    appends those findings, so a list only ADDS findings there, and False means
+    just "no extra finding" (the shape's own verdict stands). "Changed" ignores
+    comments and whitespace outside string/char literals only. A list is
+    returned only when the differences between base and
     head lie inside plain top-level `#[test]` fns that the templates and
     invocations never reach, and every attribute (`#[..]`, compared by raw text
     with whitespace removed) inside each test span is identical on both sides.
@@ -370,15 +375,20 @@ def plain_body_edit_from_source(before: str, after: str, path: str, mask) -> boo
     rest_b, rest_a = _rest(before, mb, tests_b), _rest(after, ma, tests_a)
     if rest_b is None or rest_a is None or rest_b != rest_a:
         return False
-    def skel(raw, comments, a, b):
-        """The span with whitespace and comments removed (strings kept raw)."""
-        cs = comments or []
-        return "".join(ch for k, ch in enumerate(raw[a:b], a)
-                       if not ch.isspace() and not any(x <= k < y for x, y in cs))
+    def skel(raw, spans, a, b):
+        """The span with comments, and whitespace OUTSIDE string/char literals,
+        removed; literal contents (inner whitespace included) are kept verbatim,
+        so `"a b"` -> `"ab"` is a change. `spans` are the lexer's blanked spans."""
+        cm = [(x, y) for x, y in spans if raw.startswith(("//", "/*"), x)]
+        lit = [(x, y) for x, y in spans if not raw.startswith(("//", "/*"), x)]
+        return "".join(
+            raw[k] for k in range(a, b)
+            if not any(x <= k < y for x, y in cm)
+            and not (raw[k].isspace() and not any(x <= k < y for x, y in lit)))
 
     # a change proven to be whitespace / comments only is not a change here
     changed = [n for n, (a, b), (c, d) in zip(nb, tests_b, tests_a)
-               if skel(before, cb, a, b) != skel(after, ca, c, d)]
+               if skel(before, sb, a, b) != skel(after, sa, c, d)]
     if not changed:
         return False
 

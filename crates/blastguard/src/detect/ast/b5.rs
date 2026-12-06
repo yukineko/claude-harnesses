@@ -662,7 +662,13 @@ fn classify_walk(
         if let Some(d) = written_then_run(text, commands, idx, &target, Runner::Direct, judge) {
             return d;
         }
-        if !trusted_tool {
+        // Ruling 2026-12-05 (unchanged): a relative `node` stays judged as `node`
+        // unless the line may plant it / move PATH. Absolute paths only via the
+        // trusted-prefix table (`trusts_tool_program`).
+        let relative_node_ok = !name.starts_with('/')
+            && basename(name) == "node"
+            && !super::node_named::line_unsafe_for_node(commands, idx);
+        if !trusted_tool && !relative_node_ok {
             if depth == 0 && tracked_unmodified(text, commands, idx, &target, judge.scope) {
                 return Decision::Allow;
             }

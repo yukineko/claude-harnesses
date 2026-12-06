@@ -140,7 +140,6 @@ fn adb_node_full_path_allow_and_controls() {
     ];
     let not_allow = [
         "./adb devices",
-        "./node x.js",
         "/tmp/adb devices",
         "printf x > /tmp/node; chmod +x /tmp/node; /tmp/node",
         "~/Downloads/adb devices",

@@ -338,11 +338,14 @@ def plain_body_edit_from_source(before: str, after: str, path: str, mask):
     Requires: no ambiguous lex and `_opaque` false on both sides; the
     `macro_rules!` templates byte-identical and the same set; every text outside
     the plain `#[test]` fns (invocations, helpers, consts, `use`s) byte-identical,
-    except top-level consts/statics proven unreferenced by `_unreached_changed_consts`
-    (their name is unreachable from templates and invocations); every plain test
-    that transitively reads such an edited const (through fns/consts) is ALSO
-    returned, so an unchanged test whose input changed still gets an ackable
-    finding (fail-closed: never silent);
+    EXCEPT that, only when that tests-only comparison fails (main's result is
+    computed first and returned unchanged when it succeeds), top-level
+    consts/statics proven unreferenced by `_unreached_changed_consts` (name
+    unreachable from templates and invocations) are cut too; then every plain
+    test that reads such an edited const through fn spans (under the `_opaque`
+    attribute allowlist) is ALSO returned, so an unchanged test whose input
+    changed still gets an ackable finding. A failing cut comparison returns
+    False exactly as main did, so this only ever ADDS findings vs main;
     the same plain test names in the same order; every plain test whose text
     changed is proven unreferenced by `_unreferenced_items` on both sides (its
     name occurs only inside itself or other proven-unreferenced items). Anything
@@ -381,11 +384,18 @@ def plain_body_edit_from_source(before: str, after: str, path: str, mask):
     # invocations (same machinery as the fifth-shape const cut) are cut from the
     # byte-identical comparison too; the plain tests that read them are named
     # below, so a fixture edit cannot silently change an unchanged test.
-    cc_b, cc_a = _unreached_changed_consts(before, after, mb, ma, tests_b, tests_a, cb, ca)
-    rest_b = _rest(before, mb, tests_b + cc_b)
-    rest_a = _rest(after, ma, tests_a + cc_a)
+    # Monotone vs main: main's comparison (tests only) runs FIRST; the const cut
+    # is tried only when it fails, and its failure returns False as main did.
+    cc_b: list = []
+    cc_a: list = []
+    rest_b = _rest(before, mb, tests_b)
+    rest_a = _rest(after, ma, tests_a)
     if rest_b is None or rest_a is None or rest_b != rest_a:
-        return False
+        cc_b, cc_a = _unreached_changed_consts(before, after, mb, ma, tests_b, tests_a, cb, ca)
+        rest_b = _rest(before, mb, tests_b + cc_b)
+        rest_a = _rest(after, ma, tests_a + cc_a)
+        if rest_b is None or rest_a is None or rest_b != rest_a:
+            return False
 
     def skel(raw, spans, a, b):
         """The span with comments, and whitespace OUTSIDE string/char literals,

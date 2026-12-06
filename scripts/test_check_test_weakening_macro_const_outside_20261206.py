@@ -408,6 +408,22 @@ class MacroConstOutside(unittest.TestCase):
         rc, out = self.base_then_head(head, base)
         self.assertEqual(rc, 0, f"m6: output={out!r}")
 
+    # ---- eighth round (m7): foreign leaf named like an allowlisted root ----
+
+    def test_m7_foreign_leaf_named_like_allowlisted_root_blocks(self) -> None:
+        cases = {
+            "evil_std": ("use evil::std;\n\n", "std::assert_eq!($v, 1);"),
+            "evil_core": ("use evil::core;\n\n", "core::assert_eq!($v, 1);"),
+            "evil_serde_json": ("use evil::serde_json;\n\n",
+                                "let _ = serde_json::json!{1}; assert!($v >= 0);"),
+            "braced_evil_std": ("use {evil::std};\n\n", "std::assert_eq!($v, 1);"),
+            "super_std": ("use super::std;\n\n", "std::assert_eq!($v, 1);"),
+        }
+        for kind, (extra, body) in cases.items():
+            with self.subTest(kind=kind):
+                rc, out = self._reach(extra, body)
+                self.assertNotEqual(rc, 0, f"m7 {kind}: output={out!r}")
+
 
 if __name__ == "__main__":
     unittest.main()

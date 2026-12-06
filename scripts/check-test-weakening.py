@@ -1872,14 +1872,15 @@ def scan(repo: str, base: str, pending_msg=None) -> list:
                 reanchor, mk = (template_reanchor_detail(before_src, after_src, rep) if whole else None), (lambda t: _mask_noncode(t, rep))
                 argchg = ((reanchor_args_detail(before_src, after_src, mk, AT := (TEST_ATTR_RE, IGNORE_ATTR_RE, SHOULD_PANIC_RE))
                            or realshape_detail(before_src, after_src, mk, AT)) if whole and reanchor is None else None)
-                if reanchor is None and argchg is None and not (whole and weakening_macro_expand.plain_body_edit_from_source(before_src, after_src, rep, _mask_noncode)):  # hand-off: only unreached plain #[test] bodies changed -> ordinary counts judge
+                hand = whole and reanchor is None and argchg is None and weakening_macro_expand.plain_body_edit_from_source(before_src, after_src, rep, _mask_noncode)  # names of changed unreached plain #[test]s, else False; never clean: each gets an ackable finding below
+                if reanchor is None and argchg is None and not hand:
                     raise Undetermined(
                         f"{rep}: #[test] inside a macro_rules! template in a file that exists at the base "
                         "-- the change is not one of the proven-safe shapes (invocation counting included), "
                         "so removed generated tests cannot be ruled out"
                     )
                 found = findings_for(rep, before, after)
-                found += [(rep, KIND_ASSERTION_REMOVED, reanchor) if reanchor else (rep, KIND_ASSERTION_CHANGED, argchg)] if (reanchor or argchg) else []
+                found += [(rep, KIND_ASSERTION_REMOVED, reanchor) if reanchor else (rep, KIND_ASSERTION_CHANGED, argchg)] if (reanchor or argchg) else [(rep, KIND_ASSERTION_CHANGED, f"plain #[test] {n} body changed in a macro-template file; not provable as non-weakening -- ack with a reason") for n in hand if not any(n in d for _, _, d in found)]
             else:
                 found = findings_for(rep, before, after)
             if before_src and (before["template_tests"] or after["template_tests"]):

@@ -322,9 +322,14 @@ def expand_or_untouched_from_source(before: str, after: str, path: str, mask) ->
 
 
 def plain_body_edit_from_source(before: str, after: str, path: str, mask) -> bool:
-    """HAND-OFF (not a clean verdict): True when the only differences between
-    base and head lie inside plain top-level `#[test]` fns that the templates
-    and invocations never reach, so the ordinary per-fn counts can judge them.
+    """HAND-OFF, NEVER a clean verdict: returns the (non-empty) list of changed
+    plain test names, or False. The caller turns Undetermined into the ordinary
+    per-fn findings PLUS one ackable `assertion-changed` finding per returned
+    name (a count-preserving body edit is not provably non-weakening). False
+    keeps Undetermined. Returned only when the differences between base and
+    head lie inside plain top-level `#[test]` fns that the templates and
+    invocations never reach, and every attribute (`#[..]`, compared by raw text
+    with whitespace removed) inside each test span is identical on both sides.
     Requires: no ambiguous lex and `_opaque` false on both sides; the
     `macro_rules!` templates byte-identical and the same set; every text outside
     the plain `#[test]` fns (invocations, helpers, consts, `use`s) byte-identical;
@@ -369,13 +374,27 @@ def plain_body_edit_from_source(before: str, after: str, path: str, mask) -> boo
                if before[a:b] != after[c:d]]
     if not changed:
         return False
+
+    def attrs(raw, masked, s, e):
+        out = []
+        for m in _ATTR_RE.finditer(masked, s, e):
+            cl = _close(masked, m.end() - 1)
+            if cl is None:
+                return None
+            out.append(re.sub(r"\s+", "", raw[m.start():cl + 1]))
+        return out
+
+    for n, (a, b), (c, d) in zip(nb, tests_b, tests_a):
+        ab, aa = attrs(before, mb, a, b), attrs(after, ma, c, d)
+        if ab is None or aa is None or ab != aa:
+            return False  # an attribute (`#[cfg(any())]`, `#[ignore]`, ...) changed
     cob, coa = _const_items(mb), _const_items(ma)
     fb, fa = _fn_bodies(mb), _fn_bodies(ma)
     if cob is None or coa is None or fb is None or fa is None:
         return False
     ub = _unreferenced_items(before, mb, cob, fb, tests_b, cb)
     ua = _unreferenced_items(after, ma, coa, fa, tests_a, ca)
-    return all(n in ub and n in ua for n in changed)
+    return changed if all(n in ub and n in ua for n in changed) else False
 
 
 def _is_idc(ch: str) -> bool:

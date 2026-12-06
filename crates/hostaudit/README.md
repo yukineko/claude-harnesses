@@ -65,7 +65,7 @@ clamped to 1..=168).
 - `hostaudit deps scan <repo> [--json]` (folded in from the former cvewatch)
   recursively finds lockfiles (skipping node_modules, target, .git, vendor,
   .venv): Cargo.lock, package-lock.json (v2/v3; v1 is unsupported),
-  pnpm-lock.yaml (parsed with a real YAML parser; `link:` importers are
+  pnpm-lock.yaml (parsed with a real YAML parser; `link:` deps are members only if the target (resolved from the importer dir, `..` normalised, must stay inside the lock dir) matches a positive pnpm-workspace.yaml `packages` glob and no `!` glob (`*` skips dot-segments); anything else is undetermined; they are
   workspace members, `packages:` entries are default-registry packages unless
   `.npmrc` overrides the registry), yarn.lock v1 (only entries with a public
   `resolved` URL are sent), poetry.lock, uv.lock, requirements*.txt (only
@@ -75,7 +75,7 @@ clamped to 1..=168).
   is undetermined (unsupported). It checks against OSV and CISA KEV; exit 0
   clean or not_applicable, 1 violation or undetermined, 2 usage error.
   Known limit: yarn Berry lockfiles are unsupported; uv/pip index settings
-  are only detected from pip.conf (project, /etc, HOME, XDG_CONFIG_HOME, macOS Application Support, PIP_CONFIG_FILE), uv.toml, pyproject.toml and env vars; an unreadable one is undetermined. Symlinked lockfiles/directories are not followed and make the scan undetermined; pnpm `link:` deps are members only inside pnpm-workspace.yaml `packages` globs.
+  are only detected from pip.conf (project, /etc, HOME, XDG_CONFIG_HOME, macOS Application Support, PIP_CONFIG_FILE), uv.toml, pyproject.toml and env vars; an unreadable one is undetermined; any PIP_*/UV_* env var containing INDEX or FIND_LINKS also blocks sending (XDG_CONFIG_DIRS, XDG_DATA_HOME, VIRTUAL_ENV, /etc/xdg and /Library/Application Support pip.conf are read too). In requirements*.txt any option line, or an option trailing a pin, overrides the whole file (only `-e <path>` stays per-line undetermined). Symlinked lockfiles/directories are not followed and make the scan undetermined; pnpm `link:` deps are members only inside pnpm-workspace.yaml `packages` globs.
 - `hostaudit deps scan-all` scans every repo path listed in
   `~/.hostaudit/deps-targets.json` (JSON array) and appends one row per repo
   to `~/.hostaudit/deps-reports.jsonl`; a missing/empty/unparsable targets

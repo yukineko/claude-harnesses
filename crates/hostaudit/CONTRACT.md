@@ -318,7 +318,7 @@ with the canon text verbatim and `|` unescaped (constants `common::WN1..WN5`):
 `hostaudit deps scan <repo> [--json]` recursively scans the lockfiles under `<repo>` (node_modules, target, .git,
 vendor, .venv skipped) against OSV and CISA KEV (tests: `deps_p2_lockfiles.rs`, `deps_p2_ops.rs`). Supported:
 Cargo.lock, package-lock.json (lockfileVersion 2/3 via `packages`; 1 = undetermined "unsupported"), pnpm-lock.yaml
-(importers `link:` = member = not_applicable; `packages:` entries are always registry packages, no name-match
+(importers `link:` = member = not_applicable only when the target, resolved from the importer dir and kept inside the lock dir, matches a positive pnpm-workspace.yaml glob and no negative one, else undetermined; `packages:` entries are always registry packages, no name-match
 exemption; `.npmrc` default/scope registry overrides => not sent; unreadable `.npmrc` => undetermined), yarn.lock v1
 (`resolved` on registry.npmjs.org/registry.yarnpkg.com is sent; no `resolved` => undetermined), poetry.lock, uv.lock,
 requirements*.txt (`==` pins only; custom index => nothing sent), go.mod (`require` = version source; `replace`d

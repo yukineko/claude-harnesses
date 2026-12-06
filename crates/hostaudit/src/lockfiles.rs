@@ -641,6 +641,10 @@ fn glob_segments_match(pat: &[&str], path: &[&str]) -> Option<bool> {
                 if glob_segments_match(rest, &path[i..])? {
                     return Some(true);
                 }
+                // `**` does not descend through dot-segments (dot:false).
+                if path.get(i).is_some_and(|s| s.starts_with('.')) {
+                    break;
+                }
             }
             Some(false)
         }
@@ -652,7 +656,10 @@ fn glob_segments_match(pat: &[&str], path: &[&str]) -> Option<bool> {
                 return Some(false);
             };
             let parts: Vec<&str> = seg.split('*').collect();
-            let ok = if parts.len() == 1 {
+            // fast-glob dot:false: `*` never matches a segment starting with `.`.
+            let ok = if parts.len() > 1 && first.starts_with('.') && !seg.starts_with('.') {
+                false
+            } else if parts.len() == 1 {
                 *seg == *first
             } else {
                 let (head, last) = (parts[0], parts[parts.len() - 1]);
@@ -686,12 +693,13 @@ fn glob_segments_match(pat: &[&str], path: &[&str]) -> Option<bool> {
 /// `Some(true)` = target (relative to the lock dir) matches a positive glob and
 /// no `!` glob; `Some(false)` = inside the lock dir but not a member;
 /// `None` = escapes the lock dir / absolute / unjudgeable glob.
-fn pnpm_link_in_workspace(target: &str, globs: &[String]) -> Option<bool> {
-    if target.starts_with('/') {
+fn pnpm_link_in_workspace(importer: &str, target: &str, globs: &[String]) -> Option<bool> {
+    if target.starts_with('/') || importer.starts_with('/') || importer.contains('\0') {
         return None;
     }
+    let joined = format!("{importer}/{target}");
     let mut segs: Vec<&str> = Vec::new();
-    for s in target.split('/') {
+    for s in joined.split('/') {
         match s {
             "" | "." => {}
             ".." => {
@@ -700,7 +708,10 @@ fn pnpm_link_in_workspace(target: &str, globs: &[String]) -> Option<bool> {
             x => segs.push(x),
         }
     }
-    let mut member = false;
+    // Member iff some positive glob matches AND no negative glob does,
+    // independent of order.
+    let mut positive = false;
+    let mut negative = false;
     for g in globs {
         let (neg, g) = match g.strip_prefix('!') {
             Some(r) => (true, r),
@@ -713,14 +724,12 @@ fn pnpm_link_in_workspace(target: &str, globs: &[String]) -> Option<bool> {
             .collect();
         let m = glob_segments_match(&gs, &segs)?;
         if neg {
-            if m {
-                member = false;
-            }
-        } else if m {
-            member = true;
+            negative |= m;
+        } else {
+            positive |= m;
         }
     }
-    Some(member)
+    Some(positive && !negative)
 }
 
 fn parse_pnpm(text: &str, dir: &Path) -> Parsed {
@@ -753,12 +762,19 @@ fn parse_pnpm(text: &str, dir: &Path) -> Parsed {
     // member's name is a separate, earlier finding).
     let mut links: Vec<Pkg> = Vec::new();
     let ws = pnpm_workspace_globs(dir);
-    let mut sections: Vec<&serde_yaml_ng::Value> = Vec::new();
+    // (importer key, section): `link:` resolves relative to the importer dir.
+    let mut sections: Vec<(String, &serde_yaml_ng::Value)> = Vec::new();
     if let Some(imp) = ykey(&v, "importers").and_then(|i| i.as_mapping()) {
-        sections.extend(imp.values());
+        for (k, sec) in imp {
+            match k.as_str() {
+                Some(k) => sections.push((k.to_string(), sec)),
+                // An importer whose dir cannot be named: its links cannot be judged.
+                None => sections.push(("\0".to_string(), sec)),
+            }
+        }
     }
-    sections.push(&v);
-    for sec in sections {
+    sections.push((".".to_string(), &v));
+    for (importer, sec) in sections {
         for group in ["dependencies", "devDependencies", "optionalDependencies"] {
             let Some(m) = ykey(sec, group).and_then(|g| g.as_mapping()) else {
                 continue;
@@ -772,7 +788,7 @@ fn parse_pnpm(text: &str, dir: &Path) -> Parsed {
                 };
                 if let Some(link_target) = ver.strip_prefix("link:") {
                     let disp = match &ws {
-                        Ok(globs) => match pnpm_link_in_workspace(link_target, globs) {
+                        Ok(globs) => match pnpm_link_in_workspace(&importer, link_target, globs) {
                             Some(true) => Disp::Na("workspace member (link:)".into()),
                             Some(false) => not_queried(
                                 "link: target is not inside the pnpm-workspace.yaml packages globs",
@@ -1149,18 +1165,14 @@ fn parse_uv(text: &str, dir: &Path) -> Parsed {
 /// `Err(why)` = a configured index we cannot prove public (affects every
 /// requirement: nothing is sent).
 fn pip_index_override(dir: &Path) -> Option<String> {
-    for var in [
-        "PIP_INDEX_URL",
-        "PIP_EXTRA_INDEX_URL",
-        "UV_INDEX_URL",
-        "UV_EXTRA_INDEX_URL",
-        "UV_DEFAULT_INDEX",
-        "UV_INDEX",
-    ] {
-        if let Ok(v) = std::env::var(var) {
-            if v.split_whitespace().any(|u| !public_pypi_index(u)) {
-                return Some(format!("{var} points at a non-PyPI index"));
-            }
+    // Any PIP_/UV_ variable that can steer index selection overrides,
+    // whatever its value (shrink, do not model pip/uv).
+    for (k, _) in std::env::vars_os() {
+        let var = k.to_string_lossy().to_string();
+        if (var.starts_with("PIP_") || var.starts_with("UV_"))
+            && (var.contains("INDEX") || var.contains("FIND_LINKS"))
+        {
+            return Some(format!("{var} is set and may configure a package index"));
         }
     }
     let mut cfgs = vec![
@@ -1168,7 +1180,20 @@ fn pip_index_override(dir: &Path) -> Option<String> {
         dir.join("uv.toml"),
         dir.join("pyproject.toml"),
         PathBuf::from("/etc/pip.conf"),
+        PathBuf::from("/etc/xdg/pip/pip.conf"),
+        PathBuf::from("/Library/Application Support/pip/pip.conf"),
     ];
+    if let Some(v) = std::env::var_os("VIRTUAL_ENV") {
+        cfgs.push(PathBuf::from(v).join("pip.conf"));
+    }
+    if let Some(v) = std::env::var_os("XDG_DATA_HOME") {
+        cfgs.push(PathBuf::from(v).join("pip/pip.conf"));
+    }
+    if let Some(v) = std::env::var_os("XDG_CONFIG_DIRS") {
+        for d in v.to_string_lossy().split(':').filter(|d| !d.is_empty()) {
+            cfgs.push(PathBuf::from(d).join("pip/pip.conf"));
+        }
+    }
     if let Some(p) = std::env::var_os("PIP_CONFIG_FILE") {
         cfgs.push(PathBuf::from(p));
     }
@@ -1206,7 +1231,7 @@ fn pip_index_override(dir: &Path) -> Option<String> {
     None
 }
 
-fn parse_requirements(text: &str, f: &LockFile, all: &[LockFile]) -> Parsed {
+fn parse_requirements(text: &str, f: &LockFile, _all: &[LockFile]) -> Parsed {
     let dir = f.abs.parent().unwrap_or(Path::new("."));
     let mut override_why = pip_index_override(dir);
     // Join backslash continuations, strip comments.
@@ -1234,77 +1259,38 @@ fn parse_requirements(text: &str, f: &LockFile, all: &[LockFile]) -> Parsed {
     let mut out = Vec::new();
     let mut reqs: Vec<(String, String, Disp)> = Vec::new();
     for line in lines.iter().filter(|l| !l.is_empty()) {
+        // Shrink, do not model pip: ANY option line (-r, -c, -i, -f, --hash,
+        // attached or unknown forms, ...) puts the whole file under override,
+        // so none of its pins is sent. The single exception is `-e <path>` /
+        // `--editable <path>`, kept as a per-line undetermined entry.
         if line.starts_with('-') {
-            let (opt, arg) = match line.split_once(|c: char| c.is_whitespace() || c == '=') {
-                Some((o, a)) => (o, a.trim()),
-                None => (line.as_str(), ""),
-            };
-            // Attached short forms (`-iURL`, `-fDIR`): pip accepts them, so
-            // split them into option + argument instead of treating them as
-            // an unknown option.
-            let short = if opt.starts_with("--") {
-                None
-            } else {
-                opt.get(..2).filter(|p| matches!(*p, "-i" | "-f"))
-            };
-            let (opt, arg) = match short {
-                Some(p) if opt.len() > 2 && arg.is_empty() => (p, &opt[2..]),
-                // `-iURL more`: not a shape pip documents; cannot be judged.
-                Some(_) if opt.len() > 2 => ("-?", arg),
-                _ => (opt, arg),
-            };
-            match opt {
-                "-i" | "--index-url" | "--extra-index-url" | "-f" | "--find-links" => {
-                    if opt.ends_with("find-links")
-                        || opt == "-f"
-                        || opt == "--extra-index-url"
-                        || !public_pypi_index(arg)
-                    {
-                        override_why =
-                            Some(format!("`{opt}` configures a non-PyPI package source"));
-                    }
-                }
-                "--no-index" => {
-                    override_why = Some("`--no-index` disables the public index".into());
-                }
-                "-r" | "--requirement" | "-c" | "--constraint" => {
-                    let target = dir.join(arg);
-                    let known = all.iter().any(|o| {
-                        o.kind == Kind::Requirements
-                            && match (o.abs.canonicalize(), target.canonicalize()) {
-                                (Ok(a), Ok(b)) => a == b,
-                                _ => false,
-                            }
-                    });
-                    if !known {
-                        reqs.push((
-                            line.clone(),
-                            String::new(),
-                            not_queried("include of a file outside the scan"),
-                        ));
-                    }
-                }
-                "--hash" | "--pre" | "--prefer-binary" | "--only-binary" | "--no-binary"
-                | "--trusted-host" | "--use-feature" => {}
-                "-e" | "--editable" => reqs.push((
+            let editable = line
+                .strip_prefix("-e")
+                .or_else(|| line.strip_prefix("--editable"))
+                .is_some_and(|r| r.starts_with(char::is_whitespace));
+            if editable {
+                reqs.push((
                     line.clone(),
                     String::new(),
-                    not_queried("local/editable or unknown requirements option"),
-                )),
-                _ => {
-                    // An option we cannot judge may redirect the index
-                    // (attached or unknown form): the whole file is overridden.
-                    override_why = Some(format!(
-                        "unrecognised requirements option `{opt}` may configure a package source"
-                    ));
-                    reqs.push((
-                        line.clone(),
-                        String::new(),
-                        not_queried("local/editable or unknown requirements option"),
-                    ));
-                }
+                    not_queried("local/editable requirements entry"),
+                ));
+            } else {
+                let opt = line.split_whitespace().next().unwrap_or("-");
+                override_why = Some(format!(
+                    "requirements option `{opt}` present: the whole file is not queried"
+                ));
+                reqs.push((
+                    line.clone(),
+                    String::new(),
+                    not_queried("requirements option line"),
+                ));
             }
             continue;
+        }
+        // An option trailing a requirement (` --hash=...`, ` -i URL`) also
+        // overrides the whole file.
+        if line.contains(" -") {
+            override_why = Some("an option follows a requirement on the same line".into());
         }
         reqs.push(parse_requirement_line(line));
     }

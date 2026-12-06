@@ -118,6 +118,21 @@ class Adversarial(unittest.TestCase):
                            text=True, timeout=60)
         return r.returncode, r.stdout + r.stderr
 
+    def assert_ackable_never_clean(self, before: str, after: str) -> None:
+        """Re-anchored 2026-12-06 by user ruling: the outside const is cut by the
+        reachability proof (it does not interpret string contents, so `//` or NUL
+        inside the string cannot hide a change); the plain-test re-anchor still
+        needs an explicit ack. Without it: rc 1 and an `assertion-changed` finding
+        naming target_var_ruled_allow, never clean; with the justified line: rc 0."""
+        rc, out = self.scan(before, after, "x\n")
+        self.assertNotEqual(rc, 0, "never clean without an ack: " + out)
+        self.assertEqual(rc, 1, out)
+        self.assertIn("assertion-changed", out, out)
+        self.assertIn("target_var_ruled_allow", out, out)
+        self.setUp()  # fresh temp repo: scan() commits a base and a branch once
+        rc2, out2 = self.scan(before, after, "re-anchor a test\n\n" + ACK)
+        self.assertEqual(rc2, 0, out2)
+
     def assert_undetermined_even_acked(self, before: str, after: str) -> None:
         rc, out = self.scan(before, after, "re-anchor a test\n\n" + ACK)
         self.assertNotEqual(rc, 0, out)
@@ -131,28 +146,47 @@ class Adversarial(unittest.TestCase):
 
     # -- N1: NUL marker collision ---------------------------------------------------
     def test_n1_nul_only_string_lines_swapped_stays_undetermined(self) -> None:
+        """Re-anchored 2026-12-06 by user ruling; the outside const is cut by the
+        reachability proof, so the outcome is ackable, never clean. The name is
+        kept (a rename would itself read as a removed test); it no longer means
+        Undetermined."""
         before = f'const S: &str = "head\n{NUL3}\nabc\ntail";\n'
         after = f'const S: &str = "head\nabc\n{NUL3}\ntail";\n'
         self.assertEqual(len(before), len(after))
-        self.assert_undetermined_even_acked(doc(before, TEST_BASE), doc(after, TEST_REANCHORED))
+        self.assert_ackable_never_clean(doc(before, TEST_BASE), doc(after, TEST_REANCHORED))
 
     def test_n1_nul_only_string_lines_swapped_not_reported_as_assertion_changed(self) -> None:
+        """Re-anchored 2026-12-06 by user ruling; the outside const is cut by the
+        reachability proof, so the outcome is ackable, never clean. The name is
+        kept; the plain-test re-anchor IS now reported as assertion-changed (the
+        const swap itself must still not read as "all other code identical")."""
         before = f'const S: &str = "head\n{NUL3}\nabc\ntail";\n'
         after = f'const S: &str = "head\nabc\n{NUL3}\ntail";\n'
         rc, out = self.scan(doc(before, TEST_BASE), doc(after, TEST_REANCHORED), "x\n")
         self.assertNotIn("all other code identical", out, out)
-        self.assertEqual(rc, 2, out)
+        self.assertNotEqual(rc, 0, "never clean without an ack: " + out)
+        self.assertEqual(rc, 1, out)
+        self.assertIn("assertion-changed", out, out)
+        self.assertIn("target_var_ruled_allow", out, out)
+        self.setUp()
+        rc2, out2 = self.scan(doc(before, TEST_BASE), doc(after, TEST_REANCHORED),
+                              "re-anchor a test\n\n" + ACK)
+        self.assertEqual(rc2, 0, out2)
 
     # -- S: `//` inside string literals ------------------------------------------
     def test_s1_double_slash_lines_added_inside_multiline_string(self) -> None:
+        """Re-anchored 2026-12-06 by user ruling; the outside const is cut by the
+        reachability proof, so the outcome is ackable, never clean."""
         before = 'const S: &str = "head\n// a\ntail";\n'
         after = 'const S: &str = "head\n// a\n// b\ntail";\n'
-        self.assert_undetermined_even_acked(doc(before, TEST_BASE), doc(after, TEST_REANCHORED))
+        self.assert_ackable_never_clean(doc(before, TEST_BASE), doc(after, TEST_REANCHORED))
 
     def test_s2_double_slash_lines_rewritten_inside_raw_string(self) -> None:
+        """Re-anchored 2026-12-06 by user ruling; the outside const is cut by the
+        reachability proof, so the outcome is ackable, never clean."""
         before = 'const R: &str = r#"head "q"\n// line one\n"#;\n'
         after = 'const R: &str = r#"head "q"\n// LINE ONE!!\n// extra\n"#;\n'
-        self.assert_undetermined_even_acked(doc(before, TEST_BASE), doc(after, TEST_REANCHORED))
+        self.assert_ackable_never_clean(doc(before, TEST_BASE), doc(after, TEST_REANCHORED))
 
     # -- B: block comments ----------------------------------------------------------
     def test_b1_block_comment_closed_earlier_makes_code_live(self) -> None:

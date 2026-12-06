@@ -5,6 +5,7 @@
 //!      file as `~/.volta/bin/node`).
 //!   2. Writers with no explicit target (tar/unzip/cpio/git checkout) while the cwd is
 //!      HOME, a parent of the trusted dir.
+//!
 //! Controls (read-only calls, `ls`, a tar extract into an unrelated -C dir) must stay allow.
 //!
 //! DOES NOT PROVE: other writers, other case spellings or install locations.

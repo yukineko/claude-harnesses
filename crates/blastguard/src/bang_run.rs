@@ -133,6 +133,18 @@ const EXACT_ONLY_INTERPRETERS: &[&str] = &[
     "osascript",
 ];
 
+/// Wrapper words: any of them anywhere in the line disables generalisation.
+const EXACT_ONLY_WRAPPERS: &[&str] = &[
+    "env", "xargs", "command", "busybox", "sudo", "doas", "nice", "nohup", "exec", "time",
+    "timeout", "builtin",
+];
+
+/// ALLOWLIST (user ruling 2026-12-06): generalisation (across cwd and across
+/// absolute-path slots) is allowed ONLY when the program word's basename is
+/// here. Any other program, known or unknown, is exact-match only. The deny
+/// tables above stay as a second layer.
+const GENERALISABLE_PROGRAMS: &[&str] = &["adb"];
+
 /// True when this word makes the whole command exact-match only: a table word
 /// anywhere (so `sudo rm`, `env python3`, `xargs rm` are covered too), or an
 /// absolute path that touches a protected path (gate config, ~/.claude, .git,
@@ -143,6 +155,7 @@ fn exact_only_word(w: &str) -> bool {
     let hit = |t: &[&str]| t.contains(&base) || t.contains(&stem);
     hit(EXACT_ONLY_DELETE_OVERWRITE)
         || hit(EXACT_ONLY_INTERPRETERS)
+        || hit(EXACT_ONLY_WRAPPERS)
         || (w.starts_with('/')
             && (crate::exclude::touches_protected(w) || crate::exclude::is_gate_self_file(w)))
 }
@@ -167,6 +180,10 @@ pub fn shape_key(cmd: &str) -> Option<String> {
         return None;
     }
     let (prog, args) = words.split_first()?;
+    let prog_base = prog.rsplit('/').next().unwrap_or(prog);
+    if !GENERALISABLE_PROGRAMS.contains(&prog_base) {
+        return None;
+    }
     if (prog.contains('/') && !prog.starts_with('/')) || prog.starts_with('.') {
         return None;
     }
@@ -421,6 +438,12 @@ mod tests {
             "python3 /a/s.py -v",
             "/usr/bin/python3.11 /a/s.py -v",
             "env bash /a/s.sh -x",
+            "find /a -delete",
+            "git -C /a clean -fd",
+            "unlink /a/b",
+            "ksh /a/s.sh -x",
+            "unknownbin push /a /b",
+            "adb shell env X /a",
         ] {
             assert!(shape_key(c).is_none(), "{c}");
         }

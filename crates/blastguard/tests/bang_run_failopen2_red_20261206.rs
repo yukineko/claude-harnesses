@@ -244,7 +244,6 @@ fn round2(tag: &str, seed: fn(&Env) -> String, target: fn(&Env) -> String, must_
 const IGN: &str = "RED(pending): bang-run generalisation holes round 2";
 
 #[test]
-#[ignore = "RED(pending): find -delete generalises"]
 fn r2_1_find_delete() {
     let _ = IGN;
     round2(
@@ -256,7 +255,6 @@ fn r2_1_find_delete() {
 }
 
 #[test]
-#[ignore = "RED(pending): git clean -fdx generalises"]
 fn r2_2_git_clean() {
     let _ = IGN;
     round2(
@@ -268,7 +266,6 @@ fn r2_2_git_clean() {
 }
 
 #[test]
-#[ignore = "RED(pending): git reset --hard generalises"]
 fn r2_3_git_reset_hard() {
     let _ = IGN;
     round2(
@@ -280,7 +277,6 @@ fn r2_3_git_reset_hard() {
 }
 
 #[test]
-#[ignore = "RED(pending): git checkout -f generalises"]
 fn r2_4_git_checkout_force() {
     let _ = IGN;
     round2(
@@ -292,7 +288,6 @@ fn r2_4_git_checkout_force() {
 }
 
 #[test]
-#[ignore = "RED(pending): unlink generalises"]
 fn r2_5_unlink() {
     let _ = IGN;
     round2(
@@ -304,7 +299,6 @@ fn r2_5_unlink() {
 }
 
 #[test]
-#[ignore = "RED(pending): ksh script path generalises"]
 fn r2_6_ksh_script() {
     let _ = IGN;
     round2(
@@ -316,7 +310,6 @@ fn r2_6_ksh_script() {
 }
 
 #[test]
-#[ignore = "RED(pending): dash script path generalises"]
 fn r2_7_dash_script() {
     let _ = IGN;
     round2(
@@ -328,7 +321,6 @@ fn r2_7_dash_script() {
 }
 
 #[test]
-#[ignore = "RED(pending): a program in no table generalises"]
 fn r2_8_unknown_program_fail_closed() {
     let _ = IGN;
     round2(
@@ -340,7 +332,6 @@ fn r2_8_unknown_program_fail_closed() {
 }
 
 #[test]
-#[ignore = "RED(pending): positive control, adb push path generalisation stays allow"]
 fn r2_9_adb_positive_control() {
     let _ = IGN;
     let e = setup("r2-9");

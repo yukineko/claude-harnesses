@@ -656,8 +656,21 @@ fn classify_walk(
         }
     };
     let sys_dir = |d: &str| SYSTEM_BIN_DIRS.contains(&d);
-    let trusted_tool = name.starts_with('/') && judge.scope.trusts_tool_program(name, None);
-    if name.contains('/') && (trusted_tool || !dirname(name).is_some_and(sys_dir)) {
+    let in_trusted_prefix =
+        |s: &str| s.starts_with('/') && judge.scope.trusts_tool_program(s, None);
+    let prefix_trusted = in_trusted_prefix(name);
+    // A trusted path stays trusted only when no command of the line can write
+    // to it (or its directory / a parent); see `node_named::line_may_plant`.
+    let trusted_tool = prefix_trusted
+        && !super::node_named::line_may_plant(
+            commands,
+            idx,
+            k,
+            judge.scope.session_cwd(),
+            name,
+            &in_trusted_prefix,
+        );
+    if name.contains('/') && (prefix_trusted || !dirname(name).is_some_and(sys_dir)) {
         let target = super::eval::resolve_at(&cmd.cwd, Value::Literal(name.to_string()));
         if let Some(d) = written_then_run(text, commands, idx, &target, Runner::Direct, judge) {
             return d;

@@ -99,3 +99,92 @@ pub(super) fn line_unsafe_for_node(commands: &[SimpleCommand], idx: usize) -> bo
         .enumerate()
         .any(|(i, c)| i != idx && !other_is_safe(c))
 }
+
+/// Whether `word` (or its `key=VALUE` / `--opt=VALUE` value part) names `prog`,
+/// its directory, a parent of either, or anything under the directory.
+/// An undeterminable word counts as naming it (fail closed).
+fn word_touches(cwd: &Value, hook_cwd: Option<&str>, word: &str, prog: &str, dir: &str) -> bool {
+    let parts = [word, word.split_once('=').map_or("", |(_, v)| v)];
+    parts.iter().any(|w| {
+        if w.is_empty() || w.starts_with('-') && !w.contains('/') {
+            return false;
+        }
+        // A spelling that embeds the program path or its directory
+        // (`-o/usr/bin/node`) is treated as naming it.
+        if w.contains(prog) || w.contains(dir) {
+            return true;
+        }
+        // `cwd` Undetermined = the hook's own cwd (no `cd` applies).
+        let base = match (cwd, hook_cwd) {
+            (Value::Undetermined(_), Some(h)) => Value::Literal(h.to_string()),
+            (Value::Undetermined(_), None) if !w.starts_with('/') => {
+                // Hook cwd unknown: a relative spelling is placed by its last
+                // component only (`cp evil adb` names `.../adb`).
+                let want = prog.rsplit('/').next().unwrap_or(prog);
+                return w.rsplit('/').next() == Some(want);
+            }
+            _ => cwd.clone(),
+        };
+        match super::eval::resolve_at(&base, Value::Literal((*w).to_string())) {
+            Value::Literal(r) => {
+                let r = r.trim_end_matches('/');
+                let r = if r.is_empty() { "/" } else { r };
+                let under = |a: &str, b: &str| {
+                    a == b || b.strip_prefix(a).is_some_and(|rest| rest.starts_with('/'))
+                };
+                // `r` is the program, a parent of it (dir-level write), or the
+                // program's directory / something inside it.
+                under(r, prog) || under(dir, r)
+            }
+            Value::Undetermined(_) => true,
+        }
+    })
+}
+
+/// Whether any command of the line may write to the trusted program `prog`
+/// (an absolute lexical path): a redirect target or any operand of ANY command
+/// that names `prog`, a parent of it, or anything in its directory. This is a
+/// superset of the write-target set (every word is treated as a possible
+/// target), so a writer the line spells in any form (`mv`, `cp`, `install`,
+/// `ln`, `dd of=`, `curl -o`, `tar -C`, `cd DIR && cp x adb`) is caught, and an
+/// undeterminable word or redirect target fails closed. The program word of the
+/// invocation itself (`idx`, at `head`) and the head word of another command
+/// that is itself a trusted tool path are not counted.
+pub(super) fn line_may_plant(
+    commands: &[SimpleCommand],
+    idx: usize,
+    head: usize,
+    hook_cwd: Option<&str>,
+    prog: &str,
+    is_trusted_head: &dyn Fn(&str) -> bool,
+) -> bool {
+    let Some(dir) = prog
+        .rsplit_once('/')
+        .map(|(d, _)| if d.is_empty() { "/" } else { d })
+    else {
+        return true;
+    };
+    commands.iter().enumerate().any(|(i, c)| {
+        let redirect_hit = c.redirects.iter().any(|r| match &r.target {
+            RedirTarget::Path(v) => match v {
+                Value::Literal(s) => word_touches(&c.cwd, hook_cwd, s, prog, dir),
+                Value::Undetermined(_) => true,
+            },
+            _ => false,
+        });
+        redirect_hit
+            || c.argv.iter().enumerate().any(|(j, w)| match &w.value {
+                Value::Literal(s) => {
+                    let is_head = if i == idx {
+                        j == head
+                    } else {
+                        j == 0 && is_trusted_head(s)
+                    };
+                    !is_head && word_touches(&c.cwd, hook_cwd, s, prog, dir)
+                }
+                // An operand the invocation itself takes (`node <(echo hi)`) is
+                // covered by the always-Allow ruling; elsewhere it fails closed.
+                Value::Undetermined(_) => i != idx,
+            })
+    })
+}

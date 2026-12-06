@@ -380,21 +380,73 @@ fn npm_lock_v3_sends_only_public_registry_packages() {
 
 // ---------------------------------------------------------------- pnpm
 
-const PNPM_LOCK: &str = "lockfileVersion: '9.0'\n\
-importers:\n  .:\n    dependencies:\n      left-pad:\n        specifier: ^1.3.0\n        version: 1.3.0\n      ws-a:\n        specifier: workspace:*\n        version: link:packages/a\n\
-  packages/a:\n    dependencies:\n      '@scope/pkg':\n        specifier: ^2.0.0\n        version: 2.0.0\n\
-packages:\n\
-  'left-pad@1.3.0':\n    resolution: {integrity: sha512-aaa}\n\
-  '@scope/pkg@2.0.0':\n    resolution: {integrity: sha512-bbb}\n\
-snapshots:\n  'left-pad@1.3.0': {}\n  '@scope/pkg@2.0.0': {}\n";
+const PNPM_LOCK: &str = r#"lockfileVersion: '9.0'
+
+settings:
+  autoInstallPeers: true
+  excludeLinksFromLockfile: false
+
+importers:
+
+  .:
+    dependencies:
+      left-pad:
+        specifier: ^1.3.0
+        version: 1.3.0
+      ws-a:
+        specifier: workspace:*
+        version: link:packages/a
+
+  packages/a:
+    dependencies:
+      '@scope/pkg':
+        specifier: ^2.0.0
+        version: 2.0.0
+
+packages:
+
+  '@scope/pkg@2.0.0':
+    resolution: {integrity: sha512-bbb}
+
+  left-pad@1.3.0:
+    resolution: {integrity: sha512-aaa}
+
+snapshots:
+
+  '@scope/pkg@2.0.0': {}
+
+  left-pad@1.3.0: {}
+"#;
 
 /// A registry entry that merely shares a workspace member's name.
-const PNPM_LOCK_SAME_NAME: &str = "lockfileVersion: '9.0'\n\
-importers:\n  .:\n    dependencies:\n      ws-a:\n        specifier: workspace:*\n        version: link:packages/a\n\
-packages:\n\
-  'left-pad@1.3.0':\n    resolution: {integrity: sha512-aaa}\n\
-  'ws-a@9.9.9':\n    resolution: {integrity: sha512-ccc}\n\
-snapshots:\n  'left-pad@1.3.0': {}\n  'ws-a@9.9.9': {}\n";
+const PNPM_LOCK_SAME_NAME: &str = r#"lockfileVersion: '9.0'
+
+settings:
+  autoInstallPeers: true
+  excludeLinksFromLockfile: false
+
+importers:
+
+  .:
+    dependencies:
+      ws-a:
+        specifier: workspace:*
+        version: link:packages/a
+
+packages:
+
+  left-pad@1.3.0:
+    resolution: {integrity: sha512-aaa}
+
+  ws-a@9.9.9:
+    resolution: {integrity: sha512-ccc}
+
+snapshots:
+
+  left-pad@1.3.0: {}
+
+  ws-a@9.9.9: {}
+"#;
 
 fn pnpm_env() -> Env {
     let e = Env::new();

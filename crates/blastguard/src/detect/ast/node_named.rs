@@ -200,12 +200,38 @@ fn word_touches_one(
 /// untrusted: `tar xf a.tar`, `unzip`, `cpio -i`, `git checkout` extract into
 /// the cwd without naming the target.
 const READ_ONLY_IN_CWD: &[&str] = &[
-    "ls", "cat", "head", "tail", "grep", "egrep", "fgrep", "rg", "wc", "echo", "printf", "pwd",
-    "true", "false", "test", "[", "stat", "which", "cd", "date", "uname", "whoami", "id",
-    "basename", "dirname", "realpath", "readlink", "cut", "tr", "diff", "cmp",
+    "ls", "cat", "head", "tail", "grep", "egrep", "fgrep", "wc", "echo", "printf", "pwd", "true",
+    "false", "test", "[", "stat", "which", "cd", "date", "uname", "whoami", "id", "basename",
+    "dirname", "realpath", "readlink", "cut", "tr", "diff", "cmp",
 ];
-// Deliberately absent (they write a file by an option or operand): `sort -o`,
-// `uniq IN OUT`, `file -C`.
+// Deliberately absent: `sort -o`, `uniq IN OUT`, `file -C` (write a file by an
+// option or operand) and `rg` (`--pre CMD` runs an arbitrary program). The
+// property of every listed entry is "no option or operand makes it write a file
+// or run another program" (checked entry by entry, 2026-12-06).
+
+/// DATA: commands that run a program elsewhere or copy to a remote host; on
+/// loopback the remote HOME is the local HOME (`scp evil localhost:.volta/bin/node`).
+/// Any of these as a command head anywhere in the line makes a trusted path
+/// untrusted.
+const REMOTE_EXEC_OR_COPY: &[&str] = &[
+    "ssh", "scp", "sftp", "rsync", "rclone", "mosh", "telnet", "nc", "socat",
+];
+
+/// A `[user@]host:path` word: a `:` before the first `/` that is not a URL
+/// scheme (`scheme://`). Names a remote (or loopback) path.
+fn is_remote_spec(w: &str) -> bool {
+    let Some(colon) = w.find(':') else {
+        return false;
+    };
+    // A host spelling has no whitespace and no quote (`node -e 'a: b'` is code).
+    if colon == 0 || w.contains(char::is_whitespace) || w.contains(['"', '\'']) {
+        return false;
+    }
+    if w.find('/').is_some_and(|slash| slash < colon) {
+        return false;
+    }
+    !w.get(colon..).is_some_and(|rest| rest.starts_with("://"))
+}
 
 /// Whether `c` runs with an effective cwd that is the program's directory or an
 /// ancestor of it (unknown cwd counts as an ancestor).
@@ -253,6 +279,27 @@ pub(super) fn line_may_plant(
                     .any(|r| matches!(&r.target, RedirTarget::Path(v) if non_ascii_word(v)))
         })
     {
+        return true;
+    }
+    let remote_head = |c: &SimpleCommand| {
+        c.argv.first().is_some_and(|w| match &w.value {
+            Value::Literal(s) => {
+                let b = s
+                    .rsplit('/')
+                    .next()
+                    .unwrap_or(s.as_str())
+                    .to_ascii_lowercase();
+                REMOTE_EXEC_OR_COPY.contains(&b.as_str())
+            }
+            Value::Undetermined(_) => false,
+        })
+    };
+    let remote_word = |c: &SimpleCommand| {
+        c.argv
+            .iter()
+            .any(|w| matches!(&w.value, Value::Literal(s) if is_remote_spec(s)))
+    };
+    if commands.iter().any(|c| remote_head(c) || remote_word(c)) {
         return true;
     }
     let prog = prog.to_ascii_lowercase();

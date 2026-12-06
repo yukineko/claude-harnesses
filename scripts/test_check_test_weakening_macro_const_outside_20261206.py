@@ -473,6 +473,30 @@ class MacroConstOutside(unittest.TestCase):
                 rc, out = self._reach(extra, body)
                 self.assertNotEqual(rc, 0, f"n3 {kind}: output={out!r}")
 
+    # ---- tenth round (o1): raw C-string desyncs the comment lexer ----
+
+    def test_o1_raw_c_string_then_slash_slash_string_blocks(self) -> None:
+        shape = (
+            "const LIMIT: usize = {};\n"
+            "fn out(v: usize) -> usize { v }\n"
+            "macro_rules! t { (@name:ident, @v:expr) => { #[test] fn @name() { "
+            "let _c = CSTR; let _s = \"//\"; assert_eq!(out(@v), LIMIT); } }; }\n"
+            "t!(one, 1);\n"
+        ).replace("@", chr(36))
+        cases = {
+            "cr_quote": r'cr"\"',
+            "cr_hash": r'cr#"\"#',
+            "c_nonraw_control": r'c"\\"',
+        }
+        for kind, cstr in cases.items():
+            with self.subTest(kind=kind):
+                self.setUp()
+                text = shape.replace("CSTR", cstr)
+                self.assertIn(cstr, text)
+                rc, out = self.base_then_head(text.replace("{}", "2"),
+                                              text.replace("{}", "1"))
+                self.assertNotEqual(rc, 0, f"o1 {kind}: output={out!r}")
+
 
 if __name__ == "__main__":
     unittest.main()

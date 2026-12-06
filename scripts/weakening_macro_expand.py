@@ -308,7 +308,21 @@ def _hygiene_clash(rule, args) -> bool:
     return any(a in words for a in args if re.match(r"[A-Za-z_]", a))
 
 
-def expand_or_untouched_is_safe(before: str, after: str, masked_b: str, masked_a: str) -> bool:
+def expand_or_untouched_from_source(before: str, after: str, path: str, mask) -> bool:
+    """`expand_or_untouched_is_safe` with each side's masked text and comment
+    spans taken from `mask(src, path, comments)` -- the caller's single lexer
+    (`check-test-weakening._mask_noncode`)."""
+    cb: list = []
+    ca: list = []
+    mb = mask(before, path, cb)
+    ma = mask(after, path, ca)
+    return expand_or_untouched_is_safe(before, after, mb, ma, cb, ca)
+
+
+def expand_or_untouched_is_safe(before: str, after: str, masked_b: str, masked_a: str,
+                                comments_b=None, comments_a=None) -> bool:
+    """`comments_*` are the comment spans from `_mask_noncode(.., comments=[])`
+    (the single lexer); None counts every raw-text name hit, comments included."""
     if len(before) != len(masked_b) or len(after) != len(masked_a):
         return False
     tb, ta = _templates(masked_b), _templates(masked_a)
@@ -365,7 +379,7 @@ def expand_or_untouched_is_safe(before: str, after: str, masked_b: str, masked_a
     if [t for _, t in sorted(kept_b)] != [t for _, t in sorted(kept_a)]:
         return False  # a kept template/invocation was changed, added, dropped or reordered
     cc_b, cc_a = _unreached_changed_consts(
-        before, after, masked_b, masked_a, tests_b, tests_a)
+        before, after, masked_b, masked_a, tests_b, tests_a, comments_b, comments_a)
     cut_b, cut_a = cut_b + cc_b, cut_a + cc_a
     lb, la = _rest(before, masked_b, cut_b), _rest(after, masked_a, cut_a)
     if lb is None or la is None:
@@ -376,14 +390,15 @@ def expand_or_untouched_is_safe(before: str, after: str, masked_b: str, masked_a
         # the only change allowed outside templates / invocations / plain tests:
         # a single-line const or static whose name occurs exactly once (the
         # multi-line / referenced case was already cut above when proven)
-        for lines, whole, rawtxt in ((lb[i1:i2], masked_b, before), (la[j1:j2], masked_a, after)):
+        for lines, whole, rawtxt, cmts in ((lb[i1:i2], masked_b, before, comments_b),
+                                           (la[j1:j2], masked_a, after, comments_a)):
             for ln in lines:
                 cm = _CONST_LINE_RE.match(ln)
                 if cm is None or _opaque(whole):
                     return False
                 # the name as an identifier anywhere in the RAW text (string
                 # literals included, comments excluded) occurs only at the item
-                if len(_ident_hits(rawtxt, cm.group(1))) != 1:
+                if len(_ident_hits(rawtxt, whole, cm.group(1), cmts)) != 1:
                     return False
     lost = weakening_callassert.call_losses(before, masked_b, after, masked_a)
     return lost is not None and not lost
@@ -618,7 +633,8 @@ def _const_items(masked: str):
     return out
 
 
-def _unreached_changed_consts(before, after, masked_b, masked_a, tests_b, tests_a):
+def _unreached_changed_consts(before, after, masked_b, masked_a, tests_b, tests_a,
+                              comments_b=None, comments_a=None):
     """Spans (base list, head list) of top-level `const`/`static` items, of ANY
     length, whose text changed and which are PROVEN unreferenced: every
     occurrence of the name, outside its own item, sits in a plain `#[test]` fn or
@@ -656,8 +672,8 @@ def _unreached_changed_consts(before, after, masked_b, masked_a, tests_b, tests_
     changed = [n for n in cb if n in ca and before[cb[n][0]:cb[n][1]] != after[ca[n][0]:ca[n][1]]]
     if not changed:
         return [], []
-    ub = _unreferenced_items(before, masked_b, cb, fb, tests_b)
-    ua = _unreferenced_items(after, masked_a, ca, fa, tests_a)
+    ub = _unreferenced_items(before, masked_b, cb, fb, tests_b, comments_b)
+    ua = _unreferenced_items(after, masked_a, ca, fa, tests_a, comments_a)
     safe = [n for n in changed if n in ub and n in ua]
     return [cb[n] for n in safe], [ca[n] for n in safe]
 
@@ -673,79 +689,22 @@ def _depth_at(masked: str) -> list:
     return out
 
 
-def _comment_spans(raw: str):
-    """[(start, end)] of `//` and nested `/* */` comments in `raw`, skipping
-    string (raw, byte) and char literals. None when the text cannot be lexed
-    (unterminated literal or comment); callers then count nothing as a comment."""
-    out, i, n = [], 0, len(raw)
-    while i < n:
-        c = raw[i]
-        if raw.startswith("//", i):
-            j = raw.find("\n", i)
-            j = n if j == -1 else j
-            out.append((i, j))
-            i = j
-        elif raw.startswith("/*", i):
-            depth, j = 1, i + 2
-            while j < n and depth:
-                if raw.startswith("/*", j):
-                    depth += 1
-                    j += 2
-                elif raw.startswith("*/", j):
-                    depth -= 1
-                    j += 2
-                else:
-                    j += 1
-            if depth:
-                return None
-            out.append((i, j))
-            i = j
-        elif c == "r" and i + 1 < n and raw[i + 1] in '#"' and (i == 0 or not (
-                raw[i - 1].isalnum() or raw[i - 1] == "_") or raw[i - 1] == "b"):
-            j, h = i + 1, 0
-            while j < n and raw[j] == "#":
-                h += 1
-                j += 1
-            if j < n and raw[j] == '"':
-                end = raw.find('"' + "#" * h, j + 1)
-                if end == -1:
-                    return None
-                i = end + 1 + h
-            else:
-                i += 1
-        elif c == '"':
-            j = i + 1
-            while j < n and raw[j] != '"':
-                j += 2 if raw[j] == "\\" else 1
-            if j >= n:
-                return None
-            i = j + 1
-        elif c == "'":
-            if raw.startswith("\\", i + 1):
-                j = raw.find("'", i + 3)
-                if j == -1:
-                    return None
-                i = j + 1
-            elif i + 2 < n and raw[i + 2] == "'":
-                i += 3
-            else:
-                i += 1  # lifetime
-        else:
-            i += 1
-    return out
+def _ident_hits(raw: str, masked: str, name: str, comments):
+    """Start offsets of `name` as a whole identifier: the UNION of (1) hits in
+    the masked text (code) and (2) hits anywhere in the raw text that lie
+    outside `comments` (string literals: an inline `{NAME}` capture hides
+    there). `comments` comes from the single lexer `_mask_noncode`; None means
+    unknown and every raw hit counts. A lexer desync can therefore only ADD
+    hits, never remove a code hit."""
+    pat = r"(?<![\w$])" + re.escape(name) + r"(?!\w)"
+    cs = comments or []
+    hits = {m.start() for m in re.finditer(pat, masked)}
+    hits.update(m.start() for m in re.finditer(pat, raw)
+                if not any(a <= m.start() < b for a, b in cs))
+    return sorted(hits)
 
 
-def _ident_hits(raw: str, name: str):
-    """Start offsets of `name` as a whole identifier anywhere in `raw` -- code
-    AND string literals (an inline `{NAME}` format capture or a `concat!`ed
-    name hides there) -- except inside comments. If comments cannot be told
-    apart (lex failure) every hit counts."""
-    cs = _comment_spans(raw) or []
-    return [m.start() for m in re.finditer(r"(?<![\w$])" + re.escape(name) + r"(?!\w)", raw)
-            if not any(a <= m.start() < b for a, b in cs)]
-
-
-def _unreferenced_items(raw, masked, consts, fns, tests):
+def _unreferenced_items(raw, masked, consts, fns, tests, comments=None):
     """Names of top-level (depth 0) const/static/fn items every occurrence of
     which, outside the item's own span, sits inside another item of this same
     set -- plain `#[test]` fns included, as items whose own name must also be
@@ -755,7 +714,8 @@ def _unreferenced_items(raw, masked, consts, fns, tests):
     template body (`lazy_static!`, `macro_rules!`), a nested fn (these block
     only when they are not inside a live or test span), or the name inside a
     string literal (searched in the RAW text, where masking hides it; comments
-    are excluded by `_comment_spans`)."""
+    are excluded using the spans the caller took from the single lexer
+    `_mask_noncode`; masked-text code hits are always kept)."""
     depth = _depth_at(masked)
     spans: dict = {}
     # plain #[test] fns are items too: an occurrence inside a test is a safe
@@ -774,7 +734,7 @@ def _unreferenced_items(raw, masked, consts, fns, tests):
             spans.setdefault(n, []).append((s, e))
     occ: dict = {}
     for n in spans:
-        occ[n] = _ident_hits(raw, n)
+        occ[n] = _ident_hits(raw, masked, n, comments)
     live = set(spans)
     changed = True
     while changed:

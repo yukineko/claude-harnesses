@@ -161,7 +161,6 @@ fn member_manifest(name: &str) -> String {
     format!("[package]\nname = \"{name}\"\nversion = \"0.1.0\"\n")
 }
 
-
 fn assert_nothing_sent_and_undetermined(e: &Env, code: i32, j: &Value, raw: &str, what: &str) {
     assert!(
         e.sent().is_empty(),
@@ -275,7 +274,10 @@ fn pnpm_link_outside_workspace_globs_is_not_a_workspace_member() {
     e.osv_clean(0);
     let (code, j, raw) = e.scan();
     assert_status(&j, "other", "undetermined", &raw);
-    assert_eq!(code, 1, "link: outside workspace globs must make the scan undetermined: {raw}");
+    assert_eq!(
+        code, 1,
+        "link: outside workspace globs must make the scan undetermined: {raw}"
+    );
 }
 
 // 5. uv.lock with unreadable/unparsable pyproject
@@ -289,7 +291,10 @@ fn uv_pyproject_case(what: &str, setup: impl FnOnce(&Env)) {
     e.osv_clean(0);
     let (code, j, raw) = e.scan();
     assert_status(&j, "myapp", "undetermined", &raw);
-    let reason = finding(&j, "myapp")["reason"].as_str().unwrap_or("").to_lowercase();
+    let reason = finding(&j, "myapp")["reason"]
+        .as_str()
+        .unwrap_or("")
+        .to_lowercase();
     assert!(
         reason.contains("pyproject"),
         "{what}: reason {reason:?} must name the pyproject read/parse failure: {raw}"
@@ -299,7 +304,9 @@ fn uv_pyproject_case(what: &str, setup: impl FnOnce(&Env)) {
 
 #[test]
 fn uv_lock_with_unparsable_pyproject_names_pyproject_in_reason() {
-    uv_pyproject_case("unparsable", |e| e.w("pyproject.toml", "[project\nname = \n"));
+    uv_pyproject_case("unparsable", |e| {
+        e.w("pyproject.toml", "[project\nname = \n")
+    });
 }
 
 #[test]

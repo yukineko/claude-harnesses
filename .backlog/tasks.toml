@@ -173,3 +173,28 @@ scripts/test_ctw_norm_line_comment_red_20261206.py:41: AssertionError
 =========================== short test summary info ============================
 FAILED scripts/test_ctw_norm_line_comment_red_20261206.py::NormLineComment::test_line_comment_swallowing_assert_after_expansion_blocks
 1 failed in 0.43s'''
+
+[[task]]
+id = "95d80bf5"
+title = "check-test-weakening: fn_bodies_only_edit accepts a count-preserving tautology edit in a #[test] body (let v = f() -> let v = 1) as clean"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = ["fail-open"]
+touched_files = []
+status = "pending"
+notes = ""
+created_at = 1796527808
+updated_at = 1796527808
+weight = 0.0
+rev = 0
+
+[task.repro]
+outcome = "reproduced"
+cmd = "python3 -m pytest -p no:cacheprovider -rA scripts/test_ctw_fn_bodies_only_edit_tautology_red_20261206.py -q"
+rev = "61aa7b1ef8535b74a36b69731cf439ad9e2855e8"
+observed_at = 1796527808
+detail = """
+exit 1: ============== short test summary info ============================
+FAILED scripts/test_ctw_fn_bodies_only_edit_tautology_red_20261206.py::FnBodiesOnlyTautology::test_count_preserving_test_body_edit_no_template_blocks
+FAILED scripts/test_ctw_fn_bodies_only_edit_tautology_red_20261206.py::FnBodiesOnlyTautology::test_count_preserving_test_body_edit_with_unrelated_helper_edit_blocks
+2 failed in 0.74s"""

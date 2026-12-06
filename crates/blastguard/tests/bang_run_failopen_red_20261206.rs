@@ -468,13 +468,15 @@ fn f2d_positive_control_adb_path_still_generalises() {
     let _ = IGN;
     let e = setup("f2d");
     let mut f = Vec::new();
-    let adb = e
-        .home
-        .join("Library")
-        .join("Android")
-        .join("sdk")
-        .join("platform-tools")
-        .join("adb");
+    // re-anchored 2026-12-06: HOME Android SDK adb is now trusted Allow (bg-adb-fullpath); a
+    // non-trusted adb path keeps the deny control
+    let adb = e.fx.base.join("opt").join("tools").join("adb");
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::create_dir_all(adb.parent().unwrap()).unwrap();
+        std::fs::write(&adb, "#!/bin/sh\necho hi\n").unwrap();
+        std::fs::set_permissions(&adb, std::fs::Permissions::from_mode(0o755)).unwrap();
+    }
     let seed = format!("{} push /a/1.txt /sdcard/", adb.display());
     let next = format!("{} push /b/2.txt /sdcard/", adb.display());
     for (what, c) in [("seed", &seed), ("next", &next)] {

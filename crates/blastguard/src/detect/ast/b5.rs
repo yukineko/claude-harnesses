@@ -656,12 +656,49 @@ fn classify_walk(
         }
     };
     let sys_dir = |d: &str| SYSTEM_BIN_DIRS.contains(&d);
-    if name.contains('/') && !dirname(name).is_some_and(sys_dir) {
+    let in_trusted_prefix =
+        |s: &str| s.starts_with('/') && judge.scope.trusts_tool_program(s, None);
+    let prefix_trusted = in_trusted_prefix(name);
+    // A trusted path stays trusted only when no command of the line can write
+    // to it (or its directory / a parent); see `node_named::line_may_plant`.
+    // A HOME row (user-writable) is trusted only when the rest of the line is
+    // an allowlist of readers (ruling 2026-12-06): `node_named::home_row_plant`.
+    let tool_class = if name.starts_with('/') {
+        judge.scope.tool_program_class(name, None)
+    } else {
+        None
+    };
+    let trusted_tool = match tool_class {
+        None => false,
+        Some(crate::scope::ToolClass::System) => !super::node_named::line_may_plant(
+            commands,
+            idx,
+            k,
+            judge.scope.session_cwd(),
+            judge.scope.home_real(),
+            name,
+            &in_trusted_prefix,
+        ),
+        Some(crate::scope::ToolClass::Home) => !super::node_named::home_row_plant(
+            commands,
+            idx,
+            judge.scope.session_cwd(),
+            judge.scope.home_real(),
+            name,
+        ),
+    };
+    if name.contains('/') && (prefix_trusted || !dirname(name).is_some_and(sys_dir)) {
         let target = super::eval::resolve_at(&cmd.cwd, Value::Literal(name.to_string()));
         if let Some(d) = written_then_run(text, commands, idx, &target, Runner::Direct, judge) {
             return d;
         }
-        if basename(name) != "node" || super::node_named::line_unsafe_for_node(commands, idx) {
+        // Ruling 2026-12-05 (unchanged): a relative `node` stays judged as `node`
+        // unless the line may plant it / move PATH. Absolute paths only via the
+        // trusted-prefix table (`trusts_tool_program`).
+        let relative_node_ok = !name.starts_with('/')
+            && basename(name) == "node"
+            && !super::node_named::line_unsafe_for_node(commands, idx);
+        if !trusted_tool && !relative_node_ok {
             if depth == 0 && tracked_unmodified(text, commands, idx, &target, judge.scope) {
                 return Decision::Allow;
             }

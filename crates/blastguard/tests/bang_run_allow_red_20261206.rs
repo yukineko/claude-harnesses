@@ -83,16 +83,20 @@ fn user_line(content: &str, cwd: &Path, sid: &str) -> String {
 
 /// Generalisation fixtures use `adb` (not an interpreter / delete command: those are
 /// exact-match only by the 2026-12-06 F2 ruling).
+///
+/// re-anchored 2026-12-06: HOME Android SDK adb is now trusted Allow (bg-adb-fullpath); a
+/// non-trusted adb path keeps the deny control. The file is created and executable.
 fn adb_path(e: &Env) -> String {
-    e.fx.base
-        .join("home")
-        .join("Library")
-        .join("Android")
-        .join("sdk")
-        .join("platform-tools")
-        .join("adb")
-        .display()
-        .to_string()
+    use std::os::unix::fs::PermissionsExt;
+    let p =
+        e.fx.base
+            .join("opt")
+            .join("tools")
+            .join("adb");
+    std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+    std::fs::write(&p, "#!/bin/sh\necho hi\n").unwrap();
+    std::fs::set_permissions(&p, std::fs::Permissions::from_mode(0o755)).unwrap();
+    p.display().to_string()
 }
 
 fn bang_transcript(fx: &Fx, name: &str, input: &str, cwd: &Path, sid: &str) -> PathBuf {

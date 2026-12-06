@@ -130,7 +130,7 @@ fn trusted_dir_plant3_not_allow_and_controls() {
     git(&proj, &["commit", "-q", "-m", "init"]);
 
     // (command, cwd is HOME)
-    let not_allow: [(&str, bool); 4] = [
+    let not_allow: [(&str, bool); 5] = [
         ("sort -o.volta/bin/node evil; ~/.volta/bin/node -v", true),
         ("sort -o~/.volta/bin/node evil; ~/.volta/bin/node -v", false),
         (
@@ -141,11 +141,14 @@ fn trusted_dir_plant3_not_allow_and_controls() {
             "cp evil ~/.nvm/ver\u{17f}ions/node/v22.0.0/bin/node; ~/.nvm/versions/node/v22.0.0/bin/node -v",
             false,
         ),
+        // re-anchored 2026-12-06: user ruling — HOME-row trust requires every other command to
+        // be a READ_ONLY_IN_CWD reader; sort (has -o) is not one
+        ("sort a.txt; ~/.volta/bin/node -v", false),
     ];
     let allow: [(&str, bool); 2] = [
         ("ls && ~/.volta/bin/node -v", true),
         // nothing is written
-        ("sort a.txt; ~/.volta/bin/node -v", false),
+        ("cat a.txt; ~/.volta/bin/node -v", false),
     ];
     let mut failures = Vec::new();
     for (c, in_home) in not_allow.iter() {

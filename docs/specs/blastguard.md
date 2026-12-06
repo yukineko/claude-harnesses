@@ -2185,4 +2185,12 @@ driver セッションでは `ask` を出さない機構を blastguard 自身に
 - `adb pull` の書き込み先は system path の書き込み対象として判定する（`detect/system_paths.rs`）: `pull` より前の未知 option は Deny、operand 1 つの pull は cwd の `.` として判定し、cwd 不明は Deny。
 - B.5 の program file 信頼判定（git 管理下で未変更のファイル・driver の信頼 root）は `src/detect/ast/b5/trust.rs` にある（`b5.rs` から純粋移動。挙動は script-quarantine.md の B.5 節のとおり）。
 - テスト: `node_adb_allow_red_20261205.rs`、`node_gap_red_20261205.rs`、`node_adb_holes_red_20261205.rs`。
-- 証明しないこと: 表に無い writer の網羅性ではなく許可リストに依存すること自体の FP 量、`adb pull` のディレクトリ書き込み先の全形。
+
+### 絶対パスの adb / node（2026-12-06）
+
+- 信頼するインストール先は data 表 `TRUSTED_TOOL_DIRS`（`src/scope/tool_dirs.rs`）: `/opt/homebrew/bin`・`/usr/local/bin`・`/usr/bin`（`ToolClass::System`）、`HOME/Library/Android/sdk/platform-tools`・`HOME/.nvm/versions/node/*/bin`・`HOME/.volta/bin`・`HOME/.local/share/fnm/node-versions/*/installation/bin`（`ToolClass::Home`）。`*` は ちょうど 1 セグメント。basename が `adb` / `node` ちょうどで、相対パス・`./`・`..`・表外は信頼しない。相対 `./node` は従来の `line_unsafe_for_node` 判定のまま。
+- `ToolClass::Home`（ユーザーが書ける prefix）は許可リスト（`node_named::home_row_plant`）: 行の他のすべての単純コマンドの先頭語が `READ_ONLY_IN_CWD` の語と完全一致（大文字小文字・パス無し）でなければ信頼しない。wrapper（env / timeout / xargs / sh -c / eval）・未知の先頭語・command / process substitution・判定不能語・非 ASCII・プログラム/その dir/親を指す redirect はすべて非信頼。cwd は判定に使わない。`sort`（`-o`）・`uniq`・`file`・`rg`（`--pre`）は表に入れない。
+- `ToolClass::System` は deny-list（`node_named::line_may_plant`）のまま: プログラム・その dir・親を指す語/redirect（ASCII 大文字小文字を畳む）、cwd がその dir か祖先のときの表外コマンド、`REMOTE_EXEC_OR_COPY`（ssh/scp/rsync 等）と `host:path` 語、非 ASCII を含む行は非信頼。信頼を失った経路は B.5 Undetermined（自律モードで Deny）。
+- テスト: `adb_node_fullpath_allow_red_20261206.rs`、`adb_node_trusted_plant{,2,3,4,5}_red_20261206.rs`。
+- 証明しないこと: `READ_ONLY_IN_CWD` 各語の option に書き込み/exec が無いことの網羅（既知の例外は除外済み）、System 行の deny-list の網羅性、symlink を辿らない lexical 判定。
+- 証明しないこと（前節）: 表に無い writer の網羅性ではなく許可リストに依存すること自体の FP 量、`adb pull` のディレクトリ書き込み先の全形。

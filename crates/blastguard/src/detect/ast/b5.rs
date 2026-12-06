@@ -661,8 +661,16 @@ fn classify_walk(
     let prefix_trusted = in_trusted_prefix(name);
     // A trusted path stays trusted only when no command of the line can write
     // to it (or its directory / a parent); see `node_named::line_may_plant`.
-    let trusted_tool = prefix_trusted
-        && !super::node_named::line_may_plant(
+    // A HOME row (user-writable) is trusted only when the rest of the line is
+    // an allowlist of readers (ruling 2026-12-06): `node_named::home_row_plant`.
+    let tool_class = if name.starts_with('/') {
+        judge.scope.tool_program_class(name, None)
+    } else {
+        None
+    };
+    let trusted_tool = match tool_class {
+        None => false,
+        Some(crate::scope::ToolClass::System) => !super::node_named::line_may_plant(
             commands,
             idx,
             k,
@@ -670,7 +678,15 @@ fn classify_walk(
             judge.scope.home_real(),
             name,
             &in_trusted_prefix,
-        );
+        ),
+        Some(crate::scope::ToolClass::Home) => !super::node_named::home_row_plant(
+            commands,
+            idx,
+            judge.scope.session_cwd(),
+            judge.scope.home_real(),
+            name,
+        ),
+    };
     if name.contains('/') && (prefix_trusted || !dirname(name).is_some_and(sys_dir)) {
         let target = super::eval::resolve_at(&cmd.cwd, Value::Literal(name.to_string()));
         if let Some(d) = written_then_run(text, commands, idx, &target, Runner::Direct, judge) {

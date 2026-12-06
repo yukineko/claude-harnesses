@@ -217,6 +217,52 @@ const REMOTE_EXEC_OR_COPY: &[&str] = &[
     "ssh", "scp", "sftp", "rsync", "rclone", "mosh", "telnet", "nc", "socat",
 ];
 
+/// HOME-row (user-writable prefix) trust check, an ALLOWLIST (ruling
+/// 2026-12-06 after the deny-list rounds did not converge): true (= NOT
+/// trusted) unless every other command of the line has a head that is,
+/// byte for byte (no case folding, no path), an entry of [`READ_ONLY_IN_CWD`];
+/// the cwd plays no part. Any undeterminable word anywhere (command / process
+/// substitution, `$`), an undeterminable head, a non-ASCII byte, or a redirect
+/// target naming the program, its directory or a parent also makes it true.
+pub(super) fn home_row_plant(
+    commands: &[SimpleCommand],
+    idx: usize,
+    hook_cwd: Option<&str>,
+    home: Option<&str>,
+    prog: &str,
+) -> bool {
+    let non_ascii = |v: &Value| matches!(v, Value::Literal(s) if !s.is_ascii());
+    if !prog.is_ascii() {
+        return true;
+    }
+    let prog = prog.to_ascii_lowercase();
+    let prog = prog.as_str();
+    let Some(dir) = prog
+        .rsplit_once('/')
+        .map(|(d, _)| if d.is_empty() { "/" } else { d })
+    else {
+        return true;
+    };
+    commands.iter().enumerate().any(|(i, c)| {
+        let words_bad = c
+            .argv
+            .iter()
+            .any(|w| matches!(w.value, Value::Undetermined(_)) || non_ascii(&w.value));
+        let head_bad = i != idx
+            && !c.argv.first().is_some_and(
+                |w| matches!(&w.value, Value::Literal(s) if READ_ONLY_IN_CWD.contains(&s.as_str())),
+            );
+        let redirect_bad = c.redirects.iter().any(|r| match &r.target {
+            RedirTarget::Path(Value::Literal(s)) => {
+                !s.is_ascii() || word_touches(&c.cwd, hook_cwd, home, s, prog, dir)
+            }
+            RedirTarget::Path(Value::Undetermined(_)) => true,
+            _ => false,
+        });
+        words_bad || head_bad || redirect_bad
+    })
+}
+
 /// A `[user@]host:path` word: a `:` before the first `/` that is not a URL
 /// scheme (`scheme://`). Names a remote (or loopback) path.
 fn is_remote_spec(w: &str) -> bool {

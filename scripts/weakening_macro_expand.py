@@ -321,6 +321,99 @@ def expand_or_untouched_from_source(before: str, after: str, path: str, mask) ->
     return expand_or_untouched_is_safe(before, after, mb, ma, cb, ca, amb_b or amb_a)
 
 
+def plain_body_edit_from_source(before: str, after: str, path: str, mask):
+    """Returns `list[str] | False`: the (non-empty) names of changed plain
+    `#[test]` fns, or False. On the HAND-OFF route (no proven-safe shape
+    matched) a list skips the Undetermined and the hand-off is NEVER clean: the
+    caller appends one ackable `assertion-changed` finding per name (a
+    count-preserving body edit is not provably non-weakening), and False there
+    keeps Undetermined. On the earlier proven-safe-shape route the caller also
+    appends those findings, so a list only ADDS findings there, and False means
+    just "no extra finding" (the shape's own verdict stands). "Changed" ignores
+    comments and whitespace outside string/char literals only. A list is
+    returned only when the differences between base and
+    head lie inside plain top-level `#[test]` fns that the templates and
+    invocations never reach, and every attribute (`#[..]`, compared by raw text
+    with whitespace removed) inside each test span is identical on both sides.
+    Requires: no ambiguous lex and `_opaque` false on both sides; the
+    `macro_rules!` templates byte-identical and the same set; every text outside
+    the plain `#[test]` fns (invocations, helpers, consts, `use`s) byte-identical;
+    the same plain test names in the same order; every plain test whose text
+    changed is proven unreferenced by `_unreferenced_items` on both sides (its
+    name occurs only inside itself or other proven-unreferenced items). Anything
+    undeterminable answers False, which keeps the caller's Undetermined."""
+    sb: list = []
+    sa: list = []
+    mb = mask(before, path, sb)
+    ma = mask(after, path, sa)
+    cb, amb_b = _classify_spans(before, sb)
+    ca, amb_a = _classify_spans(after, sa)
+    if amb_b or amb_a or _opaque(mb) or _opaque(ma):
+        return False
+    tb, ta = _templates(mb), _templates(ma)
+    if not tb or not ta or set(tb) != set(ta):
+        return False
+    if any(before[tb[n][0]:tb[n][1]] != after[ta[n][0]:ta[n][1]] for n in tb):
+        return False
+    tests_b = _test_items(mb, list(tb.values()))
+    tests_a = _test_items(ma, list(ta.values()))
+    if tests_b is None or tests_a is None or len(tests_b) != len(tests_a):
+        return False
+
+    def names(masked, tests):
+        out = []
+        for s, e in tests:
+            m = re.search(r"\bfn\s+([A-Za-z_][A-Za-z0-9_]*)", masked[s:e])
+            if m is None:
+                return None
+            out.append(m.group(1))
+        return out
+
+    nb, na = names(mb, tests_b), names(ma, tests_a)
+    if nb is None or nb != na or len(set(nb)) != len(nb):
+        return False
+    rest_b, rest_a = _rest(before, mb, tests_b), _rest(after, ma, tests_a)
+    if rest_b is None or rest_a is None or rest_b != rest_a:
+        return False
+    def skel(raw, spans, a, b):
+        """The span with comments, and whitespace OUTSIDE string/char literals,
+        removed; literal contents (inner whitespace included) are kept verbatim,
+        so `"a b"` -> `"ab"` is a change. `spans` are the lexer's blanked spans."""
+        cm = [(x, y) for x, y in spans if raw.startswith(("//", "/*"), x)]
+        lit = [(x, y) for x, y in spans if not raw.startswith(("//", "/*"), x)]
+        return "".join(
+            raw[k] for k in range(a, b)
+            if not any(x <= k < y for x, y in cm)
+            and not (raw[k].isspace() and not any(x <= k < y for x, y in lit)))
+
+    # a change proven to be whitespace / comments only is not a change here
+    changed = [n for n, (a, b), (c, d) in zip(nb, tests_b, tests_a)
+               if skel(before, sb, a, b) != skel(after, sa, c, d)]
+    if not changed:
+        return False
+
+    def attrs(raw, masked, s, e):
+        out = []
+        for m in _ATTR_RE.finditer(masked, s, e):
+            cl = _close(masked, m.end() - 1)
+            if cl is None:
+                return None
+            out.append(re.sub(r"\s+", "", raw[m.start():cl + 1]))
+        return out
+
+    for n, (a, b), (c, d) in zip(nb, tests_b, tests_a):
+        ab, aa = attrs(before, mb, a, b), attrs(after, ma, c, d)
+        if ab is None or aa is None or ab != aa:
+            return False  # an attribute (`#[cfg(any())]`, `#[ignore]`, ...) changed
+    cob, coa = _const_items(mb), _const_items(ma)
+    fb, fa = _fn_bodies(mb), _fn_bodies(ma)
+    if cob is None or coa is None or fb is None or fa is None:
+        return False
+    ub = _unreferenced_items(before, mb, cob, fb, tests_b, cb)
+    ua = _unreferenced_items(after, ma, coa, fa, tests_a, ca)
+    return changed if all(n in ub and n in ua for n in changed) else False
+
+
 def _is_idc(ch: str) -> bool:
     return ch.isalnum() or ch == "_"
 

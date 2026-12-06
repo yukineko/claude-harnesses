@@ -100,11 +100,20 @@ pub(super) fn line_unsafe_for_node(commands: &[SimpleCommand], idx: usize) -> bo
         .any(|(i, c)| i != idx && !other_is_safe(c))
 }
 
+/// `a` is `b` or a path-ancestor of `b` (both ASCII-case-folded, no trailing slash).
+fn is_ancestor_or_same(a: &str, b: &str) -> bool {
+    let a = a.trim_end_matches('/');
+    a.is_empty() || a == b || b.strip_prefix(a).is_some_and(|rest| rest.starts_with('/'))
+}
+
 /// Whether `word` (or its `key=VALUE` / `--opt=VALUE` value part) names `prog`,
 /// its directory, a parent of either, or anything under the directory.
+/// `prog` / `dir` are ASCII-case-folded by the caller and every spelling is
+/// folded here (APFS is case-insensitive: `~/.VOLTA/bin/node` is `~/.volta/...`).
 /// An undeterminable word counts as naming it (fail closed).
 fn word_touches(cwd: &Value, hook_cwd: Option<&str>, word: &str, prog: &str, dir: &str) -> bool {
-    let parts = [word, word.split_once('=').map_or("", |(_, v)| v)];
+    let word = word.to_ascii_lowercase();
+    let parts = [word.as_str(), word.split_once('=').map_or("", |(_, v)| v)];
     parts.iter().any(|w| {
         if w.is_empty() || w.starts_with('-') && !w.contains('/') {
             return false;
@@ -127,6 +136,7 @@ fn word_touches(cwd: &Value, hook_cwd: Option<&str>, word: &str, prog: &str, dir
         };
         match super::eval::resolve_at(&base, Value::Literal((*w).to_string())) {
             Value::Literal(r) => {
+                let r = r.to_ascii_lowercase();
                 let r = r.trim_end_matches('/');
                 let r = if r.is_empty() { "/" } else { r };
                 let under = |a: &str, b: &str| {
@@ -141,15 +151,42 @@ fn word_touches(cwd: &Value, hook_cwd: Option<&str>, word: &str, prog: &str, dir
     })
 }
 
+/// DATA: command names that write nothing when run with an implicit
+/// working directory (no extraction, no checkout, no install). Anything else
+/// running in the trusted directory or an ancestor of it makes the path
+/// untrusted: `tar xf a.tar`, `unzip`, `cpio -i`, `git checkout` extract into
+/// the cwd without naming the target.
+const READ_ONLY_IN_CWD: &[&str] = &[
+    "ls", "cat", "head", "tail", "grep", "egrep", "fgrep", "rg", "wc", "echo", "printf", "pwd",
+    "true", "false", "test", "[", "stat", "file", "which", "cd", "date", "uname", "whoami", "id",
+    "basename", "dirname", "realpath", "readlink", "sort", "uniq", "cut", "tr", "diff", "cmp",
+];
+
+/// Whether `c` runs with an effective cwd that is the program's directory or an
+/// ancestor of it (unknown cwd counts as an ancestor).
+fn cwd_covers_dir(c: &SimpleCommand, hook_cwd: Option<&str>, dir: &str) -> bool {
+    let cwd = match &c.cwd {
+        Value::Literal(d) => Some(d.as_str()),
+        Value::Undetermined(_) => hook_cwd,
+    };
+    match cwd {
+        Some(d) if d.starts_with('/') => is_ancestor_or_same(&d.to_ascii_lowercase(), dir),
+        _ => true,
+    }
+}
+
 /// Whether any command of the line may write to the trusted program `prog`
 /// (an absolute lexical path): a redirect target or any operand of ANY command
-/// that names `prog`, a parent of it, or anything in its directory. This is a
-/// superset of the write-target set (every word is treated as a possible
-/// target), so a writer the line spells in any form (`mv`, `cp`, `install`,
-/// `ln`, `dd of=`, `curl -o`, `tar -C`, `cd DIR && cp x adb`) is caught, and an
-/// undeterminable word or redirect target fails closed. The program word of the
-/// invocation itself (`idx`, at `head`) and the head word of another command
-/// that is itself a trusted tool path are not counted.
+/// that names `prog`, a parent of it, or anything in its directory (compared
+/// ASCII-case-folded). This is a superset of the write-target set (every word
+/// is treated as a possible target), so a writer the line spells in any form
+/// (`mv`, `cp`, `install`, `ln`, `dd of=`, `curl -o`, `tar -C`,
+/// `cd DIR && cp x adb`) is caught, and an undeterminable word or redirect
+/// target fails closed. A command that runs with the program's directory (or an
+/// ancestor, or an unknown cwd) as its working directory must be in
+/// [`READ_ONLY_IN_CWD`], since extractors write there without naming it. The
+/// program word of the invocation itself (`idx`, at `head`) and the head word of
+/// another command that is itself a trusted tool path are not counted.
 pub(super) fn line_may_plant(
     commands: &[SimpleCommand],
     idx: usize,
@@ -158,6 +195,8 @@ pub(super) fn line_may_plant(
     prog: &str,
     is_trusted_head: &dyn Fn(&str) -> bool,
 ) -> bool {
+    let prog = prog.to_ascii_lowercase();
+    let prog = prog.as_str();
     let Some(dir) = prog
         .rsplit_once('/')
         .map(|(d, _)| if d.is_empty() { "/" } else { d })
@@ -172,7 +211,22 @@ pub(super) fn line_may_plant(
             },
             _ => false,
         });
+        let head_trusted = c.argv.first().is_some_and(|w| match &w.value {
+            Value::Literal(s) => is_trusted_head(s),
+            Value::Undetermined(_) => false,
+        });
+        let implicit_write = i != idx
+            && !head_trusted
+            && !c.argv.is_empty()
+            && cwd_covers_dir(c, hook_cwd, dir)
+            && !c.argv.first().is_some_and(|w| match &w.value {
+                Value::Literal(s) => {
+                    READ_ONLY_IN_CWD.contains(&s.rsplit('/').next().unwrap_or(s.as_str()))
+                }
+                Value::Undetermined(_) => false,
+            });
         redirect_hit
+            || implicit_write
             || c.argv.iter().enumerate().any(|(j, w)| match &w.value {
                 Value::Literal(s) => {
                     let is_head = if i == idx {

@@ -116,7 +116,6 @@ fn make_exe(p: &Path) {
 // TODO(backlog): file the id for trusted-dir plant (case-fold, no-target writers) and put it
 // in the ignore reason.
 #[test]
-#[ignore = "RED(pending)"]
 fn trusted_dir_plant2_not_allow_and_controls() {
     let fx = fixture();
     let home = fx.base.join("home");

@@ -259,7 +259,10 @@ pub(super) fn home_row_plant(
             RedirTarget::Path(Value::Undetermined(_)) => true,
             _ => false,
         });
-        words_bad || head_bad || redirect_bad
+        // A prefix assignment (`PATH=/tmp/evil cat x`, `FOO=1 adb devices`) or a
+        // bare assignment statement changes what an allowlisted name runs.
+        let assigns = !c.assignments.is_empty();
+        words_bad || head_bad || redirect_bad || assigns
     })
 }
 

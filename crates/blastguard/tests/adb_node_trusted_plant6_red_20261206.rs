@@ -112,7 +112,6 @@ fn make_exe(p: &Path) {
 
 // TODO(backlog): file the id for the prefix-assignment hole and put it in the ignore reason.
 #[test]
-#[ignore = "RED(pending)"]
 fn trusted_home_rows_need_assignment_free_line() {
     let fx = fixture();
     let home = fx.base.join("home");

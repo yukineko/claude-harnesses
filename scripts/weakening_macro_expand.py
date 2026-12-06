@@ -333,28 +333,18 @@ def _classify_spans(raw: str, spans):
     suffixed string, the lexer as a raw string plus a comment), or a raw string
     whose `r` follows an identifier character or a quote other than as a lone
     `b` / `c` prefix; or a file start rustc strips before lexing, which the
-    lexer does not: a shebang (`#!` at byte 0 whose next non-blank,
-    non-comment character is not `[`) or frontmatter (`---` after optional
-    leading whitespace). Block comments followed by a name are fine. The caller
-    refuses every const cut on an ambiguous side. EXACTLY these cases are
-    checked; any other way the hand-written lexer could disagree with rustc is
-    NOT detected."""
+    lexer does not: raw text starting with `#!` unless the very next character
+    is `[` (nothing in between, so no comment or blank is modelled), frontmatter
+    (`---` after optional leading whitespace), or a U+FEFF anywhere in the text.
+    Block comments followed by a name are fine. The caller refuses every const
+    cut on an ambiguous side. EXACTLY these cases are checked; any other way the
+    hand-written lexer could disagree with rustc is NOT detected."""
     comments = [(a, b) for a, b in spans if raw.startswith(("//", "/*"), a)]
     n = len(raw)
     if raw.lstrip().startswith("---"):
         return comments, True
-    if raw.startswith("#!"):
-        i = 2
-        starts = dict(comments)
-        while i < n:
-            if raw[i].isspace():
-                i += 1
-            elif i in starts:
-                i = starts[i]
-            else:
-                break
-        if i >= n or raw[i] != "[":
-            return comments, True
+    if "﻿" in raw or (raw.startswith("#!") and raw[2:3] != "["):
+        return comments, True
     for a, b in spans:
         if raw.startswith(("//", "/*"), a):
             continue

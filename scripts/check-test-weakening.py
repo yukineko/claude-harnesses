@@ -346,7 +346,7 @@ def _matching_brace(src: str, open_idx: int) -> int | None:
 
 
 def _mask_noncode(src: str, path: str, comments: "list | None" = None) -> str:
-    """`src` with every comment and string/char literal blanked to spaces; a list passed as `comments` collects EVERY blanked (start, end) span, comments and literals alike (the ONE lexer; `weakening_macro_expand` classifies them and fails closed on a literal suffix or an ident-char-preceded raw prefix).
+    """`src` with every comment and string/char literal blanked to spaces; a list passed as `comments` collects EVERY blanked (start, end) span, comments and literals alike (the ONE lexer; `weakening_macro_expand` classifies them and fails closed on a literal suffix, an ident-char-preceded raw prefix, frontmatter, U+FEFF, or `#!` not directly followed by `[`).
 
     Length and newlines are preserved, so every index into the result is also an
     index into `src` and the two can be sliced interchangeably.

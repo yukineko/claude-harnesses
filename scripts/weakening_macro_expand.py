@@ -515,7 +515,9 @@ def _opaque(masked: str) -> bool:
     # names a non-std `use` must not import: any macro called as `name!`, any
     # attribute / derive name the file uses, and `json`
     used = {"json"}
-    used.update(m.group(2) for m in _MACRO_CALL_RE.finditer(masked))
+    for m in _MACRO_CALL_RE.finditer(masked):
+        used.update(_IDENT_RE.findall(m.group(1)))  # call path prefixes
+    used.update(m.group(2)for m in _MACRO_CALL_RE.finditer(masked))
     for m in _ATTR_RE.finditer(masked):
         cl = _close(masked, m.end() - 1)
         if cl is not None:
@@ -529,9 +531,15 @@ def _opaque(masked: str) -> bool:
             root = segs[0]
             if root in _STD_ROOTS:
                 if len(segs) == 1 and (alias or glob):
-                    return True  # `use std as x` / `use std::*`-less root alias
+                    return True  # a bare std/core/alloc leaf that is aliased or globbed
                 continue
             if glob or alias:
+                return True
+            # a foreign path must not re-introduce an allowlisted root name
+            # (`use evil::std;`, `use {super::serde_json};`), and a serde_json
+            # path must not lead to std/core/alloc
+            if (root != "serde_json" and ({"serde_json"} | _STD_ROOTS).intersection(segs)) or (
+                    root == "serde_json" and _STD_ROOTS.intersection(segs)):
                 return True
             if _STD_MACROS.intersection(segs) or set(defs).intersection(segs):
                 return True

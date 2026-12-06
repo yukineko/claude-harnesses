@@ -60,7 +60,10 @@ class P2Real(unittest.TestCase):
     def test_real_p2_requirements_pins_edit_is_ackable_not_undetermined(self) -> None:
         rc, out = self.run_gate()
         self.assertNotEqual(rc, 2, f"p2real: output={out!r}")
-        self.assertNotIn("undetermined", out, f"p2real: output={out!r}")
+        # the fixture's own test name contains the word, so match the verdict text
+        self.assertNotIn("check-test-weakening: undetermined", out, f"p2real: output={out!r}")
+        self.assertNotIn("inside a macro_rules! template in a file that exists",
+                         out, f"p2real: output={out!r}")
         self.assertEqual(rc, 1, f"p2real: want an ackable finding (1); output={out!r}")
         kinds = [k for k in KINDS if k in out]
         self.assertTrue(kinds, f"p2real: no known kind printed; output={out!r}")

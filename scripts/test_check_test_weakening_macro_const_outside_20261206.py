@@ -497,6 +497,30 @@ class MacroConstOutside(unittest.TestCase):
                                               text.replace("{}", "1"))
                 self.assertNotEqual(rc, 0, f"o1 {kind}: output={out!r}")
 
+    # ---- eleventh round (p1): literal suffix hides a false raw-string opener ----
+
+    def test_p1_literal_suffix_then_raw_string_blocks(self) -> None:
+        cases = {
+            "str_suffix": (r'stringify!("a"r"\"//"); assert!(LIMIT < 5);',
+                           r'stringify!("b"r"\" ) \"");'),
+            "int_suffix": (r'stringify!(1r"\"//"); assert!(LIMIT < 5);',
+                           r'stringify!(1r"\" ) \"");'),
+            "char_suffix": (r"stringify!('a'r" + r'"\"//"); assert!(LIMIT < 5);',
+                            r"stringify!('b'r" + r'"\" ) \"");'),
+            "br_suffix": (r'stringify!("a"br"\"//"); assert!(LIMIT < 5);',
+                          r'stringify!("b"br"\" ) \"");'),
+        }
+        for kind, (line1, line2) in cases.items():
+            with self.subTest(kind=kind):
+                self.setUp()
+                tmpl = TEMPLATE.replace("assert_eq!(" + chr(36) + "v, 1);", line1 + "\n" + line2)
+                self.assertIn(line1, tmpl)
+                self.assertIn(line2, tmpl)
+                const = "const LIMIT: u32 = {};\n\n"
+                rc, out = self.base_then_head(const.format(1) + tmpl + INVOCATIONS,
+                                              const.format(2) + tmpl + INVOCATIONS)
+                self.assertNotEqual(rc, 0, f"p1 {kind}: output={out!r}")
+
 
 if __name__ == "__main__":
     unittest.main()

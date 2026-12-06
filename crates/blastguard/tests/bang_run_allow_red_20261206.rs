@@ -170,7 +170,6 @@ fn finish(failures: Vec<String>) {
 const IGN: &str = "RED(pending): bang-run allow; un-ignore when implemented";
 
 #[test]
-#[ignore = "RED(pending): bang-run allow; un-ignore when implemented"]
 fn case1_allow_after_bang_run_machine_wide() {
     let _ = IGN;
     let e = setup("c1");
@@ -196,7 +195,6 @@ fn case1_allow_after_bang_run_machine_wide() {
 }
 
 #[test]
-#[ignore = "RED(pending): bang-run allow; un-ignore when implemented"]
 fn case2_different_cwd_not_allow() {
     let e = setup("c2");
     let mut f = Vec::new();
@@ -226,7 +224,6 @@ fn case2_different_cwd_not_allow() {
 }
 
 #[test]
-#[ignore = "RED(pending): bang-run allow; un-ignore when implemented"]
 fn case3_different_string_not_allow() {
     let e = setup("c3");
     let mut f = Vec::new();
@@ -250,7 +247,6 @@ fn case3_different_string_not_allow() {
 }
 
 #[test]
-#[ignore = "RED(pending): bang-run allow; un-ignore when implemented"]
 fn case4_system_harm_stays_deny() {
     let e = setup("c4");
     let mut f = Vec::new();
@@ -278,7 +274,6 @@ fn case4_system_harm_stays_deny() {
 }
 
 #[test]
-#[ignore = "RED(pending): bang-run allow; un-ignore when implemented"]
 fn case5_assistant_text_is_not_a_bang_run() {
     let e = setup("c5");
     let mut f = Vec::new();
@@ -316,7 +311,6 @@ fn case5_assistant_text_is_not_a_bang_run() {
 }
 
 #[test]
-#[ignore = "RED(pending): bang-run allow; un-ignore when implemented"]
 fn case6_unreadable_transcript_gives_no_allow() {
     let e = setup("c6");
     let mut f = Vec::new();
@@ -341,7 +335,6 @@ fn case6_unreadable_transcript_gives_no_allow() {
 }
 
 #[test]
-#[ignore = "RED(pending): bang-run allow; un-ignore when implemented"]
 fn case7_deny_suggests_ready_bang_line() {
     let e = setup("c7");
     let mut f = Vec::new();
@@ -357,7 +350,6 @@ fn case7_deny_suggests_ready_bang_line() {
 }
 
 #[test]
-#[ignore = "RED(pending): bang-run allow; un-ignore when implemented"]
 fn case8_cd_prefix_is_normalised() {
     let e = setup("c8");
     let mut f = Vec::new();
@@ -397,7 +389,6 @@ fn case8_cd_prefix_is_normalised() {
 }
 
 #[test]
-#[ignore = "RED(pending): bang-run allow; un-ignore when implemented"]
 fn case9_system_harm_deny_offers_no_bang_line() {
     let e = setup("c9");
     let mut f = Vec::new();
@@ -458,7 +449,6 @@ fn mkdirs(e: &Env, names: &[&str]) -> Vec<PathBuf> {
 }
 
 #[test]
-#[ignore = "RED(pending): bang-run allow; un-ignore when implemented"]
 fn case10_cwd_generalisation() {
     let e = setup("c10");
     let mut f = Vec::new();
@@ -485,7 +475,6 @@ fn case10_cwd_generalisation() {
 }
 
 #[test]
-#[ignore = "RED(pending): bang-run allow; un-ignore when implemented"]
 fn case11_relative_path_does_not_generalise_across_cwd() {
     let e = setup("c11");
     let mut f = Vec::new();
@@ -518,7 +507,6 @@ fn path_variants(e: &Env) -> (Vec<String>, String, String, String) {
 }
 
 #[test]
-#[ignore = "RED(pending): bang-run allow; un-ignore when implemented"]
 fn case12_path_argument_generalisation() {
     let e = setup("c12");
     let mut f = Vec::new();
@@ -550,7 +538,6 @@ fn case12_path_argument_generalisation() {
 }
 
 #[test]
-#[ignore = "RED(pending): bang-run allow; un-ignore when implemented"]
 fn case13_zero_prior_runs_path_variant_not_allow() {
     let e = setup("c13");
     let mut f = Vec::new();
@@ -575,7 +562,6 @@ fn case13_zero_prior_runs_path_variant_not_allow() {
 }
 
 #[test]
-#[ignore = "RED(pending): bang-run allow; un-ignore when implemented"]
 fn case14_one_session_is_enough_to_generalise() {
     let e = setup("c14");
     let mut f = Vec::new();
@@ -602,7 +588,6 @@ fn case14_one_session_is_enough_to_generalise() {
 }
 
 #[test]
-#[ignore = "RED(pending): bang-run allow; un-ignore when implemented"]
 fn case15_system_harm_never_generalises() {
     let e = setup("c15");
     let mut f = Vec::new();

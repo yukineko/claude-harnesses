@@ -130,6 +130,47 @@ class PlainBodyInTemplateFile(unittest.TestCase):
                 rc, out = self.run_gate(head, base)
                 self.assertNotEqual(rc, 0, f"r5 {kind}: output={out!r}")
 
+    # ---- regression cases for the fix (r6..r8) ----
+
+    PLAIN_V = "#[test]\nfn plain() {\n    let v = f();\n    assert_eq!(v, 1);\n}\n\n"
+    PRE_G = F + "fn g() -> i32 {\n    2\n}\n\n"
+
+    def _vbase(self) -> str:
+        return self._base(plain=self.PLAIN_V, pre=self.PRE_G)
+
+    def test_r6_attribute_added_above_plain_is_not_clean(self) -> None:
+        base = self._vbase()
+        cases = {
+            "cfg_any_empty": "#[test]\n#[cfg(any())]\nfn plain() {",
+            "cfg_attr_ignore": "#[test]\n#[cfg_attr(all(), ignore)]\nfn plain() {",
+        }
+        for kind, hdr in cases.items():
+            with self.subTest(kind=kind):
+                head = base.replace("#[test]\nfn plain() {", hdr)
+                self.assertNotEqual(head, base)
+                rc, out = self.run_gate(head, base)
+                self.assertNotEqual(rc, 0, f"r6 {kind}: output={out!r}")
+
+    def test_r7_tautology_is_ackable_assertion_changed(self) -> None:
+        base = self._vbase()
+        head = base.replace("let v = f();", "let v = 1;")
+        self.assertNotEqual(head, base)
+        rc, out = self.run_gate(head, base)
+        self.assertEqual(rc, 1, f"r7: output={out!r}")
+        self.assertIn("assertion-changed", out, f"r7: output={out!r}")
+        msg = ("change plain test\n\n"
+               f"test-weakening-justified: {PATH}:assertion-changed - tautology on purpose\n")
+        rc2, out2 = self.run_gate(head, base, msg)
+        self.assertEqual(rc2, 0, f"r7 acked: output={out2!r}")
+
+    def test_r8_both_assertion_and_binding_changed_blocks(self) -> None:
+        base = self._vbase()
+        head = base.replace("assert_eq!(v, 1);", "assert_eq!(v, 2);").replace(
+            "let v = f();", "let v = g();")
+        self.assertNotEqual(head, base)
+        rc, out = self.run_gate(head, base)
+        self.assertEqual(rc, 1, f"r8: output={out!r}")
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -656,12 +656,13 @@ fn classify_walk(
         }
     };
     let sys_dir = |d: &str| SYSTEM_BIN_DIRS.contains(&d);
-    if name.contains('/') && !dirname(name).is_some_and(sys_dir) {
+    let trusted_tool = name.starts_with('/') && judge.scope.trusts_tool_program(name, None);
+    if name.contains('/') && (trusted_tool || !dirname(name).is_some_and(sys_dir)) {
         let target = super::eval::resolve_at(&cmd.cwd, Value::Literal(name.to_string()));
         if let Some(d) = written_then_run(text, commands, idx, &target, Runner::Direct, judge) {
             return d;
         }
-        if basename(name) != "node" || super::node_named::line_unsafe_for_node(commands, idx) {
+        if !trusted_tool {
             if depth == 0 && tracked_unmodified(text, commands, idx, &target, judge.scope) {
                 return Decision::Allow;
             }

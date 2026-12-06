@@ -314,6 +314,7 @@ mod checkout;
 mod deletion_roots;
 pub(crate) mod managed_places;
 mod reading;
+mod tool_dirs;
 pub(crate) use reading::Reading;
 
 use case_fold::is_case_only_same_entry;

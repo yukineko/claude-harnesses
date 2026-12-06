@@ -118,7 +118,6 @@ fn make_exe(p: &Path) {
 
 // TODO(backlog): file the id for adb/node full-path Allow and put it in the ignore reason.
 #[test]
-#[ignore = "RED(pending): adb/node full-path; un-ignore when fixed"]
 fn adb_node_full_path_allow_and_controls() {
     let fx = fixture();
     let home = fx.base.join("home");

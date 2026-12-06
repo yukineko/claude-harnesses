@@ -1872,15 +1872,14 @@ def scan(repo: str, base: str, pending_msg=None) -> list:
                 reanchor, mk = (template_reanchor_detail(before_src, after_src, rep) if whole else None), (lambda t: _mask_noncode(t, rep))
                 argchg = ((reanchor_args_detail(before_src, after_src, mk, AT := (TEST_ATTR_RE, IGNORE_ATTR_RE, SHOULD_PANIC_RE))
                            or realshape_detail(before_src, after_src, mk, AT)) if whole and reanchor is None else None)
-                hand = whole and reanchor is None and argchg is None and weakening_macro_expand.plain_body_edit_from_source(before_src, after_src, rep, _mask_noncode)  # names of changed unreached plain #[test]s, else False; never clean: each gets an ackable finding below
-                if reanchor is None and argchg is None and not hand:
+                if reanchor is None and argchg is None and not (whole and weakening_macro_expand.plain_body_edit_from_source(before_src, after_src, rep, _mask_noncode)):  # hand-off: it skips the Undetermined only; the ackable finding is appended below, for every route
                     raise Undetermined(
                         f"{rep}: #[test] inside a macro_rules! template in a file that exists at the base "
                         "-- the change is not one of the proven-safe shapes (invocation counting included), "
                         "so removed generated tests cannot be ruled out"
                     )
                 found = findings_for(rep, before, after)
-                found += [(rep, KIND_ASSERTION_REMOVED, reanchor) if reanchor else (rep, KIND_ASSERTION_CHANGED, argchg)] if (reanchor or argchg) else [(rep, KIND_ASSERTION_CHANGED, f"plain #[test] {n} body changed in a macro-template file; not provable as non-weakening -- ack with a reason") for n in hand if not any(n in d for _, _, d in found)]
+                found += [(rep, KIND_ASSERTION_REMOVED, reanchor) if reanchor else (rep, KIND_ASSERTION_CHANGED, argchg)] if (reanchor or argchg) else []
             else:
                 found = findings_for(rep, before, after)
             if before_src and (before["template_tests"] or after["template_tests"]):
@@ -1889,6 +1888,7 @@ def scan(repo: str, base: str, pending_msg=None) -> list:
                     after_src, _mask_noncode(after_src, rep), rep, Undetermined)
                 if lost and (rep, KIND_ASSERTION_REMOVED) not in {(p, k) for p, k, _ in found}:
                     found.append((rep, KIND_ASSERTION_REMOVED, lost))
+                found += [(rep, KIND_ASSERTION_CHANGED, f"plain #[test] {n} body changed in a macro-template file; not provable as non-weakening -- ack with a reason") for n in (whole and weakening_macro_expand.plain_body_edit_from_source(before_src, after_src, rep, _mask_noncode) or [])]  # any route (proven-safe shape or hand-off): a changed plain #[test] body is never clean, only ackable
         # A file that did not exist at the base cannot have had existing
         # coverage weakened, so the ignore-added finding is lifted for it
         # (old_is_new, captured before the body-file remap above). For a Rust

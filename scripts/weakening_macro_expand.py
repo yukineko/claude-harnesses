@@ -370,8 +370,15 @@ def plain_body_edit_from_source(before: str, after: str, path: str, mask) -> boo
     rest_b, rest_a = _rest(before, mb, tests_b), _rest(after, ma, tests_a)
     if rest_b is None or rest_a is None or rest_b != rest_a:
         return False
+    def skel(raw, comments, a, b):
+        """The span with whitespace and comments removed (strings kept raw)."""
+        cs = comments or []
+        return "".join(ch for k, ch in enumerate(raw[a:b], a)
+                       if not ch.isspace() and not any(x <= k < y for x, y in cs))
+
+    # a change proven to be whitespace / comments only is not a change here
     changed = [n for n, (a, b), (c, d) in zip(nb, tests_b, tests_a)
-               if before[a:b] != after[c:d]]
+               if skel(before, cb, a, b) != skel(after, ca, c, d)]
     if not changed:
         return False
 

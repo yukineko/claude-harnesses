@@ -75,7 +75,7 @@ clamped to 1..=168).
   is undetermined (unsupported). It checks against OSV and CISA KEV; exit 0
   clean or not_applicable, 1 violation or undetermined, 2 usage error.
   Known limit: yarn Berry lockfiles are unsupported; uv/pip index settings
-  are only detected from pip.conf, uv.toml, pyproject.toml and env vars.
+  are only detected from pip.conf (project, /etc, HOME, XDG_CONFIG_HOME, macOS Application Support, PIP_CONFIG_FILE), uv.toml, pyproject.toml and env vars; an unreadable one is undetermined. Symlinked lockfiles/directories are not followed and make the scan undetermined; pnpm `link:` deps are members only inside pnpm-workspace.yaml `packages` globs.
 - `hostaudit deps scan-all` scans every repo path listed in
   `~/.hostaudit/deps-targets.json` (JSON array) and appends one row per repo
   to `~/.hostaudit/deps-reports.jsonl`; a missing/empty/unparsable targets

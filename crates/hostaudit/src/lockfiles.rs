@@ -179,6 +179,19 @@ fn walk(root: &Path, dir: &Path, rd: std::fs::ReadDir, depth: usize, d: &mut Dis
                     rel_of(root, &path)
                 )),
             }
+        } else if ft.is_symlink() {
+            // Never skipped silently: a symlinked lockfile or directory is not
+            // followed (loops, escapes from the scan root), so it is reported
+            // and the scan becomes undetermined.
+            let relevant = kind_of(&name).is_some()
+                || (!SKIP_DIRS.contains(&name.as_str())
+                    && std::fs::metadata(&path).map_or(true, |m| m.is_dir()));
+            if relevant {
+                d.errors.push(format!(
+                    "{}: symlink (lockfile or directory) not followed",
+                    rel_of(root, &path)
+                ));
+            }
         } else if ft.is_file() {
             if let Some(kind) = kind_of(&name) {
                 d.files.push(LockFile {
@@ -599,6 +612,117 @@ fn parse_pnpm_key(key: &str) -> Option<(String, String)> {
     Some((base[..at].to_string(), base[at + 1..].to_string()))
 }
 
+/// `packages` globs of `<dir>/pnpm-workspace.yaml`. A missing, unreadable or
+/// unparsable file is `Err` (the caller treats `link:` deps as undetermined).
+fn pnpm_workspace_globs(dir: &Path) -> Result<Vec<String>, String> {
+    let p = dir.join("pnpm-workspace.yaml");
+    let Some(t) = read_opt(&p)? else {
+        return Err("pnpm-workspace.yaml is missing".into());
+    };
+    let v: serde_yaml_ng::Value = serde_yaml_ng::from_str(&t)
+        .map_err(|e| format!("pnpm-workspace.yaml cannot be parsed ({e})"))?;
+    let Some(seq) = ykey(&v, "packages").and_then(serde_yaml_ng::Value::as_sequence) else {
+        return Err("pnpm-workspace.yaml has no `packages` list".into());
+    };
+    seq.iter()
+        .map(|x| {
+            x.as_str()
+                .map(str::to_string)
+                .ok_or_else(|| "pnpm-workspace.yaml: a `packages` entry is not a string".into())
+        })
+        .collect()
+}
+
+fn glob_segments_match(pat: &[&str], path: &[&str]) -> Option<bool> {
+    match pat.split_first() {
+        None => Some(path.is_empty()),
+        Some((&"**", rest)) => {
+            for i in 0..=path.len() {
+                if glob_segments_match(rest, &path[i..])? {
+                    return Some(true);
+                }
+            }
+            Some(false)
+        }
+        Some((seg, rest)) => {
+            if seg.contains(['[', ']', '{', '}', '?', '\\']) {
+                return None; // glob syntax not understood: cannot judge
+            }
+            let Some((first, tail)) = path.split_first() else {
+                return Some(false);
+            };
+            let parts: Vec<&str> = seg.split('*').collect();
+            let ok = if parts.len() == 1 {
+                *seg == *first
+            } else {
+                let (head, last) = (parts[0], parts[parts.len() - 1]);
+                first.len() >= head.len() + last.len()
+                    && first.starts_with(head)
+                    && first.ends_with(last)
+                    && {
+                        let mut cur = &first[head.len()..first.len() - last.len()];
+                        let mut good = true;
+                        for mid in &parts[1..parts.len() - 1] {
+                            match cur.find(mid) {
+                                Some(i) => cur = &cur[i + mid.len()..],
+                                None => {
+                                    good = false;
+                                    break;
+                                }
+                            }
+                        }
+                        good
+                    }
+            };
+            if ok {
+                glob_segments_match(rest, tail)
+            } else {
+                Some(false)
+            }
+        }
+    }
+}
+
+/// `Some(true)` = target (relative to the lock dir) matches a positive glob and
+/// no `!` glob; `Some(false)` = inside the lock dir but not a member;
+/// `None` = escapes the lock dir / absolute / unjudgeable glob.
+fn pnpm_link_in_workspace(target: &str, globs: &[String]) -> Option<bool> {
+    if target.starts_with('/') {
+        return None;
+    }
+    let mut segs: Vec<&str> = Vec::new();
+    for s in target.split('/') {
+        match s {
+            "" | "." => {}
+            ".." => {
+                segs.pop()?;
+            }
+            x => segs.push(x),
+        }
+    }
+    let mut member = false;
+    for g in globs {
+        let (neg, g) = match g.strip_prefix('!') {
+            Some(r) => (true, r),
+            None => (false, g.as_str()),
+        };
+        let gs: Vec<&str> = g
+            .trim_start_matches("./")
+            .trim_end_matches('/')
+            .split('/')
+            .collect();
+        let m = glob_segments_match(&gs, &segs)?;
+        if neg {
+            if m {
+                member = false;
+            }
+        } else if m {
+            member = true;
+        }
+    }
+    Some(member)
+}
+
 fn parse_pnpm(text: &str, dir: &Path) -> Parsed {
     let v: serde_yaml_ng::Value =
         serde_yaml_ng::from_str(text).map_err(|e| format!("pnpm-lock.yaml: {e}"))?;
@@ -628,6 +752,7 @@ fn parse_pnpm(text: &str, dir: &Path) -> Parsed {
     // Listed after the registry packages (a registry package sharing a
     // member's name is a separate, earlier finding).
     let mut links: Vec<Pkg> = Vec::new();
+    let ws = pnpm_workspace_globs(dir);
     let mut sections: Vec<&serde_yaml_ng::Value> = Vec::new();
     if let Some(imp) = ykey(&v, "importers").and_then(|i| i.as_mapping()) {
         sections.extend(imp.values());
@@ -645,13 +770,20 @@ fn parse_pnpm(text: &str, dir: &Path) -> Parsed {
                 ) else {
                     continue;
                 };
-                if ver.starts_with("link:") {
-                    links.push(pkg(
-                        Eco::Npm,
-                        name,
-                        "",
-                        Disp::Na("workspace member (link:)".into()),
-                    ));
+                if let Some(link_target) = ver.strip_prefix("link:") {
+                    let disp = match &ws {
+                        Ok(globs) => match pnpm_link_in_workspace(link_target, globs) {
+                            Some(true) => Disp::Na("workspace member (link:)".into()),
+                            Some(false) => not_queried(
+                                "link: target is not inside the pnpm-workspace.yaml packages globs",
+                            ),
+                            None => not_queried(
+                                "link: target is outside the lock directory or cannot be judged",
+                            ),
+                        },
+                        Err(why) => not_queried(&format!("link: dependency, {why}")),
+                    };
+                    links.push(pkg(Eco::Npm, name, "", disp));
                 }
             }
         }
@@ -944,24 +1076,34 @@ fn parse_poetry(text: &str) -> Parsed {
     Ok(out)
 }
 
-fn uv_member_dirs(dir: &Path) -> Vec<String> {
-    let Ok(Some(t)) = read_opt(&dir.join("pyproject.toml")) else {
-        return Vec::new();
+/// Members of the uv workspace. A missing pyproject.toml is a determined
+/// "no workspace"; an unreadable or unparsable one is `Err` (members are
+/// undetermined, never an empty list).
+fn uv_member_dirs(dir: &Path) -> Result<Vec<String>, String> {
+    let p = dir.join("pyproject.toml");
+    let Some(t) = read_opt(&p)? else {
+        return Ok(Vec::new());
     };
-    let Ok(v) = toml::from_str::<toml::Value>(&t) else {
-        return Vec::new();
-    };
-    v.get("tool")
+    let v = toml::from_str::<toml::Value>(&t)
+        .map_err(|e| format!("pyproject.toml cannot be parsed ({e})"))?;
+    let Some(m) = v
+        .get("tool")
         .and_then(|t| t.get("uv"))
         .and_then(|u| u.get("workspace"))
         .and_then(|w| w.get("members"))
-        .and_then(toml::Value::as_array)
-        .map(|a| {
-            a.iter()
-                .filter_map(|x| x.as_str().map(str::to_string))
-                .collect()
+    else {
+        return Ok(Vec::new());
+    };
+    let Some(a) = m.as_array() else {
+        return Err("pyproject.toml: tool.uv.workspace.members is not a list".into());
+    };
+    a.iter()
+        .map(|x| {
+            x.as_str().map(str::to_string).ok_or_else(|| {
+                "pyproject.toml: a tool.uv.workspace.members entry is not a string".to_string()
+            })
         })
-        .unwrap_or_default()
+        .collect()
 }
 
 fn parse_uv(text: &str, dir: &Path) -> Parsed {
@@ -987,7 +1129,9 @@ fn parse_uv(text: &str, dir: &Path) -> Parsed {
                 not_queried("non-PyPI registry")
             }
         } else if let Some(lp) = local_path {
-            if lp == "." || members.iter().any(|m| path_glob(m, lp)) {
+            if let Err(why) = &members {
+                not_queried(&format!("uv workspace members undetermined: {why}"))
+            } else if lp == "." || members.iter().flatten().any(|m| path_glob(m, lp)) {
                 Disp::Na("workspace member / the project itself".into())
             } else {
                 not_queried("local path package not in the uv workspace")
@@ -1025,9 +1169,16 @@ fn pip_index_override(dir: &Path) -> Option<String> {
         dir.join("pyproject.toml"),
         PathBuf::from("/etc/pip.conf"),
     ];
+    if let Some(p) = std::env::var_os("PIP_CONFIG_FILE") {
+        cfgs.push(PathBuf::from(p));
+    }
+    if let Some(x) = std::env::var_os("XDG_CONFIG_HOME") {
+        cfgs.push(PathBuf::from(x).join("pip/pip.conf"));
+    }
     if let Some(h) = std::env::var_os("HOME") {
         let h = PathBuf::from(h);
         cfgs.push(h.join(".config/pip/pip.conf"));
+        cfgs.push(h.join("Library/Application Support/pip/pip.conf"));
         cfgs.push(h.join(".pip/pip.conf"));
         cfgs.push(h.join(".config/uv/uv.toml"));
     }
@@ -1088,9 +1239,27 @@ fn parse_requirements(text: &str, f: &LockFile, all: &[LockFile]) -> Parsed {
                 Some((o, a)) => (o, a.trim()),
                 None => (line.as_str(), ""),
             };
+            // Attached short forms (`-iURL`, `-fDIR`): pip accepts them, so
+            // split them into option + argument instead of treating them as
+            // an unknown option.
+            let short = if opt.starts_with("--") {
+                None
+            } else {
+                opt.get(..2).filter(|p| matches!(*p, "-i" | "-f"))
+            };
+            let (opt, arg) = match short {
+                Some(p) if opt.len() > 2 && arg.is_empty() => (p, &opt[2..]),
+                // `-iURL more`: not a shape pip documents; cannot be judged.
+                Some(_) if opt.len() > 2 => ("-?", arg),
+                _ => (opt, arg),
+            };
             match opt {
                 "-i" | "--index-url" | "--extra-index-url" | "-f" | "--find-links" => {
-                    if opt.ends_with("find-links") || opt == "-f" || !public_pypi_index(arg) {
+                    if opt.ends_with("find-links")
+                        || opt == "-f"
+                        || opt == "--extra-index-url"
+                        || !public_pypi_index(arg)
+                    {
                         override_why =
                             Some(format!("`{opt}` configures a non-PyPI package source"));
                     }
@@ -1117,11 +1286,23 @@ fn parse_requirements(text: &str, f: &LockFile, all: &[LockFile]) -> Parsed {
                 }
                 "--hash" | "--pre" | "--prefer-binary" | "--only-binary" | "--no-binary"
                 | "--trusted-host" | "--use-feature" => {}
-                _ => reqs.push((
+                "-e" | "--editable" => reqs.push((
                     line.clone(),
                     String::new(),
                     not_queried("local/editable or unknown requirements option"),
                 )),
+                _ => {
+                    // An option we cannot judge may redirect the index
+                    // (attached or unknown form): the whole file is overridden.
+                    override_why = Some(format!(
+                        "unrecognised requirements option `{opt}` may configure a package source"
+                    ));
+                    reqs.push((
+                        line.clone(),
+                        String::new(),
+                        not_queried("local/editable or unknown requirements option"),
+                    ));
+                }
             }
             continue;
         }

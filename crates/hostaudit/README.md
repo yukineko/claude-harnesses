@@ -60,7 +60,7 @@ clamped to 1..=168).
   public-registry package (crates.io, npm via registry.npmjs.org, PyPI, Go
   modules) in the scanned lockfiles, sent to the OSV querybatch API. Git,
   path, private-registry, replaced and workspace-member packages are never
-  sent (npm scopes overridden in `.npmrc`, requirements with a custom index
+  sent (npm scopes overridden in `.npmrc`, every requirements*.txt pin (see below)
   and Go modules matching GOPRIVATE/GONOPROXY/GONOSUMDB included).
 - `hostaudit deps scan <repo> [--json]` (folded in from the former cvewatch)
   recursively finds lockfiles (skipping node_modules, target, .git, vendor,
@@ -68,7 +68,7 @@ clamped to 1..=168).
   pnpm-lock.yaml (parsed with a real YAML parser; `link:` deps are members only if the target (resolved from the importer dir, `..` normalised, must stay inside the lock dir) matches a positive pnpm-workspace.yaml `packages` glob and no `!` glob (`*` skips dot-segments); anything else is undetermined; they are
   workspace members, `packages:` entries are default-registry packages unless
   `.npmrc` overrides the registry), yarn.lock v1 (only entries with a public
-  `resolved` URL are sent), poetry.lock, uv.lock, requirements*.txt (only
+  `resolved` URL are sent), poetry.lock, uv.lock, requirements*.txt (never sent to OSV: the pip index cannot be proven public, so every package is undetermined; only
   `==` pins) and go.mod (`require` is the version source; replaced modules
   are undetermined; go.sum is ignored). Cargo/JS/Python workspace members are
   not_applicable; any other lockfile type (Gemfile.lock, composer.lock, ...)

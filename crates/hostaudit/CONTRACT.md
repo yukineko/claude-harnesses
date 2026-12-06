@@ -321,7 +321,7 @@ Cargo.lock, package-lock.json (lockfileVersion 2/3 via `packages`; 1 = undetermi
 (importers `link:` = member = not_applicable only when the target, resolved from the importer dir and kept inside the lock dir, matches a positive pnpm-workspace.yaml glob and no negative one, else undetermined; `packages:` entries are always registry packages, no name-match
 exemption; `.npmrc` default/scope registry overrides => not sent; unreadable `.npmrc` => undetermined), yarn.lock v1
 (`resolved` on registry.npmjs.org/registry.yarnpkg.com is sent; no `resolved` => undetermined), poetry.lock, uv.lock,
-requirements*.txt (`==` pins only; custom index => nothing sent), go.mod (`require` = version source; `replace`d
+requirements*.txt (user ruling 2026-12-06: no pin is ever sent to OSV, every package is `undetermined` because the pip index cannot be proven public), go.mod (`require` = version source; `replace`d
 modules and modules matching GOPRIVATE/GONOPROXY/GONOSUMDB — env or `go env` file — are not sent; go.sum ignored).
 Gemfile.lock, composer.lock and other lockfile types: `undetermined` with "unsupported". No lockfile: `not_applicable`.
 Cargo workspace members/root package (sourceless, resolved from `Cargo.toml` `[workspace]` members minus `exclude`)

@@ -1297,6 +1297,12 @@ fn parse_requirements(text: &str, f: &LockFile, _all: &[LockFile]) -> Parsed {
     for (name, version, disp) in reqs {
         let disp = match (&override_why, disp) {
             (Some(why), Disp::Send) => not_queried(&format!("index override ({why})")),
+            // User ruling 2026-12-06: a requirements file cannot prove which
+            // index (public or private) a pin comes from, so no requirements
+            // pin is ever sent to OSV.
+            (None, Disp::Send) => not_queried(
+                "requirements pin: the pip index cannot be proven public by static scan, so requirements pins are never sent",
+            ),
             (_, d) => d,
         };
         out.push(pkg(Eco::PyPi, &name, &version, disp));

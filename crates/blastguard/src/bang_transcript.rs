@@ -36,6 +36,20 @@ pub fn parse_line(line: &str) -> Option<BangInput> {
     if v.get("type")?.as_str()? != "user" {
         return None;
     }
+    // Only an interactive user line (user ruling 2026-12-06): entrypoint "cli"
+    // is required (absent rejects); sidechain / meta lines and non-external
+    // user types are not the user typing `!`.
+    if v.get("entrypoint").and_then(|x| x.as_str()) != Some("cli") {
+        return None;
+    }
+    if v.get("isSidechain")
+        .is_some_and(|x| x.as_bool() != Some(false))
+        || v.get("isMeta").is_some_and(|x| x.as_bool() != Some(false))
+        || v.get("userType")
+            .is_some_and(|x| x.as_str() != Some("external"))
+    {
+        return None;
+    }
     // String content only: an array (tool_result / assistant blocks) is not a `!` run.
     let content = v.get("message")?.get("content")?.as_str()?;
     let inner = content.trim().strip_prefix(OPEN)?.strip_suffix(CLOSE)?;
@@ -107,16 +121,16 @@ mod tests {
 
     #[test]
     fn user_string_bash_input_is_a_run() {
-        let l = r#"{"type":"user","message":{"role":"user","content":"<bash-input>ls /x</bash-input>"},"cwd":"/p","sessionId":"s"}"#;
+        let l = r#"{"type":"user","message":{"role":"user","content":"<bash-input>ls /x</bash-input>"},"cwd":"/p","sessionId":"s","entrypoint":"cli"}"#;
         let b = parse_line(l).unwrap();
         assert_eq!((b.cmd.as_str(), b.cwd.as_str()), ("ls /x", "/p"));
     }
 
     #[test]
     fn assistant_and_array_content_are_not_runs() {
-        let a = r#"{"type":"assistant","message":{"content":"<bash-input>ls</bash-input>"},"cwd":"/p"}"#;
-        let t = r#"{"type":"user","message":{"content":[{"type":"tool_result","content":"<bash-input>ls</bash-input>"}]},"cwd":"/p"}"#;
-        let p = r#"{"type":"user","message":{"content":"run <bash-input>ls</bash-input> pls"},"cwd":"/p"}"#;
+        let a = r#"{"type":"assistant","message":{"content":"<bash-input>ls</bash-input>"},"cwd":"/p","entrypoint":"cli"}"#;
+        let t = r#"{"type":"user","message":{"content":[{"type":"tool_result","content":"<bash-input>ls</bash-input>"}]},"cwd":"/p","entrypoint":"cli"}"#;
+        let p = r#"{"type":"user","message":{"content":"run <bash-input>ls</bash-input> pls"},"cwd":"/p","entrypoint":"cli"}"#;
         assert!(parse_line(a).is_none());
         assert!(parse_line(t).is_none());
         assert!(parse_line(p).is_none());

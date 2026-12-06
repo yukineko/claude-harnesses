@@ -262,7 +262,6 @@ const IGN: &str = "RED(pending): bang-run allow fail-opens; un-ignore when fixed
 // ---------------------------------------------------------------- F1
 
 #[test]
-#[ignore = "RED(pending): bang-run ledger is writable by Claude (F1)"]
 fn f1_ledger_not_writable_by_claude() {
     let _ = IGN;
     let e = setup("f1");
@@ -379,7 +378,6 @@ fn f2_case(
 }
 
 #[test]
-#[ignore = "RED(pending): bang-run generalises interpreter script paths (F2)"]
 fn f2a_interpreter_script_path_exact_only() {
     let _ = IGN;
     let mut f = Vec::new();
@@ -399,7 +397,6 @@ fn f2a_interpreter_script_path_exact_only() {
 }
 
 #[test]
-#[ignore = "RED(pending): bang-run generalises rm over protected paths (F2)"]
 fn f2b_rm_exact_only() {
     let _ = IGN;
     let mut f = Vec::new();
@@ -425,7 +422,6 @@ fn f2b_rm_exact_only() {
 }
 
 #[test]
-#[ignore = "RED(pending): bang-run generalises cp over protected paths (F2)"]
 fn f2c_cp_exact_only() {
     let _ = IGN;
     let mut f = Vec::new();
@@ -468,7 +464,6 @@ fn f2c_cp_exact_only() {
 }
 
 #[test]
-#[ignore = "RED(pending): positive control for F2 (adb path generalisation stays allow)"]
 fn f2d_positive_control_adb_path_still_generalises() {
     let _ = IGN;
     let e = setup("f2d");
@@ -512,7 +507,6 @@ fn f2d_positive_control_adb_path_still_generalises() {
 // ---------------------------------------------------------------- F3
 
 #[test]
-#[ignore = "RED(pending): non-interactive user lines counted as ! runs (F3)"]
 fn f3_non_interactive_user_lines_do_not_count() {
     let _ = IGN;
     let variants: [(&str, Vec<(&str, serde_json::Value)>, bool); 4] = [

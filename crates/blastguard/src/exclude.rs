@@ -123,6 +123,13 @@ const PROTECTED_GLOBS: &[&str] = &[
     ".blastguard/learned/**",
     "**/.blastguard/learned",
     "**/.blastguard/learned/**",
+    // ---- the `!`-run ledger (user ruling 2026-12-06) ----
+    ".blastguard/bang_runs.jsonl",
+    "**/.blastguard/bang_runs.jsonl",
+    ".blastguard/bang_offsets",
+    ".blastguard/bang_offsets/**",
+    "**/.blastguard/bang_offsets",
+    "**/.blastguard/bang_offsets/**",
     // ---- the human Ask rules (askrules, user ruling 2026-11-28) ----
     // `crates/blastguard/rules/ask-rules.toml` turns an Ask into an Allow just
     // as the learned table does, so its directory is protected config too. The
@@ -941,6 +948,12 @@ pub const GATE_SELF_GLOBS: &[&str] = &[
     ".blastguard/learned/**",
     "**/.blastguard/learned",
     "**/.blastguard/learned/**",
+    ".blastguard/bang_runs.jsonl",
+    "**/.blastguard/bang_runs.jsonl",
+    ".blastguard/bang_offsets",
+    ".blastguard/bang_offsets/**",
+    "**/.blastguard/bang_offsets",
+    "**/.blastguard/bang_offsets/**",
     "crates/blastguard/rules",
     "crates/blastguard/rules/**",
     "**/crates/blastguard/rules",

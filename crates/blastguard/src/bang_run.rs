@@ -108,6 +108,45 @@ fn has_expansion(cmd: &str) -> bool {
     cmd.contains('$') || cmd.contains('`')
 }
 
+/// Program words whose commands are exact-match only (user ruling 2026-12-06):
+/// delete / overwrite commands.
+const EXACT_ONLY_DELETE_OVERWRITE: &[&str] = &[
+    "rm", "rmdir", "cp", "mv", "ln", "install", "dd", "truncate", "shred", "tee", "rsync", "chmod",
+    "chown",
+];
+
+/// Interpreter program words: never generalised, the script path slot would be
+/// masked (user ruling 2026-12-06).
+const EXACT_ONLY_INTERPRETERS: &[&str] = &[
+    "python",
+    "python3",
+    "ruby",
+    "perl",
+    "node",
+    "bash",
+    "sh",
+    "zsh",
+    "deno",
+    "bun",
+    "php",
+    "lua",
+    "osascript",
+];
+
+/// True when this word makes the whole command exact-match only: a table word
+/// anywhere (so `sudo rm`, `env python3`, `xargs rm` are covered too), or an
+/// absolute path that touches a protected path (gate config, ~/.claude, .git,
+/// dotfiles).
+fn exact_only_word(w: &str) -> bool {
+    let base = w.rsplit('/').next().unwrap_or(w);
+    let stem = base.trim_end_matches(|c: char| c.is_ascii_digit() || c == '.');
+    let hit = |t: &[&str]| t.contains(&base) || t.contains(&stem);
+    hit(EXACT_ONLY_DELETE_OVERWRITE)
+        || hit(EXACT_ONLY_INTERPRETERS)
+        || (w.starts_with('/')
+            && (crate::exclude::touches_protected(w) || crate::exclude::is_gate_self_file(w)))
+}
+
 /// Generalisation shape of `cmd`, `None` when the command is not eligible.
 ///
 /// Whitespace-separated words only (any shell metacharacter makes the command
@@ -124,6 +163,9 @@ pub fn shape_key(cmd: &str) -> Option<String> {
         return None;
     }
     let words: Vec<&str> = cmd.split_whitespace().collect();
+    if words.iter().any(|w| exact_only_word(w)) {
+        return None;
+    }
     let (prog, args) = words.split_first()?;
     if (prog.contains('/') && !prog.starts_with('/')) || prog.starts_with('.') {
         return None;
@@ -356,13 +398,10 @@ mod tests {
 
     #[test]
     fn shape_masks_only_absolute_slots() {
-        let a = shape_key("python3 /a/s.py push /a/1 /sdcard/").unwrap();
-        assert_eq!(a, shape_key("python3 /b/s.py push /b/2 /sdcard/").unwrap());
-        assert_ne!(a, shape_key("python3 /a/s.py pull /a/1 /sdcard/").unwrap());
-        assert_ne!(
-            a,
-            shape_key("python3 /a/s.py push --force /a/1 /sdcard/").unwrap()
-        );
+        let a = shape_key("adb push /a/1 /sdcard/").unwrap();
+        assert_eq!(a, shape_key("adb push /b/2 /sdcard/").unwrap());
+        assert_ne!(a, shape_key("adb pull /a/1 /sdcard/").unwrap());
+        assert_ne!(a, shape_key("adb push --force /a/1 /sdcard/").unwrap());
     }
 
     #[test]
@@ -371,6 +410,20 @@ mod tests {
         assert!(shape_key("python3 /abs/script.py").is_none());
         assert!(shape_key("ls ./x --flag").is_none());
         assert!(shape_key("ls a;b --flag").is_none());
+    }
+
+    #[test]
+    fn delete_overwrite_and_interpreters_never_generalise() {
+        for c in [
+            "rm -rf /a/b",
+            "sudo rm -f /a/b",
+            "cp -f /a /b",
+            "python3 /a/s.py -v",
+            "/usr/bin/python3.11 /a/s.py -v",
+            "env bash /a/s.sh -x",
+        ] {
+            assert!(shape_key(c).is_none(), "{c}");
+        }
     }
 
     #[test]

@@ -74,8 +74,25 @@ fn user_line(content: &str, cwd: &Path, sid: &str) -> String {
         "message": {"role": "user", "content": content},
         "cwd": cwd,
         "sessionId": sid,
+        "entrypoint": "cli",
+        "isSidechain": false,
+        "userType": "external",
     })
     .to_string()
+}
+
+/// Generalisation fixtures use `adb` (not an interpreter / delete command: those are
+/// exact-match only by the 2026-12-06 F2 ruling).
+fn adb_path(e: &Env) -> String {
+    e.fx.base
+        .join("home")
+        .join("Library")
+        .join("Android")
+        .join("sdk")
+        .join("platform-tools")
+        .join("adb")
+        .display()
+        .to_string()
 }
 
 fn bang_transcript(fx: &Fx, name: &str, input: &str, cwd: &Path, sid: &str) -> PathBuf {
@@ -454,7 +471,7 @@ fn case10_cwd_generalisation() {
     let mut f = Vec::new();
     let dirs = mkdirs(&e, &["d1", "d2", "d3", "d4"]);
     // absolute program, no relative path anywhere
-    let cmd = format!("{} --flag", e.cmd);
+    let cmd = format!("{} push /a/1.txt /sdcard/ --flag", adb_path(&e));
     let (d, r) = probe(&e, &dirs[3], &cmd);
     if d != "deny" {
         f.push(format!(
@@ -495,14 +512,14 @@ fn case11_relative_path_does_not_generalise_across_cwd() {
 }
 
 fn path_variants(e: &Env) -> (Vec<String>, String, String, String) {
-    let s = e.script.display();
-    let mk = |p: &str| format!("python3 {s} push {p} /sdcard/");
+    let s = adb_path(e);
+    let mk = |p: &str| format!("{s} push {p} /sdcard/");
     let runs = vec![mk("/a/1.txt"), mk("/b/2.txt"), mk("/c/3.txt")];
     (
         runs,
         mk("/d/4.txt"),
-        format!("python3 {s} pull /d/4.txt /sdcard/"),
-        format!("python3 {s} push --force /d/4.txt /sdcard/"),
+        format!("{s} pull /d/4.txt /sdcard/"),
+        format!("{s} push --force /d/4.txt /sdcard/"),
     )
 }
 
@@ -576,7 +593,7 @@ fn case14_one_session_is_enough_to_generalise() {
         ));
     }
     let dirs = mkdirs(&e, &["d1", "d2", "d3", "d4"]);
-    let cmd = format!("{} --flag", e.cmd);
+    let cmd = format!("{} push /a/1.txt /sdcard/ --flag", adb_path(&e));
     bang_run(&e, 10, "s-only", &dirs[0], &cmd);
     let (d, r) = probe(&e, &dirs[3], &cmd);
     if d != "allow" {

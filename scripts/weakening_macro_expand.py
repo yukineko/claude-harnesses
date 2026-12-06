@@ -312,15 +312,47 @@ def expand_or_untouched_from_source(before: str, after: str, path: str, mask) ->
     """`expand_or_untouched_is_safe` with each side's masked text and comment
     spans taken from `mask(src, path, comments)` -- the caller's single lexer
     (`check-test-weakening._mask_noncode`)."""
-    cb: list = []
-    ca: list = []
-    mb = mask(before, path, cb)
-    ma = mask(after, path, ca)
-    return expand_or_untouched_is_safe(before, after, mb, ma, cb, ca)
+    sb: list = []
+    sa: list = []
+    mb = mask(before, path, sb)
+    ma = mask(after, path, sa)
+    cb, amb_b = _classify_spans(before, sb)
+    ca, amb_a = _classify_spans(after, sa)
+    return expand_or_untouched_is_safe(before, after, mb, ma, cb, ca, amb_b or amb_a)
+
+
+def _is_idc(ch: str) -> bool:
+    return ch.isalnum() or ch == "_"
+
+
+def _classify_spans(raw: str, spans):
+    """(comment spans, ambiguous) from every blanked `(start, end)` span of the
+    lexer. `ambiguous` is True when the lexer may disagree with rustc and no
+    reading is trusted: a string / char / raw-string literal immediately followed
+    by an identifier character (a literal SUFFIX: rustc reads `"a"r"\\"//"` as a
+    suffixed string, the lexer as a raw string plus a comment), or a raw string
+    whose `r` follows an identifier character or a quote other than as a lone
+    `b` / `c` prefix. Block comments followed by a name are fine. The caller
+    refuses every const cut on an ambiguous side (this lexer is hand-written
+    and models only what is listed here, so it fails closed on the rest)."""
+    comments = [(a, b) for a, b in spans if raw.startswith(("//", "/*"), a)]
+    n = len(raw)
+    for a, b in spans:
+        if raw.startswith(("//", "/*"), a):
+            continue
+        if b < n and _is_idc(raw[b]):
+            return comments, True
+        if raw[a] == "r" and a > 0:
+            p = raw[a - 1]
+            lone_prefix = p in "bc" and (a < 2 or not (_is_idc(raw[a - 2]) or raw[a - 2] in "\"'"))
+            if (_is_idc(p) or p in "\"'") and not lone_prefix:
+                return comments, True
+    return comments, False
 
 
 def expand_or_untouched_is_safe(before: str, after: str, masked_b: str, masked_a: str,
-                                comments_b=None, comments_a=None) -> bool:
+                                comments_b=None, comments_a=None,
+                                lex_ambiguous: bool = False) -> bool:
     """`comments_*` are the comment spans from `_mask_noncode(.., comments=[])`
     (the single lexer); None counts every raw-text name hit, comments included."""
     if len(before) != len(masked_b) or len(after) != len(masked_a):
@@ -379,7 +411,8 @@ def expand_or_untouched_is_safe(before: str, after: str, masked_b: str, masked_a
     if [t for _, t in sorted(kept_b)] != [t for _, t in sorted(kept_a)]:
         return False  # a kept template/invocation was changed, added, dropped or reordered
     cc_b, cc_a = _unreached_changed_consts(
-        before, after, masked_b, masked_a, tests_b, tests_a, comments_b, comments_a)
+        before, after, masked_b, masked_a, tests_b, tests_a, comments_b, comments_a,
+        lex_ambiguous)
     cut_b, cut_a = cut_b + cc_b, cut_a + cc_a
     lb, la = _rest(before, masked_b, cut_b), _rest(after, masked_a, cut_a)
     if lb is None or la is None:
@@ -394,7 +427,7 @@ def expand_or_untouched_is_safe(before: str, after: str, masked_b: str, masked_a
                                            (la[j1:j2], masked_a, after, comments_a)):
             for ln in lines:
                 cm = _CONST_LINE_RE.match(ln)
-                if cm is None or _opaque(whole):
+                if cm is None or lex_ambiguous or _opaque(whole):
                     return False
                 # the name as an identifier anywhere in the RAW text (string
                 # literals included, comments excluded) occurs only at the item
@@ -634,7 +667,7 @@ def _const_items(masked: str):
 
 
 def _unreached_changed_consts(before, after, masked_b, masked_a, tests_b, tests_a,
-                              comments_b=None, comments_a=None):
+                              comments_b=None, comments_a=None, lex_ambiguous=False):
     """Spans (base list, head list) of top-level `const`/`static` items, of ANY
     length, whose text changed and which are PROVEN unreferenced: every
     occurrence of the name, outside its own item, sits in a plain `#[test]` fn or
@@ -663,7 +696,7 @@ def _unreached_changed_consts(before, after, masked_b, masked_a, tests_b, tests_
     `#[ctor]`-style attribute registration). An
     undeterminable item (duplicate or undelimitable) answers no span, so the
     caller keeps refusing."""
-    if _opaque(masked_b) or _opaque(masked_a):
+    if lex_ambiguous or _opaque(masked_b) or _opaque(masked_a):
         return [], []
     cb, ca = _const_items(masked_b), _const_items(masked_a)
     fb, fa = _fn_bodies(masked_b), _fn_bodies(masked_a)
@@ -694,8 +727,11 @@ def _ident_hits(raw: str, masked: str, name: str, comments):
     the masked text (code) and (2) hits anywhere in the raw text that lie
     outside `comments` (string literals: an inline `{NAME}` capture hides
     there). `comments` comes from the single lexer `_mask_noncode`; None means
-    unknown and every raw hit counts. A lexer desync can therefore only ADD
-    hits, never remove a code hit."""
+    unknown and every raw hit counts. GUARANTEE: only that the masked (code)
+    hits are never dropped; a lexer desync can still HIDE a raw hit by
+    misplacing a comment span. That is why callers refuse every const cut when
+    `_classify_spans` reports an ambiguous lex -- the lexer is not trusted past
+    what that function checks."""
     pat = r"(?<![\w$])" + re.escape(name) + r"(?!\w)"
     cs = comments or []
     hits = {m.start() for m in re.finditer(pat, masked)}

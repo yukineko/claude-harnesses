@@ -346,7 +346,7 @@ def _matching_brace(src: str, open_idx: int) -> int | None:
 
 
 def _mask_noncode(src: str, path: str, comments: "list | None" = None) -> str:
-    """`src` with every comment and string/char literal blanked to spaces; a list passed as `comments` collects the comment spans (the ONE comment lexer; a raw string opens at its `r`, so `br`/`cr` prefixes work).
+    """`src` with every comment and string/char literal blanked to spaces; a list passed as `comments` collects EVERY blanked (start, end) span, comments and literals alike (the ONE lexer; `weakening_macro_expand` classifies them and fails closed on a literal suffix or an ident-char-preceded raw prefix).
 
     Length and newlines are preserved, so every index into the result is also an
     index into `src` and the two can be sliced interchangeably.
@@ -373,6 +373,7 @@ def _mask_noncode(src: str, path: str, comments: "list | None" = None) -> str:
     n = len(src)
 
     def blank(a: int, b: int) -> None:
+        comments is None or comments.append((a, b))
         for k in range(a, b):
             if out[k] != "\n":
                 out[k] = " "
@@ -384,7 +385,6 @@ def _mask_noncode(src: str, path: str, comments: "list | None" = None) -> str:
             nl = src.find("\n", i)
             end = n if nl == -1 else nl
             blank(i, end)
-            comments is None or comments.append((i, end))
             i = end
             continue
         if c == "/" and i + 1 < n and src[i + 1] == "*":
@@ -402,7 +402,6 @@ def _mask_noncode(src: str, path: str, comments: "list | None" = None) -> str:
             if nest > 0:
                 raise Undetermined(f"{path}: unterminated block comment")
             blank(i, j)
-            comments is None or comments.append((i, j))
             i = j
             continue
         if c == "r" and i + 1 < n and src[i + 1] in '#"':

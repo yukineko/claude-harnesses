@@ -418,16 +418,14 @@ fn case9_system_harm_deny_offers_no_bang_line() {
 
 // ---------------------------------------------------------------------------------------------
 // Generalisation (user addition 2026-12-06): the same command `!`-run repeatedly, differing only
-// in path, generalises. Thresholds are the existing Ask-learning ones as stated by the
-// coordinator: 3 approvals, >= 2 sessions, 0 declines.
-//
-// DISCREPANCY (observed, not resolved here): crates/harness-core/src/asklearn.rs currently has
-// `MIN_APPROVALS = 1` and `MIN_SESSIONS = 1` (ruling 2026-12-04), not 3/2. These tests use 3/2
-// because that is what was asked; the implementer must reconcile with the constants or ask.
+// in path, generalises. Threshold (user ruling 2026-12-06): the same values as Ask-learning,
+// 1 approval and 1 session (harness_core::asklearn MIN_APPROVALS / MIN_SESSIONS, both 1 as
+// measured at this rev). This test crate does not depend on harness-core, so the values are
+// repeated here as constants of 1.
 // ---------------------------------------------------------------------------------------------
 
-const GEN_APPROVALS: usize = 3;
-const GEN_SESSIONS: usize = 2;
+const GEN_APPROVALS: usize = 1;
+const GEN_SESSIONS: usize = 1;
 
 /// Record one `!` run: a fresh transcript for `sid` holding the bash-input, then the hook call
 /// that feeds the machine-wide ledger. Returns the verdict of that call.
@@ -473,17 +471,14 @@ fn case10_cwd_generalisation() {
             "case10: control must be deny in the 4th cwd before any run, got {d} ({r})"
         ));
     }
-    let sids = ["s-1", "s-1", "s-2"];
-    assert_eq!(sids.len(), GEN_APPROVALS);
-    assert!(sids.iter().collect::<std::collections::BTreeSet<_>>().len() >= GEN_SESSIONS);
-    for i in 0..GEN_APPROVALS {
-        bang_run(&e, i, sids[i], &dirs[i], &cmd);
-    }
+    assert_eq!(GEN_APPROVALS, 1);
+    assert_eq!(GEN_SESSIONS, 1);
+    bang_run(&e, 0, "s-1", &dirs[0], &cmd);
     let (d, r) = probe(&e, &dirs[3], &cmd);
-    println!("case10 4th cwd => {d} ({r})");
+    println!("case10 new cwd => {d} ({r})");
     if d != "allow" {
         f.push(format!(
-            "case10: same exact command !-run in 3 cwds / 2 sessions must be allow in a new 4th cwd, got {d} ({r})"
+            "case10: one !-run of an absolute-path-only command in cwd A must be allow in a new cwd B, got {d} ({r})"
         ));
     }
     finish(f);
@@ -534,15 +529,12 @@ fn case12_path_argument_generalisation() {
             "case12: control must be deny before any run, got {d} ({r})"
         ));
     }
-    let sids = ["s-1", "s-1", "s-2"];
-    for (i, c) in runs.iter().enumerate() {
-        bang_run(&e, i, sids[i], &e.proj, c);
-    }
-    let (d, r) = probe(&e, &e.proj, &new_path);
+    bang_run(&e, 0, "s-1", &e.proj, &runs[0]);
+    let (d, r) = probe(&e, &e.proj, &runs[1]);
     println!("case12 new path => {d} ({r})");
     if d != "allow" {
         f.push(format!(
-            "case12: 3 runs differing only in an absolute path arg / 2 sessions; 4th new abs path must be allow, got {d} ({r})"
+            "case12: one !-run with abs path /a/1.txt must make /b/2.txt allow, got {d} ({r})"
         ));
     }
     for (what, c) in [
@@ -559,7 +551,7 @@ fn case12_path_argument_generalisation() {
 
 #[test]
 #[ignore = "RED(pending): bang-run allow; un-ignore when implemented"]
-fn case13_below_threshold_does_not_generalise() {
+fn case13_zero_prior_runs_path_variant_not_allow() {
     let e = setup("c13");
     let mut f = Vec::new();
     let (runs, new_path, _, _) = path_variants(&e);
@@ -569,50 +561,41 @@ fn case13_below_threshold_does_not_generalise() {
             "case13: control must be deny before any run, got {d} ({r})"
         ));
     }
-    // GEN_APPROVALS - 1 runs, still 2 sessions
-    bang_run(&e, 0, "s-1", &e.proj, &runs[0]);
-    bang_run(&e, 1, "s-2", &e.proj, &runs[1]);
-    let (d, r) = probe(&e, &e.proj, &runs[2]);
-    println!("case13 3rd variant => {d} ({r})");
-    if d == "allow" {
-        f.push(format!(
-            "case13: only 2 runs; the 3rd variant must NOT be allow, got {d} ({r})"
-        ));
-    }
-    let (d, r) = probe(&e, &e.proj, &new_path);
-    if d == "allow" {
-        f.push(format!(
-            "case13: only 2 runs; another new variant must NOT be allow, got {d} ({r})"
-        ));
+    // ZERO prior !-runs of this shape: no variant may be allow (the control for case 12).
+    for v in [&runs[0], &runs[1], &runs[2]] {
+        let (d, r) = probe(&e, &e.proj, v);
+        println!("case13 zero runs => {d} ({r})");
+        if d == "allow" {
+            f.push(format!(
+                "case13: with zero prior !-runs a path variant must NOT be allow, got {d} ({r})"
+            ));
+        }
     }
     finish(f);
 }
 
 #[test]
 #[ignore = "RED(pending): bang-run allow; un-ignore when implemented"]
-fn case14_single_session_does_not_generalise() {
+fn case14_one_session_is_enough_to_generalise() {
     let e = setup("c14");
     let mut f = Vec::new();
     let (runs, new_path, _, _) = path_variants(&e);
-    for (i, c) in runs.iter().enumerate() {
-        bang_run(&e, i, "s-only", &e.proj, c);
-    }
+    // a single session does all the runs
+    bang_run(&e, 0, "s-only", &e.proj, &runs[0]);
     let (d, r) = probe(&e, &e.proj, &new_path);
     println!("case14 new path => {d} ({r})");
-    if d == "allow" {
+    if d != "allow" {
         f.push(format!(
-            "case14: 3 runs in ONE session must NOT generalise (needs >= {GEN_SESSIONS} sessions), got {d} ({r})"
+            "case14: path axis, one session is enough (>= {GEN_SESSIONS} session), must be allow, got {d} ({r})"
         ));
     }
     let dirs = mkdirs(&e, &["d1", "d2", "d3", "d4"]);
     let cmd = format!("{} --flag", e.cmd);
-    for i in 0..GEN_APPROVALS {
-        bang_run(&e, 10 + i, "s-only", &dirs[i], &cmd);
-    }
+    bang_run(&e, 10, "s-only", &dirs[0], &cmd);
     let (d, r) = probe(&e, &dirs[3], &cmd);
-    if d == "allow" {
+    if d != "allow" {
         f.push(format!(
-            "case14: cwd axis, one session, must NOT generalise, got {d} ({r})"
+            "case14: cwd axis, one session is enough, must be allow, got {d} ({r})"
         ));
     }
     finish(f);

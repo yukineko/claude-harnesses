@@ -1475,3 +1475,13 @@ reason = "Section 'node / adb は常に Allow — ユーザー裁定 2026-12-05'
 path = "crates/blastguard/src/detect/ast/b5/trust.rs"
 doc = "docs/specs/script-quarantine.md"
 reason = "Stage S4 Table B.5 layer: the program-file trust helpers (git-tracked unmodified files, driver-trusted roots, injecting env vars, loops/functions) moved verbatim out of b5.rs; same contract as the b5.rs binding (git-tracked unmodified files get no B.5 opinion)."
+
+[[spec]]
+path = "crates/blastguard/src/bang_run.rs"
+doc = "docs/specs/blastguard-bang-run-allow.md"
+reason = "Sections 3-5: machine-wide !-run ledger, exact match, GENERALISABLE_PROGRAMS allowlist with exact-only tables, overlay ordering and the ready ! line (user ruling 2026-12-06)."
+
+[[spec]]
+path = "crates/blastguard/src/bang_transcript.rs"
+doc = "docs/specs/blastguard-bang-run-allow.md"
+reason = "Section 2: which transcript lines count as a user ! run (interactive cli only), bounded incremental read, unreadable -> no Allow."

@@ -509,7 +509,8 @@ fn f2d_positive_control_adb_path_still_generalises() {
 #[test]
 fn f3_non_interactive_user_lines_do_not_count() {
     let _ = IGN;
-    let variants: [(&str, Vec<(&str, serde_json::Value)>, bool); 4] = [
+    type Variant<'a> = (&'a str, Vec<(&'a str, serde_json::Value)>, bool);
+    let variants: [Variant<'_>; 4] = [
         ("f3 control cli", vec![], true),
         (
             "f3(a) entrypoint sdk-cli",

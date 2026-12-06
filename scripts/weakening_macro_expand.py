@@ -337,7 +337,15 @@ def plain_body_edit_from_source(before: str, after: str, path: str, mask):
     with whitespace removed) inside each test span is identical on both sides.
     Requires: no ambiguous lex and `_opaque` false on both sides; the
     `macro_rules!` templates byte-identical and the same set; every text outside
-    the plain `#[test]` fns (invocations, helpers, consts, `use`s) byte-identical;
+    the plain `#[test]` fns (invocations, helpers, consts, `use`s) byte-identical,
+    EXCEPT that, only when that tests-only comparison fails (main's result is
+    computed first and returned unchanged when it succeeds), top-level
+    consts/statics proven unreferenced by `_unreached_changed_consts` (name
+    unreachable from templates and invocations) are cut too; then every plain
+    test that reads such an edited const through fn spans (under the `_opaque`
+    attribute allowlist) is ALSO returned, so an unchanged test whose input
+    changed still gets an ackable finding. A failing cut comparison returns
+    False exactly as main did, so this only ever ADDS findings vs main;
     the same plain test names in the same order; every plain test whose text
     changed is proven unreferenced by `_unreferenced_items` on both sides (its
     name occurs only inside itself or other proven-unreferenced items). Anything
@@ -372,9 +380,23 @@ def plain_body_edit_from_source(before: str, after: str, path: str, mask):
     nb, na = names(mb, tests_b), names(ma, tests_a)
     if nb is None or nb != na or len(set(nb)) != len(nb):
         return False
-    rest_b, rest_a = _rest(before, mb, tests_b), _rest(after, ma, tests_a)
+    # changed top-level consts/statics PROVEN unreachable from templates and
+    # invocations (same machinery as the fifth-shape const cut) are cut from the
+    # byte-identical comparison too; the plain tests that read them are named
+    # below, so a fixture edit cannot silently change an unchanged test.
+    # Monotone vs main: main's comparison (tests only) runs FIRST; the const cut
+    # is tried only when it fails, and its failure returns False as main did.
+    cc_b: list = []
+    cc_a: list = []
+    rest_b = _rest(before, mb, tests_b)
+    rest_a = _rest(after, ma, tests_a)
     if rest_b is None or rest_a is None or rest_b != rest_a:
-        return False
+        cc_b, cc_a = _unreached_changed_consts(before, after, mb, ma, tests_b, tests_a, cb, ca)
+        rest_b = _rest(before, mb, tests_b + cc_b)
+        rest_a = _rest(after, ma, tests_a + cc_a)
+        if rest_b is None or rest_a is None or rest_b != rest_a:
+            return False
+
     def skel(raw, spans, a, b):
         """The span with comments, and whitespace OUTSIDE string/char literals,
         removed; literal contents (inner whitespace included) are kept verbatim,
@@ -411,7 +433,32 @@ def plain_body_edit_from_source(before: str, after: str, path: str, mask):
         return False
     ub = _unreferenced_items(before, mb, cob, fb, tests_b, cb)
     ua = _unreferenced_items(after, ma, coa, fa, tests_a, ca)
-    return changed if all(n in ub and n in ua for n in changed) else False
+    if not all(n in ub and n in ua for n in changed):
+        return False
+    cut = {n for n, sp in cob.items() if sp in cc_b} | {n for n, sp in coa.items() if sp in cc_a}
+    readers: set = set()
+    if cut:  # every plain test that (transitively, through fns/consts) reads a cut const
+        for raw, masked, consts, fns in ((before, mb, cob, fb), (after, ma, coa, fa)):
+            by_name: dict = {}
+            for n, (s, e) in consts.items():
+                by_name.setdefault(n, []).append((s, e))
+            for n, s, e in fns:
+                by_name.setdefault(n, []).append((s, e))
+            readers |= _readers_of(raw, masked, by_name, cut)
+    return changed + [n for n in nb if n in readers and n not in changed]
+
+
+def _readers_of(raw, masked, by_name, seeds):
+    """Names (seeds included) whose item text mentions a name already reached:
+    the transitive readers of `seeds` over top-level fn/const/static items."""
+    seen, todo = set(seeds), list(seeds)
+    while todo:
+        hits = _ident_hits(raw, masked, todo.pop(), None)
+        for m, sps in by_name.items():
+            if m not in seen and any(s <= p < e for p in hits for s, e in sps):
+                seen.add(m)
+                todo.append(m)
+    return seen
 
 
 def _is_idc(ch: str) -> bool:

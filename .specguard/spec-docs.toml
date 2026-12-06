@@ -1464,9 +1464,24 @@ reason = "section '4. ルールスキーマ(b)' subsection 'facts 語彙' and se
 [[spec]]
 path = "crates/blastguard/src/detect/ast/node_named.rs"
 doc = "docs/specs/blastguard.md"
-reason = "Section 'node / adb は常に Allow — ユーザー裁定 2026-12-05': line_unsafe_for_node, the allowlist that keeps the node exemption only when every other command of the line is a pure reader or read-only git, no PATH assignment and no non-/dev/null redirect."
+reason = "Section 'node / adb は常に Allow — ユーザー裁定 2026-12-05': line_unsafe_for_node (the allowlist that keeps the relative-node exemption only when every other command of the line is a pure reader or read-only git, no PATH assignment and no non-/dev/null redirect) and, for trusted absolute adb/node paths, home_row_plant (HOME rows: every other command head must be a READ_ONLY_IN_CWD entry) and line_may_plant (system rows: no write/remote/non-ASCII/implicit-cwd route to the path)."
+
+[[spec]]
+path = "crates/blastguard/src/scope/tool_dirs.rs"
+doc = "docs/specs/blastguard.md"
+reason = "Section 'node / adb は常に Allow — ユーザー裁定 2026-12-05', subsection 絶対パスの adb / node: the TRUSTED_TOOL_DIRS data table (install prefixes, one-segment wildcards, ToolClass System/Home marker) and SafeRoots::tool_program_class / trusts_tool_program."
 
 [[spec]]
 path = "crates/blastguard/src/detect/ast/b5/trust.rs"
 doc = "docs/specs/script-quarantine.md"
 reason = "Stage S4 Table B.5 layer: the program-file trust helpers (git-tracked unmodified files, driver-trusted roots, injecting env vars, loops/functions) moved verbatim out of b5.rs; same contract as the b5.rs binding (git-tracked unmodified files get no B.5 opinion)."
+
+[[spec]]
+path = "crates/blastguard/src/bang_run.rs"
+doc = "docs/specs/blastguard-bang-run-allow.md"
+reason = "Sections 3-5: machine-wide !-run ledger, exact match, GENERALISABLE_PROGRAMS allowlist with exact-only tables, overlay ordering and the ready ! line (user ruling 2026-12-06)."
+
+[[spec]]
+path = "crates/blastguard/src/bang_transcript.rs"
+doc = "docs/specs/blastguard-bang-run-allow.md"
+reason = "Section 2: which transcript lines count as a user ! run (interactive cli only), bounded incremental read, unreadable -> no Allow."

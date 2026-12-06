@@ -1888,7 +1888,7 @@ def scan(repo: str, base: str, pending_msg=None) -> list:
                     after_src, _mask_noncode(after_src, rep), rep, Undetermined)
                 if lost and (rep, KIND_ASSERTION_REMOVED) not in {(p, k) for p, k, _ in found}:
                     found.append((rep, KIND_ASSERTION_REMOVED, lost))
-                found += [(rep, KIND_ASSERTION_CHANGED, f"plain #[test] {n} body changed in a macro-template file; not provable as non-weakening -- ack with a reason") for n in (whole and weakening_macro_expand.plain_body_edit_from_source(before_src, after_src, rep, _mask_noncode) or [])]  # hand-off route: never clean; safe-shape route: gains these findings only (its own verdict stands)
+                found += [(rep, KIND_ASSERTION_CHANGED, f"plain #[test] {n} body changed, or reads an edited fixture const, in a macro-template file; not provable as non-weakening -- ack with a reason") for n in (whole and weakening_macro_expand.plain_body_edit_from_source(before_src, after_src, rep, _mask_noncode) or [])]  # hand-off route: never clean; safe-shape route: gains these findings only (its own verdict stands)
         # A file that did not exist at the base cannot have had existing
         # coverage weakened, so the ignore-added finding is lifted for it
         # (old_is_new, captured before the body-file remap above). For a Rust

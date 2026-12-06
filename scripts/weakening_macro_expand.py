@@ -26,18 +26,20 @@ out. `expand_or_untouched_is_safe` returns True only when ALL of these hold:
     - with all of those removed (no marker left), the remaining RAW text --
       comments and string/char literals included -- is identical base to head
       (blank lines ignored), except (a) single-line `const` / `static` items
-      whose name occurs exactly once in the file (masked text) on their own
-      side, and (b) top-level `const` / `static` items of ANY length proven
-      unreferenced: every occurrence of the name outside the item sits in a
-      plain `#[test]` fn (whose own name is itself unreferenced) or in
-      another proven-unreferenced top-level item (`_unreached_changed_consts`;
-      any `use`, type/impl item, macro text or inline `{NAME` format
-      occurrence outside such spans blocks; an out-of-file `mod x;`,
-      `#[macro_use]`, `r#` raw identifier, `$ident!`, a macro call outside
-      the std allowlist / earlier-defined same-file `macro_rules!` /
-      serde_json `json!`, a glob or `as` or shadowing `use`, or an attribute
-      outside a fixed allowlist anywhere refuses every cut -- see `_opaque`
-      for exactly what is and is not checked). This
+      whose name occurs exactly once as an identifier in the RAW text outside
+      comments (string literals count: an inline `{NAME}` capture hides
+      there), and (b) top-level `const` / `static` items of ANY length proven
+      unreferenced: every raw-text occurrence of the name outside the item
+      and outside comments sits in a plain `#[test]` fn (whose own name is
+      itself unreferenced) or in another proven-unreferenced top-level item
+      (`_unreached_changed_consts`; any `use`, type/impl item, macro text or
+      string occurrence outside such spans blocks). A file that fails
+      `_opaque` refuses every cut: out-of-file `mod x;`, `#[macro_use]`, `r#`,
+      `$ident!`, `$crate`, non-ASCII code, `extern crate`, std/core/alloc/
+      serde_json `mod`, restricted `use` leaves (FO-11/FO-12: a foreign leaf
+      naming std/core/alloc/serde_json is opaque), unlisted macro calls and
+      unlisted attributes -- see `_opaque` for exactly what is and is not
+      checked. This
       proves "no GENERATED test reads it", not "no test reads it". Case (a)
       also refuses an inline `{NAME` occurrence in the raw text. Any change to `use`, `fn`, `impl`, `mod`, attributes, a
       literal or a comment outside those items is not proven;
@@ -379,10 +381,9 @@ def expand_or_untouched_is_safe(before: str, after: str, masked_b: str, masked_a
                 cm = _CONST_LINE_RE.match(ln)
                 if cm is None or _opaque(whole):
                     return False
-                if len(re.findall(r"(?<![\w$])" + re.escape(cm.group(1)) + r"(?!\w)", whole)) != 1:
-                    return False
-                # an inline format argument `{NAME}` hides inside a string literal
-                if re.search(r"\{\s*" + re.escape(cm.group(1)) + r"(?!\w)", rawtxt):
+                # the name as an identifier anywhere in the RAW text (string
+                # literals included, comments excluded) occurs only at the item
+                if len(_ident_hits(rawtxt, cm.group(1))) != 1:
                     return False
     lost = weakening_callassert.call_losses(before, masked_b, after, masked_a)
     return lost is not None and not lost
@@ -410,7 +411,10 @@ _CONST_ITEM_RE = re.compile(
 # `!` by a comment is seen as `ident !`. NOT checked: calls the regexes miss,
 # what an external macro that is never called does, and a Cargo.toml
 # dependency rename (`package = "evil"`) that makes `serde_json` or `std`-like
-# names point at another crate -- invisible to a file-level check. A same-file
+# names point at another crate, a parent module's `#[macro_use] mod` and a
+# crate-root `#[macro_use] extern crate` (textual-scope leaks from OUTSIDE this
+# file) -- all invisible to a file-level check. Also refused: `$crate`
+# (`_CRATE_VAR_RE`) and any non-ASCII character in the masked code. A same-file
 # macro's body is file text, so a name used in it is an occurrence like any
 # other.
 _OPAQUE_RE = re.compile(r"\bmod\s+[A-Za-z_]\w*\s*;|#\s*!?\s*\[\s*macro_use\b|(?<![\w])r#")
@@ -422,7 +426,8 @@ _STD_MACROS = frozenset(
 _STD_ROOTS = frozenset(("std", "core", "alloc"))
 _MACRO_CALL_RE = re.compile(
     r"(?<![\w$])((?:::\s*)?(?:[A-Za-z_]\w*\s*::\s*)*)([A-Za-z_]\w*)\s*!(?!=)")
-_EXTERN_CRATE_RE = re.compile(r"\bextern\s+crate\b")
+_CRATE_VAR_RE = re.compile(r"\$\s*crate\b")
+_EXTERN_CRATE_RE =re.compile(r"\bextern\s+crate\b")
 _ROOT_MOD_RE = re.compile(r"\bmod\s+(?:std|core|alloc|serde_json)\b")
 _PARAM_CALL_RE = re.compile(r"\$\s*[A-Za-z_]\w*\s*!(?!=)")
 _ATTRS = frozenset(
@@ -507,6 +512,8 @@ def _opaque(masked: str) -> bool:
     (see `_OPAQUE_RE`); every const cut is refused then."""
     if _OPAQUE_RE.search(masked) or _PARAM_CALL_RE.search(masked):
         return True
+    if _CRATE_VAR_RE.search(masked) or any(ord(c) > 127 for c in masked):
+        return True  # `$crate` paths; non-ASCII code (look-alike / invisible idents)
     defs: dict = {}
     for m in re.finditer(r"\bmacro_rules\s*!\s*([A-Za-z_]\w*)", masked):
         defs[m.group(1)] = min(m.start(), defs.get(m.group(1), m.start()))
@@ -618,16 +625,20 @@ def _unreached_changed_consts(before, after, masked_b, masked_a, tests_b, tests_
     in another top-level fn/const/static item that is itself proven unreferenced
     (`_unreferenced_items`, on both sides). Any other occurrence -- a `use`
     alias, a struct/enum/type/impl/trait item, a macro invocation or template,
-    an inline `{NAME}` format argument in a string, a nested fn -- means no cut.
+    the name inside a string literal (inline `{NAME}` capture; `_ident_hits`
+    reads the RAW text, comments excluded), a nested fn -- means no cut.
     The proof is "no GENERATED test reads it" (plain tests may read it -- that
     is the point), not "no test reads it". ALLOWLIST precondition (`_opaque`):
     the file's masked code must pass `_opaque` (rules listed above `_STD_MACROS`
     in this module: no `r#` / out-of-file `mod` / `macro_use` / `$ident!`;
-    macro calls only std allowlist, earlier same-file `macro_rules!` or
+    every macro call the regex SEES must be a std allowlist macro, an earlier same-file `macro_rules!` or
     serde_json `json!`; restricted `use`; attribute allowlist); anything else
     refuses every cut. The macro-call and attribute scans are regexes over
-    masked text, not a parser. LIMITS (not proven): a Cargo.toml dependency
-    rename (`package = "evil"`) behind `serde_json`, invisible at file level;
+    masked text, not a parser; `$crate` and non-ASCII code refuse too. LIMITS
+    (not proven): a Cargo.toml dependency rename (`package = "evil"`) behind
+    `serde_json`, a parent module's `#[macro_use] mod` and a crate-root
+    `#[macro_use] extern crate` leaking macros into this file, all invisible
+    at file level;
     a std macro name
     shadowed by a same-file `macro_rules!` of that name (its body is file text,
     so a use of the const inside it is still an occurrence), a name built from
@@ -662,6 +673,78 @@ def _depth_at(masked: str) -> list:
     return out
 
 
+def _comment_spans(raw: str):
+    """[(start, end)] of `//` and nested `/* */` comments in `raw`, skipping
+    string (raw, byte) and char literals. None when the text cannot be lexed
+    (unterminated literal or comment); callers then count nothing as a comment."""
+    out, i, n = [], 0, len(raw)
+    while i < n:
+        c = raw[i]
+        if raw.startswith("//", i):
+            j = raw.find("\n", i)
+            j = n if j == -1 else j
+            out.append((i, j))
+            i = j
+        elif raw.startswith("/*", i):
+            depth, j = 1, i + 2
+            while j < n and depth:
+                if raw.startswith("/*", j):
+                    depth += 1
+                    j += 2
+                elif raw.startswith("*/", j):
+                    depth -= 1
+                    j += 2
+                else:
+                    j += 1
+            if depth:
+                return None
+            out.append((i, j))
+            i = j
+        elif c == "r" and i + 1 < n and raw[i + 1] in '#"' and (i == 0 or not (
+                raw[i - 1].isalnum() or raw[i - 1] == "_") or raw[i - 1] == "b"):
+            j, h = i + 1, 0
+            while j < n and raw[j] == "#":
+                h += 1
+                j += 1
+            if j < n and raw[j] == '"':
+                end = raw.find('"' + "#" * h, j + 1)
+                if end == -1:
+                    return None
+                i = end + 1 + h
+            else:
+                i += 1
+        elif c == '"':
+            j = i + 1
+            while j < n and raw[j] != '"':
+                j += 2 if raw[j] == "\\" else 1
+            if j >= n:
+                return None
+            i = j + 1
+        elif c == "'":
+            if raw.startswith("\\", i + 1):
+                j = raw.find("'", i + 3)
+                if j == -1:
+                    return None
+                i = j + 1
+            elif i + 2 < n and raw[i + 2] == "'":
+                i += 3
+            else:
+                i += 1  # lifetime
+        else:
+            i += 1
+    return out
+
+
+def _ident_hits(raw: str, name: str):
+    """Start offsets of `name` as a whole identifier anywhere in `raw` -- code
+    AND string literals (an inline `{NAME}` format capture or a `concat!`ed
+    name hides there) -- except inside comments. If comments cannot be told
+    apart (lex failure) every hit counts."""
+    cs = _comment_spans(raw) or []
+    return [m.start() for m in re.finditer(r"(?<![\w$])" + re.escape(name) + r"(?!\w)", raw)
+            if not any(a <= m.start() < b for a, b in cs)]
+
+
 def _unreferenced_items(raw, masked, consts, fns, tests):
     """Names of top-level (depth 0) const/static/fn items every occurrence of
     which, outside the item's own span, sits inside another item of this same
@@ -670,9 +753,9 @@ def _unreferenced_items(raw, masked, consts, fns, tests):
     occurrence is elsewhere). `elsewhere` is anything outside those live
     spans: a `use`, struct/enum/type/impl/trait item, a macro invocation or
     template body (`lazy_static!`, `macro_rules!`), a nested fn (these block
-    only when they are not inside a live or test span), or an inline
-    format argument `{NAME` / `{NAME:` inside a string literal (searched in the
-    RAW text, where masking hides it)."""
+    only when they are not inside a live or test span), or the name inside a
+    string literal (searched in the RAW text, where masking hides it; comments
+    are excluded by `_comment_spans`)."""
     depth = _depth_at(masked)
     spans: dict = {}
     # plain #[test] fns are items too: an occurrence inside a test is a safe
@@ -691,9 +774,7 @@ def _unreferenced_items(raw, masked, consts, fns, tests):
             spans.setdefault(n, []).append((s, e))
     occ: dict = {}
     for n in spans:
-        pos = [m.start() for m in re.finditer(r"(?<![\w$])" + re.escape(n) + r"(?!\w)", masked)]
-        pos += [m.start() for m in re.finditer(r"\{\s*" + re.escape(n) + r"(?!\w)", raw)]
-        occ[n] = pos
+        occ[n] = _ident_hits(raw, n)
     live = set(spans)
     changed = True
     while changed:

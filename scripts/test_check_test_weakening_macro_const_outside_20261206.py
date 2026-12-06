@@ -558,6 +558,36 @@ class MacroConstOutside(unittest.TestCase):
         rc, out = self.base_then_head(head, base)
         self.assertEqual(rc, 0, f"q1 control: output={out!r}")
 
+    # ---- thirteenth round (q2): BOM / doc-block / NBSP evade the shebang check ----
+
+    def test_q2_shebang_evasions_block(self) -> None:
+        d = chr(36)
+        q1_body = ("fn out(v: usize) -> usize { let _s = \"//\"; v * LIMIT }\n"
+                   "const LIMIT: usize = @LIM@;\n"
+                   "macro_rules! t { (" + d + "name:ident, " + d + "v:expr) => { #[test] "
+                   "fn " + d + "name() { assert_eq!(out(" + d + "v), 1); } }; }\n"
+                   "t!(one, 1);\n")
+        tmpl = TEMPLATE.replace("assert_eq!(" + d + "v, 1);",
+                                "assert_eq!(out(" + d + "v), 1);")
+        tail = tmpl + INVOCATIONS
+        cases = {
+            "bom": ("﻿#!x\"\n", q1_body, "﻿"),
+            "doc_block": ("#!/**\nfn out(v: usize) -> usize { v * LIMIT }\n#\n// */\n"
+                          "[allow(dead_code)]\nfn _pad() {}\nconst LIMIT: usize = @LIM@;\n",
+                          tail, "/**"),
+            "nbsp": ("#! [allow(dead_code)] /*\nfn out(v: usize) -> usize { v * LIMIT }\n"
+                     "// */\nconst LIMIT: usize = @LIM@;\n", tail, " "),
+        }
+        for kind, (first, rest, marker) in cases.items():
+            with self.subTest(kind=kind):
+                self.setUp()
+                full = first + rest
+                self.assertIn(marker, full)
+                head = full.replace("@LIM@", "1")
+                base = full.replace("@LIM@", "2")
+                rc, out = self.base_then_head(head, base)
+                self.assertNotEqual(rc, 0, f"q2 {kind}: output={out!r}")
+
 
 if __name__ == "__main__":
     unittest.main()

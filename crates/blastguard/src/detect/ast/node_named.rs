@@ -111,7 +111,50 @@ fn is_ancestor_or_same(a: &str, b: &str) -> bool {
 /// `prog` / `dir` are ASCII-case-folded by the caller and every spelling is
 /// folded here (APFS is case-insensitive: `~/.VOLTA/bin/node` is `~/.volta/...`).
 /// An undeterminable word counts as naming it (fail closed).
-fn word_touches(cwd: &Value, hook_cwd: Option<&str>, word: &str, prog: &str, dir: &str) -> bool {
+fn word_touches(
+    cwd: &Value,
+    hook_cwd: Option<&str>,
+    home: Option<&str>,
+    word: &str,
+    prog: &str,
+    dir: &str,
+) -> bool {
+    // An option word may carry an attached path (`-o.volta/bin/node`,
+    // `-o~/.volta/bin/node`, `-vo/x`): also test every suffix after the leading
+    // dash (over-approximation), each with a leading `~` expanded.
+    let mut cands: Vec<&str> = vec![word];
+    if word.starts_with('-') {
+        cands.extend(
+            word.char_indices()
+                .skip(1)
+                .map(|(i, _)| word.get(i..).unwrap_or("")),
+        );
+    }
+    cands.iter().any(|c| {
+        if let Some(rest) = c.strip_prefix('~') {
+            return match home {
+                Some(h) => word_touches_one(
+                    cwd,
+                    hook_cwd,
+                    &format!("{}{rest}", h.trim_end_matches('/')),
+                    prog,
+                    dir,
+                ),
+                None => true,
+            };
+        }
+        word_touches_one(cwd, hook_cwd, c, prog, dir)
+    })
+}
+
+/// One spelling of [`word_touches`].
+fn word_touches_one(
+    cwd: &Value,
+    hook_cwd: Option<&str>,
+    word: &str,
+    prog: &str,
+    dir: &str,
+) -> bool {
     let word = word.to_ascii_lowercase();
     let parts = [word.as_str(), word.split_once('=').map_or("", |(_, v)| v)];
     parts.iter().any(|w| {
@@ -158,9 +201,11 @@ fn word_touches(cwd: &Value, hook_cwd: Option<&str>, word: &str, prog: &str, dir
 /// the cwd without naming the target.
 const READ_ONLY_IN_CWD: &[&str] = &[
     "ls", "cat", "head", "tail", "grep", "egrep", "fgrep", "rg", "wc", "echo", "printf", "pwd",
-    "true", "false", "test", "[", "stat", "file", "which", "cd", "date", "uname", "whoami", "id",
-    "basename", "dirname", "realpath", "readlink", "sort", "uniq", "cut", "tr", "diff", "cmp",
+    "true", "false", "test", "[", "stat", "which", "cd", "date", "uname", "whoami", "id",
+    "basename", "dirname", "realpath", "readlink", "cut", "tr", "diff", "cmp",
 ];
+// Deliberately absent (they write a file by an option or operand): `sort -o`,
+// `uniq IN OUT`, `file -C`.
 
 /// Whether `c` runs with an effective cwd that is the program's directory or an
 /// ancestor of it (unknown cwd counts as an ancestor).
@@ -192,9 +237,24 @@ pub(super) fn line_may_plant(
     idx: usize,
     head: usize,
     hook_cwd: Option<&str>,
+    home: Option<&str>,
     prog: &str,
     is_trusted_head: &dyn Fn(&str) -> bool,
 ) -> bool {
+    // APFS folds Unicode case (`ſ` is `s`): a non-ASCII byte in the program
+    // path or in any word of the line (mirrors `words::NON_ASCII_NAME`) cannot
+    // be compared statically, so the path is not trusted.
+    let non_ascii_word = |v: &Value| matches!(v, Value::Literal(s) if !s.is_ascii());
+    if !prog.is_ascii()
+        || commands.iter().any(|c| {
+            c.argv.iter().any(|w| non_ascii_word(&w.value))
+                || c.redirects
+                    .iter()
+                    .any(|r| matches!(&r.target, RedirTarget::Path(v) if non_ascii_word(v)))
+        })
+    {
+        return true;
+    }
     let prog = prog.to_ascii_lowercase();
     let prog = prog.as_str();
     let Some(dir) = prog
@@ -206,7 +266,7 @@ pub(super) fn line_may_plant(
     commands.iter().enumerate().any(|(i, c)| {
         let redirect_hit = c.redirects.iter().any(|r| match &r.target {
             RedirTarget::Path(v) => match v {
-                Value::Literal(s) => word_touches(&c.cwd, hook_cwd, s, prog, dir),
+                Value::Literal(s) => word_touches(&c.cwd, hook_cwd, home, s, prog, dir),
                 Value::Undetermined(_) => true,
             },
             _ => false,
@@ -234,7 +294,7 @@ pub(super) fn line_may_plant(
                     } else {
                         j == 0 && is_trusted_head(s)
                     };
-                    !is_head && word_touches(&c.cwd, hook_cwd, s, prog, dir)
+                    !is_head && word_touches(&c.cwd, hook_cwd, home, s, prog, dir)
                 }
                 // An operand the invocation itself takes (`node <(echo hi)`) is
                 // covered by the always-Allow ruling; elsewhere it fails closed.

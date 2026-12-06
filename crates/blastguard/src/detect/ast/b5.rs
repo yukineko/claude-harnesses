@@ -667,6 +667,7 @@ fn classify_walk(
             idx,
             k,
             judge.scope.session_cwd(),
+            judge.scope.home_real(),
             name,
             &in_trusted_prefix,
         );

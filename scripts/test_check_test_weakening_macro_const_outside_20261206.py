@@ -424,6 +424,55 @@ class MacroConstOutside(unittest.TestCase):
                 rc, out = self._reach(extra, body)
                 self.assertNotEqual(rc, 0, f"m7 {kind}: output={out!r}")
 
+    # ---- ninth round (n1..n3): $crate paths, format width capture, non-ASCII ----
+
+    def test_n1_dollar_crate_macro_path_blocks(self) -> None:
+        d = chr(36)
+        cases = {
+            "crate_assert_eq": ("fn out(v: usize) -> usize {\n    v\n}\n\n",
+                                d + "crate::assert_eq!(out(" + d + "v), 1);"),
+            "crate_check": ("", d + "crate::check!(); assert!(" + d + "v >= 0);"),
+        }
+        for kind, (extra, body) in cases.items():
+            with self.subTest(kind=kind):
+                rc, out = self._reach(extra, body)
+                self.assertNotEqual(rc, 0, f"n1 {kind}: output={out!r}")
+
+    def test_n2_format_width_precision_implicit_capture_blocks(self) -> None:
+        d = chr(36)
+        extra = ("fn m(v: usize) -> f64 {\n    v as f64\n}\n\n"
+                 "fn e(v: usize) -> f64 {\n    v as f64\n}\n\n")
+        cases = {
+            "precision": 'assert_eq!(format!("{:.P' + d + '}", m(' + d + 'v)), '
+                         'format!("{:.P' + d + '}", e(' + d + 'v)));',
+            "width": 'assert_eq!(format!("{:P' + d + '}", m(' + d + 'v)), '
+                     'format!("{:P' + d + '}", e(' + d + 'v)));',
+            "named_align": 'assert_eq!(format!("{x:>P' + d + '}", x = m(' + d + 'v)), '
+                           'format!("{x:>P' + d + '}", x = e(' + d + 'v)));',
+        }
+        for kind, body in cases.items():
+            with self.subTest(kind=kind):
+                self.setUp()
+                tmpl = TEMPLATE.replace("assert_eq!(" + d + "v, 1);", body)
+                const = "const P: usize = {};\n\n"
+                base = const.format(6) + extra + tmpl + INVOCATIONS
+                head = const.format(1) + extra + tmpl + INVOCATIONS
+                rc, out = self.base_then_head(head, base)
+                self.assertNotEqual(rc, 0, f"n2 {kind}: output={out!r}")
+
+    def test_n3_non_ascii_in_code_blocks(self) -> None:
+        d = chr(36)
+        cases = {
+            "lrm_before_bang": ("", "evil::check‎!{} assert!(" + d + "v >= 0);"),
+            "non_ascii_name": ("", "evil::äb!{} assert!(" + d + "v >= 0);"),
+            "lrm_in_extern_crate": ("extern‎crate evil as std;\n\n",
+                                    "std::assert_eq!(" + d + "v, 1);"),
+        }
+        for kind, (extra, body) in cases.items():
+            with self.subTest(kind=kind):
+                rc, out = self._reach(extra, body)
+                self.assertNotEqual(rc, 0, f"n3 {kind}: output={out!r}")
+
 
 if __name__ == "__main__":
     unittest.main()

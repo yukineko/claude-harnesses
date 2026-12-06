@@ -521,6 +521,43 @@ class MacroConstOutside(unittest.TestCase):
                                               const.format(2) + tmpl + INVOCATIONS)
                 self.assertNotEqual(rc, 0, f"p1 {kind}: output={out!r}")
 
+    # ---- twelfth round (q1): shebang / frontmatter stripped by rustc ----
+
+    def test_q1_shebang_or_frontmatter_then_slash_slash_string_blocks(self) -> None:
+        d = chr(36)
+        body = ("fn out(v: usize) -> usize { let _s = \"//\"; v * LIMIT }\n"
+                "const LIMIT: usize = {};\n"
+                "macro_rules! t { (" + d + "name:ident, " + d + "v:expr) => { #[test] "
+                "fn " + d + "name() { assert_eq!(out(" + d + "v), 1); } }; }\n"
+                "t!(one, 1);\n")
+        cases = {
+            "shebang": '#!x"\n',
+            "frontmatter": '---\n# a "\n---\n',
+        }
+        for kind, first in cases.items():
+            with self.subTest(kind=kind):
+                self.setUp()
+                head = first + body.replace("{}", "2")
+                base = first + body.replace("{}", "1")
+                self.assertTrue(head.startswith(first))
+                rc, out = self.base_then_head(head, base)
+                self.assertNotEqual(rc, 0, f"q1 {kind}: output={out!r}")
+
+    def test_q1_inner_attribute_first_line_p2_shape_is_clean(self) -> None:
+        const = "const LOCK: &str = {};\n\n"
+        extra = ("#![allow(dead_code)]\n\n"
+                 "fn lock_text() -> String {\n    LOCK.to_string()\n}\n\n"
+                 "#[test]\nfn plain_q1() {\n    assert_eq!(lock_text().len(), 3);\n}\n\n")
+        # the inner attribute must stay the first line, so the const follows it
+        base = extra.split("\n\n", 1)[0] + "\n\n" + const.format('"a\\n\\\nb"') \
+            + extra.split("\n\n", 1)[1] + TEMPLATE + INVOCATIONS
+        head = extra.split("\n\n", 1)[0] + "\n\n" + const.format('r#"a\nb"#') \
+            + extra.split("\n\n", 1)[1] + TEMPLATE + INVOCATIONS
+        self.assertTrue(head.startswith("#![allow(dead_code)]"))
+        self.setUp()
+        rc, out = self.base_then_head(head, base)
+        self.assertEqual(rc, 0, f"q1 control: output={out!r}")
+
 
 if __name__ == "__main__":
     unittest.main()

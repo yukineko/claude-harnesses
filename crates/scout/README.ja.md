@@ -40,7 +40,7 @@ compass では拾えない複数の独立した施策が欲しいとき、ある
 | フェーズ | 内容 |
 |---|---|
 | スコープ受領＋縮約 | 監査スコープを取り、規模（追跡ファイル数）に応じてレンズ数を決定論的に縮約（小 → L1/L5、中 → L1/L2/L4/L5、大 → 全 5）。コスト制御。 |
-| 決定論的レビュー | `git log` / `cargo test` / `compass gap` / `backlog list` / `cargo deny` などで事実を read-only 収集し、全 sub-agent に渡す。 |
+| 決定論的レビュー | `git log` / `cargo test` / `compass gap` / `backlog list` / `hostaudit deps scan` + `hostaudit digest`(出力は untrusted データとして引用) などで事実を read-only 収集し、全 sub-agent に渡す。 |
 | 5 レンズ並列調査 | read-only sub-agent が逐語証拠つきの施策候補（JSON）を返す。 |
 | 統合 | 重複排除・証拠フィルタの後、`specguard map list` で候補の touched file を spec-map と照合し、`spec_doc`/`test_files` が既にその挙動を意図的・カバー済みとしていれば候補を落とす（specguard 未導入なら fail-soft で省略）。続けてスコアリングは決定論バイナリ `compass score` に委譲（LLM は候補ごとに `goal_proximity` だけを見積もり、`severity`/`effort`/`lens`/`goal_proximity` を渡してランキングさせる。L2/L5 の重み上げはスコアラー側に内蔵済み）。`compass score` が無い／未対応なら `(severity × goal への近さ) ÷ effort` の手計算にフォールバック。`p0/p1/p2` タグ付与。 |
 | 合意（HOTL） | 既定は `AskUserQuestion`（multiSelect）で backlog に積む施策をユーザーが選ぶ。autonomy ゲート: `condukt state autonomy-check` が autonomous を返したら選別ゲートを `condukt policy answer` に通す（auto → 選別 Ask を省きスコア上位 N 件（既定 top 8、`p0`/`p1` 優先）を自動採用、escalate → Ask、block → 積まない）。測れないと判明した決定は `--untestable` を付けて渡し、auto を escalate へ引き上げる。 |

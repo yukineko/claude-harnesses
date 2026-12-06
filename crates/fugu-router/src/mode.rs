@@ -14,6 +14,12 @@
 //! records "mode=high" first, the final rationale shows both the upshift and
 //! the downgrade that took it back, instead of the upshift silently
 //! disappearing.
+//!
+//! The shared model policy (`policy::clamp_to_policy`, user ruling 2026-12-06)
+//! runs LAST, after both this module and the budget downgrade: whatever mode
+//! picked, the final worker is clamped to sonnet (recorded as "clamped by
+//! policy") and a sonnet worker gets an opus verifier. The statements below
+//! about opus describe `apply`'s own output, not the final routed decision.
 
 use std::fmt;
 
@@ -26,8 +32,9 @@ use crate::policy::{self, Decision};
 #[value(rename_all = "lowercase")]
 pub enum Mode {
     /// Shift the worker one tier down (haiku floor); verifier is recomputed
-    /// from the shifted worker, then additionally capped at `sonnet` — opus
-    /// can never be selected as worker or verifier under `fast`.
+    /// from the shifted worker, then additionally capped at `sonnet` — `apply`
+    /// itself never selects opus under `fast`. (The final `clamp_to_policy`
+    /// then gives a sonnet worker an opus verifier.)
     Fast,
     /// Identity — the backward-compatible default. Whatever the policy
     /// already picked stands unchanged.
@@ -102,8 +109,9 @@ pub fn resolve(
 /// Otherwise the worker is shifted one tier (`fast` down / `high` up /
 /// `normal` unchanged) and the verifier is **recomputed from the shifted
 /// worker** via `policy::verifier_model` (never carried over unchanged) —
-/// under `fast` the recomputed verifier is additionally capped at `sonnet` so
-/// opus can never appear as fast-mode's verifier either. The rationale always
+/// under `fast` the recomputed verifier is additionally capped at `sonnet`, so
+/// `apply` itself never yields opus there (`clamp_to_policy` runs afterwards
+/// and re-derives a sonnet worker's verifier as opus). The rationale always
 /// records the mode applied and the resulting worker/verifier shift, so a
 /// mode's effect (or lack of one) is never silent.
 pub fn apply(d: Decision, mode: Mode, class: &str, title: &str) -> Decision {
@@ -203,7 +211,8 @@ mod tests {
 
         let high = apply(d, Mode::High, "parallel", "add a field");
         assert_eq!(high.worker_model, "sonnet");
-        assert_eq!(high.verifier_model, "haiku"); // verifier_model(sonnet,..) low-stakes
+        // Re-anchored (user ruling 2026-12-06): a sonnet worker is always verified by opus.
+        assert_eq!(high.verifier_model, "opus");
     }
 
     #[test]
@@ -212,7 +221,10 @@ mod tests {
 
         let fast = apply(d.clone(), Mode::Fast, "parallel", "add a field");
         assert_eq!(fast.worker_model, "sonnet");
-        assert_eq!(fast.verifier_model, "haiku"); // verifier_model(sonnet,..) low-stakes
+        // Re-anchored (user ruling 2026-12-06): verifier_model(sonnet, ..) is now
+        // opus (was haiku); fast mode caps the verifier at sonnet. The final
+        // sonnet->opus verifier is applied afterwards by policy::clamp_to_policy.
+        assert_eq!(fast.verifier_model, "sonnet");
 
         let normal = apply(d.clone(), Mode::Normal, "parallel", "add a field");
         assert_eq!(normal.worker_model, "opus");

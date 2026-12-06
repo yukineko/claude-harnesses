@@ -89,6 +89,7 @@ fn hook(env: &Env, cmd: &str, cwd: &Path) -> (Option<i32>, String) {
     )
 }
 
+#[allow(dead_code)] // no deny case remains after the 2026-12-06 revocation
 fn assert_deny(res: &(Option<i32>, String), what: &str) {
     assert_eq!(
         res.0,
@@ -115,21 +116,39 @@ fn worktree(env: &Env) -> PathBuf {
     wt
 }
 
+fn assert_allow(res: &(Option<i32>, String), what: &str) {
+    assert_eq!(
+        res.0,
+        Some(0),
+        "{what}: exit must be 0 (stdout={:?})",
+        res.1
+    );
+    assert!(
+        res.1.trim().is_empty(),
+        "{what}: expected empty stdout, got {:?}",
+        res.1
+    );
+}
+
+// Re-anchored 2026-12-06: the main-merge deny these tests pinned is revoked by
+// the user ruling (memory ruling-20261206-process-gates-dont-stop, item 4:
+// merging main into a task worktree mid-run is allowed). The control and the
+// full-ref spellings used to assert_deny; every spelling is now allowed.
 #[test]
-fn control_short_main_is_denied() {
+fn control_short_main_is_allowed() {
     let env = Env::new();
     let wt = worktree(&env);
-    assert_deny(&hook(&env, "git merge main", &wt), "git merge main");
+    assert_allow(&hook(&env, "git merge main", &wt), "git merge main");
 }
 
 #[test]
-fn full_ref_spelling_of_main_is_still_denied() {
+fn full_ref_spelling_of_main_is_allowed() {
     for c in [
         "git merge refs/heads/main",
         "git rebase refs/remotes/origin/main",
     ] {
         let env = Env::new();
         let wt = worktree(&env);
-        assert_deny(&hook(&env, c, &wt), c);
+        assert_allow(&hook(&env, c, &wt), c);
     }
 }

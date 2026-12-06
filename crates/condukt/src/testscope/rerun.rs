@@ -351,6 +351,7 @@ pub(super) fn check_rerun(
                 tree: tree.clone(),
                 cmd,
             };
+            let keys_before = keys.len();
             let (bare, green, red) = untagged(w);
             let bare_key = key(bare.join(" "));
             let red_key = key(format!("{} {}", TDD_RED_ROUTE.join(" "), bare.join(" ")));
@@ -378,6 +379,12 @@ pub(super) fn check_rerun(
                 )));
             } else {
                 keys.push(bare_key.clone());
+            }
+            if green || red {
+                // User ruling 2026-12-06: `tdd red|green` proof recording is never
+                // refused by this ledger. The rows below are still recorded, so a
+                // later bare run of the same test on this tree is refused.
+                keys.truncate(keys_before);
             }
             rows_keys.push(bare_key);
             if red {

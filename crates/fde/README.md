@@ -76,7 +76,9 @@ Not seen: aliases / functions / `PATH` resolution, `cd` inside the command,
 paths computed at run time; here-doc bodies are lexed as words. There is
 one exception: an exact single `fde status`, `fde report` or `fde begin`
 invocation (no chaining, redirects, substitution, quoting, env prefixes or
-wrappers) is allowed. `fde ratify` is human-only: after the human approves,
+wrappers) is allowed, and so is an exact single
+`hostaudit deps scan <target> [--json]` (no redirect, chain or extra args;
+`hostaudit digest` stays denied). `fde ratify` is human-only: after the human approves,
 they run it themselves (e.g. `! fde ratify [TARGET]` in their Claude Code
 prompt, or in their own terminal); the model must not run it.
 

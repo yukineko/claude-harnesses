@@ -661,3 +661,17 @@ Q1〜Q20 と Q4-path は 2026-11-17 に裁定済み（Q4-path、Q7、Q9、Q12〈
 - **判定不能のとき**: どの条件も、判定できなければ Deny にする（fail-closed）。未追跡、変更あり、repo の外、`scripts/` の外は従来どおり。
 - **ファイルの中身**: 読まない。tracked で unmodified なファイルの扱いは既存の T1 のまま変えない。中身の判定は §1 の検疫 plugin の役割である。
 - **driver でないセッション**: 従来どおり Ask。未裁定は §9.1 に残した Q12 の上げ忘れ検出ゲートの置き場所と判定方法（実装の段階で改めてユーザーに聞く）である。F-1・F-2 の反映で決まらなかった 2 点（G-1、G-2）は harness-5a が判断した（§9.1）。
+
+## 13. SwiftPM のビルド成果物（2026-12-06 ユーザー裁定）
+
+裁定（逐語）: 「swift runが承認されないせいで、問題がおきている。自分の作成しているアプリはAllowにせよ。じゃないならswiftをすべて許可せよ」。追加の裁定: 「自分のビルド出力だけ (推奨)」「正確な名前だけ Allow (推奨)」。
+
+- **`swift` コマンド**: すべてのサブコマンドを、中身を判定せずに Allow にする。
+- **ビルド成果物の直接実行**（`crates/blastguard/src/detect/ast/b5/swiftpm_product.rs`）: `P/.build/<…>/<名前>` を Table B.5 で Allow にする。条件は次のすべて。
+  - オペランドがリテラルで、静的に分かる cwd に対して解決できる。トップレベル（depth 0）だけで、`bash -c` の本体は対象外。
+  - P のディレクトリ一覧に、大文字・小文字まで一致する通常ファイル `Package.swift` がある。
+  - `.build` そのものは symlink でない。`.build` より下の symlink は、正規化した行き先が正規化した `P/.build/` の中に留まる場合だけ認める（SwiftPM は `.build/debug` を `.build/<triple>/debug` への symlink にする）。
+  - 行き先の最初の要素が `NOT_BUILD_OUTPUT`（`checkouts` / `artifacts` / `repositories`）でなく、`..` でもなく、通常ファイルである。
+  - 同じ行に成果物を書き換えうるコマンドがない（`line_may_write`）。`swift` だけは、この経路に限って書き込み元として数えない（`Target::build_tools_ok`）。tracked スクリプトと driver の経路では数える。
+  - 環境変数の注入がない。
+- **判定不能のとき**: どの条件も、判定できなければ Allow にしない（fail-closed）。system harm とドル記号の禁止は、この Allow より優先する。

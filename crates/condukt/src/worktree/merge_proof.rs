@@ -156,6 +156,141 @@ pub(super) fn refusal(
     ))
 }
 
+/// Run `tdd green --task <task>` (PATH lookup) in the worktree that has
+/// `branch` checked out, logging it on stderr. `Err` carries the reason when
+/// there is no such worktree, the command cannot be spawned, or it exits
+/// non-zero (a signal-killed run has no exit code and is a failure too).
+fn regreen_on_tip(
+    repo: &Path,
+    branch: &str,
+    task: &str,
+    tip: &str,
+    cmds: &[String],
+    proof_excludes: &[String],
+) -> Result<(), String> {
+    use std::process::{Command, Stdio};
+    use std::time::{Duration, Instant};
+    if cmds.is_empty() {
+        return Err("no GREEN slot records a cmd to re-run".to_string());
+    }
+    let wt = match worktree_for_branch(repo, branch) {
+        Ok(Some(w)) => w,
+        Ok(None) => return Err(format!("no worktree has '{branch}' checked out")),
+        Err(e) => return Err(format!("cannot locate the worktree of '{branch}': {e}")),
+    };
+    // The re-green must run on exactly the pinned tip, on a clean tree.
+    let head = git(&wt, &["rev-parse", "HEAD"])
+        .map_err(|e| format!("cannot read HEAD of {}: {e}", wt.display()))?;
+    if head.trim() != tip {
+        return Err(format!(
+            "the worktree {} is at {} but the pinned tip is {tip}; refusing to re-green a \
+             different tree",
+            wt.display(),
+            head.trim()
+        ));
+    }
+    let dirty = git(&wt, &["status", "--porcelain", "--untracked-files=all"])
+        .map_err(|e| format!("cannot read the status of {}: {e}", wt.display()))?;
+    // tdd's own proof dir(s) are excluded from the tree identity, so changes
+    // there do not make the tree "dirty" (they are what a re-green rewrites).
+    let in_proof_dir = |line: &str| {
+        let p = line.get(3..).unwrap_or("").trim().trim_matches('"');
+        proof_excludes.iter().any(|e| {
+            p == e
+                || p.strip_prefix(e.as_str())
+                    .is_some_and(|r| r.starts_with('/'))
+        })
+    };
+    let dirty: String = dirty
+        .lines()
+        .filter(|l| !in_proof_dir(l))
+        .collect::<Vec<_>>()
+        .join("\n");
+    if !dirty.trim().is_empty() {
+        return Err(format!(
+            "the worktree {} is not clean (tracked or untracked changes), so a re-green would \
+             not prove the tip: {}",
+            wt.display(),
+            dirty.lines().take(5).collect::<Vec<_>>().join(" | ")
+        ));
+    }
+    let secs = std::env::var("CONDUKT_REGREEN_TIMEOUT_SECS")
+        .ok()
+        .and_then(|v| v.parse::<u64>().ok())
+        .filter(|s| *s > 0)
+        .unwrap_or(1800);
+    for cmd in cmds {
+        eprintln!(
+            "condukt: merge-proof re-green: GREEN was not taken on the tip {tip}; running \
+             `tdd green --task {task} --cmd {cmd}` in {}",
+            wt.display()
+        );
+        let mut child = Command::new("tdd")
+            .args(["green", "--task", task, "--cmd", cmd])
+            .current_dir(&wt)
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()
+            .map_err(|e| format!("cannot run `tdd green --task {task} --cmd {cmd}`: {e}"))?;
+        let deadline = Instant::now() + Duration::from_secs(secs);
+        let status = loop {
+            match child.try_wait() {
+                Ok(Some(s)) => break s,
+                Ok(None) if Instant::now() >= deadline => {
+                    let _ = child.kill();
+                    let _ = child.wait();
+                    return Err(format!(
+                        "`tdd green --task {task} --cmd {cmd}` timed out after {secs}s"
+                    ));
+                }
+                Ok(None) => std::thread::sleep(Duration::from_millis(50)),
+                Err(e) => {
+                    let _ = child.kill();
+                    let _ = child.wait();
+                    return Err(format!("cannot wait for `tdd green`: {e}"));
+                }
+            }
+        };
+        if !status.success() {
+            return Err(format!(
+                "`tdd green --task {task} --cmd {cmd}` exited {:?}",
+                status.code()
+            ));
+        }
+        eprintln!("condukt: merge-proof re-green: `tdd green --task {task} --cmd {cmd}` exited 0");
+    }
+    Ok(())
+}
+
+/// The `cmd` of every GREEN slot in `files` (deduplicated). `Err` when a GREEN
+/// slot is unparseable or records no cmd: it cannot be re-run, so it cannot be
+/// re-greened.
+fn green_cmds(
+    safe_task: &str,
+    files: &BTreeMap<String, Vec<u8>>,
+) -> std::result::Result<Vec<String>, String> {
+    let mut out: Vec<String> = Vec::new();
+    for (name, bytes) in files {
+        if slot_kind(name, safe_task) != Some("green") {
+            continue;
+        }
+        let v: Value =
+            serde_json::from_slice(bytes).map_err(|e| format!("{name} is not parseable: {e}"))?;
+        let Some(c) = v
+            .get("cmd")
+            .and_then(Value::as_str)
+            .filter(|c| !c.is_empty())
+        else {
+            return Err(format!("GREEN slot {name} records no cmd"));
+        };
+        if !out.iter().any(|o| o == c) {
+            out.push(c.to_string());
+        }
+    }
+    Ok(out)
+}
+
 /// The task identity the contract is checked against and every finding.
 fn check(
     cfg: &Config,
@@ -206,19 +341,43 @@ fn check(
         Err(why) => return (who, vec![finding(Item::UndeterminedProof, why)]),
     };
     let st = tdd_safe(&task);
-    let has_green = source
-        .files
-        .keys()
-        .any(|n| slot_kind(n, &st) == Some("green"));
-    let tip_tree = if has_green {
-        source
-            .excludes
-            .clone()
-            .and_then(|ex| tip_tree_without(repo, tip, &ex))
-    } else {
-        Err("no GREEN slot".to_string())
-    };
-    let mut findings = evaluate(&st, &source.files, &tip_tree);
+    let mut source = source;
+    let mut findings = judge_source(repo, tip, &st, &source);
+    if findings.iter().any(|f| f.item == Item::H) {
+        // User ruling 2026-12-06: GREEN taken on a tree other than the tip is
+        // re-run on the tip automatically (each GREEN slot with its own cmd).
+        // tdd's exit code is not evidence: the proofs are reloaded and every
+        // item re-evaluated, and item h is only dropped when that passes.
+        let regreen = green_cmds(&st, &source.files).and_then(|cmds| {
+            let ex = source.excludes.clone()?;
+            regreen_on_tip(repo, branch, &task, tip, &cmds, &ex)
+        });
+        match regreen {
+            Ok(()) => match load_proofs(cfg, repo, branch, &run, &task) {
+                Ok(fresh) => {
+                    source = fresh;
+                    findings = judge_source(repo, tip, &st, &source);
+                    for f in findings.iter_mut().filter(|f| f.item == Item::H) {
+                        f.detail = format!(
+                            "{}; the automatic re-green on the tip did not bind GREEN to it",
+                            f.detail
+                        );
+                    }
+                }
+                Err(why) => {
+                    findings = vec![finding(
+                        Item::UndeterminedProof,
+                        format!("after the automatic re-green the proofs could not be read: {why}"),
+                    )];
+                }
+            },
+            Err(why) => {
+                for f in findings.iter_mut().filter(|f| f.item == Item::H) {
+                    f.detail = format!("{}; automatic re-green on the tip failed: {why}", f.detail);
+                }
+            }
+        }
+    }
     for f in &mut findings {
         f.detail = format!(
             "{} (proofs read from {})",
@@ -227,6 +386,23 @@ fn check(
         );
     }
     (who, findings)
+}
+
+/// Evaluate every contract item on `source` against the tip's tree.
+fn judge_source(repo: &Path, tip: &str, safe_task: &str, source: &ProofSource) -> Vec<Finding> {
+    let has_green = source
+        .files
+        .keys()
+        .any(|n| slot_kind(n, safe_task) == Some("green"));
+    let tip_tree = if has_green {
+        source
+            .excludes
+            .clone()
+            .and_then(|ex| tip_tree_without(repo, tip, &ex))
+    } else {
+        Err("no GREEN slot".to_string())
+    };
+    evaluate(safe_task, &source.files, &tip_tree)
 }
 
 /// Whether the task's `kind` puts it under the contract. `Err` = it cannot be

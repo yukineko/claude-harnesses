@@ -14,6 +14,7 @@
 //!    is only *evidence handed to* the verifier, never a substitute for it. When
 //!    classification is ambiguous we fail toward RUNNING the verifier (safe side).
 
+use harness_core::model_policy::{canonical_tier, skeptic_for, verifier_for};
 use std::collections::BTreeSet;
 use std::io::{Read, Write};
 use std::net::{TcpStream, ToSocketAddrs};
@@ -870,33 +871,17 @@ where
     out
 }
 
-/// Known model tiers, cheapest → strongest.
-const TIERS: [&str; 3] = ["haiku", "sonnet", "opus"];
-
 /// Collapse a model string to its canonical tier keyword when recognised
 /// (e.g. `"claude-sonnet-4"` → `"sonnet"`), else the trimmed lowercase string.
 /// Two models are "the same model" iff their canonical forms are equal.
 ///
-/// Matching is token/word-boundary based, not substring: the model string is
-/// split on non-alphanumeric characters, and a tier is recognised only if one
-/// of the resulting tokens equals the tier keyword exactly. This avoids
-/// false positives like `"xopusy"` or `"supersonic"` spuriously collapsing to
-/// `"opus"`/`"sonnet"`.
+/// Tier recognition is the shared `harness_core::model_policy` matcher
+/// (token/word-boundary, never substring).
 fn canonical(model: &str) -> String {
-    let m = model.trim().to_lowercase();
-    let tokens: Vec<&str> = m.split(|c: char| !c.is_alphanumeric()).collect();
-    for t in TIERS {
-        if tokens.contains(&t) {
-            return t.to_string();
-        }
+    match canonical_tier(model) {
+        Some(t) => t.as_str().to_string(),
+        None => model.trim().to_lowercase(),
     }
-    m
-}
-
-/// Position of a model within [`TIERS`] (by canonical tier), if recognised.
-fn tier_index(model: &str) -> Option<usize> {
-    let c = canonical(model);
-    TIERS.iter().position(|t| *t == c)
 }
 
 /// True iff `a` and `b` denote the same model (so using both for worker and
@@ -910,25 +895,14 @@ pub fn same_model(a: &str, b: &str) -> bool {
 /// `suggested` is the `verifier_model` from `route.json` (may be absent/empty).
 /// Invariant: the returned model is never the same model as `worker`.
 ///
-/// - A distinct, non-empty `suggested` is honoured as-is.
-/// - Otherwise a distinct tier is chosen: prefer a *stronger* verifier than the
-///   worker (independent, higher-signal check); if the worker is already at the
-///   top tier, step down one tier so the verifier is still independent.
-/// - An unrecognised worker model defaults the verifier to the strongest tier.
+/// Delegates to `harness_core::model_policy::verifier_for`:
+/// - A sonnet worker's verifier is ALWAYS opus (2026-12-06 ruling); a
+///   `suggested` value cannot override it.
+/// - Otherwise a recognised, non-banned `suggested` tier distinct from the
+///   worker is honoured; anything else falls back to sonnet (haiku/opus
+///   workers) or opus (unrecognised worker).
 pub fn resolve_verifier_model(worker: &str, suggested: Option<&str>) -> String {
-    if let Some(s) = suggested {
-        let s = s.trim();
-        if !s.is_empty() && !same_model(s, worker) {
-            return s.to_string();
-        }
-    }
-    match tier_index(worker) {
-        Some(i) if i + 1 < TIERS.len() => TIERS[i + 1].to_string(),
-        Some(i) if i > 0 => TIERS[i - 1].to_string(),
-        // haiku with no stronger-but-that-branch-taken (i==0 handled above) or
-        // an unrecognised model → strongest independent tier.
-        _ => "opus".to_string(),
-    }
+    verifier_for(worker, suggested).as_str().to_string()
 }
 
 /// Resolve the model for the k-th independent skeptic in an adversarial
@@ -937,16 +911,7 @@ pub fn resolve_verifier_model(worker: &str, suggested: Option<&str>) -> String {
 /// tiers round-robin by index so a 3–5 person panel doesn't collapse onto a
 /// single non-worker tier.
 pub fn resolve_skeptic_model(worker: &str, index: usize) -> String {
-    let remaining: Vec<&str> = TIERS
-        .iter()
-        .copied()
-        .filter(|t| !same_model(t, worker))
-        .collect();
-    if remaining.is_empty() {
-        // worker's tier didn't match any known TIERS entry — fall back to opus.
-        return "opus".to_string();
-    }
-    remaining[index % remaining.len()].to_string()
+    skeptic_for(worker, index).as_str().to_string()
 }
 
 /// Markers that mean the criteria demands judgement about implementation /
@@ -2345,7 +2310,7 @@ mod tests {
             }
             // Recognised workers have 2 remaining tiers to spread across; an
             // unrecognised worker falls back to a single "opus" tier.
-            if tier_index(w).is_some() {
+            if canonical_tier(w).is_some() {
                 assert!(
                     seen.len() >= 2,
                     "worker {w:?}: expected skeptics to spread across >=2 tiers, got {seen:?}"
@@ -2378,7 +2343,7 @@ mod tests {
             let c = canonical(m);
             assert_eq!(c, m.to_lowercase(), "{m:?} must not collapse to a tier");
             assert!(
-                !TIERS.contains(&c.as_str()),
+                canonical_tier(&c).is_none(),
                 "{m:?} incorrectly canonicalised to tier {c:?}"
             );
         }

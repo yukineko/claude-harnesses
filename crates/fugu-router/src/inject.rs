@@ -28,51 +28,102 @@ pub fn looks_actionable(prompt: &str) -> bool {
     .any(|k| p.contains(k))
 }
 
+/// `class` of harvest rows ("a merge landed and no fix/revert followed"). They
+/// are merge churn, not verifier verdicts, and are never pooled into a model's
+/// verifier pass rate.
+const MERGE_CLASS: &str = "merge";
+
+/// Per-model tally: verifier verdicts and merge churn kept apart.
+#[derive(Default)]
+struct Tally {
+    v_n: usize,
+    v_passes: usize,
+    cost_n: usize,
+    cost_total: f64,
+    m_n: usize,
+    m_clean: usize,
+}
+
 /// One-block per-model pass-rate summary from the store, capped to `limit` bytes.
+#[cfg(test)]
 pub fn summary(episodes: &[Episode], limit: usize) -> Option<String> {
-    if episodes.is_empty() {
+    summary_with_skipped(episodes, 0, limit)
+}
+
+/// Like [`summary`], and reports `skipped` store lines that could not be
+/// parsed (a corrupted store must not read as a smaller, healthy one). With no
+/// episodes the banner is still produced when lines were skipped.
+pub fn summary_with_skipped(episodes: &[Episode], skipped: usize, limit: usize) -> Option<String> {
+    if episodes.is_empty() && skipped == 0 {
         return None;
     }
-    // (count, passes, cost-measured count, measured cost total). The average
-    // cost covers MEASURED episodes only (backlog 55fb3861): an episode with
-    // `cost_usd = None` is unmeasured, not free.
-    let mut agg: BTreeMap<String, (usize, usize, usize, f64)> = BTreeMap::new();
+    // The average cost covers MEASURED verifier episodes only (backlog
+    // 55fb3861): an episode with `cost_usd = None` is unmeasured, not free.
+    let mut agg: BTreeMap<String, Tally> = BTreeMap::new();
     for e in episodes {
-        let s = agg.entry(e.model.clone()).or_insert((0, 0, 0, 0.0));
-        s.0 += 1;
+        let t = agg.entry(e.model.clone()).or_default();
+        if e.class == MERGE_CLASS {
+            t.m_n += 1;
+            if e.pass {
+                t.m_clean += 1;
+            }
+            continue;
+        }
+        t.v_n += 1;
         if e.pass {
-            s.1 += 1;
+            t.v_passes += 1;
         }
         if let Some(c) = e.cost_usd {
-            s.2 += 1;
-            s.3 += c;
+            t.cost_n += 1;
+            t.cost_total += c;
         }
     }
     let mut lines = vec![format!(
         "[fugu-router] {} routing episode(s) recorded — per-model outcomes:",
         episodes.len()
     )];
-    for (m, (n, p, cn, cost)) in &agg {
-        let avg = if *cn > 0 {
-            format!("avg ${:.4} (n={cn})", cost / *cn as f64)
+    if skipped > 0 {
+        lines.push(format!(
+            "  WARNING: skipped {skipped} unparseable store line(s); the tallies below exclude them"
+        ));
+    }
+    for (m, t) in &agg {
+        let avg = if t.cost_n > 0 {
+            format!(
+                "avg ${:.4} (n={})",
+                t.cost_total / t.cost_n as f64,
+                t.cost_n
+            )
         } else {
             "cost unmeasured".to_string()
         };
-        lines.push(format!(
-            "  {m}: {p}/{n} pass ({:.0}%), {avg}",
-            if *n > 0 {
-                *p as f64 / *n as f64 * 100.0
-            } else {
-                0.0
-            },
-        ));
+        if t.v_n > 0 {
+            lines.push(format!(
+                "  {m}: {}/{} pass ({:.0}%), {avg}",
+                t.v_passes,
+                t.v_n,
+                t.v_passes as f64 / t.v_n as f64 * 100.0,
+            ));
+        } else {
+            lines.push(format!("  {m}: verifier pass rate unmeasured, {avg}"));
+        }
+        if t.m_n > 0 {
+            lines.push(format!(
+                "  merge churn {m}: {}/{} clean (no fix/revert followed)",
+                t.m_clean, t.m_n
+            ));
+        }
     }
     lines.push(
         "Run `fugu-router route --file <decomp.json>` to set suggested_model per task.".into(),
     );
     let mut out = lines.join("\n");
     if limit > 0 && out.len() > limit {
-        out.truncate(limit);
+        let mut cut = limit;
+        while !out.is_char_boundary(cut) {
+            cut -= 1;
+        }
+        out.truncate(cut);
     }
     Some(out)
 }

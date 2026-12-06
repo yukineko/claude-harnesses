@@ -83,6 +83,19 @@ use harness_core::verdict::Determination;
 /// `rules/system_paths.toml`. A command that is not one of the mutators below
 /// is outside this family and is `Allow` (the per-command rules decide).
 pub(super) fn system_mutation_verdict(cmd: &str, rest: &[&str], ctx: &Ctx<'_>) -> Decision {
+    // Q23: the session transcript tree is refused for every writer in this
+    // family (tar -C, unzip -d, chmod, chown, ...), before the system classes.
+    if is_mutator(cmd) {
+        let words = quote_aware_words(&rest.join(" "));
+        let words: Vec<&str> = words.iter().map(String::as_str).collect();
+        if let Some((_, targets)) = mutated_files(cmd, &words) {
+            for raw in targets {
+                if let Some(d) = super::transcript_path_block(ctx, cmd, raw) {
+                    return d;
+                }
+            }
+        }
+    }
     match system_mutation_facts(cmd, rest, ctx) {
         Some(facts) => eval_facts(&facts),
         None => Decision::Allow,

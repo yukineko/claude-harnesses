@@ -3,22 +3,24 @@
 //!
 //! User rulings (2026-11-07 / 2026-11-08 / 2026-11-12 / 2026-11-14): a full
 //! suite is nightly-only; per change only the targeted test files run, once;
-//! a run does not chase other sessions' work on main until it is done. Prompt
-//! text did not hold (a delegated run executed
-//! `cargo test -p blastguard --no-fail-fast` and re-merged main mid-run), so
-//! the rules are judged here, deterministically:
+//! (the 2026-11-08/11-14 part, "a run does not chase main until it is done",
+//! was revoked 2026-12-06). Prompt text did not hold (a delegated run
+//! executed `cargo test -p blastguard --no-fail-fast`), so the rules are
+//! judged here, deterministically:
 //!
 //! 1. **Full suite** — `cargo test` / `cargo nextest run` with no target
 //!    selector (`--test`, `--lib`, `--bin`, `--doc`, `--example`, `--bench`),
 //!    or with `--workspace` / `--all` / `--tests`, is denied.
-//! 2. **Mid-run main merge** — inside a condukt task worktree
-//!    (`$HOME/.condukt/worktrees/…`), `git merge|rebase` onto main /
-//!    origin/main and any `git pull` are denied. A run integrates once, at
-//!    the end, through `condukt worktree merge` (which runs git itself, not
-//!    through this hook).
+//! 2. **(revoked 2026-12-06)** — this was the mid-run main-merge denial
+//!    (`git merge|rebase` onto main, `git pull` in a task worktree). The user
+//!    revoked the 2026-11-08/11-14 "a run integrates once at the end" ruling:
+//!    merging main into a task worktree mid-run is allowed, and no code here
+//!    judges it any more.
 //! 3. **Same-tree rerun** — an allowed test command is recorded with the
 //!    identity of the tree it ran on; the same command on the same tree is
-//!    denied. The key is the same whichever route runs the command: a bare
+//!    denied (user ruling 2026-12-06: except `tdd red|green` proof recording,
+//!    which this ledger never refuses; it still records its rows). The key is
+//!    the same whichever route runs the command: a bare
 //!    Bash `cargo test`, `bash -c`, `condukt sandbox run --cmd`, `tdd
 //!    red|green --cmd <c>` / `--cmd=<c>` (whose `<c>` is judged like a bare
 //!    command for every rule), and `condukt state test`, which calls
@@ -175,10 +177,6 @@ const FULL_SUITE_REASON: &str = "full suite is nightly-only (user ruling 2026-11
      run only the RED file, its controls and the module's direct tests via \
      --test <file> / --lib <filter>";
 
-const MAIN_MERGE_REASON: &str = "a condukt run integrates once at the end via `condukt worktree \
-     merge`; do not merge, pull or rebase main into a task worktree mid-run, and ignore other \
-     worktrees' work until this run is done (user ruling 2026-11-08/11-14)";
-
 /// One simple command: its words after shell tokenizing.
 type Words = Vec<String>;
 
@@ -254,21 +252,17 @@ enum Parsed {
 fn parse_tests(command: &str, cwd: &Path, home: Option<&Path>) -> Parsed {
     let stripped = strip_heredoc_bodies(command);
     let Some(pieces) = split_pieces(&stripped) else {
-        return Parsed::Final(if mentions_test_or_merge(&stripped) {
+        return Parsed::Final(if mentions_test(&stripped) {
             Decision::Deny(format!(
                 "condukt testscope cannot tokenize this command (unbalanced quote), and it \
-                 mentions a cargo test / git merge, so whether it is a full suite or a \
-                 mid-run main merge is undetermined: {FULL_SUITE_REASON}"
+                 mentions a cargo test, so whether it is a full suite is undetermined: \
+                 {FULL_SUITE_REASON}"
             ))
         } else {
             Decision::Allow
         });
     };
     let ctx = Ctx {
-        wt_root: home.map(|h| h.join(".condukt").join("worktrees")),
-        cwd_in_wt: home
-            .map(|h| cwd.starts_with(h.join(".condukt").join("worktrees")))
-            .unwrap_or(false),
         home: home.map(Path::to_path_buf),
     };
 
@@ -365,23 +359,7 @@ impl Dir {
 
 /// Per-command-line facts the segment judge needs.
 struct Ctx {
-    /// `$HOME/.condukt/worktrees`, when `$HOME` is known.
-    wt_root: Option<PathBuf>,
-    /// Whether the payload cwd is inside `wt_root`.
-    cwd_in_wt: bool,
     home: Option<PathBuf>,
-}
-
-impl Ctx {
-    /// Rule 2 applies when the payload cwd or the directory the command runs
-    /// in is a condukt task worktree; an undetermined directory might be one.
-    fn in_task_worktree(&self, dir: &Dir) -> bool {
-        self.cwd_in_wt
-            || match dir {
-                Dir::Known(d) => self.wt_root.as_ref().is_some_and(|r| d.starts_with(r)),
-                Dir::Undetermined(_) => true,
-            }
-    }
 }
 
 enum Judged {
@@ -482,11 +460,11 @@ fn judge_pieces(pieces: &[Piece], start: &Dir, ctx: &Ctx, depth: usize, what: &s
             Piece::Seg(s) => s,
         };
         let Some(words) = shlex::split(seg) else {
-            if mentions_test_or_merge(seg) {
+            if mentions_test(seg) {
                 return Judged::Deny(if what.is_empty() {
                     format!(
                         "condukt testscope cannot tokenize `{seg}`, and it mentions a cargo \
-                         test / git merge: {FULL_SUITE_REASON}"
+                         test: {FULL_SUITE_REASON}"
                     )
                 } else {
                     format!(
@@ -665,7 +643,6 @@ fn normalize_lexically(p: &Path) -> PathBuf {
 }
 
 fn judge_words(words: &[String], dir: &Dir, ctx: &Ctx, depth: usize) -> Judged {
-    let in_task_worktree = ctx.in_task_worktree(dir);
     let w = strip_prefixes(words);
     let Some(first) = w.first() else {
         return Judged::Other;
@@ -716,7 +693,6 @@ fn judge_words(words: &[String], dir: &Dir, ctx: &Ctx, depth: usize) -> Judged {
             let prefix = &words[..words.len() - w.len()];
             with_target_dir_key(judge_cargo(&w[1..], dir), env_target_dir(prefix))
         }
-        "git" if in_task_worktree => judge_git(&w[1..]),
         _ => Judged::Other,
     }
 }
@@ -726,7 +702,7 @@ fn judge_words(words: &[String], dir: &Dir, ctx: &Ctx, depth: usize) -> Judged {
 fn judge_payload(payload: &str, dir: &Dir, ctx: &Ctx, depth: usize) -> Judged {
     let stripped = strip_heredoc_bodies(payload);
     let Some(pieces) = split_pieces(&stripped) else {
-        return if mentions_test_or_merge(&stripped) {
+        return if mentions_test(&stripped) {
             Judged::Deny(format!(
                 "condukt testscope cannot tokenize the -c program: {FULL_SUITE_REASON}"
             ))
@@ -983,10 +959,8 @@ fn judge_cargo(args: &[String], dir: &Dir) -> Judged {
     Judged::Test(vec![(norm, dir.clone())])
 }
 
-fn mentions_test_or_merge(s: &str) -> bool {
-    (s.contains("cargo") && s.contains("test"))
-        || (s.contains("git")
-            && (s.contains("merge") || s.contains("pull") || s.contains("rebase")))
+fn mentions_test(s: &str) -> bool {
+    s.contains("cargo") && s.contains("test")
 }
 
 /// Remove here-document bodies: after a line holding `<<DELIM` / `<<-DELIM`
@@ -1286,10 +1260,9 @@ use packages::{
     manifest_package_name, package_specs, package_unit_targets, worktree_changed_packages,
 };
 
-// The main-merge rule (`git merge|rebase <main>` / `git pull` in a task
-// worktree is denied) lives in `testscope/git.rs`; see that module's doc.
-mod git;
-use git::judge_git;
+// The former main-merge rule (`git merge|rebase <main>` / `git pull` in a task
+// worktree denied) was removed by user ruling 2026-12-06, which revokes the
+// 2026-11-08/11-14 "a run integrates once at the end" ruling.
 
 // ── session marker (rule A) ─────────────────────────────────────────────────
 
@@ -1902,11 +1875,7 @@ mod tests {
     /// asserted before `state test` moved onto [`judge`].
     #[test]
     fn rule1_flags_bare_cargo_test() {
-        let ctx = Ctx {
-            wt_root: None,
-            cwd_in_wt: false,
-            home: None,
-        };
+        let ctx = Ctx { home: None };
         let dir = Dir::Known(PathBuf::from("/r"));
         assert!(matches!(
             judge_words(&words("cargo test"), &dir, &ctx, 0),

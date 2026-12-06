@@ -209,15 +209,11 @@ from weakening_vcs import (  # noqa: E402
 )
 from weakening_macro_unignore import template_or_unignore_edit_is_safe  # noqa: E402
 import weakening_macro as _wm  # noqa: E402  (tokenisers for the re-anchor shape)
-import weakening_callassert  # noqa: E402
+import weakening_callassert, weakening_macro_expand  # noqa: E402  (expand: GH ruling 2026-12-06)
 from weakening_reanchor_args import reanchor_args_detail  # noqa: E402
 from weakening_realshape import realshape_detail  # noqa: E402
 from weakening_macro_fnbody import fn_body_edit_is_safe, make_item_edit_ok  # noqa: E402
-from weakening_macro_rows import (  # noqa: E402
-    _INSERT_FORBIDDEN_RE,
-    _ITEM_MACRO_RE,
-    _inserted_block_is_safe,
-)
+from weakening_macro_rows import _INSERT_FORBIDDEN_RE, _ITEM_MACRO_RE, _inserted_block_is_safe  # noqa: E402
 
 
 # --- test-surface extraction ----------------------------------------------
@@ -349,8 +345,8 @@ def _matching_brace(src: str, open_idx: int) -> int | None:
     return None
 
 
-def _mask_noncode(src: str, path: str) -> str:
-    """`src` with every comment and string/char literal blanked to spaces.
+def _mask_noncode(src: str, path: str, comments: "list | None" = None) -> str:
+    """`src` with every comment and string/char literal blanked to spaces; a list passed as `comments` collects EVERY blanked (start, end) span, comments and literals alike (the ONE lexer; `weakening_macro_expand` classifies them and fails closed on a literal suffix, an ident-char-preceded raw prefix, frontmatter, U+FEFF, or `#!` not directly followed by `[`).
 
     Length and newlines are preserved, so every index into the result is also an
     index into `src` and the two can be sliced interchangeably.
@@ -377,6 +373,7 @@ def _mask_noncode(src: str, path: str) -> str:
     n = len(src)
 
     def blank(a: int, b: int) -> None:
+        comments is None or comments.append((a, b))
         for k in range(a, b):
             if out[k] != "\n":
                 out[k] = " "
@@ -1810,11 +1807,11 @@ def scan(repo: str, base: str, pending_msg=None) -> list:
                     and template_or_unignore_edit_is_safe(
                         before_src, after_src,
                         _mask_noncode(before_src, rep), _mask_noncode(after_src, rep),
-                        TEST_ATTR_RE, make_item_edit_ok(lambda t: _mask_noncode(t, rep), _inserted_block_is_safe, (TEST_ATTR_RE, IGNORE_ATTR_RE, SHOULD_PANIC_RE)),
+                        TEST_ATTR_RE, weakening_macro_expand.guard_item_edit(make_item_edit_ok(lambda t: _mask_noncode(t, rep), _inserted_block_is_safe, (TEST_ATTR_RE, IGNORE_ATTR_RE, SHOULD_PANIC_RE)), _mask_noncode(before_src, rep)),
                     )
                 )
                 and not (
-                    whole
+                    whole and not weakening_macro_expand.changed_fn_hits_template(before_src, after_src, _mask_noncode(before_src, rep), _mask_noncode(after_src, rep))
                     and fn_body_edit_is_safe(
                         before_src, after_src,
                         _mask_noncode(before_src, rep), _mask_noncode(after_src, rep),
@@ -1827,13 +1824,14 @@ def scan(repo: str, base: str, pending_msg=None) -> list:
                     whole
                     and repetition_row_edit_is_safe(before_src, after_src, rep)
                 )
-                and not (whole and weakening_callassert.fn_bodies_only_edit(
+                and not (whole and not weakening_macro_expand.changed_fn_hits_template(before_src, after_src, _mask_noncode(before_src, rep), _mask_noncode(after_src, rep)) and weakening_callassert.fn_bodies_only_edit(
                     before_src, after_src, _mask_noncode(before_src, rep), _mask_noncode(after_src, rep),
                     (TEST_ATTR_RE, IGNORE_ATTR_RE, SHOULD_PANIC_RE))
                     and _array_literals_preserved(before_src, after_src, rep))
-                and not (whole and weakening_callassert.outside_macro_edit_is_safe(
+                and not (whole and not weakening_macro_expand.changed_fn_hits_template(before_src, after_src, _mask_noncode(before_src, rep), _mask_noncode(after_src, rep)) and weakening_callassert.outside_macro_edit_is_safe(
                     before_src, after_src, _mask_noncode(before_src, rep), _mask_noncode(after_src, rep),
                     (TEST_ATTR_RE, IGNORE_ATTR_RE, SHOULD_PANIC_RE), _array_literals_preserved(before_src, after_src, rep)))
+                and not (whole and weakening_macro_expand.expand_or_untouched_from_source(before_src, after_src, rep, _mask_noncode))  # fifth shape, see weakening_macro_expand.py
             ):
                 # A `macro_rules!` test template expands once per invocation,
                 # and invocations are not counted: dropping `t!(case, ...)` or
@@ -1868,6 +1866,7 @@ def scan(repo: str, base: str, pending_msg=None) -> list:
                 # added/removed, no line moved, no assert-family macro lost
                 # (`fn_body_edit_is_safe`, weakening_macro_fnbody.py).
                 # (+ leading-#[ignore] removal from forwarders, weakening_macro_unignore.py)
+                # Fifth (2026-12-06, weakening_macro_expand.py): per macro, template+invocations byte-identical, or template expanded to identical plain #[test] fns (hygiene-clash args excluded); rest of file identical but single-use single-line const/static, or top-level const/static of any length proven unreferenced (names only inside plain #[test] fns or other proven-unreferenced items; any use/type/impl/macro/format-string occurrence blocks; and only when the file passes the `_opaque` precondition: no `r#` / out-of-file `mod` / `macro_use` / `$ident!` / `$crate` / non-ASCII code; every macro call the regex sees is from a fixed std allowlist, an earlier same-file macro_rules! or serde_json json!; no `extern crate` / `mod std|core|alloc|serde_json`; every `use` leaf (trees expanded) is std-rooted or passes: no glob / `as`, no allowlisted-root name in a foreign path, no import of a macro-call / attribute / derive name or `json` (serde_json-rooted excepted); attributes from a fixed allowlist; a name occurrence is any whole identifier in the RAW text outside comments, strings included -- regex scans, not a parser; a Cargo.toml dependency rename and parent-module/crate-root `#[macro_use]` leaks are not seen); all spans at depth 0, no base plain test removed/changed.
                 # Fourth (2026-12-04, weakening_callassert.outside_macro_edit_is_safe): templates + invocations unchanged, edits only whitespace or in attribute-free assert-free fns -> ordinary counts.
                 # Computed: re-anchored invocations (74810d3e) -> `assertion-removed`; assert ARGUMENTS only, or an invocation re-pointed to another in-file template (weakening_macro_swap) -> `assertion-changed`.
                 reanchor, mk = (template_reanchor_detail(before_src, after_src, rep) if whole else None), (lambda t: _mask_noncode(t, rep))

@@ -55,6 +55,12 @@ allowed-tools: Task, Bash, Read, Write, Edit, Grep, Glob, AskUserQuestion
 ## (a) 把握 — 仕様を推定する
 
 1. target のコード・README・テストを Read / Grep / Glob で読む(この段階では何も変更しない)。
+   あわせて `command -v hostaudit` が成功するときは `hostaudit deps scan <TARGET> --json` を実行し、
+   所見を証拠として記録する(package@version・id・status)。exit 1 は所見あり: 所見を列挙し、判定できなかった項目は
+   「判定不能」と明記する。`hostaudit` が PATH に無いときは「dependency CVEs: NOT CHECKED (hostaudit not on PATH)」と書く。
+   exit 1 以外の非 0(例: exit 2)は「判定不能」と報告し、「脆弱性なし」とは決して書かない。
+   コマンドにパイプや `2>&1` は付けず、終了ステータスは Bash ツールが報告する exit code をそのまま使う。
+   **「脆弱性なし」とは決して書かない**(未検査は無傷ではない)。
 2. 要件素材(markdown)を **state dir 側**に書く。例: `<state_dir>/specforge/<state_key>/req.md`。
    各要件の根拠には **target の `file:line` と逐語引用**を付ける。引用できない推測は推測と明記する。
 3. 下書き spec を **`specforge draft` だけ**で作る(specforge の他のサブコマンドは使わない —
@@ -82,6 +88,8 @@ allowed-tools: Task, Bash, Read, Write, Edit, Grep, Glob, AskUserQuestion
    リダイレクト、`$(...)` 等の置換、引用符、環境変数の前置、`./fde` や絶対パス、`command` / `env` / `sh -c` 等の
    ラッパー、引数に `ratify` を含むものは拒否される)。**`fde ratify` は人間専用**で、未批准の間はモデルの実行を拒否する。
    **`fde forget` も人間専用**で、登録 target がある間は場所を問わずモデルの実行を拒否する(下の「復旧」)。
+   もう 1 つの例外: **`hostaudit deps scan <TARGET> [--json]`**(読み取り専用の依存脆弱性スキャン)も、
+   ちょうど 1 回の単独呼び出しに限り許可される(リダイレクト・連結・追加引数・他のサブコマンド〈`hostaudit digest` 等〉は拒否)。
    target の状態が判定不能(status が 2)のときは、この例外も適用されず拒否される。
 
 ## (b) 批准 — 人間に確認する

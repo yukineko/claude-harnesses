@@ -951,3 +951,99 @@ pub(super) fn foreign_shell_runs_code(rest: &[&str]) -> bool {
         )
     })
 }
+
+/// Most unknown wrapper words judged by nested recursion at one shell depth.
+/// Each level holds a full analysis frame, so this bounds the native stack.
+const MAX_WRAPPER_CHAIN: usize = 32;
+
+thread_local! {
+    static WRAPPER_CHAIN: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+/// RAII count of nested [`harm_first_tail`] calls (released on unwind too).
+struct ChainGuard;
+
+impl ChainGuard {
+    fn enter() -> Self {
+        WRAPPER_CHAIN.with(|c| c.set(c.get() + 1));
+        ChainGuard
+    }
+    fn over_cap() -> bool {
+        WRAPPER_CHAIN.with(|c| c.get() > MAX_WRAPPER_CHAIN)
+    }
+}
+
+impl Drop for ChainGuard {
+    fn drop(&mut self) {
+        WRAPPER_CHAIN.with(|c| c.set(c.get().saturating_sub(1)));
+    }
+}
+
+/// True for the Asks that mean "analysis did not finish" (budget spent, too
+/// complex, depth cap). The unknown-wrapper rule forwards these rather than
+/// folding them into Allow: only an unknown verb with no payload is Allow.
+pub(super) fn is_exhaustion_ask(d: &super::Decision) -> bool {
+    *d == super::budget::too_complex() || *d == super::budget::depth_exhausted()
+}
+
+/// Judge the tail behind an unknown wrapper head, system harm first.
+///
+/// `rest` is the segment's tokens up to the tail's end, `start` where the tail
+/// begins and `idx` the unknown head. The tail is judged at the SAME shell depth
+/// (it is strictly shorter than the line and has one child per segment, so a
+/// chain of N unknown words is N linear steps, not N levels of the exponential
+/// tree `MAX_SHELL_DEPTH` bounds; charging a level per word hit the
+/// depth-exhausted cap after eight words, so a system-harm remove behind more
+/// unknown words went unexamined). The same-depth nesting is itself capped at
+/// `MAX_WRAPPER_CHAIN` (native stack); past it the tail is Deny when
+/// `is_system_harm_candidate` (which reads literal `-c` / `-S` / `eval`
+/// payload words as scripts too) says it may reach system harm, else the
+/// too-complex Ask, which the caller forwards (`is_exhaustion_ask`). A tail
+/// that opens with an
+/// unresolvable expansion (`myrunner "$X" sh -c '...'`) answers the command-word
+/// Ask, which the caller drops without looking behind it; whatever the
+/// expansion is, it is one more unknown word, so strip it and judge what
+/// follows. Only a system-harm Deny found behind it replaces the verdict.
+pub(super) fn harm_first_tail(
+    tail: &str,
+    rest: &[&str],
+    (start, idx): (usize, usize),
+    seg: &str,
+    judge: impl Fn(&str) -> super::Decision + Copy,
+) -> super::Decision {
+    // Bound the same-depth recursion (stack) and answer past the bound from a
+    // structural scan, never Allow: a system-harm candidate is Deny, anything
+    // else the too-complex Ask (forwarded by the caller, see `is_exhaustion_ask`).
+    let _guard = ChainGuard::enter();
+    if ChainGuard::over_cap() {
+        return if super::budget::is_system_harm_candidate(tail) {
+            super::analysis_call::judge_class(
+                crate::facts::analysis_limit::class::TOO_COMPLEX_SYSTEM_HARM,
+            )
+        } else {
+            super::budget::too_complex()
+        };
+    }
+    let verdict = judge_tail_equals_arg(tail, judge);
+    if verdict.is_system_harm() || !super::vars::has_unresolvable_expansion(rest[start]) {
+        return verdict;
+    }
+    let mut next = start + 1;
+    while next < rest.len() && super::vars::has_unresolvable_expansion(rest[next]) {
+        next += 1;
+    }
+    if next >= rest.len() {
+        return verdict;
+    }
+    match super::payload::reanalysis_text(Some(seg), rest, next, rest[idx]) {
+        Ok(stripped) => {
+            let behind = judge_tail_equals_arg(&stripped, judge);
+            if behind.is_system_harm() {
+                behind
+            } else {
+                verdict
+            }
+        }
+        Err(_) => verdict,
+    }
+}

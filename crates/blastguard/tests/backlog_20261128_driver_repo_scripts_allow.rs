@@ -417,12 +417,15 @@ fn control_driver_tracked_harmful_text_script_follows_existing_b5() {
     expect(&fx, &wt, "scripts/x.sh && rm -rf /etc", "deny");
 }
 
-/// Non-driver session: the `-m pytest` shape and an untracked script stay Ask.
+/// Non-driver session: `-m pytest` of a tracked clean scripts/ test in the real
+/// linked worktree is Allow (user ruling 2026-12-06 routes-allow, supersedes
+/// 2026-12-01 and the earlier driver-only reading). An untracked script and a
+/// pytest run in the main tree (not a linked worktree) stay Ask.
 #[test]
-fn control_non_driver_session_still_asks() {
+fn control_non_driver_session_pytest_allows_but_untracked_script_and_main_tree_still_ask() {
     let fx = fixture("nodrv", false);
     let wt = fx.wt();
-    expect(&fx, &wt, "python3 -m pytest -q scripts/test_x.py", "ask");
+    expect(&fx, &wt, "python3 -m pytest -q scripts/test_x.py", "allow");
     write_exe(&wt.join("scripts/new.sh"), "#!/bin/sh\necho new\n");
     expect(&fx, &wt, "scripts/new.sh", "ask");
     let cmd = format!(

@@ -145,29 +145,31 @@ fn file_input(tool: &str, path: &Path) -> serde_json::Value {
 }
 
 #[test]
-fn rules_file_writes_in_worktree_ask() {
+fn rules_file_writes_in_worktree_allow() {
+    // user ruling 2026-12-06 routes-allow (supersedes 2026-12-01): real linked
+    // worktree (git worktree add), crate source -> Allow.
     let (f, wt) = setup("r1");
-    // Collect every miss so one run shows which write routes are exempt.
+    // Collect every miss so one run shows which write routes are still gated.
     let mut misses = Vec::new();
     for name in ["kill.toml", "new.toml"] {
         let p = wt.join("crates/blastguard/rules").join(name);
         for tool in ["Write", "Edit"] {
             let out = f.call(tool, file_input(tool, &p), &wt);
-            if decision(&out) != "ask" {
+            if decision(&out) != "allow" {
                 misses.push(format!("{tool} rules/{name}: {out:?}"));
             }
         }
         let q = p.display();
         for cmd in [format!("echo x >> {q}"), format!("sed -i '' s/a/b/ {q}")] {
             let out = f.call("Bash", serde_json::json!({ "command": cmd }), &wt);
-            if decision(&out) != "ask" {
+            if decision(&out) != "allow" {
                 misses.push(format!("`{cmd}`: {out:?}"));
             }
         }
     }
     assert!(
         misses.is_empty(),
-        "must Ask but did not:\n{}",
+        "must Allow but did not:\n{}",
         misses.join("\n")
     );
 }

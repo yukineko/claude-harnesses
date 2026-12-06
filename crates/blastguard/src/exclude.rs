@@ -79,12 +79,12 @@ const ALLOW_GLOBS: &[&str] = &[
 ///
 /// That lift has a DATA-declared carve-out: a path matching
 /// [`WORKTREE_STILL_PROTECTED_GLOBS`] stays protected even inside a linked
-/// worktree checkout (user ruling 2026-12-01, spec
-/// docs/specs/blastguard-declarative-rules.md §11: `crates/blastguard/rules/**`
-/// is the declarative rule data blastguard itself judges by, so editing it in a
-/// worktree still asks). `Ctx::in_worktree_checkout` answers `false` for those,
-/// so every caller of the lift (Write/Edit, redirects, `sed -i`, cp/mv, tee,
-/// ...) inherits the carve-out.
+/// worktree checkout. The list is empty since user ruling 2026-12-06 (it held
+/// `crates/blastguard/rules/**` from the 2026-12-01 ruling, spec
+/// docs/specs/blastguard-declarative-rules.md §11, which that ruling
+/// supersedes). `Ctx::in_worktree_checkout` answers `false` for any entry, so
+/// every caller of the lift (Write/Edit, redirects, `sed -i`, cp/mv, tee, ...)
+/// inherits the carve-out.
 const PROTECTED_GLOBS: &[&str] = &[
     // ---- Claude Code settings & hook wiring (project, $HOME, or nested) ----
     // These decide which hooks fire, i.e. whether blastguard itself runs.
@@ -790,6 +790,82 @@ pub fn is_config_file(path: &str) -> bool {
     }
 }
 
+/// Whether `path` is the user's session transcript tree: HOME's
+/// `.claude/projects` or anything under it (Q23, DESIGN-autonomous-harness).
+///
+/// HOME-anchored: only `<home>/.claude/projects[/..]` for one of `homes`
+/// matches, with a leading `~/` expanded, in the collapsed or the
+/// `..`-resolved spelling (the union denies more). The comparison is ASCII
+/// case-insensitive on the whole prefix, HOME included (macOS default
+/// filesystems fold case, so `.CLAUDE/PROJECTS` is the same directory). A
+/// project-local `.claude/projects/` is NOT matched. If `homes` is empty (HOME
+/// could not be determined) nothing can be anchored, so any `.claude/projects`
+/// component pair matches (undeterminable is restrictive, CLAUDE.md section
+/// 3), as does a path whose `..` cannot be resolved while naming that pair.
+///
+/// Exception (user ruling 2026-12-06): `<proj>/memory` and everything under
+/// it stay writable (auto-memory). It is granted ONLY when the spelling has no
+/// `..` component at all and the path is inside `<proj>/memory` -- so
+/// `<proj>/memory/../s.jsonl` and any spelling whose `..` could not be resolved
+/// stay denied. The exception is never decided on the lexical prefix alone.
+pub fn is_transcript_path(path: &str, homes: &[&str]) -> bool {
+    fn pair(p: &str) -> bool {
+        let comps: Vec<&str> = p.split('/').filter(|c| !c.is_empty()).collect();
+        comps
+            .windows(2)
+            .any(|w| w[0].eq_ignore_ascii_case(".claude") && w[1].eq_ignore_ascii_case("projects"))
+    }
+    // The components below `<home>/.claude/projects`, when `p` is inside it.
+    let below = |p: &str| -> Option<Vec<String>> {
+        homes.iter().find_map(|h| {
+            let h = h.trim_end_matches('/');
+            let root = format!("{h}/.claude/projects").to_ascii_lowercase();
+            let expanded = match p.strip_prefix("~/") {
+                Some(rest) => format!("{h}/{rest}"),
+                None => p.to_string(),
+            };
+            let lower = expanded.to_ascii_lowercase();
+            let tail = if lower == root {
+                Some("")
+            } else {
+                lower
+                    .starts_with(&format!("{root}/"))
+                    .then(|| &expanded[root.len() + 1..])
+            }?;
+            Some(
+                tail.split('/')
+                    .filter(|c| !c.is_empty())
+                    .map(str::to_string)
+                    .collect(),
+            )
+        })
+    };
+    let under = |p: &str| -> bool {
+        if homes.is_empty() {
+            pair(p)
+        } else {
+            below(p).is_some()
+        }
+    };
+    let in_memory = |p: &str| -> bool {
+        !homes.is_empty()
+            && below(p)
+                .is_some_and(|c| c.len() >= 2 && c[1] == "memory" && c.iter().all(|x| x != ".."))
+    };
+    let collapsed = collapse(path);
+    let lexically_clean = !collapsed.split('/').any(|c| c == "..");
+    match resolve_parents_det(&collapsed) {
+        Determination::Known(resolved) => {
+            if !(under(&collapsed) || under(&resolved)) {
+                return false;
+            }
+            // Exempt only when nothing was resolved away and it lands in memory.
+            !(lexically_clean && in_memory(&collapsed) && in_memory(&resolved))
+        }
+        Determination::Undetermined(_) => under(&collapsed) || pair(&collapsed),
+    }
+}
+
 /// True when `path` is a gate/hook/policy file whose modification disarms a
 /// guard. This is checked BEFORE [`is_config_file`] everywhere a path is
 /// classified: "it is a config file" was previously enough to wave through a
@@ -838,10 +914,13 @@ pub fn is_protected_path(path: &str) -> bool {
 /// 2026-12-01, spec docs/specs/blastguard-declarative-rules.md §11). Data, not a
 /// per-shape function: add a pattern here to keep another path protected inside
 /// worktree checkouts.
-pub const WORKTREE_STILL_PROTECTED_GLOBS: &[&str] = &[
-    "**/crates/blastguard/rules",
-    "**/crates/blastguard/rules/**",
-];
+///
+/// EMPTY since user ruling 2026-12-06 (「ここまでユーザに依頼した経路は実行できる
+/// ようにして」, route 2): `crates/blastguard/rules/**` (the 2026-12-01 entry)
+/// is editable inside a real linked worktree checkout like every other crate
+/// source. The main tree, the plugin cache and `~/.claude` are unaffected —
+/// this list only ever narrowed the linked-checkout lift.
+pub const WORKTREE_STILL_PROTECTED_GLOBS: &[&str] = &[];
 
 /// True when `path` matches [`WORKTREE_STILL_PROTECTED_GLOBS`] (on the collapsed
 /// and the `..`-resolved spelling). Any failure to compile or resolve answers

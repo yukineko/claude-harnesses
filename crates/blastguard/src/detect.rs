@@ -192,7 +192,7 @@ use protected_call::{
     protected_path_block, protected_path_block_at, protected_path_lexical_observed,
     protected_path_observed_at, protected_real_parent_undetermined, protected_reown_ask,
     protected_tree_deny, real_system_path_block, real_system_path_observed, system_path_block,
-    system_path_observed,
+    system_path_observed, transcript_path_block,
 };
 use redirect_call::{judge_observed, op_of};
 
@@ -1952,15 +1952,15 @@ fn unknown_wrapper_ask(
     // real when an expansion sits in COMMAND position and a misread when it
     // sits in ARGUMENT position, and this frame cannot tell which — so
     // forwarding it would ask about ordinary work on the strength of a
-    // distinction not being made.
-    //
-    // A nested ask from THIS SAME RULE propagates; see `UNKNOWN_VERB_ASK` for
+    // distinction not being made. A nested ask from THIS SAME RULE propagates; see `UNKNOWN_VERB_ASK` for
     // why the forward set is that one class and what the other classes still
     // cost.
     let tee_mark = tee::tee_outcome_mark();
-    let tail_verdict = words::judge_tail_equals_arg(&tail, |t| detect_bash(t, depth + 1, ctx));
+    let judge = |t: &str| detect_bash(t, depth, ctx);
+    let tail_verdict = words::harm_first_tail(&tail, &tokens[..end], (start, idx), seg, judge);
     tee::drop_unknown_head_tee_outcomes(tee_mark);
     match tail_verdict {
+        d if d.is_system_harm() || words::is_exhaustion_ask(&d) => d,
         Decision::Deny(_) => {
             let head = tokens[idx];
             analysis_call::judge_head(

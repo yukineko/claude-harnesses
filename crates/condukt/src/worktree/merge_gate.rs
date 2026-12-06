@@ -164,7 +164,7 @@ pub(super) fn ensure_commits_carry_task_trailer(
             );
         }
         let values: Vec<&str> = fields.map(str::trim).filter(|v| !v.is_empty()).collect();
-        if values.is_empty() || values.iter().any(|v| *v != identity) {
+        if values.is_empty() || values.iter().any(|v| !trailer_accepted(v, &identity)) {
             let got = if values.is_empty() {
                 "no trailer".to_string()
             } else {
@@ -183,6 +183,23 @@ pub(super) fn ensure_commits_carry_task_trailer(
         );
     }
     Ok(tip)
+}
+
+/// Whether a commit's `Condukt-Task` trailer value is acceptable for a merge of
+/// `identity` (`<run>/<task>`): the identity itself, or (user ruling
+/// 2026-12-06) another task of the SAME run. Fail-closed: the run id of both
+/// must parse as a non-empty prefix before the first `/` and be exactly equal,
+/// and the sibling's task part must be a non-empty token with no whitespace.
+/// Another run, a malformed value, or no `/` is not accepted.
+fn trailer_accepted(value: &str, identity: &str) -> bool {
+    if value == identity {
+        return true;
+    }
+    let (Some((run, _)), Some((vrun, vtask))) = (identity.split_once('/'), value.split_once('/'))
+    else {
+        return false;
+    };
+    !run.is_empty() && run == vrun && !vtask.is_empty() && !vtask.chars().any(char::is_whitespace)
 }
 
 /// Refuse to integrate `branch` into `default_branch` unless the branch's

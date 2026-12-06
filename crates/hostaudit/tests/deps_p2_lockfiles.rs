@@ -639,6 +639,8 @@ fn uv_lock_pypi_sent_other_sources_undetermined_own_package_na() {
 
 #[test]
 fn requirements_pins_are_sent_and_everything_else_is_undetermined() {
+    // The name is historical: since the user ruling of 2026-12-06, requirements
+    // pins are never sent to OSV and every requirements package is undetermined.
     let e = Env::new();
     e.w(
         "requirements.txt",
@@ -647,17 +649,26 @@ fn requirements_pins_are_sent_and_everything_else_is_undetermined() {
     e.w("requirements-dev.txt", "pytest==8.0.0\n");
     e.osv_clean(2);
     let (code, j, raw) = e.scan();
-    assert_eq!(
-        e.sent(),
-        sorted(vec![
-            t("PyPI", "flask", "2.0.0"),
-            t("PyPI", "pytest", "8.0.0")
-        ]),
-        "{raw}"
+    assert!(
+        e.sent().is_empty(),
+        "user ruling 2026-12-06: requirements pins are never sent to OSV: sent {:?}: {raw}",
+        e.sent()
     );
-    assert_not_queried(&j, "requests", &raw);
-    assert_not_queried(&j, "thing", &raw);
-    assert_eq!(code, 1, "{raw}");
+    for name in ["flask", "pytest", "requests", "thing"] {
+        assert_status(&j, name, "undetermined", &raw);
+        let reason = finding(&j, name)["reason"]
+            .as_str()
+            .unwrap_or("")
+            .to_lowercase();
+        assert!(
+            reason.contains("public"),
+            "user ruling 2026-12-06: {name}: reason {reason:?} must say the pip index cannot be proven public by static scan: {raw}"
+        );
+    }
+    assert_eq!(
+        code, 1,
+        "user ruling 2026-12-06: a repo with requirements packages exits 1: {raw}"
+    );
 }
 
 #[test]

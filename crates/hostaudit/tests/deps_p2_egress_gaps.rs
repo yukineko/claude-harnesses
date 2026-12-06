@@ -494,3 +494,22 @@ fn pnpm_negation_before_inclusion_still_excludes_private() {
         "negated packages/private listed before packages/* is still excluded, so a link to it must not be not_applicable: {raw}"
     );
 }
+
+#[test]
+fn plain_requirements_with_only_pins_sends_nothing() {
+    let e = Env::new();
+    e.w("requirements.txt", "a==1.0\nb==2.0\n");
+    e.osv_clean(2);
+    let (code, j, raw) = e.scan();
+    assert!(
+        e.sent().is_empty(),
+        "user ruling 2026-12-06: requirements pins are never sent, even with no config or env: sent {:?}: {raw}",
+        e.sent()
+    );
+    assert_status(&j, "a", "undetermined", &raw);
+    assert_status(&j, "b", "undetermined", &raw);
+    assert_eq!(
+        code, 1,
+        "user ruling 2026-12-06: undetermined requirements make the scan exit 1: {raw}"
+    );
+}

@@ -270,7 +270,7 @@ fn sed_env(name: &str) -> (Env, PathBuf) {
 }
 
 #[test]
-#[ignore = "RED(sed-script-path-operand-fp): in-place sed with a regex script s/RED([a-z0-9-]*)/RED(x)/ chained with && is refused as 'may relink ... cannot be placed' (script judged as a path)"]
+#[ignore = "RED(f4b68425): in-place sed with a regex script s/RED([a-z0-9-]*)/RED(x)/ chained with && is refused as 'may relink ... cannot be placed' (script judged as a path)"]
 fn red_fp_sed_regex_script_is_not_a_path_operand() {
     let (e, dir) = sed_env("sedfp");
     let d0 = d(&dir);

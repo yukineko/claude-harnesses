@@ -389,3 +389,35 @@ exit 101: 499 (/Users/yuki/src/.harness-worktrees/stale-reds-triage/crates/blast
     Finished `test` profile [unoptimized + debuginfo] target(s) in 7.87s
      Running tests/subshell_redirect_scratchpad_fp_red_20261208.rs (target/debug/deps/subshell_redirect_scratchpad_fp_red_20261208-1b28ae02bbf0f57a)
 error: test failed, to rerun pass `-p blastguard --test subshell_redirect_scratchpad_fp_red_20261208`"""
+
+[[task]]
+id = "f4b68425"
+title = "sed -i の正規表現スクリプト引数を path オペランドと誤判定して may relink で Deny する誤検知を直す"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "false-positive",
+    "blastguard",
+]
+touched_files = []
+status = "pending"
+notes = "relay bgr-32c1bd5db212 (main 再実行でも同文で deny)。main cwd から cd <wt>/tests && sed -i '' s/RED([a-z0-9-]*)/RED(id)/ file ... && ... (7 ファイル連鎖) が sed operand を path と見なし a command that may relink it runs first and the path cannot be placed で Deny。短い連鎖 (3 ファイル・5 sed) は Allow で、7 ファイル連鎖のみ再現。RED: sed_regex_script_fp_red_20261208.rs。"
+created_at = 1796668834
+updated_at = 1796668834
+weight = 0.0
+issue_number = 2096
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2096"
+rev = 0
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p blastguard --test sed_regex_script_fp_red_20261208 -- --include-ignored"
+rev = "7d6d19eb7068efb9986522b6b732a4d5637c6193"
+observed_at = 1796668834
+detail = """
+exit 101: .40s
+
+   Compiling blastguard v0.2.1500 (/Users/yuki/src/.harness-worktrees/stale-reds-triage/crates/blastguard)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 8.57s
+     Running tests/sed_regex_script_fp_red_20261208.rs (target/debug/deps/sed_regex_script_fp_red_20261208-86d1f5742107bb4e)
+error: test failed, to rerun pass `-p blastguard --test sed_regex_script_fp_red_20261208`"""

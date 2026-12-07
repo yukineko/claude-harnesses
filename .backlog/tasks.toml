@@ -345,6 +345,8 @@ notes = "coordinator 報告 2026-12-08。cwd=<linked wt>/crates/blastguard の g
 created_at = 1796668598
 updated_at = 1796668598
 weight = 0.0
+issue_number = 2094
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2094"
 rev = 0
 
 [task.repro]

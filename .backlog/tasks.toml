@@ -207,3 +207,31 @@ exit 101: 97 (/Users/yuki/src/.harness-worktrees/stale-reds-triage/crates/blastg
     Finished `test` profile [unoptimized + debuginfo] target(s) in 26.72s
      Running tests/main_tree_write_via_indirection_red_20261208.rs (target/debug/deps/main_tree_write_via_indirection_red_20261208-9eabb8beb5946e5b)
 error: test failed, to rerun pass `-p blastguard --test main_tree_write_via_indirection_red_20261208`"""
+
+[[task]]
+id = "0fa8d4dd"
+title = "未モデルの書込プログラム (sort -o / patch / tar -C / rsync / curl -o / vim -es) の main working tree 内オペランドを Deny にする"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "fail-open",
+    "blastguard",
+]
+touched_files = []
+status = "pending"
+notes = "user 裁定 2026-12-08 (memory ruling-20261208-unknown-writer-main-tree): main tree 内オペランドは Deny、他パスは 11-17 の unknown=Allow を維持。実装はデータ行 (path-scope rule)。RED: unknown_writer_main_tree_red_20261208.rs (control: own worktree パスは Allow)。"
+created_at = 1796668497
+updated_at = 1796668497
+weight = 0.0
+rev = 0
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p blastguard --test unknown_writer_main_tree_red_20261208 -- --include-ignored"
+rev = "7999b8b1f62cbcef7ef64993dee7d03a09ad90fb"
+observed_at = 1796668497
+detail = """
+exit 101: ing blastguard v0.2.1498 (/Users/yuki/src/.harness-worktrees/stale-reds-triage/crates/blastguard)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 7.36s
+     Running tests/unknown_writer_main_tree_red_20261208.rs (target/debug/deps/unknown_writer_main_tree_red_20261208-5ff625131955902d)
+error: test failed, to rerun pass `-p blastguard --test unknown_writer_main_tree_red_20261208`"""

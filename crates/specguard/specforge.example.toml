@@ -6,6 +6,9 @@
 name = "Demo"
 # リポジトリルート (config ファイルからの相対)。
 root = "."
+# 任意: 要件の対象リポジトリ (config ファイルからの相対)。指定すると normalize agent の
+# cwd になり normalize プロンプトに明記される。未指定なら cwd は root。
+# target_root = "../target-repo"
 
 # normalize エージェント。既定は specguard と同じ read-only allowlist の Claude Code。
 # normalize は read-only (要望 + canon を読み、draft を stdout に出す)。書き込みは

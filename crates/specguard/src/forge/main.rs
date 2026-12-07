@@ -236,6 +236,8 @@ fn main() -> ExitCode {
 struct Loaded {
     cfg: Config,
     repo_root: PathBuf,
+    /// `[project].target_root` resolved (None = unset, legacy behaviour).
+    target_root: Option<PathBuf>,
     config_dir: PathBuf,
     date: String,
 }
@@ -250,10 +252,30 @@ fn load(cli: &Cli) -> Result<Loaded> {
         .to_path_buf();
     let repo_root = canonicalize(&config_dir.join(&cfg.project.root))
         .with_context(|| "resolving project.root")?;
+    let target_root = match cfg.project.target_root.as_deref() {
+        None => None,
+        Some(t) if t.trim().is_empty() => {
+            anyhow::bail!(
+                "[project].target_root が空文字です (未指定にするならキーごと削除してください)"
+            )
+        }
+        Some(t) => {
+            let p = canonicalize(&config_dir.join(t))
+                .with_context(|| format!("resolving project.target_root {t:?}"))?;
+            if !p.is_dir() {
+                anyhow::bail!(
+                    "[project].target_root {} はディレクトリではありません",
+                    p.display()
+                );
+            }
+            Some(p)
+        }
+    };
     let date = resolve_date(cli.date.clone());
     Ok(Loaded {
         cfg,
         repo_root,
+        target_root,
         config_dir,
         date,
     })
@@ -278,14 +300,7 @@ fn run(cli: &Cli) -> Result<u8> {
             let _ = title;
             let requirement = read_requirement(req.as_deref())?;
             let template = load_template(&l)?;
-            let out = prompt::render(
-                &template,
-                &l.cfg.project.name,
-                id,
-                &requirement,
-                canon,
-                &l.date,
-            );
+            let out = normalize_prompt(&l, &template, id, &requirement, canon);
             print!("{out}");
             Ok(EXIT_OK)
         }
@@ -306,19 +321,43 @@ fn run(cli: &Cli) -> Result<u8> {
 }
 
 /// ②normalize + §5.3 rigor pre-flight. The agent decides; the harness gates.
-fn draft(l: &Loaded, id: &str, title: &str, req: Option<&Path>, canon: &[String]) -> Result<u8> {
-    let requirement = read_requirement(req)?;
-    let template = load_template(l)?;
-    let rendered = prompt::render(
-        &template,
+/// cwd for the normalize agent: `target_root` when set, else `repo_root`.
+fn agent_cwd(l: &Loaded) -> &Path {
+    l.target_root.as_deref().unwrap_or(&l.repo_root)
+}
+
+/// Normalize prompt; when `target_root` is set, a leading block names it so the
+/// agent knows where the target repository is (f928c2bd).
+fn normalize_prompt(
+    l: &Loaded,
+    template: &str,
+    id: &str,
+    requirement: &str,
+    canon: &[String],
+) -> String {
+    let body = prompt::render(
+        template,
         &l.cfg.project.name,
         id,
-        &requirement,
+        requirement,
         canon,
         &l.date,
     );
+    match &l.target_root {
+        Some(t) => format!(
+            "対象リポジトリ (target_root): {}\nこのディレクトリが作業ディレクトリです。要件の対象コードはここにあります。\n\n{body}",
+            t.display()
+        ),
+        None => body,
+    }
+}
 
-    let out = agent::run(&l.cfg.agent, &l.repo_root, &rendered);
+fn draft(l: &Loaded, id: &str, title: &str, req: Option<&Path>, canon: &[String]) -> Result<u8> {
+    let requirement = read_requirement(req)?;
+    let template = load_template(l)?;
+    let rendered = normalize_prompt(l, &template, id, &requirement, canon);
+
+    let out = agent::run(&l.cfg.agent, agent_cwd(l), &rendered);
     // Keep the raw agent output BEFORE interpreting it. Every failure below is
     // otherwise undiagnosable after the fact: the process is gone and its stdout
     // lived only in this function (backlog 704dde46).
@@ -1219,6 +1258,7 @@ mod tests {
         let l = Loaded {
             cfg,
             repo_root: a.clone(),
+            target_root: None,
             config_dir: a.clone(),
             date: "2026-01-01".to_string(),
         };

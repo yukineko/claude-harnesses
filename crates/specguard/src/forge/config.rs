@@ -43,6 +43,12 @@ pub struct Project {
     pub name: String,
     #[serde(default = "default_dot")]
     pub root: String,
+    /// Directory of the repository the requirement targets (f928c2bd). Relative
+    /// to the config file's directory. When set, the normalize agent runs with
+    /// this as its cwd and the normalize prompt names it; `root` stays the
+    /// state/canon dir. Unset = legacy behaviour (agent cwd = `root`).
+    #[serde(default)]
+    pub target_root: Option<String>,
 }
 
 #[derive(Debug, Clone, Deserialize)]

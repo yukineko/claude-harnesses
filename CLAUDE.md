@@ -19,8 +19,9 @@
 
 **「ターンを壊すな」を判定の正当化に使ってはならない（撤去する *方針*。実体は一部のみ移行済み）。**
 （経緯: docs/claude-md-rationale.md §1）
-**移行済みの実体**: 6 ゲート（donegate / reviewgate / propguard / tdd、および budgetguard / autoflow の
-Stop hook 各 `main.rs`）が通る panic barrier は fail-closed へ移行した（前者4つは `d6db4670`、
+（2026-12-08 のユーザー裁定で donegate と tdd の Stop hook は撤去済み。以下の移行経緯は当時 6 ゲートだった記述。）
+**移行済みの実体**: 4 ゲート（reviewgate / propguard、および budgetguard / autoflow の
+Stop hook 各 `main.rs`）が通る panic barrier は fail-closed へ移行した（前者2つは `d6db4670`、
 後者2つ=budgetguard/autoflowは判定〈`{"decision":"block"}` を実際に返す〉を持ちながら
 `harness_core::hook::run_hook`〈panic握り潰し→常時exit0〉経由のまま取り残されていたのを本節の是正として
 `harness_core::gate::run::run_guarded` へ移行）。gate 本体が panic した＝判定不能は block に
@@ -139,7 +140,7 @@ fail が出たとき、**判断で片付けない**。次の順で必ず事実�
 
 1. まず**本当に直す**ことを試みる。
 2. 直せないなら**理由を明示して報告**し、判断を人間に返す（`backlog add` で残す・escalate する）。
-3. skip 機構（`.donegate-skip` 等）は**理由を書いて一度だけ**。恒常的な迂回に使わない。
+3. skip 機構（`reviewgate skip` 等）は**理由を書いて一度だけ**。恒常的な迂回に使わない。
    **並行セッションがあるときは project root の共有 skip ファイルを使わない**
    （一度だけ消費されるため、他セッションの正当なゲートを素通りさせる）。自セッションに閉じた
    環境変数を使う。
@@ -263,7 +264,7 @@ merge で統合すればよい。したがって分離するのは**編集の場
 - **この不変条件は機械ゲートで強制する**（自己申告に依存しない — 6. の原則）: `scripts/check-worktree-isolation.py`
   が pre-commit で「main の作業ツリーからの非 merge commit」を block する（判定不能は block へ倒す fail-closed）。
 - worktree に出さず main を触る必要が生じたら、**その理由を明示して人間に返す**（5. に従う）。黙って触らない。
-- ゲート（donegate / reviewgate / precommit-audit）が他セッションの変更を自分のものとして要求してきたら、
+- ゲート（reviewgate / precommit-audit）が他セッションの変更を自分のものとして要求してきたら、
   それは**帰属のバグ**であって自分の不備ではない。共有 skip ファイルで黙らせず、記録して報告する。
 
 ## context 読み込み戦略（重要 — 盲目的に crate を探索しない）

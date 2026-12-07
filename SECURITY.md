@@ -38,7 +38,6 @@ CI は毎週月曜日と Cargo.lock 変更時に自動実行します (`.github/
 | condukt | `test_command` (設定ファイル) |
 | beacon | `cmd` (設定ファイル) |
 | tdd | `runner.cmd` (設定ファイル) |
-| donegate | `check.cmd` (設定ファイル) |
 | ctxrot | `CTXROT_DISTILL_CMD` (環境変数) |
 
 **信頼境界**: これらのコマンドは**ローカルの信頼された設定/環境変数**からのみ受け取ります。

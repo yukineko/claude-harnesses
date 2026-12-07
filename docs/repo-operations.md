@@ -226,7 +226,7 @@ python3 scripts/gate-severity-probe.py --json --cargo-target-dir ~/.cache/gsp-ta
   場合だけ。
 
 呼び出し元は `scripts/rebuild-plugins.sh`（`--no-clean` 時。既定の clean 経路は自前で `cargo clean`
-するため不要）・`scripts/build-plugin-bin.sh`・`scripts/test-changed-crates.sh`（donegate の Stop ゲート）。
+するため不要）・`scripts/build-plugin-bin.sh`・`scripts/test-changed-crates.sh`（かつて donegate の Stop ゲートが呼んでいた。donegate は 2026-12-08 に撤去）。
 
 ## プラグインを改修したときの反映（忘れやすい）
 

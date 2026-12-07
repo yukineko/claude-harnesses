@@ -1,6 +1,6 @@
 # Stop-gate latency contract
 
-The harness registers ten independent **Stop** hooks, each shipped by its own
+The harness registers eight independent **Stop** hooks, each shipped by its own
 plugin. Every one runs when the agent tries to end a turn. This document is the
 contract they collectively honor: their timeouts, the ordering/independence
 rules they must obey, the aggregate latency budget, and the observability path
@@ -15,14 +15,12 @@ that measures the ones that can actually hurt.
 | ctxrot | `ctxrot stop` | 10s |
 | context-governor | `context-governor` | 10s |
 | budgetguard | `budgetguard gate` | 30s |
-| tdd | `tdd gate` | 30s |
 | precommit-audit | `precommit-audit --mode stop` | 30s |
-| donegate | `donegate gate` | 600s |
 | reviewgate | `reviewgate review` | 600s |
 | propguard | `propguard check` | 600s |
 
-Timeouts are the per-hook values registered in each plugin's `hooks.json`. Seven
-gates are "light" (≤30s); three are "heavy" (600s) because they may shell out to
+Timeouts are the per-hook values registered in each plugin's `hooks.json`. Six
+gates are "light" (≤30s); two are "heavy" (600s) because they may shell out to
 project acceptance commands, a subprocess reviewer, or a property checker.
 
 ## Ordering & independence contract
@@ -58,7 +56,7 @@ Therefore every gate MUST be:
   stop of a chain always blocks
  .
   This applies to
-  donegate, reviewgate, propguard, tdd, budgetguard, autoflow, and ctxrot
+  reviewgate, propguard, budgetguard, autoflow, and ctxrot
  .
   **Never-break-a-turn only applies to gates that carry no verdict** —
   condukt's `record-run --all --stop-hook` (pure fugu-router bookkeeping; its
@@ -114,9 +112,9 @@ The same panel is included in the default all-panels `harness-status` view.
 
 ## Coverage — honest scope
 
-Only the **three heavy (600s) gates** — donegate, reviewgate, propguard — are
-instrumented today. The seven light gates (autoflow, condukt, ctxrot,
-context-governor, budgetguard, tdd, precommit-audit) are ≤30s each, are
+Only the **two heavy (600s) gates** — reviewgate, propguard — are
+instrumented today. The six light gates (autoflow, condukt, ctxrot,
+context-governor, budgetguard, precommit-audit) are ≤30s each, are
 documented here, but are **not yet measured**: they do not write to the ledger,
 so they do not appear in `harness-status hooks`. This is deliberate — the heavy
 gates are where wall-time actually accrues — but it means the aggregation is a

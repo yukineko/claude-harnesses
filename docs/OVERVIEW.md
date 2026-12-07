@@ -128,16 +128,13 @@ Claude Code 組込みコンパクションの薄い制御層。pin + lossless-re
 
 Stop フックはエージェントがターンを終えようとする前に実行される。FAIL なら停止を延長して修正を促す。
 
-#### donegate
-`build / test / lint` コマンドが全 green になるまで Stop をブロックする。設定したコマンドが失敗すると Claude に修正を求めて再試行させる。
-
 #### reviewgate
 コードレビューゲート。inject モード（Claude が自己レビュー）または subprocess モード（独立レビュアーを別プロセスで起動）で差分を評価し、基準を満たさなければ Stop をブロック。
 
 #### precommit-audit
 差分に対して静的監査を実行する。シークレット混入・例外の握りつぶし・禁止 API・巨大ファイル追加などを検査。
 
-#### tdd
+テストファースト証跡。`red/green/verify/oracle` のサブコマンドで TDD ライフサイクル（RED → GREEN → VERIFY）を証明させる。Stop フックは撤去済み（2026-12-08）。
 テストファースト強制ゲート。実装変更にテストが伴わない Stop をブロックする。`red/green/verify` のサブコマンドで TDD ライフサイクル（RED → GREEN → VERIFY）を証明させる。
 
 - **スキル**: `/tdd`
@@ -246,7 +243,7 @@ HOTL 手動点検ダッシュボード。budgetguard の支出台帳 + gauge の
       ├─ [前段] playbook / runbook / ctxrot が context を整備
       ├─ [Phase 5 並列実装] fugu-router がモデルを選ぶ
       │    stuckguard / ctxrot / budgetguard / gauge が並走監視
-      ├─ [Phase 6 検証] donegate / tdd / precommit-audit / reviewgate
+      ├─ [Phase 6 検証] tdd / precommit-audit / reviewgate
       ├─ [Phase 7 完了] beacon で通知
       └─ [Phase 8 クローズ] specguard（drift 監査・non-blocking）
 [横断]
@@ -265,7 +262,7 @@ HOTL 手動点検ダッシュボード。budgetguard の支出台帳 + gauge の
 | PreToolUse | ツール実行前 | blastguard, ctxrot(preguard) |
 | PostToolUse | ツール実行後 | context-governor, ctxrot(toolguard), session-insights, stuckguard |
 | PreCompact | /compact 直前 | autoflow, context-governor, ctxrot(rescue) |
-| Stop | ターン終了前 | autoflow, budgetguard, condukt, context-governor, donegate, precommit-audit, propguard, reviewgate, tdd |
+| Stop | ターン終了前 | autoflow, budgetguard, condukt, context-governor, precommit-audit, propguard, reviewgate |
 | SubagentStop | サブエージェント終了時 | context-governor |
 | SessionEnd | セッション終了時 | beacon, compass, difflog, gauge, session-insights |
 | Notification | 外部通知時 | beacon |

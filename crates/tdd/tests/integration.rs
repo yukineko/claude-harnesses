@@ -50,29 +50,9 @@ fn help_describes_the_gate() {
     let (code, stdout) = run(&["--help"], "");
     assert_eq!(code, 0, "--help must exit 0");
     assert!(
-        stdout.contains("Test-first gate for Claude Code"),
+        stdout.contains("Test-first workflow for Claude Code"),
         "expected the about string, got: {stdout}"
     );
-}
-
-#[test]
-fn gate_malformed_stdin_allows_the_stop() {
-    // Garbage stdin is evaluated in hook mode against the process cwd (backlog
-    // 10f339ee; the violating-repo case is pinned by
-    // tests/repro_gate_malformed_stdin_allows.rs). Here the isolated cwd is
-    // empty — nothing changed, nothing to block — so the stop is allowed with
-    // exit 0.
-    let (code, _stdout) = run(&["gate"], "not json");
-    assert_eq!(code, 0, "gate must allow the stop on malformed stdin");
-}
-
-#[test]
-fn gate_valid_hook_payload_exits_zero() {
-    // A valid Stop HookInput pointed at an empty (non-git) isolated cwd: nothing
-    // changed, so there is nothing to block — exit 0.
-    let payload = r#"{"hook_event_name":"Stop","cwd":"."}"#;
-    let (code, _stdout) = run(&["gate"], payload);
-    assert_eq!(code, 0, "gate must exit 0 toward Claude");
 }
 
 #[test]

@@ -1,8 +1,9 @@
 # tdd.toml — test-first gate for Claude Code.
 #
-# On Stop, `tdd gate` blocks the turn when implementation code was ADDED without
-# an accompanying test (an inline #[test]/def test_/func Test/it(...), or a file
-# under tests/). The block is fed back so the agent writes the test and finishes.
+# There is no Stop hook any more (discarded 2026-12-08). The Stop-gate keys
+# below (enabled, max_attempts, reset_after_secs, min_added_impl_lines,
+# impl_globs, test_path_globs, test_markers) are still parsed so old files load,
+# but nothing reads them.
 #
 # `tdd red`/`tdd green` (driven by the /tdd skill) make test-first verifiable:
 # red REQUIRES the tests to fail first; green REQUIRES a prior red then a pass.

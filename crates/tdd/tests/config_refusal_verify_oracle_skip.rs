@@ -1,5 +1,5 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
-//! `tdd verify`, `tdd oracle` and `tdd skip` must refuse (exit non-zero, stderr
+//! `tdd verify`, and `tdd oracle` must refuse (exit non-zero, stderr
 //! naming the config file) when the chosen config cannot be trusted to be read:
 //! (a) it exists but does not parse (trusted project `tdd.toml`, or home
 //! `~/.tdd/config.toml`), or (b) a project `tdd.toml` exists but the root is
@@ -182,8 +182,6 @@ fn assert_refuses(fx: &Fx, args: &[&str], path: &str) {
     );
 }
 
-const SKIP: [&str; 3] = ["skip", "--reason", "test"];
-
 // ---- (a) unparseable trusted project config ----
 
 #[test]
@@ -228,71 +226,7 @@ fn oracle_refuses_on_untrusted_project_config() {
 
 // ---- controls ----
 
-fn stop(fx: &Fx) -> String {
-    let payload = serde_json::json!({
-        "session_id": "s-cfgrefuse",
-        "cwd": fx.proj.to_string_lossy(),
-        "hook_event_name": "Stop",
-        "stop_hook_active": false,
-    })
-    .to_string();
-    let mut child = harness_core::git_env::scrub(&mut Command::new(env!("CARGO_BIN_EXE_tdd")))
-        .arg("gate")
-        .current_dir(&fx.proj)
-        .env("HOME", &fx.home)
-        .env_remove("HARNESS_SANDBOX_HOME")
-        .env("CLAUDE_CODE_SESSION_ID", "s-cfgrefuse")
-        .env_remove("TDD_DISABLE")
-        .env_remove("HARNESS_TRUST_ALL")
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()
-        .expect("tdd spawns");
-    child
-        .stdin
-        .take()
-        .unwrap()
-        .write_all(payload.as_bytes())
-        .unwrap();
-    let out = child.wait_with_output().unwrap();
-    String::from_utf8_lossy(&out.stdout).into_owned()
-}
-
-fn is_block(stdout: &str) -> bool {
-    serde_json::from_str::<serde_json::Value>(stdout.trim())
-        .map(|v| v["decision"] == "block")
-        .unwrap_or(false)
-}
-
-/// Control (per ruling: `tdd skip` is the documented one-stop escape and must
-/// NOT be refused): with a broken trusted config, skip exits 0 and the next
-/// Stop of the same session allows once; the one after blocks again.
-#[test]
-fn control_skip_still_works_with_broken_config_and_allows_one_stop() {
-    let (fx, p) = broken_project();
-    // No stop is run before the skip: the first stop of a session on a broken
-    // config blocks (see config_parse_error_blocks.rs), so an allow here is
-    // attributable to the skip, not to the repeat-finding bound.
-    let (code, _o, err) = run(&fx, &SKIP);
-    assert_eq!(code, 0, "skip must still succeed; stderr={err}");
-    let after = stop(&fx);
-    assert!(
-        !is_block(&after),
-        "the stop right after skip must be allowed ({p}): {after}"
-    );
-}
-
-/// Anti-vacuity for the control above: the same fixture WITHOUT a skip blocks
-/// on its first stop.
-#[test]
-fn control_broken_config_first_stop_blocks_without_skip() {
-    let (fx, p) = broken_project();
-    let first = stop(&fx);
-    assert!(is_block(&first), "broken config must block ({p}): {first}");
-}
-
-/// Control: no config, valid proofs => verify and oracle exit 0, skip exits 0.
+/// Control: no config, valid proofs => verify and oracle exit 0.
 #[test]
 fn control_no_config_verify_oracle_skip_succeed() {
     let fx = fixture();
@@ -301,8 +235,6 @@ fn control_no_config_verify_oracle_skip_succeed() {
     assert_eq!(code, 0, "verify; stderr={err}");
     let (code, _o, err) = run(&fx, &["oracle", "--task", "t1"]);
     assert_eq!(code, 0, "oracle; stderr={err}");
-    let (code, _o, err) = run(&fx, &SKIP);
-    assert_eq!(code, 0, "skip; stderr={err}");
 }
 
 /// Control: the SAME valid project config in a TRUSTED root is honoured, so
@@ -318,6 +250,4 @@ fn control_trusted_valid_project_config_verify_oracle_skip_succeed() {
     assert_eq!(code, 0, "verify; stderr={err}");
     let (code, _o, err) = run(&fx, &["oracle", "--task", "t1"]);
     assert_eq!(code, 0, "oracle; stderr={err}");
-    let (code, _o, err) = run(&fx, &SKIP);
-    assert_eq!(code, 0, "skip; stderr={err}");
 }

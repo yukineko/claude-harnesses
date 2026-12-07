@@ -8,7 +8,8 @@ pub enum Phase {
     /// No action taken yet this session.
     #[default]
     Idle,
-    /// Blocked once with a /record prompt; next Stop will check condukt.
+    /// Legacy: older versions blocked once with a /record prompt. Never
+    /// written now; still read from old state files and treated as `Continuing`.
     RecordRequested,
     /// In the condukt/backlog continuation loop. Continues (blocks) as long as
     /// work is *progressing* — no cumulative call-count ceiling. Only a

@@ -1,8 +1,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 //! User ruling 2026-11-08 (worktree trust inheritance removed): when a project
-//! `tdd.toml` EXISTS but the root is not on the trust list, the Stop gate must
-//! BLOCK (refusal to judge, naming the file) and `tdd red` / `tdd green` must
-//! refuse (exit 1) instead of silently judging / proving with the built-in
+//! `tdd.toml` EXISTS but the root is not on the trust list, `tdd red` /
+//! `tdd green` must refuse (exit 1) instead of silently proving with the built-in
 //! defaults (CLAUDE.md section 3).
 //!
 //! Written by an independent test author (CLAUDE.md section 2(a)). Drives the
@@ -109,66 +108,6 @@ fn run(fx: &Fx, cwd: &Path, args: &[&str], stdin: &str) -> (i32, String, String)
     )
 }
 
-fn stop(fx: &Fx, cwd: &Path) -> (String, String) {
-    let payload = serde_json::json!({
-        "session_id": "s-untrusted-cfg",
-        "cwd": cwd.to_string_lossy(),
-        "hook_event_name": "Stop",
-        "stop_hook_active": false,
-    })
-    .to_string();
-    let (code, stdout, stderr) = run(fx, cwd, &["gate"], &payload);
-    assert_eq!(code, 0, "Stop hook exits 0; stderr={stderr}");
-    (stdout, stderr)
-}
-
-fn block_reason(stdout: &str) -> Option<String> {
-    let v: serde_json::Value = serde_json::from_str(stdout.trim()).ok()?;
-    (v["decision"] == "block").then(|| v["reason"].as_str().unwrap_or_default().to_string())
-}
-
-#[test]
-fn untrusted_root_with_project_config_blocks_naming_the_file() {
-    let fx = fixture(true);
-    let (stdout, stderr) = stop(&fx, &fx.proj);
-    let reason = block_reason(&stdout)
-        .unwrap_or_else(|| panic!("must block: stdout={stdout:?} stderr={stderr:?}"));
-    assert!(reason.contains("tdd.toml"), "must name the file: {reason}");
-    assert!(
-        reason.contains("workspace-trust") && reason.contains("tdd trust"),
-        "must say why and name the remedy: {reason}"
-    );
-}
-
-/// Control: no project config => the new refusal does not fire; the gate
-/// judges the uncommitted untested impl on its own merits (still a block, but
-/// NOT the untrusted-config refusal).
-#[test]
-fn untrusted_root_without_project_config_is_not_refused() {
-    let fx = fixture(false);
-    assert!(!fx.proj.join("tdd.toml").exists());
-    let (stdout, stderr) = stop(&fx, &fx.proj);
-    if let Some(r) = block_reason(&stdout) {
-        assert!(
-            !r.contains("workspace-trust"),
-            "no config file => no untrusted-config refusal: {r}"
-        );
-    }
-    assert!(!stderr.contains("workspace-trust"), "{stderr}");
-}
-
-/// Anti-vacuity control: the SAME config in a root that IS listed is honored.
-#[test]
-fn trusted_root_with_same_project_config_is_not_refused() {
-    let fx = fixture(true);
-    trust(&fx, &fx.proj);
-    let (stdout, stderr) = stop(&fx, &fx.proj);
-    if let Some(r) = block_reason(&stdout) {
-        assert!(!r.contains("workspace-trust"), "{r}");
-    }
-    assert!(!stderr.contains("workspace-trust"), "{stderr}");
-}
-
 #[test]
 fn red_and_green_refuse_in_untrusted_root_with_project_config() {
     let fx = fixture(true);
@@ -208,26 +147,4 @@ fn red_is_accepted_in_trusted_root_with_project_config() {
         code, 0,
         "trusted root: failing cmd is a valid RED; stderr={err}"
     );
-}
-
-/// A linked worktree of a TRUSTED main tree carrying a project config is
-/// itself untrusted (no inheritance) and blocks.
-#[test]
-fn linked_worktree_of_trusted_main_with_config_blocks() {
-    let fx = fixture(true);
-    // `fixture` leaves an uncommitted change in proj; the worktree is cut from
-    // the committed HEAD, which carries tdd.toml.
-    trust(&fx, &fx.proj);
-    let wt = fx.base.join("linked");
-    git(
-        &fx.proj,
-        &["worktree", "add", "-q", wt.to_str().unwrap(), "HEAD"],
-    );
-    assert!(wt.join(".git").is_file(), "apparatus: linked worktree");
-    assert!(wt.join("tdd.toml").exists(), "apparatus: config in wt");
-    let (stdout, stderr) = stop(&fx, &wt);
-    let reason = block_reason(&stdout)
-        .unwrap_or_else(|| panic!("must block: stdout={stdout:?} stderr={stderr:?}"));
-    assert!(reason.contains("tdd.toml"), "{reason}");
-    assert!(reason.contains("workspace-trust"), "{reason}");
 }

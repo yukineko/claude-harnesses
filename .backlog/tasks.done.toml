@@ -106341,3 +106341,121 @@ rev = "62cbc59baaf7f7426ce5fdb3b53e88448401a339"
 kind = "not-executed"
 executed = false
 note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"
+
+[[task]]
+id = "629d3d43"
+title = "specforge: specforge.example.toml [agent].args pins no --model, so the run model is whatever the environment default is (a forbidden model can be chosen)"
+project = "/home/hiroyuki_nakayama/src/harness"
+project_unresolved = false
+tags = [
+    "specguard",
+    "from-tactio",
+    "p1",
+]
+touched_files = []
+status = "done"
+notes = "Reported 2026-12-07 by a tactio session using fde 0.1.45 + specforge. The repro checks only that --model is present with a value; it does not check which model."
+created_at = 1796626158
+updated_at = 1796630424
+weight = 0.0
+rev = 1
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p specguard --test backlog_fde_feedback_20261207_example_model -- --ignored --exact specforge_example_agent_pins_a_model"
+rev = "c8a5db2c4e8bdf77721902cb2b8b599322dd6e93"
+observed_at = 1796626158
+detail = """
+exit 101: ki_nakayama/src/.harness-worktrees/fde-feedback-repro-20261207/crates/specguard)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.61s
+     Running tests/backlog_fde_feedback_20261207_example_model.rs (target/debug/deps/backlog_fde_feedback_20261207_example_model-45470d1c9db0a148)
+error: test failed, to rerun pass `-p specguard --test backlog_fde_feedback_20261207_example_model`"""
+
+[task.closure]
+reason = "fixed"
+
+[task.closure.green]
+runner = "cargo-test"
+cmd = "cargo test -p specguard --test backlog_fde_feedback_20261207_example_model"
+exit = 0
+passed = 1
+rev = "70aa56795905aecdc960ea86f5c70d3c520fe956"
+observed_at = 1796630382
+output_digest = "sha256:0f09a3c13721e8adb0359157a6330ddfd59820e3681fb3f87e958342925cc43d"
+excerpt = """
+
+running 1 test
+test specforge_example_agent_pins_a_model ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+   Compiling specguard v0.2.117 (/home/hiroyuki_nakayama/src/.harness-worktrees/session-92777238/crates/specguard)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 42.31s
+     Running tests/backlog_fde_feedback_20261207_example_model.rs (target/debug/deps/backlog_fde_feedback_20261207_example_model-8bf476a42c23209a)
+"""
+
+[task.closure.red]
+rev = "6d6629aeabb73f4ffbc872e53f52b404a77e81a2"
+kind = "not-executed"
+executed = false
+note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"
+
+[[task]]
+id = "f928c2bd"
+title = "specforge: [project].target_root is not supported, so normalize neither tells the agent where the target is nor runs it there (fde root = state dir)"
+project = "/home/hiroyuki_nakayama/src/harness"
+project_unresolved = false
+tags = [
+    "specguard",
+    "from-tactio",
+    "p1",
+]
+touched_files = []
+status = "done"
+notes = "Reported 2026-12-07 by a tactio session (fde 0.1.45 + specforge). With [project] root = . (the fde state dir, as SKILL.md says) the normalize agent read a different version of the files. User ruling 2026-12-07: add [project].target_root; use it in the normalize prompt and as the agent cwd. Repro: both tests in the file (prompt contains target_root; agent cwd = target_root); today the config parse rejects the unknown key."
+created_at = 1796628207
+updated_at = 1796630431
+weight = 0.0
+rev = 1
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p specguard --test backlog_fde_feedback_20261207_target_root -- --ignored"
+rev = "b6e844d88f4f474a0474a1e912dfaa4ff687291a"
+observed_at = 1796628207
+detail = """
+exit 101:  FAILED. 0 passed; 2 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.09s
+
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.85s
+     Running tests/backlog_fde_feedback_20261207_target_root.rs (target/debug/deps/backlog_fde_feedback_20261207_target_root-741999218c93f7e0)
+error: test failed, to rerun pass `-p specguard --test backlog_fde_feedback_20261207_target_root`"""
+
+[task.closure]
+reason = "fixed"
+
+[task.closure.green]
+runner = "cargo-test"
+cmd = "cargo test -p specguard --test backlog_fde_feedback_20261207_target_root"
+exit = 0
+passed = 2
+rev = "70aa56795905aecdc960ea86f5c70d3c520fe956"
+observed_at = 1796630425
+output_digest = "sha256:4d09c39deb53bef5592ddbf3d9c9ab0659ca38b180c16ff64b0b950e74d174be"
+excerpt = """
+
+running 2 tests
+test normalize_prompt_contains_target_root ... ok
+test normalize_agent_cwd_is_target_root ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.20s
+
+   Compiling specguard v0.2.117 (/home/hiroyuki_nakayama/src/.harness-worktrees/session-92777238/crates/specguard)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 7.68s
+     Running tests/backlog_fde_feedback_20261207_target_root.rs (target/debug/deps/backlog_fde_feedback_20261207_target_root-45e7e9bae962651c)
+"""
+
+[task.closure.red]
+rev = "6d6629aeabb73f4ffbc872e53f52b404a77e81a2"
+kind = "not-executed"
+executed = false
+note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"

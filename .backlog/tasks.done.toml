@@ -106574,3 +106574,81 @@ rev = "6d6629aeabb73f4ffbc872e53f52b404a77e81a2"
 kind = "not-executed"
 executed = false
 note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"
+
+[[task]]
+id = "ab3d047d"
+title = "fde: evidence red/green/pass cannot record on Linux/WSL (needs macOS sandbox-exec) although README declares WSL in scope"
+project = "/home/hiroyuki_nakayama/src/harness"
+project_unresolved = false
+tags = [
+    "fde",
+    "from-tactio",
+    "p1",
+]
+touched_files = []
+status = "done"
+notes = "Reported 2026-12-07 by a tactio session using fde 0.1.45 (eval: tactio-flow-530d38e2/fde-evaluation-2026-12-07.md). README.ja.md:15 says Unix incl. WSL is in scope (user ruling 2026-11-03); README.ja.md:24-25 says evidence only records on macOS. On WSL no RED->GREEN, verify/report never exit 0. Fix shape is a design call: Linux confinement (bwrap/landlock) vs narrowing the declared scope."
+created_at = 1796626059
+updated_at = 1796632026
+weight = 0.0
+rev = 1
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p fde --test backlog_fde_feedback_20261207_linux_evidence -- --ignored --exact evidence_red_records_on_linux"
+rev = "5edfc5b1e961bef2ecef9140f3caeb4fc163826a"
+observed_at = 1796626059
+detail = """
+exit 101: me/hiroyuki_nakayama/src/.harness-worktrees/fde-feedback-repro-20261207/crates/fde)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 9.99s
+     Running tests/backlog_fde_feedback_20261207_linux_evidence.rs (target/debug/deps/backlog_fde_feedback_20261207_linux_evidence-a4edfa63c00a96b3)
+error: test failed, to rerun pass `-p fde --test backlog_fde_feedback_20261207_linux_evidence`"""
+
+[task.closure]
+reason = "fixed"
+
+[task.closure.green]
+runner = "cargo-test"
+cmd = "cargo test -p fde --test backlog_fde_feedback_20261207_linux_evidence"
+exit = 0
+passed = 1
+rev = "5984b44d550889aab3851e0cece63deea1724cbc"
+observed_at = 1796632002
+output_digest = "sha256:ef8715c7a0cc101b0ef53e133a902a51ef3f48fcdb06a69b012257f7f70f0468"
+excerpt = """
+
+running 1 test
+test evidence_red_records_on_linux ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.29s
+
+   Compiling serde_core v1.0.228
+   Compiling memchr v2.8.2
+   Compiling num-traits v0.2.19
+   Compiling syn v2.0.118
+   Compiling once_cell v1.21.4
+   Compiling tempfile v3.27.0
+   Compiling aho-corasick v1.1.4
+   Compiling chrono v0.4.45
+   Compiling regex-automata v0.4.14
+   Compiling serde_derive v1.0.228
+   Compiling clap_derive v4.6.1
+   Compiling serde_json v1.0.150
+   Compiling regex v1.12.4
+   Compiling clap v4.6.1
+   Compiling serde v1.0.228
+   Compiling toml_datetime v0.6.11
+   Compiling serde_spanned v0.6.9
+   Compiling toml_edit v0.22.27
+   Compiling toml v0.8.23
+   Compiling harness-core v0.2.169 (/home/hiroyuki_nakayama/src/.harness-worktrees/session-92777238/crates/harness-core)
+   Compiling fde v0.1.49 (/home/hiroyuki_nakayama/src/.harness-worktrees/session-92777238/crates/fde)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 23.32s
+     Running tests/backlog_fde_feedback_20261207_linux_evidence.rs (target/debug/deps/backlog_fde_feedback_20261207_linux_evidence-9822686c6c6f0660)
+"""
+
+[task.closure.red]
+rev = "6d6629aeabb73f4ffbc872e53f52b404a77e81a2"
+kind = "not-executed"
+executed = false
+note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"

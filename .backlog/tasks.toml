@@ -192,35 +192,6 @@ test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 3 filtered out; 
 error: test failed, to rerun pass `-p harness-core --test session_roots_readonly_substitution`"""
 
 [[task]]
-id = "ab3d047d"
-title = "fde: evidence red/green/pass cannot record on Linux/WSL (needs macOS sandbox-exec) although README declares WSL in scope"
-project = "/home/hiroyuki_nakayama/src/harness"
-project_unresolved = false
-tags = [
-    "fde",
-    "from-tactio",
-    "p1",
-]
-touched_files = []
-status = "pending"
-notes = "Reported 2026-12-07 by a tactio session using fde 0.1.45 (eval: tactio-flow-530d38e2/fde-evaluation-2026-12-07.md). README.ja.md:15 says Unix incl. WSL is in scope (user ruling 2026-11-03); README.ja.md:24-25 says evidence only records on macOS. On WSL no RED->GREEN, verify/report never exit 0. Fix shape is a design call: Linux confinement (bwrap/landlock) vs narrowing the declared scope."
-created_at = 1796626059
-updated_at = 1796626059
-weight = 0.0
-rev = 0
-
-[task.repro]
-outcome = "reproduced"
-cmd = "cargo test -p fde --test backlog_fde_feedback_20261207_linux_evidence -- --ignored --exact evidence_red_records_on_linux"
-rev = "5edfc5b1e961bef2ecef9140f3caeb4fc163826a"
-observed_at = 1796626059
-detail = """
-exit 101: me/hiroyuki_nakayama/src/.harness-worktrees/fde-feedback-repro-20261207/crates/fde)
-    Finished `test` profile [unoptimized + debuginfo] target(s) in 9.99s
-     Running tests/backlog_fde_feedback_20261207_linux_evidence.rs (target/debug/deps/backlog_fde_feedback_20261207_linux_evidence-a4edfa63c00a96b3)
-error: test failed, to rerun pass `-p fde --test backlog_fde_feedback_20261207_linux_evidence`"""
-
-[[task]]
 id = "e11a37a0"
 title = "fde gate: a session whose cwd is outside the registered target is denied for any relative glob, even inside a heredoc commit message"
 project = "/home/hiroyuki_nakayama/src/harness"

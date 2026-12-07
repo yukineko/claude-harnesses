@@ -137,6 +137,7 @@ tool = "pipeline_overlay"
   # An Ask built in Rust code, or with an unrecorded reason, has an empty id: no match.
   "git-checkout-pathspec-undetermined",
   "git-unmerged",
+  "git-checkout-dirty-ask",
   "git-other-worktree-dirty-ask",
   "rm-confined-ask",
   "fileops-truncate-confined",

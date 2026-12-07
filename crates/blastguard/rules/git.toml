@@ -34,8 +34,11 @@ tool = "git"
 "git.seen_any" = ["checkout_absent_staged"]
 
 [[rule]]
-id       = "git-checkout-dirty-deny"
-decision = "deny"
+# User ruling 2026-12-08 (git checkout -- <path> is Allow): an Ask now, not a Deny, so it is a
+# former Ask that the former_ask_offer rules (pipeline_overlay.toml) allow in the main session;
+# a subagent still gets Deny + relay.
+id       = "git-checkout-dirty-ask"
+decision = "ask"
 reason   = "git checkout -- `{git.op}` would destroy uncommitted changes (e.g. {git.what}). Commit or stash them first."
 [rule.match]
 tool = "git"

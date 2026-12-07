@@ -556,7 +556,6 @@ fn main_session_scratchpad_rm_rf_confined_is_allow() {
 
 /// (c) git checkout -- <paths> on a worktree with uncommitted changes.
 #[test]
-#[ignore = "RED(20261208 rework): git.toml:39 is a PURE Deny (not a former Ask); the ruling covers former Asks only - needs a user ruling to widen"]
 fn main_session_git_checkout_paths_with_uncommitted_changes_is_allow() {
     let fx = setup("rw-c");
     let repo = plain_repo(&fx, "repo-c");
@@ -593,4 +592,15 @@ fn backfill_refuses_dir_outside_claude_projects() {
     let (ok2, out2) = backfill(&fx, &link);
     assert!(!ok2, "symlink escape must be refused: {out2}");
     assert!(ledger_rows(&fx).is_empty(), "symlink-escape run wrote rows");
+}
+
+/// Control: a subagent still gets Deny for git checkout of a dirty path.
+#[test]
+fn subagent_git_checkout_paths_with_uncommitted_changes_stays_deny() {
+    let fx = setup("rw-c-sub");
+    let repo = plain_repo(&fx, "repo-c-sub");
+    std::fs::write(repo.join("a.txt"), "dirty\n").unwrap();
+    let (d, r) = decision_with(&fx, "sub-s", &repo, "git checkout -- a.txt", Some("agent-1"));
+    println!("rw-c-sub => {d} ({r})");
+    assert_eq!(d, "deny", "subagent must keep Deny, got {d} ({r})");
 }

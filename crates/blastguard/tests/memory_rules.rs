@@ -160,9 +160,17 @@ fn rule2_git_checkout_of_a_dirty_file_is_blocked_clean_file_allowed() {
     f.git(&["add", "staged-gone.txt"]);
     std::fs::remove_file(f.repo.join("staged-gone.txt")).unwrap();
 
+    // re-anchored: ruling 2026-12-08 git-checkout-path-allow. A dirty explicit-path checkout is
+    // Allow in the main session now; the other forms below stay blocked.
+    for cmd in ["git checkout -- dirty.txt", "git checkout HEAD -- dirty.txt"] {
+        let out = f.run(cmd);
+        assert_eq!(
+            decision(&out),
+            "allow",
+            "`{cmd}` must be Allow (ruling 2026-12-08); got {out:?}"
+        );
+    }
     for cmd in [
-        "git checkout -- dirty.txt",
-        "git checkout HEAD -- dirty.txt",
         "git restore dirty.txt",
         // Absent from disk but STAGED (index differs from HEAD): the checkout
         // would overwrite the staged version -> restrictive side (probe gives

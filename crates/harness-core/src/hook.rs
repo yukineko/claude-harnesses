@@ -340,6 +340,20 @@ pub fn run_hook<F: FnOnce() + UnwindSafe>(f: F) -> ! {
     std::process::exit(0);
 }
 
+/// [`run_hook`] that also records usage telemetry under `name`
+/// (`kind=hook`: `invoked` on entry, `panic` if `f` panicked; see
+/// [`crate::usage_log::record_entry`]). The exit-0 contract is unchanged and
+/// does not depend on the telemetry write. `run_hook` itself records nothing;
+/// callers migrate to this one.
+pub fn run_hook_named<F: FnOnce() + UnwindSafe>(name: &str, f: F) -> ! {
+    use crate::usage_log::{record_entry, Kind, Outcome};
+    record_entry(Kind::Hook, name, Outcome::Invoked);
+    if !catch_and_log(name, f) {
+        record_entry(Kind::Hook, name, Outcome::Panic);
+    }
+    std::process::exit(0);
+}
+
 /// Exit code Claude Code treats as "block this tool call" for a PreToolUse
 /// hook (stderr is shown to the model).
 pub const PRETOOLUSE_BLOCK_EXIT: i32 = 2;
@@ -367,7 +381,14 @@ pub const PRETOOLUSE_BLOCK_EXIT: i32 = 2;
 ///
 /// Modelled on blastguard's local `run_verdict_guarded` (commit 99f1c0ef).
 pub fn run_pretooluse_guarded<F: FnOnce()>(gate_name: &str, body: F) -> ! {
+    use crate::usage_log::{record_entry, Kind, Outcome};
+    // Usage telemetry (S1-U2): entry + panic only; the verdict is not observed
+    // here and the exit code below does not depend on the record.
+    record_entry(Kind::Pretooluse, gate_name, Outcome::Invoked);
     let outcome = std::panic::catch_unwind(std::panic::AssertUnwindSafe(body));
+    if outcome.is_err() {
+        record_entry(Kind::Pretooluse, gate_name, Outcome::Panic);
+    }
     std::process::exit(pretooluse_exit_code(
         gate_name,
         outcome,
@@ -428,7 +449,14 @@ pub fn pretooluse_exit_code<W: std::io::Write>(
 /// does not trap the session (the tool already ran), so no bounded allow is
 /// needed and every panic blocks.
 pub fn run_posttooluse_guarded<F: FnOnce()>(gate_name: &str, body: F) -> ! {
+    use crate::usage_log::{record_entry, Kind, Outcome};
+    // Usage telemetry (S1-U2): entry + panic only; the verdict is not observed
+    // here and the exit code / block JSON below do not depend on the record.
+    record_entry(Kind::Posttooluse, gate_name, Outcome::Invoked);
     let outcome = std::panic::catch_unwind(std::panic::AssertUnwindSafe(body));
+    if outcome.is_err() {
+        record_entry(Kind::Posttooluse, gate_name, Outcome::Panic);
+    }
     std::process::exit(posttooluse_exit_code(
         gate_name,
         outcome,

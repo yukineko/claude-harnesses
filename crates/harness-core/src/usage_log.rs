@@ -70,8 +70,12 @@ pub const WRITE_FAILURES_FILE: &str = "write-failures";
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Kind {
+    /// A Stop/SubagentStop gate (`gate::run::run_guarded`).
     Gate,
     Pretooluse,
+    /// A verdict-bearing PostToolUse hook (`hook::run_posttooluse_guarded`).
+    Posttooluse,
+    /// A verdict-free observability hook (`hook::run_hook_named`).
     Hook,
     Cli,
     Skill,
@@ -92,6 +96,72 @@ pub enum Outcome {
     /// The entry point holds no verdict (observability hook, CLI, skill).
     #[serde(rename = "n/a")]
     NotApplicable,
+    /// The entry point was entered; its verdict is NOT observed. The shared
+    /// wrappers cannot see a gate's allow/block (the body prints its own
+    /// decision and usually exits itself), so they record this at entry and
+    /// [`Outcome::Panic`] when the body panics (user ruling 2026-12-07).
+    /// Never read `invoked` as "allowed".
+    #[serde(rename = "invoked")]
+    Invoked,
+}
+
+/// Env var naming the usage dir. When set (non-empty) every build records
+/// there; tests use it.
+pub const USAGE_DIR_ENV: &str = "HARNESS_USAGE_DIR";
+
+/// Where the shared entry points record, or `None` when they do not record:
+///
+/// * [`USAGE_DIR_ENV`] set and non-empty → that dir (any build).
+/// * else a debug build (`cargo test` / `cargo run`) → `None`: test runs of
+///   gates must not inflate the real usage counts. This is a build-mode
+///   decision, not a failure; nothing is counted as a write failure.
+/// * else (the shipped `--release` plugin binaries) → [`default_dir`].
+pub fn entry_dir() -> Option<PathBuf> {
+    if let Some(d) = std::env::var_os(USAGE_DIR_ENV).filter(|v| !v.is_empty()) {
+        return Some(PathBuf::from(d));
+    }
+    if cfg!(debug_assertions) {
+        return None;
+    }
+    Some(default_dir())
+}
+
+/// Recorded in place of a `name` that is not a valid [`Token`].
+pub const INVALID_NAME: &str = "invalid-name";
+
+/// Record that an entry point was entered (or panicked), for the shared
+/// wrappers. Never panics and never touches stdout: a failure is counted by
+/// [`record_in`] and reported on stderr only, and the caller's verdict and
+/// exit code do not depend on it. A `name` that is not a valid [`Token`] is
+/// recorded as `invalid-name` (not dropped). The session id is read from
+/// `CLAUDE_CODE_SESSION_ID`. Does nothing when [`entry_dir`] is `None`.
+pub fn record_entry(kind: Kind, name: &str, outcome: Outcome) {
+    // Called OUTSIDE the wrappers' panic barriers (before the body runs), so
+    // it must not unwind into them: any panic here is caught and reported.
+    let caught = std::panic::catch_unwind(|| {
+        let Some(dir) = entry_dir() else {
+            return;
+        };
+        let event = Event {
+            kind,
+            name: Token::new(name).unwrap_or_else(|_| Token(INVALID_NAME.to_string())),
+            sub: None,
+            outcome,
+            session: std::env::var("CLAUDE_CODE_SESSION_ID")
+                .ok()
+                .filter(|s| !s.is_empty()),
+        };
+        let mut stderr = std::io::stderr();
+        if let Err(e) = record_in(&dir, &event, Utc::now(), &mut stderr) {
+            // Counted in `write-failures` (or, for CounterAlsoFailed, already
+            // written to stderr by record_in). stderr only: stdout carries the
+            // caller's verdict and must not change.
+            eprintln!("warning: {e}");
+        }
+    });
+    if caught.is_err() {
+        eprintln!("warning: usage_log: recording panicked; this usage record is LOST");
+    }
 }
 
 /// Longest accepted [`Token`], in bytes.
@@ -280,8 +350,10 @@ fn try_to_line(event: &Event, now: DateTime<Utc>) -> Result<String, serde_json::
 /// write: reading the tail while another append is in flight was observed to
 /// see a non-`\n` byte and add spurious empty lines (8 threads x 200 events
 /// gave 1658 lines, 2026-12-07). So on unix the check + write run under an
-/// exclusive `flock` on the day file itself; a lock failure is a write
-/// failure (`Err`, counted by the caller). Off unix there is no lock and the
+/// exclusive `flock` on the day file itself, taken non-blocking with a
+/// bounded retry (500 ms): a lock not acquired in time — e.g. a holder that
+/// is stopped — is a write failure (`Err`, counted by the caller), never an
+/// unbounded wait, because every gate and hook calls this before its body. Off unix there is no lock and the
 /// check can race, which can add an empty line (never a merged record).
 fn append_record(path: &Path, line: &str) -> std::io::Result<()> {
     use std::io::{Read, Seek, SeekFrom, Write};
@@ -297,11 +369,30 @@ fn append_record(path: &Path, line: &str) -> std::io::Result<()> {
     #[cfg(unix)]
     {
         use std::os::unix::io::AsRawFd;
-        // SAFETY: `f` is an open file owned by this function; flock only
-        // takes its descriptor and does not retain it.
-        let rc = unsafe { libc::flock(f.as_raw_fd(), libc::LOCK_EX) };
-        if rc != 0 {
-            return Err(std::io::Error::last_os_error());
+        // Non-blocking with a bounded retry: every gate/hook calls this before
+        // its body, so an unbounded wait behind a stuck holder would hang
+        // every gate. Holders keep the lock for one small write; not getting
+        // it within LOCK_BUDGET is a write failure (Err, counted), never a wait.
+        const LOCK_BUDGET: std::time::Duration = std::time::Duration::from_millis(500);
+        let start = std::time::Instant::now();
+        loop {
+            // SAFETY: `f` is an open file owned by this function; flock only
+            // takes its descriptor and does not retain it.
+            let rc = unsafe { libc::flock(f.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB) };
+            if rc == 0 {
+                break;
+            }
+            let e = std::io::Error::last_os_error();
+            if e.kind() != std::io::ErrorKind::WouldBlock {
+                return Err(e);
+            }
+            if start.elapsed() >= LOCK_BUDGET {
+                return Err(std::io::Error::new(
+                    std::io::ErrorKind::TimedOut,
+                    format!("usage_log: day-file lock not acquired within {LOCK_BUDGET:?}"),
+                ));
+            }
+            std::thread::sleep(std::time::Duration::from_millis(2));
         }
     }
     let len = f.metadata()?.len();

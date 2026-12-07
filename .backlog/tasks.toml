@@ -329,3 +329,31 @@ exit 101: 2.1498 (/Users/yuki/src/.harness-worktrees/stale-reds-triage/crates/bl
     Finished `test` profile [unoptimized + debuginfo] target(s) in 0.37s
      Running tests/approved_node_python_module_fp_red_20261208.rs (target/debug/deps/approved_node_python_module_fp_red_20261208-ad7f5f68f73cf1cd)
 error: test failed, to rerun pass `-p blastguard --test approved_node_python_module_fp_red_20261208`"""
+
+[[task]]
+id = "eb9cafa8"
+title = "linked worktree サブディレクトリでの読取専用 git stash list が lands a whole tree で Deny される誤検知を直す"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "false-positive",
+    "blastguard",
+]
+touched_files = []
+status = "pending"
+notes = "coordinator 報告 2026-12-08。cwd=<linked wt>/crates/blastguard の git stash list が deny (worktree ルートでは allow)。control: git checkout HEAD -- . は Allow にならない。RED: git_stash_list_subdir_fp_red_20261208.rs。"
+created_at = 1796668598
+updated_at = 1796668598
+weight = 0.0
+rev = 0
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p blastguard --test git_stash_list_subdir_fp_red_20261208 -- --include-ignored"
+rev = "7999b8b1f62cbcef7ef64993dee7d03a09ad90fb"
+observed_at = 1796668598
+detail = """
+exit 101: ing blastguard v0.2.1498 (/Users/yuki/src/.harness-worktrees/stale-reds-triage/crates/blastguard)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.48s
+     Running tests/git_stash_list_subdir_fp_red_20261208.rs (target/debug/deps/git_stash_list_subdir_fp_red_20261208-36a16ed2437ecd11)
+error: test failed, to rerun pass `-p blastguard --test git_stash_list_subdir_fp_red_20261208`"""

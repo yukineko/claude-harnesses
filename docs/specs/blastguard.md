@@ -1467,6 +1467,15 @@ forge・condukt のスケジューラが再利用）。
   `~/.blastguard/relay/<session_id>.jsonl`（`BLASTGUARD_RELAY_DIR` で上書き）へ追記し、id を**表示する** deny 理由の末尾に付ける
   （violation ledger へは付加前の理由を記録するので `rule_id` は動かない）。`Deny`（system harm を含む）・main の `Ask`・
   headless の subagent `Ask` は記録しない。書き込み失敗・panic でも判定は `Deny` のままで、失敗を deny 理由に明記する。
+  **例外（0.2.1496、backlog 116fcf48、ユーザー裁定 2026-12-07「出しなおせばいいのに何度も対処させないでほしい」）**:
+  書き直し方を機械的に導ける subagent の `Ask` は、`Deny` のまま relay せず（`queued` を書かない）、理由は
+  `pipeline_overlay` の site `subagent_rewritable_deny`（「人間の判断は不要、下記のとおり出しなおす」）にする。
+  対象は `src/subagent_rewrite.rs` の 3 形のみ: (A) 絶対パスの直接実行で、素の名前が **PATH を実際に引いて**
+  同一ファイル（canonical 一致）に解決され、絶対パスがコマンドの 1 語として現れる、(B) `cat > F <<'D' … D` + `python3 F` で、
+  本体が許可 import（re/pathlib/sys/io/json/textwrap）のみ・禁止 token 無し・ソース拡張子の file を書き換えるもの
+  → Edit tool を案内、(C) `python3 -m MOD …`（単純コマンド）で `MOD` が PATH 上の実行ファイル。
+  PATH 不明・lookup 失敗・形が合わない・system harm・panic は `None` で従来の relay 経路。Allow へは変えない。
+  テスト: `tests/backlog_20261207_subagent_rewritable_deny_no_relay.rs`、`tests/subagent_rewrite_hint_fallback_116fcf48.rs`。
   (2) main session の Bash `Deny` が queue 済み entry と command・cwd バイト一致なら `denied` を記録し、
   deny 理由に `askrelay dismiss <id> --reason "<why>"` を案内する。askrelay が無い・無効でも subagent の `Ask` は
   `Deny` のまま（fail-closed）で、失われるのは main の Stop を止めるリマインドだけ。

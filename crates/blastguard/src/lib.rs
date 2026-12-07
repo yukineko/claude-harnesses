@@ -56,4 +56,5 @@ pub mod ruleengine;
 pub mod scope;
 pub mod shadow;
 pub mod shape;
+pub mod subagent_rewrite;
 pub mod var_expansion_ban_call;

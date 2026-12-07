@@ -822,7 +822,7 @@ dependencies = [
 
 [[package]]
 name = "flow"
-version = "0.2.51"
+version = "0.2.53"
 dependencies = [
  "harness-core",
  "serde_json",

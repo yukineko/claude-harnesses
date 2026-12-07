@@ -315,6 +315,8 @@ notes = "stale RED triage 2026-12-08。node --check a && node --test b が Ask (
 created_at = 1796668578
 updated_at = 1796668578
 weight = 0.0
+issue_number = 2093
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2093"
 rev = 0
 
 [task.repro]

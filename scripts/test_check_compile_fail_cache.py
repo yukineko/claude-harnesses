@@ -35,9 +35,8 @@ LABELS = [
     "harness-core::verdict_compile_fail",
     "harness-core::scope_compile_fail",
     "blastguard::verdict_compile_fail",
-    "donegate::verdict_compile_fail",
 ]
-CRATES = ["harness-core", "blastguard", "donegate", "overwatch"]
+CRATES = ["harness-core", "blastguard", "overwatch"]
 
 CARGO_STUB = r'''#!__PY__
 import json, os, sys
@@ -61,19 +60,18 @@ if args[:1] == ["metadata"]:
     deps = {
         "harness-core": [],
         "overwatch": [("harness-core", None)],
-        "blastguard": [("harness-core", None), ("overwatch", None)],
-        "donegate": [("harness-core", None), ("overwatch", "dev")],
+        "blastguard": [("harness-core", None), ("overwatch", "dev")],
     }
     names = list(deps)
     if mode == "missing":
-        names.remove("donegate")
+        names.remove("blastguard")
     def pid(n):
         return "path+file://%s/crates/%s#0.1.0" % (fixture, n)
     REG_SRC = "registry+https://github.com/rust-lang/crates.io-index"
     def rid(n, v):
         return "%s#%s@%s" % (REG_SRC, n, v)
     reg = json.loads(os.environ.get("CFC_REG", "null")) or {
-        "deps": {"harness-core": [["serde", "1.0.1"]], "donegate": [["itoa", "1.0.0"]]},
+        "deps": {"harness-core": [["serde", "1.0.1"]], "blastguard": [["itoa", "1.0.0"]]},
         "unrelated": [["fde", "0.1.0"]],
     }
     reg_pkgs = {}
@@ -300,7 +298,7 @@ class TestSkipAndKeyScope(CacheBase):
     def test_c2_second_run_skips_everything(self):
         rc, err, ran = self.run_script()
         self.assertEqual(rc, 0, err)
-        self.assertEqual(len(ran), 4, err)
+        self.assertEqual(len(ran), 3, err)
         self.assertNotIn("cache not used", err)  # missing cache file is silent
         self.assertEqual(self.skipped(err), {})
         # same fixture, only the cache state differs now
@@ -313,7 +311,7 @@ class TestSkipAndKeyScope(CacheBase):
             self.assertEqual(self.entries()[label][:12], short)
         self.assertEqual(
             err.strip().splitlines()[-1],
-            "check-compile-fail: all 4 trybuild targets passed (4 from cache)",
+            "check-compile-fail: all 3 trybuild targets passed (3 from cache)",
         )
 
     def test_c7_final_line_unchanged_without_cache_hits(self):
@@ -321,16 +319,16 @@ class TestSkipAndKeyScope(CacheBase):
         self.assertEqual(rc, 0)
         self.assertEqual(
             err.strip().splitlines()[-1],
-            "check-compile-fail: all 4 trybuild targets passed",
+            "check-compile-fail: all 3 trybuild targets passed",
         )
 
-    def test_c1_donegate_change_reruns_only_donegate(self):
+    def test_c1_blastguard_change_reruns_only_blastguard(self):
         self.prime()
-        self.commit("crates/donegate/src/lib.rs", "// more\n", "a")
+        self.commit("crates/blastguard/src/lib.rs", "// more\n", "a")
         rc, err, ran = self.run_script()
         self.assertEqual(rc, 0, err)
-        self.assertRanOnly(ran, ["donegate::verdict_compile_fail"], err)
-        self.assertIn("(3 from cache)", err)
+        self.assertRanOnly(ran, ["blastguard::verdict_compile_fail"], err)
+        self.assertIn("(2 from cache)", err)
 
     def test_c1_harness_core_change_reruns_all(self):
         self.prime()
@@ -346,7 +344,7 @@ class TestSkipAndKeyScope(CacheBase):
         self.assertEqual(rc, 0, err)
         self.assertRanOnly(
             ran,
-            ["blastguard::verdict_compile_fail", "donegate::verdict_compile_fail"],
+            ["blastguard::verdict_compile_fail"],
             err,
         )
 
@@ -360,24 +358,24 @@ class TestSkipAndKeyScope(CacheBase):
         rc, err, ran = self.run_script()
         self.assertEqual(rc, 0, err)
         self.assertRanOnly(ran, [], err)
-        self.assertIn("(4 from cache)", err)
+        self.assertIn("(3 from cache)", err)
 
-    def test_l4a_registry_dep_change_in_donegate_closure_reruns_donegate_only(self):
+    def test_l4a_registry_dep_change_in_blastguard_closure_reruns_blastguard_only(self):
         self.prime()
         self.commit("Cargo.lock", "# lock v2 itoa 1.0.1\n")
         reg = {
-            "deps": {"harness-core": [["serde", "1.0.1"]], "donegate": [["itoa", "1.0.1"]]},
+            "deps": {"harness-core": [["serde", "1.0.1"]], "blastguard": [["itoa", "1.0.1"]]},
             "unrelated": [["fde", "0.1.0"]],
         }
         rc, err, ran = self.run_script(env={"CFC_REG": json.dumps(reg)})
         self.assertEqual(rc, 0, err)
-        self.assertRanOnly(ran, ["donegate::verdict_compile_fail"], err)
+        self.assertRanOnly(ran, ["blastguard::verdict_compile_fail"], err)
 
     def test_l4b_registry_dep_change_in_harness_core_closure_reruns_all(self):
         self.prime()
         self.commit("Cargo.lock", "# lock v2 serde 1.0.2\n")
         reg = {
-            "deps": {"harness-core": [["serde", "1.0.2"]], "donegate": [["itoa", "1.0.0"]]},
+            "deps": {"harness-core": [["serde", "1.0.2"]], "blastguard": [["itoa", "1.0.0"]]},
             "unrelated": [["fde", "0.1.0"]],
         }
         rc, err, ran = self.run_script(env={"CFC_REG": json.dumps(reg)})
@@ -386,20 +384,20 @@ class TestSkipAndKeyScope(CacheBase):
 
     def test_l2_closure_id_change_alone_changes_key_without_lock_edit(self):
         # The key comes from the resolved ids in cargo metadata, not from the
-        # Cargo.lock file: no Cargo.lock commit here, yet donegate must rerun.
+        # Cargo.lock file: no Cargo.lock commit here, yet blastguard must rerun.
         self.prime()
         reg = {
-            "deps": {"harness-core": [["serde", "1.0.1"]], "donegate": [["itoa", "1.0.1"]]},
+            "deps": {"harness-core": [["serde", "1.0.1"]], "blastguard": [["itoa", "1.0.1"]]},
             "unrelated": [["fde", "0.1.0"]],
         }
         rc, err, ran = self.run_script(env={"CFC_REG": json.dumps(reg)})
         self.assertEqual(rc, 0, err)
-        self.assertRanOnly(ran, ["donegate::verdict_compile_fail"], err)
+        self.assertRanOnly(ran, ["blastguard::verdict_compile_fail"], err)
 
     def test_l2_unrelated_registry_package_change_skips_all(self):
         self.prime()
         reg = {
-            "deps": {"harness-core": [["serde", "1.0.1"]], "donegate": [["itoa", "1.0.0"]]},
+            "deps": {"harness-core": [["serde", "1.0.1"]], "blastguard": [["itoa", "1.0.0"]]},
             "unrelated": [["fde", "0.2.0"], ["other", "9.9.9"]],
         }
         rc, err, ran = self.run_script(env={"CFC_REG": json.dumps(reg)})
@@ -441,33 +439,33 @@ class TestSkipAndKeyScope(CacheBase):
 
     def test_c1_dirty_edit_runs_and_names_target(self):
         self.prime()
-        (self.fix / "crates/donegate/src/lib.rs").write_text("// uncommitted\n")
+        (self.fix / "crates/blastguard/src/lib.rs").write_text("// uncommitted\n")
         rc, err, ran = self.run_script()
         self.assertEqual(rc, 0, err)
-        self.assertRanOnly(ran, ["donegate::verdict_compile_fail"], err)
+        self.assertRanOnly(ran, ["blastguard::verdict_compile_fail"], err)
         self.assertTrue(
             any(
                 ln.startswith("check-compile-fail: cache not used for ")
-                and "donegate::verdict_compile_fail" in ln
+                and "blastguard::verdict_compile_fail" in ln
                 for ln in err.splitlines()
             ),
             err,
         )
         # dirty runs must not record: clean again (restore) -> skip returns
-        _git(self.fix, "checkout", "--", "crates/donegate/src/lib.rs")
+        _git(self.fix, "checkout", "--", "crates/blastguard/src/lib.rs")
         rc, err, ran = self.run_script()
         self.assertEqual(ran, [], err)
 
     def test_c1_untracked_file_runs_and_names_target(self):
         self.prime()
-        (self.fix / "crates/donegate/src/new.rs").write_text("// new\n")
+        (self.fix / "crates/blastguard/src/new.rs").write_text("// new\n")
         rc, err, ran = self.run_script()
         self.assertEqual(rc, 0, err)
-        self.assertRanOnly(ran, ["donegate::verdict_compile_fail"], err)
+        self.assertRanOnly(ran, ["blastguard::verdict_compile_fail"], err)
         self.assertTrue(
             any(
                 ln.startswith("check-compile-fail: cache not used for ")
-                and "donegate::verdict_compile_fail" in ln
+                and "blastguard::verdict_compile_fail" in ln
                 for ln in err.splitlines()
             ),
             err,
@@ -476,22 +474,22 @@ class TestSkipAndKeyScope(CacheBase):
 
 class TestRecord(CacheBase):
     def test_c3_failed_target_writes_no_entry_and_reruns(self):
-        d = "donegate::verdict_compile_fail"
+        d = "blastguard::verdict_compile_fail"
         rc, err, ran = self.run_script(env={"CFC_FAIL": d})
         self.assertEqual(rc, 1, err)
-        self.assertEqual(len(ran), 4, err)
+        self.assertEqual(len(ran), 3, err)
         self.assertTrue(self.cache.exists(), "passing targets must be recorded")
         self.assertNotIn(d, self.entries())
-        self.assertEqual(len(self.entries()), 3)
+        self.assertEqual(len(self.entries()), 2)
         rc, err, ran = self.run_script()
         self.assertEqual(rc, 0, err)
         self.assertRanOnly(ran, [d], err)
 
     def test_c3_pass_then_fail_removes_entry_then_pass_skips_again(self):
-        d = "donegate::verdict_compile_fail"
+        d = "blastguard::verdict_compile_fail"
         self.prime()
         self.assertIn(d, self.entries())
-        self.commit("crates/donegate/src/lib.rs", "// break\n", "a")
+        self.commit("crates/blastguard/src/lib.rs", "// break\n", "a")
         rc, err, ran = self.run_script(env={"CFC_FAIL": d})
         self.assertEqual(rc, 1, err)
         self.assertEqual(ran, [d], err)
@@ -504,7 +502,7 @@ class TestRecord(CacheBase):
         self.assertEqual(ran, [], err)
 
     def test_c3_undetermined_target_writes_no_entry(self):
-        d = "donegate::verdict_compile_fail"
+        d = "blastguard::verdict_compile_fail"
         rc, err, ran = self.run_script(env={"CFC_ABNORMAL": d})
         self.assertEqual(rc, 2, err)
         if self.cache.exists():
@@ -533,7 +531,7 @@ class TestRecord(CacheBase):
         ro.chmod(0o555)
         rc, err, ran = self.run_script(cache=ro / "cache.json")
         self.assertEqual(rc, 0, err)
-        self.assertEqual(len(ran), 4)
+        self.assertEqual(len(ran), 3)
         self.assertIn("check-compile-fail: could not write cache: ", err)
 
     def test_c5_cache_path_is_directory_warns_and_keeps_exit_code(self):
@@ -541,7 +539,7 @@ class TestRecord(CacheBase):
         d.mkdir()
         rc, err, ran = self.run_script(cache=d)
         self.assertEqual(rc, 0, err)
-        self.assertEqual(len(ran), 4)
+        self.assertEqual(len(ran), 3)
         self.assertIn("check-compile-fail: could not write cache: ", err)
         self.assertEqual(self.skipped(err), {})
 
@@ -549,7 +547,7 @@ class TestRecord(CacheBase):
         d = self.tmp / "cachedir"
         d.mkdir()
         rc, err, ran = self.run_script(
-            cache=d, env={"CFC_FAIL": "donegate::verdict_compile_fail"}
+            cache=d, env={"CFC_FAIL": "blastguard::verdict_compile_fail"}
         )
         self.assertEqual(rc, 1, err)
 
@@ -558,14 +556,14 @@ class TestRecord(CacheBase):
         before = self.cache.read_bytes()
         rc, err, ran = self.run_script(env={"CHECK_COMPILE_FAIL_NO_CACHE": "1"})
         self.assertEqual(rc, 0, err)
-        self.assertEqual(len(ran), 4, err)
+        self.assertEqual(len(ran), 3, err)
         self.assertEqual(self.skipped(err), {})
         self.assertEqual(self.cache.read_bytes(), before)
 
     def test_c6_no_cache_env_creates_no_file(self):
         rc, err, ran = self.run_script(env={"CHECK_COMPILE_FAIL_NO_CACHE": "1"})
         self.assertEqual(rc, 0, err)
-        self.assertEqual(len(ran), 4)
+        self.assertEqual(len(ran), 3)
         self.assertFalse(self.cache.exists())
         # control: the same fixture without the knob does create it
         self.run_script()
@@ -574,13 +572,13 @@ class TestRecord(CacheBase):
     def test_c9_trybuild_set_records_nothing_and_is_stripped(self):
         rc, err, ran = self.run_script(env={"TRYBUILD": "overwrite"})
         self.assertEqual(rc, 0, err)
-        self.assertEqual(len(ran), 4)
+        self.assertEqual(len(ran), 3)
         self.assertNotIn("TRYBUILD=1", self.last_log)
         if self.cache.exists():
             self.assertEqual(self.entries(), {})
         # control: without TRYBUILD the same fixture records
         self.run_script()
-        self.assertEqual(len(self.entries()), 4)
+        self.assertEqual(len(self.entries()), 3)
 
 
 class TestUndetermined(CacheBase):
@@ -590,7 +588,7 @@ class TestUndetermined(CacheBase):
             self.cache.write_text(content)
         rc, err, ran = self.run_script()
         self.assertEqual(rc, 0, err)
-        self.assertEqual(len(ran), 4, err)
+        self.assertEqual(len(ran), 3, err)
         self.assertEqual(self.skipped(err), {}, err)
         self.assertIn("cache not used", err)
 
@@ -610,7 +608,7 @@ class TestUndetermined(CacheBase):
         self.cache.write_text(json.dumps(data))
         rc, err, ran = self.run_script()
         self.assertEqual(rc, 0, err)
-        self.assertEqual(len(ran), 4, err)
+        self.assertEqual(len(ran), 3, err)
         self.assertEqual(self.skipped(err), {}, err)
 
     def test_c4_cache_path_is_directory(self):
@@ -618,14 +616,14 @@ class TestUndetermined(CacheBase):
         d.mkdir()
         rc, err, ran = self.run_script(cache=d)
         self.assertEqual(rc, 0, err)
-        self.assertEqual(len(ran), 4)
+        self.assertEqual(len(ran), 3)
         self.assertEqual(self.skipped(err), {})
 
     def test_c4_metadata_exit1(self):
         self.prime()
         rc, err, ran = self.run_script(env={"CFC_META": "exit1"})
         self.assertEqual(rc, 0, err)
-        self.assertEqual(len(ran), 4, err)
+        self.assertEqual(len(ran), 3, err)
         self.assertEqual(self.skipped(err), {}, err)
         self.assertIn("cache not used", err)
 
@@ -633,7 +631,7 @@ class TestUndetermined(CacheBase):
         self.prime()
         rc, err, ran = self.run_script(env={"CFC_META": "garbage"})
         self.assertEqual(rc, 0, err)
-        self.assertEqual(len(ran), 4, err)
+        self.assertEqual(len(ran), 3, err)
         self.assertEqual(self.skipped(err), {}, err)
         self.assertIn("cache not used", err)
 
@@ -641,11 +639,11 @@ class TestUndetermined(CacheBase):
         self.prime()
         rc, err, ran = self.run_script(env={"CFC_META": "missing"})
         self.assertEqual(rc, 0, err)
-        self.assertIn("donegate::verdict_compile_fail", ran, err)
-        self.assertNotIn("donegate::verdict_compile_fail", self.skipped(err))
+        self.assertIn("blastguard::verdict_compile_fail", ran, err)
+        self.assertNotIn("blastguard::verdict_compile_fail", self.skipped(err))
         self.assertTrue(
             any(
-                ln.startswith("check-compile-fail: cache not used for donegate::")
+                ln.startswith("check-compile-fail: cache not used for blastguard::")
                 for ln in err.splitlines()
             ),
             err,
@@ -655,11 +653,11 @@ class TestUndetermined(CacheBase):
         self.prime()
         rc, err, ran = self.run_script(env={"CFC_META": "regnode_missing"})
         self.assertEqual(rc, 0, err)
-        self.assertIn("donegate::verdict_compile_fail", ran, err)
-        self.assertNotIn("donegate::verdict_compile_fail", self.skipped(err))
+        self.assertIn("blastguard::verdict_compile_fail", ran, err)
+        self.assertNotIn("blastguard::verdict_compile_fail", self.skipped(err))
         self.assertTrue(
             any(
-                ln.startswith("check-compile-fail: cache not used for donegate::")
+                ln.startswith("check-compile-fail: cache not used for blastguard::")
                 for ln in err.splitlines()
             ),
             err,
@@ -669,11 +667,11 @@ class TestUndetermined(CacheBase):
         self.prime()
         rc, err, ran = self.run_script(env={"CFC_META": "regid_bad"})
         self.assertEqual(rc, 0, err)
-        self.assertIn("donegate::verdict_compile_fail", ran, err)
-        self.assertNotIn("donegate::verdict_compile_fail", self.skipped(err))
+        self.assertIn("blastguard::verdict_compile_fail", ran, err)
+        self.assertNotIn("blastguard::verdict_compile_fail", self.skipped(err))
         self.assertTrue(
             any(
-                ln.startswith("check-compile-fail: cache not used for donegate::")
+                ln.startswith("check-compile-fail: cache not used for blastguard::")
                 for ln in err.splitlines()
             ),
             err,
@@ -682,10 +680,10 @@ class TestUndetermined(CacheBase):
     def test_c4_undetermined_cache_still_honours_cargo_exit_codes(self):
         self.prime()
         rc, err, ran = self.run_script(
-            env={"CFC_META": "exit1", "CFC_FAIL": "donegate::verdict_compile_fail"}
+            env={"CFC_META": "exit1", "CFC_FAIL": "blastguard::verdict_compile_fail"}
         )
         self.assertEqual(rc, 1, err)
-        self.assertEqual(len(ran), 4, err)
+        self.assertEqual(len(ran), 3, err)
         self.assertEqual(self.skipped(err), {}, err)
         rc, err, ran = self.run_script(
             env={"CFC_META": "garbage", "CFC_ABNORMAL": "blastguard::verdict_compile_fail"}
@@ -709,11 +707,11 @@ class TestExitCodes(CacheBase):
 
     def test_c7_failed_with_full_cache_around_it(self):
         self.prime()
-        self.commit("crates/donegate/src/lib.rs", "// x\n", "a")
-        rc, err, ran = self.run_script(env={"CFC_FAIL": "donegate::verdict_compile_fail"})
+        self.commit("crates/blastguard/src/lib.rs", "// x\n", "a")
+        rc, err, ran = self.run_script(env={"CFC_FAIL": "blastguard::verdict_compile_fail"})
         self.assertEqual(rc, 1, err)
-        self.assertEqual(ran, ["donegate::verdict_compile_fail"], err)
-        self.assertEqual(len(self.skipped(err)), 3, err)
+        self.assertEqual(ran, ["blastguard::verdict_compile_fail"], err)
+        self.assertEqual(len(self.skipped(err)), 2, err)
 
     def test_c8_wrong_channel_with_full_cache_is_undetermined(self):
         self.prime()

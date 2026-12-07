@@ -143,8 +143,9 @@
 #                                                 a deny for unwrap_used/
 #                                                 expect_used/panic. A manifest
 #                                                 scanner only: it does NOT run
-#                                                 cargo, clippy or fmt (donegate
-#                                                 lint-changed owns clippy).
+#                                                 cargo, clippy or fmt (run
+#                                                 those yourself; nothing
+#                                                 enforces them).
 #                                                 Scoped to what the working
 #                                                 tree changed vs HEAD (backlog
 #                                                 7ecf3797)

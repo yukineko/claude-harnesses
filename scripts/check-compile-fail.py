@@ -15,7 +15,6 @@ expected number of #[test] fns:
     harness-core  verdict_compile_fail   (compile_fail tests/ui/verdict + pass verdict_pass)
     harness-core  scope_compile_fail     (pass tests/ui/scope_pass — positive control)
     blastguard    verdict_compile_fail
-    donegate      verdict_compile_fail
 
 Exit codes:
     0  every target passed (a target skipped from the pass cache counts as passed)
@@ -108,7 +107,6 @@ TARGETS: list[tuple[str, str, int]] = [
     ("harness-core", "verdict_compile_fail", 1),
     ("harness-core", "scope_compile_fail", 1),
     ("blastguard", "verdict_compile_fail", 1),
-    ("donegate", "verdict_compile_fail", 1),
 ]
 
 RESULT_RE = re.compile(r"^test result: (ok|FAILED)\. (\d+) passed; (\d+) failed", re.M)

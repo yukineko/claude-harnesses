@@ -377,9 +377,9 @@ fi
 phase_end
 
 # --- blocking checks 2-4: compiler, trybuild contracts, gate spec-docs -------
-# The one surface `--no-verify` cannot jump is the compiler. donegate runs cargo
-# too, but as a Stop hook bounded by max_attempts and armed only on trusted
-# roots, so it is not an enforcement surface on the mandated fresh-worktree path.
+# The one surface `--no-verify` cannot jump is the compiler. (The donegate Stop
+# hook that also ran cargo was removed by the 2026-12-08 ruling, so this is the
+# only enforcement point for it.)
 #
 # SCOPE (user ruling 2026-11-08): only THIS push's range, never another
 # worktree, never a whole-workspace sweep the range does not call for, and never

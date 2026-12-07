@@ -420,11 +420,18 @@ pub(super) fn advance_cwd_and_rewrite(
 
 /// Whether `head` is a command word blastguard does not recognise and a
 /// `cd`/`pushd`/`popd` word stands somewhere behind it; see the caller in
-/// [`advance_cwd_and_rewrite`]. A recognised head (`echo cd /`, `git … cd`,
-/// `env cd /`) is excluded: it either treats the word as data or execs a
-/// separate process that cannot move this shell's directory.
+/// [`advance_cwd_and_rewrite`]. A recognised head (`git … cd`, `env cd /`) is
+/// excluded: it execs a separate process that cannot move this shell's
+/// directory. So is a head whose operands are data (`echo cd /`, `grep cd f`;
+/// `readonly::operands_are_data`, the same exemption `unknown_wrapper_ask`
+/// applies): `echo` is not in the recognised set, and treating its operand
+/// `cd` as a directory change turned `echo cd / ; rm -rf build` from Ask into
+/// Deny (caught by tests/followups_controls_20261207.rs).
 fn unknown_head_may_move_cwd(head: &str, rest: &[&str]) -> bool {
-    if head.is_empty() || super::readonly::is_recognized_command(head) {
+    if head.is_empty()
+        || super::readonly::is_recognized_command(head)
+        || super::readonly::operands_are_data(head, rest)
+    {
         return false;
     }
     rest.iter().any(|t| {

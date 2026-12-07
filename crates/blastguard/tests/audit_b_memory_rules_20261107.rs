@@ -4,6 +4,8 @@
 // re-anchored: ruling 2026-12-08 bang-offer-allow ("allowにして"): in the MAIN session a
 // POSITIVELY observed loss from `git branch -D` (unmerged commits, the default branch itself)
 // is an offerable former Ask = Allow; a subagent keeps Deny (bang_offer_allow_20261208.rs).
+// re-anchored: ruling 2026-12-08 worktree-remove-always-allow: `git worktree remove [--force]`
+// of a linked worktree (dirty or not) is Allow, main session and subagents alike.
 // Cases whose loss is UNDETERMINED (missing operand, unresolvable default branch, unknown
 // base) keep "ask": they have their own rule id git-unmerged-undetermined, not on the allowlist.
 //! RED repros for operator rules that today live only in LLM memory
@@ -324,7 +326,10 @@ fn deleting_unmerged_branch_or_dirty_worktree_is_ask() {
             "allow",
         ),
         // Discards uncommitted + untracked work in a linked worktree.
-        (format!("git -C {r} worktree remove --force {dirty}"), "ask"),
+        (
+            format!("git -C {r} worktree remove --force {dirty}"),
+            "allow",
+        ),
         // Controls: nothing is lost.
         (format!("git -C {r} branch -d merged"), "allow"),
         (format!("git -C {r} branch -D merged"), "allow"),
@@ -632,9 +637,15 @@ fn t1b_f7_force_before_remove_is_ask() {
     let dirty = f.dirty_wt.display().to_string();
     let clean = f.clean_wt.display().to_string();
     let cases = vec![
-        (format!("git -C {r} worktree --force remove {dirty}"), "ask"),
-        (format!("git -C {r} worktree -f remove {dirty}"), "ask"),
-        (format!("git -C {r} worktree remove {dirty} --force"), "ask"),
+        (
+            format!("git -C {r} worktree --force remove {dirty}"),
+            "allow",
+        ),
+        (format!("git -C {r} worktree -f remove {dirty}"), "allow"),
+        (
+            format!("git -C {r} worktree remove {dirty} --force"),
+            "allow",
+        ),
         // Controls.
         (
             format!("git -C {r} worktree --force remove {clean}"),
@@ -662,7 +673,7 @@ fn t1b_f8_relative_worktree_path_resolved_against_right_base() {
         (
             format!("git worktree remove --force {rel_dirty}"),
             f.repo.clone(),
-            "ask",
+            "allow",
         ),
         (
             format!("git worktree remove --force {rel_clean}"),
@@ -673,7 +684,7 @@ fn t1b_f8_relative_worktree_path_resolved_against_right_base() {
         (
             format!("git -C repo worktree remove --force {rel_dirty}"),
             src.clone(),
-            "ask",
+            "allow",
         ),
         (
             format!("git -C repo worktree remove --force {rel_clean}"),
@@ -687,7 +698,7 @@ fn t1b_f8_relative_worktree_path_resolved_against_right_base() {
                 f.repo.display()
             ),
             src.clone(),
-            "ask",
+            "allow",
         ),
         (
             format!(

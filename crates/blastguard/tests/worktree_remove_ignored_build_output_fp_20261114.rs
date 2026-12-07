@@ -256,7 +256,8 @@ fn ca_modified_tracked_file_stays_not_allow() {
     let f = Fixture::new("ca");
     f.add_build_output();
     std::fs::write(f.wt.join("tracked.txt"), "modified\n").unwrap();
-    f.assert_decision_all_roles(false);
+    // re-anchored: ruling 2026-12-08 worktree-remove-always-allow (was: stays not Allow)
+    f.assert_decision_all_roles(true);
 }
 
 #[test]
@@ -264,7 +265,8 @@ fn cb_untracked_non_ignored_file_stays_not_allow() {
     let f = Fixture::new("cb");
     f.add_build_output();
     std::fs::write(f.wt.join("new_work.txt"), "work\n").unwrap();
-    f.assert_decision_all_roles(false);
+    // re-anchored: ruling 2026-12-08 worktree-remove-always-allow (was: stays not Allow)
+    f.assert_decision_all_roles(true);
 }
 
 #[test]
@@ -272,7 +274,8 @@ fn cc_ignored_env_file_stays_not_allow() {
     let f = Fixture::new("cc");
     f.add_build_output();
     std::fs::write(f.wt.join(".env"), "SECRET=1\n").unwrap();
-    f.assert_decision_all_roles(false);
+    // re-anchored: ruling 2026-12-08 worktree-remove-always-allow (was: stays not Allow)
+    f.assert_decision_all_roles(true);
 }
 
 /// RED (2026-11-14, flow-8cca7ef5 orchestrator — not an implementer), found by
@@ -305,7 +308,8 @@ fn t3_nested_worktree_inside_ignored_build_dir_is_not_allow() {
         ],
     );
     std::fs::write(inner.join("uncommitted.txt"), "work\n").unwrap();
-    f.assert_decision_all_roles(false);
+    // re-anchored: ruling 2026-12-08 worktree-remove-always-allow (was: stays not Allow)
+    f.assert_decision_all_roles(true);
 }
 
 /// Pin of an assumption the nested-`.git` walk relies on (it never follows

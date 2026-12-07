@@ -737,6 +737,137 @@ fn subagent_other_worktree_dirty_discard_stays_deny() {
     assert_eq!(d, "deny", "subagent must keep Deny, got {d} ({r})");
 }
 
+// ---- ruling 2026-12-08 worktree-remove-always-allow: a linked worktree is Allow whatever it holds,
+// in the main session AND in subagents; the main working tree / a system path are not linked worktrees.
+
+fn wt_remove_case(tag: &str, kind: &str, agent: Option<&str>, expect: &str) {
+    let fx = setup(tag);
+    let (own, wt) = other_worktree_dirty(&fx);
+    match kind {
+        "dirty" => {} // a.txt already modified by other_worktree_dirty
+        "untracked" => std::fs::write(wt.join("new-untracked.txt"), "u\n").unwrap(),
+        "undetermined" => {
+            // an unreadable subdirectory: no status / walk probe could look inside it
+            let d = wt.join("locked");
+            std::fs::create_dir_all(&d).unwrap();
+            std::fs::write(d.join("f"), "x").unwrap();
+            let mut p = std::fs::metadata(&d).unwrap().permissions();
+            std::os::unix::fs::PermissionsExt::set_mode(&mut p, 0o000);
+            std::fs::set_permissions(&d, p).unwrap();
+        }
+        _ => unreachable!(),
+    }
+    let cmd = format!("git worktree remove --force {}", wt.display());
+    let (d, r) = decision_with(&fx, "s1", &own, &cmd, agent);
+    if kind == "undetermined" {
+        let mut p = std::fs::metadata(wt.join("locked")).unwrap().permissions();
+        std::os::unix::fs::PermissionsExt::set_mode(&mut p, 0o755);
+        std::fs::set_permissions(wt.join("locked"), p).unwrap();
+    }
+    println!("{tag} => {d} ({r})");
+    assert_eq!(d, expect, "{tag}: {cmd} => {d} ({r})");
+}
+
+#[test]
+fn worktree_remove_dirty_is_allow_main() {
+    wt_remove_case("wr-dirty-m", "dirty", None, "allow");
+}
+#[test]
+fn worktree_remove_dirty_is_allow_subagent() {
+    wt_remove_case("wr-dirty-s", "dirty", Some("agent-1"), "allow");
+}
+#[test]
+fn worktree_remove_untracked_is_allow_main() {
+    wt_remove_case("wr-untr-m", "untracked", None, "allow");
+}
+#[test]
+fn worktree_remove_untracked_is_allow_subagent() {
+    wt_remove_case("wr-untr-s", "untracked", Some("agent-1"), "allow");
+}
+#[test]
+fn worktree_remove_undetermined_is_allow_main() {
+    wt_remove_case("wr-und-m", "undetermined", None, "allow");
+}
+#[test]
+fn worktree_remove_undetermined_is_allow_subagent() {
+    wt_remove_case("wr-und-s", "undetermined", Some("agent-1"), "allow");
+}
+
+/// Control: the MAIN working tree is not a linked worktree: not Allow.
+#[test]
+fn worktree_remove_main_working_tree_is_not_allow() {
+    let fx = setup("wr-mainwt");
+    let (own, _wt) = other_worktree_dirty(&fx);
+    let primary = fx.base.join("src").join("repo-ow");
+    for agent in [None, Some("agent-1")] {
+        let cmd = format!("git worktree remove --force {}", primary.display());
+        let (d, r) = decision_with(&fx, "s1", &own, &cmd, agent);
+        println!("wr-mainwt {agent:?} => {d} ({r})");
+        assert_eq!(
+            d, "deny",
+            "main working tree must stay Deny ({agent:?}): {d} ({r})"
+        );
+    }
+}
+
+/// Control: a system path is not a linked worktree: not Allow.
+#[test]
+fn worktree_remove_system_path_is_not_allow() {
+    let fx = setup("wr-sys");
+    let (own, _wt) = other_worktree_dirty(&fx);
+    for agent in [None, Some("agent-1")] {
+        let (d, r) = decision_with(&fx, "s1", &own, "git worktree remove --force /etc", agent);
+        println!("wr-sys {agent:?} => {d} ({r})");
+        assert_eq!(
+            d, "deny",
+            "system path must stay Deny ({agent:?}): {d} ({r})"
+        );
+    }
+}
+
+// ---- pipelines: every stage is judged (verifier FAIL 2026-12-08, rework 2)
+
+fn pipe_guard(tag: &str, cmd: &str) {
+    let fx = setup(tag);
+    let repo = chain_repo(&fx, "repo-pipe");
+    let (d, r) = decision_with(&fx, "main-s", &repo, cmd, None);
+    println!("{tag} {cmd:?} => {d} ({r})");
+    assert_eq!(
+        d, "deny",
+        "pipeline with a non-allowlisted stage must stay Deny: {cmd} => {d} ({r})"
+    );
+}
+
+#[test]
+fn pipe_guard_rm_pipe_gh_repo_delete() {
+    pipe_guard("pg1", "rm -rf sub | gh repo delete foo/bar --yes");
+}
+#[test]
+fn pipe_guard_rm_pipe_force_push() {
+    pipe_guard("pg2", "rm -rf sub | git push -f origin main");
+}
+#[test]
+fn pipe_guard_rm_pipe_amp_gh_repo_delete() {
+    pipe_guard("pg3", "rm -rf sub |& gh repo delete foo/bar --yes");
+}
+
+#[test]
+fn pipe_all_stages_allowlisted_is_allow() {
+    for (tag, cmd) in [
+        ("pa1", "rm -rf sub | cat"),
+        ("pa2", "git branch -D side | cat"),
+    ] {
+        let fx = setup(tag);
+        let repo = chain_repo(&fx, "repo-pipe-ok");
+        let (d, r) = decision_with(&fx, "main-s", &repo, cmd, None);
+        println!("{tag} {cmd:?} => {d} ({r})");
+        assert_eq!(
+            d, "allow",
+            "every stage allowlisted must be Allow: {cmd} => {d} ({r})"
+        );
+    }
+}
+
 /// Control: a subagent still gets Deny for git checkout of a dirty path.
 #[test]
 fn subagent_git_checkout_paths_with_uncommitted_changes_stays_deny() {

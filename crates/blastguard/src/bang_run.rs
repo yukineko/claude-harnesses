@@ -630,26 +630,60 @@ pub fn former_ask_offered(
     };
     let mut cds = String::new();
     for seg in segments.iter().map(|s| s.trim()).filter(|s| !s.is_empty()) {
-        let is_cd = seg == "cd" || seg.starts_with("cd ");
-        let probe = if is_cd {
-            seg.to_string()
-        } else {
-            format!("{cds}{seg}")
-        };
-        let ok = match analyse_cmd(&probe) {
-            Decision::Allow => true,
-            Decision::Ask(r) => offer_allows(&r, offerable, interpreter),
-            Decision::Deny(_) => false,
-        };
-        if !ok {
-            return false;
+        // The whole segment first (its first reason), then, when it holds a pipeline, every
+        // stage on its own (the analyser reports only the first stage's reason).
+        let mut probes: Vec<&str> = vec![seg];
+        if seg.contains('|') {
+            match pipeline_stage_texts(seg) {
+                Some(stages) => probes.extend(stages),
+                None => return false,
+            }
         }
-        if is_cd {
-            cds.push_str(seg);
-            cds.push_str(" && ");
+        for stage in probes {
+            let is_cd = stage == seg && (seg == "cd" || seg.starts_with("cd "));
+            let probe = if is_cd {
+                stage.to_string()
+            } else {
+                format!("{cds}{stage}")
+            };
+            let ok = match analyse_cmd(&probe) {
+                Decision::Allow => true,
+                Decision::Ask(r) => offer_allows(&r, offerable, interpreter),
+                Decision::Deny(_) => false,
+            };
+            if !ok {
+                return false;
+            }
+            if is_cd {
+                cds.push_str(stage);
+                cds.push_str(" && ");
+            }
         }
     }
     true
+}
+
+/// The source text of every pipeline stage (`|`, `|&`) of one list segment, taken from the
+/// shell parser blastguard already uses (`detect::ast`, spans of the `Pipeline` commands),
+/// never from a hand-written split. `None` when the parse is undetermined or a span does not
+/// slice the segment (restrictive: the caller then refuses the offer). A `|` the parser does
+/// not see as a pipeline (inside a quote) yields no stages.
+fn pipeline_stage_texts(seg: &str) -> Option<Vec<&str>> {
+    use crate::detect::ast::{analyze, Analysis, Context};
+    let Analysis::Known(script) = analyze(seg) else {
+        return None;
+    };
+    let mut out = Vec::new();
+    for c in &script.commands {
+        if matches!(c.context, Context::Pipeline { .. }) {
+            let t = seg.get(c.span.clone())?.trim();
+            if t.is_empty() {
+                return None;
+            }
+            out.push(t);
+        }
+    }
+    Some(out)
 }
 
 /// One reason judged by the `former_ask_offer` rules.

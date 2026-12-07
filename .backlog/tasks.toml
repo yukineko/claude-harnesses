@@ -451,3 +451,34 @@ exit 101: Users/yuki/src/.harness-worktrees/py-c-reparse-red/crates/blastguard)
     Finished `test` profile [unoptimized + debuginfo] target(s) in 12.18s
      Running tests/python_c_body_reparsed_after_pipe_red_20261208.rs (target/debug/deps/python_c_body_reparsed_after_pipe_red_20261208-b990c17367b04fd9)
 error: test failed, to rerun pass `-p blastguard --test python_c_body_reparsed_after_pipe_red_20261208`"""
+
+[[task]]
+id = "a8435fa3"
+title = "blastguard 全体で未知の構文形を Deny にする（安全な形の allowlist 化、user 裁定 2026-12-08）"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "blastguard",
+    "design",
+    "fail-open",
+]
+touched_files = []
+status = "pending"
+notes = "user 裁定 2026-12-08 (memory ruling-20261208-safe-forms-allowlist): blastguard 全体で判定するのは安全な構文形の小さな allowlist のみ（リテラル語の単純コマンド / cd <literal> && 前置 / それらの && 連鎖 / 単純コマンドから cat head tail grep wc sort 等の純粋 reader へのパイプ）。それ以外の形（subshell ( ), brace group { ; }, 関数定義, ; || & 改行区切りリスト, brace expansion 等）は Deny、理由は rewrite as a simple command or && chain。安全な形の中ではコマンドは広く Allow。スコープ: 構文形の棚卸し + 既存 Allow アサートの re-anchor。offer-Allow 経路は bg-bang-offer-allow で実装済み。RED は main セッション・無害コマンドで ( echo a ) / { echo a; } / f() { echo a; }; f / echo a; echo b が現状 Allow であることを観測済み。"
+created_at = 1796672920
+updated_at = 1796672920
+weight = 0.0
+rev = 0
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p blastguard --test unknown_shape_deny_red_20261208 -- --include-ignored"
+rev = "b272da30e5b61ab77d30923241c8ce50d0fc772f"
+observed_at = 1796672920
+detail = """
+exit 101:  1.21s
+
+   Compiling blastguard v0.2.1504 (/Users/yuki/src/.harness-worktrees/unknown-shape-red/crates/blastguard)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 12.40s
+     Running tests/unknown_shape_deny_red_20261208.rs (target/debug/deps/unknown_shape_deny_red_20261208-3362c45d1a0d677d)
+error: test failed, to rerun pass `-p blastguard --test unknown_shape_deny_red_20261208`"""

@@ -141,3 +141,38 @@ exit 101: piling blastguard v0.2.1496 (/home/hiroyuki_nakayama/src/.harness-work
     Finished `test` profile [unoptimized + debuginfo] target(s) in 0.63s
      Running tests/ask_eradication_ruling_20261204.rs (target/debug/deps/ask_eradication_ruling_20261204-aeb03cbd5abcf649)
 error: test failed, to rerun pass `-p blastguard --test ask_eradication_ruling_20261204`"""
+
+[[task]]
+id = "892cf6fa"
+title = "blastguard tests subagent_no_ask::main_thread_ask_is_unchanged and relay_executed_cwd_after_cd use a command with dollar-f that shellexp denies before any Ask"
+project = "/home/hiroyuki_nakayama/src/harness"
+project_unresolved = false
+tags = [
+    "false-positive",
+    "p2",
+]
+touched_files = []
+status = "pending"
+notes = "main 54a4c93e0。subagent_no_ask main_thread_ask_is_unchanged: left deny / right ask (tests/subagent_no_ask.rs:88)。relay_executed_cwd_after_cd は報告では2件失敗(queue ファイル無し)だが、私の環境ではその実行出力が表示上 elide され逐語では未確認。確認できた事実(一時テストでバイナリを子プロセス起動、削除済): ASK_CMD = for f in a b; do git checkout -- (dollar)f; done は main でも subagent でも shellexp の variable expansion banned (user ruling 2026-12-01/12-04) で deny となり、former Ask マーカーを含まない。subagent では relay queue も作られない。dollar を含まない同形 for f in a b; do git checkout -- a; done は main で 'former Ask, denied for autonomous operation' の deny、subagent で subagent deny+relay 文言。relay テストの cd_ask_cmd も同じ dollar-f を含む。結論: 実装の退行ではなく、ruling 2026-12-01/04 (shellexp, former Ask->Deny) でテストのコマンドが古くなった。直し方: コマンドから dollar を除く。"
+created_at = 1796636270
+updated_at = 1796636270
+weight = 0.0
+rev = 0
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p blastguard --test subagent_no_ask main_thread_ask_is_unchanged"
+rev = "0a26732f3276316d3d055e5e684e6e319cd2ff5a"
+observed_at = 1796636270
+detail = """
+exit 101: isplay a backtrace
+
+
+failures:
+    main_thread_ask_is_unchanged
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 6 filtered out; finished in 0.21s
+
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.21s
+     Running tests/subagent_no_ask.rs (target/debug/deps/subagent_no_ask-a48030e0f1fc4a33)
+error: test failed, to rerun pass `-p blastguard --test subagent_no_ask`"""

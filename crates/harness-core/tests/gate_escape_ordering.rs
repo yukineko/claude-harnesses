@@ -81,7 +81,15 @@ fn body_src(main_rs: &str, body_fn: &str) -> String {
 /// Extracted so both the real-source guard and the synthetic teeth-check below
 /// exercise the exact same comparison.
 fn escapes_precede_evaluate(body: &str, _skip_marker: &str) -> Result<(), String> {
-    let eval_pos = body.find("::evaluate(").ok_or("no ::evaluate( anchor")?;
+    // donegate's body now dispatches verification via `gate::evaluate_attributed(`
+    // (session-attributed scope) instead of `gate::evaluate(`. Both are
+    // panic-prone verification entry points, so the anchor is the EARLIEST
+    // occurrence of either: an escape must precede whichever comes first.
+    let eval_pos = ["::evaluate(", "::evaluate_attributed("]
+        .iter()
+        .filter_map(|anchor| body.find(anchor))
+        .min()
+        .ok_or("no ::evaluate( / ::evaluate_attributed( anchor")?;
     // The shared project-root marker `.<gate>-skip` was replaced by a
     // session-scoped skip (CLAUDE.md §5: a shared one-shot file is consumed by
     // whichever session stops next). The ORDERING requirement this guard exists
@@ -117,6 +125,21 @@ fn ordering_check_has_teeth_on_a_violating_body() {
                 consume_session_skip(&cfg.state_dir, &session);\n    \
                 let v = gate::evaluate(&cfg, &root);\n}";
     assert!(escapes_precede_evaluate(good, ".donegate-skip").is_ok());
+
+    // The `evaluate_attributed` spelling must have the same teeth.
+    let bad_attr =
+        "fn gate_run() {\n    if Config::disabled_env() {}\n    if !cfg.enabled {}\n    \
+                    let v = gate::evaluate_attributed(&cfg, &root, &tp);\n    \
+                    consume_session_skip(&cfg.state_dir, &session);\n}";
+    assert!(
+        escapes_precede_evaluate(bad_attr, ".donegate-skip").is_err(),
+        "a post-evaluate_attributed skip must be flagged"
+    );
+    let good_attr =
+        "fn gate_run() {\n    if Config::disabled_env() {}\n    if !cfg.enabled {}\n    \
+                     consume_session_skip(&cfg.state_dir, &session);\n    \
+                     let v = gate::evaluate_attributed(&cfg, &root, &tp);\n}";
+    assert!(escapes_precede_evaluate(good_attr, ".donegate-skip").is_ok());
 }
 
 #[test]

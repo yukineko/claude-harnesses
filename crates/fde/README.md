@@ -9,7 +9,13 @@ the target. A deterministic Rust binary plus the `/fde [target-dir]` skill.
 ruling; see the note in `scripts/parked-plugins.json`).
 
 **Platform:** Unix-like systems, including WSL. Windows is out of scope (user
-ruling 2026-11-03; a scope definition, not a limitation).
+ruling 2026-11-03; a scope definition, not a limitation). Evidence `CMD`s run
+write-confined: `sandbox-exec` on macOS, bubblewrap on Linux/WSL (user ruling
+ab3d047d). On Linux `bwrap` is looked up only at `/usr/bin/bwrap` and `/bin/bwrap`
+(never via `PATH`); the same write allow-set is bound writable over a read-only
+`/`, and two preflights run before every `CMD` (bwrap starts; a write outside the
+allow-set fails inside bwrap, otherwise exit 2). The path where `bwrap` is absent
+is **not observed** (not tested). See `README.ja.md` for details.
 
 Commands: `fde resolve`, `begin`, `ratify`, `status`, `forget`, `gate` (PreToolUse hook),
 `evidence red|green|pass|verify`, `report`. Exit 2 always means undetermined

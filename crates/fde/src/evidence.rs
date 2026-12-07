@@ -80,7 +80,8 @@
 //!    `Undetermined` and `CMD` does not run.
 //!    `CMD` runs **confined** (spec `fde-evidence-confine`) as
 //!    `sandbox-exec -p PROFILE /bin/sh -c CMD` (macOS `/usr/bin/sandbox-exec`)
-//!    with cwd = the target root, stdin null, the repo-relocating `GIT_*`
+//!    or, on Linux (WSL), as `bwrap --die-with-parent --ro-bind / / --dev /dev --remount-ro /dev BINDS /bin/sh -c CMD`
+//!    (bubblewrap, user ruling ab3d047d; see the Linux paragraph below), with cwd= the target root, stdin null, the repo-relocating `GIT_*`
 //!    variables removed, `TMPDIR` set to a fresh private per-invocation
 //!    directory (mode 0700, under the parent temp dir), bounded by
 //!    [`CMD_TIMEOUT`]. The generated profile is `(allow default)` plus
@@ -94,11 +95,28 @@
 //!    network are not restricted. Before **every** `CMD` the preflight
 //!    `sandbox-exec -p PROFILE /usr/bin/true` runs; a refusal — the private
 //!    TMPDIR or the profile cannot be made, sandbox-exec is missing or cannot
-//!    be spawned, the probe exits non-zero, or the host is not macOS — is
-//!    `Undetermined` (exit 2, reason on stderr), `CMD` does not run and
-//!    nothing is recorded. The non-macOS refusal is compile-checked only
-//!    (`#[cfg(not(target_os = "macos"))]`); it has not been observed running
-//!    on this (macOS) development host. There is no env var or flag to change
+//!    be spawned, the probe exits non-zero, or the host is neither macOS nor
+//!    Linux — is `Undetermined` (exit 2, reason on stderr), `CMD` does not run
+//!    and nothing is recorded. The unsupported-platform refusal is
+//!    compile-checked only (`#[cfg(not(any(target_os = "macos", target_os =
+//!    "linux")))]`); it has not been observed running.
+//!    **Linux**: bubblewrap is looked up only at the fixed absolute paths
+//!    `/usr/bin/bwrap` then `/bin/bwrap` (never through `PATH`, which a fake
+//!    `bwrap` could use to disable the confinement). The same allow-set is
+//!    bind-mounted writable (`--bind`; `/dev/null` and `/dev/tty` with
+//!    `--dev-bind`) over `--ro-bind / /`, so everything else is read-only;
+//!    network and reads are not restricted. An allow-set entry that does not
+//!    exist is left out (bwrap cannot bind it; fewer writes, never more), so
+//!    e.g. a `CARGO_TARGET_DIR` that does not exist yet is not creatable by
+//!    `CMD`. Before **every** `CMD` two preflights run: (a) `bwrap ...
+//!    /usr/bin/true` must exit 0; (b) inside bwrap a write to an existing
+//!    directory outside the allow-set (the parent of the private TMPDIR, else
+//!    `$HOME`; chosen only when the same write succeeds outside bwrap) is
+//!    attempted together with a write to the private TMPDIR, and the outside
+//!    write must fail while the private one succeeds. A write that succeeds
+//!    means the confinement is not in effect, which is `Undetermined` (exit
+//!    2). The path where `bwrap` is absent is **not observed** (this host has
+//!    bwrap; no test removes it). There is no env var or flag to change
 //!    or skip the confinement (the test overrides exist only under
 //!    `#[cfg(test)]`). A write the sandbox denies is part of `CMD`'s
 //!    environment: `CMD` simply sees the error and its exit status is judged
@@ -1019,6 +1037,9 @@ fn run_confined(
         Determination::Known(d) => d,
         Determination::Undetermined(why) => return Determination::Undetermined(why),
     };
+    #[cfg(target_os = "linux")]
+    let out = run_in_bwrap(cmd, root, &private, env);
+    #[cfg(not(target_os = "linux"))]
     let out = run_in_sandbox(cmd, root, &private, env);
     if let Err(e) = remove_private_tmp(&private) {
         warn(&format!(
@@ -1088,21 +1109,27 @@ fn run_in_sandbox(
     boundary::run_with_timeout(&mut c, CMD_TIMEOUT)
 }
 
-#[cfg(target_os = "macos")]
+/// Linux bubblewrap confinement (split out to keep this file under the
+/// file-growth cap).
+#[cfg(target_os = "linux")]
+mod bwrap;
+#[cfg(target_os = "linux")]
+use bwrap::run_in_bwrap;
+
+#[cfg(any(target_os = "macos", target_os = "linux"))]
 #[track_caller]
 fn confined(cmd: &str, root: &Path) -> Determination<boundary::CommandOutput> {
     run_confined(cmd, root, &|k| std::env::var_os(k))
 }
 
-/// Not macOS: there is no sandbox-exec to confine `cmd`, so it is not run.
-/// This path is compile-checked only; it has not been observed running on
-/// the macOS development host.
-#[cfg(not(target_os = "macos"))]
+/// Neither macOS nor Linux: there is no confinement launcher, so `cmd` is not
+/// run. This path is compile-checked only; it has not been observed running.
+#[cfg(not(any(target_os = "macos", target_os = "linux")))]
 #[track_caller]
 fn confined(cmd: &str, _root: &Path) -> Determination<boundary::CommandOutput> {
     Determination::undetermined(format!(
         "the evidence CMD {cmd:?} was not run: its write confinement needs macOS \
-         sandbox-exec, and this host is not macOS"
+         sandbox-exec or Linux bubblewrap, and this host is neither"
     ))
 }
 
@@ -1110,8 +1137,9 @@ fn confined(cmd: &str, _root: &Path) -> Determination<boundary::CommandOutput> {
 /// step 6). `Known(output)` only for a process that ran to completion with an
 /// exit code other than 126/127. A refusal by the confinement — the private
 /// TMPDIR or the profile cannot be made, sandbox-exec is missing or cannot be
-/// spawned, the preflight probe exits non-zero, or the host is not macOS —
-/// is `Undetermined` and `cmd` is not run.
+/// spawned, the preflight probe exits non-zero, or the host is neither macOS
+/// nor Linux — is `Undetermined` and `cmd` is not run (Linux: bwrap instead of
+/// sandbox-exec, see the module docs).
 #[track_caller]
 fn run_cmd(cmd: &str, root: &Path) -> Determination<boundary::CommandOutput> {
     let out = match confined(cmd, root) {
@@ -1635,6 +1663,7 @@ mod confine_tests {
     }
 
     impl Fixture {
+        #[cfg(target_os = "macos")]
         fn root(&self) -> &Path {
             &self.target.root
         }
@@ -1646,6 +1675,7 @@ mod confine_tests {
         }
     }
 
+    #[cfg(target_os = "macos")]
     fn reason(v: &Verdict) -> String {
         match v {
             Verdict::Undetermined(why) => why.as_str().to_owned(),
@@ -1655,6 +1685,7 @@ mod confine_tests {
 
     /// A wrapper around the real sandbox-exec that logs, per invocation, the
     /// program it is asked to run (`$3`, after `-p PROFILE`), then execs it.
+    #[cfg(target_os = "macos")]
     fn logging_sandbox_exec(dir: &Path) -> (PathBuf, PathBuf) {
         use std::os::unix::fs::PermissionsExt as _;
         let log = dir.join("sandbox-exec.log");
@@ -1677,6 +1708,7 @@ mod confine_tests {
 
     /// R3: sandbox-exec missing -> Undetermined (exit 2), CMD not run,
     /// reason names sandbox-exec, ledger byte-identical.
+    #[cfg(target_os = "macos")]
     #[test]
     fn missing_sandbox_exec_is_undetermined_and_records_nothing() {
         reset_seam();
@@ -1696,6 +1728,7 @@ mod confine_tests {
     }
 
     /// R3: an invalid profile makes the probe exit 65; the CMD is not run.
+    #[cfg(target_os = "macos")]
     #[test]
     fn probe_failure_exit_65_is_undetermined_and_cmd_not_run() {
         reset_seam();
@@ -1718,6 +1751,7 @@ mod confine_tests {
     }
 
     /// R3: the probe runs before every CMD, not once per process.
+    #[cfg(target_os = "macos")]
     #[test]
     fn probe_runs_before_every_cmd() {
         reset_seam();

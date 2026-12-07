@@ -10,7 +10,6 @@ use common::{code, show, Engagement};
 
 #[test]
 #[cfg(target_os = "linux")]
-#[ignore = "RED(ab3d047d): fde evidence red は Linux では CMD を実行せず exit 2 (README は WSL を含む Unix 系を対象と宣言)"]
 fn evidence_red_records_on_linux() {
     let e = Engagement::ratified(&[("R1", "the flag file exists")]);
     let out = e.fde(&["evidence", "red", "--req", "R1", "--cmd", "false"]);

@@ -47,3 +47,25 @@ line with `!` in a Claude Code session; after that, the same command is Allow in
   or append text. It never touches system harm, and commands containing `$` or a backtick are never allowed.
 - Every non-harm Deny or Ask reason gets a line `! <cmd>`, or `! cd <abs cwd> && <cmd>` when the cwd differs
   from `CLAUDE_PROJECT_DIR`. System harm, multi-line commands and cwds with metacharacters get no line.
+
+## 6. Offerable former Ask → Allow in the main session (user ruling 2026-12-08)
+
+- A non-system-harm former Ask (an Ask turned Deny by the 2026-12-04 Ask eradication) for which a `!` line
+  could be offered is Allow in an interactive main session. Subagents keep Deny + relay to main.
+- Every Ask raised while analysing the command records its declarative rule id (`ruleengine/ask_id.rs`).
+  The offer is taken only when each Ask's rule id is on the `former_ask_offer` allowlist in
+  `rules/pipeline_overlay.toml`; an Ask with no recorded id, or a poisoned record, refuses the offer.
+- Safe-shape allowlist (ruling "only safe forms, unknown forms all Deny"), judged on the brush AST:
+  optional plain `cd <literal>` segments, then exactly one allowlisted Ask segment, then segments that are
+  Allow on their own, all joined by `&&`; a pipe folds into its first stage and later stages must be pure
+  readers. Subshells, brace groups, function definitions, `;`/`||`/`&`/newline lists, redirects,
+  assignment prefixes, non-literal words, `pushd`, a second Ask, or any non-`cd` segment before the Ask
+  are not offered and keep the Deny. Stages that create names (`ln`/`mv`/`cp`/`install`/`rsync`/`tar`/...)
+  are never offered.
+- Recursive deletion under `~/.claude` stays Deny: each stage's real cwd (accumulated `cd` targets) and
+  operands are canonicalised and compared to the canonical `HOME/.claude`, case-insensitively on macOS;
+  an unresolvable `cd` refuses the offer. A linked worktree counts only when its `gitdir:` admin dir
+  points back at it.
+- `blastguard bang backfill <DIR>` (DIR under `HOME/.claude/projects`) ingests past interactive `!` runs
+  from this machine's transcripts into the ledger once, marked `"source":"backfill"`; idempotent.
+- `blastguard --help` text lives in `cli_help.rs` (moved out of `main.rs` for the file-growth cap).

@@ -1487,6 +1487,16 @@ doc = "docs/specs/blastguard-bang-run-allow.md"
 reason = "Sections 3-5: machine-wide !-run ledger, exact match, GENERALISABLE_PROGRAMS allowlist with exact-only tables, overlay ordering and the ready ! line (user ruling 2026-12-06)."
 
 [[spec]]
+path = "crates/blastguard/src/ruleengine/ask_id.rs"
+doc = "docs/specs/blastguard-bang-run-allow.md"
+reason = "Section 6: per-process record of each Ask's declarative rule id, consumed by the former_ask_offer allowlist check (user ruling 2026-12-08)."
+
+[[spec]]
+path = "crates/blastguard/src/cli_help.rs"
+doc = "docs/specs/blastguard-bang-run-allow.md"
+reason = "Section 6 (last bullet): --help text split out of main.rs, including the bang backfill subcommand."
+
+[[spec]]
 path = "crates/blastguard/src/bang_transcript.rs"
 doc = "docs/specs/blastguard-bang-run-allow.md"
 reason = "Section 2: which transcript lines count as a user ! run (interactive cli only), bounded incremental read, unreadable -> no Allow."

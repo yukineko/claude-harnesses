@@ -253,6 +253,8 @@ notes = "stale RED triage 2026-12-08。(1) python % / ruby format / awk sprintf 
 created_at = 1796668528
 updated_at = 1796668528
 weight = 0.0
+issue_number = 2091
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2091"
 rev = 0
 
 [task.repro]

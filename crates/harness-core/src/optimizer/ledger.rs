@@ -2,7 +2,7 @@
 //!
 //! Reads existing harness logs **read-only** and normalizes them into one
 //! [`Observation`] shape, so later steps (mining, knowledge lookup) can ask
-//! one question across sources. It reads three sources:
+//! one question across sources. It reads four sources:
 //!
 //! * [`SourceId::UsageLog`] — the usage telemetry dir written by
 //!   [`crate::usage_log`] (`*.jsonl` day files + `write-failures`).
@@ -17,6 +17,14 @@
 //!   and makes the report `Undetermined`; a file that is not TOML, or whose
 //!   `task` key is not an array, is `Undetermined`; a TOML file with no
 //!   `task` key is `Known(empty)`.
+//! * [`SourceId::TddProofs`] — a repo's tdd proof dir (`<repo>/.tdd`,
+//!   `*.red.json` / `*.green.json`). Each proof becomes `kind = "tdd-proof"`,
+//!   `subject` = `task`, `event` = `phase`, `sub` = `"pass"` / `"fail"` from
+//!   `passed`, `session` = hashed `author`. Shape rules: [`read_tdd_proofs`].
+//!   The tdd Stop-gate log (`~/.tdd/state/log.jsonl`) is deliberately NOT a
+//!   source: the live file holds a NUL-padded line and ts-less skip records
+//!   (observed 2026-12-07), so a strict reader would only ever answer
+//!   `Undetermined` for it (user ruling 2026-12-07: don't use a broken source).
 //!
 //! # Cannot-determine is not "nothing there" (CLAUDE.md §3)
 //!
@@ -59,7 +67,9 @@
 //! with [`crate::usage_log::session_hash`] so both sources join on the same
 //! session key. A backlog row's `title`, `notes`, `project`, `tags`,
 //! `touched_files` and closure / repro bodies (`cmd`, `excerpt`, …) are NOT
-//! copied; backlog observations carry no session (`session = None`).
+//! copied; backlog observations carry no session (`session = None`). A tdd
+//! proof's `cmd`, `output_tail`, `red_proof`, `tests` and `counts` are NOT
+//! copied; its raw `author` session id is hashed like the blocks' one.
 //!
 //! # Read-only
 //!
@@ -77,6 +87,7 @@ pub enum SourceId {
     UsageLog,
     BlastguardBlocks,
     BacklogDone,
+    TddProofs,
 }
 
 /// One normalized observation.
@@ -146,6 +157,7 @@ fn parse_lines(
 
 const LINES: &str = "unparseable line(s)";
 const ROWS: &str = "invalid task row(s)";
+const PROOFS: &str = "invalid proof file(s)";
 
 /// `bad_unit` names what `bad_lines` counts in the reason text
 /// ([`LINES`] for the JSONL sources, [`ROWS`] for the TOML backlog store).
@@ -398,6 +410,109 @@ pub fn read_backlog_done(path: &Path) -> SourceReport {
         }
     }
     report(src, path, observations, bad, ROWS, None)
+}
+
+/// The phase a proof file name claims (`.red.json` / `.green.json`), or
+/// `None` for a name that is not a tdd proof.
+fn proof_phase_of_name(name: &str) -> Option<&'static str> {
+    if name.ends_with(".red.json") {
+        Some("red")
+    } else if name.ends_with(".green.json") {
+        Some("green")
+    } else {
+        None
+    }
+}
+
+/// One tdd proof file as an observation, or `None` if it is not a proof of
+/// the known shape (see [`read_tdd_proofs`]).
+fn proof_observation(text: &str, name_phase: &str) -> Option<Observation> {
+    let v: serde_json::Value = serde_json::from_str(text).ok()?;
+    let o = v.as_object()?;
+    let task = o.get("task")?.as_str()?;
+    if task.is_empty() {
+        return None;
+    }
+    let phase = o.get("phase")?.as_str()?;
+    if phase != name_phase {
+        return None;
+    }
+    let passed = o.get("passed")?.as_bool()?;
+    let ts = DateTime::parse_from_rfc3339(o.get("ts")?.as_str()?)
+        .ok()?
+        .with_timezone(&Utc);
+    let session = match o.get("author") {
+        None => None,
+        Some(a) => {
+            let a = a.as_str()?;
+            if a.is_empty() {
+                return None;
+            }
+            Some(crate::usage_log::session_hash(a))
+        }
+    };
+    Some(Observation {
+        source: SourceId::TddProofs,
+        ts,
+        kind: "tdd-proof".to_string(),
+        subject: task.to_string(),
+        sub: Some(if passed { "pass" } else { "fail" }.to_string()),
+        event: phase.to_string(),
+        original_event: None,
+        session,
+    })
+}
+
+/// Read a repo's tdd proof dir (`<repo>/.tdd`) at `dir`.
+///
+/// Only regular files named `*.red.json` / `*.green.json` are proofs; other
+/// names and subdirectories are ignored. Proofs are read in byte order of
+/// their file names. A proof that is not a JSON object with a non-empty
+/// string `task`, a `phase` equal to the one its file name claims, a bool
+/// `passed`, an RFC 3339 `ts`, and (if present) a non-empty string `author`
+/// is counted in `bad_lines` and makes the report `Undetermined`. A dir
+/// that cannot be listed, or holds a non-UTF-8 file name, is `Undetermined`.
+pub fn read_tdd_proofs(dir: &Path) -> SourceReport {
+    let src = SourceId::TddProofs;
+    let entries = match std::fs::read_dir(dir) {
+        Ok(e) => e,
+        Err(e) => return undetermined_report(src, dir, format!("cannot list dir ({e})")),
+    };
+    let mut files = Vec::new();
+    for entry in entries {
+        let e = match entry {
+            Ok(e) => e,
+            Err(e) => return undetermined_report(src, dir, format!("cannot list dir ({e})")),
+        };
+        let ft = match e.file_type() {
+            Ok(t) => t,
+            Err(e) => return undetermined_report(src, dir, format!("cannot stat entry ({e})")),
+        };
+        if !ft.is_file() {
+            continue;
+        }
+        let name = e.file_name();
+        let Some(name) = name.to_str() else {
+            // Cannot be matched against the proof suffixes: not skipped silently.
+            return undetermined_report(src, dir, "non-UTF-8 file name".into());
+        };
+        if let Some(phase) = proof_phase_of_name(name) {
+            files.push((name.to_string(), phase));
+        }
+    }
+    files.sort();
+    let mut observations = Vec::new();
+    let mut bad = 0usize;
+    for (name, phase) in &files {
+        let parsed = std::fs::read_to_string(dir.join(name))
+            .ok()
+            .and_then(|t| proof_observation(&t, phase));
+        match parsed {
+            Some(o) => observations.push(o),
+            None => bad += 1,
+        }
+    }
+    report(src, dir, observations, bad, PROOFS, None)
 }
 
 /// Observations matching `pred` across `reports` (see the module doc for

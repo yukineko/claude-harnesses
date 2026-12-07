@@ -84,3 +84,32 @@ exit 101: rc/.harness-worktrees/session-92777238/crates/blastguard)
     Finished `test` profile [unoptimized + debuginfo] target(s) in 31.76s
      Running tests/backlog_20261207_subagent_rewritable_deny_no_relay.rs (target/debug/deps/backlog_20261207_subagent_rewritable_deny_no_relay-b59bc776db4d7b5a)
 error: test failed, to rerun pass `-p blastguard --test backlog_20261207_subagent_rewritable_deny_no_relay`"""
+
+[[task]]
+id = "312760be"
+title = "harness-core attribution: read_only_stage treats ./cat (basename match), tree -R, less +!cmd as read-only"
+project = "/home/hiroyuki_nakayama/src/harness"
+project_unresolved = false
+tags = [
+    "fail-open",
+    "p2",
+]
+touched_files = []
+status = "pending"
+notes = "read_only_stage (attribution.rs) / readonly.rs fail-open。cd A; while true; do CMD; done で A が written candidate にならない。(a) ./cat, ../bin/git status, bin/jq . : basename だけで許可リスト照合、パス区切りを含むプログラム名は read-only にしない (リポジトリ内スクリプトを誤認)。(b) tree -R: man によると各階層で -o 00Tree.html を付け再実行しファイルを書く。(c) less '+!touch X' f: + 始まりのコマンドや ! はシェル実行。RED テスト 3 件(branch file-hcore-20261207, commit cd8e1ca46): 各々 --ignored で FAIL を観測済み(A dropped: [])。(a) は最初の ./cat で panic するため ../bin/git, bin/jq の個別観測は未実施。"
+created_at = 1796636034
+updated_at = 1796636034
+weight = 0.0
+rev = 0
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p harness-core --test attribution_readonly_failopen_red3_20261207 -- --ignored"
+rev = "cd8e1ca46ac19a01bdc123584f886ea72154f70d"
+observed_at = 1796636034
+detail = """
+exit 101: 0 passed; 3 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.11s
+     Running tests/attribution_readonly_failopen_red3_20261207.rs (target/debug/deps/attribution_readonly_failopen_red3_20261207-e4d7ec0ae1a542f2)
+error: test failed, to rerun pass `-p harness-core --test attribution_readonly_failopen_red3_20261207`"""

@@ -7,7 +7,7 @@
 use std::path::PathBuf;
 
 #[test]
-#[ignore = "RED: specforge.example.toml の [agent].args に --model が無く、実行モデルが環境既定任せになる"]
+#[ignore = "RED(629d3d43): specforge.example.toml の [agent].args に --model が無く、実行モデルが環境既定任せになる"]
 fn specforge_example_agent_pins_a_model() {
     let p = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("specforge.example.toml");
     let text = std::fs::read_to_string(&p).unwrap();

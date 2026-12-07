@@ -96,7 +96,7 @@ dependencies = [
 
 [[package]]
 name = "answerlang"
-version = "0.1.4"
+version = "0.1.5"
 dependencies = [
  "harness-core",
  "serde",

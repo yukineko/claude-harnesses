@@ -18,6 +18,9 @@ pub mod site {
     pub const INTERNAL_ERROR: &str = "internal_error";
     /// An ask-class outcome reached inside a subagent.
     pub const SUBAGENT_ASK: &str = "subagent_ask";
+    /// An ask-class outcome reached inside a subagent whose re-issue is mechanically
+    /// derivable (backlog 116fcf48): still a refusal, but no human is needed.
+    pub const SUBAGENT_REWRITABLE_DENY: &str = "subagent_rewritable_deny";
     /// An ask-class outcome reached in a registered `/flow` driver session.
     pub const FLOW_DRIVER_ASK: &str = "flow_driver_ask";
     /// Any Ask still standing at the last overlay (user ruling 2026-12-04, Ask

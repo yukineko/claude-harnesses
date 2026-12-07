@@ -1,11 +1,13 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
-//! `backlog add` must land the ledger row on `main` (by MERGE, pushed to
-//! origin) BEFORE it files the GitHub issue (user ruling: "backlog addの時点で
-//! 台帳も更新される。mainにいく、issueができる").
+//! `backlog add` must land the ledger row on `main` (by MERGE) BEFORE it files
+//! the GitHub issue (user ruling: "backlog addの時点で台帳も更新される。main
+//! にいく、issueができる"). The "pushed to origin" part of that ruling was
+//! REVOKED 2026-12-07 ("backlog addのpushは禁止して"): add never pushes; the
+//! push-side pins live in `add_no_push_ruling_20261207.rs`.
 //!
-//! Order pinned: (1) row written, (2) row on the primary tree's `main` and on
-//! origin's `main`, (3) only then `gh issue create`. If (2) cannot be
-//! confirmed, no issue is created and `add` exits non-zero (fail-closed).
+//! Order pinned: (1) row written, (2) row on the primary tree's `main` (and NOT
+//! on origin), (3) only then `gh issue create`. If (2) cannot be confirmed, no
+//! issue is created and `add` exits non-zero (fail-closed).
 //!
 //! Hermetic: `remote.origin.url` reads as GitHub, `remote.origin.pushurl`
 //! points at a local bare repo, `gh` is a stub that records argv plus what the
@@ -175,7 +177,7 @@ fn cleanup(e: &Env) {
 }
 
 #[test]
-fn issue_is_created_only_after_the_row_is_on_main_and_pushed() {
+fn issue_is_created_only_after_the_row_is_on_main_and_not_pushed() {
     let e = setup("order", true);
     let (code, stdout, stderr) = run_add(&e);
     assert_eq!(
@@ -195,8 +197,8 @@ fn issue_is_created_only_after_the_row_is_on_main_and_pushed() {
         "row must be on main BEFORE gh issue create; gh.log:\n{log}"
     );
     assert!(
-        log.contains("ORIGIN_HAS_ROW=yes"),
-        "row must be pushed to origin main BEFORE gh issue create; gh.log:\n{log}"
+        log.contains("ORIGIN_HAS_ROW=no"),
+        "row must NOT be on origin main (add never pushes, ruling 2026-12-07); gh.log:\n{log}"
     );
 
     let main_ledger = git_ok(&e.primary, &["show", "main:.backlog/tasks.toml"]);
@@ -263,22 +265,6 @@ fn no_issue_when_integration_into_main_is_refused() {
     assert!(
         stderr.contains("main"),
         "stderr must say why (mention main): {stderr}"
-    );
-    cleanup(&e);
-}
-
-#[test]
-fn no_issue_when_push_fails() {
-    let e = setup("pushfail", false);
-    let (code, stdout, stderr) = run_add(&e);
-    let log = ghlog(&e);
-    assert_ne!(
-        code, 0,
-        "add must fail when the push to origin fails\nstdout: {stdout}\nstderr: {stderr}"
-    );
-    assert!(
-        !log.contains("issue create"),
-        "no issue may be created when the push fails; gh.log:\n{log}"
     );
     cleanup(&e);
 }

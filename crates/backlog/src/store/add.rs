@@ -116,7 +116,7 @@ impl Intake {
 ///   1. the row is written to `path` (no issue fields) under the tasks lock;
 ///   2. `land(path, id)` must put that row on the primary branch (production:
 ///      `crate::integrate::land_row_on_main` — merge into the branch checked
-///      out in the primary tree, then push). `Err` here returns `Err`: `run`
+///      out in the primary tree; never pushed, user ruling 2026-12-07). `Err` here returns `Err`: `run`
 ///      is NEVER called, so no issue exists, and the row stays only in `path`;
 ///   3. only then `decide_issue_create` runs `gh issue create` via `run`;
 ///   4. on `Created`, `issue_number`/`issue_url` are recorded in `path`
@@ -228,7 +228,7 @@ where
             anyhow!(
                 "backlog add: task {id} is written to {} but its row could not be confirmed on \
                  the primary branch, so NO GitHub issue was created (the issue is filed only \
-                 after the row is on the primary branch and pushed); the row stays in that \
+                 after the row is on the primary branch); the row stays in that \
                  store only. Cause: {e:#}",
                 path.display()
             )

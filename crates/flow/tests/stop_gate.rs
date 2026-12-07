@@ -735,119 +735,113 @@ fn stale_registration_allows() {
 
 // ─── 9: undetermined, bounded ───────────────────────────────────────────────
 
-fn assert_undetermined_block(o: &Outcome) {
-    o.assert_block();
-    let r = o.reason().to_lowercase();
+fn assert_undetermined_allow(o: &Outcome) {
+    o.assert_allow();
+    let m = o.system_message().to_lowercase();
     assert!(
-        r.contains("determine"),
-        "undetermined block reason must say it could not determine\n{}",
+        m.contains("determine") && m.contains("unchecked"),
+        "undetermined allow must say via systemMessage it could not determine and is unchecked\n{}",
         o.dbg()
     );
 }
 
 #[test]
-fn backlog_next_unjudgeable_blocks_first_then_bounded_allow() {
+fn backlog_next_unjudgeable_allows_unchecked_on_every_stop() {
     let f = Fixture::new();
     f.register(SESSION);
     f.status_live(SESSION);
     f.next_unjudgeable();
     f.claims_empty();
     f.circuit_continue();
-    let first = f.run(false);
-    assert_undetermined_block(&first);
-    let second = f.run(true);
-    second.assert_allow();
-    assert!(
-        !second.system_message().trim().is_empty(),
-        "bounded allow must be explicit (systemMessage)\n{}",
-        second.dbg()
-    );
+    // Ruling 2026-12-08: undetermined never blocks, first stop or re-entry.
+    assert_undetermined_allow(&f.run(false));
+    assert_undetermined_allow(&f.run(true));
 }
 
 #[test]
-fn claims_exit_nonzero_blocks_first_stop() {
+fn claims_exit_nonzero_allows_unchecked() {
     let f = Fixture::new();
     f.register(SESSION);
     f.status_live(SESSION);
     f.next_none();
     f.set("claims", "", 3);
     f.circuit_continue();
-    assert_undetermined_block(&f.run(false));
+    assert_undetermined_allow(&f.run(false));
 }
 
 #[test]
-fn driver_status_undetermined_blocks_first_stop() {
+fn driver_status_undetermined_allows_unchecked() {
     let f = Fixture::new();
     f.register(SESSION);
     f.status_undetermined();
     f.next_none();
     f.claims_empty();
     f.circuit_continue();
-    assert_undetermined_block(&f.run(false));
+    assert_undetermined_allow(&f.run(false));
 }
 
 #[test]
-fn driver_status_nonzero_exit_blocks_first_stop() {
+fn driver_status_nonzero_exit_allows_unchecked() {
     let f = Fixture::new();
     f.register(SESSION);
     f.set("driver_status", "", 2);
     f.next_none();
     f.claims_empty();
     f.circuit_continue();
-    assert_undetermined_block(&f.run(false));
+    assert_undetermined_allow(&f.run(false));
 }
 
 #[test]
-fn backlog_next_garbage_output_blocks_first_stop() {
+fn backlog_next_garbage_output_allows_unchecked() {
     let f = Fixture::new();
     f.register(SESSION);
     f.status_live(SESSION);
     f.set("next", "{not json at all\n", 0);
     f.claims_empty();
     f.circuit_continue();
-    assert_undetermined_block(&f.run(false));
+    assert_undetermined_allow(&f.run(false));
 }
 
 #[test]
-fn claims_garbage_output_blocks_first_stop() {
+fn claims_garbage_output_allows_unchecked() {
     let f = Fixture::new();
     f.register(SESSION);
     f.status_live(SESSION);
     f.next_none();
     f.set("claims", "<<garbage>>\n", 0);
     f.circuit_continue();
-    assert_undetermined_block(&f.run(false));
+    assert_undetermined_allow(&f.run(false));
 }
 
 // ─── 10: circuit abnormal ───────────────────────────────────────────────────
 
 #[test]
-fn circuit_abnormal_exit_with_pending_work_blocks_first_stop() {
+fn circuit_abnormal_exit_with_pending_work_allows_unchecked() {
     let f = Fixture::new();
     f.live_with_task();
     f.set("circuit", "", 2);
-    f.run(false).assert_block();
+    assert_undetermined_allow(&f.run(false));
 }
 
 #[test]
-fn circuit_garbage_output_with_pending_work_blocks_first_stop() {
+fn circuit_garbage_output_with_pending_work_allows_unchecked() {
     let f = Fixture::new();
     f.live_with_task();
     f.set("circuit", "%%% not json %%%\n", 0);
-    f.run(false).assert_block();
+    assert_undetermined_allow(&f.run(false));
 }
 
 // ─── 11: a determined outcome resets the bounded state ──────────────────────
 
 #[test]
-fn determined_outcome_resets_bounded_undetermined_state() {
+fn determined_block_is_unaffected_by_earlier_undetermined_allow() {
     let f = Fixture::new();
     f.register(SESSION);
     f.status_live(SESSION);
     f.next_unjudgeable();
     f.claims_empty();
     f.circuit_continue();
-    assert_undetermined_block(&f.run(false));
+    assert_undetermined_allow(&f.run(false));
 
     // Now everything is determinable and work exists: re-entry must BLOCK,
     // not take the bounded allow left over from the undetermined stop.
@@ -862,27 +856,26 @@ fn determined_outcome_resets_bounded_undetermined_state() {
         determined.dbg()
     );
 
-    // The streak was reset by the determined run, so a fresh undetermined
-    // re-entry is the FIRST undetermined stop again and must block.
+    // A later undetermined stop still allows (unchecked), never blocks.
     f.next_unjudgeable();
-    assert_undetermined_block(&f.run(true));
+    assert_undetermined_allow(&f.run(true));
 }
 
 // ─── 12: unreadable driver record ───────────────────────────────────────────
 
 #[test]
-fn driver_record_is_a_directory_blocks_first_stop() {
+fn driver_record_is_a_directory_allows_unchecked() {
     let f = Fixture::new();
     fs::create_dir_all(f.driver_path(SESSION)).unwrap();
     f.status_live(SESSION);
     f.next_task();
     f.claims_empty();
     f.circuit_continue();
-    assert_undetermined_block(&f.run(false));
+    assert_undetermined_allow(&f.run(false));
 }
 
 #[test]
-fn driver_record_garbage_json_blocks_first_stop() {
+fn driver_record_garbage_json_allows_unchecked() {
     let f = Fixture::new();
     fs::create_dir_all(f.drivers_bucket()).unwrap();
     fs::write(f.driver_path(SESSION), "{{{ definitely not json").unwrap();
@@ -890,7 +883,7 @@ fn driver_record_garbage_json_blocks_first_stop() {
     f.next_task();
     f.claims_empty();
     f.circuit_continue();
-    assert_undetermined_block(&f.run(false));
+    assert_undetermined_allow(&f.run(false));
 }
 
 // ─── 13: plugin wiring ──────────────────────────────────────────────────────

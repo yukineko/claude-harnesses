@@ -10,9 +10,10 @@
 //!    No registry / no record → allow silently.
 //! 3. Per registered project (steps 3-6): liveness, remaining work, circuit
 //!    breaker.
-//! 4. Known work + circuit continue → block (step 7); undeterminable → block
-//!    once, then a visible allow on this gate's next consecutive undetermined
-//!    stop (step 8; per-session marker under `~/.flow/state/stop-gate/`).
+//! 4. Known work + circuit continue → block (step 7); undeterminable → a
+//!    visible allow (`systemMessage`), never a block (user ruling 2026-12-08;
+//!    the per-session marker under `~/.flow/state/stop-gate/` is now only
+//!    cleared).
 
 use std::io::IsTerminal;
 use std::path::PathBuf;
@@ -94,15 +95,6 @@ fn read_marker(session: Option<&str>) -> Marker {
     }
 }
 
-fn write_marker(session: Option<&str>) -> Result<(), String> {
-    let s = session.ok_or("no session id to key the bound marker on")?;
-    let p = marker_path(s);
-    if let Some(dir) = p.parent() {
-        std::fs::create_dir_all(dir).map_err(|e| format!("mkdir {}: {e}", dir.display()))?;
-    }
-    std::fs::write(&p, "undetermined\n").map_err(|e| format!("write {}: {e}", p.display()))
-}
-
 fn clear_marker(session: Option<&str>) {
     let Some(s) = session else { return };
     let p = marker_path(s);
@@ -163,15 +155,9 @@ fn run(payload: Payload) -> ! {
         Outcome::Undetermined(_) => read_marker(session),
         _ => Marker::Absent,
     };
-    let (mut fin, op) = decide::resolve(outcome, payload.stop_hook_active, &marker);
+    let (fin, op) = decide::resolve(outcome, payload.stop_hook_active, &marker);
     match op {
         MarkerOp::Clear => clear_marker(session),
-        MarkerOp::Write => {
-            if let Err(e) = write_marker(session) {
-                eprintln!("flow stop-gate: bound marker not recorded: {e}");
-                fin = decide::on_write_failure(fin, payload.stop_hook_active, &e);
-            }
-        }
     }
     emit(fin)
 }

@@ -67,8 +67,9 @@ skills/flow/SKILL.md           # the /flow skill (drives the source→executor l
 
 - Blocks the stop of a **live registered driver** session while `backlog next` has work or the
   session holds `flow-<SESSION>` claims — unless `condukt circuit check --run flow-<SESSION> --session <SESSION> --no-compaction-axis` trips.
-- Undeterminable (registry / backlog / claims / circuit unobservable) → blocks once, then a visible
-  allow on the next consecutive undetermined stop of the same session. A panic of the gate body
+- Undeterminable (registry / backlog / claims / circuit unobservable, or no bundled binary) → does
+  **not** block: the stop is allowed with a visible `systemMessage` (user ruling 2026-12-08, which
+  overrides CLAUDE.md §3 for this gate). A panic of the gate body
   blocks (fail-closed, `harness_core::gate::run::run_guarded`).
 - Sessions that are not registered drivers are **never** blocked: the hook does not propose `/flow`.
 - Step 4's `backlog driver unregister` ends it — the skill unregisters only when the queue is empty,

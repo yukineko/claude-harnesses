@@ -62,6 +62,7 @@ fn run_tool(env: &Env, tool: &str, cmd: &str, cwd: &Path) -> (Option<i32>, Strin
 /// `run`, then (when the hook allowed it, i.e. the command ran) the
 /// PostToolUse that confirms the run (spec testscope-confirmed-run R2: input
 /// only, the asserts stay as they were).
+#[allow(dead_code)]
 fn run_confirmed(env: &Env, cmd: &str, cwd: &Path) -> (Option<i32>, String) {
     static N: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
     let id = format!("tu-{}", N.fetch_add(1, std::sync::atomic::Ordering::SeqCst));
@@ -253,31 +254,4 @@ fn rule2_non_main_merge_inside_worktree_is_allowed() {
     git(&wt, &["init", "-q"]);
     let res = run(&env, "git merge feature-x", &wt);
     assert_allow(&res, "git merge feature-x in worktree");
-}
-
-#[test]
-fn rule3_same_tree_rerun_is_denied_until_tree_changes() {
-    let env = Env::new();
-    let r = repo();
-    let cmd = "cargo test -p x --test y";
-
-    assert_allow(&run_confirmed(&env, cmd, r.path()), "first run");
-
-    let second = run(&env, cmd, r.path());
-    let reason = assert_deny(&second, "second run, unchanged tree");
-    assert!(
-        reason.to_lowercase().contains("rerun"),
-        "reason should mention rerun: {reason}"
-    );
-
-    std::fs::write(r.path().join("a.txt"), "two\n").unwrap();
-    assert_allow(&run(&env, cmd, r.path()), "after tracked file modified");
-}
-
-#[test]
-fn fail_closed_when_tree_identity_unknown() {
-    let env = Env::new();
-    let not_repo = tempfile::tempdir().unwrap();
-    let res = run(&env, "cargo test -p x --test y", not_repo.path());
-    assert_deny(&res, "test command outside a git repo");
 }

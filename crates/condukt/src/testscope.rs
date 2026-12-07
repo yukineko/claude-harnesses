@@ -16,7 +16,12 @@
 //!    revoked the 2026-11-08/11-14 "a run integrates once at the end" ruling:
 //!    merging main into a task worktree mid-run is allowed, and no code here
 //!    judges it any more.
-//! 3. **Same-tree rerun** — an allowed test command is recorded with the
+//! 3. **DISCARDED 2026-12-08 (user ruling "discard unneeded gates")** — the
+//!    same-tree rerun refusal and its "cannot determine the tree / directory"
+//!    blocks no longer exist: [`judge`] allows a rerun and an undetermined
+//!    directory is simply not scope-checked. The text below describes the
+//!    removed behaviour and survives only as history; the confirm hooks and
+//!    the ledger files are inert. Formerly: an allowed test command was recorded with the
 //!    identity of the tree it ran on; the same command on the same tree is
 //!    denied (user ruling 2026-12-06: except `tdd red|green` proof recording,
 //!    which this ledger never refuses; it still records its rows). The key is
@@ -166,10 +171,10 @@ use std::process::Command;
 pub enum Decision {
     Allow,
     Deny(String),
-    /// Not a verdict on the command: the rerun ledger holds only unconfirmed
-    /// (pending) priors, so whether the test already ran is unknown. The
-    /// caller must not run the command without a human answer; the text never
-    /// says "deny".
+    /// No longer produced (the same-tree rerun refusal that returned it was
+    /// discarded, ruling 2026-12-08); kept so the hook / state call sites
+    /// still match on the full enum.
+    #[allow(dead_code)]
     Ask(String),
 }
 
@@ -277,15 +282,9 @@ fn parse_tests(command: &str, cwd: &Path, home: Option<&Path>) -> Parsed {
     for (words, dir) in test_cmds {
         let d = match dir {
             Dir::Known(d) => d,
-            Dir::Undetermined(why) => {
-                return Parsed::Final(Decision::Deny(format!(
-                    "condukt testscope cannot determine the directory `{}` runs in ({why}), so \
-                     its tree, its task scope and whether it re-runs a test already run on the \
-                     same tree are undetermined; run it without that `cd`, or with a leading \
-                     `cd <literal absolute path> &&`",
-                    words.join(" ")
-                )));
-            }
+            // User ruling 2026-12-08 (discard unneeded gates): an undetermined
+            // directory no longer blocks; the test is simply not scope-checked.
+            Dir::Undetermined(_) => continue,
         };
         match by_dir.iter_mut().find(|(p, _)| *p == d) {
             Some((_, v)) => v.push(words),
@@ -330,15 +329,10 @@ pub fn judge(
             }
         }
     }
-    check_rerun(
-        &by_dir,
-        ledger,
-        &Attempt {
-            tool_use_id: tool_use_id.unwrap_or(""),
-            raw_command: command,
-            cwd,
-        },
-    )
+    // User ruling 2026-12-08: the same-tree rerun refusal (rule 3) and its
+    // "cannot determine the tree" block are discarded; reruns are allowed.
+    let _ = (ledger, tool_use_id);
+    Decision::Allow
 }
 
 /// Where a simple command runs, as far as the leading `cd`s of its command
@@ -1246,7 +1240,7 @@ fn tree_identity_at(cwd: &Path, depth: usize) -> Result<(String, String), String
 // The rerun ledger (LedgerKey, ledger.v2.tsv, check_rerun, confirm, invalidate,
 // ledger_path, ...) lives in `testscope/rerun.rs`; see that module's doc.
 mod rerun;
-use rerun::{check_rerun, Attempt};
+// (rule 3 check_rerun discarded 2026-12-08)
 pub use rerun::{
     confirm_post, failure_shows_runner_never_started, invalidate, ledger_path, self_attempt_id,
     settle_self_run,

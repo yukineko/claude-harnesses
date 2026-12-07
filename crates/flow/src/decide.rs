@@ -302,7 +302,6 @@ pub enum Final {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum MarkerOp {
     Clear,
-    Write,
 }
 
 /// Apply the bounded-undetermined rule.
@@ -332,49 +331,18 @@ pub fn resolve(
         Outcome::Undetermined(u) => u,
     };
     let what = reasons.join("; ");
-    let block = Final::Block(format!(
-        "flow stop-gate: could not determine whether this /flow driver session may stop. \
-         Unreadable: {what}. This stop is blocked fail-closed (cannot-determine is not \
-         \"no work\"). Fix what is unreadable, or continue /flow Step 3 (`backlog next --claim`, \
-         run condukt, `backlog done` / `backlog fail`, release the task); stopping is allowed \
-         when the queue is empty, when the circuit breaker trips, or after Step 4 \
-         (`backlog driver unregister`). Only this gate's next consecutive undetermined stop \
-         is let through, so this cannot loop."
-    ));
-    let allow = |extra: &str| {
+    // User ruling 2026-12-08 (discard unneeded gates): cannot-determine no
+    // longer blocks. The stop is allowed with a visible UNCHECKED message; the
+    // block for a live driver with remaining work (Outcome::Block) is kept.
+    let _ = (stop_hook_active, marker);
+    (
         Final::SystemMessage(format!(
             "flow stop-gate: could not determine whether this /flow driver session may stop \
-             ({what}){extra}; this stop is allowed UNCHECKED so the session is not trapped. \
-             Treat it as not verified by flow stop-gate."
-        ))
-    };
-    match (stop_hook_active, marker) {
-        (Some(false), _) => (block, MarkerOp::Write),
-        (Some(true), Marker::Present) | (None, Marker::Present) => (
-            allow(", and the previous stop was already blocked for the same reason"),
-            MarkerOp::Clear,
-        ),
-        (Some(true), Marker::Unusable(why)) | (None, Marker::Unusable(why)) => (
-            allow(&format!(", and the bound marker is unusable ({why})")),
-            MarkerOp::Clear,
-        ),
-        (Some(true), Marker::Absent) | (None, Marker::Absent) => (block, MarkerOp::Write),
-    }
-}
-
-/// A block whose marker could not be written on a re-entry would be
-/// unbounded: turn it into a visible allow. On a chain-first stop the block
-/// stands (the next re-entry sees an unusable/absent marker and is bounded
-/// there).
-pub fn on_write_failure(fin: Final, stop_hook_active: Option<bool>, err: &str) -> Final {
-    match (fin, stop_hook_active) {
-        (Final::Block(r), Some(false)) => Final::Block(r),
-        (Final::Block(r), _) => Final::SystemMessage(format!(
-            "{r}\n(flow stop-gate: the bound marker could not be written ({err}), so instead of \
-             blocking without a bound this stop is allowed UNCHECKED.)"
+             ({what}); this stop is allowed UNCHECKED (user ruling 2026-12-08: an \
+             undeterminable gate does not block). Treat it as not verified by flow stop-gate."
         )),
-        (other, _) => other,
-    }
+        MarkerOp::Clear,
+    )
 }
 
 #[cfg(test)]
@@ -592,63 +560,20 @@ mod tests {
     }
 
     #[test]
-    fn resolve_undetermined_first_stop_blocks_and_writes() {
-        let (f, op) = resolve(und(), Some(false), &Marker::Present);
-        assert!(matches!(f, Final::Block(r) if r.contains("determine")));
-        assert_eq!(op, MarkerOp::Write);
-    }
-
-    #[test]
-    fn resolve_undetermined_reentry_with_marker_allows_loudly() {
-        let (f, op) = resolve(und(), Some(true), &Marker::Present);
-        assert!(matches!(f, Final::SystemMessage(_)));
-        assert_eq!(op, MarkerOp::Clear);
-    }
-
-    #[test]
-    fn resolve_undetermined_reentry_without_marker_blocks() {
-        let (f, op) = resolve(und(), Some(true), &Marker::Absent);
-        assert!(matches!(f, Final::Block(_)));
-        assert_eq!(op, MarkerOp::Write);
-    }
-
-    #[test]
-    fn resolve_undetermined_reentry_unusable_marker_allows() {
-        let (f, _) = resolve(und(), Some(true), &Marker::Unusable("no id".into()));
-        assert!(matches!(f, Final::SystemMessage(m) if m.contains("no id")));
-    }
-
-    #[test]
-    fn resolve_unknown_stop_hook_active_alternates_on_marker() {
-        assert!(matches!(
-            resolve(und(), None, &Marker::Absent).0,
-            Final::Block(_)
-        ));
-        assert!(matches!(
-            resolve(und(), None, &Marker::Present).0,
-            Final::SystemMessage(_)
-        ));
-    }
-
-    #[test]
-    fn resolve_unknown_stop_hook_active_unusable_marker_allows() {
-        assert!(matches!(
-            resolve(und(), None, &Marker::Unusable("u".into())).0,
-            Final::SystemMessage(_)
-        ));
-    }
-
-    #[test]
-    fn write_failure_on_reentry_turns_block_into_allow() {
-        let b = Final::Block("r".into());
-        assert_eq!(on_write_failure(b.clone(), Some(false), "e"), b);
-        assert!(matches!(
-            on_write_failure(b.clone(), Some(true), "e"),
-            Final::SystemMessage(_)
-        ));
-        assert!(matches!(
-            on_write_failure(b, None, "e"),
-            Final::SystemMessage(_)
-        ));
+    fn resolve_undetermined_never_blocks_in_any_state() {
+        for active in [Some(false), Some(true), None] {
+            for m in [
+                Marker::Absent,
+                Marker::Present,
+                Marker::Unusable("u".into()),
+            ] {
+                let (f, op) = resolve(und(), active, &m);
+                assert!(
+                    matches!(&f, Final::SystemMessage(s) if s.contains("UNCHECKED")),
+                    "{active:?} {m:?} -> {f:?}"
+                );
+                assert_eq!(op, MarkerOp::Clear);
+            }
+        }
     }
 }

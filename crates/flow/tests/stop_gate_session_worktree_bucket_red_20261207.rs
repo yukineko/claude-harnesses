@@ -166,7 +166,8 @@ fn session_worktrees_bucket_record_is_not_a_flow_driver() {
 
 /// Control: the same record (same deleted project) in the project-slug bucket is
 /// a genuine driver registration; liveness cannot be determined (no `backlog`
-/// available) so the gate blocks. Passes today and must keep passing.
+/// available) so the gate allows UNCHECKED naming the liveness probe (it used to
+/// block; ruling 2026-12-08).
 ///
 /// Does not prove: the content of the block reason beyond it being a block.
 #[test]
@@ -176,8 +177,12 @@ fn control_project_bucket_record_is_still_a_driver() {
     let (code, out, err) = fx.run();
     let dbg = format!("exit={code:?}\nstdout={out}\nstderr={err}");
     assert_eq!(code, Some(0), "hook mode must exit 0\n{dbg}");
+    // Ruling 2026-12-08: undeterminable liveness allows (unchecked) instead of
+    // blocking. The control still proves the record IS treated as a driver: the
+    // gate probed driver liveness, which a non-driver never reaches.
+    assert!(!is_block(&out), "undetermined must not block\n{dbg}");
     assert!(
-        is_block(&out),
-        "a project-bucket record is a real driver registration; expected a block\n{dbg}"
+        out.contains("driver liveness"),
+        "a project-bucket record is a real driver registration; expected the liveness probe to be named\n{dbg}"
     );
 }

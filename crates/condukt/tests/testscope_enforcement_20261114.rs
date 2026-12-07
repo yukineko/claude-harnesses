@@ -432,32 +432,6 @@ fn b_tdd_red_after_bare_run_on_same_tree_is_allowed() {
 }
 
 #[test]
-fn b_bare_after_tdd_run_on_same_tree_is_denied() {
-    let env = Env::new();
-    let r = repo();
-    let first = hook_confirmed(
-        &env,
-        "s",
-        "tdd red --cmd \"cargo test -p x --test t\"",
-        r.path(),
-    );
-    assert_allow(&first, "first tdd run");
-    assert_deny(
-        &hook(&env, "s", "cargo test -p x --test t", r.path()),
-        "bare run after tdd red, same tree",
-    );
-}
-
-#[test]
-fn b_tdd_twice_on_same_tree_is_denied() {
-    let env = Env::new();
-    let r = repo();
-    let c = "tdd green --cmd=\"cargo test -p x --test t\"";
-    assert_allow(&hook_confirmed(&env, "s", c, r.path()), "first tdd green");
-    assert_deny(&hook(&env, "s", c, r.path()), "tdd green twice, same tree");
-}
-
-#[test]
 fn b_control_tdd_on_another_tree_is_allowed() {
     let env = Env::new();
     let r1 = repo();
@@ -542,43 +516,6 @@ impl StateTestFx {
             &["state", "test", "--run", "runT"],
         )
     }
-}
-
-#[test]
-fn b_state_test_twice_on_same_tree_is_refused() {
-    let fx = state_test_fixture();
-    let first = fx.state_test();
-    assert!(first.status.success(), "first state test: {first:?}");
-    assert_eq!(
-        invocations(&fx.counter),
-        1,
-        "first state test runs cargo once"
-    );
-    let second = fx.state_test();
-    assert!(
-        !second.status.success(),
-        "second state test on the same tree must be refused: {second:?}"
-    );
-    assert_eq!(
-        invocations(&fx.counter),
-        1,
-        "a refused state test must not run the test command"
-    );
-}
-
-#[test]
-fn b_state_test_after_hook_run_on_same_tree_is_refused() {
-    let fx = state_test_fixture();
-    assert_allow(
-        &hook(&fx.env, "s", "cargo test -p x --test t", fx.repo.path()),
-        "bare run via hook",
-    );
-    let out = fx.state_test();
-    assert!(
-        !out.status.success(),
-        "state test of a command the hook already recorded on this tree must be refused: {out:?}"
-    );
-    assert_eq!(invocations(&fx.counter), 0, "refused: cargo must not run");
 }
 
 #[test]

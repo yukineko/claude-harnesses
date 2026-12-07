@@ -1487,6 +1487,11 @@ fn analyze_segment_with(
     ctx: &Ctx<'_>,
     skip_word_deny: bool,
 ) -> Decision {
+    // User ruling 2026-12-08: an unquoted brace expansion is refused ("rewrite literally"),
+    // judged from the parser's own brace-expansion node (`brace_words::has_expansion`).
+    if brace_words::has_expansion(seg) {
+        return brace_words::expansion_deny();
+    }
     // The shell brace-expands before it runs anything: judge the expanded word
     // list (backlog 66e7a741, 46145358). The one place; see `brace_words`.
     let braces = brace_words::expand_segment(seg);

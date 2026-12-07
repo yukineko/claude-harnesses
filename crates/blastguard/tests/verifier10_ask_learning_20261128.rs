@@ -577,7 +577,10 @@ fn r10_gitlink_text_containing_worktrees_is_not_a_linked_worktree() {
     if let Some(r) = ride(
         &e,
         &bash(&e.wt, &format!("rm -rf {}/notes/build", e.home.display())),
-        &bash(&e.wt, &format!("rm -rf {}", notes.display())),
+        // re-anchored: ruling 2026-12-08 bang-offer-allow: the plain form is offerable and so
+        // Allow in the main session before any table; the trailing newline makes it
+        // non-offerable, so the ride through the learned table can be observed again.
+        &bash(&e.wt, &format!("rm -rf {}\n", notes.display())),
     ) {
         bad.push(r);
     }

@@ -578,14 +578,59 @@ uncommitted, untracked and ignored files included"
     linked.then(|| Adj::new(adj_class::LINKED_WORKTREE_REMOVE, String::new()))
 }
 
+/// A `.git` FILE alone is not a linked worktree (`git init --separate-git-dir` makes the MAIN
+/// worktree's `.git` a file too, `gitdir: <repo>.git`). `Ok(())` only when the `gitdir:` target
+/// of `dot_git` (relative to `path`) is a directory whose own `gitdir` file names `dot_git`
+/// back, which is how git registers a linked worktree (`<common>/worktrees/<name>/gitdir`).
+/// Anything not confirmed (no `gitdir:` line, unreadable, no back-pointer, a different
+/// back-pointer) is `Err`, i.e. not linked (verifier round 3).
+fn registered_with_git(path: &std::path::Path, dot_git: &std::path::Path) -> Result<(), String> {
+    use harness_core::verdict::Determination;
+    let not = |why: String| {
+        Err(format!(
+            "`{}` is not confirmed as a worktree registered with git ({why})",
+            path.display()
+        ))
+    };
+    let text = match harness_core::boundary::read_to_string(dot_git) {
+        Determination::Known(Some(t)) => t,
+        _ => return not("its .git file could not be read".to_string()),
+    };
+    let Some(line) = text
+        .lines()
+        .find_map(|l| l.strip_prefix("gitdir:").map(str::trim))
+    else {
+        return not("its .git file has no `gitdir:` line".to_string());
+    };
+    let admin = if std::path::Path::new(line).is_absolute() {
+        std::path::PathBuf::from(line)
+    } else {
+        path.join(line)
+    };
+    let back = match harness_core::boundary::read_to_string(&admin.join("gitdir")) {
+        Determination::Known(Some(t)) => t,
+        _ => {
+            return not(format!(
+                "`{}` has no readable `gitdir` back-pointer",
+                admin.display()
+            ))
+        }
+    };
+    let back = std::path::Path::new(back.trim());
+    match (std::fs::canonicalize(back), std::fs::canonicalize(dot_git)) {
+        (Ok(a), Ok(b)) if a == b => Ok(()),
+        _ => not("the admin dir's `gitdir` does not point back at this .git file".to_string()),
+    }
+}
+
 /// `Ok(())` only when `path` (absolute, lexically normalised) is, by local
 /// metadata alone, the root of a LINKED worktree: `path` itself is a real
 /// directory (`symlink_metadata`, not a symlink) and `path/.git` is a regular
 /// file (not a symlink, not a directory). A `.git` directory is a main
 /// worktree (or a plain repository), which `git worktree remove` never
-/// removes; anything else (absent, symlink, unreadable) is `Err`. No git
-/// subprocess runs and no parent directory is consulted, and the `.git`
-/// file's `gitdir:` pointer is not read or followed here.
+/// removes; anything else (absent, symlink, unreadable) is `Err`. A `.git` file must also be
+/// confirmed by [`registered_with_git`] (its `gitdir:` target has a `gitdir` file pointing
+/// back). No git subprocess runs and no parent directory is consulted.
 fn linked_worktree_root(path: &std::path::Path) -> Result<(), String> {
     match std::fs::symlink_metadata(path) {
         Ok(m) if m.file_type().is_dir() => {}
@@ -599,7 +644,7 @@ fn linked_worktree_root(path: &std::path::Path) -> Result<(), String> {
     }
     let dot_git = path.join(".git");
     match std::fs::symlink_metadata(&dot_git) {
-        Ok(m) if m.file_type().is_file() => Ok(()),
+        Ok(m) if m.file_type().is_file() => registered_with_git(path, &dot_git),
         Ok(m) if m.file_type().is_dir() => Err(format!(
             "`{}` is a directory, so `{}` is a main worktree or repository, not a linked \
 worktree root",

@@ -187,3 +187,12 @@ reason   = "this command line brace-expands into more words than blastguard will
 [rule.match]
 tool = "analysis_limit"
 "analysis.classes_any" = ["brace_expansion_too_many"]
+
+# User ruling 2026-12-08: any unquoted brace expansion is refused; write the words out.
+[[rule]]
+id       = "analysis-limit-brace-expansion"
+decision = "deny"
+reason   = "unquoted brace expansion ({a,b} / {1..3}) is not accepted — rewrite it literally (spell out each word, or quote the braces)"
+[rule.match]
+tool = "analysis_limit"
+"analysis.classes_any" = ["brace_expansion"]

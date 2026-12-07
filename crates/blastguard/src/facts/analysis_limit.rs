@@ -51,6 +51,8 @@ pub mod class {
     pub const GIT_CONFIG_ALIAS: &str = "git_config_alias";
     /// A brace expansion past the enumeration bound.
     pub const BRACE_EXPANSION_TOO_MANY: &str = "brace_expansion_too_many";
+    /// An unquoted brace expansion (`{a,b}`, `{1..3}`): refused, user ruling 2026-12-08.
+    pub const BRACE_EXPANSION: &str = "brace_expansion";
     /// A `.` / `source` runs text this line wrote, or feeds it content that
     /// cannot be read statically (ruling 2026-12-05; `operand` names it).
     pub const SOURCE_UNKNOWN_CONTENT: &str = "source_unknown_content";

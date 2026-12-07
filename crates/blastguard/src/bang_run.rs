@@ -598,12 +598,17 @@ pub fn backfill(projects: &Path, home: &Path) -> BackfillSummary {
 /// Only an `Allow` counts; every other outcome, "not covered" included, is `false`
 /// and the Ask continues to the `former_ask` Deny. Subagents never reach this.
 ///
-/// CHAINS. The analyser reports only ONE reason for `a && b`, so a chain is also
-/// judged SEGMENT BY SEGMENT with `analyse_cmd` (the caller's analyser, applied to
-/// each list segment of the analyser's own splitter, with the preceding `cd`
-/// segments kept as context): every segment must be Allow, or an Ask whose own
-/// rule id is on the allowlist. A Deny segment, an unlisted / unknown id, or a line
-/// the splitter cannot split is `false` (undetermined -> restrictive).
+/// SAFE SHAPES (user ruling 2026-12-08: allow a few safe spellings, refuse the rest). Only a
+/// command whose parse (`detect::ast`, brush) is exactly: simple commands with literal words
+/// only, joined by `&&`, with `cd <literal>` allowed as a link, and pipe stages after the
+/// first limited to the pure readers of [`PURE_READERS`] - is a candidate (see
+/// [`offer_shape`]). A subshell, brace group, function definition, `;` / `||` / `&` /
+/// newline, a redirect, an assignment, a non-literal word or a parse that is not `Known` is
+/// `false` (the Deny stays; the user rewrites it as a simple command or an `&&` chain).
+///
+/// Within that shape every simple command (each pipe stage included) is re-analysed alone
+/// with `analyse_cmd`, the preceding `cd` links kept as context: each must be Allow, or an
+/// Ask whose own rule id is on the allowlist; a Deny, an unlisted or unknown id is `false`.
 pub fn former_ask_offered(
     input: Option<&harness_core::hook::HookInput>,
     reason: &str,
@@ -624,70 +629,100 @@ pub fn former_ask_offered(
     let Some(command) = command else {
         return false;
     };
-    let harness_core::verdict::Determination::Known(segments) =
-        crate::detect::split_command_list(command)
-    else {
+    let Some(stages) = offer_shape(command) else {
         return false;
     };
     let mut cds = String::new();
-    for seg in segments.iter().map(|s| s.trim()).filter(|s| !s.is_empty()) {
-        // The whole segment first (its first reason), then, when it holds a pipeline, every
-        // stage on its own (the analyser reports only the first stage's reason).
-        let mut probes: Vec<&str> = vec![seg];
-        if seg.contains('|') {
-            match pipeline_stage_texts(seg) {
-                Some(stages) => probes.extend(stages),
-                None => return false,
-            }
+    for (text, is_cd) in stages {
+        let probe = if is_cd {
+            text.to_string()
+        } else {
+            format!("{cds}{text}")
+        };
+        let ok = match analyse_cmd(&probe) {
+            Decision::Allow => true,
+            Decision::Ask(r) => offer_allows(&r, offerable, interpreter, claude),
+            Decision::Deny(_) => false,
+        };
+        if !ok {
+            return false;
         }
-        for stage in probes {
-            let is_cd = stage == seg && (seg == "cd" || seg.starts_with("cd "));
-            let probe = if is_cd {
-                stage.to_string()
-            } else {
-                format!("{cds}{stage}")
-            };
-            let ok = match analyse_cmd(&probe) {
-                Decision::Allow => true,
-                Decision::Ask(r) => offer_allows(&r, offerable, interpreter, claude),
-                Decision::Deny(_) => false,
-            };
-            if !ok {
-                return false;
-            }
-            if is_cd {
-                cds.push_str(stage);
-                cds.push_str(" && ");
-            }
+        if is_cd {
+            cds.push_str(text);
+            cds.push_str(" && ");
         }
     }
     true
 }
 
-/// The source text of every pipeline stage (`|`, `|&`) of one list segment, taken from the
-/// shell parser blastguard already uses (`detect::ast`, spans of the `Pipeline` commands),
-/// never from a hand-written split. `None` when the parse is undetermined or a span does not
-/// slice the segment (restrictive: the caller then refuses the offer). A `|` the parser does
-/// not see as a pipeline (inside a quote) yields no stages.
-fn pipeline_stage_texts(seg: &str) -> Option<Vec<&str>> {
-    use crate::detect::ast::{analyze, Analysis, Context};
-    let Analysis::Known(script) = analyze(seg) else {
+/// Programs allowed after a `|` (pure readers: they write nothing but their stdout).
+const PURE_READERS: &[&str] = &[
+    "cat", "head", "tail", "grep", "wc", "sort", "uniq", "cut", "tr", "nl", "tac", "less",
+];
+
+/// The `(source text, is_cd)` of every simple command when `command` has exactly a safe shape,
+/// else `None`. See [`former_ask_offered`]. The shape is read from the parse: every command's
+/// context is `TopLevel` or a `Pipeline` stage, and the text BETWEEN consecutive command spans
+/// (and before the first / after the last) is exactly `&&` between list members and `|`
+/// between pipe stages, so a brace group, subshell, `;`, newline, `||`, `&` or function
+/// definition leaves other text in a gap (or a non-`Known` parse) and is refused.
+fn offer_shape(command: &str) -> Option<Vec<(&str, bool)>> {
+    use crate::detect::ast::{analyze, Analysis, Context, Value};
+    let Analysis::Known(script) = analyze(command) else {
         return None;
     };
+    if script.commands.is_empty() || script.has_function_definition {
+        return None;
+    }
+    let blank = |s: &str| s.chars().all(|c| c == ' ' || c == '\t');
     let mut out = Vec::new();
-    for c in &script.commands {
-        if matches!(c.context, Context::Pipeline { .. }) {
-            let t = seg.get(c.span.clone())?.trim();
-            if t.is_empty() {
+    let mut prev_end = 0usize;
+    for (i, c) in script.commands.iter().enumerate() {
+        let (pipe_pos, ok_ctx) = match c.context {
+            Context::TopLevel => (0, true),
+            Context::Pipeline { pos, .. } => (pos, true),
+            _ => (0, false),
+        };
+        if !ok_ctx
+            || !c.redirects.is_empty()
+            || !c.assignments.is_empty()
+            || c.argv.is_empty()
+            || !c.argv.iter().all(|w| matches!(w.value, Value::Literal(_)))
+        {
+            return None;
+        }
+        let gap = command.get(prev_end..c.span.start)?;
+        if i == 0 {
+            if !blank(gap) {
                 return None;
             }
-            out.push(t);
+        } else {
+            let want = if pipe_pos > 0 { "|" } else { "&&" };
+            if gap.trim_matches(|ch| ch == ' ' || ch == '\t') != want {
+                return None;
+            }
         }
+        let Value::Literal(prog) = &c.argv[0].value else {
+            return None;
+        };
+        let base = prog.rsplit('/').next().unwrap_or(prog);
+        if pipe_pos > 0 && !PURE_READERS.contains(&base) {
+            return None;
+        }
+        let is_cd = prog == "cd";
+        if is_cd && (pipe_pos > 0 || c.argv.len() != 2) {
+            return None;
+        }
+        out.push((command.get(c.span.clone())?, is_cd));
+        prev_end = c.span.end;
+    }
+    if !blank(command.get(prev_end..)?) {
+        return None;
     }
     Some(out)
 }
 
-/// One reason judged by the `former_ask_offer` rules.
+/// One reason judged by the `former_ask_offer` rules (its own recorded rule id).
 fn offer_allows(reason: &str, offerable: bool, interpreter: bool, claude: bool) -> bool {
     matches!(
         crate::ruleengine::judge_pipeline_overlay(
@@ -703,35 +738,63 @@ fn offer_allows(reason: &str, offerable: bool, interpreter: bool, claude: bool) 
     )
 }
 
-/// Ruling 2026-12-08: anything under `$HOME/.claude` (transcripts, memory, settings) is never
-/// offered. True when HOME is unknown, the cwd is at or under it, or any word of `command` (a
-/// relative word placed against the cwd, `~` expanded, `.`/`..` folded lexically) is at or under
-/// it. Deliberately coarse and restrictive: a relative word with a `.claude` path component
-/// also counts (a repo-local `.claude/` dir is refused too). Symlinks are not followed (the
-/// lexical limit; the confined-rm rule itself resolves real paths).
+/// Ruling 2026-12-08 (verifier round 3): anything under the REAL `HOME/.claude` (transcripts,
+/// memory, settings) is never offered. Judged on resolved paths, not on spellings: the cwd and
+/// every word of `command` (placed against the cwd, `~` expanded) are canonicalised through
+/// their longest existing prefix (symlinks and `/tmp` -> `/private/tmp` aliases resolved) and
+/// compared with the canonicalised `HOME/.claude`, case-insensitively on macOS. A word with a
+/// brace or a glob is judged by its literal leading directory: refused when that directory is
+/// at, above or under `.claude` (`.clau{de,x}` placed in HOME is above `.claude`), and a brace
+/// word in a place that cannot be resolved is refused. HOME unknown or `.claude` not
+/// resolvable -> true (restrictive).
 fn claude_home_target(cwd: &str, command: Option<&str>) -> bool {
-    let Ok(home) = std::env::var("HOME") else {
+    use std::path::{Path, PathBuf};
+    let Some(home) = std::env::var("HOME").ok().filter(|h| h.starts_with('/')) else {
         return true;
     };
-    if !home.starts_with('/') {
-        return true;
-    }
-    let root = format!("{}/.claude", home.trim_end_matches('/'));
-    let fold = |p: &str| -> String {
-        let mut parts: Vec<&str> = Vec::new();
-        for c in p.split('/') {
-            match c {
-                "" | "." => {}
-                ".." => {
-                    parts.pop();
+    let fold = |p: &Path| -> String {
+        let s = p.to_string_lossy().to_string();
+        if cfg!(target_os = "macos") {
+            s.to_lowercase()
+        } else {
+            s
+        }
+    };
+    // longest existing prefix canonicalised, the rest appended lexically
+    let resolve = |p: &Path| -> Option<PathBuf> {
+        let mut rest: Vec<std::ffi::OsString> = Vec::new();
+        let mut cur = p.to_path_buf();
+        loop {
+            if let Ok(c) = std::fs::canonicalize(&cur) {
+                let mut out = c;
+                for r in rest.iter().rev() {
+                    match r.to_str() {
+                        Some("..") => {
+                            out.pop();
+                        }
+                        Some(".") => {}
+                        _ => out.push(r),
+                    }
                 }
-                x => parts.push(x),
+                return Some(out);
+            }
+            let name = cur.file_name()?.to_os_string();
+            rest.push(name);
+            if !cur.pop() {
+                return None;
             }
         }
-        format!("/{}", parts.join("/"))
     };
-    let under = |p: &str| p == root || p.starts_with(&format!("{root}/"));
-    if under(&fold(cwd)) {
+    let Some(root) = resolve(&Path::new(&home).join(".claude")) else {
+        return true;
+    };
+    let root = fold(&root);
+    let at_or_under = |p: &str| p == root || p.starts_with(&format!("{root}/"));
+    let above = |p: &str| root.starts_with(&format!("{}/", p.trim_end_matches('/')));
+    let Some(cwd_real) = resolve(Path::new(cwd)) else {
+        return true;
+    };
+    if at_or_under(&fold(&cwd_real)) {
         return true;
     }
     let Some(command) = command else {
@@ -742,21 +805,41 @@ fn claude_home_target(cwd: &str, command: Option<&str>) -> bool {
         .map(|w| w.trim_matches(|c| c == '\'' || c == '"'))
         .filter(|w| !w.is_empty())
         .any(|w| {
-            if w.split('/').any(|c| c == ".claude") && !w.starts_with('/') {
-                // a relative / `~` spelling naming a `.claude` component: cannot be placed
-                // reliably against the real HOME, so it is refused
-                return true;
-            }
-            let abs = if let Some(rest) = w.strip_prefix("~/") {
-                format!("{home}/{rest}")
+            let placed = if let Some(rest) = w.strip_prefix("~/") {
+                Path::new(&home).join(rest)
             } else if w == "~" {
-                home.clone()
+                PathBuf::from(&home)
             } else if w.starts_with('/') {
-                w.to_string()
+                PathBuf::from(w)
             } else {
-                format!("{cwd}/{w}")
+                Path::new(cwd).join(w)
             };
-            under(&fold(&abs))
+            let pat = placed.to_string_lossy().to_string();
+            let has_pat = pat.contains(['{', '}', '*', '?', '[']);
+            if has_pat {
+                // judged by the literal directory before the first pattern component
+                let mut lit = PathBuf::new();
+                for c in placed.components() {
+                    if c.as_os_str()
+                        .to_string_lossy()
+                        .contains(['{', '}', '*', '?', '['])
+                    {
+                        break;
+                    }
+                    lit.push(c.as_os_str());
+                }
+                return match resolve(&lit) {
+                    Some(d) => {
+                        let d = fold(&d);
+                        at_or_under(&d) || above(&d)
+                    }
+                    None => true,
+                };
+            }
+            match resolve(&placed) {
+                Some(r) => at_or_under(&fold(&r)),
+                None => true,
+            }
         })
 }
 

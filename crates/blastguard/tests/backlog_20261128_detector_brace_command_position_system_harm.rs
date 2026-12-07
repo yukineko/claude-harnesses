@@ -111,7 +111,8 @@ fn control_spelled_and_argument_braces_are_deny() {
 #[test]
 fn control_harmless_command_position_brace_is_not_deny() {
     let fx = Fx::new();
-    assert_ne!(verdict(&fx, "{echo,hi}"), "deny");
+    // re-anchored: ruling 2026-12-08 brace-expansion-deny (unquoted brace expansion is Deny).
+    assert_eq!(verdict(&fx, "{echo,hi}"), "deny");
 }
 
 #[test]

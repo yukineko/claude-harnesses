@@ -1143,17 +1143,18 @@ fn analyse(input: &HookInput, driver: bool) -> Decision {
     analyse_with_diff(input, driver).0
 }
 
-/// [`analyse`] plus the shadow diff (legacy vs declarative engine), if any.
-/// `analyse` of the same payload with its Bash command replaced (per-segment check of a chain).
+/// `analyse` of the same payload with its Bash command replaced (the per-command check of a
+/// safe-shape chain, `bang_run::former_ask_offered`).
 fn analyse_command(raw: &str, command: &str) -> Decision {
     let mut v: serde_json::Value = serde_json::from_str(raw).unwrap_or_default();
     v["tool_input"]["command"] = serde_json::json!(command);
     match HookInput::parse(&v.to_string()) {
         Some(i) => analyse(&i, false),
-        None => Decision::deny("per-segment re-read of the payload failed"),
+        None => Decision::deny("per-command re-read of the payload failed"),
     }
 }
 
+/// [`analyse`] plus the shadow diff (legacy vs declarative engine), if any.
 fn analyse_with_diff(
     input: &HookInput,
     driver: bool,

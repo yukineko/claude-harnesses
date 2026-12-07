@@ -148,6 +148,36 @@ pub(super) fn expand_line(line: &str) -> Option<String> {
     Some(out)
 }
 
+/// True when some word of `seg` has an unquoted brace expansion (`{a,b}`, `{1..3}`), read from
+/// the parser (brush's `parse_brace_expansions` on each command word of the `detect::ast`
+/// parse), never by a text pattern: a quoted `"{a,b}"`, `find -exec ... {} \;` and a `{ cmd; }`
+/// group are not expansions. A segment the parser cannot read is `false` here (it keeps the
+/// handling it had before the ruling).
+pub(super) fn has_expansion(seg: &str) -> bool {
+    use super::ast::{analyze, Analysis};
+    let Analysis::Known(script) = analyze(seg) else {
+        return false;
+    };
+    let options = brush_parser::ParserOptions::default();
+    script.commands.iter().any(|c| {
+        c.argv.iter().any(|w| {
+            match std::panic::catch_unwind(|| {
+                brush_parser::word::parse_brace_expansions(&w.raw, &options)
+            }) {
+                Ok(Ok(Some(pieces))) => pieces
+                    .iter()
+                    .any(|p| matches!(p, brush_parser::word::BraceExpressionOrText::Expr(_))),
+                _ => false,
+            }
+        })
+    })
+}
+
+/// The Deny for an unquoted brace expansion (rule `analysis-limit-brace-expansion`).
+pub(super) fn expansion_deny() -> crate::model::Decision {
+    super::analysis_call::judge_class(crate::facts::analysis_limit::class::BRACE_EXPANSION)
+}
+
 /// The Ask for a segment whose expansion exceeds the bound.
 pub(super) fn too_many_ask() -> crate::model::Decision {
     super::analysis_call::judge_class(crate::facts::analysis_limit::class::BRACE_EXPANSION_TOO_MANY)

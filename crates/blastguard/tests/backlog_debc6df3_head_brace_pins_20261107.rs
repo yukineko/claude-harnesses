@@ -82,7 +82,8 @@ fn stash_pop_with_stash_ref_stays_allowed() {
 
 #[test]
 fn brace_after_subcommand_in_log_format_is_unchanged() {
-    assert_verdict("fmt", "git log --format={a,b}", "allow");
+    // re-anchored: ruling 2026-12-08 brace-expansion-deny (unquoted braces are Deny)
+    assert_verdict("fmt", "git log --format={a,b}", "deny");
 }
 
 #[test]
@@ -97,12 +98,14 @@ fn plain_git_status_is_allowed() {
 
 #[test]
 fn brace_in_dash_capital_c_dir_before_subcommand_asks() {
-    assert_verdict("dashC", "git -C {a,b} status", "ask");
+    // re-anchored: ruling 2026-12-08 brace-expansion-deny (was ask)
+    assert_verdict("dashC", "git -C {a,b} status", "deny");
 }
 
 #[test]
 fn brace_in_dash_lower_c_config_before_subcommand_asks() {
-    assert_verdict("dashc", "git -c x={a,b} log", "ask");
+    // re-anchored: ruling 2026-12-08 brace-expansion-deny (was ask)
+    assert_verdict("dashc", "git -c x={a,b} log", "deny");
 }
 
 #[test]

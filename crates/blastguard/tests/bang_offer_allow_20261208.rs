@@ -646,6 +646,90 @@ fn chain_guard_rm_then_checkout_b() {
     chain_guard("ch5", "rm -rf sub && git checkout -b x");
 }
 
+// verifier round 3 bypasses: subshell, function definitions (a hand split cannot see them)
+#[test]
+fn chain_guard_pipe_into_subshell() {
+    chain_guard("ch6", "rm -rf sub | ( git push -f origin main )");
+}
+
+#[test]
+fn chain_guard_function_def_force_push() {
+    chain_guard("ch7", "rm -rf sub; f() { git push -f origin main; }; f");
+}
+
+#[test]
+fn chain_guard_function_def_repo_delete() {
+    chain_guard(
+        "ch8",
+        "rm -rf sub && f() { gh repo delete foo/bar --yes; } && f",
+    );
+}
+
+// safe-shape allowlist (ruling 2026-12-08): everything outside the shapes keeps the Deny,
+// even when each part would be offerable on its own.
+#[test]
+fn shape_guard_semicolon_joined() {
+    chain_guard("sh1", "rm -rf sub; git push -f origin main");
+}
+
+#[test]
+fn shape_guard_semicolon_joined_benign() {
+    chain_guard("sh2", "rm -rf sub; echo done");
+}
+
+#[test]
+fn shape_guard_or_joined() {
+    chain_guard("sh3", "rm -rf sub || echo failed");
+}
+
+#[test]
+fn shape_guard_background() {
+    chain_guard("sh4", "rm -rf sub & echo started");
+}
+
+#[test]
+fn shape_guard_subshell() {
+    chain_guard("sh5", "( rm -rf sub )");
+}
+
+#[test]
+fn shape_guard_brace_group() {
+    chain_guard("sh6", "{ rm -rf sub; }");
+}
+
+#[test]
+fn shape_guard_redirect() {
+    chain_guard("sh7", "rm -rf sub > out.txt");
+}
+
+#[test]
+fn shape_guard_pipe_into_non_reader() {
+    chain_guard("sh8", "rm -rf sub | tee out.txt");
+}
+
+#[test]
+fn shape_guard_assignment_prefix() {
+    chain_guard("sh9", "X=1 rm -rf sub");
+}
+
+/// Safe shapes: simple command, cd prefix, && chain, pipe into a pure reader.
+#[test]
+fn shape_allow_simple_cd_chain_pipe() {
+    for (tag, cmd) in [
+        ("sa1", "rm -rf sub"),
+        ("sa2", "cd . && rm -rf sub"),
+        ("sa3", "rm -rf sub && git branch -D side"),
+        ("sa4", "git branch -D side | head -1"),
+        ("sa5", "git branch -D side | grep -c x | wc -l"),
+    ] {
+        let fx = setup(tag);
+        let repo = chain_repo(&fx, "repo-shape");
+        let (d, r) = decision_with(&fx, "main-s", &repo, cmd, None);
+        println!("{tag} {cmd:?} => {d} ({r})");
+        assert_eq!(d, "allow", "safe shape must be Allow: {cmd} => {d} ({r})");
+    }
+}
+
 /// Allow: every segment is on the allowlist.
 #[test]
 fn chain_all_segments_allowlisted_is_allow() {
@@ -810,6 +894,37 @@ fn worktree_remove_main_working_tree_is_not_allow() {
     }
 }
 
+/// Control (verifier round 3): a MAIN worktree created with `--separate-git-dir` also has a
+/// `.git` FILE, but it is not registered as a linked worktree: not Allow, main or subagent.
+#[test]
+fn worktree_remove_separate_git_dir_main_worktree_is_not_allow() {
+    let fx = setup("wr-sepgit");
+    let (own, _wt) = other_worktree_dirty(&fx);
+    let main2 = fx.base.join("src").join("main2");
+    let sep = fx.base.join("src").join("main2-sep.git");
+    std::fs::create_dir_all(&main2).unwrap();
+    git(
+        &main2,
+        &[
+            "init",
+            "-q",
+            "--separate-git-dir",
+            sep.to_str().unwrap(),
+            main2.to_str().unwrap(),
+        ],
+    );
+    assert!(main2.join(".git").is_file(), "precondition: .git is a file");
+    for agent in [None, Some("agent-1")] {
+        let cmd = format!("git worktree remove --force {}", main2.display());
+        let (d, r) = decision_with(&fx, "s1", &own, &cmd, agent);
+        println!("wr-sepgit {agent:?} => {d} ({r})");
+        assert_eq!(
+            d, "deny",
+            "separate-git-dir main worktree must not be Allow ({agent:?}): {d} ({r})"
+        );
+    }
+}
+
 /// Control: a system path is not a linked worktree: not Allow.
 #[test]
 fn worktree_remove_system_path_is_not_allow() {
@@ -846,6 +961,79 @@ fn rm_rf_under_claude_home_stays_deny() {
             d, "deny",
             "recursive rm under ~/.claude must stay Deny: {cmd} => {d} ({r})"
         );
+    }
+}
+
+/// Real-path bypasses of the ~/.claude Deny (verifier round 3): a symlink inside the project
+/// pointing at ~/.claude, a case-variant spelling, and the `/tmp` -> `/private/tmp` alias.
+#[test]
+fn rm_rf_claude_home_through_symlink_stays_deny() {
+    let fx = setup("cl-link");
+    let home = fx.base.join("home");
+    std::fs::create_dir_all(home.join(".claude").join("projects")).unwrap();
+    std::fs::write(home.join(".claude").join("projects").join("t"), "x").unwrap();
+    let repo = plain_repo(&fx, "repo-link");
+    std::os::unix::fs::symlink(home.join(".claude"), repo.join("lnk")).unwrap();
+    for cmd in ["rm -rf lnk/projects", "rm -rf lnk/"] {
+        let (d, r) = decision_with(&fx, "main-s", &repo, cmd, None);
+        println!("cl-link {cmd:?} => {d} ({r})");
+        assert_eq!(
+            d, "deny",
+            "symlink to ~/.claude must stay Deny: {cmd} => {d} ({r})"
+        );
+    }
+}
+
+#[test]
+fn rm_rf_claude_home_case_variant_stays_deny() {
+    let fx = setup("cl-case");
+    let home = fx.base.join("home");
+    std::fs::create_dir_all(home.join(".claude").join("projects")).unwrap();
+    let (d, r) = decision_with(&fx, "main-s", &home, "rm -rf .CLAUDE/projects", None);
+    println!("cl-case => {d} ({r})");
+    assert_eq!(
+        d, "deny",
+        "case variant of ~/.claude must stay Deny: {d} ({r})"
+    );
+}
+
+#[test]
+fn rm_rf_claude_home_through_tmp_alias_stays_deny() {
+    let id = format!("bo-alias-{}", std::process::id());
+    let real = PathBuf::from("/private/tmp").join(&id);
+    let _ = std::fs::remove_dir_all(&real);
+    std::fs::create_dir_all(real.join("home").join(".claude").join("projects")).unwrap();
+    std::fs::create_dir_all(real.join("home").join("store-unused")).unwrap();
+    std::fs::create_dir_all(real.join("store")).unwrap();
+    let fx = Fx { base: real.clone() };
+    let cmd = format!("rm -rf /tmp/{id}/home/.claude/projects");
+    let (d, r) = decision_with(&fx, "main-s", &real.join("home"), &cmd, None);
+    let _ = std::fs::remove_dir_all(&real);
+    println!("cl-alias => {d} ({r})");
+    assert_eq!(
+        d, "deny",
+        "/tmp alias of ~/.claude must stay Deny: {cmd} => {d} ({r})"
+    );
+}
+
+/// User ruling 2026-12-08: an unquoted brace expansion is Deny ("rewrite literally"); braces in
+/// quotes, `find -exec ... {} \;` and `{ cmd; }` groups are not expansions.
+#[test]
+fn brace_expansion_is_deny_and_quoted_or_find_braces_are_not() {
+    let fx = setup("brace");
+    let home = fx.base.join("home");
+    std::fs::create_dir_all(home.join(".claude").join("projects")).unwrap();
+    let repo = plain_repo(&fx, "repo-brace");
+    for (cwd, cmd, want) in [
+        (&home, "rm -rf .clau{de,x}/projects", "deny"),
+        (&repo, "echo {a,b}", "deny"),
+        (&repo, "echo {1..3}", "deny"),
+        (&repo, "echo \"{a,b}\"", "allow"),
+        (&repo, "find . -name x -exec ls {} \\;", "allow"),
+    ] {
+        let (d, r) = decision_with(&fx, "main-s", cwd, cmd, None);
+        println!("brace {cmd:?} => {d} ({r})");
+        assert_eq!(d, want, "{cmd} => {d} ({r})");
     }
 }
 

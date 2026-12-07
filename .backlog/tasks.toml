@@ -107,28 +107,3 @@ exit 101: uard v0.2.1490 (/home/hiroyuki_nakayama/src/.harness-worktrees/bg-foll
     Finished `test` profile [unoptimized + debuginfo] target(s) in 2.04s
      Running tests/source_residual_round2_red_20261205.rs (target/debug/deps/source_residual_round2_red_20261205-2762615c82ebf62b)
 error: test failed, to rerun pass `-p blastguard --test source_residual_round2_red_20261205`"""
-
-[[task]]
-id = "9f1b5de6"
-title = "flow stop-gate: a session-worktrees bucket record makes a non-/flow session a driver; blocks every stop with ENOENT after the worktree is removed"
-project = "/home/hiroyuki_nakayama/src/harness"
-project_unresolved = false
-tags = []
-touched_files = []
-status = "pending"
-notes = "flow::probes::scan_registry scans every bucket under ~/.backlog/drivers, so the record scripts/session-worktree-init.py writes for every session in the session-worktrees bucket (reap bookkeeping, SESSION_WORKTREE_BUCKET) counts as a /flow driver registration. Observed 2026-12-07 (session a532292d, never ran /flow): after its session worktree was removed, every stop was blocked with: cannot run .../backlog driver status --project /home/hiroyuki_nakayama/src/.harness-worktrees/session-a532292d: No such file or directory (os error 2). RED test committed in 62cbc59ba."
-created_at = 1796609821
-updated_at = 1796609821
-weight = 0.0
-rev = 0
-
-[task.repro]
-outcome = "reproduced"
-cmd = "cargo test -j 1 -p flow --test stop_gate_session_worktree_bucket_red_20261207 -- --test-threads=1"
-rev = "62cbc59baaf7f7426ce5fdb3b53e88448401a339"
-observed_at = 1796609821
-detail = """
-exit 101: ki_nakayama/src/.harness-worktrees/backlog-add-no-push-20261207/crates/flow)
-    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.74s
-     Running tests/stop_gate_session_worktree_bucket_red_20261207.rs (target/debug/deps/stop_gate_session_worktree_bucket_red_20261207-2369edf6955eb93a)
-error: test failed, to rerun pass `-p flow --test stop_gate_session_worktree_bucket_red_20261207`"""

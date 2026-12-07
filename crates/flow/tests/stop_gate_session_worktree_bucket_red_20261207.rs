@@ -152,7 +152,6 @@ fn is_block(stdout: &str) -> bool {
 /// Does not prove: that the gate decided "not a driver" by looking at the
 /// bucket name (any non-block outcome passes); see the module comment.
 #[test]
-#[ignore = "RED(9f1b5de6): session-worktrees bucket record counts as a /flow driver; un-ignore when fixed"]
 fn session_worktrees_bucket_record_is_not_a_flow_driver() {
     let fx = Fx::new();
     fx.register(WT_BUCKET);

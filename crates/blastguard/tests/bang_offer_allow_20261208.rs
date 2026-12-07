@@ -1111,3 +1111,43 @@ fn subagent_git_checkout_paths_with_uncommitted_changes_stays_deny() {
     println!("rw-c-sub => {d} ({r})");
     assert_eq!(d, "deny", "subagent must keep Deny, got {d} ({r})");
 }
+
+/// Verifier round 4: the ~/.claude Deny follows `cd` context. Without the `cd` these are Deny;
+/// with it the target must not become Allow. `ln -s ... && rm` (a symlink made in the same
+/// command, invisible to the real-path check) is Deny too.
+#[test]
+fn rm_rf_claude_home_through_cd_context_stays_deny() {
+    let fx = setup("cl-cd");
+    let home = fx.base.join("home");
+    std::fs::create_dir_all(home.join(".claude").join("projects")).unwrap();
+    std::fs::create_dir_all(home.join(".claude").join("projects").join("x")).unwrap();
+    std::fs::write(
+        home.join(".claude").join("projects").join("x").join("f"),
+        "x",
+    )
+    .unwrap();
+    // the project root is fx.base, so `home` lies INSIDE the project (a confined rm target)
+    // and the session sits in the subdirectory `store`
+    git(&fx.base, &["init", "-q", "-b", "main"]);
+    git(&fx.base, &["config", "user.email", "t@t"]);
+    git(&fx.base, &["config", "user.name", "t"]);
+    std::fs::write(fx.base.join("a.txt"), "base\n").unwrap();
+    git(&fx.base, &["add", "-f", "."]);
+    git(&fx.base, &["commit", "-q", "-m", "base"]);
+    let repo = fx.base.clone();
+    for cmd in [
+        "ln -s home h && rm -rf h/.claude/projects/x",
+        "cd store && cd .. && rm -rf home/.claude/projects/x",
+        "cd home && rm -rf .claude/projects/x",
+        "cd home/.claude && rm -rf projects/x",
+        "cd home && rm -rf .CLAUDE/projects/x",
+        "cd .. && rm -rf home/.claude/projects/x",
+        "cd ../home && rm -rf .claude/projects/x",
+        "cd ../home && rm -rf .CLAUDE/projects/x",
+        "ln -s ../home h && rm -rf h/.claude/projects",
+    ] {
+        let (d, r) = decision_with(&fx, "main-s", &repo, cmd, None);
+        println!("cl-cd {cmd:?} => {d} ({r})");
+        assert_eq!(d, "deny", "must stay Deny: {cmd} => {d} ({r})");
+    }
+}

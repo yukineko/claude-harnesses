@@ -633,15 +633,37 @@ pub fn former_ask_offered(
         return false;
     };
     let mut cds = String::new();
+    // The cwd each stage really runs in: `input.cwd` followed through the `cd` links so far
+    // (ruling 2026-12-08 verifier round 4). A `cd` whose destination cannot be resolved ->
+    // restrictive (false).
+    let mut cwd = input.cwd.clone();
     for (text, is_cd) in stages {
+        let stage_claude = if is_cd {
+            match cd_destination(&cwd, text) {
+                Some(d) => {
+                    cwd = d;
+                    claude_home_target(&cwd, Some(""))
+                }
+                None => return false,
+            }
+        } else {
+            // a stage that creates names (a symlink made here is invisible to the real-path
+            // check of a later stage: TOCTOU) is never offered
+            let prog = text.split_whitespace().next().unwrap_or("");
+            let base = prog.rsplit('/').next().unwrap_or(prog);
+            if NAME_CREATORS.contains(&base) {
+                return false;
+            }
+            claude_home_target(&cwd, Some(text))
+        };
         let probe = if is_cd {
             text.to_string()
         } else {
             format!("{cds}{text}")
         };
         let ok = match analyse_cmd(&probe) {
-            Decision::Allow => true,
-            Decision::Ask(r) => offer_allows(&r, offerable, interpreter, claude),
+            Decision::Allow => !stage_claude,
+            Decision::Ask(r) => offer_allows(&r, offerable, interpreter, stage_claude),
             Decision::Deny(_) => false,
         };
         if !ok {
@@ -653,6 +675,34 @@ pub fn former_ask_offered(
         }
     }
     true
+}
+
+/// Programs that create or move directory entries (a symlink or a moved tree can make a later
+/// stage's path point somewhere the check could not see). A chain containing one is not offered.
+const NAME_CREATORS: &[&str] = &[
+    "ln", "mv", "cp", "install", "rsync", "tar", "unzip", "pax", "ditto",
+];
+
+/// Where `cd <word>` (`text` is the whole stage) lands, from `cwd`. `~`, `~/x`, absolute and
+/// relative words are placed; `-`, a bare `cd` or an unreadable word -> `None`.
+fn cd_destination(cwd: &str, text: &str) -> Option<String> {
+    let w = text
+        .split_whitespace()
+        .nth(1)?
+        .trim_matches(|c| c == '\'' || c == '"');
+    let home = std::env::var("HOME").ok().filter(|h| h.starts_with('/'));
+    let placed = if w == "~" {
+        std::path::PathBuf::from(home?)
+    } else if let Some(rest) = w.strip_prefix("~/") {
+        std::path::Path::new(&home?).join(rest)
+    } else if w.starts_with('/') {
+        std::path::PathBuf::from(w)
+    } else if w == "-" || w.starts_with('~') || w.starts_with('-') {
+        return None;
+    } else {
+        std::path::Path::new(cwd).join(w)
+    };
+    Some(placed.to_string_lossy().to_string())
 }
 
 /// Programs allowed after a `|` (pure readers: they write nothing but their stdout).

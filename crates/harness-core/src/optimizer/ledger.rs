@@ -2,7 +2,7 @@
 //!
 //! Reads existing harness logs **read-only** and normalizes them into one
 //! [`Observation`] shape, so later steps (mining, knowledge lookup) can ask
-//! one question across sources. It reads four sources:
+//! one question across sources. It reads five sources:
 //!
 //! * [`SourceId::UsageLog`] — the usage telemetry dir written by
 //!   [`crate::usage_log`] (`*.jsonl` day files + `write-failures`).
@@ -25,6 +25,13 @@
 //!   source: the live file holds a NUL-padded line and ts-less skip records
 //!   (observed 2026-12-07), so a strict reader would only ever answer
 //!   `Undetermined` for it (user ruling 2026-12-07: don't use a broken source).
+//! * [`SourceId::DifflogSessions`] — difflog's session-start records
+//!   (`~/.difflog/logs/sessions/*.json`). Each becomes
+//!   `kind = "difflog-session"`, `subject` = `project`, `event = "started"`,
+//!   `ts` = `started_at`, `session` = hashed `session_id`. Shape rules:
+//!   [`read_difflog_sessions`]. The rendered `~/.difflog/logs/*.md` diffs are
+//!   NOT read (they are diff bodies, and none was written after 2026-07-01 —
+//!   observed 2026-12-07).
 //!
 //! # Cannot-determine is not "nothing there" (CLAUDE.md §3)
 //!
@@ -69,7 +76,8 @@
 //! `touched_files` and closure / repro bodies (`cmd`, `excerpt`, …) are NOT
 //! copied; backlog observations carry no session (`session = None`). A tdd
 //! proof's `cmd`, `output_tail`, `red_proof`, `tests` and `counts` are NOT
-//! copied; its raw `author` session id is hashed like the blocks' one.
+//! copied; its raw `author` session id is hashed like the blocks' one. A
+//! difflog record's `start_sha` and raw `session_id` are NOT copied.
 //!
 //! # Read-only
 //!
@@ -88,6 +96,7 @@ pub enum SourceId {
     BlastguardBlocks,
     BacklogDone,
     TddProofs,
+    DifflogSessions,
 }
 
 /// One normalized observation.
@@ -158,6 +167,7 @@ fn parse_lines(
 const LINES: &str = "unparseable line(s)";
 const ROWS: &str = "invalid task row(s)";
 const PROOFS: &str = "invalid proof file(s)";
+const SESSIONS: &str = "invalid session file(s)";
 
 /// `bad_unit` names what `bad_lines` counts in the reason text
 /// ([`LINES`] for the JSONL sources, [`ROWS`] for the TOML backlog store).
@@ -412,6 +422,37 @@ pub fn read_backlog_done(path: &Path) -> SourceReport {
     report(src, path, observations, bad, ROWS, None)
 }
 
+/// The regular files directly in `dir` whose name `select` maps to `Some`,
+/// paired with that value and sorted by name (byte order). Subdirectories
+/// and unselected names are skipped. `Err(reason)` when the dir or an entry
+/// cannot be listed / stat'ed, or a file name is not UTF-8 (it could not be
+/// matched, so it is not silently skipped).
+fn list_files<T: Ord>(
+    dir: &Path,
+    select: impl Fn(&str) -> Option<T>,
+) -> Result<Vec<(String, T)>, String> {
+    let entries = std::fs::read_dir(dir).map_err(|e| format!("cannot list dir ({e})"))?;
+    let mut files = Vec::new();
+    for entry in entries {
+        let e = entry.map_err(|e| format!("cannot list dir ({e})"))?;
+        let ft = e
+            .file_type()
+            .map_err(|e| format!("cannot stat entry ({e})"))?;
+        if !ft.is_file() {
+            continue;
+        }
+        let name = e.file_name();
+        let name = name
+            .to_str()
+            .ok_or_else(|| "non-UTF-8 file name".to_string())?;
+        if let Some(t) = select(name) {
+            files.push((name.to_string(), t));
+        }
+    }
+    files.sort();
+    Ok(files)
+}
+
 /// The phase a proof file name claims (`.red.json` / `.green.json`), or
 /// `None` for a name that is not a tdd proof.
 fn proof_phase_of_name(name: &str) -> Option<&'static str> {
@@ -474,33 +515,10 @@ fn proof_observation(text: &str, name_phase: &str) -> Option<Observation> {
 /// that cannot be listed, or holds a non-UTF-8 file name, is `Undetermined`.
 pub fn read_tdd_proofs(dir: &Path) -> SourceReport {
     let src = SourceId::TddProofs;
-    let entries = match std::fs::read_dir(dir) {
-        Ok(e) => e,
-        Err(e) => return undetermined_report(src, dir, format!("cannot list dir ({e})")),
+    let files = match list_files(dir, proof_phase_of_name) {
+        Ok(f) => f,
+        Err(why) => return undetermined_report(src, dir, why),
     };
-    let mut files = Vec::new();
-    for entry in entries {
-        let e = match entry {
-            Ok(e) => e,
-            Err(e) => return undetermined_report(src, dir, format!("cannot list dir ({e})")),
-        };
-        let ft = match e.file_type() {
-            Ok(t) => t,
-            Err(e) => return undetermined_report(src, dir, format!("cannot stat entry ({e})")),
-        };
-        if !ft.is_file() {
-            continue;
-        }
-        let name = e.file_name();
-        let Some(name) = name.to_str() else {
-            // Cannot be matched against the proof suffixes: not skipped silently.
-            return undetermined_report(src, dir, "non-UTF-8 file name".into());
-        };
-        if let Some(phase) = proof_phase_of_name(name) {
-            files.push((name.to_string(), phase));
-        }
-    }
-    files.sort();
     let mut observations = Vec::new();
     let mut bad = 0usize;
     for (name, phase) in &files {
@@ -513,6 +531,61 @@ pub fn read_tdd_proofs(dir: &Path) -> SourceReport {
         }
     }
     report(src, dir, observations, bad, PROOFS, None)
+}
+
+/// One difflog session-start file as an observation, or `None` if it is not
+/// a record of the known shape (see [`read_difflog_sessions`]).
+fn difflog_observation(text: &str) -> Option<Observation> {
+    let v: serde_json::Value = serde_json::from_str(text).ok()?;
+    let o = v.as_object()?;
+    let id = o.get("session_id")?.as_str()?;
+    if id.is_empty() {
+        return None;
+    }
+    let ts = DateTime::parse_from_rfc3339(o.get("started_at")?.as_str()?)
+        .ok()?
+        .with_timezone(&Utc);
+    let project = o.get("project")?.as_str()?;
+    o.get("start_sha")?.as_str()?;
+    Some(Observation {
+        source: SourceId::DifflogSessions,
+        ts,
+        kind: "difflog-session".to_string(),
+        subject: project.to_string(),
+        sub: None,
+        event: "started".to_string(),
+        original_event: None,
+        session: Some(crate::usage_log::session_hash(id)),
+    })
+}
+
+/// Read difflog's session-start records (`~/.difflog/logs/sessions`) at `dir`.
+///
+/// Only regular files named `*.json` are records; other names and
+/// subdirectories are ignored. Records are read in byte order of their file
+/// names. A record that is not a JSON object with a non-empty string
+/// `session_id`, an RFC 3339 `started_at`, and string `project` and
+/// `start_sha` (either may be empty) is counted in `bad_lines` and makes the
+/// report `Undetermined`. A dir that cannot be listed, or holds a non-UTF-8
+/// file name, is `Undetermined`.
+pub fn read_difflog_sessions(dir: &Path) -> SourceReport {
+    let src = SourceId::DifflogSessions;
+    let names = match list_files(dir, |n| n.ends_with(".json").then_some(())) {
+        Ok(n) => n,
+        Err(why) => return undetermined_report(src, dir, why),
+    };
+    let mut observations = Vec::new();
+    let mut bad = 0usize;
+    for (name, ()) in &names {
+        let parsed = std::fs::read_to_string(dir.join(name))
+            .ok()
+            .and_then(|t| difflog_observation(&t));
+        match parsed {
+            Some(o) => observations.push(o),
+            None => bad += 1,
+        }
+    }
+    report(src, dir, observations, bad, SESSIONS, None)
 }
 
 /// Observations matching `pred` across `reports` (see the module doc for

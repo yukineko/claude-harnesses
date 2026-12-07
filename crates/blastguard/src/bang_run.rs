@@ -617,7 +617,8 @@ pub fn former_ask_offered(
         .then(|| input.tool_input.as_ref()?.get("command")?.as_str())
         .flatten();
     let (offerable, interpreter) = offer_facts(input, command);
-    if !offer_allows(reason, offerable, interpreter) {
+    let claude = claude_home_target(&input.cwd, command);
+    if !offer_allows(reason, offerable, interpreter, claude) {
         return false;
     }
     let Some(command) = command else {
@@ -648,7 +649,7 @@ pub fn former_ask_offered(
             };
             let ok = match analyse_cmd(&probe) {
                 Decision::Allow => true,
-                Decision::Ask(r) => offer_allows(&r, offerable, interpreter),
+                Decision::Ask(r) => offer_allows(&r, offerable, interpreter, claude),
                 Decision::Deny(_) => false,
             };
             if !ok {
@@ -687,7 +688,7 @@ fn pipeline_stage_texts(seg: &str) -> Option<Vec<&str>> {
 }
 
 /// One reason judged by the `former_ask_offer` rules.
-fn offer_allows(reason: &str, offerable: bool, interpreter: bool) -> bool {
+fn offer_allows(reason: &str, offerable: bool, interpreter: bool, claude: bool) -> bool {
     matches!(
         crate::ruleengine::judge_pipeline_overlay(
             &crate::facts::pipeline_overlay::PipelineOverlayFacts::offer(
@@ -695,10 +696,68 @@ fn offer_allows(reason: &str, offerable: bool, interpreter: bool) -> bool {
                 &crate::ruleengine::ask_rule_id(reason).unwrap_or_default(),
                 offerable,
                 interpreter,
+                claude,
             )
         ),
         crate::model::Decision::Allow
     )
+}
+
+/// Ruling 2026-12-08: anything under `$HOME/.claude` (transcripts, memory, settings) is never
+/// offered. True when HOME is unknown, the cwd is at or under it, or any word of `command` (a
+/// relative word placed against the cwd, `~` expanded, `.`/`..` folded lexically) is at or under
+/// it. Deliberately coarse and restrictive: a relative word with a `.claude` path component
+/// also counts (a repo-local `.claude/` dir is refused too). Symlinks are not followed (the
+/// lexical limit; the confined-rm rule itself resolves real paths).
+fn claude_home_target(cwd: &str, command: Option<&str>) -> bool {
+    let Ok(home) = std::env::var("HOME") else {
+        return true;
+    };
+    if !home.starts_with('/') {
+        return true;
+    }
+    let root = format!("{}/.claude", home.trim_end_matches('/'));
+    let fold = |p: &str| -> String {
+        let mut parts: Vec<&str> = Vec::new();
+        for c in p.split('/') {
+            match c {
+                "" | "." => {}
+                ".." => {
+                    parts.pop();
+                }
+                x => parts.push(x),
+            }
+        }
+        format!("/{}", parts.join("/"))
+    };
+    let under = |p: &str| p == root || p.starts_with(&format!("{root}/"));
+    if under(&fold(cwd)) {
+        return true;
+    }
+    let Some(command) = command else {
+        return true;
+    };
+    command
+        .split(|c: char| c.is_whitespace() || matches!(c, ';' | '&' | '|' | '(' | ')' | '<' | '>'))
+        .map(|w| w.trim_matches(|c| c == '\'' || c == '"'))
+        .filter(|w| !w.is_empty())
+        .any(|w| {
+            if w.split('/').any(|c| c == ".claude") && !w.starts_with('/') {
+                // a relative / `~` spelling naming a `.claude` component: cannot be placed
+                // reliably against the real HOME, so it is refused
+                return true;
+            }
+            let abs = if let Some(rest) = w.strip_prefix("~/") {
+                format!("{home}/{rest}")
+            } else if w == "~" {
+                home.clone()
+            } else if w.starts_with('/') {
+                w.to_string()
+            } else {
+                format!("{cwd}/{w}")
+            };
+            under(&fold(&abs))
+        })
 }
 
 /// Program words that run a program text given on the command line and are not

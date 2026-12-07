@@ -52,6 +52,10 @@ pub struct PipelineOverlayFacts {
     /// An interpreter / wrapper word appears in the command, so what would run
     /// is read out of a program text blastguard does not execute.
     pub interpreter_program: bool,
+    /// Some word of the command (or the cwd) is, or may be, under `$HOME/.claude`
+    /// (transcripts, memory, settings): ruling 2026-12-08, never offered. Restrictive
+    /// when HOME is unknown.
+    pub claude_home_target: bool,
 }
 
 impl PipelineOverlayFacts {
@@ -79,11 +83,13 @@ impl PipelineOverlayFacts {
         rule_id: &str,
         bang_offerable: bool,
         interpreter_program: bool,
+        claude_home_target: bool,
     ) -> Self {
         PipelineOverlayFacts {
             rule_id: rule_id.to_string(),
             bang_offerable,
             interpreter_program,
+            claude_home_target,
             ..Self::over(site::FORMER_ASK_OFFER, reason)
         }
     }

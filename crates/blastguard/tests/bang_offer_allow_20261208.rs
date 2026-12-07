@@ -825,6 +825,45 @@ fn worktree_remove_system_path_is_not_allow() {
     }
 }
 
+// ---- ruling 2026-12-08: ~/.claude stays Deny, the worktree container is Allow
+
+/// Any recursive rm under ~/.claude is Deny in the main session.
+#[test]
+fn rm_rf_under_claude_home_stays_deny() {
+    let fx = setup("cl-deny");
+    let claude = fx.base.join("home").join(".claude");
+    std::fs::create_dir_all(claude.join("projects").join("p")).unwrap();
+    std::fs::write(claude.join("projects").join("p").join("t.jsonl"), "x").unwrap();
+    let abs = format!("rm -rf {}", claude.join("projects").display());
+    for (cwd, cmd) in [
+        (claude.clone(), "rm -rf projects".to_string()),
+        (fx.base.join("home"), "rm -rf .claude/projects".to_string()),
+        (fx.base.join("home"), abs),
+    ] {
+        let (d, r) = decision_with(&fx, "main-s", &cwd, &cmd, None);
+        println!("cl-deny {cmd:?} => {d} ({r})");
+        assert_eq!(
+            d, "deny",
+            "recursive rm under ~/.claude must stay Deny: {cmd} => {d} ({r})"
+        );
+    }
+}
+
+/// The container of all worktrees is Allow (losing a worktree only loses work).
+#[test]
+fn rm_rf_worktree_container_is_allow() {
+    let fx = setup("wtc-allow");
+    let src = fx.base.join("home").join("src");
+    std::fs::create_dir_all(src.join(".harness-worktrees").join("wt1")).unwrap();
+    std::fs::write(src.join(".harness-worktrees").join("wt1").join("f"), "x").unwrap();
+    let (d, r) = decision_with(&fx, "main-s", &src, "rm -rf .harness-worktrees", None);
+    println!("wtc-allow => {d} ({r})");
+    assert_eq!(
+        d, "allow",
+        "rm -rf .harness-worktrees must be Allow: {d} ({r})"
+    );
+}
+
 // ---- pipelines: every stage is judged (verifier FAIL 2026-12-08, rework 2)
 
 fn pipe_guard(tag: &str, cmd: &str) {

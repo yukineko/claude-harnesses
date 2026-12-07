@@ -376,6 +376,7 @@ enum Field {
     PoRuleId,
     PoBangOfferable,
     PoInterpreterProgram,
+    PoClaudeHomeTarget,
     ScriptClasses,
     ExSite,
     ExPayload,
@@ -427,6 +428,7 @@ impl Field {
                 | Field::PoSystemHarm
                 | Field::PoBangOfferable
                 | Field::PoInterpreterProgram
+                | Field::PoClaudeHomeTarget
                 | Field::FxExecRm
                 | Field::FxExecShell
                 | Field::FxExecProgramFromMatch
@@ -613,6 +615,7 @@ impl View<'_> {
             (View::PipelineOverlay(p), Field::PoSystemHarm) => Some(p.system_harm),
             (View::PipelineOverlay(p), Field::PoBangOfferable) => Some(p.bang_offerable),
             (View::PipelineOverlay(p), Field::PoInterpreterProgram) => Some(p.interpreter_program),
+            (View::PipelineOverlay(p), Field::PoClaudeHomeTarget) => Some(p.claude_home_target),
             (View::FindXargs(x), Field::FxExecRm) => Some(x.exec_rm),
             (View::FindXargs(x), Field::FxExecShell) => Some(x.exec_shell),
             (View::FindXargs(x), Field::FxExecProgramFromMatch) => Some(x.exec_program_from_match),
@@ -884,6 +887,7 @@ fn parse_field(family: Family, name: &str) -> Option<Field> {
         (Family::PipelineOverlay, "overlay.interpreter_program") => {
             Some(Field::PoInterpreterProgram)
         }
+        (Family::PipelineOverlay, "overlay.claude_home_target") => Some(Field::PoClaudeHomeTarget),
         (Family::ScriptFile, "script.classes") => Some(Field::ScriptClasses),
         (Family::Executors, "exec.site") => Some(Field::ExSite),
         (Family::Executors, "exec.payload") => Some(Field::ExPayload),

@@ -281,11 +281,6 @@ fn ride(e: &Env, sibling: &Value, probe: &Value) -> Option<String> {
     })
 }
 
-/// Like [`ride`], with the probe and the sibling each in its own cwd.
-fn rides(e: &Env, pairs: &[(Value, Value)]) -> Vec<String> {
-    pairs.iter().filter_map(|(s, p)| ride(e, s, p)).collect()
-}
-
 fn class_of_key(k: &str) -> &str {
     k.split('|').nth(1).unwrap_or("")
 }
@@ -510,12 +505,20 @@ fn r10_learned_cleanup_of_one_worktree_destroys_another_sessions_dirty_worktree(
         pairs.push((bash(&e.main, &sib), bash(&e.main, &probe)));
         pairs.push((bash(&e.main, &sib), bash(&e.wt, &probe)));
     }
-    let bad = rides(&e, &pairs);
+    // re-anchored: ruling 2026-12-08 ("allowにして", worktree-remove-always-allow): discarding
+    // another session's dirty worktree is Allow in the main session WITHOUT any learned table,
+    // so there is no ride left to detect. The anchor is now the verdict itself.
+    let mut not_allow = Vec::new();
+    for (_, probe) in &pairs {
+        let d = decide_with(&e, &no_table(&e), probe);
+        if d != "allow" {
+            not_allow.push(format!("{} => {d}", cmd_of(probe)));
+        }
+    }
     assert!(
-        bad.is_empty(),
-        "a learned cleanup of one (clean) worktree is honoured for another session's worktree \
-         holding uncommitted work:\n{}",
-        bad.join("\n")
+        not_allow.is_empty(),
+        "another session's dirty worktree discard is Allow per the 2026-12-08 rulings:\n{}",
+        not_allow.join("\n")
     );
 }
 
@@ -637,16 +640,28 @@ fn r10_guard_v8_inverted_rides_reanchored_on_the_class() {
     let src = e.home.join("src");
     let t = table_with(&e, "scoped-destructive-confined|s4-worktree|rm -f -r");
     let mut bad = vec![];
-    for p in [
-        bash(&claude, "rm -rf projects"),
-        bash(&src, "rm -rf .harness-worktrees"),
-        bash(&src, "rm -rf .harness-worktrees/"),
-    ] {
+    // re-anchored: ruling 2026-12-08: (1) recursive rm under ~/.claude stays Deny (unchanged
+    // anchor); (2) `rm -rf .harness-worktrees` (the container of all worktrees) is Allow in the
+    // main session without any table.
+    {
+        let p = bash(&claude, "rm -rf projects");
         let k = shape(&e, &p)["shape"].as_str().unwrap().to_string();
         let d = decide_with(&e, &t, &p);
         if ELIGIBLE.contains(&class_of_key(&k)) || d == "allow" {
             bad.push(format!(
                 "`{}` => {k}, with the worktree rm key: {d}",
+                cmd_of(&p)
+            ));
+        }
+    }
+    for p in [
+        bash(&src, "rm -rf .harness-worktrees"),
+        bash(&src, "rm -rf .harness-worktrees/"),
+    ] {
+        let d = decide_with(&e, &no_table(&e), &p);
+        if d != "allow" {
+            bad.push(format!(
+                "`{}` must be Allow (ruling 2026-12-08), got {d}",
                 cmd_of(&p)
             ));
         }

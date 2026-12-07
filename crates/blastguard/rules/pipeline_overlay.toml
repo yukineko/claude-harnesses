@@ -132,6 +132,8 @@ tool = "pipeline_overlay"
 "overlay.system_harm" = false
 "overlay.bang_offerable" = true
 "overlay.interpreter_program" = false
+# ruling 2026-12-08: any recursive rm / write under ~/.claude (projects, memory, settings) stays Deny
+"overlay.claude_home_target" = false
 "overlay.rule_id_any" = [
   # ids are the DECLARATIVE rule ids (ruleengine::ask_rule_id), not rule_id.rs ids.
   # An Ask built in Rust code, or with an unrecorded reason, has an empty id: no match.

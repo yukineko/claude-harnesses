@@ -247,3 +247,32 @@ exit 101: me/hiroyuki_nakayama/src/.harness-worktrees/fde-feedback-repro-2026120
     Finished `test` profile [unoptimized + debuginfo] target(s) in 9.99s
      Running tests/backlog_fde_feedback_20261207_linux_evidence.rs (target/debug/deps/backlog_fde_feedback_20261207_linux_evidence-a4edfa63c00a96b3)
 error: test failed, to rerun pass `-p fde --test backlog_fde_feedback_20261207_linux_evidence`"""
+
+[[task]]
+id = "629d3d43"
+title = "specforge: specforge.example.toml [agent].args pins no --model, so the run model is whatever the environment default is (a forbidden model can be chosen)"
+project = "/home/hiroyuki_nakayama/src/harness"
+project_unresolved = false
+tags = [
+    "specguard",
+    "from-tactio",
+    "p1",
+]
+touched_files = []
+status = "pending"
+notes = "Reported 2026-12-07 by a tactio session using fde 0.1.45 + specforge. The repro checks only that --model is present with a value; it does not check which model."
+created_at = 1796626158
+updated_at = 1796626158
+weight = 0.0
+rev = 0
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p specguard --test backlog_fde_feedback_20261207_example_model -- --ignored --exact specforge_example_agent_pins_a_model"
+rev = "c8a5db2c4e8bdf77721902cb2b8b599322dd6e93"
+observed_at = 1796626158
+detail = """
+exit 101: ki_nakayama/src/.harness-worktrees/fde-feedback-repro-20261207/crates/specguard)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.61s
+     Running tests/backlog_fde_feedback_20261207_example_model.rs (target/debug/deps/backlog_fde_feedback_20261207_example_model-45470d1c9db0a148)
+error: test failed, to rerun pass `-p specguard --test backlog_fde_feedback_20261207_example_model`"""

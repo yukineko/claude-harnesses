@@ -106286,3 +106286,58 @@ rev = "50953f71c187b9e24154789060c5b7285d303628"
 kind = "not-executed"
 executed = false
 note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"
+
+[[task]]
+id = "9f1b5de6"
+title = "flow stop-gate: a session-worktrees bucket record makes a non-/flow session a driver; blocks every stop with ENOENT after the worktree is removed"
+project = "/home/hiroyuki_nakayama/src/harness"
+project_unresolved = false
+tags = []
+touched_files = []
+status = "done"
+notes = "flow::probes::scan_registry scans every bucket under ~/.backlog/drivers, so the record scripts/session-worktree-init.py writes for every session in the session-worktrees bucket (reap bookkeeping, SESSION_WORKTREE_BUCKET) counts as a /flow driver registration. Observed 2026-12-07 (session a532292d, never ran /flow): after its session worktree was removed, every stop was blocked with: cannot run .../backlog driver status --project /home/hiroyuki_nakayama/src/.harness-worktrees/session-a532292d: No such file or directory (os error 2). RED test committed in 62cbc59ba."
+created_at = 1796609821
+updated_at = 1796610083
+weight = 0.0
+rev = 1
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -j 1 -p flow --test stop_gate_session_worktree_bucket_red_20261207 -- --test-threads=1"
+rev = "62cbc59baaf7f7426ce5fdb3b53e88448401a339"
+observed_at = 1796609821
+detail = """
+exit 101: ki_nakayama/src/.harness-worktrees/backlog-add-no-push-20261207/crates/flow)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.74s
+     Running tests/stop_gate_session_worktree_bucket_red_20261207.rs (target/debug/deps/stop_gate_session_worktree_bucket_red_20261207-2369edf6955eb93a)
+error: test failed, to rerun pass `-p flow --test stop_gate_session_worktree_bucket_red_20261207`"""
+
+[task.closure]
+reason = "fixed"
+
+[task.closure.green]
+runner = "cargo-test"
+cmd = "cargo test -j 1 -p flow --test stop_gate_session_worktree_bucket_red_20261207 -- --test-threads=1"
+exit = 0
+passed = 2
+rev = "0300f99ed1bc3f4e1154f95171ca488a6808becc"
+observed_at = 1796610083
+output_digest = "sha256:d096ac553f46f6d5d451719d9251b1460685aafa80d692f0400b898379811ea7"
+excerpt = """
+
+running 2 tests
+test control_project_bucket_record_is_still_a_driver ... ok
+test session_worktrees_bucket_record_is_not_a_flow_driver ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+   Compiling flow v0.2.54 (/home/hiroyuki_nakayama/src/.harness-worktrees/flow-fix-9f1b5de6/crates/flow)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.79s
+     Running tests/stop_gate_session_worktree_bucket_red_20261207.rs (target/debug/deps/stop_gate_session_worktree_bucket_red_20261207-25a1c7f656bbb1da)
+"""
+
+[task.closure.red]
+rev = "62cbc59baaf7f7426ce5fdb3b53e88448401a339"
+kind = "not-executed"
+executed = false
+note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"

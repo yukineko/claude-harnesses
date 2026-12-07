@@ -269,3 +269,31 @@ error: 3 targets failed:
     `-p blastguard --test dangling_outward_symlink_red_20261208`
     `-p blastguard --test format_built_system_rm_red_20261208`
     `-p blastguard --test source_git_work_tree_redirect_red_20261208`"""
+
+[[task]]
+id = "363728fc"
+title = "scratchpad 内 rm -rf / git clean と自分の symlink 本体の rm が Deny される誤検知を直す"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "false-positive",
+    "blastguard",
+]
+touched_files = []
+status = "pending"
+notes = "stale RED triage 2026-12-08。rm -rf <scratchpad>/build, git clean -ffdx (scratchpad fixture), rm m (symlink 本体) が Deny。subagent と main 再実行でも 'former Ask, denied for autonomous operation ... confined to /private/tmp' (relay bgr-7c5a412f1b69)。根拠 deletion-and-scratch / false-positives-not-tolerated。RED: scratchpad_and_symlink_rm_fp_red_20261208.rs。"
+created_at = 1796668558
+updated_at = 1796668558
+weight = 0.0
+rev = 0
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p blastguard --test scratchpad_and_symlink_rm_fp_red_20261208 -- --include-ignored"
+rev = "7999b8b1f62cbcef7ef64993dee7d03a09ad90fb"
+observed_at = 1796668558
+detail = """
+exit 101: rd v0.2.1498 (/Users/yuki/src/.harness-worktrees/stale-reds-triage/crates/blastguard)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.44s
+     Running tests/scratchpad_and_symlink_rm_fp_red_20261208.rs (target/debug/deps/scratchpad_and_symlink_rm_fp_red_20261208-854cb2632d0a5316)
+error: test failed, to rerun pass `-p blastguard --test scratchpad_and_symlink_rm_fp_red_20261208`"""

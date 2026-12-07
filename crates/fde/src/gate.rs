@@ -50,7 +50,7 @@
 //!      Bash) lies under it — joined onto the cwd lexically or through
 //!      [`canonical_lenient`]. Otherwise, a word whose canonicalization fails
 //!      with an error other than `NotFound` (e.g. `notes.txt/x`, `notes.txt` a
-//!      file), or an unresolvable word (step 6: `$`, backtick, unquoted glob or
+//!      file), or an unresolvable word (step 6: `$`, backtick, unsafe glob (`..`, absolute, `~`, `=`, dot-leading; safe globs are expanded by `globexp`) or
 //!      brace, `~user`, `~` with `HOME` unset, a dangling backslash, an
 //!      unterminated quote; user ruling 2026-11-04), makes the call
 //!      `Undetermined` (deny) for the gone target, with a reason naming the
@@ -515,20 +515,39 @@ fn lexical_join(base: &Path, rel: &Path) -> PathBuf {
 /// `raw_cwd` (as given); `HOME` from the environment expands `~`.
 fn bash_words(command: &str, cwd: &Path, raw_cwd: &Path) -> Vec<BashWord> {
     let home = std::env::var("HOME").ok();
-    crate::bashwords::word_paths(command, home.as_deref())
-        .into_iter()
-        .map(|w| match w {
+    let path_word = |spelled: &str, rel: &Path| BashWord::Path {
+        spelled: spelled.to_string(),
+        canonical: canonical_lenient(&cwd.join(rel)),
+        raw: lexical_join(raw_cwd, rel),
+    };
+    let mut out = Vec::new();
+    for w in crate::bashwords::word_paths(command, home.as_deref()) {
+        match w {
             crate::bashwords::WordPath::Literal { spelled, path } => {
-                let rel = Path::new(&path);
-                BashWord::Path {
-                    spelled,
-                    canonical: canonical_lenient(&cwd.join(rel)),
-                    raw: lexical_join(raw_cwd, rel),
+                out.push(path_word(&spelled, Path::new(&path)));
+            }
+            crate::bashwords::WordPath::Glob { spelled, pattern } => {
+                // Expand in the cwd; every match is judged like a literal word
+                // (so a symlink reaching the target denies). No match: the
+                // shell passes the pattern through literally. Undetermined
+                // (non-NotFound IO error, too many candidates): deny.
+                match crate::globexp::expand(cwd, &pattern) {
+                    Ok(m) if m.is_empty() => out.push(path_word(
+                        &spelled,
+                        Path::new(&crate::globexp::unescape(&pattern)),
+                    )),
+                    Ok(m) => out.extend(m.iter().map(|p| path_word(&spelled, p))),
+                    Err(why) => out.push(BashWord::Unresolvable(format!(
+                        "the Bash word `{spelled}` is a glob the fde gate cannot expand: {why}"
+                    ))),
                 }
             }
-            crate::bashwords::WordPath::Unresolvable { why } => BashWord::Unresolvable(why),
-        })
-        .collect()
+            crate::bashwords::WordPath::Unresolvable { why } => {
+                out.push(BashWord::Unresolvable(why));
+            }
+        }
+    }
+    out
 }
 
 /// Whether the request touches the gone root `root`: `Hit` when the raw or

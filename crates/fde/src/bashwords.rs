@@ -11,7 +11,10 @@
 //!   backslash escapes the next character (backslash-newline is a line
 //!   continuation and vanishes).
 //! * A word is *unresolvable* when it contains an unquoted or double-quoted
-//!   `$` or backtick, an unquoted `*`, `?`, `[` or `{`, ends in a dangling
+//!   `$` or backtick, an unquoted `{`, an unsafe glob (an unquoted `*`, `?` or
+//!   `[` in a word that is absolute, `~`-leading, has `..`, `=`, or a
+//!   dot-leading glob component; a safe one becomes [`WordPath::Glob`], which
+//!   the gate expands in the cwd), ends in a dangling
 //!   unquoted backslash, or starts with an unquoted `~` not followed by `/` or
 //!   the end of the word (`~user`). A leading `~` / `~/` expands to `$HOME`;
 //!   with `HOME` unset or empty the word is unresolvable.
@@ -33,6 +36,8 @@ struct Word {
     spelled: String,
     chars: Vec<(char, bool)>,
     expansion: Option<char>,
+    /// An unquoted `*`, `?` or `[` (a pathname-expansion glob) was seen.
+    glob: bool,
 }
 
 /// What one word of the command can be turned into.
@@ -40,6 +45,12 @@ struct Word {
 pub enum WordPath {
     /// A literal path text (relative or absolute), with the word it came from.
     Literal { spelled: String, path: String },
+    /// A *safe relative glob*: the whole word is a relative pattern with an
+    /// unquoted `*`, `?` or `[`, and no `..` / absolute / `~` / `=` /
+    /// dot-leading glob component (`$`, backtick and brace never get here).
+    /// The caller expands it in the payload cwd. Quoted characters are folded
+    /// into `pattern` as backslash-escaped literals.
+    Glob { spelled: String, pattern: String },
     /// The gate cannot resolve this word; `why` names the word.
     Unresolvable { why: String },
 }
@@ -70,6 +81,10 @@ pub fn word_paths(command: &str, home: Option<&str>) -> Vec<WordPath> {
             });
             continue;
         }
+        if w.glob {
+            out.push(glob_word(w));
+            continue;
+        }
         let mut candidates: Vec<&[(char, bool)]> = vec![&w.chars];
         if let Some(k) = w
             .chars
@@ -97,6 +112,58 @@ pub fn word_paths(command: &str, home: Option<&str>) -> Vec<WordPath> {
         }
     }
     out
+}
+
+/// Classify a word that has an unquoted glob character: a safe relative glob
+/// ([`WordPath::Glob`]) or `Unresolvable`. Safe means: not absolute, not
+/// `~`-leading, no `..` component, no unquoted `=` (an option value could hide
+/// an absolute path), and no glob component starting with `.` (bash may let
+/// `.*` match `..`).
+fn glob_word(w: &Word) -> WordPath {
+    let no = |what: &str| WordPath::Unresolvable {
+        why: format!(
+            "the Bash word `{}` is a glob that {what}, so the fde gate cannot show it stays \
+             clear of the target",
+            w.spelled
+        ),
+    };
+    let bad_component =
+        |comp: &str, comp_glob: bool| comp == ".." || (comp_glob && comp.starts_with('.'));
+    if matches!(w.chars.first(), Some(&('/', _)) | Some(&('~', false))) {
+        return no("is absolute or starts with `~`");
+    }
+    if w.chars.iter().any(|&(c, q)| c == '=' && !q) {
+        return no("contains `=`");
+    }
+    let mut pattern = String::new();
+    let mut comp = String::new();
+    let mut comp_glob = false;
+    for &(c, q) in &w.chars {
+        if c == '/' {
+            if bad_component(&comp, comp_glob) {
+                return no("has a `..` or dot-leading glob component");
+            }
+            comp.clear();
+            comp_glob = false;
+            pattern.push('/');
+            continue;
+        }
+        comp.push(c);
+        if !q && "*?[".contains(c) {
+            comp_glob = true;
+        }
+        if q && "*?[]\\".contains(c) {
+            pattern.push('\\');
+        }
+        pattern.push(c);
+    }
+    if bad_component(&comp, comp_glob) {
+        return no("has a `..` or dot-leading glob component");
+    }
+    WordPath::Glob {
+        spelled: w.spelled.clone(),
+        pattern,
+    }
 }
 
 /// The literal text of `chars`, with a leading unquoted `~` / `~/` expanded
@@ -129,6 +196,7 @@ fn lex(command: &str) -> Result<Vec<Word>, String> {
         start: usize,
         chars: Vec<(char, bool)>,
         expansion: Option<char>,
+        glob: bool,
     }
     fn finish(words: &mut Vec<Word>, cur: Option<Cur>, command: &str, end: usize) {
         if let Some(c) = cur {
@@ -139,6 +207,7 @@ fn lex(command: &str) -> Result<Vec<Word>, String> {
                 spelled: command[c.start..end].to_string(),
                 chars: c.chars,
                 expansion: c.expansion,
+                glob: c.glob,
             });
         }
     }
@@ -154,6 +223,7 @@ fn lex(command: &str) -> Result<Vec<Word>, String> {
             start: i,
             chars: Vec::new(),
             expansion: None,
+            glob: false,
         });
         match c {
             '\'' => loop {
@@ -192,8 +262,10 @@ fn lex(command: &str) -> Result<Vec<Word>, String> {
                 }
             },
             _ => {
-                if "$`*?[{".contains(c) {
+                if "$`{".contains(c) {
                     w.expansion.get_or_insert(c);
+                } else if "*?[".contains(c) {
+                    w.glob = true;
                 }
                 w.chars.push((c, false));
             }
@@ -213,6 +285,7 @@ mod tests {
             .map(|w| match w {
                 WordPath::Literal { path, .. } => path,
                 WordPath::Unresolvable { why } => format!("!{why}"),
+                WordPath::Glob { pattern, .. } => format!("glob:{pattern}"),
             })
             .collect()
     }
@@ -234,8 +307,6 @@ mod tests {
             "echo $HOME",
             "echo \"$HOME\"",
             "echo `pwd`",
-            "ls *",
-            "ls [ab]",
             "echo {a,b}",
             "ls ~root",
             "echo 'abc",

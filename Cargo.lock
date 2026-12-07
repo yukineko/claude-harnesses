@@ -127,14 +127,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d3fb67a6e08acf24fdeccbac2cb6ac4305825bd1f117462e0e6f2f193345ad56"
 
 [[package]]
-name = "askrelay"
-version = "0.1.8"
-dependencies = [
- "harness-core",
- "serde_json",
-]
-
-[[package]]
 name = "autocfg"
 version = "1.5.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -973,7 +965,7 @@ dependencies = [
 
 [[package]]
 name = "harness-core"
-version = "0.2.173"
+version = "0.2.174"
 dependencies = [
  "anyhow",
  "chrono",
@@ -1329,7 +1321,7 @@ checksum = "04744f49eae99ab78e0d5c0b603ab218f515ea8cfe5a456d7629ad883a3b6e7d"
 
 [[package]]
 name = "overwatch"
-version = "0.2.134"
+version = "0.2.135"
 dependencies = [
  "anyhow",
  "clap",

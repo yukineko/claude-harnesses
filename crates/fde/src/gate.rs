@@ -223,6 +223,13 @@ fn parse(payload: &str) -> Determination<Request> {
 /// than `NotFound` occurs (permission denied, a file used as a directory, …).
 #[track_caller]
 pub fn canonical_lenient(p: &Path) -> Determination<PathBuf> {
+    canonical_lenient_depth(p, 0)
+}
+
+/// Maximum number of dangling symlinks followed by [`canonical_lenient`].
+const MAX_DANGLING_HOPS: usize = 40;
+
+fn canonical_lenient_depth(p: &Path, depth: usize) -> Determination<PathBuf> {
     if !p.is_absolute() {
         return Determination::undetermined(format!("path {} is not absolute", p.display()));
     }
@@ -248,7 +255,46 @@ pub fn canonical_lenient(p: &Path) -> Determination<PathBuf> {
                 }
                 return Determination::known(base);
             }
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => continue,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+                // `prefix` may be a dangling symlink: canonicalize fails on it
+                // although a write through it creates the link's target. Follow
+                // it by hand; undetermined when that cannot be done.
+                match std::fs::symlink_metadata(&prefix) {
+                    Ok(m) if m.file_type().is_symlink() => {
+                        if depth >= MAX_DANGLING_HOPS {
+                            return Determination::undetermined(format!(
+                                "path {} follows more than {MAX_DANGLING_HOPS} dangling symlinks",
+                                p.display()
+                            ));
+                        }
+                        let link = match std::fs::read_link(&prefix) {
+                            Ok(l) => l,
+                            Err(e) => {
+                                return Determination::undetermined(format!(
+                                    "dangling symlink {} cannot be read: {e}",
+                                    prefix.display()
+                                ))
+                            }
+                        };
+                        let mut next = match prefix.parent() {
+                            Some(parent) => parent.join(link),
+                            None => link,
+                        };
+                        for c in &comps[n..] {
+                            next.push(c.as_os_str());
+                        }
+                        return canonical_lenient_depth(&next, depth + 1);
+                    }
+                    Ok(_) => continue,
+                    Err(e) if e.kind() == std::io::ErrorKind::NotFound => continue,
+                    Err(e) => {
+                        return Determination::undetermined(format!(
+                            "path {} cannot be inspected: {e}",
+                            prefix.display()
+                        ))
+                    }
+                }
+            }
             Err(e) => {
                 return Determination::undetermined(format!(
                     "path {} cannot be canonicalized: {e}",

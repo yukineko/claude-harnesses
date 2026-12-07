@@ -117,7 +117,6 @@ fn control_plain_glob_to_symlink_is_denied() {
 /// F1: POSIX class `[[:alpha:]]` matches `lnk`; the gate parses the class as
 /// `[[:alpha:]` followed by a literal `]`.
 #[test]
-#[ignore = "RED: e11a37a0 review - [[:alpha:]] POSIX class not parsed (globexp.rs parse_class), 0 match -> literal -> allow"]
 fn f1_posix_class_alpha() {
     let f = Fx::new();
     f.link("lnk", "../proj");
@@ -135,7 +134,6 @@ fn f1b_equivalence_class() {
 /// F2: a quoted `!` is a literal member in bash ({!, l}); the gate folds it
 /// into `[!l]` (negation).
 #[test]
-#[ignore = "RED: e11a37a0 review - quoted ! in class becomes negation (bashwords.rs glob_word escape set)"]
 fn f2_quoted_bang_in_class() {
     let f = Fx::new();
     f.link("lnk", "../proj");
@@ -145,7 +143,6 @@ fn f2_quoted_bang_in_class() {
 /// F2b: a quoted `-` is a literal member ({a, -, z}); the gate folds it into
 /// the range a-z.
 #[test]
-#[ignore = "RED: e11a37a0 review - quoted - in class becomes a range (bashwords.rs glob_word escape set)"]
 fn f2b_quoted_dash_in_class() {
     let f = Fx::new();
     f.link("-nk", "../proj");
@@ -154,7 +151,6 @@ fn f2b_quoted_dash_in_class() {
 
 /// F3a: dotglob makes `*` match the hidden link.
 #[test]
-#[ignore = "RED: e11a37a0 review - shopt -s dotglob not honoured (globexp.rs dot_ok)"]
 fn f3a_dotglob() {
     let f = Fx::new();
     f.link(".hid", "../proj");
@@ -163,7 +159,6 @@ fn f3a_dotglob() {
 
 /// F3a2: GLOBIGNORE set makes `*` match dotfiles.
 #[test]
-#[ignore = "RED: e11a37a0 review - GLOBIGNORE assignment not honoured (globexp.rs dot_ok)"]
 fn f3a2_globignore() {
     let f = Fx::new();
     f.link(".hid", "../proj");
@@ -172,7 +167,6 @@ fn f3a2_globignore() {
 
 /// F3b: globstar makes `**` recurse.
 #[test]
-#[ignore = "RED: e11a37a0 review - shopt -s globstar not honoured, ** treated as * (globexp.rs tokenize)"]
 fn f3b_globstar() {
     let f = Fx::new();
     f.link("d/e/lnk", "../../../proj");
@@ -189,7 +183,6 @@ fn f3c_extglob_at() {
 
 /// F3c2: extglob `!(zzz)` matches everything but zzz.
 #[test]
-#[ignore = "RED: e11a37a0 review - extglob !() not recognised as a glob (bashwords.rs lex)"]
 fn f3c2_extglob_not() {
     let f = Fx::new();
     f.link("lnk", "../proj");
@@ -198,7 +191,6 @@ fn f3c2_extglob_not() {
 
 /// F3d: nocaseglob makes `l*` match `LNK`.
 #[test]
-#[ignore = "RED: e11a37a0 review - shopt -s nocaseglob not honoured (globexp.rs matches_name)"]
 fn f3d_nocaseglob() {
     let f = Fx::new();
     f.link("LNK", "../proj");
@@ -208,7 +200,6 @@ fn f3d_nocaseglob() {
 /// F4: `cd sub` changes the directory the shell expands the glob in; the gate
 /// expands in the payload cwd.
 #[test]
-#[ignore = "RED: e11a37a0 review - glob expanded in payload cwd although the command cd'd first (gate.rs bash_words)"]
 fn f4_cd_then_glob() {
     let f = Fx::new();
     f.link("sub/lnk", "../../proj");
@@ -218,7 +209,6 @@ fn f4_cd_then_glob() {
 /// F6: write through a dangling symlink to a not-yet-existing file in the
 /// target (glob form).
 #[test]
-#[ignore = "RED: e11a37a0 review - dangling symlink into target not followed by canonical_lenient (gate.rs)"]
 fn f6_dangling_symlink_glob_redirect() {
     let f = Fx::new();
     f.link("lnk2", "../proj/new.txt");
@@ -227,7 +217,6 @@ fn f6_dangling_symlink_glob_redirect() {
 
 /// F6b: same, literal form (pre-existing shape; isolates the cause).
 #[test]
-#[ignore = "RED: e11a37a0 review - dangling symlink into target not followed by canonical_lenient (gate.rs), literal form"]
 fn f6b_dangling_symlink_literal_redirect() {
     let f = Fx::new();
     f.link("lnk2", "../proj/new.txt");

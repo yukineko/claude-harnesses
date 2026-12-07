@@ -70,6 +70,20 @@ pub fn word_paths(command: &str, home: Option<&str>) -> Vec<WordPath> {
         }
     };
     let mut out = Vec::new();
+    // `!(..)` / `@(..)` / `+(..)` are extglobs only after `shopt -s extglob`;
+    // the lexer splits them at `(` so no word looks like a glob. With any
+    // shell-state word present, an extglob opener anywhere is undetermined.
+    if let Some(what) = shell_state_word(&words) {
+        if ["!(", "@(", "+("].iter().any(|p| command.contains(p)) {
+            out.push(WordPath::Unresolvable {
+                why: format!(
+                    "the Bash command uses `{what}` and an extglob opener (`!(`, `@(`, `+(`), \
+                     which the fde gate cannot expand, so it cannot show the command stays clear \
+                     of the target"
+                ),
+            });
+        }
+    }
     for w in &words {
         if let Some(c) = w.expansion {
             out.push(WordPath::Unresolvable {
@@ -82,7 +96,17 @@ pub fn word_paths(command: &str, home: Option<&str>) -> Vec<WordPath> {
             continue;
         }
         if w.glob {
-            out.push(glob_word(w));
+            out.push(match shell_state_word(&words) {
+                Some(what) => WordPath::Unresolvable {
+                    why: format!(
+                        "the Bash word `{}` is a glob but the command also uses `{what}`, which \
+                         can change how or where the shell expands it, so the fde gate cannot \
+                         show it stays clear of the target",
+                        w.spelled
+                    ),
+                },
+                None => glob_word(w),
+            });
             continue;
         }
         let mut candidates: Vec<&[(char, bool)]> = vec![&w.chars];
@@ -114,6 +138,63 @@ pub fn word_paths(command: &str, home: Option<&str>) -> Vec<WordPath> {
     out
 }
 
+/// A word of the command that changes shell state the gate does not model
+/// (glob options, the directory globs expand in): `shopt`, `set`,
+/// `GLOBIGNORE`, `cd`, `pushd`, `popd`. Deliberately position-blind: a false
+/// hit only turns a glob into a deny, a miss would be a fail-open.
+fn shell_state_word(words: &[Word]) -> Option<String> {
+    for w in words {
+        let text: String = w.chars.iter().map(|&(c, _)| c).collect();
+        if text.contains("GLOBIGNORE")
+            || matches!(
+                text.as_str(),
+                "shopt" | "set" | "cd" | "pushd" | "popd" | "chdir" | "builtin" | "command"
+            )
+        {
+            return Some(text);
+        }
+    }
+    None
+}
+
+/// Whether the glob `chars` has a bracket class the gate cannot expand exactly:
+/// a POSIX class / equivalence class / collating symbol (`[:`, `[=`, `[.`), or
+/// a quoted character inside the brackets.
+fn has_inexact_class(chars: &[(char, bool)]) -> bool {
+    let mut i = 0;
+    while i < chars.len() {
+        if chars[i] != ('[', false) {
+            i += 1;
+            continue;
+        }
+        let mut j = i + 1;
+        if matches!(chars.get(j), Some(&('!', false)) | Some(&('^', false))) {
+            j += 1;
+        }
+        if chars.get(j) == Some(&(']', false)) {
+            j += 1;
+        }
+        let end = (j..chars.len()).find(|&k| chars[k] == (']', false));
+        let Some(end) = end else {
+            // No closing bracket: the shell takes `[` literally.
+            i += 1;
+            continue;
+        };
+        let inner = &chars[i + 1..end];
+        if inner.iter().any(|&(_, q)| q) {
+            return true;
+        }
+        if inner
+            .windows(2)
+            .any(|p| p[0].0 == '[' && matches!(p[1].0, ':' | '=' | '.'))
+        {
+            return true;
+        }
+        i = end + 1;
+    }
+    false
+}
+
 /// Classify a word that has an unquoted glob character: a safe relative glob
 /// ([`WordPath::Glob`]) or `Unresolvable`. Safe means: not absolute, not
 /// `~`-leading, no `..` component, no unquoted `=` (an option value could hide
@@ -134,6 +215,9 @@ fn glob_word(w: &Word) -> WordPath {
     }
     if w.chars.iter().any(|&(c, q)| c == '=' && !q) {
         return no("contains `=`");
+    }
+    if has_inexact_class(&w.chars) {
+        return no("has a bracket class the gate cannot expand exactly");
     }
     let mut pattern = String::new();
     let mut comp = String::new();

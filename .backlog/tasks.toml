@@ -437,6 +437,8 @@ notes = '''main セッション blastguard 0.2.1489 hook で観測。echo a | py
 created_at = 1796670180
 updated_at = 1796670180
 weight = 0.0
+issue_number = 2097
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2097"
 rev = 0
 
 [task.repro]

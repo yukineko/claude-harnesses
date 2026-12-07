@@ -468,6 +468,8 @@ notes = "user 裁定 2026-12-08 (memory ruling-20261208-safe-forms-allowlist): b
 created_at = 1796672920
 updated_at = 1796672920
 weight = 0.0
+issue_number = 2098
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2098"
 rev = 0
 
 [task.repro]

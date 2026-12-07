@@ -334,3 +334,33 @@ exit 101: ed; 0 ignored; 0 measured; 1 filtered out; finished in 0.08s
     Finished `test` profile [unoptimized + debuginfo] target(s) in 0.10s
      Running tests/backlog_20261120_done_inline_close_no_git_identity.rs (target/debug/deps/backlog_20261120_done_inline_close_no_git_identity-80b0d21f1669b8bb)
 error: test failed, to rerun pass `-p backlog --test backlog_20261120_done_inline_close_no_git_identity`"""
+
+[[task]]
+id = "f928c2bd"
+title = "specforge: [project].target_root is not supported, so normalize neither tells the agent where the target is nor runs it there (fde root = state dir)"
+project = "/home/hiroyuki_nakayama/src/harness"
+project_unresolved = false
+tags = [
+    "specguard",
+    "from-tactio",
+    "p1",
+]
+touched_files = []
+status = "pending"
+notes = "Reported 2026-12-07 by a tactio session (fde 0.1.45 + specforge). With [project] root = . (the fde state dir, as SKILL.md says) the normalize agent read a different version of the files. User ruling 2026-12-07: add [project].target_root; use it in the normalize prompt and as the agent cwd. Repro: both tests in the file (prompt contains target_root; agent cwd = target_root); today the config parse rejects the unknown key."
+created_at = 1796628207
+updated_at = 1796628207
+weight = 0.0
+rev = 0
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p specguard --test backlog_fde_feedback_20261207_target_root -- --ignored"
+rev = "b6e844d88f4f474a0474a1e912dfaa4ff687291a"
+observed_at = 1796628207
+detail = """
+exit 101:  FAILED. 0 passed; 2 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.09s
+
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.85s
+     Running tests/backlog_fde_feedback_20261207_target_root.rs (target/debug/deps/backlog_fde_feedback_20261207_target_root-741999218c93f7e0)
+error: test failed, to rerun pass `-p specguard --test backlog_fde_feedback_20261207_target_root`"""

@@ -193,14 +193,12 @@ fn add_then_done_closes_inline(e: &Env) {
 }
 
 #[test]
-#[ignore = "RED(4a769d2c): on a host whose git user.name is empty (this WSL host, 2026-12-07) commit-tree exits 128 'empty ident name' and add fails — remove when fixed"]
 fn auto_detected_identity_add_then_done_closes_inline() {
     let e = setup("auto", false);
     add_then_done_closes_inline(&e);
 }
 
 #[test]
-#[ignore = "backlog 410e9514: RED observed 2026-11-20 on macOS: with no detectable git author identity, add's commit-tree exits 128 'Author identity unknown' and add fails before done's inline close is reached — remove when fixed"]
 fn no_detectable_identity_add_then_done_closes_inline() {
     let e = setup("none", true);
     let (ok, out) = author_ident_probe(&e);

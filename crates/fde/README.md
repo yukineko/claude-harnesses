@@ -76,8 +76,13 @@ escapes, `;&|()<>` operators, redirect targets, `~` as `$HOME`, the value of
 `--opt=value` / `NAME=value`); each word is resolved against the payload cwd
 and canonicalized (symlinks followed), so `../proj/x`, `rm -rf proj` from the
 parent or `link/x` through a symlink are caught. While a target is guarded, a
-word the gate cannot resolve (`$`, backtick, unquoted glob or `{`, `~user`, an
+word the gate cannot resolve (`$`, backtick, unsafe glob or `{`, `~user`, an
 unterminated quote) or cannot canonicalize denies the call as undetermined.
+A *safe relative glob* (no `..`, not absolute, no `~` / `=`, no dot-leading
+glob component; user ruling 2026-12-07) is expanded by the gate itself in the
+cwd and every match is canonicalized: any match reaching the target (through
+a symlink too) denies, no match is treated as the literal path, and an
+expansion that cannot be determined (non-NotFound IO error) denies.
 Not seen: aliases / functions / `PATH` resolution, `cd` inside the command,
 paths computed at run time; here-doc bodies are lexed as words. There is
 one exception: an exact single `fde status`, `fde report` or `fde begin`
@@ -99,7 +104,7 @@ registered target whose root directory was deleted is "gone": it no longer
 blocks unrelated, fully resolvable work, but its former path stays denied with
 a reason naming `fde forget`, and `fde status <root>` exits 1 saying `gone`.
 While a target is gone, a Bash call with a word the gate cannot resolve (`$`,
-backtick, unquoted glob or `{`, `~user`, an unterminated quote) or cannot
+backtick, unsafe glob or `{`, `~user`, an unterminated quote) or cannot
 canonicalize is denied as undetermined, with a reason asking the human to run
 `! fde forget <root>` (user ruling 2026-11-04). A root that cannot
 be stat'ed (other than not-found), or a corrupt registration, still denies

@@ -64,7 +64,7 @@
 //! longer exists ("gone") no longer blocks unrelated, fully resolvable work;
 //! its former path stays denied with a reason naming `fde forget`, and so
 //! (user ruling 2026-11-04) does any Bash call with a word the gate cannot
-//! resolve (`$`, backtick, glob, brace, `~user`, unterminated quote, …) or
+//! resolve (`$`, backtick, unsafe glob, brace, `~user`, unterminated quote, …) or
 //! canonicalize, with a reason asking the human to run `! fde forget <root>`.
 //!
 //! # State directory
@@ -78,6 +78,7 @@ mod bashwords;
 mod evidence;
 mod gate;
 mod git;
+mod globexp;
 mod ratify;
 mod state;
 mod target;

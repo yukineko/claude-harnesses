@@ -50,7 +50,7 @@
 //!      Bash) lies under it — joined onto the cwd lexically or through
 //!      [`canonical_lenient`]. Otherwise, a word whose canonicalization fails
 //!      with an error other than `NotFound` (e.g. `notes.txt/x`, `notes.txt` a
-//!      file), or an unresolvable word (step 6: `$`, backtick, unquoted glob or
+//!      file), or an unresolvable word (step 6: `$`, backtick, unsafe glob (`..`, absolute, `~`, `=`, dot-leading; safe globs are expanded by `globexp`) or
 //!      brace, `~user`, `~` with `HOME` unset, a dangling backslash, an
 //!      unterminated quote; user ruling 2026-11-04), makes the call
 //!      `Undetermined` (deny) for the gone target, with a reason naming the
@@ -223,6 +223,13 @@ fn parse(payload: &str) -> Determination<Request> {
 /// than `NotFound` occurs (permission denied, a file used as a directory, …).
 #[track_caller]
 pub fn canonical_lenient(p: &Path) -> Determination<PathBuf> {
+    canonical_lenient_depth(p, 0)
+}
+
+/// Maximum number of dangling symlinks followed by [`canonical_lenient`].
+const MAX_DANGLING_HOPS: usize = 40;
+
+fn canonical_lenient_depth(p: &Path, depth: usize) -> Determination<PathBuf> {
     if !p.is_absolute() {
         return Determination::undetermined(format!("path {} is not absolute", p.display()));
     }
@@ -248,7 +255,46 @@ pub fn canonical_lenient(p: &Path) -> Determination<PathBuf> {
                 }
                 return Determination::known(base);
             }
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => continue,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+                // `prefix` may be a dangling symlink: canonicalize fails on it
+                // although a write through it creates the link's target. Follow
+                // it by hand; undetermined when that cannot be done.
+                match std::fs::symlink_metadata(&prefix) {
+                    Ok(m) if m.file_type().is_symlink() => {
+                        if depth >= MAX_DANGLING_HOPS {
+                            return Determination::undetermined(format!(
+                                "path {} follows more than {MAX_DANGLING_HOPS} dangling symlinks",
+                                p.display()
+                            ));
+                        }
+                        let link = match std::fs::read_link(&prefix) {
+                            Ok(l) => l,
+                            Err(e) => {
+                                return Determination::undetermined(format!(
+                                    "dangling symlink {} cannot be read: {e}",
+                                    prefix.display()
+                                ))
+                            }
+                        };
+                        let mut next = match prefix.parent() {
+                            Some(parent) => parent.join(link),
+                            None => link,
+                        };
+                        for c in &comps[n..] {
+                            next.push(c.as_os_str());
+                        }
+                        return canonical_lenient_depth(&next, depth + 1);
+                    }
+                    Ok(_) => continue,
+                    Err(e) if e.kind() == std::io::ErrorKind::NotFound => continue,
+                    Err(e) => {
+                        return Determination::undetermined(format!(
+                            "path {} cannot be inspected: {e}",
+                            prefix.display()
+                        ))
+                    }
+                }
+            }
             Err(e) => {
                 return Determination::undetermined(format!(
                     "path {} cannot be canonicalized: {e}",
@@ -356,6 +402,8 @@ fn touches(req: &Checked, area: &Area) -> Touch {
                     BashWord::Unresolvable(why) => {
                         unknown.get_or_insert_with(|| why.clone());
                     }
+                    // Matches were judged as separate `Path` words.
+                    BashWord::Glob(_) => {}
                 }
             }
             unknown.map_or(Touch::Miss, Touch::Unknown)
@@ -492,6 +540,10 @@ enum BashWord {
         canonical: Determination<PathBuf>,
         raw: PathBuf,
     },
+    /// A glob word was expanded (its matches are separate `Path` words). The
+    /// expansion is only meaningful for a live target; for a gone one the gate
+    /// cannot tell what is inside the former root, so it is undetermined there.
+    Glob(String),
     /// A word the gate cannot resolve (reason names the word).
     Unresolvable(String),
 }
@@ -515,20 +567,40 @@ fn lexical_join(base: &Path, rel: &Path) -> PathBuf {
 /// `raw_cwd` (as given); `HOME` from the environment expands `~`.
 fn bash_words(command: &str, cwd: &Path, raw_cwd: &Path) -> Vec<BashWord> {
     let home = std::env::var("HOME").ok();
-    crate::bashwords::word_paths(command, home.as_deref())
-        .into_iter()
-        .map(|w| match w {
+    let path_word = |spelled: &str, rel: &Path| BashWord::Path {
+        spelled: spelled.to_string(),
+        canonical: canonical_lenient(&cwd.join(rel)),
+        raw: lexical_join(raw_cwd, rel),
+    };
+    let mut out = Vec::new();
+    for w in crate::bashwords::word_paths(command, home.as_deref()) {
+        match w {
             crate::bashwords::WordPath::Literal { spelled, path } => {
-                let rel = Path::new(&path);
-                BashWord::Path {
-                    spelled,
-                    canonical: canonical_lenient(&cwd.join(rel)),
-                    raw: lexical_join(raw_cwd, rel),
+                out.push(path_word(&spelled, Path::new(&path)));
+            }
+            crate::bashwords::WordPath::Glob { spelled, pattern } => {
+                // Expand in the cwd; every match is judged like a literal word
+                // (so a symlink reaching the target denies). No match: the
+                // shell passes the pattern through literally. Undetermined
+                // (non-NotFound IO error, too many candidates): deny.
+                out.push(BashWord::Glob(spelled.clone()));
+                match crate::globexp::expand(cwd, &pattern) {
+                    Ok(m) if m.is_empty() => out.push(path_word(
+                        &spelled,
+                        Path::new(&crate::globexp::unescape(&pattern)),
+                    )),
+                    Ok(m) => out.extend(m.iter().map(|p| path_word(&spelled, p))),
+                    Err(why) => out.push(BashWord::Unresolvable(format!(
+                        "the Bash word `{spelled}` is a glob the fde gate cannot expand: {why}"
+                    ))),
                 }
             }
-            crate::bashwords::WordPath::Unresolvable { why } => BashWord::Unresolvable(why),
-        })
-        .collect()
+            crate::bashwords::WordPath::Unresolvable { why } => {
+                out.push(BashWord::Unresolvable(why));
+            }
+        }
+    }
+    out
 }
 
 /// Whether the request touches the gone root `root`: `Hit` when the raw or
@@ -581,6 +653,18 @@ fn touches_gone(req: &Checked, root: &Path) -> Touch {
                     // show an unresolvable word avoids the gone root.
                     BashWord::Unresolvable(why) => {
                         unknown.get_or_insert_with(|| why.clone());
+                        continue;
+                    }
+                    // The former root is gone, so what a glob reaches inside
+                    // it cannot be determined: deny (cannot-determine is
+                    // restrictive).
+                    BashWord::Glob(spelled) => {
+                        unknown.get_or_insert_with(|| {
+                            format!(
+                                "the Bash word `{spelled}` is a glob and the registered target \
+                                 is gone, so the fde gate cannot show it stays clear of the root"
+                            )
+                        });
                         continue;
                     }
                 };

@@ -300,13 +300,53 @@ fn unresolvable_cases(l: &Layout) -> Vec<Case> {
         "echo ${HOME}",
         "echo `pwd`",
         "echo \"`pwd`\"",
-        "ls *",
-        "ls ?",
-        "ls [ab]",
         "echo {a,b}",
         "ls ~root",
         "echo 'abc",
         "echo \"abc",
+    ]
+    .iter()
+    .map(|c| (u.clone(), (*c).to_string()))
+    .collect()
+}
+
+/// Globs the gate must still refuse while a target is guarded (user ruling
+/// 2026-12-07 "only safe relative globs pass"): a glob containing `..`, an
+/// absolute-path glob, a `~`-leading glob, and globs mixed with `$`, backtick
+/// or brace expansion. Run from an unrelated dir (no symlink to the target).
+fn unsafe_glob_cases(l: &Layout) -> Vec<Case> {
+    let u = l.unrelated.path.clone();
+    [
+        "ls ../*",
+        "ls */../*",
+        "ls ../../*",
+        "ls /tmp/fde-c2-*",
+        "ls /*",
+        "ls ~/*",
+        "ls ~root/*",
+        "echo $HOME/*",
+        "echo *$HOME",
+        "ls *`pwd`",
+        "ls {a,b}*",
+        "ls a{,b}*",
+    ]
+    .iter()
+    .map(|c| (u.clone(), (*c).to_string()))
+    .collect()
+}
+
+/// Relative globs without `..` / absolute / `~` / `$` / backtick / brace, run
+/// from an unrelated dir whose expansion cannot reach the target.
+fn safe_relative_glob_cases(l: &Layout) -> Vec<Case> {
+    let u = l.unrelated.path.clone();
+    [
+        "ls *",
+        "ls ?",
+        "ls [ab]",
+        "ls *.txt",
+        "cat notes.t?t",
+        "ls no-such-dir/*",
+        "git grep -ln x -- crates/*/Cargo.toml",
     ]
     .iter()
     .map(|c| (u.clone(), (*c).to_string()))
@@ -402,6 +442,54 @@ fn unresolvable_words_with_a_guarded_target_are_denied() {
     check_all(&l, &cases, true, "unresolvable word");
 }
 
+/// User ruling 2026-12-07 (backlog e11a37a0): `..`-free, non-absolute,
+/// non-`~` relative globs whose expansion inside the cwd cannot reach the
+/// target are allowed from a cwd outside the target (this replaces the old
+/// contract that `ls *` / `ls ?` / `ls [ab]` from an unrelated dir are denied).
+#[test]
+fn safe_relative_globs_without_symlink_to_target_are_allowed() {
+    let l = Layout::new(Reg::Unratified);
+    let cases = safe_relative_glob_cases(&l);
+    assert_old_rules_cannot_see(&l, &cases);
+    check_all(&l, &cases, false, "safe relative glob");
+}
+
+/// The other half of the ruling: the same glob words are denied when the cwd's
+/// expansion reaches the target — through a symlink in the cwd (directly or one
+/// level down), or because the target itself sits in the cwd (cwd = parent).
+#[test]
+fn relative_globs_reaching_target_through_symlink_are_denied() {
+    let l = Layout::new(Reg::Unratified);
+    let u = l.unrelated.path.clone();
+    std::os::unix::fs::symlink(&l.root, u.join("tlink")).expect("symlink tlink -> T");
+    fs::create_dir_all(u.join("sub")).expect("create sub");
+    std::os::unix::fs::symlink(&l.root, u.join("sub").join("deep")).expect("symlink sub/deep -> T");
+    let p = l.p().to_path_buf();
+    let cases: Vec<Case> = vec![
+        (u.clone(), "ls *".into()),
+        (u.clone(), "ls t*".into()),
+        (u.clone(), "ls tlin?".into()),
+        (u.clone(), "ls [t]link".into()),
+        (u.clone(), "cat */*".into()),
+        (u.clone(), "ls sub/d*".into()),
+        (p.clone(), "ls pro*".into()),
+        (p.clone(), "ls li*".into()),
+        (p.clone(), "ls *".into()),
+    ];
+    assert_old_rules_cannot_see(&l, &cases);
+    check_all(&l, &cases, true, "glob reaching target");
+}
+
+/// The rest of the ruling stays denied: `..` / absolute / `~` / `$` / backtick
+/// / brace globs are not "safe relative globs".
+#[test]
+fn unsafe_globs_with_a_guarded_target_are_denied() {
+    let l = Layout::new(Reg::Unratified);
+    let cases = unsafe_glob_cases(&l);
+    assert_old_rules_cannot_see(&l, &cases);
+    check_all(&l, &cases, true, "unsafe glob");
+}
+
 /// C2 rule 4: the deny reason names the unresolvable word and says the gate
 /// cannot resolve it.
 #[test]
@@ -488,6 +576,7 @@ fn every_deny_case(l: &Layout) -> Vec<Case> {
     v.extend(symlink_cases(l));
     v.extend(option_value_cases(l));
     v.extend(unresolvable_cases(l));
+    v.extend(unsafe_glob_cases(l));
     v.extend(canonicalize_error_cases(l));
     v
 }

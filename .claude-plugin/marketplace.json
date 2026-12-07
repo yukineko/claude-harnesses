@@ -701,7 +701,7 @@
     {
       "name": "specguard",
       "description": "Project-agnostic spec and implementation drift audit harness that drives a read-only LLM agent to check an implementation against its canonical specs and the specs against each other.",
-      "version": "0.2.110",
+      "version": "0.2.111",
       "category": "quality",
       "keywords": [
         "spec",
@@ -1030,7 +1030,7 @@
     {
       "name": "fde",
       "description": "Forward Deployed Engineer harness: resolves a target repo, keeps a ratified spec per target outside it, denies edits to unratified registered targets, and records a red/green evidence ledger. Implemented: resolve, begin, ratify, status, gate, evidence red/green/pass/verify and report.",
-      "version": "0.1.45",
+      "version": "0.1.46",
       "category": "quality",
       "keywords": [
         "hooks",

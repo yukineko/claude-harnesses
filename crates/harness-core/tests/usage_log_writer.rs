@@ -9,7 +9,7 @@ use std::sync::Arc;
 
 use chrono::{DateTime, TimeZone, Utc};
 use harness_core::usage_log::{
-    day_file, record_in, session_hash, to_line, write_failures_in, Event, Kind, Outcome,
+    day_file, record_in, session_hash, to_line, write_failures_in, Event, Kind, Outcome, Token,
     UsageError, WRITE_FAILURES_FILE,
 };
 
@@ -20,8 +20,8 @@ fn at(y: i32, mo: u32, d: u32, h: u32, mi: u32, s: u32) -> DateTime<Utc> {
 fn event(session: Option<&str>) -> Event {
     Event {
         kind: Kind::Gate,
-        name: "blastguard".to_string(),
-        sub: Some("check".to_string()),
+        name: Token::new("blastguard").unwrap(),
+        sub: Some(Token::new("check").unwrap()),
         outcome: Outcome::Allow,
         session: session.map(str::to_string),
     }
@@ -192,8 +192,8 @@ fn t5_concurrent_appends_do_not_corrupt_lines() {
             for i in 0..200 {
                 let ev = Event {
                     kind: Kind::Cli,
-                    name: format!("thread-{t}"),
-                    sub: Some(format!("n{i}")),
+                    name: Token::new(&format!("thread-{t}")).unwrap(),
+                    sub: Some(Token::new(&format!("n{i}")).unwrap()),
                     outcome: Outcome::NotApplicable,
                     session: Some(format!("s{t}")),
                 };

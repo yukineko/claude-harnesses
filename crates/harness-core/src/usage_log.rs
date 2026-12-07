@@ -13,9 +13,15 @@
 //! # What is never written
 //!
 //! The event type carries only a kind, a plugin/skill/CLI name, an optional
-//! subcommand name, an outcome, and a session id. There is no field for a
-//! command line, a prompt, or a `tool_input` body, and the session id is
-//! written only as a one-way hash.
+//! subcommand name, an outcome, and a session id. The name and subcommand are
+//! [`Token`]s: a `Token` can only be built by [`Token::new`], which accepts
+//! 1..=[`TOKEN_MAX_LEN`] bytes of `[A-Za-z0-9._:-]` and rejects everything
+//! else. So a command line, a prompt or a `tool_input` body (which contain
+//! spaces, quotes, slashes or newlines, or are long) cannot be written as a
+//! name by type — a short identifier-shaped fragment of one still can; the
+//! type bounds the shape, not the meaning. The session id is written only as
+//! a one-way hash. The bounded token length also keeps every line far below
+//! `PIPE_BUF`, which the single-`write()` append relies on.
 //!
 //! # Failure is not success (CLAUDE.md §1/§3)
 //!
@@ -29,7 +35,22 @@
 //!    report can mark that day `unmeasured`).
 //! 3. If the failure counter cannot be appended either, a diagnostic is
 //!    written to the caller's diagnostic sink (stderr for [`record`]) and the
-//!    error says so ([`UsageError::CounterAlsoFailed`]).
+//!    error says so ([`UsageError::CounterAlsoFailed`]). **That loss is not
+//!    detectable in-band**: nothing in the usage dir records it, so a reader
+//!    of the dir alone cannot mark that day `unmeasured`. Only the `Err`
+//!    returned to the caller (and the diag line) carries it; what the caller
+//!    does with it is S1-U2's decision.
+//!
+//! A day file left ending in a partial line (a short write, ENOSPC, a killed
+//! process) does not swallow the next record: before appending, a file whose
+//! last byte is not `\n` gets a `\n` prepended to the new record in the same
+//! single write, so the new record stays one whole line and only the
+//! partial one is unparseable.
+//!
+//! `#[must_use]` on [`record`] / [`record_in`] warns only when the result is
+//! dropped as a bare statement; `let _ = record(..)` and `.ok()` are not
+//! warned. Discarding the result does not hide the failure from the usage
+//! dir, because the counting happens inside `record_in`.
 //!
 //! The *caller* decides what a telemetry failure means for its own result;
 //! for gates it must change nothing (S1-U2). This module never decides that.
@@ -73,15 +94,77 @@ pub enum Outcome {
     NotApplicable,
 }
 
-/// One usage event. Deliberately has no field that could carry a command,
-/// prompt or tool input.
+/// Longest accepted [`Token`], in bytes.
+pub const TOKEN_MAX_LEN: usize = 64;
+
+/// An identifier-shaped name: 1..=[`TOKEN_MAX_LEN`] bytes of `[A-Za-z0-9._:-]`.
+/// The field is private, so [`Token::new`] is the only way to build one.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Token(String);
+
+/// Why a string was refused as a [`Token`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum InvalidToken {
+    Empty,
+    TooLong {
+        len: usize,
+    },
+    /// The first byte outside `[A-Za-z0-9._:-]`.
+    BadChar {
+        ch: char,
+    },
+}
+
+impl std::fmt::Display for InvalidToken {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            InvalidToken::Empty => write!(f, "usage_log token is empty"),
+            InvalidToken::TooLong { len } => {
+                write!(f, "usage_log token is {len} bytes (max {TOKEN_MAX_LEN})")
+            }
+            InvalidToken::BadChar { ch } => {
+                write!(
+                    f,
+                    "usage_log token contains {ch:?} (allowed: [A-Za-z0-9._:-])"
+                )
+            }
+        }
+    }
+}
+
+impl std::error::Error for InvalidToken {}
+
+impl Token {
+    pub fn new(s: &str) -> Result<Token, InvalidToken> {
+        if s.is_empty() {
+            return Err(InvalidToken::Empty);
+        }
+        if let Some(ch) = s
+            .chars()
+            .find(|c| !(c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | ':' | '-')))
+        {
+            return Err(InvalidToken::BadChar { ch });
+        }
+        if s.len() > TOKEN_MAX_LEN {
+            return Err(InvalidToken::TooLong { len: s.len() });
+        }
+        Ok(Token(s.to_string()))
+    }
+
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+
+/// One usage event. The name and subcommand are [`Token`]s (bounded shape),
+/// so a command line, prompt or tool input body cannot be put there.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Event {
     pub kind: Kind,
     /// Plugin / hook / CLI / skill name.
-    pub name: String,
+    pub name: Token,
     /// Subcommand name, if any.
-    pub sub: Option<String>,
+    pub sub: Option<Token>,
     pub outcome: Outcome,
     /// Raw session id. Written only as a one-way hash ([`session_hash`]).
     pub session: Option<String>,
@@ -181,12 +264,61 @@ fn try_to_line(event: &Event, now: DateTime<Utc>) -> Result<String, serde_json::
         v: SCHEMA_VERSION,
         ts: now.to_rfc3339_opts(chrono::SecondsFormat::Millis, true),
         kind: event.kind,
-        name: &event.name,
-        sub: event.sub.as_deref(),
+        name: event.name.as_str(),
+        sub: event.sub.as_ref().map(Token::as_str),
         outcome: event.outcome,
         session: event.session.as_deref().map(session_hash),
     };
     serde_json::to_string(&line)
+}
+
+/// Append `line` + `\n` to `path` in ONE `write()` (O_APPEND), first
+/// prepending `\n` when the file's last byte is not `\n` (a partial line left
+/// by an earlier failed write), so the new record is always a whole line.
+///
+/// The tail check and the write must not interleave with another writer's
+/// write: reading the tail while another append is in flight was observed to
+/// see a non-`\n` byte and add spurious empty lines (8 threads x 200 events
+/// gave 1658 lines, 2026-12-07). So on unix the check + write run under an
+/// exclusive `flock` on the day file itself; a lock failure is a write
+/// failure (`Err`, counted by the caller). Off unix there is no lock and the
+/// check can race, which can add an empty line (never a merged record).
+fn append_record(path: &Path, line: &str) -> std::io::Result<()> {
+    use std::io::{Read, Seek, SeekFrom, Write};
+    if let Some(parent) = path.parent() {
+        std::fs::create_dir_all(parent)?;
+    }
+    let mut f = std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .read(true)
+        .open(path)?;
+    // Released when `f` is closed at the end of this function.
+    #[cfg(unix)]
+    {
+        use std::os::unix::io::AsRawFd;
+        // SAFETY: `f` is an open file owned by this function; flock only
+        // takes its descriptor and does not retain it.
+        let rc = unsafe { libc::flock(f.as_raw_fd(), libc::LOCK_EX) };
+        if rc != 0 {
+            return Err(std::io::Error::last_os_error());
+        }
+    }
+    let len = f.metadata()?.len();
+    let mut needs_sep = false;
+    if len > 0 {
+        f.seek(SeekFrom::Start(len - 1))?;
+        let mut last = [0u8; 1];
+        f.read_exact(&mut last)?;
+        needs_sep = last[0] != b'\n';
+    }
+    let mut buf = String::with_capacity(line.len() + 2);
+    if needs_sep {
+        buf.push('\n');
+    }
+    buf.push_str(line);
+    buf.push('\n');
+    f.write_all(buf.as_bytes())
 }
 
 /// One line of the failure counter: when it failed and which file.
@@ -218,7 +350,7 @@ pub fn record_in(
     let path = day_file(dir, now);
     let written = try_to_line(event, now)
         .map_err(std::io::Error::other)
-        .and_then(|line| crate::append::append_line(&path, &line));
+        .and_then(|line| append_record(&path, &line));
     let source = match written {
         Ok(()) => return Ok(()),
         Err(e) => e,
@@ -246,7 +378,10 @@ pub fn record_in(
 }
 
 /// Number of recorded write failures in `dir` (lines of [`WRITE_FAILURES_FILE`]).
-/// A missing counter file is `Ok(0)`; an unreadable one is `Err`.
+/// A missing counter file (or a missing `dir`) is `Ok(0)`; an unreadable one
+/// is `Err`. `Ok(0)` means "no failure was counted", not "recording was
+/// alive": a reader must pair it with a heartbeat for that day before
+/// treating the day as measured (S1-U4). A partial last line counts as one.
 pub fn write_failures_in(dir: &Path) -> std::io::Result<u64> {
     match std::fs::read(dir.join(WRITE_FAILURES_FILE)) {
         Ok(bytes) => Ok(bytes

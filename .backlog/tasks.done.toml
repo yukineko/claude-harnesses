@@ -106516,3 +106516,61 @@ rev = "68a2fa6d9c1ee7321d37d732618fa0b292bc2312"
 kind = "not-executed"
 executed = false
 note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"
+
+[[task]]
+id = "4a769d2c"
+title = "backlog: auto_detected_identity_add_then_done_closes_inline fails on a host whose git user.name is empty (commit-tree: empty ident name)"
+project = "/home/hiroyuki_nakayama/src/harness"
+project_unresolved = false
+tags = [
+    "backlog",
+    "p2",
+]
+touched_files = []
+status = "done"
+notes = "Observed 2026-12-07 at main 83743e597 (clean worktree) and in donegate test-changed: commit-tree exits 128 'fatal: empty ident name (for <user@host.localdomain>) not allowed'. The sibling no_detectable_identity_add_then_done_closes_inline is already ignored as RED for backlog 410e9514 (macOS); this auto-detected variant is not ignored and fails on this WSL host. Related: 410e9514."
+created_at = 1796626842
+updated_at = 1796630682
+weight = 0.0
+rev = 2
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p backlog --test backlog_20261120_done_inline_close_no_git_identity -- --ignored --exact auto_detected_identity_add_then_done_closes_inline"
+rev = "6d6629aeabb73f4ffbc872e53f52b404a77e81a2"
+observed_at = 1796628682
+detail = """
+exit 101: ed; 0 ignored; 0 measured; 1 filtered out; finished in 0.14s
+
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.12s
+     Running tests/backlog_20261120_done_inline_close_no_git_identity.rs (target/debug/deps/backlog_20261120_done_inline_close_no_git_identity-bc18e796b7bf1bab)
+error: test failed, to rerun pass `-p backlog --test backlog_20261120_done_inline_close_no_git_identity`"""
+
+[task.closure]
+reason = "fixed"
+
+[task.closure.green]
+runner = "cargo-test"
+cmd = "cargo test -p backlog --test backlog_20261120_done_inline_close_no_git_identity -- --exact auto_detected_identity_add_then_done_closes_inline"
+exit = 0
+passed = 1
+rev = "cdaa0412d89687babbdb469eb1114e52a916176d"
+observed_at = 1796630639
+output_digest = "sha256:f1765689c12f8774a9eb9233db991bd64c44dde649d7571c794bb91745e07904"
+excerpt = """
+
+running 1 test
+test auto_detected_identity_add_then_done_closes_inline ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1 filtered out; finished in 18.96s
+
+   Compiling backlog v0.3.173 (/home/hiroyuki_nakayama/src/.harness-worktrees/session-92777238/crates/backlog)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 14.26s
+     Running tests/backlog_20261120_done_inline_close_no_git_identity.rs (target/debug/deps/backlog_20261120_done_inline_close_no_git_identity-238b84181078cfa5)
+"""
+
+[task.closure.red]
+rev = "6d6629aeabb73f4ffbc872e53f52b404a77e81a2"
+kind = "not-executed"
+executed = false
+note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"

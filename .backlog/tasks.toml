@@ -248,32 +248,3 @@ exit 101: nakayama/src/.harness-worktrees/fde-feedback-repro-20261207/crates/fde
     Finished `test` profile [unoptimized + debuginfo] target(s) in 1.76s
      Running tests/backlog_fde_feedback_20261207_gate_relative_glob.rs (target/debug/deps/backlog_fde_feedback_20261207_gate_relative_glob-10383cae6c347247)
 error: test failed, to rerun pass `-p fde --test backlog_fde_feedback_20261207_gate_relative_glob`"""
-
-[[task]]
-id = "4a769d2c"
-title = "backlog: auto_detected_identity_add_then_done_closes_inline fails on a host whose git user.name is empty (commit-tree: empty ident name)"
-project = "/home/hiroyuki_nakayama/src/harness"
-project_unresolved = false
-tags = [
-    "backlog",
-    "p2",
-]
-touched_files = []
-status = "pending"
-notes = "Observed 2026-12-07 at main 83743e597 (clean worktree) and in donegate test-changed: commit-tree exits 128 'fatal: empty ident name (for <user@host.localdomain>) not allowed'. The sibling no_detectable_identity_add_then_done_closes_inline is already ignored as RED for backlog 410e9514 (macOS); this auto-detected variant is not ignored and fails on this WSL host. Related: 410e9514."
-created_at = 1796626842
-updated_at = 1796628683
-weight = 0.0
-rev = 1
-
-[task.repro]
-outcome = "reproduced"
-cmd = "cargo test -p backlog --test backlog_20261120_done_inline_close_no_git_identity -- --ignored --exact auto_detected_identity_add_then_done_closes_inline"
-rev = "6d6629aeabb73f4ffbc872e53f52b404a77e81a2"
-observed_at = 1796628682
-detail = """
-exit 101: ed; 0 ignored; 0 measured; 1 filtered out; finished in 0.14s
-
-    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.12s
-     Running tests/backlog_20261120_done_inline_close_no_git_identity.rs (target/debug/deps/backlog_20261120_done_inline_close_no_git_identity-bc18e796b7bf1bab)
-error: test failed, to rerun pass `-p backlog --test backlog_20261120_done_inline_close_no_git_identity`"""

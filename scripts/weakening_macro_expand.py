@@ -110,6 +110,20 @@ def _templates(masked: str):
     return out
 
 
+def template_test_count(code: str, test_attr_re) -> int:
+    """`#[test]` attributes located inside a `macro_rules!` template of the
+    (comment/literal-masked) `code`, whatever the fn is named (e6909068). When
+    the macro definitions cannot be delimited (`_templates` is None) the
+    cannot-determine answer is the restrictive one: every `#[test]` counts."""
+    if not _MACRO_ANY_RE.search(code):
+        return 0
+    spans = _templates(code)
+    attrs = [m.start() for m in test_attr_re.finditer(code)]
+    if spans is None:
+        return len(attrs)
+    return sum(1 for p in attrs if any(a <= p < b for a, b in spans.values()))
+
+
 def _inside(pos: int, spans) -> bool:
     return any(a <= pos < b for a, b in spans)
 

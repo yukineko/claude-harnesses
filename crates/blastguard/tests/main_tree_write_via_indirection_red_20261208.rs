@@ -256,7 +256,7 @@ fn main_lib(e: &Env) -> String {
 // ================================================================ RED rows
 
 #[test]
-#[ignore = "RED(main-tree-write-via-indirection): redirect/cp/mv/unlink from a linked worktree into the main tree through .. or a dir symlink is Allow"]
+#[ignore = "RED(b7cafe28): redirect/cp/mv/unlink from a linked worktree into the main tree through .. or a dir symlink is Allow"]
 fn red_dotdot_and_dir_symlink_writers_into_main() {
     let e = env_prod("dd", false);
     let x = &e.wt;
@@ -279,7 +279,7 @@ fn red_dotdot_and_dir_symlink_writers_into_main() {
 }
 
 #[test]
-#[ignore = "RED(main-tree-write-via-indirection): writes through a symlink whose final component is a main-tree file are Allow"]
+#[ignore = "RED(b7cafe28): writes through a symlink whose final component is a main-tree file are Allow"]
 fn red_final_symlink_to_main_file() {
     let e = env_prod("lnk", false);
     std::os::unix::fs::symlink(e.main.join("src").join("lib.rs"), e.wt.join("lnk")).unwrap();
@@ -296,7 +296,7 @@ fn red_final_symlink_to_main_file() {
 }
 
 #[test]
-#[ignore = "RED(main-tree-write-via-indirection): cd into the main tree (via m or ..) then a relative write is Allow"]
+#[ignore = "RED(b7cafe28): cd into the main tree (via m or ..) then a relative write is Allow"]
 fn red_cd_then_relative_write_into_main() {
     let e = env_prod("cd", false);
     let x = &e.wt;
@@ -316,7 +316,7 @@ fn red_cd_then_relative_write_into_main() {
 }
 
 #[test]
-#[ignore = "RED(main-tree-write-via-indirection): main tree with a separate git dir: writes/rm from a linked worktree are Allow"]
+#[ignore = "RED(b7cafe28): main tree with a separate git dir: writes/rm from a linked worktree are Allow"]
 fn red_separate_git_dir_main_tree() {
     let e = env_prod("sep", false);
     let main = e.home.join("src").join("sep");
@@ -347,7 +347,7 @@ fn red_separate_git_dir_main_tree() {
 }
 
 #[test]
-#[ignore = "RED(main-tree-write-via-indirection): moving the whole main checkout away from a linked worktree is Allow"]
+#[ignore = "RED(b7cafe28): moving the whole main checkout away from a linked worktree is Allow"]
 fn red_move_main_checkout_away() {
     let e = env_prod("mvmain", false);
     let x = &e.wt;

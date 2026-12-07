@@ -58,6 +58,7 @@ pub mod ledger;
 pub mod lessons;
 pub mod metrics;
 pub mod model_policy;
+pub mod optimizer;
 pub mod parallel;
 pub mod plugin_bin;
 pub mod pricing;

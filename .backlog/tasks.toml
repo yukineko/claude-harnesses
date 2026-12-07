@@ -421,3 +421,33 @@ exit 101: .40s
     Finished `test` profile [unoptimized + debuginfo] target(s) in 8.57s
      Running tests/sed_regex_script_fp_red_20261208.rs (target/debug/deps/sed_regex_script_fp_red_20261208-86d1f5742107bb4e)
 error: test failed, to rerun pass `-p blastguard --test sed_regex_script_fp_red_20261208`"""
+
+[[task]]
+id = "17c506e0"
+title = "python3 -c の本文が後段パイプ付きだとシェルとして再解析され、文字列中の => を redirect と誤判定する誤検知を直す"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "false-positive",
+    "blastguard",
+]
+touched_files = []
+status = "pending"
+notes = '''main セッション blastguard 0.2.1489 hook で観測。echo a | python3 -c "import re; print(re.search(r'=>\s*[^{]*X','a'))" は Allow だが、末尾に | head -1 を付けると Deny (former Ask, denied for autonomous operation ruling 2026-12-04; target \s*[^{]*X is a glob the shell expands ... refuses to guess)。echo "a => b" | head -1 は Allow。python3 -c に後段パイプがあると -c 本文がシェルとして再解析され、Python 文字列中の => が > redirect と読まれる。関連: 4c08a9ec (引用文字列内容の subshell redirect), f4b68425 (sed 正規表現引数を path と誤判定) — いずれも引用データを command と読む同系だが根本原因が同一かは未確定のため別 item。RED: python_c_body_reparsed_after_pipe_red_20261208.rs (対照: パイプ無し Allow / echo => Allow / python3 -c print(1) > /etc/x | head -1 は Deny のまま)。'''
+created_at = 1796670180
+updated_at = 1796670180
+weight = 0.0
+issue_number = 2097
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2097"
+rev = 0
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p blastguard --test python_c_body_reparsed_after_pipe_red_20261208 -- --include-ignored"
+rev = "60d1f9134f34a7552f34b75492c3a75251e6f566"
+observed_at = 1796670180
+detail = """
+exit 101: Users/yuki/src/.harness-worktrees/py-c-reparse-red/crates/blastguard)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 12.18s
+     Running tests/python_c_body_reparsed_after_pipe_red_20261208.rs (target/debug/deps/python_c_body_reparsed_after_pipe_red_20261208-b990c17367b04fd9)
+error: test failed, to rerun pass `-p blastguard --test python_c_body_reparsed_after_pipe_red_20261208`"""

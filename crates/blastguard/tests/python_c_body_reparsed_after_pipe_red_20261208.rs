@@ -233,7 +233,7 @@ const PY_BODY: &str = r#"import re; print(re.search(r'=>\s*[^{]*X','a'))"#;
 
 /// RED: the `| head -1` form must be Allow in the main session.
 #[test]
-#[ignore = "RED(ID): python3 -c body with `=>` in a string is re-parsed as shell when followed by a pipe stage"]
+#[ignore = "RED(17c506e0): python3 -c body with `=>` in a string is re-parsed as shell when followed by a pipe stage"]
 fn red_fp_python_c_arrow_in_string_with_trailing_pipe() {
     let e = env_prod("pyarrow", false);
     expect_allow(

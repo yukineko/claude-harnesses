@@ -629,8 +629,9 @@ pub(super) fn read_only_command(head: &str, args: &[&str]) -> bool {
     PURE_READERS.contains(&head) && !(head == "printf" && args.contains(&"-v"))
 }
 
-/// Deny reason when a `.` / `source` of `cmd` follows a command off the
-/// source allowlist (user ruling 2026-12-05, see [`source_unknown_content`]).
+/// The `.` / `source` operand when one of `cmd` follows a command off the
+/// source allowlist (user ruling 2026-12-05, see [`source_unknown_content`]);
+/// the caller hands it to `rules/analysis_limit.toml`.
 /// A `..` in a path is resolved on the filesystem with `scope`; undetermined
 /// resolves to `None`, which the check reads on the restrictive side.
 pub(crate) fn source_unlisted(

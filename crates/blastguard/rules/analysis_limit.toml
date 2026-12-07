@@ -12,7 +12,8 @@
 #   {analysis.head} / {analysis.program} / {analysis.cmd} / {analysis.detail} /
 #   {analysis.operand} / {analysis.sub} / {analysis.config}   観測した語
 #
-# Deny は予算尽きの system harm だけ (理由文の末尾の印は src/model.rs の SYSTEM_HARM_MARK と同一)。
+# Deny は予算尽きの system harm (理由文の末尾の印は src/model.rs の SYSTEM_HARM_MARK と同一) と、
+# `.` / `source` が読めない中身を走らせる形 (裁定 2026-12-05、analysis-limit-source-unknown-content) だけ。
 # 判定不能は Ask (CLAUDE.md section 3)。allow は書かない: どのルールにも一致しない記録は
 # 呼び出し側が Ask に倒す。理由文は legacy と同一 (プレースホルダ部分だけ差し込み)。
 
@@ -112,6 +113,16 @@ reason   = "command nests shell/wrapper invocations deeper than blastguard analy
 [rule.match]
 tool = "analysis_limit"
 "analysis.classes_any" = ["depth_exhausted"]
+
+# A `.` / `source` runs text this line wrote, or is fed content that cannot be
+# read statically (ruling 2026-12-05). Observed by `ast::rustup::source_unlisted`.
+[[rule]]
+id       = "analysis-limit-source-unknown-content"
+decision = "deny"
+reason   = "`. {analysis.operand}` runs text this line wrote or feeds with content that cannot be read statically, so it is an unknown program"
+[rule.match]
+tool = "analysis_limit"
+"analysis.classes_any" = ["source_unknown_content"]
 
 [[rule]]
 id       = "analysis-limit-cwd-quoted-operand"

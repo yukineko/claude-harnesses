@@ -90,10 +90,12 @@ mod static_simple;
 pub(crate) use static_simple::is_single_static_command;
 pub(super) mod rustup;
 
-/// The Deny reason when a `.` / `source` of `command` runs content the line
+/// The operand of a `.` / `source` of `command` that runs content the line
 /// itself produced and blastguard cannot read
 /// ([`rustup::source_unknown_content`]). `None` for a line that does not
-/// parse as `Known` (other rules judge it).
+/// parse as `Known` (other rules judge it). A fact only: the verdict and its
+/// reason are `rules/analysis_limit.toml`'s
+/// `analysis-limit-source-unknown-content` (backlog 7935b843).
 pub(crate) fn source_of_unknown_content(
     command: &str,
     cwd: Option<&str>,
@@ -102,12 +104,7 @@ pub(crate) fn source_of_unknown_content(
     let Analysis::Known(script) = analyze(command) else {
         return None;
     };
-    rustup::source_unknown_content(command, &script.commands, cwd, res).map(|operand| {
-        format!(
-            "`. {operand}` runs text this line wrote or feeds with content that cannot be \
-             read statically, so it is an unknown program"
-        )
-    })
+    rustup::source_unknown_content(command, &script.commands, cwd, res)
 }
 pub(super) mod s5;
 mod support;

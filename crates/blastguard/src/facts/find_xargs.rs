@@ -42,6 +42,8 @@ pub struct FindXargsFacts {
     pub exec_rm: bool,
     /// `-exec` / `-ok` 系の command word がシェル。
     pub exec_shell: bool,
+    /// `-exec` / `-ok` 系の command word が find のマッチ置換子 `{}` を含む (backlog 0a6e0148)。
+    pub exec_program_from_match: bool,
     /// `-fprint` / `-fprint0` / `-fprintf` / `-fls` の出力先がシステム / ホーム側のパス。
     pub write_system: bool,
     /// 閉じ込め先の root (`confined` のときだけ。理由文用)。
@@ -110,6 +112,7 @@ impl FindXargsFacts {
             system_harm: false,
             exec_rm: false,
             exec_shell: false,
+            exec_program_from_match: false,
             write_system: false,
             confined_root: String::new(),
             roots: String::new(),

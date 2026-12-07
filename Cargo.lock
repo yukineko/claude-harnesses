@@ -973,7 +973,7 @@ dependencies = [
 
 [[package]]
 name = "harness-core"
-version = "0.2.170"
+version = "0.2.171"
 dependencies = [
  "anyhow",
  "chrono",

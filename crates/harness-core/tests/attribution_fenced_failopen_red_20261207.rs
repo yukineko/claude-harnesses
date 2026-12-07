@@ -56,7 +56,6 @@ fn under(paths: &[PathBuf], dir: &Path) -> bool {
 }
 
 #[test]
-#[ignore = "RED: fenced read-only exclusion drops >&word / tree -o writes (0a2a8128 review)"]
 fn redirect_ampersand_word_with_space_is_a_write() {
     let f = fixture();
     let a = f.a.display();
@@ -66,7 +65,6 @@ fn redirect_ampersand_word_with_space_is_a_write() {
 }
 
 #[test]
-#[ignore = "RED: fenced read-only exclusion drops >&word / tree -o writes (0a2a8128 review)"]
 fn redirect_ampersand_word_glued_is_a_write() {
     let f = fixture();
     let a = f.a.display();
@@ -76,7 +74,6 @@ fn redirect_ampersand_word_glued_is_a_write() {
 }
 
 #[test]
-#[ignore = "RED: fenced read-only exclusion drops >&word / tree -o writes (0a2a8128 review)"]
 fn tree_output_option_is_a_write() {
     let f = fixture();
     let a = f.a.display();

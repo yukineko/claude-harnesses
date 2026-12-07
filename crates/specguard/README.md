@@ -337,7 +337,7 @@ itself invalidate it; delete `.shard-fingerprints` to force a full re-audit.
 
 `specguard.example.toml` has a fully commented sample of every field. Key points:
 
-- `[project]` … `name`, `root` (repository root)
+- `[project]` … `name`, `root` (repository root), optional `target_root` (specforge only: target repo dir; normalize agent cwd + named in the normalize prompt; unset = cwd is `root`; nonexistent or empty = error)
 - `[agent]` … `command` + `args`. Defaults to `claude --print` (with a read-only
   allowlist). Swappable for any agent CLI (reads a prompt on stdin, writes the
   report to stdout)

@@ -8,7 +8,10 @@
 //! primary tree, tree = that tip's tree with only the store file replaced by
 //! the tip's store plus this row), MERGES `C` into that branch from the
 //! primary tree (CLAUDE.md §8: the primary tree only integrates), verifies the
-//! row on the branch, and pushes the branch to `origin`.
+//! row on the branch. It does NOT push: the push step was removed by user
+//! ruling 2026-12-07 (「backlog addのpushは禁止して」), which revokes the
+//! "pushed to origin" part of the ruling above. The row stays on the local
+//! branch until the user pushes.
 //!
 //! Every step is fail-closed (CLAUDE.md §3): a git call that cannot be run,
 //! times out, or exits non-zero is an `Err`, and `add_finding` then creates no
@@ -27,7 +30,7 @@ use crate::store;
 
 /// Local plumbing reads/writes.
 const PLUMBING_TIMEOUT: Duration = Duration::from_secs(30);
-/// `merge` and `push` run the repository's hooks.
+/// `merge` runs the repository's hooks.
 const HOOKED_TIMEOUT: Duration = Duration::from_secs(600);
 
 /// One finished git run. `Err` from [`git`] means it did not finish (spawn
@@ -143,8 +146,8 @@ fn rows_at(wt: &Path, rev: &str, rel: &str) -> Result<(String, Vec<crate::task::
 }
 
 /// Put the current worktree row `id` of the store at `store_path` onto the
-/// branch checked out in the primary tree (by merge), verify it there, and
-/// push that branch to `origin`.
+/// branch checked out in the primary tree (by merge) and verify it there. It
+/// never pushes (user ruling 2026-12-07).
 ///
 /// Scope: a store in a LINKED worktree only. A store in no repository
 /// (`NoRepo`, e.g. one pinned outside any checkout) has no primary branch to
@@ -237,22 +240,8 @@ pub fn land_row_on_main(store_path: &Path, id: &str) -> Result<()> {
             "row {id} on the branch is missing or differs from the worktree row after the merge"
         )));
     }
-
-    let push = git(
-        &primary,
-        &["push", "origin", &format!("{tip_ref}:{tip_ref}")],
-        HOOKED_TIMEOUT,
-        None,
-        None,
-    )
-    .with_context(|| ctx("push to origin did not finish; row is on the local branch only"))?;
-    if push.code != 0 {
-        bail!(ctx(&format!(
-            "push to origin failed (exit {}); row is on the local branch but NOT on origin: {}",
-            push.code,
-            push.stderr.trim()
-        )));
-    }
+    // No push (user ruling 2026-12-07: 「backlog addのpushは禁止して」). The row
+    // stays on the local branch; when it reaches `origin` is the user's call.
     Ok(())
 }
 

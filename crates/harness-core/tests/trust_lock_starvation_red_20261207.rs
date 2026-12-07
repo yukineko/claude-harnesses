@@ -22,7 +22,7 @@ const ADDS_PER_THREAD: usize = 8;
 const LOCK_TIMEOUT: Duration = Duration::from_millis(200);
 
 #[test]
-#[ignore = "RED(TrustLock polls flock unfairly; queue-only waiters exceed the lock timeout under contention)"]
+#[ignore = "RED(a7f02504): TrustLock polls flock unfairly; queue-only waiters exceed the lock timeout under contention)"]
 fn queue_wait_alone_never_times_out_an_add() {
     let home = tempfile::tempdir().unwrap();
     std::env::set_var("HOME", home.path());

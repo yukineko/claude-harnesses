@@ -276,3 +276,32 @@ exit 101: ki_nakayama/src/.harness-worktrees/fde-feedback-repro-20261207/crates/
     Finished `test` profile [unoptimized + debuginfo] target(s) in 0.61s
      Running tests/backlog_fde_feedback_20261207_example_model.rs (target/debug/deps/backlog_fde_feedback_20261207_example_model-45470d1c9db0a148)
 error: test failed, to rerun pass `-p specguard --test backlog_fde_feedback_20261207_example_model`"""
+
+[[task]]
+id = "e11a37a0"
+title = "fde gate: a session whose cwd is outside the registered target is denied for any relative glob, even inside a heredoc commit message"
+project = "/home/hiroyuki_nakayama/src/harness"
+project_unresolved = false
+tags = [
+    "fde",
+    "from-tactio",
+    "p1",
+]
+touched_files = []
+status = "pending"
+notes = "Observed 2026-12-07 in this harness session: target tactio-fde-chorus-echo registered by another session made the fde PreToolUse gate deny Bash here (cwd = a harness worktree) for crates/STAR/Cargo.toml and even for a STAR inside a git commit heredoc body. The repro demands allow only for a relative glob with no .., no absolute path, no ~, and no symlink to the target in cwd. It conflicts with the existing contract in crates/fde/tests/bash_path_resolution.rs (ls STAR from an unrelated cwd is deny): reconciling the two is a human design call."
+created_at = 1796626188
+updated_at = 1796626188
+weight = 0.0
+rev = 0
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p fde --test backlog_fde_feedback_20261207_gate_relative_glob -- --ignored --exact relative_glob_from_cwd_outside_target_is_not_denied"
+rev = "26a6d3a83a4b078c5e35c541e54e74911a83f86f"
+observed_at = 1796626188
+detail = """
+exit 101: nakayama/src/.harness-worktrees/fde-feedback-repro-20261207/crates/fde)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 1.76s
+     Running tests/backlog_fde_feedback_20261207_gate_relative_glob.rs (target/debug/deps/backlog_fde_feedback_20261207_gate_relative_glob-10383cae6c347247)
+error: test failed, to rerun pass `-p fde --test backlog_fde_feedback_20261207_gate_relative_glob`"""

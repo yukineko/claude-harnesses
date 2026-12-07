@@ -18,7 +18,7 @@ use common::{
 };
 
 #[test]
-#[ignore = "backlog repro: target 外 cwd の相対 glob (crates/*/Cargo.toml) を fde gate が undetermined として deny する"]
+#[ignore = "RED: target 外 cwd の相対 glob (crates/*/Cargo.toml) を fde gate が undetermined として deny する"]
 fn relative_glob_from_cwd_outside_target_is_not_denied() {
     let parent = TempPlace::new("fde-fb-glob-parent-");
     let root = init_repo_at(&parent.path.join("target"));

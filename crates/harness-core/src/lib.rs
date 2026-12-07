@@ -81,6 +81,7 @@ pub mod transcript;
 pub mod trust;
 pub mod undetermined;
 pub mod usage;
+pub mod usage_log;
 pub mod verdict;
 pub mod worktree_origin;
 

@@ -164,3 +164,29 @@ test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 1 filtered out; 
     Finished `test` profile [unoptimized + debuginfo] target(s) in 0.10s
      Running tests/gate_escape_ordering.rs (target/debug/deps/gate_escape_ordering-86144b8d84dece78)
 error: test failed, to rerun pass `-p harness-core --test gate_escape_ordering`"""
+
+[[task]]
+id = "2100c72a"
+title = "harness-core: backlog_launcher_reentry_first_failure fails at main 68a2fa6d9 (launcher did not take missing-binary block path for ctxrot stop)"
+project = "/home/hiroyuki_nakayama/src/harness"
+project_unresolved = false
+tags = []
+touched_files = []
+status = "pending"
+notes = "Observed 2026-12-07 at clean 68a2fa6d9 (detached worktree, --no-fail-fast) and via donegate test-changed. stderr: ctxrot: no bundled binary for linux-x86_64. Found during S1-U1; unrelated."
+created_at = 1796618842
+updated_at = 1796618842
+weight = 0.0
+rev = 0
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p harness-core --test backlog_launcher_reentry_first_failure"
+rev = "b0e09bc251aad56cd67e25bce610a2a6d008268a"
+observed_at = 1796618842
+detail = """
+exit 101: esult: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.17s
+
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.11s
+     Running tests/backlog_launcher_reentry_first_failure.rs (target/debug/deps/backlog_launcher_reentry_first_failure-4814266733b4718d)
+error: test failed, to rerun pass `-p harness-core --test backlog_launcher_reentry_first_failure`"""

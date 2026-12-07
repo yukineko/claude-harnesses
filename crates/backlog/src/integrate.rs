@@ -279,19 +279,40 @@ fn build_commit(wt: &Path, tip: &str, rel: &str, text: &str, id: &str) -> Result
     // inert (nothing reads it) and named per pid.
     let _ = std::fs::remove_file(&idx);
     let tree = built?;
-    git_ok(
-        wt,
-        &[
-            "commit-tree",
-            &tree,
-            "-p",
-            tip,
-            "-m",
-            &format!("backlog: file {id}"),
-        ],
-        None,
-        None,
-    )
+    let msg = format!("backlog: file {id}");
+    let mut args: Vec<&str> = ident_fallback(wt)?;
+    args.extend_from_slice(&["commit-tree", &tree, "-p", tip, "-m", &msg]);
+    git_ok(wt, &args, None, None)
+}
+
+/// Backlog 4a769d2c / 410e9514: when git has no usable author/committer
+/// identity in `dir` (none detectable, or an empty user.name), a bare
+/// `commit-tree` / `merge` exits 128 and `add` would fail. Returns the leading
+/// `-c` args supplying a fixed identity for backlog's own bookkeeping commits
+/// in that case, and nothing when git already resolves one (a usable
+/// configured identity is never overridden).
+fn ident_fallback(dir: &Path) -> Result<Vec<&'static str>> {
+    if git_ident_usable(dir)? {
+        return Ok(Vec::new());
+    }
+    Ok(vec![
+        "-c",
+        "user.name=backlog",
+        "-c",
+        "user.email=backlog@localhost",
+    ])
+}
+
+/// Whether git can resolve BOTH the author and committer identity in `wt`.
+/// A non-zero exit of `git var` means it cannot (answer: not usable); a probe
+/// that did not run to completion is an error, never "usable".
+fn git_ident_usable(wt: &Path) -> Result<bool> {
+    for var in ["GIT_AUTHOR_IDENT", "GIT_COMMITTER_IDENT"] {
+        if git(wt, &["var", var], PLUMBING_TIMEOUT, None, None)?.code != 0 {
+            return Ok(false);
+        }
+    }
+    Ok(true)
 }
 
 /// `git merge --no-ff <commit>` in the primary tree, refusing to start when a
@@ -320,9 +341,12 @@ fn merge_into_primary(primary: &Path, branch: &str, commit: &str) -> Result<()> 
         return Err(ctx(format!("the primary tree's HEAD moved to {head}")));
     }
     let msg = format!("Merge backlog row into {branch}");
+    let mut merge_args: Vec<&str> =
+        ident_fallback(primary).map_err(|e| ctx(format!("identity probe failed: {e:#}")))?;
+    merge_args.extend_from_slice(&["merge", "--no-ff", "--no-edit", "-m", &msg, commit]);
     let r = git(
         primary,
-        &["merge", "--no-ff", "--no-edit", "-m", &msg, commit],
+        &merge_args,
         HOOKED_TIMEOUT,
         None,
         None,

@@ -177,3 +177,31 @@ exit 101: s-core v0.2.173 (/home/hiroyuki_nakayama/src/.harness-worktrees/trust-
     Finished `test` profile [unoptimized + debuginfo] target(s) in 0.63s
      Running tests/trust_lock_starvation_red_20261207.rs (target/debug/deps/trust_lock_starvation_red_20261207-ee1a77a5f40ff7ad)
 error: test failed, to rerun pass `-p harness-core --test trust_lock_starvation_red_20261207`"""
+
+[[task]]
+id = "b7cafe28"
+title = "linked worktree から main working tree への書込・移動 (.. / symlink / cd / git dir 分離経由) を Allow にしない"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "fail-open",
+    "blastguard",
+]
+touched_files = []
+status = "pending"
+notes = "2026-12-08 stale RED triage (d7ea62ceb)。echo/redirect, cp, mv, unlink, : > symlink, cd m && 相対書込, 分離 git dir main, mv ../../harness が Allow。control の rm -f m/src/lib.rs は Deny。ruling 2026-11-30 baa5a2c4 R2 / CLAUDE.md §8。未モデル書込手段 (sort -o, patch, tar -C 等) は対象外 (user 裁定待ち)。"
+created_at = 1796668395
+updated_at = 1796668395
+weight = 0.0
+rev = 0
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p blastguard --test main_tree_write_via_indirection_red_20261208 -- --include-ignored"
+rev = "d7ea62ceb090cc5d06118cd9f52d3b36bbe201fd"
+observed_at = 1796668395
+detail = """
+exit 101: 97 (/Users/yuki/src/.harness-worktrees/stale-reds-triage/crates/blastguard)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 26.72s
+     Running tests/main_tree_write_via_indirection_red_20261208.rs (target/debug/deps/main_tree_write_via_indirection_red_20261208-9eabb8beb5946e5b)
+error: test failed, to rerun pass `-p blastguard --test main_tree_write_via_indirection_red_20261208`"""

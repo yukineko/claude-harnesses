@@ -337,6 +337,11 @@ pub fn run_guarded<R, F: FnOnce() -> R>(
     stop_hook_active: bool,
     body: F,
 ) -> R {
+    use crate::usage_log::{record_entry, Kind, Outcome};
+    // Usage telemetry (S1-U2): entry + panic only. The verdict is printed by
+    // the body itself and is not observed here; nothing below depends on the
+    // record (it never panics and never writes stdout).
+    record_entry(Kind::Gate, name, Outcome::Invoked);
     // Interactive runs have no session to key a streak on and never allow, so
     // the marker is only touched in hook mode.
     let marker = (!interactive).then(|| PanicMarker::locate(name));
@@ -347,6 +352,7 @@ pub fn run_guarded<R, F: FnOnce() -> R>(
     match guard(interactive, stop_hook_active, prev, record, body) {
         Ok(value) => value,
         Err(action) => {
+            record_entry(Kind::Gate, name, Outcome::Panic);
             if action == PanicAction::BoundedAllow {
                 // Mark the streak as already allowed: `take` still reads it as
                 // "previous stop panicked" (run_guarded policy unchanged), but

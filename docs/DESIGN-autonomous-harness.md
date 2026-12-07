@@ -133,7 +133,13 @@ S1-U1 の実装は既存の `harness_core::usage`（transcript のトークン�
 **S1-U2 `usage-wire-entrypoints`**（依存 U1）
 - touched_files: `crates/harness-core/src/hook.rs`、`crates/harness-core/src/gate/run.rs`、`crates/harness-core/tests/usage_entrypoints.rs`、
   `crates/harness-core/Cargo.toml`
-- done_criteria: `run_guarded` / `run_pretooluse_guarded` / `run_hook` が body 実行前後に 1 回ずつ記録。**判定結果（exit code / JSON）は
+- **改訂（ユーザー裁定 2026-12-07）**: 共有ラッパーはゲートの allow/block を観測できない（body が判定を自分で stdout に書き、多くは自分で exit する）。
+  よって記録は「入口で `outcome=invoked`、body が panic したら `outcome=panic`」の 2 種に限る（`invoked` を allow と読まない）。
+  `run_hook(f)` は名前を持たないため記録せず、名前付きの `run_hook_named(name, f)` を追加して記録はそちらで行う（呼び出し側は順次移行。
+  未移行分の欠落は U4 が `unmeasured` として見せる）。`run_posttooluse_guarded` も対象（`kind=posttooluse`）。
+  記録先は `HARNESS_USAGE_DIR`（非空なら常にそこ）→ debug ビルドは記録しない（テスト実行で利用回数を水増ししない）→ release ビルドは `~/.harness/usage`。
+  記録失敗は `write-failures` と stderr のみに出し、stdout（判定 JSON の経路）には一切書かない。
+- done_criteria（当初案）: `run_guarded` / `run_pretooluse_guarded` / `run_hook` が body 実行前後に 1 回ずつ記録。**判定結果（exit code / JSON）は
   記録の成否に依存しない**。既存の `gate_escape_ordering` 等 harness-core テストは無変更で通る。
 - RED: ①body が panic しても記録される（outcome=panic）かつ既存の fail-closed block は不変 ②usage 書き込み先が壊れていても
   ゲートの block/allow が変わらない（write-failures だけ増える）③`run_hook` の exit 0 契約が不変。

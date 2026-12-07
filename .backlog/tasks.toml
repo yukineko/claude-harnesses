@@ -299,3 +299,31 @@ exit 101: rd v0.2.1498 (/Users/yuki/src/.harness-worktrees/stale-reds-triage/cra
     Finished `test` profile [unoptimized + debuginfo] target(s) in 0.44s
      Running tests/scratchpad_and_symlink_rm_fp_red_20261208.rs (target/debug/deps/scratchpad_and_symlink_rm_fp_red_20261208-854cb2632d0a5316)
 error: test failed, to rerun pass `-p blastguard --test scratchpad_and_symlink_rm_fp_red_20261208`"""
+
+[[task]]
+id = "34a2e89e"
+title = "ユーザー承認済みの node --check 複合・python -m json.tool / py_compile が Ask のままの誤検知を直す"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "false-positive",
+    "blastguard",
+]
+touched_files = []
+status = "pending"
+notes = "stale RED triage 2026-12-08。node --check a && node --test b が Ask (単独は Allow)、python3 -m json.tool / -m py_compile が Ask。ruling 2026-12-05 node 常時 Allow / 2026-12-04 承認ログ replay。RED: approved_node_python_module_fp_red_20261208.rs。"
+created_at = 1796668578
+updated_at = 1796668578
+weight = 0.0
+rev = 0
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p blastguard --test approved_node_python_module_fp_red_20261208 -- --include-ignored"
+rev = "7999b8b1f62cbcef7ef64993dee7d03a09ad90fb"
+observed_at = 1796668578
+detail = """
+exit 101: 2.1498 (/Users/yuki/src/.harness-worktrees/stale-reds-triage/crates/blastguard)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.37s
+     Running tests/approved_node_python_module_fp_red_20261208.rs (target/debug/deps/approved_node_python_module_fp_red_20261208-ad7f5f68f73cf1cd)
+error: test failed, to rerun pass `-p blastguard --test approved_node_python_module_fp_red_20261208`"""

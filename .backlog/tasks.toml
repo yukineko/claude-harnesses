@@ -177,3 +177,35 @@ exit 101: s-core v0.2.173 (/home/hiroyuki_nakayama/src/.harness-worktrees/trust-
     Finished `test` profile [unoptimized + debuginfo] target(s) in 0.63s
      Running tests/trust_lock_starvation_red_20261207.rs (target/debug/deps/trust_lock_starvation_red_20261207-ee1a77a5f40ff7ad)
 error: test failed, to rerun pass `-p harness-core --test trust_lock_starvation_red_20261207`"""
+
+[[task]]
+id = "87cadbf4"
+title = "verifier_badf720d_r1 の brace テスト 4 件を Deny に再アンカーする（test-weakening が macro_rules! 内変更を undetermined で拒否）"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "blastguard",
+    "false-positive",
+]
+touched_files = []
+status = "pending"
+notes = "Ruling 2026-12-08 brace-expansion-deny: an unquoted brace expansion is Deny (analysis-limit-brace-expansion, commit d20912204). Four tests in crates/blastguard/tests/verifier_badf720d_r1_20261129.rs still assert Allow and fail at HEAD: fp_cp_brace_dirs_wt, fp_mkdir_brace_wt, fp_tee_brace_wt, fp_git_diff_brace_wt (fp! rows near line 387). Needed change: only those 4 rows fp! to nallow! (not Allow). The commit was refused even with the ack line test-weakening-justified: crates/blastguard/tests/verifier_badf720d_r1_20261129.rs:assertion-changed - re-anchored to Deny per user ruling 2026-12-08 brace-expansion-deny. Gate output verbatim: check-test-weakening: undetermined — crates/blastguard/tests/verifier_badf720d_r1_20261129.rs: #[test] inside a macro_rules! template in a file that exists at the base -- the change is not one of the proven-safe shapes (invocation counting included), so removed generated tests cannot be ruled out / test-weakening: UNDETERMINED (exit 2) — the gate could not reach a verdict. This blocks. An uninspected surface is not a clean surface; fix what stopped the scanner rather than loosening it to pass."
+created_at = 1796673506
+updated_at = 1796673506
+weight = 0.0
+issue_number = 2099
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2099"
+rev = 0
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p blastguard --test verifier_badf720d_r1_20261129"
+rev = "d209122049e071385c9b6a7002a2c12435a55ea0"
+observed_at = 1796673506
+detail = """
+exit 101: ed in 6.19s
+
+   Compiling blastguard v0.2.1504 (/Users/yuki/src/.harness-worktrees/bg-bang-offer-allow/crates/blastguard)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 5.27s
+     Running tests/verifier_badf720d_r1_20261129.rs (target/debug/deps/verifier_badf720d_r1_20261129-9cf86a3323842632)
+error: test failed, to rerun pass `-p blastguard --test verifier_badf720d_r1_20261129`"""

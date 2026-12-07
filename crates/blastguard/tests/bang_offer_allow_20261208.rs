@@ -718,7 +718,8 @@ fn shape_allow_simple_cd_chain_pipe() {
     for (tag, cmd) in [
         ("sa1", "rm -rf sub"),
         ("sa2", "cd . && rm -rf sub"),
-        ("sa3", "rm -rf sub && git branch -D side"),
+        // sa3 (two allowlisted Asks) was Allow before ruling 2026-12-08 round 5: at most ONE
+        // Ask stage; it is now a Deny, pinned in `chain_two_asks_is_deny` below.
         ("sa4", "git branch -D side | head -1"),
         ("sa5", "git branch -D side | grep -c x | wc -l"),
     ] {
@@ -730,18 +731,36 @@ fn shape_allow_simple_cd_chain_pipe() {
     }
 }
 
-/// Allow: every segment is on the allowlist.
+/// Ruling 2026-12-08 round 5: at most one allowlisted Ask stage (both segments here are
+/// allowlisted on their own, yet two Asks -> Deny).
 #[test]
-fn chain_all_segments_allowlisted_is_allow() {
+fn chain_two_asks_is_deny() {
     let fx = setup("ch-ok");
     let repo = chain_repo(&fx, "repo-chain-ok");
     let cmd = "rm -rf sub && git branch -D side";
     let (d, r) = decision_with(&fx, "main-s", &repo, cmd, None);
     println!("ch-ok => {d} ({r})");
-    assert_eq!(
-        d, "allow",
-        "all-allowlisted chain must be Allow, got {d} ({r})"
-    );
+    assert_eq!(d, "deny", "two Ask stages must be Deny, got {d} ({r})");
+}
+
+/// Round 5: only plain `cd <literal>` may precede the Ask stage; later stages must be Allow.
+#[test]
+fn chain_narrow_shape_bypasses_are_deny() {
+    let fx = setup("ch-narrow");
+    let repo = chain_repo(&fx, "repo-narrow");
+    for cmd in [
+        "pushd ../home && rm -rf .claude/projects/x",
+        "pushd sub && rm -rf f",
+        "git checkout evil -- lnk2 && rm -rf lnk2/projects/x",
+        "git switch evil && rm -rf lnk2/projects/x",
+        "git stash pop && rm -rf lnk2/projects/x",
+        "echo a && rm -rf sub",
+        "rm -rf a && rm -rf b",
+    ] {
+        let (d, r) = decision_with(&fx, "main-s", &repo, cmd, None);
+        println!("ch-narrow {cmd:?} => {d} ({r})");
+        assert_eq!(d, "deny", "must be Deny: {cmd} => {d} ({r})");
+    }
 }
 
 /// User ruling 2026-12-08 ("allowにして"): force-deleting the default branch is Allow in the

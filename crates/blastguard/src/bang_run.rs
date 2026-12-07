@@ -637,6 +637,7 @@ pub fn former_ask_offered(
     // (ruling 2026-12-08 verifier round 4). A `cd` whose destination cannot be resolved ->
     // restrictive (false).
     let mut cwd = input.cwd.clone();
+    let mut seen_ask = false;
     for (text, is_cd) in stages {
         let stage_claude = if is_cd {
             match cd_destination(&cwd, text) {
@@ -661,9 +662,17 @@ pub fn former_ask_offered(
         } else {
             format!("{cds}{text}")
         };
+        // Narrow shape (ruling 2026-12-08, verifier round 5): only plain `cd <literal>` may come
+        // before the ONE allowlisted Ask stage (pushd, a git checkout/switch that makes a
+        // symlink, an `echo` ... are all unknown forms there -> Deny); every stage after it must
+        // be Allow on its own; a second Ask -> Deny.
         let ok = match analyse_cmd(&probe) {
-            Decision::Allow => !stage_claude,
-            Decision::Ask(r) => offer_allows(&r, offerable, interpreter, stage_claude),
+            Decision::Allow => !stage_claude && (is_cd || seen_ask),
+            Decision::Ask(r) => {
+                let first = !seen_ask;
+                seen_ask = true;
+                first && !is_cd && offer_allows(&r, offerable, interpreter, stage_claude)
+            }
             Decision::Deny(_) => false,
         };
         if !ok {
@@ -710,7 +719,7 @@ const PURE_READERS: &[&str] = &[
     "cat", "head", "tail", "grep", "wc", "sort", "uniq", "cut", "tr", "nl", "tac", "less",
 ];
 
-/// The `(source text, is_cd)` of every simple command when `command` has exactly a safe shape,
+/// The `(source text, is_cd)` of every `&&` segment (a whole pipeline is one segment) when `command` has exactly a safe shape,
 /// else `None`. See [`former_ask_offered`]. The shape is read from the parse: every command's
 /// context is `TopLevel` or a `Pipeline` stage, and the text BETWEEN consecutive command spans
 /// (and before the first / after the last) is exactly `&&` between list members and `|`
@@ -763,13 +772,22 @@ fn offer_shape(command: &str) -> Option<Vec<(&str, bool)>> {
         if is_cd && (pipe_pos > 0 || c.argv.len() != 2) {
             return None;
         }
-        out.push((command.get(c.span.clone())?, is_cd));
+        if pipe_pos > 0 {
+            // a pipe stage joins the pipeline segment of its head: the segment is judged as a
+            // unit (some Asks only exist for the whole pipeline)
+            let (start, _, cd) = out.pop()?;
+            out.push((start, c.span.end, cd));
+        } else {
+            out.push((c.span.start, c.span.end, is_cd));
+        }
         prev_end = c.span.end;
     }
     if !blank(command.get(prev_end..)?) {
         return None;
     }
-    Some(out)
+    out.into_iter()
+        .map(|(s, e, cd)| Some((command.get(s..e)?, cd)))
+        .collect()
 }
 
 /// One reason judged by the `former_ask_offer` rules (its own recorded rule id).

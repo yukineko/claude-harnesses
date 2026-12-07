@@ -402,6 +402,8 @@ fn touches(req: &Checked, area: &Area) -> Touch {
                     BashWord::Unresolvable(why) => {
                         unknown.get_or_insert_with(|| why.clone());
                     }
+                    // Matches were judged as separate `Path` words.
+                    BashWord::Glob(_) => {}
                 }
             }
             unknown.map_or(Touch::Miss, Touch::Unknown)
@@ -538,6 +540,10 @@ enum BashWord {
         canonical: Determination<PathBuf>,
         raw: PathBuf,
     },
+    /// A glob word was expanded (its matches are separate `Path` words). The
+    /// expansion is only meaningful for a live target; for a gone one the gate
+    /// cannot tell what is inside the former root, so it is undetermined there.
+    Glob(String),
     /// A word the gate cannot resolve (reason names the word).
     Unresolvable(String),
 }
@@ -577,6 +583,7 @@ fn bash_words(command: &str, cwd: &Path, raw_cwd: &Path) -> Vec<BashWord> {
                 // (so a symlink reaching the target denies). No match: the
                 // shell passes the pattern through literally. Undetermined
                 // (non-NotFound IO error, too many candidates): deny.
+                out.push(BashWord::Glob(spelled.clone()));
                 match crate::globexp::expand(cwd, &pattern) {
                     Ok(m) if m.is_empty() => out.push(path_word(
                         &spelled,
@@ -646,6 +653,18 @@ fn touches_gone(req: &Checked, root: &Path) -> Touch {
                     // show an unresolvable word avoids the gone root.
                     BashWord::Unresolvable(why) => {
                         unknown.get_or_insert_with(|| why.clone());
+                        continue;
+                    }
+                    // The former root is gone, so what a glob reaches inside
+                    // it cannot be determined: deny (cannot-determine is
+                    // restrictive).
+                    BashWord::Glob(spelled) => {
+                        unknown.get_or_insert_with(|| {
+                            format!(
+                                "the Bash word `{spelled}` is a glob and the registered target \
+                                 is gone, so the fde gate cannot show it stays clear of the root"
+                            )
+                        });
                         continue;
                     }
                 };

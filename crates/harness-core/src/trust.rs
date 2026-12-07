@@ -199,10 +199,20 @@ pub fn resolve(root: &Path) -> Trust {
 /// concurrent writer's entry). The new list is written atomically (tmp +
 /// fsync + rename), so a concurrent reader never sees a truncated file.
 pub fn add(root: &Path) -> std::io::Result<PathBuf> {
+    add_with_lock_timeout(root, LOCK_TIMEOUT)
+}
+
+/// [`add`] with an explicit bound on waiting for the trust-list lock. `add`
+/// delegates here with the default 10 s; the parameter exists so tests can
+/// observe lock-wait behaviour under contention without waiting 10 s.
+pub fn add_with_lock_timeout(
+    root: &Path,
+    lock_timeout: std::time::Duration,
+) -> std::io::Result<PathBuf> {
     let key = normalize(root);
     let key_str = key.to_string_lossy().into_owned();
 
-    let _lock = TrustLock::acquire()?;
+    let _lock = TrustLock::acquire(lock_timeout)?;
     let mut file = read_file_strict()?;
     if !file.trusted.iter().any(|t| t == &key_str) {
         file.trusted.push(key_str);
@@ -217,7 +227,7 @@ pub fn add(root: &Path) -> std::io::Result<PathBuf> {
 /// remove".
 pub fn remove(root: &Path) -> std::io::Result<bool> {
     let key = normalize(root);
-    let _lock = TrustLock::acquire()?;
+    let _lock = TrustLock::acquire(LOCK_TIMEOUT)?;
     let mut file = read_file_strict()?;
     let before = file.trusted.len();
     file.trusted.retain(|t| Path::new(t) != key);
@@ -244,7 +254,7 @@ struct TrustLock {
 
 impl TrustLock {
     #[cfg(unix)]
-    fn acquire() -> std::io::Result<Self> {
+    fn acquire(lock_timeout: std::time::Duration) -> std::io::Result<Self> {
         use std::os::unix::io::AsRawFd;
         let path = trust_path().with_extension("toml.lock");
         if let Some(parent) = path.parent() {
@@ -271,11 +281,11 @@ impl TrustLock {
                     format!("cannot lock trust list {}: {err}", path.display()),
                 ));
             }
-            if start.elapsed() >= LOCK_TIMEOUT {
+            if start.elapsed() >= lock_timeout {
                 return Err(std::io::Error::new(
                     std::io::ErrorKind::TimedOut,
                     format!(
-                        "timed out after {LOCK_TIMEOUT:?} waiting for trust list lock {}",
+                        "timed out after {lock_timeout:?} waiting for trust list lock {}",
                         path.display()
                     ),
                 ));
@@ -287,7 +297,7 @@ impl TrustLock {
     /// No cross-process lock is implemented off unix, so a write there cannot
     /// be serialized; refuse it rather than risk a lost update.
     #[cfg(not(unix))]
-    fn acquire() -> std::io::Result<Self> {
+    fn acquire(_lock_timeout: std::time::Duration) -> std::io::Result<Self> {
         Err(std::io::Error::new(
             std::io::ErrorKind::Unsupported,
             "trust list writes need a cross-process lock, which is only implemented on unix",

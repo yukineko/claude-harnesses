@@ -70,6 +70,11 @@ doc = "docs/specs/blastguard.md"
 reason = "'module 責務' detect and the whole '振る舞い' section (detect_write, detect_bash, split_segments, analyze_segment, analyze_rm/git/find, disarm-by-non-write rules)."
 
 [[spec]]
+path = "crates/blastguard/src/detect/unknown_head.rs"
+doc = "docs/specs/blastguard.md"
+reason = "split out of detect.rs (file-growth cap, blastguard 0.2.1490): unknown_wrapper_ask (an unrecognised head whose tail parses as a destructive line is Ask; '未知 wrapper の後ろの行も原文で判定' in the reanalysis_text bullet) and unknown_head_tail_verdict (a command word that is an expansion still gets its literal tail judged, so system harm stays Deny; ruling 2026-11-14 item 1 'system harm はどの wrapper を通しても Deny')."
+
+[[spec]]
 path = "crates/blastguard/src/detect/find_xargs/parallel.rs"
 doc = "docs/specs/blastguard.md"
 reason = "'module 責務' detect — GNU parallel reduced to the direct command lines it runs (option arity tables, replacement strings, item sources) and judged by detect_bash like the direct form."

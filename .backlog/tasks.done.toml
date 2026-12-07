@@ -106652,3 +106652,111 @@ rev = "6d6629aeabb73f4ffbc872e53f52b404a77e81a2"
 kind = "not-executed"
 executed = false
 note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"
+
+[[task]]
+id = "e6909068"
+title = "check-test-weakening: fixed-name macro template (fn g()) bypasses template machinery; const edit read by generated test not blocked"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = ["fail-open"]
+touched_files = []
+status = "done"
+notes = ""
+created_at = 1796519583
+updated_at = 1796632133
+weight = 0.0
+issue_number = 2086
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2086"
+rev = 1
+
+[task.repro]
+outcome = "reproduced"
+cmd = "python3 -m pytest -p no:cacheprovider -rA scripts/test_ctw_fixed_name_template_red_20261206.py -q"
+rev = "8bcccb983791f2587378919963e3163b3864c3c9"
+observed_at = 1796519583
+detail = '''
+exit 1:  AssertionError: 0 == 0 : fixed-name: output='check-test-weakening: no unacknowledged test weakening.\n'
+
+scripts/test_ctw_fixed_name_template_red_20261206.py:37: AssertionError
+=========================== short test summary info ============================
+FAILED scripts/test_ctw_fixed_name_template_red_20261206.py::FixedNameTemplate::test_fixed_name_template_const_reach_blocks
+1 failed in 0.38s'''
+
+[task.closure]
+reason = "fixed"
+
+[task.closure.green]
+runner = "pytest"
+cmd = "pytest -p no:cacheprovider -rA scripts/test_ctw_fixed_name_template_red_20261206.py -q"
+exit = 0
+passed = 1
+rev = "bc079b015d8c72ac0279ea8229faa02b586e85e1"
+observed_at = 1796632132
+output_digest = "sha256:63f3162c3fcb9a31759caf6d1f9201289a791057da990e1c8c84b45b89c8b18a"
+excerpt = """
+.                                                                        [100%]
+==================================== PASSES ====================================
+=========================== short test summary info ============================
+PASSED scripts/test_ctw_fixed_name_template_red_20261206.py::FixedNameTemplate::test_fixed_name_template_const_reach_blocks
+1 passed in 0.28s
+"""
+
+[task.closure.red]
+rev = "6d6629aeabb73f4ffbc872e53f52b404a77e81a2"
+kind = "not-executed"
+executed = false
+note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"
+
+[[task]]
+id = "17215080"
+title = "check-test-weakening: _norm drops line-comment newline, so an assert commented out after template expansion is not detected"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = ["fail-open"]
+touched_files = []
+status = "done"
+notes = ""
+created_at = 1796519602
+updated_at = 1796632136
+weight = 0.0
+issue_number = 2087
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2087"
+rev = 1
+
+[task.repro]
+outcome = "reproduced"
+cmd = "python3 -m pytest -p no:cacheprovider -rA scripts/test_ctw_norm_line_comment_red_20261206.py -q"
+rev = "8bcccb983791f2587378919963e3163b3864c3c9"
+observed_at = 1796519602
+detail = '''
+exit 1:  0 == 0 : norm-line-comment: output='check-test-weakening: no unacknowledged test weakening.\n'
+
+scripts/test_ctw_norm_line_comment_red_20261206.py:41: AssertionError
+=========================== short test summary info ============================
+FAILED scripts/test_ctw_norm_line_comment_red_20261206.py::NormLineComment::test_line_comment_swallowing_assert_after_expansion_blocks
+1 failed in 0.43s'''
+
+[task.closure]
+reason = "fixed"
+
+[task.closure.green]
+runner = "pytest"
+cmd = "pytest -p no:cacheprovider -rA scripts/test_ctw_norm_line_comment_red_20261206.py -q"
+exit = 0
+passed = 1
+rev = "bc079b015d8c72ac0279ea8229faa02b586e85e1"
+observed_at = 1796632135
+output_digest = "sha256:f8a07414c62cbba76bb94f8fa699e7c05d7fcd2eab48686c01d798e24ab390a7"
+excerpt = """
+.                                                                        [100%]
+==================================== PASSES ====================================
+=========================== short test summary info ============================
+PASSED scripts/test_ctw_norm_line_comment_red_20261206.py::NormLineComment::test_line_comment_swallowing_assert_after_expansion_blocks
+1 passed in 0.27s
+"""
+
+[task.closure.red]
+rev = "6d6629aeabb73f4ffbc872e53f52b404a77e81a2"
+kind = "not-executed"
+executed = false
+note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"

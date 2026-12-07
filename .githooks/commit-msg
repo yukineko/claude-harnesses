@@ -16,8 +16,8 @@
 # the marker being written is invisible. The gate blocked with a remediation
 # note describing a remedy that could not be applied; the only way through was
 # `git commit --no-verify`, i.e. skipping every gate in the repo to get past one
-# false positive. That is a fail-open pressure valve, and scripts/deny-no-verify.py
-# exists precisely to refuse it. Observed 2026-07-30 on a real change: assertions
+# false positive. That is a fail-open pressure valve (scripts/deny-no-verify.py,
+# which refused it, was discarded by user ruling 2026-12-08). Observed 2026-07-30 on a real change: assertions
 # extracted into a helper read to the scanner as coverage deleted (static count
 # 62 -> 57) while the assertions actually evaluated rose 15 -> 25.
 #

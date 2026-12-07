@@ -163,7 +163,6 @@ fn trigger_cmd(wt: &Path) -> String {
 
 /// Trigger case. Today: deny "former Ask, denied for autonomous operation".
 #[test]
-#[ignore = "RED(20261208 bang-offer-allow): trigger case is Deny today (former Ask, denied for autonomous operation)"]
 fn main_session_offerable_former_ask_is_allow() {
     let fx = setup("trigger");
     let wt = conflicted_worktree(&fx);
@@ -340,7 +339,6 @@ fn corpus(fx: &Fx) -> Corpus {
 }
 
 #[test]
-#[ignore = "RED(20261208 bang-offer-allow): `blastguard bang backfill` does not exist yet"]
 fn backfill_ingests_only_interactive_cli_bang_lines() {
     let fx = setup("bf1");
     let c = corpus(&fx);
@@ -383,7 +381,6 @@ fn backfill_ingests_only_interactive_cli_bang_lines() {
 }
 
 #[test]
-#[ignore = "RED(20261208 bang-offer-allow): `blastguard bang backfill` does not exist yet"]
 fn backfill_is_idempotent() {
     let fx = setup("bf2");
     let c = corpus(&fx);
@@ -397,7 +394,6 @@ fn backfill_is_idempotent() {
 }
 
 #[test]
-#[ignore = "RED(20261208 bang-offer-allow): `blastguard bang backfill` does not exist yet"]
 fn backfill_makes_exact_rerun_allow() {
     let fx = setup("bf3");
     let c = corpus(&fx);

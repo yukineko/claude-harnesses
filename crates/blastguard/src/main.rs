@@ -62,7 +62,7 @@ use blastguard::facts::pipeline_overlay::{site as overlay_site, PipelineOverlayF
 use blastguard::model::Decision;
 use blastguard::ruleengine::judge_pipeline_overlay;
 use blastguard::scope::SafeRoots;
-use blastguard::{approve, hookio, interactive, rule_id};
+use blastguard::{approve, bang_run, hookio, interactive, rule_id};
 use harness_core::blocklog;
 use harness_core::hook::{self, HookInput};
 use harness_core::relay;
@@ -104,6 +104,7 @@ fn main() {
             "shape" => {
                 exit(run_shape());
             }
+            "bang" => exit(bang_run::run_cli(rest)),
             "log" => {
                 // Compatibility path: the listing lives in overwatch since
                 // 2026-11-17 (`overwatch blastguard-log`); same args, same output.
@@ -861,13 +862,12 @@ fn emit(
         blocklog::DecisionKind::Deny
     };
 
-    // FINAL OVERLAY — user ruling 2026-12-04 (「permissionのAskは自律運用の邪魔なので
-    // 根絶したい」): no `ask` is ever printed. Any Ask still standing here (an
-    // interactive session's detector Ask, an unreadable payload) is denied with
-    // its original reason kept, and the block log records the exact command with
-    // kind `ask-hardened-to-deny` (`original_decision: ask`). The text and the
-    // verdict are `rules/pipeline_overlay.toml`'s (`overlay-former-ask-to-deny`).
+    // FINAL OVERLAY — ruling 2026-12-04 (Ask eradication): no `ask` is ever printed. An
+    // Ask still standing here is denied, reason kept (block log: `ask-hardened-to-deny`;
+    // `overlay-former-ask-to-deny`), EXCEPT a main-session one that the `former_ask_offer`
+    // rules allow (ruling 2026-12-08, `bang_run::former_ask_offered`).
     let (decision, kind) = match decision {
+        Decision::Ask(r) if bang_run::former_ask_offered(input, &r) => (Decision::Allow, kind),
         Decision::Ask(reason) => (
             judge_pipeline_overlay(&PipelineOverlayFacts::over(
                 overlay_site::FORMER_ASK,

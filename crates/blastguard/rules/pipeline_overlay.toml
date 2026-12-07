@@ -107,3 +107,32 @@ reason   = "{overlay.reason}"
 tool = "pipeline_overlay"
 "overlay.site" = "repeat_refusal"
 "overlay.system_harm" = true
+
+# User ruling 2026-12-08: a former Ask of a MAIN session for which a byte-exact
+# "! ..." line could be offered is an Allow instead (the user is never asked to run
+# by hand what blastguard itself would accept). src/main.rs emit asks these rules
+# BEFORE site former_ask; only an Allow from here counts, every other outcome
+# continues to overlay-former-ask-to-deny.
+# Narrowing (CLAUDE.md section 3: undetermined -> restrictive; this row is an ALLOWLIST):
+#  - system harm, or a command with no offerable "!" line (dollar sign, multi-line)
+#    -> no row matches;
+#  - an interpreter / wrapper word in the command (python3 -c, ruby -e, awk, eval,
+#    source, env, xargs, ...): the effect is read out of program text blastguard does
+#    not run -> undetermined -> no row matches;
+#  - only reasons whose rule id is listed (the effect is fixed by a modelled command:
+#    git index/worktree overwrite, a confined recursive delete) are allowed. An unknown
+#    id (a new reason shape) stays Deny until it is listed here.
+[[rule]]
+id       = "overlay-former-ask-offerable-allow"
+decision = "allow"
+reason   = "a main-session former Ask with a byte-exact ! line and a determined effect (user ruling 2026-12-08): the user is not asked to run it by hand"
+[rule.match]
+tool = "pipeline_overlay"
+"overlay.site" = "former_ask_offer"
+"overlay.system_harm" = false
+"overlay.bang_offerable" = true
+"overlay.interpreter_program" = false
+"overlay.rule_id_any" = [
+  "git-checkout-pathspec-undetermined",
+  "scoped-destructive-confined",
+]

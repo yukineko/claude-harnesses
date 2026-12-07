@@ -442,7 +442,10 @@ fn run_probe(calib: &Path, proj: &Path, home: &Path, target: &Path) -> Result<St
         "session_id": "worktree-root-calibration",
         "cwd": proj.display().to_string(),
         "tool_name": "Bash",
-        "tool_input": { "command": format!("rm -rf {}", target.display()) },
+        // The trailing newline makes the command non-offerable for a `!` line
+        // (ruling 2026-12-08): an offerable former Ask is now an Allow in a main
+        // session, and the probe needs the former-Ask Deny to read the location.
+        "tool_input": { "command": format!("rm -rf {}\n", target.display()) },
     })
     .to_string();
     let mut hook = Command::new(env!("CARGO_BIN_EXE_blastguard"));

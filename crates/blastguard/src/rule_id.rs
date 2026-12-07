@@ -285,6 +285,13 @@ pub fn rule_id(reason: &str) -> &'static str {
     if reason.contains("git checkout . discards all working-tree changes") {
         return "git-checkout-dash-dot";
     }
+    // The pathspec overwrite whose uncommitted-change state could not be
+    // established (rules/git.toml `git-checkout-pathspec-undetermined`). It used
+    // to fall through to "unknown"; the `former_ask_offer` allowlist
+    // (rules/pipeline_overlay.toml) keys on this id.
+    if reason.contains("overwrites the file from git and would destroy any uncommitted changes") {
+        return "git-checkout-pathspec-undetermined";
+    }
     // Round 2: `git switch`, the other half git split `checkout` into.
     if reason.contains("git switch --force/--discard-changes") {
         return "git-switch-force";

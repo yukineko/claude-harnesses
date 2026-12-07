@@ -370,6 +370,9 @@ enum Field {
     AlClasses,
     PoSite,
     PoSystemHarm,
+    PoRuleId,
+    PoBangOfferable,
+    PoInterpreterProgram,
     ScriptClasses,
     ExSite,
     ExPayload,
@@ -419,6 +422,8 @@ impl Field {
                 | Field::FxSystemHarm
                 | Field::HmSystemTarget
                 | Field::PoSystemHarm
+                | Field::PoBangOfferable
+                | Field::PoInterpreterProgram
                 | Field::FxExecRm
                 | Field::FxExecShell
                 | Field::FxExecProgramFromMatch
@@ -570,6 +575,7 @@ impl View<'_> {
                 a.classes.iter().map(String::as_str).collect()
             }
             (View::PipelineOverlay(p), Field::PoSite) => vec![p.site.as_str()],
+            (View::PipelineOverlay(p), Field::PoRuleId) => vec![p.rule_id.as_str()],
             (View::Redirect(r), Field::RdOp) => vec![r.op.as_str()],
             (View::Redirect(r), Field::RdClasses) => r.classes.iter().map(String::as_str).collect(),
             _ => Vec::new(),
@@ -602,6 +608,8 @@ impl View<'_> {
             (View::FindXargs(x), Field::FxSystemHarm) => Some(x.system_harm),
             (View::Harm(h), Field::HmSystemTarget) => Some(h.system_target),
             (View::PipelineOverlay(p), Field::PoSystemHarm) => Some(p.system_harm),
+            (View::PipelineOverlay(p), Field::PoBangOfferable) => Some(p.bang_offerable),
+            (View::PipelineOverlay(p), Field::PoInterpreterProgram) => Some(p.interpreter_program),
             (View::FindXargs(x), Field::FxExecRm) => Some(x.exec_rm),
             (View::FindXargs(x), Field::FxExecShell) => Some(x.exec_shell),
             (View::FindXargs(x), Field::FxExecProgramFromMatch) => Some(x.exec_program_from_match),
@@ -868,6 +876,11 @@ fn parse_field(family: Family, name: &str) -> Option<Field> {
         (Family::AnalysisLimit, "analysis.classes") => Some(Field::AlClasses),
         (Family::PipelineOverlay, "overlay.site") => Some(Field::PoSite),
         (Family::PipelineOverlay, "overlay.system_harm") => Some(Field::PoSystemHarm),
+        (Family::PipelineOverlay, "overlay.rule_id") => Some(Field::PoRuleId),
+        (Family::PipelineOverlay, "overlay.bang_offerable") => Some(Field::PoBangOfferable),
+        (Family::PipelineOverlay, "overlay.interpreter_program") => {
+            Some(Field::PoInterpreterProgram)
+        }
         (Family::ScriptFile, "script.classes") => Some(Field::ScriptClasses),
         (Family::Executors, "exec.site") => Some(Field::ExSite),
         (Family::Executors, "exec.payload") => Some(Field::ExPayload),

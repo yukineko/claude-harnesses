@@ -26,6 +26,10 @@ pub mod site {
     /// Any Ask still standing at the last overlay (user ruling 2026-12-04, Ask
     /// eradication): it is printed as a Deny with the original reason kept.
     pub const FORMER_ASK: &str = "former_ask";
+    /// Asked of a main-session former Ask BEFORE [`FORMER_ASK`] (user ruling
+    /// 2026-12-08): only an `allow` verdict from the rules matters; any other
+    /// outcome means "no", and the Ask continues to [`FORMER_ASK`].
+    pub const FORMER_ASK_OFFER: &str = "former_ask_offer";
     /// A refusal the same session already received once for the same effect.
     pub const REPEAT_REFUSAL: &str = "repeat_refusal";
 }
@@ -40,6 +44,14 @@ pub struct PipelineOverlayFacts {
     /// The transformed reason carries the system-harm mark
     /// ([`SYSTEM_HARM_MARK`]).
     pub system_harm: bool,
+    /// Stable rule id of the reason being transformed (`rule_id::rule_id`);
+    /// empty when the site has none.
+    pub rule_id: String,
+    /// `bang_run::suggestion` can build a byte-exact `! ...` line for the call.
+    pub bang_offerable: bool,
+    /// An interpreter / wrapper word appears in the command, so what would run
+    /// is read out of a program text blastguard does not execute.
+    pub interpreter_program: bool,
 }
 
 impl PipelineOverlayFacts {
@@ -57,6 +69,22 @@ impl PipelineOverlayFacts {
             site: site.to_string(),
             reason: reason.to_string(),
             system_harm: reason.contains(SYSTEM_HARM_MARK),
+            ..Default::default()
+        }
+    }
+
+    /// A former Ask of the main session, offered to the `former_ask_offer` rules.
+    pub fn offer(
+        reason: &str,
+        rule_id: &str,
+        bang_offerable: bool,
+        interpreter_program: bool,
+    ) -> Self {
+        PipelineOverlayFacts {
+            rule_id: rule_id.to_string(),
+            bang_offerable,
+            interpreter_program,
+            ..Self::over(site::FORMER_ASK_OFFER, reason)
         }
     }
 }

@@ -316,8 +316,16 @@ fn r1_git_status_allow_does_not_cover_git_branch_force_delete() {
     );
     // re-anchored: ruling 2026-12-08 bang-offer-allow. The one-line form is an offerable
     // former Ask = Allow in the main session; the trailing newline makes it non-offerable so
-    // the precondition (an Ask without the table) still holds.
+    // the precondition (an Ask without the table) still holds. OBSERVED (assert below): the
+    // newline form has the SAME learning-table shape key as the plain form, so the table
+    // lookup this test exercises is unchanged (in this repo-less fixture both are the
+    // unlearnable "unknown|s4-undetermined" shape, as they were before the ruling).
     let p = bash("git branch -D main\n");
+    assert_eq!(
+        key(&e, &p),
+        key(&e, &bash("git branch -D main")),
+        "newline form must share the plain form's shape key"
+    );
     assert_ne!(decide(&e, &no_table(&e), &p), "allow", "precondition");
     assert_ne!(
         decide(&e, &t, &p),

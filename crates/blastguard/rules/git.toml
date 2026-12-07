@@ -347,6 +347,14 @@ tool = "git"
 "git.adj_any" = ["unmerged"]
 
 [[rule]]
+id       = "git-unmerged-undetermined"
+decision = "ask"
+reason   = "{git.adj_reason}"
+[rule.match]
+tool = "git"
+"git.adj_any" = ["unmerged_undetermined"]
+
+[[rule]]
 id       = "git-apply-patch-refusal"
 decision = "ask"
 reason   = "{git.adj_reason}"

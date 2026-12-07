@@ -247,6 +247,9 @@ pub mod adj_class {
     /// branch / worktree の強制削除で未マージ・未保存の作業が失われうる、
     /// または失われないと確定できなかった。
     pub const UNMERGED: &str = "unmerged";
+    /// 上と同じ強制削除だが、作業が失われるかを確定できなかった
+    /// (別 rule `git-unmerged-undetermined`。main セッションの offer-Allow 対象外)。
+    pub const UNMERGED_UNDETERMINED: &str = "unmerged_undetermined";
     /// `git apply` / `git am` が patch を読む形で、その本文を確定できなかった。
     pub const PATCH_REFUSAL: &str = "patch_refusal";
 }

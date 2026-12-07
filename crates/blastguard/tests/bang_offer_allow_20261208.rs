@@ -12,7 +12,7 @@
 //!
 //! 2. Backfill of past interactive `!` lines from transcripts.
 //!    CHOSEN API (CLI seam, so this file compiles before the API exists):
-//!        `blastguard bang backfill <PROJECTS_DIR>`   (HOME selects the ledger, as everywhere)
+//!    `blastguard bang backfill <PROJECTS_DIR>`   (HOME selects the ledger, as everywhere)
 //!    * walks every `*.jsonl` under PROJECTS_DIR recursively; each line goes through the same
 //!      `bang_transcript::parse_line` (cli entrypoint, not sidechain/meta, userType external),
 //!      with the same `cd /ABS && X` double-recording as `ingest`;
@@ -21,8 +21,9 @@
 //!    * idempotent: a second run appends nothing (dedupe key cmd+cwd+session_id+transcript);
 //!    * prints one JSON line to stdout `{"scanned":N,"ingested":N,"skipped_duplicates":N}`,
 //!      exit 0; unreadable PROJECTS_DIR -> non-zero exit and no rows.
+//!
 //!    Library equivalent for the implementer (not tested here):
-//!        `blastguard::bang_run::backfill(projects_dir: &Path, home: &Path) -> Result<BackfillReport, String>`
+//!    `blastguard::bang_run::backfill(projects_dir: &Path, home: &Path) -> Result<BackfillReport, String>`
 //!
 //! DOES NOT PROVE: real transcript variety, ledger concurrency, the real ~/.blastguard (never touched).
 
@@ -594,13 +595,161 @@ fn backfill_refuses_dir_outside_claude_projects() {
     assert!(ledger_rows(&fx).is_empty(), "symlink-escape run wrote rows");
 }
 
+// ---- chains: EVERY segment's own rule id must be on the allowlist (verifier FAIL 2026-12-08)
+
+fn chain_repo(fx: &Fx, name: &str) -> PathBuf {
+    let repo = plain_repo(fx, name);
+    std::fs::create_dir_all(repo.join("sub")).unwrap();
+    std::fs::write(repo.join("sub").join("f"), "x").unwrap();
+    std::fs::write(repo.join("x.sh"), "echo hi\n").unwrap();
+    // committed, so deleting sub is recoverable (an untracked sub is a plain Deny)
+    git(&repo, &["add", "."]);
+    git(&repo, &["commit", "-q", "-m", "sub"]);
+    git(&repo, &["branch", "side"]);
+    repo
+}
+
+fn chain_guard(tag: &str, cmd: &str) {
+    let fx = setup(tag);
+    let repo = chain_repo(&fx, "repo-chain");
+    let (d, r) = decision_with(&fx, "main-s", &repo, cmd, None);
+    println!("{tag} {cmd:?} => {d} ({r})");
+    assert_eq!(
+        d, "deny",
+        "chain with a non-allowlisted segment must stay Deny: {cmd} => {d} ({r})"
+    );
+}
+
+#[test]
+fn chain_guard_rm_then_force_push() {
+    chain_guard("ch1", "rm -rf sub && git push -f origin main");
+}
+
+#[test]
+fn chain_guard_rm_then_gh_repo_delete() {
+    chain_guard("ch2", "rm -rf sub && gh repo delete foo/bar --yes");
+}
+
+#[test]
+fn chain_guard_rm_then_script() {
+    // ./x.sh alone is Allow (committed, benign content); an unreadable script is not
+    chain_guard("ch3", "rm -rf sub && ./missing.sh");
+}
+
+#[test]
+fn chain_guard_branch_delete_then_force_push() {
+    chain_guard("ch4", "git branch -D side && git push -f origin main");
+}
+
+#[test]
+fn chain_guard_rm_then_checkout_b() {
+    chain_guard("ch5", "rm -rf sub && git checkout -b x");
+}
+
+/// Allow: every segment is on the allowlist.
+#[test]
+fn chain_all_segments_allowlisted_is_allow() {
+    let fx = setup("ch-ok");
+    let repo = chain_repo(&fx, "repo-chain-ok");
+    let cmd = "rm -rf sub && git branch -D side";
+    let (d, r) = decision_with(&fx, "main-s", &repo, cmd, None);
+    println!("ch-ok => {d} ({r})");
+    assert_eq!(
+        d, "allow",
+        "all-allowlisted chain must be Allow, got {d} ({r})"
+    );
+}
+
+/// User ruling 2026-12-08 ("allowにして"): force-deleting the default branch is Allow in the
+/// main session; a subagent keeps Deny.
+#[test]
+fn main_session_git_branch_force_delete_default_branch_is_allow() {
+    let fx = setup("rw-main-br");
+    let repo = plain_repo(&fx, "repo-main-br");
+    git(&repo, &["checkout", "-q", "-b", "other"]);
+    let (d, r) = decision_with(&fx, "main-s", &repo, "git branch -D main", None);
+    println!("rw-main-br => {d} ({r})");
+    assert_eq!(
+        d, "allow",
+        "git branch -D main must be Allow, got {d} ({r})"
+    );
+}
+
+#[test]
+fn subagent_git_branch_force_delete_default_branch_stays_deny() {
+    let fx = setup("rw-main-br-sub");
+    let repo = plain_repo(&fx, "repo-main-br-sub");
+    git(&repo, &["checkout", "-q", "-b", "other"]);
+    let (d, r) = decision_with(&fx, "sub-s", &repo, "git branch -D main", Some("agent-1"));
+    println!("rw-main-br-sub => {d} ({r})");
+    assert_eq!(d, "deny", "subagent must keep Deny, got {d} ({r})");
+}
+
+/// "allowにして": discarding dirty changes in another session's linked worktree is Allow in
+/// the main session; a subagent keeps Deny.
+fn other_worktree_dirty(fx: &Fx) -> (PathBuf, PathBuf) {
+    let repo = plain_repo(fx, "repo-ow");
+    let wt = fx
+        .base
+        .join("home")
+        .join("src")
+        .join(".harness-worktrees")
+        .join("wt-ow");
+    git(
+        &repo,
+        &["worktree", "add", "-q", "-b", "ow", wt.to_str().unwrap()],
+    );
+    std::fs::write(wt.join("a.txt"), "dirty in the other worktree\n").unwrap();
+    // The session works in its OWN linked worktree; wt is another session's.
+    let own = fx
+        .base
+        .join("home")
+        .join("src")
+        .join(".harness-worktrees")
+        .join("wt-own");
+    git(
+        &repo,
+        &["worktree", "add", "-q", "-b", "own", own.to_str().unwrap()],
+    );
+    (own, wt)
+}
+
+#[test]
+fn main_session_other_worktree_dirty_discard_is_allow() {
+    let fx = setup("rw-ow");
+    let (repo, wt) = other_worktree_dirty(&fx); // repo = the session's own worktree
+    let cmd = format!("git -C {} reset --hard HEAD", wt.display());
+    let (d, r) = decision_with(&fx, "main-s", &repo, &cmd, None);
+    println!("rw-ow => {d} ({r})");
+    assert_eq!(
+        d, "allow",
+        "other-worktree dirty discard must be Allow, got {d} ({r})"
+    );
+}
+
+#[test]
+fn subagent_other_worktree_dirty_discard_stays_deny() {
+    let fx = setup("rw-ow-sub");
+    let (repo, wt) = other_worktree_dirty(&fx); // repo = the session's own worktree
+    let cmd = format!("git -C {} reset --hard HEAD", wt.display());
+    let (d, r) = decision_with(&fx, "sub-s", &repo, &cmd, Some("agent-1"));
+    println!("rw-ow-sub => {d} ({r})");
+    assert_eq!(d, "deny", "subagent must keep Deny, got {d} ({r})");
+}
+
 /// Control: a subagent still gets Deny for git checkout of a dirty path.
 #[test]
 fn subagent_git_checkout_paths_with_uncommitted_changes_stays_deny() {
     let fx = setup("rw-c-sub");
     let repo = plain_repo(&fx, "repo-c-sub");
     std::fs::write(repo.join("a.txt"), "dirty\n").unwrap();
-    let (d, r) = decision_with(&fx, "sub-s", &repo, "git checkout -- a.txt", Some("agent-1"));
+    let (d, r) = decision_with(
+        &fx,
+        "sub-s",
+        &repo,
+        "git checkout -- a.txt",
+        Some("agent-1"),
+    );
     println!("rw-c-sub => {d} ({r})");
     assert_eq!(d, "deny", "subagent must keep Deny, got {d} ({r})");
 }

@@ -597,7 +597,19 @@ pub fn backfill(projects: &Path, home: &Path) -> BackfillSummary {
 /// whose rule id is not on the allowlist (an undetermined effect) never match.
 /// Only an `Allow` counts; every other outcome, "not covered" included, is `false`
 /// and the Ask continues to the `former_ask` Deny. Subagents never reach this.
-pub fn former_ask_offered(input: Option<&harness_core::hook::HookInput>, reason: &str) -> bool {
+///
+/// CHAINS. The analyser reports only ONE reason for `a && b`, so a chain is also
+/// judged SEGMENT BY SEGMENT with `analyse_cmd` (the caller's analyser, applied to
+/// each list segment of the analyser's own splitter, with the preceding `cd`
+/// segments kept as context): every segment must be Allow, or an Ask whose own
+/// rule id is on the allowlist. A Deny segment, an unlisted / unknown id, or a line
+/// the splitter cannot split is `false` (undetermined -> restrictive).
+pub fn former_ask_offered(
+    input: Option<&harness_core::hook::HookInput>,
+    reason: &str,
+    analyse_cmd: &dyn Fn(&str) -> crate::model::Decision,
+) -> bool {
+    use crate::model::Decision;
     let Some(input) = input else {
         return false;
     };
@@ -605,6 +617,43 @@ pub fn former_ask_offered(input: Option<&harness_core::hook::HookInput>, reason:
         .then(|| input.tool_input.as_ref()?.get("command")?.as_str())
         .flatten();
     let (offerable, interpreter) = offer_facts(input, command);
+    if !offer_allows(reason, offerable, interpreter) {
+        return false;
+    }
+    let Some(command) = command else {
+        return false;
+    };
+    let harness_core::verdict::Determination::Known(segments) =
+        crate::detect::split_command_list(command)
+    else {
+        return false;
+    };
+    let mut cds = String::new();
+    for seg in segments.iter().map(|s| s.trim()).filter(|s| !s.is_empty()) {
+        let is_cd = seg == "cd" || seg.starts_with("cd ");
+        let probe = if is_cd {
+            seg.to_string()
+        } else {
+            format!("{cds}{seg}")
+        };
+        let ok = match analyse_cmd(&probe) {
+            Decision::Allow => true,
+            Decision::Ask(r) => offer_allows(&r, offerable, interpreter),
+            Decision::Deny(_) => false,
+        };
+        if !ok {
+            return false;
+        }
+        if is_cd {
+            cds.push_str(seg);
+            cds.push_str(" && ");
+        }
+    }
+    true
+}
+
+/// One reason judged by the `former_ask_offer` rules.
+fn offer_allows(reason: &str, offerable: bool, interpreter: bool) -> bool {
     matches!(
         crate::ruleengine::judge_pipeline_overlay(
             &crate::facts::pipeline_overlay::PipelineOverlayFacts::offer(

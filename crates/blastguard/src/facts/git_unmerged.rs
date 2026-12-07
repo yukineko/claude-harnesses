@@ -347,6 +347,13 @@ fn unmerged(reason: String) -> Option<Adj> {
     Some(Adj::new(adj_class::UNMERGED, reason))
 }
 
+/// An observation that blastguard could NOT determine whether the removal loses work
+/// (own class, own rule `git-unmerged-undetermined`: unlike a positively observed loss,
+/// which the main session may be offered, an undetermined one is never Allow, CLAUDE.md 3).
+fn undetermined_loss(reason: String) -> Option<Adj> {
+    Some(Adj::new(adj_class::UNMERGED_UNDETERMINED, reason))
+}
+
 /// The observation for force-deleting the default branch itself.
 fn default_hit(op: &str, name: &str) -> Option<Adj> {
     unmerged(format!(
@@ -455,7 +462,7 @@ pub fn branch_class(loc: &GitBase<'_>, globals: &[&str], args: &[&str]) -> Optio
         .iter()
         .any(|t| short_has(t, 'r') || long_abbrev(t, "remotes", 3));
     let observe = |why: String| {
-        unmerged(format!(
+        undetermined_loss(format!(
             "git branch force-delete: blastguard cannot determine that the deleted branch's \
 commits are kept elsewhere ({why}), and a force-delete destroys unmerged work"
         ))
@@ -558,7 +565,7 @@ pub fn worktree_class(loc: &GitBase<'_>, globals: &[&str], args: &[&str]) -> Opt
         return None;
     }
     let observe = |why: String| {
-        unmerged(format!(
+        undetermined_loss(format!(
             "git worktree remove --force: blastguard cannot determine that the worktree holds \
 nothing that would be lost ({why}); a forced removal deletes the whole directory, \
 uncommitted, untracked and ignored files included"
@@ -626,7 +633,7 @@ operand itself, so its state is not the operand's"
         if let Err(why) =
             only_ignored_build_output_within(std::path::Path::new(&toplevel), &entries, &mut budget)
         {
-            return unmerged(format!(
+            return undetermined_loss(format!(
                 "git worktree remove --force `{op}`: {why}, which the forced removal (it deletes \
 the whole directory) would destroy"
             ));

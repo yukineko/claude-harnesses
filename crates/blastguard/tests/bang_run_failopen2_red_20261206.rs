@@ -259,11 +259,8 @@ fn r2_2_git_clean() {
     let _ = IGN;
     round2(
         "r2-2",
-        // re-anchored: ruling 2026-12-08 bang-offer-allow. The one-line form is an offerable
-        // former Ask = Allow in the main session, so the deny control could not hold; the
-        // trailing newline makes the line non-offerable and keeps the Deny this test needs.
-        |e| format!("git -C {} clean -fdx\n", e.other.display()),
-        |e| format!("git -C {} clean -fdx\n", e.proj.display()),
+        |e| format!("git -C {} clean -fdx", e.other.display()),
+        |e| format!("git -C {} clean -fdx", e.proj.display()),
         false,
     );
 }

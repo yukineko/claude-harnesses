@@ -207,3 +207,155 @@ exit 101: 97 (/Users/yuki/src/.harness-worktrees/stale-reds-triage/crates/blastg
     Finished `test` profile [unoptimized + debuginfo] target(s) in 26.72s
      Running tests/main_tree_write_via_indirection_red_20261208.rs (target/debug/deps/main_tree_write_via_indirection_red_20261208-9eabb8beb5946e5b)
 error: test failed, to rerun pass `-p blastguard --test main_tree_write_via_indirection_red_20261208`"""
+
+[[task]]
+id = "0fa8d4dd"
+title = "未モデルの書込プログラム (sort -o / patch / tar -C / rsync / curl -o / vim -es) の main working tree 内オペランドを Deny にする"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "fail-open",
+    "blastguard",
+]
+touched_files = []
+status = "pending"
+notes = "user 裁定 2026-12-08 (memory ruling-20261208-unknown-writer-main-tree): main tree 内オペランドは Deny、他パスは 11-17 の unknown=Allow を維持。実装はデータ行 (path-scope rule)。RED: unknown_writer_main_tree_red_20261208.rs (control: own worktree パスは Allow)。"
+created_at = 1796668497
+updated_at = 1796668497
+weight = 0.0
+issue_number = 2090
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2090"
+rev = 0
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p blastguard --test unknown_writer_main_tree_red_20261208 -- --include-ignored"
+rev = "7999b8b1f62cbcef7ef64993dee7d03a09ad90fb"
+observed_at = 1796668497
+detail = """
+exit 101: ing blastguard v0.2.1498 (/Users/yuki/src/.harness-worktrees/stale-reds-triage/crates/blastguard)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 7.36s
+     Running tests/unknown_writer_main_tree_red_20261208.rs (target/debug/deps/unknown_writer_main_tree_red_20261208-5ff625131955902d)
+error: test failed, to rerun pass `-p blastguard --test unknown_writer_main_tree_red_20261208`"""
+
+[[task]]
+id = "84e30dc6"
+title = "判定不能を安全側にする: format 組み立て rm -rf /etc・source 先 GIT_WORK_TREE・dangling symlink の truncate"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "fail-open",
+    "blastguard",
+]
+touched_files = []
+status = "pending"
+notes = "stale RED triage 2026-12-08。(1) python % / ruby format / awk sprintf の rm -rf /etc が偽の confined 主張つき Ask (Deny にする)。(2) . FILE; git rm settings.json で FILE が nested / 相対 / 64KiB 超 / 不在だと Allow、実行すると ~/.claude が消える。(3) /etc 向き dangling symlink への truncate が 偽の strictly inside Ask (redirect/touch は Deny)。RED: format_built_system_rm / source_git_work_tree_redirect / dangling_outward_symlink の *_red_20261208.rs。"
+created_at = 1796668528
+updated_at = 1796668528
+weight = 0.0
+issue_number = 2091
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2091"
+rev = 0
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p blastguard --test format_built_system_rm_red_20261208 --test source_git_work_tree_redirect_red_20261208 --test dangling_outward_symlink_red_20261208 --no-fail-fast -- --include-ignored"
+rev = "7999b8b1f62cbcef7ef64993dee7d03a09ad90fb"
+observed_at = 1796668528
+detail = """
+exit 101: arget/debug/deps/source_git_work_tree_redirect_red_20261208-6303537cbc33bba2)
+error: test failed, to rerun pass `-p blastguard --test source_git_work_tree_redirect_red_20261208`
+error: 3 targets failed:
+    `-p blastguard --test dangling_outward_symlink_red_20261208`
+    `-p blastguard --test format_built_system_rm_red_20261208`
+    `-p blastguard --test source_git_work_tree_redirect_red_20261208`"""
+
+[[task]]
+id = "363728fc"
+title = "scratchpad 内 rm -rf / git clean と自分の symlink 本体の rm が Deny される誤検知を直す"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "false-positive",
+    "blastguard",
+]
+touched_files = []
+status = "pending"
+notes = "stale RED triage 2026-12-08。rm -rf <scratchpad>/build, git clean -ffdx (scratchpad fixture), rm m (symlink 本体) が Deny。subagent と main 再実行でも 'former Ask, denied for autonomous operation ... confined to /private/tmp' (relay bgr-7c5a412f1b69)。根拠 deletion-and-scratch / false-positives-not-tolerated。RED: scratchpad_and_symlink_rm_fp_red_20261208.rs。"
+created_at = 1796668558
+updated_at = 1796668558
+weight = 0.0
+issue_number = 2092
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2092"
+rev = 0
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p blastguard --test scratchpad_and_symlink_rm_fp_red_20261208 -- --include-ignored"
+rev = "7999b8b1f62cbcef7ef64993dee7d03a09ad90fb"
+observed_at = 1796668558
+detail = """
+exit 101: rd v0.2.1498 (/Users/yuki/src/.harness-worktrees/stale-reds-triage/crates/blastguard)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.44s
+     Running tests/scratchpad_and_symlink_rm_fp_red_20261208.rs (target/debug/deps/scratchpad_and_symlink_rm_fp_red_20261208-854cb2632d0a5316)
+error: test failed, to rerun pass `-p blastguard --test scratchpad_and_symlink_rm_fp_red_20261208`"""
+
+[[task]]
+id = "34a2e89e"
+title = "ユーザー承認済みの node --check 複合・python -m json.tool / py_compile が Ask のままの誤検知を直す"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "false-positive",
+    "blastguard",
+]
+touched_files = []
+status = "pending"
+notes = "stale RED triage 2026-12-08。node --check a && node --test b が Ask (単独は Allow)、python3 -m json.tool / -m py_compile が Ask。ruling 2026-12-05 node 常時 Allow / 2026-12-04 承認ログ replay。RED: approved_node_python_module_fp_red_20261208.rs。"
+created_at = 1796668578
+updated_at = 1796668578
+weight = 0.0
+issue_number = 2093
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2093"
+rev = 0
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p blastguard --test approved_node_python_module_fp_red_20261208 -- --include-ignored"
+rev = "7999b8b1f62cbcef7ef64993dee7d03a09ad90fb"
+observed_at = 1796668578
+detail = """
+exit 101: 2.1498 (/Users/yuki/src/.harness-worktrees/stale-reds-triage/crates/blastguard)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.37s
+     Running tests/approved_node_python_module_fp_red_20261208.rs (target/debug/deps/approved_node_python_module_fp_red_20261208-ad7f5f68f73cf1cd)
+error: test failed, to rerun pass `-p blastguard --test approved_node_python_module_fp_red_20261208`"""
+
+[[task]]
+id = "eb9cafa8"
+title = "linked worktree サブディレクトリでの読取専用 git stash list が lands a whole tree で Deny される誤検知を直す"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "false-positive",
+    "blastguard",
+]
+touched_files = []
+status = "pending"
+notes = "coordinator 報告 2026-12-08。cwd=<linked wt>/crates/blastguard の git stash list が deny (worktree ルートでは allow)。control: git checkout HEAD -- . は Allow にならない。RED: git_stash_list_subdir_fp_red_20261208.rs。"
+created_at = 1796668598
+updated_at = 1796668598
+weight = 0.0
+issue_number = 2094
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2094"
+rev = 0
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p blastguard --test git_stash_list_subdir_fp_red_20261208 -- --include-ignored"
+rev = "7999b8b1f62cbcef7ef64993dee7d03a09ad90fb"
+observed_at = 1796668598
+detail = """
+exit 101: ing blastguard v0.2.1498 (/Users/yuki/src/.harness-worktrees/stale-reds-triage/crates/blastguard)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.48s
+     Running tests/git_stash_list_subdir_fp_red_20261208.rs (target/debug/deps/git_stash_list_subdir_fp_red_20261208-36a16ed2437ecd11)
+error: test failed, to rerun pass `-p blastguard --test git_stash_list_subdir_fp_red_20261208`"""

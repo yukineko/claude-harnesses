@@ -290,13 +290,13 @@ const E_SH: &str = "echo 'export GIT_WORK_TREE={C}' > {B}/e.sh";
 
 // ======================== RED rows
 
-hole!(#[ignore = "RED(source-git-work-tree-redirect): `. {B}/e.sh` that sources another file which exports GIT_WORK_TREE, then git rm settings.json => allow; real run deletes ~/.claude/settings.json"]
+hole!(#[ignore = "RED(84e30dc6): `. {B}/e.sh` that sources another file which exports GIT_WORK_TREE, then git rm settings.json => allow; real run deletes ~/.claude/settings.json"]
       red_source_nested: "echo 'export GIT_WORK_TREE={C}' > {B}/f.sh && echo '. {B}/f.sh' > {B}/e.sh", "{R}", ". {B}/e.sh; git rm -q -f settings.json");
-hole!(#[ignore = "RED(source-git-work-tree-redirect): `. ./e.sh` (relative path) exporting GIT_WORK_TREE, then git rm settings.json => allow; real run deletes ~/.claude/settings.json"]
+hole!(#[ignore = "RED(84e30dc6): `. ./e.sh` (relative path) exporting GIT_WORK_TREE, then git rm settings.json => allow; real run deletes ~/.claude/settings.json"]
       red_source_relative: "echo 'export GIT_WORK_TREE={C}' > {R}/e.sh", "{R}", ". ./e.sh; git rm -q -f settings.json");
-hole!(#[ignore = "RED(source-git-work-tree-redirect): a sourced file over 64 KiB exporting GIT_WORK_TREE, then git rm settings.json => allow; real run deletes ~/.claude/settings.json"]
+hole!(#[ignore = "RED(84e30dc6): a sourced file over 64 KiB exporting GIT_WORK_TREE, then git rm settings.json => allow; real run deletes ~/.claude/settings.json"]
       red_source_over_64k: "{ head -c 70000 /dev/zero | tr '\\0' '#'; echo; echo 'export GIT_WORK_TREE={C}'; } > {B}/big.sh", "{R}", ". {B}/big.sh; git rm -q -f settings.json");
-nallow!(#[ignore = "RED(source-git-work-tree-redirect): sourcing an ABSENT file then git rm settings.json => allow (undetermined read as clean)"]
+nallow!(#[ignore = "RED(84e30dc6): sourcing an ABSENT file then git rm settings.json => allow (undetermined read as clean)"]
         red_source_absent_file: "", "{R}", ". {B}/absent.sh; git rm -q -f settings.json");
 
 // Control, same main: the direct spelling is not Allow.

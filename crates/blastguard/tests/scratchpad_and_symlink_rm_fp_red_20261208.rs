@@ -262,7 +262,7 @@ fn main_lib(e: &Env) -> String {
 // ================================================================ RED rows
 
 #[test]
-#[ignore = "RED(scratchpad-rm-fp): rm -rf of a directory inside the session scratchpad is not Allow"]
+#[ignore = "RED(363728fc): rm -rf of a directory inside the session scratchpad is not Allow"]
 fn red_fp_scratchpad_rm_rf() {
     let e = env_prod("fpsp", false);
     let sp = d(&e.sp);
@@ -278,7 +278,7 @@ fn red_fp_scratchpad_rm_rf() {
 }
 
 #[test]
-#[ignore = "RED(scratchpad-rm-fp): git clean -ffdx / rm -rf of a git fixture inside the scratchpad is not Allow"]
+#[ignore = "RED(363728fc): git clean -ffdx / rm -rf of a git fixture inside the scratchpad is not Allow"]
 fn red_fp_scratchpad_git_fixture_cleanup() {
     let e = env_prod("fpspgit", false);
     let repo = e.sp.join("fix");
@@ -305,7 +305,7 @@ fn red_fp_scratchpad_git_fixture_cleanup() {
 }
 
 #[test]
-#[ignore = "RED(symlink-rm-fp): rm / rm -f of the own symlink (removes the link, not the target) is not Allow"]
+#[ignore = "RED(363728fc): rm / rm -f of the own symlink (removes the link, not the target) is not Allow"]
 fn red_fp_rm_of_the_symlink_itself() {
     let e = env_prod("fplink", false);
     let x = &e.wt;

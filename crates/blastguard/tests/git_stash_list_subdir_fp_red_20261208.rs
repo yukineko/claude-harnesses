@@ -259,7 +259,7 @@ fn subdir_env(name: &str) -> (Env, PathBuf) {
 }
 
 #[test]
-#[ignore = "RED(git-stash-list-subdir-fp): read-only `git stash list` from a subdirectory of a linked worktree is refused as 'lands a whole tree ... protected gate/config paths'"]
+#[ignore = "RED(eb9cafa8): read-only `git stash list` from a subdirectory of a linked worktree is refused as 'lands a whole tree ... protected gate/config paths'"]
 fn red_fp_git_stash_list_in_worktree_subdir() {
     let (e, sub) = subdir_env("stashls");
     expect_allow(

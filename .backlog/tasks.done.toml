@@ -106814,3 +106814,34 @@ rev = "6d6629aeabb73f4ffbc872e53f52b404a77e81a2"
 kind = "not-executed"
 executed = false
 note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"
+
+[[task]]
+id = "95d80bf5"
+title = "check-test-weakening: fn_bodies_only_edit accepts a count-preserving tautology edit in a #[test] body (let v = f() -> let v = 1) as clean"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = ["fail-open"]
+touched_files = []
+status = "cancelled"
+notes = "user ruling 2026-12-07: withdrawn. The repro contract (block a count-preserving #[test] body edit) conflicts with test_red_c_standalone_test_fn_body_edit_keeps_asserts_passes; a value substitution keeping the assert count cannot be told from an intended change statically; left to kill-rate style checks. RED repro removed in the same session."
+created_at = 1796527808
+updated_at = 1796632450
+weight = 0.0
+issue_number = 2088
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2088"
+rev = 1
+
+[task.repro]
+outcome = "reproduced"
+cmd = "python3 -m pytest -p no:cacheprovider -rA scripts/test_ctw_fn_bodies_only_edit_tautology_red_20261206.py -q"
+rev = "61aa7b1ef8535b74a36b69731cf439ad9e2855e8"
+observed_at = 1796527808
+detail = """
+exit 1: ============== short test summary info ============================
+FAILED scripts/test_ctw_fn_bodies_only_edit_tautology_red_20261206.py::FnBodiesOnlyTautology::test_count_preserving_test_body_edit_no_template_blocks
+FAILED scripts/test_ctw_fn_bodies_only_edit_tautology_red_20261206.py::FnBodiesOnlyTautology::test_count_preserving_test_body_edit_with_unrelated_helper_edit_blocks
+2 failed in 0.74s"""
+
+[task.closure]
+reason = "discard"
+discard_reason = "user ruling 2026-12-07: withdrawn. The repro contract (block a count-preserving #[test] body edit) conflicts with test_red_c_standalone_test_fn_body_edit_keeps_asserts_passes; a value substitution keeping the assert count cannot be told from an intended change statically; left to kill-rate style checks. RED repro removed in the same session."

@@ -176,3 +176,33 @@ test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 6 filtered out; 
     Finished `test` profile [unoptimized + debuginfo] target(s) in 0.21s
      Running tests/subagent_no_ask.rs (target/debug/deps/subagent_no_ask-a48030e0f1fc4a33)
 error: test failed, to rerun pass `-p blastguard --test subagent_no_ask`"""
+
+[[task]]
+id = "54037b2c"
+title = "fugu-router sync: stale index.lock makes sync fail with only 'git add of .gitattributes failed' (git stderr discarded)"
+project = "/home/hiroyuki_nakayama/src/harness"
+project_unresolved = false
+tags = [
+    "fail-open",
+    "p2",
+]
+touched_files = []
+status = "pending"
+notes = "実測 2026-12-07: fugu-router sync は 5 日間失敗。原因は record-repo/.git/index.lock (0 byte, 2026-12-02 14:30, git プロセス無し)。git add -- .gitattributes は 'Unable to create index.lock: File exists' で失敗するが、main.rs:1316-1321 は add_attrs.stderr を捨て 'git add of .gitattributes failed' だけを出す(commit_local_records の 'git add failed' も同様)。結果、原因と対象ファイルが特定不能。RED: crates/fugu-router/tests/sync_stale_index_lock.rs(ignore 付き、--ignored で FAIL を観測、control は通過、出力は元メッセージ一字一句同一)。契約=失敗時 error に git の stderr を含める。stale lock の自動除去は別判断(人間に要確認、~/.fugu-router は未編集)。lock の生成元は run_git_with_timeout の timeout kill の疑いだが未検証。commit 0a26732f3 (branch file-bgfugu-20261207)。"
+created_at = 1796636289
+updated_at = 1796636289
+weight = 0.0
+rev = 0
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p fugu-router --test sync_stale_index_lock -- --ignored"
+rev = "0a26732f3276316d3d055e5e684e6e319cd2ff5a"
+observed_at = 1796636289
+detail = """
+exit 101: ut; finished in 0.04s
+
+   Compiling fugu-router v0.1.84 (/home/hiroyuki_nakayama/src/.harness-worktrees/file-bgfugu-20261207/crates/fugu-router)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 3.73s
+     Running tests/sync_stale_index_lock.rs (target/debug/deps/sync_stale_index_lock-f6a43c54ba73ccbd)
+error: test failed, to rerun pass `-p fugu-router --test sync_stale_index_lock`"""

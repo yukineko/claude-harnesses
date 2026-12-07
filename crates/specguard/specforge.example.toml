@@ -14,6 +14,7 @@ root = "."
 command = "claude"
 args = [
   "--print",
+  "--model", "sonnet",
   "--allowedTools", "Read", "Glob", "Grep",
   "Bash(git diff *)", "Bash(git log *)", "Bash(git show *)", "Bash(git status *)",
   "--disallowedTools", "Edit", "Write", "NotebookEdit", "WebFetch",

@@ -168,7 +168,7 @@ fn case_b_command(dir: &Path) -> String {
 }
 
 #[test]
-#[ignore = "RED: subagent rewritable deny is relayed to a human"]
+#[ignore = "RED(116fcf48): subagent rewritable deny is relayed to a human"]
 fn a_subagent_absolute_path_program_is_denied_with_rewrite_hint_and_no_relay() {
     let f = Fixture::new("a");
     let tool = f.make_tool();
@@ -194,7 +194,7 @@ fn a_subagent_absolute_path_program_is_denied_with_rewrite_hint_and_no_relay() {
 }
 
 #[test]
-#[ignore = "RED: subagent rewritable deny is relayed to a human"]
+#[ignore = "RED(116fcf48): subagent rewritable deny is relayed to a human"]
 fn b_subagent_python_heredoc_source_rewrite_is_denied_with_edit_hint_and_no_relay() {
     let f = Fixture::new("b");
     let o = f.run(&case_b_command(&f.repo), true);
@@ -216,7 +216,7 @@ fn b_subagent_python_heredoc_source_rewrite_is_denied_with_edit_hint_and_no_rela
 /// cannot judge what it would do (Table B.5: Undetermined)"; 3 relays were queued for
 /// the same command. The bare `pytest ...` is allowed (confirmed in main).
 #[test]
-#[ignore = "RED: subagent rewritable deny is relayed to a human"]
+#[ignore = "RED(116fcf48): subagent rewritable deny is relayed to a human"]
 fn c_subagent_python_m_pytest_is_denied_with_bare_pytest_hint_and_no_relay() {
     let f = Fixture::new("c");
     {

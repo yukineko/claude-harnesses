@@ -248,3 +248,33 @@ exit 101: nakayama/src/.harness-worktrees/fde-feedback-repro-20261207/crates/fde
     Finished `test` profile [unoptimized + debuginfo] target(s) in 1.76s
      Running tests/backlog_fde_feedback_20261207_gate_relative_glob.rs (target/debug/deps/backlog_fde_feedback_20261207_gate_relative_glob-10383cae6c347247)
 error: test failed, to rerun pass `-p fde --test backlog_fde_feedback_20261207_gate_relative_glob`"""
+
+[[task]]
+id = "116fcf48"
+title = "blastguard: a subagent denial that has a literal rewrite (bare program name, Edit tool, bare pytest) tells the agent to stop for a human and queues a relay, so a human handles it repeatedly"
+project = "/home/hiroyuki_nakayama/src/harness"
+project_unresolved = false
+tags = [
+    "blastguard",
+    "false-positive",
+    "relay",
+    "p1",
+]
+touched_files = []
+status = "pending"
+notes = "Observed 2026-12-07 in one flow session: 8 relays, all rewritable (abs-path cargo x3 incl. the same command from 2 agents, python edit script x2, python3 -m pytest x3 from one agent retrying). User (verbatim): 'でるのであれば、その理由でDenyにし、出しなおせばいいのに何度も対処させないでほしいが。' Repro at c3b38c070: cases A/B/C fail (reason has 'so a human can decide' and a queued relay line); control (main session) passes. Readings: (a) defect: harden_for_subagent should emit the rewrite and not queue when a literal rewrite is known; (b) by design: relay exists so a human runs what the agent cannot. Tell apart by whether a rewrite is mechanically derivable from the Table B.5 finding."
+created_at = 1796630940
+updated_at = 1796630940
+weight = 0.0
+rev = 0
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p blastguard --test backlog_20261207_subagent_rewritable_deny_no_relay -- --ignored"
+rev = "75486fa9129e22791fa543490d66e56594c5d770"
+observed_at = 1796630940
+detail = """
+exit 101: rc/.harness-worktrees/session-92777238/crates/blastguard)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 31.76s
+     Running tests/backlog_20261207_subagent_rewritable_deny_no_relay.rs (target/debug/deps/backlog_20261207_subagent_rewritable_deny_no_relay-b59bc776db4d7b5a)
+error: test failed, to rerun pass `-p blastguard --test backlog_20261207_subagent_rewritable_deny_no_relay`"""

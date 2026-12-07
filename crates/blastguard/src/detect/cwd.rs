@@ -371,6 +371,21 @@ pub(super) fn advance_cwd_and_rewrite(
         return (seg.to_string(), None, CwdState::Unknown);
     }
 
+    // An UNRECOGNISED head with a `cd`/`pushd`/`popd` word behind it
+    // (`w0 cd /`, `"$X" cd /`, backlog 81a48b99): if the head is a shell
+    // function that runs its arguments, the directory change happens in THIS
+    // shell; if it is a separate program, it does not. Which one cannot be
+    // read from the text, so the cwd for the NEXT segment is Unknown — not the
+    // `cd` target (that is the permissive guess whenever staying put would have
+    // been the harsher reading) and not the old cwd (the guess that let
+    // `w0 cd / ; rm -rf etc` be judged as `rm -rf <project>/etc`). This
+    // segment itself still runs in the cwd it started in.
+    let next_cwd = if unknown_head_may_move_cwd(head, rest) {
+        CwdState::Unknown
+    } else {
+        cwd.clone()
+    };
+
     match cwd {
         CwdState::Known(dir) => {
             let (rewritten, undetermined) = rewrite_relative_operands(seg, dir);
@@ -382,7 +397,7 @@ pub(super) fn advance_cwd_and_rewrite(
                 facts.operand = tok.to_string();
                 super::analysis_call::judge(&facts)
             });
-            (rewritten, ask, cwd.clone())
+            (rewritten, ask, next_cwd)
         }
         CwdState::Unknown => {
             let targets = verb_targets(head, rest);
@@ -394,13 +409,30 @@ pub(super) fn advance_cwd_and_rewrite(
                     crate::facts::analysis_limit::class::CWD_UNKNOWN_RELATIVE,
                     head,
                 );
-                (seg.to_string(), Some(ask), cwd.clone())
+                (seg.to_string(), Some(ask), next_cwd)
             } else {
-                (seg.to_string(), None, cwd.clone())
+                (seg.to_string(), None, next_cwd)
             }
         }
-        CwdState::Root => (seg.to_string(), None, cwd.clone()),
+        CwdState::Root => (seg.to_string(), None, next_cwd),
     }
+}
+
+/// Whether `head` is a command word blastguard does not recognise and a
+/// `cd`/`pushd`/`popd` word stands somewhere behind it; see the caller in
+/// [`advance_cwd_and_rewrite`]. A recognised head (`echo cd /`, `git … cd`,
+/// `env cd /`) is excluded: it either treats the word as data or execs a
+/// separate process that cannot move this shell's directory.
+fn unknown_head_may_move_cwd(head: &str, rest: &[&str]) -> bool {
+    if head.is_empty() || super::readonly::is_recognized_command(head) {
+        return false;
+    }
+    rest.iter().any(|t| {
+        matches!(
+            normalized_command(strip_edge_parens(t)).as_str(),
+            "cd" | "pushd" | "popd"
+        )
+    })
 }
 
 /// The [`CwdState`] in force BEFORE each segment of `split_segments(cmd)`,

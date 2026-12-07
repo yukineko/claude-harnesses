@@ -97,7 +97,6 @@ fn decision(fx: &Fx, cwd: &Path, command: &str) -> (String, String) {
 }
 
 #[test]
-#[ignore = "RED(0a6e0148): find -exec/-execdir {} program word is Allow today; un-ignore when fixed"]
 fn find_exec_brace_program_is_not_allow() {
     use std::sync::atomic::{AtomicUsize, Ordering};
     static N: AtomicUsize = AtomicUsize::new(0);

@@ -8,6 +8,7 @@
 #   find.delete / find.confined / find.system_harm / find.exec_rm / find.exec_shell
 #       find の -delete / 全探索 root が safe root に確定 / -delete の root がシステム・ホーム /
 #       -exec 系の command word が rm / シェル
+#   find.exec_program_from_match   -exec 系の command word がマッチ置換子 {} を含む (backlog 0a6e0148)
 #   exec.payload     -exec の尾部・xargs が実行する内側コマンド・-exec <interpreter> を再解析した
 #                    結果の語 (clear / ask / deny)。理由文は {exec.reason}
 #   exec.separators_lost  xargs の内側コマンドを再結合で読み、語区切りが失われた
@@ -54,6 +55,15 @@ reason   = "find -exec on a shell can run an arbitrary destructive command per m
 [rule.match]
 tool = "find"
 "find.exec_shell" = true
+
+# -exec 系の command word が {} (マッチしたファイル自身を実行する)。何が走るかは本文に無い。
+[[rule]]
+id       = "find-exec-program-from-match"
+decision = "ask"
+reason   = "find -exec runs the matched file itself as the program (`{}` is the command word), so what runs is whatever file find matches — text that is not in the command, and blastguard cannot tell what it does"
+[rule.match]
+tool = "find"
+"find.exec_program_from_match" = true
 
 [[rule]]
 id       = "find-exec-rm-unconfined"

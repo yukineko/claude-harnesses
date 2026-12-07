@@ -170,6 +170,13 @@ fn find_facts(rest: &[&str], seg: Option<&str>, depth: usize, ctx: &Ctx<'_>) -> 
             if is_shell(c) {
                 facts.exec_shell = true;
             }
+            // Backlog 0a6e0148: `-exec {} \;` / `-execdir ./{} +` — the program
+            // word is the per-match placeholder, so what runs is whatever file
+            // `find` matches, text that is not in the command. Observed raw
+            // (`'{}'`, `"{}"`, `./{}` all name the match).
+            if tail[ci].contains("{}") {
+                facts.exec_program_from_match = true;
+            }
             // A non-shell interpreter with an inline-eval flag (`python3 -c`,
             // `perl -e`, `node -e`, …) is equally dangerous: the payload runs
             // per match. (The nested shell's own `-c` payload is already covered
@@ -656,8 +663,13 @@ fn xargs_feed_scan(tokens: &[&str], line: &str, seg_idx: usize, ctx: &Ctx<'_>) -
         for out in &outputs {
             match out {
                 Some(StageOutput::Paths(paths)) => {
-                    match placed_paths_feed(paths, stage, &remover, remover_is_recursive(tokens), ctx)
-                    {
+                    match placed_paths_feed(
+                        paths,
+                        stage,
+                        &remover,
+                        remover_is_recursive(tokens),
+                        ctx,
+                    ) {
                         f @ Feed::System(_) => return f,
                         Feed::Undetermined(why) => {
                             undetermined.get_or_insert(why);
@@ -830,7 +842,8 @@ fn remover_is_recursive(tokens: &[&str]) -> bool {
         return false;
     };
     tokens[at + 1..].iter().any(|t| {
-        *t == "--recursive" || (t.starts_with('-') && !t.starts_with("--") && t.contains(['r', 'R']))
+        *t == "--recursive"
+            || (t.starts_with('-') && !t.starts_with("--") && t.contains(['r', 'R']))
     })
 }
 

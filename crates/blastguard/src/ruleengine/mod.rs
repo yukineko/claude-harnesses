@@ -354,6 +354,7 @@ enum Field {
     FxSystemHarm,
     FxExecRm,
     FxExecShell,
+    FxExecProgramFromMatch,
     FxWriteSystem,
     FxSeparatorsLost,
     FxSite,
@@ -420,6 +421,7 @@ impl Field {
                 | Field::PoSystemHarm
                 | Field::FxExecRm
                 | Field::FxExecShell
+                | Field::FxExecProgramFromMatch
                 | Field::FxWriteSystem
                 | Field::FxSeparatorsLost
                 | Field::FileopsRecursive
@@ -602,6 +604,7 @@ impl View<'_> {
             (View::PipelineOverlay(p), Field::PoSystemHarm) => Some(p.system_harm),
             (View::FindXargs(x), Field::FxExecRm) => Some(x.exec_rm),
             (View::FindXargs(x), Field::FxExecShell) => Some(x.exec_shell),
+            (View::FindXargs(x), Field::FxExecProgramFromMatch) => Some(x.exec_program_from_match),
             (View::FindXargs(x), Field::FxWriteSystem) => Some(x.write_system),
             (View::FindXargs(x), Field::FxSeparatorsLost) => Some(x.separators_lost),
             (View::Fileops(f), Field::FileopsRecursive) => Some(f.recursive),
@@ -847,6 +850,7 @@ fn parse_field(family: Family, name: &str) -> Option<Field> {
         (Family::FindXargs, "find.system_harm") => Some(Field::FxSystemHarm),
         (Family::FindXargs, "find.exec_rm") => Some(Field::FxExecRm),
         (Family::FindXargs, "find.exec_shell") => Some(Field::FxExecShell),
+        (Family::FindXargs, "find.exec_program_from_match") => Some(Field::FxExecProgramFromMatch),
         (Family::FindXargs, "find.write_system") => Some(Field::FxWriteSystem),
         (Family::FindXargs, "exec.separators_lost") => Some(Field::FxSeparatorsLost),
         (Family::FindXargs, "exec.site") => Some(Field::FxSite),

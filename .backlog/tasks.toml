@@ -500,6 +500,8 @@ notes = "Ruling 2026-12-08 brace-expansion-deny: an unquoted brace expansion is 
 created_at = 1796673506
 updated_at = 1796673506
 weight = 0.0
+issue_number = 2099
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2099"
 rev = 0
 
 [task.repro]

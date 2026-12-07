@@ -60,7 +60,11 @@ S0-1（KPI report）は S1-U4 と S2-T2 の後
 （学習ループが死んでいる間は同種の Deny が積み上がり続けるため）。**S7-D1（検出器）は、blastguard への shape 単位の個別修正を追加する前**に入れる
 （個別修正が断片化を増やす側に働くため）。S8 は S3-O1 の reader と S3-O5 の後が自然だが、K1・K2・K5（log 由来のみ）は先行可。
 
-実装着手順（ユーザー裁定 2026-12-06 で **S2 を最優先**）: **S2（T1 → T2 → T3 → T4〜T8。ただし T1 の直後に S6-1 / S6-2 / S7-D1 を挟む）** → S1（U1〜U5）→ S4 M1〜M3 → S3 → S4 M5〜M7 → S0-1（M4 は Q8 待ち）。
+**着手順の更新（ユーザー裁定 2026-12-07）**: 自律化は「必要なログの書き出し」から始める（ユーザー発言「必要なログの書きだしからだと思っているけど」→「1からすすめて」）。
+よって **S1-U1 → S1-U2 を先頭**に置き、その後に下の 2026-12-06 の順（S2-T1 以降）を続ける。ログ（書く）→ 横断 reader（S3-O1、引く）→ 知識検索（S8-K2/K5、使う）の順。
+S1-U1 の実装は既存の `harness_core::usage`（transcript のトークン集計）と名前が衝突するため、モジュール名を **`harness_core::usage_log`**（`crates/harness-core/src/usage_log.rs`）とする。
+
+旧・実装着手順（ユーザー裁定 2026-12-06 で **S2 を最優先**。2026-12-07 の上記で S1-U1/U2 が前に入った）: **S2（T1 → T2 → T3 → T4〜T8。ただし T1 の直後に S6-1 / S6-2 / S7-D1 を挟む）** → S1（U1〜U5）→ S4 M1〜M3 → S3 → S4 M5〜M7 → S0-1（M4 は Q8 待ち）。
 理由: テスト実行時間が現在の開発で最大の負担（同裁定）。S2 内の最初は donegate の whole-crate Stop 実行
 （`scripts/test-changed-crates.sh:178`）の修正と費用測定（S2-T1）。前後比較のため T1 が測定 log を先に入れる（測っていないものを最適化しない）。
 
@@ -118,7 +122,7 @@ S0-1（KPI report）は S1-U4 と S2-T2 の後
 ### phase
 
 **S1-U1 `usage-writer`**
-- touched_files: `crates/harness-core/src/usage.rs`、`crates/harness-core/src/lib.rs`、`crates/harness-core/tests/usage_writer.rs`、
+- touched_files: `crates/harness-core/src/usage_log.rs`（当初案 `usage.rs` は既存モジュールと衝突。2026-12-07）、`crates/harness-core/src/lib.rs`、`crates/harness-core/tests/usage_log_writer.rs`、
   `crates/harness-core/Cargo.toml`（version micro bump）
 - done_criteria: `usage::record(Event) -> Result<(), UsageError>`（`#[must_use]`）。ファイル作成・append・日付 rotation。
   呼び出し側が失敗を無視する場合でも write-failures が加算される。

@@ -1,0 +1,394 @@
+//! Usage telemetry writer (DESIGN-autonomous-harness S1-U1).
+//!
+//! One JSONL line per event under `~/.harness/usage/YYYY-MM-DD.jsonl`
+//! (the date is the **UTC** date of the event timestamp), append-only:
+//!
+//! ```json
+//! {"v":1,"ts":"RFC3339","kind":"gate","name":"blastguard","sub":null,"outcome":"allow","session":"<hash>"}
+//! ```
+//!
+//! **This module is named `usage_log`, not `usage`**: `crate::usage` is the
+//! pre-existing per-model token aggregation from a transcript.
+//!
+//! # What is never written
+//!
+//! The event type carries only a kind, a plugin/skill/CLI name, an optional
+//! subcommand name, an outcome, and a session id. The name and subcommand are
+//! [`Token`]s: a `Token` can only be built by [`Token::new`], which accepts
+//! 1..=[`TOKEN_MAX_LEN`] bytes of `[A-Za-z0-9._:-]` and rejects everything
+//! else. So a command line, a prompt or a `tool_input` body (which contain
+//! spaces, quotes, slashes or newlines, or are long) cannot be written as a
+//! name by type — a short identifier-shaped fragment of one still can; the
+//! type bounds the shape, not the meaning. The session id is written only as
+//! a one-way hash. The bounded token length also keeps every line far below
+//! `PIPE_BUF`, which the single-`write()` append relies on.
+//!
+//! # Failure is not success (CLAUDE.md §1/§3)
+//!
+//! The telemetry output feeds a later decision (prune / archival of unused
+//! plugins), so a lost record must not read as "not used". A failed append is
+//! therefore:
+//!
+//! 1. returned as `Err` (never swallowed), and
+//! 2. counted by appending one line to `<dir>/write-failures` (append-only;
+//!    the count is the number of lines, each carrying the UTC timestamp so a
+//!    report can mark that day `unmeasured`).
+//! 3. If the failure counter cannot be appended either, a diagnostic is
+//!    written to the caller's diagnostic sink (stderr for [`record`]) and the
+//!    error says so ([`UsageError::CounterAlsoFailed`]). **That loss is not
+//!    detectable in-band**: nothing in the usage dir records it, so a reader
+//!    of the dir alone cannot mark that day `unmeasured`. Only the `Err`
+//!    returned to the caller (and the diag line) carries it; what the caller
+//!    does with it is S1-U2's decision.
+//!
+//! A day file left ending in a partial line (a short write, ENOSPC, a killed
+//! process) does not swallow the next record: before appending, a file whose
+//! last byte is not `\n` gets a `\n` prepended to the new record in the same
+//! single write, so the new record stays one whole line and only the
+//! partial one is unparseable.
+//!
+//! `#[must_use]` on [`record`] / [`record_in`] warns only when the result is
+//! dropped as a bare statement; `let _ = record(..)` and `.ok()` are not
+//! warned. Discarding the result does not hide the failure from the usage
+//! dir, because the counting happens inside `record_in`.
+//!
+//! The *caller* decides what a telemetry failure means for its own result;
+//! for gates it must change nothing (S1-U2). This module never decides that.
+
+use std::path::{Path, PathBuf};
+
+use chrono::{DateTime, Utc};
+use serde::Serialize;
+
+/// Schema version written as `"v"`.
+pub const SCHEMA_VERSION: u32 = 1;
+
+/// Name of the append-only failure counter file inside the usage dir.
+pub const WRITE_FAILURES_FILE: &str = "write-failures";
+
+/// Which entry point produced the event.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Kind {
+    Gate,
+    Pretooluse,
+    Hook,
+    Cli,
+    Skill,
+    /// "The recording point was alive" marker. A day without one is
+    /// `unmeasured`, not "zero uses" (S1-U4).
+    Heartbeat,
+}
+
+/// What the entry point decided, when it decides anything.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+pub enum Outcome {
+    #[serde(rename = "allow")]
+    Allow,
+    #[serde(rename = "block")]
+    Block,
+    #[serde(rename = "panic")]
+    Panic,
+    /// The entry point holds no verdict (observability hook, CLI, skill).
+    #[serde(rename = "n/a")]
+    NotApplicable,
+}
+
+/// Longest accepted [`Token`], in bytes.
+pub const TOKEN_MAX_LEN: usize = 64;
+
+/// An identifier-shaped name: 1..=[`TOKEN_MAX_LEN`] bytes of `[A-Za-z0-9._:-]`.
+/// The field is private, so [`Token::new`] is the only way to build one.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Token(String);
+
+/// Why a string was refused as a [`Token`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum InvalidToken {
+    Empty,
+    TooLong {
+        len: usize,
+    },
+    /// The first byte outside `[A-Za-z0-9._:-]`.
+    BadChar {
+        ch: char,
+    },
+}
+
+impl std::fmt::Display for InvalidToken {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            InvalidToken::Empty => write!(f, "usage_log token is empty"),
+            InvalidToken::TooLong { len } => {
+                write!(f, "usage_log token is {len} bytes (max {TOKEN_MAX_LEN})")
+            }
+            InvalidToken::BadChar { ch } => {
+                write!(
+                    f,
+                    "usage_log token contains {ch:?} (allowed: [A-Za-z0-9._:-])"
+                )
+            }
+        }
+    }
+}
+
+impl std::error::Error for InvalidToken {}
+
+impl Token {
+    pub fn new(s: &str) -> Result<Token, InvalidToken> {
+        if s.is_empty() {
+            return Err(InvalidToken::Empty);
+        }
+        if let Some(ch) = s
+            .chars()
+            .find(|c| !(c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | ':' | '-')))
+        {
+            return Err(InvalidToken::BadChar { ch });
+        }
+        if s.len() > TOKEN_MAX_LEN {
+            return Err(InvalidToken::TooLong { len: s.len() });
+        }
+        Ok(Token(s.to_string()))
+    }
+
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+
+/// One usage event. The name and subcommand are [`Token`]s (bounded shape),
+/// so a command line, prompt or tool input body cannot be put there.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Event {
+    pub kind: Kind,
+    /// Plugin / hook / CLI / skill name.
+    pub name: Token,
+    /// Subcommand name, if any.
+    pub sub: Option<Token>,
+    pub outcome: Outcome,
+    /// Raw session id. Written only as a one-way hash ([`session_hash`]).
+    pub session: Option<String>,
+}
+
+/// Why an event was not recorded.
+#[derive(Debug)]
+pub enum UsageError {
+    /// The day file could not be appended; the failure counter WAS appended.
+    Write {
+        path: PathBuf,
+        source: std::io::Error,
+    },
+    /// The day file could not be appended AND the failure counter could not
+    /// be appended either; a diagnostic was written to the diag sink.
+    CounterAlsoFailed {
+        path: PathBuf,
+        source: std::io::Error,
+        counter_path: PathBuf,
+        counter_source: std::io::Error,
+    },
+}
+
+impl std::fmt::Display for UsageError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            UsageError::Write { path, source } => {
+                write!(f, "usage_log: could not append to {} ({source})", path.display())
+            }
+            UsageError::CounterAlsoFailed {
+                path,
+                source,
+                counter_path,
+                counter_source,
+            } => write!(
+                f,
+                "usage_log: could not append to {} ({source}) and could not count the failure in {} ({counter_source})",
+                path.display(),
+                counter_path.display()
+            ),
+        }
+    }
+}
+
+impl std::error::Error for UsageError {}
+
+/// `~/.harness/usage` (home resolved by [`crate::config::home`]).
+pub fn default_dir() -> PathBuf {
+    crate::config::home().join(".harness").join("usage")
+}
+
+/// Path of the day file for `now` inside `dir`: `<dir>/YYYY-MM-DD.jsonl` (UTC date).
+pub fn day_file(dir: &Path, now: DateTime<Utc>) -> PathBuf {
+    dir.join(format!("{}.jsonl", now.format("%Y-%m-%d")))
+}
+
+/// Domain separator so this hash is not interchangeable with any other
+/// sha256-of-session-id in the harness.
+const SESSION_HASH_DOMAIN: &[u8] = b"harness-usage-log/v1/session\0";
+
+/// One-way hash of a session id (hex). Same input → same output; the raw id
+/// is not recoverable from it.
+pub fn session_hash(session: &str) -> String {
+    use sha2::Digest;
+    let mut h = sha2::Sha256::new();
+    h.update(SESSION_HASH_DOMAIN);
+    h.update(session.as_bytes());
+    format!("{:x}", h.finalize())
+}
+
+/// The on-disk record. Built only from an [`Event`], so it cannot carry a
+/// field the event does not have.
+#[derive(Serialize)]
+struct Line<'a> {
+    v: u32,
+    ts: String,
+    kind: Kind,
+    name: &'a str,
+    sub: Option<&'a str>,
+    outcome: Outcome,
+    session: Option<String>,
+}
+
+/// Serialize `event` at `now` to the single JSON line that would be written
+/// (no trailing newline). Exposed so the schema can be asserted directly.
+///
+/// [`record_in`] does not use the fallback below: there a serialization
+/// failure is a write failure (counted, `Err`).
+pub fn to_line(event: &Event, now: DateTime<Utc>) -> String {
+    try_to_line(event, now).unwrap_or_else(|e| {
+        serde_json::json!({ "v": SCHEMA_VERSION, "serialize_error": e.to_string() }).to_string()
+    })
+}
+
+fn try_to_line(event: &Event, now: DateTime<Utc>) -> Result<String, serde_json::Error> {
+    let line = Line {
+        v: SCHEMA_VERSION,
+        ts: now.to_rfc3339_opts(chrono::SecondsFormat::Millis, true),
+        kind: event.kind,
+        name: event.name.as_str(),
+        sub: event.sub.as_ref().map(Token::as_str),
+        outcome: event.outcome,
+        session: event.session.as_deref().map(session_hash),
+    };
+    serde_json::to_string(&line)
+}
+
+/// Append `line` + `\n` to `path` in ONE `write()` (O_APPEND), first
+/// prepending `\n` when the file's last byte is not `\n` (a partial line left
+/// by an earlier failed write), so the new record is always a whole line.
+///
+/// The tail check and the write must not interleave with another writer's
+/// write: reading the tail while another append is in flight was observed to
+/// see a non-`\n` byte and add spurious empty lines (8 threads x 200 events
+/// gave 1658 lines, 2026-12-07). So on unix the check + write run under an
+/// exclusive `flock` on the day file itself; a lock failure is a write
+/// failure (`Err`, counted by the caller). Off unix there is no lock and the
+/// check can race, which can add an empty line (never a merged record).
+fn append_record(path: &Path, line: &str) -> std::io::Result<()> {
+    use std::io::{Read, Seek, SeekFrom, Write};
+    if let Some(parent) = path.parent() {
+        std::fs::create_dir_all(parent)?;
+    }
+    let mut f = std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .read(true)
+        .open(path)?;
+    // Released when `f` is closed at the end of this function.
+    #[cfg(unix)]
+    {
+        use std::os::unix::io::AsRawFd;
+        // SAFETY: `f` is an open file owned by this function; flock only
+        // takes its descriptor and does not retain it.
+        let rc = unsafe { libc::flock(f.as_raw_fd(), libc::LOCK_EX) };
+        if rc != 0 {
+            return Err(std::io::Error::last_os_error());
+        }
+    }
+    let len = f.metadata()?.len();
+    let mut needs_sep = false;
+    if len > 0 {
+        f.seek(SeekFrom::Start(len - 1))?;
+        let mut last = [0u8; 1];
+        f.read_exact(&mut last)?;
+        needs_sep = last[0] != b'\n';
+    }
+    let mut buf = String::with_capacity(line.len() + 2);
+    if needs_sep {
+        buf.push('\n');
+    }
+    buf.push_str(line);
+    buf.push('\n');
+    f.write_all(buf.as_bytes())
+}
+
+/// One line of the failure counter: when it failed and which file.
+fn failure_line(path: &Path, now: DateTime<Utc>, err: &std::io::Error) -> String {
+    serde_json::json!({
+        "ts": now.to_rfc3339_opts(chrono::SecondsFormat::Millis, true),
+        "file": path.file_name().map(|n| n.to_string_lossy().into_owned()),
+        "error": err.to_string(),
+    })
+    .to_string()
+}
+
+/// Record `event` into [`default_dir`] at the current time; diagnostics go to stderr.
+#[must_use = "a telemetry write failure must be observed, not dropped"]
+pub fn record(event: &Event) -> Result<(), UsageError> {
+    let mut stderr = std::io::stderr();
+    record_in(&default_dir(), event, Utc::now(), &mut stderr)
+}
+
+/// Record `event` into `dir` at `now`. When both the day file and the failure
+/// counter cannot be appended, a one-line diagnostic is written to `diag`.
+#[must_use = "a telemetry write failure must be observed, not dropped"]
+pub fn record_in(
+    dir: &Path,
+    event: &Event,
+    now: DateTime<Utc>,
+    diag: &mut dyn std::io::Write,
+) -> Result<(), UsageError> {
+    let path = day_file(dir, now);
+    let written = try_to_line(event, now)
+        .map_err(std::io::Error::other)
+        .and_then(|line| append_record(&path, &line));
+    let source = match written {
+        Ok(()) => return Ok(()),
+        Err(e) => e,
+    };
+
+    let counter_path = dir.join(WRITE_FAILURES_FILE);
+    match crate::append::append_line(&counter_path, &failure_line(&path, now, &source)) {
+        Ok(()) => Err(UsageError::Write { path, source }),
+        Err(counter_source) => {
+            let err = UsageError::CounterAlsoFailed {
+                path,
+                source,
+                counter_path,
+                counter_source,
+            };
+            // Last resort: the diag sink. If even that fails there is no
+            // channel left; the `Err` below still reaches the caller.
+            let _ = writeln!(
+                diag,
+                "warning: {err} — this usage record is LOST and the loss is NOT counted"
+            );
+            Err(err)
+        }
+    }
+}
+
+/// Number of recorded write failures in `dir` (lines of [`WRITE_FAILURES_FILE`]).
+/// A missing counter file (or a missing `dir`) is `Ok(0)`; an unreadable one
+/// is `Err`. `Ok(0)` means "no failure was counted", not "recording was
+/// alive": a reader must pair it with a heartbeat for that day before
+/// treating the day as measured (S1-U4). A partial last line counts as one.
+pub fn write_failures_in(dir: &Path) -> std::io::Result<u64> {
+    match std::fs::read(dir.join(WRITE_FAILURES_FILE)) {
+        Ok(bytes) => Ok(bytes
+            .split(|b| *b == b'\n')
+            .filter(|l| !l.is_empty())
+            .count() as u64),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(0),
+        Err(e) => Err(e),
+    }
+}

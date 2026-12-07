@@ -103,7 +103,7 @@ sentinel = ".forge-pending"
 }
 
 #[test]
-#[ignore = "RED: [project].target_root を無視/拒否し、normalize プロンプトに target の絶対パスが入らない"]
+#[ignore = "RED(f928c2bd): [project].target_root を無視/拒否し、normalize プロンプトに target の絶対パスが入らない"]
 fn normalize_prompt_contains_target_root() {
     let o = run_draft();
     assert!(
@@ -116,7 +116,7 @@ fn normalize_prompt_contains_target_root() {
 }
 
 #[test]
-#[ignore = "RED: [project].target_root を無視/拒否し、normalize agent の cwd が target_root にならない"]
+#[ignore = "RED(f928c2bd): [project].target_root を無視/拒否し、normalize agent の cwd が target_root にならない"]
 fn normalize_agent_cwd_is_target_root() {
     let o = run_draft();
     assert_eq!(

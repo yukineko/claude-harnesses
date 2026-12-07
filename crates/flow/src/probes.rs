@@ -44,12 +44,27 @@ pub enum Registry {
     Unknown(String),
 }
 
+/// The registry bucket `scripts/session-worktree-init.py` writes for EVERY
+/// session (worktree reap bookkeeping; condukt's `SESSION_WORKTREE_BUCKET`).
+/// A record there says "this session has a worktree", not "this session is a
+/// /flow driver", so neither scan below counts it (backlog 9f1b5de6: counting
+/// it made a session that never ran /flow block every stop once its worktree
+/// was removed). The name cannot collide with a project bucket, which is a
+/// `%016x` slug.
+pub const SESSION_WORKTREE_BUCKET: &str = "session-worktrees";
+
+fn is_session_worktree_bucket(bucket: &Path) -> bool {
+    bucket
+        .file_name()
+        .is_some_and(|n| n == SESSION_WORKTREE_BUCKET)
+}
+
 /// Scan `<drivers_root>/*/<slug>.driver` without spawning anything.
 ///
 /// `drivers_root` absent → not a driver. A bucket that is not a directory is
-/// skipped (it cannot hold a record). Any other IO failure, or a matching
-/// record that is unreadable / unparseable / has no `project` string, is
-/// `Unknown`.
+/// skipped (it cannot hold a record), and so is [`SESSION_WORKTREE_BUCKET`]
+/// (not a /flow registration). Any other IO failure, or a matching record
+/// that is unreadable / unparseable / has no `project` string, is `Unknown`.
 pub fn scan_registry(drivers_root: &Path, session_id: &str) -> Registry {
     let buckets = match boundary::read_dir_entries_checked(drivers_root) {
         Determination::Known(None) => return Registry::Projects(Vec::new()),
@@ -59,6 +74,9 @@ pub fn scan_registry(drivers_root: &Path, session_id: &str) -> Registry {
     let file = format!("{}.driver", session_slug(session_id));
     let mut projects = Vec::new();
     for bucket in buckets {
+        if is_session_worktree_bucket(&bucket) {
+            continue;
+        }
         match std::fs::symlink_metadata(&bucket) {
             Ok(m) if !m.is_dir() && !m.file_type().is_symlink() => continue,
             Ok(_) => {}
@@ -88,6 +106,7 @@ pub fn scan_registry(drivers_root: &Path, session_id: &str) -> Registry {
 
 /// Whether ANY `*.driver` record exists under the registry (used when the
 /// session id is unknown: no records at all means nobody is a driver).
+/// [`SESSION_WORKTREE_BUCKET`] holds no driver records and is not counted.
 pub fn any_driver_record(drivers_root: &Path) -> Obs<bool> {
     let buckets = match boundary::read_dir_entries_checked(drivers_root) {
         Determination::Known(None) => return Obs::Known(false),
@@ -95,6 +114,9 @@ pub fn any_driver_record(drivers_root: &Path) -> Obs<bool> {
         Determination::Undetermined(why) => return Obs::Unknown(why.as_str().to_string()),
     };
     for bucket in buckets {
+        if is_session_worktree_bucket(&bucket) {
+            continue;
+        }
         match std::fs::symlink_metadata(&bucket) {
             Ok(m) if !m.is_dir() && !m.file_type().is_symlink() => continue,
             Ok(_) => {}

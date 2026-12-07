@@ -2,12 +2,21 @@
 //!
 //! Reads existing harness logs **read-only** and normalizes them into one
 //! [`Observation`] shape, so later steps (mining, knowledge lookup) can ask
-//! one question across sources. This slice reads two sources:
+//! one question across sources. It reads three sources:
 //!
 //! * [`SourceId::UsageLog`] — the usage telemetry dir written by
 //!   [`crate::usage_log`] (`*.jsonl` day files + `write-failures`).
 //! * [`SourceId::BlastguardBlocks`] — blastguard's `blocks.jsonl`
 //!   ([`crate::blocklog`]).
+//! * [`SourceId::BacklogDone`] — a backlog done store
+//!   (`<repo>/.backlog/tasks.done.toml`, TOML `[[task]]` rows). Each row
+//!   becomes `kind = "backlog"`, `subject` = task id, `event` = `status`
+//!   (`done` / `cancelled` only), `sub` = `[task.closure].reason` (`None`
+//!   when the row has no closure), `ts` = `updated_at`. A row of any other
+//!   shape is counted in `bad_lines` (reason text: "invalid task row(s)")
+//!   and makes the report `Undetermined`; a file that is not TOML, or whose
+//!   `task` key is not an array, is `Undetermined`; a TOML file with no
+//!   `task` key is `Known(empty)`.
 //!
 //! # Cannot-determine is not "nothing there" (CLAUDE.md §3)
 //!
@@ -48,7 +57,9 @@
 //! (`deny` / `ask`) says which. A blastguard block's `command`, `tool_input`, `reason` and `cwd` are
 //! NOT copied into an observation. The blocks' raw `session_id` is hashed
 //! with [`crate::usage_log::session_hash`] so both sources join on the same
-//! session key.
+//! session key. A backlog row's `title`, `notes`, `project`, `tags`,
+//! `touched_files` and closure / repro bodies (`cmd`, `excerpt`, …) are NOT
+//! copied; backlog observations carry no session (`session = None`).
 //!
 //! # Read-only
 //!
@@ -65,6 +76,7 @@ use crate::verdict::Determination;
 pub enum SourceId {
     UsageLog,
     BlastguardBlocks,
+    BacklogDone,
 }
 
 /// One normalized observation.
@@ -73,16 +85,19 @@ pub struct Observation {
     pub source: SourceId,
     pub ts: DateTime<Utc>,
     /// Usage log: the entry `kind` (`gate`, `hook`, …).
-    /// Blastguard blocks: the constant `"block"`.
+    /// Blastguard blocks: the constant `"block"`. Backlog done: `"backlog"`.
     pub kind: String,
     /// Usage log: `name`. Blastguard blocks: `rule_id` (`"<absent>"` if null).
+    /// Backlog done: the task `id`.
     pub subject: String,
     /// Usage log: `sub` (subcommand name). Blastguard blocks: `None`.
+    /// Backlog done: `[task.closure].reason`, `None` without a closure.
     pub sub: Option<String>,
     /// Usage log: `outcome`. Blastguard blocks: `decision`.
+    /// Backlog done: `status` (`done` / `cancelled`).
     pub event: String,
     /// Blastguard blocks: `original_decision` (differs from `event` when an
-    /// `ask` was hardened to `deny`). Usage log: `None`.
+    /// `ask` was hardened to `deny`). Usage log and backlog done: `None`.
     pub original_event: Option<String>,
     /// One-way session hash ([`crate::usage_log::session_hash`]), if any.
     pub session: Option<String>,
@@ -129,16 +144,22 @@ fn parse_lines(
     (out, bad)
 }
 
+const LINES: &str = "unparseable line(s)";
+const ROWS: &str = "invalid task row(s)";
+
+/// `bad_unit` names what `bad_lines` counts in the reason text
+/// ([`LINES`] for the JSONL sources, [`ROWS`] for the TOML backlog store).
 fn report(
     source: SourceId,
     path: &Path,
     observations: Vec<Observation>,
     bad_lines: usize,
+    bad_unit: &str,
     extra_undetermined: Option<String>,
 ) -> SourceReport {
     let mut reasons = Vec::new();
     if bad_lines > 0 {
-        reasons.push(format!("{bad_lines} unparseable line(s)"));
+        reasons.push(format!("{bad_lines} {bad_unit}"));
     }
     if let Some(r) = extra_undetermined {
         reasons.push(r);
@@ -299,7 +320,7 @@ pub fn read_usage_log(dir: &Path) -> SourceReport {
         )),
         Err(e) => Some(format!("write-failures counter unreadable ({e})")),
     };
-    report(src, dir, observations, bad, failures)
+    report(src, dir, observations, bad, LINES, failures)
 }
 
 /// Read blastguard's `blocks.jsonl` at `path`.
@@ -308,10 +329,75 @@ pub fn read_blastguard_blocks(path: &Path) -> SourceReport {
     match std::fs::read_to_string(path) {
         Ok(text) => {
             let (obs, bad) = parse_lines(&text, block_observation);
-            report(src, path, obs, bad, None)
+            report(src, path, obs, bad, LINES, None)
         }
         Err(e) => undetermined_report(src, path, format!("cannot read ({e})")),
     }
+}
+
+/// One `[[task]]` row of a backlog done store as an observation, or `None`
+/// if the row is not a terminal task of the known shape (non-table row;
+/// missing / mistyped / empty `id`; `status` other than `done` /
+/// `cancelled`; missing / non-integer / non-positive `updated_at`; a
+/// `[task.closure]` without a string `reason`).
+fn backlog_observation(row: &toml::Value) -> Option<Observation> {
+    let t = row.as_table()?;
+    let id = t.get("id")?.as_str()?;
+    if id.is_empty() {
+        return None;
+    }
+    let status = t.get("status")?.as_str()?;
+    if status != "done" && status != "cancelled" {
+        return None;
+    }
+    let updated = t.get("updated_at")?.as_integer()?;
+    if updated <= 0 {
+        return None;
+    }
+    let ts = DateTime::<Utc>::from_timestamp(updated, 0)?;
+    let sub = match t.get("closure") {
+        None => None,
+        Some(c) => Some(c.as_table()?.get("reason")?.as_str()?.to_string()),
+    };
+    Some(Observation {
+        source: SourceId::BacklogDone,
+        ts,
+        kind: "backlog".to_string(),
+        subject: id.to_string(),
+        sub,
+        event: status.to_string(),
+        original_event: None,
+        session: None,
+    })
+}
+
+/// Read a backlog done store (`<repo>/.backlog/tasks.done.toml`) at `path`.
+pub fn read_backlog_done(path: &Path) -> SourceReport {
+    let src = SourceId::BacklogDone;
+    let text = match std::fs::read_to_string(path) {
+        Ok(t) => t,
+        Err(e) => return undetermined_report(src, path, format!("cannot read ({e})")),
+    };
+    let doc: toml::Table = match text.parse() {
+        Ok(d) => d,
+        Err(e) => return undetermined_report(src, path, format!("not valid TOML ({e})")),
+    };
+    let rows = match doc.get("task") {
+        None => return report(src, path, Vec::new(), 0, ROWS, None),
+        Some(toml::Value::Array(rows)) => rows,
+        Some(_) => {
+            return undetermined_report(src, path, "`task` is not an array of tables".into())
+        }
+    };
+    let mut observations = Vec::new();
+    let mut bad = 0usize;
+    for row in rows {
+        match backlog_observation(row) {
+            Some(o) => observations.push(o),
+            None => bad += 1,
+        }
+    }
+    report(src, path, observations, bad, ROWS, None)
 }
 
 /// Observations matching `pred` across `reports` (see the module doc for

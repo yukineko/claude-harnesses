@@ -757,12 +757,15 @@ fn emit(
     // main thread and looks interactive, so this check comes FIRST and is not
     // overridable by `BLASTGUARD_ASK=always`.
     if subagent {
-        // The relay record (user ruling 2026-11-14, 「sub agentのAskはmainで
-        // 裁定する」) is taken for an `Ask` only — a `Deny`, system harm
-        // included, is never queued. It annotates the printed reason; the
-        // verdict is `harden_for_subagent`'s, unchanged.
-        let annotation = match &decision {
-            Decision::Ask(reason) => relay_annotation(reason, input, agent_id),
+        // Relay record (ruling 2026-11-14, 「sub agentのAskはmainで裁定する」): `Ask` only.
+        // 116fcf48: a mechanically re-issuable Ask stays a Deny, not relayed
+        // (`blastguard::subagent_rewrite`); not derivable -> relay, unchanged.
+        let rewritten = match &decision {
+            Decision::Ask(r) => blastguard::subagent_rewrite::rewritable_deny(r, input),
+            _ => None,
+        };
+        let annotation = match (&decision, &rewritten) {
+            (Decision::Ask(reason), None) => relay_annotation(reason, input, agent_id),
             _ => None,
         };
         // The repeat-deny downgrade is skipped on purpose: inside a subagent
@@ -773,7 +776,7 @@ fn emit(
             blocklog::DecisionKind::Deny
         };
         emit_line_annotated(
-            harden_for_subagent(decision),
+            rewritten.unwrap_or_else(|| harden_for_subagent(decision)),
             input,
             "subagent",
             annotation.as_deref(),

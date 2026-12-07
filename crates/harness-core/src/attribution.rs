@@ -646,13 +646,30 @@ fn statements(command: &str) -> Option<Vec<Statement>> {
                 if b.get(j) == Some(&b'>') {
                     j += 1;
                 }
-                if b.get(j) == Some(&b'&') {
-                    // `>&2`: to a file descriptor, not a file.
-                    j += 1;
-                    while b.get(j).is_some_and(|d| d.is_ascii_digit() || *d == b'-') {
+                // `>&2` / `>&-` / `>& 2`: to a file descriptor, not a file.
+                // Only a WHOLE word of digits / `-` is one; `>&out`, `>& out`
+                // and `>&2foo` name a file (bash: `>&word` is `>word 2>&1`),
+                // so they take the file-target branch below.
+                let fd_end = if b.get(j) == Some(&b'&') {
+                    let mut k = j + 1;
+                    while b.get(k).is_some_and(|d| *d == b' ' || *d == b'\t') {
+                        k += 1;
+                    }
+                    let s = k;
+                    while b.get(k).is_some_and(|d| d.is_ascii_digit() || *d == b'-') {
+                        k += 1;
+                    }
+                    let whole_word = b.get(k).is_none_or(|d| b" \t\n;&|()".contains(d));
+                    (k > s && whole_word).then_some(k)
+                } else {
+                    None
+                };
+                if let Some(k) = fd_end {
+                    j = k;
+                } else {
+                    if b.get(j) == Some(&b'&') {
                         j += 1;
                     }
-                } else {
                     while b.get(j).is_some_and(|d| *d == b' ' || *d == b'\t') {
                         j += 1;
                     }
@@ -830,39 +847,12 @@ fn read_only_stage(stage: &Stage) -> bool {
     }
     let prog = first.rsplit('/').next().unwrap_or(first);
     match prog {
-        "cat" | "head" | "tail" | "less" | "more" | "grep" | "egrep" | "fgrep" | "rg" | "ls"
-        | "wc" | "file" | "stat" | "diff" | "cmp" | "echo" | "printf" | "test" | "["
-        | "realpath" | "readlink" | "dirname" | "basename" | "nl" | "cd" | "pwd" | "true"
-        | "false" | "which" | "md5sum" | "sha1sum" | "sha256sum" | "du" | "df" | "tree" | "cut"
-        | "tr" | "jq" | "column" => true,
-        "git" => {
-            let mut args = rest[1..].iter();
-            let sub = loop {
-                match args.next() {
-                    Some(&("-C" | "-c")) => {
-                        args.next();
-                    }
-                    Some(a) if a.starts_with('-') => {}
-                    other => break other,
-                }
-            };
-            matches!(
-                sub.copied(),
-                Some(
-                    "diff"
-                        | "show"
-                        | "log"
-                        | "status"
-                        | "blame"
-                        | "grep"
-                        | "ls-files"
-                        | "cat-file"
-                        | "rev-parse"
-                        | "shortlog"
-                        | "describe"
-                )
-            ) && !rest.iter().any(|a| a.starts_with("--output"))
-        }
+        "cat" | "head" | "tail" | "more" | "grep" | "egrep" | "fgrep" | "ls" | "wc" | "stat"
+        | "diff" | "cmp" | "echo" | "printf" | "test" | "[" | "realpath" | "readlink"
+        | "dirname" | "basename" | "nl" | "cd" | "pwd" | "true" | "false" | "which" | "md5sum"
+        | "sha1sum" | "sha256sum" | "du" | "df" | "cut" | "tr" | "jq" | "column" => true,
+        // Programs with a write/exec option: see `readonly::guarded_read_only`.
+        "less" | "file" | "tree" | "rg" | "git" => readonly::guarded_read_only(prog, &rest),
         "sed" => sed_read_only(&rest[1..]),
         "tdd" | "reviewgate" | "donegate" => rest.get(1) == Some(&"skip"),
         _ => false,
@@ -1366,12 +1356,15 @@ fn keep_flags(stmts: &[Statement]) -> Vec<bool> {
 }
 
 mod cargo_scope;
+mod fenced;
 mod home;
+mod readonly;
 use home::bash_calls_home_expanded;
 mod git_dash_c;
 mod plan;
+use fenced::fenced_writing_texts;
 use git_dash_c::{git_dash_c_operands, insert_dash_c_dirs};
-use plan::{cdpath_assignment_words, fenced_paths, logical_join, plan_call};
+use plan::{cdpath_assignment_words, fenced_paths, has_dir_token, logical_join, plan_call};
 
 /// The writing statements of one recorded Bash call and the existing paths
 /// they name. `(false, _, _)` = the call is provably read-only. A writing call
@@ -1393,8 +1386,20 @@ fn call_named_paths(
     let cwd = call.cwd.as_deref().map(Path::new);
     let Some(stmts) = plan.stmts.as_ref().filter(|_| !plan.fenced) else {
         // Not followable (unparsed, or it holds a directory command in a
-        // non-flat command): whole command kept, widened candidate cwds.
-        let (set, why) = fenced_paths(&plan.cmd, cwd, plan.has_cd);
+        // non-flat command): widened candidate cwds. Statements provably
+        // read-only are left out when the command parsed and
+        // [`fenced_writing_texts`] can follow it; otherwise the whole
+        // command is kept.
+        let kept = plan
+            .stmts
+            .as_ref()
+            .and_then(|st| fenced_writing_texts(&plan.cmd, st));
+        let text = match kept {
+            Some(texts) if texts.is_empty() => return (false, out, None),
+            Some(texts) => texts.join("\n"),
+            None => plan.cmd.clone(),
+        };
+        let (set, why) = fenced_paths(&text, cwd, has_dir_token(&text));
         return (true, set, why);
     };
     let walk = match plan.walk(stmts, cwd) {

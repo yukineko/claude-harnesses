@@ -53,6 +53,17 @@ reason   = "blastguard: this call was made inside a subagent, where nobody can a
 tool = "pipeline_overlay"
 "overlay.site" = "subagent_ask"
 
+# A subagent Ask whose re-issue is mechanically derivable (backlog 116fcf48, user ruling
+# 2026-12-07): still a Deny, but the agent re-issues it itself; nothing is relayed to a human.
+# {overlay.reason} is the derived rewrite hint followed by the original reason.
+[[rule]]
+id       = "overlay-subagent-rewritable-deny"
+decision = "deny"
+reason   = "blastguard: this call was made inside a subagent, where nobody can answer a permission prompt, so it is denied instead of asked. This refusal can be fixed by re-issuing the call as described below; no human decision is needed, so do not report it upward.\n\n{overlay.reason}"
+[rule.match]
+tool = "pipeline_overlay"
+"overlay.site" = "subagent_rewritable_deny"
+
 # A registered /flow driver session never gets a permission prompt (user ruling 2026-11-21).
 [[rule]]
 id       = "overlay-flow-driver-ask-to-deny"

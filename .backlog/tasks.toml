@@ -138,34 +138,6 @@ test result: FAILED. 1 passed; 1 failed; 0 ignored; 0 measured; 12 filtered out;
 error: test failed, to rerun pass `-p harness-core --test lib_contract`"""
 
 [[task]]
-id = "a19f3303"
-title = "harness-core: gate_escape_ordering::operator_escapes_precede_panic_prone_verification fails at main 68a2fa6d9 (donegate gate_run has no ::evaluate( anchor)"
-project = "/home/hiroyuki_nakayama/src/harness"
-project_unresolved = false
-tags = []
-touched_files = []
-status = "pending"
-notes = "Observed 2026-12-07 at clean 68a2fa6d9 (detached worktree, --no-fail-fast) and again via donegate test-changed. Found while doing S1-U1 usage_log; unrelated to it."
-created_at = 1796618827
-updated_at = 1796618827
-weight = 0.0
-rev = 0
-
-[task.repro]
-outcome = "reproduced"
-cmd = "cargo test -p harness-core --test gate_escape_ordering operator_escapes_precede_panic_prone_verification"
-rev = "b0e09bc251aad56cd67e25bce610a2a6d008268a"
-observed_at = 1796618827
-detail = """
-exit 101: rator_escapes_precede_panic_prone_verification
-
-test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 1 filtered out; finished in 0.00s
-
-    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.10s
-     Running tests/gate_escape_ordering.rs (target/debug/deps/gate_escape_ordering-86144b8d84dece78)
-error: test failed, to rerun pass `-p harness-core --test gate_escape_ordering`"""
-
-[[task]]
 id = "2100c72a"
 title = "harness-core: backlog_launcher_reentry_first_failure fails at main 68a2fa6d9 (launcher did not take missing-binary block path for ctxrot stop)"
 project = "/home/hiroyuki_nakayama/src/harness"

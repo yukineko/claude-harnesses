@@ -106459,3 +106459,60 @@ rev = "6d6629aeabb73f4ffbc872e53f52b404a77e81a2"
 kind = "not-executed"
 executed = false
 note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"
+
+[[task]]
+id = "a19f3303"
+title = "harness-core: gate_escape_ordering::operator_escapes_precede_panic_prone_verification fails at main 68a2fa6d9 (donegate gate_run has no ::evaluate( anchor)"
+project = "/home/hiroyuki_nakayama/src/harness"
+project_unresolved = false
+tags = []
+touched_files = []
+status = "done"
+notes = "Observed 2026-12-07 at clean 68a2fa6d9 (detached worktree, --no-fail-fast) and again via donegate test-changed. Found while doing S1-U1 usage_log; unrelated to it."
+created_at = 1796618827
+updated_at = 1796630500
+weight = 0.0
+rev = 1
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p harness-core --test gate_escape_ordering operator_escapes_precede_panic_prone_verification"
+rev = "b0e09bc251aad56cd67e25bce610a2a6d008268a"
+observed_at = 1796618827
+detail = """
+exit 101: rator_escapes_precede_panic_prone_verification
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 1 filtered out; finished in 0.00s
+
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.10s
+     Running tests/gate_escape_ordering.rs (target/debug/deps/gate_escape_ordering-86144b8d84dece78)
+error: test failed, to rerun pass `-p harness-core --test gate_escape_ordering`"""
+
+[task.closure]
+reason = "fixed"
+
+[task.closure.green]
+runner = "cargo-test"
+cmd = "cargo test -p harness-core --test gate_escape_ordering operator_escapes_precede_panic_prone_verification"
+exit = 0
+passed = 1
+rev = "2fa4b7b93566204f32bc9e43d9ba4f50e36e3377"
+observed_at = 1796630498
+output_digest = "sha256:9e77c97a2d7bdce96b5daf6a40e914be837098a660e73a4ab606680090262382"
+excerpt = """
+
+running 1 test
+test operator_escapes_precede_panic_prone_verification ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1 filtered out; finished in 0.00s
+
+   Compiling harness-core v0.2.169 (/home/hiroyuki_nakayama/src/.harness-worktrees/session-92777238/crates/harness-core)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.85s
+     Running tests/gate_escape_ordering.rs (target/debug/deps/gate_escape_ordering-8598824c14f93d99)
+"""
+
+[task.closure.red]
+rev = "68a2fa6d9c1ee7321d37d732618fa0b292bc2312"
+kind = "not-executed"
+executed = false
+note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"

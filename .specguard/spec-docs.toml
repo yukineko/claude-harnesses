@@ -1490,3 +1490,8 @@ reason = "Sections 3-5: machine-wide !-run ledger, exact match, GENERALISABLE_PR
 path = "crates/blastguard/src/bang_transcript.rs"
 doc = "docs/specs/blastguard-bang-run-allow.md"
 reason = "Section 2: which transcript lines count as a user ! run (interactive cli only), bounded incremental read, unreadable -> no Allow."
+
+[[spec]]
+path = "crates/blastguard/src/subagent_rewrite.rs"
+doc = "docs/specs/blastguard.md"
+reason = "relay section exception (0.2.1496, backlog 116fcf48): subagent Ask whose literal rewrite is mechanically derivable (abs-path program resolving to the same PATH file, python heredoc source rewrite -> Edit tool, python3 -m MOD with MOD on PATH) stays Deny and is not queued; every underivable case falls back to the relay."

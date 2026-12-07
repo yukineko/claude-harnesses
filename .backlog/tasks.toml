@@ -1,62 +1,4 @@
 [[task]]
-id = "e6909068"
-title = "check-test-weakening: fixed-name macro template (fn g()) bypasses template machinery; const edit read by generated test not blocked"
-project = "/Users/yuki/src/harness"
-project_unresolved = false
-tags = ["fail-open"]
-touched_files = []
-status = "pending"
-notes = ""
-created_at = 1796519583
-updated_at = 1796519583
-weight = 0.0
-issue_number = 2086
-issue_url = "https://github.com/yukineko/claude-harnesses/issues/2086"
-rev = 0
-
-[task.repro]
-outcome = "reproduced"
-cmd = "python3 -m pytest -p no:cacheprovider -rA scripts/test_ctw_fixed_name_template_red_20261206.py -q"
-rev = "8bcccb983791f2587378919963e3163b3864c3c9"
-observed_at = 1796519583
-detail = '''
-exit 1:  AssertionError: 0 == 0 : fixed-name: output='check-test-weakening: no unacknowledged test weakening.\n'
-
-scripts/test_ctw_fixed_name_template_red_20261206.py:37: AssertionError
-=========================== short test summary info ============================
-FAILED scripts/test_ctw_fixed_name_template_red_20261206.py::FixedNameTemplate::test_fixed_name_template_const_reach_blocks
-1 failed in 0.38s'''
-
-[[task]]
-id = "17215080"
-title = "check-test-weakening: _norm drops line-comment newline, so an assert commented out after template expansion is not detected"
-project = "/Users/yuki/src/harness"
-project_unresolved = false
-tags = ["fail-open"]
-touched_files = []
-status = "pending"
-notes = ""
-created_at = 1796519602
-updated_at = 1796519602
-weight = 0.0
-issue_number = 2087
-issue_url = "https://github.com/yukineko/claude-harnesses/issues/2087"
-rev = 0
-
-[task.repro]
-outcome = "reproduced"
-cmd = "python3 -m pytest -p no:cacheprovider -rA scripts/test_ctw_norm_line_comment_red_20261206.py -q"
-rev = "8bcccb983791f2587378919963e3163b3864c3c9"
-observed_at = 1796519602
-detail = '''
-exit 1:  0 == 0 : norm-line-comment: output='check-test-weakening: no unacknowledged test weakening.\n'
-
-scripts/test_ctw_norm_line_comment_red_20261206.py:41: AssertionError
-=========================== short test summary info ============================
-FAILED scripts/test_ctw_norm_line_comment_red_20261206.py::NormLineComment::test_line_comment_swallowing_assert_after_expansion_blocks
-1 failed in 0.43s'''
-
-[[task]]
 id = "95d80bf5"
 title = "check-test-weakening: fn_bodies_only_edit accepts a count-preserving tautology edit in a #[test] body (let v = f() -> let v = 1) as clean"
 project = "/Users/yuki/src/harness"
@@ -82,31 +24,6 @@ exit 1: ============== short test summary info ============================
 FAILED scripts/test_ctw_fn_bodies_only_edit_tautology_red_20261206.py::FnBodiesOnlyTautology::test_count_preserving_test_body_edit_no_template_blocks
 FAILED scripts/test_ctw_fn_bodies_only_edit_tautology_red_20261206.py::FnBodiesOnlyTautology::test_count_preserving_test_body_edit_with_unrelated_helper_edit_blocks
 2 failed in 0.74s"""
-
-[[task]]
-id = "18e89692"
-title = "blastguard: dot-source of a /dev/fd path fed by a file redirect (. /dev/fd/3 3< a) is Allow, must be Deny"
-project = "/home/hiroyuki_nakayama/src/harness"
-project_unresolved = false
-tags = ["fail-open"]
-touched_files = []
-status = "pending"
-notes = "Observed 2026-12-07 at main 26842a437 and at 0.2.1490: source_residual_round2_red_20261205::unmodelled_writer_then_source_is_deny lists the shape '. /dev/fd/3 3< a' => allow (every other shape in that test is deny). Found while verifying 7935b843; not introduced by it (fails identically on main)."
-created_at = 1796608372
-updated_at = 1796608372
-weight = 0.0
-rev = 0
-
-[task.repro]
-outcome = "reproduced"
-cmd = "cargo test -j 1 -p blastguard --test source_residual_round2_red_20261205 unmodelled_writer_then_source_is_deny"
-rev = "bff5558bbc873e6fabe15374b8fc0da672c9b5c8"
-observed_at = 1796608372
-detail = """
-exit 101: uard v0.2.1490 (/home/hiroyuki_nakayama/src/.harness-worktrees/bg-followups-20261207/crates/blastguard)
-    Finished `test` profile [unoptimized + debuginfo] target(s) in 2.04s
-     Running tests/source_residual_round2_red_20261205.rs (target/debug/deps/source_residual_round2_red_20261205-2762615c82ebf62b)
-error: test failed, to rerun pass `-p blastguard --test source_residual_round2_red_20261205`"""
 
 [[task]]
 id = "7da12b2b"
@@ -136,34 +53,6 @@ test result: FAILED. 1 passed; 1 failed; 0 ignored; 0 measured; 12 filtered out;
     Finished `test` profile [unoptimized + debuginfo] target(s) in 0.11s
      Running tests/lib_contract.rs (target/debug/deps/lib_contract-a57bc3eab8d95713)
 error: test failed, to rerun pass `-p harness-core --test lib_contract`"""
-
-[[task]]
-id = "a19f3303"
-title = "harness-core: gate_escape_ordering::operator_escapes_precede_panic_prone_verification fails at main 68a2fa6d9 (donegate gate_run has no ::evaluate( anchor)"
-project = "/home/hiroyuki_nakayama/src/harness"
-project_unresolved = false
-tags = []
-touched_files = []
-status = "pending"
-notes = "Observed 2026-12-07 at clean 68a2fa6d9 (detached worktree, --no-fail-fast) and again via donegate test-changed. Found while doing S1-U1 usage_log; unrelated to it."
-created_at = 1796618827
-updated_at = 1796618827
-weight = 0.0
-rev = 0
-
-[task.repro]
-outcome = "reproduced"
-cmd = "cargo test -p harness-core --test gate_escape_ordering operator_escapes_precede_panic_prone_verification"
-rev = "b0e09bc251aad56cd67e25bce610a2a6d008268a"
-observed_at = 1796618827
-detail = """
-exit 101: rator_escapes_precede_panic_prone_verification
-
-test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 1 filtered out; finished in 0.00s
-
-    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.10s
-     Running tests/gate_escape_ordering.rs (target/debug/deps/gate_escape_ordering-86144b8d84dece78)
-error: test failed, to rerun pass `-p harness-core --test gate_escape_ordering`"""
 
 [[task]]
 id = "2100c72a"
@@ -220,64 +109,6 @@ test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 3 filtered out; 
 error: test failed, to rerun pass `-p harness-core --test session_roots_readonly_substitution`"""
 
 [[task]]
-id = "ab3d047d"
-title = "fde: evidence red/green/pass cannot record on Linux/WSL (needs macOS sandbox-exec) although README declares WSL in scope"
-project = "/home/hiroyuki_nakayama/src/harness"
-project_unresolved = false
-tags = [
-    "fde",
-    "from-tactio",
-    "p1",
-]
-touched_files = []
-status = "pending"
-notes = "Reported 2026-12-07 by a tactio session using fde 0.1.45 (eval: tactio-flow-530d38e2/fde-evaluation-2026-12-07.md). README.ja.md:15 says Unix incl. WSL is in scope (user ruling 2026-11-03); README.ja.md:24-25 says evidence only records on macOS. On WSL no RED->GREEN, verify/report never exit 0. Fix shape is a design call: Linux confinement (bwrap/landlock) vs narrowing the declared scope."
-created_at = 1796626059
-updated_at = 1796626059
-weight = 0.0
-rev = 0
-
-[task.repro]
-outcome = "reproduced"
-cmd = "cargo test -p fde --test backlog_fde_feedback_20261207_linux_evidence -- --ignored --exact evidence_red_records_on_linux"
-rev = "5edfc5b1e961bef2ecef9140f3caeb4fc163826a"
-observed_at = 1796626059
-detail = """
-exit 101: me/hiroyuki_nakayama/src/.harness-worktrees/fde-feedback-repro-20261207/crates/fde)
-    Finished `test` profile [unoptimized + debuginfo] target(s) in 9.99s
-     Running tests/backlog_fde_feedback_20261207_linux_evidence.rs (target/debug/deps/backlog_fde_feedback_20261207_linux_evidence-a4edfa63c00a96b3)
-error: test failed, to rerun pass `-p fde --test backlog_fde_feedback_20261207_linux_evidence`"""
-
-[[task]]
-id = "629d3d43"
-title = "specforge: specforge.example.toml [agent].args pins no --model, so the run model is whatever the environment default is (a forbidden model can be chosen)"
-project = "/home/hiroyuki_nakayama/src/harness"
-project_unresolved = false
-tags = [
-    "specguard",
-    "from-tactio",
-    "p1",
-]
-touched_files = []
-status = "pending"
-notes = "Reported 2026-12-07 by a tactio session using fde 0.1.45 + specforge. The repro checks only that --model is present with a value; it does not check which model."
-created_at = 1796626158
-updated_at = 1796626158
-weight = 0.0
-rev = 0
-
-[task.repro]
-outcome = "reproduced"
-cmd = "cargo test -p specguard --test backlog_fde_feedback_20261207_example_model -- --ignored --exact specforge_example_agent_pins_a_model"
-rev = "c8a5db2c4e8bdf77721902cb2b8b599322dd6e93"
-observed_at = 1796626158
-detail = """
-exit 101: ki_nakayama/src/.harness-worktrees/fde-feedback-repro-20261207/crates/specguard)
-    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.61s
-     Running tests/backlog_fde_feedback_20261207_example_model.rs (target/debug/deps/backlog_fde_feedback_20261207_example_model-45470d1c9db0a148)
-error: test failed, to rerun pass `-p specguard --test backlog_fde_feedback_20261207_example_model`"""
-
-[[task]]
 id = "e11a37a0"
 title = "fde gate: a session whose cwd is outside the registered target is denied for any relative glob, even inside a heredoc commit message"
 project = "/home/hiroyuki_nakayama/src/harness"
@@ -307,60 +138,31 @@ exit 101: nakayama/src/.harness-worktrees/fde-feedback-repro-20261207/crates/fde
 error: test failed, to rerun pass `-p fde --test backlog_fde_feedback_20261207_gate_relative_glob`"""
 
 [[task]]
-id = "4a769d2c"
-title = "backlog: auto_detected_identity_add_then_done_closes_inline fails on a host whose git user.name is empty (commit-tree: empty ident name)"
+id = "116fcf48"
+title = "blastguard: a subagent denial that has a literal rewrite (bare program name, Edit tool, bare pytest) tells the agent to stop for a human and queues a relay, so a human handles it repeatedly"
 project = "/home/hiroyuki_nakayama/src/harness"
 project_unresolved = false
 tags = [
-    "backlog",
-    "p2",
-]
-touched_files = []
-status = "pending"
-notes = "Observed 2026-12-07 at main 83743e597 (clean worktree) and in donegate test-changed: commit-tree exits 128 'fatal: empty ident name (for <user@host.localdomain>) not allowed'. The sibling no_detectable_identity_add_then_done_closes_inline is already ignored as RED for backlog 410e9514 (macOS); this auto-detected variant is not ignored and fails on this WSL host. Related: 410e9514."
-created_at = 1796626842
-updated_at = 1796628683
-weight = 0.0
-rev = 1
-
-[task.repro]
-outcome = "reproduced"
-cmd = "cargo test -p backlog --test backlog_20261120_done_inline_close_no_git_identity -- --ignored --exact auto_detected_identity_add_then_done_closes_inline"
-rev = "6d6629aeabb73f4ffbc872e53f52b404a77e81a2"
-observed_at = 1796628682
-detail = """
-exit 101: ed; 0 ignored; 0 measured; 1 filtered out; finished in 0.14s
-
-    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.12s
-     Running tests/backlog_20261120_done_inline_close_no_git_identity.rs (target/debug/deps/backlog_20261120_done_inline_close_no_git_identity-bc18e796b7bf1bab)
-error: test failed, to rerun pass `-p backlog --test backlog_20261120_done_inline_close_no_git_identity`"""
-
-[[task]]
-id = "f928c2bd"
-title = "specforge: [project].target_root is not supported, so normalize neither tells the agent where the target is nor runs it there (fde root = state dir)"
-project = "/home/hiroyuki_nakayama/src/harness"
-project_unresolved = false
-tags = [
-    "specguard",
-    "from-tactio",
+    "blastguard",
+    "false-positive",
+    "relay",
     "p1",
 ]
 touched_files = []
 status = "pending"
-notes = "Reported 2026-12-07 by a tactio session (fde 0.1.45 + specforge). With [project] root = . (the fde state dir, as SKILL.md says) the normalize agent read a different version of the files. User ruling 2026-12-07: add [project].target_root; use it in the normalize prompt and as the agent cwd. Repro: both tests in the file (prompt contains target_root; agent cwd = target_root); today the config parse rejects the unknown key."
-created_at = 1796628207
-updated_at = 1796628207
+notes = "Observed 2026-12-07 in one flow session: 8 relays, all rewritable (abs-path cargo x3 incl. the same command from 2 agents, python edit script x2, python3 -m pytest x3 from one agent retrying). User (verbatim): 'でるのであれば、その理由でDenyにし、出しなおせばいいのに何度も対処させないでほしいが。' Repro at c3b38c070: cases A/B/C fail (reason has 'so a human can decide' and a queued relay line); control (main session) passes. Readings: (a) defect: harden_for_subagent should emit the rewrite and not queue when a literal rewrite is known; (b) by design: relay exists so a human runs what the agent cannot. Tell apart by whether a rewrite is mechanically derivable from the Table B.5 finding."
+created_at = 1796630940
+updated_at = 1796630940
 weight = 0.0
 rev = 0
 
 [task.repro]
 outcome = "reproduced"
-cmd = "cargo test -p specguard --test backlog_fde_feedback_20261207_target_root -- --ignored"
-rev = "b6e844d88f4f474a0474a1e912dfaa4ff687291a"
-observed_at = 1796628207
+cmd = "cargo test -p blastguard --test backlog_20261207_subagent_rewritable_deny_no_relay -- --ignored"
+rev = "75486fa9129e22791fa543490d66e56594c5d770"
+observed_at = 1796630940
 detail = """
-exit 101:  FAILED. 0 passed; 2 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.09s
-
-    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.85s
-     Running tests/backlog_fde_feedback_20261207_target_root.rs (target/debug/deps/backlog_fde_feedback_20261207_target_root-741999218c93f7e0)
-error: test failed, to rerun pass `-p specguard --test backlog_fde_feedback_20261207_target_root`"""
+exit 101: rc/.harness-worktrees/session-92777238/crates/blastguard)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 31.76s
+     Running tests/backlog_20261207_subagent_rewritable_deny_no_relay.rs (target/debug/deps/backlog_20261207_subagent_rewritable_deny_no_relay-b59bc776db4d7b5a)
+error: test failed, to rerun pass `-p blastguard --test backlog_20261207_subagent_rewritable_deny_no_relay`"""

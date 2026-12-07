@@ -69,7 +69,10 @@ _FRAGS = {"ident", "expr", "ty", "literal", "tt"}
 _WORD_RE = re.compile(r"[A-Za-z0-9_]+\Z")
 _TEST_ATTR_RE = re.compile(r"#\s*\[\s*(?:[A-Za-z_][A-Za-z0-9_]*\s*::\s*)*test\s*\]")
 _FN_RE = re.compile(r"\bfn\s+\$?[A-Za-z_][A-Za-z0-9_]*")
-_TOKEN_RE = re.compile(r'"(?:\\.|[^"\\])*"|\w+|[^\w\s]', re.S)
+# A `//` comment is ONE token that keeps its terminating newline: the newline
+# is what ends the comment, so dropping it (as plain whitespace) let a comment
+# swallow the code after it and still normalise equal (backlog 17215080).
+_TOKEN_RE = re.compile(r'"(?:\\.|[^"\\])*"|//[^\n]*(?:\n|\Z)|\w+|[^\w\s]', re.S)
 _OPEN = "([{"
 _CLOSE = ")]}"
 
@@ -108,6 +111,20 @@ def _templates(masked: str):
             return None
         out[m.group(1)] = (m.start(), end + 1)
     return out
+
+
+def template_test_count(code: str, test_attr_re) -> int:
+    """`#[test]` attributes located inside a `macro_rules!` template of the
+    (comment/literal-masked) `code`, whatever the fn is named (e6909068). When
+    the macro definitions cannot be delimited (`_templates` is None) the
+    cannot-determine answer is the restrictive one: every `#[test]` counts."""
+    if not _MACRO_ANY_RE.search(code):
+        return 0
+    spans = _templates(code)
+    attrs = [m.start() for m in test_attr_re.finditer(code)]
+    if spans is None:
+        return len(attrs)
+    return sum(1 for p in attrs if any(a <= p < b for a, b in spans.values()))
 
 
 def _inside(pos: int, spans) -> bool:

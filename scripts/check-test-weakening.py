@@ -1032,8 +1032,8 @@ def counts(surface: str, path: str = "") -> dict:
         "ignores": len(IGNORE_ATTR_RE.findall(code)),
         "should_panics": len(SHOULD_PANIC_RE.findall(code)),
         "fn_assertions": fn_assertions,
-        # `#[test]` functions inside a `macro_rules!` template (`fn $name`).
-        "template_tests": sum(1 for n in fn_assertions if n.startswith("$")),
+        # `#[test]` in a `macro_rules!` template: `fn $name` or fixed name (e6909068).
+        "template_tests": max(sum(1 for n in fn_assertions if n.startswith("$")), weakening_macro_expand.template_test_count(code, TEST_ATTR_RE)),
     }
 
 

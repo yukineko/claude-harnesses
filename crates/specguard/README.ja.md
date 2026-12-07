@@ -364,7 +364,7 @@ baseline は **ack 連動で前進**する。クリーンに監査できた回�
 
 `specguard.example.toml` に全項目のコメント付きサンプルがある。要点:
 
-- `[project]` … `name`, `root` (リポジトリルート)
+- `[project]` … `name`, `root` (リポジトリルート), 任意 `target_root` (specforge のみ: 対象リポジトリのディレクトリ。normalize agent の cwd になり normalize プロンプトに明記される。未指定なら cwd は `root`。存在しない・空文字はエラー)
 - `[agent]` … `command` + `args`。既定は `claude --print` (read-only allowlist 付き)。
   任意のエージェント CLI に差し替え可 (プロンプトを stdin、レポートを stdout)
 - `[scope]` … `baseline_ref` / `fallback_ref` (既定 `HEAD~20`。両方解決不能なら全 tracked file を監査) /

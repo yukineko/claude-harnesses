@@ -431,6 +431,17 @@ fn peeled_argv(sc: &SimpleCommand) -> &[super::Word] {
 
 /// The path operand of a `.` / `source` command, behind `command` /
 /// `builtin` and a `--`; further words are positional parameters.
+/// `/dev/fd/N` or `/proc/<pid|self>/fd/N` for an fd other than 0 (fd 0 is
+/// stdin and is judged through the command's stdin source).
+fn is_fd_path(op: &str) -> bool {
+    let tail = op.strip_prefix("/dev/fd/").or_else(|| {
+        let rest = op.strip_prefix("/proc/")?;
+        let (_, fd) = rest.split_once("/fd/")?;
+        Some(fd)
+    });
+    tail.is_some_and(|n| n != "0")
+}
+
 fn dot_operand(sc: &SimpleCommand) -> Option<&super::Word> {
     let a = peeled_argv(sc);
     if !matches!(a.first().and_then(|w| lit(&w.value)), Some("." | "source")) {
@@ -675,6 +686,14 @@ pub(crate) fn source_unknown_content(
         let Some(f) = dot_operand(d) else { continue };
         let Some(op) = lit(&f.value) else { continue };
         if op.starts_with("/dev/") || op.starts_with("/proc/") {
+            // An fd path (`/dev/fd/3`, `/proc/self/fd/3`) names fd N, not
+            // stdin: the text it runs is whatever the line opened on N
+            // (`3< a`, `3<<< x`, an earlier `exec`) and `d.stdin` says nothing
+            // about it. Undeterminable, so it is on the restrictive side
+            // (backlog 18e89692).
+            if is_fd_path(op) {
+                return Some(op.to_string());
+            }
             if matches!(
                 d.stdin,
                 StdinSource::File(_)

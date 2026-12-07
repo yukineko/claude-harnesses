@@ -948,6 +948,9 @@ forge・condukt のスケジューラが再利用）。
   （`.` builtin・prefix 代入無し・redirect 無し・operand 1 つ・値が hook の `HOME` の `/.cargo/env` で、行全体の
   index でも同じ値に解決すること。segment 自身の command に限り、`$( )`・`` ` ` ``・escape 本文の中では外さない。
   `ast::is_rustup_env_source`）。それ以外の `.`/`source` は従来どおり判定不能
+  （operand が fd 0 以外の fd path `/dev/fd/N`・`/proc/…/fd/N` の `. /dev/fd/3 3< a` は、走る本文が行が N に開いたもの
+  〈ファイル・here-string・先行 `exec`〉で `d.stdin` からは読めないため、他の command が無くても判定不能 → Deny。
+  backlog 18e89692、`detect/ast/rustup::source_of_unknown_content`／`is_fd_path`）
   （backlog 92f4a28d、`detect/ast/rustup`: r21 の免除は、同じ行で最後の `. "$HOME/.cargo/env"`（`source` も同じ）より
   前にある simple command が**すべて**書き込まないと分かっている allowlist（`known_pure`: cd・true/false/`:`・pwd・
   test/`[`・echo・`-v*` 無しの printf・HOME 以外の export・mkdir・git status/log/diff/show/rev-parse と復元しない stash・

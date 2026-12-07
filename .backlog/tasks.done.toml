@@ -106341,3 +106341,476 @@ rev = "62cbc59baaf7f7426ce5fdb3b53e88448401a339"
 kind = "not-executed"
 executed = false
 note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"
+
+[[task]]
+id = "629d3d43"
+title = "specforge: specforge.example.toml [agent].args pins no --model, so the run model is whatever the environment default is (a forbidden model can be chosen)"
+project = "/home/hiroyuki_nakayama/src/harness"
+project_unresolved = false
+tags = [
+    "specguard",
+    "from-tactio",
+    "p1",
+]
+touched_files = []
+status = "done"
+notes = "Reported 2026-12-07 by a tactio session using fde 0.1.45 + specforge. The repro checks only that --model is present with a value; it does not check which model."
+created_at = 1796626158
+updated_at = 1796630424
+weight = 0.0
+rev = 1
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p specguard --test backlog_fde_feedback_20261207_example_model -- --ignored --exact specforge_example_agent_pins_a_model"
+rev = "c8a5db2c4e8bdf77721902cb2b8b599322dd6e93"
+observed_at = 1796626158
+detail = """
+exit 101: ki_nakayama/src/.harness-worktrees/fde-feedback-repro-20261207/crates/specguard)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.61s
+     Running tests/backlog_fde_feedback_20261207_example_model.rs (target/debug/deps/backlog_fde_feedback_20261207_example_model-45470d1c9db0a148)
+error: test failed, to rerun pass `-p specguard --test backlog_fde_feedback_20261207_example_model`"""
+
+[task.closure]
+reason = "fixed"
+
+[task.closure.green]
+runner = "cargo-test"
+cmd = "cargo test -p specguard --test backlog_fde_feedback_20261207_example_model"
+exit = 0
+passed = 1
+rev = "70aa56795905aecdc960ea86f5c70d3c520fe956"
+observed_at = 1796630382
+output_digest = "sha256:0f09a3c13721e8adb0359157a6330ddfd59820e3681fb3f87e958342925cc43d"
+excerpt = """
+
+running 1 test
+test specforge_example_agent_pins_a_model ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+   Compiling specguard v0.2.117 (/home/hiroyuki_nakayama/src/.harness-worktrees/session-92777238/crates/specguard)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 42.31s
+     Running tests/backlog_fde_feedback_20261207_example_model.rs (target/debug/deps/backlog_fde_feedback_20261207_example_model-8bf476a42c23209a)
+"""
+
+[task.closure.red]
+rev = "6d6629aeabb73f4ffbc872e53f52b404a77e81a2"
+kind = "not-executed"
+executed = false
+note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"
+
+[[task]]
+id = "f928c2bd"
+title = "specforge: [project].target_root is not supported, so normalize neither tells the agent where the target is nor runs it there (fde root = state dir)"
+project = "/home/hiroyuki_nakayama/src/harness"
+project_unresolved = false
+tags = [
+    "specguard",
+    "from-tactio",
+    "p1",
+]
+touched_files = []
+status = "done"
+notes = "Reported 2026-12-07 by a tactio session (fde 0.1.45 + specforge). With [project] root = . (the fde state dir, as SKILL.md says) the normalize agent read a different version of the files. User ruling 2026-12-07: add [project].target_root; use it in the normalize prompt and as the agent cwd. Repro: both tests in the file (prompt contains target_root; agent cwd = target_root); today the config parse rejects the unknown key."
+created_at = 1796628207
+updated_at = 1796630431
+weight = 0.0
+rev = 1
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p specguard --test backlog_fde_feedback_20261207_target_root -- --ignored"
+rev = "b6e844d88f4f474a0474a1e912dfaa4ff687291a"
+observed_at = 1796628207
+detail = """
+exit 101:  FAILED. 0 passed; 2 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.09s
+
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.85s
+     Running tests/backlog_fde_feedback_20261207_target_root.rs (target/debug/deps/backlog_fde_feedback_20261207_target_root-741999218c93f7e0)
+error: test failed, to rerun pass `-p specguard --test backlog_fde_feedback_20261207_target_root`"""
+
+[task.closure]
+reason = "fixed"
+
+[task.closure.green]
+runner = "cargo-test"
+cmd = "cargo test -p specguard --test backlog_fde_feedback_20261207_target_root"
+exit = 0
+passed = 2
+rev = "70aa56795905aecdc960ea86f5c70d3c520fe956"
+observed_at = 1796630425
+output_digest = "sha256:4d09c39deb53bef5592ddbf3d9c9ab0659ca38b180c16ff64b0b950e74d174be"
+excerpt = """
+
+running 2 tests
+test normalize_prompt_contains_target_root ... ok
+test normalize_agent_cwd_is_target_root ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.20s
+
+   Compiling specguard v0.2.117 (/home/hiroyuki_nakayama/src/.harness-worktrees/session-92777238/crates/specguard)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 7.68s
+     Running tests/backlog_fde_feedback_20261207_target_root.rs (target/debug/deps/backlog_fde_feedback_20261207_target_root-45e7e9bae962651c)
+"""
+
+[task.closure.red]
+rev = "6d6629aeabb73f4ffbc872e53f52b404a77e81a2"
+kind = "not-executed"
+executed = false
+note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"
+
+[[task]]
+id = "a19f3303"
+title = "harness-core: gate_escape_ordering::operator_escapes_precede_panic_prone_verification fails at main 68a2fa6d9 (donegate gate_run has no ::evaluate( anchor)"
+project = "/home/hiroyuki_nakayama/src/harness"
+project_unresolved = false
+tags = []
+touched_files = []
+status = "done"
+notes = "Observed 2026-12-07 at clean 68a2fa6d9 (detached worktree, --no-fail-fast) and again via donegate test-changed. Found while doing S1-U1 usage_log; unrelated to it."
+created_at = 1796618827
+updated_at = 1796630500
+weight = 0.0
+rev = 1
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p harness-core --test gate_escape_ordering operator_escapes_precede_panic_prone_verification"
+rev = "b0e09bc251aad56cd67e25bce610a2a6d008268a"
+observed_at = 1796618827
+detail = """
+exit 101: rator_escapes_precede_panic_prone_verification
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 1 filtered out; finished in 0.00s
+
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.10s
+     Running tests/gate_escape_ordering.rs (target/debug/deps/gate_escape_ordering-86144b8d84dece78)
+error: test failed, to rerun pass `-p harness-core --test gate_escape_ordering`"""
+
+[task.closure]
+reason = "fixed"
+
+[task.closure.green]
+runner = "cargo-test"
+cmd = "cargo test -p harness-core --test gate_escape_ordering operator_escapes_precede_panic_prone_verification"
+exit = 0
+passed = 1
+rev = "2fa4b7b93566204f32bc9e43d9ba4f50e36e3377"
+observed_at = 1796630498
+output_digest = "sha256:9e77c97a2d7bdce96b5daf6a40e914be837098a660e73a4ab606680090262382"
+excerpt = """
+
+running 1 test
+test operator_escapes_precede_panic_prone_verification ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1 filtered out; finished in 0.00s
+
+   Compiling harness-core v0.2.169 (/home/hiroyuki_nakayama/src/.harness-worktrees/session-92777238/crates/harness-core)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.85s
+     Running tests/gate_escape_ordering.rs (target/debug/deps/gate_escape_ordering-8598824c14f93d99)
+"""
+
+[task.closure.red]
+rev = "68a2fa6d9c1ee7321d37d732618fa0b292bc2312"
+kind = "not-executed"
+executed = false
+note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"
+
+[[task]]
+id = "4a769d2c"
+title = "backlog: auto_detected_identity_add_then_done_closes_inline fails on a host whose git user.name is empty (commit-tree: empty ident name)"
+project = "/home/hiroyuki_nakayama/src/harness"
+project_unresolved = false
+tags = [
+    "backlog",
+    "p2",
+]
+touched_files = []
+status = "done"
+notes = "Observed 2026-12-07 at main 83743e597 (clean worktree) and in donegate test-changed: commit-tree exits 128 'fatal: empty ident name (for <user@host.localdomain>) not allowed'. The sibling no_detectable_identity_add_then_done_closes_inline is already ignored as RED for backlog 410e9514 (macOS); this auto-detected variant is not ignored and fails on this WSL host. Related: 410e9514."
+created_at = 1796626842
+updated_at = 1796630682
+weight = 0.0
+rev = 2
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p backlog --test backlog_20261120_done_inline_close_no_git_identity -- --ignored --exact auto_detected_identity_add_then_done_closes_inline"
+rev = "6d6629aeabb73f4ffbc872e53f52b404a77e81a2"
+observed_at = 1796628682
+detail = """
+exit 101: ed; 0 ignored; 0 measured; 1 filtered out; finished in 0.14s
+
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.12s
+     Running tests/backlog_20261120_done_inline_close_no_git_identity.rs (target/debug/deps/backlog_20261120_done_inline_close_no_git_identity-bc18e796b7bf1bab)
+error: test failed, to rerun pass `-p backlog --test backlog_20261120_done_inline_close_no_git_identity`"""
+
+[task.closure]
+reason = "fixed"
+
+[task.closure.green]
+runner = "cargo-test"
+cmd = "cargo test -p backlog --test backlog_20261120_done_inline_close_no_git_identity -- --exact auto_detected_identity_add_then_done_closes_inline"
+exit = 0
+passed = 1
+rev = "cdaa0412d89687babbdb469eb1114e52a916176d"
+observed_at = 1796630639
+output_digest = "sha256:f1765689c12f8774a9eb9233db991bd64c44dde649d7571c794bb91745e07904"
+excerpt = """
+
+running 1 test
+test auto_detected_identity_add_then_done_closes_inline ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1 filtered out; finished in 18.96s
+
+   Compiling backlog v0.3.173 (/home/hiroyuki_nakayama/src/.harness-worktrees/session-92777238/crates/backlog)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 14.26s
+     Running tests/backlog_20261120_done_inline_close_no_git_identity.rs (target/debug/deps/backlog_20261120_done_inline_close_no_git_identity-238b84181078cfa5)
+"""
+
+[task.closure.red]
+rev = "6d6629aeabb73f4ffbc872e53f52b404a77e81a2"
+kind = "not-executed"
+executed = false
+note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"
+
+[[task]]
+id = "ab3d047d"
+title = "fde: evidence red/green/pass cannot record on Linux/WSL (needs macOS sandbox-exec) although README declares WSL in scope"
+project = "/home/hiroyuki_nakayama/src/harness"
+project_unresolved = false
+tags = [
+    "fde",
+    "from-tactio",
+    "p1",
+]
+touched_files = []
+status = "done"
+notes = "Reported 2026-12-07 by a tactio session using fde 0.1.45 (eval: tactio-flow-530d38e2/fde-evaluation-2026-12-07.md). README.ja.md:15 says Unix incl. WSL is in scope (user ruling 2026-11-03); README.ja.md:24-25 says evidence only records on macOS. On WSL no RED->GREEN, verify/report never exit 0. Fix shape is a design call: Linux confinement (bwrap/landlock) vs narrowing the declared scope."
+created_at = 1796626059
+updated_at = 1796632026
+weight = 0.0
+rev = 1
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p fde --test backlog_fde_feedback_20261207_linux_evidence -- --ignored --exact evidence_red_records_on_linux"
+rev = "5edfc5b1e961bef2ecef9140f3caeb4fc163826a"
+observed_at = 1796626059
+detail = """
+exit 101: me/hiroyuki_nakayama/src/.harness-worktrees/fde-feedback-repro-20261207/crates/fde)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 9.99s
+     Running tests/backlog_fde_feedback_20261207_linux_evidence.rs (target/debug/deps/backlog_fde_feedback_20261207_linux_evidence-a4edfa63c00a96b3)
+error: test failed, to rerun pass `-p fde --test backlog_fde_feedback_20261207_linux_evidence`"""
+
+[task.closure]
+reason = "fixed"
+
+[task.closure.green]
+runner = "cargo-test"
+cmd = "cargo test -p fde --test backlog_fde_feedback_20261207_linux_evidence"
+exit = 0
+passed = 1
+rev = "5984b44d550889aab3851e0cece63deea1724cbc"
+observed_at = 1796632002
+output_digest = "sha256:ef8715c7a0cc101b0ef53e133a902a51ef3f48fcdb06a69b012257f7f70f0468"
+excerpt = """
+
+running 1 test
+test evidence_red_records_on_linux ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.29s
+
+   Compiling serde_core v1.0.228
+   Compiling memchr v2.8.2
+   Compiling num-traits v0.2.19
+   Compiling syn v2.0.118
+   Compiling once_cell v1.21.4
+   Compiling tempfile v3.27.0
+   Compiling aho-corasick v1.1.4
+   Compiling chrono v0.4.45
+   Compiling regex-automata v0.4.14
+   Compiling serde_derive v1.0.228
+   Compiling clap_derive v4.6.1
+   Compiling serde_json v1.0.150
+   Compiling regex v1.12.4
+   Compiling clap v4.6.1
+   Compiling serde v1.0.228
+   Compiling toml_datetime v0.6.11
+   Compiling serde_spanned v0.6.9
+   Compiling toml_edit v0.22.27
+   Compiling toml v0.8.23
+   Compiling harness-core v0.2.169 (/home/hiroyuki_nakayama/src/.harness-worktrees/session-92777238/crates/harness-core)
+   Compiling fde v0.1.49 (/home/hiroyuki_nakayama/src/.harness-worktrees/session-92777238/crates/fde)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 23.32s
+     Running tests/backlog_fde_feedback_20261207_linux_evidence.rs (target/debug/deps/backlog_fde_feedback_20261207_linux_evidence-9822686c6c6f0660)
+"""
+
+[task.closure.red]
+rev = "6d6629aeabb73f4ffbc872e53f52b404a77e81a2"
+kind = "not-executed"
+executed = false
+note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"
+
+[[task]]
+id = "e6909068"
+title = "check-test-weakening: fixed-name macro template (fn g()) bypasses template machinery; const edit read by generated test not blocked"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = ["fail-open"]
+touched_files = []
+status = "done"
+notes = ""
+created_at = 1796519583
+updated_at = 1796632133
+weight = 0.0
+issue_number = 2086
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2086"
+rev = 1
+
+[task.repro]
+outcome = "reproduced"
+cmd = "python3 -m pytest -p no:cacheprovider -rA scripts/test_ctw_fixed_name_template_red_20261206.py -q"
+rev = "8bcccb983791f2587378919963e3163b3864c3c9"
+observed_at = 1796519583
+detail = '''
+exit 1:  AssertionError: 0 == 0 : fixed-name: output='check-test-weakening: no unacknowledged test weakening.\n'
+
+scripts/test_ctw_fixed_name_template_red_20261206.py:37: AssertionError
+=========================== short test summary info ============================
+FAILED scripts/test_ctw_fixed_name_template_red_20261206.py::FixedNameTemplate::test_fixed_name_template_const_reach_blocks
+1 failed in 0.38s'''
+
+[task.closure]
+reason = "fixed"
+
+[task.closure.green]
+runner = "pytest"
+cmd = "pytest -p no:cacheprovider -rA scripts/test_ctw_fixed_name_template_red_20261206.py -q"
+exit = 0
+passed = 1
+rev = "bc079b015d8c72ac0279ea8229faa02b586e85e1"
+observed_at = 1796632132
+output_digest = "sha256:63f3162c3fcb9a31759caf6d1f9201289a791057da990e1c8c84b45b89c8b18a"
+excerpt = """
+.                                                                        [100%]
+==================================== PASSES ====================================
+=========================== short test summary info ============================
+PASSED scripts/test_ctw_fixed_name_template_red_20261206.py::FixedNameTemplate::test_fixed_name_template_const_reach_blocks
+1 passed in 0.28s
+"""
+
+[task.closure.red]
+rev = "6d6629aeabb73f4ffbc872e53f52b404a77e81a2"
+kind = "not-executed"
+executed = false
+note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"
+
+[[task]]
+id = "17215080"
+title = "check-test-weakening: _norm drops line-comment newline, so an assert commented out after template expansion is not detected"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = ["fail-open"]
+touched_files = []
+status = "done"
+notes = ""
+created_at = 1796519602
+updated_at = 1796632136
+weight = 0.0
+issue_number = 2087
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2087"
+rev = 1
+
+[task.repro]
+outcome = "reproduced"
+cmd = "python3 -m pytest -p no:cacheprovider -rA scripts/test_ctw_norm_line_comment_red_20261206.py -q"
+rev = "8bcccb983791f2587378919963e3163b3864c3c9"
+observed_at = 1796519602
+detail = '''
+exit 1:  0 == 0 : norm-line-comment: output='check-test-weakening: no unacknowledged test weakening.\n'
+
+scripts/test_ctw_norm_line_comment_red_20261206.py:41: AssertionError
+=========================== short test summary info ============================
+FAILED scripts/test_ctw_norm_line_comment_red_20261206.py::NormLineComment::test_line_comment_swallowing_assert_after_expansion_blocks
+1 failed in 0.43s'''
+
+[task.closure]
+reason = "fixed"
+
+[task.closure.green]
+runner = "pytest"
+cmd = "pytest -p no:cacheprovider -rA scripts/test_ctw_norm_line_comment_red_20261206.py -q"
+exit = 0
+passed = 1
+rev = "bc079b015d8c72ac0279ea8229faa02b586e85e1"
+observed_at = 1796632135
+output_digest = "sha256:f8a07414c62cbba76bb94f8fa699e7c05d7fcd2eab48686c01d798e24ab390a7"
+excerpt = """
+.                                                                        [100%]
+==================================== PASSES ====================================
+=========================== short test summary info ============================
+PASSED scripts/test_ctw_norm_line_comment_red_20261206.py::NormLineComment::test_line_comment_swallowing_assert_after_expansion_blocks
+1 passed in 0.27s
+"""
+
+[task.closure.red]
+rev = "6d6629aeabb73f4ffbc872e53f52b404a77e81a2"
+kind = "not-executed"
+executed = false
+note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"
+
+[[task]]
+id = "18e89692"
+title = "blastguard: dot-source of a /dev/fd path fed by a file redirect (. /dev/fd/3 3< a) is Allow, must be Deny"
+project = "/home/hiroyuki_nakayama/src/harness"
+project_unresolved = false
+tags = ["fail-open"]
+touched_files = []
+status = "done"
+notes = "Observed 2026-12-07 at main 26842a437 and at 0.2.1490: source_residual_round2_red_20261205::unmodelled_writer_then_source_is_deny lists the shape '. /dev/fd/3 3< a' => allow (every other shape in that test is deny). Found while verifying 7935b843; not introduced by it (fails identically on main)."
+created_at = 1796608372
+updated_at = 1796632352
+weight = 0.0
+rev = 1
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -j 1 -p blastguard --test source_residual_round2_red_20261205 unmodelled_writer_then_source_is_deny"
+rev = "bff5558bbc873e6fabe15374b8fc0da672c9b5c8"
+observed_at = 1796608372
+detail = """
+exit 101: uard v0.2.1490 (/home/hiroyuki_nakayama/src/.harness-worktrees/bg-followups-20261207/crates/blastguard)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 2.04s
+     Running tests/source_residual_round2_red_20261205.rs (target/debug/deps/source_residual_round2_red_20261205-2762615c82ebf62b)
+error: test failed, to rerun pass `-p blastguard --test source_residual_round2_red_20261205`"""
+
+[task.closure]
+reason = "fixed"
+
+[task.closure.green]
+runner = "cargo-test"
+cmd = "cargo test -j 1 -p blastguard --test source_residual_round2_red_20261205 unmodelled_writer_then_source_is_deny"
+exit = 0
+passed = 1
+rev = "4eb816f7ccac078cb5a51eea01094263df284d1b"
+observed_at = 1796632322
+output_digest = "sha256:d17d9fbbad0069a595ce57bce2877cb95cbe63cfd5ddcecb2b9abcd193e31ee0"
+excerpt = """
+
+running 1 test
+test unmodelled_writer_then_source_is_deny ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 2 filtered out; finished in 1.96s
+
+   Compiling blastguard v0.2.1495 (/home/hiroyuki_nakayama/src/.harness-worktrees/session-92777238/crates/blastguard)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 30.21s
+     Running tests/source_residual_round2_red_20261205.rs (target/debug/deps/source_residual_round2_red_20261205-d3cd6357e8332501)
+"""
+
+[task.closure.red]
+rev = "6d6629aeabb73f4ffbc872e53f52b404a77e81a2"
+kind = "not-executed"
+executed = false
+note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"

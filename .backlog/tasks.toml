@@ -375,6 +375,8 @@ notes = "relay bgr-2dd95b9e9110 (main 再実行でも同文で deny)。( backlog
 created_at = 1796668715
 updated_at = 1796668715
 weight = 0.0
+issue_number = 2095
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2095"
 rev = 0
 
 [task.repro]

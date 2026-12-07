@@ -467,6 +467,23 @@ fn collect_jsonl(dir: &Path, out: &mut Vec<PathBuf>, errors: &mut Vec<String>) {
 pub fn backfill(projects: &Path, home: &Path) -> BackfillSummary {
     use std::io::{BufRead, Write};
     let mut sum = BackfillSummary::default();
+    // Ledger-poisoning guard (ruling 2026-12-08): a `!` line is only a user's own
+    // if it sits in Claude Code's transcript store, which an agent cannot be
+    // trusted not to forge elsewhere. Anything whose canonical path is not under
+    // HOME/.claude/projects (or cannot be canonicalised) is refused, nothing written.
+    let store = std::fs::canonicalize(home.join(".claude").join("projects"));
+    match (std::fs::canonicalize(projects), store) {
+        (Ok(p), Ok(s)) if p.starts_with(&s) => {}
+        (p, s) => {
+            sum.errors.push(format!(
+                "refused: {} (canonical: {:?}) is not under HOME/.claude/projects (canonical: {:?}); nothing was written",
+                projects.display(),
+                p.map_err(|e| e.to_string()),
+                s.map_err(|e| e.to_string()),
+            ));
+            return sum;
+        }
+    }
     let mut files = Vec::new();
     collect_jsonl(projects, &mut files, &mut sum.errors);
     if !sum.errors.is_empty() && files.is_empty() {
@@ -592,7 +609,7 @@ pub fn former_ask_offered(input: Option<&harness_core::hook::HookInput>, reason:
         crate::ruleengine::judge_pipeline_overlay(
             &crate::facts::pipeline_overlay::PipelineOverlayFacts::offer(
                 reason,
-                crate::rule_id::rule_id(reason),
+                &crate::ruleengine::ask_rule_id(reason).unwrap_or_default(),
                 offerable,
                 interpreter,
             )

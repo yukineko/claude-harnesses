@@ -314,7 +314,10 @@ fn r1_git_status_allow_does_not_cover_git_branch_force_delete() {
         "status.json",
         vec![allow_entry(&key(&e, &bash("git status")))],
     );
-    let p = bash("git branch -D main");
+    // re-anchored: ruling 2026-12-08 bang-offer-allow. The one-line form is an offerable
+    // former Ask = Allow in the main session; the trailing newline makes it non-offerable so
+    // the precondition (an Ask without the table) still holds.
+    let p = bash("git branch -D main\n");
     assert_ne!(decide(&e, &no_table(&e), &p), "allow", "precondition");
     assert_ne!(
         decide(&e, &t, &p),

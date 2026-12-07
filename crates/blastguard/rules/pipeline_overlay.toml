@@ -133,6 +133,16 @@ tool = "pipeline_overlay"
 "overlay.bang_offerable" = true
 "overlay.interpreter_program" = false
 "overlay.rule_id_any" = [
+  # ids are the DECLARATIVE rule ids (ruleengine::ask_rule_id), not rule_id.rs ids.
+  # An Ask built in Rust code, or with an unrecorded reason, has an empty id: no match.
   "git-checkout-pathspec-undetermined",
-  "scoped-destructive-confined",
+  "git-unmerged",
+  "git-other-worktree-dirty-ask",
+  "rm-confined-ask",
+  "fileops-truncate-confined",
+  "fileops-recursive-confined",
+  "find-delete-confined",
+  "find-exec-rm-confined",
+  "device-shred-confined",
+  "redirect-confined",
 ]

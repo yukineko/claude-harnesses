@@ -287,8 +287,7 @@ pub fn rule_id(reason: &str) -> &'static str {
     }
     // The pathspec overwrite whose uncommitted-change state could not be
     // established (rules/git.toml `git-checkout-pathspec-undetermined`). It used
-    // to fall through to "unknown"; the `former_ask_offer` allowlist
-    // (rules/pipeline_overlay.toml) keys on this id.
+    // to fall through to "unknown" in the violation store.
     if reason.contains("overwrites the file from git and would destroy any uncommitted changes") {
         return "git-checkout-pathspec-undetermined";
     }

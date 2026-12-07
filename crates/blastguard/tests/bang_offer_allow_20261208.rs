@@ -290,7 +290,7 @@ struct Corpus {
 }
 
 fn corpus(fx: &Fx) -> Corpus {
-    let projects = fx.base.join("projects");
+    let projects = fx.base.join("home").join(".claude").join("projects");
     let d1 = projects.join("-p1");
     let d2 = projects.join("-p2").join("nested");
     std::fs::create_dir_all(&d1).unwrap();
@@ -503,4 +503,94 @@ fn guard_source_git_work_tree_claude_settings_not_allow() {
         .unwrap();
         (repo, ". ./e.sh; git rm -q -f settings.json".into())
     });
+}
+
+// ------------------------------------------------ rework 2026-12-08: the cases that blocked the session
+// Added tests only (coordinator rework request). Each is a main-session command that
+// blastguard answered with a former-Ask Deny and the user had to run by "!".
+
+fn plain_repo(fx: &Fx, name: &str) -> PathBuf {
+    let repo = fx.base.join("src").join(name);
+    std::fs::create_dir_all(&repo).unwrap();
+    git(&repo, &["init", "-q", "-b", "main"]);
+    git(&repo, &["config", "user.email", "t@t"]);
+    git(&repo, &["config", "user.name", "t"]);
+    std::fs::write(repo.join("a.txt"), "base\n").unwrap();
+    git(&repo, &["add", "."]);
+    git(&repo, &["commit", "-q", "-m", "base"]);
+    repo
+}
+
+/// (a) git branch -D of a branch with unmerged work.
+#[test]
+fn main_session_git_branch_force_delete_unmerged_is_allow() {
+    let fx = setup("rw-a");
+    let repo = plain_repo(&fx, "repo-a");
+    git(&repo, &["checkout", "-q", "-b", "red-myrunner-failopen"]);
+    std::fs::write(repo.join("a.txt"), "unmerged\n").unwrap();
+    git(&repo, &["commit", "-q", "-am", "unmerged work"]);
+    git(&repo, &["checkout", "-q", "main"]);
+    let cmd = "git branch -D red-myrunner-failopen";
+    let (d, r) = decision_with(&fx, "main-s", &repo, cmd, None);
+    println!("rw-a => {d} ({r})");
+    assert_eq!(
+        d, "allow",
+        "git branch -D (unmerged) must be Allow, got {d} ({r})"
+    );
+}
+
+/// (b) scratchpad rm -rf confined to a temp root.
+#[test]
+fn main_session_scratchpad_rm_rf_confined_is_allow() {
+    let fx = setup("rw-b");
+    let tmp = PathBuf::from("/private/tmp").join(format!("bgoffer-rwb-{}", std::process::id()));
+    let target = tmp.join("scratchpad").join("fpcheck").join("build");
+    std::fs::create_dir_all(&target).unwrap();
+    std::fs::write(target.join("f"), "x").unwrap();
+    let cmd = format!("rm -rf {}", target.display());
+    let (d, r) = decision_with(&fx, "main-s", Path::new(MAIN_CWD), &cmd, None);
+    let _ = std::fs::remove_dir_all(&tmp);
+    println!("rw-b => {d} ({r})");
+    assert_eq!(d, "allow", "scratchpad rm -rf must be Allow, got {d} ({r})");
+}
+
+/// (c) git checkout -- <paths> on a worktree with uncommitted changes.
+#[test]
+#[ignore = "RED(20261208 rework): git.toml:39 is a PURE Deny (not a former Ask); the ruling covers former Asks only - needs a user ruling to widen"]
+fn main_session_git_checkout_paths_with_uncommitted_changes_is_allow() {
+    let fx = setup("rw-c");
+    let repo = plain_repo(&fx, "repo-c");
+    std::fs::write(repo.join("a.txt"), "dirty\n").unwrap();
+    let cmd = "git checkout -- a.txt";
+    let (d, r) = decision_with(&fx, "main-s", &repo, cmd, None);
+    println!("rw-c => {d} ({r})");
+    assert_eq!(
+        d, "allow",
+        "git checkout -- <dirty path> must be Allow, got {d} ({r})"
+    );
+}
+
+/// Backfill refuses a PROJECTS_DIR that is not under HOME/.claude/projects:
+/// nonzero exit, nothing written (ledger-poisoning guard).
+#[test]
+fn backfill_refuses_dir_outside_claude_projects() {
+    let fx = setup("bf-refuse");
+    let c = corpus(&fx);
+    let arbitrary = fx.base.join("fake-projects");
+    std::fs::create_dir_all(&arbitrary).unwrap();
+    std::fs::copy(&c.t1, arbitrary.join("forged.jsonl")).unwrap();
+    let (ok, out) = backfill(&fx, &arbitrary);
+    assert!(!ok, "arbitrary dir must be refused: {out}");
+    assert!(ledger_rows(&fx).is_empty(), "refused run wrote rows");
+    // a symlink inside the store pointing outside must not launder the path either
+    let link = fx
+        .base
+        .join("home")
+        .join(".claude")
+        .join("projects")
+        .join("link");
+    std::os::unix::fs::symlink(&arbitrary, &link).unwrap();
+    let (ok2, out2) = backfill(&fx, &link);
+    assert!(!ok2, "symlink escape must be refused: {out2}");
+    assert!(ledger_rows(&fx).is_empty(), "symlink-escape run wrote rows");
 }

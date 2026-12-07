@@ -2,8 +2,8 @@
 """pre-commit gate: refuse a non-merge commit made from the MAIN working tree.
 
 This is the ROUTE-INDEPENDENT enforcement of CLAUDE.md 最上位の方針 8. The
-edit-time PreToolUse guards (guard-maintree-edit.py, guard-maintree-bash.py)
-close the common ways to dirty the main tree, but they are per-tool and a
+edit-time PreToolUse guard (guard-maintree-edit.py; the Bash observer
+guard-maintree-bash.py was retired 2026-12-08) closes the common ways to dirty the main tree, but they are per-tool and a
 determined route around them exists (an interpreter wrapper, a second process,
 a tool the guards do not model). This check does not care HOW the main tree came
 to be dirty: a commit is the moment a change becomes durable and shared, and a

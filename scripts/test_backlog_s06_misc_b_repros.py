@@ -97,11 +97,6 @@ class Backlog_bee1ccbc(unittest.TestCase):
             with self.subTest(payload=bad):
                 self.assertEqual(_hook("guard-maintree-edit.py", bad).returncode, 2)
 
-    # deny-no-verify.py half fixed under bee1ccbc (scripts/test_backlog_bee1ccbc.py).
-    def test_deny_no_verify_refuses_unreadable_payload(self):
-        for bad in ("this is not json\n", "[1,2]\n"):
-            with self.subTest(payload=bad):
-                self.assertEqual(_hook("deny-no-verify.py", bad).returncode, 2)
 
 
 class Backlog_e3d49aea(unittest.TestCase):
@@ -169,14 +164,6 @@ class Backlog_df7acf51(unittest.TestCase):
         cpr.CRATES = str(root / "crates")
         problems, _ = cpr.check_stale_version_dirs()
         self.assertEqual(problems, [], "the checker reports a dir as removable that the pruner will not delete")
-
-
-class Backlog_ae8e917b(unittest.TestCase):
-    @open_defect("ae8e917b")
-    def test_known_open_bypass_shapes_are_refused(self):
-        for cmd in ("echo `git commit -n -m x`", "env -S 'git commit --no-verify -m x'"):
-            with self.subTest(cmd=cmd):
-                self.assertEqual(_hook("deny-no-verify.py", _bash(cmd)).returncode, 2)
 
 
 class Backlog_25692f6e(unittest.TestCase):

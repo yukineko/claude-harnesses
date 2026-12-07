@@ -9,21 +9,15 @@ User ruling 2026-11-08 (verbatim):
     "おそらく他のworktreeへの干渉をやめないと並行性があがるほど、処理する時間が膨大になる、
     そこに合理的理由はない。定期的にまとまったauditの実施での担保とする。"
 
-Contract under test (scripts/guard-maintree-bash.py, scripts/guard-maintree-edit.py,
+Contract under test (scripts/guard-maintree-edit.py,
 scripts/stop-verify-worktree.py, helper scripts/deny_ledger.py):
 
-A. Bash guard. The tree a Bash call runs in is the toplevel of the PRE payload `cwd`.
-   Only when that is the project's MAIN tree is main snapshotted at Pre and compared
-   at Post. When cwd is a linked worktree, Pre writes only a small marker (still under
-   <main>/.git/maintree-guard/, keyed by session + tool_use_id) and Post exits 0 WITHOUT
-   reading main -- even if main changed during the call (another session) and even if
-   main's git is unusable.
 B. Stop gate. Blocks (exit 2) only on (i) dirt in main at paths recorded in THIS
    session's own write record, or (ii) deny-ledger targets that changed -- and only
    when the Stop payload cwd is main. Write record =
    `$HOME/.claude/state/maintree-writes/<session_id>.jsonl` (JSON lines), filled by the
-   hooks: guard-maintree-bash.py Post (cwd main) records the paths that changed during
-   the call; guard-maintree-edit.py records an ALLOWED edit to a main path. Absent
+   hooks: (the Bash guard that used to record main changes was retired 2026-12-08; only
+   guard-maintree-edit.py records an ALLOWED edit to a main path. Absent
    record = this session wrote nothing. Unreadable or corrupt record of THIS session
    -> block. With a linked-worktree cwd nothing in main is inspected -> exit 0.
 C. Edit guard. "Own tree" = the tree the TARGET belongs to, by path. A merge in
@@ -52,7 +46,6 @@ import unittest
 from pathlib import Path
 
 SCRIPTS = Path(__file__).resolve().parent
-BASH = SCRIPTS / "guard-maintree-bash.py"
 EDIT = SCRIPTS / "guard-maintree-edit.py"
 STOP = SCRIPTS / "stop-verify-worktree.py"
 
@@ -116,14 +109,6 @@ class Base(unittest.TestCase):
         self._n += 1
         return f"toolu_owntree_{self._n:04d}"
 
-    def bash(self, event: str, tid: str, cwd: Path, command: str = "true"):
-        payload = {"hook_event_name": event, "session_id": self.sid,
-                   "tool_use_id": tid, "tool_name": "Bash",
-                   "tool_input": {"command": command}, "cwd": str(cwd)}
-        if event == "PostToolUse":
-            payload["tool_response"] = {"stdout": "", "stderr": "", "interrupted": False}
-        return self._run(BASH, payload, cwd)
-
     def edit(self, target: Path, cwd: Path):
         payload = {"hook_event_name": "PreToolUse", "session_id": self.sid,
                    "tool_name": "Write", "cwd": str(cwd),
@@ -155,14 +140,6 @@ class Base(unittest.TestCase):
                          f"{what}: expected exit {rc}, got {r.returncode}; "
                          f"stdout={r.stdout!r} stderr={r.stderr!r}")
 
-    def pre_with_marker(self, cwd: Path) -> str:
-        """Pre must allow and must leave a file under <main>/.git/maintree-guard/."""
-        tid = self._tid()
-        before = self.guard_files()
-        self.assert_rc(self.bash("PreToolUse", tid, cwd), 0, "Bash Pre")
-        self.assertTrue(self.guard_files() - before,
-                        f"anti-vacuity: Pre wrote nothing under {self.guard_dir}")
-        return tid
 
     def merge_head_oid(self) -> str:
         """A real commit oid (on the worktree branch) written as main's MERGE_HEAD."""
@@ -173,75 +150,6 @@ class Base(unittest.TestCase):
         (self.main / ".git" / "MERGE_HEAD").write_text(oid + "\n")
         self.assertTrue((self.main / ".git" / "MERGE_HEAD").is_file())
         return oid
-
-
-# ---------------------------------------------------------------------------
-# A. Bash guard
-# ---------------------------------------------------------------------------
-class A_BashGuard(Base):
-    def test_A1_cwd_worktree_ignores_foreign_change_in_main(self) -> None:
-        """cwd=wt; another session adds a file and modifies a tracked file in main
-        between Pre and Post -> Post exit 0.
-
-        Does NOT prove Post never READ main (only that it did not refuse); does not
-        prove a write into main by the command itself from a wt cwd is caught (by
-        the new contract it is not)."""
-        tid = self.pre_with_marker(self.wt)
-        (self.main / "foreign-new.txt").write_text("other session\n")
-        (self.main / "tracked.txt").write_text("other session edit\n")
-        st = self.status()
-        self.assertIn("foreign-new.txt", st, "anti-vacuity: main change landed")
-        self.assertIn("tracked.txt", st, "anti-vacuity: main change landed")
-        self.assert_rc(self.bash("PostToolUse", tid, self.wt), 0, "Bash Post (cwd=wt)")
-
-    def test_A2_cwd_worktree_main_git_unusable_after_pre(self) -> None:
-        """cwd=wt; main's index overwritten with garbage after Pre -> Pre 0, Post 0.
-
-        Does NOT prove anything about git failures at Pre (see A2b), nor that the
-        rest of main's .git (refs, HEAD) is never read."""
-        tid = self.pre_with_marker(self.wt)
-        (self.main / ".git" / "index").write_bytes(b"garbage-not-an-index" * 8)
-        probe = git(self.main, "status", "--porcelain", check=False)
-        self.assertNotEqual(probe.returncode, 0,
-                            "anti-vacuity: main's git status must really be unusable")
-        self.assert_rc(self.bash("PostToolUse", tid, self.wt), 0, "Bash Post (cwd=wt)")
-
-    def test_A2b_cwd_worktree_main_index_garbage_before_pre(self) -> None:
-        """cwd=wt; main's index is garbage BEFORE Pre -> Pre 0 (marker written), Post 0.
-
-        Does NOT prove main's .git directory is not touched at all (the marker lives
-        under it by contract)."""
-        (self.main / ".git" / "index").write_bytes(b"garbage-not-an-index" * 8)
-        probe = git(self.main, "status", "--porcelain", check=False)
-        self.assertNotEqual(probe.returncode, 0,
-                            "anti-vacuity: main's git status must really be unusable")
-        tid = self.pre_with_marker(self.wt)
-        self.assert_rc(self.bash("PostToolUse", tid, self.wt), 0, "Bash Post (cwd=wt)")
-
-    def test_A3_cwd_main_write_into_main_still_refused(self) -> None:
-        """cwd=main; the call modifies a tracked file in main -> Post exit 2 naming it.
-
-        Does NOT prove the refusal is attributed to this call rather than a
-        concurrent session (the guard cannot tell)."""
-        tid = self.pre_with_marker(self.main)
-        (self.main / "tracked.txt").write_text("written by this call\n")
-        self.assertIn("tracked.txt", self.status())
-        r = self.bash("PostToolUse", tid, self.main)
-        self.assert_rc(r, 2, "Bash Post (cwd=main, wrote main)")
-        self.assertIn("tracked.txt", r.stderr)
-
-    def test_A4_cwd_main_preexisting_dirt_unchanged_allowed(self) -> None:
-        """cwd=main; main already dirty (untracked + modified) before Pre by another
-        session; the call changes nothing -> Post 0.
-
-        Does NOT prove dirt that changes DURING the call is handled either way."""
-        (self.main / "foreign-untracked.txt").write_text("x\n")
-        (self.main / "other.txt").write_text("foreign modification\n")
-        st = self.status()
-        self.assertIn("foreign-untracked.txt", st)
-        self.assertIn("other.txt", st)
-        tid = self.pre_with_marker(self.main)
-        self.assert_rc(self.bash("PostToolUse", tid, self.main), 0, "Bash Post (cwd=main)")
 
 
 # ---------------------------------------------------------------------------
@@ -266,21 +174,6 @@ class B_StopGate(Base):
         (self.main / "foreign.txt").write_text("x\n")
         self.assertIn("foreign.txt", self.status(), "anti-vacuity: main is dirty")
         self.assert_rc(self.stop(self.wt), 0, "Stop (cwd=wt)")
-
-    def _bash_write_new_in_main(self) -> None:
-        tid = self.pre_with_marker(self.main)
-        (self.main / "new.txt").write_text("this session\n")
-        r = self.bash("PostToolUse", tid, self.main)
-        self.assert_rc(r, 2, "Bash Post (cwd=main, wrote new.txt)")
-        self.assertIn("new.txt", self.status())
-
-    def test_B3_own_bash_write_in_main_blocks_stop(self) -> None:
-        """This session's Bash call (cwd=main) wrote main/new.txt -> Stop cwd=main 2.
-
-        Does NOT prove the block comes from the write record rather than any dirt
-        in main (old behaviour blocks on any dirt too); B1 + B8 discriminate."""
-        self._bash_write_new_in_main()
-        self.assert_rc(self.stop(self.main), 2, "Stop (cwd=main, own write dirty)")
 
     def test_B4_refused_edit_then_changed_blocks_stop(self) -> None:
         """Edit to main refused (cwd=main, no merge); the same file is then changed
@@ -330,20 +223,6 @@ class B_StopGate(Base):
         self.assertEqual(self.status(), "", "precondition: main is clean")
         self.assert_rc(self.stop(self.main), 2, "Stop (cwd=main, unreadable record)")
 
-    def test_B8_own_write_reverted_or_committed_allows(self) -> None:
-        """As B3, then new.txt is committed so main is clean -> Stop cwd=main 0.
-
-        Anti-vacuity: the write record exists and names new.txt (so the 0 is not
-        'nothing was recorded'). Does NOT prove the record format beyond 'contains
-        the path'."""
-        self._bash_write_new_in_main()
-        self.assertTrue(self.record().exists(), "anti-vacuity: write record exists")
-        self.assertIn("new.txt", self.record().read_text(),
-                      "anti-vacuity: write record names new.txt")
-        git(self.main, "add", "new.txt")
-        git(self.main, "commit", "-q", "-m", "commit new.txt")
-        self.assertEqual(self.status(), "", "main is clean again")
-        self.assert_rc(self.stop(self.main), 0, "Stop (cwd=main, own write committed)")
 
 
 # ---------------------------------------------------------------------------

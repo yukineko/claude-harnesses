@@ -62,7 +62,7 @@ fn sync(home: &Path) -> std::process::Output {
 }
 
 #[test]
-#[ignore = "RED(stale index.lock makes sync fail without git's stderr; undiagnosable)"]
+#[ignore = "RED(54037b2c): stale index.lock makes sync fail without git's stderr"]
 fn sync_failure_from_a_stale_index_lock_names_the_lock() {
     let root = scratch("lock");
     let home = root.join("home");

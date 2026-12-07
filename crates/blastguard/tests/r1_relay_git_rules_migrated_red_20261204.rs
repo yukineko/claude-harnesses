@@ -215,7 +215,8 @@ const RULES: &[Rule] = &[
         "git checkout -- `",
         "` would overwrite a staged version that differs from HEAD. Commit or stash it first.",
     ]},
-    Rule { id: "git-checkout-dirty-deny", decision: "deny", file: G, fragments: &[
+    // re-anchored: ruling 2026-12-08 git-checkout-path-allow (Deny -> Ask; main session Allows it)
+    Rule { id: "git-checkout-dirty-ask", decision: "ask", file: G, fragments: &[
         "git checkout -- `",
         "` would destroy uncommitted changes (e.g. ",
         "). Commit or stash them first.",

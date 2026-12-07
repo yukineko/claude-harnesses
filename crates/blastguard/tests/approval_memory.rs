@@ -207,7 +207,10 @@ fn allows(out: &str) -> bool {
 /// Both are the shape the user complained about: an in-project effect that gets
 /// asked about on every single repetition.
 const UNKNOWN_VERB: &str = "mytool .claude/settings.json";
-const RECURSIVE_CHMOD: &str = "chmod -R 755 sub";
+// re-anchored: ruling 2026-12-08 bang-offer-allow. A main-session former Ask whose "!" line can
+// be built is now Allow, so the plain form no longer asks. A wrapper word ("nice") is an
+// undetermined effect for the offer-Allow, which keeps the Ask this approval-memory test needs.
+const RECURSIVE_CHMOD: &str = "nice chmod -R 755 sub";
 
 /// Control 0 — the baseline the other controls are measured against.
 ///
@@ -221,6 +224,8 @@ fn ask_without_the_memory_is_the_baseline() {
         "unknown verb on a protected path"
     );
     assert!(asks(&f.pre(RECURSIVE_CHMOD)), "recursive chmod in-project");
+    // re-anchored: ruling 2026-12-08 bang-offer-allow — the plain in-project form is Allow now.
+    assert!(allows(&f.pre("chmod -R 755 sub")), "plain form is allowed");
     assert!(
         f.approved_entries().is_empty(),
         "a PreToolUse consult must never create an approval by itself"
@@ -256,11 +261,11 @@ fn changed_parameters_ask_again() {
     f.post(RECURSIVE_CHMOD);
     assert!(allows(&f.pre(RECURSIVE_CHMOD)), "the approval must apply");
     assert!(
-        asks(&f.pre("chmod -R 777 sub")),
+        asks(&f.pre("nice chmod -R 777 sub")), // re-anchored: ruling 2026-12-08 bang-offer-allow (wrapper form)
         "a different mode is a different effect and must ask"
     );
     assert!(
-        asks(&f.pre("chmod -R 755 sub other")),
+        asks(&f.pre("nice chmod -R 755 sub other")), // re-anchored: ruling 2026-12-08 bang-offer-allow (wrapper form)
         "an extra operand is a different effect and must ask"
     );
 }

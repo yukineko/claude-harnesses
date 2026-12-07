@@ -69,13 +69,29 @@ impl Fx {
         git(&main, &["add", "."]);
         git(
             &main,
-            &["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", "init"],
+            &[
+                "-c",
+                "user.name=t",
+                "-c",
+                "user.email=t@t",
+                "commit",
+                "-q",
+                "-m",
+                "init",
+            ],
         );
         let wt = base.join("wt");
-        git(&main, &["worktree", "add", "-q", "-b", "side", wt.to_str().unwrap()]);
+        git(
+            &main,
+            &["worktree", "add", "-q", "-b", "side", wt.to_str().unwrap()],
+        );
         let cwd = wt.join("crates/blastguard");
         assert!(cwd.join("tests/a.rs").is_file(), "fixture: linked worktree");
-        Fx { _dir: dir, base, cwd }
+        Fx {
+            _dir: dir,
+            base,
+            cwd,
+        }
     }
 }
 
@@ -111,8 +127,14 @@ fn verdict(fx: &Fx, cmd: &str) -> (String, String) {
     let v: serde_json::Value = serde_json::from_str(s.trim()).expect("hook JSON");
     let h = &v["hookSpecificOutput"];
     (
-        h["permissionDecision"].as_str().unwrap_or_else(|| panic!("no decision: {s}")).to_string(),
-        h["permissionDecisionReason"].as_str().unwrap_or("").to_string(),
+        h["permissionDecision"]
+            .as_str()
+            .unwrap_or_else(|| panic!("no decision: {s}"))
+            .to_string(),
+        h["permissionDecisionReason"]
+            .as_str()
+            .unwrap_or("")
+            .to_string(),
     )
 }
 
@@ -148,10 +170,11 @@ fn dirty_reason(sub: &str) {
     let fx = Fx { cwd, ..fx };
     std::fs::write(fx.cwd.join("tests/a.rs"), "dirty\n").unwrap();
     let (d, r) = verdict(&fx, "git checkout -- tests/a.rs");
-    assert!(d != "allow", "dirty checkout must stay non-Allow");
+    // re-anchored: ruling 2026-12-08 git-checkout-path-allow. A dirty explicit-path checkout is
+    // Allow in the main session now (it was a Deny naming the destroyed changes).
     assert!(
-        r.contains("destroy uncommitted changes"),
-        "reason must name destroyed uncommitted changes, got {d}: {r}"
+        d == "allow",
+        "dirty checkout must be Allow, got {d}: {r}"
     );
 }
 

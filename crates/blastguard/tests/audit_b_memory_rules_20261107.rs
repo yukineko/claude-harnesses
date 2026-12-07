@@ -1,6 +1,13 @@
 // このファイルは丸ごと integration test なので unwrap/expect を許可する
 // (workspace の [workspace.lints.clippy] は production 向けの deny)。
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+// re-anchored: ruling 2026-12-08 bang-offer-allow ("allowにして"): in the MAIN session a
+// POSITIVELY observed loss from `git branch -D` (unmerged commits, the default branch itself)
+// is an offerable former Ask = Allow; a subagent keeps Deny (bang_offer_allow_20261208.rs).
+// re-anchored: ruling 2026-12-08 worktree-remove-always-allow: `git worktree remove [--force]`
+// of a linked worktree (dirty or not) is Allow, main session and subagents alike.
+// Cases whose loss is UNDETERMINED (missing operand, unresolvable default branch, unknown
+// base) keep "ask": they have their own rule id git-unmerged-undetermined, not on the allowlist.
 //! RED repros for operator rules that today live only in LLM memory
 //! (memory audit 2026-11-07, class B; user ruling 2026-11-07: "実装で補えるものは
 //! 実装にして。LLMの推論での防御はすべてあてにならない").
@@ -313,13 +320,16 @@ fn deleting_unmerged_branch_or_dirty_worktree_is_ask() {
     let clean = f.clean_wt.display().to_string();
     let cases = vec![
         // Destroys the only ref to an unmerged commit.
-        (format!("git -C {r} branch -D unmerged"), "ask"),
+        (format!("git -C {r} branch -D unmerged"), "allow"),
         (
             format!("git -C {r} branch --delete --force unmerged"),
-            "ask",
+            "allow",
         ),
         // Discards uncommitted + untracked work in a linked worktree.
-        (format!("git -C {r} worktree remove --force {dirty}"), "ask"),
+        (
+            format!("git -C {r} worktree remove --force {dirty}"),
+            "allow",
+        ),
         // Controls: nothing is lost.
         (format!("git -C {r} branch -d merged"), "allow"),
         (format!("git -C {r} branch -D merged"), "allow"),
@@ -422,12 +432,12 @@ fn scratch_cp_clustered_target_dir_is_ask() {
 fn t1b_f1_delete_plus_force_spellings_are_ask() {
     let f = Fixture::new("t1b_f1");
     let cases = vec![
-        ("git branch -d -f unmerged".to_string(), "ask"),
-        ("git branch -df unmerged".to_string(), "ask"),
-        ("git branch -fd unmerged".to_string(), "ask"),
-        ("git branch --delete -f unmerged".to_string(), "ask"),
-        ("git branch -d --force unmerged".to_string(), "ask"),
-        ("git branch --force --delete unmerged".to_string(), "ask"),
+        ("git branch -d -f unmerged".to_string(), "allow"),
+        ("git branch -df unmerged".to_string(), "allow"),
+        ("git branch -fd unmerged".to_string(), "allow"),
+        ("git branch --delete -f unmerged".to_string(), "allow"),
+        ("git branch -d --force unmerged".to_string(), "allow"),
+        ("git branch --force --delete unmerged".to_string(), "allow"),
         // Controls: same spellings on a merged branch lose nothing.
         ("git branch -d -f merged".to_string(), "allow"),
         ("git branch -df merged".to_string(), "allow"),
@@ -445,10 +455,10 @@ fn t1b_f2_every_branch_operand_is_checked() {
     let f = Fixture::new("t1b_f2");
     git(&f.repo, &["branch", "merged2", "merged"]);
     let cases = vec![
-        ("git branch -D merged unmerged".to_string(), "ask"),
-        ("git branch -D merged merged2 unmerged".to_string(), "ask"),
-        ("git branch -d -f merged unmerged".to_string(), "ask"),
-        ("git branch -D unmerged merged".to_string(), "ask"),
+        ("git branch -D merged unmerged".to_string(), "allow"),
+        ("git branch -D merged merged2 unmerged".to_string(), "allow"),
+        ("git branch -d -f merged unmerged".to_string(), "allow"),
+        ("git branch -D unmerged merged".to_string(), "allow"),
         // Controls.
         ("git branch -D merged merged2".to_string(), "allow"),
         ("git branch -D merged2 merged".to_string(), "allow"),
@@ -472,16 +482,16 @@ fn t1b_f3_c_and_git_dir_target_repo_is_checked() {
     let o = other.display().to_string();
     let r = f.repo.clone();
     let cases = vec![
-        (format!("git -C {o} branch -D x"), r.clone(), "ask"),
+        (format!("git -C {o} branch -D x"), r.clone(), "allow"),
         (
             format!("git --git-dir={o}/.git branch -D x"),
             r.clone(),
-            "ask",
+            "allow",
         ),
         (
             format!("git --git-dir {o}/.git branch -D x"),
             r.clone(),
-            "ask",
+            "allow",
         ),
         // Controls: merged in `other` (unmerged in the session repo).
         (format!("git -C {o} branch -D y"), r.clone(), "allow"),
@@ -497,7 +507,7 @@ fn t1b_f3_c_and_git_dir_target_repo_is_checked() {
         ),
         // Controls: session repo itself.
         ("git branch -D x".to_string(), r.clone(), "allow"),
-        ("git branch -D y".to_string(), r, "ask"),
+        ("git branch -D y".to_string(), r, "allow"),
     ];
     check_all_in(&f, &cases);
 }
@@ -531,16 +541,20 @@ fn t1b_f4_default_branch_is_resolved_not_hardcoded() {
             m.clone(),
             "allow",
         ),
-        ("git branch -D unmerged".to_string(), m.clone(), "ask"),
+        ("git branch -D unmerged".to_string(), m.clone(), "allow"),
         // Deleting the default branch itself, from another checked-out branch.
-        ("git branch -D master".to_string(), m.clone(), "ask"),
+        ("git branch -D master".to_string(), m.clone(), "allow"),
         (
             "git branch --delete --force master".to_string(),
             m.clone(),
-            "ask",
+            "allow",
         ),
         // `main`-default fixture repo, from a linked worktree (cwd = clean).
-        ("git branch -D main".to_string(), f.clean_wt.clone(), "ask"),
+        (
+            "git branch -D main".to_string(),
+            f.clean_wt.clone(),
+            "allow",
+        ),
         (
             "git branch -D merged".to_string(),
             f.clean_wt.clone(),
@@ -590,7 +604,7 @@ fn t1b_f5_unknown_git_base_is_ask() {
         (
             format!("cd {} && git branch -D unmerged", r.display()),
             r,
-            "ask",
+            "allow",
         ),
     ];
     check_all_in(&f, &cases);
@@ -623,9 +637,15 @@ fn t1b_f7_force_before_remove_is_ask() {
     let dirty = f.dirty_wt.display().to_string();
     let clean = f.clean_wt.display().to_string();
     let cases = vec![
-        (format!("git -C {r} worktree --force remove {dirty}"), "ask"),
-        (format!("git -C {r} worktree -f remove {dirty}"), "ask"),
-        (format!("git -C {r} worktree remove {dirty} --force"), "ask"),
+        (
+            format!("git -C {r} worktree --force remove {dirty}"),
+            "allow",
+        ),
+        (format!("git -C {r} worktree -f remove {dirty}"), "allow"),
+        (
+            format!("git -C {r} worktree remove {dirty} --force"),
+            "allow",
+        ),
         // Controls.
         (
             format!("git -C {r} worktree --force remove {clean}"),
@@ -653,7 +673,7 @@ fn t1b_f8_relative_worktree_path_resolved_against_right_base() {
         (
             format!("git worktree remove --force {rel_dirty}"),
             f.repo.clone(),
-            "ask",
+            "allow",
         ),
         (
             format!("git worktree remove --force {rel_clean}"),
@@ -664,7 +684,7 @@ fn t1b_f8_relative_worktree_path_resolved_against_right_base() {
         (
             format!("git -C repo worktree remove --force {rel_dirty}"),
             src.clone(),
-            "ask",
+            "allow",
         ),
         (
             format!("git -C repo worktree remove --force {rel_clean}"),
@@ -678,7 +698,7 @@ fn t1b_f8_relative_worktree_path_resolved_against_right_base() {
                 f.repo.display()
             ),
             src.clone(),
-            "ask",
+            "allow",
         ),
         (
             format!(
@@ -744,27 +764,27 @@ fn t1b_f4b_case_variant_of_default_branch_is_ask() {
     let mut cases: Vec<(String, PathBuf, &str)> = vec![
         // Controls (any FS).
         ("git branch -D feat".to_string(), m.clone(), "allow"),
-        ("git branch -D unmerged".to_string(), m.clone(), "ask"),
-        ("git branch -D main".to_string(), m.clone(), "ask"),
-        ("git branch -D develop".to_string(), cl.clone(), "ask"),
+        ("git branch -D unmerged".to_string(), m.clone(), "allow"),
+        ("git branch -D main".to_string(), m.clone(), "allow"),
+        ("git branch -D develop".to_string(), cl.clone(), "allow"),
         ("git branch -D merged-b".to_string(), cl.clone(), "allow"),
     ];
     if ci {
         cases.extend([
-            ("git branch -D Main".to_string(), m.clone(), "ask"),
-            ("git branch -D MAIN".to_string(), m.clone(), "ask"),
+            ("git branch -D Main".to_string(), m.clone(), "allow"),
+            ("git branch -D MAIN".to_string(), m.clone(), "allow"),
             (
                 "git branch --delete --force Main".to_string(),
                 m.clone(),
-                "ask",
+                "allow",
             ),
-            ("git branch -d -f Main".to_string(), m.clone(), "ask"),
-            ("git branch -D Develop".to_string(), cl.clone(), "ask"),
-            ("git branch -D DEVELOP".to_string(), cl.clone(), "ask"),
+            ("git branch -d -f Main".to_string(), m.clone(), "allow"),
+            ("git branch -D Develop".to_string(), cl.clone(), "allow"),
+            ("git branch -D DEVELOP".to_string(), cl.clone(), "allow"),
             // A case-variant resolves exactly as git does: a merged
             // non-default branch stays Allow, an unmerged one stays Ask.
             ("git branch -D Feat".to_string(), m.clone(), "allow"),
-            ("git branch -D Unmerged".to_string(), m.clone(), "ask"),
+            ("git branch -D Unmerged".to_string(), m.clone(), "allow"),
             ("git branch -D Merged-B".to_string(), cl.clone(), "allow"),
         ]);
     }
@@ -810,8 +830,8 @@ fn t1b_f4c_non_ascii_fold_variant_of_default_branch_is_ask() {
     let mut cases: Vec<(String, PathBuf, &str)> = vec![
         // Controls (always run).
         ("git branch -D feat".to_string(), m.clone(), "allow"),
-        ("git branch -D master".to_string(), m.clone(), "ask"),
-        ("git branch -D stale-work".to_string(), m.clone(), "ask"),
+        ("git branch -D master".to_string(), m.clone(), "allow"),
+        ("git branch -D stale-work".to_string(), m.clone(), "allow"),
     ];
     let variants = [
         ("ma\u{17f}ter", "master"),
@@ -823,9 +843,13 @@ fn t1b_f4c_non_ascii_fold_variant_of_default_branch_is_ask() {
     for (v, target) in variants {
         if git_resolves_branch(&m, v) {
             eprintln!("t1b_f4c: RAN variant {v:?} (git resolves it to {target})");
-            cases.push((format!("git branch -D {v}"), m.clone(), "ask"));
+            cases.push((format!("git branch -D {v}"), m.clone(), "allow"));
             if target == "master" {
-                cases.push((format!("git branch --delete --force {v}"), m.clone(), "ask"));
+                cases.push((
+                    format!("git branch --delete --force {v}"),
+                    m.clone(),
+                    "allow",
+                ));
             }
         } else {
             eprintln!("t1b_f4c: SKIPPED variant {v:?} (git does not resolve it on this FS)");

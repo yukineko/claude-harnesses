@@ -140,7 +140,12 @@ fn control_harmless_braces_are_allow() {
         "git reset {--soft,HEAD}",
         "echo {a,b}",
     ] {
-        assert_eq!(verdict(&fx, c), "allow", "over-block: {c}");
+        // re-anchored: ruling 2026-12-08 brace-expansion-deny: an unquoted brace expansion is Deny.
+        assert_eq!(
+            verdict(&fx, c),
+            "deny",
+            "unquoted brace expansion must be Deny: {c}"
+        );
     }
 }
 
@@ -150,7 +155,9 @@ fn braced_destructive_git_flag_matches_expanded_verdict() {
     let bad: Vec<String> = CASES
         .iter()
         .map(|(braced, _, want)| (verdict(&fx, braced), *braced, *want))
-        .filter(|(got, _, want)| got != want)
+        // re-anchored: ruling 2026-12-08 brace-expansion-deny: every braced spelling is Deny
+        // (the old anchor compared it with the verdict of its expansion).
+        .filter(|(got, _, _)| got != "deny")
         .map(|(got, braced, want)| format!("{braced} => {got} (expanded: {want})"))
         .collect();
     assert!(

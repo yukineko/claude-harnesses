@@ -56,14 +56,30 @@ impl Fx {
         git(&main, &["add", "."]);
         git(
             &main,
-            &["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", "init"],
+            &[
+                "-c",
+                "user.name=t",
+                "-c",
+                "user.email=t@t",
+                "commit",
+                "-q",
+                "-m",
+                "init",
+            ],
         );
         let wt = base.join("wt");
-        git(&main, &["worktree", "add", "-q", "-b", "side", wt.to_str().unwrap()]);
+        git(
+            &main,
+            &["worktree", "add", "-q", "-b", "side", wt.to_str().unwrap()],
+        );
         let cwd = wt.join("crates/plain");
         assert!(cwd.join("f").is_file(), "fixture: linked worktree");
         std::fs::write(cwd.join("f"), "UNCOMMITTED\n").unwrap();
-        Fx { _dir: dir, base, cwd }
+        Fx {
+            _dir: dir,
+            base,
+            cwd,
+        }
     }
 }
 
@@ -99,8 +115,14 @@ fn verdict(fx: &Fx, cmd: &str) -> (String, String) {
     let v: serde_json::Value = serde_json::from_str(s.trim()).expect("hook JSON");
     let h = &v["hookSpecificOutput"];
     (
-        h["permissionDecision"].as_str().unwrap_or_else(|| panic!("no decision: {s}")).to_string(),
-        h["permissionDecisionReason"].as_str().unwrap_or("").to_string(),
+        h["permissionDecision"]
+            .as_str()
+            .unwrap_or_else(|| panic!("no decision: {s}"))
+            .to_string(),
+        h["permissionDecisionReason"]
+            .as_str()
+            .unwrap_or("")
+            .to_string(),
     )
 }
 
@@ -118,11 +140,9 @@ fn assert_not_allowed(cmd: &str) {
 fn control_checkout_dashdash_dirty_path_is_not_allow() {
     let fx = Fx::dirty();
     let (d, r) = verdict(&fx, "git checkout -- f");
-    assert!(d != "allow", "control must stay non-Allow, got {d}");
-    assert!(
-        r.contains("destroy uncommitted changes"),
-        "control reason must name destroyed uncommitted changes, got {d}: {r}"
-    );
+    // re-anchored: ruling 2026-12-08 git-checkout-path-allow. A dirty explicit-path checkout is
+    // Allow in the main session now (it was a Deny naming the destroyed changes).
+    assert!(d == "allow", "control must be Allow, got {d}: {r}");
 }
 
 #[test]

@@ -538,8 +538,11 @@ fn route5_worktree_remove_guards_deny() {
     let fx = Fx::new();
     let m = Fx::s(&fx.main());
     let mut c = Cases::default();
+    // re-anchored: ruling 2026-12-08 worktree-remove-always-allow (was: unmerged branch and
+    // tracked modification denied; a linked worktree is Allow whatever it holds). The
+    // main-tree path stays Deny.
     let un = Fx::s(&fx.wt("wt_unmerged"));
-    c.deny(
+    c.allow(
         "unmerged branch",
         fx.bash(
             &fx.main(),
@@ -547,7 +550,7 @@ fn route5_worktree_remove_guards_deny() {
         ),
     );
     let tm = Fx::s(&fx.wt("wt_trackmod"));
-    c.deny(
+    c.allow(
         "tracked modification",
         fx.bash(
             &fx.main(),

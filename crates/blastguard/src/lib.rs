@@ -36,9 +36,10 @@
 //! calls it gets the gate unchanged.
 
 pub mod approve;
+pub mod askrules;
 pub mod bang_run;
 pub mod bang_transcript;
-pub mod askrules;
+pub mod cli_help;
 pub mod deletion;
 pub mod detect;
 pub mod exclude;

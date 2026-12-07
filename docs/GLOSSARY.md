@@ -53,7 +53,7 @@
 | backlog | manual | クロスプロジェクト・タスクキュー（`/backlog` skill + SessionStart 通知 + binary） |
 | beacon | always-on | ターン完了・入力待ちをデスクトップ/Slack/webhook 通知する |
 | benchkit | manual | ベンチ回帰＋SWE-bench ランナー。auto-gate 通過変更を無作為抽出し厳格監査へ回す事後サンプリング較正ループ（auditsample）を含む |
-| blastguard | always-on | Bash/ファイル操作の破壊的コマンドを PreToolUse で deny する（コマンド安全性の判定のみ。2026-11-17 に classify/diffrisk は riskgrade、retro/log は overwatch、blocklog/callgraph は harness-core へ移設） |
+| blastguard | always-on | システムに害があるかもしれない Bash/ファイル操作だけを PreToolUse で deny する（指針 `docs/specs/blastguard-policy.md`。コマンド安全性の判定のみ。2026-11-17 に classify/diffrisk は riskgrade、retro/log は overwatch、blocklog/callgraph は harness-core へ移設） |
 | budgetguard | always-on | Stop でセッション/日次のコスト上限を監視し超過ターンを阻止する |
 | compass | always-on | condukt 上流のゴール再接地＋次の一手導出（subscription-native） |
 | condukt | always-on | interpreter/researcher/worker/verifier + Rust binary の決定論オーケストレーションエンジン（cross-task lessons ライフサイクル＋`learning-signal` 計測集計を内蔵） |

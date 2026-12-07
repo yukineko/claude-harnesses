@@ -1,7 +1,17 @@
 # blastguard
 
-A Claude Code **PreToolUse** hook that **denies project-destroying operations**
-before they run. It is a single self-contained Rust binary that reads the pending
+A Claude Code **PreToolUse** hook that **denies only operations that may harm the
+system** before they run.
+
+> **Policy (overrides everything below; user ruling 2026-12-08):** *may harm the
+> system → Deny; everything else → Allow.* Stopping rm or writes inside a project
+> is not the goal. Harm targets and the "may reach" rule are enumerated in
+> [`docs/specs/blastguard-policy.md`](../../docs/specs/blastguard-policy.md).
+> Guarding broadly because the criterion cannot be met is poor quality — resolve
+> more instead. Text below that contradicts this (project-destruction denies, Ask,
+> main-tree protection) describes pre-migration behaviour slated for removal.
+
+It is a single self-contained Rust binary that reads the pending
 tool call from stdin, decides allow/deny/ask with a pure function, and — on
 anything but an allow — emits the PreToolUse JSON. **Empty** stdin and an
 **unmatched tool** are cases where it determined there is nothing to judge, so

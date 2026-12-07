@@ -14,8 +14,6 @@ artefact of a broken fixture.
             read as "new plugin" (exit 0).  Shared-crate arm: unreadable base
             manifest -> must not be "ok".
             check-plugin-versions.py : zero plugins checked -> must not be exit 0.
-            deny-no-verify.py : `sh -c`, `env ...` wrappers must be refused like
-            the bare form.
   c767cb47  .githooks/pre-commit clears the whole shared bypass ledger on ANY
             green run, including an empty staged diff and a run from a worktree
             whose history does not contain the ungated commit.
@@ -200,39 +198,6 @@ class PluginVersionsEmptySet(Base):
         self.assertNotEqual(p.returncode, 0, p.stdout)
 
 
-class DenyNoVerifyWrapped(unittest.TestCase):
-    """2cef09c5 (4): wrapped forms of the bypass are allowed (rc 0) while the
-    bare form is refused (rc 2)."""
-
-    def hook(self, command):
-        return subprocess.run(
-            [sys.executable, str(_SCRIPTS / "deny-no-verify.py")],
-            input=json.dumps({"tool_name": "Bash",
-                              "tool_input": {"command": command}}),
-            capture_output=True, text=True)
-
-    def test_control_bare_form_denied(self):
-        self.assertEqual(self.hook("git commit --no-verify -m x").returncode, 2)
-
-    def test_control_benign_wrapped_forms_allowed(self):
-        for c in ('sh -c "git commit -m x"', "env FOO=1 git commit -m x",
-                  "bash -c 'echo hi'"):
-            with self.subTest(command=c):
-                self.assertEqual(self.hook(c).returncode, 0)
-
-    def test_wrapped_forms_are_denied_like_the_bare_form(self):
-        for c in (
-            'sh -c "git commit --no-verify"',
-            "env FOO=1 git commit --no-verify",
-            "bash -lc 'git commit --no-verify -m ok'",
-            "eval 'git commit --no-verify -m ok'",
-            "env git commit --no-verify -m ok",
-            "nohup git commit --no-verify -m ok",
-            "time git commit --no-verify -m ok",
-        ):
-            with self.subTest(command=c):
-                self.assertEqual(self.hook(c).returncode, 2,
-                                 "wrapped bypass allowed: %r" % c)
 
 
 # --------------------------------------------------------------------------

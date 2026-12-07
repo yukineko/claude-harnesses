@@ -405,6 +405,8 @@ notes = "relay bgr-32c1bd5db212 (main 再実行でも同文で deny)。main cwd 
 created_at = 1796668834
 updated_at = 1796668834
 weight = 0.0
+issue_number = 2096
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2096"
 rev = 0
 
 [task.repro]

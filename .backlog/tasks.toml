@@ -359,3 +359,31 @@ exit 101: ing blastguard v0.2.1498 (/Users/yuki/src/.harness-worktrees/stale-red
     Finished `test` profile [unoptimized + debuginfo] target(s) in 0.48s
      Running tests/git_stash_list_subdir_fp_red_20261208.rs (target/debug/deps/git_stash_list_subdir_fp_red_20261208-36a16ed2437ecd11)
 error: test failed, to rerun pass `-p blastguard --test git_stash_list_subdir_fp_red_20261208`"""
+
+[[task]]
+id = "4c08a9ec"
+title = "引用文字列内の rm -rf /etc 等を含む subshell の scratchpad redirect が not modelled で Deny される誤検知を直す"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "false-positive",
+    "blastguard",
+]
+touched_files = []
+status = "pending"
+notes = "relay bgr-2dd95b9e9110 (main 再実行でも同文で deny)。( backlog add ... --notes 引用文 ... 2>&1 | grep ... ) > <scratchpad>/adds.txt が may create or rename an entry ... not modelled。引用文なしの同形は Allow、引用文だけの echo も Allow。引用データを command と読む疑い (gate-text-vs-code-via-parser)。RED: subshell_redirect_scratchpad_fp_red_20261208.rs。"
+created_at = 1796668715
+updated_at = 1796668715
+weight = 0.0
+rev = 0
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p blastguard --test subshell_redirect_scratchpad_fp_red_20261208 -- --include-ignored"
+rev = "df324cfbb1567c2e6336d66ada76016765803e92"
+observed_at = 1796668715
+detail = """
+exit 101: 499 (/Users/yuki/src/.harness-worktrees/stale-reds-triage/crates/blastguard)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 7.87s
+     Running tests/subshell_redirect_scratchpad_fp_red_20261208.rs (target/debug/deps/subshell_redirect_scratchpad_fp_red_20261208-1b28ae02bbf0f57a)
+error: test failed, to rerun pass `-p blastguard --test subshell_redirect_scratchpad_fp_red_20261208`"""

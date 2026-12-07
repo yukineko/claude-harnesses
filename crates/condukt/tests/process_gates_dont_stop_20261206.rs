@@ -1014,14 +1014,14 @@ fn tdd_green_after_tdd_red_same_tree_is_not_refused() {
     assert_not_refused(&e, GREEN, "tu-2", "tdd green after tdd red, same tree");
 }
 
-/// Guard: the identical plain run twice on one tree is still refused.
+/// Ruling 2026-12-08: the identical plain run twice on one tree is no longer refused.
 #[test]
-fn guard_plain_rerun_on_same_tree_is_refused() {
+fn plain_rerun_on_same_tree_is_allowed() {
     let e = ts_env();
     ts_ran(&e, BARE, "tu-1");
     let (d, raw) = ts_pre(&e, e.root.path(), BARE, "tu-2");
-    assert_eq!(d, "deny", "plain rerun must stay refused: {raw}");
-    assert!(raw.contains("rerun refused"), "reason: {raw}");
+    assert_eq!(d, "allow", "plain rerun must be allowed: {raw}");
+    assert!(!raw.contains("rerun refused"), "reason: {raw}");
 }
 
 /// Guard: a first `tdd red` on a tree is allowed.

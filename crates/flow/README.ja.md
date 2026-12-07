@@ -60,8 +60,9 @@ skills/flow/SKILL.md           # /flow skill（source→executor ループを駆
 
 - **live な登録済み driver** のセッションは、`backlog next` が仕事を返す、または `flow-<SESSION>` の claim を保持している間、
   stop を block する。ただし `condukt circuit check --run flow-<SESSION> --session <SESSION> --no-compaction-axis` が trip していれば許す。
-- 判定不能（registry・backlog・claims・circuit を観測できない）はまず 1 回 block し、同じセッションで連続した次の
-  判定不能の stop だけを、理由を表示したうえで allow にする。gate 本体の panic は block（fail-closed、`harness_core::gate::run::run_guarded`）。
+- 判定不能（registry・backlog・claims・circuit を観測できない、同梱 binary が無い）は block せず、
+  理由を `systemMessage` に表示したうえで allow にする（2026-12-08 ユーザー裁定「不要なルールを捨てる」。
+  CLAUDE.md §3「判定不能は制限側へ」をこのゲートについては上書きした）。gate 本体の panic は block（fail-closed、`harness_core::gate::run::run_guarded`）。
 - driver 登録していないセッションは**一切** block しない（`/flow` を提案する hook ではない）。
 - Step 4 の `backlog driver unregister` で終わる。skill が unregister するのは、キューが空になったとき・circuit が trip したとき・引数の課題が解決したときだけ。
 

@@ -190,3 +190,31 @@ exit 101: esult: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 0 filtered o
     Finished `test` profile [unoptimized + debuginfo] target(s) in 0.11s
      Running tests/backlog_launcher_reentry_first_failure.rs (target/debug/deps/backlog_launcher_reentry_first_failure-4814266733b4718d)
 error: test failed, to rerun pass `-p harness-core --test backlog_launcher_reentry_first_failure`"""
+
+[[task]]
+id = "0a2a8128"
+title = "harness-core: session_roots_readonly_substitution - read-only command substitution statements root a worktree as written, fails at main 68a2fa6d9"
+project = "/home/hiroyuki_nakayama/src/harness"
+project_unresolved = false
+tags = []
+touched_files = []
+status = "pending"
+notes = "Observed 2026-12-07 at clean 68a2fa6d9 (detached worktree, --no-fail-fast) and via donegate test-changed. Found during S1-U1; unrelated."
+created_at = 1796618845
+updated_at = 1796618845
+weight = 0.0
+rev = 0
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p harness-core --test session_roots_readonly_substitution read_only_substitution_and_read_only_statements_do_not_root_a_worktree"
+rev = "b0e09bc251aad56cd67e25bce610a2a6d008268a"
+observed_at = 1796618845
+detail = """
+exit 101: e
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 3 filtered out; finished in 0.05s
+
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.10s
+     Running tests/session_roots_readonly_substitution.rs (target/debug/deps/session_roots_readonly_substitution-7a69b713d0408718)
+error: test failed, to rerun pass `-p harness-core --test session_roots_readonly_substitution`"""

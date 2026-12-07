@@ -56,17 +56,18 @@ fn under(paths: &[PathBuf], dir: &Path) -> bool {
 }
 
 #[test]
-#[ignore = "RED: git global option value mistaken for subcommand drops write (0a2a8128 review r2)"]
 fn git_namespace_value_is_not_the_subcommand_add() {
     let f = fixture();
     let a = f.a.display();
     let cmd = format!("cd {a}; while true; do git --namespace log add f; done");
     let bash = observe(&f, "ns-add", &cmd);
-    assert!(under(&bash, &f.a), "`git --namespace log add` dropped: {bash:?}");
+    assert!(
+        under(&bash, &f.a),
+        "`git --namespace log add` dropped: {bash:?}"
+    );
 }
 
 #[test]
-#[ignore = "RED: git global option value mistaken for subcommand drops write (0a2a8128 review r2)"]
 fn git_namespace_value_is_not_the_subcommand_commit() {
     let f = fixture();
     let a = f.a.display();

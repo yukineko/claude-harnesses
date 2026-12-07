@@ -43,10 +43,38 @@ pub(super) fn guarded_read_only(prog: &str, rest: &[&str]) -> bool {
                     Some(&"-C") => {
                         it.next();
                     }
-                    Some(a) if a.starts_with("--config-env") || a.starts_with("--exec") => {
-                        return false;
+                    // Global options whose value is the NEXT word (--opt value);
+                    // the --opt=value form carries its value inline.
+                    Some(&("--namespace" | "--git-dir" | "--work-tree" | "--super-prefix")) => {
+                        it.next();
                     }
-                    Some(a) if a.starts_with('-') => {}
+                    Some(a)
+                        if [
+                            "--namespace=",
+                            "--git-dir=",
+                            "--work-tree=",
+                            "--super-prefix=",
+                        ]
+                        .iter()
+                        .any(|p| a.starts_with(p)) => {}
+                    // Known value-less global flags.
+                    Some(
+                        &("--no-pager"
+                        | "-p"
+                        | "--paginate"
+                        | "-P"
+                        | "--bare"
+                        | "--no-optional-locks"
+                        | "--literal-pathspecs"
+                        | "--glob-pathspecs"
+                        | "--noglob-pathspecs"
+                        | "--icase-pathspecs"
+                        | "--no-replace-objects"),
+                    ) => {}
+                    // Unknown dash option (incl. --exec-path / --config-env /
+                    // --list-cmds, whose value arity is uncertain): the real
+                    // subcommand cannot be located, so fail closed.
+                    Some(a) if a.starts_with('-') => return false,
                     other => break other,
                 }
             };

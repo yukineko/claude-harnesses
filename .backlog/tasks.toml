@@ -319,20 +319,20 @@ touched_files = []
 status = "pending"
 notes = "Observed 2026-12-07 at main 83743e597 (clean worktree) and in donegate test-changed: commit-tree exits 128 'fatal: empty ident name (for <user@host.localdomain>) not allowed'. The sibling no_detectable_identity_add_then_done_closes_inline is already ignored as RED for backlog 410e9514 (macOS); this auto-detected variant is not ignored and fails on this WSL host. Related: 410e9514."
 created_at = 1796626842
-updated_at = 1796626842
+updated_at = 1796628683
 weight = 0.0
-rev = 0
+rev = 1
 
 [task.repro]
 outcome = "reproduced"
-cmd = "cargo test -p backlog --test backlog_20261120_done_inline_close_no_git_identity -- --exact auto_detected_identity_add_then_done_closes_inline"
-rev = "83743e597fd986e64b3ba56cdf4c32f0751afe1b"
-observed_at = 1796626842
+cmd = "cargo test -p backlog --test backlog_20261120_done_inline_close_no_git_identity -- --ignored --exact auto_detected_identity_add_then_done_closes_inline"
+rev = "6d6629aeabb73f4ffbc872e53f52b404a77e81a2"
+observed_at = 1796628682
 detail = """
-exit 101: ed; 0 ignored; 0 measured; 1 filtered out; finished in 0.08s
+exit 101: ed; 0 ignored; 0 measured; 1 filtered out; finished in 0.14s
 
-    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.10s
-     Running tests/backlog_20261120_done_inline_close_no_git_identity.rs (target/debug/deps/backlog_20261120_done_inline_close_no_git_identity-80b0d21f1669b8bb)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.12s
+     Running tests/backlog_20261120_done_inline_close_no_git_identity.rs (target/debug/deps/backlog_20261120_done_inline_close_no_git_identity-bc18e796b7bf1bab)
 error: test failed, to rerun pass `-p backlog --test backlog_20261120_done_inline_close_no_git_identity`"""
 
 [[task]]

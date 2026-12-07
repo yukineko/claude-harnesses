@@ -26,31 +26,6 @@ FAILED scripts/test_ctw_fn_bodies_only_edit_tautology_red_20261206.py::FnBodiesO
 2 failed in 0.74s"""
 
 [[task]]
-id = "18e89692"
-title = "blastguard: dot-source of a /dev/fd path fed by a file redirect (. /dev/fd/3 3< a) is Allow, must be Deny"
-project = "/home/hiroyuki_nakayama/src/harness"
-project_unresolved = false
-tags = ["fail-open"]
-touched_files = []
-status = "pending"
-notes = "Observed 2026-12-07 at main 26842a437 and at 0.2.1490: source_residual_round2_red_20261205::unmodelled_writer_then_source_is_deny lists the shape '. /dev/fd/3 3< a' => allow (every other shape in that test is deny). Found while verifying 7935b843; not introduced by it (fails identically on main)."
-created_at = 1796608372
-updated_at = 1796608372
-weight = 0.0
-rev = 0
-
-[task.repro]
-outcome = "reproduced"
-cmd = "cargo test -j 1 -p blastguard --test source_residual_round2_red_20261205 unmodelled_writer_then_source_is_deny"
-rev = "bff5558bbc873e6fabe15374b8fc0da672c9b5c8"
-observed_at = 1796608372
-detail = """
-exit 101: uard v0.2.1490 (/home/hiroyuki_nakayama/src/.harness-worktrees/bg-followups-20261207/crates/blastguard)
-    Finished `test` profile [unoptimized + debuginfo] target(s) in 2.04s
-     Running tests/source_residual_round2_red_20261205.rs (target/debug/deps/source_residual_round2_red_20261205-2762615c82ebf62b)
-error: test failed, to rerun pass `-p blastguard --test source_residual_round2_red_20261205`"""
-
-[[task]]
 id = "7da12b2b"
 title = "harness-core: lib_contract::claim_prohib_run_guarded fails at main 68a2fa6d9 (ctxrot: dispatch arm Command::Stop => missing)"
 project = "/home/hiroyuki_nakayama/src/harness"

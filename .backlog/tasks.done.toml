@@ -106760,3 +106760,57 @@ rev = "6d6629aeabb73f4ffbc872e53f52b404a77e81a2"
 kind = "not-executed"
 executed = false
 note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"
+
+[[task]]
+id = "18e89692"
+title = "blastguard: dot-source of a /dev/fd path fed by a file redirect (. /dev/fd/3 3< a) is Allow, must be Deny"
+project = "/home/hiroyuki_nakayama/src/harness"
+project_unresolved = false
+tags = ["fail-open"]
+touched_files = []
+status = "done"
+notes = "Observed 2026-12-07 at main 26842a437 and at 0.2.1490: source_residual_round2_red_20261205::unmodelled_writer_then_source_is_deny lists the shape '. /dev/fd/3 3< a' => allow (every other shape in that test is deny). Found while verifying 7935b843; not introduced by it (fails identically on main)."
+created_at = 1796608372
+updated_at = 1796632352
+weight = 0.0
+rev = 1
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -j 1 -p blastguard --test source_residual_round2_red_20261205 unmodelled_writer_then_source_is_deny"
+rev = "bff5558bbc873e6fabe15374b8fc0da672c9b5c8"
+observed_at = 1796608372
+detail = """
+exit 101: uard v0.2.1490 (/home/hiroyuki_nakayama/src/.harness-worktrees/bg-followups-20261207/crates/blastguard)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 2.04s
+     Running tests/source_residual_round2_red_20261205.rs (target/debug/deps/source_residual_round2_red_20261205-2762615c82ebf62b)
+error: test failed, to rerun pass `-p blastguard --test source_residual_round2_red_20261205`"""
+
+[task.closure]
+reason = "fixed"
+
+[task.closure.green]
+runner = "cargo-test"
+cmd = "cargo test -j 1 -p blastguard --test source_residual_round2_red_20261205 unmodelled_writer_then_source_is_deny"
+exit = 0
+passed = 1
+rev = "4eb816f7ccac078cb5a51eea01094263df284d1b"
+observed_at = 1796632322
+output_digest = "sha256:d17d9fbbad0069a595ce57bce2877cb95cbe63cfd5ddcecb2b9abcd193e31ee0"
+excerpt = """
+
+running 1 test
+test unmodelled_writer_then_source_is_deny ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 2 filtered out; finished in 1.96s
+
+   Compiling blastguard v0.2.1495 (/home/hiroyuki_nakayama/src/.harness-worktrees/session-92777238/crates/blastguard)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 30.21s
+     Running tests/source_residual_round2_red_20261205.rs (target/debug/deps/source_residual_round2_red_20261205-d3cd6357e8332501)
+"""
+
+[task.closure.red]
+rev = "6d6629aeabb73f4ffbc872e53f52b404a77e81a2"
+kind = "not-executed"
+executed = false
+note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"

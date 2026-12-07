@@ -236,3 +236,31 @@ exit 101:  in 5.10s
     Finished `test` profile [unoptimized + debuginfo] target(s) in 0.73s
      Running tests/harvest_concurrent_cursor.rs (target/debug/deps/harvest_concurrent_cursor-04b4bd17beddae73)
 error: test failed, to rerun pass `-p fugu-router --test harvest_concurrent_cursor`"""
+
+[[task]]
+id = "a7f02504"
+title = "harness-core trust: TrustLock polling flock with a fixed 10s timeout starves waiters under contention (trust_add_failclosed flaky under load)"
+project = "/home/hiroyuki_nakayama/src/harness"
+project_unresolved = false
+tags = [
+    "fail-open",
+    "p2",
+]
+touched_files = []
+status = "pending"
+notes = "TrustLock::acquire は flock(LOCK_EX|LOCK_NB) を 5ms 間隔でポーリングし、待ちが公平でない(キューなし)。seam add_with_lock_timeout(root, timeout) を追加し(既定 add は 10s のまま委譲)、タイムアウト 200ms・32 スレッド x 8 add 同時で観測: 5/5 回 FAIL、256 件中 240-247 件が TimedOut(保持者は固定され詰まっていない、キュー待ちのみが原因)。trust_add_failclosed の 16 スレッド/10s が高負荷で落ちるのと同根と推定(10s 側の再現は未観測、推定)。修正案: 公平化(待機キュー/ticket)またはブロッキング flock + 別スレッドタイムアウト。commit 9a59cfd26 on branch trust-seam-20261207。"
+created_at = 1796636315
+updated_at = 1796636315
+weight = 0.0
+rev = 0
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p harness-core --test trust_lock_starvation_red_20261207 -- --ignored"
+rev = "9a59cfd2667ce7927d43384569b3e1a8e04e0b14"
+observed_at = 1796636315
+detail = """
+exit 101: s-core v0.2.173 (/home/hiroyuki_nakayama/src/.harness-worktrees/trust-seam-20261207/crates/harness-core)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.63s
+     Running tests/trust_lock_starvation_red_20261207.rs (target/debug/deps/trust_lock_starvation_red_20261207-ee1a77a5f40ff7ad)
+error: test failed, to rerun pass `-p harness-core --test trust_lock_starvation_red_20261207`"""

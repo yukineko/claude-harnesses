@@ -1,5 +1,5 @@
-Session-end auto-flow gate for Claude Code — a **Stop** hook that, once the `/record` prompt has been issued, keeps a session from ending while the in-flight condukt run still has pending tasks.
-When a turn finishes, autoflow prompts `/record` once, then loops `/condukt` while the run's pending set keeps shrinking, escalating *visibly* if progress stalls.
+Session-end auto-flow gate for Claude Code — a **Stop** hook that keeps a session from ending while the in-flight condukt run still has pending tasks.
+When a turn finishes, autoflow loops `/condukt` while the run's pending set keeps shrinking, escalating *visibly* if progress stalls.
 A **PreCompact** + **UserPromptSubmit** pair keeps that loop alive across a `/compact`: PreCompact drops a resume marker when this session is driving the project's backlog queue (per `backlog lock status`), and the next UserPromptSubmit consumes it to re-inject a "resume /flow" instruction exactly once.
 
 <!-- record: 2026-08-20 rev: 5289312f -->
@@ -13,7 +13,7 @@ An unreadable condukt run-state **blocks**.
 The launcher likewise emits a `block` for `stop` when no binary exists for the host.
 The Stop also ends silently when the gate is disabled, when the condukt run file is missing (condukt never ran here — observed as "no pending task"), and on the stand-downs listed below.
 
-- **Idle** (enough turns + tool events this session): block → `/session-insights:record`.
+- **Idle** (enough turns + tool events this session): moves to Continuing and runs the checks below. (The `/session-insights:record` demand was discarded 2026-12-08.)
 - **RecordRequested / Continuing** (condukt tasks still pending): block → `/condukt`, continuing while the pending set keeps *shrinking*, with no call-count ceiling.
 - **RecordRequested / Continuing** (pending set fails to shrink `stuck_threshold` Stops in a row): escalate *visibly*.
 - `stuck_threshold` defaults to 3.
@@ -51,8 +51,8 @@ To override, write `~/.autoflow/config.toml`:
 
 ```toml
 enabled = true                # default true
-min_turns = 2                 # turns before the /record prompt
-min_tool_events = 3           # tool events before the /record prompt
+min_turns = 2                 # turns before an Idle session is checked
+min_tool_events = 3           # tool events before an Idle session is checked
 stuck_threshold = 3           # no-progress Stops before visible escalation
 resume_flow_on_compact = true
 state_dir = "~/.autoflow/state"
@@ -62,7 +62,7 @@ An unparseable config file is ignored (defaults apply).
 
 ```sh
 cargo install --path .
-autoflow stop            # Stop hook: run the record→condukt state machine
+autoflow stop            # Stop hook: run the condukt continuation state machine
 autoflow pre-compact     # PreCompact hook: drop a resume-flow marker if this session holds the lock
 autoflow prompt-submit   # UserPromptSubmit hook: consume the marker and inject a "resume the /flow loop" instruction once
 ```

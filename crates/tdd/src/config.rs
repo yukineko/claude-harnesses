@@ -189,8 +189,7 @@ pub fn untrusted_reason(path: &Path) -> String {
          project did not declare.\n\n\
          Remedy: run `tdd trust` in this root, or create the worktree through the session init \
          (scripts/session-worktree-init.py) or condukt, which register it at creation. Trust is \
-         not inherited from the main working tree.\n\
-         One stop only: `tdd skip --reason \"...\"`.",
+         not inherited from the main working tree.",
         path.display()
     )
 }
@@ -204,8 +203,7 @@ pub fn invalid_reason(path: &Path, error: &str) -> String {
          refusal, not a pass: built-in defaults would silently judge by rules this config did \
          not declare.\n\n\
          Parse/read error: {}\n\n\
-         Remedy: fix the file (or remove it to use the built-in defaults on purpose).\n\
-         One stop only: `tdd skip --reason \"...\"`.",
+         Remedy: fix the file (or remove it to use the built-in defaults on purpose).",
         path.display(),
         error.trim_end()
     )
@@ -414,13 +412,6 @@ impl Config {
     pub fn resolve_strict_separation(&self, root: &Path, cli_override: Option<bool>) -> bool {
         let explicit = cli_override.or(self.strict_separation_explicit);
         effective_strict_separation(explicit, is_gate_crate_context(root))
-    }
-
-    /// Globally disabled via env.
-    pub fn disabled_env() -> bool {
-        std::env::var("TDD_DISABLE")
-            .map(|v| !v.is_empty() && v != "0")
-            .unwrap_or(false)
     }
 }
 

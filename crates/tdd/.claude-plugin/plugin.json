@@ -1,7 +1,7 @@
 {
   "name": "tdd",
-  "version": "0.1.128",
-  "description": "Test-first gate for Claude Code: on Stop it blocks when implementation lines were added with no test visible in the uncommitted changes, and red/green/verify subcommands record RED before GREEN.",
+  "version": "0.1.129",
+  "description": "Test-first workflow for Claude Code: red/green/verify/oracle subcommands record RED before GREEN so test-first is verifiable (no Stop hook).",
   "author": {
     "name": "yukineko"
   },

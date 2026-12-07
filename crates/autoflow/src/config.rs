@@ -5,9 +5,9 @@ use serde::Deserialize;
 
 pub struct Config {
     pub enabled: bool,
-    /// Minimum completed turns before triggering the record prompt.
+    /// Minimum completed turns before an Idle session is checked.
     pub min_turns: u64,
-    /// Minimum total tool events before triggering the record prompt.
+    /// Minimum total tool events before an Idle session is checked.
     pub min_tool_events: u64,
     pub state_dir: PathBuf,
     /// Consecutive no-progress observations (pending/open set not shrinking)

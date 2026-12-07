@@ -1,9 +1,9 @@
 [package]
 name = "tdd"
-version = "0.1.128"
+version = "0.1.129"
 edition = "2021"
 rust-version.workspace = true
-description = "Test-first gate for Claude Code: on Stop it blocks when implementation lines were added with no test visible in the uncommitted changes, and red/green/verify subcommands record RED before GREEN."
+description = "Test-first workflow for Claude Code: red/green/verify/oracle subcommands record RED before GREEN so test-first is verifiable (no Stop hook)."
 license = "MIT"
 
 [[bin]]

@@ -296,14 +296,10 @@ fn claim_record_then_condukt_sequence() {
     let env = Env::new("seq");
     env.write_metrics(2, 3);
 
-    // Idle + enough work -> /record, once.
-    let r = expect_block(&env.stop(), "stop 1 (idle, metrics met)");
-    assert!(r.contains("/session-insights:record"), "got: {r}");
-    assert_eq!(env.phase().as_deref(), Some("record_requested"));
-
-    // Pending condukt tasks -> /condukt, NOT /record again.
+    // The /record demand was discarded (2026-12-08): Idle + enough work goes
+    // straight to /condukt when tasks are pending, and never asks for /record.
     env.pending(3);
-    let r = expect_block(&env.stop(), "stop 2 (3 pending)");
+    let r = expect_block(&env.stop(), "stop 1 (idle, metrics met, 3 pending)");
     assert!(r.contains("/condukt"), "got: {r}");
     assert!(!r.contains("session-insights:record"), "got: {r}");
     assert_eq!(env.phase().as_deref(), Some("continuing"));
@@ -410,37 +406,44 @@ fn claim_idle_record_threshold() {
     // met
     let env = Env::new("thr-met");
     env.write_metrics(2, 3);
+    env.pending(2);
     let r = expect_block(&env.stop(), "2 turns / 3 tool events");
-    assert!(r.contains("/session-insights:record"), "got: {r}");
+    assert!(r.contains("/condukt"), "got: {r}");
+    assert!(!r.contains("session-insights:record"), "got: {r}");
 
     // turns below
     let env = Env::new("thr-turns");
     env.write_metrics(1, 3);
+    env.pending(2);
     expect_silent(&env.stop(), "1 turn");
 
     // tool events below
     let env = Env::new("thr-tools");
     env.write_metrics(2, 2);
+    env.pending(2);
     expect_silent(&env.stop(), "2 tool events");
 
     // raising min_turns in config suppresses
     let env = Env::new("thr-cfg-turns");
     env.write_metrics(2, 3);
+    env.pending(2);
     env.write_config("min_turns = 5\n");
     expect_silent(&env.stop(), "min_turns=5");
 
     // raising min_tool_events in config suppresses
     let env = Env::new("thr-cfg-tools");
     env.write_metrics(2, 3);
+    env.pending(2);
     env.write_config("min_tool_events = 10\n");
     expect_silent(&env.stop(), "min_tool_events=10");
 
     // lowering min_turns lets 1 turn through (the knob is the threshold)
     let env = Env::new("thr-cfg-low");
     env.write_metrics(1, 3);
+    env.pending(2);
     env.write_config("min_turns = 1\n");
     let r = expect_block(&env.stop(), "min_turns=1");
-    assert!(r.contains("/session-insights:record"), "got: {r}");
+    assert!(r.contains("/condukt"), "got: {r}");
 }
 
 #[test]
@@ -450,12 +453,15 @@ fn claim_config_defaults() {
     // config file in all of the non-config cases there).
     let env = Env::new("def-record");
     env.write_metrics(2, 3);
+    env.pending(2);
     expect_block(&env.stop(), "defaults: record");
     let env = Env::new("def-below-turns");
     env.write_metrics(1, 3);
+    env.pending(2);
     expect_silent(&env.stop(), "defaults: 1 turn is below min_turns");
     let env = Env::new("def-below-tools");
     env.write_metrics(2, 2);
+    env.pending(2);
     expect_silent(
         &env.stop(),
         "defaults: 2 tool events is below min_tool_events",
@@ -913,11 +919,6 @@ fn claim_stop_side_effects_other_blocks() {
     env.write_phase("record_requested");
     std::fs::write(env.run_path(), "{ this is not json ").unwrap();
     check(&env, "undetermined block", true);
-
-    // idle record
-    let env = Env::new("fx-idle");
-    env.write_metrics(2, 3);
-    check(&env, "idle record block", true);
 }
 
 #[test]

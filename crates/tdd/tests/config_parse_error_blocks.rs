@@ -1,8 +1,8 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 //! A chosen config file (trusted project `tdd.toml`, else home
-//! `~/.tdd/config.toml`) that EXISTS but does not parse must make the Stop gate
-//! BLOCK (naming the file and the parse error) and `tdd red` / `tdd green`
-//! exit non-zero naming the file, instead of silently falling back to the
+//! `~/.tdd/config.toml`) that EXISTS but does not parse must make
+//! `tdd red` / `tdd green` exit non-zero naming the file, instead of silently
+//! falling back to the
 //! built-in defaults (CLAUDE.md section 3: cannot-determine resolves to the
 //! restrictive side).
 //!
@@ -110,62 +110,8 @@ fn run(fx: &Fx, cwd: &Path, args: &[&str], stdin: &str) -> (i32, String, String)
     )
 }
 
-fn stop(fx: &Fx, cwd: &Path) -> (String, String) {
-    let payload = serde_json::json!({
-        "session_id": "s-cfgparse",
-        "cwd": cwd.to_string_lossy(),
-        "hook_event_name": "Stop",
-        "stop_hook_active": false,
-    })
-    .to_string();
-    let (code, stdout, stderr) = run(fx, cwd, &["gate"], &payload);
-    assert_eq!(code, 0, "Stop hook exits 0; stderr={stderr}");
-    (stdout, stderr)
-}
-
-fn block_reason(stdout: &str) -> Option<String> {
-    let v: serde_json::Value = serde_json::from_str(stdout.trim()).ok()?;
-    (v["decision"] == "block").then(|| v["reason"].as_str().unwrap_or_default().to_string())
-}
-
 const BAD_ENUM: &str = "mode = \"strictt\"\n";
 const BAD_SYNTAX: &str = "impl_globs = [\n";
-
-#[test]
-fn gate_blocks_on_unparseable_project_config_unknown_enum() {
-    let fx = fixture(Some(BAD_ENUM), None);
-    trust(&fx, &fx.proj);
-    let (stdout, stderr) = stop(&fx, &fx.proj);
-    let reason = block_reason(&stdout)
-        .unwrap_or_else(|| panic!("must block: stdout={stdout:?} stderr={stderr:?}"));
-    let path = fx.proj.join("tdd.toml").to_string_lossy().into_owned();
-    assert!(
-        reason.contains(&path),
-        "must name the file {path}: {reason}"
-    );
-    assert!(
-        reason.contains("strictt"),
-        "must carry the toml error text (unknown variant `strictt`): {reason}"
-    );
-}
-
-#[test]
-fn gate_blocks_on_unparseable_project_config_bad_syntax() {
-    let fx = fixture(Some(BAD_SYNTAX), None);
-    trust(&fx, &fx.proj);
-    let (stdout, stderr) = stop(&fx, &fx.proj);
-    let reason = block_reason(&stdout)
-        .unwrap_or_else(|| panic!("must block: stdout={stdout:?} stderr={stderr:?}"));
-    let path = fx.proj.join("tdd.toml").to_string_lossy().into_owned();
-    assert!(
-        reason.contains(&path),
-        "must name the file {path}: {reason}"
-    );
-    assert!(
-        reason.to_lowercase().contains("parse"),
-        "must say it is a parse error: {reason}"
-    );
-}
 
 #[test]
 fn red_and_green_fail_on_unparseable_project_config() {
@@ -180,28 +126,6 @@ fn red_and_green_fail_on_unparseable_project_config() {
     assert!(
         err.contains(&path),
         "green must name the file {path}: {err}"
-    );
-}
-
-#[test]
-fn gate_blocks_on_unparseable_home_config() {
-    let fx = fixture(None, Some(BAD_ENUM));
-    let (stdout, stderr) = stop(&fx, &fx.proj);
-    let reason = block_reason(&stdout)
-        .unwrap_or_else(|| panic!("must block: stdout={stdout:?} stderr={stderr:?}"));
-    let path = fx
-        .home
-        .join(".tdd")
-        .join("config.toml")
-        .to_string_lossy()
-        .into_owned();
-    assert!(
-        reason.contains(&path),
-        "must name the file {path}: {reason}"
-    );
-    assert!(
-        reason.contains("strictt"),
-        "must carry error text: {reason}"
     );
 }
 
@@ -230,11 +154,6 @@ fn red_and_green_fail_on_unparseable_home_config() {
 #[test]
 fn control_no_config_gate_allows_and_red_records() {
     let fx = fixture(None, None);
-    let (stdout, stderr) = stop(&fx, &fx.proj);
-    assert!(
-        block_reason(&stdout).is_none(),
-        "no config, clean repo: must not block: stdout={stdout:?} stderr={stderr:?}"
-    );
     let (code, _o, err) = run(
         &fx,
         &fx.proj,
@@ -250,11 +169,6 @@ fn control_no_config_gate_allows_and_red_records() {
 fn control_valid_trusted_project_config_is_honoured() {
     let fx = fixture(Some("test_cmd = \"false\"\n"), None);
     trust(&fx, &fx.proj);
-    let (stdout, stderr) = stop(&fx, &fx.proj);
-    assert!(
-        block_reason(&stdout).is_none(),
-        "valid config, clean repo: must not block: stdout={stdout:?} stderr={stderr:?}"
-    );
     let (code, _o, err) = run(&fx, &fx.proj, &["red", "--task", "t1"], "");
     assert_eq!(
         code, 0,

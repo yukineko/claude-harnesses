@@ -204,7 +204,6 @@ the DAG edges above). Sorted alphabetically.
 | daily | always-on | `SessionStart` hook | — |
 | deepwiki | manual | `deepwiki-writer` agent; `deepwiki` CLI | condukt, scout, compass |
 | difflog | always-on | `SessionEnd`, `SessionStart` hooks; `/difflog` skill | — |
-| donegate | always-on | `Stop` hook | — |
 | evalkit | manual | CLI only | condukt (indirect / CI consumer) |
 | flow | manual | `/flow` skill (skills-only plugin since 0.2.7 — the SessionStart `propose` hook was retired) | scout |
 | fugu-router | always-on | `UserPromptSubmit` hook; `/fugu-router` skill; `fugu-router` CLI | condukt, flow |
@@ -222,7 +221,7 @@ the DAG edges above). Sorted alphabetically.
 | session-insights | always-on | `PostToolUse`, `Stop`, `SessionEnd` hooks | — |
 | specguard | always-on | `SessionStart` hook; `/specguard` skill; `specguard-auditor` agent; `specguard` CLI | condukt, scout |
 | stuckguard | always-on | `PostToolUse` hook | — |
-| tdd | always-on | `Stop` hook; `/tdd` skill | — at the SKILL level (condukt only mentions it); condukt's **binary** does spawn `tdd oracle` — see §4 |
+| tdd | always-on | `/tdd` skill (no hook) | — at the SKILL level (condukt only mentions it); condukt's **binary** does spawn `tdd oracle` — see §4 |
 | tracekit | manual | CLI only | condukt |
 | trajectoryeval | manual | CLI only | condukt |
 
@@ -244,7 +243,7 @@ They are the standalone guardrail / telemetry / hook plugins that operate purely
 on their own activation surface:
 
 `autoflow`, `beacon`, `blastguard`, `context-governor`, `ctxrot`, `daily`,
-`difflog`, `donegate`, `harness-status`, `playbook`, `precommit-audit`,
+`difflog`, `harness-status`, `playbook`, `precommit-audit`,
 `propguard`, `reviewgate`, `runbook`, `session-insights`, `stuckguard`, `tdd`
 (**17 plugins**).
 

@@ -37,7 +37,6 @@ Cargo ワークスペース・モノレポ。`yukineko` の Claude Code ハー�
 | daily | SessionStart フックで `cargo deny` セキュリティ監査を 1 日 1 回だけ実行し所見を注入する |
 | deepwiki | リポジトリ構造マップから `.deepwiki/*.md` アーキテクチャ wiki を自動生成する |
 | difflog | SessionStart でスナップショットを取り SessionEnd で git diff サマリを記録する |
-| donegate | Stop フックで受け入れコマンドを実行し全 green まで完了を阻止する |
 | evalkit | golden `*.jsonl`（ファイル内容 / CLI 出力アサーション）を実行し、プロンプト改変や CLI 契約の劣化で非ゼロ終了するオフライン回帰評価ハーネス。condukt のオンライン verifier のオフライン姉妹で、CI ゲート（`eval.yml`）として動く |
 | flow | source（compass の一手 / backlog キュー / hypothesis の計測待ち仮説）→ executor（condukt）を 1 本のループで束ねる統合 driver。出荷済み仮説を計測して validate/reject する measure step を含む。SessionStart で開いている仕事があれば `/flow` を提案する |
 | fugu-router | 過去タスクの検証実績から cheap-first（最安 Claude ティア優先）でルーティングし、cascade を安全網に据える per-model ルーター |
@@ -55,7 +54,7 @@ Cargo ワークスペース・モノレポ。`yukineko` の Claude Code ハー�
 | session-insights | ツール呼び出し・ターン数・ファイル数を集計し Obsidian vault に記録。クロスセッション backlog 管理も担う |
 | specguard | 仕様と実装の整合を監査する read-only ハーネス |
 | stuckguard | PostToolUse フックで繰り返し操作・編集スラッシュを検知しエスカレーションする |
-| tdd | Stop フックでテストなし実装を阻止するテストファースト・ゲート |
+| tdd | テストファースト証跡 (tdd red, green, verify, oracle) を記録する。Stop フックは撤去済み |
 | tracekit | condukt run の interpreter→worker→verifier を親子リンクした span 木（phase/model/ms/cost/status）として記録し、`tracekit trace <RID>` で描画、OTel GenAI semconv JSON を export するトレーサ。失敗 run のどの段が遅い/高い/落ちたかを可視化（file-only・ネットワーク無し） |
 | trajectoryeval | エージェントの tool-call 経路を検証する trajectory-match verifier。condukt の verifier が出力（done_criteria）を見るのに対し、worker が辿った経路を見る。`check` が実 tool 列を期待軌跡（strict/unordered/subsequence）と照合し {pass, missing, unexpected, out_of_order} を 0/1/2 ゲート終了で返し、`extract` が transcript をストリームして順序付き tool_use 名に変換。done-criteria 検証の経路面の姉妹（agentevals 流） |
 

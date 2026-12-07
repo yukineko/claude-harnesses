@@ -76,7 +76,6 @@ specforge requirement   →   condukt task
 condukt-verifier は `done_criteria` を照合するが、その中身に既存ゲートを流用する:
 | 部品 | verify での役割 |
 |---|---|
-| **donegate** | 受け入れコマンド (test/build/lint) が全 green か |
 | **tdd** | 具体テストが RED→GREEN を辿ったか (テストなし実装をブロック) |
 | **propguard** | `done_criteria` から導いた意味的不変条件を保つか (閾値未満は fail-closed で Stop ブロック) |
 | **precommit-audit** | worktree の diff に静的監査 (secret/禁止 API/規約) |
@@ -203,7 +202,7 @@ condukt state set --run $RID --task t3 --status failed
 
 > **autonomy switch（完全自走）**: config の `autonomous` または env `CONDUKT_AUTONOMOUS=1`
 > を立てると、`/condukt` が `condukt state autonomy-check` の exit code で分岐して
-> Phase 3 の agree など**人間ゲートを縮退**する。人間の関与を外すぶん、`donegate` /
+> Phase 3 の agree など**人間ゲートを縮退**する。人間の関与を外すぶん、
 > `tdd` / `propguard` / `reviewgate` の検証ゲートを整えてから有効化する（既定は HOTL 維持）。
 > verify の頑健性を上げたいときは `condukt consensus`（multi-sample 自己整合投票・opt-in）で
 > N 個の verifier 判定を多数決に集約できる。
@@ -220,9 +219,9 @@ condukt + ctxrot + stuckguard
 
 ### 標準 — + 検証ゲートとコスト
 ```
-最小 + donegate + tdd + propguard + reviewgate + gauge + budgetguard + harness-status
+最小 + tdd + propguard + reviewgate + gauge + budgetguard + harness-status
 ```
-condukt-verifier の done_criteria に donegate/tdd/propguard/reviewgate を流用、コスト可視化。
+condukt-verifier の done_criteria に tdd/propguard/reviewgate を流用、コスト可視化。
 
 ### フル — 仕様駆動・HOTL 完備
 ```
@@ -238,7 +237,7 @@ condukt-verifier の done_criteria に donegate/tdd/propguard/reviewgate を流�
 - **condukt が背骨** — 分解/スケジュール/worktree 並列/state/gate を決定的に回す。
 - **specforge は前段と後段** — ratified spec が condukt の入力 (task=requirement、
   done_criteria=acceptance)、最後に evidence/agree で人間合意。実装は condukt 一本。
-- **既存ゲートは verifier の中身** — donegate/precommit-audit/reviewgate/specguard を
+- **既存ゲートは verifier の中身** — precommit-audit/reviewgate/specguard を
   `done_criteria` の検証に流用し、緑で `verified`、赤で **その task だけ** 差し戻す。
 - **常時ガードで自走を守る** — ctxrot/stuckguard/budgetguard/gauge。
 - **人間は 3 境界だけ** — ratify・schedule agree・evidence agree。残りは beacon で離席。

@@ -30,7 +30,7 @@
 - `condukt state autonomy-path` は `{"path":...,"source":...}` を出力する。
 - `ctxrot autonomy` は `{"autonomous":...,"auto_distill_on_band":...,"source":...}` を出力する。スイッチが on のとき `auto_distill_on_band` は**既定として** true になるが、config.toml / `CTXROT_AUTO_DISTILL_ON_BAND` での**明示的な指定は常にスイッチより優先する**。
 
-既定は無効（HOTL 維持）。有効化前に `donegate` / `reviewgate` / `propguard` などの検証ゲートを整えておくこと。
+既定は無効（HOTL 維持）。有効化前に `reviewgate` / `propguard` などの検証ゲートを整えておくこと。
 
 ```
 /flow
@@ -297,7 +297,7 @@ context が膨らんできたとき:
 
 ### TDD ゲート
 
-テストファーストで実装するとき (donegate/tdd Stop フックが通っていない場合):
+テストファーストで実装するとき (tdd skill を使う場合):
 ```
 /tdd red      # 失敗するテストを書いたことを証明
 /tdd green    # テストを通す実装を完了

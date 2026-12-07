@@ -1,6 +1,6 @@
 ---
 name: tdd
-description: API設計 → 失敗するテスト(RED) → 実装 → GREEN の順で必ず回す test-first ワークフロー。RED を証跡として記録するので「テストを先に書いた」ことが検証可能になる。tdd バイナリ(決定論ゲート)+ Stop hook と併用し、テスト無しの実装を物理的に止める。subscription で完結(API キー不要)。
+description: API設計 → 失敗するテスト(RED) → 実装 → GREEN の順で必ず回す test-first ワークフロー。RED を証跡として記録するので「テストを先に書いた」ことが検証可能になる。tdd バイナリ(決定論の証跡記録)と併用する。subscription で完結(API キー不要)。
 argument-hint: '<実装したい振る舞い> [--cmd "<テストコマンド>"]'
 allowed-tools: Read, Edit, Write, Grep, Glob, Bash
 ---
@@ -10,7 +10,7 @@ allowed-tools: Read, Edit, Write, Grep, Glob, Bash
 担保するのが目的。
 
 **役割分担**: 判断(API 設計・テスト記述・実装)は LLM(=この skill)、決定論(RED だったか・
-RED→GREEN になったか・テスト無し実装のブロック)は `tdd` バイナリと Stop hook。
+RED→GREEN になったか)は `tdd` バイナリ。Stop hook は撤去済み。
 
 ## 前提確認
 
@@ -28,8 +28,8 @@ RED→GREEN になったか・テスト無し実装のブロック)は `tdd` バ
    ここで「もうテストが通ってしまう」なら、それは**まだ振る舞いを試せていない**ので失敗テストを
    書き直す。
 3. **GREEN は RED の後だけ** — `tdd green` は RED 証跡が無いと拒否する。証跡を捏造しない。
-4. **テスト無しで終わらない** — Stop hook の `tdd gate` が、テスト追加の無い実装をブロックする。
-   skill を使わない場合でもこれは効く。
+4. **テスト無しで終わらない** — 自分で守る。Stop hook は撤去済み(2026-12-08)なので、
+   テスト無し実装を機械的に止める仕組みは無い。
 
 ## 手順
 
@@ -96,8 +96,4 @@ tdd verify --task <id>      # RED と GREEN の両証跡が揃っていれば ex
 ## 失敗モード
 - `tdd` 不在 → プラグイン導入を案内。
 - RED が通らない(テストが最初から緑)→ 振る舞いを試せていない。アサーションを具体化。
-- Stop でブロックされる → テストが付いていない実装がある。テストを足す。純粋な
-  リファクタ/リネーム/ドキュメントのみなら `tdd skip --reason "<理由>"` を打つ
-  (理由必須・発行したセッション限定・1回だけ消費・発行と消費をゲートログに記録)。
-  旧来の project root の `.tdd-skip` ファイルは撤去済み(共有ツリーの1回限りマーカーは
-  次に停止した別セッションが消費してしまうため — CLAUDE.md §5)。
+- Stop hook は撤去済み(2026-12-08)。`tdd gate` / `tdd skip` / `tdd install` は存在しない。

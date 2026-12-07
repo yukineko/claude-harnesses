@@ -1,61 +1,32 @@
-//! tdd — a test-first gate for Claude Code.
+//! tdd — a test-first workflow for Claude Code.
 //!
-//! `gate` is the **Stop** hook: it blocks the stop when implementation lines
-//! were added and no test is visible in the *uncommitted* changes or the
-//! session's own commits, and feeds the reason back so the agent writes one and
-//! continues. It reads the working tree — the unstaged and staged diffs plus
-//! untracked files, all relative to HEAD (`git.rs`) — plus the non-merge commits
-//! on HEAD made since the session started (`gate::include_committed`), and never
-//! tests committed before the session, so the block reports "no test in the
-//! uncommitted changes [or this session's commits]", not "this change has no
-//! test".
-//! `red` / `green` / `verify` make test-first a *verifiable* artifact for the
-//! `/tdd` skill.
-//!
-//! Failure modes are split deliberately, and all three resolve to the
-//! restricted side (CLAUDE.md §3 — "cannot determine" is not "fine"):
-//!   * *no test in the uncommitted diff* → block on purpose, with an
-//!     actionable reason.
-//!   * an *undetermined changeset* (a `git` command errored inside a real repo)
-//!     → also blocks. A collapsed scan must never read as "nothing changed".
-//!   * a *panic inside the gate* → `harness_core::gate::run::run_guarded` fails
-//!     CLOSED: it blocks and surfaces the crash. Only a second consecutive
-//!     panic falls through to allow, bounded by `stop_hook_active`, so a
-//!     genuinely broken tdd still cannot trap the turn forever.
+//! `red` / `green` / `verify` / `oracle` make test-first a *verifiable*
+//! artifact for the `/tdd` skill and for the F->P oracle that
+//! `condukt state check-oracle` reads. The Stop hook (`tdd gate`) was
+//! discarded by the 2026-12-08 user ruling: its blocks were mostly
+//! workarounds or misfires, so the gate and its Stop-only code were removed.
 
 #![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used, clippy::panic))]
 
-mod committed;
 mod config;
-mod excluded_label;
-mod gate;
-mod git;
 mod install;
-mod model;
-mod moved;
 mod proof;
 mod runner;
-mod state;
 mod transition;
 #[cfg(test)]
 mod trust_worktree_tests;
-mod unattributed;
-mod warned;
 
 use std::path::Path;
 
 use clap::{Parser, Subcommand};
-use serde_json::json;
 
 use config::Config;
-use harness_core::verdict::Determination;
-use model::HookInput;
 
 #[derive(Parser)]
 #[command(
     name = "tdd",
     version,
-    about = "Test-first gate for Claude Code: block stops when code lands with no test in the uncommitted changes; make RED→GREEN verifiable."
+    about = "Test-first workflow for Claude Code: record RED→GREEN proofs (red / green / verify / oracle) so test-first is verifiable."
 )]
 struct Cli {
     #[command(subcommand)]
@@ -64,10 +35,6 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Command {
-    /// Stop hook: block the stop when implementation changed and no test is
-    /// visible in the uncommitted changes or this session's commits (tests
-    /// committed before the session are not read).
-    Gate,
     /// Run the tests and require them to FAIL; record the RED proof (test-first).
     Red {
         #[arg(long)]
@@ -122,11 +89,6 @@ enum Command {
         #[arg(long)]
         force: bool,
     },
-    /// Merge the tdd Stop hook into ~/.claude/settings.json.
-    Install {
-        #[arg(long)]
-        dry_run: bool,
-    },
     /// Remove the tdd Stop hook from ~/.claude/settings.json.
     Uninstall {
         #[arg(long)]
@@ -135,26 +97,13 @@ enum Command {
     /// Trust this project so its `tdd.toml` `test_cmd` is honored (it is executed
     /// verbatim by `tdd red`/`tdd green`; untrusted by default).
     Trust,
-    /// Show the resolved config + what the gate would do for the cwd.
+    /// Show the resolved config for the cwd.
     Status,
-    /// Record a ONE-SHOT skip of the next stop check for THIS session.
-    ///
-    /// Replaces the old `.tdd-skip` file in the project root, which sat in the
-    /// shared tree and was consumed by whichever session stopped next — waving
-    /// that session's legitimate gate through (CLAUDE.md §5 forbids exactly
-    /// that under parallel sessions). This one is attributed to the issuing
-    /// session, requires a reason, and its consumption is logged.
-    Skip {
-        /// Why this check is being skipped. Required.
-        #[arg(long)]
-        reason: String,
-    },
 }
 
 fn main() {
     let cli = Cli::parse();
     match cli.command {
-        Command::Gate => gate_command(),
         Command::Red { task, cmd, author } => proof_command(&task, &cmd, &author, true, None),
         Command::Green {
             task,
@@ -179,11 +128,9 @@ fn main() {
         Command::Verify { task } => verify_command(&task),
         Command::Oracle { task } => oracle_command(&task),
         Command::Init { force } => exit_on_err(init(force)),
-        Command::Install { dry_run } => exit_on_err(install::install(dry_run)),
         Command::Uninstall { dry_run } => exit_on_err(install::uninstall(dry_run)),
         Command::Trust => exit_on_err(trust_project()),
         Command::Status => status(),
-        Command::Skip { reason } => exit_on_err(skip_cmd(&reason)),
     }
 }
 
@@ -192,242 +139,6 @@ fn exit_on_err(r: anyhow::Result<()>) {
         eprintln!("error: {e}");
         std::process::exit(1);
     }
-}
-
-/// Record a one-shot, session-scoped skip. See `Command::Skip`.
-fn skip_cmd(reason: &str) -> anyhow::Result<()> {
-    let root = std::env::current_dir()?;
-    let cfg = Config::load(&root);
-    harness_core::gate::run::skip_command("tdd", &cfg.state_dir, reason)
-        .map_err(|e| anyhow::anyhow!("{e}"))
-}
-
-/// The Stop hook. Always exits 0 toward Claude (the `decision` field, not the
-/// exit code, blocks a stop). Returns exit 1 only in manual CLI mode.
-///
-/// The panic barrier lives in `harness_core::gate::run`. It is deliberately
-/// NOT a "never break the turn" guard — CLAUDE.md §1 names that phrase in a
-/// verdict-path docstring as a red flag, because it is what justified mapping
-/// panics to `allow`. This barrier is fail-closed and merely bounded: a
-/// panic in `gate_run` fails CLOSED in hook mode (emits a `decision:block`,
-/// bounded to one block via `stop_hook_active`) and is surfaced (exit 1) in
-/// manual CLI mode. Real `process::exit` calls inside `gate_run` terminate
-/// directly, so only genuine panics ever reach the guard.
-///
-/// # Unparseable stdin is NOT manual CLI mode
-///
-/// Only an EMPTY stdin means a human ran `tdd gate` by hand. A non-empty stdin
-/// that does not parse is a Stop hook payload the gate could not read, and
-/// treating it as manual mode reported a violation on stderr with exit 1 —
-/// which Claude Code reads as a non-blocking error, i.e. the stop was ALLOWED
-/// in a repo the gate itself judged violating (backlog 10f339ee). Such a run is
-/// handled in hook mode: the repo is the process cwd (where Claude Code runs
-/// the hook), the session is `CLAUDE_CODE_SESSION_ID` when set, and a
-/// violation emits `decision:block`. It is bounded by the gate's existing
-/// per-session attempt counter (`max_attempts`, default 3) and its give-up,
-/// exactly like a parsed payload — no separate retry mechanism.
-///
-/// # A stdin READ ERROR is not "no stdin" either
-///
-/// An empty stdin is manual CLI mode, but a stdin that could not be READ is
-/// "cannot determine" (backlog 8004d80f): it used to be discarded with
-/// `let _ =`, the empty buffer was taken for "a human ran `tdd gate`", and the
-/// stop was ALLOWED. `read_stop_payload_guarded` resolves it to a fail-closed
-/// `decision:block` (reason "stdin read failed: ...") and exits; the payload is
-/// unknown on `Err`, so hook-vs-manual mode comes from whether stdin is a
-/// terminal (a hook's stdin is a pipe).
-fn gate_command() -> ! {
-    use std::io::IsTerminal;
-    let raw = harness_core::gate::run::read_stop_payload_guarded(
-        "tdd",
-        std::io::stdin().is_terminal(),
-        harness_core::hook::try_read_stdin(),
-    );
-    let hook = HookInput::parse(&raw).or_else(|| {
-        if raw.trim().is_empty() {
-            None
-        } else {
-            eprintln!(
-                "tdd: stdin is not a Stop hook payload (unparseable); evaluating the \
-                 current directory in hook mode"
-            );
-            Some(HookInput {
-                session_id: harness_core::repeat::session_id(),
-                ..HookInput::default()
-            })
-        }
-    });
-    let interactive = hook.is_none();
-    // On a post-block re-entry Claude Code sets stop_hook_active; the panic guard
-    // uses it to bound a fail-closed block to a single occurrence (no turn-trap).
-    let stop_hook_active = hook.as_ref().is_some_and(|h| h.stop_hook_active);
-    harness_core::gate::run::run_guarded("tdd", interactive, stop_hook_active, move || {
-        gate_run(hook)
-    })
-}
-
-fn gate_run(hook: Option<HookInput>) -> ! {
-    let interactive = hook.is_none();
-    let input = hook.unwrap_or_default();
-    let root = input.cwd_or_current();
-
-    if Config::disabled_env() {
-        if interactive {
-            eprintln!("tdd: disabled (TDD_DISABLE)");
-        }
-        std::process::exit(0);
-    }
-
-    let cfg = Config::load(&root);
-    if !cfg.enabled {
-        if interactive {
-            eprintln!("tdd: disabled in config");
-        }
-        std::process::exit(0);
-    }
-
-    let session = input.session_key();
-
-    if let Some(reason) = harness_core::gate::run::consume_session_skip(
-        &cfg.state_dir,
-        &session,
-        input.stop_hook_active,
-    ) {
-        state::reset(&cfg.state_dir, &session);
-        log_event(&cfg, &session, "skip", 0);
-        eprintln!("tdd: session-scoped skip consumed — allowing stop ({reason})");
-        std::process::exit(0);
-    }
-
-    // A give-up this session already earned, on a stop that never happened. Four
-    // gates adjudicate one Stop; if tdd gave up and allowed while another gate
-    // blocked, `state::reset` erased the counter and the re-entry starts from 1,
-    // so the concession has to be paid for again — and again, for as long as any
-    // other gate stays red. Checked before the panic-prone `gate::evaluate`,
-    // alongside the skip, per `run_guarded`'s caller contract.
-    if harness_core::gate::run::concession_owed(&cfg.state_dir, &session, input.stop_hook_active) {
-        log_event(&cfg, &session, "giveup-reentry", 0);
-        eprintln!("{}", gate::concession_reentry_notice());
-        std::process::exit(0);
-    }
-
-    // A project tdd.toml exists but the root is untrusted: refusing to honor
-    // it is a refusal to judge, never "judge by the defaults" (CLAUDE.md §3;
-    // trust inheritance removed 2026-11-08). The skip above stays the escape.
-    if let Some(p) = &cfg.untrusted_project {
-        log_event(&cfg, &session, "config-untrusted", 0);
-        let reason = config::untrusted_reason(p);
-        if interactive {
-            eprintln!("{reason}");
-            std::process::exit(1);
-        }
-        harness_core::repeat::emit_stop_block("tdd", &reason);
-        std::process::exit(0);
-    }
-
-    // The chosen config file exists but could not be read / does not parse:
-    // its settings are unknown, and judging by the defaults would silently drop
-    // whatever it declared. Cannot determine → block (CLAUDE.md §3).
-    if let Some((p, err)) = &cfg.invalid_config {
-        log_event(&cfg, &session, "config-invalid", 0);
-        let reason = config::invalid_reason(p, err);
-        if interactive {
-            eprintln!("{reason}");
-            std::process::exit(1);
-        }
-        harness_core::repeat::emit_stop_block("tdd", &reason);
-        std::process::exit(0);
-    }
-
-    // Scoped to what this session wrote (the Stop payload's transcript); an
-    // undetermined attribution scans the whole checkout. The note is printed
-    // on every run, allowing ones included, so an exclusion is never silent.
-    //
-    // Only the hook cwd's checkout is judged (user ruling 2026-11-08:
-    // "donegateそのものが他のworktreeを見たり検証したりテストしたりすることは禁止とする。
-    // 他のgateでも禁止とする"). No other worktree is looked at, scanned or
-    // credited, even when the session wrote into it, and nothing judges those
-    // in its place. The test evidence is this checkout's own: a test the session wrote
-    // AND committed here since the session start is credited
-    // (`gate::session_test_evidence` over this one report); an undetermined
-    // attribution or session start credits nothing and the reason says why.
-    let mut verdict = gate::evaluate(&cfg, &root, &input.transcript_path);
-    verdict.credit = gate::session_test_evidence(&[&verdict]);
-    if let Some(note) = gate::credit_note(&verdict) {
-        eprintln!("{note}");
-    }
-    if let Some(note) = moved::moved_note(&verdict) {
-        eprintln!("{} ({})", note, root.display());
-    }
-    if let Some(note) = gate::attribution_note(&verdict) {
-        eprintln!("{note}");
-    }
-    if let Some(note) = gate::committed_note(&verdict) {
-        eprintln!("{note}");
-    }
-
-    if !verdict.blocks(&cfg) {
-        state::reset(&cfg.state_dir, &session);
-        log_event(&cfg, &session, "ok", 0);
-        if interactive {
-            println!("{}", gate::human_report(&verdict, &cfg));
-        }
-        std::process::exit(0);
-    }
-
-    // mode = "loose" (config::Mode): warn once per file hash. When every
-    // implementation file the finding names is at a (path, hash) already
-    // shown, the stop goes through without repeating it. Only a positive
-    // "all seen" lets it through; an unreadable file or ledger keeps the block.
-    let loose_entries = if cfg.mode == config::Mode::Loose && !interactive {
-        loose_entries(&verdict, &root)
-    } else {
-        Determination::undetermined("mode is strict (or a manual run): nothing is deduplicated")
-    };
-    if let Determination::Known(entries) = &loose_entries {
-        if let Determination::Known(true) = warned::all_seen(&cfg.state_dir, &root, entries) {
-            state::reset(&cfg.state_dir, &session);
-            log_event(&cfg, &session, "already-warned", 0);
-            eprintln!(
-                "tdd (mode = loose): every file in this finding was already warned at its \
-                 current content — allowing the stop without repeating it"
-            );
-            std::process::exit(0);
-        }
-    }
-
-    // a blocking finding: no test for new implementation
-    let attempt = state::bump(&cfg.state_dir, &session, cfg.reset_after_secs);
-
-    if attempt > cfg.max_attempts {
-        state::reset(&cfg.state_dir, &session);
-        // Remember the concession — see `concession_owed` above.
-        harness_core::gate::run::concede(&cfg.state_dir, &session);
-        log_event(&cfg, &session, "giveup", attempt);
-        eprintln!("{}", gate::giveup_notice(cfg.max_attempts));
-        std::process::exit(0);
-    }
-
-    log_event(&cfg, &session, "blocked", attempt);
-    emit_violation(&root, &session, gate::check_kind(&verdict, &cfg));
-    let reason = gate::block_reason(&verdict, &cfg, attempt, cfg.max_attempts);
-
-    if interactive {
-        eprintln!("{}", gate::human_report(&verdict, &cfg));
-        eprintln!("\n{reason}");
-        std::process::exit(1);
-    }
-    if let Determination::Known(entries) = &loose_entries {
-        if let Err(e) = warned::record(&cfg.state_dir, &root, entries) {
-            eprintln!(
-                "tdd (mode = loose): could not record that this finding was shown ({e}); \
-                 it will be shown again"
-            );
-        }
-    }
-    // Repeat ledger: operator ruling 2026-09-18.
-    harness_core::repeat::emit_stop_block("tdd", &reason);
-    std::process::exit(0);
 }
 
 /// `tdd red` / `tdd green`. Manual CLI: non-zero exit signals the skill that the
@@ -530,53 +241,6 @@ fn oracle_command(task: &str) -> ! {
     println!("{report}");
     std::process::exit(code);
 }
-
-/// The `mode = "loose"` entries of a determined finding: each implementation
-/// file it names at its current hash. `Undetermined` for an undetermined scan
-/// or a file that could not be read — and the caller deduplicates ONLY a
-/// `Known` answer, so an undetermined one keeps the normal block.
-fn loose_entries(verdict: &gate::Report, root: &Path) -> Determination<Vec<String>> {
-    match &verdict.scan {
-        Determination::Known(Some(f)) => warned::entries(root, &f.impl_files),
-        _ => Determination::undetermined("no determined finding to deduplicate"),
-    }
-}
-
-fn log_event(cfg: &Config, session: &str, verdict: &str, attempt: u32) {
-    let entry = json!({
-        "ts": chrono::Local::now().to_rfc3339(),
-        "session": session,
-        "verdict": verdict,
-        "attempt": attempt,
-    });
-    harness_core::gate::run::append_jsonl(&cfg.state_dir, &entry);
-}
-
-/// Record a fleet-level violation for a blocking Stop, for cross-gate
-/// correlated-error detection (`overwatch::violation`). Fail-soft: never
-/// changes the gate's exit code/stdout, never panics if the overwatch store
-/// is unwritable (mirrors donegate's `emit_violations` / reviewgate's
-/// `emit_violation`). `task_key` is set to the session id (see those
-/// functions' doc comments for why: a Stop-hook gate has no separate "task"
-/// concept below the session/turn it fires in).
-fn emit_violation(root: &Path, session: &str, check_kind: &str) {
-    let raw = overwatch::violation::RawViolation {
-        check_kind: Some(check_kind),
-        ..Default::default()
-    };
-    let event = overwatch::violation::build_event(
-        overwatch::violation::ViolationSource::Tdd,
-        &raw,
-        session.to_string(),
-        session.to_string(),
-        overwatch::store::now(),
-        None,
-    );
-    if let Some(event) = event {
-        let _ = overwatch::store::append_violation(root, &event);
-    }
-}
-
 fn status() {
     let root = std::env::current_dir().unwrap_or_else(|_| Path::new(".").to_path_buf());
     let mut cfg = Config::load(&root);
@@ -591,7 +255,7 @@ fn status() {
     };
     match &cfg.untrusted_project {
         Some(p) => println!(
-            "config:        {} is NOT TRUSTED — not honored; stops are BLOCKED until `tdd trust` \
+            "config:        {} is NOT TRUSTED — not honored; `tdd red`/`green` refuse until `tdd trust` \
              is run in this root. Values below are the home/default ones.",
             p.display()
         ),
@@ -600,32 +264,15 @@ fn status() {
     if let Some((p, err)) = &cfg.invalid_config {
         println!(
             "config:        {} could not be read or does not parse ({}) — none of its settings \
-             are applied; stops are BLOCKED until it is fixed. Values below are the defaults.",
+             are applied; `tdd red`/`green` refuse until it is fixed. Values below are the defaults.",
             p.display(),
             err.trim_end()
         );
     }
-    println!("enabled:       {}", cfg.enabled);
-    println!("max_attempts:  {}", cfg.max_attempts);
-    println!("min impl lines:{}", cfg.min_added_impl_lines);
     println!("test_cmd:      {}", cfg.test_cmd);
     println!("proof_dir:     {}", cfg.proof_dir);
     println!("state_dir:     {}", cfg.state_dir.display());
     println!("strict_separation: {}", cfg.strict_separation);
-    println!();
-    // A manual run has no transcript: attribution is undetermined and the
-    // whole checkout is scanned (and the note says so).
-    let verdict = gate::evaluate(&cfg, &root, "");
-    if let Some(note) = gate::attribution_note(&verdict) {
-        println!("{note}");
-    }
-    if let Some(note) = moved::moved_note(&verdict) {
-        println!("{note}");
-    }
-    if let Some(note) = gate::committed_note(&verdict) {
-        println!("{note}");
-    }
-    println!("{}", gate::human_report(&verdict, &cfg));
 }
 
 /// `tdd trust`: add the current project root to the shared workspace-trust list
@@ -654,15 +301,15 @@ fn init(force: bool) -> anyhow::Result<()> {
     }
     std::fs::write(&path, STARTER_CONFIG)?;
     println!("wrote {}", path.display());
-    println!("Then `tdd install` once to wire the Stop hook (or install the plugin).");
     Ok(())
 }
 
-const STARTER_CONFIG: &str = r#"# tdd.toml — test-first gate for Claude Code.
+const STARTER_CONFIG: &str = r#"# tdd.toml — test-first workflow for Claude Code.
 #
-# On Stop, `tdd gate` blocks the turn when implementation code was ADDED without
-# an accompanying test (an inline #[test]/def test_/func Test/it(...), or a file
-# under tests/). The block is fed back so the agent writes the test and finishes.
+# There is no Stop hook any more (discarded 2026-12-08). The Stop-gate keys
+# below (enabled, max_attempts, reset_after_secs, min_added_impl_lines,
+# impl_globs, test_path_globs, test_markers) are still parsed so old files load,
+# but nothing reads them.
 #
 # `tdd red`/`tdd green` (driven by the /tdd skill) make test-first verifiable:
 # red REQUIRES the tests to fail first; green REQUIRES a prior red then a pass.
@@ -692,52 +339,3 @@ proof_dir = ".tdd"
 # security boundary. See the /tdd skill for details.
 # strict_separation = false
 "#;
-
-#[cfg(test)]
-mod violation_emission_tests {
-    use super::*;
-
-    // These mutate the process-global HOME env var (to isolate
-    // `overwatch::store`'s home-relative storage root), so they share
-    // `config::HOME_ENV_LOCK` with config.rs's workspace-trust test — see that
-    // static's doc comment for why an unsynchronized $HOME mutation races
-    // under the default multi-threaded test runner.
-    fn with_scratch_home<T>(f: impl FnOnce(&Path) -> T) -> T {
-        let _guard = config::HOME_ENV_LOCK
-            .lock()
-            .unwrap_or_else(|e| e.into_inner());
-        let home = tempfile::tempdir().unwrap();
-        std::env::set_var("HOME", home.path());
-        let root = tempfile::tempdir().unwrap();
-        let result = f(root.path());
-        std::env::remove_var("HOME");
-        result
-    }
-
-    #[test]
-    fn emit_violation_records_a_tdd_event() {
-        with_scratch_home(|root| {
-            emit_violation(root, "sess-1", "missing-test");
-            let events = overwatch::store::scan_violations(root)
-                .events_or_empty()
-                .expect("read_violations");
-            assert_eq!(events.len(), 1, "expected exactly one recorded violation");
-            assert_eq!(events[0].source, overwatch::violation::ViolationSource::Tdd);
-            assert_eq!(events[0].signature, "tdd:missing-test");
-        });
-    }
-
-    #[test]
-    fn emit_violation_with_blank_check_kind_records_nothing() {
-        with_scratch_home(|root| {
-            emit_violation(root, "sess-1", "   ");
-            let events = overwatch::store::scan_violations(root)
-                .events_or_empty()
-                .expect("read_violations");
-            assert!(
-                events.is_empty(),
-                "a blank discriminator must not build a signature"
-            );
-        });
-    }
-}

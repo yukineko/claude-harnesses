@@ -1,8 +1,8 @@
 //! autoflow — session-end auto-flow gate for Claude Code.
 //!
 //! Stop hook state machine (per session):
-//!   idle → [enough work?] → block: /record → record_requested
-//!   record_requested | continuing → [condukt pending?]
+//!   idle → [enough work?] → continuing   (the /record demand was discarded 2026-12-08)
+//!   continuing (legacy: record_requested) → [condukt pending?]
 //!     yes → block: /condukt (condukt tasks) → continuing
 //!     no  → done (allow)
 //!   done → allow
@@ -80,7 +80,7 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Command {
-    /// Stop hook: run the record→condukt state machine.
+    /// Stop hook: run the condukt continuation state machine.
     Stop,
     /// PreCompact hook: if the flow loop is running in THIS session (this session
     /// is a registered driver of the project) and not opted out, drop a
@@ -228,20 +228,22 @@ fn stop_run(input: HookInput) {
 
         let mut s = state::load(&cfg.state_dir, &session_id);
 
-        match s.phase {
-            Phase::Idle => {
-                let metrics = insights::load_metrics(&session_id);
-                if metrics.turns >= cfg.min_turns && metrics.tool_events >= cfg.min_tool_events {
-                    s.phase = Phase::RecordRequested;
-                    state::save(&cfg.state_dir, &session_id, &s);
-                    block(
-                        &cwd,
-                        &session_id,
-                        "record-requested",
-                        "/session-insights:record を実行してセッションを記録してください。",
-                    );
-                }
+        // The `/session-insights:record` demand was discarded (2026-12-08 user
+        // ruling); an Idle session with enough activity now goes straight to
+        // the Continuing checks below. A low-activity Idle session still
+        // allows, exactly as before.
+        if s.phase == Phase::Idle {
+            let metrics = insights::load_metrics(&session_id);
+            if metrics.turns >= cfg.min_turns && metrics.tool_events >= cfg.min_tool_events {
+                s.phase = Phase::Continuing;
+                state::save(&cfg.state_dir, &session_id, &s);
             }
+        }
+
+        match s.phase {
+            Phase::Idle => {}
+            // `RecordRequested` is only read from state files written by older
+            // versions; it is handled exactly like `Continuing`.
             Phase::RecordRequested | Phase::Continuing => {
                 // Tier 2 delegation-record advisory: independent of the
                 // pending-emptiness branch below, fires at most once per

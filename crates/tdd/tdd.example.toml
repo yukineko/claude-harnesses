@@ -1,7 +1,9 @@
 # tdd.toml — test-first gate for Claude Code. Copy to your project root.
 #
-# On Stop, `tdd gate` blocks the turn when implementation code was ADDED without
-# an accompanying test. `tdd red`/`green`/`verify` (driven by the /tdd skill)
+# There is no Stop hook any more (discarded 2026-12-08). The Stop-gate keys
+# below (enabled, max_attempts, reset_after_secs, min_added_impl_lines,
+# impl_globs, test_path_globs, test_markers) are still parsed so old files load,
+# but nothing reads them. `tdd red`/`green`/`verify` (driven by the /tdd skill)
 # make test-first verifiable.
 
 enabled = true

@@ -134,7 +134,7 @@ checksum = "f2032f911046de80f0a198e0901378627c33f59ea0ac00e363d481118bd70a53"
 
 [[package]]
 name = "autoflow"
-version = "0.1.50"
+version = "0.1.51"
 dependencies = [
  "clap",
  "harness-core",
@@ -696,24 +696,6 @@ dependencies = [
  "option-ext",
  "redox_users",
  "windows-sys 0.48.0",
-]
-
-[[package]]
-name = "donegate"
-version = "0.1.128"
-dependencies = [
- "anyhow",
- "chrono",
- "clap",
- "dirs",
- "globset",
- "harness-core",
- "overwatch",
- "serde",
- "serde_json",
- "tempfile",
- "toml 0.8.23",
- "trybuild",
 ]
 
 [[package]]
@@ -2206,7 +2188,7 @@ checksum = "c3a6bfce3d99adfa72d24750a61f782f3036a81e7f86d8841ee1326deaebd171"
 
 [[package]]
 name = "tdd"
-version = "0.1.128"
+version = "0.1.129"
 dependencies = [
  "anyhow",
  "chrono",

@@ -1,6 +1,6 @@
-セッション終了時の auto-flow ゲート — `/record` を促した後は、走っている condukt run に保留タスクがある間セッションが終わるのを防ぐ **Stop** フックと、`/compact` を跨いでもループを継続させる **PreCompact** + **UserPromptSubmit** の組。
+セッション終了時の auto-flow ゲート — 走っている condukt run に保留タスクがある間セッションが終わるのを防ぐ **Stop** フックと、`/compact` を跨いでもループを継続させる **PreCompact** + **UserPromptSubmit** の組。
 
-具体的には、ターン完了時にまず一度だけ `/record`（`/session-insights:record`）を促し、続いて**現在の condukt run** の保留タスクが片付くまで `/condukt` をループで促す。
+具体的には、ターン完了時に**現在の condukt run** の保留タスクが片付くまで `/condukt` をループで促す。
 run-state を読めなかった場合は黙らずにブロックする。
 
 <!-- record: 2026-08-20 rev: 5289312f -->
@@ -9,7 +9,7 @@ backlog キューは 2026-08-20 に対象外になった。それ以前は、con
 
 backlog キューは対象外であり、未消化の backlog アイテムがあっても Stop はブロックされない。
 
-- **Idle**（このセッションで十分なターン数とツールイベントがある）: block → `/session-insights:record`。
+- **Idle**（このセッションで十分なターン数とツールイベントがある）: Continuing に移り、以下の判定を行う（`/session-insights:record` の要求は 2026-12-08 に撤去）。
 - **RecordRequested / Continuing**（condukt タスクがまだ保留中）: block → `/condukt`。保留集合が縮んでいる限り継続し、回数上限は無い。
 - **RecordRequested / Continuing**（保留集合が `stuck_threshold` 回連続で縮まなかった）: 可視のエスカレーション。
 - `stuck_threshold` の既定値は 3 である。
@@ -51,8 +51,8 @@ Stop フックは理由付きの `block` 判定を出すだけで、作業その
 
 ```toml
 enabled = true                # 既定 true
-min_turns = 2                 # /record を促すまでのターン数
-min_tool_events = 3           # /record を促すまでのツールイベント数
+min_turns = 2                 # Idle セッションを判定対象にするまでのターン数
+min_tool_events = 3           # Idle セッションを判定対象にするまでのツールイベント数
 stuck_threshold = 3           # 可視エスカレーションまでの無進捗 Stop 回数
 resume_flow_on_compact = true
 state_dir = "~/.autoflow/state"
@@ -62,7 +62,7 @@ state_dir = "~/.autoflow/state"
 
 ```sh
 cargo install --path .
-autoflow stop            # Stop フック: record→condukt の状態機械を実行
+autoflow stop            # Stop フック: condukt 継続の状態機械を実行
 autoflow pre-compact     # PreCompact フック: このセッションがロックを保持していれば resume マーカーを書く
 autoflow prompt-submit   # UserPromptSubmit フック: マーカーを消費して「中断した /flow の loop を次の一手から再開せよ」を含む指示を一度だけ注入
 ```

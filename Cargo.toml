@@ -91,6 +91,7 @@ expect_used = "deny"
 # `#[expect(clippy::expect_used/panic, reason = "…")]` で ratchet 化）。
 # 「15 個を集約した」がいまの正しい状態であり、「10 個を集約し 5 個を残した」は
 # 過去の中間状態を指す（散文が実挙動と食い違わないようにするため。CLAUDE.md 第4節）。
+# （注: 上に出る donegate crate は 2026-12-08 のユーザー裁定で撤去済み。経緯の記述として残す。）
 #
 # 集約が空虚でないことは対照実験で確認済み（2026-07-23 / c23ac506 の上）:
 # 属性を外し この行も入れない状態では production の panic! を clippy は

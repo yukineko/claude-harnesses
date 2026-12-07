@@ -1,9 +1,8 @@
-//! Merge/remove the tdd Stop hook in `~/.claude/settings.json`.
+//! Remove the tdd Stop hook from `~/.claude/settings.json`.
 //!
-//! Idempotent: existing tdd groups are stripped before re-adding, so running
-//! install twice is safe. Settings-file mechanics are shared via
-//! `harness_core::install`. (Installing via the plugin marketplace wires the
-//! same hook through `hooks/hooks.json`; this is for non-plugin use.)
+//! The tdd Stop hook was discarded (2026-12-08 user ruling); `tdd uninstall`
+//! only cleans up a hook that an older `tdd install` left in a settings file.
+//! Settings-file mechanics are shared via `harness_core::install`.
 
 use std::path::PathBuf;
 
@@ -12,21 +11,12 @@ use anyhow::Result;
 use serde_json::{json, Value};
 
 const EVENT: &str = "Stop";
-const SUB: &str = "gate";
-const TIMEOUT_SECS: u64 = 30;
 
 fn settings_path() -> PathBuf {
     dirs::home_dir()
         .unwrap_or_else(|| PathBuf::from("."))
         .join(".claude")
         .join("settings.json")
-}
-
-fn binary_path() -> String {
-    std::env::current_exe()
-        .ok()
-        .and_then(|p| p.to_str().map(String::from))
-        .unwrap_or_else(|| "tdd".to_string())
 }
 
 const MARKERS: &[&str] = &["tdd gate", "/tdd "];
@@ -39,30 +29,6 @@ fn is_ours(group: &Value) -> bool {
 #[cfg(test)]
 fn strip_ours(arr: &[Value]) -> Vec<Value> {
     harness_core::install::strip_matching(arr, MARKERS)
-}
-
-pub fn install(dry_run: bool) -> Result<()> {
-    let mut settings = harness_core::install::load_settings(&settings_path())?;
-    let bin = binary_path();
-    if !settings.is_object() {
-        anyhow::bail!("settings.json is not a JSON object");
-    }
-    harness_core::install::push_group(
-        &mut settings,
-        MARKERS,
-        EVENT,
-        harness_core::install::command_group(&format!("{bin} {SUB}"), TIMEOUT_SECS),
-    )?;
-
-    if dry_run {
-        println!("--- dry run (settings.json would become) ---");
-        println!("{}", serde_json::to_string_pretty(&settings)?);
-        return Ok(());
-    }
-    harness_core::install::write_settings(&settings_path(), &settings)?;
-    println!("\nInstalled Stop hook → {bin} {SUB}");
-    println!("Tune ./tdd.toml (or ~/.tdd/config.toml) if the language defaults don't fit.");
-    Ok(())
 }
 
 pub fn uninstall(dry_run: bool) -> Result<()> {

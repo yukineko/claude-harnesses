@@ -9,7 +9,7 @@
 - **hook（フック）** — `hooks/hooks.json` で宣言する Claude Code ライフサイクルイベント（SessionStart / UserPromptSubmit / PreToolUse / PostToolUse / Stop / SubagentStop / PreCompact / SessionEnd / Notification）へのフック。プラグインの発火面。
 - **SKILL / スキル** — スラッシュコマンド（`/condukt` 等）として起動される LLM 手順。フックを持たず skill だけのプラグインは「manual」。
 - **worktree** — condukt が並列タスクごとに切る git worktree。衝突解析で並列/直列にスケジュールし、実装後にマージする。
-- **gate（ゲート）** — 条件を満たすまで Stop（完了宣言）を阻止する決定論チェック。donegate / tdd / propguard / reviewgate / precommit-audit など。
+- **gate（ゲート）** — 条件を満たすまで Stop（完了宣言）を阻止する決定論チェック。propguard / reviewgate / precommit-audit など。
 - **source↔executor** — タスクを供給する側（compass の一手・backlog キュー・scout 施策・hypothesis）と実行する側（condukt）を分ける設計軸。flow がこの2層を1ループで束ねる。
 - **driver（ドライバ）** — source→executor を回す統合ループ層。`/flow` が現行のドライバ。
 - **PDO（Parallel Development Orchestration）** — 仮説駆動で並列に開発施策を回す枠組み。hypothesis がそのライフサイクル（作成・検証・棄却・出荷≠検証の追跡）を担う。
@@ -64,7 +64,6 @@
 | daily-report | manual | git ログ＋session-insights の record ノートを日次1枚の日報に合成し Obsidian へ書き戻す skill（`daily` とは別物：あちらはタスク実行、こちらは日報生成） |
 | deepwiki | manual | リポ構造マップから `.deepwiki/*.md` アーキテクチャ wiki を自動生成する |
 | difflog | always-on | SessionStart で HEAD をスナップショット、SessionEnd で git diff サマリを記録する |
-| donegate | always-on | Stop で受け入れコマンドを実行し全 green まで完了を阻止する |
 | evalkit | manual | golden `*.jsonl` を実行し契約劣化で非ゼロ終了するオフライン回帰評価ハーネス |
 | fde | always-on | 未知リポから逐語証拠付き spec を推定・批准後 RED→GREEN。PreToolUse fail-closed で批准前編集ブロック |
 | flow | manual | source（compass/backlog）→executor（condukt）を 1 ループで束ねる統合 driver（`/flow` skill のみ。SessionStart の自動提案は 2026-08-20 に廃止） |
@@ -90,7 +89,7 @@
 | sitecraft | always-on | サイト試作ハーネス。目的から設計判断を全部ユーザーに決めさせて記録し（decide）、dev server 管理・壊れたページ／セキュリティ検査と Stop gate で完成を止める |
 | specguard | always-on | 仕様↔実装の整合を監査する read-only ハーネス（subscription-native）＋ polarity synonym guard の段階的 ratification ＋ spec-map ストア |
 | stuckguard | always-on | PostToolUse で反復操作・編集スラッシュを検知しエスカレーションする（Jaccard near-repeat ＋ progress-score 3信号 stall advisory ＋ escalation 時の lesson write/retrieve） |
-| tdd | always-on | Stop でテストなし実装を阻止するテストファースト・ゲート（RED before GREEN） |
+| tdd | always-on | RED→GREEN 証跡（tdd red, green, verify, oracle）。Stop フックは撤去済み |
 | tracekit | manual | condukt run を span 木として記録・描画し OTel GenAI-semconv JSON を export するトレーサ |
 | trajectoryeval | manual | worker が辿った tool-call 経路を期待軌跡と照合する trajectory-match verifier。`tier` サブコマンドはリスク階層化 e2e 検証（core allowlist に載る core フローは毎回 structured-data/fuzzy diff、非 core は existence/seeded sampling）を持ち、fuzzy 閾値超過ドリフトは needs-human（exit3）にエスカレートする |
 

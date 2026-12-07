@@ -26,7 +26,7 @@ fn unquoted(text: &str) -> String {
 /// dequoting, including glued forms (`(cd`, `$(cd`) and heredoc text. A
 /// text-level over-approximation: it only decides whether a command that is
 /// not a flat list is fenced.
-fn has_dir_token(text: &str) -> bool {
+pub(super) fn has_dir_token(text: &str) -> bool {
     unquoted(text)
         .split(is_token_sep)
         .any(|t| DIR_CMDS.contains(&t))

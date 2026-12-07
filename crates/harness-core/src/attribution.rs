@@ -1366,12 +1366,14 @@ fn keep_flags(stmts: &[Statement]) -> Vec<bool> {
 }
 
 mod cargo_scope;
+mod fenced;
 mod home;
 use home::bash_calls_home_expanded;
 mod git_dash_c;
 mod plan;
+use fenced::fenced_writing_texts;
 use git_dash_c::{git_dash_c_operands, insert_dash_c_dirs};
-use plan::{cdpath_assignment_words, fenced_paths, logical_join, plan_call};
+use plan::{cdpath_assignment_words, fenced_paths, has_dir_token, logical_join, plan_call};
 
 /// The writing statements of one recorded Bash call and the existing paths
 /// they name. `(false, _, _)` = the call is provably read-only. A writing call
@@ -1393,8 +1395,20 @@ fn call_named_paths(
     let cwd = call.cwd.as_deref().map(Path::new);
     let Some(stmts) = plan.stmts.as_ref().filter(|_| !plan.fenced) else {
         // Not followable (unparsed, or it holds a directory command in a
-        // non-flat command): whole command kept, widened candidate cwds.
-        let (set, why) = fenced_paths(&plan.cmd, cwd, plan.has_cd);
+        // non-flat command): widened candidate cwds. Statements provably
+        // read-only are left out when the command parsed and
+        // [`fenced_writing_texts`] can follow it; otherwise the whole
+        // command is kept.
+        let kept = plan
+            .stmts
+            .as_ref()
+            .and_then(|st| fenced_writing_texts(&plan.cmd, st));
+        let text = match kept {
+            Some(texts) if texts.is_empty() => return (false, out, None),
+            Some(texts) => texts.join("\n"),
+            None => plan.cmd.clone(),
+        };
+        let (set, why) = fenced_paths(&text, cwd, has_dir_token(&text));
         return (true, set, why);
     };
     let walk = match plan.walk(stmts, cwd) {

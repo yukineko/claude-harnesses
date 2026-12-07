@@ -106845,3 +106845,138 @@ FAILED scripts/test_ctw_fn_bodies_only_edit_tautology_red_20261206.py::FnBodiesO
 [task.closure]
 reason = "discard"
 discard_reason = "user ruling 2026-12-07: withdrawn. The repro contract (block a count-preserving #[test] body edit) conflicts with test_red_c_standalone_test_fn_body_edit_keeps_asserts_passes; a value substitution keeping the assert count cannot be told from an intended change statically; left to kill-rate style checks. RED repro removed in the same session."
+
+[[task]]
+id = "7da12b2b"
+title = "harness-core: lib_contract::claim_prohib_run_guarded fails at main 68a2fa6d9 (ctxrot: dispatch arm Command::Stop => missing)"
+project = "/home/hiroyuki_nakayama/src/harness"
+project_unresolved = false
+tags = []
+touched_files = []
+status = "done"
+notes = "Observed 2026-12-07 at clean 68a2fa6d9 (detached worktree, --no-fail-fast) and again at b0e09bc25 via donegate test-changed. Found while doing S1-U1 usage_log; that change does not touch lib_contract inputs."
+created_at = 1796618812
+updated_at = 1796632516
+weight = 0.0
+rev = 1
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p harness-core --test lib_contract claim_prohib_run_guarded"
+rev = "b0e09bc251aad56cd67e25bce610a2a6d008268a"
+observed_at = 1796618812
+detail = """
+exit 101: rohib_run_guarded
+
+test result: FAILED. 1 passed; 1 failed; 0 ignored; 0 measured; 12 filtered out; finished in 0.00s
+
+    Blocking waiting for file lock on package cache
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.11s
+     Running tests/lib_contract.rs (target/debug/deps/lib_contract-a57bc3eab8d95713)
+error: test failed, to rerun pass `-p harness-core --test lib_contract`"""
+
+[task.closure]
+reason = "fixed"
+
+[task.closure.green]
+runner = "cargo-test"
+cmd = "cargo test -p harness-core --test lib_contract claim_prohib_run_guarded"
+exit = 0
+passed = 2
+rev = "41ff1f16685faaf024014ee53a1761bd9d10f1a6"
+observed_at = 1796632472
+output_digest = "sha256:9902333c9c8ee5ae6ae83bcf68eece3c1c108df9da2e1f6071e689b7822d7912"
+excerpt = """
+
+running 2 tests
+test claim_prohib_run_guarded_panic_carries_a_block_decision ... ok
+test claim_prohib_run_guarded ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 12 filtered out; finished in 1.17s
+
+   Compiling proc-macro2 v1.0.106
+   Compiling quote v1.0.46
+   Compiling getrandom v0.3.4
+   Compiling num-traits v0.2.19
+   Compiling ppv-lite86 v0.2.21
+   Compiling serde_json v1.0.150
+   Compiling unarray v0.1.4
+   Compiling rand_core v0.9.5
+   Compiling rand_xorshift v0.4.0
+   Compiling rand v0.9.4
+   Compiling rand_chacha v0.9.0
+   Compiling chrono v0.4.45
+   Compiling syn v2.0.118
+   Compiling proptest v1.11.0
+   Compiling serde_derive v1.0.228
+   Compiling serde v1.0.228
+   Compiling toml_datetime v0.6.11
+   Compiling serde_spanned v0.6.9
+   Compiling trybuild v1.0.118
+   Compiling toml_edit v0.22.27
+   Compiling toml v0.8.23
+   Compiling harness-core v0.2.169 (/home/hiroyuki_nakayama/src/.harness-worktrees/session-92777238/crates/harness-core)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 44.56s
+     Running tests/lib_contract.rs (target/debug/deps/lib_contract-06f36982b542b917)
+"""
+
+[task.closure.red]
+rev = "68a2fa6d9c1ee7321d37d732618fa0b292bc2312"
+kind = "not-executed"
+executed = false
+note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"
+
+[[task]]
+id = "2100c72a"
+title = "harness-core: backlog_launcher_reentry_first_failure fails at main 68a2fa6d9 (launcher did not take missing-binary block path for ctxrot stop)"
+project = "/home/hiroyuki_nakayama/src/harness"
+project_unresolved = false
+tags = []
+touched_files = []
+status = "done"
+notes = "Observed 2026-12-07 at clean 68a2fa6d9 (detached worktree, --no-fail-fast) and via donegate test-changed. stderr: ctxrot: no bundled binary for linux-x86_64. Found during S1-U1; unrelated."
+created_at = 1796618842
+updated_at = 1796632564
+weight = 0.0
+rev = 1
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p harness-core --test backlog_launcher_reentry_first_failure"
+rev = "b0e09bc251aad56cd67e25bce610a2a6d008268a"
+observed_at = 1796618842
+detail = """
+exit 101: esult: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.17s
+
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.11s
+     Running tests/backlog_launcher_reentry_first_failure.rs (target/debug/deps/backlog_launcher_reentry_first_failure-4814266733b4718d)
+error: test failed, to rerun pass `-p harness-core --test backlog_launcher_reentry_first_failure`"""
+
+[task.closure]
+reason = "fixed"
+
+[task.closure.green]
+runner = "cargo-test"
+cmd = "cargo test -p harness-core --test backlog_launcher_reentry_first_failure"
+exit = 0
+passed = 1
+rev = "41ff1f16685faaf024014ee53a1761bd9d10f1a6"
+observed_at = 1796632557
+output_digest = "sha256:db5333f54472ead249e18130bdd2e58f28d6dc150b3be2ec3fc9191d1b6c20cb"
+excerpt = """
+
+running 1 test
+test first_missing_binary_failure_blocks_even_on_a_stop_hook_active_reentry ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.14s
+
+   Compiling harness-core v0.2.169 (/home/hiroyuki_nakayama/src/.harness-worktrees/session-92777238/crates/harness-core)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 6.15s
+     Running tests/backlog_launcher_reentry_first_failure.rs (target/debug/deps/backlog_launcher_reentry_first_failure-3246cc2f38ef1c52)
+"""
+
+[task.closure.red]
+rev = "68a2fa6d9c1ee7321d37d732618fa0b292bc2312"
+kind = "not-executed"
+executed = false
+note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"

@@ -179,7 +179,7 @@ fn a_heredoc_body_gt_is_not_a_relative_redirect_after_resolvable_cd() {
 // `cat >> src/foo.rs` redirect may be legitimate, but the reason must name the
 // real redirect target, never quote body text `> t,` as if it were a redirect.
 #[test]
-#[ignore = "RED: blastguard FP 2026-11-13 A — remove the ignore when fixed"]
+#[ignore = "RED(510959e9): blastguard FP 2026-11-13 A — remove the ignore when fixed"]
 fn a_unresolvable_cd_reason_does_not_quote_heredoc_body_as_redirect() {
     let (home, cwd, _proj) = setup("a4");
     let (d, r) = run(&fp_a_cmd("\"$SOMEVAR\""), &cwd, &home);

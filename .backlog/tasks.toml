@@ -1,32 +1,4 @@
 [[task]]
-id = "a7f02504"
-title = "harness-core trust: TrustLock polling flock with a fixed 10s timeout starves waiters under contention (trust_add_failclosed flaky under load)"
-project = "/home/hiroyuki_nakayama/src/harness"
-project_unresolved = false
-tags = [
-    "fail-open",
-    "p2",
-]
-touched_files = []
-status = "pending"
-notes = "TrustLock::acquire は flock(LOCK_EX|LOCK_NB) を 5ms 間隔でポーリングし、待ちが公平でない(キューなし)。seam add_with_lock_timeout(root, timeout) を追加し(既定 add は 10s のまま委譲)、タイムアウト 200ms・32 スレッド x 8 add 同時で観測: 5/5 回 FAIL、256 件中 240-247 件が TimedOut(保持者は固定され詰まっていない、キュー待ちのみが原因)。trust_add_failclosed の 16 スレッド/10s が高負荷で落ちるのと同根と推定(10s 側の再現は未観測、推定)。修正案: 公平化(待機キュー/ticket)またはブロッキング flock + 別スレッドタイムアウト。commit 9a59cfd26 on branch trust-seam-20261207。"
-created_at = 1796636315
-updated_at = 1796636315
-weight = 0.0
-rev = 0
-
-[task.repro]
-outcome = "reproduced"
-cmd = "cargo test -p harness-core --test trust_lock_starvation_red_20261207 -- --ignored"
-rev = "9a59cfd2667ce7927d43384569b3e1a8e04e0b14"
-observed_at = 1796636315
-detail = """
-exit 101: s-core v0.2.173 (/home/hiroyuki_nakayama/src/.harness-worktrees/trust-seam-20261207/crates/harness-core)
-    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.63s
-     Running tests/trust_lock_starvation_red_20261207.rs (target/debug/deps/trust_lock_starvation_red_20261207-ee1a77a5f40ff7ad)
-error: test failed, to rerun pass `-p harness-core --test trust_lock_starvation_red_20261207`"""
-
-[[task]]
 id = "b7cafe28"
 title = "linked worktree から main working tree への書込・移動 (.. / symlink / cd / git dir 分離経由) を Allow にしない"
 project = "/Users/yuki/src/harness"
@@ -102,14 +74,17 @@ tags = [
     "blastguard",
 ]
 touched_files = []
-status = "pending"
-notes = "stale RED triage 2026-12-08。rm -rf <scratchpad>/build, git clean -ffdx (scratchpad fixture), rm m (symlink 本体) が Deny。subagent と main 再実行でも 'former Ask, denied for autonomous operation ... confined to /private/tmp' (relay bgr-7c5a412f1b69)。根拠 deletion-and-scratch / false-positives-not-tolerated。RED: scratchpad_and_symlink_rm_fp_red_20261208.rs。"
+status = "failed"
+notes = """
+stale RED triage 2026-12-08。rm -rf <scratchpad>/build, git clean -ffdx (scratchpad fixture), rm m (symlink 本体) が Deny。subagent と main 再実行でも 'former Ask, denied for autonomous operation ... confined to /private/tmp' (relay bgr-7c5a412f1b69)。根拠 deletion-and-scratch / false-positives-not-tolerated。RED: scratchpad_and_symlink_rm_fp_red_20261208.rs。
+修正は dd038e8bd で main 統合済み。ただし RED テスト scratchpad_and_symlink_rm_fp_red_20261208 は fixture が /private/tmp 直書きで Linux では NotFound となり実物で GREEN を観測できない（/tmp 置換コピーでは 4/4 pass）。00c6b369 の可搬化後に再測定して done にする"""
 created_at = 1796668558
-updated_at = 1796668558
+updated_at = 1796700535
+defer_until = 1796873335
 weight = 0.0
 issue_number = 2092
 issue_url = "https://github.com/yukineko/claude-harnesses/issues/2092"
-rev = 0
+rev = 1
 
 [task.repro]
 outcome = "reproduced"
@@ -338,37 +313,6 @@ exit 101: ed in 6.19s
     Finished `test` profile [unoptimized + debuginfo] target(s) in 5.27s
      Running tests/verifier_badf720d_r1_20261129.rs (target/debug/deps/verifier_badf720d_r1_20261129-9cf86a3323842632)
 error: test failed, to rerun pass `-p blastguard --test verifier_badf720d_r1_20261129`"""
-
-[[task]]
-id = "285b1ee1"
-title = "blastguard test s6_4_truncate_retire_20261120: 5 control pins fail on main (expected ask/deny, got allow/deny or deny/deny)"
-project = "/home/hiroyuki_nakayama/src/harness"
-project_unresolved = false
-tags = [
-    "false-positive",
-    "p2",
-]
-touched_files = []
-status = "pending"
-notes = "実測 2026-12-08 session tree 9b74c272f (main 相当): control_unlisted_option / control_placement / control_dotdot / control_non_literal / control_protected が s6_4_truncate_retire_20261120.rs:409 の bad.is_empty() で FAIL。84e30dc6 の worker も同じ 5 件を観測（4 件 expected ask/deny got allow/deny、nonlit は expected ask/deny got deny/deny）。読み (a) 期待値 ask が Ask 根絶方針（2026-12-04 以降の ruling、ユーザー方針「PermissionのAskは根絶が目標」）で陳腐化したテスト側の問題 — 期待値を deny/allow に直す。(b) truncate の判定が allow に緩んだ実欠陥（fail-open）— allow になった 4 件の対象が保護すべきパスかを policy で確認して見分ける。"
-created_at = 1796695128
-updated_at = 1796695128
-weight = 0.0
-rev = 0
-
-[task.repro]
-outcome = "reproduced"
-cmd = "cargo test -p blastguard --test s6_4_truncate_retire_20261120"
-rev = "9b74c272f6bf6e63715e42309378b8ebe6affe3e"
-observed_at = 1796695128
-detail = """
-exit 101: trol_unlisted_option
-
-test result: FAILED. 22 passed; 5 failed; 0 ignored; 0 measured; 0 filtered out; finished in 4.58s
-
-    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.14s
-     Running tests/s6_4_truncate_retire_20261120.rs (target/debug/deps/s6_4_truncate_retire_20261120-27812a37f7862878)
-error: test failed, to rerun pass `-p blastguard --test s6_4_truncate_retire_20261120`"""
 
 [[task]]
 id = "00c6b369"

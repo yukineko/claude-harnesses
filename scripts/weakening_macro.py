@@ -292,6 +292,13 @@ def _invocation_key(raw: str, masked: str, s: int, e: int, name: str, pos):
     arguments may change; otherwise its exact text, so it may not change at
     all. Removing one invocation and adding another of the same template under
     a different test name is therefore a removal, not an argument edit."""
+    # #2087: a comment inside the invocation span (visible as a raw `//` / `/*`
+    # that the masked text blanked) can hide or swallow argument text under a
+    # textual reading, so such an invocation is keyed by its EXACT text: any
+    # change to it is a removal, never an "other argument edit".
+    if any(raw[i] == "/" and masked[i] != "/" and raw[i + 1:i + 2] in ("/", "*")
+           for i in range(s, min(e, len(raw)) - 1)):
+        pos = None
     if pos is not None:
         m = _INVOKE_RE.match(masked, s)
         close = _close(masked, m.end() - 1) if m else None

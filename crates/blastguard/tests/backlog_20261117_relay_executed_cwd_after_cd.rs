@@ -177,7 +177,7 @@ fn run(root: &Path, args: &[&str], stdin: &str) -> Output {
 /// moves the shell's cwd while it runs.
 fn cd_ask_cmd(root: &Path) -> String {
     format!(
-        r#"cd {} && for f in a b; do git checkout -- "$f"; done; cd {}; echo x > {}"#,
+        r#"cd {} && for f in a b; do git checkout -- a; done; cd {}; echo x > {}"#,
         root.join("cwd").display(),
         root.join("after").display(),
         root.join("other").join("f.txt").display()

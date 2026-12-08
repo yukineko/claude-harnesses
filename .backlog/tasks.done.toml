@@ -107279,3 +107279,135 @@ rev = "4a80702ef1ba7f42c0502eeb866aebf6cbb4d1bc"
 kind = "not-executed"
 executed = false
 note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"
+
+[[task]]
+id = "312760be"
+title = "harness-core attribution: read_only_stage treats ./cat (basename match), tree -R, less +!cmd as read-only"
+project = "/home/hiroyuki_nakayama/src/harness"
+project_unresolved = false
+tags = [
+    "fail-open",
+    "p2",
+]
+touched_files = []
+status = "done"
+notes = "read_only_stage (attribution.rs) / readonly.rs fail-open。cd A; while true; do CMD; done で A が written candidate にならない。(a) ./cat, ../bin/git status, bin/jq . : basename だけで許可リスト照合、パス区切りを含むプログラム名は read-only にしない (リポジトリ内スクリプトを誤認)。(b) tree -R: man によると各階層で -o 00Tree.html を付け再実行しファイルを書く。(c) less '+!touch X' f: + 始まりのコマンドや ! はシェル実行。RED テスト 3 件(branch file-hcore-20261207, commit cd8e1ca46): 各々 --ignored で FAIL を観測済み(A dropped: [])。(a) は最初の ./cat で panic するため ../bin/git, bin/jq の個別観測は未実施。"
+created_at = 1796636034
+updated_at = 1796692131
+weight = 0.0
+rev = 1
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p harness-core --test attribution_readonly_failopen_red3_20261207 -- --ignored"
+rev = "cd8e1ca46ac19a01bdc123584f886ea72154f70d"
+observed_at = 1796636034
+detail = """
+exit 101: 0 passed; 3 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.11s
+     Running tests/attribution_readonly_failopen_red3_20261207.rs (target/debug/deps/attribution_readonly_failopen_red3_20261207-e4d7ec0ae1a542f2)
+error: test failed, to rerun pass `-p harness-core --test attribution_readonly_failopen_red3_20261207`"""
+
+[task.closure]
+reason = "fixed"
+
+[task.closure.green]
+runner = "cargo-test"
+cmd = "cargo test -p harness-core --test attribution_readonly_failopen_red3_20261207"
+exit = 0
+passed = 3
+rev = "3711060c7a38d18c34842f7d62d28b6a36b46d96"
+observed_at = 1796692119
+output_digest = "sha256:460739a60ae82daeaf11e3da73339c5ee7ac95bfdfca037774811eaee9d151af"
+excerpt = """
+
+running 3 tests
+test less_plus_bang_command_is_not_read_only ... ok
+test tree_recursive_is_not_read_only ... ok
+test path_qualified_program_is_not_read_only ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Compiling harness-core v0.2.175 (/home/hiroyuki_nakayama/src/.harness-worktrees/session-c6019131/crates/harness-core)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 11.55s
+     Running tests/attribution_readonly_failopen_red3_20261207.rs (target/debug/deps/attribution_readonly_failopen_red3_20261207-89546abf99fe5efd)
+"""
+
+[task.closure.red]
+rev = "4a80702ef1ba7f42c0502eeb866aebf6cbb4d1bc"
+kind = "not-executed"
+executed = false
+note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"
+
+[[task]]
+id = "892cf6fa"
+title = "blastguard tests subagent_no_ask::main_thread_ask_is_unchanged and relay_executed_cwd_after_cd use a command with dollar-f that shellexp denies before any Ask"
+project = "/home/hiroyuki_nakayama/src/harness"
+project_unresolved = false
+tags = [
+    "false-positive",
+    "p2",
+]
+touched_files = []
+status = "done"
+notes = "main 54a4c93e0。subagent_no_ask main_thread_ask_is_unchanged: left deny / right ask (tests/subagent_no_ask.rs:88)。relay_executed_cwd_after_cd は報告では2件失敗(queue ファイル無し)だが、私の環境ではその実行出力が表示上 elide され逐語では未確認。確認できた事実(一時テストでバイナリを子プロセス起動、削除済): ASK_CMD = for f in a b; do git checkout -- (dollar)f; done は main でも subagent でも shellexp の variable expansion banned (user ruling 2026-12-01/12-04) で deny となり、former Ask マーカーを含まない。subagent では relay queue も作られない。dollar を含まない同形 for f in a b; do git checkout -- a; done は main で 'former Ask, denied for autonomous operation' の deny、subagent で subagent deny+relay 文言。relay テストの cd_ask_cmd も同じ dollar-f を含む。結論: 実装の退行ではなく、ruling 2026-12-01/04 (shellexp, former Ask->Deny) でテストのコマンドが古くなった。直し方: コマンドから dollar を除く。"
+created_at = 1796636270
+updated_at = 1796692239
+weight = 0.0
+rev = 1
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p blastguard --test subagent_no_ask main_thread_ask_is_unchanged"
+rev = "0a26732f3276316d3d055e5e684e6e319cd2ff5a"
+observed_at = 1796636270
+detail = """
+exit 101: isplay a backtrace
+
+
+failures:
+    main_thread_ask_is_unchanged
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 6 filtered out; finished in 0.21s
+
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.21s
+     Running tests/subagent_no_ask.rs (target/debug/deps/subagent_no_ask-a48030e0f1fc4a33)
+error: test failed, to rerun pass `-p blastguard --test subagent_no_ask`"""
+
+[task.closure]
+reason = "fixed"
+
+[task.closure.green]
+runner = "cargo-test"
+cmd = "cargo test -p blastguard --test subagent_no_ask"
+exit = 0
+passed = 7
+rev = "a2047a591045c2fb9777ebd81218bce9c743b8d7"
+observed_at = 1796692215
+output_digest = "sha256:78d5c957bfd01f6b3ccb50b03f836cd20ad20d44c939026248df1417c527f1d7"
+excerpt = """
+
+running 7 tests
+test subagent_unreadable_payload_is_deny ... ok
+test main_thread_unreadable_payload_is_denied_not_asked ... ok
+test subagent_plain_deny_is_deny ... ok
+test subagent_with_null_agent_id_ask_becomes_deny ... ok
+test subagent_ask_becomes_deny ... ok
+test main_thread_former_ask_is_denied_not_asked ... ok
+test subagent_repeated_deny_stays_deny ... ok
+
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.26s
+
+   Compiling harness-core v0.2.175 (/home/hiroyuki_nakayama/src/.harness-worktrees/session-c6019131/crates/harness-core)
+   Compiling overwatch v0.2.135 (/home/hiroyuki_nakayama/src/.harness-worktrees/session-c6019131/crates/overwatch)
+   Compiling blastguard v0.2.1511 (/home/hiroyuki_nakayama/src/.harness-worktrees/session-c6019131/crates/blastguard)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 23.82s
+     Running tests/subagent_no_ask.rs (target/debug/deps/subagent_no_ask-baecd9a54c35b199)
+"""
+
+[task.closure.red]
+rev = "4a80702ef1ba7f42c0502eeb866aebf6cbb4d1bc"
+kind = "not-executed"
+executed = false
+note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"

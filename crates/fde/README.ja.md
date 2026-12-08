@@ -200,13 +200,14 @@ state dir は環境変数 `FDE_STATE_DIR`(設定済みかつ空でない場合)�
 
 ```
 <state_dir>/targets/<state_key>/
-  registration.json   {schema: 1, root, spec}                             fde begin が書く
+  registration.json   {schema: 1, root, spec, repo}                       fde begin が書く(repo = git common dir)
   ratification.json   {schema: 2, spec, fingerprint, head, dirty}         fde ratify が書く
   evidence.json       {schema: 2, records: [{fingerprint, req, kind, cmd, exit_code, head, dirty, ratified_head}, ...]}
                                                                           fde evidence red/green/pass が追記
 ```
 
 - `head` / `ratified_head` は 40 桁小文字 hex のコミット ID、`dirty` は bool。
+- 互換性: `registration.json` は `deny_unknown_fields` のため、旧バイナリ(0.1.56)は `repo` を含む新しい registration.json を読めず、fail-closed で deny になる(新旧バイナリを混在させない)。
 - 旧形式: `ratification.json` の schema 1(`{schema, spec, fingerprint}`)は読めるが evidence 系では判定不能
   (上記)。`evidence.json` の schema 1(記録に `head` / `dirty` なし)も読め、次の追記で schema 2 として書き直される
   (旧記録は `head` なしのまま)。schema 2 で `ratified_head` を持たない記録(この変更以前の fde が書いたもの)も読める
@@ -234,6 +235,10 @@ state dir は環境変数 `FDE_STATE_DIR`(設定済みかつ空でない場合)�
   マッチした全パスを canonicalize する。target に届くもの(symlink 経由を含む)が1つでもあれば deny、マッチ0件は
   リテラル扱い、展開不能(NotFound 以外の IO エラー等)は deny。
 - **登録済み target を削除すると**、その target は「消えた(gone)」扱いになり、無関係な作業は止めなくなるが、
+  (ただし per-repo: gone target は登録時に記録した repo〈git common dir〉と呼び出し側の repo〈Bash は cwd、Edit 系は
+  パスの最寄りの既存祖先〉が**両方わかっていて異なる**場合に限り、判定対象から完全に外れる。別 repo から元のパスを
+  直接指す呼び出しも allow になる〈2026-12-08 のユーザー裁定〉。片方でもわからなければ従来どおり対象に残り deny。
+  旧版 0.1.56 が登録した記録には repo が無いので常に対象に残る)
   元の root の下(Edit 系のパス・Bash の cwd・root を文字列で含む Bash・解決した語が root の下にある Bash)は
   deny され続け、`fde status <root>` は 1(`gone`)を返す。state dir を消すのは人間の `fde forget <root>` で、
   モデルには許されない。消えた target がある間は、解決できない語(`$`・安全でないグロブなど)を含む Bash と、語のパスの

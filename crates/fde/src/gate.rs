@@ -1,5 +1,6 @@
 //! PreToolUse gate: deny edits to registered targets that are not ratified,
-//! edits at the former path of a registered target that is gone, and the
+//! edits at the former path of a registered target that is gone (only when
+//! that target belongs to the call's own repo, see step 5), and the
 //! human-only `fde forget`.
 //!
 //! # Decision
@@ -41,7 +42,17 @@
 //! 5. Each registered target's root is stat'ed ([`crate::target::presence`],
 //!    `symlink_metadata`, before its ratification is looked at):
 //!    * `NotFound` — the target is *gone*, a determined fact. It is not
-//!      guarded and no git probe is made for it. Its own former path stays
+//!      guarded and no git probe is made for the target itself. Per-repo
+//!      scope: the target's repo (git common dir recorded in
+//!      `registration.json` at `fde begin`) is compared with the call's repo
+//!      (common dir of the Bash cwd, or of the nearest existing ancestor of
+//!      the edited path). Only when both are known and differ is the gone
+//!      target dropped from judgement entirely — even a call that names its
+//!      former path directly is allowed (user ruling 2026-12-08: another
+//!      repo's gone target is wholly irrelevant). If either side is unknown
+//!      (call not in a repo, git failure, no record from an older fde,
+//!      unreadable registration) the target stays in scope. Its own former
+//!      path then stays
 //!      denied, as a `Violation` whose reason
 //!      says it is gone and names `fde forget <root>`: an Edit-tool path
 //!      lying (as given, or canonicalized) under the recorded root, or a Bash

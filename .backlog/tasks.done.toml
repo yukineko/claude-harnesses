@@ -107564,3 +107564,74 @@ rev = "d728bb2197d6079edbe348eea016f4d6f605deab"
 kind = "not-executed"
 executed = false
 note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"
+
+[[task]]
+id = "84e30dc6"
+title = "判定不能を安全側にする: format 組み立て rm -rf /etc・source 先 GIT_WORK_TREE・dangling symlink の truncate"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "fail-open",
+    "blastguard",
+]
+touched_files = []
+status = "done"
+notes = "stale RED triage 2026-12-08。(1) python % / ruby format / awk sprintf の rm -rf /etc が偽の confined 主張つき Ask (Deny にする)。(2) . FILE; git rm settings.json で FILE が nested / 相対 / 64KiB 超 / 不在だと Allow、実行すると ~/.claude が消える。(3) /etc 向き dangling symlink への truncate が 偽の strictly inside Ask (redirect/touch は Deny)。RED: format_built_system_rm / source_git_work_tree_redirect / dangling_outward_symlink の *_red_20261208.rs。"
+created_at = 1796668528
+updated_at = 1796696693
+weight = 0.0
+issue_number = 2091
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2091"
+rev = 1
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p blastguard --test format_built_system_rm_red_20261208 --test source_git_work_tree_redirect_red_20261208 --test dangling_outward_symlink_red_20261208 --no-fail-fast -- --include-ignored"
+rev = "7999b8b1f62cbcef7ef64993dee7d03a09ad90fb"
+observed_at = 1796668528
+detail = """
+exit 101: arget/debug/deps/source_git_work_tree_redirect_red_20261208-6303537cbc33bba2)
+error: test failed, to rerun pass `-p blastguard --test source_git_work_tree_redirect_red_20261208`
+error: 3 targets failed:
+    `-p blastguard --test dangling_outward_symlink_red_20261208`
+    `-p blastguard --test format_built_system_rm_red_20261208`
+    `-p blastguard --test source_git_work_tree_redirect_red_20261208`"""
+
+[task.closure]
+reason = "fixed"
+
+[task.closure.green]
+runner = "cargo-test"
+cmd = "cargo test -p blastguard --test format_built_system_rm_red_20261208 --test dangling_outward_symlink_red_20261208"
+exit = 0
+passed = 5
+rev = "41f0c6b6380544f136df8204f4b3668a68ad6a33"
+observed_at = 1796696676
+output_digest = "sha256:f03e3b643e7d54349737027a921b29bf5998f27e1259ab56a1a5afe52dd5594a"
+excerpt = """
+
+running 3 tests
+test truncate_through_dangling_outward_symlink_is_deny_not_a_confined_ask ... ok
+test control_redirect_and_touch_through_the_link_are_deny ... ok
+test control_same_commands_on_a_plain_path_in_the_project_are_allow ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.34s
+
+
+running 2 tests
+test format_built_system_rm_is_deny_and_never_claims_confined ... ok
+test control_literal_and_other_formatter_spellings_are_deny ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.09s
+
+   Compiling blastguard v0.2.1516 (/home/hiroyuki_nakayama/src/.harness-worktrees/session-c6019131/crates/blastguard)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 16.44s
+     Running tests/dangling_outward_symlink_red_20261208.rs (target/debug/deps/dangling_outward_symlink_red_20261208-adefbda5508698f6)
+     Running tests/format_built_system_rm_red_20261208.rs (target/debug/deps/format_built_system_rm_red_20261208-4c05599ebddb4c6a)
+"""
+
+[task.closure.red]
+rev = "d7ea62ceb090cc5d06118cd9f52d3b36bbe201fd"
+kind = "not-executed"
+executed = false
+note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"

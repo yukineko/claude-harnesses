@@ -164,6 +164,11 @@ pub(super) fn program_call_verdict_keeping_argv_asks(
 fn program_calls(payload: &str, depth: usize, ctx: &Ctx<'_>, argv_asks: bool) -> Decision {
     let toks = lex(payload);
     let mut pending: Option<Decision> = None;
+    // System principle: a command line BUILT by a formatter (python `%`, `format`,
+    // `sprintf`) names its system target only in the formatter's arguments.
+    if let Some(deny) = formatted_line_system_mutation(&toks) {
+        return deny;
+    }
     for call in calls(&toks) {
         let last = call.name.rsplit('.').next().unwrap_or(&call.name);
         let strings = call.strings();
@@ -401,6 +406,93 @@ fn system_file_mutation(call: &str, words: &[&str]) -> Option<Decision> {
         }
     }
     None
+}
+
+/// System-harm Deny when a string literal with formatter placeholders
+/// (`%s`, `{}`), filled in order from the string literals that follow it up
+/// to the closing `)`, reads as a file mutator on a system directory.
+/// Only the literal fill is judged: a placeholder with no literal argument
+/// stays unfilled and nothing here denies on it.
+pub(in crate::detect) fn program_formatted_system_mutation(program: &str) -> Option<Decision> {
+    formatted_line_system_mutation(&lex(program))
+}
+
+fn formatted_line_system_mutation(toks: &[Tok]) -> Option<Decision> {
+    for (i, t) in toks.iter().enumerate() {
+        let Tok::Str(fmt) = t else { continue };
+        if !fmt.contains('%') && !fmt.contains('{') {
+            continue;
+        }
+        let mut args: Vec<&str> = Vec::new();
+        let mut depth = 0i32;
+        for t in toks.iter().skip(i + 1).take(32) {
+            match t {
+                Tok::Punct('(' | '[') => depth += 1,
+                Tok::Punct(')' | ']') => {
+                    depth -= 1;
+                    if depth < 0 {
+                        break;
+                    }
+                }
+                Tok::Str(a) => args.push(a.as_str()),
+                _ => {}
+            }
+        }
+        if args.is_empty() {
+            continue;
+        }
+        let line = fill_placeholders(fmt, &args);
+        for simple in split_simple_commands(&line) {
+            let words: Vec<String> = quote_aware_words(&simple)
+                .iter()
+                .map(|w| first_shell_word(w).unwrap_or_else(|| w.clone()))
+                .collect();
+            let refs: Vec<&str> = words.iter().map(String::as_str).collect();
+            if let Some(deny) = system_file_mutation("a formatted command line", &refs) {
+                return Some(deny);
+            }
+        }
+    }
+    None
+}
+
+/// `fmt` with each `%s`/`%d`/`%r` and each `{}` / `{0}` / `{name}` replaced, in
+/// order, by the next of `args` (a placeholder with no argument left stays).
+fn fill_placeholders(fmt: &str, args: &[&str]) -> String {
+    let chars: Vec<char> = fmt.chars().collect();
+    let mut out = String::new();
+    let mut next = args.iter();
+    let mut i = 0;
+    while i < chars.len() {
+        let c = chars[i];
+        if c == '%' && matches!(chars.get(i + 1), Some('s' | 'd' | 'r')) {
+            match next.next() {
+                Some(a) => out.push_str(a),
+                None => out.extend(&chars[i..i + 2]),
+            }
+            i += 2;
+            continue;
+        }
+        if c == '{' {
+            let close = chars[i..].iter().position(|&x| x == '}').map(|p| p + i);
+            if let Some(e) = close {
+                if chars[i + 1..e]
+                    .iter()
+                    .all(|x| x.is_alphanumeric() || *x == '_')
+                {
+                    match next.next() {
+                        Some(a) => out.push_str(a),
+                        None => out.extend(&chars[i..=e]),
+                    }
+                    i = e + 1;
+                    continue;
+                }
+            }
+        }
+        out.push(c);
+        i += 1;
+    }
+    out
 }
 
 /// `line` split at unquoted `;`, `&`, `|` and newlines. Only a model for the

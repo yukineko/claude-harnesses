@@ -36,6 +36,12 @@ pub(super) enum CwdState {
     /// "cannot determine" resolves to the RESTRICTIVE side, never `Allow` —
     /// see the `CwdState::Unknown` arm of [`advance_cwd_and_rewrite`].
     Unknown,
+    /// Like [`CwdState::Unknown`], but the directory is known to be one of two:
+    /// the previous one, or the literal `cd` target an UNRECOGNISED head carried
+    /// (`w0 cd / ; rm -rf etc`: if `w0` runs its arguments in this shell the
+    /// shell is now in `/`). A relative operand is judged in the carried
+    /// directory as well, so a system target there is not lost to the Ask.
+    UnknownOrMoved(String),
 }
 
 /// Strip a leading run of `(` and a trailing run of `)` from a single
@@ -250,7 +256,7 @@ pub(super) fn resolve_dir_token(
     let joined = match cwd {
         CwdState::Known(dir) => format!("{dir}/{tok}"),
         CwdState::Root => tok.to_string(),
-        CwdState::Unknown => return CwdState::Unknown,
+        CwdState::Unknown | CwdState::UnknownOrMoved(_) => return CwdState::Unknown,
     };
     known_dir(exclude::normalize(&joined))
 }
@@ -381,7 +387,22 @@ pub(super) fn advance_cwd_and_rewrite(
     // `w0 cd / ; rm -rf etc` be judged as `rm -rf <project>/etc`). This
     // segment itself still runs in the cwd it started in.
     let next_cwd = if unknown_head_may_move_cwd(head, rest) {
-        CwdState::Unknown
+        // The literal target of the first `cd`/`pushd` word behind the head, when
+        // it resolves (absolute or against the known cwd); else plain Unknown.
+        let carried = rest
+            .iter()
+            .position(|t| {
+                matches!(
+                    normalized_command(strip_edge_parens(t)).as_str(),
+                    "cd" | "pushd"
+                )
+            })
+            .and_then(|i| rest.get(i + 1))
+            .map(|t| resolve_dir_token(t, cwd, aliases));
+        match carried {
+            Some(CwdState::Known(dir)) => CwdState::UnknownOrMoved(dir),
+            _ => CwdState::Unknown,
+        }
     } else {
         cwd.clone()
     };
@@ -399,7 +420,7 @@ pub(super) fn advance_cwd_and_rewrite(
             });
             (rewritten, ask, next_cwd)
         }
-        CwdState::Unknown => {
+        CwdState::Unknown | CwdState::UnknownOrMoved(_) => {
             let targets = verb_targets(head, rest);
             if targets
                 .iter()
@@ -409,7 +430,13 @@ pub(super) fn advance_cwd_and_rewrite(
                     crate::facts::analysis_limit::class::CWD_UNKNOWN_RELATIVE,
                     head,
                 );
-                (seg.to_string(), Some(ask), next_cwd)
+                // The Ask stays; for a carried `cd` target the segment is also
+                // judged as if the `cd` had happened (system principle).
+                let judged = match cwd {
+                    CwdState::UnknownOrMoved(dir) => rewrite_relative_operands(seg, dir).0,
+                    _ => seg.to_string(),
+                };
+                (judged, Some(ask), next_cwd)
             } else {
                 (seg.to_string(), None, next_cwd)
             }

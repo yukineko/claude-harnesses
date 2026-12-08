@@ -35,7 +35,7 @@ pub(super) use python_file::{
     python_stdin_body_reading, python_written_program_verdict,
 };
 pub(super) use python_written_files::python_program_writes;
-pub(super) use shell_calls::python_body_segment_verdict;
+pub(super) use shell_calls::{program_formatted_system_mutation, python_body_segment_verdict};
 
 /// Non-shell interpreters that run an inline program supplied as a string
 /// argument (e.g. `python3 -c "…"`, `perl -e "…"`). Like a shell's `-c`, this

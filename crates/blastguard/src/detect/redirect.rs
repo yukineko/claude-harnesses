@@ -73,7 +73,7 @@ pub(super) fn place_redirect_target(
             dir.trim_end_matches('/'),
             joinable_redirect_name(&target)
         ))),
-        CwdState::Known(_) | CwdState::Unknown => Err(target),
+        CwdState::Known(_) | CwdState::Unknown | CwdState::UnknownOrMoved(_) => Err(target),
     }
 }
 

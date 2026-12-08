@@ -197,7 +197,8 @@ pub fn resolve(root: &Path) -> Trust {
 /// processes by an exclusive lock on a sibling lock file; failing to take that
 /// lock is an `Err`, never an unserialized write (which would lose a
 /// concurrent writer's entry). The new list is written atomically (tmp +
-/// fsync + rename), so a concurrent reader never sees a truncated file.
+/// rename), so a concurrent reader never sees a truncated file; the fsyncs
+/// happen after the lock is released but before `Ok` is returned.
 pub fn add(root: &Path) -> std::io::Result<PathBuf> {
     add_with_lock_timeout(root, LOCK_TIMEOUT)
 }
@@ -212,12 +213,19 @@ pub fn add_with_lock_timeout(
     let key = normalize(root);
     let key_str = key.to_string_lossy().into_owned();
 
-    let _lock = TrustLock::acquire(lock_timeout)?;
+    let lock = TrustLock::acquire(lock_timeout)?;
     let mut file = read_file_strict()?;
+    let mut written = None;
     if !file.trusted.iter().any(|t| t == &key_str) {
         file.trusted.push(key_str);
-        write_file(&file)?;
+        written = Some(write_file(&file)?);
     }
+    // The fsyncs run after the lock is released (see `write_file`). The
+    // directory fsync also runs when the entry already existed: that entry
+    // may have been renamed in by a writer whose fsyncs are still in flight,
+    // and `Ok` must not promise durability the caller does not have.
+    drop(lock);
+    make_durable(written)?;
     Ok(key)
 }
 
@@ -227,20 +235,26 @@ pub fn add_with_lock_timeout(
 /// remove".
 pub fn remove(root: &Path) -> std::io::Result<bool> {
     let key = normalize(root);
-    let _lock = TrustLock::acquire(LOCK_TIMEOUT)?;
+    let lock = TrustLock::acquire(LOCK_TIMEOUT)?;
     let mut file = read_file_strict()?;
     let before = file.trusted.len();
     file.trusted.retain(|t| Path::new(t) != key);
     let removed = file.trusted.len() != before;
+    let mut written = None;
     if removed {
-        write_file(&file)?;
+        written = Some(write_file(&file)?);
     }
+    // fsyncs after releasing the lock; same reasoning as in `add`.
+    drop(lock);
+    make_durable(written)?;
     Ok(removed)
 }
 
-/// Upper bound on waiting for the trust-list lock. Holders only do one small
-/// read + write, so hitting this means a stuck holder; the caller gets an
-/// `Err` rather than a write that races it.
+/// Upper bound on waiting for the trust-list lock *without any holder
+/// releasing it*. Holders only do one small read + write, so hitting this
+/// means a stuck holder; the caller gets an `Err` rather than a write that
+/// races it. The clock restarts each time a holder releases, so a long fair
+/// queue of healthy holders is not mistaken for a stuck one.
 const LOCK_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(10);
 const LOCK_BACKOFF: std::time::Duration = std::time::Duration::from_millis(5);
 
@@ -248,11 +262,69 @@ const LOCK_BACKOFF: std::time::Duration = std::time::Duration::from_millis(5);
 /// whole read-modify-write. `flock` belongs to the open file description, so
 /// it serializes threads of one process as well as separate processes, and it
 /// is released by the kernel when the holder exits — no stale-lock stealing.
+/// Threads of one process additionally queue fairly (see [`LOCK_QUEUE`]).
 struct TrustLock {
-    _file: std::fs::File,
+    file: Option<std::fs::File>,
+    ticket: u64,
+}
+
+/// In-process FIFO of waiters for the trust-list lock. `flock(LOCK_NB)`
+/// polling has no queue, so under contention an unlucky waiter can lose every
+/// race and time out even though no holder is stuck. Threads of this process
+/// therefore line up here first; only the front waiter polls `flock` (which
+/// then only contends with other processes), and the holder hands over by
+/// releasing the `flock` before leaving the queue.
+static LOCK_QUEUE: (std::sync::Mutex<LockQueue>, std::sync::Condvar) = (
+    std::sync::Mutex::new(LockQueue {
+        next: 0,
+        waiting: std::collections::VecDeque::new(),
+        released: 0,
+    }),
+    std::sync::Condvar::new(),
+);
+
+struct LockQueue {
+    next: u64,
+    waiting: std::collections::VecDeque<u64>,
+    /// Number of holders that completed and released the lock (progress).
+    released: u64,
+}
+
+fn queue_guard() -> std::sync::MutexGuard<'static, LockQueue> {
+    // A poisoned queue only means a thread panicked while holding the mutex;
+    // the queue data is still consistent (plain push/remove), so keep going.
+    LOCK_QUEUE.0.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+fn leave_queue(ticket: u64, released_lock: bool) {
+    let mut q = queue_guard();
+    if released_lock {
+        q.released += 1;
+    }
+    q.waiting.retain(|t| *t != ticket);
+    drop(q);
+    LOCK_QUEUE.1.notify_all();
+}
+
+impl Drop for TrustLock {
+    fn drop(&mut self) {
+        // Release the flock first so the next in line gets it on its first try.
+        drop(self.file.take());
+        leave_queue(self.ticket, true);
+    }
 }
 
 impl TrustLock {
+    fn timed_out(lock_timeout: std::time::Duration, path: &std::path::Path) -> std::io::Error {
+        std::io::Error::new(
+            std::io::ErrorKind::TimedOut,
+            format!(
+                "timed out after {lock_timeout:?} waiting for trust list lock {}",
+                path.display()
+            ),
+        )
+    }
+
     #[cfg(unix)]
     fn acquire(lock_timeout: std::time::Duration) -> std::io::Result<Self> {
         use std::os::unix::io::AsRawFd;
@@ -265,30 +337,63 @@ impl TrustLock {
             .truncate(false)
             .write(true)
             .open(&path)?;
-        let start = std::time::Instant::now();
+        // `start` is the last moment of observed progress. The timeout means
+        // "no holder released the lock for `lock_timeout`" (a stuck holder),
+        // not "my queue position took longer than `lock_timeout`": a fair
+        // queue of N waiters legitimately takes N x hold-time, so the clock
+        // restarts whenever any holder releases.
+        let mut start = std::time::Instant::now();
+        let (ticket, mut seen_releases) = {
+            let mut q = queue_guard();
+            let t = q.next;
+            q.next += 1;
+            q.waiting.push_back(t);
+            (t, q.released)
+        };
+        // Wait for our turn at the front of the in-process queue.
+        {
+            let mut q = queue_guard();
+            while q.waiting.front() != Some(&ticket) {
+                if q.released != seen_releases {
+                    seen_releases = q.released;
+                    start = std::time::Instant::now();
+                }
+                let Some(left) = lock_timeout.checked_sub(start.elapsed()) else {
+                    drop(q);
+                    leave_queue(ticket, false);
+                    return Err(Self::timed_out(lock_timeout, &path));
+                };
+                let (g, _) = LOCK_QUEUE
+                    .1
+                    .wait_timeout(q, left)
+                    .unwrap_or_else(|e| e.into_inner());
+                q = g;
+            }
+            // Our predecessor just left; polling flock starts a fresh window.
+            start = std::time::Instant::now();
+        }
         loop {
             // SAFETY: `file` owns a valid open descriptor for this call.
             let rc = unsafe { libc::flock(file.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB) };
             if rc == 0 {
-                return Ok(TrustLock { _file: file });
+                return Ok(TrustLock {
+                    file: Some(file),
+                    ticket,
+                });
             }
             let err = std::io::Error::last_os_error();
             let contended = err.kind() == std::io::ErrorKind::WouldBlock
                 || err.kind() == std::io::ErrorKind::Interrupted;
             if !contended {
+                leave_queue(ticket, false);
                 return Err(std::io::Error::new(
                     err.kind(),
                     format!("cannot lock trust list {}: {err}", path.display()),
                 ));
             }
             if start.elapsed() >= lock_timeout {
-                return Err(std::io::Error::new(
-                    std::io::ErrorKind::TimedOut,
-                    format!(
-                        "timed out after {lock_timeout:?} waiting for trust list lock {}",
-                        path.display()
-                    ),
-                ));
+                leave_queue(ticket, false);
+                return Err(Self::timed_out(lock_timeout, &path));
             }
             std::thread::sleep(LOCK_BACKOFF);
         }
@@ -305,10 +410,35 @@ impl TrustLock {
     }
 }
 
-/// Atomic replace: write a process-unique tmp file, fsync it, rename it over
-/// the trust list, then fsync the directory so the rename itself is durable.
-/// Callers hold [`TrustLock`].
-fn write_file(file: &TrustFile) -> std::io::Result<()> {
+/// Make a just-completed [`write_file`] durable: fsync the new file (if this
+/// call wrote one) and then the directory holding the trust list. Callers run
+/// this *after* releasing [`TrustLock`] and before reporting success. fsync is
+/// the dominant cost of an add (measured: 100-220 ms per fsync on a loaded
+/// disk, versus microseconds for the write and the rename), so holding the
+/// lock across it made a healthy holder look stuck to every waiter.
+fn make_durable(written: Option<std::fs::File>) -> std::io::Result<()> {
+    if let Some(f) = written {
+        f.sync_all()?;
+    }
+    let path = trust_path();
+    let parent = path
+        .parent()
+        .map(Path::to_path_buf)
+        .unwrap_or_else(|| PathBuf::from("."));
+    std::fs::File::open(&parent)?.sync_all()
+}
+
+/// Atomic replace: write a process-unique tmp file and rename it over the
+/// trust list, so a concurrent reader never sees a truncated file. Returns the
+/// open handle of the new file; the caller must run [`make_durable`] on it
+/// after releasing the lock and before reporting success. Callers hold
+/// [`TrustLock`].
+///
+/// Trade-off: the rename is visible before the data is fsynced, so a machine
+/// crash inside that window (the fsync duration) can leave a truncated or
+/// empty list -- earlier entries are lost, i.e. paths revert to untrusted.
+/// `Ok` is still only returned after both fsyncs complete.
+fn write_file(file: &TrustFile) -> std::io::Result<std::fs::File> {
     use std::io::Write;
     let path = trust_path();
     let parent = path
@@ -321,10 +451,8 @@ fn write_file(file: &TrustFile) -> std::io::Result<()> {
     let result = (|| {
         let mut f = std::fs::File::create(&tmp)?;
         f.write_all(body.as_bytes())?;
-        f.sync_all()?;
-        drop(f);
         std::fs::rename(&tmp, &path)?;
-        std::fs::File::open(&parent)?.sync_all()
+        Ok(f)
     })();
     if result.is_err() {
         let _ = std::fs::remove_file(&tmp);

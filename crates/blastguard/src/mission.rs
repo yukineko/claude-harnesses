@@ -384,10 +384,20 @@ pub fn apply(decision: Decision, cmd: Option<&str>, cwd: &str) -> Decision {
     };
     // Safe-shape allowlist (backlog 225d0cdf): complex syntax is Deny, never Allow.
     // An already-kept Deny keeps its own (more specific) reason.
-    if let (Decision::Allow, Some(c)) = (&resolved, cmd) {
+    // SUSPENDED (user ruling 2026-12-08 「最適化するまで動かないのも大問題」): 0.2.1539 stopped
+    // every session's daily work, so the check is off until it is tuned; only the mission
+    // KEEP (system / protected / main / internal) decides. See SAFE_SHAPE_ENFORCED.
+    if let (true, Decision::Allow, Some(c)) = (SAFE_SHAPE_ENFORCED, &resolved, cmd) {
         if let Some(reason) = crate::safe_shape::violation(c) {
             return Decision::Deny(reason);
         }
     }
     resolved
 }
+
+/// Whether the safe-shape allowlist ([`crate::safe_shape`]) is applied after the mission
+/// filter. `false` since user ruling 2026-12-08 (「最適化するまで動かないのも大問題」): the
+/// check is suspended — complex syntax, unknown words and interpreter `-c` are Allow again
+/// unless the mission KEEP denies them — until the allowlist is tuned against real usage
+/// (permissions.allow, the block log) and switched back on.
+pub const SAFE_SHAPE_ENFORCED: bool = false;

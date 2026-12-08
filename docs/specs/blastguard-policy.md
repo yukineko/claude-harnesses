@@ -142,6 +142,10 @@
   （未知構文・`$` 展開は下の「安全形の allowlist」で前段 Deny、2026-12-08 裁定・225d0cdf）。payload が読めない（`overlay-payload-unreadable`）・内部エラー
   （`overlay-internal-error`）・ルール読込失敗・panic（exit 2）は hook 自身の故障なので Deny
   （`Principle::Internal`）。
+- **【現在停止中】** 下記の安全形 allowlist は `mission::SAFE_SHAPE_ENFORCED = false` で**適用を停止**している
+  （ユーザー裁定 2026-12-08「最適化するまで動かないのも大問題」: 0.2.1539 が全セッションの日常作業を止めたため）。
+  現在の判定は使命フィルタ（system / 保護パス / main / 内部エラーだけ Deny）のみ。下の記述は再開時の仕様であり、
+  再開前に「表にない語は Allow」「sudo/timeout は Allow」「permissions.allow に一致するコマンドは止めない」を反映する。
 - **安全形の allowlist（backlog 225d0cdf, 裁定 2026-12-08 +「コマンド語 allowlist」）**: 「複雑なものは
   deny。その上で安全が保証されているものはできるだけallow」「安全を保証するためにblastguardを複雑にしすぎない」
   「認めることで派生するものが大量にでてつぶせないくらいならDenyにすべき」。`src/safe_shape.rs`

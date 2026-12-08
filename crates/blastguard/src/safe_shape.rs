@@ -499,11 +499,42 @@ fn check_cmd(words: &[Word]) -> Result<(), String> {
     if w.text.contains('/') && !w.text.starts_with('/') && !w.text.starts_with('~') {
         return Ok(());
     }
-    Err(refuse(
-        &format!("`{}` is not in the command allowlist", w.text),
-        "use an allowed command as a simple command, or put the logic in a script file and run that script",
-    ))
+    // A word outside the tables is allowed for now (user ruling 2026-12-08: 「その上で3」 —
+    // the allowlist-only mode stopped every session). Only the classes the rulings name stay
+    // refused: dynamic execution / nested shells / string-code interpreters / wrappers that
+    // run their arguments as another command.
+    if RULED_DENY.contains(&name) {
+        return Err(refuse(
+            &format!("`{}` runs other code or commands (ruled deny class)", w.text),
+            "use an allowed command as a simple command, or put the logic in a script file and run that script",
+        ));
+    }
+    if name == "rsync"
+        && args
+            .iter()
+            .any(|a| a.text.starts_with("-e") || a.text.starts_with("--rsh") || a.text.starts_with("--rs"))
+    {
+        return Err(refuse(
+            "`rsync -e` runs a command",
+            "use rsync without -e / --rsh as a simple command",
+        ));
+    }
+    Ok(())
 }
+
+/// Words refused even though unknown words are otherwise allowed (rulings 2026-12-08:
+/// eval / source / alias, nested shells, interpreters that run a code string, and wrappers
+/// whose arguments become another command — derivations that cannot be enumerated).
+const RULED_DENY: &[&str] = &[
+    // sudo / timeout / awk / pwsh are NOT here: user ruling 2026-12-08 「sudoとtimeoutはもどして。
+    // そもそもpermissionを通してるコマンドはもどして」 (awk / pwsh are in permissions.allow).
+    "eval", "source", ".", "alias", "unalias", "exec", "command", "builtin", "env", "xargs",
+    "doas", "su", "sg", "nohup", "time", "nice", "ionice", "setsid", "stdbuf", "taskset",
+    "unshare", "chroot", "flock", "script", "watch", "parallel", "busybox", "strace", "ltrace",
+    "nsenter", "runuser", "pkexec", "php", "deno", "bun", "lua", "luajit", "rscript", "Rscript",
+    "ipython", "irb", "tclsh", "wish", "osascript", "csh", "tcsh", "elvish", "nu", "xonsh",
+    "pypy", "pypy3", "jshell", "groovy", "scala", "expect", "socat",
+];
 
 #[allow(unused_assignments)] // end_word! also expands just before `return`
 fn scan(cmd: &str) -> Result<(), String> {

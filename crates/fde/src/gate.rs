@@ -1,5 +1,6 @@
 //! PreToolUse gate: deny edits to registered targets that are not ratified,
-//! edits at the former path of a registered target that is gone, and the
+//! edits at the former path of a registered target that is gone (only when
+//! that target belongs to the call's own repo, see step 5), and the
 //! human-only `fde forget`.
 //!
 //! # Decision
@@ -41,7 +42,17 @@
 //! 5. Each registered target's root is stat'ed ([`crate::target::presence`],
 //!    `symlink_metadata`, before its ratification is looked at):
 //!    * `NotFound` — the target is *gone*, a determined fact. It is not
-//!      guarded and no git probe is made for it. Its own former path stays
+//!      guarded and no git probe is made for the target itself. Per-repo
+//!      scope: the target's repo (git common dir recorded in
+//!      `registration.json` at `fde begin`) is compared with the call's repo
+//!      (common dir of the Bash cwd, or of the nearest existing ancestor of
+//!      the edited path). Only when both are known and differ is the gone
+//!      target dropped from judgement entirely — even a call that names its
+//!      former path directly is allowed (user ruling 2026-12-08: another
+//!      repo's gone target is wholly irrelevant). If either side is unknown
+//!      (call not in a repo, git failure, no record from an older fde,
+//!      unreadable registration) the target stays in scope. Its own former
+//!      path then stays
 //!      denied, as a `Violation` whose reason
 //!      says it is gone and names `fde forget <root>`: an Edit-tool path
 //!      lying (as given, or canonicalized) under the recorded root, or a Bash
@@ -775,12 +786,20 @@ fn evaluate_with(req: Request, state: &Path) -> Verdict {
     };
 
     let mut verdicts = Vec::new();
+    let mut call_repo: Option<Option<PathBuf>> = None;
     for t in &targets {
         // Step 5: a gone root is a determined fact; only its former path is
         // still denied. A root that cannot be stat'ed is undetermined.
         match target::presence(&t.root) {
             Determination::Known(target::Presence::Present) => {}
             Determination::Known(target::Presence::Gone) => {
+                // Per-repo scope: a gone target recorded as belonging to a
+                // different repo than this call's is not this session's
+                // concern. Anything undeterminable (unknown call repo,
+                // legacy / unreadable registration) stays in scope (deny).
+                if gone_target_is_foreign(state, &t.state_key, &checked, &mut call_repo) {
+                    continue;
+                }
                 match touches_gone(&checked, &t.root) {
                     Touch::Hit(hit) => {
                         if !fde_allowance {
@@ -847,6 +866,46 @@ fn evaluate_with(req: Request, state: &Path) -> Verdict {
         return Verdict::from_findings(Vec::new());
     }
     Verdict::worst_of(verdicts)
+}
+
+/// True only when it is *determined* that the gone target `key` belongs to a
+/// different git repo than the call: the call's repo (common dir of the Bash
+/// cwd, or of the nearest existing ancestor of the edited path) is known, the
+/// target's recorded repo is known, and they differ. Every other case
+/// (call not in a repo, git failure, no/unreadable record) is `false` =
+/// the target stays in scope (fail-closed). `cache` memoizes the call's repo.
+fn gone_target_is_foreign(
+    state: &Path,
+    key: &str,
+    checked: &Checked,
+    cache: &mut Option<Option<PathBuf>>,
+) -> bool {
+    if cache.is_none() {
+        let start: &Path = match checked {
+            Checked::Bash { cwd, .. } => cwd,
+            Checked::Path { path, .. } => path,
+        };
+        let mut found = None;
+        let mut dir = Some(start);
+        while let Some(d) = dir {
+            if d.is_dir() {
+                if let Determination::Known(p) = crate::git::common_dir(d) {
+                    found = Some(p);
+                }
+                break;
+            }
+            dir = d.parent();
+        }
+        *cache = Some(found);
+    }
+    // Call repo undeterminable: the target stays in scope (not foreign).
+    let Some(Some(call)) = cache.as_ref() else {
+        return false;
+    };
+    match ratify::registered_repo(state, key) {
+        Determination::Known(Some(r)) => &r != call,
+        _ => false,
+    }
 }
 
 /// The PreToolUse decision JSON for `verdict`: `allow` for `Clean`, `deny`

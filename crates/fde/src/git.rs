@@ -77,6 +77,41 @@ pub fn show_toplevel(dir: &Path) -> Determination<PathBuf> {
     Determination::known(top)
 }
 
+/// The canonical git common dir of the repository containing `dir`: the
+/// identity of "which repo" (all linked worktrees of one repo share it).
+/// Everything git or canonicalization cannot answer is `Undetermined`.
+pub fn common_dir(dir: &Path) -> Determination<PathBuf> {
+    let mut cmd = Command::new("git");
+    harness_core::git_env::scrub(&mut cmd);
+    cmd.current_dir(dir)
+        .args(["rev-parse", "--git-common-dir"])
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
+    let out = match boundary::run_with_timeout(&mut cmd, GIT_TIMEOUT) {
+        Determination::Known(out) => out,
+        Determination::Undetermined(why) => return Determination::Undetermined(why),
+    };
+    let text = match out.stdout_on_success() {
+        Determination::Known(t) => t,
+        Determination::Undetermined(why) => return Determination::Undetermined(why),
+    };
+    let line = text.strip_suffix('\n').unwrap_or(text.as_str());
+    if line.is_empty() {
+        return Determination::undetermined(format!(
+            "`git rev-parse --git-common-dir` in {} exited 0 but printed nothing",
+            dir.display()
+        ));
+    }
+    match dir.join(line).canonicalize() {
+        Ok(p) => Determination::known(p),
+        Err(e) => Determination::undetermined(format!(
+            "cannot canonicalize git common dir {line:?} of {}: {e}",
+            dir.display()
+        )),
+    }
+}
+
 /// A git command run at `dir` with the repo-relocating `GIT_*` variables
 /// removed, stdin null and both output pipes captured.
 fn git_at(dir: &Path, args: &[&str]) -> Command {

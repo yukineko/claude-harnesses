@@ -88,7 +88,6 @@ fn decision(out: &Output) -> Option<String> {
 const UNRESOLVABLE: &str = "cat notes.txt/x";
 
 #[test]
-#[ignore = "RED(00645676): fde state is machine-global; a gone target of another repo blocks this repo's gate"]
 fn other_repos_gone_target_does_not_block_this_repos_gate() {
     let l = Layout::new();
     let out = l.gate(&l.repo_a, UNRESOLVABLE);

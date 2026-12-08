@@ -90,6 +90,11 @@ struct Registration {
     schema: u32,
     root: PathBuf,
     spec: PathBuf,
+    /// Canonical git common dir of the target's repo at registration time
+    /// (absent: unknown, e.g. registered by an older fde, or git could not
+    /// answer — such a target is never treated as another repo's).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    repo: Option<PathBuf>,
 }
 
 /// `ratification.json` of either schema: `head` / `dirty` are present in
@@ -279,6 +284,21 @@ pub fn registered_targets(state_dir: &Path) -> Determination<Vec<ResolvedTarget>
     }
     targets.sort_by(|a, b| a.root.cmp(&b.root));
     Determination::known(targets)
+}
+
+/// The repo (canonical git common dir) recorded at registration for the
+/// target with state key `key`. `Known(None)` = none recorded (legacy or git
+/// could not answer then); `Undetermined` = registration unreadable.
+#[track_caller]
+pub fn registered_repo(state_dir: &Path, key: &str) -> Determination<Option<PathBuf>> {
+    let path = state::target_dir(state_dir, key).join(REGISTRATION_FILE);
+    match read_registration_file(&path) {
+        Determination::Known(Some(reg)) => Determination::known(reg.repo),
+        Determination::Known(None) => {
+            Determination::undetermined(format!("registration {} vanished", path.display()))
+        }
+        Determination::Undetermined(why) => Determination::Undetermined(why),
+    }
 }
 
 /// The target registered with exactly the root `candidate`, read from
@@ -511,10 +531,17 @@ pub fn begin(target: &ResolvedTarget, spec: &Path, state_dir: &Path) -> Verdict 
     {
         return why.into_verdict();
     }
+    // A target whose repo identity cannot be determined is not registered
+    // (fail-closed): the gate's per-repo scoping needs it recorded.
+    let repo = match crate::git::common_dir(&target.root) {
+        Determination::Known(p) => p,
+        Determination::Undetermined(why) => return why.into_verdict(),
+    };
     let reg = Registration {
         schema: SCHEMA,
         root: target.root.clone(),
         spec,
+        repo: Some(repo),
     };
     match state::write_json_atomic(&dir.join(REGISTRATION_FILE), &reg) {
         Determination::Known(()) => recorded(),

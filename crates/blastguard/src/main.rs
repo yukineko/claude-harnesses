@@ -65,7 +65,6 @@ use blastguard::scope::SafeRoots;
 use blastguard::{approve, bang_run, hookio, interactive, rule_id};
 use harness_core::blocklog;
 use harness_core::hook::{self, HookInput};
-use harness_core::relay;
 use overwatch::retro;
 use std::process::exit;
 
@@ -73,8 +72,7 @@ fn main() {
     // Minimal CLI surface: version/help/protects/retro short-circuit before touching stdin.
     // The PreToolUse hook runs with NO arguments (hooks/hooks.json); any
     // argument is a CLI call and must name a known subcommand. An unknown
-    // one — including the `relay` family, which moved to the askrelay
-    // plugin — fails loudly (exit 2 + stderr). Falling through to the
+    // one fails loudly (exit 2 + stderr). Falling through to the
     // stdin verdict path used to read an empty stdin and exit 0 silently,
     // which callers read as "the subcommand succeeded" (backlog 2026-11-18).
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -117,14 +115,6 @@ fn main() {
                 // asks again, which is the restrictive side.
                 // `run_hook` never returns — it exits 0 itself.
                 hook::run_hook(record_approval);
-            }
-            "relay" => {
-                eprintln!(
-                    "blastguard: the `relay` subcommand moved to the askrelay plugin; \
-                     nothing was done here. Use `askrelay {}` instead.",
-                    rest.join(" ")
-                );
-                exit(2);
             }
             other => {
                 eprintln!(
@@ -327,7 +317,6 @@ fn run() {
     // `agent_id` field, and a payload `HookInput::parse` rejects must still be
     // classified (see `payload_is_subagent` for the fail-closed rules).
     let subagent = harness_core::hook::payload_is_subagent(&raw);
-    let agent_id = payload_agent_id(&raw);
 
     let input = match HookInput::parse(&raw) {
         Some(i) => i,
@@ -346,7 +335,6 @@ fn run() {
                 None,
                 &raw,
                 subagent,
-                agent_id.as_deref(),
                 false,
                 &LearnCtx::default(),
             );
@@ -388,15 +376,7 @@ fn run() {
         learned,
     };
 
-    emit(
-        decision,
-        Some(&input),
-        &raw,
-        subagent,
-        agent_id.as_deref(),
-        driver,
-        &lc,
-    );
+    emit(decision, Some(&input), &raw, subagent, driver, &lc);
 }
 
 /// The learning shape of the call the detector just judged as `decision`
@@ -614,69 +594,6 @@ fn record_block(raw: &str, parsed: bool, block: &blocklog::Block<'_>) -> Option<
     Some(blocklog::unrecorded_note(&err))
 }
 
-/// The payload's `agent_id` as a string, for the relay record only. Subagent
-/// DETECTION stays with [`harness_core::hook::payload_is_subagent`]; this never
-/// decides anything.
-fn payload_agent_id(raw: &str) -> Option<String> {
-    serde_json::from_str::<serde_json::Value>(raw.trim())
-        .ok()?
-        .get("agent_id")?
-        .as_str()
-        .map(str::to_string)
-}
-
-/// Queue a subagent's hardened Ask for the main session and return the line
-/// appended to the printed deny reason (user ruling 2026-11-14:
-/// 「sub agentのAskはmainで裁定する」; see [`harness_core::relay`]).
-///
-/// `None` — nothing queued, nothing appended — when the main session could not
-/// ask either ([`interactive::ask_available`] is false: there is no human to
-/// adjudicate it, and the main thread's own Asks are hardened to Deny there
-/// too), or when the call is not a parsed Bash command (only a command string
-/// can be re-run verbatim).
-///
-/// This runs AFTER the verdict is decided and cannot change it: every outcome,
-/// including a panic in the queue write, is an annotation. A failed write is
-/// annotated rather than dropped, because a silently lost record would read
-/// as "nothing to relay".
-fn relay_annotation(
-    ask_reason: &str,
-    input: Option<&HookInput>,
-    agent_id: Option<&str>,
-) -> Option<String> {
-    if !interactive::ask_available() {
-        return None;
-    }
-    let input = input?;
-    let command = bash_command(input)?;
-    let session = relay::session_of(&input.session_id);
-    let cwd = input.cwd.clone();
-    let dir = relay::relay_dir();
-    let agent = agent_id.map(str::to_string);
-    let reason = ask_reason.to_string();
-    let queued = std::panic::catch_unwind(move || {
-        relay::queue(&dir, &session, agent.as_deref(), &cwd, &command, &reason)
-    });
-    Some(match queued {
-        Ok(Ok(id)) => format!(
-            "\n\nblastguard relay: queued for the main session as relay id {id} (user ruling \
-             「sub agentのAskはmainで裁定する」). Put the relay id, the cwd and the exact command \
-             in your report. The main session re-runs it under its own permission prompt and \
-             sends you the result."
-        ),
-        Ok(Err(why)) => format!(
-            "\n\nblastguard relay: WARNING this Ask could NOT be queued for the main session \
-             ({why}). Report the exact command and cwd to your parent agent yourself; the main \
-             session's Stop gate does not know about it."
-        ),
-        Err(_) => "\n\nblastguard relay: WARNING this Ask could NOT be queued for the main \
-                   session (internal error while writing the relay queue). Report the exact \
-                   command and cwd to your parent agent yourself; the main session's Stop gate \
-                   does not know about it."
-            .to_string(),
-    })
-}
-
 /// Turn an `Ask` into a `Deny` for a call made inside a subagent.
 ///
 /// Nobody can answer a permission prompt there (a background subagent waited
@@ -695,12 +612,10 @@ fn harden_for_subagent(decision: Decision) -> Decision {
 
 /// Harden, write the block log, print, and only then record telemetry.
 ///
-/// The block log ([`blocklog`], user ruling 2026-11-14) and the relay record
-/// (a subagent's queued Ask, [`relay_annotation`]; a main-session deny of a
-/// relayed command, [`relay_denial_annotation`]) are the writes that precede
-/// the print, so a failure to record can be surfaced in the printed reason;
-/// each is panic-guarded and can only append text to the reason, never change
-/// the verdict. Everything said below about
+/// The block log ([`blocklog`], user ruling 2026-11-14) is the write that
+/// precedes the print, so a failure to record can be surfaced in the printed
+/// reason; it is panic-guarded and can only append text to the reason, never
+/// change the verdict. Everything said below about
 /// telemetry concerns the overwatch ledger write, which stays after the print.
 ///
 /// # The order is the invariant
@@ -730,7 +645,6 @@ fn emit(
     input: Option<&HookInput>,
     raw: &str,
     subagent: bool,
-    agent_id: Option<&str>,
     driver: bool,
     lc: &LearnCtx,
 ) {
@@ -743,15 +657,11 @@ fn emit(
     // main thread and looks interactive, so this check comes FIRST and is not
     // overridable by `BLASTGUARD_ASK=always`.
     if subagent {
-        // Relay record (ruling 2026-11-14, 「sub agentのAskはmainで裁定する」): `Ask` only.
-        // 116fcf48: a mechanically re-issuable Ask stays a Deny, not relayed
-        // (`blastguard::subagent_rewrite`); not derivable -> relay, unchanged.
+        // 116fcf48: a mechanically re-issuable Ask becomes a Deny carrying the
+        // literal rewrite (`blastguard::subagent_rewrite`). The relay queue is
+        // gone (user ruling 2026-12-08); every other Ask is hardened to Deny.
         let rewritten = match &decision {
             Decision::Ask(r) => blastguard::subagent_rewrite::rewritable_deny(r, input),
-            _ => None,
-        };
-        let annotation = match (&decision, &rewritten) {
-            (Decision::Ask(reason), None) => relay_annotation(reason, input, agent_id),
             _ => None,
         };
         // The repeat-deny downgrade is skipped on purpose: inside a subagent
@@ -765,7 +675,7 @@ fn emit(
             rewritten.unwrap_or_else(|| harden_for_subagent(decision)),
             input,
             "subagent",
-            annotation.as_deref(),
+            None,
             lc.source(raw, kind),
         );
         return;
@@ -792,22 +702,12 @@ fn emit(
             )),
             other => other,
         };
-        let annotation = match &decision {
-            Decision::Deny(reason) => relay_denial_annotation(reason, input),
-            _ => None,
-        };
         let actor = if interactive::ask_available() {
             "interactive"
         } else {
             "headless"
         };
-        emit_line_annotated(
-            decision,
-            input,
-            actor,
-            annotation.as_deref(),
-            lc.source(raw, kind),
-        );
+        emit_line_annotated(decision, input, actor, None, lc.source(raw, kind));
         return;
     }
 
@@ -867,60 +767,7 @@ fn emit(
         other => (other, kind),
     };
 
-    // A main-session Deny of a Bash call may be the re-run of a relayed
-    // subagent Ask (backlog b72b1c4d): record it on the matching entry. The
-    // verdict is already fixed; this can only append a line to its reason.
-    let annotation = match &decision {
-        Decision::Deny(reason) => relay_denial_annotation(reason, input),
-        _ => None,
-    };
-    emit_line_annotated(
-        decision,
-        input,
-        actor,
-        annotation.as_deref(),
-        lc.source(raw, kind),
-    );
-}
-
-/// Record a main-session `Deny` on the relay entry whose `cwd` and command are
-/// byte-identical to this call's ([`relay::mark_denied`]) and return the line
-/// appended to the printed reason.
-///
-/// `None` when the call is not a parsed Bash command or no entry matched (an
-/// absent queue included). A queue that cannot be read or written, or a panic
-/// while doing so, records NOTHING (an undetermined match never marks an
-/// entry) and is annotated as a warning, so the failure to record is visible
-/// where the agent reads the deny. Runs after the verdict is decided and
-/// cannot change it.
-fn relay_denial_annotation(deny_reason: &str, input: Option<&HookInput>) -> Option<String> {
-    let input = input?;
-    let command = bash_command(input)?;
-    let session = relay::session_of(&input.session_id);
-    let cwd = input.cwd.clone();
-    let dir = relay::relay_dir();
-    let reason = deny_reason.to_string();
-    let marked = std::panic::catch_unwind(move || {
-        relay::mark_denied(&dir, &session, &cwd, &command, &reason)
-    });
-    match marked {
-        Ok(Ok(None)) => None,
-        Ok(Ok(Some(id))) => Some(format!(
-            "\n\nblastguard relay: this is the re-run of relayed subagent Ask {id}; the denial is \
-             recorded on it. It stays pending on this session's Stop until you record the outcome \
-             with `askrelay dismiss {id} --reason \"<why>\"` (and tell the subagent)."
-        )),
-        Ok(Err(why)) => Some(format!(
-            "\n\nblastguard relay: WARNING could not check or record whether this denied call is \
-             the re-run of a relayed subagent Ask ({why}); nothing was recorded."
-        )),
-        Err(_) => Some(
-            "\n\nblastguard relay: WARNING could not check or record whether this denied call is \
-             the re-run of a relayed subagent Ask (internal error while reading the relay \
-             queue); nothing was recorded."
-                .to_string(),
-        ),
-    }
+    emit_line_annotated(decision, input, actor, None, lc.source(raw, kind));
 }
 
 /// What the block log needs beyond the decision: the raw stdin payload (the

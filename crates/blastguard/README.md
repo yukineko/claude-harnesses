@@ -505,34 +505,12 @@ that lock's failure would have to resolve to `Undetermined` on every read.
 Writes go through temp + rename, so a reader never sees a half-written entry.
 
 
-## Subagent Ask relay: enqueue only (the relay itself moved to `askrelay`)
+## Subagent Ask
 
-User rulings, 2026-11-14 (verbatim): 「sub agentのAskはmainで裁定する」,
-「この仕組みはコードで強制する、どうせわすれる」, 「gateにそんな例外は追加してほしくない」.
-The relay's hooks (Stop, PostToolUse, PostToolUseFailure) and the `dismiss`
-command moved to the separate **`askrelay`** GATE plugin on 2026-11-17 (see
-`crates/askrelay/README.md`). blastguard keeps only two things:
-
-1. **Enqueue + deny note (PreToolUse).** Inside a subagent nobody can answer a
-   permission prompt, so an `Ask` is hardened to a `Deny` (`harden_for_subagent`,
-   unchanged). When it was a Bash `Ask` and the main session itself could ask
-   (`interactive::ask_available`), a `queued` record (id `bgr-<12 hex>`) is
-   appended to `~/.blastguard/relay/<session_id>.jsonl` (override:
-   `BLASTGUARD_RELAY_DIR`) through `harness_core::relay` — the queue format
-   shared with `askrelay` — and the id is appended to the printed deny reason.
-   A true `Deny`, a main-session `Ask`, and a headless subagent `Ask` are never
-   queued. If the record cannot be written the verdict is still `Deny`, and the
-   reason says the record failed and why.
-2. **Denial record.** A main-session `Deny` of a Bash call whose command and cwd
-   are byte-identical to a queued entry is recorded on it (`mark_denied`), and
-   the deny reason names `askrelay dismiss <id> --reason "<why>"`.
-
-**Fail-closed without askrelay.** `harden_for_subagent` stays here, so a
-subagent's `Ask` is still a `Deny` when `askrelay` is not installed or is
-disabled; what is lost then is only the main-session reminder (nothing blocks
-the main session's Stop on the queued entry). The queue path, the
-`BLASTGUARD_RELAY_DIR` variable, the `bgr-` id prefix and the JSONL format are
-unchanged.
+Inside a subagent nobody can answer a permission prompt, so an `Ask` is hardened
+to a `Deny` (`harden_for_subagent`). The relay queue that used to forward such an
+`Ask` to the main session (`harness_core::relay`, the `askrelay` plugin) was
+discarded by user ruling 2026-12-08; blastguard no longer writes any queue.
 
 
 ## Why it exists
@@ -567,15 +545,12 @@ The CLI surface is minimal: `--version` / `-V`, `--help` / `-h` and `--protects`
 (the gate's protection statement from `src/protection.rs`: PROTECTS / AGAINST /
 GROUNDS lines) short-circuit before stdin is touched; `retro` runs the
 [retrospective](#retrospective); `record-approval` reads a PostToolUse payload
-(the approval-memory recorder); `relay mark-executed | mark-relayed | stop |
-dismiss` is the [subagent Ask relay](#subagent-ask-relay-a-subagents-ask-is-adjudicated-in-the-main-session);
-otherwise it reads a PreToolUse payload from stdin.
+(the approval-memory recorder); otherwise it reads a PreToolUse payload from stdin.
 
 | env var | effect |
 |---|---|
 | `BLASTGUARD_ASK` | `never` / `always` / `auto` (default): whether an `ask` may be emitted or is hardened to `deny` (see [Design bias](#design-bias)) |
 | `BLASTGUARD_APPROVALS_DIR` | approval-memory store location (default `~/.blastguard/approvals`) |
-| `BLASTGUARD_RELAY_DIR` | subagent Ask relay queue location (default `~/.blastguard/relay`) |
 | `BLASTGUARD_BLOCK_LOG_DIR` | block log directory (default `~/.blastguard/blocks`; file `blocks.jsonl`) |
 | `CLAUDE_PROJECT_DIR`, `TMPDIR`, `HOME` | read by the hook to build the safe roots |
 | `CLAUDE_CODE_SESSION_ID` | keys the repeat-deny ledger |
@@ -622,10 +597,7 @@ The hooks (`hooks/hooks.json`): **PreToolUse** with matcher
 `Bash|Edit|Write|MultiEdit|NotebookEdit` (timeout 10) calls
 `${CLAUDE_PLUGIN_ROOT}/bin/blastguard`; **PostToolUse** with matcher `Bash`
 (timeout 10) calls `${CLAUDE_PLUGIN_ROOT}/bin/blastguard record-approval`.
-The subagent-Ask relay hooks (PostToolUse / PostToolUseFailure `mark-executed`,
-PostToolUse `SendMessage` `mark-relayed`, Stop `stop`) are no longer
-blastguard's: they belong to the `askrelay` plugin (`crates/askrelay`).
-blastguard only enqueues a subagent Ask and still denies it in the subagent.
+A subagent's Ask is denied in the subagent; there is no relay queue any more.
 `bin/blastguard` is a POSIX-sh launcher that execs the matching
 `blastguard-<os>-<arch>` build. If no build is bundled for the host platform,
 the launcher prints a warning to stderr **and emits a PreToolUse decision**
@@ -707,9 +679,7 @@ printed reason gets a paragraph containing `could NOT be recorded` with the
 error, and stderr warns too — a lost record is never silent. The overwatch
 ledger line below is still written.
 
-This is the complement of the relay: the relay queues only a subagent's Bash
-`Ask` for re-execution in the main session; the block log records every block,
-true `Deny`s and main-session `Ask`s included.
+The block log records every block, true `Deny`s and main-session `Ask`s included.
 
 ## Context recorded in the violation ledger (overwatch)
 

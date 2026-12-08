@@ -920,30 +920,12 @@ specguard の forge は LLM が生成した `test_cmd` を `sh -c` に渡す前�
 ```
 
 PostToolUse 側の `record-approval` は承認の記憶（上記）を昇格する recorder である。
-relay の Stop / PostToolUse / PostToolUseFailure hook は 2026-11-17 に別プラグイン
-`askrelay`（GATE crate。`crates/askrelay/README.ja.md`）へ移した。
-
-### subagent の Ask は main で裁定する（relay）— enqueue だけが blastguard に残る
-
-裁定（逐語、2026-11-14）: 「sub agentのAskはmainで裁定する」（本機能を統べる裁定）、
-「この仕組みはコードで強制する、どうせわすれる」、「gateにそんな例外は追加してほしくない」。
+### subagent の Ask
 
 subagent の中では誰も permission prompt に答えられないので、`Ask` は `Deny` に硬化される
-（`harden_for_subagent`。この判定は変えない）。blastguard に残るのは次の 2 つだけ:
-
-1. **記録（PreToolUse）** — subagent の Bash の `Ask` が硬化され、かつ main session 自身が
-   ask できる（`interactive::ask_available`）とき、`queued` レコード（id `bgr-<12 hex>`）を
-   `~/.blastguard/relay/<session_id>.jsonl`（`BLASTGUARD_RELAY_DIR` で上書き）へ
-   `harness_core::relay`（`askrelay` と共有する queue 形式）経由で追記し、id を deny 理由の末尾に付ける。
-   真の `Deny`（system harm を含む）・main session の `Ask`・headless session の subagent の `Ask` は
-   記録しない。記録に失敗しても判定は `Deny` のままで、失敗とその理由を deny 理由に書く（沈黙しない）。
-2. **拒否の記録** — main session の Bash `Deny` が queue 済み entry とコマンド・cwd バイト一致なら
-   その entry に denied を記録し、deny 理由に `askrelay dismiss <id> --reason "<理由>"` を案内する。
-
-**askrelay が無い・無効でも fail-closed**: `harden_for_subagent` は blastguard に残るので、
-subagent の `Ask` は `Deny` のままである。失われるのは main session の Stop を止めるリマインドだけ。
-queue のパス・`BLASTGUARD_RELAY_DIR`・`bgr-` id 接頭辞・JSONL 形式は変えていない。
-Stop / mark-executed / mark-relayed / dismiss の手順は `askrelay` の README を参照。
+（`harden_for_subagent`）。かつて `Ask` を main session へ転送した relay queue
+（`harness_core::relay`・`askrelay` plugin）は 2026-12-08 のユーザー裁定で廃止した。
+blastguard は queue に何も書かない。
 
 `bin/blastguard` はホストの OS / アーキテクチャに合う `blastguard-<os>-<arch>` を
 exec する POSIX-sh ランチャである。**該当プラットフォーム向けの同梱ビルドが無い場合は
@@ -956,10 +938,9 @@ stderr に警告を出したうえで「評価していない」旨の PreToolUs
 
 CLI 表面は最小限で、stdin を触る前に `--version` / `-V`、`--help` / `-h`、
 `--protects`（`src/protection.rs` の PROTECTS / AGAINST / GROUNDS を表示）が短絡する。
-サブコマンドは `retro`（事後検証、下記）と `record-approval`（PostToolUse の承認記録）と
-`relay ...` サブコマンドは `askrelay` へ移った（上記）。
+サブコマンドは `retro`（事後検証、下記）と `record-approval`（PostToolUse の承認記録）。
 環境変数: `BLASTGUARD_ASK`（ask の可否）、`BLASTGUARD_APPROVALS_DIR`（承認ストア）、
-`BLASTGUARD_RELAY_DIR`（relay queue）、`BLASTGUARD_BLOCK_LOG_DIR`（block log）、
+`BLASTGUARD_BLOCK_LOG_DIR`（block log）、
 `CLAUDE_PROJECT_DIR`・`TMPDIR`・`HOME`（安全ルートの構築）、`CLAUDE_CODE_SESSION_ID`
 （2 度目の deny の台帳）。
 
@@ -1091,8 +1072,7 @@ Deny が 0 件であることは弱い保証ではあるが事実である — �
 
 記録は判定が決まった後・表示の前に書く。判定は変えない。書けない（panic を含む）ときは、表示する
 理由に `could NOT be recorded` とエラーを付け、stderr にも警告する（記録の欠落を沈黙させない）。
-下の overwatch 台帳への記録も従来どおり行う。relay（subagent の Bash Ask を main で再実行させる
-queue）とは役割が違い、block log は真の `Deny` と main session の `Ask` も含む全 block を記録する。
+下の overwatch 台帳への記録も従来どおり行う。block log は真の `Deny` と main session の `Ask` も含む全 block を記録する。
 
 ## violation 台帳（overwatch）に残る文脈
 

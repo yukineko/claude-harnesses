@@ -310,7 +310,7 @@ pub fn catch_and_log<F: FnOnce() + UnwindSafe>(hook_name: &str, f: F) -> bool {
 /// measured discriminator is the payload: Claude Code adds `agent_id` (and
 /// `agent_type`) to a subagent's payload, and the main thread's carries
 /// neither. (Moved here from `blastguard::interactive` on 2026-11-17 so that
-/// blastguard and `askrelay` classify callers by one function.)
+/// blastguard and other plugins classify callers by one function.)
 ///
 /// Fail-closed (CLAUDE.md §3): the main thread is only recognised by the
 /// ABSENCE of both keys. Any presence counts as a subagent, whatever the value

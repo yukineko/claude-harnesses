@@ -1456,37 +1456,18 @@ forge・condukt のスケジューラが再利用）。
   1 entry = 1 行と表示順の不変を保証するが、曖昧さは無くさない（値は quote されない）。厳密な解析は `--json` を使う。
   exit: 0 = 成功（一致なし・ledger 不在を含み、不在は stderr に `no ledger at <path>`）、2 = 使い方の誤り、
   3 = ledger を特定・読めない／不正な行がある（有効な entry は出力したうえで `line <N>`）／stdout 書き込み失敗。
-- **relay（enqueue のみ。本体は `askrelay` へ移動 2026-11-17）** — subagent の Ask を main session で裁定させる relay
-  （ユーザー裁定 2026-11-14 逐語: 「sub agentのAskはmainで裁定する」「この仕組みはコードで強制する、どうせわすれる」
-  「gateにそんな例外は追加してほしくない」「gateもconduktも絶対に勝手に他のworktreeを参照してはならない」）。
-  Stop / PostToolUse / PostToolUseFailure の各 hook と `dismiss` は別 GATE プラグイン `askrelay` が持つ
-  （`crates/askrelay/README.ja.md`）。queue 形式・操作は `harness_core::relay`（blastguard と askrelay の共有）。
-  blastguard に残るのは次の 2 つだけ: (1) `main` の `emit` が subagent の **Bash の `Ask`** を `Deny` に硬化する
-  とき（`harden_for_subagent` は blastguard に残る）、`ask_available()` が真（main session が ask できる）なら
-  `queued`（id `bgr-<12 hex>`・ts・session_id・agent_id・cwd・command・Ask 理由）を
-  `~/.blastguard/relay/<session_id>.jsonl`（`BLASTGUARD_RELAY_DIR` で上書き）へ追記し、id を**表示する** deny 理由の末尾に付ける
-  （violation ledger へは付加前の理由を記録するので `rule_id` は動かない）。`Deny`（system harm を含む）・main の `Ask`・
-  headless の subagent `Ask` は記録しない。書き込み失敗・panic でも判定は `Deny` のままで、失敗を deny 理由に明記する。
+- **subagent の Ask（relay は 2026-12-08 のユーザー裁定で廃止）** — `main` の `emit` は subagent の **Bash の `Ask`** を
+  `Deny` に硬化する（`harden_for_subagent`）。かつて存在した main session への relay queue
+  （`harness_core::relay`・`askrelay` plugin）は撤去済みで、blastguard は queue に書かない。
   **例外（0.2.1496、backlog 116fcf48、ユーザー裁定 2026-12-07「出しなおせばいいのに何度も対処させないでほしい」）**:
-  書き直し方を機械的に導ける subagent の `Ask` は、`Deny` のまま relay せず（`queued` を書かない）、理由は
+  書き直し方を機械的に導ける subagent の `Ask` は、`Deny` のまま、理由は
   `pipeline_overlay` の site `subagent_rewritable_deny`（「人間の判断は不要、下記のとおり出しなおす」）にする。
   対象は `src/subagent_rewrite.rs` の 3 形のみ: (A) 絶対パスの直接実行で、素の名前が **PATH を実際に引いて**
   同一ファイル（canonical 一致）に解決され、絶対パスがコマンドの 1 語として現れる、(B) `cat > F <<'D' … D` + `python3 F` で、
   本体が許可 import（re/pathlib/sys/io/json/textwrap）のみ・禁止 token 無し・ソース拡張子の file を書き換えるもの
   → Edit tool を案内、(C) `python3 -m MOD …`（単純コマンド）で `MOD` が PATH 上の実行ファイル。
-  PATH 不明・lookup 失敗・形が合わない・system harm・panic は `None` で従来の relay 経路。Allow へは変えない。
+  PATH 不明・lookup 失敗・形が合わない・system harm・panic は `None` で、通常の subagent 硬化（`Ask`→`Deny`）。Allow へは変えない。
   テスト: `tests/backlog_20261207_subagent_rewritable_deny_no_relay.rs`、`tests/subagent_rewrite_hint_fallback_116fcf48.rs`。
-  (2) main session の Bash `Deny` が queue 済み entry と command・cwd バイト一致なら `denied` を記録し、
-  deny 理由に `askrelay dismiss <id> --reason "<why>"` を案内する。askrelay が無い・無効でも subagent の `Ask` は
-  `Deny` のまま（fail-closed）で、失われるのは main の Stop を止めるリマインドだけ。
-  **信頼境界（backlog #1808）**: queue は信頼できる経路ではない — どのローカルプロセスでも任意の session の
-  queue ファイルに追記できる。書き手である blastguard は信頼しないまま変更せず、読み手（askrelay の Stop /
-  mark-executed / mark-relayed / dismiss）が payload の `transcript_path`（session transcript が信頼の根）で
-  行ごとに Verified（行の `session_id` がファイルの session と一致し、`agent_id` の sidechain
-  `<session>/subagents/agent-<id>.jsonl` が存在）/ Refuted / Undetermined を判定する。Refuted は Stop を
-  block せず、Undetermined は実行手順なしで block する。(2) の `mark_denied` は transcript を受け取らないので
-  行の `session_id` 不一致だけを除外する（`denied` は entry を解決しない）。実在する `agent_id` を名乗る偽造行は
-  Verified になり、この設計では検出しない。詳細は `crates/harness-core/src/relay.rs` の module doc。
 - **`blocklog`**（実装は `harness_core::blocklog`。2026-11-17 に blastguard から移設、blastguard は呼び出しのみ）— block log（ユーザー裁定 2026-11-14 逐語:「…完全なコマンドが残っていないため、
   これ以上は切り分けられません。というのは大変愚かなので記録をとること。止めたなら止めた責任をとる」）。
   表示した `Deny` / `Ask` ごとに 1 行を overwatch に依存せず `~/.blastguard/blocks/blocks.jsonl`

@@ -1,6 +1,6 @@
 //! Machine-derivable rewrite hints for a subagent's blastguard Ask (backlog 116fcf48).
 //!
-//! A subagent's Ask is printed as a Deny and, normally, relayed to a human. A few
+//! A subagent's Ask is printed as a Deny (nobody can answer it). A few
 //! Asks need no human judgment: the same effect can be re-issued in a spelling
 //! blastguard can judge. This module derives that spelling, and ONLY when every
 //! fact it relies on is observed:
@@ -16,9 +16,9 @@
 //!   runs a module": an executable `MOD` must exist on PATH.
 //!
 //! A hint never changes a verdict (the Deny stays a Deny); it only selects the
-//! reason wording and skips the relay. Anything not derivable — a missing PATH,
-//! a lookup that fails, an unparsable shape, a body outside the closed set — is
-//! `None`, which keeps the existing relay path. This holds no verdict.
+//! reason wording. Anything not derivable — a missing PATH, a lookup that
+//! fails, an unparsable shape, a body outside the closed set — is `None`, which
+//! keeps the generic hardened Deny. This holds no verdict.
 
 use std::path::{Path, PathBuf};
 
@@ -47,7 +47,7 @@ pub fn rewrite_hint(
 
 /// The Deny a subagent gets for a derivable rewrite (overlay site
 /// `subagent_rewritable_deny`), derived against the process PATH. `None` — also
-/// on a panic while deriving — keeps the relay path; it is never a verdict.
+/// on a panic while deriving — keeps the generic hardened Deny; it is never a verdict.
 pub fn rewritable_deny(reason: &str, input: Option<&HookInput>) -> Option<Decision> {
     let input = input?;
     if input.tool_name != "Bash" {

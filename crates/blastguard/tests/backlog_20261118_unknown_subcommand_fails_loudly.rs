@@ -1,7 +1,6 @@
 //! backlog 2026-11-18: the blastguard binary exits 0 with no output for an
-//! unknown subcommand (observed on 0.2.675 and 0.2.690). The relay
-//! subcommands moved to the `askrelay` plugin, so `blastguard relay dismiss
-//! <id> --reason x` prints nothing, records nothing, and looks like success.
+//! unknown subcommand (observed on 0.2.675 and 0.2.690), which reads as
+//! "the subcommand succeeded" although nothing was done.
 //!
 //! Repro: cargo test -p blastguard --test backlog_20261118_unknown_subcommand_fails_loudly
 
@@ -67,27 +66,6 @@ fn unknown_subcommand_exits_nonzero_with_stderr() {
     assert!(
         !r.stderr().trim().is_empty(),
         "unknown subcommand must explain itself on stderr, got empty stderr"
-    );
-}
-
-#[test]
-fn moved_relay_subcommand_exits_nonzero_and_names_askrelay() {
-    let r = run(
-        "relay",
-        &["relay", "dismiss", "bgr-000000000000", "--reason", "x"],
-        "",
-    );
-    let code = r.out.status.code();
-    assert!(
-        code.is_some() && code != Some(0),
-        "moved `relay` subcommand must exit non-zero, got {code:?} (stdout={:?} stderr={:?})",
-        r.stdout(),
-        r.stderr()
-    );
-    let both = format!("{}{}", r.stdout(), r.stderr());
-    assert!(
-        both.contains("askrelay"),
-        "output must point at the askrelay plugin, got {both:?}"
     );
 }
 

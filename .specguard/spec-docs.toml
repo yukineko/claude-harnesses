@@ -1510,3 +1510,8 @@ reason = "relay section exception (0.2.1496, backlog 116fcf48): subagent Ask who
 path = "crates/blastguard/src/mission.rs"
 doc = "docs/specs/blastguard-policy.md"
 reason = "使命フィルタ節 (ruling 2026-12-08): 最終 Deny/Ask を KEEP 許可リスト (system / protected / main 破壊 / 内部エラー) に入るルール id だけ Deny に残し、それ以外は Allow。Ask は返さない。"
+
+[[spec]]
+path = "crates/blastguard/src/safe_shape.rs"
+doc = "docs/specs/blastguard-policy.md"
+reason = "安全形の allowlist 節 (backlog 225d0cdf, ruling 2026-12-08): 構文の allowlist とコマンド語 allowlist・語ごとの許可表で、外れたものは advisory 付き Deny。既知の穴も同節に列挙。"

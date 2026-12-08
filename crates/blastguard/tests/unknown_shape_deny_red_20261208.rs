@@ -121,7 +121,7 @@ fn check(tag: &str, e: &Env, cmds: &[&str], want_allow: bool) {
 }
 
 #[test]
-#[ignore = "RED(a8435fa3): unknown shapes ( ), { ; }, fn def, `;` list are Allow; must be Deny (rewrite as simple command / && chain)"]
+#[ignore = "RED(225d0cdf): unknown shapes ( ), { ; }, fn def, `;` list are Allow; must be Deny (rewrite as simple command / && chain)"]
 fn red_unknown_shapes_are_not_allow() {
     let e = env_prod("shapes");
     check(

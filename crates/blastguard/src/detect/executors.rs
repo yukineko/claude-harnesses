@@ -23,9 +23,9 @@
 use super::payload::shell_word_token_span;
 use super::{
     analyze_shell_payload, depth_exhausted, faithful_tail, first_shell_word, git_verdict,
-    is_assignment, is_code_interpreter, is_shell, is_short_flag, payloads_after,
-    program_formatted_system_mutation, quote_aware_words, unknown_verb_protected_ask,
-    unquote_literal_value, word_separators_lost, Ctx, VerdictAcc, MAX_SHELL_DEPTH,
+    is_assignment, is_code_interpreter, is_shell, is_short_flag, payloads_after, quote_aware_words,
+    unknown_verb_protected_ask, unquote_literal_value, word_separators_lost, Ctx, VerdictAcc,
+    MAX_SHELL_DEPTH,
 };
 use crate::facts::executors::{
     self as xf, ExecutorsFacts, PAYLOAD_ASK, PAYLOAD_CLEAR, PAYLOAD_DENY,
@@ -115,11 +115,6 @@ pub(super) fn is_awk(cmd: &str) -> bool {
 pub(super) fn analyze_awk(cmd: &str, rest: &[&str], depth: usize, ctx: &Ctx<'_>) -> Decision {
     let mut facts = ExecutorsFacts::new("awk", xf::SITE_AWK);
     for program in awk_programs(rest) {
-        // System principle: a command line built by `sprintf` names its target
-        // only in the arguments (`sprintf("<cmd> %s", "/etc")`).
-        if let Some(deny) = program_formatted_system_mutation(&program) {
-            return deny;
-        }
         awk_program_facts(&mut facts, cmd, &program, depth, ctx);
         if facts.payload_refused() {
             return judge(&facts);

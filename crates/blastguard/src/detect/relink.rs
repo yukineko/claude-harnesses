@@ -1156,7 +1156,7 @@ fn absolute(word: &str, cwd: &CwdState, base: Option<&str>) -> Option<String> {
         CwdState::Root => base.to_string(),
         CwdState::Known(d) if d.starts_with('/') => d.clone(),
         CwdState::Known(d) => format!("{base}/{d}"),
-        CwdState::Unknown | CwdState::UnknownOrMoved(_) => return None,
+        CwdState::Unknown => return None,
     };
     Some(exclude::normalize(&format!(
         "{}/{word}",

@@ -198,8 +198,7 @@ use redirect_call::{judge_observed, op_of};
 
 use interpreter::{
     analyze_code_interpreter, interpreter_code_verdict, irreversible_git_subcommand,
-    is_code_interpreter, program_formatted_system_mutation, quoted_string_literals,
-    strip_version_suffix, PythonReader,
+    is_code_interpreter, quoted_string_literals, strip_version_suffix, PythonReader,
 };
 
 use payload::{
@@ -1338,7 +1337,7 @@ cannot tell whether it is a protected gate/config file or a system directory"
         let seg_ctx = match &cwd {
             CwdState::Root => ctx.clone(),
             CwdState::Known(dir) => ctx.after_cd(dir),
-            CwdState::Unknown | CwdState::UnknownOrMoved(_) => ctx.after_unknown_cd(),
+            CwdState::Unknown => ctx.after_unknown_cd(),
         };
         // A view that does not line up with this segment would mean the two
         // splitters disagree; judge the raw segment exactly as before rather

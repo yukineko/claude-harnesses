@@ -193,7 +193,7 @@ fn git_may_write_on_line(text: &str) -> bool {
     statements(text).iter().any(|st| {
         st.iter().enumerate().any(|(at, w)| {
             is_git_word(w)
-                && git_subcommand(st, at).map_or(true, |i| !READ_ONLY.contains(&st[i].as_str()))
+                && git_subcommand(st, at).is_none_or(|i| !READ_ONLY.contains(&st[i].as_str()))
         })
     })
 }

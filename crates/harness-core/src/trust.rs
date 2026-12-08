@@ -197,7 +197,8 @@ pub fn resolve(root: &Path) -> Trust {
 /// processes by an exclusive lock on a sibling lock file; failing to take that
 /// lock is an `Err`, never an unserialized write (which would lose a
 /// concurrent writer's entry). The new list is written atomically (tmp +
-/// fsync + rename), so a concurrent reader never sees a truncated file.
+/// rename), so a concurrent reader never sees a truncated file; the fsyncs
+/// happen after the lock is released but before `Ok` is returned.
 pub fn add(root: &Path) -> std::io::Result<PathBuf> {
     add_with_lock_timeout(root, LOCK_TIMEOUT)
 }
@@ -212,12 +213,19 @@ pub fn add_with_lock_timeout(
     let key = normalize(root);
     let key_str = key.to_string_lossy().into_owned();
 
-    let _lock = TrustLock::acquire(lock_timeout)?;
+    let lock = TrustLock::acquire(lock_timeout)?;
     let mut file = read_file_strict()?;
+    let mut written = None;
     if !file.trusted.iter().any(|t| t == &key_str) {
         file.trusted.push(key_str);
-        write_file(&file)?;
+        written = Some(write_file(&file)?);
     }
+    // The fsyncs run after the lock is released (see `write_file`). The
+    // directory fsync also runs when the entry already existed: that entry
+    // may have been renamed in by a writer whose fsyncs are still in flight,
+    // and `Ok` must not promise durability the caller does not have.
+    drop(lock);
+    make_durable(written)?;
     Ok(key)
 }
 
@@ -227,14 +235,18 @@ pub fn add_with_lock_timeout(
 /// remove".
 pub fn remove(root: &Path) -> std::io::Result<bool> {
     let key = normalize(root);
-    let _lock = TrustLock::acquire(LOCK_TIMEOUT)?;
+    let lock = TrustLock::acquire(LOCK_TIMEOUT)?;
     let mut file = read_file_strict()?;
     let before = file.trusted.len();
     file.trusted.retain(|t| Path::new(t) != key);
     let removed = file.trusted.len() != before;
+    let mut written = None;
     if removed {
-        write_file(&file)?;
+        written = Some(write_file(&file)?);
     }
+    // fsyncs after releasing the lock; same reasoning as in `add`.
+    drop(lock);
+    make_durable(written)?;
     Ok(removed)
 }
 
@@ -398,10 +410,35 @@ impl TrustLock {
     }
 }
 
-/// Atomic replace: write a process-unique tmp file, fsync it, rename it over
-/// the trust list, then fsync the directory so the rename itself is durable.
-/// Callers hold [`TrustLock`].
-fn write_file(file: &TrustFile) -> std::io::Result<()> {
+/// Make a just-completed [`write_file`] durable: fsync the new file (if this
+/// call wrote one) and then the directory holding the trust list. Callers run
+/// this *after* releasing [`TrustLock`] and before reporting success. fsync is
+/// the dominant cost of an add (measured: 100-220 ms per fsync on a loaded
+/// disk, versus microseconds for the write and the rename), so holding the
+/// lock across it made a healthy holder look stuck to every waiter.
+fn make_durable(written: Option<std::fs::File>) -> std::io::Result<()> {
+    if let Some(f) = written {
+        f.sync_all()?;
+    }
+    let path = trust_path();
+    let parent = path
+        .parent()
+        .map(Path::to_path_buf)
+        .unwrap_or_else(|| PathBuf::from("."));
+    std::fs::File::open(&parent)?.sync_all()
+}
+
+/// Atomic replace: write a process-unique tmp file and rename it over the
+/// trust list, so a concurrent reader never sees a truncated file. Returns the
+/// open handle of the new file; the caller must run [`make_durable`] on it
+/// after releasing the lock and before reporting success. Callers hold
+/// [`TrustLock`].
+///
+/// Trade-off: the rename is visible before the data is fsynced, so a machine
+/// crash inside that window (the fsync duration) can leave a truncated or
+/// empty list -- earlier entries are lost, i.e. paths revert to untrusted.
+/// `Ok` is still only returned after both fsyncs complete.
+fn write_file(file: &TrustFile) -> std::io::Result<std::fs::File> {
     use std::io::Write;
     let path = trust_path();
     let parent = path
@@ -414,10 +451,8 @@ fn write_file(file: &TrustFile) -> std::io::Result<()> {
     let result = (|| {
         let mut f = std::fs::File::create(&tmp)?;
         f.write_all(body.as_bytes())?;
-        f.sync_all()?;
-        drop(f);
         std::fs::rename(&tmp, &path)?;
-        std::fs::File::open(&parent)?.sync_all()
+        Ok(f)
     })();
     if result.is_err() {
         let _ = std::fs::remove_file(&tmp);

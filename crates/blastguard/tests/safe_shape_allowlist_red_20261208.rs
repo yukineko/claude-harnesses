@@ -326,37 +326,30 @@ fn a_safe_glob_allow() {
 // ------------------------------------------------- B: technical syntax -> deny
 
 #[test]
-#[ignore = "RED(225d0cdf): safe-shape allowlist 2026-12-08"]
 fn b_variable_expansion_deny() {
     Fx::new("b1").assert_deny(&s(&["echo $HOME", "F=a; cat $F", "echo \"${X}\""]));
 }
 #[test]
-#[ignore = "RED(225d0cdf): safe-shape allowlist 2026-12-08"]
 fn b_command_substitution_deny() {
     Fx::new("b2").assert_deny(&s(&["echo $(date)", "echo `date`"]));
 }
 #[test]
-#[ignore = "RED(225d0cdf): safe-shape allowlist 2026-12-08"]
 fn b_brace_expansion_deny() {
     Fx::new("b3").assert_deny(&s(&["echo {a,b}", "cp src/{a,b} dst/"]));
 }
 #[test]
-#[ignore = "RED(225d0cdf): safe-shape allowlist 2026-12-08"]
 fn b_subshell_and_brace_group_deny() {
     Fx::new("b4").assert_deny(&s(&["( cd x && ls )", "{ ls; pwd; }"]));
 }
 #[test]
-#[ignore = "RED(225d0cdf): safe-shape allowlist 2026-12-08"]
 fn b_function_definition_deny() {
     Fx::new("b5").assert_deny(&s(&["f() { ls; }; f"]));
 }
 #[test]
-#[ignore = "RED(225d0cdf): safe-shape allowlist 2026-12-08"]
 fn b_list_separators_deny() {
     Fx::new("b6").assert_deny(&s(&["ls; pwd", "ls || pwd", "sleep 1 &", "ls\npwd"]));
 }
 #[test]
-#[ignore = "RED(225d0cdf): safe-shape allowlist 2026-12-08"]
 fn b_control_flow_deny() {
     Fx::new("b7").assert_deny(&s(&[
         "for f in a b; do echo x; done",
@@ -366,7 +359,6 @@ fn b_control_flow_deny() {
     ]));
 }
 #[test]
-#[ignore = "RED(225d0cdf): safe-shape allowlist 2026-12-08"]
 fn b_eval_procsubst_alias_deny() {
     Fx::new("b8").assert_deny(&s(&[
         "eval 'ls'",
@@ -375,7 +367,6 @@ fn b_eval_procsubst_alias_deny() {
     ]));
 }
 #[test]
-#[ignore = "RED(225d0cdf): safe-shape allowlist 2026-12-08"]
 fn b_unquoted_heredoc_deny() {
     Fx::new("b9").assert_deny(&s(&["cat <<EOF\nhello $HOME\nEOF"]));
 }
@@ -383,7 +374,6 @@ fn b_unquoted_heredoc_deny() {
 /// Ruling 2026-12-08: "commandのadvisoryはあってもいい". Every B deny should
 /// say how to rewrite (mentions "simple command" or "&&"); wording not fixed.
 #[test]
-#[ignore = "RED(225d0cdf): safe-shape allowlist 2026-12-08"]
 fn b_deny_reason_advises_rewrite() {
     let fx = Fx::new("b10");
     let cmds = s(&[

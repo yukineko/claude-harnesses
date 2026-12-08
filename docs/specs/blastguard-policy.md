@@ -138,11 +138,20 @@
   再帰・glob・ディレクトリ削除（`rm-main-tree`）、main の `.git/` 内への書き込み。
   Rust 側で組み立てる reason は `KEEP_SRC_REASON_PREFIXES` と system-harm 印で判定する。
 - **Ask は存在しない**: Ask は必ず Deny か Allow に解決する。KEEP 外の Ask は Allow。
-- **判定不能は Allow、hook の故障は Deny**: analysis limit・未知構文・`$` 展開（`varexp-forbidden`）は
-  hook の故障ではなく KEEP 外なので Allow。`$` を含んでも literal に system / protected パスが見える
-  ものは KEEP ルールで Deny のまま。payload が読めない（`overlay-payload-unreadable`）・内部エラー
+- **判定不能は Allow、hook の故障は Deny**: analysis limit は hook の故障ではなく KEEP 外なので Allow
+  （未知構文・`$` 展開は下の「安全形の allowlist」で前段 Deny、2026-12-08 裁定・225d0cdf）。payload が読めない（`overlay-payload-unreadable`）・内部エラー
   （`overlay-internal-error`）・ルール読込失敗・panic（exit 2）は hook 自身の故障なので Deny
   （`Principle::Internal`）。
+- **安全形の allowlist（backlog 225d0cdf, 裁定 2026-12-08）**: 「複雑なものはdeny。その上で安全が
+  保証されているものはできるだけallow」「安全を保証するためにblastguardを複雑にしすぎない」。
+  `src/safe_shape.rs`（`mission::apply` が Allow に解決した Bash コマンドに適用）は**拒否専用**で、複雑な形を
+  解析して通すロジックは持たない。安全形 = リテラル語の単純コマンド / クォートされたリテラル /
+  `cd <literal> &&` 前置 / `&&` 連鎖 / パイプ / リテラルの redirect（`2>&1` 含む）/ delimiter をクォートした
+  heredoc / glob。Deny = `$` 展開全般（`"..."` 内も）・バッククォート・`{}`・`( )`・`;`・`||`・`&`・
+  改行区切りリスト・`#` コメント・クォートなし heredoc・`for while until if then do done fi case esac
+  select function coproc eval alias` のコマンド語・未終端のクォート/heredoc。reason は
+  `blastguard: complex shell syntax is denied` で始まり「simple command か && chain に書き直す」advisory
+  を含む（`KEEP_SRC_REASON_PREFIXES` / `Principle::Shape`、rule id は `complex-shape`）。Ask は返さない。
 - **main の判定軸は「履歴から復帰できるか」**: Deny = main ref の破壊、宛先が main の force / delete /
   `+refspec` push、`git gc --prune` / `git reflog expire`（全 branch）、cwd / `-C` が main checkout のときの
   作業ツリー一括破棄（再帰・glob の rm、`git clean -f`、`git reset --hard`、`git checkout .`、

@@ -379,9 +379,10 @@ fn deny_host(_fx: &Fx) -> Vec<String> {
 // ------------------------------------------------------------------- A: allow
 
 #[test]
-fn varexp_dollar_commands_are_allow() {
+fn varexp_dollar_commands_are_deny() {
+    // Ruling 2026-12-08 (backlog 225d0cdf): technical syntax is Deny, not Allow.
     let fx = Fx::new("varexp");
-    fx.assert_allow(&vars_cmds(&fx));
+    fx.assert_deny(&vars_cmds(&fx));
 }
 
 #[test]
@@ -409,9 +410,15 @@ fn perl_and_sudo_harmless_inner_are_allow() {
 }
 
 #[test]
-fn undetermined_or_unknown_syntax_is_allow() {
+fn undetermined_or_unknown_syntax_is_deny_and_safe_quoted_is_allow() {
+    // Ruling 2026-12-08 (backlog 225d0cdf): complex syntax is Deny; a quoted
+    // literal argument stays a safe shape (Allow).
     let fx = Fx::new("undet");
-    fx.assert_allow(&undetermined(&fx));
+    let (safe, complex): (Vec<String>, Vec<String>) = undetermined(&fx)
+        .into_iter()
+        .partition(|c| c.starts_with("python3 -c"));
+    fx.assert_deny(&complex);
+    fx.assert_allow(&safe);
 }
 
 #[test]

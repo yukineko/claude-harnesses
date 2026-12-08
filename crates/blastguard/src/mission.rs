@@ -23,6 +23,8 @@ pub enum Principle {
     Protected,
     /// Destroys `main` (conditional: see [`keep_rule`]).
     Main,
+    /// Complex shell syntax outside the safe-shape allowlist ([`crate::safe_shape`]).
+    Shape,
     /// The hook itself is broken (internal error, rules unloadable): refuse.
     Internal,
 }
@@ -137,6 +139,8 @@ const KEEP_SRC_REASON_PREFIXES: &[(&str, Principle)] = &[
         "git: this deletes, renames or moves the main branch ref",
         Principle::Main,
     ),
+    // shape: `safe_shape::violation` (complex syntax; rewrite as simple command / && chain)
+    (crate::safe_shape::REASON_PREFIX, Principle::Shape),
     // internal: every "rules failed to load" Deny (the rule files are the hook's own state)
     ("blastguard rules failed to load", Principle::Internal),
 ];
@@ -368,7 +372,7 @@ pub fn apply(decision: Decision, cmd: Option<&str>, cwd: &str) -> Decision {
             );
         }
     }
-    match decision {
+    let resolved = match decision {
         Decision::Allow => Decision::Allow,
         Decision::Deny(r) | Decision::Ask(r) => {
             if reason_is_kept(&r, cmd, cwd) {
@@ -377,5 +381,13 @@ pub fn apply(decision: Decision, cmd: Option<&str>, cwd: &str) -> Decision {
                 Decision::Allow
             }
         }
+    };
+    // Safe-shape allowlist (backlog 225d0cdf): complex syntax is Deny, never Allow.
+    // An already-kept Deny keeps its own (more specific) reason.
+    if let (Decision::Allow, Some(c)) = (&resolved, cmd) {
+        if let Some(reason) = crate::safe_shape::violation(c) {
+            return Decision::Deny(reason);
+        }
     }
+    resolved
 }

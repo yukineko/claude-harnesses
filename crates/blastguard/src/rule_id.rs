@@ -50,6 +50,9 @@ pub fn rule_id(reason: &str) -> &'static str {
     // of that shape is going unanalysed. That is a fleet-health signal about
     // the gate itself, not a verdict about any one command — filing it under a
     // command-shaped id would bury it.
+    if reason.starts_with(crate::safe_shape::REASON_PREFIX) {
+        return "complex-shape";
+    }
     if reason.starts_with(VAREXP_REASON_PREFIX) {
         return "variable-expansion";
     }

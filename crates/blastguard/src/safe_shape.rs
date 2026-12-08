@@ -2,45 +2,40 @@
 //! verbatim): "利便性は確保したいが、複雑なもので破壊することをよしとしない、なので
 //! 複雑なものはdeny。その上で安全が保証されているものはできるだけallow" /
 //! "安全を保証するためにblastguardを複雑にしすぎない" /
-//! "テクニカルな手法はすべてDenyする" / "commandのadvisoryはあってもいい".
+//! "テクニカルな手法はすべてDenyする" / "commandのadvisoryはあってもいい" /
+//! AskUserQuestion answer "コマンド語 allowlist".
 //!
 //! This module only REJECTS. It never interprets a complex form, so there is no
 //! analysis to get wrong: anything outside the shapes below is a Deny whose reason
-//! tells the author to rewrite it as a simple command or an `&&` chain.
+//! tells the author to rewrite it as a simple command (or a script file).
 //!
-//! Safe shapes (everything else is refused): literal-word simple commands, quoted
+//! Syntax allowlist (everything else is refused): literal-word simple commands, quoted
 //! literals, `cd <literal> &&` prefixes, `&&` chains, pipes, literal redirects,
 //! heredocs whose delimiter is quoted, and globs.
 //!
-//! Refused: `$` expansion of any kind (`$VAR`, `${}`, `$(..)`, `$((..))`, also inside
-//! double quotes), backticks, `{..}` (brace expansion / brace group), `( )` (subshell,
-//! function definition, `<(..)`, `>(..)`), `;`, `||`, `&`, newline-separated lists,
-//! `#` comments, unquoted heredoc delimiters, a command word that contains a quote or
-//! backslash, and these command words (ruling 2026-12-08, "認めることで派生するものが
-//! 大量にでてつぶせないくらいならDenyにすべき": whole classes, not a blocklist):
-//! - control syntax: `for while until if then do done fi case esac select function coproc
-//!   eval alias`;
-//! - `source` / `.` (even with a literal path);
-//! - nested shells: bash/sh/zsh/dash/ksh/fish with `-c` (or `-s`, or no script file), and
-//!   a shell as any pipe stage after the first (`| bash`);
-//! - string-as-code interpreters: python/perl/ruby/node with `-c` / `-e` / `-E` / `-p`, or
-//!   reading code from stdin (heredoc, pipe, `-`, no script-file argument; `python -m mod`
-//!   and `python3 ./x.py` stay safe);
-//! - wrappers: `command builtin exec env nohup time timeout nice sudo xargs`, and `find`
-//!   with `-exec -execdir -ok -okdir`.
+//! Refused syntax: `$` expansion of any kind (also inside double quotes), backticks,
+//! `{..}`, `( )`, `;`, `||`, `&`, newline-separated lists, `#` comments, unquoted heredoc
+//! delimiters, a command word that contains a quote or backslash, and an unterminated
+//! quote or heredoc (cannot determine -> restrictive).
 //!
-//! Still safe: `bash ./scripts/x.sh` (script-file argument, no `-c`), `find` without
-//! `-exec`, `git`, `cargo`, pipes.
+//! Command-word allowlist (no denylist of dangerous words; those are always bypassable):
+//! each simple command's first non-assignment word must be
+//! - a word of the static [`ALLOW`] table (`git`, `cargo`, `ls`, `condukt`, ...), judged by
+//!   its basename; a few of them have options that run a command and are refused
+//!   (`git -c`, `sed` scripts other than `Np` / plain `s///`, `awk` `system`/`|`/`getline`,
+//!   `tar --to-command` etc, `find -exec*`, `rg --pre`, `sort --compress-program`,
+//!   `cargo --config`, `gh alias`, `npm exec`);
+//! - an interpreter (bash/sh/zsh/dash/ksh/fish/python*/perl/ruby/node) whose FIRST
+//!   argument is the script file: any word starting with `-` is refused at once (so no
+//!   `-c`, `-e`, `-o posix -c`, stdin `-`), except python `-I` and `-m <module>`;
+//!   no argument at all (code on stdin: heredoc, pipe) is refused;
+//! - a relative path (`./x.sh`, `scripts/x.sh`): a script or project binary run directly.
 //!
-//! An unterminated quote or heredoc is refused too (cannot determine -> restrictive).
+//! Every other word is refused with an advisory: `eval`, `source`, `.`, `alias`, `exec`,
+//! `env`, `xargs`, `sudo`, `time`, `command`, loops and other keywords, unknown tools.
 
 /// Prefix of every Deny reason built here (the mission filter keeps it).
 pub const REASON_PREFIX: &str = "blastguard: complex shell syntax is denied";
-
-const KEYWORDS: &[&str] = &[
-    "for", "while", "until", "if", "then", "do", "done", "fi", "case", "esac", "select",
-    "function", "coproc", "eval", "alias",
-];
 
 fn refuse(what: &str, rewrite: &str) -> String {
     format!("{REASON_PREFIX} ({what}). Rewrite it as a simple command or an && chain: {rewrite}")
@@ -60,16 +55,140 @@ struct Word {
     name_quoted: bool,
 }
 
-const SHELLS: &[&str] = &["bash", "sh", "zsh", "dash", "ksh", "fish"];
-/// Interpreters that run a string as code: (name prefix, short flag letters, long flags).
-const STRING_CODE: &[(&str, &str, &[&str])] = &[
-    ("python", "c", &[]),
-    ("perl", "eE", &[]),
-    ("ruby", "e", &[]),
-    ("node", "ep", &["--eval", "--print"]),
+/// Command words that are safe to run (a static table; extend it deliberately).
+/// Anything else is refused: an unknown word cannot be vouched for, and a
+/// denylist of "dangerous" words is always bypassable.
+const ALLOW: &[&str] = &[
+    // shell builtins / trivial
+    "cd",
+    "echo",
+    "printf",
+    "true",
+    "false",
+    "test",
+    "[",
+    "exit",
+    "export",
+    "unset",
+    "sleep",
+    ":",
+    // files and text
+    "ls",
+    "cat",
+    "head",
+    "tail",
+    "grep",
+    "egrep",
+    "fgrep",
+    "rg",
+    "wc",
+    "sort",
+    "uniq",
+    "cut",
+    "tr",
+    "mkdir",
+    "rmdir",
+    "cp",
+    "mv",
+    "rm",
+    "touch",
+    "ln",
+    "chmod",
+    "chown",
+    "truncate",
+    "dd",
+    "install",
+    "tee",
+    "stat",
+    "du",
+    "df",
+    "diff",
+    "cmp",
+    "comm",
+    "paste",
+    "join",
+    "column",
+    "fold",
+    "nl",
+    "tac",
+    "rev",
+    "seq",
+    "shuf",
+    "tree",
+    "file",
+    "basename",
+    "dirname",
+    "realpath",
+    "readlink",
+    "pwd",
+    "date",
+    "which",
+    "id",
+    "whoami",
+    "uname",
+    "hostname",
+    "printenv",
+    "ps",
+    "kill",
+    "base64",
+    "sha256sum",
+    "sha1sum",
+    "md5sum",
+    "xxd",
+    "od",
+    "hexdump",
+    "jq",
+    "yq",
+    "awk",
+    "sed",
+    "find",
+    // archives and network reads
+    "tar",
+    "gzip",
+    "gunzip",
+    "zcat",
+    "bzip2",
+    "xz",
+    "zip",
+    "unzip",
+    "curl",
+    "wget",
+    // development tools
+    "git",
+    "gh",
+    "cargo",
+    "rustc",
+    "rustfmt",
+    "make",
+    "npm",
+    "pnpm",
+    "go",
+    "pytest",
+    // this harness family
+    "condukt",
+    "backlog",
+    "tdd",
+    "fugu-router",
+    "compass",
+    "hypothesis",
+    "overwatch",
+    "blastguard",
+    "reviewgate",
+    "propguard",
+    "specguard",
+    "stuckguard",
+    "mutategate",
+    "parallelguard",
+    "budgetguard",
+    "autoflow",
+    "ctxrot",
+    "knowledge",
 ];
-const WRAPPERS: &[&str] = &[
-    "command", "builtin", "exec", "env", "nohup", "time", "timeout", "nice", "sudo", "xargs",
+
+/// Interpreters: run only a script file (first argument), never code from `-c` / `-e`
+/// / stdin. `python*` is matched separately.
+const RUNNERS: &[&str] = &[
+    "bash", "sh", "zsh", "dash", "ksh", "fish", "perl", "ruby", "node",
 ];
 
 fn is_assignment(w: &Word) -> bool {
@@ -79,9 +198,145 @@ fn is_assignment(w: &Word) -> bool {
         })
 }
 
+fn is_python(name: &str) -> bool {
+    name.strip_prefix("python")
+        .is_some_and(|r| r.chars().all(|c| c.is_ascii_digit() || c == '.'))
+}
+
+/// A safe `sed` script: `Np` / `N,Mp` / `s<d>pat<d>repl<d>flags` with flags that cannot
+/// execute (`e`) or write (`w`). Anything else is refused.
+fn sed_script_ok(sc: &str) -> bool {
+    if let Some(body) = sc.strip_suffix('p') {
+        return body
+            .chars()
+            .all(|c| c.is_ascii_digit() || c == ',' || c == '$');
+    }
+    let mut ch = sc.chars();
+    if ch.next() != Some('s') {
+        return false;
+    }
+    let Some(d) = ch
+        .next()
+        .filter(|d| !d.is_alphanumeric() && *d != '\\' && *d != ';')
+    else {
+        return false;
+    };
+    let parts: Vec<&str> = ch.as_str().split(d).collect();
+    parts.len() == 3 && parts[2].chars().all(|c| "gpiImM0123456789".contains(c))
+}
+
+/// Options of an allowlisted tool that run another command (or write outside
+/// the redirect model). `Some(what)` = refuse.
+fn t(a: &Word) -> &str {
+    a.text.as_str()
+}
+
+fn exec_option(name: &str, args: &[Word]) -> Option<&'static str> {
+    match name {
+        "git" => {
+            // Global options come before the subcommand (`-C <dir>` takes a value).
+            let mut i = 0;
+            while i < args.len() && t(&args[i]).starts_with('-') {
+                let a = t(&args[i]);
+                if a == "-c" || (a.starts_with("-c") && !a.starts_with("--")) {
+                    return Some("`git -c` can set a command-running config");
+                }
+                if a.starts_with("--config-env") || a.starts_with("--exec-path") {
+                    return Some("this git global option can run a command");
+                }
+                i += if matches!(a, "-C" | "--git-dir" | "--work-tree" | "--namespace") {
+                    2
+                } else {
+                    1
+                };
+            }
+            if args.iter().any(|a| t(a).starts_with("--exec")) {
+                return Some("`--exec` runs a command");
+            }
+            None
+        }
+        "sed" => {
+            let mut script_seen = false;
+            let mut i = 0;
+            while i < args.len() {
+                let a = t(&args[i]);
+                if a == "--expression"
+                    || (a.starts_with('-') && !a.starts_with("--") && a.contains('e'))
+                {
+                    i += 1;
+                    if !args.get(i).is_some_and(|s| sed_script_ok(t(s))) {
+                        return Some("only `sed -n 'Np'` and plain `s/a/b/` scripts are allowed");
+                    }
+                    script_seen = true;
+                } else if a.starts_with('-') {
+                    if a == "-f"
+                        || a.starts_with("--file")
+                        || (!a.starts_with("--") && a.contains('f'))
+                    {
+                        return Some("a sed script file cannot be checked");
+                    }
+                } else if !script_seen {
+                    if !sed_script_ok(a) {
+                        return Some("only `sed -n 'Np'` and plain `s/a/b/` scripts are allowed");
+                    }
+                    script_seen = true;
+                }
+                i += 1;
+            }
+            None
+        }
+        "awk" => args
+            .iter()
+            .any(|a| ["system", "|", "getline"].iter().any(|k| t(a).contains(k)))
+            .then_some("awk `system` / `|` / `getline` run commands"),
+        "tar" => args
+            .iter()
+            .any(|a| {
+                let a = t(a);
+                [
+                    "--to-command",
+                    "--checkpoint-action",
+                    "--use-compress-program",
+                    "--info-script",
+                    "--new-volume-script",
+                    "--rsh-command",
+                ]
+                .iter()
+                .any(|k| a.starts_with(k))
+                    || (a.starts_with('-') && !a.starts_with("--") && a.contains(['I', 'F']))
+            })
+            .then_some("this tar option runs a command"),
+        "find" => args
+            .iter()
+            .any(|a| matches!(t(a), "-exec" | "-execdir" | "-ok" | "-okdir"))
+            .then_some("`find -exec` runs a command"),
+        "rg" => args
+            .iter()
+            .any(|a| t(a).starts_with("--pre") || t(a).starts_with("--hostname-bin"))
+            .then_some("`rg --pre` runs a command"),
+        "sort" => args
+            .iter()
+            .any(|a| t(a).starts_with("--compress-program"))
+            .then_some("`sort --compress-program` runs a command"),
+        "cargo" => args
+            .iter()
+            .any(|a| t(a).starts_with("--config"))
+            .then_some("`cargo --config` can set a command-running config"),
+        "gh" => args
+            .first()
+            .is_some_and(|a| matches!(t(a), "alias" | "extension"))
+            .then_some("`gh alias` / `gh extension` run commands"),
+        "npm" | "pnpm" => args
+            .first()
+            .is_some_and(|a| matches!(t(a), "exec" | "x" | "explore" | "dlx"))
+            .then_some("`npm exec` runs arbitrary packages"),
+        _ => None,
+    }
+}
+
 /// Judge one simple command. The command word must be a bare literal (no quote,
-/// no backslash), so a keyword cannot be spelled around the check.
-fn check_cmd(words: &[Word], stage: usize) -> Result<(), String> {
+/// no backslash) and be in [`ALLOW`], a script-file runner, or a relative path.
+fn check_cmd(words: &[Word]) -> Result<(), String> {
     let Some(ci) = words.iter().position(|w| !is_assignment(w)) else {
         return Ok(());
     };
@@ -94,93 +349,46 @@ fn check_cmd(words: &[Word], stage: usize) -> Result<(), String> {
     }
     let name = w.text.rsplit('/').next().unwrap_or("");
     let args = &words[ci + 1..];
-    let ctl = |what: &str| {
-        refuse(
-            &format!("`{}` {what}", w.text),
-            "write one command per call (loops: one simple command per target; `;` -> &&)",
-        )
-    };
-    if KEYWORDS.contains(&w.text.as_str()) {
-        return Err(ctl("is shell control syntax"));
-    }
-    if w.text == "source" || w.text == "." {
-        return Err(ctl("runs a file in the current shell"));
-    }
-    if WRAPPERS.contains(&name) {
-        return Err(ctl("wraps another command"));
-    }
-    if name == "find"
-        && args
-            .iter()
-            .any(|a| matches!(a.text.as_str(), "-exec" | "-execdir" | "-ok" | "-okdir"))
-    {
-        return Err(ctl("with -exec runs another command"));
-    }
-    if SHELLS.contains(&name) {
-        let mut has_script = false;
-        let mut dynamic = stage > 0;
-        for a in args {
-            if a.text.starts_with("--") || !a.text.starts_with('-') {
-                has_script = !a.text.starts_with('-');
-                break;
+    if is_python(name) || RUNNERS.contains(&name) {
+        // Only `<interpreter> <script-file> ...` (python also `-I`, `-m <module>`):
+        // the first word starting with `-` is refused, no option skipping.
+        let mut rest = args;
+        if is_python(name) {
+            while rest.first().is_some_and(|a| a.text == "-I") {
+                rest = &rest[1..];
             }
-            dynamic |= a.text.contains(['c', 's']);
-        }
-        if dynamic || !has_script {
-            return Err(ctl("starts a nested shell"));
-        }
-    }
-    for (pre, short, long) in STRING_CODE {
-        if name.starts_with(pre) {
-            // Only options before the first non-option argument belong to the interpreter.
-            for a in args
-                .iter()
-                .take_while(|a| a.text.starts_with('-') && a.text != "-")
+            if rest.first().is_some_and(|a| a.text == "-m")
+                && rest.get(1).is_some_and(|a| !a.text.starts_with('-'))
             {
-                let single = !a.text.starts_with("--");
-                if long.contains(&a.text.as_str())
-                    || (single && a.text.contains(|ch| short.contains(ch)))
-                {
-                    return Err(refuse(
-                        &format!("`{}` runs a string as code", w.text),
-                        "write the code to a script file and run that script",
-                    ));
-                }
-            }
-            // Code read from stdin (heredoc, pipe, `-`, no script argument) is the
-            // same class as `-c`: the interpreter needs a script file or `-m module`.
-            let mut runs_file = false;
-            for a in args {
-                let t = a.text.as_str();
-                if matches!(t, "--version" | "--help" | "-V" | "-h") {
-                    runs_file = true;
-                    break;
-                }
-                if t == "-" {
-                    break;
-                }
-                if t.starts_with("--") {
-                    continue;
-                }
-                if t.starts_with('-') {
-                    if *pre == "python" && t.contains('m') {
-                        runs_file = true;
-                        break;
-                    }
-                    continue;
-                }
-                runs_file = true;
-                break;
-            }
-            if !runs_file {
-                return Err(refuse(
-                    &format!("`{}` reads its code from stdin", w.text),
-                    "write the code to a script file and run that script",
-                ));
+                return Ok(());
             }
         }
+        return match rest.first() {
+            Some(a) if !a.text.starts_with('-') => Ok(()),
+            _ => Err(refuse(
+                &format!("`{}` must be given a script file first", w.text),
+                "write the code to a script file and run it as `<interpreter> ./script` \
+                 (no -c / -e / stdin / options before the script)",
+            )),
+        };
     }
-    Ok(())
+    if ALLOW.contains(&name) {
+        return match exec_option(name, args) {
+            None => Ok(()),
+            Some(what) => Err(refuse(
+                &format!("`{}`: {what}", w.text),
+                "run the inner command as its own simple command",
+            )),
+        };
+    }
+    // A relative path is a script / project binary run directly.
+    if w.text.contains('/') && !w.text.starts_with('/') && !w.text.starts_with('~') {
+        return Ok(());
+    }
+    Err(refuse(
+        &format!("`{}` is not in the command allowlist", w.text),
+        "use an allowed command as a simple command, or put the logic in a script file and run that script",
+    ))
 }
 
 #[allow(unused_assignments)] // end_word! also expands just before `return`
@@ -189,9 +397,8 @@ fn scan(cmd: &str) -> Result<(), String> {
     let mut i = 0;
     let mut word = Word::default();
     let mut in_word = false;
-    // Words of the current simple command, and its index within the pipeline.
+    // Words of the current simple command.
     let mut cur: Vec<Word> = Vec::new();
-    let mut stage = 0usize;
     let mut after_redirect = false;
     // Heredoc delimiters whose bodies start at the next newline: (delim, strip_tabs).
     let mut pending: Vec<(String, bool)> = Vec::new();
@@ -214,7 +421,7 @@ fn scan(cmd: &str) -> Result<(), String> {
     macro_rules! cmd_end {
         () => {
             end_word!();
-            check_cmd(&cur, stage)?;
+            check_cmd(&cur)?;
             cur.clear();
         };
     }
@@ -370,7 +577,6 @@ fn scan(cmd: &str) -> Result<(), String> {
                 let prev_redirect = i > 0 && (c[i - 1] == '>' || c[i - 1] == '<');
                 if c.get(i + 1) == Some(&'&') && !prev_redirect {
                     cmd_end!();
-                    stage = 0;
                     i += 2;
                 } else if prev_redirect || c.get(i + 1) == Some(&'>') {
                     // `2>&1`, `>&2`, `&>file`: a literal redirect.
@@ -389,7 +595,6 @@ fn scan(cmd: &str) -> Result<(), String> {
                     return Err(refuse("`||` list", "use && or separate calls"));
                 }
                 cmd_end!();
-                stage += 1;
                 i += 1;
             }
             '<' | '>' => {

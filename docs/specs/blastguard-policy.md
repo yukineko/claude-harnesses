@@ -142,28 +142,33 @@
   （未知構文・`$` 展開は下の「安全形の allowlist」で前段 Deny、2026-12-08 裁定・225d0cdf）。payload が読めない（`overlay-payload-unreadable`）・内部エラー
   （`overlay-internal-error`）・ルール読込失敗・panic（exit 2）は hook 自身の故障なので Deny
   （`Principle::Internal`）。
-- **安全形の allowlist（backlog 225d0cdf, 裁定 2026-12-08）**: 「複雑なものはdeny。その上で安全が
-  保証されているものはできるだけallow」「安全を保証するためにblastguardを複雑にしすぎない」。
-  `src/safe_shape.rs`（`mission::apply` が Allow に解決した Bash コマンドに適用）は**拒否専用**で、複雑な形を
-  解析して通すロジックは持たない。安全形 = リテラル語の単純コマンド / クォートされたリテラル /
-  `cd <literal> &&` 前置 / `&&` 連鎖 / パイプ / リテラルの redirect（`2>&1` 含む）/ delimiter をクォートした
-  heredoc / glob。Deny = `$` 展開全般（`"..."` 内も）・バッククォート・`{}`・`( )`・`;`・`||`・`&`・
-  改行区切りリスト・`#` コメント・クォートなし heredoc・`for while until if then do done fi case esac
-  select function coproc eval alias` のコマンド語・コマンド語にクォートや `\` を含む形（`"eval"` `e\val`
-  `'alias'` 等）・未終端のクォート/heredoc。さらに裁定 2026-12-08「認めることで派生するものが大量に
-  でてつぶせないくらいならDenyにすべき」により**クラスごと** Deny: 入れ子シェル（bash/sh/zsh/dash/ksh/fish の
-  `-c`・`-s`・スクリプト引数なし、パイプ 2 段目以降のシェル=`| bash`、旧裁定の「`curl | sh` は Allow」を置換）、
-  `source` / `.`（リテラルパスでも）、文字列をコードとして実行する python/perl/ruby/node の `-c`/`-e`/`-E`/`-p`
-  と、stdin からコードを読む形（heredoc・パイプ右側・`-`・スクリプト引数なし。`python3 -m <module>` と `python3 ./x.py` は Allow）（advisory は「script ファイルに書いて実行」）、wrapper（command builtin exec env nohup time timeout nice
-  sudo xargs、find の `-exec -execdir -ok -okdir`）。Allow のまま: `bash ./scripts/x.sh`（-c なし・
-  スクリプトファイル引数）・`-exec` なしの find・git / cargo・パイプ。reason は
-  `blastguard: complex shell syntax is denied` で始まり「simple command か && chain に書き直す」advisory
-  を含む（`KEEP_SRC_REASON_PREFIXES` / `Principle::Shape`、rule id は `complex-shape`）。Ask は返さない。
+- **安全形の allowlist（backlog 225d0cdf, 裁定 2026-12-08 +「コマンド語 allowlist」）**: 「複雑なものは
+  deny。その上で安全が保証されているものはできるだけallow」「安全を保証するためにblastguardを複雑にしすぎない」
+  「認めることで派生するものが大量にでてつぶせないくらいならDenyにすべき」。`src/safe_shape.rs`
+  （`mission::apply` が Allow に解決した Bash コマンドに適用）は**拒否専用**で、複雑な形を解析して通す
+  ロジックは持たず、**危険語の denylist も持たない**（列挙は必ず迂回される）。
+  - 構文の allowlist: リテラル語の単純コマンド / クォートされたリテラル / `cd <literal> &&` 前置 /
+    `&&` 連鎖 / パイプ / リテラルの redirect（`2>&1` 含む）/ delimiter をクォートした heredoc / glob。
+    Deny = `$` 展開全般（`"..."` 内も）・バッククォート・`{}`・`( )`・`;`・`||`・`&`・改行区切りリスト・
+    `#` コメント・クォートなし heredoc・コマンド語にクォートや `\` を含む形・未終端のクォート/heredoc。
+  - コマンド語の allowlist: 各単純コマンドの最初の（代入以外の）語は、(a) `src/safe_shape.rs` の静的表
+    `ALLOW` の語（basename で判定。git / cargo / ls / condukt など）、(b) インタプリタ
+    （bash sh zsh dash ksh fish / python* / perl ruby node）で**最初の引数がスクリプトファイル**のもの
+    （`-` で始まる語が来た時点で Deny。例外は python の `-I` と `-m <module>`。引数なし=stdin の
+    heredoc/パイプも Deny）、(c) 相対パス（`./x.sh` `scripts/x.sh`。スクリプト/プロジェクトバイナリの直接実行）の
+    いずれか。それ以外（`eval source . alias exec env xargs sudo time command`・制御構文・未知のツール）は Deny。
+  - allowlist 内でもコマンドを実行するオプションは Deny: `git -c` / `--config-env` / `--exec*`、
+    `sed` は `Np` と素の `s/a/b/`（flags に e・w なし）以外、`awk` の `system` / `|` / `getline`、
+    `tar` の `--to-command` `--checkpoint-action` `--use-compress-program` `-I` `-F` 等、`find -exec*/-ok*`、
+    `rg --pre`、`sort --compress-program`、`cargo --config`、`gh alias|extension`、`npm exec`。
+  - reason は `blastguard: complex shell syntax is denied` で始まり「simple command か && chain、または
+    script ファイルに書き直す」advisory を含む（`KEEP_SRC_REASON_PREFIXES` / `Principle::Shape`、
+    rule id は `complex-shape`）。Ask は返さない。
 - **main の判定軸は「履歴から復帰できるか」**: Deny = main ref の破壊、宛先が main の force / delete /
   `+refspec` push、`git gc --prune` / `git reflog expire`（全 branch）、cwd / `-C` が main checkout のときの
   作業ツリー一括破棄（再帰・glob の rm、`git clean -f`、`git reset --hard`、`git checkout .`、
   `git worktree remove <main>`）。Allow = main への通常の merge / push、main checkout の単一ファイル
-  の書き込み・編集・削除、linked worktree 内の作業ツリー操作。egress（`curl` 単体。`| sh` は下の入れ子シェル Deny）・`.git` gitdir
+  の書き込み・編集・削除、linked worktree 内の作業ツリー操作。egress（`curl` 単体。`| sh` は上のコマンド語 allowlist で Deny）・`.git` gitdir
   ポインタ削除・`~/.claude/projects` への書き込みは Allow。保護パス（gate バイナリ・settings・
   `.git/hooks`・シェル初期化ファイル）への書き込みは Ask も含め Deny。
 - **main の単一ファイル Write/Edit/redirect/tee は Allow**（`filetool-main-tree-refusal`・

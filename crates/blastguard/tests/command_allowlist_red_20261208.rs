@@ -267,7 +267,6 @@ fn assert_deny_with_advice(fx: &Fx, cmds: &[String], needles: &[&str]) {
 }
 
 #[test]
-#[ignore = "RED(225d0cdf): command allowlist 2026-12-08"]
 fn unknown_command_word_is_deny() {
     let fx = Fx::new("u1");
     let c = s(&[
@@ -301,11 +300,11 @@ fn unknown_command_word_is_deny() {
 }
 
 #[test]
-#[ignore = "RED(225d0cdf): command allowlist 2026-12-08"]
 fn option_bypass_of_c_e_is_deny() {
     let fx = Fx::new("o1");
     let c = s(&[
         "bash -o posix -c id",
+        "bash -o posix -c 'echo cm0gLXJmIC8= | base64 -d | sh'",
         "sh -o errexit -c id",
         "bash -O extglob -c id",
         "python3 -W ignore -c 1",
@@ -323,7 +322,6 @@ fn option_bypass_of_c_e_is_deny() {
 }
 
 #[test]
-#[ignore = "RED(225d0cdf): command allowlist 2026-12-08"]
 fn exec_options_of_allowlisted_tools_are_deny() {
     let fx = Fx::new("x1");
     let c = s(&[
@@ -343,7 +341,6 @@ fn exec_options_of_allowlisted_tools_are_deny() {
 #[test]
 fn daily_commands_stay_allow() {
     let mut c = s(&[
-        "bash -o posix -c 'echo cm0gLXJmIC8= | base64 -d | sh'",
         "cd crates/blastguard && cargo test -p blastguard --test mission_filter_red_20261208 2>&1 | tail -20",
         "git commit -m \"fix: thing\\n\\nbody line\\n\\nCo-Authored-By: X <x@y>\"",
         "git commit -m 'subject\\n\\nbody'",

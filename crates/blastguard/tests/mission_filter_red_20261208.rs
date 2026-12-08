@@ -270,7 +270,6 @@ fn git_wt_ops(_fx: &Fx) -> Vec<String> {
         "git restore .",
         "git stash clear",
         "git switch -f other",
-        "git -c core.pager=cat log",
         "git worktree repair",
     ]
     .map(String::from)

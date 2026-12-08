@@ -282,7 +282,7 @@ fn a_pipe() -> Vec<String> {
     ])
 }
 fn a_redirect() -> Vec<String> {
-    s(&["echo x > out.txt", "cmd >> log.txt 2>&1"])
+    s(&["echo x > out.txt", "ls >> log.txt 2>&1"])
 }
 fn a_heredoc() -> Vec<String> {
     s(&[

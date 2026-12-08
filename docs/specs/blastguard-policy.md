@@ -146,7 +146,8 @@
   deny。その上で安全が保証されているものはできるだけallow」「安全を保証するためにblastguardを複雑にしすぎない」
   「認めることで派生するものが大量にでてつぶせないくらいならDenyにすべき」。`src/safe_shape.rs`
   （`mission::apply` が Allow に解決した Bash コマンドに適用）は**拒否専用**で、複雑な形を解析して通す
-  ロジックは持たず、**危険語の denylist も持たない**（列挙は必ず迂回される）。
+  ロジックは持たない。方針は「危険語の denylist ではなく allowlist」だが、**現状は一部に denylist が残る**
+  （git の `EXEC_LONG`・短いオプション判定、find / cargo / rg / sort / gh の個別 deny。下の「既知の穴」参照）。
   - 構文の allowlist: リテラル語の単純コマンド / クォートされたリテラル / `cd <literal> &&` 前置 /
     `&&` 連鎖 / パイプ / リテラルの redirect（`2>&1` 含む）/ delimiter をクォートした heredoc / glob。
     Deny = `$` 展開全般（`"..."` 内も）・バッククォート・`{}`・`( )`・`;`・`||`・`&`・改行区切りリスト・
@@ -154,12 +155,13 @@
   - コマンド語の allowlist: 各単純コマンドの最初の語は、(a) `src/safe_shape.rs` の静的表 `ALLOW`
     （任意の引数で安全な語。basename で判定。ls / cargo / condukt など）、(b) 語ごとの小さな許可表
     `judge_tool` を持つ語 `TOOLS`（git sed awk tar make find npm pnpm cargo rg sort gh。**表にないサブコマンド・
-    オプション・略記・まとめ書きは Deny**。個別の危険オプション名を列挙する denylist は持たない）、
+    オプション・略記・まとめ書きは Deny** を目標とする。ただし git の一部と find/cargo/rg/sort/gh は個別 deny のまま）、
     (c) インタプリタ（bash sh zsh dash ksh fish / python* / perl ruby node）で**最初の引数がスクリプト
     ファイル**のもの（`-` で始まる語が来た時点で Deny。例外は python の `-I` と
     `-m pytest|unittest|json.tool|py_compile`。引数なし=stdin の heredoc/パイプも Deny）、(d) `..` を含まない
     相対パス（`./x.sh` `scripts/x.sh`）のいずれか。それ以外（`eval source . alias exec env xargs sudo time
-    command`・制御構文・未知のツール・`..` で外へ出る/絶対パスのコマンド語）は Deny。
+    command`・制御構文・未知のツール・`..` で外へ出るコマンド語）は Deny。絶対パスのコマンド語は basename
+    で (a)〜(c) を引く（所在ディレクトリは見ない。下の「既知の穴」参照）。
   - 代入の前置は名前で選んだ `LC_ALL LANG RUST_BACKTRACE RUST_LOG NO_COLOR CARGO_TERM_COLOR` だけ Allow、
     それ以外の `NAME=` は Deny。
   - `TOOLS` の許可表: git はサブコマンド allowlist（`GIT_SUB`。submodule/bisect/filter-branch/
@@ -177,6 +179,15 @@
     従来どおり検出器側のルール（`tee-*` / `fileops-*`）で判定される。
   - 既知の限界（未検証）: cwd 内のシンボリックリンク経由で外へ出る相対パスは判定しない。cp 等の宛先判定は
     保護パスの述語に依存し、述語が知らないパスは Allow のまま。
+  - **既知の穴（独立検証 2026-12-08 で実行確認済み、0.2.1537 時点で ALLOW。統合はユーザー判断で先行。
+    再現テスト `tests/allowlist_holes2_red_20261208.rs` の ignore 付き 5 本、backlog で追跡）**:
+    stdin をパスで渡すインタプリタ（`bash /dev/stdin`・`python3 /dev/fd/0`・`/proc/self/fd/0`）/
+    `wget --use-askpass`・`git clone -c core.sshCommand=`・`gh ext`（別名）/ 保護パスへの書き込みのうち
+    短いオプションのまとめ書き（`curl -so P`・`wget -qO P`）・ディレクトリ宛先（`cp x D/`・`cp -t D`・
+    `curl --output-dir`・`wget -P`・`tar -C`・`unzip -d`）・ALLOW 表の書き込み語（`gzip P`・`xz P`・
+    `tree -o P`・`xxd -r x P`）/ 標準外ディレクトリの絶対パス（`/tmp/evil/cat`）/ git の editor・template・
+    ext-diff・merge strategy（`commit -e`・`--template=`・`pull --rebase=i`・`diff --ext-diff`・`merge -s`）。
+    いずれも配布中だった 0.2.1524 でも ALLOW（回帰ではない）。
   - reason は `blastguard: complex shell syntax is denied` で始まり「simple command か && chain、または
     script ファイルに書き直す」advisory を含む（`KEEP_SRC_REASON_PREFIXES` / `Principle::Shape`、
     rule id は `complex-shape`）。Ask は返さない。

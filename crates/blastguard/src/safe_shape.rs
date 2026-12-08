@@ -18,8 +18,12 @@
 //! delimiters, a command word that contains a quote or backslash, and an unterminated
 //! quote or heredoc (cannot determine -> restrictive).
 //!
-//! Command-word allowlist (no denylist of dangerous options: abbreviations, bundling and
-//! aliases always get around one). Each simple command's first word must be
+//! Command-word allowlist. The aim is no denylist of dangerous options (abbreviations,
+//! bundling and aliases always get around one), but some remain today (git `EXEC_LONG` /
+//! short options, find / cargo / rg / sort / gh), and known holes are listed in
+//! docs/specs/blastguard-policy.md ("既知の穴") with RED tests in
+//! tests/allowlist_holes2_red_20261208.rs. An absolute command word is looked up by
+//! basename only. Each simple command's first word must be
 //! - a word of the static `ALLOW` table (any arguments; `ls`, `condukt`, `cp`, ...);
 //! - a word of `TOOLS`, each with its own small allowlist in `judge_tool`: `git` (subcommand
 //!   allowlist `GIT_SUB`, no global options but `-C`), `sed` (`-n -E -i` and one `Np` /
@@ -220,8 +224,9 @@ fn writer_dests<'a>(name: &str, args: &'a [Word]) -> Vec<&'a str> {
 }
 
 /// The per-word allowlist of the words in [`TOOLS`]: `Some(what)` = refuse. Anything
-/// not listed here is refused (no denylist of "dangerous" options: abbreviations,
-/// bundling and aliases always get around one).
+/// not listed here is refused. Some arms still carry a denylist of exec options (git
+/// `EXEC_LONG` / short options, find, cargo, rg, sort, gh) — those are known to leak via
+/// abbreviations / aliases (see docs/specs/blastguard-policy.md "既知の穴").
 fn judge_tool(name: &str, args: &[Word]) -> Option<&'static str> {
     match name {
         "git" => {

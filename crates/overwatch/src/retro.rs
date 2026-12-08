@@ -34,7 +34,7 @@
 //!   * the **outcome** — whether a `tool_result` for that same `toolUseID`
 //!     later appears, and whether it is a user rejection.
 //!
-//! Script gates (`guard-maintree-bash.py` and friends) do not print PreToolUse
+//! Script gates (e.g. `guard-maintree-edit.py`) do not print PreToolUse
 //! JSON; they exit non-zero and Claude Code renders that as a `tool_result`
 //! whose text starts `PreToolUse:<Tool> hook error:`. Those are parsed too, so
 //! the review covers every gate that stopped a call, not just this crate's.

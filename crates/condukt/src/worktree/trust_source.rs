@@ -55,8 +55,8 @@ pub(super) fn source_listed(repo_canon: &Path) -> Result<bool> {
     let main = main_tree(repo_canon).with_context(|| {
         format!(
             "cannot determine the main working tree of {} to decide whether the new worktree \
-             inherits its workspace trust; refusing rather than returning a worktree whose Stop \
-             gate (donegate) might silently run no checks",
+             inherits its workspace trust; refusing rather than returning a worktree whose \
+             trust-gated project gates might silently run no checks",
             repo_canon.display()
         )
     })?;

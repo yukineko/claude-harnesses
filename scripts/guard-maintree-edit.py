@@ -86,9 +86,9 @@ tree); otherwise its MERGE_HEAD is not read (user ruling 2026-11-08). An
 unreadable MERGE_HEAD is refused. Likewise an edit whose realpath is inside either deny
 ledger directory (`~/.claude/state/maintree-deny`, `<tmp>/maintree-deny-<uid>`)
 is refused in any tree: editing it would erase or forge the record below.
-There are no twin rules for Bash: guard-maintree-bash.py observes main's state
-instead of parsing commands, and does not record into or consult the ledger
-(user ruling 2026-10-04).
+There are no twin rules for Bash: guard-maintree-bash.py, which observed main's
+state instead of parsing commands, was discarded (2026-12-08 ruling) and nothing
+records Bash calls into or consults the ledger (user ruling 2026-10-04).
 
 DENY LEDGER (e033c406, scripts/deny_ledger.py). Every refusal is appended to the
 per-session ledger `~/.claude/state/maintree-deny/<session_id>.jsonl` — or, when that cannot be
@@ -186,7 +186,7 @@ _FOLD_CASE = sys.platform == "darwin"
 
 def _hook_protected(path: str) -> bool:
     """Inside `.git/hooks`, a `.git/config`, or a `config.worktree` under
-    `.git`. Unlike guard-maintree-bash.py's shape rule this deliberately does
+    `.git`. Unlike the (discarded) guard-maintree-bash.py's shape rule this deliberately does
     NOT include `.githooks` (user rulings 2026-10-03/04): the tracked
     `.githooks` is editable in a linked worktree, and a primary checkout's copy
     is refused by _primary_githooks_root in _judge."""

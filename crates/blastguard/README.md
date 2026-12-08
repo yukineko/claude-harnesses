@@ -168,7 +168,7 @@ and hook wiring (`.claude/settings.json`, `settings.local.json`,
 `.claude/hooks.json`, `.claude/hooks/**`), `.githooks/**`, `.git/hooks/**`,
 `.git/config` (it decides `core.hooksPath`),
 shell rc files (`.zshrc`, `.bashrc`, `.profile`, …), the gate config tomls
-(`deny.toml`, `donegate.toml`, `blastguard.toml`, …, `.precommit-audit.toml`),
+(`deny.toml`, `blastguard.toml`, …, `.precommit-audit.toml`),
 and the deployed plugin cache's executables and hook wiring
 (`.claude/plugins/cache/**/bin/**`, `.claude/plugins/cache/**/hooks/**`) — the
 full list is `PROTECTED_GLOBS` in `src/exclude.rs`. Writing to one (Write, Edit,

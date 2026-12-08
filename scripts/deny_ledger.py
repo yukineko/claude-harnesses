@@ -10,13 +10,11 @@ stopped the agent from reaching the very same file with a different spelling
 record is this ledger.
 
 ONLY THE EDIT GUARD USES THE DENY LEDGER (user ruling 2026-10-04).
-guard-maintree-bash.py OBSERVES main before and after each Bash call (whose
-cwd is main) instead of predicting writes from command text; it records no
-deny here, consults no deny here, and does not protect the ledger directories.
-It DOES append to the separate per-session write record (signal 3 below). A Bash call is therefore neither recorded as a
-deny, nor counted as a guarded call, nor refused by signal 1. A Bash write into
-main is caught by that guard's own Post comparison; a Bash write that reaches a
-target refused by the edit guard is still seen at Stop by signal 2.
+guard-maintree-bash.py (discarded by the 2026-12-08 gate-discard ruling; the
+script no longer exists) used to observe main around each Bash call. Nothing
+guards Bash writes into main any more: a Bash call is neither recorded as a
+deny, nor counted as a guarded call, nor refused by signal 1. A Bash write that
+reaches a target refused by the edit guard is still seen at Stop by signal 2.
 
 WHERE. `$HOME/.claude/state/maintree-deny/<session_id>.jsonl` — one file per
 session, under the home directory (`os.path.expanduser("~")`). Deliberately
@@ -197,7 +195,8 @@ RESIDUALS (recorded, not hidden — CLAUDE.md 4):
     detected after the fact.
   * signal 1 never fires on a Bash call: a Bash retry of a target the edit
     guard refused is not prevented; only its effect is seen, at Stop, by
-    signal 2 (and, for main, by guard-maintree-bash.py's Post comparison).
+    signal 2 (the former Post comparison of guard-maintree-bash.py was
+    discarded 2026-12-08).
 """
 
 from __future__ import annotations
@@ -928,8 +927,9 @@ determined, and a check that could not run has not passed (CLAUDE.md 3).
 # that attribution comes from this record, never from guessing:
 #   * guard-maintree-edit.py appends the target of every edit it ALLOWS into
 #     the main tree (cwd is main and a merge is in progress);
-#   * guard-maintree-bash.py appends, at Post of a call whose cwd is main, every
-#     path whose state changed between its Pre and Post snapshots (allowed or
+#   * guard-maintree-bash.py (DISCARDED 2026-12-08; no writer remains, but the
+#     entry shape below is still read) appended, at Post of a call whose cwd is
+#     main, every path whose state changed between its Pre and Post snapshots (allowed or
 #     refused). Another session writing main during that very call is
 #     indistinguishable from this call and is recorded too (over-attribution:
 #     the restrictive side) -- unless the command is PROVEN read-only by a real
@@ -1059,7 +1059,7 @@ def writes_stop_check(session_id: str, own_root: str) -> str | None:
         return WRITES_UNDETERMINED.format(why=e)
     root_f = _fold(own_root)
     # An entry flagged `"attributed": false` was logged for a call PROVEN
-    # read-only (guard-maintree-bash.py): not this session's write. Only the
+    # read-only (by the discarded guard-maintree-bash.py): not this session's write. Only the
     # exact boolean False excludes; anything else (absent, True) counts.
     entries = [e for e in entries if e.get("attributed", True) is not False]
     paths = sorted({e["path"] for e in entries if _fold(e["root"]) == root_f})

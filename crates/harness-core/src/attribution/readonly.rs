@@ -7,6 +7,26 @@ fn short_cluster_has(a: &str, letters: &[char]) -> bool {
     a.starts_with('-') && !a.starts_with("--") && a[1..].chars().any(|c| letters.contains(&c))
 }
 
+/// A path-qualified program (`./cat`, `bin/jq`) is a repo-local script that
+/// can do anything. Sole exception: an installed plugin binary under the home
+/// plugin cache (`~/.claude/plugins/cache/...`, never repo-local) invoked as
+/// `<tdd|reviewgate|donegate> skip`. The shell parser has already expanded a
+/// leading `~` to HOME; no readable HOME means no exception (restrictive side).
+pub(super) fn installed_plugin_skip(first: &str, rest: &[&str]) -> bool {
+    let Some(prefix) = std::env::var_os("HOME")
+        .and_then(|h| h.into_string().ok())
+        .filter(|h| h.starts_with('/'))
+        .map(|h| format!("{}/.claude/plugins/cache/", h.trim_end_matches('/')))
+    else {
+        return false;
+    };
+    let base = first.rsplit('/').next().unwrap_or(first);
+    first.starts_with(&prefix)
+        && !first.split('/').any(|seg| seg == "..")
+        && matches!(base, "tdd" | "reviewgate" | "donegate")
+        && rest.get(1) == Some(&"skip")
+}
+
 /// Whether `prog` (one of `less`, `file`, `tree`, `rg`, `git`) with `rest`
 /// (program name included as `rest[0]`) is provably read-only. Long options
 /// are matched by PREFIX (GNU-style abbreviation); a short option may sit
@@ -24,14 +44,19 @@ pub(super) fn guarded_read_only(prog: &str, rest: &[&str]) -> bool {
     let args = &rest[1..];
     match prog {
         "less" => !args.iter().any(|a| {
-            short_cluster_has(a, &['o', 'O']) || a.starts_with("--l") || a.starts_with("--L")
+            short_cluster_has(a, &['o', 'O'])
+                || a.starts_with("--l")
+                || a.starts_with("--L")
+                // `+cmd` is a startup command; `+!cmd` runs a shell command.
+                || a.starts_with('+')
         }),
         "file" => !args
             .iter()
             .any(|a| short_cluster_has(a, &['C']) || a.starts_with("--c")),
         "tree" => !args
             .iter()
-            .any(|a| short_cluster_has(a, &['o']) || a.starts_with("--o")),
+            // `-R` re-runs in each directory with `-o 00Tree.html` (writes files).
+            .any(|a| short_cluster_has(a, &['o', 'R']) || a.starts_with("--o")),
         "rg" => !args
             .iter()
             .any(|a| a.starts_with("--pre") || a.starts_with("--host")),

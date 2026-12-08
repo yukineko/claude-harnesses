@@ -845,7 +845,12 @@ fn read_only_stage(stage: &Stage) -> bool {
     if is_keyword(first) {
         return rest.iter().all(|w| is_keyword(w));
     }
-    let prog = first.rsplit('/').next().unwrap_or(first);
+    // A path-qualified program is a repo-local script: never read-only, save
+    // for an installed plugin's `skip` (see `readonly`).
+    if first.contains('/') {
+        return readonly::installed_plugin_skip(first, &rest);
+    }
+    let prog: &str = first;
     match prog {
         "cat" | "head" | "tail" | "more" | "grep" | "egrep" | "fgrep" | "ls" | "wc" | "stat"
         | "diff" | "cmp" | "echo" | "printf" | "test" | "[" | "realpath" | "readlink"

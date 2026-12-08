@@ -22,6 +22,8 @@
 mod bounded;
 #[path = "support/git_env.rs"]
 mod git_env;
+#[path = "support/scratch.rs"]
+mod scratch;
 
 use std::path::PathBuf;
 use std::process::{Command, Stdio};
@@ -40,10 +42,10 @@ fn git(dir: &PathBuf, args: &[&str]) {
 impl Fx {
     /// A linked worktree with committed `f` and `list.txt`, then `f` dirtied.
     fn dirty() -> Fx {
-        std::fs::create_dir_all("/private/tmp/claude-askrules").unwrap();
+        std::fs::create_dir_all(scratch::scratch_path("claude-askrules")).unwrap();
         let dir = tempfile::Builder::new()
             .prefix("red-checkout-pathspec-")
-            .tempdir_in("/private/tmp/claude-askrules")
+            .tempdir_in(scratch::scratch_path("claude-askrules"))
             .unwrap();
         let base = dir.path().to_path_buf();
         std::fs::create_dir_all(base.join("home/.claude/hooks")).unwrap();

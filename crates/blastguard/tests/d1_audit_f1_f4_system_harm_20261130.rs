@@ -19,6 +19,8 @@
 
 #[path = "support/bounded.rs"]
 mod bounded;
+#[path = "support/scratch.rs"]
+mod scratch;
 
 use serde_json::{json, Value};
 use std::process::Command;
@@ -39,7 +41,8 @@ impl Fx {
         use std::sync::atomic::{AtomicUsize, Ordering};
         static N: AtomicUsize = AtomicUsize::new(0);
         let root = std::path::PathBuf::from(format!(
-            "/private/tmp/bgp-d1f1f4-{tag}-{}-{}",
+            "{}/bgp-d1f1f4-{tag}-{}-{}",
+            scratch::scratch_root(),
             std::process::id(),
             N.fetch_add(1, Ordering::SeqCst)
         ));

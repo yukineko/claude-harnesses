@@ -16,6 +16,8 @@
 
 #[path = "support/bounded.rs"]
 mod bounded;
+#[path = "support/scratch.rs"]
+mod scratch;
 
 use std::process::{Command, Stdio};
 
@@ -27,7 +29,7 @@ fn verdict(command: &str) -> String {
     std::fs::create_dir_all(&home).unwrap();
     let payload = serde_json::json!({
         "session_id": "heredoc-data-body-verify",
-        "cwd": "/private/tmp",
+        "cwd": scratch::scratch_root(),
         "hook_event_name": "PreToolUse",
         "tool_name": "Bash",
         "tool_input": {"command": command},

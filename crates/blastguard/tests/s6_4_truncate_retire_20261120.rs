@@ -72,6 +72,8 @@ mod fixed_tmp;
 mod git_env;
 #[path = "support/neutral_base.rs"]
 mod neutral_base;
+#[path = "support/scratch.rs"]
+mod scratch;
 
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};

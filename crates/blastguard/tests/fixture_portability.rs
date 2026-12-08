@@ -10,6 +10,8 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
+#[path = "support/scratch.rs"]
+mod scratch;
 use std::path::PathBuf;
 
 const NEEDLE: &str = "\"/private/tmp/bg-mutkill";

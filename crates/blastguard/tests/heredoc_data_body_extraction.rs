@@ -12,6 +12,8 @@
 
 #[path = "support/bounded.rs"]
 mod bounded;
+#[path = "support/scratch.rs"]
+mod scratch;
 
 use std::process::{Command, Stdio};
 
@@ -22,7 +24,7 @@ fn verdict(command: &str) -> (String, String) {
     std::fs::create_dir_all(&home).unwrap();
     let payload = serde_json::json!({
         "session_id": "heredoc-data-body",
-        "cwd": "/private/tmp",
+        "cwd": scratch::scratch_root(),
         "hook_event_name": "PreToolUse",
         "tool_name": "Bash",
         "tool_input": {"command": command},
@@ -76,7 +78,10 @@ fn data_reader_bodies_are_not_judged_as_commands() {
         // Unquoted delimiter, but nothing in the body for the shell to expand.
         format!("cat <<EOF > a.txt\n{RM}\nEOF"),
         // A comment before the opener and an apostrophe in the body.
-        format!("# write the fixture\nset -e\ncd /private/tmp\ncat <<'EOF' > a.txt\nit's {RM}\nEOF\n# done\n"),
+        format!(
+            "# write the fixture\nset -e\ncd {TMP}\ncat <<'EOF' > a.txt\nit's {RM}\nEOF\n# done\n",
+            TMP = scratch::scratch_root()
+        ),
     ];
     let mut wrong = Vec::new();
     for cmd in &cases {

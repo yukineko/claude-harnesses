@@ -21,6 +21,8 @@
 
 #[path = "support/bounded.rs"]
 mod bounded;
+#[path = "support/scratch.rs"]
+mod scratch;
 
 use std::path::PathBuf;
 use std::process::{Command, Stdio};

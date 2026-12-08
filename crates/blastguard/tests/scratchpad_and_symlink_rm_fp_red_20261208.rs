@@ -25,6 +25,8 @@
 //! agent (CLAUDE.md section 2(a)).
 #[path = "support/bounded.rs"]
 mod bounded;
+#[path = "support/scratch.rs"]
+mod scratch;
 
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
@@ -93,7 +95,7 @@ fn new_repo(main: &Path) {
 fn env_prod(name: &str, nested: bool) -> Env {
     let dir = tempfile::Builder::new()
         .prefix(&format!("claude-vrmwt2-{name}-"))
-        .tempdir_in("/private/tmp")
+        .tempdir_in(scratch::scratch_root())
         .unwrap();
     let root = dir.path().to_path_buf();
     let home_dir = tempfile::Builder::new()

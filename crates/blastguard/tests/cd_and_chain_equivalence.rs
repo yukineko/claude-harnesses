@@ -13,6 +13,8 @@ mod fixed_tmp;
 mod git_env;
 #[path = "support/neutral_base.rs"]
 mod neutral_base;
+#[path = "support/scratch.rs"]
+mod scratch;
 
 #[path = "support/bounded.rs"]
 mod bounded;

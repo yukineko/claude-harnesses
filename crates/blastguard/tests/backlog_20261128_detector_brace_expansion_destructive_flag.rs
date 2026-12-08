@@ -23,6 +23,8 @@
 mod bounded;
 #[path = "support/git_env.rs"]
 mod git_env;
+#[path = "support/scratch.rs"]
+mod scratch;
 
 use std::path::PathBuf;
 use std::process::{Command, Stdio};
@@ -47,10 +49,10 @@ struct Fx {
 
 impl Fx {
     fn new() -> Fx {
-        std::fs::create_dir_all("/private/tmp/claude-askrules").unwrap();
+        std::fs::create_dir_all(scratch::scratch_path("claude-askrules")).unwrap();
         let dir = tempfile::Builder::new()
             .prefix("detector-brace-flag-")
-            .tempdir_in("/private/tmp/claude-askrules")
+            .tempdir_in(scratch::scratch_path("claude-askrules"))
             .unwrap();
         let base = dir.path().to_path_buf();
         std::fs::create_dir_all(base.join("home")).unwrap();

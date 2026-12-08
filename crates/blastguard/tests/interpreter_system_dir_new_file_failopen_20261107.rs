@@ -31,6 +31,8 @@
 mod git_env;
 #[path = "support/neutral_base.rs"]
 mod neutral_base;
+#[path = "support/scratch.rs"]
+mod scratch;
 
 #[path = "support/bounded.rs"]
 mod bounded;
@@ -293,7 +295,7 @@ fn control_interpreter_new_file_in_repo_and_private_tmp_stays_allow() {
     let f = Fixture::new("control_allow");
     let targets = [
         f.repo.join(leaf("repo")).display().to_string(),
-        format!("/private/tmp/{}", leaf("tmp")),
+        format!("{}/{}", scratch::scratch_root(), leaf("tmp")),
     ];
     let mut failing = Vec::new();
     for t in &targets {

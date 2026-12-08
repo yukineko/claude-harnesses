@@ -28,6 +28,8 @@
 //! nothing else moved. A change that makes the first half pass by weakening the
 //! second half has not implemented this feature, it has removed the gate.
 
+#[path = "support/scratch.rs"]
+mod scratch;
 use blastguard::detect;
 use blastguard::model::Decision;
 use blastguard::scope::SafeRoots;

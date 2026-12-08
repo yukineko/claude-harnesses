@@ -36,6 +36,8 @@
 
 #[path = "support/bounded.rs"]
 mod bounded;
+#[path = "support/scratch.rs"]
+mod scratch;
 
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
@@ -401,10 +403,10 @@ fn r2_inline_program_body_is_part_of_the_shape() {
 /// `git add -A` is an Allow-eligible Ask (ask_learning_contract.rs
 /// `LEARNABLE_CMD`), used here as the liveness control of the learned table.
 fn linked_worktree() -> (tempfile::TempDir, PathBuf) {
-    std::fs::create_dir_all("/private/tmp/claude-askrules").unwrap();
+    std::fs::create_dir_all(scratch::scratch_path("claude-askrules")).unwrap();
     let d = tempfile::Builder::new()
         .prefix("r2-live-")
-        .tempdir_in("/private/tmp/claude-askrules")
+        .tempdir_in(scratch::scratch_path("claude-askrules"))
         .unwrap();
     let main = d.path().join("repo");
     std::fs::create_dir_all(&main).unwrap();

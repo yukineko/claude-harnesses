@@ -25,6 +25,8 @@
 mod bounded;
 #[path = "support/git_env.rs"]
 mod git_env;
+#[path = "support/scratch.rs"]
+mod scratch;
 
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
@@ -45,7 +47,8 @@ fn base() -> PathBuf {
         .unwrap()
         .as_nanos();
     let b = PathBuf::from(format!(
-        "/private/tmp/claude-askrules/detector-wrapper-stage-{}-{nanos}-{}",
+        "{}/claude-askrules/detector-wrapper-stage-{}-{nanos}-{}",
+        scratch::scratch_root(),
         std::process::id(),
         // libtest names each test thread after its test: unique per test.
         std::thread::current().name().unwrap_or("main")

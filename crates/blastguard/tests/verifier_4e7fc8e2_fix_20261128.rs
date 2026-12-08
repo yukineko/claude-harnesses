@@ -30,6 +30,8 @@
 mod bounded;
 #[path = "support/git_env.rs"]
 mod git_env;
+#[path = "support/scratch.rs"]
+mod scratch;
 
 use std::os::unix::fs::symlink;
 use std::path::{Path, PathBuf};
@@ -42,10 +44,10 @@ struct Fx {
 
 impl Fx {
     fn new() -> Fx {
-        std::fs::create_dir_all("/private/tmp/claude-wt-verify").unwrap();
+        std::fs::create_dir_all(scratch::scratch_path("claude-wt-verify")).unwrap();
         let dir = tempfile::Builder::new()
             .prefix("v4e7-")
-            .tempdir_in("/private/tmp/claude-wt-verify")
+            .tempdir_in(scratch::scratch_path("claude-wt-verify"))
             .unwrap();
         // Canonical base so symlink-resolved paths compare equal.
         let base = dir.path().canonicalize().unwrap();

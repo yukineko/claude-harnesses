@@ -31,6 +31,8 @@
 mod bounded;
 #[path = "support/neutral_base.rs"]
 mod neutral_base;
+#[path = "support/scratch.rs"]
+mod scratch;
 
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
@@ -544,7 +546,8 @@ fn main_session_git_branch_force_delete_unmerged_is_allow() {
 #[test]
 fn main_session_scratchpad_rm_rf_confined_is_allow() {
     let fx = setup("rw-b");
-    let tmp = PathBuf::from("/private/tmp").join(format!("bgoffer-rwb-{}", std::process::id()));
+    let tmp =
+        PathBuf::from(scratch::scratch_root()).join(format!("bgoffer-rwb-{}", std::process::id()));
     let target = tmp.join("scratchpad").join("fpcheck").join("build");
     std::fs::create_dir_all(&target).unwrap();
     std::fs::write(target.join("f"), "x").unwrap();
@@ -1019,7 +1022,7 @@ fn rm_rf_claude_home_case_variant_stays_deny() {
 #[test]
 fn rm_rf_claude_home_through_tmp_alias_stays_deny() {
     let id = format!("bo-alias-{}", std::process::id());
-    let real = PathBuf::from("/private/tmp").join(&id);
+    let real = PathBuf::from(scratch::scratch_root()).join(&id);
     let _ = std::fs::remove_dir_all(&real);
     std::fs::create_dir_all(real.join("home").join(".claude").join("projects")).unwrap();
     std::fs::create_dir_all(real.join("home").join("store-unused")).unwrap();

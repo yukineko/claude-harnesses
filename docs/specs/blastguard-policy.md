@@ -154,7 +154,7 @@
   でてつぶせないくらいならDenyにすべき」により**クラスごと** Deny: 入れ子シェル（bash/sh/zsh/dash/ksh/fish の
   `-c`・`-s`・スクリプト引数なし、パイプ 2 段目以降のシェル=`| bash`、旧裁定の「`curl | sh` は Allow」を置換）、
   `source` / `.`（リテラルパスでも）、文字列をコードとして実行する python/perl/ruby/node の `-c`/`-e`/`-E`/`-p`
-  （advisory は「script ファイルに書いて実行」）、wrapper（command builtin exec env nohup time timeout nice
+  と、stdin からコードを読む形（heredoc・パイプ右側・`-`・スクリプト引数なし。`python3 -m <module>` と `python3 ./x.py` は Allow）（advisory は「script ファイルに書いて実行」）、wrapper（command builtin exec env nohup time timeout nice
   sudo xargs、find の `-exec -execdir -ok -okdir`）。Allow のまま: `bash ./scripts/x.sh`（-c なし・
   スクリプトファイル引数）・`-exec` なしの find・git / cargo・パイプ。reason は
   `blastguard: complex shell syntax is denied` で始まり「simple command か && chain に書き直す」advisory

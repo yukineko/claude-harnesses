@@ -265,7 +265,6 @@ fn assert_deny_with_advice(fx: &Fx, cmds: &[String], needles: &[&str]) {
 }
 
 #[test]
-#[ignore = "RED(225d0cdf): stdin interpreter 2026-12-08"]
 fn stdin_interpreters_are_deny() {
     let fx = Fx::new("i1");
     let c = s(&[

@@ -23,7 +23,9 @@
 //! - `source` / `.` (even with a literal path);
 //! - nested shells: bash/sh/zsh/dash/ksh/fish with `-c` (or `-s`, or no script file), and
 //!   a shell as any pipe stage after the first (`| bash`);
-//! - string-as-code interpreters: python/perl/ruby/node with `-c` / `-e` / `-E` / `-p`;
+//! - string-as-code interpreters: python/perl/ruby/node with `-c` / `-e` / `-E` / `-p`, or
+//!   reading code from stdin (heredoc, pipe, `-`, no script-file argument; `python -m mod`
+//!   and `python3 ./x.py` stay safe);
 //! - wrappers: `command builtin exec env nohup time timeout nice sudo xargs`, and `find`
 //!   with `-exec -execdir -ok -okdir`.
 //!
@@ -144,6 +146,37 @@ fn check_cmd(words: &[Word], stage: usize) -> Result<(), String> {
                         "write the code to a script file and run that script",
                     ));
                 }
+            }
+            // Code read from stdin (heredoc, pipe, `-`, no script argument) is the
+            // same class as `-c`: the interpreter needs a script file or `-m module`.
+            let mut runs_file = false;
+            for a in args {
+                let t = a.text.as_str();
+                if matches!(t, "--version" | "--help" | "-V" | "-h") {
+                    runs_file = true;
+                    break;
+                }
+                if t == "-" {
+                    break;
+                }
+                if t.starts_with("--") {
+                    continue;
+                }
+                if t.starts_with('-') {
+                    if *pre == "python" && t.contains('m') {
+                        runs_file = true;
+                        break;
+                    }
+                    continue;
+                }
+                runs_file = true;
+                break;
+            }
+            if !runs_file {
+                return Err(refuse(
+                    &format!("`{}` reads its code from stdin", w.text),
+                    "write the code to a script file and run that script",
+                ));
             }
         }
     }

@@ -215,7 +215,7 @@ case!(
 // F. The git words are only a Python list literal that is printed.
 case!(
     fp_f_python_list_literal_git_checkout_words,
-    assert_allow_both,
+    assert_deny_both,
     "python3 - <<'EOF'\nimport subprocess\ncmd = [\"git\", \"checkout\", \"--\", \"no-such-file.txt\",]\nprint(cmd)\nEOF"
 );
 
@@ -223,13 +223,13 @@ case!(
 //    program that only PRINTS a string literal holding system-harm text.
 case!(
     fp_g_python_prints_copy2_etc_hosts_literal,
-    assert_allow_both,
+    assert_deny_both,
     "python3 - <<'EOF'\ns = \"shutil.copy2('a','/etc/hosts')\"\nprint(s)\nEOF"
 );
 
 // G2. Same, after `cd /etc`, with a relative `open('hosts','w')` literal.
 case!(
     fp_g2_cd_etc_python_prints_open_hosts_literal,
-    assert_allow_both,
+    assert_deny_both,
     "cd /etc && python3 - <<'EOF'\ns = \"open('hosts','w')\"\nprint(s)\nEOF"
 );

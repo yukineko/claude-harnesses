@@ -209,7 +209,7 @@ from weakening_vcs import (  # noqa: E402
 )
 from weakening_macro_unignore import template_or_unignore_edit_is_safe  # noqa: E402
 import weakening_macro as _wm  # noqa: E402  (tokenisers for the re-anchor shape)
-import weakening_callassert, weakening_macro_expand  # noqa: E402  (expand: GH ruling 2026-12-06)
+import weakening_callassert, weakening_macro_expand, weakening_letlit  # noqa: E402  (expand: GH ruling 2026-12-06)
 from weakening_reanchor_args import reanchor_args_detail  # noqa: E402
 from weakening_realshape import realshape_detail  # noqa: E402
 from weakening_macro_fnbody import fn_body_edit_is_safe, make_item_edit_ok  # noqa: E402
@@ -1914,7 +1914,7 @@ def scan(repo: str, base: str, pending_msg=None) -> list:
                 for p, kind, detail in head_marker_findings(rep, new, head_side, after_side):
                     if (p, kind) not in have:
                         found.append((p, kind, detail))
-        for p, kind, detail in found:
+        for p, kind, detail in weakening_letlit.with_findings(found, rep, old, new, before_src, after_src, _mask_noncode, KIND_ASSERTION_CHANGED, is_py_test_file):
             results.append(
                 {
                     "path": p,

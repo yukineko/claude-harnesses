@@ -87,7 +87,6 @@ fn repo_with_merges(root: &Path, n: usize) -> PathBuf {
 }
 
 #[test]
-#[ignore = "RED(d24e51a8): harvest-cursor.json.tmp is a fixed shared name; concurrent harvests fail with ENOENT on rename"]
 fn concurrent_harvests_on_one_home_all_succeed() {
     let mut failures: Vec<String> = Vec::new();
     for round in 0..10 {

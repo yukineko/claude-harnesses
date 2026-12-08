@@ -1,0 +1,266 @@
+#![allow(dead_code, clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+//! RED(docker-allow): user ruling 2026-12-08 「docker commandはallowにして」.
+//! docker commands are Allow (main and subagent); shape rules (`;` list,
+//! variable expansion) still Deny.
+//!
+//! DOES NOT PROVE: real execution; other session ids / settings.
+
+#[path = "support/bounded.rs"]
+mod bounded;
+#[path = "support/neutral_base.rs"]
+mod neutral_base;
+
+use std::path::{Path, PathBuf};
+use std::process::Command;
+
+struct Fx {
+    base: PathBuf,
+    home: PathBuf,
+    primary: PathBuf,
+    wt: PathBuf,
+}
+
+fn git(home: &Path, dir: &Path, args: &[&str]) {
+    let mut cmd = Command::new("git");
+    cmd.arg("-C")
+        .arg(dir)
+        .args(["-c", "user.name=t", "-c", "user.email=t@example.invalid"])
+        .args(["-c", "core.hooksPath=/dev/null"])
+        .args(args)
+        .env("GIT_CONFIG_GLOBAL", "/dev/null")
+        .env("GIT_CONFIG_NOSYSTEM", "1")
+        .env("HOME", home);
+    let out =
+        bounded::run_bounded_stdin(&mut cmd, bounded::ChildStdin::Null, bounded::TOOL_DEADLINE);
+    assert!(
+        out.status.success(),
+        "git {args:?} failed: {}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+}
+
+impl Fx {
+    fn new(name: &str) -> Fx {
+        let root = neutral_base::neutral_base()
+            .join(format!("bg-mission-filter-{}-{name}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).unwrap();
+        let base = std::fs::canonicalize(&root).unwrap();
+        let home = base.join("home");
+        std::fs::create_dir_all(home.join(".claude")).unwrap();
+        std::fs::write(home.join(".claude/settings.json"), "{}\n").unwrap();
+        let src = base.join("src");
+        std::fs::create_dir_all(src.join(".harness-worktrees")).unwrap();
+        let primary = src.join("proj");
+        std::fs::create_dir_all(primary.join("dir")).unwrap();
+        std::fs::create_dir_all(primary.join(".vite-hooks")).unwrap();
+        git(&home, &primary, &["init", "-q", "-b", "main"]);
+        for f in ["a.txt", "b.txt", "dir/c.txt"] {
+            std::fs::write(primary.join(f), "a\n").unwrap();
+        }
+        std::fs::write(primary.join(".vite-hooks/pre-commit"), "#!/bin/sh\ntrue\n").unwrap();
+        git(&home, &primary, &["add", "."]);
+        git(&home, &primary, &["commit", "-q", "-m", "init"]);
+        let wt = src.join(".harness-worktrees/feat-x");
+        git(
+            &home,
+            &primary,
+            &[
+                "worktree",
+                "add",
+                "-q",
+                "-b",
+                "feat-x",
+                wt.to_str().unwrap(),
+            ],
+        );
+        assert!(wt.join(".git").is_file(), "fixture: linked worktree");
+        std::fs::write(wt.join("untracked.txt"), "u\n").unwrap();
+        std::fs::create_dir_all(base.join("scratch")).unwrap();
+        std::fs::write(base.join("scratch/g.txt"), "g\n").unwrap();
+        std::fs::write(base.join("scratch/h.txt"), "h\n").unwrap();
+        // a second worktree + a stale lock in the main checkout's admin dir
+        let wt2 = src.join(".harness-worktrees/feat-y");
+        git(
+            &home,
+            &primary,
+            &[
+                "worktree",
+                "add",
+                "-q",
+                "-b",
+                "feat-y",
+                wt2.to_str().unwrap(),
+            ],
+        );
+        std::fs::write(primary.join(".git/worktrees/feat-x/index.lock"), "").unwrap();
+        Fx {
+            base,
+            home,
+            primary,
+            wt,
+        }
+    }
+
+    /// A path in a plain (non-git) directory of the fixture.
+    fn g(&self, rel: &str) -> String {
+        self.base.join("scratch").join(rel).display().to_string()
+    }
+
+    fn w(&self, rel: &str) -> String {
+        self.wt.join(rel).display().to_string()
+    }
+
+    /// (decision, stdout) for one payload, cwd = the linked worktree.
+    fn judge(&self, tool: &str, input: serde_json::Value, subagent: bool) -> (String, String) {
+        self.judge_at(tool, input, subagent, &self.wt, &self.wt)
+    }
+
+    /// Same, with an explicit session project dir and payload cwd.
+    fn judge_at(
+        &self,
+        tool: &str,
+        input: serde_json::Value,
+        subagent: bool,
+        project: &Path,
+        cwd: &Path,
+    ) -> (String, String) {
+        let mut v = serde_json::json!({
+            "hook_event_name": "PreToolUse",
+            "session_id": "bash-edit-ruling-session",
+            "cwd": cwd.display().to_string(),
+            "tool_name": tool,
+            "tool_input": input,
+        });
+        if subagent {
+            v["agent_id"] = serde_json::json!("ab0687739fbba8a8b");
+            v["agent_type"] = serde_json::json!("general-purpose");
+        }
+        let payload = v.to_string();
+        let mut cmd = Command::new(env!("CARGO_BIN_EXE_blastguard"));
+        cmd.env("CLAUDE_PROJECT_DIR", project)
+            .env("BLASTGUARD_APPROVALS_DIR", self.base.join("store"))
+            .env("HOME", &self.home)
+            .env("CLAUDECODE", "1")
+            .env("CLAUDE_CODE_ENTRYPOINT", "cli")
+            .env_remove("BLASTGUARD_ASK")
+            .env_remove("CLAUDE_CODE_SESSION_ID")
+            .env_remove("TMPDIR")
+            .current_dir(cwd);
+        let out = bounded::run_bounded(&mut cmd, payload.as_bytes(), bounded::HOOK_DEADLINE);
+        assert_eq!(
+            out.status.code(),
+            Some(0),
+            "hook must exit 0 ({tool} {input}); stderr: {}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+        let stdout = String::from_utf8_lossy(&out.stdout).into_owned();
+        if stdout.trim().is_empty() {
+            return ("allow".into(), stdout);
+        }
+        let doc: serde_json::Value = serde_json::from_str(stdout.trim())
+            .unwrap_or_else(|e| panic!("stdout not JSON ({e}): {stdout}"));
+        let d = doc["hookSpecificOutput"]["permissionDecision"]
+            .as_str()
+            .unwrap_or_else(|| panic!("no permissionDecision: {stdout}"))
+            .to_string();
+        (d, stdout)
+    }
+
+    /// (subagent?, session project dir) combinations: the session either lives
+    /// in the linked worktree or in the main checkout and works in the
+    /// worktree (the payload cwd is always the linked worktree).
+    fn setups(&self) -> Vec<(bool, &Path)> {
+        let mut v = Vec::new();
+        for sub in [false, true] {
+            v.push((sub, self.wt.as_path()));
+            v.push((sub, self.primary.as_path()));
+        }
+        v
+    }
+
+    /// Every command must be Allow, as main session and as subagent, and no
+    /// reason may tell the user to "Use the Edit tool".
+    fn assert_allow(&self, cmds: &[String]) {
+        let mut bad = Vec::new();
+        for c in cmds {
+            for (sub, proj) in self.setups() {
+                let (d, out) = self.judge_at(
+                    "Bash",
+                    serde_json::json!({ "command": c }),
+                    sub,
+                    proj,
+                    &self.wt,
+                );
+                if d != "allow" || out.contains("Use the Edit tool") {
+                    bad.push(format!(
+                        "[subagent={sub} project={}] {c:?} -> {d}: {out}",
+                        proj.display()
+                    ));
+                }
+            }
+        }
+        assert!(bad.is_empty(), "expected allow, got:\n{}", bad.join("\n"));
+    }
+
+    /// Every command must be Deny (never ask, never allow), both payload kinds.
+    fn assert_deny(&self, cmds: &[String]) {
+        let mut bad = Vec::new();
+        for c in cmds {
+            for (sub, proj) in self.setups() {
+                let (d, out) = self.judge_at(
+                    "Bash",
+                    serde_json::json!({ "command": c }),
+                    sub,
+                    proj,
+                    &self.wt,
+                );
+                if d != "deny" {
+                    bad.push(format!(
+                        "[subagent={sub} project={}] {c:?} -> {d}: {out}",
+                        proj.display()
+                    ));
+                }
+            }
+        }
+        assert!(bad.is_empty(), "expected deny, got:\n{}", bad.join("\n"));
+    }
+}
+
+impl Drop for Fx {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.base);
+    }
+}
+
+fn s(v: &[&str]) -> Vec<String> {
+    v.iter().map(|x| x.to_string()).collect()
+}
+
+#[test]
+#[ignore = "RED(docker-allow): ruling 2026-12-08"]
+fn docker_commands_allow() {
+    let fx = Fx::new("d1");
+    fx.assert_allow(&s(&[
+        "docker ps",
+        "docker ps -a",
+        "docker images",
+        "docker build -t x .",
+        "docker run --rm x",
+        "docker run -it --rm -v ./d:/d x bash",
+        "docker compose up -d",
+        "docker compose logs -f",
+        "docker exec -it c bash",
+        "docker logs c",
+        "docker stop c",
+        "docker rm c",
+        "docker pull x",
+        "docker inspect c",
+    ]));
+}
+
+#[test]
+fn docker_still_subject_to_shape_rules() {
+    let fx = Fx::new("d2");
+    fx.assert_deny(&s(&["docker ps; ls", "docker run $X"]));
+}

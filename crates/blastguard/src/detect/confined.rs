@@ -25,9 +25,43 @@ pub(super) fn shape_deny_or_confined_ask<S: AsRef<str>>(
     targets: &[S],
     deny_reason: &str,
 ) -> Decision {
+    // A target whose final component is a DANGLING symlink is not "strictly
+    // inside" anything: the placement resolver (`main.rs::real_path`) reads the
+    // missing tail under the link's own directory, but the kernel follows the
+    // link and (for `truncate`, which creates) lands wherever it points, e.g. a
+    // system directory. Undeterminable or dangling reads as not confined
+    // (CLAUDE.md §3; docs/specs/blastguard-policy.md §1: Deny, never a false
+    // "confined" Ask).
+    if targets
+        .iter()
+        .any(|t| final_component_is_dangling_symlink(t.as_ref(), ctx.base_for(verb)))
+    {
+        return Decision::deny(deny_reason);
+    }
     match ctx.confined_root(verb, targets) {
         Some(root) => confined_ask(action, &root, targets),
         None => Decision::deny(deny_reason),
+    }
+}
+
+/// Is the path's last component a symlink that does not resolve (dangling, a
+/// loop, or one whose `stat` fails)? A relative path is read against `base`.
+/// An `lstat` that fails for any reason other than "does not exist" is also
+/// answered `true` (undetermined is the restrictive side).
+fn final_component_is_dangling_symlink(path: &str, base: Option<&str>) -> bool {
+    let p = std::path::Path::new(path);
+    let abs = if p.is_absolute() {
+        p.to_path_buf()
+    } else {
+        match base {
+            Some(b) => std::path::Path::new(b).join(p),
+            None => return false,
+        }
+    };
+    match std::fs::symlink_metadata(&abs) {
+        Ok(m) if m.file_type().is_symlink() => std::fs::metadata(&abs).is_err(),
+        Ok(_) => false,
+        Err(e) => e.kind() != std::io::ErrorKind::NotFound,
     }
 }
 

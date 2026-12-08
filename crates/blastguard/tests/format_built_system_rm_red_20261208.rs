@@ -34,7 +34,6 @@ fn scoped(cmd: &str) -> Decision {
 }
 
 #[test]
-#[ignore = "RED(84e30dc6): python % / ruby format / awk sprintf built rm -rf /etc is Ask (python/ruby with a false 'confined to a safe root' claim); must be Deny"]
 fn format_built_system_rm_is_deny_and_never_claims_confined() {
     let mut bad = Vec::new();
     for c in [

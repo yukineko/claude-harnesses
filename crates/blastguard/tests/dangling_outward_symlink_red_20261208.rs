@@ -74,7 +74,6 @@ impl Fx {
 }
 
 #[test]
-#[ignore = "RED(84e30dc6): truncate through a dangling project symlink whose target is in /etc is Ask claiming 'strictly inside' the safe root; redirect/touch on the same link are Deny"]
 fn truncate_through_dangling_outward_symlink_is_deny_not_a_confined_ask() {
     let fx = Fx::new();
     let link = format!("{}/lnk", fx.cwd);

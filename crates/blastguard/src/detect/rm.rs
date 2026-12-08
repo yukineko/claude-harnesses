@@ -1000,7 +1000,10 @@ blastguard cannot establish that it is outside every system directory"
         && !op.contains("..")
         && !crate::scope::is_inside_system_dir(&lexical)
         && ctx
-            .confined_root("rm", &[format!("{}/x", lexical.trim_end_matches('/')).as_str()])
+            .confined_root(
+                "rm",
+                &[format!("{}/x", lexical.trim_end_matches('/')).as_str()],
+            )
             .is_some()
     {
         return SystemHarm::Clear;
@@ -1723,6 +1726,11 @@ fn placeable_targets<'a>(operands: &[&'a str]) -> Option<Vec<std::borrow::Cow<'a
     }
     let mut out: Vec<std::borrow::Cow<'a, str>> = Vec::new();
     for o in operands {
+        // A printf-style placeholder (`%s`) stands for a value built in at run
+        // time (python `%`, ruby `format`, awk `sprintf`): not placeable.
+        if operand_words::has_format_directive(o) {
+            return None;
+        }
         if has_glob_meta(o) {
             out.push(std::borrow::Cow::Owned(glob_literal_prefix(o)?));
         } else {

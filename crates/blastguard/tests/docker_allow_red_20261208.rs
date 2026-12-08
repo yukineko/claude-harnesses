@@ -238,7 +238,6 @@ fn s(v: &[&str]) -> Vec<String> {
 }
 
 #[test]
-#[ignore = "RED(docker-allow): ruling 2026-12-08"]
 fn docker_commands_allow() {
     let fx = Fx::new("d1");
     fx.assert_allow(&s(&[

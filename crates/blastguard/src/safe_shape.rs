@@ -84,6 +84,8 @@ const ALLOW: &[&str] = &[
     "cp", "mv", "ln", "install", "tee", "truncate", "dd", "curl", "wget",
     // development tools without their own option table
     "pytest",
+    // container tooling (user ruling 2026-12-08: 「docker commandはallowにして」)
+    "docker",
     // this harness family
     "condukt", "backlog", "tdd", "fugu-router", "compass", "hypothesis", "overwatch", "blastguard",
     "reviewgate", "propguard", "specguard", "stuckguard", "mutategate", "parallelguard",

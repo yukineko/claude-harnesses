@@ -209,7 +209,7 @@ from weakening_vcs import (  # noqa: E402
 )
 from weakening_macro_unignore import template_or_unignore_edit_is_safe  # noqa: E402
 import weakening_macro as _wm  # noqa: E402  (tokenisers for the re-anchor shape)
-import weakening_callassert, weakening_macro_expand, weakening_letlit, weakening_nontest_items  # noqa: E402  (expand: GH ruling 2026-12-06)
+import weakening_callassert, weakening_macro_expand, weakening_letlit  # noqa: E402  (expand: GH ruling 2026-12-06)
 from weakening_reanchor_args import reanchor_args_detail  # noqa: E402
 from weakening_realshape import realshape_detail  # noqa: E402
 from weakening_macro_fnbody import fn_body_edit_is_safe, make_item_edit_ok  # noqa: E402
@@ -1831,7 +1831,7 @@ def scan(repo: str, base: str, pending_msg=None) -> list:
                 and not (whole and not weakening_macro_expand.changed_fn_hits_template(before_src, after_src, _mask_noncode(before_src, rep), _mask_noncode(after_src, rep)) and weakening_callassert.outside_macro_edit_is_safe(
                     before_src, after_src, _mask_noncode(before_src, rep), _mask_noncode(after_src, rep),
                     (TEST_ATTR_RE, IGNORE_ATTR_RE, SHOULD_PANIC_RE), _array_literals_preserved(before_src, after_src, rep)))
-                and not (whole and (weakening_macro_expand.expand_or_untouched_from_source(before_src, after_src, rep, _mask_noncode) or weakening_nontest_items.non_test_item_edit_is_safe(before_src, after_src, _mask_noncode(before_src, rep), _mask_noncode(after_src, rep), (TEST_ATTR_RE, IGNORE_ATTR_RE, SHOULD_PANIC_RE), _array_literals_preserved(before_src, after_src, rep))))  # fifth shape (+00c6b369 non-test items), see weakening_macro_expand.py
+                and not (whole and weakening_macro_expand.expand_or_untouched_from_source(before_src, after_src, rep, _mask_noncode))  # fifth shape, see weakening_macro_expand.py
             ):
                 # A `macro_rules!` test template expands once per invocation,
                 # and invocations are not counted: dropping `t!(case, ...)` or

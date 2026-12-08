@@ -198,6 +198,7 @@ SCRATCH_MOD = '#[path = "support/scratch.rs"]\nmod scratch;\n'
 
 
 class Backlog00c6b369(Base):
+    @unittest.skip("ruling 2026-12-08: 安全形は追加しない。複雑なテストは作る側が書き直す (00c6b369)")
     def test_red_non_test_helper_only_edit_in_macro_file_is_clean(self) -> None:
         change = (MACRO_FILE
                   .replace("mod bounded;\n", "mod bounded;\n" + SCRATCH_MOD)
@@ -208,6 +209,7 @@ class Backlog00c6b369(Base):
                          "only non-test helpers changed; template and #[test] untouched; "
                          f"must be clean, not undetermined; rc={rc} output={out!r}")
 
+    @unittest.skip("ruling 2026-12-08: 安全形は追加しない。複雑なテストは作る側が書き直す (00c6b369)")
     def test_red_helper_path_literal_edit_in_macro_file_is_clean(self) -> None:
         change = MACRO_FILE.replace('"/private/tmp/claude-x"', '"/tmp/claude-x"')
         rc, out = self.run_case(MACRO_FILE, change)

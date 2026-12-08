@@ -197,19 +197,27 @@ fn tee_facts(rest: &[&str], ctx: &Ctx<'_>) -> TeeFacts {
     if system.iter().any(|d| !d.is_deny()) {
         add(class::SYSTEM_ASK);
     }
+    // Ruling 2026-12-08: the main checkout is refused for a Bash write as it is
+    // for the Write/Edit tools (docs/specs/blastguard-policy.md section 2).
+    if targets
+        .iter()
+        .any(|t| crate::main_tree::refusal(ctx.scope, t, ctx.raw_base.as_deref(), false).is_some())
+    {
+        add(class::MAIN_TREE);
+    }
     if append {
         if append_command_running_config(rest, &targets, ctx).is_some() {
             add(class::COMMAND_CONFIG);
         }
     } else {
         for t in &targets {
-            // Only an ABSENT target has no prior bytes to destroy.
-            // `RecoverableFromGit` is deliberately not honoured (it needs a
-            // confinement test over the whole line); Undetermined and
-            // Unrecoverable count as existing.
-            if !matches!(
+            // Ruling 2026-12-08: an existing target is not harm in itself (the
+            // Edit/Write tools overwrite it unasked; docs/specs/blastguard-policy.md
+            // section 1). Only a target whose existence cannot be determined is
+            // refused (cannot exclude -> Deny), as `existing`.
+            if matches!(
                 crate::reversible::probe(t, ctx.raw_base.as_deref()),
-                crate::reversible::Recovery::NothingToDestroy
+                crate::reversible::Recovery::Undetermined(_)
             ) {
                 add(class::EXISTING);
             }

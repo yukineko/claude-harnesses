@@ -258,7 +258,7 @@ use redirect::{
     append_target_occurrences, dequoted_target_recovery, line_append_targets, line_targets,
     physical_redirect_spelling, place_redirect_target, redirect_target_candidates,
     redirect_target_is_safe, redirect_target_occurrences, redirect_target_undeterminable,
-    redirect_targets, temp_disposable_redirect_target,
+    redirect_targets,
 };
 
 /// Top-level entry WITH a location model: same dispatch as [`detect`], but the
@@ -988,6 +988,18 @@ fn detect_bash_rules(cmd: &str, depth: usize, ctx: &Ctx<'_>) -> Decision {
                 // (`dequoted_target_recovery`, backlog 021e6161).
                 let (located, recovery) =
                     dequoted_target_recovery(&target, ctx.raw_base.as_deref());
+                // Ruling 2026-12-08 (docs/specs/blastguard-policy.md section 1/2):
+                // a Bash write is judged at the Edit/Write tools' level, so the
+                // main checkout is refused here exactly as `detect_write` does.
+                if let Some(why) =
+                    crate::main_tree::refusal(ctx.scope, &located, ctx.raw_base.as_deref(), false)
+                {
+                    return protected_call::judge(
+                        "redirect",
+                        crate::facts::protected::class::MAIN_TREE_REFUSAL,
+                        format!("redirect: {why}"),
+                    );
+                }
                 // An unquoted glob is not one absent path: placed by its parent
                 // (literal-dir glob ruling 2026-11-19, as `tee`; 2e704124).
                 let recovery = if !has_unquoted_glob(&target) {
@@ -1004,18 +1016,13 @@ fn detect_bash_rules(cmd: &str, depth: usize, ctx: &Ctx<'_>) -> Decision {
                         }
                     }
                 };
-                // RECOVERABLE **AND MINE**. Recoverability alone used to allow, and
-                // that was a fail-open across project boundaries: any git-tracked
-                // file in ANY checkout on this machine probes as recoverable, so
-                // `echo x > <other project>/CLAUDE.md` was silently ALLOWED while
-                // the same write inside this session's own tree was merely asked
-                // about. Measured 2026-09-14 against 0.2.63.
-                //
-                // Operator ruling (2026-09-14): work inside THIS project that git
-                // can restore may run unattended; another project is someone
-                // else's tree and is an Ask whose recommended answer is "do not
-                // run". "git can undo it" answers the COST question, not the
-                // WHOSE-TREE question, so both must hold to skip the prompt.
+                // Ruling 2026-12-08 (docs/specs/blastguard-policy.md section 1/2): the
+                // only harm a truncating redirect can do is to a system path, a
+                // protected path (both judged above) or the main checkout (judged
+                // above). Whose tree an existing file is in, and whether git holds
+                // its old bytes, no longer decide anything: the Edit/Write tools do
+                // not ask either. What stays refused is a target whose existence or
+                // landing cannot be determined (section 1: cannot exclude -> Deny).
                 let runs_unattended = match recovery {
                     // Nothing to lose, and that is true in ANY tree: a file that
                     // does not exist has no prior bytes for the write to destroy.
@@ -1039,38 +1046,14 @@ tell whether it lands in a system directory"
                         }
                         true
                     }
-                    // THIS is the whose-tree case. Any git-tracked file in ANY
-                    // checkout on the machine probes as restorable, so before this
-                    // gate `echo x > <other project>/CLAUDE.md` was silently
-                    // ALLOWED while the same write inside this session's own tree
-                    // was merely asked about (measured 2026-09-14 against 0.2.63).
-                    // "git can undo it" answers the COST question, not the
-                    // WHOSE-TREE one, so both must hold to skip the prompt.
-                    //
-                    // A linked worktree checkout under this session's worktree
-                    // storage roots is this session's tree too (user ruling
-                    // 2026-10-03: refusing edits inside a worktree is itself the
-                    // defect), even when the session runs in the main tree and the
-                    // checkout is therefore not one of its safe roots. Judged by
-                    // `Ctx::in_worktree_checkout_for_redirect`: absolute target, one plain command
-                    // or an inert `&&` prefix (#1625), no symlink below the checkout.
+                    // An existing file in a git work tree.
                     crate::reversible::Recovery::RecoverableFromGit => {
-                        ctx.confined_root("redirect", &[located.as_str()]).is_some()
-                            || ctx.in_worktree_checkout_for_redirect(&located, rcmd, seg_idx)
-                    }
-                    // An existing file whose bytes git does not hold, but which
-                    // sits in a fixed temp root (`/tmp`, `/private/tmp`; never
-                    // `$TMPDIR`) outside any git tree: disposable work (user ruling
-                    // 2026-10-28: a truncating redirect inside /private/tmp is
-                    // recoverable work and must not ask). Only for a fully
-                    // determined placement — see `temp_disposable_redirect_target`;
-                    // and never when where it really lands could not be determined.
-                    crate::reversible::Recovery::Unrecoverable(_) => {
                         landing_undetermined.is_none()
-                            && temp_disposable_redirect_target(&located, ctx)
                     }
-                    // Undetermined keeps falling through, per CLAUDE.md §3, and so
-                    // does every Unrecoverable target the arm above refuses.
+                    // An existing file git does not hold (outside any git tree), unless
+                    // where it really lands could not be determined.
+                    crate::reversible::Recovery::Unrecoverable(_) => landing_undetermined.is_none(),
+                    // Undetermined keeps falling through, per CLAUDE.md §3.
                     _ => false,
                 };
                 if runs_unattended {

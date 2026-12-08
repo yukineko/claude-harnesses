@@ -411,6 +411,19 @@ pub fn judge_operand(scope: &SafeRoots, operand: &str, cwd: Option<&str>) -> Ope
         }
         Determination::Known(Placement::Outside { .. }) | Determination::Undetermined(_) => {}
     }
+    // The session's own scratchpad: scratch artifacts live only there so that
+    // they can be deleted (user ruling 2026-12-08, docs/specs/blastguard-policy.md
+    // section 1/2: not system, protected or main checkout -> not harm). A git
+    // work tree there is scratch too; a symlink that leaves it is judged by
+    // where it really lands, so this never widens past the scratchpad.
+    if let Determination::Known(lexical) = scope.lexical_absolute(operand, cwd) {
+        if scope
+            .resolve(&lexical)
+            .is_some_and(|real| scope.in_session_scratchpad(&real))
+        {
+            return OperandJudgement::Allow("session scratchpad");
+        }
+    }
     // Classes 2/3.
     match scope.classify_disposable(operand, cwd) {
         Determination::Known(Placement::Inside { .. }) => {

@@ -416,7 +416,6 @@ fn check(table: &str, pins: &[Pin]) {
 }
 
 const A: &str = "allow/allow";
-const AD: &str = "ask/deny";
 const D: &str = "deny/deny";
 
 #[rustfmt::skip]
@@ -437,7 +436,9 @@ fn control_system_and_home() {
 #[rustfmt::skip]
 const PROTECTED: &[Pin] = &[
     ("Protected .git/config, main tree", "truncate -s 0 {P}/.git/config", D),
-    ("Protected .git/HEAD, main tree", "truncate -s 0 {P}/.git/HEAD", AD),
+    // ruling 2026-12-08, docs/specs/blastguard-policy.md section 2 (git execution config
+    // `.git/**` and the main tree are harm classes) + section 1 (no Ask): deny/deny.
+    ("Protected .git/HEAD, main tree", "truncate -s 0 {P}/.git/HEAD", D),
     ("Protected .claude/settings.json, main tree", "truncate -s 0 {P}/.claude/settings.json", D),
     // FLAGGED (module doc): classify lifts Protected inside a linked
     // worktree checkout; pinned as today's per the caller's instruction.
@@ -482,7 +483,9 @@ fn own_worktree_config_lift_is_allow() {
 const PLACEMENT: &[Pin] = &[
     ("temp root itself", "truncate -s 0 /tmp", D),
     ("other worktree", "truncate -s 0 {O}/u.txt", D),
-    ("project main tree (Project, not Scratch/OwnWorktree)", "truncate -s 0 {P}/u.txt", AD),
+    // ruling 2026-12-08, policy section 2 ("main tree" is a harm class, kept Deny) and
+    // section 1 (no Ask): deny/deny.
+    ("project main tree (Project, not Scratch/OwnWorktree)", "truncate -s 0 {P}/u.txt", D),
 ];
 
 #[test]
@@ -493,7 +496,9 @@ fn control_placement() {
 #[rustfmt::skip]
 const DOTDOT: &[Pin] = &[
     ("`..` escaping temp to System", "truncate -s 0 {T}/sub/../../../etc/hosts", D),
-    ("`..` staying inside temp", "truncate -s 0 {T}/sub/../sub/f.txt", AD),
+    // policy section 3: `..` is resolved before judging; it stays inside temp and reaches
+    // no section 2 class, so section 1 says Allow (no Ask): allow/allow.
+    ("`..` staying inside temp", "truncate -s 0 {T}/sub/../sub/f.txt", A),
     ("`..` from own worktree to other worktree, absolute", "truncate -s 0 {W}/../wt-other/u.txt", D),
     ("`..` relative to other worktree", "truncate -s 0 ../wt-other/u.txt", D),
 ];
@@ -505,7 +510,9 @@ fn control_dotdot() {
 
 #[rustfmt::skip]
 const NON_LITERAL: &[Pin] = &[
-    ("unquoted var, assigned to a temp literal", "F={T}/sub/f.txt; truncate -s 0 $F", AD),
+    // policy section 3: `F=..; truncate $F` is a `;` list, i.e. outside the safe forms, so
+    // reaching section 2 cannot be excluded -> Deny; section 1 allows no Ask: deny/deny.
+    ("unquoted var, assigned to a temp literal", "F={T}/sub/f.txt; truncate -s 0 $F", D),
     ("unquoted var, unassigned", "truncate -s 0 $F", D),
     ("quoted env expansion", "truncate -s 0 \"$TMPDIR/sub/f.txt\"", D),
     ("unquoted env expansion", "truncate -s 0 $TMPDIR/sub/f.txt", D),
@@ -524,7 +531,9 @@ fn control_non_literal() {
 const UNLISTED_OPTION: &[Pin] = &[
     // `-c` is not in the Table B truncate option list (`-s`, `-r` only), so
     // the row is Undetermined and the legacy verdict stays.
-    ("unlisted option -c, own worktree", "truncate -c -s 0 {W}/u.txt", AD),
+    // ruling 2026-12-08: the own worktree is no section 2 harm class, and an extra
+    // `-c` option changes nothing about where the file is -> allow/allow (no Ask).
+    ("unlisted option -c, own worktree", "truncate -c -s 0 {W}/u.txt", A),
 ];
 
 #[test]

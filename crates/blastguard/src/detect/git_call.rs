@@ -91,6 +91,73 @@ pub(super) fn git_push_refusal(rest: &[&str]) -> Option<Decision> {
     }
 }
 
+/// True when `w` (as the shell hands it to git) names the main branch.
+fn names_main(w: &str) -> bool {
+    match first_shell_word(w) {
+        Some(v) => v == "main" || v == "refs/heads/main",
+        // cannot unquote: fail closed when `main` appears in the word
+        None => w.contains("main"),
+    }
+}
+
+/// Ruling 2026-12-08 (docs/specs/blastguard-policy.md section 1, system harm =
+/// the main branch): `git branch -d/-D/--delete main`, `git branch -m/-M/--move
+/// main ...` (or `-M <x> main`, overwriting main), `git branch -f main ...`
+/// and `git update-ref -d refs/heads/main` are Deny. Other branches are not
+/// judged here.
+pub(super) fn main_ref_refusal(rest: &[&str]) -> Option<Decision> {
+    let idx = git_subcommand_index(rest)?;
+    let sub = first_shell_word(rest[idx]).unwrap_or_else(|| rest[idx].to_string());
+    let args = &rest[idx + 1..];
+    let deny = || {
+        Some(Decision::deny(
+            "git: this deletes, renames or moves the main branch ref — git is only guarded for main (merge / push), so destroying main itself is refused",
+        ))
+    };
+    match sub.as_str() {
+        "branch" => {
+            let flags: Vec<String> = args
+                .iter()
+                .filter(|t| t.starts_with('-'))
+                .filter_map(|t| first_shell_word(t))
+                .collect();
+            let has = |short: char, long: &str| {
+                flags.iter().any(|f| {
+                    (f.starts_with("--") && f.len() > 2 && long.starts_with(f.as_str()))
+                        || (!f.starts_with("--") && f.starts_with('-') && f[1..].contains(short))
+                })
+            };
+            let operands: Vec<&&str> = args.iter().filter(|t| !t.starts_with('-')).collect();
+            let any_main = operands.iter().any(|t| names_main(t));
+            let first_main = operands.first().is_some_and(|t| names_main(t));
+            let delete = has('d', "--delete") || has('D', "--delete");
+            let mv = has('m', "--move") || has('M', "--move");
+            let force = has('f', "--force") || has('D', "--force") || has('M', "--force");
+            if (delete && any_main) || (mv && (first_main || (force && any_main))) {
+                return deny();
+            }
+            // `git branch -f main <start>` moves main
+            if !delete && !mv && has('f', "--force") && first_main {
+                return deny();
+            }
+            None
+        }
+        "update-ref" => {
+            let del = args.iter().any(|t| {
+                first_shell_word(t).is_some_and(|f| {
+                    f == "-d" || (f.starts_with("--d") && "--delete".starts_with(f.as_str()))
+                })
+            });
+            let any_main = args.iter().any(|t| !t.starts_with('-') && names_main(t));
+            if del && any_main {
+                return deny();
+            }
+            None
+        }
+        _ => None,
+    }
+}
+
 /// Judge one `git` invocation: classifier facts + argv facts -> `rules/git.toml`.
 pub(super) fn git_verdict(
     rest: &[&str],
@@ -98,6 +165,11 @@ pub(super) fn git_verdict(
     env: &[&str],
     ctx: &Ctx<'_>,
 ) -> Decision {
+    // ruling 2026-12-08: git guards main only; destroying or moving the main
+    // ref is Deny for every payload kind, before any other classifier runs.
+    if let Some(d) = main_ref_refusal(rest) {
+        return d;
+    }
     let facts = git_argv_facts(rest);
     let first = judge_probe(facts.clone(), git_state_probe(rest, seg, env, ctx, false));
     // The most severe of the write-target judgment and the per-subcommand arms

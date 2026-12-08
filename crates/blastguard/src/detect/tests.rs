@@ -4766,13 +4766,6 @@ impl MutKillTmp {
         }
     }
 
-    fn file(&self, rel: &str) -> String {
-        let p = format!("{}/{rel}", self.dir);
-        std::fs::create_dir_all(std::path::Path::new(&p).parent().unwrap()).unwrap();
-        std::fs::write(&p, "x\n").unwrap();
-        p
-    }
-
     fn mkdir(&self, rel: &str) -> String {
         let p = format!("{}/{rel}", self.dir);
         std::fs::create_dir_all(&p).unwrap();
@@ -4868,48 +4861,6 @@ fn mutkill_opener_consumer_splits_only_a_permitted_cd_head() {
     ] {
         assert_eq!(opener_consumer(line), line, "{line}");
     }
-}
-
-#[test]
-fn mutkill_temp_disposable_refuses_git_and_protected_spellings() {
-    let t = MutKillTmp::new("tdisp");
-    let plain = t.file("f.txt");
-    let s = t.scope_at(&t.dir);
-    let ctx = Ctx::new(&s, "echo a > f");
-    // Control: a plain single-link file under the fixed temp root.
-    assert!(temp_disposable_redirect_target(&plain, &ctx), "{plain}");
-    // T2: a `.git` component in the SPELLING that `..` collapses away. No
-    // `.git` exists on disk, so only the spelling check can refuse it.
-    let via_git = format!("{}/.git/../f.txt", t.dir);
-    assert!(!std::path::Path::new(&format!("{}/.git", t.dir)).exists());
-    assert!(
-        !temp_disposable_redirect_target(&via_git, &ctx),
-        "{via_git}"
-    );
-    // T7: a file under a directory holding a `.git` entry (no `.git`
-    // component in its path).
-    t.mkdir("r/.git");
-    let in_tree = t.file("r/w.txt");
-    assert!(
-        !temp_disposable_redirect_target(&in_tree, &ctx),
-        "{in_tree}"
-    );
-    // T6: a RELATIVE target whose spelling is not protected but whose real
-    // path (`<cwd>/settings.json` with cwd `<tmp>/.claude`) is.
-    let claude = t.mkdir(".claude");
-    t.file(".claude/settings.json");
-    assert!(!exclude::is_protected_path(&exclude::normalize(
-        "settings.json"
-    )));
-    let s2 = t.scope_at(&claude);
-    let ctx2 = Ctx::new(&s2, "echo a > settings.json");
-    assert!(
-        !temp_disposable_redirect_target("settings.json", &ctx2),
-        "settings.json from cwd {claude}"
-    );
-    // Control for T6: an unprotected relative name from the same cwd.
-    t.file(".claude/notes.txt");
-    assert!(temp_disposable_redirect_target("notes.txt", &ctx2));
 }
 
 /// Backlog 9a2f5a08: the splitters now honour backslash-escaped quotes

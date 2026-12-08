@@ -80,14 +80,14 @@ impl Stage {
     }
 
     /// The output of [`shape_deny_or_confined_ask`] (optionally widened by
-    /// `or_root_itself`): an Ask means every target resolved inside a safe
-    /// root, a Deny means it could not be placed. It never answers `Allow`; if it
-    /// ever did, the word matches no rule, which the engine turns into an Ask.
+    /// `or_root_itself`): `Allow` means every target resolved inside a safe root
+    /// (ruling 2026-12-08: no objection), an Ask (only from `or_root_itself`) means
+    /// a safe root itself, a Deny means it could not be placed.
     fn shape(d: Decision) -> Stage {
         match d {
             Decision::Ask(r) => Stage::word(class::SHAPE_CONFINED, r),
             Decision::Deny(r) => Stage::word(class::SHAPE_UNCONFINED, r),
-            Decision::Allow => Stage::word("shape_allow_unexpected", String::new()),
+            Decision::Allow => Stage::clean(),
         }
     }
 

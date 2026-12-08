@@ -1,12 +1,10 @@
 use super::segment::{quote_escape_byte_pair, segment_spans};
 use super::{
-    has_glob_meta, has_unresolvable_expansion, here_document_layout, is_relative_operand,
-    is_shell_identifier, line_changes_cwd_before, referenced_variable_name,
-    resolve_expanded_command_word, split_segments_with_separators, CommandWordOrigin, Ctx,
-    CwdState,
+    has_unresolvable_expansion, here_document_layout, is_relative_operand, is_shell_identifier,
+    line_changes_cwd_before, referenced_variable_name, resolve_expanded_command_word,
+    split_segments_with_separators, CommandWordOrigin, Ctx, CwdState,
 };
 use crate::exclude;
-use crate::scope::Placement;
 use harness_core::verdict::Determination;
 
 pub(crate) mod words;
@@ -110,30 +108,6 @@ fn joinable_redirect_name(target: &str) -> std::borrow::Cow<'_, str> {
     }
 }
 
-/// `D` for a `cd` segment that is exactly the two words `cd 'D'` (one
-/// single-quoted operand, no `'`, `"` or `>` inside it), else `None`: the
-/// spelling S5 gives the `cd` prefix of every program effect
-/// (`progeffect::shell_quote`), so `write_prefix_cannot_relink` (rm.rs) can
-/// read it as the unquoted `cd D` (backlog 94b93e95). Only the quoting is
-/// removed; the caller still holds `D` to its absolute, plain-character
-/// `dir_ok` rule, so a `D` whose quotes change its meaning (a space, `$`,
-/// glob, `;`, …) is refused there.
-pub(super) fn single_quoted_cd_dir(text: &str) -> Option<String> {
-    let mut words = text.split_whitespace();
-    if words.next() != Some("cd") {
-        return None;
-    }
-    let operand = words.next()?;
-    if words.next().is_some() {
-        return None;
-    }
-    let inner = operand.strip_prefix('\'')?.strip_suffix('\'')?;
-    if inner.contains(['\'', '"', '>']) {
-        return None;
-    }
-    Some(inner.to_string())
-}
-
 /// Whether a redirect WORD names a path relative to the cwd: decided on the
 /// word with its shell quoting removed ([`dequoted_redirect_word`]), so a
 /// quoted absolute path (`'/etc/x'`, `"/etc/x"`, `\/etc/x`) is absolute.
@@ -195,62 +169,6 @@ pub(super) fn physical_redirect_spelling(
         ),
         _ => target.to_string(),
     }
-}
-
-/// True ONLY when a truncating-redirect `target` (already placed by
-/// [`place_redirect_target`]) names an existing file whose truncation is
-/// disposable temp work (user ruling 2026-10-28): ALL of
-///   * no glob meta and no shell expansion in the spelling;
-///   * no path component is exactly `.git`, in the spelling or in the real
-///     path, and the normalised spelling is not a protected path
-///     ([`exclude::is_protected_path`]; the caller has already refused those,
-///     this re-check keeps the rule closed on its own);
-///   * [`SafeRoots::classify_temp`] places it `Inside` a FIXED temp root
-///     (the real `/tmp` or `/private/tmp` — never `$TMPDIR`, never a cache
-///     root, never the root itself), which also refuses a residual `..`,
-///     any symlink between the root and the target (the target included) and a
-///     non-canonical payload cwd;
-///   * no directory from the target's real parent up to that root holds a
-///     `.git` entry ([`SafeRoots::no_git_entry_up_to`]; any IO error answers
-///     false), so a file inside a git work tree or git dir under tmp keeps the
-///     verdict it had before this rule;
-///   * its real path is an existing regular file with exactly one hard link
-///     ([`SafeRoots::is_single_link_regular_file`]): a second link would let
-///     the truncation destroy bytes under a name outside the root.
-///
-/// Every other answer — including every `Undetermined` — is `false`, and the
-/// caller keeps the verdict it had before this rule (the confined Ask or the
-/// Deny). There is no default that answers `true`.
-pub(super) fn temp_disposable_redirect_target(target: &str, ctx: &Ctx<'_>) -> bool {
-    if has_glob_meta(target) || has_unresolvable_expansion(target) {
-        return false;
-    }
-    let has_git_component = |p: &str| p.split('/').any(|c| c == ".git");
-    if has_git_component(target) || exclude::is_protected_path(&exclude::normalize(target)) {
-        return false;
-    }
-    let Determination::Known(Placement::Inside { root, .. }) =
-        ctx.scope.classify_temp(target, ctx.raw_base.as_deref())
-    else {
-        return false;
-    };
-    let absolute = if target.starts_with('/') {
-        exclude::normalize(target)
-    } else {
-        match ctx.raw_base.as_deref() {
-            Some(base) if base.starts_with('/') => {
-                exclude::normalize(&format!("{}/{target}", base.trim_end_matches('/')))
-            }
-            _ => return false,
-        }
-    };
-    let Some(real) = ctx.scope.resolve(&absolute) else {
-        return false;
-    };
-    !has_git_component(&real)
-        && !exclude::is_protected_path(&real)
-        && ctx.scope.no_git_entry_up_to(&real, &root)
-        && ctx.scope.is_single_link_regular_file(&real)
 }
 
 pub(super) fn redirect_target_is_safe(target: &str, ctx: &Ctx<'_>) -> bool {

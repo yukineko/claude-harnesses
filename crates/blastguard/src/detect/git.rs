@@ -1362,6 +1362,7 @@ fn git_state_probe_words(
                 (Decision::Ask(reason), Some(why)) => {
                     Probe::seen(Seen::new(sc::CLEAN_UNPLACED_DIR).what(reason).why(why))
                 }
+                (Decision::Ask(_), None) => Probe::Allow, // ruling 2026-12-08, policy sec. 1
                 (d, _) => Probe::from(d),
             };
             let managed_v = if has_f {

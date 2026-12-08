@@ -79,7 +79,21 @@ pub(crate) fn refusal(
     } else {
         format!("{}/{operand}", cwd?)
     };
-    let Some(real) = scope.resolve(&abs) else {
+    // `rm` unlinks a symlink operand itself, it never follows it (ruling
+    // 2026-12-08, backlog 363728fc): resolve the parent directory and keep the
+    // final component by name. A trailing `/` or a `.`/`..` last component
+    // addresses the target, so those are resolved whole.
+    let resolved = if rm_only_admin_lock_exempt && !abs.ends_with('/') {
+        match abs.rsplit_once('/') {
+            Some((parent, last)) if !parent.is_empty() && !matches!(last, "." | "..") => scope
+                .resolve(parent)
+                .map(|p| format!("{}/{last}", p.trim_end_matches('/'))),
+            _ => scope.resolve(&abs),
+        }
+    } else {
+        scope.resolve(&abs)
+    };
+    let Some(real) = resolved else {
         return Some(format!("cannot resolve {operand} physically — refusing"));
     };
     let inside = |root: &str| real == root || real.starts_with(&format!("{root}/"));

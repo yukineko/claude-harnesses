@@ -90,3 +90,28 @@
 
 実装の現状（2026-12-08 時点）: main の blastguard は旧挙動のまま。指針への移行作業はブランチ
 `wip/blastguard-discard-20261208` と intake 24cf39a3 / acbbc01f / 223f1998 / d817be98 で進める。
+
+## 5. 追補: Bash の編集と git の裁定（ユーザー裁定 2026-12-08）と実装の対応
+
+逐語:
+
+- 「bashの編集の実行拒否がblastguardにあるなら、そのルールは廃止せよ。Editにやらせるとかのふりかえはやめて」
+- 「gitで守るべきはmainだけであり、それはmergeとpushができればいい。branchについてはユーザの指示があればallow。worktreeの操作は常にallow」
+- 「PermissionのAskは根絶が目標」
+
+実装の対応（`crates/blastguard`。測定: `cargo test -p blastguard --test bash_edit_and_git_ruling_red_20261208`）:
+
+| 裁定 | 実装 |
+|---|---|
+| Bash の書き込みを Edit/Write ツールと同水準にする（害は system・保護パス・main tree だけ） | 切り詰め redirect（`src/detect.rs`）と `tee`（`rules/tee.toml` の `tee-main-tree`、`src/detect/tee.rs`）は、linked worktree から見て main checkout に物理的に入るターゲットを Deny（`main_tree::refusal`、Write/Edit と同じ判定）。system・保護パスの判定は従来のまま先に走る。それ以外は、既存ファイルか・git が旧バイトを持つか・誰の tree かを理由にしない（旧: 「destroys the file's current contents」の Deny）。存在の有無・着地点が判定できないターゲットは Deny（§1「到達を排除できない」） |
+| 「Use the Edit tool」への誘導をしない | Bash 編集「だから」の Deny を撤去し、redirect / tee の reason に誘導は無い。残っている文面（削除対象の別件）: `src/subagent_rewrite.rs` の型 B ヒント（「Use the Edit tool …」）は、型 B（`cat > F <<EOF … EOF` + `python3 F`）が下の行のとおり Allow になったため、この形では発火しなくなったがコードは残っている。`rules/pipeline_overlay.toml` の `rewrite literally or use the Edit tool` は Ask を Deny に倒す一般オーバーレイの定型文で、編集拒否のルールではない |
+| helper script を書いて python で実行する複合 | `src/detect/ast/b5.rs` の written-then-run: 同じ行で全文が確定する python ファイルを書いてから `python3 FILE` で走らせる形は、本文を `python3 - <<EOF` として §3 の字面検査にかける。書き手と実行は `&&` だけでなく改行・`;` でもよい（shell 実行側は従来どおり `&&` のみ）。本文が確定しない・他言語（perl/ruby/node）は従来どおり判定不能 |
+| main ブランチを壊す操作は Deny | `src/detect/git_call.rs` の `main_ref_refusal`: `git branch -d/-D/--delete main`、`git branch -m/-M main …`（`-M x main` で main を上書きする形を含む）、`git branch -f main …`、`git update-ref -d refs/heads/main` を main/subagent どちらの payload でも Deny。force-push main は従来の `rules/git.toml` の push 規則。それ以外の branch・worktree 操作にこの規則は掛からない |
+| scratchpad 内の削除、symlink 本体の `rm` | `deletion::judge_operand` は自 session の scratchpad（`SafeRoots::in_session_scratchpad`）の内側を Allow（git work tree でも scratch）。`main_tree::refusal` の `rm` 経路は最終成分が symlink のときリンク自体を判定する（`rm m` は target を辿らない）。confined な `git clean -f -d/-x` は Allow |
+| Ask を使わない | 安全 root に収まる truncate などの shape 規則（`shape_deny_or_confined_ask`）は Ask ではなく Allow。`truncate -c/--no-create` は Table B のフラグに追加（`src/detect/ast/SUBSET.md`） |
+
+実装が裁定に届いていない点（この文書は実装を裁定に寄せる途中経過を含む。食い違いを隠さない）:
+
+- `rm` の confined（安全 root 内の再帰 rm）は依然として Ask（`rules/rm.toml` の `rm-confined-ask`）。テストの fixture 較正（`tests/support/neutral_base.rs`）がこの Ask を前提にしているので、Allow への変更は fixture 較正の再設計とセットで行う。
+- 追記 redirect（`>>`）の main tree 判定は、この裁定では変えていない。
+- `git push --force` の main 以外の ref は従来の規則のまま（この裁定の対象は main のみ）。

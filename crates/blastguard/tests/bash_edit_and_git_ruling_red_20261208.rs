@@ -256,7 +256,6 @@ impl Drop for Fx {
 // ---------------------------------------------------------------- A: Bash edit
 
 #[test]
-#[ignore = "RED: ruling 2026-12-08 bash-edit/git"]
 fn redirect_tee_into_existing_files_is_allow() {
     let fx = Fx::new("redir");
     let a = fx.w("a.txt");
@@ -290,7 +289,6 @@ fn sed_i_followed_by_cargo_compound_is_allow() {
 }
 
 #[test]
-#[ignore = "RED: ruling 2026-12-08 bash-edit/git"]
 fn python_helper_script_written_then_run_is_allow() {
     let fx = Fx::new("pyhelper");
     let (fix, a) = (fx.w("fix.py"), fx.w("a.txt"));
@@ -300,7 +298,6 @@ fn python_helper_script_written_then_run_is_allow() {
 }
 
 #[test]
-#[ignore = "RED: ruling 2026-12-08 bash-edit/git"]
 fn python_heredoc_literal_path_write_is_allow() {
     let fx = Fx::new("pyheredoc");
     let a = fx.w("a.txt");
@@ -456,7 +453,6 @@ fn control_force_push_to_main_stays_deny() {
 /// both commands, while a subagent payload gets Deny for `git branch -D main`
 /// only -- the verdict also differs between payload kinds.
 #[test]
-#[ignore = "RED: ruling 2026-12-08 bash-edit/git"]
 fn deleting_main_ref_is_deny_for_both_payload_kinds() {
     let fx = Fx::new("ctl-mainref");
     fx.assert_deny(&[

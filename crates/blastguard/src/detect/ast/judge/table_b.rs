@@ -360,8 +360,12 @@ const TEE: Opts = Opts {
     ..opts("aip", "")
 };
 const TRUNCATE: Opts = Opts {
-    long: &[("--size", "-s"), ("--reference", "-r")],
-    ..opts("", "sr")
+    long: &[
+        ("--size", "-s"),
+        ("--reference", "-r"),
+        ("--no-create", "-c"),
+    ],
+    ..opts("c", "sr")
 };
 const XARGS: Opts = Opts {
     permute: false,

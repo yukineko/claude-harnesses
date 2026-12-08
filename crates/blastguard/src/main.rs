@@ -1167,7 +1167,7 @@ fn analyse_with_diff(
     // `safe_roots` itself cannot panic — every fallible step is an
     // `Option`/`Result` resolved to the restrictive side — and if it somehow
     // did, `run_verdict_guarded`'s outer barrier blocks the call (exit 2).
-    let scope = safe_roots(input);
+    let scope = safe_roots(input).with_session_scratchpad(&input.session_id);
     // A live `/flow` driver session (user ruling 2026-11-21) trusts the
     // program files in its own scratchpad and under its own worktree's
     // `target/` (Table B.5); the worktree is the repo root of the payload cwd.

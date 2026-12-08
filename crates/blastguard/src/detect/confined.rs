@@ -13,8 +13,8 @@ use crate::model::Decision;
 /// is added to `verb_targets` and not here, that test fails rather than this
 /// module silently resolving its operands against the wrong base.
 /// The verdict for a rule whose only objection is the SHAPE of the command:
-/// an Ask when every target resolved strictly inside a safe root, otherwise the
-/// Deny that rule always returned.
+/// Allow when every target resolved strictly inside a safe root (ruling
+/// 2026-12-08: it was an Ask), otherwise the Deny that rule always returned.
 ///
 /// `verb` selects the base for relative operands (see [`Ctx::base_for`]);
 /// `action` is what the Ask calls the operation.
@@ -25,6 +25,14 @@ pub(super) fn shape_deny_or_confined_ask<S: AsRef<str>>(
     targets: &[S],
     deny_reason: &str,
 ) -> Decision {
+    // Ruling 2026-12-08 (policy section 2: the main checkout stays a harm class):
+    // a target physically inside the main checkout, seen from a linked worktree,
+    // is a Deny whatever the safe-root placement says.
+    if targets.iter().any(|t| {
+        crate::main_tree::refusal(ctx.scope, t.as_ref(), ctx.base_for(verb), false).is_some()
+    }) {
+        return Decision::deny(deny_reason);
+    }
     // A target whose final component is a DANGLING symlink is not "strictly
     // inside" anything: the placement resolver (`main.rs::real_path`) reads the
     // missing tail under the link's own directory, but the kernel follows the
@@ -38,8 +46,12 @@ pub(super) fn shape_deny_or_confined_ask<S: AsRef<str>>(
     {
         return Decision::deny(deny_reason);
     }
+    // Ruling 2026-12-08 (docs/specs/blastguard-policy.md section 1: no Ask; a target
+    // that reaches no section 2 class is Allow): confined to a safe root -> Allow.
+    // `action` is kept for the callers that still build an Ask with it.
+    let _ = action;
     match ctx.confined_root(verb, targets) {
-        Some(root) => confined_ask(action, &root, targets),
+        Some(_) => Decision::Allow,
         None => Decision::deny(deny_reason),
     }
 }

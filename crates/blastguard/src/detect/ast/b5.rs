@@ -149,8 +149,10 @@
 //! shell, `sh` without a shebang; a non-shell shebang stays Undetermined.
 //! Any other join (`;`, newline, `||`, a pipe), any other intervening
 //! command, an append, or a writer this module does not model →
-//! Undetermined. A python / perl / ruby / node file written then run stays
-//! Undetermined (S5).
+//! Undetermined. A perl / ruby / node file written then run stays
+//! Undetermined. A python file written then run (ruling 2026-12-08) is judged
+//! as the program text of `python3 - <<'EOF' BODY EOF` and may be joined to
+//! its writer by a list separator (newline / `;`) as well as `&&`.
 //!
 //! # Known gaps (not decided here; the legacy layer alone judges them)
 //!
@@ -872,6 +874,13 @@ do (Table B.5)",
                     return d;
                 }
             }
+            if fam == Family::Python {
+                if let Some(d) =
+                    written_then_run(text, commands, idx, &path, Runner::Interp(base), judge)
+                {
+                    return d;
+                }
+            }
             // Ruling 2026-11-18 T1 (interpreter file runs; `-m` never gets
             // here: its source is `Undetermined`).
             if depth == 0
@@ -1381,6 +1390,9 @@ enum Runner<'a> {
     Shell(&'a str),
     /// `./x.sh`: the shebang decides.
     Direct,
+    /// `python3 x.py` (ruling 2026-12-08): the body is judged as the program
+    /// text `<interp> - <<'EOF' BODY EOF` would be (the interpreter-text reading).
+    Interp(&'a str),
 }
 
 /// A path with its `.` components removed (`./x.sh` == `x.sh`); `None` with
@@ -1503,8 +1515,12 @@ fn starts_and_chain(text: &str, commands: &[SimpleCommand], w: usize) -> bool {
     if is_and_join(&g) {
         return starts_and_chain(text, commands, p);
     }
-    // A list separator: `;` or a newline, with only the previous command's
-    // here-document terminator lines besides.
+    list_sep_join(text, pc, &g)
+}
+
+/// A list separator between `pc` and the next command: `;` or a newline, with
+/// only `pc`'s here-document terminator lines besides.
+fn list_sep_join(text: &str, pc: &SimpleCommand, g: &str) -> bool {
     let delims: Vec<String> = pc
         .redirects
         .iter()
@@ -1547,7 +1563,13 @@ fn written_then_run(
     loop {
         let prev = (0..cur).rev().find(|&j| commands.get(j).is_some_and(top))?;
         let (pc, cc) = (commands.get(prev)?, commands.get(cur)?);
-        if !is_and_join(&gap(text, commands, pc.span.end, cc.span.start)?) {
+        let g = gap(text, commands, pc.span.end, cc.span.start)?;
+        // A python file written then run may be joined by a list separator too
+        // (ruling 2026-12-08: a helper script written and run is Allow); the
+        // shell runners keep the `&&`-only rule of ruling 2026-11-18 #5.
+        let joined =
+            is_and_join(&g) || (matches!(runner, Runner::Interp(_)) && list_sep_join(text, pc, &g));
+        if !joined {
             return None;
         }
         if let Some((body, target)) = written_body(pc) {
@@ -1586,8 +1608,24 @@ fn shebang_shell(body: &str) -> Option<&str> {
 }
 
 fn judge_body(body: &str, runner: Runner<'_>, judge: &Probes<'_>) -> Decision {
+    if let Runner::Interp(interp) = runner {
+        const DELIM: &str = "BLASTGUARD_WRITTEN_BODY_EOF";
+        if body.contains(DELIM) {
+            return undetermined("the written file's text cannot be re-read as a program");
+        }
+        let active = JUDGE_DEPTH.with(Cell::get);
+        if active >= MAX_DEPTH {
+            return undetermined("bodies judged as programs are nested too deeply");
+        }
+        JUDGE_DEPTH.with(|d| d.set(active + 1));
+        let nl = if body.ends_with('\n') { "" } else { "\n" };
+        let verdict = (judge.judge)(&format!("{interp} - <<'{DELIM}'\n{body}{nl}{DELIM}\n"));
+        JUDGE_DEPTH.with(|d| d.set(active));
+        return verdict;
+    }
     let shell = match runner {
         Runner::Shell(s) => s,
+        Runner::Interp(_) => return undetermined("unreachable interpreter runner"),
         Runner::Direct => match shebang_shell(body) {
             Some(s) => s,
             None => {

@@ -651,6 +651,10 @@ pub struct SafeRoots {
     /// Consulted only by the Table B.5 layer through
     /// [`SafeRoots::driver_trusts_program`].
     driver_programs: Option<DriverPrograms>,
+    /// The payload session id, naming this session's scratchpad directory
+    /// (set by the binary through [`SafeRoots::with_session_scratchpad`]; `None`
+    /// for every other model).
+    scratchpad_session: Option<String>,
 }
 
 /// The program files a live `/flow` driver session may run without a B.5
@@ -715,6 +719,7 @@ impl SafeRoots {
             checkout_probe: None,
             managed_places: None,
             driver_programs: None,
+            scratchpad_session: None,
         }
     }
 
@@ -830,6 +835,7 @@ impl SafeRoots {
             checkout_probe: resolver.map(|_| is_linked_checkout as CheckoutProbe),
             managed_places: None,
             driver_programs: None,
+            scratchpad_session: None,
         }
     }
 
@@ -890,6 +896,63 @@ impl SafeRoots {
             worktree_target,
         });
         self
+    }
+
+    /// Attach the payload session id so [`SafeRoots::in_session_scratchpad`] can
+    /// name this session's scratchpad. Only the binary calls this.
+    #[must_use]
+    pub fn with_session_scratchpad(mut self, session_id: &str) -> Self {
+        if !session_id.is_empty() && !session_id.contains('/') {
+            self.scratchpad_session = Some(session_id.to_string());
+        }
+        self
+    }
+
+    /// Is `real` (CANONICAL) strictly inside THIS session's scratchpad
+    /// `<tmp>/claude-<owner>/<slug>/<session id>/scratchpad/` (`<tmp>` = the
+    /// real `/private/tmp` or `/tmp`)? The scratchpad is where scratch artifacts
+    /// live so that they can be deleted (ruling deletion-and-scratch 2026-09-30 /
+    /// 2026-11-07; user ruling 2026-12-08: only system, protected paths and the
+    /// main checkout are harm). `<owner>` must be a real directory owned by the
+    /// user that owns the canonical HOME. Anything else, including any IO
+    /// failure, is `false`.
+    pub(crate) fn in_session_scratchpad(&self, real: &str) -> bool {
+        use std::os::unix::fs::MetadataExt;
+        let (Some(sid), Some(home)) = (
+            self.scratchpad_session.as_deref(),
+            self.home_real.as_deref(),
+        ) else {
+            return false;
+        };
+        let Ok(home_meta) = std::fs::symlink_metadata(home) else {
+            return false;
+        };
+        for tmp in ["/private/tmp", "/tmp"] {
+            let Some(rest) = real.strip_prefix(tmp).and_then(|r| r.strip_prefix('/')) else {
+                continue;
+            };
+            let comps: Vec<&str> = rest.split('/').collect();
+            let [owner, slug, got_sid, pad, tail @ ..] = comps.as_slice() else {
+                continue;
+            };
+            if !owner.starts_with("claude-")
+                || slug.is_empty()
+                || matches!(*slug, "." | "..")
+                || *got_sid != sid
+                || *pad != "scratchpad"
+                || tail.is_empty()
+                || tail
+                    .iter()
+                    .any(|c| c.is_empty() || matches!(*c, "." | ".."))
+            {
+                continue;
+            }
+            match std::fs::symlink_metadata(format!("{tmp}/{owner}")) {
+                Ok(m) if m.file_type().is_dir() && m.uid() == home_meta.uid() => return true,
+                _ => {}
+            }
+        }
+        false
     }
 
     /// Is `real` (CANONICAL) a program file under a [`TRUSTED_PROGRAM_ROOTS`]
@@ -1069,52 +1132,6 @@ impl SafeRoots {
             .cloned()
             .collect();
         self.classify_disposable_in(&roots, "fixed temp", operand, cwd, Reading::Spelled)
-    }
-
-    /// True ONLY when no directory from the parent of `real` up to `root`
-    /// (both inclusive) holds a `.git` entry — file or directory, observed with
-    /// `lstat` — i.e. `real` is in no git work tree or git dir rooted below or
-    /// at `root`. `real` must be a strict descendant of `root` (both real,
-    /// absolute paths). Any IO error other than "not found", a `real` not
-    /// under `root`, and no resolver all answer `false`.
-    pub(crate) fn no_git_entry_up_to(&self, real: &str, root: &str) -> bool {
-        if self.resolver.is_none() {
-            return false;
-        }
-        let root = root.trim_end_matches('/');
-        if !real.starts_with(&format!("{root}/")) {
-            return false;
-        }
-        let mut dir = std::path::Path::new(real);
-        loop {
-            let Some(parent) = dir.parent() else {
-                return false;
-            };
-            dir = parent;
-            match std::fs::symlink_metadata(dir.join(".git")) {
-                Ok(_) => return false,
-                Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
-                Err(_) => return false,
-            }
-            if dir == std::path::Path::new(root) {
-                return true;
-            }
-            if !dir.starts_with(root) {
-                return false;
-            }
-        }
-    }
-
-    /// True ONLY when a resolver was supplied and `path` (`lstat`, never
-    /// followed) is an existing REGULAR file with exactly ONE hard link.
-    /// A second link means truncating this name also destroys the bytes under
-    /// another name, possibly outside every root. Any IO error, a symlink, a
-    /// directory, a device or FIFO, and no resolver all answer `false`.
-    pub(crate) fn is_single_link_regular_file(&self, path: &str) -> bool {
-        use std::os::unix::fs::MetadataExt;
-        self.resolver.is_some()
-            && std::fs::symlink_metadata(path)
-                .is_ok_and(|m| m.file_type().is_file() && m.nlink() == 1)
     }
 
     // `classify_disposable_in`, `lexical_absolute`, `irreplaceable_home_asset`
@@ -2386,93 +2403,5 @@ mod tests {
         assert!(raw_session_path_refusal("a/b", true).is_some());
         assert!(raw_session_path_refusal("", true).is_some());
         assert!(raw_session_path_refusal("a/../b", false).is_none());
-    }
-
-    // ---- mutation kill tests (c5b9c02b-bg-kill): `no_git_entry_up_to` --------
-    //
-    // A real directory under the canonicalised fixed temp root `/tmp`
-    // (`/private/tmp` on macOS, `/tmp` on Linux — the root this check is used
-    // for) with no `.git` entry anywhere from it up to `/`; each test removes
-    // only the directory it created.
-
-    struct GitWalkFx {
-        root: String,
-    }
-
-    impl GitWalkFx {
-        fn new(tag: &str) -> GitWalkFx {
-            let nanos = std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
-                .unwrap()
-                .as_nanos();
-            let root = super::test_fixture_roots::canonical_fixed_temp_root()
-                .join(format!(
-                    "bg-mutkill-gitwalk-{tag}-{}-{nanos}",
-                    std::process::id()
-                ))
-                .to_str()
-                .unwrap()
-                .to_string();
-            std::fs::create_dir_all(format!("{root}/a")).unwrap();
-            std::fs::write(format!("{root}/a/f"), "x\n").unwrap();
-            std::fs::write(format!("{root}/plain"), "x\n").unwrap();
-            GitWalkFx { root }
-        }
-
-        fn with_resolver() -> SafeRoots {
-            SafeRoots::new(None, None, None, None, Some(identity))
-        }
-    }
-
-    impl Drop for GitWalkFx {
-        fn drop(&mut self) {
-            let _ = std::fs::remove_dir_all(&self.root);
-        }
-    }
-
-    #[test]
-    fn mutkill_no_git_entry_up_to_control_is_true() {
-        let fx = GitWalkFx::new("ctl");
-        let s = GitWalkFx::with_resolver();
-        assert!(s.no_git_entry_up_to(&format!("{}/a/f", fx.root), &fx.root));
-    }
-
-    /// N1: no resolver answers false even for a walk that would find nothing.
-    #[test]
-    fn mutkill_no_git_entry_up_to_without_resolver_is_false() {
-        let fx = GitWalkFx::new("nores");
-        let real = format!("{}/a/f", fx.root);
-        assert!(GitWalkFx::with_resolver().no_git_entry_up_to(&real, &fx.root));
-        assert!(!SafeRoots::none().no_git_entry_up_to(&real, &fx.root));
-    }
-
-    /// N2: `real` must be a strict descendant of `root` AS A STRING. A spelling
-    /// with a `.` component is not, although `Path` comparison (which drops
-    /// interior `.`) would walk up to `root` and answer true.
-    #[test]
-    fn mutkill_no_git_entry_up_to_requires_real_spelled_under_root() {
-        let fx = GitWalkFx::new("under");
-        let s = GitWalkFx::with_resolver();
-        let (parent, name) = fx.root.rsplit_once('/').unwrap();
-        let dotted = format!("{parent}/./{name}/a/f");
-        assert!(!s.no_git_entry_up_to(&dotted, &fx.root), "{dotted}");
-        // `real` equal to `root` is not a strict descendant either.
-        assert!(!s.no_git_entry_up_to(&fx.root, &fx.root));
-    }
-
-    /// N3: an lstat error other than NotFound on the walk (here ENOTDIR: an
-    /// ancestor of `real` is a regular file) answers false.
-    #[test]
-    fn mutkill_no_git_entry_up_to_metadata_error_is_false() {
-        let fx = GitWalkFx::new("enotdir");
-        let s = GitWalkFx::with_resolver();
-        let real = format!("{}/plain/x", fx.root);
-        let err = std::fs::symlink_metadata(format!("{}/plain/.git", fx.root)).unwrap_err();
-        assert_ne!(
-            err.kind(),
-            std::io::ErrorKind::NotFound,
-            "precondition: {err}"
-        );
-        assert!(!s.no_git_entry_up_to(&real, &fx.root), "{real}");
     }
 }

@@ -17,7 +17,9 @@ pub mod class {
     pub const SYSTEM_ASK: &str = "system_ask";
     /// 追記 (`-a`) のターゲットが command-running configuration を指す、または置けない。
     pub const COMMAND_CONFIG: &str = "command_config";
-    /// 切り詰め (非追記) のターゲットが、既に存在する / 存在の有無が確定できない。
+    /// ターゲットが main 作業ツリーの中にある (linked worktree から。ユーザー裁定 2026-12-08)。
+    pub const MAIN_TREE: &str = "main_tree";
+    /// 切り詰め (非追記) のターゲットが、存在の有無を確定できない。
     pub const EXISTING: &str = "existing";
     /// glob ターゲットが置けて、Scratch / OwnWorktree 以外の場所にある。
     pub const GLOB_PLACED: &str = "glob_placed";

@@ -26,8 +26,20 @@ tool = "tee"
 "tee.known_allow" = false
 "tee.classes_any" = ["system"]
 
-# 追記なしの tee は対象を切り詰めて上書きする。対象が既に存在する (または存在の有無を
-# 確定できない)、または glob が置けて Scratch / OwnWorktree 以外にある場合。
+# main 作業ツリー (linked worktree から) への書き込み。Write/Edit ツールと同じ水準
+# (ユーザー裁定 2026-12-08、docs/specs/blastguard-policy.md §2: main tree は Deny のまま)。
+[[rule]]
+id       = "tee-main-tree"
+decision = "deny"
+reason   = "tee target is inside the main checkout; from a linked worktree the main tree is not yours to write (CLAUDE.md section 8)"
+[rule.match]
+tool = "tee"
+"tee.known_allow" = false
+"tee.classes_any" = ["main_tree"]
+
+# 追記なしの tee は対象を切り詰めて上書きする。存在する対象は害ではない (ユーザー裁定
+# 2026-12-08、policy §1) が、存在の有無を確定できない対象 (または glob が置けて
+# Scratch / OwnWorktree 以外にある場合) は §1「到達を排除できない」で Deny。
 [[rule]]
 id       = "tee-truncate-existing"
 decision = "deny"
@@ -112,7 +124,7 @@ reason   = "tee -a onto a target that is neither protected, a system path nor co
 tool = "tee"
 "tee.append" = true
 "tee.known_allow" = false
-"tee.classes_not" = ["protected", "system", "system_ask", "command_config"]
+"tee.classes_not" = ["protected", "system", "system_ask", "command_config", "main_tree"]
 
 # 切り詰めで、全ターゲットが存在せず (確認済み) glob も無いか Scratch / OwnWorktree に置ける。
 [[rule]]
@@ -124,4 +136,4 @@ tool = "tee"
 "tee.append" = false
 "tee.known_allow" = false
 "tee.no_targets" = false
-"tee.classes_not" = ["protected", "system", "system_ask", "existing", "glob_placed", "glob_unplaced"]
+"tee.classes_not" = ["protected", "system", "system_ask", "existing", "glob_placed", "glob_unplaced", "main_tree"]

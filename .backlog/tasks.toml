@@ -399,3 +399,34 @@ exit 101: )
     Finished `test` profile [unoptimized + debuginfo] target(s) in 28.75s
      Running tests/per_repo_state_isolation_red_20261208.rs (target/debug/deps/per_repo_state_isolation_red_20261208-ae27f09b70ec54f2)
 error: test failed, to rerun pass `-p fde --test per_repo_state_isolation_red_20261208`"""
+
+[[task]]
+id = "285b1ee1"
+title = "blastguard test s6_4_truncate_retire_20261120: 5 control pins fail on main (expected ask/deny, got allow/deny or deny/deny)"
+project = "/home/hiroyuki_nakayama/src/harness"
+project_unresolved = false
+tags = [
+    "false-positive",
+    "p2",
+]
+touched_files = []
+status = "pending"
+notes = "実測 2026-12-08 session tree 9b74c272f (main 相当): control_unlisted_option / control_placement / control_dotdot / control_non_literal / control_protected が s6_4_truncate_retire_20261120.rs:409 の bad.is_empty() で FAIL。84e30dc6 の worker も同じ 5 件を観測（4 件 expected ask/deny got allow/deny、nonlit は expected ask/deny got deny/deny）。読み (a) 期待値 ask が Ask 根絶方針（2026-12-04 以降の ruling、ユーザー方針「PermissionのAskは根絶が目標」）で陳腐化したテスト側の問題 — 期待値を deny/allow に直す。(b) truncate の判定が allow に緩んだ実欠陥（fail-open）— allow になった 4 件の対象が保護すべきパスかを policy で確認して見分ける。"
+created_at = 1796695128
+updated_at = 1796695128
+weight = 0.0
+rev = 0
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p blastguard --test s6_4_truncate_retire_20261120"
+rev = "9b74c272f6bf6e63715e42309378b8ebe6affe3e"
+observed_at = 1796695128
+detail = """
+exit 101: trol_unlisted_option
+
+test result: FAILED. 22 passed; 5 failed; 0 ignored; 0 measured; 0 filtered out; finished in 4.58s
+
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.14s
+     Running tests/s6_4_truncate_retire_20261120.rs (target/debug/deps/s6_4_truncate_retire_20261120-27812a37f7862878)
+error: test failed, to rerun pass `-p blastguard --test s6_4_truncate_retire_20261120`"""

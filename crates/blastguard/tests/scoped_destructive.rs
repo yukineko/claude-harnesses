@@ -1,6 +1,6 @@
 // このファイルは丸ごと integration test なので expect を許可する
 // (workspace の [workspace.lints.clippy] は production 向けの deny)。
-#![allow(clippy::expect_used)]
+#![allow(clippy::expect_used, clippy::panic)]
 //! The location axis: a destructive command whose targets provably land inside
 //! this session's own tree (or a temp dir) is a QUESTION; the same command
 //! aimed anywhere else — or aimed at something blastguard cannot resolve —

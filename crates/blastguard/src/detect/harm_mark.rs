@@ -255,6 +255,21 @@ pub(super) fn harms_system_in(ctx: &Ctx<'_>, verb: &str, operand: &str, wide: bo
     if let Some(real) = ctx.scope.resolve(&lexical) {
         candidates.push(real);
     }
+    // System principle: a DANGLING symlink (`lnk -> /etc/x`, `x` absent) does not
+    // `resolve`, yet a write through it creates/empties the target, so the
+    // physical landing (symlinks followed even when the end is missing) counts too.
+    // The landing is judged on ITS OWN, before any confinement of the spelling:
+    // the link lies in the project, the file it writes does not.
+    if let Some(Determination::Known(landing)) =
+        super::protected_call::physical_landing(&lexical, None)
+    {
+        if landing != lexical
+            && crate::scope::is_inside_system_dir(landing.trim_end_matches('/'))
+            && ctx.confined_root(verb, &[landing.as_str()]).is_none()
+        {
+            return true;
+        }
+    }
     // The home directory and its irreplaceable assets have no escape: a
     // session whose project IS `$HOME` (cwd `~`) owns it as a safe root, and
     // `rm -rf ~` there is the worst case, not a confined one.

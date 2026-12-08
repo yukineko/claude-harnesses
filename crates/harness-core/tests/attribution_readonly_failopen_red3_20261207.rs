@@ -65,7 +65,6 @@ fn check(name: &str, inner: &str) {
 }
 
 #[test]
-#[ignore = "RED(312760be: path-qualified program matched by basename as read-only)"]
 fn path_qualified_program_is_not_read_only() {
     check("dotslash-cat", "./cat");
     check("dotdot-git", "../bin/git status");
@@ -73,13 +72,11 @@ fn path_qualified_program_is_not_read_only() {
 }
 
 #[test]
-#[ignore = "RED(312760be: tree -R re-runs with -o and writes 00Tree.html)"]
 fn tree_recursive_is_not_read_only() {
     check("tree-R", "tree -R -L 1 -H .");
 }
 
 #[test]
-#[ignore = "RED(312760be: less +cmd / ! runs a shell command)"]
 fn less_plus_bang_command_is_not_read_only() {
     check("less-bang", "less '+!touch X' f");
 }

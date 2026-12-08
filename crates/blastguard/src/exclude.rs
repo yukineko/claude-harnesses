@@ -209,8 +209,6 @@ const PROTECTED_GLOBS: &[&str] = &[
     // manifests. Each of these is read by a gate to decide what it enforces.
     "deny.toml",
     "**/deny.toml",
-    "donegate.toml",
-    "**/donegate.toml",
     "specguard.toml",
     "**/specguard.toml",
     "tdd.toml",

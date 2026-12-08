@@ -1,8 +1,7 @@
 //! Workspace trust: a shared gate for honoring *command strings* that come from
 //! a project-local config file.
 //!
-//! Several plugins read a project-local config (`<root>/donegate.toml`,
-//! `reviewgate.toml`, `beacon.toml`, `tdd.toml`, …) that "wins outright" over the
+//! Several plugins read a project-local config (`<root>/reviewgate.toml`,, `beacon.toml`, `tdd.toml`, …) that "wins outright" over the
 //! home config, and some of those configs carry shell command strings that the
 //! plugin later runs (via `sh -c`) from a Stop / SessionStart hook. That means
 //! merely opening (or cloning) a repository that ships such a file would run
@@ -24,7 +23,7 @@
 //! it is itself listed, which this repo's worktree creators do at creation.
 //!
 //! **Untrusted with a project config present is a refusal, not "defaults"**
-//! for every gate consumer (donegate, reviewgate, propguard, tdd,
+//! for every gate consumer (reviewgate, propguard, tdd,
 //! precommit-audit): falling back to built-in defaults / `Off` would silently
 //! skip what the project declared (CLAUDE.md §3).
 //!

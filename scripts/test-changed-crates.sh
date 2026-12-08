@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
+# NOTE: donegate (plugin, donegate.toml and its Stop gate) was discarded by the 2026-12-08 user ruling; this script now runs by hand / from tests only, and every 'donegate' mention below describes its former caller.
 #
 # test-changed-crates.sh — run `cargo test` for only the crates touched in the
-# working tree. Invoked by donegate's Stop gate (see donegate.toml).
+# working tree. Formerly invoked by donegate's Stop gate (see the note below).
 #
 # WHY NOT `cargo test --workspace`: donegate runs on every Stop, so the check
 # sits directly in the turn-completion path. A full 39-crate workspace run costs
@@ -36,9 +37,9 @@ if ! command -v cargo >/dev/null 2>&1; then
     # the exact failure this gate was configured to end (donegate sat inert for
     # months because an absent config read as "nothing to check"). In a Cargo
     # workspace, absent cargo is a broken environment, not a reason to wave a
-    # turn through. donegate's max_attempts still prevents a permanent trap.
+    # turn through. (donegate's former max_attempts cap no longer exists: no caller bounds a repeat block.)
     echo "test-changed-crates: cargo not found (and \$HOME/.cargo/env did not provide it)" >&2
-    echo "  the test check cannot run — fix the toolchain or disable this check in donegate.toml" >&2
+    echo "  the test check cannot run — fix the toolchain" >&2
     exit 1
 fi
 
@@ -72,9 +73,9 @@ untracked_out="$(git ls-files --others --exclude-standard 2>/dev/null)" || untra
 
 if [ "$diff_rc" -ne 0 ] || [ "$untracked_rc" -ne 0 ]; then
     # Cannot determine the changed set — fail CLOSED rather than report
-    # "nothing to test". donegate's max_attempts still prevents a permanent trap.
+    # "nothing to test". (donegate's former max_attempts cap no longer exists: no caller bounds a repeat block.)
     echo "test-changed-crates: git could not determine the changed file set (diff rc=$diff_rc, untracked rc=$untracked_rc)" >&2
-    echo "  refusing to pass a turn as 'nothing to test' when the change set is unknown — fix the repo state, or disable this check in donegate.toml" >&2
+    echo "  refusing to pass a turn as 'nothing to test' when the change set is unknown — fix the repo state" >&2
     exit 1
 fi
 
@@ -99,12 +100,12 @@ if [ "$head_rc" -eq 0 ]; then
 elif [ "$head_rc" -ne 1 ]; then
     # Only rc 1 means an unborn HEAD; any other failure (e.g. 128) is unknowable.
     echo "test-changed-crates: cannot determine whether HEAD is born (rev-parse rc=$head_rc) — committed-but-unmerged changes cannot be enumerated" >&2
-    echo "  refusing to pass a turn as 'nothing to test' when the change set is unknown — fix the repo state, or disable this check in donegate.toml" >&2
+    echo "  refusing to pass a turn as 'nothing to test' when the change set is unknown — fix the repo state" >&2
     exit 1
 fi
 if [ "$committed_rc" -ne 0 ]; then
     echo "test-changed-crates: cannot determine the merge-base of HEAD with main (rc=$committed_rc) — committed-but-unmerged changes cannot be enumerated" >&2
-    echo "  refusing to pass a turn as 'nothing to test' when the change set is unknown — fix the repo state (a local 'main' branch must exist), or disable this check in donegate.toml" >&2
+    echo "  refusing to pass a turn as 'nothing to test' when the change set is unknown — fix the repo state (a local 'main' branch must exist)" >&2
     exit 1
 fi
 

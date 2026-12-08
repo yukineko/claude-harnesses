@@ -1,5 +1,5 @@
 #!/bin/sh
-# The git-hook test suites, run as one donegate check (backlog
+# The git-hook test suites, run as one (former) donegate check (backlog
 # c3a98510).
 #
 # These three suites — test_precommit_hook.py, test_git_hook_coverage.py and
@@ -20,8 +20,9 @@
 # commit, as its named expiry condition required.
 #
 # Latency: ~35s for the first two plus ~70-145s for test_gate_bypass, and
-# `when_changed` in donegate.toml keeps it off turns
-# that touch neither the hooks nor the hook scripts.
+# the former donegate.toml `when_changed` kept it off turns
+# that touched neither the hooks nor the hook scripts (donegate.toml was
+# discarded 2026-12-08; run this by hand when touching them).
 set -eu
 
 repo="$(cd "$(dirname "$0")/.." && pwd)"

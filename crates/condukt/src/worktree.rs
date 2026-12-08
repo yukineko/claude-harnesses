@@ -607,13 +607,12 @@ pub fn create(repo: &Path, worktree_base: &Path, topic: &str, branch: &str) -> R
     // ── workspace-trust propagation ────────────────────────────────────────
     //
     // CLAUDE.md §8 mandates that every change is made in a freshly cut
-    // worktree. donegate honors a project `donegate.toml` — i.e. runs ANY
-    // `[[check]]` at all — only inside a root listed in
-    // `~/.harness/trust.toml` (`crates/donegate/src/config.rs`,
-    // `trust::is_trusted`), and until now nothing registered a new worktree.
-    // So on the one path the repo requires you to take, the Stop gate was not
-    // weak: it was absent, silently, while looking installed. Cutting a
-    // worktree therefore has to carry the repo's trust across with it.
+    // worktree. The donegate plugin (discarded 2026-12-08, so no longer a
+    // consumer) honored a project `donegate.toml` only inside a root listed in
+    // `~/.harness/trust.toml` (`trust::is_trusted`), and nothing registered a
+    // new worktree: the Stop gate was absent, silently, while looking
+    // installed. The mechanism stays (specguard forge still reads
+    // `harness_core::trust`): cutting a worktree carries the repo's trust over.
     //
     // PROPAGATION, NEVER ESCALATION. The worktree inherits trust only when the
     // SOURCE REPO has it: its main working tree, or a listed cwd toplevel
@@ -681,8 +680,8 @@ pub fn create(repo: &Path, worktree_base: &Path, topic: &str, branch: &str) -> R
         harness_core::trust::add(&path_canon).with_context(|| {
             format!(
                 "could not record the new worktree {} in the workspace-trust list ({}); \
-                 refusing to return a worktree whose Stop gate (donegate) would silently \
-                 run no checks",
+                 refusing to return a worktree whose trust-gated project gates would \
+                 silently run no checks",
                 path_canon.display(),
                 harness_core::trust::trust_path().display()
             )
@@ -4341,10 +4340,10 @@ mod tests {
 /// Workspace-trust propagation when a worktree is cut (backlog 5151605e part 2).
 ///
 /// CLAUDE.md §8 mandates that all work happens in a freshly created worktree.
-/// donegate reads a project `donegate.toml` only inside a **trusted** root
-/// (`crates/donegate/src/config.rs`, `trust::is_trusted`), and nothing ever
-/// registered a newly cut worktree — so on the mandated path the Stop gate ran
-/// zero checks. Not weak there: absent.
+/// donegate (discarded 2026-12-08) read a project `donegate.toml` only inside a
+/// **trusted** root (`trust::is_trusted`), and nothing ever registered a newly
+/// cut worktree — so on the mandated path the Stop gate ran zero checks. Not
+/// weak there: absent.
 ///
 /// These tests swap `$HOME` so they never read or write the real
 /// `~/.harness/trust.toml`, and take `crate::env_lock::HOME_ENV_LOCK` so they
@@ -4435,7 +4434,7 @@ mod worktree_trust_tests {
     }
 
     /// THE FINDING: a worktree cut from a trusted repo must itself be trusted,
-    /// or donegate runs no checks on the only path CLAUDE.md §8 permits.
+    /// or trust-gated project gates run no checks on the only path CLAUDE.md §8 permits.
     #[test]
     fn worktree_cut_from_a_trusted_repo_is_registered_as_trusted() {
         let (_tmp, home, repo, base) = scaffold();
@@ -4458,8 +4457,9 @@ mod worktree_trust_tests {
     /// ANTI-VACUITY CONTROL A: trust must PROPAGATE, never be GRANTED. An
     /// implementation that trusts every path it is handed would pass the test
     /// above while being a far worse fail-open than the hole being fixed —
-    /// `donegate.toml` `cmd` strings are executed via `sh -c`, so cutting a
-    /// worktree of a hostile repo must not start honoring them.
+    /// project-config `cmd` strings (formerly `donegate.toml`'s) are executed via
+    /// `sh -c`, so cutting a worktree of a hostile repo must not start honoring
+    /// them.
     #[test]
     fn worktree_cut_from_an_untrusted_repo_is_not_trusted() {
         let (_tmp, home, repo, base) = scaffold();
@@ -4582,8 +4582,8 @@ mod worktree_trust_tests {
     /// untrusted. That is the "trust-GRANTING operation" the comment above
     /// `create`'s gate ("PROPAGATION, NEVER ESCALATION") says must not exist,
     /// and it is strictly worse than the hole that gate closed: a
-    /// `donegate.toml` in an untrusted project carries `cmd` strings run via
-    /// `sh -c`.
+    /// project config in an untrusted project (formerly `donegate.toml`) carries
+    /// `cmd` strings run via `sh -c`.
     ///
     /// Observed 2026-08-11 before the fix: the worktree was in the persisted
     /// list and `is_trusted(worktree) == true` with the env var removed, while

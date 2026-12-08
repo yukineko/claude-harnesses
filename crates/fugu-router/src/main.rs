@@ -1318,7 +1318,8 @@ fn sync_inner(cfg: &config::Config, pull_only: bool, push_only: bool) -> Result<
         )?;
         anyhow::ensure!(
             add_attrs.status.success(),
-            "git add of .gitattributes failed"
+            "git add of .gitattributes failed:\nstderr: {}",
+            String::from_utf8_lossy(&add_attrs.stderr).trim()
         );
     }
 
@@ -1438,7 +1439,11 @@ fn ensure_union_merge_attributes(sync_dir: &Path) -> Result<()> {
 /// whether a commit was actually created.
 fn commit_local_records(sync_dir_str: &str) -> Result<bool> {
     let add = run_git_with_timeout(&["-C", sync_dir_str, "add", "-u"], GIT_LOCAL_TIMEOUT)?;
-    anyhow::ensure!(add.status.success(), "git add failed");
+    anyhow::ensure!(
+        add.status.success(),
+        "git add failed:\nstderr: {}",
+        String::from_utf8_lossy(&add.stderr).trim()
+    );
 
     // `diff --cached --quiet` exits 0 when nothing is staged.
     let staged = run_git_with_timeout(

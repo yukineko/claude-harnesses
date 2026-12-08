@@ -408,7 +408,7 @@
     {
       "name": "fugu-router",
       "description": "Per-model routing for Claude Code orchestration: learns from past task outcomes via a local episode store and suggests the cheapest model tier that historically cleared similar work.",
-      "version": "0.1.85",
+      "version": "0.1.86",
       "category": "orchestration",
       "keywords": [
         "routing",

@@ -8,8 +8,8 @@ to turn a red gate green is to weaken the *test*: drop an assertion, delete the
 failing case, bolt `#[ignore]` on it, or wrap it in `#[should_panic]`. Every
 downstream signal this repo relies on — `cargo test`'s exit code, the F->P
 oracle, mutation kill-rate — reads that as success, because from their vantage
-point nothing failed. `donegate.toml`'s `test-changed` check only looks at the
-exit code and never inspects what happened to the tests themselves.
+point nothing failed. An exit-code-only check (the former donegate, discarded
+2026-12-08) never inspected what happened to the tests themselves.
 
 This scanner compares the test surface before and after a change and blocks on a
 net loss. It is deliberately NOT advisory: a warning that can be ignored is the

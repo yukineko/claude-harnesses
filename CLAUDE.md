@@ -282,7 +282,7 @@ merge で統合すればよい。したがって分離するのは**編集の場
 
 ## ビルド / テスト / ゲート
 
-- ツールチェーンは **rustup 経由**。cargo コマンドの前に `. "$HOME/.cargo/env"` を通す。
+- ツールチェーンは **rustup 経由**。cargo は PATH 上にあるので `. "$HOME/.cargo/env"` の読み込みは不要（blastguard の安全形 allowlist では `.` / `source` と `$HOME` が Deny になる）。
 - テストはクレート単位: `cargo test -p <crate>`。
 - コミット前に `cargo fmt` と `cargo clippy -p <crate> --all-targets` を**自分で** green にする。
   これを強制するゲートは無い（CI は撤去済み。`.githooks/pre-commit` の `check-clippy-lints.py` は

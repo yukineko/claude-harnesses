@@ -18,21 +18,28 @@
 //! delimiters, a command word that contains a quote or backslash, and an unterminated
 //! quote or heredoc (cannot determine -> restrictive).
 //!
-//! Command-word allowlist (no denylist of dangerous words; those are always bypassable):
-//! each simple command's first non-assignment word must be
-//! - a word of the static [`ALLOW`] table (`git`, `cargo`, `ls`, `condukt`, ...), judged by
-//!   its basename; a few of them have options that run a command and are refused
-//!   (`git -c`, `sed` scripts other than `Np` / plain `s///`, `awk` `system`/`|`/`getline`,
-//!   `tar --to-command` etc, `find -exec*`, `rg --pre`, `sort --compress-program`,
-//!   `cargo --config`, `gh alias`, `npm exec`);
+//! Command-word allowlist (no denylist of dangerous options: abbreviations, bundling and
+//! aliases always get around one). Each simple command's first word must be
+//! - a word of the static `ALLOW` table (any arguments; `ls`, `condukt`, `cp`, ...);
+//! - a word of `TOOLS`, each with its own small allowlist in `judge_tool`: `git` (subcommand
+//!   allowlist `GIT_SUB`, no global options but `-C`), `sed` (`-n -E -i` and one `Np` /
+//!   `s/a/b/[gIp]` script), `awk` (`-F` / `-v`; program without `system | getline @ >`), `tar`
+//!   (t/x/c + f v z j J, `-C`, `--exclude=`), `make` (targets, `-C`, `-jN`, `-k -n -s`),
+//!   `find` (no `-exec*` / `-ok*` / `-fprint*`), `npm`/`pnpm` (`test`, `run <name>`, `ci`,
+//!   `install`), plus `cargo --config`, `rg --pre`, `sort --compress-program`, `gh alias`;
 //! - an interpreter (bash/sh/zsh/dash/ksh/fish/python*/perl/ruby/node) whose FIRST
 //!   argument is the script file: any word starting with `-` is refused at once (so no
-//!   `-c`, `-e`, `-o posix -c`, stdin `-`), except python `-I` and `-m <module>`;
-//!   no argument at all (code on stdin: heredoc, pipe) is refused;
-//! - a relative path (`./x.sh`, `scripts/x.sh`): a script or project binary run directly.
+//!   `-c`, `-e`, `-o posix -c`, stdin `-`), except python `-I` and
+//!   `-m pytest|unittest|json.tool|py_compile`; no argument (code on stdin) is refused;
+//! - a relative path without `..` (`./x.sh`, `scripts/x.sh`): a script run directly.
 //!
-//! Every other word is refused with an advisory: `eval`, `source`, `.`, `alias`, `exec`,
-//! `env`, `xargs`, `sudo`, `time`, `command`, loops and other keywords, unknown tools.
+//! Inline assignments are allowed only for LC_ALL / LANG / RUST_BACKTRACE / RUST_LOG /
+//! NO_COLOR / CARGO_TERM_COLOR. The destination of `cp mv ln install curl wget dd` goes
+//! through `exclude::is_protected_path`. Every other word is refused with an advisory:
+//! `eval`, `source`, `.`, `alias`, `exec`, `env`, `xargs`, `sudo`, `time`, `command`,
+//! loops and other keywords, unknown tools, `zip` / `go` / `rustc`.
+//!
+//! NOT covered: a relative path that leaves the working directory through a symlink.
 
 /// Prefix of every Deny reason built here (the mission filter keeps it).
 pub const REASON_PREFIX: &str = "blastguard: complex shell syntax is denied";
@@ -55,140 +62,63 @@ struct Word {
     name_quoted: bool,
 }
 
-/// Command words that are safe to run (a static table; extend it deliberately).
-/// Anything else is refused: an unknown word cannot be vouched for, and a
-/// denylist of "dangerous" words is always bypassable.
+/// Command words that are safe to run with ANY arguments (a static table; extend it
+/// deliberately). Words with an execution surface live in [`judge_tool`] instead, where
+/// each one has its own small allowlist of subcommands / options.
+#[rustfmt::skip]
 const ALLOW: &[&str] = &[
     // shell builtins / trivial
-    "cd",
-    "echo",
-    "printf",
-    "true",
-    "false",
-    "test",
-    "[",
-    "exit",
-    "export",
-    "unset",
-    "sleep",
-    ":",
+    "cd", "echo", "printf", "true", "false", "test", "[", "exit", "sleep", ":",
     // files and text
-    "ls",
-    "cat",
-    "head",
-    "tail",
-    "grep",
-    "egrep",
-    "fgrep",
-    "rg",
-    "wc",
-    "sort",
-    "uniq",
-    "cut",
-    "tr",
-    "mkdir",
-    "rmdir",
-    "cp",
-    "mv",
-    "rm",
-    "touch",
-    "ln",
-    "chmod",
-    "chown",
-    "truncate",
-    "dd",
-    "install",
-    "tee",
-    "stat",
-    "du",
-    "df",
-    "diff",
-    "cmp",
-    "comm",
-    "paste",
-    "join",
-    "column",
-    "fold",
-    "nl",
-    "tac",
-    "rev",
-    "seq",
-    "shuf",
-    "tree",
-    "file",
-    "basename",
-    "dirname",
-    "realpath",
-    "readlink",
-    "pwd",
-    "date",
-    "which",
-    "id",
-    "whoami",
-    "uname",
-    "hostname",
-    "printenv",
-    "ps",
-    "kill",
-    "base64",
-    "sha256sum",
-    "sha1sum",
-    "md5sum",
-    "xxd",
-    "od",
-    "hexdump",
-    "jq",
-    "yq",
-    "awk",
-    "sed",
-    "find",
-    // archives and network reads
-    "tar",
-    "gzip",
-    "gunzip",
-    "zcat",
-    "bzip2",
-    "xz",
-    "zip",
-    "unzip",
-    "curl",
-    "wget",
-    // development tools
-    "git",
-    "gh",
-    "cargo",
-    "rustc",
-    "rustfmt",
-    "make",
-    "npm",
-    "pnpm",
-    "go",
+    "ls", "cat", "head", "tail", "grep", "egrep", "fgrep", "wc", "uniq", "cut", "tr",
+    "mkdir", "rmdir", "rm", "touch", "chmod", "chown", "stat", "du", "df", "diff", "cmp",
+    "comm", "paste", "join", "column", "fold", "nl", "tac", "rev", "seq", "shuf", "tree", "file",
+    "basename", "dirname", "realpath", "readlink", "pwd", "date", "which", "id", "whoami",
+    "uname", "hostname", "printenv", "ps", "kill", "base64", "sha256sum", "sha1sum", "md5sum",
+    "xxd", "od", "hexdump", "jq", "yq", "gzip", "gunzip", "zcat", "bzip2", "xz", "unzip",
+    // writers: the destination is also judged by the existing protected-path rules
+    "cp", "mv", "ln", "install", "tee", "truncate", "dd", "curl", "wget",
+    // development tools without their own option table
     "pytest",
     // this harness family
-    "condukt",
-    "backlog",
-    "tdd",
-    "fugu-router",
-    "compass",
-    "hypothesis",
-    "overwatch",
-    "blastguard",
-    "reviewgate",
-    "propguard",
-    "specguard",
-    "stuckguard",
-    "mutategate",
-    "parallelguard",
-    "budgetguard",
-    "autoflow",
-    "ctxrot",
-    "knowledge",
+    "condukt", "backlog", "tdd", "fugu-router", "compass", "hypothesis", "overwatch", "blastguard",
+    "reviewgate", "propguard", "specguard", "stuckguard", "mutategate", "parallelguard",
+    "budgetguard", "autoflow", "ctxrot", "knowledge",
+];
+
+/// Words that have a per-word option table in [`judge_tool`] (all others are refused
+/// unless in [`ALLOW`]).
+const TOOLS: &[&str] = &[
+    "git", "sed", "awk", "tar", "make", "find", "npm", "pnpm", "cargo", "rg", "sort", "gh",
+];
+
+/// Assignment prefixes that are safe (chosen by name; any other `NAME=` is refused).
+const SAFE_ENV: &[&str] = &[
+    "LC_ALL",
+    "LANG",
+    "RUST_BACKTRACE",
+    "RUST_LOG",
+    "NO_COLOR",
+    "CARGO_TERM_COLOR",
 ];
 
 /// Interpreters: run only a script file (first argument), never code from `-c` / `-e`
 /// / stdin. `python*` is matched separately.
 const RUNNERS: &[&str] = &[
     "bash", "sh", "zsh", "dash", "ksh", "fish", "perl", "ruby", "node",
+];
+
+/// `python -m <module>`: only these modules.
+const PY_MODULES: &[&str] = &["pytest", "unittest", "json.tool", "py_compile"];
+
+#[rustfmt::skip]
+const GIT_SUB: &[&str] = &[
+    "status", "log", "diff", "show", "add", "commit", "restore", "switch", "checkout", "branch",
+    "merge", "rebase", "push", "pull", "fetch", "worktree", "stash", "tag", "rev-parse",
+    "ls-files", "blame", "cherry-pick", "revert", "reset", "remote", "config", "grep", "clean",
+    "mv", "rm", "show-ref", "for-each-ref", "merge-base", "describe", "shortlog", "reflog",
+    "notes", "init", "clone", "apply", "am", "format-patch", "interpret-trailers", "hash-object",
+    "cat-file",
 ];
 
 fn is_assignment(w: &Word) -> bool {
@@ -203,13 +133,35 @@ fn is_python(name: &str) -> bool {
         .is_some_and(|r| r.chars().all(|c| c.is_ascii_digit() || c == '.'))
 }
 
-/// A safe `sed` script: `Np` / `N,Mp` / `s<d>pat<d>repl<d>flags` with flags that cannot
-/// execute (`e`) or write (`w`). Anything else is refused.
+fn t(a: &Word) -> &str {
+    a.text.as_str()
+}
+
+/// Is `arg` (`--name` or `--name=value`) an abbreviation of, or equal to, the long
+/// option `full`? getopt accepts any unique prefix, so every prefix counts.
+fn abbrev_of(arg: &str, full: &str) -> bool {
+    let name = arg.split('=').next().unwrap_or("");
+    name.len() >= 3 && name.starts_with("--") && full.starts_with(name)
+}
+
+/// A single short-option cluster (`-xvf`, `xvf` when `bare`) made only of `letters`.
+fn cluster_of(arg: &str, letters: &str, bare: bool) -> bool {
+    let body = match arg.strip_prefix('-') {
+        Some(b) if !b.starts_with('-') => b,
+        Some(_) => return false,
+        None if bare => arg,
+        None => return false,
+    };
+    !body.is_empty() && body.chars().all(|c| letters.contains(c))
+}
+
+/// A safe `sed` script: `Np` / `N,Mp` / `s<d>pat<d>repl<d>flags` (flags `g` `I` `p`).
 fn sed_script_ok(sc: &str) -> bool {
     if let Some(body) = sc.strip_suffix('p') {
-        return body
-            .chars()
-            .all(|c| c.is_ascii_digit() || c == ',' || c == '$');
+        return !body.is_empty()
+            && body
+                .chars()
+                .all(|c| c.is_ascii_digit() || c == ',' || c == '$');
     }
     let mut ch = sc.chars();
     if ch.next() != Some('s') {
@@ -222,121 +174,253 @@ fn sed_script_ok(sc: &str) -> bool {
         return false;
     };
     let parts: Vec<&str> = ch.as_str().split(d).collect();
-    parts.len() == 3 && parts[2].chars().all(|c| "gpiImM0123456789".contains(c))
+    parts.len() == 3 && parts[2].chars().all(|c| "gIp".contains(c))
 }
 
-/// Options of an allowlisted tool that run another command (or write outside
-/// the redirect model). `Some(what)` = refuse.
-fn t(a: &Word) -> &str {
-    a.text.as_str()
+/// Destination operands of the file-writing words (cp mv ln install: the last operand and
+/// `-t`; curl/wget: the output option's value; dd: `of=`). Other words: none.
+fn writer_dests<'a>(name: &str, args: &'a [Word]) -> Vec<&'a str> {
+    let ops: Vec<&str> = args.iter().map(t).collect();
+    let mut out = Vec::new();
+    match name {
+        "cp" | "mv" | "ln" | "install" => {
+            let plain: Vec<&str> = ops
+                .iter()
+                .copied()
+                .filter(|a| !a.starts_with('-'))
+                .collect();
+            out.extend(plain.last().copied());
+            for (i, a) in ops.iter().enumerate() {
+                if *a == "-t" {
+                    out.extend(ops.get(i + 1).copied());
+                }
+                out.extend(a.strip_prefix("--target-directory="));
+            }
+        }
+        "curl" | "wget" => {
+            for (i, a) in ops.iter().enumerate() {
+                if matches!(*a, "-o" | "-O" | "--output" | "--output-document") {
+                    out.extend(ops.get(i + 1).copied());
+                }
+                out.extend(
+                    a.strip_prefix("--output=")
+                        .or(a.strip_prefix("--output-document=")),
+                );
+                if let Some(v) = a.strip_prefix("-o").or(a.strip_prefix("-O")) {
+                    if !v.is_empty() && !v.starts_with('-') {
+                        out.push(v);
+                    }
+                }
+            }
+        }
+        "dd" => out.extend(ops.iter().filter_map(|a| a.strip_prefix("of="))),
+        _ => {}
+    }
+    out
 }
 
-fn exec_option(name: &str, args: &[Word]) -> Option<&'static str> {
+/// The per-word allowlist of the words in [`TOOLS`]: `Some(what)` = refuse. Anything
+/// not listed here is refused (no denylist of "dangerous" options: abbreviations,
+/// bundling and aliases always get around one).
+fn judge_tool(name: &str, args: &[Word]) -> Option<&'static str> {
     match name {
         "git" => {
-            // Global options come before the subcommand (`-C <dir>` takes a value).
             let mut i = 0;
-            while i < args.len() && t(&args[i]).starts_with('-') {
-                let a = t(&args[i]);
-                if a == "-c" || (a.starts_with("-c") && !a.starts_with("--")) {
-                    return Some("`git -c` can set a command-running config");
+            while let Some(a) = args.get(i).map(t) {
+                match a {
+                    "-C" => i += 2,
+                    "--no-pager" | "--no-optional-locks" => i += 1,
+                    _ => break,
                 }
-                if a.starts_with("--config-env") || a.starts_with("--exec-path") {
-                    return Some("this git global option can run a command");
-                }
-                i += if matches!(a, "-C" | "--git-dir" | "--work-tree" | "--namespace") {
-                    2
-                } else {
-                    1
-                };
             }
-            if args.iter().any(|a| t(a).starts_with("--exec")) {
-                return Some("`--exec` runs a command");
+            let sub = args.get(i).map(t)?;
+            let rest = &args[i + 1..];
+            if sub == "--version" {
+                return None;
+            }
+            if !GIT_SUB.contains(&sub) {
+                return Some("this git subcommand is not in the allowlist");
+            }
+            const EXEC_LONG: &[&str] = &[
+                "--exec",
+                "--upload-pack",
+                "--receive-pack",
+                "--extcmd",
+                "--sendmail-cmd",
+                "--open-files-in-pager",
+                "--config-env",
+            ];
+            if rest
+                .iter()
+                .any(|a| a.text.starts_with("--") && EXEC_LONG.iter().any(|f| abbrev_of(t(a), f)))
+            {
+                return Some("this git option runs a command");
+            }
+            let short_has = |l: char| {
+                rest.iter().any(|a| {
+                    a.text.starts_with('-') && !a.text.starts_with("--") && a.text.contains(l)
+                })
+            };
+            match sub {
+                "rebase"
+                    if short_has('x')
+                        || short_has('i')
+                        || rest.iter().any(|a| abbrev_of(t(a), "--interactive")) =>
+                {
+                    Some("`git rebase` -x / -i / --exec is not allowed")
+                }
+                "clone" if short_has('u') => Some("`git clone -u` runs a command"),
+                "grep" if short_has('O') => Some("`git grep -O` runs a command"),
+                "config"
+                    if !rest.first().is_some_and(|a| {
+                        matches!(
+                            t(a),
+                            "--get" | "--get-all" | "--get-regexp" | "--list" | "-l"
+                        )
+                    }) =>
+                {
+                    Some("`git config` is read-only here (--get / --list)")
+                }
+                "reflog"
+                    if rest
+                        .first()
+                        .is_some_and(|a| matches!(t(a), "expire" | "delete")) =>
+                {
+                    Some("`git reflog expire|delete` is not allowed")
+                }
+                _ => None,
+            }
+        }
+        "sed" => {
+            let mut script = false;
+            for a in args {
+                let a = t(a);
+                if a.starts_with('-') {
+                    if !cluster_of(a, "nEi", false) {
+                        return Some(
+                            "sed allows only -n -E -i and one `Np` / `s/a/b/[gIp]` script",
+                        );
+                    }
+                } else if !script {
+                    if !sed_script_ok(a) {
+                        return Some("sed allows only `Np` / `N,Mp` / `s/a/b/[gIp]` scripts");
+                    }
+                    script = true;
+                }
             }
             None
         }
-        "sed" => {
-            let mut script_seen = false;
+        "awk" => {
+            let mut i = 0;
+            while let Some(a) = args.get(i).map(t) {
+                if a == "-F" || a == "-v" {
+                    i += 2;
+                } else if a.starts_with("-F") {
+                    i += 1;
+                } else if a.starts_with('-') {
+                    return Some("awk allows only -F and -v");
+                } else {
+                    break;
+                }
+            }
+            let prog = args.get(i).map(t).unwrap_or("");
+            ["system", "|", "getline", "@", ">"]
+                .iter()
+                .any(|k| prog.contains(k))
+                .then_some("this awk program can run a command or write a file")
+        }
+        "tar" => {
             let mut i = 0;
             while i < args.len() {
                 let a = t(&args[i]);
-                if a == "--expression"
-                    || (a.starts_with('-') && !a.starts_with("--") && a.contains('e'))
-                {
+                if a == "-C" {
                     i += 1;
-                    if !args.get(i).is_some_and(|s| sed_script_ok(t(s))) {
-                        return Some("only `sed -n 'Np'` and plain `s/a/b/` scripts are allowed");
+                } else if a.starts_with("--exclude=") {
+                } else if a.starts_with('-') || i == 0 {
+                    // `-xzf` / old-style `xzf`: one of t/x/c plus f v z j J only.
+                    if !cluster_of(a, "txcfvzjJ", i == 0) {
+                        return Some("tar allows only -t/-x/-c with f v z j J, -C and --exclude=");
                     }
-                    script_seen = true;
-                } else if a.starts_with('-') {
-                    if a == "-f"
-                        || a.starts_with("--file")
-                        || (!a.starts_with("--") && a.contains('f'))
-                    {
-                        return Some("a sed script file cannot be checked");
-                    }
-                } else if !script_seen {
-                    if !sed_script_ok(a) {
-                        return Some("only `sed -n 'Np'` and plain `s/a/b/` scripts are allowed");
-                    }
-                    script_seen = true;
                 }
                 i += 1;
             }
             None
         }
-        "awk" => args
-            .iter()
-            .any(|a| ["system", "|", "getline"].iter().any(|k| t(a).contains(k)))
-            .then_some("awk `system` / `|` / `getline` run commands"),
-        "tar" => args
-            .iter()
-            .any(|a| {
-                let a = t(a);
-                [
-                    "--to-command",
-                    "--checkpoint-action",
-                    "--use-compress-program",
-                    "--info-script",
-                    "--new-volume-script",
-                    "--rsh-command",
-                ]
-                .iter()
-                .any(|k| a.starts_with(k))
-                    || (a.starts_with('-') && !a.starts_with("--") && a.contains(['I', 'F']))
-            })
-            .then_some("this tar option runs a command"),
+        "make" => {
+            let mut i = 0;
+            while i < args.len() {
+                let a = t(&args[i]);
+                if a == "-C" {
+                    i += 1;
+                } else if a.starts_with('-') {
+                    if !(a.starts_with("-j") && a[2..].chars().all(|c| c.is_ascii_digit()))
+                        && !cluster_of(a, "kns", false)
+                    {
+                        return Some("make allows only target names, -C <dir>, -j N, -k -n -s");
+                    }
+                } else if a.contains('=') {
+                    return Some("make variable assignments can replace the shell");
+                }
+                i += 1;
+            }
+            None
+        }
         "find" => args
             .iter()
-            .any(|a| matches!(t(a), "-exec" | "-execdir" | "-ok" | "-okdir"))
-            .then_some("`find -exec` runs a command"),
+            .any(|a| {
+                matches!(t(a), "-exec" | "-execdir" | "-ok" | "-okdir")
+                    || t(a).starts_with("-fprint")
+                    || t(a).starts_with("-fls")
+            })
+            .then_some("`find -exec` / -fprint run a command or write a file"),
+        "cargo" => args
+            .iter()
+            .any(|a| t(a).starts_with("--config"))
+            .then_some("`cargo --config` can set a command-running config"),
         "rg" => args
             .iter()
             .any(|a| t(a).starts_with("--pre") || t(a).starts_with("--hostname-bin"))
             .then_some("`rg --pre` runs a command"),
         "sort" => args
             .iter()
-            .any(|a| t(a).starts_with("--compress-program"))
+            .any(|a| abbrev_of(t(a), "--compress-program"))
             .then_some("`sort --compress-program` runs a command"),
-        "cargo" => args
-            .iter()
-            .any(|a| t(a).starts_with("--config"))
-            .then_some("`cargo --config` can set a command-running config"),
         "gh" => args
             .first()
             .is_some_and(|a| matches!(t(a), "alias" | "extension"))
             .then_some("`gh alias` / `gh extension` run commands"),
-        "npm" | "pnpm" => args
-            .first()
-            .is_some_and(|a| matches!(t(a), "exec" | "x" | "explore" | "dlx"))
-            .then_some("`npm exec` runs arbitrary packages"),
+        "npm" | "pnpm" => {
+            let before: Vec<&str> = args.iter().map(t).take_while(|a| *a != "--").collect();
+            let ok_sub = match before.first() {
+                Some(&"test") | Some(&"ci") | Some(&"install") => true,
+                Some(&"run") => before.get(1).is_some_and(|n| !n.starts_with('-')),
+                _ => false,
+            };
+            let bare = before.iter().skip(1).all(|a| !a.starts_with('-'));
+            (!(ok_sub && bare))
+                .then_some("npm allows only `test`, `run <name>`, `ci`, `install` without options")
+        }
         _ => None,
     }
 }
 
 /// Judge one simple command. The command word must be a bare literal (no quote,
-/// no backslash) and be in [`ALLOW`], a script-file runner, or a relative path.
+/// no backslash) and be in [`ALLOW`] / [`TOOLS`], a script-file runner, or a
+/// relative path that stays inside the working directory.
 fn check_cmd(words: &[Word]) -> Result<(), String> {
+    for w in words {
+        if !is_assignment(w) {
+            break;
+        }
+        let name = w.text.split('=').next().unwrap_or("");
+        if !SAFE_ENV.contains(&name) {
+            return Err(refuse(
+                &format!("environment assignment `{name}=` before a command"),
+                "only LC_ALL / LANG / RUST_BACKTRACE / RUST_LOG / NO_COLOR / CARGO_TERM_COLOR may be \
+                 set inline; put anything else in a script file",
+            ));
+        }
+    }
     let Some(ci) = words.iter().position(|w| !is_assignment(w)) else {
         return Ok(());
     };
@@ -349,6 +433,12 @@ fn check_cmd(words: &[Word]) -> Result<(), String> {
     }
     let name = w.text.rsplit('/').next().unwrap_or("");
     let args = &words[ci + 1..];
+    if w.text.contains('/') && w.text.split('/').any(|c| c == "..") {
+        return Err(refuse(
+            &format!("`{}` leaves the working directory", w.text),
+            "run a script that lives inside the working directory",
+        ));
+    }
     if is_python(name) || RUNNERS.contains(&name) {
         // Only `<interpreter> <script-file> ...` (python also `-I`, `-m <module>`):
         // the first word starting with `-` is refused, no option skipping.
@@ -357,10 +447,17 @@ fn check_cmd(words: &[Word]) -> Result<(), String> {
             while rest.first().is_some_and(|a| a.text == "-I") {
                 rest = &rest[1..];
             }
-            if rest.first().is_some_and(|a| a.text == "-m")
-                && rest.get(1).is_some_and(|a| !a.text.starts_with('-'))
-            {
-                return Ok(());
+            if rest.first().is_some_and(|a| a.text == "-m") {
+                return match rest.get(1) {
+                    Some(m) if PY_MODULES.contains(&t(m)) => Ok(()),
+                    _ => Err(refuse(
+                        &format!(
+                            "`{} -m` allows only pytest, unittest, json.tool, py_compile",
+                            w.text
+                        ),
+                        "write the code to a script file and run that script",
+                    )),
+                };
             }
         }
         return match rest.first() {
@@ -372,8 +469,18 @@ fn check_cmd(words: &[Word]) -> Result<(), String> {
             )),
         };
     }
-    if ALLOW.contains(&name) {
-        return match exec_option(name, args) {
+    if ALLOW.contains(&name) || TOOLS.contains(&name) {
+        // Writers: the destination goes through the existing protected-path predicate.
+        if let Some(dest) = writer_dests(name, args)
+            .into_iter()
+            .find(|d| crate::exclude::is_protected_path(d))
+        {
+            return Err(refuse(
+                &format!("`{}` would write the protected path `{dest}`", w.text),
+                "protected gate / hook / settings files are edited by the user, not by a command",
+            ));
+        }
+        return match judge_tool(name, args) {
             None => Ok(()),
             Some(what) => Err(refuse(
                 &format!("`{}`: {what}", w.text),
@@ -381,7 +488,7 @@ fn check_cmd(words: &[Word]) -> Result<(), String> {
             )),
         };
     }
-    // A relative path is a script / project binary run directly.
+    // A relative path (no `..`, checked above) is a script / project binary run directly.
     if w.text.contains('/') && !w.text.starts_with('/') && !w.text.starts_with('~') {
         return Ok(());
     }

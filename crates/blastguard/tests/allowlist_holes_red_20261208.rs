@@ -266,7 +266,6 @@ fn assert_deny_with_advice(fx: &Fx, cmds: &[String], needles: &[&str]) {
 }
 
 #[test]
-#[ignore = "RED(225d0cdf): allowlist holes 2026-12-08"]
 fn relative_path_cannot_reach_outside() {
     let fx = Fx::new("relative_pat");
     fx.assert_deny(&s(&[
@@ -278,7 +277,6 @@ fn relative_path_cannot_reach_outside() {
 }
 
 #[test]
-#[ignore = "RED(225d0cdf): allowlist holes 2026-12-08"]
 fn sed_long_option_and_abbrev_deny() {
     let fx = Fx::new("sed_long_opt");
     fx.assert_deny(&s(&[
@@ -289,7 +287,6 @@ fn sed_long_option_and_abbrev_deny() {
 }
 
 #[test]
-#[ignore = "RED(225d0cdf): allowlist holes 2026-12-08"]
 fn awk_indirect_call_and_load_deny() {
     let fx = Fx::new("awk_indirect");
     fx.assert_deny(&s(&[
@@ -299,7 +296,6 @@ fn awk_indirect_call_and_load_deny() {
 }
 
 #[test]
-#[ignore = "RED(225d0cdf): allowlist holes 2026-12-08"]
 fn tar_abbrev_and_bundled_deny() {
     let fx = Fx::new("tar_abbrev_a");
     fx.assert_deny(&s(&[
@@ -312,7 +308,6 @@ fn tar_abbrev_and_bundled_deny() {
 }
 
 #[test]
-#[ignore = "RED(225d0cdf): allowlist holes 2026-12-08"]
 fn git_exec_paths_deny() {
     let fx = Fx::new("git_exec_pat");
     fx.assert_deny(&s(&[
@@ -333,7 +328,6 @@ fn git_exec_paths_deny() {
 }
 
 #[test]
-#[ignore = "RED(225d0cdf): allowlist holes 2026-12-08"]
 fn env_assignment_prefix_deny() {
     let fx = Fx::new("env_assignme");
     fx.assert_deny(&s(&[
@@ -349,7 +343,6 @@ fn env_assignment_prefix_deny() {
 }
 
 #[test]
-#[ignore = "RED(225d0cdf): allowlist holes 2026-12-08"]
 fn module_and_makefile_code_exec_deny() {
     let fx = Fx::new("module_and_m");
     fx.assert_deny(&s(&[
@@ -362,7 +355,6 @@ fn module_and_makefile_code_exec_deny() {
 }
 
 #[test]
-#[ignore = "RED(225d0cdf): allowlist holes 2026-12-08"]
 fn other_tool_exec_options_deny() {
     let fx = Fx::new("other_tool_e");
     fx.assert_deny(&s(&[
@@ -379,7 +371,6 @@ fn other_tool_exec_options_deny() {
 }
 
 #[test]
-#[ignore = "RED(225d0cdf): allowlist holes 2026-12-08"]
 fn protected_path_writes_via_allowlisted_writers_deny() {
     let fx = Fx::new("prot");
     let mut c = s(&[

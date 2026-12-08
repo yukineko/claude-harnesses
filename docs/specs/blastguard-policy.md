@@ -151,16 +151,32 @@
     `&&` 連鎖 / パイプ / リテラルの redirect（`2>&1` 含む）/ delimiter をクォートした heredoc / glob。
     Deny = `$` 展開全般（`"..."` 内も）・バッククォート・`{}`・`( )`・`;`・`||`・`&`・改行区切りリスト・
     `#` コメント・クォートなし heredoc・コマンド語にクォートや `\` を含む形・未終端のクォート/heredoc。
-  - コマンド語の allowlist: 各単純コマンドの最初の（代入以外の）語は、(a) `src/safe_shape.rs` の静的表
-    `ALLOW` の語（basename で判定。git / cargo / ls / condukt など）、(b) インタプリタ
-    （bash sh zsh dash ksh fish / python* / perl ruby node）で**最初の引数がスクリプトファイル**のもの
-    （`-` で始まる語が来た時点で Deny。例外は python の `-I` と `-m <module>`。引数なし=stdin の
-    heredoc/パイプも Deny）、(c) 相対パス（`./x.sh` `scripts/x.sh`。スクリプト/プロジェクトバイナリの直接実行）の
-    いずれか。それ以外（`eval source . alias exec env xargs sudo time command`・制御構文・未知のツール）は Deny。
-  - allowlist 内でもコマンドを実行するオプションは Deny: `git -c` / `--config-env` / `--exec*`、
-    `sed` は `Np` と素の `s/a/b/`（flags に e・w なし）以外、`awk` の `system` / `|` / `getline`、
-    `tar` の `--to-command` `--checkpoint-action` `--use-compress-program` `-I` `-F` 等、`find -exec*/-ok*`、
-    `rg --pre`、`sort --compress-program`、`cargo --config`、`gh alias|extension`、`npm exec`。
+  - コマンド語の allowlist: 各単純コマンドの最初の語は、(a) `src/safe_shape.rs` の静的表 `ALLOW`
+    （任意の引数で安全な語。basename で判定。ls / cargo / condukt など）、(b) 語ごとの小さな許可表
+    `judge_tool` を持つ語 `TOOLS`（git sed awk tar make find npm pnpm cargo rg sort gh。**表にないサブコマンド・
+    オプション・略記・まとめ書きは Deny**。個別の危険オプション名を列挙する denylist は持たない）、
+    (c) インタプリタ（bash sh zsh dash ksh fish / python* / perl ruby node）で**最初の引数がスクリプト
+    ファイル**のもの（`-` で始まる語が来た時点で Deny。例外は python の `-I` と
+    `-m pytest|unittest|json.tool|py_compile`。引数なし=stdin の heredoc/パイプも Deny）、(d) `..` を含まない
+    相対パス（`./x.sh` `scripts/x.sh`）のいずれか。それ以外（`eval source . alias exec env xargs sudo time
+    command`・制御構文・未知のツール・`..` で外へ出る/絶対パスのコマンド語）は Deny。
+  - 代入の前置は名前で選んだ `LC_ALL LANG RUST_BACKTRACE RUST_LOG NO_COLOR CARGO_TERM_COLOR` だけ Allow、
+    それ以外の `NAME=` は Deny。
+  - `TOOLS` の許可表: git はサブコマンド allowlist（`GIT_SUB`。submodule/bisect/filter-branch/
+    difftool/send-email/hook・別名は Deny。`-C <dir>` 以外のグローバルオプションは Deny、`config` は
+    `--get*`/`--list` のみ、`rebase -x/-i/--exec`・`clone -u`・`grep -O`・`--upload-pack`/`--receive-pack`/
+    `--exec` とその略記は Deny）。sed は `-n -E -i` と単一の `Np` / `N,Mp` / `s/a/b/[gIp]` のみ（長い
+    オプション・`-e`/`-f` は Deny）。awk は `-F`/`-v` のみで、プログラムに `system | getline @ >` を含めば
+    Deny。tar は `-t/-x/-c` + `f v z j J` の短いフラグ・`-C <dir>`・`--exclude=` のみ。make は
+    ターゲット名・`-C dir`・`-jN`・`-k -n -s` のみ（`VAR=`・`-f`・`--eval`・`-E` は Deny）。find は
+    `-exec* -ok* -fprint* -fls` を Deny。npm/pnpm は `test` / `run <name>` / `ci` / `install` のみで、
+    オプションは `--` の後ろだけ。cargo は `--config*`、rg は `--pre*`、sort は `--compress-program` とその略記、
+    gh は `alias`/`extension` を Deny。zip / go / rustc は表から外した（Deny）。
+  - 書き込み先: cp mv ln install（最後のオペランドと `-t`）・curl/wget（`-o -O --output*`）・dd（`of=`）の
+    宛先は既存の保護パス判定 `exclude::is_protected_path` にかけ、保護パスなら Deny。tee / truncate は
+    従来どおり検出器側のルール（`tee-*` / `fileops-*`）で判定される。
+  - 既知の限界（未検証）: cwd 内のシンボリックリンク経由で外へ出る相対パスは判定しない。cp 等の宛先判定は
+    保護パスの述語に依存し、述語が知らないパスは Allow のまま。
   - reason は `blastguard: complex shell syntax is denied` で始まり「simple command か && chain、または
     script ファイルに書き直す」advisory を含む（`KEEP_SRC_REASON_PREFIXES` / `Principle::Shape`、
     rule id は `complex-shape`）。Ask は返さない。

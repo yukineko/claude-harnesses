@@ -1510,3 +1510,8 @@ reason = "relay section exception (0.2.1496, backlog 116fcf48): subagent Ask who
 path = "crates/blastguard/src/mission.rs"
 doc = "docs/specs/blastguard-policy.md"
 reason = "使命フィルタ節 (ruling 2026-12-08): 最終 Deny/Ask を KEEP 許可リスト (system / protected / main 破壊 / 内部エラー) に入るルール id だけ Deny に残し、それ以外は Allow。Ask は返さない。"
+
+[[spec]]
+path = "crates/blastguard/src/project_policy.rs"
+doc = "docs/specs/blastguard-policy.md"
+reason = "2b. 禁止事項の一覧 + 7. 追補 (rulings 2026-12-08): after mission::apply resolves Allow, Deny per-repo .claude/settings(.local).json permissions.deny Bash rows (add-only, unreadable ignored), undetermined vars at target-path positions, unquoted globs, sudo/doas/su -c, git-redirect env/flags; reason carries the ! line."

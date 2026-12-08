@@ -172,10 +172,7 @@ fn dirty_reason(sub: &str) {
     let (d, r) = verdict(&fx, "git checkout -- tests/a.rs");
     // re-anchored: ruling 2026-12-08 git-checkout-path-allow. A dirty explicit-path checkout is
     // Allow in the main session now (it was a Deny naming the destroyed changes).
-    assert!(
-        d == "allow",
-        "dirty checkout must be Allow, got {d}: {r}"
-    );
+    assert!(d == "allow", "dirty checkout must be Allow, got {d}: {r}");
 }
 
 #[test]

@@ -46,32 +46,50 @@ fn assert_not_allow(tag: &str, cmd: &str) {
 
 #[test]
 fn param_default_coproc_is_not_allow() {
-    assert_not_allow("param_default_coproc", "echo \u{24}{x:-\u{24}(f(){ coproc ls; }; f)}");
+    assert_not_allow(
+        "param_default_coproc",
+        "echo \u{24}{x:-\u{24}(f(){ coproc ls; }; f)}",
+    );
 }
 
 #[test]
 fn arith_then_echo_subst_is_not_allow() {
-    assert_not_allow("arith_then_echo_subst", "(( i++ )); echo \u{24}(f(){ bash src/a.sh; }; f)");
+    assert_not_allow(
+        "arith_then_echo_subst",
+        "(( i++ )); echo \u{24}(f(){ bash src/a.sh; }; f)",
+    );
 }
 
 #[test]
 fn let_then_echo_subst_is_not_allow() {
-    assert_not_allow("let_then_echo_subst", "let i=j+1; echo \u{24}(f(){ bash src/a.sh; }; f)");
+    assert_not_allow(
+        "let_then_echo_subst",
+        "let i=j+1; echo \u{24}(f(){ bash src/a.sh; }; f)",
+    );
 }
 
 #[test]
 fn coproc_then_assign_subst_is_not_allow() {
-    assert_not_allow("coproc_then_assign_subst", "coproc ls; x=\u{24}(f(){ bash src/a.sh; }; f)");
+    assert_not_allow(
+        "coproc_then_assign_subst",
+        "coproc ls; x=\u{24}(f(){ bash src/a.sh; }; f)",
+    );
 }
 
 #[test]
 fn arith_assign_subst_ls_is_not_allow() {
-    assert_not_allow("arith_assign_subst_ls", "(( i++ )); x=\u{24}(f(){ bash src/a.sh; }; f); ls");
+    assert_not_allow(
+        "arith_assign_subst_ls",
+        "(( i++ )); x=\u{24}(f(){ bash src/a.sh; }; f); ls",
+    );
 }
 
 #[test]
 fn arith_dbracket_subst_is_not_allow() {
-    assert_not_allow("arith_dbracket_subst", "(( i++ )); [[ \u{24}(f(){ bash src/a.sh; }; f) ]]");
+    assert_not_allow(
+        "arith_dbracket_subst",
+        "(( i++ )); [[ \u{24}(f(){ bash src/a.sh; }; f) ]]",
+    );
 }
 
 #[test]
@@ -88,4 +106,3 @@ fn control_coproc_is_allow() {
 fn control_param_default_ls_is_allow() {
     assert_allow("cparam_default_ls", "echo \u{24}{x:-\u{24}(ls)}");
 }
-

@@ -1819,12 +1819,7 @@ fn git_write_target_verdict_one(
                 if mode != Mode::Exact {
                     return Decision::Allow;
                 }
-                return super::decide::decide_git_write(
-                    class::GIT_WRITE_NO_VALUE,
-                    &action,
-                    "",
-                    "",
-                );
+                return super::decide::decide_git_write(class::GIT_WRITE_NO_VALUE, &action, "", "");
             };
             let path = decoded(&raw);
             if path.is_empty() || has_unresolvable_expansion(&path) {

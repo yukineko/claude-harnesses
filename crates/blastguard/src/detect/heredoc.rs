@@ -1659,13 +1659,12 @@ pub(super) fn permitted_prefix_line(line: &str) -> bool {
 /// [`strip_data_here_document_bodies`], which allows no command after the
 /// here-document at all; a LATER, separate command that executes the file is
 /// NOT covered and is a known residual of treating these bodies as data.
-pub(super) const DATA_FILE_EXTENSIONS: &[&str] =
-    &[
-        "txt", "md", "markdown", "rst", "adoc", "csv", "tsv", "log",
-        // d83ff7b3: markup / query / style text no shell or interpreter runs
-        // by file name (never a shell, python or other script extension).
-        "html", "htm", "sql", "xml", "svg", "css",
-    ];
+pub(super) const DATA_FILE_EXTENSIONS: &[&str] = &[
+    "txt", "md", "markdown", "rst", "adoc", "csv", "tsv", "log",
+    // d83ff7b3: markup / query / style text no shell or interpreter runs
+    // by file name (never a shell, python or other script extension).
+    "html", "htm", "sql", "xml", "svg", "css",
+];
 
 /// `target` with one pair of matching surrounding quotes removed.
 pub(super) fn unquote_data_file_target(target: &str) -> &str {

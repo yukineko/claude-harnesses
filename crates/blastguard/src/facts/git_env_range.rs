@@ -17,7 +17,9 @@
 //!   引用符付きの `"GIT_DIR=$x"` は引数であって代入ではない。パースできない文は
 //!   テキストとして読む (異議が増える側)。静的リテラルの値は前置形
 //!   `NAME=V git rm -q -f settings.json` と同じ解析 (probe) にかけ、その解析がブロックした
-//!   ことを事実にする。読めないパス・64 KiB 超の source は読まない (異議なし)。
+//!   ことを事実にする。source は入れ子を深さ 8 まで追う。在るが読めない FILE・64 KiB 超・
+//!   深さ超過は判定不能として異議 (Deny) にする。相対パスの FILE と、手元に無い (不在の)
+//!   FILE は、行に read-only でない git サブコマンドがあるときだけ異議にする。
 //! * GIT-CONFIG — [`CONFIG_ROWS`] に当たる `git config` の書き込み (`core.worktree` の
 //!   非静的な値、`include.path`、`core.hooksPath`、`!` や破壊的な alias など。スコープ
 //!   フラグ・`set`・`-f FILE` を問わない) のあとに、同じ行で別の `git` コマンドが続く。
@@ -69,6 +71,9 @@ pub type Probe<'a> = &'a dyn Fn(&str) -> Option<String>;
 
 /// Largest sourced file read.
 const MAX_SOURCED_BYTES: u64 = 64 * 1024;
+
+/// Deepest `.`/`source` chain followed (a cycle ends here too).
+const MAX_SOURCE_DEPTH: u8 = 8;
 
 /// An environment-variable name pattern of [`ENV_ROWS`].
 enum EnvName {
@@ -162,6 +167,35 @@ fn static_literal(v: &str) -> bool {
 
 fn is_git_word(w: &str) -> bool {
     w == "git" || w.ends_with("/git")
+}
+
+/// Does the line run a git command that can change a work tree or repository
+/// (any subcommand outside the read-only list, or a subcommand that cannot be
+/// read)? Only then does an undeterminable sourced file (relative path, absent
+/// at hook time) matter: what it exports moves where that git writes.
+fn git_may_write_on_line(text: &str) -> bool {
+    const READ_ONLY: &[&str] = &[
+        "status",
+        "log",
+        "diff",
+        "show",
+        "rev-parse",
+        "ls-files",
+        "ls-tree",
+        "blame",
+        "describe",
+        "shortlog",
+        "cat-file",
+        "rev-list",
+        "version",
+        "help",
+    ];
+    statements(text).iter().any(|st| {
+        st.iter().enumerate().any(|(at, w)| {
+            is_git_word(w)
+                && git_subcommand(st, at).is_none_or(|i| !READ_ONLY.contains(&st[i].as_str()))
+        })
+    })
 }
 
 /// Statements with each word's edge quotes removed.
@@ -312,6 +346,7 @@ fn env_row(
     home: Option<&str>,
     probe: Probe<'_>,
     depth: u8,
+    git_on_line: bool,
 ) -> Option<GitEnvRangeFacts> {
     for raw in raw_statements(text) {
         let st = trimmed_words(&raw);
@@ -345,8 +380,8 @@ tree / repository / git config of every later git command, so blastguard refuses
             .iter()
             .position(|w| !(matches!(w.as_str(), "builtin" | "command") || is_assignment_word(w)))
             .unwrap_or(st.len());
-        if depth == 0 && matches!(st.get(at).map(String::as_str), Some("." | "source")) {
-            if let Some(f) = sourced_file(st.get(at + 1), home, probe) {
+        if matches!(st.get(at).map(String::as_str), Some("." | "source")) {
+            if let Some(f) = sourced_file(st.get(at + 1), home, probe, depth, git_on_line) {
                 return Some(f);
             }
         }
@@ -367,8 +402,22 @@ fn sourced_file(
     word: Option<&String>,
     home: Option<&str>,
     probe: Probe<'_>,
+    depth: u8,
+    git_on_line: bool,
 ) -> Option<GitEnvRangeFacts> {
     let w = strip_quotes(word?);
+    // A sourced file may itself source another; the chain is followed up to
+    // MAX_SOURCE_DEPTH (a cycle ends there too). Past it, what the chain
+    // exports is undetermined, which is an objection, not "nothing".
+    if depth >= MAX_SOURCE_DEPTH {
+        return Some(found(
+            class::UNREADABLE_SOURCE,
+            format!(
+                "`. {w}` is more than {MAX_SOURCE_DEPTH} source levels deep — what the chain exports \
+(GIT_WORK_TREE / GIT_DIR) cannot be determined, so blastguard refuses to guess"
+            ),
+        ));
+    }
     if !static_literal(&w) {
         // The text does not fix which file is sourced: undetermined, not "nothing".
         return Some(found(
@@ -394,14 +443,40 @@ cannot be determined — blastguard refuses to guess"
         },
         None => w,
     };
+    // A relative path is read against a cwd this text does not fix (a `cd` on
+    // the line, a subshell): with a git command on the line, which file is
+    // sourced is undetermined.
+    if git_on_line && !path.starts_with('/') {
+        return Some(found(
+            class::UNREADABLE_SOURCE,
+            format!(
+                "`. {path}` sources a relative path —which file that is depends on a working directory the \
+command text does not fix, and it may export GIT_WORK_TREE / GIT_DIR, so blastguard refuses to guess"
+            ),
+        ));
+    }
     match harness_core::boundary::read_to_string(std::path::Path::new(&path)) {
-        // Absent: the shell fails on it, nothing is sourced.
+        // Absent: with a git command on the line the file may be created
+        // before it is sourced, so what it exports is undetermined.
+        Determination::Known(None) if git_on_line => Some(found(
+            class::UNREADABLE_SOURCE,
+            format!(
+                "`. {path}` sources a file that does not exist when blastguard looks — it may be created \
+before it runs and export GIT_WORK_TREE / GIT_DIR, so blastguard refuses to guess"
+            ),
+        )),
         Determination::Known(None) => None,
         Determination::Known(Some(body)) if body.len() as u64 <= MAX_SOURCED_BYTES => {
-            env_row(&body, home, probe, 1)
+            env_row(&body, home, probe, depth + 1, git_on_line)
         }
-        // Over the cap: not read, no objection (documented above).
-        Determination::Known(Some(_)) => None,
+        // Over the cap: not read, so what it exports is undetermined.
+        Determination::Known(Some(_)) => Some(found(
+            class::UNREADABLE_SOURCE,
+            format!(
+                "`. {path}` sources a file over {MAX_SOURCED_BYTES} bytes, which blastguard does not read — \
+it may export GIT_WORK_TREE / GIT_DIR, so it refuses to guess"
+            ),
+        )),
         // The file exists but cannot be read: what it exports is undetermined.
         Determination::Undetermined(_) => Some(found(
             class::UNREADABLE_SOURCE,
@@ -584,7 +659,8 @@ pub fn extract(text: &str, home: Option<&str>, probe: Probe<'_>) -> Option<GitEn
         || text.contains(". ")
         || text.contains(".\t")
     {
-        if let Some(f) = env_row(text, home, probe, 0) {
+        let git_on_line = git_may_write_on_line(text);
+        if let Some(f) = env_row(text, home, probe, 0, git_on_line) {
             return Some(f);
         }
     }

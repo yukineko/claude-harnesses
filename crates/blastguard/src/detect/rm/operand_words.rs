@@ -86,6 +86,14 @@ pub(super) fn rm_operand_words(rest: &[&str]) -> Vec<String> {
     out
 }
 
+/// True when `op` carries a printf-style directive (`%s`, `%(name)s`, ...).
+pub(super) fn has_format_directive(op: &str) -> bool {
+    let chars: Vec<char> = op.chars().collect();
+    chars.windows(2).any(|w| {
+        w[0] == '%' && (w[1] == '(' || matches!(w[1], 's' | 'd' | 'i' | 'r' | 'f' | 'x' | 'c'))
+    })
+}
+
 /// `op` (a quote-removed operand, no glob) as an absolute, lexically
 /// normalised path: made absolute against `base`, `//` and `.` collapsed,
 /// `..` resolved (`/..` is `/`). Unlike `SafeRoots::lexical_absolute` it
@@ -98,6 +106,15 @@ pub(super) fn place_literal(op: &str, base: Option<&str>) -> Placed {
     }
     if op.chars().any(|c| c.is_control() || c == '{' || c == '}') {
         return Placed::NotLiteral("operand contains a control character or `{`/`}`".to_string());
+    }
+    // A printf-style directive (`%s`, `%d`, `%(name)s`, …) in a string that
+    // python `%`, ruby `format`, awk `sprintf` (…) build into a command line is
+    // a placeholder for a value this text does not hold, not a file name: read
+    // as a relative name it would be placed under the cwd and judged
+    // "confined" while the real operand (`/etc`) is substituted at run time.
+    // Not a literal (docs/specs/blastguard-policy.md §1: reach not excluded).
+    if has_format_directive(op) {
+        return Placed::NotLiteral("operand contains a printf-style `%` directive".to_string());
     }
     let joined = if op.starts_with('/') {
         op.to_string()

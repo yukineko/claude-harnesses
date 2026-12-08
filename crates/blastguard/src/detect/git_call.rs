@@ -99,10 +99,7 @@ pub(super) fn git_verdict(
     ctx: &Ctx<'_>,
 ) -> Decision {
     let facts = git_argv_facts(rest);
-    let first = judge_probe(
-        facts.clone(),
-        git_state_probe(rest, seg, env, ctx, false),
-    );
+    let first = judge_probe(facts.clone(), git_state_probe(rest, seg, env, ctx, false));
     // The most severe of the write-target judgment and the per-subcommand arms
     // (Deny > Ask > Allow): an Ask from the write targets returns before the
     // arms run, so when the first pass is an Ask the arms run again with that

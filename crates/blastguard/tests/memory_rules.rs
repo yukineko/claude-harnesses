@@ -162,7 +162,10 @@ fn rule2_git_checkout_of_a_dirty_file_is_blocked_clean_file_allowed() {
 
     // re-anchored: ruling 2026-12-08 git-checkout-path-allow. A dirty explicit-path checkout is
     // Allow in the main session now; the other forms below stay blocked.
-    for cmd in ["git checkout -- dirty.txt", "git checkout HEAD -- dirty.txt"] {
+    for cmd in [
+        "git checkout -- dirty.txt",
+        "git checkout HEAD -- dirty.txt",
+    ] {
         let out = f.run(cmd);
         assert_eq!(
             decision(&out),

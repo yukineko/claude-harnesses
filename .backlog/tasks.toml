@@ -28,34 +28,6 @@ exit 101: 0 passed; 3 failed; 0 ignored; 0 measured; 0 filtered out; finished in
 error: test failed, to rerun pass `-p harness-core --test attribution_readonly_failopen_red3_20261207`"""
 
 [[task]]
-id = "11d3322d"
-title = "blastguard test ask_eradication_ruling_20261204 hardcodes /private/tmp and fails on Linux (6/6)"
-project = "/home/hiroyuki_nakayama/src/harness"
-project_unresolved = false
-tags = [
-    "false-positive",
-    "p2",
-]
-touched_files = []
-status = "pending"
-notes = 'main 54a4c93e0 で cargo test -p blastguard --test ask_eradication_ruling_20261204 を実行: 6 件全失敗、tests/ask_eradication_ruling_20261204.rs:53 の unwrap が Os code 13 PermissionDenied。原因: unique_home が PathBuf::from("/private/tmp") を直書き(macOS 前提)。Linux/WSL に /private は無く作成不可。実装の退行ではなくテストの可搬性欠陥。src/shape.rs は /tmp を /private/tmp の綴りとして受けるが、/tmp が /private/tmp への symlink の場合のみ。直し方の候補(未実施): temp_dir 利用だが shape の scratch root 扱いとの整合を要確認。注意: 裁定 2026-12-04 本来の assert はこの環境では一度も観測されていない(未検証)。'
-created_at = 1796636264
-updated_at = 1796636264
-weight = 0.0
-rev = 0
-
-[task.repro]
-outcome = "reproduced"
-cmd = "cargo test -p blastguard --test ask_eradication_ruling_20261204"
-rev = "0a26732f3276316d3d055e5e684e6e319cd2ff5a"
-observed_at = 1796636264
-detail = """
-exit 101: piling blastguard v0.2.1496 (/home/hiroyuki_nakayama/src/.harness-worktrees/file-bgfugu-20261207/crates/blastguard)
-    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.63s
-     Running tests/ask_eradication_ruling_20261204.rs (target/debug/deps/ask_eradication_ruling_20261204-aeb03cbd5abcf649)
-error: test failed, to rerun pass `-p blastguard --test ask_eradication_ruling_20261204`"""
-
-[[task]]
 id = "892cf6fa"
 title = "blastguard tests subagent_no_ask::main_thread_ask_is_unchanged and relay_executed_cwd_after_cd use a command with dollar-f that shellexp denies before any Ask"
 project = "/home/hiroyuki_nakayama/src/harness"
@@ -89,36 +61,6 @@ test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 6 filtered out; 
     Finished `test` profile [unoptimized + debuginfo] target(s) in 0.21s
      Running tests/subagent_no_ask.rs (target/debug/deps/subagent_no_ask-a48030e0f1fc4a33)
 error: test failed, to rerun pass `-p blastguard --test subagent_no_ask`"""
-
-[[task]]
-id = "54037b2c"
-title = "fugu-router sync: stale index.lock makes sync fail with only 'git add of .gitattributes failed' (git stderr discarded)"
-project = "/home/hiroyuki_nakayama/src/harness"
-project_unresolved = false
-tags = [
-    "fail-open",
-    "p2",
-]
-touched_files = []
-status = "pending"
-notes = "実測 2026-12-07: fugu-router sync は 5 日間失敗。原因は record-repo/.git/index.lock (0 byte, 2026-12-02 14:30, git プロセス無し)。git add -- .gitattributes は 'Unable to create index.lock: File exists' で失敗するが、main.rs:1316-1321 は add_attrs.stderr を捨て 'git add of .gitattributes failed' だけを出す(commit_local_records の 'git add failed' も同様)。結果、原因と対象ファイルが特定不能。RED: crates/fugu-router/tests/sync_stale_index_lock.rs(ignore 付き、--ignored で FAIL を観測、control は通過、出力は元メッセージ一字一句同一)。契約=失敗時 error に git の stderr を含める。stale lock の自動除去は別判断(人間に要確認、~/.fugu-router は未編集)。lock の生成元は run_git_with_timeout の timeout kill の疑いだが未検証。commit 0a26732f3 (branch file-bgfugu-20261207)。"
-created_at = 1796636289
-updated_at = 1796636289
-weight = 0.0
-rev = 0
-
-[task.repro]
-outcome = "reproduced"
-cmd = "cargo test -p fugu-router --test sync_stale_index_lock -- --ignored"
-rev = "0a26732f3276316d3d055e5e684e6e319cd2ff5a"
-observed_at = 1796636289
-detail = """
-exit 101: ut; finished in 0.04s
-
-   Compiling fugu-router v0.1.84 (/home/hiroyuki_nakayama/src/.harness-worktrees/file-bgfugu-20261207/crates/fugu-router)
-    Finished `test` profile [unoptimized + debuginfo] target(s) in 3.73s
-     Running tests/sync_stale_index_lock.rs (target/debug/deps/sync_stale_index_lock-f6a43c54ba73ccbd)
-error: test failed, to rerun pass `-p fugu-router --test sync_stale_index_lock`"""
 
 [[task]]
 id = "d24e51a8"

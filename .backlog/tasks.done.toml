@@ -107158,3 +107158,124 @@ rev = "6d6629aeabb73f4ffbc872e53f52b404a77e81a2"
 kind = "not-executed"
 executed = false
 note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"
+
+[[task]]
+id = "54037b2c"
+title = "fugu-router sync: stale index.lock makes sync fail with only 'git add of .gitattributes failed' (git stderr discarded)"
+project = "/home/hiroyuki_nakayama/src/harness"
+project_unresolved = false
+tags = [
+    "fail-open",
+    "p2",
+]
+touched_files = []
+status = "done"
+notes = "実測 2026-12-07: fugu-router sync は 5 日間失敗。原因は record-repo/.git/index.lock (0 byte, 2026-12-02 14:30, git プロセス無し)。git add -- .gitattributes は 'Unable to create index.lock: File exists' で失敗するが、main.rs:1316-1321 は add_attrs.stderr を捨て 'git add of .gitattributes failed' だけを出す(commit_local_records の 'git add failed' も同様)。結果、原因と対象ファイルが特定不能。RED: crates/fugu-router/tests/sync_stale_index_lock.rs(ignore 付き、--ignored で FAIL を観測、control は通過、出力は元メッセージ一字一句同一)。契約=失敗時 error に git の stderr を含める。stale lock の自動除去は別判断(人間に要確認、~/.fugu-router は未編集)。lock の生成元は run_git_with_timeout の timeout kill の疑いだが未検証。commit 0a26732f3 (branch file-bgfugu-20261207)。"
+created_at = 1796636289
+updated_at = 1796691016
+weight = 0.0
+rev = 1
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p fugu-router --test sync_stale_index_lock -- --ignored"
+rev = "0a26732f3276316d3d055e5e684e6e319cd2ff5a"
+observed_at = 1796636289
+detail = """
+exit 101: ut; finished in 0.04s
+
+   Compiling fugu-router v0.1.84 (/home/hiroyuki_nakayama/src/.harness-worktrees/file-bgfugu-20261207/crates/fugu-router)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 3.73s
+     Running tests/sync_stale_index_lock.rs (target/debug/deps/sync_stale_index_lock-f6a43c54ba73ccbd)
+error: test failed, to rerun pass `-p fugu-router --test sync_stale_index_lock`"""
+
+[task.closure]
+reason = "fixed"
+
+[task.closure.green]
+runner = "cargo-test"
+cmd = "cargo test -p fugu-router --test sync_stale_index_lock"
+exit = 0
+passed = 1
+rev = "cebb7abb23278d4036424078eb2d11f751637095"
+observed_at = 1796691003
+output_digest = "sha256:c714a2b145a3981b04961e81e3e30079132a13d1018a35bcb5d32ea98aa5c18d"
+excerpt = """
+
+running 1 test
+test sync_failure_from_a_stale_index_lock_names_the_lock ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.26s
+
+   Compiling fugu-router v0.1.86 (/home/hiroyuki_nakayama/src/.harness-worktrees/session-c6019131/crates/fugu-router)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 11.30s
+     Running tests/sync_stale_index_lock.rs (target/debug/deps/sync_stale_index_lock-c197fb343b3d58a8)
+"""
+
+[task.closure.red]
+rev = "4a80702ef1ba7f42c0502eeb866aebf6cbb4d1bc"
+kind = "not-executed"
+executed = false
+note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"
+
+[[task]]
+id = "11d3322d"
+title = "blastguard test ask_eradication_ruling_20261204 hardcodes /private/tmp and fails on Linux (6/6)"
+project = "/home/hiroyuki_nakayama/src/harness"
+project_unresolved = false
+tags = [
+    "false-positive",
+    "p2",
+]
+touched_files = []
+status = "done"
+notes = 'main 54a4c93e0 で cargo test -p blastguard --test ask_eradication_ruling_20261204 を実行: 6 件全失敗、tests/ask_eradication_ruling_20261204.rs:53 の unwrap が Os code 13 PermissionDenied。原因: unique_home が PathBuf::from("/private/tmp") を直書き(macOS 前提)。Linux/WSL に /private は無く作成不可。実装の退行ではなくテストの可搬性欠陥。src/shape.rs は /tmp を /private/tmp の綴りとして受けるが、/tmp が /private/tmp への symlink の場合のみ。直し方の候補(未実施): temp_dir 利用だが shape の scratch root 扱いとの整合を要確認。注意: 裁定 2026-12-04 本来の assert はこの環境では一度も観測されていない(未検証)。'
+created_at = 1796636264
+updated_at = 1796691064
+weight = 0.0
+rev = 1
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p blastguard --test ask_eradication_ruling_20261204"
+rev = "0a26732f3276316d3d055e5e684e6e319cd2ff5a"
+observed_at = 1796636264
+detail = """
+exit 101: piling blastguard v0.2.1496 (/home/hiroyuki_nakayama/src/.harness-worktrees/file-bgfugu-20261207/crates/blastguard)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.63s
+     Running tests/ask_eradication_ruling_20261204.rs (target/debug/deps/ask_eradication_ruling_20261204-aeb03cbd5abcf649)
+error: test failed, to rerun pass `-p blastguard --test ask_eradication_ruling_20261204`"""
+
+[task.closure]
+reason = "fixed"
+
+[task.closure.green]
+runner = "cargo-test"
+cmd = "cargo test -p blastguard --test ask_eradication_ruling_20261204"
+exit = 0
+passed = 6
+rev = "cebb7abb23278d4036424078eb2d11f751637095"
+observed_at = 1796691027
+output_digest = "sha256:04f26041f1027da1dd7e06f72bbf2557944835fb428ed31dbb3410bdc5807e7e"
+excerpt = """
+
+running 6 tests
+test guard_system_harm_stays_deny_with_the_mark ... ok
+test guard_learned_allow_shape_stays_allow ... ok
+test second_identical_request_is_not_downgraded_to_ask ... ok
+test guard_plain_allow_stays_allow ... ok
+test former_ask_commands_are_denied_not_asked ... ok
+test deny_keeps_original_ask_reason_and_records_exact_command_as_former_ask ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 5.31s
+
+   Compiling blastguard v0.2.1509 (/home/hiroyuki_nakayama/src/.harness-worktrees/session-c6019131/crates/blastguard)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 32.20s
+     Running tests/ask_eradication_ruling_20261204.rs (target/debug/deps/ask_eradication_ruling_20261204-c9c077ef1e068e91)
+"""
+
+[task.closure.red]
+rev = "4a80702ef1ba7f42c0502eeb866aebf6cbb4d1bc"
+kind = "not-executed"
+executed = false
+note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"

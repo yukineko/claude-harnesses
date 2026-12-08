@@ -238,9 +238,11 @@ pub fn remove(root: &Path) -> std::io::Result<bool> {
     Ok(removed)
 }
 
-/// Upper bound on waiting for the trust-list lock. Holders only do one small
-/// read + write, so hitting this means a stuck holder; the caller gets an
-/// `Err` rather than a write that races it.
+/// Upper bound on waiting for the trust-list lock *without any holder
+/// releasing it*. Holders only do one small read + write, so hitting this
+/// means a stuck holder; the caller gets an `Err` rather than a write that
+/// races it. The clock restarts each time a holder releases, so a long fair
+/// queue of healthy holders is not mistaken for a stuck one.
 const LOCK_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(10);
 const LOCK_BACKOFF: std::time::Duration = std::time::Duration::from_millis(5);
 
@@ -264,6 +266,7 @@ static LOCK_QUEUE: (std::sync::Mutex<LockQueue>, std::sync::Condvar) = (
     std::sync::Mutex::new(LockQueue {
         next: 0,
         waiting: std::collections::VecDeque::new(),
+        released: 0,
     }),
     std::sync::Condvar::new(),
 );
@@ -271,6 +274,8 @@ static LOCK_QUEUE: (std::sync::Mutex<LockQueue>, std::sync::Condvar) = (
 struct LockQueue {
     next: u64,
     waiting: std::collections::VecDeque<u64>,
+    /// Number of holders that completed and released the lock (progress).
+    released: u64,
 }
 
 fn queue_guard() -> std::sync::MutexGuard<'static, LockQueue> {
@@ -279,8 +284,11 @@ fn queue_guard() -> std::sync::MutexGuard<'static, LockQueue> {
     LOCK_QUEUE.0.lock().unwrap_or_else(|e| e.into_inner())
 }
 
-fn leave_queue(ticket: u64) {
+fn leave_queue(ticket: u64, released_lock: bool) {
     let mut q = queue_guard();
+    if released_lock {
+        q.released += 1;
+    }
     q.waiting.retain(|t| *t != ticket);
     drop(q);
     LOCK_QUEUE.1.notify_all();
@@ -290,7 +298,7 @@ impl Drop for TrustLock {
     fn drop(&mut self) {
         // Release the flock first so the next in line gets it on its first try.
         drop(self.file.take());
-        leave_queue(self.ticket);
+        leave_queue(self.ticket, true);
     }
 }
 
@@ -317,21 +325,30 @@ impl TrustLock {
             .truncate(false)
             .write(true)
             .open(&path)?;
-        let start = std::time::Instant::now();
-        let ticket = {
+        // `start` is the last moment of observed progress. The timeout means
+        // "no holder released the lock for `lock_timeout`" (a stuck holder),
+        // not "my queue position took longer than `lock_timeout`": a fair
+        // queue of N waiters legitimately takes N x hold-time, so the clock
+        // restarts whenever any holder releases.
+        let mut start = std::time::Instant::now();
+        let (ticket, mut seen_releases) = {
             let mut q = queue_guard();
             let t = q.next;
             q.next += 1;
             q.waiting.push_back(t);
-            t
+            (t, q.released)
         };
         // Wait for our turn at the front of the in-process queue.
         {
             let mut q = queue_guard();
             while q.waiting.front() != Some(&ticket) {
+                if q.released != seen_releases {
+                    seen_releases = q.released;
+                    start = std::time::Instant::now();
+                }
                 let Some(left) = lock_timeout.checked_sub(start.elapsed()) else {
                     drop(q);
-                    leave_queue(ticket);
+                    leave_queue(ticket, false);
                     return Err(Self::timed_out(lock_timeout, &path));
                 };
                 let (g, _) = LOCK_QUEUE
@@ -340,6 +357,8 @@ impl TrustLock {
                     .unwrap_or_else(|e| e.into_inner());
                 q = g;
             }
+            // Our predecessor just left; polling flock starts a fresh window.
+            start = std::time::Instant::now();
         }
         loop {
             // SAFETY: `file` owns a valid open descriptor for this call.
@@ -354,14 +373,14 @@ impl TrustLock {
             let contended = err.kind() == std::io::ErrorKind::WouldBlock
                 || err.kind() == std::io::ErrorKind::Interrupted;
             if !contended {
-                leave_queue(ticket);
+                leave_queue(ticket, false);
                 return Err(std::io::Error::new(
                     err.kind(),
                     format!("cannot lock trust list {}: {err}", path.display()),
                 ));
             }
             if start.elapsed() >= lock_timeout {
-                leave_queue(ticket);
+                leave_queue(ticket, false);
                 return Err(Self::timed_out(lock_timeout, &path));
             }
             std::thread::sleep(LOCK_BACKOFF);

@@ -284,7 +284,10 @@ fn daily_commands_stay_allow() {
         "cargo clippy -p blastguard --all-targets -- -D warnings",
         "rg -n 'fn main' crates",
         "cat Cargo.toml | grep version",
-        "wc -l src/*.rs",
+        // Re-anchored (user ruling 2026-12-08 「あとglobはすべて禁止したい」): the unquoted
+        // `wc -l src/*.rs` is Deny now (tests/settings_deny_vars_globs_20261208.rs); the
+        // quoted pattern is data and stays Allow.
+        "wc -l 'src/*.rs'",
         "mkdir -p target/tmp && cp a b target/tmp/",
         "python3 ./scripts/check.py --flag",
         "python3 -m pytest -q",

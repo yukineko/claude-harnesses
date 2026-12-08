@@ -1,0 +1,613 @@
+//! Three user rulings of 2026-12-08 that ADD Denies on top of the mission filter
+//! (docs/specs/blastguard-policy.md, section 7). Called from [`crate::mission::apply`] on a
+//! command the filter resolved to Allow.
+//!
+//! 1. **Project settings deny** -- 「settingsとかでdenyするコマンドは追加できるようにしたい。
+//!    自分のrepoとかprojectの範囲で」. The `permissions.deny` `Bash(...)` rows of
+//!    `<repo root>/.claude/settings.json` and `settings.local.json` (the repo of the hook cwd; a
+//!    linked worktree and its main checkout are one repo) are matched, with blastguard's own
+//!    parser, against every simple command (through `sudo` / `env` / `timeout` / `nice` ...
+//!    wrappers, `&&` `;` `|`, subshells and `sh -c`). Add-only: nothing here removes a built-in
+//!    Deny. A missing, unreadable or malformed settings file is ignored (verbatim:
+//!    「読めない設定は無視」), so Bash is never stopped by a settings problem.
+//! 2. **Undetermined variable at a target path** -- 「変数は認めたくないけど」, answer 「対象パスの
+//!    位置だけ Deny」. In a target position (an `rm` operand, a write / truncate target, the
+//!    destination of `mv` / `cp` / `install` / `ln`, a `>` / `>>` redirect, a `tee` argument)
+//!    a `$X` / `${X}` / `$(..)` / backtick word whose value the line does not determine is Deny.
+//!    A determined one (`$HOME`, `X=/tmp/a && rm -rf "$X"`) is expanded by the evaluator and judged
+//!    by the ordinary rules. A variable anywhere else (`echo $X`, `cargo test $ARGS`) is Allow.
+//!    This is an explicit, bounded exception to "undeterminable is Allow".
+//! 3. **Unquoted glob** -- 「あとglobはすべて禁止したい」. An unquoted `*` `?` `[..]` `**` or
+//!    extglob in any word of any simple command is Deny. Whether a word is a glob is the parser's
+//!    word node (`WordVal::Complex(Glob)`), never a text heuristic: a quoted `'*.rs'` is a plain
+//!    string. Brace expansion keeps its existing handling.
+//!
+//! A line the parser cannot read is Allow for rules 2 and 3 (undeterminable is Allow); rule 1
+//! then falls back to matching the whole line as one command.
+
+use crate::detect::expand::{policy_commands, Complexity, HookEnv, PolicyCmd, WordVal};
+use std::path::{Path, PathBuf};
+
+/// Leading words a wrapper consumes before the real command: `(name, options that take a value,
+/// positional words after the options)`. `env` additionally consumes `NAME=value` words.
+const WRAPPERS: &[(&str, &[&str], usize)] = &[
+    (
+        "sudo",
+        &[
+            "-u", "-g", "-h", "-p", "-C", "-D", "-R", "-T", "-U", "-r", "-t",
+        ],
+        0,
+    ),
+    ("doas", &["-u", "-C"], 0),
+    ("env", &["-u", "-C", "-S", "--unset", "--chdir"], 0),
+    ("timeout", &["-s", "-k", "--signal", "--kill-after"], 1),
+    ("nice", &["-n", "--adjustment"], 0),
+    ("nohup", &[], 0),
+    ("command", &[], 0),
+    ("exec", &["-a"], 0),
+    ("time", &[], 0),
+    ("setsid", &[], 0),
+    ("caffeinate", &["-t", "-w"], 0),
+];
+
+/// Which operands of a command are target paths.
+#[derive(Clone, Copy)]
+enum Pos {
+    /// Every operand (`rm a b`, `truncate -s 0 f`, `tee f`).
+    All,
+    /// The destination: `-t DIR` / `--target-directory DIR`, else the last operand.
+    Dest,
+}
+
+/// `(command, positions, options that take a value)`.
+const TARGET_ROWS: &[(&str, Pos, &[&str])] = &[
+    ("rm", Pos::All, &[]),
+    ("rmdir", Pos::All, &[]),
+    ("unlink", Pos::All, &[]),
+    ("shred", Pos::All, &["-n", "-s", "--iterations", "--size"]),
+    ("truncate", Pos::All, &["-s", "-r", "--size", "--reference"]),
+    (
+        "touch",
+        Pos::All,
+        &["-d", "-t", "-r", "--date", "--reference"],
+    ),
+    ("mkdir", Pos::All, &["-m", "--mode"]),
+    ("tee", Pos::All, &[]),
+    ("cp", Pos::Dest, &["-S", "--suffix"]),
+    ("mv", Pos::Dest, &["-S", "--suffix"]),
+    (
+        "install",
+        Pos::Dest,
+        &["-m", "-o", "-g", "-S", "--mode", "--owner", "--group"],
+    ),
+    ("ln", Pos::Dest, &["-S", "--suffix"]),
+];
+
+const MAX_SHELL_C_DEPTH: usize = 3;
+
+/// The reason of an added Deny, `None` when none of the three rulings applies (or the command
+/// cannot be read: undeterminable is Allow).
+pub fn extra_deny(cmd: &str, cwd: &str) -> Option<String> {
+    let rows = settings_rows(cwd);
+    let env = hook_env(cwd);
+    extra_deny_in(cmd, &env, &rows, 0)
+}
+
+fn hook_env(cwd: &str) -> HookEnv {
+    HookEnv {
+        home: std::env::var("HOME").ok(),
+        tmpdir: std::env::var("TMPDIR").ok(),
+        cwd: Some(cwd.to_string()),
+        cdpath: std::env::var("CDPATH").ok(),
+    }
+}
+
+fn extra_deny_in(cmd: &str, env: &HookEnv, rows: &[Row], depth: usize) -> Option<String> {
+    let Ok(cmds) = policy_commands(cmd, env) else {
+        // Unreadable line: the settings rows still see it as one command (add-only Deny).
+        return rows.iter().find_map(|r| r.matches_text(cmd.trim()));
+    };
+    for c in &cmds {
+        if let Some(r) = check_command(c, env, rows, depth) {
+            return Some(r);
+        }
+    }
+    None
+}
+
+fn check_command(c: &PolicyCmd, env: &HookEnv, rows: &[Row], depth: usize) -> Option<String> {
+    let views = views(&c.argv);
+    // 0. privilege elevation (user ruling 2026-12-08: sudo is a denylist word; the user runs it
+    // through `!`). Whatever it wraps, `sudo -l` / `sudo -v` included.
+    for v in &views {
+        if let Some(w) = elevation_word(v) {
+            return Some(format!(
+                "blastguard: `{w}` raises privileges and is on the command denylist whatever it wraps \
+                 (user ruling 2026-12-08: sudoはdenyにして、!で要望する). Show the user the `!` line below; \
+                 do not run it yourself or rewrite around the Deny."
+            ));
+        }
+    }
+    // 0b. repointing git (user ruling 2026-12-08: 「4は環境変数を見る、あるいはrepoの環境変数の
+    // 変更を禁止するとか」). `git -C dir` stays Allow: it only moves the cwd, which is judged.
+    if let Some(what) = git_repoint(c, &views) {
+        return Some(format!(
+            "blastguard: {what} repoints git away from the repository found from the cwd, so whether \
+             a command touches `main` can no longer be determined; setting it is on the command \
+             denylist (user ruling 2026-12-08). Show the user the `!` line below."
+        ));
+    }
+    if views.iter().any(|v| head_is_git(v))
+        && crate::shape::git_env_redirected(|k| std::env::var_os(k))
+    {
+        return Some(
+            "blastguard: the hook's inherited environment already sets a git-redirecting variable \
+             (GIT_DIR / GIT_WORK_TREE / GIT_INDEX_FILE / GIT_CONFIG* ...), so which repository a git \
+             command acts on -- and whether it is `main` -- cannot be determined; the Main principle \
+             resolves to Deny (user ruling 2026-12-08)."
+                .to_string(),
+        );
+    }
+    // 1. project settings rows
+    for v in &views {
+        let text = render(v);
+        for cand in candidates(&text) {
+            if let Some(r) = rows.iter().find_map(|row| row.matches_text(&cand)) {
+                return Some(r);
+            }
+        }
+    }
+    // `sh -c '...'` / `bash -c '...'`: the script is a command line of its own.
+    if depth < MAX_SHELL_C_DEPTH {
+        for v in &views {
+            if let Some(script) = shell_c_script(v) {
+                if let Some(r) = extra_deny_in(&script, env, rows, depth + 1) {
+                    return Some(r);
+                }
+            }
+        }
+    }
+    // 3. unquoted glob, at every position
+    if c.argv.iter().chain(c.write_targets.iter()).any(is_glob) {
+        let head = c.argv.iter().find_map(known).unwrap_or("(command)");
+        return Some(format!(
+            "blastguard: an unquoted glob (`*` `?` `[..]` `**` / extglob) in `{head} ...` is refused \
+             (user ruling 2026-12-08: globはすべて禁止). Quote the pattern if it is data, or spell the \
+             path literally."
+        ));
+    }
+    // 2. undetermined variable at a target path
+    let real = views.last().copied().unwrap_or(&c.argv[..]);
+    let target_vars = c
+        .write_targets
+        .iter()
+        .chain(target_words(real).iter().copied())
+        .any(is_undetermined_var);
+    if target_vars {
+        let head = real.iter().find_map(known).unwrap_or("(command)");
+        return Some(format!(
+            "blastguard: 対象パスに値が決まらない変数がある (`{head} ...`: a `$X` / `${{X}}` / `$(..)` / backtick \
+             word whose value the line does not determine stands where a target path goes; user ruling \
+             2026-12-08). Spell the path literally, or bind it on the same line (`X=/tmp/a && ...`)."
+        ));
+    }
+    None
+}
+
+fn head_is_git(v: &[WordVal]) -> bool {
+    v.first()
+        .and_then(known)
+        .is_some_and(|h| basename(h) == "git")
+}
+
+fn is_git_redirect_name(n: &str) -> bool {
+    crate::shape::GIT_REDIRECT_ENV.contains(&n)
+        || n.starts_with("GIT_CONFIG_KEY_")
+        || n.starts_with("GIT_CONFIG_VALUE_")
+}
+
+/// Words that set / export / unset a variable.
+const ENV_SETTERS: &[&str] = &[
+    "export", "declare", "typeset", "readonly", "local", "env", "unset",
+];
+
+/// A description of the git-repointing form this command uses, if any: a prefix assignment, an
+/// `export` / `declare -x` / `env X=..` / `unset` of a git-redirecting variable, or a git option
+/// (`--git-dir`, `--work-tree`, `--namespace`, `-c core.worktree=` / `core.bare=`).
+fn git_repoint(c: &PolicyCmd, views: &[&[WordVal]]) -> Option<String> {
+    if let Some(n) = c.assignment_names.iter().find(|n| is_git_redirect_name(n)) {
+        return Some(format!("assigning `{n}`"));
+    }
+    for v in views {
+        let head = v.first().and_then(known).map(basename)?;
+        if ENV_SETTERS.contains(&head) {
+            for w in v.iter().skip(1).filter_map(known) {
+                let name = w.split('=').next().unwrap_or(w);
+                if is_git_redirect_name(name) {
+                    return Some(format!("`{head} ... {name}`"));
+                }
+            }
+        }
+        if head == "git" {
+            let mut i = 1;
+            while let Some(w) = v.get(i) {
+                let Some(t) = known(w) else { break };
+                let lower = t.to_ascii_lowercase();
+                if ["--git-dir", "--work-tree", "--namespace"]
+                    .iter()
+                    .any(|o| t == *o || t.starts_with(&format!("{o}=")))
+                {
+                    return Some(format!("`git {t}`"));
+                }
+                if t == "-c" {
+                    let cfg = v
+                        .get(i + 1)
+                        .and_then(known)
+                        .unwrap_or("")
+                        .to_ascii_lowercase();
+                    if cfg.starts_with("core.worktree") || cfg.starts_with("core.bare") {
+                        return Some(format!("`git -c {cfg}`"));
+                    }
+                    i += 2;
+                } else if lower.starts_with("-c") && t.len() > 2 {
+                    let cfg = lower[2..].to_string();
+                    if cfg.starts_with("core.worktree") || cfg.starts_with("core.bare") {
+                        return Some(format!("`git {t}`"));
+                    }
+                    i += 1;
+                } else if t == "-C" {
+                    i += 2;
+                } else if t.starts_with('-') {
+                    i += 1;
+                } else {
+                    break;
+                }
+            }
+        }
+    }
+    None
+}
+
+/// `sudo` / `doas` / `pkexec` / `sudoedit`, and `su` when it runs a command (`-c`).
+fn elevation_word(v: &[WordVal]) -> Option<&str> {
+    let name = basename(known(v.first()?)?);
+    match name {
+        "sudo" | "doas" | "pkexec" | "sudoedit" => Some(name),
+        "su" => v
+            .iter()
+            .skip(1)
+            .filter_map(known)
+            .any(|t| {
+                t == "--command" || (t.starts_with('-') && !t.starts_with("--") && t.contains('c'))
+            })
+            .then_some(name),
+        _ => None,
+    }
+}
+
+fn known(w: &WordVal) -> Option<&str> {
+    match w {
+        WordVal::Known(s) => Some(s.as_str()),
+        _ => None,
+    }
+}
+
+fn is_glob(w: &WordVal) -> bool {
+    matches!(w, WordVal::Complex(Complexity::Glob))
+}
+
+/// A word with no determined value that is not a glob / brace (those have their own rules).
+fn is_undetermined_var(w: &WordVal) -> bool {
+    match w {
+        WordVal::Known(_) => false,
+        WordVal::Complex(Complexity::Glob | Complexity::Brace) => false,
+        WordVal::Complex(_) | WordVal::Undetermined(_) => true,
+    }
+}
+
+/// `argv` and, one wrapper at a time, the same words with the leading wrapper removed.
+fn views(argv: &[WordVal]) -> Vec<&[WordVal]> {
+    let mut out = vec![argv];
+    let mut cur = argv;
+    while let Some(next) = strip_wrapper(cur) {
+        out.push(next);
+        cur = next;
+    }
+    out
+}
+
+fn strip_wrapper(w: &[WordVal]) -> Option<&[WordVal]> {
+    let name = basename(known(w.first()?)?);
+    let (_, value_flags, positionals) = WRAPPERS.iter().find(|(n, _, _)| *n == name)?;
+    let mut i = 1;
+    while let Some(word) = w.get(i) {
+        let Some(t) = known(word) else { break };
+        if t == "--" {
+            i += 1;
+            break;
+        }
+        if t.starts_with('-') && t.len() > 1 {
+            i += if value_flags.contains(&t) { 2 } else { 1 };
+        } else if name == "env" && t.contains('=') {
+            i += 1;
+        } else {
+            break;
+        }
+    }
+    i += positionals;
+    (i < w.len()).then(|| &w[i..])
+}
+
+fn basename(s: &str) -> &str {
+    s.rsplit('/').next().unwrap_or(s)
+}
+
+/// The command line a view stands for, an undetermined word shown as `\u{1}` (so a prefix row
+/// still sees the words before it and an exact row never matches it).
+fn render(w: &[WordVal]) -> String {
+    w.iter()
+        .map(|x| known(x).unwrap_or("\u{1}"))
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+/// The line, and the line with a path-qualified command word reduced to its basename.
+fn candidates(text: &str) -> Vec<String> {
+    let mut out = vec![text.to_string()];
+    let (head, rest) = text.split_once(' ').unwrap_or((text, ""));
+    if head.contains('/') {
+        let b = basename(head);
+        out.push(if rest.is_empty() {
+            b.to_string()
+        } else {
+            format!("{b} {rest}")
+        });
+    }
+    out
+}
+
+fn shell_c_script(v: &[WordVal]) -> Option<String> {
+    let name = basename(known(v.first()?)?);
+    if !matches!(name, "sh" | "bash" | "zsh" | "dash" | "ksh") {
+        return None;
+    }
+    let mut i = 1;
+    while let Some(w) = v.get(i) {
+        let t = known(w)?;
+        if t.starts_with('-') && !t.starts_with("--") && t.contains('c') {
+            return known(v.get(i + 1)?).map(str::to_string);
+        }
+        if t.starts_with('-') {
+            i += 1;
+        } else {
+            return None;
+        }
+    }
+    None
+}
+
+/// The words of `real` (the command after wrappers) that stand where a target path goes.
+fn target_words(real: &[WordVal]) -> Vec<&WordVal> {
+    let Some(name) = real.first().and_then(known).map(basename) else {
+        return Vec::new();
+    };
+    let args = &real[1..];
+    let mut out: Vec<&WordVal> = Vec::new();
+    // `dd of=PATH` and `sed -i FILE` spell the target inside a word / after a script; they are not
+    // in TARGET_ROWS, so a variable there stays Allow (stated gap, docs/specs section 7).
+    let Some((_, pos, value_flags)) = TARGET_ROWS.iter().find(|(n, _, _)| *n == name) else {
+        return out;
+    };
+    let mut operands: Vec<&WordVal> = Vec::new();
+    let mut dir_flag: Option<&WordVal> = None;
+    let mut i = 0;
+    let mut flags_done = false;
+    while i < args.len() {
+        let w = &args[i];
+        match known(w) {
+            Some("--") if !flags_done => {
+                flags_done = true;
+            }
+            Some(t) if !flags_done && t.starts_with('-') && t.len() > 1 => {
+                if matches!(pos, Pos::Dest) && (t == "-t" || t == "--target-directory") {
+                    dir_flag = args.get(i + 1);
+                    i += 1;
+                } else if value_flags.contains(&t) {
+                    i += 1;
+                }
+            }
+            _ => operands.push(w),
+        }
+        i += 1;
+    }
+    match pos {
+        Pos::All => out.extend(operands),
+        Pos::Dest => {
+            if let Some(d) = dir_flag {
+                out.push(d);
+            } else if let Some(last) = operands.last() {
+                out.push(last);
+            }
+        }
+    }
+    out
+}
+
+// ------------------------------------------------------------------ settings
+
+/// One `permissions.deny` `Bash(...)` row.
+struct Row {
+    file: PathBuf,
+    /// The row as written, e.g. `Bash(fdisk:*)`.
+    raw: String,
+    pattern: String,
+}
+
+impl Row {
+    fn matches_text(&self, text: &str) -> Option<String> {
+        pattern_matches(&self.pattern, text).then(|| {
+            format!(
+                "blastguard: this command matches the project's `permissions.deny` row {} in {} \
+                 (user ruling 2026-12-08: settings may add Denies for the repo). Settings can only add \
+                 Denies; blastguard never relaxes one.",
+                self.raw,
+                self.file.display()
+            )
+        })
+    }
+}
+
+/// Claude Code's Bash rule syntax: `cmd:*` is a word-boundary prefix, `*` elsewhere is a
+/// wildcard, anything else is an exact command.
+fn pattern_matches(pattern: &str, text: &str) -> bool {
+    let pattern = pattern.trim();
+    if pattern.is_empty() {
+        return false;
+    }
+    if let Some(prefix) = pattern.strip_suffix(":*") {
+        let prefix = prefix.trim_end();
+        return !prefix.is_empty()
+            && (text == prefix
+                || (text.starts_with(prefix) && text[prefix.len()..].starts_with(' ')));
+    }
+    if pattern.contains('*') {
+        return wildcard(pattern, text);
+    }
+    pattern == text
+}
+
+/// `*` matches any run of characters (including none).
+fn wildcard(pattern: &str, text: &str) -> bool {
+    let parts: Vec<&str> = pattern.split('*').collect();
+    let Some((first, rest)) = parts.split_first() else {
+        return false;
+    };
+    let Some(mut tail) = text.strip_prefix(first) else {
+        return false;
+    };
+    let Some((last, middle)) = rest.split_last() else {
+        return tail.is_empty();
+    };
+    for m in middle {
+        match tail.find(m) {
+            Some(at) => tail = &tail[at + m.len()..],
+            None => return false,
+        }
+    }
+    tail.ends_with(last) && tail.len() >= last.len()
+}
+
+/// The repo roots of `cwd`: the checkout containing it and, for a linked worktree, the main
+/// checkout (`<main>/.git/worktrees/<name>` -> `<main>`).
+fn repo_roots(cwd: &str) -> Vec<PathBuf> {
+    for dir in Path::new(cwd).ancestors() {
+        let dot_git = dir.join(".git");
+        let Ok(meta) = std::fs::symlink_metadata(&dot_git) else {
+            continue;
+        };
+        let mut roots = vec![dir.to_path_buf()];
+        if meta.is_file() {
+            if let Some(main) = main_root_of_linked(dir, &dot_git) {
+                if main != dir {
+                    roots.push(main);
+                }
+            }
+        }
+        return roots;
+    }
+    Vec::new()
+}
+
+/// The file's text; `None` when it is absent OR unreadable. Ignoring an unreadable file is the
+/// ruling for settings (「読めない設定は無視」) and, for a `.git` pointer, only loses the extra main
+/// checkout root (the worktree's own root is still read). Goes through the harness boundary.
+fn read_text(path: &Path) -> Option<String> {
+    match harness_core::boundary::read_to_string(path) {
+        harness_core::verdict::Determination::Known(text) => text,
+        harness_core::verdict::Determination::Undetermined(why) => ignored_unreadable(path, &why),
+    }
+}
+
+/// The declared, not silent, form of "unreadable settings are ignored" (user ruling 2026-12-08,
+/// verbatim 「読めない設定は無視」): Bash is not stopped, the built-in verdict stands, and the
+/// skipped file is named on stderr so the omission is visible to whoever reads the hook log.
+fn ignored_unreadable(path: &Path, why: &dyn std::fmt::Display) -> Option<String> {
+    eprintln!(
+        "blastguard: ignoring unreadable settings file {} ({why}); built-in verdicts only",
+        path.display()
+    );
+    None
+}
+
+fn main_root_of_linked(dir: &Path, dot_git: &Path) -> Option<PathBuf> {
+    let text = read_text(dot_git)?;
+    let gitdir = text.lines().find_map(|l| l.strip_prefix("gitdir:"))?.trim();
+    let gitdir = if Path::new(gitdir).is_absolute() {
+        PathBuf::from(gitdir)
+    } else {
+        dir.join(gitdir)
+    };
+    let worktrees = gitdir
+        .ancestors()
+        .find(|a| a.file_name().is_some_and(|n| n == "worktrees"))?;
+    let common = worktrees.parent()?;
+    common.parent().map(Path::to_path_buf)
+}
+
+fn settings_rows(cwd: &str) -> Vec<Row> {
+    let mut rows = Vec::new();
+    for root in repo_roots(cwd) {
+        for name in ["settings.json", "settings.local.json"] {
+            let file = root.join(".claude").join(name);
+            // Missing, unreadable or malformed: ignored (user ruling 2026-12-08).
+            let Some(text) = read_text(&file) else {
+                continue;
+            };
+            let Ok(v) = serde_json::from_str::<serde_json::Value>(&text) else {
+                continue;
+            };
+            let Some(deny) = v
+                .get("permissions")
+                .and_then(|p| p.get("deny"))
+                .and_then(|d| d.as_array())
+            else {
+                continue;
+            };
+            for item in deny {
+                let Some(raw) = item.as_str() else { continue };
+                let raw = raw.trim();
+                let Some(inner) = raw.strip_prefix("Bash(").and_then(|r| r.strip_suffix(')'))
+                else {
+                    continue;
+                };
+                if inner.trim().is_empty() {
+                    continue;
+                }
+                rows.push(Row {
+                    file: file.clone(),
+                    raw: raw.to_string(),
+                    pattern: inner.to_string(),
+                });
+            }
+        }
+    }
+    rows
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn prefix_wildcard_and_exact_patterns() {
+        assert!(pattern_matches("fdisk:*", "fdisk"));
+        assert!(pattern_matches("fdisk:*", "fdisk -l"));
+        assert!(!pattern_matches("fdisk:*", "fdiskx"));
+        assert!(pattern_matches("npm run deploy", "npm run deploy"));
+        assert!(!pattern_matches("npm run deploy", "npm run deploy-docs"));
+        assert!(pattern_matches("git push * main", "git push origin main"));
+        assert!(!pattern_matches("git push * main", "git push origin dev"));
+        assert!(pattern_matches("ls *", "ls -la"));
+        assert!(!pattern_matches("", "x"));
+    }
+}

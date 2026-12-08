@@ -51,6 +51,7 @@ pub mod learned;
 pub mod main_tree;
 pub mod mission;
 pub mod model;
+pub mod project_policy;
 pub mod protection;
 pub mod reversible;
 pub mod rule_id;

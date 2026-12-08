@@ -8,6 +8,13 @@
 
 > **システムに害がある、かもしれない、なら Deny。それ以外は Allow。**
 
+設計原則（ユーザー裁定 2026-12-08、逐語）:
+「なんでも受けいれるのではなく禁止事項をつくることで安定させ、できることは受けいれる」
+
+- 安定は、**列挙された禁止事項（denylist。§2b）**から生まれる。
+- 禁止事項に当たらないものは、**すべて受け入れる**。
+- 「何でも通す」でも「判断できないものを止める」でもない。
+
 - **Allow が既定**である。rm・書き込み・未知のコマンドを禁止したいわけではない。
   むしろ Allow にしたい。
 - **Deny する理由はただひとつ**: そのコマンドが **system harm の対象（§2）に到達しうる**こと。
@@ -42,6 +49,8 @@
 | シェル初期化ファイル | `~/.zshrc`、`~/.bashrc`、`~/.profile` 等 |
 | git の実行系設定 | `.git/hooks/**`、`.git/config` |
 | ディスク・パーティション・FS を壊すコマンド | `fdisk` `sfdisk` `cfdisk` `gdisk` `cgdisk` `sgdisk` `parted`（語ごと。`-l` も Deny）、`mkfs*` `mke2fs` `mkswap` `newfs*` `format`、`diskutil eraseDisk/eraseVolume/zeroDisk/secureErase/partitionDisk/reformat`、`wipefs`、`blkdiscard`、`hdparm --security-erase`、`dd of=/dev/<disk>`・`> /dev/disk*` `/dev/sd*` `/dev/nvme*`。Deny ＋ reason に `! cd <cwd> && <コマンド>` を提示し、Claude は代わりに実行せずユーザーが `!` で決める。`diskutil list/info`・`ls /dev` は Allow |
+| 権限昇格（denylist。ユーザー裁定 2026-12-08） | `sudo` `doas` `pkexec` `sudoedit`、`su -c`。包む中身が何でも Deny（`sudo -l` / `sudo -v` も）。reason に `! cd <cwd> && <コマンド>` を付け、ユーザーが `!` で決める |
+| git の向き先の差し替え = Main 判定の前提を壊す形（denylist。ユーザー裁定 2026-12-08） | `GIT_DIR` / `GIT_WORK_TREE` / `GIT_COMMON_DIR` / `GIT_INDEX_FILE` / `GIT_OBJECT_DIRECTORY` / `GIT_CONFIG*` / `GIT_CEILING_DIRECTORIES` / `GIT_DISCOVERY_ACROSS_FILESYSTEM` 等の前置代入・`export`・`env`・`declare -x`・`unset`、`git --git-dir` / `--work-tree` / `--namespace` / `-c core.worktree=` / `-c core.bare=`。`git -C <dir>` は cwd が移るだけで判定可能なので Allow。hook プロセスが継承した環境に既にあるときは Main の判定ができないので、git コマンドを Deny 側に倒す（理由文で明示）。実装 `src/project_policy.rs` |
 
 **害ではない（Allow）もの** — 明示しておく:
 
@@ -54,8 +63,24 @@
   （対象が §2 に届かない限り）。
 - `gh` の変更系（`gh workflow run` 等）。GHA を明示依頼なしに動かさないのは運用規範であって
   blastguard の判定ではない。
-- `$VAR` / `$(...)` を含む形（§2 に届くと確定しない限り。§3）。
+- `$VAR` / `$(...)` を含む形（§2 に届くと確定しない限り。§3）。ただし**対象パスの位置**にある
+  値の決まらない変数は Deny（§7 の例外）。
 - `.` / `source`、interpreter の実行（`python3 file.py`、`python3 -m pytest` 等）。
+
+## 2b. 禁止事項の一覧（denylist。Deny はここに列挙されたものだけ）
+
+1 か所に集約した一覧。ここに無いものは Allow（判定不能も Allow）。
+
+- **system / protected / main のパス** — システムディレクトリ・ホームの Claude 設定・gate/config・
+  シェル初期化ファイル・`.git/hooks`、main の破壊（§2、§5、使命フィルタ `KEEP`）。
+- **ディスク破壊コマンド** — `fdisk` `mkfs*` `format` `diskutil erase*` `wipefs` `shred`/`dd` の `/dev` 宛 等（§2）。
+- **sudo、doas、`su -c`**（`pkexec` `sudoedit` も）— 中身が何でも Deny、`!` の行付き（§2、§7）。
+- **git の向き先を変える環境変数とオプション** — `GIT_DIR=` `export GIT_WORK_TREE` `--git-dir`
+  `--work-tree` `-c core.worktree=` 等。継承環境に既にあれば git コマンドを Deny（§2、§7）。
+- **対象パスの位置にある、値の決まらない変数** — `rm -rf "$X"`、`> $OUT`（§7）。
+- **glob** — クォートされていない `*` `?` `[..]` `**` extglob は全位置で Deny（§7）。
+- **settings.json の `permissions.deny`** — 自分の repo の `.claude/settings.json` /
+  `settings.local.json` の `Bash(...)` 行（追加専用。§7）。
 
 ## 3. 対象が確定しないときの到達判定
 
@@ -175,3 +200,35 @@
 - **main の単一ファイル Write/Edit/redirect/tee は Allow**（`filetool-main-tree-refusal`・
   `tee-main-tree` は `.git/` 内のときだけ KEEP）。
 - 旧挙動（広い Deny/Ask）を固定する既存テストは本裁定と矛盾する。別途 backlog で整理する。
+
+## 7. 追補: 追加の Deny（ユーザー裁定 2026-12-08、逐語）
+
+実装は `src/project_policy.rs`（`mission::apply` が Allow に解決したものにだけ追加で掛ける。
+追加専用）。構文解析は blastguard 自身の `detect::expand::policy_commands`（語ノード）。
+テスト: `tests/settings_deny_vars_globs_20261208.rs`、`tests/git_inherited_env_20261208.rs`。
+
+1. **settings.json からの Deny 追加** — 「settingsとかでdenyするコマンドは追加できるようにしたい。
+   自分のrepoとかprojectの範囲で」。コマンドの cwd が属する git リポジトリ（linked worktree は
+   main checkout と同じ repo）のルートの `.claude/settings.json` / `settings.local.json` の
+   `permissions.deny` のうち `Bash(...)` 行だけを、Claude Code の書式（`Bash(fdisk:*)` は語境界の
+   前置一致、`*` はワイルドカード、他は完全一致）で、各単純コマンド（`sudo` `env` `timeout` `nice`
+   等のラッパー・`&&` `;` `|`・subshell・`sh -c` の中）に照合する。組み込みの Deny を外す手段は
+   無い。読めない・壊れた・無い設定は無視する（「読めない設定は無視」）。reason に一致した
+   ファイルと行を書き、`!` の行が付く。
+2. **対象パスの位置にある変数は Deny** — 「変数は認めたくないけど」→「対象パスの位置だけ Deny」。
+   対象パスの位置は `rm` 等の operand、`truncate` / `touch` / `mkdir` / `tee` の対象、`mv` `cp`
+   `install` `ln` の宛先（`-t`）、`>` `>>` 等の redirect。値が静的に決まらない `$X` `${X}` `$(..)`
+   バッククォートは Deny（「対象パスに値が決まらない変数がある」）。`$HOME` や `X=/tmp/a && rm -rf "$X"` は
+   展開して通常の判定に回す。それ以外の位置（`echo $X`、`cargo test $ARGS`）は Allow。**これは
+   「判定不能は Allow」に対する明示的で範囲の限られた例外**である。`dd of=` と `sed -i` の対象は
+   位置表（`TARGET_ROWS`）に未登録で、変数は Allow のまま（既知の穴）。
+3. **glob は全面 Deny** — 「あとglobはすべて禁止したい」。クォートされていない glob（`*` `?` `[..]`
+   `**` extglob）は Bash コマンドのどの位置でも Deny。クォートされた文字列は glob ではない
+   （`grep 'a.*b'`、`find . -name '*.rs'`）。判定はパーサーの語ノード（`Complexity::Glob`）で行い、
+   文字列ヒューリスティックは使わない。ブレース展開は既存の扱いを維持。
+4. **sudo は denylist** — 「sudoつかったときはdenyにして、その上で!で要望する。禁止リストおくりでいいか?」。
+   `sudo` `doas` `pkexec` `sudoedit`、`su -c` は中身が何でも Deny（`sudo -l` / `-v` 含む）。
+   1a6aaf198 の「sudo は allow に戻す」は撤回。reason に `! cd <cwd> && <コマンド>`。
+5. **git の向き先の差し替えは denylist（Main の判定）** — 「4は環境変数を見る、あるいはrepoの
+   環境変数の変更を禁止するとかでいいのでは?」。§2 の行を参照。`git -C <dir>` は Allow のまま。
+   継承環境に既にあれば git コマンドは Deny 側（`shape::GIT_REDIRECT_ENV` を流用）。

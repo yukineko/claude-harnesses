@@ -378,6 +378,16 @@ pub fn apply(decision: Decision, cmd: Option<&str>, cwd: &str) -> Decision {
             }
         }
     };
+    // Three added Denies (user rulings 2026-12-08, docs/specs/blastguard-policy.md section 7):
+    // project settings `permissions.deny` rows, an undetermined variable at a target path, and an
+    // unquoted glob. Add-only: they run only on what the filter left Allow.
+    if matches!(resolved, Decision::Allow) {
+        if let Some(c) = cmd {
+            if let Some(reason) = crate::project_policy::extra_deny(c, cwd.unwrap_or("")) {
+                return Decision::Deny(reason);
+            }
+        }
+    }
     // No allowlist of any kind (user rulings 2026-12-08, verbatim: 「あとcommandはallowlistに
     // していたがこれを廃止し、denylistにする」 / 「allowlistは廃止」): the former safe-shape
     // module (`safe_shape.rs`, syntax and command-word allowlists) is deleted. Only the KEEP

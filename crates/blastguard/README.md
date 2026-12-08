@@ -7,6 +7,10 @@ system** before they run.
 > system → Deny; everything else → Allow.* Stopping rm or writes inside a project
 > is not the goal. Harm targets and the "may reach" rule are enumerated in
 > [`docs/specs/blastguard-policy.md`](../../docs/specs/blastguard-policy.md).
+> Design principle (user ruling 2026-12-08): stability comes from an enumerated denylist of
+> prohibitions (system/protected/main paths, disk-destroying commands, sudo/doas/`su -c`,
+> git-repointing env vars and options, undetermined variables at target paths, unquoted globs,
+> the repo's `permissions.deny`; policy section 2b); everything not on it is accepted.
 > Guarding broadly because the criterion cannot be met is poor quality — resolve
 > more instead. Text below that contradicts this (project-destruction denies, Ask,
 > main-tree protection) describes pre-migration behaviour slated for removal.

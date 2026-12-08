@@ -226,3 +226,71 @@ fn from_reason(why: &str) -> WordVal {
     };
     WordVal::Complex(kind)
 }
+
+/// One simple command as the 2026-12-08 policy rules read it (project `permissions.deny` rows,
+/// target-path variables, globs; docs/specs/blastguard-policy.md section 7): the words, and the
+/// WRITE redirect targets only (`>`, `>>`, `>|`, `<>`, `&>`, `&>>`, `>&word`), so a read
+/// redirect (`cat < FILE`) is not a target.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PolicyCmd {
+    /// `argv[0]` is the command word (empty for assignment-only / redirect-only commands).
+    pub argv: Vec<WordVal>,
+    /// Write-redirect targets AS WRITTEN (not joined to the cwd).
+    pub write_targets: Vec<WordVal>,
+    /// Names bound by prefix assignments (`GIT_DIR=x git status`, or `X=v` alone).
+    pub assignment_names: Vec<String>,
+}
+
+/// [`expand_command`] with write-redirect targets kept apart from read redirects. Same parse,
+/// same evaluator, same `Err` on an unreadable line (the caller decides what that means).
+pub fn policy_commands(src: &str, env: &HookEnv) -> Result<Vec<PolicyCmd>, ExpandError> {
+    use super::RedirOp;
+    let analysis = with_hook_dir(env.cwd.as_deref(), || {
+        with_hook_vars(
+            env.home.as_deref(),
+            env.tmpdir.as_deref(),
+            env.cdpath.as_deref(),
+            || super::analyze_with_function_definitions(src),
+        )
+    });
+    match analysis {
+        Analysis::Known(script) => Ok(script
+            .commands
+            .iter()
+            .map(|c| PolicyCmd {
+                argv: c.argv.iter().map(|w| word_val(&w.value)).collect(),
+                assignment_names: c.assignments.iter().map(|(n, _)| n.clone()).collect(),
+                write_targets: c
+                    .redirects
+                    .iter()
+                    .filter(|r| {
+                        matches!(
+                            r.op,
+                            RedirOp::Out
+                                | RedirOp::Append
+                                | RedirOp::Clobber
+                                | RedirOp::InOut
+                                | RedirOp::OutErr
+                                | RedirOp::AppendOutErr
+                                | RedirOp::DupOut
+                        )
+                    })
+                    .filter_map(|r| match &r.target {
+                        RedirTarget::Path(placed) => {
+                            Some(word_val(r.written.as_ref().unwrap_or(placed)))
+                        }
+                        RedirTarget::Fd(FdTarget::Undetermined(why)) => {
+                            Some(WordVal::Undetermined(EnvGap {
+                                reason: why.clone(),
+                            }))
+                        }
+                        _ => None,
+                    })
+                    .collect(),
+            })
+            .collect()),
+        Analysis::Undetermined(cause) => Err(ExpandError {
+            reason: format!("{cause:?}"),
+        }),
+    }
+}

@@ -66,14 +66,17 @@ tags = [
     "blastguard",
 ]
 touched_files = []
-status = "pending"
-notes = "2026-12-08 stale RED triage (d7ea62ceb)。echo/redirect, cp, mv, unlink, : > symlink, cd m && 相対書込, 分離 git dir main, mv ../../harness が Allow。control の rm -f m/src/lib.rs は Deny。ruling 2026-11-30 baa5a2c4 R2 / CLAUDE.md §8。未モデル書込手段 (sort -o, patch, tar -C 等) は対象外 (user 裁定待ち)。"
+status = "failed"
+notes = """
+2026-12-08 stale RED triage (d7ea62ceb)。echo/redirect, cp, mv, unlink, : > symlink, cd m && 相対書込, 分離 git dir main, mv ../../harness が Allow。control の rm -f m/src/lib.rs は Deny。ruling 2026-11-30 baa5a2c4 R2 / CLAUDE.md §8。未モデル書込手段 (sort -o, patch, tar -C 等) は対象外 (user 裁定待ち)。
+2026-12-08 の blastguard 指針 (docs/specs/blastguard-policy.md) と矛盾: 『main 作業ツリーの破壊… system harm ではない』『2026-12-08「main 作業ツリーへの未知の書き込みは Deny」は撤回』。main への書込を Deny に倒すこの課題は指針で撤回された方向。cancel するかはユーザー判断 (flow c6019131)"""
 created_at = 1796668395
-updated_at = 1796668395
+updated_at = 1796692330
+defer_until = 1796865130
 weight = 0.0
 issue_number = 2089
 issue_url = "https://github.com/yukineko/claude-harnesses/issues/2089"
-rev = 0
+rev = 1
 
 [task.repro]
 outcome = "reproduced"
@@ -423,3 +426,32 @@ exit 101:  passed; 2 failed; 0 ignored; 0 measured; 0 filtered out; finished in 
     Finished `test` profile [unoptimized + debuginfo] target(s) in 0.12s
      Running tests/backlog_20261117_relay_executed_cwd_after_cd.rs (target/debug/deps/backlog_20261117_relay_executed_cwd_after_cd-4183f8a3187cb6cc)
 error: test failed, to rerun pass `-p blastguard --test backlog_20261117_relay_executed_cwd_after_cd`"""
+
+[[task]]
+id = "00645676"
+title = "fde: state is machine-global; a gone target of another repo blocks an unrelated repo's gate (manage per repo)"
+project = "/home/hiroyuki_nakayama/src/harness"
+project_unresolved = false
+tags = [
+    "false-positive",
+    "p1",
+]
+touched_files = []
+status = "pending"
+notes = "ユーザー要望 2026-12-08: fdeの件はプロジェクトごとなので、当該repoごとの管理にしてほしい。実測: tactio の fde target .harness-worktrees/tactio-fde-chorus-echo が gone のまま ~/.fde に残り、harness repo セッションの backlog add が fde gate に deny された (undetermined; registered target ... is gone ... ask the human to run fde forget)。RED: crates/fde/tests/per_repo_state_isolation_red_20261208.rs (repo B の gone target が repo A cwd の cat notes.txt/x を deny する、control は B 側で deny を維持)。契約: fde の登録と判定は target の repo 単位で、別 repo の target state は無関係 repo のセッションの gate に影響しない。"
+created_at = 1796692412
+updated_at = 1796692412
+weight = 0.0
+rev = 0
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p fde --test per_repo_state_isolation_red_20261208 -- --ignored"
+rev = "d728bb2197d6079edbe348eea016f4d6f605deab"
+observed_at = 1796692412
+detail = """
+exit 101: )
+   Compiling fde v0.1.55 (/home/hiroyuki_nakayama/src/.harness-worktrees/session-c6019131/crates/fde)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 28.75s
+     Running tests/per_repo_state_isolation_red_20261208.rs (target/debug/deps/per_repo_state_isolation_red_20261208-ae27f09b70ec54f2)
+error: test failed, to rerun pass `-p fde --test per_repo_state_isolation_red_20261208`"""

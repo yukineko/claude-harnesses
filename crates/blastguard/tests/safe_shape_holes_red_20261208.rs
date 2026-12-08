@@ -268,7 +268,6 @@ fn assert_deny_with_advice(fx: &Fx, cmds: &[String], needles: &[&str]) {
 }
 
 #[test]
-#[ignore = "RED(225d0cdf): safe-shape holes 2026-12-08"]
 fn hidden_eval_alias_deny() {
     let fx = Fx::new("h1");
     let c = s(&[
@@ -286,7 +285,6 @@ fn hidden_eval_alias_deny() {
 }
 
 #[test]
-#[ignore = "RED(225d0cdf): safe-shape holes 2026-12-08"]
 fn nested_shell_deny() {
     let fx = Fx::new("h2");
     let c = s(&[
@@ -302,7 +300,6 @@ fn nested_shell_deny() {
 }
 
 #[test]
-#[ignore = "RED(225d0cdf): safe-shape holes 2026-12-08"]
 fn source_literal_path_deny() {
     let fx = Fx::new("h3");
     let c = s(&["source ./x.sh", ". ./x.sh"]);
@@ -311,7 +308,6 @@ fn source_literal_path_deny() {
 }
 
 #[test]
-#[ignore = "RED(225d0cdf): safe-shape holes 2026-12-08"]
 fn string_code_interpreters_are_deny() {
     // Ruling 2026-12-08: "認めることで派生するものが大量にでてつぶせないくらいなら
     // Denyにすべき". Advice: write a script file and run that.
@@ -327,7 +323,6 @@ fn string_code_interpreters_are_deny() {
 }
 
 #[test]
-#[ignore = "RED(225d0cdf): safe-shape holes 2026-12-08"]
 fn wrappers_are_deny() {
     // Kept as its own test on purpose: wrappers cost convenience, so the
     // ruling may be revisited separately. Reason for Deny: the wrapped

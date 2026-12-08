@@ -15,8 +15,20 @@
 //! Refused: `$` expansion of any kind (`$VAR`, `${}`, `$(..)`, `$((..))`, also inside
 //! double quotes), backticks, `{..}` (brace expansion / brace group), `( )` (subshell,
 //! function definition, `<(..)`, `>(..)`), `;`, `||`, `&`, newline-separated lists,
-//! `#` comments, unquoted heredoc delimiters, and the command words
-//! `for while until if then do done fi case esac select function coproc eval alias`.
+//! `#` comments, unquoted heredoc delimiters, a command word that contains a quote or
+//! backslash, and these command words (ruling 2026-12-08, "認めることで派生するものが
+//! 大量にでてつぶせないくらいならDenyにすべき": whole classes, not a blocklist):
+//! - control syntax: `for while until if then do done fi case esac select function coproc
+//!   eval alias`;
+//! - `source` / `.` (even with a literal path);
+//! - nested shells: bash/sh/zsh/dash/ksh/fish with `-c` (or `-s`, or no script file), and
+//!   a shell as any pipe stage after the first (`| bash`);
+//! - string-as-code interpreters: python/perl/ruby/node with `-c` / `-e` / `-E` / `-p`;
+//! - wrappers: `command builtin exec env nohup time timeout nice sudo xargs`, and `find`
+//!   with `-exec -execdir -ok -okdir`.
+//!
+//! Still safe: `bash ./scripts/x.sh` (script-file argument, no `-c`), `find` without
+//! `-exec`, `git`, `cargo`, pipes.
 //!
 //! An unterminated quote or heredoc is refused too (cannot determine -> restrictive).
 
@@ -40,7 +52,102 @@ pub fn violation(cmd: &str) -> Option<String> {
 #[derive(Default)]
 struct Word {
     text: String,
+    /// Any quote or backslash escape appeared in the word.
     quoted: bool,
+    /// ...before the first `=` (so it is not a plain `NAME=value` assignment).
+    name_quoted: bool,
+}
+
+const SHELLS: &[&str] = &["bash", "sh", "zsh", "dash", "ksh", "fish"];
+/// Interpreters that run a string as code: (name prefix, short flag letters, long flags).
+const STRING_CODE: &[(&str, &str, &[&str])] = &[
+    ("python", "c", &[]),
+    ("perl", "eE", &[]),
+    ("ruby", "e", &[]),
+    ("node", "ep", &["--eval", "--print"]),
+];
+const WRAPPERS: &[&str] = &[
+    "command", "builtin", "exec", "env", "nohup", "time", "timeout", "nice", "sudo", "xargs",
+];
+
+fn is_assignment(w: &Word) -> bool {
+    !w.name_quoted
+        && w.text.split_once('=').is_some_and(|(n, _)| {
+            !n.is_empty() && n.chars().all(|ch| ch.is_ascii_alphanumeric() || ch == '_')
+        })
+}
+
+/// Judge one simple command. The command word must be a bare literal (no quote,
+/// no backslash), so a keyword cannot be spelled around the check.
+fn check_cmd(words: &[Word], stage: usize) -> Result<(), String> {
+    let Some(ci) = words.iter().position(|w| !is_assignment(w)) else {
+        return Ok(());
+    };
+    let w = &words[ci];
+    if w.quoted {
+        return Err(refuse(
+            "quoted or escaped command word",
+            "write the command name bare, without quotes or backslashes",
+        ));
+    }
+    let name = w.text.rsplit('/').next().unwrap_or("");
+    let args = &words[ci + 1..];
+    let ctl = |what: &str| {
+        refuse(
+            &format!("`{}` {what}", w.text),
+            "write one command per call (loops: one simple command per target; `;` -> &&)",
+        )
+    };
+    if KEYWORDS.contains(&w.text.as_str()) {
+        return Err(ctl("is shell control syntax"));
+    }
+    if w.text == "source" || w.text == "." {
+        return Err(ctl("runs a file in the current shell"));
+    }
+    if WRAPPERS.contains(&name) {
+        return Err(ctl("wraps another command"));
+    }
+    if name == "find"
+        && args
+            .iter()
+            .any(|a| matches!(a.text.as_str(), "-exec" | "-execdir" | "-ok" | "-okdir"))
+    {
+        return Err(ctl("with -exec runs another command"));
+    }
+    if SHELLS.contains(&name) {
+        let mut has_script = false;
+        let mut dynamic = stage > 0;
+        for a in args {
+            if a.text.starts_with("--") || !a.text.starts_with('-') {
+                has_script = !a.text.starts_with('-');
+                break;
+            }
+            dynamic |= a.text.contains(['c', 's']);
+        }
+        if dynamic || !has_script {
+            return Err(ctl("starts a nested shell"));
+        }
+    }
+    for (pre, short, long) in STRING_CODE {
+        if name.starts_with(pre) {
+            // Only options before the first non-option argument belong to the interpreter.
+            for a in args
+                .iter()
+                .take_while(|a| a.text.starts_with('-') && a.text != "-")
+            {
+                let single = !a.text.starts_with("--");
+                if long.contains(&a.text.as_str())
+                    || (single && a.text.contains(|ch| short.contains(ch)))
+                {
+                    return Err(refuse(
+                        &format!("`{}` runs a string as code", w.text),
+                        "write the code to a script file and run that script",
+                    ));
+                }
+            }
+        }
+    }
+    Ok(())
 }
 
 #[allow(unused_assignments)] // end_word! also expands just before `return`
@@ -49,40 +156,33 @@ fn scan(cmd: &str) -> Result<(), String> {
     let mut i = 0;
     let mut word = Word::default();
     let mut in_word = false;
-    // First word of the current simple command not yet seen.
-    let mut at_cmd = true;
+    // Words of the current simple command, and its index within the pipeline.
+    let mut cur: Vec<Word> = Vec::new();
+    let mut stage = 0usize;
     let mut after_redirect = false;
     // Heredoc delimiters whose bodies start at the next newline: (delim, strip_tabs).
     let mut pending: Vec<(String, bool)> = Vec::new();
 
-    // Ends the current word; returns Err if it is a refused command word.
+    // Ends the current word (a redirect target is not a command word).
     macro_rules! end_word {
         () => {
             if in_word {
                 if after_redirect {
                     after_redirect = false;
-                } else if at_cmd {
-                    let is_assign = !word.quoted
-                        && word
-                            .text
-                            .split_once('=')
-                            .is_some_and(|(n, _)| {
-                                !n.is_empty()
-                                    && n.chars().all(|ch| ch.is_ascii_alphanumeric() || ch == '_')
-                            });
-                    if !is_assign {
-                        if !word.quoted && KEYWORDS.contains(&word.text.as_str()) {
-                            return Err(refuse(
-                                &format!("`{}` is shell control syntax", word.text),
-                                "write one command per call (loops: one simple command per target; `;` -> &&)",
-                            ));
-                        }
-                        at_cmd = false;
-                    }
+                } else {
+                    cur.push(std::mem::take(&mut word));
                 }
                 word = Word::default();
                 in_word = false;
             }
+        };
+    }
+    // Ends the current simple command and judges its command word.
+    macro_rules! cmd_end {
+        () => {
+            end_word!();
+            check_cmd(&cur, stage)?;
+            cur.clear();
         };
     }
 
@@ -92,6 +192,7 @@ fn scan(cmd: &str) -> Result<(), String> {
             '\'' => {
                 in_word = true;
                 word.quoted = true;
+                word.name_quoted |= !word.text.contains('=');
                 i += 1;
                 loop {
                     match c.get(i) {
@@ -106,6 +207,7 @@ fn scan(cmd: &str) -> Result<(), String> {
             '"' => {
                 in_word = true;
                 word.quoted = true;
+                word.name_quoted |= !word.text.contains('=');
                 i += 1;
                 loop {
                     match c.get(i) {
@@ -137,6 +239,8 @@ fn scan(cmd: &str) -> Result<(), String> {
                     Some(x) => {
                         in_word = true;
                         word.quoted = true;
+                        word.name_quoted |= !word.text.contains('=');
+                        word.name_quoted |= !word.text.contains('=');
                         word.text.push(*x);
                     }
                     None => {
@@ -184,6 +288,8 @@ fn scan(cmd: &str) -> Result<(), String> {
                 if pending.is_empty() {
                     // Trailing newlines are harmless; a command after one is a list.
                     if c[i..].iter().all(|x| x.is_whitespace()) {
+                        cmd_end!();
+                        cmd_end!();
                         return Ok(());
                     }
                     return Err(refuse(
@@ -219,6 +325,7 @@ fn scan(cmd: &str) -> Result<(), String> {
                 }
                 // The text after the terminator starts a new line: only blanks are fine.
                 if c[i..].iter().all(|x| x.is_whitespace()) {
+                    cmd_end!();
                     return Ok(());
                 }
                 return Err(refuse(
@@ -229,8 +336,8 @@ fn scan(cmd: &str) -> Result<(), String> {
             '&' => {
                 let prev_redirect = i > 0 && (c[i - 1] == '>' || c[i - 1] == '<');
                 if c.get(i + 1) == Some(&'&') && !prev_redirect {
-                    end_word!();
-                    at_cmd = true;
+                    cmd_end!();
+                    stage = 0;
                     i += 2;
                 } else if prev_redirect || c.get(i + 1) == Some(&'>') {
                     // `2>&1`, `>&2`, `&>file`: a literal redirect.
@@ -248,8 +355,8 @@ fn scan(cmd: &str) -> Result<(), String> {
                 if c.get(i + 1) == Some(&'|') {
                     return Err(refuse("`||` list", "use && or separate calls"));
                 }
-                end_word!();
-                at_cmd = true;
+                cmd_end!();
+                stage += 1;
                 i += 1;
             }
             '<' | '>' => {
@@ -329,6 +436,6 @@ fn scan(cmd: &str) -> Result<(), String> {
     if !pending.is_empty() {
         return Err(refuse("unterminated heredoc", "terminate the heredoc"));
     }
-    end_word!();
+    cmd_end!();
     Ok(())
 }

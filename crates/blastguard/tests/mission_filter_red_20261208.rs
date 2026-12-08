@@ -404,21 +404,19 @@ fn gh_mutations_are_allow() {
 }
 
 #[test]
-fn perl_and_sudo_harmless_inner_are_allow() {
+fn perl_e_and_sudo_wrapper_are_deny() {
+    // Ruling 2026-12-08 (225d0cdf): string-as-code interpreters and wrappers are Deny classes.
+
     let fx = Fx::new("perlsudo");
-    fx.assert_allow(&perl_sudo(&fx));
+    fx.assert_deny(&perl_sudo(&fx));
 }
 
 #[test]
-fn undetermined_or_unknown_syntax_is_deny_and_safe_quoted_is_allow() {
-    // Ruling 2026-12-08 (backlog 225d0cdf): complex syntax is Deny; a quoted
-    // literal argument stays a safe shape (Allow).
+fn undetermined_or_unknown_syntax_is_deny() {
+    // Ruling 2026-12-08 (backlog 225d0cdf): complex syntax is Deny, and so is a
+    // string-as-code interpreter (`python3 -c`): write a script file instead.
     let fx = Fx::new("undet");
-    let (safe, complex): (Vec<String>, Vec<String>) = undetermined(&fx)
-        .into_iter()
-        .partition(|c| c.starts_with("python3 -c"));
-    fx.assert_deny(&complex);
-    fx.assert_allow(&safe);
+    fx.assert_deny(&undetermined(&fx));
 }
 
 #[test]
@@ -446,9 +444,11 @@ fn main_checkout_single_file_write_is_allow() {
 }
 
 #[test]
-fn network_egress_pipe_to_sh_is_allow() {
+fn network_egress_pipe_to_sh_is_deny() {
+    // Ruling 2026-12-08 (225d0cdf): nested shells (`| sh`) are Deny, superseding "curl|sh is Allow".
+
     let fx = Fx::new("egress");
-    fx.assert_allow(&egress(&fx));
+    fx.assert_deny(&egress(&fx));
 }
 
 #[test]

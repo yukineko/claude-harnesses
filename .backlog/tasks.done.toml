@@ -107470,3 +107470,38 @@ rev = "0a26732f3276316d3d055e5e684e6e319cd2ff5a"
 kind = "not-executed"
 executed = false
 note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"
+
+[[task]]
+id = "ba55a6a4"
+title = "blastguard test backlog_20261117_relay_executed_cwd_after_cd fails on main: builds the discarded askrelay crate"
+project = "/home/hiroyuki_nakayama/src/harness"
+project_unresolved = false
+tags = [
+    "false-positive",
+    "p2",
+]
+touched_files = []
+status = "cancelled"
+notes = """
+実測 2026-12-08 main c2e136ac7: cargo test -p blastguard --test backlog_20261117_relay_executed_cwd_after_cd -> 0 passed; 2 failed (control_post_with_queued_cwd_marks_executed, post_with_changed_cwd_after_cd_still_marks_executed)。失敗メッセージ: could not build the askrelay binary the relay half drives: error: package ID specification 'askrelay' did not match any packages。原因: a49be2ee5 askrelay: discard the plugin (user ruling 2026-12-08) で crates/askrelay が消えたが、テストが cargo build -p askrelay を呼ぶ。読み (a) relay 機構ごと廃止なのでテストを削除すべき / (b) blastguard 側の relay enqueue がまだ生きている（本セッションで blastguard が relay を enqueue し flow-watch が RELAY を出し続け、dismiss は cache の askrelay 0.1.8 でしかできない）ので、enqueue 側も撤去が要る。見分け方: blastguard src に relay enqueue が残るか grep し、ユーザー裁定 a49be2ee5 の範囲を確認。892cf6fa の t3 で発見。
+読み(a)で解消: askrelay 廃止(a49be2ee5)によりビルド不能になったテストファイルを削除し main に統合(run-20261208-101247-3751086/t3, verifier pass)。テストの対象バイナリが無いので done の --test に渡せる再現テストが残らず、cancel で閉じる。blastguard 0.2.1512"""
+created_at = 1796692050
+updated_at = 1796694226
+weight = 0.0
+rev = 1
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p blastguard --test backlog_20261117_relay_executed_cwd_after_cd"
+rev = "c2e136ac780797f250ec00252af592d7b332cc00"
+observed_at = 1796692050
+detail = """
+exit 101:  passed; 2 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.30s
+
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.12s
+     Running tests/backlog_20261117_relay_executed_cwd_after_cd.rs (target/debug/deps/backlog_20261117_relay_executed_cwd_after_cd-4183f8a3187cb6cc)
+error: test failed, to rerun pass `-p blastguard --test backlog_20261117_relay_executed_cwd_after_cd`"""
+
+[task.closure]
+reason = "discard"
+discard_reason = "読み(a)で解消: askrelay 廃止(a49be2ee5)によりビルド不能になったテストファイルを削除し main に統合(run-20261208-101247-3751086/t3, verifier pass)。テストの対象バイナリが無いので done の --test に渡せる再現テストが残らず、cancel で閉じる。blastguard 0.2.1512"

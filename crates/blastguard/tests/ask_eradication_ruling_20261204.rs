@@ -43,7 +43,14 @@ fn unique_home(tag: &str) -> Home {
     // (the main tree) and HOME/src/.harness-worktrees/x its linked worktree,
     // which is the session cwd, so a learned Allow is permitted for worktree
     // shapes (a `system`-class shape is never learned-Allow).
-    let dir = std::path::PathBuf::from("/private/tmp").join(format!(
+    // Portable root: macOS keeps the original `/private/tmp` (no `/private`
+    // exists on Linux/WSL, which made every test fail with EACCES).
+    let root = if cfg!(target_os = "macos") {
+        std::path::PathBuf::from("/private/tmp")
+    } else {
+        std::env::temp_dir()
+    };
+    let dir = root.join(format!(
         "bg-askerad-{tag}-{}-{}",
         std::process::id(),
         N.fetch_add(1, Ordering::SeqCst)
@@ -293,8 +300,8 @@ fn guard_learned_allow_shape_stays_allow() {
     // honouring it (the ruling: "shapes already learned-Allow stay Allow").
     let c = "git add -A";
     let home = unique_home("learned");
-    let key = shape_key(c, &home)
-        .unwrap_or_else(|| panic!("`blastguard shape` gave no shape for {c:?}"));
+    let key =
+        shape_key(c, &home).unwrap_or_else(|| panic!("`blastguard shape` gave no shape for {c:?}"));
     assert!(
         key.contains("|s4-worktree|"),
         "precondition: the fixture shape must be learnable-Allow (worktree class); key={key}"

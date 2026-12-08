@@ -107505,3 +107505,62 @@ error: test failed, to rerun pass `-p blastguard --test backlog_20261117_relay_e
 [task.closure]
 reason = "discard"
 discard_reason = "読み(a)で解消: askrelay 廃止(a49be2ee5)によりビルド不能になったテストファイルを削除し main に統合(run-20261208-101247-3751086/t3, verifier pass)。テストの対象バイナリが無いので done の --test に渡せる再現テストが残らず、cancel で閉じる。blastguard 0.2.1512"
+
+[[task]]
+id = "00645676"
+title = "fde: state is machine-global; a gone target of another repo blocks an unrelated repo's gate (manage per repo)"
+project = "/home/hiroyuki_nakayama/src/harness"
+project_unresolved = false
+tags = [
+    "false-positive",
+    "p1",
+]
+touched_files = []
+status = "done"
+notes = "ユーザー要望 2026-12-08: fdeの件はプロジェクトごとなので、当該repoごとの管理にしてほしい。実測: tactio の fde target .harness-worktrees/tactio-fde-chorus-echo が gone のまま ~/.fde に残り、harness repo セッションの backlog add が fde gate に deny された (undetermined; registered target ... is gone ... ask the human to run fde forget)。RED: crates/fde/tests/per_repo_state_isolation_red_20261208.rs (repo B の gone target が repo A cwd の cat notes.txt/x を deny する、control は B 側で deny を維持)。契約: fde の登録と判定は target の repo 単位で、別 repo の target state は無関係 repo のセッションの gate に影響しない。"
+created_at = 1796692412
+updated_at = 1796695860
+weight = 0.0
+rev = 1
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p fde --test per_repo_state_isolation_red_20261208 -- --ignored"
+rev = "d728bb2197d6079edbe348eea016f4d6f605deab"
+observed_at = 1796692412
+detail = """
+exit 101: )
+   Compiling fde v0.1.55 (/home/hiroyuki_nakayama/src/.harness-worktrees/session-c6019131/crates/fde)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 28.75s
+     Running tests/per_repo_state_isolation_red_20261208.rs (target/debug/deps/per_repo_state_isolation_red_20261208-ae27f09b70ec54f2)
+error: test failed, to rerun pass `-p fde --test per_repo_state_isolation_red_20261208`"""
+
+[task.closure]
+reason = "fixed"
+
+[task.closure.green]
+runner = "cargo-test"
+cmd = "cargo test -p fde --test per_repo_state_isolation_red_20261208"
+exit = 0
+passed = 2
+rev = "050c7cbcd445933e31af92100ac4de92228e713a"
+observed_at = 1796695857
+output_digest = "sha256:0c9df8182ea6757ab175fc4cefd188544fbd2d8c5e75584502429eeedd99b0b5"
+excerpt = """
+
+running 2 tests
+test other_repos_gone_target_does_not_block_this_repos_gate ... ok
+test control_gone_target_still_denies_outside_cwd_of_its_own_repo ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.06s
+
+   Compiling fde v0.1.58 (/home/hiroyuki_nakayama/src/.harness-worktrees/session-c6019131/crates/fde)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 2.59s
+     Running tests/per_repo_state_isolation_red_20261208.rs (target/debug/deps/per_repo_state_isolation_red_20261208-219021fa3732e27f)
+"""
+
+[task.closure.red]
+rev = "d728bb2197d6079edbe348eea016f4d6f605deab"
+kind = "not-executed"
+executed = false
+note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"

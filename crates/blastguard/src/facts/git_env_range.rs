@@ -17,7 +17,9 @@
 //!   引用符付きの `"GIT_DIR=$x"` は引数であって代入ではない。パースできない文は
 //!   テキストとして読む (異議が増える側)。静的リテラルの値は前置形
 //!   `NAME=V git rm -q -f settings.json` と同じ解析 (probe) にかけ、その解析がブロックした
-//!   ことを事実にする。読めないパス・64 KiB 超の source は読まない (異議なし)。
+//!   ことを事実にする。source は入れ子を深さ 8 まで追う。在るが読めない FILE・64 KiB 超・
+//!   深さ超過は判定不能として異議 (Deny) にする。相対パスの FILE と、手元に無い (不在の)
+//!   FILE は、行に read-only でない git サブコマンドがあるときだけ異議にする。
 //! * GIT-CONFIG — [`CONFIG_ROWS`] に当たる `git config` の書き込み (`core.worktree` の
 //!   非静的な値、`include.path`、`core.hooksPath`、`!` や破壊的な alias など。スコープ
 //!   フラグ・`set`・`-f FILE` を問わない) のあとに、同じ行で別の `git` コマンドが続く。

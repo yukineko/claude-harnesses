@@ -399,3 +399,33 @@ exit 101: 1s
     Finished `test` profile [unoptimized + debuginfo] target(s) in 1.16s
      Running tests/verifier_badf720d_r1_20261129.rs (target/debug/deps/verifier_badf720d_r1_20261129-6e266f1890d69311)
 error: test failed, to rerun pass `-p blastguard --test verifier_badf720d_r1_20261129`"""
+
+[[task]]
+id = "510959e9"
+title = "blastguard: 使命フィルタ(0.2.1520)で陳腐化した旧挙動ピンのテスト(数百ファイル)を新方針へ付け直す・削除する"
+project = "/home/hiroyuki_nakayama/src/harness"
+project_unresolved = false
+tags = [
+    "blastguard",
+    "false-positive",
+    "stale-test",
+    "p2",
+]
+touched_files = []
+status = "pending"
+notes = "2026-12-08 ruling(使命フィルタ: system/保護/main 破壊のみ Deny、他 Allow、Ask 撤去)以降、Bash 編集 deny・Ask 期待・他 project 書き込み deny 等(旧 false-positive を正としていた期待値)を固定した既存テストが赤。dd038e8bd 時点の測定で新規失敗 37 件、23ab2d462 以降は未測定で更に増える見込み。tests/support/neutral_base.rs の校正も変更済み。残課題: rm-dotgit-link が KEEP(裁定は Allow)、protected 系 Ask の一部(workflow-file 等)が Allow 化、history-rewrite が Allow。"
+created_at = 1796704388
+updated_at = 1796704388
+weight = 0.0
+rev = 0
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p blastguard --test backlog_20261113_heredoc_body_fp"
+rev = "5c305e3ab14ae142cb98a0acc5d1683382a45fc3"
+observed_at = 1796704388
+detail = """
+exit 101: piling blastguard v0.2.1520 (/home/hiroyuki_nakayama/src/.harness-worktrees/session-c6019131/crates/blastguard)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 34.52s
+     Running tests/backlog_20261113_heredoc_body_fp.rs (target/debug/deps/backlog_20261113_heredoc_body_fp-a49fe67d12af66ff)
+error: test failed, to rerun pass `-p blastguard --test backlog_20261113_heredoc_body_fp`"""

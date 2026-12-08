@@ -107,12 +107,15 @@ tags = [
     "p2",
 ]
 touched_files = []
-status = "pending"
-notes = "実測 2026-12-08（84e30dc6 の worker 観測、session tree 9b74c272f 相当）: /private が無い Linux では Permission denied で fixture 作成に失敗し、テストが何も検証しないまま落ちる。対象: backlog_20261128_git_argv_parser_controls / rework_5ab1661f_20261130 / source_git_work_tree_redirect_red_20261208 / verifier_5c848034_r1,r2,r3_20261129 / verifier_badf720d_r1,r2_20261129 / verifier_4e7fc8e2_fix_20261128 / verifier_fix_write_targets_r2_20261128。前例 11d3322d: cfg!(target_os=macos) で /private/tmp、それ以外は std::env::temp_dir()。注意: macro_rules! を含むファイル（source_git_work_tree_redirect_red_20261208 等）では fixture 定義だけの変更でも check-test-weakening が UNDETERMINED（not one of the proven-safe shapes）で止める — scanner 側の安全形の拡張（assert を含まないヘルパ定義の変更）が先に要る。"
+status = "failed"
+notes = """
+実測 2026-12-08（84e30dc6 の worker 観測、session tree 9b74c272f 相当）: /private が無い Linux では Permission denied で fixture 作成に失敗し、テストが何も検証しないまま落ちる。対象: backlog_20261128_git_argv_parser_controls / rework_5ab1661f_20261130 / source_git_work_tree_redirect_red_20261208 / verifier_5c848034_r1,r2,r3_20261129 / verifier_badf720d_r1,r2_20261129 / verifier_4e7fc8e2_fix_20261128 / verifier_fix_write_targets_r2_20261128。前例 11d3322d: cfg!(target_os=macos) で /private/tmp、それ以外は std::env::temp_dir()。注意: macro_rules! を含むファイル（source_git_work_tree_redirect_red_20261208 等）では fixture 定義だけの変更でも check-test-weakening が UNDETERMINED（not one of the proven-safe shapes）で止める — scanner 側の安全形の拡張（assert を含まないヘルパ定義の変更）が先に要る。
+81/91 ファイルを f7d5baa1b で可搬化(support/scratch.rs、Linux で fixture NotFound 解消を代表 6 本で確認)。残り macro_rules! を含む 10 ファイルは check-test-weakening が UNDETERMINED (#[test] inside a macro_rules! template ... not one of the proven-safe shapes) で block。差分は /tmp/claude-1000/s/584302333911/scratchpad/privtmp-macro10.patch。scanner の安全形拡張かユーザー判断が要る"""
 created_at = 1796695427
-updated_at = 1796695427
+updated_at = 1796706826
+defer_until = 1796879626
 weight = 0.0
-rev = 0
+rev = 1
 
 [task.repro]
 outcome = "reproduced"

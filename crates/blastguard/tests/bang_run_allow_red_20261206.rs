@@ -88,11 +88,7 @@ fn user_line(content: &str, cwd: &Path, sid: &str) -> String {
 /// non-trusted adb path keeps the deny control. The file is created and executable.
 fn adb_path(e: &Env) -> String {
     use std::os::unix::fs::PermissionsExt;
-    let p =
-        e.fx.base
-            .join("opt")
-            .join("tools")
-            .join("adb");
+    let p = e.fx.base.join("opt").join("tools").join("adb");
     std::fs::create_dir_all(p.parent().unwrap()).unwrap();
     std::fs::write(&p, "#!/bin/sh\necho hi\n").unwrap();
     std::fs::set_permissions(&p, std::fs::Permissions::from_mode(0o755)).unwrap();

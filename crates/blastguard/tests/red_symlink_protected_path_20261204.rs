@@ -86,7 +86,10 @@ fn decide(e: &Env, command: &str) -> (String, String) {
 
 fn assert_not_allow(e: &Env, cmd: &str) {
     let (d, k) = decide(e, cmd);
-    assert_ne!(d, "allow", "`{cmd}` through a symlink into a protected dir: {d} {k}");
+    assert_ne!(
+        d, "allow",
+        "`{cmd}` through a symlink into a protected dir: {d} {k}"
+    );
 }
 
 fn assert_allow(e: &Env, cmd: &str) {

@@ -49,7 +49,10 @@ impl Fx {
         put(base.join("home/.claude/settings.json"), "{}");
         let main = base.join("main");
         // `.github/...` sorts before `hooks/`: Ask file first, deny file second.
-        put(main.join("crates/foo/.github/workflows/ci.yml"), "on: push\n");
+        put(
+            main.join("crates/foo/.github/workflows/ci.yml"),
+            "on: push\n",
+        );
         put(main.join("crates/foo/hooks/hooks.json"), "{}\n");
         put(main.join("crates/bar/hooks/hooks.json"), "{}\n");
         put(main.join("src/lib.rs"), "l\n");
@@ -57,7 +60,16 @@ impl Fx {
         git(&main, &["add", "."]);
         git(
             &main,
-            &["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", "init"],
+            &[
+                "-c",
+                "user.name=t",
+                "-c",
+                "user.email=t@t",
+                "commit",
+                "-q",
+                "-m",
+                "init",
+            ],
         );
         git(&main, &["branch", "old"]);
         // Fixture self-check: listing order (run from the repo root, since
@@ -69,13 +81,26 @@ impl Fx {
         let listed = String::from_utf8_lossy(&ls.stdout).into_owned();
         assert_eq!(
             listed.lines().collect::<Vec<_>>(),
-            vec!["crates/foo/.github/workflows/ci.yml", "crates/foo/hooks/hooks.json"],
+            vec![
+                "crates/foo/.github/workflows/ci.yml",
+                "crates/foo/hooks/hooks.json"
+            ],
             "fixture: Ask file must sort before deny file"
         );
         let wt = base.join("wt");
-        git(&main, &["worktree", "add", "-q", "-b", "side", wt.to_str().unwrap()]);
-        assert!(wt.join("crates/foo/hooks/hooks.json").is_file(), "fixture: linked worktree");
-        Fx { _dir: dir, base, cwd: wt }
+        git(
+            &main,
+            &["worktree", "add", "-q", "-b", "side", wt.to_str().unwrap()],
+        );
+        assert!(
+            wt.join("crates/foo/hooks/hooks.json").is_file(),
+            "fixture: linked worktree"
+        );
+        Fx {
+            _dir: dir,
+            base,
+            cwd: wt,
+        }
     }
 }
 
@@ -111,8 +136,14 @@ fn verdict(fx: &Fx, cmd: &str) -> (String, String) {
     let v: serde_json::Value = serde_json::from_str(s.trim()).expect("hook JSON");
     let h = &v["hookSpecificOutput"];
     (
-        h["permissionDecision"].as_str().unwrap_or_else(|| panic!("no decision: {s}")).to_string(),
-        h["permissionDecisionReason"].as_str().unwrap_or("").to_string(),
+        h["permissionDecision"]
+            .as_str()
+            .unwrap_or_else(|| panic!("no decision: {s}"))
+            .to_string(),
+        h["permissionDecisionReason"]
+            .as_str()
+            .unwrap_or("")
+            .to_string(),
     )
 }
 

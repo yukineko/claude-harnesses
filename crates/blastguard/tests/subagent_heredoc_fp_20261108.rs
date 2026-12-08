@@ -288,7 +288,10 @@ fn target_cat_py_shebang_dot_git_fixture_path_then_pytest() {
         let (d, r) = fx.decision(command, sub);
         // A subagent cannot answer a prompt, so Ask is surfaced as deny there.
         let want = if sub { "deny" } else { "ask" };
-        assert_eq!(d, want, "(subagent={sub}) must be Ask (deny in a subagent), reason {r:?}");
+        assert_eq!(
+            d, want,
+            "(subagent={sub}) must be Ask (deny in a subagent), reason {r:?}"
+        );
     }
 }
 

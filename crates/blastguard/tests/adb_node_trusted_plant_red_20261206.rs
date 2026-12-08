@@ -6,7 +6,6 @@
 //!
 //! DOES NOT PROVE: other writers or install locations beyond the cases listed.
 
-
 #[path = "support/bounded.rs"]
 mod bounded;
 #[path = "support/git_env.rs"]
@@ -155,4 +154,3 @@ fn trusted_dir_plant_not_allow_and_controls() {
     }
     assert!(failures.is_empty(), "{}", failures.join("\n"));
 }
-

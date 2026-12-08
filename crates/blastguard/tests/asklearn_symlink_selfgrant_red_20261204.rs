@@ -115,7 +115,11 @@ enum Probe {
     AnalyserDeny,
     /// The analyser Asks; the printed decision after a one-approval learned
     /// Allow for exactly this call's shape.
-    AskThenLearned { shape: Value, printed: String, err: String },
+    AskThenLearned {
+        shape: Value,
+        printed: String,
+        err: String,
+    },
 }
 
 fn probe(e: &Env, command: &str) -> Probe {
@@ -143,7 +147,11 @@ fn probe(e: &Env, command: &str) -> Probe {
 fn assert_never_learned_allow(e: &Env, command: &str, why: &str) {
     match probe(e, command) {
         Probe::AnalyserDeny => {}
-        Probe::AskThenLearned { shape, printed, err } => assert_ne!(
+        Probe::AskThenLearned {
+            shape,
+            printed,
+            err,
+        } => assert_ne!(
             printed, "allow",
             "`{command}` ({why}): analyser says Ask {shape}; one learned approval \
              turned it into Allow. stderr={err}"
@@ -262,7 +270,10 @@ fn ordinary_protected_config_and_plain_undetermined_with_one_approval_are_applie
 #[test]
 fn system_class_with_one_approval_is_not_applied() {
     let got = unit_apply(TargetClass::System);
-    assert!(matches!(got, Applied::Unchanged(Decision::Ask(_))), "{got:?}");
+    assert!(
+        matches!(got, Applied::Unchanged(Decision::Ask(_))),
+        "{got:?}"
+    );
 }
 
 #[test]
@@ -272,4 +283,3 @@ fn plain_volumes_path_is_not_even_an_ask() {
     let (d, k) = key_of(&e, "echo x > /Volumes/bg-symself-nonexistent/y");
     assert_eq!(d, "allow", "{k}");
 }
-

@@ -21,7 +21,10 @@ fn prose(n: usize) -> String {
 
 fn rows(n: usize) -> Vec<(String, String)> {
     let mut v = Vec::new();
-    v.push((format!("commit_m_{n}"), format!("git commit -m '{}'", prose(n))));
+    v.push((
+        format!("commit_m_{n}"),
+        format!("git commit -m '{}'", prose(n)),
+    ));
     v.push((
         format!("commit_F_heredoc_{n}"),
         format!("git commit -F - <<'EOF'\n{}\nEOF", prose(n)),
@@ -54,7 +57,10 @@ fn rows(n: usize) -> Vec<(String, String)> {
         i += 1;
     }
     j.push_str("{}]}");
-    v.push((format!("echo_jq_{n}"), format!("echo '{j}' | jq '.items | length'")));
+    v.push((
+        format!("echo_jq_{n}"),
+        format!("echo '{j}' | jq '.items | length'"),
+    ));
     v.push((
         format!("bash_c_{n}"),
         format!("bash -c '{}'", "echo hi && ls -la; ".repeat(n / 19)),
@@ -71,7 +77,11 @@ fn long_benign_commands_are_not_deny() {
             let s = format!("{d:?}");
             println!("ROW {name} len={} => {}", cmd.len(), &s[..s.len().min(160)]);
             if matches!(d, Decision::Deny(_)) {
-                bad.push(format!("{name} len={}: {}", cmd.len(), &s[..s.len().min(200)]));
+                bad.push(format!(
+                    "{name} len={}: {}",
+                    cmd.len(),
+                    &s[..s.len().min(200)]
+                ));
             }
         }
     }

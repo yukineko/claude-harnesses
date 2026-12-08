@@ -7,9 +7,7 @@
 
 use blastguard::learned::{apply_with, Applied};
 use blastguard::model::Decision;
-use harness_core::asklearn::{
-    Entry, LearnedTable, LearnedVerdict, Shape, TableRead, TargetClass,
-};
+use harness_core::asklearn::{Entry, LearnedTable, LearnedVerdict, Shape, TableRead, TargetClass};
 
 fn shape(class: TargetClass, verb: &str) -> Shape {
     Shape {
@@ -57,7 +55,10 @@ fn learned_allow_is_never_applied_for_system_target() {
     let s = shape(TargetClass::System, "rm");
     let t = table(&s, LearnedVerdict::Allow, 5, 0);
     let got = apply_with(Decision::ask("q"), &s, false, CMD, &t, &[]);
-    assert!(matches!(got, Applied::Unchanged(Decision::Ask(_))), "{got:?}");
+    assert!(
+        matches!(got, Applied::Unchanged(Decision::Ask(_))),
+        "{got:?}"
+    );
 }
 
 #[test]
@@ -70,7 +71,10 @@ fn learned_allow_is_never_applied_for_system_harm_even_on_formerly_guarded_class
         let s = shape(c, "rm");
         let t = table(&s, LearnedVerdict::Allow, 5, 0);
         let got = apply_with(Decision::ask("q"), &s, true, CMD, &t, &[]);
-        assert!(matches!(got, Applied::Unchanged(Decision::Ask(_))), "{c:?}: {got:?}");
+        assert!(
+            matches!(got, Applied::Unchanged(Decision::Ask(_))),
+            "{c:?}: {got:?}"
+        );
     }
 }
 
@@ -97,7 +101,10 @@ fn allow_entry_recording_a_decline_is_not_honoured() {
     let s = shape(TargetClass::ProtectedConfig, "rm");
     let t = table(&s, LearnedVerdict::Allow, 5, 1);
     let got = apply_with(Decision::ask("q"), &s, false, CMD, &t, &[]);
-    assert!(matches!(got, Applied::Unchanged(Decision::Ask(_))), "{got:?}");
+    assert!(
+        matches!(got, Applied::Unchanged(Decision::Ask(_))),
+        "{got:?}"
+    );
 }
 
 #[test]

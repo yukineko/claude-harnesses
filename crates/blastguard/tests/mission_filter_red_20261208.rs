@@ -378,10 +378,12 @@ fn deny_host(_fx: &Fx) -> Vec<String> {
 // ------------------------------------------------------------------- A: allow
 
 #[test]
-fn varexp_dollar_commands_are_deny() {
-    // Ruling 2026-12-08 (backlog 225d0cdf): technical syntax is Deny, not Allow.
+fn varexp_dollar_commands_are_allow() {
+    // 2026-12-08: the `$` ban and the syntax-shape allowlist (backlog 225d0cdf) were discarded;
+    // policy 3: a `$VAR` / `$(...)` that is not at a target-path position and does not provably
+    // reach a section-2 target is Allow (docs/specs/blastguard-policy.md).
     let fx = Fx::new("varexp");
-    fx.assert_deny(&vars_cmds(&fx));
+    fx.assert_allow(&vars_cmds(&fx));
 }
 
 #[test]
@@ -411,11 +413,11 @@ fn perl_e_and_sudo_wrapper_are_deny() {
 }
 
 #[test]
-fn undetermined_or_unknown_syntax_is_deny() {
-    // Ruling 2026-12-08 (backlog 225d0cdf): complex syntax is Deny, and so is a
-    // string-as-code interpreter (`python3 -c`): write a script file instead.
+fn undetermined_or_unknown_syntax_is_allow() {
+    // 2026-12-08: "allowlistは廃止" - syntax outside a safe shape is no longer a Deny
+    // (backlog 225d0cdf withdrawn). Only a section-2b item is refused; none of these rows is one.
     let fx = Fx::new("undet");
-    fx.assert_deny(&undetermined(&fx));
+    fx.assert_allow(&undetermined(&fx));
 }
 
 #[test]
@@ -443,11 +445,11 @@ fn main_checkout_single_file_write_is_allow() {
 }
 
 #[test]
-fn network_egress_pipe_to_sh_is_deny() {
-    // Ruling 2026-12-08 (225d0cdf): nested shells (`| sh`) are Deny, superseding "curl|sh is Allow".
-
+fn network_egress_pipe_to_sh_is_allow() {
+    // 2026-12-08: `curl ... | sh` is not on the section-2b denylist, so it is Allow
+    // (the "nested shells are Deny" line of backlog 225d0cdf went with the allowlist).
     let fx = Fx::new("egress");
-    fx.assert_deny(&egress(&fx));
+    fx.assert_allow(&egress(&fx));
 }
 
 #[test]

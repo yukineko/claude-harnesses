@@ -85,6 +85,8 @@
 mod bounded;
 #[path = "support/neutral_base.rs"]
 mod neutral_base;
+#[path = "support/scratch.rs"]
+mod scratch;
 
 use std::path::PathBuf;
 use std::process::{Command, Stdio};
@@ -108,7 +110,7 @@ impl Drop for Fx {
 /// (`/private/tmp/claude-<uid>/...`): `/private/tmp` where it exists
 /// (macOS), else `/tmp`.
 fn temp_root() -> PathBuf {
-    let p = PathBuf::from("/private/tmp");
+    let p = PathBuf::from(scratch::scratch_root());
     if p.is_dir() {
         p
     } else {

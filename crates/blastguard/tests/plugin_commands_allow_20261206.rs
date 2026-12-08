@@ -26,6 +26,8 @@
 
 #[path = "support/bounded.rs"]
 mod bounded;
+#[path = "support/scratch.rs"]
+mod scratch;
 
 use std::process::{Command, Stdio};
 
@@ -39,7 +41,7 @@ impl Drop for Home {
 fn unique_home(tag: &str) -> Home {
     use std::sync::atomic::{AtomicUsize, Ordering};
     static N: AtomicUsize = AtomicUsize::new(0);
-    let dir = std::path::PathBuf::from("/private/tmp").join(format!(
+    let dir = std::path::PathBuf::from(scratch::scratch_root()).join(format!(
         "bg-plugallow-{tag}-{}-{}",
         std::process::id(),
         N.fetch_add(1, Ordering::SeqCst)

@@ -26,6 +26,8 @@
 
 #[path = "support/bounded.rs"]
 mod bounded;
+#[path = "support/scratch.rs"]
+mod scratch;
 
 use std::process::{Command, Stdio};
 
@@ -46,7 +48,7 @@ fn unique_home(tag: &str) -> Home {
     // Portable root: macOS keeps the original `/private/tmp` (no `/private`
     // exists on Linux/WSL, which made every test fail with EACCES).
     let root = if cfg!(target_os = "macos") {
-        std::path::PathBuf::from("/private/tmp")
+        std::path::PathBuf::from(scratch::scratch_root())
     } else {
         std::env::temp_dir()
     };

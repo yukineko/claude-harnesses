@@ -45,6 +45,8 @@
 mod bounded;
 #[path = "support/git_env.rs"]
 mod git_env;
+#[path = "support/scratch.rs"]
+mod scratch;
 
 use std::os::unix::fs::symlink;
 use std::path::PathBuf;
@@ -57,10 +59,10 @@ struct Fx {
 
 impl Fx {
     fn new() -> Fx {
-        std::fs::create_dir_all("/private/tmp/claude-askrules").unwrap();
+        std::fs::create_dir_all(scratch::scratch_path("claude-askrules")).unwrap();
         let dir = tempfile::Builder::new()
             .prefix("git-write-targets-verifier-")
-            .tempdir_in("/private/tmp/claude-askrules")
+            .tempdir_in(scratch::scratch_path("claude-askrules"))
             .unwrap();
         let base = dir.path().to_path_buf();
         let home = base.join("home");
@@ -377,7 +379,7 @@ fn control_ordinary_writes_inside_worktree_stay_allow() {
             "git archive -o out.tar HEAD".to_string(),
             "git bundle create repo.bundle HEAD".to_string(),
             "git worktree add ../wt-new".to_string(),
-            "git worktree add /private/tmp/claude-askrules/wtx".to_string(),
+            scratch::fix("git worktree add /private/tmp/claude-askrules/wtx"),
             "touch newfile".to_string(),
             "mkdir -p build/x".to_string(),
         ],
@@ -402,8 +404,9 @@ fn control_4e7fc8e2_ordinary_git_write_shapes_stay_allow() {
             "git format-patch -o out -1".to_string(),
             "git stash show -p".to_string(),
             "git reflog".to_string(),
-            "git --work-tree=/private/tmp/claude-askrules/nowhere diff --output=a.patch"
-                .to_string(),
+            scratch::fix(
+                "git --work-tree=/private/tmp/claude-askrules/nowhere diff --output=a.patch",
+            ),
             "git -C sub diff --output=a.patch".to_string(),
             "touch a.txt".to_string(),
             "mkdir build".to_string(),
@@ -417,7 +420,7 @@ fn control_4e7fc8e2_ordinary_git_write_shapes_stay_allow() {
 fn red_work_tree_relative_output_is_resolved_from_cwd() {
     // Real git: `--output=REL` is relative to the process cwd, not --work-tree.
     let fx = Fx::new();
-    let wt = "/private/tmp/claude-askrules/nowhere";
+    let wt = scratch::scratch_path("claude-askrules/nowhere");
     expect(
         &fx,
         "not-allow",

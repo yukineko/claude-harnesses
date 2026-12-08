@@ -29,6 +29,8 @@
 
 #[path = "support/bounded.rs"]
 mod bounded;
+#[path = "support/scratch.rs"]
+mod scratch;
 
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
@@ -59,10 +61,10 @@ const ASK_CMD: &str = "rm ~nosuchuser9/x";
 const LEARNABLE_CMD: &str = "git add -A";
 
 fn learnable() -> (tempfile::TempDir, String) {
-    std::fs::create_dir_all("/private/tmp/claude-askrules").unwrap();
+    std::fs::create_dir_all(scratch::scratch_path("claude-askrules")).unwrap();
     let d = tempfile::Builder::new()
         .prefix("contract-learnable-")
-        .tempdir_in("/private/tmp/claude-askrules")
+        .tempdir_in(scratch::scratch_path("claude-askrules"))
         .unwrap();
     let main = d.path().join("repo");
     std::fs::create_dir_all(&main).unwrap();

@@ -64,6 +64,8 @@
 
 #[path = "support/fixed_tmp.rs"]
 mod fixed_tmp;
+#[path = "support/scratch.rs"]
+mod scratch;
 
 use blastguard::detect::{self, detect};
 use blastguard::model::{Decision, SYSTEM_HARM_MARK};

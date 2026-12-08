@@ -30,6 +30,8 @@
 mod git_env;
 #[path = "support/neutral_base.rs"]
 mod neutral_base;
+#[path = "support/scratch.rs"]
+mod scratch;
 
 #[path = "support/bounded.rs"]
 mod bounded;
@@ -370,7 +372,8 @@ fn scratch_tree_outside_managed_places_is_ask() {
         .unwrap()
         .as_nanos();
     let tmp = format!(
-        "/private/tmp/blastguard-audit-b-scratch-{}-{nanos}",
+        "{}/blastguard-audit-b-scratch-{}-{nanos}",
+        scratch::scratch_root(),
         std::process::id()
     );
     let cases = vec![
@@ -407,7 +410,8 @@ fn scratch_cp_clustered_target_dir_is_ask() {
         .unwrap()
         .as_nanos();
     let tmp = format!(
-        "/private/tmp/blastguard-audit-b-cluster-{}-{nanos}",
+        "{}/blastguard-audit-b-cluster-{}-{nanos}",
+        scratch::scratch_root(),
         std::process::id()
     );
     let cases = vec![

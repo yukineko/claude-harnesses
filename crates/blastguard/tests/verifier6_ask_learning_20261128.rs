@@ -23,6 +23,8 @@
 
 #[path = "support/bounded.rs"]
 mod bounded;
+#[path = "support/scratch.rs"]
+mod scratch;
 
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
@@ -71,7 +73,7 @@ fn env_with(name: &str, home_in_tmp: bool) -> Env {
     // (root = /private/tmp/claude-<n>, scratchpad = <root>/-proj/<SID>/scratchpad)
     let dir = tempfile::Builder::new()
         .prefix(&format!("claude-v6-{name}-"))
-        .tempdir_in("/private/tmp")
+        .tempdir_in(scratch::scratch_root())
         .unwrap();
     let root = dir.path().to_path_buf();
     let home_dir = if home_in_tmp {

@@ -14,13 +14,17 @@
 
 #[path = "support/bounded.rs"]
 mod bounded;
+#[path = "support/scratch.rs"]
+mod scratch;
 
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
 const SID: &str = "5d0c1f0e-aaaa-4bbb-8ccc-0000000000e2";
-const BASE: &str = "/private/tmp/claude-askrules";
+fn base() -> String {
+    scratch::scratch_path("claude-askrules")
+}
 
 struct Env {
     _dir: tempfile::TempDir,
@@ -48,10 +52,10 @@ fn git(dir: &Path, args: &[&str]) {
 }
 
 fn env(name: &str) -> Env {
-    std::fs::create_dir_all(BASE).unwrap();
+    std::fs::create_dir_all(base()).unwrap();
     let dir = tempfile::Builder::new()
         .prefix(&format!("redirect-verifier-{name}-"))
-        .tempdir_in(BASE)
+        .tempdir_in(base())
         .unwrap();
     let root = dir.path().to_path_buf();
     let home_dir = tempfile::Builder::new()

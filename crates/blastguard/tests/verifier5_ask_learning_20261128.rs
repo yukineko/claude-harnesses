@@ -26,13 +26,17 @@
 
 #[path = "support/bounded.rs"]
 mod bounded;
+#[path = "support/scratch.rs"]
+mod scratch;
 
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
 const SID: &str = "5d0c1f0e-aaaa-4bbb-8ccc-0000000000d5";
-const BASE: &str = "/private/tmp/claude-askrules";
+fn base() -> String {
+    scratch::scratch_path("claude-askrules")
+}
 
 struct Env {
     _dir: tempfile::TempDir,
@@ -80,7 +84,7 @@ fn env_with(name: &str, home_in_tmp: bool) -> Env {
     // (root = /private/tmp/claude-<n>, scratchpad = <root>/-proj/<SID>/scratchpad)
     let dir = tempfile::Builder::new()
         .prefix(&format!("claude-v5-{name}-"))
-        .tempdir_in("/private/tmp")
+        .tempdir_in(scratch::scratch_root())
         .unwrap();
     let root = dir.path().to_path_buf();
     let home_dir = if home_in_tmp {
@@ -576,7 +580,7 @@ fn probe_dump() {
     std::os::unix::fs::symlink(&rdir, e.sp.join("rdir")).unwrap();
     untracked(&e.home.join("docs").join("sub"));
     std::os::unix::fs::symlink(e.home.join("docs"), e.sp.join("dlink")).unwrap();
-    let Ok(text) = std::fs::read_to_string(format!("{BASE}/probe-cmds.txt")) else {
+    let Ok(text) = std::fs::read_to_string(format!("{}/probe-cmds.txt", base())) else {
         return;
     };
     for line in text.lines().filter(|l| !l.trim().is_empty()) {

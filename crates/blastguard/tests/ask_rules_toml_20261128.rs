@@ -24,6 +24,8 @@
 
 #[path = "support/bounded.rs"]
 mod bounded;
+#[path = "support/scratch.rs"]
+mod scratch;
 
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
@@ -54,7 +56,8 @@ fn env(name: &str) -> Env {
     // NOT std::env::temp_dir(): /var/folders/... is a SYSTEM_PREFIX, so every
     // repo under it classes as `s3-system` (measured by the coordinator).
     let root = PathBuf::from(format!(
-        "/private/tmp/claude-askrules/{}-{}",
+        "{}/claude-askrules/{}-{}",
+        scratch::scratch_root(),
         name,
         std::process::id()
     ));

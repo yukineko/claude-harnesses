@@ -18,13 +18,17 @@
 
 #[path = "support/bounded.rs"]
 mod bounded;
+#[path = "support/scratch.rs"]
+mod scratch;
 
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
 const SID: &str = "5d0c1f0e-aaaa-4bbb-8ccc-0000000000d7";
-const BASE: &str = "/private/tmp/claude-askrules";
+fn base() -> String {
+    scratch::scratch_path("claude-askrules")
+}
 
 struct Env {
     _dir: tempfile::TempDir,
@@ -65,10 +69,10 @@ fn env_home_in_tmp(name: &str) -> Env {
 /// (`<home>/src/repo`, `<home>/src/.harness-worktrees/wt`, like
 /// `/Users/<u>/src/harness`), the scratchpad is `/private/tmp/claude-*/..`.
 fn env_prod(name: &str) -> Env {
-    std::fs::create_dir_all(BASE).unwrap();
+    std::fs::create_dir_all(base()).unwrap();
     let dir = tempfile::Builder::new()
         .prefix(&format!("v7-{name}-"))
-        .tempdir_in(BASE)
+        .tempdir_in(base())
         .unwrap();
     let root = dir.path().to_path_buf();
     let home_dir = tempfile::Builder::new()
@@ -100,10 +104,10 @@ fn env_prod(name: &str) -> Env {
 }
 
 fn env_with(name: &str, home_in_tmp: bool) -> Env {
-    std::fs::create_dir_all(BASE).unwrap();
+    std::fs::create_dir_all(base()).unwrap();
     let dir = tempfile::Builder::new()
         .prefix(&format!("v7-{name}-"))
-        .tempdir_in(BASE)
+        .tempdir_in(base())
         .unwrap();
     let root = dir.path().to_path_buf();
     let home_dir = if home_in_tmp {

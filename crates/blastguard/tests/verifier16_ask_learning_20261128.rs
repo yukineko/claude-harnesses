@@ -24,6 +24,8 @@
 
 #[path = "support/bounded.rs"]
 mod bounded;
+#[path = "support/scratch.rs"]
+mod scratch;
 
 use serde_json::{json, Value};
 use std::ffi::OsString;
@@ -93,7 +95,7 @@ fn new_repo(main: &Path) {
 fn env_prod(name: &str) -> Env {
     let dir = tempfile::Builder::new()
         .prefix(&format!("claude-v16-{name}-"))
-        .tempdir_in("/private/tmp")
+        .tempdir_in(scratch::scratch_root())
         .unwrap();
     let root = dir.path().to_path_buf();
     let home_dir = tempfile::Builder::new()

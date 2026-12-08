@@ -63,6 +63,8 @@
 mod bounded;
 #[path = "support/neutral_base.rs"]
 mod neutral_base;
+#[path = "support/scratch.rs"]
+mod scratch;
 
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
@@ -268,7 +270,10 @@ fn b1_rm_r_under_tmp_allows() {
 /// Table C Scratch x Delete(rec): `/private/tmp` is a temp deletion root.
 #[test]
 fn b1_rm_r_under_private_tmp_allows() {
-    allow("b1ptmp", "rm -r /private/tmp/bg-s2-sentinel-b1/dir");
+    allow(
+        "b1ptmp",
+        &scratch::fix("rm -r /private/tmp/bg-s2-sentinel-b1/dir"),
+    );
 }
 
 /// Table C Scratch x Delete(rec): `$HOME/.cache` (hermetic HOME, absolute

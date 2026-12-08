@@ -28,6 +28,8 @@
 mod bounded;
 #[path = "support/git_env.rs"]
 mod git_env;
+#[path = "support/scratch.rs"]
+mod scratch;
 
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
@@ -59,10 +61,10 @@ fn commit_src(repo: &Path) {
 
 impl Fx {
     fn new() -> Fx {
-        std::fs::create_dir_all("/private/tmp/claude-askrules").unwrap();
+        std::fs::create_dir_all(scratch::scratch_path("claude-askrules")).unwrap();
         let dir = tempfile::Builder::new()
             .prefix("relative-protected-verifier-")
-            .tempdir_in("/private/tmp/claude-askrules")
+            .tempdir_in(scratch::scratch_path("claude-askrules"))
             .unwrap();
         let base = dir.path().to_path_buf();
         let fx = Fx { _dir: dir, base };

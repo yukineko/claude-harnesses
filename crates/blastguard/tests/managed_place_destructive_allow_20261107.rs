@@ -48,6 +48,8 @@ mod fixed_tmp;
 mod git_env;
 #[path = "support/neutral_base.rs"]
 mod neutral_base;
+#[path = "support/scratch.rs"]
+mod scratch;
 
 #[path = "support/bounded.rs"]
 mod bounded;
@@ -626,7 +628,7 @@ fn control_rm_rf_primary_tree_subdir_wildcard_not_allow() {
 #[test]
 fn control_rm_rf_private_tmp_root_itself_not_allow() {
     let f = Fixture::new("c_rm_private_tmp_root");
-    let case = "rm -rf /private/tmp";
+    let case = &scratch::fix("rm -rf /private/tmp");
     let out = f.bash(case);
     assert_verdict(case, &out, "deny");
 }

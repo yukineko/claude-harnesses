@@ -23,6 +23,8 @@
 mod bounded;
 #[path = "support/git_env.rs"]
 mod git_env;
+#[path = "support/scratch.rs"]
+mod scratch;
 
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
@@ -48,10 +50,10 @@ fn git(dir: &Path, args: &[&str]) {
 
 impl Fx {
     fn new() -> Fx {
-        std::fs::create_dir_all("/private/tmp/claude-askrules").unwrap();
+        std::fs::create_dir_all(scratch::scratch_path("claude-askrules")).unwrap();
         let dir = tempfile::Builder::new()
             .prefix("detector-relative-protected-")
-            .tempdir_in("/private/tmp/claude-askrules")
+            .tempdir_in(scratch::scratch_path("claude-askrules"))
             .unwrap();
         let base = dir.path().to_path_buf();
         let fx = Fx { _dir: dir, base };

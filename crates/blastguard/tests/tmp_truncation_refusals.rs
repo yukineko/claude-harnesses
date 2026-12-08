@@ -7,6 +7,8 @@
 
 #[path = "support/fixed_tmp.rs"]
 mod fixed_tmp;
+#[path = "support/scratch.rs"]
+mod scratch;
 
 #[path = "support/neutral_base.rs"]
 mod neutral_base;

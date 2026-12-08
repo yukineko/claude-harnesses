@@ -107411,3 +107411,62 @@ rev = "4a80702ef1ba7f42c0502eeb866aebf6cbb4d1bc"
 kind = "not-executed"
 executed = false
 note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"
+
+[[task]]
+id = "d24e51a8"
+title = "fugu-router harvest: fixed shared harvest-cursor.json.tmp makes concurrent harvests fail with ENOENT on rename"
+project = "/home/hiroyuki_nakayama/src/harness"
+project_unresolved = false
+tags = [
+    "fail-open",
+    "p2",
+]
+touched_files = []
+status = "done"
+notes = "実測: hook が 'replacing ~/.fugu-router/harvest-cursor.json: No such file or directory (os error 2)' を報告。harvest.rs:405-407 save_cursor が全プロセス共通の harvest-cursor.json.tmp に書いて rename するため、同時 SessionEnd の harvest 同士で tmp を奪い合う。load→modify→save も無 lock で lost update の恐れ。RED: crates/fugu-router/tests/harvest_concurrent_cursor.rs(8 並列 x 10 round、ignore 付き、--ignored で 137 件失敗、全て同一 ENOENT メッセージを再現)。単独実行では現在成功(再現は並行時のみ)。commit 0a26732f3 (branch file-bgfugu-20261207)。"
+created_at = 1796636298
+updated_at = 1796694073
+weight = 0.0
+rev = 1
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p fugu-router --test harvest_concurrent_cursor -- --ignored"
+rev = "0a26732f3276316d3d055e5e684e6e319cd2ff5a"
+observed_at = 1796636298
+detail = """
+exit 101:  in 5.10s
+
+   Compiling fugu-router v0.1.84 (/home/hiroyuki_nakayama/src/.harness-worktrees/file-bgfugu-20261207/crates/fugu-router)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.73s
+     Running tests/harvest_concurrent_cursor.rs (target/debug/deps/harvest_concurrent_cursor-04b4bd17beddae73)
+error: test failed, to rerun pass `-p fugu-router --test harvest_concurrent_cursor`"""
+
+[task.closure]
+reason = "fixed"
+
+[task.closure.green]
+runner = "cargo-test"
+cmd = "cargo test -p fugu-router --test harvest_concurrent_cursor"
+exit = 0
+passed = 1
+rev = "3b826cefcb30f231362e1d381598ade319d41ddb"
+observed_at = 1796694067
+output_digest = "sha256:c41183a804407b9806143ad512996bd760730997b39a9b5de5cdcda53c21a2a2"
+excerpt = """
+
+running 1 test
+test concurrent_harvests_on_one_home_all_succeed ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.31s
+
+   Compiling fugu-router v0.1.87 (/home/hiroyuki_nakayama/src/.harness-worktrees/session-c6019131/crates/fugu-router)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 3.61s
+     Running tests/harvest_concurrent_cursor.rs (target/debug/deps/harvest_concurrent_cursor-2c691f02edd4d6da)
+"""
+
+[task.closure.red]
+rev = "0a26732f3276316d3d055e5e684e6e319cd2ff5a"
+kind = "not-executed"
+executed = false
+note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"

@@ -1,34 +1,4 @@
 [[task]]
-id = "d24e51a8"
-title = "fugu-router harvest: fixed shared harvest-cursor.json.tmp makes concurrent harvests fail with ENOENT on rename"
-project = "/home/hiroyuki_nakayama/src/harness"
-project_unresolved = false
-tags = [
-    "fail-open",
-    "p2",
-]
-touched_files = []
-status = "pending"
-notes = "実測: hook が 'replacing ~/.fugu-router/harvest-cursor.json: No such file or directory (os error 2)' を報告。harvest.rs:405-407 save_cursor が全プロセス共通の harvest-cursor.json.tmp に書いて rename するため、同時 SessionEnd の harvest 同士で tmp を奪い合う。load→modify→save も無 lock で lost update の恐れ。RED: crates/fugu-router/tests/harvest_concurrent_cursor.rs(8 並列 x 10 round、ignore 付き、--ignored で 137 件失敗、全て同一 ENOENT メッセージを再現)。単独実行では現在成功(再現は並行時のみ)。commit 0a26732f3 (branch file-bgfugu-20261207)。"
-created_at = 1796636298
-updated_at = 1796636298
-weight = 0.0
-rev = 0
-
-[task.repro]
-outcome = "reproduced"
-cmd = "cargo test -p fugu-router --test harvest_concurrent_cursor -- --ignored"
-rev = "0a26732f3276316d3d055e5e684e6e319cd2ff5a"
-observed_at = 1796636298
-detail = """
-exit 101:  in 5.10s
-
-   Compiling fugu-router v0.1.84 (/home/hiroyuki_nakayama/src/.harness-worktrees/file-bgfugu-20261207/crates/fugu-router)
-    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.73s
-     Running tests/harvest_concurrent_cursor.rs (target/debug/deps/harvest_concurrent_cursor-04b4bd17beddae73)
-error: test failed, to rerun pass `-p fugu-router --test harvest_concurrent_cursor`"""
-
-[[task]]
 id = "a7f02504"
 title = "harness-core trust: TrustLock polling flock with a fixed 10s timeout starves waiters under contention (trust_add_failclosed flaky under load)"
 project = "/home/hiroyuki_nakayama/src/harness"

@@ -57,6 +57,19 @@ enum Pos {
     All,
     /// The destination: `-t DIR` / `--target-directory DIR`, else the last operand.
     Dest,
+    /// The last operand, `-t` being an ordinary flag (`rsync -t src dst`).
+    Last,
+    /// Every operand after the first: the mode / owner / group comes first (`chmod 600 f`,
+    /// `chown u:g f`). A dash word that is no option letter of those commands is that first
+    /// operand (`chmod -w f`).
+    Rest,
+    /// A target spelled as a keyed word (`dd of=PATH`, `sort --output=PATH`, `curl -oPATH`) or as
+    /// a flag followed by the target (`sort -o PATH`, `tar -C DIR`). The keys; a key ending in
+    /// `=` is a word prefix, any other is a flag.
+    Keyed(&'static [&'static str]),
+    /// The files of an in-place edit (`sed -i SCRIPT FILE..`, `perl -pi -e SCRIPT FILE..`): none
+    /// unless an in-place flag is present; the first operand is the script unless `-e`/`-f` gave it.
+    InPlace,
 }
 
 /// `(command, positions, options that take a value)`.
@@ -81,6 +94,41 @@ const TARGET_ROWS: &[(&str, Pos, &[&str])] = &[
         &["-m", "-o", "-g", "-S", "--mode", "--owner", "--group"],
     ),
     ("ln", Pos::Dest, &["-S", "--suffix"]),
+    // 2026-12-08 follow-up: commands that take a write target as an argument and were Allow
+    // with a variable there (docs/specs/blastguard-policy.md section 7 item 2).
+    ("chmod", Pos::Rest, &[]),
+    ("chown", Pos::Rest, &[]),
+    ("chgrp", Pos::Rest, &[]),
+    (
+        "rsync",
+        Pos::Last,
+        &[
+            "-e",
+            "--rsh",
+            "--exclude",
+            "--include",
+            "--filter",
+            "-f",
+            "--exclude-from",
+            "--include-from",
+            "--files-from",
+        ],
+    ),
+    ("dd", Pos::Keyed(&["of="]), &[]),
+    ("sort", Pos::Keyed(&["-o", "--output=", "--output"]), &[]),
+    (
+        "tar",
+        Pos::Keyed(&["-C", "--directory=", "--directory"]),
+        &[],
+    ),
+    ("curl", Pos::Keyed(&["-o", "--output"]), &[]),
+    (
+        "wget",
+        Pos::Keyed(&["-O", "--output-document=", "--output-document"]),
+        &[],
+    ),
+    ("sed", Pos::InPlace, &[]),
+    ("perl", Pos::InPlace, &[]),
 ];
 
 const MAX_SHELL_C_DEPTH: usize = 3;
@@ -181,7 +229,7 @@ fn check_command(c: &PolicyCmd, env: &HookEnv, rows: &[Row], depth: usize) -> Op
     let target_vars = c
         .write_targets
         .iter()
-        .chain(target_words(real).iter().copied())
+        .chain(target_words(real, raw_of(c, real)).iter().copied())
         .any(is_undetermined_var);
     if target_vars {
         let head = real.iter().find_map(known).unwrap_or("(command)");
@@ -386,18 +434,117 @@ fn shell_c_script(v: &[WordVal]) -> Option<String> {
     None
 }
 
-/// The words of `real` (the command after wrappers) that stand where a target path goes.
-fn target_words(real: &[WordVal]) -> Vec<&WordVal> {
+/// The source text of the words of `real`, a suffix of `c.argv` (wrappers are stripped from the
+/// front only).
+fn raw_of<'a>(c: &'a PolicyCmd, real: &[WordVal]) -> &'a [String] {
+    let off = c.argv.len().saturating_sub(real.len());
+    c.argv_raw.get(off..).unwrap_or(&[])
+}
+
+/// The words of `real` (the command after wrappers) that stand where a target path goes. `raw` is
+/// the source text of `real`'s words (parallel), for the keyed forms whose key is lost once the
+/// value is undetermined (`of=$X`).
+fn target_words<'a>(real: &'a [WordVal], raw: &[String]) -> Vec<&'a WordVal> {
     let Some(name) = real.first().and_then(known).map(basename) else {
         return Vec::new();
     };
     let args = &real[1..];
-    let mut out: Vec<&WordVal> = Vec::new();
-    // `dd of=PATH` and `sed -i FILE` spell the target inside a word / after a script; they are not
-    // in TARGET_ROWS, so a variable there stays Allow (stated gap, docs/specs section 7).
+    let raw = raw.get(1..).unwrap_or(&[]);
     let Some((_, pos, value_flags)) = TARGET_ROWS.iter().find(|(n, _, _)| *n == name) else {
-        return out;
+        return Vec::new();
     };
+    match pos {
+        Pos::Keyed(keys) => keyed_targets(args, raw, keys),
+        Pos::InPlace => in_place_targets(name, args),
+        _ => operand_targets(*pos, args, value_flags),
+    }
+}
+
+fn keyed_targets<'a>(args: &'a [WordVal], raw: &[String], keys: &[&str]) -> Vec<&'a WordVal> {
+    let mut out = Vec::new();
+    for (i, w) in args.iter().enumerate() {
+        let text = raw.get(i).map(String::as_str).unwrap_or("");
+        let text = text.trim_start_matches(['"', '\'']);
+        for key in keys {
+            if key.ends_with('=') {
+                if text.starts_with(key) {
+                    out.push(w);
+                }
+            } else if known(w) == Some(*key) || text == *key {
+                out.extend(args.get(i + 1));
+            } else if key.len() == 2 && !text.starts_with("--") && text.starts_with(key) {
+                // attached short form: `-o$X`
+                out.push(w);
+            }
+        }
+    }
+    out
+}
+
+fn in_place_targets<'a>(name: &str, args: &'a [WordVal]) -> Vec<&'a WordVal> {
+    // Letters of a short-option cluster that take the rest of the cluster / next word as a script.
+    let script_letters: &[char] = if name == "perl" {
+        &['e', 'E']
+    } else {
+        &['e', 'f']
+    };
+    let mut in_place = false;
+    let mut script_given = false;
+    let mut operands: Vec<&WordVal> = Vec::new();
+    let mut flags_done = false;
+    let mut i = 0;
+    while i < args.len() {
+        let w = &args[i];
+        i += 1;
+        let t = match known(w) {
+            Some(t) if !flags_done && t == "--" => {
+                flags_done = true;
+                continue;
+            }
+            Some(t) if !flags_done && t.starts_with('-') && t.len() > 1 => t,
+            _ => {
+                operands.push(w);
+                continue;
+            }
+        };
+        if let Some(long) = t.strip_prefix("--") {
+            let key = long.split('=').next().unwrap_or(long);
+            match key {
+                "in-place" => in_place = true,
+                "expression" | "file" => {
+                    script_given = true;
+                    if !long.contains('=') {
+                        i += 1;
+                    }
+                }
+                _ => {}
+            }
+            continue;
+        }
+        let cluster = &t[1..];
+        for (at, ch) in cluster.char_indices() {
+            if ch == 'i' {
+                in_place = true;
+                break;
+            }
+            if script_letters.contains(&ch) {
+                script_given = true;
+                if cluster[at + ch.len_utf8()..].is_empty() {
+                    i += 1;
+                }
+                break;
+            }
+        }
+    }
+    if !in_place {
+        return Vec::new();
+    }
+    let skip = usize::from(!script_given);
+    operands.into_iter().skip(skip).collect()
+}
+
+fn operand_targets<'a>(pos: Pos, args: &'a [WordVal], value_flags: &[&str]) -> Vec<&'a WordVal> {
+    let mut out: Vec<&WordVal> = Vec::new();
     let mut operands: Vec<&WordVal> = Vec::new();
     let mut dir_flag: Option<&WordVal> = None;
     let mut i = 0;
@@ -412,6 +559,12 @@ fn target_words(real: &[WordVal]) -> Vec<&WordVal> {
                 if matches!(pos, Pos::Dest) && (t == "-t" || t == "--target-directory") {
                     dir_flag = args.get(i + 1);
                     i += 1;
+                } else if matches!(pos, Pos::Rest)
+                    && !t.starts_with("--")
+                    && !t[1..].chars().all(|c| "RfHhLPvc".contains(c))
+                {
+                    // `chmod -w f`: a symbolic mode, the first operand.
+                    operands.push(w);
                 } else if value_flags.contains(&t) {
                     i += 1;
                 }
@@ -422,6 +575,7 @@ fn target_words(real: &[WordVal]) -> Vec<&WordVal> {
     }
     match pos {
         Pos::All => out.extend(operands),
+        Pos::Rest => out.extend(operands.into_iter().skip(1)),
         Pos::Dest => {
             if let Some(d) = dir_flag {
                 out.push(d);
@@ -429,6 +583,8 @@ fn target_words(real: &[WordVal]) -> Vec<&WordVal> {
                 out.push(last);
             }
         }
+        Pos::Last => out.extend(operands.last()),
+        Pos::Keyed(_) | Pos::InPlace => {}
     }
     out
 }

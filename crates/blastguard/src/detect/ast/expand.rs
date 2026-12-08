@@ -235,6 +235,9 @@ fn from_reason(why: &str) -> WordVal {
 pub struct PolicyCmd {
     /// `argv[0]` is the command word (empty for assignment-only / redirect-only commands).
     pub argv: Vec<WordVal>,
+    /// The source text of each `argv` word (parallel to `argv`), quotes included. Only for the
+    /// part of a word whose value is undetermined (`of=$X`): the parsed value has no text then.
+    pub argv_raw: Vec<String>,
     /// Write-redirect targets AS WRITTEN (not joined to the cwd).
     pub write_targets: Vec<WordVal>,
     /// Names bound by prefix assignments (`GIT_DIR=x git status`, or `X=v` alone).
@@ -259,6 +262,7 @@ pub fn policy_commands(src: &str, env: &HookEnv) -> Result<Vec<PolicyCmd>, Expan
             .iter()
             .map(|c| PolicyCmd {
                 argv: c.argv.iter().map(|w| word_val(&w.value)).collect(),
+                argv_raw: c.argv.iter().map(|w| w.raw.clone()).collect(),
                 assignment_names: c.assignments.iter().map(|(n, _)| n.clone()).collect(),
                 write_targets: c
                     .redirects

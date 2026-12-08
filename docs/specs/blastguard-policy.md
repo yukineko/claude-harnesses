@@ -220,8 +220,15 @@
    `install` `ln` の宛先（`-t`）、`>` `>>` 等の redirect。値が静的に決まらない `$X` `${X}` `$(..)`
    バッククォートは Deny（「対象パスに値が決まらない変数がある」）。`$HOME` や `X=/tmp/a && rm -rf "$X"` は
    展開して通常の判定に回す。それ以外の位置（`echo $X`、`cargo test $ARGS`）は Allow。**これは
-   「判定不能は Allow」に対する明示的で範囲の限られた例外**である。`dd of=` と `sed -i` の対象は
-   位置表（`TARGET_ROWS`）に未登録で、変数は Allow のまま（既知の穴）。
+   「判定不能は Allow」に対する明示的で範囲の限られた例外**である。対象パスの位置は位置表
+   （`TARGET_ROWS`）の行で表す: `rm` `rmdir` `unlink` `shred` `truncate` `touch` `mkdir` `tee`（全オペランド）、
+   `cp` `mv` `install` `ln`（宛先）、`rsync`（最後のオペランド）、`chmod` `chown` `chgrp`（先頭の
+   mode/owner を除くオペランド）、`dd of=`・`sort -o/--output`・`tar -C/--directory`・`curl -o/--output`・
+   `wget -O`（キー付きの語・フラグ値）、`sed -i/--in-place`・`perl -i`（スクリプトを除くファイル）。
+   `dd of=$X` と `sed -i ... $X` の穴は塞いだ（2026-12-08、`tests/target_var_holes_20261208.rs`）。
+   キー付きの語（`of=$X`）は値が決まらないと語の文字列が失われるため、`PolicyCmd.argv_raw`
+   （語の元テキスト）でキーを照合する。表に無い書き込みコマンドの変数は Allow のまま（既知の穴。
+   新しい書き込み系コマンドは表に行を足す）。
 3. **glob は全面 Deny** — 「あとglobはすべて禁止したい」。クォートされていない glob（`*` `?` `[..]`
    `**` extglob）は Bash コマンドのどの位置でも Deny。クォートされた文字列は glob ではない
    （`grep 'a.*b'`、`find . -name '*.rs'`）。判定はパーサーの語ノード（`Complexity::Glob`）で行い、

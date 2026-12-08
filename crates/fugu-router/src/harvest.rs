@@ -159,8 +159,7 @@ fn harvest(
         // Mark only after the append landed (a crash in between duplicates one
         // episode, which `import --dedup` can repair; the reverse order would
         // drop it, which nothing can).
-        cursor.entry(key.clone()).or_default().insert(sha);
-        save_cursor(&cursor_path, &cursor)?;
+        cursor = mark_harvested(&cursor_path, &key, sha)?;
     }
     Ok(recorded)
 }
@@ -397,14 +396,77 @@ fn load_cursor(path: &Path) -> Result<Cursor> {
     })
 }
 
+/// Exclusive advisory lock (`flock(2)`, blocking) on `<cursor>.lock`, held for
+/// one load-modify-save. A failure to take it is an error, never "proceed
+/// unlocked" (that would reintroduce the lost update).
+struct CursorLock {
+    _file: std::fs::File,
+}
+
+impl CursorLock {
+    fn acquire(cursor_path: &Path) -> Result<Self> {
+        if let Some(dir) = cursor_path.parent() {
+            std::fs::create_dir_all(dir).with_context(|| format!("creating {}", dir.display()))?;
+        }
+        let lock_path = cursor_path.with_extension("json.lock");
+        let file = std::fs::OpenOptions::new()
+            .create(true)
+            .truncate(false)
+            .write(true)
+            .open(&lock_path)
+            .with_context(|| format!("opening {}", lock_path.display()))?;
+        #[cfg(unix)]
+        {
+            use std::os::unix::io::AsRawFd;
+            // SAFETY: `file` is an open fd owned by this function; flock only
+            // takes an advisory lock on it.
+            let rc = unsafe { libc::flock(file.as_raw_fd(), libc::LOCK_EX) };
+            if rc != 0 {
+                bail!(
+                    "locking {}: {}",
+                    lock_path.display(),
+                    std::io::Error::last_os_error()
+                );
+            }
+            Ok(Self { _file: file })
+        }
+        #[cfg(not(unix))]
+        {
+            let _ = file;
+            bail!("no cursor lock available on this platform; refusing to update unlocked")
+        }
+    }
+}
+
+/// Record `sha` as harvested for `key` under the cursor lock, re-reading the
+/// on-disk cursor first so concurrent harvests never lose each other's marks.
+/// Returns the merged cursor.
+fn mark_harvested(path: &Path, key: &str, sha: String) -> Result<Cursor> {
+    let _lock = CursorLock::acquire(path)?;
+    let mut cursor = load_cursor(path)?;
+    cursor.entry(key.to_string()).or_default().insert(sha);
+    save_cursor(path, &cursor)?;
+    Ok(cursor)
+}
+
 fn save_cursor(path: &Path, cursor: &Cursor) -> Result<()> {
+    use std::sync::atomic::{AtomicU64, Ordering};
+    static SEQ: AtomicU64 = AtomicU64::new(0);
     if let Some(dir) = path.parent() {
         std::fs::create_dir_all(dir).with_context(|| format!("creating {}", dir.display()))?;
     }
     let body = serde_json::to_string(cursor).context("serializing the harvest cursor")?;
-    let tmp = path.with_extension("json.tmp");
+    // Process- and call-unique tmp name so writers never share a tmp file.
+    let tmp = path.with_extension(format!(
+        "json.{}.{}.tmp",
+        std::process::id(),
+        SEQ.fetch_add(1, Ordering::Relaxed)
+    ));
     std::fs::write(&tmp, body).with_context(|| format!("writing {}", tmp.display()))?;
-    std::fs::rename(&tmp, path).with_context(|| format!("replacing {}", path.display()))
+    std::fs::rename(&tmp, path).map_err(|e| {
+        let _ = std::fs::remove_file(&tmp);
+        anyhow::Error::new(e).context(format!("replacing {}", path.display()))
+    })
 }
 
 // ---- failure marker ----------------------------------------------------------

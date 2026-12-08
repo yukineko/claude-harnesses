@@ -146,18 +146,7 @@ fn subagent_repeated_deny_stays_deny() {
 
 /// Like `verdict`, but sends `raw` verbatim as the stdin payload.
 fn verdict_raw(home: &PathBuf, raw: &str) -> String {
-    let bin = env!("CARGO_BIN_EXE_blastguard");
-    let mut hook = Command::new(bin);
-    hook.env("HOME", home)
-        .env("CLAUDE_CODE_SESSION_ID", "sessRaw")
-        .env("CLAUDECODE", "1")
-        .env("CLAUDE_CODE_ENTRYPOINT", "cli")
-        .env_remove("BLASTGUARD_ASK")
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped());
-    let out = bounded::run_bounded(&mut hook, raw.as_bytes(), bounded::HOOK_DEADLINE);
-    let stdout = String::from_utf8_lossy(&out.stdout).into_owned();
+    let stdout = raw_stdout(home, raw);
     if stdout.trim().is_empty() {
         return "allow".to_string();
     }
@@ -174,11 +163,39 @@ fn verdict_raw(home: &PathBuf, raw: &str) -> String {
         .unwrap_or_else(|| panic!("no permissionDecision in {stdout}"))
 }
 
-/// CONTROL: an unreadable payload on the main thread asks (the interactive env).
+/// Run the real binary with `raw` verbatim on stdin and return its raw stdout.
+fn raw_stdout(home: &PathBuf, raw: &str) -> String {
+    let bin = env!("CARGO_BIN_EXE_blastguard");
+    let mut hook = Command::new(bin);
+    hook.env("HOME", home)
+        .env("CLAUDE_CODE_SESSION_ID", "sessRaw")
+        .env("CLAUDECODE", "1")
+        .env("CLAUDE_CODE_ENTRYPOINT", "cli")
+        .env_remove("BLASTGUARD_ASK")
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
+    let out = bounded::run_bounded(&mut hook, raw.as_bytes(), bounded::HOOK_DEADLINE);
+    String::from_utf8_lossy(&out.stdout).into_owned()
+}
+
+/// CONTROL (ruling 2026-12-08: Permission Ask is to be eradicated): an
+/// unreadable payload on the main thread does NOT ask; it is a deny carrying
+/// the "former Ask, denied for autonomous operation" mark.
 #[test]
-fn main_thread_unreadable_payload_asks() {
+fn main_thread_unreadable_payload_is_denied_not_asked() {
     let home = scratch_home("raw-main");
-    assert_eq!(verdict_raw(&home, r#"{"tool_name":"Bash","tool_in"#), "ask");
+    let stdout = raw_stdout(&home, r#"{"tool_name":"Bash","tool_in"#);
+    let doc: serde_json::Value = serde_json::from_str(stdout.trim())
+        .unwrap_or_else(|e| panic!("stdout is not JSON ({e}): {stdout}"));
+    assert_eq!(
+        doc["hookSpecificOutput"]["permissionDecision"], "deny",
+        "main thread must deny, never ask: {stdout}"
+    );
+    assert!(
+        stdout.contains("former Ask, denied for autonomous operation"),
+        "the deny must carry the former-Ask mark: {stdout}"
+    );
 }
 
 /// An unreadable payload that still shows a raw agent_id key is a subagent:

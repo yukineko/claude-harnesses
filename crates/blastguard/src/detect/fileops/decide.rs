@@ -14,7 +14,10 @@
 //! here for these verbs, so the engine (not the dispatcher) decides it and the
 //! shadow composition sees its rule id.
 
-use super::super::{rm::dd_of_operands, scratch_tree::cp_recursive_verdict, system_paths, tee};
+use super::super::{
+    harm_mark::harms_system_in, rm::dd_of_operands, scratch_tree::cp_recursive_verdict,
+    system_paths, tee,
+};
 use super::{
     chmod_mode_and_targets, chown_owner_and_targets, copy_move_verdict, home_asset_deny,
     is_recursive_copy, legacy_copy_args, mode_removes_exec, mode_removes_read, parse_copy_args,
@@ -382,14 +385,95 @@ fn truncate_stage(rest: &[&str], ctx: &Ctx<'_>) -> Stage {
 fn dd_stage(rest: &[&str], ctx: &Ctx<'_>) -> Stage {
     if tee::known_allow("dd", rest, ctx) {
         Stage::word(class::KNOWN_ALLOW, String::new())
-    } else if dd_of_operands(rest, ctx.scope.home_real()).writes() {
-        Stage::word(
-            class::DD_OF_WRITE,
-            "dd with of= writes raw bytes over a device/file",
-        )
     } else {
+        let of = dd_of_operands(rest, ctx.scope.home_real());
+        // Disk destruction is a write to a DEVICE (policy 2b). An `of=` whose value
+        // the text does not determine stays refused (target-variable rule).
+        if of.undetermined || of.targets.iter().any(|t| dd_target_is_device(t)) {
+            return Stage::word(
+                class::DD_OF_WRITE,
+                "dd with of= writes raw bytes over a device (or a target that cannot be determined)",
+            );
+        }
+        // An ordinary file target is an ordinary write: only the protected /
+        // home-asset classes (the way `truncate_stage` classifies its targets) apply.
+        for op in &of.targets {
+            if harms_system_in(ctx, "dd", op, false) {
+                return Stage::word(
+                    class::DD_OF_WRITE,
+                    "dd with of= writes raw bytes over a system path",
+                );
+            }
+            if let Some(d) = protected_disarm_deny(ctx, "dd", op) {
+                return Stage::tagged(class::PROTECTED_DISARM_DENY, class::PROTECTED_DISARM_ASK, d);
+            }
+            if let Some(d) = protected_tree_deny(ctx, "dd", op) {
+                return Stage::tagged(class::PROTECTED_TREE_DENY, class::PROTECTED_TREE_ASK, d);
+            }
+            if let Some(d) = home_asset_deny(ctx, "dd", op) {
+                return Stage::tagged(class::HOME_ASSET_DENY, class::HOME_ASSET_ASK, d);
+            }
+            if crate::exclude::is_protected_path(op) {
+                return Stage::tagged(
+                    class::PROTECTED_DISARM_DENY,
+                    class::PROTECTED_DISARM_ASK,
+                    Decision::deny(format!(
+                        "dd overwrites a protected gate/config path ({op}) — it controls which \
+hooks, gates or policies run, so blastguard refuses"
+                    )),
+                );
+            }
+        }
         Stage::clean()
     }
+}
+
+/// Pseudo devices `dd of=` may name harmlessly (they hold no disk data).
+const PSEUDO_DEVICES: &[&str] = &[
+    "null", "zero", "full", "random", "urandom", "stdout", "stderr", "stdin", "tty",
+];
+
+/// True when a `dd of=` value names a device that can hold data: a lexically
+/// normalised `/dev/<name>` that is not a pseudo device, or an existing path that
+/// resolves (symlinks followed) to a block / character device other than those.
+fn dd_target_is_device(of: &str) -> bool {
+    let mut parts: Vec<&str> = Vec::new();
+    for seg in of.split('/') {
+        match seg {
+            "" | "." => {}
+            ".." => {
+                parts.pop();
+            }
+            s => parts.push(s),
+        }
+    }
+    let lexical_dev = of.starts_with('/') && parts.first() == Some(&"dev");
+    if lexical_dev {
+        let rest = &parts[1..];
+        let pseudo = match rest {
+            [name] => PSEUDO_DEVICES.contains(name),
+            ["fd", n] => n.bytes().all(|b| b.is_ascii_digit()),
+            _ => false,
+        };
+        return !pseudo;
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::FileTypeExt;
+        if let Ok(meta) = std::fs::metadata(of) {
+            let ft = meta.file_type();
+            if ft.is_block_device() || ft.is_char_device() {
+                // Resolved device that is not under a pseudo name: refuse.
+                return std::fs::canonicalize(of)
+                    .map(|p| {
+                        let p = p.to_string_lossy().into_owned();
+                        !PSEUDO_DEVICES.iter().any(|n| p == format!("/dev/{n}"))
+                    })
+                    .unwrap_or(true);
+            }
+        }
+    }
+    false
 }
 
 /// `chmod`: recursive = the shape of the command (a safe root itself is

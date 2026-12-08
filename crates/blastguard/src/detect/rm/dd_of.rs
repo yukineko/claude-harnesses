@@ -22,14 +22,6 @@ pub(in crate::detect) struct DdOfOperands {
     pub(in crate::detect) undetermined: bool,
 }
 
-impl DdOfOperands {
-    /// True when `dd` (may) write through `of=`: a known `of=` word, or an
-    /// undetermined word that could be one.
-    pub(in crate::detect) fn writes(&self) -> bool {
-        self.undetermined || !self.targets.is_empty()
-    }
-}
-
 /// The `of=` reading `dd` is classified by (`fileops/decide.rs`, `dd_stage`; the
 /// verdict is `rules/fileops.toml`'s). Stage S6-5 (user ruling 2026-11-20): a Known
 /// Allow target set is retired before this reading. It is read from the

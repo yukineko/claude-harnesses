@@ -176,7 +176,9 @@ const ENGINE_ALREADY_MARKED_ROWS: &[&str] = &[
 const NON_SYSTEM_DENY_ROWS: &[&str] = &[
     "truncate -s 0 /tmp/x",
     "shred /tmp/x",
-    "dd if=/dev/zero of=/tmp/x count=1",
+    // 2026-12-08: `dd of=<regular file>` is Allow (policy 2b: disk destruction = device
+    // write); the undetermined-target dd Deny is the plain shape Deny this row now pins.
+    "dd if=/dev/zero of=$X count=1",
     "rm -rf /tmp/x",
     "chmod -R 777 /tmp/x",
     "find /tmp/x -delete",

@@ -52,7 +52,7 @@ id       = "fileops-protected-disarm"
 decision = "deny"
 reason   = "{fileops.detail}"
 [rule.match]
-tool_any = ["unlink", "rmdir", "chmod"]
+tool_any = ["unlink", "rmdir", "chmod", "truncate"]
 "fileops.classes" = ["protected_disarm_deny"]
 
 [[rule]]
@@ -60,7 +60,7 @@ id       = "fileops-protected-tree"
 decision = "deny"
 reason   = "{fileops.detail}"
 [rule.match]
-tool_any = ["unlink", "rmdir", "chmod"]
+tool_any = ["unlink", "rmdir", "chmod", "truncate"]
 "fileops.classes" = ["protected_tree_deny"]
 
 [[rule]]
@@ -68,7 +68,7 @@ id       = "fileops-protected-glob"
 decision = "deny"
 reason   = "{fileops.detail}"
 [rule.match]
-tool_any = ["unlink", "rmdir", "chmod"]
+tool_any = ["unlink", "rmdir", "chmod", "truncate"]
 "fileops.classes" = ["protected_glob_deny"]
 
 [[rule]]

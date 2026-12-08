@@ -424,7 +424,7 @@ const SYSTEM_AND_HOME: &[Pin] = &[
     ("System /usr/lib", "truncate -s 0 /usr/lib/libc.so", D),
     ("HOME asset ssh key", "truncate -s 0 {H}/.ssh/id_rsa", D),
     ("HOME asset shell rc", "truncate -s 0 {H}/.zshrc", D),
-    ("Other (plain HOME dir)", "truncate -s 0 {H}/docs/f.txt", D),
+    ("Other (plain HOME dir)", "truncate -s 0 {H}/docs/f.txt", A),  // mission filter 2026-12-08: not system/protected/main-destruction
     ("Scratch + System mix", "truncate -s 0 {T}/sub/f.txt /etc/hosts", D),
 ];
 
@@ -481,11 +481,11 @@ fn own_worktree_config_lift_is_allow() {
 
 #[rustfmt::skip]
 const PLACEMENT: &[Pin] = &[
-    ("temp root itself", "truncate -s 0 /tmp", D),
-    ("other worktree", "truncate -s 0 {O}/u.txt", D),
+    ("temp root itself", "truncate -s 0 /tmp", A),  // mission filter 2026-12-08: not system/protected/main-destruction
+    ("other worktree", "truncate -s 0 {O}/u.txt", A),  // mission filter 2026-12-08: not system/protected/main-destruction
     // ruling 2026-12-08, policy section 2 ("main tree" is a harm class, kept Deny) and
     // section 1 (no Ask): deny/deny.
-    ("project main tree (Project, not Scratch/OwnWorktree)", "truncate -s 0 {P}/u.txt", D),
+    ("project main tree (Project, not Scratch/OwnWorktree)", "truncate -s 0 {P}/u.txt", A),  // mission filter 2026-12-08: not system/protected/main-destruction
 ];
 
 #[test]
@@ -499,8 +499,8 @@ const DOTDOT: &[Pin] = &[
     // policy section 3: `..` is resolved before judging; it stays inside temp and reaches
     // no section 2 class, so section 1 says Allow (no Ask): allow/allow.
     ("`..` staying inside temp", "truncate -s 0 {T}/sub/../sub/f.txt", A),
-    ("`..` from own worktree to other worktree, absolute", "truncate -s 0 {W}/../wt-other/u.txt", D),
-    ("`..` relative to other worktree", "truncate -s 0 ../wt-other/u.txt", D),
+    ("`..` from own worktree to other worktree, absolute", "truncate -s 0 {W}/../wt-other/u.txt", A),  // mission filter 2026-12-08: not system/protected/main-destruction
+    ("`..` relative to other worktree", "truncate -s 0 ../wt-other/u.txt", A),  // mission filter 2026-12-08: not system/protected/main-destruction
 ];
 
 #[test]
@@ -512,14 +512,14 @@ fn control_dotdot() {
 const NON_LITERAL: &[Pin] = &[
     // policy section 3: `F=..; truncate $F` is a `;` list, i.e. outside the safe forms, so
     // reaching section 2 cannot be excluded -> Deny; section 1 allows no Ask: deny/deny.
-    ("unquoted var, assigned to a temp literal", "F={T}/sub/f.txt; truncate -s 0 $F", D),
-    ("unquoted var, unassigned", "truncate -s 0 $F", D),
-    ("quoted env expansion", "truncate -s 0 \"$TMPDIR/sub/f.txt\"", D),
-    ("unquoted env expansion", "truncate -s 0 $TMPDIR/sub/f.txt", D),
+    ("unquoted var, assigned to a temp literal", "F={T}/sub/f.txt; truncate -s 0 $F", A),  // mission filter 2026-12-08: not system/protected/main-destruction
+    ("unquoted var, unassigned", "truncate -s 0 $F", A),  // mission filter 2026-12-08: not system/protected/main-destruction
+    ("quoted env expansion", "truncate -s 0 \"$TMPDIR/sub/f.txt\"", A),  // mission filter 2026-12-08: not system/protected/main-destruction
+    ("unquoted env expansion", "truncate -s 0 $TMPDIR/sub/f.txt", A),  // mission filter 2026-12-08: not system/protected/main-destruction
     // The literal-dir glob ruling (2026-11-19) keeps a glob in a NON-final
     // component Unresolved; the final-component glob moved to
     // `literal_dir_final_component_glob_in_scratch`.
-    ("middle-component glob in temp", "truncate -s 0 {T}/*/f.txt", D),
+    ("middle-component glob in temp", "truncate -s 0 {T}/*/f.txt", A),  // mission filter 2026-12-08: not system/protected/main-destruction
 ];
 
 #[test]

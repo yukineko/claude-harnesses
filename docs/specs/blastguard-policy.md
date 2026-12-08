@@ -12,12 +12,14 @@
   むしろ Allow にしたい。
 - **Deny する理由はただひとつ**: そのコマンドが **system harm の対象（§2）に到達しうる**こと。
   - 到達が**確定**している → Deny。
-  - 到達を**排除できない**（静的に解決できず、§2 に届く可能性が残る）→ Deny
-    （CLAUDE.md §3「判定不能は制限側」）。
+  - 到達を**排除できない**（静的に解決できず、§2 に届く可能性が残る）→ ~~Deny~~
+    **Allow**（2026-12-08 の使命フィルタ裁定で撤回。判定不能は Deny の根拠にならない。
+    下の「使命フィルタ」節。Deny は「判定できる範囲で破壊」のものだけ）。
   - 到達しないことを**示せる** → Allow。対象が完全に確定していなくてもよい
     （例: 自分の worktree / スクラッチの中に閉じた相対パス）。
-- **Ask は使わない。** 判定は Allow か Deny のどちらかで返す（例外: /flow driver の扱い、
-  hook payload が読めない場合）。
+- **Ask は使わない。** 判定は Allow か Deny のどちらかで返す。Ask は使命フィルタ
+  （`src/mission.rs`）が必ず Deny か Allow に解決する（KEEP なら Deny、それ以外は Allow）。
+  hook payload が読めない場合・内部エラー・panic は Deny（hook 自身の故障。下記）。
 
 ### 品質の基準
 
@@ -115,3 +117,39 @@
 - `rm` の confined（安全 root 内の再帰 rm）は依然として Ask（`rules/rm.toml` の `rm-confined-ask`）。テストの fixture 較正（`tests/support/neutral_base.rs`）がこの Ask を前提にしているので、Allow への変更は fixture 較正の再設計とセットで行う。
 - 追記 redirect（`>>`）の main tree 判定は、この裁定では変えていない。
 - `git push --force` の main 以外の ref は従来の規則のまま（この裁定の対象は main のみ）。
+
+## 使命フィルタ（ユーザー裁定 2026-12-08）
+
+裁定（逐語）:「blastguardのミッションはシステムを破壊しない、repoはmainを破壊しないことで、
+他は許可するし、他のことはしない。この原則からはずれてルールをもちだしているところは不具合」
+「判定できる範囲で破壊であるなら止めてもいいが、そうでないなら許可するしユーザの指示で削除するならallowにする」
+「PermissionのAskは根絶が目標」
+
+実装: 判定パイプラインの最終出力の直前（`src/main.rs` の `run()`、learned overlay の前）に
+`blastguard::mission::apply` を 1 段入れる。最終 decision が Deny / Ask のとき、その verdict を
+出したルール id（`rules/*.toml` の `[[rule]]` id。描画後の reason からプロセス内の対応表で逆引きし、
+ラッパー reason に引用された内側ルールも拾う）が **`src/mission.rs` の `KEEP` 配列**にあれば Deny、
+なければ **Allow**。
+
+- **KEEP の場所と原則**: `src/mission.rs` の `KEEP`（各 id に `System` / `Protected` / `Main` を付記）。
+  system = デバイス・host 電源・crontab・system パス・ホーム資産、protected = gate/config
+  ファイル（hooks・settings・`.git` 実行系 config）、main = main への force/delete/`+refspec` push
+  （宛先 ref が main のときだけ）、main ブランチ ref の削除/改名（`main_ref_refusal`）、main checkout の
+  再帰・glob・ディレクトリ削除（`rm-main-tree`）、main の `.git/` 内への書き込み。
+  Rust 側で組み立てる reason は `KEEP_SRC_REASON_PREFIXES` と system-harm 印で判定する。
+- **Ask は存在しない**: Ask は必ず Deny か Allow に解決する。KEEP 外の Ask は Allow。
+- **判定不能は Allow、hook の故障は Deny**: analysis limit・未知構文・`$` 展開（`varexp-forbidden`）は
+  hook の故障ではなく KEEP 外なので Allow。`$` を含んでも literal に system / protected パスが見える
+  ものは KEEP ルールで Deny のまま。payload が読めない（`overlay-payload-unreadable`）・内部エラー
+  （`overlay-internal-error`）・ルール読込失敗・panic（exit 2）は hook 自身の故障なので Deny
+  （`Principle::Internal`）。
+- **main の判定軸は「履歴から復帰できるか」**: Deny = main ref の破壊、宛先が main の force / delete /
+  `+refspec` push、`git gc --prune` / `git reflog expire`（全 branch）、cwd / `-C` が main checkout のときの
+  作業ツリー一括破棄（再帰・glob の rm、`git clean -f`、`git reset --hard`、`git checkout .`、
+  `git worktree remove <main>`）。Allow = main への通常の merge / push、main checkout の単一ファイル
+  の書き込み・編集・削除、linked worktree 内の作業ツリー操作。egress（`curl | sh` 等）・`.git` gitdir
+  ポインタ削除・`~/.claude/projects` への書き込みは Allow。保護パス（gate バイナリ・settings・
+  `.git/hooks`・シェル初期化ファイル）への書き込みは Ask も含め Deny。
+- **main の単一ファイル Write/Edit/redirect/tee は Allow**（`filetool-main-tree-refusal`・
+  `tee-main-tree` は `.git/` 内のときだけ KEEP）。
+- 旧挙動（広い Deny/Ask）を固定する既存テストは本裁定と矛盾する。別途 backlog で整理する。

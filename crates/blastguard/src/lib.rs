@@ -49,6 +49,7 @@ pub mod hookio;
 pub mod interactive;
 pub mod learned;
 pub mod main_tree;
+pub mod mission;
 pub mod model;
 pub mod protection;
 pub mod reversible;

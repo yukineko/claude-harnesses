@@ -112,7 +112,7 @@ const BUNDLED_REDIRECT: &str = include_str!("../../rules/redirect.toml");
 const BUNDLED_ANALYSIS_LIMIT: &str = include_str!("../../rules/analysis_limit.toml");
 /// 同梱の pipeline_overlay ルール (mig-c4-pipeline-overlay)。同上。
 mod ask_id;
-pub use ask_id::ask_rule_id;
+pub use ask_id::{ask_rule_entries, ask_rule_id, deny_rule_entries};
 
 const BUNDLED_PIPELINE_OVERLAY: &str = include_str!("../../rules/pipeline_overlay.toml");
 /// Bundled ast_table rules (mig-c9-ast-table). Same contract as above.
@@ -1129,7 +1129,11 @@ impl Rule {
                 ask_id::record(&why, &self.id);
                 Decision::Ask(why)
             }
-            Kind::Deny => Decision::Deny(view.render(&self.reason)),
+            Kind::Deny => {
+                let why = view.render(&self.reason);
+                ask_id::record_deny(&why, &self.id);
+                Decision::Deny(why)
+            }
         }
     }
 }

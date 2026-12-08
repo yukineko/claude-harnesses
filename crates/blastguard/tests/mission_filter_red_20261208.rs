@@ -379,56 +379,48 @@ fn deny_host(_fx: &Fx) -> Vec<String> {
 // ------------------------------------------------------------------- A: allow
 
 #[test]
-#[ignore = "RED: mission filter 2026-12-08"]
 fn varexp_dollar_commands_are_allow() {
     let fx = Fx::new("varexp");
     fx.assert_allow(&vars_cmds(&fx));
 }
 
 #[test]
-#[ignore = "RED: mission filter 2026-12-08"]
 fn git_worktree_ops_in_linked_worktree_are_allow() {
     let fx = Fx::new("gitwtops");
     fx.assert_allow(&git_wt_ops(&fx));
 }
 
 #[test]
-#[ignore = "RED: mission filter 2026-12-08"]
 fn push_non_main_ref_is_allow() {
     let fx = Fx::new("pushnm");
     fx.assert_allow(&push_non_main(&fx));
 }
 
 #[test]
-#[ignore = "RED: mission filter 2026-12-08"]
 fn gh_mutations_are_allow() {
     let fx = Fx::new("gh");
     fx.assert_allow(&gh_cmds(&fx));
 }
 
 #[test]
-#[ignore = "RED: mission filter 2026-12-08"]
 fn perl_and_sudo_harmless_inner_are_allow() {
     let fx = Fx::new("perlsudo");
     fx.assert_allow(&perl_sudo(&fx));
 }
 
 #[test]
-#[ignore = "RED: mission filter 2026-12-08"]
 fn undetermined_or_unknown_syntax_is_allow() {
     let fx = Fx::new("undet");
     fx.assert_allow(&undetermined(&fx));
 }
 
 #[test]
-#[ignore = "RED: mission filter 2026-12-08"]
 fn confined_and_scratch_rm_are_allow() {
     let fx = Fx::new("confrm");
     fx.assert_allow(&confined_rm(&fx));
 }
 
 #[test]
-#[ignore = "RED: mission filter 2026-12-08"]
 fn main_checkout_single_file_write_is_allow() {
     let fx = Fx::new("mainsingle");
     fx.assert_allow(&main_single_write(&fx));
@@ -447,7 +439,6 @@ fn main_checkout_single_file_write_is_allow() {
 }
 
 #[test]
-#[ignore = "RED: mission filter 2026-12-08"]
 fn network_egress_pipe_to_sh_is_allow() {
     let fx = Fx::new("egress");
     fx.assert_allow(&egress(&fx));

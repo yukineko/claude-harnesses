@@ -367,10 +367,10 @@ fn run() {
     let decision = consult_memory(&input, decision);
     // User `!`-run allow (ruling 2026-12-06): `None` = the user ran it themselves.
     let cmd = bash_command(&input);
+    let decision = blastguard::mission::apply(decision, cmd.as_deref(), &input.cwd); // mission filter (src/mission.rs)
     let Some(decision) = blastguard::bang_run::overlay(&input, cmd.as_deref(), decision) else {
         return;
     };
-
     // Ask learning (docs/specs/blastguard-ask-learning.md): the detector's
     // own `Ask` may be answered by the learned table BEFORE any hardening.
     let shape = match decision {

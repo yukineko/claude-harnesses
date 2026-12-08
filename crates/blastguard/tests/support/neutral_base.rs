@@ -388,11 +388,8 @@ fn fnv1a(bytes: &[u8]) -> u64 {
     h
 }
 
-/// The prefix of every former Ask printed as a deny (ruling 2026-12-04).
-const FORMER_ASK_MARK: &str = "former Ask, denied for autonomous operation";
-
-/// The two calibration probes (module docs): outside the cwd exactly Deny,
-/// inside the cwd exactly Ask.
+/// The calibration probes (module docs): under the mission filter (ruling
+/// 2026-12-08) both `rm -rf` probes must be Allow at a neutral base.
 fn calibrate(lexical: &Path) -> Result<(), String> {
     // Per test binary, so two binaries calibrating the same base never share it.
     let calib = lexical.join(concat!("calibration-", env!("CARGO_CRATE_NAME")));
@@ -407,31 +404,19 @@ fn calibrate(lexical: &Path) -> Result<(), String> {
     std::fs::write(victim.join("f"), "x").map_err(|e| format!("write: {e}"))?;
     std::fs::write(inner.join("f"), "x").map_err(|e| format!("write: {e}"))?;
 
-    let outside = run_probe(&calib, &proj, &home, &victim)?;
-    // re-anchored: ruling 2026-12-04 Ask eradication. A former Ask is now printed
-    // as a deny carrying FORMER_ASK_MARK, so "outside is Deny" means a deny
-    // WITHOUT the mark (a true Deny) and "inside is the confined Ask" means a
-    // deny WITH the mark.
-    if !outside.contains(r#""permissionDecision":"deny""#) || outside.contains(FORMER_ASK_MARK) {
-        return Err(if outside.trim().is_empty() {
-            "calibration `rm -rf <outside>/victim` was Allow (an enclosing worktree root, or ignored build output in a git work tree?)".into()
-        } else {
-            format!(
-                "calibration `rm -rf <outside>/victim` was not Deny (a temp safe root?): {}",
-                outside.trim()
-            )
-        });
-    }
-    let inside = run_probe(&calib, &proj, &home, &inner)?;
-    if !(inside.contains(r#""permissionDecision":"deny""#) && inside.contains(FORMER_ASK_MARK)) {
-        return Err(if inside.trim().is_empty() {
-            "calibration `rm -rf <cwd>/inner` was Allow, expected the confined Ask (an enclosing worktree root or allow class?)".into()
-        } else {
-            format!(
-                "calibration `rm -rf <cwd>/inner` was not Ask (the location itself is refused, e.g. a system directory?): {}",
-                inside.trim()
-            )
-        });
+    // Mission filter (ruling 2026-12-08): an `rm -rf` outside a system path, a
+    // protected path or main is Allow everywhere, so a neutral base is exactly one
+    // where BOTH probes are Allow (no output). Any deny means the location itself
+    // is refused (a system directory, a protected path, ...), which would make
+    // every Allow assertion fail for the wrong reason.
+    for (what, target) in [("<outside>/victim", &victim), ("<cwd>/inner", &inner)] {
+        let out = run_probe(&calib, &proj, &home, target)?;
+        if !out.trim().is_empty() {
+            return Err(format!(
+                "calibration `rm -rf {what}` was not Allow (the location itself is refused, e.g. a system directory?): {}",
+                out.trim()
+            ));
+        }
     }
     Ok(())
 }

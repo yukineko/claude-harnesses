@@ -332,6 +332,39 @@ fn truncate_stage(rest: &[&str], ctx: &Ctx<'_>) -> Stage {
     if tee::known_allow("truncate", rest, ctx) {
         return Stage::word(class::KNOWN_ALLOW, String::new());
     }
+    // Mission filter (ruling 2026-12-08): the generic shape Deny below is dropped
+    // for ordinary files, so a truncate that empties a protected / home-asset
+    // target must be classified here, the way `unlink_stage` classifies `rm`.
+    for op in positional_operands(
+        rest,
+        &["-s", "--size", "-r", "--reference", "-o", "--io-blocks"],
+    ) {
+        if let Some(d) = protected_disarm_deny(ctx, "truncate", op) {
+            return Stage::tagged(class::PROTECTED_DISARM_DENY, class::PROTECTED_DISARM_ASK, d);
+        }
+        if let Some(d) = protected_tree_deny(ctx, "truncate", op) {
+            return Stage::tagged(class::PROTECTED_TREE_DENY, class::PROTECTED_TREE_ASK, d);
+        }
+        if let Some(d) = protected_glob_deny("truncate operand", op) {
+            return Stage::tagged(class::PROTECTED_GLOB_DENY, class::PROTECTED_GLOB_ASK, d);
+        }
+        if let Some(d) = home_asset_deny(ctx, "truncate", op) {
+            return Stage::tagged(class::HOME_ASSET_DENY, class::HOME_ASSET_ASK, d);
+        }
+        // `protected_disarm_deny` lifts protected paths inside the own worktree
+        // checkout; `known_allow` above already returned for the lifted ones, so a
+        // protected path that reaches here (e.g. `.claude/settings*.json`) stays refused.
+        if crate::exclude::is_protected_path(op) {
+            return Stage::tagged(
+                class::PROTECTED_DISARM_DENY,
+                class::PROTECTED_DISARM_ASK,
+                Decision::deny(format!(
+                    "truncate disarms a protected gate/config path ({op}) without writing to it \
+— it controls which hooks, gates or policies run, so blastguard refuses"
+                )),
+            );
+        }
+    }
     Stage::shape(shape_deny_or_confined_ask(
         ctx,
         "truncate",

@@ -1492,10 +1492,13 @@ fn analyze_segment_with(
             // A whole-word Deny (sudo/su/doas, ...) hides the wrapped command.
             // Judge that command on its own too: when IT is a system-harm Deny
             // the harm mark must survive (a marked Deny is never downgraded on
-            // repeat). Otherwise the whole-word Deny stands unchanged.
+            // repeat). Any other Deny of the wrapped command also wins over the whole-word
+            // Deny: the mission filter drops the (non-KEEP) whole-word reason, so returning it
+            // would hide a KEEP Deny such as `sudo mkfs /dev/sda1` (user ruling 2026-12-08:
+            // system harm is Deny through any wrapper). Otherwise the whole-word Deny stands.
             if !deny.is_system_harm() {
                 let inner = analyze_segment_with(seg, depth, line, seg_idx, ctx, true);
-                if inner.is_system_harm() {
+                if inner.is_system_harm() || inner.is_deny() {
                     return inner;
                 }
             }

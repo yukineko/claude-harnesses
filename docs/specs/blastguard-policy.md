@@ -41,6 +41,7 @@
 | 保護された gate / config | ハーネスの gate・hook・ルール定義（`crates/blastguard/rules/` 等）、`.claude/settings*.json`、`.githooks/` |
 | シェル初期化ファイル | `~/.zshrc`、`~/.bashrc`、`~/.profile` 等 |
 | git の実行系設定 | `.git/hooks/**`、`.git/config` |
+| ディスク・パーティション・FS を壊すコマンド | `fdisk` `sfdisk` `cfdisk` `gdisk` `cgdisk` `sgdisk` `parted`（語ごと。`-l` も Deny）、`mkfs*` `mke2fs` `mkswap` `newfs*` `format`、`diskutil eraseDisk/eraseVolume/zeroDisk/secureErase/partitionDisk/reformat`、`wipefs`、`blkdiscard`、`hdparm --security-erase`、`dd of=/dev/<disk>`・`> /dev/disk*` `/dev/sd*` `/dev/nvme*`。Deny ＋ reason に `! cd <cwd> && <コマンド>` を提示し、Claude は代わりに実行せずユーザーが `!` で決める。`diskutil list/info`・`ls /dev` は Allow |
 
 **害ではない（Allow）もの** — 明示しておく:
 
@@ -53,15 +54,14 @@
   （対象が §2 に届かない限り）。
 - `gh` の変更系（`gh workflow run` 等）。GHA を明示依頼なしに動かさないのは運用規範であって
   blastguard の判定ではない。
-- `$VAR` / `$(...)` を含む形（安全な形の中にある限り。§3）。
+- `$VAR` / `$(...)` を含む形（§2 に届くと確定しない限り。§3）。
 - `.` / `source`、interpreter の実行（`python3 file.py`、`python3 -m pytest` 等）。
 
 ## 3. 対象が確定しないときの到達判定
 
 | 形 | 判定 |
 |---|---|
-| 安全な形（単純コマンド、`cd <literal> &&`、`&&` 連鎖、純粋な reader へのパイプ）の中の `$VAR` / `$(...)` | 展開後の値が §2 に届きうる位置（rm・書き込みの対象）に無ければ Allow |
-| 安全な形の外（subshell、関数定義、brace group、未展開のブレース、eval 類） | §2 に届く可能性を排除できないので Deny |
+| `$VAR` / `$(...)`、subshell、関数定義、brace group、未展開のブレース | 展開後の値が §2 に届くと**確定**したときだけ Deny。確定しなければ Allow（「安全な形の外は Deny」という allowlist 由来の行は 2026-12-08「allowlistは廃止」で撤去） |
 | `eval "..."` | 中身を解決できず、書き込み・削除を含みうる → Deny |
 | interpreter のプログラム文字列（`python3 -c`、`awk`、`ruby -e`、`node -e` 等） | **文字列を字面のまま検査**し、§2 のパスが含まれていれば Deny。構文解析はしない（2026-12-08 裁定） |
 | heredoc・引用文字列の中のテキスト | データとして扱い、判定しない（上の interpreter 文字列を除く） |
@@ -89,6 +89,9 @@
 - 判定不能（`/tmp` の別名、同一コマンド内の symlink、eval の中）は Deny、main 作業ツリーの破壊は Allow
 - 「システムに害がある、かもしれない、ならdeny、明晰にするようにしないといけない」
 - 「blastguardの指針として記録、記述しておいて」
+- 「あとcommandはallowlistにしていたがこれを廃止し、denylistにする」
+- 「fdiskとかformatとか、そういうのをまずは禁止していって」
+- 「そういうのは禁止にいれて、要求したときに!で内容をだすような運用にしたい」
 
 実装の現状（2026-12-08 時点）: main の blastguard は旧挙動のまま。指針への移行作業はブランチ
 `wip/blastguard-discard-20261208` と intake 24cf39a3 / acbbc01f / 223f1998 / d817be98 で進める。
@@ -139,67 +142,34 @@
   Rust 側で組み立てる reason は `KEEP_SRC_REASON_PREFIXES` と system-harm 印で判定する。
 - **Ask は存在しない**: Ask は必ず Deny か Allow に解決する。KEEP 外の Ask は Allow。
 - **判定不能は Allow、hook の故障は Deny**: analysis limit は hook の故障ではなく KEEP 外なので Allow
-  （未知構文・`$` 展開は下の「安全形の allowlist」で前段 Deny、2026-12-08 裁定・225d0cdf）。payload が読めない（`overlay-payload-unreadable`）・内部エラー
+  （未知構文・`$` 展開も KEEP 外なので Allow）。payload が読めない（`overlay-payload-unreadable`）・内部エラー
   （`overlay-internal-error`）・ルール読込失敗・panic（exit 2）は hook 自身の故障なので Deny
   （`Principle::Internal`）。
-- **【現在停止中】** 下記の安全形 allowlist は `mission::SAFE_SHAPE_ENFORCED = false` で**適用を停止**している
-  （ユーザー裁定 2026-12-08「最適化するまで動かないのも大問題」: 0.2.1539 が全セッションの日常作業を止めたため）。
-  現在の判定は使命フィルタ（system / 保護パス / main / 内部エラーだけ Deny）のみ。下の記述は再開時の仕様であり、
-  再開前に「表にない語は Allow」「sudo/timeout は Allow」「permissions.allow に一致するコマンドは止めない」を反映する。
-- **安全形の allowlist（backlog 225d0cdf, 裁定 2026-12-08 +「コマンド語 allowlist」）**: 「複雑なものは
-  deny。その上で安全が保証されているものはできるだけallow」「安全を保証するためにblastguardを複雑にしすぎない」
-  「認めることで派生するものが大量にでてつぶせないくらいならDenyにすべき」。`src/safe_shape.rs`
-  （`mission::apply` が Allow に解決した Bash コマンドに適用）は**拒否専用**で、複雑な形を解析して通す
-  ロジックは持たない。方針は「危険語の denylist ではなく allowlist」だが、**現状は一部に denylist が残る**
-  （git の `EXEC_LONG`・短いオプション判定、find / cargo / rg / sort / gh の個別 deny。下の「既知の穴」参照）。
-  - 構文の allowlist: リテラル語の単純コマンド / クォートされたリテラル / `cd <literal> &&` 前置 /
-    `&&` 連鎖 / パイプ / リテラルの redirect（`2>&1` 含む）/ delimiter をクォートした heredoc / glob。
-    Deny = `$` 展開全般（`"..."` 内も）・バッククォート・`{}`・`( )`・`;`・`||`・`&`・改行区切りリスト・
-    `#` コメント・クォートなし heredoc・コマンド語にクォートや `\` を含む形・未終端のクォート/heredoc。
-  - コマンド語の allowlist: 各単純コマンドの最初の語は、(a) `src/safe_shape.rs` の静的表 `ALLOW`
-    （任意の引数で安全な語。basename で判定。ls / cargo / condukt など）、(b) 語ごとの小さな許可表
-    `judge_tool` を持つ語 `TOOLS`（git sed awk tar make find npm pnpm cargo rg sort gh。**表にないサブコマンド・
-    オプション・略記・まとめ書きは Deny** を目標とする。ただし git の一部と find/cargo/rg/sort/gh は個別 deny のまま）、
-    (c) インタプリタ（bash sh zsh dash ksh fish / python* / perl ruby node）で**最初の引数がスクリプト
-    ファイル**のもの（`-` で始まる語が来た時点で Deny。例外は python の `-I` と
-    `-m pytest|unittest|json.tool|py_compile`。引数なし=stdin の heredoc/パイプも Deny）、(d) `..` を含まない
-    相対パス（`./x.sh` `scripts/x.sh`）のいずれか。それ以外（`eval source . alias exec env xargs sudo time
-    command`・制御構文・未知のツール・`..` で外へ出るコマンド語）は Deny。絶対パスのコマンド語は basename
-    で (a)〜(c) を引く（所在ディレクトリは見ない。下の「既知の穴」参照）。
-  - 代入の前置は名前で選んだ `LC_ALL LANG RUST_BACKTRACE RUST_LOG NO_COLOR CARGO_TERM_COLOR` だけ Allow、
-    それ以外の `NAME=` は Deny。
-  - `TOOLS` の許可表: git はサブコマンド allowlist（`GIT_SUB`。submodule/bisect/filter-branch/
-    difftool/send-email/hook・別名は Deny。`-C <dir>` 以外のグローバルオプションは Deny、`config` は
-    `--get*`/`--list` のみ、`rebase -x/-i/--exec`・`clone -u`・`grep -O`・`--upload-pack`/`--receive-pack`/
-    `--exec` とその略記は Deny）。sed は `-n -E -i` と単一の `Np` / `N,Mp` / `s/a/b/[gIp]` のみ（長い
-    オプション・`-e`/`-f` は Deny）。awk は `-F`/`-v` のみで、プログラムに `system | getline @ >` を含めば
-    Deny。tar は `-t/-x/-c` + `f v z j J` の短いフラグ・`-C <dir>`・`--exclude=` のみ。make は
-    ターゲット名・`-C dir`・`-jN`・`-k -n -s` のみ（`VAR=`・`-f`・`--eval`・`-E` は Deny）。find は
-    `-exec* -ok* -fprint* -fls` を Deny。npm/pnpm は `test` / `run <name>` / `ci` / `install` のみで、
-    オプションは `--` の後ろだけ。cargo は `--config*`、rg は `--pre*`、sort は `--compress-program` とその略記、
-    gh は `alias`/`extension` を Deny。zip / go / rustc は表から外した（Deny）。
-  - 書き込み先: cp mv ln install（最後のオペランドと `-t`）・curl/wget（`-o -O --output*`）・dd（`of=`）の
-    宛先は既存の保護パス判定 `exclude::is_protected_path` にかけ、保護パスなら Deny。tee / truncate は
-    従来どおり検出器側のルール（`tee-*` / `fileops-*`）で判定される。
-  - 既知の限界（未検証）: cwd 内のシンボリックリンク経由で外へ出る相対パスは判定しない。cp 等の宛先判定は
-    保護パスの述語に依存し、述語が知らないパスは Allow のまま。
-  - **既知の穴（独立検証 2026-12-08 で実行確認済み、0.2.1537 時点で ALLOW。統合はユーザー判断で先行。
-    再現テスト `tests/allowlist_holes2_red_20261208.rs` の ignore 付き 5 本、backlog で追跡）**:
-    stdin をパスで渡すインタプリタ（`bash /dev/stdin`・`python3 /dev/fd/0`・`/proc/self/fd/0`）/
-    `wget --use-askpass`・`git clone -c core.sshCommand=`・`gh ext`（別名）/ 保護パスへの書き込みのうち
-    短いオプションのまとめ書き（`curl -so P`・`wget -qO P`）・ディレクトリ宛先（`cp x D/`・`cp -t D`・
-    `curl --output-dir`・`wget -P`・`tar -C`・`unzip -d`）・ALLOW 表の書き込み語（`gzip P`・`xz P`・
-    `tree -o P`・`xxd -r x P`）/ 標準外ディレクトリの絶対パス（`/tmp/evil/cat`）/ git の editor・template・
-    ext-diff・merge strategy（`commit -e`・`--template=`・`pull --rebase=i`・`diff --ext-diff`・`merge -s`）。
-    いずれも配布中だった 0.2.1524 でも ALLOW（回帰ではない）。
-  - reason は `blastguard: complex shell syntax is denied` で始まり「simple command か && chain、または
-    script ファイルに書き直す」advisory を含む（`KEEP_SRC_REASON_PREFIXES` / `Principle::Shape`、
-    rule id は `complex-shape`）。Ask は返さない。
+- **allowlist は存在しない（ユーザー裁定 2026-12-08、逐語:「あとcommandはallowlistにしていたがこれを
+  廃止し、denylistにする」「allowlistは廃止」）**: コマンド語の allowlist（`ALLOW` / `TOOLS` / `GIT_SUB` /
+  語ごとの option 表）も、構文の allowlist（安全形: 単純コマンド・`&&` 連鎖・pipe・subshell / 関数定義 /
+  brace group の拒否など）も廃止し、`crates/blastguard/src/safe_shape.rs` と `mission::SAFE_SHAPE_ENFORCED`
+  を**削除**した（backlog 225d0cdf の実装。0.2.1539 が全セッションの日常作業を止めたため 2026-12-08 に
+  いったん停止していたもの）。Deny は §2 の system harm（使命フィルタ KEEP: System / Protected / Main /
+  Internal）だけで、それ以外は未知の語・未知の構文も Allow、判定不能も Allow。残る除外（`/dev/null`、
+  `diskutil list` 等）と静的解決の知識（純粋な reader の表、`/tmp` の別名）は denylist 側の誤検知防止であり、
+  「載っていなければ止める表」ではない。
+- **ディスク・パーティション・FS を壊すコマンド語は Deny（System）**:
+  - **裁定 2026-12-08、逐語:
+    「fdiskとかformatとか、そういうのをまずは禁止していって」）**: `fdisk` / `sfdisk` / `cfdisk` / `gdisk` /
+    `cgdisk` / `sgdisk` / `parted`（引数を問わず**語ごと** Deny。読み取りの `fdisk -l` / `parted -l` も Deny）、
+    `mkfs` / `mkfs.*` / `mke2fs` / `mkswap` / `mkntfs` / `mkdosfs` / `newfs` / `newfs_*` / `format`、
+    `diskutil` の `eraseDisk` / `eraseVolume` / `zeroDisk` / `secureErase` / `partitionDisk` / `reformat`（と `apfs`
+    の削除系）、`wipefs`、`blkdiscard`、`hdparm --security-erase`、`dd of=/dev/<disk>` と `/dev/disk*` / `sd*` /
+    `nvme*` への redirect・書き込み。`diskutil list` / `info` と `ls /dev` は Allow のまま。運用（裁定 2026-12-08、
+    逐語:「そういうのは禁止にいれて、要求したときに!で内容をだすような運用にしたい」）: Deny の reason に
+    `! cd <cwd> && <逐語のコマンド>` の 1 行を付け（`bang_run::overlay`）、Claude は代わりに実行せず、ユーザーが
+    `!` で実行するかを決める。テスト: `crates/blastguard/tests/disk_destroy_denylist_20261208.rs`。
 - **main の判定軸は「履歴から復帰できるか」**: Deny = main ref の破壊、宛先が main の force / delete /
   `+refspec` push、`git gc --prune` / `git reflog expire`（全 branch）、cwd / `-C` が main checkout のときの
   作業ツリー一括破棄（再帰・glob の rm、`git clean -f`、`git reset --hard`、`git checkout .`、
   `git worktree remove <main>`）。Allow = main への通常の merge / push、main checkout の単一ファイル
-  の書き込み・編集・削除、linked worktree 内の作業ツリー操作。egress（`curl` 単体。`| sh` は上のコマンド語 allowlist で Deny）・`.git` gitdir
+  の書き込み・編集・削除、linked worktree 内の作業ツリー操作。egress（`curl` 単体。`| sh` も Allow。コマンド語 allowlist は廃止）・`.git` gitdir
   ポインタ削除・`~/.claude/projects` への書き込みは Allow。保護パス（gate バイナリ・settings・
   `.git/hooks`・シェル初期化ファイル）への書き込みは Ask も含め Deny。
 - **main の単一ファイル Write/Edit/redirect/tee は Allow**（`filetool-main-tree-refusal`・

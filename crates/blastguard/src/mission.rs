@@ -23,8 +23,6 @@ pub enum Principle {
     Protected,
     /// Destroys `main` (conditional: see [`keep_rule`]).
     Main,
-    /// Complex shell syntax outside the safe-shape allowlist ([`crate::safe_shape`]).
-    Shape,
     /// The hook itself is broken (internal error, rules unloadable): refuse.
     Internal,
 }
@@ -139,8 +137,6 @@ const KEEP_SRC_REASON_PREFIXES: &[(&str, Principle)] = &[
         "git: this deletes, renames or moves the main branch ref",
         Principle::Main,
     ),
-    // shape: `safe_shape::violation` (complex syntax; rewrite as simple command / && chain)
-    (crate::safe_shape::REASON_PREFIX, Principle::Shape),
     // internal: every "rules failed to load" Deny (the rule files are the hook's own state)
     ("blastguard rules failed to load", Principle::Internal),
 ];
@@ -382,22 +378,9 @@ pub fn apply(decision: Decision, cmd: Option<&str>, cwd: &str) -> Decision {
             }
         }
     };
-    // Safe-shape allowlist (backlog 225d0cdf): complex syntax is Deny, never Allow.
-    // An already-kept Deny keeps its own (more specific) reason.
-    // SUSPENDED (user ruling 2026-12-08 「最適化するまで動かないのも大問題」): 0.2.1539 stopped
-    // every session's daily work, so the check is off until it is tuned; only the mission
-    // KEEP (system / protected / main / internal) decides. See SAFE_SHAPE_ENFORCED.
-    if let (true, Decision::Allow, Some(c)) = (SAFE_SHAPE_ENFORCED, &resolved, cmd) {
-        if let Some(reason) = crate::safe_shape::violation(c) {
-            return Decision::Deny(reason);
-        }
-    }
+    // No allowlist of any kind (user rulings 2026-12-08, verbatim: 「あとcommandはallowlistに
+    // していたがこれを廃止し、denylistにする」 / 「allowlistは廃止」): the former safe-shape
+    // module (`safe_shape.rs`, syntax and command-word allowlists) is deleted. Only the KEEP
+    // denylist (system / protected / main / internal) decides; undeterminable is Allow.
     resolved
 }
-
-/// Whether the safe-shape allowlist ([`crate::safe_shape`]) is applied after the mission
-/// filter. `false` since user ruling 2026-12-08 (「最適化するまで動かないのも大問題」): the
-/// check is suspended — complex syntax, unknown words and interpreter `-c` are Allow again
-/// unless the mission KEEP denies them — until the allowlist is tuned against real usage
-/// (permissions.allow, the block log) and switched back on.
-pub const SAFE_SHAPE_ENFORCED: bool = false;

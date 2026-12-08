@@ -217,7 +217,8 @@ fn near_miss_controls_stay_allow() {
     for cmd in [
         "crontab -l",
         "chattr -i x",
-        "parted -l",
+        // `parted -l` removed: user ruling 2026-12-08 denies the whole word (fdisk / parted ...,
+        // including read-only -l); see tests/disk_destroy_denylist_20261208.rs.
         "nvme list",
         "shred --help",
         "echo hello",

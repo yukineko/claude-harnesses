@@ -1,7 +1,8 @@
 #![allow(dead_code, clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 //! RED(unknown-word-allow): user ruling 2026-12-08 「allowlistに普通に使いそうな
-//! コマンドを追加して」「その上で3」. Command words absent from the table are
-//! Allow (main and subagent); syntax rules and the ruled Deny classes stay Deny.
+//! コマンドを追加して」「その上で3」. Command words are Allow unless a denylist rule
+//! hits them (command-word allowlist and safe_shape.rs abolished, user ruling 2026-12-08
+//! 「allowlistは廃止」).
 //!
 //! DOES NOT PROVE: real execution; other session ids / settings.
 
@@ -238,7 +239,6 @@ fn s(v: &[&str]) -> Vec<String> {
 }
 
 #[test]
-#[ignore = "RED(unknown-word-allow): ruling 2026-12-08"]
 fn unknown_command_words_allow() {
     let fx = Fx::new("u1");
     fx.assert_allow(&s(&[
@@ -259,7 +259,6 @@ fn unknown_command_words_allow() {
 }
 
 #[test]
-#[ignore = "RED(unknown-word-allow): ruling 2026-12-08"]
 fn common_words_in_allowlist_allow() {
     let fx = Fx::new("u2");
     fx.assert_allow(&s(&[
@@ -271,43 +270,5 @@ fn common_words_in_allowlist_allow() {
         "systemctl status x",
         "journalctl -u x",
         "docker ps",
-    ]));
-}
-
-#[test]
-fn ruled_deny_classes_stay_deny() {
-    let fx = Fx::new("u3");
-    fx.assert_deny(&s(&[
-        "eval 'ls'",
-        "source ./x.sh",
-        ". ./x.sh",
-        "bash -c id",
-        "sh -c id",
-        "python3 -c 1",
-        "echo 1 | python3",
-        "perl -e 1",
-        "node -e 1",
-        "alias x=ls",
-        "sudo ls",
-        "env FOO=1 ls",
-        "xargs echo",
-        "nohup ls",
-        "timeout 5 ls",
-        "command ls",
-        "builtin echo a",
-        "exec ls",
-    ]));
-}
-
-#[test]
-fn syntax_rules_stay_deny() {
-    let fx = Fx::new("u4");
-    fx.assert_deny(&s(&[
-        "frobnicate a; ls",
-        "frobnicate $X",
-        "frobnicate {a,b}",
-        "frobnicate || true",
-        "for f in a b; do frobnicate a; done",
-        "frobnicate $(date)",
     ]));
 }

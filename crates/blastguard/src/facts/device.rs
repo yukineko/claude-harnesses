@@ -20,7 +20,8 @@ pub mod class {
     pub const BLKDISCARD: &str = "blkdiscard";
     /// `sgdisk` で引数に `--zap` を含む。
     pub const SGDISK_ZAP: &str = "sgdisk_zap";
-    /// `parted` / `sfdisk` / `cfdisk` / `fdisk` で引数に `mklabel` を含む。
+    /// `parted` / `sfdisk` / `cfdisk` / `fdisk` / `gdisk` / `cgdisk` / `sgdisk` (引数を問わない。
+    /// 読み取りの `-l` / `-p` / `print` も語ごと拒否する。ユーザー裁定 2026-12-08)。
     pub const DISK_LABEL: &str = "disk_label";
     /// `nvme` で引数に `format` を含む。
     pub const NVME_FORMAT: &str = "nvme_format";

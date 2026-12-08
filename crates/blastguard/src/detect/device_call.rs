@@ -105,8 +105,18 @@ const SHAPES: &[Shape] = &[
         args: Args::JoinedContainsAny(&["mklabel"]),
         class: class::DISK_LABEL,
     },
+    // Whole-word denial of the partitioning tools (user ruling 2026-12-08 「fdiskとかformatとか、
+    // そういうのをまずは禁止していって」). Placed after the `mklabel` / `--zap` shapes so those
+    // keep their own, more specific rule ids.
     Shape {
-        names: &["mke2fs", "mkswap", "mkntfs", "mkdosfs"],
+        names: &[
+            "fdisk", "sfdisk", "cfdisk", "gdisk", "cgdisk", "sgdisk", "parted",
+        ],
+        args: Args::Any,
+        class: class::DISK_LABEL,
+    },
+    Shape {
+        names: &["mke2fs", "mkswap", "mkntfs", "mkdosfs", "format"],
         args: Args::Any,
         class: class::FORMAT,
     },
@@ -253,6 +263,10 @@ pub(super) fn shred(ctx: &Ctx<'_>, rest: &[&str]) -> Decision {
 pub(super) fn verb_deny(cmd: &str, rest: &[&str]) -> Option<Decision> {
     if cmd.starts_with("mkfs") {
         return Some(judge(&facts_of(class::MKFS, String::new())));
+    }
+    // macOS / BSD `newfs`, `newfs_hfs`, `newfs_msdos`, ... (user ruling 2026-12-08).
+    if cmd == "newfs" || cmd.starts_with("newfs_") {
+        return Some(judge(&facts_of(class::FORMAT, String::new())));
     }
     SHAPES
         .iter()

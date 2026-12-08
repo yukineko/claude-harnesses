@@ -1,7 +1,6 @@
 #![allow(dead_code, clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 //! RED(docker-allow): user ruling 2026-12-08 「docker commandはallowにして」.
-//! docker commands are Allow (main and subagent); shape rules (`;` list,
-//! variable expansion) still Deny.
+//! docker commands are Allow (main and subagent); there is no shape allowlist any more.
 //!
 //! DOES NOT PROVE: real execution; other session ids / settings.
 
@@ -256,10 +255,4 @@ fn docker_commands_allow() {
         "docker pull x",
         "docker inspect c",
     ]));
-}
-
-#[test]
-fn docker_still_subject_to_shape_rules() {
-    let fx = Fx::new("d2");
-    fx.assert_deny(&s(&["docker ps; ls", "docker run $X"]));
 }

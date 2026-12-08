@@ -55,7 +55,6 @@ pub mod protection;
 pub mod reversible;
 pub mod rule_id;
 pub mod ruleengine;
-pub mod safe_shape;
 pub mod scope;
 pub mod shadow;
 pub mod shape;

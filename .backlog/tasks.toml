@@ -238,6 +238,8 @@ notes = "510959e9 は代表テスト 1 本が緑になり自動 cancel された
 created_at = 1796944690
 updated_at = 1796944690
 weight = 0.0
+issue_number = 2101
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2101"
 rev = 0
 
 [task.repro]

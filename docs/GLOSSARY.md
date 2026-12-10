@@ -55,6 +55,7 @@
 | benchkit | manual | ベンチ回帰＋SWE-bench ランナー。auto-gate 通過変更を無作為抽出し厳格監査へ回す事後サンプリング較正ループ（auditsample）を含む |
 | blastguard | always-on | システムに害があるかもしれない Bash/ファイル操作だけを PreToolUse で deny する（指針 `docs/specs/blastguard-policy.md`。コマンド安全性の判定のみ。2026-11-17 に classify/diffrisk は riskgrade、retro/log は overwatch、blocklog/callgraph は harness-core へ移設） |
 | budgetguard | always-on | Stop でセッション/日次のコスト上限を監視し超過ターンを阻止する |
+| cmdstyle | always-on | 長い・複雑な Bash コマンドを書かせない指示を SessionStart と SubagentStart の `additionalContext` で注入する（判定はしない。書かれたコマンドを断るのは blastguard） |
 | compass | always-on | condukt 上流のゴール再接地＋次の一手導出（subscription-native） |
 | condukt | always-on | interpreter/researcher/worker/verifier + Rust binary の決定論オーケストレーションエンジン（cross-task lessons ライフサイクル＋`learning-signal` 計測集計を内蔵） |
 | context-governor | always-on | 組込みコンパクションの薄い制御層（pin + lossless-recall + retrieval + tool-hygiene） |

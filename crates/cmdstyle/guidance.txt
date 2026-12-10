@@ -1,0 +1,6 @@
+cmdstyle: keep Bash commands short and simple.
+- One Bash call = one job: at most 500 characters and 8 commands. For independent checks, make several Bash calls in parallel.
+- Long text, scripts and commit messages: write them to a file with the Write tool and pass the path (`git commit -F <file>`, `python3 <file>`). Never write long heredocs or long `python3 -c` bodies in a command.
+- Edit files with the Edit / Write tools.
+- Do not use: eval, alias, function definitions, brace expansion, unquoted globs, process substitution, arrays, zsh-specific syntax, `... | bash`, a variable as the command name.
+- blastguard rejects these. If a command is rejected, do not push the same effect through in another syntax; split it into simple commands.

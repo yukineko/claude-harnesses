@@ -1,0 +1,43 @@
+#!/bin/sh
+# cmdstyle plugin launcher — execs the bundled `cmdstyle-<os>-<arch>` build.
+#
+# cmdstyle injects an instruction; it never judges. With no build for the host
+# nothing is injected, and that is never silent: a systemMessage + stderr line
+# say the style guidance did NOT run, and the hook exits 0 (nothing to block).
+root="$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)"
+
+case "$(uname -s)" in
+  Linux)  os=linux ;;
+  Darwin) os=darwin ;;
+  MINGW*|MSYS*|CYGWIN*) os=windows ;;
+  *)      os="$(uname -s)" ;;
+esac
+case "$(uname -m)" in
+  x86_64|amd64)   arch=x86_64 ;;
+  arm64|aarch64)  arch=arm64 ;;
+  *)              arch="$(uname -m)" ;;
+esac
+
+ext=""
+[ "$os" = windows ] && ext=".exe"
+
+binary="$root/cmdstyle-$os-$arch$ext"
+if [ -x "$binary" ]; then
+  exec "$binary" "$@"
+fi
+
+fix="Build it with scripts/build-plugin-bin.sh on that platform."
+
+case "${1:-}" in
+  session-start|subagent-start)
+    if [ "$1" = subagent-start ]; then event=SubagentStart; else event=SessionStart; fi
+    echo "cmdstyle: no bundled binary for $os-$arch ($binary); command-style guidance was NOT injected. $fix" >&2
+    msg="cmdstyle: command-style guidance was NOT injected (no bundled binary for $os-$arch). $fix"
+    printf '{"systemMessage":"%s","hookSpecificOutput":{"hookEventName":"%s","additionalContext":"%s"}}\n' "$msg" "$event" "$msg"
+    exit 0
+    ;;
+  *)
+    echo "cmdstyle: no bundled binary for $os-$arch ($binary); '$*' did NOT run. $fix" >&2
+    exit 1
+    ;;
+esac

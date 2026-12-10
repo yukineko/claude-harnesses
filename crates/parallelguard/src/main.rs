@@ -68,6 +68,10 @@ fn main() {
     let cmd = std::env::args().nth(1).unwrap_or_default();
     match cmd.as_str() {
         "acquire" => std::process::exit(cmd_acquire()),
+        // cargo `build.rustc-wrapper`: `parallelguard rustc-wrapper <rustc> <args...>`.
+        // Waits (never denies) for a machine-wide rustc token, then runs the child
+        // and returns its exit code verbatim. A broken token dir degrades to 1.
+        "rustc-wrapper" => std::process::exit(cmd_rustc_wrapper()),
         "release" => {
             let _ = std::panic::catch_unwind(AssertUnwindSafe(cmd_release));
             std::process::exit(0);
@@ -469,6 +473,29 @@ fn render_status_at(root: &std::path::Path, cap: usize) -> String {
         }
     }
     out
+}
+
+/// `rustc-wrapper` subcommand. Token dir = `$PARALLELGUARD_RUSTC_TOKEN_DIR`, else
+/// `<state_dir>/rustc-tokens`. Limit = `$PARALLELGUARD_RUSTC_TOKENS` when it parses
+/// to a positive integer, else [`parallelguard::rustc_token::token_limit`] from the
+/// current machine sample (unmeasurable → 1). An unparseable override falls back
+/// to the measured limit, never to "unlimited".
+fn cmd_rustc_wrapper() -> i32 {
+    use parallelguard::rustc_token::{run_wrapper, token_limit, TokenPool};
+    let argv: Vec<std::ffi::OsString> = std::env::args_os().skip(2).collect();
+    let dir = std::env::var_os("PARALLELGUARD_RUSTC_TOKEN_DIR")
+        .map(std::path::PathBuf::from)
+        .unwrap_or_else(|| store::state_dir().join("rustc-tokens"));
+    let limit = std::env::var("PARALLELGUARD_RUSTC_TOKENS")
+        .ok()
+        .and_then(|v| v.trim().parse::<u32>().ok())
+        .filter(|n| *n > 0)
+        .unwrap_or_else(|| {
+            let s = parallelguard::load::sample_now();
+            token_limit(s.cores, s.mem_available_kib)
+        });
+    let pool = TokenPool::open(&dir, limit);
+    run_wrapper(&pool, &argv)
 }
 
 #[cfg(test)]

@@ -19,12 +19,24 @@ use std::process::{Command, Stdio};
 use std::sync::mpsc;
 use std::time::Duration;
 
+/// このファイルのテストを直列化する。flock の fd は fork〜exec の間だけ子に引き継がれるため、
+/// 同一プロセス内で別スレッドのテストが子を spawn すると、drop したトークンの解放が一瞬遅れる
+/// （実測 2026-12-10: 並列 5/30 失敗・直列 0/30）。本番の rustc-wrapper は単一スレッドなので
+/// この競合は起きない。assert は変更していない（スケジューリングだけを固定する）。
+static SERIAL: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+fn serial() -> std::sync::MutexGuard<'static, ()> {
+    SERIAL
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+}
+
 const BIN: &str = env!("CARGO_BIN_EXE_parallelguard");
 const GIB: u64 = 1024 * 1024;
 
 #[test]
-#[ignore = "RED(pg-load): 実装待ち"]
 fn token_limit_is_at_least_one_and_unmeasured_is_one() {
+    let _serial = serial();
     for cores in [None, Some(1), Some(12), Some(128)] {
         for mem in [None, Some(0), Some(GIB), Some(64 * GIB)] {
             assert!(token_limit(cores, mem) >= 1, "{cores:?} {mem:?}");
@@ -40,8 +52,8 @@ fn token_limit_is_at_least_one_and_unmeasured_is_one() {
 }
 
 #[test]
-#[ignore = "RED(pg-load): 実装待ち"]
 fn token_limit_is_monotonic_in_cores_and_memory() {
+    let _serial = serial();
     let mut prev = 0;
     for cores in [1, 2, 4, 8, 16, 64] {
         let l = token_limit(Some(cores), Some(64 * GIB));
@@ -58,8 +70,8 @@ fn token_limit_is_monotonic_in_cores_and_memory() {
 }
 
 #[test]
-#[ignore = "RED(pg-load): 実装待ち"]
 fn pool_has_requested_limit_and_zero_is_clamped_to_one() {
+    let _serial = serial();
     let d = tempfile::tempdir().unwrap();
     let p = TokenPool::open(d.path(), 3);
     assert_eq!(p.effective_limit(), 3);
@@ -69,8 +81,8 @@ fn pool_has_requested_limit_and_zero_is_clamped_to_one() {
 }
 
 #[test]
-#[ignore = "RED(pg-load): 実装待ち"]
 fn try_acquire_stops_at_limit_and_drop_releases() {
+    let _serial = serial();
     let d = tempfile::tempdir().unwrap();
     let p = TokenPool::open(d.path(), 2);
     let a = p.try_acquire().expect("1 個目");
@@ -83,8 +95,8 @@ fn try_acquire_stops_at_limit_and_drop_releases() {
 }
 
 #[test]
-#[ignore = "RED(pg-load): 実装待ち"]
 fn exceeding_the_limit_waits_instead_of_denying() {
+    let _serial = serial();
     let d = tempfile::tempdir().unwrap();
     let dir = d.path().to_path_buf();
     let p = TokenPool::open(&dir, 1);
@@ -108,8 +120,8 @@ fn exceeding_the_limit_waits_instead_of_denying() {
 }
 
 #[test]
-#[ignore = "RED(pg-load): 実装待ち"]
 fn broken_token_dir_degrades_to_one_at_a_time() {
+    let _serial = serial();
     // 対照: 健全なら縮退しない
     let ok = tempfile::tempdir().unwrap();
     assert!(!TokenPool::open(ok.path(), 4).is_degraded());
@@ -127,8 +139,8 @@ fn broken_token_dir_degrades_to_one_at_a_time() {
 }
 
 #[test]
-#[ignore = "RED(pg-load): 実装待ち"]
 fn run_wrapper_passes_through_exit_code() {
+    let _serial = serial();
     let d = tempfile::tempdir().unwrap();
     let p = TokenPool::open(d.path(), 2);
     let argv =
@@ -160,8 +172,8 @@ fn wrapper(dir: &Path, tokens: &str, script: &str) -> std::process::Child {
 }
 
 #[test]
-#[ignore = "RED(pg-load): 実装待ち"]
 fn binary_subcommand_returns_child_exit_code() {
+    let _serial = serial();
     let d = tempfile::tempdir().unwrap();
     for code in [0, 3, 101] {
         let mut c = wrapper(d.path(), "2", &format!("exit {code}"));
@@ -170,8 +182,8 @@ fn binary_subcommand_returns_child_exit_code() {
 }
 
 #[test]
-#[ignore = "RED(pg-load): 実装待ち"]
 fn binary_subcommand_serializes_when_limit_is_one() {
+    let _serial = serial();
     let d = tempfile::tempdir().unwrap();
     let log = d.path().join("log");
     let tok = d.path().join("tok");
@@ -197,8 +209,8 @@ fn binary_subcommand_serializes_when_limit_is_one() {
 }
 
 #[test]
-#[ignore = "RED(pg-load): 実装待ち"]
 fn binary_subcommand_with_broken_token_dir_still_runs_and_passes_exit_code() {
+    let _serial = serial();
     let d = tempfile::tempdir().unwrap();
     let blocker = d.path().join("blocker");
     std::fs::write(&blocker, b"x").unwrap();

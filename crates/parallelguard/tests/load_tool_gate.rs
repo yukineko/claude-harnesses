@@ -39,7 +39,6 @@ fn idle() -> LoadSample {
 }
 
 #[test]
-#[ignore = "RED(pg-load): 実装待ち"]
 fn idle_machine_allows_every_tool() {
     for t in TOOLS {
         assert_eq!(gate_decision(&idle(), &O, t), ToolDecision::Allow, "{t}");
@@ -47,7 +46,6 @@ fn idle_machine_allows_every_tool() {
 }
 
 #[test]
-#[ignore = "RED(pg-load): 実装待ち"]
 fn overload_denies_every_tool_including_bash_and_reads_not_just_subagents() {
     let hot = [
         s(100.0, 0.0, 0.0, 8 * GIB),
@@ -66,7 +64,6 @@ fn overload_denies_every_tool_including_bash_and_reads_not_just_subagents() {
 }
 
 #[test]
-#[ignore = "RED(pg-load): 実装待ち"]
 fn unmeasured_load_is_deny() {
     assert_eq!(
         gate_decision(&idle(), &O, "Bash"),
@@ -87,7 +84,6 @@ fn unmeasured_load_is_deny() {
 }
 
 #[test]
-#[ignore = "RED(pg-load): 実装待ち"]
 fn deny_is_monotonic_in_load() {
     let mut denied = false;
     for p in [0.0, 10.0, 30.0, 39.0, 40.0, 60.0, 100.0] {
@@ -105,7 +101,6 @@ fn deny_is_monotonic_in_load() {
 }
 
 #[test]
-#[ignore = "RED(pg-load): 実装待ち"]
 fn wait_returns_allow_once_load_drops() {
     let mut calls = 0;
     let mut sampler = || {
@@ -129,7 +124,6 @@ fn wait_returns_allow_once_load_drops() {
 }
 
 #[test]
-#[ignore = "RED(pg-load): 実装待ち"]
 fn wait_always_decides_before_hook_timeout_even_if_budget_is_larger() {
     let mut sampler = || s(100.0, 0.0, 0.0, 8 * GIB);
     let hook_timeout = Duration::from_millis(800);
@@ -150,7 +144,6 @@ fn wait_always_decides_before_hook_timeout_even_if_budget_is_larger() {
 }
 
 #[test]
-#[ignore = "RED(pg-load): 実装待ち"]
 fn wait_with_unmeasurable_load_never_allows_and_returns_in_time() {
     let mut sampler = || LoadSample {
         cpu_some_avg10: None,

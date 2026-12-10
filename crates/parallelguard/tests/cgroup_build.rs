@@ -27,7 +27,6 @@ fn scope(root: &std::path::Path, name: &str, freeze: &str) -> std::path::PathBuf
 }
 
 #[test]
-#[ignore = "RED(pg-load): 実装待ち"]
 fn high_pressure_freezes_and_low_thaws() {
     assert_eq!(
         decide_freeze(Some(BAND.freeze_at), false, &BAND),
@@ -41,7 +40,6 @@ fn high_pressure_freezes_and_low_thaws() {
 }
 
 #[test]
-#[ignore = "RED(pg-load): 実装待ち"]
 fn middle_band_holds_current_state_no_flapping() {
     let mid = (BAND.freeze_at + BAND.thaw_below) / 2.0;
     // 対照: 帯の外では動く
@@ -55,7 +53,6 @@ fn middle_band_holds_current_state_no_flapping() {
 }
 
 #[test]
-#[ignore = "RED(pg-load): 実装待ち"]
 fn unmeasured_pressure_is_restrictive() {
     assert_eq!(decide_freeze(None, false, &BAND), FreezeAction::Freeze);
     // 既に凍結中なら Thaw にはならない
@@ -71,7 +68,6 @@ fn unmeasured_pressure_is_restrictive() {
 }
 
 #[test]
-#[ignore = "RED(pg-load): 実装待ち"]
 fn memory_high_is_positive_finite_and_within_machine_memory() {
     for total in [1u64, 1024, 8 * 1024 * 1024, 64 * 1024 * 1024] {
         let v = memory_high_bytes(Some(total)).expect("測れていれば Some");
@@ -83,7 +79,6 @@ fn memory_high_is_positive_finite_and_within_machine_memory() {
 }
 
 #[test]
-#[ignore = "RED(pg-load): 実装待ち"]
 fn writes_go_to_the_cgroup_files() {
     let d = tempfile::tempdir().unwrap();
     let s = scope(d.path(), "build.scope", "0\n");
@@ -106,7 +101,6 @@ fn writes_go_to_the_cgroup_files() {
 }
 
 #[test]
-#[ignore = "RED(pg-load): 実装待ち"]
 fn unwritable_or_missing_cgroup_files_are_errors_not_success() {
     let d = tempfile::tempdir().unwrap();
     let missing = d.path().join("no-such.scope");
@@ -127,7 +121,6 @@ fn unwritable_or_missing_cgroup_files_are_errors_not_success() {
 }
 
 #[test]
-#[ignore = "RED(pg-load): 実装待ち"]
 fn control_step_applies_and_reports_the_action() {
     let d = tempfile::tempdir().unwrap();
     let s = scope(d.path(), "build.scope", "0\n");
@@ -155,7 +148,6 @@ fn control_step_applies_and_reports_the_action() {
 }
 
 #[test]
-#[ignore = "RED(pg-load): 実装待ち"]
 fn frozen_scopes_are_observable() {
     let d = tempfile::tempdir().unwrap();
     let a = scope(d.path(), "a.scope", "1\n");

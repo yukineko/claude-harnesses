@@ -49,7 +49,6 @@ fn write_proc(root: &Path, cpu: f64, mem: f64, io: f64, avail_kib: u64) {
 }
 
 #[test]
-#[ignore = "RED(pg-load): 実装待ち"]
 fn psi_parser_reads_some_avg10() {
     let _ = RED;
     assert_eq!(parse_psi_some_avg10(&psi_text(12.5)), Some(12.5));
@@ -61,7 +60,6 @@ fn psi_parser_reads_some_avg10() {
 }
 
 #[test]
-#[ignore = "RED(pg-load): 実装待ち"]
 fn psi_parser_unparseable_is_none_not_zero() {
     for bad in [
         "",
@@ -75,7 +73,6 @@ fn psi_parser_unparseable_is_none_not_zero() {
 }
 
 #[test]
-#[ignore = "RED(pg-load): 実装待ち"]
 fn meminfo_parser_reads_mem_available() {
     let t = "MemTotal: 8000000 kB\nMemFree: 1 kB\nMemAvailable:  2900000 kB\n";
     assert_eq!(parse_mem_available_kib(t), Some(2_900_000));
@@ -85,7 +82,6 @@ fn meminfo_parser_reads_mem_available() {
 }
 
 #[test]
-#[ignore = "RED(pg-load): 実装待ち"]
 fn sample_from_proc_reads_fixture_tree() {
     let d = tempfile::tempdir().unwrap();
     write_proc(d.path(), 10.0, 20.0, 30.0, 3_000_000);
@@ -98,7 +94,6 @@ fn sample_from_proc_reads_fixture_tree() {
 }
 
 #[test]
-#[ignore = "RED(pg-load): 実装待ち"]
 fn sample_from_missing_proc_is_all_unmeasured_and_limit_is_one() {
     let d = tempfile::tempdir().unwrap();
     // 比較対象: 同じ API で読める fixture では測れている
@@ -117,7 +112,6 @@ fn sample_from_missing_proc_is_all_unmeasured_and_limit_is_one() {
 }
 
 #[test]
-#[ignore = "RED(pg-load): 実装待ち"]
 fn limit_is_at_least_one_everywhere() {
     for cpu in [0.0, 25.0, 100.0] {
         for mem in [0.0, 50.0, 100.0] {
@@ -134,7 +128,6 @@ fn limit_is_at_least_one_everywhere() {
 }
 
 #[test]
-#[ignore = "RED(pg-load): 実装待ち"]
 fn each_unmeasured_field_forces_one_even_when_the_rest_is_idle() {
     let idle = sample(0.0, 0.0, 0.0, 64 * GIB, 64);
     assert!(
@@ -153,7 +146,6 @@ fn each_unmeasured_field_forces_one_even_when_the_rest_is_idle() {
 }
 
 #[test]
-#[ignore = "RED(pg-load): 実装待ち"]
 fn nan_or_negative_psi_is_unmeasured_so_one() {
     let mut s = sample(0.0, 0.0, 0.0, 64 * GIB, 64);
     assert!(admission_limit(&s) > 1, "対照");
@@ -162,7 +154,6 @@ fn nan_or_negative_psi_is_unmeasured_so_one() {
 }
 
 #[test]
-#[ignore = "RED(pg-load): 実装待ち"]
 fn idle_big_machine_may_exceed_one_and_saturated_is_one() {
     let idle = admission_limit(&sample(0.0, 0.0, 0.0, 64 * GIB, 64));
     let hot = admission_limit(&sample(100.0, 100.0, 100.0, 0, 64));
@@ -171,7 +162,6 @@ fn idle_big_machine_may_exceed_one_and_saturated_is_one() {
 }
 
 #[test]
-#[ignore = "RED(pg-load): 実装待ち"]
 fn limit_never_increases_as_load_increases() {
     let steps = [0.0, 1.0, 5.0, 10.0, 25.0, 50.0, 75.0, 100.0];
     let base = |c, m, i| sample(c, m, i, 16 * GIB, 16);
@@ -210,7 +200,6 @@ fn limit_never_increases_as_load_increases() {
 }
 
 #[test]
-#[ignore = "RED(pg-load): 実装待ち"]
 fn limit_never_decreases_as_cores_increase() {
     let mut prev = 0;
     for cores in [1, 2, 4, 8, 16, 64] {

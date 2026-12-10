@@ -57,7 +57,6 @@ fn ledger() -> (tempfile::TempDir, Ledger) {
 }
 
 #[test]
-#[ignore = "RED(pg-load): 実装待ち"]
 fn limit_applies_and_slots_are_counted() {
     let (_d, l) = ledger();
     assert!(allowed(&l.acquire(&req("A", "Task", "t1"), 2, T0)));
@@ -70,7 +69,6 @@ fn limit_applies_and_slots_are_counted() {
 }
 
 #[test]
-#[ignore = "RED(pg-load): 実装待ち"]
 fn other_sessions_count_against_the_same_limit() {
     let (_d, l) = ledger();
     assert!(allowed(&l.acquire(&req("A", "Task", "a1"), 1, T0)));
@@ -88,7 +86,6 @@ fn other_sessions_count_against_the_same_limit() {
 }
 
 #[test]
-#[ignore = "RED(pg-load): 実装待ち"]
 fn turn_boundary_of_one_session_does_not_erase_anothers_slots() {
     let (_d, l) = ledger();
     assert!(allowed(&l.acquire(&req("A", "Task", "a1"), 2, T0)));
@@ -107,7 +104,6 @@ fn turn_boundary_of_one_session_does_not_erase_anothers_slots() {
 }
 
 #[test]
-#[ignore = "RED(pg-load): 実装待ち"]
 fn bash_is_always_allowed_and_consumes_nothing() {
     let (_d, l) = ledger();
     for i in 0..20 {
@@ -126,7 +122,6 @@ fn bash_is_always_allowed_and_consumes_nothing() {
 }
 
 #[test]
-#[ignore = "RED(pg-load): 実装待ち"]
 fn foreground_release_frees_the_slot() {
     let (_d, l) = ledger();
     assert!(allowed(&l.acquire(&req("A", "Task", "t1"), 1, T0)));
@@ -139,7 +134,6 @@ fn foreground_release_frees_the_slot() {
 }
 
 #[test]
-#[ignore = "RED(pg-load): 実装待ち"]
 fn background_slot_survives_posttooluse_and_returns_at_subagent_stop() {
     let (_d, l) = ledger();
     assert!(allowed(&l.acquire(&req("A", "Task", "t1"), 1, T0)));
@@ -161,7 +155,6 @@ fn background_slot_survives_posttooluse_and_returns_at_subagent_stop() {
 }
 
 #[test]
-#[ignore = "RED(pg-load): 実装待ち"]
 fn dead_owner_slots_are_reclaimed() {
     let (_d, l) = ledger();
     let mut r = req("A", "Task", "t1");
@@ -173,7 +166,6 @@ fn dead_owner_slots_are_reclaimed() {
 }
 
 #[test]
-#[ignore = "RED(pg-load): 実装待ち"]
 fn expired_slots_are_reclaimed_by_ttl_but_live_ones_are_not() {
     let (_d, l) = ledger();
     let l = l.with_ttl(60);
@@ -194,7 +186,6 @@ fn expired_slots_are_reclaimed_by_ttl_but_live_ones_are_not() {
 }
 
 #[test]
-#[ignore = "RED(pg-load): 実装待ち"]
 fn unusable_ledger_denies_instead_of_allowing() {
     // 対照: 使えるディレクトリでは Allow
     let (_d, ok) = ledger();
@@ -213,7 +204,6 @@ fn unusable_ledger_denies_instead_of_allowing() {
 }
 
 #[test]
-#[ignore = "RED(pg-load): 実装待ち"]
 fn concurrent_acquires_never_exceed_the_limit() {
     let (_d, l) = ledger();
     let l = Arc::new(l);

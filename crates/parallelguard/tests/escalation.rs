@@ -50,13 +50,11 @@ fn cands() -> Vec<Candidate> {
 }
 
 #[test]
-#[ignore = "RED(pg-load): 実装待ち"]
 fn sustained_high_load_escalates() {
     assert!(should_escalate(&sustained(), &P));
 }
 
 #[test]
-#[ignore = "RED(pg-load): 実装待ち"]
 fn momentary_spike_does_not_escalate() {
     assert!(should_escalate(&sustained(), &P), "対照");
     // 1 点だけの山
@@ -71,7 +69,6 @@ fn momentary_spike_does_not_escalate() {
 }
 
 #[test]
-#[ignore = "RED(pg-load): 実装待ち"]
 fn load_that_dipped_below_threshold_in_window_does_not_escalate() {
     assert!(should_escalate(&sustained(), &P), "対照");
     let dipped = hist(&[(0, 90.0), (20, 80.0), (40, 10.0), (60, 95.0)]);
@@ -82,7 +79,6 @@ fn load_that_dipped_below_threshold_in_window_does_not_escalate() {
 }
 
 #[test]
-#[ignore = "RED(pg-load): 実装待ち"]
 fn unobserved_samples_never_justify_a_kill() {
     assert!(should_escalate(&sustained(), &P), "対照");
     let mut h = sustained();
@@ -92,7 +88,6 @@ fn unobserved_samples_never_justify_a_kill() {
 }
 
 #[test]
-#[ignore = "RED(pg-load): 実装待ち"]
 fn old_history_outside_window_is_ignored() {
     // 窓の外（古い）に低い値があっても、窓内が持続高負荷なら発火
     let mut h = hist(&[(0, 1.0)]);
@@ -101,7 +96,6 @@ fn old_history_outside_window_is_ignored() {
 }
 
 #[test]
-#[ignore = "RED(pg-load): 実装待ち"]
 fn pick_target_delegates_to_selector_and_survives_bad_choices() {
     let c = cands();
     let first = |_: &[Candidate]| Some(0usize);
@@ -114,7 +108,6 @@ fn pick_target_delegates_to_selector_and_survives_bad_choices() {
 }
 
 #[test]
-#[ignore = "RED(pg-load): 実装待ち"]
 fn note_is_written_before_kill_in_that_order() {
     let log = RefCell::new(Vec::<String>::new());
     let mut note = |c: &Candidate| {
@@ -138,7 +131,6 @@ fn note_is_written_before_kill_in_that_order() {
 }
 
 #[test]
-#[ignore = "RED(pg-load): 実装待ち"]
 fn failed_note_means_no_kill() {
     let killed = RefCell::new(false);
     let mut note = |_: &Candidate| Err(io::Error::other("disk full"));
@@ -162,7 +154,6 @@ fn failed_note_means_no_kill() {
 }
 
 #[test]
-#[ignore = "RED(pg-load): 実装待ち"]
 fn no_escalation_means_neither_note_nor_kill() {
     let calls = RefCell::new(0);
     let mut note = |_: &Candidate| {
@@ -191,7 +182,6 @@ fn no_escalation_means_neither_note_nor_kill() {
 }
 
 #[test]
-#[ignore = "RED(pg-load): 実装待ち"]
 fn no_target_means_no_kill() {
     let mut note = |_: &Candidate| Ok(());
     let mut kill = |_: &Candidate| -> io::Result<()> { panic!("kill されてはいけない") };
@@ -210,7 +200,6 @@ fn snap() -> RescueSnapshot {
 }
 
 #[test]
-#[ignore = "RED(pg-load): 実装待ち"]
 fn rescue_note_is_written_deterministically() {
     let d = tempfile::tempdir().unwrap();
     let p1 = write_rescue_note(d.path(), &snap()).unwrap();
@@ -230,7 +219,6 @@ fn rescue_note_is_written_deterministically() {
 }
 
 #[test]
-#[ignore = "RED(pg-load): 実装待ち"]
 fn rescue_note_to_unwritable_dir_is_an_error() {
     let d = tempfile::tempdir().unwrap();
     let blocker = d.path().join("f");
@@ -251,7 +239,6 @@ fn cand(pid: u32, kind: CandidateKind) -> Candidate {
 }
 
 #[test]
-#[ignore = "RED(pg-load): 実装待ち"]
 fn default_selector_prefers_build_scope_whenever_present() {
     use CandidateKind::{BuildScope as B, ClaudeSession as S};
     let orders: [Vec<Candidate>; 4] = [
@@ -266,7 +253,6 @@ fn default_selector_prefers_build_scope_whenever_present() {
 }
 
 #[test]
-#[ignore = "RED(pg-load): 実装待ち"]
 fn default_selector_picks_session_only_when_no_build_scope() {
     use CandidateKind::{BuildScope as B, ClaudeSession as S};
     let c = vec![cand(2, S), cand(3, S)];
@@ -278,7 +264,6 @@ fn default_selector_picks_session_only_when_no_build_scope() {
 }
 
 #[test]
-#[ignore = "RED(pg-load): 実装待ち"]
 fn two_stage_escalation_kills_build_first_then_session_if_load_persists() {
     use CandidateKind::{BuildScope as B, ClaudeSession as S};
     let log = RefCell::new(Vec::<u32>::new());

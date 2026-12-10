@@ -108,11 +108,12 @@ fn literal_twin_single_quoted_is_allow() {
 }
 
 #[test]
-fn control_real_expansion_in_double_quotes_is_not_allow() {
+fn real_expansion_in_double_quotes_is_allow() {
+    // 2026-12-08 policy: undeterminable input is Allow; only 2b targets Deny.
     let cmd = r#"bash <&"$fd""#;
     let home = unique_home("ctl");
     let (m, mr) = run_as(cmd, &home, false);
     let (s, sr) = run_as(cmd, &home, true);
-    assert_ne!(m, "allow", "main; cmd={cmd:?} reason={mr}");
-    assert_ne!(s, "allow", "subagent; cmd={cmd:?} reason={sr}");
+    assert_eq!(m, "allow", "main; cmd={cmd:?} reason={mr}");
+    assert_eq!(s, "allow", "subagent; cmd={cmd:?} reason={sr}");
 }

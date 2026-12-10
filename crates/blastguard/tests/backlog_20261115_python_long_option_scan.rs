@@ -194,15 +194,14 @@ fn control_benign_pipe_to_python_script_is_not_deny() {
     let cmd = format!("{BENIGN}python3 x.py");
     let bad: Vec<_> = verdicts(&cmd, "ctl-benign")
         .into_iter()
-        .filter(|(s, d, r)| {
-            let want = if *s { "deny" } else { "ask" };
-            d != want || !(r.contains("Table B.5") && r.contains("`x.py`"))
-        })
+        // Current policy (2b): running a program file whose text is not in the
+        // command is Allow in both modes (no Ask, no B.5 Undetermined deny).
+        .filter(|(_s, d, _r)| d != "allow")
         .map(|(s, d, r)| format!("subagent={s} {cmd:?} => {d} ({r})"))
         .collect();
     assert!(
         bad.is_empty(),
-        "expected B.5 main ask / subagent deny naming x.py:\n{}",
+        "expected Allow in both modes (benign piped data, python3 x.py):\n{}",
         bad.join("\n")
     );
 }

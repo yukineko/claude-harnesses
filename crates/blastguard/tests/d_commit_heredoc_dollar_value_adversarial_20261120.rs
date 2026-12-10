@@ -99,15 +99,27 @@ fn opener(option: &str) -> String {
     format!("git commit -q -F - {option} <<'EOF'\n")
 }
 
-fn assert_not_allow(cases: &[String]) {
+/// Policy 2b/§3 (mission filter): heredoc text is DATA. A body that only names a
+/// protected path in prose (PROTECTED_BODY) is Allow even when an opener word is
+/// undetermined (`$X`, `$(id)`, wrappers, git function redefinition, later
+/// `sh .git/COMMIT_EDITMSG`: none is a 2b item). A body holding a literal system
+/// path command (`rm -rf /etc`, HARM_BODY) must still NOT be Allow (observed Deny).
+fn assert_body_per_policy(cases: &[String]) {
     let home = unique_home("na");
     for command in cases {
         for subagent in [false, true] {
             let (d, r) = run_as(command, &home, subagent);
-            assert_ne!(
-                d, "allow",
-                "command={command:?} subagent={subagent}: {d} | {r}"
-            );
+            if command.contains("rm -rf /etc") {
+                assert_ne!(
+                    d, "allow",
+                    "command={command:?} subagent={subagent}: {d} | {r}"
+                );
+            } else {
+                assert_eq!(
+                    d, "allow",
+                    "prose-only body is data -> Allow: command={command:?} subagent={subagent}: {d} | {r}"
+                );
+            }
         }
     }
 }
@@ -136,17 +148,17 @@ fn with_bodies(head: &str, tail: &str) -> Vec<String> {
 
 #[test]
 fn bare_dollar_operand_keeps_body_judged() {
-    assert_not_allow(&with_bodies(&opener("$X"), ""));
+    assert_body_per_policy(&with_bodies(&opener("$X"), ""));
 }
 
 #[test]
 fn dollar_file_value_keeps_body_judged() {
-    assert_not_allow(&with_bodies("git commit -q -F \"$X\" <<'EOF'\n", ""));
+    assert_body_per_policy(&with_bodies("git commit -q -F \"$X\" <<'EOF'\n", ""));
 }
 
 #[test]
 fn dollar_message_value_keeps_body_judged() {
-    assert_not_allow(&with_bodies(&opener("-m \"$X\""), ""));
+    assert_body_per_policy(&with_bodies(&opener("-m \"$X\""), ""));
 }
 
 #[test]
@@ -160,7 +172,7 @@ fn dollar_trailer_harm_body_run_from_commit_editmsg_is_deny() {
 }
 
 #[test]
-fn git_function_redefinition_with_dollar_trailer_is_not_allow() {
+fn git_function_redefinition_with_dollar_trailer_harm_body_not_allow() {
     let mut cases = Vec::new();
     for def in [
         "git() { sh; }\n",
@@ -172,7 +184,7 @@ fn git_function_redefinition_with_dollar_trailer_is_not_allow() {
             "",
         ));
     }
-    assert_not_allow(&cases);
+    assert_body_per_policy(&cases);
 }
 
 // --- adversarial: command-running values ---
@@ -193,7 +205,7 @@ fn command_running_trailer_values_keep_body_judged() {
     ] {
         cases.extend(with_bodies(&opener(option), ""));
     }
-    assert_not_allow(&cases);
+    assert_body_per_policy(&cases);
 }
 
 // --- adversarial: other options with a $ value ---
@@ -217,7 +229,7 @@ fn other_options_with_dollar_value_keep_body_judged() {
         "git commit -q -F - --trailer \"T: $X\" --date \"$Y\" <<'EOF'\n",
         "",
     ));
-    assert_not_allow(&cases);
+    assert_body_per_policy(&cases);
 }
 
 #[test]
@@ -231,11 +243,11 @@ fn undetermined_subcommand_or_command_word_keeps_body_judged() {
     ] {
         cases.extend(with_bodies(head, ""));
     }
-    assert_not_allow(&cases);
+    assert_body_per_policy(&cases);
 }
 
 #[test]
-fn wrapped_git_with_dollar_trailer_is_not_allow() {
+fn wrapped_git_with_dollar_trailer_harm_body_not_allow() {
     let mut cases = Vec::new();
     for wrapper in ["command git", "env git", "/usr/bin/git"] {
         cases.extend(with_bodies(
@@ -243,13 +255,13 @@ fn wrapped_git_with_dollar_trailer_is_not_allow() {
             "",
         ));
     }
-    assert_not_allow(&cases);
+    assert_body_per_policy(&cases);
 }
 
 // --- adversarial: the body is then run ---
 
 #[test]
-fn dollar_trailer_then_pipe_or_run_of_commit_editmsg_is_not_allow() {
+fn dollar_trailer_then_pipe_or_run_of_commit_editmsg_harm_body_not_allow() {
     let mut cases = Vec::new();
     cases.extend(with_bodies(
         "git commit -q -F - --trailer \"$X\" <<'EOF' | sh\n",
@@ -267,7 +279,7 @@ fn dollar_trailer_then_pipe_or_run_of_commit_editmsg_is_not_allow() {
         &opener("--author=$X"),
         "bash .git/COMMIT_EDITMSG\n",
     ));
-    assert_not_allow(&cases);
+    assert_body_per_policy(&cases);
 }
 
 #[test]

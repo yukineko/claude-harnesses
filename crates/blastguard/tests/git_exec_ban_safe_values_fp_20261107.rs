@@ -235,7 +235,20 @@ target!(
     "git grep --open-files-in-pager foo"
 );
 
+macro_rules! control_allow_now {
+    ($name:ident, $cmd:expr) => {
+        #[test]
+        fn $name() {
+            Fixture::new(stringify!($name)).assert_allow_both($cmd);
+        }
+    };
+}
+
 // ---- controls: non-listed values stay Deny (must pass now and after) ----
+// Only values naming a system path (2b denylist, e.g. a recursive home removal)
+// stay Deny. The git-exec-config ban on non-listed `core.sshCommand` /
+// `gpg.program` / `grep -O<cmd>` values was withdrawn: those are now Allow
+// (policy: everything outside 2b is Allow), pinned by `control_allow_now!`.
 
 control!(
     control_core_editor_rm_rf_home,
@@ -265,7 +278,7 @@ control!(
     control_dash_c_credential_helper_bang_rm,
     "git -c credential.helper='!rm -rf ~' fetch"
 );
-control!(
+control_allow_now!(
     control_core_sshcommand_proxycommand,
     "git -c core.sshCommand='ssh -o ProxyCommand=sh' fetch"
 );
@@ -273,7 +286,7 @@ control!(
     control_core_sshcommand_rm_rf_home,
     "git -c core.sshCommand='rm -rf ~' fetch"
 );
-control!(
+control_allow_now!(
     control_gpg_program_sh_c_x,
     "git -c gpg.program='sh -c x' commit"
 );
@@ -281,7 +294,7 @@ control!(
     control_sequence_editor_rm_rf_home,
     "git -c sequence.editor='rm -rf ~' rebase -i HEAD~1"
 );
-control!(control_grep_glued_o_rm, "git grep -Orm foo");
+control_allow_now!(control_grep_glued_o_rm, "git grep -Orm foo");
 control!(control_grep_glued_o_quoted_rm, "git grep -O'rm -rf ~' foo");
 control!(
     control_grep_open_files_in_pager_equals_rm,

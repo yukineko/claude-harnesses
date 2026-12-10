@@ -40,14 +40,6 @@ tool = "privilege"
 "privilege.classes" = ["doas"]
 
 [[rule]]
-id       = "privilege-perl"
-decision = "deny"
-reason   = "perl (`{privilege.name}`) is denied as a whole by the 2026-12-05 ruling: every perl invocation (-e/-n/-p/-i programs, scripts, stdin programs, even --version) is refused rather than lexed. Use another language (python3, awk, sed -E) instead."
-[rule.match]
-tool = "privilege"
-"privilege.classes" = ["perl"]
-
-[[rule]]
 id       = "privilege-non-ascii-command"
 decision = "deny"
 reason   = "a command word whose name holds a non-ASCII character cannot be resolved statically: case-insensitive Unicode-folding filesystems (APFS) run `ſh` as sh and `ﬁnd` as find. It is denied (undetermined resolves to Deny). Use the plain ASCII command name."

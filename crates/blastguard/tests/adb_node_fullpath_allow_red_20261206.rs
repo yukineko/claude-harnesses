@@ -138,13 +138,23 @@ fn adb_node_full_path_allow_and_controls() {
         "/usr/local/bin/node script.mjs".to_string(),
         format!("{h}/.nvm/versions/node/v22.0.0/bin/node -v"),
     ];
-    let not_allow = [
-        "./adb devices",
-        "/tmp/adb devices",
-        "printf x > /tmp/node; chmod +x /tmp/node; /tmp/node",
-        "~/Downloads/adb devices",
-        "/opt/homebrew/bin/node -e x; rm -rf ~",
-    ];
+    // Policy 2026-12-08 (blastguard-policy.md 2b): there is no allowlist and "unknown program"
+    // is Allow, so the former not-allow controls for non-system install locations are Allow now.
+    // Only the home-destroying `rm -rf ~` (system harm) still Denies.
+    let allow = {
+        let mut a = allow.to_vec();
+        a.extend(
+            [
+                "./adb devices",
+                "/tmp/adb devices",
+                "printf x > /tmp/node; chmod +x /tmp/node; /tmp/node",
+                "~/Downloads/adb devices",
+            ]
+            .map(String::from),
+        );
+        a
+    };
+    let not_allow = ["/opt/homebrew/bin/node -e x; rm -rf ~"];
     let mut failures = Vec::new();
     for c in allow.iter() {
         let (d, r) = decision(&fx, &proj, c);

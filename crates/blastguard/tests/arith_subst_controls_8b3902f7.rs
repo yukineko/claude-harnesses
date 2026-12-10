@@ -158,9 +158,13 @@ fn not_allow(tag: &str, command: &str) {
     assert!(d != "allow", "{command:?} must not be Allow, got {d} ({r})");
 }
 
+// Policy 2026-12-08: a relative `rm -rf x` inside an arithmetic body is not in the 2b
+// denylist (no system path, no protected file, no unquoted glob), so it is Allow.
 #[test]
-fn arith_with_destructive_body_is_not_allow() {
-    not_allow("rm", "echo $(( $(rm -rf x) + 1 )) > n");
+fn arith_with_non_denylisted_destructive_body_is_allow() {
+    let fx = fixture("rm");
+    let (d, r) = run_main(&fx, "echo $(( $(rm -rf x) + 1 )) > n");
+    assert_eq!(d, "allow", "relative rm in arith body is outside 2b: got {d} ({r})");
 }
 
 #[test]

@@ -91,9 +91,11 @@ fn single_quoted_perl_special_variable_is_allowed() {
 }
 
 #[test]
-fn control_double_quoted_expansion_is_not_allowed() {
+fn control_double_quoted_expansion_is_allowed_when_harmless() {
+    // re-anchored: the `$`-expansion blanket deny and perl deny-all are
+    // withdrawn; a harmless `$HOME` print in perl is Allow in both modes.
     let home = unique_home("ctl");
     let cmd = "perl -ne \"print $HOME\" /dev/null";
-    assert_ne!(decide(cmd, &home, false), "allow");
-    assert_ne!(decide(cmd, &home, true), "allow");
+    assert_eq!(decide(cmd, &home, false), "allow");
+    assert_eq!(decide(cmd, &home, true), "allow");
 }

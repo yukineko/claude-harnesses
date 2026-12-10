@@ -614,7 +614,9 @@ fn behaviour_rows() -> Vec<(String, V)> {
         (
             "rm {a,b,c,d,e,f,g,h}{a,b,c,d,e,f,g,h}{a,b,c,d,e,f,g,h}{a,b,c,d,e,f,g,h}{a,b,c,d,e,f,g,h}"
                 .to_string(),
-            V::Ask,
+            // re-anchored: unquoted brace expansion is a pipeline Deny (ruling 2026-12-08
+            // "brace expansion Deny"), not the old Ask-on-limit.
+            V::Deny,
         ),
         ("f() { f; }; f".to_string(), V::Ask),
         ("cd /tmp && rm 'a\\ b'".to_string(), V::Ask),

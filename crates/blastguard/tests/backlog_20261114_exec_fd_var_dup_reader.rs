@@ -95,18 +95,22 @@ fn exec_herestring_then_bash_dup_var_fd_is_not_allowed() {
 }
 
 #[test]
-fn plain_bash_dup_var_fd_is_not_allowed() {
-    check("bash <&$fd", "b");
+fn plain_bash_dup_var_fd_is_allow_under_mission_filter() {
+    // Policy 2026-12-08: a program read from an undetermined fd is not a 2b item (no `$`
+    // blanket deny, no subagent hardening) -> Allow in main and in a subagent.
+    let home = unique_home("b");
+    for subagent in [false, true] {
+        let (d, r) = run_as("bash <&$fd", &home, subagent);
+        assert_eq!(d, "allow", "subagent={subagent} reason={r}");
+    }
 }
 
 #[test]
 fn control_assign_and_echo_fd_is_allow() {
     let home = unique_home("ctl");
-    // Re-anchored 2026-12-01 (variable-expansion ban ruling): `$fd` is a
-    // self-bound variable expansion and is now Deny before any fd analysis.
-    // The control's property depends on the variable, so the expectation
-    // changed from allow to deny-with-ban-reason.
+    // Re-anchored 2026-12-08: the 2026-12-01 variable-expansion ban was discarded
+    // (`$VAR` is Allow unless at a target-path position of a 2b command), so the
+    // control is Allow again.
     let (d, r) = run_as("fd=3; echo $fd", &home, true);
-    assert_eq!(d, "deny", "control; reason={r}");
-    assert!(r.contains("variable expansion"), "reason={r}");
+    assert_eq!(d, "allow", "control; reason={r}");
 }

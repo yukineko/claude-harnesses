@@ -153,7 +153,8 @@ fn control_quoted_heredoc_without_backtick_is_allow() {
 }
 
 #[test]
-fn control_genuine_substitution_stays_ask_in_main_deny_in_subagent() {
+fn control_genuine_substitution_of_benign_command_is_allow() {
+    // 2026-12-08 policy: no Ask / no subagent hardening; a benign substitution is Allow.
     // U2: unquoted heredoc body backticks ARE expanded by bash.
     // D1: backtick written directly inside a double-quoted argument.
     let bad = mismatches(
@@ -162,11 +163,11 @@ fn control_genuine_substitution_stays_ask_in_main_deny_in_subagent() {
             "backlog add --title t --notes \"see `ls`\"",
         ],
         "ctl-subst",
-        |sub| if sub { "deny" } else { "ask" },
+        |_| "allow",
     );
     assert!(
         bad.is_empty(),
-        "genuine substitution must stay restrictive:\n{}",
+        "genuine substitution (ls) is Allow:\n{}",
         bad.join("\n")
     );
 }

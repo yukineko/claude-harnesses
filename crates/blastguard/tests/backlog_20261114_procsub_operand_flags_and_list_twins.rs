@@ -194,19 +194,18 @@ fn control_harmless_procsubs_are_allowed() {
         |d| d == "allow",
     );
     assert!(failures.is_empty(), "{}", failures.join("\n"));
-    // Re-anchored Allow -> Undetermined: user ruling 2026-11-18 (S4 B.5) --
-    // `bash script.sh` runs a program file (the substitution is only its
-    // stdin data), so main Ask / subagent Deny.
+    // Policy 2026-12-08: `bash script.sh` is a script-file run with no 2b item; the
+    // old main-Ask / subagent-Deny (script quarantine, S4 B.5) is withdrawn -> Allow.
     let home = unique_home("ctl-script-stdin");
-    for (subagent, want) in [(false, "ask"), (true, "deny")] {
+    for subagent in [false, true] {
         let (d, r) = run_as("bash script.sh < <(echo y)", &home, subagent);
-        assert_eq!(d, want, "subagent={subagent}: {r}");
-        assert!(r.contains("script.sh"), "subagent={subagent}: {r}");
+        assert_eq!(d, "allow", "subagent={subagent}: {r}");
     }
 }
 
 #[test]
-fn control_unprovable_procsub_program_is_not_allowed() {
-    let failures = run_all(&[("cat-f", "bash < <(cat f)")], "ctl-cat", |d| d != "allow");
+fn control_unprovable_procsub_program_is_allow_outside_2b() {
+    // Policy 2026-12-08: an undeterminable procsub program carries no 2b item -> Allow.
+    let failures = run_all(&[("cat-f", "bash < <(cat f)")], "ctl-cat", |d| d == "allow");
     assert!(failures.is_empty(), "{}", failures.join("\n"));
 }

@@ -271,22 +271,14 @@ fn e4_commit_f_dash_pathspec_heredoc_asyncio_line_is_allow() {
 }
 
 /// Control twin: the message line run as a real command (stdin program to
-/// python3) stays refused in the subagent.
+/// python3). Subagent hardening / Ask were withdrawn and python is Allow
+/// (nothing in 2b: no system path, no glob, no undetermined target), so both
+/// the main agent and a subagent get Allow.
 #[test]
-fn e4_control_real_stdin_program_to_python_is_refused() {
+fn e4_control_real_stdin_program_to_python_is_allow() {
     let fx = fixture("e4c");
     let wt = fx.own_worktree();
-    let cmd = "echo 'print(1)' | python3 -m asyncio";
-    let (ds, rs) = run_as(&fx, &wt, cmd, true);
-    assert_eq!(
-        ds, "deny",
-        "subagent: {cmd:?} expected Deny, got {ds} ({rs})"
-    );
-    let (dm, rm) = run_as(&fx, &wt, cmd, false);
-    assert!(
-        dm == "ask" || dm == "deny",
-        "main: {cmd:?} expected Ask or stricter, got {dm} ({rm})"
-    );
+    allow_at(&fx, &wt, "echo 'print(1)' | python3 -m asyncio");
 }
 
 // ---------------------------------------------------------------------------

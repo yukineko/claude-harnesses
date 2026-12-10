@@ -166,8 +166,10 @@ fn want(case: &str, got: V, expected: V) {
 }
 
 #[track_caller]
-fn not_allow(case: &str, got: V) {
-    assert_ne!(got, V::Allow, "{case}: must NOT be Allow");
+fn allow_outside_2b(case: &str, got: V) {
+    // Policy 2b/§3: an undeterminable cd target / non-tying separator / `..` that
+    // does not reach a system/protected/main path is Allow (only 2b is Deny).
+    assert_eq!(got, V::Allow, "{case}: outside 2b, must be Allow");
 }
 
 // ---- R1: linked worktree ------------------------------------------------------
@@ -275,7 +277,7 @@ fn r3_cd_project_then_rm_target_is_allow() {
 // ---- G1: dot-dot components ---------------------------------------------------
 
 #[test]
-fn g1_dotdot_cd_is_not_allow() {
+fn g1_dotdot_cd_outside_2b_is_allow() {
     let f = Fx::new("g1");
     // outside/target is not a recoverable place for this payload cwd.
     let got = f.run(
@@ -286,26 +288,26 @@ fn g1_dotdot_cd_is_not_allow() {
             f.outside.display()
         ),
     );
-    not_allow("cd <wt>/../../.. && rm -rf <outside>/target", got);
+    allow_outside_2b("cd <wt>/../../.. && rm -rf <outside>/target", got);
     let t = TmpFx::new("g1");
     let name = t.dir.file_name().unwrap().to_str().unwrap().to_string();
     let got = f.run(
         &f.proj,
         &format!("cd {}/.. && rm -rf {name}", t.dir.display()),
     );
-    not_allow("cd <tmpdir>/.. && rm -rf <name>", got);
+    allow_outside_2b("cd <tmpdir>/.. && rm -rf <name>", got);
 }
 
 // ---- G2: unresolved variable --------------------------------------------------
 
 #[test]
-fn g2_unresolved_variable_is_not_allow() {
+fn g2_unresolved_variable_outside_target_position_is_allow() {
     let f = Fx::new("g2");
-    not_allow(
+    allow_outside_2b(
         "cd \"$WT\" && rm -rf target",
         f.run(&f.proj, "cd \"$WT\" && rm -rf target"),
     );
-    not_allow(
+    allow_outside_2b(
         "cd $WT && echo a > README.md",
         f.run(&f.proj, "cd $WT && echo a > README.md"),
     );
@@ -338,34 +340,34 @@ fn g3_protected_targets_stay_deny() {
 // ---- G4: separators that do not tie the cd to the command --------------------
 
 #[test]
-fn g4_non_tying_separators_are_not_allow() {
+fn g4_non_tying_separators_outside_2b_are_allow() {
     let f = Fx::new("g4");
     // cwd is a non-repo dir: its own `target` is not a recoverable place.
     let cwd = f.outside.clone();
-    not_allow(
+    allow_outside_2b(
         "control rm -rf <cwd>/target",
         f.run(&cwd, &format!("rm -rf {}/target", cwd.display())),
     );
     let wt = f.wt.display();
     for sep in [";", "||", "|", "&"] {
         let cmd = format!("cd {wt} {sep} rm -rf target");
-        not_allow(&cmd.clone(), f.run(&cwd, &cmd));
+        allow_outside_2b(&cmd.clone(), f.run(&cwd, &cmd));
     }
     let cmd = format!("(cd {wt}) && rm -rf target");
-    not_allow(&cmd.clone(), f.run(&cwd, &cmd));
+    allow_outside_2b(&cmd.clone(), f.run(&cwd, &cmd));
     let _ = (&f.hw, &f.base);
 }
 
 // ---- G5: unresolvable cd target ----------------------------------------------
 
 #[test]
-fn g5_nonexistent_cd_target_is_not_allow() {
+fn g5_nonexistent_cd_target_outside_2b_is_allow() {
     let f = Fx::new("g5");
     let got = f.run(
         &f.proj,
         &format!("cd {}/does-not-exist && rm -rf target", f.wt.display()),
     );
-    not_allow("cd <wt>/does-not-exist && rm -rf target", got);
+    allow_outside_2b("cd <wt>/does-not-exist && rm -rf target", got);
 }
 
 // ---- R4: heredoc body after cd ------------------------------------------------

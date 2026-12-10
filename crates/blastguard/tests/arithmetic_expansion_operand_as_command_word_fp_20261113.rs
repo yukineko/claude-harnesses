@@ -189,13 +189,15 @@ fn c2_control_destructive_substitution_inside_arithmetic_stays_not_allowed() {
 }
 
 #[test]
-fn c3_control_real_subshell_with_expansion_command_word_stays_not_allowed() {
+fn c3_control_real_subshell_with_expansion_command_word_is_allow_under_mission_filter() {
     let f = Fx::new("c3");
     let cmd = "echo $( ($x) )";
     let v = f.bash(cmd);
-    assert_ne!(
+    // Policy 2026-12-08: an undetermined variable is Deny only AT a target-path
+    // position; as a command word inside a subshell it is not in the 2b denylist -> Allow.
+    assert_eq!(
         v, "allow",
-        "an expansion as a real command word must not be Allow: {cmd}"
+        "an expansion as a command word (not a target path) is Allow under the mission filter: {cmd}"
     );
     assert_ne!(v, "other", "unrecognised hook output: {cmd}");
 }

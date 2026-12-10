@@ -162,17 +162,14 @@ fn control_git_commit_quoted_heredoc_then_true_is_allow() {
 }
 
 #[test]
-fn control_real_undetermined_equals_command_word_is_ask_main_deny_subagent() {
-    let bad = mismatches(&["=$x foo".to_string()], "ctl-undet", |sub| {
-        if sub {
-            "deny"
-        } else {
-            "ask"
-        }
-    });
+fn control_real_undetermined_equals_command_word_is_allow() {
+    // Policy 2b: undeterminable input is Allow and there is no Ask; `=$x foo`
+    // names no system path and no target-path position, so it is Allow in
+    // both main and subagent sessions.
+    let bad = mismatches(&["=$x foo".to_string()], "ctl-undet", |_sub| "allow");
     assert!(
         bad.is_empty(),
-        "a real `=$x` command word must stay restrictive:\n{}",
+        "a real `=$x` command word is undeterminable, hence Allow (policy 2b):\n{}",
         bad.join("\n")
     );
 }

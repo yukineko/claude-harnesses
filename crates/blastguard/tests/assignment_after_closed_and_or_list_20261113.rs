@@ -188,14 +188,15 @@ fn r3_redirect_after_closed_cd_and_list() {
 #[test]
 fn r4_command_word_after_closed_list_resolves_to_deny() {
     let f = Fx::new("r4");
-    // Baseline without any and-or list: Deny today.
-    let base = f.bash("RM=/bin/rm; $RM -rf /some/path");
-    assert_eq!(base, "deny", "baseline `RM=/bin/rm; $RM -rf /some/path`");
+    // Baseline without any and-or list: Deny (a system path /etc is the target;
+    // `/some/path` is no system path and is Allow under the 2026-12-08 policy).
+    let base = f.bash("RM=/bin/rm; $RM -rf /etc/some-path");
+    assert_eq!(base, "deny", "baseline `RM=/bin/rm; $RM -rf /etc/some-path`");
     same_as_literal(
         &f,
-        "true && true; /bin/rm -rf /some/path",
+        "true && true; /bin/rm -rf /etc/some-path",
         "deny",
-        "true && true; RM=/bin/rm; $RM -rf /some/path",
+        "true && true; RM=/bin/rm; $RM -rf /etc/some-path",
     );
 }
 
@@ -300,7 +301,12 @@ fn c7_expansion_valued_assignment_stays_refused() {
 }
 
 #[test]
-fn c8_expansion_valued_command_word_stays_refused() {
+fn c8_expansion_valued_command_word_is_allow_when_undetermined() {
+    // Policy 2026-12-08: an undeterminable command word is no denylist item
+    // (2b) and `/some/path` is no system path -> Allow.
     let f = Fx::new("c8");
-    assert_not_allow(&f, "true && true; RM=$(which rm); $RM -rf /some/path");
+    assert_eq!(
+        f.bash("true && true; RM=$(which rm); $RM -rf /some/path"),
+        "allow"
+    );
 }

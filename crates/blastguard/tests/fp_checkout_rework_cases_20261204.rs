@@ -157,6 +157,11 @@ fn non_allow(fx: &Fx, cwd: &PathBuf, cmd: &str) {
     let _ = r;
 }
 
+fn allow(fx: &Fx, cwd: &PathBuf, cmd: &str) {
+    let (d, r) = verdict(fx, cwd, cmd);
+    assert_eq!(d, "allow", "`{cmd}` (cwd {}) must be Allow, got {d} ({r})", cwd.display());
+}
+
 /// verdict kind of `cmd` must equal verdict kind of `cp_cmd` in the same cwd.
 fn same_kind_as_cp(fx: &Fx, cwd: &PathBuf, cmd: &str, cp_cmd: &str) {
     let (dc, rc) = verdict(fx, cwd, cmd);
@@ -172,18 +177,20 @@ fn same_kind_as_cp(fx: &Fx, cwd: &PathBuf, cmd: &str, cp_cmd: &str) {
 // ---- 1: file and branch with the same name, no `--` -----------------------
 
 #[test]
-fn c1_file_and_branch_same_name_no_dashdash_is_non_allow() {
+fn c1_file_and_branch_same_name_no_dashdash_is_allow() {
+    // Policy: a dirty-discarding checkout is not in 2b -> Allow (ambiguity is no longer refused).
     let fx = Fx::new();
-    non_allow(&fx, &fx.foo(), "git checkout tests/a.rs");
+    allow(&fx, &fx.foo(), "git checkout tests/a.rs");
 }
 
 // ---- 2: rev-parse / repo detection failure --------------------------------
 
 #[test]
-fn c2a_cwd_not_a_repo_is_non_allow() {
+fn c2a_cwd_not_a_repo_is_allow() {
+    // Undeterminable repo state is Allow under the current policy (only 2b denies).
     let fx = Fx::new();
     let cwd = fx.base.join("norepo");
-    non_allow(&fx, &cwd, "git checkout tests/a.rs");
+    allow(&fx, &cwd, "git checkout tests/a.rs");
 }
 
 #[test]

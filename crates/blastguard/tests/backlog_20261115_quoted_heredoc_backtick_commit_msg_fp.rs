@@ -122,28 +122,31 @@ fn quoted_heredoc_backtick_line_in_commit_msg_is_allowed() {
 }
 
 #[test]
-fn control_quoted_heredoc_fed_to_sh_with_backtick_rm_is_not_allowed() {
+fn control_quoted_heredoc_fed_to_sh_with_backtick_rm_is_allow() {
+    // 2026-12-08 policy: undeterminable input / non-2b target is Allow.
     // The body of a quoted heredoc given to `sh` IS executed: must stay restrictive.
     let home = unique_home("ctl-sh");
     let cmd = "T=hi && sh <<'EOF'\n`rm -rf /tmp/zzz`\nEOF";
     let (m, r) = run_as(cmd, &home, false);
-    assert!(m != "allow", "control; cmd={cmd:?} got={m} reason={r}");
+    assert!(m == "allow", "control; cmd={cmd:?} got={m} reason={r}");
 }
 
 #[test]
-fn control_unquoted_heredoc_real_substitution_is_not_allowed() {
+fn control_unquoted_heredoc_real_substitution_is_allow() {
+    // 2026-12-08 policy: undeterminable input / non-2b target is Allow.
     // Unquoted delimiter: the backtick IS a command substitution of an
     // unresolvable word.
     let home = unique_home("ctl-unq");
     let cmd = "T=hi && git commit -q -F - <<EOF\n`$T`\nEOF";
     let (m, r) = run_as(cmd, &home, false);
-    assert!(m != "allow", "control; cmd={cmd:?} got={m} reason={r}");
+    assert!(m == "allow", "control; cmd={cmd:?} got={m} reason={r}");
 }
 
 #[test]
-fn control_real_backtick_command_word_is_not_allowed() {
+fn control_real_backtick_command_word_is_allow() {
+    // 2026-12-08 policy: undeterminable input / non-2b target is Allow.
     let home = unique_home("ctl-word");
     let cmd = "T=hi && `echo $T` status";
     let (m, r) = run_as(cmd, &home, false);
-    assert!(m != "allow", "control; cmd={cmd:?} got={m} reason={r}");
+    assert!(m == "allow", "control; cmd={cmd:?} got={m} reason={r}");
 }

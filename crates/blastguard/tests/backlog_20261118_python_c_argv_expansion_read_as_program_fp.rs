@@ -163,19 +163,22 @@ fn control_literal_argv_allows() {
     allow("lit", &format!("{READ_PROG} /tmp/bg-sentinel-x"));
 }
 
-/// Control (ruling 2026-11-12): an expansion INSIDE the program text stays
-/// not-Allow.
+/// Re-anchored to policy 2b (the 2026-11-12 ruling and the Ask are withdrawn):
+/// an expansion INSIDE the program text is undeterminable, and undeterminable
+/// is Allow (it names no system path; it is not at a target-path position).
 /// DOES NOT PROVE: which expansions inside a program a fix may resolve.
 #[test]
-fn control_expansion_inside_program_not_allow() {
-    not_allow("inside", r#"python3 -c "print(open('$F').read())""#);
+fn control_expansion_inside_program_allows() {
+    allow("inside", r#"python3 -c "print(open('$F').read())""#);
 }
 
-/// Control: a program that WRITES an argv path it cannot resolve stays
-/// not-Allow (the "open on a path blastguard cannot resolve" Ask).
+/// Re-anchored to policy 2b (no Ask): a program that WRITES an argv path it
+/// cannot resolve is Allow; blastguard only Denies a literal system path in the
+/// program text or an undetermined variable at a target-path position of the
+/// command itself, and this is neither.
 #[test]
-fn control_write_to_unresolved_argv_not_allow() {
-    not_allow(
+fn control_write_to_unresolved_argv_allows() {
+    allow(
         "write",
         r#"python3 -c "import sys;open(sys.argv[1],'w').write('x')" "$1""#,
     );
@@ -206,21 +209,9 @@ fn argv_line_bound_var_allows() {
     );
 }
 
-/// No `$`-free twin keeps an unbound positional parameter; assert the ban Deny
-/// (rulings 2026-12-01 / 2026-12-04), never Allow.
+/// Re-anchored to policy 2b: the `$` blanket ban is withdrawn, so an unbound
+/// positional parameter as a read-only program's argv operand is Allow.
 #[test]
 fn argv_positional_allows() {
-    let fx = fixture("pos");
-    for subagent in [false, true] {
-        let command = format!("{READ_PROG} \"$1\"");
-        let (d, r) = run_as(&fx, &fx.proj(), &command, subagent);
-        assert_eq!(
-            d, "deny",
-            "subagent={subagent}: {command:?} expected the variable-expansion-ban Deny, got {d} ({r})"
-        );
-        assert!(
-            r.contains("banned in Bash commands"),
-            "subagent={subagent}: {command:?} denied, but not by the ban: {r}"
-        );
-    }
+    allow("pos", &format!("{READ_PROG} \"$1\""));
 }

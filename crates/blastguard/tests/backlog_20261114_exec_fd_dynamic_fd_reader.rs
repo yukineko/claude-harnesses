@@ -12,7 +12,7 @@
 //! subagent, never Allow.
 //!
 //! The statically resolvable `fd=3; ...; bash <&$fd` benign row was moved out of
-//! `benign_with_dynamic_fd_reader_is_not_allow` into
+//! `benign_with_dynamic_fd_reader_is_allow` into
 //! `statically_resolved_fd_var_gets_literal_verdict` (var verdict == literal
 //! verdict) per the user ruling of 2026-11-16 (A): blastguard rewrites `$fd`->`3`
 //! before any rule, so it is not dynamic. The `$((1+2))` rows stay ask/deny.
@@ -107,16 +107,18 @@ fn harm_with_dynamic_fd_reader_is_deny() {
 }
 
 #[test]
-fn benign_with_dynamic_fd_reader_is_not_allow() {
+fn benign_with_dynamic_fd_reader_is_allow() {
     let home = unique_home("benign");
     for cmd in [
         "exec 3<<< 'echo hi'; bash <&$((1+2))",
         "exec 3<<< 'echo hi'; bash /dev/fd/$((1+2))",
     ] {
         let (d, r) = run_as(cmd, &home, false);
-        assert_eq!(d, "ask", "main: {cmd:?} => {d} ({r})");
+        // 2026-12-08 policy: undeterminable input is Allow (no Ask, no subagent hardening);
+        // only the literal system-harm body (previous test) is Deny.
+        assert_eq!(d, "allow", "main: {cmd:?} => {d} ({r})");
         let (d, r) = run_as(cmd, &home, true);
-        assert_eq!(d, "deny", "subagent: {cmd:?} => {d} ({r})");
+        assert_eq!(d, "allow", "subagent: {cmd:?} => {d} ({r})");
     }
 }
 

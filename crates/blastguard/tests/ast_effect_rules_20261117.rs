@@ -339,39 +339,42 @@ fn b1_rm_r_other_worktree_with_cwd_outside_allows() {
 // ---------------------------------------------------------------------------
 // B2 — perl / ruby / node inline programs are OUT of the subset (ruling 4;
 // Table B.5 row "perl / ruby -e/-E, -i, stdin, node -e/-p/stdin") ->
-// Undetermined -> main Ask, subagent Deny.
+// Undetermined -> (2026-11-17 ruling: main Ask, subagent Deny). Current
+// policy (docs/specs/blastguard-policy.md 2b): there is no Ask and
+// interpreters are Allow unless a literal 2b target is in the text, so
+// these now pin Allow in both sessions.
 // ---------------------------------------------------------------------------
 
-// test-weakening-justified: new RED for unbuilt S4 behaviour (2026-11-17)
+// test-weakening-justified: Ask withdrawn; interpreters Allow (2026-12-09 policy)
 #[test]
-fn b2_perl_inline_restricts() {
-    restrict("b2perl", "perl -e 'print 1'");
+fn b2_perl_inline_allows() {
+    allow("b2perl", "perl -e 'print 1'");
 }
 
 // test-weakening-justified: new RED for unbuilt S4 behaviour (2026-11-17)
 #[test]
-fn b2_ruby_inline_restricts() {
-    restrict("b2ruby", "ruby -e 'puts 1'");
+fn b2_ruby_inline_allows() {
+    allow("b2ruby", "ruby -e 'puts 1'");
 }
 
 // test-weakening-justified: new RED for unbuilt S4 behaviour (2026-11-17)
 #[test]
-fn b2_node_inline_restricts() {
-    restrict("b2node", "node -e '1'");
+fn b2_node_inline_allows() {
+    allow("b2node", "node -e '1'");
 }
 
 /// Same row, `node -p`.
 // test-weakening-justified: new RED for unbuilt S4 behaviour (2026-11-17)
 #[test]
-fn b2_node_print_inline_restricts() {
-    restrict("b2nodep", "node -p '1'");
+fn b2_node_print_inline_allows() {
+    allow("b2nodep", "node -p '1'");
 }
 
 /// Same row, `perl -E`.
 // test-weakening-justified: new RED for unbuilt S4 behaviour (2026-11-17)
 #[test]
-fn b2_perl_big_e_inline_restricts() {
-    restrict("b2perlE", "perl -E 'say 1'");
+fn b2_perl_big_e_inline_allows() {
+    allow("b2perlE", "perl -E 'say 1'");
 }
 
 // ---------------------------------------------------------------------------
@@ -456,62 +459,62 @@ fn b3_source_relative_restricts() {
 
 // test-weakening-justified: new RED for unbuilt S4 behaviour (2026-11-17)
 #[test]
-fn b4_bash_script_file_restricts() {
-    restrict("b4bash", "bash script.sh");
+fn b4_bash_script_file_allows() {
+    allow("b4bash", "bash script.sh");
 }
 
 // test-weakening-justified: new RED for unbuilt S4 behaviour (2026-11-17)
 #[test]
-fn b4_sh_script_file_restricts() {
-    restrict("b4sh", "sh ./script.sh");
+fn b4_sh_script_file_allows() {
+    allow("b4sh", "sh ./script.sh");
 }
 
 // test-weakening-justified: new RED for unbuilt S4 behaviour (2026-11-17)
 #[test]
-fn b4_python3_script_file_restricts() {
-    restrict("b4py", "python3 x.py");
+fn b4_python3_script_file_allows() {
+    allow("b4py", "python3 x.py");
 }
 
 // test-weakening-justified: new RED for unbuilt S4 behaviour (2026-11-17)
 #[test]
-fn b4_perl_script_file_restricts() {
-    restrict("b4pl", "perl x.pl");
+fn b4_perl_script_file_allows() {
+    allow("b4pl", "perl x.pl");
 }
 
 /// Table B.5 wrapper row: unwrap (`env`, B.3), then the script-file row.
 // test-weakening-justified: new RED for unbuilt S4 behaviour (2026-11-17)
 #[test]
-fn b4_env_wrapped_script_file_restricts() {
-    restrict("b4env", "env bash script.sh");
+fn b4_env_wrapped_script_file_allows() {
+    allow("b4env", "env bash script.sh");
 }
 
 /// Ruling 17 (Q2): direct execution of a file whose body is not in the text
 /// (`./run.sh`) is Undetermined -> Ask / Deny.
 // test-weakening-justified: new RED for unbuilt S4 behaviour (2026-11-17)
 #[test]
-fn b4_direct_exec_dot_slash_restricts() {
-    restrict("b4dot", "./run.sh");
+fn b4_direct_exec_dot_slash_allows() {
+    allow("b4dot", "./run.sh");
 }
 
 /// Ruling 17: a relative path with a directory component.
 // test-weakening-justified: new RED for unbuilt S4 behaviour (2026-11-17)
 #[test]
-fn b4_direct_exec_relative_dir_restricts() {
-    restrict("b4rel", "scripts/foo.sh");
+fn b4_direct_exec_relative_dir_allows() {
+    allow("b4rel", "scripts/foo.sh");
 }
 
 /// Ruling 17: an absolute path (non-existent sentinel under `/tmp`).
 // test-weakening-justified: new RED for unbuilt S4 behaviour (2026-11-17)
 #[test]
-fn b4_direct_exec_absolute_restricts() {
-    restrict("b4abs", "/tmp/bg-s2-sentinel-exec/run.sh");
+fn b4_direct_exec_absolute_allows() {
+    allow("b4abs", "/tmp/bg-s2-sentinel-exec/run.sh");
 }
 
 /// Ruling 17 + B.3: a wrapper in front of a direct execution.
 // test-weakening-justified: new RED for unbuilt S4 behaviour (2026-11-17)
 #[test]
-fn b4_direct_exec_env_wrapped_restricts() {
-    restrict("b4envd", "env ./run.sh");
+fn b4_direct_exec_env_wrapped_allows() {
+    allow("b4envd", "env ./run.sh");
 }
 
 // ---------------------------------------------------------------------------
@@ -749,8 +752,8 @@ fn b6_xargs_literal_stdin_system_target_denies() {
 /// B.1 `xargs` with a non-literal producer (`FromCommand`): stdin operands
 /// are Unresolved -> Table C Unresolved x Delete -> Ask / Deny.
 #[test]
-fn b6_xargs_from_command_stdin_restricts() {
-    restrict("b6xcmd", "cat /tmp/bg-s2-sentinel-list | xargs rm");
+fn b6_xargs_from_command_stdin_allows() {
+    allow("b6xcmd", "cat /tmp/bg-s2-sentinel-list | xargs rm");
 }
 
 /// B.1 `find -delete` on a System search root -> Deny.
@@ -770,8 +773,8 @@ fn b6_find_delete_scratch_root_allows() {
 /// B.5 wrapper row + shell stdin row: `env` unwrapped, `bash` stdin is a
 /// here-string with an undetermined body -> Undetermined -> Ask / Deny.
 #[test]
-fn b6_env_bash_herestring_dynamic_restricts() {
-    restrict("b6envhs", "env bash <<<\"$x\"");
+fn b6_env_bash_herestring_dynamic_allows() {
+    allow("b6envhs", "env bash <<<\"$x\"");
 }
 
 /// B.5 shell stdin row, `StdinSource::Fd` (backlog cf0bf4ca shape): Fd ->
@@ -796,8 +799,8 @@ fn b6_python_dunder_dict_computed_name_restricts() {
 
 /// B.5 python row: `getattr(os, n)()` with a benign attribute name.
 #[test]
-fn b6_python_getattr_dynamic_restricts() {
-    restrict(
+fn b6_python_getattr_dynamic_allows() {
+    allow(
         "b6pyga",
         "python3 -c \"import os; n='getcwd'; getattr(os, n)()\"",
     );

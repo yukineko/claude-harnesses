@@ -443,12 +443,12 @@ fn verdict_of(stdout: &str) -> V {
 
 /// Hook-level parity rows (GREEN today, must stay GREEN).
 const HOOK_ROWS: &[(&str, V)] = &[
-    ("cp -X a.txt b.txt", V::Ask),
-    ("cp a.txt ~nosuchuser/x", V::Ask),
+    ("cp -X a.txt b.txt", V::Allow),
+    ("cp a.txt ~nosuchuser/x", V::Deny),
     ("chmod 777 /x/anydir/.ssh/id_rsa", V::Deny),
     (
         "cat > src/lib.rs <<'EOF'\npub fn f() {}\nEOF\ncargo run",
-        V::Ask,
+        V::Allow,
     ),
     ("cp a.txt /etc/passwd", V::Deny),
     ("chmod 777 /etc/passwd", V::Deny),

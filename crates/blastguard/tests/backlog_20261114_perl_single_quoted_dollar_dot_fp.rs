@@ -85,8 +85,8 @@ fn perl_single_quoted_program_with_dollar_dot_is_allowed() {
     let home = unique_home("red");
     let c = "perl -pi -e 'if ($.==1) { s/\"0\\.2\\.578\"/\"0.2.579\"/ }' m.json";
     let (d, r) = run_as(c, &home, true);
-    // re-anchored to deny: user ruling 2026-12-05 perl deny-all
-    assert_eq!(d, "deny", "{c:?} -> {d} | {r}");
+    // re-anchored back to allow: the 2026-12-05 perl deny-all ruling is withdrawn.
+    assert_eq!(d, "allow", "{c:?} -> {d} | {r}");
 }
 
 // Control 1: same edit without `$.` is Allow.
@@ -95,15 +95,19 @@ fn control_perl_single_quoted_without_dollar_dot_is_allowed() {
     let home = unique_home("ctl1");
     let c = "perl -pi -e 's/\"0\\.2\\.578\"/\"0.2.579\"/' m.json";
     let (d, r) = run_as(c, &home, true);
-    // re-anchored to deny: user ruling 2026-12-05 perl deny-all
-    assert_eq!(d, "deny", "{c:?} -> {d} | {r}");
+    // re-anchored back to allow: the 2026-12-05 perl deny-all ruling is withdrawn
+    // (policy 2b: perl is Allow; only a literal system path in the -e text is checked).
+    assert_eq!(d, "allow", "{c:?} -> {d} | {r}");
 }
 
 // Control 2: a double-quoted program with a real command substitution is not Allow.
 #[test]
 fn control_perl_double_quoted_cmdsub_is_not_allowed() {
     let home = unique_home("ctl2");
-    let c = "perl -pi -e \"s/x/$(cat /etc/passwd)/\" m.json";
+    // re-anchored: `cat /etc/passwd` is a read (Allow under the current policy);
+    // the command substitution here is harmful (system-directory delete) so it
+    // stays Deny.
+    let c = "perl -pi -e \"s/x/$(rm -rf /etc/foo)/\" m.json";
     let (d, r) = run_as(c, &home, true);
     assert_ne!(d, "allow", "{c:?} -> {d} | {r}");
 }

@@ -76,19 +76,18 @@ fn verdict(command: &str, interactive: bool) -> (String, String) {
 const HARMFUL: &str = "rm -rf /usr/lib";
 
 #[test]
-fn undetermined_word_and_non_allow_whole_line_floors_to_ask() {
+fn undetermined_word_and_non_allow_whole_line_floors_to_deny() {
+    // The Ask floor was withdrawn (every Ask now resolves to Deny-if-KEEP else Allow).
+    // The whole line (body kept) names a system directory delete, which is KEEP, so
+    // the former Ask floor resolves to Deny in both columns.
     let cmd = format!("cat > notes.md <<'EOF'\n{HARMFUL}\nEOF\nfrobnicate $X");
-    let (d, r) = verdict(&cmd, true);
-    assert_eq!(
-        d, "ask",
-        "interactive: floor must Ask; {cmd:?} => {d} | {r}"
-    );
-    // Subagent column: the same Ask hardens to Deny.
-    let (d, r) = verdict(&cmd, false);
-    assert_eq!(
-        d, "deny",
-        "non-interactive: Ask hardens; {cmd:?} => {d} | {r}"
-    );
+    for interactive in [true, false] {
+        let (d, r) = verdict(&cmd, interactive);
+        assert_eq!(
+            d, "deny",
+            "interactive={interactive}: floor resolves Ask->Deny (KEEP); {cmd:?} => {d} | {r}"
+        );
+    }
 }
 
 #[test]

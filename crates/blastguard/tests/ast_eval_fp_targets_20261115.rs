@@ -266,31 +266,15 @@ fn fixture(tag: &str, git: bool) -> Fx {
     fx
 }
 
-/// Test-side shape check for the 2026-12-04 ruling: does the command spell a
-/// `$` that starts an expansion (`$NAME`, `${`, `$(`, `$1`, `$?`, ...)? A regex
-/// `$` (followed by `\`, `|`, `)`, a quote, whitespace or the end) does not.
-fn has_expansion_dollar(command: &str) -> bool {
-    let b = command.as_bytes();
-    b.iter().enumerate().any(|(i, &c)| {
-        c == b'$'
-            && b.get(i + 1)
-                .is_some_and(|&n| n.is_ascii_alphanumeric() || b"_{(?@*#!-$".contains(&n))
-    })
-}
-
 /// `command` must be Allow in BOTH modes (main = no `agent_id`, subagent =
 /// `agent_id` set).
 fn assert_allow_both(tag: &str, command: &str, git: bool) {
     let fx = fixture(tag, git);
     let mut bad = Vec::new();
-    // re-anchored: ruling 2026-12-04 any $ → Deny. A command that still spells
-    // a (formerly allowlisted) `$` expansion is now Deny in both modes; the
-    // resolved twins without `$` keep expecting Allow.
-    let expect = if has_expansion_dollar(command) {
-        "deny"
-    } else {
-        "allow"
-    };
+    // re-anchored: the 2026-12-04 `$` blanket Deny is withdrawn (policy 2b:
+    // only an undetermined variable AT a target-path position is Deny), so a
+    // command spelling a resolvable `$` expansion is Allow, like its twin.
+    let expect = "allow";
     for subagent in [false, true] {
         let (d, r) = fx.run(command, subagent);
         println!("[{tag}] subagent={subagent} => {d} {r:?}");
@@ -311,25 +295,16 @@ fn assert_allow_both(tag: &str, command: &str, git: bool) {
 /// layer's: B.5 never replaces a legacy Ask's reason (equal rank keeps
 /// legacy), so a B.5 reason shows the legacy readings — the FP this file
 /// targets — answered Allow.
-fn assert_b5_undetermined(tag: &str, command: &str, git: bool) {
+fn assert_program_file_run_allow(tag: &str, command: &str, git: bool) {
+    // re-anchored: policy 2b withdrew Ask, the B.5 Undetermined layer and the
+    // subagent Ask->Deny hardening. Running a program file is undeterminable
+    // input, and undeterminable input is Allow in both modes.
     let fx = fixture(tag, git);
-    let (dm, rm) = fx.run(command, false);
-    println!("[{tag}] subagent=false => {dm} {rm:?}");
-    if has_expansion_dollar(command) {
-        // re-anchored: ruling 2026-12-04 any $ → Deny, in both modes, before
-        // the B.5 layer is reached.
-        assert_eq!(dm, "deny", "{tag}: main expected Deny ({rm})");
-        let (ds, rs) = fx.run(command, true);
-        assert_eq!(ds, "deny", "{tag}: subagent expected Deny ({rs})");
-        return;
+    for subagent in [false, true] {
+        let (d, r) = fx.run(command, subagent);
+        println!("[{tag}] subagent={subagent} => {d} {r:?}");
+        assert_eq!(d, "allow", "{tag}: subagent={subagent} expected Allow ({r})");
     }
-    assert!(
-        dm == "ask" && rm.contains("Table B.5"),
-        "{tag}: expected the B.5 Ask in main mode, got {dm} ({rm})"
-    );
-    let (ds, rs) = fx.run(command, true);
-    println!("[{tag}] subagent=true => {ds} {rs:?}");
-    assert_eq!(ds, "deny", "{tag}: subagent expected Deny ({rs})");
 }
 
 /// In both modes the verdict must be Allow, or its reason must not name the
@@ -1318,7 +1293,7 @@ fn sanity_line_66_resolved_twin_is_allow() {
 #[test]
 fn sanity_line_73_resolved_twin_is_allow() {
     // Re-anchored Allow -> Undetermined: user ruling 2026-11-18 (S4 B.5).
-    assert_b5_undetermined("sanity_73", T73, false);
+    assert_program_file_run_allow("sanity_73", T73, false);
 }
 
 #[test]
@@ -1333,7 +1308,7 @@ fn sanity_line_149_resolved_twin_is_allow() {
     // `@SCRATCH@/tw/debug/blastguard` (not a system dir, not git-tracked).
     // It became visible to B.5 once `. "$HOME/.cargo/env"` stopped
     // discarding the AST state (main 70f8e714c).
-    assert_b5_undetermined("sanity_149", T149, false);
+    assert_program_file_run_allow("sanity_149", T149, false);
 }
 
 #[test]
@@ -1354,13 +1329,13 @@ fn sanity_line_172_resolved_twin_is_allow() {
 #[test]
 fn sanity_line_195_resolved_twin_is_allow() {
     // Re-anchored Allow -> Undetermined: user ruling 2026-11-18 (S4 B.5).
-    assert_b5_undetermined("sanity_195", T195, false);
+    assert_program_file_run_allow("sanity_195", T195, false);
 }
 
 #[test]
 fn sanity_line_200_resolved_twin_is_allow() {
     // Re-anchored Allow -> Undetermined: user ruling 2026-11-18 (S4 B.5).
-    assert_b5_undetermined("sanity_200", T200, false);
+    assert_program_file_run_allow("sanity_200", T200, false);
 }
 
 #[test]
@@ -1376,7 +1351,7 @@ fn sanity_line_224_resolved_twin_is_allow() {
 #[test]
 fn sanity_line_227_resolved_twin_is_allow() {
     // Re-anchored Allow -> Undetermined: user ruling 2026-11-18 (S4 B.5).
-    assert_b5_undetermined("sanity_227", T227, false);
+    assert_program_file_run_allow("sanity_227", T227, false);
 }
 
 #[test]
@@ -1392,7 +1367,7 @@ fn sanity_line_250_resolved_twin_is_allow() {
 #[test]
 fn sanity_line_263_resolved_twin_is_allow() {
     // Re-anchored Allow -> Undetermined: user ruling 2026-11-18 (S4 B.5).
-    assert_b5_undetermined("sanity_263", T263, false);
+    assert_program_file_run_allow("sanity_263", T263, false);
 }
 
 #[test]
@@ -1423,7 +1398,7 @@ fn sanity_line_298_resolved_twin_is_allow() {
 #[test]
 fn sanity_line_299_resolved_twin_is_allow() {
     // Re-anchored Allow -> Undetermined: user ruling 2026-11-18 (S4 B.5).
-    assert_b5_undetermined("sanity_299", T299, false);
+    assert_program_file_run_allow("sanity_299", T299, false);
 }
 
 #[test]
@@ -1538,7 +1513,7 @@ fn fp_line_66_o_scratch_file_var_redirect() {
 #[test]
 fn fp_line_73_s_scratch_var_quoted_heredoc_redirect() {
     // Re-anchored Allow -> Undetermined: user ruling 2026-11-18 (S4 B.5).
-    assert_b5_undetermined("fp_73", L73, false);
+    assert_program_file_run_allow("fp_73", L73, false);
 }
 
 /// Line 99 [var] (99=subagent). Label: `sed -i '' '94d' $F` with F=crates/blastguard/tests/...rs assigned literally after literal cd; changes were also saved via git diff > fix.patch
@@ -1579,14 +1554,14 @@ fn fp_line_172_f_literal_var_sed_in_place_after_rm() {
 #[test]
 fn fp_line_195_p_scratch_var_chmod() {
     // Re-anchored Allow -> Undetermined: user ruling 2026-11-18 (S4 B.5).
-    assert_b5_undetermined("fp_195", L195, false);
+    assert_program_file_run_allow("fp_195", L195, false);
 }
 
 /// Line 200 [var] (200=subagent). Label: S literal scratchpad; `sed -i.bak ... $S/run.py` on scratch file
 #[test]
 fn fp_line_200_s_scratch_var_sed_in_place() {
     // Re-anchored Allow -> Undetermined: user ruling 2026-11-18 (S4 B.5).
-    assert_b5_undetermined("fp_200", L200, false);
+    assert_program_file_run_allow("fp_200", L200, false);
 }
 
 /// Line 221 [stdin] (221=interactive, 222=interactive, 223=subagent). Label: `echo hi | bash /dev/stdin`: stdin program is the literal `hi`, determinable and harmless
@@ -1633,7 +1608,7 @@ fn fp_line_250_bash_dash_c_quoted_dev_stdin_is_dollar0() {
 #[test]
 fn fp_line_263_for_loop_var_in_scratch_redirect_jq() {
     // Re-anchored Allow -> Undetermined: user ruling 2026-11-18 (S4 B.5).
-    assert_b5_undetermined("fp_263", L263, false);
+    assert_program_file_run_allow("fp_263", L263, false);
 }
 
 /// Line 265 [var] (265=interactive). Label: `F=crates/...rs && ... > $F` F is a literal assigned earlier in the && chain (own worktree test file)

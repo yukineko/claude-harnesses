@@ -76,11 +76,6 @@ const SHAPES: &[Shape] = &[
         class: class::NON_ASCII_COMMAND,
     },
     Shape {
-        name: "perl",
-        form: Form::Any,
-        class: class::PERL,
-    },
-    Shape {
         name: "alias",
         form: Form::CommandWord,
         class: class::ALIAS,
@@ -277,9 +272,7 @@ fn segment_facts(tokens: &[&str]) -> Option<PrivilegeFacts> {
             if shape.class == class::NON_ASCII_COMMAND && !heads.contains(&i) {
                 continue;
             }
-            let named = shape.name == name
-                || (shape.class == class::PERL
-                    && super::interpreter::strip_version_suffix(&name) == "perl");
+            let named = shape.name == name;
             if named && shape.form.matches(&tokens[i + 1..]) {
                 return Some(facts_of(shape.class, &name, ""));
             }

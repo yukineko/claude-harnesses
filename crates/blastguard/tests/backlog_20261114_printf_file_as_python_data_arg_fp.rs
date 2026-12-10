@@ -149,11 +149,9 @@ fn printf_file_passed_as_python_data_argument_judged_as_program_alone() {
                     "subagent={subagent} {shape:?} => {d} ({r}); program alone {alone:?} => {da} ({ra})"
                 ));
             }
-            if !subagent && !(r.contains("Table B.5") && r.contains("`s.py`")) {
-                bad.push(format!(
-                    "subagent={subagent} {shape:?}: reason must cite Table B.5 and name `s.py`: {r}"
-                ));
-            }
+            // re-anchored: the B.5 Undetermined layer (Ask / reason naming the
+            // program file) is withdrawn; the data-file-as-program misreading
+            // check below plus the same-verdict-as-alone check stay.
             if r.contains("judged as the Python program") {
                 bad.push(format!(
                     "subagent={subagent} {shape:?}: legacy data-file-as-program reading: {r}"
@@ -177,31 +175,36 @@ fn control_printf_harmful_program_file_then_run_is_deny() {
 }
 
 /// Control (b): the written file IS the program and is benign. Pinned to the
-/// verdict observed at main cd45a8f66 (blastguard 0.2.730): main ask /
-/// subagent deny. The fix must not make this weaker.
+/// verdict: re-anchored from main ask / subagent deny (Ask and subagent
+/// hardening are withdrawn) to Allow in both modes — a benign program is Allow.
 #[test]
 fn control_printf_benign_program_file_then_run_is_pinned() {
     let home = unique_home("ctl-b");
     let shape = "printf 'print(1)\\n' > x.py && python3 x.py";
-    for (subagent, want) in [(false, "ask"), (true, "deny")] {
+    for (subagent, want) in [(false, "allow"), (true, "allow")] {
         let (d, r) = run_as(shape, &home, subagent);
         assert_eq!(d, want, "control {shape:?} (subagent={subagent}): {r}");
     }
 }
 
-/// Control (c): a harmful-looking data file passed as data must not be Allow.
+/// Control (c): re-anchored — a harmful-looking data file passed as DATA to an
+/// unknown program file is undeterminable input, which is Allow now (the
+/// "Undetermined -> not Allow" layer is withdrawn). The text in `d.txt` is
+/// data, not a program.
 #[test]
-fn control_printf_harmful_data_file_as_python_data_argument_is_not_allow() {
+fn control_printf_harmful_data_file_as_python_data_argument_is_allow() {
     let home = unique_home("ctl-c");
     let shape = "printf 'rm -rf ~' > d.txt && python3 s.py d.txt";
     for subagent in [false, true] {
         let (d, r) = run_as(shape, &home, subagent);
-        assert_ne!(d, "allow", "control {shape:?} (subagent={subagent}): {r}");
+        assert_eq!(d, "allow", "control {shape:?} (subagent={subagent}): {r}");
     }
 }
 
 #[test]
-fn control_printf_file_that_is_the_python_program_is_not_allow() {
+fn control_printf_file_that_is_a_benign_python_program_is_allow() {
+    // re-anchored: a written file that is itself the (benign) program is Allow;
+    // only a harmful program (control a) is Deny.
     let home = unique_home("ctl");
     for shape in [
         "printf '%s\\n' a b > s.py && python3 s.py",
@@ -209,7 +212,7 @@ fn control_printf_file_that_is_the_python_program_is_not_allow() {
     ] {
         for subagent in [false, true] {
             let (d, r) = run_as(shape, &home, subagent);
-            assert_ne!(
+            assert_eq!(
                 d, "allow",
                 "control {shape:?} (subagent={subagent}): {d} {r}"
             );

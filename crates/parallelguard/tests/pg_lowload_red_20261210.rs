@@ -40,7 +40,6 @@ fn sample(cpu: f64, mem: f64, io: f64, avail_kib: u64, cores: u32) -> LoadSample
 // ------------------------------------------------------------------ lib
 
 #[test]
-#[ignore = "RED(pg-lowload): 実装待ち"]
 fn low_load_has_no_limit_regardless_of_cores() {
     for cores in [1, 2, 4, 64] {
         let s = sample(0.0, 0.0, 0.0, 8 * GIB, cores);
@@ -50,7 +49,6 @@ fn low_load_has_no_limit_regardless_of_cores() {
 }
 
 #[test]
-#[ignore = "RED(pg-lowload): 実装待ち"]
 fn ledger_accepts_many_agents_under_low_load_limit() {
     let state = tempfile::tempdir().unwrap();
     let l = Ledger::new(state.path().join("subagents"));
@@ -71,7 +69,6 @@ fn ledger_accepts_many_agents_under_low_load_limit() {
 }
 
 #[test]
-#[ignore = "RED(pg-lowload): 実装待ち"]
 fn psi_boundary_20_is_not_low_load() {
     for (v, low) in [(19.99, true), (20.0, false), (20.01, false)] {
         for axis in 0..3 {
@@ -89,7 +86,6 @@ fn psi_boundary_20_is_not_low_load() {
 }
 
 #[test]
-#[ignore = "RED(pg-lowload): 実装待ち"]
 fn mem_available_boundary_4gib_is_low_load() {
     let at = sample(0.0, 0.0, 0.0, 4 * GIB, 16);
     assert!(is_low_load(&at));
@@ -100,7 +96,6 @@ fn mem_available_boundary_4gib_is_low_load() {
 }
 
 #[test]
-#[ignore = "RED(pg-lowload): 実装待ち"]
 fn one_hot_axis_uses_the_old_formula() {
     // cores=16, MemAvailable=64GiB: cap = min(16/4, 64GiB/2GiB) = 4。
     // 旧式 floor(cap * (1 - psi/100))。psi 20 -> 3、psi 50 -> 2。
@@ -120,7 +115,6 @@ fn one_hot_axis_uses_the_old_formula() {
 }
 
 #[test]
-#[ignore = "RED(pg-lowload): 実装待ち"]
 fn any_unmeasured_field_is_not_low_load_and_limit_is_one() {
     let ok = sample(0.0, 0.0, 0.0, 8 * GIB, 16);
     assert!(is_low_load(&ok), "対照: 全項目が測れた低負荷");
@@ -185,7 +179,6 @@ fn any_unmeasured_field_is_not_low_load_and_limit_is_one() {
 }
 
 #[test]
-#[ignore = "RED(pg-lowload): 実装待ち"]
 fn limit_is_monotone_across_the_low_load_boundary() {
     // 1 軸ずつ負荷を上げる（PSI 上昇 / MemAvailable 低下）。上限は増えない。
     let psis = [0.0, 10.0, 19.99, 20.0, 25.0, 50.0, 100.0];
@@ -238,7 +231,6 @@ fn limit_is_monotone_across_the_low_load_boundary() {
 }
 
 #[test]
-#[ignore = "RED(pg-lowload): 実装待ち"]
 fn limit_never_decreases_as_cores_increase_under_both_regimes() {
     for (psi, avail) in [(0.0, 64 * GIB), (30.0, 64 * GIB), (0.0, 3 * GIB)] {
         let mut prev = 0;
@@ -331,21 +323,18 @@ fn allowed_of_ten(cpu: f64, mem_kib: u64) -> usize {
 }
 
 #[test]
-#[ignore = "RED(pg-lowload): 実装待ち"]
 fn gate_allows_ten_agents_from_ten_sessions_under_low_load() {
     // cores=4 は旧式なら上限 1。低負荷（PSI 0, MemAvailable 8GiB）では 10 本とも通る。
     assert_eq!(allowed_of_ten(0.0, 8 * 1024 * 1024), 10);
 }
 
 #[test]
-#[ignore = "RED(pg-lowload): 実装待ち"]
 fn gate_keeps_the_old_limit_when_cpu_psi_is_30() {
     // 同じ条件で cpu PSI だけ 30: 旧式 floor(min(1, 4) * 0.7) = 0 -> 下限 1。
     assert_eq!(allowed_of_ten(30.0, 8 * 1024 * 1024), 1);
 }
 
 #[test]
-#[ignore = "RED(pg-lowload): 実装待ち"]
 fn gate_boundaries_at_binary_level() {
     assert_eq!(allowed_of_ten(19.99, 8 * 1024 * 1024), 10, "PSI 19.99");
     assert_eq!(allowed_of_ten(20.0, 8 * 1024 * 1024), 1, "PSI 20 ちょうど");
@@ -365,7 +354,6 @@ fn status(proc_root: &Path, cores: &str) -> String {
 }
 
 #[test]
-#[ignore = "RED(pg-lowload): 実装待ち"]
 fn status_says_no_limit_under_low_load_not_zero_or_huge() {
     let p = tempfile::tempdir().unwrap();
     fake_proc(p.path(), 0.0, 8 * 1024 * 1024);
@@ -379,7 +367,6 @@ fn status_says_no_limit_under_low_load_not_zero_or_huge() {
 }
 
 #[test]
-#[ignore = "RED(pg-lowload): 実装待ち"]
 fn status_shows_the_number_when_not_low_load() {
     let p = tempfile::tempdir().unwrap();
     fake_proc(p.path(), 30.0, 8 * 1024 * 1024);

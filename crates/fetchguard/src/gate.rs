@@ -82,8 +82,19 @@ enum Extraction {
 /// Known text-bearing keys on a tool_response object, same shape family
 /// `ctxrot::hooks::toolguard::response_text` already recognises for the
 /// common `{stdout,stderr,text,output,result}` / `{content:[...]}` tool
-/// result envelopes.
-const TEXT_KEYS: &[&str] = &["stdout", "stderr", "text", "output", "result"];
+/// result envelopes, plus the `{title,url}` link entries of the WebSearch
+/// envelope (both attacker-controlled page metadata).
+const TEXT_KEYS: &[&str] = &[
+    "stdout", "stderr", "text", "output", "result", "title", "url",
+];
+
+/// Keys whose value is a nested text-bearing structure, extracted
+/// recursively. `content` is the common content-block envelope; `results` is
+/// the WebSearch envelope, observed 2026-12-10 in a Claude Code transcript as
+/// `{query, results:[{tool_use_id, content:[{title,url}]}, "<summary>"],
+/// durationSeconds, searchCount}`. A nested part that is itself unscannable
+/// makes the whole response undecidable (fail-closed).
+const NESTED_KEYS: &[&str] = &["content", "results"];
 
 /// Extract scannable text from a `tool_response` JSON value, or report that
 /// its shape is undecidable. Pure, no I/O.
@@ -119,9 +130,12 @@ fn extract(v: &Value) -> Extraction {
                     }
                 }
             }
-            if let Some(content) = map.get("content") {
+            for key in NESTED_KEYS {
+                let Some(nested) = map.get(*key) else {
+                    continue;
+                };
                 found_known_key = true;
-                match extract(content) {
+                match extract(nested) {
                     Extraction::Text(t) => {
                         if !t.is_empty() {
                             parts.push(t);

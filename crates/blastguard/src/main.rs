@@ -1072,7 +1072,7 @@ fn rejudge_commands(
                     .to_string(),
             );
         };
-        let resolved = blastguard::mission::apply(d, Some(&piece), &input.cwd);
+        let resolved = blastguard::mission::apply_piece(d, Some(&piece), &input.cwd);
         // A piece that reads a variable depends on a binding earlier on the line: its
         // "undetermined variable" Deny is the whole line's to give; any other Deny stands.
         if let Decision::Deny(reason) = &resolved {

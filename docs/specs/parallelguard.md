@@ -141,6 +141,21 @@ build freeze = memory PSI >= 60 で freeze、< 20 で thaw。kill = PSI >= 90 �
 - swap の累計は pswpout 613666 / pswpin 112269。
 - 13:00 頃、CPU と memory の PSI がほぼ 0 のまま、IO PSI の some/full が 50〜75 で張り付いていた。
 
+## macOS の負荷測定（ユーザー裁定 2026-12-11）
+
+macOS には PSI が無い。以前は「測れない」として全ツールを常に止めていた。
+`PARALLELGUARD_PROC_ROOT` が未指定の macOS では、`load_macos` が OS の公開値を PSI と同じ 0..=100 に写す
+（写し方は試行値）。
+
+- cpu: 1 分 load average と、今実行中・実行待ちのスレッド数（`ps -A -M` の状態 `R`）の**低いほう**のうち、
+  コア数を超えて待っている割合（8 コアなら 20 で 60）。load average は遅れて下がるため。
+- memory: `kern.memorystatus_vm_pressure_level` の 1 / 2 / 4 → 0 / 50 / 100。
+- io: `IOBlockStorageDriver` の累積値を約 80 ms 間隔で 2 回読み、1 操作あたりの平均応答時間（1 ms = 1 点）。
+- MemAvailable: `hw.memsize` × `kern.memorystatus_level`（空き率 %）。
+
+測れない項目は従来どおり `None`（制限側）。監視（freeze / SIGSTOP / kill）は Linux の procfs を読むので、
+macOS では動作しない（`None` を含む窓は発火しない）。
+
 ## disk governor（未実装・RED テストとスタブのみ）
 
 ディスクの**空き容量**が閾値を下回ったときの自動対処（W3 の IO 負荷フローとは別物）。

@@ -303,20 +303,21 @@ fn ledger_at(root: &Path) -> Ledger {
     Ledger::new(root.join("subagents"))
 }
 
-/// Load sample from `$PARALLELGUARD_PROC_ROOT` (else `/proc`) with cores from
+/// Load sample from `$PARALLELGUARD_PROC_ROOT` (else the host: `/proc`, or
+/// the macOS measurements of `load_macos`) with cores from
 /// `$PARALLELGUARD_CORES` (else `available_parallelism`). A set-but-unparseable
 /// core count is unmeasured (`None`), never a default.
 fn sample() -> LoadSample {
-    let root = std::env::var_os("PARALLELGUARD_PROC_ROOT")
-        .filter(|v| !v.is_empty())
-        .map_or_else(|| PathBuf::from("/proc"), PathBuf::from);
     let cores = match std::env::var("PARALLELGUARD_CORES") {
         Ok(v) => v.trim().parse::<u32>().ok(),
         Err(_) => std::thread::available_parallelism()
             .ok()
             .and_then(|n| u32::try_from(n.get()).ok()),
     };
-    load::sample_from_proc(&root, cores)
+    match std::env::var_os("PARALLELGUARD_PROC_ROOT").filter(|v| !v.is_empty()) {
+        Some(root) => load::sample_from_proc(Path::new(&root), cores),
+        None => load::sample_host(cores),
+    }
 }
 
 fn wait_budget() -> Duration {

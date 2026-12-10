@@ -154,7 +154,7 @@ const TARGET_ROWS: &[(&str, Pos, &[&str])] = &[
     ("perl", Pos::InPlace, &[]),
 ];
 
-const MAX_SHELL_C_DEPTH: usize = 3;
+pub(crate) const MAX_SHELL_C_DEPTH: usize = 3;
 
 /// The reason of an added Deny, `None` when none of the three rulings applies (or the command
 /// cannot be read: undeterminable is Allow).
@@ -205,7 +205,7 @@ fn collect_command_texts(cmd: &str, env: &HookEnv, depth: usize, out: &mut Vec<S
     }
 }
 
-fn hook_env(cwd: &str) -> HookEnv {
+pub(crate) fn hook_env(cwd: &str) -> HookEnv {
     HookEnv {
         home: std::env::var("HOME").ok(),
         tmpdir: std::env::var("TMPDIR").ok(),
@@ -432,7 +432,7 @@ pub(crate) fn fold_command_name(s: &str) -> String {
         .collect()
 }
 
-fn known(w: &WordVal) -> Option<&str> {
+pub(crate) fn known(w: &WordVal) -> Option<&str> {
     match w {
         WordVal::Known(s) => Some(s.as_str()),
         _ => None,
@@ -453,7 +453,7 @@ fn is_undetermined_var(w: &WordVal) -> bool {
 }
 
 /// `argv` and, one wrapper at a time, the same words with the leading wrapper removed.
-fn views(argv: &[WordVal]) -> Vec<&[WordVal]> {
+pub(crate) fn views(argv: &[WordVal]) -> Vec<&[WordVal]> {
     let mut out = vec![argv];
     let mut cur = argv;
     while let Some(next) = strip_wrapper(cur) {
@@ -523,7 +523,7 @@ fn strip_wrapper(w: &[WordVal]) -> Option<&[WordVal]> {
     (i < w.len()).then(|| &w[i..])
 }
 
-fn basename(s: &str) -> &str {
+pub(crate) fn basename(s: &str) -> &str {
     s.rsplit('/').next().unwrap_or(s)
 }
 
@@ -551,7 +551,7 @@ fn candidates(text: &str) -> Vec<String> {
     out
 }
 
-fn shell_c_script(v: &[WordVal]) -> Option<String> {
+pub(crate) fn shell_c_script(v: &[WordVal]) -> Option<String> {
     let name = basename(known(v.first()?)?);
     if !matches!(name, "sh" | "bash" | "zsh" | "dash" | "ksh") {
         return None;
@@ -618,7 +618,7 @@ fn keyed_targets<'a>(args: &'a [WordVal], raw: &[String], keys: &[&str]) -> Vec<
     out
 }
 
-fn in_place_targets<'a>(name: &str, args: &'a [WordVal]) -> Vec<&'a WordVal> {
+pub(crate) fn in_place_targets<'a>(name: &str, args: &'a [WordVal]) -> Vec<&'a WordVal> {
     // Letters of a short-option cluster that take the rest of the cluster / next word as a script.
     let script_letters: &[char] = if name == "perl" {
         &['e', 'E']

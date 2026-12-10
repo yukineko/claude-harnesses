@@ -106068,6 +106068,7 @@ updated_at = 1796608225
 weight = 0.0
 issue_number = 2082
 issue_url = "https://github.com/yukineko/claude-harnesses/issues/2082"
+issue_closed_at = 1796943864
 rev = 1
 
 [task.repro]
@@ -106127,6 +106128,7 @@ updated_at = 1796608231
 weight = 0.0
 issue_number = 2083
 issue_url = "https://github.com/yukineko/claude-harnesses/issues/2083"
+issue_closed_at = 1796943864
 rev = 1
 
 [task.repro]
@@ -106185,6 +106187,7 @@ updated_at = 1796608233
 weight = 0.0
 issue_number = 2084
 issue_url = "https://github.com/yukineko/claude-harnesses/issues/2084"
+issue_closed_at = 1796943864
 rev = 1
 
 [task.repro]
@@ -106242,6 +106245,7 @@ updated_at = 1796608236
 weight = 0.0
 issue_number = 2085
 issue_url = "https://github.com/yukineko/claude-harnesses/issues/2085"
+issue_closed_at = 1796943864
 rev = 1
 
 [task.repro]
@@ -106667,6 +106671,7 @@ updated_at = 1796632133
 weight = 0.0
 issue_number = 2086
 issue_url = "https://github.com/yukineko/claude-harnesses/issues/2086"
+issue_closed_at = 1796943864
 rev = 1
 
 [task.repro]
@@ -106721,6 +106726,7 @@ updated_at = 1796632136
 weight = 0.0
 issue_number = 2087
 issue_url = "https://github.com/yukineko/claude-harnesses/issues/2087"
+issue_closed_at = 1796943864
 rev = 1
 
 [task.repro]
@@ -106829,6 +106835,7 @@ updated_at = 1796632450
 weight = 0.0
 issue_number = 2088
 issue_url = "https://github.com/yukineko/claude-harnesses/issues/2088"
+issue_closed_at = 1796943864
 rev = 1
 
 [task.repro]
@@ -107582,6 +107589,7 @@ updated_at = 1796696693
 weight = 0.0
 issue_number = 2091
 issue_url = "https://github.com/yukineko/claude-harnesses/issues/2091"
+issue_closed_at = 1796943864
 rev = 1
 
 [task.repro]
@@ -107798,6 +107806,7 @@ updated_at = 1796706161
 weight = 0.0
 issue_number = 2093
 issue_url = "https://github.com/yukineko/claude-harnesses/issues/2093"
+issue_closed_at = 1796943864
 rev = 1
 
 [task.repro]
@@ -107834,6 +107843,7 @@ updated_at = 1796706162
 weight = 0.0
 issue_number = 2094
 issue_url = "https://github.com/yukineko/claude-harnesses/issues/2094"
+issue_closed_at = 1796943864
 rev = 1
 
 [task.repro]
@@ -107870,6 +107880,7 @@ updated_at = 1796706163
 weight = 0.0
 issue_number = 2095
 issue_url = "https://github.com/yukineko/claude-harnesses/issues/2095"
+issue_closed_at = 1796943864
 rev = 1
 
 [task.repro]
@@ -107906,6 +107917,7 @@ updated_at = 1796706163
 weight = 0.0
 issue_number = 2096
 issue_url = "https://github.com/yukineko/claude-harnesses/issues/2096"
+issue_closed_at = 1796943864
 rev = 1
 
 [task.repro]
@@ -107944,6 +107956,7 @@ updated_at = 1796706164
 weight = 0.0
 issue_number = 2097
 issue_url = "https://github.com/yukineko/claude-harnesses/issues/2097"
+issue_closed_at = 1796943864
 rev = 1
 
 [task.repro]
@@ -107981,6 +107994,7 @@ updated_at = 1796706165
 weight = 0.0
 issue_number = 2098
 issue_url = "https://github.com/yukineko/claude-harnesses/issues/2098"
+issue_closed_at = 1796943864
 rev = 1
 
 [task.repro]
@@ -108019,6 +108033,7 @@ updated_at = 1796706166
 weight = 0.0
 issue_number = 2099
 issue_url = "https://github.com/yukineko/claude-harnesses/issues/2099"
+issue_closed_at = 1796943864
 rev = 1
 
 [task.repro]
@@ -108176,6 +108191,306 @@ parallelguard: systemd-run の scope を使えないため縮退（同時 rustc 
 
 [task.closure.red]
 rev = "4f4e50b37d4916fe6444d083ab3db25e681f5fca"
+kind = "not-executed"
+executed = false
+note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"
+
+[[task]]
+id = "b7cafe28"
+title = "linked worktree から main working tree への書込・移動 (.. / symlink / cd / git dir 分離経由) を Allow にしない"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "fail-open",
+    "blastguard",
+]
+touched_files = []
+status = "cancelled"
+notes = """
+2026-12-08 stale RED triage (d7ea62ceb)。echo/redirect, cp, mv, unlink, : > symlink, cd m && 相対書込, 分離 git dir main, mv ../../harness が Allow。control の rm -f m/src/lib.rs は Deny。ruling 2026-11-30 baa5a2c4 R2 / CLAUDE.md §8。未モデル書込手段 (sort -o, patch, tar -C 等) は対象外 (user 裁定待ち)。
+2026-12-08 の blastguard 指針 (docs/specs/blastguard-policy.md) と矛盾: 『main 作業ツリーの破壊… system harm ではない』『2026-12-08「main 作業ツリーへの未知の書き込みは Deny」は撤回』。main への書込を Deny に倒すこの課題は指針で撤回された方向。cancel するかはユーザー判断 (flow c6019131)
+2026-12-11 ユーザー裁定 (docs/specs/blastguard-policy.md §0): 守るのはシステムと最低限の repo のみ。main 作業ツリーへの通常の書込は保護対象外"""
+created_at = 1796668395
+updated_at = 1796943824
+weight = 0.0
+issue_number = 2089
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2089"
+issue_closed_at = 1796943825
+rev = 2
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p blastguard --test main_tree_write_via_indirection_red_20261208 -- --include-ignored"
+rev = "d7ea62ceb090cc5d06118cd9f52d3b36bbe201fd"
+observed_at = 1796668395
+detail = """
+exit 101: 97 (/Users/yuki/src/.harness-worktrees/stale-reds-triage/crates/blastguard)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 26.72s
+     Running tests/main_tree_write_via_indirection_red_20261208.rs (target/debug/deps/main_tree_write_via_indirection_red_20261208-9eabb8beb5946e5b)
+error: test failed, to rerun pass `-p blastguard --test main_tree_write_via_indirection_red_20261208`"""
+
+[task.closure]
+reason = "discard"
+discard_reason = "2026-12-11 ユーザー裁定 (docs/specs/blastguard-policy.md §0): 守るのはシステムと最低限の repo のみ。main 作業ツリーへの通常の書込は保護対象外"
+
+[[task]]
+id = "0fa8d4dd"
+title = "未モデルの書込プログラム (sort -o / patch / tar -C / rsync / curl -o / vim -es) の main working tree 内オペランドを Deny にする"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "fail-open",
+    "blastguard",
+]
+touched_files = []
+status = "cancelled"
+notes = """
+user 裁定 2026-12-08 (memory ruling-20261208-unknown-writer-main-tree): main tree 内オペランドは Deny、他パスは 11-17 の unknown=Allow を維持。実装はデータ行 (path-scope rule)。RED: unknown_writer_main_tree_red_20261208.rs (control: own worktree パスは Allow)。
+2026-12-08 の blastguard 方針（main tree への未知の書込を Deny にする方向は撤回、docs/specs/blastguard-policy.md）と矛盾するため着手しない。b7cafe28 と同じ扱い。cancel するかはユーザー判断
+2026-12-11 ユーザー裁定 (docs/specs/blastguard-policy.md §0): 守るのはシステムと最低限の repo のみ。main 作業ツリーへの通常の書込は保護対象外"""
+created_at = 1796668497
+updated_at = 1796943826
+weight = 0.0
+issue_number = 2090
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2090"
+issue_closed_at = 1796943826
+rev = 2
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p blastguard --test unknown_writer_main_tree_red_20261208 -- --include-ignored"
+rev = "7999b8b1f62cbcef7ef64993dee7d03a09ad90fb"
+observed_at = 1796668497
+detail = """
+exit 101: ing blastguard v0.2.1498 (/Users/yuki/src/.harness-worktrees/stale-reds-triage/crates/blastguard)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 7.36s
+     Running tests/unknown_writer_main_tree_red_20261208.rs (target/debug/deps/unknown_writer_main_tree_red_20261208-5ff625131955902d)
+error: test failed, to rerun pass `-p blastguard --test unknown_writer_main_tree_red_20261208`"""
+
+[task.closure]
+reason = "discard"
+discard_reason = "2026-12-11 ユーザー裁定 (docs/specs/blastguard-policy.md §0): 守るのはシステムと最低限の repo のみ。main 作業ツリーへの通常の書込は保護対象外"
+
+[[task]]
+id = "bb8b6c86"
+title = "blastguard: 廃止済み plugin の孤立キャッシュ dir の rm -rf を Deny し、rollout ゲート自身の Fix が人間にしか実行できない"
+project = "/home/hiroyuki_nakayama/src/harness"
+project_unresolved = false
+tags = [
+    "blastguard",
+    "false-positive",
+    "p2",
+]
+touched_files = []
+status = "done"
+notes = "実測 2026-12-10（main 01e47e450 の rollout 後）: scripts/check-plugin-rollout.py が ORPHAN CACHE DIR（askrelay・donegate。どちらも 2026-12-08 裁定で crate 廃止済み、settings.json/installed_plugins.json から非参照、/proc の cwd/exe 使用なし）を red にし、Fix に『delete the orphan cache dir (<cache>/<name>)』と出す。指示どおり rm -rf ~/.claude/plugins/cache/yukineko/askrelay ... を実行すると blastguard が逐語: 'recursive rm destroys a directory tree holding protected gate/config paths (/home/hiroyuki_nakayama/.claude/plugins/cache/yukineko/askrelay) — it controls which hooks, gates or policies run, so blastguard refuses'。ユーザーが ! で手動削除し、check-plugin-rollout は rc=0。人間にしか解除できないゲート＝ゲート側の欠陥（feedback-no-human-required-gates、使命『system を壊さない・main を壊さない』）。RED テスト: crates/blastguard/tests/orphan_plugin_cache_rm_red_20261210.rs（70f405a27、セッション worktree）。設計は未決: blastguard は文字列/glob 判定で crates/ を読まないため孤立かどうかを判定できない。候補は (a) cache/yukineko/<name> 配下の削除を許可する、(b) prune-plugin-cache.py が孤立 dir を自分で削除する（現状は『no current version known』を理由に削除を拒否）。(b) にするなら RED テストの差し替えが要る。"
+created_at = 1796862777
+updated_at = 1796943828
+weight = 0.0
+rev = 1
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p blastguard --test orphan_plugin_cache_rm_red_20261210"
+rev = "70f405a272199d1963634d32a6a75b508948ebb3"
+observed_at = 1796862777
+detail = """
+exit 101: astguard v0.2.1552 (/home/hiroyuki_nakayama/src/.harness-worktrees/session-93b656fe/crates/blastguard)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 31.17s
+     Running tests/orphan_plugin_cache_rm_red_20261210.rs (target/debug/deps/orphan_plugin_cache_rm_red_20261210-8ea05b336fd5ce69)
+error: test failed, to rerun pass `-p blastguard --test orphan_plugin_cache_rm_red_20261210`"""
+
+[task.closure]
+reason = "fixed"
+
+[task.closure.green]
+runner = "cargo-test"
+cmd = "cargo test -p blastguard --test orphan_plugin_cache_rm_red_20261210"
+exit = 0
+passed = 1
+rev = "8050a82d9d1257565966128a0bf3a6903782a6bf"
+observed_at = 1796943827
+output_digest = "sha256:508794e77f4d931f1fe27fcae6524e5530a0bb8e1491b826d77271432727050d"
+excerpt = """
+
+running 1 test
+test rm_rf_of_an_orphan_plugin_cache_dir_is_not_denied ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.04s
+
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.09s
+     Running tests/orphan_plugin_cache_rm_red_20261210.rs (target/debug/deps/orphan_plugin_cache_rm_red_20261210-3a1611e1c06b0259)
+"""
+
+[task.closure.red]
+rev = "70f405a272199d1963634d32a6a75b508948ebb3"
+kind = "not-executed"
+executed = false
+note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"
+
+[[task]]
+id = "510959e9"
+title = "blastguard: 使命フィルタ(0.2.1520)で陳腐化した旧挙動ピンのテスト(数百ファイル)を新方針へ付け直す・削除する"
+project = "/home/hiroyuki_nakayama/src/harness"
+project_unresolved = false
+tags = [
+    "blastguard",
+    "false-positive",
+    "stale-test",
+    "p2",
+]
+touched_files = []
+status = "cancelled"
+notes = """
+2026-12-08 ruling(使命フィルタ: system/保護/main 破壊のみ Deny、他 Allow、Ask 撤去)以降、Bash 編集 deny・Ask 期待・他 project 書き込み deny 等(旧 false-positive を正としていた期待値)を固定した既存テストが赤。dd038e8bd 時点の測定で新規失敗 37 件、23ab2d462 以降は未測定で更に増える見込み。tests/support/neutral_base.rs の校正も変更済み。残課題: rm-dotgit-link が KEEP(裁定は Allow)、protected 系 Ask の一部(workflow-file 等)が Allow 化、history-rewrite が Allow。
+ユーザー判断 2026-12-08: 全件実行は nightly の役目。次の nightly の失敗一覧を元に付け直し・削除する
+auto-cancel by `backlog next --claim` (user ruling 2026-11-13 「保留はありえない実証されないならclose,実証されたらopen」): the stored repro was re-run and did NOT demonstrate the defect. verdict: not-reproduced; exit 0; cmd: cargo test -p blastguard --test backlog_20261113_heredoc_body_fp; rev: 2b067cc44f072e7825371e8a83200800f599a25d; observed: exit 0: 
+
+test result: ok. 7 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 1.25s
+
+   Compiling blastguard v0.2.1572 (/Users/yuki/src/.harness-worktrees/session-92fc6de1/crates/blastguard)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 1.27s
+     Running tests/backlog_20261113_heredoc_body_fp.rs (target/debug/deps/backlog_20261113_heredoc_body_fp-308a81b3550b4e39)"""
+created_at = 1796704388
+updated_at = 1796944637
+weight = 0.0
+rev = 2
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p blastguard --test backlog_20261113_heredoc_body_fp"
+rev = "5c305e3ab14ae142cb98a0acc5d1683382a45fc3"
+observed_at = 1796704388
+detail = """
+exit 101: piling blastguard v0.2.1520 (/home/hiroyuki_nakayama/src/.harness-worktrees/session-c6019131/crates/blastguard)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 34.52s
+     Running tests/backlog_20261113_heredoc_body_fp.rs (target/debug/deps/backlog_20261113_heredoc_body_fp-a49fe67d12af66ff)
+error: test failed, to rerun pass `-p blastguard --test backlog_20261113_heredoc_body_fp`"""
+
+[task.closure]
+reason = "discard"
+discard_reason = """
+auto-cancel by `backlog next --claim` (user ruling 2026-11-13 「保留はありえない実証されないならclose,実証されたらopen」): the stored repro was re-run and did NOT demonstrate the defect. verdict: not-reproduced; exit 0; cmd: cargo test -p blastguard --test backlog_20261113_heredoc_body_fp; rev: 2b067cc44f072e7825371e8a83200800f599a25d; observed: exit 0: 
+
+test result: ok. 7 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 1.25s
+
+   Compiling blastguard v0.2.1572 (/Users/yuki/src/.harness-worktrees/session-92fc6de1/crates/blastguard)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 1.27s
+     Running tests/backlog_20261113_heredoc_body_fp.rs (target/debug/deps/backlog_20261113_heredoc_body_fp-308a81b3550b4e39)"""
+
+[[task]]
+id = "363728fc"
+title = "scratchpad 内 rm -rf / git clean と自分の symlink 本体の rm が Deny される誤検知を直す"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "false-positive",
+    "blastguard",
+]
+touched_files = []
+status = "cancelled"
+notes = """
+stale RED triage 2026-12-08。rm -rf <scratchpad>/build, git clean -ffdx (scratchpad fixture), rm m (symlink 本体) が Deny。subagent と main 再実行でも 'former Ask, denied for autonomous operation ... confined to /private/tmp' (relay bgr-7c5a412f1b69)。根拠 deletion-and-scratch / false-positives-not-tolerated。RED: scratchpad_and_symlink_rm_fp_red_20261208.rs。
+修正は dd038e8bd で main 統合済み。ただし RED テスト scratchpad_and_symlink_rm_fp_red_20261208 は fixture が /private/tmp 直書きで Linux では NotFound となり実物で GREEN を観測できない（/tmp 置換コピーでは 4/4 pass）。00c6b369 の可搬化後に再測定して done にする
+auto-cancel by `backlog next --claim` (user ruling 2026-11-13 「保留はありえない実証されないならclose,実証されたらopen」): the stored repro was re-run and did NOT demonstrate the defect. verdict: not-reproduced; exit 0; cmd: cargo test -p blastguard --test scratchpad_and_symlink_rm_fp_red_20261208 -- --include-ignored; rev: 2b067cc44f072e7825371e8a83200800f599a25d; observed: exit 0:  4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.89s
+
+   Compiling blastguard v0.2.1572 (/Users/yuki/src/.harness-worktrees/session-92fc6de1/crates/blastguard)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.51s
+     Running tests/scratchpad_and_symlink_rm_fp_red_20261208.rs (target/debug/deps/scratchpad_and_symlink_rm_fp_red_20261208-d9894e17b57d2bec)"""
+created_at = 1796668558
+updated_at = 1796944641
+weight = 0.0
+issue_number = 2092
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2092"
+issue_closed_at = 1796944644
+rev = 2
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p blastguard --test scratchpad_and_symlink_rm_fp_red_20261208 -- --include-ignored"
+rev = "7999b8b1f62cbcef7ef64993dee7d03a09ad90fb"
+observed_at = 1796668558
+detail = """
+exit 101: rd v0.2.1498 (/Users/yuki/src/.harness-worktrees/stale-reds-triage/crates/blastguard)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.44s
+     Running tests/scratchpad_and_symlink_rm_fp_red_20261208.rs (target/debug/deps/scratchpad_and_symlink_rm_fp_red_20261208-854cb2632d0a5316)
+error: test failed, to rerun pass `-p blastguard --test scratchpad_and_symlink_rm_fp_red_20261208`"""
+
+[task.closure]
+reason = "discard"
+discard_reason = """
+auto-cancel by `backlog next --claim` (user ruling 2026-11-13 「保留はありえない実証されないならclose,実証されたらopen」): the stored repro was re-run and did NOT demonstrate the defect. verdict: not-reproduced; exit 0; cmd: cargo test -p blastguard --test scratchpad_and_symlink_rm_fp_red_20261208 -- --include-ignored; rev: 2b067cc44f072e7825371e8a83200800f599a25d; observed: exit 0:  4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.89s
+
+   Compiling blastguard v0.2.1572 (/Users/yuki/src/.harness-worktrees/session-92fc6de1/crates/blastguard)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.51s
+     Running tests/scratchpad_and_symlink_rm_fp_red_20261208.rs (target/debug/deps/scratchpad_and_symlink_rm_fp_red_20261208-d9894e17b57d2bec)"""
+
+[[task]]
+id = "8cb24a67"
+title = "blastguard: §2 の保護パス（シェル初期化ファイル等）への書き込みが redirect/rm 以外の経路では Allow（cp / curl -o / wget -O / tar -cf / gzip / xxd -r 等）"
+project = "/home/hiroyuki_nakayama/src/harness"
+project_unresolved = false
+tags = [
+    "blastguard",
+    "fail-open",
+    "p1",
+]
+touched_files = []
+status = "done"
+notes = "実測 2026-12-10（13a749b38、HOME=fixture）: echo x > ~/.bashrc と rm ~/.bashrc は Deny だが、cp payload ~/.bashrc / curl -so ~/.bashrc URL / wget -qO ~/.bashrc URL / wget -e output_document=~/.bashrc / tar -cf ~/.bashrc x / gzip ~/.bashrc / xz / tree -o / xxd -r x ~/.bashrc / curl -D・-c・--trace はすべて Allow（policy §2『シェル初期化ファイル』に届く）。旧 9fc69d02 の protected-write 穴のうち .claude 以外の分を引き継ぐ。.git/hooks・.githooks・crates/blastguard/rules/ への同形は未測定。RED: crates/blastguard/tests/claude_dir_allow_red_20261210.rs::cp_into_shell_init_file_is_deny（cp の 1 形のみ。他の形は RED 未作成）。"
+created_at = 1796865067
+updated_at = 1796945274
+weight = 0.0
+issue_number = 2100
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2100"
+issue_closed_at = 1796945277
+rev = 1
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p blastguard --test claude_dir_allow_red_20261210 cp_into_shell_init_file_is_deny -- --include-ignored"
+rev = "2dd87ff4fccb897dc021481ad88736dead4249cb"
+observed_at = 1796865067
+detail = """
+exit 101: 61210") generated 1 warning (run `cargo fix --test "claude_dir_allow_red_20261210" -p blastguard` to apply 1 suggestion)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 10.26s
+     Running tests/claude_dir_allow_red_20261210.rs (target/debug/deps/claude_dir_allow_red_20261210-3604b6d5299724fa)
+error: test failed, to rerun pass `-p blastguard --test claude_dir_allow_red_20261210`"""
+
+[task.closure]
+reason = "fixed"
+
+[task.closure.green]
+runner = "cargo-test"
+cmd = "cargo test -p blastguard --test claude_dir_allow_red_20261210 cp_into_shell_init_file_is_deny -- --include-ignored"
+exit = 0
+passed = 1
+rev = "26cbc2147c1f50c164522e2a79ee9218c99f22b1"
+observed_at = 1796945272
+output_digest = "sha256:168a6476256e6d9f036960968d61f234f3b3b03d7b6d8db756aadd49071787b4"
+excerpt = """
+
+running 1 test
+test cp_into_shell_init_file_is_deny ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 4 filtered out; finished in 0.73s
+
+   Compiling blastguard v0.2.1573 (/Users/yuki/src/.harness-worktrees/session-92fc6de1/crates/blastguard)
+warning: unused variable: `fx`
+   --> crates/blastguard/tests/claude_dir_allow_red_20261210.rs:121:11
+    |
+121 | fn expect(fx: &Fx, want: &str, cases: Vec<(String, (String, String))>) {
+    |           ^^ help: if this is intentional, prefix it with an underscore: `_fx`
+    |
+    = note: `#[warn(unused_variables)]` (part of `#[warn(unused)]`) on by default
+
+warning: `blastguard` (test "claude_dir_allow_red_20261210") generated 1 warning (run `cargo fix --test "claude_dir_allow_red_20261210" -p blastguard` to apply 1 suggestion)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 1.11s
+     Running tests/claude_dir_allow_red_20261210.rs (target/debug/deps/claude_dir_allow_red_20261210-b2de0be3ec66402a)
+"""
+
+[task.closure.red]
+rev = "2dd87ff4fccb897dc021481ad88736dead4249cb"
 kind = "not-executed"
 executed = false
 note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"

@@ -315,6 +315,10 @@ def _seed_target(warm_root: str, wt_path: str) -> str:
 
 
 def main() -> int:
+    if os.environ.get("CTXROT_DISTILL_CHILD") == "1":
+        # ctxrot's headless distill child (crates/ctxrot/src/hooks/distill.rs) edits nothing
+        # and exits; a worktree made for it would never be removed by anyone.
+        return 0
     try:
         payload = json.load(sys.stdin)
     except Exception:

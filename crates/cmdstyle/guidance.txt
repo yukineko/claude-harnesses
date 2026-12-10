@@ -3,4 +3,4 @@ cmdstyle: keep Bash commands short and simple.
 - Long text, scripts and commit messages: write them to a file with the Write tool and pass the path (`git commit -F <file>`, `python3 <file>`). Never write long heredocs or long `python3 -c` bodies in a command.
 - Edit files with the Edit / Write tools.
 - Do not use: eval, alias, function definitions, brace expansion, unquoted globs, process substitution, arrays, zsh-specific syntax, `... | bash`, a variable as the command name.
-- blastguard rejects these. If a command is rejected, do not push the same effect through in another syntax; split it into simple commands.
+- blastguard refuses such a command when it may reach a system path, `.git` or main. If a command is rejected, do not push the same effect through in another syntax; split it into simple commands.

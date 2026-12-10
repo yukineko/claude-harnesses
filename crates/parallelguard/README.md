@@ -54,7 +54,7 @@ are not counted. See `README.ja.md` for the full description.
   (`systemd-run --user --scope --quiet -- true`, success cached 60 s in the state dir) runs
   first; if scopes are unusable the wrapper degrades to limit 1 without a scope and prints a
   reason containing "systemd-run" and "縮退" to stderr. rustc's own failure after a good probe
-  is passed through as its exit code. `boundary` on SessionStart rewrites the stable shim
+  is passed through as its exit code. `boundary` on SessionStart rewrites the stable shim (a symlink to the native binary `bin/parallelguard-<os>-<arch>`, not an sh script: dash drops env vars whose names contain `-`; the binary acts as the wrapper when argv[0] is `rustc-wrapper`)
   `$PARALLELGUARD_SHIM_DIR/rustc-wrapper` (default `~/.parallelguard/bin`); `parallelguard
   cargo-setup` sets `[build] rustc-wrapper` in `$CARGO_HOME/config.toml` to it (other content
   kept, idempotent, refuses a foreign wrapper or broken TOML).

@@ -119,11 +119,7 @@ fn fake_proc(d: &Path) -> PathBuf {
 fn put_self(root: &Path, pid: u32) {
     let d = root.join(pid.to_string());
     std::fs::create_dir_all(&d).unwrap();
-    std::fs::write(
-        d.join("cmdline"),
-        b"/x/rustc-wrapper\0/usr/bin/env\0".to_vec(),
-    )
-    .unwrap();
+    std::fs::write(d.join("cmdline"), b"/x/rustc-wrapper\0/usr/bin/env\0").unwrap();
     std::fs::write(
         d.join("stat"),
         format!("{pid} (rustc-wrapper) S 1 1 1 0 -1 0 0 0 0 0 0 0 0 0 20 0 1 0 100 0 0 18446744073709551615\n"),
@@ -237,14 +233,12 @@ fn env_reaches_rustc_via_shim(systemd_run: Option<()>) {
 }
 
 #[test]
-#[ignore = "RED(pg-shimfix): 実装待ち"]
 fn hyphenated_env_reaches_rustc_through_shim_without_systemd_run() {
     let _s = serial();
     env_reaches_rustc_via_shim(None);
 }
 
 #[test]
-#[ignore = "RED(pg-shimfix): 実装待ち"]
 fn hyphenated_env_reaches_rustc_through_shim_with_fake_systemd_run() {
     let _s = serial();
     env_reaches_rustc_via_shim(Some(()));
@@ -253,7 +247,6 @@ fn hyphenated_env_reaches_rustc_through_shim_with_fake_systemd_run() {
 // ---------- 2. shim は native への symlink ----------
 
 #[test]
-#[ignore = "RED(pg-shimfix): 実装待ち"]
 fn shim_is_symlink_to_native_binary_not_a_script() {
     let _s = serial();
     let e = env();
@@ -289,7 +282,6 @@ fn shim_is_symlink_to_native_binary_not_a_script() {
 // ---------- 3. argv[0] dispatch ----------
 
 #[test]
-#[ignore = "RED(pg-shimfix): 実装待ち"]
 fn binary_invoked_as_rustc_wrapper_symlink_acts_as_wrapper_and_passes_exit_code() {
     let _s = serial();
     let d = tempfile::tempdir().unwrap();
@@ -311,7 +303,6 @@ fn binary_invoked_as_rustc_wrapper_symlink_acts_as_wrapper_and_passes_exit_code(
 // ---------- 4. native が無いとき ----------
 
 #[test]
-#[ignore = "RED(pg-shimfix): 実装待ち"]
 fn no_native_binary_means_no_shim_and_logged_and_exit_0() {
     let _s = serial();
     let e = env();
@@ -333,7 +324,6 @@ fn no_native_binary_means_no_shim_and_logged_and_exit_0() {
 // ---------- 5. 付け替え ----------
 
 #[test]
-#[ignore = "RED(pg-shimfix): 実装待ち"]
 fn second_session_start_repoints_symlink_atomically_without_leftovers() {
     let _s = serial();
     let e = env();
@@ -357,7 +347,6 @@ fn second_session_start_repoints_symlink_atomically_without_leftovers() {
 
 /// 旧実装が書いた sh スクリプトの shim が残っていても、symlink に置き換わること。
 #[test]
-#[ignore = "RED(pg-shimfix): 実装待ち"]
 fn legacy_sh_script_shim_is_replaced_by_symlink() {
     let _s = serial();
     let e = env();

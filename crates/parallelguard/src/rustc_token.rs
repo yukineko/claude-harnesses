@@ -202,7 +202,10 @@ fn is_wrapper_cmdline(cmd: &str) -> bool {
         return false;
     };
     let base = argv0.rsplit('/').next().unwrap_or(argv0);
-    base == "parallelguard" && it.any(|a| a == "rustc-wrapper")
+    // 新形: shim symlink 経由（argv[0] の basename が `rustc-wrapper`）。無関係な同名プログラムの
+    // 誤計上は上限を厳しくする側（制限側）にしか倒れないので許容する。
+    // 旧形: `parallelguard rustc-wrapper <rustc> ...`。
+    base == "rustc-wrapper" || (base == "parallelguard" && it.any(|a| a == "rustc-wrapper"))
 }
 
 /// `<proc_root>/<pid>/stat` の starttime（field 22）。読めない・解析できなければ `None`。

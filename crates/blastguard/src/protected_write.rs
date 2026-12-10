@@ -67,31 +67,144 @@ pub fn deny(cmd: &str, cwd: &str) -> Option<String> {
             "blastguard rules failed to load: rules/protected_write.toml is unreadable".to_string(),
         );
     };
-    check_line(cmd, cwd, t, 0)
+    if let Some(reason) = check_line(cmd, Some(cwd.to_string()), t, 0) {
+        return Some(reason);
+    }
+    // A `cd` inside `( ... )` ends with the group, but `check_line` reads the line flat and keeps
+    // it. So on a line with a group, every command is also judged as if no `cd` took effect.
+    if !cmd.contains('(') {
+        return None;
+    }
+    crate::project_policy::simple_command_texts(cmd, cwd)
+        .iter()
+        .find_map(|piece| check_line(piece, Some(cwd.to_string()), t, 0))
 }
 
-fn check_line(cmd: &str, cwd: &str, t: &Table, depth: usize) -> Option<String> {
-    let env = hook_env(cwd);
+/// `cwd` is the directory the line starts in; `None` when the line moved to a directory it does
+/// not determine (`cd "$X"`, `cd -`, `popd`). The working directory is tracked left to right
+/// through `cd` / `pushd` and `env -C`; a `sh -c` script starts in the directory it is run from.
+/// A `( ... )` group is not scoped separately here (its `cd` stays in effect); `deny` covers that.
+fn check_line(cmd: &str, cwd: Option<String>, t: &Table, depth: usize) -> Option<String> {
+    let env = hook_env(cwd.as_deref().unwrap_or(""));
     // An unreadable line is judged by the other layers; nothing here is determined.
     let cmds = policy_commands(cmd, &env).ok()?;
+    let mut dir = cwd;
     for c in &cmds {
         let vs = views(&c.argv);
-        for v in &vs {
-            if let Some(hit) = check_view(v, cwd, t) {
+        let mut view_dir = dir.clone();
+        for (i, v) in vs.iter().enumerate() {
+            if i > 0 {
+                view_dir = after_wrapper(vs[i - 1], v, view_dir);
+            }
+            if let Some(hit) = check_view(v, view_dir.as_deref(), t) {
                 return Some(reason(&hit));
             }
-        }
-        if depth < MAX_SHELL_C_DEPTH {
-            for v in &vs {
+            if depth < MAX_SHELL_C_DEPTH {
                 if let Some(script) = shell_c_script(v) {
-                    if let Some(r) = check_line(&script, cwd, t, depth + 1) {
+                    if let Some(r) = check_line(&script, view_dir.clone(), t, depth + 1) {
                         return Some(r);
                     }
                 }
             }
         }
+        dir = after_cd(&c.argv, dir);
     }
     None
+}
+
+/// The directory a command runs in after the wrapper words `outer[..outer.len() - inner.len()]`
+/// (only when `inner` is the tail of `outer`): `env -C DIR` / `--chdir DIR` moves it.
+fn after_wrapper(outer: &[WordVal], inner: &[WordVal], dir: Option<String>) -> Option<String> {
+    let same_tail = outer.len() > inner.len()
+        && std::ptr::eq(outer.as_ptr_range().end, inner.as_ptr_range().end);
+    if !same_tail {
+        return dir;
+    }
+    let removed = &outer[..outer.len() - inner.len()];
+    if removed.first().and_then(known).map(basename) != Some("env") {
+        return dir;
+    }
+    let mut dir = dir;
+    let mut i = 1;
+    while i < removed.len() {
+        let Some(tok) = known(&removed[i]) else {
+            // an option word that is not determined may be `-C`
+            return None;
+        };
+        if tok == "-C" || tok == "--chdir" {
+            dir = match removed.get(i + 1).and_then(known) {
+                Some(d) => join_dir(d, dir.as_deref()),
+                None => None,
+            };
+            i += 2;
+            continue;
+        }
+        if let Some(d) = tok.strip_prefix("--chdir=") {
+            dir = join_dir(d, dir.as_deref());
+        } else if let Some(d) = tok.strip_prefix("-C").filter(|d| !d.is_empty()) {
+            dir = join_dir(d, dir.as_deref());
+        }
+        i += 1;
+    }
+    dir
+}
+
+/// The directory after `cd DIR` / `pushd DIR` (`popd` and an undetermined target: `None`).
+/// Any other command leaves it unchanged.
+fn after_cd(argv: &[WordVal], dir: Option<String>) -> Option<String> {
+    let Some(name) = argv.first().and_then(known).map(basename) else {
+        return dir;
+    };
+    match name {
+        "popd" => return None,
+        "cd" | "pushd" => {}
+        _ => return dir,
+    }
+    let mut operand: Option<&WordVal> = None;
+    let mut opts_done = false;
+    for w in &argv[1..] {
+        match known(w) {
+            Some("--") if !opts_done => opts_done = true,
+            Some(t) if !opts_done && t.starts_with('-') && t.len() > 1 => {
+                if t == "-" {
+                    return None;
+                }
+            }
+            _ => {
+                operand = Some(w);
+                break;
+            }
+        }
+    }
+    let Some(w) = operand else {
+        // bare `cd`: the home directory
+        return std::env::var("HOME").ok().filter(|h| !h.is_empty());
+    };
+    let d = known(w)?;
+    if d == "-" {
+        return None;
+    }
+    if !d.starts_with('/') && !d.starts_with('.') && !d.starts_with('~') {
+        // a bare name may be looked up through CDPATH
+        if std::env::var("CDPATH").is_ok_and(|c| !c.is_empty()) {
+            return None;
+        }
+    }
+    join_dir(d, dir.as_deref())
+}
+
+/// `d` taken from `base` (`None` base: only an absolute / home-relative `d` is determined).
+fn join_dir(d: &str, base: Option<&str>) -> Option<String> {
+    let d = if d == "~" || d.starts_with("~/") {
+        let home = std::env::var("HOME").ok().filter(|h| !h.is_empty())?;
+        format!("{home}{}", &d[1..])
+    } else {
+        d.to_string()
+    };
+    if d.starts_with('/') {
+        return Some(resolve(&d, "/").display().to_string());
+    }
+    Some(resolve(&d, base?).display().to_string())
 }
 
 fn reason(path: &str) -> String {
@@ -104,12 +217,12 @@ fn reason(path: &str) -> String {
 }
 
 /// The first protected path a program of `view` writes, as the user spelled it.
-fn check_view(view: &[WordVal], cwd: &str, t: &Table) -> Option<String> {
+fn check_view(view: &[WordVal], cwd: Option<&str>, t: &Table) -> Option<String> {
     let name = basename(view.first().and_then(known)?);
     let w = t.writer.iter().find(|w| w.name == name)?;
     let args = &view[1..];
     let targets = match w.kind.as_str() {
-        "dest" => dest_targets(w, args, cwd),
+        "dest" => dest_targets(w, args, cwd.unwrap_or("")),
         "all" => all_targets(w, args),
         "last" => last_target(w, args),
         "keyed" => keyed_values(args, &w.keys),
@@ -121,9 +234,10 @@ fn check_view(view: &[WordVal], cwd: &str, t: &Table) -> Option<String> {
         // an unknown kind in the table is a bug the unit test catches; not judged here
         _ => Vec::new(),
     };
-    targets
-        .into_iter()
-        .find(|p| is_protected(p, cwd, &t.protected))
+    targets.into_iter().find(|p| match cwd {
+        Some(c) => is_protected(p, c, &t.protected),
+        None => is_protected_undetermined(p, &t.protected),
+    })
 }
 
 /// Operands and flags of `args`. `None` stands for an operand whose value is not determined.
@@ -212,7 +326,7 @@ fn dest_targets(w: &Writer, args: &[WordVal], cwd: &str) -> Vec<String> {
                 .flatten()
                 .map(String::as_str)
                 .collect();
-            if resolve(last, cwd).is_dir() {
+            if !cwd.is_empty() && resolve(last, cwd).is_dir() {
                 land(last, &srcs);
             } else {
                 out.push(last.clone());
@@ -384,12 +498,36 @@ fn is_protected(raw: &str, cwd: &str, pt: &Protected) -> bool {
     for dir in &pt.main_only_dirs {
         let seq: Vec<String> = dir.split('/').map(str::to_ascii_lowercase).collect();
         if let Some(at) = find_seq(&comps, &seq) {
-            if in_main_checkout(&path, at) {
+            if in_main_checkout(&path, at) && !hook_repo_is_scratchpad(&path, at) {
                 return true;
             }
         }
     }
     is_home_file(&comps, pt)
+}
+
+/// The working directory is not determined (policy section 0 step 2: undeterminable and it may
+/// reach a protected path is Deny). An absolute path does not depend on it. A relative one is
+/// protected when its spelled tail matches a protected pattern: a hook directory anywhere, or a
+/// shell init file name (`.zshrc`, `.config/fish/config.fish`) at its end.
+fn is_protected_undetermined(raw: &str, pt: &Protected) -> bool {
+    if raw.starts_with('/') || raw == "~" || raw.starts_with("~/") {
+        return is_protected(raw, "/", pt);
+    }
+    let spelled = lower_components(Path::new(raw));
+    let seqs = |dirs: &[String]| -> bool {
+        dirs.iter().any(|d| {
+            let seq: Vec<String> = d.split('/').map(str::to_ascii_lowercase).collect();
+            find_seq(&spelled, &seq).is_some()
+        })
+    };
+    if seqs(&pt.git_hook_dirs) || seqs(&pt.main_only_dirs) {
+        return true;
+    }
+    pt.home_files.iter().any(|f| {
+        let seq: Vec<String> = f.split('/').map(str::to_ascii_lowercase).collect();
+        spelled.len() >= seq.len() && spelled[spelled.len() - seq.len()..] == seq[..]
+    })
 }
 
 fn find_seq(hay: &[String], seq: &[String]) -> Option<usize> {

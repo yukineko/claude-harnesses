@@ -175,24 +175,111 @@ fn push_targets_main(cmd: &str) -> bool {
 }
 
 /// `echo main | xargs git push -f origin`: the destination ref arrives on stdin, so the push
-/// names no `main` itself. When a literal `echo` / `printf` of the same line feeds `main` (a
-/// determined value), the force / delete push through `xargs` targets main.
+/// names no `main` itself. The literal words of the `echo` / `printf` piped DIRECTLY into the
+/// `xargs` (a determined value) are appended to the xargs command, and the result is judged by
+/// the ordinary push check: `echo +main | xargs git push origin` is `git push origin +main`.
+/// Other pieces of the line (`echo main is stable && echo feat | xargs ...`) feed nothing.
+/// The script of a literal `sh -c` is read the same way.
 fn xargs_push_targets_main(cmd: &str) -> bool {
-    let pieces = crate::project_policy::simple_command_texts(cmd, "");
-    let is_xargs = |p: &str| words(p).iter().any(|x| x == "xargs");
-    if !pieces
-        .iter()
-        .any(|p| is_xargs(p) && is_history_rewriting_push(p))
-    {
+    xargs_push_in_line(cmd, 0)
+}
+
+fn xargs_push_in_line(line: &str, depth: usize) -> bool {
+    let pieces = pipe_pieces(line);
+    for (i, (text, piped_in)) in pieces.iter().enumerate() {
+        if !words(text).iter().any(|x| x == "xargs") {
+            continue;
+        }
+        let fed = match i.checked_sub(1).and_then(|j| pieces.get(j)) {
+            Some((prev, _)) if *piped_in => literal_feed(prev),
+            _ => String::new(),
+        };
+        let judged = format!("{text} {fed}");
+        if is_history_rewriting_push(&judged) && push_segment_targets_main(&judged) {
+            return true;
+        }
+    }
+    if depth >= crate::project_policy::MAX_SHELL_C_DEPTH {
         return false;
     }
-    pieces.iter().filter(|p| !is_xargs(p)).any(|p| {
-        let w = words(p);
-        let Some(i) = w.iter().position(|x| x == "echo" || x == "printf") else {
-            return false;
-        };
-        push_segment_targets_main(&format!("push {}", w[i + 1..].join(" ")))
+    let env = crate::project_policy::hook_env("");
+    let Ok(cmds) = crate::detect::expand::policy_commands(line, &env) else {
+        return false;
+    };
+    cmds.iter().any(|c| {
+        crate::project_policy::views(&c.argv)
+            .iter()
+            .filter_map(|v| crate::project_policy::shell_c_script(v))
+            .any(|s| xargs_push_in_line(&s, depth + 1))
     })
+}
+
+/// The words an `echo` / `printf` command writes (`\n` / `\t` escapes of a printf format read as
+/// spaces); empty for any other command.
+fn literal_feed(piece: &str) -> String {
+    let flat = piece.replace("\\n", " ").replace("\\t", " ");
+    let w = words(&flat);
+    // `timeout 5 echo ...`, `env echo ...`, `nohup echo ...` feed the same words
+    match w.iter().position(|x| x == "echo" || x == "printf") {
+        Some(i) => w[i + 1..].join(" "),
+        None => String::new(),
+    }
+}
+
+/// The simple-command texts of `line` split at unquoted `| || && ; & ( )` and newlines, each with
+/// whether it is the right-hand side of a single `|` (a pipe from the piece before it).
+fn pipe_pieces(line: &str) -> Vec<(String, bool)> {
+    let chars: Vec<char> = line.chars().collect();
+    let mut out: Vec<(String, bool)> = Vec::new();
+    let mut cur = String::new();
+    let mut piped = false;
+    let (mut in_s, mut in_d) = (false, false);
+    let mut i = 0;
+    let mut flush = |cur: &mut String, piped: &mut bool, next_piped: bool| {
+        if !cur.trim().is_empty() {
+            out.push((cur.trim().to_string(), *piped));
+        }
+        cur.clear();
+        *piped = next_piped;
+    };
+    while i < chars.len() {
+        let c = chars[i];
+        if in_s {
+            in_s = c != '\'';
+            cur.push(c);
+        } else if in_d {
+            if c == '\\' && i + 1 < chars.len() {
+                cur.push(c);
+                i += 1;
+                cur.push(chars[i]);
+            } else {
+                in_d = c != '"';
+                cur.push(c);
+            }
+        } else if c == '\\' && i + 1 < chars.len() {
+            cur.push(c);
+            i += 1;
+            cur.push(chars[i]);
+        } else if c == '\'' {
+            in_s = true;
+            cur.push(c);
+        } else if c == '"' {
+            in_d = true;
+            cur.push(c);
+        } else if c == '|' && chars.get(i + 1) != Some(&'|') && chars.get(i + 1) != Some(&'&') {
+            flush(&mut cur, &mut piped, true);
+        } else if matches!(c, '|' | '&' | ';' | '\n' | '(' | ')') {
+            if matches!(c, '|' | '&') && chars.get(i + 1) == Some(&c) {
+                i += 1;
+            }
+            flush(&mut cur, &mut piped, false);
+        } else {
+            cur.push(c);
+        }
+        i += 1;
+    }
+    flush(&mut cur, &mut piped, false);
+    out
 }
 
 /// Is this simple command a `git push` the git classifier calls force / delete / `+refspec`?
@@ -550,6 +637,17 @@ pub fn reason_is_kept(reason: &str, cmd: Option<&str>, cwd: Option<&str>) -> boo
 
 /// Resolve a verdict to `Allow` or a kept `Deny`. Never returns `Ask`.
 pub fn apply(decision: Decision, cmd: Option<&str>, cwd: &str) -> Decision {
+    apply_in(decision, cmd, cwd, false)
+}
+
+/// [`apply`] for one piece of a line already judged whole: the `cd` / `env -C` words that set
+/// the piece's working directory are not in the piece, so the protected-write and xargs checks
+/// (which follow them on the whole line) are not run on it again.
+pub fn apply_piece(decision: Decision, cmd: Option<&str>, cwd: &str) -> Decision {
+    apply_in(decision, cmd, cwd, true)
+}
+
+fn apply_in(decision: Decision, cmd: Option<&str>, cwd: &str, piece: bool) -> Decision {
     let cwd = Some(cwd).filter(|c| !c.is_empty());
     // The detector allows every `git worktree` operation (ruling 2026-12-08), but
     // removing the MAIN checkout itself cannot be recovered from history.
@@ -591,10 +689,12 @@ pub fn apply(decision: Decision, cmd: Option<&str>, cwd: &str) -> Decision {
     if matches!(resolved, Decision::Allow) {
         if let Some(c) = cmd {
             // Writes onto protected files by programs other than `>` / `rm` (backlog 8cb24a67).
-            if let Some(reason) = crate::protected_write::deny(c, cwd.unwrap_or("")) {
+            if let Some(reason) =
+                crate::protected_write::deny(c, cwd.unwrap_or("")).filter(|_| !piece)
+            {
                 return Decision::Deny(reason);
             }
-            if xargs_push_targets_main(c) {
+            if !piece && xargs_push_targets_main(c) {
                 return Decision::Deny(
                     "git: a force / delete push to main fed through xargs (`echo main | xargs git push -f ...`) \
                      rewrites main's history, which cannot be restored"

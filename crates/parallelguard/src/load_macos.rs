@@ -2,7 +2,7 @@
 //! [`LoadSample`] を作る（ユーザー裁定 2026-12-11: macOS でも CPU・メモリ・ディスクを実測する）。
 //!
 //! PSI と同じ 0..=100 の目盛りに写す。写し方は試行値:
-//! - cpu: 1 分 load average と、今実行中・実行待ちのプロセス数の低いほうのうち、コア数を超えて
+//! - cpu: 1 分 load average と、今実行中・実行待ちのスレッド数の低いほうのうち、コア数を超えて
 //!   待っている割合（load average は遅れて下がるので、空いた直後に止め続けないため）。
 //! - memory: カーネルの逼迫レベル（1=normal → 0、2=warn → 50、4=critical → 100）。
 //! - io: 短い間隔で 2 回読んだ累積値の差から出す、1 操作あたりの平均応答時間（1 ms = 1 点）。
@@ -169,17 +169,25 @@ fn sysctl_now() -> Determination<SysctlValues> {
     }
 }
 
-/// 今実行中・実行待ち（状態 `R`）のプロセス数。`ps -A -o state=` の出力から数える。
-/// 1 行も無ければ `None`。
+/// 今実行中・実行待ち（状態 `R`）のスレッド数。`ps -A -M` の出力（1 行 1 スレッド）から数える。
+/// プロセスの先頭スレッドの行は `USER PID TT %CPU STAT ...`、2 本目以降は空白で始まる
+/// `PID %CPU STAT ...`。スレッドの行が 1 つも無ければ `None`。
 #[must_use]
 pub fn parse_runnable(text: &str) -> Option<u32> {
-    let mut lines = text.lines().map(str::trim).filter(|l| !l.is_empty());
-    lines.clone().next()?;
-    u32::try_from(lines.by_ref().filter(|l| l.starts_with('R')).count()).ok()
+    let mut threads = 0_u32;
+    let mut runnable = 0_u32;
+    for line in text.lines().skip(1) {
+        let column = if line.starts_with(' ') { 2 } else { 4 };
+        if let Some(stat) = line.split_whitespace().nth(column) {
+            threads += 1;
+            runnable += u32::from(stat.starts_with('R'));
+        }
+    }
+    (threads > 0).then_some(runnable)
 }
 
 fn runnable_now() -> Determination<u32> {
-    match run("/bin/ps", &["-A", "-o", "state="]) {
+    match run("/bin/ps", &["-A", "-M"]) {
         Determination::Known(text) => parsed("ps の出力", parse_runnable(&text)),
         Determination::Undetermined(why) => why.into_determination(),
     }

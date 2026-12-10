@@ -213,7 +213,12 @@ fn sys_actuator_stops_and_resumes_real_pid() {
     assert!(wait_state(pid, true, 3), "stop 後に state=T になること");
     act.resume(&t).unwrap();
     assert!(wait_state(pid, false, 3), "resume 後に T でなくなること");
-    assert_eq!(proc_state(pid), Some('S'));
+    // 再開直後は負荷次第で一瞬 R（実行中）になりうる。要るのは「T でなく、生きている」こと。
+    assert!(
+        matches!(proc_state(pid), Some('S' | 'R')),
+        "resume 後は S か R: {:?}",
+        proc_state(pid)
+    );
 }
 
 #[test]

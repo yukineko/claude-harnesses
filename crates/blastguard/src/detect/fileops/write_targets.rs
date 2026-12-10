@@ -674,6 +674,19 @@ fn explicit_file_operands(
                 i += 1;
                 continue;
             }
+            // A short-option bundle made only of `S` / `W` (`-SW`, `-WS`) is
+            // exactly `-S` and/or `-W`: git parses a bundle letter by letter.
+            if before_dd
+                && a.len() > 2
+                && a.starts_with('-')
+                && !a.starts_with("--")
+                && a[1..].chars().all(|c| c == 'S' || c == 'W')
+            {
+                staged |= a.contains('S');
+                worktree |= a.contains('W');
+                i += 1;
+                continue;
+            }
             if before_dd && a.starts_with('-') && a != "--" && unknown_opt.is_none() {
                 unknown_opt = Some(a);
             }

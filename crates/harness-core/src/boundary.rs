@@ -263,6 +263,31 @@ impl CommandOutput {
     }
 }
 
+/// Start `cmd` as a detached background process and return its pid without waiting.
+///
+/// stdin/stdout/stderr are set to null and the child gets its own process group
+/// (`process_group(0)`), so it survives the caller and is not hit by a signal sent
+/// to the caller's group. The child handle is dropped without `wait`: a caller that
+/// outlives the child leaves a zombie until it exits, so use this only from a
+/// short-lived process (a hook) whose exit hands the child to init.
+///
+/// `Undetermined` when the process could not be started. A `Known` pid means "it was
+/// started", not "it is healthy": the caller must not read it as a liveness verdict.
+pub fn spawn_detached(cmd: &mut Command) -> Determination<u32> {
+    use std::os::unix::process::CommandExt;
+    cmd.stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .process_group(0);
+    match cmd.spawn() {
+        Ok(child) => Determination::known(child.id()),
+        Err(e) => Determination::undetermined(format!(
+            "could not start {}: {e}",
+            cmd.get_program().to_string_lossy()
+        )),
+    }
+}
+
 /// Run `cmd` to completion.
 ///
 /// `Undetermined` when the process could not be started (missing binary, denied

@@ -83,13 +83,23 @@ build freeze = memory PSI >= 60 で freeze、< 20 で thaw。kill = PSI >= 90 �
   （build scope 優先、次に Claude セッション）、kill 前の退避ノート書き込み。ノートが書けなければ kill しない。
 - `protection`: `--protects` が返す保護宣言の文面。
 
-## W3 監視プロセスとディスク起因の過負荷フロー（W3a 実装済み: 純粋ロジックと状態ファイルのみ / 配線・実 Actuator は未実装）
+## W3 監視プロセスとディスク起因の過負荷フロー（W3a・W3b 実装済み / kill escalation は W3c で未実装）
 
 ユーザー裁定 2026-12-10:
 - 「cpuとmemoryがあいているならdiskだと思うので、確認した上で対応フローをいれる。その場合に動いてるものを全部止めていい」
 - 「監視そのものはagentの規定に数えなくてもいい」
 
-**実装済み（W3a）**: `src/monitor.rs` に、選出（`try_become_leader`: `monitor.lock` の `File::try_lock`。`WouldBlock`＝他者が保持で `Known(None)`、開けない・その他のロック失敗は `Undetermined`）、発火/再開の状態機械（`DiskTracker`）、分類（`classify`）、容量判定（`space_low`）、停止対象選択（`select_stop_targets`）、停止記録（`StoppedSet`: `stopped.json`、読めない・壊れているは `Undetermined`、保存は tmp+rename）、対応の実行（`respond_disk`: ノートが書けなければ何も止めない）、再開（`resume_all`: 逆順。pid は starttime 照合し、不存在・不一致は `gone` として除く。pid を確認できない場合は `failed` として set に残す）を持つ。`Actuator` は trait で、**実 Actuator（SIGSTOP/SIGCONT/cgroup freeze）、`/proc` や PSI の採取、`main.rs` への配線は未実装（W3b）**。したがって現状この節のフローは稼働していない。
+**実装済み（W3a）**: `src/monitor.rs` に、選出（`try_become_leader`: `monitor.lock` の `File::try_lock`。`WouldBlock`＝他者が保持で `Known(None)`、開けない・その他のロック失敗は `Undetermined`）、発火/再開の状態機械（`DiskTracker`）、分類（`classify`）、容量判定（`space_low`）、停止対象選択（`select_stop_targets`）、停止記録（`StoppedSet`: `stopped.json`、読めない・壊れているは `Undetermined`、保存は tmp+rename）、対応の実行（`respond_disk`: ノートが書けなければ何も止めない）、再開（`resume_all`: 逆順。pid は starttime 照合し、不存在・不一致は `gone` として除く。pid を確認できない場合は `failed` として set に残す）を持つ。`Actuator` は trait。
+
+**実装済み（W3b）**: 
+- 実 Actuator `SysActuator`（`Scope` は `cgroup.freeze` への書き込み、`Pid` は `<kill_bin> -STOP/-CONT <pid>`。`kill_bin` 既定 `/bin/kill`、終了ステータス 0 以外・起動不能・シグナル死は Err）。
+- 1 tick の監視ループ `Monitor::start/tick`（`start` は停止記録が判定不能なら Err。記録が残っていれば「停止中」として引き継ぎ、停止開始時刻は最初の tick から数える）。PSI は `load::sample_from_proc`、vmstat・`/proc/<pid>/{stat,io}` を採取する。上位 IO の pid は IO PSI が逼迫（60 以上、または測れない）かつ停止中でも cooldown 中でもないときだけ走査し、前 tick との read_bytes+write_bytes の差分で選ぶ。stat/io が読めない pid（starttime が得られない pid を含む）は対象にしない。
+- memory フロー: build cgroup 直下の `cgroup.freeze` を持つ子を、PSI memory 60 以上で凍結・20 未満で解凍する。**停止記録にある scope は触らない**。**IO が逼迫しているとき（60 以上、または測れない）は解凍しない**（disk を悪化させるため。制限側）。
+- disk フロー: 発火したら vmstat の前後（最大 3 tick 前との差）で分類。Memory は何も止めず追跡をやり直す。Disk は診断ノート（`note_dir/disk-overload-<epoch>.md`）を先に書き、書けなければ何も止めず errors に出す。次に未凍結の scope、続いて上位 IO の pid の順に止める。**1 件ごとに `stopped.json` へ記録してから止め、止めるのに失敗したら記録から外す**。再開は IO 20 未満が連続 3 サンプルで逆順、または停止開始から `max_stop_secs`（600）経過で強制再開し、強制再開後は `cooldown_secs`（300）の間は再停止しない。再開で失敗が残れば毎 tick 再試行する。診断ノートの「容量」は未測定と書く（statvfs は未実装。容量逼迫の判定はしていない）。
+- CLI `parallelguard monitor`: `try_become_leader` で singleton（保持者が居れば stderr に「既に動作中」で exit 0、判定不能は非 0）。env: `PARALLELGUARD_MONITOR_INTERVAL_MS`（既定 5000）、`PARALLELGUARD_MONITOR_IDLE_EXIT_SECS`（既定 300）、`PARALLELGUARD_PROC_ROOT`、`PARALLELGUARD_BUILD_CGROUP`（既定は user manager 配下の `parallelguard-build.slice`）。comm が `claude` 前置の process が居ない状態が idle 秒続き、かつ停止記録が空なら exit 0。`/proc` を列挙できないときは claude が居る側に倒す。
+- SessionStart（`boundary`）: `PARALLELGUARD_MONITOR=on`、または未指定で state dir が既定（`$HOME/.parallelguard/state`）のとき、自身の `monitor` を detach（`process_group(0)`・stdio null）で起動し events に `monitor: 起動 pid=N` を残す。`off` では起動せず events にも書かない。env は子へそのまま継承する。
+
+**未実装（W3c）**: kill escalation（SIGKILL 等）。監視プロセスは kill しない。
 
 監視プロセスは、ロックで選ばれたマシン全体の singleton として動く。保持者が死んだら、別のセッションが引き継ぐ。subagent 台帳の枠は消費しない。
 

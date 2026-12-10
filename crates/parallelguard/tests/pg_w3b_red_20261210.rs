@@ -192,13 +192,11 @@ fn run3_hot(m: &mut Monitor, e: &Env, act: &mut dyn Actuator, t0: u64) -> Vec<Ti
 // ------------------------------------------------------- 1. SysActuator
 
 #[test]
-#[ignore = "RED(pg-w3b): 実装待ち"]
 fn sys_actuator_default_kill_bin() {
     assert_eq!(SysActuator::default().kill_bin, PathBuf::from("/bin/kill"));
 }
 
 #[test]
-#[ignore = "RED(pg-w3b): 実装待ち"]
 fn sys_actuator_stops_and_resumes_real_pid() {
     let child = spawn_sleep();
     let pid = child.0.id();
@@ -212,7 +210,6 @@ fn sys_actuator_stops_and_resumes_real_pid() {
 }
 
 #[test]
-#[ignore = "RED(pg-w3b): 実装待ち"]
 fn sys_actuator_nonzero_kill_is_err_for_stop_and_resume() {
     let child = spawn_sleep();
     let pid = child.0.id();
@@ -226,7 +223,6 @@ fn sys_actuator_nonzero_kill_is_err_for_stop_and_resume() {
 }
 
 #[test]
-#[ignore = "RED(pg-w3b): 実装待ち"]
 fn sys_actuator_missing_kill_bin_is_err() {
     let mut act = SysActuator {
         kill_bin: PathBuf::from("/nonexistent/kill-xyz"),
@@ -240,7 +236,6 @@ fn sys_actuator_missing_kill_bin_is_err() {
 }
 
 #[test]
-#[ignore = "RED(pg-w3b): 実装待ち"]
 fn sys_actuator_scope_writes_freeze_file() {
     let tmp = tempfile::tempdir().unwrap();
     let sc = put_scope(tmp.path(), "s1", false);
@@ -252,7 +247,6 @@ fn sys_actuator_scope_writes_freeze_file() {
 }
 
 #[test]
-#[ignore = "RED(pg-w3b): 実装待ち"]
 fn sys_actuator_scope_without_freeze_file_is_err() {
     let tmp = tempfile::tempdir().unwrap();
     let mut act = SysActuator::default();
@@ -265,7 +259,6 @@ fn sys_actuator_scope_without_freeze_file_is_err() {
 // --------------------------------------------------------- 2. Monitor
 
 #[test]
-#[ignore = "RED(pg-w3b): 実装待ち"]
 fn start_corrupt_stopped_json_is_err() {
     let e = env();
     std::fs::write(e.state.join("stopped.json"), "{not json").unwrap();
@@ -273,7 +266,6 @@ fn start_corrupt_stopped_json_is_err() {
 }
 
 #[test]
-#[ignore = "RED(pg-w3b): 実装待ち"]
 fn start_with_empty_state_is_ok() {
     let e = env();
     let mut m = Monitor::start(cfg(&e)).unwrap();
@@ -288,7 +280,6 @@ fn start_with_empty_state_is_ok() {
 }
 
 #[test]
-#[ignore = "RED(pg-w3b): 実装待ち"]
 fn memory_flow_freezes_at_60_and_thaws_below_20() {
     let e = env();
     let sc = put_scope(&e.build, "a.scope", false);
@@ -310,7 +301,6 @@ fn memory_flow_freezes_at_60_and_thaws_below_20() {
 }
 
 #[test]
-#[ignore = "RED(pg-w3b): 実装待ち"]
 fn memory_flow_ignores_children_without_cgroup_freeze() {
     let e = env();
     std::fs::create_dir_all(e.build.join("not-a-scope")).unwrap();
@@ -322,7 +312,6 @@ fn memory_flow_ignores_children_without_cgroup_freeze() {
 }
 
 #[test]
-#[ignore = "RED(pg-w3b): 実装待ち"]
 fn memory_flow_does_not_thaw_scope_frozen_by_disk_flow() {
     let e = env();
     let sc = put_scope(&e.build, "d.scope", true);
@@ -348,7 +337,6 @@ fn memory_flow_does_not_thaw_scope_frozen_by_disk_flow() {
 }
 
 #[test]
-#[ignore = "RED(pg-w3b): 実装待ち"]
 fn disk_cause_stops_unfrozen_scopes_first_then_top_io_pids() {
     let e = env();
     let s1 = put_scope(&e.build, "u1.scope", false);
@@ -386,7 +374,6 @@ fn disk_cause_stops_unfrozen_scopes_first_then_top_io_pids() {
 }
 
 #[test]
-#[ignore = "RED(pg-w3b): 実装待ち"]
 fn disk_cause_respects_max_pid_targets() {
     let e = env();
     let mut c = cfg(&e);
@@ -406,7 +393,6 @@ fn disk_cause_respects_max_pid_targets() {
 }
 
 #[test]
-#[ignore = "RED(pg-w3b): 実装待ち"]
 fn disk_cause_skips_pid_with_unreadable_starttime() {
     let e = env();
     let mut m = Monitor::start(cfg(&e)).unwrap();
@@ -441,7 +427,6 @@ fn disk_cause_skips_pid_with_unreadable_starttime() {
 }
 
 #[test]
-#[ignore = "RED(pg-w3b): 実装待ち"]
 fn disk_flow_writes_note_with_psi_vmstat_and_targets() {
     let e = env();
     let mut m = Monitor::start(cfg(&e)).unwrap();
@@ -463,7 +448,6 @@ fn disk_flow_writes_note_with_psi_vmstat_and_targets() {
 }
 
 #[test]
-#[ignore = "RED(pg-w3b): 実装待ち"]
 fn disk_flow_note_failure_stops_nothing() {
     let e = env();
     let mut c = cfg(&e);
@@ -481,7 +465,6 @@ fn disk_flow_note_failure_stops_nothing() {
 }
 
 #[test]
-#[ignore = "RED(pg-w3b): 実装待ち"]
 fn disk_flow_saves_stopped_set_after_each_stop() {
     let e = env();
     let s1 = put_scope(&e.build, "u1.scope", false);
@@ -503,7 +486,6 @@ fn disk_flow_saves_stopped_set_after_each_stop() {
 }
 
 #[test]
-#[ignore = "RED(pg-w3b): 実装待ち"]
 fn memory_cause_reports_cause_and_stops_nothing() {
     let e = env();
     put_scope(&e.build, "u1.scope", false);
@@ -521,7 +503,6 @@ fn memory_cause_reports_cause_and_stops_nothing() {
 }
 
 #[test]
-#[ignore = "RED(pg-w3b): 実装待ち"]
 fn missing_vmstat_is_undetermined_and_resolves_to_disk() {
     let e = env();
     let mut m = Monitor::start(cfg(&e)).unwrap();
@@ -534,7 +515,6 @@ fn missing_vmstat_is_undetermined_and_resolves_to_disk() {
 }
 
 #[test]
-#[ignore = "RED(pg-w3b): 実装待ち"]
 fn resume_after_three_calm_ticks_resumes_all_and_clears_state() {
     let e = env();
     let sc = put_scope(&e.build, "u1.scope", false);
@@ -558,7 +538,6 @@ fn resume_after_three_calm_ticks_resumes_all_and_clears_state() {
 }
 
 #[test]
-#[ignore = "RED(pg-w3b): 実装待ち"]
 fn takeover_starts_in_stopped_state_and_resumes_inherited_set() {
     let e = env();
     let sc = put_scope(&e.build, "old.scope", true);
@@ -584,7 +563,6 @@ fn takeover_starts_in_stopped_state_and_resumes_inherited_set() {
 }
 
 #[test]
-#[ignore = "RED(pg-w3b): 実装待ち"]
 fn max_stop_secs_forces_resume_then_cooldown_blocks_retrigger() {
     let e = env();
     put_scope(&e.build, "u1.scope", false);
@@ -649,7 +627,6 @@ fn wait_exit(r: &mut Reap, secs: u64) -> Option<std::process::ExitStatus> {
 }
 
 #[test]
-#[ignore = "RED(pg-w3b): 実装待ち"]
 fn cli_exits_0_after_idle_without_claude() {
     let e = env();
     put_pid(&e.proc, 4_000_300, "bash", 1, 0);
@@ -665,7 +642,6 @@ fn cli_exits_0_after_idle_without_claude() {
 }
 
 #[test]
-#[ignore = "RED(pg-w3b): 実装待ち"]
 fn cli_stays_alive_while_claude_present_then_exits_after_it_disappears() {
     let e = env();
     put_pid(&e.proc, 4_000_301, "claude", 1, 0);
@@ -680,7 +656,6 @@ fn cli_stays_alive_while_claude_present_then_exits_after_it_disappears() {
 }
 
 #[test]
-#[ignore = "RED(pg-w3b): 実装待ち"]
 fn cli_does_not_exit_while_stopped_set_nonempty() {
     let e = env();
     // 再開できない（cgroup.freeze の無い）scope が残っている → 空にならない。
@@ -697,7 +672,6 @@ fn cli_does_not_exit_while_stopped_set_nonempty() {
 }
 
 #[test]
-#[ignore = "RED(pg-w3b): 実装待ち"]
 fn cli_second_instance_exits_0_with_already_running_message() {
     let e = env();
     let _leader = match try_become_leader(&e.state) {
@@ -713,7 +687,6 @@ fn cli_second_instance_exits_0_with_already_running_message() {
 }
 
 #[test]
-#[ignore = "RED(pg-w3b): 実装待ち"]
 fn cli_undetermined_leader_election_exits_nonzero() {
     let e = env();
     // state_dir をファイルにして monitor.lock を開けなくする。
@@ -801,7 +774,6 @@ fn observe_lock_cycle(state: &Path, hold_within: u64, release_within: u64) -> (b
 }
 
 #[test]
-#[ignore = "RED(pg-w3b): 実装待ち"]
 fn session_start_with_monitor_on_launches_detached_monitor_that_then_exits() {
     let e = env();
     let out = session_start(&e, &[("PARALLELGUARD_MONITOR", "on")], None);
@@ -821,7 +793,6 @@ fn session_start_with_monitor_on_launches_detached_monitor_that_then_exits() {
 }
 
 #[test]
-#[ignore = "RED(pg-w3b): 実装待ち"]
 fn session_start_with_temp_state_dir_and_no_opt_in_does_not_launch() {
     let e = env();
     let out = session_start(&e, &[], None);
@@ -838,7 +809,6 @@ fn session_start_with_temp_state_dir_and_no_opt_in_does_not_launch() {
 }
 
 #[test]
-#[ignore = "RED(pg-w3b): 実装待ち"]
 fn session_start_with_monitor_off_does_not_launch_even_for_default_state_dir() {
     let e = env();
     let home = e._tmp.path().join("home");
@@ -850,7 +820,6 @@ fn session_start_with_monitor_off_does_not_launch_even_for_default_state_dir() {
 }
 
 #[test]
-#[ignore = "RED(pg-w3b): 実装待ち"]
 fn session_start_with_default_state_dir_launches_without_opt_in() {
     let e = env();
     let home = e._tmp.path().join("home");

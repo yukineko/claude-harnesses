@@ -485,10 +485,14 @@ fn render_status_at(root: &Path, s: &LoadSample) -> String {
         fmt_opt(s.mem_available_kib),
         fmt_opt(s.cores),
     ));
-    out.push_str(&format!(
-        "subagent admission limit: {}\n",
-        load::admission_limit(s)
-    ));
+    if load::is_low_load(s) {
+        out.push_str("subagent admission limit: 上限なし（低負荷）\n");
+    } else {
+        out.push_str(&format!(
+            "subagent admission limit: {}\n",
+            load::admission_limit(s)
+        ));
+    }
     match ledger_at(root).live_count(now_secs()) {
         Ok(n) => out.push_str(&format!("subagents live: {n}\n")),
         Err(e) => out.push_str(&format!(

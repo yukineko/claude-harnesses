@@ -22,7 +22,7 @@ are not counted. See `README.ja.md` for the full description.
 * `post` (PostToolUse `Agent|Task`): binds the slot to the agent id for an async
   launch, otherwise releases it. `subagent-stop`: releases the agent's slot.
   `boundary` (SessionStart/UserPromptSubmit/Stop): reclaims dead/expired slots only.
-* `parallelguard status` prints the load sample, the admission limit and the ledger
+* `parallelguard status` prints the load sample, the admission limit (unbounded under low load: all PSI some avg10 < 20 and MemAvailable >= 4 GiB, trial thresholds) and the ledger
   live count (UNKNOWN when unreadable); `parallelguard --protects` prints the
   protection statement.
 * `rustc-wrapper` (cargo `build.rustc-wrapper`): caps machine-wide concurrent rustc via

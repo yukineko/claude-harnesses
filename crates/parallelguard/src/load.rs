@@ -120,14 +120,39 @@ const CORES_PER_AGENT: u32 = 4;
 /// subagent 1 本あたりに見込む MemAvailable（KiB）。2 GiB。
 const KIB_PER_AGENT: u64 = 2 * 1024 * 1024;
 
-/// 負荷から subagent 新規起動の同時上限を決める純関数。常に >= 1。
+/// 低負荷とみなす PSI `some avg10` の上限（未満）。試行値（ユーザー裁定 2026-12-10）。
+const LOW_LOAD_PSI_BELOW: f64 = 20.0;
+/// 低負荷とみなす MemAvailable の下限（KiB、以上）。4 GiB。試行値。
+const LOW_LOAD_MEM_AVAILABLE_MIN_KIB: u64 = 4 * 1024 * 1024;
+
+/// 低負荷か。cpu / memory / io の PSI `some avg10` がすべて 20 未満で、かつ
+/// MemAvailable が 4 GiB 以上のときだけ true（ユーザー裁定 2026-12-10
+/// 「負荷が低ければ上限無視でいい」、閾値は試行値）。
 ///
-/// 測れない項目（None・NaN・負値）が 1 つでもあれば 1（判定不能は制限側）。
+/// 測れていない項目（`cores` を含む）が 1 つでもあれば false（判定不能は制限側）。
+/// `cores` の値そのものは判定に使わない。
+#[must_use]
+pub fn is_low_load(sample: &LoadSample) -> bool {
+    sample.fully_measured()
+        && sample.max_psi().is_some_and(|p| p < LOW_LOAD_PSI_BELOW)
+        && sample
+            .mem_available_kib
+            .is_some_and(|m| m >= LOW_LOAD_MEM_AVAILABLE_MIN_KIB)
+}
+
+/// 負荷から subagent 新規起動の同時上限を決める純関数。
+///
+/// 低負荷（[`is_low_load`]）なら `u32::MAX`（= 上限なし）。それ以外は常に >= 1。
+/// 測れない項目（None・NaN・負値）が 1 つでもあれば低負荷でなく、上限は 1（判定不能は制限側）。
 /// 資源上限 `min(cores / 4, MemAvailable / 2GiB)` に、PSI の最大値から作る余裕係数
 /// `1 - max_psi/100` を掛けて切り捨てる。PSI 上昇・MemAvailable 低下で増えず、
-/// コア数増加で減らない（単調）。
+/// コア数増加で減らない（単調）。ただし低負荷への遷移では上限なしへ跳ぶ
+/// （低負荷の内側と外側で単調性は成り立つが、境界をまたぐと非単調に見える点に注意）。
 #[must_use]
 pub fn admission_limit(sample: &LoadSample) -> u32 {
+    if is_low_load(sample) {
+        return u32::MAX;
+    }
     let (Some(psi), Some(avail), Some(cores)) =
         (sample.max_psi(), sample.mem_available_kib, sample.cores)
     else {

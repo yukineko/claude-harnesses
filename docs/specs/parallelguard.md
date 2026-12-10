@@ -22,7 +22,7 @@ build freeze = memory PSI >= 60 で freeze、< 20 で thaw。kill = PSI >= 90 �
   `--protects`。`gate` の panic は deny。owner pid は `/proc/<pid>/stat` を親へ辿り最初の `claude`、無ければ 0。
 - `lib`: 下記モジュールを pub で公開する（テストと再利用のため）。
 - `load`: `/proc/pressure/{cpu,memory,io}` と `/proc/meminfo` を `harness_core::boundary` 経由で読み
-  `LoadSample` を作る。`admission_limit` = floor(min(cores/4, MemAvailable/2GiB) × (1 − max_psi/100))、
+  `LoadSample` を作る。`admission_limit` は低負荷（cpu/memory/io の PSI some avg10 がすべて 20 未満かつ MemAvailable >= 4GiB、全項目測定済み。ユーザー裁定 2026-12-10「負荷が低ければ上限無視でいい」、閾値は試行値）なら `u32::MAX`（上限なし）、それ以外は floor(min(cores/4, MemAvailable/2GiB) × (1 − max_psi/100))、
   最小 1、測定不能なら 1。
 - `tool_gate`: `overload_reason`（過負荷判定）、`gate_decision`（ツールを問わず deny、理由に「再試行」）、
   `wait_for_headroom`（予算と hook timeout − 余裕の小さい方まで poll して待ち、下がらなければ deny）。

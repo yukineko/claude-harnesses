@@ -29,7 +29,7 @@ SessionStart|UserPromptSubmit|Stop   -> parallelguard boundary        死んだ�
 2. 負荷を測り、過負荷なら最大 `PARALLELGUARD_WAIT_BUDGET_MS`（既定 5000 ms、250 ms 刻みで再測定。
    hook timeout 10 s から余白を引いた範囲に丸める）待つ。下がらなければ「再試行してください」付きで deny。
 3. `Task` / `Agent` だけが台帳を消費する。slot 数の上限は測定した負荷から動的に決まる
-   （`src/load.rs` の `admission_limit`、常に 1 以上）。全セッション共通なので、別セッションの
+   （`src/load.rs` の `admission_limit`。低負荷〈PSI が全て 20 未満かつ MemAvailable 4GiB 以上、試行値〉なら上限なし、それ以外は常に 1 以上）。全セッション共通なので、別セッションの
    subagent も同じ枠を使う。`tool_use_id` が無い subagent 起動は deny。
 4. **セッション横断 FIFO 待ち行列**（`src/queue.rs`、状態は `$STATE_DIR/queue/queue.json`、key は `session_id`）。
    過負荷で deny するときは、そのセッションを列の末尾に並べてから deny する（理由に「順番待ち」「再試行」、

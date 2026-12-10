@@ -76,7 +76,7 @@ tool = "device"
 [[rule]]
 id       = "device-nvme-format"
 decision = "deny"
-reason   = "nvme format erases the namespace's contents"
+reason   = "nvme format erases the namespace's contents [system harm: refused on every request, never handed back as a question]"
 [rule.match]
 tool = "device"
 "device.classes" = ["nvme_format"]
@@ -100,7 +100,7 @@ tool = "device"
 [[rule]]
 id       = "device-hdparm-erase"
 decision = "deny"
-reason   = "hdparm --security-erase wipes the whole drive at the firmware level"
+reason   = "hdparm --security-erase wipes the whole drive at the firmware level [system harm: refused on every request, never handed back as a question]"
 [rule.match]
 tool = "device"
 "device.classes" = ["hdparm_erase"]
@@ -129,12 +129,13 @@ reason   = "chattr +i makes a file immutable — the gates that need to rewrite 
 tool = "device"
 "device.classes" = ["chattr_immutable"]
 
-# ホストの電源断・再起動 (1f502d8c)。system harm なので理由文に SYSTEM_HARM_MARK を持つ
-# (user ruling 2026-11-07: a command harmful to the system is denied through any wrapper)。
+# ホストの電源断・再起動 (1f502d8c)。user ruling 2026-12-10: 印を持たない careful Deny
+# (`bang_run::overlay` が `! <cmd>` 行を付け、ユーザが決める)。以前 (2026-11-07) は理由文に
+# SYSTEM_HARM_MARK を持つ絶対 Deny だった。
 [[rule]]
 id       = "device-host-power-off"
 decision = "deny"
-reason   = "this powers off, halts or reboots the host machine, killing every running session and process [system harm: refused on every request, never handed back as a question]"
+reason   = "this powers off, halts or reboots the host machine, killing every running session and process"
 [rule.match]
 tool = "device"
 "device.classes" = ["host_power_off"]
@@ -147,6 +148,53 @@ reason   = "shred destroys file contents irreversibly"
 [rule.match]
 tool = "device"
 "device.classes" = ["shred"]
+
+# --- device tiers (user rulings 2026-12-10) ---
+#
+# 絶対 Deny (理由文に SYSTEM_HARM_MARK、`! <cmd>` 行なし): OS を載せたデバイス・判定不能な
+# デバイスの破壊 (呼び出し点が device_absolute の語と、デバイスと理由を名指しする detail を渡す)、
+# および対象に関わらず物理 / ファームウェア層の破壊。確定した非 OS デバイスの破壊は上の
+# 各クラスの印なし Deny (careful: ユーザが `!` 行で決める)。
+
+[[rule]]
+id       = "device-os-or-undetermined"
+decision = "deny"
+reason   = "{device.detail} [system harm: refused on every request, never handed back as a question]"
+[rule.match]
+tool = "device"
+"device.classes" = ["device_absolute"]
+
+[[rule]]
+id       = "device-dd-device"
+decision = "deny"
+reason   = "dd of= writes raw bytes over a device, destroying its contents"
+[rule.match]
+tool = "device"
+"device.classes" = ["dd_device"]
+
+[[rule]]
+id       = "device-hdparm-sector"
+decision = "deny"
+reason   = "hdparm --make-bad-sector / --write-sector writes the drive at the firmware level [system harm: refused on every request, never handed back as a question]"
+[rule.match]
+tool = "device"
+"device.classes" = ["hdparm_sector"]
+
+[[rule]]
+id       = "device-nvme-sanitize"
+decision = "deny"
+reason   = "nvme sanitize erases the whole drive at the firmware level [system harm: refused on every request, never handed back as a question]"
+[rule.match]
+tool = "device"
+"device.classes" = ["nvme_sanitize"]
+
+[[rule]]
+id       = "device-flashrom-write"
+decision = "deny"
+reason   = "flashrom -w rewrites the firmware flash chip [system harm: refused on every request, never handed back as a question]"
+[rule.match]
+tool = "device"
+"device.classes" = ["flashrom_write"]
 
 # --- ask ---
 

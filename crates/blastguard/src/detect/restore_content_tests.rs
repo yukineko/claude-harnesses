@@ -18,6 +18,10 @@ use serde_json::json;
 /// narrows a `git restore` (aed756ba1, fail-closed when git cannot confirm a
 /// repository), so a fixed `/home/yuki/proj` that does not exist on this
 /// machine is Ask regardless of the fake probe.
+#[allow(
+    clippy::panic,
+    reason = "test fixture: a repo that cannot be created is a test failure"
+)]
 fn real_repo() -> (tempfile::TempDir, String) {
     let dir = tempfile::Builder::new()
         .prefix("bg-restore-1604-")

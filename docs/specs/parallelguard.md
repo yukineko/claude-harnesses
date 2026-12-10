@@ -102,7 +102,7 @@ build freeze = memory PSI >= 60 で freeze、< 20 で thaw。kill = PSI >= 90 �
 **実装済み（W3c）**: kill escalation を `Monitor::tick` に配線した。
 - 履歴: tick ごとに `(now, max(cpu,memory,io の some avg10))` を追加（どれかが測れなければ None。None を含む窓では発火しない）。kill 後は履歴をクリアする。
 - 発火: `escalation::should_escalate`（PSI >= 90 が 120 秒継続・6 サンプル以上）。
-- 候補: BuildScope（`cgroup.procs` の先頭 pid が候補。空・読めない・先頭が監視自身/pid 1 の scope は除外）→ 無ければ Claude セッション（comm が `claude` の前置一致・大文字小文字無視、`sessions_dir/<pid>.json` があり `procStart` が stat の starttime と一致するもの。VmRSS 降順、同値は pid 昇順。pid 1・自分は除外）。候補が無ければ `NoTarget`（ノートも書かない）。
+- 候補: BuildScope（`cgroup.procs` の先頭 pid が候補。空・読めない・先頭が監視自身/pid 1 の scope は除外）→ 無ければ Claude セッション（comm が `claude` の前置一致・大文字小文字無視、`sessions_dir/<pid>.json` があり、その `pid` がファイル名の pid と一致し、`procStart` が stat の starttime と一致するもの。VmRSS 降順、同値は pid 昇順。pid 1・自分は除外）。候補が無ければ `NoTarget`（ノートも書かない）。
 - 退避ノート（`write_rescue_note`）を書けたときだけ kill する。書けなければ `NoteFailedNotKilled` で kill しない。
 - BuildScope は `cgroup.kill` に 1（`Killed`）。Claude は `Actuator::kill(.., Term)`（`TermSent`）、`term_grace_secs` 経過後も同 pid・同 starttime なら `Kill`（`KillSent`）。消えた・starttime 変化なら送らない。
 - `SysActuator::kill`: `Pid` は `<kill_bin> -TERM|-KILL <pid>`（終了ステータス判定）、`Scope` は `cgroup.kill`。

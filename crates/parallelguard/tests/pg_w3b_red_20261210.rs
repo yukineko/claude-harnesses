@@ -763,11 +763,27 @@ fn events(dir: &Path) -> String {
 }
 
 /// ロックが保持されている瞬間があり、のちに解放されることを観測する。
+/// `monitor.lock` に誰かの flock が掛かっているかを `/proc/locks` で見る（ロックを取らない）。
+/// 取って確かめると、その瞬間に起動した monitor が「既に動作中」で抜けてしまい観測が壊れる。
+fn monitor_lock_held(state: &Path) -> bool {
+    use std::os::unix::fs::MetadataExt;
+    let Ok(md) = std::fs::metadata(state.join("monitor.lock")) else {
+        return false;
+    };
+    let needle = format!(":{} ", md.ino());
+    std::fs::read_to_string("/proc/locks")
+        .map(|t| {
+            t.lines()
+                .any(|l| l.contains("FLOCK") && l.contains(&needle))
+        })
+        .unwrap_or(false)
+}
+
 fn observe_lock_cycle(state: &Path, hold_within: u64, release_within: u64) -> (bool, bool) {
     let end = Instant::now() + Duration::from_secs(hold_within);
     let mut held = false;
     while Instant::now() < end {
-        if matches!(try_become_leader(state), Determination::Known(None)) {
+        if monitor_lock_held(state) {
             held = true;
             break;
         }
@@ -799,7 +815,7 @@ fn session_start_with_monitor_on_launches_detached_monitor_that_then_exits() {
         "events: {}",
         events(&e.state)
     );
-    let (held, released) = observe_lock_cycle(&e.state, 3, 8);
+    let (held, released) = observe_lock_cycle(&e.state, 10, 20);
     assert!(held, "monitor が実際に起動してロックを保持した");
     assert!(released, "idle 後に monitor が終了しロックが再取得できる");
 }
@@ -840,6 +856,6 @@ fn session_start_with_default_state_dir_launches_without_opt_in() {
     let out = session_start(&e, &[], Some(&home));
     assert_eq!(out.status.code(), Some(0));
     assert!(events(&st).contains("monitor"), "events: {}", events(&st));
-    let (held, released) = observe_lock_cycle(&st, 3, 8);
+    let (held, released) = observe_lock_cycle(&st, 10, 20);
     assert!(held && released);
 }

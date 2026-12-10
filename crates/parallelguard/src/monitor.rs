@@ -1039,8 +1039,13 @@ enum CandMeta {
 }
 
 /// `sessions/<pid>.json` から (sessionId, cwd, procStart)。足りない・壊れているなら None。
-fn parse_session_json(t: &str) -> Option<(String, String, String)> {
+/// `expected_pid`（ファイル名の pid）と json の `pid` が一致しなければ None。`pid` が無い・
+/// 数値でないものも None（誰のセッションか確かめられない記録を kill の根拠にしない）。
+fn parse_session_json(t: &str, expected_pid: u32) -> Option<(String, String, String)> {
     let v: serde_json::Value = serde_json::from_str(t).ok()?;
+    if v.get("pid")?.as_u64()? != u64::from(expected_pid) {
+        return None;
+    }
     let s = |k: &str| v.get(k)?.as_str().map(str::to_owned);
     let proc_start = match v.get("procStart")? {
         serde_json::Value::String(x) => x.clone(),
@@ -1179,7 +1184,7 @@ impl Monitor {
             else {
                 continue;
             };
-            let Some((session_id, cwd, proc_start)) = parse_session_json(&text) else {
+            let Some((session_id, cwd, proc_start)) = parse_session_json(&text, pid) else {
                 continue;
             };
             if proc_start.trim().parse::<u64>().ok() != Some(starttime) {

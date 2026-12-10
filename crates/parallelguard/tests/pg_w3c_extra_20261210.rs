@@ -547,7 +547,6 @@ fn x10_session_json_pid_field_matching_file_name_is_candidate() {
 }
 
 #[test]
-#[ignore = "RED: sessions/<pid>.json の pid フィールドがファイル名の pid と食い違っても候補にしてしまう（parse_session_json は pid を読まない）。別人のセッションの json を根拠に kill しうる"]
 fn x10b_session_json_pid_field_mismatching_file_name_is_not_candidate() {
     let e = env();
     put_proc(&e.proc, 300, "claude", 7000, Some(100));

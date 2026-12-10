@@ -325,6 +325,10 @@ fn shell_line_verdict(call: &str, line: &str, depth: usize, ctx: &Ctx<'_>) -> De
 
 /// The finding that the program reaches a path inside a system directory
 /// (`what` names the call and the path); decided by the rules.
+pub(super) fn system_path_call_in(what: String) -> Decision {
+    system_path_call(what)
+}
+
 fn system_path_call(what: String) -> Decision {
     let mut facts = InterpreterFacts::new(class::SYSTEM_PATH_CALL);
     facts.what = what;

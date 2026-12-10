@@ -1078,17 +1078,7 @@ fn is_recursive_copy(rest: &[&str]) -> bool {
 /// value is not a file sed writes to.
 const SED_VALUE_FLAGS: &[&str] = &["-e", "--expression", "-f", "--file", "-l", "--line-length"];
 
-/// `sed -i` rewrites its operands IN PLACE — a full-content overwrite of an
-/// existing file, the same hazard as `>` or `tee`. Without `-i`, sed only reads
-/// and writes to stdout, so it stays Allow.
-///
-/// EVERY operand is checked, including the leading script in the
-/// `sed -i SCRIPT FILE` form. Checking the script too can only add candidates
-/// that fail the protected match anyway (`s/a/b/` is not a path), whereas
-/// getting the script/file split wrong in the other direction — BSD's
-/// `sed -i '' SCRIPT FILE` takes a separate suffix argument, GNU's `-i.bak`
-/// attaches it — would drop a real target and fail open.
-/// `perl -i[ext] [-e PROG] FILE...` rewrites FILE in place exactly as `sed -i` does (policy
+/// `perl -i[ext] [-e PROG] FILE...` (and `ruby -i`, same option shape) rewrites FILE in place exactly as `sed -i` does (policy
 /// 2b, docs/specs/blastguard-policy.md: "`sed -i/--in-place`・`perl -i`"), so a protected
 /// gate/config operand is judged the same way. The operand split is
 /// [`super::system_paths::perl_in_place_files`] (one reader for perl's `-i` clusters). The
@@ -1105,6 +1095,16 @@ pub(super) fn analyze_perl_in_place(rest: &[&str], ctx: &Ctx<'_>) -> Decision {
     Decision::Allow
 }
 
+/// `sed -i` rewrites its operands IN PLACE — a full-content overwrite of an
+/// existing file, the same hazard as `>` or `tee`. Without `-i`, sed only reads
+/// and writes to stdout, so it stays Allow.
+///
+/// EVERY operand is checked, including the leading script in the
+/// `sed -i SCRIPT FILE` form. Checking the script too can only add candidates
+/// that fail the protected match anyway (`s/a/b/` is not a path), whereas
+/// getting the script/file split wrong in the other direction — BSD's
+/// `sed -i '' SCRIPT FILE` takes a separate suffix argument, GNU's `-i.bak`
+/// attaches it — would drop a real target and fail open.
 pub(super) fn analyze_sed(rest: &[&str], ctx: &Ctx<'_>) -> Decision {
     let in_place = rest.iter().any(|t| {
         *t == "--in-place"

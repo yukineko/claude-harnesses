@@ -135,6 +135,7 @@ fn is_mutator(cmd: &str) -> bool {
                 | "sed"
                 | "gsed"
                 | "perl"
+                | "ruby"
                 | "chmod"
                 | "chown"
                 | "chgrp"
@@ -369,7 +370,7 @@ fn mutated_files<'a>(cmd: &str, words: &[&'a str]) -> Option<(&'static str, Vec<
         // `sort -o FILE` truncates and rewrites FILE (raw-token fail-open
         // 2026-11-20: `sort -o /etc/passwd x` was Allow).
         "sort" => super::fileops::sort_output_file(words).map(|f| ("overwrites", vec![f])),
-        "perl" => perl_in_place_files(words).map(|f| ("rewrites in place", f)),
+        "perl" | "ruby" => perl_in_place_files(words).map(|f| ("rewrites in place", f)),
         "chmod" => Some(("re-permissions", chmod_mode_and_targets(words).1)),
         "chown" | "chgrp" => Some(("re-owns", chown_owner_and_targets(words).1)),
         "rsync" => rsync_mutated(words),
@@ -1028,7 +1029,12 @@ pub(super) fn perl_in_place_files<'a>(words: &[&'a str]) -> Option<Vec<&'a str>>
                     }
                     break;
                 }
-                'M' | 'm' | 'I' | 'x' | 'd' | 'D' | 'F' | 'C' => break,
+                // `-I DIR` / `-r LIB` (ruby) may take the next word when nothing is attached.
+                'I' | 'r' if j + 1 == flags.len() => {
+                    i += 1;
+                    break;
+                }
+                'M' | 'm' | 'I' | 'x' | 'd' | 'D' | 'F' | 'C' | 'r' => break,
                 'l' | '0' => {
                     j += 1;
                     while j < flags.len() && flags[j].is_ascii_hexdigit() {

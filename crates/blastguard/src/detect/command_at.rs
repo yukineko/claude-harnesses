@@ -28,6 +28,19 @@ pub(super) fn analyze_command_at(
     // any Deny (see `VerdictAcc`).
     let mut acc = VerdictAcc::default();
 
+    // docs/specs/blastguard-policy.md section 3: an interpreter's program string is scanned
+    // literally for system paths (perl / ruby / node / awk, and a Python `exec` / `eval`).
+    {
+        let words: Vec<String> = super::quote_aware_words(&rest.join(" "))
+            .iter()
+            .map(|w| super::first_shell_word(w).unwrap_or_else(|| w.clone()))
+            .collect();
+        let refs: Vec<&str> = words.iter().map(String::as_str).collect();
+        if let Some(deny) = super::interpreter::literal_scan::program_text_deny(cmd, &refs) {
+            return deny;
+        }
+    }
+
     // A *genuine* help invocation never destroys anything — but only when the
     // help flag is the command's ONLY argument.
     //
@@ -257,7 +270,7 @@ pub(super) fn analyze_command_at(
         "sort" => analyze_sort(rest, ctx),
         "uniq" => analyze_uniq(rest, ctx),
         "sed" | "gsed" => analyze_sed(rest, ctx),
-        "perl" => analyze_perl_in_place(rest, ctx),
+        "perl" | "ruby" => analyze_perl_in_place(rest, ctx),
         "find" => find_decision(rest, seg, depth, ctx),
         "xargs" => xargs_decision(rest, seg, depth, ctx),
         // `sem` is `parallel --semaphore`: the same command lines, no items.

@@ -119,7 +119,12 @@ fn find_confined_root(rest: &[&str], ctx: &Ctx<'_>) -> Option<String> {
 /// per-match payload (`-exec …`) is a different command line, so it is
 /// re-analysed through `detect_bash` and enters the facts as the verdict word
 /// `exec.payload` plus its reason.
-fn find_facts(rest: &[&str], seg: Option<&str>, depth: usize, ctx: &Ctx<'_>) -> FindXargsFacts {
+fn find_facts(
+    rest: &[&str],
+    seg: Option<&str>,
+    depth: usize,
+    ctx: &Ctx<'_>,
+) -> (FindXargsFacts, Option<Decision>) {
     // The search roots bound everything `find` can touch, so they are what
     // decides whether this invocation is confined. Computed once, up front,
     // because both the `-delete` arm and every `-exec` arm need the same
@@ -281,6 +286,37 @@ fn find_facts(rest: &[&str], seg: Option<&str>, depth: usize, ctx: &Ctx<'_>) -> 
                     payload_deny.get_or_insert(deny);
                 }
             }
+            // Unconfined: every match is UNDER one of the search roots, so the per-match command
+            // is also judged with `{}` placed at a path inside each literal root
+            // (`find /usr -exec sh -c "rm {}" \;` removes files of `/usr`). A root that is not
+            // literal is left as it is.
+            if confined.is_none() && inline.contains("{}") {
+                for root in find_search_roots(rest)
+                    .unwrap_or_default()
+                    .into_iter()
+                    .take(8)
+                {
+                    let literal = !root.is_empty()
+                        && !root.contains(['$', '`', '*', '?', '[', '{', '"', '\'', '\\']);
+                    if !literal {
+                        continue;
+                    }
+                    let placed = inline.replace(
+                        "{}",
+                        &format!("{}/blastguard-find-match", root.trim_end_matches('/')),
+                    );
+                    if let Some(deny) = acc.record(detect_bash(&placed, depth + 1, ctx)) {
+                        // a system-harm verdict replaces an earlier one that is not
+                        if deny.is_system_harm()
+                            && payload_deny.as_ref().is_some_and(|d| !d.is_system_harm())
+                        {
+                            payload_deny = Some(deny);
+                        } else {
+                            payload_deny.get_or_insert(deny);
+                        }
+                    }
+                }
+            }
         } else {
             // Cap reached: the recursion above did NOT run, so this segment was not
             // fully analysed. Record the unfinished-analysis Ask into `acc` rather
@@ -289,8 +325,9 @@ fn find_facts(rest: &[&str], seg: Option<&str>, depth: usize, ctx: &Ctx<'_>) -> 
             let _ = acc.record(depth_exhausted());
         }
     }
-    set_payload_from(&mut facts, &payload_deny.unwrap_or_else(|| acc.finish()));
-    facts
+    let payload = payload_deny.unwrap_or_else(|| acc.finish());
+    set_payload_from(&mut facts, &payload);
+    (facts, Some(payload))
 }
 
 /// The decision for one `find` call: [`find_facts`] evaluated by the bundled
@@ -302,7 +339,20 @@ pub(super) fn find_decision(
     depth: usize,
     ctx: &Ctx<'_>,
 ) -> Decision {
-    judge(&find_facts(rest, seg, depth, ctx))
+    let (facts, payload) = find_facts(rest, seg, depth, ctx);
+    let decision = judge(&facts);
+    // A rule that refuses `find -exec <shell>` as a whole is not a system-harm Deny, and it hid
+    // the per-match command's own system-harm Deny (`find . -exec sh -c 'rm -rf /etc' \;`): the
+    // mission filter keeps only system harm, so the line resolved to Allow. The inner command is
+    // determined, so its system-harm verdict is the one reported.
+    match payload {
+        Some(inner)
+            if decision.is_deny() && !decision.is_system_harm() && inner.is_system_harm() =>
+        {
+            inner
+        }
+        _ => decision,
+    }
 }
 
 /// Put a re-analysed inner command's result into the facts as a word

@@ -47,6 +47,29 @@ const WRAPPERS: &[(&str, &[&str], usize)] = &[
     ("exec", &["-a"], 0),
     ("time", &[], 0),
     ("setsid", &[], 0),
+    (
+        "xargs",
+        &[
+            "-I",
+            "-n",
+            "-P",
+            "-L",
+            "-d",
+            "-E",
+            "-s",
+            "-a",
+            "-J",
+            "--max-args",
+            "--max-procs",
+            "--max-lines",
+            "--delimiter",
+            "--eof",
+            "--max-chars",
+            "--arg-file",
+            "--replace",
+        ],
+        0,
+    ),
     ("caffeinate", &["-t", "-w"], 0),
 ];
 
@@ -378,6 +401,41 @@ fn views(argv: &[WordVal]) -> Vec<&[WordVal]> {
     while let Some(next) = strip_wrapper(cur) {
         out.push(next);
         cur = next;
+    }
+    // `find ... -exec CMD ... ;` / `-execdir` / `-ok` / `-okdir` run CMD like a wrapper does: each
+    // clause is a command of its own (and may itself be wrapped, `-exec sudo ls \;`).
+    let mut i = 0;
+    while i < out.len() {
+        let view = out[i];
+        i += 1;
+        if view.first().and_then(known).map(basename) != Some("find") {
+            continue;
+        }
+        for clause in find_exec_clauses(view) {
+            out.extend(views(clause));
+        }
+    }
+    out
+}
+
+/// The command words of each `-exec` / `-execdir` / `-ok` / `-okdir` clause of a `find`, up to its
+/// `;` or `+` terminator (an unterminated clause runs to the end).
+fn find_exec_clauses(w: &[WordVal]) -> Vec<&[WordVal]> {
+    let mut out = Vec::new();
+    let mut i = 1;
+    while i < w.len() {
+        if matches!(known(&w[i]), Some("-exec" | "-execdir" | "-ok" | "-okdir")) {
+            let start = i + 1;
+            let mut end = start;
+            while end < w.len() && !matches!(known(&w[end]), Some(";" | "+")) {
+                end += 1;
+            }
+            if end > start {
+                out.push(&w[start..end]);
+            }
+            i = end;
+        }
+        i += 1;
     }
     out
 }

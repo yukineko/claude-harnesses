@@ -141,6 +141,14 @@ const TABLE: &[Entry] = &[
         exec_add_allowed: true,
     },
     Entry {
+        what: "git's executable configuration (`.git/hooks/**`, `.git/config`)",
+        ruling: "docs/specs/blastguard-policy.md section 2 (git の実行系設定)",
+        patterns: &["**/.git/hooks", "**/.git/hooks/**", "**/.git/config"],
+        effects: Effects::All,
+        lift_in_checkout: false,
+        exec_add_allowed: false,
+    },
+    Entry {
         what: "a gate script `scripts/check-*.py`",
         ruling: "Q4, user ruling 2026-11-14",
         patterns: &["**/scripts/check-*.py"],

@@ -212,3 +212,95 @@ allow!(
     c_commit_message_names_push,
     "git commit -m 'git push -f origin main'"
 );
+
+// ---- an operand glued to a redirection operator is still an operand ----
+deny!(h_rm_attached_redirect, "rm -rf /etc>log");
+deny!(h_rm_attached_redirect_devnull, "rm /etc/hosts>/dev/null");
+deny!(
+    h_rm_attached_redirect_in_bash_c,
+    "bash -c 'rm -rf /etc>log'"
+);
+allow!(c_rm_tmp_attached_redirect, "rm -rf /tmp/x>log");
+allow!(c_echo_attached_redirect, "echo a>b");
+allow!(c_commit_message_with_gt, "git commit -m 'a>b'");
+
+// ---- find -exec: the per-match command is a command of the line ----
+deny!(h_find_exec_sudo, "find . -exec sudo ls {} \\;");
+deny!(h_find_execdir_sudo, "find . -execdir sudo ls {} +");
+deny!(
+    h_find_exec_sh_c_rm_etc,
+    "find . -exec sh -c 'rm -rf /etc' \\;"
+);
+deny!(
+    h_find_exec_sh_c_rm_placeholder,
+    "find /usr -exec sh -c \"rm {}\" \\;"
+);
+deny!(
+    h_find_exec_sh_c_rm_rf_placeholder,
+    "find /usr -exec sh -c \"rm -rf {}\" \\;"
+);
+deny!(h_xargs_sudo, "ls | xargs -n1 sudo rm");
+allow!(c_find_exec_sh_c_echo, "find . -exec sh -c 'echo hi' {} \\;");
+allow!(
+    c_find_tmp_exec_sh_c_rm,
+    "find /tmp/x -exec sh -c \"rm -f {}\" \\;"
+);
+allow!(c_find_exec_echo, "find . -name x -exec echo {} \\;");
+allow!(c_xargs_echo, "xargs -n1 echo");
+
+// ---- in-place editors through option shapes and versioned names ----
+deny!(
+    h_perl_versioned_inplace,
+    "perl5.36 -i -pe 1 .githooks/pre-commit"
+);
+deny!(h_perl_i_sep_inplace, "perl -I lib -i -pe 1 /etc/hosts");
+deny!(h_ruby_inplace_etc, "ruby -i -pe 1 /etc/hosts");
+deny!(
+    h_ruby_inplace_githooks,
+    "ruby -i.bak -pe 1 .githooks/pre-commit"
+);
+deny!(h_ruby_r_sep_inplace, "ruby -r json -i -pe 1 /etc/hosts");
+allow!(c_perl_inplace_tmp, "perl -i -pe 1 /tmp/x");
+allow!(c_perl_read_etc, "perl -I lib -pe 1 /etc/hosts");
+allow!(c_ruby_read_etc, "ruby -pe 1 /etc/hosts");
+
+// ---- git's executable configuration, written by cp / install / ln ----
+deny!(h_cp_git_hooks, "cp a .git/hooks/pre-commit");
+deny!(h_install_git_hooks, "install a .git/hooks/pre-commit");
+deny!(h_ln_git_hooks, "ln -s a .git/hooks/pre-commit");
+deny!(h_cp_git_config, "cp a .git/config");
+deny!(
+    h_cp_abs_git_hooks,
+    "cp a /Users/x/proj/.git/hooks/pre-commit"
+);
+allow!(c_cp_git_config_read, "cp .git/config /tmp/x");
+allow!(c_cp_gitignore, "cp a .gitignore");
+
+// ---- an assignment-only command (empty argv) must not break the line's other checks ----
+deny!(h_assignment_then_unresolved_target, "f=$(echo a); rm $f");
+allow!(c_assignment_only, "f=$(echo a)");
+
+// ---- section 3: the literal scan of an interpreter's program string ----
+deny!(h_perl_e_unlink_etc, "perl -e 'unlink \"/etc/hosts\"'");
+deny!(
+    h_perl_e_open_etc,
+    "perl -e 'open my $fh, \">>\", \"/etc/hosts\"; print $fh \"x\"'"
+);
+deny!(h_ruby_e_unlink_etc, "ruby -e 'File.unlink(%q(/etc/hosts))'");
+deny!(h_awk_print_etc, "awk 'BEGIN{print \"x\" > \"/etc/hosts\"}'");
+deny!(
+    h_node_e_append_etc,
+    "node -e \"require('fs').appendFileSync('/etc/hosts','x')\""
+);
+deny!(
+    h_python_exec_etc,
+    "python3 -c \"exec('open(\\\"/etc/hosts\\\",\\\"w\\\")')\""
+);
+allow!(c_perl_e_operand_only, "perl -e 'print 1' /etc/hosts");
+allow!(c_perl_e_tmp, "perl -e 'print \"/tmp/x\"'");
+allow!(c_ruby_e_plain, "ruby -e 'puts 1'");
+allow!(c_awk_operand_etc, "awk '{print}' /etc/hosts");
+allow!(c_awk_devnull, "awk 'BEGIN{print 1 > \"/dev/null\"}'");
+allow!(c_awk_division, "awk 'BEGIN{print 4 / 2}'");
+allow!(c_node_e_plain, "node -e 'console.log(1)'");
+allow!(c_python_c_plain, "python3 -c 'print(1)'");

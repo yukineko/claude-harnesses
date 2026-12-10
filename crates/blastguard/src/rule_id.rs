@@ -931,8 +931,11 @@ mod tests {
                 "interpreter-program-protected-path",
             ),
             // (The perl twin of the ruby row above was the `privilege-perl` case; perl is Allow
-            // again since the 2026-12-08 ruling and its inline program is a B.5 Undetermined,
-            // which has no stable rule id because it is no Deny path.)
+            // again since the 2026-12-08 ruling. An inline perl / ruby / node / awk program that
+            // spells a system-directory path is a Deny of the literal scan
+            // (docs/specs/blastguard-policy.md section 3, `interpreter-system-path-call`); any
+            // other inline program is a B.5 Undetermined, which has no stable rule id because it
+            // is no Deny path.)
         ] {
             let d = detect::detect("Bash", Some(&json!({ "command": cmd })));
             let reason = match &d {

@@ -11,6 +11,7 @@ mod comments;
 mod inert_literal;
 mod invocation;
 mod judge;
+pub(super) mod literal_scan;
 mod open_mode;
 mod osascript;
 mod python_escape;

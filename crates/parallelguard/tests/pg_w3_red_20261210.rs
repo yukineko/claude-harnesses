@@ -14,7 +14,6 @@ const RED: &str = "RED(pg-w3): 実装待ち";
 // ---------- 1. 選出 ----------
 
 #[test]
-#[ignore = "RED(pg-w3): 実装待ち"]
 fn leader_first_call_acquires() {
     let d = tempfile::tempdir().unwrap();
     assert!(matches!(
@@ -25,7 +24,6 @@ fn leader_first_call_acquires() {
 }
 
 #[test]
-#[ignore = "RED(pg-w3): 実装待ち"]
 fn leader_second_call_while_held_is_none() {
     let d = tempfile::tempdir().unwrap();
     let g = try_become_leader(d.path());
@@ -37,7 +35,6 @@ fn leader_second_call_while_held_is_none() {
 }
 
 #[test]
-#[ignore = "RED(pg-w3): 実装待ち"]
 fn leader_takeover_after_drop() {
     let d = tempfile::tempdir().unwrap();
     let g = try_become_leader(d.path());
@@ -50,7 +47,6 @@ fn leader_takeover_after_drop() {
 }
 
 #[test]
-#[ignore = "RED(pg-w3): 実装待ち"]
 fn leader_stale_lock_file_content_is_ignored() {
     let d = tempfile::tempdir().unwrap();
     std::fs::write(d.path().join("monitor.lock"), "pid=1 alive").unwrap();
@@ -61,7 +57,6 @@ fn leader_stale_lock_file_content_is_ignored() {
 }
 
 #[test]
-#[ignore = "RED(pg-w3): 実装待ち"]
 fn leader_io_failure_is_undetermined() {
     let d = tempfile::tempdir().unwrap();
     let missing = d.path().join("no/such/dir");
@@ -84,7 +79,6 @@ fn calm() -> PsiTriple {
 }
 
 #[test]
-#[ignore = "RED(pg-w3): 実装待ち"]
 fn tracker_triggers_on_third_consecutive() {
     let mut t = DiskTracker::new();
     assert_eq!(t.observe(&hot()), DiskEvent::None);
@@ -93,7 +87,6 @@ fn tracker_triggers_on_third_consecutive() {
 }
 
 #[test]
-#[ignore = "RED(pg-w3): 実装待ち"]
 fn tracker_trigger_boundaries_io60_cpu_mem_below_20() {
     let mut t = DiskTracker::new();
     let edge = psi(Some(19.9), Some(19.9), Some(60.0));
@@ -118,7 +111,6 @@ fn tracker_trigger_boundaries_io60_cpu_mem_below_20() {
 }
 
 #[test]
-#[ignore = "RED(pg-w3): 実装待ち"]
 fn tracker_interruption_resets_trigger_count() {
     let mut t = DiskTracker::new();
     t.observe(&hot());
@@ -130,7 +122,6 @@ fn tracker_interruption_resets_trigger_count() {
 }
 
 #[test]
-#[ignore = "RED(pg-w3): 実装待ち"]
 fn tracker_idle_never_resumes_or_triggers() {
     let mut t = DiskTracker::new();
     for _ in 0..5 {
@@ -147,7 +138,6 @@ fn triggered() -> DiskTracker {
 }
 
 #[test]
-#[ignore = "RED(pg-w3): 実装待ち"]
 fn tracker_resumes_after_three_calm_io_below_20() {
     let mut t = triggered();
     assert_eq!(t.observe(&calm()), DiskEvent::None);
@@ -158,7 +148,6 @@ fn tracker_resumes_after_three_calm_io_below_20() {
 }
 
 #[test]
-#[ignore = "RED(pg-w3): 実装待ち"]
 fn tracker_stopped_state_does_not_retrigger() {
     let mut t = triggered();
     for _ in 0..5 {
@@ -167,7 +156,6 @@ fn tracker_stopped_state_does_not_retrigger() {
 }
 
 #[test]
-#[ignore = "RED(pg-w3): 実装待ち"]
 fn tracker_resume_count_resets_on_io_ge_20() {
     let mut t = triggered();
     t.observe(&calm());
@@ -180,7 +168,6 @@ fn tracker_resume_count_resets_on_io_ge_20() {
 }
 
 #[test]
-#[ignore = "RED(pg-w3): 実装待ち"]
 fn tracker_stopped_io_none_resets_resume_count() {
     let mut t = triggered();
     t.observe(&calm());
@@ -193,7 +180,6 @@ fn tracker_stopped_io_none_resets_resume_count() {
 }
 
 #[test]
-#[ignore = "RED(pg-w3): 実装待ち"]
 fn tracker_stopped_io_nan_resets_resume_count() {
     let mut t = triggered();
     t.observe(&calm());
@@ -204,7 +190,6 @@ fn tracker_stopped_io_nan_resets_resume_count() {
 }
 
 #[test]
-#[ignore = "RED(pg-w3): 実装待ち"]
 fn tracker_io_none_counts_as_overloaded_for_trigger() {
     let mut t = DiskTracker::new();
     let blind = psi(Some(5.0), Some(5.0), None);
@@ -214,7 +199,6 @@ fn tracker_io_none_counts_as_overloaded_for_trigger() {
 }
 
 #[test]
-#[ignore = "RED(pg-w3): 実装待ち"]
 fn tracker_cpu_or_memory_none_never_triggers() {
     let mut t = DiskTracker::new();
     let a = psi(None, Some(5.0), Some(90.0));
@@ -243,7 +227,6 @@ fn ds(i: Option<u64>, o: Option<u64>) -> DiagSample {
 }
 
 #[test]
-#[ignore = "RED(pg-w3): 実装待ち"]
 fn classify_unchanged_swap_is_disk() {
     assert_eq!(
         classify(&ds(Some(10), Some(20)), &ds(Some(10), Some(20))),
@@ -252,7 +235,6 @@ fn classify_unchanged_swap_is_disk() {
 }
 
 #[test]
-#[ignore = "RED(pg-w3): 実装待ち"]
 fn classify_swap_in_or_out_increase_is_memory() {
     assert_eq!(
         classify(&ds(Some(10), Some(20)), &ds(Some(11), Some(20))),
@@ -265,7 +247,6 @@ fn classify_swap_in_or_out_increase_is_memory() {
 }
 
 #[test]
-#[ignore = "RED(pg-w3): 実装待ち"]
 fn classify_unmeasurable_is_disk() {
     assert_eq!(
         classify(&ds(None, Some(1)), &ds(Some(1), Some(1))),
@@ -279,7 +260,6 @@ fn classify_unmeasurable_is_disk() {
 }
 
 #[test]
-#[ignore = "RED(pg-w3): 実装待ち"]
 fn space_low_rules() {
     assert!(!space_low(Some(10), Some(100)), "ちょうど 10% は低くない");
     assert!(space_low(Some(9), Some(100)));
@@ -300,7 +280,6 @@ fn p(pid: u32, comm: &str, d: Option<u64>) -> ProcIo {
 }
 
 #[test]
-#[ignore = "RED(pg-w3): 実装待ち"]
 fn select_top_by_io_desc_limited_to_max() {
     let procs = [
         p(10, "a", Some(5)),
@@ -311,7 +290,6 @@ fn select_top_by_io_desc_limited_to_max() {
 }
 
 #[test]
-#[ignore = "RED(pg-w3): 実装待ち"]
 fn select_ties_by_pid_ascending() {
     let procs = [
         p(30, "a", Some(7)),
@@ -322,7 +300,6 @@ fn select_ties_by_pid_ascending() {
 }
 
 #[test]
-#[ignore = "RED(pg-w3): 実装待ち"]
 fn select_excludes_protected_processes() {
     let procs = [
         p(1, "whatever", Some(999)),
@@ -340,14 +317,12 @@ fn select_excludes_protected_processes() {
 }
 
 #[test]
-#[ignore = "RED(pg-w3): 実装待ち"]
 fn select_skips_none_and_zero_io() {
     let procs = [p(10, "a", None), p(11, "b", Some(0)), p(12, "c", Some(3))];
     assert_eq!(select_stop_targets(&procs, 999, 5), vec![12]);
 }
 
 #[test]
-#[ignore = "RED(pg-w3): 実装待ち"]
 fn select_max_zero_is_empty() {
     let procs = [p(10, "a", Some(3))];
     assert!(select_stop_targets(&procs, 999, 0).is_empty());
@@ -366,7 +341,6 @@ fn scope(s: &str) -> Stopped {
 }
 
 #[test]
-#[ignore = "RED(pg-w3): 実装待ち"]
 fn stopped_load_missing_file_is_known_empty() {
     let d = tempfile::tempdir().unwrap();
     match StoppedSet::load(d.path()) {
@@ -376,7 +350,6 @@ fn stopped_load_missing_file_is_known_empty() {
 }
 
 #[test]
-#[ignore = "RED(pg-w3): 実装待ち"]
 fn stopped_load_corrupt_is_undetermined() {
     let d = tempfile::tempdir().unwrap();
     std::fs::write(d.path().join("stopped.json"), "{not json").unwrap();
@@ -387,7 +360,6 @@ fn stopped_load_corrupt_is_undetermined() {
 }
 
 #[test]
-#[ignore = "RED(pg-w3): 実装待ち"]
 fn stopped_roundtrip_and_reverse_order() {
     let d = tempfile::tempdir().unwrap();
     let mut s = match StoppedSet::load(d.path()) {
@@ -436,7 +408,6 @@ impl Actuator for Fake {
 }
 
 #[test]
-#[ignore = "RED(pg-w3): 実装待ち"]
 fn respond_note_failure_stops_nothing() {
     let mut act = Fake::default();
     let mut set = StoppedSet::default();
@@ -448,7 +419,6 @@ fn respond_note_failure_stops_nothing() {
 }
 
 #[test]
-#[ignore = "RED(pg-w3): 実装待ち"]
 fn respond_note_ok_stops_all_targets_in_order_and_records() {
     let mut act = Fake::default();
     let mut set = StoppedSet::default();
@@ -467,7 +437,6 @@ fn respond_note_ok_stops_all_targets_in_order_and_records() {
 }
 
 #[test]
-#[ignore = "RED(pg-w3): 実装待ち"]
 fn respond_failed_stop_is_not_recorded() {
     let mut act = Fake {
         fail_stop: vec![pid(5)],
@@ -488,7 +457,6 @@ fn respond_failed_stop_is_not_recorded() {
 }
 
 #[test]
-#[ignore = "RED(pg-w3): 実装待ち"]
 fn pid_matches_checks_starttime_field() {
     let d = tempfile::tempdir().unwrap();
     // comm に空白と ')' を含んでも starttime(22 番目) を正しく読む
@@ -517,7 +485,6 @@ fn put_stat(root: &Path, pid: u32, comm: &str, starttime: u64) {
 }
 
 #[test]
-#[ignore = "RED(pg-w3): 実装待ち"]
 fn resume_all_reverse_order_and_clears_set() {
     let d = tempfile::tempdir().unwrap();
     put_stat(d.path(), 5, "a", 105);
@@ -541,7 +508,6 @@ fn resume_all_reverse_order_and_clears_set() {
 }
 
 #[test]
-#[ignore = "RED(pg-w3): 実装待ち"]
 fn resume_all_failed_stays_in_set_for_retry() {
     let d = tempfile::tempdir().unwrap();
     put_stat(d.path(), 5, "a", 105);
@@ -565,7 +531,6 @@ fn resume_all_failed_stays_in_set_for_retry() {
 }
 
 #[test]
-#[ignore = "RED(pg-w3): 実装待ち"]
 fn resume_all_pid_mismatch_is_not_resumed_and_dropped() {
     let d = tempfile::tempdir().unwrap();
     put_stat(d.path(), 5, "reused", 999); // 記録は 105 → 別プロセス
@@ -593,7 +558,6 @@ fn resume_all_pid_mismatch_is_not_resumed_and_dropped() {
 }
 
 #[test]
-#[ignore = "RED(pg-w3): 実装待ち"]
 fn respond_then_resume_counts_match_targets() {
     let d = tempfile::tempdir().unwrap();
     put_stat(d.path(), 5, "a", 105);

@@ -317,10 +317,14 @@ fn git_repoint(c: &PolicyCmd, views: &[&[WordVal]]) -> Option<String> {
 }
 
 /// `sudo` / `doas` / `pkexec` / `sudoedit`, and `su` when it runs a command (`-c`).
-fn elevation_word(v: &[WordVal]) -> Option<&str> {
-    let name = basename(known(v.first()?)?);
+fn elevation_word(v: &[WordVal]) -> Option<String> {
+    // The name is folded the way a case-insensitive volume resolves it: APFS runs `/usr/bin/SUDO`
+    // and `/usr/bin/\u{17f}udo` as the real `sudo` (observed with `ls`), so the match is on the
+    // folded basename, not the spelling.
+    let folded = fold_command_name(basename(known(v.first()?)?));
+    let name = folded.as_str();
     match name {
-        "sudo" | "doas" | "pkexec" | "sudoedit" => Some(name),
+        "sudo" | "doas" | "pkexec" | "sudoedit" => Some(folded),
         "su" => v
             .iter()
             .skip(1)
@@ -328,9 +332,23 @@ fn elevation_word(v: &[WordVal]) -> Option<&str> {
             .any(|t| {
                 t == "--command" || (t.starts_with('-') && !t.starts_with("--") && t.contains('c'))
             })
-            .then_some(name),
+            .then_some(folded),
         _ => None,
     }
+}
+
+/// The command-name case fold of a case-insensitive Unicode volume: ASCII lowercase, plus the two
+/// non-ASCII characters whose simple case fold is an ASCII letter (U+017F long s -> `s`, U+212A
+/// Kelvin sign -> `k`). Any other non-ASCII character is kept, so the name stays unequal to every
+/// listed command.
+pub(crate) fn fold_command_name(s: &str) -> String {
+    s.chars()
+        .map(|c| match c {
+            '\u{17f}' => 's',
+            '\u{212a}' => 'k',
+            c => c.to_ascii_lowercase(),
+        })
+        .collect()
 }
 
 fn known(w: &WordVal) -> Option<&str> {

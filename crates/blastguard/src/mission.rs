@@ -157,6 +157,15 @@ fn words(cmd: &str) -> Vec<String> {
 /// Does a `git push` in `cmd` name `main` as a destination ref? An unresolved
 /// destination is NOT main (the ruling: "宛先が解決できないときは Allow").
 fn push_targets_main(cmd: &str) -> bool {
+    // Each simple command is read on its own: a shell control or redirection character
+    // (`; | & ( ) < >`) ends it, so `(git push --force origin main)` and `git push --force
+    // origin main; echo` name `main`, while `git push --force origin feature; echo main` does
+    // not.
+    cmd.split(|c: char| matches!(c, ';' | '|' | '&' | '(' | ')' | '<' | '>' | '\n'))
+        .any(push_segment_targets_main)
+}
+
+fn push_segment_targets_main(cmd: &str) -> bool {
     let w = words(cmd);
     let Some(i) = w.iter().position(|x| x == "push") else {
         return false;

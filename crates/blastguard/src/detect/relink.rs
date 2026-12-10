@@ -710,6 +710,20 @@ fn parse(command: &str, cwd: CwdState, line_is_data: bool) -> Parsed {
         .take_while(|w| *w != "--")
         .filter(|w| w.starts_with('-') && w.len() > 1)
         .collect();
+    // getopt_long accepts a unique prefix of a long option (`ln --sym` is `--symbolic`): resolve
+    // such an abbreviation to its full name before reading the kind (docs/specs/blastguard-policy.md
+    // §1 「`ln --sym` 等の省略オプション」は静的に解決してから判定する). An ambiguous or unknown one
+    // stays as spelled and is read as [`Kind::Opaque`] below.
+    let known_long: &[&str] = match head.as_str() {
+        "ln" | "gln" => LN_LONG,
+        "cp" | "gcp" => CP_LONG,
+        _ => &[],
+    };
+    let resolved: Vec<String> = opts
+        .iter()
+        .map(|o| resolve_long_abbreviation(o, known_long))
+        .collect();
+    let opts: Vec<&str> = resolved.iter().map(String::as_str).collect();
     let short = |letters: &str| {
         opts.iter()
             .any(|o| !o.starts_with("--") && o[1..].chars().any(|c| letters.contains(c)))
@@ -794,6 +808,27 @@ fn parse(command: &str, cwd: CwdState, line_is_data: bool) -> Parsed {
             || long(&["--no-dereference", "--no-target-directory"]),
         cwd,
     })
+}
+
+/// `opt` (`--name` or `--name=value`) with `name` replaced by the one entry of `known` it is a
+/// prefix of; `opt` unchanged when it is no `--` option, is already a full name, or the prefix
+/// matches no entry or more than one (getopt_long's ambiguity).
+fn resolve_long_abbreviation(opt: &str, known: &[&str]) -> String {
+    let (name, value) = match opt.split_once('=') {
+        Some((n, v)) => (n, Some(v)),
+        None => (opt, None),
+    };
+    if !name.starts_with("--") || name.len() <= 2 || known.contains(&name) {
+        return opt.to_string();
+    }
+    let mut matches = known.iter().filter(|k| k.starts_with(name));
+    match (matches.next(), matches.next()) {
+        (Some(full), None) => match value {
+            Some(v) => format!("{full}={v}"),
+            None => (*full).to_string(),
+        },
+        _ => opt.to_string(),
+    }
 }
 
 /// The long options of `ln` this layer reads by their FULL name; any other
@@ -1070,6 +1105,19 @@ fn proven_values(word: &str, role: Role) -> Option<Vec<String>> {
         .then_some(values)
 }
 
+/// As [`proven_values`] for the source of a symlink: the value the link stores as TEXT
+/// ([`Role::ArgvAsWritten`]). It need not be absolute -- a relative link text is resolved from the
+/// link's own directory by [`hit`], exactly as the spelled literal `ln -s etc /private/L` is
+/// (`for f in etc; do ln -s $f /private/L; done` is that same link; docs/specs/blastguard-policy.md
+/// §3 「symlink ... 解決してから判定する」).
+fn proven_text_values(word: &str) -> Option<Vec<String>> {
+    if literal(word) {
+        return None;
+    }
+    let values = targets::resolve(word, Role::ArgvAsWritten)?;
+    values.iter().all(|v| literal(v)).then_some(values)
+}
+
 /// `op` with every destination and source word whose values the AST
 /// evaluator proved replaced by each value: one `LinkOp` per combination, so
 /// each value of a loop variable is judged as its own command. A word with no
@@ -1094,7 +1142,7 @@ fn expand(op: LinkOp) -> Vec<LinkOp> {
             // proved are absolute AS WRITTEN (before any cwd placement) are
             // that text; [`proven_values`] refuses the whole word when any
             // value is relative, so it stays spelled (an `Ask`).
-            Kind::Symbolic => proven_values(s, Role::ArgvAsWritten),
+            Kind::Symbolic => proven_text_values(s),
             Kind::Opaque => None,
             _ => proven_values(s, Role::Argv),
         })

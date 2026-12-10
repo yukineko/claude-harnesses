@@ -31,7 +31,14 @@ SessionStart|UserPromptSubmit|Stop   -> parallelguard boundary        死んだ�
 3. `Task` / `Agent` だけが台帳を消費する。slot 数の上限は測定した負荷から動的に決まる
    （`src/load.rs` の `admission_limit`、常に 1 以上）。全セッション共通なので、別セッションの
    subagent も同じ枠を使う。`tool_use_id` が無い subagent 起動は deny。
-4. 台帳の IO・lock 失敗、gate 自体の panic、stdout へ deny を書けない場合（exit 2 + stderr）、
+4. **セッション横断 FIFO 待ち行列**（`src/queue.rs`、状態は `$STATE_DIR/queue/queue.json`、key は `session_id`）。
+   過負荷で deny するときは、そのセッションを列の末尾に並べてから deny する（理由に「順番待ち」「再試行」、
+   前に並ぶ人数つき）。負荷が戻ったあとは、列が空なら従来どおり、先頭なら ticket を外して従来どおり通し、
+   それ以外は並び直して「順番待ち」で deny する。ticket は `last_seen` から 90 秒（再試行のたびに更新）か、
+   持ち主プロセスの死亡で回収する。先頭で ticket を外したあとに台帳が満杯などで deny になった場合は、
+   順番を失わないよう**先頭へ**戻す（`Queue::enqueue_front`）。`session_id` が無い・列の IO/破損/lock 失敗は
+   deny（空列＝通過とは読まない。破損は自動で捨てず `queue.json` の手動削除で復旧）。
+5. 台帳の IO・lock 失敗、gate 自体の panic、stdout へ deny を書けない場合（exit 2 + stderr）、
    そのプラットフォームのビルドが無い場合（launcher が deny）は、すべて deny に倒す。
 
 ### `post` / `subagent-stop` / `boundary`

@@ -78,7 +78,7 @@ pub fn consumes_slot(tool_name: &str) -> bool {
 
 /// プロセスが生きているか。`/proc/<pid>` の有無で見る。`/proc` 自体が無い環境は判定不能なので
 /// 生きているものとして扱う（回収しない = 制限側。ttl が最終回収）。
-fn owner_alive(pid: u32) -> bool {
+pub(crate) fn owner_alive(pid: u32) -> bool {
     if pid == 0 {
         return true;
     }

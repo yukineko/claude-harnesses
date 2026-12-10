@@ -163,15 +163,13 @@ repository checked out under `.claude/worktrees/<name>/` is source — the path
 *inside* the checkout is matched against the list (so its `Cargo.toml` is still
 exempt, its `src/main.rs` is not).
 
-Protected gate paths outrank this exemption and are never exempt: Claude Code settings
-and hook wiring (`.claude/settings.json`, `settings.local.json`,
-`.claude/hooks.json`, `.claude/hooks/**`), `.githooks/**`, `.git/hooks/**`,
+Protected gate paths outrank this exemption and are never exempt: `.githooks/**`, `.git/hooks/**`,
 `.git/config` (it decides `core.hooksPath`),
 shell rc files (`.zshrc`, `.bashrc`, `.profile`, …), the gate config tomls
 (`deny.toml`, `blastguard.toml`, …, `.precommit-audit.toml`),
-and the deployed plugin cache's executables and hook wiring
-(`.claude/plugins/cache/**/bin/**`, `.claude/plugins/cache/**/hooks/**`) — the
-full list is `PROTECTED_GLOBS` in `src/exclude.rs`. Writing to one (Write, Edit,
+(user ruling 2026-12-10, 「.claude以下の処理はallowでいい」: everything under `~/.claude/**` and a
+repo's `.claude/**` — settings, hook wiring, the deployed plugin cache — is NOT protected;
+writes and deletes there are Allow) — the full list is `PROTECTED_GLOBS` in `src/exclude.rs`. Writing to one (Write, Edit,
 `>`, `cp` onto, `sed -i`, …) is an `ask`; disarming one without writing to it
 (`rm`, `mv` away, `chmod -x`) is a `deny`. A
 deployed launcher without its exec bit dies with `Permission denied` and
@@ -322,7 +320,7 @@ plus `Undetermined` — and **only `Inside` may relax a verdict**.
   anything outside every safe root; anything that is not a literal path (`$VAR`,
   `~`, `` `pwd` ``, `*`, `{}`); an unresolvable `cd`; a relative operand a `cd`
   takes out of the tree; **a safe root itself** (`rm -rf .` takes `.git` with
-  it); **protected gate paths** (`.git`, `.claude/settings.json`,
+  it); **protected gate paths** (`.git`,
   `.githooks/**` are not excused by being nearby — the one exception is a
   copy strictly inside a linked git worktree checkout under a worktree storage
   root, named by an absolute path in a single plain command or a

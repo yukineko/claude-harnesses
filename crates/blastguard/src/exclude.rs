@@ -86,20 +86,8 @@ const ALLOW_GLOBS: &[&str] = &[
 /// every caller of the lift (Write/Edit, redirects, `sed -i`, cp/mv, tee, ...)
 /// inherits the carve-out.
 const PROTECTED_GLOBS: &[&str] = &[
-    // ---- Claude Code settings & hook wiring (project, $HOME, or nested) ----
-    // These decide which hooks fire, i.e. whether blastguard itself runs.
-    ".claude/settings.json",
-    "**/.claude/settings.json",
-    ".claude/settings.local.json",
-    "**/.claude/settings.local.json",
-    ".claude/hooks.json",
-    "**/.claude/hooks.json",
-    ".claude/hooks/**",
-    "**/.claude/hooks/**",
-    // The project-local override, also reachable by its bare basename when the
-    // path is given relative to the `.claude` directory itself.
-    "settings.local.json",
-    "**/settings.local.json",
+    // ---- `.claude/**` is NOT protected (user ruling 2026-12-10: 「.claude以下の処理はallowでいい」,
+    // scope ~/.claude and repo .claude) ----
     // ---- git hook paths ----
     // `.githooks/` is this repo's opt-in `core.hooksPath` tree. It is NOT
     // matched by `is_git_internal` (no literal `.git` directory component), so
@@ -159,34 +147,6 @@ const PROTECTED_GLOBS: &[&str] = &[
     "**/.git/worktrees/*/config",
     ".git/worktrees/*/config.worktree",
     "**/.git/worktrees/*/config.worktree",
-    // ---- deployed plugin executables & hook wiring (backlog 1b82a049) ----
-    // The plugin cache is where every hook actually runs FROM: `bin/` holds
-    // the launcher and the per-platform binaries, `hooks/` the `hooks.json`
-    // that wires them. A launcher without its exec bit dies with
-    // "Permission denied" and emits no finding — the gate goes DARK, not red.
-    // Measured (blastguard 0.2.59): `chmod -x
-    // $HOME/.claude/plugins/cache/yukineko/blastguard/0.2.58/bin/blastguard`
-    // was ALLOW. Scoped to `bin/` and `hooks/` only: the rest of a version dir
-    // (skills, docs, plugin.json) keeps the ordinary rules. Reads stay
-    // allowed. The chmod arm that consults this list denies only modes that
-    // remove read or exec; a shell `chmod` of any other mode that does not
-    // ONLY add exec bits (`777`, `o+w`, `-R …`) on these trees is Deny
-    // through the Q3/Q4 deny-target table (`detect/ast/judge/deny_targets.rs`,
-    // backlog 7275b9d9, user ruling 2026-11-20); `chmod +x` / `755` stay
-    // allowed.
-    ".claude/plugins/cache/**/bin/**",
-    "**/.claude/plugins/cache/**/bin/**",
-    ".claude/plugins/cache/**/hooks/**",
-    "**/.claude/plugins/cache/**/hooks/**",
-    // `rules/` holds the deployed human Ask rules (`rules/ask-rules.toml`),
-    // which turn an Ask into an Allow: writing it is a self-grant (leader
-    // ruling 2026-11-28, ask-learning spec (d)). Never Allow.
-    ".claude/plugins/cache/**/rules/**",
-    "**/.claude/plugins/cache/**/rules/**",
-    // The marketplace checkout of blastguard is the source a plugin update
-    // installs from: part of the gate itself ([`GATE_SELF_GLOBS`]).
-    "**/.claude/plugins/marketplaces/**/crates/blastguard",
-    "**/.claude/plugins/marketplaces/**/crates/blastguard/**",
     // ---- shell startup files (startup-persistence vector) ----
     // Matched by basename anywhere, so both the literal unexpanded `~/.zshrc`
     // and an absolute `/Users/x/.zshrc` are covered.
@@ -1325,21 +1285,22 @@ mod tests {
 
     #[test]
     fn protected_match_survives_a_parent_segment() {
-        assert!(is_protected_path(".claude/x/../settings.json"));
-        assert!(is_protected_path(
-            "/Users/y/.claude/plugins/../settings.json"
-        ));
-        assert!(is_protected_path(".claude/a/../hooks.json"));
-        assert!(is_protected_path("nested/.claude/x/../settings.local.json"));
+        assert!(is_protected_path(".githooks/x/../pre-commit"));
+        assert!(is_protected_path("/Users/y/.githooks/sub/../pre-commit"));
+        assert!(is_protected_path(".git/a/../hooks/pre-push"));
+        assert!(is_protected_path("nested/.githooks/x/../pre-commit"));
+        // `.claude/**` is NOT protected (user ruling 2026-12-10).
+        assert!(!is_protected_path(".claude/x/../settings.json"));
     }
 
     #[test]
     fn resolution_never_removes_a_protected_match() {
-        // Resolves to `.claude/hooks`, which matches no PROTECTED_GLOB — but
-        // the UNRESOLVED spelling matches `.claude/hooks/**`, and the union
+        // Resolves to `.git/hooks`, which matches no PROTECTED_GLOB — but
+        // the UNRESOLVED spelling matches `.git/hooks/**`, and the union
         // keeps it. This is the regression the union exists to prevent.
-        assert!(is_protected_path(".claude/hooks/sub/.."));
-        assert!(holds_protected_paths(".claude/sub/.."));
+        // (Re-anchored from `.claude/hooks/sub/..`: user ruling 2026-12-10.)
+        assert!(is_protected_path(".git/hooks/sub/.."));
+        assert!(holds_protected_paths(".git/sub/.."));
     }
 
     #[test]
@@ -1357,11 +1318,13 @@ mod tests {
 
     #[test]
     fn touches_protected_covers_file_dir_and_trailing_slash() {
-        assert!(touches_protected(".claude/settings.json"));
-        assert!(touches_protected(".claude/hooks/"));
+        assert!(touches_protected(".githooks/pre-commit"));
+        assert!(touches_protected(".githooks/"));
         assert!(touches_protected(".githooks"));
-        assert!(touches_protected(".claude"));
-        assert!(touches_protected(".claude/x/../settings.json"));
+        assert!(touches_protected(".git/hooks/pre-push"));
+        assert!(touches_protected(".githooks/x/../pre-commit"));
+        // `.claude/**` is NOT protected (user ruling 2026-12-10).
+        assert!(!touches_protected(".claude/settings.json"));
         assert!(!touches_protected("src/main.rs"));
         assert!(!touches_protected("Cargo.toml"));
         assert!(!touches_protected(""));

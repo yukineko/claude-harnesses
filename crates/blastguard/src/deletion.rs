@@ -22,7 +22,7 @@
 //!
 //! Only `rm` with `-r`/`-R`/`--recursive` and LITERAL operands, reached from
 //! [`crate::detect`]'s rm arm AFTER protected-path precedence (`.git`,
-//! `.git/hooks`, `.claude`, `.githooks`, gate configs stay a flat Deny —
+//! `.git/hooks`, `.githooks`, gate configs stay a flat Deny; `.claude/**` no longer does, user ruling 2026-12-10 —
 //! except strictly inside a linked worktree checkout under a worktree storage
 //! root, where they are the checkout's own files and the precedence is lifted:
 //! see [`crate::scope`], "Protected-named paths inside a linked worktree

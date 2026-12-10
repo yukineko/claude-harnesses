@@ -379,11 +379,44 @@ fn runs_in_main_checkout(cmd: &str, cwd: Option<&str>) -> bool {
     while let Some(d) = cur {
         let g = d.join(".git");
         if let Ok(m) = std::fs::symlink_metadata(&g) {
-            return m.is_dir();
+            return m.is_dir() && !(git_stays_in_cwd(cmd) && in_session_scratchpad(d));
         }
         cur = d.parent();
     }
     false
+}
+
+/// The line is one plain `git <sub> ...` that can only act on the repository of its cwd:
+/// the first word is `git`, the subcommand follows at once (no `-C` / `-c` / `--git-dir`),
+/// and no shell operator or expansion could start a second command or move the cwd.
+fn git_stays_in_cwd(cmd: &str) -> bool {
+    let w = words(cmd);
+    w.first().is_some_and(|x| x == "git")
+        && w.get(1).is_some_and(|x| !x.starts_with('-'))
+        && !cmd.trim().contains([
+            ';', '&', '|', '(', ')', '{', '}', '$', '`', '<', '>', '\n', '\\',
+        ])
+}
+
+/// `root` is strictly inside a Claude session scratchpad
+/// (`/private/tmp/claude-*/<project>/<session>/scratchpad/`, or the same under `/tmp`): a
+/// throwaway repository, not a checkout the mission protects. Symlinks are resolved first;
+/// a path that cannot be resolved is not exempt.
+fn in_session_scratchpad(root: &std::path::Path) -> bool {
+    let Ok(real) = std::fs::canonicalize(root) else {
+        return false;
+    };
+    let Some(s) = real.to_str() else {
+        return false;
+    };
+    let Some(rest) = s
+        .strip_prefix("/private/tmp/")
+        .or_else(|| s.strip_prefix("/tmp/"))
+    else {
+        return false;
+    };
+    let parts: Vec<&str> = rest.split('/').collect();
+    parts.len() > 4 && parts[0].starts_with("claude-") && parts[3] == "scratchpad"
 }
 
 fn keep_rule(id: &str, cmd: Option<&str>, cwd: Option<&str>) -> bool {

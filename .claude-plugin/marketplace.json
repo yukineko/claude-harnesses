@@ -1223,7 +1223,7 @@
     {
       "name": "cmdstyle",
       "description": "Tells Claude (and its subagents) up front to write short, simple Bash commands: injects one short style guidance at SessionStart and SubagentStart. Never judges anything.",
-      "version": "0.1.0",
+      "version": "0.1.1",
       "category": "quality",
       "keywords": [
         "hooks",

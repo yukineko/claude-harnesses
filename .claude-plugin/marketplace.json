@@ -1006,7 +1006,7 @@
     {
       "name": "fetchguard",
       "description": "PostToolUse hook that scans WebFetch and WebSearch results for planted prompt-injection phrasing and warns the model that the flagged span is untrusted data.",
-      "version": "0.1.12",
+      "version": "0.1.13",
       "category": "security",
       "keywords": [
         "security",

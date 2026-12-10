@@ -189,56 +189,6 @@ fn is_delim(c: u8) -> bool {
     )
 }
 
-thread_local! {
-    /// The bytes `(offset, length, fill)` of the zsh-only form the last pre-scan refused.
-    static ZSH_FIX: std::cell::Cell<Option<(usize, usize, u8)>> =
-        const { std::cell::Cell::new(None) };
-}
-
-impl Scan<'_> {
-    /// `${(flags)NAME}`: the flags group starts at `open`.
-    fn zsh_flags_form(&self, open: usize) -> Cause {
-        match self.paren_group_len(open) {
-            Some(len) => self.zsh_form("${(flags)...}", open, len, b'_'),
-            None => Cause::ZshOnly("${(flags)...}".to_string()),
-        }
-    }
-}
-
-/// `command` with each zsh-only form respelled, byte for byte, as a bash-valid word the
-/// evaluator reads as an undetermined value: the flags of `${(f)X}` and the qualifier of `*(.)`
-/// become `_` (a different, unset variable / still a glob), `=(cmd)` becomes `$(cmd)` (which also
-/// runs `cmd`, so the commands inside are judged), `>!file` becomes `> file`. The parser refuses a
-/// line holding any of these, and a refused line left EVERY other command of it unjudged
-/// (`echo ${(f)X}; rm -rf /etc`); the refusal of the form itself stays with [`zsh_only_form`],
-/// which reads the unrewritten text. Offsets are preserved, so spans stay valid. The text is
-/// returned unchanged when a form cannot be located.
-pub(super) fn zsh_neutralised(command: &str) -> String {
-    let mut text = command.to_string();
-    for _ in 0..64 {
-        ZSH_FIX.with(|c| c.set(None));
-        if !matches!(prescan(&text), Err(Cause::ZshOnly(_))) {
-            break;
-        }
-        let Some((pos, len, fill)) = ZSH_FIX.with(|c| c.take()) else {
-            break;
-        };
-        let Some(range) = text.get(pos..pos + len).map(|_| pos..pos + len) else {
-            break;
-        };
-        let mut bytes = std::mem::take(&mut text).into_bytes();
-        // the first byte of `=(` / `>!` is replaced; a flags / qualifier group is filled whole
-        for b in &mut bytes[range] {
-            *b = fill;
-        }
-        match String::from_utf8(bytes) {
-            Ok(t) => text = t,
-            Err(_) => return command.to_string(),
-        }
-    }
-    text
-}
-
 /// Pre-scan `command` before brush sees it: nesting depth (over-counted,
 /// see the module doc), zsh-only syntax, unterminated heredocs.
 pub(super) fn prescan(command: &str) -> Result<(), Cause> {
@@ -275,8 +225,6 @@ struct Scan<'a> {
     /// Consecutive `!` words in the current command.
     bang: usize,
     pending: Vec<Pending>,
-    /// Offset of `b[0]` in the whole command (a heredoc body is scanned as a slice).
-    origin: usize,
 }
 
 impl<'a> Scan<'a> {
@@ -288,24 +236,7 @@ impl<'a> Scan<'a> {
             base_depth,
             bang: 0,
             pending: Vec::new(),
-            origin: 0,
         }
-    }
-
-    /// The zsh-only form refusal, remembering the bytes that make it ([`zsh_neutralised`]
-    /// can overwrite them with a same-length bash-valid spelling).
-    fn zsh_form(&self, form: &str, pos: usize, len: usize, fill: u8) -> Cause {
-        ZSH_FIX.with(|c| c.set(Some((self.origin + pos, len, fill))));
-        Cause::ZshOnly(form.to_string())
-    }
-
-    /// Length of the `(...)` group that starts at `open`, `)` included; `None` when unclosed.
-    fn paren_group_len(&self, open: usize) -> Option<usize> {
-        self.b
-            .get(open..)?
-            .iter()
-            .position(|&x| x == b')')
-            .map(|p| p + 1)
     }
 
     fn at(&self, i: usize) -> Option<u8> {
@@ -384,7 +315,7 @@ impl<'a> Scan<'a> {
             }
             b'$' if next == Some(b'{') => {
                 if self.at(self.i + 2) == Some(b'(') {
-                    return Err(self.zsh_flags_form(self.i + 2));
+                    return Err(Cause::ZshOnly("${(flags)...}".to_string()));
                 }
                 self.push(Frame::Brace { in_dq: true })?;
                 self.i += 2;
@@ -448,27 +379,19 @@ impl<'a> Scan<'a> {
                 && matches!(self.at(self.i - 1), Some(b'*' | b'?' | b']'))
                 && (self.i < 2 || self.at(self.i - 2) != Some(b'\\')) =>
             {
-                return Err(match self.paren_group_len(self.i) {
-                    Some(len) => self.zsh_form("glob qualifier `*(…)`", self.i, len, b'_'),
-                    None => Cause::ZshOnly("glob qualifier `*(…)`".to_string()),
-                });
+                return Err(Cause::ZshOnly("glob qualifier `*(…)`".to_string()));
             }
             // zsh `>!file` / `>>!file` (clobber override).
             b'>' if next == Some(b'!')
                 || (next == Some(b'>') && self.at(self.i + 2) == Some(b'!')) =>
             {
-                let bang = if next == Some(b'!') {
-                    self.i + 1
-                } else {
-                    self.i + 2
-                };
-                return Err(self.zsh_form("`>!` redirect", bang, 1, b' '));
+                return Err(Cause::ZshOnly("`>!` redirect".to_string()));
             }
             b'(' => {
                 if self.i >= 1 && self.at(self.i - 1) == Some(b'=') {
                     let before = self.i.checked_sub(2).and_then(|k| self.at(k));
                     if before.is_none_or(is_delim) {
-                        return Err(self.zsh_form("=(cmd)", self.i - 1, 1, b'$'));
+                        return Err(Cause::ZshOnly("=(cmd)".to_string()));
                     }
                 }
                 self.push(Frame::Paren {
@@ -482,7 +405,7 @@ impl<'a> Scan<'a> {
             }
             b'{' => {
                 if self.i >= 1 && self.at(self.i - 1) == Some(b'$') && next == Some(b'(') {
-                    return Err(self.zsh_flags_form(self.i + 1));
+                    return Err(Cause::ZshOnly("${(flags)...}".to_string()));
                 }
                 self.push(Frame::Brace { in_dq: false })?;
                 self.i += 1;
@@ -615,9 +538,7 @@ impl<'a> Scan<'a> {
             if !p.quoted {
                 let stack = vec![Frame::HereBody];
                 let depth = self.base_depth + self.stack.iter().filter(|f| f.counts()).count();
-                let mut inner = Scan::new(&self.b[start..body_end], stack, depth);
-                inner.origin = self.origin + start;
-                inner.run()?;
+                Scan::new(&self.b[start..body_end], stack, depth).run()?;
             }
             self.i = after;
         }

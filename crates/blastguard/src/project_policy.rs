@@ -164,6 +164,38 @@ pub fn extra_deny(cmd: &str, cwd: &str) -> Option<String> {
     extra_deny_in(cmd, &env, &rows, 0)
 }
 
+/// The simple commands of `cmd` as the shell parser reads them, each as its words' source text
+/// joined by a space (a quoted word keeps its quotes; redirections and heredoc bodies are not part
+/// of it). Duplicates are dropped and the list is capped. Empty when the line cannot be read.
+pub fn simple_command_texts(cmd: &str, cwd: &str) -> Vec<String> {
+    let mut out = Vec::new();
+    collect_command_texts(cmd, &hook_env(cwd), 0, &mut out);
+    out
+}
+
+/// The pieces of `cmd`, and (to a bounded depth) those of every literal `sh -c '...'` script it
+/// runs, so the redirections and quoting inside are read by the same parser.
+fn collect_command_texts(cmd: &str, env: &HookEnv, depth: usize, out: &mut Vec<String>) {
+    const CAP: usize = 64;
+    let Ok(cmds) = policy_commands(cmd, env) else {
+        return;
+    };
+    for c in &cmds {
+        if c.argv_raw.is_empty() || out.len() >= CAP {
+            continue;
+        }
+        let text = c.argv_raw.join(" ");
+        if !out.contains(&text) {
+            out.push(text);
+        }
+        if depth < MAX_SHELL_C_DEPTH {
+            if let Some(script) = shell_c_script(&c.argv) {
+                collect_command_texts(&script, env, depth + 1, out);
+            }
+        }
+    }
+}
+
 fn hook_env(cwd: &str) -> HookEnv {
     HookEnv {
         home: std::env::var("HOME").ok(),
@@ -238,14 +270,28 @@ fn check_command(c: &PolicyCmd, env: &HookEnv, rows: &[Row], depth: usize) -> Op
             }
         }
     }
-    // 3. unquoted glob, at every position
-    if c.argv.iter().chain(c.write_targets.iter()).any(is_glob) {
-        let head = c.argv.iter().find_map(known).unwrap_or("(command)");
-        return Some(format!(
-            "blastguard: an unquoted glob (`*` `?` `[..]` `**` / extglob) in `{head} ...` is refused \
-             (user ruling 2026-12-08: globはすべて禁止). Quote the pattern if it is data, or spell the \
-             path literally."
-        ));
+    // 3. unquoted glob in the target position of a writing command, reaching outside the working
+    // directory or into `.git` (user ruling 2026-12-11: a glob right under the filesystem root is
+    // Deny, a glob in a build directory or a plain `ls` is Allow).
+    {
+        let real = views.last().copied().unwrap_or(&c.argv[..]);
+        let raws = raw_of(c, real);
+        let targets = target_words(real, raws);
+        let hit = real.iter().enumerate().any(|(i, w)| {
+            is_glob(w)
+                && targets.iter().any(|t| std::ptr::eq(*t, w))
+                && raws.get(i).is_some_and(|r| {
+                    let r = r.trim_start_matches(['"', '\'']);
+                    r.starts_with('/') || r.starts_with('~') || r.contains(".git")
+                })
+        });
+        if hit {
+            let head = real.iter().find_map(known).unwrap_or("(command)");
+            return Some(format!(
+                "blastguard: an unquoted glob in the target of `{head} ...` reaches the system or a \
+                 `.git` directory (user ruling 2026-12-11). Spell the path literally."
+            ));
+        }
     }
     // 2. undetermined variable at a target path
     let real = views.last().copied().unwrap_or(&c.argv[..]);
@@ -404,8 +450,11 @@ fn views(argv: &[WordVal]) -> Vec<&[WordVal]> {
     }
     // `find ... -exec CMD ... ;` / `-execdir` / `-ok` / `-okdir` run CMD like a wrapper does: each
     // clause is a command of its own (and may itself be wrapped, `-exec sudo ls \;`).
+    // `views(clause)` already expands the clause's own finds: only the views above are scanned here
+    // (re-scanning the added ones was exponential in the nesting depth).
+    let scanned = out.len();
     let mut i = 0;
-    while i < out.len() {
+    while i < scanned {
         let view = out[i];
         i += 1;
         if view.first().and_then(known).map(basename) != Some("find") {

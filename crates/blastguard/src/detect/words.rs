@@ -210,11 +210,13 @@ const PROGRAM_NAME_ALIASES: &[(&str, &str)] = &[
 
 fn canonical_program_name(name: &str) -> Option<&'static str> {
     // A versioned interpreter (`perl5.36`, `perl5`) is the interpreter.
-    if name.strip_prefix("perl").is_some_and(|v| {
-        v.starts_with(|c: char| c.is_ascii_digit())
-            && v.chars().all(|c| c.is_ascii_digit() || c == '.')
-    }) {
-        return Some("perl");
+    for stem in ["perl", "ruby"] {
+        if name.strip_prefix(stem).is_some_and(|v| {
+            v.starts_with(|c: char| c.is_ascii_digit())
+                && v.chars().all(|c| c.is_ascii_digit() || c == '.')
+        }) {
+            return Some(stem);
+        }
     }
     PROGRAM_NAME_ALIASES
         .iter()

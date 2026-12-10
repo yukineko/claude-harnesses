@@ -1,0 +1,392 @@
+//! The "complex form" gate (user ruling 2026-12-11, `docs/specs/blastguard-policy.md` section 1):
+//! a line that cannot be read, or spells a form of `rules/complex_forms.toml`, is a Deny ONLY when
+//! it also shows a danger to what blastguard protects (the system and a minimum of the repo):
+//!
+//! * (a) a destructive / writing word together with a protected token (a path outside the working
+//!   directory, `.git`, `main`, ...) or a value the line does not determine, or
+//! * (b) something whose execution is not determined (`eval`, an undetermined command word, a
+//!   pipe into a shell, `sudo`).
+//!
+//! Complexity alone is Allow. The danger is read from the TEXT, cheaply: no analysis. Zsh syntax,
+//! brace expansion, `alias`, function definitions and so on are therefore only refused when a
+//! destructive word sits on the same line. Everything is data in the table.
+
+use super::ast::{self, Analysis, Context, Quoting, SimpleCommand, Value};
+
+struct Table {
+    reason: String,
+    command_words: Vec<String>,
+    pipe_sinks: Vec<String>,
+    exec_launched: Vec<String>,
+    option_pairs: Vec<(String, String)>,
+    command_word_prefixes: Vec<String>,
+    xargs_replace: Vec<String>,
+    analyse_up_to: usize,
+    write_verbs: Vec<String>,
+    protected_prefixes: Vec<String>,
+    protected_contains: Vec<String>,
+    protected_words: Vec<String>,
+    danger_alone: Vec<String>,
+    text_pipe_sinks: Vec<String>,
+    uncertain_command_words: Vec<String>,
+    program_verbs: Vec<String>,
+}
+
+fn strings(t: &toml::Table, key: &str) -> Option<Vec<String>> {
+    Some(
+        t.get(key)?
+            .as_array()?
+            .iter()
+            .filter_map(|v| v.as_str().map(str::to_string))
+            .collect(),
+    )
+}
+
+fn table() -> Option<&'static Table> {
+    static T: std::sync::OnceLock<Option<Table>> = std::sync::OnceLock::new();
+    T.get_or_init(|| {
+        let t: toml::Table = toml::from_str(include_str!("../../rules/complex_forms.toml")).ok()?;
+        let pairs = t
+            .get("option_pairs")?
+            .as_array()?
+            .iter()
+            .filter_map(|p| {
+                let p = p.as_array()?;
+                Some((
+                    p.first()?.as_str()?.to_string(),
+                    p.get(1)?.as_str()?.to_string(),
+                ))
+            })
+            .collect();
+        Some(Table {
+            reason: t.get("reason")?.as_str()?.to_string(),
+            command_words: strings(&t, "command_words")?,
+            pipe_sinks: strings(&t, "pipe_sinks")?,
+            exec_launched: strings(&t, "exec_launched")?,
+            option_pairs: pairs,
+            command_word_prefixes: strings(&t, "command_word_prefixes")?,
+            xargs_replace: strings(&t, "xargs_replace_options")?,
+            analyse_up_to: usize::try_from(t.get("analyse_up_to_chars")?.as_integer()?).ok()?,
+            write_verbs: strings(&t, "write_verbs")?,
+            protected_prefixes: strings(&t, "protected_prefixes")?,
+            protected_contains: strings(&t, "protected_contains")?,
+            protected_words: strings(&t, "protected_words")?,
+            danger_alone: strings(&t, "danger_alone")?,
+            text_pipe_sinks: strings(&t, "text_pipe_sinks")?,
+            uncertain_command_words: strings(&t, "uncertain_command_words")?,
+            program_verbs: strings(&t, "program_verbs")?,
+        })
+    })
+    .as_ref()
+}
+
+fn base(word: &str) -> &str {
+    word.rsplit('/').next().unwrap_or(word)
+}
+
+/// The words of the line, cut cheaply at whitespace and shell punctuation (quotes included, so a
+/// quoted word is still seen: a destructive word inside a string is a false Deny at worst).
+fn text_tokens(cmd: &str) -> Vec<&str> {
+    cmd.split(|c: char| c.is_whitespace() || ";&|()<>\"'`".contains(c))
+        .filter(|w| !w.is_empty())
+        .collect()
+}
+
+fn is_protected(t: &Table, tok: &str) -> bool {
+    t.protected_prefixes
+        .iter()
+        .any(|p| tok.starts_with(p.as_str()))
+        || t.protected_contains
+            .iter()
+            .any(|p| tok.contains(p.as_str()))
+        || t.protected_words.iter().any(|p| tok == p)
+}
+
+/// A path piece outside the working directory or inside `.git`.
+fn is_protected_path(t: &Table, piece: &str) -> bool {
+    piece.starts_with('/')
+        || piece.starts_with('~')
+        || t.protected_contains
+            .iter()
+            .any(|p| p.starts_with('.') && piece.contains(p.as_str()))
+}
+
+/// Does the text show (a) a write verb with a protected token in the SAME command segment, or a
+/// danger word on its own?
+fn text_danger(t: &Table, cmd: &str, unreadable: bool) -> bool {
+    let all = text_tokens(cmd);
+    if all.iter().any(|w| {
+        t.danger_alone
+            .iter()
+            .any(|d| d == base(w.trim_start_matches('=')))
+    }) {
+        return true;
+    }
+    for seg in cmd
+        .split([';', '\n'])
+        .flat_map(|s| s.split("&&"))
+        .flat_map(|s| s.split("||"))
+    {
+        let toks = text_tokens(seg);
+        let verb = toks
+            .iter()
+            .any(|w| t.write_verbs.iter().any(|v| v == base(w)));
+        if verb && toks.iter().any(|w| is_protected(t, w)) {
+            return true;
+        }
+        // a redirect is a write too: `> /etc/x`
+        if seg.contains('>')
+            && toks
+                .iter()
+                .any(|w| w.starts_with('/') || w.starts_with('~'))
+        {
+            return true;
+        }
+    }
+    if unreadable {
+        // a pipe into a shell: `... | bash`
+        let mut parts = cmd.split('|').skip(1);
+        if parts.any(|seg| {
+            seg.split_whitespace()
+                .next()
+                .is_some_and(|w| t.text_pipe_sinks.iter().any(|s| s == base(w)))
+        }) {
+            return true;
+        }
+    }
+    false
+}
+
+/// An unquoted `{a,b}` / `{1..3}` (not `${…}`, not `{}`).
+fn has_brace_expansion(raw: &str) -> bool {
+    let b: Vec<char> = raw.chars().collect();
+    let mut i = 0;
+    while i < b.len() {
+        if b[i] == '{' && (i == 0 || b[i - 1] != '$') {
+            let mut j = i + 1;
+            let mut hit = false;
+            while j < b.len() && b[j] != '}' {
+                if b[j] == ',' || (b[j] == '.' && b.get(j + 1) == Some(&'.')) {
+                    hit = true;
+                }
+                j += 1;
+            }
+            if j < b.len() && hit {
+                return true;
+            }
+        }
+        i += 1;
+    }
+    false
+}
+
+fn lit(w: &ast::Word) -> Option<&str> {
+    // `None` means "not a literal"; every caller below resolves that to the restrictive side.
+    if let Value::Literal(s) = &w.value {
+        Some(s.as_str())
+    } else {
+        None
+    }
+}
+
+/// The first word an `xargs` invocation starts (after its own options).
+fn xargs_start(argv: &[ast::Word]) -> Option<&ast::Word> {
+    let mut i = 1;
+    while i < argv.len() {
+        // a word that is not a literal is returned as the started command (judged as a launch)
+        let Some(w) = lit(&argv[i]) else {
+            return Some(&argv[i]);
+        };
+        if !w.starts_with('-') {
+            return Some(&argv[i]);
+        }
+        let takes = matches!(
+            w,
+            "-I" | "-n" | "-P" | "-L" | "-s" | "-d" | "-E" | "-a" | "-J"
+        );
+        i += if takes { 2 } else { 1 };
+    }
+    None
+}
+
+/// `Some(true)` the command is a danger by itself (what runs is not determined), `Some(false)` it
+/// is only a complex form, `None` it is neither.
+fn judge_command(t: &Table, c: &SimpleCommand) -> Option<bool> {
+    if matches!(c.context, Context::ProcessSubstitution) {
+        return Some(false);
+    }
+    let mut complex = false;
+    let head = c.argv.first()?;
+    let Some(name) = lit(head) else {
+        return Some(true); // the command word is not statically known
+    };
+    let name = base(name);
+    if t.uncertain_command_words.iter().any(|w| w == name) {
+        return Some(true);
+    }
+    // A destructive word whose target cannot be read from the text: a brace list that names a
+    // protected path (`rm -rf {/etc,/tmp/x}`) -- the detector cannot expand it.
+    if t.write_verbs.iter().any(|v| v == name)
+        && c.argv.iter().skip(1).any(|w| {
+            w.quoting == Quoting::Unquoted
+                && has_brace_expansion(&w.raw)
+                && w.raw
+                    .split(['{', ',', '}'])
+                    .any(|piece| is_protected_path(t, piece))
+        })
+    {
+        return Some(true);
+    }
+    if t.command_word_prefixes
+        .iter()
+        .any(|p| name.starts_with(p.as_str()))
+        || head.raw.starts_with('=')
+        || t.command_words.iter().any(|w| w == name)
+    {
+        complex = true;
+    }
+    if let Some(second) = c.argv.get(1).and_then(lit) {
+        if t.option_pairs.iter().any(|(a, b)| a == name && b == second) {
+            complex = true;
+        }
+    }
+    if let Context::Pipeline { pos, .. } = c.context {
+        if pos > 0 && t.pipe_sinks.iter().any(|s| s == name) {
+            let has_script = c
+                .argv
+                .iter()
+                .skip(1)
+                .filter_map(lit)
+                .any(|a| !a.starts_with('-'));
+            if !has_script {
+                return Some(true); // a bare sink runs its stdin
+            }
+        }
+    }
+    let launched = |w: Option<&ast::Word>| match w {
+        None => false,
+        Some(w) => match lit(w) {
+            None => true,
+            Some(s) => t.exec_launched.iter().any(|x| x == base(s)),
+        },
+    };
+    // `find -exec sh -c 'literal'` / `xargs sh -c 'literal'`: the script is readable, so it is a
+    // complex form only (its words are read by `text_danger`); any other launcher is a danger.
+    let literal_shell_c = |w: Option<&ast::Word>, rest: &[ast::Word]| {
+        w.and_then(lit)
+            .is_some_and(|s| matches!(base(s), "sh" | "bash" | "zsh" | "dash" | "ksh"))
+            && rest.first().and_then(lit) == Some("-c")
+            && rest.get(1).and_then(lit).is_some()
+    };
+    let launches = match name {
+        "find" => {
+            let mut hit = false;
+            for i in 1..c.argv.len() {
+                if matches!(
+                    lit(&c.argv[i]),
+                    Some("-exec" | "-execdir" | "-ok" | "-okdir")
+                ) && launched(c.argv.get(i + 1))
+                {
+                    if literal_shell_c(c.argv.get(i + 1), c.argv.get(i + 2..).unwrap_or(&[])) {
+                        complex = true;
+                    } else {
+                        hit = true;
+                    }
+                }
+            }
+            hit
+        }
+        "xargs" | "gxargs" => {
+            c.argv
+                .iter()
+                .skip(1)
+                .filter_map(lit)
+                .any(|a| t.xargs_replace.iter().any(|o| a.starts_with(o.as_str())))
+                || launched(xargs_start(&c.argv))
+        }
+        _ => false,
+    };
+    if launches {
+        return Some(true);
+    }
+    complex.then_some(false)
+}
+
+/// The literal script of `sh -c '...'` / `bash -c '...'`.
+fn shell_c_literal(c: &SimpleCommand) -> Option<&str> {
+    let name = base(lit(c.argv.first()?)?);
+    if !matches!(name, "sh" | "bash" | "zsh" | "dash" | "ksh") {
+        return None;
+    }
+    let mut i = 1;
+    while let Some(w) = c.argv.get(i) {
+        let t = lit(w)?;
+        if t.starts_with('-') && !t.starts_with("--") && t.contains('c') {
+            return lit(c.argv.get(i + 1)?);
+        }
+        if !t.starts_with('-') {
+            return None;
+        }
+        i += 1;
+    }
+    None
+}
+
+/// The refusal reason when `cmd` is a complex form AND shows a danger, else `None`.
+pub fn complex_form(cmd: &str) -> Option<String> {
+    complex_form_at(cmd, 0)
+}
+
+fn complex_form_at(cmd: &str, depth: usize) -> Option<String> {
+    let Some(t) = table() else {
+        return Some("blastguard's complex-form table cannot be loaded; refusing".to_string());
+    };
+    let refuse = |why: &str| Some(format!("{} [{why}]", t.reason));
+    // A line over the analysis cap is not read at all: only its text is looked at.
+    if cmd.chars().take(t.analyse_up_to + 1).count() > t.analyse_up_to {
+        return text_danger(t, cmd, true).then(|| format!("{} [長すぎて解析しない]", t.reason));
+    }
+    let script = match ast::analyze_with_function_definitions(cmd) {
+        Analysis::Undetermined(cause) => {
+            return text_danger(t, cmd, true).then(|| format!("{} [{:?}]", t.reason, cause));
+        }
+        Analysis::Known(s) => s,
+    };
+    let mut complex = script.has_function_definition;
+    for c in &script.commands {
+        // `sh -c 'literal'`: the script is a line of its own
+        if depth < 3 {
+            if let Some(inner) = shell_c_literal(c) {
+                if let Some(r) = complex_form_at(inner, depth + 1) {
+                    return Some(r);
+                }
+            }
+        }
+        match judge_command(t, c) {
+            Some(true) => return refuse("実行内容が決まらない"),
+            Some(false) => complex = true,
+            None => {}
+        }
+    }
+    if complex && text_danger(t, cmd, false) {
+        return refuse("複雑な形と破壊・書き込みが同じ行にある");
+    }
+    None
+}
+
+/// `Some(verdict)` for a command over the analysis cap (no analysis is run for it): the verdict is
+/// the refusal when its text shows a danger, `None` (Allow) otherwise. `None` for a command under
+/// the cap.
+pub fn too_long_unanalysed(cmd: &str) -> Option<Option<String>> {
+    let t = table()?;
+    (cmd.chars().take(t.analyse_up_to + 1).count() > t.analyse_up_to).then(|| complex_form(cmd))
+}
+
+/// Does an interpreter's program text spell a destructive / writing / executing verb of the table?
+/// (When the table cannot be loaded: yes, the restrictive side.)
+pub fn program_has_verb(program: &str) -> bool {
+    match table() {
+        Some(t) => t.program_verbs.iter().any(|v| program.contains(v.as_str())),
+        None => true,
+    }
+}

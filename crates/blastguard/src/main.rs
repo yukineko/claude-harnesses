@@ -356,6 +356,17 @@ fn run() {
     // User `!`-run allow (ruling 2026-12-06): `None` = the user ran it themselves.
     let cmd = bash_command(&input);
     let decision = blastguard::mission::apply(decision, cmd.as_deref(), &input.cwd); // mission filter (src/mission.rs)
+    let decision = rejudge_commands(&input, driver, decision, cmd.as_deref());
+    // Forms blastguard does not accept (rules/complex_forms.toml): a Deny unless the line is
+    // already a Deny for a harm (whose reason is kept).
+    let decision = match (&decision, input.tool_name.as_str(), cmd.as_deref()) {
+        (Decision::Deny(_), _, _) => decision,
+        (_, "Bash", Some(c)) => match blastguard::detect::complex_form(c) {
+            Some(reason) => Decision::Deny(reason),
+            None => decision,
+        },
+        _ => decision,
+    };
     let Some(decision) = blastguard::bang_run::overlay(&input, cmd.as_deref(), decision) else {
         return;
     };
@@ -1001,32 +1012,56 @@ fn analyse_command(raw: &str, command: &str) -> Decision {
     }
 }
 
-/// [`analyse`] plus the shadow diff (legacy vs declarative engine), if any.
-fn analyse_with_diff(
+/// Every simple command of the line is judged on its own, and a Deny of any of them stands.
+///
+/// The line-level verdict is ONE decision: the first rule that fires wins, and when that rule is
+/// not a mission (KEEP) rule the mission filter resolves it to Allow -- which hid every real harm
+/// later on the same line (`git reset --hard; rm -rf /etc`, `alias ll=ls; rm -rf /etc`). The
+/// commands are read by the shell parser (quotes, heredocs and comments are understood, nothing is
+/// split by hand), each is judged by the whole detector, and the verdicts are collected: a Deny
+/// anywhere is the line's Deny, otherwise the line-level verdict stays. A line the parser cannot
+/// read has no commands here and keeps its line-level verdict.
+fn rejudge_commands(
     input: &HookInput,
     driver: bool,
-) -> (Decision, Option<blastguard::shadow::ShadowDiff>) {
-    let tool = input.tool_name.clone();
-    let mut tool_input = input.tool_input.clone();
-    // A zsh-only form (`${(f)X}`, `=(cmd)`, `*(.)`, `>!`) makes the parser refuse the line, which
-    // left every other command on it unjudged. The analysis reads the line with each such form
-    // respelled as a same-length bash-valid word (`detect::zsh_neutralised_command`).
-    if tool == "Bash" {
-        if let Some(cmd) = tool_input
-            .as_mut()
-            .and_then(|v| v.get_mut("command"))
-            .filter(|c| c.is_string())
-        {
-            let neutral = blastguard::detect::zsh_neutralised_command(cmd.as_str().unwrap_or(""));
-            *cmd = serde_json::Value::String(neutral);
+    decision: Decision,
+    cmd: Option<&str>,
+) -> Decision {
+    if input.tool_name != "Bash" || matches!(decision, Decision::Deny(_)) {
+        return decision;
+    }
+    let Some(cmd) = cmd else { return decision };
+    let pieces = blastguard::project_policy::simple_command_texts(cmd, &input.cwd);
+    if pieces.is_empty() {
+        return decision;
+    }
+    let scope = session_scope(input, driver);
+    let started = std::time::Instant::now();
+    for piece in pieces {
+        if started.elapsed() > std::time::Duration::from_secs(3) {
+            break; // the hook has a hard timeout: the pieces judged so far stand
+        }
+        // A piece that reads a variable or a substitution depends on the line around it (a
+        // binding on the same line): it is judged only as part of the whole line.
+        if piece.contains('$') || piece.contains('`') {
+            continue;
+        }
+        let tool_input = serde_json::json!({ "command": piece });
+        let judged = std::panic::catch_unwind(|| {
+            blastguard::shadow::detect_scoped_with_diff("Bash", Some(&tool_input), &scope).0
+        });
+        let Ok(d) = judged else { continue };
+        let resolved = blastguard::mission::apply(d, Some(&piece), &input.cwd);
+        if matches!(resolved, Decision::Deny(_)) {
+            return resolved;
         }
     }
-    // Built OUTSIDE the barrier deliberately: it touches the filesystem
-    // (`canonicalize`) and the environment, and neither belongs inside the
-    // catch_unwind whose job is to convert an ANALYSIS crash into a deny.
-    // `safe_roots` itself cannot panic — every fallible step is an
-    // `Option`/`Result` resolved to the restrictive side — and if it somehow
-    // did, `run_verdict_guarded`'s outer barrier blocks the call (exit 2).
+    decision
+}
+
+/// The session's location model, with the `/flow` driver trusts when `driver` (see
+/// [`analyse_with_diff`]).
+fn session_scope(input: &HookInput, driver: bool) -> blastguard::scope::SafeRoots {
     let scope = safe_roots(input).with_session_scratchpad(&input.session_id);
     // A live `/flow` driver session (user ruling 2026-11-21) trusts the
     // program files in its own scratchpad and under its own worktree's
@@ -1035,14 +1070,39 @@ fn analyse_with_diff(
     // `$HOME/.claude/plugins/cache/yukineko/<plugin>/<version>/bin/` (user
     // ruling 2026-11-21, 「cache bin を信頼」), derived from the canonical HOME
     // `safe_roots` already holds.
-    let scope = if driver {
+    if driver {
         let root = real_path(input.cwd.trim())
             .and_then(|c| blastguard::flow_driver::repo_root(std::path::Path::new(&c)))
             .and_then(|r| r.to_str().map(str::to_string));
         scope.with_driver_programs(&input.session_id, root.as_deref())
     } else {
         scope
-    };
+    }
+}
+
+/// [`analyse`] plus the shadow diff (legacy vs declarative engine), if any.
+fn analyse_with_diff(
+    input: &HookInput,
+    driver: bool,
+) -> (Decision, Option<blastguard::shadow::ShadowDiff>) {
+    let tool = input.tool_name.clone();
+    let tool_input = input.tool_input.clone();
+    if tool == "Bash" {
+        let command = tool_input
+            .as_ref()
+            .and_then(|v| v.get("command"))
+            .and_then(|c| c.as_str());
+        if let Some(verdict) = command.and_then(blastguard::detect::too_long_unanalysed) {
+            return (verdict.map_or(Decision::Allow, Decision::Deny), None);
+        }
+    }
+    // Built OUTSIDE the barrier deliberately: it touches the filesystem
+    // (`canonicalize`) and the environment, and neither belongs inside the
+    // catch_unwind whose job is to convert an ANALYSIS crash into a deny.
+    // `safe_roots` itself cannot panic — every fallible step is an
+    // `Option`/`Result` resolved to the restrictive side — and if it somehow
+    // did, `run_verdict_guarded`'s outer barrier blocks the call (exit 2).
+    let scope = session_scope(input, driver);
     let result = std::panic::catch_unwind(move || {
         blastguard::shadow::detect_scoped_with_diff(&tool, tool_input.as_ref(), &scope)
     });

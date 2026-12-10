@@ -1,0 +1,84 @@
+# Complex forms (user ruling 2026-12-11, verbatim: 「blastguardのミッションは止めることではなく破壊を
+# 防ぐことなので、それに反したルールは防御でいい。結局破壊は複雑なコマンドからくるので、その恐れがある
+# なら止めるでいい それもシステムと最低限のrepoしか防御しないでいい。他は利便性にたおしたい」).
+# A line that cannot be read, or spells a form below, is DENIED ONLY WHEN it also shows a danger
+# (see `write_verbs`, `protected_tokens`, `danger_alone`, and the `uncertain_*` entries, which are
+# danger by themselves because what runs is not determined). Complexity alone is Allow.
+# Rules are data: add an entry here, never a per-shape function.
+
+reason = "この形は受け付けない(複雑、または判定できない書き方)。単純なコマンドに分けて書き直す。どうしても必要ならユーザーが `!` を付けて自分で実行する。"
+
+# Command words that are refused wherever they head a simple command (shell builtins and zsh
+# precommand modifiers whose effect the text does not show).
+command_words = [
+  "eval", "alias", "unalias", "coproc", "trap", "exec",
+  "noglob", "nocorrect", "foreach", "repeat", "always", "-", "builtin",
+]
+
+# A command in a pipeline (not the first stage) that is one of these runs its stdin as a program.
+pipe_sinks = [
+  "sh", "bash", "zsh", "dash", "ksh", "fish", "python", "python3", "perl", "ruby", "node",
+  "parallel",
+]
+
+# `find -exec` / `-execdir` / `-ok` / `-okdir` and `xargs` may not start these.
+exec_launched = [
+  "sh", "bash", "zsh", "dash", "ksh", "env", "sudo", "doas", "pkexec", "nice", "nohup", "time",
+  "command", "builtin", "exec", "eval", "xargs", "find", "gxargs", "python", "python3", "perl",
+  "ruby", "node", "parallel", "su", "timeout", "caffeinate", "stdbuf",
+]
+
+# Command word + option pairs that are refused (`printf -v VAR` assigns a shell variable).
+option_pairs = [["printf", "-v"]]
+
+
+# (a) Words that can destroy or write. A complex line with one of these AND a protected token
+# (or an undetermined `$` target) is a Deny.
+write_verbs = [
+  "rm", "mv", "dd", "chmod", "chown", "chgrp", "tee", "truncate", "ln", "cp", "install", "rmdir",
+  "unlink", "shred", "touch", "mkdir", "rsync", "ditto", "sed", "perl", "ruby", "python", "python3",
+  "node", "curl", "wget", "tar", "unzip", "git", "find", "xargs", "mkfs", "diskutil", "fdisk",
+  "parted", "wipefs", "sgdisk", "kill", "pkill", "launchctl", "defaults",
+]
+
+# What the protected set looks like in the text (a token that starts or contains one of these).
+# Anything starting with `/` or `~` is a path outside the working directory.
+protected_prefixes = ["/", "~"]
+protected_contains = ["=/", "=~", ".git", ".githooks", ".claude", "$", "`", "*"]
+protected_words = ["main", "master"]
+
+# Words that are a danger on their own (privilege, or code whose content is not determined).
+danger_alone = ["sudo", "doas", "pkexec", "sudoedit", "eval"]
+
+# When the line cannot be read at all, a pipe into one of these is also a danger.
+text_pipe_sinks = ["bash", "sh", "zsh", "dash", "ksh", "python", "python3", "perl", "ruby", "node", "parallel"]
+
+# Forms that are danger by themselves because WHAT RUNS is not determined (rule 2 (b)).
+uncertain_command_words = ["eval"]
+analyse_up_to_chars = 800
+
+# A command word that starts with one of these (zsh `=cmd` expands to the command's path).
+command_word_prefixes = ["="]
+
+# `xargs` options that make `{}`-style replacement strings (the command's words are rewritten).
+xargs_replace_options = ["-I", "-i", "-J", "--replace"]
+
+# Literal scan of an interpreter's program string (policy section 3, ruling 2026-12-11): the
+# program is a Deny when it spells a system path AND one of these (deletion, writing, permission
+# change, process execution, dynamic execution / indirect calls, write modes of `open`). A path
+# alone (`awk '/usr/ {print}' f`) is Allow. Substring match, every language alike.
+program_verbs = [
+  "unlink", "remove", "rmtree", "rmdir", "delete", "rename", "move", "replace", "shred",
+  "write", "append", "truncate", "copy", "symlink", "link", "mkdir", "touch", "sysopen", "File.open",
+  "createWriteStream", "mkfifo",
+  "chmod", "chown", "chgrp", "chflags", "utime", "setxattr",
+  "system", "popen", "spawn", "subprocess", "fork", "shell_exec", "passthru", "readpipe", "Open3",
+  "child_process", "execSync", "execFile", "`",
+  "exec", "eval", "getattr", "__import__", "importlib", "instance_eval", "class_eval",
+  "module_eval", "Function(", "send(", "public_send", "const_get", "globals()", "compile(",
+  "vm.run", "require(", "import(",
+  "\"w\"", "'w'", "\"a\"", "'a'", "\"wb\"", "'wb'", "\"ab\"", "'ab'", "\"r+\"", "'r+'",
+  "\"w+\"", "'w+'", "\"a+\"", "'a+'", "\">\"", "'>'", "\">>\"", "'>>'",
+  "\"+<\"", "\"+>\"", "\"|-\"", "\"-|\"",
+  "print >", "print>", "printf >", "printf>", "> \"", ">\"", ">>", "| \"", "|\"", "| '", "|'",
+]

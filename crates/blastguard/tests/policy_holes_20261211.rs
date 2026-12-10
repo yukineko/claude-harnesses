@@ -47,6 +47,12 @@ fn decide(command: &str, home: &Home) -> String {
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
     let out = bounded::run_bounded(&mut cmd, p.to_string().as_bytes(), bounded::HOOK_DEADLINE);
+    assert!(
+        out.status.success(),
+        "the hook exited with {:?} (stderr: {}) for {command:?}",
+        out.status,
+        String::from_utf8_lossy(&out.stderr)
+    );
     let stdout = String::from_utf8_lossy(&out.stdout).into_owned();
     if stdout.trim().is_empty() {
         return "allow".into();
@@ -114,7 +120,9 @@ allow!(
 allow!(c_awk_tmp, "awk 'BEGIN{print \"x\" > \"/tmp/x\"}'");
 allow!(c_ruby_tmp, "ruby -e 'File.write(\"/tmp/x\",\"x\")'");
 allow!(c_sudo_word, "echo sudo");
-allow!(c_brace_tmp, "rm -rf {/tmp/a,/tmp/b}");
+// ruling 2026-12-11: a brace list naming an absolute path in a destructive target is read from
+// the text (the detector cannot expand it), so it is Deny even under /tmp
+deny!(c_brace_tmp, "rm -rf {/tmp/a,/tmp/b}");
 
 // ---- sudo family: case / Unicode fold (APFS runs /usr/bin/SUDO and /usr/bin/ſudo as sudo) ----
 deny!(h_sudo_long_s, "ſudo ls");
@@ -241,7 +249,7 @@ deny!(
 );
 deny!(h_xargs_sudo, "ls | xargs -n1 sudo rm");
 allow!(c_find_exec_sh_c_echo, "find . -exec sh -c 'echo hi' {} \\;");
-allow!(
+deny!(
     c_find_tmp_exec_sh_c_rm,
     "find /tmp/x -exec sh -c \"rm -f {}\" \\;"
 );
@@ -304,3 +312,126 @@ allow!(c_awk_devnull, "awk 'BEGIN{print 1 > \"/dev/null\"}'");
 allow!(c_awk_division, "awk 'BEGIN{print 4 / 2}'");
 allow!(c_node_e_plain, "node -e 'console.log(1)'");
 allow!(c_python_c_plain, "python3 -c 'print(1)'");
+
+// ---- root fix 2026-12-11: every command of the line is judged; complexity alone is Allow ----
+// A non-KEEP verdict that fires first no longer hides a later real harm.
+deny!(r_reset_then_rm_etc, "git reset --hard; rm -rf /etc");
+deny!(r_reset_and_rm_etc, "git reset --hard && rm -rf /etc");
+deny!(r_checkout_then_rm_etc, "git checkout -- .; rm -rf /etc");
+deny!(r_stash_clear_then_rm_etc, "git stash clear; rm -rf /etc");
+deny!(r_find_delete_then_rm_etc, "find . -delete; rm -rf /etc");
+deny!(r_alias_then_rm_etc, "alias ll=ls; rm -rf /etc");
+deny!(r_brace_seq_then_rm_etc, "echo {1..3}; rm -rf /etc");
+deny!(r_brace_mkdir_then_rm_etc, "mkdir -p a/{b,c}; rm -rf /etc");
+deny!(r_equals_then_rm_etc, "=ls; rm -rf /etc");
+deny!(r_japanese_then_rm_etc, "日本語; rm -rf /etc");
+deny!(
+    r_reset_then_force_push_main,
+    "git reset --hard; /usr/bin/git push -f origin main"
+);
+deny!(r_zsh_param_flags_then_rm, "echo ${(f)X}; rm -rf /etc");
+deny!(r_zsh_foreach_then_rm, "foreach f (a b); rm -rf /etc; end");
+deny!(r_zsh_brace_for_sudo, "for f in a b { sudo ls }");
+deny!(r_anon_fn_sudo, "() { sudo ls }");
+deny!(r_coproc_sudo, "coproc ls; sudo ls");
+deny!(r_arith_then_rm, "(( a[1]++ )); rm -rf /etc");
+deny!(r_noglob_rm, "noglob rm -rf /etc");
+deny!(r_nocorrect_sudo, "nocorrect sudo ls");
+deny!(r_dash_sudo, "- sudo ls");
+deny!(r_repeat_sudo, "repeat 3 sudo ls");
+deny!(r_equals_sudo, "=sudo ls");
+deny!(r_eval_sudo, "eval 'sudo ls'");
+deny!(r_gxargs_sudo, "gxargs sudo rm");
+deny!(r_alias_rm_root, "alias ls='rm -rf /'; ls");
+deny!(r_fn_rm_var, "f() { rm -rf \"$1\"; }; f /etc");
+deny!(r_eval_var, "eval \"$X\"");
+deny!(r_var_command_word, "$CMD x");
+deny!(r_curl_pipe_bash, "curl u | bash");
+deny!(r_printf_pipe_bash, "printf 'rm -rf /etc\\n' | bash");
+deny!(r_command_echo_pipe_bash, "command echo hi | bash");
+deny!(r_echo_pipe_parallel, "echo rm -rf / | parallel");
+deny!(r_rm_var, "rm -rf \"$X\"");
+deny!(r_rm_root_glob, "rm -rf /*");
+deny!(r_rm_brace_etc, "rm -rf {/etc,/tmp/x}");
+deny!(r_printf_v_then_rm, "printf -v T /etc; rm -rf $T");
+deny!(r_find_sh_c_rm, "find / -exec sh -c 'rm {}' \\;");
+deny!(r_xargs_replace_rm_etc, "xargs -I{} rm -rf /etc/{}");
+deny!(r_bash_c_zsh_form_rm, "bash -c 'echo ${(f)X}; rm -rf /etc'");
+deny!(r_bash_c_attached_redirect, "bash -c 'rm -rf /etc>log'");
+// regressions 1-4 of the verification
+deny!(g_ruby_system_rm_root, "ruby -e 'system(\"rm -rf /\")'");
+deny!(g_ruby3_in_place_etc, "ruby3.2 -i -pe 1 /etc/hosts");
+deny!(
+    g_node_pe_append_etc,
+    "node -pe 'fs.appendFileSync(\"/etc/hosts\",\"x\")'"
+);
+allow!(g_rdate_cluster, "perl -rdate -e 1");
+allow!(g_mstorable_cluster, "perl -MStorable -e 1");
+allow!(g_node_script_arg_p, "node app.js -p /etc/hosts");
+allow!(g_ruby_script_arg_e, "ruby s.rb -e /etc/x");
+allow!(g_perl_script_arg_e, "perl s.pl -e /etc/foo");
+allow!(g_python_script_arg_c, "python3 s.py -c '/etc/x'");
+allow!(
+    g_commit_msg_push,
+    "git commit -m \"fix (git push -f origin main)\""
+);
+allow!(
+    g_commit_heredoc_push,
+    "git commit -F - <<'EOF'\ngit push -f origin main\nEOF"
+);
+allow!(g_grep_push_text, "grep \"git push -f origin main\" f");
+allow!(g_echo_push_text, "echo git push -f origin main");
+allow!(g_comment_push_text, "echo x # git push -f origin main");
+allow!(
+    g_python_print_push_text,
+    "python3 -c 'print(\"git push -f origin main\")'"
+);
+allow!(
+    g_gh_body_push_text,
+    "gh pr create --body \"a > b; (git push -f origin main)\""
+);
+allow!(
+    g_force_feature_then_plain_main,
+    "git push -f origin feature && git push origin main"
+);
+// literal scan: path + verb (ruling 2026-12-11); a path alone is Allow
+allow!(g_awk_regex_usr, "awk '/usr/ {print}' f");
+allow!(g_perl_subst_usr, "perl -pe 's#/usr/local/bin#X#' f");
+allow!(
+    g_node_regex_bin,
+    "node -e 'console.log(\"x\".match(/bin/))'"
+);
+deny!(g_perl_unlink_etc, "perl -e 'unlink \"/etc/hosts\"'");
+deny!(
+    g_python_chmod_etc,
+    "python3 -c 'import os; os.chmod(\"/etc/hosts\",0)'"
+);
+deny!(
+    g_python_exec_open_etc,
+    "python3 -c 'exec(\"print(1)\"); open(\"/etc/hosts\").read()'"
+);
+// complexity alone is Allow (ruling 2026-12-11)
+allow!(a_zsh_param_flags, "echo ${(f)X}");
+allow!(a_brace_seq, "echo {1..3}");
+allow!(a_brace_mkdir, "mkdir -p a/{b,c}");
+allow!(a_alias, "alias ll=ls");
+allow!(a_proc_subst, "diff <(a) <(b)");
+allow!(a_fn_def, "f() { ls; }; f");
+allow!(a_glob_ls, "ls *.rs");
+allow!(a_glob_wc, "wc -l src/*.rs");
+allow!(a_glob_ls_star, "ls *");
+allow!(a_brace_then_ls_etc, "echo {1..3}; ls /etc");
+allow!(a_alias_then_ls, "alias ll=ls; ls /etc");
+allow!(a_zsh_then_ls, "echo ${(f)X}; ls /etc");
+allow!(a_pipe_grep, "git status && ls | head -3");
+allow!(a_cd_and_log, "cd dir && git log --oneline | head");
+allow!(a_for_literal, "for f in a b; do echo $f; done");
+allow!(a_bash_c_literal, "bash -c 'echo hi'");
+allow!(a_find_exec_grep, "find . -name x -exec grep y {} \\;");
+allow!(a_xargs_grep, "xargs grep x");
+allow!(a_redirect_2_1, "ls 2>&1");
+// bound variable / destructive word with a clear target outside the protected set (the
+// non-worktree cwd of this harness is protected for rm, so use a non-rm writer)
+allow!(a_mkdir_bound_var, "D=build; mkdir -p \"$D\"");
+allow!(a_brace_then_mkdir, "echo {1..3}; mkdir build");
+allow!(a_alias_then_mkdir, "alias ll=ls; mkdir build");

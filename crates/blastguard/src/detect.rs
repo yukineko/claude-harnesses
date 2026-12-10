@@ -67,6 +67,8 @@ mod backtick_text;
 mod blast_tier;
 mod brace_words;
 mod budget;
+mod complex;
+pub use complex::{complex_form, program_has_verb, too_long_unanalysed};
 mod compound;
 mod condukt_call;
 mod confined;
@@ -126,7 +128,6 @@ pub(crate) fn readonly_top_level_facts(
     readonly::top_level_facts(command)
 }
 mod analysis_call;
-mod attached_redirect;
 pub(crate) mod redirect;
 mod redirect_call;
 mod relink;
@@ -262,12 +263,6 @@ use redirect::{
     redirect_target_is_safe, redirect_target_occurrences, redirect_target_undeterminable,
     redirect_targets,
 };
-
-/// `cmd` with each zsh-only form respelled as a same-length bash-valid word, so the rest of the
-/// line is judged like any other line (see `ast::zsh_neutralised`).
-pub fn zsh_neutralised_command(cmd: &str) -> String {
-    attached_redirect::pad_attached_redirects(&ast::zsh_neutralised(cmd))
-}
 
 /// Top-level entry WITH a location model: same dispatch as [`detect`], but the
 /// destructive-shape rules may resolve their targets and, for targets provably
@@ -712,21 +707,9 @@ pub fn inert_heredoc_view(cmd: &str) -> Option<String> {
 
 /// [`detect_bash`] after its budget checks.
 fn detect_bash_admitted(cmd: &str, depth: usize, ctx: &Ctx<'_>) -> Decision {
-    // A zsh-only form (`${(f)X}`, `=(cmd)`, `*(.)`) makes the shell parser refuse the line, but it
-    // says nothing about the OTHER commands of the line. Returning its Deny at once hid them:
-    // the mission filter keeps only the system-harm Denies, so the early non-KEEP Deny became an
-    // Allow of the whole line (`echo ${(f)X}; rm -rf /etc`). The rest of the line is judged as
-    // usual; the zsh-only Deny stands only when nothing else blocks.
-    let zsh_only = privilege_call::zsh_only_deny(cmd);
-    let neutral = zsh_neutralised_command(cmd);
-    let rest = detect_bash_after_zsh_form(&neutral, depth, ctx);
-    match zsh_only {
-        Some(deny) if !rest.is_blocking() => deny,
-        _ => rest,
+    if let Some(deny) = privilege_call::zsh_only_deny(cmd) {
+        return deny;
     }
-}
-
-fn detect_bash_after_zsh_form(cmd: &str, depth: usize, ctx: &Ctx<'_>) -> Decision {
     let _ast_depth = ast::targets::enter_depth(depth); // AST values are depth 0's only.
     let narrowed = ctx.names_fixed_narrowed_by(cmd); // backlog 40dc52c0 (`names_fixed`)
     let ctx = narrowed.as_ref().unwrap_or(ctx);

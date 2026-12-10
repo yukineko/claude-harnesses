@@ -1595,3 +1595,13 @@ reason = "Section 0 (ruling 2026-12-11), step 2 of the three-step verdict: a com
 path = "crates/blastguard/src/detect/interpreter/literal_scan.rs"
 doc = "docs/specs/blastguard-policy.md"
 reason = "Section 3 literal scan of inline interpreter programs, narrowed by the 2026-12-11 ruling: Deny only when a section 2 path and a destructive/write/exec verb are both in the program text."
+
+[[spec]]
+path = "crates/blastguard/src/protected_write.rs"
+doc = "docs/specs/blastguard-policy.md"
+reason = "Section 0 and section 7 (backlog 8cb24a67): a write onto a protected file (shell init files, .git/hooks, the main checkout's .githooks) by any program is Deny; the writing programs and their destination operands are the data table rules/protected_write.toml. Reading and ordinary writes stay Allow."
+
+[[spec]]
+path = "crates/blastguard/rules/protected_write.toml"
+doc = "docs/specs/blastguard-policy.md"
+reason = "Data table of protected_write.rs: which programs write which operand or option, and which paths are protected (section 0: the minimal set that runs by itself)."

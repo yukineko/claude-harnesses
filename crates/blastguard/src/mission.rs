@@ -174,6 +174,27 @@ fn push_targets_main(cmd: &str) -> bool {
         .any(|p| is_history_rewriting_push(p) && push_segment_targets_main(p))
 }
 
+/// `echo main | xargs git push -f origin`: the destination ref arrives on stdin, so the push
+/// names no `main` itself. When a literal `echo` / `printf` of the same line feeds `main` (a
+/// determined value), the force / delete push through `xargs` targets main.
+fn xargs_push_targets_main(cmd: &str) -> bool {
+    let pieces = crate::project_policy::simple_command_texts(cmd, "");
+    let is_xargs = |p: &str| words(p).iter().any(|x| x == "xargs");
+    if !pieces
+        .iter()
+        .any(|p| is_xargs(p) && is_history_rewriting_push(p))
+    {
+        return false;
+    }
+    pieces.iter().filter(|p| !is_xargs(p)).any(|p| {
+        let w = words(p);
+        let Some(i) = w.iter().position(|x| x == "echo" || x == "printf") else {
+            return false;
+        };
+        push_segment_targets_main(&format!("push {}", w[i + 1..].join(" ")))
+    })
+}
+
 /// Is this simple command a `git push` the git classifier calls force / delete / `+refspec`?
 fn is_history_rewriting_push(cmd: &str) -> bool {
     let w = words(cmd);
@@ -402,7 +423,7 @@ fn git_stays_in_cwd(cmd: &str) -> bool {
 /// (`/private/tmp/claude-*/<project>/<session>/scratchpad/`, or the same under `/tmp`): a
 /// throwaway repository, not a checkout the mission protects. Symlinks are resolved first;
 /// a path that cannot be resolved is not exempt.
-fn in_session_scratchpad(root: &std::path::Path) -> bool {
+pub(crate) fn in_session_scratchpad(root: &std::path::Path) -> bool {
     let Ok(real) = std::fs::canonicalize(root) else {
         return false;
     };
@@ -533,6 +554,17 @@ pub fn apply(decision: Decision, cmd: Option<&str>, cwd: &str) -> Decision {
     }
     if matches!(resolved, Decision::Allow) {
         if let Some(c) = cmd {
+            // Writes onto protected files by programs other than `>` / `rm` (backlog 8cb24a67).
+            if let Some(reason) = crate::protected_write::deny(c, cwd.unwrap_or("")) {
+                return Decision::Deny(reason);
+            }
+            if xargs_push_targets_main(c) {
+                return Decision::Deny(
+                    "git: a force / delete push to main fed through xargs (`echo main | xargs git push -f ...`) \
+                     rewrites main's history, which cannot be restored"
+                        .to_string(),
+                );
+            }
             if let Some(reason) = crate::project_policy::extra_deny(c, cwd.unwrap_or("")) {
                 return Decision::Deny(reason);
             }

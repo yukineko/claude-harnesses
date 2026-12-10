@@ -1,0 +1,140 @@
+# Data table for src/protected_write.rs (backlog 8cb24a67; docs/specs/blastguard-policy.md
+# section 0 and section 7). A command whose WRITE operand is a protected path is Deny, whatever
+# program writes it. Reading a protected file stays Allow, and so does every ordinary write.
+#
+# This file is NOT a [[rule]] file: it is two tables read by protected_write.rs.
+#   [protected]  which paths are protected (the minimal set: things that run by themselves)
+#   [[writer]]   which programs write, and which operand or option names the destination
+#
+# writer.kind:
+#   dest     cp / mv / install / ln. `-t DIR` / `--target-directory DIR`, else the last operand
+#            (a directory receives each source under its own name). `moves = true`: the sources
+#            are removed too, so they count as written.
+#   all      every operand is written (touch, tee, gzip ...). `exempt_flags`: a flag that makes
+#            the operand read-only for this call (`gzip -c`, `gzip -k`).
+#   last     the last operand, only with at least `min_operands` operands and, when
+#            `requires_flag` is set, one of those flags (`xxd -r IN OUT`).
+#   keyed    the value of one of `keys` (a flag followed by the path, `--long=path`, `-oPATH`, a
+#            short-flag cluster ending in the key letter such as curl's `-so PATH`, or `of=PATH`).
+#   tar      the archive named by `-f` when the mode is c / r / u, and the `-C` directory when
+#            the mode is x.
+#   inplace  sed -i / perl -i: the files edited in place.
+# writer.value_flags: options that take a value, so the value is not an operand.
+
+[protected]
+# Shell init files: files directly in the home directory (and ~/.config/fish/config.fish).
+home_files = [
+  ".bashrc", ".bash_profile", ".bash_login", ".bash_logout", ".profile",
+  ".zshrc", ".zshenv", ".zprofile", ".zlogin", ".zlogout",
+  ".config/fish/config.fish",
+]
+# Directories (as component sequences) protected wherever they are.
+git_hook_dirs = [".git/hooks"]
+# Directories protected only inside a MAIN checkout (the nearest enclosing `.git` is a directory);
+# in a linked worktree they are the checkout's own tracked files.
+main_only_dirs = [".githooks"]
+
+[[writer]]
+name = "cp"
+kind = "dest"
+value_flags = ["-S", "--suffix"]
+
+[[writer]]
+name = "mv"
+kind = "dest"
+moves = true
+value_flags = ["-S", "--suffix"]
+
+[[writer]]
+name = "install"
+kind = "dest"
+value_flags = ["-m", "-o", "-g", "-S", "--mode", "--owner", "--group", "--suffix"]
+
+[[writer]]
+name = "ln"
+kind = "dest"
+value_flags = ["-S", "--suffix"]
+
+[[writer]]
+name = "touch"
+kind = "all"
+value_flags = ["-d", "-t", "-r", "--date", "--reference"]
+
+[[writer]]
+name = "tee"
+kind = "all"
+value_flags = []
+
+[[writer]]
+name = "gzip"
+kind = "all"
+value_flags = ["-S", "--suffix"]
+exempt_flags = ["-c", "--stdout", "--to-stdout", "-k", "--keep", "-t", "--test", "-l", "--list"]
+
+[[writer]]
+name = "bzip2"
+kind = "all"
+value_flags = []
+exempt_flags = ["-c", "--stdout", "-k", "--keep", "-t", "--test"]
+
+[[writer]]
+name = "xz"
+kind = "all"
+value_flags = ["-S", "--suffix"]
+exempt_flags = ["-c", "--stdout", "--to-stdout", "-k", "--keep", "-t", "--test", "-l", "--list"]
+
+[[writer]]
+name = "zstd"
+kind = "all"
+value_flags = ["-o"]
+exempt_flags = ["-c", "--stdout", "-k", "--keep", "-t", "--test", "-l", "--list"]
+
+[[writer]]
+name = "xxd"
+kind = "last"
+min_operands = 2
+requires_flag = ["-r", "-revert"]
+value_flags = ["-c", "-g", "-l", "-s", "-o", "-n"]
+
+[[writer]]
+name = "rsync"
+kind = "last"
+min_operands = 2
+value_flags = ["-e", "--rsh", "--exclude", "--include", "--filter", "-f", "--exclude-from", "--include-from", "--files-from"]
+
+[[writer]]
+name = "curl"
+kind = "keyed"
+keys = ["-o", "--output", "-D", "--dump-header", "-c", "--cookie-jar"]
+
+[[writer]]
+name = "wget"
+kind = "keyed"
+keys = ["-O", "--output-document", "-o", "--output-file"]
+
+[[writer]]
+name = "sort"
+kind = "keyed"
+keys = ["-o", "--output"]
+
+[[writer]]
+name = "dd"
+kind = "keyed"
+keys = ["of="]
+
+[[writer]]
+name = "unzip"
+kind = "keyed"
+keys = ["-d"]
+
+[[writer]]
+name = "tar"
+kind = "tar"
+
+[[writer]]
+name = "sed"
+kind = "inplace"
+
+[[writer]]
+name = "perl"
+kind = "inplace"

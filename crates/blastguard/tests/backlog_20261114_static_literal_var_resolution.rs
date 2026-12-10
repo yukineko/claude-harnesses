@@ -179,28 +179,21 @@ fn assert_resolved_like_literal(fx: &Fx, var_cmd: &str, literal_cmd: &str, modes
     }
 }
 
-/// Same intent as [`assert_resolved_like_literal`] for a literal spelling
-/// that runs a program file from a project / non-system path. Re-anchored per
-/// user ruling 2026-11-18 (S4 B.5 direct exec of a project path): such a
-/// literal is no longer Allow but "direct execution of the program file …
-/// (Table B.5: Undetermined)" (ruling 17: project and non-system paths are
-/// Undetermined). The anti-vacuity anchor is therefore "the literal gets the
-/// B.5 refusal" instead of "the literal is allow"; the resolved form must
-/// still get the SAME decision and the SAME reason (so it is judged on the
-/// resolved path, not refused as unresolvable), with none of the
-/// "cannot resolve" phrasing.
-fn assert_resolved_like_literal_b5(fx: &Fx, var_cmd: &str, literal_cmd: &str, modes: &[bool]) {
-    for &sub in modes {
+/// Like [`assert_resolved_like_literal`] for a spelling that holds an UNQUOTED glob: since the
+/// 2026-12-08 ruling (docs/specs/blastguard-policy.md 2b / section 7: "globはすべて禁止") the
+/// literal spelling is a Deny on the glob, so the resolved variable form must be the same
+/// Deny, and it must come from the glob (not from "cannot resolve").
+fn assert_resolved_like_literal_glob_deny(fx: &Fx, var_cmd: &str, literal_cmd: &str) {
+    for &sub in &[false, true] {
         let who = if sub { "subagent" } else { "main" };
         let (ld, lr) = run_as(fx, literal_cmd, sub);
-        assert_ne!(
-            ld, "allow",
-            "anti-vacuity: literal spelling is expected to be the B.5 refusal ({who}); cmd={literal_cmd:?}"
+        assert_eq!(
+            ld, "deny",
+            "anti-vacuity: the unquoted-glob literal must be a deny ({who}); cmd={literal_cmd:?} reason={lr}"
         );
-        let (_, main_lr) = run_as(fx, literal_cmd, false);
         assert!(
-            main_lr.contains("Table B.5: Undetermined"),
-            "anti-vacuity: literal spelling must be refused under Table B.5, not for another reason; cmd={literal_cmd:?} reason={main_lr}"
+            lr.contains("glob"),
+            "({who}) the literal's deny must be the glob ban; cmd={literal_cmd:?} reason={lr}"
         );
         let (vd, vr) = run_as(fx, var_cmd, sub);
         for m in UNRESOLVED_MARKERS {
@@ -210,21 +203,8 @@ fn assert_resolved_like_literal_b5(fx: &Fx, var_cmd: &str, literal_cmd: &str, mo
             );
         }
         assert_eq!(
-            vd, ld,
+            vd, "deny",
             "({who}) resolved form must be judged like the literal; cmd={var_cmd:?} reason={vr}"
-        );
-        // The subagent reason ends with a per-call relay id; compare the
-        // verdict text before it.
-        let judged = |r: &str| {
-            r.split("\n\nblastguard relay:")
-                .next()
-                .unwrap_or("")
-                .to_string()
-        };
-        assert_eq!(
-            judged(&vr),
-            judged(&lr),
-            "({who}) resolved form must carry the literal's reason (judged on the resolved path); cmd={var_cmd:?}"
         );
     }
 }
@@ -357,8 +337,8 @@ fn tdd_literal(fx: &Fx) -> String {
 fn red_command_word_quoted_concat() {
     let fx = fixture("t3");
     let lit = tdd_literal(&fx);
-    // Re-anchored per user ruling 2026-11-18 (S4 B.5 direct exec of a project path)
-    assert_resolved_like_literal_b5(
+    // Policy 2026-12-08: the B.5 direct-exec refusal is withdrawn; literal and resolved forms are both Allow.
+    assert_resolved_like_literal(
         &fx,
         &format!(
             "T={}; \"$T\"bin/tdd red --cmd \"cargo test -p x --test y\"",
@@ -373,8 +353,8 @@ fn red_command_word_quoted_concat() {
 fn red_command_word_brace_concat_after_and_and() {
     let fx = fixture("t3b");
     let lit = tdd_literal(&fx);
-    // Re-anchored per user ruling 2026-11-18 (S4 B.5 direct exec of a project path)
-    assert_resolved_like_literal_b5(
+    // Policy 2026-12-08: the B.5 direct-exec refusal is withdrawn; literal and resolved forms are both Allow.
+    assert_resolved_like_literal(
         &fx,
         &format!(
             "T={} && ${{T}}bin/tdd red --cmd \"cargo test -p x --test y\"",
@@ -392,8 +372,8 @@ fn red_command_word_unquoted_concat() {
         "{}/bin/tdd red --cmd \"cargo test -p x --test y\"",
         fx.tdd_dir()
     );
-    // Re-anchored per user ruling 2026-11-18 (S4 B.5 direct exec of a project path)
-    assert_resolved_like_literal_b5(
+    // Policy 2026-12-08: the B.5 direct-exec refusal is withdrawn; literal and resolved forms are both Allow.
+    assert_resolved_like_literal(
         &fx,
         &format!(
             "T={}; $T/bin/tdd red --cmd \"cargo test -p x --test y\"",
@@ -408,8 +388,8 @@ fn red_command_word_unquoted_concat() {
 fn red_command_word_export_assignment() {
     let fx = fixture("b4e");
     let bl = fx.backlog_bin();
-    // Re-anchored per user ruling 2026-11-18 (S4 B.5 direct exec of a project path)
-    assert_resolved_like_literal_b5(
+    // Policy 2026-12-08: the B.5 direct-exec refusal is withdrawn; literal and resolved forms are both Allow.
+    assert_resolved_like_literal(
         &fx,
         &format!("export B={bl}; $B list"),
         &format!("{bl} list"),
@@ -421,12 +401,12 @@ fn red_command_word_export_assignment() {
 fn red_glob_under_resolved_dir_as_command_word() {
     let fx = fixture("g5m");
     let wt = fx.wt();
-    // Re-anchored per user ruling 2026-11-18 (S4 B.5 direct exec of a project path)
-    assert_resolved_like_literal_b5(
+    // Policy 2026-12-08: the B.5 direct-exec refusal is withdrawn, but an unquoted glob is a
+    // Deny anywhere (2b), so literal and resolved forms are both the glob Deny.
+    assert_resolved_like_literal_glob_deny(
         &fx,
         &format!("W={wt}; $W/crates/condukt/tests/*.rs"),
         &format!("{wt}/crates/condukt/tests/*.rs"),
-        BOTH,
     );
 }
 
@@ -444,8 +424,8 @@ fn red_export_etc_hosts_is_system_harm_deny() {
 fn guard_command_word_plain_assignment_resolves() {
     let fx = fixture("b4");
     let bl = fx.backlog_bin();
-    // Re-anchored per user ruling 2026-11-18 (S4 B.5 direct exec of a project path)
-    assert_resolved_like_literal_b5(
+    // Policy 2026-12-08: the B.5 direct-exec refusal is withdrawn; literal and resolved forms are both Allow.
+    assert_resolved_like_literal(
         &fx,
         &format!("B={bl}; $B list"),
         &format!("{bl} list"),
@@ -457,13 +437,13 @@ fn guard_command_word_plain_assignment_resolves() {
 fn guard_glob_in_for_list_is_not_a_command_word() {
     let fx = fixture("g5");
     let wt = fx.wt();
-    assert_resolved_like_literal(
+    // Unquoted glob = Deny anywhere (2b, ruling 2026-12-08): both spellings are that Deny.
+    assert_resolved_like_literal_glob_deny(
         &fx,
         &format!(
             "W={wt}; for f in $W/crates/condukt/tests/*.rs; do n=$(basename $f .rs); echo $n; done"
         ),
         &format!("for f in {wt}/crates/condukt/tests/*.rs; do n=$(basename $f .rs); echo $n; done"),
-        BOTH,
     );
 }
 
@@ -471,11 +451,11 @@ fn guard_glob_in_for_list_is_not_a_command_word() {
 fn guard_glob_as_argument_is_not_a_command_word() {
     let fx = fixture("g5b");
     let wt = fx.wt();
-    assert_resolved_like_literal(
+    // Unquoted glob = Deny anywhere (2b, ruling 2026-12-08): both spellings are that Deny.
+    assert_resolved_like_literal_glob_deny(
         &fx,
         &format!("W={wt}; ls $W/crates/condukt/tests/*.rs"),
         &format!("ls {wt}/crates/condukt/tests/*.rs"),
-        BOTH,
     );
 }
 

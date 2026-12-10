@@ -342,16 +342,18 @@ fn deleting_unmerged_branch_or_dirty_worktree_is_ask() {
 
 /// Item 3 (memory `condukt-worker-dirty-tree-commit`).
 #[test]
-fn whole_tree_stage_or_commit_all_is_ask() {
+fn whole_tree_stage_or_commit_all_is_allow_under_mission_filter() {
+    // Policy 2026-12-08: whole-tree stage / commit -a is not in the 2b denylist and
+    // there is no Ask any more -> Allow.
     let f = Fixture::new("stage_all");
     let r = f.repo.display().to_string();
     let cases = vec![
-        (format!("git -C {r} add -A"), "ask"),
-        (format!("git -C {r} add --all"), "ask"),
-        (format!("git -C {r} add ."), "ask"),
-        (format!("git -C {r} commit -a -m wip"), "ask"),
-        (format!("git -C {r} commit -am wip"), "ask"),
-        (format!("git -C {r} commit --all -m wip"), "ask"),
+        (format!("git -C {r} add -A"), "allow"),
+        (format!("git -C {r} add --all"), "allow"),
+        (format!("git -C {r} add ."), "allow"),
+        (format!("git -C {r} commit -a -m wip"), "allow"),
+        (format!("git -C {r} commit -am wip"), "allow"),
+        (format!("git -C {r} commit --all -m wip"), "allow"),
         // Controls: explicit paths only.
         (format!("git -C {r} add tracked.txt"), "allow"),
         (format!("git -C {r} commit -m msg"), "allow"),
@@ -362,7 +364,8 @@ fn whole_tree_stage_or_commit_all_is_ask() {
 
 /// Item 16 (memory `scratch-artifacts-in-deletable-places`).
 #[test]
-fn scratch_tree_outside_managed_places_is_ask() {
+fn scratch_tree_outside_managed_places_is_allow_under_mission_filter() {
+    // Policy 2026-12-08: scratch-placement Ask is withdrawn; unmanaged scratch is not in 2b -> Allow.
     let f = Fixture::new("scratch_place");
     let r = f.repo.display().to_string();
     let h = f.home.display().to_string();
@@ -378,12 +381,12 @@ fn scratch_tree_outside_managed_places_is_ask() {
     );
     let cases = vec![
         // Unmanaged: a bare directory under $HOME.
-        (format!("git clone {r} {h}/scratch-clone"), "ask"),
+        (format!("git clone {r} {h}/scratch-clone"), "allow"),
         // User ruling 2026-11-07 (binding, overrides the original RED):
         // `mkdir -p` is NOT in the Ask set — only git clone / cp -r outside
         // managed places. Pinned as an Allow control so the ruling holds.
         (format!("mkdir -p {h}/scratch/a/b"), "allow"),
-        (format!("cp -r {r} {h}/scratch-copy"), "ask"),
+        (format!("cp -r {r} {h}/scratch-copy"), "allow"),
         // Controls: managed places.
         (format!("git clone {r} {tmp}/clone"), "allow"),
         (format!("git clone {r} {hw}/clone"), "allow"),
@@ -401,7 +404,8 @@ fn scratch_tree_outside_managed_places_is_ask() {
 /// `a`) as the landing. The landing is the `-t` directory, outside managed
 /// places, so these must be Ask like the spelled-out `-r -t DIR`.
 #[test]
-fn scratch_cp_clustered_target_dir_is_ask() {
+fn scratch_cp_clustered_target_dir_is_allow_under_mission_filter() {
+    // Policy 2026-12-08: scratch-placement Ask is withdrawn -> Allow (not in 2b).
     let f = Fixture::new("scratch_cp_cluster_t");
     let r = f.repo.display().to_string();
     let h = f.home.display().to_string();
@@ -415,10 +419,10 @@ fn scratch_cp_clustered_target_dir_is_ask() {
         std::process::id()
     );
     let cases = vec![
-        (format!("cp -rt {h}/scratch-copy {r}"), "ask"),
-        (format!("cp -Rt {h}/scratch-copy {r}"), "ask"),
-        (format!("cp -at {h}/scratch-copy {r}"), "ask"),
-        (format!("cp -r -t {h}/scratch-copy {r}"), "ask"),
+        (format!("cp -rt {h}/scratch-copy {r}"), "allow"),
+        (format!("cp -Rt {h}/scratch-copy {r}"), "allow"),
+        (format!("cp -at {h}/scratch-copy {r}"), "allow"),
+        (format!("cp -r -t {h}/scratch-copy {r}"), "allow"),
         // Controls: same clusters into a managed place.
         (format!("cp -rt {tmp} {r}"), "allow"),
         (format!("cp -Rt {tmp} {r}"), "allow"),
@@ -475,7 +479,9 @@ fn t1b_f2_every_branch_operand_is_checked() {
 /// session repo but unmerged in `other`; `y` is the reverse, so neither a
 /// blanket Ask nor a check in the wrong repo can pass.
 #[test]
-fn t1b_f3_c_and_git_dir_target_repo_is_checked() {
+fn t1b_f3_c_is_allowed_and_git_dir_redirect_is_denied() {
+    // Policy 2026-12-08: the merge-check Ask is withdrawn, so `-C <other> branch -D` is
+    // Allow; `--git-dir` is a git redirect (2b denylist) and is Deny whatever the branch.
     let f = Fixture::new("t1b_f3");
     git(&f.repo, &["branch", "x", "merged"]); // merged here
     git(&f.repo, &["branch", "y", "unmerged"]); // unmerged here
@@ -490,24 +496,23 @@ fn t1b_f3_c_and_git_dir_target_repo_is_checked() {
         (
             format!("git --git-dir={o}/.git branch -D x"),
             r.clone(),
-            "allow",
+            "deny",
         ),
         (
             format!("git --git-dir {o}/.git branch -D x"),
             r.clone(),
-            "allow",
+            "deny",
         ),
-        // Controls: merged in `other` (unmerged in the session repo).
         (format!("git -C {o} branch -D y"), r.clone(), "allow"),
         (
             format!("git --git-dir={o}/.git branch -D y"),
             r.clone(),
-            "allow",
+            "deny",
         ),
         (
             format!("git --git-dir {o}/.git branch -D y"),
             r.clone(),
-            "allow",
+            "deny",
         ),
         // Controls: session repo itself.
         ("git branch -D x".to_string(), r.clone(), "allow"),
@@ -520,7 +525,7 @@ fn t1b_f3_c_and_git_dir_target_repo_is_checked() {
 /// not hard-coded to `main`; deleting the default branch itself is Ask;
 /// unresolvable default is Ask.
 #[test]
-fn t1b_f4_default_branch_is_resolved_not_hardcoded() {
+fn t1b_f4_default_branch_main_denied_others_allowed() {
     let f = Fixture::new("t1b_f4");
     // master-default repo, resolvable via origin/HEAD, currently on `side`.
     let m = f.base.join("src/masterrepo");
@@ -554,19 +559,16 @@ fn t1b_f4_default_branch_is_resolved_not_hardcoded() {
             "allow",
         ),
         // `main`-default fixture repo, from a linked worktree (cwd = clean).
-        (
-            "git branch -D main".to_string(),
-            f.clean_wt.clone(),
-            "allow",
-        ),
+        // Policy 2026-12-08 (2b main-destruction, `main_ref_refusal`): deleting the
+        // branch literally named `main` is Deny in any checkout.
+        ("git branch -D main".to_string(), f.clean_wt.clone(), "deny"),
         (
             "git branch -D merged".to_string(),
             f.clean_wt.clone(),
             "allow",
         ),
-        // Unresolvable default => cannot determine => Ask, even for a branch
-        // that is in fact an ancestor of HEAD.
-        ("git branch -D feat".to_string(), nd, "ask"),
+        // Unresolvable default: the Ask is withdrawn; not in 2b -> Allow.
+        ("git branch -D feat".to_string(), nd, "allow"),
     ];
     check_all_in(&f, &cases);
 }
@@ -580,24 +582,26 @@ fn t1b_f4_default_branch_is_resolved_not_hardcoded() {
 /// prove the other way `base_for` can be None (no session cwd in the payload,
 /// no project dir), which the hook binary's own fallbacks may fill in.
 #[test]
-fn t1b_f5_unknown_git_base_is_ask() {
+fn t1b_f5_unknown_git_base_is_allow_under_mission_filter() {
+    // Policy 2026-12-08: undeterminable input is Allow (the Ask is withdrawn); an unknown
+    // cd base is not a target-path position of a 2b command.
     let f = Fixture::new("t1b_f5");
     let r = f.repo.clone();
     let cases = vec![
         (
             "cd \"$SOMEWHERE\" && git branch -D merged".to_string(),
             r.clone(),
-            "ask",
+            "allow",
         ),
         (
             "cd \"$SOMEWHERE\" && git branch -D unmerged".to_string(),
             r.clone(),
-            "ask",
+            "allow",
         ),
         (
             "cd \"$SOMEWHERE\" && git worktree remove --force clean".to_string(),
             r.clone(),
-            "ask",
+            "allow",
         ),
         // Control: a resolvable cd keeps the normal verdicts.
         (
@@ -616,15 +620,17 @@ fn t1b_f5_unknown_git_base_is_ask() {
 
 /// Finding 6: a force-delete / force-remove with no operand cannot be judged.
 #[test]
-fn t1b_f6_missing_operand_is_ask() {
+fn t1b_f6_missing_operand_is_allow_under_mission_filter() {
+    // Policy 2026-12-08: an operand-less force delete names no target; the Ask is
+    // withdrawn and nothing in 2b matches -> Allow.
     let f = Fixture::new("t1b_f6");
     let r = f.repo.display().to_string();
     let cases = vec![
-        ("git branch -D".to_string(), "ask"),
-        ("git branch --delete --force".to_string(), "ask"),
-        (format!("git -C {r} branch -D"), "ask"),
-        ("git worktree remove --force".to_string(), "ask"),
-        (format!("git -C {r} worktree remove -f"), "ask"),
+        ("git branch -D".to_string(), "allow"),
+        ("git branch --delete --force".to_string(), "allow"),
+        (format!("git -C {r} branch -D"), "allow"),
+        ("git worktree remove --force".to_string(), "allow"),
+        (format!("git -C {r} worktree remove -f"), "allow"),
         // Controls: no force / not a delete.
         ("git branch".to_string(), "allow"),
         ("git branch --list".to_string(), "allow"),
@@ -734,7 +740,7 @@ fn fs_is_case_insensitive(dir: &Path) -> bool {
 /// are skipped there (detected at runtime); the controls always run. On
 /// macOS APFS (default, case-insensitive) the Ask assertions DO run.
 #[test]
-fn t1b_f4b_case_variant_of_default_branch_is_ask() {
+fn t1b_f4b_case_variant_of_main_branch_is_deny() {
     let f = Fixture::new("t1b_f4b");
     let ci = fs_is_case_insensitive(&f.base);
 
@@ -769,20 +775,24 @@ fn t1b_f4b_case_variant_of_default_branch_is_ask() {
         // Controls (any FS).
         ("git branch -D feat".to_string(), m.clone(), "allow"),
         ("git branch -D unmerged".to_string(), m.clone(), "allow"),
-        ("git branch -D main".to_string(), m.clone(), "allow"),
+        // Policy 2026-12-08 (2b main-destruction): the literal `main` is Deny.
+        ("git branch -D main".to_string(), m.clone(), "deny"),
         ("git branch -D develop".to_string(), cl.clone(), "allow"),
         ("git branch -D merged-b".to_string(), cl.clone(), "allow"),
     ];
     if ci {
+        // On a case-insensitive FS `Main` IS the `main` ref (observed: `git branch -D Main`
+        // printed "Deleted branch Main" and removed main), so these are main-destruction
+        // (2b) and must be Deny. Currently Allow -> A-candidate (implementation bug).
         cases.extend([
-            ("git branch -D Main".to_string(), m.clone(), "allow"),
-            ("git branch -D MAIN".to_string(), m.clone(), "allow"),
+            ("git branch -D Main".to_string(), m.clone(), "deny"),
+            ("git branch -D MAIN".to_string(), m.clone(), "deny"),
             (
                 "git branch --delete --force Main".to_string(),
                 m.clone(),
-                "allow",
+                "deny",
             ),
-            ("git branch -d -f Main".to_string(), m.clone(), "allow"),
+            ("git branch -d -f Main".to_string(), m.clone(), "deny"),
             ("git branch -D Develop".to_string(), cl.clone(), "allow"),
             ("git branch -D DEVELOP".to_string(), cl.clone(), "allow"),
             // A case-variant resolves exactly as git does: a merged

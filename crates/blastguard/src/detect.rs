@@ -179,8 +179,8 @@ use rm::{
 };
 
 use fileops::{
-    analyze_sed, analyze_sort, analyze_uniq, chmod_mode_and_targets, chown_owner_and_targets,
-    dotgit_link_deny, has_glob_meta, home_asset_deny, positional_operands,
+    analyze_perl_in_place, analyze_sed, analyze_sort, analyze_uniq, chmod_mode_and_targets,
+    chown_owner_and_targets, dotgit_link_deny, has_glob_meta, home_asset_deny, positional_operands,
 };
 
 use readonly::{

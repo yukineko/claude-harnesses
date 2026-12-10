@@ -1018,14 +1018,13 @@ fn ca_blastguard_016_find_rm_scan_only_at_command_positions() {
 #[test]
 fn ca_blastguard_01_interpreter_inplace_script_file_skips_protected_check() {
     // Control: the inline-eval spelling of the same edit correctly asks.
-    // Re-anchored Ask -> Deny: ac4ec2c12 (2026-12-05 ruling, rules/privilege.toml
-    // `privilege-perl`): "every perl invocation (-e/-n/-p/-i programs, scripts,
-    // stdin programs, even --version) is refused rather than lexed". Both
-    // perl spellings below are therefore refused outright, which is stronger
-    // than the Ask that hardens to Deny. The file-argument spelling is the
-    // finding this test pins: it must not slip through.
-    assert!(bash("perl -i -pe 's/x//' .githooks/pre-commit").is_deny());
-    assert!(bash("perl -i.bak -p t.pl .githooks/pre-commit").is_deny());
+    // Re-anchored off the withdrawn perl deny-all (`privilege-perl`, removed by the 2026-12-08
+    // perl-is-Allow ruling): `perl -i` is a write like `sed -i` (policy 2b), so the protected
+    // operand itself is what is refused (the modify contract: Ask, resolved to Deny by the
+    // mission filter), in both spellings. The file-argument spelling is the finding this test
+    // pins: it must not slip through.
+    assert_protected_modify(bash("perl -i -pe 's/x//' .githooks/pre-commit"));
+    assert_protected_modify(bash("perl -i.bak -p t.pl .githooks/pre-commit"));
     // Mirror in ruby, per the finding's verifier note.
     assert_protected_modify(bash("ruby -i -n s.rb .claude/hooks/x"));
 }
@@ -3996,15 +3995,16 @@ fn fd_dup_is_not_a_segment_separator() {
     // subset). The fd dup is still not read as a redirect: the only reason
     // is the B.5 inline-program one, and `2>&1` does not change it.
     //
-    // perl is further re-anchored Ask -> Deny: ac4ec2c12 (2026-12-05 ruling,
-    // rules/privilege.toml `privilege-perl`) refuses every perl invocation.
-    // The `2>&1` still changes nothing: the verdict equals the bare command's.
+    // perl: the 2026-12-05 deny-all (`privilege-perl`) is withdrawn (ruling 2026-12-08, perl is
+    // Allow); the raw layer's B.5 inline-program Ask resolves to Allow under the mission
+    // filter, so it is never a Deny. The `2>&1` still changes nothing: the verdict equals the
+    // bare command's.
     for c in ["perl -e foo", "node -e foo"] {
         let with_dup = bash(&format!("{c} 2>&1"));
         if c.starts_with("perl") {
             assert!(
-                with_dup.is_deny(),
-                "perl is denied as a whole: {c} 2>&1 -> {with_dup:?}"
+                !with_dup.is_deny(),
+                "perl is not on the denylist: {c} 2>&1 -> {with_dup:?}"
             );
         } else {
             // node: re-anchored Ask -> Allow by the 2026-12-08 ruling

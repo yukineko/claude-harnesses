@@ -998,7 +998,7 @@ fn sed_in_place_files<'a>(words: &[&'a str]) -> Option<Vec<&'a str>> {
 
 /// `perl -i` input files: the operands after the options, minus the script
 /// file when no `-e`/`-E` program was given. `None` when `-i` is absent.
-fn perl_in_place_files<'a>(words: &[&'a str]) -> Option<Vec<&'a str>> {
+pub(super) fn perl_in_place_files<'a>(words: &[&'a str]) -> Option<Vec<&'a str>> {
     let mut in_place = false;
     let mut inline_program = false;
     let mut i = 0;

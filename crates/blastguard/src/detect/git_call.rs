@@ -91,10 +91,60 @@ pub(super) fn git_push_refusal(rest: &[&str]) -> Option<Decision> {
     }
 }
 
+/// Whether the filesystem holding the process cwd folds ASCII case: the cwd's last component
+/// with its case flipped resolves to the same inode. `false` when it cannot be observed (a
+/// cwd without a letter in its last component, an unreadable cwd, a non-unix target): an
+/// unobservable filesystem is not treated as case-insensitive (policy: undeterminable is Allow).
+fn cwd_fs_is_case_insensitive() -> bool {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+        let Ok(cwd) = std::env::current_dir() else {
+            return false;
+        };
+        let Some(name) = cwd.file_name().and_then(|n| n.to_str()) else {
+            return false;
+        };
+        let flipped: String = name
+            .chars()
+            .map(|c| {
+                if c.is_ascii_lowercase() {
+                    c.to_ascii_uppercase()
+                } else {
+                    c.to_ascii_lowercase()
+                }
+            })
+            .collect();
+        if flipped == name {
+            return false;
+        }
+        match (
+            std::fs::metadata(&cwd),
+            std::fs::metadata(cwd.with_file_name(&flipped)),
+        ) {
+            (Ok(a), Ok(b)) => a.dev() == b.dev() && a.ino() == b.ino(),
+            _ => false,
+        }
+    }
+    #[cfg(not(unix))]
+    {
+        false
+    }
+}
+
 /// True when `w` (as the shell hands it to git) names the main branch.
 fn names_main(w: &str) -> bool {
     match first_shell_word(w) {
-        Some(v) => v == "main" || v == "refs/heads/main",
+        Some(v) => {
+            v == "main"
+                || v == "refs/heads/main"
+                // On a case-insensitive filesystem (macOS APFS default) `Main` IS the `main`
+                // ref file: `git branch -D Main` there deletes main (observed, tests/
+                // audit_b_memory_rules_20261107.rs t1b_f4b). Only when the cwd's filesystem
+                // is observed to be case-insensitive; a case-sensitive one names another branch.
+                || ((v.eq_ignore_ascii_case("main") || v.eq_ignore_ascii_case("refs/heads/main"))
+                    && cwd_fs_is_case_insensitive())
+        }
         // cannot unquote: fail closed when `main` appears in the word
         None => w.contains("main"),
     }

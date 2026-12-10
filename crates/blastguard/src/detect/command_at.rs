@@ -257,6 +257,7 @@ pub(super) fn analyze_command_at(
         "sort" => analyze_sort(rest, ctx),
         "uniq" => analyze_uniq(rest, ctx),
         "sed" | "gsed" => analyze_sed(rest, ctx),
+        "perl" => analyze_perl_in_place(rest, ctx),
         "find" => find_decision(rest, seg, depth, ctx),
         "xargs" => xargs_decision(rest, seg, depth, ctx),
         // `sem` is `parallel --semaphore`: the same command lines, no items.

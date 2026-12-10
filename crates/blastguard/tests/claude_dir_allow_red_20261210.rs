@@ -26,8 +26,11 @@ struct Fx {
 
 impl Fx {
     fn new(name: &str) -> Fx {
-        let root =
-            std::env::temp_dir().join(format!("bg-claude-dir-allow-{}-{name}", std::process::id()));
+        // Fixture root under `/tmp`, not `std::env::temp_dir()`: the hook runs with TMPDIR
+        // removed, and on macOS the default TMPDIR (`/var/folders/...`) then falls under the
+        // `/var` system directory, so the fixture would be judged system harm.
+        let root = PathBuf::from("/tmp")
+            .join(format!("bg-claude-dir-allow-{}-{name}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
         std::fs::create_dir_all(&root).unwrap();
         let base = std::fs::canonicalize(&root).unwrap();

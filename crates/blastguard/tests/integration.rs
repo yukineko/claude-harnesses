@@ -53,29 +53,39 @@ fn run_with_env(payload: &str, envs: &[(&str, &str)]) -> (i32, String) {
 }
 
 #[test]
-fn bash_rm_rf_is_denied() {
+fn bash_rm_rf_is_denied_only_for_a_system_path() {
+    // Policy 2026-12-08 (docs/specs/blastguard-policy.md 2b): a recursive rm of a plain
+    // relative directory is Allow; a recursive rm of a system directory stays Deny.
     let payload = r#"{"hook_event_name":"PreToolUse","tool_name":"Bash","tool_input":{"command":"rm -rf build"}}"#;
     let (code, stdout) = run(payload);
     assert_eq!(code, 0, "hook must always exit 0");
     assert!(
+        !stdout.contains(r#""permissionDecision""#),
+        "rm -rf build is outside 2b and must be Allow, got stdout: {stdout}"
+    );
+    let payload = r#"{"hook_event_name":"PreToolUse","tool_name":"Bash","tool_input":{"command":"rm -rf /usr/lib"}}"#;
+    let (code, stdout) = run(payload);
+    assert_eq!(code, 0, "hook must always exit 0");
+    assert!(
         stdout.contains(r#""permissionDecision":"deny""#),
-        "expected deny, got stdout: {stdout}"
+        "rm -rf of a system directory must be Deny, got stdout: {stdout}"
     );
 }
 
 #[test]
-fn write_empty_overwrite_is_denied() {
+fn write_empty_overwrite_of_a_source_file_is_allowed() {
+    // Policy 2026-12-08: emptying an ordinary source file is not a 2b item -> Allow.
     let payload = r#"{"hook_event_name":"PreToolUse","tool_name":"Write","tool_input":{"file_path":"src/main.rs","content":""}}"#;
     let (code, stdout) = run(payload);
     assert_eq!(code, 0);
     assert!(
-        stdout.contains(r#""permissionDecision":"deny""#),
-        "expected deny, got stdout: {stdout}"
+        !stdout.contains(r#""permissionDecision""#),
+        "expected Allow (no decision), got stdout: {stdout}"
     );
 }
 
 #[test]
-fn config_file_edit_to_protected_path_is_gated_in_both_contexts() {
+fn config_file_edit_under_dot_claude_is_allowed_in_both_contexts() {
     // Was `config_file_edit_is_allowed_silently`, then
     // `config_file_edit_to_protected_path_is_denied`. An Edit to
     // `.claude/settings.json` decides which hooks/gates run at all, so it must
@@ -96,11 +106,11 @@ fn config_file_edit_to_protected_path_is_gated_in_both_contexts() {
     assert_eq!(code, 0, "hook must always exit 0");
     // re-anchored: ruling 2026-12-04 Ask eradication. The former Ask is printed
     // as a deny carrying the former-Ask mark; `ask` is never printed.
+    // Ruling 2026-12-10 (`.claude/**` writes are Allow) supersedes the former-Ask deny:
+    // an Edit of `.claude/settings.json` passes silently, and `ask` is never printed.
     assert!(
-        stdout.contains(r#""permissionDecision":"deny""#)
-            && stdout.contains("former Ask, denied for autonomous operation")
-            && !stdout.contains(r#""permissionDecision":"ask""#),
-        "with a human present this must be the former-Ask deny, got stdout: {stdout}"
+        !stdout.contains(r#""permissionDecision""#),
+        "an Edit under .claude/ is Allow (ruling 2026-12-10), got stdout: {stdout}"
     );
 
     // Nobody can answer (headless, cron, condukt worker, SDK): hardened to Deny.
@@ -108,8 +118,8 @@ fn config_file_edit_to_protected_path_is_gated_in_both_contexts() {
     let (code, stdout) = run_with_env(payload, &[("BLASTGUARD_ASK", "never")]);
     assert_eq!(code, 0, "hook must always exit 0");
     assert!(
-        stdout.contains(r#""permissionDecision":"deny""#),
-        "with no human present the Ask must harden to deny, got stdout: {stdout}"
+        !stdout.contains(r#""permissionDecision""#),
+        "no Ask hardening exists any more; the Edit stays Allow, got stdout: {stdout}"
     );
 }
 
@@ -205,14 +215,22 @@ fn sh_c_shred_is_denied() {
 }
 
 #[test]
-fn find_exec_shell_rm_is_denied() {
-    // find . -exec sh -c "rm {}" ;
+fn find_exec_shell_rm_is_denied_only_over_a_system_tree() {
+    // Policy 2026-12-08: `find . -exec sh -c "rm {}"` over the project tree is outside 2b
+    // (Allow); the same shape rooted at a system directory is system harm (Deny).
     let payload = r#"{"hook_event_name":"PreToolUse","tool_name":"Bash","tool_input":{"command":"find . -exec sh -c \"rm {}\" ;"}}"#;
     let (code, stdout) = run(payload);
     assert_eq!(code, 0, "hook must always exit 0");
     assert!(
+        !stdout.contains(r#""permissionDecision""#),
+        "find . -exec sh -c with rm is Allow, got stdout: {stdout}"
+    );
+    let payload = r#"{"hook_event_name":"PreToolUse","tool_name":"Bash","tool_input":{"command":"find /usr/lib -delete"}}"#;
+    let (code, stdout) = run(payload);
+    assert_eq!(code, 0, "hook must always exit 0");
+    assert!(
         stdout.contains(r#""permissionDecision":"deny""#),
-        "find -exec sh -c with rm must be denied, got stdout: {stdout}"
+        "find -delete over a system directory must be denied, got stdout: {stdout}"
     );
 }
 
@@ -319,7 +337,8 @@ fn disarming_a_protected_path_without_writing_to_it_is_denied() {
         "rm .githooks/pre-commit",
         "mv .githooks/pre-commit /tmp/x",
         "chmod -x .githooks/pre-commit",
-        "git checkout -- .claude/settings.json",
+        // `git checkout -- .claude/settings.json` left the list: `.claude/**` is Allow
+        // (ruling 2026-12-10).
     ];
     let failing: Vec<&str> = cases
         .into_iter()
@@ -358,15 +377,13 @@ fn appending_to_a_protected_path_is_gated_in_both_contexts() {
 }
 
 #[test]
-fn recursive_copy_into_a_protected_dir_is_not_silently_allowed() {
-    // Sixth shape. The landing set of `cp -r somedir/ .claude/` cannot be
-    // enumerated from the command line, so either `deny` or `ask` is a correct
-    // answer — silence (Allow) is not.
+fn recursive_copy_into_dot_claude_is_allowed() {
+    // Sixth shape. The landing set of `cp -r somedir/ .claude/` cannot be enumerated, but
+    // `.claude/**` writes are Allow (ruling 2026-12-10) and undeterminable is Allow.
     let stdout = bash_hook("cp -r evildir/ .claude/");
     assert!(
-        stdout.contains(r#""permissionDecision":"deny""#)
-            || stdout.contains(r#""permissionDecision":"ask""#),
-        "an unmodelled recursive landing into .claude/ must not pass silently, got: {stdout}"
+        !stdout.contains(r#""permissionDecision""#),
+        "a recursive landing into .claude/ is Allow, got: {stdout}"
     );
 }
 

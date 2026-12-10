@@ -24,7 +24,9 @@ fn real(p: &str) -> Option<String> {
 }
 
 fn verdict(cmd: &str) -> Decision {
-    let base = std::fs::canonicalize(std::env::temp_dir())
+    // Under `/tmp`, not `std::env::temp_dir()`: no TMPDIR is given to SafeRoots below, and on
+    // macOS the default TMPDIR (`/var/folders/...`) then falls under the `/var` system dir.
+    let base = std::fs::canonicalize("/tmp")
         .unwrap()
         .join(format!("orphan-cache-test-{}", std::process::id()));
     let home = base.join("home");

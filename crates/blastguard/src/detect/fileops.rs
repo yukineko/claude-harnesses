@@ -1088,6 +1088,23 @@ const SED_VALUE_FLAGS: &[&str] = &["-e", "--expression", "-f", "--file", "-l", "
 /// getting the script/file split wrong in the other direction — BSD's
 /// `sed -i '' SCRIPT FILE` takes a separate suffix argument, GNU's `-i.bak`
 /// attaches it — would drop a real target and fail open.
+/// `perl -i[ext] [-e PROG] FILE...` rewrites FILE in place exactly as `sed -i` does (policy
+/// 2b, docs/specs/blastguard-policy.md: "`sed -i/--in-place`・`perl -i`"), so a protected
+/// gate/config operand is judged the same way. The operand split is
+/// [`super::system_paths::perl_in_place_files`] (one reader for perl's `-i` clusters). The
+/// former blanket `privilege-perl` Deny used to hide this gap; with perl Allow (ruling
+/// 2026-12-08) the file operands are the only thing left to judge.
+pub(super) fn analyze_perl_in_place(rest: &[&str], ctx: &Ctx<'_>) -> Decision {
+    if let Some(files) = super::system_paths::perl_in_place_files(rest) {
+        for operand in files {
+            if let Some(deny) = protected_path_block(ctx, "perl -i target", operand) {
+                return deny;
+            }
+        }
+    }
+    Decision::Allow
+}
+
 pub(super) fn analyze_sed(rest: &[&str], ctx: &Ctx<'_>) -> Decision {
     let in_place = rest.iter().any(|t| {
         *t == "--in-place"

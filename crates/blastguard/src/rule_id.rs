@@ -56,11 +56,12 @@ pub fn rule_id(reason: &str) -> &'static str {
     if reason.contains(crate::detect::UNREADABLE_OPERAND) {
         return "unreadable-operand";
     }
-    // The declarative `privilege-perl` rule (rules/privilege.toml, 2026-12-05
-    // ruling): every perl invocation is refused whole. Its own id, matched
-    // before the interpreter arms below, whose words the reason embeds.
-    if reason.contains("is denied as a whole by the 2026-12-05 ruling") {
-        return "privilege-perl";
+    // (The `privilege-perl` id is gone: the 2026-12-05 perl deny-all was withdrawn by the
+    // 2026-12-08 ruling and its rule and reason text were removed.)
+    // `detect::device_call::dd_device`: `dd of=` over a device whose target holds the OS or
+    // cannot be determined (same class as the verb arms of `judge_shape` below).
+    if reason.starts_with("dd of= writes raw bytes over a device and ") {
+        return "device-destroy-absolute";
     }
     // `detect::device_call::judge_shape` (device tiers, rulings 2026-12-10): a
     // device-destroying verb whose target holds the OS or cannot be determined.
@@ -737,7 +738,7 @@ mod tests {
             // perfectly recoverable — the two axes are separate.
             (
                 "Bash",
-                json!({ "command": "perl -e \"unlink q{.githooks/pre-commit}\"" }),
+                json!({ "command": "ruby -e \"File.write('.githooks/pre-commit', 'x')\"" }),
             ),
             // 0.2.59: the same axis reached through an interpreter's OPERAND
             // rather than through its program text.
@@ -929,13 +930,9 @@ mod tests {
                 "ruby -e \"File.write('.githooks/pre-commit', 'x')\"",
                 "interpreter-program-protected-path",
             ),
-            // perl is refused whole since ac4ec2c12 (2026-12-05 ruling,
-            // rules/privilege.toml `privilege-perl`), so the same program in
-            // perl no longer reaches the protected-path reason: it has its own id.
-            (
-                "perl -e \"unlink q{.githooks/pre-commit}\"",
-                "privilege-perl",
-            ),
+            // (The perl twin of the ruby row above was the `privilege-perl` case; perl is Allow
+            // again since the 2026-12-08 ruling and its inline program is a B.5 Undetermined,
+            // which has no stable rule id because it is no Deny path.)
         ] {
             let d = detect::detect("Bash", Some(&json!({ "command": cmd })));
             let reason = match &d {

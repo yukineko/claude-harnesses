@@ -517,6 +517,21 @@ fn cmd_rustc_wrapper() -> i32 {
             let s = parallelguard::load::sample_now();
             token_limit(s.cores, s.mem_available_kib)
         });
-    let pool = TokenPool::open(&dir, limit);
+    // `PARALLELGUARD_RUSTC_TOKEN_MODE=procscan`: flock/socket を使わず /proc 走査だけで待つ
+    // （壊れた機構の最終段をそのまま動かすための強制。root は `PARALLELGUARD_PROC_ROOT`）。
+    let pool = if std::env::var("PARALLELGUARD_RUSTC_TOKEN_MODE").as_deref() == Ok("procscan") {
+        let root = std::env::var_os("PARALLELGUARD_PROC_ROOT").map_or_else(
+            || std::path::PathBuf::from("/proc"),
+            std::path::PathBuf::from,
+        );
+        TokenPool::open_procscan_only(&root)
+    } else {
+        TokenPool::open(&dir, limit)
+    }
+    .with_procscan_timeout(parallelguard::rustc_token::procscan_timeout_from(
+        std::env::var("PARALLELGUARD_RUSTC_WAIT_TIMEOUT_SECS")
+            .ok()
+            .as_deref(),
+    ));
     run_wrapper(&pool, &argv)
 }

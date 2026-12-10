@@ -25,3 +25,15 @@ are not counted. See `README.ja.md` for the full description.
 * `parallelguard status` prints the load sample, the admission limit and the ledger
   live count (UNKNOWN when unreadable); `parallelguard --protects` prints the
   protection statement.
+* `rustc-wrapper` (cargo `build.rustc-wrapper`): caps machine-wide concurrent rustc via
+  flock tokens (waits, never denies). If the token mechanism is broken it never runs
+  unlimited: it degrades to one at a time (fallback flock -> abstract socket -> `/proc`
+  scan). The `/proc` scan waits until no OLDER other `parallelguard rustc-wrapper`
+  exists (age = `/proc/<pid>/stat` starttime, ties broken by smaller pid; this total
+  order prevents waiters deadlocking on each other). Unscannable root, unreadable
+  cmdline or unknown age all resolve to "wait". `PARALLELGUARD_RUSTC_TOKEN_MODE=procscan`
+  The wait is bounded (default 600 s, `PARALLELGUARD_RUSTC_WAIT_TIMEOUT_SECS`; a
+  non-positive-integer value uses the default): on timeout rustc is NOT started, a
+  message is printed to stderr and the wrapper exits 124.
+  `PARALLELGUARD_RUSTC_TOKEN_MODE=procscan`
+  forces this stage (`PARALLELGUARD_PROC_ROOT` overrides the scan root).

@@ -34,6 +34,10 @@ build freeze = memory PSI >= 60 で freeze、< 20 で thaw。kill = PSI >= 90 �
   TTL 失効の slot を除去）だけを走らせ、生きている slot（background を含む）は残す。
 - `rustc_token`: `rustc-wrapper` 用のマシン全体トークン（flock / abstract unix socket）。
   上限は env `PARALLELGUARD_RUSTC_TOKENS` か負荷由来の値。rustc の stdio は cargo へそのまま流す。
+  トークン機構が使えないときは、上限なしでは走らせない（`Held::Unenforced` は廃止）。`/proc` を走査して
+  同時 1 本に縮退し、自分より古い wrapper（`/proc/<pid>/stat` の starttime で比較し、同じなら pid が小さい方が古い。
+  stat が読めない他の wrapper は古いとみなす）が生きている間は待つ。`/proc` が走査できない場合も待つ。
+  procscan の待ちは `PARALLELGUARD_RUSTC_WAIT_TIMEOUT_SECS`（既定 600 秒）で打ち切り、rustc を起動せず exit 124 で終わる。
 - `cgroup`: build scope の freeze/thaw 判定（ヒステリシス、測定不能時は thawed→Freeze・frozen→Hold）、
   `memory.high` の書き込み（既存ファイルのみ、無ければ Err）、frozen scope の列挙。
 - `escalation`: 持続的な高負荷の判定（窓・最小サンプル数・カバレッジ）、kill 対象の選択

@@ -1505,3 +1505,53 @@ reason = "使命フィルタ節 (ruling 2026-12-08): 最終 Deny/Ask を KEEP �
 path = "crates/blastguard/src/project_policy.rs"
 doc = "docs/specs/blastguard-policy.md"
 reason = "2b. 禁止事項の一覧 + 7. 追補 (rulings 2026-12-08): after mission::apply resolves Allow, Deny per-repo .claude/settings(.local).json permissions.deny Bash rows (add-only, unreadable ignored), undetermined vars at target-path positions, unquoted globs, sudo/doas/su -c, git-redirect env/flags; reason carries the ! line."
+
+[[spec]]
+path = "crates/parallelguard/src/main.rs"
+doc = "docs/specs/parallelguard.md"
+reason = "'module 責務' main: CLI entry for gate/post/subagent-stop/boundary/status/rustc-wrapper/--protects; gate panic resolves to deny."
+
+[[spec]]
+path = "crates/parallelguard/src/lib.rs"
+doc = "docs/specs/parallelguard.md"
+reason = "'module 責務' lib: public re-export of the modules for tests and reuse."
+
+[[spec]]
+path = "crates/parallelguard/src/load.rs"
+doc = "docs/specs/parallelguard.md"
+reason = "'module 責務' load: PSI/meminfo sampling via harness_core::boundary and admission_limit; unmeasured -> limit 1."
+
+[[spec]]
+path = "crates/parallelguard/src/tool_gate.rs"
+doc = "docs/specs/parallelguard.md"
+reason = "'module 責務' tool_gate: overload_reason / gate_decision / wait_for_headroom; '不変条件' unmeasured load is overload."
+
+[[spec]]
+path = "crates/parallelguard/src/queue.rs"
+doc = "docs/specs/parallelguard.md"
+reason = "'module 責務' queue: cross-session FIFO queue with TTL/dead-owner reclaim and enqueue_front; corrupt state is Err."
+
+[[spec]]
+path = "crates/parallelguard/src/ledger.rs"
+doc = "docs/specs/parallelguard.md"
+reason = "'module 責務' ledger: cross-session subagent ledger, Agent/Task only, sync/background release, reclaim at boundary."
+
+[[spec]]
+path = "crates/parallelguard/src/rustc_token.rs"
+doc = "docs/specs/parallelguard.md"
+reason = "'module 責務' rustc_token: machine-wide rustc-wrapper token (flock / abstract socket), stdio passthrough."
+
+[[spec]]
+path = "crates/parallelguard/src/cgroup.rs"
+doc = "docs/specs/parallelguard.md"
+reason = "'module 責務' cgroup: freeze/thaw hysteresis decision, memory.high write to existing files only, frozen scope listing."
+
+[[spec]]
+path = "crates/parallelguard/src/escalation.rs"
+doc = "docs/specs/parallelguard.md"
+reason = "'module 責務' escalation: sustained-overload detection, kill target selection, rescue note before kill (no note -> no kill)."
+
+[[spec]]
+path = "crates/parallelguard/src/protection.rs"
+doc = "docs/specs/parallelguard.md"
+reason = "'module 責務' protection: --protects declaration text."

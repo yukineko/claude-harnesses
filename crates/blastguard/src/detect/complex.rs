@@ -29,6 +29,7 @@ struct Table {
     text_pipe_sinks: Vec<String>,
     uncertain_command_words: Vec<String>,
     program_verbs: Vec<String>,
+    git_write: Vec<String>,
 }
 
 fn strings(t: &toml::Table, key: &str) -> Option<Vec<String>> {
@@ -73,6 +74,7 @@ fn table() -> Option<&'static Table> {
             text_pipe_sinks: strings(&t, "text_pipe_sinks")?,
             uncertain_command_words: strings(&t, "uncertain_command_words")?,
             program_verbs: strings(&t, "program_verbs")?,
+            git_write: strings(&t, "git_write_subcommands")?,
         })
     })
     .as_ref()
@@ -91,9 +93,17 @@ fn text_tokens(cmd: &str) -> Vec<&str> {
 }
 
 fn is_protected(t: &Table, tok: &str) -> bool {
-    t.protected_prefixes
-        .iter()
-        .any(|p| tok.starts_with(p.as_str()))
+    // `of=/dev/disk0`, `--output=/etc/x`: the value after the first `=` is the path
+    let path = tok.split_once('=').map_or(tok, |(_, v)| v);
+    let path_hit = (path.starts_with('/')
+        && (crate::scope::is_inside_system_dir(path) || path.starts_with("/dev/")))
+        || path == "/"
+        || path == "~"
+        || path.starts_with("~/.");
+    path_hit
+        || t.protected_prefixes
+            .iter()
+            .any(|p| tok.starts_with(p.as_str()))
         || t.protected_contains
             .iter()
             .any(|p| tok.contains(p.as_str()))
@@ -142,9 +152,11 @@ fn text_danger(t: &Table, cmd: &str, unreadable: bool) -> bool {
         .flat_map(|s| s.split("||"))
     {
         let toks = text_tokens(seg);
-        let verb = toks
-            .iter()
-            .any(|w| t.write_verbs.iter().any(|v| v == base(w)));
+        let verb = toks.iter().any(|w| {
+            let b = base(w);
+            t.write_verbs.iter().any(|v| v == b)
+                && (b != "git" || toks.iter().any(|x| t.git_write.iter().any(|g| g == x)))
+        });
         if verb && toks.iter().any(|w| is_protected(t, w)) {
             return true;
         }

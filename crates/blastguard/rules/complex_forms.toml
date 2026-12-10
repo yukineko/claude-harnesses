@@ -43,8 +43,8 @@ write_verbs = [
 
 # What the protected set looks like in the text (a token that starts or contains one of these).
 # Anything starting with `/` or `~` is a path outside the working directory.
-protected_prefixes = ["/", "~"]
-protected_contains = ["=/", "=~", ".git", ".githooks", ".claude", "$", "`", "*"]
+protected_prefixes = []
+protected_contains = [".git", ".githooks", ".claude", "$", "`", "*"]
 protected_words = ["main", "master"]
 
 # Words that are a danger on their own (privilege, or code whose content is not determined).
@@ -81,3 +81,7 @@ program_verbs = [
   "\"+<\"", "\"+>\"", "\"|-\"", "\"-|\"",
   "print >", "print>", "printf >", "printf>", "> \"", ">\"", ">>", "| \"", "|\"", "| '", "|'",
 ]
+
+# `git` is a destructive word only with one of these subcommands in the same command segment
+# (`git log ... --not main` reads, `git push -f origin main` destroys).
+git_write_subcommands = ["push", "branch", "update-ref", "reset", "clean", "checkout", "restore", "switch", "worktree", "rm", "stash", "gc", "reflog", "prune", "filter-branch"]

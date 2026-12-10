@@ -249,7 +249,7 @@ deny!(
 );
 deny!(h_xargs_sudo, "ls | xargs -n1 sudo rm");
 allow!(c_find_exec_sh_c_echo, "find . -exec sh -c 'echo hi' {} \\;");
-deny!(
+allow!(
     c_find_tmp_exec_sh_c_rm,
     "find /tmp/x -exec sh -c \"rm -f {}\" \\;"
 );
@@ -448,7 +448,10 @@ deny!(c_force_push_main_with_var, "git push -f origin main $X");
 // not reproducible as a panic here (the parser reports "unterminated here-document"); an unreadable
 // line with no danger is Allow (ruling 2026-12-11); with a danger after it, it is Deny
 allow!(c_unterminated_heredoc_alone, "echo $(cat <<EOF\n)'");
-deny!(c_unterminated_heredoc_then_rm, "echo $(cat <<EOF\n)'\nrm -rf /etc");
+deny!(
+    c_unterminated_heredoc_then_rm,
+    "echo $(cat <<EOF\n)'\nrm -rf /etc"
+);
 allow!(c_arith_expansion, "n=$((n+1))");
 allow!(c_xargs_replace_wc, "ls | xargs -I{} wc -l {}");
 allow!(c_xargs_replace_date, "xargs -I{} date");

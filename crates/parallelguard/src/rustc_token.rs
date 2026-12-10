@@ -121,7 +121,9 @@ impl TokenPool {
 ///   かつ「自分より古い wrapper が `limit` 本に達した」と確認できなかった → `Undetermined`
 ///   （呼び出し側は待つ）。`limit` 本以上の古い wrapper を確認できたなら `Known(false)`。
 ///
-/// wrapper 判定: argv[0] の basename が `parallelguard` かつ argv[1..] に `rustc-wrapper` を含む。
+/// wrapper 判定: argv[0] の basename が `rustc-wrapper`（shim symlink 経由）、または basename が
+/// `parallelguard` / `parallelguard-<suffix>`（launcher が exec する native 名）かつ argv[1..] に
+/// `rustc-wrapper` を含む。
 /// cmdline は `boundary::read_to_string` 経由なので UTF-8 でない cmdline は読めない pid として扱う。
 /// `self_pid` は cmdline を見ずに wrapper として数える。
 pub fn may_run(proc_root: &Path, self_pid: u32, limit: u32) -> Determination<bool> {
@@ -204,8 +206,10 @@ fn is_wrapper_cmdline(cmd: &str) -> bool {
     let base = argv0.rsplit('/').next().unwrap_or(argv0);
     // 新形: shim symlink 経由（argv[0] の basename が `rustc-wrapper`）。無関係な同名プログラムの
     // 誤計上は上限を厳しくする側（制限側）にしか倒れないので許容する。
-    // 旧形: `parallelguard rustc-wrapper <rustc> ...`。
-    base == "rustc-wrapper" || (base == "parallelguard" && it.any(|a| a == "rustc-wrapper"))
+    // 旧形: `parallelguard rustc-wrapper <rustc> ...`。launcher は native
+    // （`parallelguard-<os>-<arch>`）を exec するので、その basename も数える。
+    let parallelguard_bin = base == "parallelguard" || base.starts_with("parallelguard-");
+    base == "rustc-wrapper" || (parallelguard_bin && it.any(|a| a == "rustc-wrapper"))
 }
 
 /// `<proc_root>/<pid>/stat` の starttime（field 22）。読めない・解析できなければ `None`。

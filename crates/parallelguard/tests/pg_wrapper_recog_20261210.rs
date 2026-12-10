@@ -3,8 +3,8 @@
 //! `may_run` は fake /proc の cmdline から wrapper を数える。どちらかの起動形を数え漏らすと
 //! 上限が効かない（fail-open）。固定する実挙動:
 //! - 新形: argv[0] の basename が `rustc-wrapper`（shim symlink 経由）。
-//! - 旧形: argv[0] の basename が **ちょうど** `parallelguard` かつ argv に `rustc-wrapper`。
-//!   `parallelguard-linux-x86_64` のような basename は認識されない（RED、下の ignore テスト）。
+//! - 旧形: argv[0] の basename が `parallelguard` または `parallelguard-<suffix>`
+//!   （launcher が exec する native 名）かつ argv に `rustc-wrapper`。
 //! - 無関係なプロセス（`/usr/bin/rustc`、bash の引数に文字列が入っているだけ等）は数えない。
 //!   basename が `rustc-wrapper` の無関係プログラムは数える（制限側の誤計上なので許容）。
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
@@ -70,7 +70,6 @@ fn old_form_older_wrapper_blocks_at_limit_1() {
 /// 旧形で basename が `parallelguard-linux-x86_64` の場合。実装は basename == "parallelguard" の
 /// 完全一致なので数え漏らす（fail-open）。
 #[test]
-#[ignore = "RED: 旧形 argv[0] basename `parallelguard-linux-x86_64` を is_wrapper_cmdline が認識せず数え漏らす（上限が効かない）"]
 fn old_form_with_platform_suffixed_binary_is_counted() {
     let d = tempfile::tempdir().unwrap();
     put(d.path(), P1, OLD_FORM_SUFFIXED, 100);

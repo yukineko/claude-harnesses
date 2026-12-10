@@ -71,7 +71,7 @@ build freeze = memory PSI >= 60 で freeze、< 20 で thaw。kill = PSI >= 90 �
   （tmp symlink→rename で原子的。旧 sh スクリプト shim も置換）に書き直す。sh を経由しないのは、dash が名前に `-` を含む
   環境変数（`CARGO_BIN_EXE_precommit-audit` 等）を exec 先へ渡さず rustc で失われるため。バイナリは argv[0] の basename が
   `rustc-wrapper` のとき rustc-wrapper として動く（argv[1..] が rustc と引数）。他 wrapper の数え上げ（`/proc/*/cmdline`）は
-  この新形（argv[0] basename = `rustc-wrapper`）と旧形（`parallelguard rustc-wrapper ...`）の両方を wrapper と認識する。
+  この新形（argv[0] basename = `rustc-wrapper`）と旧形（`parallelguard rustc-wrapper ...`。argv[0] basename は `parallelguard` または launcher が exec する `parallelguard-<os>-<arch>`）の両方を wrapper と認識する。
   native バイナリが無いときは shim を書かず events.jsonl に「shim」を残す。SessionStart 以外では書かない。
   失敗しても exit 0 で events.jsonl に「shim」を残す。
 - `parallelguard cargo-setup`: `$CARGO_HOME/config.toml`（既定 `~/.cargo`）の `[build] rustc-wrapper` に shim の

@@ -1,37 +1,4 @@
 [[task]]
-id = "363728fc"
-title = "scratchpad 内 rm -rf / git clean と自分の symlink 本体の rm が Deny される誤検知を直す"
-project = "/Users/yuki/src/harness"
-project_unresolved = false
-tags = [
-    "false-positive",
-    "blastguard",
-]
-touched_files = []
-status = "failed"
-notes = """
-stale RED triage 2026-12-08。rm -rf <scratchpad>/build, git clean -ffdx (scratchpad fixture), rm m (symlink 本体) が Deny。subagent と main 再実行でも 'former Ask, denied for autonomous operation ... confined to /private/tmp' (relay bgr-7c5a412f1b69)。根拠 deletion-and-scratch / false-positives-not-tolerated。RED: scratchpad_and_symlink_rm_fp_red_20261208.rs。
-修正は dd038e8bd で main 統合済み。ただし RED テスト scratchpad_and_symlink_rm_fp_red_20261208 は fixture が /private/tmp 直書きで Linux では NotFound となり実物で GREEN を観測できない（/tmp 置換コピーでは 4/4 pass）。00c6b369 の可搬化後に再測定して done にする"""
-created_at = 1796668558
-updated_at = 1796700535
-defer_until = 1796873335
-weight = 0.0
-issue_number = 2092
-issue_url = "https://github.com/yukineko/claude-harnesses/issues/2092"
-rev = 1
-
-[task.repro]
-outcome = "reproduced"
-cmd = "cargo test -p blastguard --test scratchpad_and_symlink_rm_fp_red_20261208 -- --include-ignored"
-rev = "7999b8b1f62cbcef7ef64993dee7d03a09ad90fb"
-observed_at = 1796668558
-detail = """
-exit 101: rd v0.2.1498 (/Users/yuki/src/.harness-worktrees/stale-reds-triage/crates/blastguard)
-    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.44s
-     Running tests/scratchpad_and_symlink_rm_fp_red_20261208.rs (target/debug/deps/scratchpad_and_symlink_rm_fp_red_20261208-854cb2632d0a5316)
-error: test failed, to rerun pass `-p blastguard --test scratchpad_and_symlink_rm_fp_red_20261208`"""
-
-[[task]]
 id = "00c6b369"
 title = "blastguard tests hardcode /private/tmp/claude-wt-verify and cannot run on Linux (10 files)"
 project = "/home/hiroyuki_nakayama/src/harness"
@@ -63,39 +30,6 @@ exit 101: 1s
     Finished `test` profile [unoptimized + debuginfo] target(s) in 1.16s
      Running tests/verifier_badf720d_r1_20261129.rs (target/debug/deps/verifier_badf720d_r1_20261129-6e266f1890d69311)
 error: test failed, to rerun pass `-p blastguard --test verifier_badf720d_r1_20261129`"""
-
-[[task]]
-id = "510959e9"
-title = "blastguard: 使命フィルタ(0.2.1520)で陳腐化した旧挙動ピンのテスト(数百ファイル)を新方針へ付け直す・削除する"
-project = "/home/hiroyuki_nakayama/src/harness"
-project_unresolved = false
-tags = [
-    "blastguard",
-    "false-positive",
-    "stale-test",
-    "p2",
-]
-touched_files = []
-status = "failed"
-notes = """
-2026-12-08 ruling(使命フィルタ: system/保護/main 破壊のみ Deny、他 Allow、Ask 撤去)以降、Bash 編集 deny・Ask 期待・他 project 書き込み deny 等(旧 false-positive を正としていた期待値)を固定した既存テストが赤。dd038e8bd 時点の測定で新規失敗 37 件、23ab2d462 以降は未測定で更に増える見込み。tests/support/neutral_base.rs の校正も変更済み。残課題: rm-dotgit-link が KEEP(裁定は Allow)、protected 系 Ask の一部(workflow-file 等)が Allow 化、history-rewrite が Allow。
-ユーザー判断 2026-12-08: 全件実行は nightly の役目。次の nightly の失敗一覧を元に付け直し・削除する"""
-created_at = 1796704388
-updated_at = 1796708081
-defer_until = 1796880881
-weight = 0.0
-rev = 1
-
-[task.repro]
-outcome = "reproduced"
-cmd = "cargo test -p blastguard --test backlog_20261113_heredoc_body_fp"
-rev = "5c305e3ab14ae142cb98a0acc5d1683382a45fc3"
-observed_at = 1796704388
-detail = """
-exit 101: piling blastguard v0.2.1520 (/home/hiroyuki_nakayama/src/.harness-worktrees/session-c6019131/crates/blastguard)
-    Finished `test` profile [unoptimized + debuginfo] target(s) in 34.52s
-     Running tests/backlog_20261113_heredoc_body_fp.rs (target/debug/deps/backlog_20261113_heredoc_body_fp-a49fe67d12af66ff)
-error: test failed, to rerun pass `-p blastguard --test backlog_20261113_heredoc_body_fp`"""
 
 [[task]]
 id = "8cb24a67"

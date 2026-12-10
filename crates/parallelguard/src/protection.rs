@@ -15,33 +15,27 @@
 use harness_core::gate::Protection;
 
 pub const PROTECTION: Protection = Protection {
-    protects: "NOT ACTIVE: enablement parked by user ruling 2026-08-28 \
-        (scripts/parked-plugins.json). While parked it is not \
-        enabled in ~/.claude/settings.json, so none of its hooks fire and \
-        nothing is capped; unparking must update this statement. When enabled, it would protect the host machine's \
-        responsiveness within one Claude Code session: the number of Bash \
-        shells and of Task/Agent subagents actually in flight at once (two \
-        separate pools, 3 each; HARNESS_MAX_PARALLEL may lower the cap, never \
-        raise it).",
-    against: "A fan-out wide enough to overload the host - a batch of \
-        parallel Bash calls, or a skill spawning one subagent per shard. When \
-        enabled, its PreToolUse hook on Bash|Task|Agent (hooks/hooks.json, \
-        `parallelguard acquire`) denies the call that would exceed the cap \
-        (src/model.rs Inflight::acquire, live >= cap), and also denies when \
-        the count cannot be established: an unparseable payload, a ledger \
-        lock or read failure, a failed ledger write, a panic (src/main.rs \
-        decide, cmd_acquire), or a missing platform binary (bin/parallelguard \
-        launcher). PostToolUse releases the slot; SessionStart, \
-        UserPromptSubmit and Stop clear the ledger. It does not bound Bash run \
-        with run_in_background: true, whose slot is released as soon as the \
-        call returns.",
-    grounds: "Rationale, not a recorded incident: src/main.rs module doc - \
-        'Freezing this machine takes one thing: too many processes at once', \
-        and before this gate the only bound was a sentence in a SKILL.md \
-        asking the model to send at most N. Commit b4b13b6f records the gap it \
-        closed: the earlier cap (483a0d6e) was a planning-side cap that never \
-        counted the Bash calls and subagents actually in flight. \
-        Deny-when-undetermined is grounded in src/main.rs cmd_acquire: a \
-        PreToolUse hook that exits 0 with no output, or panics (exit 101, a \
-        non-blocking hook error), is an allow.",
+    protects: "NOT ACTIVE until the plugin is enabled: enablement parked by user ruling \
+        2026-08-28 (scripts/parked-plugins.json); while parked none of its hooks fire and \
+        nothing is gated. When enabled, it protects the host machine's responsiveness from \
+        overload: every tool call is held back while the machine is overloaded (any PSI some \
+        avg10 >= 60.0 or MemAvailable < 1048576 KiB), and Task/Agent subagent launches share \
+        one machine-wide ledger whose size comes from the measured load \
+        (src/load.rs admission_limit). Bash calls are not counted.",
+    against: "A machine driven into overload - a fan-out of subagents across sessions, or \
+        any tool call issued while PSI or memory is already past the limit. When enabled, \
+        its PreToolUse hook on every tool (hooks/hooks.json, `parallelguard gate`) waits up \
+        to PARALLELGUARD_WAIT_BUDGET_MS (default 5000 ms) for headroom and otherwise denies \
+        with a message asking to retry (src/tool_gate.rs wait_for_headroom); it also denies \
+        when the load cannot be measured, the payload cannot be parsed, the ledger cannot be \
+        locked, read or written, a panic occurs (src/main.rs cmd_gate), or the platform \
+        binary is missing (bin/parallelguard launcher). PostToolUse(Agent|Task), SubagentStop \
+        and the turn-boundary hooks only release or reclaim slots; a background subagent \
+        keeps its slot until SubagentStop, a dead owner or the 6 h TTL.",
+    grounds: "Rationale, not a recorded incident: user ruling 2026-12-10 \
+        (parallelguard-load-redesign) replaced the per-session Bash/subagent count with \
+        a load-based gate. Deny-when-undetermined is grounded in src/main.rs cmd_gate and \
+        src/tool_gate.rs overload_reason: a PreToolUse hook that exits 0 with no output, or \
+        panics (exit 101, a non-blocking hook error), is an allow, so an unmeasurable load \
+        is treated as overload.",
 };

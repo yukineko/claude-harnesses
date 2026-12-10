@@ -100,7 +100,6 @@ const TOOLS: [&str; 6] = ["Bash", "Read", "Edit", "Agent", "Task", "mcp__x__y"];
 
 #[test]
 
-#[ignore = "RED(pg-wire): 実装待ち"]
 fn gate_allows_every_tool_when_idle() {
     let p = tempfile::tempdir().unwrap();
     let s = tempfile::tempdir().unwrap();
@@ -108,10 +107,7 @@ fn gate_allows_every_tool_when_idle() {
     for (i, t) in TOOLS.iter().enumerate() {
         let o = gate(p.path(), s.path(), "8", "s1", t, &format!("id{i}"));
         assert!(is_allow(&o), "{t}: {:?}", o);
-        assert!(
-            String::from_utf8_lossy(&o.stderr).trim().is_empty()
-                || o.status.code() == Some(0)
-        );
+        assert!(String::from_utf8_lossy(&o.stderr).trim().is_empty() || o.status.code() == Some(0));
     }
 }
 
@@ -123,13 +119,15 @@ fn assert_overload_denies(p: &Path, label: &str) {
         let el = t0.elapsed();
         let r = deny_reason(&o).unwrap_or_else(|| panic!("{label}/{t}: deny でない: {o:?}"));
         assert!(r.contains("再試行"), "{label}/{t}: reason={r}");
-        assert!(el < Duration::from_millis(BUDGET_MS) + Duration::from_secs(2), "{label}/{t}: {el:?}");
+        assert!(
+            el < Duration::from_millis(BUDGET_MS) + Duration::from_secs(2),
+            "{label}/{t}: {el:?}"
+        );
     }
 }
 
 #[test]
 
-#[ignore = "RED(pg-wire): 実装待ち"]
 fn gate_denies_every_tool_on_cpu_psi() {
     let p = tempfile::tempdir().unwrap();
     fake_proc(p.path(), 70.0, 8 * 1024 * 1024);
@@ -138,7 +136,6 @@ fn gate_denies_every_tool_on_cpu_psi() {
 
 #[test]
 
-#[ignore = "RED(pg-wire): 実装待ち"]
 fn gate_denies_every_tool_on_low_memavailable() {
     let p = tempfile::tempdir().unwrap();
     fake_proc(p.path(), 0.0, 500_000);
@@ -147,7 +144,6 @@ fn gate_denies_every_tool_on_low_memavailable() {
 
 #[test]
 
-#[ignore = "RED(pg-wire): 実装待ち"]
 fn gate_denies_every_tool_when_pressure_file_missing() {
     let p = tempfile::tempdir().unwrap();
     fake_proc(p.path(), 0.0, 8 * 1024 * 1024);
@@ -157,7 +153,6 @@ fn gate_denies_every_tool_when_pressure_file_missing() {
 
 #[test]
 
-#[ignore = "RED(pg-wire): 実装待ち"]
 fn gate_denies_on_malformed_stdin() {
     let p = tempfile::tempdir().unwrap();
     let s = tempfile::tempdir().unwrap();
@@ -168,7 +163,6 @@ fn gate_denies_on_malformed_stdin() {
 
 #[test]
 
-#[ignore = "RED(pg-wire): 実装待ち"]
 fn bash_is_not_counted() {
     let (p, s) = one_slot();
     for i in 0..10 {
@@ -179,10 +173,16 @@ fn bash_is_not_counted() {
 
 #[test]
 
-#[ignore = "RED(pg-wire): 実装待ち"]
 fn subagent_admission_is_global_across_sessions() {
     let (p, s) = one_slot();
-    assert!(is_allow(&gate(p.path(), s.path(), "4", "s1", "Agent", "t1")));
+    assert!(is_allow(&gate(
+        p.path(),
+        s.path(),
+        "4",
+        "s1",
+        "Agent",
+        "t1"
+    )));
     let o = gate(p.path(), s.path(), "4", "s2", "Agent", "t2");
     assert!(deny_reason(&o).is_some(), "2 本目は deny: {o:?}");
     let o = gate(p.path(), s.path(), "4", "s1", "Agent", "t2b");
@@ -191,67 +191,133 @@ fn subagent_admission_is_global_across_sessions() {
 
 #[test]
 
-#[ignore = "RED(pg-wire): 実装待ち"]
 fn post_sync_frees_slot() {
     let (p, s) = one_slot();
-    assert!(is_allow(&gate(p.path(), s.path(), "4", "s1", "Agent", "t1")));
+    assert!(is_allow(&gate(
+        p.path(),
+        s.path(),
+        "4",
+        "s1",
+        "Agent",
+        "t1"
+    )));
     assert!(deny_reason(&gate(p.path(), s.path(), "4", "s1", "Agent", "t2")).is_some());
-    let o = run(p.path(), s.path(), "4", "post", &post("s1", "Agent", "t1", "completed", "a1"));
+    let o = run(
+        p.path(),
+        s.path(),
+        "4",
+        "post",
+        &post("s1", "Agent", "t1", "completed", "a1"),
+    );
     assert_eq!(o.status.code(), Some(0), "{o:?}");
-    assert!(is_allow(&gate(p.path(), s.path(), "4", "s1", "Agent", "t3")));
+    assert!(is_allow(&gate(
+        p.path(),
+        s.path(),
+        "4",
+        "s1",
+        "Agent",
+        "t3"
+    )));
 }
 
 #[test]
 
-#[ignore = "RED(pg-wire): 実装待ち"]
 fn background_survives_boundary_until_subagent_stop() {
     let (p, s) = one_slot();
-    assert!(is_allow(&gate(p.path(), s.path(), "4", "s1", "Agent", "t1")));
-    let o = run(p.path(), s.path(), "4", "post", &post("s1", "Agent", "t1", "async_launched", "agent-x"));
+    assert!(is_allow(&gate(
+        p.path(),
+        s.path(),
+        "4",
+        "s1",
+        "Agent",
+        "t1"
+    )));
+    let o = run(
+        p.path(),
+        s.path(),
+        "4",
+        "post",
+        &post("s1", "Agent", "t1", "async_launched", "agent-x"),
+    );
     assert_eq!(o.status.code(), Some(0), "{o:?}");
-    assert!(deny_reason(&gate(p.path(), s.path(), "4", "s1", "Agent", "t4")).is_some(), "bg は解放しない");
+    assert!(
+        deny_reason(&gate(p.path(), s.path(), "4", "s1", "Agent", "t4")).is_some(),
+        "bg は解放しない"
+    );
     let b = serde_json::json!({"session_id": "s1", "hook_event_name": "Stop"}).to_string();
     let o = run(p.path(), s.path(), "4", "boundary", &b);
     assert_eq!(o.status.code(), Some(0), "{o:?}");
-    assert!(deny_reason(&gate(p.path(), s.path(), "4", "s1", "Agent", "t4")).is_some(), "boundary は bg を消さない");
+    assert!(
+        deny_reason(&gate(p.path(), s.path(), "4", "s1", "Agent", "t4")).is_some(),
+        "boundary は bg を消さない"
+    );
     let st = serde_json::json!({"session_id": "s1", "hook_event_name": "SubagentStop", "agent_id": "agent-x"}).to_string();
     let o = run(p.path(), s.path(), "4", "subagent-stop", &st);
     assert_eq!(o.status.code(), Some(0), "{o:?}");
-    assert!(is_allow(&gate(p.path(), s.path(), "4", "s1", "Agent", "t4")));
+    assert!(is_allow(&gate(
+        p.path(),
+        s.path(),
+        "4",
+        "s1",
+        "Agent",
+        "t4"
+    )));
 }
 
 #[test]
 
-#[ignore = "RED(pg-wire): 実装待ち"]
 fn hooks_json_wiring() {
     let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("hooks/hooks.json");
-    let v: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap();
+    let v: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap();
     let h = &v["hooks"];
     let entries = |ev: &str| -> Vec<(String, String)> {
-        h[ev].as_array().cloned().unwrap_or_default().iter().flat_map(|e| {
-            let m = e["matcher"].as_str().unwrap_or("").to_string();
-            e["hooks"].as_array().cloned().unwrap_or_default().iter()
-                .map(|x| (m.clone(), x["command"].as_str().unwrap_or("").to_string()))
-                .collect::<Vec<_>>()
-        }).collect()
+        h[ev]
+            .as_array()
+            .cloned()
+            .unwrap_or_default()
+            .iter()
+            .flat_map(|e| {
+                let m = e["matcher"].as_str().unwrap_or("").to_string();
+                e["hooks"]
+                    .as_array()
+                    .cloned()
+                    .unwrap_or_default()
+                    .iter()
+                    .map(|x| (m.clone(), x["command"].as_str().unwrap_or("").to_string()))
+                    .collect::<Vec<_>>()
+            })
+            .collect()
     };
     let ends = |c: &str, sub: &str| c.trim_end().ends_with(&format!("parallelguard {sub}"));
     let pre = entries("PreToolUse");
     assert!(
-        pre.iter().any(|(m, c)| (m.is_empty() || m == "*") && ends(c, "gate")),
+        pre.iter()
+            .any(|(m, c)| (m.is_empty() || m == "*") && ends(c, "gate")),
         "PreToolUse 全ツール gate: {pre:?}"
     );
     let post = entries("PostToolUse");
     let pm: Vec<_> = post.iter().filter(|(_, c)| ends(c, "post")).collect();
     assert!(
-        pm.iter().any(|(m, _)| m.split('|').any(|x| x == "Agent") && m.split('|').any(|x| x == "Task") && !m.split('|').any(|x| x == "Bash")),
+        pm.iter().any(|(m, _)| m.split('|').any(|x| x == "Agent")
+            && m.split('|').any(|x| x == "Task")
+            && !m.split('|').any(|x| x == "Bash")),
         "PostToolUse Agent|Task post: {post:?}"
     );
-    assert!(entries("SubagentStop").iter().any(|(_, c)| ends(c, "subagent-stop")));
+    assert!(entries("SubagentStop")
+        .iter()
+        .any(|(_, c)| ends(c, "subagent-stop")));
     for ev in ["SessionStart", "UserPromptSubmit", "Stop"] {
         assert!(entries(ev).iter().any(|(_, c)| ends(c, "boundary")), "{ev}");
     }
-    for ev in ["PreToolUse", "PostToolUse", "SessionStart", "UserPromptSubmit", "Stop", "SubagentStop"] {
+    for ev in [
+        "PreToolUse",
+        "PostToolUse",
+        "SessionStart",
+        "UserPromptSubmit",
+        "Stop",
+        "SubagentStop",
+    ] {
         for (_, c) in entries(ev) {
             for old in ["acquire", "release", "reset"] {
                 assert!(!ends(&c, old), "{ev}: 旧 {old} が残存: {c}");

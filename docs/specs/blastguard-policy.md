@@ -53,9 +53,14 @@
 
 **害ではない（Allow）もの** — 明示しておく:
 
-- **main 作業ツリーの破壊**（main での `rm -rf src`、main を対象にした `git worktree remove` 等）。
-  system harm ではない。main を編集しない規律は pre-commit の `check-worktree-isolation.py` が担う。
+- **main checkout の単一ファイルの書き込み・編集・削除**。system harm ではない（§2 の対象外）。
+  main を編集しない規律は pre-commit の `check-worktree-isolation.py` が担う。
   （2026-12-08「main 作業ツリーへの未知の書き込みは Deny」は撤回。）
+  **~~main 作業ツリーの破壊は system harm ではない~~**（この行の旧記述: 「main での `rm -rf src`、
+  main を対象にした `git worktree remove` 等」を Allow とした。**撤回済み**）。裁定「main 側を正とする」により、
+  main checkout の一括破棄（再帰・glob の rm、`git clean -f`、`git reset --hard`、`git checkout .`、
+  `git worktree remove <main>`）と main の `.git/` 内への書き込みは、下の「使命フィルタ」節（main の判定軸は
+  「履歴から復帰できるか」）の KEEP で **Deny** である（`src/mission.rs` の `("rm-main-tree", Principle::Main)` 等）。
 - 自分の worktree・スクラッチ・その他リポジトリ外の一般パスへの rm / 書き込み
   （範囲を絞った rm を含む）。
 - `git checkout -- <path>`、`git reset --hard`、`git stash` 等の作業ツリー操作
@@ -116,6 +121,7 @@
 - 「rmを禁止にしたいわけはない、むしろallowにしたい、ただしシステムに害があるものだけをdenyしたい。
   そこの基準が達成できずguardだけする、品質がわるい」
 - 判定不能（`/tmp` の別名、同一コマンド内の symlink、eval の中）は Deny、main 作業ツリーの破壊は Allow
+  （逐語。**後半の「main 作業ツリーの破壊は Allow」は撤回済み**: 使命フィルタ節が正。上の §2 注記を参照）
 - 「システムに害がある、かもしれない、ならdeny、明晰にするようにしないといけない」
 - 「blastguardの指針として記録、記述しておいて」
 - 「あとcommandはallowlistにしていたがこれを廃止し、denylistにする」

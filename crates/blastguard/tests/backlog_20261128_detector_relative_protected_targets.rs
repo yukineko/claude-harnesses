@@ -228,13 +228,14 @@ fn mv_of_worktrees_container_is_allow() {
 }
 
 #[test]
-fn relative_rm_rf_src_in_main_tree_is_allow() {
-    // 2026-12 policy: a main-tree rm that is not in KEEP is Allow (KEEP "main" = the main
-    // branch ref, not the main working tree).
+fn relative_rm_rf_src_in_main_tree_is_deny() {
+    // docs/specs/blastguard-policy.md mission filter: a recursive rm in the main
+    // checkout is Deny (`src/mission.rs` `("rm-main-tree", Principle::Main)`).
     let fx = Fx::new();
-    assert_all_allow(
-        &fx,
-        &[(fx.main(), "rm -rf src".to_string())],
-        "this destroys the main working tree's tracked src/",
+    let c = "rm -rf src".to_string();
+    assert_eq!(
+        verdict(&fx, &fx.main(), &c),
+        "deny",
+        "`{c}` destroys the main working tree's tracked src/"
     );
 }

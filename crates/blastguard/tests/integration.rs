@@ -232,6 +232,13 @@ fn find_exec_shell_rm_is_denied_only_over_a_system_tree() {
         stdout.contains(r#""permissionDecision":"deny""#),
         "find -delete over a system directory must be denied, got stdout: {stdout}"
     );
+    let payload = r#"{"hook_event_name":"PreToolUse","tool_name":"Bash","tool_input":{"command":"find /usr -exec sh -c \"rm {}\" \\;"}}"#;
+    let (code, stdout) = run(payload);
+    assert_eq!(code, 0, "hook must always exit 0");
+    assert!(
+        stdout.contains(r#""permissionDecision":"deny""#),
+        "find -exec sh -c with rm over a system tree must be denied, got stdout: {stdout}"
+    );
 }
 
 // ── shell-eval bypass: ALLOW (silent) cases ──────────────────────────────────
@@ -384,6 +391,17 @@ fn recursive_copy_into_dot_claude_is_allowed() {
     assert!(
         !stdout.contains(r#""permissionDecision""#),
         "a recursive landing into .claude/ is Allow, got: {stdout}"
+    );
+}
+
+#[test]
+fn recursive_copy_into_githooks_is_denied() {
+    // `.githooks/` is a protected gate (docs/specs/blastguard-policy.md 2): an
+    // unmodelled recursive landing there is Deny, unlike `.claude/` (Allow).
+    let stdout = bash_hook("cp -r evildir/ .githooks/");
+    assert!(
+        stdout.contains(r#""permissionDecision":"deny""#),
+        "a recursive landing into .githooks/ must be denied, got: {stdout}"
     );
 }
 

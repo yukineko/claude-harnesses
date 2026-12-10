@@ -226,7 +226,24 @@ pub const WAIT_TIMEOUT_EXIT: i32 = 124;
 /// 起動できなければ非 0（127）。シグナル死は 128 + signal。
 #[must_use]
 pub fn run_wrapper(pool: &TokenPool, timeout: Duration, argv: &[OsString]) -> i32 {
-    let Some((prog, args)) = argv.split_first() else {
+    run_wrapper_scoped(pool, timeout, argv, &[])
+}
+
+/// [`run_wrapper`] と同じだが、順番が来たら `prefix`（空なら scope なし）を `argv` の前に付けて
+/// 起動する（`systemd-run --user --scope ... -- <rustc> <args>`、`crate::scope`）。
+/// 終了コードは透過する。
+#[must_use]
+pub fn run_wrapper_scoped(
+    pool: &TokenPool,
+    timeout: Duration,
+    argv: &[OsString],
+    prefix: &[OsString],
+) -> i32 {
+    if argv.is_empty() {
+        return 127;
+    }
+    let full: Vec<&OsString> = prefix.iter().chain(argv.iter()).collect();
+    let Some((prog, args)) = full.split_first() else {
         return 127;
     };
     let me = std::process::id();
@@ -252,7 +269,7 @@ pub fn run_wrapper(pool: &TokenPool, timeout: Duration, argv: &[OsString]) -> i3
     // rustc-wrapper は rustc の stdout/stderr を cargo にそのまま流し、終了コードを
     // そのまま返す必要がある。出力を取り込む `harness_core::boundary::run` では
     // cargo の診断ストリームが変わるため使えない。起動失敗（Err）は 127 = 非 0（制限側）。
-    match Command::new(prog).args(args).status() {
+    match Command::new(prog).args(args.iter().copied()).status() {
         Ok(st) => st.code().unwrap_or_else(|| signal_code(&st)),
         Err(_) => 127,
     }

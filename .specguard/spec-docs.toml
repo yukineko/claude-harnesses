@@ -1555,3 +1555,13 @@ reason = "'module 責務' escalation: sustained-overload detection, kill target 
 path = "crates/parallelguard/src/protection.rs"
 doc = "docs/specs/parallelguard.md"
 reason = "'module 責務' protection: --protects declaration text."
+
+[[spec]]
+path = "crates/parallelguard/src/scope.rs"
+doc = "docs/specs/parallelguard.md"
+reason = "'W2: rustc を build 用 cgroup scope に入れる': systemd-run scope launch plan, probe with 60s cache, degrade to limit 1 when scope is unusable."
+
+[[spec]]
+path = "crates/parallelguard/src/shim.rs"
+doc = "docs/specs/parallelguard.md"
+reason = "'W2' shim bullet: stable rustc-wrapper shim rewritten at SessionStart (tmp->rename, 755, safe quoting) and `cargo-setup` registering it in $CARGO_HOME/config.toml."

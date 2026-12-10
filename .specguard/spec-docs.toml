@@ -1527,6 +1527,11 @@ doc = "docs/specs/parallelguard.md"
 reason = "'module 責務' load: PSI/meminfo sampling via harness_core::boundary and admission_limit; unmeasured -> limit 1."
 
 [[spec]]
+path = "crates/parallelguard/src/load_macos.rs"
+doc = "docs/specs/parallelguard.md"
+reason = "'macOS の負荷測定': cpu / memory / disk measured from sysctl and ioreg, mapped onto the PSI scale; unmeasured -> None."
+
+[[spec]]
 path = "crates/parallelguard/src/tool_gate.rs"
 doc = "docs/specs/parallelguard.md"
 reason = "'module 責務' tool_gate: overload_reason / gate_decision / wait_for_headroom; '不変条件' unmeasured load is overload."

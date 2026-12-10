@@ -1,8 +1,8 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
-//! RED (flow-reds-20261211, user requirement): on macOS parallelguard must actually MEASURE
-//! cpu / memory / disk load. Today `/proc/pressure` does not exist there, so every sample is
-//! "cannot measure" and every PreToolUse call is refused with 「PSI cpu を測定できない」 --
-//! the whole session is blocked. Turning the gate off on macOS is NOT an acceptable fix.
+//! User requirement (2026-12-11): on macOS parallelguard must actually MEASURE cpu / memory /
+//! disk load. Before 0.1.51 every sample there was "cannot measure" (no `/proc/pressure`) and
+//! every PreToolUse call was refused with 「PSI cpu を測定できない」 -- the whole session was
+//! blocked. Turning the gate off on macOS is NOT an acceptable fix.
 //!
 //! Path: the real binary (CARGO_BIN_EXE_parallelguard), run with the exact PreToolUse
 //! subcommand taken from `hooks/hooks.json`, isolated HOME / state dir, every child bounded.
@@ -51,7 +51,10 @@ fn pretooluse_args() -> Vec<String> {
         .to_string();
     let mut it = cmd.split_whitespace();
     let launcher = it.next().unwrap();
-    assert!(launcher.ends_with("/bin/parallelguard"), "unexpected launcher: {cmd}");
+    assert!(
+        launcher.ends_with("/bin/parallelguard"),
+        "unexpected launcher: {cmd}"
+    );
     it.map(str::to_string).collect()
 }
 
@@ -115,31 +118,41 @@ fn field<'a>(line: &'a str, key: &str) -> &'a str {
 
 #[cfg(target_os = "macos")]
 #[test]
-#[ignore = "RED(pg-macos): idle Mac: every PreToolUse is refused (PSI cpu を測定できない)"]
 fn macos_idle_machine_ordinary_bash_call_is_not_blocked() {
     let d = Dir::new("idle");
     let mut c = base(&d, &pretooluse_args());
     let o = bounded::run_bounded(&mut c, bash_payload().as_bytes(), bounded::HOOK_DEADLINE);
-    assert!(!blocked(&o), "an ordinary Bash call was blocked on an idle Mac: {}", show(&o));
+    assert!(
+        !blocked(&o),
+        "an ordinary Bash call was blocked on an idle Mac: {}",
+        show(&o)
+    );
 }
 
 #[cfg(target_os = "macos")]
 #[test]
-#[ignore = "RED(pg-macos): cpu load is UNKNOWN(測定不能) on macOS"]
 fn macos_cpu_load_is_measured() {
     let d = Dir::new("cpu");
     let l = status_load_line(&d);
-    assert!(!field(&l, "cpu").starts_with("UNKNOWN"), "cpu unmeasured: {l}");
-    assert!(field(&l, "cpu").parse::<f64>().is_ok(), "cpu not a number: {l}");
+    assert!(
+        !field(&l, "cpu").starts_with("UNKNOWN"),
+        "cpu unmeasured: {l}"
+    );
+    assert!(
+        field(&l, "cpu").parse::<f64>().is_ok(),
+        "cpu not a number: {l}"
+    );
 }
 
 #[cfg(target_os = "macos")]
 #[test]
-#[ignore = "RED(pg-macos): memory load / MemAvailable is UNKNOWN(測定不能) on macOS"]
 fn macos_memory_load_is_measured() {
     let d = Dir::new("mem");
     let l = status_load_line(&d);
-    assert!(!field(&l, "memory").starts_with("UNKNOWN"), "memory pressure unmeasured: {l}");
+    assert!(
+        !field(&l, "memory").starts_with("UNKNOWN"),
+        "memory pressure unmeasured: {l}"
+    );
     let avail = field(&l, "MemAvailable(KiB)");
     assert!(
         avail.parse::<u64>().map(|k| k > 0).unwrap_or(false),
@@ -149,12 +162,17 @@ fn macos_memory_load_is_measured() {
 
 #[cfg(target_os = "macos")]
 #[test]
-#[ignore = "RED(pg-macos): disk (io) load is UNKNOWN(測定不能) on macOS"]
 fn macos_disk_load_is_measured() {
     let d = Dir::new("disk");
     let l = status_load_line(&d);
-    assert!(!field(&l, "io").starts_with("UNKNOWN"), "disk io unmeasured: {l}");
-    assert!(field(&l, "io").parse::<f64>().is_ok(), "io not a number: {l}");
+    assert!(
+        !field(&l, "io").starts_with("UNKNOWN"),
+        "disk io unmeasured: {l}"
+    );
+    assert!(
+        field(&l, "io").parse::<f64>().is_ok(),
+        "io not a number: {l}"
+    );
 }
 
 // ---- controls: pass today, must keep passing (fake proc root, any platform) -----------
@@ -179,7 +197,8 @@ fn fake_proc(dir: &Path, cpu: Option<f64>, mem_kib: u64) {
 
 fn gate_with_proc(d: &Dir, proc_root: &Path) -> Output {
     let mut c = base(d, &pretooluse_args());
-    c.env("PARALLELGUARD_PROC_ROOT", proc_root).env("PARALLELGUARD_CORES", "8");
+    c.env("PARALLELGUARD_PROC_ROOT", proc_root)
+        .env("PARALLELGUARD_CORES", "8");
     bounded::run_bounded(&mut c, bash_payload().as_bytes(), bounded::HOOK_DEADLINE)
 }
 
@@ -207,7 +226,11 @@ fn control_low_memory_still_blocks() {
     let p = d.0.join("proc");
     fake_proc(&p, Some(0.0), 1_000);
     let o = gate_with_proc(&d, &p);
-    assert!(blocked(&o), "MemAvailable 1000 KiB must block: {}", show(&o));
+    assert!(
+        blocked(&o),
+        "MemAvailable 1000 KiB must block: {}",
+        show(&o)
+    );
 }
 
 #[test]
@@ -216,5 +239,9 @@ fn control_truly_unmeasurable_is_still_restrictive() {
     let p = d.0.join("proc");
     fake_proc(&p, None, 8_000_000); // pressure/cpu missing: the measurement truly fails
     let o = gate_with_proc(&d, &p);
-    assert!(blocked(&o), "an unmeasurable cpu must stay a block: {}", show(&o));
+    assert!(
+        blocked(&o),
+        "an unmeasurable cpu must stay a block: {}",
+        show(&o)
+    );
 }

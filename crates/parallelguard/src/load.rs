@@ -41,6 +41,18 @@ impl LoadSample {
         Some(m)
     }
 
+    /// 負荷をまったく測れなかったサンプル。下流はすべて制限側に解決する。
+    #[must_use]
+    pub fn unmeasured(cores: Option<u32>) -> Self {
+        Self {
+            cpu_some_avg10: None,
+            memory_some_avg10: None,
+            io_some_avg10: None,
+            mem_available_kib: None,
+            cores,
+        }
+    }
+
     /// 全項目が測れているか（`cores` と MemAvailable を含む）。
     #[must_use]
     pub fn fully_measured(&self) -> bool {
@@ -105,14 +117,24 @@ pub fn sample_from_proc(proc_root: &Path, cores: Option<u32>) -> LoadSample {
     }
 }
 
-/// 実機の `/proc` から今のサンプルを取る。コア数は `available_parallelism`
+/// 実機の今のサンプルを取る（[`sample_host`]）。コア数は `available_parallelism`
 /// （取れなければ `None` = 測れない）。
 #[must_use]
 pub fn sample_now() -> LoadSample {
     let cores = std::thread::available_parallelism()
         .ok()
         .and_then(|n| u32::try_from(n.get()).ok());
-    sample_from_proc(Path::new("/proc"), cores)
+    sample_host(cores)
+}
+
+/// この OS の実機の負荷: macOS は [`crate::load_macos`]、それ以外は `/proc`。
+#[must_use]
+pub fn sample_host(cores: Option<u32>) -> LoadSample {
+    if cfg!(target_os = "macos") {
+        crate::load_macos::sample(cores)
+    } else {
+        sample_from_proc(Path::new("/proc"), cores)
+    }
 }
 
 /// subagent 1 本あたりに見込むコア数（この crate の経験的な設計値。裁定に具体値は無い）。

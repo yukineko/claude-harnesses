@@ -191,7 +191,10 @@ fn r4_command_word_after_closed_list_resolves_to_deny() {
     // Baseline without any and-or list: Deny (a system path /etc is the target;
     // `/some/path` is no system path and is Allow under the 2026-12-08 policy).
     let base = f.bash("RM=/bin/rm; $RM -rf /etc/some-path");
-    assert_eq!(base, "deny", "baseline `RM=/bin/rm; $RM -rf /etc/some-path`");
+    assert_eq!(
+        base, "deny",
+        "baseline `RM=/bin/rm; $RM -rf /etc/some-path`"
+    );
     same_as_literal(
         &f,
         "true && true; /bin/rm -rf /etc/some-path",

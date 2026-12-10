@@ -130,16 +130,15 @@ fn dup_fd3_short_form_then_bash_is_deny_in_both_modes() {
 }
 
 #[test]
-fn control_a_harmless_text_dup_onto_stdin_is_ask_in_main_deny_in_subagent() {
-    // user ruling 2026-11-15 (option 1): fd 0 stays unresolved; the benign dup form
-    // matches the direct form `exec <<< 'echo hi'; bash` (ask in main / deny in subagent)
+fn control_a_harmless_text_dup_onto_stdin_is_allow_in_both_modes() {
+    // 2026-12 policy: Ask and subagent hardening are withdrawn; an unresolved fd 0 into
+    // bare `bash` with a harmless text is not in the 2b denylist, so Allow in both modes.
     let cmd = "exec 3<<< 'echo hi'; exec 0<&3; bash";
     let home = unique_home("ctla");
     let (m, mr) = run_as(cmd, &home, false);
     let (s, sr) = run_as(cmd, &home, true);
-    assert_ne!(m, "deny", "main reason={mr}");
-    assert_eq!(m, "ask", "main reason={mr}");
-    assert_eq!(s, "deny", "subagent reason={sr}");
+    assert_eq!(m, "allow", "main reason={mr}");
+    assert_eq!(s, "allow", "subagent reason={sr}");
 }
 
 #[test]

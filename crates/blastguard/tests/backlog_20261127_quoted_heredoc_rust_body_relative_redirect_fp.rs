@@ -246,8 +246,14 @@ fn fp_literal_cd_quoted_heredoc_rust_body_padded_past_8kib() {
 // ---------------------------------------------------------------------
 
 #[test]
-fn control_undeterminable_cd_stays_blocked() {
-    assert_not_allow_both("control_undet", &command("\"$X\"", FILE, RUST_BODY));
+fn control_undeterminable_cd_is_allow() {
+    // 2026-12 policy: the RELATIVE-redirect Ask is withdrawn; an unresolvable cd with a
+    // relative target names no 2b path -> Allow in both modes.
+    let fx = Fx::new("control_undet");
+    for subagent in [false, true] {
+        let (d, r) = fx.run(&command("\"$X\"", FILE, RUST_BODY), subagent);
+        assert_eq!(d, "allow", "control_undet subagent={subagent}: {r}");
+    }
 }
 
 #[test]

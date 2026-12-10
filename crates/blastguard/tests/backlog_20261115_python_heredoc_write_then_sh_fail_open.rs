@@ -178,13 +178,11 @@ fn control_benign_written_sh_then_run_is_allow() {
         py_heredoc("open(\"t_test.sh\", \"w\").write(\"echo hi\\n\")")
     );
     let (m, mr) = run_as(&cmd, &home, false);
+    // Current policy (2b): undeterminable is Allow and there is no Ask; a benign
+    // written body (no system path) run in the same call is Allow.
     assert_eq!(
-        m, "ask",
-        "newline-joined write+run is B.5 Undetermined; reason={mr}"
-    );
-    assert!(
-        mr.contains("Table B.5") && mr.contains("`t_test.sh`"),
-        "reason must be the B.5 one naming t_test.sh: {mr}"
+        m, "allow",
+        "benign written body run in the same call is Allow; reason={mr}"
     );
 }
 

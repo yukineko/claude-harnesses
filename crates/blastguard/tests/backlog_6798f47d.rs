@@ -51,7 +51,8 @@ fn verdict(command: &str) -> String {
     String::from_utf8_lossy(&out.stdout).into_owned()
 }
 
-const CLAIM: &str = "it runs `rmtree`";
+// Re-anchored 2026-12: the Deny reason now reads "the Python program calls `shutil.rmtree` on ...".
+const CLAIM: &str = "calls `shutil.rmtree`";
 
 /// Control: a program that REALLY calls rmtree is refused with that reason.
 #[test]
@@ -75,15 +76,15 @@ fn rmtree_only_in_a_comment_is_not_reported_as_a_call() {
     );
 }
 
-/// The comment-only mention is not silenced either: the comment reading is not
-/// a language parser, so the verdict is an Ask, never an Allow.
+/// 2026-12 policy: Ask is withdrawn and a comment-only mention names no 2b target (no
+/// call to rmtree on a system path) -> Allow, silently.
 #[test]
-fn rmtree_only_in_a_comment_still_asks_never_allows() {
+fn rmtree_only_in_a_comment_is_allow() {
     let cmd = "python3 - <<'EOF'\n# deliberately does not call shutil.rmtree\nprint('ok')\nEOF\n";
     let out = verdict(cmd);
     assert!(
-        out.contains("\"ask\"") && out.contains("only in what reads as a `#` comment"),
-        "a comment-only mention must resolve to an Ask naming why; got {out:?}"
+        !out.contains("\"deny\"") && !out.contains("\"ask\""),
+        "a comment-only mention must be allowed; got {out:?}"
     );
 }
 
@@ -98,17 +99,14 @@ fn real_rmtree_call_after_a_comment_is_still_denied() {
     );
 }
 
-/// A mention only inside a quoted string is still refused with Deny or Ask (never
-/// Allow), but the reason does not claim the program runs it. Ask is also a refusal
-/// (model.rs:9).
+/// 2026-12 policy: a mention only inside a quoted string is Allow (no 2b target, no
+/// refusal, and certainly no claim that the program runs it).
 #[test]
-fn rmtree_only_in_a_string_is_refused_without_claiming_a_call() {
+fn rmtree_only_in_a_string_is_allow_without_claiming_a_call() {
     let cmd = "python3 - <<'EOF'\nprint('see shutil.rmtree docs')\nEOF\n";
     let out = verdict(cmd);
     assert!(
-        (out.contains("\"deny\"") || out.contains("\"ask\""))
-            && !out.contains(CLAIM)
-            && out.contains("quoted string"),
-        "a string-only mention must stay refused without asserting a call; got {out:?}"
+        !out.contains("\"deny\"") && !out.contains("\"ask\"") && !out.contains(CLAIM),
+        "a string-only mention must be allowed without asserting a call; got {out:?}"
     );
 }

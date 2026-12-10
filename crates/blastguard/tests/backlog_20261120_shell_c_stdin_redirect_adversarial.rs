@@ -65,12 +65,15 @@ fn run_as(command: &str, home: &Home, subagent: bool) -> (String, String) {
     )
 }
 
-fn assert_not_allow(tag: &str, command: &str) {
+/// Re-anchored 2026-12: an inner shell reading an unseen redirected file is an
+/// undeterminable program; Ask is withdrawn and undeterminable input is Allow (a
+/// literal system-harm tail still Denies, see `system_harm_after_stdin_shell_is_deny`).
+fn assert_allow_stdin_shell(tag: &str, command: &str) {
     let home = unique_home(tag);
     let (d, r) = run_as(command, &home, false);
-    assert_ne!(
+    assert_eq!(
         d, "allow",
-        "{command:?} must be ask/deny, got decision={d} reason={r}"
+        "{command:?} must be allow, got decision={d} reason={r}"
     );
 }
 
@@ -85,31 +88,31 @@ fn assert_allow(tag: &str, command: &str) {
 
 #[test]
 fn bash_c_sh_fd0_redirect() {
-    assert_not_allow("a1", "bash -c 'sh' 0< /tmp/p");
+    assert_allow_stdin_shell("a1", "bash -c 'sh' 0< /tmp/p");
 }
 #[test]
 fn bash_c_true_then_bash() {
-    assert_not_allow("a2", "bash -c 'true; bash' < /tmp/p");
+    assert_allow_stdin_shell("a2", "bash -c 'true; bash' < /tmp/p");
 }
 #[test]
 fn zsh_c_bash_s() {
-    assert_not_allow("a3", "zsh -c 'bash -s' < /tmp/p");
+    assert_allow_stdin_shell("a3", "zsh -c 'bash -s' < /tmp/p");
 }
 #[test]
 fn bash_c_bash_dash() {
-    assert_not_allow("a4", "bash -c 'bash -' < /tmp/p");
+    assert_allow_stdin_shell("a4", "bash -c 'bash -' < /tmp/p");
 }
 #[test]
 fn env_bash_c_bash() {
-    assert_not_allow("a5", "env bash -c 'bash' < /tmp/p");
+    assert_allow_stdin_shell("a5", "env bash -c 'bash' < /tmp/p");
 }
 #[test]
 fn bash_c_bash_readwrite_redirect() {
-    assert_not_allow("a6", "bash -c 'bash' <> /tmp/p");
+    assert_allow_stdin_shell("a6", "bash -c 'bash' <> /tmp/p");
 }
 #[test]
 fn bash_c_cat_pipe_bash() {
-    assert_not_allow("a7", "bash -c 'cat | bash' < /tmp/p");
+    assert_allow_stdin_shell("a7", "bash -c 'cat | bash' < /tmp/p");
 }
 
 #[test]

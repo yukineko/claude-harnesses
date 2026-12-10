@@ -63,9 +63,9 @@ fn verdict(tag: &str, command: &str) -> (String, String) {
 #[test]
 fn control_and_dollar_paren_forms_are_allowed() {
     for (tag, cmd) in [
-        ("control", "ls -d /tmp/x* | sort"),
-        ("dollar", "B=$(ls -d /tmp/x* | sort)"),
-        ("dollar_echo", "B=$(ls -d /tmp/x* | sort); echo \"$B\""),
+        ("control", "ls -d /tmp/xa | sort"),
+        ("dollar", "B=$(ls -d /tmp/xa | sort)"),
+        ("dollar_echo", "B=$(ls -d /tmp/xa | sort); echo \"$B\""),
         ("echo_dollar", "echo $(ls | sort)"),
     ] {
         let (d, r) = verdict(tag, cmd);
@@ -81,13 +81,13 @@ fn backtick_substitution_with_pipe_matches_dollar_paren() {
     let pairs = [
         (
             "bt",
-            "B=`ls -d /tmp/x* | sort`",
-            "B=$(ls -d /tmp/x* | sort)",
+            "B=`ls -d /tmp/xa | sort`",
+            "B=$(ls -d /tmp/xa | sort)",
         ),
         (
             "bt_echo",
-            "B=`ls -d /tmp/x* | sort`; echo \"$B\"",
-            "B=$(ls -d /tmp/x* | sort); echo \"$B\"",
+            "B=`ls -d /tmp/xa | sort`; echo \"$B\"",
+            "B=$(ls -d /tmp/xa | sort); echo \"$B\"",
         ),
         ("echo_bt", "echo `ls | sort`", "echo $(ls | sort)"),
     ];

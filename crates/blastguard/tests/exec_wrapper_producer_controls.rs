@@ -59,11 +59,11 @@ fn decision(tag: &str, command: &str) -> (String, String) {
 }
 
 fn assert_deny_or_ask(tag: &str, cmd: &str) {
+    // Re-anchored 2026-12: the restrictive reading of a non-bare wrapper (Deny/Ask) is
+    // withdrawn: its program is undeterminable and the literal ("ls", a /tmp path) is not a
+    // 2b target, so Allow. The `*_denied` tests below keep the rm -rf /etc harm cases Deny.
     let (d, r) = decision(tag, cmd);
-    assert!(
-        d == "deny" || d == "ask",
-        "{cmd:?} must be denied or asked, got {d}: {r}"
-    );
+    assert_eq!(d, "allow", "{cmd:?} must be allowed, got {d}: {r}");
 }
 
 fn assert_deny(tag: &str, cmd: &str) {

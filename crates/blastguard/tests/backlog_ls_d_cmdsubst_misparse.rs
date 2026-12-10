@@ -98,7 +98,9 @@ fn reason(out: &str) -> String {
 }
 
 // Pinned from observation (see report); recorded, not endorsed.
-const PINNED_BARE_LS_D_IS_ALLOW: bool = true;
+// 2026-12-08 ruling: an unquoted glob is Deny anywhere, and `f.glob()` is an unquoted `*`
+// path, so the bare `ls -d` verdict is Deny now (reason: glob, not the `-d` misparse).
+const PINNED_BARE_LS_D_IS_ALLOW: bool = false;
 
 #[test]
 fn control_bare_ls_d_verdict_pinned() {

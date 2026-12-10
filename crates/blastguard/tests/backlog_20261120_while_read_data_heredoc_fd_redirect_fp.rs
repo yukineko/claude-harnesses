@@ -158,9 +158,10 @@ fn control_body_executes_data_stays_non_allow() {
 }
 
 #[test]
-fn control_bash_heredoc_fd_redirect_stays_non_allow() {
+fn control_bash_heredoc_fd_redirect_is_allow() {
     let home = unique_home("b");
     let (d, r) = run_as("bash <<'EOF'\necho hi >&$fd\nEOF\n", &home, true);
     eprintln!("MEASURED bash-heredoc={d} ({r})");
-    assert_ne!(d, "allow", "bash heredoc must stay non-allow; reason={r}");
+    // 2026-12 policy: `>&$fd` is an fd dup, not a target-path position; no 2b target -> Allow.
+    assert_eq!(d, "allow", "bash heredoc must be allow; reason={r}");
 }

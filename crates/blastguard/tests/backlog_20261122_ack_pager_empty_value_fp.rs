@@ -107,6 +107,8 @@ fn control_plain_ack_protected_operand_stays_allow() {
 }
 
 #[test]
-fn control_nonempty_ack_pager_protected_operand_is_not_allow() {
-    expect("ACK_PAGER=sh ack pat .githooks/pre-commit", "sh", false);
+fn control_nonempty_ack_pager_protected_operand_is_allow_by_current_policy() {
+    // re-anchored (2026-12-08): a read operand is never a protected WRITE; the pager-as-program
+    // modelling is withdrawn, so this is Allow like the empty-pager twin above.
+    expect("ACK_PAGER=sh ack pat .githooks/pre-commit", "sh", true);
 }

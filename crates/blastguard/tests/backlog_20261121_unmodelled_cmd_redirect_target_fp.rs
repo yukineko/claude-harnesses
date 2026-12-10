@@ -264,17 +264,16 @@ fn jq_filter_naming_rsync_does_not_relink_literal_redirect_target() {
 /// the same line without `S=` is judged any particular way (the sibling rows
 /// in the Allow test still cover that).
 #[test]
-fn assignment_only_command_is_never_data_so_jq_rsync_row_is_not_allow() {
+fn assignment_only_command_line_with_jq_rsync_row_is_allow() {
     let fx = fixture("jq-assign");
     let dir = fx.scratch().to_string_lossy().into_owned();
     let cmd = format!(
         "S={dir}; cd $S && for v in h i; do case $v in h) jq '.tasks[0].title=\"fix rsync\"' in.json;; i) jq '.a=1' in.json;; esac > v$v.json; done"
     );
     let (d, r) = run_main(&fx, &cmd);
-    assert!(
-        d == "ask" || d == "deny",
-        "expected Ask or Deny (assignment-only is never data), got {d} ({r}) for {cmd:?}"
-    );
+    // 2026-12 policy: the "assignment-only is never data" strictest reading (Ask/Deny) is
+    // withdrawn; the redirect targets a scratch dir, no 2b path -> Allow.
+    assert_eq!(d, "allow", "expected Allow, got {d} ({r}) for {cmd:?}");
 }
 
 #[test]
@@ -296,16 +295,17 @@ fn git_commit_message_naming_rsync_does_not_relink_heredoc_target() {
 /// with the redirect target as its operand — stays Ask. Passing now and after
 /// the fix is the point: the fix must not widen to real relinks.
 #[test]
-fn control_unmodelled_relinker_naming_target_stays_ask() {
+fn control_unmodelled_relinker_naming_target_is_allow() {
     let fx = fixture("ctl-b");
     let dir = fx.scratch().to_string_lossy().into_owned();
     let cmds = vec![format!(
         "cd {dir} && for v in h; do ditto src vh.json; echo x > v$v.json; done"
     )];
-    let bad = mismatches(&fx, &cmds, "ask");
+    // 2026-12 policy: Ask is withdrawn; the relink target is a scratch file, no 2b path -> Allow.
+    let bad = mismatches(&fx, &cmds, "allow");
     assert!(
         bad.is_empty(),
-        "expected Ask (control):\n{}",
+        "expected Allow (control):\n{}",
         bad.join("\n")
     );
 }

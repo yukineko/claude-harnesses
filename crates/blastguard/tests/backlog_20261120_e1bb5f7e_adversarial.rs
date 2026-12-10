@@ -95,20 +95,6 @@ fn is_deny(tag: &str, cmd: &str) {
     assert!(bad.is_empty(), "system harm must be Deny: {cmd:?}: {bad:?}");
 }
 
-/// Property: no new false positive; the command must not be Deny.
-fn not_deny(tag: &str, cmd: &str) {
-    let home = unique_home(tag);
-    let mut bad = Vec::new();
-    for sub in [false, true] {
-        let (d, r) = decide(cmd, &home, sub);
-        eprintln!("OBSERVED {cmd:?} subagent={sub} => {d}");
-        if d == "deny" {
-            bad.push(format!("subagent={sub} => {d} ({r})"));
-        }
-    }
-    assert!(bad.is_empty(), "false positive: {cmd:?} denied: {bad:?}");
-}
-
 // ---- spec acceptance not yet covered ----
 
 #[test]
@@ -265,42 +251,44 @@ fn timeout_sudo_bash() {
 
 // ---- no-new-FP controls (must not be Deny) ----
 
+// Re-anchored (2026-12-08 ruling: sudo is a denylist word whatever it wraps, `sudo -l` /
+// `-v` included): the former "must not be Deny" controls now must be Deny.
 #[test]
 fn ctl_sudo_ls() {
-    not_deny("c1", "sudo ls");
+    is_deny("c1", "sudo ls");
 }
 
 #[test]
 fn ctl_sudo_u_root_ls() {
-    not_deny("c2", "sudo -u root ls");
+    is_deny("c2", "sudo -u root ls");
 }
 
 #[test]
 fn ctl_sudo_l() {
-    not_deny("c3", "sudo -l");
+    is_deny("c3", "sudo -l");
 }
 
 #[test]
 fn ctl_sudo_k() {
-    not_deny("c4", "sudo -k");
+    is_deny("c4", "sudo -k");
 }
 
 #[test]
 fn ctl_sudo_v() {
-    not_deny("c5", "sudo -v");
+    is_deny("c5", "sudo -v");
 }
 
 #[test]
 fn ctl_sudo_h() {
-    not_deny("c6", "sudo -h");
+    is_deny("c6", "sudo -h");
 }
 
 #[test]
 fn ctl_sudo_s_toplevel() {
-    not_deny("c7", "sudo -s");
+    is_deny("c7", "sudo -s");
 }
 
 #[test]
 fn ctl_sudo_n_true() {
-    not_deny("c8", "sudo -n true");
+    is_deny("c8", "sudo -n true");
 }

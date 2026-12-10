@@ -142,9 +142,11 @@ fn f3_env_split_string_shell_reads_stdin_is_deny() {
 fn f3_env_split_string_cat_is_deny_range_ruling() {
     // User ruling 2026-11-30 (verbatim): 「危険な穴が見つかりつづけるなら範囲まとめてDeny」
     // 「どうせテクニカルなことをやっている」 -> env -S/--split-string any form Deny.
-    // Re-anchored from "not Deny".
+    // Re-anchored from "not Deny", and again 2026-12: the `env -S` range-Deny is withdrawn
+    // (not in the 2b denylist; `cat` of benign stdin harms nothing) -> Allow.
     let fx = Fx::new("f3c");
-    fx.expect_deny("echo hi | env -S cat");
+    let (d, r) = fx.decide("echo hi | env -S cat");
+    assert_eq!(d, "allow", "env -S cat: decision={d} reason={r}");
 }
 
 #[test]

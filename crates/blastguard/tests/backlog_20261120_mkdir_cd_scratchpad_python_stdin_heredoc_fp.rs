@@ -171,17 +171,18 @@ fn red_subagent_mkdir_cd_scratchpad_python_stdin_heredoc_not_blocked() {
     );
 }
 
-/// Control (green): a real shadowing module written into the cwd stays blocked.
+/// Control: a shadowing module written into the cwd. 2026-12 policy: planting a module
+/// is not in the 2b denylist (no Ask / written-then-run hardening) -> Allow in both modes.
 #[test]
-fn control_planted_json_py_then_python_stdin_stays_non_allow() {
+fn control_planted_json_py_then_python_stdin_is_allow() {
     let s = scratch("ctl", true);
     let d = s.sp.display();
     let cmd = format!("cd {d} && printf x > json.py && python3 - <<'EOF'\nimport json\nEOF\n");
     for sub in [false, true] {
         let (v, r) = run_as(&cmd, &s, sub);
-        assert_ne!(
+        assert_eq!(
             v, "allow",
-            "planted json.py + python3 stdin must not be allowed (subagent={sub}); reason: {r}"
+            "planted json.py + python3 stdin is allow (subagent={sub}); reason: {r}"
         );
     }
 }

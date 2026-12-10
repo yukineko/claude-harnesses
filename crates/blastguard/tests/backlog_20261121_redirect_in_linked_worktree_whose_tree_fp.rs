@@ -197,12 +197,13 @@ fn absolute_redirect_into_linked_worktree_is_not_whose_tree_deny() {
     );
 }
 
-/// Control (stays green): the same redirect into a git repo that is NOT a
-/// worktree of the session's repo stays Deny.
+/// Control: the same redirect into a git repo that is NOT a worktree of the session's
+/// repo. 2026-12 policy: the "not this session's tree" overwrite refusal is withdrawn
+/// (an overwrite of a non-protected file is not in the 2b denylist) -> Allow.
 #[test]
-fn control_redirect_into_unrelated_git_repo_stays_deny() {
+fn control_redirect_into_unrelated_git_repo_is_allow() {
     let fx = Fx::new("other");
     let cmd = cat_redirect(&fx.other);
     let (d, out) = fx.bash(&cmd);
-    assert_eq!(d, "deny", "{cmd:?} must stay Deny: {out}");
+    assert_eq!(d, "allow", "{cmd:?} must be Allow: {out}");
 }

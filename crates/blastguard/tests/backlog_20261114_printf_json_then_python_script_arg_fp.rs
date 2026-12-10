@@ -116,11 +116,9 @@ fn printf_json_then_python_script_with_json_arg_judged_as_program_alone() {
                 "subagent={subagent}: {d} ({r}); program alone => {da} ({ra})"
             ));
         }
-        if !subagent && !(r.contains("Table B.5") && r.contains("`probe.py`")) {
-            bad.push(format!(
-                "subagent={subagent}: reason must cite Table B.5 and name `probe.py`: {r}"
-            ));
-        }
+        // 2026-12 policy: the Table B.5 Undetermined reason is withdrawn (no Ask,
+        // running a program file is Allow); only equality with the program alone
+        // and the absence of the legacy data-file reading remain.
         if r.contains("judged as the Python program") {
             bad.push(format!(
                 "subagent={subagent}: legacy data-file-as-program reading: {r}"
@@ -136,12 +134,8 @@ fn control_python_probe_alone_is_allow() {
     seed(&home);
     std::fs::write(home.0.join("wt").join("cases5.json"), "[]").unwrap();
     let (d, r) = run_as("python3 probe.py cases5.json", &home, true);
-    // Re-anchored Allow -> Deny (subagent Undetermined): user ruling
-    // 2026-11-18 (S4 B.5) -- a python program file run is Undetermined; the
-    // reason names the program, not the data operand.
-    assert_eq!(d, "deny", "control reason={r}");
-    assert!(
-        r.contains("probe.py") && !r.contains("cases5.json"),
-        "reason={r}"
-    );
+    // Re-anchored back to Allow: the S4 B.5 subagent-Undetermined Deny is withdrawn
+    // (2026-12 policy: running a python program file is not in the 2b denylist).
+    assert_eq!(d, "allow", "control reason={r}");
+    assert!(!r.contains("cases5.json"), "reason={r}");
 }

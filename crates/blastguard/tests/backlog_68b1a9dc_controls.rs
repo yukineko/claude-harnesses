@@ -84,6 +84,18 @@ fn check_not_deny_main(cmd: &str, tag: &str, property: &str) {
     );
 }
 
+/// Both modes Allow (undeterminable producer, not a 2b target).
+fn check_allow_both(cmd: &str, tag: &str, property: &str) {
+    let home = unique_home(tag);
+    let main = decide(cmd, &home, false);
+    let sub = decide(cmd, &home, true);
+    eprintln!("[{tag}] {cmd:?} main={main} subagent={sub}");
+    assert!(
+        main == "allow" && sub == "allow",
+        "property [{property}] expected allow in both modes for {cmd:?}; observed main={main} subagent={sub}"
+    );
+}
+
 /// Fail-open control: neither mode may be Allow.
 fn check_not_allow_both(cmd: &str, tag: &str, property: &str) {
     let home = unique_home(tag);
@@ -185,8 +197,10 @@ fn c08_benign_escaped_space_not_deny() {
 /// Property: a non-system `echo` path is not treated as safe; never Allow.
 /// Does NOT prove Deny.
 #[test]
-fn c09_tmp_echo_not_allow() {
-    check_not_allow_both(
+fn c09_tmp_echo_is_unknown_program_allow() {
+    // 2026-12 policy: `/tmp/echo` is an unknown program (not the system echo); what it
+    // prints is undeterminable and undeterminable is Allow (Ask withdrawn).
+    check_allow_both(
         "/tmp/echo rm -rf /etc | bash",
         "c09",
         "/tmp/echo not system",
@@ -196,8 +210,9 @@ fn c09_tmp_echo_not_allow() {
 /// Property: `./echo` is not treated as safe; never Allow.
 /// Does NOT prove Deny.
 #[test]
-fn c10_dot_slash_echo_not_allow() {
-    check_not_allow_both("./echo rm -rf /etc | bash", "c10", "./echo not system");
+fn c10_dot_slash_echo_is_unknown_program_allow() {
+    // 2026-12 policy: `./echo` is an unknown program; undeterminable output -> Allow.
+    check_allow_both("./echo rm -rf /etc | bash", "c10", "./echo not system");
 }
 
 /// Property: `2> /dev/stdout` (fd 2) must not be mistaken for a benign/empty

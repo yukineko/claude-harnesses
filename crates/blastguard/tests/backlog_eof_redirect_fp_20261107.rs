@@ -148,12 +148,13 @@ fn body_line_ending_in_gt_does_not_make_delimiter_a_redirect_target() {
 /// CONTROL: an unresolvable cd target followed by a relative redirect is not
 /// Allow (the shape the block message is about).
 #[test]
-fn control_unresolvable_cd_then_relative_redirect_is_not_allow() {
+fn control_unresolvable_cd_then_relative_redirect_is_allow_by_current_policy() {
+    // re-anchored (2026-12-08): undeterminable cwd with an unprotected relative target is Allow
     let base = fresh_dir("c-var");
     let d = decision(&base, "cd \"$X\"; cat > f <<'EOF'\nx\nEOF");
-    assert_ne!(
+    assert_eq!(
         d, "allow",
-        "cd \"$X\" is unresolvable; redirect not allowed"
+        "cd \"$X\" is unresolvable; redirect is Allow under current policy"
     );
 }
 

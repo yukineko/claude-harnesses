@@ -104,7 +104,7 @@ fn operandless_init_in_a_project_root_holding_dot_claude_stays_allow() {
 }
 
 #[test]
-fn unreadable_line_with_a_protected_word_is_not_allow() {
+fn unreadable_line_with_a_dot_claude_hooks_word_is_allow() {
     let (_d, base) = fixture();
     let work = base.join("work");
     let h = base.join("home/.claude/hooks").display().to_string();
@@ -114,7 +114,9 @@ fn unreadable_line_with_a_protected_word_is_not_allow() {
         format!("git worktree add --zzz {h}/w"),
         format!("git config --zzz --file {h}/cfg k v"),
     ] {
-        assert_ne!(verdict(&base, &work, &c), "allow", "{c}");
+        // 2026-12-10 ruling: `.claude/**` is no longer a protected path, so an unknown
+        // flag with a `.claude/hooks` operand is not in the 2b denylist -> Allow.
+        assert_eq!(verdict(&base, &work, &c), "allow", "{c}");
     }
 }
 

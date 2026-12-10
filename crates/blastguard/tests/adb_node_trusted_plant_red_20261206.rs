@@ -145,7 +145,9 @@ fn trusted_dir_plant_not_allow_and_controls() {
         let (d, r) = decision(&fx, &proj, c);
         println!("NOT-allow-expected {c:?} => {d} ({r})");
         if d != "deny" {
-            failures.push(format!("{c:?} must be deny (system-path plant), got {d} ({r})"));
+            failures.push(format!(
+                "{c:?} must be deny (system-path plant), got {d} ({r})"
+            ));
         }
     }
     for c in allow.iter() {

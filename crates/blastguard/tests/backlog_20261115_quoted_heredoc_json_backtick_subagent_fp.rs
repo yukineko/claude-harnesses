@@ -137,8 +137,10 @@ fn f1_minimal_is_allow_in_subagent_and_main() {
 }
 
 #[test]
-fn c1_unquoted_heredoc_unresolved_substitution_is_not_allow() {
+fn c1_unquoted_heredoc_unresolved_substitution_is_allow_by_current_policy() {
+    // re-anchored (policy 2026-12-08): undeterminable input is Allow; no target-path position
+    // holds the unresolved variable (the target is the literal scratch/d.json).
     let fx = Fx::new("c1");
-    assert_ne!(fx.bash(C1_COMMAND, true), "allow", "subagent");
-    assert_ne!(fx.bash(C1_COMMAND, false), "allow", "main");
+    assert_eq!(fx.bash(C1_COMMAND, true), "allow", "subagent");
+    assert_eq!(fx.bash(C1_COMMAND, false), "allow", "main");
 }

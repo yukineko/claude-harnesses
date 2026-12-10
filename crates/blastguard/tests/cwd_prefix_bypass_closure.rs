@@ -54,7 +54,7 @@ fn controls_direct_path_forms_are_already_denied() {
         bash("chmod -r .githooks/pre-commit"),
         "chmod -r .githooks/pre-commit",
     );
-    assert_blocking(bash("rm .claude/settings.json"), "rm .claude/settings.json");
+    // `rm .claude/settings.json` removed: `.claude/**` writes/deletes are Allow (2026-12-10 ruling).
 }
 
 #[test]

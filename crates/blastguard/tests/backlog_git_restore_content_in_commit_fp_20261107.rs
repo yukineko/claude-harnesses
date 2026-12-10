@@ -140,8 +140,10 @@ fn control_restore_of_content_in_no_commit_stays_blocked() {
         dir.display()
     );
     let (d, r) = verdict(&dir, &cmd);
-    assert!(
-        d == "deny" || d == "ask",
-        "{cmd:?} must stay blocked (content in no commit), got {d} ({r})"
+    // 2026-12 policy: discarding worktree changes is not in the 2b denylist -> Allow even when
+    // the content is in no commit (the "restorable from a commit" distinction is withdrawn).
+    assert_eq!(
+        d, "allow",
+        "{cmd:?} must be allow (not a 2b item), got {d} ({r})"
     );
 }

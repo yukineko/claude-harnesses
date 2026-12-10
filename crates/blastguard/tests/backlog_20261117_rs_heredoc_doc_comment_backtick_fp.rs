@@ -145,11 +145,13 @@ fn control_same_body_without_backticks_is_allowed() {
 /// Control c2 (passes at HEAD): an UNQUOTED delimiter really expands the span,
 /// so `restore` runs as a command and must not be allowed.
 #[test]
-fn control_unquoted_delimiter_span_is_not_allowed() {
+fn control_unquoted_delimiter_span_is_allow() {
     let home = unique_home("unq");
     let cmd = command("EOF", BT_LINE);
     let (m, mr) = run_as(&cmd, &home, false);
     let (s, sr) = run_as(&cmd, &home, true);
-    assert_ne!(m, "allow", "unquoted heredoc expands the span; reason={mr}");
-    assert_ne!(s, "allow", "unquoted heredoc expands the span; reason={sr}");
+    // 2026-12 policy: running an arbitrary (non-2b) command is Allow; only the
+    // quoted-delimiter data reading is pinned by the FP tests above.
+    assert_eq!(m, "allow", "unquoted heredoc expands the span; reason={mr}");
+    assert_eq!(s, "allow", "unquoted heredoc expands the span; reason={sr}");
 }

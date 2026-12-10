@@ -125,7 +125,7 @@ fn txt_data_heredoc_then_python_no_stricter_main() {
 }
 
 #[test]
-fn control_sh_heredoc_then_bash_stays_non_allow() {
+fn control_sh_heredoc_then_bash_is_allow_for_benign_body() {
     let home = unique_home("c");
     let w = format!("{}/wt", home.0.display());
     let (d, r) = run_as(
@@ -133,5 +133,10 @@ fn control_sh_heredoc_then_bash_stays_non_allow() {
         &home,
         true,
     );
-    assert_ne!(d, "allow", "control must stay non-allow; reason={r}");
+    // 2026-12 policy: subagent hardening of written-then-run scripts is withdrawn and
+    // the body (`echo hi >&$fd` ...) touches no 2b target, so Allow.
+    assert_eq!(
+        d, "allow",
+        "benign body written then run must be allow; reason={r}"
+    );
 }

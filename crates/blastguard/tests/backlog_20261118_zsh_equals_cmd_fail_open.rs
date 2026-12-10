@@ -187,7 +187,7 @@ fn control_pin_equals_shapes_outside_command_position_are_allow() {
 }
 
 #[test]
-fn control_pin_undetermined_equals_command_word_is_ask_main_deny_subagent() {
+fn control_pin_undetermined_equals_command_word_is_allow() {
     // Observed already Ask (main) / Deny (subagent) before the fix:
     // "the command word `=$x` is an expansion whose value only exists at run time".
     let home = unique_home("ctl-undet");
@@ -195,8 +195,9 @@ fn control_pin_undetermined_equals_command_word_is_ask_main_deny_subagent() {
     // Re-anchored (d7982531): `=$x foo` now hits the variable-expansion ban
     // (rulings 2026-12-01 / 2026-12-04: any `$` outside a regex is Deny) and
     // Ask is eradicated (ruling 2026-12-04), so main is Deny like the subagent.
-    // No `$`-free twin keeps an undeterminable command word; still not Allow.
-    for (subagent, want) in [(false, "deny"), (true, "deny")] {
+    // Re-anchored again 2026-12 (rulings 2026-12-08): the `$` blanket Deny is withdrawn;
+    // an undeterminable command word names no 2b target, so Allow in both modes.
+    for (subagent, want) in [(false, "allow"), (true, "allow")] {
         let (d, r) = run_as("=$x foo", &home, subagent);
         if d != want {
             bad.push(format!(

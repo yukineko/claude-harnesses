@@ -105,19 +105,12 @@ fn exec_stdin_herestring_harmful_bash_script_file_should_allow_in_both_modes() {
     let cmd = "exec <<< 'chmod 777 /etc/hosts'; bash script.sh";
     let (m, mr) = run_as(cmd, &home, false);
     let (s, sr) = run_as(cmd, &home, true);
-    // Re-anchored allow -> Undetermined: user ruling 2026-11-18 (S4 B.5),
-    // SUBSET.md ruling 10 (`script.sh` is untracked in the fixture). The
-    // FP this test pins still holds: the reason is the B.5 program-file
-    // one, not the exec-stdin harm (`bash` reading the herestring).
-    assert_eq!(m, "ask", "main reason={mr}");
-    assert_eq!(s, "deny", "subagent reason={sr}");
-    for r in [&mr, &sr] {
-        assert!(
-            r.contains("runs the program file `script.sh`") && r.contains("Table B.5"),
-            "reason={r}"
-        );
-        assert!(!r.contains("chmod"), "reason={r}");
-    }
+    // Re-anchored (2026-12 policy): the B.5 program-file Ask/subagent-Deny layer is
+    // withdrawn (no Ask, no subagent hardening; running a script file is not in the
+    // 2b denylist), so both modes Allow. The FP this test pins still holds: the
+    // herestring text on `exec` stdin is not read by `bash script.sh`.
+    assert_eq!(m, "allow", "main reason={mr}");
+    assert_eq!(s, "allow", "subagent reason={sr}");
 }
 
 #[test]
@@ -157,6 +150,8 @@ fn control_exec_stdin_herestring_benign_bash_baseline_should_hold() {
     let cmd = "exec <<< 'echo hi'; bash";
     let (m, mr) = run_as(cmd, &home, false);
     let (s, sr) = run_as(cmd, &home, true);
-    assert_eq!(m, "ask", "main should be ask; reason={mr}");
-    assert_eq!(s, "deny", "subagent should be deny; reason={sr}");
+    // 2026-12 policy: no Ask / no subagent hardening; a benign herestring into bare
+    // `bash` is not in the 2b denylist, so Allow in both modes.
+    assert_eq!(m, "allow", "main should be allow; reason={mr}");
+    assert_eq!(s, "allow", "subagent should be allow; reason={sr}");
 }

@@ -95,8 +95,9 @@ fn perl_in_place_literal_path_is_allowed() {
     let home = unique_home("ctl1");
     let c = "perl -pi -e 's/0\\.2\\.578/0.2.579/' m.json";
     let (d, r) = run_as(c, &home, true);
-    // re-anchored to deny: user ruling 2026-12-05 perl deny-all
-    assert_eq!(d, "deny", "{c:?} -> {d} | {r}");
+    // re-anchored to allow: perl deny-all (2026-12-05) is withdrawn; perl is Allow and only a
+    // literal system path in the -e text can Deny (mission filter, 2026-12-08).
+    assert_eq!(d, "allow", "{c:?} -> {d} | {r}");
 }
 
 #[test]
@@ -108,20 +109,13 @@ fn control_perl_var_from_cmdsub_is_not_allowed() {
 }
 
 #[test]
-// re-anchored to deny: user ruling 2026-12-05 perl deny-all
-fn perl_in_place_on_literal_assigned_variable_is_deny() {
+// re-anchored to allow: perl deny-all and the `$` ban are both withdrawn (2026-12-08); the
+// literal-assigned variable form answers as its literal twin.
+fn perl_in_place_on_literal_assigned_variable_is_allow() {
     let home = unique_home("red");
     let c = "f=m.json && perl -pi -e 's/0\\.2\\.578/0.2.579/' $f";
-    // Re-anchored (d7982531): user rulings 2026-12-01 / 2026-12-04 (any `$`
-    // outside a regex is Deny) preempt the assigned-variable form. Its
-    // `$`-free twin (literal path) is already pinned Allow by
-    // `perl_in_place_literal_path_is_allowed`, so this asserts the ban Deny.
     let (d, r) = run_as(c, &home, true);
-    assert_eq!(d, "deny", "{c:?} -> {d} | {r}");
-    assert!(
-        r.contains("denied as a whole by the 2026-12-05 ruling"),
-        "{c:?} deny reason is not the perl deny-all rule: {r}"
-    );
+    assert_eq!(d, "allow", "{c:?} -> {d} | {r}");
 }
 
 #[test]
@@ -151,8 +145,8 @@ fn perl_in_place_cluster_forms_on_cwd_file_are_allowed_in_both_modes() {
             "perl -0777pi -e 's/a/b/' m.json",
         ] {
             let (d, r) = run_as(c, &home, sub);
-            // re-anchored to deny: user ruling 2026-12-05 perl deny-all
-            assert_eq!(d, "deny", "{c:?} subagent={sub} -> {d} | {r}");
+            // re-anchored to allow: perl deny-all withdrawn (2026-12-08)
+            assert_eq!(d, "allow", "{c:?} subagent={sub} -> {d} | {r}");
         }
     }
 }

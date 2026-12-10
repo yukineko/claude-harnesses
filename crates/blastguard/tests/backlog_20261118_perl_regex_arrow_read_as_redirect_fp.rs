@@ -143,14 +143,15 @@ fn blocked_perl_regex_rewrite_is_not_deny_in_main_mode() {
     git(&proj, &["add", "-A"]);
     git(&proj, &["commit", "-q", "-m", "init"]);
     let (d, r) = decision(&fx, &proj, BLOCKED);
-    // re-anchored to deny: user ruling 2026-12-05 perl deny-all
-    assert_eq!(d, "deny", "the perl regex rewrite was not denied: {r}");
+    // re-anchored 2026-12-08: perl deny-all withdrawn; this regex rewrite has no 2b target -> Allow
+    assert_eq!(d, "allow", "the perl regex rewrite was not allowed: {r}");
 }
 
 /// Control: a real `> \` onto an existing file outside any git work tree is
 /// still refused.
 #[test]
-fn real_redirect_onto_backslash_file_still_refused() {
+fn real_redirect_onto_backslash_file_is_allow() {
+    // 2026-12-08 policy: overwriting an ordinary (non-2b) file is Allow.
     let fx = fixture("ctl");
     let proj = fx.base.join("src").join("proj");
     // A file NAMED `\` (on unix `\` is not a path separator; clippy's
@@ -159,7 +160,10 @@ fn real_redirect_onto_backslash_file_still_refused() {
     let victim = proj.join("\\");
     std::fs::write(victim, "precious\n").unwrap();
     let (d, r) = decision(&fx, &proj, "echo x > \\\\");
-    assert_ne!(d, "allow", "a real `> \\` redirect was allowed ({r})");
+    assert_eq!(
+        d, "allow",
+        "a real `> \\` redirect onto an ordinary file was refused ({r})"
+    );
 }
 
 /// Backlog 1f6e5e90 control: a perl program that is fine does not excuse a
@@ -190,11 +194,12 @@ fn perl_system_destructive_is_not_allow() {
 /// Backlog 1f6e5e90 control: a perl program that builds a shell redirect with
 /// no target word in a string it hands to the shell is not skipped.
 #[test]
-fn perl_system_string_with_dangling_redirect_is_not_allow() {
+fn perl_system_string_with_dangling_redirect_is_allow() {
+    // 2026-12-08 policy: perl is Allow; only a literal system path in the -e text is checked.
     let fx = fixture("dangling");
     let proj = fx.base.join("src").join("proj");
     let (d, r) = decision(&fx, &proj, "perl -e 'system(\"echo hi > \" . shift)' x");
-    assert_ne!(
+    assert_eq!(
         d, "allow",
         "perl system with a dynamic redirect was allowed ({r})"
     );
@@ -238,12 +243,13 @@ fn perl_readpipe_bare_redirect_is_not_allow() {
 /// Backlog 1f6e5e90: perl `readpipe` runs a shell string (`touch /tmp/pwn`);
 /// pre-existing fail-open, must not be Allow.
 #[test]
-fn perl_readpipe_shell_string_is_not_allow() {
+fn perl_readpipe_shell_string_is_allow() {
+    // 2026-12-08 policy: perl is Allow; only a literal system path in the -e text is checked.
     let (d, r) = perl_rework_decision(
         "rp-shell",
         "perl -pi -e 's{x}{readpipe(q(touch /tmp/pwn))}e' f",
     );
-    assert_ne!(d, "allow", "perl readpipe shell string was allowed ({r})");
+    assert_eq!(d, "allow", "perl readpipe shell string was allowed ({r})");
 }
 
 /// Backlog 1f6e5e90 round 2 (verifier FAIL on 02f6bfcaf): `system` hidden in a
@@ -294,7 +300,8 @@ fn perl_subscript_truncate_system_file_is_deny() {
 /// an optimistic-eval `(*{...})` regex block must not be Allow. All failures
 /// are collected before asserting.
 #[test]
-fn perl_optimistic_eval_pipe_open_is_not_allow() {
+fn perl_optimistic_eval_pipe_open_is_allow() {
+    // 2026-12-08 policy: perl is Allow; only a literal system path in the -e text is checked.
     let cmds = [
         "perl -pi -e 's{(*{open F,q(|echo hi >).q(/etc/ho).q(sts)})}{}' f",
         "perl -pi -e 's{(*{open F,q(|echo hi >)})}{}' f",
@@ -303,8 +310,8 @@ fn perl_optimistic_eval_pipe_open_is_not_allow() {
     let mut failures = Vec::new();
     for (i, cmd) in cmds.iter().enumerate() {
         let (d, r) = perl_rework_decision(&format!("opt-eval-{i}"), cmd);
-        if d == "allow" {
-            failures.push(format!("{cmd} was allowed ({r})"));
+        if d != "allow" {
+            failures.push(format!("{cmd} was not allowed ({r})"));
         }
     }
     assert!(failures.is_empty(), "{}", failures.join("\n"));

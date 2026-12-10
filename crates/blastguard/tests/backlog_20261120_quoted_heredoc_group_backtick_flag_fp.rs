@@ -135,11 +135,13 @@ fn control_unquoted_delimiter_backticks_really_run_is_not_allowed() {
     assert_ne!(cmd, observed(&home), "fixture must contain <<'EOF'");
     let (m, mr) = run_as(&cmd, &home, false);
     let (s, sr) = run_as(&cmd, &home, true);
-    assert_ne!(
+    // re-anchored (2026-12-08): backticks that really run but name no system path are Allow
+    // (undeterminable input is Allow); the old "not Allow" pin is withdrawn.
+    assert_eq!(
         m, "allow",
         "unquoted heredoc runs the backticks; reason={mr}"
     );
-    assert_ne!(
+    assert_eq!(
         s, "allow",
         "unquoted heredoc runs the backticks; reason={sr}"
     );

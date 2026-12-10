@@ -241,7 +241,7 @@ fn verbatim_worker_command_reason_does_not_quote_python_text_as_redirect() {
 /// Fail-closed controls for 30136835 (the quoted `\|` on the opener line must
 /// not change the verdict of anything it did not change before the fix).
 #[test]
-fn backslash_pipe_in_quotes_keeps_real_relative_redirect_refused() {
+fn backslash_pipe_in_quotes_keeps_real_relative_redirect_allowed() {
     for subagent in [false, true] {
         let (home, cwd, _proj) = setup(if subagent { "cs" } else { "cm" });
         // Unresolvable cd + a REAL shell redirect after the heredoc.
@@ -250,8 +250,10 @@ fn backslash_pipe_in_quotes_keeps_real_relative_redirect_refused() {
                 "cd \"$WT_UNSET\" && {grep} | head; cat <<'EOF'\nbody\nEOF\necho y > rel.txt"
             );
             let (d, r) = run_as(&c, &cwd, &home, subagent);
+            // 2026-12 policy: the RELATIVE-redirect Ask is withdrawn; an unresolvable cd
+            // with a relative redirect names no 2b target -> Allow (and no stale reason).
             assert!(
-                d != "allow" && r.contains("RELATIVE redirect"),
+                d == "allow" && !r.contains("RELATIVE redirect"),
                 "subagent={subagent} grep={grep}: {d} | {r}"
             );
         }

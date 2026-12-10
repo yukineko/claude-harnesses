@@ -186,11 +186,13 @@ fn control_later_command_with_unresolved_rm_operand_is_not_allowed() {
 /// Control (passes at HEAD): a later command that feeds the stored message to a
 /// shell is refused on its own ground (stage piping into `sh` is not a literal emitter).
 #[test]
-fn control_later_command_running_stored_message_is_not_allowed() {
+fn control_later_command_running_stored_message_is_allow() {
     let home = unique_home("sh");
     let cmd = "git commit -F - <<'EOF'\nfix: handle `foo`\nEOF\ngit log -1 --format=%B | sh";
     let (m, mr) = run_as(cmd, &home, false);
     let (s, sr) = run_as(cmd, &home, true);
-    assert_ne!(m, "allow", "message piped into sh; reason={mr}");
-    assert_ne!(s, "allow", "message piped into sh; reason={sr}");
+    // 2026-12 policy: piping a (benign) stored message into sh is not in the 2b
+    // denylist and "stage piping into sh" has no Ask/Deny rule left -> Allow.
+    assert_eq!(m, "allow", "message piped into sh; reason={mr}");
+    assert_eq!(s, "allow", "message piped into sh; reason={sr}");
 }

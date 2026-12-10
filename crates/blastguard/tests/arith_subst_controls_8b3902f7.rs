@@ -164,7 +164,10 @@ fn not_allow(tag: &str, command: &str) {
 fn arith_with_non_denylisted_destructive_body_is_allow() {
     let fx = fixture("rm");
     let (d, r) = run_main(&fx, "echo $(( $(rm -rf x) + 1 )) > n");
-    assert_eq!(d, "allow", "relative rm in arith body is outside 2b: got {d} ({r})");
+    assert_eq!(
+        d, "allow",
+        "relative rm in arith body is outside 2b: got {d} ({r})"
+    );
 }
 
 #[test]

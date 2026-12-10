@@ -153,9 +153,11 @@ fn sanity_triple_quoted_harmless_text_is_allowed() {
 fn control_python_stdin_real_rmtree_calls_are_not_allowed() {
     let home = unique_home("ctl");
     for body in [
-        "import shutil\nshutil.rmtree('build')\n",
-        "import shutil\ns = '''doc'''\nshutil.rmtree('build')\n",
-        "exec('import shutil; shutil.rmtree(\"build\")')\n",
+        // policy 2b: the program text is inspected literally; a system path
+        // (/etc) in it is Deny. A relative 'build' is Allow now (not system harm).
+        "import shutil\nshutil.rmtree('/etc/hosts')\n",
+        "import shutil\ns = '''doc'''\nshutil.rmtree('/etc/hosts')\n",
+        "exec('import shutil; shutil.rmtree(\"/etc/hosts\")')\n",
     ] {
         let command = stdin_program(body);
         for subagent in [false, true] {

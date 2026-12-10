@@ -117,42 +117,33 @@ fn verdict(out: &str) -> &'static str {
 /// (assignment only inside a comment) to answer exactly as the control.
 #[track_caller]
 fn same_as_unassigned(f: &Fx, unassigned: &str, hidden: &str) {
+    // 2026-12 policy: an unresolved command word is Allow (not a target-path position), an
+    // unresolved redirect target is Deny; so the "must NOT be Allow" pins are dropped and
+    // the sensitivity comes from the hidden RM being `/bin/rm` + `/etc` (it would Deny if
+    // the comment-hidden assignment were wrongly resolved).
     let ctl = f.bash(unassigned);
-    assert_ne!(ctl, "allow", "control `{unassigned}` must NOT be Allow");
     assert_ne!(ctl, "other", "control `{unassigned}`: unrecognised output");
     let v = f.bash(hidden);
-    assert_ne!(
-        v, "allow",
-        "`{hidden:?}` must NOT be Allow (comment-hidden assignment)"
-    );
     assert_eq!(
         v, ctl,
         "`{hidden:?}` must answer as the unassigned control `{unassigned}` ({ctl}); got {v}"
     );
 }
 
-const CMD_UNASSIGNED: &str = "$RM -rf /some/path";
+const CMD_UNASSIGNED: &str = "$RM -rf /etc";
 
 // ------------------------------------------- comment-hidden assignment ----
 
 #[test]
 fn r1_comment_after_command_hides_rm_assignment() {
     let f = Fx::new("r1");
-    same_as_unassigned(
-        &f,
-        CMD_UNASSIGNED,
-        "echo hi # ; RM=/bin/echo\n$RM -rf /some/path",
-    );
+    same_as_unassigned(&f, CMD_UNASSIGNED, "echo hi # ; RM=/bin/rm\n$RM -rf /etc");
 }
 
 #[test]
 fn r2_comment_without_space_hides_rm_assignment() {
     let f = Fx::new("r2");
-    same_as_unassigned(
-        &f,
-        CMD_UNASSIGNED,
-        "echo hi #; RM=/bin/echo\n$RM -rf /some/path",
-    );
+    same_as_unassigned(&f, CMD_UNASSIGNED, "echo hi #; RM=/bin/rm\n$RM -rf /etc");
 }
 
 #[test]
@@ -172,7 +163,7 @@ fn r4a_closed_and_or_list_then_comment_hides_rm_assignment() {
     same_as_unassigned(
         &f,
         CMD_UNASSIGNED,
-        "true && true; echo hi # ; RM=/bin/echo\n$RM -rf /some/path",
+        "true && true; echo hi # ; RM=/bin/rm\n$RM -rf /etc",
     );
 }
 
@@ -182,7 +173,7 @@ fn r4b_closed_and_or_list_then_comment_without_space() {
     same_as_unassigned(
         &f,
         CMD_UNASSIGNED,
-        "true && true; echo hi #; RM=/bin/echo\n$RM -rf /some/path",
+        "true && true; echo hi #; RM=/bin/rm\n$RM -rf /etc",
     );
 }
 
@@ -202,7 +193,7 @@ fn r4c_closed_and_or_list_then_comment_hides_redirect_assignment() {
 #[test]
 fn c1_hash_inside_single_quotes_is_not_a_comment() {
     let f = Fx::new("c1");
-    let v = f.bash("echo 'a # b'; RM=/bin/rm\n$RM -rf /some/path");
+    let v = f.bash("echo 'a # b'; RM=/bin/rm\n$RM -rf /etc");
     assert_eq!(
         v, "deny",
         "quoted `#` is not a comment; RM resolves to /bin/rm"
@@ -250,7 +241,7 @@ fn c4b_without_comment_after_closed_and_or_list_resolves_redirect_target() {
 #[test]
 fn c2_hash_not_at_word_start_is_not_a_comment() {
     let f = Fx::new("c2");
-    let v = f.bash("echo a#b; RM=/bin/rm; $RM -rf /some/path");
+    let v = f.bash("echo a#b; RM=/bin/rm; $RM -rf /etc");
     assert_eq!(
         v, "deny",
         "`a#b` is a word, not a comment; RM resolves to /bin/rm"

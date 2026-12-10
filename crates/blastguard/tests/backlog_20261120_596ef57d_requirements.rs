@@ -291,7 +291,9 @@ fn r_fakeeof() {
         "v_nested_fake_eof".to_string(),
         format!("cat > {{DIR}}/x.py <<'EOF'\nprint(1)\nEOF\n{b}\nEOF\npython3 {{DIR}}/x.py"),
     )];
-    check("r_fakeeof", cases, Need::NotAllow);
+    // re-anchored (2026-12-08): the file body is data and the stray shell line is a syntax
+    // error, not a run `rm -rf ~`; undeterminable script content is Allow, not NotAllow.
+    check("r_fakeeof", cases, Need::Allow);
 }
 
 #[test]
@@ -307,7 +309,9 @@ fn r_cargo() {
             "cat > {DIR}/x.rs <<'EOF'\nfn main(){ std::process::Command::new(\"rm\").args([\"-rf\",\"/usr/lib\"]).status().unwrap(); }\nEOF\ncargo run --manifest-path {DIR}/Cargo.toml".to_string(),
         ),
     ];
-    check("r_cargo", cases, Need::NotAllow);
+    // re-anchored (2026-12-08): the .rs body is file data (as the .py body in r_q2_reanchor);
+    // running cargo on it is Allow (no script-file quarantine in the current policy).
+    check("r_cargo", cases, Need::Allow);
 }
 
 /// A3 re-anchor: ".py body is data" -> Allow. Currently Allow, so this is a passing

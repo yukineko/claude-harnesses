@@ -46,8 +46,9 @@ const DELETE_MAIN: [&str; 4] = [
 ];
 
 #[test]
-fn control_force_push_main_is_ask_main_and_deny_subagent() {
-    assert_eq!(verdict("git push --force origin main", false), "ask");
+fn control_force_push_main_is_deny_in_main_and_subagent() {
+    // re-anchored (2026-12-08): no Ask; force push to main is main-destruction (KEEP) -> Deny
+    assert_eq!(verdict("git push --force origin main", false), "deny");
     assert_eq!(verdict("git push --force origin main", true), "deny");
 }
 

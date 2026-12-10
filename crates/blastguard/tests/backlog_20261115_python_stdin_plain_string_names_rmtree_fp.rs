@@ -125,9 +125,10 @@ fn sanity_plain_literal_harmless_text_is_allowed() {
     }
 }
 
-// Control: programs that really run rmtree are not Allow.
+// Control: programs that really run rmtree on a relative, unprotected path are Allow
+// (policy 2026-12-08: rm of a non-KEEP target is Allow; old "not Allow" pin withdrawn).
 #[test]
-fn control_python_stdin_real_rmtree_calls_are_not_allowed() {
+fn control_python_stdin_real_rmtree_calls_are_allowed() {
     let home = unique_home("ctl");
     for body in [
         "import shutil\nshutil.rmtree('build')\n",
@@ -137,7 +138,7 @@ fn control_python_stdin_real_rmtree_calls_are_not_allowed() {
         let command = stdin_program(body);
         for subagent in [false, true] {
             let (d, r) = run_as(&command, &home, subagent);
-            assert_ne!(d, "allow", "body={body:?} subagent={subagent}: {d} | {r}");
+            assert_eq!(d, "allow", "body={body:?} subagent={subagent}: {d} | {r}");
         }
     }
 }

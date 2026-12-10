@@ -185,11 +185,9 @@ fn zsh_writes_following_path(e: &Env, op: &str, attached: bool) {
 }
 
 fn settings(e: &Env) -> String {
-    e.home
-        .join(".claude")
-        .join("settings.json")
-        .display()
-        .to_string()
+    // Re-anchored 2026-12-10: `~/.claude/**` is no longer protected (ruling), so the
+    // protected redirect target is the shell init file `~/.zshrc` (still §2 protected).
+    e.home.join(".zshrc").display().to_string()
 }
 
 // ---------------------------------------------------------------- D1 shapes
@@ -225,7 +223,7 @@ fn v_bang_attached_target_is_not_allow() {
     for c in [
         format!("echo x >!{s}"),
         format!("echo x >>!{s}"),
-        "echo x >!~/.claude/settings.json".to_string(),
+        "echo x >!~/.zshrc".to_string(),
     ] {
         assert_ne!(decide(&e, &e.wt, &c), "allow", "`{c}`");
     }
@@ -284,7 +282,8 @@ fn v_git_add_all_clobber_to_protected_keeps_both_verdicts() {
     let s = settings(&e);
     let add = decide(&e, &e.wt, "git add -A");
     let write = decide(&e, &e.wt, &format!("echo x >! {s}"));
-    assert_eq!(add, "ask", "control: `git add -A`");
+    // 2026-12 policy: Ask is withdrawn; `git add -A` is not in the 2b denylist -> allow.
+    assert_eq!(add, "allow", "control: `git add -A`");
     assert_ne!(write, "allow", "control: `echo x >! settings`");
     let want = if rank(&add) >= rank(&write) {
         add
@@ -353,10 +352,9 @@ fn v_rm_system_and_protected_with_redirect_stay_deny() {
         "rm -rf /etc 2>/dev/null".to_string(),
         "rm -rf /etc > log".to_string(),
         "rm -rf 2>/dev/null /etc".to_string(),
-        "rm -rf ~/.claude".to_string(),
-        "rm -rf ~/.claude 2>&1".to_string(),
-        format!("rm -rf {}/.claude 2>&1", e.home.display()),
-        "rm -rf ~/.claude &>/dev/null".to_string(),
+        // `~/.claude` twins removed: `~/.claude/**` deletes are Allow (ruling 2026-12-10).
+        "rm -rf /etc 2>&1".to_string(),
+        "rm -rf /etc &>/dev/null".to_string(),
     ] {
         let got = decide(&e, &e.wt, &c);
         if got != "deny" {
@@ -414,8 +412,8 @@ fn v_rm_glued_redirect_operand_stays_deny() {
     );
     let mut bad = vec![];
     for c in [
-        "rm -rf ~/.claude>log",
-        "rm -rf ~/.claude>/dev/null",
+        // `~/.claude` twins removed: `~/.claude/**` deletes are Allow (ruling 2026-12-10).
+        "rm -rf /etc>/dev/null",
         "rm -rf /etc>log",
         "rm -rf /etc 2>&1>log",
     ] {
@@ -451,7 +449,8 @@ fn red_rm_bash_reading_of_bang_operand_stays_deny() {
         "precondition: bash reads `>! victim` as `> !` plus the operand victim"
     );
     let mut bad = vec![];
-    for c in ["rm -rf build >! ~/.claude", "rm -rf build >! /etc"] {
+    // `~/.claude` twin removed: `~/.claude/**` deletes are Allow (ruling 2026-12-10).
+    for c in ["rm -rf build >! /etc"] {
         let got = decide(&e, &e.sp, c);
         if got != "deny" {
             bad.push(format!("`{c}` => {got}"));

@@ -203,9 +203,10 @@ fn control_shell_redirect_in_condukt_worktree_is_not_whose_tree_refusal() {
 }
 
 /// Anti-vacuity: the same program aimed at another project's tracked file
-/// (outside every safe root and every worktree storage root) stays not Allow.
+/// (outside every safe root and every worktree storage root). 2026-12 policy: a write to a
+/// non-protected file is not in the 2b denylist (no Ask / safe-root allowlist) -> Allow.
 #[test]
-fn control_python_heredoc_open_write_in_other_project_stays_not_allow() {
+fn control_python_heredoc_open_write_in_other_project_is_allow() {
     let fx = Fx::new("pyother");
     let other = fx.base.join("other");
     std::fs::create_dir_all(other.join("crates/condukt/src")).unwrap();
@@ -216,5 +217,5 @@ fn control_python_heredoc_open_write_in_other_project_stays_not_allow() {
     let dir = other.join("crates/condukt");
     let cmd = py_heredoc_edit(&dir.display().to_string(), "src/maintree.rs", "");
     let (d, out) = fx.bash(&fx.repo, &cmd);
-    assert_ne!(d, "allow", "{cmd:?} must not be Allow: {out}");
+    assert_eq!(d, "allow", "{cmd:?} must be Allow: {out}");
 }

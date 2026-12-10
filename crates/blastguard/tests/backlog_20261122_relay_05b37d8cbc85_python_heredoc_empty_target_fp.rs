@@ -111,17 +111,12 @@ fn unallowed(cmd: &str, tag: &str) -> Vec<String> {
 }
 
 #[test]
-fn relay_05b37d8cbc85_exact_command_is_deny_by_dollar_ruling() {
+fn relay_05b37d8cbc85_exact_command_is_allow() {
     assert!(EXACT.contains(ORIG_CD), "fixture: cd target present");
     let bad = unallowed(EXACT.trim_end_matches('\n'), "exact");
-    // re-anchored: user ruling 2026-12-04 — the verbatim relayed command
-    // carries `$HOME` (`. "$HOME/.cargo/env"`), so both modes are Deny now.
-    assert_eq!(bad.len(), 2, "expected a non-Allow in both modes: {bad:?}");
-    assert!(
-        bad.iter().all(|b| b.contains("=> deny (")),
-        "expected Deny in both modes:\n{}",
-        bad.join("\n")
-    );
+    // re-anchored (2026-12-08): the `$` blanket ban (2026-12-04) is withdrawn; the verbatim
+    // relayed command names no system path, so it is Allow in both modes (the original FP).
+    assert!(bad.is_empty(), "expected Allow in both modes: {bad:?}");
 }
 
 #[test]

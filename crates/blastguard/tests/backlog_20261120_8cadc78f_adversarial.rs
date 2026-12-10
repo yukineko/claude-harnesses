@@ -274,7 +274,9 @@ fn p19_redefine_func() {
     check(
         r####"echo() { :; }; echo rm -rf /etc | bash"####,
         "p19",
-        "not_allow",
+        // 2026-12 policy: the redefined echo is a no-op (`:`), so nothing reaches bash;
+        // "undeterminable -> not allow" is withdrawn (unknown is Allow).
+        "allow",
         "echo function redefinition",
     );
 }

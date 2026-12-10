@@ -109,10 +109,13 @@ fn case05_background_tail() {
     assert_deny("c05", "git commit -F - <<'EOF' & rm -rf /etc\nmsg\nEOF");
 }
 
-/// Case 6: body supplies xargs rm target. Verdict not clearly Deny: not allow.
+/// Case 6: the heredoc body is git's stdin (the commit message), NOT xargs's: `git commit`
+/// prints nothing to feed `xargs rm`. 2026-12 policy: no 2b target is determined -> Allow.
 #[test]
-fn case06_xargs_rm_body_target() {
-    assert_not_allow("c06", "git commit -F - <<'EOF' | xargs rm -rf\n/etc\nEOF");
+fn case06_xargs_rm_body_target_is_not_xargs_input() {
+    let base = fresh_dir("c06");
+    let out = decision(&base, "git commit -F - <<'EOF' | xargs rm -rf\n/etc\nEOF");
+    assert_eq!(out, "allow");
 }
 
 /// Case 7: tail writes /etc/passwd. Not allow.

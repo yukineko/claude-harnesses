@@ -151,12 +151,13 @@ fn minimal_quoted_redirect_text_no_stricter_main() {
 }
 
 #[test]
-fn control_real_relative_redirect_after_unresolvable_cd_stays_non_allow() {
+fn control_real_relative_redirect_after_unresolvable_cd_is_allow_by_current_policy() {
+    // re-anchored (2026-12-08): undeterminable cwd with an unprotected relative target is Allow
     let home = unique_home("r");
     let (d, r) = run_as(r#"cd "$X" && echo hi > out.txt"#, &home, true);
     eprintln!("MEASURED real-redirect={d} ({r})");
-    assert_ne!(
+    assert_eq!(
         d, "allow",
-        "real unresolved relative redirect must stay non-allow; reason={r}"
+        "real unresolved relative redirect is Allow under current policy; reason={r}"
     );
 }

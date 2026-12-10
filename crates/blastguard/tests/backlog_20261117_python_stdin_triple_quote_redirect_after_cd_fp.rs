@@ -163,9 +163,11 @@ fn control_same_shape_removing_a_system_tree_stays_denied() {
 }
 
 #[test]
-fn control_real_relative_redirect_after_unresolvable_cd_is_not_allowed() {
+fn control_real_relative_redirect_after_unresolvable_cd_is_allow_by_current_policy() {
+    // re-anchored (policy 2026-12-08): undeterminable cwd with an unprotected relative target
+    // is Allow.
     let home = unique_home("c4");
     let cmd = "cd \"$D\" && echo x > a.txt";
     let (d, r) = run_as(cmd, &home, false);
-    assert_ne!(d, "allow", "reason={r}");
+    assert_eq!(d, "allow", "reason={r}");
 }

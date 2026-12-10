@@ -196,7 +196,9 @@ fn a_control_unresolvable_cd_then_real_relative_redirect_is_not_allowed() {
     let (home, cwd, _proj) = setup("a2");
     let cmd = "cd \"$SOMEVAR\" && echo hello > t.txt";
     let (d, r) = run(cmd, &cwd, &home);
-    assert_ne!(
+    // re-anchored (policy 2026-12-08: undeterminable input is Allow; only a protected/system
+    // target is Deny and nothing here names one)
+    assert_eq!(
         d, "allow",
         "real relative redirect after unresolvable cd: {d} | {r}"
     );
@@ -208,7 +210,8 @@ fn a_control_unresolvable_cd_then_real_relative_redirect_is_not_allowed() {
 fn a_control_unresolvable_cd_then_cat_append_heredoc_is_not_allowed() {
     let (home, cwd, _proj) = setup("a3");
     let (d, r) = run(&fp_a_cmd("\"$SOMEVAR\""), &cwd, &home);
-    assert_ne!(
+    // re-anchored (policy 2026-12-08: undeterminable cwd is Allow, src/foo.rs is not protected)
+    assert_eq!(
         d, "allow",
         "real `cat >> src/foo.rs` after unresolvable cd: {d} | {r}"
     );
@@ -271,7 +274,8 @@ fn b_control_same_program_on_non_git_existing_file_gets_the_shell_redirect_verdi
             "subagent={subagent}: python overwrite of an existing non-git file differs from \
              the shell `>` twin (twin: {td} | {tr}): {d} | {r}"
         );
-        assert_ne!(
+        // re-anchored (policy 2026-12-08: overwriting an unprotected file is Allow, as is its twin)
+        assert_eq!(
             d, "allow",
             "subagent={subagent}: python overwrite of an existing non-git file: {d} | {r}"
         );

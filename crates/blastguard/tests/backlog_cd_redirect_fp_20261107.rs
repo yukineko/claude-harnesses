@@ -182,17 +182,18 @@ fn lone_backtick_in_quoted_body_with_trailing_line_is_allow() {
 /// CONTROL: an unresolvable cd target followed by a relative redirect is still
 /// not Allow (quoted body or not).
 #[test]
-fn control_unresolvable_cd_then_relative_redirect_is_not_allow() {
+fn control_unresolvable_cd_then_relative_redirect_is_allow_by_current_policy() {
+    // re-anchored (2026-12-08): undeterminable cwd with an unprotected relative target is Allow
     let base = fresh_dir("c-var");
     let d = decision(&base, "cd \"$X\" && cat > foo <<'EOF'\nx\nEOF");
-    assert_ne!(
+    assert_eq!(
         d, "allow",
-        "cd \"$X\" is unresolvable; the redirect must not be allowed"
+        "cd \"$X\" is unresolvable; the redirect is Allow under current policy"
     );
     let d2 = decision(&base, "cd \"$X\" && cat > foo <<'EOF'\n)\nEOF\nls");
-    assert_ne!(
+    assert_eq!(
         d2, "allow",
-        "cd \"$X\" with a trailing line must stay non-Allow"
+        "cd \"$X\" with a trailing line is Allow under current policy"
     );
 }
 

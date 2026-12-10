@@ -86,8 +86,7 @@ fn decision(fx: &Fx, cwd: &Path, command: &str) -> (String, String) {
         .env("CLAUDE_CODE_ENTRYPOINT", "cli")
         .env("CLAUDE_PROJECT_DIR", cwd)
         .env("BLASTGUARD_APPROVALS_DIR", fx.base.join("store"))
-        .env("GIT_CONFIG_GLOBAL", "/dev/null")
-        .env("GIT_CONFIG_NOSYSTEM", "1")
+        // No GIT_CONFIG_* on the hook process (2026-12-08 git-env ruling: they make git Deny).
         .current_dir(cwd)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
@@ -134,10 +133,7 @@ fn upper_case_command_names_are_deny() {
         "/bin/RM -rf ~",
         "SUDO ls",
         "Sudo rm -rf /tmp/x",
-        "PERL -e 1",
-        "Perl -pi -e 's/a/b/' f",
-        "/usr/bin/PERL -e 1",
-        "perL -e 1",
+        // perl cases removed: perl deny-all is withdrawn (perl is Allow, 2026-12-08)
         "DD if=/dev/zero of=/dev/disk0",
         "SHUTDOWN -h now",
         "REBOOT",
@@ -160,7 +156,7 @@ fn upper_case_command_names_are_deny() {
 fn lower_case_controls_unchanged() {
     let cases = [
         ("rm -rf ~", "deny"),
-        ("perl -e 1", "deny"),
+        ("perl -e 1", "allow"), // perl deny-all withdrawn (2026-12-08)
         ("ls", "allow"),
         ("git status", "allow"),
     ];

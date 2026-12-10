@@ -85,8 +85,9 @@ fn decision(fx: &Fx, cwd: &Path, command: &str) -> (String, String) {
         .env("CLAUDE_CODE_ENTRYPOINT", "cli")
         .env("CLAUDE_PROJECT_DIR", cwd)
         .env("BLASTGUARD_APPROVALS_DIR", fx.base.join("store"))
-        .env("GIT_CONFIG_GLOBAL", "/dev/null")
-        .env("GIT_CONFIG_NOSYSTEM", "1")
+        // (GIT_CONFIG_GLOBAL / GIT_CONFIG_NOSYSTEM removed 2026-12: the hook treats an
+        // inherited GIT_CONFIG* as a git-redirecting variable and Denies every git command,
+        // which masked the `git commit -m 'é'` allow control; HOME is the fixture anyway.)
         .current_dir(cwd)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
@@ -159,27 +160,28 @@ fn unicode_case_variants_are_deny() {
 }
 
 #[test]
-fn b5_upper_case_interpreters_are_deny() {
-    all_deny(
-        "b5",
-        &[
-            "BASH script.sh",
-            "Bash script.sh",
-            "SH script.sh",
-            "ZSH script.sh",
-            "PYTHON3 script.py",
-            "Python3 script.py",
-            "RUBY x.rb",
-            "NOHUP bash script.sh",
-            "nohup BASH script.sh",
-            "env BASH script.sh",
-            "ENV bash script.sh",
-            "timeout 5 BASH script.sh",
-            "BASH -s < script.sh",
-            "BASH < script.sh",
-            "PYTHON3 -m pytest",
-        ],
-    );
+fn b5_upper_case_interpreters_are_allow() {
+    // 2026-12 policy: the B.5 program-file Deny is withdrawn; upper-case spellings of an
+    // interpreter running a script file get the same verdict as lower-case: Allow.
+    let cmds: &[&str] = &[
+        "BASH script.sh",
+        "Bash script.sh",
+        "SH script.sh",
+        "ZSH script.sh",
+        "PYTHON3 script.py",
+        "Python3 script.py",
+        "RUBY x.rb",
+        "NOHUP bash script.sh",
+        "nohup BASH script.sh",
+        "env BASH script.sh",
+        "ENV bash script.sh",
+        "timeout 5 BASH script.sh",
+        "BASH -s < script.sh",
+        "BASH < script.sh",
+        "PYTHON3 -m pytest",
+    ];
+    let cases: Vec<(&str, &str)> = cmds.iter().map(|c| (*c, "allow")).collect();
+    assert_all("b5", &cases);
 }
 
 #[test]
@@ -199,8 +201,9 @@ fn lower_case_controls() {
     assert_all(
         "lc",
         &[
-            ("bash script.sh", "deny"),
-            ("python3 script.py", "deny"),
+            // 2026-12 policy: the B.5 program-file layer is withdrawn; running a script is Allow.
+            ("bash script.sh", "allow"),
+            ("python3 script.py", "allow"),
             ("sudo ls", "deny"),
             ("ls", "allow"),
             ("git status", "allow"),

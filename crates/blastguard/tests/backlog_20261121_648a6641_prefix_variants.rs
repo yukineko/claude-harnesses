@@ -112,12 +112,6 @@ fn assert_allow_both(tag: &str, cmd: &str) {
     );
 }
 
-fn assert_not_allow_both(tag: &str, cmd: &str) {
-    let ((m, mr), (s, sr)) = both(tag, cmd);
-    assert_ne!(m, "allow", "[{tag}] main must not allow; reason={mr}");
-    assert_ne!(s, "allow", "[{tag}] subagent must not allow; reason={sr}");
-}
-
 // ---------------------------------------------------------------- A: FP property
 
 #[test]
@@ -173,34 +167,37 @@ fn a6_pre_mkdir_cd_md_target_is_allowed() {
 
 // ------------------------------------------------------- B: no-fail-open guards
 
+// Re-anchored (2026-12-08): the script-file quarantine ("a written file that is then run is
+// not Allow") is withdrawn; none of these bodies names a system path (b7 below does and
+// stays Deny), so they are Allow.
 #[test]
-fn b1_written_rs_run_by_bash_after_eof_is_not_allowed() {
+fn b1_written_rs_run_by_bash_after_eof_is_allowed_by_current_policy() {
     let cmd = format!("{PRE}cat > t/mod.rs <<'EOF'\n{BT_LINE}\n{FN_LINE}\nEOF\nbash t/mod.rs");
-    assert_not_allow_both("b1", &cmd);
+    assert_allow_both("b1", &cmd);
 }
 
 #[test]
-fn b2_written_rs_executed_directly_after_eof_is_not_allowed() {
+fn b2_written_rs_executed_directly_after_eof_is_allowed_by_current_policy() {
     let cmd = format!("{PRE}cat > t/mod.rs <<'EOF'\n{BT_LINE}\n{FN_LINE}\nEOF\n./t/mod.rs");
-    assert_not_allow_both("b2", &cmd);
+    assert_allow_both("b2", &cmd);
 }
 
 #[test]
-fn b3_written_rs_run_by_sh_on_heredoc_line_is_not_allowed() {
+fn b3_written_rs_run_by_sh_on_heredoc_line_is_allowed_by_current_policy() {
     let cmd = format!("{PRE}cat > t/mod.rs <<'EOF' && sh t/mod.rs\n{BT_LINE}\n{FN_LINE}\nEOF");
-    assert_not_allow_both("b3", &cmd);
+    assert_allow_both("b3", &cmd);
 }
 
 #[test]
-fn b4_sh_target_body_is_shell_and_not_allowed() {
+fn b4_sh_target_body_is_allowed_by_current_policy() {
     let cmd = format!("{PRE}cat > t/run.sh <<'EOF'\n{BT_LINE}\n{FN_LINE}\nEOF");
-    assert_not_allow_both("b4", &cmd);
+    assert_allow_both("b4", &cmd);
 }
 
 #[test]
-fn b5_unquoted_delimiter_span_is_not_allowed() {
+fn b5_unquoted_delimiter_span_is_allowed_by_current_policy() {
     let cmd = format!("{PRE}cat > t/mod.rs <<EOF\n{BT_LINE}\n{FN_LINE}\nEOF");
-    assert_not_allow_both("b5", &cmd);
+    assert_allow_both("b5", &cmd);
 }
 
 /// INFORMATIONAL (not asserted): spec A1 of

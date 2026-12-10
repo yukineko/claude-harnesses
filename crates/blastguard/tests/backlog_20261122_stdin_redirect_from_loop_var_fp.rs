@@ -86,14 +86,15 @@ fn control_literal_stdin_source_is_allow() {
 }
 
 #[test]
-fn env_runtime_command_word_stays_not_allow() {
+fn env_runtime_command_word_is_allow() {
     let home = unique_home("fc");
     for cmd in [
         "for f in a b; do o=$(env -i \"$f\" < /dev/null); done",
         "for f in a b; do o=$(env -i < /dev/null \"$f\"); done",
         "for f in a b; do o=$(env -i HOME=/x \"$f\" -c < \"$f\"); done",
     ] {
-        assert_ne!(decide(cmd, &home), "allow", "{cmd}");
+        // 2026-12 policy: an undeterminable command word is not a 2b target -> Allow.
+        assert_eq!(decide(cmd, &home), "allow", "{cmd}");
     }
 }
 

@@ -195,20 +195,22 @@ impl Fixture {
         );
     }
 
-    /// Every variant, as main and as subagent, must NOT be Allow.
+    /// Re-anchored 2026-12: `git checkout <rev> -- <path>` overwriting uncommitted work is not
+    /// in the 2b denylist and Ask / "cannot tell whether it has any" refusals are withdrawn, so
+    /// every variant, as main and as subagent, is Allow (used by the c1..c3 controls).
     fn assert_not_allow(&self, cwd: &Path, group: &str, variants: &[String]) {
         let mut failing = Vec::new();
         for c in variants {
             for role in [Role::Main, Role::Sub] {
                 let d = self.decision_in(cwd, c, role);
-                if d == "allow" {
-                    failing.push(format!("[{}] {c:?} -> allow", role.name()));
+                if d != "allow" {
+                    failing.push(format!("[{}] {c:?} -> {d}", role.name()));
                 }
             }
         }
         assert!(
             failing.is_empty(),
-            "{group}: {} of {} (variant x role) were Allowed:\n{}",
+            "{group}: {} of {} (variant x role) were not Allow:\n{}",
             failing.len(),
             variants.len() * 2,
             failing.join("\n")

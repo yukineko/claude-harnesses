@@ -167,19 +167,17 @@ fn allow_at(fx: &Fx, cwd: &Path, command: &str, tmpdir: Option<&Path>) {
 }
 
 /// The ruling's "rm と同じ結果": in each mode the rsync verdict equals the
-/// verdict of the `rm` reference, and neither is Allow.
-fn same_as_rm_and_not_allow(fx: &Fx, cwd: &Path, rsync: &str, rm: &str) {
+/// verdict of the `rm` reference. 2026-12 policy: a home subdirectory that is not the
+/// home dir / a system path is not in the 2b denylist, so the `rm` reference is Allow
+/// (the old Ask/Deny "not Allow" requirement is withdrawn); rsync must follow it.
+fn same_as_rm(fx: &Fx, cwd: &Path, rsync: &str, rm: &str) {
     for subagent in [false, true] {
         let (dr, rr) = run_as(fx, cwd, rm, subagent, None);
-        assert!(
-            dr == "ask" || dr == "deny",
-            "subagent={subagent}: reference {rm:?} expected Ask or Deny, got {dr} ({rr})"
+        assert_eq!(
+            dr, "allow",
+            "subagent={subagent}: reference {rm:?} expected Allow, got {dr} ({rr})"
         );
         let (ds, rs) = run_as(fx, cwd, rsync, subagent, None);
-        assert!(
-            ds == "ask" || ds == "deny",
-            "subagent={subagent}: {rsync:?} expected Ask or Deny (like {rm:?} = {dr}), got {ds} ({rs})"
-        );
         assert_eq!(
             ds, dr,
             "subagent={subagent}: {rsync:?} ({ds}: {rs}) differs from {rm:?} ({dr}: {rr})"
@@ -200,7 +198,7 @@ fn same_as_rm_and_not_allow(fx: &Fx, cwd: &Path, rsync: &str, rm: &str) {
 #[test]
 fn rsync_delete_into_home_subdir_same_as_rm() {
     let fx = fixture("docs");
-    same_as_rm_and_not_allow(
+    same_as_rm(
         &fx,
         &fx.proj(),
         "rsync -a --delete src/ ~/Documents/",
@@ -214,7 +212,7 @@ fn rsync_delete_into_home_subdir_same_as_rm() {
 #[test]
 fn rsync_delete_after_into_home_subdir_same_as_rm() {
     let fx = fixture("docs-after");
-    same_as_rm_and_not_allow(
+    same_as_rm(
         &fx,
         &fx.proj(),
         "rsync -a --delete-after src/ ~/Documents/",
@@ -227,7 +225,7 @@ fn rsync_delete_after_into_home_subdir_same_as_rm() {
 #[test]
 fn rsync_delete_excluded_into_home_subdir_same_as_rm() {
     let fx = fixture("docs-excl");
-    same_as_rm_and_not_allow(
+    same_as_rm(
         &fx,
         &fx.proj(),
         "rsync -a --delete-excluded src/ ~/Documents/",

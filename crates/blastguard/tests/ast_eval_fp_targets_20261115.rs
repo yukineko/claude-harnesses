@@ -303,7 +303,10 @@ fn assert_program_file_run_allow(tag: &str, command: &str, git: bool) {
     for subagent in [false, true] {
         let (d, r) = fx.run(command, subagent);
         println!("[{tag}] subagent={subagent} => {d} {r:?}");
-        assert_eq!(d, "allow", "{tag}: subagent={subagent} expected Allow ({r})");
+        assert_eq!(
+            d, "allow",
+            "{tag}: subagent={subagent} expected Allow ({r})"
+        );
     }
 }
 

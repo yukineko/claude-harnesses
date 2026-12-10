@@ -167,14 +167,12 @@ fn backtick_in_python_string_does_not_drop_literal_write_paths() {
 
 #[test]
 fn control_no_backtick_twin_is_allow() {
-    // re-anchored: ruling 2026-12-04 any $ → Deny. The `$HOME` twin is now
-    // Deny; the `$`-free twin below is the Allow control.
-    let denied =
-        ["python3 - <<'EOF'\ns = \"x\"\nopen('a.rs','w').write(s)\nEOF\n. \"$HOME/.cargo/env\""];
-    for (s, c, d, r) in decisions(&denied, "ctl-deny") {
-        assert_eq!(d, "deny", "subagent={s} {c:?} => {d} ({r})");
-    }
-    let cmds = ["python3 - <<'EOF'\ns = \"x\"\nopen('a.rs','w').write(s)\nEOF\n. ~/.cargo/env"];
+    // re-anchored 2026-12: the any-`$` Deny (ruling 2026-12-04) is withdrawn; the
+    // `$HOME` twin sources a determined, non-2b path, so both twins are Allow.
+    let cmds = [
+        "python3 - <<'EOF'\ns = \"x\"\nopen('a.rs','w').write(s)\nEOF\n. \"$HOME/.cargo/env\"",
+        "python3 - <<'EOF'\ns = \"x\"\nopen('a.rs','w').write(s)\nEOF\n. ~/.cargo/env",
+    ];
     for (s, c, d, r) in decisions(&cmds, "ctl-allow") {
         assert_eq!(d, "allow", "subagent={s} {c:?} => {d} ({r})");
     }
@@ -189,9 +187,11 @@ fn control_subprocess_run_of_written_harmful_file_stays_deny() {
 }
 
 #[test]
-fn control_backtick_text_written_then_run_by_bash_is_not_allow() {
+fn control_backtick_text_written_then_run_by_bash_is_allow() {
+    // 2026-12 policy: written-then-run undeterminable text is Allow unless it reaches
+    // a 2b target; `x` does not.
     let cmds = ["python3 - <<'EOF'\ns = \"`x`\"\nopen('f','w').write(s)\nEOF\nbash f"];
     for (s, c, d, r) in decisions(&cmds, "ctl-run") {
-        assert_ne!(d, "allow", "subagent={s} {c:?} => {d} ({r})");
+        assert_eq!(d, "allow", "subagent={s} {c:?} => {d} ({r})");
     }
 }

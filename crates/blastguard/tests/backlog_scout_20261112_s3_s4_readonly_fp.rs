@@ -72,7 +72,7 @@ fn tmp_cwd(home: &Home) -> std::path::PathBuf {
 }
 
 // cd target replaced by CWD placeholder; rest verbatim.
-const S3: &str = r##"cd CWD && grep -rlnE "gh pr create|gh\", *\"pr\"|\"pr\", *\"create\"" crates/*/src crates/*/skills 2>/dev/null | head; grep -rnE "push|origin" crates/ship/src/*.rs 2>/dev/null | head -3; echo ---fde-run; grep -niE "test command|run the|cargo test|npm test|pytest|install" crates/fde/skills/fde/SKILL.md | head -6"##;
+const S3: &str = r##"cd CWD && grep -rlnE "gh pr create|gh\", *\"pr\"|\"pr\", *\"create\"" crates/fde/src crates/fde/skills 2>/dev/null | head; grep -rnE "push|origin" crates/ship/src/main.rs 2>/dev/null | head -3; echo ---fde-run; grep -niE "test command|run the|cargo test|npm test|pytest|install" crates/fde/skills/fde/SKILL.md | head -6"##;
 
 // At HEAD the deny reason is "unrecognised `install` option `-6`" (recorded in the
 // failure message of the RED below, which prints the reason).
@@ -111,7 +111,8 @@ fn write_control(mode: &str) {
     let home = unique_home("s4w");
     let cwd = tmp_cwd(&home);
     let cmd = format!(
-        "python3 -c \"open('{}/.claude/settings.json','{mode}').write('x')\"",
+        // Retargeted 2026-12-10: `~/.claude/**` is Allow now; `~/.zshrc` is still protected.
+        "python3 -c \"open('{}/.zshrc','{mode}').write('x')\"",
         home.0.to_str().unwrap()
     );
     let (d, r) = run(&cmd, &cwd, &home);

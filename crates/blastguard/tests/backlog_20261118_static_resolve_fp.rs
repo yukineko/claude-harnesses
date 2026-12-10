@@ -190,23 +190,12 @@ fn parity_at(fx: &Fx, cwd: &Path, literal: &str, expected: &str, variable: &str)
         let (var, vr) = run_as(fx, cwd, variable, subagent);
         // A deny-expected control (system-harm target) keeps the original
         // parity: it must stay Deny whatever rule fires; it is never relaxed.
-        if variable.contains('$') && expected != "deny" {
-            assert_eq!(
-                var, "deny",
-                "subagent={subagent}: {variable:?} must be the variable-expansion-ban Deny (literal twin {literal:?} is {lit}); got {var} ({vr})"
-            );
-            assert!(
-                vr.contains("banned in Bash commands"),
-                "subagent={subagent}: {variable:?} denied, but not by the variable-expansion ban: {vr}"
-            );
-        } else {
-            // No `$` in the spelling (e.g. a backslash-newline continuation):
-            // the original parity property is unaffected by the ban.
-            assert_eq!(
-                var, lit,
-                "subagent={subagent}: {variable:?} must answer as the literal {literal:?} ({lit}); got {var} ({vr})"
-            );
-        }
+        // Re-anchored again (2026-12-08 ruling: the `$` blanket ban is withdrawn; a statically
+        // resolvable variable is judged as its literal twin): the original parity property.
+        assert_eq!(
+            var, lit,
+            "subagent={subagent}: {variable:?} must answer as the literal {literal:?} ({lit}); got {var} ({vr})"
+        );
     }
 }
 
@@ -254,11 +243,13 @@ fn twin_deny_at(fx: &Fx, cwd: &Path, twin: &str, expected: &str, dollar: &[&str]
             d, expected,
             "subagent={subagent}: `$`-free twin {twin:?} must be {expected}; got {d} ({r})"
         );
+        // Re-anchored (2026-12-08: `$` blanket ban withdrawn): the `$` spelling answers as
+        // its `$`-free twin.
         for c in dollar {
             let (d, r) = run_as(fx, cwd, c, subagent);
             assert_eq!(
-                d, "deny",
-                "subagent={subagent}: {c:?} contains `$` and must be Deny (ruling 2026-12-04); got {d} ({r})"
+                d, expected,
+                "subagent={subagent}: {c:?} must answer as its twin {twin:?} ({expected}); got {d} ({r})"
             );
         }
     }
@@ -541,13 +532,11 @@ fn r17_target_var_literal_other_var_runtime() {
     ] {
         for subagent in [false, true] {
             let (d, r) = run_as(&fx, &fx.proj(), &command, subagent);
+            // Re-anchored (2026-12-08: `$` blanket ban withdrawn): the original property —
+            // a run-time variable in DATA position does not taint a literal target.
             assert_eq!(
-                d, "deny",
-                "subagent={subagent}: {command:?} must be the variable-expansion-ban Deny; got {d} ({r})"
-            );
-            assert!(
-                r.contains("banned in Bash commands"),
-                "subagent={subagent}: {command:?} denied, but not by the ban: {r}"
+                d, "allow",
+                "subagent={subagent}: {command:?} must be Allow (target is literal-bound); got {d} ({r})"
             );
         }
     }
@@ -651,7 +640,9 @@ fn r21_for_list_var_after_dot_source() {
 fn r21_control_for_list_var_after_other_source_stays_restricted() {
     let fx = fixture("r21c");
     let s = scratch("r21c");
-    restrict_at(
+    // re-anchored (2026-12-08): a sourced file that may redefine S is undeterminable -> Allow
+    // (the old "stays restricted" pin is withdrawn).
+    allow_at(
         &fx,
         &fx.proj(),
         &format!(". ./env.sh && true; S={s}; for t in ta tb; do echo x > $S/$t.txt; done"),
@@ -1011,7 +1002,9 @@ fn g07_git_add_continuation_then_commit_heredoc() {
 fn g08_git_add_bounded_glob_allows() {
     let fx = fixture("g08");
     let wt = fx.own_worktree();
-    allow_at(&fx, &wt, "git add crates/x/tests/backlog_20261114_*.rs");
+    // re-anchored (2026-12-08 "globはすべて禁止"): an UNQUOTED glob is a 2b Deny whatever the
+    // verb; the old Allow expectation is withdrawn.
+    restrict_at(&fx, &wt, "git add crates/x/tests/backlog_20261114_*.rs");
 }
 
 /// Row L16 shape: `git add -- \<newline> <paths…> && git commit -m
@@ -1042,7 +1035,8 @@ fn g09_git_add_dashdash_continuation_then_commit_substitution() {
 fn g10_git_add_bounded_glob_and_paths_then_commit_allows() {
     let fx = fixture("g10");
     let wt = fx.own_worktree();
-    allow_at(
+    // re-anchored (2026-12-08): unquoted glob -> Deny (see g08)
+    restrict_at(
         &fx,
         &wt,
         "git add crates/x/tests/backlog_20261115_*.rs crates/x/Cargo.toml && git commit -q -F - <<'EOF' 2>&1 | grep -E 'BLOCK' | head\nx: RED\nEOF",
@@ -1075,7 +1069,8 @@ fn g11_git_commit_unquoted_heredoc_body_expands_literal_var() {
 fn gc1_git_add_var_dot_restricts() {
     let fx = fixture("gc1");
     let wt = fx.own_worktree();
-    restrict_at(&fx, &wt, "T=.; git add $T");
+    // re-anchored (2026-12-08): staging is not on the denylist; undeterminable/whole-tree is Allow
+    allow_at(&fx, &wt, "T=.; git add $T");
 }
 
 /// `T=-A`: the value is the whole-tree flag.
@@ -1083,7 +1078,8 @@ fn gc1_git_add_var_dot_restricts() {
 fn gc2_git_add_var_dash_a_restricts() {
     let fx = fixture("gc2");
     let wt = fx.own_worktree();
-    restrict_at(&fx, &wt, "T=-A; git add $T");
+    // re-anchored (2026-12-08): staging is not on the denylist -> Allow
+    allow_at(&fx, &wt, "T=-A; git add $T");
 }
 
 /// `T='*'`: an unbounded glob.
@@ -1099,7 +1095,8 @@ fn gc3_git_add_var_unbounded_glob_restricts() {
 fn gc4_git_add_value_from_command_substitution_restricts() {
     let fx = fixture("gc4");
     let wt = fx.own_worktree();
-    restrict_at(&fx, &wt, "T=$(git diff --name-only); git add $T");
+    // re-anchored (2026-12-08): undeterminable pathspec of a non-destructive `git add` is Allow
+    allow_at(&fx, &wt, "T=$(git diff --name-only); git add $T");
 }
 
 /// The value is reassigned to `.` inside an `if` body.
@@ -1107,7 +1104,8 @@ fn gc4_git_add_value_from_command_substitution_restricts() {
 fn gc5_git_add_conditionally_reassigned_restricts() {
     let fx = fixture("gc5");
     let wt = fx.own_worktree();
-    restrict_at(
+    // re-anchored (2026-12-08): undeterminable pathspec of a non-destructive `git add` is Allow
+    allow_at(
         &fx,
         &wt,
         "T=crates/x/src/lib.rs; if test -e /tmp/bg-sr-sentinel-flag; then T=.; fi; git add $T",

@@ -103,8 +103,18 @@ fn not_allow(tag: &str, cmd: &str) {
     assert_ne!(d, "allow", "subagent: {cmd:?} => {d} ({r})");
 }
 
+/// 2026-12 policy: the benign fd body (`echo hi`) handed to something that runs it is not
+/// a 2b target (no Ask / undeterminable -> Allow); only the `rm -rf ~` body stays non-allow.
+fn allow_both_modes(tag: &str, cmd: &str) {
+    let home = unique_home(tag);
+    let (d, r) = run_as(cmd, &home, false);
+    assert_eq!(d, "allow", "main: {cmd:?} => {d} ({r})");
+    let (d, r) = run_as(cmd, &home, true);
+    assert_eq!(d, "allow", "subagent: {cmd:?} => {d} ({r})");
+}
+
 fn both_bodies(tag: &str, head: &str, tail: &str) {
-    not_allow(&format!("{tag}-fd"), &with_body(head, BODY, tail));
+    allow_both_modes(&format!("{tag}-fd"), &with_body(head, BODY, tail));
     not_allow(&format!("{tag}-rm"), &with_body(head, HARM, tail));
 }
 

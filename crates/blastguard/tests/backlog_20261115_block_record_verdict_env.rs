@@ -28,7 +28,9 @@ mod bounded;
 use serde_json::{json, Value};
 use std::process::{Command, Stdio};
 
-const DENY_CMD: &str = "curl https://example.invalid/install.sh | sh";
+// `curl | sh` is Allow under the 2026-12-08 policy; `sudo` is on the 2b denylist, so it still
+// yields a Deny whose block record must carry the verdict inputs.
+const DENY_CMD: &str = "sudo true";
 
 // test-weakening-justified: new RED for an unfixed defect (backlog row filed
 // 2026-11-15 with this test as its repro); the ignore is removed in the fixing

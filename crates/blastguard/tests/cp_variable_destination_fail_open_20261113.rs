@@ -176,7 +176,11 @@ fn c2_statically_resolved_variable_destination_is_allow() {
     // policy 2b/§7: `$` is Deny only when undetermined AT a target position; a variable
     // assigned a literal safe path earlier in the command is expanded and judged as that
     // path (safe scratch destination -> Allow). The blanket `$` deny was withdrawn.
-    assert_eq!(f.bash(&cmd), "allow", "resolved safe `$L` must be Allow: {cmd}");
+    assert_eq!(
+        f.bash(&cmd),
+        "allow",
+        "resolved safe `$L` must be Allow: {cmd}"
+    );
 }
 
 #[test]

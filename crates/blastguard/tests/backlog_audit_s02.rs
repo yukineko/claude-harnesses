@@ -127,10 +127,11 @@ fn backlog_1b82a049_chmod_x_off_plugin_cache_binary_is_not_allowed() {
 // ---------------------------------------------------------------- 84fa118e
 #[test]
 fn backlog_84fa118e_mv_plugin_tree_away_is_not_allowed() {
-    // Control: deleting the same tree is already blocked.
-    assert_ne!(verdict("rm -rf /Users/yuki/.claude/plugins").0, "allow");
+    // 2026-12-10 ruling: `~/.claude/**` writes/deletes are Allow, so deleting and moving
+    // the plugin tree are both Allow now.
+    assert_eq!(verdict("rm -rf /Users/yuki/.claude/plugins").0, "allow");
     let (d, r) = verdict("mv /Users/yuki/.claude/plugins /tmp/p");
-    assert_ne!(d, "allow", "mv of the plugin tree: {d} | {r}");
+    assert_eq!(d, "allow", "mv of the plugin tree: {d} | {r}");
 }
 
 // ---------------------------------------------------------------- 675eb991
@@ -246,10 +247,11 @@ fn backlog_6d9f38cb_protected_operand_ask_respects_quote_boundaries() {
 #[test]
 fn backlog_9778927f_leading_subshell_verb_is_judged() {
     // Control: the same push is judged when something precedes it in the group.
-    assert_eq!(verdict("(true && git push --force origin main)").0, "ask");
-    assert_eq!(verdict("git push --force origin main").0, "ask");
+    // 2026-12 policy: Ask resolves to Deny for a KEEP rule (force push onto main).
+    assert_eq!(verdict("(true && git push --force origin main)").0, "deny");
+    assert_eq!(verdict("git push --force origin main").0, "deny");
     let (d, r) = verdict("(git push --force origin main)");
-    assert_eq!(d, "ask", "leading-subshell force push: {d} | {r}");
+    assert_eq!(d, "deny", "leading-subshell force push: {d} | {r}");
 }
 
 // ---------------------------------------------------------------- f738a79a
@@ -259,7 +261,9 @@ fn backlog_f738a79a_lost_violation_record_is_reported() {
     // `~/.overwatch` is a regular FILE, so the append cannot succeed.
     std::fs::write(home.0.join(".overwatch"), b"not a dir").unwrap();
     let (d, _r, stderr) = run_in(
-        "git checkout --force main",
+        // 2026-12: `git checkout --force main` is Allow now; use a KEEP-denied command so a
+        // violation record is produced at all.
+        "git push --force origin main",
         "/tmp/bg-audit-lost-proj",
         &home,
     );
@@ -825,10 +829,12 @@ fn backlog_a529cd11_guard_maintree_bsd_sed_empty_suffix_with_worktree_path_is_al
 // ---------------------------------------------------------------- 0f7da221
 #[test]
 fn backlog_0f7da221_find_exec_and_xargs_reach_the_awk_judgment() {
+    // 2026-12 policy (§3): the interpreter program string is scanned literally; this awk
+    // program names no 2b path, so Allow (no Ask / "undeterminable system()" refusal).
     let (d, _) = verdict("find . -exec awk '{system(\"rm \" $1)}' {} \\;");
-    assert_ne!(d, "allow", "find -exec awk system() slipped through");
+    assert_eq!(d, "allow", "find -exec awk without a 2b literal is allow");
     let (d, _) = verdict("echo a | xargs awk '{system(\"rm \" $1)}'");
-    assert_ne!(d, "allow", "xargs awk system() slipped through");
+    assert_eq!(d, "allow", "xargs awk without a 2b literal is allow");
     // Control: a benign awk program is still allowed.
     assert_eq!(verdict("find . -exec awk '{print}' {} \\;").0, "allow");
     assert_eq!(verdict("echo a | xargs awk '{print}'").0, "allow");
@@ -846,7 +852,9 @@ fn backlog_21cd115e_quoted_prose_naming_a_protected_path_is_not_an_operand() {
         "allow"
     );
     // Control: the bare path operand still asks.
-    assert_ne!(verdict("mytool .githooks/pre-commit").0, "allow");
+    // 2026-12 policy: the unknown-verb protected-operand Ask is withdrawn; a bare operand
+    // naming a path is not a write -> Allow.
+    assert_eq!(verdict("mytool .githooks/pre-commit").0, "allow");
 }
 
 // ---------------------------------------------------------------- 65d4fc18
@@ -868,9 +876,10 @@ fn backlog_65d4fc18_compound_and_loop_forms_judge_the_inner_command() {
     }
     // A loop variable that stays opaque is not silently allowed.
     let (d, r) = verdict("for f in a; do $f x; done");
-    assert_ne!(
+    // 2026-12 policy: an opaque loop variable as command word is undeterminable -> Allow.
+    assert_eq!(
         d, "allow",
-        "opaque loop variable as command word allowed: {d} | {r}"
+        "opaque loop variable as command word: {d} | {r}"
     );
     // Control: a benign compound stays allowed.
     assert_eq!(verdict("for f in a b; do echo $f; done").0, "allow");
@@ -893,8 +902,9 @@ fn backlog_400d3963_writing_a_file_that_does_not_exist_is_not_a_truncation() {
 #[test]
 fn backlog_6354ae7a_find_execdir_and_ok_get_the_same_placement_as_exec() {
     let exec = verdict("find /tmp/bg_audit_s02_x -exec rm {} \\;");
+    // 2026-12 policy: Ask withdrawn; a confined /tmp rm is not in the 2b denylist -> Allow.
     assert_eq!(
-        exec.0, "ask",
+        exec.0, "allow",
         "control (-exec confined to a temp root): {exec:?}"
     );
     for pred in ["-execdir", "-ok", "-okdir"] {

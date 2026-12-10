@@ -241,16 +241,15 @@ fn assert_blocked(tag: &str, command: &str, main_reason_has: Option<&str>) {
         "[{tag}] bytes={} main => {m} {mr:?}\n[{tag}] sub => {s} {sr:?}",
         command.len()
     );
-    // re-anchored: user ruling 2026-12-04 — every `$` outside a regex is Deny;
-    // `cd $X` is now refused by shellexp before the RELATIVE-redirect Ask.
+    // re-anchored 2026-12: the `$`-anywhere Deny (ruling 2026-12-04) and the
+    // RELATIVE-redirect Ask are both withdrawn; an undeterminable `cd $X` followed by a
+    // relative redirect names no 2b target, so Allow in both modes.
+    let _ = main_reason_has;
     assert_eq!(
         (m, s),
-        ("deny", "deny"),
+        ("allow", "allow"),
         "control {tag} (main, subagent)\n main reason={mr}\n sub reason={sr}"
     );
-    if let Some(needle) = main_reason_has {
-        assert!(mr.contains(needle), "control {tag}: reason {mr:?}");
-    }
 }
 
 // ---------------------------------------------------------------------
@@ -353,7 +352,7 @@ fn sanity_padded_with_gt_before_apostrophe_is_allow() {
 /// genuinely unplaceable, so the RELATIVE-redirect Ask is correct, also for
 /// the padded reproducer body.
 #[test]
-fn control_undeterminable_cd_with_padded_reproducer_body_stays_blocked() {
+fn control_undeterminable_cd_with_padded_reproducer_body_is_allow() {
     let body = pad_to("it's\na > b", 8400, "$X");
     assert_blocked(
         "control_undet_padded",
@@ -363,7 +362,7 @@ fn control_undeterminable_cd_with_padded_reproducer_body_stays_blocked() {
 }
 
 #[test]
-fn control_undeterminable_cd_with_short_body_stays_blocked() {
+fn control_undeterminable_cd_with_short_body_is_allow() {
     assert_blocked(
         "control_undet_short",
         &command("$X", FILE, "hello"),
@@ -372,7 +371,7 @@ fn control_undeterminable_cd_with_short_body_stays_blocked() {
 }
 
 #[test]
-fn control_undeterminable_cd_with_padded_plain_body_stays_blocked() {
+fn control_undeterminable_cd_with_padded_plain_body_is_allow() {
     let body = pad_to("hello", 9000, "$X");
     assert_blocked(
         "control_undet_padded_plain",

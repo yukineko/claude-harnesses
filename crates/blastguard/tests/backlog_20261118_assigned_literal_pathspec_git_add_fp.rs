@@ -96,8 +96,8 @@ fn decision(fx: &Fx, cwd: &Path, command: &str, subagent: bool) -> (String, Stri
         .env("CLAUDE_CODE_ENTRYPOINT", "cli")
         .env("CLAUDE_PROJECT_DIR", cwd)
         .env("BLASTGUARD_APPROVALS_DIR", fx.base.join("store"))
-        .env("GIT_CONFIG_GLOBAL", "/dev/null")
-        .env("GIT_CONFIG_NOSYSTEM", "1")
+        // No GIT_CONFIG_GLOBAL / GIT_CONFIG_NOSYSTEM on the hook process: since the 2026-12-08
+        // git-env ruling they are git-redirecting variables and make every git command Deny.
         .current_dir(cwd)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
@@ -163,10 +163,12 @@ fn literal_pathspec_git_add_allows() {
     expect_allow("git add -- tests/new_fp.rs");
 }
 
-/// Control: an unbound `$a` may split / glob: not Allow.
+/// Control: an unbound `$a` in a `git add` pathspec is Allow under the current policy
+/// (2026-12-08: an undetermined variable is Deny only at a destructive target-path position;
+/// `git add` stages, it destroys nothing). The old "not Allow" pin is withdrawn.
 #[test]
-fn unbound_pathspec_git_add_not_allowed() {
+fn unbound_pathspec_git_add_is_allowed_by_current_policy() {
     let (fx, proj) = repo("unbound");
     let (d, r) = decision(&fx, &proj, "git add -- $a", false);
-    assert_ne!(d, "allow", "unbound $a was allowed ({r})");
+    assert_eq!(d, "allow", "unbound $a git add: {d} ({r})");
 }

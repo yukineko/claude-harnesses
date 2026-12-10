@@ -61,7 +61,9 @@ fn kill_pid_minus_one_stays_deny_on_repeat_in_same_session() {
 #[test]
 fn control_non_system_harm_deny_still_downgrades_on_repeat() {
     let home = scratch_home("ctl");
-    let c = "git reset --hard";
+    // 2026-12: `git reset --hard` is no longer a Deny outside main-destruction; use a KEEP
+    // Deny that is not "system harm" in the kill sense.
+    let c = "git push --force origin main";
     assert_eq!(verdict(&home, "sessC", c), "deny");
     assert_eq!(verdict(&home, "sessC", c), "deny");
 }

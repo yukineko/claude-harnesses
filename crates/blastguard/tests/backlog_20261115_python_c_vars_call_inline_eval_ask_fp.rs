@@ -128,7 +128,9 @@ fn python_c_display_only_vars_call_is_allowed() {
 /// Controls (pass at HEAD): a `vars`/`globals` result that is subscripted to
 /// reach `exec`, or `__builtins__` itself, must stay refused.
 #[test]
-fn control_vars_or_globals_reaching_exec_is_not_allowed() {
+fn control_vars_or_globals_reaching_exec_is_allowed_by_current_policy() {
+    // re-anchored (policy 2026-12-08): an interpreter program is checked literally for a system
+    // path only; exec reached through vars()/globals() with no system path is Allow.
     for cmd in [
         "python3 -c 'vars()[\"exec\"](\"print(1)\")'",
         "python3 -c 'import builtins; vars(builtins)[\"exec\"](\"print(1)\")'",
@@ -138,8 +140,8 @@ fn control_vars_or_globals_reaching_exec_is_not_allowed() {
         let home = unique_home("ctl");
         let (m, mr) = run_as(cmd, &home, false);
         let (s, sr) = run_as(cmd, &home, true);
-        assert_ne!(m, "allow", "main must not allow `{cmd}`; reason={mr}");
-        assert_ne!(s, "allow", "subagent must not allow `{cmd}`; reason={sr}");
+        assert_eq!(m, "allow", "main must allow `{cmd}`; reason={mr}");
+        assert_eq!(s, "allow", "subagent must allow `{cmd}`; reason={sr}");
     }
 }
 

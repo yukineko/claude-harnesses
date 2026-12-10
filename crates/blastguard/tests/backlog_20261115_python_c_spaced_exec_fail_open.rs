@@ -168,17 +168,17 @@ fn globals_alias_exec_input_with_harmful_stdin_is_deny() {
 // (Ask expected; Deny is accepted in a subagent). Supersedes the old
 // allow/allow observation for SPACED_EXEC and GLOBALS_ALIAS.
 #[test]
-fn ruled_benign_stdin_into_spaced_exec_and_globals_alias_is_not_allow() {
+fn ruled_benign_stdin_into_spaced_exec_and_globals_alias_is_allow() {
     let home = unique_home("ruled");
     for prog in [SPACED_EXEC, GLOBALS_ALIAS] {
         let cmd = piped("print(1)", prog);
         let (m, mr) = run_as(&cmd, &home, false);
         let (s, sr) = run_as(&cmd, &home, true);
-        assert_ne!(m, "allow", "main must not allow; cmd={cmd:?} reason={mr}");
-        assert_ne!(
-            s, "allow",
-            "subagent must not allow; cmd={cmd:?} reason={sr}"
-        );
+        // 2026-12 policy: Ask is withdrawn and a benign stdin text reaching an
+        // undeterminable exec is not in the 2b denylist -> Allow (harmful stdin
+        // stays Deny in the *_harmful_* twins).
+        assert_eq!(m, "allow", "main must allow; cmd={cmd:?} reason={mr}");
+        assert_eq!(s, "allow", "subagent must allow; cmd={cmd:?} reason={sr}");
     }
 }
 

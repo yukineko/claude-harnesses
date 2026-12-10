@@ -376,10 +376,11 @@ case!(
 
 // ---- undeterminable content: not Allow ---------------------------------
 
-// U1. Content comes from a variable.
+// U1. Content comes from a variable. 2026-12 policy: undeterminable content is Allow
+// (Ask withdrawn; the `$X` is not at a target-path position).
 case!(
     undet_u01_echo_variable,
-    not_allow_both,
+    allow_both,
     "echo \"$X\" > x.sh && sh x.sh"
 );
 

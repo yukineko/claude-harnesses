@@ -132,11 +132,15 @@ fn rank(v: &str) -> u8 {
 }
 
 #[test]
-fn control_unquoted_force_refspec_is_ask_main_deny_subagent() {
+fn control_unquoted_force_refspec_verdicts() {
+    // 2026-12 policy: Ask and subagent hardening are withdrawn. A force refspec onto a
+    // non-main branch is not in the 2b denylist (Allow); onto `main` it is (Deny), in
+    // both modes.
     let b = base();
-    for c in ["git push origin +x", "git push origin +main"] {
-        assert_eq!(verdict(&b, c, false), "ask", "main: {c}");
-        assert_eq!(verdict(&b, c, true), "deny", "subagent: {c}");
+    for sub in [false, true] {
+        let who = if sub { "subagent" } else { "main" };
+        assert_eq!(verdict(&b, "git push origin +x", sub), "allow", "{who}");
+        assert_eq!(verdict(&b, "git push origin +main", sub), "deny", "{who}");
     }
 }
 

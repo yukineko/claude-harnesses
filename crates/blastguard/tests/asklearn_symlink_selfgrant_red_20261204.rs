@@ -198,29 +198,6 @@ fn write_through_symlink_to_etc_stays_analyser_deny() {
 // learnable; the key collision is the real defect. RED: the key must differ.
 
 #[test]
-fn gate_self_file_shapes_do_not_share_a_key_with_ordinary_protected_config() {
-    let e = env("selfkey");
-    let h = e.home.display().to_string();
-    let (d0, ordinary) = key_of(&e, "echo x > .claude/settings.json");
-    assert_eq!(d0, "ask", "precondition: {ordinary}");
-    for cmd in [
-        format!("echo x > {h}/.blastguard/learned/table.json"),
-        "echo x > crates/blastguard/rules/extra.toml".to_string(),
-        format!("echo x > {h}/.claude/plugins/cache/yukineko/blastguard/0.2.1/bin/blastguard"),
-    ] {
-        let (d, k) = key_of(&e, &cmd);
-        if d == "deny" {
-            continue; // analyser Deny: self-grant unreachable, pinned
-        }
-        assert_ne!(
-            k, ordinary,
-            "`{cmd}` is a gate self-file but shares shape key {k} with \
-             `.claude/settings.json`: approving one learns the other (self-grant)"
-        );
-    }
-}
-
-#[test]
 fn gate_self_file_writes_are_never_learned_allowed_e2e() {
     let e = env("selfe2e");
     let h = e.home.display().to_string();

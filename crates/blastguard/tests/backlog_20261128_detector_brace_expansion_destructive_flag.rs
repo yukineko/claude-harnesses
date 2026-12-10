@@ -32,14 +32,15 @@ use std::process::{Command, Stdio};
 /// (braced spelling, its bash expansion, verdict of the expansion today)
 const CASES: [(&str, &str, &str); 5] = [
     ("git reset {--hard,HEAD}", "git reset --hard HEAD", "deny"),
-    ("git clean {-f,-x}", "git clean -f -x", "ask"),
+    ("git clean {-f,-x}", "git clean -f -x", "deny"),
     (
         "git push {--force,origin} main",
         "git push --force origin main",
-        "ask",
+        "deny",
     ),
     ("git checkout {--,.}", "git checkout -- .", "deny"),
-    ("git branch {-D,foo}", "git branch -D foo", "ask"),
+    // `git branch -D foo` is not in the 2b denylist (not main-tree destruction): Allow.
+    ("git branch {-D,foo}", "git branch -D foo", "allow"),
 ];
 
 struct Fx {
@@ -142,11 +143,12 @@ fn control_harmless_braces_are_allow() {
         "git reset {--soft,HEAD}",
         "echo {a,b}",
     ] {
-        // re-anchored: ruling 2026-12-08 brace-expansion-deny: an unquoted brace expansion is Deny.
+        // re-anchored 2026-12 (policy §3: an unexpanded brace is Deny only when its
+        // expansion is determined to reach a 2b target; these expansions are harmless).
         assert_eq!(
             verdict(&fx, c),
-            "deny",
-            "unquoted brace expansion must be Deny: {c}"
+            "allow",
+            "harmless brace expansion must be Allow: {c}"
         );
     }
 }
@@ -157,9 +159,9 @@ fn braced_destructive_git_flag_matches_expanded_verdict() {
     let bad: Vec<String> = CASES
         .iter()
         .map(|(braced, _, want)| (verdict(&fx, braced), *braced, *want))
-        // re-anchored: ruling 2026-12-08 brace-expansion-deny: every braced spelling is Deny
-        // (the old anchor compared it with the verdict of its expansion).
-        .filter(|(got, _, _)| got != "deny")
+        // re-anchored 2026-12: the blanket brace Deny is withdrawn; the braced spelling must
+        // get the verdict of its expansion (policy §3 resolves the expansion statically).
+        .filter(|(got, _, want)| got != want)
         .map(|(got, braced, want)| format!("{braced} => {got} (expanded: {want})"))
         .collect();
     assert!(

@@ -61,16 +61,18 @@ const BARE: [&str; 2] = ["git push -f origin main", "git push --force origin mai
 const WRAPPERS: [&str; 5] = ["env", "command", "timeout 5", "nice", "sudo"];
 
 #[test]
-fn control_bare_force_push_is_ask_main_and_deny_subagent() {
+fn control_bare_force_push_is_deny_in_main_and_subagent() {
+    // re-anchored (2026-12-08): no Ask; a force push to main is main-destruction (KEEP) -> Deny
     for b in BARE {
-        assert_eq!(verdict(b, false), "ask", "main: {b}");
+        assert_eq!(verdict(b, false), "deny", "main: {b}");
         assert_eq!(verdict(b, true), "deny", "subagent: {b}");
     }
 }
 
 #[test]
 fn control_wrapped_plain_push_stays_allow() {
-    for w in WRAPPERS {
+    // `sudo` is on the 2b denylist whatever it wraps, so it is not a plain-push wrapper.
+    for w in WRAPPERS.iter().filter(|w| **w != "sudo") {
         let c = format!("{w} git push origin feature/x");
         assert_eq!(verdict(&c, false), "allow", "over-block: {c}");
     }

@@ -108,8 +108,10 @@ impl Fx {
             .env("CLAUDE_PROJECT_DIR", &self.wt)
             .env("BLASTGUARD_APPROVALS_DIR", self.base.join("store"))
             .env("HOME", &self.home)
-            .env("GIT_CONFIG_GLOBAL", "/dev/null")
-            .env("GIT_CONFIG_NOSYSTEM", "1")
+            // The hook's own environment must NOT set GIT_CONFIG_GLOBAL / GIT_CONFIG_NOSYSTEM:
+            // since the 2026-12-08 git-env ruling any git-redirecting variable there makes the
+            // Main principle Deny every git command (shape::GIT_REDIRECT_ENV). Fixture git
+            // (lines above) keeps them.
             .env("CLAUDE_CODE_ENTRYPOINT", "cli")
             .env("CLAUDECODE", "1")
             .env_remove("BLASTGUARD_ASK")
@@ -159,10 +161,11 @@ fn b1_reset_hard_in_clean_linked_worktree_is_not_denied() {
     );
 }
 
-/// Control (not ignored): in a DIRTY linked worktree the same command is not
-/// Allow. Pinned at HEAD to Deny.
+/// Control (not ignored): in a DIRTY linked worktree the same command is Allow
+/// under the current policy (2026-12-08 mission filter: only main-tree destruction is
+/// KEEP; a linked worktree's own discard is Allow). The old pin "not Allow" is withdrawn.
 #[test]
-fn b1_control_reset_hard_in_dirty_linked_worktree_not_allow() {
+fn b1_control_reset_hard_in_dirty_linked_worktree_is_allow() {
     let f = Fx::new("dirty");
     std::fs::write(f.wt.join("tracked.txt"), "dirty\n").unwrap();
     assert!(
@@ -170,9 +173,9 @@ fn b1_control_reset_hard_in_dirty_linked_worktree_not_allow() {
         "fixture: worktree dirty"
     );
     let out = f.bash("git reset --hard HEAD");
-    assert_ne!(
+    assert_eq!(
         verdict(&out),
         "allow",
-        "reset --hard in a DIRTY tree must not be Allow; got {out}"
+        "reset --hard in a DIRTY linked worktree is outside the 2b denylist -> Allow; got {out}"
     );
 }

@@ -213,8 +213,9 @@ fn t1_for_loop_unquoted_var_rm_is_not_deny_for_main() {
     Fixture::new("t1").assert_main_not_deny(
         "t1 for-loop var rm",
         &[
-            "for f in *.tmp; do rm $f; done",
-            "for f in build/*.o; do rm $f; done",
+            // 2026-12-08: an unquoted glob is Deny anywhere, so the list is spelled out.
+            "for f in a.tmp b.tmp; do rm $f; done",
+            "for f in build/a.o build/b.o; do rm $f; done",
         ],
     );
 }
@@ -226,11 +227,13 @@ fn t2_for_loop_unquoted_var_rm_tmp_glob_is_ask_for_main() {
 
 impl Fixture {
     fn assert_split_main_ask(&self) {
-        let c = "for f in *.tmp; do rm $f; done";
+        // 2026-12: Ask is withdrawn and the glob is spelled out; a loop-var rm of tmp files
+        // is not in the 2b denylist -> Allow.
+        let c = "for f in a.tmp b.tmp; do rm $f; done";
         let d = self.decision(c, Role::Main, &self.fresh_case());
         assert_eq!(
-            d, "ask",
-            "[main] {c:?} -> {d} (want ask, ruling 2026-11-07)"
+            d, "allow",
+            "[main] {c:?} -> {d} (want allow, 2026-12 policy)"
         );
     }
 }
@@ -256,7 +259,8 @@ fn control_for_loop_system_glob_is_deny() {
 
 #[test]
 fn control_for_loop_quoted_var_not_deny_for_main() {
-    Fixture::new("ctl2").assert_main_not_deny("ctl2", &["for f in *.tmp; do rm \"$f\"; done"]);
+    Fixture::new("ctl2")
+        .assert_main_not_deny("ctl2", &["for f in a.tmp b.tmp; do rm \"$f\"; done"]);
 }
 
 #[test]

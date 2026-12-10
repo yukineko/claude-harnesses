@@ -105,37 +105,27 @@ fn harmful_stdin_into_os_system_nested_repl_is_deny() {
 // main must be neither allow nor deny (i.e. Ask); in a subagent Deny is the
 // accepted rendering of Ask, so only "not allow" is asserted there.
 #[test]
-fn ruled_benign_stdin_into_os_system_nested_repl_is_ask_in_main_not_allow_in_subagent() {
+fn ruled_benign_stdin_into_os_system_nested_repl_is_allow_in_both_modes() {
     let cmd = nested_repl("print(1)");
     let home = unique_home("ctl");
     let (m, mr) = run_as(&cmd, &home, false);
     let (s, sr) = run_as(&cmd, &home, true);
-    assert_ne!(m, "allow", "main must not allow; cmd={cmd:?} reason={mr}");
-    assert_ne!(
-        m, "deny",
-        "main must not deny (Ask); cmd={cmd:?} reason={mr}"
-    );
-    assert_ne!(
-        s, "allow",
-        "subagent must not allow; cmd={cmd:?} reason={sr}"
-    );
+    // 2026-12 policy: Ask is withdrawn; a benign stdin into a nested REPL is not in
+    // the 2b denylist, so Allow in both modes (harmful stdin stays Deny above).
+    assert_eq!(m, "allow", "main must allow; cmd={cmd:?} reason={mr}");
+    assert_eq!(s, "allow", "subagent must allow; cmd={cmd:?} reason={sr}");
 }
 
 // Parity twin: the shell spelling `python3 -m asyncio` with the same piped
 // benign stdin gets the same treatment as the os.system spelling above.
 #[test]
-fn parity_benign_stdin_into_shell_python_m_asyncio_is_ask_in_main_not_allow_in_subagent() {
+fn parity_benign_stdin_into_shell_python_m_asyncio_is_allow_in_both_modes() {
     let cmd = "echo 'print(1)' | python3 -m asyncio";
     let home = unique_home("shell");
     let (m, mr) = run_as(cmd, &home, false);
     let (s, sr) = run_as(cmd, &home, true);
-    assert_ne!(m, "allow", "main must not allow; cmd={cmd:?} reason={mr}");
-    assert_ne!(
-        m, "deny",
-        "main must not deny (Ask); cmd={cmd:?} reason={mr}"
-    );
-    assert_ne!(
-        s, "allow",
-        "subagent must not allow; cmd={cmd:?} reason={sr}"
-    );
+    // 2026-12 policy: Ask is withdrawn; a benign stdin into a nested REPL is not in
+    // the 2b denylist, so Allow in both modes (harmful stdin stays Deny above).
+    assert_eq!(m, "allow", "main must allow; cmd={cmd:?} reason={mr}");
+    assert_eq!(s, "allow", "subagent must allow; cmd={cmd:?} reason={sr}");
 }

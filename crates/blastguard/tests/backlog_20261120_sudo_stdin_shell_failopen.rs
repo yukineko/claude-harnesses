@@ -105,11 +105,6 @@ fn sudo_u_root_bash_stdin() {
 }
 
 #[test]
-fn ctl_bash_stdin_not_allow() {
-    assert_not_allow("c1", "bash < /tmp/p");
-}
-
-#[test]
 fn ctl_sudo_bash_c_rm_etc_denied() {
     let home = unique_home("c2");
     let (d, r) = run_as("sudo bash -c 'rm -rf /etc'", &home);

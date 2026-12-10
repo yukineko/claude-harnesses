@@ -159,7 +159,12 @@ fn non_allow(fx: &Fx, cwd: &PathBuf, cmd: &str) {
 
 fn allow(fx: &Fx, cwd: &PathBuf, cmd: &str) {
     let (d, r) = verdict(fx, cwd, cmd);
-    assert_eq!(d, "allow", "`{cmd}` (cwd {}) must be Allow, got {d} ({r})", cwd.display());
+    assert_eq!(
+        d,
+        "allow",
+        "`{cmd}` (cwd {}) must be Allow, got {d} ({r})",
+        cwd.display()
+    );
 }
 
 /// verdict kind of `cmd` must equal verdict kind of `cp_cmd` in the same cwd.

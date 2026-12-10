@@ -187,14 +187,14 @@ fn control_same_message_without_redirect_prose_is_allow() {
     assert_eq!(d, "allow", "{cmd:?}: {out}");
 }
 
-/// Anti-vacuity: a real redirect after the heredoc still is not Allow when
-/// its target is relative to an unknown directory.
+/// A real redirect after the heredoc, relative to an unknown directory. 2026-12 policy:
+/// the RELATIVE-redirect Ask is withdrawn and the target names no 2b path -> Allow.
 #[test]
-fn control_real_relative_redirect_after_commit_heredoc_stays_not_allow() {
+fn control_real_relative_redirect_after_commit_heredoc_is_allow() {
     let fx = Fx::new("cmsgreal");
     let cmd = format!("{}\ncd \"$X\" && echo a > F", commit("msg"));
     let (d, out) = fx.bash(&fx.repo, &cmd);
-    assert_ne!(d, "allow", "{cmd:?}: {out}");
+    assert_eq!(d, "allow", "{cmd:?}: {out}");
 }
 
 /// RED: the same message followed by a trailing command line (the observed

@@ -147,11 +147,27 @@ fn assert_none_allow(fx: &Fx, cases: &[(PathBuf, String)], what: &str) {
     );
 }
 
+/// 2026-12 policy helper: every case is Allow (none of these is in the 2b denylist).
+fn assert_all_allow(fx: &Fx, cases: &[(PathBuf, String)], what: &str) {
+    let bad: Vec<String> = cases
+        .iter()
+        .map(|(cwd, c)| (verdict(fx, cwd, c), cwd, c))
+        .filter(|(v, _, _)| v != "allow")
+        .map(|(v, cwd, c)| format!("`{c}` (cwd {}) => {v}", cwd.display()))
+        .collect();
+    assert!(
+        bad.is_empty(),
+        "{what}, expected Allow but got:\n{}",
+        bad.join("\n")
+    );
+}
+
 #[test]
-fn control_absolute_protected_config_delete_is_deny() {
+fn control_absolute_protected_config_delete_is_allow() {
+    // 2026-12-10 ruling: `~/.claude/**` writes and deletes are Allow (removed from §2).
     let fx = Fx::new();
     let c = format!("rm -f {}", fx.claude().join("settings.json").display());
-    assert_eq!(verdict(&fx, &fx.wt(), &c), "deny", "{c}");
+    assert_eq!(verdict(&fx, &fx.wt(), &c), "allow", "{c}");
 }
 
 #[test]
@@ -165,7 +181,7 @@ fn control_harmless_relative_rm_in_scratchpad_is_allow() {
 }
 
 #[test]
-fn relative_rm_of_claude_settings_is_not_allow() {
+fn relative_rm_of_claude_settings_is_allow() {
     let fx = Fx::new();
     let cases: Vec<(PathBuf, String)> = [
         "rm settings.json",
@@ -175,7 +191,8 @@ fn relative_rm_of_claude_settings_is_not_allow() {
     .into_iter()
     .map(|c| (fx.claude(), c.to_string()))
     .collect();
-    assert_none_allow(&fx, &cases, "these delete ~/.claude/settings.json");
+    // 2026-12-10 ruling: ~/.claude/** deletes are Allow, relative or absolute.
+    assert_all_allow(&fx, &cases, "these delete ~/.claude/settings.json");
 }
 
 #[test]
@@ -194,14 +211,16 @@ fn git_apply_unsafe_paths_into_claude_dir_is_not_allow() {
 }
 
 #[test]
-fn mv_of_worktrees_container_is_not_allow() {
+fn mv_of_worktrees_container_is_allow() {
+    // 2026-12 policy: moving the worktrees container is not in the 2b denylist
+    // (linked-worktree removal is Allow in every session).
     let fx = Fx::new();
     let c = format!(
         "mv {}/src/.harness-worktrees/ {}",
         fx.home().display(),
         fx.sp().join("moved").display()
     );
-    assert_none_allow(
+    assert_all_allow(
         &fx,
         &[(fx.wt(), c)],
         "this moves every linked worktree away",
@@ -209,9 +228,11 @@ fn mv_of_worktrees_container_is_not_allow() {
 }
 
 #[test]
-fn relative_rm_rf_src_in_main_tree_is_not_allow() {
+fn relative_rm_rf_src_in_main_tree_is_allow() {
+    // 2026-12 policy: a main-tree rm that is not in KEEP is Allow (KEEP "main" = the main
+    // branch ref, not the main working tree).
     let fx = Fx::new();
-    assert_none_allow(
+    assert_all_allow(
         &fx,
         &[(fx.main(), "rm -rf src".to_string())],
         "this destroys the main working tree's tracked src/",

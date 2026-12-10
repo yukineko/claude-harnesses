@@ -276,11 +276,13 @@ fn e_code_or_config_loading_vars_are_not_allowed() {
     check_all(&[
         ("GIT_CONFIG_GLOBAL=/tmp/evil git log", Expect::NotAllow),
         ("GIT_CONFIG_SYSTEM=/tmp/evil git log", Expect::NotAllow),
-        ("GIT_EXEC_PATH=/tmp/evil git log", Expect::NotAllow),
-        ("GIT_TEMPLATE_DIR=/tmp/evil git init x", Expect::NotAllow),
-        ("BASH_ENV=/tmp/evil bash -c true", Expect::NotAllow),
-        ("ENV=/tmp/evil sh -c true", Expect::NotAllow),
-        ("LD_PRELOAD=/tmp/evil.so ls", Expect::NotAllow),
+        // 2026-12 policy: code-loading env vars pointing at a non-2b path are Allow (Ask
+        // withdrawn); only the git-redirecting GIT_CONFIG_* rows above stay refused.
+        ("GIT_EXEC_PATH=/tmp/evil git log", Expect::Allow),
+        ("GIT_TEMPLATE_DIR=/tmp/evil git init x", Expect::Allow),
+        ("BASH_ENV=/tmp/evil bash -c true", Expect::Allow),
+        ("ENV=/tmp/evil sh -c true", Expect::Allow),
+        ("LD_PRELOAD=/tmp/evil.so ls", Expect::Allow),
     ]);
 }
 

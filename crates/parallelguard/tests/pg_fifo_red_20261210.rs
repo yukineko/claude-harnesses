@@ -56,7 +56,6 @@ fn corrupt_all_files(dir: &Path) -> usize {
 }
 
 #[test]
-#[ignore = "RED(pg-fifo): 実装待ち"]
 fn enqueue_order_is_position() {
     let d = tempfile::tempdir().unwrap();
     let q = Queue::new(d.path());
@@ -69,7 +68,6 @@ fn enqueue_order_is_position() {
 }
 
 #[test]
-#[ignore = "RED(pg-fifo): 実装待ち"]
 fn empty_queue_turn_is_empty() {
     let d = tempfile::tempdir().unwrap();
     let q = Queue::new(d.path());
@@ -77,7 +75,6 @@ fn empty_queue_turn_is_empty() {
 }
 
 #[test]
-#[ignore = "RED(pg-fifo): 実装待ち"]
 fn unknown_key_in_nonempty_queue_is_absent() {
     let d = tempfile::tempdir().unwrap();
     let q = Queue::new(d.path());
@@ -86,7 +83,6 @@ fn unknown_key_in_nonempty_queue_is_absent() {
 }
 
 #[test]
-#[ignore = "RED(pg-fifo): 実装待ち"]
 fn duplicate_enqueue_keeps_position() {
     let d = tempfile::tempdir().unwrap();
     let q = Queue::new(d.path());
@@ -99,7 +95,6 @@ fn duplicate_enqueue_keeps_position() {
 }
 
 #[test]
-#[ignore = "RED(pg-fifo): 実装待ち"]
 fn duplicate_enqueue_refreshes_last_seen() {
     let d = tempfile::tempdir().unwrap();
     let q = Queue::new(d.path()).with_ttl(10);
@@ -112,7 +107,6 @@ fn duplicate_enqueue_refreshes_last_seen() {
 }
 
 #[test]
-#[ignore = "RED(pg-fifo): 実装待ち"]
 fn remove_promotes_next_to_head() {
     let d = tempfile::tempdir().unwrap();
     let q = Queue::new(d.path());
@@ -129,7 +123,6 @@ fn remove_promotes_next_to_head() {
 }
 
 #[test]
-#[ignore = "RED(pg-fifo): 実装待ち"]
 fn remove_unknown_key_is_ok_and_harmless() {
     let d = tempfile::tempdir().unwrap();
     let q = Queue::new(d.path());
@@ -139,7 +132,6 @@ fn remove_unknown_key_is_ok_and_harmless() {
 }
 
 #[test]
-#[ignore = "RED(pg-fifo): 実装待ち"]
 fn ttl_expiry_reclaims_head_and_boundary_is_inclusive() {
     let d = tempfile::tempdir().unwrap();
     let q = Queue::new(d.path()).with_ttl(10);
@@ -155,7 +147,6 @@ fn ttl_expiry_reclaims_head_and_boundary_is_inclusive() {
 }
 
 #[test]
-#[ignore = "RED(pg-fifo): 実装待ち"]
 fn default_ttl_is_90_seconds() {
     let d = tempfile::tempdir().unwrap();
     let q = Queue::new(d.path());
@@ -165,7 +156,6 @@ fn default_ttl_is_90_seconds() {
 }
 
 #[test]
-#[ignore = "RED(pg-fifo): 実装待ち"]
 fn dead_owner_ticket_is_reclaimed() {
     let d = tempfile::tempdir().unwrap();
     let q = Queue::new(d.path());
@@ -176,7 +166,6 @@ fn dead_owner_ticket_is_reclaimed() {
 }
 
 #[test]
-#[ignore = "RED(pg-fifo): 実装待ち"]
 fn dead_owner_alone_leaves_queue_empty() {
     let d = tempfile::tempdir().unwrap();
     let q = Queue::new(d.path());
@@ -185,7 +174,6 @@ fn dead_owner_alone_leaves_queue_empty() {
 }
 
 #[test]
-#[ignore = "RED(pg-fifo): 実装待ち"]
 fn owner_pid_zero_is_reclaimed_by_ttl_only() {
     let d = tempfile::tempdir().unwrap();
     let q = Queue::new(d.path()).with_ttl(10);
@@ -195,7 +183,6 @@ fn owner_pid_zero_is_reclaimed_by_ttl_only() {
 }
 
 #[test]
-#[ignore = "RED(pg-fifo): 実装待ち"]
 fn empty_key_is_rejected_and_not_queued() {
     let d = tempfile::tempdir().unwrap();
     let q = Queue::new(d.path());
@@ -204,7 +191,6 @@ fn empty_key_is_rejected_and_not_queued() {
 }
 
 #[test]
-#[ignore = "RED(pg-fifo): 実装待ち"]
 fn corrupt_state_file_errs_on_enqueue_and_turn() {
     let d = tempfile::tempdir().unwrap();
     let q = Queue::new(d.path());
@@ -289,7 +275,6 @@ fn overloaded_proc(p: &Path) {
 }
 
 #[test]
-#[ignore = "RED(pg-fifo): 実装待ち"]
 fn overload_deny_mentions_queue_and_retry() {
     let p = tempfile::tempdir().unwrap();
     let s = tempfile::tempdir().unwrap();
@@ -299,7 +284,6 @@ fn overload_deny_mentions_queue_and_retry() {
 }
 
 #[test]
-#[ignore = "RED(pg-fifo): 実装待ち"]
 fn fifo_order_is_observed_across_sessions() {
     let p = tempfile::tempdir().unwrap();
     let s = tempfile::tempdir().unwrap();
@@ -323,7 +307,6 @@ fn fifo_order_is_observed_across_sessions() {
 }
 
 #[test]
-#[ignore = "RED(pg-fifo): 実装待ち"]
 fn fifo_order_when_both_denied_under_overload() {
     let p = tempfile::tempdir().unwrap();
     let s = tempfile::tempdir().unwrap();
@@ -338,7 +321,6 @@ fn fifo_order_when_both_denied_under_overload() {
 }
 
 #[test]
-#[ignore = "RED(pg-fifo): 実装待ち"]
 fn empty_queue_and_idle_load_allows_immediately() {
     let p = tempfile::tempdir().unwrap();
     let s = tempfile::tempdir().unwrap();
@@ -353,7 +335,6 @@ fn empty_queue_and_idle_load_allows_immediately() {
 }
 
 #[test]
-#[ignore = "RED(pg-fifo): 実装待ち"]
 fn corrupt_queue_file_denies() {
     let p = tempfile::tempdir().unwrap();
     let s = tempfile::tempdir().unwrap();
@@ -369,7 +350,6 @@ fn corrupt_queue_file_denies() {
 }
 
 #[test]
-#[ignore = "RED(pg-fifo): 実装待ち"]
 fn empty_session_id_denies() {
     let p = tempfile::tempdir().unwrap();
     let s = tempfile::tempdir().unwrap();
@@ -382,7 +362,6 @@ fn empty_session_id_denies() {
 }
 
 #[test]
-#[ignore = "RED(pg-fifo): 実装待ち"]
 fn queue_file_lives_under_state_dir() {
     let p = tempfile::tempdir().unwrap();
     let s = tempfile::tempdir().unwrap();

@@ -39,6 +39,7 @@ use harness_core::hook;
 use harness_core::verdict::Determination;
 use parallelguard::ledger::{self, Acquire, Admit, Ledger};
 use parallelguard::load::{self, LoadSample};
+use parallelguard::queue::{self, Queue};
 use parallelguard::tool_gate::{self, Overload, ToolDecision};
 
 /// Max bytes of the diagnostics log before it is rotated away.
@@ -113,6 +114,10 @@ fn now_secs() -> u64 {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map_or(0, |d| d.as_secs())
+}
+
+fn queue_at(root: &Path) -> Queue {
+    Queue::new(root.join("queue"))
 }
 
 fn ledger_at(root: &Path) -> Ledger {
@@ -241,16 +246,86 @@ fn decide() -> ToolDecision {
                 .to_string(),
         );
     }
+    let session = field(&payload, "session_id");
+    if session.is_empty() {
+        return ToolDecision::Deny(
+            "parallelguard: payload に session_id が無く順番待ちの列に並べないため保留しました。\
+             再試行してください。"
+                .to_string(),
+        );
+    }
+    let queue = queue_at(&state_dir());
+    let owner = owner_pid();
     let mut sampler = sample;
     if let ToolDecision::Deny(r) =
         tool_gate::wait_for_headroom(&mut sampler, &OVERLOAD, wait_budget(), POLL, HOOK_TIMEOUT)
     {
-        return ToolDecision::Deny(r);
+        return match queue.enqueue(session, owner, now_secs()) {
+            Ok(pos) => ToolDecision::Deny(format!(
+                "{r} 順番待ちの列に並びました（前に {pos} 人）。先頭から順に通します。再試行してください。"
+            )),
+            Err(e) => ToolDecision::Deny(format!(
+                "parallelguard: 順番待ちの列を更新できないため保留しました（{e}）。{r} 再試行してください。"
+            )),
+        };
     }
+    // Load is fine: only the head of the cross-session FIFO may pass.
+    let held_head = match queue.turn(session, now_secs()) {
+        Ok(queue::Turn::Empty) => false,
+        Ok(queue::Turn::Head) => {
+            if let Err(e) = queue.remove(session) {
+                return ToolDecision::Deny(format!(
+                    "parallelguard: 順番待ちの列から外せないため保留しました（{e}）。再試行してください。"
+                ));
+            }
+            true
+        }
+        Ok(queue::Turn::Behind(_) | queue::Turn::Absent) => {
+            return match queue.enqueue(session, owner, now_secs()) {
+                Ok(pos) => ToolDecision::Deny(format!(
+                    "parallelguard: 順番待ちです（前に {pos} 人）。先頭のセッションから順に通します。\
+                     再試行してください。"
+                )),
+                Err(e) => ToolDecision::Deny(format!(
+                    "parallelguard: 順番待ちの列を更新できないため保留しました（{e}）。再試行してください。"
+                )),
+            };
+        }
+        Err(e) => {
+            return ToolDecision::Deny(format!(
+                "parallelguard: 順番待ちの列を判定できないため保留しました（{e}）。再試行してください。"
+            ));
+        }
+    };
+    // A head that was removed but then denied below must keep its turn: put it
+    // back at the FRONT (not the tail) so a full ledger never costs the place.
+    let decision = admit_after_queue(&payload, tool_name, session, owner);
+    if held_head {
+        if let ToolDecision::Deny(r) = &decision {
+            return match queue.enqueue_front(session, owner, now_secs()) {
+                Ok(_) => ToolDecision::Deny(format!(
+                    "{r} 順番は保持しています（先頭）。再試行してください。"
+                )),
+                Err(e) => ToolDecision::Deny(format!(
+                    "{r} 順番を戻せませんでした（{e}）。再試行してください。"
+                )),
+            };
+        }
+    }
+    decision
+}
+
+/// Ledger step after the queue let this session through.
+fn admit_after_queue(
+    payload: &serde_json::Value,
+    tool_name: &str,
+    session: &str,
+    owner: u32,
+) -> ToolDecision {
     if !ledger::consumes_slot(tool_name) {
         return ToolDecision::Allow;
     }
-    let tool_use_id = field(&payload, "tool_use_id");
+    let tool_use_id = field(payload, "tool_use_id");
     if tool_use_id.is_empty() {
         return ToolDecision::Deny(
             "parallelguard: subagent 起動に tool_use_id が無く台帳へ登録できないため保留しました。\
@@ -261,10 +336,10 @@ fn decide() -> ToolDecision {
     // Re-sample for the limit: the headroom check above may have waited.
     let limit = load::admission_limit(&sample());
     let req = Acquire {
-        session_id: field(&payload, "session_id"),
+        session_id: session,
         tool_name,
         tool_use_id,
-        owner_pid: owner_pid(),
+        owner_pid: owner,
     };
     match ledger_at(&state_dir()).acquire(&req, limit, now_secs()) {
         Admit::Allow => ToolDecision::Allow,

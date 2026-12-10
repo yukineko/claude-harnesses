@@ -186,6 +186,23 @@ impl Ledger {
         Ok(out)
     }
 
+    /// pg-agentlock の署名スタブ（RED 用・未実装）。slot を lock として扱い、`session_dir`
+    /// （hook payload の `transcript_path` から `.jsonl` を除いたディレクトリ）の
+    /// `subagents/agent-<id>.meta.json` で生存を観測する契約は
+    /// `tests/pg_agentlock_red_20261210.rs` を参照。現状は `session_dir` を無視して
+    /// `acquire` に委譲するだけ（= 契約は未達で、RED テストはそのせいで落ちる）。
+    #[must_use]
+    pub fn acquire_in(
+        &self,
+        req: &Acquire<'_>,
+        session_dir: Option<&Path>,
+        limit: u32,
+        now: u64,
+    ) -> Admit {
+        let _ = session_dir;
+        self.acquire(req, limit, now)
+    }
+
     /// 起動要求を判定する。`limit` は `load::admission_limit` の結果。
     /// `now` は unix 秒（テストで固定するため注入）。
     /// `Task` / `Agent` 以外は台帳に触れず Allow。台帳が使えなければ Deny。

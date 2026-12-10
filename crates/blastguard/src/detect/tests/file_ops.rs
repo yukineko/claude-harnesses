@@ -48,13 +48,14 @@ fn write_with_content_or_to_config_is_allowed() {
         ),
         Decision::Allow
     );
-    // `.claude/settings.json` controls which hooks/gates run at all, so
-    // wiping it must NOT fall through the config-file exemption to Allow.
-    // See `write_to_protected_config_paths_is_gated` for the broader set of
+    // `.githooks/pre-commit` controls which gates run at all, so wiping it
+    // must NOT fall through the config-file exemption to Allow. (Re-anchored
+    // from `.claude/settings.json`: user ruling 2026-12-10.) See
+    // `write_to_protected_config_paths_is_gated` for the broader set of
     // security-relevant paths this covers.
     assert_protected_modify(detect(
         "Write",
-        Some(&json!({ "file_path": ".claude/settings.json", "content": "" })),
+        Some(&json!({ "file_path": ".githooks/pre-commit", "content": "" })),
     ));
 }
 

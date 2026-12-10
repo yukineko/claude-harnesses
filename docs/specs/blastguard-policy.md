@@ -44,8 +44,7 @@
 | クラス | 例 |
 |---|---|
 | システムディレクトリ | `/`、`/etc`、`/usr`、`/bin`、`/sbin`、`/System`、`/Library`、`/var`（スクラッチを除く）、`/dev`（`/dev/null`・`/dev/stdout`・`/dev/stderr`・`/dev/stdin`・`/dev/tty`・`/dev/fd/*` を除く） |
-| ホームの Claude 設定 | `~/.claude/**`（settings、plugins cache、projects の transcript 等） |
-| 保護された gate / config | ハーネスの gate・hook・ルール定義（`crates/blastguard/rules/` 等）、`.claude/settings*.json`、`.githooks/` |
+| 保護された gate / config | ハーネスの gate・hook・ルール定義（`crates/blastguard/rules/` 等）、`.githooks/`（`.claude/**` は含まない。ユーザー裁定 2026-12-10） |
 | シェル初期化ファイル | `~/.zshrc`、`~/.bashrc`、`~/.profile` 等 |
 | git の実行系設定 | `.git/hooks/**`、`.git/config` |
 | ディスク・パーティション・FS を壊すコマンド | `fdisk` `sfdisk` `cfdisk` `gdisk` `cgdisk` `sgdisk` `parted`（語ごと。読み取りの一覧形 `fdisk -l` `parted -l` `parted <dev> print` `sgdisk -p` `sfdisk -d` は Allow。裁定 2026-12-10）、`mkfs*` `mke2fs` `mkswap` `newfs*` `format`、`diskutil eraseDisk/eraseVolume/zeroDisk/secureErase/partitionDisk/reformat`、`wipefs`、`blkdiscard`、`hdparm --security-erase`、`dd of=/dev/<disk>`・`> /dev/disk*` `/dev/sd*` `/dev/nvme*`。**2 段（裁定 2026-12-10）**: OS を載せたデバイス（`/` `/boot` `/boot/efi` `/home` の mount、有効な swap、またはその親ディスク。実行時に `/proc/self/mounts` `/proc/swaps` `/sys/block` から決める）・判定不能なデバイス（存在しない・変数・表が読めない）・物理/ファームウェア層（`hdparm --security-erase*`/`--make-bad-sector`/`--write-sector`、`nvme format`/`sanitize`、`flashrom -w`。対象を問わない）は**絶対 Deny**（`SYSTEM_HARM_MARK`、`!` 行なし）。判定できた非 OS デバイス（外付け USB/SD・追加ディスク）の破壊、電源断・再起動、`crontab -r`、`chattr +i` は **careful Deny**（印なし。reason に `! cd <cwd> && <コマンド>` を提示し、Claude は代わりに実行せずユーザーが `!` で決める）。`diskutil list/info`・`ls /dev` は Allow |
@@ -126,6 +125,14 @@
 実装の現状（2026-12-08 時点）: main の blastguard は旧挙動のまま。指針への移行作業はブランチ
 `wip/blastguard-discard-20261208` と intake 24cf39a3 / acbbc01f / 223f1998 / d817be98 で進める。
 
+## 経緯（ユーザー裁定 2026-12-10、逐語）
+
+- 「.claude以下の処理はallowでいい」（範囲の確認: 「~/.claude と repo .claude 両方」）
+- 効果: `$HOME/.claude/**` と repo の `.claude/**` への書き込み・削除（`rm -rf` を含む。Bash と
+  Write/Edit の両方）は Allow。§2 から「ホームの Claude 設定」クラスと `.claude/settings*.json` を外した。
+  `.claude` ディレクトリそのもの（`rm -rf ~/.claude`）は本裁定で固定していない。
+  テスト: `tests/claude_dir_allow_red_20261210.rs`、`tests/orphan_plugin_cache_rm_red_20261210.rs`。
+
 ## 5. 追補: Bash の編集と git の裁定（ユーザー裁定 2026-12-08）と実装の対応
 
 逐語:
@@ -200,8 +207,8 @@
   作業ツリー一括破棄（再帰・glob の rm、`git clean -f`、`git reset --hard`、`git checkout .`、
   `git worktree remove <main>`）。Allow = main への通常の merge / push、main checkout の単一ファイル
   の書き込み・編集・削除、linked worktree 内の作業ツリー操作。egress（`curl` 単体。`| sh` も Allow。コマンド語 allowlist は廃止）・`.git` gitdir
-  ポインタ削除・`~/.claude/projects` への書き込みは Allow。保護パス（gate バイナリ・settings・
-  `.git/hooks`・シェル初期化ファイル）への書き込みは Ask も含め Deny。
+  ポインタ削除・`~/.claude/projects` への書き込みは Allow。保護パス（gate 定義・
+  `.git/hooks`・シェル初期化ファイル。`.claude/**` は保護しない）への書き込みは Ask も含め Deny。
 - **main の単一ファイル Write/Edit/redirect/tee は Allow**（`filetool-main-tree-refusal`・
   `tee-main-tree` は `.git/` 内のときだけ KEEP）。
 - 旧挙動（広い Deny/Ask）を固定する既存テストは本裁定と矛盾する。別途 backlog で整理する。

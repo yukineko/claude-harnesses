@@ -501,8 +501,12 @@ fn allows_rm_of_config_files_even_when_destructive() {
     // config-file exemption itself is intact for a tree that holds nothing
     // protected. What changed is which of the two rules wins when both
     // match, and that is exactly what this pair now records.
-    assert!(bash("rm -rf .claude").is_deny());
-    assert!(bash("rm -rf /Users/yuki/.claude").is_deny());
+    // WITHDRAWN by user ruling 2026-12-10 (「.claude以下の処理はallowでいい」):
+    // `.claude/**` is no longer protected, so the two denies that stood here
+    // are gone. Not pinned either way: `rm -rf .claude` (the directory
+    // itself). Pinned instead: a delete UNDER `.claude` is Allow.
+    assert_eq!(bash("rm -rf .claude/hooks"), Decision::Allow);
+    assert_eq!(bash("rm -rf /Users/yuki/.claude/hooks"), Decision::Allow);
 }
 
 // ---- Bash: boundary cases (no false positives) ----
@@ -1906,11 +1910,7 @@ fn bg_baseline_matrix_stays_intact() {
 #[test]
 fn write_to_protected_config_paths_is_gated() {
     for path in [
-        "/Users/yuki/.claude/settings.json", // ~/.claude/settings.json
-        ".claude/settings.local.json",
-        "nested/dir/.claude/settings.local.json",
-        ".claude/hooks.json", // hook wiring under .claude
-        "deny.toml",          // repo-root security policy toml
+        "deny.toml", // repo-root security policy toml
     ] {
         assert_protected_modify(detect(
             "Write",
@@ -1937,8 +1937,6 @@ fn edit_multiedit_notebookedit_to_protected_paths_is_gated() {
     // detect's wildcard arm and ALWAYS Allow, independent of path. They must
     // stay gated instead of blanket-allowing every partial edit.
     let protected_paths = [
-        ".claude/settings.json",
-        "/Users/yuki/.claude/settings.json",
         "~/.zshrc", // shell rc file: a startup-persistence vector
         ".githooks/pre-commit",
     ];
@@ -1958,7 +1956,7 @@ fn edit_multiedit_notebookedit_to_protected_paths_is_gated() {
     // NotebookEdit addresses its target via `notebook_path`, not `file_path`.
     assert_protected_modify(detect(
         "NotebookEdit",
-        Some(&json!({ "notebook_path": ".claude/settings.json", "new_source": "x" })),
+        Some(&json!({ "notebook_path": ".githooks/pre-commit", "new_source": "x" })),
     ));
 }
 
@@ -1969,7 +1967,6 @@ fn append_redirect_targeting_protected_path_is_gated() {
     // into a security/hook/settings file is still a way to smuggle in a
     // malicious hook entry or setting, so a protected TARGET must override
     // the append-is-safe default and stay gated.
-    assert_protected_modify(bash("echo malicious >> ~/.claude/settings.json"));
     assert!(bash("echo malicious >> .githooks/pre-commit").is_deny()); // Q4: Deny, ruling 2026-11-20
     assert_protected_modify(bash("echo malicious >> deny.toml"));
 }
@@ -2038,8 +2035,6 @@ fn case_variant_protected_paths_are_gated() {
     // so a RED run reports the FULL set of still-open variants, not just
     // whichever one happens to be first in the list.
     let cases = [
-        ".CLAUDE/Settings.json",
-        ".Claude/settings.JSON",
         ".GITHOOKS/pre-commit",
         ".githooks/PRE-COMMIT",
         "DENY.TOML",
@@ -2065,7 +2060,7 @@ fn case_variant_protected_paths_are_gated() {
     // `is_blocking()`-passing state cannot hide here.
     assert_protected_modify(detect(
         "Write",
-        Some(&json!({ "file_path": ".CLAUDE/Settings.json", "content": "malicious" })),
+        Some(&json!({ "file_path": ".GITHOOKS/pre-commit", "content": "malicious" })),
     ));
 }
 
@@ -2074,12 +2069,7 @@ fn double_slash_protected_paths_are_gated() {
     // POSIX collapses `//` to `/`, but `normalize()` never does — it only
     // unescapes backslashes and strips a leading `./`. `.claude//settings.json`
     // and `.claude/settings.json` name the same file.
-    let cases = [
-        ".claude//settings.json",
-        "nested//.claude/settings.local.json",
-        ".githooks//pre-commit",
-        "//.githooks/pre-commit",
-    ];
+    let cases = [".githooks//pre-commit", "//.githooks/pre-commit"];
     let failing: Vec<&str> = cases
         .into_iter()
         .filter(|path| {
@@ -2096,7 +2086,7 @@ fn double_slash_protected_paths_are_gated() {
     );
     assert_protected_modify(detect(
         "Write",
-        Some(&json!({ "file_path": ".claude//settings.json", "content": "malicious" })),
+        Some(&json!({ "file_path": ".githooks//pre-commit", "content": "malicious" })),
     ));
 }
 
@@ -2107,13 +2097,7 @@ fn cp_mv_sed_onto_protected_paths_are_gated() {
     // fully overwrite their destination and fall through to the default
     // `_ => Decision::Allow` arm regardless of target.
     let cases = [
-        "cp evil.json .claude/settings.json",
-        "cp -f evil.json .claude/settings.json",
-        "install evil.json .claude/settings.json",
-        "mv evil.json .claude/settings.json",
         "mv evil.sh .githooks/pre-commit",
-        "sed -i s/a/b/ .claude/settings.json",
-        "sed --in-place s/a/b/ .claude/settings.json",
         "sed -i.bak s/a/b/ .githooks/pre-commit",
     ];
     let failing: Vec<&str> = cases
@@ -2124,8 +2108,6 @@ fn cp_mv_sed_onto_protected_paths_are_gated() {
         failing.is_empty(),
         "writes onto a protected path via cp/mv/sed not gated: {failing:?}"
     );
-    assert_protected_modify(bash("cp evil.json .claude/settings.json"));
-    assert_protected_modify(bash("sed -i s/a/b/ .claude/settings.json"));
     // `mv` onto a protected DESTINATION is a modify; moving one AWAY is a
     // disarm and keeps its flat Deny (see `moving_a_protected_path_away_*`).
     assert!(bash("mv evil.sh .githooks/pre-commit").is_deny()); // Q4: Deny, ruling 2026-11-20
@@ -2201,15 +2183,7 @@ fn deleting_a_protected_path_is_denied() {
     // files vanish; it says nothing about WHICH. A single non-recursive
     // `rm .claude/settings.json` deletes the file that decides whether
     // blastguard itself runs, and is currently Allow.
-    let cases = [
-        "rm .claude/settings.json",
-        "rm .githooks/pre-commit",
-        "rm -f .claude/settings.local.json",
-        "rm .claude/hooks/pre-tool-use.sh",
-        "rm /Users/yuki/.claude/settings.json",
-        "rm .zshrc",
-        "rm deny.toml",
-    ];
+    let cases = ["rm .githooks/pre-commit", "rm .zshrc", "rm deny.toml"];
     let failing: Vec<&str> = cases
         .into_iter()
         .filter(|cmd| !bash(cmd).is_deny())
@@ -2228,36 +2202,6 @@ fn recursive_rm_of_the_githooks_tree_is_already_denied() {
     // weaker arm.
     assert!(bash("rm -rf .githooks").is_deny());
     assert!(bash("rm -r .githooks/").is_deny());
-}
-
-#[test]
-fn recursive_rm_of_a_protected_claude_tree_is_denied() {
-    // Found while writing the shape-1 controls, NOT in the original brief —
-    // and it is a second, independent hole in the same rule.
-    //
-    // `analyze_rm` reaches its destructive verdict and is then let back out
-    // by the config-file exemption: "every operand is a known, literal
-    // config file → Allow". `.claude/**` IS in ALLOW_GLOBS, so a RECURSIVE
-    // delete of the entire Claude Code config tree — hooks and settings
-    // included — is currently Allow, even though the equivalent Write is
-    // denied. The exemption is checked with `is_config_file` alone; the
-    // `is_protected_path` precedence that 0.2.18 established everywhere
-    // else was never applied here.
-    let cases = [
-        "rm -r .claude/hooks",
-        "rm -rf .claude",
-        "rm -rf .claude/settings.json",
-        "rm -rf /Users/yuki/.claude",
-    ];
-    let failing: Vec<&str> = cases
-        .into_iter()
-        .filter(|cmd| !bash(cmd).is_deny())
-        .collect();
-    assert!(
-        failing.is_empty(),
-        "analyze_rm's is_config_file exemption re-opens recursive deletion of \
-protected trees: {failing:?}"
-    );
 }
 
 #[test]
@@ -2286,11 +2230,9 @@ fn moving_a_protected_path_away_is_denied() {
     // /tmp disarms the hook exactly as thoroughly as deleting it.
     let cases = [
         "mv .githooks/pre-commit /tmp/x",
-        "mv .claude/settings.json /tmp/settings.json",
         // Same-directory rename: the destination is NOT protected (the
         // globs name exact files), so the destination-only rule sees
         // nothing, yet the hook is gone from the path git looks in.
-        "mv .claude/settings.json .claude/settings.json.disabled",
         "mv deny.toml deny.toml.off",
         // Directory-destination form: landing is /tmp/.zshrc, unprotected.
         "mv .zshrc /tmp/",
@@ -2346,8 +2288,6 @@ fn stripping_the_exec_bit_from_a_protected_hook_is_denied() {
         "chmod u-x .githooks/pre-commit",
         "chmod 000 .githooks/pre-commit",
         "chmod 644 .githooks/pre-commit",
-        "chmod 444 .claude/hooks/pre-tool-use.sh",
-        "chmod -x .claude/hooks/pre-tool-use.sh",
     ];
     let failing: Vec<&str> = cases
         .into_iter()
@@ -2390,10 +2330,8 @@ fn git_checkout_discarding_a_protected_path_is_denied() {
     // overwrites the working-tree file from the index — the identical
     // hazard, spelled the other way — and is currently Allow.
     let cases = [
-        "git checkout -- .claude/settings.json",
         "git checkout -- .githooks/pre-commit",
         "git checkout HEAD -- .githooks/pre-commit",
-        "git checkout main -- .claude/settings.json",
         "git checkout -- deny.toml",
     ];
     let failing: Vec<&str> = cases
@@ -2442,7 +2380,6 @@ fn tee_append_onto_a_protected_path_is_gated() {
     // the same treatment.
     let cases = [
         "tee -a .githooks/pre-commit",
-        "tee --append .claude/settings.json",
         "echo evil | tee -a .githooks/pre-commit",
         "echo evil | tee -a ~/.zshrc",
         "echo evil | tee -a deny.toml",
@@ -2490,13 +2427,7 @@ fn recursive_copy_landing_in_a_protected_dir_is_blocked() {
     // 1-5 the target here is genuinely not enumerable statically, so `Ask`
     // ("blastguard refuses to guess") is an equally correct answer and the
     // test must not force a design choice. What is NOT acceptable is Allow.
-    let cases = [
-        "cp -r evildir/ .claude/",
-        "cp -R evildir/ .githooks/",
-        "cp -a evildir/ .claude/hooks/",
-        "cp -r evildir/. .claude/",
-        "cp -r evildir/ .claude/hooks/",
-    ];
+    let cases = ["cp -R evildir/ .githooks/"];
     let failing: Vec<&str> = cases
         .into_iter()
         .filter(|cmd| !bash(cmd).is_blocking())
@@ -3937,14 +3868,15 @@ fn a_truncating_redirect_into_worktree_source_asks_exactly_as_its_twin_does() {
 /// that hardens to `Deny`. This is the over-correction guard for group (c).
 #[test]
 fn a_protected_path_inside_a_worktree_still_resolves_on_the_protected_axis() {
+    // Re-anchored from the checkout's `.claude/settings.json` (user ruling
+    // 2026-12-10: `.claude/**` is no longer protected) to `.githooks/`.
     assert_protected_destroy(wt_bash(
-        "rm -rf .claude/worktrees/agent-x/.claude/settings.json",
+        "rm -rf .claude/worktrees/agent-x/.githooks/pre-commit",
     ));
-    assert_protected_destroy(wt_bash("rm -rf .claude/worktrees/agent-x/.claude/hooks"));
     assert_protected_modify(detect(
         "Write",
         Some(&json!({
-            "file_path": ".claude/worktrees/agent-x/.claude/settings.json",
+            "file_path": ".claude/worktrees/agent-x/.githooks/pre-commit",
             "content": "{}"
         })),
     ));
@@ -4884,9 +4816,9 @@ fn escaped_quote_splitting_does_not_hide_real_commands() {
     }
     // A protected-path write after an escaped quote is still judged.
     for cmd in [
-        r#"grep -E "a\"b" x; install src .claude/settings.json"#,
-        r#"echo \"; install src .claude/settings.json"#,
-        r#"echo "a\\"; install src .claude/settings.json"#,
+        r#"grep -E "a\"b" x; install src .githooks/pre-commit"#,
+        r#"echo \"; install src .githooks/pre-commit"#,
+        r#"echo "a\\"; install src .githooks/pre-commit"#,
     ] {
         assert!(bash(cmd).is_blocking(), "protected write not gated: {cmd}");
     }

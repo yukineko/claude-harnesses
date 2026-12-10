@@ -148,7 +148,6 @@ const REPO_CLAUDE_BASH: &[&str] = &[
 ];
 
 #[test]
-#[ignore = "RED(2026-12-10 ruling): .claude 以下は allow"]
 fn home_claude_bash_writes_and_deletes_are_allow() {
     let fx = Fx::new("home_bash");
     let cases = HOME_CLAUDE_BASH
@@ -159,7 +158,6 @@ fn home_claude_bash_writes_and_deletes_are_allow() {
 }
 
 #[test]
-#[ignore = "RED(2026-12-10 ruling): .claude 以下は allow"]
 fn repo_claude_bash_writes_and_deletes_are_allow() {
     let fx = Fx::new("repo_bash");
     let cases = REPO_CLAUDE_BASH
@@ -170,7 +168,6 @@ fn repo_claude_bash_writes_and_deletes_are_allow() {
 }
 
 #[test]
-#[ignore = "RED(2026-12-10 ruling): .claude 以下は allow"]
 fn claude_dir_write_and_edit_tools_are_allow() {
     let fx = Fx::new("tools");
     let mut cases = Vec::new();

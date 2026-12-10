@@ -103,18 +103,13 @@ main tree）に live 登録されているとき、Table B.5 層は session scra
 
 さらに、リポジトリの**設定ファイル**に対する編集 / 削除は、形が破壊的に見えても
 `.claude/**`、`**/package.json`、`**/*.toml` / `*.yaml` / `*.yml` / `*.lock`、
-`.config/**` などは除外（allow）する。**ただし `.claude/settings.json` /
-`.claude/settings.local.json` / `.claude/hooks.json` / `.claude/hooks/**` /
-`.githooks/**` / `.git/hooks/**` / `.git/config`（`core.hooksPath` を決める。backlog 03885f11）、デプロイ済みプラグインの実行ファイルと hook 配線（`.claude/plugins/cache/**/bin/**`・
-`.claude/plugins/cache/**/hooks/**`。exec bit を外された launcher は `Permission denied` で起動せず、
-finding も出ないので gate が赤ではなく暗転する — backlog 1b82a049。ここでは読み/実行権の剥奪・`rm`・`mv` は deny、
-書き込みは ask〈人間が答えられない場では deny に硬化〉、読み取りと `chmod +x` は allow）
-、シェルの rc ファイル（`.zshrc`・`.bashrc`・`.profile` 等）、ゲート設定 toml
+`.config/**` などは除外（allow）する。**ただし `.githooks/**` / `.git/hooks/**` / `.git/config`（`core.hooksPath` を決める。backlog 03885f11）、シェルの rc ファイル（`.zshrc`・`.bashrc`・`.profile` 等）、ゲート設定 toml
 （`deny.toml`・`blastguard.toml` 等。全リストは `src/exclude.rs` の `PROTECTED_GLOBS`）
 など、どのゲート・フックが動くか自体を決めるファイルはこの除外の
 **対象外**である（守護者自身を無効化する経路を塞ぐため、この一群は設定ファイル除外より
 優先される）。書き込み（Write / Edit / `>` / `cp` / `sed -i` 等）は `ask`（人間が
 答えられない場では deny）、書かずに無効化する操作（`rm`・`mv`・`chmod -x`）は deny。
+なお `.claude/**`（`~/.claude` も repo の `.claude` も。settings・hook 配線・プラグイン cache を含む）は保護対象ではなく、書き込み・削除は allow（ユーザー裁定 2026-12-10「.claude以下の処理はallowでいい」）。
 また `.claude/plugins/**`・`.claude/projects/**` は設定ではなく状態なので除外しない。唯一の例外は、worktree 置き場
 （`$HOME/.condukt/worktrees/<wt>/…`、`<parent>/.harness-worktrees/<wt>/…`）にある
 linked worktree チェックアウトの**内側**のファイルで、絶対パスで指定された

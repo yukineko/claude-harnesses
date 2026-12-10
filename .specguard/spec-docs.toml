@@ -1570,3 +1570,8 @@ reason = "'W2: rustc を build 用 cgroup scope に入れる': systemd-run scope
 path = "crates/parallelguard/src/shim.rs"
 doc = "docs/specs/parallelguard.md"
 reason = "'W2' shim bullet: stable rustc-wrapper shim rewritten at SessionStart (tmp->rename, 755, safe quoting) and `cargo-setup` registering it in $CARGO_HOME/config.toml."
+
+[[spec]]
+path = "crates/parallelguard/src/disk/mod.rs"
+doc = "docs/specs/parallelguard.md"
+reason = "'disk governor（未実装）' section: free-space levels L1/L2 and escalation; stub with RED tests (tests/disk_*.rs) from another session, merged 2026-12-10."

@@ -10,6 +10,7 @@
 //! - [`rustc_token`]: マシン全体の同時 rustc 数を flock トークンで抑える wrapper
 
 pub mod cgroup;
+pub mod disk;
 pub mod escalation;
 pub mod ledger;
 pub mod load;

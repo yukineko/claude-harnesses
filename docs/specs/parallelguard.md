@@ -139,3 +139,11 @@ build freeze = memory PSI >= 60 で freeze、< 20 で thaw。kill = PSI >= 90 �
 - sdd（`/` の vhdx）の weighted_ms は 1.7e9。
 - swap の累計は pswpout 613666 / pswpin 112269。
 - 13:00 頃、CPU と memory の PSI がほぼ 0 のまま、IO PSI の some/full が 50〜75 で張り付いていた。
+
+## disk governor（未実装・RED テストとスタブのみ）
+
+ディスクの**空き容量**が閾値を下回ったときの自動対処（W3 の IO 負荷フローとは別物）。
+`src/disk/mod.rs` はスタブで、仕様は `tests/disk_levels.rs` / `tests/disk_escalation.rs` /
+`tests/disk_preservation.rs`（すべて `#[ignore]` の RED）が固定している。閾値の数値は裁定にないため、
+テストは順序関係と境界の意味だけを固定する。2026-12-10 に別セッションの作業として main へ取り込んだ。
+監視プロセス（`monitor`）からはまだ呼ばれていない。

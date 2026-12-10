@@ -228,7 +228,7 @@ fn controls_outside_claude_dir_stay_deny() {
 /// `cp <file> ~/.bashrc` is Allow although `echo x > ~/.bashrc` is Deny (shell init files are a
 /// policy §2 class). Not part of the .claude ruling; tracked separately in the backlog.
 #[test]
-#[ignore = "RED(2026-12-10): cp destination ~/.bashrc is Allow (shell init file, policy §2)"]
+#[ignore = "RED(8cb24a67): cp destination ~/.bashrc is Allow (shell init file, policy §2)"]
 fn cp_into_shell_init_file_is_deny() {
     let fx = Fx::new("cp_rc");
     let c = "cp payload {H}/.bashrc";

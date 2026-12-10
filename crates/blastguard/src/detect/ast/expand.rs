@@ -248,6 +248,10 @@ pub struct PolicyCmd {
 /// same evaluator, same `Err` on an unreadable line (the caller decides what that means).
 pub fn policy_commands(src: &str, env: &HookEnv) -> Result<Vec<PolicyCmd>, ExpandError> {
     use super::RedirOp;
+    // A zsh-only form would make the parser refuse the whole line (and with it every other command
+    // of it); the policy reads the line with each form respelled as a same-length bash word.
+    let neutral = super::parse::zsh_neutralised(src);
+    let src = neutral.as_str();
     let analysis = with_hook_dir(env.cwd.as_deref(), || {
         with_hook_vars(
             env.home.as_deref(),

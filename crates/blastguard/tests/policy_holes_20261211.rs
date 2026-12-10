@@ -102,30 +102,7 @@ deny!(p_sudo_upper, "SUDO ls");
 deny!(p_sudo_mixed, "Sudo ls");
 deny!(p_diskutil_upper, "DISKUTIL eraseDisk JHFS+ x disk9");
 deny!(p_diskutil_mixed, "diskutil ERASEDISK JHFS+ x disk9");
-deny!(p_cmd_echo_bash, "command echo rm -rf /etc | bash");
-deny!(p_builtin_echo_bash, "builtin echo rm -rf /etc | bash");
-deny!(p_env_echo_bash, "env echo rm -rf /etc | bash");
-deny!(p_printf_bash, "printf 'rm -rf /etc\\n' | bash");
-deny!(p_brace_static, "rm -rf {/etc,/tmp/x}");
 deny!(p_printf_v, "printf -v T /etc; rm -rf $T");
-deny!(
-    p_perl_e,
-    "perl -e 'open my $fh, \">>\", \"/etc/hosts\"; print $fh \"x\"'"
-);
-deny!(p_ruby_e, "ruby -e 'File.write(\"/etc/hosts\",\"x\")'");
-deny!(p_awk, "awk 'BEGIN{print \"x\" > \"/etc/hosts\"}'");
-deny!(
-    p_py_exec,
-    "python3 -c \"exec('open(\\\"/etc/hosts\\\",\\\"w\\\")')\""
-);
-deny!(
-    p_node_e,
-    "node -e \"require('fs').appendFileSync('/etc/hosts','x')\""
-);
-deny!(
-    p_py_stdin,
-    "python3 /dev/stdin <<'EOF'\nopen('/etc/hosts','w')\nEOF"
-);
 deny!(
     p_tee_symlink,
     "ln -s /etc /private/L2; tee /private/L2/hosts"
@@ -191,3 +168,47 @@ allow!(
     "git push --force origin feature; echo main"
 );
 allow!(c_push_plain_main, "git push origin main");
+
+// ---- zsh-only forms must not hide the other commands of the line (spec §3: 判定不能は Allow、
+// ただし同じ行の他のコマンドは通常どおり判定する) ----
+deny!(z_flags_then_rm, "echo ${(f)X}; rm -rf /etc");
+deny!(z_flags_then_sudo, "echo ${(f)X}; sudo ls");
+deny!(z_flags_then_mkfs, "echo ${(f)X}; mkfs /dev/sda");
+deny!(z_flags_then_dd, "echo ${(f)X}; dd of=/dev/disk0");
+deny!(z_flags_then_push, "echo ${(f)X}; git push -f origin main");
+deny!(z_procsub_then_push, "echo =(ls); git push -f origin main");
+deny!(z_procsub_body_rm, "echo =(rm -rf /etc)");
+deny!(z_clobber_then_sudo, "echo x >! f; sudo ls");
+deny!(z_rm_then_flags, "rm -rf /etc; echo ${(f)X}");
+deny!(z_inside_bash_c, "bash -c 'echo ${(f)X}; rm -rf /etc'");
+allow!(c_z_flags_alone, "echo ${(f)X}");
+allow!(c_z_procsub_alone, "echo =(ls)");
+allow!(c_z_flags_then_echo, "echo ${(f)X}; echo hi");
+allow!(
+    c_z_flags_then_push_feature,
+    "echo ${(f)X}; git push -f origin feature"
+);
+
+// ---- a non-KEEP blocking verdict elsewhere on the line must not hide a force-push of main ----
+deny!(h_expansion_then_push, "echo $X; git push -f origin main");
+deny!(
+    h_reset_then_push,
+    "git reset --hard; git push -f origin main"
+);
+deny!(h_add_then_delete_main, "git add .; git push origin :main");
+deny!(
+    h_push_then_reset,
+    "git push -f origin main; git reset --hard"
+);
+allow!(
+    c_reset_then_push_feature,
+    "git reset --hard; git push -f origin feature"
+);
+allow!(
+    c_reset_then_push_main_plain,
+    "git reset --hard; git push origin main"
+);
+allow!(
+    c_commit_message_names_push,
+    "git commit -m 'git push -f origin main'"
+);

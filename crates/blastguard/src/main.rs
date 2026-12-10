@@ -1007,7 +1007,20 @@ fn analyse_with_diff(
     driver: bool,
 ) -> (Decision, Option<blastguard::shadow::ShadowDiff>) {
     let tool = input.tool_name.clone();
-    let tool_input = input.tool_input.clone();
+    let mut tool_input = input.tool_input.clone();
+    // A zsh-only form (`${(f)X}`, `=(cmd)`, `*(.)`, `>!`) makes the parser refuse the line, which
+    // left every other command on it unjudged. The analysis reads the line with each such form
+    // respelled as a same-length bash-valid word (`detect::zsh_neutralised_command`).
+    if tool == "Bash" {
+        if let Some(cmd) = tool_input
+            .as_mut()
+            .and_then(|v| v.get_mut("command"))
+            .filter(|c| c.is_string())
+        {
+            let neutral = blastguard::detect::zsh_neutralised_command(cmd.as_str().unwrap_or(""));
+            *cmd = serde_json::Value::String(neutral);
+        }
+    }
     // Built OUTSIDE the barrier deliberately: it touches the filesystem
     // (`canonicalize`) and the environment, and neither belongs inside the
     // catch_unwind whose job is to convert an ANALYSIS crash into a deny.
@@ -1050,7 +1063,10 @@ fn analyse_with_diff(
 /// payload whose `command` cannot be read is left to the analyser, which
 /// already refuses it (`UNREADABLE_OPERAND`).
 fn varexp_overlay(input: &HookInput, decision: Decision) -> Decision {
-    if input.tool_name != "Bash" || matches!(decision, Decision::Deny(_)) {
+    // A blocking analyser verdict (Deny OR Ask) is kept: replacing an Ask by the overlay's own
+    // non-KEEP Deny lost the Ask's reason, and the mission filter then resolved the line to Allow
+    // (`echo $X; git push -f origin main`).
+    if input.tool_name != "Bash" || decision.is_blocking() {
         return decision;
     }
     let Some(cmd) = input

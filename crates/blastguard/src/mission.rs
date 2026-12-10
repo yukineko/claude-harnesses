@@ -147,6 +147,9 @@ const KEEP_SRC_REASON_PREFIXES: &[(&str, Principle)] = &[
     ("blastguard rules failed to load", Principle::Internal),
 ];
 
+/// Characters that end a simple command or open a redirection.
+const SIMPLE_COMMAND_ENDS: [char; 8] = [';', '|', '&', '(', ')', '<', '>', '\n'];
+
 /// Words of a git push command, quote-stripped.
 fn words(cmd: &str) -> Vec<String> {
     cmd.split_whitespace()
@@ -161,8 +164,21 @@ fn push_targets_main(cmd: &str) -> bool {
     // (`; | & ( ) < >`) ends it, so `(git push --force origin main)` and `git push --force
     // origin main; echo` name `main`, while `git push --force origin feature; echo main` does
     // not.
-    cmd.split(|c: char| matches!(c, ';' | '|' | '&' | '(' | ')' | '<' | '>' | '\n'))
+    cmd.split(SIMPLE_COMMAND_ENDS)
         .any(push_segment_targets_main)
+}
+
+/// Does any simple command of `cmd` force-push, `+`-push or delete-push a ref of `main`? The
+/// classification is the git classifier's own ([`crate::detect::git_argv_facts`]).
+fn forced_push_to_main(cmd: &str) -> bool {
+    cmd.split(SIMPLE_COMMAND_ENDS).any(|seg| {
+        let w = words(seg);
+        let Some(g) = w.iter().position(|x| x == "git") else {
+            return false;
+        };
+        let rest: Vec<&str> = w[g + 1..].iter().map(String::as_str).collect();
+        !crate::detect::git_argv_facts(&rest).push.is_empty() && push_segment_targets_main(seg)
+    })
 }
 
 fn push_segment_targets_main(cmd: &str) -> bool {
@@ -393,6 +409,22 @@ pub fn apply(decision: Decision, cmd: Option<&str>, cwd: &str) -> Decision {
             }
         }
     };
+    // A blocking verdict from ANOTHER rule of the same line (`git reset --hard; git push -f origin
+    // main`, `git add .; ...`) wins the accumulator and is not a KEEP rule, so it resolved to
+    // Allow above and hid the force-push of main. The push is therefore judged here from the
+    // line's own simple commands (spec section 2b: main の破壊), whatever else the line holds.
+    if matches!(resolved, Decision::Allow) {
+        if let Some(c) = cmd {
+            if forced_push_to_main(c) {
+                return Decision::Deny(
+                    "`git push` with --force/-f/--force-with-lease, a `+refspec` or a ref deletion \
+                     on `main` rewrites or destroys shared history (docs/specs/blastguard-policy.md \
+                     section 2b: main の破壊)"
+                        .to_string(),
+                );
+            }
+        }
+    }
     // Three added Denies (user rulings 2026-12-08, docs/specs/blastguard-policy.md section 7):
     // project settings `permissions.deny` rows, an undetermined variable at a target path, and an
     // unquoted glob. Add-only: they run only on what the filter left Allow.

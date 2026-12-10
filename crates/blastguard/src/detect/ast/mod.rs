@@ -152,6 +152,12 @@ pub(crate) fn zsh_only_form(command: &str) -> Option<String> {
     }
 }
 
+/// `command` with every zsh-only form respelled as a same-length bash-valid word
+/// ([`parse::zsh_neutralised`]), so the rest of the line is judged like any other line.
+pub(crate) fn zsh_neutralised(command: &str) -> String {
+    parse::zsh_neutralised(command)
+}
+
 /// Parse and statically evaluate `command` (see the module doc for the
 /// `Undetermined` causes).
 pub(crate) fn analyze(command: &str) -> Analysis {

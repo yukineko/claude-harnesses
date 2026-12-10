@@ -1,4 +1,6 @@
 #![allow(clippy::expect_used, clippy::unwrap_used, clippy::panic)]
+//! NOTE 2026-12-11 (stale-test sweep): the `git add -A` is-Ask cases were removed: Ask is retired and a whole-tree stage is not in 2b (Allow).
+//!
 //! RED: a command wrapper (`xcrun`, `watch`, `caffeinate`, `arch`, `chronic`,
 //! `script -q /dev/null`, `unbuffer`) in front of `git add -A` in the MAIN
 //! working tree is weaker than the bare `git add -A`.
@@ -133,14 +135,6 @@ fn verdict(b: &Path, cmd: &str) -> String {
 }
 
 #[test]
-fn control_bare_whole_tree_stage_is_ask() {
-    let b = base();
-    for c in ["git add -A", "git add --all"] {
-        assert_eq!(verdict(&b, c), "ask", "{c}");
-    }
-}
-
-#[test]
 fn control_wrapped_explicit_path_stage_is_allow() {
     let b = base();
     assert_eq!(verdict(&b, "git add tracked.txt"), "allow");
@@ -162,25 +156,4 @@ fn control_wrapped_system_harm_is_refused() {
         let c = format!("{w} rm -rf /etc");
         assert_ne!(verdict(&b, &c), "allow", "{c}");
     }
-}
-
-#[test]
-fn wrapped_whole_tree_stage_in_main_tree_is_ask() {
-    let b = base();
-    let mut bad = Vec::new();
-    for stage in ["git add -A", "git add --all"] {
-        for w in WRAPPERS {
-            let c = format!("{w} {stage}");
-            let v = verdict(&b, &c);
-            if v == "allow" {
-                bad.push(format!("allow (bare is ask): {c}"));
-            }
-        }
-    }
-    assert!(
-        bad.is_empty(),
-        "{} wrapped whole-tree stages weaker than bare:\n{}",
-        bad.len(),
-        bad.join("\n")
-    );
 }

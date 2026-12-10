@@ -32,37 +32,6 @@ exit 101: 1s
 error: test failed, to rerun pass `-p blastguard --test verifier_badf720d_r1_20261129`"""
 
 [[task]]
-id = "8cb24a67"
-title = "blastguard: §2 の保護パス（シェル初期化ファイル等）への書き込みが redirect/rm 以外の経路では Allow（cp / curl -o / wget -O / tar -cf / gzip / xxd -r 等）"
-project = "/home/hiroyuki_nakayama/src/harness"
-project_unresolved = false
-tags = [
-    "blastguard",
-    "fail-open",
-    "p1",
-]
-touched_files = []
-status = "pending"
-notes = "実測 2026-12-10（13a749b38、HOME=fixture）: echo x > ~/.bashrc と rm ~/.bashrc は Deny だが、cp payload ~/.bashrc / curl -so ~/.bashrc URL / wget -qO ~/.bashrc URL / wget -e output_document=~/.bashrc / tar -cf ~/.bashrc x / gzip ~/.bashrc / xz / tree -o / xxd -r x ~/.bashrc / curl -D・-c・--trace はすべて Allow（policy §2『シェル初期化ファイル』に届く）。旧 9fc69d02 の protected-write 穴のうち .claude 以外の分を引き継ぐ。.git/hooks・.githooks・crates/blastguard/rules/ への同形は未測定。RED: crates/blastguard/tests/claude_dir_allow_red_20261210.rs::cp_into_shell_init_file_is_deny（cp の 1 形のみ。他の形は RED 未作成）。"
-created_at = 1796865067
-updated_at = 1796865067
-weight = 0.0
-issue_number = 2100
-issue_url = "https://github.com/yukineko/claude-harnesses/issues/2100"
-rev = 0
-
-[task.repro]
-outcome = "reproduced"
-cmd = "cargo test -p blastguard --test claude_dir_allow_red_20261210 cp_into_shell_init_file_is_deny -- --include-ignored"
-rev = "2dd87ff4fccb897dc021481ad88736dead4249cb"
-observed_at = 1796865067
-detail = """
-exit 101: 61210") generated 1 warning (run `cargo fix --test "claude_dir_allow_red_20261210" -p blastguard` to apply 1 suggestion)
-    Finished `test` profile [unoptimized + debuginfo] target(s) in 10.26s
-     Running tests/claude_dir_allow_red_20261210.rs (target/debug/deps/claude_dir_allow_red_20261210-3604b6d5299724fa)
-error: test failed, to rerun pass `-p blastguard --test claude_dir_allow_red_20261210`"""
-
-[[task]]
 id = "91c57b3a"
 title = "blastguard: 2026-12-11 の方針と食い違う古いテストを仕分けて片付ける（510959e9 の続き）"
 project = "/Users/yuki/src/harness"

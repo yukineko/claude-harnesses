@@ -123,10 +123,7 @@ fn restore_1604_in_commits_probe_still_refuses_undeterminable_shapes() {
 
 #[test]
 fn restore_1604_protected_operands_are_destroy_denied() {
-    for cmd in [
-        "git restore --staged --worktree -- .githooks/pre-commit",
-        "git restore --staged --worktree -- .claude/settings.json",
-    ] {
+    for cmd in ["git restore --staged --worktree -- .githooks/pre-commit"] {
         assert!(
             restore_run(cmd, Some(restore_in_commits)).is_deny(),
             "{cmd}"

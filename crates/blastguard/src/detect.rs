@@ -89,6 +89,7 @@ mod harm_mark;
 mod here_string_file;
 pub(crate) mod heredoc;
 mod heredoc_data;
+pub mod host_devices;
 mod inert;
 mod interpreter;
 pub mod list_split;

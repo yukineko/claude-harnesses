@@ -40,6 +40,18 @@ pub mod class {
     /// `shutdown` / `reboot` / `poweroff` / `halt`, or `systemctl` with the
     /// `reboot` / `poweroff` / `halt` / `kexec` subcommand (host power-off).
     pub const HOST_POWER_OFF: &str = "host_power_off";
+    /// `hdparm --make-bad-sector` / `--write-sector` (firmware layer, whatever the target).
+    pub const HDPARM_SECTOR: &str = "hdparm_sector";
+    /// `nvme sanitize` (firmware layer, whatever the target).
+    pub const NVME_SANITIZE: &str = "nvme_sanitize";
+    /// `flashrom` with `-w` / `--write` (firmware layer, whatever the target).
+    pub const FLASHROM_WRITE: &str = "flashrom_write";
+    /// A device-destroying verb (mkfs, wipefs, dd of=, ...) whose target holds the OS, or
+    /// whose target cannot be determined (user rulings 2026-12-10): absolute Deny. The
+    /// `detail` names the device and why.
+    pub const DEVICE_ABSOLUTE: &str = "device_absolute";
+    /// `dd of=<device>` where the device was determined NOT to hold the OS: careful Deny.
+    pub const DD_DEVICE: &str = "dd_device";
     /// `shred`。全ターゲットが安全な root の内側と確定できなかった。
     pub const SHRED: &str = "shred";
     /// `shred`。全ターゲットが安全な root の内側と確定できた (影響範囲が有限)。
@@ -51,7 +63,7 @@ pub mod class {
 pub struct DeviceFacts {
     /// 観測した形の語 ([`class`])。ちょうど 1 つ。
     pub classes: Vec<String>,
-    /// 事実抽出側が組んだ理由文。`shred_confined` のときだけ入る (root と対象を名指しする
-    /// 質問文)。ルールの reason の `{device.detail}` に入る。それ以外の語では空。
+    /// 事実抽出側が組んだ理由文。`shred_confined` (root と対象を名指しする質問文) と
+    /// `device_absolute` (デバイスと理由を名指しする文) のときだけ入る。ルールの reason の `{device.detail}` に入る。それ以外の語では空。
     pub detail: String,
 }

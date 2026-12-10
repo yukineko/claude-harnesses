@@ -164,66 +164,6 @@ exit 101: piling blastguard v0.2.1520 (/home/hiroyuki_nakayama/src/.harness-work
 error: test failed, to rerun pass `-p blastguard --test backlog_20261113_heredoc_body_fp`"""
 
 [[task]]
-id = "225d0cdf"
-title = "blastguard: 安全な構文形だけ受理し、複雑な形は Deny（利便性のため安全形は広めに、使命フィルタと併用。GitHub #2098 / 旧 a8435fa3）"
-project = "/home/hiroyuki_nakayama/src/harness"
-project_unresolved = false
-tags = [
-    "blastguard",
-    "fail-open",
-    "p1",
-]
-touched_files = []
-status = "pending"
-notes = "ユーザー裁定 2026-12-08（逐語）:「利便性は確保したいが、複雑なもので破壊することをよしとしない、なので複雑なものはdeny。その上で安全が保証されているものはできるだけallow」「安全を保証するためにblastguardを複雑にしすぎない」「複雑ならつくる側がなんとかする」。設計: 安全な構文形の allowlist（リテラル語の単純コマンド / cd <literal> && 前置 / && 連鎖 / 純粋 reader へのパイプ等、利便性のため広めに）だけ受理し、それ以外は『単純コマンドか && 連鎖に書き直せ』で Deny。安全形の中は使命フィルタ（system/保護/main 破壊だけ Deny）。複雑な形を通す解析ロジックは足さない。旧 a8435fa3 の設計メモを継承。"
-created_at = 1796709705
-updated_at = 1796709705
-weight = 0.0
-rev = 0
-
-[task.repro]
-outcome = "reproduced"
-cmd = "cargo test -p blastguard --test unknown_shape_deny_red_20261208 -- --include-ignored"
-rev = "35676b6d2431889e4d32ac6c7993bc829b391ed3"
-observed_at = 1796709705
-detail = """
-exit 101: Compiling blastguard v0.2.1522 (/home/hiroyuki_nakayama/src/.harness-worktrees/session-c6019131/crates/blastguard)
-    Finished `test` profile [unoptimized + debuginfo] target(s) in 24.64s
-     Running tests/unknown_shape_deny_red_20261208.rs (target/debug/deps/unknown_shape_deny_red_20261208-377982375a2ed418)
-error: test failed, to rerun pass `-p blastguard --test unknown_shape_deny_red_20261208`"""
-
-[[task]]
-id = "9fc69d02"
-title = "blastguard: allowlist 方式の残穴（stdin パス渡し / wget askpass / git clone -c / gh ext / 保護パス書き込みのまとめ書き・ディレクトリ宛先 / 標準外の絶対パス / git editor・template）"
-project = "/home/hiroyuki_nakayama/src/harness"
-project_unresolved = false
-tags = [
-    "blastguard",
-    "fail-open",
-    "p1",
-]
-touched_files = []
-status = "pending"
-notes = "独立検証 2026-12-08（c96eeefbf、0.2.1537）で実行確認した fail-open。ユーザー判断で統合を先行（f562b2177）。仕様書 docs/specs/blastguard-policy.md の『既知の穴』節に列挙。いずれも旧 0.2.1524 でも ALLOW（回帰ではない）。直し方は語ごとの許可表をオプションまで allowlist 化し、残る denylist（git EXEC_LONG、find/cargo/rg/sort/gh）を置き換えること。"
-created_at = 1796721166
-updated_at = 1796721166
-weight = 0.0
-rev = 0
-
-[task.repro]
-outcome = "reproduced"
-cmd = "cargo test -p blastguard --test allowlist_holes2_red_20261208 -- --include-ignored"
-rev = "bf8d47d59ad4f5c97eba99aeba549c946eff480e"
-observed_at = 1796721166
-detail = """
-exit 101: s
-
-   Compiling blastguard v0.2.1539 (/home/hiroyuki_nakayama/src/.harness-worktrees/session-c6019131/crates/blastguard)
-    Finished `test` profile [unoptimized + debuginfo] target(s) in 2m 24s
-     Running tests/allowlist_holes2_red_20261208.rs (target/debug/deps/allowlist_holes2_red_20261208-76fba6afd7a47c55)
-error: test failed, to rerun pass `-p blastguard --test allowlist_holes2_red_20261208`"""
-
-[[task]]
 id = "bb8b6c86"
 title = "blastguard: 廃止済み plugin の孤立キャッシュ dir の rm -rf を Deny し、rollout ゲート自身の Fix が人間にしか実行できない"
 project = "/home/hiroyuki_nakayama/src/harness"

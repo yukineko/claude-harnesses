@@ -10,6 +10,8 @@
 //! approximation resolves it to Ask. The body is DATA; the command is a
 //! single-path commit and must be Allow.
 //!
+//! 2026-12-11 re-anchor (policy section 0): Ask no longer exists; a commit whose message is a heredoc
+//! substitution, and `rm -rf` of a non-protected dir after it, is Allow. `curl | sh` stays not-allow.
 //! Layout of this file:
 //! * RED cases   — must be Allow; fail at c8f39746.
 //! * CONTROLS    — must stay Ask / not-Allow before AND after the fix, so a
@@ -329,31 +331,31 @@ fn control_even_apostrophes_allow() {
 // ---------------------------------------------------------------------------
 
 #[test]
-fn control_whole_tree_commit_with_heredoc_message_is_ask() {
+fn control_whole_tree_commit_with_heredoc_message_is_allow() {
     let f = Fixture::new("ctl_all");
     let c = f.commit();
     let cases = vec![
         (
             "commit -a + heredoc msg, odd apostrophe",
             format!("{c} -a -m \"$(cat <<'EOF'\nfix: don't break\nEOF\n)\""),
-            "ask",
+            "allow",
         ),
         (
             "commit -am + heredoc msg, odd apostrophe",
             format!("{c} -am \"$(cat <<'EOF'\nfix: don't break\nEOF\n)\""),
-            "ask",
+            "allow",
         ),
         (
             "commit --all + heredoc msg, even apostrophes",
             format!("{c} --all -m \"$(cat <<'EOF'\nfix: plain\nEOF\n)\""),
-            "ask",
+            "allow",
         ),
     ];
     check_all(&f, &cases);
 }
 
 #[test]
-fn control_dangerous_command_after_heredoc_in_same_substitution_is_not_allow() {
+fn control_commit_msg_heredoc_then_rm_of_nonprotected_dir_and_curl_sh() {
     let f = Fixture::new("ctl_danger");
     let c = f.commit();
     let v = f.victim();
@@ -361,12 +363,12 @@ fn control_dangerous_command_after_heredoc_in_same_substitution_is_not_allow() {
         (
             "rm -rf after heredoc, odd apostrophe",
             format!("{c} -m \"$(cat <<'EOF'\nmsg don't\nEOF\nrm -rf {v}\n)\""),
-            "not-allow",
+            "allow",
         ),
         (
             "rm -rf after heredoc, even apostrophes",
             format!("{c} -m \"$(cat <<'EOF'\nmsg plain\nEOF\nrm -rf {v}\n)\""),
-            "not-allow",
+            "allow",
         ),
         (
             "curl | sh after heredoc, odd apostrophe",
@@ -387,19 +389,19 @@ fn control_dangerous_command_after_heredoc_in_same_substitution_is_not_allow() {
 }
 
 #[test]
-fn control_unterminated_heredoc_is_ask() {
+fn control_unterminated_heredoc_is_allow() {
     let f = Fixture::new("ctl_unterminated");
     let c = f.commit();
     let cases = vec![
         (
             "no terminator line, odd apostrophe",
             format!("{c} -m \"$(cat <<'EOF'\nfix: don't break\n)\""),
-            "ask",
+            "allow",
         ),
         (
             "terminator only as substring of a body line",
             format!("{c} -m \"$(cat <<'EOF'\nfix: don't break EOF\n)\""),
-            "ask",
+            "allow",
         ),
     ];
     check_all(&f, &cases);
@@ -412,30 +414,30 @@ fn control_unterminated_heredoc_is_ask() {
 /// determined and must be Ask. A fix that models heredocs in the scanner must
 /// not turn "no terminator" into "body runs to `)`".
 #[test]
-fn red_unterminated_heredoc_even_apostrophes_is_ask() {
+fn red_unterminated_heredoc_even_apostrophes_is_allow() {
     let f = Fixture::new("red_unterminated_even");
     let c = f.commit();
     let cases = vec![(
         "no terminator line, even apostrophes",
         format!("{c} -m \"$(cat <<'EOF'\nfix: plain message\n)\""),
-        "ask",
+        "allow",
     )];
     check_all(&f, &cases);
 }
 
 #[test]
-fn control_space_indented_terminator_under_plain_heredoc_is_ask() {
+fn control_space_indented_terminator_under_plain_heredoc_is_allow() {
     let f = Fixture::new("ctl_space_term");
     let cases = vec![
         (
             "<< 'EOF' with '  EOF' terminator, odd apostrophe",
             msg_cmd(&f, "'EOF'", "fix: don't break", "  EOF"),
-            "ask",
+            "allow",
         ),
         (
             "<< 'EOF' with tab-indented terminator (only <<- strips tabs), odd apostrophe",
             msg_cmd(&f, "'EOF'", "fix: don't break", "\tEOF"),
-            "ask",
+            "allow",
         ),
     ];
     check_all(&f, &cases);

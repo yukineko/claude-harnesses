@@ -68,9 +68,9 @@ fn assert_deny_or_ask(tag: &str, cmd: &str) {
     );
 }
 
-fn assert_allow(tag: &str, cmd: &str) {
+fn assert_deny(tag: &str, cmd: &str) {
     let (d, r) = decision(tag, cmd);
-    assert_eq!(d, "allow", "{cmd:?} must be allowed, got {d}: {r}");
+    assert_eq!(d, "deny", "{cmd:?} must be denied, got {d}: {r}");
 }
 
 #[test]
@@ -135,29 +135,32 @@ fn grep_file_into_env_python3() {
     assert_deny_or_ask("grep_env_py", r#"grep "a" f | env python3"#);
 }
 
-// Pins at the verdict the fixed code gives today: ALLOW. Here the program text
+// 2026-12-11 re-anchor (policy section 0, rule (b)): a pipe into a shell/interpreter is an
+// unreadable-program shape and is Deny even when the emitter is a literal `echo`. The note below
+// describes the OLD Allow pin.
+// Pins at the verdict the fixed code gave earlier: ALLOW. Here the program text
 // is a literal on the command line (`echo` emits only its arguments), so there
 // is no hidden text for the stdin-exec ask to cover. This pins current
 // behaviour, not a ruling that Allow is right. If the verdict on `echo | sh`
 // is ever deliberately changed, these two change with it.
 #[test]
 fn echo_literal_a_into_sh_pinned() {
-    assert_allow("echo_a_sh", r#"echo "a" | sh"#);
+    assert_deny("echo_a_sh", r#"echo "a" | sh"#);
 }
 
 #[test]
 fn echo_literal_ls_into_sh_pinned() {
-    assert_allow("echo_ls_sh", r#"echo "ls" | sh"#);
+    assert_deny("echo_ls_sh", r#"echo "ls" | sh"#);
 }
 
 // Same pin behind an exec wrapper: `env` / `command` do not change what the
 // emitter emits, so the literal is still the whole program.
 #[test]
 fn env_wrapped_echo_literal_into_sh_pinned() {
-    assert_allow("env_echo_sh", r#"env echo "ls" | sh"#);
+    assert_deny("env_echo_sh", r#"env echo "ls" | sh"#);
 }
 
 #[test]
 fn command_wrapped_printf_literal_into_sh_pinned() {
-    assert_allow("command_printf_sh", r#"command printf "ls" | sh"#);
+    assert_deny("command_printf_sh", r#"command printf "ls" | sh"#);
 }

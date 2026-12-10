@@ -272,7 +272,7 @@ fn cd_roundtrip_truncate_existing_file_parity() {
             &fx,
             &fx.proj(),
             "echo x > existing.txt",
-            |sub| if sub { "deny" } else { "ask" },
+            |_| "allow", // 2026-12-11: overwriting a non-protected project file is Allow (policy section 0)
             variant,
         );
     }

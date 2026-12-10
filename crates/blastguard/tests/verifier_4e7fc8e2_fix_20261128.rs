@@ -591,7 +591,7 @@ fn fp_ordinary_writes_stay_allow() {
             format!("mkdir -p {}", fx.s("scratch/a/b")),
             format!("mkdir -p {}", fx.s("home/.claude/projects/p/memory")),
             format!("touch {}", fx.s("home/.claude/projects/p/memory/a.md")),
-            "mkdir -p /private/tmp/claude-wt-verify/probe-dir".to_string(),
+            format!("mkdir -p {}", scratch::scratch_path("claude-wt-verify/probe-dir")),
         ],
     );
 }

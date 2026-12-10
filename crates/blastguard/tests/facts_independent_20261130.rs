@@ -40,7 +40,15 @@ fn facts_sources_contain_no_verdict_vocabulary() {
     for f in &files {
         let text = std::fs::read_to_string(f).unwrap_or_else(|e| panic!("unreadable {f:?}: {e}"));
         for w in ["Decision", "Verdict", "deny(", "ask("] {
-            assert!(!text.contains(w), "{f:?} contains forbidden word {w:?}");
+            // 2026-12-11: match whole identifiers only. `set_parallel_ask(` is a field setter
+            // (src/facts/find_xargs.rs), not a verdict call; a bare `ask(` / `deny(` still fails.
+            let hit = text.match_indices(w).any(|(i, _)| {
+                !text[..i]
+                    .chars()
+                    .next_back()
+                    .is_some_and(|c| c.is_alphanumeric() || c == '_')
+            });
+            assert!(!hit, "{f:?} contains forbidden word {w:?}");
         }
     }
 }

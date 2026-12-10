@@ -379,11 +379,16 @@ fn wait_exit(c: &mut Child, limit: Duration) -> std::process::ExitStatus {
 }
 
 /// 子のスクリプト: 開始を印し、`hold` ファイルが現れるまで居座る。
+///
+/// wrapper を SIGKILL しても子は孤児として残るので、テスト終了で tempdir が消えたら抜け、
+/// 最長でも 60 秒（1200 回）で抜ける。これが無いと抜け条件が永遠に満たされず sh が残り続けた。
 fn hold_script(started: &Path, hold: &Path) -> String {
+    let dir = hold.parent().expect("hold は tempdir 配下");
     format!(
-        "touch {s}; while [ ! -e {h} ]; do sleep 0.05; done",
+        "touch {s}; i=0; while [ ! -e {h} ] && [ -d {d} ] && [ $i -lt 1200 ]; do sleep 0.05; i=$((i+1)); done",
         s = started.display(),
-        h = hold.display()
+        h = hold.display(),
+        d = dir.display()
     )
 }
 
@@ -497,6 +502,8 @@ fn binary_sigkill_of_older_wrapper_releases_waiting_one_on_real_proc() {
     // A の wrapper を SIGKILL（正常終了処理は走らない）。
     a.kill().unwrap();
     let _ = a.wait();
+    // A の子（hold_script の sh）は孤児として残るので解放する。
+    std::fs::write(&a_h, b"").unwrap();
     wait_for(&b_s, "A の SIGKILL 後の B の起動", Duration::from_secs(10));
     assert_eq!(wait_exit(&mut b, Duration::from_secs(10)).code(), Some(0));
     assert_no_lock_files(d.path());

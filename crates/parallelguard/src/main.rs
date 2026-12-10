@@ -1,79 +1,82 @@
-//! parallelguard — a per-session concurrency cap on shell calls and subagents,
-//! enforced by a binary rather than by prose.
+//! parallelguard — a machine-load gate for Claude Code tool calls and a global
+//! subagent ledger, enforced by a binary rather than by prose.
 //!
-//! Freezing this machine takes one thing: too many processes at once. Every
-//! fan-out in this harness (a skill spawning one auditor per shard, a batch of
-//! parallel `Bash` calls in a single message) spends the same budget, and until
-//! now the only thing standing between a wide fan-out and a frozen WSL2 session
-//! was a sentence in a SKILL.md asking the model to please send at most N. That
-//! is "気をつける" as a control, which CLAUDE.md 6 says not to build.
-//!
-//! The gate is a `PreToolUse` hook. It counts what is actually in flight for
-//! this session, and refuses the call that would exceed the cap:
+//! Freezing this machine takes one thing: too much load at once. Since the
+//! user ruling of 2026-12-10 (`parallelguard-load-redesign`) the gate no longer
+//! counts Bash calls per session. It measures the machine (PSI + MemAvailable)
+//! and acts on that:
 //!
 //! ```text
-//!   PreToolUse(Bash|Task|Agent)   -> acquire  : take a slot, or deny
-//!   PostToolUse(Bash|Task|Agent)  -> release  : give the slot back
-//!   SessionStart/UserPromptSubmit/Stop -> reset : clear the ledger at a turn boundary
+//!   PreToolUse(all tools)          -> gate          : wait for headroom, else deny;
+//!                                                     Task/Agent also take a ledger slot
+//!   PostToolUse(Agent|Task)        -> post          : bind slot to agent id (background)
+//!                                                     or release it (foreground)
+//!   SubagentStop                   -> subagent-stop : release the agent's slot
+//!   SessionStart/UserPromptSubmit/Stop -> boundary  : reclaim dead/expired slots only
 //! ```
 //!
-//! **Cannot-determine denies.** An unparseable payload, an unreadable ledger, a
-//! lock that will not come free, a write that fails, a panic in this binary —
-//! each one means the number in flight is UNKNOWN, and an unknown count is not
-//! a free slot. Every one of them resolves to `deny` (CLAUDE.md 3). Silence is
-//! not available as a degraded mode: a `PreToolUse` hook that exits 0 without
-//! output IS an allow, byte for byte, so "the gate broke" would be
-//! indistinguishable from "the gate checked and found room".
+//! Overload means any PSI `some avg10` >= 60.0 or MemAvailable < 1 GiB. A load
+//! that cannot be measured is overload (fail closed). `gate` waits up to
+//! `PARALLELGUARD_WAIT_BUDGET_MS` (default 5000 ms, capped by the 10 s hook
+//! timeout) for headroom before denying with a message that asks to retry.
 //!
-//! A deny is normally the JSON line on stdout with exit 0. When stdout cannot
-//! carry it — a write error such as a broken pipe, or a panic while emitting —
-//! the reason goes to stderr and the process exits 2, the other channel Claude
-//! Code treats as a block. Both the decision and the emit sit behind their own
-//! panic barrier, so no panic in `acquire` escapes as exit 101 (a non-blocking
-//! hook error, i.e. an allow).
+//! The ledger is machine-wide (all sessions share one slot pool whose size is
+//! [`parallelguard::load::admission_limit`]). A background subagent keeps its
+//! slot across turn boundaries until `SubagentStop`; a dead owner or the TTL
+//! reclaims leaked slots. Slot leaks are the restrictive direction, so the
+//! observer hooks (`post`, `subagent-stop`, `boundary`) log errors and exit 0.
 //!
-//! The cost of that choice is bounded on purpose. Every deny is recoverable
-//! without a human: the ledger is cleared at every turn boundary by `reset`, a
-//! killed hook's lock is released by the kernel with its process (the lock is
-//! a kernel advisory lock, never stolen on a timeout), and a denied call is a
-//! call that simply did not run — the model re-issues it. Nothing is lost but a
-//! round.
-//!
-//! **What this does NOT bound**, stated so a quiet gap is not mistaken for
-//! coverage: a `Bash` call made with `run_in_background: true` returns
-//! immediately, so its `PostToolUse` fires while the process keeps running and
-//! its slot is released early. Background shells are outside the count.
+//! Test seams (env): `PARALLELGUARD_PROC_ROOT`, `PARALLELGUARD_CORES`,
+//! `PARALLELGUARD_STATE_DIR`, `PARALLELGUARD_WAIT_BUDGET_MS`.
 
-#![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used, clippy::panic))]
-
-#[cfg(test)]
-mod fault_injection_tests;
-mod model;
 mod protection;
-mod store;
 
 use std::panic::AssertUnwindSafe;
+use std::path::{Path, PathBuf};
+use std::time::Duration;
 
-use harness_core::hook::{self, HookInput};
+use harness_core::hook;
 use harness_core::verdict::Determination;
+use parallelguard::ledger::{self, Acquire, Admit, Ledger};
+use parallelguard::load::{self, LoadSample};
+use parallelguard::queue::{self, Queue};
+use parallelguard::tool_gate::{self, Overload, ToolDecision};
 
-use model::{Decision, SlotClass};
-
-/// Max bytes of the diagnostics log before it is rotated away. The log exists
-/// so `status` can show that this gate is alive and what it refused; it is not
-/// an archive.
+/// Max bytes of the diagnostics log before it is rotated away.
 const MAX_EVENT_LOG_BYTES: u64 = 256 * 1024;
+/// Overload thresholds fixed by the 2026-12-10 ruling.
+const OVERLOAD: Overload = Overload {
+    psi_deny_at: 60.0,
+    mem_available_min_kib: 1_048_576,
+};
+const DEFAULT_WAIT_BUDGET_MS: u64 = 5000;
+const POLL: Duration = Duration::from_millis(250);
+/// Must match `timeout` of the `gate` entry in hooks/hooks.json.
+const HOOK_TIMEOUT: Duration = Duration::from_secs(10);
+const ENV_STATE_DIR: &str = "PARALLELGUARD_STATE_DIR";
 
 fn main() {
+    // shim は native バイナリへの symlink（`.../rustc-wrapper`）。argv[0] の basename が
+    // `rustc-wrapper` なら、argv[1..] が rustc とその引数の wrapper として動く（sh を経由しない）。
+    if invoked_as_rustc_wrapper() {
+        std::process::exit(cmd_rustc_wrapper(1));
+    }
     let cmd = std::env::args().nth(1).unwrap_or_default();
     match cmd.as_str() {
-        "acquire" => std::process::exit(cmd_acquire()),
-        "release" => {
-            let _ = std::panic::catch_unwind(AssertUnwindSafe(cmd_release));
-            std::process::exit(0);
-        }
-        "reset" => {
-            let _ = std::panic::catch_unwind(AssertUnwindSafe(cmd_reset));
+        "gate" => std::process::exit(cmd_gate()),
+        // cargo `build.rustc-wrapper`: `parallelguard rustc-wrapper <rustc> <args...>`.
+        // Waits (never denies) for a machine-wide rustc token, then runs the child
+        // and returns its exit code verbatim. A broken token dir degrades to 1.
+        "rustc-wrapper" => std::process::exit(cmd_rustc_wrapper(2)),
+        "cargo-setup" => std::process::exit(cmd_cargo_setup()),
+        // W3 監視プロセス（SessionStart の boundary が起動する。手動実行も可）。
+        "monitor" => std::process::exit(cmd_monitor()),
+        "post" | "subagent-stop" | "boundary" => {
+            let sub = cmd.clone();
+            if std::panic::catch_unwind(AssertUnwindSafe(|| cmd_observer(&sub))).is_err() {
+                log_event(&state_dir(), &format!("{cmd}: panic (slot may stay held)"));
+                eprintln!("parallelguard {cmd}: panicked; the slot may stay held until TTL");
+            }
             std::process::exit(0);
         }
         "status" => {
@@ -92,66 +95,305 @@ fn main() {
         other => {
             eprintln!(
                 "parallelguard: unknown command {other:?}\n\
-                 usage: parallelguard <acquire|release|reset|status|--protects>\n\
-                 acquire/release/reset read a Claude Code hook payload on stdin."
+                 usage: parallelguard <gate|post|subagent-stop|boundary|status|rustc-wrapper|--protects>\n\
+                 gate/post/subagent-stop/boundary read a Claude Code hook payload on stdin."
             );
             std::process::exit(1);
         }
     }
 }
 
-// ---------------------------------------------------------------- acquire
+/// Root of the state tree: `$PARALLELGUARD_STATE_DIR` (non-empty, absolute),
+/// else `$HOME/.parallelguard/state`, else `./.parallelguard/state`.
+fn state_dir() -> PathBuf {
+    if let Ok(raw) = std::env::var(ENV_STATE_DIR) {
+        let p = PathBuf::from(&raw);
+        if !raw.is_empty() && p.is_absolute() {
+            return p;
+        }
+    }
+    match std::env::var("HOME") {
+        Ok(home) if !home.is_empty() => PathBuf::from(home).join(".parallelguard").join("state"),
+        _ => PathBuf::from(".parallelguard").join("state"),
+    }
+}
 
-/// PreToolUse entry point: decide, then emit exactly one decision, and return
-/// the process exit code.
-///
-/// Two panic barriers, one per phase. The first wraps the decision: a panic
-/// there is a gate that crashed before it could count, which is the same
-/// unknown as an unreadable ledger — it denies. The second wraps the emit, so
-/// a crash while writing cannot escape as an uncaught panic (exit 101, which a
-/// `PreToolUse` hook treats as a non-blocking error, i.e. the call runs).
-///
-/// If the deny JSON cannot be delivered on stdout (a write error such as a
-/// broken pipe, or a panic while emitting), the gate falls back to the only
-/// other blocking channel Claude Code honors: the reason on stderr and exit
-/// code 2. An `Allow` writes nothing, so it cannot fail this way and exits 0.
-fn cmd_acquire() -> i32 {
+/// `$PARALLELGUARD_STATE_DIR` が（空でない絶対パスとして）効いていなければ既定の state dir。
+fn state_dir_is_default() -> bool {
+    match std::env::var(ENV_STATE_DIR) {
+        Ok(raw) => raw.is_empty() || !PathBuf::from(&raw).is_absolute(),
+        Err(_) => true,
+    }
+}
+
+/// SessionStart で監視プロセスを detach 起動する。起動するのは
+/// `PARALLELGUARD_MONITOR=on`、または未指定/その他で state dir が既定のとき。
+/// `off` と、既定でない state dir（テスト等）の未指定では起動しない（events にも何も書かない）。
+/// env は子へそのまま継承する。起動できなかったら events に残す（観測 hook なので exit 0）。
+fn launch_monitor_if_enabled(root: &Path) {
+    let enabled = match std::env::var("PARALLELGUARD_MONITOR").as_deref() {
+        Ok("off") => false,
+        Ok("on") => true,
+        _ => state_dir_is_default(),
+    };
+    if !enabled {
+        return;
+    }
+    let exe = match std::env::current_exe() {
+        Ok(e) => e,
+        Err(e) => {
+            log_event(
+                root,
+                &format!("monitor: 起動失敗（自身のパスを得られない）: {e}"),
+            );
+            return;
+        }
+    };
+    let mut cmd = std::process::Command::new(exe);
+    cmd.arg("monitor");
+    match harness_core::boundary::spawn_detached(&mut cmd) {
+        Determination::Known(pid) => log_event(root, &format!("monitor: 起動 pid={pid}")),
+        Determination::Undetermined(u) => {
+            log_event(root, &format!("monitor: 起動失敗: {}", u.reason().as_str()))
+        }
+    }
+}
+
+fn env_u64(key: &str, default: u64) -> u64 {
+    std::env::var(key)
+        .ok()
+        .and_then(|v| v.trim().parse::<u64>().ok())
+        .unwrap_or(default)
+}
+
+/// build scope が置かれる cgroup: `$PARALLELGUARD_BUILD_CGROUP`（絶対パス）、
+/// 無ければ user manager 配下の `parallelguard-build.slice`。
+fn build_cgroup_root() -> PathBuf {
+    if let Some(v) = std::env::var_os("PARALLELGUARD_BUILD_CGROUP") {
+        let p = PathBuf::from(v);
+        if p.is_absolute() {
+            return p;
+        }
+    }
+    use std::os::unix::fs::MetadataExt;
+    let uid = std::fs::metadata("/proc/self").map_or(0, |m| m.uid());
+    PathBuf::from(format!(
+        "/sys/fs/cgroup/user.slice/user-{uid}.slice/user@{uid}.service/{}",
+        parallelguard::scope::BUILD_SLICE
+    ))
+}
+
+/// 監視プロセス本体。0=正常終了（idle 終了・既に動作中）、非0=判定不能。
+fn cmd_monitor() -> i32 {
+    use parallelguard::monitor::{self, Monitor, MonitorConfig, SysActuator};
+    let root = state_dir();
+    if let Err(e) = std::fs::create_dir_all(&root) {
+        eprintln!(
+            "parallelguard monitor: state dir を作れない（{}）: {e}",
+            root.display()
+        );
+        return 1;
+    }
+    let _leader = match monitor::try_become_leader(&root) {
+        Determination::Known(Some(g)) => g,
+        Determination::Known(None) => {
+            eprintln!("parallelguard monitor: 既に動作中（monitor.lock を他の監視が保持）");
+            return 0;
+        }
+        Determination::Undetermined(u) => {
+            eprintln!(
+                "parallelguard monitor: リーダー選出が判定不能: {}",
+                u.reason().as_str()
+            );
+            return 1;
+        }
+    };
+    let proc_root = std::env::var_os("PARALLELGUARD_PROC_ROOT")
+        .map_or_else(|| PathBuf::from("/proc"), PathBuf::from);
+    let cfg = MonitorConfig {
+        proc_root: proc_root.clone(),
+        build_root: build_cgroup_root(),
+        state_dir: root.clone(),
+        note_dir: root.join("notes"),
+        self_pid: std::process::id(),
+        max_pid_targets: 3,
+        max_stop_secs: 600,
+        cooldown_secs: 300,
+        sessions_dir: std::env::var_os("PARALLELGUARD_CLAUDE_SESSIONS_DIR").map_or_else(
+            || {
+                std::env::var_os("HOME")
+                    .map_or_else(|| PathBuf::from("/nonexistent"), PathBuf::from)
+                    .join(".claude")
+                    .join("sessions")
+            },
+            PathBuf::from,
+        ),
+        escalation: parallelguard::escalation::EscalationPolicy {
+            high_at: 90.0,
+            sustained_secs: 120,
+            min_samples: 6,
+        },
+        term_grace_secs: 10,
+    };
+    let mut mon = match Monitor::start(cfg) {
+        Ok(m) => m,
+        Err(e) => {
+            eprintln!("parallelguard monitor: 起動できない: {e}");
+            log_event(&root, &format!("monitor: 起動できない: {e}"));
+            return 1;
+        }
+    };
+    let interval =
+        Duration::from_millis(env_u64("PARALLELGUARD_MONITOR_INTERVAL_MS", 5000).max(10));
+    let idle_exit = Duration::from_secs(env_u64("PARALLELGUARD_MONITOR_IDLE_EXIT_SECS", 300));
+    let mut act = SysActuator::default();
+    let mut idle_since = std::time::Instant::now();
+    let mut last_errors: Vec<String> = Vec::new();
+    loop {
+        let rep = mon.tick(now_secs(), &mut act);
+        if rep.disk_event != monitor::DiskEvent::None
+            || !rep.stopped.is_empty()
+            || !rep.resumed.is_empty()
+            || !rep.memory_frozen.is_empty()
+            || !rep.memory_thawed.is_empty()
+            || rep.escalation.is_some()
+        {
+            log_event(
+                &root,
+                &format!(
+                    "monitor: disk={:?} cause={:?} stopped={} resumed={} mem_frozen={} mem_thawed={} note={:?} escalation={:?}",
+                    rep.disk_event,
+                    rep.cause,
+                    rep.stopped.len(),
+                    rep.resumed.len(),
+                    rep.memory_frozen.len(),
+                    rep.memory_thawed.len(),
+                    rep.note,
+                    rep.escalation
+                ),
+            );
+        }
+        // 同じエラーの連続は 1 回だけ記録する（build cgroup が未作成の間などの氾濫を避ける）。
+        if rep.errors != last_errors {
+            for e in &rep.errors {
+                log_event(&root, &format!("monitor: error: {e}"));
+            }
+            last_errors = rep.errors;
+        }
+        if monitor::claude_present(&proc_root) || !mon.stopped_is_empty() {
+            idle_since = std::time::Instant::now();
+        } else if idle_since.elapsed() >= idle_exit {
+            return 0;
+        }
+        std::thread::sleep(interval);
+    }
+}
+
+fn now_secs() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_secs())
+}
+
+fn queue_at(root: &Path) -> Queue {
+    Queue::new(root.join("queue"))
+}
+
+fn ledger_at(root: &Path) -> Ledger {
+    Ledger::new(root.join("subagents"))
+}
+
+/// Load sample from `$PARALLELGUARD_PROC_ROOT` (else `/proc`) with cores from
+/// `$PARALLELGUARD_CORES` (else `available_parallelism`). A set-but-unparseable
+/// core count is unmeasured (`None`), never a default.
+fn sample() -> LoadSample {
+    let root = std::env::var_os("PARALLELGUARD_PROC_ROOT")
+        .filter(|v| !v.is_empty())
+        .map_or_else(|| PathBuf::from("/proc"), PathBuf::from);
+    let cores = match std::env::var("PARALLELGUARD_CORES") {
+        Ok(v) => v.trim().parse::<u32>().ok(),
+        Err(_) => std::thread::available_parallelism()
+            .ok()
+            .and_then(|n| u32::try_from(n.get()).ok()),
+    };
+    load::sample_from_proc(&root, cores)
+}
+
+fn wait_budget() -> Duration {
+    let ms = std::env::var("PARALLELGUARD_WAIT_BUDGET_MS")
+        .ok()
+        .and_then(|v| v.trim().parse::<u64>().ok())
+        .unwrap_or(DEFAULT_WAIT_BUDGET_MS);
+    Duration::from_millis(ms)
+}
+
+/// Parse a hook payload from stdin. `Err` carries the reason (unreadable or
+/// not a JSON object).
+fn read_payload() -> Result<serde_json::Value, String> {
+    let raw = hook::try_read_stdin().map_err(|e| format!("stdin を読めない: {e}"))?;
+    match serde_json::from_str::<serde_json::Value>(&raw) {
+        Ok(v) if v.is_object() => Ok(v),
+        Ok(_) => Err("payload が JSON object ではない".to_string()),
+        Err(e) => Err(format!("payload を parse できない: {e}")),
+    }
+}
+
+/// `transcript_path`（`.../<session_id>.jsonl`）から `.jsonl` を除いたセッションディレクトリ。
+fn session_dir_of(transcript_path: &str) -> Option<std::path::PathBuf> {
+    let stem = transcript_path.strip_suffix(".jsonl")?;
+    if stem.is_empty() {
+        return None;
+    }
+    Some(std::path::PathBuf::from(stem))
+}
+
+fn field<'a>(v: &'a serde_json::Value, key: &str) -> &'a str {
+    v.get(key).and_then(|x| x.as_str()).unwrap_or("")
+}
+
+// ------------------------------------------------------------------- gate
+
+/// PreToolUse entry point. A deny is JSON on stdout (exit 0); if stdout cannot
+/// carry it, the reason goes to stderr with exit 2, which also blocks. Allow
+/// writes nothing.
+fn cmd_gate() -> i32 {
     let decision = match std::panic::catch_unwind(AssertUnwindSafe(decide)) {
         Ok(d) => d,
-        Err(_) => Decision::Deny(
-            "parallelguard: the concurrency gate itself crashed before it could count what is \
-             in flight, so the number of concurrent calls is unknown. This call did NOT run. \
-             Re-issue it on its own; if this repeats, report the crash — do not work around it \
-             by batching more calls."
+        Err(_) => ToolDecision::Deny(
+            "parallelguard: ゲート自体が異常終了したため負荷を判定できません。この呼び出しは実行されて\
+             いません。時間を空けて再試行してください。繰り返す場合はクラッシュとして報告してください。"
                 .to_string(),
         ),
     };
+    if let ToolDecision::Deny(reason) = &decision {
+        log_event(&state_dir(), &format!("deny: {reason}"));
+    }
     let emitted = std::panic::catch_unwind(AssertUnwindSafe(|| emit(&decision)));
     match (emitted, &decision) {
         (Ok(Ok(())), _) => 0,
-        (Ok(Err(e)), Decision::Deny(reason)) => block_via_stderr(reason, &e.to_string()),
-        (Err(_), Decision::Deny(reason)) => {
-            block_via_stderr(reason, "the gate panicked while writing the deny")
-        }
-        // An Allow writes nothing to stdout, so neither a write error nor a
-        // panic inside emit is expected for it. If one happens anyway, the
-        // gate's own output path is broken, which is not a verified allow:
-        // block rather than let a crashed gate read as "checked and found room".
-        (Ok(Err(e)), Decision::Allow) => block_via_stderr(
+        (Ok(Err(e)), ToolDecision::Deny(reason)) => block_via_stderr(reason, &e.to_string()),
+        (Err(_), ToolDecision::Deny(reason)) => block_via_stderr(reason, "panic in emit"),
+        (Ok(Err(_)) | Err(_), ToolDecision::Allow) => block_via_stderr(
             "parallelguard: the gate's output path failed while allowing",
-            &e.to_string(),
-        ),
-        (Err(_), Decision::Allow) => block_via_stderr(
-            "parallelguard: the gate's output path panicked while allowing",
-            "panic in emit",
+            "emit failure",
         ),
     }
 }
 
-/// Fallback block when stdout cannot carry the deny JSON: write the reason to
-/// stderr and return exit code 2, which Claude Code treats as a blocking
-/// `PreToolUse` result. A failed stderr write is ignored because the exit code
-/// alone still blocks; there is no third channel to report it on.
+/// Fallible stdout write for the decision; Allow prints nothing.
+fn emit(decision: &ToolDecision) -> std::io::Result<()> {
+    use std::io::Write;
+    if let ToolDecision::Deny(reason) = decision {
+        let mut out = std::io::stdout().lock();
+        writeln!(out, "{}", deny_json(reason))?;
+        out.flush()?;
+    }
+    Ok(())
+}
+
+/// Fallback block when stdout cannot carry the deny JSON: reason on stderr and
+/// exit code 2 (a blocking PreToolUse result). A failed stderr write is
+/// ignored because the exit code alone still blocks.
 fn block_via_stderr(reason: &str, stdout_failure: &str) -> i32 {
     use std::io::Write;
     let mut err = std::io::stderr().lock();
@@ -162,119 +404,6 @@ fn block_via_stderr(reason: &str, stdout_failure: &str) -> i32 {
     );
     let _ = err.flush();
     2
-}
-
-/// The PreToolUse decision. Every early return is a deny with the reason the
-/// count could not be established.
-fn decide() -> Decision {
-    let raw = hook::read_stdin();
-    let Some(input) = HookInput::parse(&raw) else {
-        return Decision::Deny(undetermined_reason(
-            "the hook payload on stdin was empty or did not parse as JSON",
-        ));
-    };
-    decide_with(
-        &input,
-        &store::state_dir(),
-        harness_core::parallel::session_cap(),
-    )
-}
-
-/// The verdict itself, given an already-parsed payload and an explicit state
-/// root, so the ledger-read seam is reachable from a test.
-///
-/// [`decide`] keeps the two things a test cannot supply — stdin and the real
-/// per-user state directory — and everything that decides ALLOW vs DENY lives
-/// here. `src/fault_injection_tests.rs` blinds `boundary::read_to_string`
-/// underneath this function and asserts the verdict stays DENY (backlog
-/// 8696dd7e). Extracting it changes no behaviour: `decide` passes exactly the
-/// `root` and `cap` it used to compute inline.
-fn decide_with(input: &HookInput, root: &std::path::Path, cap: usize) -> Decision {
-    let Some(class) = SlotClass::of_tool(&input.tool_name) else {
-        // Not a metered tool. Not a verdict about it either — pass it through.
-        return Decision::Allow;
-    };
-
-    let path = store::session_path(root, &input.session_key());
-
-    let _guard = match store::lock(&path) {
-        Determination::Known(g) => g,
-        Determination::Undetermined(why) => {
-            return Decision::Deny(undetermined_reason(&format!(
-                "the ledger lock could not be taken ({why})"
-            )))
-        }
-    };
-    let mut ledger = match store::load(&path) {
-        Determination::Known(l) => l,
-        Determination::Undetermined(why) => {
-            return Decision::Deny(undetermined_reason(&format!(
-                "the in-flight ledger could not be read ({why}). It is cleared automatically at \
-                 the next turn boundary"
-            )))
-        }
-    };
-
-    let key = slot_key(input);
-    let now = store::now_secs();
-    match ledger.acquire(class, &key, now, cap) {
-        Decision::Deny(reason) => {
-            log_event(
-                root,
-                &format!(
-                    "deny {} session={} live={} cap={}",
-                    class.tag(),
-                    input.session_key(),
-                    ledger.count(class),
-                    cap
-                ),
-            );
-            Decision::Deny(reason)
-        }
-        Decision::Allow => match store::save(&path, &ledger) {
-            Ok(()) => Decision::Allow,
-            Err(e) => Decision::Deny(undetermined_reason(&format!(
-                "the slot could not be recorded ({e}), so this call would have run outside the \
-                 count and the cap would have silently risen"
-            ))),
-        },
-    }
-}
-
-/// The shape every cannot-determine deny takes: what was unknown, that the call
-/// did not run, and that this is not a judgement about the command.
-fn undetermined_reason(what: &str) -> String {
-    format!(
-        "parallelguard could not determine how many calls are in flight: {what}. An unknown \
-         count is not a free slot, so this call was refused and did NOT run (CLAUDE.md 3). This \
-         is not a judgement about the command itself. Retry it; the ledger is cleared at the \
-         next turn boundary."
-    )
-}
-
-/// Identity of a tool call, used to pair a release with its acquire. Collisions
-/// are harmless: a release that lands on a same-class sibling still decrements
-/// the count by exactly one, which is all the cap depends on.
-fn slot_key(input: &HookInput) -> String {
-    let payload = match &input.tool_input {
-        Some(v) => v.to_string(),
-        None => String::new(),
-    };
-    harness_core::store::short_hash(&format!("{}\u{1}{payload}", input.tool_name))
-}
-
-/// Write the PreToolUse decision to stdout. `Allow` prints NOTHING — that is
-/// the protocol, and it is why no failure path may exit silently. A write or
-/// flush failure is returned (never a `println!` panic) so the caller can fall
-/// back to the stderr + exit-2 block.
-fn emit(decision: &Decision) -> std::io::Result<()> {
-    use std::io::Write;
-    if let Decision::Deny(reason) = decision {
-        let mut out = std::io::stdout().lock();
-        writeln!(out, "{}", deny_json(reason))?;
-        out.flush()?;
-    }
-    Ok(())
 }
 
 /// The one-line JSON Claude Code reads from a PreToolUse hook's stdout.
@@ -289,80 +418,246 @@ fn deny_json(reason: &str) -> String {
     .to_string()
 }
 
-// ---------------------------------------------------------------- release
-
-/// PostToolUse entry point: the call finished, so give its slot back.
-///
-/// PostToolUse has no permission channel, so there is nothing to emit and
-/// nothing to block. A failure here leaks a slot, which is the restrictive
-/// direction (the cap gets tighter, never looser) and is cleared at the next
-/// turn boundary — but it is invisible on stderr, so it goes to the event log
-/// where `status` will show it.
-fn cmd_release() {
-    let raw = hook::read_stdin();
-    let root = store::state_dir();
-    let Some(input) = HookInput::parse(&raw) else {
-        log_event(
-            &root,
-            "release: payload did not parse; a slot may be held until reset",
+fn decide() -> ToolDecision {
+    let payload = match read_payload() {
+        Ok(p) => p,
+        Err(why) => {
+            return ToolDecision::Deny(format!(
+                "parallelguard: 入力を判定できないため保留しました（{why}）。再試行してください。"
+            ))
+        }
+    };
+    let tool_name = field(&payload, "tool_name");
+    if tool_name.is_empty() {
+        return ToolDecision::Deny(
+            "parallelguard: payload に tool_name が無く判定できないため保留しました。再試行してください。"
+                .to_string(),
         );
-        return;
-    };
-    let Some(class) = SlotClass::of_tool(&input.tool_name) else {
-        return;
-    };
-    let path = store::session_path(&root, &input.session_key());
-    let _guard = match store::lock(&path) {
-        Determination::Known(g) => g,
-        Determination::Undetermined(why) => {
-            log_event(
-                &root,
-                &format!("release: lock unavailable ({why}); slot held until reset"),
-            );
-            return;
+    }
+    let session = field(&payload, "session_id");
+    if session.is_empty() {
+        return ToolDecision::Deny(
+            "parallelguard: payload に session_id が無く順番待ちの列に並べないため保留しました。\
+             再試行してください。"
+                .to_string(),
+        );
+    }
+    let queue = queue_at(&state_dir());
+    let owner = owner_pid();
+    let mut sampler = sample;
+    if let ToolDecision::Deny(r) =
+        tool_gate::wait_for_headroom(&mut sampler, &OVERLOAD, wait_budget(), POLL, HOOK_TIMEOUT)
+    {
+        return match queue.enqueue(session, owner, now_secs()) {
+            Ok(pos) => ToolDecision::Deny(format!(
+                "{r} 順番待ちの列に並びました（前に {pos} 人）。先頭から順に通します。再試行してください。"
+            )),
+            Err(e) => ToolDecision::Deny(format!(
+                "parallelguard: 順番待ちの列を更新できないため保留しました（{e}）。{r} 再試行してください。"
+            )),
+        };
+    }
+    // Load is fine: pass regardless of queue position (the FIFO orders sessions only
+    // while overloaded). An unreadable queue file still denies (cannot determine).
+    let held_head = match queue.turn(session, now_secs()) {
+        Ok(queue::Turn::Empty) => false,
+        Ok(queue::Turn::Head) => {
+            if let Err(e) = queue.remove(session) {
+                return ToolDecision::Deny(format!(
+                    "parallelguard: 順番待ちの列から外せないため保留しました（{e}）。再試行してください。"
+                ));
+            }
+            true
+        }
+        Ok(queue::Turn::Behind(_)) => {
+            // Load is fine: order only matters while overloaded. Drop our own
+            // ticket and pass; other sessions' tickets are left alone.
+            if let Err(e) = queue.remove(session) {
+                return ToolDecision::Deny(format!(
+                    "parallelguard: 順番待ちの列から外せないため保留しました（{e}）。再試行してください。"
+                ));
+            }
+            false
+        }
+        Ok(queue::Turn::Absent) => false,
+        Err(e) => {
+            return ToolDecision::Deny(format!(
+                "parallelguard: 順番待ちの列を判定できないため保留しました（{e}）。再試行してください。"
+            ));
         }
     };
-    let mut ledger = match store::load(&path) {
-        Determination::Known(l) => l,
-        Determination::Undetermined(why) => {
-            log_event(
-                &root,
-                &format!("release: ledger unreadable ({why}); slot held until reset"),
-            );
-            return;
+    // A head that was removed but then denied below must keep its turn: put it
+    // back at the FRONT (not the tail) so a full ledger never costs the place.
+    let decision = admit_after_queue(&payload, tool_name, session, owner);
+    if held_head {
+        if let ToolDecision::Deny(r) = &decision {
+            return match queue.enqueue_front(session, owner, now_secs()) {
+                Ok(_) => ToolDecision::Deny(format!(
+                    "{r} 順番は保持しています（先頭）。再試行してください。"
+                )),
+                Err(e) => ToolDecision::Deny(format!(
+                    "{r} 順番を戻せませんでした（{e}）。再試行してください。"
+                )),
+            };
         }
+    }
+    decision
+}
+
+/// Ledger step after the queue let this session through.
+fn admit_after_queue(
+    payload: &serde_json::Value,
+    tool_name: &str,
+    session: &str,
+    owner: u32,
+) -> ToolDecision {
+    if !ledger::consumes_slot(tool_name) {
+        return ToolDecision::Allow;
+    }
+    let tool_use_id = field(payload, "tool_use_id");
+    if tool_use_id.is_empty() {
+        return ToolDecision::Deny(
+            "parallelguard: subagent 起動に tool_use_id が無く台帳へ登録できないため保留しました。\
+             再試行してください。"
+                .to_string(),
+        );
+    }
+    // Re-sample for the limit: the headroom check above may have waited.
+    let limit = load::admission_limit(&sample());
+    let req = Acquire {
+        session_id: session,
+        tool_name,
+        tool_use_id,
+        owner_pid: owner,
     };
-    if ledger.release(class, &slot_key(&input), store::now_secs()) {
-        if let Err(e) = store::save(&path, &ledger) {
-            log_event(
-                &root,
-                &format!("release: could not persist ({e}); slot held until reset"),
-            );
-        }
+    // slot の実体（subagent の meta.json）を観測する場所。`transcript_path` が無ければ None
+    // （その slot は従来どおり owner と TTL だけで判定される）。
+    let session_dir = session_dir_of(field(payload, "transcript_path"));
+    match ledger_at(&state_dir()).acquire_in(&req, session_dir.as_deref(), limit, now_secs()) {
+        Admit::Allow => ToolDecision::Allow,
+        Admit::Deny(r) => ToolDecision::Deny(r),
     }
 }
 
-// ------------------------------------------------------------------ reset
+/// PID of the nearest `claude` ancestor of this hook process, else 0 (the
+/// ledger treats 0 as alive; the TTL still reclaims). Reads `/proc/<pid>/stat`
+/// through the fallible boundary; an unreadable link ends the walk.
+fn owner_pid() -> u32 {
+    let mut pid = std::process::id();
+    for _ in 0..64 {
+        let path = PathBuf::from(format!("/proc/{pid}/stat"));
+        let Determination::Known(Some(text)) = harness_core::boundary::read_to_string(&path) else {
+            return 0;
+        };
+        let Some((comm, ppid)) = parse_stat(&text) else {
+            return 0;
+        };
+        if pid != std::process::id() && comm == "claude" {
+            return pid;
+        }
+        if ppid <= 1 {
+            return 0;
+        }
+        pid = ppid;
+    }
+    0
+}
 
-/// Turn-boundary entry point (SessionStart / UserPromptSubmit / Stop): drop the
-/// ledger.
-///
-/// This is what keeps every fail-closed deny recoverable without a human. At a
-/// turn boundary nothing this gate meters can still be in flight, so anything
-/// left in the ledger leaked (a call the user rejected, a hook killed
-/// mid-flight) and holding onto it would only shrink the width for no reason.
-fn cmd_reset() {
-    let raw = hook::read_stdin();
-    let input = HookInput::parse(&raw).unwrap_or_default();
-    let root = store::state_dir();
-    store::reset(&store::session_path(&root, &input.session_key()));
+/// `(comm, ppid)` from a `/proc/<pid>/stat` line. comm may contain spaces and
+/// parentheses, so split on the LAST `)`.
+fn parse_stat(text: &str) -> Option<(String, u32)> {
+    let open = text.find('(')?;
+    let close = text.rfind(')')?;
+    if close < open {
+        return None;
+    }
+    let comm = text[open + 1..close].to_string();
+    let mut rest = text[close + 1..].split_whitespace();
+    let _state = rest.next()?;
+    let ppid = rest.next()?.parse::<u32>().ok()?;
+    Some((comm, ppid))
+}
+
+// ------------------------------------------------------- observer hooks
+
+/// `post` / `subagent-stop` / `boundary`: no permission channel, so errors go
+/// to stderr and the event log and the hook exits 0. A slot that stays held is
+/// the restrictive direction.
+fn cmd_observer(sub: &str) {
+    let root = state_dir();
+    let fail = |why: String| {
+        log_event(&root, &format!("{sub}: {why}"));
+        eprintln!("parallelguard {sub}: {why}");
+    };
+    let payload = match read_payload() {
+        Ok(p) => p,
+        Err(why) => return fail(why),
+    };
+    if sub == "boundary" && field(&payload, "hook_event_name") == "SessionStart" {
+        refresh_shim(&root);
+        launch_monitor_if_enabled(&root);
+    }
+    let ledger = ledger_at(&root);
+    let session = field(&payload, "session_id");
+    let res = match sub {
+        "post" => {
+            let tool_use_id = field(&payload, "tool_use_id");
+            let resp = payload.get("tool_response");
+            let is_async = resp.is_some_and(|r| {
+                r.get("status").and_then(|s| s.as_str()) == Some("async_launched")
+                    || r.get("isAsync").and_then(serde_json::Value::as_bool) == Some(true)
+            });
+            if is_async {
+                let agent_id = resp.map_or("", |r| field(r, "agentId"));
+                if agent_id.is_empty() {
+                    return fail("async 起動なのに agentId が無い（slot は TTL まで保持）".into());
+                }
+                ledger.bind_background(session, tool_use_id, agent_id)
+            } else {
+                ledger.release_foreground(session, tool_use_id)
+            }
+        }
+        "subagent-stop" => {
+            let agent_id = field(&payload, "agent_id");
+            if agent_id.is_empty() {
+                return fail("agent_id が無く slot を解放できない".into());
+            }
+            ledger.release_agent(agent_id)
+        }
+        _ => ledger.session_boundary(session, now_secs()),
+    };
+    if let Err(e) = res {
+        fail(format!("台帳 IO 失敗: {e}"));
+    }
+}
+
+/// argv[0] の basename が `rustc-wrapper`（shim symlink 経由の起動）か。
+fn invoked_as_rustc_wrapper() -> bool {
+    std::env::args_os().next().is_some_and(|a| {
+        std::path::Path::new(&a).file_name() == Some(std::ffi::OsStr::new("rustc-wrapper"))
+    })
+}
+
+/// SessionStart: cargo の rustc-wrapper shim を今の plugin を指すよう書き直す。観測 hook なので
+/// 失敗してもブロックせず、events.jsonl に「shim」を含む行で残す。
+fn refresh_shim(root: &Path) {
+    let res = match std::env::var("CLAUDE_PLUGIN_ROOT") {
+        Ok(pr) if !pr.is_empty() => {
+            parallelguard::shim::shim_dir().and_then(|d| parallelguard::shim::write_shim(&d, &pr))
+        }
+        _ => Err("CLAUDE_PLUGIN_ROOT が未設定".to_owned()),
+    };
+    if let Err(why) = res {
+        log_event(root, &format!("shim: 書き直せない: {why}"));
+        eprintln!("parallelguard boundary: shim を書き直せない: {why}");
+    }
 }
 
 // ----------------------------------------------------------------- status
 
 /// Append one diagnostic line. Best-effort: the log is an observability aid,
 /// never an input to a decision, so a failed write cannot change a verdict.
-fn log_event(root: &std::path::Path, line: &str) {
+fn log_event(root: &Path, line: &str) {
     use std::io::Write;
     let path = root.join("events.jsonl");
     if let Ok(meta) = std::fs::metadata(&path) {
@@ -373,7 +668,7 @@ fn log_event(root: &std::path::Path, line: &str) {
     if std::fs::create_dir_all(root).is_err() {
         return;
     }
-    let record = serde_json::json!({ "at": store::now_secs(), "msg": line }).to_string();
+    let record = serde_json::json!({ "at": now_secs(), "msg": line }).to_string();
     if let Ok(mut f) = std::fs::OpenOptions::new()
         .create(true)
         .append(true)
@@ -383,195 +678,137 @@ fn log_event(root: &std::path::Path, line: &str) {
     }
 }
 
-/// Operator readout for the live state dir and the cap in force.
-fn render_status() -> String {
-    render_status_at(&store::state_dir(), harness_core::parallel::session_cap())
+fn fmt_opt<T: std::fmt::Display>(v: Option<T>) -> String {
+    v.map_or_else(|| "UNKNOWN(測定不能)".to_string(), |x| x.to_string())
 }
 
-/// Operator readout. Never prints an empty body: "nothing in flight" and "this
-/// hook has never run" look identical in an empty ledger, so the two are named
-/// apart explicitly.
-///
-/// Takes its root and cap as arguments rather than reading the environment, so
-/// tests never have to mutate process-global state (which would race with every
-/// other test in this binary).
-fn render_status_at(root: &std::path::Path, cap: usize) -> String {
+/// Operator readout: the subagent ledger live count and the current load.
+/// An unreadable ledger or unmeasurable value prints UNKNOWN, never 0.
+fn render_status() -> String {
+    render_status_at(&state_dir(), &sample())
+}
+
+fn render_status_at(root: &Path, s: &LoadSample) -> String {
     let mut out = String::new();
-    out.push_str("parallelguard — per-session concurrency cap\n");
+    out.push_str(&format!("state dir: {}\n", root.display()));
     out.push_str(&format!(
-        "cap: {cap} concurrent {} and {cap} concurrent {} per session\n",
-        SlotClass::Shell.label(),
-        SlotClass::Subagent.label()
+        "overload at: PSI some avg10 >= {:.1} or MemAvailable < {} KiB\n",
+        OVERLOAD.psi_deny_at, OVERLOAD.mem_available_min_kib
     ));
     out.push_str(&format!(
-        "ceiling: {} (env {} may lower it, never raise it)\n",
-        harness_core::parallel::SESSION_MAX_PARALLEL,
-        harness_core::parallel::ENV_OVERRIDE
+        "load: cpu={} memory={} io={} MemAvailable(KiB)={} cores={}\n",
+        fmt_opt(s.cpu_some_avg10),
+        fmt_opt(s.memory_some_avg10),
+        fmt_opt(s.io_some_avg10),
+        fmt_opt(s.mem_available_kib),
+        fmt_opt(s.cores),
     ));
-    out.push_str(&format!("state: {}\n", root.display()));
-
-    let sessions_dir = root.join("sessions");
-    match harness_core::boundary::read_dir_entries(&sessions_dir) {
-        Determination::Undetermined(why) => {
-            out.push_str(&format!(
-                "sessions: UNKNOWN — the state directory could not be listed ({why}). This is \
-                 not 'nothing in flight'.\n"
-            ));
-        }
-        Determination::Known(entries) => {
-            let ledgers: Vec<_> = entries
-                .iter()
-                .filter(|p| p.extension().is_some_and(|e| e == "json"))
-                .collect();
-            if ledgers.is_empty() {
-                out.push_str(
-                    "sessions: none on record — either no metered call has run yet, or the \
-                     PreToolUse hook is not wired up. Run a Bash call and look again; if this \
-                     stays empty the gate is NOT running.\n",
-                );
-            } else {
-                out.push_str("sessions:\n");
-                for p in ledgers {
-                    let name = p
-                        .file_stem()
-                        .and_then(|s| s.to_str())
-                        .unwrap_or("<unnamed>");
-                    match store::load(p) {
-                        Determination::Known(l) => out.push_str(&format!(
-                            "  {name}  shell {}/{cap}  subagent {}/{cap}  updated_at={}\n",
-                            l.count(SlotClass::Shell),
-                            l.count(SlotClass::Subagent),
-                            l.updated_at
-                        )),
-                        Determination::Undetermined(why) => {
-                            out.push_str(&format!("  {name}  UNREADABLE ({why})\n"));
-                        }
-                    }
-                }
-            }
-        }
+    if load::is_low_load(s) {
+        out.push_str("subagent admission limit: 上限なし（低負荷）\n");
+    } else {
+        out.push_str(&format!(
+            "subagent admission limit: {}\n",
+            load::admission_limit(s)
+        ));
     }
-
-    let events = root.join("events.jsonl");
-    match harness_core::boundary::read_to_string(&events) {
-        Determination::Known(Some(text)) => {
-            let tail: Vec<&str> = text.lines().rev().take(10).collect();
-            out.push_str("recent events (newest first):\n");
-            for line in tail {
-                out.push_str(&format!("  {line}\n"));
-            }
-        }
-        Determination::Known(None) => {
-            out.push_str("recent events: none recorded\n");
-        }
-        Determination::Undetermined(why) => {
-            out.push_str(&format!("recent events: UNKNOWN ({why})\n"));
-        }
+    match ledger_at(root).live_count(now_secs()) {
+        Ok(n) => out.push_str(&format!("subagents live: {n}\n")),
+        Err(e) => out.push_str(&format!(
+            "subagents live: UNKNOWN — 台帳を読めない ({e})。0 ではない。\n"
+        )),
     }
     out
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use model::Inflight;
-    use serde_json::json;
-
-    fn payload(tool: &str, session: &str, input: serde_json::Value) -> String {
-        json!({
-            "session_id": session,
-            "hook_event_name": "PreToolUse",
-            "tool_name": tool,
-            "tool_input": input,
-        })
-        .to_string()
-    }
-
-    #[test]
-    fn a_deny_line_has_the_shape_claude_code_reads() {
-        let s = deny_json("because");
-        let v: serde_json::Value = serde_json::from_str(&s).unwrap();
-        assert_eq!(v["hookSpecificOutput"]["hookEventName"], "PreToolUse");
-        assert_eq!(v["hookSpecificOutput"]["permissionDecision"], "deny");
-        assert_eq!(
-            v["hookSpecificOutput"]["permissionDecisionReason"],
-            "because"
-        );
-        assert!(!s.contains('\n'), "the decision must be one line");
-    }
-
-    #[test]
-    fn the_same_call_hashes_to_the_same_slot_key() {
-        // Acquire and release must agree, or every release leaks a slot.
-        let a = HookInput::parse(&payload("Bash", "s", json!({"command": "ls -l"}))).unwrap();
-        let b = HookInput::parse(&payload("Bash", "s", json!({"command": "ls -l"}))).unwrap();
-        assert_eq!(slot_key(&a), slot_key(&b));
-    }
-
-    #[test]
-    fn different_calls_hash_differently() {
-        let a = HookInput::parse(&payload("Bash", "s", json!({"command": "ls"}))).unwrap();
-        let b = HookInput::parse(&payload("Bash", "s", json!({"command": "pwd"}))).unwrap();
-        assert_ne!(slot_key(&a), slot_key(&b));
-    }
-
-    #[test]
-    fn an_allow_prints_nothing_and_a_deny_prints_one_line() {
-        // The protocol: silence IS an allow. Anything that must not be read as
-        // an allow therefore has to print.
-        assert!(matches!(Decision::Allow, Decision::Allow));
-        let d = Decision::Deny("r".into());
-        match &d {
-            Decision::Deny(r) => assert!(deny_json(r).contains("\"deny\"")),
-            Decision::Allow => panic!("unreachable"),
+/// `rustc-wrapper` subcommand. Lock files are not used: the wrapper waits until the live
+/// `parallelguard rustc-wrapper` processes in `/proc` (oldest first) include itself in the top N
+/// ([`parallelguard::rustc_token::may_run`]). N = `$PARALLELGUARD_RUSTC_TOKENS` when it parses
+/// to a positive integer, else [`parallelguard::rustc_token::token_limit`] from the
+/// current machine sample (unmeasurable → 1). An unparseable override falls back
+/// to the measured limit, never to "unlimited". `$PARALLELGUARD_RUSTC_TOKEN_MODE=procscan`
+/// pins N to 1. The scanned root is always `$PARALLELGUARD_PROC_ROOT` (default `/proc`).
+/// Every wait is bounded by `$PARALLELGUARD_RUSTC_WAIT_TIMEOUT_SECS` (default 600); on
+/// reaching it rustc is not started and the exit code is 124.
+fn cmd_rustc_wrapper(skip: usize) -> i32 {
+    use parallelguard::rustc_token::{run_wrapper_scoped, token_limit, TokenPool};
+    use parallelguard::scope::{self, ScopePlan};
+    let argv: Vec<std::ffi::OsString> = std::env::args_os().skip(skip).collect();
+    let root = std::env::var_os("PARALLELGUARD_PROC_ROOT").map_or_else(
+        || std::path::PathBuf::from("/proc"),
+        std::path::PathBuf::from,
+    );
+    // rustc を build 用 cgroup scope に入れる計画。scope を作れないなら limit=1 に縮退して
+    // scope なしで走らせる（制限なし並列にはしない。理由は stderr に 1 行）。
+    let plan = scope::plan(
+        std::env::var("PARALLELGUARD_SYSTEMD_RUN").ok().as_deref(),
+        &root,
+        &state_dir(),
+        now_secs(),
+    );
+    let (prefix, degraded) = match plan {
+        ScopePlan::Off => (Vec::new(), false),
+        ScopePlan::Scope { prefix } => (prefix, false),
+        ScopePlan::Degraded { reason } => {
+            eprintln!(
+                "parallelguard: systemd-run の scope を使えないため縮退（同時 rustc 数 1・scope なし）: {reason}"
+            );
+            (Vec::new(), true)
         }
-    }
+    };
+    let pool = if degraded
+        || std::env::var("PARALLELGUARD_RUSTC_TOKEN_MODE").as_deref() == Ok("procscan")
+    {
+        TokenPool::open_procscan_only(&root)
+    } else {
+        let limit = std::env::var("PARALLELGUARD_RUSTC_TOKENS")
+            .ok()
+            .and_then(|v| v.trim().parse::<u32>().ok())
+            .filter(|n| *n > 0)
+            .unwrap_or_else(|| {
+                let s = parallelguard::load::sample_now();
+                token_limit(s.cores, s.mem_available_kib)
+            });
+        TokenPool::open_scan(&root, limit)
+    };
+    let timeout = parallelguard::rustc_token::procscan_timeout_from(
+        std::env::var("PARALLELGUARD_RUSTC_WAIT_TIMEOUT_SECS")
+            .ok()
+            .as_deref(),
+    );
+    run_wrapper_scoped(&pool, timeout, &argv, &prefix)
+}
 
-    #[test]
-    fn every_undetermined_reason_says_the_call_did_not_run() {
-        let r = undetermined_reason("the ledger was on fire");
-        assert!(r.contains("did NOT run"), "{r}");
-        assert!(r.contains("the ledger was on fire"), "{r}");
-        assert!(
-            r.contains("not a judgement about the command"),
-            "a cannot-determine must not read as a verdict on the command: {r}"
-        );
-    }
-
-    #[test]
-    fn status_names_an_empty_state_dir_as_unproven_not_as_idle() {
-        let dir = tempfile::tempdir().unwrap();
-        let out = render_status_at(dir.path(), 3);
-        assert!(
-            out.contains("the gate is NOT running"),
-            "an empty store must not be reported as a healthy idle session: {out}"
-        );
-    }
-
-    #[test]
-    fn a_ledger_with_slots_is_reported_with_its_counts() {
-        let dir = tempfile::tempdir().unwrap();
-        let path = store::session_path(dir.path(), "sess-1");
-        let mut l = Inflight::default();
-        let _ = l.acquire(SlotClass::Shell, "a", 5, 3);
-        let _ = l.acquire(SlotClass::Subagent, "b", 6, 3);
-        store::save(&path, &l).unwrap();
-        let out = render_status_at(dir.path(), 3);
-        assert!(out.contains("sess-1"), "{out}");
-        assert!(out.contains("shell 1/3"), "{out}");
-        assert!(out.contains("subagent 1/3"), "{out}");
-    }
-
-    #[test]
-    fn status_reports_an_unlistable_state_dir_as_unknown_not_as_empty() {
-        // A state dir that cannot be listed is not an idle session.
-        let dir = tempfile::tempdir().unwrap();
-        let blocker = dir.path().join("sessions");
-        std::fs::write(&blocker, b"not a directory").unwrap();
-        let out = render_status_at(dir.path(), 3);
-        assert!(
-            out.contains("UNKNOWN"),
-            "an unlistable store must be reported as unknown: {out}"
-        );
+/// `cargo-setup` subcommand: `$CARGO_HOME/config.toml`（既定 `$HOME/.cargo`）の
+/// `[build] rustc-wrapper` に shim の絶対パスを設定する。別の wrapper・壊れた TOML は拒否（非 0・不変）。
+fn cmd_cargo_setup() -> i32 {
+    use parallelguard::shim::{cargo_setup, shim_dir, Setup, SHIM_NAME};
+    let ch = std::env::var_os("CARGO_HOME")
+        .filter(|v| !v.is_empty())
+        .map(PathBuf::from)
+        .or_else(|| {
+            std::env::var_os("HOME")
+                .filter(|v| !v.is_empty())
+                .map(|h| PathBuf::from(h).join(".cargo"))
+        });
+    let (Some(ch), Ok(dir)) = (ch, shim_dir()) else {
+        eprintln!("parallelguard cargo-setup: CARGO_HOME/HOME か shim の置き場所を決められない");
+        return 1;
+    };
+    match cargo_setup(&ch, &dir.join(SHIM_NAME)) {
+        Ok(Setup::Written) => {
+            println!(
+                "parallelguard cargo-setup: {}/config.toml に rustc-wrapper を設定した",
+                ch.display()
+            );
+            0
+        }
+        Ok(Setup::AlreadySet) => {
+            println!("parallelguard cargo-setup: 設定済み（変更なし）");
+            0
+        }
+        Err(why) => {
+            eprintln!("parallelguard cargo-setup: 拒否: {why}");
+            1
+        }
     }
 }

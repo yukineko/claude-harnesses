@@ -436,7 +436,7 @@ const PSEUDO_DEVICES: &[&str] = &[
 /// True when a `dd of=` value names a device that can hold data: a lexically
 /// normalised `/dev/<name>` that is not a pseudo device, or an existing path that
 /// resolves (symlinks followed) to a block / character device other than those.
-fn dd_target_is_device(of: &str) -> bool {
+pub(in crate::detect) fn dd_target_is_device(of: &str) -> bool {
     let mut parts: Vec<&str> = Vec::new();
     for seg in of.split('/') {
         match seg {

@@ -239,7 +239,11 @@ pub(super) fn analyze_command_at(
         // system-directory pre-pass above skips these verbs: it is the first
         // stage of the same call.
         "cp" | "mv" | "install" | "ln" | "unlink" | "rmdir" | "touch" | "mkdir" | "truncate"
-        | "dd" | "chmod" | "chown" | "chgrp" => fileops::decide::fileops_decision(cmd, rest, ctx),
+        | "chmod" | "chown" | "chgrp" => fileops::decide::fileops_decision(cmd, rest, ctx),
+        // `dd of=<device>` is judged by the device tier (user rulings 2026-12-10, `device_call`);
+        // an `of=` that is an ordinary file goes through the fileops rules as before.
+        "dd" => device_call::dd_device(rest, ctx)
+            .unwrap_or_else(|| fileops::decide::fileops_decision(cmd, rest, ctx)),
         // Egress: exfiltration via curl/wget upload flags and nc/netcat fed a
         // file on stdin. See `analyze_fetch` / `analyze_nc`. Remote-exec
         // (fetch piped into a shell/interpreter) is handled separately, across
@@ -285,7 +289,7 @@ pub(super) fn analyze_command_at(
         other => {
             // `mkfs*` and the irreversible-operation table (C10): read in
             // `device_call`; `rules/destructive_device.toml` decides.
-            if let Some(deny) = device_call::verb_deny(other, rest) {
+            if let Some(deny) = device_call::verb_deny(other, rest, ctx) {
                 deny
             } else {
                 // Round 2: was `Allow`; see `unknown_verb_protected_ask`.

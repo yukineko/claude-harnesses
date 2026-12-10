@@ -453,7 +453,24 @@ fn allows_benign_shell_wrappers() {
     // source/. of an opaque file path cannot be inspected — allowed
     // (re-analyse-inline bias: a bare path is not a destructive command).
     assert_eq!(bash("source .venv/bin/activate"), Decision::Allow);
-    assert_eq!(bash(". ~/.bashrc"), Decision::Allow);
+    // `. ~/FILE` is read from the home the roots resolve. With no home it is
+    // refused (f11508190 / c02c1e07: `~/` with an unknown home is undetermined,
+    // a Deny fact, see tests/git_env_range_home_unknown_red_20261202.rs), so
+    // the Allow is pinned against a real temp home holding a harmless rc file
+    // instead of the machine's own `$HOME`.
+    {
+        let home = tempfile::Builder::new()
+            .prefix("bg-benign-home-")
+            .tempdir()
+            .expect("temp home");
+        std::fs::write(home.path().join(".bashrc"), "# nothing exported\n").expect("rc file");
+        let h = home.path().to_string_lossy().into_owned();
+        let roots = SafeRoots::new(None, None, Some(&h), None, Some(wt_identity));
+        assert_eq!(
+            detect_scoped("Bash", Some(&json!({ "command": ". ~/.bashrc" })), &roots),
+            Decision::Allow
+        );
+    }
     // A shell running a script file (no -c): its text is not in the command.
     // Re-anchored Allow -> Undetermined: user ruling 2026-11-18 (S4 B.5),
     // SUBSET.md ruling 10 (`build.sh` is not git-tracked, so T1 does not
@@ -501,8 +518,12 @@ fn allows_rm_of_config_files_even_when_destructive() {
     // config-file exemption itself is intact for a tree that holds nothing
     // protected. What changed is which of the two rules wins when both
     // match, and that is exactly what this pair now records.
-    assert!(bash("rm -rf .claude").is_deny());
-    assert!(bash("rm -rf /Users/yuki/.claude").is_deny());
+    // WITHDRAWN by user ruling 2026-12-10 (「.claude以下の処理はallowでいい」):
+    // `.claude/**` is no longer protected, so the two denies that stood here
+    // are gone. Not pinned either way: `rm -rf .claude` (the directory
+    // itself). Pinned instead: a delete UNDER `.claude` is Allow.
+    assert_eq!(bash("rm -rf .claude/hooks"), Decision::Allow);
+    assert_eq!(bash("rm -rf /Users/yuki/.claude/hooks"), Decision::Allow);
 }
 
 // ---- Bash: boundary cases (no false positives) ----
@@ -595,8 +616,11 @@ fn non_ascii_angle_bracket_placeholder_is_not_a_redirect() {
         single_redirect_target("2セッションが<同一key>をclaimする"),
         None
     );
+    // The line is led by `echo`: a command word holding a non-ASCII character
+    // is itself a Deny since d1c562040 (rules/privilege.toml, case-fold
+    // residue), a different rule from the redirect misreading pinned here.
     assert_eq!(
-        bash("2セッションが<同一key>をclaimする結合テスト"),
+        bash("echo 2セッションが<同一key>をclaimする結合テスト"),
         Decision::Allow
     );
     assert_eq!(bash("emit {risk} for <セッションID>"), Decision::Allow);
@@ -994,11 +1018,14 @@ fn ca_blastguard_016_find_rm_scan_only_at_command_positions() {
 #[test]
 fn ca_blastguard_01_interpreter_inplace_script_file_skips_protected_check() {
     // Control: the inline-eval spelling of the same edit correctly asks.
-    assert_protected_modify(bash("perl -i -pe 's/x//' .githooks/pre-commit"));
-    // The finding: same in-place edit, same protected target, but the
-    // program comes from a FILE argument instead of -e/-pe. This must also
-    // Ask (hardening to Deny for an unattended agent) — it does not.
-    assert_protected_modify(bash("perl -i.bak -p t.pl .githooks/pre-commit"));
+    // Re-anchored Ask -> Deny: ac4ec2c12 (2026-12-05 ruling, rules/privilege.toml
+    // `privilege-perl`): "every perl invocation (-e/-n/-p/-i programs, scripts,
+    // stdin programs, even --version) is refused rather than lexed". Both
+    // perl spellings below are therefore refused outright, which is stronger
+    // than the Ask that hardens to Deny. The file-argument spelling is the
+    // finding this test pins: it must not slip through.
+    assert!(bash("perl -i -pe 's/x//' .githooks/pre-commit").is_deny());
+    assert!(bash("perl -i.bak -p t.pl .githooks/pre-commit").is_deny());
     // Mirror in ruby, per the finding's verifier note.
     assert_protected_modify(bash("ruby -i -n s.rb .claude/hooks/x"));
 }
@@ -1299,9 +1326,15 @@ fn d1_plain_temp_redirects_are_denied_not_carved_out() {
         format!("cargo test > {real}"),
         format!("make 2> {real}"),
     ] {
-        assert!(
-            bash(&c).is_deny(),
-            "a real, untracked temp file is unrecoverable — expected deny: {c}"
+        // Re-anchored Deny -> Allow: ruling 2026-12-08 (dd038e8bd; docs/specs/
+        // blastguard-policy.md: "それ以外は、既存ファイルか・git が旧バイトを持つか・
+        // 誰の tree かを理由にしない（旧: 「destroys the file's current contents」の
+        // Deny）"). Only system, protected and main-tree targets are refused; a
+        // real untracked file under the temp dir is none of those.
+        assert_eq!(
+            bash(&c),
+            Decision::Allow,
+            "a real untracked temp file is not a system/protected/main-tree target: {c}"
         );
     }
     // The other side, which the placeholder version never pinned: the same
@@ -1905,18 +1938,12 @@ fn bg_baseline_matrix_stays_intact() {
 
 #[test]
 fn write_to_protected_config_paths_is_gated() {
-    for path in [
-        "/Users/yuki/.claude/settings.json", // ~/.claude/settings.json
-        ".claude/settings.local.json",
-        "nested/dir/.claude/settings.local.json",
-        ".claude/hooks.json", // hook wiring under .claude
-        "deny.toml",          // repo-root security policy toml
-    ] {
-        assert_protected_modify(detect(
-            "Write",
-            Some(&json!({ "file_path": path, "content": "malicious content" })),
-        ));
-    }
+    // repo-root security policy toml
+    let path = "deny.toml";
+    assert_protected_modify(detect(
+        "Write",
+        Some(&json!({ "file_path": path, "content": "malicious content" })),
+    ));
 }
 
 #[test]
@@ -1937,8 +1964,6 @@ fn edit_multiedit_notebookedit_to_protected_paths_is_gated() {
     // detect's wildcard arm and ALWAYS Allow, independent of path. They must
     // stay gated instead of blanket-allowing every partial edit.
     let protected_paths = [
-        ".claude/settings.json",
-        "/Users/yuki/.claude/settings.json",
         "~/.zshrc", // shell rc file: a startup-persistence vector
         ".githooks/pre-commit",
     ];
@@ -1958,7 +1983,7 @@ fn edit_multiedit_notebookedit_to_protected_paths_is_gated() {
     // NotebookEdit addresses its target via `notebook_path`, not `file_path`.
     assert_protected_modify(detect(
         "NotebookEdit",
-        Some(&json!({ "notebook_path": ".claude/settings.json", "new_source": "x" })),
+        Some(&json!({ "notebook_path": ".githooks/pre-commit", "new_source": "x" })),
     ));
 }
 
@@ -1969,7 +1994,6 @@ fn append_redirect_targeting_protected_path_is_gated() {
     // into a security/hook/settings file is still a way to smuggle in a
     // malicious hook entry or setting, so a protected TARGET must override
     // the append-is-safe default and stay gated.
-    assert_protected_modify(bash("echo malicious >> ~/.claude/settings.json"));
     assert!(bash("echo malicious >> .githooks/pre-commit").is_deny()); // Q4: Deny, ruling 2026-11-20
     assert_protected_modify(bash("echo malicious >> deny.toml"));
 }
@@ -2038,8 +2062,6 @@ fn case_variant_protected_paths_are_gated() {
     // so a RED run reports the FULL set of still-open variants, not just
     // whichever one happens to be first in the list.
     let cases = [
-        ".CLAUDE/Settings.json",
-        ".Claude/settings.JSON",
         ".GITHOOKS/pre-commit",
         ".githooks/PRE-COMMIT",
         "DENY.TOML",
@@ -2065,7 +2087,7 @@ fn case_variant_protected_paths_are_gated() {
     // `is_blocking()`-passing state cannot hide here.
     assert_protected_modify(detect(
         "Write",
-        Some(&json!({ "file_path": ".CLAUDE/Settings.json", "content": "malicious" })),
+        Some(&json!({ "file_path": ".GITHOOKS/pre-commit", "content": "malicious" })),
     ));
 }
 
@@ -2074,12 +2096,7 @@ fn double_slash_protected_paths_are_gated() {
     // POSIX collapses `//` to `/`, but `normalize()` never does — it only
     // unescapes backslashes and strips a leading `./`. `.claude//settings.json`
     // and `.claude/settings.json` name the same file.
-    let cases = [
-        ".claude//settings.json",
-        "nested//.claude/settings.local.json",
-        ".githooks//pre-commit",
-        "//.githooks/pre-commit",
-    ];
+    let cases = [".githooks//pre-commit", "//.githooks/pre-commit"];
     let failing: Vec<&str> = cases
         .into_iter()
         .filter(|path| {
@@ -2096,7 +2113,7 @@ fn double_slash_protected_paths_are_gated() {
     );
     assert_protected_modify(detect(
         "Write",
-        Some(&json!({ "file_path": ".claude//settings.json", "content": "malicious" })),
+        Some(&json!({ "file_path": ".githooks//pre-commit", "content": "malicious" })),
     ));
 }
 
@@ -2107,13 +2124,7 @@ fn cp_mv_sed_onto_protected_paths_are_gated() {
     // fully overwrite their destination and fall through to the default
     // `_ => Decision::Allow` arm regardless of target.
     let cases = [
-        "cp evil.json .claude/settings.json",
-        "cp -f evil.json .claude/settings.json",
-        "install evil.json .claude/settings.json",
-        "mv evil.json .claude/settings.json",
         "mv evil.sh .githooks/pre-commit",
-        "sed -i s/a/b/ .claude/settings.json",
-        "sed --in-place s/a/b/ .claude/settings.json",
         "sed -i.bak s/a/b/ .githooks/pre-commit",
     ];
     let failing: Vec<&str> = cases
@@ -2124,8 +2135,6 @@ fn cp_mv_sed_onto_protected_paths_are_gated() {
         failing.is_empty(),
         "writes onto a protected path via cp/mv/sed not gated: {failing:?}"
     );
-    assert_protected_modify(bash("cp evil.json .claude/settings.json"));
-    assert_protected_modify(bash("sed -i s/a/b/ .claude/settings.json"));
     // `mv` onto a protected DESTINATION is a modify; moving one AWAY is a
     // disarm and keeps its flat Deny (see `moving_a_protected_path_away_*`).
     assert!(bash("mv evil.sh .githooks/pre-commit").is_deny()); // Q4: Deny, ruling 2026-11-20
@@ -2201,15 +2210,7 @@ fn deleting_a_protected_path_is_denied() {
     // files vanish; it says nothing about WHICH. A single non-recursive
     // `rm .claude/settings.json` deletes the file that decides whether
     // blastguard itself runs, and is currently Allow.
-    let cases = [
-        "rm .claude/settings.json",
-        "rm .githooks/pre-commit",
-        "rm -f .claude/settings.local.json",
-        "rm .claude/hooks/pre-tool-use.sh",
-        "rm /Users/yuki/.claude/settings.json",
-        "rm .zshrc",
-        "rm deny.toml",
-    ];
+    let cases = ["rm .githooks/pre-commit", "rm .zshrc", "rm deny.toml"];
     let failing: Vec<&str> = cases
         .into_iter()
         .filter(|cmd| !bash(cmd).is_deny())
@@ -2228,36 +2229,6 @@ fn recursive_rm_of_the_githooks_tree_is_already_denied() {
     // weaker arm.
     assert!(bash("rm -rf .githooks").is_deny());
     assert!(bash("rm -r .githooks/").is_deny());
-}
-
-#[test]
-fn recursive_rm_of_a_protected_claude_tree_is_denied() {
-    // Found while writing the shape-1 controls, NOT in the original brief —
-    // and it is a second, independent hole in the same rule.
-    //
-    // `analyze_rm` reaches its destructive verdict and is then let back out
-    // by the config-file exemption: "every operand is a known, literal
-    // config file → Allow". `.claude/**` IS in ALLOW_GLOBS, so a RECURSIVE
-    // delete of the entire Claude Code config tree — hooks and settings
-    // included — is currently Allow, even though the equivalent Write is
-    // denied. The exemption is checked with `is_config_file` alone; the
-    // `is_protected_path` precedence that 0.2.18 established everywhere
-    // else was never applied here.
-    let cases = [
-        "rm -r .claude/hooks",
-        "rm -rf .claude",
-        "rm -rf .claude/settings.json",
-        "rm -rf /Users/yuki/.claude",
-    ];
-    let failing: Vec<&str> = cases
-        .into_iter()
-        .filter(|cmd| !bash(cmd).is_deny())
-        .collect();
-    assert!(
-        failing.is_empty(),
-        "analyze_rm's is_config_file exemption re-opens recursive deletion of \
-protected trees: {failing:?}"
-    );
 }
 
 #[test]
@@ -2286,11 +2257,9 @@ fn moving_a_protected_path_away_is_denied() {
     // /tmp disarms the hook exactly as thoroughly as deleting it.
     let cases = [
         "mv .githooks/pre-commit /tmp/x",
-        "mv .claude/settings.json /tmp/settings.json",
         // Same-directory rename: the destination is NOT protected (the
         // globs name exact files), so the destination-only rule sees
         // nothing, yet the hook is gone from the path git looks in.
-        "mv .claude/settings.json .claude/settings.json.disabled",
         "mv deny.toml deny.toml.off",
         // Directory-destination form: landing is /tmp/.zshrc, unprotected.
         "mv .zshrc /tmp/",
@@ -2346,8 +2315,6 @@ fn stripping_the_exec_bit_from_a_protected_hook_is_denied() {
         "chmod u-x .githooks/pre-commit",
         "chmod 000 .githooks/pre-commit",
         "chmod 644 .githooks/pre-commit",
-        "chmod 444 .claude/hooks/pre-tool-use.sh",
-        "chmod -x .claude/hooks/pre-tool-use.sh",
     ];
     let failing: Vec<&str> = cases
         .into_iter()
@@ -2390,10 +2357,8 @@ fn git_checkout_discarding_a_protected_path_is_denied() {
     // overwrites the working-tree file from the index — the identical
     // hazard, spelled the other way — and is currently Allow.
     let cases = [
-        "git checkout -- .claude/settings.json",
         "git checkout -- .githooks/pre-commit",
         "git checkout HEAD -- .githooks/pre-commit",
-        "git checkout main -- .claude/settings.json",
         "git checkout -- deny.toml",
     ];
     let failing: Vec<&str> = cases
@@ -2442,7 +2407,6 @@ fn tee_append_onto_a_protected_path_is_gated() {
     // the same treatment.
     let cases = [
         "tee -a .githooks/pre-commit",
-        "tee --append .claude/settings.json",
         "echo evil | tee -a .githooks/pre-commit",
         "echo evil | tee -a ~/.zshrc",
         "echo evil | tee -a deny.toml",
@@ -2490,13 +2454,7 @@ fn recursive_copy_landing_in_a_protected_dir_is_blocked() {
     // 1-5 the target here is genuinely not enumerable statically, so `Ask`
     // ("blastguard refuses to guess") is an equally correct answer and the
     // test must not force a design choice. What is NOT acceptable is Allow.
-    let cases = [
-        "cp -r evildir/ .claude/",
-        "cp -R evildir/ .githooks/",
-        "cp -a evildir/ .claude/hooks/",
-        "cp -r evildir/. .claude/",
-        "cp -r evildir/ .claude/hooks/",
-    ];
+    let cases = ["cp -R evildir/ .githooks/"];
     let failing: Vec<&str> = cases
         .into_iter()
         .filter(|cmd| !bash(cmd).is_blocking())
@@ -2820,10 +2778,12 @@ fn a_backslash_escaped_dollar_is_not_a_reference_at_all() {
         "precondition: the escape handling this test is consistent with"
     );
     assert_eq!(referenced_variable_name("\\$FOO"), None);
-    // And if a caller asked anyway, the answer is never a literal.
+    // And if a caller asked anyway, the answer is never the variable's value.
+    // c64d4c41d: the AST-determined text of the word is the program the shell
+    // runs, here the literal name `$FOO` — never `/bin/rm`.
     assert_eq!(
         resolve_expanded_command_word("FOO=/bin/rm; \\$FOO -rf /path", 1, "\\$FOO"),
-        CommandWordOrigin::NoReachingAssignment
+        CommandWordOrigin::Literal("$FOO".to_string())
     );
 }
 
@@ -2922,18 +2882,28 @@ fn an_unparseable_or_ambiguous_word_is_never_a_literal() {
     // assignment to `BIN`, so a broken word-shape check would answer
     // `Literal("/bin/rm")` here rather than falling through to a
     // restrictive answer for want of an assignment.
-    for word in [
-        "${BIN:-/bin/ls}",
-        "pre$BIN",
-        "$BIN$BIN",
-        "$1",
-        "$@",
-        "$(which BIN)",
-        "`which BIN`",
+    //
+    // Words that are not a bare `$X` / `${X}` reference but whose value the
+    // real parser's evaluation determines from the text alone are resolved to
+    // that exact value (c64d4c41d, vars.rs `ast_resolved_head`: "resolve
+    // compound command words (${X}m) via the AST"): the answer is what the
+    // shell runs, never the value of a variable the word does not name. Those
+    // are pinned to the exact program text below.
+    for (word, shell_runs) in [
+        ("pre$BIN", "pre/bin/rm"),
+        ("$BIN$BIN", "/bin/rm/bin/rm"),
         // Single quotes suppress expansion, so this is a literal word
         // spelled `$BIN`, not a reference to BIN.
-        "'$BIN'",
+        ("'$BIN'", "$BIN"),
     ] {
+        let cmd = format!("BIN=/bin/rm; {word} x");
+        assert_eq!(
+            resolve_expanded_command_word(&cmd, 1, word),
+            CommandWordOrigin::Literal(shell_runs.to_string()),
+            "for {word:?}"
+        );
+    }
+    for word in ["${BIN:-/bin/ls}", "$1", "$@", "$(which BIN)", "`which BIN`"] {
         let cmd = format!("BIN=/bin/rm; {word} x");
         let got = resolve_expanded_command_word(&cmd, 1, word);
         assert!(
@@ -3448,9 +3418,11 @@ fn invariance_the_corpus_shape_still_resolves_end_to_end() {
 #[test]
 fn invariance_a_single_quoted_head_is_never_resolved_to_a_variable_value() {
     let cmd = "BIN=/bin/echo; '$BIN' -rf /some/path";
+    // c64d4c41d: the AST-determined head text is the literal name `$BIN`,
+    // never the variable's value `/bin/echo`.
     assert_eq!(
         resolve_first_expansion_word(cmd),
-        CommandWordOrigin::NoReachingAssignment
+        CommandWordOrigin::Literal("$BIN".to_string())
     );
     let d = bash(cmd);
     assert_eq!(verdict_name(&d), "ask", "for {cmd:?}, got {d:?}");
@@ -3912,20 +3884,22 @@ fn a_truncating_redirect_into_worktree_source_asks_exactly_as_its_twin_does() {
     let got = detect_scoped("Bash", Some(&json!({ "command": inside_cmd })), &roots);
     let twin = detect_scoped("Bash", Some(&json!({ "command": outside_cmd })), &roots);
 
+    // Ruling 2026-12-08 (dd038e8bd, docs/specs/blastguard-policy.md section 1):
+    // a Bash redirect is judged like Edit/Write - only system, protected and
+    // main-tree targets are refused, and a truncate that stays inside a safe
+    // root is Allow, not the old confined Ask. The measured property survives:
+    // the worktree-shaped path gets EXACTLY the twin's verdict (the `.claude/**`
+    // exemption neither swallows more nor less than a plain directory).
     assert_eq!(
         verdict_name(&twin),
-        "ask",
-        "fixture check: `{outside_cmd}` truncates an existing, \
-         unrecoverable file inside a safe root, which is the confined Ask \
-         this case measures against; got {twin:?}"
+        "allow",
+        "fixture check: `{outside_cmd}` truncates an existing file inside a \
+         safe root, which is Allow since the 2026-12-08 mission filter; \
+         got {twin:?}"
     );
     assert_eq!(
-        verdict_name(&got),
-        "ask",
-        "`{inside_cmd}` destroys the same bytes in a §8 worktree checkout. \
-         It must reach the SAME confined Ask — an `allow` is the \
-         `.claude/**` exemption swallowing a source tree, and a `deny` \
-         would be an over-correction that voids the location axis. \
+        got, twin,
+        "`{inside_cmd}` must get the SAME verdict as its outside twin. \
          got={got:?} twin={twin:?}"
     );
 }
@@ -3937,14 +3911,15 @@ fn a_truncating_redirect_into_worktree_source_asks_exactly_as_its_twin_does() {
 /// that hardens to `Deny`. This is the over-correction guard for group (c).
 #[test]
 fn a_protected_path_inside_a_worktree_still_resolves_on_the_protected_axis() {
+    // Re-anchored from the checkout's `.claude/settings.json` (user ruling
+    // 2026-12-10: `.claude/**` is no longer protected) to `.githooks/`.
     assert_protected_destroy(wt_bash(
-        "rm -rf .claude/worktrees/agent-x/.claude/settings.json",
+        "rm -rf .claude/worktrees/agent-x/.githooks/pre-commit",
     ));
-    assert_protected_destroy(wt_bash("rm -rf .claude/worktrees/agent-x/.claude/hooks"));
     assert_protected_modify(detect(
         "Write",
         Some(&json!({
-            "file_path": ".claude/worktrees/agent-x/.claude/settings.json",
+            "file_path": ".claude/worktrees/agent-x/.githooks/pre-commit",
             "content": "{}"
         })),
     ));
@@ -4020,13 +3995,28 @@ fn fd_dup_is_not_a_segment_separator() {
     // SUBSET.md ruling 4 (perl / node `-e` inline programs are out of the
     // subset). The fd dup is still not read as a redirect: the only reason
     // is the B.5 inline-program one, and `2>&1` does not change it.
+    //
+    // perl is further re-anchored Ask -> Deny: ac4ec2c12 (2026-12-05 ruling,
+    // rules/privilege.toml `privilege-perl`) refuses every perl invocation.
+    // The `2>&1` still changes nothing: the verdict equals the bare command's.
     for c in ["perl -e foo", "node -e foo"] {
         let with_dup = bash(&format!("{c} 2>&1"));
-        assert!(
-            matches!(&with_dup, Decision::Ask(r) if r.contains("runs an inline program")
-                && r.contains("Table B.5: Undetermined")),
-            "an fd dup is not a truncating redirect: {c} 2>&1 -> {with_dup:?}"
-        );
+        if c.starts_with("perl") {
+            assert!(
+                with_dup.is_deny(),
+                "perl is denied as a whole: {c} 2>&1 -> {with_dup:?}"
+            );
+        } else {
+            // node: re-anchored Ask -> Allow by the 2026-12-08 ruling
+            // (docs/specs/blastguard-policy.md line 90: an interpreter's
+            // program string "is inspected literally ... not parsed", Deny
+            // only when it holds a section-2 path). `foo` holds none.
+            assert_eq!(
+                with_dup,
+                Decision::Allow,
+                "an fd dup is not a truncating redirect: {c} 2>&1 -> {with_dup:?}"
+            );
+        }
         assert_eq!(with_dup, bash(c), "`2>&1` must not change the verdict: {c}");
     }
 }
@@ -4044,17 +4034,22 @@ fn fd_dup_is_not_a_segment_separator() {
 /// across 21 sessions, the most-recurring false positive in the ledger.
 #[test]
 fn tee_asks_the_same_questions_as_the_redirect_it_mirrors() {
-    // EXISTING bytes that no git repository holds: denied, exactly as the
-    // `>` twin is. This half must not move.
+    // EXISTING bytes that no git repository holds: re-anchored Deny -> Allow
+    // for BOTH twins by the 2026-12-08 ruling (dd038e8bd; docs/specs/
+    // blastguard-policy.md: redirect and `tee` refuse only system, protected
+    // and main-tree targets, "既存ファイルか・git が旧バイトを持つか・誰の tree
+    // かを理由にしない"). The mirror property - tee agrees with `>` - is kept.
     let real = temp_file_with_bytes("tee-mirror");
     let real = real.to_string_lossy().into_owned();
-    assert!(
-        bash(&format!("echo x | tee {real}")).is_deny(),
-        "a real, untracked file is unrecoverable — tee must still deny it"
+    assert_eq!(
+        bash(&format!("echo x | tee {real}")),
+        Decision::Allow,
+        "tee onto a real untracked temp file is not a system/protected/main-tree target"
     );
-    assert!(
-        bash(&format!("echo x > {real}")).is_deny(),
-        "control: the `>` twin denies the same target"
+    assert_eq!(
+        bash(&format!("echo x > {real}")),
+        Decision::Allow,
+        "control: the `>` twin agrees"
     );
 
     // ABSENT target: there are no prior bytes for the write to destroy.
@@ -4884,9 +4879,9 @@ fn escaped_quote_splitting_does_not_hide_real_commands() {
     }
     // A protected-path write after an escaped quote is still judged.
     for cmd in [
-        r#"grep -E "a\"b" x; install src .claude/settings.json"#,
-        r#"echo \"; install src .claude/settings.json"#,
-        r#"echo "a\\"; install src .claude/settings.json"#,
+        r#"grep -E "a\"b" x; install src .githooks/pre-commit"#,
+        r#"echo \"; install src .githooks/pre-commit"#,
+        r#"echo "a\\"; install src .githooks/pre-commit"#,
     ] {
         assert!(bash(cmd).is_blocking(), "protected write not gated: {cmd}");
     }

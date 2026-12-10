@@ -55,6 +55,12 @@ fn mark_system_harm(tokens: &[&str], idx: usize, ctx: &Ctx<'_>, decision: Decisi
     }
     let cmd = normalized_command(tokens[idx]);
     let rest = &tokens[idx + 1..];
+    // `dd` / `shred` on a device were judged by the device tier (user rulings 2026-12-10): the
+    // OS disk or an undeterminable device is already marked, and a determined non-OS device is a
+    // CAREFUL Deny that this generic `/dev` marking must not turn absolute.
+    if super::device_call::names_device(&cmd, rest, ctx) {
+        return decision;
+    }
     let targets: Vec<String> = match cmd.as_str() {
         "rm" => rm_operands(rest),
         "find" if rest.contains(&"-delete") || find_exec_remover(rest) => find_roots(rest),

@@ -1,48 +1,109 @@
-Claude Code の tool 呼び出しの同時実行数を、散文ではなく **binary が数える**上限。
+Claude Code の tool 呼び出しを、**マシンの負荷**（PSI・MemAvailable）で止める gate と、
+全セッション共通の subagent 台帳。散文ではなく **binary が測って判定する**。
 
-parallelguard は `acquire` を通過してまだ `release` されていない呼び出しを数え、上限を超える呼び出しを deny する。
+2026-12-10 のユーザー裁定（`parallelguard-load-redesign`）で、旧来の「セッションごとの
+Bash 3 本 / subagent 3 本」の in-flight 数プールは**廃止**した（`acquire` / `release` / `reset`
+サブコマンドは存在しない）。Bash は数えない。
 
-独立した 2 つのプールで、上限はそれぞれ **3**:
+## 過負荷の定義
 
-| プール | ツール | 上限 |
-|---|---|---|
-| shell | `Bash` | 同時 3 |
-| subagent | `Task` / `Agent` | 同時 3 |
+次のどれかで過負荷:
 
-2 つのプールを共有プール 1 本にまとめない: 2 プールなら shell が満杯でも subagent は止まらない。
+* `/proc/pressure/{cpu,memory,io}` の `some avg10` のどれかが **60.0 以上**
+* `/proc/meminfo` の `MemAvailable` が **1048576 KiB（1 GiB）未満**
 
-上限は上げられず、3 は **天井**であり、`HARNESS_MAX_PARALLEL` の
-大きすぎる値・パース不能な値は天井に解決する。
-`HARNESS_MAX_PARALLEL` で**下げる**ことはできる。
-`0` は天井ではなく下限の 1 に引き上げられる。
+測れない（ファイルが無い・パース不能・NaN・負値）は**過負荷**として扱う（判定不能は制限側）。
+
+## hook 配線
 
 ```
-PreToolUse(Bash|Task|Agent)          -> parallelguard acquire   slot を取る / deny する
-PostToolUse(Bash|Task|Agent)         -> parallelguard release   slot を返す
-SessionStart|UserPromptSubmit|Stop   -> parallelguard reset      台帳を消す
+PreToolUse(全ツール)                  -> parallelguard gate            負荷を待って deny / Task・Agent は台帳の slot も取る
+PostToolUse(Agent|Task)              -> parallelguard post            slot を結びつけ（background）/ 返す（foreground）
+SubagentStop                         -> parallelguard subagent-stop   その agent の slot を返す
+SessionStart|UserPromptSubmit|Stop   -> parallelguard boundary        死んだ持ち主・期限切れ slot の回収だけ
 ```
 
-台帳はセッションごとに 1 つの JSON ファイル（`$HOME/.parallelguard/state/sessions/`、
-絶対パスの `PARALLELGUARD_STATE_DIR` で変更可）。
-並列 tool バッチの hook プロセスは同時に走るので、advisory lockfile で
-read-modify-write を直列化し、上限を超えて通すことはない。
+### `gate`（PreToolUse・全ツール）
 
-**沈黙は degrade として使えない**: 下の経路はどれも出力なしの exit 0 で終わらない。
-payload が壊れている / 台帳が読めない / lock が取れない / 書き込みが失敗する /
-そのプラットフォームのビルドが無い — どれも **in-flight 数が不明**であり、不明は「空き」ではないので、
-すべて deny に倒す（CLAUDE.md 第3節）。
+1. stdin の payload を解釈する（壊れている・`tool_name` が無い → deny）。
+2. 負荷を測り、過負荷なら最大 `PARALLELGUARD_WAIT_BUDGET_MS`（既定 5000 ms、250 ms 刻みで再測定。
+   hook timeout 10 s から余白を引いた範囲に丸める）待つ。下がらなければ「再試行してください」付きで deny。
+3. `Task` / `Agent` だけが台帳を消費する。slot 数の上限は測定した負荷から動的に決まる
+   （`src/load.rs` の `admission_limit`。低負荷〈PSI が全て 20 未満かつ MemAvailable 4GiB 以上、試行値〉なら上限なし、それ以外は常に 1 以上）。全セッション共通なので、別セッションの
+   subagent も同じ枠を使う。`tool_use_id` が無い subagent 起動は deny。
+   slot は台帳ではなく **lock** として扱い、実体を観測して判定する（ユーザー裁定 2026-12-10
+   「台帳をあてにせずprocessをみる。台帳ではなくlock扱いにする」「lockはあくまで起動中で、あとは
+   processをみればいいはず」）。slot ごとに `session_dir`（payload の `transcript_path` から `.jsonl` を
+   除いたもの）を記録し、回収のたびに (1) owner 死亡なら解放、(2) `session_dir/subagents/` の meta.json
+   （agent_id 既知なら `agent-<id>.meta.json`、不明なら `toolUseId` 走査）が `"finished": true` なら解放、
+   (3) 該当 meta が無ければ登録から 30 秒以内は生存・超えたら解放、(4) meta があり finished でなければ
+   生存（TTL なし）、(5) meta 破損・`subagents/` 読めずは生存（制限側）、(6) `session_dir` の無い slot は
+   従来どおり owner と TTL。観測事実: SubagentStop は `hook_cancelled` になることがあり、subagent は
+   OS プロセスではない。SubagentStop / PostToolUse の解放は補助である。
+4. **セッション横断 FIFO 待ち行列**（`src/queue.rs`、状態は `$STATE_DIR/queue/queue.json`、key は `session_id`）。
+   過負荷で deny するときは、そのセッションを列の末尾に並べてから deny する（理由に「順番待ち」「再試行」、
+   前に並ぶ人数つき）。負荷が戻ったあとは、列が空なら従来どおり、先頭なら ticket を外して従来どおり通し、
+   それ以外は並び直して「順番待ち」で deny する。ticket は `last_seen` から 90 秒（再試行のたびに更新）か、
+   持ち主プロセスの死亡で回収する。先頭で ticket を外したあとに台帳が満杯などで deny になった場合は、
+   順番を失わないよう**先頭へ**戻す（`Queue::enqueue_front`）。`session_id` が無い・列の IO/破損/lock 失敗は
+   deny（空列＝通過とは読まない。破損は自動で捨てず `queue.json` の手動削除で復旧）。
+5. 台帳の IO・lock 失敗、gate 自体の panic、stdout へ deny を書けない場合（exit 2 + stderr）、
+   そのプラットフォームのビルドが無い場合（launcher が deny）は、すべて deny に倒す。
 
-* 台帳は毎ターン境界の `reset` で消える
-* 殺された hook が lock を塞ぎ続けることはない: lock は永続 lockfile 上の kernel advisory lock（`flock`）で、保持者が死ねば kernel が解放し、鮮度タイムアウトも steal も無い
+### `post` / `subagent-stop` / `boundary`
 
-* slot は**時間で失効しない**。
-* `run_in_background: true` の `Bash` は特別扱いされない: 他の `Bash` と同じく `acquire` で slot を取り `release` で返すので、`release` 後も走り続けるバックグラウンドプロセスは数の外。
+PostToolUse / SubagentStop / ターン境界には permission channel が無いので、失敗は stderr と
+`events.jsonl` に残して **exit 0** で終わる（slot が残るのは制限側）。
+
+* `post`: `tool_response.status == "async_launched"` または `isAsync == true` なら
+  `agentId` に slot を結びつける（background subagent）。それ以外は slot を返す。
+* `subagent-stop`: payload の `agent_id` に結びついた slot を返す。
+* `boundary`: 死んだ持ち主・TTL（6 時間）切れの slot を回収するだけ。生きている slot は
+  自セッションのものも他セッションのものも消さない。background subagent は `SubagentStop`
+  まで slot を保持する。
+
+owner は hook プロセスから親を辿って最初の `claude` プロセス（`/proc/<pid>/stat` の comm）。
+見つからなければ 0（生存扱い。TTL で回収される）。
+
+## 状態と test 用の seam（環境変数）
+
+| 変数 | 意味 |
+|---|---|
+| `PARALLELGUARD_STATE_DIR` | 状態ディレクトリ（絶対パス。既定 `$HOME/.parallelguard/state`）。台帳は `subagents/` |
+| `PARALLELGUARD_PROC_ROOT` | `/proc` の代わりに読むルート |
+| `PARALLELGUARD_CORES` | コア数（パース不能なら測定不能 = 上限 1） |
+| `PARALLELGUARD_WAIT_BUDGET_MS` | 過負荷時に待つ上限（既定 5000） |
 
 ```sh
-parallelguard status       # 実効の上限・セッションごとの count・直近の deny
+parallelguard status       # 現在の負荷サンプル・subagent 上限・台帳の生存 slot 数（読めなければ UNKNOWN）
 parallelguard --protects   # PROTECTS / AGAINST / GROUNDS の保護宣言を表示
 ```
 
-`status` は、セッションの台帳がある間は（何も走っていなくても）プールごとの count を表示し、
-台帳が無いときは「the gate is NOT running」の行を表示する。
-ターン境界の `reset` は台帳を消すので、`reset` 直後の `status` は、ゲートが動いていても同じ「NOT running」の行を表示する。
+`rustc-wrapper` サブコマンド（cargo の `build.rustc-wrapper`）は、マシン全体の同時 rustc 数を
+`/proc` 走査で抑える（待つだけで deny しない。**lock ファイルも socket も使わない**）。生きている
+`parallelguard rustc-wrapper`（自分を含む）を古い順（starttime、同値は pid が小さい方が古い）に並べ、
+上位 N 本に自分が入るまで 200ms 間隔で待つ。wrapper は rustc の終了まで自身が `/proc` に見えているので
+別途 lock は要らず、SIGKILL 等で死んだプロセスは `/proc` から消えて自動で数から外れる
+（ユーザー裁定 2026-12-10「lockはあくまで起動中で、あとはprocessをみればいいはず」）。
+走査できない・cmdline が読めない・古さ不明は「先行 wrapper がいる」側に倒して待つ（待機者同士の相互待ちは
+古さの全順序で回避）。N は `PARALLELGUARD_RUSTC_TOKENS` か負荷由来の値。すべての待ちには上限があり
+（既定 600 秒、`PARALLELGUARD_RUSTC_WAIT_TIMEOUT_SECS` で上書き。正の整数でない値は既定）、到達したら rustc を
+起動せず stderr に「parallelguard: rustc-wrapper が N 秒待っても先行 wrapper が終わらない」と出して
+非 0（124）で終了する。`PARALLELGUARD_RUSTC_TOKEN_MODE=procscan` は N を 1 に固定する
+（`PARALLELGUARD_PROC_ROOT` は常に尊重され、走査 root を差し替えられる）。
+
+### scope と shim（W2）
+
+rustc は順番が来たら `systemd-run --user --scope --quiet --slice=parallelguard-build.slice -p MemoryHigh=<MemTotal の 3/4> --
+<rustc> <args>` で build 用 cgroup に入れて起動する（`PARALLELGUARD_SYSTEMD_RUN` でパス指定、`off` で scope なし）。
+起動前に `systemd-run --user --scope --quiet -- true` で probe し（成功は state dir に 60 秒キャッシュ）、使えなければ
+**limit=1 に縮退**して scope なしで走らせ、stderr に「systemd-run」と「縮退」を含む理由を出す。probe 後の rustc
+失敗は終了コードのまま透過する。
+
+SessionStart の `boundary` は安定パスの shim `$PARALLELGUARD_SHIM_DIR/rustc-wrapper`（既定 `~/.parallelguard/bin`）を
+現在の plugin の native バイナリ `bin/parallelguard-<os>-<arch>` への symlink として書き直す（sh を経由しない: dash は名前に `-` を含む環境変数を落とすため。argv[0] が `rustc-wrapper` で起動されたバイナリは wrapper として動く。native が無ければ shim は書かない。失敗しても exit 0、events.jsonl に「shim」で記録）。
+`parallelguard cargo-setup` は `$CARGO_HOME/config.toml` の `[build] rustc-wrapper` にその shim を設定する（他の内容は
+保持、同値なら冪等、別の wrapper・壊れた TOML は非 0 で拒否してファイル不変）。
+
+enablement は `scripts/parked-plugins.json` の裁定により parked のまま（配線を入れても、
+`~/.claude/settings.json` で有効化されるまで hook は発火しない）。

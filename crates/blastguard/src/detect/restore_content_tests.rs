@@ -13,7 +13,31 @@
 use super::*;
 use serde_json::json;
 
-const DP: &str = "/home/yuki/proj";
+/// The project dir is a real (empty) git repository in a temp dir: the
+/// implementation asks `git rev-parse --git-dir` about the cwd before it
+/// narrows a `git restore` (aed756ba1, fail-closed when git cannot confirm a
+/// repository), so a fixed `/home/yuki/proj` that does not exist on this
+/// machine is Ask regardless of the fake probe.
+#[allow(
+    clippy::panic,
+    reason = "test fixture: a repo that cannot be created is a test failure"
+)]
+fn real_repo() -> (tempfile::TempDir, String) {
+    let dir = tempfile::Builder::new()
+        .prefix("bg-restore-1604-")
+        .tempdir()
+        .expect("temp dir");
+    let mut cmd = std::process::Command::new("git");
+    cmd.arg("-C").arg(dir.path()).args(["init", "-q"]);
+    match harness_core::boundary::run(&mut cmd) {
+        harness_core::verdict::Determination::Known(out) => {
+            assert_eq!(out.code(), 0, "git init failed: {out:?}");
+        }
+        other => panic!("git init could not run: {other:?}"),
+    }
+    let p = dir.path().to_string_lossy().into_owned();
+    (dir, p)
+}
 
 /// A filesystem with no symlinks (same convention as `tests.rs`'s
 /// `wt_identity`): resolution never touches this machine's disk.
@@ -52,10 +76,10 @@ fn restore_by_path(p: &str) -> Determination<crate::reversible::RestoreContent> 
     }
 }
 
-fn restore_roots(probe: Option<crate::reversible::GitRestoreProbe>) -> SafeRoots {
+fn restore_roots(dp: &str, probe: Option<crate::reversible::GitRestoreProbe>) -> SafeRoots {
     let r = SafeRoots::new(
-        Some(DP),
-        Some(DP),
+        Some(dp),
+        Some(dp),
         Some("/home/yuki"),
         None,
         Some(wt_identity),
@@ -67,10 +91,11 @@ fn restore_roots(probe: Option<crate::reversible::GitRestoreProbe>) -> SafeRoots
 }
 
 fn restore_run(cmd: &str, probe: Option<crate::reversible::GitRestoreProbe>) -> Decision {
+    let (_dir, dp) = real_repo();
     detect_scoped(
         "Bash",
-        Some(&json!({ "command": cmd })),
-        &restore_roots(probe),
+        Some(&json!({ "command": cmd.replace("{DP}", &dp) })),
+        &restore_roots(&dp, probe),
     )
 }
 
@@ -83,7 +108,7 @@ fn restore_1604_in_commits_probe_allows_worktree_restore() {
         "git restore -SW -- a.sh b.sh",
         "git restore --source=HEAD --staged --worktree -- a.sh",
         "git restore -s HEAD -- a.sh",
-        "git restore -- /home/yuki/proj/sub/a.sh",
+        "git restore -- {DP}/sub/a.sh",
     ] {
         assert_eq!(
             restore_run(cmd, Some(restore_in_commits)),
@@ -97,9 +122,9 @@ fn restore_1604_in_commits_probe_allows_worktree_restore() {
 fn restore_1604_in_commits_probe_still_refuses_undeterminable_shapes() {
     for cmd in [
         "git restore --staged --worktree -- .githooks/pre-commit",
-        "git restore --staged --worktree -- .claude/settings.json",
-        "git restore -- .claude/settings.json",
-        "git -C /home/yuki/proj restore --staged --worktree -- a.sh",
+        "git restore --staged --worktree -- .git/hooks/pre-commit",
+        "git restore -- .git/hooks/pre-commit",
+        "git -C {DP} restore --staged --worktree -- a.sh",
         "git -C sub restore a.sh",
         "git restore --patch -- a.sh",
         "git restore -p a.sh",
@@ -123,15 +148,11 @@ fn restore_1604_in_commits_probe_still_refuses_undeterminable_shapes() {
 
 #[test]
 fn restore_1604_protected_operands_are_destroy_denied() {
-    for cmd in [
-        "git restore --staged --worktree -- .githooks/pre-commit",
-        "git restore --staged --worktree -- .claude/settings.json",
-    ] {
-        assert!(
-            restore_run(cmd, Some(restore_in_commits)).is_deny(),
-            "{cmd}"
-        );
-    }
+    let cmd = "git restore --staged --worktree -- .githooks/pre-commit";
+    assert!(
+        restore_run(cmd, Some(restore_in_commits)).is_deny(),
+        "{cmd}"
+    );
 }
 
 #[test]

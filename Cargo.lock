@@ -214,7 +214,7 @@ checksum = "b4388bee8683e3d04af747c73422af53102d2bd24d9eadb6cbc100baef4b43f8"
 
 [[package]]
 name = "blastguard"
-version = "0.2.1552"
+version = "0.2.1561"
 dependencies = [
  "brush-parser",
  "globset",
@@ -768,7 +768,7 @@ dependencies = [
 
 [[package]]
 name = "fetchguard"
-version = "0.1.10"
+version = "0.1.13"
 dependencies = [
  "clap",
  "harness-core",
@@ -947,7 +947,7 @@ dependencies = [
 
 [[package]]
 name = "harness-core"
-version = "0.2.180"
+version = "0.2.181"
 dependencies = [
  "anyhow",
  "chrono",
@@ -1319,12 +1319,13 @@ dependencies = [
 
 [[package]]
 name = "parallelguard"
-version = "0.1.9"
+version = "0.1.49"
 dependencies = [
  "harness-core",
  "serde",
  "serde_json",
  "tempfile",
+ "toml_edit",
 ]
 
 [[package]]

@@ -108109,3 +108109,73 @@ error: test failed, to rerun pass `-p blastguard --test allowlist_holes2_red_202
 [task.closure]
 reason = "discard"
 discard_reason = "allowlist 方式の残穴リスト。allowlist はユーザー裁定 2026-12-08 で廃止。2026-12-10 に現行 blastguard (13a749b38) で再判定した: 実行面（stdin パス渡し / wget askpass / git clone -c / gh ext / 標準外の絶対パス / git editor・template）は denylist 方針（§2 に届かないものは Allow）で意図どおり Allow。~/.claude 宛ての書き込みはユーザー裁定 2026-12-10「.claude以下の処理はallowでいい」で害の対象外。残る本物の穴（~/.bashrc 等 §2 の保護パスへの cp / curl -o / wget -O / tar / gzip 等の書き込みが Allow）は新しい行として起票し直す。"
+
+[[task]]
+id = "b514665a"
+title = "blastguard: lib テスト 15 件が main で失敗（detect / restore_content / rule_id）"
+project = "/home/hiroyuki_nakayama/src/harness"
+project_unresolved = false
+tags = [
+    "blastguard",
+    "false-positive",
+    "p1",
+]
+touched_files = []
+status = "done"
+notes = "実測 2026-12-10（main 4f4e50b37、取り込み前 567fa45fa でも同じ）: cargo test -p blastguard --lib で 15 件 FAILED。detect::tests 10、detect::ast function_definition_flag 1、restore_content_tests 2（期待 Allow に対し Ask: git rev-parse で repo を確認できない）、rule_id::tests 2（dd of= / perl の deny 理由が rule id unknown に分類）。merge による回帰ではない。主に期待 Allow が Ask/Deny になる側（false-positive）と rule id 分類漏れ。個別に fail-open が混じるかは修正時に判定。"
+created_at = 1796890635
+updated_at = 1796892645
+weight = 0.0
+rev = 1
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -j 4 -p blastguard --lib"
+rev = "4f4e50b37d4916fe6444d083ab3db25e681f5fca"
+observed_at = 1796890635
+detail = """
+exit 101: e を使えないため縮退（同時 rustc 数 1・scope なし）: systemd-run で scope を作れない: probe が終了コード 1 で失敗: Failed to connect to bus: No medium found
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 1m 11s
+     Running unittests src/lib.rs (target/debug/deps/blastguard-cab479403bb6d74f)
+error: test failed, to rerun pass `-p blastguard --lib`"""
+
+[task.closure]
+reason = "fixed"
+
+[task.closure.green]
+runner = "cargo-test"
+cmd = "cargo test -j 4 -p blastguard --lib"
+exit = 0
+passed = 730
+rev = "86cca2475fbe9c10e73a3d6860350087b3c418a2"
+observed_at = 1796892607
+output_digest = "sha256:c4f3ed84b1d26967922eb45f01ca5de5c413f02f21516708d8b9046a5aff7f1c"
+excerpt = """
+bus: No medium found
+parallelguard: systemd-run の scope を使えないため縮退（同時 rustc 数 1・scope なし）: systemd-run で scope を作れない: probe が終了コード 1 で失敗: Failed to connect to bus: No medium found
+parallelguard: systemd-run の scope を使えないため縮退（同時 rustc 数 1・scope なし）: systemd-run で scope を作れない: probe が終了コード 1 で失敗: Failed to connect to bus: No medium found
+parallelguard: systemd-run の scope を使えないため縮退（同時 rustc 数 1・scope なし）: systemd-run で scope を作れない: probe が終了コード 1 で失敗: Failed to connect to bus: No medium found
+parallelguard: systemd-run の scope を使えないため縮退（同時 rustc 数 1・scope なし）: systemd-run で scope を作れない: probe が終了コード 1 で失敗: Failed to connect to bus: No medium found
+parallelguard: systemd-run の scope を使えないため縮退（同時 rustc 数 1・scope なし）: systemd-run で scope を作れない: probe が終了コード 1 で失敗: Failed to connect to bus: No medium found
+parallelguard: systemd-run の scope を使えないため縮退（同時 rustc 数 1・scope なし）: systemd-run で scope を作れない: probe が終了コード 1 で失敗: Failed to connect to bus: No medium found
+parallelguard: systemd-run の scope を使えないため縮退（同時 rustc 数 1・scope なし）: systemd-run で scope を作れない: probe が終了コード 1 で失敗: Failed to connect to bus: No medium found
+parallelguard: systemd-run の scope を使えないため縮退（同時 rustc 数 1・scope なし）: systemd-run で scope を作れない: probe が終了コード 1 で失敗: Failed to connect to bus: No medium found
+parallelguard: systemd-run の scope を使えないため縮退（同時 rustc 数 1・scope なし）: systemd-run で scope を作れない: probe が終了コード 1 で失敗: Failed to connect to bus: No medium found
+parallelguard: systemd-run の scope を使えないため縮退（同時 rustc 数 1・scope なし）: systemd-run で scope を作れない: probe が終了コード 1 で失敗: Failed to connect to bus: No medium found
+parallelguard: systemd-run の scope を使えないため縮退（同時 rustc 数 1・scope なし）: systemd-run で scope を作れない: probe が終了コード 1 で失敗: Failed to connect to bus: No medium found
+parallelguard: systemd-run の scope を使えないため縮退（同時 rustc 数 1・scope なし）: systemd-run で scope を作れない: probe が終了コード 1 で失敗: Failed to connect to bus: No medium found
+parallelguard: systemd-run の scope を使えないため縮退（同時 rustc 数 1・scope なし）: systemd-run で scope を作れない: probe が終了コード 1 で失敗: Failed to connect to bus: No medium found
+parallelguard: systemd-run の scope を使えないため縮退（同時 rustc 数 1・scope なし）: systemd-run で scope を作れない: probe が終了コード 1 で失敗: Failed to connect to bus: No medium found
+parallelguard: systemd-run の scope を使えないため縮退（同時 rustc 数 1・scope なし）: systemd-run で scope を作れない: probe が終了コード 1 で失敗: Failed to connect to bus: No medium found
+parallelguard: systemd-run の scope を使えないため縮退（同時 rustc 数 1・scope なし）: systemd-run で scope を作れない: probe が終了コード 1 で失敗: Failed to connect to bus: No medium found
+   Compiling blastguard v0.2.1560 (/home/hiroyuki_nakayama/src/.harness-worktrees/bg-libfix/crates/blastguard)
+parallelguard: systemd-run の scope を使えないため縮退（同時 rustc 数 1・scope なし）: systemd-run で scope を作れない: probe が終了コード 1 で失敗: Failed to connect to bus: No medium found
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 29.55s
+     Running unittests src/lib.rs (target/debug/deps/blastguard-65a54ac3bec1248e)
+"""
+
+[task.closure.red]
+rev = "4f4e50b37d4916fe6444d083ab3db25e681f5fca"
+kind = "not-executed"
+executed = false
+note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"

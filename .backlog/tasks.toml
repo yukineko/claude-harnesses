@@ -220,32 +220,3 @@ exit 101: 61210") generated 1 warning (run `cargo fix --test "claude_dir_allow_r
     Finished `test` profile [unoptimized + debuginfo] target(s) in 10.26s
      Running tests/claude_dir_allow_red_20261210.rs (target/debug/deps/claude_dir_allow_red_20261210-3604b6d5299724fa)
 error: test failed, to rerun pass `-p blastguard --test claude_dir_allow_red_20261210`"""
-
-[[task]]
-id = "b514665a"
-title = "blastguard: lib テスト 15 件が main で失敗（detect / restore_content / rule_id）"
-project = "/home/hiroyuki_nakayama/src/harness"
-project_unresolved = false
-tags = [
-    "blastguard",
-    "false-positive",
-    "p1",
-]
-touched_files = []
-status = "pending"
-notes = "実測 2026-12-10（main 4f4e50b37、取り込み前 567fa45fa でも同じ）: cargo test -p blastguard --lib で 15 件 FAILED。detect::tests 10、detect::ast function_definition_flag 1、restore_content_tests 2（期待 Allow に対し Ask: git rev-parse で repo を確認できない）、rule_id::tests 2（dd of= / perl の deny 理由が rule id unknown に分類）。merge による回帰ではない。主に期待 Allow が Ask/Deny になる側（false-positive）と rule id 分類漏れ。個別に fail-open が混じるかは修正時に判定。"
-created_at = 1796890635
-updated_at = 1796890635
-weight = 0.0
-rev = 0
-
-[task.repro]
-outcome = "reproduced"
-cmd = "cargo test -j 4 -p blastguard --lib"
-rev = "4f4e50b37d4916fe6444d083ab3db25e681f5fca"
-observed_at = 1796890635
-detail = """
-exit 101: e を使えないため縮退（同時 rustc 数 1・scope なし）: systemd-run で scope を作れない: probe が終了コード 1 で失敗: Failed to connect to bus: No medium found
-    Finished `test` profile [unoptimized + debuginfo] target(s) in 1m 11s
-     Running unittests src/lib.rs (target/debug/deps/blastguard-cab479403bb6d74f)
-error: test failed, to rerun pass `-p blastguard --lib`"""

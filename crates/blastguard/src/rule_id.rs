@@ -56,6 +56,20 @@ pub fn rule_id(reason: &str) -> &'static str {
     if reason.contains(crate::detect::UNREADABLE_OPERAND) {
         return "unreadable-operand";
     }
+    // The declarative `privilege-perl` rule (rules/privilege.toml, 2026-12-05
+    // ruling): every perl invocation is refused whole. Its own id, matched
+    // before the interpreter arms below, whose words the reason embeds.
+    if reason.contains("is denied as a whole by the 2026-12-05 ruling") {
+        return "privilege-perl";
+    }
+    // `detect::device_call::judge_shape` (device tiers, rulings 2026-12-10): a
+    // device-destroying verb whose target holds the OS or cannot be determined.
+    // The tail is the observed detail (a host-specific path, an OS error), so
+    // the fixed prefix is the signature; it is matched before the verb arms
+    // because the detail can embed any wording.
+    if reason.starts_with("this destroys a device and ") {
+        return "device-destroy-absolute";
+    }
     // The location axis (`crate::scope`): a destructive shape whose every
     // target resolved strictly inside a safe root. ONE id for the whole class
     // (rm, find, truncate, shred, git clean, chmod/chown, `>` redirect) on
@@ -330,6 +344,12 @@ pub fn rule_id(reason: &str) -> &'static str {
     if reason == "dd with of= writes raw bytes over a device/file" {
         return "dd-of";
     }
+    // `device-dd-device` (rules/destructive_device.toml): the device-only
+    // successor wording of the line above (dd to a regular file is Allow,
+    // tests/dd_of_regular_file_allow_20261208.rs).
+    if reason == "dd of= writes raw bytes over a device, destroying its contents" {
+        return "dd-of";
+    }
     if reason == "recursive chmod re-permissions a whole tree" {
         return "chmod-recursive";
     }
@@ -519,7 +539,7 @@ mod tests {
     fn deny_reason(tool: &str, input: serde_json::Value) -> String {
         match detect::detect(tool, Some(&input)) {
             Decision::Deny(reason) | Decision::Ask(reason) => reason,
-            Decision::Allow => panic!("expected a blocking decision"),
+            Decision::Allow => panic!("expected a blocking decision for {tool} {input}"),
         }
     }
 
@@ -566,7 +586,7 @@ mod tests {
             ),
             (
                 "Edit",
-                json!({ "file_path": ".claude/settings.json", "old_string": "a", "new_string": "b" }),
+                json!({ "file_path": ".githooks/pre-commit", "old_string": "a", "new_string": "b" }),
             ),
             (
                 "Bash",
@@ -574,7 +594,7 @@ mod tests {
             ),
             (
                 "Bash",
-                json!({ "command": "echo x >> .claude/settings.json" }),
+                json!({ "command": "echo x >> .githooks/pre-commit" }),
             ),
             // git config core.hooksPath: the single-command equivalent of
             // overwriting every file under `.git/hooks/`.
@@ -587,7 +607,7 @@ mod tests {
             // exercised here, or it would classify as "unknown" in the
             // violation store while this test stayed green.
             ("Bash", json!({ "command": "rm .githooks/pre-commit" })),
-            ("Bash", json!({ "command": "rm -rf .claude" })),
+            ("Bash", json!({ "command": "rm -rf .githooks" })),
             (
                 "Bash",
                 json!({ "command": "mv .githooks/pre-commit /tmp/x" }),
@@ -598,12 +618,12 @@ mod tests {
             ),
             (
                 "Bash",
-                json!({ "command": "git checkout -- .claude/settings.json" }),
+                json!({ "command": "git checkout -- .githooks/pre-commit" }),
             ),
             ("Bash", json!({ "command": "tee -a .githooks/pre-commit" })),
             // The Ask twin: a recursive copy into a directory that HOLDS
             // protected paths.
-            ("Bash", json!({ "command": "cp -r evildir/ .claude/" })),
+            ("Bash", json!({ "command": "cp -r evildir/ .githooks/" })),
             // D4 analysis-budget deny. This case was missing when the budget
             // was introduced, so this test passed while the new deny path
             // classified to "unknown" — the test asserted completeness it did
@@ -620,10 +640,10 @@ mod tests {
             // each new wording below is exercised here, or it would classify as
             // "unknown" in the violation store while this test stayed green.
             ("Bash", json!({ "command": "git rm .githooks/pre-commit" })),
-            ("Bash", json!({ "command": "unlink .claude/settings.json" })),
+            ("Bash", json!({ "command": "unlink .githooks/pre-commit" })),
             ("Bash", json!({ "command": "rmdir .githooks" })),
-            ("Bash", json!({ "command": "chmod 000 .claude/*" })),
-            ("Bash", json!({ "command": "mv .claude/* /tmp/" })),
+            ("Bash", json!({ "command": "chmod 000 .githooks/*" })),
+            ("Bash", json!({ "command": "mv .githooks/* /tmp/" })),
             ("Bash", json!({ "command": "git clean -f" })),
             ("Bash", json!({ "command": "git checkout ." })),
             ("Bash", json!({ "command": "git switch -f main" })),
@@ -637,7 +657,7 @@ mod tests {
             // spelling that used to defeat the match entirely.
             (
                 "Write",
-                json!({ "file_path": ".claude/x/../settings.json", "content": "x" }),
+                json!({ "file_path": ".githooks/x/../pre-commit", "content": "x" }),
             ),
             // The Ask paths. Same completeness obligation as the denies: the
             // hook records an ask as a violation too, so an unclassified ask
@@ -647,7 +667,7 @@ mod tests {
                 "Bash",
                 json!({ "command": "not_a_real_wrapper_xyz rm -rf dir" }),
             ),
-            ("Bash", json!({ "command": "gzip .claude/settings.json" })),
+            ("Bash", json!({ "command": "gzip .githooks/pre-commit" })),
             (
                 "Bash",
                 json!({ "command": "find . -name pre-commit -exec mv {} /tmp/ ;" }),
@@ -663,7 +683,7 @@ mod tests {
             ),
             (
                 "Bash",
-                json!({ "command": "uniq /dev/null .claude/settings.json" }),
+                json!({ "command": "uniq /dev/null .githooks/pre-commit" }),
             ),
             // chmod removing the READ bit (not just exec) disarms a shell hook.
             (
@@ -675,7 +695,7 @@ mod tests {
                 json!({ "command": "chmod 311 .githooks/pre-commit" }),
             ),
             // rm -d/--dir on a protected container.
-            ("Bash", json!({ "command": "rm -d .claude" })),
+            ("Bash", json!({ "command": "rm -d .githooks" })),
             // Round 5 (adversarial second author of the expansion-valued
             // command-word resolver). Resolving the head can lose a `cd` the
             // rest of the line established, so the arm refuses rather than
@@ -906,8 +926,15 @@ mod tests {
             // A program naming a gate/config path — recoverable from git, and
             // surfaced anyway on the gate-disabling axis.
             (
-                "perl -e \"unlink q{.githooks/pre-commit}\"",
+                "ruby -e \"File.write('.githooks/pre-commit', 'x')\"",
                 "interpreter-program-protected-path",
+            ),
+            // perl is refused whole since ac4ec2c12 (2026-12-05 ruling,
+            // rules/privilege.toml `privilege-perl`), so the same program in
+            // perl no longer reaches the protected-path reason: it has its own id.
+            (
+                "perl -e \"unlink q{.githooks/pre-commit}\"",
+                "privilege-perl",
             ),
         ] {
             let d = detect::detect("Bash", Some(&json!({ "command": cmd })));

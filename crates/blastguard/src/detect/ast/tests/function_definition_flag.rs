@@ -113,11 +113,17 @@ fn unsupported_construct_in_body_with_old_entry_point_is_old_cause() {
 }
 
 #[test]
-fn command_substitution_in_arith_in_body_is_non_known_from_new_entry() {
-    match analyze_with_function_definitions("f() { echo $(( $(id -u) + 1 )); }") {
-        Analysis::Undetermined(_) => {}
-        other => panic!("expected non-Known, got {other:?}"),
-    }
+fn command_substitution_in_arith_in_body_is_listed_as_commands_from_new_entry() {
+    // 8b3902f7 (df8337c61, SUBSET.md "ArithmeticExpression"): each `$( )` body
+    // inside `$(( ))` is listed as an ordinary command, so the script is Known
+    // and the substituted `id -u` is judged like any other command.
+    let s = known_fd("f() { echo $(( $(id -u) + 1 )); }");
+    assert_eq!(
+        all_named(&s, "id").len(),
+        1,
+        "the substitution body must be listed"
+    );
+    assert_eq!(all_named(&s, "echo").len(), 1);
 }
 
 #[test]

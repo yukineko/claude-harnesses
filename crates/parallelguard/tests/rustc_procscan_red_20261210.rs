@@ -74,7 +74,6 @@ fn put_other_wrapper(root: &Path, pid: u32) {
 // ---- lib: 走査関数 -------------------------------------------------------
 
 #[test]
-#[ignore = "RED(pg-procscan): 実装待ち"]
 fn scan_sees_other_wrapper_as_running() {
     let d = tempfile::tempdir().unwrap();
     put_other_wrapper(d.path(), OTHER_PID);
@@ -90,7 +89,6 @@ fn scan_sees_other_wrapper_as_running() {
 }
 
 #[test]
-#[ignore = "RED(pg-procscan): 実装待ち"]
 fn scan_ignores_only_self() {
     let d = tempfile::tempdir().unwrap();
     put_proc(
@@ -106,7 +104,6 @@ fn scan_ignores_only_self() {
 }
 
 #[test]
-#[ignore = "RED(pg-procscan): 実装待ち"]
 fn scan_ignores_unrelated_processes() {
     let d = tempfile::tempdir().unwrap();
     put_proc(d.path(), 11, &["/bin/bash", "-c", "echo rustc-wrapper"]); // argv[0] が違う
@@ -128,7 +125,6 @@ fn scan_ignores_unrelated_processes() {
 }
 
 #[test]
-#[ignore = "RED(pg-procscan): 実装待ち"]
 fn scan_unreadable_cmdline_is_undetermined_not_clean() {
     let d = tempfile::tempdir().unwrap();
     put_proc(d.path(), 11, &["/bin/sh"]);
@@ -142,7 +138,6 @@ fn scan_unreadable_cmdline_is_undetermined_not_clean() {
 }
 
 #[test]
-#[ignore = "RED(pg-procscan): 実装待ち"]
 fn scan_missing_root_is_undetermined() {
     let d = tempfile::tempdir().unwrap();
     let r = other_wrappers_running(&d.path().join("no-such-proc"), SELF_PID);
@@ -155,7 +150,6 @@ fn scan_missing_root_is_undetermined() {
 // ---- lib: Unenforced を返さない degraded プール ---------------------------
 
 #[test]
-#[ignore = "RED(pg-procscan): 実装待ち"]
 fn procscan_pool_is_degraded_and_waits_while_other_wrapper_runs() {
     let _serial = serial();
     let d = tempfile::tempdir().unwrap();
@@ -172,7 +166,6 @@ fn procscan_pool_is_degraded_and_waits_while_other_wrapper_runs() {
 }
 
 #[test]
-#[ignore = "RED(pg-procscan): 実装待ち"]
 fn procscan_pool_does_not_run_when_proc_is_unscannable() {
     let _serial = serial();
     let d = tempfile::tempdir().unwrap();
@@ -209,7 +202,6 @@ fn kill(mut c: Child) {
 }
 
 #[test]
-#[ignore = "RED(pg-procscan): 実装待ち"]
 fn binary_does_not_start_child_while_other_wrapper_runs_then_starts_after() {
     let _serial = serial();
     let d = tempfile::tempdir().unwrap();
@@ -245,7 +237,6 @@ fn binary_does_not_start_child_while_other_wrapper_runs_then_starts_after() {
 }
 
 #[test]
-#[ignore = "RED(pg-procscan): 実装待ち"]
 fn binary_does_not_run_when_proc_root_is_unscannable() {
     let _serial = serial();
     let d = tempfile::tempdir().unwrap();

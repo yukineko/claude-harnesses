@@ -83,7 +83,7 @@ build freeze = memory PSI >= 60 で freeze、< 20 で thaw。kill = PSI >= 90 �
   （build scope 優先、次に Claude セッション）、kill 前の退避ノート書き込み。ノートが書けなければ kill しない。
 - `protection`: `--protects` が返す保護宣言の文面。
 
-## W3 監視プロセスとディスク起因の過負荷フロー（W3a・W3b 実装済み / kill escalation は W3c で未実装）
+## W3 監視プロセスとディスク起因の過負荷フロー（W3a・W3b・W3c 実装済み）
 
 ユーザー裁定 2026-12-10:
 - 「cpuとmemoryがあいているならdiskだと思うので、確認した上で対応フローをいれる。その場合に動いてるものを全部止めていい」
@@ -99,7 +99,14 @@ build freeze = memory PSI >= 60 で freeze、< 20 で thaw。kill = PSI >= 90 �
 - CLI `parallelguard monitor`: `try_become_leader` で singleton（保持者が居れば stderr に「既に動作中」で exit 0、判定不能は非 0）。env: `PARALLELGUARD_MONITOR_INTERVAL_MS`（既定 5000）、`PARALLELGUARD_MONITOR_IDLE_EXIT_SECS`（既定 300）、`PARALLELGUARD_PROC_ROOT`、`PARALLELGUARD_BUILD_CGROUP`（既定は user manager 配下の `parallelguard-build.slice`）。comm が `claude` 前置の process が居ない状態が idle 秒続き、かつ停止記録が空なら exit 0。`/proc` を列挙できないときは claude が居る側に倒す。
 - SessionStart（`boundary`）: `PARALLELGUARD_MONITOR=on`、または未指定で state dir が既定（`$HOME/.parallelguard/state`）のとき、自身の `monitor` を detach（`process_group(0)`・stdio null）で起動し events に `monitor: 起動 pid=N` を残す。`off` では起動せず events にも書かない。env は子へそのまま継承する。
 
-**未実装（W3c）**: kill escalation（SIGKILL 等）。監視プロセスは kill しない。
+**実装済み（W3c）**: kill escalation を `Monitor::tick` に配線した。
+- 履歴: tick ごとに `(now, max(cpu,memory,io の some avg10))` を追加（どれかが測れなければ None。None を含む窓では発火しない）。kill 後は履歴をクリアする。
+- 発火: `escalation::should_escalate`（PSI >= 90 が 120 秒継続・6 サンプル以上）。
+- 候補: BuildScope（`cgroup.procs` の先頭 pid が候補。空・読めない・先頭が監視自身/pid 1 の scope は除外）→ 無ければ Claude セッション（comm が `claude` の前置一致・大文字小文字無視、`sessions_dir/<pid>.json` があり `procStart` が stat の starttime と一致するもの。VmRSS 降順、同値は pid 昇順。pid 1・自分は除外）。候補が無ければ `NoTarget`（ノートも書かない）。
+- 退避ノート（`write_rescue_note`）を書けたときだけ kill する。書けなければ `NoteFailedNotKilled` で kill しない。
+- BuildScope は `cgroup.kill` に 1（`Killed`）。Claude は `Actuator::kill(.., Term)`（`TermSent`）、`term_grace_secs` 経過後も同 pid・同 starttime なら `Kill`（`KillSent`）。消えた・starttime 変化なら送らない。
+- `SysActuator::kill`: `Pid` は `<kill_bin> -TERM|-KILL <pid>`（終了ステータス判定）、`Scope` は `cgroup.kill`。
+- 判定不能（測れない・列挙/読み取り失敗・ノート書けない・送れない）は kill せず `TickReport.errors` に残す。
 
 監視プロセスは、ロックで選ばれたマシン全体の singleton として動く。保持者が死んだら、別のセッションが引き継ぐ。subagent 台帳の枠は消費しない。
 
@@ -125,7 +132,7 @@ build freeze = memory PSI >= 60 で freeze、< 20 で thaw。kill = PSI >= 90 �
    - IO 上位のプロセスに SIGSTOP を送る。claude 本体、init、systemd、tmux、sshd、監視プロセス自身は除く（comm の大文字小文字を区別しない前置一致。同じ pid は 1 回だけ）。
 3. IO PSI avg10 が 20 未満の状態が連続 3 サンプル続いたら、止めた順と逆順に再開する（thaw / SIGCONT）。
 4. 止めた対象は状態ファイルに記録し、監視プロセスが引き継がれても再開できるようにする。
-5. kill はしない。kill は既存の escalation の条件（PSI 90 以上が 120 秒）に限る。
+5. disk フロー自体は kill しない。kill は W3c の escalation の条件（PSI 90 以上が 120 秒・6 サンプル以上）に限る。
 
 ### 観測（2026-12-10 13:22、このマシン）
 - C: は 461G 中 34G が空き（93%）。

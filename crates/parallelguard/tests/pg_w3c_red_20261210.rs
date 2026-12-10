@@ -223,7 +223,6 @@ fn put_claude(e: &Env, pid: u32, start: u64, rss: u64, sid: &str, cwd: &str) {
 // ------------------------------------------------------------ 閾値
 
 #[test]
-#[ignore = "RED(pg-w3c): 実装待ち"]
 fn no_kill_when_window_shorter_than_sustained() {
     let e = env();
     let scope = put_build_scope(&e.build, "s1", "500\n");
@@ -239,7 +238,6 @@ fn no_kill_when_window_shorter_than_sustained() {
 }
 
 #[test]
-#[ignore = "RED(pg-w3c): 実装待ち"]
 fn no_kill_when_too_few_samples() {
     let e = env();
     let scope = put_build_scope(&e.build, "s1", "500\n");
@@ -254,7 +252,6 @@ fn no_kill_when_too_few_samples() {
 }
 
 #[test]
-#[ignore = "RED(pg-w3c): 実装待ち"]
 fn kills_build_scope_when_sustained() {
     let e = env();
     let scope = put_build_scope(&e.build, "s1", "500\n");
@@ -278,7 +275,6 @@ fn kills_build_scope_when_sustained() {
 }
 
 #[test]
-#[ignore = "RED(pg-w3c): 実装待ち"]
 fn no_kill_while_low_sample_in_window_then_fires_after() {
     let e = env();
     let scope = put_build_scope(&e.build, "s1", "500\n");
@@ -301,7 +297,6 @@ fn no_kill_while_low_sample_in_window_then_fires_after() {
 }
 
 #[test]
-#[ignore = "RED(pg-w3c): 実装待ち"]
 fn no_kill_when_psi_unmeasured_in_window() {
     let e = env();
     let scope = put_build_scope(&e.build, "s1", "500\n");
@@ -326,7 +321,6 @@ fn no_kill_when_psi_unmeasured_in_window() {
 // ------------------------------------------------------------ 対象選択
 
 #[test]
-#[ignore = "RED(pg-w3c): 実装待ち"]
 fn build_scope_chosen_before_claude() {
     let e = env();
     let scope = put_build_scope(&e.build, "s1", "500\n");
@@ -339,7 +333,6 @@ fn build_scope_chosen_before_claude() {
 }
 
 #[test]
-#[ignore = "RED(pg-w3c): 実装待ち"]
 fn empty_scope_not_candidate_claude_chosen() {
     let e = env();
     let scope = put_build_scope(&e.build, "empty", "");
@@ -365,7 +358,6 @@ fn empty_scope_not_candidate_claude_chosen() {
 }
 
 #[test]
-#[ignore = "RED(pg-w3c): 実装待ち"]
 fn largest_vmrss_claude_chosen_tie_by_pid() {
     let e = env();
     put_claude(&e, 300, 7000, 1000, "sid-300", "/w/300");
@@ -391,7 +383,6 @@ fn largest_vmrss_claude_chosen_tie_by_pid() {
 }
 
 #[test]
-#[ignore = "RED(pg-w3c): 実装待ち"]
 fn claude_without_valid_session_json_excluded() {
     let e = env();
     // RSS 最大だが json 無し / 壊れ。
@@ -410,7 +401,6 @@ fn claude_without_valid_session_json_excluded() {
 }
 
 #[test]
-#[ignore = "RED(pg-w3c): 実装待ち"]
 fn no_target_when_only_jsonless_claude() {
     let e = env();
     put_proc(&e.proc, 400, "claude", 8000, Some(99999));
@@ -426,7 +416,6 @@ fn no_target_when_only_jsonless_claude() {
 }
 
 #[test]
-#[ignore = "RED(pg-w3c): 実装待ち"]
 fn proc_start_mismatch_claude_excluded() {
     let e = env();
     // stat の starttime は 8000、json の procStart は 1（別プロセスのもの）。
@@ -440,7 +429,6 @@ fn proc_start_mismatch_claude_excluded() {
 }
 
 #[test]
-#[ignore = "RED(pg-w3c): 実装待ち"]
 fn comm_matches_case_insensitive_prefix() {
     let e = env();
     put_proc(&e.proc, 300, "Claude-code", 7000, Some(10));
@@ -457,7 +445,6 @@ fn comm_matches_case_insensitive_prefix() {
 }
 
 #[test]
-#[ignore = "RED(pg-w3c): 実装待ち"]
 fn self_and_pid1_not_candidates() {
     let e = env();
     put_claude(&e, SELF_PID, 6000, 99999, "sid-self", "/w/self");
@@ -480,7 +467,6 @@ fn self_and_pid1_not_candidates() {
 // ------------------------------------------------------------ 退避ノート
 
 #[test]
-#[ignore = "RED(pg-w3c): 実装待ち"]
 fn rescue_note_has_session_cwd_history() {
     let e = env();
     put_claude(&e, 300, 7000, 100, "sid-abc-300", "/work/proj-x");
@@ -498,7 +484,6 @@ fn rescue_note_has_session_cwd_history() {
 }
 
 #[test]
-#[ignore = "RED(pg-w3c): 実装待ち"]
 fn build_scope_note_uses_dash_session_and_cwd() {
     let e = env();
     put_build_scope(&e.build, "s1", "500\n");
@@ -514,7 +499,6 @@ fn build_scope_note_uses_dash_session_and_cwd() {
 }
 
 #[test]
-#[ignore = "RED(pg-w3c): 実装待ち"]
 fn note_unwritable_means_no_kill() {
     for with_scope in [true, false] {
         let e = env();
@@ -560,7 +544,6 @@ fn term_sent_env() -> (Env, Monitor, Fake) {
 }
 
 #[test]
-#[ignore = "RED(pg-w3c): 実装待ち"]
 fn sigkill_after_grace_if_still_alive() {
     let (e, mut m, mut act) = term_sent_env();
     // 猶予内（T=120, grace=10）では KILL しない。
@@ -591,7 +574,6 @@ fn sigkill_after_grace_if_still_alive() {
 }
 
 #[test]
-#[ignore = "RED(pg-w3c): 実装待ち"]
 fn no_sigkill_if_gone_after_term() {
     let (e, mut m, mut act) = term_sent_env();
     std::fs::remove_dir_all(e.proc.join("300")).unwrap();
@@ -606,7 +588,6 @@ fn no_sigkill_if_gone_after_term() {
 }
 
 #[test]
-#[ignore = "RED(pg-w3c): 実装待ち"]
 fn no_sigkill_if_starttime_changed() {
     let (e, mut m, mut act) = term_sent_env();
     // 同じ pid を別プロセスが再利用した状況。
@@ -624,7 +605,6 @@ fn no_sigkill_if_starttime_changed() {
 // ------------------------------------------------------------ 連続 kill 防止
 
 #[test]
-#[ignore = "RED(pg-w3c): 実装待ち"]
 fn history_cleared_after_kill_no_rekill_until_sustained_again() {
     let e = env();
     let scope = put_build_scope(&e.build, "s1", "500\n");
@@ -651,7 +631,6 @@ fn history_cleared_after_kill_no_rekill_until_sustained_again() {
 // ------------------------------------------------------------ SysActuator
 
 #[test]
-#[ignore = "RED(pg-w3c): 実装待ち"]
 fn sys_actuator_term_ends_real_process() {
     let mut child = spawn_sleep();
     let pid = child.0.id();
@@ -662,7 +641,6 @@ fn sys_actuator_term_ends_real_process() {
 }
 
 #[test]
-#[ignore = "RED(pg-w3c): 実装待ち"]
 fn sys_actuator_kill_ends_real_process() {
     let mut child = spawn_sleep();
     let pid = child.0.id();
@@ -673,7 +651,6 @@ fn sys_actuator_kill_ends_real_process() {
 }
 
 #[test]
-#[ignore = "RED(pg-w3c): 実装待ち"]
 fn sys_actuator_failing_kill_bin_is_err() {
     let mut child = spawn_sleep();
     let pid = child.0.id();

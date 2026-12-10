@@ -76,6 +76,15 @@ pub fn set_freeze(scope_dir: &Path, frozen: bool) -> io::Result<()> {
     )
 }
 
+/// `scope_dir/cgroup.kill` に `1` を書く（scope 内の全プロセスを SIGKILL する）。
+/// ファイルが無ければ **Err**（作らない。cgroup v2 でない / scope が無い）。
+///
+/// # Errors
+/// 書けない・無いとき。
+pub fn kill_scope(scope_dir: &Path) -> io::Result<()> {
+    write_existing(&scope_dir.join("cgroup.kill"), "1\n")
+}
+
 /// `cgroup.freeze` を読む。読めない・`0`/`1` 以外は Err（false に潰さない）。
 ///
 /// # Errors

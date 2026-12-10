@@ -256,18 +256,20 @@ fn cmd_monitor() -> i32 {
             || !rep.resumed.is_empty()
             || !rep.memory_frozen.is_empty()
             || !rep.memory_thawed.is_empty()
+            || rep.escalation.is_some()
         {
             log_event(
                 &root,
                 &format!(
-                    "monitor: disk={:?} cause={:?} stopped={} resumed={} mem_frozen={} mem_thawed={} note={:?}",
+                    "monitor: disk={:?} cause={:?} stopped={} resumed={} mem_frozen={} mem_thawed={} note={:?} escalation={:?}",
                     rep.disk_event,
                     rep.cause,
                     rep.stopped.len(),
                     rep.resumed.len(),
                     rep.memory_frozen.len(),
                     rep.memory_thawed.len(),
-                    rep.note
+                    rep.note,
+                    rep.escalation
                 ),
             );
         }

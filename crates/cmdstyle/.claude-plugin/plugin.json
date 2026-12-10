@@ -1,0 +1,15 @@
+{
+  "name": "cmdstyle",
+  "version": "0.1.0",
+  "description": "Tells Claude (and its subagents) up front to write short, simple Bash commands: injects one short style guidance at SessionStart and SubagentStart. Never judges anything.",
+  "author": {
+    "name": "yukineko"
+  },
+  "keywords": [
+    "hooks",
+    "bash",
+    "style",
+    "subagent",
+    "rust"
+  ]
+}

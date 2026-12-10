@@ -1,0 +1,20 @@
+[package]
+name = "cmdstyle"
+version = "0.1.0"
+edition = "2021"
+rust-version.workspace = true
+license = "MIT"
+description = "Tells Claude (and its subagents) up front to write short, simple Bash commands: injects one short style guidance at SessionStart and SubagentStart. Never judges anything."
+
+[[bin]]
+name = "cmdstyle"
+path = "src/main.rs"
+
+[dependencies]
+serde_json = { workspace = true }
+
+[dev-dependencies]
+serde_json = { workspace = true }
+
+[lints]
+workspace = true

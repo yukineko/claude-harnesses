@@ -1219,6 +1219,30 @@
         "path": "crates/answerlang",
         "ref": "main"
       }
+    },
+    {
+      "name": "cmdstyle",
+      "description": "Tells Claude (and its subagents) up front to write short, simple Bash commands: injects one short style guidance at SessionStart and SubagentStart. Never judges anything.",
+      "version": "0.1.0",
+      "category": "quality",
+      "keywords": [
+        "hooks",
+        "bash",
+        "style",
+        "subagent",
+        "rust"
+      ],
+      "license": "MIT",
+      "homepage": "https://github.com/yukineko/claude-harnesses/tree/main/crates/cmdstyle",
+      "author": {
+        "name": "yukineko"
+      },
+      "source": {
+        "source": "git-subdir",
+        "url": "https://github.com/yukineko/claude-harnesses.git",
+        "path": "crates/cmdstyle",
+        "ref": "main"
+      }
     }
   ]
 }

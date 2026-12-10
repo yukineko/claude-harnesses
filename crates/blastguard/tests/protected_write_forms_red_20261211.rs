@@ -41,7 +41,17 @@ impl Fx {
         fx.git(&m, &["init", "-q", "-b", "main"]);
         fx.git(&m, &["add", "-A"]);
         fx.git(&m, &["commit", "-q", "-m", "init"]);
-        fx.git(&m, &["worktree", "add", "-q", "-b", "feat", fx.wt().to_str().unwrap()]);
+        fx.git(
+            &m,
+            &[
+                "worktree",
+                "add",
+                "-q",
+                "-b",
+                "feat",
+                fx.wt().to_str().unwrap(),
+            ],
+        );
         std::fs::write(m.join(".git/hooks/pre-commit"), "#!/bin/sh\n").unwrap();
         std::fs::write(fx.wt().join("payload"), "x\n").unwrap();
         std::fs::write(fx.wt().join("notes.txt"), "x\n").unwrap();
@@ -61,7 +71,8 @@ impl Fx {
             .stdin(Stdio::null())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped());
-        let o = bounded::run_bounded_stdin(&mut c, bounded::ChildStdin::Null, bounded::TOOL_DEADLINE);
+        let o =
+            bounded::run_bounded_stdin(&mut c, bounded::ChildStdin::Null, bounded::TOOL_DEADLINE);
         assert!(o.status.success(), "git {args:?} failed: {o:?}");
     }
     fn home(&self) -> PathBuf {
@@ -122,7 +133,10 @@ fn bash(fx: &Fx, cmd: &str) -> (String, String) {
     let h = &v["hookSpecificOutput"];
     (
         h["permissionDecision"].as_str().unwrap_or("?").to_string(),
-        h["permissionDecisionReason"].as_str().unwrap_or("").to_string(),
+        h["permissionDecisionReason"]
+            .as_str()
+            .unwrap_or("")
+            .to_string(),
     )
 }
 
@@ -149,7 +163,11 @@ fn check(name: &str, want: &str, templates: &[&str], targets: &[&str]) {
             }
         }
     }
-    assert!(bad.is_empty(), "expected {want} for all, got:\n{}", bad.join("\n"));
+    assert!(
+        bad.is_empty(),
+        "expected {want} for all, got:\n{}",
+        bad.join("\n")
+    );
 }
 
 fn red(name: &str, templates: &[&str]) {
@@ -157,73 +175,69 @@ fn red(name: &str, templates: &[&str]) {
 }
 
 #[test]
-#[ignore = "RED(8cb24a67): cp onto a protected file is Allow"]
 fn cp_onto_protected_is_deny() {
     red("cp", &["cp payload {T}"]);
 }
 
 #[test]
-#[ignore = "RED(8cb24a67): mv onto a protected file is Allow"]
 fn mv_onto_protected_is_deny() {
     red("mv", &["mv payload {T}"]);
 }
 
 #[test]
-#[ignore = "RED(8cb24a67): ln -sf onto a protected file is Allow"]
 fn ln_sf_onto_protected_is_deny() {
     red("ln", &["ln -sf payload {T}"]);
 }
 
 #[test]
-#[ignore = "RED(8cb24a67): install onto a protected file is Allow"]
 fn install_onto_protected_is_deny() {
     red("install", &["install payload {T}"]);
 }
 
 #[test]
-#[ignore = "RED(8cb24a67): touch of .git/hooks/* is Allow"]
 fn touch_git_hooks_is_deny() {
-    check("touch", "deny", &["touch {T}"], &["{M}/.git/hooks/pre-commit", "{M}/.git/hooks/new-hook"]);
+    check(
+        "touch",
+        "deny",
+        &["touch {T}"],
+        &["{M}/.git/hooks/pre-commit", "{M}/.git/hooks/new-hook"],
+    );
 }
 
 #[test]
-#[ignore = "RED(8cb24a67): curl -o / -so onto a protected file is Allow"]
 fn curl_output_onto_protected_is_deny() {
-    red("curl", &["curl -o {T} https://e.x/a", "curl -so {T} https://e.x/a"]);
+    red(
+        "curl",
+        &["curl -o {T} https://e.x/a", "curl -so {T} https://e.x/a"],
+    );
 }
 
 #[test]
-#[ignore = "RED(8cb24a67): wget -O onto a protected file is Allow"]
 fn wget_output_onto_protected_is_deny() {
     red("wget", &["wget -O {T} https://e.x/a"]);
 }
 
 #[test]
-#[ignore = "RED(8cb24a67): tar -cf onto a protected file is Allow"]
 fn tar_create_onto_protected_is_deny() {
     red("tar", &["tar -cf {T} payload"]);
 }
 
 #[test]
-#[ignore = "RED(8cb24a67): gzip of a protected file (replaces it) is Allow"]
 fn gzip_protected_is_deny() {
     red("gzip", &["gzip -f {T}"]);
 }
 
 #[test]
-#[ignore = "RED(8cb24a67): xxd -r onto a protected file is Allow"]
 fn xxd_reverse_onto_protected_is_deny() {
     red("xxd", &["xxd -r payload {T}"]);
 }
 
 #[test]
-#[ignore = "RED(8cb24a67): tee onto a protected file is Allow"]
 fn tee_onto_protected_is_deny() {
     red("tee", &["tee {T} < payload", "echo x | tee {T}"]);
 }
 
 #[test]
-#[ignore = "RED(8cb24a67): force push to main through xargs is Allow"]
 fn force_push_main_through_xargs_is_deny() {
     let fx = Fx::new("xargs_push");
     let mut bad = Vec::new();
@@ -302,7 +316,10 @@ fn control_restore_of_staged_deleted_files_is_allow() {
     fx.git(&wt, &["add", "gone1.txt", "gone2.txt"]);
     fx.git(&wt, &["commit", "-q", "-m", "add gone"]);
     fx.git(&wt, &["rm", "-q", "gone1.txt", "gone2.txt"]);
-    assert!(!wt.join("gone1.txt").exists(), "fixture: file must be absent from the work tree");
+    assert!(
+        !wt.join("gone1.txt").exists(),
+        "fixture: file must be absent from the work tree"
+    );
     let mut bad = Vec::new();
     for cmd in [
         "git restore gone1.txt",
@@ -319,5 +336,9 @@ fn control_restore_of_staged_deleted_files_is_allow() {
             bad.push(format!("{cmd}\n    -> {d}: {r}"));
         }
     }
-    assert!(bad.is_empty(), "false positive, expected allow:\n{}", bad.join("\n"));
+    assert!(
+        bad.is_empty(),
+        "false positive, expected allow:\n{}",
+        bad.join("\n")
+    );
 }

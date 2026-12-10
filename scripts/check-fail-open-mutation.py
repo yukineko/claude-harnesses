@@ -209,21 +209,18 @@ SCENARIOS = [
     ),
     Scenario(
         crate="parallelguard",
-        file_rel="crates/parallelguard/src/model.rs",
+        file_rel="crates/parallelguard/src/ledger.rs",
         description=(
-            "acquire(): delete the cap check, so a class that already holds "
-            "`cap` live slots is admitted anyway — the width limit this gate "
-            "exists to enforce, removed."
+            "Ledger::acquire(): delete the subagent admission-limit check, so a "
+            "machine-wide ledger already holding `limit` live slots admits "
+            "another subagent anyway — the width limit this gate enforces, removed."
         ),
-        old="        if live >= cap {\n"
-        "            return Decision::Deny(deny_reason(class, live, cap));\n"
-        "        }\n",
+        old='            if live >= limit.max(1) as usize {\n                return Admit::Deny(format!(\n                    "subagent の同時起動上限に達しています（稼働中 {live} / 上限 {limit}。負荷から動的に決まる値）。\\\n                     稼働中の subagent が終わってから再試行してください。"\n                ));\n            }\n',
         new="",
-        # Evidence (rev 91046d26, 2026-11-14) for the behaviourally identical
-        # `if false` wrapper: RED targets bin parallelguard, concurrency,
-        # hook_contract (all pass unmutated). concurrency: mutated exit 101.
-        # Re-observed for this deletion mutant at the merge.
-        tests=("--test", "concurrency"),
+        # Replaces the model.rs scenario: model.rs (Bash in-flight pool) was
+        # deleted by the pg-wire redesign (user ruling 2026-12-10). Evidence
+        # for this deletion mutant is recorded in the commit that added it.
+        tests=("--test", "subagent_ledger", "--test", "pg_wire_red_20261210"),
     ),
     Scenario(
         crate="mutategate",

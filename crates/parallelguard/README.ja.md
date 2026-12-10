@@ -31,6 +31,15 @@ SessionStart|UserPromptSubmit|Stop   -> parallelguard boundary        死んだ�
 3. `Task` / `Agent` だけが台帳を消費する。slot 数の上限は測定した負荷から動的に決まる
    （`src/load.rs` の `admission_limit`。低負荷〈PSI が全て 20 未満かつ MemAvailable 4GiB 以上、試行値〉なら上限なし、それ以外は常に 1 以上）。全セッション共通なので、別セッションの
    subagent も同じ枠を使う。`tool_use_id` が無い subagent 起動は deny。
+   slot は台帳ではなく **lock** として扱い、実体を観測して判定する（ユーザー裁定 2026-12-10
+   「台帳をあてにせずprocessをみる。台帳ではなくlock扱いにする」「lockはあくまで起動中で、あとは
+   processをみればいいはず」）。slot ごとに `session_dir`（payload の `transcript_path` から `.jsonl` を
+   除いたもの）を記録し、回収のたびに (1) owner 死亡なら解放、(2) `session_dir/subagents/` の meta.json
+   （agent_id 既知なら `agent-<id>.meta.json`、不明なら `toolUseId` 走査）が `"finished": true` なら解放、
+   (3) 該当 meta が無ければ登録から 30 秒以内は生存・超えたら解放、(4) meta があり finished でなければ
+   生存（TTL なし）、(5) meta 破損・`subagents/` 読めずは生存（制限側）、(6) `session_dir` の無い slot は
+   従来どおり owner と TTL。観測事実: SubagentStop は `hook_cancelled` になることがあり、subagent は
+   OS プロセスではない。SubagentStop / PostToolUse の解放は補助である。
 4. **セッション横断 FIFO 待ち行列**（`src/queue.rs`、状態は `$STATE_DIR/queue/queue.json`、key は `session_id`）。
    過負荷で deny するときは、そのセッションを列の末尾に並べてから deny する（理由に「順番待ち」「再試行」、
    前に並ぶ人数つき）。負荷が戻ったあとは、列が空なら従来どおり、先頭なら ticket を外して従来どおり通し、

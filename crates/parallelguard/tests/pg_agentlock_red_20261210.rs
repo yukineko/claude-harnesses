@@ -113,7 +113,6 @@ fn take(l: &Ledger, id: &str, sd: &Path, now: u64) {
 // ───────────────────────── lib: 規則 2（finished meta）─────────────────────────
 
 #[test]
-#[ignore = "RED(pg-agentlock): 実装待ち"]
 fn finished_meta_releases_slot_agent_id_unknown_scan() {
     let (_d, l) = ledger();
     let sd = session_dir();
@@ -128,7 +127,6 @@ fn finished_meta_releases_slot_agent_id_unknown_scan() {
 }
 
 #[test]
-#[ignore = "RED(pg-agentlock): 実装待ち"]
 fn finished_meta_releases_slot_agent_id_known() {
     let (_d, l) = ledger();
     let sd = session_dir();
@@ -139,7 +137,6 @@ fn finished_meta_releases_slot_agent_id_known() {
 }
 
 #[test]
-#[ignore = "RED(pg-agentlock): 実装待ち"]
 fn finished_meta_of_other_tool_use_id_does_not_release() {
     let (_d, l) = ledger();
     let sd = session_dir();
@@ -150,7 +147,6 @@ fn finished_meta_of_other_tool_use_id_does_not_release() {
 }
 
 #[test]
-#[ignore = "RED(pg-agentlock): 実装待ち"]
 fn other_finished_meta_does_not_release_my_running_slot_for_hours() {
     let (_d, l) = ledger();
     let sd = session_dir();
@@ -163,7 +159,6 @@ fn other_finished_meta_does_not_release_my_running_slot_for_hours() {
 // ───────────────────────── lib: 規則 3（meta がまだ無い）─────────────────────────
 
 #[test]
-#[ignore = "RED(pg-agentlock): 実装待ち"]
 fn no_meta_within_30s_is_alive() {
     let (_d, l) = ledger();
     let sd = session_dir();
@@ -172,7 +167,6 @@ fn no_meta_within_30s_is_alive() {
 }
 
 #[test]
-#[ignore = "RED(pg-agentlock): 実装待ち"]
 fn no_meta_after_31s_is_released() {
     let (_d, l) = ledger();
     let sd = session_dir();
@@ -185,7 +179,6 @@ fn no_meta_after_31s_is_released() {
 }
 
 #[test]
-#[ignore = "RED(pg-agentlock): 実装待ち"]
 fn no_meta_and_missing_subagents_dir_follows_the_30s_rule() {
     // subagents/ ディレクトリ自体がまだ無い（起動直後）= 「meta が無い」と同じ。
     let (_d, l) = ledger();
@@ -199,7 +192,6 @@ fn no_meta_and_missing_subagents_dir_follows_the_30s_rule() {
 // ───────────────────────── lib: 規則 4（finished 無し = 生存）─────────────────────────
 
 #[test]
-#[ignore = "RED(pg-agentlock): 実装待ち"]
 fn running_meta_is_alive_for_a_day_while_owner_lives() {
     let (_d, l) = ledger();
     let sd = session_dir();
@@ -210,7 +202,6 @@ fn running_meta_is_alive_for_a_day_while_owner_lives() {
 }
 
 #[test]
-#[ignore = "RED(pg-agentlock): 実装待ち"]
 fn finished_false_is_treated_as_running() {
     let (_d, l) = ledger();
     let sd = session_dir();
@@ -222,7 +213,6 @@ fn finished_false_is_treated_as_running() {
 // ───────────────────────── lib: 規則 5（壊れ / 読めない = 生存）─────────────────────────
 
 #[test]
-#[ignore = "RED(pg-agentlock): 実装待ち"]
 fn corrupt_meta_is_alive() {
     let (_d, l) = ledger();
     let sd = session_dir();
@@ -233,7 +223,6 @@ fn corrupt_meta_is_alive() {
 }
 
 #[test]
-#[ignore = "RED(pg-agentlock): 実装待ち"]
 fn unreadable_subagents_dir_is_alive() {
     let (_d, l) = ledger();
     let sd = session_dir();
@@ -244,7 +233,6 @@ fn unreadable_subagents_dir_is_alive() {
 }
 
 #[test]
-#[ignore = "RED(pg-agentlock): 実装待ち"]
 fn corrupt_meta_does_not_survive_owner_death() {
     let (_d, l) = ledger();
     let sd = session_dir();
@@ -259,7 +247,6 @@ fn corrupt_meta_does_not_survive_owner_death() {
 // ───────────────────────── lib: 規則 1（owner 死亡）─────────────────────────
 
 #[test]
-#[ignore = "RED(pg-agentlock): 実装待ち"]
 fn dead_owner_releases_even_with_running_meta() {
     let (_d, l) = ledger();
     let sd = session_dir();
@@ -271,7 +258,6 @@ fn dead_owner_releases_even_with_running_meta() {
 }
 
 #[test]
-#[ignore = "RED(pg-agentlock): 実装待ち"]
 fn live_owner_with_running_meta_is_kept() {
     // 対照: 同じ構成で owner が生きていれば残る（owner 死亡の効果だけを分離する）。
     let (_d, l) = ledger();
@@ -284,7 +270,6 @@ fn live_owner_with_running_meta_is_kept() {
 // ───────────────────────── lib: 規則 6（session_dir 無し = 従来どおり）─────────────────────────
 
 #[test]
-#[ignore = "RED(pg-agentlock): 実装待ち"]
 fn without_session_dir_ttl_and_owner_still_apply() {
     let (_d, l) = ledger();
     assert!(allowed(&l.acquire_in(&req("t1"), None, 4, T0)));
@@ -311,7 +296,6 @@ fn without_session_dir_ttl_and_owner_still_apply() {
 // ───────────────────────── lib: 規則 7（SubagentStop 無しで枠が空く）─────────────────────────
 
 #[test]
-#[ignore = "RED(pg-agentlock): 実装待ち"]
 fn slot_frees_without_any_subagent_stop_limit_one() {
     let (_d, l) = ledger();
     let sd = session_dir();
@@ -343,7 +327,6 @@ fn slot_frees_without_any_subagent_stop_limit_one() {
 }
 
 #[test]
-#[ignore = "RED(pg-agentlock): 実装待ち"]
 fn slot_frees_when_launch_never_produces_meta() {
     let (_d, l) = ledger();
     let sd = session_dir();
@@ -461,7 +444,6 @@ impl Env {
 }
 
 #[test]
-#[ignore = "RED(pg-agentlock): 実装待ち"]
 fn bin_second_agent_is_denied_while_first_has_no_meta_yet() {
     let e = env();
     assert!(is_allow(&e.gate("t1", true)));
@@ -470,7 +452,6 @@ fn bin_second_agent_is_denied_while_first_has_no_meta_yet() {
 }
 
 #[test]
-#[ignore = "RED(pg-agentlock): 実装待ち"]
 fn bin_finished_meta_frees_slot_without_subagent_stop() {
     let e = env();
     assert!(is_allow(&e.gate("t1", true)));
@@ -482,7 +463,6 @@ fn bin_finished_meta_frees_slot_without_subagent_stop() {
 }
 
 #[test]
-#[ignore = "RED(pg-agentlock): 実装待ち"]
 fn bin_running_meta_keeps_slot_locked() {
     let e = env();
     assert!(is_allow(&e.gate("t1", true)));
@@ -492,7 +472,6 @@ fn bin_running_meta_keeps_slot_locked() {
 }
 
 #[test]
-#[ignore = "RED(pg-agentlock): 実装待ち"]
 fn bin_other_tool_use_id_finished_meta_does_not_free_slot() {
     let e = env();
     assert!(is_allow(&e.gate("t1", true)));
@@ -501,7 +480,6 @@ fn bin_other_tool_use_id_finished_meta_does_not_free_slot() {
 }
 
 #[test]
-#[ignore = "RED(pg-agentlock): 実装待ち"]
 fn bin_corrupt_meta_keeps_slot_locked() {
     let e = env();
     assert!(is_allow(&e.gate("t1", true)));
@@ -510,7 +488,6 @@ fn bin_corrupt_meta_keeps_slot_locked() {
 }
 
 #[test]
-#[ignore = "RED(pg-agentlock): 実装待ち"]
 fn bin_payload_without_transcript_path_keeps_legacy_behavior() {
     // 規則 6: transcript_path 無しの slot は従来どおり。panic も誤解放もしない。
     let e = env();

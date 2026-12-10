@@ -159,6 +159,15 @@ fn read_payload() -> Result<serde_json::Value, String> {
     }
 }
 
+/// `transcript_path`（`.../<session_id>.jsonl`）から `.jsonl` を除いたセッションディレクトリ。
+fn session_dir_of(transcript_path: &str) -> Option<std::path::PathBuf> {
+    let stem = transcript_path.strip_suffix(".jsonl")?;
+    if stem.is_empty() {
+        return None;
+    }
+    Some(std::path::PathBuf::from(stem))
+}
+
 fn field<'a>(v: &'a serde_json::Value, key: &str) -> &'a str {
     v.get(key).and_then(|x| x.as_str()).unwrap_or("")
 }
@@ -341,7 +350,10 @@ fn admit_after_queue(
         tool_use_id,
         owner_pid: owner,
     };
-    match ledger_at(&state_dir()).acquire(&req, limit, now_secs()) {
+    // slot の実体（subagent の meta.json）を観測する場所。`transcript_path` が無ければ None
+    // （その slot は従来どおり owner と TTL だけで判定される）。
+    let session_dir = session_dir_of(field(payload, "transcript_path"));
+    match ledger_at(&state_dir()).acquire_in(&req, session_dir.as_deref(), limit, now_secs()) {
         Admit::Allow => ToolDecision::Allow,
         Admit::Deny(r) => ToolDecision::Deny(r),
     }

@@ -43,12 +43,18 @@ build freeze = memory PSI >= 60 で freeze、< 20 で thaw。kill = PSI >= 90 �
   読めないなら生存（制限側）。(6) `session_dir` の無い slot は従来どおり owner と TTL。
   観測事実: SubagentStop hook は `hook_cancelled` になることがあり、subagent は OS プロセスではない。
   したがって SubagentStop / PostToolUse による解放は早期解放の補助であり、それが来なくても枠は空く。
-- `rustc_token`: `rustc-wrapper` 用のマシン全体トークン（flock / abstract unix socket）。
-  上限は env `PARALLELGUARD_RUSTC_TOKENS` か負荷由来の値。rustc の stdio は cargo へそのまま流す。
-  トークン機構が使えないときは、上限なしでは走らせない（`Held::Unenforced` は廃止）。`/proc` を走査して
-  同時 1 本に縮退し、自分より古い wrapper（`/proc/<pid>/stat` の starttime で比較し、同じなら pid が小さい方が古い。
-  stat が読めない他の wrapper は古いとみなす）が生きている間は待つ。`/proc` が走査できない場合も待つ。
-  procscan の待ちは `PARALLELGUARD_RUSTC_WAIT_TIMEOUT_SECS`（既定 600 秒）で打ち切り、rustc を起動せず exit 124 で終わる。
+- `rustc_token`: `rustc-wrapper` 用のマシン全体の同時 rustc 数制限。**lock ファイルも abstract socket も使わず、
+  `/proc` を走査して決める**（ユーザー裁定 2026-12-10「lockはあくまで起動中で、あとはprocessをみればいいはず」）。
+  `may_run(proc_root, self_pid, limit) -> Determination<bool>`: 生きている `parallelguard rustc-wrapper`
+  （自分を含む）を古い順（`/proc/<pid>/stat` の starttime、同じなら pid が小さい方が古い）に並べ、上位 limit 本に
+  自分が入っていれば `Known(true)`。stat が読めない他の wrapper は古いとみなし、自分の stat が読めなければ自分を
+  最も新しいとみなす。`/proc` が読めない、または wrapper か判定できない pid があり、先行 wrapper が limit 本に
+  達したと確認できないときは `Undetermined`（待つ）。wrapper は起動から rustc の終了まで自身が `/proc` に
+  見えているので別途 lock は要らず、SIGKILL 等の不正終了も `/proc` から消えて数から外れる。
+  上限は env `PARALLELGUARD_RUSTC_TOKENS` か負荷由来の値（`PARALLELGUARD_RUSTC_TOKEN_MODE=procscan` は limit を 1 に固定）。
+  `may_run` が `Known(true)` になるまで 200ms 間隔で poll する。`PARALLELGUARD_PROC_ROOT` は常に尊重する。
+  すべての待ちは `PARALLELGUARD_RUSTC_WAIT_TIMEOUT_SECS`（既定 600 秒）で打ち切り、rustc を起動せず exit 124 で終わる。
+  rustc の stdio は cargo へそのまま流す。`other_wrappers_running` は limit=1 のときの `may_run` の逆。
 - `cgroup`: build scope の freeze/thaw 判定（ヒステリシス、測定不能時は thawed→Freeze・frozen→Hold）、
   `memory.high` の書き込み（既存ファイルのみ、無ければ Err）、frozen scope の列挙。
 - `escalation`: 持続的な高負荷の判定（窓・最小サンプル数・カバレッジ）、kill 対象の選択

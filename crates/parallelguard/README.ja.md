@@ -80,15 +80,17 @@ parallelguard --protects   # PROTECTS / AGAINST / GROUNDS の保護宣言を表�
 ```
 
 `rustc-wrapper` サブコマンド（cargo の `build.rustc-wrapper`）は、マシン全体の同時 rustc 数を
-flock トークンで抑える（待つだけで deny しない）。トークン機構が壊れたときは上限なしで走らず、
-同時 1 本に縮退する（fallback flock → abstract socket → `/proc` 走査）。最終段の `/proc` 走査は
-「自分より古い（starttime、同値は pid が小さい方）他の `parallelguard rustc-wrapper` が
-いなくなるまで待つ」で、走査できない・cmdline が読めない・古さ不明は「いる」側に倒して待つ
-（待機者同士の相互待ちは古さの全順序で回避）。待ちには上限があり（既定 600 秒、
-`PARALLELGUARD_RUSTC_WAIT_TIMEOUT_SECS` で上書き。正の整数でない値は既定）、到達したら rustc を
+`/proc` 走査で抑える（待つだけで deny しない。**lock ファイルも socket も使わない**）。生きている
+`parallelguard rustc-wrapper`（自分を含む）を古い順（starttime、同値は pid が小さい方が古い）に並べ、
+上位 N 本に自分が入るまで 200ms 間隔で待つ。wrapper は rustc の終了まで自身が `/proc` に見えているので
+別途 lock は要らず、SIGKILL 等で死んだプロセスは `/proc` から消えて自動で数から外れる
+（ユーザー裁定 2026-12-10「lockはあくまで起動中で、あとはprocessをみればいいはず」）。
+走査できない・cmdline が読めない・古さ不明は「先行 wrapper がいる」側に倒して待つ（待機者同士の相互待ちは
+古さの全順序で回避）。N は `PARALLELGUARD_RUSTC_TOKENS` か負荷由来の値。すべての待ちには上限があり
+（既定 600 秒、`PARALLELGUARD_RUSTC_WAIT_TIMEOUT_SECS` で上書き。正の整数でない値は既定）、到達したら rustc を
 起動せず stderr に「parallelguard: rustc-wrapper が N 秒待っても先行 wrapper が終わらない」と出して
-非 0（124）で終了する。`PARALLELGUARD_RUSTC_TOKEN_MODE=procscan` で
-この最終段を強制できる（`PARALLELGUARD_PROC_ROOT` で走査 root を差し替え）。
+非 0（124）で終了する。`PARALLELGUARD_RUSTC_TOKEN_MODE=procscan` は N を 1 に固定する
+（`PARALLELGUARD_PROC_ROOT` は常に尊重され、走査 root を差し替えられる）。
 
 enablement は `scripts/parked-plugins.json` の裁定により parked のまま（配線を入れても、
 `~/.claude/settings.json` で有効化されるまで hook は発火しない）。

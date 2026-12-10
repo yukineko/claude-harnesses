@@ -514,40 +514,39 @@ fn render_status_at(root: &Path, s: &LoadSample) -> String {
     out
 }
 
-/// `rustc-wrapper` subcommand. Token dir = `$PARALLELGUARD_RUSTC_TOKEN_DIR`, else
-/// `<state_dir>/rustc-tokens`. Limit = `$PARALLELGUARD_RUSTC_TOKENS` when it parses
+/// `rustc-wrapper` subcommand. Lock files are not used: the wrapper waits until the live
+/// `parallelguard rustc-wrapper` processes in `/proc` (oldest first) include itself in the top N
+/// ([`parallelguard::rustc_token::may_run`]). N = `$PARALLELGUARD_RUSTC_TOKENS` when it parses
 /// to a positive integer, else [`parallelguard::rustc_token::token_limit`] from the
 /// current machine sample (unmeasurable → 1). An unparseable override falls back
-/// to the measured limit, never to "unlimited".
+/// to the measured limit, never to "unlimited". `$PARALLELGUARD_RUSTC_TOKEN_MODE=procscan`
+/// pins N to 1. The scanned root is always `$PARALLELGUARD_PROC_ROOT` (default `/proc`).
+/// Every wait is bounded by `$PARALLELGUARD_RUSTC_WAIT_TIMEOUT_SECS` (default 600); on
+/// reaching it rustc is not started and the exit code is 124.
 fn cmd_rustc_wrapper() -> i32 {
     use parallelguard::rustc_token::{run_wrapper, token_limit, TokenPool};
     let argv: Vec<std::ffi::OsString> = std::env::args_os().skip(2).collect();
-    let dir = std::env::var_os("PARALLELGUARD_RUSTC_TOKEN_DIR")
-        .map(std::path::PathBuf::from)
-        .unwrap_or_else(|| state_dir().join("rustc-tokens"));
-    let limit = std::env::var("PARALLELGUARD_RUSTC_TOKENS")
-        .ok()
-        .and_then(|v| v.trim().parse::<u32>().ok())
-        .filter(|n| *n > 0)
-        .unwrap_or_else(|| {
-            let s = parallelguard::load::sample_now();
-            token_limit(s.cores, s.mem_available_kib)
-        });
-    // `PARALLELGUARD_RUSTC_TOKEN_MODE=procscan`: flock/socket を使わず /proc 走査だけで待つ
-    // （壊れた機構の最終段をそのまま動かすための強制。root は `PARALLELGUARD_PROC_ROOT`）。
+    let root = std::env::var_os("PARALLELGUARD_PROC_ROOT").map_or_else(
+        || std::path::PathBuf::from("/proc"),
+        std::path::PathBuf::from,
+    );
     let pool = if std::env::var("PARALLELGUARD_RUSTC_TOKEN_MODE").as_deref() == Ok("procscan") {
-        let root = std::env::var_os("PARALLELGUARD_PROC_ROOT").map_or_else(
-            || std::path::PathBuf::from("/proc"),
-            std::path::PathBuf::from,
-        );
         TokenPool::open_procscan_only(&root)
     } else {
-        TokenPool::open(&dir, limit)
-    }
-    .with_procscan_timeout(parallelguard::rustc_token::procscan_timeout_from(
+        let limit = std::env::var("PARALLELGUARD_RUSTC_TOKENS")
+            .ok()
+            .and_then(|v| v.trim().parse::<u32>().ok())
+            .filter(|n| *n > 0)
+            .unwrap_or_else(|| {
+                let s = parallelguard::load::sample_now();
+                token_limit(s.cores, s.mem_available_kib)
+            });
+        TokenPool::open_scan(&root, limit)
+    };
+    let timeout = parallelguard::rustc_token::procscan_timeout_from(
         std::env::var("PARALLELGUARD_RUSTC_WAIT_TIMEOUT_SECS")
             .ok()
             .as_deref(),
-    ));
-    run_wrapper(&pool, &argv)
+    );
+    run_wrapper(&pool, timeout, &argv)
 }

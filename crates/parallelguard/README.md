@@ -34,15 +34,17 @@ are not counted. See `README.ja.md` for the full description.
 * `parallelguard status` prints the load sample, the admission limit (unbounded under low load: all PSI some avg10 < 20 and MemAvailable >= 4 GiB, trial thresholds) and the ledger
   live count (UNKNOWN when unreadable); `parallelguard --protects` prints the
   protection statement.
-* `rustc-wrapper` (cargo `build.rustc-wrapper`): caps machine-wide concurrent rustc via
-  flock tokens (waits, never denies). If the token mechanism is broken it never runs
-  unlimited: it degrades to one at a time (fallback flock -> abstract socket -> `/proc`
-  scan). The `/proc` scan waits until no OLDER other `parallelguard rustc-wrapper`
-  exists (age = `/proc/<pid>/stat` starttime, ties broken by smaller pid; this total
-  order prevents waiters deadlocking on each other). Unscannable root, unreadable
-  cmdline or unknown age all resolve to "wait". `PARALLELGUARD_RUSTC_TOKEN_MODE=procscan`
-  The wait is bounded (default 600 s, `PARALLELGUARD_RUSTC_WAIT_TIMEOUT_SECS`; a
-  non-positive-integer value uses the default): on timeout rustc is NOT started, a
-  message is printed to stderr and the wrapper exits 124.
-  `PARALLELGUARD_RUSTC_TOKEN_MODE=procscan`
-  forces this stage (`PARALLELGUARD_PROC_ROOT` overrides the scan root).
+* `rustc-wrapper` (cargo `build.rustc-wrapper`): caps machine-wide concurrent rustc by
+  scanning `/proc` (waits, never denies). **No lock file and no socket.** It orders the
+  live `parallelguard rustc-wrapper` processes (itself included) oldest first (age =
+  `/proc/<pid>/stat` starttime, ties broken by smaller pid) and waits, polling every
+  200 ms, until it is within the first N. The wrapper stays visible in `/proc` until
+  rustc exits, so no separate lock is needed, and a SIGKILLed process vanishes from
+  `/proc` on its own (user ruling 2026-12-10: lock only during launch, then observe
+  processes). Unscannable root, unreadable cmdline or unknown age all resolve to "wait".
+  N = `PARALLELGUARD_RUSTC_TOKENS` or a load-derived value;
+  `PARALLELGUARD_RUSTC_TOKEN_MODE=procscan` pins N to 1. `PARALLELGUARD_PROC_ROOT`
+  (default `/proc`) is always honoured. Every wait is bounded (default 600 s,
+  `PARALLELGUARD_RUSTC_WAIT_TIMEOUT_SECS`; a non-positive-integer value uses the
+  default): on timeout rustc is NOT started, a message is printed to stderr and the
+  wrapper exits 124.

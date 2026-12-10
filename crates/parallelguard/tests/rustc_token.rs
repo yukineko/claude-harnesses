@@ -3,12 +3,10 @@
 //! 性質で固定する（閾値の具体値は発明しない）:
 //! - `token_limit` は常に >= 1、測れなければ 1、コア・メモリが増えても減らない
 //! - 上限超過は deny ではなく **待機**し、解放後に進む
-//! - トークン機構が壊れたら（ロックファイル作成不能）**同時 1 本**に縮退
 //! - wrapper は子の終了コードをそのまま返す
 //!
 //! バイナリ側 I/F: `parallelguard rustc-wrapper <rustc> <args...>`（cargo は
-//! `wrapper rustc args...` で呼ぶ）。環境変数 `PARALLELGUARD_RUSTC_TOKEN_DIR`（ロックの置き場）と
-//! `PARALLELGUARD_RUSTC_TOKENS`（N の明示上書き。テスト用）。
+//! `wrapper rustc args...` で呼ぶ）。環境変数 `PARALLELGUARD_RUSTC_TOKENS`（N の明示上書き。テスト用）。
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
@@ -16,7 +14,6 @@ use parallelguard::rustc_token::{run_wrapper, token_limit, TokenPool};
 use std::ffi::OsString;
 use std::path::Path;
 use std::process::{Command, Stdio};
-use std::sync::mpsc;
 use std::time::Duration;
 
 /// このファイルのテストを直列化する。flock の fd は fork〜exec の間だけ子に引き継がれるため、
@@ -32,6 +29,8 @@ fn serial() -> std::sync::MutexGuard<'static, ()> {
 }
 
 const BIN: &str = env!("CARGO_BIN_EXE_parallelguard");
+/// run_wrapper の待ち上限（このテストでは待たない）。
+const T: Duration = Duration::from_secs(30);
 const GIB: u64 = 1024 * 1024;
 
 #[test]
@@ -70,99 +69,29 @@ fn token_limit_is_monotonic_in_cores_and_memory() {
 }
 
 #[test]
-fn pool_has_requested_limit_and_zero_is_clamped_to_one() {
-    let _serial = serial();
-    let d = tempfile::tempdir().unwrap();
-    let p = TokenPool::open(d.path(), 3);
-    assert_eq!(p.effective_limit(), 3);
-    assert!(!p.is_degraded());
-    let p0 = TokenPool::open(d.path(), 0);
-    assert_eq!(p0.effective_limit(), 1);
-}
-
-#[test]
-fn try_acquire_stops_at_limit_and_drop_releases() {
-    let _serial = serial();
-    let d = tempfile::tempdir().unwrap();
-    let p = TokenPool::open(d.path(), 2);
-    let a = p.try_acquire().expect("1 個目");
-    let b = p.try_acquire().expect("2 個目");
-    assert!(p.try_acquire().is_none(), "3 個目は空きが無い");
-    drop(a);
-    let c = p.try_acquire();
-    assert!(c.is_some(), "解放後は取れる");
-    drop((b, c));
-}
-
-#[test]
-fn exceeding_the_limit_waits_instead_of_denying() {
-    let _serial = serial();
-    let d = tempfile::tempdir().unwrap();
-    let dir = d.path().to_path_buf();
-    let p = TokenPool::open(&dir, 1);
-    let held = p.acquire();
-    let (tx, rx) = mpsc::channel();
-    let t = std::thread::spawn(move || {
-        let p2 = TokenPool::open(&dir, 1);
-        let _t = p2.acquire(); // 待つ
-        tx.send(()).unwrap();
-    });
-    assert!(
-        rx.recv_timeout(Duration::from_millis(400)).is_err(),
-        "保持中は進めない"
-    );
-    drop(held);
-    assert!(
-        rx.recv_timeout(Duration::from_secs(10)).is_ok(),
-        "解放後に進む（deny ではなく待機）"
-    );
-    t.join().unwrap();
-}
-
-#[test]
-fn broken_token_dir_degrades_to_one_at_a_time() {
-    let _serial = serial();
-    // 対照: 健全なら縮退しない
-    let ok = tempfile::tempdir().unwrap();
-    assert!(!TokenPool::open(ok.path(), 4).is_degraded());
-
-    let d = tempfile::tempdir().unwrap();
-    let blocker = d.path().join("blocker");
-    std::fs::write(&blocker, b"x").unwrap();
-    let p = TokenPool::open(&blocker.join("tokens"), 4);
-    assert!(p.is_degraded());
-    assert_eq!(p.effective_limit(), 1);
-    let first = p.try_acquire();
-    assert!(first.is_some(), "縮退しても 1 本は走れる（deny しない）");
-    assert!(p.try_acquire().is_none(), "同時 1 本");
-    drop(first);
-}
-
-#[test]
 fn run_wrapper_passes_through_exit_code() {
     let _serial = serial();
     let d = tempfile::tempdir().unwrap();
-    let p = TokenPool::open(d.path(), 2);
+    let p = TokenPool::open_scan(d.path(), 2);
     let argv =
         |code: &str| -> Vec<OsString> { ["sh", "-c", code].iter().map(OsString::from).collect() };
-    assert_eq!(run_wrapper(&p, &argv("exit 0")), 0);
-    assert_eq!(run_wrapper(&p, &argv("exit 7")), 7);
+    assert_eq!(run_wrapper(&p, T, &argv("exit 0")), 0);
+    assert_eq!(run_wrapper(&p, T, &argv("exit 7")), 7);
     // 起動できない子は 0 にならない
     let missing = vec![OsString::from("/no/such/rustc")];
-    assert_ne!(run_wrapper(&p, &missing), 0);
-    // 実行後にトークンが残っていない
+    assert_ne!(run_wrapper(&p, T, &missing), 0);
+    // 実行後も状態が残らない（lock を持たないので、走った後も判定は変わらない）
     let a = p.try_acquire();
     let b = p.try_acquire();
     assert!(
         a.is_some() && b.is_some(),
-        "wrapper 終了後にトークンが返っている"
+        "wrapper 終了後も走れる判定のまま"
     );
 }
 
-fn wrapper(dir: &Path, tokens: &str, script: &str) -> std::process::Child {
+fn wrapper(_dir: &Path, tokens: &str, script: &str) -> std::process::Child {
     Command::new(BIN)
         .args(["rustc-wrapper", "sh", "-c", script])
-        .env("PARALLELGUARD_RUSTC_TOKEN_DIR", dir)
         .env("PARALLELGUARD_RUSTC_TOKENS", tokens)
         .stdin(Stdio::null())
         .stdout(Stdio::null())
@@ -206,14 +135,4 @@ fn binary_subcommand_serializes_when_limit_is_one() {
         ["s", "e", "s", "e", "s", "e"],
         "重なって走っていない"
     );
-}
-
-#[test]
-fn binary_subcommand_with_broken_token_dir_still_runs_and_passes_exit_code() {
-    let _serial = serial();
-    let d = tempfile::tempdir().unwrap();
-    let blocker = d.path().join("blocker");
-    std::fs::write(&blocker, b"x").unwrap();
-    let mut c = wrapper(&blocker.join("tok"), "4", "exit 5");
-    assert_eq!(c.wait().unwrap().code(), Some(5));
 }

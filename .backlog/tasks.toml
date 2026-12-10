@@ -220,3 +220,34 @@ exit 101: 61210") generated 1 warning (run `cargo fix --test "claude_dir_allow_r
     Finished `test` profile [unoptimized + debuginfo] target(s) in 10.26s
      Running tests/claude_dir_allow_red_20261210.rs (target/debug/deps/claude_dir_allow_red_20261210-3604b6d5299724fa)
 error: test failed, to rerun pass `-p blastguard --test claude_dir_allow_red_20261210`"""
+
+[[task]]
+id = "91c57b3a"
+title = "blastguard: 2026-12-11 の方針と食い違う古いテストを仕分けて片付ける（510959e9 の続き）"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "blastguard",
+    "false-positive",
+    "stale-test",
+    "p2",
+]
+touched_files = []
+status = "pending"
+notes = "510959e9 は代表テスト 1 本が緑になり自動 cancel されたが作業は残る。実測 2026-12-11 (main 8050a82d9): 候補 178 のうち 88 計測、失敗 85。基準は docs/specs/blastguard-policy.md §0。作業 worktree: bg-stale-tests"
+created_at = 1796944690
+updated_at = 1796944690
+weight = 0.0
+rev = 0
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p blastguard --test heredoc_safe_reader_line_continuation"
+rev = "f1e1f9b61ce21bcc6375588a1120e0eb09e09249"
+observed_at = 1796944690
+detail = """
+exit 101: est result: FAILED. 2 passed; 9 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.18s
+
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.59s
+     Running tests/heredoc_safe_reader_line_continuation.rs (target/debug/deps/heredoc_safe_reader_line_continuation-2c5241d1c89f29bd)
+error: test failed, to rerun pass `-p blastguard --test heredoc_safe_reader_line_continuation`"""

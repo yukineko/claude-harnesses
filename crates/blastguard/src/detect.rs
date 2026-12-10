@@ -68,7 +68,7 @@ mod blast_tier;
 mod brace_words;
 mod budget;
 mod complex;
-pub use complex::{complex_form, program_has_verb, too_long_unanalysed};
+pub use complex::{complex_form, program_has_verb};
 mod compound;
 mod condukt_call;
 mod confined;

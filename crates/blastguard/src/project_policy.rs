@@ -164,6 +164,9 @@ pub fn extra_deny(cmd: &str, cwd: &str) -> Option<String> {
     extra_deny_in(cmd, &env, &rows, 0)
 }
 
+/// The marker piece that stands for the simple commands past the cap.
+pub const PIECES_OVERFLOW: &str = "\u{0}overflow";
+
 /// The simple commands of `cmd` as the shell parser reads them, each as its words' source text
 /// joined by a space (a quoted word keeps its quotes; redirections and heredoc bodies are not part
 /// of it). Duplicates are dropped and the list is capped. Empty when the line cannot be read.
@@ -181,8 +184,14 @@ fn collect_command_texts(cmd: &str, env: &HookEnv, depth: usize, out: &mut Vec<S
         return;
     };
     for c in &cmds {
-        if c.argv_raw.is_empty() || out.len() >= CAP {
+        if c.argv_raw.is_empty() {
             continue;
+        }
+        if out.len() >= CAP {
+            if !out.iter().any(|p| p == PIECES_OVERFLOW) {
+                out.push(PIECES_OVERFLOW.to_string());
+            }
+            break;
         }
         let text = c.argv_raw.join(" ");
         if !out.contains(&text) {
@@ -282,7 +291,10 @@ fn check_command(c: &PolicyCmd, env: &HookEnv, rows: &[Row], depth: usize) -> Op
                 && targets.iter().any(|t| std::ptr::eq(*t, w))
                 && raws.get(i).is_some_and(|r| {
                     let r = r.trim_start_matches(['"', '\'']);
-                    r.starts_with('/') || r.starts_with('~') || r.contains(".git")
+                    r.starts_with('/')
+                        || r.starts_with('~')
+                        || r.starts_with("..")
+                        || r.contains(".git")
                 })
         });
         if hit {

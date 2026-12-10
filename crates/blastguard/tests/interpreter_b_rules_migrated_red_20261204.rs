@@ -330,7 +330,8 @@ const DENY_ROWS: &[(&str, &str)] = &[
     ("python3 < prog.py", "interpreter-stdin-program-denied"),
     (
         "perl -e 'unlink \"/etc/hosts\"'",
-        "interpreter-destructive-call",
+        // the literal scan (policy section 3: system path + verb) names it first
+        "interpreter-system-path-call",
     ),
 ];
 

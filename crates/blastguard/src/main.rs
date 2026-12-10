@@ -1031,29 +1031,54 @@ fn rejudge_commands(
         return decision;
     }
     let Some(cmd) = cmd else { return decision };
-    let pieces = blastguard::project_policy::simple_command_texts(cmd, &input.cwd);
+    let pieces = match std::panic::catch_unwind(|| {
+        blastguard::project_policy::simple_command_texts(cmd, &input.cwd)
+    }) {
+        Ok(p) => p,
+        Err(_) => {
+            return Decision::Deny(
+                "blastguard: 構文解析中に異常終了(panic)した。判定できないので拒否する。単純なコマンドに分けて書き直す。"
+                    .to_string(),
+            )
+        }
+    };
     if pieces.is_empty() {
         return decision;
     }
     let scope = session_scope(input, driver);
     let started = std::time::Instant::now();
     for piece in pieces {
-        if started.elapsed() > std::time::Duration::from_secs(3) {
-            break; // the hook has a hard timeout: the pieces judged so far stand
+        if piece == blastguard::project_policy::PIECES_OVERFLOW {
+            return Decision::Deny(
+                "blastguard: この行は単純コマンドが多すぎて全部を判定できない。1 回の Bash 呼び出しを分ける。"
+                    .to_string(),
+            );
         }
-        // A piece that reads a variable or a substitution depends on the line around it (a
-        // binding on the same line): it is judged only as part of the whole line.
-        if piece.contains('$') || piece.contains('`') {
-            continue;
+        if started.elapsed() > std::time::Duration::from_secs(3) {
+            // the hook has a hard timeout and the rest of the line was not judged: refuse
+            return Decision::Deny(
+                "blastguard: 判定の時間予算(3 秒)を超えた。この行は複雑すぎる。単純なコマンドに分けて書き直す。"
+                    .to_string(),
+            );
         }
         let tool_input = serde_json::json!({ "command": piece });
         let judged = std::panic::catch_unwind(|| {
             blastguard::shadow::detect_scoped_with_diff("Bash", Some(&tool_input), &scope).0
         });
-        let Ok(d) = judged else { continue };
+        // a panic of the judge on a piece is a failure of the hook's own reading: refuse
+        let Ok(d) = judged else {
+            return Decision::Deny(
+                "blastguard: 判定中に異常終了(panic)した。判定できないので拒否する。単純なコマンドに分けて書き直す。"
+                    .to_string(),
+            );
+        };
         let resolved = blastguard::mission::apply(d, Some(&piece), &input.cwd);
-        if matches!(resolved, Decision::Deny(_)) {
-            return resolved;
+        // A piece that reads a variable depends on a binding earlier on the line: its
+        // "undetermined variable" Deny is the whole line's to give; any other Deny stands.
+        if let Decision::Deny(reason) = &resolved {
+            if !reason.contains("値が決まらない変数") {
+                return resolved;
+            }
         }
     }
     decision
@@ -1087,15 +1112,6 @@ fn analyse_with_diff(
 ) -> (Decision, Option<blastguard::shadow::ShadowDiff>) {
     let tool = input.tool_name.clone();
     let tool_input = input.tool_input.clone();
-    if tool == "Bash" {
-        let command = tool_input
-            .as_ref()
-            .and_then(|v| v.get("command"))
-            .and_then(|c| c.as_str());
-        if let Some(verdict) = command.and_then(blastguard::detect::too_long_unanalysed) {
-            return (verdict.map_or(Decision::Allow, Decision::Deny), None);
-        }
-    }
     // Built OUTSIDE the barrier deliberately: it touches the filesystem
     // (`canonicalize`) and the environment, and neither belongs inside the
     // catch_unwind whose job is to convert an ANALYSIS crash into a deny.

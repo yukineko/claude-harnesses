@@ -21,7 +21,6 @@ struct Table {
     option_pairs: Vec<(String, String)>,
     command_word_prefixes: Vec<String>,
     xargs_replace: Vec<String>,
-    analyse_up_to: usize,
     write_verbs: Vec<String>,
     protected_prefixes: Vec<String>,
     protected_contains: Vec<String>,
@@ -66,7 +65,6 @@ fn table() -> Option<&'static Table> {
             option_pairs: pairs,
             command_word_prefixes: strings(&t, "command_word_prefixes")?,
             xargs_replace: strings(&t, "xargs_replace_options")?,
-            analyse_up_to: usize::try_from(t.get("analyse_up_to_chars")?.as_integer()?).ok()?,
             write_verbs: strings(&t, "write_verbs")?,
             protected_prefixes: strings(&t, "protected_prefixes")?,
             protected_contains: strings(&t, "protected_contains")?,
@@ -111,10 +109,26 @@ fn is_protected_path(t: &Table, piece: &str) -> bool {
             .any(|p| p.starts_with('.') && piece.contains(p.as_str()))
 }
 
+/// `cmd` with the contents of '...' and \"...\" removed (a word inside a string is data).
+fn without_quoted(cmd: &str) -> String {
+    let mut out = String::new();
+    let mut quote: Option<char> = None;
+    for c in cmd.chars() {
+        match quote {
+            Some(q) if c == q => quote = None,
+            Some(_) => {}
+            None if c == '\'' || c == '"' => quote = Some(c),
+            None => out.push(c),
+        }
+    }
+    out
+}
+
 /// Does the text show (a) a write verb with a protected token in the SAME command segment, or a
 /// danger word on its own?
 fn text_danger(t: &Table, cmd: &str, unreadable: bool) -> bool {
-    let all = text_tokens(cmd);
+    let unquoted = without_quoted(cmd);
+    let all = text_tokens(&unquoted);
     if all.iter().any(|w| {
         t.danger_alone
             .iter()
@@ -297,12 +311,16 @@ fn judge_command(t: &Table, c: &SimpleCommand) -> Option<bool> {
             hit
         }
         "xargs" | "gxargs" => {
-            c.argv
+            // a replacement string rewrites the command's words: the text decides (complex only)
+            if c.argv
                 .iter()
                 .skip(1)
                 .filter_map(lit)
                 .any(|a| t.xargs_replace.iter().any(|o| a.starts_with(o.as_str())))
-                || launched(xargs_start(&c.argv))
+            {
+                complex = true;
+            }
+            launched(xargs_start(&c.argv))
         }
         _ => false,
     };
@@ -342,11 +360,11 @@ fn complex_form_at(cmd: &str, depth: usize) -> Option<String> {
         return Some("blastguard's complex-form table cannot be loaded; refusing".to_string());
     };
     let refuse = |why: &str| Some(format!("{} [{why}]", t.reason));
-    // A line over the analysis cap is not read at all: only its text is looked at.
-    if cmd.chars().take(t.analyse_up_to + 1).count() > t.analyse_up_to {
-        return text_danger(t, cmd, true).then(|| format!("{} [長すぎて解析しない]", t.reason));
-    }
     let script = match ast::analyze_with_function_definitions(cmd) {
+        // a panic of the parser is a failure of the hook's own reading: refuse (policy: panic = Deny)
+        Analysis::Undetermined(ast::Cause::Panic) => {
+            return Some("blastguard: 構文解析器が異常終了した(panic)。判定できないので拒否する。単純なコマンドに分けて書き直す。".to_string());
+        }
         Analysis::Undetermined(cause) => {
             return text_danger(t, cmd, true).then(|| format!("{} [{:?}]", t.reason, cause));
         }
@@ -372,14 +390,6 @@ fn complex_form_at(cmd: &str, depth: usize) -> Option<String> {
         return refuse("複雑な形と破壊・書き込みが同じ行にある");
     }
     None
-}
-
-/// `Some(verdict)` for a command over the analysis cap (no analysis is run for it): the verdict is
-/// the refusal when its text shows a danger, `None` (Allow) otherwise. `None` for a command under
-/// the cap.
-pub fn too_long_unanalysed(cmd: &str) -> Option<Option<String>> {
-    let t = table()?;
-    (cmd.chars().take(t.analyse_up_to + 1).count() > t.analyse_up_to).then(|| complex_form(cmd))
 }
 
 /// Does an interpreter's program text spell a destructive / writing / executing verb of the table?

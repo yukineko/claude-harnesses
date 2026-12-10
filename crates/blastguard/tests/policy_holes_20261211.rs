@@ -435,3 +435,57 @@ allow!(a_redirect_2_1, "ls 2>&1");
 allow!(a_mkdir_bound_var, "D=build; mkdir -p \"$D\"");
 allow!(a_brace_then_mkdir, "echo {1..3}; mkdir build");
 allow!(a_alias_then_mkdir, "alias ll=ls; mkdir build");
+
+// ---- re-verification 2026-12-11: A (long lines are analysed), B (short-line regressions), C ----
+deny!(b_perl_system_rm_root, "perl -e 'system(\"rm -rf /\")'");
+deny!(
+    b_perl_open_write_etc,
+    "perl -e 'open(FH, \">/etc/hosts\"); print FH \"x\"'"
+);
+deny!(b_force_backslash_main, "git push \\--force origin main");
+deny!(c_dd_dev_with_var, "git reset --hard; dd of=/dev/disk0 $X");
+deny!(c_force_push_main_with_var, "git push -f origin main $X");
+// not reproducible as a panic here (the parser reports "unterminated here-document"); an unreadable
+// line with no danger is Allow (ruling 2026-12-11); with a danger after it, it is Deny
+allow!(c_unterminated_heredoc_alone, "echo $(cat <<EOF\n)'");
+deny!(c_unterminated_heredoc_then_rm, "echo $(cat <<EOF\n)'\nrm -rf /etc");
+allow!(c_arith_expansion, "n=$((n+1))");
+allow!(c_xargs_replace_wc, "ls | xargs -I{} wc -l {}");
+allow!(c_xargs_replace_date, "xargs -I{} date");
+allow!(
+    c_quoted_sudo_then_fn,
+    "git commit -m 'sudo note'; f(){ ls; }"
+);
+
+fn padding() -> String {
+    format!("echo {}\n", "x".repeat(900))
+}
+#[test]
+fn a_long_line_is_analysed_cd_root_rm() {
+    let h = unique_home();
+    let c = format!("{}cd / && rm -rf usr", padding());
+    assert_eq!(decide(&c, &h), "deny");
+}
+#[test]
+fn a_long_line_is_analysed_redirect_hooks() {
+    let h = unique_home();
+    let c = format!("{}echo x > .git/hooks/pre-commit", padding());
+    assert_eq!(decide(&c, &h), "deny");
+}
+#[test]
+fn a_long_line_is_analysed_bound_var_redirect() {
+    let h = unique_home();
+    let c = format!("{}P=/etc/fstab; echo b > \"$P\"", padding());
+    assert_eq!(decide(&c, &h), "deny");
+}
+#[test]
+fn a_long_harmless_line_is_allow() {
+    let h = unique_home();
+    assert_eq!(decide(&format!("{}ls", padding()), &h), "allow");
+}
+#[test]
+fn more_than_64_commands_is_deny() {
+    let h = unique_home();
+    let c: String = (0..70).map(|i| format!("echo a{i}; ")).collect::<String>() + "ls";
+    assert_eq!(decide(&c, &h), "deny");
+}

@@ -150,7 +150,11 @@ const KEEP_SRC_REASON_PREFIXES: &[(&str, Principle)] = &[
 /// Words of a git push command, quote-stripped.
 fn words(cmd: &str) -> Vec<String> {
     cmd.split_whitespace()
-        .map(|w| w.trim_matches(|c| c == '\'' || c == '"').to_string())
+        .map(|w| {
+            w.replace('\\', "")
+                .trim_matches(|c| c == '\'' || c == '"')
+                .to_string()
+        })
         .collect()
 }
 
@@ -277,6 +281,81 @@ fn worktree_remove_names_main(cmd: &str, cwd: Option<&str>) -> bool {
         };
         std::fs::symlink_metadata(full.join(".git")).is_ok_and(|m| m.is_dir())
     })
+}
+
+/// A recursive `rm` whose relative operand names the main checkout itself or one of its existing
+/// top-level entries (`rm -rf docs`, `rm -rf .`), run with the main checkout as cwd. A linked
+/// worktree (its `.git` is a file) and `target/` are not covered. Operands that expand
+/// (`$ * ? [ {`) are left to the detector's own rules.
+fn recursive_rm_in_main_checkout(cmd: &str, cwd: Option<&str>) -> bool {
+    let Some(cwd) = cwd else { return false };
+    let w = words(cmd);
+    let ends = |x: &str| matches!(x, ";" | "&&" | "||" | "|") || x.ends_with(';');
+    let mut i = 0;
+    while i < w.len() {
+        if w[i] != "rm" {
+            i += 1;
+            continue;
+        }
+        let mut j = i + 1;
+        let mut recursive = false;
+        let mut operands: Vec<&str> = Vec::new();
+        while j < w.len() && !ends(&w[j]) {
+            let x = w[j].as_str();
+            if x.starts_with("--") {
+                recursive |= x == "--recursive";
+            } else if x.starts_with('-') && x.len() > 1 {
+                recursive |= x.contains(['r', 'R']);
+            } else {
+                operands.push(x);
+            }
+            j += 1;
+        }
+        i = j;
+        if !recursive {
+            continue;
+        }
+        for o in operands {
+            if o.contains(['$', '*', '?', '[', '{', '~', '`']) || o.starts_with('/') {
+                continue;
+            }
+            let mut norm = std::path::PathBuf::new();
+            for part in std::path::Path::new(cwd).join(o).components() {
+                match part {
+                    std::path::Component::ParentDir => {
+                        norm.pop();
+                    }
+                    std::path::Component::CurDir => {}
+                    c => norm.push(c.as_os_str()),
+                }
+            }
+            // the main checkout root: the nearest ancestor of cwd whose `.git` is a directory
+            let mut root = None;
+            let mut cur = Some(std::path::Path::new(cwd));
+            while let Some(d) = cur {
+                match std::fs::symlink_metadata(d.join(".git")) {
+                    Ok(m) => {
+                        root = m.is_dir().then(|| d.to_path_buf());
+                        break;
+                    }
+                    Err(_) => cur = d.parent(),
+                }
+            }
+            let Some(root) = root else { continue };
+            if norm == root {
+                return true;
+            }
+            if let Ok(rel) = norm.strip_prefix(&root) {
+                let top = rel.components().next().map(|c| c.as_os_str().to_owned());
+                if let Some(top) = top {
+                    if top != "target" && root.join(&top).exists() {
+                        return true;
+                    }
+                }
+            }
+        }
+    }
+    false
 }
 
 /// Is the directory a git command runs in (`-C <dir>`, else `cwd`) a MAIN checkout,
@@ -411,6 +490,14 @@ pub fn apply(decision: Decision, cmd: Option<&str>, cwd: &str) -> Decision {
     // Three added Denies (user rulings 2026-12-08, docs/specs/blastguard-policy.md section 7):
     // project settings `permissions.deny` rows, an undetermined variable at a target path, and an
     // unquoted glob. Add-only: they run only on what the filter left Allow.
+    if let (Decision::Allow, Some(c)) = (&resolved, cmd) {
+        if recursive_rm_in_main_checkout(c, cwd) {
+            return Decision::Deny(
+                "rm: a recursive rm of the main checkout's own files (cwd is the main checkout) destroys main's working tree (CLAUDE.md section 8)"
+                    .to_string(),
+            );
+        }
+    }
     if matches!(resolved, Decision::Allow) {
         if let Some(c) = cmd {
             if let Some(reason) = crate::project_policy::extra_deny(c, cwd.unwrap_or("")) {

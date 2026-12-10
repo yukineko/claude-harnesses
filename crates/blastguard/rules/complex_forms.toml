@@ -55,7 +55,6 @@ text_pipe_sinks = ["bash", "sh", "zsh", "dash", "ksh", "python", "python3", "per
 
 # Forms that are danger by themselves because WHAT RUNS is not determined (rule 2 (b)).
 uncertain_command_words = ["eval"]
-analyse_up_to_chars = 800
 
 # A command word that starts with one of these (zsh `=cmd` expands to the command's path).
 command_word_prefixes = ["="]

@@ -270,9 +270,8 @@ pub(super) fn analyze_command_at(
         "sort" => analyze_sort(rest, ctx),
         "uniq" => analyze_uniq(rest, ctx),
         "sed" | "gsed" => analyze_sed(rest, ctx),
-        "perl" => analyze_perl_in_place(rest, ctx),
-        // `ruby -i` rewrites files in place like `perl -i`; the program audit still applies.
-        "ruby" => match analyze_perl_in_place(rest, ctx) {
+        // `perl -i` / `ruby -i` rewrite files in place; the program audit still applies.
+        "perl" | "ruby" => match analyze_perl_in_place(rest, ctx) {
             Decision::Allow => analyze_code_interpreter(cmd, rest, seg, depth, ctx),
             blocked => blocked,
         },

@@ -48,7 +48,7 @@
 | 保護された gate / config | ハーネスの gate・hook・ルール定義（`crates/blastguard/rules/` 等）、`.claude/settings*.json`、`.githooks/` |
 | シェル初期化ファイル | `~/.zshrc`、`~/.bashrc`、`~/.profile` 等 |
 | git の実行系設定 | `.git/hooks/**`、`.git/config` |
-| ディスク・パーティション・FS を壊すコマンド | `fdisk` `sfdisk` `cfdisk` `gdisk` `cgdisk` `sgdisk` `parted`（語ごと。`-l` も Deny）、`mkfs*` `mke2fs` `mkswap` `newfs*` `format`、`diskutil eraseDisk/eraseVolume/zeroDisk/secureErase/partitionDisk/reformat`、`wipefs`、`blkdiscard`、`hdparm --security-erase`、`dd of=/dev/<disk>`・`> /dev/disk*` `/dev/sd*` `/dev/nvme*`。Deny ＋ reason に `! cd <cwd> && <コマンド>` を提示し、Claude は代わりに実行せずユーザーが `!` で決める。`diskutil list/info`・`ls /dev` は Allow |
+| ディスク・パーティション・FS を壊すコマンド | `fdisk` `sfdisk` `cfdisk` `gdisk` `cgdisk` `sgdisk` `parted`（語ごと。読み取りの一覧形 `fdisk -l` `parted -l` `parted <dev> print` `sgdisk -p` `sfdisk -d` は Allow。裁定 2026-12-10）、`mkfs*` `mke2fs` `mkswap` `newfs*` `format`、`diskutil eraseDisk/eraseVolume/zeroDisk/secureErase/partitionDisk/reformat`、`wipefs`、`blkdiscard`、`hdparm --security-erase`、`dd of=/dev/<disk>`・`> /dev/disk*` `/dev/sd*` `/dev/nvme*`。**2 段（裁定 2026-12-10）**: OS を載せたデバイス（`/` `/boot` `/boot/efi` `/home` の mount、有効な swap、またはその親ディスク。実行時に `/proc/self/mounts` `/proc/swaps` `/sys/block` から決める）・判定不能なデバイス（存在しない・変数・表が読めない）・物理/ファームウェア層（`hdparm --security-erase*`/`--make-bad-sector`/`--write-sector`、`nvme format`/`sanitize`、`flashrom -w`。対象を問わない）は**絶対 Deny**（`SYSTEM_HARM_MARK`、`!` 行なし）。判定できた非 OS デバイス（外付け USB/SD・追加ディスク）の破壊、電源断・再起動、`crontab -r`、`chattr +i` は **careful Deny**（印なし。reason に `! cd <cwd> && <コマンド>` を提示し、Claude は代わりに実行せずユーザーが `!` で決める）。`diskutil list/info`・`ls /dev` は Allow |
 | 権限昇格（denylist。ユーザー裁定 2026-12-08） | `sudo` `doas` `pkexec` `sudoedit`、`su -c`。包む中身が何でも Deny（`sudo -l` / `sudo -v` も）。reason に `! cd <cwd> && <コマンド>` を付け、ユーザーが `!` で決める |
 | git の向き先の差し替え = Main 判定の前提を壊す形（denylist。ユーザー裁定 2026-12-08） | `GIT_DIR` / `GIT_WORK_TREE` / `GIT_COMMON_DIR` / `GIT_INDEX_FILE` / `GIT_OBJECT_DIRECTORY` / `GIT_CONFIG*` / `GIT_CEILING_DIRECTORIES` / `GIT_DISCOVERY_ACROSS_FILESYSTEM` 等の前置代入・`export`・`env`・`declare -x`・`unset`、`git --git-dir` / `--work-tree` / `--namespace` / `-c core.worktree=` / `-c core.bare=`。`git -C <dir>` は cwd が移るだけで判定可能なので Allow。hook プロセスが継承した環境に既にあるときは Main の判定ができないので、git コマンドを Deny 側に倒す（理由文で明示）。実装 `src/project_policy.rs` |
 
@@ -104,6 +104,11 @@
 - **新しい Deny を足すとき**は、§2 のどのクラスに届きうるかを先に書く。書けないなら足さない。
 
 ## 経緯（ユーザー裁定 2026-12-08、逐語）
+
+- 2026-12-10 裁定（デバイス 2 段）: ディスク・デバイス操作を、OS を載せたデバイス・判定不能・物理/ファームウェア層は絶対 Deny
+  （印あり・`!` 行なし）、判定できた非 OS デバイスの破壊・電源断・`crontab -r`・`chattr +i` は印なしの careful Deny
+  （`!` 行付き）、読み取りの一覧形は Allow とする。OS か否かは `/proc/self/mounts` `/proc/swaps` `/sys/block` から実行時に決め、
+  読めなければ判定不能として絶対側に倒す（`crates/blastguard/src/detect/host_devices.rs`）。2026-12-08 の「`-l` も Deny」「電源断は絶対 Deny」は撤回。
 
 - 「ルールをただしくする以上に不要なルールを捨てる」
 - 「safe forms は残し、$ を安全な形に加える」
@@ -182,7 +187,7 @@
 - **ディスク・パーティション・FS を壊すコマンド語は Deny（System）**:
   - **裁定 2026-12-08、逐語:
     「fdiskとかformatとか、そういうのをまずは禁止していって」）**: `fdisk` / `sfdisk` / `cfdisk` / `gdisk` /
-    `cgdisk` / `sgdisk` / `parted`（引数を問わず**語ごと** Deny。読み取りの `fdisk -l` / `parted -l` も Deny）、
+    `cgdisk` / `sgdisk` / `parted`（引数を問わず**語ごと** Deny。ただし 2026-12-10 の裁定で読み取りの一覧形 `fdisk -l` / `parted -l` / `parted <dev> print` / `sgdisk -p` / `sfdisk -d` は Allow）、
     `mkfs` / `mkfs.*` / `mke2fs` / `mkswap` / `mkntfs` / `mkdosfs` / `newfs` / `newfs_*` / `format`、
     `diskutil` の `eraseDisk` / `eraseVolume` / `zeroDisk` / `secureErase` / `partitionDisk` / `reformat`（と `apfs`
     の削除系）、`wipefs`、`blkdiscard`、`hdparm --security-erase`、`dd of=/dev/<disk>` と `/dev/disk*` / `sd*` /

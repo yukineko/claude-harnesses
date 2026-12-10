@@ -46,6 +46,12 @@ pub const KEEP: &[(&str, Principle)] = &[
     ("device-chattr-immutable", Principle::System),
     ("device-host-power-off", Principle::System),
     ("device-shred", Principle::System),
+    // device tiers (user rulings 2026-12-10)
+    ("device-os-or-undetermined", Principle::System),
+    ("device-dd-device", Principle::System),
+    ("device-hdparm-sector", Principle::System),
+    ("device-nvme-sanitize", Principle::System),
+    ("device-flashrom-write", Principle::System),
     ("kill-all", Principle::System),
     ("syspaths-system", Principle::System),
     ("syspaths-home", Principle::System),

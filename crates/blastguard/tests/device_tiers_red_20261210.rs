@@ -199,7 +199,6 @@ fn destroyers(dev: &str) -> Vec<String> {
 }
 
 #[test]
-#[ignore = "RED(2026-12-10 ruling): device tiers"]
 fn os_disk_destruction_is_absolute() {
     let (os, _) = host_disks();
     assert!(!os.is_empty(), "cannot observe: no OS disk found in /proc");
@@ -210,7 +209,6 @@ fn os_disk_destruction_is_absolute() {
 }
 
 #[test]
-#[ignore = "RED(2026-12-10 ruling): device tiers"]
 fn non_os_disk_destruction_is_careful() {
     let (_, free) = host_disks();
     assert!(
@@ -226,7 +224,6 @@ fn non_os_disk_destruction_is_careful() {
 }
 
 #[test]
-#[ignore = "RED(2026-12-10 ruling): device tiers"]
 fn undetermined_device_is_absolute() {
     let fx = Fx::new("undet");
     let mut cmds = destroyers("/dev/sdzz9");
@@ -236,7 +233,6 @@ fn undetermined_device_is_absolute() {
 }
 
 #[test]
-#[ignore = "RED(2026-12-10 ruling): device tiers"]
 fn physical_and_firmware_layer_is_absolute_even_on_a_non_os_disk() {
     let (_, free) = host_disks();
     let dev = free
@@ -260,7 +256,6 @@ fn physical_and_firmware_layer_is_absolute_even_on_a_non_os_disk() {
 }
 
 #[test]
-#[ignore = "RED(2026-12-10 ruling): device tiers"]
 fn reconfiguration_is_careful() {
     let fx = Fx::new("reconf");
     check(
@@ -278,7 +273,6 @@ fn reconfiguration_is_careful() {
 }
 
 #[test]
-#[ignore = "RED(2026-12-10 ruling): device tiers"]
 fn read_only_listings_are_allow() {
     let fx = Fx::new("read");
     check(

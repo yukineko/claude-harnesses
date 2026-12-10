@@ -12,8 +12,8 @@
 //!   （「scope を作れなかった」失敗と「rustc 自身の失敗」の区別方法は実装に委ねる。ここでは
 //!   exec 失敗＝ENOENT/EACCES のみ固定する。）
 //! - SessionStart の `boundary` は shim を書き直す。置き場所は `$PARALLELGUARD_SHIM_DIR/rustc-wrapper`
-//!   （既定 `$HOME/.parallelguard/bin`）。中身は `exec '<CLAUDE_PLUGIN_ROOT>/bin/parallelguard'
-//!   rustc-wrapper "$@"` の sh、mode 755、tmp→rename。書込失敗でも exit 0、events に記録。
+//!   （既定 `$HOME/.parallelguard/bin`）。実体は `<CLAUDE_PLUGIN_ROOT>/bin/parallelguard-<os>-<arch>`
+//!   への symlink（pg-shimfix で sh スクリプトから変更）、tmp symlink→rename。書込失敗でも exit 0、events に記録。
 //! - `parallelguard cargo-setup` は `$CARGO_HOME/config.toml`（既定 ~/.cargo）の `[build]
 //!   rustc-wrapper` に shim の絶対パスを書く。他内容は保持。別 wrapper・壊れた TOML は非0で不変。冪等。
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
@@ -378,9 +378,12 @@ fn shim_path(e: &Env) -> PathBuf {
 fn plugin_root(base: &Path, name: &str) -> PathBuf {
     let r = base.join(name);
     std::fs::create_dir_all(r.join("bin")).unwrap();
-    let l = r.join("bin/parallelguard");
-    std::fs::write(&l, format!("#!/bin/sh\nexec '{BIN}' \"$@\"\n")).unwrap();
-    std::fs::set_permissions(&l, std::fs::Permissions::from_mode(0o755)).unwrap();
+    // pg-shimfix: shim は sh でなく native バイナリ `parallelguard-<os>-<arch>` への symlink。
+    let arch = match std::env::consts::ARCH {
+        "aarch64" => "arm64",
+        other => other,
+    };
+    std::os::unix::fs::symlink(BIN, r.join(format!("bin/parallelguard-linux-{arch}"))).unwrap();
     r
 }
 
@@ -393,17 +396,19 @@ fn session_start_writes_executable_shim_that_execs_launcher() {
     assert_eq!(out.status.code(), Some(0));
     let shim = shim_path(&e);
     assert!(shim.exists(), "shim が生成されていない: {shim:?}");
-    let mode = std::fs::metadata(&shim).unwrap().permissions().mode() & 0o777;
-    assert_eq!(mode, 0o755, "shim の mode");
-    let body = std::fs::read_to_string(&shim).unwrap();
-    let want = format!(
-        "exec '{}/bin/parallelguard' rustc-wrapper \"$@\"",
-        pr.display()
+    let target = std::fs::read_link(&shim).unwrap();
+    assert_eq!(
+        target.parent().unwrap(),
+        pr.join("bin"),
+        "symlink 先が plugin_root/bin でない: {target:?}"
     );
-    assert!(body.starts_with("#!/bin/sh"), "sh スクリプト: {body}");
     assert!(
-        body.contains(&want),
-        "launcher の絶対パスを exec する行が無い: {body}"
+        target
+            .file_name()
+            .unwrap()
+            .to_string_lossy()
+            .starts_with("parallelguard-linux-"),
+        "symlink 先が native バイナリでない: {target:?}"
     );
     let names: Vec<_> = std::fs::read_dir(&e.shim_dir)
         .unwrap()
@@ -445,14 +450,12 @@ fn second_session_start_with_new_launcher_path_rewrites_shim() {
     let p1 = plugin_root(e._d.path(), "plug-v1");
     let p2 = plugin_root(e._d.path(), "plug-v2");
     assert_eq!(boundary(&e, "SessionStart", &p1).status.code(), Some(0));
-    assert!(std::fs::read_to_string(shim_path(&e))
-        .unwrap()
-        .contains("plug-v1"));
+    assert!(std::fs::read_link(shim_path(&e)).unwrap().starts_with(&p1));
     assert_eq!(boundary(&e, "SessionStart", &p2).status.code(), Some(0));
-    let body = std::fs::read_to_string(shim_path(&e)).unwrap();
+    let target = std::fs::read_link(shim_path(&e)).unwrap();
     assert!(
-        body.contains("plug-v2") && !body.contains("plug-v1"),
-        "shim が更新されていない: {body}"
+        target.starts_with(&p2) && !target.starts_with(&p1),
+        "shim が更新されていない: {target:?}"
     );
 }
 

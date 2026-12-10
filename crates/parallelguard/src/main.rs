@@ -56,13 +56,18 @@ const HOOK_TIMEOUT: Duration = Duration::from_secs(10);
 const ENV_STATE_DIR: &str = "PARALLELGUARD_STATE_DIR";
 
 fn main() {
+    // shim は native バイナリへの symlink（`.../rustc-wrapper`）。argv[0] の basename が
+    // `rustc-wrapper` なら、argv[1..] が rustc とその引数の wrapper として動く（sh を経由しない）。
+    if invoked_as_rustc_wrapper() {
+        std::process::exit(cmd_rustc_wrapper(1));
+    }
     let cmd = std::env::args().nth(1).unwrap_or_default();
     match cmd.as_str() {
         "gate" => std::process::exit(cmd_gate()),
         // cargo `build.rustc-wrapper`: `parallelguard rustc-wrapper <rustc> <args...>`.
         // Waits (never denies) for a machine-wide rustc token, then runs the child
         // and returns its exit code verbatim. A broken token dir degrades to 1.
-        "rustc-wrapper" => std::process::exit(cmd_rustc_wrapper()),
+        "rustc-wrapper" => std::process::exit(cmd_rustc_wrapper(2)),
         "cargo-setup" => std::process::exit(cmd_cargo_setup()),
         "post" | "subagent-stop" | "boundary" => {
             let sub = cmd.clone();
@@ -451,6 +456,13 @@ fn cmd_observer(sub: &str) {
     }
 }
 
+/// argv[0] の basename が `rustc-wrapper`（shim symlink 経由の起動）か。
+fn invoked_as_rustc_wrapper() -> bool {
+    std::env::args_os().next().is_some_and(|a| {
+        std::path::Path::new(&a).file_name() == Some(std::ffi::OsStr::new("rustc-wrapper"))
+    })
+}
+
 /// SessionStart: cargo の rustc-wrapper shim を今の plugin を指すよう書き直す。観測 hook なので
 /// 失敗してもブロックせず、events.jsonl に「shim」を含む行で残す。
 fn refresh_shim(root: &Path) {
@@ -542,10 +554,10 @@ fn render_status_at(root: &Path, s: &LoadSample) -> String {
 /// pins N to 1. The scanned root is always `$PARALLELGUARD_PROC_ROOT` (default `/proc`).
 /// Every wait is bounded by `$PARALLELGUARD_RUSTC_WAIT_TIMEOUT_SECS` (default 600); on
 /// reaching it rustc is not started and the exit code is 124.
-fn cmd_rustc_wrapper() -> i32 {
+fn cmd_rustc_wrapper(skip: usize) -> i32 {
     use parallelguard::rustc_token::{run_wrapper_scoped, token_limit, TokenPool};
     use parallelguard::scope::{self, ScopePlan};
-    let argv: Vec<std::ffi::OsString> = std::env::args_os().skip(2).collect();
+    let argv: Vec<std::ffi::OsString> = std::env::args_os().skip(skip).collect();
     let root = std::env::var_os("PARALLELGUARD_PROC_ROOT").map_or_else(
         || std::path::PathBuf::from("/proc"),
         std::path::PathBuf::from,

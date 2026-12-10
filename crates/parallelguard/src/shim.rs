@@ -6,7 +6,6 @@
 
 use harness_core::boundary;
 use harness_core::verdict::Determination;
-use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 
 /// shim のファイル名。
@@ -28,60 +27,80 @@ pub fn shim_dir() -> Result<PathBuf, String> {
         })
 }
 
-/// POSIX sh のシングルクォート。`'` は `'\''` に開き直す。
+/// `bin/parallelguard` launcher と同じ命名規則の native バイナリ名（`parallelguard-<os>-<arch>`）。
 #[must_use]
-pub fn sh_quote(s: &str) -> String {
-    format!("'{}'", s.replace('\'', r"'\''"))
+pub fn native_binary_name() -> String {
+    let os = match std::env::consts::OS {
+        "macos" => "darwin",
+        other => other,
+    };
+    let arch = match std::env::consts::ARCH {
+        "x86_64" => "x86_64",
+        "aarch64" => "arm64",
+        other => other,
+    };
+    let ext = if os == "windows" { ".exe" } else { "" };
+    format!("parallelguard-{os}-{arch}{ext}")
 }
 
-/// shim の中身。`launcher` は `<CLAUDE_PLUGIN_ROOT>/bin/parallelguard`。
-///
-/// # Errors
-/// 改行を含むパス（1 行の `exec` に安全に載せられない）。
-pub fn shim_body(launcher: &str) -> Result<String, String> {
-    if launcher.contains(['\n', '\0']) {
-        return Err("launcher のパスに改行/NUL が含まれる".into());
-    }
-    Ok(format!(
-        "#!/bin/sh\nexec {} rustc-wrapper \"$@\"\n",
-        sh_quote(launcher)
-    ))
-}
-
-/// `path` を tmp に書いて mode を付け、rename で置き換える。失敗時は tmp を消す。
-fn write_atomic(path: &Path, content: &str, mode: Option<u32>) -> Result<(), String> {
-    let dir = path.parent().ok_or("親ディレクトリが無い")?;
+/// `link`（`<shim_dir>/rustc-wrapper`）を `target` への symlink に原子的に付け替える
+/// （tmp symlink を作って rename。旧 sh スクリプト shim も置換される）。失敗時は tmp を消す。
+fn symlink_atomic(link: &Path, target: &Path) -> Result<(), String> {
+    let dir = link.parent().ok_or("親ディレクトリが無い")?;
     std::fs::create_dir_all(dir).map_err(|e| format!("mkdir {}: {e}", dir.display()))?;
-    let name = path
+    let name = link
         .file_name()
         .map_or_else(String::new, |n| n.to_string_lossy().into_owned());
     let tmp = dir.join(format!(".{name}.tmp.{}", std::process::id()));
-    let res = std::fs::write(&tmp, content)
-        .and_then(|()| match mode {
-            Some(m) => std::fs::set_permissions(&tmp, std::fs::Permissions::from_mode(m)),
-            None => Ok(()),
-        })
-        .and_then(|()| std::fs::rename(&tmp, path));
+    let _ = std::fs::remove_file(&tmp);
+    let res = std::os::unix::fs::symlink(target, &tmp).and_then(|()| std::fs::rename(&tmp, link));
     if let Err(e) = res {
         let _ = std::fs::remove_file(&tmp);
-        return Err(format!("{}: {e}", path.display()));
+        return Err(format!("{}: {e}", link.display()));
     }
     Ok(())
 }
 
-/// SessionStart: shim を `plugin_root/bin/parallelguard` を指すよう書き直す。
+/// SessionStart: shim を `plugin_root/bin/parallelguard-<os>-<arch>`（native）への symlink にする。
+///
+/// shim を sh スクリプトにすると、dash が名前に `-` を含む環境変数
+/// （`CARGO_BIN_EXE_precommit-audit` 等）を exec 先へ渡さず rustc で失われるため、
+/// 実体は native バイナリ（argv[0] が `rustc-wrapper` なら wrapper として動く）。
 ///
 /// # Errors
-/// plugin_root が相対/空、IO 失敗。
+/// plugin_root が相対/空、native バイナリが無い（shim は書かない）、IO 失敗。
 pub fn write_shim(shim_dir: &Path, plugin_root: &str) -> Result<(), String> {
     if !plugin_root.starts_with('/') {
         return Err(format!(
             "CLAUDE_PLUGIN_ROOT が絶対パスでない: {plugin_root:?}"
         ));
     }
-    let launcher = format!("{}/bin/parallelguard", plugin_root.trim_end_matches('/'));
-    let body = shim_body(&launcher)?;
-    write_atomic(&shim_dir.join(SHIM_NAME), &body, Some(0o755))
+    let native = Path::new(plugin_root.trim_end_matches('/'))
+        .join("bin")
+        .join(native_binary_name());
+    if !native.is_file() {
+        return Err(format!(
+            "native バイナリが無い: {}（shim は書かない）",
+            native.display()
+        ));
+    }
+    symlink_atomic(&shim_dir.join(SHIM_NAME), &native)
+}
+
+/// `path` を tmp に書いて rename で置き換える。失敗時は tmp を消す。
+fn write_atomic(path: &Path, content: &str) -> Result<(), String> {
+    let dir = path.parent().ok_or("親ディレクトリが無い")?;
+    std::fs::create_dir_all(dir).map_err(|e| format!("mkdir {}: {e}", dir.display()))?;
+    let name = path
+        .file_name()
+        .map_or_else(String::new, |n| n.to_string_lossy().into_owned());
+    let tmp = dir.join(format!(".{name}.tmp.{}", std::process::id()));
+    let res = std::fs::write(&tmp, content).and_then(|()| std::fs::rename(&tmp, path));
+    if let Err(e) = res {
+        let _ = std::fs::remove_file(&tmp);
+        return Err(format!("{}: {e}", path.display()));
+    }
+    Ok(())
 }
 
 /// `cargo-setup` の結果。
@@ -152,6 +171,6 @@ pub fn cargo_setup(cargo_home: &Path, shim: &Path) -> Result<Setup, String> {
         }
     }
     build.insert("rustc-wrapper", value(shim_s));
-    write_atomic(&cfg, &doc.to_string(), None)?;
+    write_atomic(&cfg, &doc.to_string())?;
     Ok(Setup::Written)
 }

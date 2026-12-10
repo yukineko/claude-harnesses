@@ -516,15 +516,20 @@ fn boundary_with(e: &Env, plugin_root: Option<&str>) -> std::process::Output {
     c.wait_with_output().unwrap()
 }
 
-/// launcher が自分の argv を `marker` に書くだけの plugin root を作る。
+/// native バイナリ（`bin/parallelguard-<os>-<arch>`）の代役が、自分の argv[0] basename と引数を
+/// `marker` に書くだけの plugin root を作る（shim は sh でなく native への symlink: pg-shimfix）。
 fn marker_plugin_root(base: &Path, name: &str, marker: &Path) -> PathBuf {
     let r = base.join(name);
     std::fs::create_dir_all(r.join("bin")).unwrap();
-    let l = r.join("bin/parallelguard");
+    let arch = match std::env::consts::ARCH {
+        "aarch64" => "arm64",
+        other => other,
+    };
+    let l = r.join(format!("bin/parallelguard-linux-{arch}"));
     std::fs::write(
         &l,
         format!(
-            "#!/bin/sh\nprintf '%s\\n' \"$@\" > '{}'\n",
+            "#!/bin/bash\nprintf '%s\\n' \"${{0##*/}}\" \"$@\" > '{}'\n",
             marker.display()
         ),
     )
@@ -541,8 +546,21 @@ fn shim_quote_case(dirname: &str) {
     assert_eq!(out.status.code(), Some(0));
     let shim = e.shim_dir.join("rustc-wrapper");
     assert!(shim.exists(), "shim が書かれていない（{dirname:?}）");
-    let st = Command::new("sh")
-        .arg(&shim)
+    let target = std::fs::read_link(&shim).unwrap();
+    assert_eq!(
+        target.parent().unwrap(),
+        pr.join("bin"),
+        "symlink 先が plugin_root/bin でない（{dirname:?}）"
+    );
+    assert!(
+        target
+            .file_name()
+            .unwrap()
+            .to_string_lossy()
+            .starts_with("parallelguard-linux-"),
+        "symlink 先が native バイナリでない（{dirname:?}）: {target:?}"
+    );
+    let st = Command::new(&shim)
         .args(["x", "y"])
         .stderr(Stdio::piped())
         .output()
@@ -556,7 +574,7 @@ fn shim_quote_case(dirname: &str) {
     assert_eq!(
         std::fs::read_to_string(&marker).unwrap_or_default(),
         "rustc-wrapper\nx\ny\n",
-        "正しい launcher が exec されていない（{dirname:?}）"
+        "symlink 経由で native が起動されていない（{dirname:?}）"
     );
     assert!(
         !e.d.path().join("pwned").exists(),

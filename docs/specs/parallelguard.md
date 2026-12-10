@@ -67,8 +67,13 @@ build freeze = memory PSI >= 60 で freeze、< 20 で thaw。kill = PSI >= 90 �
   「systemd-run」と「縮退」を含む理由を 1 行出す（制限なし並列にはしない）。probe 成功後の本起動の非 0 は rustc の
   終了コードとして透過する。
 - `boundary` が SessionStart を受けたとき `$PARALLELGUARD_SHIM_DIR/rustc-wrapper`（既定 `$HOME/.parallelguard/bin`）
-  を `#!/bin/sh` + `exec '<CLAUDE_PLUGIN_ROOT>/bin/parallelguard' rustc-wrapper "$@"`（`'` は `'\''` でクォート、
-  mode 755、tmp→rename）で書き直す。SessionStart 以外では書かない。失敗しても exit 0 で events.jsonl に「shim」を残す。
+  を native バイナリ `<CLAUDE_PLUGIN_ROOT>/bin/parallelguard-<os>-<arch>`（launcher と同じ命名）への **symlink**
+  （tmp symlink→rename で原子的。旧 sh スクリプト shim も置換）に書き直す。sh を経由しないのは、dash が名前に `-` を含む
+  環境変数（`CARGO_BIN_EXE_precommit-audit` 等）を exec 先へ渡さず rustc で失われるため。バイナリは argv[0] の basename が
+  `rustc-wrapper` のとき rustc-wrapper として動く（argv[1..] が rustc と引数）。他 wrapper の数え上げ（`/proc/*/cmdline`）は
+  この新形（argv[0] basename = `rustc-wrapper`）と旧形（`parallelguard rustc-wrapper ...`。argv[0] basename は `parallelguard` または launcher が exec する `parallelguard-<os>-<arch>`）の両方を wrapper と認識する。
+  native バイナリが無いときは shim を書かず events.jsonl に「shim」を残す。SessionStart 以外では書かない。
+  失敗しても exit 0 で events.jsonl に「shim」を残す。
 - `parallelguard cargo-setup`: `$CARGO_HOME/config.toml`（既定 `~/.cargo`）の `[build] rustc-wrapper` に shim の
   絶対パスを設定する（toml_edit、他の内容は保持）。同じ値なら冪等に 0。別の rustc-wrapper・壊れた TOML・`[build]`
   がテーブルでない場合は非 0 で拒否しファイルは不変。

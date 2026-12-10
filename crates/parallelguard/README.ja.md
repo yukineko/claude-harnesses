@@ -101,7 +101,7 @@ rustc は順番が来たら `systemd-run --user --scope --quiet --slice=parallel
 失敗は終了コードのまま透過する。
 
 SessionStart の `boundary` は安定パスの shim `$PARALLELGUARD_SHIM_DIR/rustc-wrapper`（既定 `~/.parallelguard/bin`）を
-現在の plugin の launcher を指すよう書き直す（失敗しても exit 0、events.jsonl に「shim」で記録）。
+現在の plugin の native バイナリ `bin/parallelguard-<os>-<arch>` への symlink として書き直す（sh を経由しない: dash は名前に `-` を含む環境変数を落とすため。argv[0] が `rustc-wrapper` で起動されたバイナリは wrapper として動く。native が無ければ shim は書かない。失敗しても exit 0、events.jsonl に「shim」で記録）。
 `parallelguard cargo-setup` は `$CARGO_HOME/config.toml` の `[build] rustc-wrapper` にその shim を設定する（他の内容は
 保持、同値なら冪等、別の wrapper・壊れた TOML は非 0 で拒否してファイル不変）。
 

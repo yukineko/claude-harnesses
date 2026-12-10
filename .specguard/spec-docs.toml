@@ -1580,3 +1580,13 @@ reason = "'disk governor（未実装）' section: free-space levels L1/L2 and es
 path = "crates/blastguard/src/detect/host_devices.rs"
 doc = "docs/specs/blastguard-policy.md"
 reason = "Device tiers (ruling 2026-12-10, policy table row 'ディスク・パーティション・FS を壊すコマンド' and line 107): OS-holding devices resolved at runtime from /proc/self/mounts, /proc/swaps, /sys/block are absolute Deny; determined non-OS devices are careful Deny; undetermined is absolute Deny."
+
+[[spec]]
+path = "crates/blastguard/src/detect/complex.rs"
+doc = "docs/specs/blastguard-policy.md"
+reason = "Section 0 (ruling 2026-12-11), step 2 of the three-step verdict: a complex or undeterminable line is Deny only when a destructive word may reach a protected target or what runs is undetermined; complexity alone is Allow."
+
+[[spec]]
+path = "crates/blastguard/src/detect/interpreter/literal_scan.rs"
+doc = "docs/specs/blastguard-policy.md"
+reason = "Section 3 literal scan of inline interpreter programs, narrowed by the 2026-12-11 ruling: Deny only when a section 2 path and a destructive/write/exec verb are both in the program text."

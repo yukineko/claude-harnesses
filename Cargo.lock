@@ -1319,12 +1319,13 @@ dependencies = [
 
 [[package]]
 name = "parallelguard"
-version = "0.1.27"
+version = "0.1.28"
 dependencies = [
  "harness-core",
  "serde",
  "serde_json",
  "tempfile",
+ "toml_edit",
 ]
 
 [[package]]

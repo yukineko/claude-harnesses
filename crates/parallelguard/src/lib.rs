@@ -15,4 +15,6 @@ pub mod ledger;
 pub mod load;
 pub mod queue;
 pub mod rustc_token;
+pub mod scope;
+pub mod shim;
 pub mod tool_gate;

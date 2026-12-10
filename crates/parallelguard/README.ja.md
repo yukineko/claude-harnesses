@@ -92,5 +92,18 @@ parallelguard --protects   # PROTECTS / AGAINST / GROUNDS の保護宣言を表�
 非 0（124）で終了する。`PARALLELGUARD_RUSTC_TOKEN_MODE=procscan` は N を 1 に固定する
 （`PARALLELGUARD_PROC_ROOT` は常に尊重され、走査 root を差し替えられる）。
 
+### scope と shim（W2）
+
+rustc は順番が来たら `systemd-run --user --scope --quiet --slice=parallelguard-build.slice -p MemoryHigh=<MemTotal の 3/4> --
+<rustc> <args>` で build 用 cgroup に入れて起動する（`PARALLELGUARD_SYSTEMD_RUN` でパス指定、`off` で scope なし）。
+起動前に `systemd-run --user --scope --quiet -- true` で probe し（成功は state dir に 60 秒キャッシュ）、使えなければ
+**limit=1 に縮退**して scope なしで走らせ、stderr に「systemd-run」と「縮退」を含む理由を出す。probe 後の rustc
+失敗は終了コードのまま透過する。
+
+SessionStart の `boundary` は安定パスの shim `$PARALLELGUARD_SHIM_DIR/rustc-wrapper`（既定 `~/.parallelguard/bin`）を
+現在の plugin の launcher を指すよう書き直す（失敗しても exit 0、events.jsonl に「shim」で記録）。
+`parallelguard cargo-setup` は `$CARGO_HOME/config.toml` の `[build] rustc-wrapper` にその shim を設定する（他の内容は
+保持、同値なら冪等、別の wrapper・壊れた TOML は非 0 で拒否してファイル不変）。
+
 enablement は `scripts/parked-plugins.json` の裁定により parked のまま（配線を入れても、
 `~/.claude/settings.json` で有効化されるまで hook は発火しない）。

@@ -161,7 +161,6 @@ fn lines(p: &Path) -> Vec<String> {
 // ---------- scope の引数 ----------
 
 #[test]
-#[ignore = "RED(pg-w2): 実装待ち"]
 fn scope_argv_has_user_scope_slice_memoryhigh_and_passes_rustc_args_and_exit_code() {
     let _s = serial();
     let _ = IGNORE;
@@ -205,7 +204,6 @@ fn scope_argv_has_user_scope_slice_memoryhigh_and_passes_rustc_args_and_exit_cod
 // ---------- off ----------
 
 #[test]
-#[ignore = "RED(pg-w2): 実装待ち（現状でも通る回帰ガード。off を理由に縮退や拒否をしないことを固定）"]
 fn systemd_run_off_runs_directly_without_scope_and_without_degrading() {
     let _s = serial();
     let d = tempfile::tempdir().unwrap();
@@ -287,14 +285,12 @@ fn degrade_case(sysrun: &str, remove_old: bool) {
 }
 
 #[test]
-#[ignore = "RED(pg-w2): 実装待ち"]
 fn missing_systemd_run_degrades_to_limit_1_and_waits_for_older_wrapper() {
     let _s = serial();
     degrade_case("/nonexistent/systemd-run", true);
 }
 
 #[test]
-#[ignore = "RED(pg-w2): 実装待ち"]
 fn non_executable_systemd_run_degrades_to_limit_1() {
     let _s = serial();
     // 実在するが実行できない（exec が EACCES）。
@@ -306,7 +302,6 @@ fn non_executable_systemd_run_degrades_to_limit_1() {
 }
 
 #[test]
-#[ignore = "RED(pg-w2): 実装待ち"]
 fn missing_systemd_run_with_no_other_wrapper_runs_immediately_and_reports_reason() {
     let _s = serial();
     let d = tempfile::tempdir().unwrap();
@@ -390,7 +385,6 @@ fn plugin_root(base: &Path, name: &str) -> PathBuf {
 }
 
 #[test]
-#[ignore = "RED(pg-w2): 実装待ち"]
 fn session_start_writes_executable_shim_that_execs_launcher() {
     let _s = serial();
     let e = env();
@@ -423,7 +417,6 @@ fn session_start_writes_executable_shim_that_execs_launcher() {
 }
 
 #[test]
-#[ignore = "RED(pg-w2): 実装待ち"]
 fn shim_runs_as_rustc_wrapper_and_passes_exit_code() {
     let _s = serial();
     let e = env();
@@ -446,7 +439,6 @@ fn shim_runs_as_rustc_wrapper_and_passes_exit_code() {
 }
 
 #[test]
-#[ignore = "RED(pg-w2): 実装待ち"]
 fn second_session_start_with_new_launcher_path_rewrites_shim() {
     let _s = serial();
     let e = env();
@@ -465,7 +457,6 @@ fn second_session_start_with_new_launcher_path_rewrites_shim() {
 }
 
 #[test]
-#[ignore = "RED(pg-w2): 実装待ち（現状でも通る回帰ガード。SessionStart 以外では書かない）"]
 fn non_session_start_events_do_not_write_shim() {
     let _s = serial();
     let e = env();
@@ -477,7 +468,6 @@ fn non_session_start_events_do_not_write_shim() {
 }
 
 #[test]
-#[ignore = "RED(pg-w2): 実装待ち"]
 fn shim_write_failure_does_not_block_session_start_but_is_logged() {
     let _s = serial();
     let e = env();
@@ -525,7 +515,6 @@ fn setup_env() -> (Env, PathBuf, PathBuf, String) {
 }
 
 #[test]
-#[ignore = "RED(pg-w2): 実装待ち"]
 fn cargo_setup_creates_missing_config() {
     let _s = serial();
     let (e, ch, cfg, line) = setup_env();
@@ -541,7 +530,6 @@ fn cargo_setup_creates_missing_config() {
 }
 
 #[test]
-#[ignore = "RED(pg-w2): 実装待ち"]
 fn cargo_setup_preserves_other_content() {
     let _s = serial();
     let (e, ch, cfg, line) = setup_env();
@@ -566,7 +554,6 @@ fn cargo_setup_preserves_other_content() {
 }
 
 #[test]
-#[ignore = "RED(pg-w2): 実装待ち"]
 fn cargo_setup_is_idempotent() {
     let _s = serial();
     let (e, ch, cfg, line) = setup_env();
@@ -586,7 +573,6 @@ fn cargo_setup_is_idempotent() {
 }
 
 #[test]
-#[ignore = "RED(pg-w2): 実装待ち"]
 fn cargo_setup_refuses_foreign_rustc_wrapper() {
     let _s = serial();
     let (e, ch, cfg, _line) = setup_env();
@@ -615,7 +601,6 @@ fn cargo_setup_refuses_foreign_rustc_wrapper() {
 }
 
 #[test]
-#[ignore = "RED(pg-w2): 実装待ち"]
 fn cargo_setup_refuses_broken_toml() {
     let _s = serial();
     let (e, ch, cfg, _line) = setup_env();

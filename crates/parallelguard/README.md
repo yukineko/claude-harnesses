@@ -48,3 +48,13 @@ are not counted. See `README.ja.md` for the full description.
   `PARALLELGUARD_RUSTC_WAIT_TIMEOUT_SECS`; a non-positive-integer value uses the
   default): on timeout rustc is NOT started, a message is printed to stderr and the
   wrapper exits 124.
+* Scope and shim (W2): when its turn comes, rustc runs as `systemd-run --user --scope
+  --quiet --slice=parallelguard-build.slice -p MemoryHigh=<3/4 of MemTotal> -- <rustc> <args>`
+  (`PARALLELGUARD_SYSTEMD_RUN` = path, `off` = no scope). A probe
+  (`systemd-run --user --scope --quiet -- true`, success cached 60 s in the state dir) runs
+  first; if scopes are unusable the wrapper degrades to limit 1 without a scope and prints a
+  reason containing "systemd-run" and "縮退" to stderr. rustc's own failure after a good probe
+  is passed through as its exit code. `boundary` on SessionStart rewrites the stable shim
+  `$PARALLELGUARD_SHIM_DIR/rustc-wrapper` (default `~/.parallelguard/bin`); `parallelguard
+  cargo-setup` sets `[build] rustc-wrapper` in `$CARGO_HOME/config.toml` to it (other content
+  kept, idempotent, refuses a foreign wrapper or broken TOML).

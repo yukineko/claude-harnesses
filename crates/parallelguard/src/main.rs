@@ -63,6 +63,7 @@ fn main() {
         // Waits (never denies) for a machine-wide rustc token, then runs the child
         // and returns its exit code verbatim. A broken token dir degrades to 1.
         "rustc-wrapper" => std::process::exit(cmd_rustc_wrapper()),
+        "cargo-setup" => std::process::exit(cmd_cargo_setup()),
         "post" | "subagent-stop" | "boundary" => {
             let sub = cmd.clone();
             if std::panic::catch_unwind(AssertUnwindSafe(|| cmd_observer(&sub))).is_err() {
@@ -413,6 +414,9 @@ fn cmd_observer(sub: &str) {
         Ok(p) => p,
         Err(why) => return fail(why),
     };
+    if sub == "boundary" && field(&payload, "hook_event_name") == "SessionStart" {
+        refresh_shim(&root);
+    }
     let ledger = ledger_at(&root);
     let session = field(&payload, "session_id");
     let res = match sub {
@@ -444,6 +448,21 @@ fn cmd_observer(sub: &str) {
     };
     if let Err(e) = res {
         fail(format!("台帳 IO 失敗: {e}"));
+    }
+}
+
+/// SessionStart: cargo の rustc-wrapper shim を今の plugin を指すよう書き直す。観測 hook なので
+/// 失敗してもブロックせず、events.jsonl に「shim」を含む行で残す。
+fn refresh_shim(root: &Path) {
+    let res = match std::env::var("CLAUDE_PLUGIN_ROOT") {
+        Ok(pr) if !pr.is_empty() => {
+            parallelguard::shim::shim_dir().and_then(|d| parallelguard::shim::write_shim(&d, &pr))
+        }
+        _ => Err("CLAUDE_PLUGIN_ROOT が未設定".to_owned()),
+    };
+    if let Err(why) = res {
+        log_event(root, &format!("shim: 書き直せない: {why}"));
+        eprintln!("parallelguard boundary: shim を書き直せない: {why}");
     }
 }
 
@@ -524,13 +543,34 @@ fn render_status_at(root: &Path, s: &LoadSample) -> String {
 /// Every wait is bounded by `$PARALLELGUARD_RUSTC_WAIT_TIMEOUT_SECS` (default 600); on
 /// reaching it rustc is not started and the exit code is 124.
 fn cmd_rustc_wrapper() -> i32 {
-    use parallelguard::rustc_token::{run_wrapper, token_limit, TokenPool};
+    use parallelguard::rustc_token::{run_wrapper_scoped, token_limit, TokenPool};
+    use parallelguard::scope::{self, ScopePlan};
     let argv: Vec<std::ffi::OsString> = std::env::args_os().skip(2).collect();
     let root = std::env::var_os("PARALLELGUARD_PROC_ROOT").map_or_else(
         || std::path::PathBuf::from("/proc"),
         std::path::PathBuf::from,
     );
-    let pool = if std::env::var("PARALLELGUARD_RUSTC_TOKEN_MODE").as_deref() == Ok("procscan") {
+    // rustc を build 用 cgroup scope に入れる計画。scope を作れないなら limit=1 に縮退して
+    // scope なしで走らせる（制限なし並列にはしない。理由は stderr に 1 行）。
+    let plan = scope::plan(
+        std::env::var("PARALLELGUARD_SYSTEMD_RUN").ok().as_deref(),
+        &root,
+        &state_dir(),
+        now_secs(),
+    );
+    let (prefix, degraded) = match plan {
+        ScopePlan::Off => (Vec::new(), false),
+        ScopePlan::Scope { prefix } => (prefix, false),
+        ScopePlan::Degraded { reason } => {
+            eprintln!(
+                "parallelguard: systemd-run の scope を使えないため縮退（同時 rustc 数 1・scope なし）: {reason}"
+            );
+            (Vec::new(), true)
+        }
+    };
+    let pool = if degraded
+        || std::env::var("PARALLELGUARD_RUSTC_TOKEN_MODE").as_deref() == Ok("procscan")
+    {
         TokenPool::open_procscan_only(&root)
     } else {
         let limit = std::env::var("PARALLELGUARD_RUSTC_TOKENS")
@@ -548,5 +588,40 @@ fn cmd_rustc_wrapper() -> i32 {
             .ok()
             .as_deref(),
     );
-    run_wrapper(&pool, timeout, &argv)
+    run_wrapper_scoped(&pool, timeout, &argv, &prefix)
+}
+
+/// `cargo-setup` subcommand: `$CARGO_HOME/config.toml`（既定 `$HOME/.cargo`）の
+/// `[build] rustc-wrapper` に shim の絶対パスを設定する。別の wrapper・壊れた TOML は拒否（非 0・不変）。
+fn cmd_cargo_setup() -> i32 {
+    use parallelguard::shim::{cargo_setup, shim_dir, Setup, SHIM_NAME};
+    let ch = std::env::var_os("CARGO_HOME")
+        .filter(|v| !v.is_empty())
+        .map(PathBuf::from)
+        .or_else(|| {
+            std::env::var_os("HOME")
+                .filter(|v| !v.is_empty())
+                .map(|h| PathBuf::from(h).join(".cargo"))
+        });
+    let (Some(ch), Ok(dir)) = (ch, shim_dir()) else {
+        eprintln!("parallelguard cargo-setup: CARGO_HOME/HOME か shim の置き場所を決められない");
+        return 1;
+    };
+    match cargo_setup(&ch, &dir.join(SHIM_NAME)) {
+        Ok(Setup::Written) => {
+            println!(
+                "parallelguard cargo-setup: {}/config.toml に rustc-wrapper を設定した",
+                ch.display()
+            );
+            0
+        }
+        Ok(Setup::AlreadySet) => {
+            println!("parallelguard cargo-setup: 設定済み（変更なし）");
+            0
+        }
+        Err(why) => {
+            eprintln!("parallelguard cargo-setup: 拒否: {why}");
+            1
+        }
+    }
 }

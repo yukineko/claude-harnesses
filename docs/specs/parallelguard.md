@@ -55,6 +55,23 @@ build freeze = memory PSI >= 60 で freeze、< 20 で thaw。kill = PSI >= 90 �
   `may_run` が `Known(true)` になるまで 200ms 間隔で poll する。`PARALLELGUARD_PROC_ROOT` は常に尊重する。
   すべての待ちは `PARALLELGUARD_RUSTC_WAIT_TIMEOUT_SECS`（既定 600 秒）で打ち切り、rustc を起動せず exit 124 で終わる。
   rustc の stdio は cargo へそのまま流す。`other_wrappers_running` は limit=1 のときの `may_run` の逆。
+**W2: rustc を build 用 cgroup scope に入れる（pg-w2, 2026-12-10）**
+- `rustc-wrapper` は順番が来たら `<systemd-run> --user --scope --quiet --slice=parallelguard-build.slice
+  -p MemoryHigh=<memory_high_bytes(MemTotal)> -- <rustc> <args>` で起動する（`scope` モジュール）。
+  MemTotal は `$PARALLELGUARD_PROC_ROOT/meminfo`（無いときだけ実機 `/proc/meminfo`）。終了コードは透過、stdio は継承。
+- `PARALLELGUARD_SYSTEMD_RUN` は systemd-run のパス（既定は PATH 上の `systemd-run`）。`off` は scope を使わず
+  直接起動（probe もしない・縮退ではない）。
+- 起動前に `systemd-run --user --scope --quiet -- true` で probe する（成功は state dir の `systemd-run-probe` に
+  60 秒キャッシュ。読めない・壊れている・期限切れ・別パスなら probe し直す）。probe 失敗・systemd-run が無い/exec
+  できない・MemTotal が読めない場合は **limit=1 に縮退**して scope なしで直接起動し、stderr に
+  「systemd-run」と「縮退」を含む理由を 1 行出す（制限なし並列にはしない）。probe 成功後の本起動の非 0 は rustc の
+  終了コードとして透過する。
+- `boundary` が SessionStart を受けたとき `$PARALLELGUARD_SHIM_DIR/rustc-wrapper`（既定 `$HOME/.parallelguard/bin`）
+  を `#!/bin/sh` + `exec '<CLAUDE_PLUGIN_ROOT>/bin/parallelguard' rustc-wrapper "$@"`（`'` は `'\''` でクォート、
+  mode 755、tmp→rename）で書き直す。SessionStart 以外では書かない。失敗しても exit 0 で events.jsonl に「shim」を残す。
+- `parallelguard cargo-setup`: `$CARGO_HOME/config.toml`（既定 `~/.cargo`）の `[build] rustc-wrapper` に shim の
+  絶対パスを設定する（toml_edit、他の内容は保持）。同じ値なら冪等に 0。別の rustc-wrapper・壊れた TOML・`[build]`
+  がテーブルでない場合は非 0 で拒否しファイルは不変。
 - `cgroup`: build scope の freeze/thaw 判定（ヒステリシス、測定不能時は thawed→Freeze・frozen→Hold）、
   `memory.high` の書き込み（既存ファイルのみ、無ければ Err）、frozen scope の列挙。
 - `escalation`: 持続的な高負荷の判定（窓・最小サンプル数・カバレッジ）、kill 対象の選択

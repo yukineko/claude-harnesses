@@ -1575,3 +1575,8 @@ reason = "'W2' shim bullet: stable rustc-wrapper shim rewritten at SessionStart 
 path = "crates/parallelguard/src/disk/mod.rs"
 doc = "docs/specs/parallelguard.md"
 reason = "'disk governor（未実装）' section: free-space levels L1/L2 and escalation; stub with RED tests (tests/disk_*.rs) from another session, merged 2026-12-10."
+
+[[spec]]
+path = "crates/blastguard/src/detect/host_devices.rs"
+doc = "docs/specs/blastguard-policy.md"
+reason = "Device tiers (ruling 2026-12-10, policy table row 'ディスク・パーティション・FS を壊すコマンド' and line 107): OS-holding devices resolved at runtime from /proc/self/mounts, /proc/swaps, /sys/block are absolute Deny; determined non-OS devices are careful Deny; undetermined is absolute Deny."

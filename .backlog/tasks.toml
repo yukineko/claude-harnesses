@@ -222,3 +222,32 @@ exit 101: s
     Finished `test` profile [unoptimized + debuginfo] target(s) in 2m 24s
      Running tests/allowlist_holes2_red_20261208.rs (target/debug/deps/allowlist_holes2_red_20261208-76fba6afd7a47c55)
 error: test failed, to rerun pass `-p blastguard --test allowlist_holes2_red_20261208`"""
+
+[[task]]
+id = "bb8b6c86"
+title = "blastguard: 廃止済み plugin の孤立キャッシュ dir の rm -rf を Deny し、rollout ゲート自身の Fix が人間にしか実行できない"
+project = "/home/hiroyuki_nakayama/src/harness"
+project_unresolved = false
+tags = [
+    "blastguard",
+    "false-positive",
+    "p2",
+]
+touched_files = []
+status = "pending"
+notes = "実測 2026-12-10（main 01e47e450 の rollout 後）: scripts/check-plugin-rollout.py が ORPHAN CACHE DIR（askrelay・donegate。どちらも 2026-12-08 裁定で crate 廃止済み、settings.json/installed_plugins.json から非参照、/proc の cwd/exe 使用なし）を red にし、Fix に『delete the orphan cache dir (<cache>/<name>)』と出す。指示どおり rm -rf ~/.claude/plugins/cache/yukineko/askrelay ... を実行すると blastguard が逐語: 'recursive rm destroys a directory tree holding protected gate/config paths (/home/hiroyuki_nakayama/.claude/plugins/cache/yukineko/askrelay) — it controls which hooks, gates or policies run, so blastguard refuses'。ユーザーが ! で手動削除し、check-plugin-rollout は rc=0。人間にしか解除できないゲート＝ゲート側の欠陥（feedback-no-human-required-gates、使命『system を壊さない・main を壊さない』）。RED テスト: crates/blastguard/tests/orphan_plugin_cache_rm_red_20261210.rs（70f405a27、セッション worktree）。設計は未決: blastguard は文字列/glob 判定で crates/ を読まないため孤立かどうかを判定できない。候補は (a) cache/yukineko/<name> 配下の削除を許可する、(b) prune-plugin-cache.py が孤立 dir を自分で削除する（現状は『no current version known』を理由に削除を拒否）。(b) にするなら RED テストの差し替えが要る。"
+created_at = 1796862777
+updated_at = 1796862777
+weight = 0.0
+rev = 0
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p blastguard --test orphan_plugin_cache_rm_red_20261210"
+rev = "70f405a272199d1963634d32a6a75b508948ebb3"
+observed_at = 1796862777
+detail = """
+exit 101: astguard v0.2.1552 (/home/hiroyuki_nakayama/src/.harness-worktrees/session-93b656fe/crates/blastguard)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 31.17s
+     Running tests/orphan_plugin_cache_rm_red_20261210.rs (target/debug/deps/orphan_plugin_cache_rm_red_20261210-8ea05b336fd5ce69)
+error: test failed, to rerun pass `-p blastguard --test orphan_plugin_cache_rm_red_20261210`"""

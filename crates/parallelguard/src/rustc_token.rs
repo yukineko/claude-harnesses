@@ -465,3 +465,12 @@ fn signal_code(st: &std::process::ExitStatus) -> i32 {
 fn signal_code(_st: &std::process::ExitStatus) -> i32 {
     1
 }
+
+/// **スタブ（RED 用・pg-rustcscan）**: lock ファイルを使わず `/proc` の生きている
+/// `parallelguard rustc-wrapper`（自分を含む）を古い順（starttime、同値は pid の小さい方が古い）に
+/// 並べ、上位 `limit` 本に `self_pid` が入っていれば `Known(true)` を返す関数の署名だけ。
+/// 実装は未着手なので常に `Undetermined` を返す（テストを assert 失敗で RED にするため）。
+pub fn may_run(proc_root: &Path, self_pid: u32, limit: u32) -> Determination<bool> {
+    let _ = (proc_root, self_pid, limit);
+    Determination::undetermined("may_run は未実装のスタブ（pg-rustcscan）")
+}

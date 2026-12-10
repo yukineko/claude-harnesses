@@ -99,7 +99,6 @@ fn run3(root: &Path, a: u32, b: u32, c: u32, limit: u32) -> [Determination<bool>
 // ---------- lib: 順位 ----------
 
 #[test]
-#[ignore = "RED(pg-rustcscan): 実装待ち"]
 fn lib_n2_second_oldest_runs_third_waits() {
     let (_d, root) = fake_proc();
     put_wrapper(&root, 10, 100);
@@ -120,7 +119,6 @@ fn lib_n2_second_oldest_runs_third_waits() {
 }
 
 #[test]
-#[ignore = "RED(pg-rustcscan): 実装待ち"]
 fn lib_order_is_by_starttime_not_pid() {
     let (_d, root) = fake_proc();
     // pid の大小と starttime の大小が逆。
@@ -146,7 +144,6 @@ fn lib_order_is_by_starttime_not_pid() {
 }
 
 #[test]
-#[ignore = "RED(pg-rustcscan): 実装待ち"]
 fn lib_equal_starttime_smaller_pid_is_older() {
     let (_d, root) = fake_proc();
     put_wrapper(&root, 10, 500);
@@ -163,7 +160,6 @@ fn lib_equal_starttime_smaller_pid_is_older() {
 }
 
 #[test]
-#[ignore = "RED(pg-rustcscan): 実装待ち"]
 fn lib_n1_matches_existing_procscan_order() {
     let (_d, root) = fake_proc();
     put_wrapper(&root, 10, 100);
@@ -186,7 +182,6 @@ fn lib_n1_matches_existing_procscan_order() {
 }
 
 #[test]
-#[ignore = "RED(pg-rustcscan): 実装待ち"]
 fn lib_self_is_counted_alone_runs_at_n1_and_n2() {
     let (_d, root) = fake_proc();
     put_wrapper(&root, 10, 100);
@@ -203,7 +198,6 @@ fn lib_self_is_counted_alone_runs_at_n1_and_n2() {
 }
 
 #[test]
-#[ignore = "RED(pg-rustcscan): 実装待ち"]
 fn lib_self_counted_n_boundary() {
     // 自分を含めて数える: wrapper 2 本・N=1 なら新しい方は待ち、N=2 なら両方走る（off-by-one 検出）。
     let (_d, root) = fake_proc();
@@ -215,7 +209,6 @@ fn lib_self_counted_n_boundary() {
 }
 
 #[test]
-#[ignore = "RED(pg-rustcscan): 実装待ち"]
 fn lib_non_wrapper_processes_are_not_counted() {
     let (_d, root) = fake_proc();
     put_wrapper(&root, 10, 100);
@@ -235,7 +228,6 @@ fn lib_non_wrapper_processes_are_not_counted() {
 // ---------- lib: 判定不能 ----------
 
 #[test]
-#[ignore = "RED(pg-rustcscan): 実装待ち"]
 fn lib_other_unreadable_stat_is_treated_older() {
     // 読める 2 本 + stat 不明の他 1 本 + 自分(新しい)。N=2: 不明な他は「古い」ので自分は 3 番目以降。
     let (_d, root) = fake_proc();
@@ -261,7 +253,6 @@ fn lib_other_unreadable_stat_is_treated_older() {
 }
 
 #[test]
-#[ignore = "RED(pg-rustcscan): 実装待ち"]
 fn lib_other_unreadable_stat_would_have_ranked_us_higher_if_readable() {
     // 上の対照: 同じ構成で他の stat が読めて「新しい」なら、自分は 2 番目で走れる。
     let (_d, root) = fake_proc();
@@ -272,7 +263,6 @@ fn lib_other_unreadable_stat_would_have_ranked_us_higher_if_readable() {
 }
 
 #[test]
-#[ignore = "RED(pg-rustcscan): 実装待ち"]
 fn lib_self_unreadable_stat_is_treated_newest() {
     let (_d, root) = fake_proc();
     put_wrapper(&root, 10, 100);
@@ -291,7 +281,6 @@ fn lib_self_unreadable_stat_is_treated_newest() {
 }
 
 #[test]
-#[ignore = "RED(pg-rustcscan): 実装待ち"]
 fn lib_missing_root_is_undetermined() {
     // 対照: 正常な root では Known になる（常に Undetermined を返す実装を通さない）。
     let (_g, ok) = fake_proc();
@@ -306,7 +295,6 @@ fn lib_missing_root_is_undetermined() {
 }
 
 #[test]
-#[ignore = "RED(pg-rustcscan): 実装待ち"]
 fn lib_unreadable_cmdline_pid_is_undetermined_even_when_we_look_first() {
     let (_d, root) = fake_proc();
     put_wrapper(&root, 10, 100); // 自分は最古
@@ -428,7 +416,6 @@ fn assert_no_lock_files(dir: &Path) {
 }
 
 #[test]
-#[ignore = "RED(pg-rustcscan): 実装待ち"]
 fn binary_n2_two_oldest_run_third_waits_until_one_exits_and_no_lock_files() {
     let _serial = serial();
     let d = tempfile::tempdir().unwrap();
@@ -474,7 +461,6 @@ fn binary_n2_two_oldest_run_third_waits_until_one_exits_and_no_lock_files() {
 }
 
 #[test]
-#[ignore = "RED(pg-rustcscan): 実装待ち"]
 fn binary_leaves_no_lock_file_even_for_a_single_run() {
     let _serial = serial();
     let d = tempfile::tempdir().unwrap();
@@ -493,7 +479,6 @@ fn binary_leaves_no_lock_file_even_for_a_single_run() {
 /// 実 /proc を走査するので、並行して別の `parallelguard rustc-wrapper` が居ると順位が狂いうる
 /// （その場合は RED/GREEN が揺れる。他の build を止めて実行すること）。
 #[test]
-#[ignore = "RED(pg-rustcscan): 実装待ち"]
 fn binary_sigkill_of_older_wrapper_releases_waiting_one_on_real_proc() {
     let _serial = serial();
     let d = tempfile::tempdir().unwrap();
@@ -518,7 +503,6 @@ fn binary_sigkill_of_older_wrapper_releases_waiting_one_on_real_proc() {
 }
 
 #[test]
-#[ignore = "RED(pg-rustcscan): 実装待ち"]
 fn binary_timeout_exits_124_without_starting_child_and_no_lock_files() {
     let _serial = serial();
     let d = tempfile::tempdir().unwrap();
@@ -551,7 +535,6 @@ fn binary_timeout_exits_124_without_starting_child_and_no_lock_files() {
 }
 
 #[test]
-#[ignore = "RED(pg-rustcscan): 実装待ち"]
 fn binary_timeout_applies_when_proc_is_unscannable_in_default_mode() {
     // N=2 の既定モード（TOKEN_MODE 無し）でも、/proc が走査できない待ちに timeout が掛かる。
     let _serial = serial();

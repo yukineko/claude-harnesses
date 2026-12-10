@@ -1,6 +1,6 @@
 {
   "name": "parallelguard",
-  "version": "0.1.38",
+  "version": "0.1.41",
   "description": "Machine-load gate for Claude Code: a PreToolUse hook that holds every tool call while PSI/MemAvailable show overload, plus a global subagent ledger sized from the measured load.",
   "author": {
     "name": "yukineko"

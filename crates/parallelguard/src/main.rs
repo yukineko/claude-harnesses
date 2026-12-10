@@ -69,6 +69,8 @@ fn main() {
         // and returns its exit code verbatim. A broken token dir degrades to 1.
         "rustc-wrapper" => std::process::exit(cmd_rustc_wrapper(2)),
         "cargo-setup" => std::process::exit(cmd_cargo_setup()),
+        // W3 監視プロセス（SessionStart の boundary が起動する。手動実行も可）。
+        "monitor" => std::process::exit(cmd_monitor()),
         "post" | "subagent-stop" | "boundary" => {
             let sub = cmd.clone();
             if std::panic::catch_unwind(AssertUnwindSafe(|| cmd_observer(&sub))).is_err() {
@@ -113,6 +115,160 @@ fn state_dir() -> PathBuf {
     match std::env::var("HOME") {
         Ok(home) if !home.is_empty() => PathBuf::from(home).join(".parallelguard").join("state"),
         _ => PathBuf::from(".parallelguard").join("state"),
+    }
+}
+
+/// `$PARALLELGUARD_STATE_DIR` が（空でない絶対パスとして）効いていなければ既定の state dir。
+fn state_dir_is_default() -> bool {
+    match std::env::var(ENV_STATE_DIR) {
+        Ok(raw) => raw.is_empty() || !PathBuf::from(&raw).is_absolute(),
+        Err(_) => true,
+    }
+}
+
+/// SessionStart で監視プロセスを detach 起動する。起動するのは
+/// `PARALLELGUARD_MONITOR=on`、または未指定/その他で state dir が既定のとき。
+/// `off` と、既定でない state dir（テスト等）の未指定では起動しない（events にも何も書かない）。
+/// env は子へそのまま継承する。起動できなかったら events に残す（観測 hook なので exit 0）。
+fn launch_monitor_if_enabled(root: &Path) {
+    let enabled = match std::env::var("PARALLELGUARD_MONITOR").as_deref() {
+        Ok("off") => false,
+        Ok("on") => true,
+        _ => state_dir_is_default(),
+    };
+    if !enabled {
+        return;
+    }
+    let exe = match std::env::current_exe() {
+        Ok(e) => e,
+        Err(e) => {
+            log_event(
+                root,
+                &format!("monitor: 起動失敗（自身のパスを得られない）: {e}"),
+            );
+            return;
+        }
+    };
+    let mut cmd = std::process::Command::new(exe);
+    cmd.arg("monitor");
+    match harness_core::boundary::spawn_detached(&mut cmd) {
+        Determination::Known(pid) => log_event(root, &format!("monitor: 起動 pid={pid}")),
+        Determination::Undetermined(u) => {
+            log_event(root, &format!("monitor: 起動失敗: {}", u.reason().as_str()))
+        }
+    }
+}
+
+fn env_u64(key: &str, default: u64) -> u64 {
+    std::env::var(key)
+        .ok()
+        .and_then(|v| v.trim().parse::<u64>().ok())
+        .unwrap_or(default)
+}
+
+/// build scope が置かれる cgroup: `$PARALLELGUARD_BUILD_CGROUP`（絶対パス）、
+/// 無ければ user manager 配下の `parallelguard-build.slice`。
+fn build_cgroup_root() -> PathBuf {
+    if let Some(v) = std::env::var_os("PARALLELGUARD_BUILD_CGROUP") {
+        let p = PathBuf::from(v);
+        if p.is_absolute() {
+            return p;
+        }
+    }
+    use std::os::unix::fs::MetadataExt;
+    let uid = std::fs::metadata("/proc/self").map_or(0, |m| m.uid());
+    PathBuf::from(format!(
+        "/sys/fs/cgroup/user.slice/user-{uid}.slice/user@{uid}.service/{}",
+        parallelguard::scope::BUILD_SLICE
+    ))
+}
+
+/// 監視プロセス本体。0=正常終了（idle 終了・既に動作中）、非0=判定不能。
+fn cmd_monitor() -> i32 {
+    use parallelguard::monitor::{self, Monitor, MonitorConfig, SysActuator};
+    let root = state_dir();
+    if let Err(e) = std::fs::create_dir_all(&root) {
+        eprintln!(
+            "parallelguard monitor: state dir を作れない（{}）: {e}",
+            root.display()
+        );
+        return 1;
+    }
+    let _leader = match monitor::try_become_leader(&root) {
+        Determination::Known(Some(g)) => g,
+        Determination::Known(None) => {
+            eprintln!("parallelguard monitor: 既に動作中（monitor.lock を他の監視が保持）");
+            return 0;
+        }
+        Determination::Undetermined(u) => {
+            eprintln!(
+                "parallelguard monitor: リーダー選出が判定不能: {}",
+                u.reason().as_str()
+            );
+            return 1;
+        }
+    };
+    let proc_root = std::env::var_os("PARALLELGUARD_PROC_ROOT")
+        .map_or_else(|| PathBuf::from("/proc"), PathBuf::from);
+    let cfg = MonitorConfig {
+        proc_root: proc_root.clone(),
+        build_root: build_cgroup_root(),
+        state_dir: root.clone(),
+        note_dir: root.join("notes"),
+        self_pid: std::process::id(),
+        max_pid_targets: 3,
+        max_stop_secs: 600,
+        cooldown_secs: 300,
+    };
+    let mut mon = match Monitor::start(cfg) {
+        Ok(m) => m,
+        Err(e) => {
+            eprintln!("parallelguard monitor: 起動できない: {e}");
+            log_event(&root, &format!("monitor: 起動できない: {e}"));
+            return 1;
+        }
+    };
+    let interval =
+        Duration::from_millis(env_u64("PARALLELGUARD_MONITOR_INTERVAL_MS", 5000).max(10));
+    let idle_exit = Duration::from_secs(env_u64("PARALLELGUARD_MONITOR_IDLE_EXIT_SECS", 300));
+    let mut act = SysActuator::default();
+    let mut idle_since = std::time::Instant::now();
+    let mut last_errors: Vec<String> = Vec::new();
+    loop {
+        let rep = mon.tick(now_secs(), &mut act);
+        if rep.disk_event != monitor::DiskEvent::None
+            || !rep.stopped.is_empty()
+            || !rep.resumed.is_empty()
+            || !rep.memory_frozen.is_empty()
+            || !rep.memory_thawed.is_empty()
+        {
+            log_event(
+                &root,
+                &format!(
+                    "monitor: disk={:?} cause={:?} stopped={} resumed={} mem_frozen={} mem_thawed={} note={:?}",
+                    rep.disk_event,
+                    rep.cause,
+                    rep.stopped.len(),
+                    rep.resumed.len(),
+                    rep.memory_frozen.len(),
+                    rep.memory_thawed.len(),
+                    rep.note
+                ),
+            );
+        }
+        // 同じエラーの連続は 1 回だけ記録する（build cgroup が未作成の間などの氾濫を避ける）。
+        if rep.errors != last_errors {
+            for e in &rep.errors {
+                log_event(&root, &format!("monitor: error: {e}"));
+            }
+            last_errors = rep.errors;
+        }
+        if monitor::claude_present(&proc_root) || !mon.stopped_is_empty() {
+            idle_since = std::time::Instant::now();
+        } else if idle_since.elapsed() >= idle_exit {
+            return 0;
+        }
+        std::thread::sleep(interval);
     }
 }
 
@@ -421,6 +577,7 @@ fn cmd_observer(sub: &str) {
     };
     if sub == "boundary" && field(&payload, "hook_event_name") == "SessionStart" {
         refresh_shim(&root);
+        launch_monitor_if_enabled(&root);
     }
     let ledger = ledger_at(&root);
     let session = field(&payload, "session_id");

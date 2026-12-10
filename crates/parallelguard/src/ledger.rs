@@ -6,7 +6,12 @@
 //! - 数えるのは `Task` / `Agent` の新規起動だけ。他ツール（Bash 含む）は台帳に触れず常に Allow。
 //! - foreground は PostToolUse で返し、background は `bind_background` で agent_id を結び付けて
 //!   SubagentStop で返す。ターン境界は **回収のみ**（生きている slot は消さない）。
-//! - 回収は (a) 持ち主プロセスの死亡、(b) ttl 超過。持ち主の生死が `/proc` で判定できない
+//! - slot は台帳ではなく lock（ユーザー裁定 2026-12-10「台帳をあてにせずprocessをみる。台帳ではなく
+//!   lock扱いにする」「lockはあくまで起動中で、あとはprocessをみればいいはず」）。session_dir 付きの
+//!   slot は回収のたびに `session_dir/subagents/` の meta.json で実体を観測する（`slot_alive`）。
+//!   SubagentStop は `hook_cancelled` になることが観測され、subagent は OS プロセスでもないため、
+//!   SubagentStop / PostToolUse による解放は早期解放の補助にすぎない。
+//! - 回収は (a) 持ち主プロセスの死亡、(b) ttl 超過（session_dir 無しの slot）。持ち主の生死が `/proc` で判定できない
 //!   （`/proc/<pid>` の存在を観測できない）ときは **生きているものとして残す**（ttl で回収）。
 //! - 台帳の IO 不能・破損・ロック取得不能は Deny（判定不能は制限側）。`live_count` は Err を返す。
 //!   破損した台帳は自動では捨てない（自動で捨てると過少計上 = fail-open になる）。
@@ -58,6 +63,105 @@ struct Slot {
     registered_at: u64,
     #[serde(default)]
     agent_id: Option<String>,
+    /// hook payload の `transcript_path` から `.jsonl` を除いたディレクトリ。実体（subagent の
+    /// meta.json）の観測に使う。無い slot は従来どおり owner と TTL だけで判定する。
+    #[serde(default)]
+    session_dir: Option<PathBuf>,
+}
+
+/// session_dir 付き slot で、meta がまだ観測できない間（起動直後）に生存とみなす秒数。
+/// これを超えて meta が現れなければ起動失敗とみなして解放する。
+pub const LAUNCH_GRACE_SECS: u64 = 30;
+
+/// slot の実体（subagent の meta.json）の観測結果。
+enum Observed {
+    Finished,
+    Running,
+    /// 該当 meta が無い（`subagents/` が ENOENT の場合を含む）。
+    NoMeta,
+    /// meta が壊れている / 読めない / `subagents/` が読めない。判定不能 = 生存（制限側）。
+    Undetermined,
+}
+
+/// meta.json 1 件を `tool_use_id` に照らして読む。`None` は「この slot の meta ではない」。
+fn read_meta(path: &Path, tool_use_id: &str) -> Option<Observed> {
+    match harness_core::boundary::read_to_string(path) {
+        Determination::Known(Some(t)) => match serde_json::from_str::<serde_json::Value>(&t) {
+            Ok(v) => {
+                if v.get("toolUseId").and_then(|x| x.as_str()) == Some(tool_use_id) {
+                    if v.get("finished").and_then(|x| x.as_bool()) == Some(true) {
+                        Some(Observed::Finished)
+                    } else {
+                        Some(Observed::Running)
+                    }
+                } else {
+                    None
+                }
+            }
+            Err(_) => Some(Observed::Undetermined),
+        },
+        Determination::Known(None) => None,
+        Determination::Undetermined(_) => Some(Observed::Undetermined),
+    }
+}
+
+/// `session_dir/subagents/` の meta.json から slot の実体を観測する。
+fn observe(slot: &Slot, session_dir: &Path) -> Observed {
+    let subagents = session_dir.join("subagents");
+    if let Some(id) = &slot.agent_id {
+        let direct = subagents.join(format!("agent-{id}.meta.json"));
+        if let Some(o) = read_meta(&direct, &slot.tool_use_id) {
+            if !matches!(o, Observed::Undetermined) {
+                return o;
+            }
+        }
+    }
+    let entries = match harness_core::boundary::read_dir_entries_checked(&subagents) {
+        Determination::Known(Some(e)) => e,
+        Determination::Known(None) => return Observed::NoMeta,
+        Determination::Undetermined(_) => return Observed::Undetermined,
+    };
+    let mut running = false;
+    let mut undetermined = false;
+    for path in entries {
+        let is_meta = path
+            .file_name()
+            .and_then(|n| n.to_str())
+            .is_some_and(|n| n.ends_with(".meta.json"));
+        if !is_meta {
+            continue;
+        }
+        match read_meta(&path, &slot.tool_use_id) {
+            Some(Observed::Finished) => return Observed::Finished,
+            Some(Observed::Running) => running = true,
+            Some(Observed::Undetermined) => undetermined = true,
+            Some(Observed::NoMeta) | None => {}
+        }
+    }
+    if running || undetermined {
+        // 壊れた meta は toolUseId を確かめられない。解放側へ倒さない。
+        return if running {
+            Observed::Running
+        } else {
+            Observed::Undetermined
+        };
+    }
+    Observed::NoMeta
+}
+
+/// slot が生きているか。順序: owner 死亡 → 実体の観測 → 起動猶予（session_dir 無しは TTL）。
+fn slot_alive(s: &Slot, now: u64, ttl: u64) -> bool {
+    if !owner_alive(s.owner_pid) {
+        return false;
+    }
+    let Some(dir) = &s.session_dir else {
+        return now.saturating_sub(s.registered_at) <= ttl;
+    };
+    match observe(s, dir) {
+        Observed::Finished => false,
+        Observed::Running | Observed::Undetermined => true,
+        Observed::NoMeta => now.saturating_sub(s.registered_at) <= LAUNCH_GRACE_SECS,
+    }
 }
 
 #[derive(Debug, Default, Serialize, Deserialize)]
@@ -161,8 +265,7 @@ impl Ledger {
 
     fn reclaim(&self, doc: &mut Doc, now: u64) {
         let ttl = self.ttl_secs;
-        doc.slots
-            .retain(|s| now.saturating_sub(s.registered_at) <= ttl && owner_alive(s.owner_pid));
+        doc.slots.retain(|s| slot_alive(s, now, ttl));
     }
 
     /// ロック下で `f` を実行し、変更があれば保存する。
@@ -191,6 +294,21 @@ impl Ledger {
     /// `Task` / `Agent` 以外は台帳に触れず Allow。台帳が使えなければ Deny。
     #[must_use]
     pub fn acquire(&self, req: &Acquire<'_>, limit: u32, now: u64) -> Admit {
+        self.acquire_in(req, None, limit, now)
+    }
+
+    /// [`Ledger::acquire`] に、slot の実体を観測する `session_dir`（hook payload の
+    /// `transcript_path` から `.jsonl` を除いたディレクトリ）を記録する版。slot は「台帳」ではなく
+    /// lock として扱い、回収のたびに `session_dir/subagents/` の meta.json で生死を観測する
+    /// （ユーザー裁定 2026-12-10）。判定順は [`slot_alive`]。
+    #[must_use]
+    pub fn acquire_in(
+        &self,
+        req: &Acquire<'_>,
+        session_dir: Option<&Path>,
+        limit: u32,
+        now: u64,
+    ) -> Admit {
         if !consumes_slot(req.tool_name) {
             return Admit::Allow;
         }
@@ -212,6 +330,7 @@ impl Ledger {
                 owner_pid: req.owner_pid,
                 registered_at: now,
                 agent_id: None,
+                session_dir: session_dir.map(Path::to_path_buf),
             });
             Admit::Allow
         });

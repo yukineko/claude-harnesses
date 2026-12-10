@@ -11,6 +11,15 @@ are not counted. See `README.ja.md` for the full description.
   `PARALLELGUARD_WAIT_BUDGET_MS` (default 5000) for headroom, else denies with a
   "retry" (`再試行`) message. `Task`/`Agent` also take a slot in a machine-wide
   ledger whose size is computed from the measured load.
+  Slots are treated as locks, not as a ledger to trust (user ruling 2026-12-10: "do not rely on the
+  ledger, look at the process; treat it as a lock"; "a lock only covers the launching period, after
+  that just look at the process"). Each slot records a `session_dir` (the payload's `transcript_path`
+  minus `.jsonl`) and is re-judged on every reclaim: dead owner -> release; a matching
+  `session_dir/subagents/` meta.json with `"finished": true` -> release; no matching meta -> alive for
+  30 s after registration, then released as a failed launch; meta present but not finished -> alive
+  (no TTL); corrupt meta or unreadable `subagents/` -> alive (fail closed); slots without a
+  `session_dir` keep the old owner + TTL rule. Observed: SubagentStop can end as `hook_cancelled`, and a
+  subagent is not an OS process, so SubagentStop / PostToolUse release is only an early-release aid.
 * Cross-session FIFO queue (`src/queue.rs`, `$STATE_DIR/queue/queue.json`, keyed by
   `session_id`): a session denied for overload is enqueued first (the deny says
   `順番待ち` and `再試行`, with how many are ahead). Once load is fine, an empty queue

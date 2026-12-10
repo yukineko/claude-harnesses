@@ -32,6 +32,17 @@ build freeze = memory PSI >= 60 で freeze、< 20 で thaw。kill = PSI >= 90 �
 - `ledger`: subagent 台帳（全セッション共通）。`Agent`/`Task` だけが slot を消費する。sync 完了で解放、
   background は `agentId` に紐づけ `SubagentStop` で解放。boundary は回収処理（死んだ owner・
   TTL 失効の slot を除去）だけを走らせ、生きている slot（background を含む）は残す。
+  **slot は台帳ではなく lock として扱い、実体を観測して判定する**（ユーザー裁定 2026-12-10
+  「台帳をあてにせずprocessをみる。台帳ではなくlock扱いにする」「lockはあくまで起動中で、あとは
+  processをみればいいはず」）。slot ごとに `session_dir`（payload の `transcript_path` から `.jsonl` を除いた
+  もの）を記録し、回収のたびに次の順で判定する: (1) `owner_pid != 0` かつ死亡なら解放。
+  (2) `session_dir/subagents/` の meta.json を探す（agent_id 既知なら `agent-<id>.meta.json`、不明なら
+  走査して `toolUseId == slot.tool_use_id`）。`"finished": true` なら解放。(3) 該当 meta が無い
+  （`subagents/` の ENOENT を含む）なら registered_at から 30 秒以内は生存、超えたら起動失敗として解放。
+  (4) meta があり finished でなければ生存（TTL は適用しない）。(5) meta が壊れている・`subagents/` が
+  読めないなら生存（制限側）。(6) `session_dir` の無い slot は従来どおり owner と TTL。
+  観測事実: SubagentStop hook は `hook_cancelled` になることがあり、subagent は OS プロセスではない。
+  したがって SubagentStop / PostToolUse による解放は早期解放の補助であり、それが来なくても枠は空く。
 - `rustc_token`: `rustc-wrapper` 用のマシン全体トークン（flock / abstract unix socket）。
   上限は env `PARALLELGUARD_RUSTC_TOKENS` か負荷由来の値。rustc の stdio は cargo へそのまま流す。
   トークン機構が使えないときは、上限なしでは走らせない（`Held::Unenforced` は廃止）。`/proc` を走査して

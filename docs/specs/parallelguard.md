@@ -83,11 +83,13 @@ build freeze = memory PSI >= 60 で freeze、< 20 で thaw。kill = PSI >= 90 �
   （build scope 優先、次に Claude セッション）、kill 前の退避ノート書き込み。ノートが書けなければ kill しない。
 - `protection`: `--protects` が返す保護宣言の文面。
 
-## 設計（未実装）: W3 監視プロセスとディスク起因の過負荷フロー
+## W3 監視プロセスとディスク起因の過負荷フロー（W3a 実装済み: 純粋ロジックと状態ファイルのみ / 配線・実 Actuator は未実装）
 
 ユーザー裁定 2026-12-10:
 - 「cpuとmemoryがあいているならdiskだと思うので、確認した上で対応フローをいれる。その場合に動いてるものを全部止めていい」
 - 「監視そのものはagentの規定に数えなくてもいい」
+
+**実装済み（W3a）**: `src/monitor.rs` に、選出（`try_become_leader`: `monitor.lock` の `File::try_lock`。`WouldBlock`＝他者が保持で `Known(None)`、開けない・その他のロック失敗は `Undetermined`）、発火/再開の状態機械（`DiskTracker`）、分類（`classify`）、容量判定（`space_low`）、停止対象選択（`select_stop_targets`）、停止記録（`StoppedSet`: `stopped.json`、読めない・壊れているは `Undetermined`、保存は tmp+rename）、対応の実行（`respond_disk`: ノートが書けなければ何も止めない）、再開（`resume_all`: 逆順。pid は starttime 照合し、不存在・不一致は `gone` として除く。pid を確認できない場合は `failed` として set に残す）を持つ。`Actuator` は trait で、**実 Actuator（SIGSTOP/SIGCONT/cgroup freeze）、`/proc` や PSI の採取、`main.rs` への配線は未実装（W3b）**。したがって現状この節のフローは稼働していない。
 
 監視プロセスは、ロックで選ばれたマシン全体の singleton として動く。保持者が死んだら、別のセッションが引き継ぐ。subagent 台帳の枠は消費しない。
 
@@ -110,7 +112,7 @@ build freeze = memory PSI >= 60 で freeze、< 20 で thaw。kill = PSI >= 90 �
 1. 診断ノートを書く。内容は、上の測定値と、止める対象の一覧。ノートが書けなければ何も止めない。escalation と同じ規則。
 2. 動いているものを止める（再開できる停止）。
    - build scope をすべて cgroup freeze する。
-   - IO 上位のプロセスに SIGSTOP を送る。claude 本体、init、systemd、tmux、sshd、監視プロセス自身は除く。
+   - IO 上位のプロセスに SIGSTOP を送る。claude 本体、init、systemd、tmux、sshd、監視プロセス自身は除く（comm の大文字小文字を区別しない前置一致。同じ pid は 1 回だけ）。
 3. IO PSI avg10 が 20 未満の状態が連続 3 サンプル続いたら、止めた順と逆順に再開する（thaw / SIGCONT）。
 4. 止めた対象は状態ファイルに記録し、監視プロセスが引き継がれても再開できるようにする。
 5. kill はしない。kill は既存の escalation の条件（PSI 90 以上が 120 秒）に限る。

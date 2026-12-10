@@ -45,6 +45,14 @@ pub fn pick_target<'a>(_c: &'a [Candidate], _s: Selector<'_>) -> Option<&'a Cand
     None
 }
 
+/// 既定の対象選択（ユーザー裁定 2026-12-10）: BuildScope があれば必ずそれ、無いときだけ
+/// ClaudeSession。複数あるときの tie-break は固定しない。空なら None。
+/// （スタブ: 常に None）
+#[must_use]
+pub fn default_selector(_c: &[Candidate]) -> Option<usize> {
+    None
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Outcome {
     NotNeeded,

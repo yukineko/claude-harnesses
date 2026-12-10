@@ -14,8 +14,8 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use parallelguard::escalation::{
-    escalate_if_needed, pick_target, should_escalate, write_rescue_note, Candidate, CandidateKind,
-    EscalationPolicy, Outcome, RescueSnapshot,
+    default_selector, escalate_if_needed, pick_target, should_escalate, write_rescue_note,
+    Candidate, CandidateKind, EscalationPolicy, Outcome, RescueSnapshot,
 };
 use std::cell::RefCell;
 use std::io;
@@ -236,4 +236,92 @@ fn rescue_note_to_unwritable_dir_is_an_error() {
     let blocker = d.path().join("f");
     std::fs::write(&blocker, b"x").unwrap();
     assert!(write_rescue_note(&blocker.join("sub"), &snap()).is_err());
+}
+
+fn kind_of(c: &[Candidate], i: Option<usize>) -> Option<CandidateKind> {
+    i.and_then(|i| c.get(i)).map(|c| c.kind)
+}
+
+fn cand(pid: u32, kind: CandidateKind) -> Candidate {
+    Candidate {
+        pid,
+        kind,
+        label: format!("c{pid}"),
+    }
+}
+
+#[test]
+#[ignore = "RED(pg-load): 実装待ち"]
+fn default_selector_prefers_build_scope_whenever_present() {
+    use CandidateKind::{BuildScope as B, ClaudeSession as S};
+    let orders: [Vec<Candidate>; 4] = [
+        vec![cand(1, B), cand(2, S)],
+        vec![cand(2, S), cand(1, B)],
+        vec![cand(2, S), cand(3, S), cand(1, B), cand(4, B)],
+        vec![cand(1, B)],
+    ];
+    for c in &orders {
+        assert_eq!(kind_of(c, default_selector(c)), Some(B), "{c:?}");
+    }
+}
+
+#[test]
+#[ignore = "RED(pg-load): 実装待ち"]
+fn default_selector_picks_session_only_when_no_build_scope() {
+    use CandidateKind::{BuildScope as B, ClaudeSession as S};
+    let c = vec![cand(2, S), cand(3, S)];
+    assert_eq!(kind_of(&c, default_selector(&c)), Some(S));
+    // 対照: BuildScope が混ざれば session は選ばれない
+    let mixed = vec![cand(2, S), cand(1, B)];
+    assert_eq!(kind_of(&mixed, default_selector(&mixed)), Some(B));
+    assert_eq!(default_selector(&[]), None);
+}
+
+#[test]
+#[ignore = "RED(pg-load): 実装待ち"]
+fn two_stage_escalation_kills_build_first_then_session_if_load_persists() {
+    use CandidateKind::{BuildScope as B, ClaudeSession as S};
+    let log = RefCell::new(Vec::<u32>::new());
+    let mut note = |_: &Candidate| Ok(());
+    let mut kill = |c: &Candidate| {
+        log.borrow_mut().push(c.pid);
+        Ok(())
+    };
+    let all = vec![cand(1, B), cand(2, S)];
+    // 1 段目: build が先
+    let o1 = escalate_if_needed(
+        &sustained(),
+        &P,
+        &all,
+        &default_selector,
+        &mut note,
+        &mut kill,
+    );
+    assert_eq!(o1, Outcome::Killed(1));
+    // build は死んだ。高負荷が（新しい窓でも）続く → 2 段目で session
+    let later: Vec<(u64, Option<f64>)> =
+        hist(&[(100, 90.0), (120, 80.0), (140, 95.0), (160, 70.0)]);
+    let remaining = vec![cand(2, S)];
+    let o2 = escalate_if_needed(
+        &later,
+        &P,
+        &remaining,
+        &default_selector,
+        &mut note,
+        &mut kill,
+    );
+    assert_eq!(o2, Outcome::Killed(2));
+    assert_eq!(*log.borrow(), [1, 2]);
+    // build kill で負荷が収まった（窓内に低い値）なら session は kill しない
+    let recovered = hist(&[(100, 90.0), (120, 5.0), (140, 95.0), (160, 70.0)]);
+    let o3 = escalate_if_needed(
+        &recovered,
+        &P,
+        &remaining,
+        &default_selector,
+        &mut note,
+        &mut kill,
+    );
+    assert_eq!(o3, Outcome::NotNeeded);
+    assert_eq!(*log.borrow(), [1, 2], "収まったなら追加 kill なし");
 }

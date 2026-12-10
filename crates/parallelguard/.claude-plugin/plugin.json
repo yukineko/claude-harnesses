@@ -1,6 +1,6 @@
 {
   "name": "parallelguard",
-  "version": "0.1.10",
+  "version": "0.1.11",
   "description": "Per-session concurrency cap for Claude Code: a PreToolUse hook that counts in-flight Bash calls and subagents and denies the one that would exceed the cap.",
   "author": {
     "name": "yukineko"

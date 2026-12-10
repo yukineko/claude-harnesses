@@ -2,7 +2,8 @@
 //!
 //! 純粋ロジックと状態ファイル（W3a）に加え、実 Actuator（SIGSTOP/SIGCONT/cgroup freeze）・
 //! 1 tick の監視ループ `Monitor`（W3b）を持つ。`main.rs` の `monitor` サブコマンドと
-//! SessionStart 起動がこれを使う。kill escalation（SIGKILL 等）は未実装（W3c）。
+//! SessionStart 起動がこれを使う。kill escalation（W3c: 高負荷が続くと退避ノート後に BuildScope を
+//! `cgroup.kill`、無ければ Claude を SIGTERM→猶予後 SIGKILL）もここにある。
 //!
 //! 判定不能（IO 失敗・パース不能・測れない値）は制限側に倒す。各関数の doc に方向を書く。
 
@@ -279,6 +280,37 @@ impl StoppedSet {
 pub trait Actuator {
     fn stop(&mut self, t: &Stopped) -> io::Result<()>;
     fn resume(&mut self, t: &Stopped) -> io::Result<()>;
+    /// W3c: kill escalation のシグナル送信。既定は未対応（Err = 制限側ではなく「送れなかった」）。
+    ///
+    /// # Errors
+    /// 送れなかったとき。
+    fn kill(&mut self, _t: &KillTarget, _sig: KillSignal) -> io::Result<()> {
+        Err(io::Error::other("kill 未対応の Actuator"))
+    }
+}
+
+/// kill 対象（W3c）。`Scope` は `cgroup.kill`、`Pid` はシグナル。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum KillTarget {
+    Scope(PathBuf),
+    Pid { pid: u32, starttime: u64 },
+}
+
+/// kill シグナルの種類（W3c）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum KillSignal {
+    Term,
+    Kill,
+}
+
+/// 1 tick の escalation 結果（W3c）。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum EscalationReport {
+    Killed { label: String },
+    NoteFailedNotKilled,
+    NoTarget,
+    TermSent { pid: u32 },
+    KillSent { pid: u32 },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -449,6 +481,21 @@ impl Actuator for SysActuator {
             Stopped::Pid { pid, .. } => self.signal("-CONT", *pid),
         }
     }
+    /// `Scope` は `cgroup.kill` に 1、`Pid` は `kill_bin -TERM|-KILL <pid>`。
+    /// 終了ステータスで判定する（非 0・起動不能・判定不能は Err）。starttime の照合は
+    /// 呼び出し側（`Monitor`）の責務で、ここでは見ない。
+    fn kill(&mut self, t: &KillTarget, sig: KillSignal) -> io::Result<()> {
+        match t {
+            KillTarget::Scope(p) => cgroup::kill_scope(p),
+            KillTarget::Pid { pid, .. } => self.signal(
+                match sig {
+                    KillSignal::Term => "-TERM",
+                    KillSignal::Kill => "-KILL",
+                },
+                *pid,
+            ),
+        }
+    }
 }
 
 #[derive(Debug, Clone)]
@@ -461,6 +508,12 @@ pub struct MonitorConfig {
     pub max_pid_targets: usize,
     pub max_stop_secs: u64,
     pub cooldown_secs: u64,
+    /// W3c: Claude Code の `sessions/<pid>.json` の置き場。
+    pub sessions_dir: PathBuf,
+    /// W3c: kill escalation の閾値。
+    pub escalation: crate::escalation::EscalationPolicy,
+    /// W3c: SIGTERM 後に SIGKILL へ進むまでの猶予（秒）。
+    pub term_grace_secs: u64,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -473,6 +526,8 @@ pub struct TickReport {
     pub resumed: Vec<Stopped>,
     pub note: Option<PathBuf>,
     pub errors: Vec<String>,
+    /// W3c: kill escalation の結果（無ければ None）。
+    pub escalation: Option<EscalationReport>,
 }
 
 impl TickReport {
@@ -486,6 +541,7 @@ impl TickReport {
             resumed: Vec::new(),
             note: None,
             errors: Vec::new(),
+            escalation: None,
         }
     }
 }
@@ -564,6 +620,13 @@ pub fn claude_present(proc_root: &Path) -> bool {
     })
 }
 
+#[derive(Debug, Clone, Copy)]
+struct PendingTerm {
+    pid: u32,
+    starttime: u64,
+    deadline: u64,
+}
+
 #[derive(Debug)]
 pub struct Monitor {
     cfg: MonitorConfig,
@@ -575,6 +638,10 @@ pub struct Monitor {
     /// 再開で失敗が残ったので毎 tick 再試行する。
     retry_resume: bool,
     diag: VecDeque<DiagSample>,
+    /// W3c: (時刻, 3 PSI の最大。どれかが測れなければ None)。kill 後はクリア。
+    hist: Vec<(u64, Option<f64>)>,
+    /// W3c: SIGTERM 済みで SIGKILL 判定待ちの Claude セッション。
+    pending_term: Option<PendingTerm>,
     prev_io: HashMap<u32, u64>,
     procs: Vec<(ProcIo, u64)>,
 }
@@ -602,6 +669,8 @@ impl Monitor {
             cooldown_until: None,
             retry_resume: false,
             diag: VecDeque::new(),
+            hist: Vec::new(),
+            pending_term: None,
             prev_io: HashMap::new(),
             procs: Vec::new(),
         })
@@ -944,6 +1013,319 @@ impl Monitor {
             self.prev_io.clear();
         }
         self.disk_flow(now_secs, act, &psi, before, after, &mut rep);
+        self.escalation_flow(now_secs, &psi, act, &mut rep);
         rep
+    }
+}
+
+// ------------------------------------------------------------------ W3c
+
+use crate::escalation::{
+    default_selector, escalate_if_needed, write_rescue_note, Candidate, CandidateKind, Outcome,
+    RescueSnapshot,
+};
+use std::cell::Cell;
+
+/// 候補に付随する実行情報（`Candidate` と同じ添字で並べる）。
+#[derive(Debug, Clone)]
+enum CandMeta {
+    Scope(PathBuf),
+    Claude {
+        pid: u32,
+        starttime: u64,
+        session_id: String,
+        cwd: String,
+    },
+}
+
+/// `sessions/<pid>.json` から (sessionId, cwd, procStart)。足りない・壊れているなら None。
+/// `expected_pid`（ファイル名の pid）と json の `pid` が一致しなければ None。`pid` が無い・
+/// 数値でないものも None（誰のセッションか確かめられない記録を kill の根拠にしない）。
+fn parse_session_json(t: &str, expected_pid: u32) -> Option<(String, String, String)> {
+    let v: serde_json::Value = serde_json::from_str(t).ok()?;
+    if v.get("pid")?.as_u64()? != u64::from(expected_pid) {
+        return None;
+    }
+    let s = |k: &str| v.get(k)?.as_str().map(str::to_owned);
+    let proc_start = match v.get("procStart")? {
+        serde_json::Value::String(x) => x.clone(),
+        serde_json::Value::Number(n) => n.to_string(),
+        _ => return None,
+    };
+    Some((s("sessionId")?, s("cwd")?, proc_start))
+}
+
+/// `/proc/<pid>/status` の VmRSS（kB）。読めない・パース不能は None
+/// （0 に潰さない。候補順では最後尾に置くが、候補からは外さない）。
+fn vm_rss_kb(proc_root: &Path, pid: u32) -> Option<u64> {
+    let path = proc_root.join(pid.to_string()).join("status");
+    match harness_core::boundary::read_to_string(&path) {
+        Determination::Known(Some(t)) => t
+            .lines()
+            .find_map(|l| l.strip_prefix("VmRSS:"))
+            .and_then(|v| v.split_whitespace().next())
+            .and_then(|n| n.parse::<u64>().ok()),
+        _ => None,
+    }
+}
+
+impl Monitor {
+    /// SIGTERM 済みの Claude に対し、猶予後も同じ pid・同じ starttime なら SIGKILL。
+    /// 消えた・starttime が変わった（pid 再利用）なら送らない。判定不能は送らず errors に残す。
+    fn term_followup(&mut self, now: u64, act: &mut dyn Actuator, rep: &mut TickReport) {
+        let Some(p) = self.pending_term else {
+            return;
+        };
+        if now < p.deadline {
+            return;
+        }
+        match check_pid(&self.cfg.proc_root, p.pid, p.starttime) {
+            PidCheck::Gone => self.pending_term = None,
+            PidCheck::Unknown => rep.errors.push(format!(
+                "pid {} の生死を判定できないので SIGKILL しない（次の tick で再判定）",
+                p.pid
+            )),
+            PidCheck::Match => match act.kill(
+                &KillTarget::Pid {
+                    pid: p.pid,
+                    starttime: p.starttime,
+                },
+                KillSignal::Kill,
+            ) {
+                Ok(()) => {
+                    self.pending_term = None;
+                    rep.escalation = Some(EscalationReport::KillSent { pid: p.pid });
+                }
+                Err(e) => rep
+                    .errors
+                    .push(format!("pid {} への SIGKILL に失敗: {e}", p.pid)),
+            },
+        }
+    }
+
+    /// 候補を列挙する。BuildScope（空・読めない・自分/pid 1 だけの scope は除外）が先、
+    /// 次に Claude（VmRSS 降順・同値は pid 昇順）。列挙できなかったものは errors に残す。
+    fn candidates(&self, rep: &mut TickReport) -> (Vec<Candidate>, Vec<CandMeta>) {
+        let mut cands = Vec::new();
+        let mut metas = Vec::new();
+        let excluded = |pid: u32| pid == 1 || pid == self.cfg.self_pid;
+        match self.list_scopes() {
+            Ok(scopes) => {
+                for sc in scopes {
+                    let procs = sc.join("cgroup.procs");
+                    let text = match harness_core::boundary::read_to_string(&procs) {
+                        Determination::Known(Some(t)) => t,
+                        Determination::Known(None) => continue,
+                        Determination::Undetermined(u) => {
+                            rep.errors.push(format!(
+                                "{} を読めないので候補にしない: {}",
+                                procs.display(),
+                                u.reason().as_str()
+                            ));
+                            continue;
+                        }
+                    };
+                    let Some(first) = text.split_whitespace().next() else {
+                        continue;
+                    };
+                    let Ok(pid) = first.parse::<u32>() else {
+                        rep.errors.push(format!(
+                            "{} の先頭が pid として読めないので候補にしない",
+                            procs.display()
+                        ));
+                        continue;
+                    };
+                    if excluded(pid) {
+                        continue;
+                    }
+                    cands.push(Candidate {
+                        pid,
+                        kind: CandidateKind::BuildScope,
+                        label: sc.display().to_string(),
+                    });
+                    metas.push(CandMeta::Scope(sc));
+                }
+            }
+            Err(e) => {
+                if !rep.errors.contains(&e) {
+                    rep.errors.push(e);
+                }
+            }
+        }
+        let Some(mut pids) = list_pids(&self.cfg.proc_root) else {
+            rep.errors
+                .push("/proc を列挙できないので Claude 候補を作れない".to_owned());
+            return (cands, metas);
+        };
+        pids.sort_unstable();
+        let mut claudes: Vec<(Option<u64>, u32, CandMeta)> = Vec::new();
+        for pid in pids {
+            if excluded(pid) {
+                continue;
+            }
+            let stat = self.cfg.proc_root.join(pid.to_string()).join("stat");
+            let (comm, starttime) = match harness_core::boundary::read_to_string(&stat) {
+                Determination::Known(Some(t)) => match parse_stat(&t) {
+                    Some(x) => x,
+                    None => continue,
+                },
+                Determination::Known(None) => continue,
+                Determination::Undetermined(_) => {
+                    rep.errors
+                        .push(format!("pid {pid} の stat を読めないので候補にしない"));
+                    continue;
+                }
+            };
+            if !comm.to_ascii_lowercase().starts_with("claude") {
+                continue;
+            }
+            let sj = self.cfg.sessions_dir.join(format!("{pid}.json"));
+            let Determination::Known(Some(text)) = harness_core::boundary::read_to_string(&sj)
+            else {
+                continue;
+            };
+            let Some((session_id, cwd, proc_start)) = parse_session_json(&text, pid) else {
+                continue;
+            };
+            if proc_start.trim().parse::<u64>().ok() != Some(starttime) {
+                continue;
+            }
+            claudes.push((
+                vm_rss_kb(&self.cfg.proc_root, pid),
+                pid,
+                CandMeta::Claude {
+                    pid,
+                    starttime,
+                    session_id,
+                    cwd,
+                },
+            ));
+        }
+        claudes.sort_by(|a, b| b.0.cmp(&a.0).then(a.1.cmp(&b.1)));
+        for (_, pid, meta) in claudes {
+            cands.push(Candidate {
+                pid,
+                kind: CandidateKind::ClaudeSession,
+                label: format!("claude pid {pid}"),
+            });
+            metas.push(meta);
+        }
+        (cands, metas)
+    }
+
+    /// kill escalation（W3c）。PSI（3 値の最大）の履歴が高負荷を継続していれば、
+    /// 対象を選び、退避ノートを書けたときだけ kill する。判定不能（測れない値・列挙失敗・
+    /// 書けない・送れない）は kill せず errors に残す。
+    fn escalation_flow(
+        &mut self,
+        now: u64,
+        psi: &PsiTriple,
+        act: &mut dyn Actuator,
+        rep: &mut TickReport,
+    ) {
+        self.term_followup(now, act, rep);
+        let max = match (psi.cpu, psi.memory, psi.io) {
+            (Some(a), Some(b), Some(c)) if !(a.is_nan() || b.is_nan() || c.is_nan()) => {
+                Some(a.max(b).max(c))
+            }
+            _ => None,
+        };
+        if self.hist.last().is_some_and(|(t, _)| *t > now) {
+            self.hist.clear();
+        }
+        self.hist.push((now, max));
+        let keep_from = now.saturating_sub(self.cfg.escalation.sustained_secs.saturating_mul(2));
+        self.hist.retain(|(t, _)| *t >= keep_from);
+        let policy = self.cfg.escalation;
+        if !crate::escalation::should_escalate(&self.hist, &policy) {
+            return;
+        }
+        if self.pending_term.is_some() {
+            return;
+        }
+        let (cands, metas) = self.candidates(rep);
+        let hist = self.hist.clone();
+        let window_start = now.saturating_sub(policy.sustained_secs);
+        let chosen: Cell<Option<usize>> = Cell::new(None);
+        let termed: Cell<Option<(u32, u64)>> = Cell::new(None);
+        let selector = |c: &[Candidate]| {
+            let i = default_selector(c);
+            chosen.set(i);
+            i
+        };
+        let note_dir = self.cfg.note_dir.clone();
+        let proc_root = self.cfg.proc_root.clone();
+        let mut note = |c: &Candidate| -> io::Result<()> {
+            let (session_id, cwd) = match chosen.get().and_then(|i| metas.get(i)) {
+                Some(CandMeta::Claude {
+                    session_id, cwd, ..
+                }) => (session_id.clone(), cwd.clone()),
+                _ => ("-".to_owned(), "-".to_owned()),
+            };
+            write_rescue_note(
+                &note_dir,
+                &RescueSnapshot {
+                    session_id,
+                    target_label: c.label.clone(),
+                    cwd,
+                    taken_at: now,
+                    pressure_history: hist
+                        .iter()
+                        .filter(|(t, _)| *t >= window_start)
+                        .filter_map(|(t, v)| v.map(|x| (*t, x)))
+                        .collect(),
+                },
+            )
+            .map(|_| ())
+        };
+        let mut kill = |_c: &Candidate| -> io::Result<()> {
+            match chosen.get().and_then(|i| metas.get(i)) {
+                Some(CandMeta::Scope(p)) => cgroup::kill_scope(p),
+                Some(CandMeta::Claude { pid, starttime, .. }) => {
+                    if !pid_matches(&proc_root, *pid, *starttime) {
+                        return Err(io::Error::other(
+                            "SIGTERM 直前に pid の同一性を確認できない",
+                        ));
+                    }
+                    act.kill(
+                        &KillTarget::Pid {
+                            pid: *pid,
+                            starttime: *starttime,
+                        },
+                        KillSignal::Term,
+                    )?;
+                    termed.set(Some((*pid, *starttime)));
+                    Ok(())
+                }
+                None => Err(io::Error::other("選択された候補の実行情報が無い")),
+            }
+        };
+        let outcome = escalate_if_needed(&hist, &policy, &cands, &selector, &mut note, &mut kill);
+        match outcome {
+            Outcome::NotNeeded => {}
+            Outcome::NoTarget => rep.escalation = Some(EscalationReport::NoTarget),
+            Outcome::NoteFailedNotKilled(m) => {
+                rep.errors.push(m);
+                rep.escalation = Some(EscalationReport::NoteFailedNotKilled);
+            }
+            Outcome::KillFailed(m) => rep.errors.push(m),
+            Outcome::Killed(pid) => {
+                self.hist.clear();
+                if let Some((pid, starttime)) = termed.get() {
+                    self.pending_term = Some(PendingTerm {
+                        pid,
+                        starttime,
+                        deadline: now.saturating_add(self.cfg.term_grace_secs),
+                    });
+                    rep.escalation = Some(EscalationReport::TermSent { pid });
+                } else {
+                    let label = chosen
+                        .get()
+                        .and_then(|i| cands.get(i))
+                        .map_or_else(|| format!("scope pid {pid}"), |c| c.label.clone());
+                    rep.escalation = Some(EscalationReport::Killed { label });
+                }
+            }
+        }
     }
 }

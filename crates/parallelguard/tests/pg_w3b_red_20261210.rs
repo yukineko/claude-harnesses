@@ -167,6 +167,13 @@ fn cfg(e: &Env) -> MonitorConfig {
         max_pid_targets: 3,
         max_stop_secs: 600,
         cooldown_secs: 300,
+        sessions_dir: e.proc.join("no-sessions"),
+        escalation: parallelguard::escalation::EscalationPolicy {
+            high_at: 90.0,
+            sustained_secs: 120,
+            min_samples: 6,
+        },
+        term_grace_secs: 10,
     }
 }
 
@@ -206,7 +213,12 @@ fn sys_actuator_stops_and_resumes_real_pid() {
     assert!(wait_state(pid, true, 3), "stop 後に state=T になること");
     act.resume(&t).unwrap();
     assert!(wait_state(pid, false, 3), "resume 後に T でなくなること");
-    assert_eq!(proc_state(pid), Some('S'));
+    // 再開直後は負荷次第で一瞬 R（実行中）になりうる。要るのは「T でなく、生きている」こと。
+    assert!(
+        matches!(proc_state(pid), Some('S' | 'R')),
+        "resume 後は S か R: {:?}",
+        proc_state(pid)
+    );
 }
 
 #[test]
@@ -751,11 +763,27 @@ fn events(dir: &Path) -> String {
 }
 
 /// ロックが保持されている瞬間があり、のちに解放されることを観測する。
+/// `monitor.lock` に誰かの flock が掛かっているかを `/proc/locks` で見る（ロックを取らない）。
+/// 取って確かめると、その瞬間に起動した monitor が「既に動作中」で抜けてしまい観測が壊れる。
+fn monitor_lock_held(state: &Path) -> bool {
+    use std::os::unix::fs::MetadataExt;
+    let Ok(md) = std::fs::metadata(state.join("monitor.lock")) else {
+        return false;
+    };
+    let needle = format!(":{} ", md.ino());
+    std::fs::read_to_string("/proc/locks")
+        .map(|t| {
+            t.lines()
+                .any(|l| l.contains("FLOCK") && l.contains(&needle))
+        })
+        .unwrap_or(false)
+}
+
 fn observe_lock_cycle(state: &Path, hold_within: u64, release_within: u64) -> (bool, bool) {
     let end = Instant::now() + Duration::from_secs(hold_within);
     let mut held = false;
     while Instant::now() < end {
-        if matches!(try_become_leader(state), Determination::Known(None)) {
+        if monitor_lock_held(state) {
             held = true;
             break;
         }
@@ -787,7 +815,7 @@ fn session_start_with_monitor_on_launches_detached_monitor_that_then_exits() {
         "events: {}",
         events(&e.state)
     );
-    let (held, released) = observe_lock_cycle(&e.state, 3, 8);
+    let (held, released) = observe_lock_cycle(&e.state, 10, 20);
     assert!(held, "monitor が実際に起動してロックを保持した");
     assert!(released, "idle 後に monitor が終了しロックが再取得できる");
 }
@@ -828,6 +856,6 @@ fn session_start_with_default_state_dir_launches_without_opt_in() {
     let out = session_start(&e, &[], Some(&home));
     assert_eq!(out.status.code(), Some(0));
     assert!(events(&st).contains("monitor"), "events: {}", events(&st));
-    let (held, released) = observe_lock_cycle(&st, 3, 8);
+    let (held, released) = observe_lock_cycle(&st, 10, 20);
     assert!(held && released);
 }

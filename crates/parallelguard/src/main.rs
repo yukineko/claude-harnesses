@@ -219,6 +219,21 @@ fn cmd_monitor() -> i32 {
         max_pid_targets: 3,
         max_stop_secs: 600,
         cooldown_secs: 300,
+        sessions_dir: std::env::var_os("PARALLELGUARD_CLAUDE_SESSIONS_DIR").map_or_else(
+            || {
+                std::env::var_os("HOME")
+                    .map_or_else(|| PathBuf::from("/nonexistent"), PathBuf::from)
+                    .join(".claude")
+                    .join("sessions")
+            },
+            PathBuf::from,
+        ),
+        escalation: parallelguard::escalation::EscalationPolicy {
+            high_at: 90.0,
+            sustained_secs: 120,
+            min_samples: 6,
+        },
+        term_grace_secs: 10,
     };
     let mut mon = match Monitor::start(cfg) {
         Ok(m) => m,
@@ -241,18 +256,20 @@ fn cmd_monitor() -> i32 {
             || !rep.resumed.is_empty()
             || !rep.memory_frozen.is_empty()
             || !rep.memory_thawed.is_empty()
+            || rep.escalation.is_some()
         {
             log_event(
                 &root,
                 &format!(
-                    "monitor: disk={:?} cause={:?} stopped={} resumed={} mem_frozen={} mem_thawed={} note={:?}",
+                    "monitor: disk={:?} cause={:?} stopped={} resumed={} mem_frozen={} mem_thawed={} note={:?} escalation={:?}",
                     rep.disk_event,
                     rep.cause,
                     rep.stopped.len(),
                     rep.resumed.len(),
                     rep.memory_frozen.len(),
                     rep.memory_thawed.len(),
-                    rep.note
+                    rep.note,
+                    rep.escalation
                 ),
             );
         }

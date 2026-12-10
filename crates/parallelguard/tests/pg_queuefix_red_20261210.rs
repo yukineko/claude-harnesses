@@ -100,7 +100,6 @@ fn overloaded_proc(p: &Path) {
 }
 
 #[test]
-#[ignore = "RED(pg-queuefix): 実装待ち"]
 fn idle_load_allows_even_if_live_others_are_queued() {
     let p = tempfile::tempdir().unwrap();
     let s = tempfile::tempdir().unwrap();
@@ -116,7 +115,6 @@ fn idle_load_allows_even_if_live_others_are_queued() {
 }
 
 #[test]
-#[ignore = "RED(pg-queuefix): 実装待ち"]
 fn idle_load_allows_third_in_queue_and_removes_own_ticket() {
     let p = tempfile::tempdir().unwrap();
     let s = tempfile::tempdir().unwrap();
@@ -157,7 +155,6 @@ fn overload_denies_and_enqueues_own_ticket() {
 }
 
 #[test]
-#[ignore = "RED(pg-queuefix): 実装待ち"]
 fn after_overload_clears_non_head_is_allowed() {
     let p = tempfile::tempdir().unwrap();
     let s = tempfile::tempdir().unwrap();

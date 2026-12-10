@@ -279,6 +279,37 @@ impl StoppedSet {
 pub trait Actuator {
     fn stop(&mut self, t: &Stopped) -> io::Result<()>;
     fn resume(&mut self, t: &Stopped) -> io::Result<()>;
+    /// W3c: kill escalation のシグナル送信。既定は未対応（Err = 制限側ではなく「送れなかった」）。
+    ///
+    /// # Errors
+    /// 送れなかったとき。
+    fn kill(&mut self, _t: &KillTarget, _sig: KillSignal) -> io::Result<()> {
+        Err(io::Error::other("kill 未対応の Actuator"))
+    }
+}
+
+/// kill 対象（W3c）。`Scope` は `cgroup.kill`、`Pid` はシグナル。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum KillTarget {
+    Scope(PathBuf),
+    Pid { pid: u32, starttime: u64 },
+}
+
+/// kill シグナルの種類（W3c）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum KillSignal {
+    Term,
+    Kill,
+}
+
+/// 1 tick の escalation 結果（W3c）。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum EscalationReport {
+    Killed { label: String },
+    NoteFailedNotKilled,
+    NoTarget,
+    TermSent { pid: u32 },
+    KillSent { pid: u32 },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -449,6 +480,10 @@ impl Actuator for SysActuator {
             Stopped::Pid { pid, .. } => self.signal("-CONT", *pid),
         }
     }
+    // 誤値スタブ（RED 用）: 何も送らず Ok を返す。
+    fn kill(&mut self, _t: &KillTarget, _sig: KillSignal) -> io::Result<()> {
+        Ok(())
+    }
 }
 
 #[derive(Debug, Clone)]
@@ -461,6 +496,12 @@ pub struct MonitorConfig {
     pub max_pid_targets: usize,
     pub max_stop_secs: u64,
     pub cooldown_secs: u64,
+    /// W3c: Claude Code の `sessions/<pid>.json` の置き場。
+    pub sessions_dir: PathBuf,
+    /// W3c: kill escalation の閾値。
+    pub escalation: crate::escalation::EscalationPolicy,
+    /// W3c: SIGTERM 後に SIGKILL へ進むまでの猶予（秒）。
+    pub term_grace_secs: u64,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -473,6 +514,8 @@ pub struct TickReport {
     pub resumed: Vec<Stopped>,
     pub note: Option<PathBuf>,
     pub errors: Vec<String>,
+    /// W3c: kill escalation の結果（無ければ None）。
+    pub escalation: Option<EscalationReport>,
 }
 
 impl TickReport {
@@ -486,6 +529,7 @@ impl TickReport {
             resumed: Vec::new(),
             note: None,
             errors: Vec::new(),
+            escalation: None,
         }
     }
 }
@@ -944,6 +988,12 @@ impl Monitor {
             self.prev_io.clear();
         }
         self.disk_flow(now_secs, act, &psi, before, after, &mut rep);
+        // 誤値スタブ（RED 用）: W3c 未実装。cpu PSI が高いと常に Killed と誤報する。
+        if psi.cpu.is_some_and(|v| v >= 90.0) {
+            rep.escalation = Some(EscalationReport::Killed {
+                label: "stub".to_owned(),
+            });
+        }
         rep
     }
 }

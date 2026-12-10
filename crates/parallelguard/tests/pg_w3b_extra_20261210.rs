@@ -88,6 +88,13 @@ fn cfg(e: &Env) -> MonitorConfig {
         max_pid_targets: 3,
         max_stop_secs: 600,
         cooldown_secs: 300,
+        sessions_dir: e.proc.join("no-sessions"),
+        escalation: parallelguard::escalation::EscalationPolicy {
+            high_at: 90.0,
+            sustained_secs: 120,
+            min_samples: 6,
+        },
+        term_grace_secs: 10,
     }
 }
 

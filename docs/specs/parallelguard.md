@@ -27,7 +27,8 @@ build freeze = memory PSI >= 60 で freeze、< 20 で thaw。kill = PSI >= 90 �
 - `tool_gate`: `overload_reason`（過負荷判定）、`gate_decision`（ツールを問わず deny、理由に「再試行」）、
   `wait_for_headroom`（予算と hook timeout − 余裕の小さい方まで poll して待ち、下がらなければ deny）。
 - `queue`: セッション横断 FIFO 待ち行列（state dir 配下 `queue/`、flock 排他）。過負荷 deny 時に
-  session を enqueue し、負荷回復後は先頭だけを通す。TTL（既定 90 秒）失効と死んだ owner を回収。
+  session を enqueue する。列は過負荷の間の順序決めにだけ使い、負荷が平常なら列の有無・順位に
+  関係なく即 allow し（自分の ticket は除去、他人の ticket は触らない）、列ファイルが壊れていれば平常負荷でも deny。TTL（既定 90 秒）失効と死んだ owner を回収。
   先頭が台帳満杯で deny されたら `enqueue_front` で先頭に戻す。空 key・壊れた状態は Err。
 - `ledger`: subagent 台帳（全セッション共通）。`Agent`/`Task` だけが slot を消費する。sync 完了で解放、
   background は `agentId` に紐づけ `SubagentStop` で解放。boundary は回収処理（死んだ owner・

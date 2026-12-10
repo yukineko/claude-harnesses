@@ -210,13 +210,10 @@ fn head_denied_by_full_ledger_keeps_its_turn_and_is_not_overtaken() {
         "{o:?}"
     );
 
-    // 負荷 OK に戻り、s2 も（s1 の後ろに）並ぶ。
+    // 負荷 OK に戻れば、s2 は列に並ばず即 allow（列は過負荷の間の順序にだけ使う）。
     idle_one_slot(p.path());
     let o = gate(p.path(), s.path(), "s2", "Read", "r2");
-    assert!(
-        deny_reason(&o).is_some_and(|r| r.contains("順番待ち")),
-        "{o:?}"
-    );
+    assert!(is_allow(&o), "{o:?}");
 
     // s1 は先頭なので列を通るが、台帳が満杯で deny。順番保持の旨が理由にある。
     let o = gate(p.path(), s.path(), "s1", "Agent", "t1");
@@ -226,12 +223,12 @@ fn head_denied_by_full_ledger_keeps_its_turn_and_is_not_overtaken() {
         "順番保持の旨: {r}"
     );
 
-    // s2 は追い越せない（s1 が先頭に残っている）: Agent でも Read でも「順番待ち」で deny。
-    for (tool, id) in [("Agent", "t2"), ("Read", "r2b")] {
-        let o = gate(p.path(), s.path(), "s2", tool, id);
-        let r = deny_reason(&o).unwrap_or_else(|| panic!("s2/{tool} は deny のはず: {o:?}"));
-        assert!(r.contains("順番待ち"), "s2/{tool}: {r}");
-    }
+    // 負荷 OK なので s2 の Read は通る。Agent は台帳満杯で deny（列の順番待ちではない）。
+    let o = gate(p.path(), s.path(), "s2", "Read", "r2b");
+    assert!(is_allow(&o), "s2/Read: {o:?}");
+    let o = gate(p.path(), s.path(), "s2", "Agent", "t2");
+    let r = deny_reason(&o).unwrap_or_else(|| panic!("s2/Agent は台帳満杯で deny のはず: {o:?}"));
+    assert!(!r.contains("順番待ち"), "s2/Agent: {r}");
 
     // s0 の slot を post で解放 → s1 が通り、続いて s2 も通る。
     let o = post_sync(p.path(), s.path(), "s0", "Agent", "t0");

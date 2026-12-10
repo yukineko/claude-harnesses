@@ -290,10 +290,10 @@ fn fifo_order_is_observed_across_sessions() {
     overloaded_proc(p.path());
     assert_queue_deny(&gate(p.path(), s.path(), "s1", "Bash", "i1"), "s1 過負荷");
     idle_proc(p.path());
-    // s2 は s1 より後に来た。負荷 OK でも s1 が先頭なので待たされる。
-    assert_queue_deny(
-        &gate(p.path(), s.path(), "s2", "Read", "i2"),
-        "s2 先頭でない",
+    // 負荷 OK に戻れば、s2 は列の順位に関係なく即 allow（列は過負荷の間の順序にだけ使う）。
+    assert!(
+        is_allow(&gate(p.path(), s.path(), "s2", "Read", "i2")),
+        "負荷 OK なら先頭でなくても allow"
     );
     // s1 は先頭 -> 通る（ticket を消す）。
     let o = gate(p.path(), s.path(), "s1", "Bash", "i3");
@@ -314,8 +314,8 @@ fn fifo_order_when_both_denied_under_overload() {
     assert_queue_deny(&gate(p.path(), s.path(), "s1", "Bash", "i1"), "s1");
     assert_queue_deny(&gate(p.path(), s.path(), "s2", "Bash", "i2"), "s2");
     idle_proc(p.path());
-    // s2 が先に再試行しても、先に並んだ s1 が先頭。
-    assert_queue_deny(&gate(p.path(), s.path(), "s2", "Bash", "i3"), "s2 は後");
+    // 負荷 OK に戻れば、s2 が先に再試行しても先頭でなくて allow。
+    assert!(is_allow(&gate(p.path(), s.path(), "s2", "Bash", "i3")));
     assert!(is_allow(&gate(p.path(), s.path(), "s1", "Bash", "i4")));
     assert!(is_allow(&gate(p.path(), s.path(), "s2", "Bash", "i5")));
 }

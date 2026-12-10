@@ -457,7 +457,8 @@ fn decide() -> ToolDecision {
             )),
         };
     }
-    // Load is fine: only the head of the cross-session FIFO may pass.
+    // Load is fine: pass regardless of queue position (the FIFO orders sessions only
+    // while overloaded). An unreadable queue file still denies (cannot determine).
     let held_head = match queue.turn(session, now_secs()) {
         Ok(queue::Turn::Empty) => false,
         Ok(queue::Turn::Head) => {
@@ -468,17 +469,17 @@ fn decide() -> ToolDecision {
             }
             true
         }
-        Ok(queue::Turn::Behind(_) | queue::Turn::Absent) => {
-            return match queue.enqueue(session, owner, now_secs()) {
-                Ok(pos) => ToolDecision::Deny(format!(
-                    "parallelguard: 順番待ちです（前に {pos} 人）。先頭のセッションから順に通します。\
-                     再試行してください。"
-                )),
-                Err(e) => ToolDecision::Deny(format!(
-                    "parallelguard: 順番待ちの列を更新できないため保留しました（{e}）。再試行してください。"
-                )),
-            };
+        Ok(queue::Turn::Behind(_)) => {
+            // Load is fine: order only matters while overloaded. Drop our own
+            // ticket and pass; other sessions' tickets are left alone.
+            if let Err(e) = queue.remove(session) {
+                return ToolDecision::Deny(format!(
+                    "parallelguard: 順番待ちの列から外せないため保留しました（{e}）。再試行してください。"
+                ));
+            }
+            false
         }
+        Ok(queue::Turn::Absent) => false,
         Err(e) => {
             return ToolDecision::Deny(format!(
                 "parallelguard: 順番待ちの列を判定できないため保留しました（{e}）。再試行してください。"

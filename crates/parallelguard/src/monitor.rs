@@ -383,3 +383,79 @@ pub fn resume_all(act: &mut dyn Actuator, set: &mut StoppedSet, proc_root: &Path
     set.0 = keep_rev;
     out
 }
+
+// ------------------------------------------------------------------ W3b stubs
+// RED テスト作成者が置いた誤値スタブ（実装ではない）。実装者が本物に置き換える。
+
+/// 実 Actuator。`Scope` は cgroup freeze、`Pid` は `kill_bin -STOP/-CONT <pid>`。
+#[derive(Debug, Clone)]
+pub struct SysActuator {
+    pub kill_bin: PathBuf,
+}
+
+impl Default for SysActuator {
+    fn default() -> Self {
+        SysActuator {
+            kill_bin: PathBuf::from("/bin/false"), // スタブ: 誤値
+        }
+    }
+}
+
+impl Actuator for SysActuator {
+    fn stop(&mut self, _t: &Stopped) -> io::Result<()> {
+        Ok(()) // スタブ: 何もしないのに成功を返す（誤値）
+    }
+    fn resume(&mut self, _t: &Stopped) -> io::Result<()> {
+        Ok(())
+    }
+}
+
+#[derive(Debug, Clone)]
+pub struct MonitorConfig {
+    pub proc_root: PathBuf,
+    pub build_root: PathBuf,
+    pub state_dir: PathBuf,
+    pub note_dir: PathBuf,
+    pub self_pid: u32,
+    pub max_pid_targets: usize,
+    pub max_stop_secs: u64,
+    pub cooldown_secs: u64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TickReport {
+    pub memory_frozen: Vec<PathBuf>,
+    pub memory_thawed: Vec<PathBuf>,
+    pub disk_event: DiskEvent,
+    pub cause: Option<Cause>,
+    pub stopped: Vec<Stopped>,
+    pub resumed: Vec<Stopped>,
+    pub note: Option<PathBuf>,
+    pub errors: Vec<String>,
+}
+
+#[derive(Debug)]
+pub struct Monitor {
+    _cfg: MonitorConfig,
+}
+
+impl Monitor {
+    /// # Errors
+    /// 停止記録が判定不能のとき。
+    pub fn start(cfg: MonitorConfig) -> Result<Monitor, String> {
+        Ok(Monitor { _cfg: cfg }) // スタブ: 判定不能でも Ok（誤値）
+    }
+
+    pub fn tick(&mut self, _now_secs: u64, _act: &mut dyn Actuator) -> TickReport {
+        TickReport {
+            memory_frozen: Vec::new(),
+            memory_thawed: Vec::new(),
+            disk_event: DiskEvent::None,
+            cause: None,
+            stopped: Vec::new(),
+            resumed: Vec::new(),
+            note: None,
+            errors: Vec::new(),
+        }
+    }
+}

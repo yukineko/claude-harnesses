@@ -69,6 +69,8 @@ fn main() {
         // and returns its exit code verbatim. A broken token dir degrades to 1.
         "rustc-wrapper" => std::process::exit(cmd_rustc_wrapper(2)),
         "cargo-setup" => std::process::exit(cmd_cargo_setup()),
+        // スタブ（pg-w3b RED）: 何もせず成功を返す。
+        "monitor" => std::process::exit(0),
         "post" | "subagent-stop" | "boundary" => {
             let sub = cmd.clone();
             if std::panic::catch_unwind(AssertUnwindSafe(|| cmd_observer(&sub))).is_err() {
@@ -421,6 +423,7 @@ fn cmd_observer(sub: &str) {
     };
     if sub == "boundary" && field(&payload, "hook_event_name") == "SessionStart" {
         refresh_shim(&root);
+        log_event(&root, "monitor: スタブ（起動していない）");
     }
     let ledger = ledger_at(&root);
     let session = field(&payload, "session_id");

@@ -147,7 +147,8 @@ macOS には PSI が無い。以前は「測れない」として全ツールを
 `PARALLELGUARD_PROC_ROOT` が未指定の macOS では、`load_macos` が OS の公開値を PSI と同じ 0..=100 に写す
 （写し方は試行値）。
 
-- cpu: 1 分 load average のうち、コア数を超えて待っている割合（8 コアなら load 20 で 60）。
+- cpu: 1 分 load average と、今実行中・実行待ちのプロセス数（`ps` の状態 `R`）の**低いほう**のうち、
+  コア数を超えて待っている割合（8 コアなら 20 で 60）。load average は遅れて下がるため。
 - memory: `kern.memorystatus_vm_pressure_level` の 1 / 2 / 4 → 0 / 50 / 100。
 - io: `IOBlockStorageDriver` の累積値を約 80 ms 間隔で 2 回読み、1 操作あたりの平均応答時間（1 ms = 1 点）。
 - MemAvailable: `hw.memsize` × `kern.memorystatus_level`（空き率 %）。

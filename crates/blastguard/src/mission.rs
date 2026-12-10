@@ -400,23 +400,59 @@ fn runs_in_main_checkout(cmd: &str, cwd: Option<&str>) -> bool {
     while let Some(d) = cur {
         let g = d.join(".git");
         if let Ok(m) = std::fs::symlink_metadata(&g) {
-            return m.is_dir() && !(git_stays_in_cwd(cmd) && in_session_scratchpad(d));
+            return m.is_dir() && !(git_stays_in_cwd(cmd) && is_scratchpad_repo(&dir, d));
         }
         cur = d.parent();
     }
     false
 }
 
-/// The line is one plain `git <sub> ...` that can only act on the repository of its cwd:
-/// the first word is `git`, the subcommand follows at once (no `-C` / `-c` / `--git-dir`),
-/// and no shell operator or expansion could start a second command or move the cwd.
+/// The line is one plain whole-tree discard, `git clean|reset|checkout|restore|switch ...`,
+/// that can only act on the repository of its cwd: no option before the subcommand, no `-C`
+/// anywhere, no shell operator or expansion that could start another command. Subcommands that
+/// run other commands (`bisect run`, `submodule foreach`) are not in the list.
 fn git_stays_in_cwd(cmd: &str) -> bool {
     let w = words(cmd);
     w.first().is_some_and(|x| x == "git")
-        && w.get(1).is_some_and(|x| !x.starts_with('-'))
+        && w.get(1).is_some_and(|x| {
+            matches!(
+                x.as_str(),
+                "clean" | "reset" | "checkout" | "restore" | "switch"
+            )
+        })
+        && !w.iter().any(|x| x.starts_with("-C"))
         && !cmd.trim().contains([
             ';', '&', '|', '(', ')', '{', '}', '$', '`', '<', '>', '\n', '\\',
         ])
+}
+
+/// `root` (the repository enclosing `cwd`) is a throwaway one inside a Claude session
+/// scratchpad (`/private/tmp/claude-*/<project>/<session>/scratchpad/`, or the same under
+/// `/tmp`), and git run in `cwd` acts on that repository alone: `cwd` contains no symlink, and
+/// the repository does not point its work tree or its data elsewhere. Whatever cannot be read
+/// is not exempt.
+fn is_scratchpad_repo(cwd: &std::path::Path, root: &std::path::Path) -> bool {
+    if !std::fs::canonicalize(cwd).is_ok_and(|real| real == cwd) {
+        return false;
+    }
+    if !in_session_scratchpad(root) {
+        return false;
+    }
+    let git = root.join(".git");
+    let harness_core::verdict::Determination::Known(Some(config)) =
+        harness_core::boundary::read_to_string(&git.join("config"))
+    else {
+        return false;
+    };
+    let config = config.to_ascii_lowercase();
+    let absent = |name: &str| {
+        std::fs::symlink_metadata(git.join(name))
+            .is_err_and(|e| e.kind() == std::io::ErrorKind::NotFound)
+    };
+    !config.contains("worktree")
+        && !config.contains("include")
+        && absent("commondir")
+        && absent("config.worktree")
 }
 
 /// `root` is strictly inside a Claude session scratchpad

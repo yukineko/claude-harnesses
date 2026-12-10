@@ -9,7 +9,7 @@
     {
       "name": "parallelguard",
       "description": "Machine-load gate for Claude Code: a PreToolUse hook that holds every tool call while PSI/MemAvailable show overload, plus a global subagent ledger sized from the measured load.",
-      "version": "0.1.51",
+      "version": "0.1.52",
       "category": "quality",
       "keywords": [
         "hooks",
@@ -57,7 +57,7 @@
     {
       "name": "blastguard",
       "description": "PreToolUse hook that denies only Bash commands and file operations that may harm the system (policy: docs/specs/blastguard-policy.md), as a single self-contained Rust binary.",
-      "version": "0.2.1573",
+      "version": "0.2.1574",
       "category": "security",
       "keywords": [
         "hooks",

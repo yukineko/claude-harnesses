@@ -2,7 +2,8 @@
 //! [`LoadSample`] を作る（ユーザー裁定 2026-12-11: macOS でも CPU・メモリ・ディスクを実測する）。
 //!
 //! PSI と同じ 0..=100 の目盛りに写す。写し方は試行値:
-//! - cpu: 1 分 load average のうち、コア数を超えて待っている割合。
+//! - cpu: 1 分 load average と、今実行中・実行待ちのプロセス数の低いほうのうち、コア数を超えて
+//!   待っている割合（load average は遅れて下がるので、空いた直後に止め続けないため）。
 //! - memory: カーネルの逼迫レベル（1=normal → 0、2=warn → 50、4=critical → 100）。
 //! - io: 短い間隔で 2 回読んだ累積値の差から出す、1 操作あたりの平均応答時間（1 ms = 1 点）。
 //! - MemAvailable: 物理メモリ × カーネルの空き率。
@@ -15,7 +16,7 @@ use std::process::Command;
 use std::time::Duration;
 
 /// 1 回の外部コマンドの上限。超えたら測れなかった扱い。
-const COMMAND_TIMEOUT: Duration = Duration::from_secs(2);
+const COMMAND_TIMEOUT: Duration = Duration::from_secs(1);
 /// ディスクの累積値を 2 回読む間隔。
 const DISK_WINDOW: Duration = Duration::from_millis(80);
 /// これより少ない操作数の平均応答時間は、1 回の揺れで決まるので逼迫の証拠にしない。
@@ -168,9 +169,29 @@ fn sysctl_now() -> Determination<SysctlValues> {
     }
 }
 
+/// 今実行中・実行待ち（状態 `R`）のプロセス数。`ps -A -o state=` の出力から数える。
+/// 1 行も無ければ `None`。
+#[must_use]
+pub fn parse_runnable(text: &str) -> Option<u32> {
+    let mut lines = text.lines().map(str::trim).filter(|l| !l.is_empty());
+    lines.clone().next()?;
+    u32::try_from(lines.by_ref().filter(|l| l.starts_with('R')).count()).ok()
+}
+
+fn runnable_now() -> Determination<u32> {
+    match run("/bin/ps", &["-A", "-o", "state="]) {
+        Determination::Known(text) => parsed("ps の出力", parse_runnable(&text)),
+        Determination::Undetermined(why) => why.into_determination(),
+    }
+}
+
 fn measure(cores: Option<u32>) -> Determination<LoadSample> {
     let sys = match sysctl_now() {
         Determination::Known(s) => s,
+        Determination::Undetermined(why) => return why.into_determination(),
+    };
+    let runnable = match runnable_now() {
+        Determination::Known(n) => n,
         Determination::Undetermined(why) => return why.into_determination(),
     };
     let before = match disk_totals() {
@@ -183,7 +204,7 @@ fn measure(cores: Option<u32>) -> Determination<LoadSample> {
         Determination::Undetermined(why) => return why.into_determination(),
     };
     Determination::known(LoadSample {
-        cpu_some_avg10: cores.and_then(|n| cpu_pressure(sys.load1, n)),
+        cpu_some_avg10: cores.and_then(|n| cpu_pressure(sys.load1.min(f64::from(runnable)), n)),
         memory_some_avg10: memory_pressure(sys.pressure_level),
         io_some_avg10: disk_pressure(before, after),
         mem_available_kib: Some(sys.mem_available_kib),

@@ -39,3 +39,41 @@ build freeze = memory PSI >= 60 で freeze、< 20 で thaw。kill = PSI >= 90 �
 - `escalation`: 持続的な高負荷の判定（窓・最小サンプル数・カバレッジ）、kill 対象の選択
   （build scope 優先、次に Claude セッション）、kill 前の退避ノート書き込み。ノートが書けなければ kill しない。
 - `protection`: `--protects` が返す保護宣言の文面。
+
+## 設計（未実装）: W3 監視プロセスとディスク起因の過負荷フロー
+
+ユーザー裁定 2026-12-10:
+- 「cpuとmemoryがあいているならdiskだと思うので、確認した上で対応フローをいれる。その場合に動いてるものを全部止めていい」
+- 「監視そのものはagentの規定に数えなくてもいい」
+
+監視プロセスは、ロックで選ばれたマシン全体の singleton として動く。保持者が死んだら、別のセッションが引き継ぐ。subagent 台帳の枠は消費しない。
+
+### ディスク起因の判定（確認）
+1. **発火条件**
+   - IO PSI some avg10 が 60 以上。
+   - かつ cpu と memory の PSI avg10 がともに 20 未満。
+   - この状態が連続 3 サンプル続く。
+2. **診断**: 次の差分を、サンプル間隔で 2 回測る。
+   - `/proc/diskstats`（デバイスごとの in-flight と weighted ms）
+   - `/proc/vmstat` の pswpin/pswpout
+   - `/proc/<pid>/io` の read_bytes / write_bytes（上位のプロセス）
+   - `/` と `/mnt/c` の空き容量（`statvfs`）
+3. **分類**
+   - swap の in/out が増えている → memory 起因。既存の memory フロー（freeze → kill）に渡す。
+   - それ以外 → disk 起因。C: の空きが少なければ、ノートに「容量逼迫」と記録する。
+4. **判定不能**（読めない・パースできない）は disk 起因として扱う。制限側に倒す。
+
+### 対応（disk 起因）
+1. 診断ノートを書く。内容は、上の測定値と、止める対象の一覧。ノートが書けなければ何も止めない。escalation と同じ規則。
+2. 動いているものを止める（再開できる停止）。
+   - build scope をすべて cgroup freeze する。
+   - IO 上位のプロセスに SIGSTOP を送る。claude 本体、init、systemd、tmux、sshd、監視プロセス自身は除く。
+3. IO PSI avg10 が 20 未満の状態が連続 3 サンプル続いたら、止めた順と逆順に再開する（thaw / SIGCONT）。
+4. 止めた対象は状態ファイルに記録し、監視プロセスが引き継がれても再開できるようにする。
+5. kill はしない。kill は既存の escalation の条件（PSI 90 以上が 120 秒）に限る。
+
+### 観測（2026-12-10 13:22、このマシン）
+- C: は 461G 中 34G が空き（93%）。
+- sdd（`/` の vhdx）の weighted_ms は 1.7e9。
+- swap の累計は pswpout 613666 / pswpin 112269。
+- 13:00 頃、CPU と memory の PSI がほぼ 0 のまま、IO PSI の some/full が 50〜75 で張り付いていた。

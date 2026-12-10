@@ -1512,6 +1512,11 @@ doc = "docs/specs/parallelguard.md"
 reason = "'module 責務' main: CLI entry for gate/post/subagent-stop/boundary/status/rustc-wrapper/--protects; gate panic resolves to deny."
 
 [[spec]]
+path = "crates/parallelguard/src/monitor.rs"
+doc = "docs/specs/parallelguard.md"
+reason = "'設計（未実装）: W3' monitor: singleton leader lock, disk-cause trigger/resume tracker, classification, stop-target selection, stopped-set handover, respond/resume (never kill)."
+
+[[spec]]
 path = "crates/parallelguard/src/lib.rs"
 doc = "docs/specs/parallelguard.md"
 reason = "'module 責務' lib: public re-export of the modules for tests and reuse."

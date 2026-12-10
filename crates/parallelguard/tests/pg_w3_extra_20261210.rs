@@ -116,7 +116,6 @@ fn resume_all_unknown_does_not_block_others() {
 // ---------- 2. select_stop_targets ----------
 
 #[test]
-#[ignore = "RED: 重複 pid が dedup されず同じ pid が max 枠を二重に消費し、二重 stop/二重記録になる"]
 fn select_duplicate_pid_is_returned_once() {
     let procs = [
         p(10, "a", Some(9)),
@@ -150,14 +149,12 @@ fn select_empty_input_is_empty() {
 }
 
 #[test]
-#[ignore = "RED: protected_comm は大文字小文字を区別するため comm `Claude` が除外されず止める側（危険側）に倒れる"]
 fn select_excludes_capitalized_claude() {
     let procs = [p(10, "Claude", Some(99)), p(11, "b", Some(1))];
     assert_eq!(select_stop_targets(&procs, 999, 5), vec![11]);
 }
 
 #[test]
-#[ignore = "RED: protected_comm は大文字小文字を区別するため comm `SSHD` が除外されず止める側（危険側）に倒れる"]
 fn select_excludes_uppercase_sshd() {
     let procs = [p(10, "SSHD", Some(99)), p(11, "b", Some(1))];
     assert_eq!(select_stop_targets(&procs, 999, 5), vec![11]);

@@ -169,26 +169,40 @@ pub struct ProcIo {
     pub io_delta: Option<u64>,
 }
 
+/// 大文字小文字を区別しない前置一致（`Claude` / `SSHD` も保護する。止める側に倒さない）。
 fn protected_comm(comm: &str) -> bool {
+    let lower = comm.to_ascii_lowercase();
     ["claude", "init", "systemd", "tmux", "sshd"]
         .iter()
-        .any(|p| comm.starts_with(p))
+        .any(|p| lower.starts_with(p))
 }
 
 /// IO 差分の大きい順（同値は pid 昇順）に最大 `max` 件の pid を返す。
 /// pid 1・`self_pid`・保護対象（claude/init/systemd/tmux/sshd の comm 前置一致）・
 /// 測れない/0 の対象は選ばない（測れないものを止める根拠は無い）。
+/// 同じ pid が複数回現れたら 1 回だけ返す（二重 stop・二重記録をしない）。どれか 1 つでも
+/// 保護対象の comm なら、その pid は選ばない。
 pub fn select_stop_targets(procs: &[ProcIo], self_pid: u32, max: usize) -> Vec<u32> {
+    let protected: std::collections::HashSet<u32> = procs
+        .iter()
+        .filter(|p| protected_comm(&p.comm))
+        .map(|p| p.pid)
+        .collect();
     let mut c: Vec<(u64, u32)> = procs
         .iter()
-        .filter(|p| p.pid != 1 && p.pid != self_pid && !protected_comm(&p.comm))
+        .filter(|p| p.pid != 1 && p.pid != self_pid && !protected.contains(&p.pid))
         .filter_map(|p| match p.io_delta {
             Some(d) if d > 0 => Some((d, p.pid)),
             _ => None,
         })
         .collect();
     c.sort_by(|a, b| b.0.cmp(&a.0).then(a.1.cmp(&b.1)));
-    c.into_iter().take(max).map(|(_, pid)| pid).collect()
+    let mut seen = std::collections::HashSet::new();
+    c.into_iter()
+        .filter(|(_, pid)| seen.insert(*pid))
+        .take(max)
+        .map(|(_, pid)| pid)
+        .collect()
 }
 
 /// 止めた対象（再開できる停止）。

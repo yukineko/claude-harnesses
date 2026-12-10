@@ -112,7 +112,7 @@ build freeze = memory PSI >= 60 で freeze、< 20 で thaw。kill = PSI >= 90 �
 1. 診断ノートを書く。内容は、上の測定値と、止める対象の一覧。ノートが書けなければ何も止めない。escalation と同じ規則。
 2. 動いているものを止める（再開できる停止）。
    - build scope をすべて cgroup freeze する。
-   - IO 上位のプロセスに SIGSTOP を送る。claude 本体、init、systemd、tmux、sshd、監視プロセス自身は除く。
+   - IO 上位のプロセスに SIGSTOP を送る。claude 本体、init、systemd、tmux、sshd、監視プロセス自身は除く（comm の大文字小文字を区別しない前置一致。同じ pid は 1 回だけ）。
 3. IO PSI avg10 が 20 未満の状態が連続 3 サンプル続いたら、止めた順と逆順に再開する（thaw / SIGCONT）。
 4. 止めた対象は状態ファイルに記録し、監視プロセスが引き継がれても再開できるようにする。
 5. kill はしない。kill は既存の escalation の条件（PSI 90 以上が 120 秒）に限る。

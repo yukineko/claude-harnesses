@@ -175,6 +175,7 @@ harness は「AI が際まで担う実行」と「人間に残る 3 つ」の**�
 1. **問題を小さくする**: 範囲を削る、薄い縦切りにする、後回しにする、完了の定義を縮める。たとえば DoD9 のように分子が動かないまま残っている項目は、まず小さく切り直すか parked に移す。
 2. **やり方を変える**: 手順、分割、担当の agent やモデル、検証の範囲（テストを全件から対象だけにする、など）を変える。
 3. **harness 自体を変える**: ゲート、ルール、hook、skill など、停滞の原因になっている harness の部品を改訂する。ゲートの緩和は §5 の扱いに従う。
+- **小さな問題は後でやる（ユーザー表明 2026-12-11）**: 作業中に見つけた小さな問題は、その場で片付けて本筋を止めない。backlog に記録して後回しにし、まとめて処理する（定期監査・nightly など）。ただしセキュリティと、本番・main を壊す問題は小さな問題として扱わない（`feedback-gate-tiering-cost-vs-security` と同じ線引き）。
 - 「もう少し頑張れば完成する」は判断（予測）であって観測ではない。停滞指標が改善しないなら、上の 1 に戻る。
 
 **4. 既存部品**: compass（stale_commits / stale_days による charter の陳腐化検出）、stuckguard、fugu-router（merge churn）、blastguard（blocks.jsonl）、condukt の gatelog、budgetguard（コスト）、interventions（介入台帳）、nightly 全件テスト、overwatch review-queue（事後確認の窓口）、daily（日次の起動）。

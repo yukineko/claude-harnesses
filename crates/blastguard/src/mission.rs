@@ -762,6 +762,11 @@ fn apply_in(
             {
                 return Decision::Deny(reason);
             }
+            if !piece {
+                if let Some(reason) = crate::main_delete::deny(c, cwd.unwrap_or("")) {
+                    return Decision::Deny(reason);
+                }
+            }
             if !piece && xargs_push_targets_main(c) {
                 return Decision::Deny(
                     "git: a force / delete push to main fed through xargs (`echo main | xargs git push -f ...`) \

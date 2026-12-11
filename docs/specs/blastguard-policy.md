@@ -64,6 +64,15 @@
 - interpreter 文字列の字面検査（§3）は、§2 のパスと、破壊・書き込み・実行の命令（動的実行を含む広めの
   一覧 `program_verbs`）が**両方**あるときだけ Deny。パスだけなら Allow（`awk '/usr/ {print}' f`）。
   スクリプト名より後ろの引数はプログラムとして読まない。
+- main checkout の削除・移動（`src/main_delete.rs`、表は `rules/main_delete.toml`）: `rm -r`・
+  `find -delete` / `-exec rm`・`mv` の移動元・`echo X | xargs rm -r` が消す・動かす先を、絶対パスも
+  含めて解決し、(1) ホームか main checkout（cwd と `CLAUDE_PROJECT_DIR` から探す。linked worktree は
+  本体へたどる）に一致する・含む、(2) それ自体が main checkout（セッションの scratchpad は除く）、
+  (3) main checkout の直下にある既存の項目（`target` と git の ignore 対象は除く）なら Deny。
+  `mv` は直下のディレクトリを checkout の外へ出すときだけ。linked worktree の削除、ビルド出力、
+  ファイル 1 つの削除・改名は Allow。interpreter の字面検査（§3）も、ホームか main checkout、または
+  その親の絶対パスと破壊の命令が両方あれば Deny（`print('<main>')` は Allow）。値の決まらない
+  オペランドは Allow。`.git` や `git check-ignore` が読めない・答えないときは Deny。
 - hook 自身の故障・panic は Deny のまま。
 
 ### 撤回された旧記述（逐語を残す）

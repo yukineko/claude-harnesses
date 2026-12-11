@@ -208,8 +208,10 @@ fn rigor_fail_raises_sentinel_and_writes_no_draft() {
     fs::write(repo.join("req.md"), "ログインを制限したい\n").unwrap();
 
     let out = forge(repo, &["draft", "--id", "login", "--req", "req.md"]);
-    assert!(
-        out.status.success(),
+    // 新契約: spec(draft) を出していないので非0 (EXIT_RIGOR_SHORTFALL = 13)。
+    assert_eq!(
+        out.status.code(),
+        Some(13),
         "stderr: {}",
         String::from_utf8_lossy(&out.stderr)
     );
@@ -244,8 +246,10 @@ fn harness_rejects_overclaimed_rigor() {
     fs::write(repo.join("req.md"), "速くしたい\n").unwrap();
 
     let out = forge(repo, &["draft", "--id", "x", "--req", "req.md"]);
-    assert!(
-        out.status.success(),
+    // 新契約: spec(draft) を出していないので非0 (EXIT_RIGOR_SHORTFALL = 13)。
+    assert_eq!(
+        out.status.code(),
+        Some(13),
         "stderr: {}",
         String::from_utf8_lossy(&out.stderr)
     );
@@ -549,9 +553,13 @@ fn ack_clears_escalation_sentinel() {
         "不足。\n\n<<<SPEC_DRAFT>>>\nrigor: fail\nneeds_user: yes\nsummary: 不足",
     );
     fs::write(repo.join("req.md"), "x\n").unwrap();
-    assert!(forge(repo, &["draft", "--id", "login", "--req", "req.md"])
-        .status
-        .success());
+    // 新契約: rigor 未達は非0 (EXIT_RIGOR_SHORTFALL = 13)。sentinel は上がる。
+    assert_eq!(
+        forge(repo, &["draft", "--id", "login", "--req", "req.md"])
+            .status
+            .code(),
+        Some(13)
+    );
     assert!(repo.join(".forge-pending").exists(), "sentinel raised");
 
     assert!(forge(repo, &["ack"]).status.success());

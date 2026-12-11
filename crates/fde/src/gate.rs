@@ -28,6 +28,14 @@
 //!    `Undetermined`. No registered target at all is `Clean` for every tool.
 //!    A corrupt registration therefore denies everything until the human
 //!    removes it with `fde forget`.
+//!    Step 2b: (before the targets are looked at, registered or not) The fde state
+//!    directory is not writable by the model: see [`state_dir_guard`]. This
+//!    protects the delegation config `target.toml`, the ratification, the
+//!    verdict copy and the ledger.
+//!    Step 2c: exception to the step-6 denial: the exact Bash
+//!    `fde ratify --delegated --verdict PATH` ([`is_allowed_delegated_ratify`])
+//!    is allowed against an unratified target whose `target.toml` says
+//!    `ratify = "delegated-reversible"`; the command re-checks every condition.
 //! 3. `fde forget` is human-only (like `fde ratify`): while any target is
 //!    registered (gone ones included), a Bash call whose command invokes it
 //!    ([`invokes_fde_forget`]: among the [`lenient_words`] — split on
@@ -128,6 +136,7 @@ use std::path::{Component, Path, PathBuf};
 use harness_core::verdict::{Determination, Verdict};
 use serde_json::Value;
 
+use crate::delegate::{self, RatifyMode};
 use crate::ratify;
 use crate::target::{self, ResolvedTarget};
 
@@ -434,6 +443,31 @@ fn is_safe_word_char(c: char) -> bool {
     c.is_ascii_alphanumeric() || "-_./=:,@+%".contains(c)
 }
 
+/// Whether `command` is exactly the delegated ratification
+/// `fde ratify --delegated --verdict PATH`: four fixed words and one path word
+/// (not starting with `-`), all made of [`is_safe_word_char`] characters, so
+/// no redirect, chain, substitution, extra argument or `--spec` can ride
+/// along. Whether the call is then allowed also needs the target's config to
+/// say `delegated-reversible` (checked by the caller); the command itself
+/// re-checks every ratification condition.
+pub fn is_allowed_delegated_ratify(command: &str) -> bool {
+    let trimmed = command.trim_matches(|c| c == ' ' || c == '\t');
+    if !trimmed
+        .chars()
+        .all(|c| c == ' ' || c == '\t' || is_safe_word_char(c))
+    {
+        return false;
+    }
+    let words: Vec<&str> = trimmed
+        .split([' ', '\t'])
+        .filter(|w| !w.is_empty())
+        .collect();
+    matches!(
+        words.as_slice(),
+        ["fde", "ratify", "--delegated", "--verdict", path] if !path.starts_with('-')
+    )
+}
+
 /// Whether `command` is exactly one `fde status|report|begin` invocation
 /// (user ruling 2026-11-03). A conservative allowlist, not a shell parser:
 ///
@@ -732,6 +766,9 @@ pub fn evaluate(payload: &str) -> Verdict {
 }
 
 fn evaluate_with(req: Request, state: &Path) -> Verdict {
+    if let Some(v) = state_dir_guard(&req, state) {
+        return v;
+    }
     let targets = match ratify::registered_targets(state) {
         Determination::Known(t) => t,
         Determination::Undetermined(why) => return why.into_verdict(),
@@ -782,6 +819,12 @@ fn evaluate_with(req: Request, state: &Path) -> Verdict {
         Checked::Bash { command, .. } => {
             is_allowed_fde_invocation(command) || is_allowed_hostaudit_deps_scan(command)
         }
+        Checked::Path { .. } => false,
+    };
+    // The delegated ratification form is allowed per target, and only when
+    // that target's config delegates (the human sets it).
+    let delegated_form = match &checked {
+        Checked::Bash { command, .. } => is_allowed_delegated_ratify(command),
         Checked::Path { .. } => false,
     };
 
@@ -846,7 +889,9 @@ fn evaluate_with(req: Request, state: &Path) -> Verdict {
                 continue;
             }
         };
-        if fde_allowance && unratified_reason.is_ok() {
+        let delegated_ok = delegated_form
+            && delegate::mode(state, &t.state_key) == RatifyMode::DelegatedReversible;
+        if (fde_allowance || delegated_ok) && unratified_reason.is_ok() {
             continue;
         }
         verdicts.push(match unratified_reason {
@@ -905,6 +950,64 @@ fn gone_target_is_foreign(
     match ratify::registered_repo(state, key) {
         Determination::Known(Some(r)) => &r != call,
         _ => false,
+    }
+}
+
+/// Step 2b (before the registered targets are even read): the model never
+/// writes into the fde state directory — not `target.toml` (the human's
+/// delegation setting), not `ratification.json` / `ratify-verdict.json` /
+/// the evidence ledger. This holds whether or not any target is registered
+/// (a config pre-written before `fde begin` would be adopted by it).
+///
+/// * Edit / Write / MultiEdit / NotebookEdit whose canonical path lies in the
+///   state dir: `Violation`; a state dir or path that cannot be
+///   canonicalized: `Undetermined`.
+/// * Bash whose cwd lies in the state dir, or that names it (canonical or as
+///   spelled) or a resolvable word inside it: `Violation`. Reads are denied
+///   too: Bash text cannot be split into reads and writes.
+///   Not seen (limit, as for the target areas): a word the gate cannot
+///   resolve (`$VAR`, command substitution) is NOT judged here, because
+///   denying every such word in every repository would deny ordinary work;
+///   `Touch::Unknown` answers `None`.
+///
+/// `None` means "not a state-dir touch": the ordinary steps run.
+fn state_dir_guard(req: &Request, state: &Path) -> Option<Verdict> {
+    let checked = match req {
+        Request::Other { .. } => return None,
+        Request::Edit { tool, path } => match canonical_lenient(path) {
+            Determination::Known(p) => Checked::Path {
+                tool: tool.clone(),
+                path: p,
+                raw_path: path.clone(),
+            },
+            Determination::Undetermined(why) => return Some(why.into_verdict()),
+        },
+        Request::Bash { cwd, command } => match canonical_lenient(cwd) {
+            Determination::Known(c) => Checked::Bash {
+                words: bash_words(command, &c, cwd),
+                cwd: c,
+                raw_cwd: cwd.clone(),
+                command: command.clone(),
+            },
+            Determination::Undetermined(why) => return Some(why.into_verdict()),
+        },
+    };
+    let canonical = match canonical_lenient(state) {
+        Determination::Known(c) => c,
+        Determination::Undetermined(why) => return Some(why.into_verdict()),
+    };
+    let area = Area {
+        canonical: vec![canonical],
+        spelled: vec![state.to_path_buf()],
+    };
+    match touches(&checked, &area) {
+        Touch::Hit(hit) => Some(Verdict::violation(format!(
+            "{hit}: the fde state directory {} is not writable by the model (it holds the \
+             target config `target.toml`, the ratification, the verdict copy and the evidence \
+             ledger); only the `fde` commands and the human change it",
+            state.display()
+        ))),
+        Touch::Miss | Touch::Unknown(_) => None,
     }
 }
 

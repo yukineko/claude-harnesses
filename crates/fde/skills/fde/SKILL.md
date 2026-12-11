@@ -11,7 +11,7 @@ allowed-tools: Task, Bash, Read, Write, Edit, Grep, Glob, AskUserQuestion
 /fde [target-dir]
 ```
 
-外部の target リポジトリに入り、**仕様を推定 → 人間が批准 → 要件ごとに RED → fix → GREEN → 報告**を回す。
+外部の target リポジトリに入り、**仕様を推定 → 批准(既定は人間、人間が委任した target は (b2) の委任批准)→ 要件ごとに RED → fix → GREEN → 報告**を回す。
 判断(読解・仕様推定・テスト記述・実装)はこの skill と委譲先 agent、決定論(target 解決・批准の記録・
 批准前変更の拒否・証跡の判定)は `fde` バイナリが担う。終了コードの全表は `crates/fde/README.ja.md` を参照。
 対象プラットフォームは Unix 系(WSL 含む)。Windows は対象外。
@@ -31,7 +31,10 @@ allowed-tools: Task, Bash, Read, Write, Edit, Grep, Glob, AskUserQuestion
 1. **批准前に target を変更しない。** `fde gate`(PreToolUse hook、matcher `Bash|Edit|Write|MultiEdit|NotebookEdit`)が、
    `fde begin` 済みで未批准の target への編集を拒否する。判定不能も拒否。拒否されたら**別経路で同じことをしない**
    (相対パスで target を名指す・別ディレクトリから回り込む等は禁止)。拒否理由を逐語で人間に返す。
-2. **批准は人間だけが与える。** 自分で答えない(自律モード・`condukt policy answer` でも escalate 扱い)。
+2. **批准は既定で人間だけが与える。** 自分で答えない(自律モード・`condukt policy answer` でも escalate 扱い)。
+   例外は**人間が設定で委任した target** だけ(`<state_dir>/targets/<key>/target.toml` の `ratify = "delegated-reversible"`。
+   このファイルへのモデルの書き込みは gate が拒否する)。その場合のモデルの出口は `fde ratify --delegated --verdict <FILE>` だけ
+   (下の「(b2) 委任批准」)。設定が無い・不正・読めない target は人間専用のまま。
 3. **exit 2 は常に「判定不能」**(gate では deny)。pass 扱いにしない。止めて人間に聞く。
 4. **完了の判定は終了コードで行う。** `fde evidence verify`(0 = 全要件が RED→GREEN。unresolved・unmeasured・
    PASS のみは 1。2026-11-04 のユーザー裁定: PASS のみの要件は完了ではない)と `fde report`(0 = 批准済みかつ全要件が
@@ -68,10 +71,15 @@ allowed-tools: Task, Bash, Read, Write, Edit, Grep, Glob, AskUserQuestion
    - 同じ state dir 側のディレクトリに `specforge.toml` を置き、`[project] root = "."`(= そのディレクトリ)にする。
      これで spec_dir・sentinel・作業ファイルはすべて state dir 側に出る。`[agent]` は read-only の normalize agent にする
      (書式は `crates/specguard/specforge.example.toml`)。
-   - 実行: `specforge --config <dir>/specforge.toml draft --id <spec-id> --req <dir>/req.md`
+   - 実行: `specforge --config <dir>/specforge.toml draft --assume --id <spec-id> --req <dir>/req.md`
+     **仮定モード(`--assume`)**: 人間に聞けない箇所を止まる理由にせず、**仮定(`[[assumption]]`)として spec に明記**する
+     (`statement` / `basis` / `reversible` / `blocking`)。人間の判断が無いと進めない仮定は `blocking = true` にする
+     (委任批准は blocking が 1 つでも残ると拒否される)。
    - 出力: `<dir>/specs/<spec-id>.toml`(specforge Spec IR TOML: `[spec] id`、`[[requirement]]` の `id` / `statement` / `acceptance`)。
    - specforge が非 0 で終わった・spec ファイルが出ない・sentinel(`.specforge-pending`)が立った場合は、
-     止めて人間に聞く(rigor 未達は人間が埋める)。
+     **rigor 未達は exit 13(非 0)**。止まった理由は仮定で埋められるなら仮定として spec に書いて(blocking は
+     `blocking = true`)再実行する。仮定でも埋められない(不可逆・外部仕様の確定・解消不能な矛盾)ものだけ、
+     (b2) の手順 3 に従って人間に聞く。「rigor 未達は人間が埋める」という運用はしない。
    - 実証の範囲: `crates/fde/tests/spike_specforge.rs` は stub agent での `specforge draft` が target を変えないことだけを示す。
      実 LLM agent の挙動は証明していない。
 4. 登録: `fde begin [TARGET] --spec <dir>/specs/<spec-id>.toml`(spec は target の**外**であること。中なら exit 1)。
@@ -102,11 +110,48 @@ allowed-tools: Task, Bash, Read, Write, Edit, Grep, Glob, AskUserQuestion
    人間自身に実行してもらう: 「Claude Code のプロンプトで `! fde ratify [TARGET]` と入力するか、
    自分の端末で `fde ratify [TARGET]` を実行してください」と同じコマンドを示して依頼する。
    モデルが実行しようとすると gate が拒否する。拒否を別経路で回避しない。
+   (target が人間に委任されている場合は、この 1〜3 の代わりに下の「(b2) 委任批准」を使う。)
 4. 先へ進む条件は `fde status [TARGET]` が **exit 0**。1(未批准・spec 変更あり)なら (b) に戻る。
    2 は止めて人間に聞く。
 5. `fde ratify` は target に**コミットが 1 つ以上ある**ことを要する(HEAD を記録するため。コミットの無い repo では
    exit 2 で何も記録しない)。旧版の fde で批准した target(HEAD 記録なし)は `fde status` では批准済みのままだが、
    evidence / verify / report が exit 2 で再批准を求める。そのときは人間に再批准(`fde ratify`)を依頼する。
+
+## (b2) 委任批准 — 批准は「機能」(人間が委任した target だけ)
+
+人間が target の設定で委任したときだけ使える(設計: `docs/DESIGN-fde-autonomous-run.md` 裁定 S4)。
+設定は `<state_dir>/targets/<state_key>/target.toml` の `ratify = "delegated-reversible"`(既定は `"human"`。ファイルが無い・
+キーが無い・値が不正・読めないは人間専用)。モデルはこのファイルを書けない(gate が state dir への書き込みを拒否する)。
+批准は印を押すだけの手続きではなく、次の 3 段を実行する。
+
+1. **敵対的な検証**: spec の作成者とは**別 agent(可能なら別モデル)**に、spec と仮定を崩しに行かせる(finder≠verifier)。
+   確認させること: 決定文書との食い違い・仮定の妥当性と可逆性・完了判定(テスト)が要件を本当に検査しているか・
+   抜けている要件・外部仕様への依存。**指摘は逐語の根拠つき**。**辿れなかった指摘は REFUTED ではなく UNVERIFIED**
+   (「経路が見つからない」は「経路が無い」ではない)。反証(REFUTED)も同じ水準の逐語引用と経路の追跡で示す。
+2. **総合判断**: 検証結果から次の 3 つのどれかに決める。
+   - **批准**(verdict の `decision = "ratify"`)
+   - **修正して再検証**(仮定の追加・spec の修正のあと、1 に戻る。spec を直すと fingerprint が変わるので検証もやり直す)
+   - **人間に Ask**(`decision = "ask"`。この場合は `fde ratify --delegated` は拒否される)
+3. **必要なら人間に Ask**(`AskUserQuestion`): 不可逆な判断・外部仕様の確定・検証で解消できない矛盾・判定不能のときに限る
+   **例外**であり、毎回の手順ではない。Ask は失敗ではなく、この機能が出す正当な出力の 1 つ。
+
+出口は `fde ratify --delegated --verdict <FILE> [TARGET]`(**ちょうど 1 回の単独呼び出し**。gate が許可するのはこの形だけで、
+連結・リダイレクト・置換・`--spec` 併用は拒否される。`--delegated` の無い `fde ratify` は人間専用のまま)。
+`<FILE>` は target の外に置く verdict JSON:
+
+```json
+{"decision": "ratify", "author": "<spec 作成者>", "verifier": "<検証者。author と別>",
+ "rationale": "<批准の根拠>",
+ "findings": [{"id": "F1", "claim": "...", "evidence_quote": "<逐語>", "status": "CONFIRMED|REFUTED|UNVERIFIED",
+               "resolution": "<CONFIRMED/UNVERIFIED は必須>", "refutation_evidence": "<REFUTED は必須>"}]}
+```
+
+fde は次が**すべて**成り立つときだけ記録する(1 つでも欠けると exit 非 0・何も書かない): 設定が delegated-reversible / target が
+linked git worktree(`.git` がファイル) / spec に `blocking = true` の `[[assumption]]` が無い / decision が `ratify` /
+author と verifier が非空で別 / findings が非空で全件解決済み(上記必須項目) / target が登録済み。
+成功すると `ratification.json` に委任の記録(verifier・author・decision・rationale・verdict の sha256・仮定の数)を残し、
+verdict を state dir に `ratify-verdict.json` として複製する。`fde status` は `delegated` と出し、`fde report` は
+「批准の根拠」(仮定一覧・検証者の指摘・rationale・未解決事項)を 1 か所に載せる。
 
 ## (c) RED — 要件ごとに失敗するテストを作る
 
@@ -169,6 +214,13 @@ allowed-tools: Task, Bash, Read, Write, Edit, Grep, Glob, AskUserQuestion
    - `fde evidence verify` と `fde report` の終了コードと stderr
    - `dirty` と表示された記録があれば、その要件と HEAD(コミットから再現できない証跡であること)
    - やっていないこと・確かめていないこと(例: 実行しなかった検査、gate に止められて進めなかった手順)
+
+## 実行の終わり方(委任のモデル)
+
+途中は問わずに進め、**最後に人間が確認し、修正を入れる**。fde の 1 回の実行は **`fde report` で終わる**。report には仮定・
+批准の根拠・敵対的検証の指摘・未解決事項をまとめて載せる(上の (b2))。人間は最後にその report を **1 か所で確認**し、
+修正する。修正は O レコード(上書き)として記録し、次の判断(仮定の置き方・批准の判断)の入力にする。
+途中で人間に Ask するのは例外であり、常に行う手順ではない。
 
 ## 終了コードの読み方(要約)
 

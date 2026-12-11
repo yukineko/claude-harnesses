@@ -150,45 +150,37 @@ fn replace_path(s: &str, needle: &str, rep: &str) -> String {
 
 /// Where the replaced region of a `/Users/<name>` or `/home/<name>` that
 /// follows `before` starts, or `None` when `before` shows it is part of a
-/// longer path (`src/Users/x`, `https://host/home/x`, `/opt/Users/x`). Besides
-/// a plain left boundary it accepts extra slashes (`//Users/..`), the macOS
-/// `/System/Volumes/Data` prefix, and the authority of a `file` URL
-/// (`file://localhost`) or of `vscode://file` (spec fde-deliver2 R3). The
-/// decision looks at the text only, never at the file system.
+/// longer path (`src/Users/x`, `https://host/home/x`, `/opt/Users/x`). The
+/// text before it is peeled from the right, any number of times and in any
+/// order: a run of extra slashes (`//Users/..`), the macOS
+/// `/System/Volumes/Data` prefix, and then the authority of a `file` URL
+/// (`file://localhost`) or `vscode://file`, whose scheme is matched in any
+/// case (spec fde-deliver2 R3). The decision looks at the text only, never at
+/// the file system.
 fn user_dir_start(before: &str) -> Option<usize> {
-    let stripped = before.trim_end_matches('/');
-    let extra = before.len() - stripped.len();
-    if extra == 0 {
-        if left_ok(before) {
-            return Some(before.len());
+    let mut rest = before;
+    loop {
+        if left_ok(rest) {
+            return Some(rest.len());
         }
-        if let Some(h) = before.strip_suffix("/System/Volumes/Data") {
-            if left_ok(h) {
-                return Some(h.len());
-            }
+        let stripped = rest.trim_end_matches('/');
+        if stripped.len() != rest.len() {
+            rest = stripped;
+            continue;
         }
-        if let Some(h) = before.strip_suffix("vscode://file") {
-            if left_ok(h) {
-                return Some(before.len());
-            }
+        let low = rest.to_ascii_lowercase();
+        if let Some(h) = low.strip_suffix("/system/volumes/data") {
+            rest = rest.get(..h.len())?;
+            continue;
         }
-        if let Some(p) = before.rfind("file://") {
-            let auth = before.get(p + 7..).unwrap_or("/");
-            let host =
-                |c: char| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | ':' | '@' | '_');
-            if auth.chars().all(host) && left_ok(before.get(..p).unwrap_or("x")) {
-                return Some(before.len());
-            }
+        if low.ends_with("vscode://file") {
+            let h = rest.get(..rest.len() - "vscode://file".len())?;
+            return left_ok(h).then_some(rest.len());
         }
-        None
-    } else if left_ok(before) {
-        // the slashes of a scheme: `file:///Users/..`
-        Some(before.len())
-    } else if stripped.is_empty() || left_ok(stripped) {
-        // extra slashes: `//Users/..`
-        Some(stripped.len())
-    } else {
-        None
+        let p = low.rfind("file://")?;
+        let auth = rest.get(p + 7..)?;
+        let host = |c: char| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | ':' | '@' | '_');
+        return (auth.chars().all(host) && left_ok(rest.get(..p)?)).then_some(rest.len());
     }
 }
 
@@ -247,7 +239,10 @@ fn alnum_dash(c: u8) -> bool {
 
 /// The byte range to replace when a fixed-shape secret (A6 format 1) starts at
 /// `i`. A value longer than the minimum is replaced whole.
-fn secret_at(b: &[u8], i: usize) -> Option<(usize, usize)> {
+/// An `sk-` key needs a left boundary: it is skipped when an ASCII letter or
+/// digit precedes it, unless that character was itself redacted (`redacted_to`
+/// is the end of the previous redaction).
+fn secret_at(b: &[u8], i: usize, redacted_to: usize) -> Option<(usize, usize)> {
     let at = |p: &[u8]| b.get(i..).is_some_and(|t| t.starts_with(p));
     let with_run = |plen: usize, min: usize, ok: fn(u8) -> bool| {
         let n = run_len(b, i + plen, ok);
@@ -271,7 +266,8 @@ fn secret_at(b: &[u8], i: usize) -> Option<(usize, usize)> {
             return Some(r);
         }
     }
-    if at(b"sk-") && !(i > 0 && b.get(i - 1).is_some_and(|c| c.is_ascii_alphanumeric())) {
+    let glued = i > redacted_to && b.get(i - 1).is_some_and(|c| c.is_ascii_alphanumeric());
+    if at(b"sk-") && !glued {
         if let Some(r) = with_run(3, 20, alnum_us_dash) {
             return Some(r);
         }
@@ -364,7 +360,7 @@ fn shapes(s: &str) -> (String, bool) {
     let mut out = String::with_capacity(s.len());
     let (mut last, mut i, mut hit) = (0usize, 0usize, false);
     while i < b.len() {
-        match secret_at(b, i) {
+        match secret_at(b, i, last) {
             Some((from, to)) if to > from && s.is_char_boundary(from) && s.is_char_boundary(to) => {
                 out.push_str(s.get(last..from).unwrap_or(""));
                 out.push_str(REDACTED);
@@ -429,15 +425,21 @@ fn quote_open(s: &str) -> Vec<bool> {
 }
 
 /// A6 format 2, one fail-closed rule for a test command. A secret name
-/// followed by `=` or `:` (or, for `--name`, white space) starts a value; a
-/// closing quote or `]` may stand between the name and the separator. The
+/// followed by a separator starts a value: `=` or `:` or the full-width `＝`
+/// or `：`, with any number of blanks before and after it (`SECRET_KEY = v`);
+/// for `--name`, white space alone is a separator too, and a here-string
+/// `<<<` stands in for one (`--token <<< v`, `--token=<<< v`). A closing quote
+/// or `]` may stand between the name and the separator. After the separator,
+/// a `<<<` and an authentication scheme word (`Bearer`, `Basic`, `Token`,
+/// `Digest`, any case, followed by blanks) are skipped, after any key name
+/// (`API_TOKEN: Bearer v`), and are replaced together with the value. The
 /// value alone is replaced only when its end is certain: no quote is open
 /// where it starts, and it is a plain run up to white space, `;`, `&` or the
 /// end without a quote, backslash, `$`, backtick or parenthesis. Otherwise
 /// (and always for `Authorization`, whose value has a scheme word) everything
 /// from the start of the value to the end of the command becomes one
-/// `[REDACTED]`. The name stays; a surviving tail is the failure, so
-/// over-redaction is accepted.
+/// `[REDACTED]`. The name, the separator and the blanks stay; a surviving
+/// tail is the failure, so over-redaction is accepted.
 fn key_names(s: &str) -> (String, bool) {
     let b = s.as_bytes();
     let open = quote_open(s);

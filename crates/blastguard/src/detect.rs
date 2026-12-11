@@ -70,14 +70,12 @@ mod budget;
 mod complex;
 pub use complex::{complex_form, program_has_verb};
 
-/// The protected path an interpreter's inline program spells together with a destructive verb
-/// (`literal_scan::protected_root_program`), for [`crate::main_delete`].
-pub(crate) fn interpreter_protected_root(
+/// The inline programs (`-c` / `-e` text) of an interpreter command, for [`crate::main_delete`].
+pub(crate) fn interpreter_programs<'a>(
     cmd: &str,
-    rest: &[&str],
-    hit: &dyn Fn(&str) -> bool,
-) -> Option<String> {
-    interpreter::literal_scan::protected_root_program(cmd, rest, hit)
+    rest: &[&'a str],
+) -> Vec<(&'static str, &'a str)> {
+    interpreter::literal_scan::programs_of(cmd, rest)
 }
 mod compound;
 mod condukt_call;

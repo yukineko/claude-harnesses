@@ -1,23 +1,28 @@
 # Data table for src/main_delete.rs (docs/specs/blastguard-policy.md section 0: protect the system
 # and the main checkout). A command that recursively deletes or moves away a path that equals or
-# contains a protected root, or that is an existing top-level entry of a main checkout, is Deny,
-# whatever program does it. Everything else is Allow.
+# contains a protected root (the home directory, the main checkout of the session), or that is an
+# existing top-level entry of that main checkout, is Deny, whatever program does it. Everything
+# else is Allow, other repositories included.
 #
 # deleter.kind:
-#   rm    every operand is deleted, when a `recursive_flags` flag is given.
-#   mv    every source is moved away: all operands but the last, or all of them with
-#         `-t DIR` / `--target-directory DIR` (`target_flags`).
-#   find  the start points (the operands before the first expression word) are deleted when the
-#         expression has `-delete` or an exec clause that runs one of `exec_deleters`, and no
-#         word of `narrowing` limits which files it reaches. No start point means `.`.
+#   rm     every operand is deleted, when a `recursive_flags` flag is given.
+#   mv     every source is moved away: all operands but the last, or all of them with
+#          `-t DIR` / `--target-directory DIR` (`target_flags`).
+#   find   the start points (the operands before the first expression word) are deleted when the
+#          expression has an action (`find.actions`, or an exec of `find.exec_deleters`) and no
+#          positive `find.narrowing` test limits which files it reaches. No start point means `.`.
+#   rsync  with a `delete_flags` prefix the last operand (a local path) loses what is not in the
+#          source. `value_flags` take the next word.
 
 # Entry names of a main checkout that are never protected (build output).
 build_output = ["target"]
 
-# Interpreters whose inline program (`python3 -c`, `node -e`, ...) is scanned for a protected root
-# together with a destructive verb (src/detect/interpreter/literal_scan.rs). A command whose name
-# starts with one of these is read; the names are the prefixes of the literal scan's own list.
+# Interpreters whose inline program (`python3 -c`, `node -e`, a heredoc body) is read for the
+# `[calls]` below. A command whose name starts with one of these is read.
 interpreters = ["python", "node", "perl", "ruby", "awk", "gawk", "mawk", "nawk"]
+
+# A program longer than this many bytes is not read (the hook has a time budget): not a Deny.
+program_limit = 200000
 
 # `xargs CMD` is fed by these commands; their words are the operands of CMD.
 feeders = ["echo", "printf"]
@@ -26,14 +31,33 @@ feeders = ["echo", "printf"]
 actions = ["-delete"]
 exec_flags = ["-exec", "-execdir", "-ok", "-okdir"]
 exec_deleters = ["rm", "unlink", "rmdir"]
-# Tests that narrow what `find` reaches: with one of these the command is not a whole-tree delete.
-narrowing = [
-  "-name", "-iname", "-path", "-ipath", "-wholename", "-iwholename", "-regex", "-iregex",
-  "-lname", "-ilname", "-type", "-xtype", "-user", "-group", "-nouser", "-nogroup", "-perm",
-  "-newer", "-anewer", "-cnewer", "-newerXY", "-mtime", "-mmin", "-atime", "-amin", "-ctime",
-  "-cmin", "-size", "-empty", "-links", "-inum", "-samefile", "-prune", "-readable",
-  "-writable", "-executable", "-fstype", "-flags", "-acl",
+# Only a POSITIVE test of these, before the action, limits what is deleted (`-name '*.o'`).
+# `-type`, a negated test (`! -name`, `-not -path`) and the other tests do not.
+narrowing = ["-name", "-iname", "-path", "-ipath", "-empty"]
+negations = ["!", "-not"]
+alternations = ["-o", "-or"]
+
+# Calls read in an interpreter program. A name matches the end of a call token, after a `.` or
+# `:` (`shutil.rmtree`, `File::Path::rmtree`), or a leading `.` for a method (`fs.rm`).
+[calls]
+# the first argument is a path that is deleted recursively
+delete = [
+  "rmtree", "rmSync", "rmdirSync", "rm_rf", "rm_r", "rm_rf_secure", "remove_entry",
+  "remove_entry_secure", "remove_dir_all", "remove_tree", ".rm",
 ]
+# the first argument is a path that is moved away
+moves = [
+  "shutil.move", "os.rename", "os.replace", "renameSync", "fs.rename", "fsp.rename",
+  "File.rename", "FileUtils.mv", "FileUtils.move",
+]
+# a string, or an argument list, run as a command: read as a shell line
+shell = [
+  "system", "popen", "exec", "spawn", "execSync", "execFileSync", "spawnSync", "execFile",
+  "subprocess.run", "subprocess.call", "subprocess.Popen", "subprocess.check_call",
+  "subprocess.check_output", "Open3.capture2", "Open3.capture3",
+]
+# words (outside strings) in an argument that stand for the home directory
+home_words = ["HOME", "USERPROFILE", "expanduser", "homedir", "home"]
 
 [[deleter]]
 name = "rm"
@@ -49,3 +73,15 @@ target_flags = ["-t", "--target-directory"]
 [[deleter]]
 name = "find"
 kind = "find"
+
+[[deleter]]
+name = "rsync"
+kind = "rsync"
+delete_flags = ["--delete", "--del"]
+value_flags = [
+  "-e", "--rsh", "--exclude", "--include", "--filter", "-f", "--exclude-from", "--include-from",
+  "--files-from", "--port", "--log-file", "--backup-dir", "--suffix", "--temp-dir", "-T",
+  "--partial-dir", "--compare-dest", "--copy-dest", "--link-dest", "--bwlimit", "--timeout",
+  "--max-size", "--min-size", "--rsync-path", "--chmod", "--chown", "--usermap", "--groupmap",
+  "-M", "--remote-option", "--out-format", "--info", "--debug", "--password-file",
+]

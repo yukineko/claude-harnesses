@@ -155,7 +155,7 @@ blocking = false
 
 [[assumption]]
 id = "A6"
-statement = "決定済み: 秘密の伏せ字は既知の形式の best-effort で、完全性は保証せず、そのことを文書の固定文に書き、納品前に人が文書を読む前提とする。形式 1(全テキスト): AKIA[0-9A-Z]{16} / gh[pousr]_[A-Za-z0-9]{36,} / github_pat_[A-Za-z0-9_]{22,} / sk-[A-Za-z0-9_-]{20,} / xox[abpr]-[A-Za-z0-9-]{10,} / eyJ[A-Za-z0-9_-]+[.][A-Za-z0-9_-]+[.][A-Za-z0-9_-]+ / -----BEGIN [A-Z ]*PRIVATE KEY----- から -----END までの全体 / ://ユーザー:パスワード@ のパスワード部。形式 2(試験コマンドのみ): キー名が (secret|token|passw(or)?d|passphrase|api[_-]?key|credential|private[_-]?key|authorization) を含む `--名 値`・`--名=値`・`名=値`・`名: 値`(`Authorization: Bearer 値` を含む)の値。形式に当たらない秘密は伏せられない。"
+statement = "決定済み: 秘密の伏せ字は既知の形式の best-effort で、完全性は保証せず、そのことを文書の固定文に書き、納品前に人が文書を読む前提とする。形式 1(全テキスト): AKIA[0-9A-Z]{16} / gh[pousr]_[A-Za-z0-9]{36,} / github_pat_[A-Za-z0-9_]{22,} / sk-[A-Za-z0-9_-]{20,}(直前が ASCII の英数字なら対象外) / xox[abpr]-[A-Za-z0-9-]{10,} / eyJ[A-Za-z0-9_-]+[.][A-Za-z0-9_-]+[.][A-Za-z0-9_-]+ / -----BEGIN [A-Z ]*PRIVATE KEY----- から -----END までの全体 / ://ユーザー:パスワード@ のパスワード部。形式 2(試験コマンドのみ): キー名が (secret|token|passw(or)?d|passphrase|api[_-]?key|credential|private[_-]?key|authorization) を含む `--名 値`・`--名=値`・`名=値`・`名: 値`(区切りは `=` `:` と全角の `＝` `：`、前後に空白可。`<<<` と `Bearer`/`Basic`/`Token`/`Digest` は値と一緒に伏せる。`Authorization: Bearer 値` を含む)の値。形式に当たらない秘密は伏せられない。"
 basis = "検証者の裁定(coordinator 経由)。要件文にキー名規則を適用しないのは、受入基準の『`API_KEY=abc` を伏せる』のような記述が自分自身を壊すため。`auth` の部分一致は `author` 等を誤って伏せるので `authorization` にした。ledger に出力は無いので出力の秘密は対象外。"
 reversible = true
 blocking = false

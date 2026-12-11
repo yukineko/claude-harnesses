@@ -148,6 +148,8 @@ chat が反証側として挙げた材料（chat の記憶ベース。原典未�
 4. **顧客環境の安全の需要が上がる。** 記事が挙げる不整合の事例（Hugging Face への侵入、安全タスクでの手抜き）は、波 2（秘密情報・egress・本番破壊）を補強する材料になる。
 5. **コーディング自体は差別化にならない。** 「no longer bottlenecked on code」が一般化すれば、差は「何を作るかの確定」と「正しさ・安全の証跡」に移る。裁定（Claude Code が将来吸収しうる機能も今必要なら作る）は変えない。
 
+証拠の調査結果（2026-12-11、独立 subagent 3 体）: `docs/client-delivery-evidence-20261211.md`。
+
 ### 見直しのきっかけ（観測で更新する）
 
 - 予告されている Anthropic の加速レポート（「We will discuss overall trends in acceleration in a future report」）と、METR の別チームの報告が公開されたとき。

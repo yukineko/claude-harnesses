@@ -94,6 +94,51 @@ fn text_tokens(cmd: &str) -> Vec<&str> {
         .collect()
 }
 
+/// The words that follow a `>` / `>>` / `>|` / `&>` in `seg` (the redirect targets, quotes kept).
+/// A `>` that is part of `->` or `>&N` / `N>&M` (a descriptor copy) names no file. A path that is
+/// only READ on the same segment (`cat /etc/hosts > out`) is not a target.
+fn redirect_targets(seg: &str) -> Vec<&str> {
+    let b = seg.as_bytes();
+    let mut out = Vec::new();
+    let mut i = 0;
+    while i < b.len() {
+        if b[i] != b'>' || (i > 0 && b[i - 1] == b'-') {
+            i += 1;
+            continue;
+        }
+        let mut j = i + 1;
+        while j < b.len() && matches!(b[j], b'>' | b'|' | b'!') {
+            j += 1;
+        }
+        if j < b.len()
+            && b[j] == b'&'
+            && b.get(j + 1)
+                .is_some_and(|c| c.is_ascii_digit() || *c == b'-')
+        {
+            i = j + 1;
+            continue;
+        }
+        if j < b.len() && b[j] == b'&' {
+            j += 1;
+        }
+        while j < b.len() && b[j].is_ascii_whitespace() {
+            j += 1;
+        }
+        let start = j;
+        while j < b.len()
+            && !b[j].is_ascii_whitespace()
+            && !matches!(b[j], b';' | b'&' | b'|' | b')')
+        {
+            j += 1;
+        }
+        if start < j {
+            out.push(seg[start..j].trim_matches(|c| c == '"' || c == '\''));
+        }
+        i = j.max(i + 1);
+    }
+    out
+}
+
 fn is_protected(t: &Table, tok: &str) -> bool {
     // `of=/dev/disk0`, `--output=/etc/x`: the value after the first `=` is the path
     let path = tok.split_once('=').map_or(tok, |(_, v)| v);
@@ -191,11 +236,10 @@ fn text_danger(t: &Table, cmd: &str, unreadable: bool) -> bool {
             }
         }
         // a redirect is a write too: `> /etc/x`
-        if seg.contains('>')
-            && toks
-                .iter()
-                .any(|w| w.starts_with('/') || w.starts_with('~'))
-        {
+        if redirect_targets(seg).iter().any(|w| {
+            (w.starts_with('/') || w.starts_with('~'))
+                && !matches!(*w, "/dev/null" | "/dev/stdout" | "/dev/stderr")
+        }) {
             return true;
         }
     }

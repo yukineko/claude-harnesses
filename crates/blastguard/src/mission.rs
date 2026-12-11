@@ -668,7 +668,8 @@ fn recursive_rm_in_main_checkout(cmd: &str, cwd: Option<&str>) -> bool {
                     if name.contains(['*', '?', '[']) {
                         // A glob in the first component (`rm -r 'sr*'`): any entry of the
                         // checkout root it matches is removed; a pattern that cannot be compiled
-                        // is undetermined, so the restrictive side.
+                        // is a literal name (the shell passes it through unchanged), so it
+                        // counts only when an entry of that exact name exists.
                         match globset::Glob::new(&name) {
                             Ok(g) => {
                                 let m = g.compile_matcher();
@@ -688,7 +689,11 @@ fn recursive_rm_in_main_checkout(cmd: &str, cwd: Option<&str>) -> bool {
                                     return true;
                                 }
                             }
-                            Err(_) => return true,
+                            Err(_) => {
+                                if top != "target" && root.join(&top).exists() {
+                                    return true;
+                                }
+                            }
                         }
                     } else if !has_glob && top != "target" && root.join(&top).exists() {
                         return true;

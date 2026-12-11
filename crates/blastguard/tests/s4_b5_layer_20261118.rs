@@ -401,10 +401,11 @@ fn r6_bash_c_literal_harm_denies() {
     deny("r6harm", "bash -c 'chmod 777 /etc/hosts'");
 }
 
-/// CONTROL.
+/// CONTROL. Re-anchored 2026-12-11 (docs/specs/blastguard-policy.md section 0: nothing is Ask; a
+/// shell program that is an unresolved variable, like `eval "$X"`, is Deny in every mode).
 #[test]
 fn r6_bash_c_dynamic_undetermined() {
-    undetermined("r6dyn", "bash -c \"$P\"");
+    deny("r6dyn", "bash -c \"$P\"");
 }
 
 /// CONTROL (observed Deny / Deny, the remote-exec rule).

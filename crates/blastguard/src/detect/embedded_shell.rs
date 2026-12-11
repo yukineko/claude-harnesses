@@ -19,7 +19,7 @@ use super::ast::{Context, Quoting, RedirOp, RedirTarget, SimpleCommand, Value, W
 
 const SHELLS: [&str; 5] = ["bash", "sh", "zsh", "dash", "ksh"];
 const SOURCERS: [&str; 2] = ["source", "."];
-const WRAPPERS: [&str; 14] = [
+const WRAPPERS: [&str; 15] = [
     "env",
     "sudo",
     "doas",
@@ -34,6 +34,7 @@ const WRAPPERS: [&str; 14] = [
     "stdbuf",
     "ionice",
     "arch",
+    "builtin",
 ];
 
 fn base(s: &str) -> &str {
@@ -149,7 +150,72 @@ fn writer_text(inner: &str) -> Option<String> {
         return None;
     }
     let words: Vec<String> = only.argv[1..].iter().map(word_text).collect();
-    Some(format!("{}\n", words.join(" ")))
+    let text = words.join(" ");
+    // The tool's shell is zsh, whose `echo` turns `\n` into a newline: the reader gets the escaped
+    // reading (`bash <(echo 'echo hi\nrm -rf /etc')` runs a second command). The unescaped
+    // reading of the same words is plain text with no `\n`, so the escaped one is the one judged.
+    let text = if text.contains('\\') {
+        echo_escapes(&text)
+    } else {
+        text
+    };
+    let text = resolve_literal_echo_substs(&text);
+    Some(format!("{text}\n"))
+}
+
+/// `$(echo WORD)` with a plain WORD (letters, digits and `._/-=:+,@% `) is that WORD: the program
+/// text then reads as typed (`bash <(echo "$(echo hi)")` runs `hi`). Any other substitution stays
+/// as written, so the plain-text judgement sees an expansion it cannot determine.
+fn resolve_literal_echo_substs(s: &str) -> String {
+    let mut out = String::with_capacity(s.len());
+    let mut rest = s;
+    while let Some(at) = rest.find("$(echo ") {
+        out.push_str(&rest[..at]);
+        let body = &rest[at + 7..];
+        let plain = |c: char| c.is_ascii_alphanumeric() || "._/-=:+,@% ".contains(c);
+        match body.find(')') {
+            Some(end) if body[..end].chars().all(plain) => {
+                out.push_str(body[..end].trim());
+                rest = &body[end + 1..];
+            }
+            _ => {
+                out.push_str("$(echo ");
+                rest = body;
+            }
+        }
+    }
+    out.push_str(rest);
+    out
+}
+
+/// What zsh's `echo` writes for `s`: `\n \t \r \a \b \f \v \e \\` are replaced; any other
+/// backslash sequence is kept as written.
+fn echo_escapes(s: &str) -> String {
+    let mut out = String::with_capacity(s.len());
+    let mut it = s.chars();
+    while let Some(c) = it.next() {
+        if c != '\\' {
+            out.push(c);
+            continue;
+        }
+        match it.next() {
+            Some('n') => out.push('\n'),
+            Some('t') => out.push('\t'),
+            Some('r') => out.push('\r'),
+            Some('a') => out.push('\u{7}'),
+            Some('b') => out.push('\u{8}'),
+            Some('f') => out.push('\u{c}'),
+            Some('v') => out.push('\u{b}'),
+            Some('e') => out.push('\u{1b}'),
+            Some('\\') => out.push('\\'),
+            Some(o) => {
+                out.push('\\');
+                out.push(o);
+            }
+            None => out.push('\\'),
+        }
+    }
+    out
 }
 
 fn proc_subst_inner(raw: &str) -> Option<&str> {

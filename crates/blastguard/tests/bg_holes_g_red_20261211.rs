@@ -344,3 +344,74 @@ fn absolute_node_with_process_substitution() {
         ],
     );
 }
+
+/// A zsh glob qualifier that only selects directories is data, not code (`ls -d *(/) > o`);
+/// the qualifier that runs code (`*(e:...:)`) stays refused.
+#[test]
+fn glob_qualifier_selecting_directories() {
+    run_cases(
+        "globq",
+        &[
+            (At::Else, "ls -d *(/) > o", "allow"),
+            (At::Else, "ls -d *(/) | head", "allow"),
+            (At::Else, "ls *(e'rm -rf /etc') > o", "deny"),
+        ],
+    );
+}
+
+#[test]
+fn complex_form_redirect_targets_only() {
+    run_cases(
+        "redirtarget",
+        &[
+            (At::Else, "ls -d *(/) 2> /dev/null", "allow"),
+            (
+                At::Else,
+                "cat /usr/share/dict/words *(/) > out.txt",
+                "allow",
+            ),
+            (At::Else, "ls -d *(/) > /etc/hosts", "deny"),
+            (At::Else, "ls -d *(/) >> /usr/lib/x", "deny"),
+        ],
+    );
+}
+
+/// The tool's shell is zsh: `echo 'a\nb'` writes two lines, so a process-substitution reader gets
+/// the second command. The same words with a harmless second command stay Allow.
+#[test]
+fn echo_backslash_n_in_process_substitution() {
+    run_cases(
+        "echoesc",
+        &[
+            (At::Else, "bash <(echo 'echo hi\\nrm -rf /etc')", "deny"),
+            (At::Else, "bash <(echo 'echo hi\\nls')", "allow"),
+            (At::Else, "bash <(echo 'echo a\\\\nb')", "allow"),
+        ],
+    );
+}
+
+/// `builtin` / `command builtin` in front of `.` / `source`: the program is read like the plain
+/// `source` form.
+#[test]
+fn builtin_wrapped_source_of_here_string() {
+    run_cases(
+        "builtinsrc",
+        &[
+            (
+                At::Else,
+                "command builtin . /dev/stdin <<< 'rm -rf /etc'",
+                "deny",
+            ),
+            (
+                At::Else,
+                "builtin source /dev/stdin <<< 'rm -rf /etc'",
+                "deny",
+            ),
+            (
+                At::Else,
+                "command builtin . /dev/stdin <<< 'echo hi'",
+                "allow",
+            ),
+        ],
+    );
+}

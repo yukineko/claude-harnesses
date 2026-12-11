@@ -112,7 +112,13 @@
 - `LINK/../x` は、`..` の前の既存の部分を**ファイルシステムで解決してから**（カーネルと同じ読み）判定し、
   字面の読みとあわせて 2 通りを見る。どちらかが Deny なら Deny（`src/detect/physical_dotdot.rs`）。
 - シェル・インタプリタが読むものは**決まっていなければならない**: `cat f | bash` と同じく
-  `cat f | env bash` / `grep a f | env python3`（`pipe_wrappers`）と、リテラルでない `sh -c "$(cat f)"` は Deny。
+  `cat f | env bash` / `grep a f | env python3`（`pipe_wrappers`）は Deny。
+- シェルに渡るプログラムは、**同じ cwd で打ったときと同じ判定**を受ける（変数・置換を含む）。本体に
+  `$HOME` や `$(pwd)` があっても字面のまま取り出し（unquoted heredoc、here-string、`-c "…$X…"`、`eval`、
+  `source /dev/stdin <<EOF`、`source <(echo …)`、`bash < <(echo …)`、`timeout 5 bash -c …`）、通常の規則が
+  値の決まらない変数のまま判定する。`bash -c "$X"` や `bash -c "$(cat f)"` は、字面が展開だけなので
+  打ったときと同じく Deny。例外（`eval` は規則で常に Deny）以外、`tests/bg_holes_f_red_20261211.rs` が
+  約 30 のプログラム × 各ラッパーで「ラッパー越し = 素の判定」を性質として固定する。
 - インストール済み blastguard（`~/.claude/plugins/cache/*/blastguard/*/{bin,hooks,rules}`）は gate 自身
   （`exclude::GATE_SELF_GLOBS`）で、Write / Edit / MultiEdit も Bash の cp と同じ deny-target 表で Deny。
 

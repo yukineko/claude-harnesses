@@ -320,10 +320,6 @@ fn judge_command(t: &Table, c: &SimpleCommand) -> Option<bool> {
             }
         }
     }
-    // `sh -c "$(cat f)"`: the program a shell is handed is not a literal, so it is not known.
-    if shell_c_program_unknown(c) {
-        return Some(true);
-    }
     let launched = |w: Option<&ast::Word>| match w {
         None => false,
         Some(w) => match lit(w) {
@@ -375,28 +371,6 @@ fn judge_command(t: &Table, c: &SimpleCommand) -> Option<bool> {
         return Some(true);
     }
     complex.then_some(false)
-}
-
-/// `sh -c WORD` / `bash -c WORD` where WORD is not a literal (a substitution, a variable).
-fn shell_c_program_unknown(c: &SimpleCommand) -> bool {
-    let Some(first) = c.argv.first().and_then(lit) else {
-        return false;
-    };
-    if !matches!(base(first), "sh" | "bash" | "zsh" | "dash" | "ksh") {
-        return false;
-    }
-    let mut i = 1;
-    while let Some(w) = c.argv.get(i) {
-        let Some(t) = lit(w) else { return false };
-        if t.starts_with('-') && !t.starts_with("--") && t.contains('c') {
-            return c.argv.get(i + 1).is_some_and(|p| lit(p).is_none());
-        }
-        if !t.starts_with('-') {
-            return false;
-        }
-        i += 1;
-    }
-    false
 }
 
 /// The literal script of `sh -c '...'` / `bash -c '...'`.

@@ -13,8 +13,7 @@ const EMBEDDED_DEPTH: usize = 3;
 /// A Deny among the literal programs `cmd` hands to a shell
 /// ([`blastguard::detect::embedded_shell`]) and the physical `LINK/../x` reading of `cmd`, each
 /// judged by the whole pipeline as a command typed with the payload's cwd; otherwise `decision`
-/// unchanged. A crash of either extraction, and a program whose command word is not known, is a
-/// Deny.
+/// unchanged. A crash of either extraction is a Deny.
 pub(super) fn embedded_programs_overlay(
     raw: &str,
     cmd: Option<&str>,
@@ -31,10 +30,7 @@ pub(super) fn embedded_programs_overlay(
     else {
         return Decision::deny("blastguard: 埋め込まれたプログラムの抽出中に異常終了(panic)した。判定できないので拒否する。");
     };
-    if found.undetermined {
-        return Decision::deny("blastguard: シェルに渡すプログラムの起動語が決まらない。判定できないので拒否する。単純なコマンドに分けて書き直す。");
-    }
-    let mut texts = found.programs;
+    let mut texts = found;
     // The kernel's reading of `LINK/../x` (the `..` after the symlink) is judged as well.
     let cwd = serde_json::from_str::<serde_json::Value>(raw)
         .ok()

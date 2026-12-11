@@ -24,8 +24,9 @@
 //! report` prints `最終確認: 待ち` until the human answers `同意する` to an
 //! AskUserQuestion carrying `[fde-accept:<state_key>:<spec sha256>]` (recorded
 //! by `fde ask-record`, see [`crate::ask`]). Nothing in fde itself blocks a
-//! merge, push or delivery before that answer: withholding them is the
-//! SKILL's instruction to the agent, not a mechanism. The answer is bound to
+//! merge or push before that answer: withholding them is the SKILL's
+//! instruction to the agent, not a mechanism. `fde deliver` is the one
+//! exception: it writes no client document before the answer. The answer is bound to
 //! the registration, the ratification record, the evidence ledger and the code
 //! (HEAD plus every uncommitted, non-ignored file; see `accept.rs`).
 //!

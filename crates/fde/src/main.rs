@@ -37,6 +37,7 @@
 //! | `fde evidence red\|green\|pass --req ID --cmd CMD [TARGET]` | — | 0 recorded (with the target HEAD and dirty flag observed just before CMD ran, and the ratification HEAD as `ratified_head`) / 1 refused (not ratified incl. spec changed, ID not in the ratified spec, GREEN without a RED of the same ID and CMD, PASS after a RED, or the exit status of CMD run at the target root contradicts the kind) / 2 undetermined (store, spec or ledger unreadable/corrupt; a current-fingerprint record without `ratified_head`; a legacy ratification without a recorded HEAD (re-ratify); the current target HEAD not a descendant of or equal to the ratification HEAD, or not comparable (both commits named); HEAD or dirty flag unobservable; the CMD write confinement refused (sandbox-exec missing or not spawnable, its preflight probe exited non-zero, or the host is not macOS — CMD not run); CMD killed by a signal, timed out, could not spawn, or exited 126/127; the target HEAD changed while CMD ran — back, forward, or unobservable after it — checked before the exit status, both commits named, nothing recorded) |
 //! | `fde evidence verify [TARGET]` | — | 0 complete: every requirement GREEN after RED / 1 incomplete (a requirement unresolved, unmeasured or PASS-only — user ruling 2026-11-04: PASS-only is not complete; each named on stderr) / 2 undetermined (not ratified, zero requirements, ledger unreadable/corrupt/inconsistent, or the history rule fails: legacy ratification without HEAD, a current-fingerprint record without `ratified_head`, a counted record without HEAD, current HEAD C unobservable, or not ratification HEAD R <= C and R <= H <= C for every counted record head H, or any comparison failed) |
 //! | `fde report [TARGET]` | the report text (ratification HEAD with clean/dirty, current HEAD, per-requirement state with each record's kind, HEAD and clean/dirty, unresolved and unmeasured sections; for an unratified target, `ratification: UNRATIFIED`) | **0 done: ratified and every requirement RED then GREEN / 1 not done (unratified incl. not registered and spec changed since ratification, or a requirement unresolved, unmeasured or PASS-only; named on stderr) / 2 undetermined (store, spec or ledger unreadable/corrupt/inconsistent, zero requirements, the history rule of `verify` fails, stdout write failed)** |
+//! | `fde deliver [TARGET] --out DIR` | writes `test-spec.md`, `test-report.md` and `traceability.csv` into the existing directory DIR (outside the target and the state dir) and prints the three paths, only when `fde report` is 0, a delegated target is `最終確認: 済`, the last GREEN of every RED command is clean and the target work tree is clean; otherwise nothing is written and stdout is empty (spec `docs/specs/fde-deliver.toml`) | 0 written / 1 refused (not finished, final confirmation pending, dirty GREEN or tree, bad DIR, a different file in the way; stderr starts `fde deliver:`) / 2 undetermined (an unreadable record, git cannot answer, no `--out`) |
 //!
 //! A dirty work tree is recorded and shown but does not by itself change any
 //! answer above; only HEAD ancestry does (see `evidence.rs`, "History").
@@ -80,6 +81,7 @@ mod ask;
 mod bashwords;
 mod classify;
 mod delegate;
+mod deliver;
 mod env_run;
 mod evidence;
 mod gate;
@@ -188,6 +190,14 @@ enum Cmd {
     Report {
         /// Target path (default: the git top-level of the cwd; relative paths resolve against the cwd).
         target: Option<PathBuf>,
+    },
+    /// Write the client documents test-spec.md, test-report.md and traceability.csv into DIR. Exit 0 only when `fde report` is 0, a delegated target's final confirmation is 済, the last GREEN of every RED command is clean and the target work tree is clean; 1 refused, 2 undetermined; nothing is written otherwise.
+    Deliver {
+        /// Target path (default: the git top-level of the cwd; relative paths resolve against the cwd).
+        target: Option<PathBuf>,
+        /// Existing directory outside the target and the fde state directory. Required; `fde deliver` checks it itself so that its absence is exit 2 with the `fde deliver:` prefix.
+        #[arg(long)]
+        out: Option<PathBuf>,
     },
 }
 
@@ -488,6 +498,7 @@ fn run(cmd: Cmd) -> i32 {
                 verdict_exit(evidence::verify(t, state))
             }),
         },
+        Cmd::Deliver { target, out } => deliver::run(target.as_deref(), out.as_deref()),
         Cmd::Report { target } => {
             with_target(target.as_deref(), |t, state| {
                 match evidence::report(t, state) {

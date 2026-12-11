@@ -1522,6 +1522,8 @@ pub fn verify(target: &ResolvedTarget, state_dir: &Path) -> Verdict {
 
 mod report;
 pub use report::report;
+mod view;
+pub(crate) use view::{delivery_view, View, ViewRecord};
 mod forward;
 mod next;
 pub use next::phases;

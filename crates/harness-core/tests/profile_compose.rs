@@ -1,4 +1,5 @@
 //! R3 (harness-wave1): profile 3 層合成。テスト専任 agent 作成。
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 use harness_core::profile::{compose, load_layer, Category, LayerRead, Profile};
 use harness_core::verdict::Determination;
 use std::collections::BTreeSet;

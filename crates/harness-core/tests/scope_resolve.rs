@@ -2,6 +2,7 @@
 //!
 //! RED 先行: `scope` モジュールが未実装の間はコンパイルエラーで落ちる。
 //! 偽 GREEN 対策として、Undetermined を期待するテストは同じ fixture で Known になる正例を併せて確認する。
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use std::path::{Path, PathBuf};
 use std::process::Command;

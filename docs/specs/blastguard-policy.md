@@ -102,6 +102,20 @@
   かもしれないときは、各コマンドを payload の cwd でも判定する（字面全体ではなく、コマンド単位）。
 - hook 自身の故障・panic は Deny のまま。
 
+### シェルに渡る文字列・`LINK/..`・自身の配備先（2026-12-11 追補、`blastguard 0.2.1612`）
+
+- 行が**字面でシェルに渡すプログラム**（`bash`・`sh`・`zsh`・`dash`・`ksh` が読む heredoc・here-string の本体、
+  `sh -c` / `eval` のリテラル、`echo LIT | sh`、`bash <(echo LIT)`。`env` / `sudo -u x` 越しを含む）は、
+  同じ cwd で**打ったコマンドと同じ全判定**にかけ、どれか 1 つでも Deny なら行の Deny
+  （`src/detect/embedded_shell.rs`、入口は `src/main.rs` の `embedded_programs_overlay`、深さ 3）。
+  読み手がシェルでない heredoc（`cat > n.md <<EOF`）はデータのまま。
+- `LINK/../x` は、`..` の前の既存の部分を**ファイルシステムで解決してから**（カーネルと同じ読み）判定し、
+  字面の読みとあわせて 2 通りを見る。どちらかが Deny なら Deny（`src/detect/physical_dotdot.rs`）。
+- シェル・インタプリタが読むものは**決まっていなければならない**: `cat f | bash` と同じく
+  `cat f | env bash` / `grep a f | env python3`（`pipe_wrappers`）と、リテラルでない `sh -c "$(cat f)"` は Deny。
+- インストール済み blastguard（`~/.claude/plugins/cache/*/blastguard/*/{bin,hooks,rules}`）は gate 自身
+  （`exclude::GATE_SELF_GLOBS`）で、Write / Edit / MultiEdit も Bash の cp と同じ deny-target 表で Deny。
+
 ### 撤回された旧記述（逐語を残す）
 
 - §1「到達を**排除できない** → ~~Deny~~ **Allow**」: 「判定不能は Allow」は、2026-12-11 の裁定で

@@ -21,6 +21,10 @@ pipe_sinks = [
   "parallel",
 ]
 
+# A wrapper that starts a sink as its operand (`cat f | env bash`, `sudo -u x sh`): the sink word after
+# it is the one that runs the stdin.
+pipe_wrappers = ["env", "sudo", "doas", "nice", "nohup", "time", "command", "exec", "timeout", "stdbuf", "caffeinate"]
+
 # `find -exec` / `-execdir` / `-ok` / `-okdir` and `xargs` may not start these.
 exec_launched = [
   "sh", "bash", "zsh", "dash", "ksh", "env", "sudo", "doas", "pkexec", "nice", "nohup", "time",

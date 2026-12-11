@@ -1499,6 +1499,18 @@ pub fn report(target: &ResolvedTarget, state_dir: &Path) -> Determination<Report
         history.current,
         ev.states.len()
     );
+    // A delegated ratification states its grounds in one place: assumptions,
+    // the verifier's findings, the rationale and the open items. When they
+    // cannot be shown (stored verdict missing / altered) the whole report is
+    // undetermined, never a report without the grounds.
+    if let Some(d) = &spec.delegated {
+        match crate::delegate::grounds(state_dir, &target.state_key, &spec.path, &spec.bytes, d) {
+            Determination::Known(g) => {
+                out.push_str(&g);
+            }
+            Determination::Undetermined(why) => return Determination::Undetermined(why),
+        }
+    }
     for ((id, st), recs) in ev.states.iter().zip(&ev.records) {
         let mut line = match st {
             ReqState::GreenAfterRed { cmds } => format!("  {id}: RED then GREEN (cmd {cmds:?})"),

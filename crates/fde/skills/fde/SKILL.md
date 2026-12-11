@@ -79,8 +79,8 @@ allowed-tools: Task, Bash, Read, Write, Edit, Grep, Glob, AskUserQuestion
    exit 2 になる。そうなったら止めて人間に聞く。人間が現在の HEAD で再批准(`fde ratify`)すると新しい証跡 epoch に
    なり、以前の記録は残るが無視される(`fde report` の `ignored:` 行に件数が出る)ので、全要件の RED / GREEN / PASS を
    記録し直す。**同じバイトの spec** を前進したコミットで再批准した場合も以前の証跡は判定から外れる(2026-11-04 のユーザー裁定で現状維持)。
-   **例外(A3。人間の裁定 「失敗の記録だけ引き継ぐ」)**: spec のバイトが変わった再批准で、変わっていない要件が 1 つ以上ある
-   とき、変わっていない要件の **RED だけ**が新しい epoch に引き継がれる(批准時 HEAD からの前進上にあるものだけ)。
+   **例外(A3。人間の裁定 「失敗の記録だけ引き継ぐ」)**: spec のバイトが変わった再批准で、変わった要件が 1 つ以上あり、かつ変わっていない要件がある
+   とき(全要件の指紋が同じなら何も引き継がれない)、変わっていない要件の **RED だけ**が新しい epoch に引き継がれる(記録の HEAD が旧批准 HEAD から新批准 HEAD までの間にあるものだけ)。
    その要件の GREEN は引き継がれない: 同じ CMD の GREEN を新しい epoch の現在のコードで取り直す(RED は要らない)。変わった・
    追加された要件は RED → GREEN をやり直す。要件が変わったかは、要件ごとの fingerprint(要件の表全体と、その要件が依存する
    `assumptions` の表の SHA-256)の比較で決まり、判定できなければ変わったとみなす。コメント・空行・順序だけの変更は
@@ -266,6 +266,8 @@ verdict を state dir に `ratify-verdict.json` として複製する。`fde sta
 ## (d) fix — 実装を委譲する
 
 1. 実装は `condukt` / `condukt-loop` に委譲し、target の worktree で行う。**テスト agent とは別の agent** にする。
+   証跡の `CMD` に使うテストは、自分で `fde evidence red|green|pass` を実行してはならない(入れ子の sandbox-exec は
+   `sandbox_apply: Operation not permitted` で拒否される)。台帳は直接用意(seed)する。
 2. fde は `CMD` を **target root** で実行するので、修正を target root の作業ツリーに統合してから記録する。
    統合は**コミットしてから** GREEN を記録する(必須): 未コミットの変更がある(dirty な)tree で取った記録も
    数えられ、`fde report` に `dirty` と出るが、その状態はコミットからは再現できず、**RED を記録した CMD の最後の GREEN が dirty だと

@@ -29,7 +29,8 @@
 //!
 //! Records are append-only and kept in recording order. A record **counts**
 //! only when its `fingerprint` equals the *current* ratified fingerprint
-//! **and** its `ratified_head` equals the *current* ratification head. Every
+//! **and** its `ratified_head` equals the *current* ratification head (the one
+//! exception, a carried RED, is described below). Every
 //! other record is **stale**: kept on disk, but ignored by recording
 //! preconditions, `verify` and `report` (which counts them on its `ignored:`
 //! line). A re-ratification of the same spec bytes at a different HEAD —
@@ -38,8 +39,11 @@
 //! answer and the requirements must be measured again. A re-ratification of
 //! *changed* spec bytes starts a new epoch too, with one exception (spec
 //! fde-change, human decision A3): the RED records of the requirements whose
-//! fingerprint is unchanged are carried over (listed in `ratification.json`
-//! `carried`, by ledger position) and count as the RED of the new epoch; their
+//! fingerprint is unchanged are carried over, but only when at least one
+//! requirement changed (nothing carries when every requirement fingerprint is
+//! equal) and only the REDs whose recorded head lies between the old and the
+//! new ratified HEAD (listed in `ratification.json`
+//! `carried`, by ledger position); they count as the RED of the new epoch; their
 //! GREEN must be taken again, with the same `CMD`, in the new epoch. Anything
 //! that cannot be decided counts as changed. The ledger is never rewritten. Re-ratifying at the
 //! same HEAD keeps the epoch (and the records counting). That a new epoch

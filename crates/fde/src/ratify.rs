@@ -1006,9 +1006,14 @@ fn change_plan(
     fp: &str,
     head: &str,
 ) -> crate::change::Plan {
-    let old = crate::change::read_old(
-        &state::target_dir(state_dir, &target.state_key).join(RATIFICATION_FILE),
-    );
+    let path = state::target_dir(state_dir, &target.state_key).join(RATIFICATION_FILE);
+    // The old file is first read as strictly as everything else reads it: one
+    // that fde itself reports corrupt carries nothing (cannot decide).
+    let old = match read_ratification(target, state_dir) {
+        Determination::Known(None) => crate::change::Old::Absent,
+        Determination::Undetermined(why) => crate::change::Old::Unreadable(format!("{why:?}")),
+        Determination::Known(Some(_)) => crate::change::read_old(&path),
+    };
     let ledger = state::target_dir(state_dir, &target.state_key).join(crate::evidence::LEDGER_FILE);
     crate::change::plan(&old, bytes, fp, head, &ledger, &target.root)
 }

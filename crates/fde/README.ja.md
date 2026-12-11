@@ -250,6 +250,29 @@ timeout_secs = 300                 # コマンド 1 つの上限時間(>= 1、�
 - 実行の記録(コマンド文字列と「閉じ込めの外で実行」)は ledger とは別に `<state>/targets/<key>/env-runs.json` に残る(ledger の schema は不変)。
   `fde report` は `env` 節に載せ、「閉じ込めの外の書き込みは fde の state dir にも届きうるため、ledger の完全性は fde が保証しない」と明記する。
 
+### `[sandbox]` — 書き込み許可の追加と閉じ込めの外の検出(N5 / R4)
+
+同じ `target.toml`(人間が書く)に `[sandbox]` を書ける。
+
+```toml
+[sandbox]
+extra_write_paths = ["/abs/path"]   # evidence の CMD が書ける場所を足す(絶対パスのみ)
+outside_commands  = ["kubectl"]     # 閉じ込めの外で書く語を足す(既定: docker / podman / docker-compose)
+allow_delegated   = true            # 人間の許可(下記)
+```
+
+- `extra_write_paths`: Linux は bwrap の書き込み許可に、macOS は sandbox-exec profile に足す(**macOS 側はコンパイルのみで Linux では未検証。Mac のテスト対象**)。
+  相対パスは exit 2。存在しないパスは黙って除外。正規化後に state dir・その祖先・その配下・それを指す symlink になるものは exit 2。いずれの違反も CMD を実行せず何も記録しない。
+- `outside_commands` と既定語で **CMD テキスト**の語を検出し、記録に `confinement = "outside"`(検出)か `"undetected"`(未検出)を残す。
+  `undetected` は「閉じ込めの内側」とは断言しない。**検出は CMD テキストの語による。間接的な呼び出し(docker を呼ぶスクリプト等)は検出しない。**
+  語は英数字・`_`・`-`・`.` の連なりで比較する(`false # docker` も検出、`mydocker` は不検出)。
+- ledger は schema 3。schema 2(`confinement` 無し)も読め、旧記録は `confinement` 無しのまま引き継ぐ。`fde report` は旧記録を「不明」と数え、inside/outside と断言しない。
+- `fde report` は `confinement:` 行(outside / undetected / 不明 の件数)を常に出し、outside が 1 件でもあれば各件を「閉じ込めの外で書き込む」として挙げ、完全性の保証外である旨と検出範囲の文を添える。
+- 読めない設定(不正な TOML・型誤り・未知キー・outside_commands の語が単語でない)は「設定無し」に倒さず、CMD を実行せず何も記録せず exit 2。
+- **委任批准との整合(R4)**: `[env]` または `[sandbox].outside_commands`(空配列でもキーがあれば)を持つ target は `fde ratify --delegated` を拒否する(人間の批准とする)。
+  許可は `[env].allow_delegated` / `[sandbox].allow_delegated` が**真偽値 true**のときだけ(両方あれば両方必要。文字列 `"true"`・整数は拒否)。
+  委任批准された epoch では、既定語/`outside_commands` で outside になる CMD、または `[env]` を持つ target の evidence は、いずれかの `allow_delegated = true` が無ければ exit 2 で何も記録しない。
+
 `fde ratify --delegated --verdict FILE [TARGET]` は、次が**すべて**成り立つときだけ記録する。1 つでも欠けると非 0 で何も書かない。
 
 1. 設定が `delegated-reversible`
@@ -282,7 +305,7 @@ state dir は環境変数 `FDE_STATE_DIR`(設定済みかつ空でない場合)�
   ratify-verdict.json 受理した verdict の複製(委任批准のときだけ)             fde ratify --delegated が書く
   target.toml         {ratify = "human" | "delegated-reversible"}              **人間が書く**(下の「委任批准」)
   env-runs.json       {schema: 1, runs: [{kind, req, commands: [{phase, cmd}], confinement}]}  [env] を実行した evidence が追記
-  evidence.json       {schema: 2, records: [{fingerprint, req, kind, cmd, exit_code, head, dirty, ratified_head}, ...]}
+  evidence.json       {schema: 3, records: [{fingerprint, req, kind, cmd, exit_code, head, dirty, ratified_head, confinement}, ...]}  schema 2 も読める
                                                                           fde evidence red/green/pass が追記
 ```
 

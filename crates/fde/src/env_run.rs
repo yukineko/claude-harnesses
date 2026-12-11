@@ -114,7 +114,8 @@ pub fn parse(text: &str) -> Result<Option<EnvConfig>, Refusal> {
             )))
         }
     };
-    const KNOWN: [&str; 6] = [
+    const KNOWN: [&str; 7] = [
+        "allow_delegated", // checked by `sandbox_cfg` (a boolean), not here
         "up",
         "ready",
         "reset",

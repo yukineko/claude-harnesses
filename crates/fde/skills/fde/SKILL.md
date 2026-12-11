@@ -123,6 +123,12 @@ allowed-tools: Task, Bash, Read, Write, Edit, Grep, Glob, AskUserQuestion
 設定は `<state_dir>/targets/<state_key>/target.toml` の `ratify = "delegated-reversible"`(既定は `"human"`。ファイルが無い・
 キーが無い・値が不正・読めないは人間専用)。モデルはこのファイルを書けない(gate が state dir への書き込みを拒否する)。
 
+### target.toml の `[sandbox]`(書き込み許可の追加・閉じ込めの外の検出)
+
+人間が `[sandbox]` に `extra_write_paths`(絶対パス配列。evidence の CMD の書き込み許可に追加)、`outside_commands`(閉じ込めの外で書く語の追加。既定は docker / podman / docker-compose)、`allow_delegated` を書ける。
+相対パス・state dir 系のパス・読めない設定は exit 2(CMD は実行されず何も記録されない。「設定無し」には倒れない)。evidence 記録には `confinement`(`outside` / `undetected`)が残り、`fde report` は outside を「閉じ込めの外で書き込む」と表示する。
+**検出は CMD テキストの語による。間接的な呼び出しは検出しない**ので、`undetected` は閉じ込めの内側の保証ではない。`[env]` または `outside_commands` を持つ target は、人間が `allow_delegated = true`(該当セクション。両方あれば両方)を書かない限り `fde ratify --delegated` が拒否され、委任批准後に outside になる CMD の evidence も同じ許可が無ければ exit 2 になる。この許可を model が自分で足してはならない(人間が書く)。
+
 ### target.toml の `[env]`(環境のライフサイクル)
 
 テストに環境(DB・コンテナ等)が要る target は、人間が `target.toml` に `[env]`(`reset` / `up` / `ready`、任意で `ready_retries` /

@@ -738,6 +738,22 @@ pub fn ratify_delegated(target: &ResolvedTarget, verdict: &Path, state_dir: &Pat
             delegate::MODE_DELEGATED
         ));
     }
+    // R4: a target that can write outside the confinement by configuration
+    // ([env] / [sandbox].outside_commands) needs a human's allow_delegated. A
+    // configuration that cannot be read is a refusal, never "no such section".
+    match crate::sandbox_cfg::load(state_dir, &target.state_key) {
+        Ok(cfg) => {
+            if let Err(r) = cfg.check_delegable() {
+                return delegate::refuse(r.0);
+            }
+        }
+        Err(r) => {
+            return delegate::refuse(format!(
+                "the target config cannot be read for the delegation check: {}",
+                r.0
+            ))
+        }
+    }
     let reg = match read_registration(target, state_dir) {
         Determination::Known(Some(r)) => r,
         Determination::Known(None) => {

@@ -405,7 +405,7 @@ fn key_names(s: &str) -> (String, bool) {
             continue;
         }
         let mut k = e;
-        while matches!(b.get(k), Some(b'"' | b'\'' | b']')) {
+        while matches!(b.get(k), Some(b'"' | b'\'' | b']' | b'\\')) {
             k += 1;
         }
         let ws = |c: &u8| c.is_ascii_whitespace();
@@ -419,6 +419,11 @@ fn key_names(s: &str) -> (String, bool) {
         };
         if b.get(k) != Some(&b'=') {
             vs += run_len(b, vs, |c| ws(&c));
+        }
+        if b.get(k).is_some_and(ws) && b.get(vs) == Some(&b'-') {
+            // `--name -x`: a flag is not the value; resume the scan at it
+            i = vs;
+            continue;
         }
         let plain_end = vs + run_len(b, vs, |c| !(ws(&c) || matches!(c, b';' | b'&')));
         let value = s.get(vs..plain_end).unwrap_or("");

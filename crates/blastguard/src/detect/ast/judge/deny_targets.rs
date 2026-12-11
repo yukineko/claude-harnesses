@@ -188,6 +188,9 @@ const TABLE: &[Entry] = &[
             "**/.claude/plugins/cache/**/bin/**",
             "**/.claude/plugins/cache/**/hooks",
             "**/.claude/plugins/cache/**/hooks/**",
+            // The installed blastguard's own rule data (`exclude::GATE_SELF_GLOBS`).
+            "**/.claude/plugins/cache/*/blastguard/*/rules",
+            "**/.claude/plugins/cache/*/blastguard/*/rules/**",
         ],
         effects: Effects::All,
         lift_in_checkout: false,

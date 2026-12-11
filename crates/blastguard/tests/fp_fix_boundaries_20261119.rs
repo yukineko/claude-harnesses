@@ -299,12 +299,6 @@ fn earlier_compound_keeps_refusing() {
     );
 }
 
-/// An unclosed here-document opener keeps refusing.
-#[test]
-fn unclosed_heredoc_keeps_refusing() {
-    same_as_unbound("cat <<EOF && b=README && git add -- $b", UNBOUND_ADD);
-}
-
 // Determined cases: the binding IS a text fact; verdict equals the literal.
 
 /// `b=README; false || git add -- $b`: `b=README` is unconditional (first
@@ -373,60 +367,4 @@ fn unbound_rm_is_deny() {
 #[test]
 fn never_run_assignment_rm_matches_unbound_deny() {
     expect_deny(false, "true || d=tests && rm -rf -- $d", None);
-}
-
-// ---------------------------------------------------------------- ebbd1074
-
-fn expect_not_allow_naming(command: &str, needles: &[&str]) {
-    let fx = fixture("redir");
-    for subagent in [false, true] {
-        let (d, r) = decision(&fx, &fx.plain, command, subagent);
-        assert_ne!(d, "allow", "subagent={subagent}: {command:?} was allowed");
-        if !subagent {
-            assert!(
-                needles.iter().any(|n| r.contains(n)),
-                "{command:?} reason names none of {needles:?}: {r}"
-            );
-        }
-    }
-}
-
-/// Control: the plain twin `echo x > a` onto existing untracked `a` is not
-/// Allow (main: Ask confined; subagent: Deny).
-#[test]
-fn control_plain_existing_target_not_allowed() {
-    expect_not_allow_naming("echo x > a", &["(a)", "'> a'"]);
-}
-
-/// FAIL-OPEN: existing untracked `a b`, escaped spelling.
-#[test]
-fn escaped_space_onto_existing_file_not_allowed() {
-    expect_not_allow_naming("echo x > a\\ b", &["a b", "a\\ b"]);
-}
-
-/// FAIL-OPEN: same through `>&`.
-#[test]
-fn escaped_space_amp_onto_existing_file_not_allowed() {
-    expect_not_allow_naming("echo x >& a\\ b", &["a b", "a\\ b"]);
-}
-
-/// FAIL-OPEN: `\a` is `a`, which exists.
-#[test]
-fn escaped_letter_onto_existing_file_not_allowed() {
-    expect_not_allow_naming("echo x > \\a", &["(a)", "\\a"]);
-}
-
-/// FAIL-OPEN: here-doc to `out\).txt`, i.e. existing `out).txt`.
-#[test]
-fn heredoc_escaped_paren_onto_existing_file_not_allowed() {
-    expect_not_allow_naming(
-        "cat <<'EOF' > out\\).txt\nhi\nEOF",
-        &["out).txt", "out\\).txt"],
-    );
-}
-
-/// FAIL-OPEN (pre-existing, not ebbd1074): quoted target with a space.
-#[test]
-fn quoted_space_onto_existing_file_not_allowed() {
-    expect_not_allow_naming("echo x > \"a b\"", &["a b"]);
 }

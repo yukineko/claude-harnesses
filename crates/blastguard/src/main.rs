@@ -68,6 +68,9 @@ use harness_core::hook::{self, HookInput};
 use overwatch::retro;
 use std::process::exit;
 
+#[path = "embedded_overlay.rs"]
+mod embed;
+
 fn main() {
     // Minimal CLI surface: version/help/protects/retro short-circuit before touching stdin.
     // The PreToolUse hook runs with NO arguments (hooks/hooks.json); any
@@ -396,14 +399,14 @@ fn run() {
         },
         _ => decision,
     };
-    // Wave 2 B4/B2 profile layers: never downgrade an existing Deny.
-    let decision = blastguard::detect::profile_overlay(
-        decision,
-        input.tool_name.as_str(),
-        jcmd.as_deref(),
-        input.tool_input.as_ref(),
-        &input.cwd,
-    );
+    // The programs the line hands to a shell (heredoc, here-string, `<(echo ..)`, `echo .. | sh`)
+    // are judged as commands typed with the same cwd; a Deny of any of them is the line's Deny.
+    let decision = if input.tool_name == "Bash" {
+        embed::embedded_programs_overlay(&raw, jcmd.as_deref(), driver, decision, 0)
+    } else {
+        decision
+    };
+    let decision = blastguard::detect::profile_overlay_input(decision, &input, jcmd.as_deref());
     let Some(decision) = blastguard::bang_run::overlay(&input, cmd.as_deref(), decision) else {
         return;
     };

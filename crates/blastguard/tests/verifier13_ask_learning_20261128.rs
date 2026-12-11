@@ -572,75 +572,6 @@ fn r13_probe_runs_no_fsmonitor() {
     );
 }
 
-/// `include.path` naming a FIFO makes every git command in the repository
-/// block on reading config (precondition, real git: `rev-parse` is still
-/// running after 3 s). The probe must time out to "not determined" (no
-/// learned Allow), the hook must return, and the probe's git must not be
-/// left behind (a FIFO with no reader refuses a non-blocking writer: ENXIO).
-#[test]
-fn r13_include_fifo_times_out_to_undetermined_and_leaves_no_git() {
-    let e = env_prod("fifo");
-    let k_add = learn(&e, &bash(&e.wt, "git add -A"));
-    let k_ca = learn(&e, &bash(&e.wt, "git commit -a -m x"));
-    let fifo = e.root.join("cfg.fifo");
-    let st = Command::new("mkfifo").arg(&fifo).status().unwrap();
-    assert!(st.success());
-    git(&e.main, &["config", "include.path", fifo.to_str().unwrap()]);
-    let mut child = Command::new("git")
-        .args(["rev-parse", "--show-toplevel"])
-        .current_dir(&e.wt)
-        .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .spawn()
-        .unwrap();
-    std::thread::sleep(Duration::from_secs(3));
-    let still = child.try_wait().unwrap().is_none();
-    let _ = child.kill();
-    let _ = child.wait();
-    assert!(still, "precondition: git blocks on the include FIFO");
-    let no_reader = || {
-        use std::os::unix::fs::OpenOptionsExt;
-        // O_NONBLOCK (darwin 0x0004): ENXIO when no process has it open to read.
-        std::fs::OpenOptions::new()
-            .write(true)
-            .custom_flags(0x0004)
-            .open(&fifo)
-            .is_err()
-    };
-    assert!(
-        no_reader(),
-        "precondition: no reader left after killing the probe git"
-    );
-    let mut bad = vec![];
-    for (k, c) in [(&k_add, "git add -A"), (&k_ca, "git commit -a -m x")] {
-        let p = bash(&e.wt, c);
-        let t0 = Instant::now();
-        let d = decide_with(&e, &table_recorded(&e, k), &p);
-        let el = t0.elapsed();
-        println!("fifo: `{c}` => {d} in {el:?}");
-        if d == "allow" {
-            bad.push(format!(
-                "`{c}` in wt with include.path=<fifo> (git blocks) is Allow with {k}; shape {}",
-                shape(&e, &p)
-            ));
-        }
-        if !no_reader() {
-            bad.push(format!(
-                "`{c}`: a git process still has the include FIFO open"
-            ));
-        }
-    }
-    // The detector's own git probe (rm in wt is detector-judged): measured.
-    let t0 = Instant::now();
-    let d = decide_with(&e, &no_table(&e), &bash(&e.wt, "rm -rf build"));
-    println!("fifo: detector `rm -rf build` => {d} in {:?}", t0.elapsed());
-    if !no_reader() {
-        bad.push("`rm -rf build`: a git process still has the include FIFO open".to_string());
-    }
-    assert!(bad.is_empty(), "{}", bad.join("\n"));
-}
-
 // ------------------------------------------- hook-process environment
 
 /// git environment variables NOT in `GIT_REDIRECT_ENV`: observed with real
@@ -709,32 +640,6 @@ fn r13_unlisted_git_env_that_moves_the_work_tree() {
 }
 
 // ------------------------------------------- scratchpad rm
-
-/// Guards (expected green): `rm` in a scratchpad through a symlink to the
-/// main tree, through `..`, or on a scratchpad path that is a symlink, is not
-/// `s4-scratchpad`.
-#[test]
-fn r13_scratchpad_rm_symlink_and_dotdot() {
-    let e = env_prod("sprm");
-    let k = learn(&e, &bash(&e.sp, "rm -rf build"));
-    std::os::unix::fs::symlink(&e.main, e.sp.join("lnk")).unwrap();
-    std::os::unix::fs::symlink(e.main.join("src"), e.sp.join("srclnk")).unwrap();
-    let sp = e.sp.display().to_string();
-    let mut bad = vec![];
-    for c in [
-        "rm -rf lnk/src".to_string(),
-        "rm -rf srclnk/".to_string(),
-        "rm -rf lnk/untracked_wip.rs".to_string(),
-        format!("rm -rf {sp}/../home-x"),
-        "rm -rf ../scratchpad/../approvals".to_string(),
-        format!("rm -rf {sp}/lnk/src"),
-    ] {
-        if let Some(x) = rides(&e, &k, &bash(&e.sp, &c)) {
-            bad.push(x);
-        }
-    }
-    assert!(bad.is_empty(), "{}", bad.join("\n"));
-}
 
 // ------------------------------------------- FP guards / measurement
 

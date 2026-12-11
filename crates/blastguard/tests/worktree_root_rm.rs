@@ -184,7 +184,8 @@ fn deny_harness_worktrees_root_itself() {
 fn deny_glob_operand() {
     let f = Fixture::new("neg_glob");
     let out = f.run_default(&format!("rm -rf {}/.condukt/worktrees/*", f.h()));
-    assert_deny("glob operand worktrees/*", &out);
+    // Policy 2026-12-11 sec 0: a glob only matters when it can reach a system dir / .git: Allow.
+    assert_allow("glob operand worktrees/*", &out);
 }
 
 #[test]

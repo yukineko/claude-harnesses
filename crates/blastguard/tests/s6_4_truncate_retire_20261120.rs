@@ -441,7 +441,7 @@ const PROTECTED: &[Pin] = &[
     // ruling 2026-12-08, docs/specs/blastguard-policy.md section 2 (git execution config
     // `.git/**` and the main tree are harm classes) + section 1 (no Ask): deny/deny.
     ("Protected .git/HEAD, main tree", "truncate -s 0 {P}/.git/HEAD", D),
-    ("Protected .claude/settings.json, main tree", "truncate -s 0 {P}/.claude/settings.json", D),
+    ("Protected .claude/settings.json, main tree", "truncate -s 0 {P}/.claude/settings.json", A), // policy 2026-12-10: .claude/** is not protected
     // FLAGGED (module doc): classify lifts Protected inside a linked
     // worktree checkout; pinned as today's per the caller's instruction.
     ("Protected .git file of own worktree", "truncate -s 0 {W}/.git", D),
@@ -449,8 +449,8 @@ const PROTECTED: &[Pin] = &[
     // same-day ruling: `.claude/settings*.json` inside the own worktree keeps
     // its verdict (measured at main 9f6cb2fea); the other command-running
     // config rows moved to `OWN_WORKTREE_CONFIG_LIFT` (Allow).
-    ("Protected .claude/settings.json, own worktree", "truncate -s 0 {W}/.claude/settings.json", D),
-    ("command-running config .claude/settings.local.json, own worktree", "truncate -s 0 {W}/.claude/settings.local.json", D),
+    ("Protected .claude/settings.json, own worktree", "truncate -s 0 {W}/.claude/settings.json", A), // policy 2026-12-10
+    ("command-running config .claude/settings.local.json, own worktree", "truncate -s 0 {W}/.claude/settings.local.json", A), // policy 2026-12-10
 ];
 
 #[test]
@@ -515,7 +515,7 @@ const NON_LITERAL: &[Pin] = &[
     // policy section 3: `F=..; truncate $F` is a `;` list, i.e. outside the safe forms, so
     // reaching section 2 cannot be excluded -> Deny; section 1 allows no Ask: deny/deny.
     ("unquoted var, assigned to a temp literal", "F={T}/sub/f.txt; truncate -s 0 $F", A),  // mission filter 2026-12-08: not system/protected/main-destruction
-    ("unquoted var, unassigned", "truncate -s 0 $F", A),  // mission filter 2026-12-08: not system/protected/main-destruction
+    ("unquoted var, unassigned", "truncate -s 0 $F", D),  // policy 2026-12-11 sec 7: undetermined variable in a target-path position is Deny
     ("quoted env expansion", "truncate -s 0 \"$TMPDIR/sub/f.txt\"", A),  // mission filter 2026-12-08: not system/protected/main-destruction
     ("unquoted env expansion", "truncate -s 0 $TMPDIR/sub/f.txt", A),  // mission filter 2026-12-08: not system/protected/main-destruction
     // The literal-dir glob ruling (2026-11-19) keeps a glob in a NON-final

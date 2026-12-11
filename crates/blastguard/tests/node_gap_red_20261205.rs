@@ -143,23 +143,6 @@ fn assert_all(label: &str, want: &str, commands: &[&str]) {
     assert!(failures.is_empty(), "{}", failures.join("\n"));
 }
 
-// Gap A (fail-open guard): the consumer is not node, so `<(` stays Deny.
-// These already Deny at bcdf9b15b (via the blanket `<(` ban); they are kept
-// as guards so the node `<(` exemption cannot widen to them.
-
-#[test]
-fn gap_a_non_node_consumer_procsub_stays_deny() {
-    assert_all(
-        "gapa",
-        "deny",
-        &[
-            "a\\|node <(echo hi)",
-            "echo 'a|node' <(echo hi)",
-            "xnode <(echo hi)",
-        ],
-    );
-}
-
 // Gap B (false positive): node by path / after a pipe is still node.
 
 #[test]

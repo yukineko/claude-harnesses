@@ -82,9 +82,9 @@ fn verdict(home: &PathBuf, session: &str, command: &str) -> String {
 #[test]
 fn a_second_identical_refusal_stays_a_deny() {
     for (name, command) in [
-        ("rmrf", "rm -rf /mnt/c/tmp/aegis-worktrees/some-worktree"),
-        ("reset", "git reset --hard"),
-        ("checkout", "git checkout -- ."),
+        ("rmrf", "rm -rf /usr/local/share/some-dir"),
+        ("reset", "git push --force origin main"),
+        ("checkout", "mkfs.ext4 /dev/sdb1"),
     ] {
         let home = scratch_home(name);
         assert_eq!(
@@ -111,8 +111,8 @@ fn a_second_identical_refusal_stays_a_deny() {
 #[test]
 fn waiving_one_effect_does_not_waive_another() {
     let home = scratch_home("other-effect");
-    let a = "rm -rf /mnt/c/tmp/aegis-worktrees/some-worktree";
-    let b = "git reset --hard";
+    let a = "rm -rf /usr/local/share/some-dir";
+    let b = "git push --force origin main";
     assert_eq!(verdict(&home, "sessA", a), "deny");
     // re-anchored: ruling 2026-12-04 Ask eradication (waived repeat stays Deny, never Ask)
     assert_eq!(verdict(&home, "sessA", a), "deny", "a is now waived");
@@ -129,7 +129,7 @@ fn waiving_one_effect_does_not_waive_another() {
 #[test]
 fn a_new_session_starts_back_at_a_full_strength_refusal() {
     let home = scratch_home("new-session");
-    let command = "git reset --hard";
+    let command = "git push --force origin main";
     assert_eq!(verdict(&home, "sessA", command), "deny");
     // re-anchored: ruling 2026-12-04 Ask eradication (repeat stays Deny, never Ask)
     assert_eq!(verdict(&home, "sessA", command), "deny");
@@ -146,7 +146,7 @@ fn a_new_session_starts_back_at_a_full_strength_refusal() {
 /// (an empty ledger) must bring the `deny` back.
 #[test]
 fn a_different_ledger_brings_the_refusal_back() {
-    let command = "git reset --hard";
+    let command = "git push --force origin main";
     let home1 = scratch_home("ledger-1");
     assert_eq!(verdict(&home1, "sessA", command), "deny");
     // re-anchored: ruling 2026-12-04 Ask eradication (repeat stays Deny, never Ask)
@@ -166,7 +166,7 @@ fn a_different_ledger_brings_the_refusal_back() {
 #[test]
 fn without_a_session_id_the_refusal_never_downgrades() {
     let home = scratch_home("no-session");
-    let command = "git reset --hard";
+    let command = "git push --force origin main";
     for attempt in 1..=3 {
         assert_eq!(
             verdict(&home, "", command),

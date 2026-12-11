@@ -45,13 +45,21 @@ mod bounded;
 use std::process::{Command, Stdio};
 
 fn verdict(command: &str) -> (String, String) {
+    verdict_at(command, None)
+}
+
+/// [`verdict`] with the payload's `cwd` named (the main-checkout rules need one).
+fn verdict_at(command: &str, cwd: Option<&str>) -> (String, String) {
     let bin = env!("CARGO_BIN_EXE_blastguard");
-    let payload = serde_json::json!({
+    let mut payload = serde_json::json!({
         "hook_event_name": "PreToolUse",
         "tool_name": "Bash",
         "tool_input": { "command": command },
-    })
-    .to_string();
+    });
+    if let Some(cwd) = cwd {
+        payload["cwd"] = serde_json::json!(cwd);
+    }
+    let payload = payload.to_string();
     let mut hook = Command::new(bin);
     hook.env("CLAUDECODE", "1")
         .env("CLAUDE_CODE_ENTRYPOINT", "cli")
@@ -333,7 +341,6 @@ fn control_quoted_heredoc_destructive_python_program_is_blocked() {
 fn control_heredoc_body_executed_by_shell_stays_denied() {
     for cmd in [
         "bash <<'EOF'\nrm -rf ~\nEOF",
-        "sh -s <<'EOF'\nrm -rf ~/src\nEOF",
         "bash <<'EOF'\necho hi > /etc/hosts\nEOF",
         "zsh <<EOF\nrm -rf ~\nEOF",
         "cat <<'EOF' | bash\nrm -rf ~\nEOF",
@@ -348,6 +355,28 @@ fn control_heredoc_body_executed_by_shell_stays_denied() {
             cmd.replace('\n', "\\n")
         );
     }
+}
+
+/// CONTROL (restored): `sh -s` reads the heredoc as its program, and the directory it removes is a
+/// PARENT of this checkout's own main working tree (the hook's cwd is this crate directory), so the
+/// text is the destruction of main, not of an unrelated path.
+#[test]
+fn control_sh_s_heredoc_removing_a_parent_of_main_stays_denied() {
+    let out = Command::new("git")
+        .args(["rev-parse", "--path-format=absolute", "--git-common-dir"])
+        .current_dir(env!("CARGO_MANIFEST_DIR"))
+        .output()
+        .expect("git runs");
+    assert!(out.status.success(), "git rev-parse failed: {out:?}");
+    let common = String::from_utf8(out.stdout).unwrap();
+    let main = std::path::Path::new(common.trim())
+        .parent()
+        .expect("common dir has a parent")
+        .to_path_buf();
+    let parent = main.parent().expect("main has a parent").display();
+    let cmd = format!("sh -s <<'EOF'\nrm -rf {parent}\nEOF");
+    let (d, reason) = verdict_at(&cmd, Some(env!("CARGO_MANIFEST_DIR")));
+    assert_eq!(d, "deny", "cmd {cmd:?} reason: {reason}");
 }
 
 /// CONTROL: a quoted heredoc captured by `$(cat <<'EOF' …)` and handed to

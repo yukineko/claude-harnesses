@@ -285,10 +285,10 @@ fn mirror_pipe_into_interpreter_is_not_allow() {
     assert_deny(r#"echo "import shutil; shutil.rmtree('/')" | python3"#);
     assert_allow(r#"printf '%s' "import os" | node"#);
     // OTHER SIDE — a program the pipe cannot read still refuses to guess.
-    assert_ask("cat evil.py | python3");
+    assert_deny("cat evil.py | python3");
     // re-anchored to allow: user ruling 2026-12-05 node/adb always Allow
-    assert_allow("cat evil.js | node");
-    assert_ask("cat evil.py | python3 -");
+    assert_deny("cat evil.js | node");
+    assert_deny("cat evil.py | python3 -");
 }
 
 /// `cat evil.py | python3 -` — the explicit `-` stdin operand. The payload is
@@ -331,9 +331,9 @@ fn mirror_process_substitution_is_not_allow() {
     assert_allow(r#"node <(echo "console.log(1)")"#);
     // OTHER SIDE — the substitution that emits no literal is unreadable, and
     // must land where its pipe twin lands rather than on Allow.
-    assert_ask("python3 <(cat evil.py)");
+    assert_deny("python3 <(cat evil.py)");
     // re-anchored to allow: user ruling 2026-12-05 node/adb always Allow
-    assert_allow("node <(cat evil.js)");
+    assert_deny("node <(cat evil.js)");
 }
 
 // ---------------------------------------------------------------------------

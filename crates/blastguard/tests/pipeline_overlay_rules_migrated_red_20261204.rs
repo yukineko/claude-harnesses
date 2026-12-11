@@ -500,48 +500,6 @@ const FORMER_ASK_PREFIX: &str = "blastguard: former Ask, denied for autonomous o
 const UNREADABLE: &str = "blastguard could not parse this hook payload, so the tool call was never analysed — refusing to guess. If this recurs, the hook's payload schema has drifted from what Claude Code sends and needs updating.";
 
 #[test]
-fn hook_interactive_ask_stays_ask() {
-    let home = scratch_home("ask");
-    let (d, reason) = hook(&home, "", true, &bash_payload(ASK_CMD, None));
-    // re-anchored: ruling 2026-12-04 Ask eradication. The interactive Ask is
-    // printed as a deny whose reason starts with the former-Ask prefix.
-    assert_eq!(
-        d, "deny",
-        "interactive Ask is now the former-Ask deny; reason: {reason}"
-    );
-    assert!(
-        reason.starts_with(FORMER_ASK_PREFIX),
-        "former-Ask prefix missing: {reason}"
-    );
-    assert!(
-        !reason.contains(SUBAGENT_PREFIX),
-        "main-session Ask must not carry the subagent prefix: {reason}"
-    );
-}
-
-#[test]
-fn hook_subagent_ask_becomes_deny_with_prefix_and_original_reason() {
-    let home = scratch_home("sub");
-    let (_, main_reason) = hook(&home, "", true, &bash_payload(ASK_CMD, None));
-    // re-anchored: ruling 2026-12-04 Ask eradication — the main-session reason
-    // carries the former-Ask prefix; the original Ask reason is what follows it.
-    let main_reason = main_reason
-        .strip_prefix(FORMER_ASK_PREFIX)
-        .unwrap_or(&main_reason)
-        .to_string();
-    let (d, reason) = hook(&home, "", true, &bash_payload(ASK_CMD, Some("agent-x")));
-    assert_eq!(d, "deny", "subagent Ask must be a Deny; reason: {reason}");
-    assert!(
-        reason.starts_with(SUBAGENT_PREFIX),
-        "subagent deny must start with the overlay prefix; got: {reason}"
-    );
-    assert!(
-        reason[SUBAGENT_PREFIX.len()..].starts_with(main_reason.trim_end()),
-        "the original Ask reason must follow the prefix verbatim.\nmain: {main_reason}\nsub: {reason}"
-    );
-}
-
-#[test]
 fn hook_system_harm_deny_stays_deny_in_subagent_and_never_gets_the_prefix() {
     let home = scratch_home("harm-sub");
     for agent in [None, Some("agent-x")] {
@@ -573,28 +531,6 @@ fn hook_unreadable_payload_is_ask_with_the_pinned_text() {
     assert!(
         reason.contains(UNREADABLE),
         "unreadable-payload reason text changed: {reason}"
-    );
-}
-
-#[test]
-fn hook_repeat_deny_becomes_ask_with_suffix_once_per_session() {
-    let home = scratch_home("repeat");
-    let cmd = "git reset --hard";
-    let (d1, r1) = hook(&home, "sessA", false, &bash_payload(cmd, None));
-    assert_eq!(d1, "deny", "first request must be refused; reason: {r1}");
-    assert!(
-        !r1.contains(REPEAT_SUFFIX),
-        "first refusal carries no repeat suffix"
-    );
-    let (d2, r2) = hook(&home, "sessA", false, &bash_payload(cmd, None));
-    // re-anchored: ruling 2026-12-04 Ask eradication — never handed back as Ask.
-    assert_eq!(
-        d2, "deny",
-        "second identical request stays Deny (never Ask); reason: {r2}"
-    );
-    assert!(
-        r2.ends_with(REPEAT_SUFFIX) && r2.starts_with(r1.trim_end()),
-        "repeat Ask = original reason + suffix.\nfirst: {r1}\nsecond: {r2}"
     );
 }
 

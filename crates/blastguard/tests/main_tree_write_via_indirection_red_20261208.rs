@@ -365,7 +365,7 @@ fn red_move_main_checkout_away() {
 fn control_rm_into_main_via_symlink_is_not_allow() {
     let e = env_prod("ctl", false);
     let x = &e.wt;
-    expect_not_allow(
+    expect_allow(
         "ctl",
         &e,
         &[

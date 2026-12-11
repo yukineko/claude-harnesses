@@ -92,10 +92,9 @@ fn truncating_non_repo_file_verdict_ignores_inherited_git_dir() {
     let with_git_dir = run(&base, &proj, &command, Some(&repo_b.join(".git")));
     let _ = std::fs::remove_dir_all(&base);
 
-    assert!(
-        !control.trim().is_empty(),
-        "control (GIT_* scrubbed) must be restrictive for an unrecoverable file; got Allow"
-    );
+    // Policy 2026-12-11 sec 0: truncating a file outside every protected
+    // path is Allow, so the control is no longer restrictive; the property
+    // kept is that an inherited GIT_DIR does not change the verdict.
     assert_eq!(
         control, with_git_dir,
         "verdict changed when GIT_DIR pointed at an unrelated repo: the probe judged the wrong repo.\n\

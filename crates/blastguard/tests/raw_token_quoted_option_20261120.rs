@@ -475,7 +475,7 @@ const PUSH_LE: &str = "git push --force-with-lease=main origin main";
 
 #[test]
 fn control_git_push_force() {
-    pin("pushf-c", PUSH_F, "ask/deny");
+    pin("pushf-c", PUSH_F, "deny/deny");
 }
 
 #[test]
@@ -495,7 +495,7 @@ fn git_push_force_escaped() {
 
 #[test]
 fn control_git_push_force_with_lease() {
-    pin("pushl-c", PUSH_L, "ask/deny");
+    pin("pushl-c", PUSH_L, "deny/deny");
 }
 
 #[test]
@@ -527,7 +527,7 @@ fn git_push_force_with_lease_escaped() {
 
 #[test]
 fn control_git_push_force_with_lease_eq() {
-    pin("pushle-c", PUSH_LE, "ask/deny");
+    pin("pushle-c", PUSH_LE, "deny/deny");
 }
 
 #[test]

@@ -1,0 +1,288 @@
+//! The programs a line LITERALLY hands to a shell (docs/specs/blastguard-policy.md section 0).
+//!
+//! The principle: a program handed to a shell gets exactly the verdict it would get typed at the
+//! prompt with the same cwd, variables and substitutions included. A heredoc or here-string body
+//! read by `bash` / `sh` / `zsh` / `dash` / `ksh` (also behind `env`, `sudo -u x`, `timeout 5`,
+//! ...), the operand of `sh -c`, an `eval`, `echo LIT | sh`, `bash <(echo LIT)`,
+//! `bash < <(echo LIT)`, `source /dev/stdin <<EOF` and `source <(echo LIT)` is command text that
+//! WILL run. This module only finds that text: when it holds expansions (`$HOME`, `$(pwd)`) the
+//! text is returned as written, and the caller's ordinary rules judge it with the values
+//! undetermined, as they do for the same text typed. A heredoc whose reader is not a shell
+//! (`cat > n.md <<EOF`) yields nothing: it is data. A program that is only an expansion
+//! (`bash -c "$X"`, `bash -c "$(cat f)"`) is returned as that expansion, and typed alone it is
+//! refused as a command nobody can read. Text it cannot find (a line over the parser's byte cap, a
+//! piped non-literal producer such as `cat f | bash`) yields nothing here; the complex-form rule
+//! judges those.
+
+use super::ast::{analyze, literal_output, program_source, Analysis, ProgramSource, StdinSource};
+use super::ast::{Quoting, RedirOp, RedirTarget, SimpleCommand, Value, Word};
+
+const SHELLS: [&str; 5] = ["bash", "sh", "zsh", "dash", "ksh"];
+const SOURCERS: [&str; 2] = ["source", "."];
+const WRAPPERS: [&str; 9] = [
+    "env", "sudo", "doas", "exec", "nohup", "command", "time", "timeout", "nice",
+];
+
+fn base(s: &str) -> &str {
+    s.rsplit('/').next().unwrap_or(s)
+}
+
+/// Index of the first word of `cmd` that names a shell (or `source` / `.`), possibly behind
+/// wrappers.
+fn shell_index(cmd: &SimpleCommand) -> Option<usize> {
+    let Value::Literal(first) = &cmd.argv.first()?.value else {
+        return None;
+    };
+    let is_target = |s: &str| SHELLS.contains(&base(s)) || SOURCERS.contains(&s);
+    if is_target(first) {
+        return Some(0);
+    }
+    if !WRAPPERS.contains(&base(first)) {
+        return None;
+    }
+    cmd.argv
+        .iter()
+        .position(|w| matches!(&w.value, Value::Literal(s) if is_target(s)))
+}
+
+/// The text a shell would read from the word `w` as written: a double-quoted or bare word keeps
+/// its expansions (`cd $DIR && make`), with the quotes taken off and `\"` `\$` `\\` `` \` ``
+/// unescaped; a single-quoted word is its value.
+fn word_text(w: &Word) -> String {
+    if let Value::Literal(s) = &w.value {
+        return s.clone();
+    }
+    match w.quoting {
+        Quoting::Double => {
+            let r = w.raw.as_str();
+            let inner = r
+                .strip_prefix('"')
+                .and_then(|r| r.strip_suffix('"'))
+                .unwrap_or(r);
+            unescape(inner)
+        }
+        _ => w.raw.clone(),
+    }
+}
+
+fn unescape(s: &str) -> String {
+    let mut out = String::with_capacity(s.len());
+    let mut it = s.chars().peekable();
+    while let Some(c) = it.next() {
+        if c == '\\' {
+            if let Some(&n) = it.peek() {
+                if matches!(n, '"' | '$' | '\\' | '`') {
+                    out.push(n);
+                    it.next();
+                    continue;
+                }
+            }
+        }
+        out.push(c);
+    }
+    out
+}
+
+/// The `-c` program word of a shell command (`-c`, `-lc`, `-ec`, ...), when there is one.
+fn dash_c_operand(argv: &[Word]) -> Option<&Word> {
+    let mut i = 1;
+    while let Some(w) = argv.get(i) {
+        let Value::Literal(t) = &w.value else {
+            return None;
+        };
+        if t.starts_with('-') && !t.starts_with("--") && t.contains('c') {
+            return argv.get(i + 1);
+        }
+        if !t.starts_with('-') {
+            return None;
+        }
+        i += 1;
+    }
+    None
+}
+
+/// What the process substitution `<(INNER)` hands over when INNER is a plain `echo` / `printf`.
+fn writer_text(inner: &str) -> Option<String> {
+    let Analysis::Known(s) = analyze(inner) else {
+        return None;
+    };
+    let [only] = s.commands.as_slice() else {
+        return None;
+    };
+    if let Some(text) = literal_output(only) {
+        return Some(text);
+    }
+    let Some(Value::Literal(name)) = only.argv.first().map(|w| &w.value) else {
+        return None;
+    };
+    if base(name) != "echo" || !only.redirects.is_empty() {
+        return None;
+    }
+    let words: Vec<String> = only.argv[1..].iter().map(word_text).collect();
+    Some(format!("{}\n", words.join(" ")))
+}
+
+fn proc_subst_inner(raw: &str) -> Option<&str> {
+    raw.strip_prefix("<(")?.strip_suffix(')')
+}
+
+/// The text the command's stdin carries, read from its own redirection (a heredoc or here-string,
+/// with expansions kept; `< <(echo LIT)`).
+fn stdin_text(command: &str, c: &SimpleCommand) -> Option<String> {
+    for r in &c.redirects {
+        match &r.target {
+            RedirTarget::HereDoc(h) => {
+                let body = command.get(h.body_span.clone())?;
+                let body = if h.strip_tabs {
+                    body.lines()
+                        .map(|l| l.trim_start_matches('\t'))
+                        .collect::<Vec<_>>()
+                        .join("\n")
+                } else {
+                    body.to_string()
+                };
+                return Some(match &h.body {
+                    Value::Literal(s) => s.clone(),
+                    Value::Undetermined(_) if h.quoted => body,
+                    Value::Undetermined(_) => unescape(&body),
+                });
+            }
+            RedirTarget::HereString(v) => {
+                if let Value::Literal(s) = v {
+                    return Some(s.clone());
+                }
+                let text = command.get(r.span.clone())?;
+                let word = text.trim_start_matches(['<', '0', ' ']);
+                let word = word.trim();
+                let inner = word
+                    .strip_prefix('"')
+                    .and_then(|w| w.strip_suffix('"'))
+                    .map_or_else(|| word.to_string(), unescape);
+                return Some(inner);
+            }
+            RedirTarget::ProcessSubstitution if r.op == RedirOp::In => {
+                let text = command.get(r.span.clone())?;
+                let at = text.find("<(")?;
+                return writer_text(proc_subst_inner(text[at..].trim())?);
+            }
+            _ => {}
+        }
+    }
+    None
+}
+
+/// The programs the line hands to a shell, in order, without duplicates.
+pub fn shell_programs(command: &str) -> Vec<String> {
+    let Analysis::Known(script) = analyze(command) else {
+        return Vec::new();
+    };
+    let mut out: Vec<String> = Vec::new();
+    let mut push = |s: String| {
+        if !s.trim().is_empty() && !out.contains(&s) {
+            out.push(s);
+        }
+    };
+    for c in &script.commands {
+        // `eval ARGS`: the words are joined and read again as a command line.
+        if let Some(Value::Literal(w)) = c.argv.first().map(|w| &w.value) {
+            if base(w) == "eval" {
+                let words: Vec<String> = c.argv[1..].iter().map(word_text).collect();
+                push(words.join(" "));
+                continue;
+            }
+        }
+        let Some(i) = shell_index(c) else { continue };
+        let mut t = c.clone();
+        t.argv = c.argv[i..].to_vec();
+        let is_source =
+            matches!(&t.argv[0].value, Value::Literal(s) if SOURCERS.contains(&s.as_str()));
+        let operand = t.argv[1..].iter().find(|w| !w.raw.starts_with('-'));
+        // `bash <(echo LIT)` / `source <(echo LIT)`: a process substitution of a writer.
+        if let Some(inner) = operand.and_then(|w| proc_subst_inner(&w.raw)) {
+            if let Some(text) = writer_text(inner) {
+                push(text);
+            }
+            continue;
+        }
+        if is_source {
+            // `source /dev/stdin <<'EOF'`: what stdin carries is the program.
+            let from_stdin = operand.is_some_and(|w| w.raw == "/dev/stdin" || w.raw == "-");
+            if from_stdin {
+                if let StdinSource::Literal(b) = &c.stdin {
+                    push(b.clone());
+                } else if let Some(text) = stdin_text(command, c) {
+                    push(text);
+                }
+            }
+            continue;
+        }
+        match program_source(&t) {
+            Some(ProgramSource::InlineLiteral(b))
+            | Some(ProgramSource::Stdin(StdinSource::Literal(b))) => push(b),
+            Some(ProgramSource::Stdin(_)) => {
+                if let Some(text) = stdin_text(command, c) {
+                    push(text);
+                }
+            }
+            _ => {
+                if let Some(w) = dash_c_operand(&t.argv) {
+                    push(word_text(w));
+                }
+            }
+        }
+    }
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::shell_programs;
+
+    #[test]
+    fn finds_the_programs_a_shell_is_fed() {
+        assert_eq!(
+            shell_programs("bash <<'EOF'\nrm -rf x\nEOF"),
+            ["rm -rf x\n"]
+        );
+        assert_eq!(shell_programs("env bash <<< 'ls'"), ["ls\n"]);
+        assert_eq!(shell_programs("sh -c 'ls'"), ["ls"]);
+        assert_eq!(shell_programs("bash <(echo 'ls -l')"), ["ls -l\n"]);
+        assert_eq!(shell_programs("echo 'ls' | zsh"), ["ls\n"]);
+        assert_eq!(shell_programs("eval 'ls' 'x'"), ["ls x"]);
+        assert_eq!(shell_programs("timeout 5 bash -c 'ls'"), ["ls"]);
+    }
+
+    #[test]
+    fn expansions_are_kept_as_written() {
+        assert_eq!(
+            shell_programs("bash <<EOF\necho $HOME\nsudo ls\nEOF"),
+            ["echo $HOME\nsudo ls\n"]
+        );
+        assert_eq!(
+            shell_programs("sh -c \"cd $DIR && make\""),
+            ["cd $DIR && make"]
+        );
+        assert_eq!(shell_programs("bash -lc \"echo \\$USER\""), ["echo $USER"]);
+        assert_eq!(shell_programs("bash -c \"$X\""), ["$X"]);
+        assert_eq!(shell_programs("bash <<< \"rm -rf $X\""), ["rm -rf $X"]);
+    }
+
+    #[test]
+    fn source_and_process_substitution_forms() {
+        assert_eq!(
+            shell_programs("source /dev/stdin <<'EOF'\nls\nEOF"),
+            ["ls\n"]
+        );
+        assert_eq!(shell_programs("source <(echo 'ls')"), ["ls\n"]);
+        assert_eq!(shell_programs("bash < <(echo 'ls')"), ["ls\n"]);
+    }
+
+    #[test]
+    fn data_heredocs_and_plain_runs_yield_nothing() {
+        assert!(shell_programs("cat > n.md <<'EOF'\nrm -rf x\nEOF").is_empty());
+        assert!(shell_programs("echo bash <<'EOF'\nrm -rf x\nEOF").is_empty());
+        assert!(shell_programs("bash script.sh").is_empty());
+        assert!(shell_programs("bash script.sh <<EOF\nrm -rf x\nEOF").is_empty());
+        assert!(shell_programs("ls").is_empty());
+    }
+}

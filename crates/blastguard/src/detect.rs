@@ -91,6 +91,7 @@ mod denoise;
 mod device_call;
 mod echo_script_file;
 mod egress_call;
+pub mod embedded_shell;
 mod executors;
 mod file_tool_call;
 pub(crate) mod fileops;
@@ -111,6 +112,7 @@ mod interpreter;
 pub mod list_split;
 mod option_words;
 mod payload;
+pub mod physical_dotdot;
 mod printf_eval;
 mod privilege_call;
 mod prod_destructive;
@@ -127,6 +129,21 @@ mod shell_stages;
 /// terraform / aws / gcloud / psql / mysql / mongosh) when a profile layer enables
 /// `prod_destructive`, or when the layers cannot be composed and the line names one
 /// of those programs. `None` leaves the line to the other rules. See `prod_destructive`.
+/// [`profile_overlay`] over a parsed hook payload (Wave 2 B4/B2; never downgrades a Deny).
+pub fn profile_overlay_input(
+    decision: Decision,
+    input: &harness_core::hook::HookInput,
+    command: Option<&str>,
+) -> Decision {
+    profile_overlay(
+        decision,
+        input.tool_name.as_str(),
+        command,
+        input.tool_input.as_ref(),
+        &input.cwd,
+    )
+}
+
 /// Wave 2 profile-layer overlay (B4 `prod_destructive`, B2 `secrets`).
 ///
 /// Never downgrades an existing [`Decision::Deny`] (its reason is kept); an Allow

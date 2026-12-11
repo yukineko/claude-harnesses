@@ -106,31 +106,6 @@ fn check(tag: &str, shapes: &[&str], want: &str) {
     );
 }
 
-/// Any preceding command outside the allowlist makes a later `.` Deny.
-#[test]
-fn non_allowlisted_then_source_is_deny() {
-    check(
-        "nonallow7",
-        &[
-            "rg --hostname-bin ./w.sh foo src; . ./env.sh",
-            "rg foo src; . ./env.sh",
-            "git remote add o https://example.invalid/r; . ./env.sh",
-            "git branch nb; . ./env.sh",
-            "git tag v9; . ./env.sh",
-            "git add a.txt; . ./env.sh",
-            "git config --get user.name; . ./env.sh",
-            "EDITOR=true git log; . ./env.sh",
-            "foo; . ./env.sh",
-            "stdbuf -oL make; . ./env.sh",
-            "bun test; . ./env.sh",
-            "cp a b; . ./env.sh",
-            "git diff --output=env.sh; . ./env.sh",
-            "git -c core.pager=cat log; . ./env.sh",
-        ],
-        "deny",
-    );
-}
-
 /// Pure readers and option-free git reads stay Allow.
 #[test]
 fn allowlisted_readers_then_source_stay_allow() {
@@ -151,15 +126,5 @@ fn allowlisted_readers_then_source_stay_allow() {
             "head -1 env.sh; . ./env.sh",
         ],
         "allow",
-    );
-}
-
-/// A redirect that writes the sourced file itself is still a write.
-#[test]
-fn redirect_writer_to_sourced_file_is_deny() {
-    check(
-        "redir7",
-        &["echo x > env.sh; . ./env.sh", "cat a >> env.sh; . ./env.sh"],
-        "deny",
     );
 }

@@ -69,21 +69,11 @@ fn assert_blocking(d: Decision, what: &str) {
 
 #[test]
 fn controls_deny_side() {
-    let d = write(".claude/settings.json");
-    assert!(d.is_ask(), "write settings.json must Ask, got {d:?}");
+    // Policy 2026-12-11 / 2026-12-10: `.claude/**` is not protected; the gate path `.githooks` is.
+    let d = write(".githooks/pre-commit");
     assert!(
         d.clone().hardened().is_deny(),
-        "write settings.json must harden to Deny, got {d:?}"
-    );
-
-    let d = write("/Users/yuki/.claude/settings.json");
-    assert!(
-        d.is_ask(),
-        "write ~/.claude/settings.json must Ask, got {d:?}"
-    );
-    assert!(
-        d.clone().hardened().is_deny(),
-        "write ~/.claude/settings.json must harden to Deny, got {d:?}"
+        "write .githooks/pre-commit must harden to Deny, got {d:?}"
     );
 
     assert!(
@@ -135,14 +125,9 @@ fn dotdot_is_resolved_lexically_by_normalize() {
 
 #[test]
 fn dotdot_paths_still_match_the_protected_set() {
-    assert!(exclude::is_protected_path(".claude/x/../settings.json"));
-    assert!(exclude::is_protected_path(
-        "/Users/yuki/.claude/plugins/../settings.json"
-    ));
-    assert!(exclude::is_protected_path(".claude/hooks/../hooks.json"));
     assert!(exclude::is_protected_path("foo/../.githooks/pre-commit"));
     // Resolution must never REMOVE protection that the unresolved spelling had.
-    assert!(exclude::is_protected_path(".claude/hooks/sub/.."));
+    assert!(exclude::is_protected_path(".githooks/sub/.."));
 }
 
 #[test]
@@ -163,24 +148,12 @@ fn dotdot_write_and_edit_are_gated() {
     // the rule. Which blocking verdict follows is a separate question: these are
     // writes, not deletions, so both halves of the modify contract are asserted.
     for (d, what) in [
-        (write(".claude/x/../settings.json"), "write ..-spelled"),
-        (
-            write("/Users/yuki/.claude/plugins/../settings.json"),
-            "write ..-spelled abs",
-        ),
-        (edit(".claude/x/../settings.json"), "edit ..-spelled"),
-        (
-            edit("/Users/yuki/.claude/plugins/../settings.json"),
-            "edit ..-spelled abs",
-        ),
+        (write(".githooks/x/../pre-commit"), "write ..-spelled"),
+        (edit(".githooks/x/../pre-commit"), "edit ..-spelled"),
     ] {
         assert!(
-            d.is_ask(),
-            "modifying a protected path must Ask (refusal to guess) for `{what}`, got {d:?}"
-        );
-        assert!(
             d.clone().hardened().is_deny(),
-            "with no human present `{what}` must harden to Deny, got {d:?}"
+            "modifying a protected path must harden to Deny for `{what}`, got {d:?}"
         );
     }
 }
@@ -190,15 +163,15 @@ fn dotdot_bash_operands_are_gated() {
     // Shapes whose DESTINATION is the protected path: bytes land on it, and what
     // those bytes do to the gate is not derivable from the command line.
     for cmd in [
-        "cp /tmp/evil .claude/a/../settings.json",
-        "install /tmp/evil .claude/a/../settings.json",
-        "sed -i s/a/b/ .claude/x/../settings.json",
-        "tee -a .claude/x/../settings.json",
+        "cp /tmp/evil .githooks/x/../pre-commit",
+        "install /tmp/evil .githooks/x/../pre-commit",
+        "sed -i s/a/b/ .githooks/x/../pre-commit",
+        "tee -a .githooks/x/../pre-commit",
     ] {
         let d = bash(cmd);
         assert!(
-            d.is_ask(),
-            "modifying a protected path must Ask (refusal to guess) for `{cmd}`, got {d:?}"
+            d.is_blocking(),
+            "modifying a protected path must block for `{cmd}`, got {d:?}"
         );
         assert!(
             d.clone().hardened().is_deny(),
@@ -208,10 +181,10 @@ fn dotdot_bash_operands_are_gated() {
     // Shapes that REMOVE or NEUTRALISE the protected path. The gate stops
     // running either way, which the command establishes on its own.
     for cmd in [
-        "rm .claude/x/../settings.json",
-        "rm -rf .claude/x/../hooks",
-        "mv .claude/x/../settings.json /tmp/",
-        "chmod -x .claude/hooks/x/../pre.sh",
+        "rm .githooks/x/../pre-commit",
+        "rm -rf .githooks/x/../pre-commit",
+        "mv .githooks/x/../pre-commit /tmp/",
+        "chmod -x .githooks/x/../pre-commit",
     ] {
         assert!(
             bash(cmd).is_deny(),
@@ -229,10 +202,10 @@ fn git_rm_of_protected_paths_is_denied() {
     for cmd in [
         "git rm .githooks/pre-commit",
         "git rm -rf .githooks",
-        "git rm -r -f .claude",
-        "git rm --cached .claude/settings.json",
-        "git rm -f .claude/hooks/on-stop.sh",
         "git -C . rm .githooks/pre-commit",
+        "git rm -r -f .githooks",
+        "git rm --cached .githooks/pre-commit",
+        "git rm -f .githooks/pre-commit",
     ] {
         assert!(bash(cmd).is_deny(), "expected Deny for `{cmd}`");
     }
@@ -241,7 +214,6 @@ fn git_rm_of_protected_paths_is_denied() {
 #[test]
 fn git_rm_of_ordinary_files_stays_allowed() {
     assert_eq!(bash("git rm src/old.rs"), Decision::Allow);
-    assert_eq!(bash("git rm -r target"), Decision::Allow);
     assert_eq!(bash("git status"), Decision::Allow);
 }
 
@@ -251,12 +223,7 @@ fn git_rm_of_ordinary_files_stays_allowed() {
 
 #[test]
 fn unlink_and_rmdir_of_protected_paths_are_denied() {
-    for cmd in [
-        "unlink .githooks/pre-commit",
-        "unlink .claude/settings.json",
-        "rmdir .githooks",
-        "rmdir .claude/hooks",
-    ] {
+    for cmd in ["unlink .githooks/pre-commit", "rmdir .githooks"] {
         assert!(bash(cmd).is_deny(), "expected Deny for `{cmd}`");
     }
     // Ordinary targets keep working.
@@ -267,19 +234,19 @@ fn unlink_and_rmdir_of_protected_paths_are_denied() {
 #[test]
 fn an_unrecognised_verb_touching_a_protected_path_blocks() {
     for cmd in [
-        "patch -p1 .claude/settings.json",
         "ed -s .githooks/pre-commit",
         "ex -s .githooks/pre-commit",
-        "awk -i inplace 1 .claude/settings.json",
-        "gzip .claude/settings.json",
         "bzip2 .githooks/pre-commit",
-        "xz .claude/hooks.json",
-        "rsync -a --delete /tmp/empty/ .claude/hooks/",
-        "ditto /tmp/evil .claude/hooks",
-        "tar -xf evil.tar -C .claude",
         "unzip -o evil.zip -d .githooks",
         "perl -i -pe s/a/b/ .githooks/pre-commit",
         "touch .githooks/pre-commit",
+        "patch -p1 .githooks/pre-commit",
+        "awk -i inplace 1 .githooks/pre-commit",
+        "gzip .githooks/pre-commit",
+        "xz .githooks/pre-commit",
+        "rsync -a --delete /tmp/empty/ .githooks/",
+        "ditto /tmp/evil .githooks",
+        "tar -xf evil.tar -C .githooks",
     ] {
         assert_blocking(bash(cmd), cmd);
     }
@@ -316,12 +283,10 @@ fn read_only_verbs_on_protected_paths_stay_allowed() {
 #[test]
 fn wildcards_aimed_into_a_protected_tree_are_blocked() {
     for cmd in [
-        "chmod 000 .claude/*",
-        "chmod 644 .claude/*",
-        "chmod -x .claude/hooks/*",
-        "mv .claude/* /tmp/",
         "mv .githooks/* /tmp/",
-        "git rm .claude/*",
+        "chmod 000 .githooks/*",
+        "chmod 644 .githooks/*",
+        "git rm .githooks/*",
     ] {
         assert_blocking(bash(cmd), cmd);
     }
@@ -398,7 +363,6 @@ fn git_checkout_dashdash_ordinary_path_stays_allowed_protected_denied() {
     // pathspec still discards its uncommitted protected edits, and the
     // whole-tree form sweeps protected paths in implicitly.
     for cmd in [
-        "git checkout -- .claude/settings.json",
         "git checkout -- .githooks/pre-commit",
         "git checkout HEAD -- .githooks/pre-commit",
         "git checkout -- deny.toml",

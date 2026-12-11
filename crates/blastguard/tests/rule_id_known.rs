@@ -70,7 +70,11 @@ fn assert_deny_has_known_rule(command: &str) {
         stdout.contains("\"deny\""),
         "{command:?}: stdout が deny でない (入力を見直すこと): {stdout}"
     );
-    assert_eq!(deny.len(), 1, "{command:?}: deny の usage 行は 1 本: {deny:?}");
+    assert_eq!(
+        deny.len(),
+        1,
+        "{command:?}: deny の usage 行は 1 本: {deny:?}"
+    );
     let rule = deny[0]["rule"].as_str().unwrap_or("");
     assert!(
         !rule.is_empty() && rule != "unknown",

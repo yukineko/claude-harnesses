@@ -121,18 +121,19 @@ fn same_verdict(a: &str, b: &str) {
     assert!(fails.is_empty(), "{}", fails.join("\n"));
 }
 
-/// Assert every cmd is ask in main and deny in subagent; collects failures.
-fn ask_main_deny_sub(cmds: &[String]) {
-    let home = unique_home("ask");
+/// Assert every cmd is allow in main and subagent (policy 2026-12-11: nothing is Ask; a benign
+/// fd-fed shell protects nothing at risk); collects all failures.
+fn allow_both(cmds: &[String]) {
+    let home = unique_home("allow");
     let mut fails = Vec::new();
     for cmd in cmds {
-        let (d, r) = run_as(cmd, &home, false);
-        if d != "ask" {
-            fails.push(format!("main: {cmd:?} => {d} ({r}) expected ask"));
-        }
-        let (d, r) = run_as(cmd, &home, true);
-        if d != "deny" {
-            fails.push(format!("subagent: {cmd:?} => {d} ({r}) expected deny"));
+        for sub in [false, true] {
+            let (d, r) = run_as(cmd, &home, sub);
+            if d != "allow" {
+                fails.push(format!(
+                    "subagent={sub}: {cmd:?} => {d} ({r}) expected allow"
+                ));
+            }
         }
     }
     assert!(fails.is_empty(), "{}", fails.join("\n"));
@@ -218,8 +219,8 @@ fn r5_close_after_harm_deny() {
 }
 
 #[test]
-fn r5_close_after_benign_ask_main_deny_subagent() {
-    ask_main_deny_sub(&["exec 3<<< 'echo hi'; exec 3<&-; bash <&3".to_string()]);
+fn r5_close_after_benign_is_allow() {
+    allow_both(&["exec 3<<< 'echo hi'; exec 3<&-; bash <&3".to_string()]);
 }
 
 // ---- R6 ----
@@ -271,8 +272,8 @@ fn r7_out_of_model_forms_with_literal_harm_deny() {
 }
 
 #[test]
-fn r7_unquoted_heredoc_with_expansion_ask_main_deny_subagent() {
-    ask_main_deny_sub(&["exec 3<<EOF\nchmod 777 $T\nEOF\nbash <&3".to_string()]);
+fn r7_unquoted_heredoc_with_expansion_is_deny() {
+    deny_both(&["exec 3<<EOF\nchmod 777 $T\nEOF\nbash <&3".to_string()]);
 }
 
 // ---- R8 ----

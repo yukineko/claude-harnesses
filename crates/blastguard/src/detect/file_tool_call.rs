@@ -53,6 +53,12 @@ pub(super) fn detect_write(ti: Option<&Value>, ctx: &Ctx<'_>) -> Decision {
     if let Some(deny) = system_landing_block(ctx, "Write", &path) {
         return deny;
     }
+    // The deny-target table (the same rows a `cp SRC <path>` destination meets): the installed
+    // plugin `bin/` / `hooks/` and blastguard's own rule data are not writable by a file tool.
+    if let d @ Decision::Deny(_) = crate::detect::ast::overwrite_path_deny_target(&path, ctx.scope)
+    {
+        return d;
+    }
     // After the git-internal / protected / system checks, not before: a refusal about the
     // main tree is dropped by the mission filter for an ordinary file, and must not be the
     // verdict that hides `.git/**` or a gate path.
@@ -92,6 +98,12 @@ pub(super) fn detect_edit(ti: Option<&Value>, ctx: &Ctx<'_>) -> Decision {
     }
     if let Some(deny) = system_landing_block(ctx, "Edit", &path) {
         return deny;
+    }
+    // The deny-target table (the same rows a `cp SRC <path>` destination meets): the installed
+    // plugin `bin/` / `hooks/` and blastguard's own rule data are not writable by a file tool.
+    if let d @ Decision::Deny(_) = crate::detect::ast::overwrite_path_deny_target(&path, ctx.scope)
+    {
+        return d;
     }
     if let Some(why) = crate::main_tree::refusal(ctx.scope, &path, ctx.raw_base.as_deref(), false) {
         return judge("Edit", class::MAIN_TREE_REFUSAL, format!("Edit: {why}"));

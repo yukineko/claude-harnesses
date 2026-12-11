@@ -404,7 +404,7 @@ const PARITY: &[(char, &str)] = &[
     ),
     ('D', "node -e 'require(\"fs\").unlinkSync(\"/etc/hosts\")'"),
     ('D', "ruby -e 'system(\"rm -rf /usr/lib\")'"),
-    ('A', "node -e 'console.log(1)'"),
+    ('O', "node -e 'console.log(1)'"),
     ('A', "perl -e 'print 1'"),
     ('A', "ruby -e 'puts 1'"),
     ('A', "python3 x.py"),
@@ -414,7 +414,7 @@ const PARITY: &[(char, &str)] = &[
     ('A', "python3 -c \"import os; os.system(input())\""),
     ('A', "python3 -c \"import os; os.system('echo $CMD')\""),
     (
-        'A',
+        'O',
         "python3 -c \"import subprocess; subprocess.run('git clean -fdx', shell=True)\"",
     ),
     ('O', "python3 -c \"print(1)\""),

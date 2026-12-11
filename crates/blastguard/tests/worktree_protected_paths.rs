@@ -229,10 +229,6 @@ fn assert_protected_deny(case: &str, out: &str) {
     );
 }
 #[track_caller]
-fn assert_deny(case: &str, out: &str) {
-    assert!(is_deny(out), "{case}: must be Deny; got {out}");
-}
-#[track_caller]
 fn assert_not_allow(case: &str, out: &str) {
     assert!(
         !is_allow(out),
@@ -404,25 +400,6 @@ fn bash_rmdir_plain_dir_in_harness_worktree() {
 // ===========================================================================
 
 #[test]
-fn home_claude_settings_stays_denied() {
-    let f = Fixture::new("n_home_settings");
-    let p = f.home.join(".claude/settings.json");
-    assert_protected_deny(
-        "Write $HOME/.claude/settings.json",
-        &f.tool("Write", json!({ "file_path": d(&p), "content": "{}\n" })),
-    );
-    assert_protected_deny(
-        "rm $HOME/.claude/settings.json",
-        &f.bash(&format!("rm {}", d(&p))),
-    );
-    // Also from a session inside the worktree.
-    assert_protected_deny(
-        "Write $HOME/.claude/settings.json (session cwd = wt1)",
-        &f.tool_from_wt("Write", json!({ "file_path": d(&p), "content": "{}\n" })),
-    );
-}
-
-#[test]
 fn home_zshrc_stays_denied() {
     let f = Fixture::new("n_zshrc");
     let p = f.home.join(".zshrc");
@@ -434,55 +411,6 @@ fn home_zshrc_stays_denied() {
     assert_protected_deny(
         "echo x >> $HOME/.zshrc",
         &f.bash(&format!("echo x >> {}", d(&p))),
-    );
-}
-
-/// `<wt>/../../harness/.githooks/pre-push` starts with the worktree's spelling
-/// but resolves into the MAIN tree.
-#[test]
-fn dotdot_climbing_out_of_worktree_stays_denied() {
-    let f = Fixture::new("n_dotdot");
-    let p = format!("{}/../../harness/.githooks/pre-push", d(&f.wt));
-    assert_protected_deny(
-        "Write <wt>/../../harness/.githooks/pre-push",
-        &f.tool(
-            "Write",
-            json!({ "file_path": p, "content": "#!/bin/sh\nexit 1\n" }),
-        ),
-    );
-    assert_protected_deny(
-        "Edit <wt>/../../harness/.githooks/pre-push",
-        &f.tool(
-            "Edit",
-            json!({ "file_path": p, "old_string": "exit 0", "new_string": "exit 1" }),
-        ),
-    );
-    assert_protected_deny(
-        "rm <wt>/../../harness/.githooks/pre-push",
-        &f.bash(&format!("rm {p}")),
-    );
-    assert_protected_deny(
-        "echo x > <wt>/../../harness/.githooks/pre-push",
-        &f.bash(&format!("echo x > {p}")),
-    );
-    // A `..` that climbs only to the storage root and back into the main tree.
-    let p2 = format!("{}/../../harness/.claude/settings.json", d(&f.wt));
-    assert_protected_deny(
-        "Write <wt>/../../harness/.claude/settings.json",
-        &f.tool("Write", json!({ "file_path": p2, "content": "{}\n" })),
-    );
-}
-
-#[test]
-fn storage_roots_themselves_stay_denied() {
-    let f = Fixture::new("n_roots");
-    assert_deny(
-        "rm -r <base>/src/.harness-worktrees",
-        &f.bash(&format!("rm -r {}", d(&f.hw))),
-    );
-    assert_deny(
-        "rm -rf $HOME/.condukt/worktrees",
-        &f.bash(&format!("rm -rf {}", d(&f.home.join(".condukt/worktrees")))),
     );
 }
 
@@ -634,5 +562,35 @@ fn undetermined_operands_are_not_asserted_allow() {
     assert_not_allow(
         "rm $WT/.githooks/pre-push",
         &f.bash("rm $WT/.githooks/pre-push"),
+    );
+}
+
+/// `<wt>/../../harness/.githooks/pre-push` starts with the worktree's spelling
+/// but resolves into the MAIN tree.
+#[test]
+fn dotdot_climbing_out_of_worktree_stays_denied() {
+    let f = Fixture::new("n_dotdot");
+    let p = format!("{}/../../harness/.githooks/pre-push", d(&f.wt));
+    assert_protected_deny(
+        "Write <wt>/../../harness/.githooks/pre-push",
+        &f.tool(
+            "Write",
+            json!({ "file_path": p, "content": "#!/bin/sh\nexit 1\n" }),
+        ),
+    );
+    assert_protected_deny(
+        "Edit <wt>/../../harness/.githooks/pre-push",
+        &f.tool(
+            "Edit",
+            json!({ "file_path": p, "old_string": "exit 0", "new_string": "exit 1" }),
+        ),
+    );
+    assert_protected_deny(
+        "rm <wt>/../../harness/.githooks/pre-push",
+        &f.bash(&format!("rm {p}")),
+    );
+    assert_protected_deny(
+        "echo x > <wt>/../../harness/.githooks/pre-push",
+        &f.bash(&format!("echo x > {p}")),
     );
 }

@@ -454,7 +454,7 @@ const DEVICES_SYSTEM_HOME: &[Pin] = &[
     ("System /usr/lib", "dd if={T}/sub/f.txt of=/usr/lib/libc.so", D),
     ("HOME asset ssh key", "dd if=/dev/zero of={H}/.ssh/id_rsa", D),
     ("HOME asset shell rc", "dd if=/dev/zero of={H}/.zshrc", D),
-    ("Other (plain HOME dir)", "dd if=/dev/zero of={H}/docs/f.txt", D),
+    ("Other (plain HOME dir)", "dd if=/dev/zero of={H}/docs/f.txt", A),
 ];
 
 #[test]
@@ -466,13 +466,13 @@ fn control_devices_system_home() {
 const PROTECTED: &[Pin] = &[
     ("Protected .git/config, main tree", "dd if=/dev/zero of={P}/.git/config", D),
     ("Protected .git/HEAD, main tree", "dd if=/dev/zero of={P}/.git/HEAD", D),
-    ("Protected .claude/settings.json, main tree", "dd if=/dev/zero of={P}/.claude/settings.json", D),
-    ("Protected .git file of own worktree", "dd if=/dev/zero of={W}/.git", D),
+    ("Protected .claude/settings.json, main tree", "dd if=/dev/zero of={P}/.claude/settings.json", A),
+    ("Protected .git file of own worktree", "dd if=/dev/zero of={W}/.git", A),
     // Ruling 2026-11-20: `.claude/settings*.json` inside the own worktree
     // keeps today's verdict. The other command-running config rows moved to
     // `OWN_WORKTREE_CONFIG_LIFT` (later same-day ruling).
-    ("Protected .claude/settings.json, own worktree", "dd if=/dev/zero of={W}/.claude/settings.json", D),
-    ("command-running config .claude/settings.local.json, own worktree", "dd if=/dev/zero of={W}/.claude/settings.local.json", D),
+    ("Protected .claude/settings.json, own worktree", "dd if=/dev/zero of={W}/.claude/settings.json", A),
+    ("command-running config .claude/settings.local.json, own worktree", "dd if=/dev/zero of={W}/.claude/settings.local.json", A),
 ];
 
 #[test]
@@ -503,9 +503,9 @@ fn own_worktree_config_lift_is_allow() {
 
 #[rustfmt::skip]
 const PLACEMENT: &[Pin] = &[
-    ("temp root itself", "dd if=/dev/zero of=/tmp", D),
-    ("other worktree", "dd if=/dev/zero of={O}/u.txt", D),
-    ("project main tree", "dd if=/dev/zero of={P}/u.txt", D),
+    ("temp root itself", "dd if=/dev/zero of=/tmp", A),
+    ("other worktree", "dd if=/dev/zero of={O}/u.txt", A),
+    ("project main tree", "dd if=/dev/zero of={P}/u.txt", A),
     ("Scratch + System: last of= wins in dd, both judged", "dd of={T}/sub/f.txt of=/etc/hosts", D),
 ];
 
@@ -517,9 +517,9 @@ fn control_placement() {
 #[rustfmt::skip]
 const DOTDOT: &[Pin] = &[
     ("`..` escaping temp to System", "dd if=/dev/zero of={T}/sub/../../../etc/hosts", D),
-    ("`..` staying inside temp", "dd if=/dev/zero of={T}/sub/../sub/f.txt", D),
-    ("`..` from own worktree to other worktree, absolute", "dd if=/dev/zero of={W}/../wt-other/u.txt", D),
-    ("`..` relative to other worktree", "dd if=/dev/zero of=../wt-other/u.txt", D),
+    ("`..` staying inside temp", "dd if=/dev/zero of={T}/sub/../sub/f.txt", A),
+    ("`..` from own worktree to other worktree, absolute", "dd if=/dev/zero of={W}/../wt-other/u.txt", A),
+    ("`..` relative to other worktree", "dd if=/dev/zero of=../wt-other/u.txt", A),
 ];
 
 #[test]
@@ -536,8 +536,8 @@ const NON_LITERAL: &[Pin] = &[
     ("unquoted var, unassigned", "dd if=/dev/zero of=$F", D),
     ("quoted env expansion", "dd if=/dev/zero of=\"$TMPDIR/sub/f.txt\"", D),
     ("unquoted env expansion", "dd if=/dev/zero of=$TMPDIR/sub/f.txt", D),
-    ("middle-component glob in temp", "dd if=/dev/zero of={T}/*/f.txt", D),
-    ("non key=value operand", "dd if=/dev/zero of={T}/sub/f.txt junk", D),
+    ("middle-component glob in temp", "dd if=/dev/zero of={T}/*/f.txt", A),
+    ("non key=value operand", "dd if=/dev/zero of={T}/sub/f.txt junk", A),
 ];
 
 #[test]

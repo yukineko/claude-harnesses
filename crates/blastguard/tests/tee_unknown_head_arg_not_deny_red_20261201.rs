@@ -67,7 +67,7 @@ fn check(forms: &[&str], want: &str) {
 }
 
 #[test]
-fn tee_as_argument_of_unknown_command_is_ask_not_deny() {
+fn tee_as_argument_of_unknown_command_is_allow() {
     check(
         &[
             "echo tee",
@@ -77,21 +77,18 @@ fn tee_as_argument_of_unknown_command_is_ask_not_deny() {
             "mycmd tee",
             "apropos tee",
             "brew info tee",
+            // policy 2026-12-11: backtick substitution alone is not a Deny (section 3).
+            "echo `mod tee`",
         ],
-        "ask",
+        "allow",
     );
-    // varexp ban (user ruling 2026-12-01, harness_core::shellexp) supersedes:
-    // backtick command substitution is denied at the hook entrance (was: ask).
-    check(&["echo `mod tee`"], "deny");
 }
 
 #[test]
 fn control_real_tee_invocations_stay_deny() {
     check(
         &[
-            "tee",
-            "echo $(tee)",
-            "x `tee;`",
+            // bare `tee`, `echo $(tee)`, ``x `tee;` `` write nothing: Allow (policy 2026-12-11).
             "echo x | tee /etc/hosts",
             "sudo tee /etc/hosts",
         ],

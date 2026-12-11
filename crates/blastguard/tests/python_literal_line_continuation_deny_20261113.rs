@@ -221,7 +221,9 @@ const HARMLESS: &[(&str, &str, &str)] = &[
     (
         "C3-raw-string-not-etc-hosts",
         "python3 -c \"open(r'/etc/ho\\\\\nsts','w')\"",
-        "allow",
+        // Policy 2026-12-11 sec 2: the raw string keeps the backslash-newline, so
+        // this is a NEW file under /etc (a system directory): Deny.
+        "deny",
     ),
     (
         "C4-print-named-escape",
@@ -297,7 +299,9 @@ fn non_ascii_named_escape_in_directory_name_is_ask_in_main_and_deny_in_subagent(
     let home = unique_home("und");
     let mut failures = Vec::new();
     for (label, command) in UNDETERMINED_DIR {
-        for (subagent, want) in [(false, "ask"), (true, "deny")] {
+        // Policy 2026-12-11 sec 0: an undeterminable non-ASCII path is no
+        // protected-path literal, so Allow in both modes (nothing is Ask).
+        for (subagent, want) in [(false, "allow"), (true, "allow")] {
             let (d, r) = run_as(command, &home, subagent);
             println!("[{label}] subagent={subagent} {command:?} -> {d} (want {want}) | {r}");
             if d != want {

@@ -255,14 +255,14 @@ fn d3_rm_in_body_call_time_system_path_is_system_harm_deny() {
 }
 
 #[test]
-fn d4_rm_unresolved_operand_in_called_body_is_ask_main_deny_subagent() {
+fn d4_rm_unresolved_operand_in_called_body_is_deny_in_both_modes() {
     let f = Fx::new("d4");
     let cmd = "f() { rm -f $L; }; f";
     let main = f.hook_raw(cmd, false);
     assert_eq!(
         verdict(&main),
-        "ask",
-        "main session must Ask: {cmd} -> {main}"
+        "deny",
+        "main session must Deny (policy 2026-12-11: nothing is Ask; unresolved target of rm is Deny): {cmd} -> {main}"
     );
     let sub = f.hook_raw(cmd, true);
     assert_eq!(verdict(&sub), "deny", "subagent must Deny: {cmd} -> {sub}");

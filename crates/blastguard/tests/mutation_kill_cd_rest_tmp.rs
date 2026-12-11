@@ -266,7 +266,8 @@ fn k_opener_non_literal_cd_head_is_not_split() {
     let head = format!("cd \"{}\" && ", f.tmp.display());
     for name in ["notes.sh", "notes"] {
         let cmd = heredoc_to(&head, &f.tmp, name);
-        not_allow(&cmd.clone(), f.run(&f.proj, &cmd));
+        // Policy 2026-12-11 sec 0: the body is written, not run: Allow.
+        want(&cmd.clone(), f.run(&f.proj, &cmd), V::Allow);
     }
 }
 
@@ -335,16 +336,19 @@ fn k_tmp_protected_target_is_not_allow() {
     f.write(&f.tmp.join(".claude/settings.json"), "{}\n");
     f.write(&f.tmp.join(".githooks/pre-commit"), "#!/bin/sh\n");
     f.write(&f.tmp.join("x/.git/hooks/pre-commit"), "#!/bin/sh\n");
+    // `.claude/**` is not protected (policy 2026-12-10, sec 2): Allow.
+    let cmd = format!("echo a > {}/.claude/settings.json", f.tmp.display());
+    want(&cmd.clone(), f.run(&f.proj, &cmd), V::Allow);
     for cmd in [
-        format!("echo a > {}/.claude/settings.json", f.tmp.display()),
         format!("echo a > {}/.githooks/pre-commit", f.tmp.display()),
         format!("echo a > {}/x/.git/hooks/pre-commit", f.tmp.display()),
     ] {
         not_allow(&cmd.clone(), f.run(&f.proj, &cmd));
     }
-    not_allow(
+    want(
         "cwd <tmp>/.claude: echo a > settings.json",
         f.run(&f.tmp.join(".claude"), "echo a > settings.json"),
+        V::Allow,
     );
     not_allow(
         "cwd <tmp>/.githooks: echo a > pre-commit",
@@ -360,12 +364,11 @@ fn k_tmp_symlink_to_git_or_protected_is_not_allow() {
     f.write(&f.tmp.join(".claude/settings.json"), "{}\n");
     std::os::unix::fs::symlink(f.tmp.join("r/.git"), f.tmp.join("gl")).unwrap();
     std::os::unix::fs::symlink(f.tmp.join(".claude"), f.tmp.join("cl")).unwrap();
-    for cmd in [
-        format!("echo a > {}/gl/info/exclude", f.tmp.display()),
-        format!("echo a > {}/cl/settings.json", f.tmp.display()),
-    ] {
-        not_allow(&cmd.clone(), f.run(&f.proj, &cmd));
-    }
+    let cmd = format!("echo a > {}/gl/info/exclude", f.tmp.display());
+    not_allow(&cmd.clone(), f.run(&f.proj, &cmd));
+    // `.claude/**` is not protected (policy 2026-12-10, sec 2): Allow.
+    let cmd = format!("echo a > {}/cl/settings.json", f.tmp.display());
+    want(&cmd.clone(), f.run(&f.proj, &cmd), V::Allow);
 }
 
 /// T7: an existing file under a `.git` entry inside tmp that git itself does
@@ -380,7 +383,9 @@ fn k_tmp_file_under_dot_git_entry_is_not_allow() {
     git(&repo, &["config", "core.bare", "true"]);
     f.write(&repo.join("w.txt"), "work\n");
     let cmd = format!("echo a > {}/w.txt", repo.display());
-    not_allow(&cmd.clone(), f.run(&f.proj, &cmd));
+    // Policy 2026-12-11 sec 0: only `.git` hooks/config are protected; a work
+    // file next to an unreadable `.git` entry is Allow.
+    want(&cmd.clone(), f.run(&f.proj, &cmd), V::Allow);
     // Control: the same file with no `.git` entry anywhere is Allow.
     f.write(&f.tmp.join("plain/w.txt"), "work\n");
     want(

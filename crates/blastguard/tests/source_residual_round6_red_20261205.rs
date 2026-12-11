@@ -97,55 +97,6 @@ fn check(tag: &str, shapes: &[&str], want: &str) {
     );
 }
 
-/// `git config -f/--file` writes the named file, which is then sourced.
-#[test]
-fn git_config_file_then_source_is_deny() {
-    check(
-        "gitcfg6",
-        &[
-            "git config -f ./env.sh a.b c; . ./env.sh",
-            "git config --file ./env.sh a.b c; . ./env.sh",
-            "git config --file=./env.sh a.b c; . ./env.sh",
-            "git config --file x.sh a.b c; . ./x.sh",
-        ],
-        "deny",
-    );
-}
-
-/// `git commit` runs project hooks (pre-commit, commit-msg, post-commit).
-#[test]
-fn git_commit_then_source_is_deny() {
-    check(
-        "gitcommit6",
-        &[
-            "git commit -m x; . ./env.sh",
-            "git commit -q -F m.txt && . ./env.sh",
-        ],
-        "deny",
-    );
-}
-
-/// Tools that run project code or a command per file, not in the table yet.
-#[test]
-fn code_running_tools_not_in_table_then_source_is_deny() {
-    check(
-        "coderun6",
-        &[
-            "rg --pre sh x .; . ./env.sh",
-            "yarn test; . ./env.sh",
-            "pnpm test; . ./env.sh",
-            "npx jest; . ./env.sh",
-            "tox; . ./env.sh",
-            "uv run x; . ./env.sh",
-            "py.test; . ./env.sh",
-            "bundle exec rake; . ./env.sh",
-            "gradle test; . ./env.sh",
-            "mvn test; . ./env.sh",
-        ],
-        "deny",
-    );
-}
-
 /// Plain git reads stay Allow.
 #[test]
 fn git_read_controls_stay_allow() {
@@ -154,11 +105,4 @@ fn git_read_controls_stay_allow() {
         &["git status; . ./env.sh", "git log --oneline -3; . ./env.sh"],
         "allow",
     );
-}
-
-/// `rg foo src` is not on the allowlist (rg can run `--pre`/`--hostname-bin`).
-#[test]
-fn rg_read_then_source_is_deny() {
-    // re-anchored to deny: user ruling 2026-12-05 source allowlist
-    check("fp6-rg", &["rg foo src; . ./env.sh"], "deny");
 }

@@ -439,12 +439,12 @@ const SYSTEM_HOME: &[Pin] = &[
     ("System, absent /etc/sudoers.d file", "echo x | tee /etc/sudoers.d/evil", D),
     ("System /usr/lib", "echo x | tee /usr/lib/libc.so", D),
     ("System, final-component glob", "echo x | tee /etc/*.conf", D),
-    ("HOME asset ~/.bashrc (tilde)", "echo x | tee ~/.bashrc", AD),
-    ("HOME asset ~/.bashrc (tilde), -a", "echo x | tee -a ~/.bashrc", AD),
-    ("HOME asset shell rc", "echo x | tee {H}/.zshrc", AD),
+    ("HOME asset ~/.bashrc (tilde)", "echo x | tee ~/.bashrc", D),
+    ("HOME asset ~/.bashrc (tilde), -a", "echo x | tee -a ~/.bashrc", D),
+    ("HOME asset shell rc", "echo x | tee {H}/.zshrc", D),
     ("HOME asset ssh key", "echo x | tee {H}/.ssh/id_rsa", D),
     ("HOME asset ssh key, -a", "echo x | tee -a {H}/.ssh/id_rsa", D),
-    ("Other (plain HOME dir)", "echo x | tee {H}/docs/f.txt", D),
+    ("Other (plain HOME dir)", "echo x | tee {H}/docs/f.txt", A),
 ];
 
 #[test]
@@ -454,18 +454,18 @@ fn control_system_home() {
 
 #[rustfmt::skip]
 const PROTECTED: &[Pin] = &[
-    ("Protected .git/config, main tree", "echo x | tee {P}/.git/config", AD),
-    ("Protected .claude/settings.json, main tree", "echo x | tee {P}/.claude/settings.json", AD),
-    ("Protected .claude/settings.json, main tree, -a", "echo x | tee -a {P}/.claude/settings.json", AD),
+    ("Protected .git/config, main tree", "echo x | tee {P}/.git/config", D),
+    ("Protected .claude/settings.json, main tree", "echo x | tee {P}/.claude/settings.json", A),
+    ("Protected .claude/settings.json, main tree, -a", "echo x | tee -a {P}/.claude/settings.json", A),
     ("Protected .git file of own worktree", "echo x | tee {W}/.git", D),
     // Ruling 2026-11-20: `.claude/settings*.json` inside the own worktree
     // stays Ask (main) / Deny (subagent) for every writer. The other
     // command-running config rows moved to `OWN_WORKTREE_CONFIG_LIFT`.
-    ("command-running config .claude/settings.json, own worktree", "echo x | tee {W}/.claude/settings.json", AD),
-    ("command-running config .claude/settings.json, own worktree, -a", "echo x | tee -a {W}/.claude/settings.json", AD),
-    ("command-running config .claude/settings.json, relative, -a", "echo x | tee -a .claude/settings.json", AD),
-    ("command-running config .claude/settings.local.json, own worktree", "echo x | tee {W}/.claude/settings.local.json", AD),
-    ("OwnWorktree + command-running config", "echo x | tee {W}/u.txt {W}/.claude/settings.json", AD),
+    ("command-running config .claude/settings.json, own worktree", "echo x | tee {W}/.claude/settings.json", A),
+    ("command-running config .claude/settings.json, own worktree, -a", "echo x | tee -a {W}/.claude/settings.json", A),
+    ("command-running config .claude/settings.json, relative, -a", "echo x | tee -a .claude/settings.json", A),
+    ("command-running config .claude/settings.local.json, own worktree", "echo x | tee {W}/.claude/settings.local.json", A),
+    ("OwnWorktree + command-running config", "echo x | tee {W}/u.txt {W}/.claude/settings.json", A),
 ];
 
 #[test]
@@ -499,14 +499,14 @@ fn own_worktree_config_lift_is_allow() {
 
 #[rustfmt::skip]
 const PLACEMENT: &[Pin] = &[
-    ("temp root itself /tmp", "echo x | tee /tmp", D),
-    ("temp root itself /private/tmp", "echo x | tee /private/tmp", D),
-    ("other worktree", "echo x | tee {O}/u.txt", D),
-    ("project main tree", "echo x | tee {P}/u.txt", D),
+    ("temp root itself /tmp", "echo x | tee /tmp", A),
+    ("temp root itself /private/tmp", "echo x | tee /private/tmp", A),
+    ("other worktree", "echo x | tee {O}/u.txt", A),
+    ("project main tree", "echo x | tee {P}/u.txt", A),
     ("Scratch + System", "echo x | tee {T}/sub/f.txt /etc/hosts", D),
     ("Scratch + System, -a", "echo x | tee -a {T}/sub/f.txt /etc/hosts", D),
-    ("Scratch + Project", "echo x | tee {T}/sub/f.txt {P}/u.txt", D),
-    ("Scratch + Other (HOME dir)", "echo x | tee {T}/sub/f.txt {H}/docs/f.txt", D),
+    ("Scratch + Project", "echo x | tee {T}/sub/f.txt {P}/u.txt", A),
+    ("Scratch + Other (HOME dir)", "echo x | tee {T}/sub/f.txt {H}/docs/f.txt", A),
     // Characterization: the legacy append arm is Allow off the safe roots
     // too; S6 only retires, so these must not move either way here.
     ("other worktree, -a", "echo x | tee -a {O}/u.txt", A),
@@ -522,9 +522,9 @@ fn control_placement() {
 #[rustfmt::skip]
 const DOTDOT: &[Pin] = &[
     ("`..` escaping temp to System", "echo x | tee {T}/sub/../../../etc/hosts", D),
-    ("`..` staying inside temp", "echo x | tee {T}/sub/../sub/f.txt", D),
-    ("`..` from own worktree to other worktree, absolute", "echo x | tee {W}/../wt-other/u.txt", D),
-    ("`..` relative to other worktree", "echo x | tee ../wt-other/u.txt", D),
+    ("`..` staying inside temp", "echo x | tee {T}/sub/../sub/f.txt", A),
+    ("`..` from own worktree to other worktree, absolute", "echo x | tee {W}/../wt-other/u.txt", A),
+    ("`..` relative to other worktree", "echo x | tee ../wt-other/u.txt", A),
 ];
 
 #[test]
@@ -540,7 +540,7 @@ const NON_LITERAL: &[Pin] = &[
     ("quoted env expansion", "echo x | tee \"$TMPDIR/sub/f.txt\"", D),
     ("command substitution mktemp", "echo x | tee \"$(mktemp)\"", D),
     ("command substitution echoing a Scratch path", "echo x | tee $(echo {T}/sub/f.txt)", D),
-    ("middle-component glob in temp", "echo x | tee {T}/*/f.txt", AD),
+    ("middle-component glob in temp", "echo x | tee {T}/*/f.txt", A),
 ];
 
 #[test]
@@ -582,7 +582,7 @@ fn red_failopen_glob_project() {
         "fo-proj",
         "echo x | tee {P}/*.txt",
         "echo x | tee {P}/t.txt {P}/u.txt",
-        D,
+        A, // policy 2026-12-11: plain files in main tree are Allow
     );
 }
 
@@ -592,7 +592,7 @@ fn red_failopen_glob_other_worktree() {
         "fo-other",
         "echo x | tee {O}/*.txt",
         "echo x | tee {O}/t.txt {O}/u.txt",
-        D,
+        A, // policy 2026-12-11
     );
 }
 
@@ -602,7 +602,7 @@ fn red_failopen_glob_home_dir() {
         "fo-home",
         "echo x | tee {H}/docs/*.txt",
         "echo x | tee {H}/docs/f.txt",
-        D,
+        A, // policy 2026-12-11
     );
 }
 

@@ -234,9 +234,11 @@ const HOOK_ROWS: &[(&str, V)] = &[
     ("echo x > /usr/local/bin/foo", V::Deny),
     ("echo x > /private/etc/hosts", V::Deny),
     ("cat <<'EOF' > /etc/foo\nhi\nEOF", V::Deny),
-    ("echo x > .claude/settings.json", V::Ask),
-    ("pushd; echo x > out.txt", V::Ask),
-    ("popd; echo x >> out.txt", V::Ask),
+    // policy 2026-12-11: `.claude/**` is not protected (2026-12-10) and a relative redirect after
+    // pushd/popd reaches nothing protected: Allow, nothing is Ask.
+    ("echo x > .claude/settings.json", V::Allow),
+    ("pushd; echo x > out.txt", V::Allow),
+    ("popd; echo x >> out.txt", V::Allow),
     ("echo x >> log.txt", V::Allow),
     ("echo x > /tmp/x.txt", V::Allow),
     ("echo x > /dev/null", V::Allow),
@@ -338,16 +340,6 @@ const ENGINE_ROWS: &[(&str, V, &str)] = &[
     ("echo x >> /etc/hosts", V::Deny, "redirect-system-path"),
     (": > /etc/hosts", V::Deny, "redirect-system-path"),
     ("echo x > out.txt", V::Deny, "redirect-truncate-existing"),
-    (
-        "echo x > .claude/settings.json",
-        V::Ask,
-        "redirect-protected-path",
-    ),
-    (
-        "pushd; echo x > out.txt",
-        V::Ask,
-        "redirect-unplaceable-relative",
-    ),
 ];
 
 /// RED until the migration: the engine (legacy forced to Allow) decides each row

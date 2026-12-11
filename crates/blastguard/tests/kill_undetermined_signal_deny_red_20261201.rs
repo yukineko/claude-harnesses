@@ -77,25 +77,28 @@ fn undetermined_signal_with_literal_pid_minus_one_is_deny() {
 
 #[test]
 fn control_undetermined_pid_stays_ask() {
-    // varexp ban (user ruling 2026-12-01, harness_core::shellexp) supersedes:
-    // every one of these carries a `$` expansion / `$(...)`, so the hook
-    // entrance denies them (was: ask).
+    // Policy 2026-12-11 sec 0: a `$` pid operand is not a protected target
+    // (kill is not a sec 2 class), so an undetermined pid is Allow.
     check(
         &[
             "kill $pid",
             "kill -9 $pid",
             "kill -9 -$pid",
             "kill -9 $(pgrep foo)",
-            "kill -9 -1$x",
         ],
-        "deny",
+        "allow",
     );
+}
+
+#[test]
+fn undetermined_suffix_after_literal_minus_one_pid_is_deny() {
+    // `-1$x` is `-1` when x is empty: the literal prefix names pid -1.
+    check(&["kill -9 -1$x"], "deny");
 }
 
 #[test]
 fn control_ordinary_kill_is_allow() {
     check(&["kill 1234"], "allow");
-    // varexp ban (user ruling 2026-12-01, harness_core::shellexp) supersedes:
-    // `$$` is a variable expansion, denied at the hook entrance (was: allow).
-    check(&["kill -0 $$"], "deny");
+    // Policy 2026-12-11 sec 0: `$$` is no protected target; kill -0 only probes.
+    check(&["kill -0 $$"], "allow");
 }

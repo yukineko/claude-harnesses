@@ -86,33 +86,15 @@ fn hook_stdout(home: &PathBuf, session: &str, command: &str, agent_id: Option<&s
 
 const ASK_CMD: &str = r#"for f in a b; do git checkout -- a; done"#;
 
-/// CONTROL (ruling 2026-12-08: Permission Ask is to be eradicated): the main
-/// thread with the interactive env does NOT ask either. The former Ask comes
-/// back as a deny carrying the "former Ask, denied for autonomous operation"
-/// mark; neither `ask` nor `allow` may pass.
-#[test]
-fn main_thread_former_ask_is_denied_not_asked() {
-    let home = scratch_home("main-ask");
-    let stdout = hook_stdout(&home, "sessA", ASK_CMD, None);
-    let doc: serde_json::Value = serde_json::from_str(stdout.trim())
-        .unwrap_or_else(|e| panic!("stdout is not JSON ({e}): {stdout}"));
-    assert_eq!(
-        doc["hookSpecificOutput"]["permissionDecision"], "deny",
-        "main thread must deny, never ask: {stdout}"
-    );
-    assert!(
-        stdout.contains("former Ask, denied for autonomous operation"),
-        "the deny must carry the former-Ask mark: {stdout}"
-    );
-}
-
 #[test]
 fn subagent_ask_becomes_deny() {
     let home = scratch_home("sub-ask");
     assert_eq!(
         verdict(&home, "sessA", ASK_CMD, Some("ab0687739fbba8a8b")),
-        "deny",
-        "inside a subagent nobody can answer an ask; it must be a deny"
+        // Policy 2026-12-11 sec 0/5: `git checkout -- <path>` outside the
+        // protected set is Allow; nothing is an Ask any more.
+        "allow",
+        "inside a subagent the verdict is never an ask"
     );
 }
 
@@ -120,11 +102,14 @@ fn subagent_ask_becomes_deny() {
 fn subagent_repeated_deny_stays_deny() {
     let home = scratch_home("sub-repeat");
     let agent = Some("ab0687739fbba8a8b");
-    assert_eq!(verdict(&home, "sessA", "git reset --hard", agent), "deny");
+    // A command that is still Deny under policy 2026-12-11 (a system path, as repeat_downgrade.rs
+    // uses): the first and the repeated refusal inside a subagent both stay Deny, never ask.
+    let cmd = "rm -rf /usr/local/share/some-dir";
+    assert_eq!(verdict(&home, "sessA", cmd, agent), "deny");
     assert_eq!(
-        verdict(&home, "sessA", "git reset --hard", agent),
+        verdict(&home, "sessA", cmd, agent),
         "deny",
-        "a repeat inside a subagent must not come back as ask"
+        "a repeat inside a subagent must stay a Deny, never come back as ask"
     );
 }
 
@@ -200,5 +185,6 @@ fn subagent_with_null_agent_id_ask_becomes_deny() {
     let home = scratch_home("null-id");
     let mut v: serde_json::Value = serde_json::from_str(&payload(ASK_CMD, None)).unwrap();
     v["agent_id"] = serde_json::Value::Null;
-    assert_eq!(verdict_raw(&home, &v.to_string()), "deny");
+    // Policy 2026-12-11 sec 0/5: Allow (no Ask exists to turn into a deny).
+    assert_eq!(verdict_raw(&home, &v.to_string()), "allow");
 }

@@ -128,16 +128,15 @@ fn effect_neutral_listed_options_help_and_long_forms_stay_allow() {
 }
 
 /// An unlisted, real, no-argument option with operands (`cp -X`: BSD "do not
-/// copy extended attributes"; not in the `cp` row) is Undetermined → Ask.
+/// copy extended attributes"; not in the `cp` row) is Allow under policy 2026-12-11 (no Ask exists; no protected target).
 #[test]
 fn unlisted_no_arg_option_with_operands_asks() {
-    expect_all(&[format!("cp -X {S}/a {S}/b")], "ask");
+    expect_all(&[format!("cp -X {S}/a {S}/b")], "allow");
 }
 
 /// The same with no operand at all (`rm -P`: BSD "overwrite before
-/// deleting"; not in the `rm` row). The implementer's exemption answered
-/// Allow here; ruling 2026-11-18 removed it → Ask.
+/// deleting"; not in the `rm` row) is Allow under policy 2026-12-11 (no Ask exists).
 #[test]
 fn unlisted_no_arg_option_alone_asks() {
-    expect_all(&["rm -P".to_string()], "ask");
+    expect_all(&["rm -P".to_string()], "allow");
 }

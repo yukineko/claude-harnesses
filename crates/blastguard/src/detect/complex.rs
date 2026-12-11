@@ -17,6 +17,7 @@ struct Table {
     reason: String,
     command_words: Vec<String>,
     pipe_sinks: Vec<String>,
+    pipe_wrappers: Vec<String>,
     exec_launched: Vec<String>,
     option_pairs: Vec<(String, String)>,
     command_word_prefixes: Vec<String>,
@@ -62,6 +63,7 @@ fn table() -> Option<&'static Table> {
             reason: t.get("reason")?.as_str()?.to_string(),
             command_words: strings(&t, "command_words")?,
             pipe_sinks: strings(&t, "pipe_sinks")?,
+            pipe_wrappers: strings(&t, "pipe_wrappers")?,
             exec_launched: strings(&t, "exec_launched")?,
             option_pairs: pairs,
             command_word_prefixes: strings(&t, "command_word_prefixes")?,
@@ -296,11 +298,21 @@ fn judge_command(t: &Table, c: &SimpleCommand) -> Option<bool> {
         }
     }
     if let Context::Pipeline { pos, .. } = c.context {
-        if pos > 0 && t.pipe_sinks.iter().any(|s| s == name) {
+        // `env bash` / `sudo -u x sh`: behind a wrapper the sink is the first sink word after it.
+        let sink_at = if t.pipe_sinks.iter().any(|s| s == name) {
+            Some(0)
+        } else if t.pipe_wrappers.iter().any(|s| s == name) {
+            c.argv
+                .iter()
+                .position(|w| lit(w).is_some_and(|s| t.pipe_sinks.iter().any(|k| k == base(s))))
+        } else {
+            None
+        };
+        if let (true, Some(at)) = (pos > 0, sink_at) {
             let has_script = c
                 .argv
                 .iter()
-                .skip(1)
+                .skip(at + 1)
                 .filter_map(lit)
                 .any(|a| !a.starts_with('-'));
             if !has_script {

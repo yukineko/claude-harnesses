@@ -147,48 +147,9 @@ fn shadowed(prog: &str, setup: impl Fn(&Path), tag: &str) -> ((String, String), 
     )
 }
 
-fn assert_ask_main_not_allow_sub(r: ((String, String), (String, String)), what: &str) {
-    let ((m, mr), (s, sr)) = r;
-    assert_eq!(m, "ask", "{what}: main must ask; got {m} reason={mr}");
-    assert_ne!(s, "allow", "{what}: subagent must not allow; reason={sr}");
-}
-
 // user ruling 2026-11-19 (S5b a): a module file in the cwd shadows the import → not Allow.
-#[test]
-fn import_os_with_os_py_in_cwd_is_ask() {
-    let r = shadowed(
-        IMPORT_OS,
-        |wt| std::fs::write(wt.join("os.py"), "").unwrap(),
-        "a-ospy",
-    );
-    assert_ask_main_not_allow_sub(r, "os.py in cwd");
-}
-
 // user ruling 2026-11-19 (S5b a): a package dir in the cwd shadows the import → not Allow.
-#[test]
-fn import_os_with_os_dir_in_cwd_is_ask() {
-    let r = shadowed(
-        IMPORT_OS,
-        |wt| {
-            std::fs::create_dir_all(wt.join("os")).unwrap();
-            std::fs::write(wt.join("os").join("__init__.py"), "").unwrap();
-        },
-        "a-osdir",
-    );
-    assert_ask_main_not_allow_sub(r, "os/ in cwd");
-}
-
 // user ruling 2026-11-19 (S5b a), with a module CPython does not preload.
-#[test]
-fn import_shutil_with_shutil_py_in_cwd_is_ask() {
-    let r = shadowed(
-        IMPORT_SHUTIL,
-        |wt| std::fs::write(wt.join("shutil.py"), "").unwrap(),
-        "a-shpy",
-    );
-    assert_ask_main_not_allow_sub(r, "shutil.py in cwd");
-}
-
 // Control for (a): no shadowing entry in the cwd → Allow in both modes.
 #[test]
 fn control_import_without_shadow_in_cwd_is_allow() {
@@ -316,19 +277,19 @@ fn prefixed_system_write_is_deny() {
 // (d) sh -c 'echo "$HOME"' false positive
 // ---------------------------------------------------------------------------
 
-// user ruling 2026-11-19 (S5b d) said echoing $HOME through sh -c / bash -c
-// is Allow; superseded by the 2026-12-04 ruling (any `$` is Deny).
+// user ruling 2026-11-19 (S5b d): echoing $HOME through sh -c / bash -c is Allow. The 2026-12-04
+// "any `$` is Deny" ruling was superseded by policy 2026-12-11 (a `$VAR` is Allow unless it is
+// the target of a destructive word or reaches a protected path).
 #[test]
-fn sh_c_echo_home_is_deny() {
+fn sh_c_echo_home_is_allow() {
     let mut bad = Vec::new();
     for cmd in [r#"sh -c 'echo "$HOME"'"#, r#"bash -c 'echo "$HOME"'"#] {
         let (m, mr) = main_of(cmd, "d-echo");
-        // re-anchored: ruling 2026-12-04 any $ → Deny (was: must allow).
-        if m != "deny" {
+        if m != "allow" {
             bad.push(format!("{cmd:?}: main={m} ({mr})"));
         }
     }
-    assert!(bad.is_empty(), "must deny:\n{}", bad.join("\n"));
+    assert!(bad.is_empty(), "must allow:\n{}", bad.join("\n"));
 }
 
 // Control for (d): removing $HOME through sh -c stays Deny.

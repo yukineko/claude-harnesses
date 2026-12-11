@@ -1630,3 +1630,18 @@ reason = "section 0 (2026-12-11): what is removed is clear, so `git rm` of named
 path = "crates/blastguard/src/detect/fileops/git_variants.rs"
 doc = "docs/specs/blastguard.md"
 reason = "Repeated git global options (--work-tree / --git-dir) moved out of fileops/write_targets.rs (file-growth cap); same git_write_target_verdict contract as that file."
+
+[[spec]]
+path = "crates/blastguard/src/detect/embedded_shell.rs"
+doc = "docs/specs/blastguard-policy.md"
+reason = "Section 0 (rulings 2026-12-11), step 1: a program the line literally hands to a shell (heredoc / here-string body, sh -c and eval literals, echo LIT | sh, <(echo LIT), behind env / sudo) is judged as a command typed with the same cwd; a heredoc whose reader is not a shell stays data."
+
+[[spec]]
+path = "crates/blastguard/src/detect/physical_dotdot.rs"
+doc = "docs/specs/blastguard-policy.md"
+reason = "Section 0 (rulings 2026-12-11), step 1: LINK/../x is read as the kernel does (symlink followed before ..) and that reading is judged beside the spelled one; a Deny of either is the line's Deny."
+
+[[spec]]
+path = "crates/blastguard/src/embedded_overlay.rs"
+doc = "docs/specs/blastguard-policy.md"
+reason = "Section 0 (rulings 2026-12-11), step 1: runs the whole pipeline over each program a line hands to a shell and over the physical LINK/../x reading; any Deny wins."

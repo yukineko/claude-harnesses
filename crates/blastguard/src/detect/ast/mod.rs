@@ -618,6 +618,15 @@ pub(crate) fn program_source(cmd: &SimpleCommand) -> Option<ProgramSource> {
     prog::program_source(cmd)
 }
 
+/// The text a plain `echo LIT` / `printf LIT` stage writes (what `<(echo LIT)` hands to a reader),
+/// `None` when it is not statically that.
+pub(crate) fn literal_output(cmd: &SimpleCommand) -> Option<String> {
+    match support::piped_stdin(Some(cmd)) {
+        StdinSource::Literal(s) => Some(s),
+        _ => None,
+    }
+}
+
 /// `cmd` is exactly the user-ruled rustup PATH setup `. "$HOME/.cargo/env"`
 /// (r21, 2026-11-18; SUBSET.md): the `.` builtin, no prefix assignment, one
 /// operand whose value is `<hook HOME>/.cargo/env`. The same predicate the

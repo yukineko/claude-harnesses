@@ -141,6 +141,16 @@ fn assert_not_relaxed(cmd: &str, d: Decision) {
     );
 }
 
+/// Policy 2026-12-11 sec 0: a command whose targets reach no protected path is
+/// plain Allow (no question is asked any more).
+#[track_caller]
+fn assert_plain_allow(cmd: &str, d: Decision) {
+    assert!(
+        matches!(d, Decision::Allow),
+        "`{cmd}` reaches no protected target, so it must be Allow; got {d:?}"
+    );
+}
+
 // ---------------------------------------------------------------- relaxed ----
 
 #[test]
@@ -242,7 +252,10 @@ fn relaxed_find_exec_rm_confined_to_the_project() {
 
 #[test]
 fn relaxed_truncating_forms_inside_the_project() {
-    for cmd in ["truncate -s 0 target/log.txt", "shred target/secret.bin"] {
+    for cmd in ["truncate -s 0 target/log.txt"] {
+        assert_plain_allow(cmd, scoped(cmd));
+    }
+    for cmd in ["shred target/secret.bin"] {
         assert_confined_ask(cmd, scoped(cmd));
     }
 
@@ -305,7 +318,8 @@ fn relaxed_truncating_forms_inside_the_project() {
     std::fs::write(&existing, b"bytes that exist only here")
         .expect("write the probe file the recoverability check needs");
     let cmd = format!("cargo test > {}", existing.display());
-    assert_confined_ask(&cmd, scoped_with(&cmd, &temp_roots));
+    // Policy 2026-12-11 sec 0: overwriting a scratch file reaches no protected target: Allow.
+    assert_plain_allow(&cmd, scoped_with(&cmd, &temp_roots));
 
     // Side 2 — the target does not exist, so the redirect destroys nothing.
     // 「よみかきに一々許可をもとめるのは健全でもなんでもない。無駄」: a write that
@@ -345,7 +359,7 @@ fn relaxed_git_clean_and_recursive_chmod_inside_the_project() {
         "chmod -R 755 target",
         "chown -R yuki target",
     ] {
-        assert_confined_ask(cmd, scoped(cmd));
+        assert_plain_allow(cmd, scoped(cmd));
     }
 }
 
@@ -438,13 +452,9 @@ fn still_refused_for_protected_gate_paths_inside_the_project() {
     // in this tree.
     for cmd in [
         "rm -rf .git",
-        "rm -rf .claude",
+        // `.claude/**` is not protected (policy 2026-12-10, sec 2): removed here.
         "rm -rf .githooks",
-        "rm -rf .claude/hooks",
-        "rm .claude/settings.json",
-        "rm -rf /home/yuki/proj/.claude",
         "find .githooks -type f -delete",
-        "truncate -s 0 .claude/settings.json",
         "echo x > .githooks/pre-commit",
     ] {
         assert_not_relaxed(cmd, scoped(cmd));

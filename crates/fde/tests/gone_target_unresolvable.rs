@@ -10,8 +10,8 @@
 //! former root, command not naming the root) containing a word the gate
 //! cannot resolve (`$VAR`, backticks, unquoted globs, braces, `~user`,
 //! unterminated quotes, canonicalization errors) is denied: decision `deny`,
-//! exit 2, and the permissionDecisionReason contains the literal
-//! `! fde forget`. Fully resolvable unrelated commands stay allowed, and with
+//! exit 2, and the permissionDecisionReason guides removal by Ask approval
+//! (`fde forget --by-ask`), never a bang command (ruling 2026-12-11). Fully resolvable unrelated commands stay allowed, and with
 //! no target (or only a present ratified target) unresolvable words stay allowed.
 
 mod common;
@@ -126,8 +126,8 @@ fn assert_denied_with_forget_hint(out: &Output, what: &str) {
     );
     assert_eq!(code(out), Some(2), "{what}: deny exits 2: {}", show(out));
     assert!(
-        deny_reason(out).contains("! fde forget"),
-        "{what}: reason must contain `! fde forget`: {}",
+        deny_reason(out).contains("fde forget --by-ask") && !deny_reason(out).contains("! fde"),
+        "{what}: reason must guide `fde forget --by-ask`, not a bang command (ruling 2026-12-11): {}",
         show(out)
     );
 }

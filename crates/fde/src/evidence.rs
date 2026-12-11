@@ -196,8 +196,11 @@ use crate::target::ResolvedTarget;
 
 /// Schema version of the ledger file as written now (records carry `head` /
 /// `dirty`).
-const SCHEMA: u32 = 2;
-/// The earlier ledger schema (records without `head` / `dirty`), still read.
+const SCHEMA: u32 = 3;
+/// Schema 2 (records have `head` / `dirty` but no `confinement`), still read.
+/// A record without `confinement` stays without it (reported as 不明).
+const PRE_CONFINEMENT_SCHEMA: u32 = 2;
+/// The earliest ledger schema (records without `head` / `dirty`), still read.
 const LEGACY_SCHEMA: u32 = 1;
 const LEDGER_FILE: &str = "evidence.json";
 
@@ -248,6 +251,11 @@ struct Record {
     /// present only together with `head` / `dirty`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     ratified_head: Option<String>,
+    /// `outside` / `undetected` ([`crate::sandbox_cfg::Confinement`]), written
+    /// from schema 3 on. `None` for a record written before: its confinement
+    /// is unknown, never read as inside or outside.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    confinement: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
@@ -349,8 +357,24 @@ fn read_ledger(path: &Path) -> Determination<Ledger> {
         }
         Determination::Undetermined(why) => return Determination::Undetermined(why),
     };
+    if let Some((i, c)) = ledger
+        .records
+        .iter()
+        .enumerate()
+        .find_map(|(i, r)| r.confinement.as_deref().map(|c| (i, c)))
+        .filter(|(_, c)| {
+            ledger.schema != SCHEMA || crate::sandbox_cfg::Confinement::parse(c).is_none()
+        })
+    {
+        return Determination::undetermined(format!(
+            "evidence ledger {} is corrupt: record #{i} has confinement {c:?} (schema {}; \
+             schema {SCHEMA} allows only \"outside\" / \"undetected\", earlier schemas none)",
+            path.display(),
+            ledger.schema
+        ));
+    }
     match ledger.schema {
-        SCHEMA => {
+        SCHEMA | PRE_CONFINEMENT_SCHEMA => {
             for (i, rec) in ledger.records.iter().enumerate() {
                 let well_formed = match (&rec.head, rec.dirty, &rec.ratified_head) {
                     (Some(h), Some(_), Some(r)) => {
@@ -373,6 +397,9 @@ fn read_ledger(path: &Path) -> Determination<Ledger> {
                     ));
                 }
             }
+            // A schema 2 ledger is rewritten as schema 3 on the next write; its
+            // records keep no confinement (unknown, not inside).
+            ledger.schema = SCHEMA;
         }
         LEGACY_SCHEMA => {
             if let Some(i) = ledger
@@ -638,21 +665,7 @@ fn ratified(
     target: &ResolvedTarget,
     state_dir: &Path,
 ) -> Result<(RatifiedSpec, Vec<String>), Verdict> {
-    let spec = match ratify::observe(target, state_dir) {
-        Determination::Known(Observed::Ratified(s)) => s,
-        Determination::Known(Observed::Unratified { reason }) => {
-            return Err(Verdict::violation(format!(
-                "refused: target {} is not ratified ({reason}); evidence is only recorded \
-                 against a ratified spec",
-                target.root.display()
-            )))
-        }
-        Determination::Undetermined(why) => return Err(why.into_verdict()),
-    };
-    match requirement_ids(&spec) {
-        Determination::Known(ids) => Ok((spec, ids)),
-        Determination::Undetermined(why) => Err(why.into_verdict()),
-    }
+    forward::ratified_with(target, state_dir, false)
 }
 
 /// The recorded ratification head and dirty flag of `spec`. A legacy
@@ -1031,6 +1044,7 @@ fn remove_private_tmp(dir: &Path) -> std::io::Result<()> {
 fn run_confined(
     cmd: &str,
     root: &Path,
+    extra: &[PathBuf],
     env: &dyn Fn(&str) -> Option<std::ffi::OsString>,
 ) -> Determination<boundary::CommandOutput> {
     let private = match make_private_tmp() {
@@ -1038,9 +1052,9 @@ fn run_confined(
         Determination::Undetermined(why) => return Determination::Undetermined(why),
     };
     #[cfg(target_os = "linux")]
-    let out = run_in_bwrap(cmd, root, &private, env);
+    let out = run_in_bwrap(cmd, root, &private, extra, env);
     #[cfg(not(target_os = "linux"))]
-    let out = run_in_sandbox(cmd, root, &private, env);
+    let out = run_in_sandbox(cmd, root, &private, extra, env);
     if let Err(e) = remove_private_tmp(&private) {
         warn(&format!(
             "could not remove the private TMPDIR {} of the evidence CMD: {e}",
@@ -1056,12 +1070,16 @@ fn run_in_sandbox(
     cmd: &str,
     root: &Path,
     private: &Path,
+    extra: &[PathBuf],
     env: &dyn Fn(&str) -> Option<std::ffi::OsString>,
 ) -> Determination<boundary::CommandOutput> {
-    let set = match allow_set(root, private, env) {
+    let mut set = match allow_set(root, private, env) {
         Determination::Known(s) => s,
         Determination::Undetermined(why) => return Determination::Undetermined(why),
     };
+    // N5: the human-configured `extra_write_paths` (already normalised). The
+    // macOS profile side is compile-checked only, not observed on Linux.
+    set.extend(extra.iter().cloned().map(Writable::Subpath));
     let prof = match profile(&set) {
         Determination::Known(p) => effective_profile(p),
         Determination::Undetermined(why) => return Determination::Undetermined(why),
@@ -1106,6 +1124,7 @@ fn run_in_sandbox(
     let mut c = Command::new(&exec);
     c.arg("-p").arg(&prof).arg("/bin/sh").arg("-c").arg(cmd);
     build(&mut c);
+    forward::cmd_launching();
     boundary::run_with_timeout(&mut c, CMD_TIMEOUT)
 }
 
@@ -1118,15 +1137,15 @@ use bwrap::run_in_bwrap;
 
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 #[track_caller]
-fn confined(cmd: &str, root: &Path) -> Determination<boundary::CommandOutput> {
-    run_confined(cmd, root, &|k| std::env::var_os(k))
+fn confined(cmd: &str, root: &Path, extra: &[PathBuf]) -> Determination<boundary::CommandOutput> {
+    forward::harness_guard(|| run_confined(cmd, root, extra, &|k| std::env::var_os(k)))
 }
 
 /// Neither macOS nor Linux: there is no confinement launcher, so `cmd` is not
 /// run. This path is compile-checked only; it has not been observed running.
 #[cfg(not(any(target_os = "macos", target_os = "linux")))]
 #[track_caller]
-fn confined(cmd: &str, _root: &Path) -> Determination<boundary::CommandOutput> {
+fn confined(cmd: &str, _root: &Path, _extra: &[PathBuf]) -> Determination<boundary::CommandOutput> {
     Determination::undetermined(format!(
         "the evidence CMD {cmd:?} was not run: its write confinement needs macOS \
          sandbox-exec or Linux bubblewrap, and this host is neither"
@@ -1141,13 +1160,13 @@ fn confined(cmd: &str, _root: &Path) -> Determination<boundary::CommandOutput> {
 /// nor Linux — is `Undetermined` and `cmd` is not run (Linux: bwrap instead of
 /// sandbox-exec, see the module docs).
 #[track_caller]
-fn run_cmd(cmd: &str, root: &Path) -> Determination<boundary::CommandOutput> {
-    let out = match confined(cmd, root) {
+fn run_cmd(cmd: &str, root: &Path, extra: &[PathBuf]) -> Determination<boundary::CommandOutput> {
+    let out = match confined(cmd, root, extra) {
         Determination::Known(o) => o,
         Determination::Undetermined(why) => return Determination::Undetermined(why),
     };
     if matches!(out.code(), 126 | 127) {
-        let tail: String = out.stderr().chars().take(400).collect();
+        let tail = forward::one_line(&out.stderr().chars().take(400).collect::<String>());
         return Determination::undetermined(format!(
             "the shell could not execute {cmd:?} (exit {}); nothing was tested. stderr: {}",
             out.code(),
@@ -1182,7 +1201,7 @@ pub fn record(
     target: &ResolvedTarget,
     state_dir: &Path,
 ) -> Verdict {
-    let (spec, reqs) = match ratified(target, state_dir) {
+    let (spec, reqs) = match forward::ratified_with(target, state_dir, true) {
         Ok(x) => x,
         Err(v) => return v,
     };
@@ -1198,6 +1217,9 @@ pub fn record(
         ));
     }
     if !reqs.iter().any(|r| r == req) {
+        forward::spec_signal(&format!(
+            "{req:?} is not a requirement of the ratified spec"
+        ));
         return Verdict::violation(format!(
             "refused: {req:?} is not a requirement of the ratified spec {} (requirements: {})",
             spec.path.display(),
@@ -1228,6 +1250,68 @@ pub fn record(
         }
         Determination::Undetermined(why) => return why.into_verdict(),
     }
+    // N5 / R4: the target's `[env]` is validated first (its refusal keeps the N4
+    // prefix), then `[sandbox]`: extra_write_paths, the outside detection of
+    // CMD, and the delegated-epoch rule. Any failure runs no CMD and records
+    // nothing; an unreadable config is a refusal, never "no config".
+    if let Err(r) = crate::env_run::load(state_dir, &target.state_key) {
+        eprintln!("{} {}", crate::env_run::PREFIX, r.0);
+        return Verdict::undetermined(format!(
+            "{} not recorded for {req}: the environment is not ready; the command was not run",
+            kind.label()
+        ));
+    }
+    let sandbox = match crate::sandbox_cfg::load(state_dir, &target.state_key) {
+        Ok(c) => c,
+        Err(r) => {
+            return Verdict::undetermined(format!(
+                "{} not recorded for {req}: the sandbox config is unusable: {}",
+                kind.label(),
+                r.0
+            ))
+        }
+    };
+    let extra_paths = match sandbox.resolve_extra_paths(state_dir) {
+        Ok(p) => p,
+        Err(r) => {
+            return Verdict::undetermined(format!(
+                "{} not recorded for {req}: {}; the command was not run",
+                kind.label(),
+                r.0
+            ))
+        }
+    };
+    let confinement = sandbox.detect(cmd);
+    if spec.delegated.is_some()
+        && (confinement == crate::sandbox_cfg::Confinement::Outside || sandbox.has_env())
+        && !sandbox.any_allow_delegated()
+    {
+        return Verdict::undetermined(format!(
+            "{} not recorded for {req}: this ratification was delegated and the command (or the \
+             target's [env]) can write outside the confinement, but target.toml has no \
+             `allow_delegated = true` ([env] or [sandbox]) set by a human; the command was not run",
+            kind.label()
+        ));
+    }
+
+    // N4: bring the target's environment up (outside the confinement) after the
+    // ratification / requirement / ledger checks, before the RED->GREEN order
+    // check (an env that is down must be reported as such for every kind) and
+    // before observing HEAD/dirty. A refusal runs no CMD and records no evidence.
+    if let Err(r) = crate::env_run::before_cmd(
+        &kind.label().to_lowercase(),
+        req,
+        &target.root,
+        state_dir,
+        &target.state_key,
+    ) {
+        eprintln!("{} {}", crate::env_run::PREFIX, r.0);
+        return Verdict::undetermined(format!(
+            "{} not recorded for {req}: the environment is not ready; the command was not run",
+            kind.label()
+        ));
+    }
+
     if let Some(why) =
         precondition_unmet(kind, req, cmd, &ledger, &spec.fingerprint, &ratified_head)
     {
@@ -1258,7 +1342,7 @@ pub fn record(
         }
     };
 
-    let out = match run_cmd(cmd, &target.root) {
+    let out = match run_cmd(cmd, &target.root, &extra_paths) {
         Determination::Known(o) => o,
         Determination::Undetermined(why) => return why.into_verdict(),
     };
@@ -1292,16 +1376,16 @@ pub fn record(
         Kind::Green | Kind::Pass => code == 0,
     };
     if !matches_kind {
-        let tail: String = out.stderr().chars().take(400).collect();
+        forward::forward_cmd_output(&out);
         let want = match kind {
             Kind::Red => "a non-zero exit",
             Kind::Green | Kind::Pass => "exit 0",
         };
         return Verdict::violation(format!(
-            "{} not recorded for {req}: {cmd:?} exited {code}, but {} needs {want}. stderr: {}",
+            "{} not recorded for {req}: {cmd:?} exited {code}, but {} needs {want}; the tail of \
+             its output is forwarded above",
             kind.label(),
-            kind.label(),
-            if tail.is_empty() { "<empty>" } else { &tail }
+            kind.label()
         ));
     }
 
@@ -1344,9 +1428,16 @@ pub fn record(
         head: Some(head),
         dirty: Some(dirty),
         ratified_head: Some(ratified_head),
+        confinement: Some(confinement.as_str().to_owned()),
     });
     match state::write_json_atomic(&path, &ledger) {
-        Determination::Known(()) => Verdict::from_findings(Vec::new()),
+        Determination::Known(()) => {
+            if kind != Kind::Red {
+                // R3: a recorded success resets the classify counter of `req`.
+                crate::classify::reset_on_success(state_dir, &target.state_key, req);
+            }
+            Verdict::from_findings(Vec::new())
+        }
         Determination::Undetermined(why) => why.into_verdict(),
     }
 }
@@ -1429,165 +1520,11 @@ pub fn verify(target: &ResolvedTarget, state_dir: &Path) -> Verdict {
     ))
 }
 
-/// The rendered report and its completion verdict.
-///
-/// `text` is printed in every determined case, including an unratified
-/// target. `verdict` is never `Undetermined` (an undetermined report is a
-/// [`Determination::Undetermined`] with no text at all):
-///
-/// * `Clean` — ratified, and **every** requirement of the ratified spec is
-///   RED then GREEN (no open RED).
-/// * `Violation` — determined not done, with a reason naming why: the target
-///   is unratified (not registered, registered but not ratified, spec changed
-///   since ratification), or some requirement is unresolved (RED without
-///   GREEN), unmeasured (no evidence) or PASS-only (named).
-#[derive(Debug)]
-pub struct Report {
-    /// The human-readable report.
-    pub text: String,
-    /// Whether the report shows the target done (see the type docs).
-    pub verdict: Verdict,
-}
-
-/// Render a human-readable report of `target`'s ratification and evidence,
-/// with its completion verdict (see [`Report`]).
-///
-/// `Known` for a ratified target with a readable ledger on the ratified
-/// history, and also for a target that is determined not ratified (the text
-/// then says so, evaluates no evidence, and the verdict is `Violation`).
-/// `Undetermined` — never an empty or partial report — for an unreadable
-/// store/spec/ledger, an inconsistent ledger, a spec with zero requirements,
-/// or the history rule (module docs, "History") violated or undecidable
-/// (incl. a legacy ratification without a recorded HEAD).
-///
-/// The text shows the ratification head with `clean` / `dirty`, the current
-/// target HEAD, and per requirement the kind, head and `clean` / `dirty` of
-/// each counted record.
-#[track_caller]
-pub fn report(target: &ResolvedTarget, state_dir: &Path) -> Determination<Report> {
-    if let Determination::Known(Observed::Unratified { reason }) =
-        ratify::observe(target, state_dir)
-    {
-        let text = format!(
-            "fde report: target {}\nratification: UNRATIFIED ({reason})\n\
-             evidence: not evaluated (no ratified spec to judge it against)",
-            target.root.display()
-        );
-        let verdict = Verdict::violation(format!(
-            "report: not done: target {} is unratified ({reason})",
-            target.root.display()
-        ));
-        return Determination::known(Report { text, verdict });
-    }
-    let (spec, ev) = match evaluated(target, state_dir) {
-        Determination::Known(x) => x,
-        Determination::Undetermined(why) => return Determination::Undetermined(why),
-    };
-    let history = match check_history(target, &spec, &ev) {
-        Determination::Known(h) => h,
-        Determination::Undetermined(why) => return Determination::Undetermined(why),
-    };
-    let tree = |dirty: bool| if dirty { "dirty" } else { "clean" };
-    let mut out = format!(
-        "fde report: target {}\nratification: ratified spec {} (fingerprint {})\n\
-         ratified at HEAD {} ({})\ncurrent HEAD: {}\nrequirements: {}\n",
-        target.root.display(),
-        spec.path.display(),
-        spec.fingerprint,
-        history.ratified,
-        tree(history.ratified_dirty),
-        history.current,
-        ev.states.len()
-    );
-    // A delegated ratification states its grounds in one place: assumptions,
-    // the verifier's findings, the rationale and the open items. When they
-    // cannot be shown (stored verdict missing / altered) the whole report is
-    // undetermined, never a report without the grounds.
-    if let Some(d) = &spec.delegated {
-        match crate::delegate::grounds(state_dir, &target.state_key, &spec.path, &spec.bytes, d) {
-            Determination::Known(g) => {
-                out.push_str(&g);
-            }
-            Determination::Undetermined(why) => return Determination::Undetermined(why),
-        }
-    }
-    for ((id, st), recs) in ev.states.iter().zip(&ev.records) {
-        let mut line = match st {
-            ReqState::GreenAfterRed { cmds } => format!("  {id}: RED then GREEN (cmd {cmds:?})"),
-            ReqState::Pass { cmds } => {
-                format!("  {id}: PASS, already conforming (cmd {cmds:?})")
-            }
-            ReqState::Unresolved { open } => {
-                format!("  {id}: RED recorded, GREEN missing (cmd {open:?})")
-            }
-            ReqState::Unmeasured => format!("  {id}: no evidence recorded"),
-        };
-        if !recs.is_empty() {
-            // `check_history` has refused every counted record without a
-            // head or dirty flag, so both are present here.
-            let at: Vec<String> = recs
-                .iter()
-                .map(|r| match (&r.head, r.dirty) {
-                    (Some(h), Some(d)) => format!("{} at {h} ({})", r.kind.label(), tree(d)),
-                    _ => format!("{} at unknown HEAD", r.kind.label()),
-                })
-                .collect();
-            line.push_str(&format!("; records: {}", at.join(", ")));
-        }
-        out.push_str(&line);
-        out.push('\n');
-    }
-    let ids_where = |f: fn(&ReqState) -> bool| -> String {
-        let ids: Vec<&str> = ev
-            .states
-            .iter()
-            .filter(|(_, st)| f(st))
-            .map(|(id, _)| id.as_str())
-            .collect();
-        if ids.is_empty() {
-            "(none)".to_owned()
-        } else {
-            ids.join(", ")
-        }
-    };
-    out.push_str(&format!(
-        "unresolved (RED without GREEN): {}\n",
-        ids_where(|s| matches!(s, ReqState::Unresolved { .. }))
-    ));
-    out.push_str(&format!(
-        "unmeasured (no evidence): {}\n",
-        ids_where(|s| matches!(s, ReqState::Unmeasured))
-    ));
-    let complete = ev.states.iter().filter(|(_, st)| st.complete()).count();
-    out.push_str(&format!(
-        "complete: {complete} of {} requirement(s)",
-        ev.states.len()
-    ));
-    if ev.stale > 0 {
-        out.push_str(&format!(
-            "\nignored: {} record(s) from an earlier ratification (different spec fingerprint \
-             or ratification HEAD)",
-            ev.stale
-        ));
-    }
-    let not_red_green: Vec<String> = ev
-        .states
-        .iter()
-        .filter_map(|(id, st)| incomplete_reason(id, st))
-        .collect();
-    let verdict = if not_red_green.is_empty() {
-        Verdict::from_findings(Vec::new())
-    } else {
-        Verdict::violation(format!(
-            "report: not done for {}: {} of {} requirement(s) are not verified RED then GREEN: {}",
-            target.root.display(),
-            not_red_green.len(),
-            ev.states.len(),
-            not_red_green.join("; ")
-        ))
-    };
-    Determination::known(Report { text: out, verdict })
-}
+mod report;
+pub use report::report;
+mod forward;
+mod next;
+pub use next::phases;
 
 /// Test-only overrides of the confinement (spec R8: none of this exists in a
 /// release build, so no env var or flag can change or skip the confinement).
@@ -1916,7 +1853,7 @@ mod confine_tests {
             ("RUSTUP_HOME", rh.clone()),
             ("CARGO_TARGET_DIR", td.clone()),
         ]);
-        let run = |cmd: &str| match run_confined(cmd, &root, &env) {
+        let run = |cmd: &str| match run_confined(cmd, &root, &[], &env) {
             Determination::Known(o) => o.code(),
             Determination::Undetermined(why) => panic!("{}", why.as_str()),
         };
@@ -1935,7 +1872,7 @@ mod confine_tests {
         fs::create_dir_all(home.join(".cargo/registry")).unwrap();
         fs::create_dir_all(home.join(".cargo/bin")).unwrap();
         let env = env_of(vec![("HOME", home.clone())]);
-        let run = |cmd: &str| match run_confined(cmd, &root, &env) {
+        let run = |cmd: &str| match run_confined(cmd, &root, &[], &env) {
             Determination::Known(o) => o.code(),
             Determination::Undetermined(why) => panic!("{}", why.as_str()),
         };

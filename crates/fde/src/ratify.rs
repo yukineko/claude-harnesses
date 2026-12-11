@@ -64,6 +64,9 @@ use crate::delegate::{self, Delegation, RatifyMode};
 use crate::state;
 use crate::target::ResolvedTarget;
 
+/// Phrase of the `Unratified` reason when the spec changed after ratification
+/// (`fde evidence` turns it into the R3 spec-signal).
+pub(crate) const SPEC_CHANGED: &str = "changed since ratification";
 /// Schema version of `registration.json`.
 const SCHEMA: u32 = 1;
 /// Schema version of `ratification.json` as written now (with `head` /
@@ -72,7 +75,7 @@ const RATIFICATION_SCHEMA: u32 = 2;
 /// The earlier `ratification.json` schema (no `head` / `dirty`), read as
 /// [`Provenance::Legacy`].
 const LEGACY_RATIFICATION_SCHEMA: u32 = 1;
-const REGISTRATION_FILE: &str = "registration.json";
+pub(crate) const REGISTRATION_FILE: &str = "registration.json";
 const RATIFICATION_FILE: &str = "ratification.json";
 
 /// Ratification state of a target, as observed.
@@ -106,6 +109,41 @@ struct Registration {
     /// answer — such a target is never treated as another repo's).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     repo: Option<PathBuf>,
+    /// Unix seconds of `fde begin` (N12). Absent (older fde) or of any other
+    /// JSON type (a string, a negative number, ...) reads as `None`, which
+    /// never expires the registration (see [`UNRATIFIED_TTL`]).
+    #[serde(
+        default,
+        deserialize_with = "lenient_u64",
+        skip_serializing_if = "Option::is_none"
+    )]
+    registered_at: Option<u64>,
+    /// Canonical git top-level of the cwd of `fde begin` (N12): the project
+    /// that registered the target. Absent (older fde, or begin ran outside a
+    /// git work tree) means the project cannot be determined, so the gate
+    /// never lets the model forget the registration (human-only).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    registered_from: Option<PathBuf>,
+    /// Why `registered_from` is absent when begin could not determine the
+    /// project (recorded, not swallowed; informational only — the gate's
+    /// decision depends on `registered_from` alone).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    registered_from_undetermined: Option<String>,
+}
+
+/// An unratified registration with no evidence older than this has expired:
+/// the gate no longer guards it and `fde status` says `失効` (N12). Ratified
+/// or evidenced registrations never expire.
+pub const UNRATIFIED_TTL: std::time::Duration = std::time::Duration::from_secs(24 * 60 * 60);
+
+/// `Some(n)` only for a JSON non-negative integer; every other value (or
+/// type) reads as `None` instead of making the whole registration unreadable.
+fn lenient_u64<'de, D>(d: D) -> Result<Option<u64>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    let v = <serde_json::Value as serde::Deserialize>::deserialize(d)?;
+    Ok(v.as_u64())
 }
 
 /// `ratification.json` of either schema: `head` / `dirty` are present in
@@ -551,11 +589,27 @@ pub fn begin(target: &ResolvedTarget, spec: &Path, state_dir: &Path) -> Verdict 
         Determination::Known(p) => p,
         Determination::Undetermined(why) => return why.into_verdict(),
     };
+    let (from_project, from_why) = match std::env::current_dir() {
+        Ok(c) => match crate::git::show_toplevel(&c) {
+            Determination::Known(p) => (Some(p), None),
+            Determination::Undetermined(why) => (None, Some(why.to_string())),
+        },
+        Err(e) => (None, Some(format!("cwd unreadable: {e}"))),
+    };
     let reg = Registration {
         schema: SCHEMA,
         root: target.root.clone(),
         spec,
         repo: Some(repo),
+        registered_at: std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .ok()
+            .map(|d| d.as_secs()),
+        // Outside a git work tree (or cwd unreadable) the project is not
+        // determined: recorded as absent, which keeps `fde forget`
+        // human-only for this registration (restrictive side).
+        registered_from: from_project.clone(),
+        registered_from_undetermined: from_why,
     };
     match state::write_json_atomic(&dir.join(REGISTRATION_FILE), &reg) {
         Determination::Known(()) => recorded(),
@@ -686,6 +740,22 @@ pub fn ratify_delegated(target: &ResolvedTarget, verdict: &Path, state_dir: &Pat
             delegate::config_path(state_dir, &target.state_key).display(),
             delegate::MODE_DELEGATED
         ));
+    }
+    // R4: a target that can write outside the confinement by configuration
+    // ([env] / [sandbox].outside_commands) needs a human's allow_delegated. A
+    // configuration that cannot be read is a refusal, never "no such section".
+    match crate::sandbox_cfg::load(state_dir, &target.state_key) {
+        Ok(cfg) => {
+            if let Err(r) = cfg.check_delegable() {
+                return delegate::refuse(r.0);
+            }
+        }
+        Err(r) => {
+            return delegate::refuse(format!(
+                "the target config cannot be read for the delegation check: {}",
+                r.0
+            ))
+        }
     }
     let reg = match read_registration(target, state_dir) {
         Determination::Known(Some(r)) => r,
@@ -942,7 +1012,7 @@ pub fn observe(target: &ResolvedTarget, state_dir: &Path) -> Determination<Obser
     if current != rat.fingerprint {
         return Determination::known(Observed::Unratified {
             reason: format!(
-                "spec {} changed since ratification (fingerprint {} now {current})",
+                "spec {} {SPEC_CHANGED} (fingerprint {} now {current})",
                 reg.spec.display(),
                 rat.fingerprint
             ),
@@ -955,4 +1025,103 @@ pub fn observe(target: &ResolvedTarget, state_dir: &Path) -> Determination<Obser
         provenance,
         delegated: rat.delegated.map(Box::new),
     }))
+}
+
+/// Whether the registration file of `target` has no ratification next to it
+/// and no evidence: `Known(true)` only when both are determined (no
+/// `ratification.json`; ledger `records` empty or the ledger absent;
+/// `env-runs.json` `runs` empty or the file absent). `Known(false)` when
+/// either exists; `Undetermined` when a file cannot be read or parsed.
+fn unratified_without_evidence(state_dir: &Path, key: &str) -> Determination<bool> {
+    let dir = state::target_dir(state_dir, key);
+    match std::fs::symlink_metadata(dir.join(RATIFICATION_FILE)) {
+        Ok(_) => return Determination::known(false),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+        Err(e) => return Determination::undetermined(format!("cannot stat the ratification: {e}")),
+    }
+    for (file, field) in [
+        ("evidence.json", "records"),
+        (crate::env_run::RUNS_FILE, "runs"),
+    ] {
+        let path = dir.join(file);
+        let bytes = match std::fs::read(&path) {
+            Ok(b) => b,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => continue,
+            Err(e) => {
+                return Determination::undetermined(format!("cannot read {}: {e}", path.display()))
+            }
+        };
+        let list = serde_json::from_slice::<serde_json::Value>(&bytes)
+            .ok()
+            .and_then(|v| v.get(field).and_then(|l| l.as_array().map(Vec::len)));
+        match list {
+            Some(0) => {}
+            Some(_) => return Determination::known(false),
+            None => {
+                return Determination::undetermined(format!(
+                    "{} is not the expected JSON (no `{field}` list)",
+                    path.display()
+                ))
+            }
+        }
+    }
+    Determination::known(true)
+}
+
+/// Whether the registration of `target` has expired (N12): unratified, zero
+/// evidence, and `registered_at` more than [`UNRATIFIED_TTL`] in the past.
+/// A missing / non-integer / future `registered_at` does not expire. Callers
+/// treat everything but `Known(true)` as not expired (guarded).
+#[track_caller]
+pub fn is_expired(target: &ResolvedTarget, state_dir: &Path) -> Determination<bool> {
+    let reg = match read_registration(target, state_dir) {
+        Determination::Known(Some(r)) => r,
+        Determination::Known(None) => return Determination::known(false),
+        Determination::Undetermined(why) => return Determination::Undetermined(why),
+    };
+    let at = match reg.registered_at {
+        Some(a) => a,
+        None => return Determination::known(false),
+    };
+    match unratified_without_evidence(state_dir, &target.state_key) {
+        Determination::Known(true) => {}
+        Determination::Known(false) => return Determination::known(false),
+        Determination::Undetermined(why) => return Determination::Undetermined(why),
+    }
+    let now = match std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH) {
+        Ok(d) => d.as_secs(),
+        Err(e) => return Determination::undetermined(format!("clock before the epoch: {e}")),
+    };
+    Determination::known(now > at && now - at > UNRATIFIED_TTL.as_secs())
+}
+
+/// Whether the model may run `fde forget` on `target` from `cwd` (canonical)
+/// (N12): `Known(true)` only when all three are determined — unratified,
+/// zero evidence, and `cwd` inside `registered_from` or inside the target
+/// root. `Known(false)` = determined no; `Undetermined` (including a
+/// registration lacking `registered_from`) is a deny for the caller.
+#[track_caller]
+pub fn self_forget_allowed(
+    target: &ResolvedTarget,
+    state_dir: &Path,
+    cwd: &Path,
+) -> Determination<bool> {
+    let reg = match read_registration(target, state_dir) {
+        Determination::Known(Some(r)) => r,
+        Determination::Known(None) => {
+            return Determination::undetermined("the target has no registration")
+        }
+        Determination::Undetermined(why) => return Determination::Undetermined(why),
+    };
+    match unratified_without_evidence(state_dir, &target.state_key) {
+        Determination::Known(true) => {}
+        Determination::Known(false) => return Determination::known(false),
+        Determination::Undetermined(why) => return Determination::Undetermined(why),
+    }
+    match reg.registered_from {
+        Some(from) => Determination::known(cwd.starts_with(from) || cwd.starts_with(&target.root)),
+        None => Determination::undetermined(
+            "the registration records no registering project (registered_from)",
+        ),
+    }
 }

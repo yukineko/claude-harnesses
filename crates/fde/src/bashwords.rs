@@ -40,6 +40,21 @@ struct Word {
     glob: bool,
 }
 
+/// How the gate scopes an unresolvable word (N10, docs/DESIGN-fde-autonomous-run.md).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Unres {
+    /// `$VAR`, substitution, brace, dangling backslash, unterminated quote:
+    /// nothing ties the word to the cwd, so from a cwd outside a target it is
+    /// out of scope for that target.
+    Other,
+    /// A glob (or extglob opener) confined to the cwd subtree that the gate
+    /// cannot expand exactly; it can only reach a symlink under the cwd.
+    CwdGlob,
+    /// Cannot be confined to the cwd (absolute / `~` / `..` / dot-leading
+    /// glob, `=`, `~user`, unusable `~`): always undetermined.
+    Escaping,
+}
+
 /// What one word of the command can be turned into.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum WordPath {
@@ -52,7 +67,8 @@ pub enum WordPath {
     /// into `pattern` as backslash-escaped literals.
     Glob { spelled: String, pattern: String },
     /// The gate cannot resolve this word; `why` names the word.
-    Unresolvable { why: String },
+    /// `kind` says how the gate scopes the unresolvable word (N10).
+    Unresolvable { why: String, kind: Unres },
 }
 
 /// Lex `command` and turn every word into path candidates (see the module
@@ -62,6 +78,7 @@ pub fn word_paths(command: &str, home: Option<&str>) -> Vec<WordPath> {
         Ok(w) => w,
         Err(partial) => {
             return vec![WordPath::Unresolvable {
+                kind: Unres::Other,
                 why: format!(
                     "the Bash command has an unterminated quote in `{partial}`, so the fde gate \
                      cannot resolve its words"
@@ -76,6 +93,7 @@ pub fn word_paths(command: &str, home: Option<&str>) -> Vec<WordPath> {
     if let Some(what) = shell_state_word(&words) {
         if ["!(", "@(", "+("].iter().any(|p| command.contains(p)) {
             out.push(WordPath::Unresolvable {
+                kind: Unres::CwdGlob,
                 why: format!(
                     "the Bash command uses `{what}` and an extglob opener (`!(`, `@(`, `+(`), \
                      which the fde gate cannot expand, so it cannot show the command stays clear \
@@ -87,6 +105,7 @@ pub fn word_paths(command: &str, home: Option<&str>) -> Vec<WordPath> {
     for w in &words {
         if let Some(c) = w.expansion {
             out.push(WordPath::Unresolvable {
+                kind: Unres::Other,
                 why: format!(
                     "the Bash word `{}` contains `{c}` (an expansion, substitution, glob or \
                      brace, or a dangling backslash), which the fde gate cannot resolve to a path",
@@ -98,6 +117,7 @@ pub fn word_paths(command: &str, home: Option<&str>) -> Vec<WordPath> {
         if w.glob {
             out.push(match shell_state_word(&words) {
                 Some(what) => WordPath::Unresolvable {
+                    kind: Unres::CwdGlob,
                     why: format!(
                         "the Bash word `{}` is a glob but the command also uses `{what}`, which \
                          can change how or where the shell expands it, so the fde gate cannot \
@@ -127,6 +147,7 @@ pub fn word_paths(command: &str, home: Option<&str>) -> Vec<WordPath> {
                     path,
                 }),
                 Err(why) => out.push(WordPath::Unresolvable {
+                    kind: Unres::Escaping,
                     why: format!(
                         "the Bash word `{}` {why}, so the fde gate cannot resolve it to a path",
                         w.spelled
@@ -201,7 +222,8 @@ fn has_inexact_class(chars: &[(char, bool)]) -> bool {
 /// an absolute path), and no glob component starting with `.` (bash may let
 /// `.*` match `..`).
 fn glob_word(w: &Word) -> WordPath {
-    let no = |what: &str| WordPath::Unresolvable {
+    let no = |what: &str, kind: Unres| WordPath::Unresolvable {
+        kind,
         why: format!(
             "the Bash word `{}` is a glob that {what}, so the fde gate cannot show it stays \
              clear of the target",
@@ -211,13 +233,16 @@ fn glob_word(w: &Word) -> WordPath {
     let bad_component =
         |comp: &str, comp_glob: bool| comp == ".." || (comp_glob && comp.starts_with('.'));
     if matches!(w.chars.first(), Some(&('/', _)) | Some(&('~', false))) {
-        return no("is absolute or starts with `~`");
+        return no("is absolute or starts with `~`", Unres::Escaping);
     }
     if w.chars.iter().any(|&(c, q)| c == '=' && !q) {
-        return no("contains `=`");
+        return no("contains `=`", Unres::Escaping);
     }
     if has_inexact_class(&w.chars) {
-        return no("has a bracket class the gate cannot expand exactly");
+        return no(
+            "has a bracket class the gate cannot expand exactly",
+            Unres::CwdGlob,
+        );
     }
     let mut pattern = String::new();
     let mut comp = String::new();
@@ -225,7 +250,7 @@ fn glob_word(w: &Word) -> WordPath {
     for &(c, q) in &w.chars {
         if c == '/' {
             if bad_component(&comp, comp_glob) {
-                return no("has a `..` or dot-leading glob component");
+                return no("has a `..` or dot-leading glob component", Unres::Escaping);
             }
             comp.clear();
             comp_glob = false;
@@ -242,7 +267,7 @@ fn glob_word(w: &Word) -> WordPath {
         pattern.push(c);
     }
     if bad_component(&comp, comp_glob) {
-        return no("has a `..` or dot-leading glob component");
+        return no("has a `..` or dot-leading glob component", Unres::Escaping);
     }
     WordPath::Glob {
         spelled: w.spelled.clone(),
@@ -368,7 +393,7 @@ mod tests {
             .into_iter()
             .map(|w| match w {
                 WordPath::Literal { path, .. } => path,
-                WordPath::Unresolvable { why } => format!("!{why}"),
+                WordPath::Unresolvable { why, .. } => format!("!{why}"),
                 WordPath::Glob { pattern, .. } => format!("glob:{pattern}"),
             })
             .collect()

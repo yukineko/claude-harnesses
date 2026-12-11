@@ -118,6 +118,15 @@ bwrap・probe の失敗も CMD を実行せず何も記録せず exit 2。**bwra
   人間が現在の HEAD で再批准すること。**前進したコミットで再批准した場合も以前の証跡は判定から外れる**ことに注意。
   同じ HEAD での再批准では epoch は変わらず、記録は数えられ続ける。この「再批准は以前の証跡を捨てる」挙動は
   2026-11-04 のユーザー裁定で現状維持と決まった。
+- **例外: spec のバイトが変わった再批准**(spec fde-change、人間の裁定 「失敗の記録だけ引き継ぐ」)。要件ごとの fingerprint
+  (要件の表全体 + `[spec] id` + その要件が依存する `assumptions` の表〈`assumptions = [...]` で宣言、無ければ全仮定〉の SHA-256)を
+  前回の批准と比べ、変わっていない要件が残り、かつ 1 つ以上の要件が変更・追加・削除されたときだけ、変わっていない要件の
+  **RED** を新しい epoch へ引き継ぐ(RED の head H が、前回の批准 HEAD ≤ H ≤ 今回の批准 HEAD を満たすものだけ。台帳は書き換えず、
+  引き継いだ台帳位置を `ratification.json` の `carried` に書く)。GREEN / PASS は引き継がず、同じ CMD の GREEN を現在のコードで
+  取り直す。判定できないもの(前回の批准が読めない・fingerprint が無い/不正・新しい spec が読めない・履歴の比較に失敗)は
+  変更扱い(`fde ratify` は `changed (cannot decide: 理由)` と出力)。コメント・空行・順序だけの変更は同じ spec の再批准と
+  同じ(全記録が外れる)。`fde report` は引き継いだ記録の位置・元の批准 fingerprint・変更/追加/削除された要件を出し、
+  `fde deliver` は同じ EV ID のまま「引き継ぎ」の印を付ける。最終確認は引き継がれず `待ち` に戻る。
 - **CMD は HEAD を動かしてはならない**(2026-11-04 のユーザー裁定)。`evidence red|green|pass` は CMD の直前に観測した
   HEAD を CMD の終了直後(終了ステータスの判定より前)にもう一度観測し、読めない・少しでも違う(後退・前進・その他)
   なら 2 で何も記録しない。前進・観測不能も拒否することは 2026-11-05 のユーザー裁定で承認された: 記録の HEAD が CMD の結果が
@@ -266,7 +275,7 @@ ratify = "delegated-reversible"   # モデルが fde ratify --delegated を実�
 ### 最終確認(S6)
 
 委任批准の target は、`fde report` が exit 0(批准済みかつ全要件 RED→GREEN)でも、人間が答えるまで report に
-`最終確認: 待ち (理由...)` の行が出る(report が終わっていないときは出さない。人間が批准した target には出ない)。
+`最終確認: 待ち (理由...)` の行が出る(`済` は report が終わったときだけ。再批准で同意が無効になった未完了の report も `待ち` を出す。人間が批准した target には出ない)。
 エージェントは AskUserQuestion で、質問文に `[fde-accept:<state_key>:<spec の sha256>]` を含め、承認の選択肢をちょうど `同意する` にして聞く。
 `fde ask-record`(PostToolUse hook)が批准の承認と同じ検査(AskUserQuestion のみ・モデルが事前記入した answers は不可・
 `tool_input.answers` が無い・空の payload でも transcript の証明が要る・回答の質問文が transcript の tool_use の質問と一致・

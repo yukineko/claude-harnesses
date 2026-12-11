@@ -14,6 +14,9 @@ pub(crate) struct ViewRecord {
     pub dirty: bool,
     /// The ledger's `confinement` field, unparsed.
     pub confinement: Option<String>,
+    /// For a RED carried over from an earlier ratification (spec fde-change):
+    /// the first 8 hex digits of the spec fingerprint it was recorded under.
+    pub carried: Option<String>,
 }
 
 /// The ledger judged exactly as `fde report` judges it (same `evaluated`, same
@@ -66,6 +69,13 @@ pub(crate) fn delivery_view(target: &ResolvedTarget, state_dir: &Path) -> Determ
                 head,
                 dirty,
                 confinement: rec.confinement.clone(),
+                carried: at.carried_from.as_ref().map(|_| {
+                    spec.carried
+                        .iter()
+                        .find(|c| c.index == at.index)
+                        .map(|c| c.fingerprint.chars().take(8).collect::<String>())
+                        .unwrap_or_default()
+                }),
             });
         }
         reqs.push((id.clone(), out));

@@ -78,7 +78,14 @@ allowed-tools: Task, Bash, Read, Write, Edit, Grep, Glob, AskUserQuestion
    書き換えをすると、記録は「批准した履歴の上」に無くなり、`fde evidence red|green|pass|verify` と `fde report` は
    exit 2 になる。そうなったら止めて人間に聞く。人間が現在の HEAD で再批准(`fde ratify`)すると新しい証跡 epoch に
    なり、以前の記録は残るが無視される(`fde report` の `ignored:` 行に件数が出る)ので、全要件の RED / GREEN / PASS を
-   記録し直す。前進したコミットで再批准した場合も以前の証跡は判定から外れる(2026-11-04 のユーザー裁定で現状維持)。
+   記録し直す。**同じバイトの spec** を前進したコミットで再批准した場合も以前の証跡は判定から外れる(2026-11-04 のユーザー裁定で現状維持)。
+   **例外(A3。人間の裁定 「失敗の記録だけ引き継ぐ」)**: spec のバイトが変わった再批准で、変わっていない要件が 1 つ以上ある
+   とき、変わっていない要件の **RED だけ**が新しい epoch に引き継がれる(批准時 HEAD からの前進上にあるものだけ)。
+   その要件の GREEN は引き継がれない: 同じ CMD の GREEN を新しい epoch の現在のコードで取り直す(RED は要らない)。変わった・
+   追加された要件は RED → GREEN をやり直す。要件が変わったかは、要件ごとの fingerprint(要件の表全体と、その要件が依存する
+   `assumptions` の表の SHA-256)の比較で決まり、判定できなければ変わったとみなす。コメント・空行・順序だけの変更は
+   要件が変わらないので、同じ spec の再批准(全記録が外れる)と同じ扱いになる。`fde ratify` が要件ごとの分類を出力し、
+   `fde report` / `deliver` は引き継いだ記録に印を付ける。引き継ぎは最終確認(同意)を引き継がない: 再批准後は `最終確認: 待ち` に戻る。
    同じ HEAD での再批准なら記録は数えられ続ける。旧版の fde が書いた `ratified_head` の無い記録が残っている場合は
    再批准しても 2 のままなので、人間に聞く。
    修正はコミットとして積む(merge / fast-forward / 新規コミット)。ただしコミットは **CMD の外**で行う:
@@ -109,6 +116,8 @@ allowed-tools: Task, Bash, Read, Write, Edit, Grep, Glob, AskUserQuestion
      (`statement` / `basis` / `reversible` / `blocking`)。人間の判断が無いと進めない仮定は `blocking = true` にする
      (委任批准は blocking が 1 つでも残ると拒否される)。
    - 出力: `<dir>/specs/<spec-id>.toml`(specforge Spec IR TOML: `[spec] id`、`[[requirement]]` の `id` / `statement` / `acceptance`)。
+     各 `[[requirement]]` には、その要件が依存する仮定の id を `assumptions = ["A1", ...]` と**宣言する**(任意だが、省くと
+     「全仮定に依存する」とみなされ、仮定を 1 つ直すだけで全要件が変更扱いになり、証跡の引き継ぎが効かない)。
    - specforge が非 0 で終わった・spec ファイルが出ない・sentinel(`.specforge-pending`)が立った場合は、
      **rigor 未達は exit 13(非 0)**。止まった理由は仮定で埋められるなら仮定として spec に書いて(blocking は
      `blocking = true`)再実行する。仮定でも埋められない(不可逆・外部仕様の確定・解消不能な矛盾)ものだけ、

@@ -15,12 +15,25 @@
 //! judges those.
 
 use super::ast::{analyze, literal_output, program_source, Analysis, ProgramSource, StdinSource};
-use super::ast::{Quoting, RedirOp, RedirTarget, SimpleCommand, Value, Word};
+use super::ast::{Context, Quoting, RedirOp, RedirTarget, SimpleCommand, Value, Word};
 
 const SHELLS: [&str; 5] = ["bash", "sh", "zsh", "dash", "ksh"];
 const SOURCERS: [&str; 2] = ["source", "."];
-const WRAPPERS: [&str; 9] = [
-    "env", "sudo", "doas", "exec", "nohup", "command", "time", "timeout", "nice",
+const WRAPPERS: [&str; 14] = [
+    "env",
+    "sudo",
+    "doas",
+    "exec",
+    "nohup",
+    "command",
+    "time",
+    "timeout",
+    "nice",
+    "caffeinate",
+    "setsid",
+    "stdbuf",
+    "ionice",
+    "arch",
 ];
 
 fn base(s: &str) -> &str {
@@ -93,8 +106,13 @@ fn dash_c_operand(argv: &[Word]) -> Option<&Word> {
         if t.starts_with('-') && !t.starts_with("--") && t.contains('c') {
             return argv.get(i + 1);
         }
-        if !t.starts_with('-') {
+        if !t.starts_with('-') && !t.starts_with('+') {
             return None;
+        }
+        // `-o pipefail` / `-euo pipefail` / `+O extglob`: a cluster ending in `o` or `O` takes the
+        // next word as its argument, which is not the program.
+        if t.len() > 1 && !t.starts_with("--") && (t.ends_with('o') || t.ends_with('O')) {
+            i += 1;
         }
         i += 1;
     }
@@ -106,7 +124,19 @@ fn writer_text(inner: &str) -> Option<String> {
     let Analysis::Known(s) = analyze(inner) else {
         return None;
     };
-    let [only] = s.commands.as_slice() else {
+    // Commands inside a substitution of the echo's own words (`echo "$(date)"`) are text of the
+    // program, not a second writer: the one command left is the echo.
+    let outer: Vec<&SimpleCommand> = s
+        .commands
+        .iter()
+        .filter(|c| {
+            !matches!(
+                c.context,
+                Context::CommandSubstitution | Context::ProcessSubstitution
+            )
+        })
+        .collect();
+    let [only] = outer.as_slice() else {
         return None;
     };
     if let Some(text) = literal_output(only) {

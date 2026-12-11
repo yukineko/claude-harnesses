@@ -607,28 +607,34 @@ fn recursive_rm_in_main_checkout(cmd: &str, cwd: Option<&str>) -> bool {
         }
         let mut j = i + 1;
         let mut recursive = false;
+        let mut dry_run = false;
         let mut operands: Vec<&str> = Vec::new();
         while j < w.len() && !ends(&w[j]) {
             let x = w[j].as_str();
             if x.starts_with("--") {
                 recursive |= x == "--recursive";
+                dry_run |= x == "--dry-run";
             } else if x.starts_with('-') && x.len() > 1 {
                 recursive |= x.contains(['r', 'R']);
+                dry_run |= x.contains('n');
             } else {
                 operands.push(x);
             }
             j += 1;
         }
+        // `git rm -n` / `--dry-run` lists what it would remove and deletes nothing.
+        let git_dry_run = dry_run && i > 0 && w[i - 1] == "git";
         i = j;
-        if !recursive {
+        if !recursive || git_dry_run {
             continue;
         }
         for o in operands {
             let o = ungap(o);
             let o = o.as_str();
-            if o.contains(['$', '*', '?', '[', '{', '~', '`']) || o.starts_with('/') {
+            if o.contains(['$', '{', '~', '`']) || o.starts_with('/') {
                 continue;
             }
+            let has_glob = o.contains(['*', '?', '[']);
             let mut norm = std::path::PathBuf::new();
             for part in std::path::Path::new(cwd).join(o).components() {
                 match part {
@@ -658,7 +664,33 @@ fn recursive_rm_in_main_checkout(cmd: &str, cwd: Option<&str>) -> bool {
             if let Ok(rel) = norm.strip_prefix(&root) {
                 let top = rel.components().next().map(|c| c.as_os_str().to_owned());
                 if let Some(top) = top {
-                    if top != "target" && root.join(&top).exists() {
+                    let name = top.to_string_lossy();
+                    if name.contains(['*', '?', '[']) {
+                        // A glob in the first component (`rm -r 'sr*'`): any entry of the
+                        // checkout root it matches is removed; a pattern that cannot be compiled
+                        // is undetermined, so the restrictive side.
+                        match globset::Glob::new(&name) {
+                            Ok(g) => {
+                                let m = g.compile_matcher();
+                                // A directory that cannot be listed, or an entry that cannot be
+                                // read, is undetermined: the restrictive side.
+                                let hit = match harness_core::boundary::read_dir_entries(&root) {
+                                    harness_core::verdict::Determination::Known(entries) => {
+                                        entries.iter().any(|p| {
+                                            p.file_name().is_some_and(|n| {
+                                                n != "target" && m.is_match(std::path::Path::new(n))
+                                            })
+                                        })
+                                    }
+                                    harness_core::verdict::Determination::Undetermined(_) => true,
+                                };
+                                if hit {
+                                    return true;
+                                }
+                            }
+                            Err(_) => return true,
+                        }
+                    } else if !has_glob && top != "target" && root.join(&top).exists() {
                         return true;
                     }
                 }

@@ -174,13 +174,21 @@ fn text_danger(t: &Table, cmd: &str, unreadable: bool) -> bool {
         .flat_map(|s| s.split("||"))
     {
         let toks = text_tokens(seg);
-        let verb = toks.iter().any(|w| {
+        let verb_at = toks.iter().position(|w| {
             let b = base(w);
             t.write_verbs.iter().any(|v| v == b)
                 && (b != "git" || toks.iter().any(|x| t.git_write.iter().any(|g| g == x)))
         });
-        if verb && toks.iter().any(|w| is_protected(t, w)) {
-            return true;
+        // The verb's own spelling (`/usr/local/bin/node`) is where the program lives, not a
+        // protected place it writes to: it is not the protected token of its own command.
+        if let Some(at) = verb_at {
+            if toks
+                .iter()
+                .enumerate()
+                .any(|(i, w)| i != at && is_protected(t, w))
+            {
+                return true;
+            }
         }
         // a redirect is a write too: `> /etc/x`
         if seg.contains('>')
@@ -309,12 +317,12 @@ fn judge_command(t: &Table, c: &SimpleCommand) -> Option<bool> {
             None
         };
         if let (true, Some(at)) = (pos > 0, sink_at) {
-            let has_script = c
-                .argv
-                .iter()
-                .skip(at + 1)
-                .filter_map(lit)
-                .any(|a| !a.starts_with('-'));
+            let has_script = c.argv.iter().skip(at + 1).any(|w| match lit(w) {
+                Some(a) => !a.starts_with('-'),
+                // `node <(echo hi)`: the program is the file the substitution names, stdin is
+                // not read as the program. Any other word the text leaves open may be empty.
+                None => w.raw.starts_with("<("),
+            });
             if !has_script {
                 return Some(true); // a bare sink runs its stdin
             }

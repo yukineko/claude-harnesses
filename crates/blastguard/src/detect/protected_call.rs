@@ -901,6 +901,13 @@ pub(super) fn protected_real_parent_undetermined(ctx: &Ctx<'_>, path: &str) -> O
 /// are different recurring failures and want different signatures.
 pub(super) fn protected_disarm_deny(ctx: &Ctx<'_>, action: &str, path: &str) -> Option<Decision> {
     let hit = |p: &str| exclude::is_protected_path(p) && !ctx.in_worktree_checkout(p);
+    // An operand of a verb whose operands were re-expressed against the tracked cwd
+    // (`cd .githooks && rm ../src/f` arrives as `src/f`) is joined onto THAT base, not the raw one.
+    let based = Ctx {
+        raw_base: ctx.base_for(action).map(str::to_string),
+        ..ctx.clone()
+    };
+    let ctx = &based;
     if hit_any_spelling(ctx, path, hit)
         || matches!(real_parent_judge(ctx, path, hit), RealParent::Hit)
     {

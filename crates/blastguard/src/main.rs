@@ -1071,7 +1071,7 @@ fn rejudge_commands(
     }
     let Some(cmd) = cmd else { return decision };
     let pieces = match std::panic::catch_unwind(|| {
-        blastguard::project_policy::simple_command_texts(cmd, &input.cwd)
+        blastguard::project_policy::judgeable_command_texts(cmd, &input.cwd)
     }) {
         Ok(p) => p,
         Err(_) => {
@@ -1116,7 +1116,12 @@ fn rejudge_commands(
         // A piece that reads a variable depends on a binding earlier on the line: its
         // "undetermined variable" Deny is the whole line's to give; any other Deny stands.
         if let Decision::Deny(reason) = &resolved {
-            if !reason.contains("値が決まらない変数") {
+            // (`dd of=$F` says the same in the device tier's words.)
+            if !reason.contains("値が決まらない変数")
+                && !reason.contains(
+                    "the target is a variable or substitution the line does not determine",
+                )
+            {
                 return resolved;
             }
         }

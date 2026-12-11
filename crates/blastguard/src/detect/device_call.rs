@@ -425,7 +425,15 @@ pub(super) fn dd_device(rest: &[&str], ctx: &Ctx<'_>) -> Option<Decision> {
     if !of.undetermined && devices.is_empty() {
         return None;
     }
-    Some(match absolute_detail(&devices, of.undetermined) {
+    // A determined device AND a word the line leaves open: the device is the harm, not the
+    // variable, so the reason must not read as "only a variable" (the per-command re-judge hands
+    // that case to the whole line, which binds it).
+    let detail = if of.undetermined && !devices.is_empty() {
+        Some("a further word of the command is a variable or substitution the line does not determine".to_string())
+    } else {
+        absolute_detail(&devices, of.undetermined)
+    };
+    Some(match detail {
         Some(detail) => judge(&facts_of(
             class::DEVICE_ABSOLUTE,
             format!("dd of= writes raw bytes over a device and {detail}"),

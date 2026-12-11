@@ -245,6 +245,9 @@ pub struct PolicyCmd {
     pub write_targets: Vec<WordVal>,
     /// Names bound by prefix assignments (`GIT_DIR=x git status`, or `X=v` alone).
     pub assignment_names: Vec<String>,
+    /// The cwd the command runs in when the text determines it (after a literal `cd`);
+    /// undetermined otherwise (also when no `cd` applies: the hook's own cwd).
+    pub cwd: harness_core::verdict::Determination<String>,
 }
 
 /// [`expand_command`] with write-redirect targets kept apart from read redirects. Same parse,
@@ -267,6 +270,14 @@ pub fn policy_commands(src: &str, env: &HookEnv) -> Result<Vec<PolicyCmd>, Expan
                 argv: c.argv.iter().map(|w| word_val(&w.value)).collect(),
                 argv_raw: c.argv.iter().map(|w| w.raw.clone()).collect(),
                 assignment_names: c.assignments.iter().map(|(n, _)| n.clone()).collect(),
+                cwd: match &c.cwd {
+                    super::Value::Literal(p) => {
+                        harness_core::verdict::Determination::known(p.clone())
+                    }
+                    super::Value::Undetermined(why) => {
+                        harness_core::verdict::Determination::undetermined(why.clone())
+                    }
+                },
                 write_targets: c
                     .redirects
                     .iter()

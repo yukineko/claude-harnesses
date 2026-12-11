@@ -178,13 +178,28 @@ pub const PIECES_OVERFLOW: &str = "\u{0}overflow";
 /// of it). Duplicates are dropped and the list is capped. Empty when the line cannot be read.
 pub fn simple_command_texts(cmd: &str, cwd: &str) -> Vec<String> {
     let mut out = Vec::new();
-    collect_command_texts(cmd, &hook_env(cwd), 0, &mut out);
+    collect_command_texts(cmd, &hook_env(cwd), 0, false, &mut out);
+    out
+}
+
+/// [`simple_command_texts`] for judging each piece on its own: a piece the line runs after a
+/// literal `cd` is prefixed with that `cd` (`cd '/a/b' && rm -rf build`), so a relative operand
+/// is placed where the shell runs it, not at the hook's cwd.
+pub fn judgeable_command_texts(cmd: &str, cwd: &str) -> Vec<String> {
+    let mut out = Vec::new();
+    collect_command_texts(cmd, &hook_env(cwd), 0, true, &mut out);
     out
 }
 
 /// The pieces of `cmd`, and (to a bounded depth) those of every literal `sh -c '...'` script it
 /// runs, so the redirections and quoting inside are read by the same parser.
-fn collect_command_texts(cmd: &str, env: &HookEnv, depth: usize, out: &mut Vec<String>) {
+fn collect_command_texts(
+    cmd: &str,
+    env: &HookEnv,
+    depth: usize,
+    with_cd: bool,
+    out: &mut Vec<String>,
+) {
     const CAP: usize = 64;
     let Ok(cmds) = policy_commands(cmd, env) else {
         return;
@@ -199,13 +214,25 @@ fn collect_command_texts(cmd: &str, env: &HookEnv, depth: usize, out: &mut Vec<S
             }
             break;
         }
-        let text = c.argv_raw.join(" ");
+        let mut text = c.argv_raw.join(" ");
+        // Undetermined cwd (no literal `cd`, or one the text cannot place): the piece keeps the
+        // hook's cwd, which is where the line-level judgement already placed it.
+        if let harness_core::verdict::Determination::Known(dir) = &c.cwd {
+            if with_cd
+                && depth == 0
+                && dir.starts_with('/')
+                && !dir.contains(['\'', '\n'])
+                && Some(dir.as_str()) != env.cwd.as_deref()
+            {
+                text = format!("cd '{dir}' && {text}");
+            }
+        }
         if !out.contains(&text) {
             out.push(text);
         }
         if depth < MAX_SHELL_C_DEPTH {
             if let Some(script) = shell_c_script(&c.argv) {
-                collect_command_texts(&script, env, depth + 1, out);
+                collect_command_texts(&script, env, depth + 1, with_cd, out);
             }
         }
     }

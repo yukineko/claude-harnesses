@@ -227,9 +227,19 @@ pub(super) fn is_system_harm_candidate(cmd: &str) -> bool {
 const MAX_PAYLOAD_NEST: usize = 6;
 
 fn candidate_at(cmd: &str, nest: usize) -> bool {
-    use super::ast::{Analysis, Value};
-    let Analysis::Known(script) = super::ast::analyze(cmd) else {
-        return true;
+    use super::ast::{Analysis, Cause, Value};
+    let script = match super::ast::analyze(cmd) {
+        Analysis::Known(s) => s,
+        // Over the parse limit (docs/specs/blastguard-policy.md section 0: a long line is not a
+        // Deny by its length): the text decides, by the danger it spells. A word that reaches a
+        // system directory, or an expansion the text cannot resolve, is a candidate.
+        Analysis::Undetermined(Cause::TooLong) => {
+            return cmd.contains(['$', '`'])
+                || cmd
+                    .split(|c: char| c.is_whitespace() || matches!(c, '\'' | '"'))
+                    .any(reaches_system_dir);
+        }
+        Analysis::Undetermined(_) => return true,
     };
     script.commands.iter().any(|c| {
         let cwd_hit = match &c.cwd {

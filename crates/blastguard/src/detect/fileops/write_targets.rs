@@ -636,6 +636,19 @@ fn explicit_file_operands(
             .then(|| super::git_rm::rm_named_files(args, cwd, named_files))
             .flatten();
     }
+    if sub == "stash" {
+        // list / show / drop / clear / create / store move stash entries and refs; none of them
+        // writes a file of the work tree.
+        if matches!(
+            args.first().copied(),
+            Some("list" | "show" | "drop" | "clear" | "create" | "store")
+        ) {
+            return Some(Vec::new());
+        }
+        return plain
+            .then(|| super::git_rm::stash_named_files(args, cwd, named_files))
+            .flatten();
+    }
     if sub != "checkout" && sub != "restore" {
         return None;
     }

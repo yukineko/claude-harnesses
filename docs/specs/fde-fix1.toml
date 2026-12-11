@@ -1,0 +1,399 @@
+# fde-fix1: 4 つの修正の要件仕様(spec 作成者の下書き。未批准・未登録)。
+# 書式: 1 文 1 行。長い文は途中で切らず、行を分けて書く(P10)。文字列は '''...''' (リテラル: 逆スラッシュを解釈しない)。
+#
+# 範囲外(意図して入れない):
+#   - deliver の parse_spec(statement 必須など)を begin に共有すること(A4)
+#   - gate が字句解析できない綴り(変数・コマンド置換・グロブ)で書かれた ask-record(A5)
+#   - transcript の偽造対策(A5)
+#   - fde resolve TARGET が登録済み・未批准の target で拒否される件(A2。skill は begin の前に実行する)
+#   - SKILL.md・gate.rs・ratify.rs の散文、version 3 点 lockstep、rollout(A10。受入基準ではない)
+
+[spec]
+id = "fde-fix1"
+title = "fde: gate と skill の食い違い・begin の spec 検査・ask-record の証明・forget の順序"
+status = "draft"
+provenance_commit = "d70da3d12"
+date = "2026-12-12"
+canon = ["crates/fde/skills/fde/SKILL.md#b2"]
+
+[[requirement]]
+id = "R1"
+statement = '''
+gate は `fde ratify --delegated --verdict FILE TARGET` を、TARGET を省いた形と同じ条件で許可する。
+skill (b2) はこの形(TARGET 付き)を文書化しているが、gate は TARGET の無い形しか許可しない。
+そのため cwd が target の外のセッションは委任批准できず、拒否理由は「人間に聞け」と言う。
+条件は今のままにする: コマンド全体が空白と安全文字だけで、語は fde ratify --delegated --verdict FILE [TARGET] だけ。
+FILE と TARGET は `-` で始まらない。連結・リダイレクト・置換・引用符・--spec・余分な語は今までどおり拒否する。
+許可されるのは、コマンドが触れる登録済み target がすべて委任批准の設定(target.toml が無い・ratify キーが無い・delegated-reversible)のときだけ。
+`ratify = "human"` の target、target.toml が読めない・不正な target に触れる場合は、今までどおり拒否する。
+TARGET は絶対パスでも cwd からの相対パスでもよく、cwd が target の外でも内でも同じ結果になる。
+skill が文書化するほかの単独呼び出し(TARGET 付きの status・report・run next・begin・ratify --by-ask・forget --by-ask、批准後の evidence と deliver)は、0.1.91 で許可されることを観測した。
+それらは変えず、回帰として固定する。
+'''
+acceptance = [
+  '''
+  登録済み・未批准の target(既定=委任)に対し、cwd を target の外にして `fde ratify --delegated --verdict V <絶対パス TARGET>` を gate に通すと allow(exit 0)になる。
+  同じ形を相対パスの TARGET でも allow になる。
+  ''',
+  '''
+  TARGET を省いた形(cwd が target の中)は引き続き allow になる。
+  ''',
+  '''
+  target.toml が `ratify = "human"` の target では TARGET 付きの形は deny(exit 2)で、理由に `fde ratify --by-ask` と人間への Ask が含まれる。
+  target.toml が壊れている target でも deny になる。
+  ''',
+  '''
+  次の形は引き続き deny になる: 末尾に `--spec S`、余分な語、`; echo`、`> f`、`$(...)`、引用符、TARGET が 2 つ、先頭が `-` の TARGET、`--delegated` の無い `fde ratify --verdict V TARGET`、`fde ratify TARGET`。
+  ''',
+  '''
+  gate が allow した文字列そのものを、cwd が target の外で実行すると成功する(linked worktree の target と有効な verdict を用意する。delegated_ratify.rs の fixture に倣う)。
+  実行後 `fde status TARGET` は exit 0 で、出力に `delegated` を含む。
+  ''',
+  '''
+  target の外にある symlink が `ratify = "human"` の target を指すとき、その symlink を TARGET にした `fde ratify --delegated --verdict V <symlink>` は deny になる。
+  対照として、同じ形の symlink が委任の target を指すなら allow になる。
+  ''',
+  '''
+  回帰: 未批准の target に対し、cwd が外で TARGET 付きの `fde status`・`fde report`・`fde run next`・`fde begin TARGET --spec S`・`fde ratify --by-ask`・`fde forget --by-ask` はすべて allow のまま。
+  批准後の `fde evidence verify TARGET` と `fde deliver TARGET --out D` も allow のまま。
+  cwd が外の `fde forget TARGET`(`--by-ask` 無し)は deny のまま。
+  ''',
+]
+canon = [
+  "crates/fde/skills/fde/SKILL.md:204 「出口は `fde ratify --delegated --verdict <FILE> [TARGET]`(**ちょうど 1 回の単独呼び出し**。gate が許可するのはこの形だけで、」",
+  '''crates/fde/src/gate.rs:765 「["fde", "ratify", "--delegated", "--verdict", path] if !path.starts_with('-')」''',
+  '''crates/fde/src/gate.rs:1400 「its spec must be ratified first: ask the human with AskUserQuestion」''',
+  '''crates/fde/src/gate.rs:733 「const ALLOWED_FDE_SUBCOMMANDS: &[&str] = &["status", "report", "begin"];」''',
+]
+falsifiable = true
+
+[[requirement]]
+id = "R2"
+statement = '''
+`fde begin [TARGET] --spec FILE` は、登録の前に FILE の内容を検査し、後段が拒否する spec は exit 2 で拒否して何も登録しない。
+今の begin は FILE が存在し通常ファイルで target の外にあることしか見ない。
+そのため TOML でない spec、[spec] id の無い spec、要件 ID が重複する spec も登録でき、ratify も通り、`fde evidence verify` で初めて exit 2 になる。
+検査は後段が実際に使う既存の関数をそのまま呼ぶ。begin 専用のコピーを作らない。
+呼ぶ関数は 3 つ: evidence の要件 ID 読み取り(requirement_ids)、delegate の read_assumptions、ask の spec_items。
+どれかが拒否したら begin は exit 2(判定不能。main.rs の表で begin の 2 は undetermined で、3 つの関数も不正な spec を Undetermined として返す)で、stderr にどの検査が何を拒んだかを出す。
+この変更で、begin が不正な spec を登録することを前提にしている既存のテストが壊れる(A11)。
+拒否した begin は、既存の登録・批准・証跡・承認ファイルを 1 バイトも変えない。
+受理される spec(上の 3 つが通る spec)の begin は今までどおり exit 0 で登録する。
+'''
+acceptance = [
+  '''
+  正例: [spec] id・要件 1 つ(id・statement・acceptance)の spec で begin は exit 0、登録される。続けて plain `fde ratify` と `fde evidence verify` は、spec の読み取り失敗(exit 2)にならず exit 1(証跡不足)になる。
+  ''',
+  '''
+  次の spec は begin が exit 2 になり、stderr に理由があり、state dir の中身が begin の前と同じ(registration.json が作られない): TOML でない・UTF-8 でない・[spec] id が無い・要件 ID が重複・要件 ID が空・要件 ID が `R 1`(英数字と . _ - 以外)・[[requirement]] も [[assumption]] も無い。
+  ''',
+  '''
+  [[assumption]] の statement が無い・blocking が無い・blocking が文字列、の spec も begin が exit 2 で何も登録しない。
+  ''',
+  '''
+  すでに登録・批准済みの target に、上のどれかの spec で begin しても exit 2 で、registration.json・ratification.json のバイト列が変わらず `fde status` は exit 0 のまま。
+  ''',
+  '''
+  基準線(0.1.91 で観測した 5 種。A1 の (4)): begin は exit 0、plain ratify は exit 0、TOML でない・[spec] id 無し・要件 ID 重複の 3 つは `fde evidence verify` が exit 2 になる。
+  begin が exit 2 を返し、かつ何も登録されないことを断言するテストは、実装前に落ちる(RED)。
+  ''',
+]
+canon = [
+  "crates/fde/src/ratify.rs:646 「if spec.starts_with(&target.root) {」",
+  "crates/fde/src/main.rs:31 「0 registered / 1 refused (spec missing, not a file, or inside the target) / 2 undetermined」",
+  "crates/fde/src/evidence.rs:287 「/// the bytes are not UTF-8 / not the expected TOML, an id is empty, or a」",
+  "crates/fde/src/delegate.rs:48 「//! reader elsewhere ignores them. A missing `statement` / `blocking`, a」",
+  "crates/fde/src/ask.rs:94 「pub fn spec_items(bytes: &[u8]) -> Determination<Vec<String>> {」",
+]
+falsifiable = true
+
+[[requirement]]
+id = "R3"
+statement = '''
+`fde ask-record` は、payload の `tool_input.answers` が無い・空のときも、非空のときと同じ transcript の証明を要求する。
+今は answers が非空のときだけ transcript を調べる。無い・空のときは何も調べず記録する。
+0.1.91 で観測: transcript_path も tool_use_id も無い payload(questions と tool_response.answers だけ)で、削除の承認が記録され、`fde forget --by-ask` が登録を消した。
+同じ経路は批准(批准する)と最終確認(同意する)にも通る。
+証明とは次の全部: payload の transcript_path が読める、tool_use_id と一致する assistant の AskUserQuestion tool_use の行がある、その入力に answers が無い(または空)、記録しようとする回答の質問文がその tool_use の input.questions の質問文のどれかと一致する。
+証明できない・判定できないときは何も記録しない(批准・最終確認・削除のどれでも)。hook は常に exit 0 で、stderr に記録しなかった理由を出す。
+この要件は「証明の無い payload」を記録しなくするだけで、transcript 自体が本物であることは確かめない(A5)。
+'''
+acceptance = [
+  '''
+  正例: transcript に tool_use_id 一致・answers 無し・質問文一致の tool_use がある payload は、批准・最終確認・削除のそれぞれで記録される。
+  この正例と、下の「質問文が一致しない payload」の反例は、`tool_input.answers` が非空の payload(実際の Claude Code の形)と、`tool_input.answers` が無い payload の両方で行う。
+  ''',
+  '''
+  tool_input.answers が無い payload で transcript_path も tool_use_id も無い場合は、批准・最終確認・削除のどれも記録されない(0.1.91 では記録される)。
+  ''',
+  '''
+  tool_input.answers が空のオブジェクトの payload でも、transcript が無ければ記録されない。
+  ''',
+  '''
+  transcript が読めない・tool_use_id が一致する行が無い・その tool_use の入力に answers が入っている、のいずれも記録されない。
+  ''',
+  '''
+  tool_response.answers の質問文が transcript の tool_use の質問文のどれとも一致しない payload は記録されない。
+  ''',
+  '''
+  どの場合も exit 0 で、記録されなかったときの stderr に理由がある。
+  承認ファイルが書かれていないことは、state dir の中身の比較で確かめる。
+  ''',
+]
+canon = [
+  '''crates/fde/src/ask.rs:237 「if !is_empty_answers(v.pointer("/tool_input/answers")) {」''',
+  "crates/fde/tests/ratify_by_ask_transcript.rs:12 「//! - `tool_input.answers` 無し/空 → 従来どおり記録する。」",
+  "crates/fde/src/ask.rs:27 「//! text is not detected by the gate.」",
+]
+falsifiable = true
+
+[[requirement]]
+id = "R4"
+statement = '''
+gate は、Bash コマンドの語を引用符とバックスラッシュを外して解決する既存の字句解析(bashwords)で読み、次の規則に当たるコマンドを拒否する。
+規則: 同じ単純コマンドの、実行されるプログラムの語の basename が `fde`(または `fde-` 始まり)で、その次の最初のオプションでない語が `ask-record` に解決する。
+実行されるプログラムの語とは、単純コマンドの最初の語から、次の固定の包み(wrapper)を読み飛ばした先の語である: `command`、`env`(NAME=VALUE の語を伴う)、`timeout`(期間の語を伴う)、`nohup`、`exec`、`xargs`、`nice`。
+それ以外の位置にある `fde` の語(例: `git -C <dir>/fde-x grep ask-record` の引数、`ls crates/fde ask-record`)は、この規則では拒否しない(読み取りだけのコマンドの誤検知を避けるため)。
+この検査は既存の文字列検査 `invokes_ask_record`(gate.rs:1218)の OR として加える。文字列検査は一切変えない(狭めると包まれた形を取りこぼす恐れがあるため)。
+引用符の中の `sh -c 'fde ask-record'` のように字句解析が語に分けない形は、文字列検査が拒否し続ける。
+現在 deny になる次の 4 つの形は deny のまま: `bash -c 'fde ask-record'`、`true && fde ask-record`、`(fde ask-record)`、`echo {} | fde ask-record`。
+今の検査は文字列 `ask-record` の直前が空白であることを要求するので、引用符やバックスラッシュで綴られた ask-record は検出されない。
+0.1.91 で観測(allow になった綴り): `fde 'ask-record'`、`fde "ask-record"`、`fde ask-rec''ord`、`fde ask-\record`、`f''de ask-record`。
+`fde ask-record` と、パス付き・`command`・`env`・連続空白・タブの綴りは deny になった。
+変数・コマンド置換・グロブで綴られた ask-record(例 `X=ask-record; fde $X`)は gate では語を解決できない。この要件は主張せず、R3 の証明を防御とする(A5)。
+`echo ask-record` のような裸の言及は今までどおり拒否しない。
+'''
+acceptance = [
+  '''
+  deny になる: `fde 'ask-record'`、`fde "ask-record"`、`fde ask-rec''ord`、`fde ask-\record`、`f''de ask-record`、`"fde" ask-record`、`/x/fde 'ask-record'`、`command fde "ask-record"`、`timeout 5 fde 'ask-record'`。
+  cwd は target の外で、target が登録されている場合とされていない場合の両方で確かめる。
+  ''',
+  '''
+  既存の検査で deny になるものの回帰(0.1.91 で deny を観測): `bash -c 'fde ask-record'`、`true && fde ask-record`、`(fde ask-record)`、`echo {} | fde ask-record`、`timeout 5 fde ask-record`。
+  これらは新しい検査を足したあとも deny のままである。
+  ''',
+  '''
+  deny の理由に `ask-record` が含まれる。
+  ''',
+  '''
+  正例(実装前に RED になるものと、偽 GREEN を防ぐ対照): 上の綴りのうち 1 つ以上は 0.1.91 で allow になる。
+  対照として `fde status TARGET`、`echo ask-record`、`grep ask-record file` は allow のまま。
+  追加の allow の対照(読み取りだけのコマンド): `git -C <dir>/fde-x grep ask-record`、`git -C crates/fde log -S ask-record`。どちらも 0.1.91 で allow を観測した。
+  新しい検査だけを見る対照なので、これらの allow は新しい検査が `fde` を引数の位置の語として拒否しないことを固定する。
+  素の `fde ask-record` は deny のまま。
+  ''',
+  '''
+  `X=ask-record; fde $X` は、このテストファイルの対象外であることをテストの先頭コメントに書く(allow か deny かを断言しない)。
+  ''',
+]
+canon = [
+  "crates/fde/src/gate.rs:1218 「fn invokes_ask_record(command: &str) -> bool {」",
+  "crates/fde/src/gate.rs:1229 「return false; // no whitespace between the word and the verb」",
+  "crates/fde/src/ask.rs:27 「//! text is not detected by the gate.」",
+]
+falsifiable = true
+
+[[requirement]]
+id = "R5"
+statement = '''
+`fde forget` は target.toml(人間の設定)を、移動・改名・削除・作り直しのどれもしない。
+今は state dir のディレクトリごと `.forgotten/` へ改名し、そのあと target.toml を作り直したディレクトリへ戻す。
+戻す段階で失敗すると、target.toml が `.forgotten/` に取り残され、target は既定(委任)に倒れる。
+0.1.91 で観測: target.toml に `chflags uchg` を付けて forget すると exit 2、target.toml は元の場所に無く `.forgotten/` の下にある。
+新しい順序: target.toml 以外の状態ファイルをすべて消し、registration.json を最後に消す。target.toml は同じ場所・同じ inode・同じバイト列で残る。
+途中で失敗したら exit 2 で止め、そのとき registration.json はまだ残っている(登録済みのまま)。
+不変条件: registration.json が無いとき、同じディレクトリに target.toml 以外の状態ファイルは残っていない。
+成功時の exit 0、「target.toml だけのエントリは未登録」、target.toml が残る旨の stderr は今のままにする。
+'''
+acceptance = [
+  '''
+  macOS: target.toml に `chflags uchg` を付けた target で forget は exit 0 になり、target.toml は元の場所に同じバイト列で残り、`.forgotten/` の下に target.toml は無い(0.1.91 では exit 2 で取り残される)。テストは終了時に必ず `chflags nouchg` で戻す。
+  ''',
+  '''
+  macOS: evidence.json に `chflags uchg` を付けた target で forget は exit 2、stderr に失敗の理由があり、registration.json は残り、target.toml は元の場所に同じバイト列で残る。
+  このとき registration.json が無い状態で他の状態ファイルだけが残ることは無い。
+  ''',
+  '''
+  通常の成功(target.toml あり・なしの両方、証跡・批准・承認ファイルあり): exit 0、同じディレクトリに target.toml 以外が残らない、`fde status` は未登録、target.toml があれば stderr がそれを残したと言う。
+  ''',
+  '''
+  `--by-ask` 経由の forget も同じ順序で、承認ファイルは registration.json より先に消える。
+  ''',
+  '''
+  Linux では chflags が使えないので、上の 2 つの失敗注入は未観測と報告に書く(テストは macOS だけに存在する)。
+  ''',
+]
+canon = [
+  "crates/fde/src/ratify.rs:408 「/// unregistered; a half-deleted registration is never left under `targets/`.」",
+  "crates/fde/src/ratify.rs:513 「let restored = std::fs::create_dir(&dir)」",
+]
+falsifiable = true
+
+[[assumption]]
+id = "A1"
+statement = '''
+次は 2026-12-12 に fde 0.1.91(plugin cache の bin)を、一時ディレクトリの state dir(FDE_STATE_DIR)と使い捨ての git repo で観測した事実である。
+(1) gate: `fde ratify --delegated --verdict V` は allow、`... V TARGET` は deny。
+(2) gate: status・report・run next・begin・ratify --by-ask・forget --by-ask は TARGET 付きで allow。批准後の deliver・evidence・resolve も allow。
+(3) gate: 引用符・バックスラッシュ・空引用符・`$X` で綴った ask-record は allow。
+(4) begin は不正な spec 5 種(TOML でない・[spec] id 無し・要件 ID 重複・assumption に blocking 無し・要件に statement 無し)のすべてで exit 0、plain ratify も exit 0。verify は最初の 3 種で exit 2。
+(5) transcript の無い forged payload の ask-record が削除承認を記録し、`fde forget --by-ask` が登録を消した。
+(6) target.toml に chflags uchg を付けた forget は exit 2 で target.toml が .forgotten/ に残った。
+'''
+basis = '''
+観測は scratchpad/fix1/exp.py・exp2.py・exp3.py(同じ手順で再現できる)。
+観測していない: Linux、hook が実際に payload を渡す時点で transcript に tool_result の行があるか。
+'''
+reversible = true
+blocking = false
+
+[[assumption]]
+id = "A2"
+statement = '''
+R1 は delegated ratify の TARGET 付きの形だけを直す。
+`fde resolve TARGET` は登録済み・未批准の target で deny になる(観測)が、skill は resolve を begin の前(未登録のとき)に実行するので実害が無く、要件にしない。
+`fde forget TARGET`(--by-ask 無し)が cwd の外で deny になるのは、skill の「証跡ゼロ・同一プロジェクト」条件どおりで、不一致ではない(begin の cwd が repo のとき cwd 内の forget は allow を観測)。
+'''
+basis = '''
+SKILL.md:25 「最初に `fde resolve [TARGET]` を実行し」、SKILL.md:131 の forget の条件。観測は A1。
+'''
+reversible = true
+blocking = false
+
+[[assumption]]
+id = "A3"
+statement = '''
+begin が 3 つの検査で spec を拒否するときは exit 2 にする(main.rs の表に従う)。
+表では begin の 1 は「spec が無い・通常ファイルでない・target 内」の拒否、2 は undetermined で、3 つの関数は不正な spec を Determination::Undetermined で返す。
+begin の既存の拒否(spec が無い・target 内にある)は今までどおり exit 1 のままで、2 つは区別される。
+'''
+basis = '''
+main.rs:31 の表の逐語は A3 の canon(R2)。main.rs:339 の verdict_exit は Violation を 1、Undetermined を 2 にする。
+同じ spec を後段の evidence verify が exit 2 で拒むのと、同じ番号になる。判定不能を黙って登録する側には倒さない(拒否する)。
+'''
+reversible = true
+blocking = false
+
+[[assumption]]
+id = "A4"
+statement = '''
+begin が呼ぶ検査は evidence・delegate・ask の 3 つに限る。
+deliver の parse_spec(statement が文字列・acceptance が文字列の配列)は、begin に共有すると statement の無い既存の spec を拒否する可能性があるので入れない。
+deliver が statement の無い spec を後で拒否する遅れは残る(後回し。backlog に記録する)。
+'''
+basis = '''
+deliver.rs:239 の parse_spec は独自の私的な関数。spec_toml(tests/common/mod.rs)は statement を書くが、ほかの fixture は未調査。
+CLAUDE.md §0(例外ケースは backlog に記録して本筋を先に)。
+'''
+reversible = true
+blocking = false
+
+[[assumption]]
+id = "A5"
+statement = '''
+R3 の証明は「証明の無い payload を記録しない」だけを閉じる。transcript_path が指すファイルをモデルが作れる場合、偽の transcript で証明を通せる。
+tool_result(人間の回答)の行が transcript にあることを必須にしていない。hook が走る時点でその行が書かれているかを観測していないため。
+また gate が語を解決できない綴り(変数・置換・グロブ)の ask-record は、R4 では閉じない。
+既存の文字列検査は、`fde` が引数としてだけ現れて直後に `ask-record` が続くコマンド(例: `ls crates/fde ask-record`)も今のまま deny にする。既知の誤検知で、未解決のまま残す。
+したがって forged な承認の可能性は、次の 2 つが開いたまま残る: (a) モデルが作った偽の transcript ファイル、(b) gate が語を解決できない綴りの ask-record。
+この 2 つは、この変更で docs/DESIGN-fde-autonomous-run.md の「実装後の残課題」節に未解決の項目として書く(A10)。
+backlog には起票しない: backlog は再現するテストを要求するが、2 つともまだ再現するテストが無い。
+閉じる案(gate が transcript ディレクトリへのモデルの書き込みを拒否する・tool_result の一致を必須にする)は、観測が足りないので要件にしない。
+'''
+basis = '''
+ask.rs の冒頭コメント「What this does NOT prove」と、tests/ratify_by_ask_transcript.rs の「実セッション jsonl は本 agent の環境では見つからず未確認」。
+transcript の形は過去のセッション(03988075-3f0a-4fe9-9ca4-7c31380fb41f.jsonl)で観測した: assistant 行の tool_use(id・input.questions)と、user 行の tool_result(tool_use_id)と toolUseResult.answers。
+'''
+reversible = true
+blocking = false
+
+[[assumption]]
+id = "A6"
+statement = '''
+R3 は既存の固定された契約を変える。ratify_by_ask_transcript.rs の「tool_input.answers 無し/空 → 従来どおり記録する」と、transcript の無い payload で記録させている既存の fixture が影響を受ける。
+影響を受ける可能性があるテスト: delegate_by_default_s6.rs・forget_by_ask.rs・gate_ask_record_scope.rs・ratify_by_ask_items.rs・ratify_by_ask_transcript.rs・ratify_by_ask.rs・s6_holes.rs(ask-record を使う 7 ファイル)。
+さらに tests/deliver_support/mod.rs の accept()(388 行目付近。transcript の無い payload を ask-record に送る)と、それを通す deliver_gate.rs・deliver_determinism.rs・deliver_placement.rs。
+実装者は、それらの fixture に transcript を足す(または契約を新しいものへ付け替える)。assertion を弱めない。
+'''
+basis = '''
+コーディネータの指示「an answer must be proven by the transcript in every case」。
+ratify_by_ask_transcript.rs:12 の逐語は「`tool_input.answers` 無し/空 → 従来どおり記録する。」(ヘッジ無しの契約なので、付け替えは判断として記録する)。
+実際の Claude Code は tool_input.answers に人間の回答を入れる(同ファイル冒頭の観測)ので、実運用の payload は今も証明の経路を通る。
+'''
+reversible = true
+blocking = false
+
+[[assumption]]
+id = "A7"
+statement = '''
+R4 は、既存の字句解析が引用符とバックスラッシュを外して解決できる語だけを対象にする。
+解決できない語がある Bash 全体を拒否することはしない(正当なコマンドを大量に止めるため)。
+'''
+basis = '''
+bashwords.rs の冒頭: 語は「解決できる」「できない」に分かれる。gate_n10_unresolved_words_outside_cwd.rs が示すように、解決できない語の扱いは別の規則で決まっている。
+'''
+reversible = true
+blocking = false
+
+[[assumption]]
+id = "A8"
+statement = '''
+R5 の順序の変更は、ratify.rs:403-408 の docstring「失敗は登録が丸ごと残るか未登録になるかのどちらかで、半分消えた登録は targets/ に残らない」を偽にする。
+新しい順序では、失敗は「登録が残り、状態ファイルの一部だけ消えている」を残しうる。これは制限側(登録が残るので gate は target を守り続け、批准が消えていれば未批准として扱う)。
+docstring と SKILL.md の forget の説明は同じコミットで直す。
+'''
+basis = '''
+ratify.rs:403-408 の逐語。CLAUDE.md §4「実装を変えたら同じコミットで記述も直す」。
+'''
+reversible = true
+blocking = false
+
+[[assumption]]
+id = "A9"
+statement = '''
+試験コマンドは要件ごとに `cargo test -p fde --test fix1_<名>`: R1=fix1_gate_ratify、R2=fix1_begin_spec、R3=fix1_ask_proof、R4=fix1_ask_spelling、R5=fix1_forget_order。
+クレート全体の `cargo test` は使わない。テストは tests/common/mod.rs の Engagement・run_gate・run_fde を使い、実バイナリ(CARGO_BIN_EXE_fde)を呼ぶ。
+exit 2 を断言するテストは、stderr または gate の出力の中身まで検査する(未実装の経路が偶然 exit 2 になる偽 GREEN を避ける)。
+'''
+basis = '''
+既存の tests/ の構成。
+fde の閉じ込めの下でこの形が動くことは、前の fde-deliver の作業でも観測していない(sandbox-exec の入れ子が許可全開のプロファイルで rc=0 になることだけ観測済み)。
+'''
+reversible = true
+blocking = false
+
+[[assumption]]
+id = "A10"
+statement = '''
+実装と同じコミットで、次を直す(受入基準にはしない。バイナリで検査できない)。
+gate.rs の冒頭コメント(delegated 形の説明。37 行目付近)、SKILL.md の (b2) と forget の説明、ratify.rs の forget の docstring(A8)、ask.rs の「What this does NOT prove」(R3 の後の記述)、begin の docstring、main.rs の表の begin の行(2 に「検査が拒む spec」を足す)。
+docs/DESIGN-fde-autonomous-run.md の「実装後の残課題」節に、A5 の 2 つの未解決の項目(偽の transcript ファイル・gate が解決できない綴りの ask-record)を、再現するテストがまだ無い旨と共に書く。
+crates/fde の version を 3 点 lockstep で上げ、scripts/rollout-plugins.sh で反映する(CLAUDE.md のプラグイン改修の規則)。
+'''
+basis = '''
+CLAUDE.md「プラグインを改修したとき」と §4。
+'''
+reversible = true
+blocking = false
+
+[[assumption]]
+id = "A11"
+statement = '''
+R2 は、begin が不正な spec を登録することを前提にした既存のテストを壊す。
+tests/deliver_ids.rs:227 `requirement_ids_outside_the_allowed_charset_are_undetermined` と :250 `control_ledger_shapes_are_accepted_by_the_installed_report` は、`R 1` のような ID の spec を begin する(tests/common/mod.rs:317-321 は begin が exit 0 であることを断言する)。
+spec_items は ID を英数字と . _ - に限るので、begin はそれを拒否する。
+同じ理由で tests/evidence.rs:396 `Engagement::ratified(&[])` と tests/deliver_gate.rs:533 `Fx::human(&spec_text(&[]))` も壊れる(要件も仮定も無い spec は spec_items が拒否する)。
+deliver 自身の ID の検査(deliver.rs の id_ok。要件 ID が英数字と . _ - 以外なら exit 2)は、assertion を弱めずに次の道で試験を残す。
+(1) 批准後に spec を差し替える道は使えない: 観測した(0.1.91)ところ、批准後に spec を `R 1` の版に書き換えると fingerprint が変わり、deliver は facts に届く前に「unratified (spec changed since ratification)」で exit 1 になる。
+(2) begin と ratify の間に差し替える道は届く: 正しい spec で begin し、spec ファイルを `R 1` の版に書き換えてから plain `fde ratify` すると exit 0 で批准され、`fde evidence red --req "R 1"` も記録できた。deliver は report の判定まで届いた。ledger を完了(RED→GREEN)にして facts の id 検査まで届くことは未観測(テストの実装者が最初に確かめる)。
+テストの準備を「正しい spec で begin → ファイルを差し替え → ratify」に変える。assertion は変えない。
+(3) 差し替えが無くても、deliver.rs の id_ok を単体テスト(src 内の #[cfg(test)])で試験できる。
+この (2) の道は begin の検査の抜け穴でもある: ratify(plain・--by-ask・--delegated)は、begin の後に書き換えられた spec をそのまま批准する。
+この要件は begin だけを直す。ratify に同じ検査を足すと (2) の道が閉じ、deliver の id 検査は (3) の単体テストだけで試験されることになる。
+'''
+basis = '''
+観測: scratchpad/fix1/exp4.py(批准後の差し替え: deliver は exit 1)と同じ手順で begin 後・ratify 前に差し替えた版(deliver の手前の report まで届き、`R 1` の RED が記録できた)。
+コードの根拠: deliver.rs の facts は view.spec.bytes(批准された spec)から parse_spec と id_ok を呼ぶ。evidence の requirement_ids は `R 1` を拒否しない(ask.rs の spec_items だけが拒否する)。
+'''
+reversible = true
+blocking = false

@@ -115,3 +115,13 @@ top-level of the target.
 
 Details (Japanese): [README.ja.md](README.ja.md); workflow:
 [skills/fde/SKILL.md](skills/fde/SKILL.md).
+
+## Version skew detection (`fde skew`, N11)
+
+Every `fde gate` evaluation records its own version in `<state_dir>/gate-seen.json`
+(`{"version","seen_at"}`; a failed write never changes the decision). `fde skew [--require X.Y.Z]`
+(read-only) exits 0 with `fde: gate-version-ok: gate=<v> required=<r>` when the recorded gate version
+is >= the required one (default: the CLI's own), else exits 2 with `fde: gate-version-skew: ...`
+(marker missing/corrupt/non-semver counts as skew; the message says to run in a new session).
+`fde ratify --delegated` runs the same check first and ratifies nothing on skew. Not done: verifying
+the deployed plugin files themselves.

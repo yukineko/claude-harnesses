@@ -4,7 +4,7 @@
 //! fde — Forward Deployed Engineer harness.
 //!
 //! Every subcommand below is implemented: `resolve` (`target.rs`, `git.rs`),
-//! `begin` / `ratify` / `status` / `forget` (`ratify.rs`, `state.rs`), `gate`
+//! `begin` / `ratify` / `status` / `forget` (`ratify.rs`, `delegate.rs`, `state.rs`), `gate`
 //! (`gate.rs`), and `evidence` / `report` (`evidence.rs`, which documents the
 //! ledger layout, the order of recording checks and the completeness rule).
 //! The contract below is what the implementation must meet; tests may rely
@@ -30,8 +30,9 @@
 //! | `fde resolve [TARGET]` | JSON `{"root": "<abs path>", "state_key": "<key>"}` | 0 resolved / 2 undetermined |
 //! | `fde begin [TARGET] --spec FILE` | — | 0 registered / 1 refused (spec missing, not a file, or inside the target) / 2 undetermined |
 //! | `fde ratify [TARGET] [--spec FILE]` | — | 0 recorded (with the target HEAD commit and dirty flag) / 1 refused (not registered, or FILE is not the registered spec) / 2 undetermined (incl. a target HEAD or dirty flag that cannot be determined, e.g. a repository without commits; nothing is recorded) |
+//! | `fde ratify --delegated --verdict FILE [TARGET]` | — | delegated ratification (`delegate.rs`, `ratify::ratify_delegated`): 0 recorded (delegation record in `ratification.json`, verdict copy `ratify-verdict.json`) / 1 refused, nothing written (config not `delegated-reversible`, not a linked worktree, blocking assumption, bad or unresolved verdict, verdict inside the target, not registered; `--spec` / a missing `--verdict` / `--verdict` without `--delegated` too) / 2 undetermined |
 //! | `fde status [TARGET]` | — | **0 ratified / 1 unratified (incl. not registered, spec changed since ratification, and a TARGET that no longer exists but is — after canonicalizing its nearest existing ancestor, or spelled exactly — the root of a registered target: stderr says `gone` and names `fde forget`) / 2 undetermined (state unreadable or corrupt; a nonexistent TARGET that is not a registered root; or, once a ratification is recorded, the spec unreadable or missing)** |
-//! | `fde forget [TARGET]` (**human-only**; the gate denies it to the model) | — | 0 removed the whole state directory `<state_dir>/targets/<key>/` (registration, ratification, evidence; nothing in it is parsed, so a corrupt registration is removable) / 1 refused (no state directory for that key: not registered) / 2 undetermined (cannot resolve; cannot remove — then nothing is removed, or, if the directory was already moved out of `targets/`, the reason says it is unregistered but left on disk). Key: an existing TARGET (or the cwd when omitted) names its git top-level as above; when git cannot resolve an existing TARGET (e.g. a registered root whose `.git` was removed), its canonical path instead — so such a root is still forgettable (0) and an unregistered non-git directory is refused (1, the reason naming the git failure); a TARGET that cannot be canonicalized is 2; the omitted-TARGET (cwd) case has no fallback (2); a TARGET that does not exist names its canonical-lenient absolute path (nearest existing ancestor canonicalized), else its lexical absolute path. Never touches the target |
+//! | `fde forget [TARGET]` (**human-only**, except the N12 self-forget: unratified + zero evidence + same project; the gate denies it to the model otherwise) | — | 0 removed the whole state directory `<state_dir>/targets/<key>/` (registration, ratification, evidence; nothing in it is parsed, so a corrupt registration is removable) / 1 refused (no state directory for that key: not registered) / 2 undetermined (cannot resolve; cannot remove — then nothing is removed, or, if the directory was already moved out of `targets/`, the reason says it is unregistered but left on disk). Key: an existing TARGET (or the cwd when omitted) names its git top-level as above; when git cannot resolve an existing TARGET (e.g. a registered root whose `.git` was removed), its canonical path instead — so such a root is still forgettable (0) and an unregistered non-git directory is refused (1, the reason naming the git failure); a TARGET that cannot be canonicalized is 2; the omitted-TARGET (cwd) case has no fallback (2); a TARGET that does not exist names its canonical-lenient absolute path (nearest existing ancestor canonicalized), else its lexical absolute path. Never touches the target |
 //! | `fde gate` | JSON `{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"allow"\|"deny","permissionDecisionReason":"..."}}` (deny reason also on stderr) | 0 allow / 2 deny (PreToolUse block) |
 //! | `fde evidence red\|green\|pass --req ID --cmd CMD [TARGET]` | — | 0 recorded (with the target HEAD and dirty flag observed just before CMD ran, and the ratification HEAD as `ratified_head`) / 1 refused (not ratified incl. spec changed, ID not in the ratified spec, GREEN without a RED of the same ID and CMD, PASS after a RED, or the exit status of CMD run at the target root contradicts the kind) / 2 undetermined (store, spec or ledger unreadable/corrupt; a current-fingerprint record without `ratified_head`; a legacy ratification without a recorded HEAD (re-ratify); the current target HEAD not a descendant of or equal to the ratification HEAD, or not comparable (both commits named); HEAD or dirty flag unobservable; the CMD write confinement refused (sandbox-exec missing or not spawnable, its preflight probe exited non-zero, or the host is not macOS — CMD not run); CMD killed by a signal, timed out, could not spawn, or exited 126/127; the target HEAD changed while CMD ran — back, forward, or unobservable after it — checked before the exit status, both commits named, nothing recorded) |
 //! | `fde evidence verify [TARGET]` | — | 0 complete: every requirement GREEN after RED / 1 incomplete (a requirement unresolved, unmeasured or PASS-only — user ruling 2026-11-04: PASS-only is not complete; each named on stderr) / 2 undetermined (not ratified, zero requirements, ledger unreadable/corrupt/inconsistent, or the history rule fails: legacy ratification without HEAD, a current-fingerprint record without `ratified_head`, a counted record without HEAD, current HEAD C unobservable, or not ratification HEAD R <= C and R <= H <= C for every counted record head H, or any comparison failed) |
@@ -56,9 +57,9 @@
 //! or naming, a guarded area) touching a target registered by `fde begin`
 //! whose status is not ratified; see `gate.rs` for the full decision order.
 //! One exception (user ruling 2026-11-03): while a target is unratified, an
-//! exact single Bash `fde status|report|begin` invocation is allowed even in
+//! exact single Bash `fde status|report|begin` or `fde run next [TARGET]` (R3) invocation is allowed even in
 //! or naming it; `fde ratify` stays human-only and denied, and a target whose
-//! status is undetermined gets no exception. `fde forget` is human-only too:
+//! status is undetermined gets no exception. `fde forget` is human-only too (except N12: unratified, zero evidence and the same project as `fde begin` may forget it themselves; an unratified, evidence-free registration older than 24h is expired and `fde status` says `失効`):
 //! while any target is registered (gone ones included), a Bash command that
 //! invokes it is denied wherever it runs. A registered target whose root no
 //! longer exists ("gone") no longer blocks unrelated, fully resolvable work;
@@ -75,11 +76,17 @@
 //! that cannot be resolved is undetermined (exit 2).
 
 mod bashwords;
+mod classify;
+mod delegate;
+mod env_run;
 mod evidence;
 mod gate;
 mod git;
 mod globexp;
 mod ratify;
+mod run_driver;
+mod sandbox_cfg;
+mod skew;
 mod state;
 mod target;
 
@@ -129,11 +136,29 @@ enum Cmd {
         /// Optional: when given, must be the registered spec, else refused (exit 1).
         #[arg(long)]
         spec: Option<PathBuf>,
+        /// Delegated ratification (needs `--verdict`; only for a target whose config says
+        /// `ratify = "delegated-reversible"`, a linked worktree, a spec without blocking assumptions).
+        #[arg(long)]
+        delegated: bool,
+        /// The verifier's verdict JSON (outside the target); only with `--delegated`.
+        #[arg(long)]
+        verdict: Option<PathBuf>,
+    },
+    /// Read-only: compare the version the running `fde gate` last recorded (`<state_dir>/gate-seen.json`) with a required version (default: this CLI's own). Exit 0 gate >= required / 2 skew or undetermined (run in a new session).
+    Skew {
+        /// Required gate version (`X.Y.Z`); default: this CLI's version.
+        #[arg(long)]
+        require: Option<String>,
     },
     /// Exit 0 ratified / 1 unratified (incl. a registered target that is gone) / 2 undetermined.
     Status {
         /// Target path (default: the git top-level of the cwd; relative paths resolve against the cwd).
         target: Option<PathBuf>,
+    },
+    /// R3 run driver: where the run is (`next`) and what a failed `fde evidence` means (`classify`).
+    Run {
+        #[command(subcommand)]
+        op: RunCmd,
     },
     /// Human-only: remove all fde state of the target (registration, ratification, evidence); never touches the target.
     Forget {
@@ -151,6 +176,32 @@ enum Cmd {
     Report {
         /// Target path (default: the git top-level of the cwd; relative paths resolve against the cwd).
         target: Option<PathBuf>,
+    },
+}
+
+#[derive(Subcommand)]
+enum RunCmd {
+    /// Print {"phase", "requirements"} (phase: begin|ratify|red|green|report); exit 2 when undetermined.
+    Next {
+        /// Target path (default: the git top-level of the cwd; relative paths resolve against the cwd).
+        target: Option<PathBuf>,
+    },
+    /// Classify one failed `fde evidence` run (env|spec|impl|harness|undetermined) and name the action; or reset a streak with --success.
+    Classify {
+        /// Target path (default: the git top-level of the cwd; relative paths resolve against the cwd).
+        target: Option<PathBuf>,
+        /// The requirement the evidence run was for.
+        #[arg(long)]
+        req: String,
+        /// The exit code of the failed `fde evidence`.
+        #[arg(long, allow_hyphen_values = true, conflicts_with = "success")]
+        exit_code: Option<i32>,
+        /// File holding the stdout+stderr of that `fde evidence` run.
+        #[arg(long, conflicts_with = "success")]
+        output_file: Option<PathBuf>,
+        /// Record a success of the requirement: resets its streak.
+        #[arg(long)]
+        success: bool,
     },
 }
 
@@ -219,6 +270,14 @@ fn run_gate() {
         Determination::Known(payload) => gate::evaluate(&payload),
         Determination::Undetermined(why) => why.into_verdict(),
     };
+    // N11: record this gate's version. Best effort: a failed write is only
+    // reported on stderr and never changes the decision above.
+    if let Err(e) = skew::record_gate_seen() {
+        let _ = writeln!(
+            std::io::stderr(),
+            "fde gate: could not record the gate version marker: {e}"
+        );
+    }
     let json = gate::decision_json(&verdict);
     let written = writeln!(std::io::stdout(), "{json}").and_then(|()| std::io::stdout().flush());
     match verdict {
@@ -311,21 +370,50 @@ fn run(cmd: Cmd) -> i32 {
                 Determination::Undetermined(why) => undetermined(why),
             }
         }
+        Cmd::Skew { require } => run_skew(require.as_deref().unwrap_or(skew::SELF_VERSION)),
         Cmd::Begin { target, spec } => with_target(target.as_deref(), |t, state| {
             verdict_exit(ratify::begin(t, &spec, state))
         }),
-        Cmd::Ratify { target, spec } => with_target(target.as_deref(), |t, state| {
-            verdict_exit(ratify::ratify(t, spec.as_deref(), state))
-        }),
+        Cmd::Ratify {
+            target,
+            spec,
+            delegated,
+            verdict,
+        } => run_ratify(
+            target.as_deref(),
+            spec.as_deref(),
+            delegated,
+            verdict.as_deref(),
+        ),
         Cmd::Status { target } => {
             if let Some(code) = status_of_gone(target.as_deref()) {
                 return code;
             }
             with_target(target.as_deref(), |t, state| {
                 match ratify::status(t, state) {
-                    Determination::Known(ratify::Status::Ratified { .. }) => 0,
+                    Determination::Known(ratify::Status::Ratified { delegated, .. }) => {
+                        match delegated {
+                            // A human ratification prints nothing (unchanged).
+                            None => 0,
+                            Some(d) => emit(&format!(
+                                "fde: ratified (delegated: {}; verifier {}, author {})",
+                                d.delegated, d.verifier, d.author
+                            )),
+                        }
+                    }
                     Determination::Known(ratify::Status::Unratified { reason }) => {
                         let _ = writeln!(std::io::stderr(), "fde: unratified: {reason}");
+                        // N12: an unratified, evidence-free registration older
+                        // than the TTL is expired (the gate no longer guards
+                        // it). Only a determined `true` says so.
+                        if let Determination::Known(true) = ratify::is_expired(t, state) {
+                            let _ = writeln!(
+                                std::io::stderr(),
+                                "fde: 失効: 未批准・証跡ゼロのまま {}時間を超えた登録は失効しました \
+                                 (gate は守りません。必要なら `fde begin` からやり直してください)",
+                                ratify::UNRATIFIED_TTL.as_secs() / 3600
+                            );
+                        }
                         EXIT_NEGATIVE
                     }
                     Determination::Undetermined(why) => undetermined(why),
@@ -333,6 +421,27 @@ fn run(cmd: Cmd) -> i32 {
             })
         }
         Cmd::Forget { target } => run_forget(target.as_deref()),
+        Cmd::Run { op } => match op {
+            RunCmd::Next { target } => with_target(target.as_deref(), run_driver::next),
+            RunCmd::Classify {
+                target,
+                req,
+                exit_code,
+                output_file,
+                success,
+            } => with_target(target.as_deref(), |t, state| {
+                run_driver::classify(
+                    t,
+                    state,
+                    &run_driver::ClassifyArgs {
+                        req: &req,
+                        success,
+                        exit_code,
+                        output_file: output_file.as_deref(),
+                    },
+                )
+            }),
+        },
         // `main` routes Gate to the guarded PreToolUse entry before calling
         // `run`; reaching here is a wiring error, answered restrictively.
         Cmd::Gate => undetermined("gate must run through the PreToolUse guard"),
@@ -415,6 +524,54 @@ fn status_of_gone(target: Option<&Path>) -> Option<i32> {
 /// ([`target::forget_candidates`]) that has one. Exit 0 removed / 1 not
 /// registered / 2 undetermined. A refusal for a key taken from the
 /// canonical-path fallback also names the git failure behind it.
+/// `fde ratify`: the human form, or the delegated form (`--delegated
+/// --verdict FILE`). The two forms never mix: every wrong combination is a
+/// refusal (exit 1) that writes nothing.
+fn run_ratify(
+    target: Option<&Path>,
+    spec: Option<&Path>,
+    delegated: bool,
+    verdict: Option<&Path>,
+) -> i32 {
+    match (delegated, verdict, spec) {
+        (false, None, _) => with_target(target, |t, state| {
+            verdict_exit(ratify::ratify(t, spec, state))
+        }),
+        (false, Some(_), _) => verdict_exit(Verdict::violation(
+            "refused: --verdict is only for `fde ratify --delegated`",
+        )),
+        (true, None, _) => verdict_exit(Verdict::violation(
+            "refused: `fde ratify --delegated` needs --verdict FILE (the verifier's verdict)",
+        )),
+        (true, Some(_), Some(_)) => verdict_exit(Verdict::violation(
+            "refused: --delegated ratifies the registered spec on a verdict; it does not take --spec",
+        )),
+        (true, Some(v), None) => {
+            // N11: a stale gate cannot be trusted to enforce what delegated
+            // ratification relies on; refuse before touching any state.
+            let c = skew::check(skew::SELF_VERSION);
+            if !c.is_ok() {
+                let _ = writeln!(std::io::stderr(), "{}", c.message());
+                return EXIT_UNDETERMINED;
+            }
+            with_target(target, |t, state| {
+                verdict_exit(ratify::ratify_delegated(t, v, state))
+            })
+        }
+    }
+}
+
+/// `fde skew`: exit 0 and the ok line on stdout, or exit 2 and the skew line on stderr.
+fn run_skew(required: &str) -> i32 {
+    let c = skew::check(required);
+    if c.is_ok() {
+        emit(&c.message())
+    } else {
+        let _ = writeln!(std::io::stderr(), "{}", c.message());
+        EXIT_UNDETERMINED
+    }
+}
+
 fn run_forget(target: Option<&Path>) -> i32 {
     let cwd = match std::env::current_dir() {
         Ok(c) => c,

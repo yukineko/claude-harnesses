@@ -21,6 +21,13 @@
 //!   repository without commits), nothing is written and `ratify` is
 //!   `Undetermined`.
 //!
+//! [`ratify_delegated`] (`fde ratify --delegated --verdict FILE`, see
+//! [`crate::delegate`]) writes the same `ratification.json` plus an optional
+//! `delegated` record `{delegated, verifier, author, decision, rationale,
+//! verdict_sha256, assumption_count}`, and a byte-identical copy of the
+//! verdict as `ratify-verdict.json`. A human [`ratify`] writes no `delegated`
+//! record and removes a stale verdict copy.
+//!
 //! [`forget`] (`fde forget`, human-only — the gate denies it to the model)
 //! removes the whole per-target directory, evidence included, without parsing
 //! anything in it; it is the only way out for a corrupt registration and for
@@ -53,9 +60,13 @@ use std::path::{Path, PathBuf};
 use harness_core::verdict::{Determination, Verdict};
 use sha2::{Digest, Sha256};
 
+use crate::delegate::{self, Delegation, RatifyMode};
 use crate::state;
 use crate::target::ResolvedTarget;
 
+/// Phrase of the `Unratified` reason when the spec changed after ratification
+/// (`fde evidence` turns it into the R3 spec-signal).
+pub(crate) const SPEC_CHANGED: &str = "changed since ratification";
 /// Schema version of `registration.json`.
 const SCHEMA: u32 = 1;
 /// Schema version of `ratification.json` as written now (with `head` /
@@ -64,7 +75,7 @@ const RATIFICATION_SCHEMA: u32 = 2;
 /// The earlier `ratification.json` schema (no `head` / `dirty`), read as
 /// [`Provenance::Legacy`].
 const LEGACY_RATIFICATION_SCHEMA: u32 = 1;
-const REGISTRATION_FILE: &str = "registration.json";
+pub(crate) const REGISTRATION_FILE: &str = "registration.json";
 const RATIFICATION_FILE: &str = "ratification.json";
 
 /// Ratification state of a target, as observed.
@@ -75,6 +86,9 @@ pub enum Status {
     Ratified {
         /// Content fingerprint of the ratified spec.
         fingerprint: String,
+        /// The delegation record when the ratification was delegated
+        /// (`fde ratify --delegated`); `None` for a human ratification.
+        delegated: Option<Delegation>,
     },
     /// Determined not ratified: the target is not registered, is registered
     /// but not ratified, or the spec changed since ratification.
@@ -95,6 +109,41 @@ struct Registration {
     /// answer — such a target is never treated as another repo's).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     repo: Option<PathBuf>,
+    /// Unix seconds of `fde begin` (N12). Absent (older fde) or of any other
+    /// JSON type (a string, a negative number, ...) reads as `None`, which
+    /// never expires the registration (see [`UNRATIFIED_TTL`]).
+    #[serde(
+        default,
+        deserialize_with = "lenient_u64",
+        skip_serializing_if = "Option::is_none"
+    )]
+    registered_at: Option<u64>,
+    /// Canonical git top-level of the cwd of `fde begin` (N12): the project
+    /// that registered the target. Absent (older fde, or begin ran outside a
+    /// git work tree) means the project cannot be determined, so the gate
+    /// never lets the model forget the registration (human-only).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    registered_from: Option<PathBuf>,
+    /// Why `registered_from` is absent when begin could not determine the
+    /// project (recorded, not swallowed; informational only — the gate's
+    /// decision depends on `registered_from` alone).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    registered_from_undetermined: Option<String>,
+}
+
+/// An unratified registration with no evidence older than this has expired:
+/// the gate no longer guards it and `fde status` says `失効` (N12). Ratified
+/// or evidenced registrations never expire.
+pub const UNRATIFIED_TTL: std::time::Duration = std::time::Duration::from_secs(24 * 60 * 60);
+
+/// `Some(n)` only for a JSON non-negative integer; every other value (or
+/// type) reads as `None` instead of making the whole registration unreadable.
+fn lenient_u64<'de, D>(d: D) -> Result<Option<u64>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    let v = <serde_json::Value as serde::Deserialize>::deserialize(d)?;
+    Ok(v.as_u64())
 }
 
 /// `ratification.json` of either schema: `head` / `dirty` are present in
@@ -109,6 +158,9 @@ struct Ratification {
     head: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     dirty: Option<bool>,
+    /// Present only for a delegated ratification (schema 2 only).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    delegated: Option<Delegation>,
 }
 
 /// The target commit a ratification was taken at.
@@ -460,11 +512,11 @@ fn read_ratification(
                 rat.dirty
             ))
         }
-        (LEGACY_RATIFICATION_SCHEMA, None, None) => Provenance::Legacy,
+        (LEGACY_RATIFICATION_SCHEMA, None, None) if rat.delegated.is_none() => Provenance::Legacy,
         (LEGACY_RATIFICATION_SCHEMA, _, _) => {
             return Determination::undetermined(format!(
                 "ratification {} has schema {LEGACY_RATIFICATION_SCHEMA} but carries head/dirty \
-                 fields that schema never had",
+                 fields (or a delegation record) that schema never had",
                 path.display()
             ))
         }
@@ -537,11 +589,27 @@ pub fn begin(target: &ResolvedTarget, spec: &Path, state_dir: &Path) -> Verdict 
         Determination::Known(p) => p,
         Determination::Undetermined(why) => return why.into_verdict(),
     };
+    let (from_project, from_why) = match std::env::current_dir() {
+        Ok(c) => match crate::git::show_toplevel(&c) {
+            Determination::Known(p) => (Some(p), None),
+            Determination::Undetermined(why) => (None, Some(why.to_string())),
+        },
+        Err(e) => (None, Some(format!("cwd unreadable: {e}"))),
+    };
     let reg = Registration {
         schema: SCHEMA,
         root: target.root.clone(),
         spec,
         repo: Some(repo),
+        registered_at: std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .ok()
+            .map(|d| d.as_secs()),
+        // Outside a git work tree (or cwd unreadable) the project is not
+        // determined: recorded as absent, which keeps `fde forget`
+        // human-only for this registration (restrictive side).
+        registered_from: from_project.clone(),
+        registered_from_undetermined: from_why,
     };
     match state::write_json_atomic(&dir.join(REGISTRATION_FILE), &reg) {
         Determination::Known(()) => recorded(),
@@ -630,11 +698,215 @@ pub fn ratify(target: &ResolvedTarget, spec: Option<&Path>, state_dir: &Path) ->
         fingerprint: fingerprint(&bytes),
         head: Some(head),
         dirty: Some(dirty),
+        delegated: None,
     };
-    let path = state::target_dir(state_dir, &target.state_key).join(RATIFICATION_FILE);
+    let dir = state::target_dir(state_dir, &target.state_key);
+    // A human ratification carries no verdict: drop a stale copy left by an
+    // earlier delegated one (its sha256 would no longer match anyway).
+    if let Determination::Undetermined(why) =
+        state::remove_if_present(&dir.join(delegate::VERDICT_FILE))
+    {
+        return why.into_verdict();
+    }
+    let path = dir.join(RATIFICATION_FILE);
     match state::write_json_atomic(&path, &rat) {
         Determination::Known(()) => recorded(),
         Determination::Undetermined(why) => why.into_verdict(),
+    }
+}
+
+/// `fde ratify --delegated --verdict VERDICT [TARGET]`: ratify the registered
+/// spec on the strength of a verifier's verdict, for a target whose config
+/// delegates ratification (see [`crate::delegate`]).
+///
+/// Everything is checked before anything is written; any miss is a refusal
+/// (`Violation`, exit 1; an unobservable fact is `Undetermined`, exit 2) and
+/// writes NOTHING. Conditions: config `delegated-reversible`; the target is
+/// registered; the state dir is outside the target; the target is a linked
+/// git worktree; the verdict file lives outside the target, parses and
+/// validates ([`delegate::validate_verdict`]); the registered spec parses and
+/// has no `blocking = true` assumption; HEAD and dirty are observable.
+///
+/// Writes `ratify-verdict.json` (a byte-identical copy) and then
+/// `ratification.json` (schema 2 plus the delegation record), both atomically;
+/// when the second write fails the copy is removed again.
+#[track_caller]
+pub fn ratify_delegated(target: &ResolvedTarget, verdict: &Path, state_dir: &Path) -> Verdict {
+    if delegate::mode(state_dir, &target.state_key) != RatifyMode::DelegatedReversible {
+        return delegate::refuse(format!(
+            "ratification of {} is not delegated: {} must say `ratify = \"{}\"` (the human \
+             sets it; absent, unknown or unreadable means human-only)",
+            target.root.display(),
+            delegate::config_path(state_dir, &target.state_key).display(),
+            delegate::MODE_DELEGATED
+        ));
+    }
+    // R4: a target that can write outside the confinement by configuration
+    // ([env] / [sandbox].outside_commands) needs a human's allow_delegated. A
+    // configuration that cannot be read is a refusal, never "no such section".
+    match crate::sandbox_cfg::load(state_dir, &target.state_key) {
+        Ok(cfg) => {
+            if let Err(r) = cfg.check_delegable() {
+                return delegate::refuse(r.0);
+            }
+        }
+        Err(r) => {
+            return delegate::refuse(format!(
+                "the target config cannot be read for the delegation check: {}",
+                r.0
+            ))
+        }
+    }
+    let reg = match read_registration(target, state_dir) {
+        Determination::Known(Some(r)) => r,
+        Determination::Known(None) => {
+            return delegate::refuse(format!(
+                "target {} is not registered (run `fde begin` first)",
+                target.root.display()
+            ))
+        }
+        Determination::Undetermined(why) => return why.into_verdict(),
+    };
+    match state_outside_target(target, state_dir) {
+        Verdict::Clean(_) => {}
+        other => return other,
+    }
+    match delegate::is_linked_worktree(&target.root) {
+        Determination::Known(true) => {}
+        Determination::Known(false) => {
+            return delegate::refuse(format!(
+                "target {} is not a linked git worktree (`.git` is a directory): delegated \
+                 ratification is only for a reversible, disposable worktree",
+                target.root.display()
+            ))
+        }
+        Determination::Undetermined(why) => {
+            return Verdict::undetermined(format!(
+                "cannot confirm that target {} is a linked git worktree: {}",
+                target.root.display(),
+                why.as_str()
+            ))
+        }
+    }
+    let verdict_path = match verdict.canonicalize() {
+        Ok(p) => p,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+            return delegate::refuse(format!("verdict file {} does not exist", verdict.display()))
+        }
+        Err(e) => {
+            return Verdict::undetermined(format!(
+                "cannot resolve verdict file {}: {e}",
+                verdict.display()
+            ))
+        }
+    };
+    if verdict_path.starts_with(&target.root) {
+        return delegate::refuse(format!(
+            "verdict file {} is inside the target {}; it must live outside it",
+            verdict_path.display(),
+            target.root.display()
+        ));
+    }
+    let verdict_bytes = match std::fs::read(&verdict_path) {
+        Ok(b) => b,
+        Err(e) => {
+            return Verdict::undetermined(format!(
+                "cannot read verdict file {}: {e}",
+                verdict_path.display()
+            ))
+        }
+    };
+    let doc = match delegate::parse_verdict(&verdict_bytes) {
+        Ok(d) => d,
+        Err(why) => return delegate::refuse(why),
+    };
+    if let Err(why) = delegate::validate_verdict(&doc) {
+        return delegate::refuse(why);
+    }
+    let spec_bytes = match std::fs::read(&reg.spec) {
+        Ok(b) => b,
+        Err(e) => {
+            return Verdict::undetermined(format!(
+                "cannot read the registered spec {}: {e}",
+                reg.spec.display()
+            ))
+        }
+    };
+    let assumptions = match delegate::read_assumptions(&reg.spec, &spec_bytes) {
+        Determination::Known(a) => a,
+        Determination::Undetermined(why) => return why.into_verdict(),
+    };
+    let blocking: Vec<&str> = assumptions
+        .iter()
+        .filter(|a| a.blocking)
+        .map(|a| a.statement.as_str())
+        .collect();
+    if !blocking.is_empty() {
+        return delegate::refuse(format!(
+            "the spec has {} blocking assumption(s) ({}): a delegated ratification cannot \
+             proceed until each is resolved or the human decides",
+            blocking.len(),
+            blocking.join("; ")
+        ));
+    }
+    let Ok(assumption_count) = u32::try_from(assumptions.len()) else {
+        return Verdict::undetermined("the spec has an unrepresentable number of assumptions");
+    };
+    let head = match crate::git::head(&target.root) {
+        Determination::Known(h) => h,
+        Determination::Undetermined(why) => {
+            return Verdict::undetermined(format!(
+                "cannot ratify {}: the target HEAD commit cannot be determined: {}",
+                target.root.display(),
+                why.as_str()
+            ))
+        }
+    };
+    let dirty = match crate::git::is_dirty(&target.root) {
+        Determination::Known(d) => d,
+        Determination::Undetermined(why) => {
+            return Verdict::undetermined(format!(
+                "cannot ratify {}: whether the target work tree is dirty cannot be determined: {}",
+                target.root.display(),
+                why.as_str()
+            ))
+        }
+    };
+    let rat = Ratification {
+        schema: RATIFICATION_SCHEMA,
+        spec: reg.spec,
+        fingerprint: fingerprint(&spec_bytes),
+        head: Some(head),
+        dirty: Some(dirty),
+        delegated: Some(Delegation {
+            delegated: delegate::MODE_DELEGATED.to_string(),
+            verifier: doc.verifier.clone(),
+            author: doc.author.clone(),
+            decision: doc.decision.clone(),
+            rationale: doc.rationale.clone(),
+            verdict_sha256: fingerprint(&verdict_bytes),
+            assumption_count,
+        }),
+    };
+    let dir = state::target_dir(state_dir, &target.state_key);
+    // Unratify first: never leave an older ratification standing next to a
+    // half-written new one.
+    if let Determination::Undetermined(why) = state::remove_if_present(&dir.join(RATIFICATION_FILE))
+    {
+        return why.into_verdict();
+    }
+    let verdict_copy = dir.join(delegate::VERDICT_FILE);
+    if let Determination::Undetermined(why) =
+        state::write_bytes_atomic(&verdict_copy, &verdict_bytes)
+    {
+        return why.into_verdict();
+    }
+    match state::write_json_atomic(&dir.join(RATIFICATION_FILE), &rat) {
+        Determination::Known(()) => recorded(),
+        Determination::Undetermined(why) => {
+            let _ = std::fs::remove_file(&verdict_copy);
+            why.into_verdict()
+        }
     }
 }
 
@@ -652,6 +924,7 @@ pub fn status(target: &ResolvedTarget, state_dir: &Path) -> Determination<Status
     match observe(target, state_dir) {
         Determination::Known(Observed::Ratified(spec)) => Determination::known(Status::Ratified {
             fingerprint: spec.fingerprint,
+            delegated: spec.delegated.map(|d| *d),
         }),
         Determination::Known(Observed::Unratified { reason }) => {
             Determination::known(Status::Unratified { reason })
@@ -672,6 +945,8 @@ pub struct RatifiedSpec {
     pub bytes: Vec<u8>,
     /// The target commit the ratification was taken at.
     pub provenance: Provenance,
+    /// The delegation record of a delegated ratification, `None` for a human one.
+    pub delegated: Option<Box<Delegation>>,
 }
 
 /// [`status`] with the ratified spec bytes attached, for callers (the
@@ -737,7 +1012,7 @@ pub fn observe(target: &ResolvedTarget, state_dir: &Path) -> Determination<Obser
     if current != rat.fingerprint {
         return Determination::known(Observed::Unratified {
             reason: format!(
-                "spec {} changed since ratification (fingerprint {} now {current})",
+                "spec {} {SPEC_CHANGED} (fingerprint {} now {current})",
                 reg.spec.display(),
                 rat.fingerprint
             ),
@@ -748,5 +1023,105 @@ pub fn observe(target: &ResolvedTarget, state_dir: &Path) -> Determination<Obser
         fingerprint: current,
         bytes,
         provenance,
+        delegated: rat.delegated.map(Box::new),
     }))
+}
+
+/// Whether the registration file of `target` has no ratification next to it
+/// and no evidence: `Known(true)` only when both are determined (no
+/// `ratification.json`; ledger `records` empty or the ledger absent;
+/// `env-runs.json` `runs` empty or the file absent). `Known(false)` when
+/// either exists; `Undetermined` when a file cannot be read or parsed.
+fn unratified_without_evidence(state_dir: &Path, key: &str) -> Determination<bool> {
+    let dir = state::target_dir(state_dir, key);
+    match std::fs::symlink_metadata(dir.join(RATIFICATION_FILE)) {
+        Ok(_) => return Determination::known(false),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+        Err(e) => return Determination::undetermined(format!("cannot stat the ratification: {e}")),
+    }
+    for (file, field) in [
+        ("evidence.json", "records"),
+        (crate::env_run::RUNS_FILE, "runs"),
+    ] {
+        let path = dir.join(file);
+        let bytes = match std::fs::read(&path) {
+            Ok(b) => b,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => continue,
+            Err(e) => {
+                return Determination::undetermined(format!("cannot read {}: {e}", path.display()))
+            }
+        };
+        let list = serde_json::from_slice::<serde_json::Value>(&bytes)
+            .ok()
+            .and_then(|v| v.get(field).and_then(|l| l.as_array().map(Vec::len)));
+        match list {
+            Some(0) => {}
+            Some(_) => return Determination::known(false),
+            None => {
+                return Determination::undetermined(format!(
+                    "{} is not the expected JSON (no `{field}` list)",
+                    path.display()
+                ))
+            }
+        }
+    }
+    Determination::known(true)
+}
+
+/// Whether the registration of `target` has expired (N12): unratified, zero
+/// evidence, and `registered_at` more than [`UNRATIFIED_TTL`] in the past.
+/// A missing / non-integer / future `registered_at` does not expire. Callers
+/// treat everything but `Known(true)` as not expired (guarded).
+#[track_caller]
+pub fn is_expired(target: &ResolvedTarget, state_dir: &Path) -> Determination<bool> {
+    let reg = match read_registration(target, state_dir) {
+        Determination::Known(Some(r)) => r,
+        Determination::Known(None) => return Determination::known(false),
+        Determination::Undetermined(why) => return Determination::Undetermined(why),
+    };
+    let at = match reg.registered_at {
+        Some(a) => a,
+        None => return Determination::known(false),
+    };
+    match unratified_without_evidence(state_dir, &target.state_key) {
+        Determination::Known(true) => {}
+        Determination::Known(false) => return Determination::known(false),
+        Determination::Undetermined(why) => return Determination::Undetermined(why),
+    }
+    let now = match std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH) {
+        Ok(d) => d.as_secs(),
+        Err(e) => return Determination::undetermined(format!("clock before the epoch: {e}")),
+    };
+    Determination::known(now > at && now - at > UNRATIFIED_TTL.as_secs())
+}
+
+/// Whether the model may run `fde forget` on `target` from `cwd` (canonical)
+/// (N12): `Known(true)` only when all three are determined — unratified,
+/// zero evidence, and `cwd` inside `registered_from` or inside the target
+/// root. `Known(false)` = determined no; `Undetermined` (including a
+/// registration lacking `registered_from`) is a deny for the caller.
+#[track_caller]
+pub fn self_forget_allowed(
+    target: &ResolvedTarget,
+    state_dir: &Path,
+    cwd: &Path,
+) -> Determination<bool> {
+    let reg = match read_registration(target, state_dir) {
+        Determination::Known(Some(r)) => r,
+        Determination::Known(None) => {
+            return Determination::undetermined("the target has no registration")
+        }
+        Determination::Undetermined(why) => return Determination::Undetermined(why),
+    };
+    match unratified_without_evidence(state_dir, &target.state_key) {
+        Determination::Known(true) => {}
+        Determination::Known(false) => return Determination::known(false),
+        Determination::Undetermined(why) => return Determination::Undetermined(why),
+    }
+    match reg.registered_from {
+        Some(from) => Determination::known(cwd.starts_with(from) || cwd.starts_with(&target.root)),
+        None => Determination::undetermined(
+            "the registration records no registering project (registered_from)",
+        ),
+    }
 }

@@ -28,6 +28,43 @@ pub fn missing_placeholders(template: &str) -> Vec<&'static str> {
         .collect()
 }
 
+/// Assume-mode instructions appended after the rendered template. Kept out of
+/// the template itself so the template's placeholder contract and any custom
+/// template are untouched.
+pub const ASSUME_SECTION: &str = r#"
+
+# 仮定モード (assume) — 上の判定の規律への追加・優先指示
+
+決定文書に細部が書かれていない「穴」を見つけたとき、すぐ rigor: fail で止めず、次の規則で
+**記録した仮定を置いて先へ進みます**。
+
+- 元に戻せる設計判断 (後から差し替えても害が小さいもの) は、AI が決めてよい。決めた内容を
+  `[[assumption]]` として必ず記録する。決め打ちを黙って requirement に混ぜない。
+- 不可逆なもの・外部仕様に依存するもの (データ形式の永続化、外部との取り決め等) は、AI が決めず
+  `reversible = false` かつ `blocking = true` の仮定として記録する (人間の解決を待つ印)。
+- 仮定にできない矛盾 (canon 同士が食い違う等) や、requirement を1つも立てられない不足は、
+  従来どおり `rigor: fail` で人間に上げる。
+
+`[[assumption]]` は `[[requirement]]` と同じ TOML 内に書く。フィールド:
+
+```toml
+[[assumption]]
+id = "A1"                # 一意
+statement = "<決めた内容>"
+basis = "<なぜその穴を埋めてよいと判断したか — 何が書かれていないか・何に倣ったか>"
+reversible = true        # 必須 (true / false)。省略は契約違反
+blocking = false         # 省略時 false。reversible = false なら true 必須
+```
+
+statement と basis は空にできません。reversible の省略、および reversible = false かつ
+blocking = false はハーネスが契約違反として棄却します (draft は書かれません)。
+"#;
+
+/// Append the assume-mode section to a rendered prompt.
+pub fn with_assume(rendered: &str) -> String {
+    format!("{rendered}{ASSUME_SECTION}")
+}
+
 /// Render the canon-pointer block (pointers only, never content).
 fn canon_block(canon: &[String]) -> String {
     if canon.is_empty() {

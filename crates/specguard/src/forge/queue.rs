@@ -346,6 +346,7 @@ mod tests {
                 canon: vec!["CLAUDE.md".to_string()],
                 ratification: None,
             },
+            assumptions: vec![],
             requirements: ids
                 .iter()
                 .map(|id| ir::Requirement {

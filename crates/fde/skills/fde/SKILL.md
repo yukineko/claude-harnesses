@@ -11,7 +11,7 @@ allowed-tools: Task, Bash, Read, Write, Edit, Grep, Glob, AskUserQuestion
 /fde [target-dir]
 ```
 
-外部の target リポジトリに入り、**仕様を推定 → 人間が批准 → 要件ごとに RED → fix → GREEN → 報告**を回す。
+外部の target リポジトリに入り、**仕様を推定 → 批准(既定は人間、人間が委任した target は (b2) の委任批准)→ 要件ごとに RED → fix → GREEN → 報告**を回す。
 判断(読解・仕様推定・テスト記述・実装)はこの skill と委譲先 agent、決定論(target 解決・批准の記録・
 批准前変更の拒否・証跡の判定)は `fde` バイナリが担う。終了コードの全表は `crates/fde/README.ja.md` を参照。
 対象プラットフォームは Unix 系(WSL 含む)。Windows は対象外。
@@ -31,7 +31,10 @@ allowed-tools: Task, Bash, Read, Write, Edit, Grep, Glob, AskUserQuestion
 1. **批准前に target を変更しない。** `fde gate`(PreToolUse hook、matcher `Bash|Edit|Write|MultiEdit|NotebookEdit`)が、
    `fde begin` 済みで未批准の target への編集を拒否する。判定不能も拒否。拒否されたら**別経路で同じことをしない**
    (相対パスで target を名指す・別ディレクトリから回り込む等は禁止)。拒否理由を逐語で人間に返す。
-2. **批准は人間だけが与える。** 自分で答えない(自律モード・`condukt policy answer` でも escalate 扱い)。
+2. **批准は既定で人間だけが与える。** 自分で答えない(自律モード・`condukt policy answer` でも escalate 扱い)。
+   例外は**人間が設定で委任した target** だけ(`<state_dir>/targets/<key>/target.toml` の `ratify = "delegated-reversible"`。
+   このファイルへのモデルの書き込みは gate が拒否する)。その場合のモデルの出口は `fde ratify --delegated --verdict <FILE>` だけ
+   (下の「(b2) 委任批准」)。設定が無い・不正・読めない target は人間専用のまま。
 3. **exit 2 は常に「判定不能」**(gate では deny)。pass 扱いにしない。止めて人間に聞く。
 4. **完了の判定は終了コードで行う。** `fde evidence verify`(0 = 全要件が RED→GREEN。unresolved・unmeasured・
    PASS のみは 1。2026-11-04 のユーザー裁定: PASS のみの要件は完了ではない)と `fde report`(0 = 批准済みかつ全要件が
@@ -68,10 +71,15 @@ allowed-tools: Task, Bash, Read, Write, Edit, Grep, Glob, AskUserQuestion
    - 同じ state dir 側のディレクトリに `specforge.toml` を置き、`[project] root = "."`(= そのディレクトリ)にする。
      これで spec_dir・sentinel・作業ファイルはすべて state dir 側に出る。`[agent]` は read-only の normalize agent にする
      (書式は `crates/specguard/specforge.example.toml`)。
-   - 実行: `specforge --config <dir>/specforge.toml draft --id <spec-id> --req <dir>/req.md`
+   - 実行: `specforge --config <dir>/specforge.toml draft --assume --id <spec-id> --req <dir>/req.md`
+     **仮定モード(`--assume`)**: 人間に聞けない箇所を止まる理由にせず、**仮定(`[[assumption]]`)として spec に明記**する
+     (`statement` / `basis` / `reversible` / `blocking`)。人間の判断が無いと進めない仮定は `blocking = true` にする
+     (委任批准は blocking が 1 つでも残ると拒否される)。
    - 出力: `<dir>/specs/<spec-id>.toml`(specforge Spec IR TOML: `[spec] id`、`[[requirement]]` の `id` / `statement` / `acceptance`)。
    - specforge が非 0 で終わった・spec ファイルが出ない・sentinel(`.specforge-pending`)が立った場合は、
-     止めて人間に聞く(rigor 未達は人間が埋める)。
+     **rigor 未達は exit 13(非 0)**。止まった理由は仮定で埋められるなら仮定として spec に書いて(blocking は
+     `blocking = true`)再実行する。仮定でも埋められない(不可逆・外部仕様の確定・解消不能な矛盾)ものだけ、
+     (b2) の手順 3 に従って人間に聞く。「rigor 未達は人間が埋める」という運用はしない。
    - 実証の範囲: `crates/fde/tests/spike_specforge.rs` は stub agent での `specforge draft` が target を変えないことだけを示す。
      実 LLM agent の挙動は証明していない。
 4. 登録: `fde begin [TARGET] --spec <dir>/specs/<spec-id>.toml`(spec は target の**外**であること。中なら exit 1)。
@@ -83,11 +91,11 @@ allowed-tools: Task, Bash, Read, Write, Edit, Grep, Glob, AskUserQuestion
    (`*` `?` `[`)・`{`・`~user`・閉じていない引用符 — を含む Bash は、target と無関係でも拒否される
    (判定不能は deny)。変数や置換を使わず、パスを字義どおりに書くこと。拒否を別構文で回避しない。
    target を読むのは Read / Grep / Glob で行う。
-   **例外**: 未批准の間でも `fde status` / `fde report` / `fde begin` は Bash で実行してよい。ただし
+   **例外**: 未批准の間でも `fde status` / `fde report` / `fde begin` / `fde run next [TARGET]` は Bash で実行してよい。ただし
    **ちょうど 1 回の単独呼び出し**に限る(`fde status [TARGET]` のように書く。`;` `&&` `||` `|` `&` 改行による連結、
    リダイレクト、`$(...)` 等の置換、引用符、環境変数の前置、`./fde` や絶対パス、`command` / `env` / `sh -c` 等の
    ラッパー、引数に `ratify` を含むものは拒否される)。**`fde ratify` は人間専用**で、未批准の間はモデルの実行を拒否する。
-   **`fde forget` も人間専用**で、登録 target がある間は場所を問わずモデルの実行を拒否する(下の「復旧」)。
+   **`fde forget` も原則人間専用**で、登録 target がある間はモデルの実行を拒否する(下の「復旧」)。例外(N12): 未批准・証跡ゼロ・同一プロジェクト(`fde begin` の cwd の git top-level か target 内)の 3 条件がすべて確定したときだけ `fde forget` / `fde forget <TARGET>` を本人が実行できる(判定不能は拒否)。未批准・証跡ゼロの登録は 24 時間で失効し、`fde status` が `失効` と出す。
    もう 1 つの例外: **`hostaudit deps scan <TARGET> [--json]`**(読み取り専用の依存脆弱性スキャン)も、
    ちょうど 1 回の単独呼び出しに限り許可される(リダイレクト・連結・追加引数・他のサブコマンド〈`hostaudit digest` 等〉は拒否)。
    target の状態が判定不能(status が 2)のときは、この例外も適用されず拒否される。
@@ -102,11 +110,63 @@ allowed-tools: Task, Bash, Read, Write, Edit, Grep, Glob, AskUserQuestion
    人間自身に実行してもらう: 「Claude Code のプロンプトで `! fde ratify [TARGET]` と入力するか、
    自分の端末で `fde ratify [TARGET]` を実行してください」と同じコマンドを示して依頼する。
    モデルが実行しようとすると gate が拒否する。拒否を別経路で回避しない。
+   (target が人間に委任されている場合は、この 1〜3 の代わりに下の「(b2) 委任批准」を使う。)
 4. 先へ進む条件は `fde status [TARGET]` が **exit 0**。1(未批准・spec 変更あり)なら (b) に戻る。
    2 は止めて人間に聞く。
 5. `fde ratify` は target に**コミットが 1 つ以上ある**ことを要する(HEAD を記録するため。コミットの無い repo では
    exit 2 で何も記録しない)。旧版の fde で批准した target(HEAD 記録なし)は `fde status` では批准済みのままだが、
    evidence / verify / report が exit 2 で再批准を求める。そのときは人間に再批准(`fde ratify`)を依頼する。
+
+## (b2) 委任批准 — 批准は「機能」(人間が委任した target だけ)
+
+人間が target の設定で委任したときだけ使える(設計: `docs/DESIGN-fde-autonomous-run.md` 裁定 S4)。
+設定は `<state_dir>/targets/<state_key>/target.toml` の `ratify = "delegated-reversible"`(既定は `"human"`。ファイルが無い・
+キーが無い・値が不正・読めないは人間専用)。モデルはこのファイルを書けない(gate が state dir への書き込みを拒否する)。
+
+### target.toml の `[sandbox]`(書き込み許可の追加・閉じ込めの外の検出)
+
+人間が `[sandbox]` に `extra_write_paths`(絶対パス配列。evidence の CMD の書き込み許可に追加)、`outside_commands`(閉じ込めの外で書く語の追加。既定は docker / podman / docker-compose)、`allow_delegated` を書ける。
+相対パス・state dir 系のパス・読めない設定は exit 2(CMD は実行されず何も記録されない。「設定無し」には倒れない)。evidence 記録には `confinement`(`outside` / `undetected`)が残り、`fde report` は outside を「閉じ込めの外で書き込む」と表示する。
+**検出は CMD テキストの語による。間接的な呼び出しは検出しない**ので、`undetected` は閉じ込めの内側の保証ではない。`[env]` または `outside_commands` を持つ target は、人間が `allow_delegated = true`(該当セクション。両方あれば両方)を書かない限り `fde ratify --delegated` が拒否され、委任批准後に outside になる CMD の evidence も同じ許可が無ければ exit 2 になる。この許可を model が自分で足してはならない(人間が書く)。
+
+### target.toml の `[env]`(環境のライフサイクル)
+
+テストに環境(DB・コンテナ等)が要る target は、人間が `target.toml` に `[env]`(`reset` / `up` / `ready`、任意で `ready_retries` /
+`ready_interval_secs` / `timeout_secs`。各値は `sh -c` 文字列と整数)を書く。`fde evidence red|green|pass` が CMD の前に
+reset → up → ready(成功までリトライ)を **閉じ込めの外で** 実行する。失敗・上限時間超過・設定の誤りは CMD を実行せず何も記録せず
+exit 2、stderr の先頭が `fde: env-not-ready:`。これは spec/実装の失敗ではなく環境の失敗なので、spec を直さず環境を直す。
+`fde report` の `env` 節は実行したコマンドを示し、ledger の完全性は fde が保証しない旨を明記する。モデルはこの設定を書けない。
+
+批准は印を押すだけの手続きではなく、次の 3 段を実行する。
+
+1. **敵対的な検証**: spec の作成者とは**別 agent(可能なら別モデル)**に、spec と仮定を崩しに行かせる(finder≠verifier)。
+   確認させること: 決定文書との食い違い・仮定の妥当性と可逆性・完了判定(テスト)が要件を本当に検査しているか・
+   抜けている要件・外部仕様への依存。**指摘は逐語の根拠つき**。**辿れなかった指摘は REFUTED ではなく UNVERIFIED**
+   (「経路が見つからない」は「経路が無い」ではない)。反証(REFUTED)も同じ水準の逐語引用と経路の追跡で示す。
+2. **総合判断**: 検証結果から次の 3 つのどれかに決める。
+   - **批准**(verdict の `decision = "ratify"`)
+   - **修正して再検証**(仮定の追加・spec の修正のあと、1 に戻る。spec を直すと fingerprint が変わるので検証もやり直す)
+   - **人間に Ask**(`decision = "ask"`。この場合は `fde ratify --delegated` は拒否される)
+3. **必要なら人間に Ask**(`AskUserQuestion`): 不可逆な判断・外部仕様の確定・検証で解消できない矛盾・判定不能のときに限る
+   **例外**であり、毎回の手順ではない。Ask は失敗ではなく、この機能が出す正当な出力の 1 つ。
+
+出口は `fde ratify --delegated --verdict <FILE> [TARGET]`(**ちょうど 1 回の単独呼び出し**。gate が許可するのはこの形だけで、
+連結・リダイレクト・置換・`--spec` 併用は拒否される。`--delegated` の無い `fde ratify` は人間専用のまま)。
+`<FILE>` は target の外に置く verdict JSON:
+
+```json
+{"decision": "ratify", "author": "<spec 作成者>", "verifier": "<検証者。author と別>",
+ "rationale": "<批准の根拠>",
+ "findings": [{"id": "F1", "claim": "...", "evidence_quote": "<逐語>", "status": "CONFIRMED|REFUTED|UNVERIFIED",
+               "resolution": "<CONFIRMED/UNVERIFIED は必須>", "refutation_evidence": "<REFUTED は必須>"}]}
+```
+
+fde は次が**すべて**成り立つときだけ記録する(1 つでも欠けると exit 非 0・何も書かない): 設定が delegated-reversible / target が
+linked git worktree(`.git` がファイル) / spec に `blocking = true` の `[[assumption]]` が無い / decision が `ratify` /
+author と verifier が非空で別 / findings が非空で全件解決済み(上記必須項目) / target が登録済み。
+成功すると `ratification.json` に委任の記録(verifier・author・decision・rationale・verdict の sha256・仮定の数)を残し、
+verdict を state dir に `ratify-verdict.json` として複製する。`fde status` は `delegated` と出し、`fde report` は
+「批准の根拠」(仮定一覧・検証者の指摘・rationale・未解決事項)を 1 か所に載せる。
 
 ## (c) RED — 要件ごとに失敗するテストを作る
 
@@ -152,6 +212,23 @@ allowed-tools: Task, Bash, Read, Write, Edit, Grep, Glob, AskUserQuestion
 4. tdd 側: `tdd green --task <spec-id>-<REQ-ID> --cmd '<CMD>' --author <impl-agent-id> --strict-separation`、
    続けて `tdd oracle --task <spec-id>-<REQ-ID>`(exit 0 = 有効な Fail→Pass。1 は不成立、2 は読めない=止めて聞く)。
 
+### 失敗したら: `fde run next` / `fde run classify`(R3)
+
+`fde run next [TARGET]` は今の phase(`begin|ratify|red|green|report`)を JSON で返す。批准前でも単独の呼び出しならゲートが許可する。
+`fde evidence` が失敗したら、その stdout+stderr をファイルに採取し、
+`fde run classify --req <REQ-ID> --exit-code <N> --output-file <FILE> [TARGET]` を実行して `action` に従う(fde は agent を起動しない。
+動くのはあなた):
+
+- `retry`(env): 環境を直して同じ `fde evidence` を再試行する。
+- `add-assumption`(spec): spec に仮定を追加し、人間に再批准を求める(自分で `fde ratify` しない)。
+- `send-back-to-condukt`(impl): condukt に差し戻して実装を直す。
+- `file-backlog`(harness): `revise_target` を添えて backlog に起票する。迂回しない。
+- `shrink`: 同じ失敗が 3 回続いた。問題(要件・CMD)を小さくする。
+- `ask`(undetermined): 分類できない。出力を逐語で人間に見せて聞く。
+
+成功したら `fde run classify --success --req <REQ-ID>`(`fde evidence green|pass` の成功でも自動でリセットされる)。
+classify は state を書くので、批准前は gate が拒否する。
+
 ## (e) 報告
 
 1. **判定**: `fde evidence verify [TARGET]` — 0 = 全要件が RED→GREEN / 1 = 欠けあり(unresolved・unmeasured・
@@ -170,6 +247,13 @@ allowed-tools: Task, Bash, Read, Write, Edit, Grep, Glob, AskUserQuestion
    - `dirty` と表示された記録があれば、その要件と HEAD(コミットから再現できない証跡であること)
    - やっていないこと・確かめていないこと(例: 実行しなかった検査、gate に止められて進めなかった手順)
 
+## 実行の終わり方(委任のモデル)
+
+途中は問わずに進め、**最後に人間が確認し、修正を入れる**。fde の 1 回の実行は **`fde report` で終わる**。report には仮定・
+批准の根拠・敵対的検証の指摘・未解決事項をまとめて載せる(上の (b2))。人間は最後にその report を **1 か所で確認**し、
+修正する。修正は O レコード(上書き)として記録し、次の判断(仮定の置き方・批准の判断)の入力にする。
+途中で人間に Ask するのは例外であり、常に行う手順ではない。
+
 ## 終了コードの読み方(要約)
 
 - `resolve`: 0 / 2。`begin` / `ratify` / `evidence red|green|pass`: 0 記録 / 1 拒否 / 2 判定不能
@@ -178,7 +262,7 @@ allowed-tools: Task, Bash, Read, Write, Edit, Grep, Glob, AskUserQuestion
 - `evidence verify` / `report` は、批准時 HEAD ≤ 各記録の HEAD ≤ 現在の HEAD(祖先または同一)が成り立たない・比較できないとき 2。
 - `report`: 0 完了(批准済みかつ全要件 RED→GREEN)/ 1 未完了(未批准、または unresolved・unmeasured・PASS のみの要件あり)/ 2 判定不能。
 - `status`: 0 批准済み / 1 未批准(target が消えた〈gone〉場合も 1)/ 2 判定不能。`evidence verify`: 0 完了(全要件 RED→GREEN)/ 1 欠け(PASS のみを含む)/ 2 判定不能。
-- `forget`(**人間専用。モデルは実行しない**): 0 削除 / 1 未登録 / 2 判定不能。
+- `forget`(**人間専用。モデルは実行しない**。ただし未批准・証跡ゼロ・同一プロジェクトの 3 条件が確定したときだけ本人も可。N12): 0 削除 / 1 未登録 / 2 判定不能。
 - `gate`: 0 allow / 2 deny。引数エラー(clap)も 2。どれも 2 は pass ではない。
 
 ## 復旧: 登録済み target が消えた(gone)とき
@@ -188,7 +272,7 @@ allowed-tools: Task, Bash, Read, Write, Edit, Grep, Glob, AskUserQuestion
   無関係な作業は止めないが、gate が解決できない語(`$`・バッククォート・グロブ・`{`・`~user`・閉じていない引用符)
   を含む Bash は、元の場所を避けていると示せないので拒否し、理由に `! fde forget <root>` を出す(2026-11-04 の
   ユーザー裁定)。
-- そのときは **`fde forget` を自分で実行しない**(人間専用。モデルが実行すると gate が拒否する。別経路で state dir を
+- そのときは、3 条件(未批准・証跡ゼロ・同一プロジェクト)が揃う場合を除き **`fde forget` を自分で実行しない**(人間専用。モデルが実行すると gate が拒否する。別経路で state dir を
   消すのも禁止)。人間に「Claude Code のプロンプトで `! fde forget <TARGET>` と入力するか、自分の端末で
   `fde forget <TARGET>` を実行してください」と、`fde status` が示した root を添えて依頼する。
 - 壊れた登録で gate がすべてを拒否している場合も同じく、人間に `fde forget [TARGET]` を依頼する。

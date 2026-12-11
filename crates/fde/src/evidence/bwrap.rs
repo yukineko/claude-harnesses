@@ -179,12 +179,15 @@ pub(super) fn run_in_bwrap(
     cmd: &str,
     root: &Path,
     private: &Path,
+    extra: &[PathBuf],
     env: &dyn Fn(&str) -> Option<std::ffi::OsString>,
 ) -> Determination<boundary::CommandOutput> {
-    let set = match allow_set(root, private, env) {
+    let mut set = match allow_set(root, private, env) {
         Determination::Known(s) => s,
         Determination::Undetermined(why) => return Determination::Undetermined(why),
     };
+    // N5: the human-configured `extra_write_paths` (already normalised).
+    set.extend(extra.iter().cloned().map(Writable::Subpath));
     let bwrap = match bwrap_path() {
         Determination::Known(p) => p,
         Determination::Undetermined(why) => return Determination::Undetermined(why),
@@ -234,5 +237,6 @@ pub(super) fn run_in_bwrap(
     let mut c = Command::new(&bwrap);
     c.args(&args).arg("/bin/sh").arg("-c").arg(cmd);
     setup(&mut c);
+    super::forward::cmd_launching();
     boundary::run_with_timeout(&mut c, CMD_TIMEOUT)
 }

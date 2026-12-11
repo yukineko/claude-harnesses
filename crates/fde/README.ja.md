@@ -69,12 +69,16 @@ bwrap・probe の失敗も CMD を実行せず何も記録せず exit 2。**bwra
 | `fde resolve [TARGET]` | `{"root", "state_key"}` を JSON で出力 | 0 解決 / 2 判定不能 |
 | `fde begin [TARGET] --spec FILE` | 下書き spec を登録。target は未批准になる | 0 登録 / 1 拒否(spec が無い・ファイルでない・target の中にある)/ 2 判定不能 |
 | `fde ratify [TARGET] [--spec FILE]` | 登録 spec の批准を記録(内容の SHA-256 を fingerprint とし、target の HEAD コミットと dirty かどうかも記録する) | 0 記録 / 1 拒否(未登録、または FILE が登録 spec でない)/ 2 判定不能(HEAD・dirty が判定できない場合を含む。例: コミットが 1 つも無い repo。このとき何も記録しない) |
+| `fde ratify --delegated --verdict FILE [TARGET]` | **委任批准**(下の「委任批准」)。verifier の verdict を根拠に登録 spec の批准を記録し、委任の記録を `ratification.json` に、verdict の複製を `ratify-verdict.json` に残す。`--spec` とは併用できない。`--delegated` の無い `fde ratify` は従来どおり人間専用 | 0 記録 / 1 拒否(設定が delegated-reversible でない・linked worktree でない・blocking な仮定が残る・verdict が不正または未解決・verdict が target の中にある・未登録。**何も書かない**)/ 2 判定不能(`.git` が判定できない等) |
 | `fde status [TARGET]` | 批准状態の照会 | 0 批准済み / 1 未批准(未登録・批准後の spec 変更を含む。TARGET が存在せず、登録済み target の root〈最も近い既存の祖先を正規化して比較するので symlink 経由の綴りも一致。記録された root そのままの綴りも可〉だった場合も 1 で、stderr に `gone` と `fde forget` を出す)/ 2 判定不能(state が読めない・壊れている、存在しない TARGET が登録済み root でもない、批准記録後に spec が読めない・無い) |
-| `fde forget [TARGET]` | **人間専用**。target の state dir `<state_dir>/targets/<state_key>/` を丸ごと消す(登録・批准・証跡)。中身はパースしないので壊れた登録も消せる。target 自体には一切触れない。key は、存在する TARGET(省略時は cwd)なら git top-level。存在する TARGET を git が解決できない(例: `.git` を消して repo でなくなった登録 root)ときは TARGET の正規化パスで引くので、そうなった登録 root も消せ(0)、未登録の非 git ディレクトリは拒否(1、理由に git の失敗を含む)。TARGET 自体を正規化できなければ 2。TARGET 省略(cwd)にはこの代替は無い(2)。存在しない TARGET は最も近い既存の祖先を正規化したパス、次に字句的な絶対パスで引く | 0 削除 / 1 拒否(その key の state dir が無い = 未登録)/ 2 判定不能(解決できない・消せない。消せないときは何も消していない。`targets/` の外へ移した後に削除だけ失敗した場合は、未登録になったが残骸が残っている旨を理由に出す) |
+| `fde forget [TARGET]` | **人間専用**(例外: 未批准・証跡ゼロ・同一プロジェクトの 3 条件がすべて確定したときだけ、モデルが `fde forget` / `fde forget <安全な1語>` で自分の登録を消せる。N12)。target の state dir `<state_dir>/targets/<state_key>/` を丸ごと消す(登録・批准・証跡)。中身はパースしないので壊れた登録も消せる。target 自体には一切触れない。key は、存在する TARGET(省略時は cwd)なら git top-level。存在する TARGET を git が解決できない(例: `.git` を消して repo でなくなった登録 root)ときは TARGET の正規化パスで引くので、そうなった登録 root も消せ(0)、未登録の非 git ディレクトリは拒否(1、理由に git の失敗を含む)。TARGET 自体を正規化できなければ 2。TARGET 省略(cwd)にはこの代替は無い(2)。存在しない TARGET は最も近い既存の祖先を正規化したパス、次に字句的な絶対パスで引く | 0 削除 / 1 拒否(その key の state dir が無い = 未登録)/ 2 判定不能(解決できない・消せない。消せないときは何も消していない。`targets/` の外へ移した後に削除だけ失敗した場合は、未登録になったが残骸が残っている旨を理由に出す) |
 | `fde gate` | PreToolUse hook の入口(stdin で payload を読む) | 0 allow / 2 deny |
 | `fde evidence red\|green\|pass --req ID --cmd CMD [TARGET]` | target root で CMD を書き込み閉じ込め(macOS は `sandbox-exec`、Linux は `bwrap`)下で実行し、終了ステータスで記録可否を決める(閉じ込めの拒否は 2) | 0 記録 / 1 拒否 / 2 判定不能 |
 | `fde evidence verify [TARGET]` | 全要件が RED→GREEN で検証済みか(PASS のみの要件は完了に数えない) | 0 完了(全要件が RED の後に GREEN)/ 1 欠け(unresolved・unmeasured・PASS のみの要件を stderr に列挙)/ 2 判定不能(未批准・要件ゼロ・ledger 不整合、および下の「HEAD の来歴」規則を満たさない・判定できない場合を含む) |
 | `fde report [TARGET]` | 人間向けの一覧(未批准でも `ratification: UNRATIFIED` を出力。批准時 HEAD と clean/dirty、現在の HEAD、要件ごとの各記録の種類・HEAD・clean/dirty を含む) | 0 完了(批准済みかつ全要件が RED→GREEN)/ 1 未完了(未批准〈未登録・批准後の spec 変更を含む〉、または unresolved・unmeasured・PASS のみの要件がある。理由を stderr に出す)/ 2 判定不能(store・spec・ledger が読めない・壊れている・不整合、要件ゼロ、「HEAD の来歴」規則を満たさない・判定できない、stdout へ書けない) |
+| `fde run next [TARGET]` | 次の phase を JSON 1 個で出力(R3 / N6)。`{"phase": P, "requirements": [{"id", "phase"}]}`、P は `begin`(未登録)/ `ratify`(未批准、または批准後に spec が変わった)/ `red`(RED が無い。PASS のみを含む)/ `green`(RED のみ)/ `report`(RED→GREEN)。全体の phase は要件の phase のうち最も手前のもの。`report` は `fde evidence verify` が 0 のときだけ。`begin` / `ratify` の `requirements` は空 | 0 phase を判定した / 2 判定不能(ledger 破損・履歴規則・要件ゼロ等。phase は出さない)。読み取り専用で、未批准の間も gate が許可する |
+| `fde run classify --req ID --exit-code N --output-file F [TARGET]` | 失敗した `fde evidence` の出力(N = その終了コード、F = その stdout+stderr を採取したファイル)を分類して JSON 1 個で出力。`class`(env / spec / impl / harness / undetermined)・`action`・`pattern_id`・`matched_line`(F の行の逐語)・`count`、harness のときは `revise_target`。評価順は env-not-ready 接頭辞 → spec-signal → harness → exit 2 で接頭辞無しは undetermined → impl パターン(転送された CMD 出力の行だけ)→ undetermined。同一シグネチャ(req, class, pattern_id, exit code)の連続 3 回で `shrink`。undetermined は `ask`(shrink しない) | 0 分類した(undetermined を含む)/ 2 入力が使えない・カウンタを読み書きできない(class は出さない)。カウンタは state dir の `classify-streak.json`(成功の記録・再批准・別シグネチャでリセット)。state を書くので gate は許可しない |
+| `fde run classify --success --req ID [TARGET]` | ID のカウンタをリセットする(`fde evidence green|pass` の成功でも自動でリセットされる) | 0 / 2 |
 
 - exit 2 は常に「判定不能」(gate では deny)で、pass ではない。受け取ったら止めて人間に聞く。
 - 非 0 終了では必ず stderr に理由が出る。引数エラー(clap)も exit 2。
@@ -144,6 +148,24 @@ bwrap・probe の失敗も CMD を実行せず何も記録せず exit 2。**bwra
 5. **報告**: `fde evidence verify`(全要件 RED→GREEN のときだけ 0。PASS のみは完了に数えない)と `fde report`(批准済みかつ全要件 RED→GREEN のときだけ 0)の
    終了コード、`fde report` の unresolved(RED のみで GREEN 無し)と unmeasured(証跡なし)、やっていないことを逐語で報告する。
 
+### run driver(`fde run next` / `fde run classify`、R3 / N6)
+
+fde は agent を起動しない(仮定 A5)。phase / class / action を出すだけで、action に従うのは呼び出し側(skill)。
+
+| action | class | やること |
+|---|---|---|
+| `retry` | env | `fde: env-not-ready:` — 環境を直して同じ `fde evidence` を再試行 |
+| `add-assumption` | spec | `fde: spec-signal:`(spec パース不能・`--req` が spec 外・批准後の spec 変更)— spec に仮定を追加して人間に再批准を求める |
+| `send-back-to-condukt` | impl | CMD 出力にコンパイルエラー / assertion 失敗 — condukt に差し戻して実装を直す |
+| `file-backlog` | harness | `fde: harness:`(bwrap / sandbox-exec の preflight 失敗・private TMPDIR の作成失敗)— `revise_target` を添えて backlog に起票 |
+| `shrink` | 任意 | 同じシグネチャが 3 回連続 — 問題を小さくする(要件・CMD を分割する) |
+| `ask` | undetermined | 区切りが壊れている・接頭辞なしの exit 2・どのパターンにも合わない — 人間に聞く |
+
+`fde evidence` は失敗時に固定接頭辞(`fde: spec-signal:` / `fde: harness:`。`fde: env-not-ready:` は既存)を stderr に出し、
+終了コードが期待と食い違ったとき(RED が 0、GREEN / PASS が非 0)は CMD の stdout と stderr の末尾(最大 16KB)を
+`fde: cmd-output-begin` / `fde: cmd-output-end` で囲み、全行を `fde: | ` 前置きで stderr に転送する。CMD が
+`fde: harness: x` のような行を出しても `fde: | fde: harness: x` になるので、fde 自身の信号と区別される。
+
 ## gate(PreToolUse)
 
 `hooks/hooks.json` で matcher `Bash|Edit|Write|MultiEdit|NotebookEdit` に `fde gate` を登録する。
@@ -165,6 +187,20 @@ bwrap・probe の失敗も CMD を実行せず何も記録せず exit 2。**bwra
   閉じていない引用符はコマンド全体を解決不能にする。語のパスの正規化が `NotFound` 以外のエラー(例: 通常ファイル
   `notes.txt` に対する `notes.txt/x`)で失敗した場合も判定不能(deny)。保護対象も消えた target も無い(未登録、
   または全部が存在して批准済み)ときは語を判定に使わない。
+  **スコープ(N10、DESIGN-fde-autonomous-run.md の裁定)**: 上の判定不能 deny は target ごとに独立に、次の場合だけ
+  適用する。(1) cwd が target の root の内側、(2) cwd が root の外でも、語が cwd に結び付けられない
+  (絶対パス・`~`・`..`・先頭 `.` の glob・`=`・`~user`・`HOME` 未設定の `~`、正規化できないリテラル語)、
+  または cwd 配下に閉じた glob をこの gate が展開しきれず、cwd 配下の symlink が root の内側へ解決される、
+  もしくは走査を完了できない(上限超過・読み取り失敗・壊れた symlink・正規化失敗)。symlink の走査は cwd 配下を
+  最大 20000 エントリ・深さ 32 まで(symlink 先のディレクトリは辿らない)。cwd を厳密に正規化できない(存在しない・
+  相対)ときも deny のまま。root の内側へ確定的に解決される呼び出しは cwd に関係なく従来どおり deny。
+  **限界**: `$VAR`・コマンド置換・ブレース展開など glob 以外の解決不能語は、cwd が root の外でも、固定接頭辞
+  (最初の展開より前の文字列)が root の内側・祖先に重なりうるなら deny、先頭が展開の語は redirect 先または
+  書き込み系コマンドの引数のときだけ deny する(判定不能は制限側)。固定接頭辞が root と無関係な絶対パス・
+  cwd 配下に閉じた相対パスや、読み取り系コマンドの先頭展開語は allow。展開の中身が `..` や絶対パスを含む場合や、
+  一覧外のコマンドによる書き込みは検出しない。実 state dir の保護にも同じ語判定を適用する。
+  また symlink 走査は cwd 配下だけを見るので、`cd ..` で cwd の外へ出てから glob
+  する呼び出しや、root の祖先ディレクトリを指す symlink は検出できない。
   例外(2026-11-03 のユーザー裁定): 状態が「未批准」の target に対しては、`fde status` / `fde report` /
   `fde begin` の**ちょうど 1 回の単独呼び出し**だけ allow する。判定は保守的な許可リストで、コマンド全体が
   英数字と `-_./=:,@+%` だけの語を空白/タブで区切ったもので、第 1 語がちょうど `fde`、第 2 語が
@@ -174,7 +210,14 @@ bwrap・probe の失敗も CMD を実行せず何も記録せず exit 2。**bwra
   `hostaudit deps scan <target> [--json]` も allow する(リダイレクト・連結・追加引数・`hostaudit digest` は deny)。
   人間が承認したら、人間自身が Claude Code のプロンプトで `! fde ratify [TARGET]`
   または自分の端末で実行する。状態が判定不能な target、Edit 系ツールにはこの例外は適用されない。
-- **`fde forget` は人間専用**(`fde ratify` と同じ)。登録 target が 1 つでもある間(消えた target を含む)、
+- **state dir はモデルから書けない**(委任設定 `target.toml` の保護。`target` が登録されているかを問わず先に判定する):
+  Edit / Write / MultiEdit / NotebookEdit の正規化パスが state dir の中、または Bash の cwd・語が state dir の中を指す・
+  state dir のパスを含む、を deny する(Bash は読み書きを区別できないので読み取りも deny)。限界: `$VAR` や置換など
+  gate が解決できない語は、ここでは判定しない(すべての repo のすべての Bash を止めてしまうため)。
+- **例外(委任)**: ちょうど `fde ratify --delegated --verdict PATH`(4 語 + パス 1 語、安全文字のみ)は、その target の設定が
+  `delegated-reversible` のときだけ許可される。連結・リダイレクト・置換・`--spec` 併用・`--delegated` 無し・`--verdict` 無しは deny。
+  許可は条件の免除ではない(コマンド自身が全条件を再検査する)。
+- **`fde forget` は人間専用**(`fde ratify` と同じ)。**例外(N12)**: 登録が (1) 未批准 (2) 証跡ゼロ(ledger の records と env-runs.json の runs が空/無し) (3) 同一プロジェクト(呼び出し cwd が `fde begin` 時に記録した git top-level `registered_from`、または target 内)の 3 条件がすべて確定したときだけ、`fde forget` / `fde forget <安全な1語>`(連結・リダイレクト・置換・引用符・追加引数なし)を本人が実行できる。読めない・`registered_from` 欠落などの判定不能は拒否。さらに未批准・証跡ゼロのまま 24 時間(`registered_at` から)を超えた登録は **失効**し、gate は守らず `fde status` は exit 1 で `失効` と出す(批准済み・証跡ありは失効しない。`registered_at` が欠落・型違い・未来なら失効させない)。例外以外は、登録 target が 1 つでもある間(消えた target を含む)、
   コマンドが `fde forget` を呼ぶ Bash は、どこで実行しても何を指しても deny する。判定は文字列ベースで保守的:
   空白(改行・タブを含む)と `;&|()<>` で語に分け、引用符とバックスラッシュを取り除いたうえで、`fde` または
   `/fde` で終わる語の後に語 `forget` があれば deny(引用符内の文字列にたまたま含まれるだけでも deny)。
@@ -194,6 +237,95 @@ bwrap・probe の失敗も CMD を実行せず何も記録せず exit 2。**bwra
   ある場合)、panic はすべて deny。
 - 登録 target が 1 つも無ければ、すべて allow(`fde forget` も含む)。
 
+## 委任批准(`fde ratify --delegated`)
+
+設計: `docs/DESIGN-fde-autonomous-run.md` 裁定 S4。**既定は人間専用で、何も変わらない。** 委任は人間が設定で決める。
+
+target 設定 `<state_dir>/targets/<state_key>/target.toml`(target の外):
+
+```toml
+ratify = "human"                  # 既定。または
+ratify = "delegated-reversible"   # この target ではモデルが fde ratify --delegated を実行してよい
+```
+
+ファイルが無い・キーが無い・未知の値や型(`"delegated"`、`1`、`true` など)・TOML として読めない・読めない、はすべて
+`human`(制限側)。**モデルはこのファイルを書けない**: gate が state dir 全体への Edit / Write / Bash の書き込み(語に state dir
+を含む Bash は読み取りも)を拒否する(下の gate 節)。
+
+## 版ずれの検出(`fde skew`、N11)
+
+実行中のセッションの gate は起動時の版のままなので、途中で rollout しても新機能は効かない。`fde gate` は評価のたびに自分の版を `<state_dir>/gate-seen.json`(`{"version","seen_at"}`)へ書く(書けなくても判定は変えない。stderr に出すだけ)。
+
+- `fde skew [--require X.Y.Z]`(read-only): marker の版 >= 必要版(既定は CLI 自身の版)なら exit 0・stdout `fde: gate-version-ok: gate=<v> required=<r>`。未満・marker 無し/壊れ/版なし・非 semver(`1.0.0-rc1` を含む)・state dir 解決不能は exit 2・stderr `fde: gate-version-skew: ...`(gate 版〈不明は `unknown`〉・必要版・「新しいセッションで実行すること」を明示)。数値 semver 比較。
+- `fde ratify --delegated` は実行前に同じ検査(必要版=自分の版)を行い、skew なら何も批准せず exit 2。
+- 未着手: 配備済み plugin の実体(ファイル)の確認。ここで見るのは gate が最後に記録した版だけ。
+
+### `[env]` — 環境のライフサイクル(N4)
+
+同じ `target.toml` に `[env]` を書くと、`fde evidence red|green|pass` が **CMD の前に** 環境を整える
+(仕様: `docs/specs/fde-n456.toml` R1・A1〜A3)。特定ツールに依存しない `sh -c` のコマンド文字列:
+
+```toml
+[env]
+reset = "docker compose down -v"   # 任意。最初に実行
+up    = "docker compose up -d"     # 任意
+ready = "curl -fsS localhost:8080" # 任意。成功するまでリトライ
+ready_retries = 30                 # ready の最大試行回数(>= 1、既定 30)
+ready_interval_secs = 2            # 失敗後の待ち(既定 2)
+timeout_secs = 300                 # コマンド 1 つの上限時間(>= 1、既定 300)
+```
+
+- 順序は reset → up → ready。実行位置は evidence の前提検査(批准・要件・ledger 読み取り)の後、RED→GREEN 順序検査と HEAD/dirty 観測の前。
+- env は**閉じ込めの外**で実行する(docker は bwrap の中で動かない)。そのため、閉じ込めの外の書き込みは fde の state dir にも届きうる。
+- 失敗(非 0・シグナル・spawn 失敗・上限時間超過〈子プロセスのグループごと kill〉・ready のリトライ尽き・`[env]` のパース不能/型誤り/未知キー/`ready_retries < 1`)は
+  CMD を実行せず ledger に何も記録せず **exit 2**、stderr に固定接頭辞 `fde: env-not-ready:`。`[env]` 無しの `target.toml`・`target.toml` 無しは従来どおり。
+- 実行の記録(コマンド文字列と「閉じ込めの外で実行」)は ledger とは別に `<state>/targets/<key>/env-runs.json` に残る(ledger の schema は不変)。
+  `fde report` は `env` 節に載せ、「閉じ込めの外の書き込みは fde の state dir にも届きうるため、ledger の完全性は fde が保証しない」と明記する。
+
+### `[sandbox]` — 書き込み許可の追加と閉じ込めの外の検出(N5 / R4)
+
+同じ `target.toml`(人間が書く)に `[sandbox]` を書ける。
+
+```toml
+[sandbox]
+extra_write_paths = ["/abs/path"]   # evidence の CMD が書ける場所を足す(絶対パスのみ)
+outside_commands  = ["kubectl"]     # 閉じ込めの外で書く語を足す(既定: docker / podman / docker-compose)
+allow_delegated   = true            # 人間の許可(下記)
+```
+
+- `extra_write_paths`: Linux は bwrap の書き込み許可に、macOS は sandbox-exec profile に足す(**macOS 側はコンパイルのみで Linux では未検証。Mac のテスト対象**)。
+  相対パスは exit 2。存在しないパスは黙って除外。正規化後に state dir・その祖先・その配下・それを指す symlink になるものは exit 2。いずれの違反も CMD を実行せず何も記録しない。
+- `outside_commands` と既定語で **CMD テキスト**の語を検出し、記録に `confinement = "outside"`(検出)か `"undetected"`(未検出)を残す。
+  `undetected` は「閉じ込めの内側」とは断言しない。**検出は CMD テキストの語による。間接的な呼び出し(docker を呼ぶスクリプト等)は検出しない。**
+  語は英数字・`_`・`-`・`.` の連なりで比較する(`false # docker` も検出、`mydocker` は不検出)。
+- ledger は schema 3。schema 2(`confinement` 無し)も読め、旧記録は `confinement` 無しのまま引き継ぐ。`fde report` は旧記録を「不明」と数え、inside/outside と断言しない。
+- `fde report` は `confinement:` 行(outside / undetected / 不明 の件数)を常に出し、outside が 1 件でもあれば各件を「閉じ込めの外で書き込む」として挙げ、完全性の保証外である旨と検出範囲の文を添える。
+- 読めない設定(不正な TOML・型誤り・未知キー・outside_commands の語が単語でない)は「設定無し」に倒さず、CMD を実行せず何も記録せず exit 2。
+- **委任批准との整合(R4)**: `[env]` または `[sandbox].outside_commands`(空配列でもキーがあれば)を持つ target は `fde ratify --delegated` を拒否する(人間の批准とする)。
+  許可は `[env].allow_delegated` / `[sandbox].allow_delegated` が**真偽値 true**のときだけ(両方あれば両方必要。文字列 `"true"`・整数は拒否)。
+  委任批准された epoch では、既定語/`outside_commands` で outside になる CMD、または `[env]` を持つ target の evidence は、いずれかの `allow_delegated = true` が無ければ exit 2 で何も記録しない。
+
+`fde ratify --delegated --verdict FILE [TARGET]` は、次が**すべて**成り立つときだけ記録する。1 つでも欠けると非 0 で何も書かない。
+
+1. 設定が `delegated-reversible`
+2. target が登録済み(`fde begin` 済み)で、state dir が target の外
+3. target が git の **linked worktree**(`.git` がファイル。`gitdir:` が `<common>/worktrees/<name>` を指し `commondir` を持つ)。
+   `.git` がディレクトリなら拒否(1)、ファイルだが判定できない(壊れた `gitdir:`・submodule 等)なら判定不能(2)
+4. verdict が target の外にあり、必須項目をすべて持ち、型が合う
+5. spec(登録 spec)に `blocking = true` の `[[assumption]]` が無い。`[[assumption]]` は `statement`・`blocking`(必須)と
+   `basis`・`reversible`(任意)を持つ。読めない・壊れた assumption は判定不能(2)で、「仮定なし」とは読まない
+6. verdict の `decision` が `"ratify"`、`author` と `verifier` が非空で別、`rationale` が非空、`findings` が非空で
+   全件解決済み(CONFIRMED / UNVERIFIED は非空の `resolution`、REFUTED は非空の `refutation_evidence`。各 finding は
+   `id`・`claim`・`evidence_quote`・`status` が必須)
+
+成功すると `ratification.json` に `delegated`(`delegated-reversible`)・`verifier`・`author`・`decision`・`rationale`・
+`verdict_sha256`・`assumption_count` を残し、verdict を `ratify-verdict.json` に複製する(どちらも atomic write)。
+`fde status` は `fde: ratified (delegated: ...)` を stdout に出し(人間の批准では何も出さない。終了コードは同じ 0)、
+`fde report` は「grounds of ratification: DELEGATED」に仮定一覧・検証者の指摘・rationale・未解決事項を載せる
+(保存した verdict が記録の sha256 と一致しないときは report が判定不能 2)。終了コードの意味(report 0 = 批准済みかつ全要件
+RED→GREEN)は変わらない。人間の `fde ratify` は `ratify-verdict.json` を消す。
+
+
 ## state の配置
 
 state dir は環境変数 `FDE_STATE_DIR`(設定済みかつ空でない場合)、それ以外は `~/.fde`。解決できなければ判定不能。
@@ -201,8 +333,11 @@ state dir は環境変数 `FDE_STATE_DIR`(設定済みかつ空でない場合)�
 ```
 <state_dir>/targets/<state_key>/
   registration.json   {schema: 1, root, spec, repo}                       fde begin が書く(repo = git common dir)
-  ratification.json   {schema: 2, spec, fingerprint, head, dirty}         fde ratify が書く
-  evidence.json       {schema: 2, records: [{fingerprint, req, kind, cmd, exit_code, head, dirty, ratified_head}, ...]}
+  ratification.json   {schema: 2, spec, fingerprint, head, dirty[, delegated]} fde ratify が書く(`delegated` は委任批准のときだけ)
+  ratify-verdict.json 受理した verdict の複製(委任批准のときだけ)             fde ratify --delegated が書く
+  target.toml         {ratify = "human" | "delegated-reversible"}              **人間が書く**(下の「委任批准」)
+  env-runs.json       {schema: 1, runs: [{kind, req, commands: [{phase, cmd}], confinement}]}  [env] を実行した evidence が追記
+  evidence.json       {schema: 3, records: [{fingerprint, req, kind, cmd, exit_code, head, dirty, ratified_head, confinement}, ...]}  schema 2 も読める
                                                                           fde evidence red/green/pass が追記
 ```
 

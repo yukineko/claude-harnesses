@@ -28,14 +28,34 @@
 //!    `Undetermined`. No registered target at all is `Clean` for every tool.
 //!    A corrupt registration therefore denies everything until the human
 //!    removes it with `fde forget`.
-//! 3. `fde forget` is human-only (like `fde ratify`): while any target is
+//!    Step 2b: (before the targets are looked at, registered or not) The fde state
+//!    directory is not writable by the model: see [`state_dir_guard`]. This
+//!    protects the delegation config `target.toml`, the ratification, the
+//!    verdict copy and the ledger.
+//!    Step 2c: exception to the step-6 denial: the exact Bash
+//!    `fde ratify --delegated --verdict PATH` ([`is_allowed_delegated_ratify`])
+//!    is allowed against an unratified target whose `target.toml` says
+//!    `ratify = "delegated-reversible"`; the command re-checks every condition.
+//! 3. `fde forget` is human-only (like `fde ratify`) **except** the N12
+//!    self-forget: exactly `fde forget` / `fde forget WORD` ([`parse_self_forget`]:
+//!    one optional safe word; no chain, redirect, quote, substitution or extra
+//!    argument) is allowed when [`ratify::self_forget_allowed`] is *determined*
+//!    true for the target it names — unratified, zero evidence (empty / absent
+//!    ledger `records` and env-runs `runs`), and the call's cwd inside the
+//!    `registered_from` git top-level recorded at `fde begin` or inside the
+//!    target. Any undetermined part (unreadable ledger / env-runs, a
+//!    registration lacking `registered_from`, unresolvable or unregistered
+//!    target) denies. Otherwise: while any target is
 //!    registered (gone ones included), a Bash call whose command invokes it
 //!    ([`invokes_fde_forget`]: among the [`lenient_words`] — split on
 //!    whitespace and `;&|()<>`, quotes and backslashes deleted — a word `fde`
 //!    or ending in `/fde` followed later by the word `forget`) is a
 //!    `Violation`, wherever it runs and whatever it names. Textual and
 //!    conservative: a quoted string that merely contains those words is
-//!    denied too.
+//!    denied too. Expiry (N12): an unratified, zero-evidence registration
+//!    older than [`ratify::UNRATIFIED_TTL`] (24h, from `registered_at`) is not
+//!    guarded in step 6; a missing / non-integer / future `registered_at` or
+//!    any undetermined part does not expire it.
 //! 4. Any other `tool_name` (outside the hook matcher
 //!    `Bash|Edit|Write|MultiEdit|NotebookEdit`) is `Undetermined` while a
 //!    target is registered: the gate does not know whether it edits files.
@@ -96,6 +116,38 @@
 //!      double-quoted `$` or backtick, an unquoted `*` `?` `[` `{`, a dangling
 //!      backslash, a `~user` prefix, or `~` with `HOME` unset / empty; an
 //!      unterminated quote makes the whole command unresolvable.
+//!      N10 scope (DESIGN-fde-autonomous-run.md; judged per target): when the
+//!      cwd is inside the target's root, or a word resolves into it, the
+//!      answer is as above. When the cwd is canonical and outside the root,
+//!      an unresolvable word is scoped by kind ([`crate::bashwords::Unres`]):
+//!      `$` / backtick / brace / dangling-backslash / unterminated-quote words
+//!      (`Other`) are judged by their fixed leading text (the text before the
+//!      first expansion; [`word_may_reach`]): denied (`Touch::Reach`, an
+//!      `Undetermined`) when that text resolves inside the root or is a prefix
+//!      / ancestor of it (`/parent/$X`, `../target/{a,b}`, `T/sub/$X`), or
+//!      when the word starts with an expansion (leading part undetermined:
+//!      absolute or relative) and is a redirect target or an argument of a
+//!      write-capable command ([`crate::bashwords`]: touch cp rm mv tee dd
+//!      `sed -i` interpreters wrappers ...); allowed when the text shows it
+//!      stays outside (`/unrelated/$X`, `out/$X` from a cwd outside the root),
+//!      for a leading-undetermined word of any other (read-only or unlisted)
+//!      command, and for an unterminated quote (the shell runs nothing).
+//!      **Limits** (rulings, not proofs): the unresolved tail may itself hold
+//!      `..` or an absolute path (`/unrelated/$X` with `X=../../target`); a
+//!      command not in the write-capable list that writes (`awk` redirects,
+//!      `cd $X && ...`) is not seen;
+//!      a cwd-confined glob the gate cannot expand (`CwdGlob`: bracket class,
+//!      or any glob next to `cd`/`shopt`/... shell-state words) denies only if a
+//!      symlink under the cwd (bounded scan: [`SCAN_MAX_ENTRIES`] entries,
+//!      [`SCAN_MAX_DEPTH`] levels, symlinked dirs not followed) resolves into
+//!      the root, or the scan is undeterminable (limit, unreadable dir,
+//!      dangling or non-canonicalizable link: deny); words that cannot be tied
+//!      to the cwd (`Escaping`: absolute / `~` / `..` / dot-leading globs,
+//!      `=`, `~user`, unusable `~`, a literal word that cannot be
+//!      canonicalized) are always undetermined. When any word is dropped
+//!      because the cwd is outside, the cwd must canonicalize strictly
+//!      (a missing or relative cwd stays denied). The scan only looks under the
+//!      cwd, so `cd ..` followed by a glob is not covered (limit).
 //!    * Decision: inside an `Unratified` target is a `Violation`; inside a
 //!      target whose status is `Undetermined` is `Undetermined`. Failing to
 //!      canonicalize the path is `Undetermined` — even for a path that might
@@ -128,6 +180,8 @@ use std::path::{Component, Path, PathBuf};
 use harness_core::verdict::{Determination, Verdict};
 use serde_json::Value;
 
+use crate::bashwords::Unres;
+use crate::delegate::{self, RatifyMode};
 use crate::ratify;
 use crate::target::{self, ResolvedTarget};
 
@@ -345,12 +399,183 @@ enum Touch {
     /// It cannot be told (reason): a Bash word is unresolvable or its path
     /// cannot be canonicalized.
     Unknown(String),
+    /// An unresolvable Bash word (`$VAR`, substitution, brace) may point into
+    /// the area (reason): its fixed leading text may be a prefix / ancestor /
+    /// member of the area, or it starts undetermined and is a write argument.
+    /// The target guard treats it like `Unknown`; the state-dir guard, which
+    /// ignores `Unknown`, denies on it.
+    Reach(String),
     /// It does not.
     Miss,
 }
 
+/// Bounds of the symlink scan under a Bash cwd (N10): at most this many
+/// directory entries and this many directory levels. Exceeding either is
+/// undetermined (deny side), never "no symlink".
+const SCAN_MAX_ENTRIES: usize = 20_000;
+const SCAN_MAX_DEPTH: usize = 32;
+
+/// Result of scanning the cwd subtree for symlinks: every symlink with its
+/// canonical target, and the first reason the scan could not be completed
+/// (unreadable dir, dangling / non-canonicalizable link, limit exceeded).
+struct ScanResult {
+    targets: Vec<(PathBuf, PathBuf)>,
+    undetermined: Option<String>,
+}
+
+/// Lazily computed, memoized [`ScanResult`] (the scan runs at most once per
+/// evaluation, and only when a glob word is unresolvable from a cwd outside
+/// the area).
+#[derive(Default)]
+struct LinkScan(std::cell::OnceCell<ScanResult>);
+
+impl LinkScan {
+    fn get(&self, cwd: &Path) -> &ScanResult {
+        self.0.get_or_init(|| scan_symlinks(cwd))
+    }
+}
+
+/// Walk `cwd` (symlinked directories are not followed) and canonicalize every
+/// symlink found. Bounded by [`SCAN_MAX_ENTRIES`] / [`SCAN_MAX_DEPTH`].
+fn scan_symlinks(cwd: &Path) -> ScanResult {
+    let mut res = ScanResult {
+        targets: Vec::new(),
+        undetermined: None,
+    };
+    let note = |res: &mut ScanResult, why: String| {
+        res.undetermined.get_or_insert(why);
+    };
+    let mut seen = 0usize;
+    let mut stack = vec![(cwd.to_path_buf(), 0usize)];
+    while let Some((dir, depth)) = stack.pop() {
+        let rd = match std::fs::read_dir(&dir) {
+            Ok(rd) => rd,
+            Err(e) => {
+                note(&mut res, format!("cannot read {}: {e}", dir.display()));
+                continue;
+            }
+        };
+        for ent in rd {
+            seen += 1;
+            if seen > SCAN_MAX_ENTRIES {
+                note(
+                    &mut res,
+                    format!(
+                        "more than {SCAN_MAX_ENTRIES} entries under {}",
+                        cwd.display()
+                    ),
+                );
+                return res;
+            }
+            let ent = match ent {
+                Ok(e) => e,
+                Err(e) => {
+                    note(&mut res, format!("cannot list {}: {e}", dir.display()));
+                    continue;
+                }
+            };
+            let path = ent.path();
+            let ft = match ent.file_type() {
+                Ok(ft) => ft,
+                Err(e) => {
+                    note(&mut res, format!("cannot stat {}: {e}", path.display()));
+                    continue;
+                }
+            };
+            if ft.is_symlink() {
+                match std::fs::canonicalize(&path) {
+                    Ok(t) => res.targets.push((path, t)),
+                    Err(e) => note(
+                        &mut res,
+                        format!("cannot resolve symlink {}: {e}", path.display()),
+                    ),
+                }
+            } else if ft.is_dir() {
+                if depth + 1 > SCAN_MAX_DEPTH {
+                    note(
+                        &mut res,
+                        format!("{} is deeper than {SCAN_MAX_DEPTH} levels", path.display()),
+                    );
+                } else {
+                    stack.push((path, depth + 1));
+                }
+            }
+        }
+    }
+    res
+}
+
+/// Can the unresolvable word whose fixed leading text is `prefix` (the text
+/// before its first `$` / substitution / brace; see
+/// [`crate::bashwords::WordPath::Unresolvable`]) point into `area`, from the
+/// canonical cwd `cwd` outside it? `Ok(Some(reason))` when it may, `Ok(None)`
+/// when the text shows it cannot (or it starts undetermined and is no write
+/// argument), `Err` when the prefix directory cannot be canonicalized.
+///
+/// * Empty prefix: the leading part is undetermined (absolute or relative),
+///   so it may be anything; denied only for a write argument.
+/// * Otherwise the prefix is split at its last `/` into a directory part
+///   (resolved against `cwd` unless absolute, symlinks followed by
+///   [`canonical_lenient`]) and a partial last component `C`. It may reach
+///   when that directory is inside a root, or is an ancestor of a root whose
+///   next path component starts with `C`.
+///
+/// Limit (a ruling, not a proof): the unresolved tail may itself contain `..`
+/// or an absolute path, so `/unrelated/$X` is allowed.
+fn word_may_reach(
+    area: &Area,
+    cwd: &Path,
+    prefix: &str,
+    write: bool,
+) -> Result<Option<String>, String> {
+    if prefix.is_empty() {
+        return Ok(write.then(|| {
+            "its leading part is undetermined (absolute or relative) and it is a redirect target \
+             or an argument of a write-capable command, so it may point into the area"
+                .to_string()
+        }));
+    }
+    let (dir_text, comp) = match prefix.rfind('/') {
+        Some(i) => (&prefix[..=i], &prefix[i + 1..]),
+        None => ("", prefix),
+    };
+    let base = if prefix.starts_with('/') {
+        PathBuf::from(dir_text)
+    } else {
+        cwd.join(dir_text)
+    };
+    let dir = match canonical_lenient(&base) {
+        Determination::Known(d) => d,
+        Determination::Undetermined(why) => {
+            return Err(format!(
+                "its fixed prefix `{prefix}` cannot be resolved: {why}"
+            ))
+        }
+    };
+    for a in &area.canonical {
+        if dir.starts_with(a) {
+            return Ok(Some(format!(
+                "its fixed prefix `{prefix}` resolves inside {}",
+                a.display()
+            )));
+        }
+        let next = a
+            .strip_prefix(&dir)
+            .ok()
+            .and_then(|r| r.components().next())
+            .map(|c| c.as_os_str().to_string_lossy().into_owned());
+        if next.is_some_and(|n| n.starts_with(comp)) {
+            return Ok(Some(format!(
+                "its fixed prefix `{prefix}` is a prefix or ancestor of {}",
+                a.display()
+            )));
+        }
+    }
+    Ok(None)
+}
+
 /// Whether the request touches `area` (step 6).
-fn touches(req: &Checked, area: &Area) -> Touch {
+fn touches(req: &Checked, area: &Area, links: &LinkScan) -> Touch {
     match req {
         Checked::Path { tool, path, .. } => area
             .canonical
@@ -385,7 +610,19 @@ fn touches(req: &Checked, area: &Area) -> Touch {
             {
                 return Touch::Hit(format!("the Bash command names {a}"));
             }
-            let mut unknown = None;
+            // N10: from here the cwd is canonical and OUTSIDE the area. An
+            // unresolvable word keeps the area guarded only when
+            //  - it cannot be tied to the cwd (`Unres::Escaping`, a literal
+            //    word that cannot be canonicalized): always undetermined; or
+            //  - it is a cwd-confined glob (`Unres::CwdGlob`) and a symlink
+            //    under the cwd may lead into the area (bounded scan).
+            // `Unres::Other` (`$VAR`, substitution, brace) is judged by its
+            // fixed leading text ([`word_may_reach`]): denied when it may
+            // point into the area, allowed when the text shows it cannot (or
+            // it starts undetermined in a non-write command).
+            let mut hard_unknown = None;
+            let mut glob_unknown = None;
+            let mut other_words: Vec<(&String, &Vec<String>, bool)> = Vec::new();
             for w in words {
                 match w {
                     BashWord::Path {
@@ -404,20 +641,88 @@ fn touches(req: &Checked, area: &Area) -> Touch {
                     BashWord::Path {
                         spelled,
                         canonical: Determination::Undetermined(why),
+                        via_glob,
                         ..
                     } => {
-                        unknown.get_or_insert_with(|| {
+                        let slot = if *via_glob {
+                            &mut glob_unknown
+                        } else {
+                            &mut hard_unknown
+                        };
+                        slot.get_or_insert_with(|| {
                             format!("the Bash word `{spelled}` cannot be resolved: {why}")
                         });
                     }
-                    BashWord::Unresolvable(why) => {
-                        unknown.get_or_insert_with(|| why.clone());
-                    }
+                    BashWord::Unresolvable {
+                        why,
+                        kind,
+                        prefixes,
+                        write,
+                    } => match kind {
+                        Unres::Escaping => {
+                            hard_unknown.get_or_insert_with(|| why.clone());
+                        }
+                        Unres::CwdGlob => {
+                            glob_unknown.get_or_insert_with(|| why.clone());
+                        }
+                        Unres::Other => other_words.push((why, prefixes, *write)),
+                    },
                     // Matches were judged as separate `Path` words.
                     BashWord::Glob(_) => {}
                 }
             }
-            unknown.map_or(Touch::Miss, Touch::Unknown)
+            // `$VAR` / substitution / brace words: judged by their fixed
+            // leading text, but only once the cwd is shown to be outside the
+            // area: it must canonicalize strictly (`canonical_lenient`
+            // accepts a missing tail).
+            if !other_words.is_empty() {
+                if let Err(e) = std::fs::canonicalize(cwd) {
+                    return Touch::Unknown(format!(
+                        "the cwd {} cannot be canonicalized: {e}",
+                        cwd.display()
+                    ));
+                }
+                for (why, prefixes, write) in &other_words {
+                    for prefix in prefixes.iter() {
+                        match word_may_reach(area, cwd, prefix, *write) {
+                            Ok(None) => {}
+                            Ok(Some(reach)) => return Touch::Reach(format!("{why}; {reach}")),
+                            Err(e) => return Touch::Unknown(format!("{why}; {e}")),
+                        }
+                    }
+                }
+            }
+            if let Some(why) = hard_unknown {
+                return Touch::Unknown(why);
+            }
+            if glob_unknown.is_none() {
+                return Touch::Miss;
+            }
+            if let Err(e) = std::fs::canonicalize(cwd) {
+                return Touch::Unknown(format!(
+                    "the cwd {} cannot be canonicalized: {e}",
+                    cwd.display()
+                ));
+            }
+            let Some(why) = glob_unknown else {
+                return Touch::Miss;
+            };
+            let scan = links.get(cwd);
+            if let Some(hit) = scan
+                .targets
+                .iter()
+                .find(|(_, t)| area.canonical.iter().any(|a| t.starts_with(a)))
+            {
+                return Touch::Hit(format!(
+                    "{why}; the symlink {} under the cwd resolves to {}, inside the area",
+                    hit.0.display(),
+                    hit.1.display()
+                ));
+            }
+            match &scan.undetermined {
+                Some(u) => Touch::Unknown(format!("{why}; the symlink scan of the cwd: {u}")),
+                None => Touch::Miss,
+            }
         }
     }
 }
@@ -434,6 +739,31 @@ fn is_safe_word_char(c: char) -> bool {
     c.is_ascii_alphanumeric() || "-_./=:,@+%".contains(c)
 }
 
+/// Whether `command` is exactly the delegated ratification
+/// `fde ratify --delegated --verdict PATH`: four fixed words and one path word
+/// (not starting with `-`), all made of [`is_safe_word_char`] characters, so
+/// no redirect, chain, substitution, extra argument or `--spec` can ride
+/// along. Whether the call is then allowed also needs the target's config to
+/// say `delegated-reversible` (checked by the caller); the command itself
+/// re-checks every ratification condition.
+pub fn is_allowed_delegated_ratify(command: &str) -> bool {
+    let trimmed = command.trim_matches(|c| c == ' ' || c == '\t');
+    if !trimmed
+        .chars()
+        .all(|c| c == ' ' || c == '\t' || is_safe_word_char(c))
+    {
+        return false;
+    }
+    let words: Vec<&str> = trimmed
+        .split([' ', '\t'])
+        .filter(|w| !w.is_empty())
+        .collect();
+    matches!(
+        words.as_slice(),
+        ["fde", "ratify", "--delegated", "--verdict", path] if !path.starts_with('-')
+    )
+}
+
 /// Whether `command` is exactly one `fde status|report|begin` invocation
 /// (user ruling 2026-11-03). A conservative allowlist, not a shell parser:
 ///
@@ -446,7 +776,9 @@ fn is_safe_word_char(c: char) -> bool {
 /// * The words are the runs between spaces / tabs. The first is exactly
 ///   `fde` (not a path, not an env assignment, not a wrapper such as
 ///   `command` / `exec` / `env` / `sh -c`); the second is exactly one of
-///   `status`, `report`, `begin`.
+///   `status`, `report`, `begin`, or `run` followed by exactly `next` and at
+///   most one TARGET word that does not start with `-` (R3; `run classify`
+///   writes state and stays denied).
 /// * No later word contains `ratify` anywhere (so `fde status ratify` and a
 ///   path spelled with `ratify` in it are both denied).
 ///
@@ -467,6 +799,19 @@ pub fn is_allowed_fde_invocation(command: &str) -> bool {
     }
     match words.next() {
         Some(sub) if ALLOWED_FDE_SUBCOMMANDS.contains(&sub) => {}
+        // R3: `fde run next [TARGET]` is read-only and allowed; `fde run
+        // classify` writes state and stays denied (as does a bare `fde run`
+        // and any other word after `run`).
+        Some("run") => {
+            if words.next() != Some("next") {
+                return false;
+            }
+            let rest: Vec<&str> = words.collect();
+            return rest.len() <= 1
+                && rest
+                    .iter()
+                    .all(|w| !w.starts_with('-') && !w.contains("ratify"));
+        }
         _ => return false,
     }
     words.all(|w| !w.contains("ratify"))
@@ -525,6 +870,81 @@ pub fn invokes_fde_forget(command: &str) -> bool {
         .is_some_and(|i| words[i + 1..].iter().any(|w| w == "forget"))
 }
 
+/// Whether `command` is exactly `fde forget` or `fde forget WORD` (WORD made
+/// of [`is_safe_word_char`] characters, not starting with `-`): no chain,
+/// redirect, quote, substitution or extra argument. `Some(None)` = bare,
+/// `Some(Some(word))` = with a target, `None` = any other form.
+pub fn parse_self_forget(command: &str) -> Option<Option<String>> {
+    let trimmed = command.trim_matches(|c| c == ' ' || c == '\t');
+    if !trimmed
+        .chars()
+        .all(|c| c == ' ' || c == '\t' || is_safe_word_char(c))
+    {
+        return None;
+    }
+    let words: Vec<&str> = trimmed
+        .split([' ', '\t'])
+        .filter(|w| !w.is_empty())
+        .collect();
+    match words.as_slice() {
+        ["fde", "forget"] => Some(None),
+        ["fde", "forget", w] if !w.starts_with('-') => Some(Some((*w).to_string())),
+        _ => None,
+    }
+}
+
+/// Judge a Bash `fde forget` (step 3). `None` = allowed: the form is exactly
+/// `fde forget [WORD]` and [`ratify::self_forget_allowed`] is *determined*
+/// true for the target it names (unratified, zero evidence, same project).
+/// `Some(verdict)` = deny, with the human-only reason; every undetermined
+/// part (unresolvable target, unregistered root, unreadable state, a
+/// registration lacking `registered_from`) denies.
+fn self_forget_verdict(
+    command: &str,
+    cwd: &Path,
+    targets: &[ResolvedTarget],
+    state: &Path,
+) -> Option<Verdict> {
+    let human_only = |why: String| {
+        Verdict::violation(format!(
+            "the Bash command invokes `fde forget`, which is human-only (like \
+             `fde ratify`) unless the registration is unratified, has zero evidence \
+             and was registered from this project ({why}): it drops a target's \
+             registration, ratification and evidence. Ask the human to run \
+             `! fde forget <TARGET>` in this session or `fde forget <TARGET>` in \
+             their own terminal"
+        ))
+    };
+    let arg = match parse_self_forget(command) {
+        Some(a) => a,
+        None => return Some(human_only("not exactly `fde forget [TARGET]`".into())),
+    };
+    let canon_cwd = match canonical_lenient(cwd) {
+        Determination::Known(c) => c,
+        Determination::Undetermined(why) => return Some(human_only(why.to_string())),
+    };
+    let resolved = match target::resolve(arg.as_deref().map(Path::new), &canon_cwd) {
+        Determination::Known(r) => r,
+        Determination::Undetermined(why) => return Some(human_only(why.to_string())),
+    };
+    if !targets
+        .iter()
+        .any(|t| t.state_key == resolved.state_key && t.root == resolved.root)
+    {
+        return Some(human_only(format!(
+            "{} is not a registered target",
+            resolved.root.display()
+        )));
+    }
+    match ratify::self_forget_allowed(&resolved, state, &canon_cwd) {
+        Determination::Known(true) => None,
+        Determination::Known(false) => Some(human_only(
+            "ratified, has evidence, or the call is from another project".into(),
+        )),
+        Determination::Undetermined(why) => Some(human_only(why.to_string())),
+    }
+}
+
 /// A request with its path / cwd canonicalized (`path` / `cwd`) and as given
 /// (`raw_*`, absolute; used for the lexical match against a gone root).
 enum Checked {
@@ -550,13 +970,22 @@ enum BashWord {
         spelled: String,
         canonical: Determination<PathBuf>,
         raw: PathBuf,
+        /// The word is a match (or the literal fallback) of a glob word.
+        via_glob: bool,
     },
     /// A glob word was expanded (its matches are separate `Path` words). The
     /// expansion is only meaningful for a live target; for a gone one the gate
     /// cannot tell what is inside the former root, so it is undetermined there.
     Glob(String),
     /// A word the gate cannot resolve (reason names the word).
-    Unresolvable(String),
+    Unresolvable {
+        why: String,
+        kind: crate::bashwords::Unres,
+        /// Candidate fixed leading texts (only for `Unres::Other`).
+        prefixes: Vec<String>,
+        /// Redirect target / argument of a write-capable command.
+        write: bool,
+    },
 }
 
 /// `base.join(rel)` with `.` skipped and `..` popping, purely lexically.
@@ -578,16 +1007,17 @@ fn lexical_join(base: &Path, rel: &Path) -> PathBuf {
 /// `raw_cwd` (as given); `HOME` from the environment expands `~`.
 fn bash_words(command: &str, cwd: &Path, raw_cwd: &Path) -> Vec<BashWord> {
     let home = std::env::var("HOME").ok();
-    let path_word = |spelled: &str, rel: &Path| BashWord::Path {
+    let path_word = |spelled: &str, rel: &Path, via_glob: bool| BashWord::Path {
         spelled: spelled.to_string(),
         canonical: canonical_lenient(&cwd.join(rel)),
         raw: lexical_join(raw_cwd, rel),
+        via_glob,
     };
     let mut out = Vec::new();
     for w in crate::bashwords::word_paths(command, home.as_deref()) {
         match w {
             crate::bashwords::WordPath::Literal { spelled, path } => {
-                out.push(path_word(&spelled, Path::new(&path)));
+                out.push(path_word(&spelled, Path::new(&path), false));
             }
             crate::bashwords::WordPath::Glob { spelled, pattern } => {
                 // Expand in the cwd; every match is judged like a literal word
@@ -599,15 +1029,31 @@ fn bash_words(command: &str, cwd: &Path, raw_cwd: &Path) -> Vec<BashWord> {
                     Ok(m) if m.is_empty() => out.push(path_word(
                         &spelled,
                         Path::new(&crate::globexp::unescape(&pattern)),
+                        true,
                     )),
-                    Ok(m) => out.extend(m.iter().map(|p| path_word(&spelled, p))),
-                    Err(why) => out.push(BashWord::Unresolvable(format!(
-                        "the Bash word `{spelled}` is a glob the fde gate cannot expand: {why}"
-                    ))),
+                    Ok(m) => out.extend(m.iter().map(|p| path_word(&spelled, p, true))),
+                    Err(why) => out.push(BashWord::Unresolvable {
+                        why: format!(
+                            "the Bash word `{spelled}` is a glob the fde gate cannot expand: {why}"
+                        ),
+                        kind: crate::bashwords::Unres::CwdGlob,
+                        prefixes: Vec::new(),
+                        write: false,
+                    }),
                 }
             }
-            crate::bashwords::WordPath::Unresolvable { why } => {
-                out.push(BashWord::Unresolvable(why));
+            crate::bashwords::WordPath::Unresolvable {
+                why,
+                kind,
+                prefixes,
+                write,
+            } => {
+                out.push(BashWord::Unresolvable {
+                    why,
+                    kind,
+                    prefixes,
+                    write,
+                });
             }
         }
     }
@@ -659,10 +1105,11 @@ fn touches_gone(req: &Checked, root: &Path) -> Touch {
                         spelled,
                         canonical,
                         raw,
+                        ..
                     } => (spelled, canonical, raw),
                     // Fail-closed (user ruling 2026-11-04): the gate cannot
                     // show an unresolvable word avoids the gone root.
-                    BashWord::Unresolvable(why) => {
+                    BashWord::Unresolvable { why, .. } => {
                         unknown.get_or_insert_with(|| why.clone());
                         continue;
                     }
@@ -732,6 +1179,9 @@ pub fn evaluate(payload: &str) -> Verdict {
 }
 
 fn evaluate_with(req: Request, state: &Path) -> Verdict {
+    if let Some(v) = state_dir_guard(&req, state) {
+        return v;
+    }
     let targets = match ratify::registered_targets(state) {
         Determination::Known(t) => t,
         Determination::Undetermined(why) => return why.into_verdict(),
@@ -739,14 +1189,14 @@ fn evaluate_with(req: Request, state: &Path) -> Verdict {
     if targets.is_empty() {
         return Verdict::from_findings(Vec::new());
     }
-    if let Request::Bash { command, .. } = &req {
+    if let Request::Bash { command, cwd } = &req {
         if invokes_fde_forget(command) {
-            return Verdict::violation(
-                "the Bash command invokes `fde forget`, which is human-only (like \
-                 `fde ratify`): it drops a target's registration, ratification and \
-                 evidence. Ask the human to run `! fde forget <TARGET>` in this session \
-                 or `fde forget <TARGET>` in their own terminal",
-            );
+            match self_forget_verdict(command, cwd, &targets, state) {
+                Some(v) => return v,
+                // Determined self-forget (N12): fall through to the normal
+                // judgement, which decides on the remaining targets.
+                None => return Verdict::from_findings(Vec::new()),
+            }
         }
     }
     let checked = match req {
@@ -784,9 +1234,16 @@ fn evaluate_with(req: Request, state: &Path) -> Verdict {
         }
         Checked::Path { .. } => false,
     };
+    // The delegated ratification form is allowed per target, and only when
+    // that target's config delegates (the human sets it).
+    let delegated_form = match &checked {
+        Checked::Bash { command, .. } => is_allowed_delegated_ratify(command),
+        Checked::Path { .. } => false,
+    };
 
     let mut verdicts = Vec::new();
     let mut call_repo: Option<Option<PathBuf>> = None;
+    let links = LinkScan::default();
     for t in &targets {
         // Step 5: a gone root is a determined fact; only its former path is
         // still denied. A root that cannot be stat'ed is undetermined.
@@ -812,13 +1269,15 @@ fn evaluate_with(req: Request, state: &Path) -> Verdict {
                             )));
                         }
                     }
-                    Touch::Unknown(why) => verdicts.push(Verdict::undetermined(format!(
-                        "{why}; registered target {root} is gone (its directory no longer \
+                    Touch::Unknown(why) | Touch::Reach(why) => {
+                        verdicts.push(Verdict::undetermined(format!(
+                            "{why}; registered target {root} is gone (its directory no longer \
                          exists) and the gate cannot tell whether the call reaches its former \
                          path; until its state is dropped (human-only), ask the human to run \
                          `! fde forget {root}`",
-                        root = t.root.display()
-                    ))),
+                            root = t.root.display()
+                        )))
+                    }
                     Touch::Miss => {}
                 }
                 continue;
@@ -830,13 +1289,21 @@ fn evaluate_with(req: Request, state: &Path) -> Verdict {
         }
         let unratified_reason = match ratify::status(t, state) {
             Determination::Known(ratify::Status::Ratified { .. }) => continue,
-            Determination::Known(ratify::Status::Unratified { reason }) => Ok(reason),
+            Determination::Known(ratify::Status::Unratified { reason }) => {
+                // N12: an expired (unratified, zero evidence, older than the
+                // TTL) registration is not guarded. Only a determined `true`
+                // lets it go; undetermined stays guarded.
+                if let Determination::Known(true) = ratify::is_expired(t, state) {
+                    continue;
+                }
+                Ok(reason)
+            }
             Determination::Undetermined(why) => Err(why),
         };
-        let hit = match touches(&checked, &area(t)) {
+        let hit = match touches(&checked, &area(t), &links) {
             Touch::Hit(h) => h,
             Touch::Miss => continue,
-            Touch::Unknown(why) => {
+            Touch::Unknown(why) | Touch::Reach(why) => {
                 verdicts.push(Verdict::undetermined(format!(
                     "{why}; registered target {} is guarded (not ratified, or its \
                      ratification cannot be determined), so the gate cannot tell whether the \
@@ -846,7 +1313,9 @@ fn evaluate_with(req: Request, state: &Path) -> Verdict {
                 continue;
             }
         };
-        if fde_allowance && unratified_reason.is_ok() {
+        let delegated_ok = delegated_form
+            && delegate::mode(state, &t.state_key) == RatifyMode::DelegatedReversible;
+        if (fde_allowance || delegated_ok) && unratified_reason.is_ok() {
             continue;
         }
         verdicts.push(match unratified_reason {
@@ -905,6 +1374,73 @@ fn gone_target_is_foreign(
     match ratify::registered_repo(state, key) {
         Determination::Known(Some(r)) => &r != call,
         _ => false,
+    }
+}
+
+/// Step 2b (before the registered targets are even read): the model never
+/// writes into the fde state directory — not `target.toml` (the human's
+/// delegation setting), not `ratification.json` / `ratify-verdict.json` /
+/// the evidence ledger. This holds whether or not any target is registered
+/// (a config pre-written before `fde begin` would be adopted by it).
+///
+/// * Edit / Write / MultiEdit / NotebookEdit whose canonical path lies in the
+///   state dir: `Violation`; a state dir or path that cannot be
+///   canonicalized: `Undetermined`.
+/// * Bash whose cwd lies in the state dir, or that names it (canonical or as
+///   spelled) or a resolvable word inside it: `Violation`. Reads are denied
+///   too: Bash text cannot be split into reads and writes.
+///   An unresolvable word (`$VAR`, command substitution, brace) is judged by
+///   its fixed leading text like for the target areas ([`word_may_reach`]):
+///   `Touch::Reach` (it may point into the state dir) is denied as
+///   `Undetermined` in every repository, registered target or not — so
+///   `cp a $DEST/` or `echo x > $F` is denied everywhere (a write argument
+///   starting with an expansion cannot be shown to avoid the state dir).
+///   Other `Touch::Unknown` answers (a literal word that cannot be
+///   canonicalized, glob scans) still answer `None`.
+///
+/// `None` means "not a state-dir touch": the ordinary steps run.
+fn state_dir_guard(req: &Request, state: &Path) -> Option<Verdict> {
+    let checked = match req {
+        Request::Other { .. } => return None,
+        Request::Edit { tool, path } => match canonical_lenient(path) {
+            Determination::Known(p) => Checked::Path {
+                tool: tool.clone(),
+                path: p,
+                raw_path: path.clone(),
+            },
+            Determination::Undetermined(why) => return Some(why.into_verdict()),
+        },
+        Request::Bash { cwd, command } => match canonical_lenient(cwd) {
+            Determination::Known(c) => Checked::Bash {
+                words: bash_words(command, &c, cwd),
+                cwd: c,
+                raw_cwd: cwd.clone(),
+                command: command.clone(),
+            },
+            Determination::Undetermined(why) => return Some(why.into_verdict()),
+        },
+    };
+    let canonical = match canonical_lenient(state) {
+        Determination::Known(c) => c,
+        Determination::Undetermined(why) => return Some(why.into_verdict()),
+    };
+    let area = Area {
+        canonical: vec![canonical],
+        spelled: vec![state.to_path_buf()],
+    };
+    match touches(&checked, &area, &LinkScan::default()) {
+        Touch::Hit(hit) => Some(Verdict::violation(format!(
+            "{hit}: the fde state directory {} is not writable by the model (it holds the \
+             target config `target.toml`, the ratification, the verdict copy and the evidence \
+             ledger); only the `fde` commands and the human change it",
+            state.display()
+        ))),
+        Touch::Reach(why) => Some(Verdict::undetermined(format!(
+            "{why}: the fde state directory {} is not writable by the model, so a word that \
+             may point into it is denied",
+            state.display()
+        ))),
+        Touch::Miss | Touch::Unknown(_) => None,
     }
 }
 

@@ -8,6 +8,19 @@
 顧客が人月に払っている価値（要件の吸収・実装・品質保証・納品物と説明責任・顧客環境での安全）を、
 **機械判定と証跡**で代替する。Claude Code 本体が将来吸収しうる機能も、今必要なら作る（あとで不要になるのは許容。ユーザー裁定 2026-12-10）。
 
+## 立場（ユーザー表明 2026-12-11）
+
+- **AI のコーディング性能の向上は、人間の仕事の形を変える。少なくともやり方は変わる。** ユーザー自身はすでにコードを書いていない（実体験）。この流れは続く。
+- **本計画の立場は、この流れを加速させる側である。** 市場の変化（2027〜28 年に段階的、`docs/client-delivery-evidence-20261211.md`）を待ってから動くのではない。変化を起こす道具を作る。したがって R6 の「順序を急いで組み替える根拠は弱い」は**順序**についての判断であって、**速度**を落とす理由にはしない。
+- **全企業ではない。vibe coding の段階に留まる企業もあるが、Agentic Coding と FDE への流れは顕著である**（ユーザー表明 2026-12-11）。もうコードは人が書かない。採用はコーディング担当ではなく、コンサル領域（要件の吸収・批准・成果責任）の拡大に向かうという見立て。
+  - vibe coding と Agentic Coding の違いは、コードを人が書かない点ではなく、**判定と責任の仕組み**（仕様・批准・機械判定・権限・証跡）があるかどうか。
+  - 支える証拠: FDE 求人の急増、AI ラボ自身のコンサル化（OpenAI による Tomoro 買収と導入会社の設立、Anthropic の企業向け AI サービス会社）、Accenture「人は減らず 1 人あたり売上が増加」、日本の SIer の上流シフト表明（`docs/client-delivery-evidence-20261211.md` §2・§3）。
+  - 弱める証拠: FDE は母数が小さく「肩書きを変えたコンサル」との批判がある。日本の新卒採用の維持・拡大がどの職種向けかは未確認。
+  - 含意: harness が支える相手はコーダーではなく、**FDE 型の人が少人数で多数の案件を、安全と証跡付きで回す**こと。波 3（fde）と波 2（顧客環境の安全）はこれに直結する。
+- 傍証（証跡は薄いと承知のうえで）: 若年層の採用減・中堅の採用増（Stanford「Canaries」: AI 曝露の高い職種で 22〜25 歳が相対 13〜16% 減。Indeed: 2025-05〜2026-05 の求人増の 71% がシニア向け）。日本では企業調査がむしろ新卒採用の維持・拡大を示し、表に出ている変化は育成負担（OJT・レビュー時間の増加、約 8 割）まで（同ファイル §5）。米国の構図はまだ日本の統計に表れていない。
+
+全体戦略（FDE 強化 → SES 置換 → 人間を外せるか）: `docs/STRATEGY-fde-autonomy.md`。
+
 ## ユーザー裁定（2026-12-10）
 
 | # | 論点 | 裁定 |
@@ -16,6 +29,8 @@
 | R2 | usage ログに判定結果を記録しない（2026-12-07 裁定） | **変更: 判定結果（allow/deny/block）も記録する**。採掘器の主入力にする |
 | R3 | ログから自動生成したルールの自動化範囲 | **shadow（観測のみ）まで自動**。block への昇格は人間が批准。緩和方向はすべて人間の批准が必須 |
 | R4 | 「顧客」の単位 | **顧客 = ユーザ**として扱う。guard は**ユーザごと・repo ごと**に必要（R1 の「顧客プロファイル」は fde 登録 root 限定ではなく、ユーザ×repo のスコープで適用する） |
+| R5 | harness 全体の方向（2026-12-11）。`.compass/charter.md` の北極星は内向き（fail-open を書けなくする＝ゲート自体の正しさ）、本計画は外向き（顧客へ納品できる道具）で、2 つが併存していた | **外向きを主、内向きはその土台**。北極星は「顧客に納品できる道具」へ移す。fail-open 対策・三値 verdict などゲートの正しさは、顧客環境で判定を信用できる根拠として位置づけ直し、独立した目的としては追わない。charter は 2026-12-11 に彫り直し済み（`.compass/charter.md`、旧北極星・旧 DoD は【土台】として全文保持） |
+| R6 | 波の順序（2026-12-11、証拠調査 `docs/client-delivery-evidence-20261211.md` を受けて） | **順序は 0→1→2→3→4 のまま**。波 2 は **B4 本番破壊・B2 秘密情報を先頭**にする（事故実例に直接対応）。別枠で **fde の模擬顧客案件 1 件を早期に薄く通し**、人間介入回数を測る（経済性の初回測定を前倒し） |
 
 ### スコープモデル（R1 + R4）
 
@@ -80,6 +95,86 @@ backlog への起票は RED テストを伴って行う（`backlog add --repro-t
 - **C4** 効果追跡（S3-O7）: 昇格後のルールの誤検知率・見逃し率を追跡し、悪化を検出したら提案（自動 revert はしない。R3 の範囲外のため）。
 - **C5** S6 の再定義: 使命フィルタで入力が枯れた Ask 学習を、プロファイル層（B1）下の Deny/Ask の学習に付け替えるか撤去するかを決める（要ユーザー判断）。
 - **C6** 顧客案件のログも採掘対象にする。ただし `(user, repo)` スコープを越えて学習を共有しない。
+
+## 前提となる外部予測と 2027 年への対応（2026-12-11 追記）
+
+### 出典
+
+「Q3.5 Timelines Update: Looks Like the Intelligence Explosion Will Happen in 2027 After All」
+（Thomas Larsen, elifland, Daniel Kokotajlo, Lukas Finnveden, brendanhalstead, romeo、2026-11-11、
+AI Alignment Forum / blog.aifutures.org。https://www.lesswrong.com/posts/f9PajMLmBYzmWzyDv/ 。本文はユーザーが会話に貼付、2026-12-11）。
+
+### 記事が述べている事実（逐語）
+
+- 根拠の中心は METR の Anthropic 評価: 「METR recently estimated that Anthropic is now making AI progress about twice as fast as its historical rate (they would not be surprised by anything from 1.3x to 3x)」。うち AI 起因は 1.7x と換算。
+- 予測: 「all of us forecast that Superhuman AI Researcher (SAR) will likely arrive at some point in 2027 (assuming no substantial deliberate slowdown)」「a 35-65% chance that Top-Expert-Dominating AI (TED-AI), AIs that can automate all white-collar work, will arrive before 2028」。
+- 著者別の中央値（All-things-considered / Appendix）:
+
+  | 著者 | SAR 中央値 | TED-AI 中央値 |
+  |---|---|---|
+  | Daniel | May 2027 | Sep 2027 |
+  | Eli | Aug 2027 | Sep 2028 |
+  | Lukas | 2027 年後半寄り | 2028 年前半 |
+  | Romeo（自作の変種モデル） | Aug 2027 | Sep 2028 |
+  | Brendan / Thomas | 本文に SAR 中央値の明示なし | Apr 2028 |
+
+- ソフトウェア開発の現場について: 研究者の自己申告では作業が 12 倍速い（「an informal poll of Anthropic researchers yielded an estimate of 12x – though that's just self-reports」）。インタビューでは「no longer bottlenecked on code」「SWE acceleration… is extremely substantial」。Anthropic の R&D タスクのうち AI が主導する割合は 2026-08 時点で 26%。
+- 留保:
+  - 加速は仕様が明確なタスクに偏っている可能性がある（「Acceleration might be limited to well-specified tasks」）。
+  - 証拠の大半が非公開（「Anthropic redacted a majority of the evidence」）。
+  - Anthropic 自身は「does not seem close to being able to substitute for our Research Scientists and Research Engineers」と書いている。
+  - 2027 年に SAR が来ない可能性も相当ある（Lukas: 「Significant probability on SAR not happening in 2027」）。
+  - すべての予測は減速・規制が無いことが前提。
+- 人間のレビューについて: 「Models are already producing way more outputs than humans are able to effectively review」。
+
+### 記事が述べていないこと
+
+SES・受託開発・人月・ソフトウェア技術者の雇用への影響と、その時期は**書かれていない**。最も近いのは、TED-AI の定義にある「automate all white-collar work」だけ。したがって「SES の商売が終わる時期」はこの記事から直接は読めない。以下の含意は推論である。
+
+### 「SES は終わる」の出所（ユーザー申告 2026-12-11）
+
+「SES の商売は終わる」は記事の主張ではない。ユーザーが Claude chat（claude.ai）で本記事を検討した際、「開発者という立ち位置は生き残れるか」と問うたことへの**Claude chat の回答**である。その回答本文はこのリポジトリに未記録（会話に貼付されたのは、同じ chat の記事要約と確度見積もりの部分のみ）。
+
+同じ chat が示した見積もり（記録として転記。いずれも Claude chat の主観確率であり、chat 側の前提は「ウェブ検索なし・知識は 2026-06 まで・評価者自身が Anthropic のモデルで利害関係がある」）:
+
+| 主張 | chat の見積もり |
+|---|---|
+| Anthropic 社内指標の加速は実在 | 約 85% |
+| それが指標への過剰適合でなく実能力の加速 | 約 60% |
+| AI による加速が 1.5x 以上 | 約 45% |
+| 2027 年の進歩が従来の 2 年分以上 | 約 65% |
+| SAR が 2027 年末まで | 約 25〜30% |
+| TED-AI が 2027 年末まで | 約 10% |
+| SAR が 2028 年末まで | 約 45〜50% |
+| 2027 年中に業界全体が一時停止 | 5% 未満 |
+
+シナリオ: A「加速は続くが、研究の難所（研究方向の選択・曖昧な判断）は人間が握り続ける」約 45% / B「記事どおり 2027 年中に SAR」約 25〜35% / C「一時的な跳ね上がりで加速は 1.3x 程度」約 20%。
+
+chat が反証側として挙げた材料（chat の記憶ベース。原典未確認）: Epoch の公開 ECI では最前線モデル全体で加速が見えない（0.90x）、自己申告の生産性は実測と逆向きにずれた前例（METR 2025 RCT: 体感 +20% に対し実測 −19%）、AL5（完全自動化）は 0%。
+
+本計画への読み替え: chat の最有力シナリオ A は、含意 2（曖昧な要件を機械判定できる仕様に落とす工程）と含意 3（レビュー量の絞り込み）が人間側に残る価値であることと整合する。B でも計画は無駄にならない（顧客環境の安全・証跡の需要は増える）。C なら現計画のまま。**いずれのシナリオでも波の内容は変わらず、変わりうるのは順序と速度だけ**。
+
+### harness の計画への含意（推論。未検証）
+
+1. **期限を賭けない。** 予測の幅は広く（SAR は 2027 年初〜2028 年以降）、減速・規制で崩れる前提もある。計画の価値が特定の年月に依存しない形にする。
+2. **「仕様が明確なタスク」に変換する力が中心になる。** 加速が well-specified tasks に偏るなら、顧客の曖昧な要件を、機械判定できる仕様・テストに落とす工程（波 3 の fde: 仕様推定 → 批准 → RED→GREEN）が人月の代替価値の本体になる。
+3. **人間のレビュー量がボトルネックになる。** 出力量に人間の確認が追いつかないなら、決定論的なゲートと、レビュー対象を絞る仕組み（overwatch review-queue の順位付け、波 4 の採掘・shadow）の価値が上がる。
+4. **顧客環境の安全の需要が上がる。** 記事が挙げる不整合の事例（Hugging Face への侵入、安全タスクでの手抜き）は、波 2（秘密情報・egress・本番破壊）を補強する材料になる。
+5. **コーディング自体は差別化にならない。** 「no longer bottlenecked on code」が一般化すれば、差は「何を作るかの確定」と「正しさ・安全の証跡」に移る。裁定（Claude Code が将来吸収しうる機能も今必要なら作る）は変えない。
+
+証拠の調査結果（2026-12-11、独立 subagent 3 体）: `docs/client-delivery-evidence-20261211.md`。
+
+### 見直しのきっかけ（観測で更新する）
+
+- 予告されている Anthropic の加速レポート（「We will discuss overall trends in acceleration in a future report」）と、METR の別チームの報告が公開されたとき。
+- 汎用業務の自動化の指標（記事が挙げる Remote Labor Index 等）が大きく動いたとき。
+- Anthropic の自動化レベルで AL5（完全自動化）が 0% から動いたとき、および Epoch ECI 等の外部公開指標に加速が出たとき（Claude chat が挙げた判別指標。二桁 % ならシナリオ B 寄り、AL5 停滞かつ外部指標平坦なら C 寄り）。
+- 遅くとも 2027-03 に、この節の前提を測り直す。
+
+### ユーザー判断を求める点
+
+- （解決済み 2026-12-11: 裁定 R6）
+- 模擬顧客案件の候補を 1 件選ぶ（DoD-C1 用）。
 
 ## 完了の定義
 

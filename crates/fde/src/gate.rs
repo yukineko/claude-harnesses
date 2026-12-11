@@ -36,14 +36,26 @@
 //!    `fde ratify --delegated --verdict PATH` ([`is_allowed_delegated_ratify`])
 //!    is allowed against an unratified target whose `target.toml` says
 //!    `ratify = "delegated-reversible"`; the command re-checks every condition.
-//! 3. `fde forget` is human-only (like `fde ratify`): while any target is
+//! 3. `fde forget` is human-only (like `fde ratify`) **except** the N12
+//!    self-forget: exactly `fde forget` / `fde forget WORD` ([`parse_self_forget`]:
+//!    one optional safe word; no chain, redirect, quote, substitution or extra
+//!    argument) is allowed when [`ratify::self_forget_allowed`] is *determined*
+//!    true for the target it names — unratified, zero evidence (empty / absent
+//!    ledger `records` and env-runs `runs`), and the call's cwd inside the
+//!    `registered_from` git top-level recorded at `fde begin` or inside the
+//!    target. Any undetermined part (unreadable ledger / env-runs, a
+//!    registration lacking `registered_from`, unresolvable or unregistered
+//!    target) denies. Otherwise: while any target is
 //!    registered (gone ones included), a Bash call whose command invokes it
 //!    ([`invokes_fde_forget`]: among the [`lenient_words`] — split on
 //!    whitespace and `;&|()<>`, quotes and backslashes deleted — a word `fde`
 //!    or ending in `/fde` followed later by the word `forget`) is a
 //!    `Violation`, wherever it runs and whatever it names. Textual and
 //!    conservative: a quoted string that merely contains those words is
-//!    denied too.
+//!    denied too. Expiry (N12): an unratified, zero-evidence registration
+//!    older than [`ratify::UNRATIFIED_TTL`] (24h, from `registered_at`) is not
+//!    guarded in step 6; a missing / non-integer / future `registered_at` or
+//!    any undetermined part does not expire it.
 //! 4. Any other `tool_name` (outside the hook matcher
 //!    `Bash|Edit|Write|MultiEdit|NotebookEdit`) is `Undetermined` while a
 //!    target is registered: the gate does not know whether it edits files.
@@ -731,6 +743,81 @@ pub fn invokes_fde_forget(command: &str) -> bool {
         .is_some_and(|i| words[i + 1..].iter().any(|w| w == "forget"))
 }
 
+/// Whether `command` is exactly `fde forget` or `fde forget WORD` (WORD made
+/// of [`is_safe_word_char`] characters, not starting with `-`): no chain,
+/// redirect, quote, substitution or extra argument. `Some(None)` = bare,
+/// `Some(Some(word))` = with a target, `None` = any other form.
+pub fn parse_self_forget(command: &str) -> Option<Option<String>> {
+    let trimmed = command.trim_matches(|c| c == ' ' || c == '\t');
+    if !trimmed
+        .chars()
+        .all(|c| c == ' ' || c == '\t' || is_safe_word_char(c))
+    {
+        return None;
+    }
+    let words: Vec<&str> = trimmed
+        .split([' ', '\t'])
+        .filter(|w| !w.is_empty())
+        .collect();
+    match words.as_slice() {
+        ["fde", "forget"] => Some(None),
+        ["fde", "forget", w] if !w.starts_with('-') => Some(Some((*w).to_string())),
+        _ => None,
+    }
+}
+
+/// Judge a Bash `fde forget` (step 3). `None` = allowed: the form is exactly
+/// `fde forget [WORD]` and [`ratify::self_forget_allowed`] is *determined*
+/// true for the target it names (unratified, zero evidence, same project).
+/// `Some(verdict)` = deny, with the human-only reason; every undetermined
+/// part (unresolvable target, unregistered root, unreadable state, a
+/// registration lacking `registered_from`) denies.
+fn self_forget_verdict(
+    command: &str,
+    cwd: &Path,
+    targets: &[ResolvedTarget],
+    state: &Path,
+) -> Option<Verdict> {
+    let human_only = |why: String| {
+        Verdict::violation(format!(
+            "the Bash command invokes `fde forget`, which is human-only (like \
+             `fde ratify`) unless the registration is unratified, has zero evidence \
+             and was registered from this project ({why}): it drops a target's \
+             registration, ratification and evidence. Ask the human to run \
+             `! fde forget <TARGET>` in this session or `fde forget <TARGET>` in \
+             their own terminal"
+        ))
+    };
+    let arg = match parse_self_forget(command) {
+        Some(a) => a,
+        None => return Some(human_only("not exactly `fde forget [TARGET]`".into())),
+    };
+    let canon_cwd = match canonical_lenient(cwd) {
+        Determination::Known(c) => c,
+        Determination::Undetermined(why) => return Some(human_only(why.to_string())),
+    };
+    let resolved = match target::resolve(arg.as_deref().map(Path::new), &canon_cwd) {
+        Determination::Known(r) => r,
+        Determination::Undetermined(why) => return Some(human_only(why.to_string())),
+    };
+    if !targets
+        .iter()
+        .any(|t| t.state_key == resolved.state_key && t.root == resolved.root)
+    {
+        return Some(human_only(format!(
+            "{} is not a registered target",
+            resolved.root.display()
+        )));
+    }
+    match ratify::self_forget_allowed(&resolved, state, &canon_cwd) {
+        Determination::Known(true) => None,
+        Determination::Known(false) => Some(human_only(
+            "ratified, has evidence, or the call is from another project".into(),
+        )),
+        Determination::Undetermined(why) => Some(human_only(why.to_string())),
+    }
+}
+
 /// A request with its path / cwd canonicalized (`path` / `cwd`) and as given
 /// (`raw_*`, absolute; used for the lexical match against a gone root).
 enum Checked {
@@ -959,14 +1046,14 @@ fn evaluate_with(req: Request, state: &Path) -> Verdict {
     if targets.is_empty() {
         return Verdict::from_findings(Vec::new());
     }
-    if let Request::Bash { command, .. } = &req {
+    if let Request::Bash { command, cwd } = &req {
         if invokes_fde_forget(command) {
-            return Verdict::violation(
-                "the Bash command invokes `fde forget`, which is human-only (like \
-                 `fde ratify`): it drops a target's registration, ratification and \
-                 evidence. Ask the human to run `! fde forget <TARGET>` in this session \
-                 or `fde forget <TARGET>` in their own terminal",
-            );
+            match self_forget_verdict(command, cwd, &targets, state) {
+                Some(v) => return v,
+                // Determined self-forget (N12): fall through to the normal
+                // judgement, which decides on the remaining targets.
+                None => return Verdict::from_findings(Vec::new()),
+            }
         }
     }
     let checked = match req {
@@ -1057,7 +1144,15 @@ fn evaluate_with(req: Request, state: &Path) -> Verdict {
         }
         let unratified_reason = match ratify::status(t, state) {
             Determination::Known(ratify::Status::Ratified { .. }) => continue,
-            Determination::Known(ratify::Status::Unratified { reason }) => Ok(reason),
+            Determination::Known(ratify::Status::Unratified { reason }) => {
+                // N12: an expired (unratified, zero evidence, older than the
+                // TTL) registration is not guarded. Only a determined `true`
+                // lets it go; undetermined stays guarded.
+                if let Determination::Known(true) = ratify::is_expired(t, state) {
+                    continue;
+                }
+                Ok(reason)
+            }
             Determination::Undetermined(why) => Err(why),
         };
         let hit = match touches(&checked, &area(t), &links) {

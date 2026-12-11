@@ -992,12 +992,21 @@ fn gate_still_denies_every_other_ratify_or_forget_shape() {
         format!("fde ratify --delegated --verdict {v} & true"),
         // combined with the human form
         format!("fde ratify --delegated --spec {spec} --verdict {v}"),
-        // forget stays human-only
-        "fde forget".to_string(),
-        format!("fde forget {}", fx.target().display()),
     ];
     for cmd in &cmds {
         assert_gate_blocks(&fx, fx.target(), cmd);
+    }
+    // forget stays human-only once the target is ratified (N12: an
+    // unratified, evidence-free registration may be forgotten by its own
+    // project; that case is covered in forget_scope_n12.rs). Ratify through
+    // the delegated path first, then the forget shapes must still be denied.
+    let r = fx.ratify_delegated(&p);
+    assert_eq!(r.status.code(), Some(0), "{}", show(&r));
+    for cmd in [
+        "fde forget".to_string(),
+        format!("fde forget {}", fx.target().display()),
+    ] {
+        assert_gate_blocks(&fx, fx.target(), &cmd);
     }
 }
 

@@ -19,7 +19,11 @@ build_output = ["target"]
 
 # Interpreters whose inline program (`python3 -c`, `node -e`, a heredoc body) is read for the
 # `[calls]` below. A command whose name starts with one of these is read.
-interpreters = ["python", "node", "perl", "ruby", "awk", "gawk", "mawk", "nawk"]
+interpreters = ["python", "node", "nodejs", "perl", "ruby", "awk", "gawk", "mawk", "nawk"]
+
+# Runners that start the next word as a command (`uv run python -c ...`): the words to skip, then
+# any flags.
+runners = [["uv", "run"], ["poetry", "run"], ["pipenv", "run"], ["rye", "run"], ["npx"]]
 
 # A program longer than this many bytes is not read (the hook has a time budget): not a Deny.
 program_limit = 200000
@@ -33,9 +37,12 @@ exec_flags = ["-exec", "-execdir", "-ok", "-okdir"]
 exec_deleters = ["rm", "unlink", "rmdir"]
 # Only a POSITIVE test of these, before the action, limits what is deleted (`-name '*.o'`).
 # `-type`, a negated test (`! -name`, `-not -path`) and the other tests do not.
-narrowing = ["-name", "-iname", "-path", "-ipath", "-empty"]
+# An alternation (`-o`) narrows only when every branch before the action has one; a pattern that is
+# just `*` does not narrow. `-prune` counts as narrowing for its branch.
+narrowing = ["-name", "-iname", "-path", "-ipath", "-regex", "-iregex", "-empty"]
 negations = ["!", "-not"]
 alternations = ["-o", "-or"]
+prunes = ["-prune"]
 
 # Calls read in an interpreter program. A name matches the end of a call token, after a `.` or
 # `:` (`shutil.rmtree`, `File::Path::rmtree`), or a leading `.` for a method (`fs.rm`).
@@ -43,11 +50,11 @@ alternations = ["-o", "-or"]
 # the first argument is a path that is deleted recursively
 delete = [
   "rmtree", "rmSync", "rmdirSync", "rm_rf", "rm_r", "rm_rf_secure", "remove_entry",
-  "remove_entry_secure", "remove_dir_all", "remove_tree", ".rm",
+  "remove_entry_secure", "remove_dir_all", "remove_tree", "remove_dir", ".rm",
 ]
 # the first argument is a path that is moved away
 moves = [
-  "shutil.move", "os.rename", "os.replace", "renameSync", "fs.rename", "fsp.rename",
+  "shutil.move", "move", "os.rename", "os.replace", "renameSync", "fs.rename", "fsp.rename",
   "File.rename", "FileUtils.mv", "FileUtils.move",
 ]
 # a string, or an argument list, run as a command: read as a shell line
@@ -57,7 +64,15 @@ shell = [
   "subprocess.check_output", "Open3.capture2", "Open3.capture3",
 ]
 # words (outside strings) in an argument that stand for the home directory
-home_words = ["HOME", "USERPROFILE", "expanduser", "homedir", "home"]
+# A bare `home` is a variable, not the home directory; `Path.home` / `os.homedir` are.
+home_words = ["HOME", "USERPROFILE", "homedir", "home"]
+# path functions whose arguments are the pieces of the path (`os.path.join`, `Path`, `expanduser`)
+transparent = [
+  "join", "Path", "PurePath", "expanduser", "resolve", "abspath", "normpath", "realpath", "str",
+  "String", "environ", "ENV", "getenv", "env",
+]
+# `chdir` to a literal path moves the directory relative operands are taken from
+chdir = ["os.chdir", "process.chdir", "Dir.chdir", "chdir"]
 
 [[deleter]]
 name = "rm"
@@ -78,6 +93,8 @@ kind = "find"
 name = "rsync"
 kind = "rsync"
 delete_flags = ["--delete", "--del"]
+# a dry run deletes nothing
+dry_run_flags = ["-n", "--dry-run"]
 value_flags = [
   "-e", "--rsh", "--exclude", "--include", "--filter", "-f", "--exclude-from", "--include-from",
   "--files-from", "--port", "--log-file", "--backup-dir", "--suffix", "--temp-dir", "-T",

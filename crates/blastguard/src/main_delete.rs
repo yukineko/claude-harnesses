@@ -49,6 +49,7 @@ struct Find {
     narrowing: Vec<String>,
     negations: Vec<String>,
     alternations: Vec<String>,
+    prunes: Vec<String>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -56,6 +57,8 @@ struct Calls {
     delete: Vec<String>,
     moves: Vec<String>,
     shell: Vec<String>,
+    chdir: Vec<String>,
+    transparent: Vec<String>,
     home_words: Vec<String>,
 }
 
@@ -71,6 +74,8 @@ struct Deleter {
     target_flags: Vec<String>,
     #[serde(default)]
     delete_flags: Vec<String>,
+    #[serde(default)]
+    dry_run_flags: Vec<String>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -78,6 +83,7 @@ struct Table {
     build_output: Vec<String>,
     feeders: Vec<String>,
     interpreters: Vec<String>,
+    runners: Vec<Vec<String>>,
     program_limit: usize,
     find: Find,
     calls: Calls,
@@ -327,6 +333,9 @@ fn check_view(
     depth: usize,
 ) -> Option<String> {
     let name = basename(known(v.first()?)?);
+    if let Some(inner) = strip_runner(t, v) {
+        return check_view(inner, dir, feed, t, roots, depth);
+    }
     let args = &v[1..];
     if t.interpreters.iter().any(|i| name.starts_with(i.as_str())) {
         let rest: Vec<&str> = args.iter().filter_map(known).collect();
@@ -450,6 +459,7 @@ fn mv_targets(d: &Deleter, args: &[WordVal]) -> Vec<Target> {
 /// `rsync ... --delete* SRC... DEST`: DEST (a local path) is what loses its files.
 fn rsync_targets(d: &Deleter, args: &[WordVal]) -> Vec<Target> {
     let mut deleting = false;
+    let mut dry_run = false;
     let mut operands: Vec<Option<String>> = Vec::new();
     let mut opts_done = false;
     let mut i = 0;
@@ -465,13 +475,14 @@ fn rsync_targets(d: &Deleter, args: &[WordVal]) -> Vec<Target> {
         } else if tok == "--" {
             opts_done = true;
         } else {
+            dry_run |= has_flag(&d.dry_run_flags, tok);
             deleting |= d.delete_flags.iter().any(|f| tok.starts_with(f.as_str()));
             if d.value_flags.iter().any(|f| f == tok) {
                 i += 1;
             }
         }
     }
-    if !deleting || operands.len() < 2 {
+    if !deleting || dry_run || operands.len() < 2 {
         return Vec::new();
     }
     match operands.pop().flatten() {
@@ -516,18 +527,27 @@ fn find_targets(t: &Table, args: &[WordVal]) -> Vec<Target> {
     let Some(action) = words.iter().enumerate().position(|(n, x)| is_action(n, x)) else {
         return Vec::new();
     };
-    // Only a POSITIVE name / path / empty test before the action narrows what is deleted. A
-    // type test, a negated test, an alternation or a negation next to a group does not.
+    // What is deleted is narrowed when EVERY branch of the expression before the action (split
+    // at `-o`) has a positive name / path / regex / empty test whose pattern is not just `*`, or
+    // is a `-prune`. A type test, a negated test or a negation next to a group does not narrow.
     let has = |set: &[String], x: &str| set.iter().any(|s| s == x);
-    let alternation = words.iter().any(|x| has(&f.alternations, x));
     let group = words.iter().any(|x| matches!(*x, "(" | "\\(" | ")"));
     let negated = words.iter().any(|x| has(&f.negations, x));
-    let narrowed = !alternation
-        && !(group && negated)
-        && words[..action]
-            .iter()
-            .enumerate()
-            .any(|(n, x)| has(&f.narrowing, x) && !(n > 0 && has(&f.negations, words[n - 1])));
+    let before = &words[..action];
+    let mut all = true;
+    let mut branch = false;
+    for (n, x) in before.iter().enumerate() {
+        if has(&f.alternations, x) {
+            all &= branch;
+            branch = false;
+        } else if has(&f.prunes, x) {
+            branch = true;
+        } else if has(&f.narrowing, x) && !(n > 0 && has(&f.negations, before[n - 1])) {
+            let needs_pattern = *x != "-empty";
+            branch |= !needs_pattern || before.get(n + 1).is_some_and(|p| *p != "*");
+        }
+    }
+    let narrowed = all && branch && !(group && negated);
     if narrowed {
         return Vec::new();
     }
@@ -622,15 +642,39 @@ fn reason(path: &str, why: &str) -> String {
 
 // ---------------------------------------------------------------- interpreter programs
 
-/// One argument of a call found in a program: its string literals, whether it names the home
-/// directory (`expanduser`, `HOME`, `homedir` ...) and whether it is a list (`[...]`).
+/// One piece of a path expression in an interpreter program.
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum Piece {
+    /// A string literal.
+    Lit(String),
+    /// The home directory (`HOME`, `expanduser`, `homedir`, `Path.home`).
+    Home,
+    /// Anything the text does not determine (a call result, an unassigned variable).
+    Other,
+}
+
+/// One argument of a call found in a program, as a list of pieces; `list` when it is `[...]`.
 #[derive(Default)]
 struct Arg {
-    lits: Vec<String>,
-    home: bool,
+    pieces: Vec<Piece>,
     list: bool,
     seen: bool,
 }
+
+impl Arg {
+    fn lits(&self) -> Vec<&str> {
+        self.pieces
+            .iter()
+            .filter_map(|p| match p {
+                Piece::Lit(s) => Some(s.as_str()),
+                _ => None,
+            })
+            .collect()
+    }
+}
+
+/// Variables the program assigns exactly once, to a determined value.
+type Vars = std::collections::HashMap<String, Vec<Piece>>;
 
 /// Does call token `tok` (`shutil.rmtree`, `.rmSync`, `FileUtils.rm_rf`) name one of `entries`?
 /// An entry matches at the end of the token, after a `.` or `:` (or the whole token).
@@ -647,9 +691,84 @@ fn is_ident(c: u8) -> bool {
     c.is_ascii_alphanumeric() || matches!(c, b'_' | b'.' | b':')
 }
 
-/// The arguments of the call whose name ends just before `at` in `b`, up to [`ARG_SPAN`] bytes.
+/// `true` for the bytes of `b` that are code: not inside a string literal or a comment.
+fn code_mask(b: &[u8]) -> Vec<bool> {
+    let mut m = vec![true; b.len()];
+    let mut i = 0;
+    while i < b.len() {
+        let c = b[i];
+        let end = match c {
+            b'\'' | b'"' | b'`' => {
+                let triple = b.get(i + 1) == Some(&c) && b.get(i + 2) == Some(&c);
+                let mut j = i + if triple { 3 } else { 1 };
+                while j < b.len() {
+                    if b[j] == b'\\' {
+                        j += 2;
+                    } else if triple && b[j..].starts_with(&[c, c, c]) {
+                        j += 3;
+                        break;
+                    } else if !triple && b[j] == c {
+                        j += 1;
+                        break;
+                    } else {
+                        j += 1;
+                    }
+                }
+                Some(j)
+            }
+            b'#' => Some(
+                b[i..]
+                    .iter()
+                    .position(|x| *x == b'\n')
+                    .map_or(b.len(), |p| i + p),
+            ),
+            b'/' if b.get(i + 1) == Some(&b'/') => Some(
+                b[i..]
+                    .iter()
+                    .position(|x| *x == b'\n')
+                    .map_or(b.len(), |p| i + p),
+            ),
+            b'/' if b.get(i + 1) == Some(&b'*') => Some(
+                b[i + 2..]
+                    .windows(2)
+                    .position(|w| w == b"*/")
+                    .map_or(b.len(), |p| i + 2 + p + 2),
+            ),
+            _ => None,
+        };
+        match end {
+            Some(e) => {
+                let e = e.min(b.len());
+                m[i..e].fill(false);
+                i = e.max(i + 1);
+            }
+            None => i += 1,
+        }
+    }
+    m
+}
+
+/// The pieces an identifier chain stands for; `quote_next`: a quote follows it directly.
+fn classify(chain: &str, quote_next: bool, c: &Calls, vars: &Vars, out: &mut Vec<Piece>) {
+    if quote_next && chain.len() <= 2 && chain.chars().all(|x| "rRfFbBuU".contains(x)) {
+        return; // a string prefix: r'..', f".."
+    }
+    let last = chain.rsplit(['.', ':']).next().unwrap_or(chain);
+    let single = !chain.contains(['.', ':']);
+    if c.home_words.iter().any(|h| h == last) && (last != "home" || !single) {
+        out.push(Piece::Home);
+    } else if c.transparent.iter().any(|h| h == last) {
+        // a path function: its arguments are the pieces
+    } else if let Some(p) = single.then(|| vars.get(chain)).flatten() {
+        out.extend(p.iter().cloned());
+    } else {
+        out.push(Piece::Other);
+    }
+}
+
+/// The arguments of the call whose name ends just before `at`, up to [`ARG_SPAN`] bytes.
 /// `None` when no argument list follows (`rmtree` as a bare word).
-fn call_args(b: &[u8], at: usize, home_words: &[String]) -> Option<Vec<Arg>> {
+fn call_args(b: &[u8], at: usize, c: &Calls, vars: &Vars) -> Option<Vec<Arg>> {
     let mut i = at;
     while i < b.len() && matches!(b[i], b' ' | b'\t') {
         i += 1;
@@ -660,6 +779,10 @@ fn call_args(b: &[u8], at: usize, home_words: &[String]) -> Option<Vec<Arg>> {
     } else if !matches!(b.get(i), Some(b'\'' | b'"' | b'[')) {
         return None;
     }
+    Some(parse_args(b, i, paren, c, vars))
+}
+
+fn parse_args(b: &[u8], mut i: usize, paren: bool, c: &Calls, vars: &Vars) -> Vec<Arg> {
     let end = b.len().min(i + ARG_SPAN);
     let mut args: Vec<Arg> = Vec::new();
     let mut cur = Arg::default();
@@ -668,33 +791,46 @@ fn call_args(b: &[u8], at: usize, home_words: &[String]) -> Option<Vec<Arg>> {
     let mut lit: Vec<u8> = Vec::new();
     let mut ident_from: Option<usize> = None;
     while i < end {
-        let c = b[i];
+        let ch = b[i];
         if let Some(q) = quote {
-            if c == b'\\' && i + 1 < end {
+            if ch == b'\\' && i + 1 < end {
                 lit.push(b[i + 1]);
                 i += 2;
                 continue;
             }
-            if c == q {
-                cur.lits.push(String::from_utf8_lossy(&lit).into_owned());
+            if ch == q {
+                let s = String::from_utf8_lossy(&lit).into_owned();
+                cur.pieces.push(if s == "HOME" || s == "USERPROFILE" {
+                    Piece::Home
+                } else {
+                    Piece::Lit(s)
+                });
                 quote = None;
             } else {
-                lit.push(c);
+                lit.push(ch);
             }
             i += 1;
             continue;
         }
-        if is_ident(c) && c != b'.' && c != b':' {
+        if is_ident(ch) {
             ident_from.get_or_insert(i);
-        } else if let Some(s) = ident_from.take() {
-            let w = &b[s..i];
-            if home_words.iter().any(|h| h.as_bytes() == w) {
-                cur.home = true;
-            }
+            i += 1;
+            continue;
         }
-        match c {
+        if let Some(s) = ident_from.take() {
+            let q = matches!(ch, b'\'' | b'"' | b'`');
+            classify(
+                &String::from_utf8_lossy(&b[s..i]),
+                q,
+                c,
+                vars,
+                &mut cur.pieces,
+            );
+            cur.seen = true;
+        }
+        match ch {
             b'\'' | b'"' | b'`' => {
-                quote = Some(c);
+                quote = Some(ch);
                 lit.clear();
                 cur.seen = true;
             }
@@ -715,56 +851,112 @@ fn call_args(b: &[u8], at: usize, home_words: &[String]) -> Option<Vec<Arg>> {
                 }
                 depth -= 1;
             }
-            b',' if depth == 0 => {
-                args.push(std::mem::take(&mut cur));
-            }
+            b',' if depth == 0 => args.push(std::mem::take(&mut cur)),
             b'\n' | b';' if !paren && depth == 0 => break,
             b' ' | b'\t' | b'\n' | b'\r' => {}
             _ => cur.seen = true,
         }
         i += 1;
     }
+    if let Some(s) = ident_from.take() {
+        classify(
+            &String::from_utf8_lossy(&b[s..i.min(b.len())]),
+            false,
+            c,
+            vars,
+            &mut cur.pieces,
+        );
+    }
     args.push(cur);
-    Some(args)
+    args
 }
 
-/// The paths the first argument can stand for, as raw operands (`~` expanded; relative ones are
-/// resolved against the working directory by [`judge`]).
-fn candidates(a: &Arg, roots: &Roots) -> Vec<String> {
+/// The path an argument stands for: its pieces joined, `~` expanded. `None` when it is empty or
+/// any piece is not determined (so the whole argument is undetermined).
+fn value(pieces: &[Piece], roots: &Roots) -> Option<String> {
+    if pieces.is_empty() || pieces.contains(&Piece::Other) {
+        return None;
+    }
     let home = roots.home().map(|h| h.display().to_string());
-    let expand = |s: &str| -> String {
-        match (&home, s) {
-            (Some(h), "~") => h.clone(),
-            (Some(h), s) if s.starts_with("~/") => format!("{h}{}", &s[1..]),
-            _ => s.to_string(),
+    let mut out = String::new();
+    for (n, p) in pieces.iter().enumerate() {
+        let s = match p {
+            Piece::Lit(s) if n == 0 && (s == "~" || s.starts_with("~/")) => {
+                format!("{}{}", home.as_deref()?, &s[1..])
+            }
+            Piece::Lit(s) => s.clone(),
+            Piece::Home => home.clone()?,
+            Piece::Other => return None,
+        };
+        if s.is_empty() {
+            continue;
         }
-    };
-    let lits: Vec<&str> = a
-        .lits
-        .iter()
-        .map(String::as_str)
-        .filter(|s| !s.is_empty())
-        .collect();
-    let mut out: Vec<String> = lits.iter().map(|s| expand(s)).collect();
-    if lits.len() > 1 {
-        out.push(expand(&lits.join("/")));
-    }
-    if let (true, Some(h)) = (a.home, &home) {
-        let tail = |s: &str| s.trim_start_matches(['~', '/']).to_string();
-        if lits.is_empty() {
-            out.push(h.clone());
-        }
-        for s in &lits {
-            out.push(format!("{h}/{}", tail(s)));
-        }
-        if lits.len() > 1 {
-            out.push(format!("{h}/{}", tail(&lits.join("/"))));
+        if out.is_empty() {
+            out = s;
+        } else {
+            out = format!(
+                "{}/{}",
+                out.trim_end_matches('/'),
+                s.trim_start_matches('/')
+            );
         }
     }
-    out
+    (!out.is_empty()).then_some(out)
+}
+
+/// Variables the program assigns exactly once (`ROOT = "x"`, `const p = 'x'`), to a value made of
+/// literals and the home directory.
+fn assigned_once(b: &[u8], mask: &[bool], c: &Calls) -> Vars {
+    let mut seen: std::collections::HashMap<String, (usize, usize)> = Default::default();
+    let mut i = 0;
+    while i < b.len() {
+        if !(mask[i] && is_ident(b[i])) {
+            i += 1;
+            continue;
+        }
+        let start = i;
+        while i < b.len() && mask[i] && is_ident(b[i]) {
+            i += 1;
+        }
+        let chain = &b[start..i];
+        let before = b[..start].iter().rev().find(|x| !matches!(x, b' ' | b'\t'));
+        if chain.iter().any(|x| matches!(x, b'.' | b':')) || before == Some(&b'.') {
+            continue;
+        }
+        let mut k = i;
+        while k < b.len() && matches!(b[k], b' ' | b'\t') {
+            k += 1;
+        }
+        let name = String::from_utf8_lossy(chain).into_owned();
+        let next = b.get(k).copied();
+        let after = b.get(k + 1).copied();
+        let entry = seen.entry(name).or_insert((0, 0));
+        if next == Some(b'=') && after != Some(b'=') {
+            entry.0 += 1;
+            entry.1 = k + 1;
+        } else if matches!(
+            next,
+            Some(b'+' | b'-' | b'*' | b'/' | b'%' | b'|' | b'&' | b'^')
+        ) && after == Some(b'=')
+        {
+            entry.0 += 2;
+        }
+    }
+    let empty = Vars::new();
+    seen.into_iter()
+        .filter(|(_, (n, _))| *n == 1)
+        .filter_map(|(name, (_, at))| {
+            let args = parse_args(b, at, false, c, &empty);
+            let [one] = args.as_slice() else { return None };
+            let ok = !one.pieces.is_empty() && !one.pieces.contains(&Piece::Other);
+            ok.then(|| (name, one.pieces.clone()))
+        })
+        .collect()
 }
 
 /// Read a program for the calls the table lists. A program over `program_limit` is not read.
+/// Calls inside string literals and comments are not calls; `os.chdir` to a literal path moves
+/// the directory relative operands are taken from, to anything else makes them undetermined.
 fn scan_program(
     program: &str,
     dir: Option<&str>,
@@ -776,56 +968,104 @@ fn scan_program(
         return None;
     }
     let b = program.as_bytes();
+    let mask = code_mask(b);
     let c = &t.calls;
+    let vars = assigned_once(b, &mask, c);
+    let mut cur: Option<String> = dir.map(str::to_string);
     let mut i = 0;
     while i < b.len() {
-        if !is_ident(b[i]) {
+        if !(mask[i] && is_ident(b[i])) {
             i += 1;
             continue;
         }
         let start = i;
-        while i < b.len() && is_ident(b[i]) {
+        while i < b.len() && mask[i] && is_ident(b[i]) {
             i += 1;
         }
         let tok = &program[start..i];
+        let chdir = names_call(tok, &c.chdir);
         let deletes = names_call(tok, &c.delete);
         let moves = !deletes && names_call(tok, &c.moves);
         let shell = !deletes && !moves && names_call(tok, &c.shell);
-        if !(deletes || moves || shell) {
+        if !(chdir || deletes || moves || shell) {
             continue;
         }
-        let Some(args) = call_args(b, i, &c.home_words) else {
+        let Some(args) = call_args(b, i, c, &vars) else {
             continue;
         };
-        if deletes || moves {
-            let Some(first) = args.first() else { continue };
-            let targets: Vec<Target> = candidates(first, roots)
-                .into_iter()
-                .map(|raw| Target {
-                    raw,
-                    dest: moves.then_some(None),
-                })
-                .collect();
-            if let Some(r) = judge_all(&targets, dir, t, roots) {
+        let first = args.first().and_then(|a| value(&a.pieces, roots));
+        if chdir {
+            cur = match first {
+                Some(v) if v.starts_with('/') => Some(v),
+                Some(v) => cur.map(|d| format!("{d}/{v}")),
+                None => None,
+            };
+        } else if deletes || moves {
+            let Some(raw) = first else { continue };
+            let targets = [Target {
+                raw,
+                dest: moves.then_some(None),
+            }];
+            if let Some(r) = judge_all(&targets, cur.as_deref(), t, roots) {
                 return Some(r);
             }
         } else if depth < MAX_SHELL_C_DEPTH {
-            let quote = |s: &String| format!("'{}'", s.replace('\'', "'\\''"));
+            let quote = |s: &str| format!("'{}'", s.replace('\'', "'\\''"));
             let mut texts = Vec::new();
-            if let Some(first) = args.first() {
-                texts.push(first.lits.join(" "));
+            if let Some(a) = args.first() {
+                texts.push(a.lits().join(" "));
             }
-            let all: Vec<String> = args.iter().flat_map(|a| a.lits.iter().map(quote)).collect();
+            let all: Vec<String> = args
+                .iter()
+                .flat_map(|a| a.lits().into_iter().map(quote).collect::<Vec<_>>())
+                .collect();
             texts.push(all.join(" "));
             for text in texts.iter().filter(|x| !x.is_empty()) {
-                let d = dir.map(str::to_string);
-                if let Some(r) = check_line(text, d, t, roots, depth + 1) {
+                if let Some(r) = check_line(text, cur.clone(), t, roots, depth + 1) {
                     return Some(r);
                 }
             }
         }
     }
     None
+}
+
+/// Is `base` an interpreter command word: a table name, optionally followed by a version
+/// (`python3`, `python3.11`), not a longer word (`python_notes.md`)?
+fn is_interpreter(base: &str, t: &Table) -> bool {
+    t.interpreters.iter().any(|i| {
+        base.strip_prefix(i.as_str())
+            .is_some_and(|rest| rest.chars().all(|c| c.is_ascii_digit() || c == '.'))
+    })
+}
+
+/// The command word of the last simple command in `head`, seen through assignments, `env` /
+/// `sudo` ... and the runners of the table (`uv run`).
+fn command_word<'a>(head: &'a str, t: &Table) -> Option<&'a str> {
+    let seg = head.rsplit(['&', ';', '|', '(']).next()?;
+    let words: Vec<&str> = seg.split_whitespace().collect();
+    let mut i = 0;
+    loop {
+        let w = *words.get(i)?;
+        let name = basename(w);
+        let assignment = w.contains('=') && !w.starts_with('-') && !w.starts_with('/');
+        if assignment || matches!(name, "env" | "sudo" | "time" | "nohup" | "exec" | "command") {
+            i += 1;
+        } else if let Some(r) = t.runners.iter().find(|r| {
+            r[0] == name
+                && r[1..]
+                    .iter()
+                    .enumerate()
+                    .all(|(n, x)| words.get(i + 1 + n) == Some(&x.as_str()))
+        }) {
+            i += r.len();
+            while words.get(i).is_some_and(|x| x.starts_with('-')) {
+                i += 1;
+            }
+        } else {
+            return Some(name);
+        }
+    }
 }
 
 /// The heredoc bodies of `cmd` that an interpreter reads, judged with the directory the line is in
@@ -846,11 +1086,7 @@ fn check_heredocs(cmd: &str, cwd: &str, t: &Table, roots: &Roots) -> Option<Stri
         if line[at..].starts_with("<<<") {
             continue;
         }
-        let head = &line[..at];
-        let reads = head.split_whitespace().any(|w| {
-            let name = basename(w.trim_matches(|c| c == '\'' || c == '"'));
-            t.interpreters.iter().any(|i| name.starts_with(i.as_str()))
-        });
+        let reads = command_word(&line[..at], t).is_some_and(|w| is_interpreter(w, t));
         let spec = line[at + 2..].trim_start_matches('-').trim_start();
         let delim: String = spec
             .trim_start_matches(['\'', '"', '\\'])
@@ -895,9 +1131,30 @@ fn dir_before(prefix: &str, cwd: &str) -> Option<String> {
     dir
 }
 
+/// `v` without a leading runner (`uv run`, `npx`) and its flags.
+fn strip_runner<'a>(t: &Table, v: &'a [WordVal]) -> Option<&'a [WordVal]> {
+    let name = basename(known(v.first()?)?);
+    let r = t.runners.iter().find(|r| r[0] == name)?;
+    let mut i = 1;
+    for w in &r[1..] {
+        if known(v.get(i)?)? != w {
+            return None;
+        }
+        i += 1;
+    }
+    while v.get(i).and_then(known).is_some_and(|x| x.starts_with('-')) {
+        i += 1;
+    }
+    Some(&v[i..]).filter(|x| !x.is_empty())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn calls() -> &'static Calls {
+        &table().expect("rules/main_delete.toml parses").calls
+    }
 
     #[test]
     fn table_loads_with_known_kinds() {
@@ -938,13 +1195,33 @@ mod tests {
     }
 
     #[test]
-    fn arguments_of_a_call() {
-        let hw = vec!["HOME".to_string()];
+    fn arguments_are_pieces() {
         let b = b"rmtree(os.path.join(HOME, 'a', \"b\"), ignore_errors=True)";
-        let args = call_args(b, "rmtree".len(), &hw).unwrap();
-        assert_eq!(args[0].lits, vec!["a".to_string(), "b".to_string()]);
-        assert!(args[0].home);
+        let args = call_args(b, "rmtree".len(), calls(), &Vars::new()).unwrap();
+        assert_eq!(
+            args[0].pieces,
+            vec![
+                Piece::Home,
+                Piece::Lit("a".to_string()),
+                Piece::Lit("b".to_string())
+            ]
+        );
         assert_eq!(args.len(), 2);
-        assert!(call_args(b"rmtree + 1", 6, &hw).is_none());
+        assert!(call_args(b"rmtree + 1", 6, calls(), &Vars::new()).is_none());
+        // a variable that is merely named `home` is not the home directory
+        let args = call_args(b"rmtree(home)", 6, calls(), &Vars::new()).unwrap();
+        assert_eq!(args[0].pieces, vec![Piece::Other]);
+    }
+
+    #[test]
+    fn strings_and_comments_are_not_code() {
+        let p = b"a('x rmtree(1)') # rmtree(2)\nrmtree(3)";
+        let m = code_mask(p);
+        let s: String = p
+            .iter()
+            .zip(&m)
+            .map(|(c, k)| if *k { *c as char } else { ' ' })
+            .collect();
+        assert_eq!(s.matches("rmtree").count(), 1);
     }
 }

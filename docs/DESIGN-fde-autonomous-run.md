@@ -97,3 +97,7 @@ N3（小さく、判定の誤り）→ N1 → N2 → N4 → N5 → N6。各項�
 - **gate が解決できない綴りの `ask-record`**: R4 の語検査は引用符・バックスラッシュを外せる語だけが対象。変数・コマンド置換・グロブで綴った `X=ask-record; fde $X` は gate では語を解決できず、防御は R3 の証明だけ。
 - **`ls crates/fde ask-record` の誤検知**: 既存の文字列検査 `invokes_ask_record` は `fde` が引数としてだけ現れて直後に `ask-record` が続くコマンドも deny にする（既知の誤検知。狭めると包まれた形を取りこぼすため未解決のまま）。
 - **deliver の parse_spec** は statement の無い spec を `fde deliver` の時点で拒否する（begin は検査しない。後回し）。
+- **R4 の語検査が見逃す、解決できる綴り**（実装後の検証で観測、2026-12-12）: `FOO=1 fde 'ask-record'`（先頭の代入）、
+  `fde 2>&1 'ask-record'` などのリダイレクト（fd 番号が語として残るとみられる。コードは未確認）、`timeout -k 1 5 fde 'ask-record'`、
+  `if true; then fde 'ask-record'; fi`、`sudo`・`time`・`doas` 前置、`FDE 'ask-record'`。いずれも fde-fix1 以前から allow で、緩めたものではない。防御は R3 の証明。
+- **R3 は人間の回答の中身を見ない**: transcript の tool_result で人間が拒否していても、payload が `削除する` 等を名乗れば記録される。transcript がそのセッションのものかも確かめない。

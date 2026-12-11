@@ -97,7 +97,9 @@ impl Fx {
     }
 
     fn marker(&self) -> String {
-        format!("[fde-ratify {} {}]", self.key, self.fingerprint())
+        // 新仕様: 項目ごとの marker。この fixture の spec は requirement R1 だけ
+        // (assumption 無し) なので、R1 の質問 1 つが「全項目」。
+        format!("[fde-ratify {} {} R1]", self.key, self.fingerprint())
     }
 
     fn question(&self) -> String {
@@ -299,9 +301,10 @@ fn ask_record_ignores_prefilled_answers_in_tool_input() {
 fn ask_record_ignores_broken_json() {
     let fx = Fx::new();
     let good = fx.payload(&fx.question(), APPROVE).to_string();
-    let half = &good[..good.len() / 2];
-    for bad in [half, "not json", ""] {
-        let out = fx.ask_record_raw(bad.as_bytes());
+    // バイト列の途中で切る(文字境界に依存しない)。
+    let half: &[u8] = &good.as_bytes()[..good.len() / 2];
+    for bad in [half, b"not json".as_slice(), b"".as_slice()] {
+        let out = fx.ask_record_raw(bad);
         assert_eq!(
             code(&out),
             Some(0),
@@ -328,7 +331,7 @@ fn ask_record_ignores_other_tool_names() {
 #[test]
 fn ask_record_ignores_unregistered_state_key() {
     let fx = Fx::new();
-    let ghost = format!("[fde-ratify no-such-key-0000 {}]", fx.fingerprint());
+    let ghost = format!("[fde-ratify no-such-key-0000 {} R1]", fx.fingerprint());
     let out = fx.ask_record(&fx.payload(&format!("批准? {ghost}"), APPROVE));
     assert_eq!(code(&out), Some(0), "{}", show(&out));
     assert!(

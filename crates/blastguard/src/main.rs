@@ -65,11 +65,12 @@ use blastguard::scope::SafeRoots;
 use blastguard::{approve, bang_run, hookio, interactive, rule_id};
 use harness_core::blocklog;
 use harness_core::hook::{self, HookInput};
-use overwatch::retro;
 use std::process::exit;
 
 #[path = "embedded_overlay.rs"]
 mod embed;
+mod retro_cli;
+use retro_cli::run_retro;
 
 fn main() {
     // Minimal CLI surface: version/help/protects/retro short-circuit before touching stdin.
@@ -200,112 +201,6 @@ fn verdict_exit_code(outcome: std::thread::Result<()>) -> i32 {
     }
 }
 
-/// Parsed form of `blastguard retro`'s CLI arguments.
-///
-/// Split out of `run_retro` as a pure function (`Result` instead of
-/// `eprintln!` + `return 2`, no printing, no filesystem access) specifically
-/// so the flag-parsing logic — most notably "`--rule-id` alone implies
-/// `--list`" — is reachable from a unit test. `run_retro` was previously the
-/// only caller of this logic, and `main.rs` had no test module at all: that
-/// rule shipped with zero coverage, and a regression to the old "print the
-/// unfiltered table" behaviour would have kept the suite green.
-#[derive(Debug, Clone, PartialEq, Eq, Default)]
-struct RetroArgs {
-    /// Last `--dir <path>` or resolved `--project <path>` seen, in the order
-    /// the flags were given (matches the original mutable-variable behaviour:
-    /// whichever of `--dir`/`--project` appears LAST wins).
-    dir: Option<std::path::PathBuf>,
-    /// Listing mode — already folded together with the `--rule-id`-implies-
-    /// `--list` rule below, so callers never need to re-derive it.
-    list: bool,
-    rule_filter: Option<String>,
-}
-
-fn parse_retro_args(rest: &[String]) -> Result<RetroArgs, String> {
-    let mut dir: Option<std::path::PathBuf> = None;
-    let mut list = false;
-    let mut rule_filter: Option<String> = None;
-    let mut it = rest.iter();
-    while let Some(a) = it.next() {
-        match a.as_str() {
-            "--dir" => match it.next() {
-                Some(v) => dir = Some(std::path::PathBuf::from(v)),
-                None => return Err("blastguard retro: --dir needs a path".to_string()),
-            },
-            "--project" => match it.next() {
-                Some(v) => dir = retro::transcript_dir_for(std::path::Path::new(v)),
-                None => return Err("blastguard retro: --project needs a path".to_string()),
-            },
-            "--list" => list = true,
-            "--rule-id" => match it.next() {
-                Some(v) => rule_filter = Some(v.clone()),
-                None => return Err("blastguard retro: --rule-id needs a rule id".to_string()),
-            },
-            other => return Err(format!("blastguard retro: unknown argument `{other}`")),
-        }
-    }
-    // `--rule-id` only means something in listing mode. Accepting it alone and
-    // silently printing the UNFILTERED table would hand the reviewer a report
-    // that reads as narrowed to one rule when it is not — the same class of
-    // defect as a blank command field reading as "no command".
-    let list = list || rule_filter.is_some();
-    Ok(RetroArgs {
-        dir,
-        list,
-        rule_filter,
-    })
-}
-
-/// `blastguard retro` — review past gate interventions and what became of them.
-///
-/// `--list` switches from the per-rule count table to one row per
-/// intervention (gate, rule id, outcome, raw reason, recorded command); pair
-/// it with `--rule-id <id>` to narrow the listing to a single rule, e.g. to
-/// compare which specific interventions a fix made a rule stop raising
-/// (see [`overwatch::retro::render_list`]). `--rule-id` alone (no explicit
-/// `--list`) also switches to listing mode — see [`parse_retro_args`].
-///
-/// # Exit status is a verdict, not a formality
-///
-/// `2` when the corpus could not be read. A reviewer scripting this must be
-/// able to tell "no gate ever stopped anything" from "I read nothing", and an
-/// exit 0 printing an empty table conflates them — the same fail-open the
-/// report body refuses (see [`overwatch::retro`]).
-fn run_retro(rest: &[String]) -> i32 {
-    let args = match parse_retro_args(rest) {
-        Ok(a) => a,
-        Err(msg) => {
-            eprintln!("{msg}");
-            return 2;
-        }
-    };
-    let dir = match args.dir.or_else(|| {
-        std::env::current_dir()
-            .ok()
-            .and_then(|c| retro::transcript_dir_for(&c))
-    }) {
-        Some(d) => d,
-        None => {
-            eprintln!(
-                "blastguard retro: could not locate a transcript directory — pass --dir explicitly"
-            );
-            return 2;
-        }
-    };
-    let report = retro::build_report(retro::scan_dir(&dir, rule_id::rule_id));
-    let out = if args.list {
-        retro::render_list(&report, args.rule_filter.as_deref())
-    } else {
-        retro::render(&report)
-    };
-    print!("{out}");
-    if report.is_undetermined() {
-        eprintln!("(looked in {})", dir.display());
-        return 2;
-    }
-    0
-}
-
 /// Judge a Bash command with its plain brace words written out (`cp a/{b,c}/d /etc/x` as
 /// `cp a/b/d a/c/d /etc/x`), once, at the entrance: every rule, the mission rules, the main
 /// checkout delete rules and the settings deny rows included, reads the same expanded line.
@@ -406,6 +301,7 @@ fn run() {
     } else {
         decision
     };
+    let decision = blastguard::detect::profile_overlay_input(decision, &input, jcmd.as_deref());
     let Some(decision) = blastguard::bang_run::overlay(&input, cmd.as_deref(), decision) else {
         return;
     };
@@ -912,6 +808,26 @@ fn emit_line_annotated(
         shape: source.shape,
     };
     let unrecorded = record_block(source.raw, input.is_some(), &block);
+    // Usage telemetry (spec harness-wave1 R2): gate name, outcome and rule id.
+    // Allow returned above, so only Deny/Ask get here. A recording failure (or
+    // panic) is reported on stderr and never changes the verdict.
+    let usage_outcome = if decision_word == "deny" {
+        harness_core::usage_log::Outcome::Deny
+    } else {
+        harness_core::usage_log::Outcome::Ask
+    };
+    match std::panic::catch_unwind(|| {
+        harness_core::usage_log::record_verdict(
+            harness_core::usage_log::Kind::Gate,
+            "blastguard",
+            usage_outcome,
+            Some(rid),
+        )
+    }) {
+        Ok(Ok(())) => {}
+        Ok(Err(e)) => eprintln!("warning: blastguard usage record failed: {e}"),
+        Err(_) => eprintln!("warning: blastguard usage record panicked; this record is LOST"),
+    }
     let printed = match (printed, unrecorded) {
         (Decision::Deny(r), Some(n)) => Decision::Deny(format!("{r}{n}")),
         (Decision::Ask(r), Some(n)) => Decision::Ask(format!("{r}{n}")),
@@ -1895,34 +1811,34 @@ mod tests {
         // I/O — `run_retro` itself still isn't under test (it prints to
         // stdout/stderr and touches the transcript directory), and that gap
         // is called out below rather than papered over.
-        let args =
-            parse_retro_args(&["--rule-id".to_string(), "some-rule".to_string()]).expect("parses");
+        let args = retro_cli::parse_retro_args(&["--rule-id".to_string(), "some-rule".to_string()])
+            .expect("parses");
         assert!(args.list, "bare --rule-id must imply listing mode");
         assert_eq!(args.rule_filter.as_deref(), Some("some-rule"));
     }
 
     #[test]
     fn explicit_list_flag_still_works_without_rule_id() {
-        let args = parse_retro_args(&["--list".to_string()]).expect("parses");
+        let args = retro_cli::parse_retro_args(&["--list".to_string()]).expect("parses");
         assert!(args.list);
         assert_eq!(args.rule_filter, None);
     }
 
     #[test]
     fn neither_flag_leaves_table_mode() {
-        let args = parse_retro_args(&[]).expect("parses");
+        let args = retro_cli::parse_retro_args(&[]).expect("parses");
         assert!(!args.list);
     }
 
     #[test]
     fn rule_id_without_a_value_is_a_parse_error_not_a_panic() {
-        let err = parse_retro_args(&["--rule-id".to_string()]).unwrap_err();
+        let err = retro_cli::parse_retro_args(&["--rule-id".to_string()]).unwrap_err();
         assert!(err.contains("--rule-id needs a rule id"), "{err}");
     }
 
     #[test]
     fn an_unknown_flag_is_rejected() {
-        let err = parse_retro_args(&["--bogus".to_string()]).unwrap_err();
+        let err = retro_cli::parse_retro_args(&["--bogus".to_string()]).unwrap_err();
         assert!(err.contains("unknown argument"), "{err}");
     }
 
@@ -1931,7 +1847,7 @@ mod tests {
         // Guards against a refactor that accidentally drops --dir when
         // --rule-id is also present (they are independent fields on
         // `RetroArgs`, filled by different match arms in the same loop).
-        let args = parse_retro_args(&[
+        let args = retro_cli::parse_retro_args(&[
             "--dir".to_string(),
             "/tmp/some-transcripts".to_string(),
             "--rule-id".to_string(),

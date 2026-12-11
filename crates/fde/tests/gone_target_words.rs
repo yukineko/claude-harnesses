@@ -241,8 +241,8 @@ fn gone_root_echo_home_from_parent_is_denied() {
     let out = l.gate(l.p(), "echo $HOME");
     assert_denied(&out, "Bash `echo $HOME` from P with a gone target");
     assert!(
-        reason(&out).contains("! fde forget"),
-        "the reason must point at `! fde forget`: {}",
+        reason(&out).contains("fde forget --by-ask") && !reason(&out).contains("! fde"),
+        "the reason must point at `fde forget --by-ask`, not a bang command (ruling 2026-12-11): {}",
         show(&out)
     );
 }

@@ -71,8 +71,12 @@ backlog への起票は RED テストを伴って行う（`backlog add --repro-t
 ### 波 2 — 顧客環境セキュリティ（B1 の上に載せる）
 
 - **B2** 秘密情報: Read/Grep/Glob も hook 対象にし、`~/.ssh`・`.env`・credentials 類の読み取り、ネットワーク系コマンドへの環境変数・秘密ファイルの受け渡しを Deny。
+  - 実装（0.2.1614）: B4 と共通の profile 層読み込み（`detect/profile_layer.rs`）で `secrets` が有効なとき、Read/Grep/Glob の秘密パス（`~/.ssh`〈`.pub` 除く〉・`.env`/`.env.*`〈example/sample/template 除く〉・`~/.aws/{credentials,config}`・`~/.config/gcloud`・`~/.kube/config`・`~/.netrc`・`~/.pgpass`・`~/.docker/config.json`・`*.pem`/`*.key`/`id_rsa*`/`id_ed25519*`）と、Bash の reader 系コマンド（cat/grep/cp/base64 等と `<` redirect）による秘密パス読み取り、ネットワーク系（curl/wget/scp/rsync/nc 等）への秘密パス・秘密名の環境変数・`env|printenv` 出力の受け渡しを deny。rule id は `secrets-read` / `secrets-exfil`。
+  - 層が Undetermined でも秘密パス/秘密受け渡しに該当した呼び出しだけ deny、層なしは既存挙動のまま。profile は秘密に該当した後にだけ読む（無関係な呼び出しは IO なし）。未対応: `$HOME` 起点の再帰 Grep、一覧外の reader、`ssh -i`、DNS 経路、`env; curl` の別セグメントは過剰 deny。
 - **B3** egress allowlist: 案件ごとの許可ドメイン以外への curl/wget/git remote 等を Deny。
 - **B4** 本番破壊: kubectl delete/apply、terraform apply/destroy、aws/gcloud の変更系、DB クライアントの DDL/DML を Deny（読み取り系は Allow）。
+  - 実装（0.2.1611）: profile 層（`<HOME>/.config/harness/profile/{baseline,user}.toml` と `scoped_dir(<HOME>/.config/harness/profile/repos, scope)/profile.toml`）の合成で `prod_destructive` が有効なとき、kubectl/helm/terraform/aws/gcloud/psql/mysql/mongosh は**読み取り系の列挙以外をすべて deny**（未知サブコマンドも deny）。rule id は `prod-destructive`。
+  - 層が Undetermined（壊れた TOML・未知キー・HOME/scope 解決不能）のときは、これら 8 プログラムに**該当するコマンドだけ** deny（それ以外は不変）。層ファイルが無ければ既存挙動のまま。
 - **B5** 依存導入: npm/pip/cargo/gem 等の install を、lockfile 準拠以外 Deny（または案件ごとの許可リスト）。
 - **B6** 監査ログ: 案件単位の append-only・hash chain の操作ログ（全ツール呼び出しと判定）。顧客に提出できる形式で export。
 - **B7** prompt injection: fetchguard の走査対象を、顧客 repo の Read 結果・Bash 出力・MCP（チケット等）出力へ拡張（advisory。顧客案件では警告を監査ログにも残す）。

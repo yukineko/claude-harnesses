@@ -93,7 +93,7 @@ impl Fx {
 
     fn question(&self) -> String {
         format!(
-            "この仕様を批准しますか? [fde-ratify {} {}]",
+            "R1 を批准しますか? [fde-ratify {} {} R1]",
             self.key,
             self.fingerprint()
         )

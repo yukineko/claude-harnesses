@@ -265,11 +265,14 @@ fn registered_from_project_may_forget_a_target_in_another_repo() {
 // ---- (2) human-only remains ------------------------------------------
 
 #[test]
-fn ratified_registration_forget_denied() {
+fn ratified_registration_forget_allowed_when_evidence_free() {
+    // ユーザー裁定 2026-12-11 (「! で実行するのは非常事態だけ」): 証跡ゼロ・同一プロジェクト
+    // なら批准済みでも model の forget を許可する(失うのは Ask で取り直せる批准だけ)。
+    // 証跡あり・別プロジェクトの deny は ledger_evidence_forget_denied ほかが固定する。
     let f = Fx::new();
     f.ratify();
-    assert_denied(&f.bash(&f.t, "fde forget"), "ratified");
-    assert_denied(&f.bash(&f.t, &f.forget_cmd()), "ratified, with target");
+    assert_allowed(&f.bash(&f.t, "fde forget"), "ratified, evidence-free");
+    assert_allowed(&f.bash(&f.t, &f.forget_cmd()), "ratified, evidence-free, with target");
 }
 
 #[test]
@@ -438,9 +441,10 @@ fn old_ratified_registration_never_expires() {
     f.set_registered_at(json!(now() - 100 * HOUR));
     let out = f.fde(&f.t, &["status"]);
     assert_eq!(code(&out), Some(0), "ratified status: {}", show(&out));
-    assert_denied(
+    // 2026-12-11 裁定: 批准済みでも証跡ゼロ・同一プロジェクトなら forget は許可(失効とは独立)。
+    assert_allowed(
         &f.bash(&f.t, "fde forget"),
-        "ratified forget stays human-only",
+        "ratified, evidence-free forget is the model's (ruling 2026-12-11)",
     );
 }
 

@@ -124,7 +124,7 @@ allowed-tools: Task, Bash, Read, Write, Edit, Grep, Glob, AskUserQuestion
    **ちょうど 1 回の単独呼び出し**に限る(`fde status [TARGET]` のように書く。`;` `&&` `||` `|` `&` 改行による連結、
    リダイレクト、`$(...)` 等の置換、引用符、環境変数の前置、`./fde` や絶対パス、`command` / `env` / `sh -c` 等の
    ラッパー、引数に `ratify` を含むものは拒否される)。**`fde ratify` は人間専用**で、未批准の間はモデルの実行を拒否する。
-   **`fde forget` も原則人間専用**で、登録 target がある間はモデルの実行を拒否する(下の「復旧」)。例外(N12): 未批准・証跡ゼロ・同一プロジェクト(`fde begin` の cwd の git top-level か target 内)の 3 条件がすべて確定したときだけ `fde forget` / `fde forget <TARGET>` を本人が実行できる(判定不能は拒否)。未批准・証跡ゼロの登録は 24 時間で失効し、`fde status` が `失効` と出す。
+   **`fde forget` は証跡の有無で出口が分かれる**(下の「復旧」)。証跡ゼロ・同一プロジェクト(`fde begin` の cwd の git top-level か target 内)の 2 条件が確定したときは、批准済みでも `fde forget` / `fde forget <TARGET>` を本人が実行できる(判定不能は拒否)。証跡ありや別プロジェクトからは、AskUserQuestion(質問文に `[fde-forget <state_key>]`、選択肢 `削除する`)で人間に聞き、回答が `削除する` のあと `fde forget --by-ask [TARGET]` を実行する(承認が現登録に有効なときだけ消える。人間に `!` コマンドを打たせない)。未批准・証跡ゼロの登録は 24 時間で失効し、`fde status` が `失効` と出す。
    もう 1 つの例外: **`hostaudit deps scan <TARGET> [--json]`**(読み取り専用の依存脆弱性スキャン)も、
    ちょうど 1 回の単独呼び出しに限り許可される(リダイレクト・連結・追加引数・他のサブコマンド〈`hostaudit digest` 等〉は拒否)。
    target の状態が判定不能(status が 2)のときは、この例外も適用されず拒否される。
@@ -135,18 +135,21 @@ allowed-tools: Task, Bash, Read, Write, Edit, Grep, Glob, AskUserQuestion
    `AskUserQuestion` で「この仕様で批准するか / どこを直すか」を聞く。**自分で答えない。**
 2. 人間が修正を求めたら spec を直し、もう一度聞く。spec ファイルを 1 バイトでも変えると批准は外れる
    (fingerprint = 内容の SHA-256)。批准後に直した場合も同じく再確認が要る。
-3. **批准は Ask だけで成立させる**(2026-12-11 ユーザー裁定「Askだけで十分」。人間に `! fde ratify` を打たせない)。
-   - 1 の `AskUserQuestion` の質問文に marker `[fde-ratify <state_key> <fingerprint>]` を含め
-     (`state_key` は `fde resolve` の値、`fingerprint` は登録した spec ファイル内容の SHA-256 小文字 hex。
-     `sha256sum <spec>` の先頭 64 桁)、承認の選択肢のラベルを**ちょうど `批准する`** にする。
-   - 人間が `批准する` を選ぶと、PostToolUse hook(`fde ask-record`)が承認を state dir に記録する。
-     自由記述・他のラベル・marker 無し・モデルが `answers` を事前記入した呼び出しは承認にならない。
-   - 続けて `fde ratify --by-ask [TARGET]`(**ちょうど 1 回の単独呼び出し**)を自分で実行する。承認の fingerprint が
-     登録中 spec と一致し、登録より後の承認のときだけ批准され、承認は消費される(再利用不可)。承認後に spec を
-     1 バイトでも変えたら exit 1 になるので、もう一度 Ask する。
+3. **批准は Ask だけで、項目ごとに成立させる**(2026-12-11 ユーザー裁定「Askだけで十分」「批准の項目はそれぞれ Ask にする」。
+   人間に `! fde ratify` を打たせない)。
+   - spec の `[[requirement]]` と `[[assumption]]` の**各 id を 1 問ずつ** `AskUserQuestion` で聞く(1 回の呼び出しに 4 問まで。
+     項目が多ければ複数回に分ける)。各質問文に marker `[fde-ratify <state_key> <fingerprint> <item-id>]` を含め
+     (`state_key` は `fde resolve` の値、`fingerprint` は登録した spec ファイル内容の SHA-256 小文字 hex。`sha256sum <spec>` の
+     先頭 64 桁)、その項目の statement・acceptance・根拠(仮定なら statement・basis・reversible)を本文に書き、
+     承認の選択肢のラベルを**ちょうど `批准する`** にする。
+   - 人間が `批准する` を選んだ項目だけを PostToolUse hook(`fde ask-record`)が state dir に記録し、同じ spec・同じ登録の
+     承認に追加していく。自由記述・他のラベル・item の無い旧 marker・モデルが `answers` を事前記入した呼び出しは承認にならない。
+     「直してほしい」と言われた項目は spec を直す(spec が変わると fingerprint が変わり、全項目を聞き直す)。
+   - 全項目がそろったら `fde ratify --by-ask [TARGET]`(**ちょうど 1 回の単独呼び出し**)を自分で実行する。欠けている項目が
+     あれば exit 1 で、stderr に未承認の item id が並ぶので、その項目を Ask する。承認は批准時に消費され、`fde begin` を
+     やり直した後や spec を変えた後の古い承認は使えない。
    - `fde ask-record` を Bash から呼ばない(gate が拒否する。hook 専用)。`--by-ask` の無い `fde ratify` は人間専用のまま。
-   - 未検証: hook payload の `tool_response.answers` が人間の回答だけから来ることはテストしていない
-     (Claude Code 本体の挙動。`src/ask.rs` 冒頭に記載)。
+   - 未検証: hook payload の回答が人間の回答だけから来ることはテストしていない(Claude Code 本体の挙動。`src/ask.rs` 冒頭)。
    (target が人間に委任されている場合は、この 1〜3 の代わりに下の「(b2) 委任批准」を使う。)
 4. 先へ進む条件は `fde status [TARGET]` が **exit 0**。1(未批准・spec 変更あり)なら (b) に戻る。
    2 は止めて人間に聞く。
@@ -299,7 +302,7 @@ classify は state を書くので、批准前は gate が拒否する。
 - `evidence verify` / `report` は、批准時 HEAD ≤ 各記録の HEAD ≤ 現在の HEAD(祖先または同一)が成り立たない・比較できないとき 2。
 - `report`: 0 完了(批准済みかつ全要件 RED→GREEN)/ 1 未完了(未批准、または unresolved・unmeasured・PASS のみの要件あり)/ 2 判定不能。
 - `status`: 0 批准済み / 1 未批准(target が消えた〈gone〉場合も 1)/ 2 判定不能。`evidence verify`: 0 完了(全要件 RED→GREEN)/ 1 欠け(PASS のみを含む)/ 2 判定不能。
-- `forget`(**人間専用。モデルは実行しない**。ただし未批准・証跡ゼロ・同一プロジェクトの 3 条件が確定したときだけ本人も可。N12): 0 削除 / 1 未登録 / 2 判定不能。
+- `forget`(証跡ゼロ・同一プロジェクトが確定したときだけ単独で可。それ以外は Ask `削除する` のあと `fde forget --by-ask`): 0 削除 / 1 未登録・承認なし(`--by-ask`)/ 2 判定不能。
 - `gate`: 0 allow / 2 deny。引数エラー(clap)も 2。どれも 2 は pass ではない。
 
 ## 復旧: 登録済み target が消えた(gone)とき
@@ -307,11 +310,12 @@ classify は state を書くので、批准前は gate が拒否する。
 - 登録済み target のディレクトリが削除されると、`fde status <root>` は exit 1 で stderr に `gone` と出し、
   gate はその元の場所(パス・cwd・root を含む Bash)を `gone` / `fde forget` を理由に拒否する。全語を解決できる
   無関係な作業は止めないが、gate が解決できない語(`$`・バッククォート・グロブ・`{`・`~user`・閉じていない引用符)
-  を含む Bash は、元の場所を避けていると示せないので拒否し、理由に `! fde forget <root>` を出す(2026-11-04 の
+  を含む Bash は、元の場所を避けていると示せないので拒否し、理由に Ask 承認経路(`fde forget --by-ask`)を出す(2026-11-04 の
   ユーザー裁定)。
-- そのときは、3 条件(未批准・証跡ゼロ・同一プロジェクト)が揃う場合を除き **`fde forget` を自分で実行しない**(人間専用。モデルが実行すると gate が拒否する。別経路で state dir を
-  消すのも禁止)。人間に「Claude Code のプロンプトで `! fde forget <TARGET>` と入力するか、自分の端末で
-  `fde forget <TARGET>` を実行してください」と、`fde status` が示した root を添えて依頼する。
-- 壊れた登録で gate がすべてを拒否している場合も同じく、人間に `fde forget [TARGET]` を依頼する。
-- 登録 root が git repo でなくなった(`.git` が消えた)場合も、人間に `fde forget <root>` を依頼すれば消せる
+- そのときは、証跡ゼロ・同一プロジェクトなら `fde forget <root>` を直接実行する。証跡あり・別プロジェクトなら
+  AskUserQuestion で聞く(質問文に `[fde-forget <state_key>]` を含め、選択肢は `削除する` / `残す`)。回答が
+  `削除する` なら `fde forget --by-ask <root>` を実行する(別経路で state dir を消すのは禁止)。
+  人間に `!` コマンドを打たせるのは非常事態だけ。
+- 壊れた登録で gate がすべてを拒否している場合も同じく、Ask のあと `fde forget --by-ask [TARGET]` を実行する。
+- 登録 root が git repo でなくなった(`.git` が消えた)場合も、同じ手順で `fde forget <root>` / `--by-ask` で消せる
   (git が解決できないときは root の正規化パスで key を引く)。

@@ -28,7 +28,7 @@
 //! verdict as `ratify-verdict.json`. A human [`ratify`] writes no `delegated`
 //! record and removes a stale verdict copy.
 //!
-//! [`forget`] (`fde forget`, human-only — the gate denies it to the model)
+//! [`forget`] (`fde forget`; the gate denies it to the model unless evidence-free or Ask-approved via `--by-ask`)
 //! removes the whole per-target directory, evidence included, without parsing
 //! anything in it; it is the only way out for a corrupt registration and for
 //! a registered target whose root was deleted ("gone"). [`registered_at`]
@@ -122,7 +122,7 @@ struct Registration {
     /// Canonical git top-level of the cwd of `fde begin` (N12): the project
     /// that registered the target. Absent (older fde, or begin ran outside a
     /// git work tree) means the project cannot be determined, so the gate
-    /// never lets the model forget the registration (human-only).
+    /// never lets the model forget it on its own (an Ask approval is required).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     registered_from: Option<PathBuf>,
     /// Why `registered_from` is absent when begin could not determine the
@@ -130,6 +130,11 @@ struct Registration {
     /// decision depends on `registered_from` alone).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     registered_from_undetermined: Option<String>,
+    /// Distinguishes this `fde begin` from any other (time in nanoseconds and
+    /// the process id), so an Ask approval given under an earlier
+    /// registration cannot match this one even within the same second.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    nonce: Option<String>,
 }
 
 /// An unratified registration with no evidence older than this has expired:
@@ -615,6 +620,14 @@ pub fn begin(target: &ResolvedTarget, spec: &Path, state_dir: &Path) -> Verdict 
         // human-only for this registration (restrictive side).
         registered_from: from_project.clone(),
         registered_from_undetermined: from_why,
+        nonce: Some(format!(
+            "{}-{}",
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_nanos())
+                .unwrap_or(0),
+            std::process::id()
+        )),
     };
     match state::write_json_atomic(&dir.join(REGISTRATION_FILE), &reg) {
         Determination::Known(()) => recorded(),
@@ -644,6 +657,45 @@ pub fn is_registered_key(state_dir: &Path, state_key: &str) -> bool {
     state::target_dir(state_dir, state_key)
         .join(REGISTRATION_FILE)
         .is_file()
+}
+
+/// SHA-256 of the registration file's bytes under `state_key`: identifies one
+/// `fde begin` (its `nonce` differs on every begin). `None` when unreadable.
+pub fn registration_fingerprint(state_dir: &Path, state_key: &str) -> Option<String> {
+    std::fs::read(state::target_dir(state_dir, state_key).join(REGISTRATION_FILE))
+        .ok()
+        .map(|b| fingerprint(&b))
+}
+
+/// Removal on a recorded human Ask approval (the `--by-ask` form of the
+/// registration removal): removes only when the approval (see [`crate::ask`])
+/// was given under the *current* registration. Anything else (no approval, a
+/// stale one, unreadable) removes nothing: `Violation` / `Undetermined`.
+#[track_caller]
+pub fn forget_by_ask(state_dir: &Path, root: &Path, state_key: &str) -> Verdict {
+    let approval = match crate::ask::read_forget(state_dir, state_key) {
+        Determination::Known(Some(a)) => a,
+        Determination::Known(None) => {
+            return Verdict::violation(format!(
+                "refused: no removal approval is recorded for {}: ask the human with \
+                 AskUserQuestion (question carrying `[fde-forget {state_key}]`, option `{}`) first",
+                root.display(),
+                crate::ask::FORGET_LABEL
+            ))
+        }
+        Determination::Undetermined(why) => return why.into_verdict(),
+    };
+    match registration_fingerprint(state_dir, state_key) {
+        Some(fp) if fp == approval.registration => forget(state_dir, root, state_key),
+        Some(_) => Verdict::violation(format!(
+            "refused: the removal approval for {} was given under an earlier registration; ask again",
+            root.display()
+        )),
+        None => Verdict::undetermined(format!(
+            "cannot read the registration of {} to match the removal approval; nothing was removed",
+            root.display()
+        )),
+    }
 }
 
 /// `fde ratify --by-ask [TARGET]`: ratify on the recorded AskUserQuestion
@@ -742,6 +794,39 @@ fn ratify_inner(
     let fp = fingerprint(&bytes);
     let dir = state::target_dir(state_dir, &target.state_key);
     if let Some(a) = ask {
+        let items = match crate::ask::spec_items(&bytes) {
+            Determination::Known(i) => i,
+            Determination::Undetermined(why) => {
+                return Verdict::undetermined(format!(
+                    "cannot list the items of spec {} to check their Ask approvals: {}",
+                    reg.spec.display(),
+                    why.as_str()
+                ))
+            }
+        };
+        let missing: Vec<&str> = items
+            .iter()
+            .filter(|i| !a.items.contains(i))
+            .map(String::as_str)
+            .collect();
+        if a.fingerprint == fp && !missing.is_empty() {
+            return Verdict::violation(format!(
+                "refused: each spec item needs its own Ask approval (one question per item, \
+                 marker `[fde-ratify {} {} <item>]`); not yet approved: {}",
+                target.state_key,
+                fp,
+                missing.join(", ")
+            ));
+        }
+        if registration_fingerprint(state_dir, &target.state_key).as_deref()
+            != Some(a.registration.as_str())
+        {
+            return Verdict::violation(format!(
+                "refused: the Ask approval was given under an earlier registration of {} \
+                 (`fde begin` ran again since): ask again",
+                target.root.display()
+            ));
+        }
         if a.fingerprint != fp {
             return Verdict::violation(format!(
                 "refused: the Ask approval was given for spec fingerprint {} but the registered \
@@ -1119,6 +1204,14 @@ fn unratified_without_evidence(state_dir: &Path, key: &str) -> Determination<boo
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
         Err(e) => return Determination::undetermined(format!("cannot stat the ratification: {e}")),
     }
+    without_evidence(state_dir, key)
+}
+
+/// `Known(true)` only when the ledger `records` and `env-runs.json` `runs`
+/// are both empty or absent; `Known(false)` when either holds an entry;
+/// `Undetermined` when a file cannot be read or parsed.
+fn without_evidence(state_dir: &Path, key: &str) -> Determination<bool> {
+    let dir = state::target_dir(state_dir, key);
     for (file, field) in [
         ("evidence.json", "records"),
         (crate::env_run::RUNS_FILE, "runs"),
@@ -1176,8 +1269,8 @@ pub fn is_expired(target: &ResolvedTarget, state_dir: &Path) -> Determination<bo
 }
 
 /// Whether the model may run `fde forget` on `target` from `cwd` (canonical)
-/// (N12): `Known(true)` only when all three are determined — unratified,
-/// zero evidence, and `cwd` inside `registered_from` or inside the target
+/// (N12, relaxed 2026-12-11): `Known(true)` only when both are determined —
+/// zero evidence (ratified or not), and `cwd` inside `registered_from` or inside the target
 /// root. `Known(false)` = determined no; `Undetermined` (including a
 /// registration lacking `registered_from`) is a deny for the caller.
 #[track_caller]
@@ -1193,7 +1286,9 @@ pub fn self_forget_allowed(
         }
         Determination::Undetermined(why) => return Determination::Undetermined(why),
     };
-    match unratified_without_evidence(state_dir, &target.state_key) {
+    // User ruling 2026-12-11: ratification no longer blocks a model forget;
+    // only evidence does.
+    match without_evidence(state_dir, &target.state_key) {
         Determination::Known(true) => {}
         Determination::Known(false) => return Determination::known(false),
         Determination::Undetermined(why) => return Determination::Undetermined(why),

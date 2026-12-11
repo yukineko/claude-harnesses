@@ -30,6 +30,7 @@ fn ev(sub: Option<&str>, session: Option<&str>) -> Event {
         sub: sub.map(|s| Token::new(s).unwrap()),
         outcome: Outcome::Allow,
         session: session.map(|s| s.to_string()),
+        rule: None,
     }
 }
 

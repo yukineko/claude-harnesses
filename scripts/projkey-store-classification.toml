@@ -224,6 +224,30 @@ kind = "store-key"
 evidence = "Turns switch_path()'s already-resolved MAIN worktree root into the switch file name."
 
 [[consumer]]
+file = "crates/harness-core/src/scope.rs"
+symbol = "main_worktree_root"
+count = 1
+scope = "shared"
+kind = "store-key"
+evidence = "scope::resolve_with derives the RepoKey from the MAIN worktree root, so every linked worktree of one repo maps to the same (user, repo) scoped dir; a test (scope_resolve.rs) pins main == linked."
+
+[[consumer]]
+file = "crates/harness-core/src/scope.rs"
+symbol = "project_key"
+count = 1
+scope = "shared"
+kind = "store-key"
+evidence = "Turns the already-resolved MAIN worktree root into the RepoKey string used by scoped_dir."
+
+[[consumer]]
+file = "crates/harness-core/src/scope.rs"
+symbol = "repo_root"
+count = 1
+scope = "shared"
+kind = "tree-locus"
+evidence = "Only used to find which ancestor holds `.git`, to refuse (Undetermined) a cwd outside any git work tree, because main_worktree_root answers Known(cwd) there. It keys no store; the key comes from main_worktree_root."
+
+[[consumer]]
 file = "crates/harness-core/src/projkey.rs"
 symbol = "project_key"
 count = 7

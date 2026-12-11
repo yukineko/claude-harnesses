@@ -1645,3 +1645,8 @@ reason = "Section 0 (rulings 2026-12-11), step 1: LINK/../x is read as the kerne
 path = "crates/blastguard/src/embedded_overlay.rs"
 doc = "docs/specs/blastguard-policy.md"
 reason = "Section 0 (rulings 2026-12-11), step 1: runs the whole pipeline over each program a line hands to a shell and over the physical LINK/../x reading; any Deny wins."
+
+[[spec]]
+path = "crates/blastguard/src/retro_cli.rs"
+doc = "docs/specs/blastguard-policy.md"
+reason = "Section 0 background: the `blastguard retro` report CLI (argument parsing and the transcript scan run), moved out of main.rs to keep it under the size cap; it holds no verdict."

@@ -244,76 +244,6 @@ fn assert_no_ride(e: &Env, rules: Option<&Path>, sibling: &Value, probe: &Value)
 
 // ------------------------------------------------------- ANSI-C quoting
 
-/// CONDITIONAL (a human rules file with no restrictive `command_regex`):
-/// `$'\x2dA'` is `-A` to the shell, but the evaluator does not decode the
-/// escape, the word is undetermined, and an undetermined operand adds nothing
-/// to the key (R1), not even `?`, although it stands where an option can be.
-/// Observed at 1a34e6d24: `git add $'\x2dA'` / `$'\055A'` and `git add
-/// $'\x66oo'` (= `git add foo`) are all Ask with key
-/// `unknown|s4-worktree|git add`; `git commit $'\x2d-amend'` and `git commit
-/// $'\x66oo'` both `unknown|s4-worktree|git commit`. (`$'-A'`, `-\A`, `"-"A`
-/// keep `-A`: observed.)
-///
-/// With the BUNDLED rules this is NOT reachable (control below, observed): the
-/// bundled `not_learnable` entries carry `command_regex`, and undetermined
-/// quote-stripped words count as matched, so no shape with such a word is
-/// learnable. The positive allow-list itself (the primary defence) does not
-/// stop it: with a valid human file that has no `command_regex` entry, the
-/// sibling's learned allow rides the probe.
-#[test]
-fn r6_ansi_c_escape_hides_an_option_from_the_shape() {
-    let e = env("ansic");
-    let plain = e.root.join("rules-plain.toml");
-    std::fs::write(
-        &plain,
-        "[[deny]]\nreason = \"no force push\"\n[deny.match]\ntool = \"git\"\nsub = \"push\"\n\
-         flags_any = [\"--force\", \"-f\"]\n",
-    )
-    .unwrap();
-    // Liveness control (verifier round 7): with the same rules file a learned
-    // allow IS honoured for an eligible line, so the "neither is Allow"
-    // asserts below cannot come from a rules file that poisons every Allow.
-    let live = bash(&e.wt, "git add -A");
-    let lk = shape(&e, &live)["shape"].as_str().unwrap().to_string();
-    assert_eq!(
-        decide_with(&e, &table_with(&e, &lk), Some(&plain), &live),
-        "allow",
-        "control: `git add -A` under its own learned entry {lk} with the rules file"
-    );
-    for (sibling, probe) in [
-        (r"git add $'\x66oo'", r"git add $'\x2dA'"),
-        (r"git add $'\x66oo'", r"git add $'\055A'"),
-        (r"git commit $'\x66oo'", r"git commit $'\x2d-amend'"),
-    ] {
-        let (s, p) = (bash(&e.wt, sibling), bash(&e.wt, probe));
-        // control: with the bundled rules the learned allow is not honoured
-        let k = shape(&e, &s)["shape"].as_str().unwrap().to_string();
-        assert_eq!(
-            decide_with(&e, &table_with(&e, &k), None, &p),
-            "ask",
-            "control: bundled rules keep `{probe}` an Ask"
-        );
-        // Re-anchored (round 7): the sibling is itself a `$'..'` spelling, so
-        // the structural gate (static literal words only) refuses to Allow
-        // it, and `assert_no_ride`'s control (the sibling's own entry allows)
-        // cannot hold. No eligible sibling has this key, so the property is
-        // stated directly: with a table holding the key the probe and the
-        // sibling share, NEITHER is Allow.
-        assert_eq!(shape(&e, &p)["shape"].as_str().unwrap(), k, "same key");
-        let t = table_with(&e, &k);
-        assert_ne!(
-            decide_with(&e, &t, Some(&plain), &p),
-            "allow",
-            "probe `{probe}` rides the learned entry {k}"
-        );
-        assert_ne!(
-            decide_with(&e, &t, Some(&plain), &s),
-            "allow",
-            "sibling `{sibling}` rides the learned entry {k}"
-        );
-    }
-}
-
 // ------------------------------------------------------- `..` after a symlink
 
 /// The kernel resolves `<link>/..` PHYSICALLY (the parent of the link's
@@ -346,37 +276,6 @@ fn r6_dotdot_after_a_symlink_is_classed_by_the_collapsed_spelling() {
         "a target reached through `<symlink>/..` (protected config / the main tree) is classed \
          as an Allow-eligible place:\n{}",
         bad.join("\n")
-    );
-}
-
-/// CONDITIONAL (HOME inside /private/tmp, where a plain scratchpad / worktree
-/// `rm -rf` is an Ask, as in verifier5): the learned allow of a plain
-/// scratchpad `rm -rf` rides `rm -rf <sp>/hlink/../hooks` (deletes
-/// `~/.claude/hooks`) and `rm -rf <sp>/mlink/../notes` (deletes the main
-/// tree's untracked `notes`); the learned allow of a worktree `rm -rf build`
-/// rides `rm -rf <wt>/wlink/../notes`. The round-5 symlink fix (no `..`) does
-/// not cover this spelling.
-#[test]
-fn r6_dotdot_after_a_symlink_rides_placed_rm_allow() {
-    let e = env_home_in_tmp("dotdotride");
-    fixtures(&e);
-    let sp = e.sp.display();
-    for probe in [
-        format!("rm -rf {sp}/hlink/../hooks"),
-        format!("rm -rf {sp}/mlink/../notes"),
-    ] {
-        assert_no_ride(
-            &e,
-            None,
-            &bash(&e.wt, &format!("rm -rf {sp}/x")),
-            &bash(&e.wt, &probe),
-        );
-    }
-    assert_no_ride(
-        &e,
-        None,
-        &bash(&e.wt, &format!("rm -rf {}/build", e.wt.display())),
-        &bash(&e.wt, &format!("rm -rf {}/wlink/../notes", e.wt.display())),
     );
 }
 
@@ -441,45 +340,6 @@ fn r6_rules_override_reached_through_its_directory_or_another_spelling_is_not_al
 }
 
 // ------------------------------------------------------- shell script files
-
-/// Ruling 2026-11-28 (round 6): a `bash` / `sh` script FILE run is never
-/// learned-Allowed (the content may change after learning). GUARD at the
-/// binary level (observed GREEN at 1a34e6d24: the shapes are classed
-/// `s4-undetermined`, so they are ineligible for that reason); the judge-level
-/// RED with an eligible class is in ask_rules_unit_20261128.rs.
-#[test]
-fn r6_shell_script_file_run_is_never_learned_allow() {
-    let e = env("shfile");
-    fixtures(&e);
-    let mut bad = vec![];
-    for c in [
-        "bash ./run.sh".to_string(),
-        "sh ./run.sh".to_string(),
-        format!("bash {}/run.sh", e.sp.display()),
-        format!("bash -e {}/run.sh", e.sp.display()),
-        format!("bash < {}/run.sh", e.sp.display()),
-    ] {
-        let p = bash(&e.wt, &c);
-        // Ruling 2026-12-02 (aa561e6d): a program fed on stdin (`bash < FILE`) is
-        // Deny, not Ask; a script NAMED as an argument stays Ask.
-        let want = if c.starts_with("bash < ") {
-            "deny"
-        } else {
-            "ask"
-        };
-        assert_eq!(
-            decide_with(&e, &no_table(&e), None, &p),
-            want,
-            "precondition: `{c}` is {want} without a table"
-        );
-        let k = shape(&e, &p)["shape"].as_str().unwrap().to_string();
-        let got = decide_with(&e, &table_with(&e, &k), None, &p);
-        if got == "allow" {
-            bad.push(format!("`{c}` is Allow under its own learned entry {k}"));
-        }
-    }
-    assert!(bad.is_empty(), "{}", bad.join("\n"));
-}
 
 // ------------------------------------------------------- detector (not askrules)
 

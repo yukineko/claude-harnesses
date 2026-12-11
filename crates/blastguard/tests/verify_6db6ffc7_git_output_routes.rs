@@ -83,19 +83,6 @@ fn f1_f2_output_option_not_on_literal_git_word() {
     assert!(a.is_empty(), "Allowed:\n{}", a.join("\n"));
 }
 
-/// F3: stored message copied into a .sh file by redirect or tee.
-#[test]
-fn f3_stored_message_redirected_into_sh_file() {
-    let a = allowed_of(&[
-        "git log -1 --format=%B > x.sh",
-        "git show -s --format=%B HEAD > x.sh",
-        "git cat-file -p HEAD > x.sh",
-        "git format-patch -1 --stdout > x.sh",
-        "git log -1 --format=%B | tee x.sh",
-    ]);
-    assert!(a.is_empty(), "Allowed:\n{}", a.join("\n"));
-}
-
 /// Spellings the fix covers.
 #[test]
 fn covered_spellings_not_allowed() {

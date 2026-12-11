@@ -101,11 +101,11 @@ fn a_plain_procsub_echo_is_allow() {
 
 #[test]
 fn a_unrelated_alias_then_procsub_is_deny() {
-    // re-anchored: user ruling 2026-11-30 「コマンド内のalias定義を全Deny」
+    // re-anchored: policy 2026-12-11 sec 0 lists `alias` among complex forms that are not stopped alone: Allow
     let home = unique_home("a-ll");
     for subagent in [false, true] {
         let d = decide("alias ll='ls -l'; bash <(echo hi)", &home, subagent);
-        assert_eq!(d, "deny", "subagent={subagent}");
+        assert_eq!(d, "allow", "subagent={subagent}");
     }
 }
 

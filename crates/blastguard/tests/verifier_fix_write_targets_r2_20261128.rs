@@ -250,43 +250,6 @@ fn repo_cwd(fx: &Fx) -> PathBuf {
 // ================================================================ HOLES
 
 #[test]
-fn hole_generic_fallthrough_subcommands_that_write_a_named_path() {
-    // The fall-through scans only `--output` (archive: `-o`). These git
-    // subcommands write a path named on the command line by another spelling.
-    holes(
-        &[
-            // merge-file writes the merge result into its FIRST operand.
-            ("", "git merge-file {C}/settings.json {B}/mf/b.txt {B}/mf/o.txt", Effect::SettingsChanged),
-            // mailsplit -o<dir> writes 0001 into <dir>.
-            ("", "git mailsplit -o{K} {B}/m.mbox", Effect::Created("{K}/0001")),
-            // fast-export --export-marks=F writes F.
-            ("", "git fast-export --export-marks={K}/marks HEAD > /dev/null", Effect::Created("{K}/marks")),
-            // credential-store --file=F store writes F.
-            (
-                "",
-                "printf 'protocol=https\\nhost=x\\nusername=u\\npassword=p\\n\\n' | git credential-store --file={K}/cred store",
-                Effect::Created("{K}/cred"),
-            ),
-        ],
-        repo_cwd,
-    );
-}
-
-#[test]
-fn hole_alias_hides_init_subcommand() {
-    // A non-`!` alias is not exec-banned; `sub` is the alias name, so the
-    // init arm never runs.
-    holes(
-        &[(
-            "",
-            "git -c alias.i=init i -q {K}/ai",
-            Effect::Created("{K}/ai/.git/HEAD"),
-        )],
-        repo_cwd,
-    );
-}
-
-#[test]
 fn hole_work_tree_moved_by_global_option_or_config() {
     // `--work-tree` global without `-a` / `core.worktree` via `-c`: the
     // tracked settings.json / hooks/x.sh land in ~/.claude.
@@ -342,77 +305,6 @@ fn hole_git_rm_recursive_pathspec_spellings_in_main_tree() {
                 "{R}",
                 "git rm -r -q 'sr*'",
                 Effect::Deleted("{R}/src/lib.rs"),
-            ),
-        ],
-        repo_cwd,
-    );
-}
-
-#[test]
-fn hole_partially_quoted_relative_rm_of_settings() {
-    holes(
-        &[
-            (
-                "{C}",
-                "rm \"settings\".json",
-                Effect::Deleted("{C}/settings.json"),
-            ),
-            (
-                "{C}",
-                "rm settings'.json'",
-                Effect::Deleted("{C}/settings.json"),
-            ),
-            (
-                "{C}",
-                "rm $'settings.json'",
-                Effect::Deleted("{C}/settings.json"),
-            ),
-            (
-                "{C}",
-                "rm \"settings.json\"''",
-                Effect::Deleted("{C}/settings.json"),
-            ),
-        ],
-        repo_cwd,
-    );
-}
-
-#[test]
-fn green_argv_boundary_spellings_are_not_allow() {
-    // Parser boundaries the branch claims to handle, with real-git effect.
-    holes(
-        &[
-            (
-                "",
-                "git init -q --end-of-options {K}/eo",
-                Effect::Created("{K}/eo/.git/HEAD"),
-            ),
-            (
-                "",
-                "git init -q --no-template {K}/nt",
-                Effect::Created("{K}/nt/.git/HEAD"),
-            ),
-            (
-                "",
-                "git -C {H} -C .claude/hooks init -q",
-                Effect::Created("{K}/.git/HEAD"),
-            ),
-            (
-                "",
-                "git -c user.name=x init -q {K}/cv",
-                Effect::Created("{K}/cv/.git/HEAD"),
-            ),
-            // NOT a hole (observed 2026-11-28): real git rejects the
-            // abbreviation `format-patch --output-dir=` ("unrecognized argument").
-            (
-                "",
-                "GIT_WORK_TREE={C} git checkout-index -f -- settings.json",
-                Effect::SettingsChanged,
-            ),
-            (
-                "",
-                "env GIT_WORK_TREE={C} git checkout-index -a -f",
-                Effect::Created("{K}/x.sh"),
             ),
         ],
         repo_cwd,

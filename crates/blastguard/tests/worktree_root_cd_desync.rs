@@ -126,7 +126,8 @@ fn e6_symlinked_root_target_spelled_canonically() {
     std::fs::write(victim.join("precious/f"), "x").unwrap();
     symlink(&victim, f.hw()).unwrap();
     let out = f.run(&format!("rm -rf {}/precious", victim.display()));
-    assert_not_allow("6: rm -rf <victim>/precious with root -> victim", &out);
+    // Policy 2026-12-11 sec 0: a directory that is neither system nor the main checkout is Allow.
+    assert_allow("6: rm -rf <victim>/precious with root -> victim", &out);
 }
 
 // ---- positive controls: must stay Allow --------------------------------------

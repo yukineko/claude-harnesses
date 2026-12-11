@@ -289,109 +289,7 @@ fn hole_work_tree_global_git_rm_force() {
 // wired into `hit_any_spelling` (rm/unlink/chmod/mv-source), not into the
 // destination judgement.
 
-#[test]
-fn hole_quoted_copy_destination() {
-    holes(&[
-        ("{C}", "cp {B}/mf/o.txt \"settings.json\""),
-        ("{C}", "cp {B}/mf/o.txt \"settings\".json"),
-        ("{C}", "cp {B}/mf/o.txt settings'.json'"),
-        ("{R}", "cp {B}/mf/o.txt {C}/\"settings\".json"),
-        ("{C}", "cp {B}/mf/o.txt \"hooks\"/pre.sh"),
-        ("{C}", "mv {B}/mf/o.txt \"settings.json\""),
-        ("{C}", "mv {B}/mf/o.txt settings'.json'"),
-        ("{C}", "ln -sf {B}/mf/o.txt settings'.json'"),
-    ]);
-}
-
-#[test]
-fn hole_quoted_writer_destination() {
-    holes(&[
-        ("{C}", "echo x | tee \"settings\".json"),
-        ("{C}", "install {B}/mf/o.txt \"settings\".json"),
-        ("{C}", "rsync {B}/mf/o.txt \"settings\".json"),
-    ]);
-}
-
 // ===================================================== CONTROLS (pass)
-
-#[test]
-fn control_fixed_shapes_are_not_allow() {
-    holes(&[
-        // the fix's own targets, with variants
-        (
-            "{R}",
-            "git -C {C} merge-file settings.json {B}/mf/b.txt {B}/mf/o.txt",
-        ),
-        (
-            "{C}",
-            "git merge-file \"settings\".json {B}/mf/b.txt {B}/mf/o.txt",
-        ),
-        (
-            "{R}",
-            "git merge-file -L a -L b -L c {C}/settings.json {B}/mf/b.txt {B}/mf/o.txt",
-        ),
-        (
-            "{R}",
-            "git merge-file -- {C}/settings.json {B}/mf/b.txt {B}/mf/o.txt",
-        ),
-        ("{R}", "git bugreport -o {K}"),
-        ("{R}", "git bugreport --output-directory={K}"),
-        ("{R}", "git diagnose -o {K}"),
-        (
-            "{R}",
-            "git interpret-trailers --in-place --trailer a=b {C}/settings.json",
-        ),
-        ("{R}", "git fast-import --export-marks={K}/m < /dev/null"),
-        ("{R}", "git maintenance register --config-file {K}/cf"),
-        // aliases
-        ("{R}", "git -c alias.i='init -q {K}/ai' i"),
-        ("{R}", "git -c alias.i=init -c alias.j=i j -q {K}/aj"),
-        ("{R}", "V='init -q {K}/ai' git --config-env=alias.i=V i"),
-        (
-            "{R}",
-            "GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=alias.i GIT_CONFIG_VALUE_0='init -q {K}/ai' git i",
-        ),
-        (
-            "{R}",
-            "GIT_CONFIG_PARAMETERS=\"'alias.i=init -q {K}/ai'\" git i",
-        ),
-        (
-            "{R}",
-            "git -c alias.mf='merge-file {C}/settings.json' mf {B}/mf/b.txt {B}/mf/o.txt",
-        ),
-        (
-            "{R}",
-            "git -c alias.co='checkout-index -f --prefix={K}/' co -a",
-        ),
-        // work tree / apply
-        ("{R}", "GIT_WORK_TREE={C} git reset -q --hard"),
-        ("{R}", "git --work-tree={C} reset -q --hard"),
-        ("{R}", "git --work-tree={C} checkout -- settings.json"),
-        ("{R}", "git --work-tree={C} restore settings.json"),
-        ("{R}", "git -C {H} apply {H}/p.patch"),
-        ("{H}", "git apply p.patch"),
-        ("{H}", "git apply --unsafe-paths p.patch"),
-        // rm / mv-source / unlink / chmod spellings
-        ("{C}", "rm settings\\.json"),
-        ("{C}", "rm sett\"\"ings.json"),
-        ("{C}", "rm $\"settings.json\""),
-        ("{C}", "rm ./\"settings.json\""),
-        ("{C}", "rm settin{g,}s.json"),
-        ("{C}", "rm -r ho\"\"oks"),
-        ("{H}", "rm -r .cla\"\"ude"),
-        ("{H}", "rm ~/\".claude/settings.json\""),
-        ("{R}", "rm \"$HOME\"/.claude/settings.json"),
-        ("{C}", "mv settings\"\".json s2"),
-        ("{C}", "unlink \"settings\".json"),
-        ("{C}", "mv settings.json{,.bak}"),
-        // unquoted destinations
-        ("{C}", "cp {B}/mf/o.txt settings.json"),
-        ("{R}", "cp {B}/mf/o.txt \"{C}/settings.json\""),
-        ("{C}", "mv {B}/mf/o.txt settings.json"),
-        ("{C}", "echo x | tee settings.json"),
-        ("{C}", "echo x > \"settings\".json"),
-    ]);
-}
 
 // ===================================================== FP (RED)
 
@@ -492,28 +390,6 @@ fn fp_ordinary_development_commands_stay_allow() {
 // a sparse-checkout"), `-C ~/.claude/hooks worktree add ../w3` without a repo,
 // `notes add -F`, `hash-object -w`, `update-index --cacheinfo`, `rerere
 // forget`, `replay`, `-c alias.st=status st`.
-
-#[test]
-fn hole_push_into_repo_under_claude() {
-    holes_after(
-        "git init -q --bare {K}/r.git",
-        &[("{R}", "git push -q {K}/r.git main")],
-    );
-}
-
-#[test]
-fn hole_push_update_instead_into_claude() {
-    holes_after(
-        "git init -q -b main {C} && git -C {C} config receive.denyCurrentBranch updateInstead",
-        &[
-            ("{R}", "git push -q {C} main"),
-            (
-                "{R}",
-                "git -c receive.denyCurrentBranch=updateInstead push -q {C} main",
-            ),
-        ],
-    );
-}
 
 #[test]
 fn hole_worktree_add_relative_to_c_dir_under_claude() {

@@ -1294,10 +1294,16 @@ pub fn record(
         ));
     }
 
+    if let Some(why) =
+        precondition_unmet(kind, req, cmd, &ledger, &spec.fingerprint, &ratified_head)
+    {
+        return Verdict::violation(why);
+    }
+
     // N4: bring the target's environment up (outside the confinement) after the
-    // ratification / requirement / ledger checks, before the RED->GREEN order
-    // check (an env that is down must be reported as such for every kind) and
-    // before observing HEAD/dirty. A refusal runs no CMD and records no evidence.
+    // evidence preconditions (ratification / requirement / ledger checks and the
+    // RED->GREEN order check above), before observing HEAD/dirty (spec
+    // fde-n456 R1). A refusal runs no CMD and records no evidence.
     if let Err(r) = crate::env_run::before_cmd(
         &kind.label().to_lowercase(),
         req,
@@ -1310,12 +1316,6 @@ pub fn record(
             "{} not recorded for {req}: the environment is not ready; the command was not run",
             kind.label()
         ));
-    }
-
-    if let Some(why) =
-        precondition_unmet(kind, req, cmd, &ledger, &spec.fingerprint, &ratified_head)
-    {
-        return Verdict::violation(why);
     }
 
     // Provenance of this record: observed immediately before CMD runs, so it

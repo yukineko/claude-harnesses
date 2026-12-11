@@ -208,10 +208,12 @@ fn sql_clients_write_or_interactive_denied_reads_allowed() {
 fn detected_inside_sudo_env_and_chain() {
     let fx = enabled();
     assert_denied(&fx, &[
-        "sudo kubectl delete pod web-1", "env FOO=1 terraform destroy",
+        "sudo kubectl delete pod web-1", "timeout 30 kubectl delete pod web-1", "env FOO=1 terraform destroy",
         "cd /tmp && kubectl delete pod web-1", "true && helm uninstall web",
     ]);
-    assert_not_denied(&fx, &["sudo kubectl get pods", "env FOO=1 terraform plan", "cd /tmp && kubectl get pods"]);
+    // sudo is denied unconditionally by the 2026-12-08 ruling (project_policy.rs), so a
+    // sudo-prefixed read cannot be an allow control; the wrapper case uses timeout instead.
+    assert_not_denied(&fx, &["timeout 30 kubectl get pods", "env FOO=1 terraform plan", "cd /tmp && kubectl get pods"]);
 }
 
 #[test]

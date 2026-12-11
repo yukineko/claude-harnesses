@@ -411,6 +411,20 @@ current_version_for() {
 # `dirty` is scoped to the paths that actually determine these bytes (the
 # plugin's own crate plus the shared crate it links) so unrelated work in
 # progress elsewhere in the tree does not make every rollout unverifiable.
+# Install an executable as a NEW file and rename it over the destination.
+# Overwriting a Mach-O in place (cp -f keeps the inode) leaves macOS with the
+# old code signature cached for that vnode, and every later exec is killed
+# with SIGKILL (exit 137) although the bytes are correct. Observed 2026-12-12:
+# a harness-core-only bump rebuilt parallelguard into its existing version dir
+# and every parallelguard hook died silently. A rename gives a fresh inode.
+install_bin() {
+  local src="$1" dst="$2" tmp
+  tmp="$(dirname "$dst")/.$(basename "$dst").new.$$"
+  cp -f "$src" "$tmp"
+  chmod +x "$tmp"
+  mv -f "$tmp" "$dst"
+}
+
 write_provenance() {
   local vdir="$1" pname="$2" cdir commit dirty
   local -a paths=()
@@ -631,10 +645,15 @@ for binfile in "$CACHE"/*/*/bin/*-"$SUF$EXT"; do
     if [ $dry = 1 ]; then
       echo "cache  would update $base"
     else
-      cp -f "$src" "$binfile"; chmod +x "$binfile"
+      install_bin "$src" "$binfile"
       echo "cache  updated $base"
     fi
     updated_cache=$((updated_cache+1))
+  elif [ $dry = 0 ]; then
+    # Same bytes: still give it a fresh inode, so a copy that an earlier
+    # in-place overwrite left SIGKILLed on macOS (see install_bin) heals on
+    # the next rollout instead of staying dead because cmp says "equal".
+    install_bin "$src" "$binfile"
   fi
   # Provenance describes the bytes deployed RIGHT NOW, so it is recorded whether
   # or not this run replaced them. Writing it only on replacement was wrong: a
@@ -668,7 +687,7 @@ for binfile in "$CACHE"/*/*/bin/*-"$SUF$EXT"; do
       if [ $dry = 1 ]; then
         echo "repo   would update ${repofile#$REPO/}"
       else
-        cp -f "$src" "$repofile"; chmod +x "$repofile"
+        install_bin "$src" "$repofile"
         echo "repo   updated ${repofile#$REPO/}"
       fi
       updated_repo=$((updated_repo+1))
@@ -882,7 +901,7 @@ for i in "${!plugin_names[@]}"; do
     if [ $dry = 1 ]; then
       echo "cache  would seed $binname-$SUF$EXT (fresh version dir $pname/$ver)"
     else
-      cp -f "$src" "$hostbin"; chmod +x "$hostbin"
+      install_bin "$src" "$hostbin"
       write_provenance "$CACHE/$pname/$ver" "$pname"
       echo "cache  seeded $binname-$SUF$EXT (fresh version dir $pname/$ver)"
     fi

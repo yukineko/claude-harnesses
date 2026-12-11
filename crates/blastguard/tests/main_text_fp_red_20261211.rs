@@ -291,3 +291,27 @@ fn the_same_text_when_run_is_deny() {
         ],
     );
 }
+
+/// Programs that run a string given to them (found by the verifier of the mention fix).
+#[test]
+fn runner_programs_still_run_their_text() {
+    run_cases(
+        "runners",
+        &[
+            (
+                At::Main,
+                "hyperfine --prepare 'git reset --hard' 'ls'",
+                "deny",
+            ),
+            (At::Main, "hyperfine 'rm -rf docs'", "deny"),
+            (At::Main, "entr -s 'git reset --hard'", "deny"),
+            (At::Main, "watchexec 'git reset --hard'", "deny"),
+            (At::Main, "npx -c 'git reset --hard'", "deny"),
+            (At::Main, "nix-shell --run 'git reset --hard'", "deny"),
+            (At::Main, "just -c 'git reset --hard'", "deny"),
+            (At::Main, "pwsh -c 'rm -rf docs'", "deny"),
+            (At::Main, "nu -c 'rm -rf docs'", "deny"),
+            (At::Main, "flock /tmp/l -c 'rm -rf docs'", "deny"),
+        ],
+    );
+}

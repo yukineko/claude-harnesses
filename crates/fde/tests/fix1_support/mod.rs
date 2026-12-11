@@ -23,6 +23,7 @@ use crate::common::{
 
 pub const ASSUMPTIONS: &str = "
 [[assumption]]
+id = \"A1\"
 statement = \"input is UTF-8\"
 basis = \"README says so\"
 reversible = true

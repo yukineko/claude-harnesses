@@ -92,6 +92,7 @@ pub fn std_spec() -> String {
 
 const ASSUMPTIONS: &str = "
 [[assumption]]
+id = \"A1\"
 statement = \"input is UTF-8\"
 basis = \"README says so\"
 reversible = true

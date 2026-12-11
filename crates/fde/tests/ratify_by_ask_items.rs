@@ -37,7 +37,8 @@ const FIX: &str = "直してほしい";
 /// spec の全項目 (requirement 2 + assumption 1)。
 const ALL: [&str; 3] = ["R1", "R2", "A1"];
 
-const SPEC: &str = r#"id = "items-1"
+const SPEC: &str = r#"[spec]
+id = "items-1"
 title = "fixture spec items-1"
 
 [[requirement]]

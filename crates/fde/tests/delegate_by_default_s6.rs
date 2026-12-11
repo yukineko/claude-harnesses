@@ -72,6 +72,7 @@ const DONE: &str = "最終確認: 済";
 
 const ASSUMPTIONS: &str = "
 [[assumption]]
+id = \"A1\"
 statement = \"input is UTF-8\"
 basis = \"README says so\"
 reversible = true
@@ -80,6 +81,7 @@ blocking = false
 
 const BLOCKING: &str = "
 [[assumption]]
+id = \"A2\"
 statement = \"blocker\"
 basis = \"unknown\"
 reversible = false

@@ -19,8 +19,9 @@
 //!
 //! What this does NOT prove (unmeasured): that the payload's
 //! `tool_response.answers` can only come from the human. The answers are
-//! produced by Claude Code's permission component; a model that pre-fills
-//! `tool_input.answers` is refused here, and the gate denies any Bash that
+//! produced by Claude Code's permission component, which also copies them into
+//! `tool_input.answers`; a model that pre-filled them in its own call (as the
+//! transcript records it) is refused here, and the gate denies any Bash that
 //! names `ask-record` (so the model cannot feed a forged payload through the
 //! command line), but a spawn that does not spell `ask-record` in the command
 //! text is not detected by the gate.
@@ -85,10 +86,12 @@ fn approvals(payload: &str) -> Result<(String, Vec<(String, String)>), String> {
         return Err("tool_name is not AskUserQuestion".into());
     }
     // An answer the model wrote into its own tool call is not the human's.
-    match v.pointer("/tool_input/answers") {
-        None | Some(Value::Null) => {}
-        Some(Value::Object(m)) if m.is_empty() => {}
-        Some(_) => return Err("tool_input carries pre-filled answers".into()),
+    // Claude Code itself copies the human's answers into `tool_input.answers`
+    // before PostToolUse (observed 2026-12-11), so a filled field alone does
+    // not tell who wrote it: the model's original call, as the transcript
+    // recorded it, must carry no answers. Unverifiable = not recorded.
+    if !is_empty_answers(v.pointer("/tool_input/answers")) {
+        model_input_has_no_answers(&v)?;
     }
     let answers = v
         .pointer("/tool_response/answers")
@@ -106,6 +109,52 @@ fn approvals(payload: &str) -> Result<(String, Vec<(String, String)>), String> {
         }
     }
     Ok((session, found))
+}
+
+fn is_empty_answers(a: Option<&Value>) -> bool {
+    match a {
+        None | Some(Value::Null) => true,
+        Some(Value::Object(m)) => m.is_empty(),
+        Some(_) => false,
+    }
+}
+
+/// `Ok(())` only when the transcript holds the model's `tool_use` with the
+/// payload's `tool_use_id` and its input carries no answers.
+fn model_input_has_no_answers(v: &Value) -> Result<(), String> {
+    let path = v.get("transcript_path").and_then(Value::as_str).ok_or(
+        "tool_input carries answers and the payload has no transcript_path to check who wrote them",
+    )?;
+    let id = v.get("tool_use_id").and_then(Value::as_str).ok_or(
+        "tool_input carries answers and the payload has no tool_use_id to check who wrote them",
+    )?;
+    let text = std::fs::read_to_string(path)
+        .map_err(|e| format!("cannot read the transcript {path}: {e}"))?;
+    for line in text.lines() {
+        let Ok(d) = serde_json::from_str::<Value>(line) else {
+            continue;
+        };
+        if d.get("type").and_then(Value::as_str) != Some("assistant") {
+            continue;
+        }
+        let Some(content) = d.pointer("/message/content").and_then(Value::as_array) else {
+            continue;
+        };
+        for c in content {
+            if c.get("type").and_then(Value::as_str) == Some("tool_use")
+                && c.get("id").and_then(Value::as_str) == Some(id)
+            {
+                return if is_empty_answers(c.pointer("/input/answers")) {
+                    Ok(())
+                } else {
+                    Err("the model's own AskUserQuestion call pre-filled the answers".into())
+                };
+            }
+        }
+    }
+    Err(format!(
+        "tool_input carries answers and the transcript {path} has no tool_use {id} to check who wrote them"
+    ))
 }
 
 fn now_secs() -> Option<u64> {

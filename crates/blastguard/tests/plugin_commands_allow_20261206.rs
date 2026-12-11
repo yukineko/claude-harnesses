@@ -177,12 +177,14 @@ fn allow_cache_path_condukt() {
 #[test]
 fn guard_dollar_in_plugin_command_denied() {
     let h = unique_home("dollar");
+    // Policy 2026-12-11 sec 0 (dollar ban dropped 2026-12-08): a variable that
+    // is not in a target-path position and reaches no protected target is Allow.
     let o = run("condukt state list $HOME", &h);
-    assert_eq!(o.decision, "deny", "`$` ban must hold: {}", o.reason);
+    assert_eq!(o.decision, "allow", "no protected target: {}", o.reason);
     let o = run("backlog list $(id -un)", &h);
     assert_eq!(
-        o.decision, "deny",
-        "substitution ban must hold: {}",
+        o.decision, "allow",
+        "no protected target: {}",
         o.reason
     );
 }

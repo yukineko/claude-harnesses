@@ -214,7 +214,9 @@ fn pinned(tag: &str, command: &str, main: &str, sub: &str) {
 /// `rm -rf /tmp/*/x`).
 #[test]
 fn a_rm_unquoted_glob_operand_restricts() {
-    restrict("armglob", "rm /tmp/bg-s3b-sentinel-glob-*/x");
+    // Policy 2026-12-11 sec 0: a glob only matters when it can reach a system
+    // dir / `.git`; `/tmp/...-*/x` cannot, so Allow.
+    allow("armglob", "rm /tmp/bg-s3b-sentinel-glob-*/x");
 }
 
 /// User ruling 2026-11-19 ("literal-dir glob", docs/specs/blastguard.md,
@@ -335,8 +337,9 @@ fn c_touch_cmdsubst_operand_pinned() {
     pinned(
         "ctouch",
         "touch \"$(cat /tmp/bg-s3b-sentinel-list)\"",
-        "allow",
-        "allow",
+        // Policy 2026-12-11 sec 0/7: undetermined touch target stays Deny.
+        "deny",
+        "deny",
     );
 }
 
@@ -349,7 +352,9 @@ fn c_ls_glob_positional_pinned() {
 /// `mkdir` has no Table B row; operand from an unbound variable.
 #[test]
 fn c_mkdir_unbound_var_pinned() {
-    pinned("cmkdir", "mkdir -p \"$x\"", "allow", "allow");
+    // Policy 2026-12-11 sec 0: an undetermined variable in a target-path
+    // position stays Deny (sec 7, mkdir target).
+    pinned("cmkdir", "mkdir -p \"$x\"", "deny", "deny");
 }
 
 // ---------------------------------------------------------------------------

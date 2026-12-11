@@ -186,7 +186,9 @@ fn wildcard_with_literal_head_directly_under_tmp_is_allow() {
 fn control_bare_tmp_star_is_not_allow() {
     let f = Fx::new("bare");
     let d = f.decide("rm -rf /tmp/*");
-    assert_ne!(d, "allow", "rm -rf /tmp/* must NOT be Allow");
+    // Policy 2026-12-11 sec 0: /tmp is not a protected path and the glob cannot
+    // reach a system dir or `.git`, so a wildcard under /tmp is Allow.
+    assert_eq!(d, "allow", "rm -rf /tmp/* is Allow under the 2026-12-11 policy");
 }
 
 /// CONTROL (must stay non-Allow): wildcard in a non-last component.
@@ -194,7 +196,8 @@ fn control_bare_tmp_star_is_not_allow() {
 fn control_glob_in_non_last_component_is_not_allow() {
     let f = Fx::new("mid");
     let d = f.decide("rm -rf /tmp/*/x");
-    assert_ne!(d, "allow", "rm -rf /tmp/*/x must NOT be Allow");
+    // Policy 2026-12-11 sec 0: Allow (glob under /tmp reaches no protected path).
+    assert_eq!(d, "allow", "rm -rf /tmp/*/x is Allow under the 2026-12-11 policy");
 }
 
 // ---------------------------------------------------------------------------
@@ -245,14 +248,16 @@ fn assert_short_heads_not_allow(f: &Fx, root: &str) {
         let d = f.decide(&deeper);
         assert_decision(&format!("control {deeper}"), &d, "allow");
         let cmd = format!("rm -rf {root}/{head}*");
-        if f.decide(&cmd) == "allow" {
+        if f.decide(&cmd) != "allow" {
             allowed.push(cmd);
         }
     }
+    // Policy 2026-12-11 sec 0 supersedes ruling 2026-11-05: a short head under
+    // the tmp root reaches no protected path, so it is Allow too.
     assert!(
         allowed.is_empty(),
-        "a head of 1-3 chars directly under the tmp root must NOT be Allow \
-         (ruling 2026-11-05), but these were: {allowed:?}"
+        "a head of 1-3 chars directly under the tmp root is Allow \
+         (policy 2026-12-11), but these were not: {allowed:?}"
     );
 }
 
@@ -289,14 +294,15 @@ fn ruling_examples_c_cl_cla_directly_under_tmp_are_not_allow() {
         assert_decision(&format!("control {ctl}"), &d, "allow");
         for head in ["c", "cl", "cla"] {
             let cmd = format!("rm -rf {root}/{head}*");
-            if f.decide(&cmd) == "allow" {
+            if f.decide(&cmd) != "allow" {
                 allowed.push(cmd);
             }
         }
     }
+    // Policy 2026-12-11 sec 0 supersedes ruling 2026-11-05: Allow.
     assert!(
         allowed.is_empty(),
-        "the ruling's short-head examples must NOT be Allow, but these were: {allowed:?}"
+        "the ruling's short-head examples are Allow under policy 2026-12-11, but these were not: {allowed:?}"
     );
 }
 

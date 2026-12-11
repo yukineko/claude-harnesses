@@ -32,7 +32,9 @@ use std::process::{Command, Stdio};
 mod git_env;
 
 /// Same Ask-producing command as `ask_hardening_invariant.rs`.
-const ASK_PRODUCING_COMMAND: &str = "my-cleanup-wrapper rm -rf /some/path";
+// Policy 2026-12-11: the former Ask command is Allow now; use a system-path Deny
+// so the payload still reaches record_violation.
+const ASK_PRODUCING_COMMAND: &str = "rm -rf /usr/local/share/blastguard-repro";
 
 fn ask_payload() -> String {
     // No `cwd` in the payload, same as ask_hardening_invariant.rs: the binary

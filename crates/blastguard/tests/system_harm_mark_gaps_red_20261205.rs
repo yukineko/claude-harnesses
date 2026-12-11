@@ -207,13 +207,19 @@ fn var_mid_path_globs_marked() {
 /// this binary that read HOME could race with it (accepted, one test).
 #[test]
 fn marks_do_not_depend_on_process_home() {
-    std::env::set_var("HOME", "/tmp");
+    // Policy 2026-12-11 sec 0: `rm -rf ./*` wipes the project root and is a
+    // system-harm Deny whatever HOME is. The property kept is that the mark
+    // does not change when the process HOME changes.
     let failures: Vec<String> = ["rm -rf /tmp/*", "rm -rf ./*"]
         .iter()
         .filter_map(|c| {
-            let d = run(c);
-            d.is_system_harm()
-                .then(|| format!("{c:?} wrongly marked with HOME=/tmp: {d:?}"))
+            std::env::set_var("HOME", "/tmp");
+            let with_tmp = run(c).is_system_harm();
+            std::env::set_var("HOME", "/nonexistent-home-for-test");
+            let with_other = run(c).is_system_harm();
+            (with_tmp != with_other).then(|| {
+                format!("{c:?} mark depends on process HOME: /tmp={with_tmp} other={with_other}")
+            })
         })
         .collect();
     assert!(failures.is_empty(), "{}", failures.join("\n"));

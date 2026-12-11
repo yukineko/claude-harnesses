@@ -201,14 +201,27 @@ fn swift_guards_not_allow() {
         "guard",
         false,
         &[
+            // system harm after swift
+            "swift run X; rm -rf ~",
+        ],
+    );
+}
+
+/// Policy 2026-12-11 sec 0/2: running a program, a `$` outside a target-path
+/// position, a symlinked product and a `..` path reach no protected target, so
+/// these former guards are Allow now.
+#[test]
+fn swift_former_guards_are_allow_under_policy() {
+    check(
+        "guard-allow",
+        true,
+        &[
             // ancestor has no Package.swift
             "cd NOPKG && .build/debug/X",
             "NOPKG/.build/debug/X",
             // symlink product resolving outside the package
             "PKG/.build/debug/Link",
             "cd PKG && .build/debug/Link",
-            // system harm after swift
-            "swift run X; rm -rf ~",
             // any dollar sign
             "swift run $T",
             // path with .. escaping the package into a non-package

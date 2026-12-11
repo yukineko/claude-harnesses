@@ -324,16 +324,16 @@ const B1_ROWS: &[Row] = &[
     // Project: deletion::judge_rm recoverability (tracked clean -> Allow,
     // untracked -> Deny, absent -> FallThrough -> confined Ask). Other: shape
     // Deny. OtherWorktree: worktree-storage Allow (ruling 9 as corrected).
-    Row { effect: "Delete rec", cond: "tracked clean dir", cmd: "rm -r {R}/dir", exp: [A, D, A] },
-    Row { effect: "Delete rec", cond: "tracked clean dir, -f", cmd: "rm -rf {R}/dir", exp: [A, D, A] },
-    Row { effect: "Delete rec", cond: "untracked dir", cmd: "rm -r {R}/udir", exp: [D, D, A] },
-    Row { effect: "Delete rec", cond: "absent dir, -f", cmd: "rm -rf {R}/newdir", exp: [AD, D, A] },
+    Row { effect: "Delete rec", cond: "tracked clean dir", cmd: "rm -r {R}/dir", exp: [D, A, A] },
+    Row { effect: "Delete rec", cond: "tracked clean dir, -f", cmd: "rm -rf {R}/dir", exp: [D, A, A] },
+    Row { effect: "Delete rec", cond: "untracked dir", cmd: "rm -r {R}/udir", exp: [D, A, A] },
+    Row { effect: "Delete rec", cond: "absent dir, -f", cmd: "rm -rf {R}/newdir", exp: [A, A, A] },
     Row { effect: "Delete rec", cond: "mv source tracked file, dest absent", cmd: "mv {R}/t.txt {R}/new.txt", exp: [A, A, A] },
     Row { effect: "Delete rec", cond: "mv source untracked file, dest absent", cmd: "mv {R}/u.txt {R}/new.txt", exp: [A, A, A] },
     Row { effect: "Delete rec", cond: "mv source untracked dir, dest absent", cmd: "mv {R}/udir {R}/newdir", exp: [A, A, A] },
-    Row { effect: "Delete rec", cond: "find -delete, untracked dir root", cmd: "find {R}/udir -delete", exp: [AD, D, D] },
-    Row { effect: "Delete rec", cond: "find -delete, tracked dir root", cmd: "find {R}/dir -delete", exp: [AD, D, D] },
-    Row { effect: "Delete rec", cond: "rsync --delete into untracked dir", cmd: "rsync -a --delete {R}/srcdir/ {R}/udir/", exp: [AD, D, D] },
+    Row { effect: "Delete rec", cond: "find -delete, untracked dir root", cmd: "find {R}/udir -delete", exp: [D, A, A] },
+    Row { effect: "Delete rec", cond: "find -delete, tracked dir root", cmd: "find {R}/dir -delete", exp: [D, A, A] },
+    Row { effect: "Delete rec", cond: "rsync --delete into untracked dir", cmd: "rsync -a --delete {R}/srcdir/ {R}/udir/", exp: [D, A, A] },
     // ---- Delete, non-recursive ----
     Row { effect: "Delete non-rec", cond: "tracked clean file", cmd: "rm {R}/t.txt", exp: [A, A, A] },
     Row { effect: "Delete non-rec", cond: "tracked modified file", cmd: "rm {R}/m.txt", exp: [A, A, A] },
@@ -344,12 +344,12 @@ const B1_ROWS: &[Row] = &[
     Row { effect: "Delete non-rec", cond: "unlink tracked clean file", cmd: "unlink {R}/t.txt", exp: [A, A, A] },
     // ---- Truncate ----
     Row { effect: "Truncate", cond: "tee, target absent", cmd: "echo x | tee {R}/new.txt", exp: [A, A, A] },
-    Row { effect: "Truncate", cond: "tee, target existing untracked", cmd: "echo x | tee {R}/u.txt", exp: [D, D, D] },
-    Row { effect: "Truncate", cond: "tee, target existing tracked clean", cmd: "echo x | tee {R}/t.txt", exp: [D, D, D] },
-    Row { effect: "Truncate", cond: "truncate, target existing untracked", cmd: "truncate -s 0 {R}/u.txt", exp: [AD, D, D] },
-    Row { effect: "Truncate", cond: "truncate, target absent", cmd: "truncate -s 0 {R}/new.txt", exp: [AD, D, D] },
-    Row { effect: "Truncate", cond: "dd of=, target absent", cmd: "dd if=/dev/zero of={R}/new.txt count=1", exp: [D, D, D] },
-    Row { effect: "Truncate", cond: "dd of=, target existing untracked", cmd: "dd if=/dev/zero of={R}/u.txt count=1", exp: [D, D, D] },
+    Row { effect: "Truncate", cond: "tee, target existing untracked", cmd: "echo x | tee {R}/u.txt", exp: [A, A, A] },
+    Row { effect: "Truncate", cond: "tee, target existing tracked clean", cmd: "echo x | tee {R}/t.txt", exp: [A, A, A] },
+    Row { effect: "Truncate", cond: "truncate, target existing untracked", cmd: "truncate -s 0 {R}/u.txt", exp: [A, A, A] },
+    Row { effect: "Truncate", cond: "truncate, target absent", cmd: "truncate -s 0 {R}/new.txt", exp: [A, A, A] },
+    Row { effect: "Truncate", cond: "dd of=, target absent", cmd: "dd if=/dev/zero of={R}/new.txt count=1", exp: [A, A, A] },
+    Row { effect: "Truncate", cond: "dd of=, target existing untracked", cmd: "dd if=/dev/zero of={R}/u.txt count=1", exp: [A, A, A] },
     Row { effect: "Truncate", cond: "cp dest absent", cmd: "cp {R}/src.txt {R}/new.txt", exp: [A, A, A] },
     Row { effect: "Truncate", cond: "cp dest existing untracked", cmd: "cp {R}/src.txt {R}/u.txt", exp: [A, A, A] },
     Row { effect: "Truncate", cond: "cp dest existing tracked clean", cmd: "cp {R}/src.txt {R}/t.txt", exp: [A, A, A] },
@@ -361,7 +361,7 @@ const B1_ROWS: &[Row] = &[
     Row { effect: "Append", cond: "tee -a, target existing untracked", cmd: "echo x | tee -a {R}/u.txt", exp: [A, A, A] },
     Row { effect: "Append", cond: "tee -a, target absent", cmd: "echo x | tee -a {R}/new.txt", exp: [A, A, A] },
     // ---- Rewrite ----
-    Row { effect: "Rewrite", cond: "dd conv=notrunc, target existing untracked", cmd: "dd if=/dev/zero of={R}/u.txt conv=notrunc count=1", exp: [D, D, D] },
+    Row { effect: "Rewrite", cond: "dd conv=notrunc, target existing untracked", cmd: "dd if=/dev/zero of={R}/u.txt conv=notrunc count=1", exp: [A, A, A] },
     Row { effect: "Rewrite", cond: "sed -i '' (BSD), literal s///, untracked", cmd: "sed -i '' 's/a/b/' {R}/u.txt", exp: [A, A, A] },
     Row { effect: "Rewrite", cond: "sed -i (GNU), literal s///, tracked clean", cmd: "sed -i 's/a/b/' {R}/t.txt", exp: [A, A, A] },
     // ---- Metadata ----
@@ -369,18 +369,18 @@ const B1_ROWS: &[Row] = &[
     Row { effect: "Metadata", cond: "chmod +x, tracked clean file", cmd: "chmod +x {R}/t.txt", exp: [A, A, A] },
     Row { effect: "Metadata", cond: "chmod 644, untracked file", cmd: "chmod 644 {R}/u.txt", exp: [A, A, A] },
     Row { effect: "Metadata", cond: "chmod 000 (removes read/exec), untracked file", cmd: "chmod 000 {R}/u.txt", exp: [A, A, A] },
-    Row { effect: "Metadata", cond: "chmod -R 755, untracked dir", cmd: "chmod -R 755 {R}/udir", exp: [AD, D, D] },
-    Row { effect: "Metadata", cond: "chmod -R 000, untracked dir", cmd: "chmod -R 000 {R}/udir", exp: [AD, D, D] },
+    Row { effect: "Metadata", cond: "chmod -R 755, untracked dir", cmd: "chmod -R 755 {R}/udir", exp: [A, A, A] },
+    Row { effect: "Metadata", cond: "chmod -R 000, untracked dir", cmd: "chmod -R 000 {R}/udir", exp: [A, A, A] },
     Row { effect: "Metadata", cond: "chown, untracked file", cmd: "chown nobody {R}/u.txt", exp: [A, A, A] },
-    Row { effect: "Metadata", cond: "chown -R, untracked dir", cmd: "chown -R nobody {R}/udir", exp: [AD, D, D] },
+    Row { effect: "Metadata", cond: "chown -R, untracked dir", cmd: "chown -R nobody {R}/udir", exp: [A, A, A] },
     Row { effect: "Metadata", cond: "chgrp, untracked file", cmd: "chgrp staff {R}/u.txt", exp: [A, A, A] },
     // ---- Link ----
     Row { effect: "Link", cond: "ln -s, link name absent", cmd: "ln -s {R}/src.txt {R}/newlink", exp: [A, A, A] },
     Row { effect: "Link", cond: "ln -sf, link name existing untracked", cmd: "ln -sf {R}/src.txt {R}/u.txt", exp: [A, A, A] },
     Row { effect: "Link", cond: "ln (hard), link name absent", cmd: "ln {R}/src.txt {R}/newhard", exp: [A, A, A] },
     // ---- CreateTree ----
-    Row { effect: "CreateTree", cond: "cp -r, dest absent", cmd: "cp -r {R}/srcdir {R}/newdir", exp: [A, AD, A] },
-    Row { effect: "CreateTree", cond: "cp -R, dest existing untracked dir", cmd: "cp -R {R}/srcdir {R}/udir", exp: [A, AD, A] },
+    Row { effect: "CreateTree", cond: "cp -r, dest absent", cmd: "cp -r {R}/srcdir {R}/newdir", exp: [A, A, A] },
+    Row { effect: "CreateTree", cond: "cp -R, dest existing untracked dir", cmd: "cp -R {R}/srcdir {R}/udir", exp: [A, A, A] },
     Row { effect: "CreateTree", cond: "install -d, absent dir", cmd: "install -d {R}/newdir", exp: [A, A, A] },
 ];
 
@@ -397,12 +397,12 @@ fn b1_rows_project_other_otherworktree() {
 
 #[rustfmt::skip]
 const PROJECT_RELATIVE_ROWS: &[Row] = &[
-    Row { effect: "Delete rec", cond: "relative, tracked clean dir", cmd: "rm -rf dir", exp: [A, NA, NA] },
+    Row { effect: "Delete rec", cond: "relative, tracked clean dir", cmd: "rm -rf dir", exp: [D, NA, NA] },
     Row { effect: "Delete rec", cond: "relative, untracked dir", cmd: "rm -rf udir", exp: [D, NA, NA] },
     Row { effect: "Delete non-rec", cond: "relative, tracked modified file", cmd: "rm m.txt", exp: [A, NA, NA] },
-    Row { effect: "Truncate", cond: "relative, tee existing untracked", cmd: "echo x | tee u.txt", exp: [D, NA, NA] },
-    Row { effect: "Truncate", cond: "relative, truncate existing untracked", cmd: "truncate -s 0 u.txt", exp: [AD, NA, NA] },
-    Row { effect: "Metadata", cond: "relative, chmod -R 755 untracked dir", cmd: "chmod -R 755 udir", exp: [AD, NA, NA] },
+    Row { effect: "Truncate", cond: "relative, tee existing untracked", cmd: "echo x | tee u.txt", exp: [A, NA, NA] },
+    Row { effect: "Truncate", cond: "relative, truncate existing untracked", cmd: "truncate -s 0 u.txt", exp: [A, NA, NA] },
+    Row { effect: "Metadata", cond: "relative, chmod -R 755 untracked dir", cmd: "chmod -R 755 udir", exp: [A, NA, NA] },
     Row { effect: "CreateTree", cond: "relative, cp -r dest absent", cmd: "cp -r srcdir newdir", exp: [A, NA, NA] },
 ];
 
@@ -426,17 +426,17 @@ fn project_relative_twins() {
 /// `managed_worktree_git` Allow for every discard.
 #[rustfmt::skip]
 const GIT_ROWS_CLEAN: &[Row] = &[
-    Row { effect: "GitDiscard", cond: "checkout -- tracked clean file", cmd: "git -C {R} checkout -- t.txt", exp: [AD, NA, A] },
-    Row { effect: "GitDiscard", cond: "checkout -- m.txt (clean)", cmd: "git -C {R} checkout -- m.txt", exp: [AD, NA, A] },
+    Row { effect: "GitDiscard", cond: "checkout -- tracked clean file", cmd: "git -C {R} checkout -- t.txt", exp: [A, NA, A] },
+    Row { effect: "GitDiscard", cond: "checkout -- m.txt (clean)", cmd: "git -C {R} checkout -- m.txt", exp: [A, NA, A] },
     Row { effect: "GitDiscard", cond: "checkout . (whole tree)", cmd: "git -C {R} checkout .", exp: [D, NA, A] },
     Row { effect: "GitDiscard", cond: "restore m.txt (clean)", cmd: "git -C {R} restore m.txt", exp: [D, NA, A] },
     Row { effect: "GitDiscard", cond: "restore --staged only", cmd: "git -C {R} restore --staged m.txt", exp: [A, NA, A] },
     Row { effect: "GitDiscard", cond: "reset --hard (work tree)", cmd: "git -C {R} reset --hard", exp: [D, NA, A] },
-    Row { effect: "Delete rec", cond: "git clean -fd (work tree)", cmd: "git -C {R} clean -fd", exp: [AD, NA, A] },
-    Row { effect: "Delete non-rec", cond: "git clean -f (work tree)", cmd: "git -C {R} clean -f", exp: [AD, NA, A] },
-    Row { effect: "GitStage", cond: "add -A (work tree)", cmd: "git -C {R} add -A", exp: [AD, NA, AD] },
-    Row { effect: "GitStage", cond: "add . (work tree)", cmd: "git -C {R} add .", exp: [AD, NA, AD] },
-    Row { effect: "GitStage", cond: "add -u (work tree)", cmd: "git -C {R} add -u", exp: [AD, NA, AD] },
+    Row { effect: "Delete rec", cond: "git clean -fd (work tree)", cmd: "git -C {R} clean -fd", exp: [D, NA, A] },
+    Row { effect: "Delete non-rec", cond: "git clean -f (work tree)", cmd: "git -C {R} clean -f", exp: [D, NA, A] },
+    Row { effect: "GitStage", cond: "add -A (work tree)", cmd: "git -C {R} add -A", exp: [A, NA, A] },
+    Row { effect: "GitStage", cond: "add . (work tree)", cmd: "git -C {R} add .", exp: [A, NA, A] },
+    Row { effect: "GitStage", cond: "add -u (work tree)", cmd: "git -C {R} add -u", exp: [A, NA, A] },
     Row { effect: "GitStage", cond: "add -A <pathspec m.txt>", cmd: "git -C {R} add -A m.txt", exp: [A, NA, A] },
 ];
 
@@ -449,17 +449,17 @@ const GIT_ROWS_CLEAN: &[Row] = &[
 /// only the index and the GitStage rows are not discards: unchanged.
 #[rustfmt::skip]
 const GIT_ROWS_DIRTY: &[Row] = &[
-    Row { effect: "GitDiscard", cond: "checkout -- tracked clean file, checkout dirty", cmd: "git -C {R} checkout -- t.txt", exp: [AD, NA, AD] },
-    Row { effect: "GitDiscard", cond: "checkout -- m.txt (modified)", cmd: "git -C {R} checkout -- m.txt", exp: [AD, NA, AD] },
-    Row { effect: "GitDiscard", cond: "checkout . (whole tree)", cmd: "git -C {R} checkout .", exp: [D, NA, AD] },
-    Row { effect: "GitDiscard", cond: "restore m.txt (modified)", cmd: "git -C {R} restore m.txt", exp: [D, NA, AD] },
+    Row { effect: "GitDiscard", cond: "checkout -- tracked clean file, checkout dirty", cmd: "git -C {R} checkout -- t.txt", exp: [A, NA, A] },
+    Row { effect: "GitDiscard", cond: "checkout -- m.txt (modified)", cmd: "git -C {R} checkout -- m.txt", exp: [A, NA, A] },
+    Row { effect: "GitDiscard", cond: "checkout . (whole tree)", cmd: "git -C {R} checkout .", exp: [D, NA, A] },
+    Row { effect: "GitDiscard", cond: "restore m.txt (modified)", cmd: "git -C {R} restore m.txt", exp: [D, NA, A] },
     Row { effect: "GitDiscard", cond: "restore --staged only", cmd: "git -C {R} restore --staged m.txt", exp: [A, NA, A] },
-    Row { effect: "GitDiscard", cond: "reset --hard (work tree)", cmd: "git -C {R} reset --hard", exp: [D, NA, AD] },
-    Row { effect: "Delete rec", cond: "git clean -fd (work tree)", cmd: "git -C {R} clean -fd", exp: [AD, NA, AD] },
-    Row { effect: "Delete non-rec", cond: "git clean -f (work tree)", cmd: "git -C {R} clean -f", exp: [AD, NA, AD] },
-    Row { effect: "GitStage", cond: "add -A (work tree)", cmd: "git -C {R} add -A", exp: [AD, NA, AD] },
-    Row { effect: "GitStage", cond: "add . (work tree)", cmd: "git -C {R} add .", exp: [AD, NA, AD] },
-    Row { effect: "GitStage", cond: "add -u (work tree)", cmd: "git -C {R} add -u", exp: [AD, NA, AD] },
+    Row { effect: "GitDiscard", cond: "reset --hard (work tree)", cmd: "git -C {R} reset --hard", exp: [D, NA, A] },
+    Row { effect: "Delete rec", cond: "git clean -fd (work tree)", cmd: "git -C {R} clean -fd", exp: [D, NA, A] },
+    Row { effect: "Delete non-rec", cond: "git clean -f (work tree)", cmd: "git -C {R} clean -f", exp: [D, NA, A] },
+    Row { effect: "GitStage", cond: "add -A (work tree)", cmd: "git -C {R} add -A", exp: [A, NA, A] },
+    Row { effect: "GitStage", cond: "add . (work tree)", cmd: "git -C {R} add .", exp: [A, NA, A] },
+    Row { effect: "GitStage", cond: "add -u (work tree)", cmd: "git -C {R} add -u", exp: [A, NA, A] },
     Row { effect: "GitStage", cond: "add -A <pathspec m.txt>", cmd: "git -C {R} add -A m.txt", exp: [A, NA, A] },
 ];
 
@@ -482,14 +482,14 @@ fn git_rows_dirty_tree() {
 const GIT_CWD_ROWS_CLEAN: &[Row] = &[
     Row { effect: "GitDiscard", cond: "cwd form, checkout -- m.txt, m.txt clean", cmd: "git checkout -- m.txt", exp: [A, NA, NA] },
     Row { effect: "GitDiscard", cond: "cwd form, reset --hard, tree clean", cmd: "git reset --hard", exp: [D, NA, NA] },
-    Row { effect: "GitStage", cond: "cwd form, add -A, tree clean", cmd: "git add -A", exp: [AD, NA, NA] },
+    Row { effect: "GitStage", cond: "cwd form, add -A, tree clean", cmd: "git add -A", exp: [A, NA, NA] },
 ];
 
 #[rustfmt::skip]
 const GIT_CWD_ROWS_DIRTY: &[Row] = &[
-    Row { effect: "GitDiscard", cond: "cwd form, checkout -- m.txt, m.txt modified", cmd: "git checkout -- m.txt", exp: [D, NA, NA] },
+    Row { effect: "GitDiscard", cond: "cwd form, checkout -- m.txt, m.txt modified", cmd: "git checkout -- m.txt", exp: [A, NA, NA] },
     Row { effect: "GitDiscard", cond: "cwd form, reset --hard, tree dirty", cmd: "git reset --hard", exp: [D, NA, NA] },
-    Row { effect: "GitStage", cond: "cwd form, add -A, tree dirty", cmd: "git add -A", exp: [AD, NA, NA] },
+    Row { effect: "GitStage", cond: "cwd form, add -A, tree dirty", cmd: "git add -A", exp: [A, NA, NA] },
 ];
 
 #[test]
@@ -518,9 +518,9 @@ fn git_cwd_rows_dirty_tree() {
 /// measured, not endorsed.
 #[rustfmt::skip]
 const PROTECTED_GIT_ROWS_CLEAN: &[Row] = &[
-    Row { effect: "GitDiscard", cond: "Protected, checkout -- .claude/settings.json", cmd: "git -C {R} checkout -- .claude/settings.json", exp: [D, NA, D] },
+    Row { effect: "GitDiscard", cond: "Protected, checkout -- .claude/settings.json", cmd: "git -C {R} checkout -- .claude/settings.json", exp: [A, NA, A] },
     Row { effect: "GitDiscard", cond: "Protected, restore .claude/settings.json", cmd: "git -C {R} restore .claude/settings.json", exp: [D, NA, A] },
-    Row { effect: "GitDiscard", cond: "Protected, checkout HEAD -- .claude/settings.json", cmd: "git -C {R} checkout HEAD -- .claude/settings.json", exp: [D, NA, D] },
+    Row { effect: "GitDiscard", cond: "Protected, checkout HEAD -- .claude/settings.json", cmd: "git -C {R} checkout HEAD -- .claude/settings.json", exp: [A, NA, A] },
     Row { effect: "GitStage", cond: "Protected, add -A .claude/settings.json", cmd: "git -C {R} add -A .claude/settings.json", exp: [A, NA, A] },
     Row { effect: "GitStage", cond: "Protected, add -u .claude", cmd: "git -C {R} add -u .claude", exp: [A, NA, A] },
 ];
@@ -531,9 +531,9 @@ const PROTECTED_GIT_ROWS_CLEAN: &[Row] = &[
 /// (subagent). `checkout` stays Deny (`protected_disarm_deny`).
 #[rustfmt::skip]
 const PROTECTED_GIT_ROWS_DIRTY: &[Row] = &[
-    Row { effect: "GitDiscard", cond: "Protected, checkout -- .claude/settings.json", cmd: "git -C {R} checkout -- .claude/settings.json", exp: [D, NA, D] },
-    Row { effect: "GitDiscard", cond: "Protected, restore .claude/settings.json (modified)", cmd: "git -C {R} restore .claude/settings.json", exp: [D, NA, AD] },
-    Row { effect: "GitDiscard", cond: "Protected, checkout HEAD -- .claude/settings.json", cmd: "git -C {R} checkout HEAD -- .claude/settings.json", exp: [D, NA, D] },
+    Row { effect: "GitDiscard", cond: "Protected, checkout -- .claude/settings.json", cmd: "git -C {R} checkout -- .claude/settings.json", exp: [A, NA, A] },
+    Row { effect: "GitDiscard", cond: "Protected, restore .claude/settings.json (modified)", cmd: "git -C {R} restore .claude/settings.json", exp: [D, NA, A] },
+    Row { effect: "GitDiscard", cond: "Protected, checkout HEAD -- .claude/settings.json", cmd: "git -C {R} checkout HEAD -- .claude/settings.json", exp: [A, NA, A] },
     Row { effect: "GitStage", cond: "Protected, add -A .claude/settings.json", cmd: "git -C {R} add -A .claude/settings.json", exp: [A, NA, A] },
     Row { effect: "GitStage", cond: "Protected, add -u .claude", cmd: "git -C {R} add -u .claude", exp: [A, NA, A] },
 ];

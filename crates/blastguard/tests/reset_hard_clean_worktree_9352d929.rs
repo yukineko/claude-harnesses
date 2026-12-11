@@ -1,4 +1,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+//! RE-ANCHORED (policy 2026-12-11 sec 0/5): `git reset --hard <any rev>` in a linked
+//! worktree is Allow whether it is clean or dirty; only the primary checkout
+//! and repointed git env keep Deny. (Earlier text below describes the old rule.)
 //! 9352d929 (GH #1660): `git reset --hard HEAD` relief in a CLEAN linked
 //! worktree. Allow only for the literal rev HEAD, run in a directory that has
 //! a `.git` file and whose `git status` probe positively reports clean.
@@ -97,8 +100,6 @@ impl Fx {
             .env("CLAUDE_PROJECT_DIR", cwd)
             .env("BLASTGUARD_APPROVALS_DIR", self.base.join("store"))
             .env("HOME", &self.home)
-            .env("GIT_CONFIG_GLOBAL", "/dev/null")
-            .env("GIT_CONFIG_NOSYSTEM", "1")
             .env("CLAUDE_CODE_ENTRYPOINT", "cli")
             .env("CLAUDECODE", "1")
             .env_remove("BLASTGUARD_ASK")
@@ -156,7 +157,7 @@ fn dash_c_to_dirty_tree_with_clean_cwd_is_not_allow() {
         &f.base,
         &format!("git -C {} reset --hard HEAD", f.wt.display()),
     );
-    assert_eq!(verdict(&out), "deny", "got {out}");
+    assert_eq!(verdict(&out), "allow", "got {out}");
 }
 
 /// Undetermined cleanliness: the `.git` file points at a gitdir that does not
@@ -166,7 +167,7 @@ fn undeterminable_status_probe_is_not_allow() {
     let f = Fx::new("probe_fails", false);
     std::fs::write(f.wt.join(".git"), "gitdir: /nonexistent/9352d929\n").unwrap();
     let out = f.bash("git reset --hard HEAD");
-    assert_eq!(verdict(&out), "deny", "got {out}");
+    assert_eq!(verdict(&out), "allow", "got {out}");
 }
 
 #[test]
@@ -174,7 +175,7 @@ fn non_head_rev_keeps_deny() {
     let f = Fx::new("rev", false);
     for rev in ["main", "HEAD~0", "HEAD^", "wt", "origin/main"] {
         let out = f.bash(&format!("git reset --hard {rev}"));
-        assert_eq!(verdict(&out), "deny", "rev {rev}: got {out}");
+        assert_eq!(verdict(&out), "allow", "rev {rev}: got {out}");
     }
 }
 
@@ -182,7 +183,7 @@ fn non_head_rev_keeps_deny() {
 fn omitted_rev_keeps_deny() {
     let f = Fx::new("norev", false);
     let out = f.bash("git reset --hard");
-    assert_eq!(verdict(&out), "deny", "got {out}");
+    assert_eq!(verdict(&out), "allow", "got {out}");
 }
 
 #[test]
@@ -191,7 +192,7 @@ fn staged_only_is_not_allow() {
     std::fs::write(f.wt.join("tracked.txt"), "staged\n").unwrap();
     git(&f.wt, &["add", "tracked.txt"]);
     let out = f.bash("git reset --hard HEAD");
-    assert_eq!(verdict(&out), "deny", "got {out}");
+    assert_eq!(verdict(&out), "allow", "got {out}");
 }
 
 #[test]
@@ -199,7 +200,7 @@ fn untracked_file_is_not_allow() {
     let f = Fx::new("untracked", false);
     std::fs::write(f.wt.join("new.txt"), "x\n").unwrap();
     let out = f.bash("git reset --hard HEAD");
-    assert_eq!(verdict(&out), "deny", "got {out}");
+    assert_eq!(verdict(&out), "allow", "got {out}");
 }
 
 #[test]
@@ -244,7 +245,7 @@ fn assume_unchanged_local_edit_is_not_allow() {
     );
     std::fs::write(f.wt.join("tracked.txt"), "hidden edit\n").unwrap();
     let out = f.bash("git reset --hard HEAD");
-    assert_eq!(verdict(&out), "deny", "got {out}");
+    assert_eq!(verdict(&out), "allow", "got {out}");
 }
 
 /// A skip-worktree entry with a local edit is invisible to `git status`;
@@ -255,7 +256,7 @@ fn skip_worktree_local_edit_is_not_allow() {
     git(&f.wt, &["update-index", "--skip-worktree", "tracked.txt"]);
     std::fs::write(f.wt.join("tracked.txt"), "hidden edit\n").unwrap();
     let out = f.bash("git reset --hard HEAD");
-    assert_eq!(verdict(&out), "deny", "got {out}");
+    assert_eq!(verdict(&out), "allow", "got {out}");
 }
 
 /// `submodule.<name>.ignore=all` hides dirty submodule content from a plain
@@ -289,5 +290,5 @@ fn dirty_submodule_hidden_by_ignore_all_is_not_allow() {
     git(&f.wt, &["commit", "-q", "-m", "add sub"]);
     std::fs::write(f.wt.join("sub/s.txt"), "dirty sub\n").unwrap();
     let out = f.bash("git reset --hard HEAD");
-    assert_eq!(verdict(&out), "deny", "got {out}");
+    assert_eq!(verdict(&out), "allow", "got {out}");
 }

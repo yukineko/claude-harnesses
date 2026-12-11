@@ -130,9 +130,22 @@ fn the_requirement_id_cell_of_the_table_is_the_bare_span() {
     let (fx, ids) = looks_fixture();
     let d = fx.deliver_docs();
     let sec = section(&d.report_md, "3.");
-    let body = table_body(&sec);
-    assert_eq!(body.len(), ids.len(), "one row per requirement");
-    assert_eq!(body[0][0], "`R1`", "row 1: {:?}", body[0]);
+    let firsts = raw_first_cells(&sec);
+    assert_eq!(firsts.len(), ids.len(), "one row per requirement");
+    assert_eq!(firsts[0], "`R1`", "row 1 first cell as written");
+}
+
+/// First cell of each body row exactly as written (backticks kept), because
+/// `table_cells` strips the span backticks. Ids contain no pipe.
+fn raw_first_cells(sec: &str) -> Vec<String> {
+    sec.lines()
+        .filter(|l| l.trim_start().starts_with('|'))
+        .skip(2)
+        .map(|l| {
+            let t = l.trim_start().trim_start_matches('|');
+            t.split('|').next().unwrap().trim().to_string()
+        })
+        .collect()
 }
 
 #[test]
@@ -224,14 +237,16 @@ fn the_table_header_drops_the_result_column() {
 #[test]
 fn each_row_keeps_its_ev_ids_and_has_four_cells() {
     let d = table_fixture().deliver_docs();
-    let body = table_body(&section(&d.report_md, "3."));
+    let sec = section(&d.report_md, "3.");
+    // `table_cells` strips the span backticks, so the id cell reads `R1`.
     assert_eq!(
-        body,
+        table_body(&sec),
         vec![
-            cell_strs(&["`R1`", "EV-1", "EV-2", "なし"]),
-            cell_strs(&["`R2`", "EV-4", "EV-5", "EV-3"]),
+            cell_strs(&["R1", "EV-1", "EV-2", "なし"]),
+            cell_strs(&["R2", "EV-4", "EV-5", "EV-3"]),
         ]
     );
+    assert_eq!(raw_first_cells(&sec), cell_strs(&["`R1`", "`R2`"]));
 }
 
 #[test]

@@ -314,9 +314,15 @@ fn home_target_and_state_paths_are_replaced_everywhere() {
                 "{name}: must not contain the real HOME {real_home:?}"
             );
         }
+        // fde-deliver2 R3 (decision of the coordinator, reversible): section 4
+        // of test-report.md names the unredacted spelling with the fixed
+        // placeholder span below. Exactly that string is excluded from this
+        // scan and nothing else, so `/Users/alice` is still caught everywhere,
+        // section 4 included (the `/Users/alice` check above is untouched).
+        let scanned = text.replace("/Volumes/<ボリューム名>/Users/<名前>", "");
         for pre in ["/Users/", "/home/"] {
-            for (i, _) in text.match_indices(pre) {
-                let next = text[i + pre.len()..].chars().next();
+            for (i, _) in scanned.match_indices(pre) {
+                let next = scanned[i + pre.len()..].chars().next();
                 assert!(
                     matches!(next, None | Some('/') | Some(' ')),
                     "{name}: `{pre}<name>` path left near byte {i}"

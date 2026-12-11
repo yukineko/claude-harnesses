@@ -140,7 +140,20 @@ fn system_volumes_data_home_is_redacted() {
 fn the_same_spellings_in_a_requirement_statement_and_an_acceptance_item_behave_the_same() {
     let text = LEAKY.join(" ; ");
     let d = fixture(&text, &[&text], &["echo x"]).deliver_docs();
-    assert_no_name_but_tail(&d, "statement");
+    // The paths are only in the statement and the acceptance item (command is
+    // `echo x`), so no csv cell can carry the tail: the name is forbidden in
+    // all three documents, the tail is required in test-spec.md.
+    for (name, doc) in d.all() {
+        assert!(!doc.contains(NAME), "statement: {name} still has {NAME}");
+    }
+    assert!(
+        md_code_spans(&d.spec_md)
+            .iter()
+            .filter(|s| s.contains("proj"))
+            .count()
+            >= 2,
+        "the path tails survive in the statement and the acceptance spans"
+    );
 }
 
 #[test]

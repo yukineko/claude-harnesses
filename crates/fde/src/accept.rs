@@ -22,8 +22,9 @@
 //!   checked and `--no-optional-locks` (the target's index is not touched).
 //! * Anything unreadable is `待ち` with the reason, never `済`.
 //!
-//! Nothing here blocks a merge, push or delivery: withholding them until `済`
-//! is the SKILL's instruction to the agent, not a fde mechanism.
+//! Nothing here blocks a merge or push: withholding them until `済` is the
+//! SKILL's instruction to the agent, not a fde mechanism. `fde deliver` is the
+//! exception: it reads [`judge`] and writes no client document before `済`.
 
 use std::path::Path;
 

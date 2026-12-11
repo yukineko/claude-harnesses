@@ -88,7 +88,7 @@ pub fn resolve_home(
 /// The OS account's home directory from the passwd database, independent of
 /// `$HOME`. `None` when the lookup fails.
 #[cfg(unix)]
-fn account_home() -> Option<PathBuf> {
+pub fn account_home() -> Option<PathBuf> {
     use std::ffi::CStr;
     use std::os::unix::ffi::OsStrExt;
     let mut buf: Vec<libc::c_char> = vec![0; 4096];
@@ -124,7 +124,7 @@ fn account_home() -> Option<PathBuf> {
 }
 
 #[cfg(not(unix))]
-fn account_home() -> Option<PathBuf> {
+pub fn account_home() -> Option<PathBuf> {
     dirs::home_dir()
 }
 

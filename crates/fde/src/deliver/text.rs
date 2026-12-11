@@ -39,6 +39,11 @@ impl Redactor {
                 add(&h, "~");
             }
         }
+        if let Some(h) = harness_core::config::account_home() {
+            if h.is_absolute() {
+                add(&h, "~");
+            }
+        }
         let h = harness_core::config::home();
         if h.is_absolute() && h != Path::new(harness_core::config::UNDETERMINED_HOME) {
             add(&h, "~");
@@ -67,13 +72,28 @@ impl Redactor {
     /// flag says that a secret value was replaced.
     pub fn command(&self, s: &str) -> (String, bool) {
         let (a, f1) = shapes(&self.paths(s));
-        let (b, f2) = key_names(&a);
-        (b, f1 || f2)
+        let (b, f2) = assignments(&a);
+        let (c, f3) = key_names(&b);
+        (c, f1 || f2 || f3)
     }
 }
 
+/// ASCII characters that continue a path component. Kana, kanji and other
+/// text after a path are not part of it.
 fn path_char(c: char) -> bool {
-    c.is_alphanumeric() || matches!(c, '_' | '-' | '.')
+    c.is_ascii_alphanumeric() || matches!(c, '_' | '-')
+}
+
+/// Whether `tail` (the text right after a matched path) continues the same
+/// path component: a name character, or a `.` that is followed by one (a
+/// sentence-final `.` is not part of the path).
+fn continues_path(tail: &str) -> bool {
+    let mut it = tail.chars();
+    match it.next() {
+        Some(c) if path_char(c) => true,
+        Some('.') => it.next().is_some_and(path_char),
+        _ => false,
+    }
 }
 
 fn replace_path(s: &str, needle: &str, rep: &str) -> String {
@@ -85,7 +105,7 @@ fn replace_path(s: &str, needle: &str, rep: &str) -> String {
     while let Some(i) = rest.find(needle) {
         let end = i + needle.len();
         let (head, tail) = rest.split_at(end);
-        let whole = !tail.chars().next().is_some_and(path_char);
+        let whole = !continues_path(tail);
         out.push_str(head.get(..i).unwrap_or(""));
         out.push_str(if whole { rep } else { needle });
         rest = tail;
@@ -103,11 +123,16 @@ fn replace_user_dirs(s: &str, prefix: &str) -> String {
         let (head, tail) = rest.split_at(i);
         out.push_str(head);
         let after = tail.get(prefix.len()..).unwrap_or("");
-        let name_len: usize = after
+        let name_len = after
             .chars()
-            .take_while(|c| !(c.is_whitespace() || matches!(c, '/' | '"' | '\'' | '`')))
-            .map(char::len_utf8)
-            .sum();
+            .take_while(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-'))
+            .count();
+        // a sentence-final `.` is not part of the name
+        let name_len = after
+            .get(..name_len)
+            .unwrap_or("")
+            .trim_end_matches('.')
+            .len();
         if name_len == 0 {
             out.push_str(prefix);
             rest = after;
@@ -330,6 +355,70 @@ fn skip_ws(s: &str, from: usize) -> usize {
         .sum::<usize>()
 }
 
+fn name_char(c: u8) -> bool {
+    c.is_ascii_alphanumeric() || matches!(c, b'_' | b'.' | b'-')
+}
+
+/// A6 format 2, the `NAME=VALUE` forms: every `=` in the text counts, not
+/// only the first of a word (`A=1;TOKEN=x`, `--env=API_KEY=x`,
+/// `?id=1&access_token=x`). The name is the run of name characters before the
+/// `=`; the value ends at whitespace, `;`, `&`, a quote or `)` (a quoted
+/// value ends at its closing quote). The name stays.
+fn assignments(s: &str) -> (String, bool) {
+    let b = s.as_bytes();
+    let mut out = String::with_capacity(s.len());
+    let (mut last, mut i, mut hit) = (0usize, 0usize, false);
+    while i < b.len() {
+        if b.get(i) != Some(&b'=') {
+            i += 1;
+            continue;
+        }
+        let mut j = i;
+        while j > last && b.get(j - 1).is_some_and(|c| name_char(*c)) {
+            j -= 1;
+        }
+        let name = s.get(j..i).unwrap_or("");
+        let vs = i + 1;
+        if !secret_name(name) {
+            i = vs;
+            continue;
+        }
+        let first = s.get(vs..).and_then(|r| r.chars().next());
+        let range = match first {
+            // `'NAME='`: the quote closes the word the leading quote opened
+            Some(q @ ('"' | '\'')) if j > 0 && b.get(j - 1) == Some(&(q as u8)) => (vs, vs),
+            Some(q @ ('"' | '\'')) => {
+                let inner = vs + 1;
+                let close = s.get(inner..).and_then(|t| t.find(q));
+                (inner, close.map_or(s.len(), |c| inner + c))
+            }
+            _ => {
+                let n = s
+                    .get(vs..)
+                    .unwrap_or("")
+                    .chars()
+                    .take_while(|c| {
+                        !(c.is_whitespace() || matches!(c, ';' | '&' | '\'' | '"' | ')'))
+                    })
+                    .map(char::len_utf8)
+                    .sum::<usize>();
+                (vs, vs + n)
+            }
+        };
+        if range.1 > range.0 {
+            out.push_str(s.get(last..range.0).unwrap_or(""));
+            out.push_str(REDACTED);
+            last = range.1;
+            i = range.1;
+            hit = true;
+        } else {
+            i = vs;
+        }
+    }
+    out.push_str(s.get(last..).unwrap_or(""));
+    (out, hit)
+}
+
 /// A6 format 2 over a test command: the value of `--NAME VALUE`,
 /// `--NAME=VALUE`, `NAME=VALUE` and `NAME: VALUE` where NAME holds a secret
 /// word. The name stays.
@@ -352,21 +441,9 @@ fn key_names(s: &str) -> (String, bool) {
         let e = t + tlen;
         let token = s.get(t..e).unwrap_or("");
         let core = token.trim_start_matches(['-', '"', '\'', '(']);
-        let skipped = token.len() - core.len();
         let mut replace: Option<(usize, usize)> = None;
-        if let Some(eq) = core.find('=') {
-            let name = core.get(..eq).unwrap_or("");
-            if secret_name(name) {
-                let vs = t + skipped + eq + 1;
-                // `'NAME='` : the quote after `=` closes the word that the
-                // leading quote opened, so the value is empty.
-                let closes = s.get(vs..).and_then(|r| r.chars().next()).is_some_and(|q| {
-                    matches!(q, '"' | '\'') && token.get(..skipped).unwrap_or("").contains(q)
-                });
-                if !closes {
-                    replace = Some(value_range(s, vs));
-                }
-            }
+        if core.contains('=') {
+            // `NAME=VALUE` anywhere in the word is handled by `assignments`
         } else if let Some(name) = core.strip_suffix(':') {
             if secret_name(name) {
                 let mut v = skip_ws(s, e);
@@ -463,6 +540,28 @@ pub fn md_span(s: &str) -> String {
     format!("{fence} {t} {fence}")
 }
 
+/// A requirement id printed outside a code span (a heading, a SPEC id): the
+/// characters Markdown would act on at a word edge are escaped. `_` next to a
+/// non-alphanumeric or at either end is emphasis; `www.` starts an autolink.
+pub fn md_id(id: &str) -> String {
+    let cs: Vec<char> = id.chars().collect();
+    let mut out = String::with_capacity(id.len() + 4);
+    let mut www_dot = id.to_ascii_lowercase().starts_with("www.");
+    for (k, c) in cs.iter().enumerate() {
+        let edge = |o: Option<&char>| !o.is_some_and(|x| x.is_ascii_alphanumeric());
+        let prev = if k == 0 { None } else { cs.get(k - 1) };
+        match c {
+            '_' | '*' if edge(prev) || edge(cs.get(k + 1)) => out.push_str(&format!("\\{c}")),
+            '.' if www_dot => {
+                www_dot = false;
+                out.push_str("\\.");
+            }
+            _ => out.push(*c),
+        }
+    }
+    out
+}
+
 /// [`md_span`] for a table cell: a `|` is escaped.
 pub fn md_cell(s: &str) -> String {
     md_span(s).replace('|', "\\|")
@@ -471,6 +570,12 @@ pub fn md_cell(s: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn both(s: &str) -> (String, bool) {
+        let (a, h1) = assignments(s);
+        let (b, h2) = key_names(&a);
+        (b, h1 || h2)
+    }
 
     #[test]
     fn shapes_replace_the_whole_value() {
@@ -483,24 +588,42 @@ mod tests {
 
     #[test]
     fn key_names_keep_the_name_and_skip_lookalikes() {
-        let (s, hit) = key_names("curl --token abc API_KEY=xyz auth=1 author=b test_value=1");
+        let (s, hit) = both("curl --token abc API_KEY=xyz auth=1 author=b test_value=1");
         assert_eq!(
             s,
             "curl --token [REDACTED] API_KEY=[REDACTED] auth=1 author=b test_value=1"
         );
         assert!(hit);
-        let (s, _) = key_names("echo Authorization: Bearer abc");
+        let (s, _) = both("echo Authorization: Bearer abc");
         assert_eq!(s, "echo Authorization: Bearer [REDACTED]");
     }
 
     #[test]
     fn an_empty_quoted_assignment_does_not_swallow_the_rest() {
-        let (s, hit) = key_names("grep -rn 'API_TOKEN=' src; test $? -eq 1");
+        let (s, hit) = both("grep -rn 'API_TOKEN=' src; test $? -eq 1");
         assert_eq!(s, "grep -rn 'API_TOKEN=' src; test $? -eq 1");
         assert!(!hit);
-        let (s, hit) = key_names("sh -c 'API_TOKEN=abc make'");
+        let (s, hit) = both("sh -c 'API_TOKEN=abc make'");
         assert_eq!(s, "sh -c 'API_TOKEN=[REDACTED] make'");
         assert!(hit);
+    }
+
+    #[test]
+    fn assignments_catch_every_name_in_a_word() {
+        let (s, _) = assignments(
+            "A=1;TOKEN=x;test -f ../m run --env=API_KEY=y now https://h/?id=1&access_token=z",
+        );
+        assert_eq!(
+            s,
+            "A=1;TOKEN=[REDACTED];test -f ../m run --env=API_KEY=[REDACTED] now https://h/?id=1&access_token=[REDACTED]"
+        );
+    }
+
+    #[test]
+    fn md_id_neutralises_emphasis_and_autolinks() {
+        assert_eq!(md_id("__R1__"), "\\_\\_R1\\_\\_");
+        assert_eq!(md_id("www.evil.example"), "www\\.evil.example");
+        assert_eq!(md_id("R2.sub-x_1"), "R2.sub-x_1");
     }
 
     #[test]

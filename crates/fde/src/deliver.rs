@@ -16,6 +16,7 @@ mod text;
 
 use std::collections::BTreeMap;
 use std::io::Write;
+use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
 
 use harness_core::verdict::{Determination, Verdict};
@@ -25,7 +26,7 @@ use crate::evidence::{self, ViewRecord};
 use crate::git;
 use crate::sandbox_cfg::Confinement;
 use crate::target;
-use text::{csv_cell, md_cell, md_span, Redactor};
+use text::{csv_cell, md_cell, md_id, md_span, Redactor};
 
 /// Fixed prefix of every stderr line (exit 1 and exit 2).
 const PREFIX: &str = "fde deliver:";
@@ -52,17 +53,21 @@ fn undet<T>(m: impl Into<String>) -> Res<T> {
 /// The entry point: exit code 0 written / 1 refused / 2 undetermined.
 pub fn run(target: Option<&Path>, out: Option<&Path>) -> i32 {
     let (code, msg) = match go(target, out) {
-        Ok(paths) => {
-            let mut o = std::io::stdout();
-            match paths
-                .iter()
-                .try_for_each(|p| writeln!(o, "{}", p.display()))
-            {
+        Ok((paths, created)) => {
+            let text: String = paths.iter().map(|p| format!("{}\n", p.display())).collect();
+            let mut o = std::io::stdout().lock();
+            match o.write_all(text.as_bytes()).and_then(|()| o.flush()) {
                 Ok(()) => return 0,
-                Err(e) => (
-                    2,
-                    format!("the files were written but their paths could not be printed: {e}"),
-                ),
+                // Exit code and files must agree: the paths could not be
+                // delivered, so what this run created is removed and the exit
+                // is non-zero.
+                Err(e) => {
+                    let refs: Vec<&PathBuf> = created.iter().collect();
+                    match rollback::<()>(&refs, format!("stdout is not writable ({e})")) {
+                        Err(Stop::Undetermined(m)) | Err(Stop::Refuse(m)) => (2, m),
+                        Ok(()) => (2, "stdout is not writable".to_owned()),
+                    }
+                }
             }
         }
         Err(Stop::Refuse(m)) => (1, m),
@@ -72,7 +77,7 @@ pub fn run(target: Option<&Path>, out: Option<&Path>) -> i32 {
     code
 }
 
-fn go(target_arg: Option<&Path>, out: Option<&Path>) -> Res<Vec<PathBuf>> {
+fn go(target_arg: Option<&Path>, out: Option<&Path>) -> Res<(Vec<PathBuf>, Vec<PathBuf>)> {
     let Some(out) = out else {
         return undet("--out DIR is required (there is no default output directory)");
     };
@@ -422,7 +427,7 @@ fn test_spec(f: &Facts) -> Res<String> {
     o.push_str(&format!("- 仕様の証跡 ID: SPEC-{fp12}\n"));
     o.push_str("\n## 3. 試験項目\n");
     for r in &f.reqs {
-        let id = &r.id;
+        let id = &md_id(&r.id);
         o.push_str(&format!("\n### {id}\n\n"));
         o.push_str(&format!(
             "- 要件文 (SPEC-{fp12}-{id}): {}\n",
@@ -595,6 +600,34 @@ fn check_out(out: &Path, root: &Path, state: &Path) -> Res<()> {
             out.display()
         ));
     }
+    // A different spelling of the same directory (macOS `/System/Volumes/Data/...`
+    // for `/...`, bind mounts) passes the prefix test: compare identities.
+    let ident = |p: &Path| {
+        std::fs::metadata(p)
+            .map(|m| (m.dev(), m.ino()))
+            .or_else(|e| undet(format!("cannot stat {}: {e}", p.display())))
+    };
+    let root_id = ident(root)?;
+    let state_id = match &state_canon {
+        Some(c) => Some(ident(c)?),
+        None => None,
+    };
+    for a in canon.ancestors() {
+        let id = ident(a)?;
+        if id == root_id {
+            return refuse(format!(
+                "--out {} is inside the target {} (same directory under another path)",
+                out.display(),
+                root.display()
+            ));
+        }
+        if Some(id) == state_id {
+            return refuse(format!(
+                "--out {} is inside the fde state dir (same directory under another path)",
+                out.display()
+            ));
+        }
+    }
     Ok(())
 }
 
@@ -605,7 +638,7 @@ enum Slot {
 
 /// Look at all three destinations first; write only when none collides, and
 /// remove what this run created if a write fails.
-fn write_all(out: &Path, docs: &[(&'static str, Vec<u8>); 3]) -> Res<Vec<PathBuf>> {
+fn write_all(out: &Path, docs: &[(&'static str, Vec<u8>); 3]) -> Res<(Vec<PathBuf>, Vec<PathBuf>)> {
     let mut plan = Vec::new();
     let mut collisions = Vec::new();
     for (name, bytes) in docs {
@@ -649,7 +682,8 @@ fn write_all(out: &Path, docs: &[(&'static str, Vec<u8>); 3]) -> Res<Vec<PathBuf
             return rollback(&created, format!("cannot write {}: {e}", path.display()));
         }
     }
-    Ok(plan.into_iter().map(|(p, _, _)| p).collect())
+    let created: Vec<PathBuf> = created.into_iter().cloned().collect();
+    Ok((plan.into_iter().map(|(p, _, _)| p).collect(), created))
 }
 
 fn rollback<T>(created: &[&PathBuf], why: String) -> Res<T> {

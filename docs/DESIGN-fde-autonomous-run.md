@@ -113,3 +113,12 @@ N3（小さく、判定の誤り）→ N1 → N2 → N4 → N5 → N6。各項�
 - **テストは証跡の CMD の中で `fde evidence` を呼べない**: 入れ子の sandbox-exec は
   `sandbox_apply: Operation not permitted` で拒否される。change_* テストは台帳を直接書いて回避した（SKILL (d) に注記）。
   実際の `fde evidence green` が引き継いだ CMD を受理して CMD を走らせる経路は、sandbox の外でしか観測できない。
+
+### fde-deliver2 後も開いたままの項目（2026-12-12。検証で漏れを観測、spec の列挙外として据え置き）
+
+`fde deliver` の伏せ字は既知の形だけを対象にした最善の努力（test-report.md 第 4 節に明記）。次は観測済みの漏れで、未対応:
+- 秘密: 全角空白を挟む `TOKEN　＝v` と `--token　v`、全角 `：` の直後の改行、`TOKEN := v`、
+  `API_TOKEN: OAuth v` / `Negotiate v`、`--token <<EOF` の本文、`-` で始まる値（`--token -v`）。
+- ホームパス: `/users/<名前>`（APFS は大文字小文字を区別しない）、`/./Users/<名前>`・`/Users/./<名前>`、`/var/home/<名前>`、
+  URL エンコードした `%2FUsers%2F<名前>`、`vscode-insiders://file/Users/<名前>`、`/Volumes/<ボリューム名>/Users/<名前>`（文書に明記済み）。
+- 見た目: `file:///Users/n` は `file://~/proj` になり `/` が 1 つ減る（spec 上は許容）。

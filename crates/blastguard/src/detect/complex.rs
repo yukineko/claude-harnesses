@@ -118,27 +118,47 @@ fn is_protected(t: &Table, tok: &str) -> bool {
 /// absolute, `~`, inside `.git`, holds a `..` component or an expansion (`$`, backtick). Any
 /// other verb, and a word that cannot be expanded (a sequence group, too many words), is judged
 /// by its pieces as before: the restrictive side.
-fn brace_word_reaches_protected(t: &Table, verb: &str, raw: &str) -> bool {
+fn brace_word_reaches_protected(
+    t: &Table,
+    verb: &str,
+    c: &SimpleCommand,
+    raw: &str,
+    line_cd: bool,
+) -> bool {
     use super::rm::{expand_braces_in_word, BraceWord};
-    if t.brace_word_verbs.iter().any(|v| v == verb) {
-        if let BraceWord::Words(words) = expand_braces_in_word(raw) {
-            return words.iter().any(|w| {
-                let w = w.trim_start_matches(['"', '\'']);
-                is_protected_path(t, w) || w.contains(['$', '`']) || w.split('/').any(|c| c == "..")
-            });
-        }
+    let old = || {
+        raw.split(['{', ',', '}'])
+            .any(|piece| is_protected_path(t, piece))
+    };
+    if !t.brace_word_verbs.iter().any(|v| v == verb) {
+        return old();
     }
-    raw.split(['{', ',', '}'])
-        .any(|piece| is_protected_path(t, piece))
+    let globby = |w: &str| w.contains(['?', '*', '[']);
+    // Another word of the command that names a protected place or holds a glob, or a `cd` on
+    // the line (the relative words may then land in a protected directory): the harmless
+    // reading is not trusted, the pieces are judged as before. So is a brace in an option word.
+    let others = c.argv.iter().skip(1).any(|w| {
+        w.raw != raw && (is_protected_path(t, &w.raw) || globby(&w.raw) || w.raw.contains("{"))
+    });
+    if line_cd || others || raw.starts_with('-') || globby(raw) {
+        return old();
+    }
+    match expand_braces_in_word(raw) {
+        BraceWord::Words(words) => words.iter().any(|w| {
+            let w = w.trim_start_matches(['"', '\'']);
+            is_protected_path(t, w) || w.contains(['$', '`']) || w.split('/').any(|c| c == "..")
+        }),
+        _ => old(),
+    }
 }
 
 /// A path piece outside the working directory or inside `.git`.
 fn is_protected_path(t: &Table, piece: &str) -> bool {
     piece.starts_with('/')
         || piece.starts_with('~')
-        || t.protected_contains
-            .iter()
-            .any(|p| p.starts_with('.') && piece.contains(p.as_str()))
+        || t.protected_contains.iter().any(|p| {
+            p.starts_with('.') && piece.to_ascii_lowercase().contains(&p.to_ascii_lowercase())
+        })
 }
 
 /// `cmd` with the contents of '...' and \"...\" removed (a word inside a string is data).
@@ -259,7 +279,7 @@ fn xargs_start(argv: &[ast::Word]) -> Option<&ast::Word> {
 
 /// `Some(true)` the command is a danger by itself (what runs is not determined), `Some(false)` it
 /// is only a complex form, `None` it is neither.
-fn judge_command(t: &Table, c: &SimpleCommand) -> Option<bool> {
+fn judge_command(t: &Table, c: &SimpleCommand, line_cd: bool) -> Option<bool> {
     if matches!(c.context, Context::ProcessSubstitution) {
         return Some(false);
     }
@@ -278,7 +298,7 @@ fn judge_command(t: &Table, c: &SimpleCommand) -> Option<bool> {
         && c.argv.iter().skip(1).any(|w| {
             w.quoting == Quoting::Unquoted
                 && has_brace_expansion(&w.raw)
-                && brace_word_reaches_protected(t, name, &w.raw)
+                && brace_word_reaches_protected(t, name, c, &w.raw, line_cd)
         })
     {
         return Some(true);
@@ -403,6 +423,12 @@ fn complex_form_at(cmd: &str, depth: usize) -> Option<String> {
         Analysis::Known(s) => s,
     };
     let mut complex = script.has_function_definition;
+    let line_cd = script.commands.iter().any(|c| {
+        c.argv
+            .first()
+            .and_then(lit)
+            .is_none_or(|n| matches!(base(n), "cd" | "pushd" | "popd" | "chdir"))
+    });
     for c in &script.commands {
         // `sh -c 'literal'`: the script is a line of its own
         if depth < 3 {
@@ -412,7 +438,7 @@ fn complex_form_at(cmd: &str, depth: usize) -> Option<String> {
                 }
             }
         }
-        match judge_command(t, c) {
+        match judge_command(t, c, line_cd) {
             Some(true) => return refuse("実行内容が決まらない"),
             Some(false) => complex = true,
             None => {}

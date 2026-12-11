@@ -55,6 +55,9 @@
 | N5 | **sandbox の保証範囲を正直に記録する** | F7: Docker 経由の書き込みは bwrap の外になる | target 設定に、書き込みを許可する追加パスを持たせる（Rust 専用をやめる）。コンテナ経由のコマンドは、evidence と report に「閉じ込めの外で書き込む」と明記する |
 | N6 | **失敗時の自律解決ループ** | 各段で止まったら人間待ちになる | 1 回の実行を通して管理する driver（`fde run`）を作る。失敗を「環境 / 仕様 / 実装 / harness」に分類し、環境→N4 の再試行、仕様→N1 の仮定追加、実装→condukt に差し戻し、harness→backlog 起票と改訂案、の順で打つ。同じ失敗が続いたら問題を小さくする（W-G） |
 | N7 | dirty な worktree の扱い | F9 | 後回し（§0）。N1〜N6 の後で確認する |
+| N8 | **新規プロジェクト（greenfield）**（ユーザー指摘 2026-12-11） | 今の fde は既存 repo と決定文書を前提にしている | 要件を会話・資料から取り込み、技術スタックの選定と雛形作成を**仮定**として spec に含め、批准機能に通す。空の repo でも begin できるようにする |
+| N9 | **中身がよく分からない既存プロジェクト（レガシー・COBOL など）**（ユーザー指摘 2026-12-11） | 理解・ビルド・実行の手段が不明な target は、取り込みの段で止まる | 変更前に**把握の工程**を置く。(1) 構造の把握（deepwiki 等で地図を作る）、(2) ビルドと実行の手段の発見、(3) 現在の挙動を固定する**特性テスト**（golden master）を先に作り、RED→GREEN の土台にする。未知のツールチェーンは N5 の sandbox 設定で扱う |
+| N10 | **未批准 target が、無関係な作業を止める**（実測 2026-12-11、旧 A6） | 別 agent が harness の worktree `fde-n456` を登録して未批准のあいだ、別 worktree での文書編集の Bash が `fde: undetermined, so denied … registered target … fde-n456 is guarded … so the gate cannot tell whether the call touches it` で拒否された | fde を中心に回すと常に誰かの target が未批准になるため、**最優先で直す**。gate の判定対象を「その target を登録したセッション・案件」と「その target のパスに解決される呼び出し」に絞る。解決不能な語は、target 外であることを示せない場合だけ deny（判定不能は制限側のまま、範囲を限定する） |
 
 ## 実装の順序（§0: 完成を優先する）
 

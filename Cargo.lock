@@ -1108,6 +1108,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "interventions"
+version = "0.1.0"
+dependencies = [
+ "harness-core",
+ "serde",
+ "serde_json",
+ "tempfile",
+]
+
+[[package]]
 name = "is-macro"
 version = "0.3.8"
 source = "registry+https://github.com/rust-lang/crates.io-index"

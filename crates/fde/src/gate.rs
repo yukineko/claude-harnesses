@@ -1345,8 +1345,9 @@ fn evaluate_with(req: Request, state: &Path) -> Verdict {
         verdicts.push(match unratified_reason {
             Ok(reason) => Verdict::violation(format!(
                 "{hit}: registered target {} is not ratified ({reason}); \
-                 its spec must be ratified first — `fde ratify` is human-only: \
-                 ask the human to approve and run it themselves",
+                 its spec must be ratified first: ask the human with AskUserQuestion \
+                 (question carrying `[fde-ratify <state_key> <spec sha256>]`, option `批准する`) \
+                 and then run `fde ratify --by-ask` alone (plain `fde ratify` is human-only)",
                 t.root.display()
             )),
             Err(why) => Verdict::undetermined(format!(

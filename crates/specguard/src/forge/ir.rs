@@ -13,6 +13,30 @@ pub struct Spec {
     pub spec: SpecMeta,
     #[serde(default, rename = "requirement")]
     pub requirements: Vec<Requirement>,
+    /// Gaps in the decision documents the agent filled with a recorded
+    /// assumption instead of stopping (N1). Absent in older specs.
+    #[serde(default, rename = "assumption", skip_serializing_if = "Vec::is_empty")]
+    pub assumptions: Vec<Assumption>,
+}
+
+/// A recorded assumption: a detail the canon is silent on, decided by the agent
+/// and written down with its basis so a human can audit or reverse it.
+///
+/// `reversible` is `Option` on purpose: a missing value must be observable as a
+/// contract violation, not silently default to either answer.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct Assumption {
+    #[serde(default)]
+    pub id: String,
+    #[serde(default)]
+    pub statement: String,
+    #[serde(default)]
+    pub basis: String,
+    #[serde(default)]
+    pub reversible: Option<bool>,
+    /// Omitted means `false`. An irreversible assumption must be `blocking`.
+    #[serde(default)]
+    pub blocking: bool,
 }
 
 /// The `[spec]` header — harness-owned identity and provenance.
@@ -80,6 +104,8 @@ pub struct Requirement {
 pub struct AgentDraft {
     #[serde(default, rename = "requirement")]
     pub requirements: Vec<Requirement>,
+    #[serde(default, rename = "assumption")]
+    pub assumptions: Vec<Assumption>,
 }
 
 impl AgentDraft {
@@ -120,11 +146,12 @@ pub fn extract_requirement_toml(body: &str) -> String {
         return b.clone();
     }
 
-    // (2) No fence: take everything from the first requirement table onward.
-    if let Some(pos) = lines
-        .iter()
-        .position(|l| l.trim_start().starts_with("[[requirement]]"))
-    {
+    // (2) No fence: take everything from the first requirement (or assumption)
+    // table onward.
+    if let Some(pos) = lines.iter().position(|l| {
+        let t = l.trim_start();
+        t.starts_with("[[requirement]]") || t.starts_with("[[assumption]]")
+    }) {
         return lines[pos..].join("\n");
     }
 
@@ -161,7 +188,26 @@ impl Spec {
             }
             feed(if r.falsifiable { "T" } else { "F" });
         }
+        // Assumptions are part of what a human consents to, but only when
+        // present: a spec without any keeps the fingerprint it was ratified at.
+        for a in &self.assumptions {
+            feed("assumption");
+            feed(&a.id);
+            feed(&a.statement);
+            feed(&a.basis);
+            feed(match a.reversible {
+                Some(true) => "R",
+                Some(false) => "I",
+                None => "?",
+            });
+            feed(if a.blocking { "B" } else { "N" });
+        }
         format!("{:016x}", h.finish())
+    }
+
+    /// Number of assumptions that stop the work until a human resolves them.
+    pub fn blocking_assumptions(&self) -> usize {
+        self.assumptions.iter().filter(|a| a.blocking).count()
     }
 
     /// Machine contract check (the rigor floor the harness can verify without an
@@ -194,6 +240,31 @@ impl Spec {
             }
             if !r.falsifiable {
                 v.push(format!("{who}: falsifiable=false (G4 未充足)"));
+            }
+        }
+        for (i, a) in self.assumptions.iter().enumerate() {
+            let who = if a.id.trim().is_empty() {
+                format!("assumption[{i}]")
+            } else {
+                format!("assumption '{}'", a.id)
+            };
+            if a.id.trim().is_empty() {
+                v.push(format!("{who}: id が空"));
+            }
+            if a.statement.trim().is_empty() {
+                v.push(format!("{who}: statement が空"));
+            }
+            if a.basis.trim().is_empty() {
+                v.push(format!(
+                    "{who}: basis が空 (根拠の無い仮定は仮定ではなく決め打ち)"
+                ));
+            }
+            match a.reversible {
+                None => v.push(format!("{who}: reversible が無い (true/false 必須)")),
+                Some(false) if !a.blocking => v.push(format!(
+                    "{who}: reversible=false なのに blocking=false (不可逆な仮定は blocking = true 必須)"
+                )),
+                _ => {}
             }
         }
         v
@@ -271,6 +342,7 @@ falsifiable = true
                 canon: vec![],
                 ratification: None,
             },
+            assumptions: vec![],
             requirements: vec![Requirement {
                 id: "R1".into(),
                 statement: "x".into(),
@@ -298,6 +370,7 @@ falsifiable = true
                 canon: vec!["docs/spec.md".into()],
                 ratification: None,
             },
+            assumptions: vec![],
             requirements: vec![req("R1"), req("R2")],
         };
         assert!(spec.contract_violations().is_empty());
@@ -318,6 +391,7 @@ falsifiable = true
                 canon: vec![],
                 ratification: None,
             },
+            assumptions: vec![],
             requirements: vec![req("R1")],
         };
         let f1 = a.fingerprint();

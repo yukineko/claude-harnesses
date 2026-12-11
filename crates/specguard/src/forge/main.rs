@@ -151,6 +151,10 @@ enum Command {
         /// canon pointer(s) backing the requirement (repeatable).
         #[arg(long)]
         canon: Vec<String>,
+        /// 仮定モード: 決定文書に細部が無い穴のうち元に戻せるものは、止まらず
+        /// `[[assumption]]` に根拠つきで記録して進む。
+        #[arg(long)]
+        assume: bool,
     },
     /// Render the normalize prompt only (no agent call) — debug view.
     Prompt {
@@ -162,6 +166,9 @@ enum Command {
         req: Option<PathBuf>,
         #[arg(long)]
         canon: Vec<String>,
+        /// 仮定モード (`draft --assume` と同じ指示を prompt に足す)。
+        #[arg(long)]
+        assume: bool,
     },
     /// Promote a draft spec to ratified (human consent ceremony, DESIGN.md §5),
     /// then queue one backlog item per requirement.
@@ -296,17 +303,19 @@ fn run(cli: &Cli) -> Result<u8> {
             title,
             req,
             canon,
-        } => draft(&l, id, title, req.as_deref(), canon),
+            assume,
+        } => draft(&l, id, title, req.as_deref(), canon, *assume),
         Command::Prompt {
             id,
             title,
             req,
             canon,
+            assume,
         } => {
             let _ = title;
             let requirement = read_requirement(req.as_deref())?;
             let template = load_template(&l)?;
-            let out = normalize_prompt(&l, &template, id, &requirement, canon);
+            let out = normalize_prompt(&l, &template, id, &requirement, canon, *assume);
             print!("{out}");
             Ok(EXIT_OK)
         }
@@ -340,6 +349,7 @@ fn normalize_prompt(
     id: &str,
     requirement: &str,
     canon: &[String],
+    assume: bool,
 ) -> String {
     let body = prompt::render(
         template,
@@ -349,6 +359,11 @@ fn normalize_prompt(
         canon,
         &l.date,
     );
+    let body = if assume {
+        prompt::with_assume(&body)
+    } else {
+        body
+    };
     match &l.target_root {
         Some(t) => format!(
             "対象リポジトリ (target_root): {}\nこのディレクトリが作業ディレクトリです。要件の対象コードはここにあります。\n\n{body}",
@@ -358,10 +373,17 @@ fn normalize_prompt(
     }
 }
 
-fn draft(l: &Loaded, id: &str, title: &str, req: Option<&Path>, canon: &[String]) -> Result<u8> {
+fn draft(
+    l: &Loaded,
+    id: &str,
+    title: &str,
+    req: Option<&Path>,
+    canon: &[String],
+    assume: bool,
+) -> Result<u8> {
     let requirement = read_requirement(req)?;
     let template = load_template(l)?;
-    let rendered = normalize_prompt(l, &template, id, &requirement, canon);
+    let rendered = normalize_prompt(l, &template, id, &requirement, canon, assume);
 
     let out = agent::run(&l.cfg.agent, agent_cwd(l), &rendered);
     // Keep the raw agent output BEFORE interpreting it. Every failure below is
@@ -452,6 +474,7 @@ fn draft(l: &Loaded, id: &str, title: &str, req: Option<&Path>, canon: &[String]
             ratification: None,
         },
         requirements: agent_draft.requirements,
+        assumptions: agent_draft.assumptions,
     };
 
     // Deterministic floor: the harness re-checks the rigor contract the agent
@@ -480,6 +503,13 @@ fn draft(l: &Loaded, id: &str, title: &str, req: Option<&Path>, canon: &[String]
 
     let path = write_spec(l, id, &spec)?;
     println!("specforge: draft を書いた -> {}", path.display());
+    if !spec.assumptions.is_empty() {
+        println!(
+            "  仮定 {} 件 (うち blocking {} 件) を [[assumption]] に記録した。",
+            spec.assumptions.len(),
+            spec.blocking_assumptions()
+        );
+    }
     println!(
         "  内容を確認し、合意できるなら `specforge ratify --id {id} -m \"理由\"` で昇格 (HOTL)。"
     );

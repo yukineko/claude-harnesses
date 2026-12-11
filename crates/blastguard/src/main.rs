@@ -1116,11 +1116,13 @@ fn rejudge_commands(
         // A piece that reads a variable depends on a binding earlier on the line: its
         // "undetermined variable" Deny is the whole line's to give; any other Deny stands.
         if let Decision::Deny(reason) = &resolved {
-            // (`dd of=$F` says the same in the device tier's words.)
+            // (`dd of=$F` says the same in the device tier's words; `mkfs` and the like, whose
+            // target is the device, do not depend on a binding: their Deny stands.)
             if !reason.contains("値が決まらない変数")
-                && !reason.contains(
-                    "the target is a variable or substitution the line does not determine",
-                )
+                && !(reason.starts_with("dd of=")
+                    && reason.contains(
+                        "the target is a variable or substitution the line does not determine",
+                    ))
             {
                 return resolved;
             }

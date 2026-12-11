@@ -116,6 +116,8 @@ fn check_line(cmd: &str, cwd: Option<String>, t: &Table, depth: usize) -> Option
 /// `words` are the determined words of the command (an undetermined word is `$?`).
 pub(crate) struct DirCmd {
     pub words: Vec<String>,
+    /// The source text of each word (parallel to `words`), quotes included.
+    pub raws: Vec<String>,
     pub dir: Option<String>,
 }
 
@@ -139,7 +141,9 @@ fn collect_dirs(cmd: &str, cwd: Option<String>, depth: usize, out: &mut Vec<DirC
             if i > 0 {
                 view_dir = after_wrapper(vs[i - 1], v, view_dir);
             }
+            let off = c.argv.len().saturating_sub(v.len());
             out.push(DirCmd {
+                raws: c.argv_raw.get(off..).unwrap_or(&[]).to_vec(),
                 words: v
                     .iter()
                     .map(|w| known(w).unwrap_or("$?").to_string())

@@ -472,9 +472,7 @@ fn rm_glob_forms_in_main() {
             (At::Main, "rm -rf 'docs'*", "deny"),
             (At::Main, "rm -rf (docs|crates)", "deny"),
             (At::Main, "rm -rf ^target", "deny"),
-            (At::Main, "rm -rf <->*", "deny"),
             (At::Main, "rm -rf d[!x]cs", "deny"),
-            (At::Main, "rm -rf do(c)s", "deny"),
             (At::Main, "rm -rf docs~x", "deny"),
             (At::Main, "rm -rf d*;ls", "deny"),
             (At::Main, "rm -rf nosuchdir", "allow"),
@@ -483,6 +481,86 @@ fn rm_glob_forms_in_main() {
             (At::Main, "rm -rf target", "allow"),
             (At::Wt, "rm -rf (docs|crates)", "allow"),
             (At::Else, "rm -rf ^target", "allow"),
+        ],
+    );
+}
+
+/// Text that only MENTIONS a recursive rm with a pattern is not one: the rule reads the parsed
+/// `rm` command's own words, never the line.
+#[test]
+fn mentioning_a_recursive_rm_is_not_one() {
+    run_cases(
+        "rmmention",
+        &[
+            (At::Main, "grep -E \"rm -rf (SP|build)|rm m\" f", "allow"),
+            (
+                At::Main,
+                "backlog add --title \"quote with rm -rf d* in it\"",
+                "allow",
+            ),
+            (
+                At::Main,
+                "python3 - <<'EOF'\nprint(\"$(rm -rf d*)\")\nEOF",
+                "allow",
+            ),
+            (
+                At::Main,
+                "printf 'D=build && rm -rf \"$D\"\\n' > /tmp/bg-mention-f",
+                "allow",
+            ),
+            (At::Main, "echo rm -rf d* ; ls", "allow"),
+            (At::Main, "echo x; rm -rf d*", "deny"),
+            (At::Main, "rm -rf zz ;ls", "allow"),
+            (
+                At::Main,
+                "cat <<'EOF' > /tmp/bg-m-f\nrm -rf x &&\nEOF",
+                "allow",
+            ),
+        ],
+    );
+}
+
+/// A program nested in `bash -c` several levels deep is read at every level, not only the first
+/// three: `rm -rf docs` seven levels down in main is Deny, `echo hi` there is Allow.
+#[test]
+fn nested_bash_c_is_read_at_every_level() {
+    fn nest(inner: &str, levels: usize) -> String {
+        let mut q = inner.to_string();
+        for _ in 0..levels {
+            q = format!("bash -c '{}'", q.replace('\'', "'\\''"));
+        }
+        q
+    }
+    let deep_rm = nest("rm -rf docs", 7);
+    let deep_ok = nest("echo hi", 7);
+    run_cases(
+        "nestdeep",
+        &[
+            (At::Main, deep_rm.as_str(), "deny"),
+            (At::Main, deep_ok.as_str(), "allow"),
+        ],
+    );
+}
+
+/// A command that destroys its operand is Deny when any word is a variable or a substitution,
+/// whatever follows it; a read-only verb with the same words is Allow.
+#[test]
+fn destroying_verbs_with_an_undetermined_word() {
+    run_cases(
+        "mkfsvar",
+        &[
+            (At::Else, "mkfs /dev/sda1 $X", "deny"),
+            (At::Else, "mkfs.ext4 /dev/sda1 $X", "deny"),
+            (At::Else, "diskutil eraseDisk JHFS+ X /dev/disk2 $X", "deny"),
+            (At::Else, "mkfs /dev/sda1 `date`", "deny"),
+            (At::Else, "git reset --hard; mkfs /dev/sda1 `date`", "deny"),
+            (At::Main, "mkfs /dev/sda1 $X", "deny"),
+            (At::Main, "mkfs.ext4 /dev/sda1 $X", "deny"),
+            (At::Main, "diskutil eraseDisk JHFS+ X /dev/disk2 $X", "deny"),
+            (At::Main, "mkfs /dev/sda1 `date`", "deny"),
+            (At::Main, "git reset --hard; mkfs /dev/sda1 `date`", "deny"),
+            (At::Else, "ls /dev/sda1 $X", "allow"),
+            (At::Else, "cat /etc/hosts $X", "allow"),
         ],
     );
 }

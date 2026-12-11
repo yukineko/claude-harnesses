@@ -596,6 +596,34 @@ fn worktree_remove_names_main(cmd: &str, cwd: Option<&str>) -> bool {
 /// worktree (its `.git` is a file) and `target/` are not covered. Operands that expand
 /// (`$ * ? [ {`) are left to the detector's own rules.
 fn recursive_rm_in_main_checkout(cmd: &str, cwd: Option<&str>) -> bool {
+    rm_in_main_checkout(cmd, cwd, RmText::Command)
+}
+
+/// The same rule on the whole line read as words, where it is not known that a word is an
+/// operand of an `rm` (`print("$(rm -rf d*)")` in a script text): a glob operand is skipped, as
+/// before, since the shell would not expand it in that text.
+fn recursive_rm_in_line_text(cmd: &str, cwd: Option<&str>) -> bool {
+    rm_in_main_checkout(cmd, cwd, RmText::Line)
+}
+
+/// [`recursive_rm_in_main_checkout`] on the words of ONE parsed `rm` command as typed: a pattern
+/// the matcher cannot read exactly counts as reaching a tracked entry.
+pub(crate) fn recursive_rm_pattern_in_main_checkout(cmd: &str, cwd: Option<&str>) -> bool {
+    rm_in_main_checkout(cmd, cwd, RmText::CommandAsTyped)
+}
+
+/// What the words handed to [`rm_in_main_checkout`] are.
+#[derive(Clone, Copy, PartialEq)]
+enum RmText {
+    /// The words of one parsed command (quoted text is already literal).
+    Command,
+    /// One parsed command's words as typed: unquoted patterns are visible.
+    CommandAsTyped,
+    /// A whole line scanned for words.
+    Line,
+}
+
+fn rm_in_main_checkout(cmd: &str, cwd: Option<&str>, text: RmText) -> bool {
     let Some(cwd) = cwd else { return false };
     let w = words(cmd);
     let ends = |x: &str| matches!(x, ";" | "&&" | "||" | "|") || x.ends_with(';');
@@ -645,13 +673,31 @@ fn recursive_rm_in_main_checkout(cmd: &str, cwd: Option<&str>) -> bool {
             let o = ungap(o).replace(['\'', '"'], "");
             // `rm -rf d*;ls`: the operand ends where the next command starts
             let o = o.split([';', '&', '|']).next().unwrap_or("");
-            // `~` at the start is the home directory; inside a word it is zsh's `pat~excluded`
-            if o.contains(['$', '{', '`']) || o.starts_with(['/', '~']) {
+            if o.is_empty() {
+                continue;
+            }
+            // `~/x` is the home directory's `x`: it is judged as that path (the main checkout may
+            // live under it). Inside a word `~` is zsh's `pat~excluded`; `~user` is not read.
+            let home_path = (o == "~" || o.starts_with("~/"))
+                .then(|| std::env::var("HOME").ok())
+                .flatten()
+                .filter(|h| h.starts_with('/'))
+                .map(|h| format!("{}{}", h.trim_end_matches('/'), &o[1..]));
+            if o.contains(['$', '{', '`'])
+                || o.starts_with('/')
+                || (o.starts_with('~') && home_path.is_none())
+            {
                 continue;
             }
             let has_glob = o.contains(['*', '?', '[']);
+            if has_glob && text == RmText::Line {
+                continue;
+            }
             let mut norm = std::path::PathBuf::new();
-            for part in std::path::Path::new(cwd).join(o).components() {
+            for part in std::path::Path::new(cwd)
+                .join(home_path.as_deref().unwrap_or(o))
+                .components()
+            {
                 match part {
                     std::path::Component::ParentDir => {
                         norm.pop();
@@ -687,7 +733,8 @@ fn recursive_rm_in_main_checkout(cmd: &str, cwd: Option<&str>) -> bool {
                     let globish = name
                         .chars()
                         .all(|c| c.is_alphanumeric() || "_.-+=@%:*?[]()|^<>!#~".contains(c));
-                    if globish
+                    if text == RmText::CommandAsTyped
+                        && globish
                         && (name.contains(['(', ')', '|', '^', '<', '>', '#', '~'])
                             || name.contains("[!")
                             || name.contains("[^")
@@ -1010,8 +1057,8 @@ fn apply_in(
     // project settings `permissions.deny` rows, an undetermined variable at a target path, and an
     // unquoted glob. Add-only: they run only on what the filter left Allow.
     if let (Decision::Allow, Some(_)) = (&resolved, cmd) {
-        if line.any(recursive_rm_in_main_checkout, recursive_rm_in_main_checkout)
-            || line.any_rm_pattern(recursive_rm_in_main_checkout)
+        if line.any(recursive_rm_in_main_checkout, recursive_rm_in_line_text)
+            || line.any_rm_pattern(recursive_rm_pattern_in_main_checkout)
         {
             return Decision::Deny(
                 "rm: a recursive rm of the main checkout's own files (cwd is the main checkout) destroys main's working tree (CLAUDE.md section 8)"

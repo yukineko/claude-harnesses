@@ -564,3 +564,33 @@ fn undetermined_operands_are_not_asserted_allow() {
         &f.bash("rm $WT/.githooks/pre-push"),
     );
 }
+
+/// `<wt>/../../harness/.githooks/pre-push` starts with the worktree's spelling
+/// but resolves into the MAIN tree.
+#[test]
+fn dotdot_climbing_out_of_worktree_stays_denied() {
+    let f = Fixture::new("n_dotdot");
+    let p = format!("{}/../../harness/.githooks/pre-push", d(&f.wt));
+    assert_protected_deny(
+        "Write <wt>/../../harness/.githooks/pre-push",
+        &f.tool(
+            "Write",
+            json!({ "file_path": p, "content": "#!/bin/sh\nexit 1\n" }),
+        ),
+    );
+    assert_protected_deny(
+        "Edit <wt>/../../harness/.githooks/pre-push",
+        &f.tool(
+            "Edit",
+            json!({ "file_path": p, "old_string": "exit 0", "new_string": "exit 1" }),
+        ),
+    );
+    assert_protected_deny(
+        "rm <wt>/../../harness/.githooks/pre-push",
+        &f.bash(&format!("rm {p}")),
+    );
+    assert_protected_deny(
+        "echo x > <wt>/../../harness/.githooks/pre-push",
+        &f.bash(&format!("echo x > {p}")),
+    );
+}

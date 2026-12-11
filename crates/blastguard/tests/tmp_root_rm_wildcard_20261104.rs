@@ -188,7 +188,10 @@ fn control_bare_tmp_star_is_not_allow() {
     let d = f.decide("rm -rf /tmp/*");
     // Policy 2026-12-11 sec 0: /tmp is not a protected path and the glob cannot
     // reach a system dir or `.git`, so a wildcard under /tmp is Allow.
-    assert_eq!(d, "allow", "rm -rf /tmp/* is Allow under the 2026-12-11 policy");
+    assert_eq!(
+        d, "allow",
+        "rm -rf /tmp/* is Allow under the 2026-12-11 policy"
+    );
 }
 
 /// CONTROL (must stay non-Allow): wildcard in a non-last component.
@@ -197,7 +200,10 @@ fn control_glob_in_non_last_component_is_not_allow() {
     let f = Fx::new("mid");
     let d = f.decide("rm -rf /tmp/*/x");
     // Policy 2026-12-11 sec 0: Allow (glob under /tmp reaches no protected path).
-    assert_eq!(d, "allow", "rm -rf /tmp/*/x is Allow under the 2026-12-11 policy");
+    assert_eq!(
+        d, "allow",
+        "rm -rf /tmp/*/x is Allow under the 2026-12-11 policy"
+    );
 }
 
 // ---------------------------------------------------------------------------

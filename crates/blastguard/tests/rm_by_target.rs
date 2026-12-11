@@ -459,3 +459,11 @@ fn control_protected_dot_claude_still_denied() {
         &f.run(&format!("rm -rf {}", f.r(".claude"))),
     );
 }
+
+#[test]
+fn not_allow_symlink_in_temp_root_pointing_at_home() {
+    let f = Fx::new("sym_tmp_home");
+    symlink(&f.home, f.tmpdir.join("x")).unwrap();
+    let out = f.run_tmp(&format!("rm -rf {}/x/", f.tmpdir.display()));
+    assert_not_allow("rm -rf $TMPDIR/x/ where x -> fake HOME", &out);
+}

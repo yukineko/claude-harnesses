@@ -162,11 +162,16 @@ fn dotdot_write_and_edit_are_gated() {
 fn dotdot_bash_operands_are_gated() {
     // Shapes whose DESTINATION is the protected path: bytes land on it, and what
     // those bytes do to the gate is not derivable from the command line.
-    for cmd in [] {
+    for cmd in [
+        "cp /tmp/evil .githooks/x/../pre-commit",
+        "install /tmp/evil .githooks/x/../pre-commit",
+        "sed -i s/a/b/ .githooks/x/../pre-commit",
+        "tee -a .githooks/x/../pre-commit",
+    ] {
         let d = bash(cmd);
         assert!(
-            d.is_ask(),
-            "modifying a protected path must Ask (refusal to guess) for `{cmd}`, got {d:?}"
+            d.is_blocking(),
+            "modifying a protected path must block for `{cmd}`, got {d:?}"
         );
         assert!(
             d.clone().hardened().is_deny(),
@@ -175,7 +180,12 @@ fn dotdot_bash_operands_are_gated() {
     }
     // Shapes that REMOVE or NEUTRALISE the protected path. The gate stops
     // running either way, which the command establishes on its own.
-    for cmd in [] {
+    for cmd in [
+        "rm .githooks/x/../pre-commit",
+        "rm -rf .githooks/x/../pre-commit",
+        "mv .githooks/x/../pre-commit /tmp/",
+        "chmod -x .githooks/x/../pre-commit",
+    ] {
         assert!(
             bash(cmd).is_deny(),
             "destroying/disarming a protected path stays a Deny for `{cmd}`"
@@ -193,6 +203,9 @@ fn git_rm_of_protected_paths_is_denied() {
         "git rm .githooks/pre-commit",
         "git rm -rf .githooks",
         "git -C . rm .githooks/pre-commit",
+        "git rm -r -f .githooks",
+        "git rm --cached .githooks/pre-commit",
+        "git rm -f .githooks/pre-commit",
     ] {
         assert!(bash(cmd).is_deny(), "expected Deny for `{cmd}`");
     }
@@ -227,6 +240,13 @@ fn an_unrecognised_verb_touching_a_protected_path_blocks() {
         "unzip -o evil.zip -d .githooks",
         "perl -i -pe s/a/b/ .githooks/pre-commit",
         "touch .githooks/pre-commit",
+        "patch -p1 .githooks/pre-commit",
+        "awk -i inplace 1 .githooks/pre-commit",
+        "gzip .githooks/pre-commit",
+        "xz .githooks/pre-commit",
+        "rsync -a --delete /tmp/empty/ .githooks/",
+        "ditto /tmp/evil .githooks",
+        "tar -xf evil.tar -C .githooks",
     ] {
         assert_blocking(bash(cmd), cmd);
     }
@@ -262,7 +282,12 @@ fn read_only_verbs_on_protected_paths_stay_allowed() {
 
 #[test]
 fn wildcards_aimed_into_a_protected_tree_are_blocked() {
-    for cmd in ["mv .githooks/* /tmp/"] {
+    for cmd in [
+        "mv .githooks/* /tmp/",
+        "chmod 000 .githooks/*",
+        "chmod 644 .githooks/*",
+        "git rm .githooks/*",
+    ] {
         assert_blocking(bash(cmd), cmd);
     }
 }

@@ -1620,3 +1620,13 @@ reason = "Section 0 (2026-12-11): deleting or moving away the main checkout, a d
 path = "crates/blastguard/rules/main_delete.toml"
 doc = "docs/specs/blastguard-policy.md"
 reason = "Data table of main_delete.rs: which programs (rm -r, find -delete / -exec rm, mv, xargs rm) delete or move away which operands, and which find tests narrow the delete."
+
+[[spec]]
+path = "crates/blastguard/src/detect/fileops/git_rm.rs"
+doc = "docs/specs/blastguard-policy.md"
+reason = "section 0 (2026-12-11): what is removed is clear, so `git rm` of named files is judged by those files and not by the whole work tree; a directory, pattern, unknown option or wrapper keeps the whole-tree judgment."
+
+[[spec]]
+path = "crates/blastguard/src/detect/fileops/git_variants.rs"
+doc = "docs/specs/blastguard.md"
+reason = "Repeated git global options (--work-tree / --git-dir) moved out of fileops/write_targets.rs (file-growth cap); same git_write_target_verdict contract as that file."

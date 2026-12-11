@@ -88,6 +88,18 @@
   interpreter そのもの（`uv run` 越しを含む）のときだけ本文を読む。パスが書いてあるだけでは
   Deny しない。値の決まらないオペランドと、上限を超える長さの
   プログラムは Allow（読まない）。`.git` や `git check-ignore` が読めない・答えないときは Deny。
+- main checkout の規則（`bulk_discard_in_main` / `recursive_rm_in_main_checkout` /
+  `worktree_remove_names_main` / `runs_in_main_checkout`、行の分解は `src/mission_line.rs`）は、
+  **構文解析した各コマンドの語**で判定する。引用符で囲んだ引数は 1 語のまま扱い（`grep 'rm -rf docs'`
+  の中身は `rm` ではない）、コメントと、`cat` / `tee` / `git commit -F -` など書き出し・表示だけの
+  コマンドに渡す heredoc の本文は、実行されない文字列（データ）として判定しない。
+  行の生の字面（引用符・括弧を空白とみなして）もあわせて判定するのは、文字列が実行されうるときだけ:
+  構文解析できない、コマンド置換（`` ` ``・`$(`・`<(`・`>(`）、`..` を含むパス、シェル・`eval`・
+  `source`・`xargs`・`ssh`・`find -exec`・`env -S`・`git -c` / `git config` など文字列を実行する語
+  （`env` や `sudo` 越しを含む）、コマンド語が決まらない行、スクリプトファイルの実行、`cat` 系以外に
+  渡す heredoc。interpreter（python・perl・node・awk・sed など）だけがあるときは従来どおり生の字面を
+  見る。実行されうるか分からないときは Deny のまま。パイプ・`&`・グループで `cd` が効かない
+  かもしれないときは、各コマンドを payload の cwd でも判定する（字面全体ではなく、コマンド単位）。
 - hook 自身の故障・panic は Deny のまま。
 
 ### 撤回された旧記述（逐語を残す）

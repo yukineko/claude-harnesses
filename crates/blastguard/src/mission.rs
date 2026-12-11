@@ -149,6 +149,19 @@ const KEEP_SRC_REASON_PREFIXES: &[(&str, Principle)] = &[
 ];
 
 /// Words of a git push command, quote-stripped.
+/// Stands for whitespace inside one word of a per-command text ([`crate::mission_line`]), so a
+/// quoted argument is not split into several words. [`ungap`] restores it where a word is a path.
+pub(crate) const WORD_GAP: char = '\u{1}';
+
+fn ungap(w: &str) -> String {
+    w.replace(WORD_GAP, " ")
+}
+
+/// [`words`] with [`WORD_GAP`] back to a space: for rules that read a word as a path.
+fn path_words(cmd: &str) -> Vec<String> {
+    words(cmd).iter().map(|w| ungap(w)).collect()
+}
+
 fn words(cmd: &str) -> Vec<String> {
     cmd.split_whitespace()
         .map(|w| {
@@ -370,7 +383,7 @@ fn bulk_discard_in_main(cmd: &str, cwd: Option<&str>) -> bool {
 /// `git worktree remove [-f] <path>` where `<path>` is a main checkout (its `.git`
 /// is a directory). Unresolvable operands are not main (Allow).
 fn worktree_remove_names_main(cmd: &str, cwd: Option<&str>) -> bool {
-    let w = words(cmd);
+    let w = path_words(cmd);
     let Some(i) = w.iter().position(|x| x == "worktree") else {
         return false;
     };
@@ -437,6 +450,8 @@ fn recursive_rm_in_main_checkout(cmd: &str, cwd: Option<&str>) -> bool {
             continue;
         }
         for o in operands {
+            let o = ungap(o);
+            let o = o.as_str();
             if o.contains(['$', '*', '?', '[', '{', '~', '`']) || o.starts_with('/') {
                 continue;
             }
@@ -483,7 +498,7 @@ fn recursive_rm_in_main_checkout(cmd: &str, cwd: Option<&str>) -> bool {
 /// i.e. is the nearest enclosing `.git` a directory (a linked worktree has a `.git` file)?
 /// Unresolvable -> false (Allow: "宛先が解決できないときは Allow").
 fn runs_in_main_checkout(cmd: &str, cwd: Option<&str>) -> bool {
-    let w = words(cmd);
+    let w = path_words(cmd);
     let base = cwd.map(std::path::PathBuf::from);
     let dir = match w.iter().position(|x| x == "-C") {
         Some(i) => match (w.get(i + 1), base) {

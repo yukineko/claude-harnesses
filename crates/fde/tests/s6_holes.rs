@@ -246,6 +246,24 @@ impl Fx {
             "tool_response": {"questions": qs, "answers": {q: answer}, "annotations": {}}
         });
         if let Some(ti) = tool_input {
+            // fde-fix1 R3: a real call (questions, no answers) comes with the
+            // transcript line that proves the model wrote no answers.
+            let is_call = ti
+                .get("questions")
+                .and_then(Value::as_array)
+                .is_some_and(|a| !a.is_empty());
+            let has_answers = ti
+                .get("answers")
+                .and_then(Value::as_object)
+                .is_some_and(|a| !a.is_empty());
+            if is_call && !has_answers {
+                let tpath = self.spec_dir.path.join("holes-transcript.jsonl");
+                let line = json!({"type":"assistant","message":{"role":"assistant","content":[
+                    {"type":"tool_use","id":"toolu_S6","name":"AskUserQuestion","input": ti.clone()}]}});
+                std::fs::write(&tpath, format!("{line}\n")).unwrap();
+                p["transcript_path"] = json!(tpath);
+                p["tool_use_id"] = json!("toolu_S6");
+            }
             p["tool_input"] = ti;
         }
         p

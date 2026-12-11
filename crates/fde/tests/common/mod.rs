@@ -313,8 +313,18 @@ impl Engagement {
     }
 
     /// `fde begin --spec SPEC` from the root; asserts exit 0.
+    ///
+    /// fde-fix1 R2: `begin` rejects a spec it cannot read (odd ids, zero
+    /// requirements, ...). The fixtures that need such a spec downstream
+    /// (ratify / verify / deliver read it later) register a good spec first,
+    /// swap the real bytes in, and ratify (spec A11). The swap keeps the
+    /// fixture identical before and after the implementation.
     pub fn begin(&self) {
+        let real = std::fs::read(&self.spec).expect("fixture spec readable");
+        let good = spec_toml("begin-good", &[("R1", "first")]);
+        std::fs::write(&self.spec, good).expect("write the good spec");
         let out = self.fde(&["begin", "--spec", self.spec_str()]);
+        std::fs::write(&self.spec, real).expect("swap the real spec back in");
         assert_eq!(
             code(&out),
             Some(0),

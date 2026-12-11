@@ -302,7 +302,13 @@ impl Fx {
     /// A human's approval of the final confirmation, exactly as the real hook
     /// payload carries it (answers only in `tool_response`).
     fn human_accepts(&self) {
-        self.ask_record(&self.payload_for(&self.accept_question(), ACCEPT));
+        // fde-fix1 R3: a transcript proves the model's own call had no answers.
+        let mut p = self.payload_for(&self.accept_question(), ACCEPT);
+        let original = json!({"questions": p["tool_input"]["questions"].clone()});
+        let t = self.write_transcript("toolu_ACCEPT_REAL", original);
+        p["transcript_path"] = json!(t.to_str().unwrap());
+        p["tool_use_id"] = json!("toolu_ACCEPT_REAL");
+        self.ask_record(&p);
     }
 
     /// `tool_input.answers` filled in (as Claude Code does with the human's

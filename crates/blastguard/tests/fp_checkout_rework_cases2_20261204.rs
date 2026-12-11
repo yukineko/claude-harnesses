@@ -5,7 +5,9 @@
 //! these as Allow although git writes into a protected hooks dir or the repo
 //! cannot be determined:
 //!
-//!  (cases 1, 2, 3, 5 removed 2026-12-11: policy section 0 allows `git checkout -- <path>` / `git restore` of any path)
+//!  (cases 1, 3, 5 removed 2026-12-11: `git checkout -- <path>` / `git restore` in a linked worktree are Allow, policy section 0;
+//!   restore into gate paths of the MAIN checkout stays Deny, so case 2 is anchored to the main checkout)
+//!  2 `git restore -smain <hooks file>` (attached -s) in the main checkout: non-Allow
 //!  4 `git --git-dir=/missing checkout f`
 //!  Controls (must stay Allow): `git restore -S src/lib.rs`,
 //!  `git checkout -- src/lib.rs` (clean), `git checkout -- hooks/x`
@@ -89,6 +91,10 @@ impl Fx {
     fn root(&self) -> PathBuf {
         self.wt.clone()
     }
+    /// the main checkout
+    fn main_root(&self) -> PathBuf {
+        self.base.join("main")
+    }
 }
 
 /// (decision, reason) — decision is "allow" when the hook prints nothing.
@@ -146,6 +152,20 @@ fn non_allow(fx: &Fx, cwd: &PathBuf, cmd: &str) {
 fn is_allow(fx: &Fx, cwd: &PathBuf, cmd: &str) {
     let (d, r) = verdict(fx, cwd, cmd);
     assert!(d == "allow", "`{cmd}` must be Allow; got {d}: {r}");
+}
+
+// ---- 2 ----------------------------------------------------------------------
+
+#[test]
+fn k2_restore_attached_short_source_is_non_allow() {
+    let fx = Fx::new();
+    // Anchored to the main checkout: restoring into a gate path of the main
+    // checkout is Deny (policy section 0). In a linked worktree it is Allow.
+    non_allow(
+        &fx,
+        &fx.main_root(),
+        "git restore -smain crates/foo/hooks/hooks.json",
+    );
 }
 
 // ---- 4 ----------------------------------------------------------------------

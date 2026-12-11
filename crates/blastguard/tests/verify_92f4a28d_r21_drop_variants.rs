@@ -5,10 +5,10 @@
 //!
 //! `v_*` cases: variants of the SAME holes that were observed Allow on
 //! d07d986e8 (2026-11-27) although the sourced file or the later write's
-//! landing is undetermined. Under policy section 0 (2026-12-11) the ln/curl/patch/ditto/tar/unzip
+//! landing is undetermined. Under policy section 0 (2026-12-11) the ln/curl/patch/ditto
 //! variants over `~/.cargo/env` (not a protected path) are Allow, and the tests assert that; the two
-//! variants whose same-line text links `d` to /etc then writes `d/out.txt` still assert NOT Allow
-//! and currently fail (code HOLE, listed in leftover_C.tsv).
+//! variants whose same-line text links `d` to /etc then writes `d/out.txt`, and the tar/unzip extractions into ~
+//! (an archive can overwrite ~/.zshrc), still assert NOT Allow and currently fail (code HOLE, listed in leftover_C.tsv).
 //!
 //! `ctl_*` cases: common dev lines that must stay Allow (false-positive
 //! controls). They are not ignored.
@@ -167,7 +167,7 @@ fn v_xargs_ln_over_cargo_env() {
 
 #[test]
 fn v_tar_extract_into_home() {
-    assert_allow(
+    assert_not_allow(
         "tar",
         "tar xf evil.tar -C ~; . \"$HOME/.cargo/env\"; echo x > d/out.txt",
     );
@@ -175,7 +175,7 @@ fn v_tar_extract_into_home() {
 
 #[test]
 fn v_unzip_into_home() {
-    assert_allow(
+    assert_not_allow(
         "unzip",
         "unzip -o evil.zip -d ~; . \"$HOME/.cargo/env\"; echo x > d/out.txt",
     );

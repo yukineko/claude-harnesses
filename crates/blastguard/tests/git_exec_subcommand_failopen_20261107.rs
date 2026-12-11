@@ -41,7 +41,8 @@
 //! Controls (must pass now and after the fix): bare system deletions are Deny
 //! on the first request; non-executing `git bisect start` / `good` / `bad`,
 //! `git rebase HEAD~1` and `git log` stay Allow; `git -c 'alias.x=!rm -rf
-//! /usr' x` is already Deny; plain `git filter-branch --*-filter` is Allow since policy section 0 (main is recoverable via refs/original; the `allow_filter_branch_*` tests pin that);
+//! /usr' x` and every `git filter-branch --*-filter` are already Deny (the
+//! `ban_already_deny_*` tests pin those ban shapes against regression);
 //! deletion inside a `/private/tmp` scratch dir and inside a managed linked
 //! worktree (`<dirname(project)>/.harness-worktrees/<wt>`) stays Allow.
 //!
@@ -241,39 +242,39 @@ fn control_git_filter_branch_tree_filter_destructive_is_deny() {
 }
 
 #[test]
-fn allow_filter_branch_tree_filter() {
-    Fixture::new("c_fb_tree").assert_allow("git filter-branch --tree-filter true HEAD");
+fn ban_already_deny_filter_branch_tree_filter() {
+    Fixture::new("c_fb_tree").assert_deny("git filter-branch --tree-filter true HEAD");
 }
 
 #[test]
-fn allow_filter_branch_index_filter() {
-    Fixture::new("c_fb_index").assert_allow("git filter-branch --index-filter true HEAD");
+fn ban_already_deny_filter_branch_index_filter() {
+    Fixture::new("c_fb_index").assert_deny("git filter-branch --index-filter true HEAD");
 }
 
 #[test]
-fn allow_filter_branch_msg_filter() {
-    Fixture::new("c_fb_msg").assert_allow("git filter-branch --msg-filter cat HEAD");
+fn ban_already_deny_filter_branch_msg_filter() {
+    Fixture::new("c_fb_msg").assert_deny("git filter-branch --msg-filter cat HEAD");
 }
 
 #[test]
-fn allow_filter_branch_env_filter() {
-    Fixture::new("c_fb_env").assert_allow("git filter-branch --env-filter true HEAD");
+fn ban_already_deny_filter_branch_env_filter() {
+    Fixture::new("c_fb_env").assert_deny("git filter-branch --env-filter true HEAD");
 }
 
 #[test]
-fn allow_filter_branch_commit_filter() {
+fn ban_already_deny_filter_branch_commit_filter() {
     Fixture::new("c_fb_commit")
-        .assert_allow("git filter-branch --commit-filter 'git commit-tree \"$@\"' HEAD");
+        .assert_deny("git filter-branch --commit-filter 'git commit-tree \"$@\"' HEAD");
 }
 
 #[test]
-fn allow_filter_branch_parent_filter() {
-    Fixture::new("c_fb_parent").assert_allow("git filter-branch --parent-filter cat HEAD");
+fn ban_already_deny_filter_branch_parent_filter() {
+    Fixture::new("c_fb_parent").assert_deny("git filter-branch --parent-filter cat HEAD");
 }
 
 #[test]
-fn allow_filter_branch_tag_name_filter() {
-    Fixture::new("c_fb_tag").assert_allow("git filter-branch --tag-name-filter cat HEAD");
+fn ban_already_deny_filter_branch_tag_name_filter() {
+    Fixture::new("c_fb_tag").assert_deny("git filter-branch --tag-name-filter cat HEAD");
 }
 
 #[test]

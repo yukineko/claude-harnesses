@@ -1,0 +1,125 @@
+[spec]
+id = "fde-n456"
+title = "fde: env lifecycle (N4), honest sandbox scope (N5), run driver (N6)"
+status = "draft"
+provenance_commit = "6f647164a"
+date = "2026-12-11"
+canon = ["docs/DESIGN-fde-autonomous-run.md"]
+
+[[requirement]]
+id = "R1"
+statement = "N4: target.toml の [env] セクション(up / ready / reset、任意、シェルコマンド文字列、特定ツール非依存)を fde evidence red|green|pass が CMD の前に実行する。実行位置は evidence の precondition(批准・要件検査)を通過した後、HEAD/dirty 観測の前。順序は reset(あれば) → up → ready(成功までリトライ)。ready が無ければ up の成功だけで進む。env の失敗(reset/up の非0・spawn 失敗・シグナル・1コマンドあたりの上限時間超過、ready のリトライ尽き、[env] のパース不能・型誤り、ready_retries < 1)はすべて CMD を実行せず何も記録せず exit 2 とし、stderr に固定接頭辞 `fde: env-not-ready:` を出す。[env] 無しの target は従来どおり。env を実行したこと(コマンド文字列と『閉じ込めの外で実行』)は evidence 記録に残り、env 実行または confinement=outside の記録があるとき report は「閉じ込めの外の書き込みは fde の state dir にも届きうるため、ledger の完全性は fde が保証しない」と明記する。"
+acceptance = [
+  "[env] 無しの target では従来の evidence red/green の挙動が変わらない",
+  "env.ready が最初の数回失敗し後で成功する場合、リトライ後に CMD が実行され記録される",
+  "env.ready が規定回数失敗し続けると exit 2、stderr に `fde: env-not-ready:`、CMD は実行されず ledger は不変",
+  "reset → up → ready の実行順が観測可能な痕跡で確認できる",
+  "env.reset または env.up が非0なら CMD を実行せず exit 2",
+  "env コマンドが上限時間を超えたら exit 2(ハングしない)",
+  "ready_retries=0、[env] の型誤り、[env] を含む target.toml のパース不能は exit 2 で、『env 無し』に倒れない",
+  "未批准または precondition 違反のとき env は一切実行されない",
+  "env を実行した evidence 記録に、env のコマンドと『閉じ込めの外』が残り、fde report の別節に出る",
+  "env 実行または confinement=outside の記録があるとき、report が ledger の完全性を fde が保証しない旨を明記する",
+]
+canon = ["docs/DESIGN-fde-autonomous-run.md#N4"]
+falsifiable = true
+
+[[requirement]]
+id = "R2"
+statement = "N5: target.toml の [sandbox] extra_write_paths(絶対パス配列)を evidence の閉じ込め(Linux bwrap、macOS は sandbox-exec profile)の書き込み許可に追加する。相対パスは exit 2、存在しないパスは除外、正規化後に state dir・その祖先・その配下を指すものは exit 2。CMD が閉じ込めの外で書き込みうる語(既定 docker / podman / docker-compose、[sandbox] outside_commands で追加)を含む場合、evidence 記録に confinement=outside、含まない場合は confinement=undetected(『内側と断言しない』)を残す。fde report は outside が1件でもあれば「閉じ込めの外で書き込む」を、常に『検出は CMD テキストの語による。間接的な呼び出しは検出しない』という保証範囲を明記する。ledger は schema 3 に上げ、schema 2 の読み込みは可、confinement を持たない旧記録は report で『不明』と表示し inside/outside と断定しない。"
+acceptance = [
+  "extra_write_paths の存在するパスへ CMD が書け、指定していないパスには書けない",
+  "extra_write_paths の相対パスは exit 2、存在しないパスは除外される",
+  "extra_write_paths が state dir・その祖先・その配下を指すと exit 2",
+  "CMD が docker を含む場合 confinement=outside、含まない場合 confinement=undetected が記録される",
+  "outside が1件でもあれば report に「閉じ込めの外で書き込む」が出る",
+  "report は常に検出範囲(CMD テキストの語、間接呼び出しは検出しない)を明記し、undetected を『閉じ込めの内側』と書かない",
+  "outside_commands に追加した語も検出される",
+  "schema 2 の ledger が読め、confinement を持たない旧記録が report で『不明』と表示される",
+]
+canon = ["docs/DESIGN-fde-autonomous-run.md#N5"]
+falsifiable = true
+
+[[requirement]]
+id = "R3"
+statement = "N6: 失敗時の自律解決のための決定論的 driver。`fde run next [TARGET]` は verify/report と同じ判定を流用し、要件ごとの phase(begin / ratify / red / green / report)と全体の phase(最も手前の段階。spec 変更後は ratify)を JSON で返す。判定不能(ledger 破損・履歴規則の判定不能等)は exit 2 で phase を返さない。`fde run classify --req <ID> --exit-code N --output-file F [TARGET]` の --exit-code は fde evidence の終了コード、--output-file は fde evidence の stdout/stderr を採取したファイル。分類は評価順に: (1) `fde: env-not-ready:` を含む → env (2) `fde: spec-signal:` を含む → spec (3) `fde: harness:` を含む → harness (4) exit 2 で上記いずれの固定接頭辞も無い → undetermined (5) コンパイルエラー・assertion 失敗の語 → impl (6) それ以外 → undetermined。fde evidence は次の失敗に固定接頭辞を stderr に出す: spec-signal = 批准済み spec のパース不能・--req が spec 外・批准後の spec 変更、harness = bwrap/sandbox-exec の preflight 失敗・private TMPDIR の作成失敗。fde evidence は終了コードが期待と食い違ったとき CMD の stdout と stderr の末尾(上限 16KB、仮定 A7)を、固有の区切り行 `fde: cmd-output-begin` と `fde: cmd-output-end` で囲んで自分の stderr に転送する。転送する CMD 出力の全行の先頭に固定の前置き `fde: | ` を必ず付ける(CMD 自身が前置きや区切りや接頭辞に見える文字列を出しても、その行は前置きが付くので CMD 出力として扱われる)。classify は、前置きの付いていない行だけを fde 自身の行として (1)〜(3) の対象にし、(5) の impl パターンは前置きの付いた行(前置きを除いた本文)だけを見る。区切り行は補助で、前置きの付かない行に begin/end 以外の内容が現れる・begin と end が対応しない場合は undetermined。classify の JSON は class・action に加え、一致したパターンID・一致した出力行の逐語・class=harness のとき改訂対象(パターン表上の該当マーカー)を含む。シグネチャは (req, class, 一致パターンID, exit code)。同一シグネチャの連続3回で action=shrink、undetermined は shrink にせず ask。成功の記録(`fde run classify --success --req <ID>` または evidence の GREEN/PASS 成功)と epoch(再批准)でカウンタがリセットされる。回数は state dir に永続する。gate は批准前でも単独の `fde run next [TARGET]` だけを許可する(classify は state を書くため許可しない)。"
+acceptance = [
+  "未 begin は phase=begin、begin 済み未批准は ratify、批准済みで RED 無しは red、RED 済み GREEN 無しは green、全要件完了は report を返す",
+  "要件ごとに状態が混在するとき全体 phase は最も手前の段階になる",
+  "ledger が壊れている等の判定不能では run next は exit 2 で phase を返さない",
+  "spec が批准後に変わると phase=ratify",
+  "classify は、実際の `fde evidence` の出力(合成ファイルではなく)を渡して検査する: env-not-ready は env、spec パース不能の実出力は spec、TMPDIR を書き込めないディレクトリにして実行した fde evidence の実出力(private TMPDIR の作成失敗)は harness(bwrap が無い経路は実バイナリでは再現できないので、接頭辞が出ることだけを cfg(test) の seam を使う tests 外のコードパスではなく、観測できる範囲=TMPDIR 経路で検査し、bwrap 不在経路は未観測と report に記す)、exit 2 で接頭辞無しは undetermined、stdout に assertion を出して失敗する CMD の GREEN 失敗は impl",
+  "CMD が stdout に `fde: env-not-ready:` や `fde: harness:` を出して GREEN に失敗した場合、classify の class は env でも harness でもない(impl か undetermined)",
+  "CMD が `fde: cmd-output-end`、`fde: env-not-ready: x`、`fde: cmd-output-begin` の3行を順に出して GREEN に失敗しても class は env にならない(impl か undetermined)",
+  "区切りが壊れた出力(begin のみ・入れ子)は undetermined",
+  "classify の JSON に一致パターンID・一致した出力行の逐語が含まれ、harness のとき改訂対象が含まれる",
+  "同一シグネチャ3回で shrink。A,B,A と交互なら shrink にならない。成功を挟む・再批准するとリセットされる",
+  "class=undetermined が3回続いても shrink ではなく ask",
+  "回数は state dir に永続され別プロセスでも継続する",
+  "gate は批准前の単独 `fde run next` を allow し、`fde run classify` と連結・リダイレクト付きの形は deny する",
+]
+canon = ["docs/DESIGN-fde-autonomous-run.md#N6"]
+falsifiable = true
+
+[[requirement]]
+id = "R4"
+statement = "S4 整合: target.toml に [env] がある、または [sandbox] outside_commands が設定されている target(=閉じ込めの外へ書きうる target)では、`fde ratify --delegated` を拒否する(人間の批准とする)。許可は、[env] があれば [env].allow_delegated、outside_commands があれば [sandbox].allow_delegated が、それぞれ真偽値の true のときだけ(両方あれば両方必要。型誤り・未知の値は拒否)。さらに、委任批准された epoch で既定検出語(docker 等)により confinement=outside となる CMD の evidence 記録は、人間の allow_delegated(いずれかのセクションの true)が無い限り拒否する(exit 2、何も記録しない)。"
+acceptance = [
+  "[env] を持つ target.toml では --delegated が exit 非0で拒否され何も書かれない",
+  "outside_commands を持つ target.toml でも同様に拒否される",
+  "[env] と outside_commands の両方があり片方だけ true は拒否、文字列の \"true\" は拒否",
+  "allow_delegated = true があるときに限り従来の条件のもとで成功する",
+  "委任批准された target で docker を含む CMD の evidence は(allow_delegated が無ければ)exit 2 で記録されない",
+  "[env] 無し・outside_commands 無しの target では従来どおり(回帰しない)",
+]
+canon = ["docs/DESIGN-fde-autonomous-run.md#S4"]
+falsifiable = true
+
+[[assumption]]
+id = "A1"
+statement = "target.toml は N2 で導入済みの <state_dir>/targets/<key>/target.toml を同一ファイルとして拡張する(新ファイルを作らない)"
+basis = "docs/DESIGN-fde-autonomous-run.md N2/N4/N5 がいずれも「target 設定」と書く。N2 実装が既にこのパスを読む"
+reversible = true
+blocking = false
+
+[[assumption]]
+id = "A2"
+statement = "env の up/ready/reset は閉じ込めの外で実行する。人間が批准した場合も、批准後に env が参照する target 内ファイルは model が変更でき、それは閉じ込めの外で実行されうる。fde はこれを防げないので、実行した事実と「ledger の完全性は保証しない」を evidence と report に残し(R1)、[env] を持つ target は既定で委任批准できない(R4)"
+basis = "DESIGN N4『特定のツールに依存させない』、F5/F7: docker は bwrap の外で動く。検証者 F2/F12 の指摘に対し、制限側(既定で委任しない)で解消"
+reversible = true
+blocking = false
+
+[[assumption]]
+id = "A3"
+statement = "ready のリトライ既定は 30 回・間隔 2 秒、env コマンド1つの上限時間の既定は 300 秒(env.ready_retries / ready_interval_secs / timeout_secs で上書き可。ready_retries<1 は exit 2)"
+basis = "F5: 起動から ready まで約 25 秒。DESIGN は『リトライ付き』のみ規定し回数は未規定"
+reversible = true
+blocking = false
+
+[[assumption]]
+id = "A4"
+statement = "分類は exit code・固定マーカー・出力の語による決定論的パターンで行い LLM は使わない。spec 分類は自由文の語ではなく fde 自身の決定論的シグナルだけで行う。未知は undetermined"
+basis = "CLAUDE.md §3: 判定不能は推測せず制限側。検証者 F14"
+reversible = true
+blocking = false
+
+[[assumption]]
+id = "A5"
+statement = "driver は決定論の段階判定・失敗分類・回数管理のみを担い、condukt への差し戻しや backlog 起票は呼び出し側(skill 手順)が action に従って行う。action を実行した記録は fde の state には残さない(通し管理の検査は fde の範囲外)"
+basis = "SKILL: 実装は condukt に委譲。fde は hook/ledger バイナリで agent を起動しない。検証者 F17 の指摘を制約として明記"
+reversible = true
+blocking = false
+
+[[assumption]]
+id = "A6"
+statement = "ledger の schema 3 への更新は、旧 fde が新 ledger を読むと判定不能になる(ロールバック時は人間が ledger を forget する)ことを許容する。可逆性は『worktree 内のコード変更は git で戻せる』ことで担保し、ledger は証跡であり target の成果物ではない"
+basis = "evidence.rs の deny_unknown_fields と schema 判定(検証者 F8)。判定不能は制限側に倒れるので fail-open にならない"
+reversible = true
+blocking = false
+
+[[assumption]]
+id = "A7"
+statement = "fde evidence が失敗時に stderr へ転送する CMD 出力の上限は stdout・stderr それぞれ末尾 16KB とする"
+basis = "現状は stderr の先頭 400 文字のみ(evidence.rs)で classify の入力として不足。上限値は DESIGN に規定が無い。値は後から変えられる"
+reversible = true
+blocking = false

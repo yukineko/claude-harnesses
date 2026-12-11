@@ -1,0 +1,15 @@
+{
+  "decision": "ratify",
+  "author": "orchestrator-sonnet-5-5",
+  "verifier": "verifier-opus",
+  "rationale": "5 ラウンドの敵対的検証(別モデル opus)。第1版は revise(F1-F17: blocking 欠落で委任批准が成立しない、env の閉じ込め外実行、分類矛盾、判定不能が前進と読まれる経路など)。第2-4版で F2/F12/F15/F18/F20/F21/N1/N2 を含め全て spec 修正で解消し、第5版で検証者が全指摘の解消を改訂後 spec の逐語引用で確認し decision=ratify。A1-A7 は reversible=true, blocking=false。人間への Ask 事項(不可逆・外部仕様確定・解消不能な矛盾)は残っていない。",
+  "findings": [
+    {"id": "F1", "claim": "仮定に blocking が無く委任批准が判定不能になる", "evidence_quote": "crates/fde/src/delegate.rs:23-27 A missing statement / blocking ... is undetermined", "status": "REFUTED", "refutation_evidence": "第2版以降 fde-n456.toml の A1-A7 は全て blocking = false を持つ。delegate.rs の Assumption は deny_unknown_fields が無い"},
+    {"id": "F2", "claim": "A2: 人間批准でも批准後に env 参照ファイルを model が書き換え閉じ込め外で実行されうる。ledger 完全性の保証が report に無い", "evidence_quote": "gate.rs:78-80 every one whose crate::ratify::status is Ratified is out of the question", "status": "REFUTED", "refutation_evidence": "第3版 A2 と R1 に『ledger の完全性は fde が保証しない』の明記と acceptance を追加。検証者が第3版で解消を確認"},
+    {"id": "F12", "claim": "既定検出語(docker)を使う target が委任批准を素通りする", "evidence_quote": "DESIGN-fde-autonomous-run.md:18 可逆かどうか判定できない target は、人間の批准のまま", "status": "REFUTED", "refutation_evidence": "R4 に委任批准下の confinement=outside 記録の拒否(allow_delegated 無しは exit 2)と acceptance を追加。第3版で確認"},
+    {"id": "F15", "claim": "fde evidence は stderr 先頭400文字しか出さず classify の入力が不足", "evidence_quote": "evidence.rs:1295 take(400)", "status": "REFUTED", "refutation_evidence": "R3 に stdout/stderr 末尾16KB の転送(A7)と実出力での acceptance を追加。第3版で確認"},
+    {"id": "F18", "claim": "exit 2 の undetermined が spec/harness 分類を先取りし固定マーカーが無い", "evidence_quote": "evidence/bwrap.rs:21-23", "status": "REFUTED", "refutation_evidence": "R3 に固定接頭辞 fde: env-not-ready: / spec-signal: / harness: と評価順を定義。第3版で確認"},
+    {"id": "N1", "claim": "転送した CMD 出力から固定接頭辞/区切りを偽装され誤分類される", "evidence_quote": "R3 第4版 固有の区切り行 fde: cmd-output-begin ... で囲んで転送", "status": "REFUTED", "refutation_evidence": "第5版 R3: 転送する CMD 出力の全行に fde: | を前置きし、classify は前置きの無い行だけを fde の行として扱う。注入手順の acceptance を追加。第5版で確認"},
+    {"id": "N2", "claim": "bwrap が無い実出力で harness を検査する acceptance は実バイナリで観測できない", "evidence_quote": "evidence.rs:118-121 The path where bwrap is absent is not observed", "status": "REFUTED", "refutation_evidence": "TMPDIR を書き込めないディレクトリにする経路(evidence.rs:816/832-833 make_private_tmp)で観測可能にし、bwrap 不在経路は未観測と report に記す。第4版で確認"}
+  ]
+}

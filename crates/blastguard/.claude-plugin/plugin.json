@@ -1,6 +1,6 @@
 {
   "name": "blastguard",
-  "version": "0.2.1577",
+  "version": "0.2.1578",
   "description": "PreToolUse hook that denies only Bash commands and file operations that may harm the system (policy: docs/specs/blastguard-policy.md), as a single self-contained Rust binary.",
   "author": {
     "name": "yukineko"

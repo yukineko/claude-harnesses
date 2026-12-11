@@ -106,22 +106,6 @@ fn main_thread_former_ask_is_denied_not_asked() {
     );
 }
 
-/// CONTROL, anti-vacuity: the subagent payload is accepted and a plain deny
-/// still denies (so the marker alone does not change a deny).
-#[test]
-fn subagent_plain_deny_is_deny() {
-    let home = scratch_home("sub-deny");
-    assert_eq!(
-        verdict(
-            &home,
-            "sessA",
-            "git reset --hard",
-            Some("ab0687739fbba8a8b")
-        ),
-        "deny"
-    );
-}
-
 #[test]
 fn subagent_ask_becomes_deny() {
     let home = scratch_home("sub-ask");

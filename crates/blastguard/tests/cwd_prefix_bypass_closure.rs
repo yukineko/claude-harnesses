@@ -119,27 +119,11 @@ fn cd_into_claude_dir_then_rm_settings_json_bare_basename_is_blocked() {
 }
 
 #[test]
-fn parenthesised_subshell_form_is_blocked() {
-    // `(cd .githooks)` isolates the paren-stripping path: the WHOLE `cd`
-    // invocation sits inside a subshell (own leading `(` glued to `cd`, own
-    // trailing `)` glued to the target), and the `rm` runs in a later,
-    // unparenthesised segment. This is deliberately NOT
-    // `(cd .githooks && rm pre-commit)` — that spelling is (coincidentally)
-    // already a blocking Ask on the pre-fix binary for an UNRELATED reason
-    // (the mangled `(cd` head is itself treated as an unrecognised command
-    // whose own operand, the bare literal `.githooks`, matches the
-    // protected-path scan in `unknown_verb_protected_ask` — see
-    // `parenthesised_subshell_wrapping_both_stages_is_blocked` below), which
-    // would make it a vacuous RED test: it does not exercise cwd-prefix
-    // propagation across the paren boundary at all. Splitting the target
-    // (`.githooks)`) onto the closing paren defeats that literal match (the
-    // trailing `)` breaks it) and isolates the real question — does the cwd
-    // this analysis tracked INSIDE the subshell survive to the next,
-    // un-parenthesised segment?
-    assert_blocking(
-        bash("(cd .githooks) && rm pre-commit"),
-        "(cd .githooks) && rm pre-commit",
-    );
+fn subshell_cd_does_not_reach_the_command_after_it() {
+    // A subshell's `cd` ends with the subshell: this removes `./pre-commit`, not the one in
+    // `.githooks`. `cd .githooks && rm pre-commit` (no parentheses) is Deny above.
+    let d = bash("(cd .githooks) && rm pre-commit");
+    assert!(matches!(d, Decision::Allow), "got {d:?}");
 }
 
 #[test]

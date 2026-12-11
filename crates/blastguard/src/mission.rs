@@ -134,6 +134,9 @@ pub const KEEP: &[(&str, Principle)] = &[
     ("fileops-truncate-unconfined", Principle::Main),
     ("fileops-dd-of-write", Principle::Main),
     ("fileops-copy-dest-deny", Principle::Main),
+    // git's `ext::<command>` transport runs the command the URL names; only that shape of the
+    // exec ban is the mission's (the other exec shapes keep their embedded-command verdicts).
+    ("git-exec-ban-deny", Principle::Main),
 ];
 
 /// Reason texts of Denies built in Rust code (no rule id), by principle.
@@ -149,6 +152,19 @@ const KEEP_SRC_REASON_PREFIXES: &[(&str, Principle)] = &[
 ];
 
 /// Words of a git push command, quote-stripped.
+/// Stands for whitespace inside one word of a per-command text ([`crate::mission_line`]), so a
+/// quoted argument is not split into several words. [`ungap`] restores it where a word is a path.
+pub(crate) const WORD_GAP: char = '\u{1}';
+
+fn ungap(w: &str) -> String {
+    w.replace(WORD_GAP, " ")
+}
+
+/// [`words`] with [`WORD_GAP`] back to a space: for rules that read a word as a path.
+fn path_words(cmd: &str) -> Vec<String> {
+    words(cmd).iter().map(|w| ungap(w)).collect()
+}
+
 fn words(cmd: &str) -> Vec<String> {
     cmd.split_whitespace()
         .map(|w| {
@@ -165,6 +181,23 @@ fn push_targets_main(cmd: &str) -> bool {
     // Each simple command is read by the shell parser (quotes, heredocs and comments understood),
     // so `git push -f origin feature && git push origin main` does not name `main` in the force
     // push, and `(git push -f origin main)` does. A line the parser cannot read is read whole.
+    // A push run by a command-valued git setting (`-c alias.p='!git push -f origin main'`,
+    // `-c core.pager=...`) is the same push.
+    if cmd.contains("push")
+        && config_command_values(cmd)
+            .iter()
+            .any(|v| v != cmd && push_targets_main(v))
+    {
+        return true;
+    }
+    // A push run by an interpreter (`os.system('git push -f origin main')`) is the same push.
+    if cmd.contains("push")
+        && crate::main_delete::shell_call_strings(cmd)
+            .iter()
+            .any(|inner| inner != cmd && push_targets_main(inner))
+    {
+        return true;
+    }
     let pieces = crate::project_policy::simple_command_texts(cmd, "");
     if pieces.is_empty() {
         return push_segment_targets_main(cmd);
@@ -283,9 +316,121 @@ fn pipe_pieces(line: &str) -> Vec<(String, bool)> {
     out
 }
 
+/// `git -c alias.X=V X ...` with `X` replaced by the words of `V` (git expands the alias before
+/// it looks at the subcommand). A `!` alias is a shell command and is judged elsewhere.
+fn words_with_alias(cmd: &str) -> Vec<String> {
+    let plain = words(cmd);
+    if !cmd.to_ascii_lowercase().contains("alias.") {
+        return plain;
+    }
+    expand_inline_alias(unquoted_words(cmd)).unwrap_or(plain)
+}
+
+/// The values of `git ... -c key=value ...` settings on the line, `!` of an alias removed: the
+/// text each may run as a command.
+fn config_command_values(cmd: &str) -> Vec<String> {
+    let w = unquoted_words(cmd);
+    w.windows(2)
+        .filter(|p| p[0] == "-c")
+        .filter_map(|p| p[1].split_once('='))
+        .map(|(_, v)| ungap(v).trim_start_matches('!').to_string())
+        .collect()
+}
+
+/// Whitespace-split with quotes (`'..'`, `".."`) and backslashes removed, the way a shell reads
+/// the words of one simple command.
+fn unquoted_words(cmd: &str) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    let mut cur = String::new();
+    let mut live = false;
+    let mut quote: Option<char> = None;
+    let mut it = cmd.chars();
+    while let Some(c) = it.next() {
+        match (quote, c) {
+            (Some(q), c) if c == q => quote = None,
+            (Some('"'), '\\') | (None, '\\') => {
+                if let Some(n) = it.next() {
+                    cur.push(n);
+                }
+            }
+            (Some(_), c) => cur.push(c),
+            (None, '\'' | '"') => {
+                quote = Some(c);
+                live = true;
+            }
+            (None, c) if c.is_whitespace() => {
+                if live || !cur.is_empty() {
+                    out.push(std::mem::take(&mut cur));
+                    live = false;
+                }
+            }
+            (None, c) => cur.push(c),
+        }
+    }
+    if live || !cur.is_empty() {
+        out.push(cur);
+    }
+    out
+}
+
+/// `Some(words)` when an inline `-c alias.X=V` was expanded (once). The global options git skips
+/// before the subcommand are skipped here too, including the ones that take a value (`-C DIR`).
+/// A `!` alias is a shell line: its words replace the whole `git ...` command.
+fn expand_inline_alias(w: Vec<String>) -> Option<Vec<String>> {
+    const VALUED: [&str; 6] = [
+        "-C",
+        "--git-dir",
+        "--work-tree",
+        "--namespace",
+        "--super-prefix",
+        "--config-env",
+    ];
+    let g = w.iter().position(|x| x == "git" || x.ends_with("/git"))?;
+    let mut aliases: Vec<(String, String)> = Vec::new();
+    let mut globals: Vec<String> = Vec::new();
+    let mut i = g + 1;
+    while i < w.len() {
+        let two = i + 1 < w.len();
+        if w[i] == "-c" && two {
+            match w[i + 1].split_once('=') {
+                Some((k, v)) if k.to_ascii_lowercase().starts_with("alias.") => {
+                    aliases.push((k[6..].to_ascii_lowercase(), v.to_string()));
+                }
+                _ => globals.extend([w[i].clone(), w[i + 1].clone()]),
+            }
+            i += 2;
+        } else if VALUED.contains(&w[i].as_str()) && two {
+            globals.extend([w[i].clone(), w[i + 1].clone()]);
+            i += 2;
+        } else if w[i].starts_with('-') {
+            globals.push(w[i].clone());
+            i += 1;
+        } else {
+            break;
+        }
+    }
+    let sub = w.get(i)?.to_ascii_lowercase();
+    let (_, v) = aliases.iter().find(|(n, _)| *n == sub)?;
+    let value = ungap(v);
+    let (shell, text) = match value.strip_prefix('!') {
+        Some(t) => (true, t),
+        None => (false, value.as_str()),
+    };
+    let mut out: Vec<String> = if shell {
+        Vec::new()
+    } else {
+        let mut o = w[..=g].to_vec();
+        o.extend(globals);
+        o
+    };
+    out.extend(text.split_whitespace().map(str::to_string));
+    out.extend(w[i + 1..].iter().cloned());
+    Some(out)
+}
+
 /// Is this simple command a `git push` the git classifier calls force / delete / `+refspec`?
 fn is_history_rewriting_push(cmd: &str) -> bool {
-    let w = words(cmd);
+    let w = words_with_alias(cmd);
     let Some(g) = w.iter().position(|x| x == "git" || x.ends_with("/git")) else {
         return false;
     };
@@ -294,7 +439,7 @@ fn is_history_rewriting_push(cmd: &str) -> bool {
 }
 
 fn push_segment_targets_main(cmd: &str) -> bool {
-    let w = words(cmd);
+    let w = words_with_alias(cmd);
     let Some(i) = w.iter().position(|x| x == "push") else {
         return false;
     };
@@ -370,7 +515,7 @@ fn bulk_discard_in_main(cmd: &str, cwd: Option<&str>) -> bool {
 /// `git worktree remove [-f] <path>` where `<path>` is a main checkout (its `.git`
 /// is a directory). Unresolvable operands are not main (Allow).
 fn worktree_remove_names_main(cmd: &str, cwd: Option<&str>) -> bool {
-    let w = words(cmd);
+    let w = path_words(cmd);
     let Some(i) = w.iter().position(|x| x == "worktree") else {
         return false;
     };
@@ -390,7 +535,17 @@ fn worktree_remove_names_main(cmd: &str, cwd: Option<&str>) -> bool {
             base.map(|b| b.join(d))
         };
     }
-    w[i + 2..].iter().filter(|x| !x.starts_with('-')).any(|x| {
+    // The operands end where the command does (raw text may hold the commands after it).
+    let rest = &w[i + 2..];
+    let end = rest
+        .iter()
+        .position(|x| x.ends_with([';', '&', '|']))
+        .map_or(rest.len(), |k| k + 1);
+    rest[..end].iter().filter(|x| !x.starts_with('-')).any(|x| {
+        let x = x.trim_end_matches([';', '&', '|']);
+        if x.is_empty() {
+            return false;
+        }
         let p = std::path::Path::new(x);
         let full = if p.is_absolute() {
             p.to_path_buf()
@@ -437,6 +592,8 @@ fn recursive_rm_in_main_checkout(cmd: &str, cwd: Option<&str>) -> bool {
             continue;
         }
         for o in operands {
+            let o = ungap(o);
+            let o = o.as_str();
             if o.contains(['$', '*', '?', '[', '{', '~', '`']) || o.starts_with('/') {
                 continue;
             }
@@ -483,7 +640,7 @@ fn recursive_rm_in_main_checkout(cmd: &str, cwd: Option<&str>) -> bool {
 /// i.e. is the nearest enclosing `.git` a directory (a linked worktree has a `.git` file)?
 /// Unresolvable -> false (Allow: "宛先が解決できないときは Allow").
 fn runs_in_main_checkout(cmd: &str, cwd: Option<&str>) -> bool {
-    let w = words(cmd);
+    let w = path_words(cmd);
     let base = cwd.map(std::path::PathBuf::from);
     let dir = match w.iter().position(|x| x == "-C") {
         Some(i) => match (w.get(i + 1), base) {
@@ -633,6 +790,13 @@ fn keep_rule(id: &str, cmd: Option<&str>, cwd: Option<&str>) -> bool {
         | "git-restore-refused-deny"
         | "git-redirected-worktree-deny" => runs_in_main_checkout(cmd, cwd),
         "rm-main-tree" => rm_is_wide(cmd),
+        // the ban is the mission's for `ext::` and for a command-valued setting that pushes main
+        "git-exec-ban-deny" => {
+            words(cmd)
+                .iter()
+                .any(|w| w.to_ascii_lowercase().contains("ext::"))
+                || push_targets_main(cmd)
+        }
         "filetool-main-tree-refusal"
         | "tee-main-tree"
         | "fileops-truncate-unconfined"
@@ -761,6 +925,11 @@ fn apply_in(
                 crate::protected_write::deny(c, cwd.unwrap_or("")).filter(|_| !piece)
             {
                 return Decision::Deny(reason);
+            }
+            if !piece {
+                if let Some(reason) = crate::main_delete::deny(c, cwd.unwrap_or("")) {
+                    return Decision::Deny(reason);
+                }
             }
             if !piece && xargs_push_targets_main(c) {
                 return Decision::Deny(

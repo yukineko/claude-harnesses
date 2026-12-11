@@ -25,6 +25,8 @@ struct Parsed {
     cmds: Vec<LCmd>,
     /// Also judge the whole line against the payload cwd.
     fallback: bool,
+    /// Shell-like text may run: the whole-line judgement reads quotes as spaces ([`unquoted`]).
+    shellish: bool,
     /// The listing cannot be trusted at all (see [`untrusted`]).
     untrusted: bool,
 }
@@ -73,55 +75,339 @@ fn is_git_or_rm(w: &str) -> bool {
     matches!(base_word(w), "git" | "rm")
 }
 
-/// The listing of the line cannot be trusted at all: unreadable, a group, a `..` (the directory
-/// tracking is lexical and a symlink may precede it), more `git` / `rm` words than commands
-/// listed (find -exec, xargs, eval ...).
-fn untrusted(whole: &str, listed: Option<&[DirCmd]>) -> bool {
-    let Some(listed) = listed else { return true };
-    if whole.contains(['(', '\\', '`']) || whole.contains("..") {
+/// Command words (any word of a command, by base name) that read a string, stdin or a file as
+/// SHELL or program text: shells, `eval` / `source`, `xargs` / `parallel` / `ssh` / `watch` /
+/// `trap` / `tmux`-style relays, privilege wrappers that take a script, and the interpreters
+/// (whose program text the rules of `mission.rs` read on their own). A command line that holds one
+/// of these may run its quoted text, so the raw whole line is also judged.
+const TEXT_RUNNERS: &[&str] = &[
+    "sh",
+    "bash",
+    "zsh",
+    "dash",
+    "ksh",
+    "csh",
+    "tcsh",
+    "fish",
+    "ash",
+    "rbash",
+    "busybox",
+    "nu",
+    "pwsh",
+    "hyperfine",
+    "watchexec",
+    "entr",
+    "npx",
+    "nix-shell",
+    "just",
+    "flock",
+    "eval",
+    "source",
+    "exec",
+    "xargs",
+    "parallel",
+    "ssh",
+    "su",
+    "sudo",
+    "doas",
+    "runuser",
+    "watch",
+    "trap",
+    "at",
+    "batch",
+    "script",
+    "expect",
+    "osascript",
+    "tmux",
+    "screen",
+    "perl",
+    "ruby",
+    "node",
+    "nodejs",
+    "deno",
+    "bun",
+    "php",
+    "lua",
+    "luajit",
+    "tclsh",
+    "awk",
+    "gawk",
+    "mawk",
+    "nawk",
+    "sed",
+    "gsed",
+    "pypy",
+    "pypy3",
+    "make",
+    "gmake",
+    "alias",
+    "vim",
+    "vi",
+    "nvim",
+    "ex",
+    "ed",
+    "emacs",
+    "sqlite3",
+    "gdb",
+    "lldb",
+    "mysql",
+    "psql",
+];
+
+/// The members of [`TEXT_RUNNERS`] that are program interpreters (not shells): a line with only
+/// these is judged as before (raw whole line), since the program text is read by dedicated rules
+/// and `print('...')` is data.
+const INTERPRETERS: &[&str] = &[
+    "perl", "ruby", "node", "nodejs", "deno", "bun", "php", "lua", "luajit", "tclsh", "awk",
+    "gawk", "mawk", "nawk", "sed", "gsed", "pypy", "pypy3",
+];
+
+/// Words that introduce a program or command string (`sh -c 'STR'`, `git -c alias.x='!STR'`,
+/// `find -exec`, `env -S 'STR'`, `git rebase --exec STR`, `git filter-branch --tree-filter STR`).
+const PROGRAM_FLAGS: &[&str] = &[
+    "-S",
+    "-x",
+    "-exec",
+    "-execdir",
+    "-ok",
+    "-okdir",
+    "--split-string",
+    "--exec",
+    "--eval",
+    "--command",
+    "--tree-filter",
+    "--index-filter",
+    "--msg-filter",
+    "--commit-filter",
+    "--env-filter",
+    "--parent-filter",
+    "--tag-name-filter",
+    "foreach",
+    "for-each-repo",
+    "run",
+];
+
+/// Absolute-path forms of tools that only read or print data (`/usr/bin/grep`); any other command
+/// word with a `/` is a program or script file.
+const DATA_BINS: &[&str] = &[
+    "git", "rm", "grep", "rg", "egrep", "fgrep", "cat", "echo", "ls", "head", "tail", "tee",
+    "printf", "wc", "sort", "uniq", "cut", "tr", "diff", "cmp", "stat", "file", "pwd", "true",
+    "false", "test", "date", "basename", "dirname", "readlink", "realpath", "find", "mkdir",
+    "touch", "cp", "mv", "ln", "chmod", "tar", "gzip", "curl", "wget", "jq", "cargo", "rustc",
+];
+
+/// Commands that only write or print data: a heredoc body feeding them is data, not code.
+const HEREDOC_DATA: &[&str] = &[
+    "cat", "tee", "echo", "printf", "git", "grep", "rg", "egrep", "fgrep", "head", "tail", "wc",
+    "sort", "uniq", "cut", "tr", "diff", "cmp", "ls", "cd", "pwd", "true", "false", "test", "[",
+    "mkdir", "touch", "cp", "mv", "date", "jq", "dirname", "basename", "stat", "file", "pushd",
+    "popd", "rm",
+];
+
+fn is_python(b: &str) -> bool {
+    b.strip_prefix("python")
+        .is_some_and(|r| r.chars().all(|c| c.is_ascii_digit() || c == '.'))
+}
+
+/// Could this one command (its words) run a string it was given, or a file it names, as code?
+/// `$?` as the command word is a command that cannot be determined.
+fn command_may_run_text(words: &[String], with_interp: bool) -> bool {
+    let Some(first) = words.first() else {
+        return false;
+    };
+    if first == "$?" {
         return true;
     }
-    if listed
-        .iter()
-        .any(|c| c.words.iter().any(|w| w.contains(char::is_whitespace)))
+    if first.contains('/') && !DATA_BINS.contains(&base_word(first)) {
+        return true;
+    }
+    // `git -c k='STR'`, `git config core.pager 'STR'`: git runs configured strings as commands.
+    let git_cfg = base_word(first) == "git" && words.iter().any(|w| w == "-c" || w == "config");
+    git_cfg
+        || words.iter().enumerate().any(|(i, w)| {
+            // `rsync -e 'sh -x'`: a quoted word that starts with a runner runs as one
+            let b = base_word(w);
+            let head = w.split_whitespace().next().map_or("", base_word);
+            let runner =
+                |x: &str| TEXT_RUNNERS.contains(&x) && (with_interp || !INTERPRETERS.contains(&x));
+            runner(b)
+                || runner(head)
+                || (with_interp && is_python(b))
+                || (i == 0 && matches!(w.as_str(), "." | "./"))
+                || PROGRAM_FLAGS.contains(&w.as_str())
+                || w.to_ascii_lowercase().starts_with("alias.")
+                || w.starts_with('!')
+        })
+}
+
+/// The listing of the line cannot be trusted at all, so the raw whole line is ALSO judged
+/// (exactly as before the listing existed): unreadable; a substitution (`` ` ``, `$(`, `<(`,
+/// `>(`) whose inner commands are not listed; a `..` path component (the directory tracking is
+/// lexical and a symlink may precede it); a command that may run text ([`command_may_run_text`]);
+/// a heredoc feeding anything but a data command.
+///
+/// Text that is only MENTIONED (a quoted grep pattern, a commit message, a comment, a heredoc
+/// body feeding `cat` / `tee` / `git commit -F -`) is not in the listing as a command, so it no
+/// longer reaches the word rules: the parser has already told apart what runs from what is data.
+fn untrusted(whole: &str, listed: Option<&[DirCmd]>) -> Trust {
+    let Some(listed) = listed else {
+        return Trust::Shell;
+    };
+    // A process substitution is not listed as a command run here; a heredoc body that is expanded
+    // (unquoted delimiter) holds substitutions the listing does not reach.
+    if whole.contains("<(")
+        || whole.contains(">(")
+        || ((whole.contains('`') || whole.contains("$(")) && has_expanded_heredoc(whole))
     {
+        return Trust::Shell;
+    }
+    // The commands inside a substitution are listed and judged like the others. What is left is
+    // its OUTPUT standing as an argument: `git reset "$(echo --hard)"`, `awk "$(...)"` take it as
+    // a flag or a program, so only a command that reads its arguments as data may hold one.
+    if (whole.contains('`') || whole.contains("$("))
+        && listed.iter().any(|c| !output_args_are_data(&c.words))
+    {
+        return Trust::Shell;
+    }
+    if listed.iter().any(|c| {
+        command_may_run_text(&c.words, false)
+            || c.words.iter().any(|w| w.split('/').any(|p| p == ".."))
+    }) {
+        return Trust::Shell;
+    }
+    if whole.contains("<<")
+        && listed.iter().any(|c| {
+            c.words
+                .first()
+                .is_some_and(|f| !HEREDOC_DATA.contains(&base_word(f)))
+        })
+    {
+        return Trust::Shell;
+    }
+    if listed.iter().any(|c| command_may_run_text(&c.words, true)) {
+        return Trust::Interp;
+    }
+    Trust::Ok
+}
+
+/// Commands whose arguments are only data (text to print, a pattern, a path to read), so an
+/// argument that is a substitution's output cannot change what they do to the checkout.
+const DATA_ARG_COMMANDS: &[&str] = &[
+    "echo", "printf", "cat", "grep", "egrep", "fgrep", "rg", "head", "tail", "wc", "sort", "uniq",
+    "cut", "tr", "diff", "cmp", "ls", "date", "basename", "dirname", "stat", "file", "test", "[",
+    "pwd", "true", "false",
+];
+
+/// May this command hold an undetermined word (`$?`: a substitution's output, a variable)?
+/// Yes when it has none, when it is a [`DATA_ARG_COMMANDS`] command, or when the word is the value
+/// of `git commit|tag|merge|notes -m` / `--message` (a message is data). No otherwise.
+fn output_args_are_data(words: &[String]) -> bool {
+    if !words.iter().any(|w| w == "$?") {
         return true;
     }
-    let mut mentioned = 0;
-    for tok in whole.split(|c: char| !(c.is_alphanumeric() || "_./-+".contains(c))) {
-        if matches!(base_word(tok), "find" | "xargs" | "eval") {
+    let Some(first) = words.first() else {
+        return true;
+    };
+    if DATA_ARG_COMMANDS.contains(&base_word(first)) {
+        return true;
+    }
+    base_word(first) == "git"
+        && words
+            .get(1)
+            .is_some_and(|s| matches!(s.as_str(), "commit" | "tag" | "merge" | "notes"))
+        && words.iter().enumerate().all(|(i, w)| {
+            w != "$?" || (i > 0 && matches!(words[i - 1].as_str(), "-m" | "--message"))
+        })
+}
+
+/// Does the line hold a heredoc whose body the shell expands (its delimiter is not wholly
+/// quoted: `<<EOF`, `<<-EOF`)? Only `<<'EOF'` / `<<"EOF"` / `<<\EOF` are data. A `<<` whose
+/// delimiter cannot be read this way counts as expanded (the restrictive side).
+fn has_expanded_heredoc(whole: &str) -> bool {
+    let mut rest = whole;
+    while let Some(at) = rest.find("<<") {
+        let after = &rest[at + 2..];
+        if let Some(r) = after.strip_prefix('<') {
+            rest = r; // `<<<` here-string: its word is judged as a word of the command
+            continue;
+        }
+        let after = after.strip_prefix('-').unwrap_or(after).trim_start();
+        let quoted = match after.chars().next() {
+            Some(q @ ('\'' | '"')) => after[1..].contains(q),
+            Some('\\') => true,
+            _ => false,
+        };
+        if !quoted {
             return true;
         }
-        if is_git_or_rm(tok) {
-            mentioned += 1;
-        }
+        rest = after;
     }
-    let accounted = listed
-        .iter()
-        .filter(|c| c.words.first().is_some_and(|w| is_git_or_rm(w)))
-        .count();
-    mentioned > accounted
+    false
+}
+
+/// What [`untrusted`] found. `Interp`: only a program interpreter runs text, judged as before
+/// (raw line). `Shell`: shell-like text may run, the line is judged with quotes read as spaces.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Trust {
+    Ok,
+    Interp,
+    Shell,
 }
 
 /// Must the whole line ALSO be judged against the payload cwd (on top of [`untrusted`])?
-/// Repository redirection, and a `cd` that may not run or runs in a subshell: pipes, `||`, `&`,
-/// and `a && cd d; b`.
-fn needs_whole(whole: &str) -> bool {
+/// Repository redirection (`GIT_DIR=`, `--git-dir`, `--work-tree`, `core.worktree`): the words of
+/// one command do not say which repository it acts on.
+fn redirects_repo(whole: &str) -> bool {
     let lower = whole.to_ascii_lowercase();
-    if whole.contains("GIT_")
+    whole.contains("GIT_")
         || lower.contains("--git-dir")
         || lower.contains("--work-tree")
         || lower.contains("core.worktree")
-    {
-        return true;
-    }
+}
+
+/// May a `cd` of the line not have run where the tracking says (it runs in a subshell, may fail
+/// or be skipped): pipes, `||`, `&`, groups, and `a && cd d; b`? Every listed command is then
+/// ALSO judged in the payload cwd (the commands, not the raw text).
+fn dir_uncertain(whole: &str) -> bool {
     let rest = whole
         .replace("&&", " ")
         .replace(">&", " ")
         .replace("&>", " ");
-    whole.contains('|')
+    whole.contains(['|', '(', ')'])
         || rest.contains('&')
         || (whole.contains("&&") && whole.contains([';', '\n']))
+}
+
+/// The words of a command as one text for the word rules of `mission.rs`. Whitespace INSIDE a
+/// word becomes [`WORD_GAP`], so a quoted argument stays one word (`'rm -rf docs'` is never the
+/// three words `rm`, `-rf`, `docs`); `mission.rs` turns it back into a space where a word is a
+/// path.
+fn join_words(words: &[String]) -> String {
+    words
+        .iter()
+        .map(|w| {
+            w.chars()
+                .map(|c| {
+                    if c.is_whitespace() {
+                        crate::mission::WORD_GAP
+                    } else {
+                        c
+                    }
+                })
+                .collect::<String>()
+        })
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+/// The raw line for the whole-line judgement: quotes, groups and substitution brackets read as
+/// spaces, so text that may be run (a quoted `rm` inside `bash <( ... )`) is seen as the words it
+/// would run, not as one quoted word glued to a `)`. Only ever makes the judgement stricter.
+fn unquoted(whole: &str) -> String {
+    whole
+        .chars()
+        .map(|c| if "'\"()`{}".contains(c) { ' ' } else { c })
+        .collect()
 }
 
 impl LineCtx {
@@ -137,8 +423,11 @@ impl LineCtx {
     fn parsed(&self) -> &Parsed {
         self.cell.get_or_init(|| {
             let listed = commands_with_dirs(&self.whole, self.payload.as_deref());
-            let untrusted = untrusted(&self.whole, listed.as_deref());
-            let fallback = untrusted || needs_whole(&self.whole);
+            let trust = untrusted(&self.whole, listed.as_deref());
+            let untrusted = trust != Trust::Ok;
+            let shellish = trust == Trust::Shell;
+            let fallback = untrusted || redirects_repo(&self.whole);
+            let uncertain = dir_uncertain(&self.whole) && !self.proven();
             let mut cmds = Vec::new();
             let listed = listed.unwrap_or_default();
             let visited: Vec<String> = listed
@@ -155,17 +444,33 @@ impl LineCtx {
                     // tracking lost (`cd -`, `popd`, `cd "$X"`): it may be any place visited
                     dirs.extend(visited.iter().cloned().map(Some));
                 }
+                if uncertain {
+                    let p = self.payload.clone();
+                    if !dirs.contains(&p) {
+                        dirs.push(p);
+                    }
+                }
                 cmds.push(LCmd {
-                    text: words.join(" "),
+                    text: join_words(&words),
                     dirs,
                 });
             }
             Parsed {
                 cmds,
                 fallback,
+                shellish,
                 untrusted,
             }
         })
+    }
+
+    /// The raw line as the whole-line judgement reads it.
+    fn judged_text(&self, p: &Parsed) -> String {
+        if p.shellish {
+            unquoted(&self.whole)
+        } else {
+            self.whole.clone()
+        }
     }
 
     fn relevant(&self) -> bool {
@@ -186,7 +491,9 @@ impl LineCtx {
         p.cmds
             .iter()
             .any(|c| c.dirs.iter().any(|d| per(&c.text, d.as_deref())))
-            || (p.fallback && !self.proven() && whole(&self.whole, self.payload.as_deref()))
+            || (p.fallback
+                && !self.proven()
+                && whole(&self.judged_text(p), self.payload.as_deref()))
     }
 
     /// `f` on the commands of the line, for `git worktree remove`: only the operands of that one
@@ -198,7 +505,7 @@ impl LineCtx {
         }
         let p = self.parsed();
         if p.untrusted {
-            return f(&self.whole, self.payload.as_deref());
+            return f(&self.judged_text(p), self.payload.as_deref());
         }
         p.cmds
             .iter()

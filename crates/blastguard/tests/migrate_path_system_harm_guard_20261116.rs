@@ -226,17 +226,3 @@ fn redirect_to_command_substitution_is_not_allow() {
 fn redirect_after_source_is_not_allow() {
     not_allow_both("after_source", ". ./env.sh; S=/etc; echo x > $S/hosts");
 }
-
-/// Accepted change (user ruling): resolved project settings.json redirect is
-/// main Ask / subagent Deny.
-#[test]
-fn project_settings_json_redirect_main_ask_subagent_deny() {
-    let (m, s) = pair("settings", "S=@PROJ@/.claude/settings.json && echo x > $S");
-    assert_eq!(
-        (m.0, s.0),
-        ("ask", "deny"),
-        "settings.json redirect must be (ask, deny)\n main reason={}\n sub reason={}",
-        m.1,
-        s.1
-    );
-}

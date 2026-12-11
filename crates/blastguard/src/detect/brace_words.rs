@@ -195,6 +195,74 @@ pub(super) fn expanded_text(seg: &str) -> Result<std::borrow::Cow<'_, str>, ()> 
     }
 }
 
+/// The most words one brace word may expand to at the entrance of the judgement.
+const LINE_EXPANSION_MAX: usize = 64;
+
+fn plain_brace_word(raw: &str) -> bool {
+    raw.contains('{')
+        && raw
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || "_./,-~{}".contains(c))
+}
+
+/// The line with every plain brace word of a command's arguments replaced, in the source text,
+/// by the words the shell passes (`cp a/{b,c}/d /etc/x` becomes `cp a/b/d a/c/d /etc/x`), so
+/// every rule judges the expanded line exactly as it would judge it written out. `None`: nothing
+/// is replaced (the line does not parse, or holds no such word) and the line stays as written.
+///
+/// A word is replaced only when the parsed tree gives it as an unquoted ARGUMENT (never the
+/// command word, never inside quotes, a comment, a heredoc body or `${...}`), its text is only
+/// letters, digits and `_ . / , - ~ { }`, its braces are plain comma lists that expand fully
+/// within [`LINE_EXPANSION_MAX`] words, and its recorded span is that very text in the line.
+/// Everything else keeps the reading it had before.
+pub fn expand_plain_words(cmd: &str) -> Option<String> {
+    use super::ast;
+    if !cmd.contains('{') {
+        return None;
+    }
+    let ast::Analysis::Known(script) = ast::analyze_with_function_definitions(cmd) else {
+        return None;
+    };
+    let mut edits: Vec<(std::ops::Range<usize>, String)> = Vec::new();
+    for c in &script.commands {
+        for w in c.argv.iter().skip(1) {
+            if w.quoting != ast::Quoting::Unquoted || !plain_brace_word(&w.raw) {
+                continue;
+            }
+            if cmd.get(w.span.clone()) != Some(w.raw.as_str()) {
+                continue;
+            }
+            let BraceWord::Words(words) = expand_braces_in_word(&w.raw) else {
+                continue;
+            };
+            if words.len() > LINE_EXPANSION_MAX
+                || words.iter().any(|x| x.is_empty() || x.contains(['{', '}']))
+                // ruling 2026-12-11: a brace list that names an absolute path keeps the
+                // restrictive reading of its pieces (`rm -rf {/tmp/a,/tmp/b}` is Deny)
+                || words.iter().any(|x| x.starts_with(['/', '~']))
+            {
+                continue;
+            }
+            edits.push((w.span.clone(), words.join(" ")));
+        }
+    }
+    if edits.is_empty() {
+        return None;
+    }
+    edits.sort_by_key(|(r, _)| std::cmp::Reverse(r.start));
+    edits.dedup_by(|a, b| a.0 == b.0);
+    let mut out = cmd.to_string();
+    let mut last_start = usize::MAX;
+    for (r, text) in edits {
+        if r.end > last_start {
+            return None; // overlapping spans: the tree is not what this reads
+        }
+        out.replace_range(r.clone(), &text);
+        last_start = r.start;
+    }
+    Some(out)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

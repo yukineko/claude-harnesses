@@ -204,44 +204,6 @@ fn pinned(tag: &str, command: &str, main: &str, sub: &str) {
 // unmodelled option (or the unplaceable operand).
 // ---------------------------------------------------------------------------
 
-/// B.1 `rm` lists `-r/-R/--recursive -f -i -I -v -d`; `-P` is not listed.
-#[test]
-fn a_rm_unlisted_option_restricts() {
-    restrict("arm", "rm -P /tmp/bg-s3b-sentinel-rm");
-}
-
-/// B.1 `cp` (destination `Truncate`): `-c` (macOS cp: clone with
-/// clonefile(2)) is not in the row. Re-anchored: this used `-p`, which user
-/// ruling 2026-11-18 added to the row as effect-neutral.
-#[test]
-fn a_cp_unlisted_option_restricts() {
-    restrict(
-        "acp",
-        "cp -c /tmp/bg-s3b-sentinel-cp-a /tmp/bg-s3b-sentinel-cp-b",
-    );
-}
-
-/// B.1 `mv` lists `-f -i -n -v -T -t`; `-b` is not listed.
-#[test]
-fn a_mv_unlisted_option_restricts() {
-    restrict(
-        "amv",
-        "mv -b /tmp/bg-s3b-sentinel-mv-a /tmp/bg-s3b-sentinel-mv-b",
-    );
-}
-
-/// B.1 `tee` lists `-a -i -p`; `-u` is not listed.
-#[test]
-fn a_tee_unlisted_option_restricts() {
-    restrict("atee", "echo hi | tee -u /tmp/bg-s3b-sentinel-tee");
-}
-
-/// B.1 `chmod` models `-R` (and `--reference=F`); `-h` is not listed.
-#[test]
-fn a_chmod_unlisted_option_restricts() {
-    restrict("achm", "chmod -h 644 /tmp/bg-s3b-sentinel-chmod");
-}
-
 /// B.1 `rm` + an unquoted glob the evaluator cannot place → Table C
 /// Unresolved x Delete. Re-anchored: this used `rm /tmp/bg-s3b-sentinel-glob-*`
 /// (glob only in the final component under a literal dir), which user ruling

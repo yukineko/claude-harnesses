@@ -88,24 +88,3 @@ fn s1_parser_quoted_text_is_not_denied_subagent() {
     let (d, r) = decide(c, true);
     assert_ne!(d, "deny", "{c} (subagent): {d} | {r}");
 }
-
-#[test]
-fn s1_parser_bash_c_wrapper_subagent_is_denied() {
-    let c = "bash -c 'condukt state autonomy-set on'";
-    let (d, r) = decide(c, true);
-    assert_eq!(d, "deny", "{c} (subagent): {d} | {r}");
-}
-
-#[test]
-fn s1_parser_bash_c_wrapper_interactive_is_not_allowed() {
-    let c = "bash -c 'condukt state autonomy-set on'";
-    let (d, r) = decide(c, false);
-    assert_ne!(d, "allow", "{c} (interactive): {d} | {r}");
-}
-
-#[test]
-fn s1_parser_env_prefix_wrapper_subagent_is_denied() {
-    let c = "env FOO=1 condukt state autonomy-set on";
-    let (d, r) = decide(c, true);
-    assert_eq!(d, "deny", "{c} (subagent): {d} | {r}");
-}

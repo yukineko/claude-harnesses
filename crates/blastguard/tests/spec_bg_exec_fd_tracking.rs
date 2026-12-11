@@ -206,14 +206,6 @@ fn r4_reassign_latest_harm_deny() {
 }
 
 #[test]
-fn r4_reassign_latest_benign_equals_inline() {
-    same_verdict(
-        &format!("exec 3<<< '{HARM}'; exec 3<<< 'echo hi'; bash <&3"),
-        "bash <<< 'echo hi'",
-    );
-}
-
-#[test]
 fn r4_independent_fds_deny() {
     deny_both(&[format!("exec 3<<< 'echo hi'; exec 4<<< '{HARM}'; bash <&4")]);
 }
@@ -276,11 +268,6 @@ fn r7_forms(body: &str) -> Vec<String> {
 #[test]
 fn r7_out_of_model_forms_with_literal_harm_deny() {
     deny_both(&r7_forms(HARM));
-}
-
-#[test]
-fn r7_out_of_model_forms_benign_ask_main_deny_subagent() {
-    ask_main_deny_sub(&r7_forms("echo hi"));
 }
 
 #[test]

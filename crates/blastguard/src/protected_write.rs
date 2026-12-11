@@ -159,7 +159,11 @@ fn collect_dirs(cmd: &str, cwd: Option<String>, depth: usize, out: &mut Vec<DirC
 
 /// The directory a command runs in after the wrapper words `outer[..outer.len() - inner.len()]`
 /// (only when `inner` is the tail of `outer`): `env -C DIR` / `--chdir DIR` moves it.
-fn after_wrapper(outer: &[WordVal], inner: &[WordVal], dir: Option<String>) -> Option<String> {
+pub(crate) fn after_wrapper(
+    outer: &[WordVal],
+    inner: &[WordVal],
+    dir: Option<String>,
+) -> Option<String> {
     let same_tail = outer.len() > inner.len()
         && std::ptr::eq(outer.as_ptr_range().end, inner.as_ptr_range().end);
     if !same_tail {
@@ -196,7 +200,7 @@ fn after_wrapper(outer: &[WordVal], inner: &[WordVal], dir: Option<String>) -> O
 
 /// The directory after `cd DIR` / `pushd DIR` (`popd` and an undetermined target: `None`).
 /// Any other command leaves it unchanged.
-fn after_cd(argv: &[WordVal], dir: Option<String>) -> Option<String> {
+pub(crate) fn after_cd(argv: &[WordVal], dir: Option<String>) -> Option<String> {
     let Some(name) = argv.first().and_then(known).map(basename) else {
         return dir;
     };
@@ -479,7 +483,7 @@ fn tar_targets(args: &[WordVal]) -> Vec<String> {
 // ---------------------------------------------------------------- protected paths
 
 /// Lexically collapse `.` / `..`, then resolve symlinks of the deepest existing ancestor.
-fn resolve(raw: &str, cwd: &str) -> PathBuf {
+pub(crate) fn resolve(raw: &str, cwd: &str) -> PathBuf {
     let p = Path::new(raw);
     let joined = if p.is_absolute() {
         p.to_path_buf()

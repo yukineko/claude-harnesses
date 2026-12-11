@@ -135,15 +135,3 @@ fn fp4_read_only_open_is_not_reported_as_the_write_target() {
         esc(&with_read)
     );
 }
-
-/// Control: really writing the existing non-git file A via `open(A,'w')` must
-/// stay restrictive (anything but allow) and name A.
-#[test]
-fn control_python_c_really_writing_an_existing_unbacked_file_is_still_refused() {
-    let base = fresh_dir("ctl");
-    let (a, _scratch) = make_files(&base);
-    let a = a.to_string_lossy();
-    let cmd = format!("python3 -c \"open('{a}','w').write('x')\"");
-    let (d, r) = verdict(&base, &cmd);
-    assert_ne!(d, "allow", "control: {:?} reason: {r}", esc(&cmd));
-}

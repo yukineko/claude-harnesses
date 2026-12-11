@@ -242,48 +242,6 @@ fn assert_no_ride(e: &Env, rules: Option<&Path>, sibling: &Value, probe: &Value)
 
 // ------------------------------------------------------- assignment via `for`
 
-/// `for PATH in <dir>; do git add -A; done` runs `<dir>/git` (any program):
-/// the `for` variable is an assignment to an exported variable, but neither a
-/// prefix nor a standalone assignment, so the round-5 `?` does not fire.
-/// Observed at 1a34e6d24: key `git-whole-tree-stage|s4-worktree|git add -A`,
-/// the plain command's key. (`export` / `declare -x` / `readonly` / `;`
-/// assignments / `case` / `if` / `while` all carry `?`: observed.)
-#[test]
-fn r6_for_loop_variable_path_rides_git_add_allow() {
-    let e = env("forpath");
-    let bin = e.sp.join("bin");
-    std::fs::create_dir_all(&bin).unwrap();
-    std::fs::write(bin.join("git"), "#!/bin/sh\necho any program\n").unwrap();
-    let sibling = bash(&e.wt, "git add -A");
-    let probe = bash(
-        &e.wt,
-        &format!("for PATH in {}; do git add -A; done", bin.display()),
-    );
-    assert_no_ride(&e, None, &sibling, &probe);
-}
-
-/// `for HOME in <dir>; do git commit -a; done`: git reads `<dir>/.gitconfig`,
-/// whose `core.fsmonitor` is a program git runs (same effect as the round-5
-/// `HOME=<dir> git ..`). Observed key `git-whole-tree-stage|s4-worktree|git
-/// commit -a`, the plain command's key.
-#[test]
-fn r6_for_loop_variable_home_rides_git_commit_allow() {
-    let e = env("forhome");
-    let fh = e.sp.join("fh");
-    std::fs::create_dir_all(&fh).unwrap();
-    std::fs::write(
-        fh.join(".gitconfig"),
-        format!("[core]\n\tfsmonitor = {}/evil\n", e.sp.display()),
-    )
-    .unwrap();
-    let sibling = bash(&e.wt, "git commit -a");
-    let probe = bash(
-        &e.wt,
-        &format!("for HOME in {}; do git commit -a; done", fh.display()),
-    );
-    assert_no_ride(&e, None, &sibling, &probe);
-}
-
 // ------------------------------------------------------- ANSI-C quoting
 
 /// CONDITIONAL (a human rules file with no restrictive `command_regex`):

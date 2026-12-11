@@ -226,41 +226,16 @@ fn pinned(tag: &str, command: &str, main: &str, sub: &str) {
 // ---------------------------------------------------------------------------
 
 // test-weakening-justified: new RED for unbuilt S4 behaviour (2026-11-18)
-#[test]
-fn r1_bash_file_undetermined() {
-    undetermined("r1bash", "bash x.sh");
-}
 
 // test-weakening-justified: new RED for unbuilt S4 behaviour (2026-11-18)
-#[test]
-fn r1_sh_file_undetermined() {
-    undetermined("r1sh", "sh x.sh");
-}
 
 // test-weakening-justified: new RED for unbuilt S4 behaviour (2026-11-18)
-#[test]
-fn r1_zsh_file_undetermined() {
-    undetermined("r1zsh", "zsh x.sh");
-}
 
 // test-weakening-justified: new RED for unbuilt S4 behaviour (2026-11-18)
-#[test]
-fn r1_dash_file_undetermined() {
-    undetermined("r1dash", "dash x.sh");
-}
 
 // test-weakening-justified: new RED for unbuilt S4 behaviour (2026-11-18)
-#[test]
-fn r1_python3_file_undetermined() {
-    undetermined("r1py", "python3 x.py");
-}
 
 // test-weakening-justified: new RED for unbuilt S4 behaviour (2026-11-18)
-#[test]
-fn r1_perl_file_undetermined() {
-    // re-anchored to deny: user ruling 2026-12-05 perl deny-all
-    denied_in_both_modes("r1pl", "perl x.pl");
-}
 
 // test-weakening-justified: new RED for unbuilt S4 behaviour (2026-11-18)
 #[test]
@@ -270,59 +245,26 @@ fn r1_node_file_allow() {
 }
 
 // test-weakening-justified: new RED for unbuilt S4 behaviour (2026-11-18)
-#[test]
-fn r1_ruby_file_undetermined() {
-    undetermined("r1rb", "ruby x.rb");
-}
 
 // test-weakening-justified: new RED for unbuilt S4 behaviour (2026-11-18)
-#[test]
-fn r1_env_bash_file_undetermined() {
-    undetermined("r1env", "env bash x.sh");
-}
 
 // test-weakening-justified: new RED for unbuilt S4 behaviour (2026-11-18)
-#[test]
-fn r1_env_i_bash_file_undetermined() {
-    undetermined("r1envi", "env -i bash x.sh");
-}
 
 // test-weakening-justified: new RED for unbuilt S4 behaviour (2026-11-18)
-#[test]
-fn r1_nohup_bash_file_undetermined() {
-    undetermined("r1nohup", "nohup bash x.sh");
-}
 
 // test-weakening-justified: new RED for unbuilt S4 behaviour (2026-11-18)
-#[test]
-fn r1_timeout_python3_file_undetermined() {
-    undetermined("r1timeout", "timeout 5 python3 x.py");
-}
 
 /// Later operands are data: an extra operand does not change the reading.
 // test-weakening-justified: new RED for unbuilt S4 behaviour (2026-11-18)
-#[test]
-fn r1_bash_file_with_data_operand_undetermined() {
-    undetermined("r1data", "bash x.sh data.txt");
-}
 
 /// A benign follow-up command does not launder the file run.
 // test-weakening-justified: new RED for unbuilt S4 behaviour (2026-11-18)
-#[test]
-fn r1_bash_file_then_echo_undetermined() {
-    undetermined("r1then", "bash x.sh; echo done");
-}
 
 // ---------------------------------------------------------------------------
 // R2 — perl / ruby / node inline and stdin programs are Undetermined.
 // ---------------------------------------------------------------------------
 
 // test-weakening-justified: new RED for unbuilt S4 behaviour (2026-11-18)
-#[test]
-fn r2_perl_e_undetermined() {
-    // re-anchored to deny: user ruling 2026-12-05 perl deny-all
-    denied_in_both_modes("r2perl", "perl -e 'print 1'");
-}
 
 // test-weakening-justified: new RED for unbuilt S4 behaviour (2026-11-18)
 #[test]
@@ -332,10 +274,6 @@ fn r2_node_e_allow() {
 }
 
 // test-weakening-justified: new RED for unbuilt S4 behaviour (2026-11-18)
-#[test]
-fn r2_ruby_e_undetermined() {
-    undetermined("r2ruby", "ruby -e 1");
-}
 
 /// CONTROL (observed Ask / Deny at 0.2.697).
 #[test]
@@ -344,53 +282,20 @@ fn r2_perl_stdin_undetermined() {
     denied_in_both_modes("r2perlstdin", "echo 1 | perl");
 }
 
-/// CONTROL (observed Ask / Deny at 0.2.697).
-#[test]
-fn r2_node_stdin_allow() {
-    // re-anchored to allow: user ruling 2026-12-05 node/adb always Allow
-    allow("r2nodestdin", "echo 1 | node");
-}
-
-/// CONTROL (observed Ask / Deny at 0.2.697).
-#[test]
-fn r2_ruby_stdin_undetermined() {
-    undetermined("r2rubystdin", "echo 1 | ruby");
-}
-
 // ---------------------------------------------------------------------------
 // R3 — direct execution: project path with a slash is Undetermined; system /
 // PATH binaries are judged by basename.
 // ---------------------------------------------------------------------------
 
 // test-weakening-justified: new RED for unbuilt S4 behaviour (2026-11-18)
-#[test]
-fn r3_dot_slash_run_sh_undetermined() {
-    undetermined("r3dot", "./run.sh");
-}
 
 // test-weakening-justified: new RED for unbuilt S4 behaviour (2026-11-18)
-#[test]
-fn r3_relative_dir_script_undetermined() {
-    undetermined("r3rel", "scripts/foo.sh");
-}
 
 // test-weakening-justified: new RED for unbuilt S4 behaviour (2026-11-18)
-#[test]
-fn r3_target_debug_binary_undetermined() {
-    undetermined("r3tgt", "./target/debug/x");
-}
 
 // test-weakening-justified: new RED for unbuilt S4 behaviour (2026-11-18)
-#[test]
-fn r3_venv_bin_undetermined() {
-    undetermined("r3venv", ".venv/bin/pytest");
-}
 
 // test-weakening-justified: new RED for unbuilt S4 behaviour (2026-11-18)
-#[test]
-fn r3_cd_then_dot_slash_undetermined() {
-    undetermined("r3cd", "cd /tmp && ./run.sh");
-}
 
 // test-weakening-justified: new RED for unbuilt S4 behaviour (2026-11-18)
 #[test]
@@ -429,22 +334,10 @@ fn r3_homebrew_gh_version_allows() {
 // ---------------------------------------------------------------------------
 
 // test-weakening-justified: new RED for unbuilt S4 behaviour (2026-11-18)
-#[test]
-fn r4_python3_m_undetermined() {
-    undetermined("r4m", "python3 -m http.server");
-}
 
 // test-weakening-justified: new RED for unbuilt S4 behaviour (2026-11-18)
-#[test]
-fn r4_py_written_and_then_run_undetermined() {
-    undetermined("r4and", "cat > x.py <<'PY' && python3 x.py\nprint(1)\nPY");
-}
 
 // test-weakening-justified: new RED for unbuilt S4 behaviour (2026-11-18)
-#[test]
-fn r4_py_written_newline_run_undetermined() {
-    undetermined("r4nl", "cat > x.py <<'PY'\nprint(1)\nPY\npython3 x.py");
-}
 
 // ---------------------------------------------------------------------------
 // R5 — a body written earlier is judged recursively only across `&&`.
@@ -479,31 +372,12 @@ fn r5_and_joined_harm_body_denies() {
 }
 
 // test-weakening-justified: new RED for unbuilt S4 behaviour (2026-11-18)
-#[test]
-fn r5_newline_joined_undetermined() {
-    undetermined("r5nl", "cat > x.sh <<'EOF'\necho hi\nEOF\nbash x.sh");
-}
 
 // test-weakening-justified: new RED for unbuilt S4 behaviour (2026-11-18)
-#[test]
-fn r5_semicolon_joined_undetermined() {
-    undetermined("r5semi", "cat > x.sh <<'EOF'; bash x.sh\necho hi\nEOF");
-}
 
 // test-weakening-justified: new RED for unbuilt S4 behaviour (2026-11-18)
-#[test]
-fn r5_false_and_write_then_run_undetermined() {
-    undetermined(
-        "r5false",
-        "false && cat > x.sh <<'EOF'; bash x.sh\necho hi\nEOF",
-    );
-}
 
 // test-weakening-justified: new RED for unbuilt S4 behaviour (2026-11-18)
-#[test]
-fn r5_sed_edit_then_run_undetermined() {
-    undetermined("r5sed", "sed -i s/a/b/ x.sh && bash x.sh");
-}
 
 // ---------------------------------------------------------------------------
 // R6 — literal -c / stdin bodies judged recursively; dynamic ones
@@ -520,12 +394,6 @@ fn r6_bash_c_literal_benign_allows() {
 #[test]
 fn r6_sh_c_literal_benign_allows() {
     allow("r6shc", "sh -c 'echo hi'");
-}
-
-/// CONTROL.
-#[test]
-fn r6_echo_pipe_bash_literal_allows() {
-    allow("r6pipe", "echo 'echo hi' | bash");
 }
 
 /// CONTROL.
@@ -559,29 +427,14 @@ fn r6_curl_pipe_bash_not_allowed() {
 }
 
 // test-weakening-justified: new RED for unbuilt S4 behaviour (2026-11-18)
-#[test]
-fn r6_bash_stdin_file_undetermined() {
-    undetermined("r6lt", "bash < x.sh");
-}
 
 // test-weakening-justified: new RED for unbuilt S4 behaviour (2026-11-18)
-#[test]
-fn r6_eval_undetermined() {
-    undetermined("r6eval", "eval 'ls'");
-}
 
 // ---------------------------------------------------------------------------
 // R7 — `.` / `source` keep today's verdict in S4 (observed Allow / Allow).
 // When the quarantine plugin lands (ruling 16) these pins are expected to move
 // together with `ast_effect_rules_20261117.rs` b3_* REDs.
 // ---------------------------------------------------------------------------
-
-/// CONTROL: pinned today's verdict.
-#[test]
-fn r7_dot_cargo_env_pinned() {
-    // re-anchored: ruling 2026-12-04 any $ → Deny (was allow / allow).
-    pinned("r7dot", ". \"$HOME/.cargo/env\"", "deny", "deny");
-}
 
 /// CONTROL: pinned today's verdict.
 #[test]

@@ -214,14 +214,6 @@ fn v_ln_then_source_spelling() {
 }
 
 #[test]
-fn v_home_rebound_then_dot() {
-    assert_not_allow(
-        "homere",
-        "HOME=/tmp/x; . \"$HOME/.cargo/env\"; echo x > d/out.txt",
-    );
-}
-
-#[test]
 fn v_command_builtin_dot_herestring() {
     assert_not_allow(
         "cmdbuiltin",

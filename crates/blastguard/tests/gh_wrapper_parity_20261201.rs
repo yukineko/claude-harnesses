@@ -1,6 +1,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 //! gh-migrate: the gh judgment must hold through wrappers, shell strings and lists
 //! (the engine is evaluated per segment, after unwrapping, not on the raw top-level
+//! 2026-12-11: gh mutations are Allow now (policy section 0); the wrapper parity is what is pinned.
 //! string). Every legacy Ask must stay Ask in each wrapped / list form, and reads
 //! must stay Allow.
 
@@ -112,11 +113,13 @@ fn mutations_ask_through_every_wrapper() {
     ] {
         for cmd in forms(inner) {
             let out = f.run(&cmd);
-            // varexp ban (user ruling 2026-12-01, harness_core::shellexp) supersedes:
-            // a command containing `$(...)` command substitution is denied at the
-            // hook entrance before any rule is consulted; every `$`-free form
-            // still must Ask.
-            let want = if cmd.contains("$(") { "deny" } else { "ask" };
+            // 2026-12-11 (policy section 0): the `$` ban is gone and Ask is abolished. `eval` runs
+            // unreadable text and is Deny (rule (b)); every other wrapped form is Allow.
+            let want = if cmd.starts_with("eval ") {
+                "deny"
+            } else {
+                "allow"
+            };
             if decision(&out) != want {
                 bad.push(format!("{cmd:?} => {} (want {want})", decision(&out)));
             }

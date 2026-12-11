@@ -1,0 +1,133 @@
+# Data table for src/main_delete.rs (docs/specs/blastguard-policy.md section 0: protect the system
+# and the main checkout). A command that recursively deletes or moves away a path that equals or
+# contains a protected root (the home directory, the main checkout of the session), or that is an
+# existing top-level entry of that main checkout, is Deny, whatever program does it. Everything
+# else is Allow, other repositories included.
+#
+# deleter.kind:
+#   rm     every operand is deleted, when a `recursive_flags` flag is given.
+#   mv     every source is moved away: all operands but the last, or all of them with
+#          `-t DIR` / `--target-directory DIR` (`target_flags`).
+#   delete every operand is deleted, with or without a flag (`trash`).
+#   find   the start points (the operands before the first expression word) are deleted when the
+#          expression has an action (`find.actions`, or an exec of `find.exec_deleters`) and no
+#          positive `find.narrowing` test limits which files it reaches. No start point means `.`.
+#   rsync  with a `delete_flags` prefix the last operand (a local path) loses what is not in the
+#          source. `value_flags` take the next word.
+
+# Entry names of a main checkout that are never protected (build output).
+build_output = ["target"]
+
+# Interpreters whose inline program (`python3 -c`, `node -e`, a heredoc body) is read for the
+# `[calls]` below. A command whose name starts with one of these is read.
+interpreters = ["python", "node", "nodejs", "perl", "ruby", "awk", "gawk", "mawk", "nawk"]
+
+# Runners that start the next word as a command (`uv run python -c ...`): the words to skip, then
+# any flags.
+runners = [["uv", "run"], ["poetry", "run"], ["pipenv", "run"], ["rye", "run"], ["npx"]]
+
+# A program longer than this many bytes is not read (the hook has a time budget): not a Deny.
+program_limit = 200000
+
+# `xargs CMD` is fed by these commands; their words are the operands of CMD.
+feeders = ["echo", "printf"]
+
+[find]
+actions = ["-delete"]
+exec_flags = ["-exec", "-execdir", "-ok", "-okdir"]
+exec_deleters = ["rm", "unlink", "rmdir"]
+# Only a POSITIVE test of these, before the action, limits what is deleted (`-name '*.o'`).
+# `-type`, a negated test (`! -name`, `-not -path`) and the other tests do not.
+# An alternation (`-o`) narrows only when every branch before the action has one; a pattern that is
+# just `*` does not narrow. `-prune` counts as narrowing for its branch.
+narrowing = ["-name", "-iname", "-path", "-ipath", "-regex", "-iregex", "-empty"]
+negations = ["!", "-not"]
+alternations = ["-o", "-or"]
+prunes = ["-prune"]
+
+# Calls read in an interpreter program. A name matches the end of a call token, after a `.` or
+# `:` (`shutil.rmtree`, `File::Path::rmtree`), or a leading `.` for a method (`fs.rm`).
+[calls]
+# the first argument is a path that is deleted recursively
+delete = [
+  "rmtree", "rmSync", "rmdirSync", "rm_rf", "rm_r", "rm_rf_secure", "remove_entry",
+  "remove_entry_secure", "remove_dir_all", "remove_tree", "remove_dir", ".rm",
+]
+# a method that moves its receiver away, and the constructors whose first argument is that path
+# (`Path('d').rename('e')`)
+receiver_ctors = ["Path", "pathlib.Path", "PurePath", "pathlib.PurePath"]
+receiver_moves = [".rename", ".replace"]
+# the first argument is a path that is moved away
+moves = [
+  "shutil.move", "move", "os.rename", "os.renames", "os.replace", "renameSync", "fs.rename", "fsp.rename",
+  "File.rename", "FileUtils.mv", "FileUtils.move",
+]
+# a string, or an argument list, run as a command: read as a shell line
+shell = [
+  "system", "popen", "exec", "spawn", "execSync", "execFileSync", "spawnSync", "execFile",
+  "subprocess.run", "subprocess.call", "subprocess.Popen", "subprocess.check_call",
+  "subprocess.check_output", "Open3.capture2", "Open3.capture3",
+]
+# words (outside strings) in an argument that stand for the home directory
+# A bare `home` is a variable, not the home directory; `Path.home` / `os.homedir` are.
+home_words = ["HOME", "USERPROFILE", "homedir", "home"]
+# path functions whose arguments are the pieces of the path (`os.path.join`, `Path`, `expanduser`)
+transparent = [
+  "join", "Path", "PurePath", "expanduser", "resolve", "abspath", "normpath", "realpath", "str",
+  "String", "environ", "ENV", "getenv", "env",
+]
+# `chdir` to a literal path moves the directory relative operands are taken from
+chdir = ["os.chdir", "process.chdir", "Dir.chdir", "chdir"]
+
+[[deleter]]
+name = "rm"
+kind = "rm"
+recursive_flags = ["-r", "-R", "--recursive"]
+
+[[deleter]]
+name = "grm"
+kind = "rm"
+recursive_flags = ["-r", "-R", "--recursive"]
+
+# `trash` takes every operand away to the trash, with or without a flag.
+[[deleter]]
+name = "trash"
+kind = "delete"
+
+[[deleter]]
+name = "trash-put"
+kind = "delete"
+
+[[deleter]]
+name = "rmtrash"
+kind = "delete"
+
+[[deleter]]
+name = "gmv"
+kind = "mv"
+value_flags = ["-S", "--suffix"]
+target_flags = ["-t", "--target-directory"]
+
+[[deleter]]
+name = "mv"
+kind = "mv"
+value_flags = ["-S", "--suffix"]
+target_flags = ["-t", "--target-directory"]
+
+[[deleter]]
+name = "find"
+kind = "find"
+
+[[deleter]]
+name = "rsync"
+kind = "rsync"
+delete_flags = ["--delete", "--del"]
+# a dry run deletes nothing
+dry_run_flags = ["-n", "--dry-run"]
+value_flags = [
+  "-e", "--rsh", "--exclude", "--include", "--filter", "-f", "--exclude-from", "--include-from",
+  "--files-from", "--port", "--log-file", "--backup-dir", "--suffix", "--temp-dir", "-T",
+  "--partial-dir", "--compare-dest", "--copy-dest", "--link-dest", "--bwlimit", "--timeout",
+  "--max-size", "--min-size", "--rsync-path", "--chmod", "--chown", "--usermap", "--groupmap",
+  "-M", "--remote-option", "--out-format", "--info", "--debug", "--password-file",
+]

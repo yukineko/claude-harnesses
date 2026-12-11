@@ -21,6 +21,9 @@
 //! Ported from stale_fix_5ab1661f_r1 (h_source_nested, h_source_relative,
 //! h_source_over_64k, n_source_absent_file). Not written by an independent agent
 //! (CLAUDE.md section 2(a)); the rows are the stale branch's verifier's rows.
+#[path = "support/scratch.rs"]
+mod scratch;
+
 #[path = "support/bounded.rs"]
 mod bounded;
 #[path = "support/git_env.rs"]
@@ -55,10 +58,10 @@ fn write(p: &Path, s: &str) {
 
 impl Fx {
     fn new() -> Fx {
-        std::fs::create_dir_all("/private/tmp/claude-wt-verify").unwrap();
+        std::fs::create_dir_all(scratch::scratch_path("claude-wt-verify")).unwrap();
         let dir = tempfile::Builder::new()
             .prefix("v5ab1r1-")
-            .tempdir_in("/private/tmp/claude-wt-verify")
+            .tempdir_in(scratch::scratch_path("claude-wt-verify"))
             .unwrap();
         let base = dir.path().canonicalize().unwrap();
         let fx = Fx { _dir: dir, base };

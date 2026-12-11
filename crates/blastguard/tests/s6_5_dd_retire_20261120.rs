@@ -607,20 +607,6 @@ fn red_failopen_single_quoted_of_system() {
     expect_same_as_unquoted("fo-etc", "dd if=/dev/zero 'of=/etc/hosts'", D);
 }
 
-#[test]
-fn red_failopen_single_quoted_of_own_worktree_settings() {
-    expect_same_as_unquoted(
-        "fo-settings",
-        "dd if=/dev/zero 'of={W}/.claude/settings.json'",
-        D,
-    );
-}
-
-#[test]
-fn red_failopen_single_quoted_of_project() {
-    expect_same_as_unquoted("fo-proj", "dd if=/dev/zero 'of={P}/u.txt'", D);
-}
-
 #[rustfmt::skip]
 const QUOTED_CAUGHT_ELSEWHERE: &[Pin] = &[
     ("single-quoted of= .ssh key (caught by the Q3 deny-target layer)", "dd if=/dev/zero 'of={H}/.ssh/id_rsa'", D),

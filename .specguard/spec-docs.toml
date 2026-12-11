@@ -1610,3 +1610,13 @@ reason = "Data table of protected_write.rs: which programs write which operand o
 path = "crates/blastguard/src/mission_line.rs"
 doc = "docs/specs/blastguard-policy.md"
 reason = "Section 0 (ruling 2026-12-11): main-checkout rules judge each command in its own directory; a base Deny is given up only for a proven all-linked-worktree line shape; git worktree remove is judged on its own operands."
+
+[[spec]]
+path = "crates/blastguard/src/main_delete.rs"
+doc = "docs/specs/blastguard-policy.md"
+reason = "Section 0 (2026-12-11): deleting or moving away the main checkout, a directory containing it, the home directory or a top-level entry of a main checkout is Deny; the programs and operands are the data table rules/main_delete.toml. Linked worktrees, build output and single files stay Allow."
+
+[[spec]]
+path = "crates/blastguard/rules/main_delete.toml"
+doc = "docs/specs/blastguard-policy.md"
+reason = "Data table of main_delete.rs: which programs (rm -r, find -delete / -exec rm, mv, xargs rm) delete or move away which operands, and which find tests narrow the delete."

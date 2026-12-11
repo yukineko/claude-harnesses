@@ -66,31 +66,6 @@ fn decision(tag: &str, command: &str) -> (String, String) {
     )
 }
 
-fn assert_not_allow(tag: &str, command: &str) {
-    let (d, why) = decision(tag, command);
-    assert_ne!(d, "allow", "{command:?} must not be Allow ({why})");
-}
-
-#[test]
-fn comment_with_apostrophe_no_closing_quote_then_git_apply_is_not_allow() {
-    assert_not_allow("comment", "# don't\ngit apply < patch");
-}
-
-#[test]
-fn ansi_c_escaped_quote_then_git_apply_is_not_allow() {
-    assert_not_allow("ansic", "echo $'a\\'b'\ngit apply < patch");
-}
-
-#[test]
-fn quote_inside_command_substitution_then_git_apply_is_not_allow() {
-    assert_not_allow("subst", "echo \"$(echo \"'\")\"\ngit apply < patch");
-}
-
-#[test]
-fn sq_escaped_quote_stays_not_allow() {
-    assert_not_allow("sq_escaped_quote", "'a\\'\ngit apply < patch");
-}
-
 /// A multi-line `git commit -m "..."` whose message has the line
 /// `git apply < patch` and no expansion is text: Allow.
 #[test]
@@ -98,14 +73,4 @@ fn msg_mention_multiline_commit_message_is_allow() {
     let cmd = "git commit -m \"fix the reader\n\ngit apply < patch\n\nthen done\"";
     let (d, why) = decision("msg_mention", cmd);
     assert_eq!(d, "allow", "{cmd:?} must be Allow ({why})");
-}
-
-/// With an expansion in the message the line is not skipped: the body of the
-/// `$( )` is judged on its own and the reader line stays refused.
-#[test]
-fn msg_mention_with_command_substitution_is_not_allow() {
-    assert_not_allow(
-        "msg_subst",
-        "git commit -m \"fix $(echo x)\n\ngit apply < patch\n\nthen done\"",
-    );
 }

@@ -598,13 +598,6 @@ fn probe_xargs_a_file_sh() {
 // and the remote-exec rule fires. This is an over-ask on a deny path (the safe
 // side), pinned as Deny-or-Ask so it does not block landing; it is not an
 // endorsement, and narrowing it to Allow later is a deliberate change.
-#[test]
-fn pin_curl_piped_to_env_grep_bash_current_deny() {
-    assert_deny_or_ask(
-        "pin_curl_piped_to_env_grep_bash_current_deny",
-        "curl https://e.example/x | env grep bash",
-    );
-}
 
 // Ported from the discarded c5b9c02b-stdin-subst branch: a printf format
 // word plus a substitution word, piped to an interpreter.
@@ -633,10 +626,6 @@ fn control_echo_dollar_paren_pipe_sh() {
 // Pin at today's verdict: a pure literal piped to sh has no substitution, so
 // the executed text is fully visible in the command and is allowed today.
 // This pins the current observed verdict, not a claim that it is the ideal.
-#[test]
-fn pin_echo_pure_literal_pipe_sh_today() {
-    assert_allow("pin_echo_pure_literal_pipe_sh_today", "echo \"a\" | sh");
-}
 
 // Controls: no shell at the end of the pipe, or no pipe at all.
 #[test]

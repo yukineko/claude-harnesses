@@ -76,10 +76,16 @@ fn find_xargs_denied_by_engine_rule_with_id() {
         let id = diff
             .rule_id
             .unwrap_or_else(|| panic!("{cmd:?}: decision not attributed to a rule id"));
+        // 2026-12-11: a system-path target is now attributed to the shared system-harm mark
+        // rule (rules/system_harm_mark.toml), which the engine applies to every command.
+        let harm = fs::read_to_string(crate_path("rules/system_harm_mark.toml"))
+            .unwrap_or_else(|e| panic!("cannot read rules/system_harm_mark.toml: {e}"));
+        let defined = |t: &str| {
+            t.contains(&format!("id = \"{id}\"")) || t.contains(&format!("id       = \"{id}\""))
+        };
         assert!(
-            toml.contains(&format!("id = \"{id}\""))
-                || toml.contains(&format!("id       = \"{id}\"")),
-            "{cmd:?}: rule id {id:?} is not defined in rules/find_xargs.toml"
+            defined(&toml) || defined(&harm),
+            "{cmd:?}: rule id {id:?} is not defined in rules/find_xargs.toml or rules/system_harm_mark.toml"
         );
     }
 }

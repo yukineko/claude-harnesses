@@ -23,6 +23,36 @@ pub(in crate::detect::ast) mod reason {
     pub const GLOB: &str = "is a glob pattern";
     pub const BRACE: &str = "is brace-expanded";
     pub const OPAQUE: &str = "an earlier command may have changed any variable";
+    /// The value of a whole word that is exactly `$(mktemp -d ...)` (see [`super::fresh_mktemp`]):
+    /// a directory that did not exist before, or nothing. Any longer word that holds it is
+    /// reported as [`CMD_SUBST`] instead (`finish` in `words.rs`).
+    pub const FRESH_TEMP: &str = "a fresh directory made by mktemp -d";
+}
+
+/// Is the program of a `$( )` exactly `mktemp -d` with only the flags `-d`, `-t`, `-q` (any
+/// order, at least `-d`) and at most one template word of plain name characters (no `/`, no
+/// expansion)? Its output is a path that did not exist before (or nothing when it fails).
+pub(super) fn fresh_mktemp(prog: &str) -> bool {
+    let mut words = prog.split_whitespace();
+    if words.next() != Some("mktemp") {
+        return false;
+    }
+    let (mut dir, mut template) = (false, 0);
+    for w in words {
+        match w {
+            "-d" | "-dt" | "-td" | "-dq" | "-qd" => dir = true,
+            "-t" | "-q" | "-tq" | "-qt" => {}
+            _ if w
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || "._-".contains(c))
+                && !w.starts_with('-') =>
+            {
+                template += 1;
+            }
+            _ => return false,
+        }
+    }
+    dir && template <= 1
 }
 
 /// `(HOME, TMPDIR, CDPATH)` as the hook states them.

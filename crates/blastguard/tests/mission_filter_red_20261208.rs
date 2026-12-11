@@ -405,14 +405,6 @@ fn gh_mutations_are_allow() {
 }
 
 #[test]
-fn perl_e_and_sudo_wrapper_are_deny() {
-    // Ruling 2026-12-08 (225d0cdf): string-as-code interpreters and wrappers are Deny classes.
-
-    let fx = Fx::new("perlsudo");
-    fx.assert_deny(&perl_sudo(&fx));
-}
-
-#[test]
 fn undetermined_or_unknown_syntax_is_allow() {
     // 2026-12-08: "allowlistは廃止" - syntax outside a safe shape is no longer a Deny
     // (backlog 225d0cdf withdrawn). Only a section-2b item is refused; none of these rows is one.
@@ -442,14 +434,6 @@ fn main_checkout_single_file_write_is_allow() {
             "Edit of one main-checkout file (sub={sub}): {out}"
         );
     }
-}
-
-#[test]
-fn network_egress_pipe_to_sh_is_allow() {
-    // 2026-12-08: `curl ... | sh` is not on the section-2b denylist, so it is Allow
-    // (the "nested shells are Deny" line of backlog 225d0cdf went with the allowlist).
-    let fx = Fx::new("egress");
-    fx.assert_allow(&egress(&fx));
 }
 
 #[test]

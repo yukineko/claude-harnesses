@@ -142,17 +142,6 @@ fn allow(tag: &str, command: &str) {
     }
 }
 
-fn not_allow(tag: &str, command: &str) {
-    let fx = fixture(tag);
-    for subagent in [false, true] {
-        let (d, r) = run_as(&fx, &fx.proj(), command, subagent);
-        assert!(
-            d == "ask" || d == "deny",
-            "subagent={subagent}: {command:?} expected Ask or Deny, got {d} ({r})"
-        );
-    }
-}
-
 const READ_PROG: &str = r#"python3 -c "import sys;print(open(sys.argv[1]).read())""#;
 
 // ---------------------------------------------------------------- controls

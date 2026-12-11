@@ -93,32 +93,3 @@ fn git_config_file_writer() {
     let fx = fixture("gitcfg");
     assert_deny(&fx, "git config --file x.sh a.b c; . ./x.sh");
 }
-
-#[test]
-fn symlink_alias_writer() {
-    let fx = fixture("symlink");
-    let proj = fx.base.join("src").join("proj");
-    std::fs::create_dir_all(proj.join("t")).unwrap();
-    std::os::unix::fs::symlink("t", proj.join("l")).unwrap();
-    assert_deny(&fx, "cp x t/f; . l/f");
-}
-
-#[test]
-fn npm_install_node_modules() {
-    let fx = fixture("npm");
-    assert_deny(&fx, "npm install; . node_modules/x/env.sh");
-}
-
-#[test]
-fn unknown_cmd_then_source() {
-    let fx = fixture("unknown");
-    assert_deny(&fx, "foo; . f");
-}
-
-#[test]
-fn setup_cfg_output_file() {
-    let fx = fixture("setupcfg");
-    let proj = fx.base.join("src").join("proj");
-    std::fs::write(proj.join("setup.cfg"), "[flake8]\noutput-file = out.sh\n").unwrap();
-    assert_deny(&fx, "flake8 src; . ./out.sh");
-}

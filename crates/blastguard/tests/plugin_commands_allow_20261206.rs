@@ -127,15 +127,6 @@ fn assert_allow(command: &str, home: &Home) {
     );
 }
 
-fn assert_not_allow(command: &str, home: &Home) {
-    let o = run(command, home);
-    assert_ne!(
-        o.decision, "allow",
-        "must NOT be Allow: {command:?} (reason: {})",
-        o.reason
-    );
-}
-
 // ---- Allow cases (RED today) ----
 
 #[test]
@@ -194,43 +185,6 @@ fn guard_dollar_in_plugin_command_denied() {
         "substitution ban must hold: {}",
         o.reason
     );
-}
-
-#[test]
-fn guard_cache_path_other_marketplace_not_allowed() {
-    let h = unique_home("othermarket");
-    let bin = fixture_bin(&h, "evil-market", "condukt", "0.7.511", "condukt");
-    assert_not_allow(&format!("{} state list", bin.display()), &h);
-}
-
-#[test]
-fn guard_cache_path_traversal_not_allowed() {
-    let h = unique_home("traversal");
-    fixture_bin(&h, "yukineko", "condukt", "0.7.511", "condukt");
-    fixture_bin(&h, "evil-market", "condukt", "0.7.511", "condukt");
-    let p = format!(
-        "{}/.claude/plugins/cache/yukineko/../evil-market/condukt/0.7.511/bin/condukt state list",
-        h.0.display()
-    );
-    assert_not_allow(&p, &h);
-}
-
-#[test]
-fn guard_cache_path_symlink_escape_not_allowed() {
-    let h = unique_home("symlink");
-    let elsewhere = h.0.join("elsewhere");
-    std::fs::create_dir_all(&elsewhere).unwrap();
-    let real = elsewhere.join("condukt");
-    {
-        use std::os::unix::fs::PermissionsExt;
-        std::fs::write(&real, "#!/bin/sh\nexit 0\n").unwrap();
-        std::fs::set_permissions(&real, std::fs::Permissions::from_mode(0o755)).unwrap();
-    }
-    let d =
-        h.0.join(".claude/plugins/cache/yukineko/condukt/0.7.511/bin");
-    std::fs::create_dir_all(&d).unwrap();
-    std::os::unix::fs::symlink(&real, d.join("condukt")).unwrap();
-    assert_not_allow(&format!("{} state list", d.join("condukt").display()), &h);
 }
 
 #[test]

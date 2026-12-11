@@ -165,6 +165,16 @@ fn python_c_program<'a>(rest: &[&'a str]) -> Option<&'a str> {
 /// The literal-scan Deny for `cmd` (normalised command word) run with `rest`, if its program text
 /// spells a system-directory path.
 pub(in crate::detect) fn program_text_deny(cmd: &str, rest: &[&str]) -> Option<Decision> {
+    programs_of(cmd, rest)
+        .into_iter()
+        .find_map(|(lang, program)| judge_program(lang, program))
+}
+
+/// The inline programs of `cmd` run with `rest`, each with the language it is read as.
+pub(in crate::detect) fn programs_of<'a>(
+    cmd: &str,
+    rest: &[&'a str],
+) -> Vec<(&'static str, &'a str)> {
     const PERL: Options = Options {
         eval: &['e', 'E'],
         attached: &['M', 'm', 'I', 'x', 'd', 'D', 'C', 'F', 'i', 'l', '0'],
@@ -186,7 +196,7 @@ pub(in crate::detect) fn program_text_deny(cmd: &str, rest: &[&str]) -> Option<D
         long_eval: &["eval", "print"],
         long_value: &["require", "import", "loader", "conditions"],
     };
-    let programs: Vec<(&str, &str)> = match cmd {
+    match cmd {
         "perl" => eval_programs(rest, &PERL)
             .into_iter()
             .map(|p| ("perl", p))
@@ -207,10 +217,7 @@ pub(in crate::detect) fn program_text_deny(cmd: &str, rest: &[&str]) -> Option<D
             .into_iter()
             .collect(),
         _ => Vec::new(),
-    };
-    programs
-        .into_iter()
-        .find_map(|(lang, program)| judge_program(lang, program))
+    }
 }
 
 #[cfg(test)]

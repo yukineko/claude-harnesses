@@ -70,6 +70,36 @@
 - interpreter 文字列の字面検査（§3）は、§2 のパスと、破壊・書き込み・実行の命令（動的実行を含む広めの
   一覧 `program_verbs`）が**両方**あるときだけ Deny。パスだけなら Allow（`awk '/usr/ {print}' f`）。
   スクリプト名より後ろの引数はプログラムとして読まない。
+- main checkout の削除・移動（`src/main_delete.rs`、表は `rules/main_delete.toml`）: `rm -r`・
+  `find -delete` / `-exec rm`・`mv` の移動元・`rsync --delete` の宛先・`echo X | xargs rm -r` が
+  消す・動かす先を、絶対パス・`~`・`~user` も含めて解決し、(1) ホーム、または main checkout（cwd と
+  `CLAUDE_PROJECT_DIR` から探す。linked worktree は本体へたどる。セッションの scratchpad は除く）に
+  一致する・含む、(2) その main checkout の直下にある既存の項目（`target` と git の ignore 対象は
+  除く）なら Deny。守るのはこのセッションの main checkout とホームだけで、他のリポジトリは守らない。
+  `find` は `-name` / `-iname` / `-path` / `-ipath` / `-regex` / `-iregex` / `-empty` の肯定の条件
+  （パターンが `*` だけのものは除く）があるときだけ絞り込みとみなし、`-o` で分かれたすべての枝に
+  それがあるか `-prune` のときも絞り込み。`-type` や否定は絞り込まない。`rsync` は `-n` /
+  `--dry-run` なら対象外。`mv` は直下のディレクトリを checkout の外へ出すときだけ。
+  linked worktree の削除、ビルド出力、ファイル 1 つの削除・改名は Allow。interpreter の `-c` / `-e`
+  と heredoc の本文は、表にある呼び出し（`rmtree`・`rmSync`・`rm_rf`・`shutil.move`・
+  `os.system('rm -r ...')` など）の第 1 引数だけを同じ規則で判定する。引数は、文字列とホームを `join` / `+` / `/` でつないだ
+  結果の全体で判定し（途中の一部では判定しない）、一度だけ代入された変数と `os.chdir` の
+  リテラルも解決する。文字列やコメントの中の呼び出しは呼び出しではなく、heredoc はコマンド語が
+  interpreter そのもの（`uv run` 越しを含む）のときだけ本文を読む。パスが書いてあるだけでは
+  Deny しない。値の決まらないオペランドと、上限を超える長さの
+  プログラムは Allow（読まない）。`.git` や `git check-ignore` が読めない・答えないときは Deny。
+- main checkout の規則（`bulk_discard_in_main` / `recursive_rm_in_main_checkout` /
+  `worktree_remove_names_main` / `runs_in_main_checkout`、行の分解は `src/mission_line.rs`）は、
+  **構文解析した各コマンドの語**で判定する。引用符で囲んだ引数は 1 語のまま扱い（`grep 'rm -rf docs'`
+  の中身は `rm` ではない）、コメントと、`cat` / `tee` / `git commit -F -` など書き出し・表示だけの
+  コマンドに渡す heredoc の本文は、実行されない文字列（データ）として判定しない。
+  行の生の字面（引用符・括弧を空白とみなして）もあわせて判定するのは、文字列が実行されうるときだけ:
+  構文解析できない、コマンド置換（`` ` ``・`$(`・`<(`・`>(`）、`..` を含むパス、シェル・`eval`・
+  `source`・`xargs`・`ssh`・`find -exec`・`env -S`・`git -c` / `git config` など文字列を実行する語
+  （`env` や `sudo` 越しを含む）、コマンド語が決まらない行、スクリプトファイルの実行、`cat` 系以外に
+  渡す heredoc。interpreter（python・perl・node・awk・sed など）だけがあるときは従来どおり生の字面を
+  見る。実行されうるか分からないときは Deny のまま。パイプ・`&`・グループで `cd` が効かない
+  かもしれないときは、各コマンドを payload の cwd でも判定する（字面全体ではなく、コマンド単位）。
 - hook 自身の故障・panic は Deny のまま。
 
 ### 撤回された旧記述（逐語を残す）

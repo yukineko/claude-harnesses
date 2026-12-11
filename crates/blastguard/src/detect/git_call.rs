@@ -405,3 +405,47 @@ fn refspec_source_is_force(tok: &str) -> bool {
     let source = value.split(':').next().unwrap_or(&value);
     source.starts_with('+')
 }
+
+/// `git filter-branch`: every filter option is a shell command git runs per commit, so it is an
+/// exec shape whose embedded command is judged like any other.
+pub(super) fn filter_branch_ban(sub: &str, args: &[String]) -> Option<super::git::GitExecBan> {
+    use super::git::{exec_ban, long_opt, long_value};
+    (0..args.len()).find_map(|i| {
+        if args[i] == "--" {
+            return None;
+        }
+        [
+            ("--tree-filter", 6),
+            ("--index-filter", 7),
+            ("--msg-filter", 5),
+            ("--env-filter", 5),
+            ("--commit-filter", 8),
+            ("--parent-filter", 8),
+            ("--tag-name-filter", 10),
+            ("--setup", 7),
+        ]
+        .iter()
+        .find(|(full, min)| long_opt(&args[i], full, *min))
+        .and_then(|(full, _)| exec_ban(&format!("{sub} {full}"), long_value(args, i)))
+    })
+}
+
+/// What an alias that expanded to `refs` is refused for, beyond the state probe: the same main-ref
+/// and push refusals the unaliased command gets.
+pub(super) fn alias_refusal(refs: &[&str]) -> Option<Decision> {
+    main_ref_refusal(refs).or_else(|| git_push_refusal(refs))
+}
+
+/// A `!` alias runs a shell line: that line is judged like any other command, and a Deny of it is
+/// the verdict; otherwise the alias is the shell-alias observation.
+pub(super) fn alias_shell_probe(value: &str, op: &str, ctx: &Ctx<'_>) -> Probe {
+    let line = value.trim().trim_start_matches('!');
+    if let deny @ Decision::Deny(_) = super::analyze_shell_payload(line, 1, ctx) {
+        return Probe::Foreign(deny);
+    }
+    Probe::seen(
+        Seen::new(crate::facts::git::seen_class::ALIAS_SHELL)
+            .op(op)
+            .what(value.trim()),
+    )
+}

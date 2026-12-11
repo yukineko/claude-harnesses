@@ -1,10 +1,9 @@
+use super::fileops::write_targets::AliasStep;
 use super::{
     analyze_shell_payload, confined_ask, has_short, irreversible_git_subcommand, is_short_flag,
     normalized_command, positional_operands, protected_disarm_deny, protected_glob_deny,
     protected_tree_deny, Ctx, Decision, Determination, MAX_SHELL_DEPTH,
 };
-
-use super::fileops::write_targets::AliasStep;
 use crate::facts::git::{seen_class as sc, Seen};
 
 /// What a git state / path classifier concluded about one invocation (r1-relay
@@ -701,7 +700,7 @@ pub(super) fn env_exec_ban_reason(what: &str) -> String {
     )
 }
 
-fn exec_ban(shape: &str, embedded: Option<String>) -> Option<GitExecBan> {
+pub(super) fn exec_ban(shape: &str, embedded: Option<String>) -> Option<GitExecBan> {
     Some(GitExecBan {
         lead: format!("`git {shape}` makes git run a command."),
         embedded: embedded.into_iter().filter(|e| !e.is_empty()).collect(),
@@ -758,14 +757,14 @@ fn shell_join(words: &[String]) -> String {
 /// abbreviation of at least `min` characters (git accepts any unambiguous
 /// prefix; `min` is chosen so the prefix is unambiguous for the subcommands
 /// it is checked on).
-fn long_opt(t: &str, full: &str, min: usize) -> bool {
+pub(super) fn long_opt(t: &str, full: &str, min: usize) -> bool {
     let name = t.split_once('=').map_or(t, |(n, _)| n);
     name.len() >= min && full.starts_with(name)
 }
 
 /// The value of the option at `args[i]`: the `=`-joined value, else the next
 /// word.
-fn long_value(args: &[String], i: usize) -> Option<String> {
+pub(super) fn long_value(args: &[String], i: usize) -> Option<String> {
     match args[i].split_once('=') {
         Some((_, v)) => Some(v.to_string()),
         None => args.get(i + 1).cloned(),
@@ -984,6 +983,7 @@ cannot tell whether they set a command git runs."
                 .collect();
             exec_ban("submodule foreach", Some(cmd.join(" ")))
         }
+        "filter-branch" => super::git_call::filter_branch_ban(&sub, &args),
         "difftool" | "mergetool" => (0..args.len()).find_map(|i| {
             if long_opt(&args[i], "--extcmd", 5) {
                 return exec_ban(&format!("{sub} --extcmd"), long_value(&args, i));
@@ -1268,20 +1268,13 @@ fn git_state_probe_words(
     match super::fileops::write_targets::expand_alias(ctx, env, rest, idx) {
         AliasStep::None => {}
         AliasStep::Shell(value) => {
-            return Probe::seen(
-                Seen::new(sc::ALIAS_SHELL)
-                    .op(normalized_command(rest[idx]))
-                    .what(value.trim()),
-            )
+            return super::git_call::alias_shell_probe(&value, &normalized_command(rest[idx]), ctx)
         }
         AliasStep::Unsettled(why) => return Probe::seen(Seen::new(sc::ALIAS_UNSETTLED).why(why)),
         AliasStep::Expanded(words) => {
             let refs: Vec<&str> = words.iter().map(String::as_str).collect();
             let verdict = git_state_probe_words(&refs, None, env, ctx, ignore_write_ask);
-            if !verdict.is_allow() {
-                return verdict;
-            }
-            return super::git_call::git_push_refusal(&refs).map_or(Probe::Allow, Probe::Foreign);
+            return super::git_call::alias_refusal(&refs).map_or(verdict, Probe::Foreign);
         }
     }
     let sub = normalized_command(rest[idx]);

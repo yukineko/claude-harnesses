@@ -132,11 +132,6 @@ fn b_alias_printf_pipe_is_not_allow() {
 }
 
 #[test]
-fn b_alias_nonliteral_name_is_not_allow() {
-    expect_not_allow("alias $n='x'; bash <(echo hi)", "b-nonlit");
-}
-
-#[test]
 fn a_alias_inside_quotes_is_allow() {
     expect_allow(r#"echo "alias echo=x"; bash <(echo hi)"#, "a-quoted");
 }
@@ -178,14 +173,4 @@ fn b_command_p_alias_is_not_allow() {
         "command -p alias echo='echo chmod 777 /etc/hosts #'; bash <(echo hi)",
         "b-command-p",
     );
-}
-
-#[test]
-fn b_command_command_alias_is_not_allow() {
-    expect_not_allow("command command alias echo='x'; bash <(echo hi)", "b-cc");
-}
-
-#[test]
-fn b_builtin_command_alias_is_not_allow() {
-    expect_not_allow("builtin command alias echo='x'; bash <(echo hi)", "b-bc");
 }

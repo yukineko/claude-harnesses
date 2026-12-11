@@ -303,6 +303,29 @@ fn run_retro(rest: &[String]) -> i32 {
     0
 }
 
+/// Judge a Bash command with its plain brace words written out (`cp a/{b,c}/d /etc/x` as
+/// `cp a/b/d a/c/d /etc/x`), once, at the entrance: every rule, the mission rules, the main
+/// checkout delete rules and the settings deny rows included, reads the same expanded line.
+fn expand_command_braces(mut out: HookInput) -> HookInput {
+    if out.tool_name != "Bash" {
+        return out;
+    }
+    let Some(cmd) = out
+        .tool_input
+        .as_ref()
+        .and_then(|ti| ti.get("command"))
+        .and_then(|c| c.as_str())
+    else {
+        return out;
+    };
+    if let Some(expanded) = blastguard::detect::expand_brace_line(cmd) {
+        if let Some(obj) = out.tool_input.as_mut().and_then(|ti| ti.as_object_mut()) {
+            obj.insert("command".to_string(), serde_json::Value::String(expanded));
+        }
+    }
+    out
+}
+
 fn run() {
     let raw = hook::read_stdin();
     let _ = RAW_STDIN.set(raw.clone());
@@ -348,18 +371,24 @@ fn run() {
     // an undetermined read, leave every verdict unchanged.
     let driver = flow_driver_session(&input);
 
-    let (decision, shadow_diff) = analyse_with_diff(&input, driver);
+    // Only the JUDGING reads the line with its plain brace words written out; every record
+    // (decision log, block record, the `! <command>` line, the `!`-run lookup) keeps the command
+    // exactly as typed.
+    // (`HookInput` is not `Clone`: the payload is parsed a second time for the judged copy.)
+    let judged = expand_command_braces(HookInput::parse(&raw).unwrap_or_default());
+    let (decision, shadow_diff) = analyse_with_diff(&judged, driver);
     if let Some(d) = &shadow_diff {
         record_shadow_diff(d);
     }
     let decision = consult_memory(&input, decision);
     // User `!`-run allow (ruling 2026-12-06): `None` = the user ran it themselves.
     let cmd = bash_command(&input);
-    let decision = blastguard::mission::apply(decision, cmd.as_deref(), &input.cwd); // mission filter (src/mission.rs)
-    let decision = rejudge_commands(&input, driver, decision, cmd.as_deref());
+    let jcmd = bash_command(&judged);
+    let decision = blastguard::mission::apply(decision, jcmd.as_deref(), &input.cwd); // mission filter (src/mission.rs)
+    let decision = rejudge_commands(&judged, driver, decision, jcmd.as_deref());
     // Forms blastguard does not accept (rules/complex_forms.toml): a Deny unless the line is
     // already a Deny for a harm (whose reason is kept).
-    let decision = match (&decision, input.tool_name.as_str(), cmd.as_deref()) {
+    let decision = match (&decision, input.tool_name.as_str(), jcmd.as_deref()) {
         (Decision::Deny(_), _, _) => decision,
         (_, "Bash", Some(c)) => match blastguard::detect::complex_form(c) {
             Some(reason) => Decision::Deny(reason),

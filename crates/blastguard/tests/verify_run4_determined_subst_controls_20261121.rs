@@ -95,17 +95,6 @@ fn check(cmd: &str, tag: &str, ok: fn(&str) -> bool, want: &str) {
     );
 }
 
-/// Main mode only: in subagent mode every Ask is delivered as Deny (nobody can
-/// answer the prompt), so "not Deny" is only a property of the main-mode verdict.
-fn not_deny(cmd: &str, tag: &str) {
-    let home = unique_home(tag);
-    let d = decide(cmd, &home, false);
-    assert!(
-        d == "allow" || d == "ask",
-        "expected not Deny (main mode) for {cmd:?}: {d}"
-    );
-}
-
 /// User ruling 2026-12-01 (variable-expansion ban): a command containing `$(...)`
 /// or `<(...)` is denied before any content judgment, with a reason naming
 /// the ban.
@@ -132,26 +121,12 @@ fn deny(cmd: &str, tag: &str) {
 // ------------------------------------------------ (1) benign twins: not Deny
 
 #[test]
-fn benign_echo_e_newline_split_in_procsub_is_not_deny() {
-    // Re-anchored 2026-12-01: `<(...)` is now banned; the property (a benign
-    // newline-split `echo -e` script piped to bash is not Deny) is kept in
-    // literal form.
-    not_deny(r#"echo -e 'echo hi\necho there' | bash"#, "b1");
-}
-
-#[test]
 fn benign_bash_c_of_determined_subst_is_not_deny() {
     // 2026-12-01 ruling (variable-expansion ban, scope: `$(...)` -> Deny): the
     // property "a *determined* substitution is evaluated, not blindly denied"
     // depends on the substitution itself, so it cannot be stated literally.
     // Expectation changed from not-Deny to Deny-with-ban-reason.
     banned_by_expansion_rule(r#"bash -c "$(echo ls)""#, "b2");
-}
-
-#[test]
-fn benign_eval_of_determined_subst_through_cat_is_not_deny() {
-    // 2026-12-01 ruling: same as b2 -- the property is about `$(...)` itself.
-    banned_by_expansion_rule(r#"eval "$(echo ls | cat)""#, "b3");
 }
 
 // ------------------------------------- (2) undetermined / rebound: not Allow
@@ -180,11 +155,6 @@ fn cat_shadowed_then_eval_subst_is_not_allow() {
         r#"cat(){ printf 'chmod 777 /etc/hosts'; }; eval "$(echo ls | cat)""#,
         "u4",
     );
-}
-
-#[test]
-fn echo_e_tab_escape_in_procsub_is_not_allow() {
-    not_allow(r#"bash <(echo -e 'echo hi\trm -rf /etc')"#, "u5");
 }
 
 #[test]

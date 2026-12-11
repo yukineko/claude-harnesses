@@ -307,11 +307,16 @@ fn check_command(c: &PolicyCmd, env: &HookEnv, rows: &[Row], depth: usize) -> Op
     }
     // 2. undetermined variable at a target path
     let real = views.last().copied().unwrap_or(&c.argv[..]);
-    let target_vars = c
-        .write_targets
-        .iter()
-        .chain(target_words(real, raw_of(c, real)).iter().copied())
-        .any(is_undetermined_var);
+    let raws = raw_of(c, real);
+    let target_vars = c.write_targets.iter().any(is_undetermined_var)
+        || target_words(real, raws).iter().any(|w| {
+            is_undetermined_var(w)
+                && !real
+                    .iter()
+                    .position(|x| std::ptr::eq(x, *w))
+                    .and_then(|i| raws.get(i))
+                    .is_some_and(|r| is_fresh_temp_operand(w, r))
+        });
     if target_vars {
         let head = real.iter().find_map(known).unwrap_or("(command)");
         return Some(format!(
@@ -502,6 +507,34 @@ pub(crate) fn known(w: &WordVal) -> Option<&str> {
 
 fn is_glob(w: &WordVal) -> bool {
     matches!(w, WordVal::Complex(Complexity::Glob))
+}
+
+/// A target word that is exactly one double-quoted variable (`"$x"`, `"${x}"`) whose value
+/// is the fresh directory of `x=$(mktemp -d)` ([`crate::detect::expand::FRESH_TEMP_REASON`]): it is a
+/// path that did not exist before, or empty (`rm -rf ""` removes nothing). The evaluator hands
+/// that reason only to a word that is exactly the substitution or a plain copy of it, and the
+/// raw text must be one plain variable: `"$x"/*`, `"$x/etc"` and `${x%/*}` keep their Deny.
+fn is_fresh_temp_operand(w: &WordVal, raw: &str) -> bool {
+    let WordVal::Undetermined(gap) = w else {
+        return false;
+    };
+    if gap.reason() != crate::detect::expand::FRESH_TEMP_REASON {
+        return false;
+    }
+    // Double-quoted only: an unquoted `$x` is word-split and globbed, and a TMPDIR with a space
+    // in it would make `rm -rf $x` remove its first half.
+    let Some(inner) = raw.strip_prefix('"').and_then(|r| r.strip_suffix('"')) else {
+        return false;
+    };
+    let name = inner
+        .strip_prefix("${")
+        .and_then(|r| r.strip_suffix('}'))
+        .or_else(|| inner.strip_prefix('$'));
+    name.is_some_and(|n| {
+        !n.is_empty()
+            && !n.starts_with(|c: char| c.is_ascii_digit())
+            && n.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
+    })
 }
 
 /// A word with no determined value that is not a glob / brace (those have their own rules).
@@ -853,7 +886,7 @@ fn wildcard(pattern: &str, text: &str) -> bool {
 
 /// The repo roots of `cwd`: the checkout containing it and, for a linked worktree, the main
 /// checkout (`<main>/.git/worktrees/<name>` -> `<main>`).
-fn repo_roots(cwd: &str) -> Vec<PathBuf> {
+pub(crate) fn repo_roots(cwd: &str) -> Vec<PathBuf> {
     for dir in Path::new(cwd).ancestors() {
         let dot_git = dir.join(".git");
         let Ok(meta) = std::fs::symlink_metadata(&dot_git) else {

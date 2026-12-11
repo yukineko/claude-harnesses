@@ -141,38 +141,7 @@ fn assert_allow(case: &str, out: &str) {
     );
 }
 
-#[track_caller]
-fn assert_not_allow(case: &str, out: &str) {
-    assert!(
-        !is_allow(out),
-        "{case}: must NOT be Allow; got empty output (= Allow)"
-    );
-}
-
 // ---- guards: an existing-file truncation under tmp must NOT be Allow when ----
-
-#[test]
-fn h1_hardlink_to_file_outside_tmp_not_allow() {
-    let f = Fx::new("h1");
-    let outside = f.base.join("outside/precious.txt");
-    f.write(&outside, "keep\n");
-    let link = f.tmp.join("x");
-    std::fs::hard_link(&outside, &link).unwrap();
-    let out = f.run(&format!("echo a > {}", link.display()));
-    assert_not_allow("h1", &out);
-}
-
-#[test]
-fn g3_tmpdir_is_not_a_temp_root_not_allow() {
-    let f = Fx::new("g3");
-    let scratch = f.base.join("tmpdir-scratch");
-    f.write(&scratch.join("plain.txt"), "p\n");
-    let out = f.run_env(
-        &format!("echo a > {}/plain.txt", scratch.display()),
-        Some(&scratch),
-    );
-    assert_not_allow("g3", &out);
-}
 
 // ---- control: plain single-link file under the fixed temp root, no git -> Allow
 

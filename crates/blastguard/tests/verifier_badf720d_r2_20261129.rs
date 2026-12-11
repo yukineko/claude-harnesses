@@ -23,6 +23,9 @@
 //! DOES NOT PROVE: real `$HOME`; Linux tool semantics; any git other than the
 //! one on this machine; that an Ask reaches a human; anything about a system
 //! directory beyond the verdict.
+#[path = "support/scratch.rs"]
+mod scratch;
+
 #[path = "support/bounded.rs"]
 mod bounded;
 #[path = "support/git_env.rs"]
@@ -57,10 +60,10 @@ fn write(p: &Path, s: &str) {
 
 impl Fx {
     fn new() -> Fx {
-        std::fs::create_dir_all("/private/tmp/claude-wt-verify").unwrap();
+        std::fs::create_dir_all(scratch::scratch_path("claude-wt-verify")).unwrap();
         let dir = tempfile::Builder::new()
             .prefix("vbadfr2-")
-            .tempdir_in("/private/tmp/claude-wt-verify")
+            .tempdir_in(scratch::scratch_path("claude-wt-verify"))
             .unwrap();
         let base = dir.path().canonicalize().unwrap();
         let fx = Fx { _dir: dir, base };

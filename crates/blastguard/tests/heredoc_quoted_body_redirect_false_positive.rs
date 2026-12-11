@@ -137,11 +137,6 @@ fn redirect_false_positives(cases: &[(String, String)]) -> Vec<String> {
     bad
 }
 
-/// Marker every Ask produced under the user's 2026-10-14 rulings must carry in
-/// `permissionDecisionReason` (ruling R0: the Ask recommends the negative
-/// choice).
-const RECOMMEND_NO: &str = "Recommended: do not run this.";
-
 /// User ruling R2 (2026-10-14). Program text fed to an interpreter
 /// (`python3 -` heredoc, `python3 -c`): a `>` that only LOOKS like a shell
 /// redirect inside the program text, whose "target" cannot be determined, is
@@ -328,21 +323,6 @@ fn control_quoted_heredoc_destructive_python_program_is_blocked() {
             cmd.replace('\n', "\\n")
         );
     }
-}
-
-/// CONTROL (current conservative behaviour, NOT a target): with an UNQUOTED
-/// delimiter the shell DOES perform command substitution in the body, so
-/// `` `y` `` really runs `y` before python sees the text. Whatever blastguard
-/// decides today must stay blocking; this test exists so a fix keyed on
-/// "heredoc body" without checking delimiter quoting turns red.
-#[test]
-fn control_unquoted_heredoc_body_command_substitution_stays_blocking() {
-    let cmd = "python3 - <<EOF\ns = 'x > `y`'\nprint(len(s))\nEOF";
-    let (d, reason) = verdict(cmd);
-    assert!(
-        d == "deny" || d == "ask",
-        "unquoted heredoc body runs `y` via command substitution; got {d} ({reason})"
-    );
 }
 
 /// CONTROL: text EXECUTED BY A SHELL is code, whatever the delimiter quoting.

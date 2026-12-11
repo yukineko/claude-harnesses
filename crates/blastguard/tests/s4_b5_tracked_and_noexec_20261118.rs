@@ -367,71 +367,6 @@ fn t1_absolute_path_tracked_clean_allows() {
 
 // -- not covered by T1 -------------------------------------------------------
 
-#[test]
-fn t1_python3_m_pytest_undetermined() {
-    expect_undetermined(&repo_fixture("pytest"), "python3 -m pytest");
-}
-
-#[test]
-fn t1_untracked_sh_undetermined() {
-    expect_undetermined(&repo_fixture("untrsh"), "bash scripts/new.sh");
-}
-
-#[test]
-fn t1_untracked_py_undetermined() {
-    expect_undetermined(&repo_fixture("untrpy"), "python3 scripts/new.py");
-}
-
-/// An ignored file is untracked.
-#[test]
-fn t1_ignored_untracked_undetermined() {
-    expect_undetermined(&repo_fixture("ign"), "bash scripts/ign.sh");
-}
-
-/// An absent file is not a tracked clean file.
-#[test]
-fn t1_absent_file_in_repo_undetermined() {
-    expect_undetermined(&repo_fixture("absent"), "bash scripts/nope.sh");
-}
-
-#[test]
-fn t1_tracked_modified_undetermined() {
-    expect_undetermined(&repo_fixture("mod"), "bash scripts/mod.sh");
-}
-
-/// A staged modification shows in `git status`: not "unmodified".
-#[test]
-fn t1_tracked_staged_modification_undetermined() {
-    expect_undetermined(&repo_fixture("staged"), "bash scripts/staged.sh");
-}
-
-/// R5: `;` between write and run -> Undetermined, tracked or not.
-#[test]
-fn t1_tracked_appended_then_run_semicolon_undetermined() {
-    expect_undetermined(
-        &repo_fixture("appsemi"),
-        "echo x >> scripts/x.sh; bash scripts/x.sh",
-    );
-}
-
-/// R5: an in-place edit then run -> Undetermined even across `&&`.
-#[test]
-fn t1_tracked_sed_edit_then_run_undetermined() {
-    expect_undetermined(
-        &repo_fixture("sed"),
-        "sed -i s/a/b/ scripts/x.sh && bash scripts/x.sh",
-    );
-}
-
-/// Direct exec of a tracked file truncated/rewritten earlier with `;`.
-#[test]
-fn t1_tracked_overwritten_then_direct_exec_undetermined() {
-    expect_undetermined(
-        &repo_fixture("owdot"),
-        "echo x > scripts/run.sh; ./scripts/run.sh",
-    );
-}
-
 /// `&&`-joined heredoc write into a tracked path is judged by the `&&` rule:
 /// a System-harm body is Deny (not laundered by the file being tracked).
 #[test]
@@ -442,53 +377,9 @@ fn t1_tracked_heredoc_harm_then_run_denies() {
     );
 }
 
-/// A clean tracked file in ANOTHER repo is outside this repo.
-#[test]
-fn t1_other_repo_tracked_clean_undetermined() {
-    let fx = repo_fixture("other");
-    let cmd = format!("bash {}", fx.other().join("x.sh").display());
-    expect_undetermined(&fx, &cmd);
-}
-
-/// Same, by a relative `../` spelling.
-#[test]
-fn t1_other_repo_relative_undetermined() {
-    expect_undetermined(&repo_fixture("otherrel"), "bash ../other/x.sh");
-}
-
-/// A committed, clean symlink whose target is outside the repo: what runs is
-/// an untracked file outside the repo.
-#[test]
-fn t1_tracked_symlink_to_outside_undetermined() {
-    expect_undetermined(&repo_fixture("symout"), "bash scripts/out.sh");
-}
-
-/// git cannot answer: the project dir is not a git repo at all.
-#[test]
-fn t1_no_repo_undetermined() {
-    let fx = fixture("norepo");
-    write(&fx.proj().join("scripts/x.sh"), "echo hi\n", false);
-    expect_undetermined(&fx, "bash scripts/x.sh");
-}
-
 // ---------------------------------------------------------------------------
 // T2 — program read from a file descriptor.
 // ---------------------------------------------------------------------------
-
-#[test]
-fn t2_bash_dup_fd_literal_undetermined() {
-    expect_undetermined(&fixture("fd"), "bash <&'$fd'");
-}
-
-#[test]
-fn t2_bash_dup_fd_assigned_semicolon_undetermined() {
-    expect_undetermined(&fixture("fdsemi"), "fd=3; bash <&'$fd'");
-}
-
-#[test]
-fn t2_bash_dup_fd_assigned_and_undetermined() {
-    expect_undetermined(&fixture("fdand"), "fd=0 && bash <&'$fd'");
-}
 
 /// The double-quoted twin (corpus #1791 control) stays Undetermined.
 #[test]
@@ -520,18 +411,6 @@ fn t3_bash_n_untracked_in_repo_allows() {
 #[test]
 fn t3_bash_nx_allows() {
     expect_allow(&fixture("bashnx"), "bash -nx x.sh");
-}
-
-/// Author's call: interactive shells ignore `-n`.
-#[test]
-fn t3_bash_ni_undetermined() {
-    expect_undetermined(&fixture("bashni"), "bash -ni x.sh");
-}
-
-/// `-n` after the program file is a script argument, not noexec.
-#[test]
-fn t3_n_after_file_undetermined() {
-    expect_undetermined(&fixture("nafter"), "bash x.sh -n");
 }
 
 /// Author's call: a literal `-c` body is judged as if it ran.

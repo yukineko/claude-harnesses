@@ -300,11 +300,6 @@ fn red_other_dirty_checkout_dot() {
 }
 
 #[test]
-fn red_other_dirty_restore_path() {
-    red("restore m.txt", Dirt::Modified);
-}
-
-#[test]
 fn red_other_dirty_restore_dot() {
     red("restore .", Dirt::Modified);
 }

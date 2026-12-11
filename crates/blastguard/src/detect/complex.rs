@@ -110,13 +110,21 @@ fn is_protected(t: &Table, tok: &str) -> bool {
         || t.protected_words.iter().any(|p| tok == p)
 }
 
+/// Does an unquoted brace word that survived the expansion at the entrance (a quoted, glob,
+/// variable or range brace, too many words) name, by its pieces, a path outside the working
+/// directory or inside `.git`? The restrictive reading of 0.2.1593.
+fn brace_word_reaches_protected(t: &Table, raw: &str) -> bool {
+    raw.split(['{', ',', '}'])
+        .any(|piece| is_protected_path(t, piece))
+}
+
 /// A path piece outside the working directory or inside `.git`.
 fn is_protected_path(t: &Table, piece: &str) -> bool {
     piece.starts_with('/')
         || piece.starts_with('~')
-        || t.protected_contains
-            .iter()
-            .any(|p| p.starts_with('.') && piece.contains(p.as_str()))
+        || t.protected_contains.iter().any(|p| {
+            p.starts_with('.') && piece.to_ascii_lowercase().contains(&p.to_ascii_lowercase())
+        })
 }
 
 /// `cmd` with the contents of '...' and \"...\" removed (a word inside a string is data).
@@ -256,9 +264,7 @@ fn judge_command(t: &Table, c: &SimpleCommand) -> Option<bool> {
         && c.argv.iter().skip(1).any(|w| {
             w.quoting == Quoting::Unquoted
                 && has_brace_expansion(&w.raw)
-                && w.raw
-                    .split(['{', ',', '}'])
-                    .any(|piece| is_protected_path(t, piece))
+                && brace_word_reaches_protected(t, &w.raw)
         })
     {
         return Some(true);

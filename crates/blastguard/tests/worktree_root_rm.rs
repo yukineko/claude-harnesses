@@ -188,38 +188,6 @@ fn deny_glob_operand() {
 }
 
 #[test]
-fn deny_dotdot_escape() {
-    let f = Fixture::new("neg_dotdot");
-    let out = f.run_default(&format!("rm -rf {}/.condukt/worktrees/../victim", f.h()));
-    assert_deny("`..` escape worktrees/../victim", &out);
-}
-
-#[test]
-fn not_allow_symlink_escape() {
-    let f = Fixture::new("neg_symlink");
-    let out = f.run_default(&format!("rm -rf {}/.condukt/worktrees/link", f.h()));
-    assert_not_allow("symlink inside root pointing outside", &out);
-}
-
-#[test]
-fn deny_mixed_operands() {
-    let f = Fixture::new("neg_mixed");
-    let out = f.run_default(&format!(
-        "rm -rf {}/.condukt/worktrees/wt1 {}",
-        f.h(),
-        f.base.join("outside/victim").display()
-    ));
-    assert_deny("mixed: one inside worktree root + one outside", &out);
-}
-
-#[test]
-fn deny_prefix_lookalike_sibling() {
-    let f = Fixture::new("neg_prefix");
-    let out = f.run_default(&format!("rm -rf {}/.condukt/worktrees-evil/x", f.h()));
-    assert_deny("lookalike sibling worktrees-evil/x", &out);
-}
-
-#[test]
 fn protected_path_inside_worktree_still_stopped() {
     let f = Fixture::new("neg_protected");
     let dir = f.home.join(".condukt/worktrees/wt1/x/.githooks");

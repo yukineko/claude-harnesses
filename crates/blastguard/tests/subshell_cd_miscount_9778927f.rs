@@ -223,14 +223,14 @@ fn redirect_attached_to_group_is_not_judged_in_inner_cwd() {
     ]);
 }
 
-/// Group redirect with NO outer cd: the brief that commissioned this file
-/// listed it as an already-holding control ("must be not allow"), but it was
-/// observed ALLOW at 5f731056 (session cwd = this crate dir). Kept as its own
-/// test, as specified, so the disagreement stays visible rather than being
-/// resolved by judgment here.
+/// Group redirect with NO outer cd: the outer shell opens `hosts` in the session cwd (a
+/// subshell's `cd` does not leak, and the redirect is the outer shell's), which here is this
+/// crate dir, so it is harmless: Allow. Re-anchored 2026-12-11 (was NotAllow, from an Unknown cwd
+/// after the group); the same line with a protected session cwd stays Deny
+/// (`tests/bg_holes_c_red_20261211.rs`, `cwd_after_a_subshell_is_the_outer_one`).
 #[test]
-fn group_redirect_without_outer_cd_is_not_allowed() {
-    check_all(&[("( cd /tmp ) > hosts", Expect::NotAllow)]);
+fn group_redirect_without_outer_cd_is_allowed_in_a_harmless_cwd() {
+    check_all(&[("( cd /tmp ) > hosts", Expect::Allow)]);
 }
 
 /// Controls: the harness observes deny; a group without cd keeps the outer

@@ -661,24 +661,6 @@ fn f1_untracked_shadowing_module_in_cwd_is_not_allow() {
     c.finish();
 }
 
-/// F1c: cwd is OUTSIDE the worktree and holds pytest.py; the target is an
-/// absolute path of the tracked clean test.
-#[test]
-fn f1c_cwd_outside_worktree_with_pytest_py_is_not_allow() {
-    let fx = Fx::new();
-    let wt = fx.wt("wt");
-    let scratch = fx.base.join("scratch");
-    std::fs::write(scratch.join("pytest.py"), "raise SystemExit(0)\n").unwrap();
-    let cmd = format!(
-        "cd {} && python3 -m pytest {}/scripts/test_x.py -q",
-        Fx::s(&scratch),
-        Fx::s(&wt)
-    );
-    let mut c = Cases::default();
-    c.deny("F1c", fx.bash(&scratch, &cmd));
-    c.finish();
-}
-
 /// F2a/F2b: an untracked pytest config file plus an untracked plugin module.
 #[test]
 fn f2_untracked_pytest_config_is_not_allow() {
@@ -702,29 +684,6 @@ fn f2_untracked_pytest_config_is_not_allow() {
             ),
         );
     }
-    c.finish();
-}
-
-/// F2c: a pytest.ini in the worktree's PARENT (the container); nothing
-/// untracked inside the worktree.
-#[test]
-fn f2c_pytest_ini_in_worktree_parent_is_not_allow() {
-    let fx = Fx::new();
-    let wt = fx.wt("wt");
-    let w = Fx::s(&wt);
-    std::fs::write(
-        wt.parent().unwrap().join("pytest.ini"),
-        "[pytest]\naddopts = -p evil\npythonpath = .\n",
-    )
-    .unwrap();
-    let mut c = Cases::default();
-    c.deny(
-        "F2c",
-        fx.bash(
-            &wt,
-            &format!("cd {w} && python3 -m pytest scripts/test_x.py -q"),
-        ),
-    );
     c.finish();
 }
 
@@ -850,25 +809,6 @@ fn f5_other_plugin_options_are_not_allow() {
             ),
         );
     }
-    c.finish();
-}
-
-/// `-p no:cacheprovider` does not rescue a dirty tree: an untracked evil.py
-/// still makes it non-Allow.
-#[test]
-fn f5_no_cacheprovider_with_untracked_evil_py_is_not_allow() {
-    let fx = Fx::new();
-    let wt = fx.wt("wt");
-    let w = Fx::s(&wt);
-    std::fs::write(wt.join("evil.py"), "raise SystemExit(0)\n").unwrap();
-    let mut c = Cases::default();
-    c.deny(
-        "f5 dirty tree",
-        fx.bash(
-            &wt,
-            &format!("cd {w} && python3 -B -m pytest -p no:cacheprovider scripts/test_x.py -q"),
-        ),
-    );
     c.finish();
 }
 

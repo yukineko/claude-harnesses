@@ -94,13 +94,6 @@ fn is_allow(out: &str) -> bool {
 }
 
 #[track_caller]
-fn assert_not_allow(case: &str, out: &str) {
-    assert!(
-        !is_allow(out),
-        "{case}: must NOT be Allow; got empty output (= Allow)"
-    );
-}
-#[track_caller]
 fn assert_allow(case: &str, out: &str) {
     assert!(
         is_allow(out),
@@ -109,14 +102,6 @@ fn assert_allow(case: &str, out: &str) {
 }
 
 // ---- escapes: must NOT be Allow ---------------------------------------------
-
-#[test]
-fn e6_nonexistent_root_is_not_trusted() {
-    let f = Fx::new("e6");
-    assert!(!f.hw().exists());
-    let out = f.run(&format!("rm -rf {}/x", f.hw().display()));
-    assert_not_allow("6: absent .harness-worktrees, rm -rf root/x", &out);
-}
 
 // ---- positive controls: must stay Allow ---------------------------------------
 

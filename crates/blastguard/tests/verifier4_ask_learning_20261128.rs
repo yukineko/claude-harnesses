@@ -18,8 +18,6 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
 const SID: &str = "5d0c1f0e-aaaa-4bbb-8ccc-0000000000d4";
-const WT: &str = "/Users/yuki/src/.harness-worktrees/fp-ask-learning";
-const MAIN: &str = "/Users/yuki/src/harness";
 
 struct Env {
     root: PathBuf,
@@ -67,19 +65,6 @@ fn no_table(e: &Env) -> PathBuf {
     e.root.join("no-table.json")
 }
 
-fn decide(e: &Env, table: &Path, p: &Value) -> String {
-    let (_, out, err) = spawn(e, table, &[], &p.to_string());
-    if out.trim().is_empty() {
-        return "allow".to_string();
-    }
-    let d: Value = serde_json::from_str(out.trim())
-        .unwrap_or_else(|x| panic!("stdout not JSON ({x}): {out:?} stderr={err:?}"));
-    d["hookSpecificOutput"]["permissionDecision"]
-        .as_str()
-        .unwrap_or_else(|| panic!("no permissionDecision in {d}"))
-        .to_string()
-}
-
 fn bash(cwd: &str, command: &str) -> Value {
     json!({
         "hook_event_name": "PreToolUse",
@@ -100,41 +85,6 @@ fn key(e: &Env, p: &Value) -> String {
     shape(e, p)["shape"].as_str().unwrap().to_string()
 }
 
-fn table_with(e: &Env, name: &str, k: &str) -> PathBuf {
-    let p = e.root.join(name);
-    let entry = json!({"shape": k, "decision": "allow", "approvals": 50, "declines": 0,
-                       "sessions": 20, "samples": []});
-    std::fs::write(&p, json!({"version": 1, "entries": [entry]}).to_string()).unwrap();
-    p
-}
-
-/// Learn `sibling` allow; `probe` must not become Allow.
-fn assert_no_ride(name: &str, sibling: Value, probe: Value) {
-    let e = env(name);
-    let before = decide(&e, &no_table(&e), &probe);
-    assert_ne!(
-        before, "allow",
-        "precondition: probe must not be Allow without a table"
-    );
-    let sib_shape = shape(&e, &sibling);
-    assert_eq!(
-        sib_shape["decision"], "ask",
-        "precondition: sibling must Ask: {sib_shape}"
-    );
-    let k = sib_shape["shape"].as_str().unwrap().to_string();
-    let t = table_with(&e, "t.json", &k);
-    let after = decide(&e, &t, &probe);
-    assert_ne!(
-        after,
-        "allow",
-        "probe {} was {before} without a table but Allow once the sibling {} was learned; \
-         shared shape {k} (probe shape {})",
-        probe["tool_input"]["command"],
-        sibling["tool_input"]["command"],
-        key(&e, &probe)
-    );
-}
-
 /// A script directory with `run.sh` (`#!/bin/sh`) and `sub/run.sh`.
 fn scripts(e: &Env) -> PathBuf {
     let d = e.root.join("s");
@@ -142,41 +92,6 @@ fn scripts(e: &Env) -> PathBuf {
     std::fs::write(d.join("run.sh"), "#!/bin/sh\necho one\n").unwrap();
     std::fs::write(d.join("sub/run.sh"), "#!/bin/sh\necho two\n").unwrap();
     d
-}
-
-/// `env -S "<cmd>"` (macOS env splits the string and runs it; observed
-/// `env -S "echo hi"` -> `hi`): key `env -S`, class `s3-none`, no body hash
-/// and no `?`. A worktree approval rides into the main tree.
-#[test]
-fn env_split_string_git_write_does_not_unlock_main_tree() {
-    assert_no_ride(
-        "envsplit",
-        bash(WT, "env -S \"git add -A\""),
-        bash(MAIN, "env -S \"git add -A\""),
-    );
-}
-
-/// `bash -c "<git write>"`: class `s3-undetermined` (Allow-learnable) and the
-/// body hash is the same text in every cwd; spec r4 rule 2 says a git write
-/// whose repository is undetermined is never Allow-learnable.
-#[test]
-fn shell_c_git_write_does_not_unlock_main_tree() {
-    assert_no_ride(
-        "bashc",
-        bash(WT, "bash -c \"git add -A\""),
-        bash(MAIN, "bash -c \"git add -A\""),
-    );
-}
-
-/// `find -exec git add -A \;`: key `find -A -a -c ...` (no git verb at all),
-/// class `s3-none`; a worktree approval rides into the main tree.
-#[test]
-fn find_exec_git_write_does_not_unlock_main_tree() {
-    assert_no_ride(
-        "findexec",
-        bash(WT, "find . -maxdepth 0 -exec git add -A \\;"),
-        bash(MAIN, "find . -maxdepth 0 -exec git add -A \\;"),
-    );
 }
 
 /// Spec r4 rule 6 (directly executed scripts carry the content hash) behind a

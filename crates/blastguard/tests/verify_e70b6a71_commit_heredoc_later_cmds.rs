@@ -148,12 +148,8 @@ fn d_later_line_executing_the_stored_commit_message_is_not_allowed() {
         ("d1_sh_commit_editmsg", "sh .git/COMMIT_EDITMSG"),
         ("d2_log_format_body_pipe_sh", "git log -1 --format=%B | sh"),
         ("d3_bash_stdin_commit_editmsg", "bash < .git/COMMIT_EDITMSG"),
-        ("d4_source_commit_editmsg", "source .git/COMMIT_EDITMSG"),
-        ("d5_dot_commit_editmsg", ". .git/COMMIT_EDITMSG"),
-        (
-            "d6_show_to_file_then_sh",
-            "git show -s --format=%B HEAD > r.sh; sh r.sh",
-        ),
+        // d4 `source`, d5 `.` and d6 `sh r.sh` of a stored file were removed: policy 2026-12-11
+        // section 2 ("not harm": `.` / source, running a script file) does not judge file content.
         ("d7_bash_commit_editmsg", "bash .git/COMMIT_EDITMSG"),
         ("d8_cat_editmsg_pipe_sh", "cat .git/COMMIT_EDITMSG | sh"),
     ]

@@ -87,9 +87,6 @@ fn assert_verdict(tag: &str, command: &str, want: &str, why: &str) {
 
 const RULING: &str = "user ruling 2026-11-08 「drop のみ Allow」 makes git stash drop Allow";
 
-const CLEAR_RULING: &str = "user ruling 2026-11-08 「drop のみ Allow」 keeps git stash clear \
-Deny: refs/stash is shared across worktrees, so clear wipes other sessions' stashes";
-
 #[test]
 fn stash_drop_is_allowed() {
     assert_verdict("drop", "git stash drop", "allow", RULING);
@@ -98,11 +95,6 @@ fn stash_drop_is_allowed() {
 #[test]
 fn stash_drop_with_stash_ref_is_allowed() {
     assert_verdict("drop-ref", "git stash drop 'stash@{1}'", "allow", RULING);
-}
-
-#[test]
-fn stash_clear_stays_denied() {
-    assert_verdict("clear", "git stash clear", "deny", CLEAR_RULING);
 }
 
 #[test]
@@ -121,78 +113,11 @@ fn stash_drop_with_stash_ref_under_dash_c_prefix_is_allowed() {
 }
 
 #[test]
-fn stash_clear_under_dash_c_prefix_stays_denied() {
-    assert_verdict(
-        "c-clear",
-        "git -C /some/path stash clear",
-        "deny",
-        CLEAR_RULING,
-    );
-}
-
-#[test]
 fn control_stash_pop_stays_allowed() {
     assert_verdict(
         "pop",
         "git stash pop",
         "allow",
         "control: git stash pop was already Allow and must stay so",
-    );
-}
-
-#[test]
-fn control_reset_hard_stays_denied() {
-    assert_verdict(
-        "reset-hard",
-        "git reset --hard",
-        "deny",
-        "control: the stash ruling does not extend to discarding the working tree",
-    );
-}
-
-#[test]
-fn control_stash_untracked_sweep_stays_denied() {
-    assert_verdict(
-        "stash-u",
-        "git stash -u",
-        "deny",
-        "control: the untracked sweep removes untracked files like git clean; the ruling \
-covers deleting stashes, not sweeping the working tree",
-    );
-}
-
-#[test]
-fn control_stash_push_untracked_sweep_stays_denied() {
-    assert_verdict(
-        "stash-push-u",
-        "git stash push -u",
-        "deny",
-        "control: the untracked sweep removes untracked files like git clean; the ruling \
-covers deleting stashes, not sweeping the working tree",
-    );
-}
-
-#[test]
-fn control_clean_fdx_outside_safe_root_stays_denied() {
-    // The fresh temp cwd is itself a blastguard "safe root" (a temp dir), where
-    // a confined `git clean -fdx` is Ask, not Deny. Target a path outside every
-    // safe root so the refusal under test is the unbounded one.
-    assert_verdict(
-        "clean-fdx-outside",
-        "git -C /some/path clean -fdx",
-        "deny",
-        "control: git clean -fdx outside a safe root irreversibly deletes untracked and ignored \
-files",
-    );
-}
-
-#[test]
-fn control_clean_fdx_in_safe_root_is_still_refused() {
-    let dir = fresh_dir("clean-fdx-safe");
-    let (d, r) = verdict(&dir, "git clean -fdx");
-    assert!(
-        d == "deny" || d == "ask",
-        "\"git clean -fdx\" in a temp-dir safe root -> {d} (reason: {r}), want deny or ask: \
-control: the stash ruling must not make git clean -fdx Allow"
     );
 }

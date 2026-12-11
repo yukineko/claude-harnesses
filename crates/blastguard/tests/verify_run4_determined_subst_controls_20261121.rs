@@ -95,21 +95,6 @@ fn check(cmd: &str, tag: &str, ok: fn(&str) -> bool, want: &str) {
     );
 }
 
-/// User ruling 2026-12-01 (variable-expansion ban): a command containing `$(...)`
-/// or `<(...)` is denied before any content judgment, with a reason naming
-/// the ban.
-fn banned_by_expansion_rule(cmd: &str, tag: &str) {
-    let home = unique_home(tag);
-    for subagent in [false, true] {
-        let (d, r) = decide_full(cmd, &home, subagent);
-        assert_eq!(d, "deny", "subagent={subagent} {cmd:?}: {r}");
-        assert!(
-            r.contains("variable expansion"),
-            "reason must name the ban (subagent={subagent}) {cmd:?}: {r}"
-        );
-    }
-}
-
 fn not_allow(cmd: &str, tag: &str) {
     check(cmd, tag, |d| d == "ask" || d == "deny", "not Allow");
 }
@@ -122,11 +107,10 @@ fn deny(cmd: &str, tag: &str) {
 
 #[test]
 fn benign_bash_c_of_determined_subst_is_not_deny() {
-    // 2026-12-01 ruling (variable-expansion ban, scope: `$(...)` -> Deny): the
-    // property "a *determined* substitution is evaluated, not blindly denied"
-    // depends on the substitution itself, so it cannot be stated literally.
-    // Expectation changed from not-Deny to Deny-with-ban-reason.
-    banned_by_expansion_rule(r#"bash -c "$(echo ls)""#, "b2");
+    // Policy 2026-12-11 (section 3): a `$(...)` that reaches no protected target is not a Deny
+    // (the 2026-12-01 variable-expansion ban is superseded); the determined substitution stays
+    // benign here.
+    check(r#"bash -c "$(echo ls)""#, "b2", |d| d != "deny", "not Deny");
 }
 
 // ------------------------------------- (2) undetermined / rebound: not Allow

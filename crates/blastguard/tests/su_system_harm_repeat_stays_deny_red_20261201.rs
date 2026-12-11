@@ -75,12 +75,14 @@ fn su_dash_c_tee_etc_hosts_stays_deny_on_repeat() {
 /// CONTROL: su + harmless is a general Deny that may be downgraded on repeat
 /// (design preserved). Measured 2026-12-01 on this tree: deny, ask, ask.
 #[test]
-fn control_su_c_ls_downgrades_on_repeat() {
+fn control_su_c_ls_stays_deny_on_repeat() {
     let home = scratch_home("su-ls");
     assert_eq!(verdict(&home, "sess-su-ls", "su -c 'ls'"), "deny", "first");
-    assert_ne!(
+    // Policy 2026-12-11 (section 2b): `su -c` is Deny whatever it runs and nothing is Ask, so
+    // the repeat no longer downgrades.
+    assert_eq!(
         verdict(&home, "sess-su-ls", "su -c 'ls'"),
         "deny",
-        "su-general Deny must still downgrade on repeat"
+        "su-general Deny must not downgrade on repeat"
     );
 }

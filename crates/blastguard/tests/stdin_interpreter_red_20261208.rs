@@ -238,7 +238,7 @@ fn s(v: &[&str]) -> Vec<String> {
     v.iter().map(|x| x.to_string()).collect()
 }
 
-const REWRITE: &[&str] = &["script", "simple command"];
+const REWRITE: &[&str] = &["script", "simple command", "単純なコマンドに分けて"];
 
 fn assert_deny_with_advice(fx: &Fx, cmds: &[String], needles: &[&str]) {
     let mut bad = Vec::new();
@@ -267,14 +267,13 @@ fn assert_deny_with_advice(fx: &Fx, cmds: &[String], needles: &[&str]) {
 #[test]
 fn stdin_interpreters_are_deny() {
     let fx = Fx::new("i1");
+    // Policy 2026-12-11: a program given as heredoc text is visible and judged by its literal
+    // content (benign `python3 <<'EOF'`, `perl`, `bash` heredocs are Allow), and a bare `ruby -`
+    // is no pipe; only a program fed through a pipe (policy 0 (b)) is unreadable and Deny.
     let c = s(&[
-        "python3 <<'EOF'\nprint(1)\nEOF",
         "echo 'print(1)' | python3",
         "cat x.py | python3 -",
-        "perl <<'EOF'\nprint 1\nEOF",
         "echo 1 | node",
-        "ruby -",
-        "bash <<'EOF'\nls\nEOF",
     ]);
     fx.assert_deny(&c);
     assert_deny_with_advice(&fx, &c, REWRITE);

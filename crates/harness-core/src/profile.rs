@@ -1,0 +1,104 @@
+//! Profile layers (spec harness-wave1 R3): baseline / user / repo の 3 層を
+//! **deny の和集合**として合成する。
+//!
+//! 層ファイルは TOML で、キーは `deny = ["secrets", ...]` だけ。`allow` を含む
+//! 未知キー・未知カテゴリ・不正 TOML・読めないファイルは **Undetermined** で、
+//! 1 層でも Undetermined なら [`compose`] 全体が Undetermined になる
+//! （層を黙って空扱いにすると deny が消える = fail-open なので、CLAUDE.md §3 に従い
+//! 制限側に倒す）。存在しないファイルだけが [`LayerRead::Absent`]（空層）。
+//!
+//! 合成は和集合のみなので、層を足しても deny は減らない（単調）。パス解決
+//! （HOME が決まらない等）は呼び出し側の責務で、この module は与えられた path を読むだけ。
+
+use std::collections::BTreeSet;
+use std::path::Path;
+
+use serde::Deserialize;
+
+use crate::verdict::{Determination, Undet};
+
+/// deny できるカテゴリ。TOML 上の綴りは snake_case 小文字のみ。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Category {
+    Secrets,
+    Egress,
+    ProdDestructive,
+    DependencyInstall,
+}
+
+/// 1 層の TOML。`deny_unknown_fields` により `allow` 等は parse error になる。
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RawLayer {
+    #[serde(default)]
+    deny: Vec<Category>,
+}
+
+/// 1 層を読んだ結果。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum LayerRead {
+    /// ファイルが存在しない（空層として合成される）。
+    Absent,
+    /// 正常に parse できた。
+    Known(BTreeSet<Category>),
+    /// 読めない / parse できない。合成を Undetermined にする。
+    Undetermined(Undet),
+}
+
+/// 合成済み profile。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Profile {
+    denies: BTreeSet<Category>,
+}
+
+impl Profile {
+    /// deny されているカテゴリの集合。
+    #[must_use]
+    pub fn denies(&self) -> BTreeSet<Category> {
+        self.denies.clone()
+    }
+}
+
+/// `path` の層ファイルを読む。
+#[must_use]
+#[track_caller]
+pub fn load_layer(path: &Path) -> LayerRead {
+    let text = match crate::boundary::read_to_string(path) {
+        Determination::Known(Some(t)) => t,
+        Determination::Known(None) => return LayerRead::Absent,
+        Determination::Undetermined(why) => return LayerRead::Undetermined(why),
+    };
+    match toml::from_str::<RawLayer>(&text) {
+        Ok(raw) => LayerRead::Known(raw.deny.into_iter().collect()),
+        Err(e) => {
+            match Determination::<LayerRead>::undetermined(format!(
+                "profile: cannot parse {}: {e}",
+                path.display()
+            )) {
+                Determination::Undetermined(why) => LayerRead::Undetermined(why),
+                // 構築上は来ない分岐。値をそのまま返すだけで、deny を消す方向には働かない。
+                Determination::Known(layer) => layer,
+            }
+        }
+    }
+}
+
+/// baseline / user / repo を和集合で合成する。どれか 1 層でも Undetermined なら Undetermined。
+#[track_caller]
+pub fn compose(baseline: &LayerRead, user: &LayerRead, repo: &LayerRead) -> Determination<Profile> {
+    let mut denies = BTreeSet::new();
+    for layer in [baseline, user, repo] {
+        match layer {
+            LayerRead::Absent => {}
+            LayerRead::Known(set) => denies.extend(set.iter().copied()),
+            LayerRead::Undetermined(why) => {
+                return Determination::undetermined(format!(
+                    "profile: a layer is undetermined: {}",
+                    why.as_str()
+                ))
+            }
+        }
+    }
+    Determination::Known(Profile { denies })
+}

@@ -11,6 +11,7 @@
 //! `Allow`. The hook's OWN failure (internal error, unreadable payload, panic,
 //! unloadable rules) is a refusal ([`Principle::Internal`]), not a pass.
 
+use crate::mission_line::LineCtx;
 use crate::model::Decision;
 use crate::ruleengine::{ask_rule_entries, ask_rule_id, deny_rule_entries};
 
@@ -376,7 +377,19 @@ fn worktree_remove_names_main(cmd: &str, cwd: Option<&str>) -> bool {
     if w.get(i + 1).map(String::as_str) != Some("remove") {
         return false;
     }
-    let base = cwd.map(std::path::PathBuf::from);
+    let mut base = cwd.map(std::path::PathBuf::from);
+    // `git -C DIR worktree remove REL`: REL is taken from DIR.
+    if let Some(d) = w[..i]
+        .iter()
+        .position(|x| x == "-C")
+        .and_then(|k| w.get(k + 1))
+    {
+        base = if d.starts_with('/') {
+            Some(std::path::PathBuf::from(d))
+        } else {
+            base.map(|b| b.join(d))
+        };
+    }
     w[i + 2..].iter().filter(|x| !x.starts_with('-')).any(|x| {
         let p = std::path::Path::new(x);
         let full = if p.is_absolute() {
@@ -563,6 +576,40 @@ pub(crate) fn in_session_scratchpad(root: &std::path::Path) -> bool {
     parts.len() > 4 && parts[0].starts_with("claude-") && parts[3] == "scratchpad"
 }
 
+/// A base Deny that is given up (user ruling 2026-12-11: anything plainly inside a linked worktree
+/// is harmless) ONLY when the whole line has a proven shape ([`LineCtx::proven`]): the main-checkout
+/// git rules, the protected-tree `rm` Deny and the protected-path Denies of git writing a work tree's own gate files
+/// (`ast-deny-target`, `protected-path`).
+fn given_up_for_proven_line(reason: &str, ids: &[String], line: &LineCtx) -> bool {
+    const GIT: [&str; 9] = [
+        "git-clean-dirs-deny",
+        "git-clean-force-deny",
+        "git-reset-hard-deny",
+        "git-checkout-force-deny",
+        "git-checkout-dashdash-dot-deny",
+        "git-checkout-dot-deny",
+        "git-switch-force-deny",
+        "git-restore-refused-deny",
+        "git-redirected-worktree-deny",
+    ];
+    let rm = (reason.starts_with("recursive rm ") || reason.starts_with("rm -d "))
+        && crate::rule_id::rule_id(reason) == "protected-tree-destroy"
+        && ids.iter().all(|i| {
+            matches!(
+                i.as_str(),
+                "protected-tree" | "rm-protected-tree" | "harm-mark-other-target"
+            )
+        });
+    let other = !ids.is_empty()
+        && ids.iter().all(|i| {
+            matches!(
+                i.as_str(),
+                "ast-deny-target" | "protected-path" | "protected-tree"
+            ) || GIT.contains(&i.as_str())
+        });
+    (rm || other) && line.proven()
+}
+
 fn keep_rule(id: &str, cmd: Option<&str>, cwd: Option<&str>) -> bool {
     let Some((_, principle)) = KEEP.iter().find(|(k, _)| *k == id) else {
         return false;
@@ -618,6 +665,11 @@ fn producing_rules(reason: &str) -> Option<Vec<String>> {
 /// Is a blocking verdict with this `reason` inside the mission? Several rules
 /// may have rendered one sentence; it is kept when any of them is a KEEP rule.
 pub fn reason_is_kept(reason: &str, cmd: Option<&str>, cwd: Option<&str>) -> bool {
+    let line = LineCtx::new(cmd.unwrap_or(""), cwd.unwrap_or(""));
+    kept(reason, cmd, cwd, &line)
+}
+
+fn kept(reason: &str, cmd: Option<&str>, cwd: Option<&str>, line: &LineCtx) -> bool {
     // A system-harm mark is appended by `harm-mark-system-target` and quoted by wrappers.
     if reason.contains("[system harm: refused on every request") {
         return true;
@@ -626,6 +678,9 @@ pub fn reason_is_kept(reason: &str, cmd: Option<&str>, cwd: Option<&str>) -> boo
     let Some(ids) = producing_rules(reason) else {
         return true;
     };
+    if given_up_for_proven_line(reason, &ids, line) {
+        return false;
+    }
     if ids.iter().any(|id| keep_rule(id, cmd, cwd)) {
         return true;
     }
@@ -637,49 +692,62 @@ pub fn reason_is_kept(reason: &str, cmd: Option<&str>, cwd: Option<&str>) -> boo
 
 /// Resolve a verdict to `Allow` or a kept `Deny`. Never returns `Ask`.
 pub fn apply(decision: Decision, cmd: Option<&str>, cwd: &str) -> Decision {
-    apply_in(decision, cmd, cwd, false)
+    let line = LineCtx::new(cmd.unwrap_or(""), cwd);
+    apply_in(decision, cmd, cwd, &line, false)
 }
 
 /// [`apply`] for one piece of a line already judged whole: the `cd` / `env -C` words that set
 /// the piece's working directory are not in the piece, so the protected-write and xargs checks
 /// (which follow them on the whole line) are not run on it again.
-pub fn apply_piece(decision: Decision, cmd: Option<&str>, cwd: &str) -> Decision {
-    apply_in(decision, cmd, cwd, true)
+///
+/// `line` is the whole line: the main-checkout checks read each command's own directory there
+/// (the piece lost its `cd`).
+pub fn apply_piece(decision: Decision, piece: Option<&str>, line: &LineCtx) -> Decision {
+    let cwd = line.payload.clone().unwrap_or_default();
+    apply_in(decision, piece, &cwd, line, true)
 }
 
-fn apply_in(decision: Decision, cmd: Option<&str>, cwd: &str, piece: bool) -> Decision {
+fn apply_in(
+    decision: Decision,
+    cmd: Option<&str>,
+    cwd: &str,
+    line: &LineCtx,
+    piece: bool,
+) -> Decision {
     let cwd = Some(cwd).filter(|c| !c.is_empty());
-    // The detector allows every `git worktree` operation (ruling 2026-12-08), but
-    // removing the MAIN checkout itself cannot be recovered from history.
-    if let (Decision::Allow, Some(c)) = (&decision, cmd) {
-        if bulk_discard_in_main(c, cwd) {
-            return Decision::Deny(
-                "git: this discards the whole working tree of the main checkout, which history cannot restore"
-                    .to_string(),
-            );
-        }
-        if worktree_remove_names_main(c, cwd) {
-            return Decision::Deny(
-                "git worktree remove of the main checkout destroys main's working tree, which history cannot restore"
-                    .to_string(),
-            );
-        }
-    }
     let resolved = match decision {
         Decision::Allow => Decision::Allow,
         Decision::Deny(r) | Decision::Ask(r) => {
-            if reason_is_kept(&r, cmd, cwd) {
+            if kept(&r, cmd, cwd, line) {
                 Decision::Deny(r)
             } else {
                 Decision::Allow
             }
         }
     };
+    // The detector allows every `git worktree` operation (ruling 2026-12-08), but
+    // removing the MAIN checkout itself cannot be recovered from history. Run on the
+    // resolved verdict too: a detector Deny that is not a mission rule (`env -C` not modelled)
+    // must not hide a discard of main.
+    if let (Decision::Allow, Some(_)) = (&resolved, cmd) {
+        if line.any(bulk_discard_in_main, bulk_discard_in_main) {
+            return Decision::Deny(
+                "git: this discards the whole working tree of the main checkout, which history cannot restore"
+                    .to_string(),
+            );
+        }
+        if line.any_remove(worktree_remove_names_main) {
+            return Decision::Deny(
+                "git worktree remove of the main checkout destroys main's working tree, which history cannot restore"
+                    .to_string(),
+            );
+        }
+    }
     // Three added Denies (user rulings 2026-12-08, docs/specs/blastguard-policy.md section 7):
     // project settings `permissions.deny` rows, an undetermined variable at a target path, and an
     // unquoted glob. Add-only: they run only on what the filter left Allow.
-    if let (Decision::Allow, Some(c)) = (&resolved, cmd) {
-        if recursive_rm_in_main_checkout(c, cwd) {
+    if let (Decision::Allow, Some(_)) = (&resolved, cmd) {
+        if line.any(recursive_rm_in_main_checkout, recursive_rm_in_main_checkout) {
             return Decision::Deny(
                 "rm: a recursive rm of the main checkout's own files (cwd is the main checkout) destroys main's working tree (CLAUDE.md section 8)"
                     .to_string(),

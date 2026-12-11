@@ -291,7 +291,30 @@
   `+refspec` push、`git gc --prune` / `git reflog expire`（全 branch）、cwd / `-C` が main checkout のときの
   作業ツリー一括破棄（再帰・glob の rm、`git clean -f`、`git reset --hard`、`git checkout .`、
   `git worktree remove <main>`）。Allow = main への通常の merge / push、main checkout の単一ファイル
-  の書き込み・編集・削除、linked worktree 内の作業ツリー操作。egress（`curl` 単体。`| sh` も Allow。コマンド語 allowlist は廃止）・`.git` gitdir
+  の書き込み・編集・削除、linked worktree 内の作業ツリー操作。
+  **「cwd / `-C` が main」は、コマンドごとに、そのコマンドが実際に動くディレクトリで判定する**
+  （2026-12-11。`src/mission_line.rs`）。行を単純コマンドに分け（`sh -c` の中身・wrapper を含む）、
+  `cd` / `pushd` / `env -C` / `git -C` を左から追ってコマンドごとの実行ディレクトリを決め、
+  realpath にしてから「最も近い `.git` が dir か」を見る（symlink 経由の main も main）。
+  決まらない・存在しないディレクトリは payload の cwd として扱う。次のどれかに当たる行は、
+  従来どおり**行全体を payload の cwd でも**判定する（見落として緩めない）: 解析できない行、`(` / `|` / `&` /
+  `||`、`&&` と `;` の併用（`cd` が実行されないことがある）、`..`、`GIT_*` / `--git-dir` / `--work-tree` /
+  `core.worktree`、`find` / `xargs` / `eval`、一覧に出たコマンド数より `git` / `rm` の語が多い行。
+  既存の Deny（main 向け git 規則・保護ツリーの `rm`・`ast-deny-target` / `protected-path`）を手放すのは、
+  行全体が**証明された形**のときだけ。それ以外は従来どおりの判定に、上の追加 Deny を足す。証明された形:
+  (1) 単純コマンドを `&&` だけでつなぐ。`;`・改行・`||`・単独 `&`・グループ・波括弧・バッククォート・`$`・
+  バックスラッシュ・glob・引用符・キーワード・代入・`..` を含まず、リダイレクトは `2>&1` と `2>/dev/null` だけ。
+  パイプは後段が head / tail / cat / grep / wc のときだけで、パイプの中に `cd` を置かない。
+  (2) 各コマンドは `cd 絶対パス`（実在するディレクトリ）、ls / pwd / echo / true、`rm`、
+  `git [-C 絶対パス] サブコマンド`（status / log / diff / show / branch / reset / clean / checkout / restore /
+  switch / `worktree remove`。サブコマンドの前に他のオプションを置かない。`--output`・`--git-dir` などを含む語は不可）。
+  (3) 全ての `rm` の operand と作業ツリーを書き換える git が、realpath にして、main が実際に登録している
+  linked worktree（`.git` が `gitdir: …/worktrees/…` のファイルで、その先の `gitdir` が逆向きに指し返す）の
+  厳密な内側に着地する。作業ツリーを書き換えうるコマンド（git の破棄系・`worktree remove`）の後に
+  `cd` / `rm` / `git -C` を置かない（確認済みのパスが変わりうる）。`worktree remove` の後に書き換えを置かない。
+  `git worktree remove` だけは `;` を含む行でも、そのコマンド自身の operand（`.git` がディレクトリなら main）だけで判定する。
+  テスト: `crates/blastguard/tests/main_discard_cwd_red_20261211.rs`・`main_discard_cwd_probe_20261211.rs`。
+  egress（`curl` 単体。`| sh` も Allow。コマンド語 allowlist は廃止）・`.git` gitdir
   ポインタ削除・`~/.claude/projects` への書き込みは Allow。保護パス（gate 定義・
   `.git/hooks`・シェル初期化ファイル。`.claude/**` は保護しない）への書き込みは Ask も含め Deny。
 - **main の単一ファイル Write/Edit/redirect/tee は Allow**（`filetool-main-tree-refusal`・

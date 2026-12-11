@@ -1605,3 +1605,8 @@ reason = "Section 0 and section 7 (backlog 8cb24a67): a write onto a protected f
 path = "crates/blastguard/rules/protected_write.toml"
 doc = "docs/specs/blastguard-policy.md"
 reason = "Data table of protected_write.rs: which programs write which operand or option, and which paths are protected (section 0: the minimal set that runs by itself)."
+
+[[spec]]
+path = "crates/blastguard/src/mission_line.rs"
+doc = "docs/specs/blastguard-policy.md"
+reason = "Section 0 (ruling 2026-12-11): main-checkout rules judge each command in its own directory; a base Deny is given up only for a proven all-linked-worktree line shape; git worktree remove is judged on its own operands."

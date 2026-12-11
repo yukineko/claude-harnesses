@@ -79,6 +79,7 @@
 mod accept;
 mod ask;
 mod bashwords;
+mod change;
 mod classify;
 mod delegate;
 mod deliver;

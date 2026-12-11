@@ -171,6 +171,17 @@ struct Ratification {
     /// approval (`fde ratify --by-ask`, user ruling 2026-12-11).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     asked: Option<AskApproval>,
+    /// Requirement fingerprints of the ratified spec (spec fde-change); absent
+    /// in a ratification written by fde 0.1.96 or earlier (nothing is then
+    /// carried over from it).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    requirements: Option<Vec<crate::change::ReqFp>>,
+    /// RED records of the previous ratification carried into this one.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    carried: Vec<crate::change::CarriedRec>,
+    /// What changed against the previous ratification, when it was decided.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    change: Option<crate::change::ChangeNote>,
 }
 
 /// The target commit a ratification was taken at.
@@ -956,6 +967,7 @@ fn ratify_inner(
             return why.into_verdict();
         }
     }
+    let plan = change_plan(target, state_dir, &bytes, &fp, &head);
     let rat = Ratification {
         schema: RATIFICATION_SCHEMA,
         spec: reg.spec,
@@ -964,6 +976,9 @@ fn ratify_inner(
         dirty: Some(dirty),
         delegated: None,
         asked: ask.cloned(),
+        requirements: plan.requirements.clone(),
+        carried: plan.carried.clone(),
+        change: plan.note.clone(),
     };
     // A human ratification carries no verdict: drop a stale copy left by an
     // earlier delegated one (its sha256 would no longer match anyway).
@@ -974,9 +989,28 @@ fn ratify_inner(
     }
     let path = dir.join(RATIFICATION_FILE);
     match state::write_json_atomic(&path, &rat) {
-        Determination::Known(()) => recorded(),
+        Determination::Known(()) => {
+            plan.announce();
+            recorded()
+        }
         Determination::Undetermined(why) => why.into_verdict(),
     }
+}
+
+/// The carry-over plan (spec fde-change) of a ratification of `bytes` at
+/// `head`, against the ratification now on disk (read before it is replaced).
+fn change_plan(
+    target: &ResolvedTarget,
+    state_dir: &Path,
+    bytes: &[u8],
+    fp: &str,
+    head: &str,
+) -> crate::change::Plan {
+    let old = crate::change::read_old(
+        &state::target_dir(state_dir, &target.state_key).join(RATIFICATION_FILE),
+    );
+    let ledger = state::target_dir(state_dir, &target.state_key).join(crate::evidence::LEDGER_FILE);
+    crate::change::plan(&old, bytes, fp, head, &ledger, &target.root)
 }
 
 /// `fde ratify --delegated --verdict VERDICT [TARGET]`: ratify the registered
@@ -1165,6 +1199,13 @@ pub fn ratify_delegated(target: &ResolvedTarget, verdict: &Path, state_dir: &Pat
             ))
         }
     };
+    let plan = change_plan(
+        target,
+        state_dir,
+        &spec_bytes,
+        &fingerprint(&spec_bytes),
+        &head,
+    );
     let rat = Ratification {
         schema: RATIFICATION_SCHEMA,
         spec: reg.spec,
@@ -1172,6 +1213,9 @@ pub fn ratify_delegated(target: &ResolvedTarget, verdict: &Path, state_dir: &Pat
         head: Some(head),
         dirty: Some(dirty),
         asked: None,
+        requirements: plan.requirements.clone(),
+        carried: plan.carried.clone(),
+        change: plan.note.clone(),
         delegated: Some(Delegation {
             delegated: delegate::MODE_DELEGATED.to_string(),
             verifier: doc.verifier.clone(),
@@ -1196,7 +1240,10 @@ pub fn ratify_delegated(target: &ResolvedTarget, verdict: &Path, state_dir: &Pat
         return why.into_verdict();
     }
     match state::write_json_atomic(&dir.join(RATIFICATION_FILE), &rat) {
-        Determination::Known(()) => recorded(),
+        Determination::Known(()) => {
+            plan.announce();
+            recorded()
+        }
         Determination::Undetermined(why) => {
             let _ = std::fs::remove_file(&verdict_copy);
             why.into_verdict()
@@ -1241,6 +1288,12 @@ pub struct RatifiedSpec {
     pub provenance: Provenance,
     /// The delegation record of a delegated ratification, `None` for a human one.
     pub delegated: Option<Box<Delegation>>,
+    /// RED records carried over from the previous ratification (spec
+    /// fde-change); they count like current records for the requirements
+    /// they name, and are checked against their own earlier ratified head.
+    pub carried: Vec<crate::change::CarriedRec>,
+    /// What changed against the previous ratification, when it was decided.
+    pub change: Option<Box<crate::change::ChangeNote>>,
 }
 
 /// [`status`] with the ratified spec bytes attached, for callers (the
@@ -1318,6 +1371,8 @@ pub fn observe(target: &ResolvedTarget, state_dir: &Path) -> Determination<Obser
         bytes,
         provenance,
         delegated: rat.delegated.map(Box::new),
+        carried: rat.carried,
+        change: rat.change.map(Box::new),
     }))
 }
 

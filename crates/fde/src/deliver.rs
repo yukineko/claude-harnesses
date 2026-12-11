@@ -379,7 +379,17 @@ fn traceability(f: &Facts) -> Res<Vec<u8>> {
         "コミット",
         "証跡ID",
     ];
-    o.push_str(&row(&header.map(csv_cell)));
+    // A carried-over RED (spec fde-change) is marked in an extra column that
+    // exists only when some record is carried over.
+    let any_carried = f
+        .reqs
+        .iter()
+        .any(|r| r.rows.iter().any(|w| w.rec.carried.is_some()));
+    let mut head_cells: Vec<String> = header.map(csv_cell).to_vec();
+    if any_carried {
+        head_cells.push(csv_cell("引き継ぎ"));
+    }
+    o.push_str(&row(&head_cells));
     for r in &f.reqs {
         for w in &r.rows {
             let rec = &w.rec;
@@ -400,14 +410,21 @@ fn traceability(f: &Facts) -> Res<Vec<u8>> {
             if w.cmd.is_empty() {
                 return undet(format!("{} has an empty command", ev(rec.position)));
             }
-            o.push_str(&row(&[
+            let mut cells = vec![
                 csv_cell(&r.id),
                 csv_cell(&w.cmd),
                 csv_cell(result),
                 csv_cell(&rec.exit_code.to_string()),
                 csv_cell(&rec.head),
                 csv_cell(&ev(rec.position)),
-            ]));
+            ];
+            if any_carried {
+                cells.push(csv_cell(&match &rec.carried {
+                    Some(fp) => format!("引き継ぎ (批准 {fp} の失敗記録)"),
+                    None => String::new(),
+                }));
+            }
+            o.push_str(&row(&cells));
         }
     }
     Ok(o.into_bytes())

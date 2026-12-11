@@ -82,6 +82,39 @@ pub fn report(target: &ResolvedTarget, state_dir: &Path) -> Determination<Report
             Determination::Undetermined(why) => return Determination::Undetermined(why),
         }
     }
+    if let Some(n) = &spec.change {
+        let short = |f: &str| f.chars().take(8).collect::<String>();
+        out.push_str(&format!(
+            "against the previous ratification (spec fingerprint {}):\n",
+            short(&n.from_fingerprint)
+        ));
+        let list = |label: &str, ids: Vec<&str>, out: &mut String| {
+            if !ids.is_empty() {
+                out.push_str(&format!("  {label}: {}\n", ids.join(", ")));
+            }
+        };
+        list(
+            "changed",
+            n.changed.iter().map(String::as_str).collect(),
+            &mut out,
+        );
+        list(
+            "added",
+            n.added.iter().map(String::as_str).collect(),
+            &mut out,
+        );
+        list(
+            "removed",
+            n.removed.iter().map(String::as_str).collect(),
+            &mut out,
+        );
+        for u in &n.undecided {
+            out.push_str(&format!(
+                "  changed (cannot decide whether {} is unchanged): {}\n",
+                u.req, u.why
+            ));
+        }
+    }
     for ((id, st), recs) in ev.states.iter().zip(&ev.records) {
         let mut line = match st {
             ReqState::GreenAfterRed { cmds } => format!("  {id}: RED then GREEN (cmd {cmds:?})"),
@@ -98,9 +131,28 @@ pub fn report(target: &ResolvedTarget, state_dir: &Path) -> Determination<Report
             // head or dirty flag, so both are present here.
             let at: Vec<String> = recs
                 .iter()
-                .map(|r| match (&r.head, r.dirty) {
-                    (Some(h), Some(d)) => format!("{} at {h} ({})", r.kind.label(), tree(d)),
-                    _ => format!("{} at unknown HEAD", r.kind.label()),
+                .map(|r| {
+                    let origin = match &r.carried_from {
+                        Some(_) => {
+                            let fp = spec
+                                .carried
+                                .iter()
+                                .find(|c| c.index == r.index)
+                                .map(|c| c.fingerprint.chars().take(8).collect::<String>())
+                                .unwrap_or_default();
+                            format!(
+                                " [carried over, EV-{}, recorded under ratification {fp}]",
+                                r.index + 1
+                            )
+                        }
+                        None => String::new(),
+                    };
+                    match (&r.head, r.dirty) {
+                        (Some(h), Some(d)) => {
+                            format!("{} at {h} ({}){origin}", r.kind.label(), tree(d))
+                        }
+                        _ => format!("{} at unknown HEAD{origin}", r.kind.label()),
+                    }
                 })
                 .collect();
             line.push_str(&format!("; records: {}", at.join(", ")));
@@ -169,13 +221,16 @@ pub fn report(target: &ResolvedTarget, state_dir: &Path) -> Determination<Report
         ))
     };
     // Ruling S6: a finished DELEGATED target still needs the human's final
-    // confirmation. The line appears only when the report is finished; a
+    // confirmation. The `済` line appears only when the report is finished (an unfinished one
+    // shows `待ち`, e.g. after a re-ratification voided the answer); a
     // human-ratified target has none. Exit status is unchanged: nothing in fde
     // blocks a merge or push before the answer (the SKILL withholds them);
     // only `fde deliver` refuses to write documents before it.
-    if not_red_green.is_empty() && spec.delegated.is_some() {
+    if spec.delegated.is_some() {
         use crate::accept::{confirmation, Confirmation};
         match confirmation(state_dir, &target.state_key, &spec.fingerprint) {
+            // An unfinished report never says the confirmation is done.
+            Confirmation::Done if !not_red_green.is_empty() => {}
             Confirmation::Done => out.push_str(
                 "\n最終確認: 済 (同意する recorded for this spec, ratification and evidence)",
             ),

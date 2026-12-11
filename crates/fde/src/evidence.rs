@@ -32,10 +32,16 @@
 //! **and** its `ratified_head` equals the *current* ratification head. Every
 //! other record is **stale**: kept on disk, but ignored by recording
 //! preconditions, `verify` and `report` (which counts them on its `ignored:`
-//! line). A spec change, and every re-ratification at a different HEAD —
+//! line). A re-ratification of the same spec bytes at a different HEAD —
 //! after a reset to another commit, but also at a descendant of the old head
 //! — therefore starts a new evidence epoch: the earlier evidence leaves every
-//! answer and the requirements must be measured again. Re-ratifying at the
+//! answer and the requirements must be measured again. A re-ratification of
+//! *changed* spec bytes starts a new epoch too, with one exception (spec
+//! fde-change, human decision A3): the RED records of the requirements whose
+//! fingerprint is unchanged are carried over (listed in `ratification.json`
+//! `carried`, by ledger position) and count as the RED of the new epoch; their
+//! GREEN must be taken again, with the same `CMD`, in the new epoch. Anything
+//! that cannot be decided counts as changed. The ledger is never rewritten. Re-ratifying at the
 //! same HEAD keeps the epoch (and the records counting). That a new epoch
 //! discards earlier evidence even at a descendant HEAD is kept as is by user
 //! ruling (2026-11-04). A record that
@@ -182,7 +188,7 @@
 //! `dirty` is recorded and shown by `report` but is not by itself
 //! disqualifying.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::time::Duration;
@@ -487,6 +493,9 @@ struct RecordAt {
     /// `None` only for a record written by an earlier fde.
     head: Option<String>,
     dirty: Option<bool>,
+    /// For a carried-over RED: the head of the ratification it was recorded
+    /// under (its own `R_old`, the lower bound of the history rule).
+    carried_from: Option<String>,
 }
 
 /// The evaluated ledger against the requirements of one ratified spec.
@@ -511,6 +520,33 @@ fn in_epoch(rec: &Record, fingerprint: &str, ratified_head: &str) -> bool {
     rec.fingerprint == fingerprint && rec.ratified_head.as_deref() == Some(ratified_head)
 }
 
+/// How record `i` counts: `Some(None)` current epoch, `Some(Some(r_old))`
+/// carried over from the ratification at `r_old` (a RED the current
+/// ratification lists, still exactly the record it listed), `None` not at all.
+fn counting<'a>(
+    i: usize,
+    rec: &Record,
+    fingerprint: &str,
+    ratified_head: &str,
+    carried: &'a [crate::change::CarriedRec],
+) -> Option<Option<&'a str>> {
+    if in_epoch(rec, fingerprint, ratified_head) {
+        return Some(None);
+    }
+    if rec.kind != Kind::Red {
+        return None;
+    }
+    carried
+        .iter()
+        .find(|c| {
+            c.index == i
+                && c.req == rec.req
+                && c.fingerprint == rec.fingerprint
+                && rec.ratified_head.as_deref() == Some(c.ratified_head.as_str())
+        })
+        .map(|c| Some(c.ratified_head.as_str()))
+}
+
 /// Evaluate `ledger` for `reqs` in the evidence epoch (`fingerprint`,
 /// `ratified_head`). Records of another fingerprint or another ratification
 /// head are stale (counted in `stale`); current-fingerprint records without a
@@ -524,6 +560,7 @@ fn evaluate(
     ledger: &Ledger,
     fingerprint: &str,
     ratified_head: &str,
+    carried: &[crate::change::CarriedRec],
 ) -> Determination<Evaluation> {
     let mut accs: Vec<Acc> = reqs.iter().map(|_| Acc::default()).collect();
     let mut records: Vec<Vec<RecordAt>> = reqs.iter().map(|_| Vec::new()).collect();
@@ -534,10 +571,10 @@ fn evaluate(
             unplaced.push(i);
             continue;
         }
-        if !in_epoch(rec, fingerprint, ratified_head) {
+        let Some(how) = counting(i, rec, fingerprint, ratified_head, carried) else {
             stale += 1;
             continue;
-        }
+        };
         let Some(idx) = reqs.iter().position(|r| *r == rec.req) else {
             return Determination::undetermined(format!(
                 "evidence ledger is inconsistent: record #{i} names requirement {:?}, \
@@ -556,6 +593,7 @@ fn evaluate(
             kind: rec.kind,
             head: rec.head.clone(),
             dirty: rec.dirty,
+            carried_from: how.map(str::to_string),
         });
         match rec.kind {
             Kind::Red => {
@@ -634,11 +672,16 @@ fn precondition_unmet(
     ledger: &Ledger,
     fingerprint: &str,
     ratified_head: &str,
+    carried: &[crate::change::CarriedRec],
 ) -> Option<String> {
     let mut current = ledger
         .records
         .iter()
-        .filter(|r| in_epoch(r, fingerprint, ratified_head) && r.req == req);
+        .enumerate()
+        .filter(|(i, r)| {
+            counting(*i, r, fingerprint, ratified_head, carried).is_some() && r.req == req
+        })
+        .map(|(_, r)| r);
     match kind {
         Kind::Red => None,
         Kind::Green => {
@@ -780,7 +823,8 @@ fn check_history(
                     rec.kind.label()
                 ));
             };
-            if !checked.insert(h.clone()) {
+            let lower = rec.carried_from.as_deref().unwrap_or(r.as_str());
+            if !checked.insert(format!("{lower} {h}")) {
                 continue;
             }
             let what = format!(
@@ -789,7 +833,7 @@ fn check_history(
                 rec.index,
                 rec.kind.label()
             );
-            for (a, b) in [(r.as_str(), h.as_str()), (h.as_str(), c.as_str())] {
+            for (a, b) in [(lower, h.as_str()), (h.as_str(), c.as_str())] {
                 if let Determination::Undetermined(why) =
                     require_ancestor(a, b, &target.root, &what)
                 {
@@ -1248,7 +1292,13 @@ pub fn record(
         Determination::Known(l) => l,
         Determination::Undetermined(why) => return why.into_verdict(),
     };
-    match evaluate(&reqs, &ledger, &spec.fingerprint, &ratified_head) {
+    match evaluate(
+        &reqs,
+        &ledger,
+        &spec.fingerprint,
+        &ratified_head,
+        &spec.carried,
+    ) {
         Determination::Known(ev) => {
             if let Determination::Undetermined(why) = require_placed(&ev) {
                 return why.into_verdict();
@@ -1300,9 +1350,15 @@ pub fn record(
         ));
     }
 
-    if let Some(why) =
-        precondition_unmet(kind, req, cmd, &ledger, &spec.fingerprint, &ratified_head)
-    {
+    if let Some(why) = precondition_unmet(
+        kind,
+        req,
+        cmd,
+        &ledger,
+        &spec.fingerprint,
+        &ratified_head,
+        &spec.carried,
+    ) {
         return Verdict::violation(why);
     }
 
@@ -1412,7 +1468,13 @@ pub fn record(
         Determination::Known(l) => l,
         Determination::Undetermined(why) => return why.into_verdict(),
     };
-    match evaluate(&reqs, &ledger, &spec.fingerprint, &ratified_head) {
+    match evaluate(
+        &reqs,
+        &ledger,
+        &spec.fingerprint,
+        &ratified_head,
+        &spec.carried,
+    ) {
         Determination::Known(ev) => {
             if let Determination::Undetermined(why) = require_placed(&ev) {
                 return why.into_verdict();
@@ -1420,9 +1482,15 @@ pub fn record(
         }
         Determination::Undetermined(why) => return why.into_verdict(),
     }
-    if let Some(why) =
-        precondition_unmet(kind, req, cmd, &ledger, &spec.fingerprint, &ratified_head)
-    {
+    if let Some(why) = precondition_unmet(
+        kind,
+        req,
+        cmd,
+        &ledger,
+        &spec.fingerprint,
+        &ratified_head,
+        &spec.carried,
+    ) {
         return Verdict::violation(why);
     }
     ledger.records.push(Record {
@@ -1485,7 +1553,13 @@ fn evaluated(
         Determination::Known(l) => l,
         Determination::Undetermined(why) => return Determination::Undetermined(why),
     };
-    match evaluate(&reqs, &ledger, &spec.fingerprint, &ratified_head) {
+    match evaluate(
+        &reqs,
+        &ledger,
+        &spec.fingerprint,
+        &ratified_head,
+        &spec.carried,
+    ) {
         Determination::Known(ev) => Determination::known((spec, ev)),
         Determination::Undetermined(why) => Determination::Undetermined(why),
     }
@@ -1530,6 +1604,8 @@ mod report;
 pub use report::report;
 mod view;
 pub(crate) use view::{delivery_view, View, ViewRecord};
+mod carry;
+pub(crate) use carry::carry_select;
 mod forward;
 mod next;
 pub use next::phases;

@@ -69,6 +69,7 @@ bwrap・probe の失敗も CMD を実行せず何も記録せず exit 2。**bwra
 | `fde resolve [TARGET]` | `{"root", "state_key"}` を JSON で出力 | 0 解決 / 2 判定不能 |
 | `fde begin [TARGET] --spec FILE` | 下書き spec を登録。target は未批准になる | 0 登録 / 1 拒否(spec が無い・ファイルでない・target の中にある)/ 2 判定不能 |
 | `fde ratify [TARGET] [--spec FILE]` | 登録 spec の批准を記録(内容の SHA-256 を fingerprint とし、target の HEAD コミットと dirty かどうかも記録する) | 0 記録 / 1 拒否(未登録、または FILE が登録 spec でない)/ 2 判定不能(HEAD・dirty が判定できない場合を含む。例: コミットが 1 つも無い repo。このとき何も記録しない) |
+| `fde ratify --delegated --verdict FILE [TARGET]` | **委任批准**(下の「委任批准」)。verifier の verdict を根拠に登録 spec の批准を記録し、委任の記録を `ratification.json` に、verdict の複製を `ratify-verdict.json` に残す。`--spec` とは併用できない。`--delegated` の無い `fde ratify` は従来どおり人間専用 | 0 記録 / 1 拒否(設定が delegated-reversible でない・linked worktree でない・blocking な仮定が残る・verdict が不正または未解決・verdict が target の中にある・未登録。**何も書かない**)/ 2 判定不能(`.git` が判定できない等) |
 | `fde status [TARGET]` | 批准状態の照会 | 0 批准済み / 1 未批准(未登録・批准後の spec 変更を含む。TARGET が存在せず、登録済み target の root〈最も近い既存の祖先を正規化して比較するので symlink 経由の綴りも一致。記録された root そのままの綴りも可〉だった場合も 1 で、stderr に `gone` と `fde forget` を出す)/ 2 判定不能(state が読めない・壊れている、存在しない TARGET が登録済み root でもない、批准記録後に spec が読めない・無い) |
 | `fde forget [TARGET]` | **人間専用**。target の state dir `<state_dir>/targets/<state_key>/` を丸ごと消す(登録・批准・証跡)。中身はパースしないので壊れた登録も消せる。target 自体には一切触れない。key は、存在する TARGET(省略時は cwd)なら git top-level。存在する TARGET を git が解決できない(例: `.git` を消して repo でなくなった登録 root)ときは TARGET の正規化パスで引くので、そうなった登録 root も消せ(0)、未登録の非 git ディレクトリは拒否(1、理由に git の失敗を含む)。TARGET 自体を正規化できなければ 2。TARGET 省略(cwd)にはこの代替は無い(2)。存在しない TARGET は最も近い既存の祖先を正規化したパス、次に字句的な絶対パスで引く | 0 削除 / 1 拒否(その key の state dir が無い = 未登録)/ 2 判定不能(解決できない・消せない。消せないときは何も消していない。`targets/` の外へ移した後に削除だけ失敗した場合は、未登録になったが残骸が残っている旨を理由に出す) |
 | `fde gate` | PreToolUse hook の入口(stdin で payload を読む) | 0 allow / 2 deny |
@@ -174,6 +175,13 @@ bwrap・probe の失敗も CMD を実行せず何も記録せず exit 2。**bwra
   `hostaudit deps scan <target> [--json]` も allow する(リダイレクト・連結・追加引数・`hostaudit digest` は deny)。
   人間が承認したら、人間自身が Claude Code のプロンプトで `! fde ratify [TARGET]`
   または自分の端末で実行する。状態が判定不能な target、Edit 系ツールにはこの例外は適用されない。
+- **state dir はモデルから書けない**(委任設定 `target.toml` の保護。`target` が登録されているかを問わず先に判定する):
+  Edit / Write / MultiEdit / NotebookEdit の正規化パスが state dir の中、または Bash の cwd・語が state dir の中を指す・
+  state dir のパスを含む、を deny する(Bash は読み書きを区別できないので読み取りも deny)。限界: `$VAR` や置換など
+  gate が解決できない語は、ここでは判定しない(すべての repo のすべての Bash を止めてしまうため)。
+- **例外(委任)**: ちょうど `fde ratify --delegated --verdict PATH`(4 語 + パス 1 語、安全文字のみ)は、その target の設定が
+  `delegated-reversible` のときだけ許可される。連結・リダイレクト・置換・`--spec` 併用・`--delegated` 無し・`--verdict` 無しは deny。
+  許可は条件の免除ではない(コマンド自身が全条件を再検査する)。
 - **`fde forget` は人間専用**(`fde ratify` と同じ)。登録 target が 1 つでもある間(消えた target を含む)、
   コマンドが `fde forget` を呼ぶ Bash は、どこで実行しても何を指しても deny する。判定は文字列ベースで保守的:
   空白(改行・タブを含む)と `;&|()<>` で語に分け、引用符とバックスラッシュを取り除いたうえで、`fde` または
@@ -194,6 +202,42 @@ bwrap・probe の失敗も CMD を実行せず何も記録せず exit 2。**bwra
   ある場合)、panic はすべて deny。
 - 登録 target が 1 つも無ければ、すべて allow(`fde forget` も含む)。
 
+## 委任批准(`fde ratify --delegated`)
+
+設計: `docs/DESIGN-fde-autonomous-run.md` 裁定 S4。**既定は人間専用で、何も変わらない。** 委任は人間が設定で決める。
+
+target 設定 `<state_dir>/targets/<state_key>/target.toml`(target の外):
+
+```toml
+ratify = "human"                  # 既定。または
+ratify = "delegated-reversible"   # この target ではモデルが fde ratify --delegated を実行してよい
+```
+
+ファイルが無い・キーが無い・未知の値や型(`"delegated"`、`1`、`true` など)・TOML として読めない・読めない、はすべて
+`human`(制限側)。**モデルはこのファイルを書けない**: gate が state dir 全体への Edit / Write / Bash の書き込み(語に state dir
+を含む Bash は読み取りも)を拒否する(下の gate 節)。
+
+`fde ratify --delegated --verdict FILE [TARGET]` は、次が**すべて**成り立つときだけ記録する。1 つでも欠けると非 0 で何も書かない。
+
+1. 設定が `delegated-reversible`
+2. target が登録済み(`fde begin` 済み)で、state dir が target の外
+3. target が git の **linked worktree**(`.git` がファイル。`gitdir:` が `<common>/worktrees/<name>` を指し `commondir` を持つ)。
+   `.git` がディレクトリなら拒否(1)、ファイルだが判定できない(壊れた `gitdir:`・submodule 等)なら判定不能(2)
+4. verdict が target の外にあり、必須項目をすべて持ち、型が合う
+5. spec(登録 spec)に `blocking = true` の `[[assumption]]` が無い。`[[assumption]]` は `statement`・`blocking`(必須)と
+   `basis`・`reversible`(任意)を持つ。読めない・壊れた assumption は判定不能(2)で、「仮定なし」とは読まない
+6. verdict の `decision` が `"ratify"`、`author` と `verifier` が非空で別、`rationale` が非空、`findings` が非空で
+   全件解決済み(CONFIRMED / UNVERIFIED は非空の `resolution`、REFUTED は非空の `refutation_evidence`。各 finding は
+   `id`・`claim`・`evidence_quote`・`status` が必須)
+
+成功すると `ratification.json` に `delegated`(`delegated-reversible`)・`verifier`・`author`・`decision`・`rationale`・
+`verdict_sha256`・`assumption_count` を残し、verdict を `ratify-verdict.json` に複製する(どちらも atomic write)。
+`fde status` は `fde: ratified (delegated: ...)` を stdout に出し(人間の批准では何も出さない。終了コードは同じ 0)、
+`fde report` は「grounds of ratification: DELEGATED」に仮定一覧・検証者の指摘・rationale・未解決事項を載せる
+(保存した verdict が記録の sha256 と一致しないときは report が判定不能 2)。終了コードの意味(report 0 = 批准済みかつ全要件
+RED→GREEN)は変わらない。人間の `fde ratify` は `ratify-verdict.json` を消す。
+
+
 ## state の配置
 
 state dir は環境変数 `FDE_STATE_DIR`(設定済みかつ空でない場合)、それ以外は `~/.fde`。解決できなければ判定不能。
@@ -201,7 +245,9 @@ state dir は環境変数 `FDE_STATE_DIR`(設定済みかつ空でない場合)�
 ```
 <state_dir>/targets/<state_key>/
   registration.json   {schema: 1, root, spec, repo}                       fde begin が書く(repo = git common dir)
-  ratification.json   {schema: 2, spec, fingerprint, head, dirty}         fde ratify が書く
+  ratification.json   {schema: 2, spec, fingerprint, head, dirty[, delegated]} fde ratify が書く(`delegated` は委任批准のときだけ)
+  ratify-verdict.json 受理した verdict の複製(委任批准のときだけ)             fde ratify --delegated が書く
+  target.toml         {ratify = "human" | "delegated-reversible"}              **人間が書く**(下の「委任批准」)
   evidence.json       {schema: 2, records: [{fingerprint, req, kind, cmd, exit_code, head, dirty, ratified_head}, ...]}
                                                                           fde evidence red/green/pass が追記
 ```

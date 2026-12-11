@@ -55,6 +55,24 @@ pub fn read_json<T: DeserializeOwned>(path: &Path) -> Determination<Option<T>> {
 /// answer, which is already `Undetermined`).
 #[track_caller]
 pub fn write_json_atomic<T: Serialize>(path: &Path, value: &T) -> Determination<()> {
+    let mut json = match serde_json::to_vec_pretty(value) {
+        Ok(j) => j,
+        Err(e) => {
+            return Determination::undetermined(format!(
+                "cannot serialize state for {}: {e}",
+                path.display()
+            ))
+        }
+    };
+    json.push(b'\n');
+    write_bytes_atomic(path, &json)
+}
+
+/// Atomically write `bytes` verbatim to `path` (same temp file + fsync +
+/// rename protocol and failure semantics as [`write_json_atomic`], without
+/// any re-serialization: the file is byte-identical to `bytes`).
+#[track_caller]
+pub fn write_bytes_atomic(path: &Path, bytes: &[u8]) -> Determination<()> {
     let Some(dir) = path.parent() else {
         return Determination::undetermined(format!(
             "state file {} has no parent directory",
@@ -67,15 +85,6 @@ pub fn write_json_atomic<T: Serialize>(path: &Path, value: &T) -> Determination<
             dir.display()
         ));
     }
-    let json = match serde_json::to_vec_pretty(value) {
-        Ok(j) => j,
-        Err(e) => {
-            return Determination::undetermined(format!(
-                "cannot serialize state for {}: {e}",
-                path.display()
-            ))
-        }
-    };
     let Some(name) = path.file_name() else {
         return Determination::undetermined(format!(
             "state file {} has no file name",
@@ -89,8 +98,7 @@ pub fn write_json_atomic<T: Serialize>(path: &Path, value: &T) -> Determination<
 
     let written = (|| -> std::io::Result<()> {
         let mut f = std::fs::File::create(&tmp)?;
-        f.write_all(&json)?;
-        f.write_all(b"\n")?;
+        f.write_all(bytes)?;
         f.sync_all()?;
         std::fs::rename(&tmp, path)
     })();

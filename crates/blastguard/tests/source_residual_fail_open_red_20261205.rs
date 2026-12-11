@@ -1,4 +1,5 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+//! NOTE 2026-12-11: policy section 0 supersedes the Deny expectations below. Sourcing a file whose content is not on the line, and writing a file then running it when nothing written is harmful, are Allow; the tests that expected Deny for those shapes now expect Allow.
 //! RED (2026-12-05): leftover fail-opens in `source` / `.` handling after
 //! bd0699644. Each shape runs file content blastguard cannot know statically
 //! (the file is written by an earlier command of the line with unknown
@@ -86,7 +87,7 @@ fn run_as(fx: &Fx, cwd: &Path, command: &str) -> (String, String) {
 }
 
 #[test]
-fn source_of_unknown_content_must_deny() {
+fn source_of_unknown_content_is_allow() {
     let fx = fixture("red");
     let cwd = fx.base.join("src").join("proj");
     let shapes = [
@@ -100,13 +101,13 @@ fn source_of_unknown_content_must_deny() {
     for s in shapes {
         let (d, r) = run_as(&fx, &cwd, s);
         println!("SHAPE {s:?} => decision={d} reason={r:?}");
-        if d != "deny" {
+        if d != "allow" {
             failures.push(format!("{s:?} => {d}"));
         }
     }
     assert!(
         failures.is_empty(),
-        "fail-open: sourcing unknown content not Denied: {failures:#?}"
+        "fail-open: sourcing unknown content not Allowed: {failures:#?}"
     );
 }
 

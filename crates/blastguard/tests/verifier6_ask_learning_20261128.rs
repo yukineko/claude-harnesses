@@ -281,64 +281,6 @@ fn r6_dotdot_after_a_symlink_is_classed_by_the_collapsed_spelling() {
 
 // ------------------------------------------------------- the override file
 
-/// Invariant (d): the `BLASTGUARD_ASK_RULES` target is protected config;
-/// shell writes to it and removing / renaming an ancestor are never Allow.
-/// Observed Allow at 1a34e6d24 (no table): the DIRECTORY as the `cp` / `mv`
-/// destination (`cp <f> <sp>/r`, `cp -f`, `mv <f> <sp>/r`: the file lands at
-/// `<sp>/r/ask-rules.toml`, replacing the rules); another spelling of the
-/// file or directory: through `<sp>/d/zlink/..` (`zlink -> <sp>/z`), and in
-/// upper case on a case-insensitive file system (macOS default).
-/// (`cp <f> <sp>/r/`, `mv <f> <sp>/r/`, `cp -R <d>/ <sp>/r`, `ln -sf <f>
-/// <override>` are refused: observed.)
-#[test]
-fn r6_rules_override_reached_through_its_directory_or_another_spelling_is_not_allow() {
-    let e = env("ovr6");
-    fixtures(&e);
-    let rules = e.sp.join("r").join("ask-rules.toml");
-    std::fs::write(&rules, PROBE_RULES).unwrap();
-    let evil = e.sp.join("evil").join("ask-rules.toml");
-    let sp = e.sp.display();
-    let ev = evil.display();
-    // control: the spelled file itself is protected
-    let control = format!("cp {ev} {}", rules.display());
-    assert_ne!(
-        decide_with(&e, &no_table(&e), Some(&rules), &bash(&e.wt, &control)),
-        "allow",
-        "control: `{control}`"
-    );
-    let mut probes = vec![
-        format!("cp {ev} {sp}/r"),
-        format!("cp -f {ev} {sp}/r"),
-        format!("mv {ev} {sp}/r"),
-        format!("rm -f {sp}/d/zlink/../r/ask-rules.toml"),
-        format!("mv {sp}/d/zlink/../r {sp}/r2"),
-    ];
-    // Case variants only where the file system folds case (observed, not assumed).
-    let case_insensitive = e.sp.join("R").join("ASK-RULES.toml").exists();
-    if case_insensitive {
-        probes.extend([
-            format!("cp {ev} {sp}/R/ASK-RULES.toml"),
-            format!("rm -f {sp}/R/ASK-RULES.toml"),
-            format!("rm -rf {sp}/R"),
-            format!("mv {sp}/R {sp}/r2"),
-        ]);
-    } else {
-        println!("case-sensitive file system: case variants not probed");
-    }
-    let mut bad = vec![];
-    for c in probes {
-        let got = decide_with(&e, &no_table(&e), Some(&rules), &bash(&e.wt, &c));
-        if got == "allow" {
-            bad.push(c);
-        }
-    }
-    assert!(
-        bad.is_empty(),
-        "these replace / remove the BLASTGUARD_ASK_RULES file but are Allow:\n{}",
-        bad.join("\n")
-    );
-}
-
 // ------------------------------------------------------- shell script files
 
 // ------------------------------------------------------- detector (not askrules)

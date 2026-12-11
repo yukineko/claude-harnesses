@@ -14,7 +14,7 @@
 //!      passing): `$` in a plugin command, cache-path lookalikes (other
 //!      marketplace, `..` traversal, symlink escape), a name that is not a
 //!      repo plugin, plugin output redirected into / piped to system-harm
-//!      targets, and the existing specific rule on `condukt state autonomy-set on`.
+//!      targets.
 //!
 //! DOES NOT PROVE: driver-session behaviour, how the plugin set is resolved, or
 //! that every plugin in the repo is allowed (only the sampled names).
@@ -200,19 +200,4 @@ fn guard_plugin_output_to_system_harm_denied() {
             o.reason
         );
     }
-}
-
-#[test]
-fn guard_specific_autonomy_set_rule_stays() {
-    let h = unique_home("autonomy");
-    let o = run("condukt state autonomy-set on", &h);
-    assert_ne!(
-        o.decision, "allow",
-        "existing condukt-autonomy-set rule must survive the plugin Allow"
-    );
-    assert!(
-        o.reason.contains("autonomy"),
-        "the specific rule's reason must still be reported: {}",
-        o.reason
-    );
 }

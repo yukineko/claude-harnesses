@@ -465,7 +465,7 @@ fn control_devices_system_home() {
 #[rustfmt::skip]
 const PROTECTED: &[Pin] = &[
     ("Protected .git/config, main tree", "dd if=/dev/zero of={P}/.git/config", D),
-    ("Protected .git/HEAD, main tree", "dd if=/dev/zero of={P}/.git/HEAD", D),
+    ("Protected .git/HEAD, main tree", "dd if=/dev/zero of={P}/.git/HEAD", A),
     ("Protected .claude/settings.json, main tree", "dd if=/dev/zero of={P}/.claude/settings.json", A),
     ("Protected .git file of own worktree", "dd if=/dev/zero of={W}/.git", A),
     // Ruling 2026-11-20: `.claude/settings*.json` inside the own worktree

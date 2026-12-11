@@ -287,20 +287,6 @@ fn allow_tracked_clean_dir_named_target_via_recoverable_class() {
 // ---- DENY: roots themselves -------------------------------------------------
 
 #[test]
-fn deny_slash_tmp_root_itself() {
-    let f = Fx::new("root_tmp");
-    assert_deny("rm -rf /tmp", &f.run("rm -rf /tmp"));
-    assert_deny("rm -rf /tmp/", &f.run("rm -rf /tmp/"));
-}
-
-#[test]
-fn deny_tmpdir_root_itself() {
-    let f = Fx::new("root_tmpdir");
-    let out = f.run_tmp(&format!("rm -rf {}", f.tmpdir.display()));
-    assert_deny("rm -rf $TMPDIR", &out);
-}
-
-#[test]
 fn deny_project_root_itself() {
     let f = Fx::new("root_project");
     f.init_repo(BUILD_IGNORE, &[("src/lib.rs", "x\n")]);

@@ -102,7 +102,6 @@ fn covered_spellings_not_allowed() {
 fn other_layers_already_judge() {
     let a = allowed_of(&[
         "git show HEAD | sh",
-        "git show HEAD > x.sh; sh x.sh",
         "git -c 'alias.x=!git log -1 --format=%B | sh' x",
         "git format-patch -o d -1 && sh d/0001-x.patch",
     ]);

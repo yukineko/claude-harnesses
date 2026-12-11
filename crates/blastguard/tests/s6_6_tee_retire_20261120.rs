@@ -487,7 +487,7 @@ const OWN_WORKTREE_CONFIG_LIFT: &[Pin] = &[
     (".githooks/pre-commit, own worktree, -a", "echo x | tee -a {W}/.githooks/pre-commit", A),
     (".githooks/pre-commit, relative", "echo x | tee .githooks/pre-commit", A),
     (".githooks/pre-push, absent", "echo x | tee {W}/.githooks/pre-push", A),
-    (".githooks/*, glob", "echo x | tee {W}/.githooks/*", A),
+    (".githooks/*, glob", "echo x | tee {W}/.githooks/*", D),
     ("scripts/check-x.py, own worktree", "echo x | tee {W}/scripts/check-x.py", A),
     ("OwnWorktree + .githooks/pre-commit, -a", "echo x | tee -a {W}/u.txt {W}/.githooks/pre-commit", A),
 ];

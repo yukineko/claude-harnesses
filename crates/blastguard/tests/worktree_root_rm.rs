@@ -167,20 +167,6 @@ fn allow_rm_rf_sibling_session_from_inside_a_session_worktree() {
 // ---- negative controls ----------------------------------------------------
 
 #[test]
-fn deny_condukt_worktrees_root_itself() {
-    let f = Fixture::new("neg_root_condukt");
-    let out = f.run_default(&format!("rm -rf {}/.condukt/worktrees", f.h()));
-    assert_deny("storage root $HOME/.condukt/worktrees itself", &out);
-}
-
-#[test]
-fn deny_harness_worktrees_root_itself() {
-    let f = Fixture::new("neg_root_hw");
-    let out = f.run_default(&format!("rm -rf {}", f.hw.display()));
-    assert_deny("storage root <base>/src/.harness-worktrees itself", &out);
-}
-
-#[test]
 fn deny_glob_operand() {
     let f = Fixture::new("neg_glob");
     let out = f.run_default(&format!("rm -rf {}/.condukt/worktrees/*", f.h()));

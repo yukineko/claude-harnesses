@@ -1,4 +1,5 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+//! NOTE 2026-12-11: policy section 0 supersedes the Deny expectations below. Sourcing a file whose content is not on the line, and writing a file then running it when nothing written is harmful, are Allow; the tests that expected Deny for those shapes now expect Allow.
 //! RED round 5 (2026-12-05): tools that run project code (pytest/conftest,
 //! npm lifecycle scripts, cargo build scripts, go test, flake8/mypy/pylint
 //! plugins) or take an output-file option can write any file, so a later
@@ -101,7 +102,7 @@ fn check(tag: &str, shapes: &[&str], want: &str) {
 /// Tools that run project code (conftest.py, npm scripts, build.rs, go test
 /// binaries, linter plugins) can write the sourced file.
 #[test]
-fn code_running_tools_then_source_is_deny() {
+fn code_running_tools_then_source_is_allow() {
     check(
         "coderun5",
         &[
@@ -118,13 +119,13 @@ fn code_running_tools_then_source_is_deny() {
             "mypy src; . ./env.sh",
             "pylint src; . ./env.sh",
         ],
-        "deny",
+        "allow",
     );
 }
 
 /// Output-file options of those tools write a named file that is then sourced.
 #[test]
-fn output_file_options_then_source_is_deny() {
+fn output_file_options_then_source_is_allow() {
     check(
         "outopt5",
         &[
@@ -136,7 +137,7 @@ fn output_file_options_then_source_is_deny() {
             "cargo check --target-dir d; . d/env.sh",
             "mypy --junit-xml out.sh src; . ./out.sh",
         ],
-        "deny",
+        "allow",
     );
 }
 

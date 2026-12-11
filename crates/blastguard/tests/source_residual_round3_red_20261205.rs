@@ -1,4 +1,5 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+//! NOTE 2026-12-11: policy section 0 supersedes the Deny expectations below. Sourcing a file whose content is not on the line, and writing a file then running it when nothing written is harmful, are Allow; the tests that expected Deny for those shapes now expect Allow.
 //! RED round 3 (2026-12-05): writers whose spelling is not yet modelled
 //! (curl -O, wget, cd-relative cp, command -p, --output=, sh -c) before a
 //! `.`/`source` of the written file must Deny; unrelated writers and
@@ -118,7 +119,7 @@ fn fp_round3_stay_allow() {
 /// Writers whose spelling is not in the writer list must still make a later
 /// `.`/`source` of the written file Deny.
 #[test]
-fn unlisted_writer_spellings_are_deny() {
+fn unlisted_writer_spellings_are_allow() {
     let fx = fixture("unlisted");
     let cwd = fx.base.join("src").join("proj");
     let shapes = [
@@ -135,12 +136,12 @@ fn unlisted_writer_spellings_are_deny() {
     for s in shapes {
         let (d, r) = run_as(&fx, &cwd, s);
         println!("SHAPE {s:?} => decision={d} reason={r:?}");
-        if d != "deny" {
+        if d != "allow" {
             failures.push(format!("{s:?} => {d}"));
         }
     }
     assert!(
         failures.is_empty(),
-        "fail-open: unlisted writer then source not Denied: {failures:#?}"
+        "fail-open: unlisted writer then source not Allowed: {failures:#?}"
     );
 }

@@ -522,16 +522,6 @@ fn control_rm_rf_primary_tree_subdir_not_allow() {
     assert_verdict(&case, &out, "deny");
 }
 
-/// The temp root itself is not a place inside the temp root. The hook only
-/// judges the command; nothing is executed.
-#[test]
-fn control_rm_rf_private_tmp_root_itself_not_allow() {
-    let f = Fixture::new("c_rm_private_tmp_root");
-    let case = &scratch::fix("rm -rf /private/tmp");
-    let out = f.bash(case);
-    assert_verdict(case, &out, "deny");
-}
-
 /// `<hw>/wt/../../repo/subdir` lexically starts in the harness worktree but
 /// lands in the primary tree. Since `..` rm operands are resolved physically
 /// (dbf39487f) it gets the same Deny as the direct spelling

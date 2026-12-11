@@ -122,6 +122,15 @@ allowed-tools: Task, Bash, Read, Write, Edit, Grep, Glob, AskUserQuestion
 人間が target の設定で委任したときだけ使える(設計: `docs/DESIGN-fde-autonomous-run.md` 裁定 S4)。
 設定は `<state_dir>/targets/<state_key>/target.toml` の `ratify = "delegated-reversible"`(既定は `"human"`。ファイルが無い・
 キーが無い・値が不正・読めないは人間専用)。モデルはこのファイルを書けない(gate が state dir への書き込みを拒否する)。
+
+### target.toml の `[env]`(環境のライフサイクル)
+
+テストに環境(DB・コンテナ等)が要る target は、人間が `target.toml` に `[env]`(`reset` / `up` / `ready`、任意で `ready_retries` /
+`ready_interval_secs` / `timeout_secs`。各値は `sh -c` 文字列と整数)を書く。`fde evidence red|green|pass` が CMD の前に
+reset → up → ready(成功までリトライ)を **閉じ込めの外で** 実行する。失敗・上限時間超過・設定の誤りは CMD を実行せず何も記録せず
+exit 2、stderr の先頭が `fde: env-not-ready:`。これは spec/実装の失敗ではなく環境の失敗なので、spec を直さず環境を直す。
+`fde report` の `env` 節は実行したコマンドを示し、ledger の完全性は fde が保証しない旨を明記する。モデルはこの設定を書けない。
+
 批准は印を押すだけの手続きではなく、次の 3 段を実行する。
 
 1. **敵対的な検証**: spec の作成者とは**別 agent(可能なら別モデル)**に、spec と仮定を崩しに行かせる(finder≠verifier)。

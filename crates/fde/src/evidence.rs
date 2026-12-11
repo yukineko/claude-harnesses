@@ -1228,6 +1228,24 @@ pub fn record(
         }
         Determination::Undetermined(why) => return why.into_verdict(),
     }
+    // N4: bring the target's environment up (outside the confinement) after the
+    // ratification / requirement / ledger checks, before the RED->GREEN order
+    // check (an env that is down must be reported as such for every kind) and
+    // before observing HEAD/dirty. A refusal runs no CMD and records no evidence.
+    if let Err(r) = crate::env_run::before_cmd(
+        &kind.label().to_lowercase(),
+        req,
+        &target.root,
+        state_dir,
+        &target.state_key,
+    ) {
+        eprintln!("{} {}", crate::env_run::PREFIX, r.0);
+        return Verdict::undetermined(format!(
+            "{} not recorded for {req}: the environment is not ready; the command was not run",
+            kind.label()
+        ));
+    }
+
     if let Some(why) =
         precondition_unmet(kind, req, cmd, &ledger, &spec.fingerprint, &ratified_head)
     {
@@ -1569,6 +1587,10 @@ pub fn report(target: &ResolvedTarget, state_dir: &Path) -> Determination<Report
              or ratification HEAD)",
             ev.stale
         ));
+    }
+    match crate::env_run::report_section(state_dir, &target.state_key) {
+        Determination::Known(sec) => out.push_str(&sec),
+        Determination::Undetermined(why) => return Determination::Undetermined(why),
     }
     let not_red_green: Vec<String> = ev
         .states

@@ -228,6 +228,28 @@ ratify = "delegated-reversible"   # この target ではモデルが fde ratify 
 `human`(制限側)。**モデルはこのファイルを書けない**: gate が state dir 全体への Edit / Write / Bash の書き込み(語に state dir
 を含む Bash は読み取りも)を拒否する(下の gate 節)。
 
+### `[env]` — 環境のライフサイクル(N4)
+
+同じ `target.toml` に `[env]` を書くと、`fde evidence red|green|pass` が **CMD の前に** 環境を整える
+(仕様: `docs/specs/fde-n456.toml` R1・A1〜A3)。特定ツールに依存しない `sh -c` のコマンド文字列:
+
+```toml
+[env]
+reset = "docker compose down -v"   # 任意。最初に実行
+up    = "docker compose up -d"     # 任意
+ready = "curl -fsS localhost:8080" # 任意。成功するまでリトライ
+ready_retries = 30                 # ready の最大試行回数(>= 1、既定 30)
+ready_interval_secs = 2            # 失敗後の待ち(既定 2)
+timeout_secs = 300                 # コマンド 1 つの上限時間(>= 1、既定 300)
+```
+
+- 順序は reset → up → ready。実行位置は evidence の前提検査(批准・要件・ledger 読み取り)の後、RED→GREEN 順序検査と HEAD/dirty 観測の前。
+- env は**閉じ込めの外**で実行する(docker は bwrap の中で動かない)。そのため、閉じ込めの外の書き込みは fde の state dir にも届きうる。
+- 失敗(非 0・シグナル・spawn 失敗・上限時間超過〈子プロセスのグループごと kill〉・ready のリトライ尽き・`[env]` のパース不能/型誤り/未知キー/`ready_retries < 1`)は
+  CMD を実行せず ledger に何も記録せず **exit 2**、stderr に固定接頭辞 `fde: env-not-ready:`。`[env]` 無しの `target.toml`・`target.toml` 無しは従来どおり。
+- 実行の記録(コマンド文字列と「閉じ込めの外で実行」)は ledger とは別に `<state>/targets/<key>/env-runs.json` に残る(ledger の schema は不変)。
+  `fde report` は `env` 節に載せ、「閉じ込めの外の書き込みは fde の state dir にも届きうるため、ledger の完全性は fde が保証しない」と明記する。
+
 `fde ratify --delegated --verdict FILE [TARGET]` は、次が**すべて**成り立つときだけ記録する。1 つでも欠けると非 0 で何も書かない。
 
 1. 設定が `delegated-reversible`
@@ -259,6 +281,7 @@ state dir は環境変数 `FDE_STATE_DIR`(設定済みかつ空でない場合)�
   ratification.json   {schema: 2, spec, fingerprint, head, dirty[, delegated]} fde ratify が書く(`delegated` は委任批准のときだけ)
   ratify-verdict.json 受理した verdict の複製(委任批准のときだけ)             fde ratify --delegated が書く
   target.toml         {ratify = "human" | "delegated-reversible"}              **人間が書く**(下の「委任批准」)
+  env-runs.json       {schema: 1, runs: [{kind, req, commands: [{phase, cmd}], confinement}]}  [env] を実行した evidence が追記
   evidence.json       {schema: 2, records: [{fingerprint, req, kind, cmd, exit_code, head, dirty, ratified_head}, ...]}
                                                                           fde evidence red/green/pass が追記
 ```

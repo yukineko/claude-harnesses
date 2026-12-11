@@ -77,6 +77,7 @@
 
 mod bashwords;
 mod delegate;
+mod env_run;
 mod evidence;
 mod gate;
 mod git;

@@ -65,14 +65,18 @@
   一覧 `program_verbs`）が**両方**あるときだけ Deny。パスだけなら Allow（`awk '/usr/ {print}' f`）。
   スクリプト名より後ろの引数はプログラムとして読まない。
 - main checkout の削除・移動（`src/main_delete.rs`、表は `rules/main_delete.toml`）: `rm -r`・
-  `find -delete` / `-exec rm`・`mv` の移動元・`echo X | xargs rm -r` が消す・動かす先を、絶対パスも
-  含めて解決し、(1) ホームか main checkout（cwd と `CLAUDE_PROJECT_DIR` から探す。linked worktree は
-  本体へたどる）に一致する・含む、(2) それ自体が main checkout（セッションの scratchpad は除く）、
-  (3) main checkout の直下にある既存の項目（`target` と git の ignore 対象は除く）なら Deny。
-  `mv` は直下のディレクトリを checkout の外へ出すときだけ。linked worktree の削除、ビルド出力、
-  ファイル 1 つの削除・改名は Allow。interpreter の字面検査（§3）も、ホームか main checkout、または
-  その親の絶対パスと破壊の命令が両方あれば Deny（`print('<main>')` は Allow）。値の決まらない
-  オペランドは Allow。`.git` や `git check-ignore` が読めない・答えないときは Deny。
+  `find -delete` / `-exec rm`・`mv` の移動元・`rsync --delete` の宛先・`echo X | xargs rm -r` が
+  消す・動かす先を、絶対パス・`~`・`~user` も含めて解決し、(1) ホーム、または main checkout（cwd と
+  `CLAUDE_PROJECT_DIR` から探す。linked worktree は本体へたどる。セッションの scratchpad は除く）に
+  一致する・含む、(2) その main checkout の直下にある既存の項目（`target` と git の ignore 対象は
+  除く）なら Deny。守るのはこのセッションの main checkout とホームだけで、他のリポジトリは守らない。
+  `find` は `-name` / `-iname` / `-path` / `-ipath` / `-empty` の肯定の条件があるときだけ絞り込みと
+  みなし、`-type` や否定は絞り込まない。`mv` は直下のディレクトリを checkout の外へ出すときだけ。
+  linked worktree の削除、ビルド出力、ファイル 1 つの削除・改名は Allow。interpreter の `-c` / `-e`
+  と heredoc の本文は、表にある呼び出し（`rmtree`・`rmSync`・`rm_rf`・`shutil.move`・
+  `os.system('rm -r ...')` など）の第 1 引数だけを同じ規則で判定する（ホームから組み立てた文字列も
+  含む）。パスが書いてあるだけでは Deny しない。値の決まらないオペランドと、上限を超える長さの
+  プログラムは Allow（読まない）。`.git` や `git check-ignore` が読めない・答えないときは Deny。
 - hook 自身の故障・panic は Deny のまま。
 
 ### 撤回された旧記述（逐語を残す）

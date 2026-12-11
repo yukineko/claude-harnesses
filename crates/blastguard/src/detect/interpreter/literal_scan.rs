@@ -40,49 +40,16 @@ fn system_path_in(program: &str) -> Option<String> {
     None
 }
 
-/// The protected root (the home directory, a main checkout) or a parent of one that `program`
-/// spells as an absolute path, if any (`rules/main_delete.toml`, policy section 0).
-fn protected_root_in(program: &str, hit: &dyn Fn(&str) -> bool) -> Option<String> {
-    let chars: Vec<char> = program.chars().collect();
-    let mut i = 0;
-    while i < chars.len() {
-        if chars[i] != '/' || (i > 0 && is_path_char(chars[i - 1])) {
-            i += 1;
-            continue;
-        }
-        let end = (i..chars.len())
-            .find(|&j| !is_path_char(chars[j]))
-            .unwrap_or(chars.len());
-        let token: String = chars[i..end].iter().collect();
-        // `/` and `//` (a comment, a division) say nothing; a path has a name in it.
-        if token.chars().any(|c| !matches!(c, '/' | '.')) && hit(&token) {
-            return Some(token);
-        }
-        i = end.max(i + 1);
-    }
-    None
-}
-
-/// The Deny for a program text that spells a system-directory path (or a protected root of the
-/// main checkout) and a verb.
+/// The Deny for a program text that spells a system-directory path and a verb.
 fn judge_program(lang: &str, program: &str) -> Option<Decision> {
+    let path = system_path_in(program)?;
     if !crate::detect::program_has_verb(program) {
         return None;
     }
-    let (path, what) = match system_path_in(program) {
-        Some(p) => (p, "system path"),
-        None => (
-            protected_root_in(program, &crate::main_delete::text_names_protected_root)?,
-            "protected path (main checkout)",
-        ),
-    };
-    Some(deny_naming(lang, what, &path))
-}
 
-fn deny_naming(lang: &str, what: &str, path: &str) -> Decision {
-    super::shell_calls::system_path_call_in(format!(
-        "the {lang} program text names the {what} `{path}` (literal scan, policy section 3)"
-    ))
+    Some(super::shell_calls::system_path_call_in(format!(
+        "the {lang} program text names the system path `{path}` (literal scan, policy section 3)"
+    )))
 }
 
 /// How an interpreter's command-line options are read for its inline program.
@@ -203,21 +170,11 @@ pub(in crate::detect) fn program_text_deny(cmd: &str, rest: &[&str]) -> Option<D
         .find_map(|(lang, program)| judge_program(lang, program))
 }
 
-/// The protected path (the home directory, a main checkout or a parent of one, as `hit` says)
-/// that the inline program of `cmd` spells together with a verb, if any (policy section 0).
-pub(in crate::detect) fn protected_root_program(
-    cmd: &str,
-    rest: &[&str],
-    hit: &dyn Fn(&str) -> bool,
-) -> Option<String> {
-    programs_of(cmd, rest)
-        .into_iter()
-        .filter(|(_, program)| crate::detect::program_has_verb(program))
-        .find_map(|(_, program)| protected_root_in(program, hit))
-}
-
 /// The inline programs of `cmd` run with `rest`, each with the language it is read as.
-fn programs_of<'a>(cmd: &str, rest: &[&'a str]) -> Vec<(&'static str, &'a str)> {
+pub(in crate::detect) fn programs_of<'a>(
+    cmd: &str,
+    rest: &[&'a str],
+) -> Vec<(&'static str, &'a str)> {
     const PERL: Options = Options {
         eval: &['e', 'E'],
         attached: &['M', 'm', 'I', 'x', 'd', 'D', 'C', 'F', 'i', 'l', '0'],

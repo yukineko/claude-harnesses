@@ -94,74 +94,6 @@ fn text_tokens(cmd: &str) -> Vec<&str> {
         .collect()
 }
 
-/// The words that follow a `>` / `>>` / `>|` / `&>` in `seg` (the redirect targets, quotes kept).
-/// A `>` that is part of `->` or `>&N` / `N>&M` (a descriptor copy) names no file. A path that is
-/// only READ on the same segment (`cat /etc/hosts > out`) is not a target.
-fn redirect_targets(seg: &str) -> Vec<&str> {
-    let b = seg.as_bytes();
-    let mut out = Vec::new();
-    let mut i = 0;
-    while i < b.len() {
-        if b[i] != b'>' || (i > 0 && b[i - 1] == b'-') {
-            i += 1;
-            continue;
-        }
-        let mut j = i + 1;
-        while j < b.len() && matches!(b[j], b'>' | b'|' | b'!') {
-            j += 1;
-        }
-        if j < b.len()
-            && b[j] == b'&'
-            && b.get(j + 1)
-                .is_some_and(|c| c.is_ascii_digit() || *c == b'-')
-        {
-            i = j + 1;
-            continue;
-        }
-        if j < b.len() && b[j] == b'&' {
-            j += 1;
-        }
-        while j < b.len() && b[j].is_ascii_whitespace() {
-            j += 1;
-        }
-        let start = j;
-        while j < b.len()
-            && !b[j].is_ascii_whitespace()
-            && !matches!(b[j], b';' | b'&' | b'|' | b')')
-        {
-            j += 1;
-        }
-        if start < j {
-            out.push(seg[start..j].trim_matches(|c| c == '"' || c == '\''));
-        }
-        i = j.max(i + 1);
-    }
-    out
-}
-
-/// A redirect target the text shows to be harmless: /dev/null and friends, a plain literal under
-/// a scratch root, or a plain relative literal (letters, digits and `_ . - + @ % : , =` / `/`,
-/// no `..`) that is not a protected path. Anything else (a variable, a quote, a backslash, a
-/// glob, a brace, `..`, a home or system path) is not shown harmless: it keeps the Deny.
-fn harmless_redirect_target(t: &Table, w: &str) -> bool {
-    if matches!(w, "/dev/null" | "/dev/stdout" | "/dev/stderr") {
-        return true;
-    }
-    let plain = !w.is_empty()
-        && w.chars()
-            .all(|c| c.is_ascii_alphanumeric() || "_.-+@%:,=/".contains(c))
-        && !w.split('/').any(|p| p == "..");
-    if !plain {
-        return false;
-    }
-    if w.starts_with('/') {
-        return ["/tmp/", "/private/tmp/", "/var/folders/"]
-            .iter()
-            .any(|r| w.starts_with(r));
-    }
-    !is_protected(t, w) && !is_protected_path(t, w)
-}
-
 fn is_protected(t: &Table, tok: &str) -> bool {
     // `of=/dev/disk0`, `--output=/etc/x`: the value after the first `=` is the path
     let path = tok.split_once('=').map_or(tok, |(_, v)| v);
@@ -259,9 +191,10 @@ fn text_danger(t: &Table, cmd: &str, unreadable: bool) -> bool {
             }
         }
         // a redirect is a write too: `> /etc/x`
-        if redirect_targets(seg)
-            .iter()
-            .any(|w| !harmless_redirect_target(t, w))
+        if seg.contains('>')
+            && toks
+                .iter()
+                .any(|w| w.starts_with('/') || w.starts_with('~'))
         {
             return true;
         }

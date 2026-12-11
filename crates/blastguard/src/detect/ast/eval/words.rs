@@ -54,7 +54,7 @@ fn assign_default(expr: &ParameterExpr, env: &Env) -> Result<(), Cause> {
         Parameter::Named(n) | Parameter::NamedWithIndex { name: n, .. } if !*indirect => {
             env.int_assign(n, &v)
         }
-        _ => env.int_assign_if(env.opaque || !env.integer.is_empty(), "", &v),
+        _ => env.int_assign_if(env.may_be_integer() || !env.integer.is_empty(), "", &v),
     }
 }
 
@@ -97,7 +97,7 @@ pub(super) fn finish(acc: Acc, mode: Mode, env: &Env) -> Value {
         }
         Mode::Assign => {}
         Mode::Field => {
-            let ifs: Option<String> = if env.opaque {
+            let ifs: Option<String> = if env.may_be_integer() {
                 None
             } else {
                 match env.vars.get("IFS") {
@@ -144,4 +144,16 @@ pub(super) fn finish(acc: Acc, mode: Mode, env: &Env) -> Value {
         }
     }
     Value::Literal(full)
+}
+
+/// A plain comma list in a `for` list (`/etc/{a,b}`) is the words the shell makes of it before the
+/// loop runs: the body is judged once per word. `true` when `raw` was such a list.
+pub(super) fn for_brace_words(raw: &str, values: &mut Option<Vec<String>>) -> bool {
+    let Some(expanded) = crate::detect::brace_words::plain_expansion(raw) else {
+        return false;
+    };
+    if let Some(vs) = values {
+        vs.extend(expanded);
+    }
+    true
 }

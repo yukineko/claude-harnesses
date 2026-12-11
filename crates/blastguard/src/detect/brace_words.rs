@@ -205,6 +205,27 @@ fn plain_brace_word(raw: &str) -> bool {
             .all(|c| c.is_ascii_alphanumeric() || "_./,-~{}".contains(c))
 }
 
+/// The words a plain comma list expands to (`/etc/{a,b}` is `/etc/a /etc/b`), for a word whose
+/// text is only plain characters ([`plain_brace_word`]); `None` for any other word, a list that
+/// does not expand fully, or one past [`LINE_EXPANSION_MAX`]. Read by the evaluator for a `for`
+/// list, where the loop body is judged once per word.
+pub(super) fn plain_expansion(raw: &str) -> Option<Vec<String>> {
+    if !plain_brace_word(raw) {
+        return None;
+    }
+    match expand_braces_in_word(raw) {
+        BraceWord::Words(words)
+            if words.len() <= LINE_EXPANSION_MAX
+                && words
+                    .iter()
+                    .all(|x| !x.is_empty() && !x.contains(['{', '}'])) =>
+        {
+            Some(words)
+        }
+        _ => None,
+    }
+}
+
 /// The line with every plain brace word of a command's arguments replaced, in the source text,
 /// by the words the shell passes (`cp a/{b,c}/d /etc/x` becomes `cp a/b/d a/c/d /etc/x`), so
 /// every rule judges the expanded line exactly as it would judge it written out. `None`: nothing

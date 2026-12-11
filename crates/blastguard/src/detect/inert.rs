@@ -911,6 +911,38 @@ pub(super) fn decimal_assignment_end(
     .then_some(k)
 }
 
+/// The line's alias / hook flag comes ONLY from `.` / `source` statements: the
+/// line without them leaves it unset, and the line has no loop or
+/// here-document. Such a source runs unknown text, which ends every binding
+/// made BEFORE it; a binding made AFTER it is what the line says (the AST
+/// evaluator, `ast::eval`, keeps both facts), so the string-level resolvers do
+/// not need to give the whole line up for it.
+pub(super) fn alias_comes_only_from_source(cmd: &str) -> bool {
+    if cmd.contains("<<")
+        || quote_aware_words(cmd)
+            .iter()
+            .any(|w| matches!(w.as_str(), "for" | "while" | "until" | "select" | "repeat"))
+    {
+        return false;
+    }
+    let segs = super::split_segments_with_separators(cmd);
+    let is_source = |text: &str| {
+        quote_aware_words(text)
+            .iter()
+            .find(|w| !is_assignment(w))
+            .is_some_and(|w| matches!(w.trim_start_matches(['(', '{']), "." | "source"))
+    };
+    if !segs.iter().any(|s| is_source(&s.text)) {
+        return false;
+    }
+    let rest: Vec<&str> = segs
+        .iter()
+        .filter(|s| !is_source(&s.text))
+        .map(|s| s.text.as_str())
+        .collect();
+    !shell_modes(&rest.join("\n")).alias
+}
+
 /// The line's alias / hook flag is set by statement `seg_idx` ALONE: the line
 /// without that statement leaves it unset, and the line has no loop (a later
 /// pass of a loop would run the statement's effect before an earlier one) and

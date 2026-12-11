@@ -295,6 +295,20 @@ pub(super) fn advance_cwd_and_rewrite(
         return (seg.to_string(), None, cwd.clone());
     };
     let head = normalized_command(strip_edge_parens(head_tok));
+    // `builtin cd DIR` / `command cd DIR` are `cd DIR`: the same directory change. Tracked by
+    // reading the segment without the prefix; the segment itself is still judged as written.
+    if matches!(head.as_str(), "builtin" | "command")
+        && rest.first().is_some_and(|t| {
+            matches!(
+                normalized_command(strip_edge_parens(t)).as_str(),
+                "cd" | "pushd" | "popd"
+            )
+        })
+    {
+        let peeled = rest.join(" ");
+        let (_, extra, next) = advance_cwd_and_rewrite(&peeled, cwd, aliases);
+        return (seg.to_string(), extra, next);
+    }
     // zsh `=cd` / `=pushd` / `=popd` run the PATH program of that name (see
     // `words::equals_command_word`), a separate process that cannot move this
     // shell's directory. Tracking it as a `cd` would place later relative
@@ -754,16 +768,21 @@ pub(super) fn cwd_rewrite_was_lost(before: &[&str], after: &[&str]) -> bool {
 /// [`CwdState::Unknown`].
 pub(super) fn line_changes_cwd_before(line: &str, seg_idx: usize) -> bool {
     split_segments(line).iter().take(seg_idx).any(|s| {
+        let words: Vec<&str> = s.split_whitespace().collect();
+        let is_cd = |w: &str| {
+            matches!(
+                normalized_command(strip_edge_parens(w)).as_str(),
+                "cd" | "pushd" | "popd"
+            )
+        };
         trap_hook_may_change_cwd(s)
-            || s.split_whitespace()
-                .next()
-                .map(|w| {
-                    matches!(
-                        normalized_command(strip_edge_parens(w)).as_str(),
-                        "cd" | "pushd" | "popd"
-                    )
-                })
-                .unwrap_or(false)
+            || words.first().is_some_and(|w| is_cd(w))
+            || (words.first().is_some_and(|w| {
+                matches!(
+                    normalized_command(strip_edge_parens(w)).as_str(),
+                    "builtin" | "command"
+                )
+            }) && words.get(1).is_some_and(|w| is_cd(w)))
     })
 }
 

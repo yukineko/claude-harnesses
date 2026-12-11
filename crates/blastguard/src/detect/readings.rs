@@ -226,6 +226,90 @@ fn every_reading_scoped(c: &str, scope: &SafeRoots) -> Decision {
 }
 
 fn every_reading_on_line(c: &str, scope: &SafeRoots) -> Decision {
+    let judged = every_reading_on_resolved_pair(c, scope);
+    if judged.is_system_harm() {
+        return judged;
+    }
+    // The call-time reading of the line AS WRITTEN. The bindings resolved below
+    // are the ones in force where the text stands, so a function body written
+    // before `L=/etc/hosts` was read with the earlier `L=a` and the call
+    // (`L=a; f() { echo x > $L; }; L=/etc/hosts; f`) judged what the body said,
+    // not what the call runs. Each call is inlined at its call site from the
+    // unresolved text and that text gets its own bindings resolved.
+    if let ShellLexed::Text(inlined) = function_call_reading(c) {
+        if inlined != c {
+            ANALYSIS_BUDGET.with(|b| b.set(MAX_ANALYSIS_NODES));
+            let at_call = detect_bash_every_reading(&inlined, scope);
+            // The call-time reading goes first: it is the one that knows the
+            // values a call sees, so on a tie it is the verdict.
+            return super::stronger(at_call, judged);
+        }
+    }
+    judged
+}
+
+/// [`every_reading_on_resolved_line`], read twice when the only verdict it gives is the brace
+/// expansion refusal. That refusal is the form alone (`analysis-limit-brace-expansion`; a complex
+/// form with no danger is Allow, ruling 2026-12-11), and returning it at once hid the layers
+/// below it, which read the same line's expanded words (`for i in /etc/{a,b}; do touch $i; done`
+/// is `touch /etc/a` and `touch /etc/b`). The second reading leaves that refusal out, so the
+/// layers that judge what the words write get their say; when they find nothing the refusal
+/// stands as before.
+fn is_brace_refusal(d: &Decision) -> bool {
+    matches!(d, Decision::Deny(r) if r.starts_with(BRACE_REFUSAL_PREFIX))
+}
+
+/// The start of the reason of `analysis-limit-brace-expansion` (rules/analysis_limit.toml).
+const BRACE_REFUSAL_PREFIX: &str = "unquoted brace expansion (";
+
+/// True when the line is one command that only writes a QUOTED here-document body to a file
+/// (`cat > f <<'EOF' ... EOF`) and nothing else on the line sources or runs it: the body is data
+/// as far as this line goes, so the brace readings below leave it alone (they judge what the
+/// line's own words write, not text a later command might run).
+fn only_writes_quoted_here_document(c: &str) -> bool {
+    let view = super::heredoc::redirect_view_without_quoted_here_document_body(c);
+    if view.as_ref() == c {
+        return false;
+    }
+    // What is left is the opener line and the terminator line(s): one word each, no command.
+    let mut lines = view.trim().lines();
+    let opener = lines.next().unwrap_or("");
+    !opener.is_empty()
+        && !opener.contains([';', '&', '|', '`', '$', '(', ')'])
+        && lines
+            .all(|l| !l.is_empty() && l.chars().all(|ch| ch.is_ascii_alphanumeric() || ch == '_'))
+}
+
+fn every_reading_on_resolved_pair(c: &str, scope: &SafeRoots) -> Decision {
+    let first = every_reading_on_resolved_line(c, scope, false);
+    if !is_brace_refusal(&first) {
+        return first;
+    }
+    if only_writes_quoted_here_document(c) {
+        return first;
+    }
+    let rest = every_reading_on_resolved_line(c, scope, true);
+    if rest.is_blocking() {
+        return rest;
+    }
+    // The words the shell makes of the braces, judged as if written out.
+    if let Some(expanded) = super::brace_words::expand_line(c) {
+        if expanded != c {
+            ANALYSIS_BUDGET.with(|b| b.set(MAX_ANALYSIS_NODES));
+            let written_out = detect_bash_every_reading(&expanded, scope);
+            if written_out.is_blocking() {
+                return written_out;
+            }
+        }
+    }
+    first
+}
+
+fn every_reading_on_resolved_line(
+    c: &str,
+    scope: &SafeRoots,
+    skip_brace_refusal: bool,
+) -> Decision {
     // Backlog 3a950c6c / 5ef2d51f: every reading below — and every rule inside
     // each — judges the text with the line's own literal bindings already
     // resolved (`W=/x; sed -i … $W/f` is judged as `sed -i … /x/f`). One
@@ -279,8 +363,11 @@ fn every_reading_on_line(c: &str, scope: &SafeRoots) -> Decision {
             return deny;
         }
     }
-    if let Some(deny) = acc.record(legacy) {
-        return deny;
+    let brace_refusal = skip_brace_refusal && is_brace_refusal(&legacy);
+    if !brace_refusal {
+        if let Some(deny) = acc.record(legacy) {
+            return deny;
+        }
     }
     if let Some(deny) = acc.record(s5.verdict) {
         return deny;

@@ -418,7 +418,7 @@ pub(super) fn redirect_target_candidates(
         // assignment, an alias body): on such a line its value is not
         // believed either (backlog f3301770).
         let modes = super::vars::shell_modes(cmd);
-        if !modes.alias && !modes.posix {
+        if (!modes.alias || super::inert::alias_comes_only_from_source(cmd)) && !modes.posix {
             if let Some(paths) = resolve(&raw, Role::RedirectTarget) {
                 return paths;
             }

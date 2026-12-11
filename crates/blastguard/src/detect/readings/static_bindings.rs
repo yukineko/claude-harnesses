@@ -319,7 +319,7 @@ fn line_is_ineligible(cmd: &str) -> bool {
     }
     // An alias / hook / sourced code / undetermined command word anywhere on
     // the line: no earlier binding is believed (backlog f3301770).
-    if shell_modes(cmd).alias {
+    if shell_modes(cmd).alias && !super::super::inert::alias_comes_only_from_source(cmd) {
         return true;
     }
     if quote_aware_words(cmd).iter().any(|w| {

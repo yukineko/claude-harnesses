@@ -648,7 +648,8 @@ pub(super) fn git_state_probe(
     };
     let head_end = git_subcommand_index(rest).map_or(rest.len(), |i| i + 1);
     let head_brace = rest[..head_end].iter().any(|w| has_brace_expansion(w));
-    let verdict = git_state_probe_words(rest, seg, env, ctx, ignore_write_ask);
+    let plain = seg.is_some_and(super::fileops::git_rm::segment_starts_with_git);
+    let verdict = git_state_probe_words(rest, seg, env, ctx, ignore_write_ask, plain);
     if head_brace && verdict.is_allow() {
         return Probe::seen(Seen::new(sc::HEAD_BRACE));
     }
@@ -1232,6 +1233,7 @@ fn git_state_probe_words(
     env: &[&str],
     ctx: &Ctx<'_>,
     ignore_write_ask: bool,
+    plain: bool,
 ) -> Probe {
     // Backlog fb338793: exec-capable shapes never reach the per-subcommand
     // arms (and so never the `_ => Allow` at the end). See `git_exec_ban`.
@@ -1273,7 +1275,7 @@ fn git_state_probe_words(
         AliasStep::Unsettled(why) => return Probe::seen(Seen::new(sc::ALIAS_UNSETTLED).why(why)),
         AliasStep::Expanded(words) => {
             let refs: Vec<&str> = words.iter().map(String::as_str).collect();
-            let verdict = git_state_probe_words(&refs, None, env, ctx, ignore_write_ask);
+            let verdict = git_state_probe_words(&refs, None, env, ctx, ignore_write_ask, false);
             return super::git_call::alias_refusal(&refs).map_or(verdict, Probe::Foreign);
         }
     }
@@ -1310,6 +1312,7 @@ fn git_state_probe_words(
         &rest[..idx],
         &sub,
         &rest[idx + 1..],
+        plain,
     );
     if write_verdict.is_deny() || (!ignore_write_ask && write_verdict.is_ask()) {
         return Probe::Foreign(write_verdict);

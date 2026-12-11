@@ -240,6 +240,38 @@ impl Env {
         );
     }
 
+    /// Any name may have the integer attribute: the state is opaque for a reason beyond a sourced
+    /// file (`other_opaque`).
+    pub(super) fn may_be_integer(&self) -> bool {
+        self.opaque && self.other_opaque
+    }
+
+    /// `make_opaque` for a `.` / `source`: the sourced file may have changed anything bound before
+    /// it, but not what the line assigns AFTER it ([`Env::bind_after_source`]).
+    pub(super) fn make_opaque_source(&mut self, why: &str) {
+        let other = self.other_opaque;
+        self.make_opaque(why);
+        self.other_opaque = other;
+    }
+
+    /// Binds `name` to `v`. An assignment made after a source, in a state opaque only through
+    /// sourced files, is what the line says; in any other opaque (or readonly) state it is not
+    /// trusted.
+    pub(super) fn bind(&mut self, name: &str, v: Value) {
+        let after_source = self.opaque && !self.other_opaque && !self.readonly.contains(name);
+        if after_source {
+            self.pinned.insert(name.to_string());
+        }
+        let v = if (self.opaque && !after_source) || self.readonly.contains(name) {
+            super::undet(format!(
+                "{name}: assignment not trusted (readonly / opaque)"
+            ))
+        } else {
+            v
+        };
+        self.vars.insert(name.to_string(), v);
+    }
+
     /// `make_opaque` for a function definition: it does not count as another
     /// cause of opacity, so a shadowed builtin's own checks are not widened
     /// by it alone (a CALL of the function is another cause, see

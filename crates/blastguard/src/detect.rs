@@ -114,18 +114,60 @@ mod payload;
 mod printf_eval;
 mod privilege_call;
 mod prod_destructive;
+mod profile_layer;
 mod program_shape;
 mod protected_call;
 mod readings;
 mod readonly;
 mod script_file_decide;
+mod secrets;
+mod shell_stages;
 
 /// Wave 2 B4: the deny reason for a production-mutating command (kubectl / helm /
 /// terraform / aws / gcloud / psql / mysql / mongosh) when a profile layer enables
 /// `prod_destructive`, or when the layers cannot be composed and the line names one
 /// of those programs. `None` leaves the line to the other rules. See `prod_destructive`.
+/// Wave 2 profile-layer overlay (B4 `prod_destructive`, B2 `secrets`).
+///
+/// Never downgrades an existing [`Decision::Deny`] (its reason is kept); an Allow
+/// or Ask becomes a Deny when an enabled (or undetermined) profile category
+/// matches. B4 applies to Bash; B2 to Bash and Read/Grep/Glob.
+pub fn profile_overlay(
+    decision: Decision,
+    tool: &str,
+    command: Option<&str>,
+    tool_input: Option<&Value>,
+    cwd: &str,
+) -> Decision {
+    if matches!(decision, Decision::Deny(_)) {
+        return decision;
+    }
+    let reason = match (tool, command) {
+        ("Bash", Some(c)) => prod_destructive_deny(c, cwd).or_else(|| secrets_deny_bash(c, cwd)),
+        ("Read" | "Grep" | "Glob", _) => tool_input.and_then(|v| secrets_deny_tool(tool, v, cwd)),
+        _ => None,
+    };
+    match reason {
+        Some(r) => Decision::Deny(r),
+        None => decision,
+    }
+}
+
 pub fn prod_destructive_deny(command: &str, cwd: &str) -> Option<String> {
     prod_destructive::deny(command, std::path::Path::new(cwd))
+}
+
+/// Wave 2 B2: the deny reason for a `Read` / `Grep` / `Glob` call that names a secret path
+/// when a profile layer enables `secrets` (or the layers cannot be composed). `None` leaves
+/// the call alone; no profile is read unless a secret path matched. See `secrets`.
+pub fn secrets_deny_tool(tool: &str, input: &serde_json::Value, cwd: &str) -> Option<String> {
+    secrets::deny_tool(tool, input, std::path::Path::new(cwd))
+}
+
+/// Wave 2 B2: the deny reason for a Bash line that reads a secret path or ships a secret
+/// over the network under the same profile gate. See `secrets`.
+pub fn secrets_deny_bash(command: &str, cwd: &str) -> Option<String> {
+    secrets::deny_bash(command, std::path::Path::new(cwd))
 }
 
 /// True for a compound line with at least one non-read-only segment (spec §8.1;

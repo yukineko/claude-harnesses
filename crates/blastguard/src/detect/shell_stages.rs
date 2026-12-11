@@ -1,0 +1,125 @@
+//! Shared quote-aware stage splitter for the profile-gated Bash rules (B4
+//! `prod_destructive`, B2 `secrets`): a line is split into pipeline stages / list
+//! segments, each stage's command heads are found through the detector's argv
+//! normalisation (`words::wrapped_command_heads`), and `sh|bash|zsh|dash|ksh -c '<line>'`
+//! is re-lexed (bounded depth). Not covered: variable expansion, `xargs`.
+
+use super::words::{normalized_command, wrapped_command_heads};
+
+const MAX_DEPTH: usize = 4;
+
+/// One pipeline stage: its words and the indices of its command heads.
+pub(super) struct Stage {
+    pub(super) tokens: Vec<String>,
+    pub(super) heads: Vec<usize>,
+}
+
+pub(super) fn stages(line: &str) -> Vec<Stage> {
+    let mut out = Vec::new();
+    collect(line, 0, &mut out);
+    out
+}
+
+const LEADING_RESERVED: [&str; 11] = [
+    "{", "}", "!", "then", "do", "else", "elif", "if", "while", "until", "time",
+];
+
+/// Quote-aware split into pipeline stages / list segments. Operators outside quotes
+/// (`; & | newline ( ) backtick`) end a stage; quotes are removed from the words.
+fn lex(line: &str) -> Vec<Vec<String>> {
+    let mut stages: Vec<Vec<String>> = Vec::new();
+    let mut words: Vec<String> = Vec::new();
+    let mut cur = String::new();
+    let mut in_word = false;
+    let mut chars = line.chars().peekable();
+    while let Some(c) = chars.next() {
+        match c {
+            '\'' => {
+                in_word = true;
+                for q in chars.by_ref() {
+                    if q == '\'' {
+                        break;
+                    }
+                    cur.push(q);
+                }
+            }
+            '"' => {
+                in_word = true;
+                while let Some(q) = chars.next() {
+                    match q {
+                        '"' => break,
+                        '\\' => match chars.peek() {
+                            Some(&n) if matches!(n, '"' | '\\' | '$' | '`') => {
+                                cur.push(n);
+                                chars.next();
+                            }
+                            _ => cur.push('\\'),
+                        },
+                        _ => cur.push(q),
+                    }
+                }
+            }
+            '\\' => {
+                in_word = true;
+                if let Some(n) = chars.next() {
+                    if n != '\n' {
+                        cur.push(n);
+                    }
+                }
+            }
+            ';' | '&' | '|' | '\n' | '(' | ')' | '`' => {
+                if in_word {
+                    words.push(std::mem::take(&mut cur));
+                    in_word = false;
+                }
+                if !words.is_empty() {
+                    stages.push(std::mem::take(&mut words));
+                }
+            }
+            c if c.is_whitespace() => {
+                if in_word {
+                    words.push(std::mem::take(&mut cur));
+                    in_word = false;
+                }
+            }
+            c => {
+                in_word = true;
+                cur.push(c);
+            }
+        }
+    }
+    if in_word {
+        words.push(cur);
+    }
+    if !words.is_empty() {
+        stages.push(words);
+    }
+    stages
+}
+
+fn collect(line: &str, depth: usize, out: &mut Vec<Stage>) {
+    for stage in lex(line) {
+        let skip = stage
+            .iter()
+            .take_while(|w| LEADING_RESERVED.contains(&w.as_str()))
+            .count();
+        let tokens: Vec<String> = stage[skip..].to_vec();
+        let refs: Vec<&str> = tokens.iter().map(String::as_str).collect();
+        let heads = wrapped_command_heads(&refs);
+        if depth < MAX_DEPTH {
+            for &h in &heads {
+                let name = normalized_command(&tokens[h]);
+                if matches!(name.as_str(), "sh" | "bash" | "zsh" | "dash" | "ksh") {
+                    let rest = &tokens[h + 1..];
+                    let flag = rest.iter().position(|t| {
+                        t.starts_with('-') && !t.starts_with("--") && t.ends_with('c')
+                    });
+                    if let Some(script) = flag.and_then(|i| rest.get(i + 1)) {
+                        collect(script, depth + 1, out);
+                    }
+                }
+            }
+        }
+        out.push(Stage { tokens, heads });
+    }
+}

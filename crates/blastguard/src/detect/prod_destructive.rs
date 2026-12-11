@@ -21,10 +21,12 @@
 
 use std::path::Path;
 
-use harness_core::profile::{Category, LayerRead, Profile};
+use harness_core::profile::Category;
 use harness_core::verdict::Determination;
 
-use super::words::{normalized_command, wrapped_command_heads};
+use super::profile_layer::load_profile;
+use super::shell_stages::stages;
+use super::words::normalized_command;
 use crate::rule_id::PROD_DESTRUCTIVE_REASON;
 
 const CLIS: [&str; 8] = [
@@ -37,7 +39,6 @@ const CLIS: [&str; 8] = [
     "mysql",
     "mongosh",
 ];
-const MAX_DEPTH: usize = 4;
 
 struct Hit {
     cli: &'static str,
@@ -47,11 +48,11 @@ struct Hit {
 /// The deny reason, or `None` to leave the line to the other rules.
 pub(super) fn deny(command: &str, cwd: &Path) -> Option<String> {
     let mut hits = Vec::new();
-    collect(command, 0, &mut hits);
+    collect(command, &mut hits);
     if hits.is_empty() {
         return None;
     }
-    match load_profile(cwd) {
+    match load_profile("prod_destructive", cwd) {
         Determination::Known(p) => {
             if !p.denies().contains(&Category::ProdDestructive) {
                 return None;
@@ -74,131 +75,15 @@ pub(super) fn deny(command: &str, cwd: &Path) -> Option<String> {
     }
 }
 
-fn load_profile(cwd: &Path) -> Determination<Profile> {
-    let home = harness_core::config::home();
-    if home.as_os_str().is_empty() || home == Path::new(harness_core::config::UNDETERMINED_HOME) {
-        return Determination::undetermined("prod_destructive: HOME is not determined");
-    }
-    let dir = home.join(".config/harness/profile");
-    let baseline = harness_core::profile::load_layer(&dir.join("baseline.toml"));
-    let user = harness_core::profile::load_layer(&dir.join("user.toml"));
-    // Outside any git work tree no repo layer can apply: Absent. Inside one, a scope
-    // that cannot be resolved is Undetermined (never an empty layer).
-    let in_repo = cwd.ancestors().any(|a| a.join(".git").exists());
-    let repo = match harness_core::scope::resolve(cwd) {
-        Determination::Undetermined(_) if !in_repo => LayerRead::Absent,
-        Determination::Known(scope) => {
-            let d = harness_core::scope::scoped_dir(&dir.join("repos"), &scope);
-            harness_core::profile::load_layer(&d.join("profile.toml"))
-        }
-        Determination::Undetermined(why) => LayerRead::Undetermined(why),
-    };
-    harness_core::profile::compose(&baseline, &user, &repo)
-}
-
-// ---------------------------------------------------------------- lexing
-
-const LEADING_RESERVED: [&str; 11] = [
-    "{", "}", "!", "then", "do", "else", "elif", "if", "while", "until", "time",
-];
-
-/// Quote-aware split into pipeline stages / list segments. Operators outside quotes
-/// (`; & | newline ( ) backtick`) end a stage; quotes are removed from the words.
-fn lex(line: &str) -> Vec<Vec<String>> {
-    let mut stages: Vec<Vec<String>> = Vec::new();
-    let mut words: Vec<String> = Vec::new();
-    let mut cur = String::new();
-    let mut in_word = false;
-    let mut chars = line.chars().peekable();
-    while let Some(c) = chars.next() {
-        match c {
-            '\'' => {
-                in_word = true;
-                for q in chars.by_ref() {
-                    if q == '\'' {
-                        break;
-                    }
-                    cur.push(q);
-                }
-            }
-            '"' => {
-                in_word = true;
-                while let Some(q) = chars.next() {
-                    match q {
-                        '"' => break,
-                        '\\' => match chars.peek() {
-                            Some(&n) if matches!(n, '"' | '\\' | '$' | '`') => {
-                                cur.push(n);
-                                chars.next();
-                            }
-                            _ => cur.push('\\'),
-                        },
-                        _ => cur.push(q),
-                    }
-                }
-            }
-            '\\' => {
-                in_word = true;
-                if let Some(n) = chars.next() {
-                    if n != '\n' {
-                        cur.push(n);
-                    }
-                }
-            }
-            ';' | '&' | '|' | '\n' | '(' | ')' | '`' => {
-                if in_word {
-                    words.push(std::mem::take(&mut cur));
-                    in_word = false;
-                }
-                if !words.is_empty() {
-                    stages.push(std::mem::take(&mut words));
-                }
-            }
-            c if c.is_whitespace() => {
-                if in_word {
-                    words.push(std::mem::take(&mut cur));
-                    in_word = false;
-                }
-            }
-            c => {
-                in_word = true;
-                cur.push(c);
-            }
-        }
-    }
-    if in_word {
-        words.push(cur);
-    }
-    if !words.is_empty() {
-        stages.push(words);
-    }
-    stages
-}
-
-fn collect(line: &str, depth: usize, out: &mut Vec<Hit>) {
-    for stage in lex(line) {
-        let skip = stage
-            .iter()
-            .take_while(|w| LEADING_RESERVED.contains(&w.as_str()))
-            .count();
-        let tokens: Vec<&str> = stage[skip..].iter().map(String::as_str).collect();
-        for h in wrapped_command_heads(&tokens) {
-            let name = normalized_command(tokens[h]);
+fn collect(line: &str, out: &mut Vec<Hit>) {
+    for st in stages(line) {
+        for &h in &st.heads {
+            let name = normalized_command(&st.tokens[h]);
             if let Some(cli) = CLIS.iter().find(|c| **c == name) {
                 out.push(Hit {
                     cli,
-                    args: tokens[h + 1..].iter().map(|s| (*s).to_string()).collect(),
+                    args: st.tokens[h + 1..].to_vec(),
                 });
-            } else if depth < MAX_DEPTH
-                && matches!(name.as_str(), "sh" | "bash" | "zsh" | "dash" | "ksh")
-            {
-                let rest = &tokens[h + 1..];
-                let flag = rest
-                    .iter()
-                    .position(|t| t.starts_with('-') && !t.starts_with("--") && t.ends_with('c'));
-                if let Some(script) = flag.and_then(|i| rest.get(i + 1)) {
-                    collect(script, depth + 1, out);
-                }
             }
         }
     }

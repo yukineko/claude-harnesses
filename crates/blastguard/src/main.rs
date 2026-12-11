@@ -396,16 +396,14 @@ fn run() {
         },
         _ => decision,
     };
-    // Wave 2 B4 (profile `prod_destructive`): never downgrades an existing Deny; an
-    // Allow or Ask on a production-mutating command becomes a Deny.
-    let decision = match (&decision, input.tool_name.as_str(), jcmd.as_deref()) {
-        (Decision::Deny(_), _, _) => decision,
-        (_, "Bash", Some(c)) => match blastguard::detect::prod_destructive_deny(c, &input.cwd) {
-            Some(reason) => Decision::Deny(reason),
-            None => decision,
-        },
-        _ => decision,
-    };
+    // Wave 2 B4/B2 profile layers: never downgrade an existing Deny.
+    let decision = blastguard::detect::profile_overlay(
+        decision,
+        input.tool_name.as_str(),
+        jcmd.as_deref(),
+        input.tool_input.as_ref(),
+        &input.cwd,
+    );
     let Some(decision) = blastguard::bang_run::overlay(&input, cmd.as_deref(), decision) else {
         return;
     };

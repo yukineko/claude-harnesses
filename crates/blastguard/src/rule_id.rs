@@ -20,6 +20,10 @@
 /// (`detect::prod_destructive`); `rule_id` keys on it.
 pub const PROD_DESTRUCTIVE_REASON: &str = "production-destructive command denied";
 
+/// Fixed prefixes of the B2 secrets deny reasons (`detect::secrets`); `rule_id` keys on them.
+pub const SECRETS_READ_REASON: &str = "secret path access denied";
+pub const SECRETS_EXFIL_REASON: &str = "secret exfiltration denied";
+
 /// Reason surfaced when the analyser itself fails and the binary's panic
 /// barrier turns the crash into a deny.
 ///
@@ -47,6 +51,13 @@ pub fn rule_id(reason: &str) -> &'static str {
     // be composed). First, because the reason embeds the CLI's own verb words.
     if reason.starts_with(PROD_DESTRUCTIVE_REASON) {
         return "prod-destructive";
+    }
+    // Wave 2 B2: a profile layer enabled `secrets` (or the layers could not be composed).
+    if reason.starts_with(SECRETS_READ_REASON) {
+        return "secrets-read";
+    }
+    if reason.starts_with(SECRETS_EXFIL_REASON) {
+        return "secrets-exfil";
     }
     // A system-harm Deny is its rule's reason plus `SYSTEM_HARM_MARK`; the id
     // is the rule's (the exact-match arms below compare the unmarked reason).

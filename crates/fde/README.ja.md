@@ -268,7 +268,8 @@ ratify = "delegated-reversible"   # モデルが fde ratify --delegated を実�
 委任批准の target は、`fde report` が exit 0(批准済みかつ全要件 RED→GREEN)でも、人間が答えるまで report に
 `最終確認: 待ち (理由...)` の行が出る(report が終わっていないときは出さない。人間が批准した target には出ない)。
 エージェントは AskUserQuestion で、質問文に `[fde-accept:<state_key>:<spec の sha256>]` を含め、承認の選択肢をちょうど `同意する` にして聞く。
-`fde ask-record`(PostToolUse hook)が批准の承認と同じ検査(AskUserQuestion のみ・モデルが事前記入した answers は不可・transcript で確認・
+`fde ask-record`(PostToolUse hook)が批准の承認と同じ検査(AskUserQuestion のみ・モデルが事前記入した answers は不可・
+`tool_input.answers` が無い・空の payload でも transcript の証明が要る・回答の質問文が transcript の tool_use の質問と一致・
 登録済みの state key・marker が批准済みの spec と一致)を通して `accept-answer.json` に記録し、`fde report` は `最終確認: 済` になる。
 
 - **最後の答えが有効**: 後から `同意する` 以外を答えると `待ち` に戻る。
@@ -381,8 +382,12 @@ state dir は環境変数 `FDE_STATE_DIR`(設定済みかつ空でない場合)�
   `ratified_head` を持つ記録は判定不能。
 
 - いずれも一時ファイル + rename で原子的に書く。`fde begin` は既存の `ratification.json` を先に消す。
-- `fde forget` は `targets/<state_key>/` をまず `<state_dir>/.forgotten/<state_key>.<pid>.<nanos>` へ rename し
-  (ここで失敗すれば何も変わっていない)、その後に削除する。`targets/` の下に中途半端に消えた登録は残らない。
+- `fde forget` は `target.toml`(人間の設定)を移動・改名・削除・作り直しのどれもしない。`target.toml` 以外の状態ファイルを
+  すべて消し、`registration.json` を**最後**に消す。途中で失敗すると exit 2 で、そのとき `registration.json` はまだ残る
+  (登録済みのまま。状態ファイルの一部だけが消えていることはある。批准が消えていれば未批准として扱われる)。
+  `registration.json` が無いのに他の状態ファイルだけが残ることは無い。`.forgotten/` への rename は行わない。
+- `fde begin` は登録の前に spec の中身を検査する(evidence の要件 ID 読み取り・delegate の `read_assumptions`・ask の `spec_items`
+  を、後段が使うものそのままで呼ぶ)。どれかが拒否したら exit 2 で何も登録せず、既存の登録・批准・証跡・承認ファイルも変えない。
 - ledger の各記録は記録時の批准 fingerprint と批准時 HEAD(`ratified_head`)を持ち、両方が現在の批准と一致する
   ものだけが判定に数えられる(上記「HEAD の来歴」)。
 - 要件の状態: RED の CMD に同じ CMD の後続 GREEN が無ければ unresolved、GREEN(RED の後)があれば complete、

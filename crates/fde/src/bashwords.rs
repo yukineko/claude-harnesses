@@ -480,6 +480,36 @@ const READERS: &[&str] = &[
     "sha256sum",
 ];
 
+/// The simple commands of `command` as lists of words with quotes and
+/// backslashes removed, in order. A word that contains an expansion
+/// (`$`, backtick, unquoted `{`) or an unquoted glob is `None` (it cannot be
+/// resolved); redirect targets are not words of the command. `None` overall
+/// when the command does not lex (unterminated quote): the caller must not
+/// read that as "no command".
+pub fn simple_commands(command: &str) -> Option<Vec<Vec<Option<String>>>> {
+    let words = lex(command).ok()?;
+    let mut out: Vec<Vec<Option<String>>> = Vec::new();
+    let mut last_seg: Option<usize> = None;
+    for w in &words {
+        if w.redir != Redir::None {
+            continue;
+        }
+        if last_seg != Some(w.seg) {
+            out.push(Vec::new());
+            last_seg = Some(w.seg);
+        }
+        let resolved = if w.expansion.is_some() || w.glob {
+            None
+        } else {
+            Some(w.chars.iter().map(|&(c, _)| c).collect::<String>())
+        };
+        if let Some(cur) = out.last_mut() {
+            cur.push(resolved);
+        }
+    }
+    Some(out)
+}
+
 /// Whether `command` can be shown to write nothing: it lexes, has no
 /// expansion / glob / output redirect, and every simple command is a
 /// [`READERS`] name that [`segment_writes`] does not classify as

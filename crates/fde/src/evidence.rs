@@ -288,13 +288,13 @@ struct SpecRequirement {
 /// requirement id repeats. An empty list is returned as `Known(vec![])`; the
 /// callers decide what an empty set means (it is never "complete").
 #[track_caller]
-fn requirement_ids(spec: &RatifiedSpec) -> Determination<Vec<String>> {
-    let text = match std::str::from_utf8(&spec.bytes) {
+pub(crate) fn requirement_ids_of(path: &Path, bytes: &[u8]) -> Determination<Vec<String>> {
+    let text = match std::str::from_utf8(bytes) {
         Ok(t) => t,
         Err(e) => {
             return Determination::undetermined(format!(
                 "ratified spec {} is not UTF-8: {e}",
-                spec.path.display()
+                path.display()
             ))
         }
     };
@@ -303,14 +303,14 @@ fn requirement_ids(spec: &RatifiedSpec) -> Determination<Vec<String>> {
         Err(e) => {
             return Determination::undetermined(format!(
                 "ratified spec {} is not a readable Spec IR TOML: {e}",
-                spec.path.display()
+                path.display()
             ))
         }
     };
     if doc.spec.id.trim().is_empty() {
         return Determination::undetermined(format!(
             "ratified spec {} has an empty [spec] id",
-            spec.path.display()
+            path.display()
         ));
     }
     let mut seen = BTreeSet::new();
@@ -319,19 +319,25 @@ fn requirement_ids(spec: &RatifiedSpec) -> Determination<Vec<String>> {
         if r.id.trim().is_empty() {
             return Determination::undetermined(format!(
                 "ratified spec {} has a requirement with an empty id",
-                spec.path.display()
+                path.display()
             ));
         }
         if !seen.insert(r.id.clone()) {
             return Determination::undetermined(format!(
                 "ratified spec {} lists requirement {} more than once",
-                spec.path.display(),
+                path.display(),
                 r.id
             ));
         }
         ids.push(r.id);
     }
     Determination::known(ids)
+}
+
+/// [`requirement_ids_of`] on the ratified spec's own bytes.
+#[track_caller]
+fn requirement_ids(spec: &RatifiedSpec) -> Determination<Vec<String>> {
+    requirement_ids_of(&spec.path, &spec.bytes)
 }
 
 fn ledger_path(target: &ResolvedTarget, state_dir: &Path) -> PathBuf {

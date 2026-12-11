@@ -393,26 +393,25 @@ pub fn registered_at(state_dir: &Path, candidate: &Path) -> Determination<Option
     }
 }
 
-/// Directory (under the state directory, outside `targets/`) a forgotten
-/// target's state is moved into before it is deleted.
-const FORGOTTEN_DIR: &str = ".forgotten";
-
-/// Remove the whole state directory `<state_dir>/targets/<state_key>/` of
-/// `root` (registration, ratification, evidence) — `fde forget`. The files
-/// in it are not parsed, so a corrupt registration is removable too. Nothing
-/// outside the state directory is touched (never the target).
+/// Remove the state files of `root` under `<state_dir>/targets/<state_key>/`
+/// (registration, ratification, evidence, approvals) — `fde forget`. The
+/// files in it are not parsed, so a corrupt registration is removable too.
+/// Nothing outside the state directory is touched (never the target), and
+/// `target.toml` (the human's setting) is never moved, renamed, deleted or
+/// recreated.
 ///
-/// The directory is first renamed (atomically) to
-/// `<state_dir>/.forgotten/<state_key>.<pid>.<nanos>` and then deleted, so a
-/// failure either leaves the registration fully in place or leaves it
-/// unregistered; a half-deleted registration is never left under `targets/`.
+/// Order: every state file except `target.toml` is deleted first and
+/// `registration.json` LAST. While `registration.json` exists the target is
+/// still registered, so a failure part-way leaves "registered, with some
+/// state files already gone" (the restrictive side: the gate keeps guarding
+/// the target, and a deleted ratification reads as unratified). It never
+/// leaves state files without a registration.
 ///
 /// * `Clean` — removed.
 /// * `Violation` — refused: no state directory for that key (not registered).
-/// * `Undetermined` — the state directory cannot be stat'ed, is not a
-///   directory, cannot be moved (nothing was removed), or was moved out of
-///   `targets/` (so it is no longer registered) but could not be deleted;
-///   the reason says which.
+/// * `Undetermined` — the state directory cannot be stat'ed, listed, or is
+///   not a directory, or a state file could not be deleted (the target is
+///   then still registered); the reason says which.
 #[track_caller]
 pub fn forget(state_dir: &Path, root: &Path, state_key: &str) -> Verdict {
     let dir = state::target_dir(state_dir, state_key);
@@ -486,58 +485,67 @@ pub fn forget(state_dir: &Path, root: &Path, state_key: &str) -> Verdict {
             }
         }
     }
-    let trash_parent = state_dir.join(FORGOTTEN_DIR);
-    if let Err(e) = std::fs::create_dir_all(&trash_parent) {
-        return Verdict::undetermined(format!(
-            "cannot create {}: {e}; nothing was removed",
-            trash_parent.display()
-        ));
-    }
-    let nanos = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map(|d| d.as_nanos())
-        .unwrap_or(0);
-    let trash = trash_parent.join(format!("{state_key}.{}.{nanos}", std::process::id()));
-    if let Err(e) = std::fs::rename(&dir, &trash) {
-        // Best-effort cleanup of the (possibly just created) empty parent; it
-        // holds nothing, so its fate does not change the answer.
-        let _ = std::fs::remove_dir(&trash_parent);
-        return Verdict::undetermined(format!(
-            "cannot remove the state directory {} of {}: {e}; nothing was removed, \
-             the target is still registered",
-            dir.display(),
-            root.display()
-        ));
-    }
-    if keep_present {
-        let restored = std::fs::create_dir(&dir)
-            .and_then(|()| std::fs::rename(trash.join(keep_name), dir.join(keep_name)));
-        if let Err(e) = restored {
+    // Delete every state entry except the human's setting, and delete the
+    // registration LAST: while `registration.json` exists the target is still
+    // registered (the gate keeps guarding it), so a failure part-way leaves
+    // exactly that, never registration-less state files.
+    let mut names: Vec<std::ffi::OsString> = Vec::new();
+    match std::fs::read_dir(&dir) {
+        Ok(rd) => {
+            for en in rd {
+                match en {
+                    Ok(en) => names.push(en.file_name()),
+                    Err(e) => {
+                        return Verdict::undetermined(format!(
+                            "cannot list {}: {e}; nothing was removed",
+                            dir.display()
+                        ))
+                    }
+                }
+            }
+        }
+        Err(e) => {
             return Verdict::undetermined(format!(
-                "the registration of {} was removed, but putting its {keep_name} back failed: \
-                 {e}; the human's setting is at {} (restore it by hand; until then the target \
-                 has no setting, which means delegated)",
-                root.display(),
-                trash.join(keep_name).display()
+                "cannot list {}: {e}; nothing was removed",
+                dir.display()
+            ))
+        }
+    }
+    let reg_name = std::ffi::OsString::from(REGISTRATION_FILE);
+    let had_registration = names.contains(&reg_name);
+    names.retain(|n| n.as_os_str() != keep_name && *n != reg_name);
+    if had_registration {
+        names.push(reg_name);
+    }
+    for name in &names {
+        let path = dir.join(name);
+        let removed = match std::fs::symlink_metadata(&path) {
+            Ok(m) if m.is_dir() => std::fs::remove_dir_all(&path),
+            Ok(_) => std::fs::remove_file(&path),
+            Err(e) => Err(e),
+        };
+        if let Err(e) = removed {
+            return Verdict::undetermined(format!(
+                "cannot remove {} of {}: {e}; the target stays registered while {REGISTRATION_FILE} \
+                 exists (some other state files may already be gone; fix the cause and run \
+                 `fde forget` again)",
+                path.display(),
+                root.display()
             ));
         }
     }
-    if let Err(e) = std::fs::remove_dir_all(&trash) {
-        return Verdict::undetermined(format!(
-            "the state of {} was moved out of the registered targets to {} (it is no \
-             longer registered), but deleting it failed: {e}; delete that directory by hand",
-            root.display(),
-            trash.display()
-        ));
-    }
-    // Same best-effort cleanup: only succeeds when the parent is empty.
-    let _ = std::fs::remove_dir(&trash_parent);
     if keep_present {
         eprintln!(
             "fde forget: {} was left in place ({}): it is the human's setting, not registration \
              state; a later `fde begin` finds it again",
             keep_name,
             dir.join(keep_name).display()
+        );
+    } else if let Err(e) = std::fs::remove_dir(&dir) {
+        // The registration is already gone; an empty directory is not one.
+        eprintln!(
+            "fde forget: the registration is removed, but the empty directory {} was left: {e}",
+            dir.display()
         );
     }
     recorded()
@@ -621,7 +629,11 @@ fn read_ratification(
 /// * `Clean` — registered.
 /// * `Violation` — refused: the spec does not exist, is not a regular file,
 ///   lives inside the target, or the state directory is inside the target.
-/// * `Undetermined` — anything that could not be read, decided or written.
+/// * `Undetermined` — anything that could not be read, decided or written,
+///   and a spec the later stages would refuse: before anything is changed the
+///   spec goes through the readers they use (`evidence::requirement_ids_of`,
+///   `delegate::read_assumptions`, `ask::spec_items`); one that refuses leaves
+///   nothing registered and an existing registration untouched.
 #[track_caller]
 pub fn begin(target: &ResolvedTarget, spec: &Path, state_dir: &Path) -> Verdict {
     let spec = match canonical_spec(spec) {
@@ -653,6 +665,26 @@ pub fn begin(target: &ResolvedTarget, spec: &Path, state_dir: &Path) -> Verdict 
     match state_outside_target(target, state_dir) {
         Verdict::Clean(_) => {}
         other => return other,
+    }
+    // Refuse a spec the later stages would refuse (R2): the same three readers
+    // evidence / delegate / ask apply to it, before anything is changed, so a
+    // refused begin leaves an existing registration untouched.
+    let spec_bytes = match std::fs::read(&spec) {
+        Ok(b) => b,
+        Err(e) => {
+            return Verdict::undetermined(format!("cannot read spec {}: {e}", spec.display()))
+        }
+    };
+    if let Determination::Undetermined(why) =
+        crate::evidence::requirement_ids_of(&spec, &spec_bytes)
+    {
+        return Verdict::undetermined(format!("refused: spec check (requirement ids): {why}"));
+    }
+    if let Determination::Undetermined(why) = delegate::read_assumptions(&spec, &spec_bytes) {
+        return Verdict::undetermined(format!("refused: spec check (assumptions): {why}"));
+    }
+    if let Determination::Undetermined(why) = crate::ask::spec_items(&spec_bytes) {
+        return Verdict::undetermined(format!("refused: spec check (items): {why}"));
     }
     let dir = state::target_dir(state_dir, &target.state_key);
     // Unratify first: a failed registration write below then leaves the

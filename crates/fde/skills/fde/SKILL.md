@@ -115,7 +115,8 @@ allowed-tools: Task, Bash, Read, Write, Edit, Grep, Glob, AskUserQuestion
      (b2) の手順 3 に従って人間に聞く。「rigor 未達は人間が埋める」という運用はしない。
    - 実証の範囲: `crates/fde/tests/spike_specforge.rs` は stub agent での `specforge draft` が target を変えないことだけを示す。
      実 LLM agent の挙動は証明していない。
-4. 登録: `fde begin [TARGET] --spec <dir>/specs/<spec-id>.toml`(spec は target の**外**であること。中なら exit 1)。
+4. 登録: `fde begin [TARGET] --spec <dir>/specs/<spec-id>.toml`(spec は target の**外**であること。中なら exit 1。spec の中身も登録前に検査され、TOML でない・`[spec] id` が無い・要件/assumption の id が不正または重複・
+   assumption に statement/blocking が無い、のような後段が拒否する spec は exit 2 で何も登録されない)。
    これで target は「登録済み・未批准」になり、gate が target への変更を拒否し始める。
    gate が有効なとき、未批准の間は cwd が target 内の Bash も、target の root パスを文字列で含む Bash も、
    語を解決すると target(登録ディレクトリのみ。他の worktree は見ない)に入る Bash(`../proj/x`、`rm -rf proj`、symlink 経由、
@@ -322,7 +323,8 @@ classify は state を書くので、批准前は gate が拒否する。
    `最終確認: 待ち` の行にも同じ marker が出る)。承認の選択肢のラベルは**ちょうど `同意する`**。**自分で答えない。**
 4. PostToolUse hook(`fde ask-record`)が `同意する` を記録すると、`fde report` は `最終確認: 済` になる。記録は批准の承認と同じ検査
    (AskUserQuestion のみ・`tool_input.questions` が無い payload は何も記録しない・モデルが `answers` を事前記入したものは不可・
-   transcript で確認・登録済みの state key)を通り、spec・批准の epoch・evidence ledger の内容・**コード**(HEAD と、コミット前で
+   `answers` が無い・空の payload でも transcript の証明が要る〈無ければ記録しない〉・回答の質問文が transcript の tool_use の質問と一致・
+   登録済みの state key)を通り、spec・批准の epoch・evidence ledger の内容・**コード**(HEAD と、コミット前で
    ignore されていない全ファイル〈staged・unstaged・untracked〉の内容)に結び付く。**最後の答えが有効**: 後から `同意する` 以外を答えると
    `待ち` に戻る。批准をやり直す・spec を変える・evidence を足す・コミットする・ファイルを編集/追加すると、以前の同意は無効になり
    (元に戻せば `済` に戻る)、もう一度聞く。git が答えられない(index 破損等)・読めない記録は `待ち`(理由つき)。
@@ -336,14 +338,14 @@ classify は state を書くので、批准前は gate が拒否する。
 
 ## 終了コードの読み方(要約)
 
-- `resolve`: 0 / 2。`begin` / `ratify` / `evidence red|green|pass`: 0 記録 / 1 拒否 / 2 判定不能
+- `resolve`: 0 / 2。`begin` / `ratify` / `evidence red|green|pass`: 0 記録 / 1 拒否 / 2 判定不能(`begin` の 2 は、検査が拒む spec も含む)
   (`ratify` は HEAD・dirty が判定できないとき、`evidence` は旧形式の批准、現在の HEAD が批准時 HEAD の子孫でないとき、
   CMD の実行中に HEAD が変わったときも 2)。
 - `evidence verify` / `report` は、批准時 HEAD ≤ 各記録の HEAD ≤ 現在の HEAD(祖先または同一)が成り立たない・比較できないとき 2。
 - `report`: 0 完了(批准済みかつ全要件 RED→GREEN)/ 1 未完了(未批准、または unresolved・unmeasured・PASS のみの要件あり)/ 2 判定不能。
 - `deliver`: 0 納品文書 3 点を書いた(`report` が 0、委任批准なら `最終確認: 済`、最後の GREEN と作業ツリーが clean)/ 1 拒否(上のどれかが不成立・DIR が不適切・既存ファイルと衝突)/ 2 判定不能(記録が読めない・git が答えられない・`--out` 無し)。1 と 2 では何も書かない。
 - `status`: 0 批准済み / 1 未批准(target が消えた〈gone〉場合も 1)/ 2 判定不能。`evidence verify`: 0 完了(全要件 RED→GREEN)/ 1 欠け(PASS のみを含む)/ 2 判定不能。
-- `forget`(`target.toml` は人間の設定なので**消えずに残る**〈stderr に出る〉。残った `target.toml` だけのエントリは「未登録」。証跡ゼロ・同一プロジェクトが確定したときだけ単独で可。それ以外は Ask `削除する` のあと `fde forget --by-ask`): 0 削除 / 1 未登録・承認なし(`--by-ask`)/ 2 判定不能。
+- `forget`(`target.toml` は人間の設定なので**消えずに残る**〈stderr に出る〉。残った `target.toml` だけのエントリは「未登録」。削除は `target.toml` 以外の状態ファイルを先に消し `registration.json` を最後に消すので、途中で失敗すると exit 2 で登録は残る〈状態ファイルの一部だけが消えていることはある。もう一度 `forget` する〉。証跡ゼロ・同一プロジェクトが確定したときだけ単独で可。それ以外は Ask `削除する` のあと `fde forget --by-ask`): 0 削除 / 1 未登録・承認なし(`--by-ask`)/ 2 判定不能。
 - `gate`: 0 allow / 2 deny。引数エラー(clap)も 2。どれも 2 は pass ではない。
 
 ## 復旧: 登録済み target が消えた(gone)とき

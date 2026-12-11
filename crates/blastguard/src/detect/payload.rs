@@ -1354,11 +1354,17 @@ fn shell_here_string_verdict(stage: &str, depth: usize, ctx: &Ctx<'_>) -> Decisi
     }
     remainder.extend(&chars[at.min(chars.len())..]);
     let tokens: Vec<&str> = remainder.split_whitespace().collect();
-    let Some(shell) = command_candidates(&tokens)
-        .into_iter()
-        .map(|idx| normalized_command(tokens[idx]))
-        .find(|head| is_shell(head))
-    else {
+    let Some(shell) = command_candidates(&tokens).into_iter().find_map(|idx| {
+        let head = normalized_command(tokens[idx]);
+        // `. /dev/stdin <<< '…'` sources its own stdin: the here-string is
+        // the script. A sourced FILE (`. ./env.sh <<< '…'`) reads it as data.
+        let sources_stdin = is_source_head(&head)
+            && matches!(
+                source_program_source(&argv_words(&tokens[idx + 1..])),
+                ProgramSource::File(k) if is_stdin_path(argv_words(&tokens[idx + 1..])[k])
+            );
+        (is_shell(&head) || sources_stdin).then_some(head)
+    }) else {
         return Decision::Allow;
     };
     let shape = Shape::not_stdin(format!("`{shell}` reads a here-string as its script"));

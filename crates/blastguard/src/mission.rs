@@ -373,7 +373,11 @@ fn unquoted_words(cmd: &str) -> Vec<String> {
     out
 }
 
-/// `Some(words)` when an inline `-c alias.X=V` was expanded (once). The global options git skips
+/// How many alias-of-alias steps [`expand_inline_alias`] follows (a loop stops here).
+const MAX_INLINE_ALIAS_DEPTH: usize = 8;
+
+/// `Some(words)` when an inline `-c alias.X=V` was expanded (an alias whose value starts with
+/// another alias is followed up to [`MAX_INLINE_ALIAS_DEPTH`]). The global options git skips
 /// before the subcommand are skipped here too, including the ones that take a value (`-C DIR`).
 /// A `!` alias is a shell line: its words replace the whole `git ...` command.
 fn expand_inline_alias(w: Vec<String>) -> Option<Vec<String>> {
@@ -409,22 +413,50 @@ fn expand_inline_alias(w: Vec<String>) -> Option<Vec<String>> {
             break;
         }
     }
-    let sub = w.get(i)?.to_ascii_lowercase();
-    let (_, v) = aliases.iter().find(|(n, _)| *n == sub)?;
-    let value = ungap(v);
-    let (shell, text) = match value.strip_prefix('!') {
-        Some(t) => (true, t),
-        None => (false, value.as_str()),
-    };
-    let mut out: Vec<String> = if shell {
-        Vec::new()
-    } else {
-        let mut o = w[..=g].to_vec();
-        o.extend(globals);
-        o
-    };
-    out.extend(text.split_whitespace().map(str::to_string));
-    out.extend(w[i + 1..].iter().cloned());
+    // git expands an alias again when its value starts with another alias (`alias.p='q --force'`,
+    // `alias.q=push`), up to a bound; the value's words are split like the shell splits them, so a
+    // quoted verb (`"push" --force`) is the verb.
+    let mut sub = w.get(i)?.clone();
+    let mut tail: Vec<String> = w[i + 1..].to_vec();
+    let mut expanded = false;
+    let mut shell_line: Option<Vec<String>> = None;
+    for _ in 0..MAX_INLINE_ALIAS_DEPTH {
+        let key = sub
+            .chars()
+            .filter(|c| !matches!(c, '"' | '\''))
+            .collect::<String>();
+        let key = key.to_ascii_lowercase();
+        let Some((_, v)) = aliases.iter().find(|(n, _)| *n == key) else {
+            break;
+        };
+        let value = ungap(v);
+        if let Some(t) = value.strip_prefix('!') {
+            let mut o: Vec<String> = t.split_whitespace().map(str::to_string).collect();
+            o.extend(tail.iter().cloned());
+            shell_line = Some(o);
+            expanded = true;
+            break;
+        }
+        let mut words: Vec<String> = value.split_whitespace().map(str::to_string).collect();
+        if words.is_empty() {
+            break;
+        }
+        sub = words.remove(0);
+        words.extend(tail);
+        tail = words;
+        expanded = true;
+    }
+    if !expanded {
+        return None;
+    }
+    if let Some(shell) = shell_line {
+        return Some(shell);
+    }
+    let mut out: Vec<String> = w[..=g].to_vec();
+    out.extend(globals);
+    // The shell removes the quotes around the verb the alias value names.
+    out.push(sub.chars().filter(|c| !matches!(c, '"' | '\'')).collect());
+    out.extend(tail);
     Some(out)
 }
 

@@ -114,8 +114,20 @@ fn is_protected(t: &Table, tok: &str) -> bool {
 /// variable or range brace, too many words) name, by its pieces, a path outside the working
 /// directory or inside `.git`? The restrictive reading of 0.2.1593.
 fn brace_word_reaches_protected(t: &Table, raw: &str) -> bool {
-    raw.split(['{', ',', '}'])
-        .any(|piece| is_protected_path(t, piece))
+    raw.split(['{', ',', '}']).any(|piece| {
+        // The shell removes the quotes and an `of=` / `NAME=` prefix is part of the word:
+        // `"/etc/"{a,b}` and `of=/dev/{a,b}` name `/etc/..` and `/dev/..`.
+        let dequoted: String = piece.chars().filter(|c| !matches!(c, '"' | '\'')).collect();
+        let value = match dequoted.split_once('=') {
+            Some((n, v))
+                if !n.is_empty() && n.chars().all(|c| c.is_ascii_alphanumeric() || c == '_') =>
+            {
+                v
+            }
+            _ => dequoted.as_str(),
+        };
+        is_protected_path(t, piece) || is_protected_path(t, value)
+    })
 }
 
 /// A path piece outside the working directory or inside `.git`.
@@ -262,7 +274,8 @@ fn judge_command(t: &Table, c: &SimpleCommand) -> Option<bool> {
     // protected path (`rm -rf {/etc,/tmp/x}`) -- the detector cannot expand it.
     if t.write_verbs.iter().any(|v| v == name)
         && c.argv.iter().skip(1).any(|w| {
-            w.quoting == Quoting::Unquoted
+            // `Mixed` is a word that is partly quoted (`"/etc/"{a,b}`): its brace is unquoted.
+            matches!(w.quoting, Quoting::Unquoted | Quoting::Mixed)
                 && has_brace_expansion(&w.raw)
                 && brace_word_reaches_protected(t, &w.raw)
         })

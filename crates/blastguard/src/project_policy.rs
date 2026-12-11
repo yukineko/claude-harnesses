@@ -308,15 +308,16 @@ fn check_command(c: &PolicyCmd, env: &HookEnv, rows: &[Row], depth: usize) -> Op
     // 2. undetermined variable at a target path
     let real = views.last().copied().unwrap_or(&c.argv[..]);
     let raws = raw_of(c, real);
-    let target_vars = c.write_targets.iter().any(is_undetermined_var)
-        || target_words(real, raws).iter().any(|w| {
-            is_undetermined_var(w)
-                && !real
-                    .iter()
-                    .position(|x| std::ptr::eq(x, *w))
-                    .and_then(|i| raws.get(i))
-                    .is_some_and(|r| is_fresh_temp_operand(w, r))
-        });
+    let target_vars = !c.in_function_body
+        && (c.write_targets.iter().any(is_undetermined_var)
+            || target_words(real, raws).iter().any(|w| {
+                is_undetermined_var(w)
+                    && !real
+                        .iter()
+                        .position(|x| std::ptr::eq(x, *w))
+                        .and_then(|i| raws.get(i))
+                        .is_some_and(|r| is_fresh_temp_operand(w, r))
+            }));
     if target_vars {
         let head = real.iter().find_map(known).unwrap_or("(command)");
         return Some(format!(

@@ -834,21 +834,34 @@ fn detect_bash_after_data_bodies(cmd: &str, depth: usize, ctx: &Ctx<'_>) -> Deci
 /// Every rule of [`detect_bash`] after its budget guard and here-document
 /// steps 0 / 0b, on `cmd` as given.
 fn detect_bash_rules(cmd: &str, depth: usize, ctx: &Ctx<'_>) -> Decision {
+    // 1a. `.` / `source` after a command off the allowlist (ruling 2026-12-05).
+    // The observation is `source_unlisted`; `rules/analysis_limit.toml`
+    // (`analysis-limit-source-unknown-content`) decides (backlog 7935b843). The
+    // verdict does NOT end the analysis: the rest of the line is judged too, so
+    // text this line wrote and then sources is judged as the body it is
+    // (`echo 'rm -rf /etc' > x.sh; . ./x.sh`), and a system-harm Deny anywhere
+    // on the line outranks this one.
+    let source_operand = ast::rustup::source_unlisted(cmd, ctx.raw_base.as_deref(), ctx.scope);
+    let rest = detect_bash_rules_after_source(cmd, depth, ctx);
+    // The verdict is rendered only when it is the answer: rendering a rule's reason has effects
+    // that belong to the verdict returned.
+    match source_operand {
+        Some(operand) if !matches!(rest, Decision::Deny(_)) => {
+            let mut facts = crate::facts::analysis_limit::AnalysisLimitFacts::new(
+                crate::facts::analysis_limit::class::SOURCE_UNKNOWN_CONTENT,
+            );
+            facts.operand = operand;
+            stronger(analysis_call::judge(&facts), rest)
+        }
+        _ => rest,
+    }
+}
+
+fn detect_bash_rules_after_source(cmd: &str, depth: usize, ctx: &Ctx<'_>) -> Decision {
     // 1. Fork bomb (whitespace-insensitive signature). The signature is read in
     // `device_call`; `rules/destructive_device.toml` decides.
     if let Some(deny) = device_call::fork_bomb(cmd) {
         return deny;
-    }
-
-    // 1a. `.` / `source` after a command off the allowlist (ruling 2026-12-05).
-    // The observation is `source_unlisted`; `rules/analysis_limit.toml`
-    // (`analysis-limit-source-unknown-content`) decides (backlog 7935b843).
-    if let Some(operand) = ast::rustup::source_unlisted(cmd, ctx.raw_base.as_deref(), ctx.scope) {
-        let mut facts = crate::facts::analysis_limit::AnalysisLimitFacts::new(
-            crate::facts::analysis_limit::class::SOURCE_UNKNOWN_CONTENT,
-        );
-        facts.operand = operand;
-        return analysis_call::judge(&facts);
     }
 
     // 1b. Egress: bash's `/dev/tcp/`/`/dev/udp/` pseudo-devices open a raw

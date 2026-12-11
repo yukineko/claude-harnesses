@@ -80,7 +80,7 @@ impl Ev {
                             if int_attr {
                                 give_int(env, &start, n)?;
                             }
-                            env.int_assign_if(start.opaque, n, &a.value)?;
+                            env.int_assign_if(start.may_be_integer(), n, &a.value)?;
                             env.forget(n, &format!("assigned by {builtin}"));
                         }
                         None => env.make_opaque(&format!("{builtin} with an undetermined operand")),
@@ -115,7 +115,7 @@ impl Ev {
                         && is_ident(lhs)
                         && !decl.is_some_and(|d| d.compound)
                         && !env.readonly.contains(lhs);
-                    let any_integer = start.opaque && !trusted_local;
+                    let any_integer = start.may_be_integer() && !trusted_local;
                     env.int_assign_if(any_integer, target, &Value::Literal(expr))?;
                     if let Some(n) = lhs.strip_suffix('+') {
                         env.forget_operand(n, "+= appends to a value")?;

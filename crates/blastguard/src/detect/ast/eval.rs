@@ -287,6 +287,8 @@ struct Env {
     /// Something unmodelled may have changed any variable / attribute; while
     /// set, every name may have the integer attribute (see `int_assign`).
     opaque: bool,
+    /// `opaque` for a reason beyond a plain `.` / `source` (see `facade.rs`).
+    other_opaque: bool,
     cwd: Cwd,
     stdin: StdinSource,
     /// An earlier command may have replaced what `. "$HOME/.cargo/env"` runs
@@ -324,6 +326,7 @@ impl Env {
             readonly: BTreeSet::new(),
             integer: BTreeSet::new(),
             opaque: false,
+            other_opaque: false,
             cwd: Cwd::Hook,
             stdin: StdinSource::Inherited,
             rustup_lost: false,
@@ -342,17 +345,6 @@ impl Env {
             Some(v) => v.clone(),
             None => undet(format!("${name}: not assigned on this command line")),
         }
-    }
-
-    fn bind(&mut self, name: &str, v: Value) {
-        let v = if self.opaque || self.readonly.contains(name) {
-            undet(format!(
-                "{name}: assignment not trusted (readonly / opaque)"
-            ))
-        } else {
-            v
-        };
-        self.vars.insert(name.to_string(), v);
     }
 
     fn forget(&mut self, name: &str, why: &str) {
@@ -377,7 +369,7 @@ impl Env {
     /// name the attribute; user ruling 2026-11-16, reading A). The paths
     /// that go through here are listed in the module doc.
     fn int_assign(&self, name: &str, v: &Value) -> Result<(), Cause> {
-        self.int_assign_if(self.opaque, name, v)
+        self.int_assign_if(self.may_be_integer(), name, v)
     }
 
     /// [`Env::int_assign`] with the "any name may be integer" flag given by
@@ -418,6 +410,7 @@ impl Env {
 
     fn make_opaque(&mut self, why: &str) {
         self.opaque = true;
+        self.other_opaque = true;
         self.mark_other_opacity();
         self.havoc_vars(why);
         self.cwd = Cwd::Undetermined(format!("cwd: {why}"));
@@ -465,6 +458,7 @@ fn join(a: Env, b: Env) -> Env {
         readonly,
         integer,
         opaque: a.opaque || b.opaque,
+        other_opaque: a.other_opaque || b.other_opaque,
         cwd,
         stdin,
         rustup_lost: a.rustup_lost || b.rustup_lost,
@@ -1045,6 +1039,9 @@ impl Ev {
             None => values = None,
             Some(words) => {
                 for w in words {
+                    if words::for_brace_words(&w.value, &mut values) {
+                        continue;
+                    }
                     let ev = self.word(text, w, Mode::Field, &mut env)?;
                     match ev.value {
                         Value::Literal(s) => {
@@ -1473,6 +1470,7 @@ impl Ev {
                 if !env.rustup_lost
                     && sc.assignments.is_empty()
                     && matches!(args, [w] if is_cargo_env(&w.value)) => {}
+            "." | "source" => env.make_opaque_source(&format!("`{name}` ran")),
             n if OPAQUE_BUILTINS.contains(&n) => env.make_opaque(&format!("`{n}` ran")),
             _ => {}
         }

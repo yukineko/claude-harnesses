@@ -405,3 +405,27 @@ fn refspec_source_is_force(tok: &str) -> bool {
     let source = value.split(':').next().unwrap_or(&value);
     source.starts_with('+')
 }
+
+/// `git filter-branch`: every filter option is a shell command git runs per commit, so it is an
+/// exec shape whose embedded command is judged like any other.
+pub(super) fn filter_branch_ban(sub: &str, args: &[String]) -> Option<super::git::GitExecBan> {
+    use super::git::{exec_ban, long_opt, long_value};
+    (0..args.len()).find_map(|i| {
+        if args[i] == "--" {
+            return None;
+        }
+        [
+            ("--tree-filter", 6),
+            ("--index-filter", 7),
+            ("--msg-filter", 5),
+            ("--env-filter", 5),
+            ("--commit-filter", 8),
+            ("--parent-filter", 8),
+            ("--tag-name-filter", 10),
+            ("--setup", 7),
+        ]
+        .iter()
+        .find(|(full, min)| long_opt(&args[i], full, *min))
+        .and_then(|(full, _)| exec_ban(&format!("{sub} {full}"), long_value(args, i)))
+    })
+}

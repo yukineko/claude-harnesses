@@ -56,6 +56,12 @@ struct Find {
 struct Calls {
     delete: Vec<String>,
     moves: Vec<String>,
+    /// Constructors whose first argument is the path a method call on the result acts on.
+    #[serde(default)]
+    receiver_ctors: Vec<String>,
+    /// Methods that move their receiver away (`Path(P).rename(..)`).
+    #[serde(default)]
+    receiver_moves: Vec<String>,
     shell: Vec<String>,
     chdir: Vec<String>,
     transparent: Vec<String>,
@@ -184,7 +190,13 @@ pub fn deny(cmd: &str, cwd: &str) -> Option<String> {
         );
     };
     let named = t.deleter.iter().map(|d| &d.name).chain(&t.interpreters);
-    if !named.into_iter().any(|n| cmd.contains(n.as_str())) {
+    // Quotes and backslashes inside a word do not change it (`r\m`, `r""m`), so the cheap
+    // prefilter reads the text without them.
+    let bare: String = cmd
+        .chars()
+        .filter(|c| !matches!(c, '\\' | '\'' | '"'))
+        .collect();
+    if !named.into_iter().any(|n| bare.contains(n.as_str())) {
         return None;
     }
     let cmd = expand_tilde_users(cmd);
@@ -347,7 +359,7 @@ fn check_view(
     }
     let d = t.deleter.iter().find(|d| d.name == name)?;
     let targets = match d.kind.as_str() {
-        "rm" => rm_targets(d, args, feed),
+        "rm" | "delete" => rm_targets(d, args, feed),
         "mv" => mv_targets(d, args),
         "find" => find_targets(t, args),
         "rsync" => rsync_targets(d, args),
@@ -380,7 +392,8 @@ fn has_flag(flags: &[String], tok: &str) -> bool {
 }
 
 fn rm_targets(d: &Deleter, args: &[WordVal], feed: &[String]) -> Vec<Target> {
-    let mut recursive = false;
+    // A `delete` deleter (`trash`) takes its operands away whether or not a flag says recursive.
+    let mut recursive = d.kind == "delete";
     let mut opts_done = false;
     let mut out: Vec<Target> = Vec::new();
     for w in args {
@@ -582,6 +595,23 @@ fn judge(x: &Target, dir: Option<&str>, t: &Table, roots: &Roots) -> Option<(Str
     if t.build_output.iter().any(|b| b == name) {
         return None;
     }
+    if name == "{}" {
+        // `xargs -I{} CMD <main>/{}`: the entry name is whatever the producer lists, so every
+        // top-level entry is a possible operand. A move that stays inside the checkout is fine.
+        let inside = x
+            .dest
+            .as_ref()
+            .and_then(|d| d.as_deref())
+            .filter(|d| d.starts_with('/') || dir.is_some())
+            .map(|d| resolve(d, dir.unwrap_or("/")))
+            .is_some_and(|d| d.starts_with(parent));
+        return (!inside).then(|| {
+            (
+                shown,
+                "stands for any top-level entry of the main checkout".to_string(),
+            )
+        });
+    }
     let meta = match std::fs::symlink_metadata(&p) {
         Ok(m) => m,
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => return None,
@@ -685,6 +715,48 @@ fn names_call(tok: &str, entries: &[String]) -> bool {
                 || tok.len() == e.len()
                 || matches!(tok.as_bytes()[tok.len() - e.len() - 1], b'.' | b':'))
     })
+}
+
+/// The arguments of the constructor call a `.method` token at `at` is applied to
+/// (`Path('d').rename(..)`: the arguments of `Path(..)`), when the constructor is in the table.
+fn receiver_path(b: &[u8], mask: &[bool], at: usize, c: &Calls, vars: &Vars) -> Option<Vec<Arg>> {
+    let mut j = at;
+    while j > 0 && matches!(b[j - 1], b' ' | b'\t') {
+        j -= 1;
+    }
+    if j == 0 || b[j - 1] != b')' {
+        return None;
+    }
+    let mut depth = 0usize;
+    let mut k = j;
+    while k > 0 {
+        k -= 1;
+        if !mask[k] {
+            continue;
+        }
+        match b[k] {
+            b')' => depth += 1,
+            b'(' => {
+                depth -= 1;
+                if depth == 0 {
+                    break;
+                }
+            }
+            _ => {}
+        }
+    }
+    if depth != 0 || b[k] != b'(' {
+        return None;
+    }
+    let mut s = k;
+    while s > 0 && is_ident(b[s - 1]) {
+        s -= 1;
+    }
+    let ctor = std::str::from_utf8(&b[s..k]).ok()?;
+    if !c.receiver_ctors.iter().any(|x| x == ctor) {
+        return None;
+    }
+    call_args(b, k, c, vars)
 }
 
 fn is_ident(c: u8) -> bool {
@@ -983,6 +1055,20 @@ fn scan_program(
             i += 1;
         }
         let tok = &program[start..i];
+        if c.receiver_moves.iter().any(|m| m == tok) {
+            let raw = receiver_path(b, &mask, start, c, &vars)
+                .and_then(|a| a.first().and_then(|a| value(&a.pieces, roots)));
+            if let Some(raw) = raw {
+                let targets = [Target {
+                    raw,
+                    dest: Some(None),
+                }];
+                if let Some(r) = judge_all(&targets, cur.as_deref(), t, roots) {
+                    return Some(r);
+                }
+            }
+            continue;
+        }
         let chdir = names_call(tok, &c.chdir);
         let deletes = names_call(tok, &c.delete);
         let moves = !deletes && names_call(tok, &c.moves);
@@ -1028,6 +1114,81 @@ fn scan_program(
         }
     }
     None
+}
+
+/// The shell command strings that interpreter calls in `cmd` run (`os.system('git status')`,
+/// `subprocess.run(['git', 'push'])`, `execSync("...")`): the program is read from the text
+/// itself (a heredoc body) and from every quoted string in it, at any depth (`python3 -c "..."`).
+/// Only a string that is the argument of a call the table names under `[calls] shell` counts.
+pub fn shell_call_strings(cmd: &str) -> Vec<String> {
+    let Some(t) = table() else {
+        return Vec::new();
+    };
+    let mut programs: Vec<String> = vec![cmd.to_string()];
+    let mut at = 0;
+    while at < programs.len() && programs.len() < 64 {
+        let text = programs[at].clone();
+        at += 1;
+        let b = text.as_bytes();
+        let mut i = 0;
+        while i < b.len() {
+            if !matches!(b[i], b'\'' | b'"') {
+                i += 1;
+                continue;
+            }
+            let q = b[i];
+            let mut j = i + 1;
+            while j < b.len() && b[j] != q {
+                if b[j] == b'\\' {
+                    j += 1;
+                }
+                j += 1;
+            }
+            if j > i + 1 && j <= b.len() && programs.len() < 64 {
+                if let Some(inner) = text.get(i + 1..j.min(b.len())) {
+                    programs.push(inner.to_string());
+                }
+            }
+            i = j + 1;
+        }
+    }
+    let c = &t.calls;
+    let mut out = Vec::new();
+    for program in programs.iter().filter(|p| p.len() <= t.program_limit) {
+        let b = program.as_bytes();
+        let mask = code_mask(b);
+        let vars = assigned_once(b, &mask, c);
+        let mut i = 0;
+        while i < b.len() {
+            if !(mask[i] && is_ident(b[i])) {
+                i += 1;
+                continue;
+            }
+            let start = i;
+            while i < b.len() && mask[i] && is_ident(b[i]) {
+                i += 1;
+            }
+            let tok = &program[start..i];
+            if names_call(tok, &c.delete) || names_call(tok, &c.moves) || !names_call(tok, &c.shell)
+            {
+                continue;
+            }
+            let Some(args) = call_args(b, i, c, &vars) else {
+                continue;
+            };
+            let quote = |s: &str| format!("'{}'", s.replace('\'', "'\\''"));
+            if let Some(a) = args.first() {
+                out.push(a.lits().join(" "));
+            }
+            let all: Vec<String> = args
+                .iter()
+                .flat_map(|a| a.lits().into_iter().map(quote).collect::<Vec<_>>())
+                .collect();
+            out.push(all.join(" "));
+        }
+    }
+    out.retain(|s| !s.is_empty());
+    out
 }
 
 /// Is `base` an interpreter command word: a table name, optionally followed by a version
@@ -1161,7 +1322,7 @@ mod tests {
         let t = table().expect("rules/main_delete.toml parses");
         for d in &t.deleter {
             assert!(
-                matches!(d.kind.as_str(), "rm" | "mv" | "find" | "rsync"),
+                matches!(d.kind.as_str(), "rm" | "delete" | "mv" | "find" | "rsync"),
                 "unknown kind {}",
                 d.kind
             );

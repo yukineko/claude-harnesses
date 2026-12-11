@@ -293,3 +293,27 @@ fn proven_worktree_lines_from_main_are_allow() {
         ],
     );
 }
+
+/// A line break starts a new command: the proven shape must not read it as a space.
+#[test]
+fn a_line_break_does_not_hide_the_next_command() {
+    run_cases(
+        "newline",
+        &[
+            (At::Wt, "ls\ncp /tmp/x {M}/.git/config", "deny"),
+            (
+                At::Wt,
+                "ls\ngit archive -o {M}/.githooks/pre-commit HEAD",
+                "deny",
+            ),
+            (
+                At::Wt,
+                "git status | cat\ncp /tmp/x {M}/.git/config",
+                "deny",
+            ),
+            (At::Wt, "echo hi\r\ncp /tmp/x {M}/.git/config", "deny"),
+            (At::Main, "cd {W} && ls\ngit -C {M} reset --hard", "deny"),
+            (At::Main, "cd {W} && git reset --hard\n", "allow"),
+        ],
+    );
+}

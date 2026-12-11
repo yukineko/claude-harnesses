@@ -278,12 +278,13 @@ fn rm_operand_inside(op: &str, dir: &Path) -> bool {
     let Some(name) = full.file_name() else {
         return false;
     };
-    if name == ".git" {
+    if name.eq_ignore_ascii_case(".git") {
         return false;
     }
     // `rm -rf link/` on a symlink may reach what it points at
     if op.ends_with('/')
-        && std::fs::symlink_metadata(&full).is_ok_and(|m| m.file_type().is_symlink())
+        && std::fs::symlink_metadata(full.with_file_name(name))
+            .is_ok_and(|m| m.file_type().is_symlink())
     {
         return false;
     }
@@ -313,6 +314,14 @@ fn redirecting_git_word(w: &str) -> bool {
 ///    discard, `worktree remove`) no `cd`, `rm` or `git -C` follows (the checked paths may have
 ///    changed), and nothing rewrites after a `worktree remove`.
 fn proven_shape(whole: &str, payload: Option<&str>) -> bool {
+    // A line break ends a command, so it must not be read as a word separator below.
+    let whole = whole.trim();
+    if whole
+        .chars()
+        .any(|c| c.is_control() || (c.is_whitespace() && c != ' '))
+    {
+        return false;
+    }
     let Some(mut dir) = payload.and_then(existing_abs_dir) else {
         return false;
     };

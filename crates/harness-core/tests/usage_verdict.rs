@@ -43,9 +43,8 @@ fn read_all(dir: &Path) -> Vec<serde_json::Value> {
 
 #[test]
 fn deny_with_rule_adds_exactly_one_line() {
-    let (r, lines, _t) = with_usage_dir(|| {
-        record_verdict(Kind::Gate, "blastguard", Outcome::Deny, Some("rm.root"))
-    });
+    let (r, lines, _t) =
+        with_usage_dir(|| record_verdict(Kind::Gate, "blastguard", Outcome::Deny, Some("rm.root")));
     assert!(r.is_ok(), "record_verdict must be Ok, got error");
     assert_eq!(lines.len(), 1, "exactly one line: {lines:?}");
     let o = lines[0].as_object().unwrap();

@@ -32,6 +32,7 @@ fn ev_gate() -> Event {
         sub: None,
         outcome: Outcome::Block,
         session: Some("raw-session-A".to_string()),
+        rule: None,
     }
 }
 
@@ -42,6 +43,7 @@ fn ev_hook() -> Event {
         sub: Some(Token::new("guard").unwrap()),
         outcome: Outcome::Allow,
         session: Some("raw-session-B".to_string()),
+        rule: None,
     }
 }
 

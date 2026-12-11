@@ -87,7 +87,11 @@ fn main_and_linked_worktree_resolve_to_same_repo_key() {
     let f = fixture();
     let a = known(resolve_with(uid("1000"), &f.main), "main worktree");
     let b = known(resolve_with(uid("1000"), &f.linked), "linked worktree");
-    assert_eq!(a.repo(), b.repo(), "linked worktree must map to main's RepoKey");
+    assert_eq!(
+        a.repo(),
+        b.repo(),
+        "linked worktree must map to main's RepoKey"
+    );
     assert_eq!(a, b, "same user + same repo => equal Scope");
 }
 
@@ -232,7 +236,10 @@ fn scoped_dir_components_are_single_segments_under_base() {
 #[test]
 fn default_user_is_real_uid_from_proc_self_status() {
     let status = std::fs::read_to_string("/proc/self/status").expect("/proc/self/status");
-    let line = status.lines().find(|l| l.starts_with("Uid:")).expect("Uid: line");
+    let line = status
+        .lines()
+        .find(|l| l.starts_with("Uid:"))
+        .expect("Uid: line");
     // 第 1 値 = real uid（effective ではない）。
     let real = line.split_whitespace().nth(1).expect("real uid field");
     assert!(real.chars().all(|c| c.is_ascii_digit()), "numeric: {real}");

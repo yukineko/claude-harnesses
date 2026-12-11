@@ -315,6 +315,7 @@ fn schema_names_for_new_variants() {
         sub: None,
         outcome: Outcome::Invoked,
         session: None,
+        rule: None,
     };
     let line = usage_log::to_line(&ev, chrono::Utc::now());
     let v: serde_json::Value = serde_json::from_str(&line).unwrap();

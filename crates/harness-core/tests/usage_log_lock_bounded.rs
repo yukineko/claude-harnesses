@@ -19,6 +19,7 @@ fn event() -> Event {
         sub: None,
         outcome: Outcome::Allow,
         session: None,
+        rule: None,
     }
 }
 

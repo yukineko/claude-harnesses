@@ -24,6 +24,7 @@ fn event(session: Option<&str>) -> Event {
         sub: Some(Token::new("check").unwrap()),
         outcome: Outcome::Allow,
         session: session.map(str::to_string),
+        rule: None,
     }
 }
 
@@ -196,6 +197,7 @@ fn t5_concurrent_appends_do_not_corrupt_lines() {
                     sub: Some(Token::new(&format!("n{i}")).unwrap()),
                     outcome: Outcome::NotApplicable,
                     session: Some(format!("s{t}")),
+                    rule: None,
                 };
                 record_in(&dir, &ev, now, &mut diag).expect("append must succeed");
             }

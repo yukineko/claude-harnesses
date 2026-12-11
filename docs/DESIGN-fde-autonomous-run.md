@@ -101,3 +101,15 @@ N3（小さく、判定の誤り）→ N1 → N2 → N4 → N5 → N6。各項�
   `fde 2>&1 'ask-record'` などのリダイレクト（fd 番号が語として残るとみられる。コードは未確認）、`timeout -k 1 5 fde 'ask-record'`、
   `if true; then fde 'ask-record'; fi`、`sudo`・`time`・`doas` 前置、`FDE 'ask-record'`。いずれも fde-fix1 以前から allow で、緩めたものではない。防御は R3 の証明。
 - **R3 は人間の回答の中身を見ない**: transcript の tool_result で人間が拒否していても、payload が `削除する` 等を名乗れば記録される。transcript がそのセッションのものかも確かめない。
+
+### fde-change 後も開いたままの項目（2026-12-12）
+
+- **`fde ratify` の出力の言い回し**: spec fde-change R3 は要件ごとに 5 つの形を挙げるが、実装は
+  `{id}: unchanged, no RED record to take over`、存在しない仮定 id への `changed (<理由>)`、
+  要件ごとでない `all requirements: changed (cannot decide: …)` も出す。spec の形を増やすか出力を合わせるかは未決
+  （spec を変える判断なので、変更要求として扱う）。読めない旧批准の理由は Debug 形式（`Undet(Reason("…"))`）で出る。
+- **引き継ぎの印は traceability.csv だけ**: test-spec.md と test-report.md では引き継いだ RED が印なしで出る
+  （R5 の受入基準は csv だけを挙げる）。
+- **テストは証跡の CMD の中で `fde evidence` を呼べない**: 入れ子の sandbox-exec は
+  `sandbox_apply: Operation not permitted` で拒否される。change_* テストは台帳を直接書いて回避した（SKILL (d) に注記）。
+  実際の `fde evidence green` が引き継いだ CMD を受理して CMD を走らせる経路は、sandbox の外でしか観測できない。

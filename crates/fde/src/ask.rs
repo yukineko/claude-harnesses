@@ -314,6 +314,7 @@ fn model_call_proves_answers<'a>(
         };
         for c in content {
             if c.get("type").and_then(Value::as_str) == Some("tool_use")
+                && c.get("name").and_then(Value::as_str) == Some("AskUserQuestion")
                 && c.get("id").and_then(Value::as_str) == Some(id)
             {
                 if !is_empty_answers(c.pointer("/input/answers")) {

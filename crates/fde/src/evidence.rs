@@ -293,7 +293,7 @@ pub(crate) fn requirement_ids_of(path: &Path, bytes: &[u8]) -> Determination<Vec
         Ok(t) => t,
         Err(e) => {
             return Determination::undetermined(format!(
-                "ratified spec {} is not UTF-8: {e}",
+                "spec {} is not UTF-8: {e}",
                 path.display()
             ))
         }
@@ -302,14 +302,14 @@ pub(crate) fn requirement_ids_of(path: &Path, bytes: &[u8]) -> Determination<Vec
         Ok(d) => d,
         Err(e) => {
             return Determination::undetermined(format!(
-                "ratified spec {} is not a readable Spec IR TOML: {e}",
+                "spec {} is not a readable Spec IR TOML: {e}",
                 path.display()
             ))
         }
     };
     if doc.spec.id.trim().is_empty() {
         return Determination::undetermined(format!(
-            "ratified spec {} has an empty [spec] id",
+            "spec {} has an empty [spec] id",
             path.display()
         ));
     }
@@ -318,13 +318,13 @@ pub(crate) fn requirement_ids_of(path: &Path, bytes: &[u8]) -> Determination<Vec
     for r in doc.requirement {
         if r.id.trim().is_empty() {
             return Determination::undetermined(format!(
-                "ratified spec {} has a requirement with an empty id",
+                "spec {} has a requirement with an empty id",
                 path.display()
             ));
         }
         if !seen.insert(r.id.clone()) {
             return Determination::undetermined(format!(
-                "ratified spec {} lists requirement {} more than once",
+                "spec {} lists requirement {} more than once",
                 path.display(),
                 r.id
             ));

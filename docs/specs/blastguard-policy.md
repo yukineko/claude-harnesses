@@ -294,11 +294,19 @@
   従来どおり**行全体を payload の cwd でも**判定する（見落として緩めない）: 解析できない行、`(` / `|` / `&` /
   `||`、`&&` と `;` の併用（`cd` が実行されないことがある）、`..`、`GIT_*` / `--git-dir` / `--work-tree` /
   `core.worktree`、`find` / `xargs` / `eval`、一覧に出たコマンド数より `git` / `rm` の語が多い行。
-  linked worktree（`.git` が `gitdir: …/worktrees/…` を指すファイル）の厳密な内側だけを触る行は
-  harmless として Allow にする: 全ての `rm` が「決まった operand（変数・glob なし）で、親を realpath にして linked
-  worktree の内側」のとき（保護ツリー破壊の Deny を落とす）と、`cd` / `git` だけの行で全ての git が素の
-  `-C` だけを持ち linked worktree で動くとき（`git checkout .` が worktree 自身の `.githooks` に触れる
-  ast-deny-target の Deny を落とす）。`git worktree remove` はそのコマンドの operand だけで判定する。
+  既存の Deny（main 向け git 規則・保護ツリーの `rm`・`ast-deny-target` / `protected-path`）を手放すのは、
+  行全体が**証明された形**のときだけ。それ以外は従来どおりの判定に、上の追加 Deny を足す。証明された形:
+  (1) 単純コマンドを `&&` だけでつなぐ。`;`・改行・`||`・単独 `&`・グループ・波括弧・バッククォート・`$`・
+  バックスラッシュ・glob・引用符・キーワード・代入・`..` を含まず、リダイレクトは `2>&1` と `2>/dev/null` だけ。
+  パイプは後段が head / tail / cat / grep / wc のときだけで、パイプの中に `cd` を置かない。
+  (2) 各コマンドは `cd 絶対パス`（実在するディレクトリ）、ls / pwd / echo / true、`rm`、
+  `git [-C 絶対パス] サブコマンド`（status / log / diff / show / branch / reset / clean / checkout / restore /
+  switch / `worktree remove`。サブコマンドの前に他のオプションを置かない。`--output`・`--git-dir` などを含む語は不可）。
+  (3) 全ての `rm` の operand と作業ツリーを書き換える git が、realpath にして、main が実際に登録している
+  linked worktree（`.git` が `gitdir: …/worktrees/…` のファイルで、その先の `gitdir` が逆向きに指し返す）の
+  厳密な内側に着地する。作業ツリーを書き換えうるコマンド（git の破棄系・`worktree remove`）の後に
+  `cd` / `rm` / `git -C` を置かない（確認済みのパスが変わりうる）。`worktree remove` の後に書き換えを置かない。
+  `git worktree remove` だけは `;` を含む行でも、そのコマンド自身の operand（`.git` がディレクトリなら main）だけで判定する。
   テスト: `crates/blastguard/tests/main_discard_cwd_red_20261211.rs`・`main_discard_cwd_probe_20261211.rs`。
   egress（`curl` 単体。`| sh` も Allow。コマンド語 allowlist は廃止）・`.git` gitdir
   ポインタ削除・`~/.claude/projects` への書き込みは Allow。保護パス（gate 定義・

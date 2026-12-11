@@ -11,7 +11,7 @@
 //! `Allow`. The hook's OWN failure (internal error, unreadable payload, panic,
 //! unloadable rules) is a refusal ([`Principle::Internal`]), not a pass.
 
-use crate::mission_line::{git_sub_is_tree_command, inside_linked_worktree_only, LineCtx};
+use crate::mission_line::LineCtx;
 use crate::model::Decision;
 use crate::ruleengine::{ask_rule_entries, ask_rule_id, deny_rule_entries};
 
@@ -576,7 +576,41 @@ pub(crate) fn in_session_scratchpad(root: &std::path::Path) -> bool {
     parts.len() > 4 && parts[0].starts_with("claude-") && parts[3] == "scratchpad"
 }
 
-fn keep_rule(id: &str, cmd: Option<&str>, line: &LineCtx) -> bool {
+/// A base Deny that is given up (user ruling 2026-12-11: anything plainly inside a linked worktree
+/// is harmless) ONLY when the whole line has a proven shape ([`LineCtx::proven`]): the main-checkout
+/// git rules, the protected-tree `rm` Deny and the protected-path Denies of git writing a work tree's own gate files
+/// (`ast-deny-target`, `protected-path`).
+fn given_up_for_proven_line(reason: &str, ids: &[String], line: &LineCtx) -> bool {
+    const GIT: [&str; 9] = [
+        "git-clean-dirs-deny",
+        "git-clean-force-deny",
+        "git-reset-hard-deny",
+        "git-checkout-force-deny",
+        "git-checkout-dashdash-dot-deny",
+        "git-checkout-dot-deny",
+        "git-switch-force-deny",
+        "git-restore-refused-deny",
+        "git-redirected-worktree-deny",
+    ];
+    let rm = (reason.starts_with("recursive rm ") || reason.starts_with("rm -d "))
+        && crate::rule_id::rule_id(reason) == "protected-tree-destroy"
+        && ids.iter().all(|i| {
+            matches!(
+                i.as_str(),
+                "protected-tree" | "rm-protected-tree" | "harm-mark-other-target"
+            )
+        });
+    let other = !ids.is_empty()
+        && ids.iter().all(|i| {
+            matches!(
+                i.as_str(),
+                "ast-deny-target" | "protected-path" | "protected-tree"
+            ) || GIT.contains(&i.as_str())
+        });
+    (rm || other) && line.proven()
+}
+
+fn keep_rule(id: &str, cmd: Option<&str>, cwd: Option<&str>) -> bool {
     let Some((_, principle)) = KEEP.iter().find(|(k, _)| *k == id) else {
         return false;
     };
@@ -597,10 +631,7 @@ fn keep_rule(id: &str, cmd: Option<&str>, line: &LineCtx) -> bool {
         | "git-checkout-dot-deny"
         | "git-switch-force-deny"
         | "git-restore-refused-deny"
-        | "git-redirected-worktree-deny" => line.any(
-            |t, d| git_sub_is_tree_command(t) && runs_in_main_checkout(t, d),
-            runs_in_main_checkout,
-        ),
+        | "git-redirected-worktree-deny" => runs_in_main_checkout(cmd, cwd),
         "rm-main-tree" => rm_is_wide(cmd),
         "filetool-main-tree-refusal"
         | "tee-main-tree"
@@ -635,10 +666,10 @@ fn producing_rules(reason: &str) -> Option<Vec<String>> {
 /// may have rendered one sentence; it is kept when any of them is a KEEP rule.
 pub fn reason_is_kept(reason: &str, cmd: Option<&str>, cwd: Option<&str>) -> bool {
     let line = LineCtx::new(cmd.unwrap_or(""), cwd.unwrap_or(""));
-    kept(reason, cmd, &line)
+    kept(reason, cmd, cwd, &line)
 }
 
-fn kept(reason: &str, cmd: Option<&str>, line: &LineCtx) -> bool {
+fn kept(reason: &str, cmd: Option<&str>, cwd: Option<&str>, line: &LineCtx) -> bool {
     // A system-harm mark is appended by `harm-mark-system-target` and quoted by wrappers.
     if reason.contains("[system harm: refused on every request") {
         return true;
@@ -647,10 +678,10 @@ fn kept(reason: &str, cmd: Option<&str>, line: &LineCtx) -> bool {
     let Some(ids) = producing_rules(reason) else {
         return true;
     };
-    if inside_linked_worktree_only(reason, &ids, line) {
+    if given_up_for_proven_line(reason, &ids, line) {
         return false;
     }
-    if ids.iter().any(|id| keep_rule(id, cmd, line)) {
+    if ids.iter().any(|id| keep_rule(id, cmd, cwd)) {
         return true;
     }
     // Src-coded keeps are unconditional: `main_ref_refusal` is main-only by construction.
@@ -687,7 +718,7 @@ fn apply_in(
     let resolved = match decision {
         Decision::Allow => Decision::Allow,
         Decision::Deny(r) | Decision::Ask(r) => {
-            if kept(&r, cmd, line) {
+            if kept(&r, cmd, cwd, line) {
                 Decision::Deny(r)
             } else {
                 Decision::Allow
@@ -705,7 +736,7 @@ fn apply_in(
                     .to_string(),
             );
         }
-        if line.any(worktree_remove_names_main, worktree_remove_names_main) {
+        if line.any_remove(worktree_remove_names_main) {
             return Decision::Deny(
                 "git worktree remove of the main checkout destroys main's working tree, which history cannot restore"
                     .to_string(),

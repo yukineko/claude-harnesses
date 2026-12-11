@@ -239,3 +239,57 @@ fn reaching_main_from_a_worktree_is_deny() {
         ],
     );
 }
+
+/// Coordinator holes (verification of 0.2.1577): shapes that only look like a worktree line.
+#[test]
+fn shapes_that_are_not_proven_keep_the_base_deny() {
+    run_cases(
+        "notproven",
+        &[
+            (At::Wt, "git log > {M}/.githooks/pre-commit", "deny"),
+            (At::Wt, "git show HEAD:README > {M}/.git/config", "deny"),
+            (At::Wt, "git status 2> {M}/.githooks/pre-commit", "deny"),
+            (At::Main, "git -C {W} log > .githooks/pre-commit", "deny"),
+            (
+                At::Wt,
+                "rm -rf {W}/docs; ln -s {M} {W}/docs; rm -rf {W}/docs/crates",
+                "deny",
+            ),
+            (
+                At::Wt,
+                "rm -rf {W}/docs; ln -s {M} {W}/docs; mv {W}/docs/crates /tmp/bg-mv-x",
+                "deny",
+            ),
+            (At::Main, "cd {W}/payload; git reset --hard", "deny"),
+            (At::Main, "cd {W} extra; git reset --hard", "deny"),
+            (
+                At::Main,
+                "if false; then cd {W}; fi; git reset --hard",
+                "deny",
+            ),
+            (
+                At::Main,
+                "git worktree remove {W}; cd {W}; git reset --hard",
+                "deny",
+            ),
+            (At::Main, "git --namespace x reset --hard", "deny"),
+        ],
+    );
+}
+
+#[test]
+fn proven_worktree_lines_from_main_are_allow() {
+    run_cases(
+        "provenallow",
+        &[
+            (At::Main, "cd {W} && git reset --hard 2>&1 | tail -1", "allow"),
+            (At::Main, "cd {W} && rm -rf crates && ls", "allow"),
+            (At::Main, "cd {W} && git checkout .", "allow"),
+            (
+                At::Main,
+                "git -C {M} worktree remove --force /tmp/bg-gone-a; cd /tmp/bg-gone-b; cargo clippy",
+                "allow",
+            ),
+        ],
+    );
+}

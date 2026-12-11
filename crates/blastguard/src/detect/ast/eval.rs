@@ -526,6 +526,8 @@ struct Acc {
     ansic: bool,
     escape: bool,
     expansion: bool,
+    /// How many pieces reported an undetermined value (only the first reason is kept).
+    undets: usize,
 }
 
 impl Acc {
@@ -534,6 +536,7 @@ impl Acc {
     }
 
     fn undet(&mut self, why: impl Into<String>) {
+        self.undets += 1;
         if self.undet.is_none() {
             self.undet = Some(why.into());
         }
@@ -1877,7 +1880,11 @@ impl Ev {
                     let inner = prange.start + 2..prange.end.saturating_sub(1);
                     let exact = raw.get(inner.clone()) == Some(s.as_str());
                     self.nested(s, origin.sub(&inner, exact), env)?;
-                    acc.undet(format!("{praw}: {}", reason::CMD_SUBST));
+                    if facade::fresh_mktemp(s) {
+                        acc.undet(reason::FRESH_TEMP);
+                    } else {
+                        acc.undet(format!("{praw}: {}", reason::CMD_SUBST));
+                    }
                 }
                 WordPiece::BackquotedCommandSubstitution(s) => {
                     if !quoted {

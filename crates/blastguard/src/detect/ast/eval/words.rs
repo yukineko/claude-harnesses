@@ -6,7 +6,7 @@
 //! state (`Env`, `Acc`) directly.
 
 use super::super::{arith, has_subst, Cause, Value};
-use super::{undet, Acc, Env, Mode, Seg};
+use super::{reason, undet, Acc, Env, Mode, Seg};
 use brush_parser::word::{Parameter, ParameterExpr};
 
 pub(super) fn param(expr: &ParameterExpr, praw: &str, env: &mut Env) -> Result<Value, Cause> {
@@ -61,6 +61,11 @@ fn assign_default(expr: &ParameterExpr, env: &Env) -> Result<(), Cause> {
 /// The value of an expanded word, after the checks of its `mode`.
 pub(super) fn finish(acc: Acc, mode: Mode, env: &Env) -> Value {
     if let Some(r) = acc.undet {
+        // The fresh-directory value holds only for a word that is exactly that one expansion;
+        // anything around it (`$x/etc`, `$x$y`, `"a$x"`) is some other path.
+        if r == reason::FRESH_TEMP && (!acc.segs.is_empty() || acc.undets > 1) {
+            return undet(format!("{r}, inside a longer word: {}", reason::CMD_SUBST));
+        }
         return undet(r);
     }
     let full: String = acc.segs.iter().map(|(s, _)| s.as_str()).collect();

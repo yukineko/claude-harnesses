@@ -64,6 +64,9 @@ pub enum Complexity {
     WordSplit,
 }
 
+/// The reason of a word whose whole value is the fresh directory of a `$(mktemp -d)`.
+pub const FRESH_TEMP_REASON: &str = reason::FRESH_TEMP;
+
 /// Where a value is missing: carries the evaluator's reason text.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct EnvGap {

@@ -22,6 +22,7 @@ struct Table {
     command_word_prefixes: Vec<String>,
     xargs_replace: Vec<String>,
     write_verbs: Vec<String>,
+    brace_word_verbs: Vec<String>,
     protected_prefixes: Vec<String>,
     protected_contains: Vec<String>,
     protected_words: Vec<String>,
@@ -67,6 +68,7 @@ fn table() -> Option<&'static Table> {
             command_word_prefixes: strings(&t, "command_word_prefixes")?,
             xargs_replace: strings(&t, "xargs_replace_options")?,
             write_verbs: strings(&t, "write_verbs")?,
+            brace_word_verbs: strings(&t, "brace_word_verbs")?,
             protected_prefixes: strings(&t, "protected_prefixes")?,
             protected_contains: strings(&t, "protected_contains")?,
             protected_words: strings(&t, "protected_words")?,
@@ -108,6 +110,26 @@ fn is_protected(t: &Table, tok: &str) -> bool {
             .iter()
             .any(|p| tok.contains(p.as_str()))
         || t.protected_words.iter().any(|p| tok == p)
+}
+
+/// Does an unquoted brace word of `verb` name a path outside the working directory or inside
+/// `.git`? For a `brace_word_verbs` verb the words the shell passes are judged (`sub/{a,b}/c`
+/// is `sub/a/c` and `sub/b/c`, not the pieces `sub/`, `a`, `b`, `/c`): protected when one is
+/// absolute, `~`, inside `.git`, holds a `..` component or an expansion (`$`, backtick). Any
+/// other verb, and a word that cannot be expanded (a sequence group, too many words), is judged
+/// by its pieces as before: the restrictive side.
+fn brace_word_reaches_protected(t: &Table, verb: &str, raw: &str) -> bool {
+    use super::rm::{expand_braces_in_word, BraceWord};
+    if t.brace_word_verbs.iter().any(|v| v == verb) {
+        if let BraceWord::Words(words) = expand_braces_in_word(raw) {
+            return words.iter().any(|w| {
+                let w = w.trim_start_matches(['"', '\'']);
+                is_protected_path(t, w) || w.contains(['$', '`']) || w.split('/').any(|c| c == "..")
+            });
+        }
+    }
+    raw.split(['{', ',', '}'])
+        .any(|piece| is_protected_path(t, piece))
 }
 
 /// A path piece outside the working directory or inside `.git`.
@@ -256,9 +278,7 @@ fn judge_command(t: &Table, c: &SimpleCommand) -> Option<bool> {
         && c.argv.iter().skip(1).any(|w| {
             w.quoting == Quoting::Unquoted
                 && has_brace_expansion(&w.raw)
-                && w.raw
-                    .split(['{', ',', '}'])
-                    .any(|piece| is_protected_path(t, piece))
+                && brace_word_reaches_protected(t, name, &w.raw)
         })
     {
         return Some(true);

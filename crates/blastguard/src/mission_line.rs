@@ -253,7 +253,19 @@ fn untrusted(whole: &str, listed: Option<&[DirCmd]>) -> Trust {
     let Some(listed) = listed else {
         return Trust::Shell;
     };
-    if whole.contains(['`']) || whole.contains("$(") || whole.contains("<(") || whole.contains(">(")
+    // A process substitution is not listed as a command run here; a heredoc body that is expanded
+    // (unquoted delimiter) holds substitutions the listing does not reach.
+    if whole.contains("<(")
+        || whole.contains(">(")
+        || ((whole.contains('`') || whole.contains("$(")) && has_expanded_heredoc(whole))
+    {
+        return Trust::Shell;
+    }
+    // The commands inside a substitution are listed and judged like the others. What is left is
+    // its OUTPUT standing as an argument: `git reset "$(echo --hard)"`, `awk "$(...)"` take it as
+    // a flag or a program, so only a command that reads its arguments as data may hold one.
+    if (whole.contains('`') || whole.contains("$("))
+        && listed.iter().any(|c| !output_args_are_data(&c.words))
     {
         return Trust::Shell;
     }
@@ -276,6 +288,61 @@ fn untrusted(whole: &str, listed: Option<&[DirCmd]>) -> Trust {
         return Trust::Interp;
     }
     Trust::Ok
+}
+
+/// Commands whose arguments are only data (text to print, a pattern, a path to read), so an
+/// argument that is a substitution's output cannot change what they do to the checkout.
+const DATA_ARG_COMMANDS: &[&str] = &[
+    "echo", "printf", "cat", "grep", "egrep", "fgrep", "rg", "head", "tail", "wc", "sort", "uniq",
+    "cut", "tr", "diff", "cmp", "ls", "date", "basename", "dirname", "stat", "file", "test", "[",
+    "pwd", "true", "false",
+];
+
+/// May this command hold an undetermined word (`$?`: a substitution's output, a variable)?
+/// Yes when it has none, when it is a [`DATA_ARG_COMMANDS`] command, or when the word is the value
+/// of `git commit|tag|merge|notes -m` / `--message` (a message is data). No otherwise.
+fn output_args_are_data(words: &[String]) -> bool {
+    if !words.iter().any(|w| w == "$?") {
+        return true;
+    }
+    let Some(first) = words.first() else {
+        return true;
+    };
+    if DATA_ARG_COMMANDS.contains(&base_word(first)) {
+        return true;
+    }
+    base_word(first) == "git"
+        && words
+            .get(1)
+            .is_some_and(|s| matches!(s.as_str(), "commit" | "tag" | "merge" | "notes"))
+        && words.iter().enumerate().all(|(i, w)| {
+            w != "$?" || (i > 0 && matches!(words[i - 1].as_str(), "-m" | "--message"))
+        })
+}
+
+/// Does the line hold a heredoc whose body the shell expands (its delimiter is not wholly
+/// quoted: `<<EOF`, `<<-EOF`)? Only `<<'EOF'` / `<<"EOF"` / `<<\EOF` are data. A `<<` whose
+/// delimiter cannot be read this way counts as expanded (the restrictive side).
+fn has_expanded_heredoc(whole: &str) -> bool {
+    let mut rest = whole;
+    while let Some(at) = rest.find("<<") {
+        let after = &rest[at + 2..];
+        if let Some(r) = after.strip_prefix('<') {
+            rest = r; // `<<<` here-string: its word is judged as a word of the command
+            continue;
+        }
+        let after = after.strip_prefix('-').unwrap_or(after).trim_start();
+        let quoted = match after.chars().next() {
+            Some(q @ ('\'' | '"')) => after[1..].contains(q),
+            Some('\\') => true,
+            _ => false,
+        };
+        if !quoted {
+            return true;
+        }
+        rest = after;
+    }
+    false
 }
 
 /// What [`untrusted`] found. `Interp`: only a program interpreter runs text, judged as before

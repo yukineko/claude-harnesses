@@ -32,6 +32,12 @@ exec_launched = [
 option_pairs = [["printf", "-v"]]
 
 
+# Write verbs whose brace-expanded words are judged one by one (`mkdir -p sub/{a,b}/c` is
+# `sub/a/c` and `sub/b/c`): protected only when an expanded word is absolute, `~`, inside `.git`,
+# holds a `..` component or a `$` / backtick. Every other write verb (rm, rmdir, git, find, sed,
+# ...) keeps the piece-wise reading, because the main-checkout delete rules do not expand braces.
+brace_word_verbs = ["mkdir", "touch", "cp", "mv", "ln", "install", "tee", "truncate"]
+
 # (a) Words that can destroy or write. A complex line with one of these AND a protected token
 # (or an undetermined `$` target) is a Deny.
 write_verbs = [

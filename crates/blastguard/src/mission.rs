@@ -403,7 +403,17 @@ fn worktree_remove_names_main(cmd: &str, cwd: Option<&str>) -> bool {
             base.map(|b| b.join(d))
         };
     }
-    w[i + 2..].iter().filter(|x| !x.starts_with('-')).any(|x| {
+    // The operands end where the command does (raw text may hold the commands after it).
+    let rest = &w[i + 2..];
+    let end = rest
+        .iter()
+        .position(|x| x.ends_with([';', '&', '|']))
+        .map_or(rest.len(), |k| k + 1);
+    rest[..end].iter().filter(|x| !x.starts_with('-')).any(|x| {
+        let x = x.trim_end_matches([';', '&', '|']);
+        if x.is_empty() {
+            return false;
+        }
         let p = std::path::Path::new(x);
         let full = if p.is_absolute() {
             p.to_path_buf()

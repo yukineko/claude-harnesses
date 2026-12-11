@@ -317,3 +317,29 @@ fn a_line_break_does_not_hide_the_next_command() {
         ],
     );
 }
+
+/// The words after the `worktree remove` command are not its operands.
+#[test]
+fn worktree_remove_ends_at_its_separator() {
+    run_cases(
+        "wtremovesep",
+        &[
+            (
+                At::Main,
+                "git -C {M} worktree remove --force {W}; . {H}/.bashrc; ls .",
+                "allow",
+            ),
+            (
+                At::Main,
+                "git worktree remove {W} && . {H}/.bashrc",
+                "allow",
+            ),
+            (At::Main, "git worktree remove {M}; . {H}/.bashrc", "deny"),
+            (
+                At::Main,
+                "git worktree remove --force . && . {H}/.bashrc",
+                "deny",
+            ),
+        ],
+    );
+}

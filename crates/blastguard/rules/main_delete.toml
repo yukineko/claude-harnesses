@@ -59,7 +59,7 @@ receiver_ctors = ["Path", "pathlib.Path", "PurePath", "pathlib.PurePath"]
 receiver_moves = [".rename", ".replace"]
 # the first argument is a path that is moved away
 moves = [
-  "shutil.move", "move", "os.rename", "os.replace", "renameSync", "fs.rename", "fsp.rename",
+  "shutil.move", "move", "os.rename", "os.renames", "os.replace", "renameSync", "fs.rename", "fsp.rename",
   "File.rename", "FileUtils.mv", "FileUtils.move",
 ]
 # a string, or an argument list, run as a command: read as a shell line

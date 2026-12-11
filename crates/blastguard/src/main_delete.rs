@@ -717,46 +717,169 @@ fn names_call(tok: &str, entries: &[String]) -> bool {
     })
 }
 
-/// The arguments of the constructor call a `.method` token at `at` is applied to
-/// (`Path('d').rename(..)`: the arguments of `Path(..)`), when the constructor is in the table.
-fn receiver_path(b: &[u8], mask: &[bool], at: usize, c: &Calls, vars: &Vars) -> Option<Vec<Arg>> {
-    let mut j = at;
-    while j > 0 && matches!(b[j - 1], b' ' | b'\t') {
-        j -= 1;
-    }
-    if j == 0 || b[j - 1] != b')' {
-        return None;
-    }
+/// The index of the `)` that closes the `(` at `open`, over code bytes only.
+fn match_close(b: &[u8], mask: &[bool], open: usize) -> Option<usize> {
     let mut depth = 0usize;
-    let mut k = j;
-    while k > 0 {
-        k -= 1;
+    for k in open..b.len() {
+        if !mask[k] {
+            continue;
+        }
+        match b[k] {
+            b'(' => depth += 1,
+            b')' => {
+                depth = depth.checked_sub(1)?;
+                if depth == 0 {
+                    return Some(k);
+                }
+            }
+            _ => {}
+        }
+    }
+    None
+}
+
+/// The index of the `(` that the `)` at `close` closes.
+fn match_open(b: &[u8], mask: &[bool], close: usize) -> Option<usize> {
+    let mut depth = 0usize;
+    for k in (0..=close).rev() {
         if !mask[k] {
             continue;
         }
         match b[k] {
             b')' => depth += 1,
             b'(' => {
-                depth -= 1;
+                depth = depth.checked_sub(1)?;
                 if depth == 0 {
-                    break;
+                    return Some(k);
                 }
             }
             _ => {}
         }
     }
-    if depth != 0 || b[k] != b'(' {
+    None
+}
+
+/// The path of a table constructor call that STARTS at `from` (`Path('d')`), followed by any
+/// `/ 'name'` joins (`Path('d') / 'x'`), and the index just after it.
+fn ctor_path(
+    b: &[u8],
+    mask: &[bool],
+    from: usize,
+    c: &Calls,
+    vars: &Vars,
+    roots: &Roots,
+) -> Option<(String, usize)> {
+    let mut e = from;
+    while e < b.len() && mask[e] && is_ident(b[e]) {
+        e += 1;
+    }
+    let ctor = std::str::from_utf8(&b[from..e]).ok()?;
+    if !c.receiver_ctors.iter().any(|x| x == ctor) || b.get(e) != Some(&b'(') {
         return None;
     }
-    let mut s = k;
+    let close = match_close(b, mask, e)?;
+    let args = call_args(b, e, c, vars)?;
+    let mut path = value(&args.first()?.pieces, roots)?;
+    let mut at = close + 1;
+    loop {
+        let mut k = at;
+        while k < b.len() && matches!(b[k], b' ' | b'\t') {
+            k += 1;
+        }
+        if b.get(k) != Some(&b'/') {
+            break;
+        }
+        k += 1;
+        while k < b.len() && matches!(b[k], b' ' | b'\t') {
+            k += 1;
+        }
+        let q = *b.get(k)?;
+        if !matches!(q, b'\'' | b'"') {
+            return None;
+        }
+        let end = b[k + 1..].iter().position(|x| *x == q)? + k + 1;
+        let part = std::str::from_utf8(&b[k + 1..end]).ok()?;
+        path = format!(
+            "{}/{}",
+            path.trim_end_matches('/'),
+            part.trim_start_matches('/')
+        );
+        at = end + 1;
+    }
+    Some((path, at))
+}
+
+/// The path a `.method` token applied to a table constructor (`Path('d').rename(..)`,
+/// `(Path('d') / 'x').rename(..)`) or to a variable assigned exactly once from one
+/// (`p = Path('d'); p.rename(..)`) stands for. `dot` is the index of the `.`; `name` the variable
+/// before it, if the token is `name.method`.
+fn receiver_target(
+    b: &[u8],
+    mask: &[bool],
+    dot: usize,
+    name: Option<&str>,
+    c: &Calls,
+    vars: &Vars,
+    roots: &Roots,
+) -> Option<String> {
+    if let Some(name) = name {
+        let mut found: Option<String> = None;
+        let mut count = 0;
+        let mut i = 0;
+        while i < b.len() {
+            if !(mask[i] && is_ident(b[i])) {
+                i += 1;
+                continue;
+            }
+            let st = i;
+            while i < b.len() && mask[i] && is_ident(b[i]) {
+                i += 1;
+            }
+            if &b[st..i] != name.as_bytes() || (st > 0 && is_ident(b[st - 1])) {
+                continue;
+            }
+            let mut k = i;
+            while k < b.len() && matches!(b[k], b' ' | b'\t') {
+                k += 1;
+            }
+            if b.get(k) == Some(&b'=') && b.get(k + 1) != Some(&b'=') {
+                count += 1;
+                k += 1;
+                while k < b.len() && matches!(b[k], b' ' | b'\t') {
+                    k += 1;
+                }
+                found = ctor_path(b, mask, k, c, vars, roots).map(|(p, _)| p);
+            }
+        }
+        return if count == 1 { found } else { None };
+    }
+    let mut j = dot;
+    while j > 0 && matches!(b[j - 1], b' ' | b'\t') {
+        j -= 1;
+    }
+    if j == 0 || b[j - 1] != b')' {
+        return None;
+    }
+    let close = j - 1;
+    let open = match_open(b, mask, close)?;
+    // a constructor call directly: `Path('d')`
+    let mut s = open;
     while s > 0 && is_ident(b[s - 1]) {
         s -= 1;
     }
-    let ctor = std::str::from_utf8(&b[s..k]).ok()?;
-    if !c.receiver_ctors.iter().any(|x| x == ctor) {
-        return None;
+    if s < open {
+        return ctor_path(b, mask, s, c, vars, roots)
+            .filter(|(_, end)| *end == close + 1)
+            .map(|(p, _)| p);
     }
-    call_args(b, k, c, vars)
+    // a parenthesised expression: `(Path('d') / 'x')`
+    let mut k = open + 1;
+    while k < close && matches!(b[k], b' ' | b'\t') {
+        k += 1;
+    }
+    ctor_path(b, mask, k, c, vars, roots)
+        .filter(|(_, end)| b[*end..close].iter().all(|x| matches!(x, b' ' | b'\t')))
+        .map(|(p, _)| p)
 }
 
 fn is_ident(c: u8) -> bool {
@@ -1055,19 +1178,22 @@ fn scan_program(
             i += 1;
         }
         let tok = &program[start..i];
-        if c.receiver_moves.iter().any(|m| m == tok) {
-            let raw = receiver_path(b, &mask, start, c, &vars)
+        if let Some(m) = c.receiver_moves.iter().find(|m| tok.ends_with(m.as_str())) {
+            let dot = start + tok.len() - m.len();
+            let name = tok.strip_suffix(m.as_str()).filter(|n| !n.is_empty());
+            let raw = receiver_target(b, &mask, dot, name, c, &vars, roots);
+            let dest = call_args(b, i, c, &vars)
                 .and_then(|a| a.first().and_then(|a| value(&a.pieces, roots)));
             if let Some(raw) = raw {
                 let targets = [Target {
                     raw,
-                    dest: Some(None),
+                    dest: Some(dest),
                 }];
                 if let Some(r) = judge_all(&targets, cur.as_deref(), t, roots) {
                     return Some(r);
                 }
+                continue;
             }
-            continue;
         }
         let chdir = names_call(tok, &c.chdir);
         let deletes = names_call(tok, &c.delete);
@@ -1088,9 +1214,10 @@ fn scan_program(
             };
         } else if deletes || moves {
             let Some(raw) = first else { continue };
+            let dest = args.get(1).and_then(|a| value(&a.pieces, roots));
             let targets = [Target {
                 raw,
-                dest: moves.then_some(None),
+                dest: moves.then_some(dest),
             }];
             if let Some(r) = judge_all(&targets, cur.as_deref(), t, roots) {
                 return Some(r);

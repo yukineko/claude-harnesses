@@ -429,3 +429,23 @@ pub(super) fn filter_branch_ban(sub: &str, args: &[String]) -> Option<super::git
         .and_then(|(full, _)| exec_ban(&format!("{sub} {full}"), long_value(args, i)))
     })
 }
+
+/// What an alias that expanded to `refs` is refused for, beyond the state probe: the same main-ref
+/// and push refusals the unaliased command gets.
+pub(super) fn alias_refusal(refs: &[&str]) -> Option<Decision> {
+    main_ref_refusal(refs).or_else(|| git_push_refusal(refs))
+}
+
+/// A `!` alias runs a shell line: that line is judged like any other command, and a Deny of it is
+/// the verdict; otherwise the alias is the shell-alias observation.
+pub(super) fn alias_shell_probe(value: &str, op: &str, ctx: &Ctx<'_>) -> Probe {
+    let line = value.trim().trim_start_matches('!');
+    if let deny @ Decision::Deny(_) = super::analyze_shell_payload(line, 1, ctx) {
+        return Probe::Foreign(deny);
+    }
+    Probe::seen(
+        Seen::new(crate::facts::git::seen_class::ALIAS_SHELL)
+            .op(op)
+            .what(value.trim()),
+    )
+}

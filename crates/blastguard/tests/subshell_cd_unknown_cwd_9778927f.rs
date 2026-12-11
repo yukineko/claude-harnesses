@@ -246,12 +246,16 @@ fn inner_safer_dir_does_not_launder_outer_relative_ops() {
     ]);
 }
 
-/// Inner directory MORE dangerous than the outer one: still unknown after `)`.
+/// Inner directory MORE dangerous than the outer one: the subshell's `cd` does not leak, so after
+/// `)` the cwd is the outer one (the session cwd, or `/tmp`) and these are harmless: Allow.
+/// Re-anchored 2026-12-11 (was NotAllow, from an Unknown cwd after the group). The leak the old
+/// expectation guarded against is pinned the other way in `tests/bg_holes_c_red_20261211.rs`
+/// (`cd /usr && ( cd /tmp ) && rm -rf lib` is Deny).
 #[test]
-fn inner_dangerous_dir_still_unknown_after_close() {
+fn inner_dangerous_dir_does_not_leak_after_close() {
     check_all(&[
-        ("( cd /etc ) && echo x > hosts", Expect::NotAllow),
-        ("cd /tmp && (cd /usr) && rm -rf lib", Expect::NotAllow),
+        ("( cd /etc ) && echo x > hosts", Expect::Allow),
+        ("cd /tmp && (cd /usr) && rm -rf lib", Expect::Allow),
     ]);
 }
 
@@ -264,10 +268,12 @@ fn pushd_inside_subshell_makes_cwd_unknown_after_close() {
     )]);
 }
 
-/// Frozen existing behaviour.
+/// `(cd .githooks)` does not leak, so `rm pre-commit` removes `pre-commit` from the session cwd,
+/// not from `.githooks`: Allow there. Re-anchored 2026-12-11 (was NotAllow, "frozen"); with the
+/// session cwd inside `.githooks` the same rm stays Deny (`tests/bg_holes_c_red_20261211.rs`).
 #[test]
-fn frozen_githooks_subshell_cd_then_rm_is_not_allowed() {
-    check_all(&[("(cd .githooks) && rm pre-commit", Expect::NotAllow)]);
+fn githooks_subshell_cd_then_rm_is_allowed_in_a_harmless_cwd() {
+    check_all(&[("(cd .githooks) && rm pre-commit", Expect::Allow)]);
 }
 
 /// Control: a subshell WITHOUT a cwd change keeps the outer cwd.

@@ -1268,20 +1268,13 @@ fn git_state_probe_words(
     match super::fileops::write_targets::expand_alias(ctx, env, rest, idx) {
         AliasStep::None => {}
         AliasStep::Shell(value) => {
-            return Probe::seen(
-                Seen::new(sc::ALIAS_SHELL)
-                    .op(normalized_command(rest[idx]))
-                    .what(value.trim()),
-            )
+            return super::git_call::alias_shell_probe(&value, &normalized_command(rest[idx]), ctx)
         }
         AliasStep::Unsettled(why) => return Probe::seen(Seen::new(sc::ALIAS_UNSETTLED).why(why)),
         AliasStep::Expanded(words) => {
             let refs: Vec<&str> = words.iter().map(String::as_str).collect();
             let verdict = git_state_probe_words(&refs, None, env, ctx, ignore_write_ask);
-            if !verdict.is_allow() {
-                return verdict;
-            }
-            return super::git_call::git_push_refusal(&refs).map_or(Probe::Allow, Probe::Foreign);
+            return super::git_call::alias_refusal(&refs).map_or(verdict, Probe::Foreign);
         }
     }
     let sub = normalized_command(rest[idx]);

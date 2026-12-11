@@ -17,10 +17,14 @@
 //!    A determined one (`$HOME`, `X=/tmp/a && rm -rf "$X"`) is expanded by the evaluator and judged
 //!    by the ordinary rules. A variable anywhere else (`echo $X`, `cargo test $ARGS`) is Allow.
 //!    This is an explicit, bounded exception to "undeterminable is Allow".
-//! 3. **Unquoted glob** -- 「あとglobはすべて禁止したい」. An unquoted `*` `?` `[..]` `**` or
-//!    extglob in any word of any simple command is Deny. Whether a word is a glob is the parser's
-//!    word node (`WordVal::Complex(Glob)`), never a text heuristic: a quoted `'*.rs'` is a plain
-//!    string. Brace expansion keeps its existing handling.
+//! 3. **Unquoted glob** -- 「あとglobはすべて禁止したい」 was WITHDRAWN on 2026-12-11
+//!    (docs/specs/blastguard-policy.md section 0: 「引用符なしの glob の一律 Deny は取りやめ」).
+//!    What remains: an unquoted glob word is Deny only when it stands in a target position of a
+//!    writing / destroying command (`target_words`, the `TARGET_ROWS` table) AND its raw text
+//!    starts with `/`, `~` or `..`, or contains `.git`. A glob anywhere else -- a read (`ls /etc/*`,
+//!    `cat ~/.ssh/*`), or a target under the working directory (`rm build/*.o`) -- is Allow here.
+//!    Whether a word is a glob is the parser's word node (`WordVal::Complex(Glob)`), never a text
+//!    heuristic: a quoted `'*.rs'` is a plain string. Brace expansion keeps its existing handling.
 //!
 //! A line the parser cannot read is Allow for rules 2 and 3 (undeterminable is Allow); rule 1
 //! then falls back to matching the whole line as one command.

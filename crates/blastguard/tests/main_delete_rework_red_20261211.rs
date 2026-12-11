@@ -363,3 +363,106 @@ fn naming_main_or_other_repos_stays_allow() {
         ],
     );
 }
+
+/// Last pass (2026-12-11): false denials removed.
+#[test]
+fn narrow_forms_stay_allow() {
+    run(
+        "narrow-allow",
+        &[
+            (&ALL, "find {M} \\( -name '*.pyc' -o -name '*.pyo' \\) -delete", "allow"),
+            (&ALL, "find {M} -name '*.pyc' -o -name '*.pyo' -delete", "allow"),
+            (
+                &ALL,
+                "find {M} -name node_modules -prune -o -name '*.log' -print -delete",
+                "allow",
+            ),
+            (&ALL, "find {M} -regex '.*\\.orig' -delete", "allow"),
+            (&ALL, "find {M} -name '*' -delete", "deny"),
+            (&[At::Main, At::Else], "rsync -n --delete /tmp/src/ {M}/", "allow"),
+            (&[At::Main, At::Else], "rsync -avn --delete /tmp/src/ {M}/", "allow"),
+            (&[At::Main, At::Else], "rsync -a --dry-run --delete /tmp/src/ {M}/", "allow"),
+            (
+                &ALL,
+                "python3 -c \"import shutil,os; shutil.rmtree(os.path.join(os.path.expanduser('~'),'.cache','x'))\"",
+                "allow",
+            ),
+            (
+                &ALL,
+                "python3 -c \"import shutil,os; shutil.rmtree(os.path.expanduser('~') + '/.cache/x')\"",
+                "allow",
+            ),
+            (
+                &ALL,
+                "python3 -c \"import shutil,os; shutil.rmtree(os.path.join('{M}','target'))\"",
+                "allow",
+            ),
+            (
+                &ALL,
+                "python3 -c \"import shutil,pathlib; shutil.rmtree(pathlib.Path('{M}')/'target'/'debug')\"",
+                "allow",
+            ),
+            (
+                &ALL,
+                "python3 -c \"import tempfile,shutil; home=tempfile.mkdtemp(); shutil.rmtree(home)\"",
+                "allow",
+            ),
+            (
+                &ALL,
+                "python3 - <<'PY'\ns = s.replace(\"use shutil.rmtree('{M}')\", 'x')\n# shutil.rmtree('{M}')\nPY",
+                "allow",
+            ),
+            (&ALL, "cat > /tmp/python_notes.md <<'MD'\nshutil.rmtree('{M}')\nMD", "allow"),
+            (
+                &[At::Main],
+                "python3 -c \"import os,shutil; os.chdir(os.environ['X']); shutil.rmtree('docs')\"",
+                "allow",
+            ),
+        ],
+    );
+}
+
+/// Last pass: variables assigned once, `os.chdir`, `uv run`, `move`, `remove_dir`.
+#[test]
+fn simple_holes_are_deny() {
+    run(
+        "holes",
+        &[
+            (
+                &ALL,
+                "python3 -c \"import shutil; ROOT='{M}'; shutil.rmtree(ROOT)\"",
+                "deny",
+            ),
+            (
+                &ALL,
+                "node -e \"const p='{M}'; require('fs').rmSync(p,{recursive:true})\"",
+                "deny",
+            ),
+            (
+                &ALL,
+                "python3 -c \"import os,shutil; os.chdir('{M}'); shutil.rmtree('docs')\"",
+                "deny",
+            ),
+            (
+                &ALL,
+                "uv run python -c \"import shutil; shutil.rmtree('{M}')\"",
+                "deny",
+            ),
+            (
+                &ALL,
+                "uv run python - <<'PY'\nimport shutil\nshutil.rmtree('{M}')\nPY",
+                "deny",
+            ),
+            (
+                &ALL,
+                "python3 -c \"from shutil import move; move('{M}/docs','/tmp/x')\"",
+                "deny",
+            ),
+            (
+                &ALL,
+                "ruby -e \"require 'fileutils'; FileUtils.remove_dir('{M}')\"",
+                "deny",
+            ),
+        ],
+    );
+}

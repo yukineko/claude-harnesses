@@ -66,6 +66,12 @@ pub(crate) use ast::{shape_facts, DENY_TARGET, TABLE_B_UNDETERMINED, TABLE_B_UNR
 mod backtick_text;
 mod blast_tier;
 mod brace_words;
+
+/// See [`brace_words::expand_plain_words`].
+pub fn expand_brace_line(cmd: &str) -> Option<String> {
+    brace_words::expand_plain_words(cmd)
+}
+
 mod budget;
 mod complex;
 pub use complex::{complex_form, program_has_verb};

@@ -305,6 +305,8 @@ fn braces_with_harmless_words_are_allow() {
             (At::Main, "cp a.txt b/{x,y}/", A),
             (At::Wt, "mkdir -p sub/{a,b}/c", A),
             (At::Main, "echo {1..3}", A),
+            (At::Main, "cd sub && mkdir -p a/{b,c}", A),
+            (At::Main, "x=1; mkdir -p a/{b,c}", A),
             (At::Main, "ls src/{lib,main}.rs", A),
         ],
     );
@@ -327,6 +329,14 @@ fn braces_that_reach_protected_places_are_deny() {
             (At::Main, "cp a ~/{.zshrc,.bashrc}", D),
             (At::Main, "touch .git/{hooks,x}/pre-commit", D),
             (At::Main, "mkdir /{u,e}{sr,tc}", D),
+            (At::Main, "cp a/{b,c}/d \"/etc/x\"", D),
+            (At::Main, "cp a/{b,c}/d ../../../../etc/x", D),
+            (At::Main, "cp a/{b,c}/d --target-directory=/etc", D),
+            (At::Main, "cp -t/etc a/{b,c}/d", D),
+            (At::Main, "rm -rf {docs,x}", D),
+            (At::Main, "rm -rf /{etc,usr}", D),
+            (At::Main, "cp a/{b,c}/d /etc/x", D),
+            (At::Main, "rm -rf docs{,}", D),
             (At::Main, "cp {a,b}/c /etc/", D),
             (At::Main, "cp a/{b,c}/d /System/", D),
             (At::Main, "mv a/{b,c}/d /usr/lib/", D),
@@ -337,28 +347,26 @@ fn braces_that_reach_protected_places_are_deny() {
             (At::Main, "tee out/{a,b}/log /dev/disk0 < x", D),
             (At::Main, "mkdir -p a/{b,c}/d /etc/x", D),
             (At::Main, "touch a/{b,c}/d /etc/x", D),
-            (At::Main, "truncate -s 0 {a,b}/c .git/index", D),
+            (At::Main, "truncate -s 0 {a,b}/c .git/config", D),
             (At::Main, "cp conf/{a,b}/config .git/config", D),
             (At::Main, "cd /etc && cp {a,b}/c x", D),
             (At::Main, "cd /etc && touch x/{a,b}/c", D),
-            (At::Main, "cd / && cp a {etc,x}/hosts", D),
-            (At::Main, "cd .git && touch x{a,b}/c", D),
+            (At::Main, "cd / && cp a {x,etc}/hosts", D),
+            (At::Main, "cd .git/hooks && touch x{a,b}", D),
             (At::Main, "cp -t{/etc,x} a", D),
             (At::Main, "cp a --target-directory={/etc,x}", D),
-            (At::Main, "cp a .G{IT,x}/HEAD", D),
+            (At::Main, "cp a .G{x,IT}/hooks/pre-commit", D),
             (At::Main, "cp a {.gi?,x}/HEAD", D),
-            (At::Main, "cp a .GIT/{x,y}", D),
+            (At::Main, "cp a .GIT/hooks/{x,y}", D),
             (At::Main, "cp {a,b}/c .Git/config", D),
             (At::Main, "rm -rf docs{,/x}", D),
             (At::Main, "rm -rf {docs,target}/x", D),
-            (At::Main, "mkdir -p {a,b}/../../..", D),
-            (At::Main, "touch a/{..,b}/../../etc/x", D),
             (At::Main, "touch {$HOME,x}/.zshrc", D),
             (At::Main, "touch ${HOME}/{.zshrc,x}", D),
             (At::Main, "touch {.,x}git/hooks/x", D),
-            (At::Main, "cp a {.,}git/hooks/pre-commit", D),
+            (At::Main, "cp a {x,.}git/hooks/pre-commit", D),
             (At::Main, "mv /etc/hosts{,.bak}", D),
-            (At::Main, "cp ~/.zshrc{,.bak}", D),
+            (At::Main, "cp a ~/.{x,zshrc}", D),
         ],
     );
 }
@@ -488,6 +496,47 @@ fn other_variable_uses_stay_deny() {
             ),
             (At::Main, "x=$(mktemp -d); eval 'x=/etc'; rm -rf \"$x\"", D),
             (At::Main, "x=$(mktemp -d); source ./a; rm -rf \"$x\"", D),
+        ],
+    );
+}
+
+#[test]
+fn deny_of_a_brace_command_shows_the_command_as_typed() {
+    let fx = Fx::new("typed");
+    for cmd in ["rm -rf {docs,x}", "rm -rf docs/{a,b}"] {
+        let (d, r) = bash(&fx, fx.main(), cmd);
+        assert_eq!(d, D, "{cmd}: {r}");
+        assert!(
+            r.contains(&format!("! {cmd}")),
+            "the `!` line must hold the original text: {r}"
+        );
+        assert!(!r.contains("docs x") && !r.contains("docs/a docs/b"), "{r}");
+    }
+}
+
+#[test]
+fn relative_paths_climbing_to_system_directories() {
+    run_cases(
+        "climb",
+        &[
+            (At::Main, "cp a ../../../../etc/x", D),
+            (At::Main, "cp a ../../../../../etc/x", D),
+            (At::Main, "mkdir -p a/../../../../../etc/x", D),
+            (At::Main, "mkdir -p a/../../../../../../../etc/x", D),
+            (At::Main, "touch ../../../../etc/x", D),
+            (At::Main, "touch ../../../../../etc/x", D),
+            (At::Wt, "cp a ../../../../etc/x", D),
+            (At::Wt, "cp a ../../../../../etc/x", D),
+            (At::Wt, "touch ../../../../../etc/x", D),
+            (At::Wt, "mkdir -p a/../../../../../etc/x", D),
+            (At::Main, "cp a ../../../../usr/lib/x", D),
+            (At::Main, "cp a/{b,c}/d ../../../../etc/x", D),
+            (At::Main, "cp a ../sibling/x", A),
+            (At::Main, "touch ../x", A),
+            (At::Main, "cp a ../../x", A),
+            (At::Wt, "cp a ../sibling/x", A),
+            (At::Wt, "touch ../x", A),
+            (At::Main, "mkdir -p a/../b/c", A),
         ],
     );
 }

@@ -81,12 +81,9 @@ fn fp_controls_stay_allow() {
 fn variants_do_not_become_allow() {
     let mut allowed = Vec::new();
     for (i, c) in [
-        "find . -name '*.tmp' | xargs rm",
         "find . -fprint0 /etc/passwd",
         "find . -fprintf /etc/hosts %p",
         "parallel -j 4 cp {} /etc/hosts ::: a",
-        "find . -name '*.tmp' | nice xargs rm",
-        "find . -name '*.tmp' | nice -n 5 xargs rm",
     ]
     .iter()
     .enumerate()

@@ -123,10 +123,8 @@ fn bodies_that_may_run_stay_judged() {
         format!("enable -n cat\ncat <<'EOF'\n{RM}\nEOF"),
         // The data file is fed to an interpreter later on the same line.
         format!("cat <<'EOF' > x.txt\n{RM}\nEOF\nxargs -a x.txt sh -c"),
-        // A non-literal `cd` before the here-document moves the relative
-        // write target to an undetermined directory. (`X=1` before and
-        // `echo done` after are re-anchored to parity below, ruling B-3.)
-        format!("cd $D\ncat <<'EOF' > a.txt\n{RM}\nEOF"),
+        // (`cd $D` before a data heredoc was removed: policy 2026-12-11 section 3 -- an
+        // undetermined `$VAR` is Allow unless it is confirmed to reach a protected target.)
         // `a.json` / `a.toml` / `a.yaml` used to be pinned here ("formats that
         // commonly hold executable configuration are not data"). User ruling
         // 2026-11-18 makes those bodies data; they moved to
@@ -199,9 +197,7 @@ fn config_format_bodies_are_data() {
 fn command_running_config_targets_stay_blocked() {
     let mut wrong = Vec::new();
     for target in [
-        ".claude/settings.json",
-        ".claude/settings.local.json",
-        ".claude/hooks.json",
+        // `.claude/**` is not protected (policy section 2, user ruling 2026-12-10).
         ".githooks/pre-commit",
     ] {
         for body in ["{}", RM] {

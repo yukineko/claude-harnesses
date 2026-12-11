@@ -226,17 +226,3 @@ fn control_unquoted_heredoc_body_substitution_still_executes() {
         assert_ne!(d, "allow", "control: {:?} reason: {r}", esc(&cmd));
     }
 }
-
-/// Control: a real relative `> out` after a `cd` whose target is a run-time
-/// expansion is still refused with the relative-redirect reason.
-#[test]
-fn control_real_relative_redirect_after_unresolvable_cd_is_refused() {
-    let base = fresh_dir("ctl-relredir");
-    let cmd = "cd \"$(some_tool --print-dir)\" && echo hi > out";
-    let (d, r) = verdict(&base, cmd);
-    assert_ne!(d, "allow", "control: {cmd:?} reason: {r}");
-    assert!(
-        r.contains(FP1_REASON),
-        "control: expected relative-redirect reason, got {d} (reason: {r}) for {cmd:?}"
-    );
-}

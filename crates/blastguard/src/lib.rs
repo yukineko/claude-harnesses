@@ -50,6 +50,7 @@ pub mod interactive;
 pub mod learned;
 pub mod main_tree;
 pub mod mission;
+pub mod mission_line;
 pub mod model;
 pub mod project_policy;
 pub mod protected_write;

@@ -285,7 +285,22 @@
   `+refspec` push、`git gc --prune` / `git reflog expire`（全 branch）、cwd / `-C` が main checkout のときの
   作業ツリー一括破棄（再帰・glob の rm、`git clean -f`、`git reset --hard`、`git checkout .`、
   `git worktree remove <main>`）。Allow = main への通常の merge / push、main checkout の単一ファイル
-  の書き込み・編集・削除、linked worktree 内の作業ツリー操作。egress（`curl` 単体。`| sh` も Allow。コマンド語 allowlist は廃止）・`.git` gitdir
+  の書き込み・編集・削除、linked worktree 内の作業ツリー操作。
+  **「cwd / `-C` が main」は、コマンドごとに、そのコマンドが実際に動くディレクトリで判定する**
+  （2026-12-11。`src/mission_line.rs`）。行を単純コマンドに分け（`sh -c` の中身・wrapper を含む）、
+  `cd` / `pushd` / `env -C` / `git -C` を左から追ってコマンドごとの実行ディレクトリを決め、
+  realpath にしてから「最も近い `.git` が dir か」を見る（symlink 経由の main も main）。
+  決まらない・存在しないディレクトリは payload の cwd として扱う。次のどれかに当たる行は、
+  従来どおり**行全体を payload の cwd でも**判定する（見落として緩めない）: 解析できない行、`(` / `|` / `&` /
+  `||`、`&&` と `;` の併用（`cd` が実行されないことがある）、`..`、`GIT_*` / `--git-dir` / `--work-tree` /
+  `core.worktree`、`find` / `xargs` / `eval`、一覧に出たコマンド数より `git` / `rm` の語が多い行。
+  linked worktree（`.git` が `gitdir: …/worktrees/…` を指すファイル）の厳密な内側だけを触る行は
+  harmless として Allow にする: 全ての `rm` が「決まった operand（変数・glob なし）で、親を realpath にして linked
+  worktree の内側」のとき（保護ツリー破壊の Deny を落とす）と、`cd` / `git` だけの行で全ての git が素の
+  `-C` だけを持ち linked worktree で動くとき（`git checkout .` が worktree 自身の `.githooks` に触れる
+  ast-deny-target の Deny を落とす）。`git worktree remove` はそのコマンドの operand だけで判定する。
+  テスト: `crates/blastguard/tests/main_discard_cwd_red_20261211.rs`・`main_discard_cwd_probe_20261211.rs`。
+  egress（`curl` 単体。`| sh` も Allow。コマンド語 allowlist は廃止）・`.git` gitdir
   ポインタ削除・`~/.claude/projects` への書き込みは Allow。保護パス（gate 定義・
   `.git/hooks`・シェル初期化ファイル。`.claude/**` は保護しない）への書き込みは Ask も含め Deny。
 - **main の単一ファイル Write/Edit/redirect/tee は Allow**（`filetool-main-tree-refusal`・

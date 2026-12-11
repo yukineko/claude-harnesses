@@ -1046,6 +1046,7 @@ fn rejudge_commands(
         return decision;
     }
     let scope = session_scope(input, driver);
+    let line = blastguard::mission_line::LineCtx::new(cmd, &input.cwd);
     let started = std::time::Instant::now();
     for piece in pieces {
         if piece == blastguard::project_policy::PIECES_OVERFLOW {
@@ -1072,7 +1073,7 @@ fn rejudge_commands(
                     .to_string(),
             );
         };
-        let resolved = blastguard::mission::apply_piece(d, Some(&piece), &input.cwd);
+        let resolved = blastguard::mission::apply_piece(d, Some(&piece), &line);
         // A piece that reads a variable depends on a binding earlier on the line: its
         // "undetermined variable" Deny is the whole line's to give; any other Deny stands.
         if let Decision::Deny(reason) = &resolved {

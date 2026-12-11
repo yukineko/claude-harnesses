@@ -112,6 +112,51 @@ fn check_line(cmd: &str, cwd: Option<String>, t: &Table, depth: usize) -> Option
     None
 }
 
+/// One simple command of a line, with the directory it runs in (`None`: not determined).
+/// `words` are the determined words of the command (an undetermined word is `$?`).
+pub(crate) struct DirCmd {
+    pub words: Vec<String>,
+    pub dir: Option<String>,
+}
+
+/// Every simple command of `cmd` (wrapper views and literal `sh -c` scripts included) with the
+/// directory it runs in, tracked left to right as `check_line` does (flat: a `( ... )` group
+/// is not scoped, and a `cd` is assumed to run). `None`: the line cannot be read.
+pub(crate) fn commands_with_dirs(cmd: &str, cwd: Option<&str>) -> Option<Vec<DirCmd>> {
+    let mut out = Vec::new();
+    collect_dirs(cmd, cwd.map(str::to_string), 0, &mut out)?;
+    Some(out)
+}
+
+fn collect_dirs(cmd: &str, cwd: Option<String>, depth: usize, out: &mut Vec<DirCmd>) -> Option<()> {
+    let env = hook_env(cwd.as_deref().unwrap_or(""));
+    let cmds = policy_commands(cmd, &env).ok()?;
+    let mut dir = cwd;
+    for c in &cmds {
+        let vs = views(&c.argv);
+        let mut view_dir = dir.clone();
+        for (i, v) in vs.iter().enumerate() {
+            if i > 0 {
+                view_dir = after_wrapper(vs[i - 1], v, view_dir);
+            }
+            out.push(DirCmd {
+                words: v
+                    .iter()
+                    .map(|w| known(w).unwrap_or("$?").to_string())
+                    .collect(),
+                dir: view_dir.clone(),
+            });
+            if depth < MAX_SHELL_C_DEPTH {
+                if let Some(script) = shell_c_script(v) {
+                    collect_dirs(&script, view_dir.clone(), depth + 1, out)?;
+                }
+            }
+        }
+        dir = after_cd(&c.argv, dir);
+    }
+    Some(())
+}
+
 /// The directory a command runs in after the wrapper words `outer[..outer.len() - inner.len()]`
 /// (only when `inner` is the tail of `outer`): `env -C DIR` / `--chdir DIR` moves it.
 fn after_wrapper(outer: &[WordVal], inner: &[WordVal], dir: Option<String>) -> Option<String> {

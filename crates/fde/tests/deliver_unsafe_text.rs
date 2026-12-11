@@ -689,6 +689,168 @@ fn requirement_ids_that_markdown_would_interpret_stay_inert() {
     }
 }
 
+// ------------------------------------------------------------ round 3: value extent
+
+/// A secret name followed by `=`, `:` (or white space after `--name`) starts a
+/// value; when its end is not certain everything to the end of the command is
+/// one `[REDACTED]`. Secrets are zero-padded so none is a prefix of another.
+#[test]
+fn no_part_of_a_secret_survives_whatever_the_quoting() {
+    let cases: [(&str, &str, &str); 12] = [
+        (
+            "wget --header=\"Authorization: Bearer S3cr01\" u",
+            "S3cr01",
+            "Authorization",
+        ),
+        ("curl --header='X-Api-Key: S3cr02'", "S3cr02", "X-Api-Key"),
+        (
+            "curl -H \"Authorization: ApiKey S3cr03\"",
+            "S3cr03",
+            "Authorization",
+        ),
+        ("curl --token \\\nS3cr04", "S3cr04", "--token"),
+        ("echo 'TOKEN=a S3cr05'", "S3cr05", "TOKEN"),
+        ("echo 'password=ab;S3cr06'", "S3cr06", "password"),
+        ("echo TOKEN=\"a\\\"S3cr07\"", "S3cr07", "TOKEN"),
+        ("echo '{\"password\":\"S3cr08\"}'", "S3cr08", "password"),
+        ("curl -H X-Api-Key:S3cr09 u", "S3cr09", "X-Api-Key"),
+        (
+            "curl -H Authorization:Bearer S3cr10",
+            "S3cr10",
+            "Authorization",
+        ),
+        ("curl -d user[password]=S3cr11", "S3cr11", "password"),
+        ("echo TOKEN=$(echo S3cr12)", "S3cr12", "TOKEN"),
+    ];
+    let all: Vec<(&str, i64)> = cases.iter().map(|(c, _, _)| (*c, 1)).collect();
+    let fx = fixture("s", &["a"], &all);
+    let d = deliver_all(&fx, &[]);
+    let cs = cells(&d);
+    let mut problems: Vec<String> = Vec::new();
+    for (cmd, secret, name) in cases {
+        for (doc, text) in d.all() {
+            if text.contains(secret) {
+                problems.push(format!("{doc}: secret {secret:?} of {cmd:?} survived"));
+            }
+        }
+        let first = cmd.split_whitespace().next().unwrap();
+        let shown = cs
+            .iter()
+            .any(|c| c.contains(name) && c.starts_with(first) && c.contains("[REDACTED]"));
+        if !shown {
+            problems.push(format!(
+                "{cmd:?}: no cell keeps the name {name:?} and shows [REDACTED]"
+            ));
+        }
+    }
+    assert!(
+        problems.is_empty(),
+        "{} problem(s):\n{}",
+        problems.len(),
+        problems.join("\n")
+    );
+    let s = section(&d.report_md, "2.");
+    assert_eq!(
+        count_on(&s, &["伏せ字"]),
+        2 * cases.len() as u64,
+        "RED and GREEN record of each command"
+    );
+}
+
+/// Control: names that merely look similar, and plain values, stay as they are.
+#[test]
+fn look_alike_names_and_plain_values_are_untouched_and_plain_values_are_replaced_alone() {
+    let keep = [
+        "echo author=bob",
+        "go test --test tokenizer_x",
+        "echo a==b",
+        "echo test_value=1",
+        "echo auth=1",
+    ];
+    let mut all: Vec<(&str, i64)> = keep.iter().map(|c| (*c, 1)).collect();
+    all.push(("make API_KEY=S3cr20 all", 1));
+    all.push(("curl --token S3cr21 -v", 1));
+    let fx = fixture("s", &["a"], &all);
+    let d = deliver_all(&fx, &[]);
+    let cs = cells(&d);
+    for k in keep {
+        assert!(
+            cs.iter().any(|c| c == k),
+            "{k:?} must be kept verbatim; got {cs:?}"
+        );
+    }
+    assert!(
+        cs.iter().any(|c| c == "make API_KEY=[REDACTED] all"),
+        "plain value replaced alone: {cs:?}"
+    );
+    assert!(
+        cs.iter().any(|c| c == "curl --token [REDACTED] -v"),
+        "plain value replaced alone: {cs:?}"
+    );
+    for (doc, text) in d.all() {
+        assert!(
+            !text.contains("S3cr20") && !text.contains("S3cr21"),
+            "{doc}: secret left"
+        );
+    }
+    assert_eq!(count_on(&section(&d.report_md, "2."), &["伏せ字"]), 4);
+}
+
+/// Only ABSOLUTE home paths are paths: `src/home/..` and URLs are not.
+#[test]
+fn relative_home_like_segments_and_urls_are_not_replaced_but_a_glued_flag_path_is() {
+    let cmds = [
+        "jest src/home/login.test.ts",
+        "jest src/home/logout.test.ts",
+        "curl https://host/home/index.html",
+        "curl https://host/Users/index.html",
+        "gcc -I/Users/alice/inc main.c",
+    ];
+    let all: Vec<(&str, i64)> = cmds.iter().map(|c| (*c, 1)).collect();
+    let fx = fixture(
+        "see src/home/login.test.ts",
+        &["open https://host/home/index.html"],
+        &all,
+    );
+    let d = deliver_all(&fx, &[]);
+    let cs = cells(&d);
+    for k in &cmds[..4] {
+        assert!(
+            cs.iter().any(|c| c == k),
+            "{k:?} is not an absolute home path and must stay; got {cs:?}"
+        );
+    }
+    assert!(
+        cs.iter().any(|c| c == "gcc -I~/inc main.c"),
+        "a path glued to a flag is still replaced; got {cs:?}"
+    );
+    assert!(!cs.iter().any(|c| c.contains("/Users/alice")));
+    assert!(
+        d.spec_md.contains("src/home/login.test.ts")
+            && d.spec_md.contains("https://host/home/index.html"),
+        "{}",
+        d.spec_md
+    );
+}
+
+/// The URL password form takes ASCII only: prose that merely contains `://..:..@` shapes survives.
+#[test]
+fn japanese_prose_with_a_url_and_an_address_keeps_every_character() {
+    let text = "http://localhost:3000に接続し、user@example.comへ送る";
+    let fx = fixture(text, &[text], &[("plain command", 1)]);
+    let d = deliver_all(&fx, &[]);
+    assert!(
+        d.spec_md.matches(text).count() >= 2,
+        "requirement text and criterion are kept verbatim:\n{}",
+        d.spec_md
+    );
+    assert!(
+        !d.spec_md.contains("[REDACTED]"),
+        "nothing to redact here:\n{}",
+        d.spec_md
+    );
+}
+
 /// Control (passes today): every hostile ledger above is accepted by the installed report.
 #[test]
 fn control_hostile_fixtures_are_accepted_by_the_installed_report() {

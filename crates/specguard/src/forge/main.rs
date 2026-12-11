@@ -102,6 +102,12 @@ const EXIT_BAD_DRAFT_BODY: u8 = 11;
 /// (backlog eb93be49, user ruling 2026-10-22: no test, no ticket — never a
 /// silent success). Add/fix the repro test, commit it, then `specforge queue`.
 const EXIT_REQUIREMENTS_UNFILED: u8 = 12;
+/// `draft` wrote NO spec because rigor was not met: the agent reported
+/// `rigor:fail` / `needs_user`, or claimed `rigor:pass` and the harness's
+/// contract check rejected it. A sentinel is raised and the human is pulled in.
+/// Distinct from 0 so a caller (e.g. an autonomous run) never reads "no draft
+/// exists" as success; it is not an agent/IO failure either (4/10/11).
+const EXIT_RIGOR_SHORTFALL: u8 = 13;
 
 #[derive(Parser)]
 #[command(
@@ -410,7 +416,7 @@ fn draft(l: &Loaded, id: &str, title: &str, req: Option<&Path>, canon: &[String]
 
     // Escalation path (insufficiency §5.2 / conflict §5.1): the agent could not
     // rigorously specify. Do NOT fabricate a draft — raise a sentinel and pull
-    // the human in. This is a *successful* HOTL outcome (exit 0).
+    // the human in. No spec is written, so this exits EXIT_RIGOR_SHORTFALL (13), not 0.
     if !parsed.rigor_pass || parsed.needs_user {
         write_sentinel(l, id, &parsed.summary, &parsed.body)?;
         println!(
@@ -418,7 +424,7 @@ fn draft(l: &Loaded, id: &str, title: &str, req: Option<&Path>, canon: &[String]
             sentinel_path(l).display(),
             parsed.summary
         );
-        return Ok(EXIT_OK);
+        return Ok(EXIT_RIGOR_SHORTFALL);
     }
 
     // Rigor claimed pass: parse the requirement TOML the agent emitted.
@@ -469,7 +475,7 @@ fn draft(l: &Loaded, id: &str, title: &str, req: Option<&Path>, canon: &[String]
         for v in &violations {
             println!("  - {v}");
         }
-        return Ok(EXIT_OK);
+        return Ok(EXIT_RIGOR_SHORTFALL);
     }
 
     let path = write_spec(l, id, &spec)?;

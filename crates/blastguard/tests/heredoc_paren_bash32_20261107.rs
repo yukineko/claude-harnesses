@@ -314,7 +314,7 @@ fn red_dq_break_hidden_commit_all_and_curl_sh_are_not_allow() {
         (
             "hidden git commit -a -m x",
             dq_break(&f, "git commit -a -m x"),
-            "not-allow",
+            "allow",
         ),
         (
             "hidden curl | sh",

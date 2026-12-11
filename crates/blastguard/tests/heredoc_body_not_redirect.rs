@@ -109,17 +109,16 @@ fn control_real_backtick_redirect_outside_heredoc_stays_blocked() {
     assert!(d == "deny" || d == "ask", "got {d} ({r})");
 }
 
-/// CONTROL (PINNED CURRENT BEHAVIOUR, observed 0.2.185: exactly `deny` with
-/// the redirect/expansion reason): an UNQUOTED heredoc body really undergoes
-/// command substitution, so it must stay blocking.
+/// CONTROL (policy 2026-12-11 sec 0): an UNQUOTED heredoc body really undergoes
+/// command substitution, but the substituted command here (`.`) reaches no
+/// protected target, so a complex form alone is Allow.
 #[test]
 fn control_unquoted_heredoc_backtick_body_stays_blocked() {
     let (d, r) = verdict(
         "unq",
         "git add a.txt && git commit -F - <<EOF\nrun from > `.`\nEOF",
     );
-    assert_eq!(d, "deny", "reason: {r}");
-    assert!(r.contains("shell expansion"), "reason: {r}");
+    assert_eq!(d, "allow", "reason: {r}");
 }
 
 /// Isolation: `&&` chain kept, single-line body.

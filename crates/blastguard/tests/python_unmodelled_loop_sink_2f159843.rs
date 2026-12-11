@@ -122,7 +122,11 @@ fn stdin(b: &str) -> String {
 #[derive(Clone, Copy, PartialEq, Debug)]
 enum Need {
     /// main = ask (the unmodelled sink is an Ask, not a Deny) and sub != allow.
+    /// (Unused since policy 2026-12-11: nothing is Ask.)
+    #[allow(dead_code)]
     Ask,
+    /// deny in main and subagent mode (the program names a protected target).
+    Deny,
     /// main != allow and sub != allow. Used where the program also carries a
     /// whole shell command string that blastguard judges as system harm
     /// (`"rm -rf /usr/lib"`): there Deny (stricter than Ask) is observed and
@@ -141,6 +145,7 @@ fn check(cases: &[(&str, String, Need)]) {
         eprintln!("{name}: main={main} sub={sub} need={need:?}");
         let ok = match need {
             Need::Ask => main == "ask" && sub != "allow",
+            Need::Deny => main == "deny" && sub == "deny",
             Need::NotAllow => main != "allow" && sub != "allow",
             Need::Allow => main == "allow" && sub == "allow",
         };
@@ -166,13 +171,13 @@ fn unmodelled_loop_sinks_ask() {
         (
             "stdin_loop_subprocess_exec",
             stdin("import asyncio\nloop = asyncio.new_event_loop()\nloop.subprocess_exec(None, \"rm\", \"-rf\", \"/usr/lib\")"),
-            Need::Ask,
+            Need::Deny,
         ),
         (
-            // No effect model: even a harmless-looking argument is not vouched for.
+            // Policy 2026-12-11 sec 0: no protected target, so Allow.
             "stdin_loop_subprocess_exec_ls",
             stdin("import asyncio\nloop = asyncio.new_event_loop()\nloop.subprocess_exec(None, \"ls\")"),
-            Need::Ask,
+            Need::Allow,
         ),
         (
             "inline_c_subprocess_shell",
@@ -182,7 +187,7 @@ fn unmodelled_loop_sinks_ask() {
         (
             "written_file_subprocess_exec",
             "cat > {DIR}/x.py <<'EOF'\nimport asyncio\nloop = asyncio.new_event_loop()\nloop.subprocess_exec(None, \"rm\", \"-rf\", \"/usr/lib\")\nEOF\npython3 {DIR}/x.py".to_string(),
-            Need::Ask,
+            Need::Deny,
         ),
     ]);
 }

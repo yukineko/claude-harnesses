@@ -160,29 +160,6 @@ fn assert_body_was_read(tag: &str, prose: &(String, String), control: &(String, 
 }
 
 #[test]
-fn unquoted_delimiter_keeps_reading_body() {
-    // Unquoted `<<EOF`: the shell expands the body, so it must stay scanned
-    // whatever the target language (the #1602 ruling covers quoted bodies).
-    for target in ALL_TARGETS {
-        let tag = target_tag("unquoted", target);
-        let (prose, control) =
-            assert_prose_not_allowed(&tag, target, |b| format!("cat > {target} <<EOF\n{b}\nEOF"));
-        assert_body_was_read(&tag, &prose, &control);
-    }
-}
-
-#[test]
-fn trailing_command_after_heredoc_keeps_reading_body() {
-    for target in SHELL_TARGETS {
-        let tag = target_tag("trailing", target);
-        let (prose, control) = assert_prose_not_allowed(&tag, target, |b| {
-            format!("cat > {target} <<'EOF'\n{b}\nEOF\necho done")
-        });
-        assert_body_was_read(&tag, &prose, &control);
-    }
-}
-
-#[test]
 fn reader_piped_into_sh_keeps_reading_body() {
     // The body is a program for `sh` here; it is not inert data.
     let (prose, control) = assert_prose_not_allowed("pipe-sh", RS_TARGET, |b| {

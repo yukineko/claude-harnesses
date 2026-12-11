@@ -68,9 +68,8 @@ fn f1_signal_dash_one_with_runtime_pid_is_ask_not_deny() {
             "kill -1 \"$(cat /var/run/nginx.pid)\"",
             "bash -c \"kill -1 \\\"\\$(cat app.pid)\\\"\"",
         ],
-        // varexp ban (user ruling 2026-12-01, harness_core::shellexp) supersedes:
-        // both commands carry `$(...)`, denied at the hook entrance (was: ask).
-        "deny",
+        // Policy 2026-12-11 sec 0: `kill -1 <runtime pid>` names no protected target.
+        "allow",
     );
 }
 
@@ -101,19 +100,18 @@ fn f2_controls_probe_signal_stays_allow() {
             "kill -0 $PPID",
             "kill -0 \"$pid\"",
         ],
-        // varexp ban (user ruling 2026-12-01, harness_core::shellexp) supersedes:
-        // every form carries a `$` expansion, denied at the hook entrance (was: allow).
-        "deny",
+        // Policy 2026-12-11 sec 0: a `$` pid operand is not a protected target.
+        "allow",
     );
 }
 
 /// User ruling 2026-12-01: an unquoted general variable after `-0` may word-split into
 /// `-s 9` (bash re-reads options after the signal), so the signal is undetermined: Ask.
-/// varexp ban (user ruling 2026-12-01, harness_core::shellexp) supersedes: the
-/// hook entrance denies any such expansion (was: ask).
+/// Policy 2026-12-11 sec 0 supersedes: no literal pid -1 and no protected
+/// target, so these are Allow.
 #[test]
 fn f2_unquoted_general_variable_after_signal_zero_is_ask() {
-    check(&["kill -0 $pid", "kill -0 ${pid}"], "deny");
+    check(&["kill -0 $pid", "kill -0 ${pid}"], "allow");
 }
 
 /// F3: the deny reason itself carries SYSTEM_HARM_MARK (so prefixed/suffixed reasons
@@ -177,9 +175,8 @@ fn n2_multiword_quoted_expansion_after_signal_zero_is_ask() {
             "kill -0 \"${a[@]}\"",
             "kill -0 \"${a[*]}\"",
         ],
-        // varexp ban (user ruling 2026-12-01, harness_core::shellexp) supersedes:
-        // all carry `$` expansions, denied at the hook entrance (was: ask).
-        "deny",
+        // Policy 2026-12-11 sec 0: no literal pid -1, no protected target.
+        "allow",
     );
 }
 
@@ -188,13 +185,12 @@ fn n2_multiword_quoted_expansion_after_signal_zero_is_ask() {
 #[test]
 fn n3_quoted_runtime_word_followed_by_words() {
     check(&["kill -0 \"$a\" 9 -1", "kill -0 \"$a\" \"$b\" -1"], "deny");
-    // varexp ban (user ruling 2026-12-01, harness_core::shellexp) supersedes:
-    // these carry `$` expansions, denied at the hook entrance (was: ask / allow).
+    // Policy 2026-12-11 sec 0: no literal pid -1 here, no protected target.
     check(
         &["kill -0 \"$a\" \"$b\" \"$c\"", "kill -0 \"$a\" \"$b\""],
-        "deny",
+        "allow",
     );
-    check(&["kill -0 \"$pid\"", "kill -0 $$"], "deny");
+    check(&["kill -0 \"$pid\"", "kill -0 $$"], "allow");
 }
 
 /// Brace group is a reserved word, not a glob: `{ kill ...; }` is judged like `kill ...`.

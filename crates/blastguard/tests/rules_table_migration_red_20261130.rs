@@ -117,11 +117,10 @@ fn behaviour_empty_ack_pager_is_allow_nonempty_is_not() {
             "allow",
             "empty ACK_PAGER verdict changed (subagent={subagent})"
         );
+        // Policy 2026-12-11 sec 0: a plain (non-complex) line that reads a
+        // protected file and writes nothing is Allow.
         let d = decide("ACK_PAGER=sh ack pat .githooks/pre-commit", &home, subagent);
-        assert!(
-            d == "ask" || d == "deny",
-            "ACK_PAGER=sh must not allow, got {d}"
-        );
+        assert_eq!(d, "allow", "ACK_PAGER=sh verdict (subagent={subagent})");
     }
 }
 

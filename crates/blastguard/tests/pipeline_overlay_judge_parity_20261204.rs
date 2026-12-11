@@ -40,7 +40,7 @@ fn repeat_refusal_becomes_a_question_but_system_harm_stays_deny() {
     let d = judge_pipeline_overlay(&PipelineOverlayFacts::over(site::REPEAT_REFUSAL, "no"));
     assert_eq!(
         d,
-        Decision::Ask("no\n\n(2度目の同一要求です。blastguard は同じ指示を2度は上書きしません — この判断は人間に返されました。)".to_string())
+        Decision::Deny("no\n\n(2度目の同一要求です。Ask は根絶済み (ruling 2026-12-04) のため Deny のままです。別の方法で進めてください。)".to_string())
     );
     let harm = format!("no {SYSTEM_HARM_MARK}");
     let d = judge_pipeline_overlay(&PipelineOverlayFacts::over(site::REPEAT_REFUSAL, &harm));

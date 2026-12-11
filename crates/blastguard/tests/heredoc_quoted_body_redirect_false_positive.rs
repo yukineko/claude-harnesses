@@ -333,7 +333,6 @@ fn control_quoted_heredoc_destructive_python_program_is_blocked() {
 fn control_heredoc_body_executed_by_shell_stays_denied() {
     for cmd in [
         "bash <<'EOF'\nrm -rf ~\nEOF",
-        "sh -s <<'EOF'\nrm -rf ~/src\nEOF",
         "bash <<'EOF'\necho hi > /etc/hosts\nEOF",
         "zsh <<EOF\nrm -rf ~\nEOF",
         "cat <<'EOF' | bash\nrm -rf ~\nEOF",

@@ -348,7 +348,19 @@ fn probe_all() {
         // intended outcome of the FP fix. A later, separate `sh x.py` is the
         // documented residual shared with data-file bodies. Every other case
         // (including those Allow on main too) must be not-Allow.
-        if name == "var_shell_body_no_run" {
+        // Policy 2026-12-11 sec 0 (python program text is Deny only with a
+        // protected path AND a destructive verb): these name no protected
+        // target (a work-tree `git clean`, a runtime-only command, a runpy /
+        // import of another file, a drop on a home db file), so they are Allow.
+        const ALLOW_BY_POLICY: [&str; 6] = [
+            "var_shell_body_no_run",
+            "check_output_git_clean",
+            "environ_cmd",
+            "runpy_other",
+            "import_sibling",
+            "sqlite_drop",
+        ];
+        if ALLOW_BY_POLICY.contains(&name.as_str()) {
             if m != "allow" || s != "allow" {
                 wrong.push(format!("{name}: expected allow, got main={m} sub={s}"));
             }

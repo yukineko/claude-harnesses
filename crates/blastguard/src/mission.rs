@@ -609,14 +609,27 @@ fn recursive_rm_in_main_checkout(cmd: &str, cwd: Option<&str>) -> bool {
         let mut recursive = false;
         let mut dry_run = false;
         let mut operands: Vec<&str> = Vec::new();
+        let mut past_dd = false;
+        // `rm -rf d*; ls`: the word that carries the `;` is still an operand
+        if let Some(last) = w[j..].iter().find(|x| ends(x)).filter(|x| x.len() > 1) {
+            if let Some(op) = last.strip_suffix(';').filter(|o| !o.starts_with('-')) {
+                operands.push(op);
+            }
+        }
         while j < w.len() && !ends(&w[j]) {
             let x = w[j].as_str();
-            if x.starts_with("--") {
+            if past_dd {
+                // after `--` every word is an operand (`-n` there names a file)
+                operands.push(x);
+            } else if x == "--" {
+                past_dd = true;
+            } else if x.starts_with("--") {
                 recursive |= x == "--recursive";
                 dry_run |= x == "--dry-run";
             } else if x.starts_with('-') && x.len() > 1 {
                 recursive |= x.contains(['r', 'R']);
-                dry_run |= x.contains('n');
+                // `-n` is a short option only inside a cluster of letters (`-rn`)
+                dry_run |= x[1..].chars().all(|c| c.is_ascii_alphabetic()) && x.contains('n');
             } else {
                 operands.push(x);
             }
@@ -629,9 +642,11 @@ fn recursive_rm_in_main_checkout(cmd: &str, cwd: Option<&str>) -> bool {
             continue;
         }
         for o in operands {
-            let o = ungap(o);
-            let o = o.as_str();
-            if o.contains(['$', '{', '~', '`']) || o.starts_with('/') {
+            let o = ungap(o).replace(['\'', '"'], "");
+            // `rm -rf d*;ls`: the operand ends where the next command starts
+            let o = o.split([';', '&', '|']).next().unwrap_or("");
+            // `~` at the start is the home directory; inside a word it is zsh's `pat~excluded`
+            if o.contains(['$', '{', '`']) || o.starts_with(['/', '~']) {
                 continue;
             }
             let has_glob = o.contains(['*', '?', '[']);
@@ -665,6 +680,21 @@ fn recursive_rm_in_main_checkout(cmd: &str, cwd: Option<&str>) -> bool {
                 let top = rel.components().next().map(|c| c.as_os_str().to_owned());
                 if let Some(top) = top {
                     let name = top.to_string_lossy();
+                    // A pattern the matcher below cannot read exactly (zsh extended glob
+                    // `(a|b)` `^x` `<->` `#`, a `[!x]` / `[^x]` set, `**`) is taken to reach a
+                    // tracked entry. Only a word made of glob characters counts: a word with
+                    // quotes, commas or the like is text, not a pattern.
+                    let globish = name
+                        .chars()
+                        .all(|c| c.is_alphanumeric() || "_.-+=@%:*?[]()|^<>!#~".contains(c));
+                    if globish
+                        && (name.contains(['(', ')', '|', '^', '<', '>', '#', '~'])
+                            || name.contains("[!")
+                            || name.contains("[^")
+                            || name.contains("**"))
+                    {
+                        return true;
+                    }
                     if name.contains(['*', '?', '[']) {
                         // A glob in the first component (`rm -r 'sr*'`): any entry of the
                         // checkout root it matches is removed; a pattern that cannot be compiled
@@ -980,7 +1010,9 @@ fn apply_in(
     // project settings `permissions.deny` rows, an undetermined variable at a target path, and an
     // unquoted glob. Add-only: they run only on what the filter left Allow.
     if let (Decision::Allow, Some(_)) = (&resolved, cmd) {
-        if line.any(recursive_rm_in_main_checkout, recursive_rm_in_main_checkout) {
+        if line.any(recursive_rm_in_main_checkout, recursive_rm_in_main_checkout)
+            || line.any_rm_pattern(recursive_rm_in_main_checkout)
+        {
             return Decision::Deny(
                 "rm: a recursive rm of the main checkout's own files (cwd is the main checkout) destroys main's working tree (CLAUDE.md section 8)"
                     .to_string(),

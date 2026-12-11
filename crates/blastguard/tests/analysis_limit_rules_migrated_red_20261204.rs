@@ -608,12 +608,7 @@ fn behaviour_rows() -> Vec<(String, V)> {
     vec![
         ("$FOO x".to_string(), V::Ask),
         // re-anchored: 14dbb422 size-weighted budget; Ask->Deny is restrictive, ruling 2026-12-04 Ask eradication
-        // re-anchored 2026-12-11 (docs/specs/blastguard-policy.md section 0: a line is never Deny for
-        // its length alone): 12 nested `bash -c '...echo hi...'` is over the parse cap, but it spells
-        // no system word, no expansion and no quote-split system path, so the hook's final verdict
-        // is Allow (observed with the hook binary on this exact command). `detect` itself still
-        // returns the depth-limit Ask that `mission::apply` resolves, so this row pins Ask.
-        (nest, V::Ask),
+        (nest, V::Deny),
         ("fish -c 'echo hi'".to_string(), V::Ask),
         (big, V::Ask),
         (

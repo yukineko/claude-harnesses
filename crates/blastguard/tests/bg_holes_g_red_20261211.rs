@@ -258,19 +258,25 @@ fn everyday_dry_run_and_stash_paths() {
     );
 }
 
-/// A line over the parse limit is judged by the danger its text spells, not by its length.
+/// Under the parse limit (8 KiB) a long harmless line is Allow and the danger it carries is Deny;
+/// over it the line stays Deny, the 0.2.1615 behaviour (a text scan of an unparsed line cannot
+/// see what a parse sees: the 0.2.1619 scan let `; rm -rf docs` after a 15 KB line through).
+/// Re-anchored 2026-12-11 by the coordinator's measurement: raising the cap costs more than 1 s.
 #[test]
 fn over_the_parse_limit_is_judged_by_its_text() {
-    let long =
+    let long = "cargo test -p blastguard --test case_0".to_string() + &" --test case_1".repeat(450);
+    let over =
         "cargo test -p blastguard --test case_0".to_string() + &" --test case_1".repeat(1500);
     let with_system = format!("{long} && rm -rf /etc");
     let with_var = format!("{long} && rm -rf $X");
+    let over_system = format!("{over} && rm -rf /etc");
     run_cases(
         "longline",
         &[
             (At::Else, long.as_str(), "allow"),
             (At::Else, with_system.as_str(), "deny"),
             (At::Else, with_var.as_str(), "deny"),
+            (At::Else, over_system.as_str(), "deny"),
         ],
     );
 }
@@ -412,6 +418,71 @@ fn builtin_wrapped_source_of_here_string() {
                 "command builtin . /dev/stdin <<< 'echo hi'",
                 "allow",
             ),
+        ],
+    );
+}
+
+/// A harmless 6 KB line is Allow; the same line carrying (before, after or inside a nested
+/// program) something that destroys main is Deny. Above the parse cap (8 KiB, a 15 KB line here) it is Deny as in 0.2.1615.
+#[test]
+fn long_line_keeps_its_harmful_part_visible() {
+    let long = "cargo test -p blastguard".to_string() + &" --test case_x".repeat(450);
+    let huge = "cargo test -p blastguard".to_string() + &" --test case_x".repeat(1100);
+    let cases: Vec<(At, String, &str)> = vec![
+        (At::Main, long.clone(), "allow"),
+        (At::Wt, format!("{long}; rm -rf docs"), "allow"),
+        (At::Main, format!("{long}; rm -rf docs"), "deny"),
+        (At::Main, format!("{long}\nrm -rf docs"), "deny"),
+        (At::Main, format!("rm -rf docs; {long}"), "deny"),
+        (At::Main, format!("{long}; git push origin +main"), "deny"),
+        (At::Main, format!("{long}; find . -delete"), "deny"),
+        (At::Main, format!("{long}; git reset --hard HEAD~3"), "deny"),
+        (At::Main, format!("{long}; bash -c 'rm -rf docs'"), "deny"),
+        (At::Main, format!("{huge}; rm -rf docs"), "deny"),
+        (At::Main, format!("{huge}; bash -c 'rm -rf docs'"), "deny"),
+        (At::Main, format!("{huge}; git reset --hard HEAD~3"), "deny"),
+    ];
+    let cases: Vec<(At, &str, &str)> = cases.iter().map(|(a, c, e)| (*a, c.as_str(), *e)).collect();
+    run_cases("longharm", &cases);
+}
+
+/// `--` ends the options: `-n` after it is a file name, so `git rm` is not a dry run.
+#[test]
+fn git_rm_dry_run_is_an_option_not_a_word() {
+    run_cases(
+        "gitrmdd",
+        &[
+            (At::Main, "git rm -rf docs -- -n", "deny"),
+            (At::Main, "git rm -r -- docs -n", "deny"),
+            (At::Main, "git rm -rn docs", "allow"),
+            (At::Main, "git rm -r -n docs", "allow"),
+            (At::Main, "git rm -r docs -n", "allow"),
+        ],
+    );
+}
+
+/// A glob in main that the matcher cannot read exactly reaches a tracked entry; a literal or a
+/// glob matching nothing stays Allow, and so do worktrees.
+#[test]
+fn rm_glob_forms_in_main() {
+    run_cases(
+        "rmglob",
+        &[
+            (At::Main, "rm -rf **/*", "deny"),
+            (At::Main, "rm -rf 'docs'*", "deny"),
+            (At::Main, "rm -rf (docs|crates)", "deny"),
+            (At::Main, "rm -rf ^target", "deny"),
+            (At::Main, "rm -rf <->*", "deny"),
+            (At::Main, "rm -rf d[!x]cs", "deny"),
+            (At::Main, "rm -rf do(c)s", "deny"),
+            (At::Main, "rm -rf docs~x", "deny"),
+            (At::Main, "rm -rf d*;ls", "deny"),
+            (At::Main, "rm -rf nosuchdir", "allow"),
+            (At::Main, "rm -rf zz*", "allow"),
+            (At::Main, "rm -rf 'zz'*", "allow"),
+            (At::Main, "rm -rf target", "allow"),
+            (At::Wt, "rm -rf (docs|crates)", "allow"),
+            (At::Else, "rm -rf ^target", "allow"),
         ],
     );
 }

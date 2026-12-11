@@ -29,6 +29,11 @@ struct Parsed {
     shellish: bool,
     /// The listing cannot be trusted at all (see [`untrusted`]).
     untrusted: bool,
+    /// Directories an `rm` of the line may run in, when the line holds a pattern character
+    /// (empty otherwise). The listing keeps an unquoted pattern operand as `$?` (or loses it into
+    /// a redirect, `rm -rf <->*`); its spelling is only in the line, so the rule that reads
+    /// patterns reads the line at each of these directories.
+    rm_pattern: Vec<Option<String>>,
 }
 
 pub struct LineCtx {
@@ -429,6 +434,7 @@ impl LineCtx {
             let fallback = untrusted || redirects_repo(&self.whole);
             let uncertain = dir_uncertain(&self.whole) && !self.proven();
             let mut cmds = Vec::new();
+            let listing_failed = listed.is_none();
             let listed = listed.unwrap_or_default();
             let visited: Vec<String> = listed
                 .iter()
@@ -455,11 +461,45 @@ impl LineCtx {
                     dirs,
                 });
             }
+            // The directories a recursive `rm` of the line may run in (the payload cwd when the
+            // line cannot be listed): a pattern operand is read from the line at each of them.
+            // Only a listed recursive `rm` arms this, so text that merely mentions one does not.
+            let rm_pattern = if self
+                .whole
+                .contains(['*', '?', '[', '(', '<', '^', '#', '~'])
+            {
+                let mut dirs: Vec<Option<String>> = Vec::new();
+                for c in listed
+                    .iter()
+                    .filter(|c| c.words.first().is_some_and(|w| base_word(w) == "rm"))
+                    .filter(|c| {
+                        c.words.iter().skip(1).any(|w| {
+                            w == "--recursive"
+                                || (w.starts_with('-')
+                                    && !w.starts_with("--")
+                                    && w.contains(['r', 'R']))
+                        })
+                    })
+                {
+                    for d in dir_candidates(c.dir.as_deref(), self.payload.as_deref()) {
+                        if !dirs.contains(&d) {
+                            dirs.push(d);
+                        }
+                    }
+                }
+                if listing_failed && self.whole.contains("rm") {
+                    dirs.push(self.payload.clone());
+                }
+                dirs
+            } else {
+                Vec::new()
+            };
             Parsed {
                 cmds,
                 fallback,
                 shellish,
                 untrusted,
+                rm_pattern,
             }
         })
     }
@@ -494,6 +534,21 @@ impl LineCtx {
             || (p.fallback
                 && !self.proven()
                 && whole(&self.judged_text(p), self.payload.as_deref()))
+    }
+
+    /// `f` on the whole line when an `rm` operand of it is an unquoted pattern (see
+    /// [`Parsed::rm_pattern`]).
+    pub(crate) fn any_rm_pattern(&self, f: impl Fn(&str, Option<&str>) -> bool) -> bool {
+        if !self.relevant() {
+            return false;
+        }
+        let p = self.parsed();
+        if p.rm_pattern.is_empty() || self.proven() {
+            return false;
+        }
+        // the line as typed: `unquoted` reads a `(`/`)` of a pattern as a space
+        let text = self.whole.as_str();
+        p.rm_pattern.iter().any(|d| f(text, d.as_deref()))
     }
 
     /// `f` on the commands of the line, for `git worktree remove`: only the operands of that one

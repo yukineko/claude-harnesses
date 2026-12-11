@@ -1189,6 +1189,30 @@ pub fn evaluate(payload: &str) -> Verdict {
     evaluate_with(req, &state)
 }
 
+/// True when `command` contains, anywhere (quotes and heredoc bodies included), the
+/// invocation shape `<fde-word> <ws>+ ask-record <end>`: the word before it is `fde` or
+/// `fde-<suffix>` (last path segment), and the verb is followed by end of string,
+/// whitespace, one of `<>|;&)`, or a quote/backtick (so `sh -c 'fde ask-record'` is
+/// seen; the quote set errs toward deny). A bare mention of the word is not an invocation.
+fn invokes_ask_record(command: &str) -> bool {
+    const VERB: &str = "ask-record";
+    let is_delim = |c: char| c.is_whitespace() || "<>|;&()'\"`".contains(c);
+    command.match_indices(VERB).any(|(i, _)| {
+        let before = &command[..i];
+        let after = &command[i + VERB.len()..];
+        if !after.chars().next().is_none_or(is_delim) {
+            return false;
+        }
+        let trimmed = before.trim_end_matches(char::is_whitespace);
+        if trimmed.len() == before.len() {
+            return false; // no whitespace between the word and the verb
+        }
+        let word = trimmed.rsplit(is_delim).next().unwrap_or("");
+        let base = word.rsplit('/').next().unwrap_or("");
+        base == "fde" || base.starts_with("fde-")
+    })
+}
+
 fn evaluate_with(req: Request, state: &Path) -> Verdict {
     if let Some(v) = state_dir_guard(&req, state) {
         return v;
@@ -1198,7 +1222,7 @@ fn evaluate_with(req: Request, state: &Path) -> Verdict {
     // it could feed a forged payload, so it is denied whether or not a target
     // is registered (a spawn that does not spell the word is not seen here).
     if let Request::Bash { command, .. } = &req {
-        if command.contains("ask-record") {
+        if invokes_ask_record(command) {
             return Verdict::violation(
                 "the Bash command names `fde ask-record`, the PostToolUse hook that records a \
                  human AskUserQuestion approval; only that hook may run it (a payload fed from \

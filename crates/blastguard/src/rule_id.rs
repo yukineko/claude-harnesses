@@ -58,6 +58,28 @@ pub fn rule_id(reason: &str) -> &'static str {
     }
     // (The `privilege-perl` id is gone: the 2026-12-05 perl deny-all was withdrawn by the
     // 2026-12-08 ruling and its rule and reason text were removed.)
+    // `project_policy::check_command` step 0: a privilege-elevation word (`sudo` ...).
+    if reason.contains("raises privileges and is on the command denylist") {
+        return "privilege-elevation";
+    }
+    // rules/git.toml: `git push` that rewrites or deletes shared remote history. Ids mirror
+    // the declarative rule ids; the `+refspec` spelling shares the force id (same failure).
+    if reason.contains("this rewrites shared history") {
+        return "git-push-force";
+    }
+    if reason.starts_with("`git push` that deletes a remote branch/ref") {
+        return "git-push-delete";
+    }
+    // rules/tee.toml: the deny rows (the ask row on a protected path is classified below).
+    if reason.starts_with("tee target writes into a system directory") {
+        return "tee-system-path";
+    }
+    if reason.starts_with("tee target is inside the main checkout") {
+        return "tee-main-tree";
+    }
+    if reason.starts_with("tee without -a/--append truncates and overwrites") {
+        return "tee-truncate";
+    }
     // `detect::device_call::dd_device`: `dd of=` over a device whose target holds the OS or
     // cannot be determined (same class as the verb arms of `judge_shape` below).
     if reason.starts_with("dd of= writes raw bytes over a device and ") {

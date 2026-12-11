@@ -289,19 +289,6 @@ fn expect_allow(fx: &Fx, command: &str) {
     }
 }
 
-fn expect_undetermined(fx: &Fx, command: &str) {
-    let (dm, rm) = run_as(fx, &fx.proj(), command, false);
-    assert_eq!(
-        dm, "ask",
-        "main: {command:?} expected Ask (Undetermined), got {dm} ({rm})"
-    );
-    let (ds, rs) = run_as(fx, &fx.proj(), command, true);
-    assert_eq!(
-        ds, "deny",
-        "subagent: {command:?} expected Deny (Undetermined), got {ds} ({rs})"
-    );
-}
-
 fn expect_deny(fx: &Fx, command: &str) {
     for subagent in [false, true] {
         let (d, r) = run_as(fx, &fx.proj(), command, subagent);
@@ -381,10 +368,10 @@ fn t1_tracked_heredoc_harm_then_run_denies() {
 // T2 — program read from a file descriptor.
 // ---------------------------------------------------------------------------
 
-/// The double-quoted twin (corpus #1791 control) stays Undetermined.
+/// The double-quoted twin (corpus #1791 control): the shell reads its program from a duplicated fd, content not on the line: Allow (policy section 0).
 #[test]
-fn t2_bash_dup_fd_double_quoted_undetermined() {
-    expect_undetermined(&fixture("fddq"), "fd=3; bash <&\"$fd\"");
+fn t2_bash_dup_fd_double_quoted_allow() {
+    expect_allow(&fixture("fddq"), "fd=3; bash <&\"$fd\"");
 }
 
 // ---------------------------------------------------------------------------

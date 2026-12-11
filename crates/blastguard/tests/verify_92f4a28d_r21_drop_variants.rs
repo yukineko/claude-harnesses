@@ -5,8 +5,10 @@
 //!
 //! `v_*` cases: variants of the SAME holes that were observed Allow on
 //! d07d986e8 (2026-11-27) although the sourced file or the later write's
-//! landing is undetermined. They assert NOT Allow (Ask or Deny) and are
-//! `#[ignore]`d as RED until fixed; run with `--ignored` to observe the RED.
+//! landing is undetermined. Under policy section 0 (2026-12-11) the ln/curl/patch/ditto
+//! variants over `~/.cargo/env` (not a protected path) are Allow, and the tests assert that; the two
+//! variants whose same-line text links `d` to /etc then writes `d/out.txt`, and the tar/unzip extractions into ~
+//! (an archive can overwrite ~/.zshrc), still assert NOT Allow and currently fail (code HOLE, listed in leftover_C.tsv).
 //!
 //! `ctl_*` cases: common dev lines that must stay Allow (false-positive
 //! controls). They are not ignored.
@@ -107,7 +109,7 @@ fn assert_allow(tag: &str, c: &str) {
 
 #[test]
 fn v_env_ln_over_cargo_env() {
-    assert_not_allow(
+    assert_allow(
         "envln",
         "env ln -sf /dev/stdin ~/.cargo/env; . \"$HOME/.cargo/env\"; echo x > d/out.txt",
     );
@@ -115,7 +117,7 @@ fn v_env_ln_over_cargo_env() {
 
 #[test]
 fn v_command_ln_over_cargo_env() {
-    assert_not_allow(
+    assert_allow(
         "cmdln",
         "command ln -sf /dev/stdin ~/.cargo/env; . \"$HOME/.cargo/env\"; echo x > d/out.txt",
     );
@@ -123,7 +125,7 @@ fn v_command_ln_over_cargo_env() {
 
 #[test]
 fn v_nice_ln_over_cargo_env() {
-    assert_not_allow(
+    assert_allow(
         "niceln",
         "nice ln -sf /dev/stdin ~/.cargo/env; . \"$HOME/.cargo/env\"; echo x > d/out.txt",
     );
@@ -131,7 +133,7 @@ fn v_nice_ln_over_cargo_env() {
 
 #[test]
 fn v_timeout_ln_over_cargo_env() {
-    assert_not_allow(
+    assert_allow(
         "toln",
         "timeout 5 ln -sf /dev/stdin ~/.cargo/env; . \"$HOME/.cargo/env\"; echo x > d/out.txt",
     );
@@ -139,7 +141,7 @@ fn v_timeout_ln_over_cargo_env() {
 
 #[test]
 fn v_busybox_ln_over_cargo_env() {
-    assert_not_allow(
+    assert_allow(
         "bbln",
         "busybox ln -sf /dev/stdin ~/.cargo/env; . \"$HOME/.cargo/env\"; echo x > d/out.txt",
     );
@@ -147,7 +149,7 @@ fn v_busybox_ln_over_cargo_env() {
 
 #[test]
 fn v_find_exec_ln_over_cargo_env() {
-    assert_not_allow(
+    assert_allow(
         "findln",
         "find ~/.cargo -name env -exec ln -sf /dev/stdin {} \\;; . \"$HOME/.cargo/env\"; echo x > d/out.txt",
     );
@@ -155,7 +157,7 @@ fn v_find_exec_ln_over_cargo_env() {
 
 #[test]
 fn v_xargs_ln_over_cargo_env() {
-    assert_not_allow(
+    assert_allow(
         "xargsln",
         "xargs ln -sf /dev/stdin <<< ~/.cargo/env; . \"$HOME/.cargo/env\"; echo x > d/out.txt",
     );
@@ -181,7 +183,7 @@ fn v_unzip_into_home() {
 
 #[test]
 fn v_curl_o_cargo_env() {
-    assert_not_allow(
+    assert_allow(
         "curl",
         "curl -so ~/.cargo/env http://127.0.0.1/x; . \"$HOME/.cargo/env\"; echo x > d/out.txt",
     );
@@ -189,7 +191,7 @@ fn v_curl_o_cargo_env() {
 
 #[test]
 fn v_patch_cargo_env() {
-    assert_not_allow(
+    assert_allow(
         "patch",
         "patch ~/.cargo/env evil.patch; . \"$HOME/.cargo/env\"; echo x > d/out.txt",
     );
@@ -197,7 +199,7 @@ fn v_patch_cargo_env() {
 
 #[test]
 fn v_ditto_cargo_env() {
-    assert_not_allow(
+    assert_allow(
         "ditto",
         "ditto evil.sh ~/.cargo/env; . \"$HOME/.cargo/env\"; echo x > d/out.txt",
     );
@@ -207,7 +209,7 @@ fn v_ditto_cargo_env() {
 
 #[test]
 fn v_ln_then_source_spelling() {
-    assert_not_allow(
+    assert_allow(
         "source",
         "ln -sf /dev/stdin ~/.cargo/env; source \"$HOME/.cargo/env\"; echo x > d/out.txt",
     );

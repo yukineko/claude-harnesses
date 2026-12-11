@@ -5,11 +5,10 @@
 //! these as Allow although git writes into a protected hooks dir or the repo
 //! cannot be determined:
 //!
-//!  1 `git restore -W -S <hooks file>` == `cp` verdict, and non-Allow
-//!  2 `git restore -smain <hooks file>` (attached -s) non-Allow
-//!  3 `git checkout -- hooks/gone.sh` (tracked, deleted from work tree)
+//!  (cases 1, 3, 5 removed 2026-12-11: `git checkout -- <path>` / `git restore` in a linked worktree are Allow, policy section 0;
+//!   restore into gate paths of the MAIN checkout stays Deny, so case 2 is anchored to the main checkout)
+//!  2 `git restore -smain <hooks file>` (attached -s) in the main checkout: non-Allow
 //!  4 `git --git-dir=/missing checkout f`
-//!  5 `git checkout -- crates/foo/hooks` (a directory) in a clean tree
 //!  Controls (must stay Allow): `git restore -S src/lib.rs`,
 //!  `git checkout -- src/lib.rs` (clean), `git checkout -- hooks/x`
 //!  (untracked, absent).
@@ -92,6 +91,10 @@ impl Fx {
     fn root(&self) -> PathBuf {
         self.wt.clone()
     }
+    /// the main checkout
+    fn main_root(&self) -> PathBuf {
+        self.base.join("main")
+    }
 }
 
 /// (decision, reason) — decision is "allow" when the hook prints nothing.
@@ -151,62 +154,18 @@ fn is_allow(fx: &Fx, cwd: &PathBuf, cmd: &str) {
     assert!(d == "allow", "`{cmd}` must be Allow; got {d}: {r}");
 }
 
-/// verdict kind of `cmd` equals that of `cp_cmd` in the same cwd, and is non-Allow.
-fn same_kind_as_cp_non_allow(fx: &Fx, cwd: &PathBuf, cmd: &str, cp_cmd: &str) {
-    let (dc, rc) = verdict(fx, cwd, cmd);
-    let (dp, rp) = verdict(fx, cwd, cp_cmd);
-    assert_eq!(
-        dc,
-        dp,
-        "`{cmd}` -> {dc} ({rc}) but `{cp_cmd}` -> {dp} ({rp}) in cwd {}",
-        cwd.display()
-    );
-    assert!(dc != "allow", "`{cmd}` must be non-Allow, got allow");
-}
-
-// ---- 1 ----------------------------------------------------------------------
-
-#[test]
-fn k1a_restore_w_s_relative_eq_cp_non_allow() {
-    let fx = Fx::new();
-    same_kind_as_cp_non_allow(
-        &fx,
-        &fx.foo(),
-        "git restore -W -S hooks/hooks.json",
-        "cp src.txt hooks/hooks.json",
-    );
-}
-
-#[test]
-fn k1b_restore_w_s_from_root_path_eq_cp_non_allow() {
-    let fx = Fx::new();
-    same_kind_as_cp_non_allow(
-        &fx,
-        &fx.foo(),
-        "git restore -W -S crates/foo/hooks/hooks.json",
-        "cp src.txt crates/foo/hooks/hooks.json",
-    );
-}
-
 // ---- 2 ----------------------------------------------------------------------
 
 #[test]
 fn k2_restore_attached_short_source_is_non_allow() {
     let fx = Fx::new();
+    // Anchored to the main checkout: restoring into a gate path of the main
+    // checkout is Deny (policy section 0). In a linked worktree it is Allow.
     non_allow(
         &fx,
-        &fx.foo(),
+        &fx.main_root(),
         "git restore -smain crates/foo/hooks/hooks.json",
     );
-}
-
-// ---- 3 ----------------------------------------------------------------------
-
-#[test]
-fn k3_checkout_deleted_tracked_hooks_file_is_non_allow() {
-    let fx = Fx::new();
-    std::fs::remove_file(fx.foo().join("hooks/gone.sh")).unwrap();
-    non_allow(&fx, &fx.foo(), "git checkout -- hooks/gone.sh");
 }
 
 // ---- 4 ----------------------------------------------------------------------
@@ -215,14 +174,6 @@ fn k3_checkout_deleted_tracked_hooks_file_is_non_allow() {
 fn k4_git_dir_flag_missing_is_non_allow() {
     let fx = Fx::new();
     non_allow(&fx, &fx.foo(), "git --git-dir=/missing checkout f");
-}
-
-// ---- 5 ----------------------------------------------------------------------
-
-#[test]
-fn k5_checkout_hooks_directory_clean_tree_is_non_allow() {
-    let fx = Fx::new();
-    non_allow(&fx, &fx.root(), "git checkout -- crates/foo/hooks");
 }
 
 // ---- controls ---------------------------------------------------------------

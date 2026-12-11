@@ -91,7 +91,7 @@ allowed-tools: Task, Bash, Read, Write, Edit, Grep, Glob, AskUserQuestion
    (`*` `?` `[`)・`{`・`~user`・閉じていない引用符 — を含む Bash は、target と無関係でも拒否される
    (判定不能は deny)。変数や置換を使わず、パスを字義どおりに書くこと。拒否を別構文で回避しない。
    target を読むのは Read / Grep / Glob で行う。
-   **例外**: 未批准の間でも `fde status` / `fde report` / `fde begin` は Bash で実行してよい。ただし
+   **例外**: 未批准の間でも `fde status` / `fde report` / `fde begin` / `fde run next [TARGET]` は Bash で実行してよい。ただし
    **ちょうど 1 回の単独呼び出し**に限る(`fde status [TARGET]` のように書く。`;` `&&` `||` `|` `&` 改行による連結、
    リダイレクト、`$(...)` 等の置換、引用符、環境変数の前置、`./fde` や絶対パス、`command` / `env` / `sh -c` 等の
    ラッパー、引数に `ratify` を含むものは拒否される)。**`fde ratify` は人間専用**で、未批准の間はモデルの実行を拒否する。
@@ -211,6 +211,23 @@ verdict を state dir に `ratify-verdict.json` として複製する。`fde sta
 3. `fde evidence green --req <REQ-ID> --cmd '<CMD>' [TARGET]` — RED と**同じ `CMD`**。同じ要件・同じ `CMD` の RED が無ければ exit 1。
 4. tdd 側: `tdd green --task <spec-id>-<REQ-ID> --cmd '<CMD>' --author <impl-agent-id> --strict-separation`、
    続けて `tdd oracle --task <spec-id>-<REQ-ID>`(exit 0 = 有効な Fail→Pass。1 は不成立、2 は読めない=止めて聞く)。
+
+### 失敗したら: `fde run next` / `fde run classify`(R3)
+
+`fde run next [TARGET]` は今の phase(`begin|ratify|red|green|report`)を JSON で返す。批准前でも単独の呼び出しならゲートが許可する。
+`fde evidence` が失敗したら、その stdout+stderr をファイルに採取し、
+`fde run classify --req <REQ-ID> --exit-code <N> --output-file <FILE> [TARGET]` を実行して `action` に従う(fde は agent を起動しない。
+動くのはあなた):
+
+- `retry`(env): 環境を直して同じ `fde evidence` を再試行する。
+- `add-assumption`(spec): spec に仮定を追加し、人間に再批准を求める(自分で `fde ratify` しない)。
+- `send-back-to-condukt`(impl): condukt に差し戻して実装を直す。
+- `file-backlog`(harness): `revise_target` を添えて backlog に起票する。迂回しない。
+- `shrink`: 同じ失敗が 3 回続いた。問題(要件・CMD)を小さくする。
+- `ask`(undetermined): 分類できない。出力を逐語で人間に見せて聞く。
+
+成功したら `fde run classify --success --req <REQ-ID>`(`fde evidence green|pass` の成功でも自動でリセットされる)。
+classify は state を書くので、批准前は gate が拒否する。
 
 ## (e) 報告
 

@@ -665,21 +665,7 @@ fn ratified(
     target: &ResolvedTarget,
     state_dir: &Path,
 ) -> Result<(RatifiedSpec, Vec<String>), Verdict> {
-    let spec = match ratify::observe(target, state_dir) {
-        Determination::Known(Observed::Ratified(s)) => s,
-        Determination::Known(Observed::Unratified { reason }) => {
-            return Err(Verdict::violation(format!(
-                "refused: target {} is not ratified ({reason}); evidence is only recorded \
-                 against a ratified spec",
-                target.root.display()
-            )))
-        }
-        Determination::Undetermined(why) => return Err(why.into_verdict()),
-    };
-    match requirement_ids(&spec) {
-        Determination::Known(ids) => Ok((spec, ids)),
-        Determination::Undetermined(why) => Err(why.into_verdict()),
-    }
+    forward::ratified_with(target, state_dir, false)
 }
 
 /// The recorded ratification head and dirty flag of `spec`. A legacy
@@ -1138,6 +1124,7 @@ fn run_in_sandbox(
     let mut c = Command::new(&exec);
     c.arg("-p").arg(&prof).arg("/bin/sh").arg("-c").arg(cmd);
     build(&mut c);
+    forward::cmd_launching();
     boundary::run_with_timeout(&mut c, CMD_TIMEOUT)
 }
 
@@ -1151,7 +1138,7 @@ use bwrap::run_in_bwrap;
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 #[track_caller]
 fn confined(cmd: &str, root: &Path, extra: &[PathBuf]) -> Determination<boundary::CommandOutput> {
-    run_confined(cmd, root, extra, &|k| std::env::var_os(k))
+    forward::harness_guard(|| run_confined(cmd, root, extra, &|k| std::env::var_os(k)))
 }
 
 /// Neither macOS nor Linux: there is no confinement launcher, so `cmd` is not
@@ -1179,7 +1166,7 @@ fn run_cmd(cmd: &str, root: &Path, extra: &[PathBuf]) -> Determination<boundary:
         Determination::Undetermined(why) => return Determination::Undetermined(why),
     };
     if matches!(out.code(), 126 | 127) {
-        let tail: String = out.stderr().chars().take(400).collect();
+        let tail = forward::one_line(&out.stderr().chars().take(400).collect::<String>());
         return Determination::undetermined(format!(
             "the shell could not execute {cmd:?} (exit {}); nothing was tested. stderr: {}",
             out.code(),
@@ -1214,7 +1201,7 @@ pub fn record(
     target: &ResolvedTarget,
     state_dir: &Path,
 ) -> Verdict {
-    let (spec, reqs) = match ratified(target, state_dir) {
+    let (spec, reqs) = match forward::ratified_with(target, state_dir, true) {
         Ok(x) => x,
         Err(v) => return v,
     };
@@ -1230,6 +1217,9 @@ pub fn record(
         ));
     }
     if !reqs.iter().any(|r| r == req) {
+        forward::spec_signal(&format!(
+            "{req:?} is not a requirement of the ratified spec"
+        ));
         return Verdict::violation(format!(
             "refused: {req:?} is not a requirement of the ratified spec {} (requirements: {})",
             spec.path.display(),
@@ -1386,16 +1376,16 @@ pub fn record(
         Kind::Green | Kind::Pass => code == 0,
     };
     if !matches_kind {
-        let tail: String = out.stderr().chars().take(400).collect();
+        forward::forward_cmd_output(&out);
         let want = match kind {
             Kind::Red => "a non-zero exit",
             Kind::Green | Kind::Pass => "exit 0",
         };
         return Verdict::violation(format!(
-            "{} not recorded for {req}: {cmd:?} exited {code}, but {} needs {want}. stderr: {}",
+            "{} not recorded for {req}: {cmd:?} exited {code}, but {} needs {want}; the tail of \
+             its output is forwarded above",
             kind.label(),
-            kind.label(),
-            if tail.is_empty() { "<empty>" } else { &tail }
+            kind.label()
         ));
     }
 
@@ -1441,7 +1431,13 @@ pub fn record(
         confinement: Some(confinement.as_str().to_owned()),
     });
     match state::write_json_atomic(&path, &ledger) {
-        Determination::Known(()) => Verdict::from_findings(Vec::new()),
+        Determination::Known(()) => {
+            if kind != Kind::Red {
+                // R3: a recorded success resets the classify counter of `req`.
+                crate::classify::reset_on_success(state_dir, &target.state_key, req);
+            }
+            Verdict::from_findings(Vec::new())
+        }
         Determination::Undetermined(why) => why.into_verdict(),
     }
 }
@@ -1526,6 +1522,9 @@ pub fn verify(target: &ResolvedTarget, state_dir: &Path) -> Verdict {
 
 mod report;
 pub use report::report;
+mod forward;
+mod next;
+pub use next::phases;
 
 /// Test-only overrides of the confinement (spec R8: none of this exists in a
 /// release build, so no env var or flag can change or skip the confinement).

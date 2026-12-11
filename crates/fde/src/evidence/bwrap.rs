@@ -237,5 +237,6 @@ pub(super) fn run_in_bwrap(
     let mut c = Command::new(&bwrap);
     c.args(&args).arg("/bin/sh").arg("-c").arg(cmd);
     setup(&mut c);
+    super::forward::cmd_launching();
     boundary::run_with_timeout(&mut c, CMD_TIMEOUT)
 }

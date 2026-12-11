@@ -76,6 +76,9 @@ bwrap・probe の失敗も CMD を実行せず何も記録せず exit 2。**bwra
 | `fde evidence red\|green\|pass --req ID --cmd CMD [TARGET]` | target root で CMD を書き込み閉じ込め(macOS は `sandbox-exec`、Linux は `bwrap`)下で実行し、終了ステータスで記録可否を決める(閉じ込めの拒否は 2) | 0 記録 / 1 拒否 / 2 判定不能 |
 | `fde evidence verify [TARGET]` | 全要件が RED→GREEN で検証済みか(PASS のみの要件は完了に数えない) | 0 完了(全要件が RED の後に GREEN)/ 1 欠け(unresolved・unmeasured・PASS のみの要件を stderr に列挙)/ 2 判定不能(未批准・要件ゼロ・ledger 不整合、および下の「HEAD の来歴」規則を満たさない・判定できない場合を含む) |
 | `fde report [TARGET]` | 人間向けの一覧(未批准でも `ratification: UNRATIFIED` を出力。批准時 HEAD と clean/dirty、現在の HEAD、要件ごとの各記録の種類・HEAD・clean/dirty を含む) | 0 完了(批准済みかつ全要件が RED→GREEN)/ 1 未完了(未批准〈未登録・批准後の spec 変更を含む〉、または unresolved・unmeasured・PASS のみの要件がある。理由を stderr に出す)/ 2 判定不能(store・spec・ledger が読めない・壊れている・不整合、要件ゼロ、「HEAD の来歴」規則を満たさない・判定できない、stdout へ書けない) |
+| `fde run next [TARGET]` | 次の phase を JSON 1 個で出力(R3 / N6)。`{"phase": P, "requirements": [{"id", "phase"}]}`、P は `begin`(未登録)/ `ratify`(未批准、または批准後に spec が変わった)/ `red`(RED が無い。PASS のみを含む)/ `green`(RED のみ)/ `report`(RED→GREEN)。全体の phase は要件の phase のうち最も手前のもの。`report` は `fde evidence verify` が 0 のときだけ。`begin` / `ratify` の `requirements` は空 | 0 phase を判定した / 2 判定不能(ledger 破損・履歴規則・要件ゼロ等。phase は出さない)。読み取り専用で、未批准の間も gate が許可する |
+| `fde run classify --req ID --exit-code N --output-file F [TARGET]` | 失敗した `fde evidence` の出力(N = その終了コード、F = その stdout+stderr を採取したファイル)を分類して JSON 1 個で出力。`class`(env / spec / impl / harness / undetermined)・`action`・`pattern_id`・`matched_line`(F の行の逐語)・`count`、harness のときは `revise_target`。評価順は env-not-ready 接頭辞 → spec-signal → harness → exit 2 で接頭辞無しは undetermined → impl パターン(転送された CMD 出力の行だけ)→ undetermined。同一シグネチャ(req, class, pattern_id, exit code)の連続 3 回で `shrink`。undetermined は `ask`(shrink しない) | 0 分類した(undetermined を含む)/ 2 入力が使えない・カウンタを読み書きできない(class は出さない)。カウンタは state dir の `classify-streak.json`(成功の記録・再批准・別シグネチャでリセット)。state を書くので gate は許可しない |
+| `fde run classify --success --req ID [TARGET]` | ID のカウンタをリセットする(`fde evidence green|pass` の成功でも自動でリセットされる) | 0 / 2 |
 
 - exit 2 は常に「判定不能」(gate では deny)で、pass ではない。受け取ったら止めて人間に聞く。
 - 非 0 終了では必ず stderr に理由が出る。引数エラー(clap)も exit 2。
@@ -144,6 +147,24 @@ bwrap・probe の失敗も CMD を実行せず何も記録せず exit 2。**bwra
    `fde evidence green`、`tdd green`、`tdd oracle`。
 5. **報告**: `fde evidence verify`(全要件 RED→GREEN のときだけ 0。PASS のみは完了に数えない)と `fde report`(批准済みかつ全要件 RED→GREEN のときだけ 0)の
    終了コード、`fde report` の unresolved(RED のみで GREEN 無し)と unmeasured(証跡なし)、やっていないことを逐語で報告する。
+
+### run driver(`fde run next` / `fde run classify`、R3 / N6)
+
+fde は agent を起動しない(仮定 A5)。phase / class / action を出すだけで、action に従うのは呼び出し側(skill)。
+
+| action | class | やること |
+|---|---|---|
+| `retry` | env | `fde: env-not-ready:` — 環境を直して同じ `fde evidence` を再試行 |
+| `add-assumption` | spec | `fde: spec-signal:`(spec パース不能・`--req` が spec 外・批准後の spec 変更)— spec に仮定を追加して人間に再批准を求める |
+| `send-back-to-condukt` | impl | CMD 出力にコンパイルエラー / assertion 失敗 — condukt に差し戻して実装を直す |
+| `file-backlog` | harness | `fde: harness:`(bwrap / sandbox-exec の preflight 失敗・private TMPDIR の作成失敗)— `revise_target` を添えて backlog に起票 |
+| `shrink` | 任意 | 同じシグネチャが 3 回連続 — 問題を小さくする(要件・CMD を分割する) |
+| `ask` | undetermined | 区切りが壊れている・接頭辞なしの exit 2・どのパターンにも合わない — 人間に聞く |
+
+`fde evidence` は失敗時に固定接頭辞(`fde: spec-signal:` / `fde: harness:`。`fde: env-not-ready:` は既存)を stderr に出し、
+終了コードが期待と食い違ったとき(RED が 0、GREEN / PASS が非 0)は CMD の stdout と stderr の末尾(最大 16KB)を
+`fde: cmd-output-begin` / `fde: cmd-output-end` で囲み、全行を `fde: | ` 前置きで stderr に転送する。CMD が
+`fde: harness: x` のような行を出しても `fde: | fde: harness: x` になるので、fde 自身の信号と区別される。
 
 ## gate(PreToolUse)
 

@@ -664,7 +664,9 @@ pub fn is_allowed_delegated_ratify(command: &str) -> bool {
 /// * The words are the runs between spaces / tabs. The first is exactly
 ///   `fde` (not a path, not an env assignment, not a wrapper such as
 ///   `command` / `exec` / `env` / `sh -c`); the second is exactly one of
-///   `status`, `report`, `begin`.
+///   `status`, `report`, `begin`, or `run` followed by exactly `next` and at
+///   most one TARGET word that does not start with `-` (R3; `run classify`
+///   writes state and stays denied).
 /// * No later word contains `ratify` anywhere (so `fde status ratify` and a
 ///   path spelled with `ratify` in it are both denied).
 ///
@@ -685,6 +687,19 @@ pub fn is_allowed_fde_invocation(command: &str) -> bool {
     }
     match words.next() {
         Some(sub) if ALLOWED_FDE_SUBCOMMANDS.contains(&sub) => {}
+        // R3: `fde run next [TARGET]` is read-only and allowed; `fde run
+        // classify` writes state and stays denied (as does a bare `fde run`
+        // and any other word after `run`).
+        Some("run") => {
+            if words.next() != Some("next") {
+                return false;
+            }
+            let rest: Vec<&str> = words.collect();
+            return rest.len() <= 1
+                && rest
+                    .iter()
+                    .all(|w| !w.starts_with('-') && !w.contains("ratify"));
+        }
         _ => return false,
     }
     words.all(|w| !w.contains("ratify"))

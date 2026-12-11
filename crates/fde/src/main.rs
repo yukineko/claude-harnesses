@@ -57,7 +57,7 @@
 //! or naming, a guarded area) touching a target registered by `fde begin`
 //! whose status is not ratified; see `gate.rs` for the full decision order.
 //! One exception (user ruling 2026-11-03): while a target is unratified, an
-//! exact single Bash `fde status|report|begin` invocation is allowed even in
+//! exact single Bash `fde status|report|begin` or `fde run next [TARGET]` (R3) invocation is allowed even in
 //! or naming it; `fde ratify` stays human-only and denied, and a target whose
 //! status is undetermined gets no exception. `fde forget` is human-only too (except N12: unratified, zero evidence and the same project as `fde begin` may forget it themselves; an unratified, evidence-free registration older than 24h is expired and `fde status` says `失効`):
 //! while any target is registered (gone ones included), a Bash command that
@@ -76,6 +76,7 @@
 //! that cannot be resolved is undetermined (exit 2).
 
 mod bashwords;
+mod classify;
 mod delegate;
 mod env_run;
 mod evidence;
@@ -83,6 +84,7 @@ mod gate;
 mod git;
 mod globexp;
 mod ratify;
+mod run_driver;
 mod sandbox_cfg;
 mod state;
 mod target;
@@ -146,6 +148,11 @@ enum Cmd {
         /// Target path (default: the git top-level of the cwd; relative paths resolve against the cwd).
         target: Option<PathBuf>,
     },
+    /// R3 run driver: where the run is (`next`) and what a failed `fde evidence` means (`classify`).
+    Run {
+        #[command(subcommand)]
+        op: RunCmd,
+    },
     /// Human-only: remove all fde state of the target (registration, ratification, evidence); never touches the target.
     Forget {
         /// Target path (default: the git top-level of the cwd). An existing path names its git top-level; a path that no longer exists names the registered root it was (relative paths resolve against the cwd).
@@ -162,6 +169,32 @@ enum Cmd {
     Report {
         /// Target path (default: the git top-level of the cwd; relative paths resolve against the cwd).
         target: Option<PathBuf>,
+    },
+}
+
+#[derive(Subcommand)]
+enum RunCmd {
+    /// Print {"phase", "requirements"} (phase: begin|ratify|red|green|report); exit 2 when undetermined.
+    Next {
+        /// Target path (default: the git top-level of the cwd; relative paths resolve against the cwd).
+        target: Option<PathBuf>,
+    },
+    /// Classify one failed `fde evidence` run (env|spec|impl|harness|undetermined) and name the action; or reset a streak with --success.
+    Classify {
+        /// Target path (default: the git top-level of the cwd; relative paths resolve against the cwd).
+        target: Option<PathBuf>,
+        /// The requirement the evidence run was for.
+        #[arg(long)]
+        req: String,
+        /// The exit code of the failed `fde evidence`.
+        #[arg(long, allow_hyphen_values = true, conflicts_with = "success")]
+        exit_code: Option<i32>,
+        /// File holding the stdout+stderr of that `fde evidence` run.
+        #[arg(long, conflicts_with = "success")]
+        output_file: Option<PathBuf>,
+        /// Record a success of the requirement: resets its streak.
+        #[arg(long)]
+        success: bool,
     },
 }
 
@@ -372,6 +405,27 @@ fn run(cmd: Cmd) -> i32 {
             })
         }
         Cmd::Forget { target } => run_forget(target.as_deref()),
+        Cmd::Run { op } => match op {
+            RunCmd::Next { target } => with_target(target.as_deref(), run_driver::next),
+            RunCmd::Classify {
+                target,
+                req,
+                exit_code,
+                output_file,
+                success,
+            } => with_target(target.as_deref(), |t, state| {
+                run_driver::classify(
+                    t,
+                    state,
+                    &run_driver::ClassifyArgs {
+                        req: &req,
+                        success,
+                        exit_code,
+                        output_file: output_file.as_deref(),
+                    },
+                )
+            }),
+        },
         // `main` routes Gate to the guarded PreToolUse entry before calling
         // `run`; reaching here is a wiring error, answered restrictively.
         Cmd::Gate => undetermined("gate must run through the PreToolUse guard"),

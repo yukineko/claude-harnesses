@@ -64,6 +64,9 @@ use crate::delegate::{self, Delegation, RatifyMode};
 use crate::state;
 use crate::target::ResolvedTarget;
 
+/// Phrase of the `Unratified` reason when the spec changed after ratification
+/// (`fde evidence` turns it into the R3 spec-signal).
+pub(crate) const SPEC_CHANGED: &str = "changed since ratification";
 /// Schema version of `registration.json`.
 const SCHEMA: u32 = 1;
 /// Schema version of `ratification.json` as written now (with `head` /
@@ -72,7 +75,7 @@ const RATIFICATION_SCHEMA: u32 = 2;
 /// The earlier `ratification.json` schema (no `head` / `dirty`), read as
 /// [`Provenance::Legacy`].
 const LEGACY_RATIFICATION_SCHEMA: u32 = 1;
-const REGISTRATION_FILE: &str = "registration.json";
+pub(crate) const REGISTRATION_FILE: &str = "registration.json";
 const RATIFICATION_FILE: &str = "ratification.json";
 
 /// Ratification state of a target, as observed.
@@ -1009,7 +1012,7 @@ pub fn observe(target: &ResolvedTarget, state_dir: &Path) -> Determination<Obser
     if current != rat.fingerprint {
         return Determination::known(Observed::Unratified {
             reason: format!(
-                "spec {} changed since ratification (fingerprint {} now {current})",
+                "spec {} {SPEC_CHANGED} (fingerprint {} now {current})",
                 reg.spec.display(),
                 rat.fingerprint
             ),

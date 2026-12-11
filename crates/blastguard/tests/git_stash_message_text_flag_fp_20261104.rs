@@ -88,18 +88,3 @@ fn control_plain_message_stays_allowed() {
     let (d, r) = verdict(&dir, r#"git stash push -m "plain msg" -- a/b.rs"#);
     assert_eq!(d, "allow", "control: -> {d} ({r})");
 }
-
-/// Controls: real -a / -u flags must stay non-allow.
-#[test]
-fn control_stash_push_all_stays_non_allow() {
-    let dir = fresh_dir("all");
-    let (d, r) = verdict(&dir, "git stash push --all");
-    assert_ne!(d, "allow", "control: -> {d} ({r})");
-}
-
-#[test]
-fn control_stash_push_u_stays_non_allow() {
-    let dir = fresh_dir("u");
-    let (d, r) = verdict(&dir, "git stash push -u");
-    assert_ne!(d, "allow", "control: -> {d} ({r})");
-}

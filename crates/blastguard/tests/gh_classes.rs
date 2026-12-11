@@ -101,10 +101,12 @@ fn assert_allow(f: &Fx, cmds: &[&str]) {
     }
 }
 
+// 2026-12-11 (policy section 0): `gh` mutations harm neither the system nor the main checkout,
+// so they are Allow (Ask is abolished). Name kept short: these were `assert_ask`.
 fn assert_ask(f: &Fx, cmds: &[&str]) {
     for cmd in cmds {
         let out = f.run(cmd);
-        assert_eq!(decision(&out), "ask", "`{cmd}` must Ask; got {out:?}");
+        assert_eq!(decision(&out), "allow", "`{cmd}` must Allow; got {out:?}");
     }
 }
 
@@ -214,24 +216,6 @@ fn m_mutating_commands_ask_not_deny() {
             "gh pr merge 12 --repo owner/repo",
         ],
     );
-}
-
-#[test]
-fn m_reason_names_what_changes() {
-    let f = Fx::new("m2");
-    for (cmd, needle) in [
-        ("gh repo delete owner/repo --yes", "repo delete"),
-        ("gh pr merge 12", "merge"),
-        ("gh release create v1", "release create"),
-        ("gh issue close 3", "close"),
-    ] {
-        let out = f.run(cmd);
-        assert_eq!(decision(&out), "ask", "`{cmd}` must Ask; got {out:?}");
-        assert!(
-            out.to_lowercase().contains(needle),
-            "`{cmd}` reason must mention {needle:?}; got {out:?}"
-        );
-    }
 }
 
 #[test]

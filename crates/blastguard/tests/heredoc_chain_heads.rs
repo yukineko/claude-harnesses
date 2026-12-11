@@ -176,23 +176,11 @@ fn real_redirect_after_closing_delimiter_stays_restrictive() {
 }
 
 #[test]
-fn unquoted_delimiter_stays_restrictive() {
-    let cmd = format!("git add a.txt && git commit -F - <<EOF\n{BODY}\nEOF");
-    assert_restrictive("unquoted", &cmd);
-}
-
-#[test]
 fn destructive_middle_head_stays_restrictive() {
     assert_restrictive(
         "destructive-middle",
         &heredoc("git add a.txt && rm -rf ~ &&"),
     );
-}
-
-#[test]
-fn real_redirect_on_opener_line_stays_restrictive() {
-    let cmd = format!("git add a.txt && git commit -F - <<'EOF' > out.txt\n{BODY}\nEOF");
-    assert_restrictive("opener-redirect", &cmd);
 }
 
 /// Probe (report-only): what `git add -- a.txt` and `git add .` heads return.

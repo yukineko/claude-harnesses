@@ -104,6 +104,25 @@
 //!      double-quoted `$` or backtick, an unquoted `*` `?` `[` `{`, a dangling
 //!      backslash, a `~user` prefix, or `~` with `HOME` unset / empty; an
 //!      unterminated quote makes the whole command unresolvable.
+//!      N10 scope (DESIGN-fde-autonomous-run.md; judged per target): when the
+//!      cwd is inside the target's root, or a word resolves into it, the
+//!      answer is as above. When the cwd is canonical and outside the root,
+//!      an unresolvable word is scoped by kind ([`crate::bashwords::Unres`]):
+//!      `$` / backtick / brace / dangling-backslash / unterminated-quote words
+//!      (`Other`) are out of scope for that target (**limit**: such a word may
+//!      still point into the target; allowing it is the ruling, not a proof);
+//!      a cwd-confined glob the gate cannot expand (`CwdGlob`: bracket class,
+//!      or any glob next to `cd`/`shopt`/... shell-state words) denies only if a
+//!      symlink under the cwd (bounded scan: [`SCAN_MAX_ENTRIES`] entries,
+//!      [`SCAN_MAX_DEPTH`] levels, symlinked dirs not followed) resolves into
+//!      the root, or the scan is undeterminable (limit, unreadable dir,
+//!      dangling or non-canonicalizable link: deny); words that cannot be tied
+//!      to the cwd (`Escaping`: absolute / `~` / `..` / dot-leading globs,
+//!      `=`, `~user`, unusable `~`, a literal word that cannot be
+//!      canonicalized) are always undetermined. When any word is dropped
+//!      because the cwd is outside, the cwd must canonicalize strictly
+//!      (a missing or relative cwd stays denied). The scan only looks under the
+//!      cwd, so `cd ..` followed by a glob is not covered (limit).
 //!    * Decision: inside an `Unratified` target is a `Violation`; inside a
 //!      target whose status is `Undetermined` is `Undetermined`. Failing to
 //!      canonicalize the path is `Undetermined` — even for a path that might
@@ -136,6 +155,7 @@ use std::path::{Component, Path, PathBuf};
 use harness_core::verdict::{Determination, Verdict};
 use serde_json::Value;
 
+use crate::bashwords::Unres;
 use crate::delegate::{self, RatifyMode};
 use crate::ratify;
 use crate::target::{self, ResolvedTarget};
@@ -358,8 +378,104 @@ enum Touch {
     Miss,
 }
 
+/// Bounds of the symlink scan under a Bash cwd (N10): at most this many
+/// directory entries and this many directory levels. Exceeding either is
+/// undetermined (deny side), never "no symlink".
+const SCAN_MAX_ENTRIES: usize = 20_000;
+const SCAN_MAX_DEPTH: usize = 32;
+
+/// Result of scanning the cwd subtree for symlinks: every symlink with its
+/// canonical target, and the first reason the scan could not be completed
+/// (unreadable dir, dangling / non-canonicalizable link, limit exceeded).
+struct ScanResult {
+    targets: Vec<(PathBuf, PathBuf)>,
+    undetermined: Option<String>,
+}
+
+/// Lazily computed, memoized [`ScanResult`] (the scan runs at most once per
+/// evaluation, and only when a glob word is unresolvable from a cwd outside
+/// the area).
+#[derive(Default)]
+struct LinkScan(std::cell::OnceCell<ScanResult>);
+
+impl LinkScan {
+    fn get(&self, cwd: &Path) -> &ScanResult {
+        self.0.get_or_init(|| scan_symlinks(cwd))
+    }
+}
+
+/// Walk `cwd` (symlinked directories are not followed) and canonicalize every
+/// symlink found. Bounded by [`SCAN_MAX_ENTRIES`] / [`SCAN_MAX_DEPTH`].
+fn scan_symlinks(cwd: &Path) -> ScanResult {
+    let mut res = ScanResult {
+        targets: Vec::new(),
+        undetermined: None,
+    };
+    let note = |res: &mut ScanResult, why: String| {
+        res.undetermined.get_or_insert(why);
+    };
+    let mut seen = 0usize;
+    let mut stack = vec![(cwd.to_path_buf(), 0usize)];
+    while let Some((dir, depth)) = stack.pop() {
+        let rd = match std::fs::read_dir(&dir) {
+            Ok(rd) => rd,
+            Err(e) => {
+                note(&mut res, format!("cannot read {}: {e}", dir.display()));
+                continue;
+            }
+        };
+        for ent in rd {
+            seen += 1;
+            if seen > SCAN_MAX_ENTRIES {
+                note(
+                    &mut res,
+                    format!(
+                        "more than {SCAN_MAX_ENTRIES} entries under {}",
+                        cwd.display()
+                    ),
+                );
+                return res;
+            }
+            let ent = match ent {
+                Ok(e) => e,
+                Err(e) => {
+                    note(&mut res, format!("cannot list {}: {e}", dir.display()));
+                    continue;
+                }
+            };
+            let path = ent.path();
+            let ft = match ent.file_type() {
+                Ok(ft) => ft,
+                Err(e) => {
+                    note(&mut res, format!("cannot stat {}: {e}", path.display()));
+                    continue;
+                }
+            };
+            if ft.is_symlink() {
+                match std::fs::canonicalize(&path) {
+                    Ok(t) => res.targets.push((path, t)),
+                    Err(e) => note(
+                        &mut res,
+                        format!("cannot resolve symlink {}: {e}", path.display()),
+                    ),
+                }
+            } else if ft.is_dir() {
+                if depth + 1 > SCAN_MAX_DEPTH {
+                    note(
+                        &mut res,
+                        format!("{} is deeper than {SCAN_MAX_DEPTH} levels", path.display()),
+                    );
+                } else {
+                    stack.push((path, depth + 1));
+                }
+            }
+        }
+    }
+    res
+}
+
 /// Whether the request touches `area` (step 6).
-fn touches(req: &Checked, area: &Area) -> Touch {
+fn touches(req: &Checked, area: &Area, links: &LinkScan) -> Touch {
     match req {
         Checked::Path { tool, path, .. } => area
             .canonical
@@ -394,7 +510,18 @@ fn touches(req: &Checked, area: &Area) -> Touch {
             {
                 return Touch::Hit(format!("the Bash command names {a}"));
             }
-            let mut unknown = None;
+            // N10: from here the cwd is canonical and OUTSIDE the area. An
+            // unresolvable word keeps the area guarded only when
+            //  - it cannot be tied to the cwd (`Unres::Escaping`, a literal
+            //    word that cannot be canonicalized): always undetermined; or
+            //  - it is a cwd-confined glob (`Unres::CwdGlob`) and a symlink
+            //    under the cwd may lead into the area (bounded scan).
+            // `Unres::Other` (`$VAR`, substitution, brace) is out of scope
+            // from a cwd outside the area: the DESIGN N10 ruling, whose limit
+            // (such a word may still point into the area) is in README.ja.md.
+            let mut hard_unknown = None;
+            let mut glob_unknown = None;
+            let mut dropped_other = false;
             for w in words {
                 match w {
                     BashWord::Path {
@@ -413,20 +540,65 @@ fn touches(req: &Checked, area: &Area) -> Touch {
                     BashWord::Path {
                         spelled,
                         canonical: Determination::Undetermined(why),
+                        via_glob,
                         ..
                     } => {
-                        unknown.get_or_insert_with(|| {
+                        let slot = if *via_glob {
+                            &mut glob_unknown
+                        } else {
+                            &mut hard_unknown
+                        };
+                        slot.get_or_insert_with(|| {
                             format!("the Bash word `{spelled}` cannot be resolved: {why}")
                         });
                     }
-                    BashWord::Unresolvable(why) => {
-                        unknown.get_or_insert_with(|| why.clone());
-                    }
+                    BashWord::Unresolvable { why, kind } => match kind {
+                        Unres::Escaping => {
+                            hard_unknown.get_or_insert_with(|| why.clone());
+                        }
+                        Unres::CwdGlob => {
+                            glob_unknown.get_or_insert_with(|| why.clone());
+                        }
+                        Unres::Other => dropped_other = true,
+                    },
                     // Matches were judged as separate `Path` words.
                     BashWord::Glob(_) => {}
                 }
             }
-            unknown.map_or(Touch::Miss, Touch::Unknown)
+            if let Some(why) = hard_unknown {
+                return Touch::Unknown(why);
+            }
+            if glob_unknown.is_none() && !dropped_other {
+                return Touch::Miss;
+            }
+            // Out of scope only when the cwd is shown to be outside the area:
+            // it must canonicalize strictly (`canonical_lenient` accepts a
+            // missing tail).
+            if let Err(e) = std::fs::canonicalize(cwd) {
+                return Touch::Unknown(format!(
+                    "the cwd {} cannot be canonicalized: {e}",
+                    cwd.display()
+                ));
+            }
+            let Some(why) = glob_unknown else {
+                return Touch::Miss;
+            };
+            let scan = links.get(cwd);
+            if let Some(hit) = scan
+                .targets
+                .iter()
+                .find(|(_, t)| area.canonical.iter().any(|a| t.starts_with(a)))
+            {
+                return Touch::Hit(format!(
+                    "{why}; the symlink {} under the cwd resolves to {}, inside the area",
+                    hit.0.display(),
+                    hit.1.display()
+                ));
+            }
+            match &scan.undetermined {
+                Some(u) => Touch::Unknown(format!("{why}; the symlink scan of the cwd: {u}")),
+                None => Touch::Miss,
+            }
         }
     }
 }
@@ -584,13 +756,18 @@ enum BashWord {
         spelled: String,
         canonical: Determination<PathBuf>,
         raw: PathBuf,
+        /// The word is a match (or the literal fallback) of a glob word.
+        via_glob: bool,
     },
     /// A glob word was expanded (its matches are separate `Path` words). The
     /// expansion is only meaningful for a live target; for a gone one the gate
     /// cannot tell what is inside the former root, so it is undetermined there.
     Glob(String),
     /// A word the gate cannot resolve (reason names the word).
-    Unresolvable(String),
+    Unresolvable {
+        why: String,
+        kind: crate::bashwords::Unres,
+    },
 }
 
 /// `base.join(rel)` with `.` skipped and `..` popping, purely lexically.
@@ -612,16 +789,17 @@ fn lexical_join(base: &Path, rel: &Path) -> PathBuf {
 /// `raw_cwd` (as given); `HOME` from the environment expands `~`.
 fn bash_words(command: &str, cwd: &Path, raw_cwd: &Path) -> Vec<BashWord> {
     let home = std::env::var("HOME").ok();
-    let path_word = |spelled: &str, rel: &Path| BashWord::Path {
+    let path_word = |spelled: &str, rel: &Path, via_glob: bool| BashWord::Path {
         spelled: spelled.to_string(),
         canonical: canonical_lenient(&cwd.join(rel)),
         raw: lexical_join(raw_cwd, rel),
+        via_glob,
     };
     let mut out = Vec::new();
     for w in crate::bashwords::word_paths(command, home.as_deref()) {
         match w {
             crate::bashwords::WordPath::Literal { spelled, path } => {
-                out.push(path_word(&spelled, Path::new(&path)));
+                out.push(path_word(&spelled, Path::new(&path), false));
             }
             crate::bashwords::WordPath::Glob { spelled, pattern } => {
                 // Expand in the cwd; every match is judged like a literal word
@@ -633,15 +811,19 @@ fn bash_words(command: &str, cwd: &Path, raw_cwd: &Path) -> Vec<BashWord> {
                     Ok(m) if m.is_empty() => out.push(path_word(
                         &spelled,
                         Path::new(&crate::globexp::unescape(&pattern)),
+                        true,
                     )),
-                    Ok(m) => out.extend(m.iter().map(|p| path_word(&spelled, p))),
-                    Err(why) => out.push(BashWord::Unresolvable(format!(
-                        "the Bash word `{spelled}` is a glob the fde gate cannot expand: {why}"
-                    ))),
+                    Ok(m) => out.extend(m.iter().map(|p| path_word(&spelled, p, true))),
+                    Err(why) => out.push(BashWord::Unresolvable {
+                        why: format!(
+                            "the Bash word `{spelled}` is a glob the fde gate cannot expand: {why}"
+                        ),
+                        kind: crate::bashwords::Unres::CwdGlob,
+                    }),
                 }
             }
-            crate::bashwords::WordPath::Unresolvable { why } => {
-                out.push(BashWord::Unresolvable(why));
+            crate::bashwords::WordPath::Unresolvable { why, kind } => {
+                out.push(BashWord::Unresolvable { why, kind });
             }
         }
     }
@@ -693,10 +875,11 @@ fn touches_gone(req: &Checked, root: &Path) -> Touch {
                         spelled,
                         canonical,
                         raw,
+                        ..
                     } => (spelled, canonical, raw),
                     // Fail-closed (user ruling 2026-11-04): the gate cannot
                     // show an unresolvable word avoids the gone root.
-                    BashWord::Unresolvable(why) => {
+                    BashWord::Unresolvable { why, .. } => {
                         unknown.get_or_insert_with(|| why.clone());
                         continue;
                     }
@@ -830,6 +1013,7 @@ fn evaluate_with(req: Request, state: &Path) -> Verdict {
 
     let mut verdicts = Vec::new();
     let mut call_repo: Option<Option<PathBuf>> = None;
+    let links = LinkScan::default();
     for t in &targets {
         // Step 5: a gone root is a determined fact; only its former path is
         // still denied. A root that cannot be stat'ed is undetermined.
@@ -876,7 +1060,7 @@ fn evaluate_with(req: Request, state: &Path) -> Verdict {
             Determination::Known(ratify::Status::Unratified { reason }) => Ok(reason),
             Determination::Undetermined(why) => Err(why),
         };
-        let hit = match touches(&checked, &area(t)) {
+        let hit = match touches(&checked, &area(t), &links) {
             Touch::Hit(h) => h,
             Touch::Miss => continue,
             Touch::Unknown(why) => {
@@ -1000,7 +1184,7 @@ fn state_dir_guard(req: &Request, state: &Path) -> Option<Verdict> {
         canonical: vec![canonical],
         spelled: vec![state.to_path_buf()],
     };
-    match touches(&checked, &area) {
+    match touches(&checked, &area, &LinkScan::default()) {
         Touch::Hit(hit) => Some(Verdict::violation(format!(
             "{hit}: the fde state directory {} is not writable by the model (it holds the \
              target config `target.toml`, the ratification, the verdict copy and the evidence \

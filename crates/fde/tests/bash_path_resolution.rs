@@ -431,14 +431,83 @@ fn relative_word_reaching_linked_worktree_is_not_denied() {
     check_all(&l, &root_case, false, "root word, ratified");
 }
 
+/// User ruling N10 (docs/DESIGN-fde-autonomous-run.md): from a normalizable cwd
+/// OUTSIDE the guarded target T, a `$` / backtick / brace word or an
+/// unterminated quote is no longer denied (e.g. `echo $HOME` from
+/// `l.unrelated` is ALLOW; that side is pinned by `gate_scope_n10.rs` and not
+/// repeated here). Words that cannot be tied to the cwd (`~user`, `..` /
+/// absolute / `~` globs) are still denied from an unrelated cwd and name the
+/// word.
+///
+/// So the cases are split by kind, no input is dropped:
+/// - still-word-denied kinds keep their unrelated cwd (unchanged);
+/// - the N10-scoped kinds (`$`, backtick, brace, unterminated quote) run with
+///   the cwd INSIDE T (alternating T and `T/sub`), where the deny must hold.
+///   NOTE: inside T the area rule ("Bash runs in T ... not ratified") answers
+///   first, so for these inputs the deny is observed but cannot be attributed
+///   to the word rule (reported to the human, see the change summary).
+fn n10_scoped(cmd: &str) -> bool {
+    cmd.contains('$')
+        || cmd.contains('`')
+        || cmd.contains('{')
+        || cmd.matches('\'').count() % 2 == 1
+        || cmd.matches('"').count() % 2 == 1
+}
+
+fn move_n10_scoped_inside_target(l: &Layout, cases: Vec<Case>) -> Vec<Case> {
+    let sub = l.root.join("sub");
+    fs::create_dir_all(&sub).expect("create T/sub");
+    let root = l.root.to_str().expect("utf-8 root");
+    let canon_root = l.root.canonicalize().expect("canonicalize root");
+    let mut i = 0;
+    cases
+        .into_iter()
+        .map(|(cwd, cmd)| {
+            if !n10_scoped(&cmd) {
+                return (cwd, cmd);
+            }
+            let cwd = if i % 2 == 0 {
+                l.root.clone()
+            } else {
+                sub.clone()
+            };
+            i += 1;
+            assert!(
+                cwd.canonicalize()
+                    .expect("canonicalize cwd")
+                    .starts_with(&canon_root),
+                "fixture: case {cmd:?} must run inside the target"
+            );
+            assert!(
+                !cmd.contains(root),
+                "fixture: case {cmd:?} must not spell the target root path"
+            );
+            (cwd, cmd)
+        })
+        .collect()
+}
+
+/// `assert_old_rules_cannot_see` for the cases that stay outside T.
+fn assert_outside_cases_old_rules_blind(l: &Layout, cases: &[Case]) {
+    let outside: Vec<Case> = cases
+        .iter()
+        .filter(|(_, c)| !n10_scoped(c))
+        .cloned()
+        .collect();
+    assert!(!outside.is_empty(), "fixture: some case stays outside T");
+    assert_old_rules_cannot_see(l, &outside);
+}
+
 /// C2 rules 2 and 4: an unresolvable word (`$`, backtick, unquoted glob,
 /// brace, `~user`) or an unterminated quote is Undetermined (deny) while a
-/// target is guarded — even from a cwd unrelated to it.
+/// target is guarded and the cwd cannot be shown to be outside it (N10: from an
+/// unrelated normalizable cwd the same words are allowed, e.g. `echo $HOME`
+/// from `l.unrelated` — see `gate_scope_n10.rs`).
 #[test]
 fn unresolvable_words_with_a_guarded_target_are_denied() {
     let l = Layout::new(Reg::Unratified);
-    let cases = unresolvable_cases(&l);
-    assert_old_rules_cannot_see(&l, &cases);
+    let cases = move_n10_scoped_inside_target(&l, unresolvable_cases(&l));
+    assert_outside_cases_old_rules_blind(&l, &cases);
     check_all(&l, &cases, true, "unresolvable word");
 }
 
@@ -485,8 +554,10 @@ fn relative_globs_reaching_target_through_symlink_are_denied() {
 #[test]
 fn unsafe_globs_with_a_guarded_target_are_denied() {
     let l = Layout::new(Reg::Unratified);
-    let cases = unsafe_glob_cases(&l);
-    assert_old_rules_cannot_see(&l, &cases);
+    // N10: `$`/backtick/brace globs run inside T; `..`/absolute/`~` globs stay
+    // outside (see `n10_scoped`). Same command texts.
+    let cases = move_n10_scoped_inside_target(&l, unsafe_glob_cases(&l));
+    assert_outside_cases_old_rules_blind(&l, &cases);
     check_all(&l, &cases, true, "unsafe glob");
 }
 
@@ -495,12 +566,16 @@ fn unsafe_globs_with_a_guarded_target_are_denied() {
 #[test]
 fn unresolvable_word_deny_reason_names_the_word() {
     let l = Layout::new(Reg::Unratified);
-    let out = l.gate(&l.unrelated.path, "echo $FDE_C2_MARK");
+    // N10: a `$VAR` word can no longer be named in a deny reason: from an
+    // unrelated cwd it is ALLOW (gate_scope_n10.rs), inside T the area rule
+    // answers first. The still-word-denied kind `~user` carries the contract
+    // "reason names the word and says it cannot be resolved".
+    let out = l.gate(&l.unrelated.path, "echo ~fde_c2_mark");
     assert!(is_denied(&out), "must be denied: {}", show(&out));
     let r = reason(&out);
     assert!(
-        r.contains("$FDE_C2_MARK"),
-        "deny reason must name the word `$FDE_C2_MARK`: {}",
+        r.contains("~fde_c2_mark"),
+        "deny reason must name the word `~fde_c2_mark`: {}",
         show(&out)
     );
     assert!(
@@ -509,7 +584,7 @@ fn unresolvable_word_deny_reason_names_the_word() {
         show(&out)
     );
     assert!(
-        stderr(&out).contains("$FDE_C2_MARK"),
+        stderr(&out).contains("~fde_c2_mark"),
         "stderr must carry the same reason: {}",
         show(&out)
     );

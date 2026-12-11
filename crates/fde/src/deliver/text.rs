@@ -72,9 +72,8 @@ impl Redactor {
     /// flag says that a secret value was replaced.
     pub fn command(&self, s: &str) -> (String, bool) {
         let (a, f1) = shapes(&self.paths(s));
-        let (b, f2) = assignments(&a);
-        let (c, f3) = key_names(&b);
-        (c, f1 || f2 || f3)
+        let (b, f2) = key_names(&a);
+        (b, f1 || f2)
     }
 }
 
@@ -96,52 +95,82 @@ fn continues_path(tail: &str) -> bool {
     }
 }
 
+/// May a path start right after `before`? It may when the previous character
+/// cannot belong to a longer relative path or URL: a separator, a quote, `=`,
+/// the end of a flag glued to it (`-I/Users/..`), or the slashes of a scheme
+/// (`file:///Users/..`). `src/home/x` and `https://host/home/x` may not.
+fn left_ok(before: &str) -> bool {
+    let word = |c: char| c.is_ascii_alphanumeric() || matches!(c, '_' | '.' | '-' | '~' | '/');
+    let Some(prev) = before.chars().next_back() else {
+        return true;
+    };
+    if !word(prev) {
+        return true;
+    }
+    // `://` + `/`: the slash run right after a scheme colon
+    let slashes = before.len() - before.trim_end_matches('/').len();
+    if slashes > 0
+        && before
+            .get(..before.len() - slashes)
+            .is_some_and(|t| t.ends_with(':'))
+    {
+        return true;
+    }
+    // a flag glued to the path: `-I`, `-L`, `--prefix`
+    let run = before
+        .chars()
+        .rev()
+        .take_while(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '-'))
+        .count();
+    let head = before.get(..before.len() - run).unwrap_or("");
+    let flag = before.get(before.len() - run..).unwrap_or("");
+    let dashes = flag.len() - flag.trim_start_matches('-').len();
+    (1..=2).contains(&dashes) && flag.len() > dashes && !head.chars().next_back().is_some_and(word)
+}
+
+/// Replace each whole, left-bounded occurrence of `needle` by `rep`.
 fn replace_path(s: &str, needle: &str, rep: &str) -> String {
     if needle.is_empty() {
         return s.to_owned();
     }
     let mut out = String::with_capacity(s.len());
-    let mut rest = s;
-    while let Some(i) = rest.find(needle) {
-        let end = i + needle.len();
-        let (head, tail) = rest.split_at(end);
-        let whole = !continues_path(tail);
-        out.push_str(head.get(..i).unwrap_or(""));
+    let (mut last, mut pos) = (0usize, 0usize);
+    while let Some(k) = s.get(pos..).and_then(|t| t.find(needle)) {
+        let (i, end) = (pos + k, pos + k + needle.len());
+        let whole =
+            left_ok(s.get(..i).unwrap_or("")) && !continues_path(s.get(end..).unwrap_or(""));
+        out.push_str(s.get(last..i).unwrap_or(""));
         out.push_str(if whole { rep } else { needle });
-        rest = tail;
+        last = end;
+        pos = end;
     }
-    out.push_str(rest);
+    out.push_str(s.get(last..).unwrap_or(""));
     out
 }
 
-/// `/Users/<name>` and `/home/<name>` become `~` (the name is the run up to
-/// a `/`, a space or a quote).
+/// `/Users/<name>` and `/home/<name>` become `~`: the name is the run of
+/// `[A-Za-z0-9._-]` (minus a final `.`), and the prefix must be left-bounded.
 fn replace_user_dirs(s: &str, prefix: &str) -> String {
     let mut out = String::with_capacity(s.len());
-    let mut rest = s;
-    while let Some(i) = rest.find(prefix) {
-        let (head, tail) = rest.split_at(i);
-        out.push_str(head);
-        let after = tail.get(prefix.len()..).unwrap_or("");
-        let name_len = after
+    let (mut last, mut pos) = (0usize, 0usize);
+    while let Some(k) = s.get(pos..).and_then(|t| t.find(prefix)) {
+        let i = pos + k;
+        let after = s.get(i + prefix.len()..).unwrap_or("");
+        let run = after
             .chars()
             .take_while(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-'))
             .count();
-        // a sentence-final `.` is not part of the name
-        let name_len = after
-            .get(..name_len)
-            .unwrap_or("")
-            .trim_end_matches('.')
-            .len();
-        if name_len == 0 {
-            out.push_str(prefix);
-            rest = after;
-        } else {
+        let name_len = after.get(..run).unwrap_or("").trim_end_matches('.').len();
+        if name_len > 0 && left_ok(s.get(..i).unwrap_or("")) {
+            out.push_str(s.get(last..i).unwrap_or(""));
             out.push('~');
-            rest = after.get(name_len..).unwrap_or("");
+            last = i + prefix.len() + name_len;
+            pos = last;
+        } else {
+            pos = i + prefix.len();
         }
     }
-    out.push_str(rest);
+    out.push_str(s.get(last..).unwrap_or(""));
     out
 }
 
@@ -267,13 +296,13 @@ fn find(h: &[u8], n: &[u8]) -> Option<usize> {
 fn url_password_at(b: &[u8], from: usize) -> Option<(usize, usize)> {
     let stop =
         |c: u8| matches!(c, b'/' | b'@' | b':' | b'?' | b'\'' | b'"') || c.is_ascii_whitespace();
-    let user = run_len(b, from, |c| !stop(c));
+    let user = run_len(b, from, |c| c.is_ascii() && !stop(c));
     let colon = from + user;
     if user == 0 || b.get(colon) != Some(&b':') {
         return None;
     }
     let pw = run_len(b, colon + 1, |c| {
-        !(matches!(c, b'@' | b'/' | b'\'' | b'"') || c.is_ascii_whitespace())
+        c.is_ascii() && !(matches!(c, b'@' | b'/' | b'\'' | b'"') || c.is_ascii_whitespace())
     });
     let at = colon + 1 + pw;
     (pw > 0 && b.get(at) == Some(&b'@')).then_some((colon + 1, at))
@@ -321,165 +350,97 @@ fn secret_name(name: &str) -> bool {
         || n.contains("privatekey")
 }
 
-/// End of the value that starts at `from`: a quoted value up to its closing
-/// quote (the quotes stay), anything else up to whitespace (trailing quotes
-/// stay). Returns `(value_start, value_end)`.
-fn value_range(s: &str, from: usize) -> (usize, usize) {
-    let rest = s.get(from..).unwrap_or("");
-    let q = rest.chars().next().filter(|c| matches!(c, '"' | '\''));
-    if let Some(q) = q {
-        let inner = from + 1;
-        let close = s.get(inner..).and_then(|t| t.find(q));
-        return (inner, close.map_or(s.len(), |c| inner + c));
-    }
-    let n: usize = rest
-        .chars()
-        .take_while(|c| !c.is_whitespace())
-        .map(char::len_utf8)
-        .sum();
-    let end = from + n;
-    let trimmed = s
-        .get(from..end)
-        .unwrap_or("")
-        .trim_end_matches(['"', '\'', ')', ';']);
-    (from, from + trimmed.len())
-}
-
-fn skip_ws(s: &str, from: usize) -> usize {
-    from + s
-        .get(from..)
-        .unwrap_or("")
-        .chars()
-        .take_while(|c| c.is_whitespace())
-        .map(char::len_utf8)
-        .sum::<usize>()
-}
-
 fn name_char(c: u8) -> bool {
     c.is_ascii_alphanumeric() || matches!(c, b'_' | b'.' | b'-')
 }
 
-/// A6 format 2, the `NAME=VALUE` forms: every `=` in the text counts, not
-/// only the first of a word (`A=1;TOKEN=x`, `--env=API_KEY=x`,
-/// `?id=1&access_token=x`). The name is the run of name characters before the
-/// `=`; the value ends at whitespace, `;`, `&`, a quote or `)` (a quoted
-/// value ends at its closing quote). The name stays.
-fn assignments(s: &str) -> (String, bool) {
+/// For every byte offset of `s`: is a quote open before it? (A simple scan:
+/// backslash escapes outside single quotes, no nesting.)
+fn quote_open(s: &str) -> Vec<bool> {
+    let mut open = Vec::with_capacity(s.len() + 1);
+    let mut q: Option<char> = None;
+    let mut esc = false;
+    for c in s.chars() {
+        for _ in 0..c.len_utf8() {
+            open.push(q.is_some());
+        }
+        if esc {
+            esc = false;
+        } else if c == '\\' && q != Some('\'') {
+            esc = true;
+        } else if q == Some(c) {
+            q = None;
+        } else if q.is_none() && matches!(c, '"' | '\'') {
+            q = Some(c);
+        }
+    }
+    open.push(q.is_some());
+    open
+}
+
+/// A6 format 2, one fail-closed rule for a test command. A secret name
+/// followed by `=` or `:` (or, for `--name`, white space) starts a value; a
+/// closing quote or `]` may stand between the name and the separator. The
+/// value alone is replaced only when its end is certain: no quote is open
+/// where it starts, and it is a plain run up to white space, `;`, `&` or the
+/// end without a quote, backslash, `$`, backtick or parenthesis. Otherwise
+/// (and always for `Authorization`, whose value has a scheme word) everything
+/// from the start of the value to the end of the command becomes one
+/// `[REDACTED]`. The name stays; a surviving tail is the failure, so
+/// over-redaction is accepted.
+fn key_names(s: &str) -> (String, bool) {
     let b = s.as_bytes();
+    let open = quote_open(s);
     let mut out = String::with_capacity(s.len());
     let (mut last, mut i, mut hit) = (0usize, 0usize, false);
     while i < b.len() {
-        if b.get(i) != Some(&b'=') {
+        if !name_char(b[i]) || (i > 0 && name_char(b[i - 1])) {
             i += 1;
             continue;
         }
-        let mut j = i;
-        while j > last && b.get(j - 1).is_some_and(|c| name_char(*c)) {
-            j -= 1;
-        }
-        let name = s.get(j..i).unwrap_or("");
-        let vs = i + 1;
+        let e = i + run_len(b, i, name_char);
+        let name = s.get(i..e).unwrap_or("");
         if !secret_name(name) {
-            i = vs;
+            i = e;
             continue;
         }
-        let first = s.get(vs..).and_then(|r| r.chars().next());
-        let range = match first {
-            // `'NAME='`: the quote closes the word the leading quote opened
-            Some(q @ ('"' | '\'')) if j > 0 && b.get(j - 1) == Some(&(q as u8)) => (vs, vs),
-            Some(q @ ('"' | '\'')) => {
-                let inner = vs + 1;
-                let close = s.get(inner..).and_then(|t| t.find(q));
-                (inner, close.map_or(s.len(), |c| inner + c))
-            }
+        let mut k = e;
+        while matches!(b.get(k), Some(b'"' | b'\'' | b']')) {
+            k += 1;
+        }
+        let ws = |c: &u8| c.is_ascii_whitespace();
+        let mut vs = match b.get(k) {
+            Some(b'=' | b':') => k + 1,
+            Some(c) if ws(c) && name.starts_with("--") => k,
             _ => {
-                let n = s
-                    .get(vs..)
-                    .unwrap_or("")
-                    .chars()
-                    .take_while(|c| {
-                        !(c.is_whitespace() || matches!(c, ';' | '&' | '\'' | '"' | ')'))
-                    })
-                    .map(char::len_utf8)
-                    .sum::<usize>();
-                (vs, vs + n)
+                i = e;
+                continue;
             }
         };
-        if range.1 > range.0 {
-            out.push_str(s.get(last..range.0).unwrap_or(""));
-            out.push_str(REDACTED);
-            last = range.1;
-            i = range.1;
-            hit = true;
+        if b.get(k) != Some(&b'=') {
+            vs += run_len(b, vs, |c| ws(&c));
+        }
+        let plain_end = vs + run_len(b, vs, |c| !(ws(&c) || matches!(c, b';' | b'&')));
+        let value = s.get(vs..plain_end).unwrap_or("");
+        let certain = !open.get(vs).copied().unwrap_or(true)
+            && !name.to_ascii_lowercase().contains("authorization")
+            && !value.contains(['\'', '"', '\\', '$', '`', '(', ')']);
+        if value.is_empty() && !open.get(vs).copied().unwrap_or(true) {
+            // nothing follows the separator: there is no value to hide
+            i = e;
+            continue;
+        }
+        out.push_str(s.get(last..vs).unwrap_or(""));
+        out.push_str(REDACTED);
+        hit = true;
+        if certain {
+            last = plain_end;
+            i = plain_end;
         } else {
-            i = vs;
+            return (out, hit);
         }
     }
     out.push_str(s.get(last..).unwrap_or(""));
-    (out, hit)
-}
-
-/// A6 format 2 over a test command: the value of `--NAME VALUE`,
-/// `--NAME=VALUE`, `NAME=VALUE` and `NAME: VALUE` where NAME holds a secret
-/// word. The name stays.
-fn key_names(s: &str) -> (String, bool) {
-    let mut out = String::with_capacity(s.len());
-    let (mut p, mut hit) = (0usize, false);
-    while p < s.len() {
-        let t = skip_ws(s, p);
-        out.push_str(s.get(p..t).unwrap_or(""));
-        let rest = s.get(t..).unwrap_or("");
-        let tlen: usize = rest
-            .chars()
-            .take_while(|c| !c.is_whitespace())
-            .map(char::len_utf8)
-            .sum();
-        if tlen == 0 {
-            p = t;
-            break;
-        }
-        let e = t + tlen;
-        let token = s.get(t..e).unwrap_or("");
-        let core = token.trim_start_matches(['-', '"', '\'', '(']);
-        let mut replace: Option<(usize, usize)> = None;
-        if core.contains('=') {
-            // `NAME=VALUE` anywhere in the word is handled by `assignments`
-        } else if let Some(name) = core.strip_suffix(':') {
-            if secret_name(name) {
-                let mut v = skip_ws(s, e);
-                let (vs, ve) = value_range(s, v);
-                let word = s.get(vs..ve).unwrap_or("");
-                if matches!(
-                    word.to_ascii_lowercase().as_str(),
-                    "bearer" | "basic" | "token"
-                ) {
-                    v = skip_ws(s, ve);
-                    replace = Some(value_range(s, v));
-                } else {
-                    replace = Some((vs, ve));
-                }
-            }
-        } else if token.starts_with("--") && secret_name(core) {
-            let v = skip_ws(s, e);
-            let next = s.get(v..).unwrap_or("");
-            if !next.is_empty() && !next.starts_with("--") {
-                replace = Some(value_range(s, v));
-            }
-        }
-        match replace {
-            Some((vs, ve)) if ve > vs => {
-                out.push_str(s.get(t..vs).unwrap_or(""));
-                out.push_str(REDACTED);
-                hit = true;
-                p = ve;
-            }
-            _ => {
-                out.push_str(token);
-                p = e;
-            }
-        }
-    }
-    out.push_str(s.get(p..).unwrap_or(""));
     (out, hit)
 }
 
@@ -572,9 +533,7 @@ mod tests {
     use super::*;
 
     fn both(s: &str) -> (String, bool) {
-        let (a, h1) = assignments(s);
-        let (b, h2) = key_names(&a);
-        (b, h1 || h2)
+        key_names(s)
     }
 
     #[test]
@@ -595,28 +554,39 @@ mod tests {
         );
         assert!(hit);
         let (s, _) = both("echo Authorization: Bearer abc");
-        assert_eq!(s, "echo Authorization: Bearer [REDACTED]");
+        assert_eq!(s, "echo Authorization: [REDACTED]");
     }
 
     #[test]
-    fn an_empty_quoted_assignment_does_not_swallow_the_rest() {
+    fn a_quoted_assignment_is_redacted_to_the_end() {
         let (s, hit) = both("grep -rn 'API_TOKEN=' src; test $? -eq 1");
-        assert_eq!(s, "grep -rn 'API_TOKEN=' src; test $? -eq 1");
-        assert!(!hit);
-        let (s, hit) = both("sh -c 'API_TOKEN=abc make'");
-        assert_eq!(s, "sh -c 'API_TOKEN=[REDACTED] make'");
+        assert_eq!(s, "grep -rn 'API_TOKEN=[REDACTED]");
         assert!(hit);
+        let (s, _) = both("sh -c 'API_TOKEN=abc make'");
+        assert_eq!(s, "sh -c 'API_TOKEN=[REDACTED]");
     }
 
     #[test]
-    fn assignments_catch_every_name_in_a_word() {
-        let (s, _) = assignments(
-            "A=1;TOKEN=x;test -f ../m run --env=API_KEY=y now https://h/?id=1&access_token=z",
-        );
+    fn uncertain_values_are_redacted_to_the_end() {
+        let (s, _) = key_names("echo TOKEN=\"a b\" tail");
+        assert_eq!(s, "echo TOKEN=[REDACTED]");
+        let (s, _) = key_names("curl -H \"Authorization: Bearer x\" u");
+        assert_eq!(s, "curl -H \"Authorization: [REDACTED]");
+        let (s, _) = key_names("A=1;TOKEN=x;test run --env=API_KEY=y now");
         assert_eq!(
             s,
-            "A=1;TOKEN=[REDACTED];test -f ../m run --env=API_KEY=[REDACTED] now https://h/?id=1&access_token=[REDACTED]"
+            "A=1;TOKEN=[REDACTED];test run --env=API_KEY=[REDACTED] now"
         );
+    }
+
+    #[test]
+    fn paths_need_a_left_boundary() {
+        assert!(left_ok(""));
+        assert!(left_ok("cat "));
+        assert!(left_ok("gcc -I"));
+        assert!(left_ok("file://"));
+        assert!(!left_ok("jest src"));
+        assert!(!left_ok("curl https://host"));
     }
 
     #[test]

@@ -252,6 +252,10 @@ ratify = "delegated-reversible"   # モデルが fde ratify --delegated を実�
 - **読めない**(IO エラー・ディレクトリ・UTF-8 でない・壊れたシンボリックリンク)・TOML として壊れている・未知の値や型
   (`"delegated"`、`1`、`true` など): **人間専用のまま**(制限側)。`fde ratify --delegated` は判定不能として何も書かない。
   「無い」と「読めない」は区別する(IO エラーを「無い」に畳まない。`delegate::ConfigRead`)。
+- **人間の批准が有効なあいだ、`fde ratify --delegated` は拒否される**(上書きしない。失効後は可。`ratify = "human"` は常に不可)。
+- **`fde forget` は `target.toml` を消さない**(人間の設定。消した場合の既定は委任になり、制限が外れるため)。残ったことは stderr に出る。
+  `target.toml` だけのエントリは「未登録」として扱われる。再度 `fde begin` すると同じ設定が効く。
+- **`fde ask-record` は `tool_input.questions` を持たない payload を何も記録しない**(批准・最終確認とも。確認できる呼び出しが無い)。
 - そのほかの委任の条件(下の 1〜、linked worktree・別の検証者・未解決の指摘なし・blocking な仮定なし・閉じ込めの外の `allow_delegated`)と、
   gate が未批准 target への編集とモデルの state dir 書き込みを拒否することは変わらない。
 
@@ -267,8 +271,11 @@ ratify = "delegated-reversible"   # モデルが fde ratify --delegated を実�
 登録済みの state key・marker が批准済みの spec と一致)を通して `accept-answer.json` に記録し、`fde report` は `最終確認: 済` になる。
 
 - **最後の答えが有効**: 後から `同意する` 以外を答えると `待ち` に戻る。
-- 答えは時刻ではなく、**登録・批准記録(`ratification.json`)・evidence ledger の内容**(SHA-256)に結び付く。再批准・spec 変更・新しい
-  evidence 記録の後は、以前の答えは無効で、もう一度聞く。読めない記録は `待ち`(理由つき)で、`済` にしない。
+- 答えは時刻ではなく、**登録・批准記録(`ratification.json`)・evidence ledger の内容・コード**(SHA-256)に結び付く。コードとは HEAD と、
+  コミット前で ignore されていない全ファイル(staged・unstaged・untracked)の内容。digest は `accept.rs` の 1 か所で、答えの時と report の時に
+  同じ手順(git の終了ステータスを判定に使い、`--no-optional-locks` で target の index を触らない)で取る。再批准・spec 変更・新しい
+  evidence 記録・コミット・ファイルの編集/追加の後は、以前の答えは無効で(元に戻せば有効に戻る)、もう一度聞く。git が答えられないときは `待ち`。
+  ネストした repo / submodule の中身は digest に入らない(ディレクトリの印だけ)。読めない記録は `待ち`(理由つき)で、`済` にしない。
 - **fde 自身は、同意の前の merge・push・納品を止めない**(gate も report の終了コードも)。「同意の後にだけ merge・push・納品する」は
   SKILL(`skills/fde/SKILL.md` の (f))がエージェントに与える指示であって、fde の仕組みではない。
 - 途中の相談・不明点・判定不能を AskUserQuestion で聞くのは禁止ではない。

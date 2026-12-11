@@ -439,6 +439,53 @@ pub fn forget(state_dir: &Path, root: &Path, state_key: &str) -> Verdict {
             ))
         }
     }
+    // S6: `target.toml` is the human's setting, not registration state; forget
+    // leaves it where it is. An entry holding nothing else is not a
+    // registration at all.
+    let keep_name = crate::delegate::CONFIG_FILE;
+    let keep_present = match std::fs::symlink_metadata(dir.join(keep_name)) {
+        Ok(_) => true,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => false,
+        Err(e) => {
+            return Verdict::undetermined(format!(
+                "cannot stat {keep_name} in {}: {e}; nothing was removed",
+                dir.display()
+            ))
+        }
+    };
+    if keep_present {
+        match std::fs::read_dir(&dir) {
+            Ok(rd) => {
+                let mut only_config = true;
+                for en in rd {
+                    match en {
+                        Ok(en) if en.file_name() == keep_name => {}
+                        Ok(_) => only_config = false,
+                        Err(e) => {
+                            return Verdict::undetermined(format!(
+                                "cannot list {}: {e}; nothing was removed",
+                                dir.display()
+                            ))
+                        }
+                    }
+                }
+                if only_config {
+                    return Verdict::violation(format!(
+                        "refused: target {} is not registered ({} holds only {keep_name}, \
+                         the human's setting, which fde forget never touches)",
+                        root.display(),
+                        dir.display()
+                    ));
+                }
+            }
+            Err(e) => {
+                return Verdict::undetermined(format!(
+                    "cannot list {}: {e}; nothing was removed",
+                    dir.display()
+                ))
+            }
+        }
+    }
     let trash_parent = state_dir.join(FORGOTTEN_DIR);
     if let Err(e) = std::fs::create_dir_all(&trash_parent) {
         return Verdict::undetermined(format!(
@@ -462,6 +509,19 @@ pub fn forget(state_dir: &Path, root: &Path, state_key: &str) -> Verdict {
             root.display()
         ));
     }
+    if keep_present {
+        let restored = std::fs::create_dir(&dir)
+            .and_then(|()| std::fs::rename(trash.join(keep_name), dir.join(keep_name)));
+        if let Err(e) = restored {
+            return Verdict::undetermined(format!(
+                "the registration of {} was removed, but putting its {keep_name} back failed: \
+                 {e}; the human's setting is at {} (restore it by hand; until then the target \
+                 has no setting, which means delegated)",
+                root.display(),
+                trash.join(keep_name).display()
+            ));
+        }
+    }
     if let Err(e) = std::fs::remove_dir_all(&trash) {
         return Verdict::undetermined(format!(
             "the state of {} was moved out of the registered targets to {} (it is no \
@@ -472,6 +532,14 @@ pub fn forget(state_dir: &Path, root: &Path, state_key: &str) -> Verdict {
     }
     // Same best-effort cleanup: only succeeds when the parent is empty.
     let _ = std::fs::remove_dir(&trash_parent);
+    if keep_present {
+        eprintln!(
+            "fde forget: {} was left in place ({}): it is the human's setting, not registration \
+             state; a later `fde begin` finds it again",
+            keep_name,
+            dir.join(keep_name).display()
+        );
+    }
     recorded()
 }
 
@@ -919,6 +987,21 @@ pub fn ratify_delegated(target: &ResolvedTarget, verdict: &Path, state_dir: &Pat
             ));
         }
     }
+    // S6: a delegated ratification never replaces a current HUMAN one (the
+    // human's ratification is not the model's to overwrite). A stale one, an
+    // unratified target and a delegated one may be (re-)ratified; whether the
+    // current ratification can be read at all is undetermined, so refused.
+    match observe(target, state_dir) {
+        Determination::Known(Observed::Ratified(spec)) if spec.delegated.is_none() => {
+            return delegate::refuse(format!(
+                "{} already has a current human ratification; a delegated ratification does \\
+                 not replace it (the human re-ratifies, or the spec changes first)",
+                target.root.display()
+            ));
+        }
+        Determination::Known(_) => {}
+        Determination::Undetermined(why) => return why.into_verdict(),
+    }
     // R4: a target that can write outside the confinement by configuration
     // ([env] / [sandbox].outside_commands) needs a human's allow_delegated. A
     // configuration that cannot be read is a refusal, never "no such section".
@@ -1312,5 +1395,17 @@ pub fn self_forget_allowed(
         None => Determination::undetermined(
             "the registration records no registering project (registered_from)",
         ),
+    }
+}
+
+/// The root the registration under `state_key` names. `Known(None)` when
+/// there is no registration (an entry holding only `target.toml` is that);
+/// `Undetermined` when it cannot be read.
+pub fn registered_root(state_dir: &Path, state_key: &str) -> Determination<Option<PathBuf>> {
+    let path = state::target_dir(state_dir, state_key).join(REGISTRATION_FILE);
+    match read_registration_file(&path) {
+        Determination::Known(Some(reg)) => Determination::known(Some(reg.root)),
+        Determination::Known(None) => Determination::known(None),
+        Determination::Undetermined(why) => Determination::Undetermined(why),
     }
 }

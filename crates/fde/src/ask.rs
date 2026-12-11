@@ -219,6 +219,16 @@ fn approvals(payload: &str) -> Result<Approvals, String> {
     if v.get("tool_name").and_then(Value::as_str) != Some("AskUserQuestion") {
         return Err("tool_name is not AskUserQuestion".into());
     }
+    // Without the call itself (`tool_input.questions`) there is nothing whose
+    // answers could be checked, so nothing is recorded (ratification and
+    // acceptance alike).
+    let has_call = v
+        .pointer("/tool_input/questions")
+        .and_then(Value::as_array)
+        .is_some_and(|q| !q.is_empty());
+    if !has_call {
+        return Err("tool_input is not an AskUserQuestion call (no questions to check)".into());
+    }
     // An answer the model wrote into its own tool call is not the human's.
     // Claude Code itself copies the human's answers into `tool_input.answers`
     // before PostToolUse (observed 2026-12-11), so a filled field alone does

@@ -25,7 +25,14 @@
 //! AskUserQuestion carrying `[fde-accept:<state_key>:<spec sha256>]` (recorded
 //! by `fde ask-record`, see [`crate::ask`]). Nothing in fde itself blocks a
 //! merge, push or delivery before that answer: withholding them is the
-//! SKILL's instruction to the agent, not a mechanism.
+//! SKILL's instruction to the agent, not a mechanism. The answer is bound to
+//! the registration, the ratification record, the evidence ledger and the code
+//! (HEAD plus every uncommitted, non-ignored file; see `accept.rs`).
+//!
+//! Also: `fde ratify --delegated` is refused while a human ratification is
+//! current (it never replaces it); `fde forget` leaves this config file
+//! alone (an entry holding only it is "not registered"); and `fde ask-record`
+//! records nothing for a payload whose `tool_input` has no `questions`.
 //!
 //! # Verdict
 //!

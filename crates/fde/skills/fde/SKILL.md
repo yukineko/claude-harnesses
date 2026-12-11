@@ -170,7 +170,9 @@ allowed-tools: Task, Bash, Read, Write, Edit, Grep, Glob, AskUserQuestion
 値が不正(未知の文字列・文字列でない)ときも人間専用で、`fde ratify --delegated` は判定不能(exit 2)で何も書かない。
 モデルはこのファイルを書けない(gate が state dir への書き込みを拒否する)。
 S6 で変わったのは**既定だけ**。ほかの条件(linked worktree・別の検証者・未解決の指摘なし・blocking な仮定なし・Docker など閉じ込めの外の
-`allow_delegated`)と、gate が未批准 target への編集を拒否することは変わらない。条件を満たさない target は人間の批准のまま。
+`allow_delegated`)と、gate が未批准 target への編集を拒否することは変わらない。
+**人間の批准が有効なあいだは `fde ratify --delegated` は拒否される**(人間の批准をモデルが上書きしない。spec が変わって失効した後は可。
+`ratify = "human"` なら常に不可)。条件を満たさない target は人間の批准のまま。
 
 ### target.toml の `[sandbox]`(書き込み許可の追加・閉じ込めの外の検出)
 
@@ -315,9 +317,12 @@ classify は state を書くので、批准前は gate が拒否する。
    `fingerprint` は `fde report` の `ratified spec ... (fingerprint ...)` の値 = spec ファイル内容の SHA-256 小文字 hex。
    `最終確認: 待ち` の行にも同じ marker が出る)。承認の選択肢のラベルは**ちょうど `同意する`**。**自分で答えない。**
 4. PostToolUse hook(`fde ask-record`)が `同意する` を記録すると、`fde report` は `最終確認: 済` になる。記録は批准の承認と同じ検査
-   (AskUserQuestion のみ・モデルが `answers` を事前記入したものは不可・transcript で確認・登録済みの state key)を通り、
-   spec・批准の epoch・evidence ledger の内容に結び付く。**最後の答えが有効**: 後から `同意する` 以外を答えると `待ち` に戻る。
-   批准をやり直す・spec を変える・evidence を足すと、以前の同意は無効になり、もう一度聞く。読めない記録は `待ち`(理由つき)。
+   (AskUserQuestion のみ・`tool_input.questions` が無い payload は何も記録しない・モデルが `answers` を事前記入したものは不可・
+   transcript で確認・登録済みの state key)を通り、spec・批准の epoch・evidence ledger の内容・**コード**(HEAD と、コミット前で
+   ignore されていない全ファイル〈staged・unstaged・untracked〉の内容)に結び付く。**最後の答えが有効**: 後から `同意する` 以外を答えると
+   `待ち` に戻る。批准をやり直す・spec を変える・evidence を足す・コミットする・ファイルを編集/追加すると、以前の同意は無効になり
+   (元に戻せば `済` に戻る)、もう一度聞く。git が答えられない(index 破損等)・読めない記録は `待ち`(理由つき)。
+   ネストした repo / submodule の中身はコードの digest に入らない(ディレクトリの印だけ)。
 5. **merge・push・納品は `最終確認: 済` の後にだけ行う。** これは**この手順の指示であって、fde 自身の仕組みではない**:
    fde(gate・report の終了コードを含む)は、同意の前の merge・push・納品を何も止めない。守るのはこの手順を読んだ agent である。
 
@@ -329,7 +334,7 @@ classify は state を書くので、批准前は gate が拒否する。
 - `evidence verify` / `report` は、批准時 HEAD ≤ 各記録の HEAD ≤ 現在の HEAD(祖先または同一)が成り立たない・比較できないとき 2。
 - `report`: 0 完了(批准済みかつ全要件 RED→GREEN)/ 1 未完了(未批准、または unresolved・unmeasured・PASS のみの要件あり)/ 2 判定不能。
 - `status`: 0 批准済み / 1 未批准(target が消えた〈gone〉場合も 1)/ 2 判定不能。`evidence verify`: 0 完了(全要件 RED→GREEN)/ 1 欠け(PASS のみを含む)/ 2 判定不能。
-- `forget`(証跡ゼロ・同一プロジェクトが確定したときだけ単独で可。それ以外は Ask `削除する` のあと `fde forget --by-ask`): 0 削除 / 1 未登録・承認なし(`--by-ask`)/ 2 判定不能。
+- `forget`(`target.toml` は人間の設定なので**消えずに残る**〈stderr に出る〉。残った `target.toml` だけのエントリは「未登録」。証跡ゼロ・同一プロジェクトが確定したときだけ単独で可。それ以外は Ask `削除する` のあと `fde forget --by-ask`): 0 削除 / 1 未登録・承認なし(`--by-ask`)/ 2 判定不能。
 - `gate`: 0 allow / 2 deny。引数エラー(clap)も 2。どれも 2 は pass ではない。
 
 ## 復旧: 登録済み target が消えた(gone)とき

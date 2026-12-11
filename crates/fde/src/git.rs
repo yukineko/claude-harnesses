@@ -235,3 +235,45 @@ pub fn is_ancestor(ancestor: &str, descendant: &str, dir: &Path) -> Determinatio
         }
     }
 }
+
+/// What differs from HEAD, for binding a human's answer to the code
+/// (`accept.rs`): the NUL-separated `status` entries (staged, unstaged and
+/// untracked-but-not-ignored paths, no rename pairing) and the raw staged diff
+/// against HEAD (it names the staged blobs). Both run with
+/// `--no-optional-locks`, so the target's index is never refreshed or written.
+/// `Known` only when both git calls exited 0; anything else (a corrupt index,
+/// a timeout, no HEAD) is `Undetermined`.
+pub fn code_state(dir: &Path) -> Determination<(String, String)> {
+    let run = |args: &[&str]| -> Determination<String> {
+        let mut cmd = git_at(dir, args);
+        match boundary::run_with_timeout(&mut cmd, GIT_TIMEOUT) {
+            Determination::Known(out) => out.stdout_on_success(),
+            Determination::Undetermined(why) => Determination::Undetermined(why),
+        }
+    };
+    let status = match run(&[
+        "--no-optional-locks",
+        "status",
+        "--porcelain=v1",
+        "-z",
+        "--untracked-files=all",
+        "--ignored=no",
+        "--no-renames",
+    ]) {
+        Determination::Known(t) => t,
+        Determination::Undetermined(why) => return Determination::Undetermined(why),
+    };
+    let cached = match run(&[
+        "--no-optional-locks",
+        "diff-index",
+        "--cached",
+        "--raw",
+        "-z",
+        "--no-renames",
+        "HEAD",
+    ]) {
+        Determination::Known(t) => t,
+        Determination::Undetermined(why) => return Determination::Undetermined(why),
+    };
+    Determination::known((status, cached))
+}

@@ -158,6 +158,44 @@ fn a_green_with_the_carried_cmd_needs_no_new_red_and_completes_r2() {
     });
 }
 
+/// The accepting path of a REAL `fde evidence green` with the carried CMD:
+/// accepted means it got past the "no RED of that CMD" precondition. Outside a
+/// sandbox it then runs CMD and exits 0 with a GREEN appended; inside one it
+/// stops at the confinement preflight (stderr names `preflight`), which is not
+/// a refusal. Either way it is NOT `refused_before_run`. The other CMD below
+/// is the negative twin, so the check cannot be vacuous.
+#[test]
+fn a_real_green_with_the_carried_cmd_is_accepted_not_refused() {
+    each(|mode, p| {
+        let (ch, before) = carried(mode);
+        let g = ch.probe_green("R2", &ch.cmd("R2-a"));
+        let accepted = code(&g) == Some(0) || stderr(&g).contains("preflight");
+        note(
+            p,
+            mode,
+            "the carried CMD is accepted (ran, or stopped at the preflight)",
+            accepted && !refused_before_run(&g),
+            || show(&g),
+        );
+        let appended = ch.ledger_bytes() != before;
+        note(
+            p,
+            mode,
+            "a GREEN is appended exactly when CMD ran (exit 0)",
+            appended == (code(&g) == Some(0)),
+            || format!("appended={appended}: {}", show(&g)),
+        );
+        let other = ch.probe_green("R2", &ch.cmd("R2-never-red"));
+        note(
+            p,
+            mode,
+            "twin: a CMD with no RED is refused before it runs",
+            refused_before_run(&other),
+            || show(&other),
+        );
+    });
+}
+
 #[test]
 fn a_green_with_another_cmd_is_refused_and_writes_nothing() {
     // Control for the previous test (passes today): the refusal is as today.

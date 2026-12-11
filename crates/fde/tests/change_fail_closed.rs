@@ -250,6 +250,41 @@ fn an_unreadable_old_ratification_carries_nothing() {
     });
 }
 
+/// An old ratification.json that is valid JSON with a string fingerprint but
+/// that `fde` itself calls corrupt (`fde status` exits 2, `ratification.json is
+/// corrupt`) is "cannot be read" for R3: nothing is carried. A lenient plan
+/// reader that picks the fields it needs out of such a file carries R2.
+#[test]
+fn an_old_ratification_that_fde_itself_reports_corrupt_carries_nothing() {
+    each(|mode, p| {
+        let (ch, spec) = fixture(mode);
+        let mut v = ch.ratification();
+        v["dirty"] = serde_json::json!("garbage");
+        v["bogus"] = serde_json::json!(1);
+        fs::write(
+            ch.ratification_path(),
+            serde_json::to_vec_pretty(&v).unwrap(),
+        )
+        .unwrap();
+        let st = ch.fde(&["status"]);
+        assert!(
+            code(&st) == Some(2) && stderr(&st).contains("ratification.json is corrupt"),
+            "premise: fde itself calls the file corrupt: {}",
+            show(&st)
+        );
+        ch.set_spec(&edited(&spec));
+        let out = ch.ratify();
+        not_carried(
+            &ch,
+            mode,
+            &out,
+            p,
+            "corrupt by schema",
+            today_corrupt_old(mode),
+        );
+    });
+}
+
 #[test]
 fn a_malformed_or_missing_old_requirement_fingerprint_carries_nothing() {
     each(|mode, p| {
@@ -270,15 +305,26 @@ fn a_malformed_or_missing_old_requirement_fingerprint_carries_nothing() {
                     _ => remove_json(&ch.ratification_path(), ptr),
                 }
             }
+            // When the mutation leaves a file that `fde status` itself calls
+            // corrupt (the ByAsk case also removes `asked.fingerprint`), the
+            // whole old ratification "cannot be read" (spec R3), so R1 is
+            // `changed (cannot decide` too; otherwise R1 is plainly `changed`.
+            let st = ch.fde(&["status"]);
+            let unreadable = code(&st) == Some(2) && stderr(&st).contains("is corrupt");
             ch.set_spec(&edited(&spec));
             let out = ch.ratify();
             not_carried(&ch, mode, &out, p, label, 0);
             let m = classify(&stdout(&out), &IDS);
+            let want_r1 = if unreadable {
+                Class::CannotDecide
+            } else {
+                Class::Changed
+            };
             note(
                 p,
                 mode,
-                &format!("{label}: R1 (intact old fingerprint, edited) is `changed`"),
-                m.get("R1") == Some(&Class::Changed),
+                &format!("{label}: R1 (edited) is {want_r1:?} (old file unreadable: {unreadable})"),
+                m.get("R1") == Some(&want_r1),
                 || format!("{m:?}"),
             );
         }

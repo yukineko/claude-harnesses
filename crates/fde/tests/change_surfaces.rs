@@ -223,6 +223,36 @@ fn r2_rows(csv: &str) -> Vec<Vec<String>> {
         .collect()
 }
 
+/// `EV-<n>` as a whole id in any document form: quoted or comma-separated in
+/// the csv, `| EV-4 |` in a table cell, `合格確認 EV-4)` in a line of text. Only
+/// a following digit makes it another id (`EV-4` is not `EV-41`).
+fn mentions_ev(text: &str, n: usize) -> bool {
+    let needle = format!("EV-{n}");
+    text.match_indices(&needle).any(|(i, _)| {
+        !text[i + needle.len()..]
+            .chars()
+            .next()
+            .is_some_and(|c| c.is_ascii_digit())
+    })
+}
+
+#[test]
+fn control_the_ev_id_matcher_sees_every_document_form_and_only_whole_ids() {
+    for t in [
+        "\"EV-4\"",
+        "\"EV-4\",\"x\"",
+        "| EV-4 |",
+        "合格確認 EV-4)",
+        "EV-4, EV-9",
+        "EV-4",
+    ] {
+        assert!(mentions_ev(t, 4), "{t:?}");
+    }
+    for t in ["EV-41", "| EV-14 |", "EV-5", ""] {
+        assert!(!mentions_ev(t, 4), "{t:?}");
+    }
+}
+
 #[test]
 fn the_documents_keep_the_ev_id_of_the_carried_red_and_mark_it() {
     for mode in [Mode::Delegated, Mode::Plain] {
@@ -261,8 +291,7 @@ fn the_documents_keep_the_ev_id_of_the_carried_red_and_mark_it() {
         );
         for (name, text) in d.all() {
             assert!(
-                !text.contains(&format!("EV-{}\"", r.old_green))
-                    && !text.contains(&format!("EV-{},", r.old_green)),
+                !mentions_ev(&text, r.old_green),
                 "[{mode:?}] {name} must not list the old GREEN EV-{} as a result",
                 r.old_green
             );

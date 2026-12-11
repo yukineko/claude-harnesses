@@ -20,9 +20,11 @@
 //! 3. **Unquoted glob** -- 「あとglobはすべて禁止したい」 was WITHDRAWN on 2026-12-11
 //!    (docs/specs/blastguard-policy.md section 0: 「引用符なしの glob の一律 Deny は取りやめ」).
 //!    What remains: an unquoted glob word is Deny only when it stands in a target position of a
-//!    writing / destroying command (`target_words`, the `TARGET_ROWS` table) AND its raw text
-//!    starts with `/`, `~` or `..`, or contains `.git`. A glob anywhere else -- a read (`ls /etc/*`,
-//!    `cat ~/.ssh/*`), or a target under the working directory (`rm build/*.o`) -- is Allow here.
+//!    writing / destroying command (`target_words`, the `TARGET_ROWS` table) AND it can reach a
+//!    system directory, `.git`, a protected gate / config or a shell init file
+//!    (`glob_reaches_protected`; ruling 2026-12-11 option 2). A glob anywhere else -- a read
+//!    (`ls /etc/*`, `cat ~/.ssh/*`), or a target that reaches none of those (`rm build/*.o`,
+//!    `rm -rf /tmp/x/*`, `rm -rf ~/work/*`, `rm ../x/*`) -- is Allow here.
 //!    Whether a word is a glob is the parser's word node (`WordVal::Complex(Glob)`), never a text
 //!    heuristic: a quoted `'*.rs'` is a plain string. Brace expansion keeps its existing handling.
 //!
@@ -283,9 +285,9 @@ fn check_command(c: &PolicyCmd, env: &HookEnv, rows: &[Row], depth: usize) -> Op
             }
         }
     }
-    // 3. unquoted glob in the target position of a writing command, reaching outside the working
-    // directory or into `.git` (user ruling 2026-12-11: a glob right under the filesystem root is
-    // Deny, a glob in a build directory or a plain `ls` is Allow).
+    // 3. unquoted glob in the target position of a writing command that can reach what the policy
+    // protects (user ruling 2026-12-11, option 2: 「システムや `.git` に届きうるときだけ」;
+    // `/tmp/x/*`, `~/work/*`, `../x/*` are Allow). See [`glob_reaches_protected`].
     {
         let real = views.last().copied().unwrap_or(&c.argv[..]);
         let raws = raw_of(c, real);
@@ -293,13 +295,7 @@ fn check_command(c: &PolicyCmd, env: &HookEnv, rows: &[Row], depth: usize) -> Op
         let hit = real.iter().enumerate().any(|(i, w)| {
             is_glob(w)
                 && targets.iter().any(|t| std::ptr::eq(*t, w))
-                && raws.get(i).is_some_and(|r| {
-                    let r = r.trim_start_matches(['"', '\'']);
-                    r.starts_with('/')
-                        || r.starts_with('~')
-                        || r.starts_with("..")
-                        || r.contains(".git")
-                })
+                && raws.get(i).is_some_and(|r| glob_reaches_protected(r, env))
         });
         if hit {
             let head = real.iter().find_map(known).unwrap_or("(command)");
@@ -325,6 +321,67 @@ fn check_command(c: &PolicyCmd, env: &HookEnv, rows: &[Row], depth: usize) -> Op
         ));
     }
     None
+}
+
+/// Whether the unquoted glob word `raw` (a write / destroy target) can expand onto something
+/// docs/specs/blastguard-policy.md protects (section 0, ruling 2026-12-11 option 2). The glob's
+/// fixed directory -- the text before its first glob character, cut at the last `/` -- is made
+/// absolute (`~` from HOME, relative from the cwd) and `..` resolved lexically; then it reaches:
+/// * a section 2 system directory, `/` itself included ([`crate::deletion::is_system_path`]);
+/// * a protected gate / config path ([`crate::exclude::is_protected_path`]);
+/// * anything named `.git` (the raw text contains `.git`);
+/// * a shell init file: the directory is HOME and the next component starts with `.`.
+///
+/// When HOME or the cwd needed for the resolution is unknown, or the word starts with `~user`,
+/// the place cannot be determined and the answer is `true` (restrictive, CLAUDE.md section 3).
+fn glob_reaches_protected(raw: &str, env: &HookEnv) -> bool {
+    let r = raw.trim_matches(['"', '\'']);
+    if r.contains(".git") {
+        return true;
+    }
+    let meta = r.find(['*', '?', '[', '(']).unwrap_or(r.len());
+    let (dir, component) = match r[..meta].rfind('/') {
+        Some(i) => (&r[..=i], &r[i + 1..]),
+        None => ("", r),
+    };
+    let absolute = if let Some(rest) = dir.strip_prefix('~') {
+        if !(rest.is_empty() || rest.starts_with('/')) {
+            return true; // `~user/...`
+        }
+        match &env.home {
+            Some(home) => format!("{home}/{rest}"),
+            None => return true,
+        }
+    } else if dir.starts_with('/') {
+        dir.to_string()
+    } else {
+        match &env.cwd {
+            Some(cwd) => format!("{cwd}/{dir}"),
+            None => return true,
+        }
+    };
+    let resolved = lexical_absolute(&absolute);
+    if crate::deletion::is_system_path(&resolved) || crate::exclude::is_protected_path(&resolved) {
+        return true;
+    }
+    let home = env.home.as_deref().map(lexical_absolute);
+    home.as_deref() == Some(resolved.as_str()) && component.starts_with('.')
+}
+
+/// `path` (absolute) with empty / `.` components dropped and `..` applied lexically; `..` above
+/// the root stays at the root. Always starts with `/`, never ends with one unless it is `/`.
+fn lexical_absolute(path: &str) -> String {
+    let mut parts: Vec<&str> = Vec::new();
+    for p in path.split('/') {
+        match p {
+            "" | "." => {}
+            ".." => {
+                parts.pop();
+            }
+            p => parts.push(p),
+        }
+    }
+    format!("/{}", parts.join("/"))
 }
 
 fn head_is_git(v: &[WordVal]) -> bool {

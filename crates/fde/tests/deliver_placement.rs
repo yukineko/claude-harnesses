@@ -122,6 +122,32 @@ fn out_reaching_the_target_through_dotdot_is_refused() {
     assert_out_refused(&fx, &up, "out = target/deliveries/..  (the root)");
 }
 
+/// macOS: `/System/Volumes/Data<path>` is another spelling of `<path>`.
+#[cfg(target_os = "macos")]
+#[test]
+fn out_spelled_through_the_data_volume_into_the_target_or_state_is_refused() {
+    use std::os::unix::fs::MetadataExt;
+    let fx = complete();
+    let into_target = fx.root.join("viaData");
+    fs::create_dir(&into_target).unwrap();
+    let into_state = fx.state.join("viaData");
+    fs::create_dir(&into_state).unwrap();
+    for (real, what) in [(&into_target, "target"), (&into_state, "state dir")] {
+        let alias = std::path::PathBuf::from(format!("/System/Volumes/Data{}", real.display()));
+        let (a, b) = (fs::metadata(&alias), fs::metadata(real));
+        assert!(
+            a.is_ok() && a.as_ref().unwrap().ino() == b.as_ref().unwrap().ino(),
+            "premise: {alias:?} is the same directory as {real:?}"
+        );
+        assert_out_refused(
+            &fx,
+            &alias,
+            &format!("out = /System/Volumes/Data spelling into the {what}"),
+        );
+        assert_empty_dir(real, what);
+    }
+}
+
 #[test]
 fn out_inside_the_fde_state_dir_is_refused() {
     let fx = complete();

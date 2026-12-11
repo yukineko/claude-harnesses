@@ -484,6 +484,39 @@ fn corrupt_accept_answer_is_undetermined_not_pending() {
 
 // ------------------------------------------------------------ argument errors
 
+/// `fde deliver ... | true`: the reader of stdout is gone (EPIPE). The exit code
+/// and the files must agree: 0 with three files, or non-zero with none.
+#[test]
+fn closed_stdout_pipe_leaves_exit_code_and_files_in_agreement() {
+    let fx = human_complete();
+    assert_delivers(&fx, "control: stdout open");
+    let od = out_dir();
+    let o = Command::new("bash")
+        .args([
+            "-c",
+            "set -o pipefail; \"$0\" \"$@\" | true",
+            common::fde_bin(),
+            "deliver",
+            "--out",
+            od.path.to_str().unwrap(),
+        ])
+        .current_dir(&fx.root)
+        .env("FDE_STATE_DIR", &fx.state)
+        .env_remove("GIT_DIR")
+        .env_remove("GIT_WORK_TREE")
+        .env_remove("GIT_INDEX_FILE")
+        .output()
+        .unwrap();
+    let c = code(&o);
+    let n = names_in(&od.path).len();
+    assert!(
+        (c == Some(0) && n == 3) || (c != Some(0) && n == 0),
+        "exit {c:?} but {n} file(s) written: {:?} ({})",
+        names_in(&od.path),
+        show(&o)
+    );
+}
+
 #[test]
 fn missing_out_is_an_argument_error_with_the_fixed_prefix() {
     let fx = human_complete();

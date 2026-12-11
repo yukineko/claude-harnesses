@@ -480,6 +480,215 @@ fn spec_sentences_get_format_one_only_and_not_the_key_name_rule() {
     );
 }
 
+// ------------------------------------------------------------ verifier findings (round 2)
+
+/// Fixture whose texts name the real target root, state dir and a fake HOME.
+/// `build(root, state, home)` returns (statement, criterion, commands).
+/// Returns the fixture and the fake HOME dir (kept alive by the caller).
+type PathTexts = (String, String, Vec<String>);
+
+fn with_paths(build: &dyn Fn(&str, &str, &str) -> PathTexts) -> (Fx, common::TempPlace) {
+    let home = out_dir();
+    let fx = Fx::human(&spec_text(&[("R1", "s", &["a"])]));
+    let root = fx.root.to_str().unwrap().to_string();
+    let state = fx.state.to_str().unwrap().to_string();
+    let home_s = home.path.to_str().unwrap().to_string();
+    let (st, ac, cmds) = build(&root, &state, &home_s);
+    std::fs::write(&fx.spec, spec_text(&[("R1", &st, &[ac.as_str()])])).unwrap();
+    fx.reratify_with_change();
+    let mut v = Vec::new();
+    for c in &cmds {
+        v.push(red("R1", c));
+        v.push(green("R1", c));
+    }
+    fx.append(&v);
+    fx.assert_report(0, "premise: path fixture");
+    (fx, home)
+}
+
+fn cells(d: &Docs) -> Vec<String> {
+    d.rows()[1..].iter().map(|r| r[1].clone()).collect()
+}
+
+/// Finding 1: the secret name is not the first `NAME=` of a whitespace-separated word.
+#[test]
+fn secret_names_inside_a_word_are_redacted_and_the_rest_stays_readable() {
+    let cmds = [
+        ("A=1;TOKEN=hunter2x;test -f ../m", "hunter2x"),
+        ("run --env=API_KEY=hunter3x now", "hunter3x"),
+        ("curl https://h/?id=1&access_token=hunter4x", "hunter4x"),
+    ];
+    let all: Vec<(&str, i64)> = cmds.iter().map(|(c, _)| (*c, 1)).collect();
+    let fx = fixture("s", &["a"], &all);
+    let d = deliver_all(&fx, &[]);
+    for (cmd, secret) in cmds {
+        for (name, text) in d.all() {
+            assert!(
+                !text.contains(secret),
+                "{name}: secret {secret:?} of {cmd:?} leaked"
+            );
+        }
+    }
+    let cs = cells(&d);
+    let find = |k: &str| {
+        cs.iter()
+            .find(|c| c.contains(k))
+            .unwrap_or_else(|| panic!("no cell with {k:?}: {cs:?}"))
+            .clone()
+    };
+    let a = find("TOKEN");
+    assert!(
+        a.contains("A=1;") && a.contains("TOKEN=[REDACTED]") && a.contains("test -f ../m"),
+        "readable rest: {a:?}"
+    );
+    let b = find("API_KEY");
+    assert!(
+        b.contains("--env=API_KEY=[REDACTED]") && b.ends_with(" now"),
+        "readable rest: {b:?}"
+    );
+    let c = find("access_token");
+    assert_eq!(c, "curl https://h/?id=1&access_token=[REDACTED]");
+    let s = section(&d.report_md, "2.");
+    assert_eq!(
+        count_on(&s, &["伏せ字"]),
+        6,
+        "RED and GREEN record of each of the 3 commands"
+    );
+}
+
+/// Finding 2: `/Users/<name>` directly followed by Japanese text.
+#[test]
+fn home_path_followed_by_japanese_text_loses_only_the_path() {
+    let jp = "には書き込まず、必ずログを残す。";
+    let statement = format!("/Users/alice{jp}");
+    let criterion = format!("/home/bob{jp}");
+    let cmds = [
+        format!("cat /Users/alice{jp}"),
+        format!("cat /home/bob{jp}"),
+    ];
+    let refs: Vec<(&str, i64)> = cmds.iter().map(|c| (c.as_str(), 1)).collect();
+    let fx = fixture(&statement, &[criterion.as_str()], &refs);
+    let d = deliver_all(&fx, &[]);
+    for (name, text) in d.all() {
+        assert!(
+            !text.contains("/Users/alice") && !text.contains("/home/bob"),
+            "{name}: path left"
+        );
+    }
+    let want = format!("~{jp}");
+    assert!(
+        d.spec_md.matches(&want).count() >= 2,
+        "requirement text and criterion keep every other character:\n{}",
+        d.spec_md
+    );
+    let cs = cells(&d);
+    let want_cmd = format!("cat ~{jp}");
+    assert_eq!(
+        cs.iter().filter(|c| **c == want_cmd).count(),
+        4,
+        "RED and GREEN of both commands become {want_cmd:?}: {cs:?}"
+    );
+}
+
+/// Finding 3: the target root, HOME and state dir followed by a Japanese character or `.`.
+#[test]
+fn target_home_and_state_followed_by_japanese_or_dot_are_replaced() {
+    let (fx, home) = with_paths(&|root, state, home| {
+        (
+            format!("{root}を参照し、{home}を読み、{state}に書く。 see {root}."),
+            format!("{root}を参照"),
+            vec![
+                format!("echo {root}を参照"),
+                format!("echo {home}を参照"),
+                format!("echo {state}に保存"),
+                format!("echo see {root}."),
+            ],
+        )
+    });
+    let home_s = home.path.to_str().unwrap().to_string();
+    let d = deliver_all(&fx, &[("HOME", home_s.as_str())]);
+    let (root, state) = (
+        fx.root.to_str().unwrap().to_string(),
+        fx.state.to_str().unwrap().to_string(),
+    );
+    for (name, text) in d.all() {
+        for leak in [root.as_str(), state.as_str(), home_s.as_str()] {
+            assert!(!text.contains(leak), "{name}: must not contain {leak:?}");
+        }
+    }
+    let cs = cells(&d);
+    for want in [
+        "echo <target>を参照",
+        "echo ~を参照",
+        "echo <fde-state>に保存",
+        "echo see <target>.",
+    ] {
+        assert!(
+            cs.iter().any(|c| c == want),
+            "csv must contain {want:?}; got {cs:?}"
+        );
+    }
+    assert!(
+        d.spec_md.contains("<target>を参照")
+            && d.spec_md.contains("~を読み")
+            && d.spec_md.contains("<fde-state>に書く"),
+        "{}",
+        d.spec_md
+    );
+}
+
+/// Control for finding 3: a longer sibling name is another path.
+#[test]
+fn a_longer_sibling_name_is_not_the_target() {
+    let (fx, home) = with_paths(&|root, _, _| {
+        (
+            "s".into(),
+            "a".into(),
+            vec![format!("ls {root}-old"), format!("cd {root}/sub")],
+        )
+    });
+    let home_s = home.path.to_str().unwrap().to_string();
+    let d = deliver_all(&fx, &[("HOME", home_s.as_str())]);
+    let cs = cells(&d);
+    assert!(
+        cs.iter().all(|c| !c.contains("<target>-old")),
+        "`<root>-old` is not the target: {cs:?}"
+    );
+    assert!(
+        cs.iter().any(|c| c == "cd <target>/sub"),
+        "a child of the target is replaced: {cs:?}"
+    );
+}
+
+/// Finding 4: requirement ids that Markdown would interpret.
+#[test]
+fn requirement_ids_that_markdown_would_interpret_stay_inert() {
+    let spec = spec_text(&[
+        ("__R1__", "first", &["a"]),
+        ("www.evil.example", "second", &["b"]),
+    ]);
+    let fx = Fx::human(&spec);
+    fx.complete();
+    fx.assert_report(0, "premise: fde accepts these ids ([A-Za-z0-9._-]+)");
+    let d = fx.deliver_docs();
+    for (name, md) in [
+        ("test-spec.md", &d.spec_md),
+        ("test-report.md", &d.report_md),
+    ] {
+        let outside = strip_code_spans(md);
+        for id in ["__R1__", "www.evil.example"] {
+            assert!(
+                !outside.contains(id),
+                "{name}: id {id:?} is raw Markdown outside a code span:\n{outside}"
+            );
+            assert!(
+                md.replace('\\', "").contains(id),
+                "{name}: id {id:?} must still be present (in a code span or escaped)"
+            );
+        }
+    }
+}
+
 /// Control (passes today): every hostile ledger above is accepted by the installed report.
 #[test]
 fn control_hostile_fixtures_are_accepted_by_the_installed_report() {

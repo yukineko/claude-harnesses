@@ -16,6 +16,10 @@
 //! here) falls back to `"unknown"` rather than guessing — a stable but coarse
 //! signature is safer than a spurious sig-per-wording split.
 
+/// Fixed prefix of every B4 production-destructive deny reason
+/// (`detect::prod_destructive`); `rule_id` keys on it.
+pub const PROD_DESTRUCTIVE_REASON: &str = "production-destructive command denied";
+
 /// Reason surfaced when the analyser itself fails and the binary's panic
 /// barrier turns the crash into a deny.
 ///
@@ -39,6 +43,11 @@ pub const VAREXP_REASON_PREFIX: &str =
 
 /// Classify a deny `reason` string into a stable rule id.
 pub fn rule_id(reason: &str) -> &'static str {
+    // Wave 2 B4: a profile layer enabled `prod_destructive` (or the layers could not
+    // be composed). First, because the reason embeds the CLI's own verb words.
+    if reason.starts_with(PROD_DESTRUCTIVE_REASON) {
+        return "prod-destructive";
+    }
     // A system-harm Deny is its rule's reason plus `SYSTEM_HARM_MARK`; the id
     // is the rule's (the exact-match arms below compare the unmarked reason).
     let marked = format!(" {}", crate::model::SYSTEM_HARM_MARK);

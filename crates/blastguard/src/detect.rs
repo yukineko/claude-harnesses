@@ -113,11 +113,20 @@ mod option_words;
 mod payload;
 mod printf_eval;
 mod privilege_call;
+mod prod_destructive;
 mod program_shape;
 mod protected_call;
 mod readings;
 mod readonly;
 mod script_file_decide;
+
+/// Wave 2 B4: the deny reason for a production-mutating command (kubectl / helm /
+/// terraform / aws / gcloud / psql / mysql / mongosh) when a profile layer enables
+/// `prod_destructive`, or when the layers cannot be composed and the line names one
+/// of those programs. `None` leaves the line to the other rules. See `prod_destructive`.
+pub fn prod_destructive_deny(command: &str, cwd: &str) -> Option<String> {
+    prod_destructive::deny(command, std::path::Path::new(cwd))
+}
 
 /// True for a compound line with at least one non-read-only segment (spec §8.1;
 /// see `readonly::is_compound_with_non_readonly_segment`).

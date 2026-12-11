@@ -233,32 +233,50 @@ pub enum Confirmation {
 /// The final confirmation of `state_key` for the ratified spec `spec_fp`.
 /// Every failure to read is `Pending` with the reason.
 pub fn confirmation(state_dir: &Path, state_key: &str, spec_fp: &str) -> Confirmation {
+    match judge(state_dir, state_key, spec_fp) {
+        Judged::Known(c) => c,
+        Judged::Unreadable(why) => Confirmation::Pending(why),
+    }
+}
+
+/// [`confirmation`] with the unreadable cases kept apart: a record or a
+/// comparison that cannot be read is not "waiting for the human" but
+/// undetermined. `fde report` shows it as pending (its wording is unchanged);
+/// `fde deliver` refuses it with exit 2.
+pub(crate) enum Judged {
+    Known(Confirmation),
+    /// The text `fde report` shows after `最終確認: 待ち`.
+    Unreadable(String),
+}
+
+pub(crate) fn judge(state_dir: &Path, state_key: &str, spec_fp: &str) -> Judged {
+    use Confirmation::Pending;
     let path = state::target_dir(state_dir, state_key).join(ACCEPT_FILE);
     let rec: Answer = match state::read_json(&path) {
         Determination::Known(Some(r)) => r,
-        Determination::Known(None) => return Confirmation::Pending("no answer yet".into()),
+        Determination::Known(None) => return Judged::Known(Pending("no answer yet".into())),
         Determination::Undetermined(why) => {
-            return Confirmation::Pending(format!("the record is unreadable: {}", why.as_str()))
+            return Judged::Unreadable(format!("the record is unreadable: {}", why.as_str()))
         }
     };
     if rec.schema != SCHEMA {
-        return Confirmation::Pending(format!("the record has unknown schema {}", rec.schema));
+        return Judged::Unreadable(format!("the record has unknown schema {}", rec.schema));
     }
     if !rec.accepted {
-        return Confirmation::Pending("the last answer was not 同意する".into());
+        return Judged::Known(Pending("the last answer was not 同意する".into()));
     }
     if rec.fingerprint != spec_fp {
-        return Confirmation::Pending("the answer was for a different spec".into());
+        return Judged::Known(Pending("the answer was for a different spec".into()));
     }
     match epoch_digests(state_dir, state_key) {
         Ok(now) if now == (rec.registration, rec.ratification, rec.ledger, rec.code) => {
-            Confirmation::Done
+            Judged::Known(Confirmation::Done)
         }
-        Ok(_) => Confirmation::Pending(
+        Ok(_) => Judged::Known(Pending(
             "the ratification, the evidence ledger or the code (HEAD, uncommitted or untracked \
              files) changed since the answer"
                 .into(),
-        ),
-        Err(why) => Confirmation::Pending(format!("cannot compare the answer: {why}")),
+        )),
+        Err(why) => Judged::Unreadable(format!("cannot compare the answer: {why}")),
     }
 }

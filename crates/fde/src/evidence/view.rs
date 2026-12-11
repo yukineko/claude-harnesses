@@ -1,0 +1,78 @@
+use super::*;
+
+/// One counted (current-epoch) ledger record, as `fde deliver` sees it.
+#[derive(Debug, Clone)]
+pub(crate) struct ViewRecord {
+    /// 1-based position in the ledger (the `EV-<n>` of the documents).
+    pub position: usize,
+    pub kind: Kind,
+    pub cmd: String,
+    pub exit_code: i32,
+    /// Target HEAD observed before `CMD` ran.
+    pub head: String,
+    /// Whether the target work tree was dirty then.
+    pub dirty: bool,
+    /// The ledger's `confinement` field, unparsed.
+    pub confinement: Option<String>,
+}
+
+/// The ledger judged exactly as `fde report` judges it (same `evaluated`, same
+/// history rule), with the counted records of each requirement in ledger order.
+#[derive(Debug)]
+pub(crate) struct View {
+    pub spec: RatifiedSpec,
+    /// Requirement ids in spec order, each with its counted records.
+    pub reqs: Vec<(String, Vec<ViewRecord>)>,
+    /// Records of an earlier ratification (not counted).
+    pub stale: usize,
+}
+
+/// `Undetermined` whenever `fde report` would be, and also for a counted
+/// record without a head or a dirty flag (it cannot be placed on a commit).
+#[track_caller]
+pub(crate) fn delivery_view(target: &ResolvedTarget, state_dir: &Path) -> Determination<View> {
+    let (spec, ev) = match evaluated(target, state_dir) {
+        Determination::Known(x) => x,
+        Determination::Undetermined(why) => return Determination::Undetermined(why),
+    };
+    if let Determination::Undetermined(why) = check_history(target, &spec, &ev) {
+        return Determination::Undetermined(why);
+    }
+    let ledger = match read_ledger(&ledger_path(target, state_dir)) {
+        Determination::Known(l) => l,
+        Determination::Undetermined(why) => return Determination::Undetermined(why),
+    };
+    let mut reqs = Vec::new();
+    for ((id, _), recs) in ev.states.iter().zip(&ev.records) {
+        let mut out = Vec::new();
+        for at in recs {
+            let Some(rec) = ledger.records.get(at.index) else {
+                return Determination::undetermined(format!(
+                    "evidence record #{} is missing from the ledger",
+                    at.index + 1
+                ));
+            };
+            let (Some(head), Some(dirty)) = (rec.head.clone(), rec.dirty) else {
+                return Determination::undetermined(format!(
+                    "evidence record EV-{} for {id} has no head or dirty flag",
+                    at.index + 1
+                ));
+            };
+            out.push(ViewRecord {
+                position: at.index + 1,
+                kind: rec.kind,
+                cmd: rec.cmd.clone(),
+                exit_code: rec.exit_code,
+                head,
+                dirty,
+                confinement: rec.confinement.clone(),
+            });
+        }
+        reqs.push((id.clone(), out));
+    }
+    Determination::known(View {
+        spec,
+        reqs,
+        stale: ev.stale,
+    })
+}

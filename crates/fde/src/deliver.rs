@@ -1,0 +1,672 @@
+//! `fde deliver [TARGET] --out DIR` (spec fde-deliver, A4): the three client
+//! documents `test-spec.md`, `test-report.md` and `traceability.csv`.
+//!
+//! "Finished" is not decided here. The gate asks `evidence::report` (the same
+//! judgement `fde report` prints, so the two cannot disagree), then
+//! `accept::judge` (the final confirmation of a delegated target), then adds
+//! the two conditions only a delivery needs: the last GREEN of every RED
+//! command is not dirty, and the target work tree is not dirty. Anything that
+//! cannot be determined is exit 2 with nothing written; a determined "not
+//! yet" is exit 1 with nothing written. No draft is ever written (A2).
+//!
+//! The documents are built by pure functions from one [`Facts`] value, then
+//! written by [`write_all`]. Untrusted text goes through `text.rs` (R5).
+
+mod text;
+
+use std::collections::BTreeMap;
+use std::io::Write;
+use std::path::{Path, PathBuf};
+
+use harness_core::verdict::{Determination, Verdict};
+
+use crate::accept::{self, Confirmation, Judged};
+use crate::evidence::{self, ViewRecord};
+use crate::git;
+use crate::sandbox_cfg::Confinement;
+use crate::target;
+use text::{csv_cell, md_cell, md_span, Redactor};
+
+/// Fixed prefix of every stderr line (exit 1 and exit 2).
+const PREFIX: &str = "fde deliver:";
+/// The three files, in the order they are written and printed.
+const NAMES: [&str; 3] = ["test-spec.md", "test-report.md", "traceability.csv"];
+
+/// Why nothing was written.
+enum Stop {
+    /// A determined refusal: exit 1.
+    Refuse(String),
+    /// Cannot be determined: exit 2.
+    Undetermined(String),
+}
+
+type Res<T> = Result<T, Stop>;
+
+fn refuse<T>(m: impl Into<String>) -> Res<T> {
+    Err(Stop::Refuse(m.into()))
+}
+fn undet<T>(m: impl Into<String>) -> Res<T> {
+    Err(Stop::Undetermined(m.into()))
+}
+
+/// The entry point: exit code 0 written / 1 refused / 2 undetermined.
+pub fn run(target: Option<&Path>, out: Option<&Path>) -> i32 {
+    let (code, msg) = match go(target, out) {
+        Ok(paths) => {
+            let mut o = std::io::stdout();
+            match paths
+                .iter()
+                .try_for_each(|p| writeln!(o, "{}", p.display()))
+            {
+                Ok(()) => return 0,
+                Err(e) => (
+                    2,
+                    format!("the files were written but their paths could not be printed: {e}"),
+                ),
+            }
+        }
+        Err(Stop::Refuse(m)) => (1, m),
+        Err(Stop::Undetermined(m)) => (2, m),
+    };
+    let _ = writeln!(std::io::stderr(), "{PREFIX} {msg}");
+    code
+}
+
+fn go(target_arg: Option<&Path>, out: Option<&Path>) -> Res<Vec<PathBuf>> {
+    let Some(out) = out else {
+        return undet("--out DIR is required (there is no default output directory)");
+    };
+    let cwd = std::env::current_dir()
+        .or_else(|e| undet(format!("cannot read the current directory: {e}")))?;
+    let t = match target::resolve(target_arg, &cwd) {
+        Determination::Known(r) => r,
+        Determination::Undetermined(why) => return undet(why.to_string()),
+    };
+    let state = match target::state_dir() {
+        Determination::Known(s) => s,
+        Determination::Undetermined(why) => return undet(why.to_string()),
+    };
+    let facts = gate(&t, &state)?;
+    check_out(out, &t.root, &state)?;
+    let docs = documents(&facts)?;
+    write_all(out, &docs)
+}
+
+// ------------------------------------------------------------------ the gate
+
+fn gate(t: &target::ResolvedTarget, state: &Path) -> Res<Facts> {
+    match evidence::report(t, state) {
+        Determination::Known(r) => match r.verdict {
+            Verdict::Clean(_) => {}
+            Verdict::Violation(why) => return refuse(why.to_string()),
+            Verdict::Undetermined(why) => return undet(why.to_string()),
+        },
+        Determination::Undetermined(why) => return undet(why.to_string()),
+    }
+    let view = match evidence::delivery_view(t, state) {
+        Determination::Known(v) => v,
+        Determination::Undetermined(why) => return undet(why.to_string()),
+    };
+    if view.spec.delegated.is_some() {
+        match accept::judge(state, &t.state_key, &view.spec.fingerprint) {
+            Judged::Known(Confirmation::Done) => {}
+            Judged::Known(Confirmation::Pending(why)) => {
+                return refuse(format!(
+                    "最終確認: 待ち ({why}); the human has not answered 同意する for this spec, \
+                     ratification and evidence, so no document is written"
+                ))
+            }
+            Judged::Unreadable(why) => {
+                return undet(format!(
+                    "the final confirmation cannot be determined ({why})"
+                ))
+            }
+        }
+    }
+    let mut dirty_greens = Vec::new();
+    for (id, recs) in &view.reqs {
+        for c in counted(id, recs)? {
+            if c.green.dirty {
+                dirty_greens.push(format!("{id} (EV-{})", c.green.position));
+            }
+        }
+    }
+    if !dirty_greens.is_empty() {
+        return refuse(format!(
+            "the last GREEN of a RED command was taken on a dirty work tree and cannot be \
+             reproduced from a commit: {}; commit, then record the GREEN again",
+            dirty_greens.join(", ")
+        ));
+    }
+    match git::is_dirty(&t.root) {
+        Determination::Known(false) => {}
+        Determination::Known(true) => {
+            return refuse(format!(
+                "the target work tree {} is dirty (untracked files count); commit or remove \
+                 the changes first",
+                t.root.display()
+            ))
+        }
+        Determination::Undetermined(why) => return undet(why.to_string()),
+    }
+    let head = match git::head(&t.root) {
+        Determination::Known(h) => h,
+        Determination::Undetermined(why) => return undet(why.to_string()),
+    };
+    facts(t, state, view, head)
+}
+
+/// One RED command of a requirement with its last GREEN.
+struct Counted<'a> {
+    reds: Vec<&'a ViewRecord>,
+    green: &'a ViewRecord,
+}
+
+/// For each command that has a RED (in order of its first RED): its RED
+/// records and its last GREEN. A RED without a GREEN cannot reach here (the
+/// report refuses it); if it does, that is undetermined, not skipped.
+fn counted<'a>(id: &str, recs: &'a [ViewRecord]) -> Res<Vec<Counted<'a>>> {
+    use evidence::Kind;
+    let mut cmds: Vec<&str> = Vec::new();
+    for r in recs.iter().filter(|r| r.kind == Kind::Red) {
+        if !cmds.contains(&r.cmd.as_str()) {
+            cmds.push(&r.cmd);
+        }
+    }
+    let mut out = Vec::new();
+    for cmd in cmds {
+        let reds = recs
+            .iter()
+            .filter(|r| r.kind == Kind::Red && r.cmd == cmd)
+            .collect();
+        let Some(green) = recs
+            .iter()
+            .rev()
+            .find(|r| r.kind == Kind::Green && r.cmd == cmd)
+        else {
+            return undet(format!(
+                "requirement {id} has a RED command without a GREEN"
+            ));
+        };
+        out.push(Counted { reds, green });
+    }
+    Ok(out)
+}
+
+// -------------------------------------------------------------------- facts
+
+struct SpecReq {
+    statement: String,
+    acceptance: Vec<String>,
+}
+
+/// A counted record with its command already redacted.
+struct Row {
+    rec: ViewRecord,
+    cmd: String,
+    secret: bool,
+}
+
+struct ReqFacts {
+    id: String,
+    spec: SpecReq,
+    rows: Vec<Row>,
+}
+
+/// Everything the documents are built from.
+struct Facts {
+    spec_id: String,
+    fingerprint: String,
+    repo: String,
+    head: String,
+    stale: usize,
+    reqs: Vec<ReqFacts>,
+    red: Redactor,
+}
+
+fn id_ok(id: &str) -> bool {
+    !id.is_empty()
+        && id
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-'))
+}
+
+fn parse_spec(bytes: &[u8]) -> Res<(String, BTreeMap<String, SpecReq>)> {
+    let text = std::str::from_utf8(bytes)
+        .or_else(|e| undet(format!("the ratified spec is not UTF-8: {e}")))?;
+    let doc: toml::Table = text
+        .parse()
+        .or_else(|e| undet(format!("the ratified spec is not TOML: {e}")))?;
+    let spec_id = doc
+        .get("spec")
+        .and_then(|s| s.get("id"))
+        .and_then(|s| s.as_str())
+        .map_or_else(
+            || undet("the ratified spec has no [spec] id"),
+            |s| Ok(s.to_owned()),
+        )?;
+    let mut reqs = BTreeMap::new();
+    let list = doc.get("requirement").and_then(|r| r.as_array());
+    for r in list.map(Vec::as_slice).unwrap_or_default() {
+        let id = r.get("id").and_then(|v| v.as_str()).unwrap_or_default();
+        let Some(statement) = r.get("statement").and_then(|v| v.as_str()) else {
+            return undet(format!(
+                "requirement {id:?} of the ratified spec has no statement"
+            ));
+        };
+        let mut acceptance = Vec::new();
+        match r.get("acceptance") {
+            None => {}
+            Some(toml::Value::Array(a)) => {
+                for item in a {
+                    match item.as_str() {
+                        Some(s) => acceptance.push(s.to_owned()),
+                        None => {
+                            return undet(format!(
+                                "requirement {id:?}: an acceptance item is not a string"
+                            ))
+                        }
+                    }
+                }
+            }
+            Some(_) => return undet(format!("requirement {id:?}: acceptance is not an array")),
+        }
+        let req = SpecReq {
+            statement: statement.to_owned(),
+            acceptance,
+        };
+        if reqs.insert(id.to_owned(), req).is_some() {
+            return undet(format!(
+                "requirement id {id:?} repeats in the ratified spec"
+            ));
+        }
+    }
+    Ok((spec_id, reqs))
+}
+
+fn facts(
+    t: &target::ResolvedTarget,
+    state: &Path,
+    view: evidence::View,
+    head: String,
+) -> Res<Facts> {
+    let (spec_id, mut spec_reqs) = parse_spec(&view.spec.bytes)?;
+    let red = Redactor::new(&t.root, state);
+    let mut reqs = Vec::new();
+    for (id, recs) in &view.reqs {
+        if !id_ok(id) {
+            return undet(format!(
+                "requirement id {id:?} is outside [A-Za-z0-9._-]+ and cannot be a stable ID"
+            ));
+        }
+        let Some(spec) = spec_reqs.remove(id) else {
+            return undet(format!("requirement {id} is not in the ratified spec text"));
+        };
+        let rows = recs
+            .iter()
+            .map(|r| {
+                let (cmd, secret) = red.command(&r.cmd);
+                Row {
+                    rec: r.clone(),
+                    cmd,
+                    secret,
+                }
+            })
+            .collect();
+        reqs.push(ReqFacts {
+            id: id.clone(),
+            spec,
+            rows,
+        });
+    }
+    let repo = t
+        .root
+        .file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .map_or_else(|| undet("the target root has no directory name"), Ok)?;
+    Ok(Facts {
+        spec_id: red.sentence(&spec_id),
+        fingerprint: view.spec.fingerprint.clone(),
+        repo: red.sentence(&repo),
+        head,
+        stale: view.stale,
+        reqs,
+        red,
+    })
+}
+
+// ---------------------------------------------------------------- documents
+
+fn documents(f: &Facts) -> Res<[(&'static str, Vec<u8>); 3]> {
+    Ok([
+        (NAMES[0], test_spec(f)?.into_bytes()),
+        (NAMES[1], test_report(f)?.into_bytes()),
+        (NAMES[2], traceability(f)?),
+    ])
+}
+
+fn fp12(f: &Facts) -> &str {
+    f.fingerprint.get(..12).unwrap_or(&f.fingerprint)
+}
+
+fn ev(n: usize) -> String {
+    format!("EV-{n}")
+}
+
+fn ev_list<'a>(it: impl IntoIterator<Item = &'a ViewRecord>) -> String {
+    let v: Vec<String> = it.into_iter().map(|r| ev(r.position)).collect();
+    if v.is_empty() {
+        "なし".to_owned()
+    } else {
+        v.join(", ")
+    }
+}
+
+fn traceability(f: &Facts) -> Res<Vec<u8>> {
+    use evidence::Kind;
+    let mut o = String::from("\u{feff}");
+    let row = |cells: &[String]| format!("{}\r\n", cells.join(","));
+    let header = [
+        "要件ID",
+        "試験コマンド",
+        "結果",
+        "終了コード",
+        "コミット",
+        "証跡ID",
+    ];
+    o.push_str(&row(&header.map(csv_cell)));
+    for r in &f.reqs {
+        for w in &r.rows {
+            let rec = &w.rec;
+            let result = match (rec.kind, rec.exit_code) {
+                (Kind::Red, c) if c != 0 => "失敗を確認",
+                (Kind::Green, 0) => "合格",
+                (Kind::Pass, 0) => "合格(失敗確認なし)",
+                (k, c) => {
+                    return undet(format!(
+                        "{} is a {k:?} record with exit code {c}, which recording never writes",
+                        ev(rec.position)
+                    ))
+                }
+            };
+            if !git::is_commit_id(&rec.head) {
+                return undet(format!("{} has no 40-hex commit", ev(rec.position)));
+            }
+            if w.cmd.is_empty() {
+                return undet(format!("{} has an empty command", ev(rec.position)));
+            }
+            o.push_str(&row(&[
+                csv_cell(&r.id),
+                csv_cell(&w.cmd),
+                csv_cell(result),
+                csv_cell(&rec.exit_code.to_string()),
+                csv_cell(&rec.head),
+                csv_cell(&ev(rec.position)),
+            ]));
+        }
+    }
+    Ok(o.into_bytes())
+}
+
+fn test_spec(f: &Facts) -> Res<String> {
+    let fp12 = fp12(f);
+    let mut o = String::new();
+    o.push_str(SPEC_INTRO);
+    o.push_str("\n## 2. 対象\n\n");
+    o.push_str(&format!("- 対象リポジトリ: {}\n", md_span(&f.repo)));
+    o.push_str(&format!("- 仕様 ID: {}\n", md_span(&f.spec_id)));
+    o.push_str(&format!(
+        "- 仕様 fingerprint (sha256 の全 64 桁): {}\n",
+        md_span(&f.fingerprint)
+    ));
+    o.push_str(&format!("- 仕様の証跡 ID: SPEC-{fp12}\n"));
+    o.push_str("\n## 3. 試験項目\n");
+    for r in &f.reqs {
+        let id = &r.id;
+        o.push_str(&format!("\n### {id}\n\n"));
+        o.push_str(&format!(
+            "- 要件文 (SPEC-{fp12}-{id}): {}\n",
+            md_span(&f.red.sentence(&r.spec.statement))
+        ));
+        if r.spec.acceptance.is_empty() {
+            o.push_str(&format!("- 受入基準: 仕様に記載なし (SPEC-{fp12}-{id})\n"));
+        } else {
+            o.push_str("- 受入基準:\n");
+            for (i, a) in r.spec.acceptance.iter().enumerate() {
+                o.push_str(&format!(
+                    "  {}. {} (SPEC-{fp12}-{id}-A{})\n",
+                    i + 1,
+                    md_span(&f.red.sentence(a)),
+                    i + 1
+                ));
+            }
+        }
+        o.push_str("- 成績に数える試験コマンド(失敗確認ごとの、最後の合格確認):\n");
+        let recs: Vec<ViewRecord> = r.rows.iter().map(|w| w.rec.clone()).collect();
+        for c in counted(id, &recs)? {
+            let cmd = r.rows.iter().find(|w| w.rec.position == c.green.position);
+            let shown = cmd.map_or_else(
+                || undet("a counted GREEN has no row"),
+                |w| Ok(w.cmd.as_str()),
+            )?;
+            o.push_str(&format!(
+                "  - {} (失敗確認 {} / 合格確認 {})\n",
+                md_span(shown),
+                ev_list(c.reds.iter().copied()),
+                ev(c.green.position)
+            ));
+        }
+    }
+    Ok(o)
+}
+
+fn test_report(f: &Facts) -> Res<String> {
+    use evidence::Kind;
+    let all: Vec<&Row> = f.reqs.iter().flat_map(|r| r.rows.iter()).collect();
+    let of = |pred: &dyn Fn(&Row) -> bool| -> String {
+        let hit: Vec<&&Row> = all.iter().filter(|w| pred(w)).collect();
+        let ids: Vec<String> = hit.iter().map(|w| ev(w.rec.position)).collect();
+        let tail = if ids.is_empty() {
+            String::new()
+        } else {
+            format!(" ({})", ids.join(", "))
+        };
+        format!("{} 件{tail}", hit.len())
+    };
+    let outside = |w: &Row| {
+        w.rec.confinement.as_deref().and_then(Confinement::parse) == Some(Confinement::Outside)
+    };
+    let mut o = String::new();
+    o.push_str(REPORT_INTRO);
+    o.push_str("\n## 2. 総括\n\n");
+    o.push_str(&format!("- 要件数: {}\n", f.reqs.len()));
+    o.push_str(&format!("- 合格した要件の数: {}\n", f.reqs.len()));
+    o.push_str(&format!(
+        "- 未コミットの作業ツリーで取った記録(コミットからは再現できない): {}\n",
+        of(&|w| w.rec.dirty)
+    ));
+    o.push_str(&format!(
+        "- 閉じ込めの外で実行した記録(検出は語による): {}\n",
+        of(&outside)
+    ));
+    o.push_str(&format!(
+        "- 秘密の値を伏せ字にした記録: {}\n",
+        of(&|w| w.secret)
+    ));
+    o.push_str(&format!(
+        "- 対象外の旧批准の記録(この文書には載せない): {} 件\n",
+        f.stale
+    ));
+    o.push_str(&format!("- 納品時点の HEAD: {}\n", md_span(&f.head)));
+    o.push_str(&format!(
+        "- 記録のコミットが納品時点の HEAD と異なる記録: {}\n",
+        of(&|w| w.rec.head != f.head)
+    ));
+    o.push_str("\n## 3. 要件別結果\n\n");
+    o.push_str(
+        "| 要件ID | 結果 | 失敗確認 | 合格確認 | 適合済み |\n| --- | --- | --- | --- | --- |\n",
+    );
+    for r in &f.reqs {
+        let of_kind = |k: Kind| ev_list(r.rows.iter().filter(|w| w.rec.kind == k).map(|w| &w.rec));
+        o.push_str(&format!(
+            "| {} | 合格 | {} | {} | {} |\n",
+            md_cell(&r.id),
+            of_kind(Kind::Red),
+            of_kind(Kind::Green),
+            of_kind(Kind::Pass)
+        ));
+    }
+    o.push_str(REPORT_LIMITS);
+    Ok(o)
+}
+
+const SPEC_INTRO: &str = "# テスト仕様書
+
+## 1. この文書について
+
+この文書は、対象リポジトリの仕様(要件と受入基準)と、それぞれを確かめた試験コマンドをまとめたものです。fde というツールが取った記録から機械的に作られています。fde を知らなくても読めるように、用語を下に示します。
+
+- **要件**: 仕様が定める、満たすべき条件です。要件 ID(例: R1)で区別します。
+- **受入基準**: 要件を満たしたと判断するための条件です。要件ごとに番号を付けて並べます。
+- **失敗確認(RED)**: 修正を入れる前に試験を実行し、期待どおり失敗することを確かめた記録です。
+- **合格確認(GREEN)**: 失敗確認の後に同じ試験を実行し、合格することを確かめた記録です。
+- **適合済み(PASS)**: 失敗確認を取らず、試験が合格することだけを確かめた記録です。すでに仕様に適合していたものに使います。
+- **証跡 ID**: 記載を記録や仕様に結びつける ID です。`EV-<n>` は記録の ID で、n は記録簿の n 番目の記録を指します。`SPEC-<12 桁>` は仕様全体、後ろに要件 ID が付くものはその要件の文、さらに `-A<n>` が付くものは n 番目の受入基準を指します。
+- **伏せ字**: 秘密の値や個人のパスを `[REDACTED]` や `~` などに置き換えること。既知の形式だけが対象で、完全ではありません。
+";
+
+const REPORT_INTRO: &str = "# 試験成績書
+
+## 1. この文書について
+
+この文書は、仕様の各要件が試験で確かめられたかどうかを、記録にもとづいてまとめたものです。fde というツールが取った記録から機械的に作られており、記録にない事柄は書いていません。要件と受入基準の本文は、同時に渡す試験仕様書にあります。
+
+- `EV-<n>` は証跡 ID です。n は fde の記録簿に追加された順の n 番目の記録を指します。同じ番号は、試験仕様書と、トレーサビリティ表(traceability.csv)の証跡ID列でも同じ記録を指します。
+- `SPEC-<12 桁>` から始まる ID は仕様の文を指します。意味は試験仕様書の用語の節にあります。
+- 失敗確認は、修正前に試験が期待どおり失敗したことの記録、合格確認は、その後に同じ試験が合格したことの記録、適合済みは、失敗確認なしに合格を確かめた記録です。
+- 総括の各行は、件数だけを示します。該当する記録の ID が分かるときは、件数の後ろに併記します。
+";
+
+const REPORT_LIMITS: &str = "
+## 4. 記録されていないこと
+
+- 試験の出力と、試験を実行した日時は、記録に残っていないため、この文書には書いていません。
+- 伏せ字は既知の形式の秘密だけを対象にした最善の努力であり、完全ではありません。それ以外の秘密は伏せられないため、納品前に人がこの文書とあわせて渡す文書を読んで確認する前提です。
+- 記録した時点のコミットより後の変更は、試験されていません。
+- 閉じ込めの外への書き込みの検出は、コマンドの文字列に現れる語によるもので、間接的な呼び出しは検出しません。
+";
+
+// ------------------------------------------------------------------- output
+
+/// `--out` must be an existing directory outside the target and the fde state
+/// directory (compared after resolving symlinks and `..`).
+fn check_out(out: &Path, root: &Path, state: &Path) -> Res<()> {
+    let canon = match std::fs::canonicalize(out) {
+        Ok(c) => c,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+            return refuse(format!("--out {} does not exist", out.display()))
+        }
+        Err(e) => return undet(format!("cannot resolve --out {}: {e}", out.display())),
+    };
+    if !canon.is_dir() {
+        return refuse(format!("--out {} is not a directory", out.display()));
+    }
+    let state_canon = match std::fs::canonicalize(state) {
+        Ok(c) => Some(c),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
+        Err(e) => {
+            return undet(format!(
+                "cannot resolve the fde state dir {}: {e}",
+                state.display()
+            ))
+        }
+    };
+    let inside = |base: &Path| canon.starts_with(base);
+    if inside(root) {
+        return refuse(format!(
+            "--out {} is inside the target {}",
+            out.display(),
+            root.display()
+        ));
+    }
+    if inside(state) || state_canon.as_deref().is_some_and(inside) {
+        return refuse(format!(
+            "--out {} is inside the fde state dir",
+            out.display()
+        ));
+    }
+    Ok(())
+}
+
+enum Slot {
+    New,
+    Same,
+}
+
+/// Look at all three destinations first; write only when none collides, and
+/// remove what this run created if a write fails.
+fn write_all(out: &Path, docs: &[(&'static str, Vec<u8>); 3]) -> Res<Vec<PathBuf>> {
+    let mut plan = Vec::new();
+    let mut collisions = Vec::new();
+    for (name, bytes) in docs {
+        let path = out.join(name);
+        let slot = match std::fs::symlink_metadata(&path) {
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Some(Slot::New),
+            Err(e) => return undet(format!("cannot inspect {}: {e}", path.display())),
+            Ok(m) if m.file_type().is_file() => match std::fs::read(&path) {
+                Ok(b) if b == *bytes => Some(Slot::Same),
+                Ok(_) => None,
+                Err(e) => return undet(format!("cannot read {}: {e}", path.display())),
+            },
+            Ok(_) => None,
+        };
+        match slot {
+            Some(s) => plan.push((path, bytes, s)),
+            None => collisions.push(path.display().to_string()),
+        }
+    }
+    if !collisions.is_empty() {
+        return refuse(format!(
+            "will not overwrite a different file, a symlink or a non-file: {}",
+            collisions.join(", ")
+        ));
+    }
+    let mut created: Vec<&PathBuf> = Vec::new();
+    for (path, bytes, slot) in &plan {
+        if matches!(slot, Slot::Same) {
+            continue;
+        }
+        let opened = std::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(path);
+        let mut file = match opened {
+            Ok(f) => f,
+            Err(e) => return rollback(&created, format!("cannot create {}: {e}", path.display())),
+        };
+        created.push(path);
+        if let Err(e) = file.write_all(bytes).and_then(|()| file.sync_all()) {
+            return rollback(&created, format!("cannot write {}: {e}", path.display()));
+        }
+    }
+    Ok(plan.into_iter().map(|(p, _, _)| p).collect())
+}
+
+fn rollback<T>(created: &[&PathBuf], why: String) -> Res<T> {
+    let failed: Vec<String> = created
+        .iter()
+        .filter_map(|p| {
+            std::fs::remove_file(p)
+                .err()
+                .map(|e| format!("{}: {e}", p.display()))
+        })
+        .collect();
+    if failed.is_empty() {
+        undet(format!("{why}; the files this run created were removed"))
+    } else {
+        undet(format!(
+            "{why}; these files could NOT be removed: {}",
+            failed.join("; ")
+        ))
+    }
+}

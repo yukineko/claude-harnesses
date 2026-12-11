@@ -257,8 +257,10 @@ verdict を state dir に `ratify-verdict.json` として複製する。`fde sta
 
 1. 実装は `condukt` / `condukt-loop` に委譲し、target の worktree で行う。**テスト agent とは別の agent** にする。
 2. fde は `CMD` を **target root** で実行するので、修正を target root の作業ツリーに統合してから記録する。
-   統合は**コミットしてから** GREEN を記録することを推奨する: 未コミットの変更がある(dirty な)tree で取った記録も
-   数えられ、`fde report` に `dirty` と出るが、その状態はコミットからは再現できない。
+   統合は**コミットしてから** GREEN を記録する(必須): 未コミットの変更がある(dirty な)tree で取った記録も
+   数えられ、`fde report` に `dirty` と出るが、その状態はコミットからは再現できず、**RED を記録した CMD の最後の GREEN が dirty だと
+   `fde deliver` が納品文書を書かない**(exit 1)。dirty な GREEN を取ってしまったら、コミットしてから同じ CMD の GREEN を取り直す
+   (後の clean な GREEN が dirty な GREEN を解消する)。
 3. `fde evidence green --req <REQ-ID> --cmd '<CMD>' [TARGET]` — RED と**同じ `CMD`**。同じ要件・同じ `CMD` の RED が無ければ exit 1。
 4. tdd 側: `tdd green --task <spec-id>-<REQ-ID> --cmd '<CMD>' --author <impl-agent-id> --strict-separation`、
    続けて `tdd oracle --task <spec-id>-<REQ-ID>`(exit 0 = 有効な Fail→Pass。1 は不成立、2 は読めない=止めて聞く)。
@@ -310,8 +312,10 @@ classify は state を書くので、批准前は gate が拒否する。
 `fde report` が **exit 0** で、その target が**委任批准**のとき(report に「批准の根拠」があるとき)だけ行う。人間が批准した target には
 この手順も `最終確認` の行も無い。
 
-1. `fde report [TARGET]` の出力に `最終確認: 待ち` があることを確かめる(無ければ止めて報告する)。
-2. 人間に**要約**を見せる: 置いた仮定(`[[assumption]]` の一覧)、検証者(別 agent)の指摘とその解決、**未解決・未計測のもの**
+1. `fde report [TARGET]` の出力に `最終確認: 待ち` があることを確かめる(無ければ止めて報告する)。さらに、人間に聞く**前に**、
+   report の要件ごとの記録に `GREEN at ... (dirty)` が無いか確かめる(RED を記録した CMD の**最後**の GREEN が dirty なら、同意の後でも
+   `fde deliver` が拒否する)。あれば先にコミットして、同じ CMD の GREEN を clean な tree で取り直す。同意は code の内容に結び付くので、
+   同意の**後**にコミットすると同意が無効になる。2. 人間に**要約**を見せる: 置いた仮定(`[[assumption]]` の一覧)、検証者(別 agent)の指摘とその解決、**未解決・未計測のもの**
    (report の unresolved / unmeasured / `dirty` / confinement の行を逐語で。無ければ「無い」)。「問題なし」とは書かない。
 3. `AskUserQuestion` で聞く。質問文に marker `[fde-accept:<state_key>:<fingerprint>]` を含める(`state_key` は `fde resolve`、
    `fingerprint` は `fde report` の `ratified spec ... (fingerprint ...)` の値 = spec ファイル内容の SHA-256 小文字 hex。
@@ -323,8 +327,12 @@ classify は state を書くので、批准前は gate が拒否する。
    `待ち` に戻る。批准をやり直す・spec を変える・evidence を足す・コミットする・ファイルを編集/追加すると、以前の同意は無効になり
    (元に戻せば `済` に戻る)、もう一度聞く。git が答えられない(index 破損等)・読めない記録は `待ち`(理由つき)。
    ネストした repo / submodule の中身はコードの digest に入らない(ディレクトリの印だけ)。
-5. **merge・push・納品は `最終確認: 済` の後にだけ行う。** これは**この手順の指示であって、fde 自身の仕組みではない**:
-   fde(gate・report の終了コードを含む)は、同意の前の merge・push・納品を何も止めない。守るのはこの手順を読んだ agent である。
+5. **merge・push・納品は `最終確認: 済` の後にだけ行う。** merge と push については**この手順の指示であって、fde 自身の仕組みではない**:
+   fde(gate・report の終了コードを含む)は、同意の前の merge・push を止めない。守るのはこの手順を読んだ agent である。
+   **納品文書の生成だけは fde が止める**: 同意の後に `fde deliver [TARGET] --out DIR`(DIR は target と fde の state dir の外の既存の
+   ディレクトリ)を実行する。`test-spec.md`・`test-report.md`・`traceability.csv` の 3 点が書かれ、stdout にその 3 パスが出る。
+   exit 1(最終確認待ち・dirty な GREEN・dirty な作業ツリー・衝突)・exit 2(判定不能)では何も書かれない。**書かれた文書は納品前に
+   人が読む**(伏せ字は既知の形式だけで、完全ではない)。
 
 ## 終了コードの読み方(要約)
 
@@ -333,6 +341,7 @@ classify は state を書くので、批准前は gate が拒否する。
   CMD の実行中に HEAD が変わったときも 2)。
 - `evidence verify` / `report` は、批准時 HEAD ≤ 各記録の HEAD ≤ 現在の HEAD(祖先または同一)が成り立たない・比較できないとき 2。
 - `report`: 0 完了(批准済みかつ全要件 RED→GREEN)/ 1 未完了(未批准、または unresolved・unmeasured・PASS のみの要件あり)/ 2 判定不能。
+- `deliver`: 0 納品文書 3 点を書いた(`report` が 0、委任批准なら `最終確認: 済`、最後の GREEN と作業ツリーが clean)/ 1 拒否(上のどれかが不成立・DIR が不適切・既存ファイルと衝突)/ 2 判定不能(記録が読めない・git が答えられない・`--out` 無し)。1 と 2 では何も書かない。
 - `status`: 0 批准済み / 1 未批准(target が消えた〈gone〉場合も 1)/ 2 判定不能。`evidence verify`: 0 完了(全要件 RED→GREEN)/ 1 欠け(PASS のみを含む)/ 2 判定不能。
 - `forget`(`target.toml` は人間の設定なので**消えずに残る**〈stderr に出る〉。残った `target.toml` だけのエントリは「未登録」。証跡ゼロ・同一プロジェクトが確定したときだけ単独で可。それ以外は Ask `削除する` のあと `fde forget --by-ask`): 0 削除 / 1 未登録・承認なし(`--by-ask`)/ 2 判定不能。
 - `gate`: 0 allow / 2 deny。引数エラー(clap)も 2。どれも 2 は pass ではない。

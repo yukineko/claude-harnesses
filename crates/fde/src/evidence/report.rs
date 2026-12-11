@@ -171,7 +171,8 @@ pub fn report(target: &ResolvedTarget, state_dir: &Path) -> Determination<Report
     // Ruling S6: a finished DELEGATED target still needs the human's final
     // confirmation. The line appears only when the report is finished; a
     // human-ratified target has none. Exit status is unchanged: nothing in fde
-    // blocks a merge before the answer (the SKILL withholds it).
+    // blocks a merge or push before the answer (the SKILL withholds them);
+    // only `fde deliver` refuses to write documents before it.
     if not_red_green.is_empty() && spec.delegated.is_some() {
         use crate::accept::{confirmation, Confirmation};
         match confirmation(state_dir, &target.state_key, &spec.fingerprint) {

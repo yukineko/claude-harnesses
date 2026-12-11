@@ -37,6 +37,14 @@ use crate::state;
 /// unless it is exactly this string; no trimming.
 pub const APPROVE_LABEL: &str = "批准する";
 
+/// The exact option label that approves removing a registration.
+pub const FORGET_LABEL: &str = "削除する";
+
+/// File, under the target's state dir, holding the recorded removal approval.
+pub const FORGET_APPROVAL_FILE: &str = "forget-approval.json";
+
+const FORGET_MARKER_PREFIX: &str = "[fde-forget ";
+
 /// File, under the target's state dir, holding the recorded approval.
 pub const ASK_APPROVAL_FILE: &str = "ask-approval.json";
 
@@ -136,11 +144,63 @@ fn markers(question: &str) -> Vec<Marker> {
     out
 }
 
-/// The approvals a hook payload carries, or a reason it carries none.
+/// Every `state_key` in a `[fde-forget <state_key>]` marker of `question`.
+fn forget_markers(question: &str) -> Vec<String> {
+    let mut out = Vec::new();
+    let mut rest = question;
+    while let Some(i) = rest.find(FORGET_MARKER_PREFIX) {
+        rest = &rest[i + FORGET_MARKER_PREFIX.len()..];
+        let Some(end) = rest.find(']') else { break };
+        if is_hex64(&rest[..end]) {
+            out.push(rest[..end].to_string());
+        }
+        rest = &rest[end..];
+    }
+    out
+}
+
+/// A recorded Ask approval of removing one registration.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ForgetApproval {
+    pub schema: u32,
+    /// The Claude Code session the answer came from ("" when absent).
+    pub session_id: String,
+    /// Unix seconds when the hook recorded it.
+    pub recorded_at: u64,
+    /// SHA-256 of the registration file the approval was given under (see
+    /// [`crate::ratify::registration_fingerprint`]); an approval given under
+    /// an earlier registration never equals the current one.
+    pub registration: String,
+}
+
+/// Read the recorded removal approval of `state_key`: `Known(None)` when there
+/// is none.
+pub fn read_forget(state_dir: &Path, state_key: &str) -> Determination<Option<ForgetApproval>> {
+    let path = state::target_dir(state_dir, state_key).join(FORGET_APPROVAL_FILE);
+    match std::fs::read(&path) {
+        Ok(b) => match serde_json::from_slice::<ForgetApproval>(&b) {
+            Ok(a) if a.schema == SCHEMA => Determination::Known(Some(a)),
+            Ok(a) => Determination::undetermined(format!(
+                "{}: unknown schema {}",
+                path.display(),
+                a.schema
+            )),
+            Err(e) => Determination::undetermined(format!("{}: unparseable: {e}", path.display())),
+        },
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Determination::Known(None),
+        Err(e) => Determination::undetermined(format!("cannot read {}: {e}", path.display())),
+    }
+}
+
 /// `(state_key, fingerprint, item)` of one marker.
 type Marker = (String, String, String);
 
-fn approvals(payload: &str) -> Result<(String, Vec<Marker>), String> {
+/// What an AskUserQuestion payload approves: the session, the spec-item
+/// markers (answer `批准する`) and the removal keys (answer `削除する`).
+type Approvals = (String, Vec<Marker>, Vec<String>);
+
+fn approvals(payload: &str) -> Result<Approvals, String> {
     let v: Value =
         serde_json::from_str(payload).map_err(|e| format!("unparseable payload: {e}"))?;
     if v.get("tool_name").and_then(Value::as_str) != Some("AskUserQuestion") {
@@ -164,12 +224,16 @@ fn approvals(payload: &str) -> Result<(String, Vec<Marker>), String> {
         .unwrap_or("")
         .to_string();
     let mut found = Vec::new();
+    let mut forgets = Vec::new();
     for (question, answer) in answers {
         if answer.as_str() == Some(APPROVE_LABEL) {
             found.extend(markers(question));
         }
+        if answer.as_str() == Some(FORGET_LABEL) {
+            forgets.extend(forget_markers(question));
+        }
     }
-    Ok((session, found))
+    Ok((session, found, forgets))
 }
 
 fn is_empty_answers(a: Option<&Value>) -> bool {
@@ -229,11 +293,14 @@ fn now_secs() -> Option<u64> {
 /// print on stderr (what was recorded, or why nothing was). Never fails the
 /// hook; an unrecorded approval is only ever a missing one.
 pub fn record(payload: &str, state_dir: &Path) -> Vec<String> {
-    let (session, found) = match approvals(payload) {
+    let (session, found, forgets) = match approvals(payload) {
         Ok(x) => x,
         Err(why) => return vec![format!("fde ask-record: nothing recorded: {why}")],
     };
     let mut notes = Vec::new();
+    for key in forgets {
+        notes.push(record_forget(state_dir, &key, &session));
+    }
     for (key, fp, item) in found {
         if !crate::ratify::is_registered_key(state_dir, &key) {
             notes.push(format!(
@@ -286,6 +353,42 @@ pub fn record(payload: &str, state_dir: &Path) -> Vec<String> {
         }
     }
     notes
+}
+
+/// Record the removal approval of `key` (registered keys only), bound to the
+/// current registration. Returns the note to print.
+fn record_forget(state_dir: &Path, key: &str, session: &str) -> String {
+    if !crate::ratify::is_registered_key(state_dir, key) {
+        return format!(
+            "fde ask-record: nothing recorded for {key}: no registered target has this state key"
+        );
+    }
+    let Some(at) = now_secs() else {
+        return "fde ask-record: nothing recorded: the clock is unreadable".into();
+    };
+    let Some(registration) = crate::ratify::registration_fingerprint(state_dir, key) else {
+        return format!(
+            "fde ask-record: nothing recorded for {key}: its registration is unreadable"
+        );
+    };
+    let a = ForgetApproval {
+        schema: SCHEMA,
+        session_id: session.to_string(),
+        recorded_at: at,
+        registration,
+    };
+    let path = state::target_dir(state_dir, key).join(FORGET_APPROVAL_FILE);
+    match state::write_json_atomic(&path, &a) {
+        Determination::Known(()) => {
+            format!("fde ask-record: recorded the Ask approval of removing {key}")
+        }
+        Determination::Undetermined(why) => {
+            format!(
+                "fde ask-record: nothing recorded for {key}: {}",
+                why.as_str()
+            )
+        }
+    }
 }
 
 /// Read the recorded approval of `state_key`: `Known(None)` when there is none.

@@ -165,8 +165,11 @@ enum Cmd {
         #[command(subcommand)]
         op: RunCmd,
     },
-    /// Human-only: remove all fde state of the target (registration, ratification, evidence); never touches the target.
+    /// Remove all fde state of the target (registration, ratification, evidence); never touches the target.
     Forget {
+        /// Remove only on a recorded human Ask approval (question carrying `[fde-forget <state_key>]`, answer exactly `削除する`); refused (exit 1) and nothing removed otherwise.
+        #[arg(long)]
+        by_ask: bool,
         /// Target path (default: the git top-level of the cwd). An existing path names its git top-level; a path that no longer exists names the registered root it was (relative paths resolve against the cwd).
         target: Option<PathBuf>,
     },
@@ -451,7 +454,7 @@ fn run(cmd: Cmd) -> i32 {
                 }
             })
         }
-        Cmd::Forget { target } => run_forget(target.as_deref()),
+        Cmd::Forget { by_ask, target } => run_forget(target.as_deref(), by_ask),
         Cmd::Run { op } => match op {
             RunCmd::Next { target } => with_target(target.as_deref(), run_driver::next),
             RunCmd::Classify {
@@ -603,7 +606,7 @@ fn run_skew(required: &str) -> i32 {
     }
 }
 
-fn run_forget(target: Option<&Path>) -> i32 {
+fn run_forget(target: Option<&Path>, by_ask: bool) -> i32 {
     let cwd = match std::env::current_dir() {
         Ok(c) => c,
         Err(e) => return undetermined(format!("cannot read the current directory: {e}")),
@@ -618,7 +621,11 @@ fn run_forget(target: Option<&Path>) -> i32 {
     };
     let mut refusal = None;
     for (root, key) in &plan.candidates {
-        let v = ratify::forget(&state, root, key);
+        let v = if by_ask {
+            ratify::forget_by_ask(&state, root, key)
+        } else {
+            ratify::forget(&state, root, key)
+        };
         if matches!(v, Verdict::Violation(_)) {
             // Not registered under this candidate; try the next one.
             if refusal.is_none() {

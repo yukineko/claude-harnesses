@@ -71,7 +71,7 @@ bwrap・probe の失敗も CMD を実行せず何も記録せず exit 2。**bwra
 | `fde ratify [TARGET] [--spec FILE]` | 登録 spec の批准を記録(内容の SHA-256 を fingerprint とし、target の HEAD コミットと dirty かどうかも記録する) | 0 記録 / 1 拒否(未登録、または FILE が登録 spec でない)/ 2 判定不能(HEAD・dirty が判定できない場合を含む。例: コミットが 1 つも無い repo。このとき何も記録しない) |
 | `fde ratify --delegated --verdict FILE [TARGET]` | **委任批准**(下の「委任批准」)。verifier の verdict を根拠に登録 spec の批准を記録し、委任の記録を `ratification.json` に、verdict の複製を `ratify-verdict.json` に残す。`--spec` とは併用できない。`--delegated` の無い `fde ratify` は従来どおり人間専用 | 0 記録 / 1 拒否(設定が delegated-reversible でない・linked worktree でない・blocking な仮定が残る・verdict が不正または未解決・verdict が target の中にある・未登録。**何も書かない**)/ 2 判定不能(`.git` が判定できない等) |
 | `fde status [TARGET]` | 批准状態の照会 | 0 批准済み / 1 未批准(未登録・批准後の spec 変更を含む。TARGET が存在せず、登録済み target の root〈最も近い既存の祖先を正規化して比較するので symlink 経由の綴りも一致。記録された root そのままの綴りも可〉だった場合も 1 で、stderr に `gone` と `fde forget` を出す)/ 2 判定不能(state が読めない・壊れている、存在しない TARGET が登録済み root でもない、批准記録後に spec が読めない・無い) |
-| `fde forget [TARGET]` | **人間専用**(例外: 未批准・証跡ゼロ・同一プロジェクトの 3 条件がすべて確定したときだけ、モデルが `fde forget` / `fde forget <安全な1語>` で自分の登録を消せる。N12)。target の state dir `<state_dir>/targets/<state_key>/` を丸ごと消す(登録・批准・証跡)。中身はパースしないので壊れた登録も消せる。target 自体には一切触れない。key は、存在する TARGET(省略時は cwd)なら git top-level。存在する TARGET を git が解決できない(例: `.git` を消して repo でなくなった登録 root)ときは TARGET の正規化パスで引くので、そうなった登録 root も消せ(0)、未登録の非 git ディレクトリは拒否(1、理由に git の失敗を含む)。TARGET 自体を正規化できなければ 2。TARGET 省略(cwd)にはこの代替は無い(2)。存在しない TARGET は最も近い既存の祖先を正規化したパス、次に字句的な絶対パスで引く | 0 削除 / 1 拒否(その key の state dir が無い = 未登録)/ 2 判定不能(解決できない・消せない。消せないときは何も消していない。`targets/` の外へ移した後に削除だけ失敗した場合は、未登録になったが残骸が残っている旨を理由に出す) |
+| `fde forget [TARGET]` | 証跡ゼロ・同一プロジェクトが確定したときだけ、批准済みでもモデルが `fde forget` / `fde forget <安全な1語>` で自分の登録を消せる(N12 を 2026-12-11 に緩和)。それ以外は人間に Ask(質問文に `[fde-forget <state_key>]`、回答 `削除する`)し、`fde forget --by-ask [TARGET]`(承認が現登録に有効なときだけ消す。無い・無効は exit 1 で何も消さない)で消す。target の state dir `<state_dir>/targets/<state_key>/` を丸ごと消す(登録・批准・証跡)。中身はパースしないので壊れた登録も消せる。target 自体には一切触れない。key は、存在する TARGET(省略時は cwd)なら git top-level。存在する TARGET を git が解決できない(例: `.git` を消して repo でなくなった登録 root)ときは TARGET の正規化パスで引くので、そうなった登録 root も消せ(0)、未登録の非 git ディレクトリは拒否(1、理由に git の失敗を含む)。TARGET 自体を正規化できなければ 2。TARGET 省略(cwd)にはこの代替は無い(2)。存在しない TARGET は最も近い既存の祖先を正規化したパス、次に字句的な絶対パスで引く | 0 削除 / 1 拒否(その key の state dir が無い = 未登録)/ 2 判定不能(解決できない・消せない。消せないときは何も消していない。`targets/` の外へ移した後に削除だけ失敗した場合は、未登録になったが残骸が残っている旨を理由に出す) |
 | `fde gate` | PreToolUse hook の入口(stdin で payload を読む) | 0 allow / 2 deny |
 | `fde evidence red\|green\|pass --req ID --cmd CMD [TARGET]` | target root で CMD を書き込み閉じ込め(macOS は `sandbox-exec`、Linux は `bwrap`)下で実行し、終了ステータスで記録可否を決める(閉じ込めの拒否は 2) | 0 記録 / 1 拒否 / 2 判定不能 |
 | `fde evidence verify [TARGET]` | 全要件が RED→GREEN で検証済みか(PASS のみの要件は完了に数えない) | 0 完了(全要件が RED の後に GREEN)/ 1 欠け(unresolved・unmeasured・PASS のみの要件を stderr に列挙)/ 2 判定不能(未批准・要件ゼロ・ledger 不整合、および下の「HEAD の来歴」規則を満たさない・判定できない場合を含む) |
@@ -217,11 +217,11 @@ fde は agent を起動しない(仮定 A5)。phase / class / action を出す�
 - **例外(委任)**: ちょうど `fde ratify --delegated --verdict PATH`(4 語 + パス 1 語、安全文字のみ)は、その target の設定が
   `delegated-reversible` のときだけ許可される。連結・リダイレクト・置換・`--spec` 併用・`--delegated` 無し・`--verdict` 無しは deny。
   許可は条件の免除ではない(コマンド自身が全条件を再検査する)。
-- **`fde forget` は人間専用**(`fde ratify` と同じ)。**例外(N12)**: 登録が (1) 未批准 (2) 証跡ゼロ(ledger の records と env-runs.json の runs が空/無し) (3) 同一プロジェクト(呼び出し cwd が `fde begin` 時に記録した git top-level `registered_from`、または target 内)の 3 条件がすべて確定したときだけ、`fde forget` / `fde forget <安全な1語>`(連結・リダイレクト・置換・引用符・追加引数なし)を本人が実行できる。読めない・`registered_from` 欠落などの判定不能は拒否。さらに未批准・証跡ゼロのまま 24 時間(`registered_at` から)を超えた登録は **失効**し、gate は守らず `fde status` は exit 1 で `失効` と出す(批准済み・証跡ありは失効しない。`registered_at` が欠落・型違い・未来なら失効させない)。例外以外は、登録 target が 1 つでもある間(消えた target を含む)、
+- **`fde forget` は証跡ゼロ・同一プロジェクトのときだけモデルの単独実行を許す**(2026-12-11 緩和。批准済みでも可)。登録が (2) 証跡ゼロ(ledger の records と env-runs.json の runs が空/無し) (3) 同一プロジェクト(呼び出し cwd が `fde begin` 時に記録した git top-level `registered_from`、または target 内)の条件(批准の有無は問わない)が確定したときだけ、`fde forget` / `fde forget <安全な1語>`(連結・リダイレクト・置換・引用符・追加引数なし)を本人が実行できる。読めない・`registered_from` 欠落などの判定不能は拒否。さらに未批准・証跡ゼロのまま 24 時間(`registered_at` から)を超えた登録は **失効**し、gate は守らず `fde status` は exit 1 で `失効` と出す(批准済み・証跡ありは失効しない。`registered_at` が欠落・型違い・未来なら失効させない)。例外以外は、登録 target が 1 つでもある間(消えた target を含む)、
   コマンドが `fde forget` を呼ぶ Bash は、どこで実行しても何を指しても deny する。判定は文字列ベースで保守的:
   空白(改行・タブを含む)と `;&|()<>` で語に分け、引用符とバックスラッシュを取り除いたうえで、`fde` または
-  `/fde` で終わる語の後に語 `forget` があれば deny(引用符内の文字列にたまたま含まれるだけでも deny)。
-  人間が自分で Claude Code のプロンプトで `! fde forget <TARGET>` または自分の端末で実行する。
+  `/fde` で終わる語の直後の語が `forget` なら forget の呼び出しとして判定する(離れて現れるだけの grep の検索語などは対象外。引用符内に `fde forget` と並んで含まれるだけなら判定する)。
+  証跡あり・別プロジェクトなら AskUserQuestion で人間に聞く(質問文に `[fde-forget <state_key>]`、選択肢 `削除する`)。回答がちょうど `削除する` のとき `ask-record` hook が `forget-approval.json`(現登録の固有値に結び付く)を記録し、モデルが単独の `fde forget --by-ask [TARGET]` を実行すると消える(gate は常に許可)。人間に `!` コマンドを打たせるのは非常事態だけ。
 - **消えた(gone)target**: 登録済み target の root が存在しない(`symlink_metadata` が `NotFound`)ことを
   観測したら、それは判定済みの事実として扱い、保護対象から外す(git の照会もしない)。無関係なパスの編集・全語を
   解決できる Bash は止めない。ただし元の場所は deny のまま: root の下を指す Edit 系パス(そのまま、または正規化後)、
@@ -382,8 +382,8 @@ state dir は環境変数 `FDE_STATE_DIR`(設定済みかつ空でない場合)�
   裁定)。無関係な作業でも `$` 等を使うと止まるので、人間に `! fde forget <root>` を頼む。元の root を指す dangling な symlink 経由の語(`link/x`、`link -> <消えた root>`)は、symlink の先が
   存在しないので辿れず検出しない。
 - **壊れた登録**(読めない・パースできない `registration.json` など)がある間は、gate はすべてを deny する。
-  人間が `fde forget [TARGET]` で消すまで解除されない。
-- **登録 root から `.git` を消して git repo でなくなった場合**も、人間が `fde forget <root>` で state を消せる
+  Ask `削除する` のあと `fde forget --by-ask [TARGET]` で消すまで解除されない。
+- **登録 root から `.git` を消して git repo でなくなった場合**も、同じ手順(`fde forget <root>` / Ask のあと `--by-ask`)で state を消せる
   (git が解決できないときは root の正規化パスで key を引く)。
 - **HEAD は前進のみ許す**。批准後に HEAD を reset・別ブランチへ切り替え・履歴の書き換えをすると verify / report は 2。
   人間が現在の HEAD で再批准すると新しい epoch になり、以前の証跡はすべて無視される(記録し直しが要る)。前進した

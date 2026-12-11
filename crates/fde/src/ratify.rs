@@ -667,6 +667,37 @@ pub fn registration_fingerprint(state_dir: &Path, state_key: &str) -> Option<Str
         .map(|b| fingerprint(&b))
 }
 
+/// Removal on a recorded human Ask approval (the `--by-ask` form of the
+/// registration removal): removes only when the approval (see [`crate::ask`])
+/// was given under the *current* registration. Anything else (no approval, a
+/// stale one, unreadable) removes nothing: `Violation` / `Undetermined`.
+#[track_caller]
+pub fn forget_by_ask(state_dir: &Path, root: &Path, state_key: &str) -> Verdict {
+    let approval = match crate::ask::read_forget(state_dir, state_key) {
+        Determination::Known(Some(a)) => a,
+        Determination::Known(None) => {
+            return Verdict::violation(format!(
+                "refused: no removal approval is recorded for {}: ask the human with \
+                 AskUserQuestion (question carrying `[fde-forget {state_key}]`, option `{}`) first",
+                root.display(),
+                crate::ask::FORGET_LABEL
+            ))
+        }
+        Determination::Undetermined(why) => return why.into_verdict(),
+    };
+    match registration_fingerprint(state_dir, state_key) {
+        Some(fp) if fp == approval.registration => forget(state_dir, root, state_key),
+        Some(_) => Verdict::violation(format!(
+            "refused: the removal approval for {} was given under an earlier registration; ask again",
+            root.display()
+        )),
+        None => Verdict::undetermined(format!(
+            "cannot read the registration of {} to match the removal approval; nothing was removed",
+            root.display()
+        )),
+    }
+}
+
 /// `fde ratify --by-ask [TARGET]`: ratify on the recorded AskUserQuestion
 /// approval (see [`crate::ask`]). Refused (`Violation`, nothing written) when
 /// no approval is recorded, when it approved another spec fingerprint, or
@@ -1173,6 +1204,14 @@ fn unratified_without_evidence(state_dir: &Path, key: &str) -> Determination<boo
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
         Err(e) => return Determination::undetermined(format!("cannot stat the ratification: {e}")),
     }
+    without_evidence(state_dir, key)
+}
+
+/// `Known(true)` only when the ledger `records` and `env-runs.json` `runs`
+/// are both empty or absent; `Known(false)` when either holds an entry;
+/// `Undetermined` when a file cannot be read or parsed.
+fn without_evidence(state_dir: &Path, key: &str) -> Determination<bool> {
+    let dir = state::target_dir(state_dir, key);
     for (file, field) in [
         ("evidence.json", "records"),
         (crate::env_run::RUNS_FILE, "runs"),
@@ -1230,8 +1269,8 @@ pub fn is_expired(target: &ResolvedTarget, state_dir: &Path) -> Determination<bo
 }
 
 /// Whether the model may run `fde forget` on `target` from `cwd` (canonical)
-/// (N12): `Known(true)` only when all three are determined — unratified,
-/// zero evidence, and `cwd` inside `registered_from` or inside the target
+/// (N12, relaxed 2026-12-11): `Known(true)` only when both are determined —
+/// zero evidence (ratified or not), and `cwd` inside `registered_from` or inside the target
 /// root. `Known(false)` = determined no; `Undetermined` (including a
 /// registration lacking `registered_from`) is a deny for the caller.
 #[track_caller]
@@ -1247,7 +1286,9 @@ pub fn self_forget_allowed(
         }
         Determination::Undetermined(why) => return Determination::Undetermined(why),
     };
-    match unratified_without_evidence(state_dir, &target.state_key) {
+    // User ruling 2026-12-11: ratification no longer blocks a model forget;
+    // only evidence does.
+    match without_evidence(state_dir, &target.state_key) {
         Determination::Known(true) => {}
         Determination::Known(false) => return Determination::known(false),
         Determination::Undetermined(why) => return Determination::Undetermined(why),

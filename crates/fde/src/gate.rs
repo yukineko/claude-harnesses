@@ -823,6 +823,17 @@ pub fn is_allowed_fde_invocation(command: &str) -> bool {
             let rest: Vec<&str> = words.collect();
             return rest.len() <= 1 && rest.iter().all(|w| !w.starts_with('-'));
         }
+        // User ruling 2026-12-11: `fde forget --by-ask [TARGET]` removes a
+        // registration only on a human Ask approval recorded by the
+        // PostToolUse hook (and still needs it valid), so the model may run
+        // it. Plain `fde forget` is judged by `self_forget_verdict`.
+        Some("forget") => {
+            if words.next() != Some("--by-ask") {
+                return false;
+            }
+            let rest: Vec<&str> = words.collect();
+            return rest.len() <= 1 && rest.iter().all(|w| !w.starts_with('-'));
+        }
         _ => return false,
     }
     words.all(|w| !w.contains("ratify"))
@@ -871,14 +882,14 @@ pub(crate) fn lenient_words(command: &str) -> Vec<String> {
 }
 
 /// Whether `command` invokes `fde forget` (step 3, human-only): among its
-/// [`lenient_words`], a word that is `fde` or ends with `/fde` is followed,
-/// anywhere later, by the word `forget`.
+/// [`lenient_words`], a word that is `fde` or ends with `/fde` is immediately
+/// followed by the word `forget`. Merely mentioning both words apart (an
+/// `echo`, a commit message) is not an invocation.
 pub fn invokes_fde_forget(command: &str) -> bool {
     let words = lenient_words(command);
     words
-        .iter()
-        .position(|w| w == "fde" || w.ends_with("/fde"))
-        .is_some_and(|i| words[i + 1..].iter().any(|w| w == "forget"))
+        .windows(2)
+        .any(|p| (p[0] == "fde" || p[0].ends_with("/fde")) && p[1] == "forget")
 }
 
 /// Whether `command` is exactly `fde forget` or `fde forget WORD` (WORD made
@@ -916,16 +927,23 @@ fn self_forget_verdict(
     targets: &[ResolvedTarget],
     state: &Path,
 ) -> Option<Verdict> {
-    let human_only = |why: String| {
+    // User ruling 2026-12-11: the exact `fde forget --by-ask [TARGET]` is
+    // always the model's (it removes only on a recorded human Ask approval).
+    if is_allowed_fde_invocation(command) {
+        return None;
+    }
+    let human_only_key = |why: String, key: &str| {
         Verdict::violation(format!(
-            "the Bash command invokes `fde forget`, which is human-only (like \
-             `fde ratify`) unless the registration is unratified, has zero evidence \
-             and was registered from this project ({why}): it drops a target's \
-             registration, ratification and evidence. Ask the human to run \
-             `! fde forget <TARGET>` in this session or `fde forget <TARGET>` in \
-             their own terminal"
+            "the Bash command invokes `fde forget`, which is human-only (the human's \
+             Ask answer decides) unless the registration has zero evidence and was \
+             registered from this project ({why}): it drops a target's registration, ratification \
+             and evidence. Otherwise ask the human with AskUserQuestion: put the \
+             marker `[fde-forget {key}]` in the question text and offer the option \
+             `削除する` (approve) / `残す`; after the answer `削除する`, run \
+             `fde forget --by-ask [TARGET]`"
         ))
     };
+    let human_only = |why: String| human_only_key(why, "<state_key>");
     let arg = match parse_self_forget(command) {
         Some(a) => a,
         None => return Some(human_only("not exactly `fde forget [TARGET]`".into())),
@@ -949,8 +967,9 @@ fn self_forget_verdict(
     }
     match ratify::self_forget_allowed(&resolved, state, &canon_cwd) {
         Determination::Known(true) => None,
-        Determination::Known(false) => Some(human_only(
-            "ratified, has evidence, or the call is from another project".into(),
+        Determination::Known(false) => Some(human_only_key(
+            "has evidence, or the call is from another project".into(),
+            &resolved.state_key,
         )),
         Determination::Undetermined(why) => Some(human_only(why.to_string())),
     }

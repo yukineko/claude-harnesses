@@ -83,6 +83,38 @@ fn check_one(cmd: &str) {
     );
 }
 
+/// Combinations of the listed spellings (reviewer finding: the prefix was
+/// stripped only once) and the scheme in any case (URL schemes are
+/// case-insensitive; decision of the coordinator, reversible; `vscode-insiders://`
+/// is out of scope).
+const COMBINED: [&str; 7] = [
+    "open file://localhost//Users/alice/proj",
+    "open vscode://file//Users/alice/proj",
+    "ls /System/Volumes/Data//Users/alice/proj",
+    "open file://localhost/System/Volumes/Data/Users/alice/proj",
+    "ls //System/Volumes/Data/Users/alice/proj",
+    "open FILE://localhost/Users/alice/proj",
+    "open VSCODE://file/Users/alice/proj",
+];
+
+#[test]
+fn combined_prefixes_and_schemes_in_any_case_are_redacted() {
+    let mut bad = Vec::new();
+    for cmd in COMBINED {
+        assert!(cmd.contains(NAME) && cmd.ends_with("/proj"), "{cmd}");
+        let d = fixture("s", &["a"], &[cmd]).deliver_docs();
+        let leaked = d.all().iter().any(|(_, t)| t.contains(NAME));
+        let kept = d.spec_md.contains("proj") && cells(&d).iter().any(|c| c.contains("proj"));
+        if leaked || !kept {
+            bad.push(format!(
+                "{cmd}: name leaked={leaked}, tail kept={kept}; cells {:?}",
+                cells(&d)
+            ));
+        }
+    }
+    assert!(bad.is_empty(), "{}", bad.join("\n"));
+}
+
 #[test]
 fn premise_every_command_carries_the_name_and_the_tail() {
     for c in LEAKY.iter().chain(CONTROL_LOSE.iter()) {

@@ -157,6 +157,23 @@ fn the_redacted_record_count_counts_the_redacted_commands_only() {
     );
 }
 
+/// A key glued after another redacted key must not leak: the left boundary of
+/// `sk-` is judged on the text as redacted so far, not on the original bytes.
+#[test]
+fn a_sk_key_glued_after_another_redacted_key_is_redacted_too() {
+    let cmd = "echo AKIAIOSFODNN7EXAMPLEsk-abcdefghijklmnopqrstuB3";
+    let fx = fixture("s", &["a"], &[cmd]);
+    let d = fx.deliver_docs();
+    assert!(
+        cells(&d)
+            .iter()
+            .all(|c| !c.contains("abcdefghijklmnopqrstu")),
+        "the second key leaks in a cell: {:?}",
+        cells(&d)
+    );
+    assert_absent(&d, "abcdefghijklmnopqrstu");
+}
+
 #[test]
 fn control_other_secret_formats_are_redacted_as_before() {
     check_pairs(&OTHER_FORMATS);

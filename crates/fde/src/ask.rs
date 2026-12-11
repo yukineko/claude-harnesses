@@ -24,7 +24,16 @@
 //! transcript records it) is refused here, and the gate denies any Bash that
 //! names `ask-record` (so the model cannot feed a forged payload through the
 //! command line), but a spawn that does not spell `ask-record` in the command
-//! text is not detected by the gate.
+//! text is not detected by the gate (nor is one spelled with a variable,
+//! command substitution or glob the gate cannot resolve).
+//!
+//! The proof asked of every payload (fde-fix1 R3, whether `tool_input.answers`
+//! is filled, empty or absent): the payload's `transcript_path` is readable,
+//! holds an assistant `AskUserQuestion` tool_use with the payload's
+//! `tool_use_id`, whose input has no answers and whose `questions` include
+//! every answered question text. It does NOT prove that the transcript file
+//! itself is genuine: a model that can write the file `transcript_path` names
+//! can forge the proof (open, see docs/DESIGN-fde-autonomous-run.md).
 
 use std::path::Path;
 
@@ -113,10 +122,15 @@ pub fn spec_items(bytes: &[u8]) -> Determination<Vec<String>> {
         for e in arr {
             match e.get("id").and_then(toml::Value::as_str) {
                 Some(id) if is_item_id(id) => items.push(id.to_string()),
-                _ => {
+                other => {
+                    let seen = match other {
+                        Some(id) => format!("id {id:?}"),
+                        None => "no string `id`".to_string(),
+                    };
                     return Determination::undetermined(format!(
-                        "a spec [[{table}]] has no usable `id` (needed to ask for it)"
-                    ))
+                        "a spec [[{table}]] has no usable `id` ({seen}; only letters, digits, \
+                         `.`, `_`, `-` are allowed; the id is needed to ask for it)"
+                    ));
                 }
             }
         }
@@ -233,14 +247,15 @@ fn approvals(payload: &str) -> Result<Approvals, String> {
     // Claude Code itself copies the human's answers into `tool_input.answers`
     // before PostToolUse (observed 2026-12-11), so a filled field alone does
     // not tell who wrote it: the model's original call, as the transcript
-    // recorded it, must carry no answers. Unverifiable = not recorded.
-    if !is_empty_answers(v.pointer("/tool_input/answers")) {
-        model_input_has_no_answers(&v)?;
-    }
+    // recorded it, must carry no answers, and the answered questions must be
+    // ones that call asked. Required in EVERY case (answers present, empty or
+    // absent): a payload without a transcript proves nothing.
+    // Unverifiable = not recorded.
     let answers = v
         .pointer("/tool_response/answers")
         .and_then(Value::as_object)
         .ok_or("tool_response.answers is absent or not an object")?;
+    model_call_proves_answers(&v, answers.keys().map(String::as_str))?;
     let session = v
         .get("session_id")
         .and_then(Value::as_str)
@@ -273,13 +288,18 @@ fn is_empty_answers(a: Option<&Value>) -> bool {
 
 /// `Ok(())` only when the transcript holds the model's `tool_use` with the
 /// payload's `tool_use_id` and its input carries no answers.
-fn model_input_has_no_answers(v: &Value) -> Result<(), String> {
-    let path = v.get("transcript_path").and_then(Value::as_str).ok_or(
-        "tool_input carries answers and the payload has no transcript_path to check who wrote them",
-    )?;
-    let id = v.get("tool_use_id").and_then(Value::as_str).ok_or(
-        "tool_input carries answers and the payload has no tool_use_id to check who wrote them",
-    )?;
+fn model_call_proves_answers<'a>(
+    v: &Value,
+    answered: impl Iterator<Item = &'a str>,
+) -> Result<(), String> {
+    let path = v
+        .get("transcript_path")
+        .and_then(Value::as_str)
+        .ok_or("the payload has no transcript_path to prove the answers with")?;
+    let id = v
+        .get("tool_use_id")
+        .and_then(Value::as_str)
+        .ok_or("the payload has no tool_use_id to prove the answers with")?;
     let text = std::fs::read_to_string(path)
         .map_err(|e| format!("cannot read the transcript {path}: {e}"))?;
     for line in text.lines() {
@@ -294,18 +314,36 @@ fn model_input_has_no_answers(v: &Value) -> Result<(), String> {
         };
         for c in content {
             if c.get("type").and_then(Value::as_str) == Some("tool_use")
+                && c.get("name").and_then(Value::as_str) == Some("AskUserQuestion")
                 && c.get("id").and_then(Value::as_str) == Some(id)
             {
-                return if is_empty_answers(c.pointer("/input/answers")) {
-                    Ok(())
-                } else {
-                    Err("the model's own AskUserQuestion call pre-filled the answers".into())
-                };
+                if !is_empty_answers(c.pointer("/input/answers")) {
+                    return Err(
+                        "the model's own AskUserQuestion call pre-filled the answers".into(),
+                    );
+                }
+                let asked: Vec<&str> = c
+                    .pointer("/input/questions")
+                    .and_then(Value::as_array)
+                    .map(|qs| {
+                        qs.iter()
+                            .filter_map(|q| q.get("question").and_then(Value::as_str))
+                            .collect()
+                    })
+                    .unwrap_or_default();
+                for q in answered {
+                    if !asked.contains(&q) {
+                        return Err(format!(
+                            "the answered question {q:?} is not one the transcript's tool_use {id} asked"
+                        ));
+                    }
+                }
+                return Ok(());
             }
         }
     }
     Err(format!(
-        "tool_input carries answers and the transcript {path} has no tool_use {id} to check who wrote them"
+        "the transcript {path} has no AskUserQuestion tool_use {id} to prove the answers with"
     ))
 }
 

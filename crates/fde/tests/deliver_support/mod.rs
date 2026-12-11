@@ -19,8 +19,8 @@ use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 
 use crate::common::{
-    code, fde_bin, git, parse_resolved, run_fde, show, snapshot_files, stderr, stdout, Engagement,
-    TempPlace, TempRepo,
+    code, fde_bin, git, parse_resolved, run_fde, show, snapshot_files, spec_toml, stderr, stdout,
+    Engagement, TempPlace, TempRepo,
 };
 
 pub const ACCEPT: &str = "同意する";
@@ -92,6 +92,7 @@ pub fn std_spec() -> String {
 
 const ASSUMPTIONS: &str = "
 [[assumption]]
+id = \"A1\"
 statement = \"input is UTF-8\"
 basis = \"README says so\"
 reversible = true
@@ -213,12 +214,22 @@ impl Fx {
         let spec_dir = TempPlace::new("fde-spec-");
         let verdict = TempPlace::new("fde-verdict-");
         let specp = spec_dir.path.join("spec.toml");
-        fs::write(&specp, format!("{spec}{ASSUMPTIONS}")).unwrap();
+        // fde-fix1 R2/A11: begin a good spec, then swap the real one in.
+        let real = format!("{spec}{ASSUMPTIONS}");
+        fs::write(
+            &specp,
+            format!(
+                "{}{ASSUMPTIONS}",
+                spec_toml("begin-good", &[("R1", "first")])
+            ),
+        )
+        .unwrap();
         let out = run_fde(
             &wt,
             &state.path,
             &["begin", "--spec", specp.to_str().unwrap()],
         );
+        fs::write(&specp, real).unwrap();
         assert_eq!(code(&out), Some(0), "premise: begin: {}", show(&out));
         let (_, key) = parse_resolved(&run_fde(&wt, &state.path, &["resolve"]));
         fs::write(
@@ -378,8 +389,15 @@ impl Fx {
         let qs = json!([{"question": q, "header": "最終確認",
             "options": [{"label": ACCEPT, "description": "d"}, {"label": "却下", "description": "d"}],
             "multiSelect": false}]);
+        // fde-fix1 R3: the transcript proves the model's own call had no answers.
+        let tpath = self.verdict_dir.join("accept-transcript.jsonl");
+        let line = json!({"type":"assistant","message":{"role":"assistant","content":[
+            {"type":"tool_use","id":"toolu_ACCEPT","name":"AskUserQuestion",
+             "input":{"questions": qs.clone()}}]}});
+        fs::write(&tpath, format!("{line}\n")).unwrap();
         let payload = json!({
             "session_id": "s1", "hook_event_name": "PostToolUse", "tool_name": "AskUserQuestion",
+            "transcript_path": tpath, "tool_use_id": "toolu_ACCEPT",
             "tool_input": {"questions": qs.clone()},
             "tool_response": {"questions": qs, "answers": {q: ACCEPT}, "annotations": {}}
         });

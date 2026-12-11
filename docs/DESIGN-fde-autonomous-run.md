@@ -88,3 +88,16 @@ N3（小さく、判定の誤り）→ N1 → N2 → N4 → N5 → N6。各項�
 - **macOS の sandbox-exec 経路**は Linux では実行されず未確認（Mac で確認する）。
 - **N11（版ずれの検出）**: 実装済み（`fde skew` / gate の `gate-seen.json` marker / `fde ratify --delegated` の事前検査。配備済み plugin の実体の確認は未着手）。**N7・O レコード**は未着手。
 - 新版 gate で `fde ratify --delegated` が通るかは未観測（新しいセッションで確認する）。
+  fde-fix1（2026-12-12）で `fde ratify --delegated --verdict FILE TARGET`（TARGET 付き）も gate が許可するようにした。
+
+### fde-fix1 後も開いたままの項目（2026-12-12。再現するテストはまだ無い）
+
+- **偽の transcript ファイル**: `fde ask-record` の証明（R3）は「証明の無い payload を記録しない」だけを閉じる。
+  `transcript_path` が指すファイルをモデルが作れる場合、偽の transcript で証明を通せる。transcript の tool_result（人間の回答）の行を必須にしていない（hook が走る時点でその行が書かれているかを観測していない）。
+- **gate が解決できない綴りの `ask-record`**: R4 の語検査は引用符・バックスラッシュを外せる語だけが対象。変数・コマンド置換・グロブで綴った `X=ask-record; fde $X` は gate では語を解決できず、防御は R3 の証明だけ。
+- **`ls crates/fde ask-record` の誤検知**: 既存の文字列検査 `invokes_ask_record` は `fde` が引数としてだけ現れて直後に `ask-record` が続くコマンドも deny にする（既知の誤検知。狭めると包まれた形を取りこぼすため未解決のまま）。
+- **deliver の parse_spec** は statement の無い spec を `fde deliver` の時点で拒否する（begin は検査しない。後回し）。
+- **R4 の語検査が見逃す、解決できる綴り**（実装後の検証で観測、2026-12-12）: `FOO=1 fde 'ask-record'`（先頭の代入）、
+  `fde 2>&1 'ask-record'` などのリダイレクト（fd 番号が語として残るとみられる。コードは未確認）、`timeout -k 1 5 fde 'ask-record'`、
+  `if true; then fde 'ask-record'; fi`、`sudo`・`time`・`doas` 前置、`FDE 'ask-record'`。いずれも fde-fix1 以前から allow で、緩めたものではない。防御は R3 の証明。
+- **R3 は人間の回答の中身を見ない**: transcript の tool_result で人間が拒否していても、payload が `削除する` 等を名乗れば記録される。transcript がそのセッションのものかも確かめない。

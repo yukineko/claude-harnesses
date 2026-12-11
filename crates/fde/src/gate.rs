@@ -34,8 +34,9 @@
 //!    protects the delegation config `target.toml`, the ratification, the
 //!    verdict copy and the ledger.
 //!    Step 2c: exception to the step-6 denial: the exact Bash
-//!    `fde ratify --delegated --verdict PATH` ([`is_allowed_delegated_ratify`])
-//!    is allowed against an unratified target whose `target.toml` says
+//!    `fde ratify --delegated --verdict PATH [TARGET]` ([`is_allowed_delegated_ratify`])
+//!    is allowed against every unratified target it touches (cwd, PATH,
+//!    TARGET; symlinks resolved), each of whose `target.toml` says
 //!    `ratify = "delegated-reversible"`; the command re-checks every condition.
 //! 3. `fde forget` is denied to the model **except** the N12
 //!    self-forget: exactly `fde forget` / `fde forget WORD` ([`parse_self_forget`]:
@@ -742,11 +743,13 @@ fn is_safe_word_char(c: char) -> bool {
 }
 
 /// Whether `command` is exactly the delegated ratification
-/// `fde ratify --delegated --verdict PATH`: four fixed words and one path word
-/// (not starting with `-`), all made of [`is_safe_word_char`] characters, so
-/// no redirect, chain, substitution, extra argument or `--spec` can ride
-/// along. Whether the call is then allowed also needs the target's config to
-/// say `delegated-reversible` (checked by the caller); the command itself
+/// `fde ratify --delegated --verdict PATH [TARGET]`: four fixed words, one
+/// path word and an optional TARGET word (neither starting with `-`), all made
+/// of [`is_safe_word_char`] characters, so no redirect, chain, substitution,
+/// extra argument or `--spec` can ride along. Whether the call is then allowed
+/// is decided per registered target the command touches (cwd, PATH, TARGET,
+/// symlinks resolved): each must have a config that says
+/// `delegated-reversible` (checked by the caller); the command itself
 /// re-checks every ratification condition.
 pub fn is_allowed_delegated_ratify(command: &str) -> bool {
     let trimmed = command.trim_matches(|c| c == ' ' || c == '\t');
@@ -760,10 +763,13 @@ pub fn is_allowed_delegated_ratify(command: &str) -> bool {
         .split([' ', '\t'])
         .filter(|w| !w.is_empty())
         .collect();
-    matches!(
-        words.as_slice(),
-        ["fde", "ratify", "--delegated", "--verdict", path] if !path.starts_with('-')
-    )
+    match words.as_slice() {
+        ["fde", "ratify", "--delegated", "--verdict", path] => !path.starts_with('-'),
+        ["fde", "ratify", "--delegated", "--verdict", path, target] => {
+            !path.starts_with('-') && !target.starts_with('-')
+        }
+        _ => false,
+    }
 }
 
 /// Whether `command` is exactly one `fde status|report|begin` invocation
@@ -1210,6 +1216,77 @@ pub fn evaluate(payload: &str) -> Verdict {
     evaluate_with(req, &state)
 }
 
+/// R4: the word check. True when a simple command of `command` runs `fde`
+/// (basename `fde` or `fde-*`) as its program, after the fixed wrapper list
+/// (`command`, `env NAME=VALUE...`, `timeout DURATION`, `nohup`, `exec`,
+/// `xargs`, `nice`), with `ask-record` as its first non-option word, both
+/// resolved by [`crate::bashwords::simple_commands`] (quotes and backslashes
+/// removed). An `fde` in any other position (`git -C d/fde-x grep ask-record`,
+/// `ls crates/fde ask-record`) does not match. A word that cannot be resolved
+/// ends the scan of that command without a match; the text check
+/// [`invokes_ask_record`] is ORed with this one and covers what words cannot.
+fn word_invokes_ask_record(command: &str) -> bool {
+    let Some(cmds) = crate::bashwords::simple_commands(command) else {
+        return false;
+    };
+    let base = |w: &str| w.rsplit('/').next().unwrap_or(w).to_string();
+    cmds.iter().any(|words| {
+        let mut i = 0;
+        // Skip the wrappers; each skips its own options / operands.
+        while let Some(Some(w)) = words.get(i) {
+            match base(w).as_str() {
+                "command" | "nohup" | "exec" | "xargs" => {
+                    i += 1;
+                    while matches!(words.get(i), Some(Some(o)) if o.starts_with('-')) {
+                        i += 1;
+                    }
+                }
+                "env" => {
+                    i += 1;
+                    while matches!(words.get(i), Some(Some(o)) if o.starts_with('-') || o.contains('='))
+                    {
+                        i += 1;
+                    }
+                }
+                "timeout" => {
+                    i += 1;
+                    while matches!(words.get(i), Some(Some(o)) if o.starts_with('-')) {
+                        i += 1;
+                    }
+                    if matches!(words.get(i), Some(Some(d)) if d.starts_with(|c: char| c.is_ascii_digit()))
+                    {
+                        i += 1;
+                    }
+                }
+                "nice" => {
+                    i += 1;
+                    if matches!(words.get(i), Some(Some(o)) if o == "-n") {
+                        i += 2;
+                    } else if matches!(words.get(i), Some(Some(o)) if o.starts_with('-')) {
+                        i += 1;
+                    }
+                }
+                _ => break,
+            }
+        }
+        let Some(Some(prog)) = words.get(i) else {
+            return false;
+        };
+        let name = base(prog);
+        if name != "fde" && !name.starts_with("fde-") {
+            return false;
+        }
+        for w in &words[i + 1..] {
+            match w {
+                Some(w) if w.starts_with('-') => continue,
+                Some(w) => return w == "ask-record",
+                None => return false,
+            }
+        }
+        false
+    })
+}
+
 /// True when `command` contains, anywhere (quotes and heredoc bodies included), the
 /// invocation shape `<fde-word> <ws>+ ask-record <end>`: the word before it is `fde` or
 /// `fde-<suffix>` (last path segment), and the verb is followed by end of string,
@@ -1243,7 +1320,7 @@ fn evaluate_with(req: Request, state: &Path) -> Verdict {
     // it could feed a forged payload, so it is denied whether or not a target
     // is registered (a spawn that does not spell the word is not seen here).
     if let Request::Bash { command, .. } = &req {
-        if invokes_ask_record(command) {
+        if invokes_ask_record(command) || word_invokes_ask_record(command) {
             return Verdict::violation(
                 "the Bash command names `fde ask-record`, the PostToolUse hook that records a \
                  human AskUserQuestion approval; only that hook may run it (a payload fed from \

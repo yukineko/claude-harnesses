@@ -37,7 +37,8 @@ const FIX: &str = "直してほしい";
 /// spec の全項目 (requirement 2 + assumption 1)。
 const ALL: [&str; 3] = ["R1", "R2", "A1"];
 
-const SPEC: &str = r#"id = "items-1"
+const SPEC: &str = r#"[spec]
+id = "items-1"
 title = "fixture spec items-1"
 
 [[requirement]]
@@ -152,10 +153,17 @@ impl Fx {
             .collect();
         let answers: serde_json::Map<String, Value> =
             qa.iter().map(|(q, a)| (q.clone(), json!(a))).collect();
+        // fde-fix1 R3: the transcript proves the model's own call had no answers.
+        let tpath = self._spec_dir.path.join("items-transcript.jsonl");
+        let line = json!({"type":"assistant","message":{"role":"assistant","content":[
+            {"type":"tool_use","id":"toolu_ITEMS","name":"AskUserQuestion",
+             "input":{"questions": qs.clone()}}]}});
+        std::fs::write(&tpath, format!("{line}\n")).unwrap();
         json!({
             "session_id": "s1",
             "hook_event_name": "PostToolUse",
             "tool_name": "AskUserQuestion",
+            "transcript_path": tpath, "tool_use_id": "toolu_ITEMS",
             "tool_input": {"questions": qs},
             "tool_response": {"questions": qs, "answers": answers, "annotations": {}}
         })

@@ -120,10 +120,17 @@ impl Fx {
             "options": [{"label": APPROVE, "description": "d"},
                         {"label": "却下", "description": "d"}],
             "multiSelect": false}]);
+        // fde-fix1 R3: the transcript proves the model's own call had no answers.
+        let tpath = self.spec_dir.path.join("ask-transcript.jsonl");
+        let line = json!({"type":"assistant","message":{"role":"assistant","content":[
+            {"type":"tool_use","id":"toolu_RBA","name":"AskUserQuestion",
+             "input":{"questions": qs.clone()}}]}});
+        std::fs::write(&tpath, format!("{line}\n")).unwrap();
         json!({
             "session_id": "s1",
             "hook_event_name": "PostToolUse",
             "tool_name": "AskUserQuestion",
+            "transcript_path": tpath, "tool_use_id": "toolu_RBA",
             "tool_input": {"questions": qs},
             "tool_response": {"questions": qs,
                 "answers": {question: answer}, "annotations": {}}
@@ -291,6 +298,9 @@ fn ask_record_ignores_prefilled_answers_in_tool_input() {
     let q = fx.question();
     let mut p = fx.payload(&q, APPROVE);
     p["tool_input"]["answers"] = json!({ q.clone(): APPROVE });
+    // no transcript proof: the payload builder's is dropped.
+    p.as_object_mut().unwrap().remove("transcript_path");
+    p.as_object_mut().unwrap().remove("tool_use_id");
     let out = fx.ask_record(&p);
     assert_eq!(code(&out), Some(0), "{}", show(&out));
     assert_not_approved(&fx, "tool_input.answers 事前記入");

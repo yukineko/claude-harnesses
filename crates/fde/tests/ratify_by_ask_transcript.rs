@@ -9,8 +9,8 @@
 //! `input.answers` (= モデルが書いた原入力) で行う。
 //!
 //! 新仕様:
-//! - `tool_input.answers` 無し/空 → 従来どおり記録する。
-//! - 非空 → transcript から同 id の tool_use を探す。
+//! - `tool_input.answers` が無し/空/非空のどれでも、transcript から同 id の tool_use を探す
+//!   (fde-fix1 R3: 旧契約「無し/空 → 従来どおり記録する」は置き換えた)。
 //!   見つかり `input.answers` 無し/空 → 記録する / 非空 → 記録しない。
 //!   transcript_path 無し・読めない・tool_use_id 無し・id 不一致 → 記録しない (制限側)。
 //! - exit は常に 0。
@@ -239,14 +239,16 @@ fn records_when_transcript_original_input_has_empty_answers() {
     fx.assert_recorded("元入力 answers 空");
 }
 
-/// tool_input.answers が無い (従来形) なら transcript 無しでも記録する。
+/// fde-fix1 R3: tool_input.answers が無くても transcript 無しでは記録しない
+/// (証明は全ての場合に要る。旧契約「従来どおり記録する」を置き換えた)。
 #[test]
-fn records_when_tool_input_has_no_answers_even_without_transcript() {
+fn does_not_record_when_tool_input_has_no_answers_without_transcript() {
     let fx = Fx::new();
     let mut p = fx.payload(None, None);
     p["tool_input"].as_object_mut().unwrap().remove("answers");
     fx.run(&p);
-    fx.assert_recorded("tool_input.answers 無し");
+    fx.assert_not_recorded("tool_input.answers 無し・transcript 無し");
+    fx.approve_via_transcript();
 }
 
 /// モデルが元入力に answers を書いていた → 事前記入 → 記録しない。

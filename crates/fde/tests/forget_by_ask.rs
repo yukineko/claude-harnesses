@@ -132,10 +132,17 @@ impl Fx {
             "options": [{"label": DELETE, "description": "d"},
                         {"label": "削除しない", "description": "d"}],
             "multiSelect": false }]);
+        // fde-fix1 R3: the transcript proves the model's own call had no answers.
+        let tpath = self._place.path.join("forget-transcript.jsonl");
+        let line = json!({"type":"assistant","message":{"role":"assistant","content":[
+            {"type":"tool_use","id":"toolu_FORGET","name":"AskUserQuestion",
+             "input":{"questions": qs.clone()}}]}});
+        std::fs::write(&tpath, format!("{line}\n")).unwrap();
         json!({
             "session_id": "s1",
             "hook_event_name": "PostToolUse",
             "tool_name": "AskUserQuestion",
+            "transcript_path": tpath, "tool_use_id": "toolu_FORGET",
             "tool_input": {"questions": qs},
             "tool_response": {"questions": qs, "answers": {question: answer}, "annotations": {}}
         })
@@ -263,6 +270,9 @@ fn ask_record_ignores_wrong_label_free_text_unknown_key_and_prefill() {
     // tool_input.answers の事前記入 (transcript なし)。
     let mut p = f.payload(&q, DELETE);
     p["tool_input"]["answers"] = json!({ q.clone(): DELETE });
+    // "transcript なし": drop the proof the payload builder adds.
+    p.as_object_mut().unwrap().remove("transcript_path");
+    p.as_object_mut().unwrap().remove("tool_use_id");
     f.ask_record(&p);
     assert!(!f.approval_path().exists(), "事前記入");
     // 成功対照: 同 fixture・正しい Ask なら記録される。

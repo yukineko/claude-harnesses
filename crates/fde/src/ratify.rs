@@ -130,6 +130,11 @@ struct Registration {
     /// decision depends on `registered_from` alone).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     registered_from_undetermined: Option<String>,
+    /// Distinguishes this `fde begin` from any other (time in nanoseconds and
+    /// the process id), so an Ask approval given under an earlier
+    /// registration cannot match this one even within the same second.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    nonce: Option<String>,
 }
 
 /// An unratified registration with no evidence older than this has expired:
@@ -615,6 +620,14 @@ pub fn begin(target: &ResolvedTarget, spec: &Path, state_dir: &Path) -> Verdict 
         // human-only for this registration (restrictive side).
         registered_from: from_project.clone(),
         registered_from_undetermined: from_why,
+        nonce: Some(format!(
+            "{}-{}",
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_nanos())
+                .unwrap_or(0),
+            std::process::id()
+        )),
     };
     match state::write_json_atomic(&dir.join(REGISTRATION_FILE), &reg) {
         Determination::Known(()) => recorded(),
@@ -644,6 +657,14 @@ pub fn is_registered_key(state_dir: &Path, state_key: &str) -> bool {
     state::target_dir(state_dir, state_key)
         .join(REGISTRATION_FILE)
         .is_file()
+}
+
+/// SHA-256 of the registration file's bytes under `state_key`: identifies one
+/// `fde begin` (its `nonce` differs on every begin). `None` when unreadable.
+pub fn registration_fingerprint(state_dir: &Path, state_key: &str) -> Option<String> {
+    std::fs::read(state::target_dir(state_dir, state_key).join(REGISTRATION_FILE))
+        .ok()
+        .map(|b| fingerprint(&b))
 }
 
 /// `fde ratify --by-ask [TARGET]`: ratify on the recorded AskUserQuestion
@@ -742,6 +763,39 @@ fn ratify_inner(
     let fp = fingerprint(&bytes);
     let dir = state::target_dir(state_dir, &target.state_key);
     if let Some(a) = ask {
+        let items = match crate::ask::spec_items(&bytes) {
+            Determination::Known(i) => i,
+            Determination::Undetermined(why) => {
+                return Verdict::undetermined(format!(
+                    "cannot list the items of spec {} to check their Ask approvals: {}",
+                    reg.spec.display(),
+                    why.as_str()
+                ))
+            }
+        };
+        let missing: Vec<&str> = items
+            .iter()
+            .filter(|i| !a.items.contains(i))
+            .map(String::as_str)
+            .collect();
+        if a.fingerprint == fp && !missing.is_empty() {
+            return Verdict::violation(format!(
+                "refused: each spec item needs its own Ask approval (one question per item, \
+                 marker `[fde-ratify {} {} <item>]`); not yet approved: {}",
+                target.state_key,
+                fp,
+                missing.join(", ")
+            ));
+        }
+        if registration_fingerprint(state_dir, &target.state_key).as_deref()
+            != Some(a.registration.as_str())
+        {
+            return Verdict::violation(format!(
+                "refused: the Ask approval was given under an earlier registration of {} \
+                 (`fde begin` ran again since): ask again",
+                target.root.display()
+            ));
+        }
         if a.fingerprint != fp {
             return Verdict::violation(format!(
                 "refused: the Ask approval was given for spec fingerprint {} but the registered \

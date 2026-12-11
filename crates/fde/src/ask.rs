@@ -41,7 +41,10 @@ pub const APPROVE_LABEL: &str = "批准する";
 pub const ASK_APPROVAL_FILE: &str = "ask-approval.json";
 
 const MARKER_PREFIX: &str = "[fde-ratify ";
-const SCHEMA: u32 = 1;
+const SCHEMA: u32 = 2;
+/// Approvals of schema 1 approved the whole spec in one answer; since the
+/// per-item ruling (2026-12-11) they approve nothing.
+const LEGACY_SCHEMA: u32 = 1;
 
 /// A recorded Ask approval of one spec fingerprint.
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
@@ -52,25 +55,80 @@ pub struct AskApproval {
     pub fingerprint: String,
     /// The Claude Code session the answer came from ("" when absent).
     pub session_id: String,
-    /// Unix seconds when the hook recorded it.
+    /// Unix seconds when the hook recorded the first item of this approval.
     pub recorded_at: u64,
+    /// The spec items (`[[requirement]]` / `[[assumption]]` ids) the human
+    /// approved, one Ask question each (user ruling 2026-12-11), sorted.
+    #[serde(default)]
+    pub items: Vec<String>,
+    /// SHA-256 of the registration file the approval was given under (see
+    /// [`crate::ratify::registration_fingerprint`]); empty matches nothing.
+    #[serde(default)]
+    pub registration: String,
+}
+
+fn is_item_id(s: &str) -> bool {
+    !s.is_empty()
+        && s.bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'_' | b'-'))
+}
+
+/// Every `[[requirement]]` and `[[assumption]]` id of the spec `bytes`: the
+/// items each of which needs its own Ask approval.
+pub fn spec_items(bytes: &[u8]) -> Determination<Vec<String>> {
+    let text = match std::str::from_utf8(bytes) {
+        Ok(t) => t,
+        Err(e) => return Determination::undetermined(format!("the spec is not UTF-8: {e}")),
+    };
+    let doc: toml::Value = match toml::from_str(text) {
+        Ok(v) => v,
+        Err(e) => return Determination::undetermined(format!("the spec is not TOML: {e}")),
+    };
+    let mut items = Vec::new();
+    for table in ["requirement", "assumption"] {
+        let Some(entries) = doc.get(table) else {
+            continue;
+        };
+        let Some(arr) = entries.as_array() else {
+            return Determination::undetermined(format!(
+                "the spec's `{table}` is not an array of tables"
+            ));
+        };
+        for e in arr {
+            match e.get("id").and_then(toml::Value::as_str) {
+                Some(id) if is_item_id(id) => items.push(id.to_string()),
+                _ => {
+                    return Determination::undetermined(format!(
+                        "a spec [[{table}]] has no usable `id` (needed to ask for it)"
+                    ))
+                }
+            }
+        }
+    }
+    if items.is_empty() {
+        return Determination::undetermined(
+            "the spec has no [[requirement]] or [[assumption]] to approve",
+        );
+    }
+    Determination::known(items)
 }
 
 fn is_hex64(s: &str) -> bool {
     s.len() == 64 && s.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
 }
 
-/// Every `(state_key, fingerprint)` marker in `question`.
-fn markers(question: &str) -> Vec<(String, String)> {
+/// Every `(state_key, fingerprint, item)` marker in `question`. The old
+/// item-less form `[fde-ratify <key> <fp>]` is not a marker any more.
+fn markers(question: &str) -> Vec<Marker> {
     let mut out = Vec::new();
     let mut rest = question;
     while let Some(i) = rest.find(MARKER_PREFIX) {
         rest = &rest[i + MARKER_PREFIX.len()..];
         let Some(end) = rest.find(']') else { break };
         let words: Vec<&str> = rest[..end].split(' ').collect();
-        if let [key, fp] = words.as_slice() {
-            if is_hex64(key) && is_hex64(fp) {
-                out.push(((*key).to_string(), (*fp).to_string()));
+        if let [key, fp, item] = words.as_slice() {
+            if is_hex64(key) && is_hex64(fp) && is_item_id(item) {
+                out.push(((*key).to_string(), (*fp).to_string(), (*item).to_string()));
             }
         }
         rest = &rest[end..];
@@ -79,7 +137,10 @@ fn markers(question: &str) -> Vec<(String, String)> {
 }
 
 /// The approvals a hook payload carries, or a reason it carries none.
-fn approvals(payload: &str) -> Result<(String, Vec<(String, String)>), String> {
+/// `(state_key, fingerprint, item)` of one marker.
+type Marker = (String, String, String);
+
+fn approvals(payload: &str) -> Result<(String, Vec<Marker>), String> {
     let v: Value =
         serde_json::from_str(payload).map_err(|e| format!("unparseable payload: {e}"))?;
     if v.get("tool_name").and_then(Value::as_str) != Some("AskUserQuestion") {
@@ -173,7 +234,7 @@ pub fn record(payload: &str, state_dir: &Path) -> Vec<String> {
         Err(why) => return vec![format!("fde ask-record: nothing recorded: {why}")],
     };
     let mut notes = Vec::new();
-    for (key, fp) in found {
+    for (key, fp, item) in found {
         if !crate::ratify::is_registered_key(state_dir, &key) {
             notes.push(format!(
                 "fde ask-record: nothing recorded for {key}: no registered target has this state key"
@@ -184,19 +245,42 @@ pub fn record(payload: &str, state_dir: &Path) -> Vec<String> {
             notes.push("fde ask-record: nothing recorded: the clock is unreadable".into());
             continue;
         };
-        let a = AskApproval {
-            schema: SCHEMA,
-            fingerprint: fp,
-            session_id: session.clone(),
-            recorded_at: at,
+        // Keep an earlier approval only when it is for the same spec bytes
+        // and was given under the current registration; anything else
+        // (another fingerprint, an approval from before `fde begin`, an
+        // unreadable registration or approval) starts afresh.
+        let Some(registration) = crate::ratify::registration_fingerprint(state_dir, &key) else {
+            notes.push(format!(
+                "fde ask-record: nothing recorded for {key}: its registration is unreadable"
+            ));
+            continue;
         };
+        let mut a = match read(state_dir, &key) {
+            Determination::Known(Some(old))
+                if old.fingerprint == fp && old.registration == registration =>
+            {
+                old
+            }
+            _ => AskApproval {
+                schema: SCHEMA,
+                fingerprint: fp,
+                session_id: session.clone(),
+                recorded_at: at,
+                items: Vec::new(),
+                registration,
+            },
+        };
+        if !a.items.contains(&item) {
+            a.items.push(item.clone());
+            a.items.sort();
+        }
         let path = state::target_dir(state_dir, &key).join(ASK_APPROVAL_FILE);
         match state::write_json_atomic(&path, &a) {
             Determination::Known(()) => notes.push(format!(
-                "fde ask-record: recorded the Ask approval for {key}"
+                "fde ask-record: recorded the Ask approval of {item} for {key}"
             )),
             Determination::Undetermined(why) => notes.push(format!(
-                "fde ask-record: nothing recorded for {key}: {}",
+                "fde ask-record: nothing recorded for {key} {item}: {}",
                 why.as_str()
             )),
         }
@@ -210,6 +294,7 @@ pub fn read(state_dir: &Path, state_key: &str) -> Determination<Option<AskApprov
     match std::fs::read(&path) {
         Ok(b) => match serde_json::from_slice::<AskApproval>(&b) {
             Ok(a) if a.schema == SCHEMA => Determination::Known(Some(a)),
+            Ok(a) if a.schema == LEGACY_SCHEMA => Determination::Known(None),
             Ok(a) => Determination::undetermined(format!(
                 "{}: unknown schema {}",
                 path.display(),

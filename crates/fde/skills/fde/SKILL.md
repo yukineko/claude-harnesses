@@ -135,18 +135,21 @@ allowed-tools: Task, Bash, Read, Write, Edit, Grep, Glob, AskUserQuestion
    `AskUserQuestion` で「この仕様で批准するか / どこを直すか」を聞く。**自分で答えない。**
 2. 人間が修正を求めたら spec を直し、もう一度聞く。spec ファイルを 1 バイトでも変えると批准は外れる
    (fingerprint = 内容の SHA-256)。批准後に直した場合も同じく再確認が要る。
-3. **批准は Ask だけで成立させる**(2026-12-11 ユーザー裁定「Askだけで十分」。人間に `! fde ratify` を打たせない)。
-   - 1 の `AskUserQuestion` の質問文に marker `[fde-ratify <state_key> <fingerprint>]` を含め
-     (`state_key` は `fde resolve` の値、`fingerprint` は登録した spec ファイル内容の SHA-256 小文字 hex。
-     `sha256sum <spec>` の先頭 64 桁)、承認の選択肢のラベルを**ちょうど `批准する`** にする。
-   - 人間が `批准する` を選ぶと、PostToolUse hook(`fde ask-record`)が承認を state dir に記録する。
-     自由記述・他のラベル・marker 無し・モデルが `answers` を事前記入した呼び出しは承認にならない。
-   - 続けて `fde ratify --by-ask [TARGET]`(**ちょうど 1 回の単独呼び出し**)を自分で実行する。承認の fingerprint が
-     登録中 spec と一致し、登録より後の承認のときだけ批准され、承認は消費される(再利用不可)。承認後に spec を
-     1 バイトでも変えたら exit 1 になるので、もう一度 Ask する。
+3. **批准は Ask だけで、項目ごとに成立させる**(2026-12-11 ユーザー裁定「Askだけで十分」「批准の項目はそれぞれ Ask にする」。
+   人間に `! fde ratify` を打たせない)。
+   - spec の `[[requirement]]` と `[[assumption]]` の**各 id を 1 問ずつ** `AskUserQuestion` で聞く(1 回の呼び出しに 4 問まで。
+     項目が多ければ複数回に分ける)。各質問文に marker `[fde-ratify <state_key> <fingerprint> <item-id>]` を含め
+     (`state_key` は `fde resolve` の値、`fingerprint` は登録した spec ファイル内容の SHA-256 小文字 hex。`sha256sum <spec>` の
+     先頭 64 桁)、その項目の statement・acceptance・根拠(仮定なら statement・basis・reversible)を本文に書き、
+     承認の選択肢のラベルを**ちょうど `批准する`** にする。
+   - 人間が `批准する` を選んだ項目だけを PostToolUse hook(`fde ask-record`)が state dir に記録し、同じ spec・同じ登録の
+     承認に追加していく。自由記述・他のラベル・item の無い旧 marker・モデルが `answers` を事前記入した呼び出しは承認にならない。
+     「直してほしい」と言われた項目は spec を直す(spec が変わると fingerprint が変わり、全項目を聞き直す)。
+   - 全項目がそろったら `fde ratify --by-ask [TARGET]`(**ちょうど 1 回の単独呼び出し**)を自分で実行する。欠けている項目が
+     あれば exit 1 で、stderr に未承認の item id が並ぶので、その項目を Ask する。承認は批准時に消費され、`fde begin` を
+     やり直した後や spec を変えた後の古い承認は使えない。
    - `fde ask-record` を Bash から呼ばない(gate が拒否する。hook 専用)。`--by-ask` の無い `fde ratify` は人間専用のまま。
-   - 未検証: hook payload の `tool_response.answers` が人間の回答だけから来ることはテストしていない
-     (Claude Code 本体の挙動。`src/ask.rs` 冒頭に記載)。
+   - 未検証: hook payload の回答が人間の回答だけから来ることはテストしていない(Claude Code 本体の挙動。`src/ask.rs` 冒頭)。
    (target が人間に委任されている場合は、この 1〜3 の代わりに下の「(b2) 委任批准」を使う。)
 4. 先へ進む条件は `fde status [TARGET]` が **exit 0**。1(未批准・spec 変更あり)なら (b) に戻る。
    2 は止めて人間に聞く。

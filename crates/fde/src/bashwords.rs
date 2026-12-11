@@ -38,14 +38,35 @@ struct Word {
     expansion: Option<char>,
     /// An unquoted `*`, `?` or `[` (a pathname-expansion glob) was seen.
     glob: bool,
+    /// Number of leading characters that are fixed text: everything before
+    /// the first expansion character (`$`, backtick, unquoted `{`, a dangling
+    /// backslash) or unquoted glob character.
+    fixed_len: usize,
+    /// Index of the simple command (segment) the word belongs to.
+    seg: usize,
+    /// The word is the target of an unquoted `>` (write) or `<` (read).
+    redir: Redir,
+}
+
+/// Whether a word directly follows an unquoted redirect operator.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Redir {
+    None,
+    Out,
+    In,
 }
 
 /// How the gate scopes an unresolvable word (N10, docs/DESIGN-fde-autonomous-run.md).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Unres {
     /// `$VAR`, substitution, brace, dangling backslash, unterminated quote:
-    /// nothing ties the word to the cwd, so from a cwd outside a target it is
-    /// out of scope for that target.
+    /// the gate judges the word's fixed leading text (`prefixes` of
+    /// [`WordPath::Unresolvable`]) against the area: it denies when that text
+    /// may be a prefix / ancestor / member of the area, or when the leading
+    /// part is undetermined and the word is a write argument; it allows when
+    /// the text shows the word stays outside (unrelated absolute prefix,
+    /// cwd-relative prefix resolving elsewhere) or the leading part is
+    /// undetermined in a read-only command.
     Other,
     /// A glob (or extglob opener) confined to the cwd subtree that the gate
     /// cannot expand exactly; it can only reach a symlink under the cwd.
@@ -68,7 +89,18 @@ pub enum WordPath {
     Glob { spelled: String, pattern: String },
     /// The gate cannot resolve this word; `why` names the word.
     /// `kind` says how the gate scopes the unresolvable word (N10).
-    Unresolvable { why: String, kind: Unres },
+    /// `prefixes` (only for [`Unres::Other`]) are the candidate fixed
+    /// leading texts of the word (the text before its first expansion; an
+    /// empty string means the leading part is undetermined: it may be
+    /// absolute or relative); `write` says whether the word is a redirect
+    /// target or an argument of a write-capable command (see
+    /// [`segment_writes`]).
+    Unresolvable {
+        why: String,
+        kind: Unres,
+        prefixes: Vec<String>,
+        write: bool,
+    },
 }
 
 /// Lex `command` and turn every word into path candidates (see the module
@@ -83,9 +115,15 @@ pub fn word_paths(command: &str, home: Option<&str>) -> Vec<WordPath> {
                     "the Bash command has an unterminated quote in `{partial}`, so the fde gate \
                      cannot resolve its words"
                 ),
-            }]
+                // The shell never runs a command with an unterminated quote
+                // (syntax error / waits for more input), so nothing is
+                // written: leading part undetermined, but not a write argument.
+                prefixes: vec![String::new()],
+                write: false,
+            }];
         }
     };
+    let writes = segment_writes(&words);
     let mut out = Vec::new();
     // `!(..)` / `@(..)` / `+(..)` are extglobs only after `shopt -s extglob`;
     // the lexer splits them at `(` so no word looks like a glob. With any
@@ -93,6 +131,8 @@ pub fn word_paths(command: &str, home: Option<&str>) -> Vec<WordPath> {
     if let Some(what) = shell_state_word(&words) {
         if ["!(", "@(", "+("].iter().any(|p| command.contains(p)) {
             out.push(WordPath::Unresolvable {
+                prefixes: Vec::new(),
+                write: false,
                 kind: Unres::CwdGlob,
                 why: format!(
                     "the Bash command uses `{what}` and an extglob opener (`!(`, `@(`, `+(`), \
@@ -104,7 +144,14 @@ pub fn word_paths(command: &str, home: Option<&str>) -> Vec<WordPath> {
     }
     for w in &words {
         if let Some(c) = w.expansion {
+            let write = match w.redir {
+                Redir::Out => true,
+                Redir::In => false,
+                Redir::None => writes.get(&w.seg).copied().unwrap_or(true),
+            };
             out.push(WordPath::Unresolvable {
+                prefixes: fixed_prefixes(w, home),
+                write,
                 kind: Unres::Other,
                 why: format!(
                     "the Bash word `{}` contains `{c}` (an expansion, substitution, glob or \
@@ -117,6 +164,8 @@ pub fn word_paths(command: &str, home: Option<&str>) -> Vec<WordPath> {
         if w.glob {
             out.push(match shell_state_word(&words) {
                 Some(what) => WordPath::Unresolvable {
+                    prefixes: Vec::new(),
+                    write: false,
                     kind: Unres::CwdGlob,
                     why: format!(
                         "the Bash word `{}` is a glob but the command also uses `{what}`, which \
@@ -147,6 +196,8 @@ pub fn word_paths(command: &str, home: Option<&str>) -> Vec<WordPath> {
                     path,
                 }),
                 Err(why) => out.push(WordPath::Unresolvable {
+                    prefixes: Vec::new(),
+                    write: false,
                     kind: Unres::Escaping,
                     why: format!(
                         "the Bash word `{}` {why}, so the fde gate cannot resolve it to a path",
@@ -223,6 +274,8 @@ fn has_inexact_class(chars: &[(char, bool)]) -> bool {
 /// `.*` match `..`).
 fn glob_word(w: &Word) -> WordPath {
     let no = |what: &str, kind: Unres| WordPath::Unresolvable {
+        prefixes: Vec::new(),
+        write: false,
         kind,
         why: format!(
             "the Bash word `{}` is a glob that {what}, so the fde gate cannot show it stays \
@@ -298,6 +351,114 @@ fn expand_tilde(chars: &[(char, bool)], home: Option<&str>) -> Result<String, St
     }
 }
 
+/// The candidate fixed leading texts of an unresolvable word `w` (see
+/// [`WordPath::Unresolvable`]): the text before the first expansion / glob
+/// character, with a leading `~/` expanded to `home`; plus, for an unquoted
+/// `=` inside that text, the part after the first `=` (an option value is a
+/// further path candidate). An empty string means the leading part is
+/// undetermined (the word starts with an expansion, `~user`, or `~` with no
+/// usable `HOME`); an `=` that only comes after the first expansion adds one.
+fn fixed_prefixes(w: &Word, home: Option<&str>) -> Vec<String> {
+    let fixed = &w.chars[..w.fixed_len.min(w.chars.len())];
+    let text = |cand: &[(char, bool)]| -> String {
+        let chars = |c: &[(char, bool)]| c.iter().map(|&(ch, _)| ch).collect::<String>();
+        match cand.first() {
+            Some(&('~', false)) => match (cand.get(1), home) {
+                (Some(&('/', _)), Some(h)) if !h.is_empty() => format!("{h}{}", chars(&cand[1..])),
+                _ => String::new(),
+            },
+            _ => chars(cand),
+        }
+    };
+    let mut out = vec![text(fixed)];
+    match w
+        .chars
+        .iter()
+        .skip(1)
+        .position(|&(c, q)| c == '=' && !q)
+        .map(|k| k + 1)
+    {
+        Some(k) if k < fixed.len() => out.push(text(&fixed[k + 1..])),
+        Some(_) => out.push(String::new()),
+        None => {}
+    }
+    out
+}
+
+/// Commands that run another command, so their arguments cannot be told to
+/// be read-only.
+const WRAPPERS: &[&str] = &[
+    "sudo", "doas", "env", "command", "builtin", "exec", "nohup", "time", "nice", "ionice",
+    "stdbuf", "timeout",
+];
+/// Shell keywords skipped when looking for the command word of a segment.
+const KEYWORDS: &[&str] = &[
+    "if", "then", "else", "elif", "do", "while", "until", "!", "{",
+];
+/// Commands treated as write-capable (their arguments may be written, moved,
+/// deleted, extracted or executed). `sed` only with an in-place flag. A
+/// command not listed here (and not a wrapper / keyword / unresolvable
+/// command word) is treated as read-only.
+const WRITERS: &[&str] = &[
+    "touch", "cp", "rm", "mv", "tee", "dd", "ln", "mkdir", "rmdir", "truncate", "install", "chmod",
+    "chown", "chgrp", "rsync", "scp", "unlink", "shred", "mkfifo", "mknod", "patch", "tar",
+    "unzip", "zip", "gzip", "gunzip", "bzip2", "xz", "curl", "wget", "ed", "ex", "vi", "vim",
+    "nano", "sh", "bash", "zsh", "dash", "ksh", "eval", "source", ".", "xargs", "find", "python",
+    "python3", "perl", "ruby", "node", "php", "git", "make", "cargo", "npm",
+];
+
+/// For each simple command (segment) of `words`: may its arguments be
+/// written? The command word is the first word that is not a redirect
+/// target, an env assignment (`NAME=value`) or a shell keyword. An
+/// unresolvable command word, a wrapper ([`WRAPPERS`]) or a [`WRITERS`] name
+/// is write-capable; `sed` is when one of its flags is an in-place flag
+/// (`-i...`, a short-flag cluster containing `i`, `--in-place`). A segment
+/// with no command word has no entry (callers treat it as write-capable).
+fn segment_writes(words: &[Word]) -> std::collections::HashMap<usize, bool> {
+    let literal = |w: &Word| w.chars.iter().map(|&(c, _)| c).collect::<String>();
+    let is_assign = |w: &Word| {
+        w.chars
+            .iter()
+            .position(|&(c, q)| c == '=' && !q)
+            .is_some_and(|k| {
+                k > 0
+                    && w.chars[..k]
+                        .iter()
+                        .all(|&(c, q)| !q && (c.is_ascii_alphanumeric() || c == '_'))
+            })
+    };
+    let mut out = std::collections::HashMap::new();
+    let mut seg_words: std::collections::BTreeMap<usize, Vec<&Word>> = Default::default();
+    for w in words.iter().filter(|w| w.redir == Redir::None) {
+        seg_words.entry(w.seg).or_default().push(w);
+    }
+    for (seg, ws) in seg_words {
+        let mut rest = ws.iter().copied().skip_while(|w| {
+            w.expansion.is_none() && (is_assign(w) || KEYWORDS.contains(&literal(w).as_str()))
+        });
+        let Some(cmd) = rest.next() else { continue };
+        let write = if cmd.expansion.is_some() {
+            true
+        } else {
+            let lit = literal(cmd);
+            let name = lit.rsplit('/').next().unwrap_or("");
+            if WRAPPERS.contains(&name) || WRITERS.contains(&name) {
+                true
+            } else if name == "sed" || name == "gsed" {
+                rest.any(|w| {
+                    let t = literal(w);
+                    t.starts_with("--in-place")
+                        || (t.starts_with('-') && !t.starts_with("--") && t.contains('i'))
+                })
+            } else {
+                false
+            }
+        };
+        out.insert(seg, write);
+    }
+    out
+}
+
 /// Split `command` into words. `Err(partial)` on an unterminated quote, with
 /// the text from the start of the unterminated word to the end.
 fn lex(command: &str) -> Result<Vec<Word>, String> {
@@ -306,33 +467,67 @@ fn lex(command: &str) -> Result<Vec<Word>, String> {
         chars: Vec<(char, bool)>,
         expansion: Option<char>,
         glob: bool,
+        /// `chars.len()` when the first expansion / unquoted glob char came.
+        fixed_len: Option<usize>,
+        seg: usize,
+        redir: Redir,
     }
     fn finish(words: &mut Vec<Word>, cur: Option<Cur>, command: &str, end: usize) {
         if let Some(c) = cur {
             if c.chars.is_empty() && c.expansion.is_none() {
                 return;
             }
+            let n = c.chars.len();
             words.push(Word {
                 spelled: command[c.start..end].to_string(),
                 chars: c.chars,
                 expansion: c.expansion,
                 glob: c.glob,
+                fixed_len: c.fixed_len.unwrap_or(n),
+                seg: c.seg,
+                redir: c.redir,
             });
         }
     }
     let mut words = Vec::new();
     let mut cur: Option<Cur> = None;
+    let mut seg = 0usize;
+    let mut pending = Redir::None;
+    // The previous character was an unquoted `>` / `<` (so a directly
+    // following `&` / `|` belongs to the redirect: `>&2`, `>|f`).
+    let mut after_redir_op = false;
     let mut it = command.char_indices().peekable();
     while let Some((i, c)) = it.next() {
         if c.is_whitespace() || ";&|()<>".contains(c) {
             finish(&mut words, cur.take(), command, i);
+            let was_redir_op = std::mem::replace(&mut after_redir_op, false);
+            match c {
+                '>' => {
+                    pending = Redir::Out;
+                    after_redir_op = true;
+                }
+                '<' => {
+                    pending = Redir::In;
+                    after_redir_op = true;
+                }
+                '&' | '|' if was_redir_op => {}
+                ';' | '&' | '|' | '(' | ')' | '\n' => {
+                    seg += 1;
+                    pending = Redir::None;
+                }
+                _ => {}
+            }
             continue;
         }
+        after_redir_op = false;
         let w = cur.get_or_insert_with(|| Cur {
             start: i,
             chars: Vec::new(),
             expansion: None,
             glob: false,
+            fixed_len: None,
+            seg,
+            redir: std::mem::replace(&mut pending, Redir::None),
         });
         match c {
             '\'' => loop {
@@ -357,6 +552,7 @@ fn lex(command: &str) -> Result<Vec<Word>, String> {
                     Some((_, ch)) => {
                         if ch == '$' || ch == '`' {
                             w.expansion.get_or_insert(ch);
+                            w.fixed_len.get_or_insert(w.chars.len());
                         }
                         w.chars.push((ch, true));
                     }
@@ -368,13 +564,16 @@ fn lex(command: &str) -> Result<Vec<Word>, String> {
                 Some((_, n)) => w.chars.push((n, true)),
                 None => {
                     w.expansion.get_or_insert('\\');
+                    w.fixed_len.get_or_insert(w.chars.len());
                 }
             },
             _ => {
                 if "$`{".contains(c) {
                     w.expansion.get_or_insert(c);
+                    w.fixed_len.get_or_insert(w.chars.len());
                 } else if "*?[".contains(c) {
                     w.glob = true;
+                    w.fixed_len.get_or_insert(w.chars.len());
                 }
                 w.chars.push((c, false));
             }

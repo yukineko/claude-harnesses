@@ -86,6 +86,7 @@ mod globexp;
 mod ratify;
 mod run_driver;
 mod sandbox_cfg;
+mod skew;
 mod state;
 mod target;
 
@@ -142,6 +143,12 @@ enum Cmd {
         /// The verifier's verdict JSON (outside the target); only with `--delegated`.
         #[arg(long)]
         verdict: Option<PathBuf>,
+    },
+    /// Read-only: compare the version the running `fde gate` last recorded (`<state_dir>/gate-seen.json`) with a required version (default: this CLI's own). Exit 0 gate >= required / 2 skew or undetermined (run in a new session).
+    Skew {
+        /// Required gate version (`X.Y.Z`); default: this CLI's version.
+        #[arg(long)]
+        require: Option<String>,
     },
     /// Exit 0 ratified / 1 unratified (incl. a registered target that is gone) / 2 undetermined.
     Status {
@@ -263,6 +270,14 @@ fn run_gate() {
         Determination::Known(payload) => gate::evaluate(&payload),
         Determination::Undetermined(why) => why.into_verdict(),
     };
+    // N11: record this gate's version. Best effort: a failed write is only
+    // reported on stderr and never changes the decision above.
+    if let Err(e) = skew::record_gate_seen() {
+        let _ = writeln!(
+            std::io::stderr(),
+            "fde gate: could not record the gate version marker: {e}"
+        );
+    }
     let json = gate::decision_json(&verdict);
     let written = writeln!(std::io::stdout(), "{json}").and_then(|()| std::io::stdout().flush());
     match verdict {
@@ -355,6 +370,7 @@ fn run(cmd: Cmd) -> i32 {
                 Determination::Undetermined(why) => undetermined(why),
             }
         }
+        Cmd::Skew { require } => run_skew(require.as_deref().unwrap_or(skew::SELF_VERSION)),
         Cmd::Begin { target, spec } => with_target(target.as_deref(), |t, state| {
             verdict_exit(ratify::begin(t, &spec, state))
         }),
@@ -530,9 +546,29 @@ fn run_ratify(
         (true, Some(_), Some(_)) => verdict_exit(Verdict::violation(
             "refused: --delegated ratifies the registered spec on a verdict; it does not take --spec",
         )),
-        (true, Some(v), None) => with_target(target, |t, state| {
-            verdict_exit(ratify::ratify_delegated(t, v, state))
-        }),
+        (true, Some(v), None) => {
+            // N11: a stale gate cannot be trusted to enforce what delegated
+            // ratification relies on; refuse before touching any state.
+            let c = skew::check(skew::SELF_VERSION);
+            if !c.is_ok() {
+                let _ = writeln!(std::io::stderr(), "{}", c.message());
+                return EXIT_UNDETERMINED;
+            }
+            with_target(target, |t, state| {
+                verdict_exit(ratify::ratify_delegated(t, v, state))
+            })
+        }
+    }
+}
+
+/// `fde skew`: exit 0 and the ok line on stdout, or exit 2 and the skew line on stderr.
+fn run_skew(required: &str) -> i32 {
+    let c = skew::check(required);
+    if c.is_ok() {
+        emit(&c.message())
+    } else {
+        let _ = writeln!(std::io::stderr(), "{}", c.message());
+        EXIT_UNDETERMINED
     }
 }
 

@@ -382,6 +382,35 @@ fn complex_form_redirect_targets_only() {
     );
 }
 
+/// With a glob qualifier on the line a redirect target is harmless only when shown so (a plain
+/// literal that is not protected, /dev/null, a scratch path); a protected place spelled any way
+/// (relative, variable, backslash, `..`, quoted) keeps the Deny.
+#[test]
+fn glob_qualifier_line_redirect_targets_must_be_shown_harmless() {
+    run_cases(
+        "qualredir",
+        &[
+            (At::Main, "ls *(/) > .git/config", "deny"),
+            (At::Main, "ls *(/) > .githooks/pre-commit", "deny"),
+            (At::Main, "ls *(/) > $HOME/.zshrc", "deny"),
+            (At::Main, "ls *(/) >\\/etc/hosts", "deny"),
+            (At::Main, "ls *(/) > x/../.git/config", "deny"),
+            (At::Main, "ls *(/) >> .git/config", "deny"),
+            (At::Main, "ls *(/) >| .git/config", "deny"),
+            (At::Main, "ls *(/) &> .git/config", "deny"),
+            (At::Main, "ls *(/) 2> .git/config", "deny"),
+            (At::Main, "ls *(/) >.git/config", "deny"),
+            (At::Main, "ls *(/) | tee .git/config", "deny"),
+            (At::Main, "cp *(/) .git/config", "deny"),
+            (At::Main, "ls *(/) > \".git/config\"", "deny"),
+            (At::Main, "ls -d *(/) > o", "allow"),
+            (At::Else, "ls -d *(/) > o", "allow"),
+            (At::Else, "ls -d *(/) > /tmp/bg-qual-o", "allow"),
+            (At::Else, "ls -d *(/) 2> /dev/null", "allow"),
+        ],
+    );
+}
+
 /// The tool's shell is zsh: `echo 'a\nb'` writes two lines, so a process-substitution reader gets
 /// the second command. The same words with a harmless second command stay Allow.
 #[test]

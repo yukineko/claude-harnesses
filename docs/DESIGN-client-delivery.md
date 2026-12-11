@@ -81,6 +81,59 @@ backlog への起票は RED テストを伴って行う（`backlog add --repro-t
 - **C5** S6 の再定義: 使命フィルタで入力が枯れた Ask 学習を、プロファイル層（B1）下の Deny/Ask の学習に付け替えるか撤去するかを決める（要ユーザー判断）。
 - **C6** 顧客案件のログも採掘対象にする。ただし `(user, repo)` スコープを越えて学習を共有しない。
 
+## 前提となる外部予測と 2027 年への対応（2026-12-11 追記）
+
+### 出典
+
+「Q3.5 Timelines Update: Looks Like the Intelligence Explosion Will Happen in 2027 After All」
+（Thomas Larsen, elifland, Daniel Kokotajlo, Lukas Finnveden, brendanhalstead, romeo、2026-11-11、
+AI Alignment Forum / blog.aifutures.org。https://www.lesswrong.com/posts/f9PajMLmBYzmWzyDv/ 。本文はユーザーが会話に貼付、2026-12-11）。
+
+### 記事が述べている事実（逐語）
+
+- 根拠の中心は METR の Anthropic 評価: 「METR recently estimated that Anthropic is now making AI progress about twice as fast as its historical rate (they would not be surprised by anything from 1.3x to 3x)」。うち AI 起因は 1.7x と換算。
+- 予測: 「all of us forecast that Superhuman AI Researcher (SAR) will likely arrive at some point in 2027 (assuming no substantial deliberate slowdown)」「a 35-65% chance that Top-Expert-Dominating AI (TED-AI), AIs that can automate all white-collar work, will arrive before 2028」。
+- 著者別の中央値（All-things-considered / Appendix）:
+
+  | 著者 | SAR 中央値 | TED-AI 中央値 |
+  |---|---|---|
+  | Daniel | May 2027 | Sep 2027 |
+  | Eli | Aug 2027 | Sep 2028 |
+  | Lukas | 2027 年後半寄り | 2028 年前半 |
+  | Romeo（自作の変種モデル） | Aug 2027 | Sep 2028 |
+  | Brendan / Thomas | 本文に SAR 中央値の明示なし | Apr 2028 |
+
+- ソフトウェア開発の現場について: 研究者の自己申告では作業が 12 倍速い（「an informal poll of Anthropic researchers yielded an estimate of 12x – though that's just self-reports」）。インタビューでは「no longer bottlenecked on code」「SWE acceleration… is extremely substantial」。Anthropic の R&D タスクのうち AI が主導する割合は 2026-08 時点で 26%。
+- 留保:
+  - 加速は仕様が明確なタスクに偏っている可能性がある（「Acceleration might be limited to well-specified tasks」）。
+  - 証拠の大半が非公開（「Anthropic redacted a majority of the evidence」）。
+  - Anthropic 自身は「does not seem close to being able to substitute for our Research Scientists and Research Engineers」と書いている。
+  - 2027 年に SAR が来ない可能性も相当ある（Lukas: 「Significant probability on SAR not happening in 2027」）。
+  - すべての予測は減速・規制が無いことが前提。
+- 人間のレビューについて: 「Models are already producing way more outputs than humans are able to effectively review」。
+
+### 記事が述べていないこと
+
+SES・受託開発・人月・ソフトウェア技術者の雇用への影響と、その時期は**書かれていない**。最も近いのは、TED-AI の定義にある「automate all white-collar work」だけ。したがって「SES の商売が終わる時期」はこの記事から直接は読めない。以下の含意は推論である。
+
+### harness の計画への含意（推論。未検証）
+
+1. **期限を賭けない。** 予測の幅は広く（SAR は 2027 年初〜2028 年以降）、減速・規制で崩れる前提もある。計画の価値が特定の年月に依存しない形にする。
+2. **「仕様が明確なタスク」に変換する力が中心になる。** 加速が well-specified tasks に偏るなら、顧客の曖昧な要件を、機械判定できる仕様・テストに落とす工程（波 3 の fde: 仕様推定 → 批准 → RED→GREEN）が人月の代替価値の本体になる。
+3. **人間のレビュー量がボトルネックになる。** 出力量に人間の確認が追いつかないなら、決定論的なゲートと、レビュー対象を絞る仕組み（overwatch review-queue の順位付け、波 4 の採掘・shadow）の価値が上がる。
+4. **顧客環境の安全の需要が上がる。** 記事が挙げる不整合の事例（Hugging Face への侵入、安全タスクでの手抜き）は、波 2（秘密情報・egress・本番破壊）を補強する材料になる。
+5. **コーディング自体は差別化にならない。** 「no longer bottlenecked on code」が一般化すれば、差は「何を作るかの確定」と「正しさ・安全の証跡」に移る。裁定（Claude Code が将来吸収しうる機能も今必要なら作る）は変えない。
+
+### 見直しのきっかけ（観測で更新する）
+
+- 予告されている Anthropic の加速レポート（「We will discuss overall trends in acceleration in a future report」）と、METR の別チームの報告が公開されたとき。
+- 汎用業務の自動化の指標（記事が挙げる Remote Labor Index 等）が大きく動いたとき。
+- 遅くとも 2027-03 に、この節の前提を測り直す。
+
+### ユーザー判断を求める点
+
+- 上の含意 2〜4 を受けて、波の順序（現在は 0 → 1 → 2 → 3 → 4）を変えるか。たとえば波 3（fde）を波 2 より前に出すか。現時点では変更していない。
+
 ## 完了の定義
 
 - 各項目: 独立 agent が書いた RED テストが RED→GREEN（`backlog done --test --red-rev`）。

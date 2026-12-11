@@ -7,6 +7,13 @@
 //! {"v":1,"ts":"RFC3339","kind":"gate","name":"blastguard","sub":null,"outcome":"allow","session":"<hash>"}
 //! ```
 //!
+//! A gate that reaches a Deny/Ask verdict adds one more line through
+//! [`record_verdict`] (`"outcome":"deny"|"ask"`, plus `"rule":"<rule id>"` when
+//! a rule id is given; the `rule` key is omitted otherwise). The shared
+//! wrappers ([`record_entry`]) still do NOT observe the verdict: they write
+//! `invoked` / `panic` only, because the gate body prints its own decision.
+//! Allow is never recorded by [`record_verdict`] (callers do not call it).
+//!
 //! **This module is named `usage_log`, not `usage`**: `crate::usage` is the
 //! pre-existing per-model token aggregation from a transcript.
 //!
@@ -91,6 +98,14 @@ pub enum Outcome {
     Allow,
     #[serde(rename = "block")]
     Block,
+    /// A gate's PreToolUse verdict: refuse. Written only by [`record_verdict`]
+    /// (the shared wrappers cannot observe a verdict; the gate body reports it).
+    #[serde(rename = "deny")]
+    Deny,
+    /// A gate's PreToolUse verdict: refuse to decide, ask the human. Written
+    /// only by [`record_verdict`].
+    #[serde(rename = "ask")]
+    Ask,
     #[serde(rename = "panic")]
     Panic,
     /// The entry point holds no verdict (observability hook, CLI, skill).
@@ -256,6 +271,9 @@ pub enum UsageError {
         counter_path: PathBuf,
         counter_source: std::io::Error,
     },
+    /// The `rule` passed to [`record_verdict`] is not a valid [`Token`]. Nothing
+    /// was written: the rule is neither dropped nor truncated into a rule-less line.
+    InvalidRule(InvalidToken),
 }
 
 impl std::fmt::Display for UsageError {
@@ -275,11 +293,51 @@ impl std::fmt::Display for UsageError {
                 path.display(),
                 counter_path.display()
             ),
+            UsageError::InvalidRule(e) => {
+                write!(f, "usage_log: rule id is not a valid token, nothing recorded ({e})")
+            }
         }
     }
 }
 
 impl std::error::Error for UsageError {}
+
+/// Record a gate's verdict (`Outcome::Deny` / `Outcome::Ask`, optionally with
+/// the rule id that produced it) as one line, via the same writer, failure
+/// counting and session id as [`record_entry`]. Does nothing (`Ok`) when
+/// [`entry_dir`] is `None` (debug build without [`USAGE_DIR_ENV`]; a build-mode
+/// decision, not a failure).
+///
+/// An invalid `name` is recorded as `invalid-name` (as in [`record_entry`]); an
+/// invalid `rule` is `Err(UsageError::InvalidRule)` and **nothing is written**.
+/// The caller decides what an `Err` means for its own result; a gate must not
+/// change its verdict because of it.
+#[must_use = "a telemetry write failure must be observed, not dropped"]
+pub fn record_verdict(
+    kind: Kind,
+    name: &str,
+    outcome: Outcome,
+    rule: Option<&str>,
+) -> Result<(), UsageError> {
+    let rule = match rule {
+        Some(r) => Some(Token::new(r).map_err(UsageError::InvalidRule)?),
+        None => None,
+    };
+    let Some(dir) = entry_dir() else {
+        return Ok(());
+    };
+    let event = Event {
+        kind,
+        name: Token::new(name).unwrap_or_else(|_| Token(INVALID_NAME.to_string())),
+        sub: None,
+        outcome,
+        session: std::env::var("CLAUDE_CODE_SESSION_ID")
+            .ok()
+            .filter(|s| !s.is_empty()),
+    };
+    let mut stderr = std::io::stderr();
+    record_in_with_rule(&dir, &event, rule.as_ref(), Utc::now(), &mut stderr)
+}
 
 /// `~/.harness/usage` (home resolved by [`crate::config::home`]).
 pub fn default_dir() -> PathBuf {
@@ -316,6 +374,10 @@ struct Line<'a> {
     sub: Option<&'a str>,
     outcome: Outcome,
     session: Option<String>,
+    /// Rule id of a Deny/Ask verdict ([`record_verdict`]). The key is OMITTED
+    /// when absent (not `null`), so a rule-less line keeps the 7-key schema.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    rule: Option<&'a str>,
 }
 
 /// Serialize `event` at `now` to the single JSON line that would be written
@@ -330,6 +392,14 @@ pub fn to_line(event: &Event, now: DateTime<Utc>) -> String {
 }
 
 fn try_to_line(event: &Event, now: DateTime<Utc>) -> Result<String, serde_json::Error> {
+    try_to_line_with_rule(event, None, now)
+}
+
+fn try_to_line_with_rule(
+    event: &Event,
+    rule: Option<&Token>,
+    now: DateTime<Utc>,
+) -> Result<String, serde_json::Error> {
     let line = Line {
         v: SCHEMA_VERSION,
         ts: now.to_rfc3339_opts(chrono::SecondsFormat::Millis, true),
@@ -338,6 +408,7 @@ fn try_to_line(event: &Event, now: DateTime<Utc>) -> Result<String, serde_json::
         sub: event.sub.as_ref().map(Token::as_str),
         outcome: event.outcome,
         session: event.session.as_deref().map(session_hash),
+        rule: rule.map(Token::as_str),
     };
     serde_json::to_string(&line)
 }
@@ -438,8 +509,22 @@ pub fn record_in(
     now: DateTime<Utc>,
     diag: &mut dyn std::io::Write,
 ) -> Result<(), UsageError> {
+    record_in_with_rule(dir, event, None, now, diag)
+}
+
+/// [`record_in`] plus an optional rule id (written as `"rule"`; key omitted
+/// when `None`). Kept separate from [`Event`] so existing `Event` literals
+/// (which have no `rule`) stay valid.
+#[must_use = "a telemetry write failure must be observed, not dropped"]
+fn record_in_with_rule(
+    dir: &Path,
+    event: &Event,
+    rule: Option<&Token>,
+    now: DateTime<Utc>,
+    diag: &mut dyn std::io::Write,
+) -> Result<(), UsageError> {
     let path = day_file(dir, now);
-    let written = try_to_line(event, now)
+    let written = try_to_line_with_rule(event, rule, now)
         .map_err(std::io::Error::other)
         .and_then(|line| append_record(&path, &line));
     let source = match written {

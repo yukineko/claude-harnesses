@@ -902,6 +902,26 @@ fn emit_line_annotated(
         shape: source.shape,
     };
     let unrecorded = record_block(source.raw, input.is_some(), &block);
+    // Usage telemetry (spec harness-wave1 R2): gate name, outcome and rule id.
+    // Allow returned above, so only Deny/Ask get here. A recording failure (or
+    // panic) is reported on stderr and never changes the verdict.
+    let usage_outcome = if decision_word == "deny" {
+        harness_core::usage_log::Outcome::Deny
+    } else {
+        harness_core::usage_log::Outcome::Ask
+    };
+    match std::panic::catch_unwind(|| {
+        harness_core::usage_log::record_verdict(
+            harness_core::usage_log::Kind::Gate,
+            "blastguard",
+            usage_outcome,
+            Some(rid),
+        )
+    }) {
+        Ok(Ok(())) => {}
+        Ok(Err(e)) => eprintln!("warning: blastguard usage record failed: {e}"),
+        Err(_) => eprintln!("warning: blastguard usage record panicked; this record is LOST"),
+    }
     let printed = match (printed, unrecorded) {
         (Decision::Deny(r), Some(n)) => Decision::Deny(format!("{r}{n}")),
         (Decision::Ask(r), Some(n)) => Decision::Ask(format!("{r}{n}")),

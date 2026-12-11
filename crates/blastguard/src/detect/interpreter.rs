@@ -1566,6 +1566,15 @@ fn interpreter_program_verdict(
                             }
                             continue;
                         }
+                        // A write into a system directory is the marked system-harm Deny, not
+                        // the unmarked "no second copy" one (which the mission filter drops).
+                        if let Some(d) =
+                            super::system_path_block("interpreter write", candidate, ctx)
+                        {
+                            if d.is_deny() {
+                                return d;
+                            }
+                        }
                         let mut facts = InterpreterFacts::new(class::WRITE_UNRECOVERABLE);
                         facts.shape = shape.to_string();
                         facts.operand = candidate.to_string();

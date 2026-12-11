@@ -596,9 +596,11 @@ impl<'v> CwdWalks<'v> {
 /// inside `"$(echo "(")"` swallowed the real `)`; and a redirect glued to the
 /// group (`( cd /tmp; true ) > hosts`) was placed in the inner directory.
 ///
-/// - A `)` makes the cwd Unknown when the group it pops OR any group still
-///   open had a cwd change in it, so a fake inner group cannot absorb the
-///   close of a real dirty one.
+/// - A `)` that pops a group with a cwd change in it puts the cwd back to what
+///   it was where that group began (a subshell's `cd` does not leak), on a
+///   balanced line. A `)` that pops a clean group while another open group is
+///   dirty still makes the cwd Unknown, so a fake inner group cannot absorb
+///   the close of a real dirty one.
 /// - A line whose `(`/`)` counts do not balance (more closes than opens at any
 ///   point, or groups left open at the end) has a group structure this
 ///   bookkeeping does not know. On such a line, ANY cwd change makes the cwd
@@ -616,6 +618,8 @@ impl<'v> CwdWalks<'v> {
 pub(super) struct SubshellCwdScopes {
     /// One entry per open group: whether a cwd change happened inside it.
     dirty: Vec<bool>,
+    /// The cwd in force where each open group began (parallel to `dirty`).
+    saved: Vec<CwdState>,
     /// The line's paren counts do not balance; see the type docs.
     unbalanced: bool,
     /// A cwd change happened on an unbalanced line: every later cwd is Unknown.
@@ -639,6 +643,7 @@ impl SubshellCwdScopes {
         }
         Self {
             dirty: Vec::new(),
+            saved: Vec::new(),
             unbalanced: unbalanced || depth != 0,
             tainted: false,
         }
@@ -671,16 +676,33 @@ impl SubshellCwdScopes {
                 *d = true;
             }
         }
+        // A group opened in this segment began in the directory this segment started in.
+        for _ in 0..view.map_or(0, |v| v.opens) {
+            self.saved.push(cwd_before.clone());
+        }
         let mut closed_dirty = false;
+        // A subshell's `cd` ends with it: the directory is the one the group began in.
+        let mut restored: Option<CwdState> = None;
         for _ in 0..view.map_or(0, |v| v.closes) {
             // A close with nothing open only happens on an unbalanced line,
             // where any cwd change already set `tainted`.
             let popped = self.dirty.pop().unwrap_or(false);
-            if popped || self.dirty.iter().any(|d| *d) {
+            let began = self.saved.pop();
+            if popped {
                 closed_dirty = true;
+                restored = began;
+            } else {
+                restored = None;
+                if self.dirty.iter().any(|d| *d) {
+                    closed_dirty = true;
+                }
             }
         }
-        let cwd = if closed_dirty || self.tainted {
+        let cwd = if self.tainted {
+            CwdState::Unknown
+        } else if let Some(r) = restored {
+            r
+        } else if closed_dirty {
             CwdState::Unknown
         } else {
             cwd_after

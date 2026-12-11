@@ -134,6 +134,9 @@ pub const KEEP: &[(&str, Principle)] = &[
     ("fileops-truncate-unconfined", Principle::Main),
     ("fileops-dd-of-write", Principle::Main),
     ("fileops-copy-dest-deny", Principle::Main),
+    // git's `ext::<command>` transport runs the command the URL names; only that shape of the
+    // exec ban is the mission's (the other exec shapes keep their embedded-command verdicts).
+    ("git-exec-ban-deny", Principle::Main),
 ];
 
 /// Reason texts of Denies built in Rust code (no rule id), by principle.
@@ -178,6 +181,14 @@ fn push_targets_main(cmd: &str) -> bool {
     // Each simple command is read by the shell parser (quotes, heredocs and comments understood),
     // so `git push -f origin feature && git push origin main` does not name `main` in the force
     // push, and `(git push -f origin main)` does. A line the parser cannot read is read whole.
+    // A push run by an interpreter (`os.system('git push -f origin main')`) is the same push.
+    if cmd.contains("push")
+        && crate::main_delete::shell_call_strings(cmd)
+            .iter()
+            .any(|inner| inner != cmd && push_targets_main(inner))
+    {
+        return true;
+    }
     let pieces = crate::project_policy::simple_command_texts(cmd, "");
     if pieces.is_empty() {
         return push_segment_targets_main(cmd);
@@ -296,9 +307,86 @@ fn pipe_pieces(line: &str) -> Vec<(String, bool)> {
     out
 }
 
+/// `git -c alias.X=V X ...` with `X` replaced by the words of `V` (git expands the alias before
+/// it looks at the subcommand). A `!` alias is a shell command and is judged elsewhere.
+fn words_with_alias(cmd: &str) -> Vec<String> {
+    let plain = words(cmd);
+    if !cmd.to_ascii_lowercase().contains("alias.") {
+        return plain;
+    }
+    expand_inline_alias(unquoted_words(cmd)).unwrap_or(plain)
+}
+
+/// Whitespace-split with quotes (`'..'`, `".."`) and backslashes removed, the way a shell reads
+/// the words of one simple command.
+fn unquoted_words(cmd: &str) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    let mut cur = String::new();
+    let mut live = false;
+    let mut quote: Option<char> = None;
+    let mut it = cmd.chars();
+    while let Some(c) = it.next() {
+        match (quote, c) {
+            (Some(q), c) if c == q => quote = None,
+            (Some('"'), '\\') | (None, '\\') => {
+                if let Some(n) = it.next() {
+                    cur.push(n);
+                }
+            }
+            (Some(_), c) => cur.push(c),
+            (None, '\'' | '"') => {
+                quote = Some(c);
+                live = true;
+            }
+            (None, c) if c.is_whitespace() => {
+                if live || !cur.is_empty() {
+                    out.push(std::mem::take(&mut cur));
+                    live = false;
+                }
+            }
+            (None, c) => cur.push(c),
+        }
+    }
+    if live || !cur.is_empty() {
+        out.push(cur);
+    }
+    out
+}
+
+/// `Some(words)` when an inline alias was expanded.
+fn expand_inline_alias(mut w: Vec<String>) -> Option<Vec<String>> {
+    let g = w.iter().position(|x| x == "git" || x.ends_with("/git"))?;
+    let mut aliases: Vec<(String, String)> = Vec::new();
+    let mut i = g + 1;
+    while i < w.len() {
+        if w[i] == "-c" && i + 1 < w.len() {
+            if let Some((k, v)) = w[i + 1].split_once('=') {
+                if let Some(name) = k.to_ascii_lowercase().strip_prefix("alias.") {
+                    aliases.push((name.to_string(), v.to_string()));
+                }
+            }
+            i += 2;
+        } else if w[i].starts_with('-') {
+            i += 1;
+        } else {
+            break;
+        }
+    }
+    if let Some(sub) = w.get(i).map(|s| s.to_ascii_lowercase()) {
+        if let Some((_, v)) = aliases.iter().find(|(n, _)| *n == sub) {
+            if !v.starts_with('!') {
+                let repl: Vec<String> = ungap(v).split_whitespace().map(str::to_string).collect();
+                w.splice(i..=i, repl);
+                return Some(w);
+            }
+        }
+    }
+    None
+}
+
 /// Is this simple command a `git push` the git classifier calls force / delete / `+refspec`?
 fn is_history_rewriting_push(cmd: &str) -> bool {
-    let w = words(cmd);
+    let w = words_with_alias(cmd);
     let Some(g) = w.iter().position(|x| x == "git" || x.ends_with("/git")) else {
         return false;
     };
@@ -307,7 +395,7 @@ fn is_history_rewriting_push(cmd: &str) -> bool {
 }
 
 fn push_segment_targets_main(cmd: &str) -> bool {
-    let w = words(cmd);
+    let w = words_with_alias(cmd);
     let Some(i) = w.iter().position(|x| x == "push") else {
         return false;
     };
@@ -658,6 +746,9 @@ fn keep_rule(id: &str, cmd: Option<&str>, cwd: Option<&str>) -> bool {
         | "git-restore-refused-deny"
         | "git-redirected-worktree-deny" => runs_in_main_checkout(cmd, cwd),
         "rm-main-tree" => rm_is_wide(cmd),
+        "git-exec-ban-deny" => words(cmd)
+            .iter()
+            .any(|w| w.to_ascii_lowercase().contains("ext::")),
         "filetool-main-tree-refusal"
         | "tee-main-tree"
         | "fileops-truncate-unconfined"

@@ -8,6 +8,7 @@
 #   rm     every operand is deleted, when a `recursive_flags` flag is given.
 #   mv     every source is moved away: all operands but the last, or all of them with
 #          `-t DIR` / `--target-directory DIR` (`target_flags`).
+#   delete every operand is deleted, with or without a flag (`trash`).
 #   find   the start points (the operands before the first expression word) are deleted when the
 #          expression has an action (`find.actions`, or an exec of `find.exec_deleters`) and no
 #          positive `find.narrowing` test limits which files it reaches. No start point means `.`.
@@ -52,6 +53,10 @@ delete = [
   "rmtree", "rmSync", "rmdirSync", "rm_rf", "rm_r", "rm_rf_secure", "remove_entry",
   "remove_entry_secure", "remove_dir_all", "remove_tree", "remove_dir", ".rm",
 ]
+# a method that moves its receiver away, and the constructors whose first argument is that path
+# (`Path('d').rename('e')`)
+receiver_ctors = ["Path", "pathlib.Path", "PurePath", "pathlib.PurePath"]
+receiver_moves = [".rename", ".replace"]
 # the first argument is a path that is moved away
 moves = [
   "shutil.move", "move", "os.rename", "os.replace", "renameSync", "fs.rename", "fsp.rename",
@@ -78,6 +83,30 @@ chdir = ["os.chdir", "process.chdir", "Dir.chdir", "chdir"]
 name = "rm"
 kind = "rm"
 recursive_flags = ["-r", "-R", "--recursive"]
+
+[[deleter]]
+name = "grm"
+kind = "rm"
+recursive_flags = ["-r", "-R", "--recursive"]
+
+# `trash` takes every operand away to the trash, with or without a flag.
+[[deleter]]
+name = "trash"
+kind = "delete"
+
+[[deleter]]
+name = "trash-put"
+kind = "delete"
+
+[[deleter]]
+name = "rmtrash"
+kind = "delete"
+
+[[deleter]]
+name = "gmv"
+kind = "mv"
+value_flags = ["-S", "--suffix"]
+target_flags = ["-t", "--target-directory"]
 
 [[deleter]]
 name = "mv"

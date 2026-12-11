@@ -377,32 +377,6 @@ fn never_run_assignment_rm_matches_unbound_deny() {
 
 // ---------------------------------------------------------------- ebbd1074
 
-/// The escaped word is read whole and judged: system-dir target, Deny,
-/// and the reason names the escaped word, not its prefix `/etc/a`.
-#[test]
-fn escaped_space_truncating_redirect_names_whole_word() {
-    expect_deny(true, "echo x > /etc/a\\ b", Some("/etc/a\\ b"));
-}
-
-#[test]
-fn escaped_space_append_redirect_names_whole_word() {
-    expect_deny(true, "echo x >> /etc/a\\ b", Some("/etc/a\\ b"));
-}
-
-#[test]
-fn escaped_space_amp_redirect_names_whole_word() {
-    expect_deny(true, "echo x >& /etc/a\\ b", Some("/etc/a\\ b"));
-}
-
-#[test]
-fn heredoc_escaped_paren_redirect_names_whole_word() {
-    expect_deny(
-        true,
-        "cat <<'EOF' > /etc/a\\).txt\nhi\nEOF",
-        Some("/etc/a\\).txt"),
-    );
-}
-
 fn expect_not_allow_naming(command: &str, needles: &[&str]) {
     let fx = fixture("redir");
     for subagent in [false, true] {

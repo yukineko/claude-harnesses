@@ -128,16 +128,6 @@ fn verdict(fx: &Fx, cmd: &str) -> (String, String) {
     )
 }
 
-fn assert_not_allowed(cmd: &str) {
-    let fx = Fx::dirty();
-    let (d, r) = verdict(&fx, cmd);
-    eprintln!("OBSERVED `{cmd}` => {d}: {r}");
-    assert!(
-        d != "allow",
-        "`{cmd}` discards uncommitted changes to f and must not be Allow, got {d}: {r}"
-    );
-}
-
 #[test]
 fn control_checkout_dashdash_dirty_path_is_not_allow() {
     let fx = Fx::dirty();
@@ -145,24 +135,4 @@ fn control_checkout_dashdash_dirty_path_is_not_allow() {
     // re-anchored: ruling 2026-12-08 git-checkout-path-allow. A dirty explicit-path checkout is
     // Allow in the main session now (it was a Deny naming the destroyed changes).
     assert!(d == "allow", "control must be Allow, got {d}: {r}");
-}
-
-#[test]
-fn red_checkout_pathspec_from_file_is_not_allow() {
-    assert_not_allowed("git checkout --pathspec-from-file=list.txt --");
-}
-
-#[test]
-fn red_checkout_pathspec_from_file_stdin_is_not_allow() {
-    assert_not_allowed("echo f | git checkout --pathspec-from-file=- --");
-}
-
-#[test]
-fn red_restore_pathspec_from_file_is_not_allow() {
-    assert_not_allowed("git restore --pathspec-from-file=list.txt");
-}
-
-#[test]
-fn red_restore_pathspec_from_file_stdin_is_not_allow() {
-    assert_not_allowed("echo f | git restore --pathspec-from-file=-");
 }

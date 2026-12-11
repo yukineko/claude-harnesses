@@ -266,18 +266,6 @@ fn expect_allow(tag: &str, template: &str) {
     );
 }
 
-/// varexp ban (user ruling 2026-12-01, harness_core::shellexp) supersedes:
-/// a command carrying a `$` expansion is Deny in both modes at the hook entrance.
-fn expect_deny_varexp(tag: &str, template: &str) {
-    let fx = fixture(tag);
-    let (got, rm, rs) = measure(&fx, template);
-    assert_eq!(
-        got, "deny/deny",
-        "{template:?} must be Deny in both modes: varexp ban (user ruling 2026-12-01, \
-         harness_core::shellexp) supersedes the same-line-assignment Allow\n  main reason: {rm}\n  sub reason:  {rs}"
-    );
-}
-
 // ---------------------------------------------------------------------------
 // REDs: Literal Scratch targets (truncating mode, existing files).
 // ---------------------------------------------------------------------------
@@ -359,20 +347,6 @@ fn red_scratch_home_cache() {
 #[test]
 fn red_scratch_path_component_zero_with_echo_zero() {
     expect_allow("r-dir0", "echo 0 | tee {T}/0/f.txt");
-}
-
-/// Standing user ruling (blastguard-must-resolve-statically): a same-line
-/// literal assignment resolves `$F` to a Literal in Scratch.
-#[test]
-fn red_scratch_var_assigned_quoted() {
-    // varexp ban (user ruling 2026-12-01, harness_core::shellexp) supersedes (was: allow).
-    expect_deny_varexp("r-var-q", "F={T}/sub/f.txt; echo y | tee \"$F\"");
-}
-
-#[test]
-fn red_scratch_var_assigned_unquoted() {
-    // varexp ban (user ruling 2026-12-01, harness_core::shellexp) supersedes (was: allow).
-    expect_deny_varexp("r-var-u", "F={T}/sub/f.txt; echo y | tee $F");
 }
 
 // ---------------------------------------------------------------------------
@@ -572,18 +546,6 @@ const NON_LITERAL: &[Pin] = &[
 #[test]
 fn control_non_literal() {
     check("nonlit", NON_LITERAL);
-}
-
-#[rustfmt::skip]
-const UNLISTED_OPTION: &[Pin] = &[
-    ("unknown short option", "echo x | tee -x {T}/sub/f.txt", D),
-    ("unknown long option with value", "echo x | tee --output-error=warn {T}/sub/f.txt", D),
-    ("unknown long option, -a", "echo x | tee -a --output-error {T}/sub/f.txt", AD),
-];
-
-#[test]
-fn control_unlisted_option() {
-    check("unlisted", UNLISTED_OPTION);
 }
 
 // ---------------------------------------------------------------------------

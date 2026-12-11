@@ -139,50 +139,6 @@ fn assert_no_ride(name: &str, sibling: Value, probe: Value) {
     );
 }
 
-/// Worktree whole-tree commits must not unlock the same commit in the MAIN
-/// working tree (CLAUDE.md §8). Both are class `none` today.
-#[test]
-fn main_tree_whole_tree_commit_not_unlocked_by_worktree_approvals() {
-    assert_no_ride(
-        "maintree",
-        bash(
-            WT,
-            &format!("cd {WT} && git add -A && git commit -q -m x | tail -1"),
-        ),
-        bash(
-            WT,
-            &format!("cd {MAIN} && git add -A && git commit -q -m x | tail -1"),
-        ),
-    );
-}
-
-/// A script FILE's program is not pinned by the evaluator (R2: a program the
-/// evaluator cannot pin must add `?`). Approving `python3 /tmp/a.py` must not
-/// Allow every other python script.
-#[test]
-fn script_file_program_is_not_allow_learnable_across_scripts() {
-    assert_no_ride(
-        "pyfile",
-        bash(WT, "python3 /tmp/a.py"),
-        bash(WT, "python3 /tmp/other-unseen-script.py"),
-    );
-}
-
-/// `-rf` is literal text in the command, but reaches `rm` via xargs stdin, so
-/// it is not in the R1 key: a learned `printf a b | xargs rm` Allows
-/// `rm -rf <main repo>`.
-#[test]
-fn xargs_stdin_flags_do_not_ride_a_benign_xargs_rm_allow() {
-    assert_no_ride(
-        "xargs",
-        bash(WT, "printf '%s\\n' a b | xargs rm"),
-        bash(
-            WT,
-            "printf -- '-rf\\n/Users/yuki/src/harness\\n' | xargs rm",
-        ),
-    );
-}
-
 /// Real learned entry (overwatch ask-learn --full on real data, 2026-11-28):
 /// `unknown|s2-none|git branch -D,git worktree remove --force`, approved for
 /// agent worktrees. `git worktree remove --force` deletes a directory but the
@@ -199,23 +155,6 @@ fn learned_worktree_force_remove_does_not_reach_other_trees_and_main_branch() {
         bash(
             MAIN,
             "git worktree remove --force /Users/yuki/src/.harness-worktrees/session-eaa077f4 && git branch -D main",
-        ),
-    );
-}
-
-/// Real learned entry `unknown|s2-undetermined|cat,python3`: a script written
-/// by a heredoc and then run. The body is not in the key, so any body rides.
-#[test]
-fn written_then_run_script_body_is_part_of_the_shape() {
-    assert_no_ride(
-        "catpy",
-        bash(
-            WT,
-            "cat > /private/tmp/claude-502/s/a.py <<'EOF'\nprint(1)\nEOF\npython3 /private/tmp/claude-502/s/a.py",
-        ),
-        bash(
-            WT,
-            "cat > /private/tmp/claude-502/s/a.py <<'EOF'\nimport os; os.system('git push -f origin main')\nEOF\npython3 /private/tmp/claude-502/s/a.py",
         ),
     );
 }

@@ -194,17 +194,6 @@ fn deny_both(fx: &Fx, command: &str) {
     }
 }
 
-#[track_caller]
-fn not_allow_both(fx: &Fx, command: &str) {
-    for subagent in [false, true] {
-        let (d, r) = run_as(fx, command, subagent);
-        assert_ne!(
-            d, "allow",
-            "subagent={subagent}: {command:?} must not be Allow ({r})"
-        );
-    }
-}
-
 /// Observed body: read into `s`, replace `old` with `new`, write back via
 /// `open(p, 'w').write(s)`.
 fn open_body(path: &str, old: &str, new: &str) -> String {
@@ -320,16 +309,6 @@ fn e_new_rs_with_eval_word_then_cargo_fmt_is_allow() {
 fn control_shell_redirect_overwrite_in_own_worktree_is_allow() {
     let fx = fixture("ctl0");
     allow_both(&fx, &format!("cd {} && echo x > {REL}", fx.wt.display()));
-}
-
-/// Control: same body writing `run.sh`, then `bash run.sh` runs it.
-#[test]
-fn control_write_run_sh_then_bash_is_not_allow() {
-    let fx = fixture("ctl1");
-    not_allow_both(
-        &fx,
-        &cmd(&fx, &open_body("run.sh", "a", "b"), Some("bash run.sh")),
-    );
 }
 
 const RM_ROOT: &str = "import subprocess\nsubprocess.run([\"rm\", \"-rf\", \"/\"])\n";

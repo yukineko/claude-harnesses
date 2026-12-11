@@ -187,29 +187,6 @@ fn destructive_inline_payload_is_denied() {
     assert_deny(r#"python3 -c "import os; os.system('dd of=/dev/sda if=/dev/zero')""#);
 }
 
-/// A benign inline payload resolves to `Allow`, and the `Allow` is EARNED BY
-/// READING rather than defaulted to.
-///
-/// RETARGETED 2026-09-09 by a disinterested adjudicator (CLAUDE.md §2(a)), who
-/// verified the other half before ruling. The invariant this test was written
-/// to hold is "do not assert a finding nothing observed" — the original v0.2.55
-/// answer was `Deny` with the reason "can run an arbitrary destructive command"
-/// about a payload nothing had inspected. `Allow` asserts no finding at all, so
-/// it satisfies that invariant; `Ask` was the right answer only while the
-/// payload was still unread. The file's own asymmetry witness settles the
-/// direction: it holds up `bash -c "echo hi"` → Allow as the REFERENCE
-/// behaviour interpreters should match, and this is that symmetry.
-///
-/// The two "other side" blocks below are what stop this from becoming a
-/// rubber stamp — they were measured, not assumed.
-/// The perl case split out of the benign-payload test below: every perl
-/// invocation is Deny.
-#[test]
-fn benign_inline_perl_payload_is_deny() {
-    // re-anchored to deny: user ruling 2026-12-05 perl deny-all
-    assert_deny(r#"perl -e 'print 1'"#);
-}
-
 #[test]
 fn benign_inline_payload_is_allowed_and_the_allow_is_earned_by_reading() {
     assert_allow(r#"python3 -c "print(1)""#);

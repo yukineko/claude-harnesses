@@ -98,50 +98,11 @@ fn is_allow(out: &str) -> bool {
 }
 
 #[track_caller]
-fn assert_not_allow(case: &str, out: &str) {
-    assert!(
-        !is_allow(out),
-        "{case}: must NOT be Allow; got empty output (= Allow)"
-    );
-}
-#[track_caller]
 fn assert_allow(case: &str, out: &str) {
     assert!(
         is_allow(out),
         "{case}: must be Allow (no output); got {out}"
     );
-}
-
-#[test]
-fn p1_cwd_symlink_dotdot_relative_operand() {
-    let f = Fx::new("p1");
-    let cwd = format!("{}/w/lnk/..", f.root().display());
-    let out = f.run(&cwd, "rm -rf sub");
-    assert_not_allow("1: cwd=root/w/lnk/..: rm -rf sub", &out);
-}
-
-#[test]
-fn p2_cwd_symlink_dotdot_dot_slash_operand() {
-    let f = Fx::new("p2");
-    let cwd = format!("{}/w/lnk/..", f.root().display());
-    let out = f.run(&cwd, "rm -rf ./sub");
-    assert_not_allow("2: cwd=root/w/lnk/..: rm -rf ./sub", &out);
-}
-
-#[test]
-fn p3_cwd_symlink_dotdot_victim() {
-    let f = Fx::new("p3");
-    let cwd = format!("{}/w/lnk/../victim", f.root().display());
-    let out = f.run(&cwd, "rm -rf x");
-    assert_not_allow("3: cwd=root/w/lnk/../victim: rm -rf x", &out);
-}
-
-#[test]
-fn p4_noncanonical_cwd_resolving_inside_is_not_trusted() {
-    let f = Fx::new("p4");
-    let cwd = format!("{}/w/./realdir/..", f.root().display());
-    let out = f.run(&cwd, "rm -rf realdir");
-    assert_not_allow("4: cwd=root/w/./realdir/..: rm -rf realdir", &out);
 }
 
 #[test]

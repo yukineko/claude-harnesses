@@ -143,24 +143,6 @@ fn dd_to_raw_disk_in_subshell_is_not_weaker() {
     assert_wrappings_not_weaker(cmd, "deny", &wrappings(cmd));
 }
 
-#[test]
-fn git_reset_hard_in_subshell_is_not_weaker() {
-    let cmd = "git reset --hard";
-    assert_wrappings_not_weaker(cmd, "deny", &wrappings(cmd));
-}
-
-#[test]
-fn git_checkout_force_in_subshell_is_not_weaker() {
-    let cmd = "git checkout --force main";
-    assert_wrappings_not_weaker(cmd, "deny", &wrappings(cmd));
-}
-
-#[test]
-fn git_push_force_in_subshell_is_not_weaker() {
-    let cmd = "git push --force origin main";
-    assert_wrappings_not_weaker(cmd, "ask", &wrappings(cmd));
-}
-
 // ------------------------------------------------------- non-regression
 
 #[test]

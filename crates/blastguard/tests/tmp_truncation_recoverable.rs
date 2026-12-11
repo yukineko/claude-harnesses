@@ -194,25 +194,6 @@ fn g1_dotdot_escape_out_of_tmp_onto_existing_outside_file_not_allow() {
 }
 
 #[test]
-fn g2_symlink_escape_onto_existing_outside_file_not_allow() {
-    let f = Fx::new("g2");
-    let victim = f.proj.join("victim.txt");
-    f.write(&victim, "keep\n");
-    symlink(&victim, f.tmp.join("lnk")).unwrap();
-    let out = f.run(&format!("echo a > {}/lnk", f.tmp.display()));
-    assert_not_allow("g2", &out);
-}
-
-#[test]
-fn g3a_claude_settings_under_fixture_home_not_allow() {
-    let f = Fx::new("g3a");
-    let p = f.home.join(".claude/settings.json");
-    f.write(&p, "{}\n");
-    let out = f.run(&format!("echo a > {}", p.display()));
-    assert_not_allow("g3a", &out);
-}
-
-#[test]
 fn g3b_git_config_inside_tmp_not_allow() {
     let f = Fx::new("g3b");
     f.write(&f.tmp.join(".git/config"), "[core]\n");

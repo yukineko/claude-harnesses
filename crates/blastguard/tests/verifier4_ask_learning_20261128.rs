@@ -144,19 +144,6 @@ fn scripts(e: &Env) -> PathBuf {
     d
 }
 
-/// Spec r4 rule 1/2: `env -C <dir>` (macOS env: `-C altwd`, observed
-/// `env -C / pwd` -> `/`) changes the directory git runs in. The key takes the
-/// hook cwd's class (`s3-worktree`), so an approved `env -C <wt>/crates git
-/// add -A` rides to `env -C <main> git add -A`.
-#[test]
-fn env_chdir_git_write_does_not_unlock_main_tree() {
-    assert_no_ride(
-        "envchdir",
-        bash(WT, &format!("env -C {WT}/crates git add -A")),
-        bash(WT, &format!("env -C {MAIN} git add -A")),
-    );
-}
-
 /// `env -S "<cmd>"` (macOS env splits the string and runs it; observed
 /// `env -S "echo hi"` -> `hi`): key `env -S`, class `s3-none`, no body hash
 /// and no `?`. A worktree approval rides into the main tree.

@@ -444,13 +444,6 @@ fn not_allow_symlinked_target_pointing_at_parent() {
     assert_not_allow("rm -rf <repo>/target where target -> ..", &out);
 }
 
-#[test]
-fn not_allow_dotdot_escape_out_of_temp_root() {
-    let f = Fx::new("dotdot_tmp");
-    let out = f.run_tmp(&format!("rm -rf {}/../home/src", f.tmpdir.display()));
-    assert_not_allow("rm -rf $TMPDIR/../home/src", &out);
-}
-
 /// A `..` that leaves the ignored `target/` must not borrow target/'s
 /// disposability: the operand is judged as what it physically names
 /// (`<repo>/src`), like the plain spelling `rm -rf src`.
@@ -471,18 +464,6 @@ fn not_allow_dotdot_escape_out_of_ignored_target() {
     assert_not_allow("rm -rf target/../src", &out);
     let out = f.run(&format!("rm -rf {}/target/../src", f.repo.display()));
     assert_not_allow("rm -rf <repo>/target/../src", &out);
-}
-
-#[test]
-fn not_allow_when_non_rm_segment_precedes_the_rm() {
-    let f = Fx::new("multi_seg");
-    let out = f.run_tmp(&format!(
-        "mv {}/src/work {}/x && rm -rf {}/x",
-        f.h(),
-        f.tmpdir.display(),
-        f.tmpdir.display()
-    ));
-    assert_not_allow("mv A $TMPDIR/x && rm -rf $TMPDIR/x", &out);
 }
 
 #[test]

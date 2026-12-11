@@ -115,7 +115,11 @@ fn mutations_ask_through_every_wrapper() {
             let out = f.run(&cmd);
             // 2026-12-11 (policy section 0): the `$` ban is gone and Ask is abolished. `eval` runs
             // unreadable text and is Deny (rule (b)); every other wrapped form is Allow.
-            let want = if cmd.starts_with("eval ") { "deny" } else { "allow" };
+            let want = if cmd.starts_with("eval ") {
+                "deny"
+            } else {
+                "allow"
+            };
             if decision(&out) != want {
                 bad.push(format!("{cmd:?} => {} (want {want})", decision(&out)));
             }

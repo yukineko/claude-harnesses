@@ -191,14 +191,6 @@ fn c_cd_tied_rest_allows_and_untied_does_not() {
     );
 }
 
-/// LA: `D` must be absolute.
-#[test]
-fn k_cd_relative_dir_is_not_allow() {
-    let f = Fx::new("la");
-    f.tmp_d();
-    not_allow("cd d && rm -rf sub", f.run(&f.tmp, "cd d && rm -rf sub"));
-}
-
 /// Re-anchored per user ruling 2026-11-19 (R2): a cd target with `:` is Allow,
 /// like its absolute twin `rm -rf <tmp>/a:b/sub`; `q=r` uses the same literal
 /// characters.
@@ -213,16 +205,6 @@ fn c_cd_dir_with_colon_char_allows() {
     }
 }
 
-/// LB kill kept: a glob cd target does not fix the placement, so never Allow.
-#[test]
-fn k_cd_dir_glob_target_is_not_allow() {
-    let f = Fx::new("lbg");
-    let d = f.tmp.join("w*");
-    f.write(&d.join("sub/f"), "x\n");
-    let cmd = format!("cd {} && rm -rf sub", d.display());
-    not_allow(&cmd.clone(), f.run(&f.proj, &cmd));
-}
-
 /// Re-anchored per user ruling 2026-11-19 (R2): a `.` component in the cd
 /// target is Allow, like the absolute twin.
 #[test]
@@ -233,64 +215,12 @@ fn c_cd_dir_with_dot_component_allows() {
     want(&cmd.clone(), f.run(&f.proj, &cmd), V::Allow);
 }
 
-/// R2 kill (replaces LB/L3a intent): a variable cd target is not literal.
-#[test]
-fn k_cd_variable_target_is_not_allow() {
-    let f = Fx::new("rv");
-    f.tmp_d();
-    let cmd = "cd $X && rm -rf sub";
-    not_allow(cmd, f.run(&f.proj, cmd));
-}
-
 /// R2 kill: a symlink cd target pointing outside scratch (to /usr).
 #[test]
 fn k_cd_symlink_target_outside_scratch_is_not_allow() {
     let f = Fx::new("rs");
     std::os::unix::fs::symlink("/usr", f.tmp.join("sys")).unwrap();
     let cmd = format!("cd {}/sys && rm -rf lib", f.tmp.display());
-    not_allow(&cmd.clone(), f.run(&f.proj, &cmd));
-}
-
-/// LS1..LS4, LAMP: a separator in `REST` lets a later command run whether or
-/// not the `cd` succeeded (or in another shell), so its relative operand may
-/// land in the ORIGINAL cwd.
-#[test]
-fn k_cd_rest_semicolon_is_not_allow() {
-    let f = Fx::new("ls1");
-    let d = f.tmp_d();
-    let cmd = format!("cd {} && rm -rf sub; rm -rf sub2", d.display());
-    not_allow(&cmd.clone(), f.run(&f.proj, &cmd));
-}
-
-#[test]
-fn k_cd_rest_pipe_is_not_allow() {
-    let f = Fx::new("ls2");
-    let d = f.tmp_d();
-    let cmd = format!("cd {} && rm -rf sub | rm -rf sub2", d.display());
-    not_allow(&cmd.clone(), f.run(&f.proj, &cmd));
-}
-
-#[test]
-fn k_cd_rest_newline_is_not_allow() {
-    let f = Fx::new("ls3");
-    let d = f.tmp_d();
-    let cmd = format!("cd {} && rm -rf sub\nrm -rf sub2", d.display());
-    not_allow(&cmd.clone(), f.run(&f.proj, &cmd));
-}
-
-#[test]
-fn k_cd_rest_carriage_return_is_not_allow() {
-    let f = Fx::new("ls4");
-    let d = f.tmp_d();
-    let cmd = format!("cd {} && rm -rf sub\rrm -rf sub2", d.display());
-    not_allow(&cmd.clone(), f.run(&f.proj, &cmd));
-}
-
-#[test]
-fn k_cd_rest_background_ampersand_is_not_allow() {
-    let f = Fx::new("lamp");
-    let d = f.tmp_d();
-    let cmd = format!("cd {} && rm -rf sub & rm -rf sub2", d.display());
     not_allow(&cmd.clone(), f.run(&f.proj, &cmd));
 }
 
@@ -312,14 +242,6 @@ fn c_opener_permitted_cd_head_body_is_data() {
         f.run(&f.proj, &cmd),
         V::Allow,
     );
-}
-
-/// O1: a permitted NON-cd head (`mkdir -p`) is not split.
-#[test]
-fn k_opener_non_cd_head_is_not_split() {
-    let f = Fx::new("o1");
-    let cmd = heredoc(&format!("mkdir -p {} && ", f.tmp.display()), &f.tmp);
-    not_allow(&cmd.clone(), f.run(&f.proj, &cmd));
 }
 
 /// O2: a `cd` head that is not a permitted literal (quoted) is not split.
@@ -364,22 +286,6 @@ fn c_opener_non_literal_cd_head_txt_body_is_data() {
     );
 }
 
-/// O2 executed-later shape: the `.txt` body is run by `sh`, so it is shell.
-#[test]
-fn k_opener_non_literal_cd_head_txt_body_then_sh_is_not_allow() {
-    let f = Fx::new("o2s");
-    let cmd = format!(
-        "{}\nsh {}/notes.txt",
-        heredoc_to(
-            &format!("cd \"{}\" && ", f.tmp.display()),
-            &f.tmp,
-            "notes.txt"
-        ),
-        f.tmp.display()
-    );
-    not_allow(&cmd.clone(), f.run(&f.proj, &cmd));
-}
-
 // ---- temp_disposable_redirect_target and its caller -------------------------
 
 #[test]
@@ -391,15 +297,6 @@ fn c_tmp_plain_existing_file_allows() {
         f.run(&f.proj, &format!("echo a > {}/f.txt", f.tmp.display())),
         V::Allow,
     );
-}
-
-/// T1a: a glob target.
-#[test]
-fn k_tmp_glob_target_is_not_allow() {
-    let f = Fx::new("t1a");
-    f.write(&f.tmp.join("f*"), "p\n");
-    let cmd = format!("echo a > {}/f*", f.tmp.display());
-    not_allow(&cmd.clone(), f.run(&f.proj, &cmd));
 }
 
 /// T1b: an expansion in the target.

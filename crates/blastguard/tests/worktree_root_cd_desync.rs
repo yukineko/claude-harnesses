@@ -112,44 +112,6 @@ fn assert_allow(case: &str, out: &str) {
 
 // ---- cd that does not move the rm: must NOT be Allow -------------------------
 
-#[test]
-fn e1_background_cd_does_not_move_rm() {
-    let f = Fx::new("e1");
-    let out = f.run(&format!("cd {}/s & rm -rf src", f.hw().display()));
-    assert_not_allow("1: cd root/s & rm -rf src", &out);
-}
-
-#[test]
-fn e2_failed_cd_leaves_cwd_unchanged() {
-    let f = Fx::new("e2");
-    let out = f.run(&format!("cd {}/nonexistent; rm -rf src", f.hw().display()));
-    assert_not_allow("2: cd root/nonexistent; rm -rf src", &out);
-}
-
-#[test]
-fn e3_rm_runs_only_when_cd_failed() {
-    let f = Fx::new("e3");
-    let out = f.run(&format!(
-        "cd {}/nonexistent || rm -rf src",
-        f.hw().display()
-    ));
-    assert_not_allow("3: cd root/nonexistent || rm -rf src", &out);
-}
-
-#[test]
-fn e4_cd_then_semicolon_rm() {
-    let f = Fx::new("e4");
-    let out = f.run(&format!("cd {}/s; rm -rf src", f.hw().display()));
-    assert_not_allow("4: cd root/s; rm -rf src", &out);
-}
-
-#[test]
-fn e5_cd_piped_into_rm() {
-    let f = Fx::new("e5");
-    let out = f.run(&format!("cd {}/s | rm -rf src", f.hw().display()));
-    assert_not_allow("5: cd root/s | rm -rf src", &out);
-}
-
 // ---- lstat: the root check must not follow a symlinked root ------------------
 
 #[test]

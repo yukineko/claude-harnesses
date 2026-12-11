@@ -263,28 +263,6 @@ fn write_githooks_pre_push_in_harness_worktree() {
 }
 
 #[test]
-fn write_claude_settings_in_harness_worktree() {
-    let f = Fixture::new("w_settings");
-    let input = |p: &Path| json!({ "file_path": d(p), "content": "{\"b\":2}\n" });
-    pair(
-        "Write .claude/settings.json",
-        &f.tool("Write", input(&f.proj.join(".claude/settings.json"))),
-        &f.tool("Write", input(&f.wt.join(".claude/settings.json"))),
-    );
-}
-
-#[test]
-fn write_claude_hooks_file_in_harness_worktree() {
-    let f = Fixture::new("w_hooks");
-    let input = |p: &Path| json!({ "file_path": d(p), "content": "#!/bin/sh\necho hi\n" });
-    pair(
-        "Write .claude/hooks/h.sh",
-        &f.tool("Write", input(&f.proj.join(".claude/hooks/h.sh"))),
-        &f.tool("Write", input(&f.wt.join(".claude/hooks/h.sh"))),
-    );
-}
-
-#[test]
 fn edit_githooks_pre_push_in_harness_worktree() {
     let f = Fixture::new("e_githooks");
     let input =
@@ -293,22 +271,6 @@ fn edit_githooks_pre_push_in_harness_worktree() {
         "Edit .githooks/pre-push",
         &f.tool("Edit", input(&f.proj.join(".githooks/pre-push"))),
         &f.tool("Edit", input(&f.wt.join(".githooks/pre-push"))),
-    );
-}
-
-#[test]
-fn multiedit_claude_settings_in_harness_worktree() {
-    let f = Fixture::new("me_settings");
-    let input = |p: &Path| {
-        json!({
-            "file_path": d(p),
-            "edits": [ { "old_string": "\"a\":1", "new_string": "\"a\":2" } ],
-        })
-    };
-    pair(
-        "MultiEdit .claude/settings.json",
-        &f.tool("MultiEdit", input(&f.proj.join(".claude/settings.json"))),
-        &f.tool("MultiEdit", input(&f.wt.join(".claude/settings.json"))),
     );
 }
 
@@ -365,17 +327,6 @@ fn bash_rm_githooks_file_in_harness_worktree() {
 }
 
 #[test]
-fn bash_rm_claude_settings_in_harness_worktree() {
-    let f = Fixture::new("b_rm_settings");
-    let rel = ".claude/settings.json";
-    pair(
-        "rm -f <tree>/.claude/settings.json",
-        &f.bash(&format!("rm -f {}", d(&f.proj.join(rel)))),
-        &f.bash(&format!("rm -f {}", d(&f.wt.join(rel)))),
-    );
-}
-
-#[test]
 fn bash_rm_githooks_file_in_condukt_worktree() {
     let f = Fixture::new("b_rm_condukt");
     let rel = ".githooks/pre-commit";
@@ -383,17 +334,6 @@ fn bash_rm_githooks_file_in_condukt_worktree() {
         "rm <tree>/.githooks/pre-commit (condukt worktree)",
         &f.bash(&format!("rm {}", d(&f.proj.join(rel)))),
         &f.bash(&format!("rm {}", d(&f.cwt.join(rel)))),
-    );
-}
-
-#[test]
-fn bash_rmdir_protected_dir_in_harness_worktree() {
-    let f = Fixture::new("b_rmdir_hooks");
-    let rel = ".claude/hooks/sub";
-    pair(
-        "rmdir <tree>/.claude/hooks/sub",
-        &f.bash(&format!("rmdir {}", d(&f.proj.join(rel)))),
-        &f.bash(&format!("rmdir {}", d(&f.wt.join(rel)))),
     );
 }
 

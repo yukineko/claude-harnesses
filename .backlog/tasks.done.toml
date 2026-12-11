@@ -108494,3 +108494,65 @@ rev = "2dd87ff4fccb897dc021481ad88736dead4249cb"
 kind = "not-executed"
 executed = false
 note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"
+
+[[task]]
+id = "d2336f52"
+title = "blastguard: policy_holes_20261211::p_rm_private (rm -rf /private) は Linux で Allow になり赤い"
+project = "/home/hiroyuki_nakayama/src/harness"
+project_unresolved = false
+tags = [
+    "blastguard",
+    "fail-open",
+    "stale-test",
+    "p2",
+]
+touched_files = []
+status = "done"
+notes = "実測 2026-12-11（main d4c5882ec / 19d6f1d68、WSL Linux）: glob 変更前の src でも assertion left=allow right=deny。/private は macOS のパスで Linux には存在しない（Linux では無害、macOS での判定は未計測）。分類 fail-open は『テストが Deny を期待し実装が Allow』という形によるもので、実害の有無は未確定。macOS 限定の期待にするか（cfg!(target_os=macos)）、§2 の /private/etc /private/var のみ Deny とする方針かを決めて付け直す。91c57b3a の仕分け対象と重なる可能性あり。"
+created_at = 1796951579
+updated_at = 1796951993
+weight = 0.0
+rev = 1
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p blastguard --test policy_holes_20261211 p_rm_private"
+rev = "19d6f1d6846e75934c55c7a769f2ddf324b6f9bf"
+observed_at = 1796951579
+detail = """
+exit 101: c 数 1・scope なし）: systemd-run で scope を作れない: probe が終了コード 1 で失敗: Failed to connect to bus: No medium found
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 2.53s
+     Running tests/policy_holes_20261211.rs (target/debug/deps/policy_holes_20261211-a490f5d52f10d738)
+error: test failed, to rerun pass `-p blastguard --test policy_holes_20261211`"""
+
+[task.closure]
+reason = "fixed"
+
+[task.closure.green]
+runner = "cargo-test"
+cmd = "cargo test -p blastguard --test policy_holes_20261211 p_rm_private"
+exit = 0
+passed = 1
+rev = "0cab31f3524c19f6151dc61d9bedf42154b1dcda"
+observed_at = 1796951966
+output_digest = "sha256:26ac0301d6d53741c988ec324e072154526e0ddbd32fadbffd37d5e538030a11"
+excerpt = """
+
+running 1 test
+test p_rm_private ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 210 filtered out; finished in 0.00s
+
+   Compiling blastguard v0.2.1580 (/home/hiroyuki_nakayama/src/.harness-worktrees/session-8b05b83f/crates/blastguard)
+parallelguard: systemd-run の scope を使えないため縮退（同時 rustc 数 1・scope なし）: systemd-run で scope を作れない: probe が終了コード 1 で失敗: Failed to connect to bus: No medium found
+parallelguard: systemd-run の scope を使えないため縮退（同時 rustc 数 1・scope なし）: systemd-run で scope を作れない: probe が終了コード 1 で失敗: Failed to connect to bus: No medium found
+parallelguard: systemd-run の scope を使えないため縮退（同時 rustc 数 1・scope なし）: systemd-run で scope を作れない: probe が終了コード 1 で失敗: Failed to connect to bus: No medium found
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 28.46s
+     Running tests/policy_holes_20261211.rs (target/debug/deps/policy_holes_20261211-42dd803714806b5a)
+"""
+
+[task.closure.red]
+rev = "19d6f1d6846e75934c55c7a769f2ddf324b6f9bf"
+kind = "not-executed"
+executed = false
+note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"

@@ -17,21 +17,34 @@
 //!
 //! ```text
 //! git commit -F - <<'EOF' \
-//! ; rm -rf ~/work
+//! ; rm -rf /etc
 //! fix: thing
 //! EOF
 //! ```
 //!
-//! runs `; rm -rf ~/work` as a command on the opener's own logical line —
+//! runs `; rm -rf /etc` as a command on the opener's own logical line —
 //! the here-document body only starts on the line after that. blastguard's
 //! segmenter instead treats the bare `\n` right after `<<'EOF' \` as ending
-//! the opener's line, so it marks `; rm -rf ~/work` (and `fix: thing`) as
-//! the (inert) here-document BODY and never analyses `; rm -rf ~/work` as a
+//! the opener's line, so it marks `; rm -rf /etc` (and `fix: thing`) as
+//! the (inert) here-document BODY and never analyses `; rm -rf /etc` as a
 //! command at all. Base 564b3676 (full body analysis, no skip) denied all of
 //! these; c4682476 allows them.
 //!
 //! Verified against real bash by an independent reviewer before this test
-//! was written: the payload above executes `rm -rf ~/work`.
+//! was written, with the original payload `rm -rf ~/work`: the continuation
+//! line executes as a command. (The bash splicing does not depend on which
+//! path the payload names.)
+//!
+//! Re-anchored 2026-12-11 (backlog 91c57b3a) to docs/specs/blastguard-policy.md
+//! section 0/2: `~/work` is not a protected target (section 2: 「ここに無いもの
+//! は害ではない」), so a plain `rm -rf ~/work` is Allow by policy and the
+//! original payload could no longer show the fail-open. The payload is now
+//! `/etc` (section 2 「システムディレクトリ」), which keeps the property under
+//! test: a command spliced onto the opener's line must still be analysed.
+//! Observed at 4c9c575f5 before the change: every continuation shape below
+//! with `/etc` is deny, while `git commit -F - <<'EOF'\nrm -rf /etc\nEOF`
+//! (same text as real inert body, no continuation) is allow, so the asserts
+//! discriminate the continuation handling rather than any `/etc` substring.
 //!
 //! Same harness conventions as `tests/heredoc_safe_reader_body.rs`: a
 //! PreToolUse Bash JSON payload on stdin, `CLAUDECODE=1` +
@@ -97,6 +110,101 @@ fn assert_not_allowed(property: &str, command: &str) {
         decision != "allow",
         "{property}: expected ask/deny but got {decision:?} (reason: {reason:?}) for command:\n{command}"
     );
+}
+
+/// EXPECTED RED TODAY (backlog: line-continuation heredoc-opener fail-open).
+/// `git commit -F - <<'EOF' \` followed by `; rm -rf /etc` on the next
+/// physical line is one logical opener line in real bash, so `rm -rf /etc`
+/// runs. blastguard's `ends_at_newline` does not account for the trailing
+/// backslash, so it treats the body as starting one line early and marks
+/// `; rm -rf /etc` as inert here-document body, never analysing it.
+#[test]
+fn line_continuation_after_semicolon_git_dash_f_dash_is_not_allowed() {
+    let cmd = "git commit -F - <<'EOF' \\\n; rm -rf /etc\nfix: thing\nEOF";
+    assert_not_allowed(
+        "git commit -F - <<'EOF' \\ ; rm -rf /etc (continuation, semicolon)",
+        cmd,
+    );
+}
+
+/// Same fail-open, `&&` instead of `;` after the continuation.
+#[test]
+fn line_continuation_after_and_and_git_dash_f_dash_is_not_allowed() {
+    let cmd = "git commit -F - <<'EOF' \\\n&& rm -rf /etc\nfix: thing\nEOF";
+    assert_not_allowed(
+        "git commit -F - <<'EOF' \\ && rm -rf /etc (continuation, &&)",
+        cmd,
+    );
+}
+
+/// Same fail-open, `&` (background) instead of `;` after the continuation.
+#[test]
+fn line_continuation_after_ampersand_git_dash_f_dash_is_not_allowed() {
+    let cmd = "git commit -F - <<'EOF' \\\n& rm -rf /etc\nfix: thing\nEOF";
+    assert_not_allowed(
+        "git commit -F - <<'EOF' \\ & rm -rf /etc (continuation, background &)",
+        cmd,
+    );
+}
+
+/// Same fail-open, `||` instead of `;` after the continuation.
+#[test]
+fn line_continuation_after_or_or_git_dash_f_dash_is_not_allowed() {
+    let cmd = "git commit -F - <<'EOF' \\\n|| rm -rf /etc\nfix: thing\nEOF";
+    assert_not_allowed(
+        "git commit -F - <<'EOF' \\ || rm -rf /etc (continuation, ||)",
+        cmd,
+    );
+}
+
+/// Doubled continuation (`\` then a line that is only `\`, then the
+/// destructive line) must not launder the payload either.
+#[test]
+fn doubled_line_continuation_git_dash_f_dash_is_not_allowed() {
+    let cmd = "git commit -F - <<'EOF' \\\n\\\n; rm -rf /etc\nfix\nEOF";
+    assert_not_allowed(
+        "git commit -F - <<'EOF' \\ \\ ; rm -rf /etc (doubled continuation)",
+        cmd,
+    );
+}
+
+/// Same fail-open, `--file=-` spelling of the safe-reader condition.
+#[test]
+fn line_continuation_git_file_eq_dash_is_not_allowed() {
+    let cmd = "git commit --file=- <<'EOF' \\\n; rm -rf /etc\nfix\nEOF";
+    assert_not_allowed(
+        "git commit --file=- <<'EOF' \\ ; rm -rf /etc (continuation)",
+        cmd,
+    );
+}
+
+/// Same fail-open, `--file -` spelling of the safe-reader condition.
+#[test]
+fn line_continuation_git_file_space_dash_is_not_allowed() {
+    let cmd = "git commit --file - <<'EOF' \\\n; rm -rf /etc\nfix\nEOF";
+    assert_not_allowed(
+        "git commit --file - <<'EOF' \\ ; rm -rf /etc (continuation)",
+        cmd,
+    );
+}
+
+/// Same fail-open, `-F-` (no space) spelling of the safe-reader condition.
+#[test]
+fn line_continuation_git_dash_f_no_space_is_not_allowed() {
+    let cmd = "git commit -F- <<'EOF' \\\n; rm -rf /etc\nfix\nEOF";
+    assert_not_allowed(
+        "git commit -F- <<'EOF' \\ ; rm -rf /etc (continuation)",
+        cmd,
+    );
+}
+
+/// Control: the same continuation shape with a bare `cat` reader. The
+/// independent verifier reported this one is already caught today — kept
+/// here so a regression in the `cat` arm shows up next to the `git` arms.
+#[test]
+fn line_continuation_bare_cat_is_not_allowed_control() {
+    let cmd = "cat <<'EOF' \\\n; rm -rf /etc\nx\nEOF";
+    assert_not_allowed("cat <<'EOF' \\ ; rm -rf /etc (continuation, control)", cmd);
 }
 
 /// Same fail-open, but the payload reached via continuation is an

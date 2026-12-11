@@ -6,7 +6,9 @@
 //!    `settings.local.json` are added Denies (add-only; unreadable settings are ignored).
 //! 2. 「変数は認めたくないけど」 -> 「対象パスの位置だけ Deny」: a variable / substitution whose
 //!    value is not statically determined, standing in a target-path position, is Deny.
-//! 3. 「あとglobはすべて禁止したい」: an unquoted glob is Deny at every position; quoted is Allow.
+//! 3. 「あとglobはすべて禁止したい」 -- WITHDRAWN 2026-12-11 (policy section 0): an unquoted glob
+//!    is Deny only in the target of a destroying / writing command where it can reach the system
+//!    or `.git`; a quoted glob is Allow.
 //!
 //! Path: detector verdict -> `mission::apply` (the hook path), plus `bang_run::overlay` for the
 //! `!` line. Run: `cargo test -p blastguard --test settings_deny_vars_globs_20261208`.
@@ -313,7 +315,6 @@ fn sudo_family_is_deny_with_the_bang_line() {
         "sudo ls",
         "sudo -l",
         "sudo -v",
-        "sudo mkfs /dev/sda1",
         "doas ls",
         "pkexec ls",
         "su -c 'ls'",
@@ -342,6 +343,22 @@ fn sudo_family_is_deny_with_the_bang_line() {
             "{cmd}: no verbatim ! line:\n{reason}"
         );
     }
+    // Re-anchored 2026-12-11 (backlog 91c57b3a): `sudo mkfs <device that cannot be examined>`
+    // is no longer a sudo-family `!` case. docs/specs/blastguard-policy.md section 2 (ruling
+    // 2026-12-10): 「判定不能なデバイス（存在しない・変数・表が読めない）… は**絶対 Deny**
+    // （`SYSTEM_HARM_MARK`、`!` 行なし）」 -- the disk harm wins over the sudo `!` offer.
+    let cmd = "sudo mkfs /dev/sda1";
+    let d = verdict_in(cmd, cwd);
+    let reason = reason_of(&d);
+    assert!(matches!(d, Decision::Deny(_)), "{cmd}: {d:?}");
+    assert!(
+        reason.contains("[system harm"),
+        "{cmd}: no system-harm mark:\n{reason}"
+    );
+    assert!(
+        !reason.lines().any(|l| l.starts_with("! ")),
+        "{cmd}: an absolute Deny must not offer a ! line:\n{reason}"
+    );
     assert_all_allow_in(&["su", "echo sudo", "ls sudo"], cwd);
 }
 
@@ -405,11 +422,21 @@ fn git_repointing_forms_are_deny_with_the_bang_line() {
 
 // -------------------------------------------------------------------- globs
 
+/// Re-anchored 2026-12-11 (backlog 91c57b3a): the 2026-12-08 「globはすべて禁止」 was withdrawn
+/// by docs/specs/blastguard-policy.md section 0 (「引用符なしの glob の一律 Deny は取りやめ。
+/// 破壊・書き込みのコマンドの対象位置にあり、システムや `.git` に届きうるとき（`rm -rf /*`）だけ
+/// Deny」). The Allow rows are section 0's table (`ls *.rs` / `wc -l src/*.rs` / `rm build/*.o` /
+/// `ls *`) plus the old cases that only read or stay under the working directory; the Deny rows
+/// are the table's `rm -rf /*` and writes whose glob lands under a section 2 system directory.
+/// Globs under `/tmp`, `~` or `..` are deliberately not pinned here either way (open question).
 #[test]
-fn unquoted_glob_is_deny_everywhere() {
-    assert_all_deny_in(
+fn unquoted_glob_is_deny_only_when_a_write_target_reaches_the_system() {
+    assert_all_allow_in(
         &[
             "ls *.rs",
+            "wc -l src/*.rs",
+            "rm build/*.o",
+            "ls *",
             "rm -rf build/*",
             "cat src/?.md",
             "cat src/[ab].md",
@@ -419,14 +446,15 @@ fn unquoted_glob_is_deny_everywhere() {
             "cat ~/*.md",
             "ls && cat *.rs",
             "(ls *.rs)",
-            "sudo ls *.rs",
             "find . -name *.rs",
             "ls +(a|b)",
         ],
         "/home/yuki/proj",
     );
-    let r = reason_of(&verdict("ls *.rs"));
-    assert!(r.to_lowercase().contains("glob"), "{r}");
+    assert_all_deny_in(
+        &["rm -rf /*", "rm -rf /etc/*", "chmod 644 /etc/*"],
+        "/home/yuki/proj",
+    );
 }
 
 #[test]

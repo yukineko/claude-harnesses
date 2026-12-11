@@ -310,7 +310,7 @@ classify は state を書くので、批准前は gate が拒否する。
 - 登録済み target のディレクトリが削除されると、`fde status <root>` は exit 1 で stderr に `gone` と出し、
   gate はその元の場所(パス・cwd・root を含む Bash)を `gone` / `fde forget` を理由に拒否する。全語を解決できる
   無関係な作業は止めないが、gate が解決できない語(`$`・バッククォート・グロブ・`{`・`~user`・閉じていない引用符)
-  を含む Bash は、元の場所を避けていると示せないので拒否し、理由に `! fde forget <root>` を出す(2026-11-04 の
+  を含む Bash は、元の場所を避けていると示せないので拒否し、理由に Ask 承認経路(`fde forget --by-ask`)を出す(2026-11-04 の
   ユーザー裁定)。
 - そのときは、証跡ゼロ・同一プロジェクトなら `fde forget <root>` を直接実行する。証跡あり・別プロジェクトなら
   AskUserQuestion で聞く(質問文に `[fde-forget <state_key>]` を含め、選択肢は `削除する` / `残す`)。回答が

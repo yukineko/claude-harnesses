@@ -1,7 +1,8 @@
 //! PreToolUse gate: deny edits to registered targets that are not ratified,
 //! edits at the former path of a registered target that is gone (only when
 //! that target belongs to the call's own repo, see step 5), and the
-//! human-only `fde forget`.
+//! unapproved `fde forget` (zero evidence: the model's own; otherwise a human
+//! Ask approval then `fde forget --by-ask`).
 //!
 //! # Decision
 //!
@@ -36,7 +37,7 @@
 //!    `fde ratify --delegated --verdict PATH` ([`is_allowed_delegated_ratify`])
 //!    is allowed against an unratified target whose `target.toml` says
 //!    `ratify = "delegated-reversible"`; the command re-checks every condition.
-//! 3. `fde forget` is human-only (like `fde ratify`) **except** the N12
+//! 3. `fde forget` is denied to the model **except** the N12
 //!    self-forget: exactly `fde forget` / `fde forget WORD` ([`parse_self_forget`]:
 //!    one optional safe word; no chain, redirect, quote, substitution or extra
 //!    argument) is allowed when [`ratify::self_forget_allowed`] is *determined*
@@ -85,7 +86,8 @@
 //!      brace, `~user`, `~` with `HOME` unset, a dangling backslash, an
 //!      unterminated quote; user ruling 2026-11-04), makes the call
 //!      `Undetermined` (deny) for the gone target, with a reason naming the
-//!      word and asking the human to run `! fde forget <root>`: the gate cannot
+//!      word and guiding removal by Ask approval (`[fde-forget <state_key>]` ->
+//!      `削除する` -> `fde forget --by-ask`; no bang command): the gate cannot
 //!      show the call avoids the former path. The step-6
 //!      `fde status|report|begin` exception applies to the `Violation` only.
 //!    * any other stat error — `Undetermined` (deny), whatever the call
@@ -166,8 +168,8 @@
 //!    * Exception (user ruling 2026-11-03), Bash only: a Bash call that
 //!      touches a target whose status is `Unratified` is not a violation when
 //!      its command is an exact single `fde status|report|begin` invocation
-//!      ([`is_allowed_fde_invocation`]). `fde ratify` stays human-only and
-//!      denied. The same exception covers exactly one
+//!      ([`is_allowed_fde_invocation`]). plain `fde ratify` stays denied (ratification is an
+//!      Ask approval then `fde ratify --by-ask`). The same exception covers exactly one
 //!      `hostaudit deps scan <target> [--json]` ([`is_allowed_hostaudit_deps_scan`]):
 //!      no redirect, chain or extra argument. The exception does not apply to a target whose status is
 //!      `Undetermined` (still `Undetermined`, i.e. deny — the gate does not
@@ -815,7 +817,7 @@ pub fn is_allowed_fde_invocation(command: &str) -> bool {
         // User ruling 2026-12-11 (Ask is enough): `fde ratify --by-ask
         // [TARGET]` ratifies only on a human Ask approval recorded by the
         // PostToolUse hook, so the model may run it. Plain `fde ratify`
-        // stays human-only.
+        // stays denied (plain `fde ratify` is not the model's).
         Some("ratify") => {
             if words.next() != Some("--by-ask") {
                 return false;
@@ -881,7 +883,7 @@ pub(crate) fn lenient_words(command: &str) -> Vec<String> {
         .collect()
 }
 
-/// Whether `command` invokes `fde forget` (step 3, human-only): among its
+/// Whether `command` invokes `fde forget` (step 3: denied unless evidence-free or an Ask-approved `--by-ask`): among its
 /// [`lenient_words`], a word that is `fde` or ends with `/fde` is immediately
 /// followed by the word `forget`. Merely mentioning both words apart (an
 /// `echo`, a commit message) is not an invocation.
@@ -918,7 +920,7 @@ pub fn parse_self_forget(command: &str) -> Option<Option<String>> {
 /// Judge a Bash `fde forget` (step 3). `None` = allowed: the form is exactly
 /// `fde forget [WORD]` and [`ratify::self_forget_allowed`] is *determined*
 /// true for the target it names (unratified, zero evidence, same project).
-/// `Some(verdict)` = deny, with the human-only reason; every undetermined
+/// `Some(verdict)` = deny, with the Ask-approval guidance; every undetermined
 /// part (unresolvable target, unregistered root, unreadable state, a
 /// registration lacking `registered_from`) denies.
 fn self_forget_verdict(
@@ -1330,8 +1332,12 @@ fn evaluate_with(req: Request, state: &Path) -> Verdict {
                             verdicts.push(Verdict::violation(format!(
                                 "{hit}: registered target {root} is gone (its directory no \
                                  longer exists) but its fde state remains; nothing may be \
-                                 created there until the human runs `fde forget {root}` \
-                                 (human-only: ask them to run `! fde forget {root}`)",
+                                 created there until its registration is removed: ask the \
+                                 human with AskUserQuestion (put the marker \
+                                 `[fde-forget {key}]` in the question text, options `削除する` \
+                                 / `残す`), and after the answer `削除する` run \
+                                 `fde forget --by-ask {root}`",
+                                key = t.state_key,
                                 root = t.root.display()
                             )));
                         }
@@ -1340,8 +1346,11 @@ fn evaluate_with(req: Request, state: &Path) -> Verdict {
                         verdicts.push(Verdict::undetermined(format!(
                             "{why}; registered target {root} is gone (its directory no longer \
                          exists) and the gate cannot tell whether the call reaches its former \
-                         path; until its state is dropped (human-only), ask the human to run \
-                         `! fde forget {root}`",
+                         path; until its registration is removed: ask the human with \
+                         AskUserQuestion (marker `[fde-forget {key}]` in the question text, \
+                         options `削除する` / `残す`), and after the answer `削除する` run \
+                         `fde forget --by-ask {root}`",
+                            key = t.state_key,
                             root = t.root.display()
                         )))
                     }
@@ -1390,7 +1399,7 @@ fn evaluate_with(req: Request, state: &Path) -> Verdict {
                 "{hit}: registered target {} is not ratified ({reason}); \
                  its spec must be ratified first: ask the human with AskUserQuestion \
                  (question carrying `[fde-ratify <state_key> <spec sha256>]`, option `批准する`) \
-                 and then run `fde ratify --by-ask` alone (plain `fde ratify` is human-only)",
+                 and then run `fde ratify --by-ask` alone (plain `fde ratify` is denied to the model)",
                 t.root.display()
             )),
             Err(why) => Verdict::undetermined(format!(
@@ -1497,6 +1506,16 @@ fn state_dir_guard(req: &Request, state: &Path) -> Option<Verdict> {
         spelled: vec![state.to_path_buf()],
     };
     match touches(&checked, &area, &LinkScan::default()) {
+        // Reading the state dir is allowed (user ruling 2026-12-11): a Bash command shown
+        // read-only by `read_only_command` and not running inside the state dir. Anything
+        // undetermined stays denied.
+        Touch::Hit(_)
+            if matches!(&checked, Checked::Bash { cwd, command, .. }
+                if !cwd.starts_with(&area.canonical[0])
+                    && crate::bashwords::read_only_command(command)) =>
+        {
+            None
+        }
         Touch::Hit(hit) => Some(Verdict::violation(format!(
             "{hit}: the fde state directory {} is not writable by the model (it holds the \
              target config `target.toml`, the ratification, the verdict copy and the evidence \

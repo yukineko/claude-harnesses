@@ -208,8 +208,7 @@ fde は agent を起動しない(仮定 A5)。phase / class / action を出す�
   置換・引用符・環境変数の前置・パス指定の `fde`・ラッパーはすべて deny)。`fde ratify` は人間専用で、
   未批准の間は deny のまま。同じ条件(許可リスト文字のみ・単独呼び出し)で、**ちょうど**
   `hostaudit deps scan <target> [--json]` も allow する(リダイレクト・連結・追加引数・`hostaudit digest` は deny)。
-  人間が承認したら、人間自身が Claude Code のプロンプトで `! fde ratify [TARGET]`
-  または自分の端末で実行する。状態が判定不能な target、Edit 系ツールにはこの例外は適用されない。
+  人間が AskUserQuestion で承認したら `fde ratify --by-ask [TARGET]` で批准する(`! fde ratify` を打たせない。2026-12-11 裁定)。状態が判定不能な target、Edit 系ツールにはこの例外は適用されない。
 - **state dir はモデルから書けない**(委任設定 `target.toml` の保護。`target` が登録されているかを問わず先に判定する):
   Edit / Write / MultiEdit / NotebookEdit の正規化パスが state dir の中、または Bash の cwd・語が state dir の中を指す・
   state dir のパスを含む、を deny する(Bash は読み書きを区別できないので読み取りも deny)。限界: `$VAR` や置換など
@@ -230,8 +229,7 @@ fde は agent を起動しない(仮定 A5)。phase / class / action を出す�
   なる(上の `fde status|report|begin` の例外はここでも効く)。さらに、**解決できない語**(上記: `$`・バッククォート・
   安全でないグロブ(`..`・絶対パス・`~`・`=` を含む、またはドット始まりのグロブ成分を持つもの)・`{`・`~user`・`HOME` 未設定の `~`・孤立したバックスラッシュ・閉じていない引用符)を含む Bash、
   および語のパスの正規化が `NotFound` 以外のエラーで失敗した Bash は、元の場所を避けていると示せないので判定不能
-  (deny)とし、理由に語と `! fde forget <root>` を含める(2026-11-04 のユーザー裁定)。人間が `fde forget <root>`
-  を実行すると解除される。
+  (deny)とし、理由に語と Ask 承認経路(`[fde-forget <state_key>]`・`削除する` → `fde forget --by-ask`)を含める(2026-11-04 のユーザー裁定)。bang コマンドは案内しない。
   root の stat が `NotFound` 以外のエラー(権限など)で失敗したら判定不能として、何に触れる呼び出しでも deny する。
 - 空・壊れた payload、読めない state、壊れた登録(`fde forget` で消すまで)、matcher 外のツール(登録 target が
   ある場合)、panic はすべて deny。
@@ -378,8 +376,8 @@ state dir は環境変数 `FDE_STATE_DIR`(設定済みかつ空でない場合)�
   deny され続け、`fde status <root>` は 1(`gone`)を返す。state dir を消すのは人間の `fde forget <root>` で、
   モデルには許されない。消えた target がある間は、解決できない語(`$`・安全でないグロブなど)を含む Bash と、語のパスの
   正規化が `NotFound` 以外のエラー(例: 通常ファイル `notes.txt` に対する `notes.txt/x`)で失敗した Bash は、元の
-  場所を避けていると示せないので判定不能(deny。理由に語と `! fde forget <root>` を含める。2026-11-04 のユーザー
-  裁定)。無関係な作業でも `$` 等を使うと止まるので、人間に `! fde forget <root>` を頼む。元の root を指す dangling な symlink 経由の語(`link/x`、`link -> <消えた root>`)は、symlink の先が
+  場所を避けていると示せないので判定不能(deny。理由に語と Ask 承認経路を含める。2026-11-04 のユーザー
+  裁定)。無関係な作業でも `$` 等を使うと止まるので、`fde forget --by-ask` を Ask 承認で通す。元の root を指す dangling な symlink 経由の語(`link/x`、`link -> <消えた root>`)は、symlink の先が
   存在しないので辿れず検出しない。
 - **壊れた登録**(読めない・パースできない `registration.json` など)がある間は、gate はすべてを deny する。
   Ask `削除する` のあと `fde forget --by-ask [TARGET]` で消すまで解除されない。

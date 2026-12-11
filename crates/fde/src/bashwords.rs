@@ -459,6 +459,59 @@ fn segment_writes(words: &[Word]) -> std::collections::HashMap<usize, bool> {
     out
 }
 
+/// Commands that only read their file arguments (an allowlist deliberately
+/// smaller than "not in [`WRITERS`]": `sed` / `awk` can write, so they are
+/// absent).
+const READERS: &[&str] = &[
+    "ls",
+    "cat",
+    "head",
+    "tail",
+    "wc",
+    "stat",
+    "file",
+    "du",
+    "grep",
+    "diff",
+    "cmp",
+    "readlink",
+    "realpath",
+    "md5sum",
+    "sha256sum",
+];
+
+/// Whether `command` can be shown to write nothing: it lexes, has no
+/// expansion / glob / output redirect, and every simple command is a
+/// [`READERS`] name that [`segment_writes`] does not classify as
+/// write-capable. Anything undetermined (unterminated quote, a segment with
+/// no command word, an unknown command) is `false`, i.e. not read-only.
+pub fn read_only_command(command: &str) -> bool {
+    let Ok(words) = lex(command) else {
+        return false;
+    };
+    if words.is_empty()
+        || words
+            .iter()
+            .any(|w| w.expansion.is_some() || w.glob || w.redir == Redir::Out)
+    {
+        return false;
+    }
+    let writes = segment_writes(&words);
+    let literal = |w: &Word| w.chars.iter().map(|&(c, _)| c).collect::<String>();
+    let mut seg_first: std::collections::BTreeMap<usize, &Word> = Default::default();
+    for w in words.iter().filter(|w| w.redir == Redir::None) {
+        seg_first.entry(w.seg).or_insert(w);
+    }
+    if words.iter().any(|w| !seg_first.contains_key(&w.seg)) {
+        return false;
+    }
+    seg_first.iter().all(|(seg, w)| {
+        let lit = literal(w);
+        let name = lit.rsplit('/').next().unwrap_or("");
+        writes.get(seg) == Some(&false) && READERS.contains(&name)
+    })
+}
+
 /// Split `command` into words. `Err(partial)` on an unterminated quote, with
 /// the text from the start of the unterminated word to the end.
 fn lex(command: &str) -> Result<Vec<Word>, String> {

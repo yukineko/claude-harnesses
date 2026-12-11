@@ -28,7 +28,7 @@
 //! verdict as `ratify-verdict.json`. A human [`ratify`] writes no `delegated`
 //! record and removes a stale verdict copy.
 //!
-//! [`forget`] (`fde forget`, human-only — the gate denies it to the model)
+//! [`forget`] (`fde forget`; the gate denies it to the model unless evidence-free or Ask-approved via `--by-ask`)
 //! removes the whole per-target directory, evidence included, without parsing
 //! anything in it; it is the only way out for a corrupt registration and for
 //! a registered target whose root was deleted ("gone"). [`registered_at`]
@@ -122,7 +122,7 @@ struct Registration {
     /// Canonical git top-level of the cwd of `fde begin` (N12): the project
     /// that registered the target. Absent (older fde, or begin ran outside a
     /// git work tree) means the project cannot be determined, so the gate
-    /// never lets the model forget the registration (human-only).
+    /// never lets the model forget it on its own (an Ask approval is required).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     registered_from: Option<PathBuf>,
     /// Why `registered_from` is absent when begin could not determine the

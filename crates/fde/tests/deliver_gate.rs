@@ -146,7 +146,7 @@ fn consent_is_void_after_re_ratification() {
 #[test]
 fn consent_is_void_after_a_new_ledger_record() {
     consent_then_invalidate("new ledger record", &|fx| {
-        fx.append(&[pass("R1", "extra check")])
+        fx.append(&[red("R1", "extra check"), green("R1", "extra check")])
     });
 }
 

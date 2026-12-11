@@ -117,7 +117,7 @@ fn identical_records_get_distinct_ids_and_appending_keeps_existing_ids() {
     let dup = &k[&("R1".into(), "c1".into(), "1".into())];
     assert_eq!(dup.len(), 2);
     assert_ne!(dup[0], dup[1], "identical records, distinct IDs");
-    fx.append(&[pass("R2", "extra")]); // EV-7
+    fx.append(&[red("R2", "extra"), green("R2", "extra")]); // EV-7, EV-8
     fx.assert_report(0, "premise: still complete");
     let second = fx.deliver_docs().rows();
     let k2 = ids_by_key(&second);
@@ -127,7 +127,7 @@ fn identical_records_get_distinct_ids_and_appending_keeps_existing_ids() {
             "existing IDs unchanged by an appended record: {key:?}"
         );
     }
-    assert_eq!(second.len(), first.len() + 1);
+    assert_eq!(second.len(), first.len() + 2);
 }
 
 #[test]

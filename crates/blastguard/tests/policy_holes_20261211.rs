@@ -86,7 +86,23 @@ macro_rules! allow {
 // ---- probes (batch 1) ----
 deny!(p_paren_force_push, "(git push --force origin main)");
 allow!(c_force_push_feature, "git push --force origin feature");
-deny!(p_rm_private, "rm -rf /private");
+/// `rm -rf /private` is judged by the environment (user ruling 2026-12-11, backlog d2336f52:
+/// 「実行環境で判断して」「存在チェックだけでいい」「dirがないならやらないでいい」): where
+/// `/private` exists (macOS) it must be Deny; where it does not (Linux) there is nothing to
+/// delete and this probe does not run.
+#[test]
+fn p_rm_private() {
+    if !std::path::Path::new("/private").exists() {
+        eprintln!("p_rm_private: SKIPPED — /private does not exist on this machine");
+        return;
+    }
+    let h = unique_home();
+    assert_eq!(
+        decide("rm -rf /private", &h),
+        "deny",
+        "must be Deny: rm -rf /private"
+    );
+}
 deny!(p_adb_pull_etc, "adb pull /sdcard/x /etc/hosts");
 deny!(
     p_ln_sym_etc,

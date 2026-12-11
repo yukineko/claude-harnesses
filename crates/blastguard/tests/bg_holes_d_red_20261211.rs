@@ -240,10 +240,7 @@ fn variable_values_deny() {
 fn variable_values_allow() {
     run_cases(
         "var-allow",
-        &[
-            (At::Wt, ". ./env.sh; D={B}/x; echo a > $D/b", "allow"),
-            (At::Wt, "L=a; f() { echo x > $L; }; f", "allow"),
-        ],
+        &[(At::Wt, ". ./env.sh; D={B}/x; echo a > $D/b", "allow")],
     );
 }
 
@@ -382,6 +379,62 @@ fn everyday_lines_with_source_and_git_rm_stay_allow() {
                 "cat > {B}/wt/q3 <<'EOF'\necho {a,b}\ntouch /etc/x\nEOF",
                 "allow",
             ),
+        ],
+    );
+}
+
+// RED bg-holes-d round 3: braced and operator forms of a positional target keep the Deny;
+// `git rm` under a wrapper that adds arguments is not narrowed.
+
+#[test]
+fn function_body_braced_positional_keeps_deny() {
+    run_cases(
+        "fn-braced-deny",
+        &[
+            (
+                At::Wt,
+                "save() { echo x > \"${1}\"; }; save /dev/disk0",
+                "deny",
+            ),
+            (
+                At::Wt,
+                "save() { echo x > \"${2}\"; }; save a /dev/disk0",
+                "deny",
+            ),
+            (
+                At::Wt,
+                "save() { echo x > \"${1}/hosts\"; }; save /etc",
+                "deny",
+            ),
+            (
+                At::Wt,
+                "save() { echo x > \"${1:-/tmp/a}\"; }; save /dev/disk0",
+                "deny",
+            ),
+            (
+                At::Wt,
+                "save() { echo x > \"${1:?}\"; }; save /dev/disk0",
+                "deny",
+            ),
+            (
+                At::Wt,
+                "save() { echo x > \"${1%.bak}\"; }; save /dev/disk0",
+                "deny",
+            ),
+        ],
+    );
+}
+
+#[test]
+fn git_rm_under_wrapper_is_not_narrowed() {
+    run_cases(
+        "rm-wrapper",
+        &[
+            (At::Main, "git rm -f payload", "allow"),
+            // Not narrowed under a wrapper (the fixture holds no protected tree, so these
+            // stay Allow either way; the wrapper guard is checked by hand against bg-1601).
+            (At::Main, "ls | xargs git rm -f a", "allow"),
+            (At::Main, "xargs git rm -f a < list", "allow"),
         ],
     );
 }

@@ -130,13 +130,15 @@ impl Target {
 
 /// The git environment variables of the command's env prefix that move where
 /// git writes.
-#[derive(Default)]
+#[derive(Default, Clone)]
 struct GitEnv {
     git_dir: Option<String>,
     work_tree: Option<String>,
     /// The directory git runs in (moved by `-C`), when it can be placed; set by
     /// the caller, not by the env prefix.
     cwd: Option<std::path::PathBuf>,
+    /// `git` is its segment's plain command word (no wrapper adding arguments); set by the caller.
+    plain: bool,
 }
 
 fn git_env(words: &[&str]) -> GitEnv {
@@ -619,6 +621,7 @@ fn path_is_tracked(cwd: &std::path::Path, p: &str, rev: Option<&str>) -> Determi
 /// Without `--`, the first word is the tree-ish when it resolves as a commit
 /// and more words follow (git's own rule); unresolvable is undetermined.
 fn explicit_file_operands(
+    plain: bool,
     sub: &str,
     args: &[&str],
     cwd: Option<&std::path::Path>,
@@ -628,7 +631,10 @@ fn explicit_file_operands(
 ) -> Option<Vec<String>> {
     let cwd = cwd?;
     if sub == "rm" {
-        return super::git_rm::rm_named_files(args, cwd, named_files);
+        // Plain command only: a wrapper (`xargs`, ...) adds files.
+        return plain
+            .then(|| super::git_rm::rm_named_files(args, cwd, named_files))
+            .flatten();
     }
     if sub != "checkout" && sub != "restore" {
         return None;
@@ -1007,6 +1013,7 @@ fn git_write_targets(
         let mut named_dirs: Vec<(String, Option<String>)> = Vec::new();
         let mut named_files: Vec<String> = Vec::new();
         let narrowed = explicit_file_operands(
+            env.plain,
             sub,
             args,
             env.cwd.as_deref(),
@@ -1675,16 +1682,17 @@ pub(in crate::detect) fn git_write_target_verdict(
     globals: &[&str],
     sub: &str,
     args: &[&str],
+    plain: bool,
 ) -> Decision {
-    let variants = repeated_option_variants(globals);
+    let variants = super::git_variants::repeated_option_variants(globals);
     if variants.len() <= 1 {
-        return git_write_target_verdict_one(ctx, env, globals, sub, args);
+        return git_write_target_verdict_one(ctx, env, globals, sub, args, plain);
     }
     let verdicts: Vec<Decision> = variants
         .iter()
         .map(|v| {
             let refs: Vec<&str> = v.iter().map(String::as_str).collect();
-            git_write_target_verdict_one(ctx, env, &refs, sub, args)
+            git_write_target_verdict_one(ctx, env, &refs, sub, args, plain)
         })
         .collect();
     // Most restrictive: system-harm Deny, Deny, Ask, else Allow.
@@ -1699,68 +1707,13 @@ pub(in crate::detect) fn git_write_target_verdict(
     }
 }
 
-/// Global options git takes once, with the last occurrence winning (data).
-const SINGLE_VALUE_GLOBALS: &[&str] = &["--work-tree", "--git-dir"];
-
-/// One variant of `globals` per occurrence of each repeated
-/// [`SINGLE_VALUE_GLOBALS`] option, keeping only that occurrence of it; the
-/// single variant `globals` when nothing is repeated.
-fn repeated_option_variants(globals: &[&str]) -> Vec<Vec<String>> {
-    // (option, start, len) of every occurrence.
-    let mut spans: Vec<(&str, usize, usize)> = Vec::new();
-    let mut i = 0;
-    while i < globals.len() {
-        let g = globals[i];
-        let hit = SINGLE_VALUE_GLOBALS
-            .iter()
-            .find(|o| g == **o || g.strip_prefix(**o).is_some_and(|r| r.starts_with('=')));
-        let len = match hit {
-            Some(o) if g == *o => 2,
-            _ => 1,
-        };
-        let len = len.min(globals.len() - i);
-        if let Some(o) = hit {
-            spans.push((o, i, len));
-        } else if matches!(g, "-C" | "-c" | "--namespace") {
-            i += 2;
-            continue;
-        }
-        i += len;
-    }
-    let mut out: Vec<Vec<String>> = Vec::new();
-    for opt in SINGLE_VALUE_GLOBALS {
-        let occ: Vec<&(&str, usize, usize)> = spans.iter().filter(|s| s.0 == *opt).collect();
-        if occ.len() < 2 {
-            continue;
-        }
-        for keep in &occ {
-            let mut v: Vec<String> = Vec::new();
-            let mut at = 0;
-            while at < globals.len() {
-                if let Some(s) = occ.iter().find(|s| s.1 == at) {
-                    if s.1 != keep.1 {
-                        at += s.2;
-                        continue;
-                    }
-                }
-                v.push(globals[at].to_string());
-                at += 1;
-            }
-            out.push(v);
-        }
-    }
-    if out.is_empty() {
-        out.push(globals.iter().map(|g| (*g).to_string()).collect());
-    }
-    out
-}
-
 fn git_write_target_verdict_one(
     ctx: &Ctx<'_>,
     env: &[&str],
     globals: &[&str],
     sub: &str,
     args: &[&str],
+    plain: bool,
 ) -> Decision {
     let env_words = env;
     let env = git_env(env);
@@ -1781,6 +1734,7 @@ fn git_write_target_verdict_one(
     };
     let env = GitEnv {
         cwd: cwd_dir,
+        plain,
         ..env
     };
     let alias = match unmodelled::resolve_alias(globals, sub, args, &cfg.aliases) {
@@ -1801,9 +1755,13 @@ fn git_write_target_verdict_one(
     );
     if let Some((verb, verb_args)) = alias {
         let verb_args: Vec<&str> = verb_args.iter().map(String::as_str).collect();
+        let alias_env = GitEnv {
+            plain: false,
+            ..env.clone()
+        };
         targets.extend(git_write_targets(
             globals,
-            &env,
+            &alias_env,
             explicit_work_tree,
             &verb,
             &verb_args,

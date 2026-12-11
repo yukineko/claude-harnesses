@@ -54,3 +54,12 @@ pub(super) fn rm_named_files(
     named_files.extend(files.iter().cloned());
     Some(files)
 }
+
+/// True when the segment's command word (after `NAME=value` assignments) is `git` itself: no
+/// `xargs`, `parallel`, `env`, `time`, `sudo` or other word in front that may add arguments or
+/// run it elsewhere.
+pub(in crate::detect) fn segment_starts_with_git(seg: &str) -> bool {
+    seg.split_whitespace()
+        .find(|w| !w.contains('=') || w.starts_with('='))
+        .is_some_and(|w| w == "git")
+}

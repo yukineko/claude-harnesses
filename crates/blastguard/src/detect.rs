@@ -67,17 +67,6 @@ mod backtick_text;
 mod blast_tier;
 mod brace_words;
 
-/// True when the line defines functions and every call of them was inlined at its call site
-/// (`function_calls::function_call_reading` gave a text): the call-time reading then judged what
-/// each call runs, with the values at the call. `false` for a line with no call, a call it cannot
-/// inline (`"f"`, `\f`, `command f`) or a recursive one.
-pub fn function_calls_all_inlined(cmd: &str) -> bool {
-    matches!(
-        function_calls::function_call_reading(cmd),
-        shell_lex::ShellLexed::Text(_)
-    )
-}
-
 /// See [`brace_words::expand_plain_words`].
 pub fn expand_brace_line(cmd: &str) -> Option<String> {
     brace_words::expand_plain_words(cmd)

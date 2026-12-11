@@ -1,4 +1,5 @@
-pub(super) mod git_rm;
+pub(in crate::detect) mod git_rm;
+pub(super) mod git_variants;
 pub(super) mod write_targets;
 
 use super::protected_call::{system_entry_landing_block, system_landing_block};

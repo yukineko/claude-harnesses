@@ -245,10 +245,6 @@ pub struct PolicyCmd {
     pub write_targets: Vec<WordVal>,
     /// Names bound by prefix assignments (`GIT_DIR=x git status`, or `X=v` alone).
     pub assignment_names: Vec<String>,
-    /// The command is inside a function DEFINITION's body. Its variables are read at each call,
-    /// not where the body is written, so the body's own words say nothing about what a call
-    /// writes: the call-time reading (`function_calls`) judges what each call runs.
-    pub in_function_body: bool,
 }
 
 /// [`expand_command`] with write-redirect targets kept apart from read redirects. Same parse,
@@ -263,15 +259,11 @@ pub fn policy_commands(src: &str, env: &HookEnv) -> Result<Vec<PolicyCmd>, Expan
             || super::analyze_with_function_definitions(src),
         )
     });
-    let all_inlined = crate::detect::function_calls_all_inlined(src);
     match analysis {
         Analysis::Known(script) => Ok(script
             .commands
             .iter()
-            .enumerate()
-            .map(|(i, c)| PolicyCmd {
-                in_function_body: all_inlined
-                    && script.function_body_ranges.iter().any(|r| r.contains(&i)),
+            .map(|c| PolicyCmd {
                 argv: c.argv.iter().map(|w| word_val(&w.value)).collect(),
                 argv_raw: c.argv.iter().map(|w| w.raw.clone()).collect(),
                 assignment_names: c.assignments.iter().map(|(n, _)| n.clone()).collect(),

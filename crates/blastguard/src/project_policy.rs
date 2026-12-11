@@ -308,16 +308,15 @@ fn check_command(c: &PolicyCmd, env: &HookEnv, rows: &[Row], depth: usize) -> Op
     // 2. undetermined variable at a target path
     let real = views.last().copied().unwrap_or(&c.argv[..]);
     let raws = raw_of(c, real);
-    let target_vars = !(c.in_function_body && !body_target_is_positional(c, real, raws))
-        && (c.write_targets.iter().any(is_undetermined_var)
-            || target_words(real, raws).iter().any(|w| {
-                is_undetermined_var(w)
-                    && !real
-                        .iter()
-                        .position(|x| std::ptr::eq(x, *w))
-                        .and_then(|i| raws.get(i))
-                        .is_some_and(|r| is_fresh_temp_operand(w, r))
-            }));
+    let target_vars = c.write_targets.iter().any(is_undetermined_var)
+        || target_words(real, raws).iter().any(|w| {
+            is_undetermined_var(w)
+                && !real
+                    .iter()
+                    .position(|x| std::ptr::eq(x, *w))
+                    .and_then(|i| raws.get(i))
+                    .is_some_and(|r| is_fresh_temp_operand(w, r))
+        });
     if target_vars {
         let head = real.iter().find_map(known).unwrap_or("(command)");
         return Some(format!(
@@ -539,25 +538,6 @@ fn is_fresh_temp_operand(w: &WordVal, raw: &str) -> bool {
 }
 
 /// A word with no determined value that is not a glob / brace (those have their own rules).
-/// A word of a function body that is a positional parameter (`$1`, `$@`, `$#`): its value is the
-/// call's argument, which the call-time reading does not substitute, so the body's own undetermined
-/// target keeps its Deny.
-fn body_target_is_positional(c: &PolicyCmd, real: &[WordVal], raws: &[String]) -> bool {
-    let positional = |w: &WordVal| match w {
-        WordVal::Undetermined(gap) => {
-            let name = gap.reason().trim_start_matches('$');
-            let name: String = name
-                .chars()
-                .take_while(|ch| ch.is_ascii_alphanumeric() || *ch == '_' || "@*#?-!".contains(*ch))
-                .collect();
-            !name.is_empty()
-                && (name.chars().all(|ch| ch.is_ascii_digit()) || "@*#?-!".contains(&name[..1]))
-        }
-        _ => false,
-    };
-    c.write_targets.iter().any(positional) || target_words(real, raws).iter().any(|w| positional(w))
-}
-
 fn is_undetermined_var(w: &WordVal) -> bool {
     match w {
         WordVal::Known(_) => false,

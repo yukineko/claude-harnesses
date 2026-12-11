@@ -262,9 +262,16 @@ fn up_failure_nonzero_signal_and_spawn_failure_exit_2() {
         ("up killed by a signal", "kill -9 $$"),
         ("up command not found", "fde-no-such-command-xyz"),
     ] {
-        let (e, _t) = fx();
-        write_target_toml(&e, &env_toml(&[format!("up = \"{up}\"")]));
         for kind in ["red", "green", "pass"] {
+            let (e, _t) = fx();
+            // spec fde-n456 R1: env runs only after the evidence precondition. A
+            // GREEN needs a recorded RED (a PASS must have none), so seed the RED
+            // for green before the env is configured.
+            if kind == "green" {
+                assert_code(&ev(&e, "red", "R1"), 0, "seed RED without an [env]");
+                fs::remove_file(e.root().join("cmd-ran")).unwrap();
+            }
+            write_target_toml(&e, &env_toml(&[format!("up = \"{up}\"")]));
             assert_env_refused(&e, kind, &format!("{what} ({kind})"));
         }
     }

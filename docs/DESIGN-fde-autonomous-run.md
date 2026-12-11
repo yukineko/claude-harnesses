@@ -68,10 +68,10 @@ N3（小さく、判定の誤り）→ N1 → N2 → N4 → N5 → N6。各項�
 
 ## 実装後の残課題（2026-12-11、N1〜N6・N10・N12 を main に統合した時点。backlog 未起票）
 
-- **N4 の順序の逸脱**: env の up/ready を RED→GREEN の順序検査より**前**に実行している（spec `docs/specs/fde-n456.toml` R1 は検査後を要求）。`env_lifecycle` の 1 テストがこの順序を要求しており、テストと spec が食い違う。
-- **N10 の限界**: `$VAR`・置換・ブレースを含む語は、cwd が target の外なら target を指していても許可される。`bash_path_resolution` の 3 テストは cwd を target 内へ移して deny を保ったため、語のルールによる deny の検査力が落ちた。
-- **実 state dir の保護**: gate が解決できない Bash の語を判定していない。
+- **N4 の順序の逸脱**: 解消（2026-12-11 fde-residual。env を precondition の後へ移し、spec R1 に合わせた。`env_lifecycle` の 1 テストは旧順序を前提にしていたので spec に合わせて直した）。
+- **N10 の限界**: 解消（固定接頭辞が target に重なりうる語・書き込み系の先頭展開語は deny）。未追跡の例外: 展開の中身が `..`・絶対パスを含む場合、書き込み系一覧外のコマンド、`cd $X && ...`。
+- **実 state dir の保護**: 解消（N10 と同じ語判定を適用）。Edit/Write ツールの `$VAR` パスは未確認。
 - **`fde run next`** は PASS のみの要件を `red` と報告する（verify に合わせた）。テスト冒頭のコメントと一部食い違う。
 - **macOS の sandbox-exec 経路**は Linux では実行されず未確認（Mac で確認する）。
-- **N11（版ずれの検出）・N7・O レコード**は未着手。
+- **N11（版ずれの検出）**: 実装済み（`fde skew` / gate の `gate-seen.json` marker / `fde ratify --delegated` の事前検査。配備済み plugin の実体の確認は未着手）。**N7・O レコード**は未着手。
 - 新版 gate で `fde ratify --delegated` が通るかは未観測（新しいセッションで確認する）。

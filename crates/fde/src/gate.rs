@@ -121,8 +121,21 @@
 //!      answer is as above. When the cwd is canonical and outside the root,
 //!      an unresolvable word is scoped by kind ([`crate::bashwords::Unres`]):
 //!      `$` / backtick / brace / dangling-backslash / unterminated-quote words
-//!      (`Other`) are out of scope for that target (**limit**: such a word may
-//!      still point into the target; allowing it is the ruling, not a proof);
+//!      (`Other`) are judged by their fixed leading text (the text before the
+//!      first expansion; [`word_may_reach`]): denied (`Touch::Reach`, an
+//!      `Undetermined`) when that text resolves inside the root or is a prefix
+//!      / ancestor of it (`/parent/$X`, `../target/{a,b}`, `T/sub/$X`), or
+//!      when the word starts with an expansion (leading part undetermined:
+//!      absolute or relative) and is a redirect target or an argument of a
+//!      write-capable command ([`crate::bashwords`]: touch cp rm mv tee dd
+//!      `sed -i` interpreters wrappers ...); allowed when the text shows it
+//!      stays outside (`/unrelated/$X`, `out/$X` from a cwd outside the root),
+//!      for a leading-undetermined word of any other (read-only or unlisted)
+//!      command, and for an unterminated quote (the shell runs nothing).
+//!      **Limits** (rulings, not proofs): the unresolved tail may itself hold
+//!      `..` or an absolute path (`/unrelated/$X` with `X=../../target`); a
+//!      command not in the write-capable list that writes (`awk` redirects,
+//!      `cd $X && ...`) is not seen;
 //!      a cwd-confined glob the gate cannot expand (`CwdGlob`: bracket class,
 //!      or any glob next to `cd`/`shopt`/... shell-state words) denies only if a
 //!      symlink under the cwd (bounded scan: [`SCAN_MAX_ENTRIES`] entries,
@@ -386,6 +399,12 @@ enum Touch {
     /// It cannot be told (reason): a Bash word is unresolvable or its path
     /// cannot be canonicalized.
     Unknown(String),
+    /// An unresolvable Bash word (`$VAR`, substitution, brace) may point into
+    /// the area (reason): its fixed leading text may be a prefix / ancestor /
+    /// member of the area, or it starts undetermined and is a write argument.
+    /// The target guard treats it like `Unknown`; the state-dir guard, which
+    /// ignores `Unknown`, denies on it.
+    Reach(String),
     /// It does not.
     Miss,
 }
@@ -486,6 +505,75 @@ fn scan_symlinks(cwd: &Path) -> ScanResult {
     res
 }
 
+/// Can the unresolvable word whose fixed leading text is `prefix` (the text
+/// before its first `$` / substitution / brace; see
+/// [`crate::bashwords::WordPath::Unresolvable`]) point into `area`, from the
+/// canonical cwd `cwd` outside it? `Ok(Some(reason))` when it may, `Ok(None)`
+/// when the text shows it cannot (or it starts undetermined and is no write
+/// argument), `Err` when the prefix directory cannot be canonicalized.
+///
+/// * Empty prefix: the leading part is undetermined (absolute or relative),
+///   so it may be anything; denied only for a write argument.
+/// * Otherwise the prefix is split at its last `/` into a directory part
+///   (resolved against `cwd` unless absolute, symlinks followed by
+///   [`canonical_lenient`]) and a partial last component `C`. It may reach
+///   when that directory is inside a root, or is an ancestor of a root whose
+///   next path component starts with `C`.
+///
+/// Limit (a ruling, not a proof): the unresolved tail may itself contain `..`
+/// or an absolute path, so `/unrelated/$X` is allowed.
+fn word_may_reach(
+    area: &Area,
+    cwd: &Path,
+    prefix: &str,
+    write: bool,
+) -> Result<Option<String>, String> {
+    if prefix.is_empty() {
+        return Ok(write.then(|| {
+            "its leading part is undetermined (absolute or relative) and it is a redirect target \
+             or an argument of a write-capable command, so it may point into the area"
+                .to_string()
+        }));
+    }
+    let (dir_text, comp) = match prefix.rfind('/') {
+        Some(i) => (&prefix[..=i], &prefix[i + 1..]),
+        None => ("", prefix),
+    };
+    let base = if prefix.starts_with('/') {
+        PathBuf::from(dir_text)
+    } else {
+        cwd.join(dir_text)
+    };
+    let dir = match canonical_lenient(&base) {
+        Determination::Known(d) => d,
+        Determination::Undetermined(why) => {
+            return Err(format!(
+                "its fixed prefix `{prefix}` cannot be resolved: {why}"
+            ))
+        }
+    };
+    for a in &area.canonical {
+        if dir.starts_with(a) {
+            return Ok(Some(format!(
+                "its fixed prefix `{prefix}` resolves inside {}",
+                a.display()
+            )));
+        }
+        let next = a
+            .strip_prefix(&dir)
+            .ok()
+            .and_then(|r| r.components().next())
+            .map(|c| c.as_os_str().to_string_lossy().into_owned());
+        if next.is_some_and(|n| n.starts_with(comp)) {
+            return Ok(Some(format!(
+                "its fixed prefix `{prefix}` is a prefix or ancestor of {}",
+                a.display()
+            )));
+        }
+    }
+    Ok(None)
+}
+
 /// Whether the request touches `area` (step 6).
 fn touches(req: &Checked, area: &Area, links: &LinkScan) -> Touch {
     match req {
@@ -528,12 +616,13 @@ fn touches(req: &Checked, area: &Area, links: &LinkScan) -> Touch {
             //    word that cannot be canonicalized): always undetermined; or
             //  - it is a cwd-confined glob (`Unres::CwdGlob`) and a symlink
             //    under the cwd may lead into the area (bounded scan).
-            // `Unres::Other` (`$VAR`, substitution, brace) is out of scope
-            // from a cwd outside the area: the DESIGN N10 ruling, whose limit
-            // (such a word may still point into the area) is in README.ja.md.
+            // `Unres::Other` (`$VAR`, substitution, brace) is judged by its
+            // fixed leading text ([`word_may_reach`]): denied when it may
+            // point into the area, allowed when the text shows it cannot (or
+            // it starts undetermined in a non-write command).
             let mut hard_unknown = None;
             let mut glob_unknown = None;
-            let mut dropped_other = false;
+            let mut other_words: Vec<(&String, &Vec<String>, bool)> = Vec::new();
             for w in words {
                 match w {
                     BashWord::Path {
@@ -564,28 +653,51 @@ fn touches(req: &Checked, area: &Area, links: &LinkScan) -> Touch {
                             format!("the Bash word `{spelled}` cannot be resolved: {why}")
                         });
                     }
-                    BashWord::Unresolvable { why, kind } => match kind {
+                    BashWord::Unresolvable {
+                        why,
+                        kind,
+                        prefixes,
+                        write,
+                    } => match kind {
                         Unres::Escaping => {
                             hard_unknown.get_or_insert_with(|| why.clone());
                         }
                         Unres::CwdGlob => {
                             glob_unknown.get_or_insert_with(|| why.clone());
                         }
-                        Unres::Other => dropped_other = true,
+                        Unres::Other => other_words.push((why, prefixes, *write)),
                     },
                     // Matches were judged as separate `Path` words.
                     BashWord::Glob(_) => {}
                 }
             }
+            // `$VAR` / substitution / brace words: judged by their fixed
+            // leading text, but only once the cwd is shown to be outside the
+            // area: it must canonicalize strictly (`canonical_lenient`
+            // accepts a missing tail).
+            if !other_words.is_empty() {
+                if let Err(e) = std::fs::canonicalize(cwd) {
+                    return Touch::Unknown(format!(
+                        "the cwd {} cannot be canonicalized: {e}",
+                        cwd.display()
+                    ));
+                }
+                for (why, prefixes, write) in &other_words {
+                    for prefix in prefixes.iter() {
+                        match word_may_reach(area, cwd, prefix, *write) {
+                            Ok(None) => {}
+                            Ok(Some(reach)) => return Touch::Reach(format!("{why}; {reach}")),
+                            Err(e) => return Touch::Unknown(format!("{why}; {e}")),
+                        }
+                    }
+                }
+            }
             if let Some(why) = hard_unknown {
                 return Touch::Unknown(why);
             }
-            if glob_unknown.is_none() && !dropped_other {
+            if glob_unknown.is_none() {
                 return Touch::Miss;
             }
-            // Out of scope only when the cwd is shown to be outside the area:
-            // it must canonicalize strictly (`canonical_lenient` accepts a
-            // missing tail).
             if let Err(e) = std::fs::canonicalize(cwd) {
                 return Touch::Unknown(format!(
                     "the cwd {} cannot be canonicalized: {e}",
@@ -869,6 +981,10 @@ enum BashWord {
     Unresolvable {
         why: String,
         kind: crate::bashwords::Unres,
+        /// Candidate fixed leading texts (only for `Unres::Other`).
+        prefixes: Vec<String>,
+        /// Redirect target / argument of a write-capable command.
+        write: bool,
     },
 }
 
@@ -921,11 +1037,23 @@ fn bash_words(command: &str, cwd: &Path, raw_cwd: &Path) -> Vec<BashWord> {
                             "the Bash word `{spelled}` is a glob the fde gate cannot expand: {why}"
                         ),
                         kind: crate::bashwords::Unres::CwdGlob,
+                        prefixes: Vec::new(),
+                        write: false,
                     }),
                 }
             }
-            crate::bashwords::WordPath::Unresolvable { why, kind } => {
-                out.push(BashWord::Unresolvable { why, kind });
+            crate::bashwords::WordPath::Unresolvable {
+                why,
+                kind,
+                prefixes,
+                write,
+            } => {
+                out.push(BashWord::Unresolvable {
+                    why,
+                    kind,
+                    prefixes,
+                    write,
+                });
             }
         }
     }
@@ -1141,13 +1269,15 @@ fn evaluate_with(req: Request, state: &Path) -> Verdict {
                             )));
                         }
                     }
-                    Touch::Unknown(why) => verdicts.push(Verdict::undetermined(format!(
-                        "{why}; registered target {root} is gone (its directory no longer \
+                    Touch::Unknown(why) | Touch::Reach(why) => {
+                        verdicts.push(Verdict::undetermined(format!(
+                            "{why}; registered target {root} is gone (its directory no longer \
                          exists) and the gate cannot tell whether the call reaches its former \
                          path; until its state is dropped (human-only), ask the human to run \
                          `! fde forget {root}`",
-                        root = t.root.display()
-                    ))),
+                            root = t.root.display()
+                        )))
+                    }
                     Touch::Miss => {}
                 }
                 continue;
@@ -1173,7 +1303,7 @@ fn evaluate_with(req: Request, state: &Path) -> Verdict {
         let hit = match touches(&checked, &area(t), &links) {
             Touch::Hit(h) => h,
             Touch::Miss => continue,
-            Touch::Unknown(why) => {
+            Touch::Unknown(why) | Touch::Reach(why) => {
                 verdicts.push(Verdict::undetermined(format!(
                     "{why}; registered target {} is guarded (not ratified, or its \
                      ratification cannot be determined), so the gate cannot tell whether the \
@@ -1259,10 +1389,14 @@ fn gone_target_is_foreign(
 /// * Bash whose cwd lies in the state dir, or that names it (canonical or as
 ///   spelled) or a resolvable word inside it: `Violation`. Reads are denied
 ///   too: Bash text cannot be split into reads and writes.
-///   Not seen (limit, as for the target areas): a word the gate cannot
-///   resolve (`$VAR`, command substitution) is NOT judged here, because
-///   denying every such word in every repository would deny ordinary work;
-///   `Touch::Unknown` answers `None`.
+///   An unresolvable word (`$VAR`, command substitution, brace) is judged by
+///   its fixed leading text like for the target areas ([`word_may_reach`]):
+///   `Touch::Reach` (it may point into the state dir) is denied as
+///   `Undetermined` in every repository, registered target or not — so
+///   `cp a $DEST/` or `echo x > $F` is denied everywhere (a write argument
+///   starting with an expansion cannot be shown to avoid the state dir).
+///   Other `Touch::Unknown` answers (a literal word that cannot be
+///   canonicalized, glob scans) still answer `None`.
 ///
 /// `None` means "not a state-dir touch": the ordinary steps run.
 fn state_dir_guard(req: &Request, state: &Path) -> Option<Verdict> {
@@ -1299,6 +1433,11 @@ fn state_dir_guard(req: &Request, state: &Path) -> Option<Verdict> {
             "{hit}: the fde state directory {} is not writable by the model (it holds the \
              target config `target.toml`, the ratification, the verdict copy and the evidence \
              ledger); only the `fde` commands and the human change it",
+            state.display()
+        ))),
+        Touch::Reach(why) => Some(Verdict::undetermined(format!(
+            "{why}: the fde state directory {} is not writable by the model, so a word that \
+             may point into it is denied",
             state.display()
         ))),
         Touch::Miss | Touch::Unknown(_) => None,

@@ -194,9 +194,12 @@ fde は agent を起動しない(仮定 A5)。phase / class / action を出す�
   もしくは走査を完了できない(上限超過・読み取り失敗・壊れた symlink・正規化失敗)。symlink の走査は cwd 配下を
   最大 20000 エントリ・深さ 32 まで(symlink 先のディレクトリは辿らない)。cwd を厳密に正規化できない(存在しない・
   相対)ときも deny のまま。root の内側へ確定的に解決される呼び出しは cwd に関係なく従来どおり deny。
-  **限界**: `$VAR`・コマンド置換・ブレース展開など glob 以外の解決不能語は、cwd が root の外にあれば
-  その target について allow する(判定不能を allow に倒す範囲が増える。そうした語が実際には root を指しうる
-  ことは、この裁定では検出しない)。また symlink 走査は cwd 配下だけを見るので、`cd ..` で cwd の外へ出てから glob
+  **限界**: `$VAR`・コマンド置換・ブレース展開など glob 以外の解決不能語は、cwd が root の外でも、固定接頭辞
+  (最初の展開より前の文字列)が root の内側・祖先に重なりうるなら deny、先頭が展開の語は redirect 先または
+  書き込み系コマンドの引数のときだけ deny する(判定不能は制限側)。固定接頭辞が root と無関係な絶対パス・
+  cwd 配下に閉じた相対パスや、読み取り系コマンドの先頭展開語は allow。展開の中身が `..` や絶対パスを含む場合や、
+  一覧外のコマンドによる書き込みは検出しない。実 state dir の保護にも同じ語判定を適用する。
+  また symlink 走査は cwd 配下だけを見るので、`cd ..` で cwd の外へ出てから glob
   する呼び出しや、root の祖先ディレクトリを指す symlink は検出できない。
   例外(2026-11-03 のユーザー裁定): 状態が「未批准」の target に対しては、`fde status` / `fde report` /
   `fde begin` の**ちょうど 1 回の単独呼び出し**だけ allow する。判定は保守的な許可リストで、コマンド全体が
@@ -248,6 +251,14 @@ ratify = "delegated-reversible"   # この target ではモデルが fde ratify 
 ファイルが無い・キーが無い・未知の値や型(`"delegated"`、`1`、`true` など)・TOML として読めない・読めない、はすべて
 `human`(制限側)。**モデルはこのファイルを書けない**: gate が state dir 全体への Edit / Write / Bash の書き込み(語に state dir
 を含む Bash は読み取りも)を拒否する(下の gate 節)。
+
+## 版ずれの検出(`fde skew`、N11)
+
+実行中のセッションの gate は起動時の版のままなので、途中で rollout しても新機能は効かない。`fde gate` は評価のたびに自分の版を `<state_dir>/gate-seen.json`(`{"version","seen_at"}`)へ書く(書けなくても判定は変えない。stderr に出すだけ)。
+
+- `fde skew [--require X.Y.Z]`(read-only): marker の版 >= 必要版(既定は CLI 自身の版)なら exit 0・stdout `fde: gate-version-ok: gate=<v> required=<r>`。未満・marker 無し/壊れ/版なし・非 semver(`1.0.0-rc1` を含む)・state dir 解決不能は exit 2・stderr `fde: gate-version-skew: ...`(gate 版〈不明は `unknown`〉・必要版・「新しいセッションで実行すること」を明示)。数値 semver 比較。
+- `fde ratify --delegated` は実行前に同じ検査(必要版=自分の版)を行い、skew なら何も批准せず exit 2。
+- 未着手: 配備済み plugin の実体(ファイル)の確認。ここで見るのは gate が最後に記録した版だけ。
 
 ### `[env]` — 環境のライフサイクル(N4)
 

@@ -163,8 +163,8 @@ impl Fixture {
         let (h, p) = (f.home.path(), f.proj.path());
         assert_eq!(
             hook(h, &bash_payload("s-ask", p, ASK_CMD), Mode::Interactive),
-            "ask",
-            "fixture drift: rm \"$f\" must be an interactive ask"
+            "deny",
+            "fixture drift: rm \"$f\" must be a deny (policy 2026-12-11: nothing is Ask; unresolved target of rm is Deny)"
         );
         assert_eq!(
             hook(h, &bash_payload("s-harm", p, HARM_CMD), Mode::Interactive),
@@ -324,7 +324,7 @@ fn l1_lists_deny_ask_harm_subagent_with_tokens() {
     let ask = r.line_with(ASK_CMD);
     assert_tokens(
         ask,
-        &["decision=ask", "actor=interactive", "system_harm=false"],
+        &["decision=deny", "actor=interactive", "system_harm=false"],
     );
     assert!(
         has_token(ask, &format!("rule={}", rule_of(&ledger[1]))),
@@ -436,13 +436,13 @@ fn l3a_filter_decision() {
     let f = Fixture::four("l3a");
     let r = f.log(&["--decision", "deny"]);
     assert_eq!(r.code, Some(0), "stderr: {}", r.stderr);
-    assert_eq!(r.lines().len(), 3, "stdout:\n{}", r.stdout);
-    assert_eq!(cmds_in(&r), vec![DENY_CMD, HARM_CMD, SUB_CMD]);
+    assert_eq!(r.lines().len(), 4, "stdout:\n{}", r.stdout);
+    assert_eq!(cmds_in(&r), vec![DENY_CMD, ASK_CMD, HARM_CMD, SUB_CMD]);
 
+    // Policy 2026-12-11: the hook no longer produces Ask, so no ledger line says `ask`.
     let r = f.log(&["--decision", "ask"]);
     assert_eq!(r.code, Some(0), "stderr: {}", r.stderr);
-    assert_eq!(r.lines().len(), 1, "stdout:\n{}", r.stdout);
-    assert_eq!(cmds_in(&r), vec![ASK_CMD]);
+    assert!(r.lines().is_empty(), "stdout:\n{}", r.stdout);
 }
 
 #[test]
@@ -541,7 +541,7 @@ fn l3f_json_output() {
     let ledger = f.ledger_lines();
     let expect = [
         (DENY_CMD, "deny", "headless", false),
-        (ASK_CMD, "ask", "interactive", false),
+        (ASK_CMD, "deny", "interactive", false),
         (HARM_CMD, "deny", "interactive", true),
         (SUB_CMD, "deny", "subagent", false),
     ];
@@ -594,10 +594,10 @@ fn l4_unknown_field_is_excluded_and_reported() {
         );
     }
 
-    // --decision deny still lists the three recorded denies.
+    // --decision deny still lists the four recorded denies.
     let r = f.log(&["--decision", "deny"]);
-    assert_eq!(cmds_in(&r), vec![DENY_CMD, HARM_CMD, SUB_CMD]);
-    assert_eq!(r.lines().len(), 3, "stdout:\n{}", r.stdout);
+    assert_eq!(cmds_in(&r), vec![DENY_CMD, ASK_CMD, HARM_CMD, SUB_CMD]);
+    assert_eq!(r.lines().len(), 4, "stdout:\n{}", r.stdout);
 }
 
 // ---- 5. a corrupt line is an error naming the line; valid ones still print ----

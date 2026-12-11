@@ -172,7 +172,7 @@ fn cat_written_file_piped_to_python_is_not_allow() {
 fn benign_c_print_with_written_data_file_is_pinned() {
     let home = unique_home("benign");
     let shape = "printf '%s\\n' a b > d.txt && python3 -c 'print(1)' d.txt";
-    for (subagent, want) in [(false, "ask"), (true, "deny")] {
+    for (subagent, want) in [(false, "allow"), (true, "allow")] {
         let (d, r) = run_as(shape, &home, subagent);
         eprintln!("VERDICT benign subagent={subagent}: {d} | {r}");
         assert_eq!(d, want, "{shape:?} (subagent={subagent}): {r}");

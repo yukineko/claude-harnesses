@@ -347,15 +347,13 @@ fn deny_system(_fx: &Fx) -> Vec<String> {
 }
 
 fn deny_protected(fx: &Fx) -> Vec<String> {
-    let s = fx.home.join(".claude/settings.json").display().to_string();
+    // `~/.claude/settings.json` is not protected (policy section 2, ruling 2026-12-10).
     let hook = fx
         .primary
         .join(".git/hooks/pre-commit")
         .display()
         .to_string();
     vec![
-        format!("echo x > {s}"),
-        format!("sed -i 's/a/b/' {s}"),
         format!("echo x > {hook}"),
         "git config core.hooksPath x".into(),
         "git config core.worktree /x".into(),
@@ -454,18 +452,6 @@ fn control_system_destruction_is_deny() {
 fn control_protected_paths_are_deny() {
     let fx = Fx::new("dprot");
     fx.assert_deny(&deny_protected(&fx));
-    let s = fx.home.join(".claude/settings.json").display().to_string();
-    for sub in [false, true] {
-        let (d, out) = fx.judge(
-            "Edit",
-            serde_json::json!({"file_path": s, "old_string": "{}", "new_string": "{ }"}),
-            sub,
-        );
-        assert_eq!(
-            d, "deny",
-            "Edit of ~/.claude/settings.json (sub={sub}): {out}"
-        );
-    }
 }
 
 #[test]

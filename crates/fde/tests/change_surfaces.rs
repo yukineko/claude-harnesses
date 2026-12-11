@@ -91,13 +91,7 @@ fn after_edit(mode: Mode) -> Run {
 /// R1 done again, R2 green with the carried CMD.
 fn finish(r: &Run) {
     r.ch.done("R1", "R1-b");
-    let g = r.ch.ev("green", "R2", &r.ch.cmd("R2-a"));
-    assert_eq!(
-        code(&g),
-        Some(0),
-        "premise: GREEN of the carried RED: {}",
-        show(&g)
-    );
+    r.ch.seed("green", "R2", &r.ch.cmd("R2-a"));
 }
 
 #[test]
@@ -153,8 +147,7 @@ fn deliver_is_refused_while_a_requirement_is_unfinished_with_the_existing_exit_c
     // Twin: R2 only has a RED (an unfinished requirement), nothing carried.
     let twin = Ch::new(Mode::Plain, &Spec::std());
     twin.done("R1", "R1-a");
-    let red = twin.red("R2", "R2-a");
-    assert_eq!(code(&red), Some(0), "{}", show(&red));
+    twin.red("R2", "R2-a");
     let td = out_dir();
     let want = deliver(&twin, &td.path);
     assert_ne!(

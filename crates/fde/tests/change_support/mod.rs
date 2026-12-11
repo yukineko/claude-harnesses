@@ -4,8 +4,14 @@
 //! Written by the test author, not the implementer (CLAUDE.md §2(a)).
 //!
 //! A registered target whose spec is a rendered [`Spec`], ratified through one
-//! of the three ratify paths ([`Mode`]), with the real `fde evidence` CLI for
-//! RED/GREEN. Everything lives in temp dirs (`FDE_STATE_DIR`, never `~/.fde`).
+//! of the three ratify paths ([`Mode`]). RED/GREEN/PASS records are written
+//! DIRECTLY into the ledger ([`Ch::seed`]), never through `fde evidence`
+//! (those test processes already run inside a sandbox-exec, and a nested
+//! sandbox-exec is refused). The one exception is [`Ch::probe_green`], a
+//! refusal probe: a GREEN that `precondition_unmet` refuses returns before any
+//! confinement preflight (evidence.rs `record`, the check before "Provenance of
+//! this record"), so no CMD and no sandbox-exec is involved.
+//! Everything lives in temp dirs (`FDE_STATE_DIR`, never `~/.fde`).
 //! A test file declares `mod common; mod deliver_support; mod change_support;`.
 //!
 //! Readings fixed here (the spec leaves the exact text open):
@@ -453,7 +459,7 @@ impl Ch {
         self.ask_record(&q, "同意する", "最終確認");
     }
 
-    // ---- evidence (the real CLI)
+    // ---- evidence records (seeded; no CMD-running `fde evidence`)
 
     pub fn flag(&self, name: &str) -> PathBuf {
         self.work.join(format!("flag-{name}"))
@@ -462,26 +468,63 @@ impl Ch {
     pub fn cmd(&self, name: &str) -> String {
         format!("test -f {}", self.flag(name).display())
     }
-    pub fn ev(&self, kind: &str, req: &str, cmd: &str) -> Output {
-        self.fde(&["evidence", kind, "--req", req, "--cmd", cmd])
+    /// Append one record to the ledger, written the way `fde evidence` writes
+    /// it (schema 3): bound to the CURRENT ratification (fingerprint, ratified
+    /// head), at the current HEAD (a real commit of the fixture repo), with the
+    /// dirty flag of the tree now and `confinement = "undetected"`.
+    pub fn seed(&self, kind: &str, req: &str, cmd: &str) {
+        let mut l = match fs::read(self.ledger_path()) {
+            Ok(b) => serde_json::from_slice(&b).unwrap(),
+            Err(_) => json!({"schema": 3, "records": []}),
+        };
+        let rat = self.ratification();
+        let dirty = !git(
+            &self.root,
+            &[
+                "status",
+                "--porcelain",
+                "--untracked-files=normal",
+                "--ignored=no",
+            ],
+        )
+        .trim()
+        .is_empty();
+        l["records"].as_array_mut().unwrap().push(json!({
+            "fingerprint": rat["fingerprint"].as_str().unwrap(),
+            "req": req, "kind": kind, "cmd": cmd,
+            "exit_code": if kind == "red" { 1 } else { 0 },
+            "head": self.head(),
+            "dirty": dirty,
+            "ratified_head": rat["head"].as_str().unwrap(),
+            "confinement": "undetected",
+        }));
+        fs::create_dir_all(self.target_dir()).unwrap();
+        self.write_ledger(&l);
     }
-    pub fn red(&self, req: &str, name: &str) -> Output {
+    /// Refusal probe: the real `fde evidence green` for a GREEN that the
+    /// current ledger must refuse (no RED of that CMD in the epoch). Use it
+    /// only with [`refused_before_run`]; never for an accepted GREEN (that
+    /// would run CMD under sandbox-exec; seed the GREEN instead).
+    pub fn probe_green(&self, req: &str, cmd: &str) -> Output {
+        self.fde(&["evidence", "green", "--req", req, "--cmd", cmd])
+    }
+    /// Seed a RED of `req` with the CMD of the flag `name`.
+    pub fn red(&self, req: &str, name: &str) {
         assert!(
             !self.flag(name).exists(),
             "fixture: flag {name} must be fresh"
         );
-        self.ev("red", req, &self.cmd(name))
+        self.seed("red", req, &self.cmd(name));
     }
-    pub fn green(&self, req: &str, name: &str) -> Output {
+    /// Seed a GREEN of `req` with the CMD of the flag `name` (flag created).
+    pub fn green(&self, req: &str, name: &str) {
         fs::write(self.flag(name), "").unwrap();
-        self.ev("green", req, &self.cmd(name))
+        self.seed("green", req, &self.cmd(name));
     }
-    /// RED then GREEN of `req` with the flag `name`; asserts both exit 0.
+    /// Seed RED then GREEN of `req` with the flag `name`.
     pub fn done(&self, req: &str, name: &str) {
-        let r = self.red(req, name);
-        assert_eq!(code(&r), Some(0), "premise: RED {req}: {}", show(&r));
-        let g = self.green(req, name);
-        assert_eq!(code(&g), Some(0), "premise: GREEN {req}: {}", show(&g));
+        self.red(req, name);
+        self.green(req, name);
     }
     pub fn verify(&self) -> Output {
         self.fde(&["evidence", "verify"])
@@ -502,6 +545,13 @@ impl Ch {
             .map(|(i, _)| i + 1)
             .collect()
     }
+}
+
+/// A [`Ch::probe_green`] result that is a refusal made BEFORE CMD ran: non-zero,
+/// a stated reason, and not a confinement preflight failure (which is what an
+/// accepted GREEN looks like inside a sandbox, and must not pass as a refusal).
+pub fn refused_before_run(out: &Output) -> bool {
+    code(out) != Some(0) && !stderr(out).trim().is_empty() && !stderr(out).contains("preflight")
 }
 
 pub fn names_unmeasured(out: &Output, req: &str) -> bool {

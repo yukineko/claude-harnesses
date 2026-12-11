@@ -63,33 +63,3 @@ exit 101: est result: FAILED. 2 passed; 9 failed; 0 ignored; 0 measured; 0 filte
     Finished `test` profile [unoptimized + debuginfo] target(s) in 0.59s
      Running tests/heredoc_safe_reader_line_continuation.rs (target/debug/deps/heredoc_safe_reader_line_continuation-2c5241d1c89f29bd)
 error: test failed, to rerun pass `-p blastguard --test heredoc_safe_reader_line_continuation`"""
-
-[[task]]
-id = "d2336f52"
-title = "blastguard: policy_holes_20261211::p_rm_private (rm -rf /private) は Linux で Allow になり赤い"
-project = "/home/hiroyuki_nakayama/src/harness"
-project_unresolved = false
-tags = [
-    "blastguard",
-    "fail-open",
-    "stale-test",
-    "p2",
-]
-touched_files = []
-status = "pending"
-notes = "実測 2026-12-11（main d4c5882ec / 19d6f1d68、WSL Linux）: glob 変更前の src でも assertion left=allow right=deny。/private は macOS のパスで Linux には存在しない（Linux では無害、macOS での判定は未計測）。分類 fail-open は『テストが Deny を期待し実装が Allow』という形によるもので、実害の有無は未確定。macOS 限定の期待にするか（cfg!(target_os=macos)）、§2 の /private/etc /private/var のみ Deny とする方針かを決めて付け直す。91c57b3a の仕分け対象と重なる可能性あり。"
-created_at = 1796951579
-updated_at = 1796951579
-weight = 0.0
-rev = 0
-
-[task.repro]
-outcome = "reproduced"
-cmd = "cargo test -p blastguard --test policy_holes_20261211 p_rm_private"
-rev = "19d6f1d6846e75934c55c7a769f2ddf324b6f9bf"
-observed_at = 1796951579
-detail = """
-exit 101: c 数 1・scope なし）: systemd-run で scope を作れない: probe が終了コード 1 で失敗: Failed to connect to bus: No medium found
-    Finished `test` profile [unoptimized + debuginfo] target(s) in 2.53s
-     Running tests/policy_holes_20261211.rs (target/debug/deps/policy_holes_20261211-a490f5d52f10d738)
-error: test failed, to rerun pass `-p blastguard --test policy_holes_20261211`"""

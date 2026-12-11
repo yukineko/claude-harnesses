@@ -60,6 +60,7 @@ use std::path::{Path, PathBuf};
 use harness_core::verdict::{Determination, Verdict};
 use sha2::{Digest, Sha256};
 
+use crate::ask::{AskApproval, ASK_APPROVAL_FILE};
 use crate::delegate::{self, Delegation, RatifyMode};
 use crate::state;
 use crate::target::ResolvedTarget;
@@ -161,6 +162,10 @@ struct Ratification {
     /// Present only for a delegated ratification (schema 2 only).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     delegated: Option<Delegation>,
+    /// Present only for a ratification taken on a recorded AskUserQuestion
+    /// approval (`fde ratify --by-ask`, user ruling 2026-12-11).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    asked: Option<AskApproval>,
 }
 
 /// The target commit a ratification was taken at.
@@ -629,6 +634,48 @@ pub fn begin(target: &ResolvedTarget, spec: &Path, state_dir: &Path) -> Verdict 
 ///   repository without commits). Nothing is written then.
 #[track_caller]
 pub fn ratify(target: &ResolvedTarget, spec: Option<&Path>, state_dir: &Path) -> Verdict {
+    ratify_inner(target, spec, state_dir, None)
+}
+
+/// Whether `state_key` names a registered target (its registration file
+/// exists). Used by `fde ask-record`; `false` on anything unreadable (it then
+/// records nothing, the restrictive side).
+pub fn is_registered_key(state_dir: &Path, state_key: &str) -> bool {
+    state::target_dir(state_dir, state_key)
+        .join(REGISTRATION_FILE)
+        .is_file()
+}
+
+/// `fde ratify --by-ask [TARGET]`: ratify on the recorded AskUserQuestion
+/// approval (see [`crate::ask`]). Refused (`Violation`, nothing written) when
+/// no approval is recorded, when it approved another spec fingerprint, or
+/// when it predates the registration; the approval is consumed on use.
+#[track_caller]
+pub fn ratify_by_ask(target: &ResolvedTarget, state_dir: &Path) -> Verdict {
+    let approval = match crate::ask::read(state_dir, &target.state_key) {
+        Determination::Known(Some(a)) => a,
+        Determination::Known(None) => {
+            return Verdict::violation(format!(
+                "refused: no Ask approval is recorded for {}: ask the human with \
+                 AskUserQuestion (question carrying `[fde-ratify {} <spec sha256>]`, \
+                 option `{}`) first",
+                target.root.display(),
+                target.state_key,
+                crate::ask::APPROVE_LABEL
+            ))
+        }
+        Determination::Undetermined(why) => return why.into_verdict(),
+    };
+    ratify_inner(target, None, state_dir, Some(&approval))
+}
+
+#[track_caller]
+fn ratify_inner(
+    target: &ResolvedTarget,
+    spec: Option<&Path>,
+    state_dir: &Path,
+    ask: Option<&AskApproval>,
+) -> Verdict {
     let reg = match read_registration(target, state_dir) {
         Determination::Known(Some(r)) => r,
         Determination::Known(None) => {
@@ -692,15 +739,47 @@ pub fn ratify(target: &ResolvedTarget, spec: Option<&Path>, state_dir: &Path) ->
             ))
         }
     };
+    let fp = fingerprint(&bytes);
+    let dir = state::target_dir(state_dir, &target.state_key);
+    if let Some(a) = ask {
+        if a.fingerprint != fp {
+            return Verdict::violation(format!(
+                "refused: the Ask approval was given for spec fingerprint {} but the registered \
+                 spec {} now has {} (it changed after the approval): ask again",
+                a.fingerprint,
+                reg.spec.display(),
+                fp
+            ));
+        }
+        match reg.registered_at {
+            Some(at) if a.recorded_at >= at => {}
+            _ => {
+                return Verdict::violation(format!(
+                    "refused: the Ask approval (recorded_at {}) is not later than the \
+                     registration of {} (registered_at {:?}): ask again",
+                    a.recorded_at,
+                    target.root.display(),
+                    reg.registered_at
+                ))
+            }
+        }
+        // Consume the approval before recording: a failure after this point
+        // needs a new Ask (restrictive side), never a reused one.
+        if let Determination::Undetermined(why) =
+            state::remove_if_present(&dir.join(ASK_APPROVAL_FILE))
+        {
+            return why.into_verdict();
+        }
+    }
     let rat = Ratification {
         schema: RATIFICATION_SCHEMA,
         spec: reg.spec,
-        fingerprint: fingerprint(&bytes),
+        fingerprint: fp,
         head: Some(head),
         dirty: Some(dirty),
         delegated: None,
+        asked: ask.cloned(),
     };
-    let dir = state::target_dir(state_dir, &target.state_key);
     // A human ratification carries no verdict: drop a stale copy left by an
     // earlier delegated one (its sha256 would no longer match anyway).
     if let Determination::Undetermined(why) =
@@ -878,6 +957,7 @@ pub fn ratify_delegated(target: &ResolvedTarget, verdict: &Path, state_dir: &Pat
         fingerprint: fingerprint(&spec_bytes),
         head: Some(head),
         dirty: Some(dirty),
+        asked: None,
         delegated: Some(Delegation {
             delegated: delegate::MODE_DELEGATED.to_string(),
             verifier: doc.verifier.clone(),

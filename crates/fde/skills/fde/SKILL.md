@@ -1,7 +1,7 @@
 ---
 name: fde
 description: Forward Deployed Engineer ワークフロー。外部の target リポジトリを読んで仕様を推定し(証拠は逐語引用)、人間の批准を AskUserQuestion で得てから、要件ごとに RED→fix→GREEN を証跡付きで回し、未解決・未計測を逐語で報告する。批准前の target 変更は fde gate(PreToolUse)が拒否する。判定は `fde evidence verify`(全要件 RED→GREEN で 0。PASS のみは未完了)と `fde report`(批准済みかつ全要件 RED→GREEN のときだけ 0)の終了コード。
-argument-hint: '[target-dir]'
+argument-hint: '[status] [target-dir]'
 allowed-tools: Task, Bash, Read, Write, Edit, Grep, Glob, AskUserQuestion
 ---
 
@@ -25,6 +25,34 @@ allowed-tools: Task, Bash, Read, Write, Edit, Grep, Glob, AskUserQuestion
 - 最初に `fde resolve [TARGET]` を実行し、出力 JSON の `root` と `state_key` を控える。exit 2 なら止めて人間に聞く。
 - 状態と証跡は解決済み root で key 付けされる(同じ repo のどの下位ディレクトリから呼んでも同じ key)。
   置き場は state dir = 環境変数 `FDE_STATE_DIR`(未設定・空なら `~/.fde`)。target の中には書かない。
+
+## `/fde status` — 状態確認と、未登録なら許諾を得て登録へ
+
+```
+/fde status [target-dir]
+```
+
+引数の先頭が `status` のときは、その後ろの引数(省略可)を `[TARGET]` として扱う(`status` という名前の
+ディレクトリとは解釈しない。省略時の target は上と同じく現在の project = cwd の git top-level)。
+
+1. `fde status [TARGET]` を実行し、終了コードと stderr を逐語で報告する。
+   - exit 0(批准済み): 続けて `fde report [TARGET]` で進捗を示す。
+   - exit 2(判定不能): 止めて人間に聞く。
+   - exit 1 で stderr が `gone`: 下の「復旧」に従う。
+   - exit 1 で登録済み・未批准(spec 変更・失効を含む): (b) / (b2) の批准手順へ戻るかを聞く。
+2. **exit 1 で stderr が `is not registered`(まだ何も登録していない)なら、そこで止めずに
+   `AskUserQuestion` で登録へ進む許諾を得る。** 質問には次を必ず載せる:
+   - 解決した target root(`fde resolve` の `root`)
+   - 登録は (a) の仕様推定 → `fde begin` であり、**登録した瞬間から批准まで fde gate が target への編集と、
+     target 内・target を名指す Bash を拒否する**こと。さらに未批准 target がある間は、どの repo でも
+     解決できない語(`$`・グロブ・`{` 等)を含む Bash が拒否されること(並行セッションにも効く)
+   - spec に書く課題(何を直すか)。ユーザーの指示から特定できなければ、選択肢に「課題を指定する」を含める
+   選択肢は「登録へ進む(課題: …)」「target を変える」「登録しない」を基本とする。
+3. 許諾が得られたら、通常の (a) 把握 → `fde begin` → (b) 批准へ進む。
+   **許諾で拒否された(登録しないを選んだ・許諾が無い)ら、何もしない**: `fde status` の結果を伝えて終わる。
+   `fde begin` を自分の判断で実行しない。spec の下書き・backlog 起票・代替案の提示もしない。
+4. 未登録の検出は `fde status` の stderr による。state dir(`~/.fde/targets/`)を Bash で直接覗かない
+   (gate が拒否する)。
 
 ## 不変条件(外さない)
 
@@ -64,12 +92,13 @@ allowed-tools: Task, Bash, Read, Write, Edit, Grep, Glob, AskUserQuestion
    exit 1 以外の非 0(例: exit 2)は「判定不能」と報告し、「脆弱性なし」とは決して書かない。
    コマンドにパイプや `2>&1` は付けず、終了ステータスは Bash ツールが報告する exit code をそのまま使う。
    **「脆弱性なし」とは決して書かない**(未検査は無傷ではない)。
-2. 要件素材(markdown)を **state dir 側**に書く。例: `<state_dir>/specforge/<state_key>/req.md`。
+2. 要件素材(markdown)を **target の外かつ state dir の外**に書く。例: `~/.local/share/fde-specs/<spec-id>/req.md`。
+   (state dir `~/.fde` はモデルからの書き込みを gate が拒否する。)
    各要件の根拠には **target の `file:line` と逐語引用**を付ける。引用できない推測は推測と明記する。
 3. 下書き spec を **`specforge draft` だけ**で作る(specforge の他のサブコマンドは使わない —
    **`specforge ratify` / `specforge queue` は使わない**。批准は fde が持つ)。
-   - 同じ state dir 側のディレクトリに `specforge.toml` を置き、`[project] root = "."`(= そのディレクトリ)にする。
-     これで spec_dir・sentinel・作業ファイルはすべて state dir 側に出る。`[agent]` は read-only の normalize agent にする
+   - 同じディレクトリに `specforge.toml` を置き、`[project] root = "."`(= そのディレクトリ)にする。
+     これで spec_dir・sentinel・作業ファイルはすべてそのディレクトリに出る。`[agent]` は read-only の normalize agent にする
      (書式は `crates/specguard/specforge.example.toml`)。
    - 実行: `specforge --config <dir>/specforge.toml draft --assume --id <spec-id> --req <dir>/req.md`
      **仮定モード(`--assume`)**: 人間に聞けない箇所を止まる理由にせず、**仮定(`[[assumption]]`)として spec に明記**する
@@ -106,10 +135,18 @@ allowed-tools: Task, Bash, Read, Write, Edit, Grep, Glob, AskUserQuestion
    `AskUserQuestion` で「この仕様で批准するか / どこを直すか」を聞く。**自分で答えない。**
 2. 人間が修正を求めたら spec を直し、もう一度聞く。spec ファイルを 1 バイトでも変えると批准は外れる
    (fingerprint = 内容の SHA-256)。批准後に直した場合も同じく再確認が要る。
-3. **`fde ratify` は自分で実行しない(人間専用)。** `AskUserQuestion` で人間が明示的に承認したら、
-   人間自身に実行してもらう: 「Claude Code のプロンプトで `! fde ratify [TARGET]` と入力するか、
-   自分の端末で `fde ratify [TARGET]` を実行してください」と同じコマンドを示して依頼する。
-   モデルが実行しようとすると gate が拒否する。拒否を別経路で回避しない。
+3. **批准は Ask だけで成立させる**(2026-12-11 ユーザー裁定「Askだけで十分」。人間に `! fde ratify` を打たせない)。
+   - 1 の `AskUserQuestion` の質問文に marker `[fde-ratify <state_key> <fingerprint>]` を含め
+     (`state_key` は `fde resolve` の値、`fingerprint` は登録した spec ファイル内容の SHA-256 小文字 hex。
+     `sha256sum <spec>` の先頭 64 桁)、承認の選択肢のラベルを**ちょうど `批准する`** にする。
+   - 人間が `批准する` を選ぶと、PostToolUse hook(`fde ask-record`)が承認を state dir に記録する。
+     自由記述・他のラベル・marker 無し・モデルが `answers` を事前記入した呼び出しは承認にならない。
+   - 続けて `fde ratify --by-ask [TARGET]`(**ちょうど 1 回の単独呼び出し**)を自分で実行する。承認の fingerprint が
+     登録中 spec と一致し、登録より後の承認のときだけ批准され、承認は消費される(再利用不可)。承認後に spec を
+     1 バイトでも変えたら exit 1 になるので、もう一度 Ask する。
+   - `fde ask-record` を Bash から呼ばない(gate が拒否する。hook 専用)。`--by-ask` の無い `fde ratify` は人間専用のまま。
+   - 未検証: hook payload の `tool_response.answers` が人間の回答だけから来ることはテストしていない
+     (Claude Code 本体の挙動。`src/ask.rs` 冒頭に記載)。
    (target が人間に委任されている場合は、この 1〜3 の代わりに下の「(b2) 委任批准」を使う。)
 4. 先へ進む条件は `fde status [TARGET]` が **exit 0**。1(未批准・spec 変更あり)なら (b) に戻る。
    2 は止めて人間に聞く。

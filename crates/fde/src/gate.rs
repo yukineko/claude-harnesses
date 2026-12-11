@@ -812,6 +812,17 @@ pub fn is_allowed_fde_invocation(command: &str) -> bool {
                     .iter()
                     .all(|w| !w.starts_with('-') && !w.contains("ratify"));
         }
+        // User ruling 2026-12-11 (Ask is enough): `fde ratify --by-ask
+        // [TARGET]` ratifies only on a human Ask approval recorded by the
+        // PostToolUse hook, so the model may run it. Plain `fde ratify`
+        // stays human-only.
+        Some("ratify") => {
+            if words.next() != Some("--by-ask") {
+                return false;
+            }
+            let rest: Vec<&str> = words.collect();
+            return rest.len() <= 1 && rest.iter().all(|w| !w.starts_with('-'));
+        }
         _ => return false,
     }
     words.all(|w| !w.contains("ratify"))
@@ -1182,6 +1193,19 @@ fn evaluate_with(req: Request, state: &Path) -> Verdict {
     if let Some(v) = state_dir_guard(&req, state) {
         return v;
     }
+    // `fde ask-record` turns an AskUserQuestion payload into a ratification
+    // approval; only the PostToolUse hook may feed it. A Bash command naming
+    // it could feed a forged payload, so it is denied whether or not a target
+    // is registered (a spawn that does not spell the word is not seen here).
+    if let Request::Bash { command, .. } = &req {
+        if command.contains("ask-record") {
+            return Verdict::violation(
+                "the Bash command names `fde ask-record`, the PostToolUse hook that records a \
+                 human AskUserQuestion approval; only that hook may run it (a payload fed from \
+                 Bash would forge the human's approval)",
+            );
+        }
+    }
     let targets = match ratify::registered_targets(state) {
         Determination::Known(t) => t,
         Determination::Undetermined(why) => return why.into_verdict(),
@@ -1321,8 +1345,9 @@ fn evaluate_with(req: Request, state: &Path) -> Verdict {
         verdicts.push(match unratified_reason {
             Ok(reason) => Verdict::violation(format!(
                 "{hit}: registered target {} is not ratified ({reason}); \
-                 its spec must be ratified first — `fde ratify` is human-only: \
-                 ask the human to approve and run it themselves",
+                 its spec must be ratified first: ask the human with AskUserQuestion \
+                 (question carrying `[fde-ratify <state_key> <spec sha256>]`, option `批准する`) \
+                 and then run `fde ratify --by-ask` alone (plain `fde ratify` is human-only)",
                 t.root.display()
             )),
             Err(why) => Verdict::undetermined(format!(

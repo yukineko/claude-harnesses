@@ -182,11 +182,7 @@ fn guard_dollar_in_plugin_command_denied() {
     let o = run("condukt state list $HOME", &h);
     assert_eq!(o.decision, "allow", "no protected target: {}", o.reason);
     let o = run("backlog list $(id -un)", &h);
-    assert_eq!(
-        o.decision, "allow",
-        "no protected target: {}",
-        o.reason
-    );
+    assert_eq!(o.decision, "allow", "no protected target: {}", o.reason);
 }
 
 #[test]

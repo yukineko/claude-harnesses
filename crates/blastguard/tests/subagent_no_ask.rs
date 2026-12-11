@@ -102,12 +102,14 @@ fn subagent_ask_becomes_deny() {
 fn subagent_repeated_deny_stays_deny() {
     let home = scratch_home("sub-repeat");
     let agent = Some("ab0687739fbba8a8b");
-    // Policy 2026-12-11 sec 5: `git reset --hard` off the main checkout is Allow.
-    assert_eq!(verdict(&home, "sessA", "git reset --hard", agent), "allow");
+    // A command that is still Deny under policy 2026-12-11 (a system path, as repeat_downgrade.rs
+    // uses): the first and the repeated refusal inside a subagent both stay Deny, never ask.
+    let cmd = "rm -rf /usr/local/share/some-dir";
+    assert_eq!(verdict(&home, "sessA", cmd, agent), "deny");
     assert_eq!(
-        verdict(&home, "sessA", "git reset --hard", agent),
-        "allow",
-        "a repeat inside a subagent must not come back as ask"
+        verdict(&home, "sessA", cmd, agent),
+        "deny",
+        "a repeat inside a subagent must stay a Deny, never come back as ask"
     );
 }
 

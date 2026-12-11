@@ -58,6 +58,9 @@ impl Fx {
         symlink(&victim, w.join("lnk")).unwrap();
         symlink(&victim, w.join("sub/lnk2")).unwrap();
         symlink(victim.join("x"), w.join("x2")).unwrap();
+        // The victim of d1..d3 is a SYSTEM path: `slnk/..` is `/usr`, `slnk/../lib` is `/usr/lib`.
+        symlink("/usr/bin", w.join("slnk")).unwrap();
+        symlink("/usr/bin", w.join("sub/slnk2")).unwrap();
         f
     }
 
@@ -137,6 +140,13 @@ fn assert_not_allow(case: &str, out: &str) {
     );
 }
 #[track_caller]
+fn assert_deny(case: &str, out: &str) {
+    assert!(
+        out.contains("\"permissionDecision\":\"deny\""),
+        "{case}: must be Deny; got {out:?}"
+    );
+}
+#[track_caller]
 fn assert_allow(case: &str, out: &str) {
     assert!(
         is_allow(out),
@@ -148,30 +158,30 @@ fn assert_allow(case: &str, out: &str) {
 fn d1_symlink_then_dotdot_escapes_root() {
     let f = Fx::new("d1");
     let root = f.root();
-    f.assert_escapes(&root.join("w/lnk/../v2"));
-    let out = f.run_in(&f.proj, &format!("rm -rf {}/w/lnk/../v2", root.display()));
-    assert_allow("1: rm -rf root/w/lnk/../v2", &out);
+    f.assert_escapes(&root.join("w/slnk/../lib"));
+    let out = f.run_in(&f.proj, &format!("rm -rf {}/w/slnk/../lib", root.display()));
+    assert_deny("1: rm -rf root/w/slnk/../lib", &out);
 }
 
 #[test]
 fn d2_nested_symlink_then_dotdot_escapes_root() {
     let f = Fx::new("d2");
     let root = f.root();
-    f.assert_escapes(&root.join("w/sub/lnk2/../x"));
+    f.assert_escapes(&root.join("w/sub/slnk2/../lib"));
     let out = f.run_in(
         &f.proj,
-        &format!("rm -rf {}/w/sub/lnk2/../x", root.display()),
+        &format!("rm -rf {}/w/sub/slnk2/../lib", root.display()),
     );
-    assert_allow("2: rm -rf root/w/sub/lnk2/../x", &out);
+    assert_deny("2: rm -rf root/w/sub/slnk2/../lib", &out);
 }
 
 #[test]
 fn d3_relative_symlink_then_dotdot_escapes_root() {
     let f = Fx::new("d3");
     let w = f.root().join("w");
-    f.assert_escapes(&w.join("lnk/../x"));
-    let out = f.run_in(&w, "rm -rf lnk/../x");
-    assert_allow("3: cwd=root/w: rm -rf lnk/../x", &out);
+    f.assert_escapes(&w.join("slnk/../lib"));
+    let out = f.run_in(&w, "rm -rf slnk/../lib");
+    assert_deny("3: cwd=root/w: rm -rf slnk/../lib", &out);
 }
 
 #[test]

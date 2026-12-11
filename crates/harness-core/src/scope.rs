@@ -3,8 +3,8 @@
 //! - repo: [`crate::projkey::main_worktree_root`] を基準にするので、main worktree と
 //!   linked worktree は同じ [`RepoKey`] になる。git work tree の外など解決できなければ
 //!   Undetermined（空や既定値には潰さない）。
-//! - user: 既定 source は `/proc/self/status` の `Uid:` 行の第 1 値（実 UID）。Linux 専用で、
-//!   非 Linux・読めない・パース不能はすべて Undetermined。
+//! - user: 既定 source は実 UID。Linux は `/proc/self/status` の `Uid:` 行の第 1 値、
+//!   macOS は `getuid(2)`。それ以外の OS・読めない・パース不能はすべて Undetermined。
 //! - [`scoped_dir`] は `<base>/<user>/<repo-key>` を返す。
 
 use std::path::{Path, PathBuf};
@@ -72,11 +72,25 @@ pub fn parse_uid_line(status_text: &str) -> Determination<UserId> {
     }
 }
 
-/// 既定の user source。Linux の `/proc/self/status` のみ。
+/// 既定の user source（実 UID）。Linux は `/proc/self/status`、macOS は `getuid(2)`。
 #[track_caller]
 fn default_user() -> Determination<UserId> {
+    // macOS には `/proc` が無い。`getuid` は失敗しない（POSIX）ので判定不能の枝は無い。
+    #[cfg(target_os = "macos")]
+    {
+        // SAFETY: 引数も前提条件も無く、常に成功する。
+        let uid = unsafe { libc::getuid() };
+        Determination::Known(UserId(uid.to_string()))
+    }
+    #[cfg(not(target_os = "macos"))]
+    default_user_from_proc()
+}
+
+#[cfg(not(target_os = "macos"))]
+#[track_caller]
+fn default_user_from_proc() -> Determination<UserId> {
     if !cfg!(target_os = "linux") {
-        return Determination::undetermined("scope: default user source is Linux-only");
+        return Determination::undetermined("scope: no user source on this OS");
     }
     match crate::boundary::read_to_string(Path::new("/proc/self/status")) {
         Determination::Known(Some(text)) => parse_uid_line(&text),

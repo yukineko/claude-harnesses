@@ -165,6 +165,7 @@ pub fn record_entry(kind: Kind, name: &str, outcome: Outcome) {
             session: std::env::var("CLAUDE_CODE_SESSION_ID")
                 .ok()
                 .filter(|s| !s.is_empty()),
+            rule: None,
         };
         let mut stderr = std::io::stderr();
         if let Err(e) = record_in(&dir, &event, Utc::now(), &mut stderr) {
@@ -253,6 +254,9 @@ pub struct Event {
     pub outcome: Outcome,
     /// Raw session id. Written only as a one-way hash ([`session_hash`]).
     pub session: Option<String>,
+    /// Rule id behind a gate verdict (R2), e.g. a blastguard rule. `None`
+    /// omits the `rule` key, keeping the line identical to the pre-R2 schema.
+    pub rule: Option<Token>,
 }
 
 /// Why an event was not recorded.
@@ -334,9 +338,10 @@ pub fn record_verdict(
         session: std::env::var("CLAUDE_CODE_SESSION_ID")
             .ok()
             .filter(|s| !s.is_empty()),
+        rule,
     };
     let mut stderr = std::io::stderr();
-    record_in_with_rule(&dir, &event, rule.as_ref(), Utc::now(), &mut stderr)
+    record_in(&dir, &event, Utc::now(), &mut stderr)
 }
 
 /// `~/.harness/usage` (home resolved by [`crate::config::home`]).
@@ -392,7 +397,7 @@ pub fn to_line(event: &Event, now: DateTime<Utc>) -> String {
 }
 
 fn try_to_line(event: &Event, now: DateTime<Utc>) -> Result<String, serde_json::Error> {
-    try_to_line_with_rule(event, None, now)
+    try_to_line_with_rule(event, event.rule.as_ref(), now)
 }
 
 fn try_to_line_with_rule(
@@ -509,7 +514,7 @@ pub fn record_in(
     now: DateTime<Utc>,
     diag: &mut dyn std::io::Write,
 ) -> Result<(), UsageError> {
-    record_in_with_rule(dir, event, None, now, diag)
+    record_in_with_rule(dir, event, event.rule.as_ref(), now, diag)
 }
 
 /// [`record_in`] plus an optional rule id (written as `"rule"`; key omitted

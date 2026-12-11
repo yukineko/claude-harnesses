@@ -130,5 +130,29 @@ where
 /// `<base>/<user>/<repo-key>`。
 #[must_use]
 pub fn scoped_dir(base: &Path, scope: &Scope) -> PathBuf {
-    base.join(scope.user.as_str()).join(scope.repo.as_str())
+    base.join(path_segment(scope.user.as_str()))
+        .join(path_segment(scope.repo.as_str()))
+}
+
+/// One path segment for `raw`, injective and never leaving its parent: a
+/// string of only `[A-Za-z0-9_-]` and `.` that is not `.`/`..`/empty and does
+/// not start with `%` is used as-is (so a numeric uid and a project key keep
+/// their plain form); anything else is `%` followed by the hex of its bytes.
+/// Plain segments never start with `%`, so the two forms cannot collide.
+fn path_segment(raw: &str) -> String {
+    let plain = !raw.is_empty()
+        && raw != "."
+        && raw != ".."
+        && raw
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'_' | b'-'));
+    if plain {
+        raw.to_string()
+    } else {
+        let mut out = String::from("%");
+        for b in raw.bytes() {
+            out.push_str(&format!("{b:02x}"));
+        }
+        out
+    }
 }

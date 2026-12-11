@@ -75,6 +75,7 @@
 //! non-empty, otherwise `.fde` under the home directory. A state directory
 //! that cannot be resolved is undetermined (exit 2).
 
+mod ask;
 mod bashwords;
 mod classify;
 mod delegate;
@@ -143,6 +144,10 @@ enum Cmd {
         /// The verifier's verdict JSON (outside the target); only with `--delegated`.
         #[arg(long)]
         verdict: Option<PathBuf>,
+        /// Ratify on the human's recorded AskUserQuestion approval (`fde ask-record`);
+        /// the approval must be for the registered spec's current fingerprint and is consumed.
+        #[arg(long, conflicts_with_all = ["delegated", "verdict", "spec"])]
+        by_ask: bool,
     },
     /// Read-only: compare the version the running `fde gate` last recorded (`<state_dir>/gate-seen.json`) with a required version (default: this CLI's own). Exit 0 gate >= required / 2 skew or undetermined (run in a new session).
     Skew {
@@ -167,6 +172,9 @@ enum Cmd {
     },
     /// PreToolUse hook entry: reads the hook payload on stdin.
     Gate,
+    /// PostToolUse hook entry on AskUserQuestion: records a human Ask approval of a spec
+    /// (question carrying `[fde-ratify <state_key> <sha256>]`, answer exactly `批准する`). Always exit 0.
+    AskRecord,
     /// Evidence ledger operations.
     Evidence {
         #[command(subcommand)]
@@ -376,9 +384,32 @@ fn run(cmd: Cmd) -> i32 {
         }),
         Cmd::Ratify {
             target,
+            by_ask: true,
+            ..
+        } => with_target(target.as_deref(), |t, state| {
+            verdict_exit(ratify::ratify_by_ask(t, state))
+        }),
+        Cmd::AskRecord => {
+            let notes = match (read_payload(), target::state_dir()) {
+                (Determination::Known(p), Determination::Known(state)) => ask::record(&p, &state),
+                (Determination::Undetermined(why), _) | (_, Determination::Undetermined(why)) => {
+                    vec![format!(
+                        "fde ask-record: nothing recorded: {}",
+                        why.as_str()
+                    )]
+                }
+            };
+            for n in notes {
+                let _ = writeln!(std::io::stderr(), "{n}");
+            }
+            0
+        }
+        Cmd::Ratify {
+            target,
             spec,
             delegated,
             verdict,
+            by_ask: false,
         } => run_ratify(
             target.as_deref(),
             spec.as_deref(),

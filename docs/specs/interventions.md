@@ -58,6 +58,17 @@
   - そうでなければ `"complete": true` で終了コード 0。
   - ログディレクトリが存在しない場合は、件数 0・`complete: true`・終了コード 0。
 
+### `report --json` の形式（2026-12-11 確定）
+
+```json
+{"since_days":14,"counts":{"H1":0,"H2":0,"H3":0,"H4":0,"H5":0,"H6":0,"H7":0,"U":0},"total":0,"undetermined":0,"unreadable_lines":0,"write_failures":0,"complete":true}
+```
+
+- `counts` には 8 種類すべてのキーを常に出す（0 件でも出す）。
+- `complete` は `unreadable_lines == 0 && write_failures == 0` のときだけ true。
+- テキスト出力（`--json` なし）では、complete が false のとき合計の行に `unknown` を含める。
+- 手動の `record` は `source:"manual"`、`session:"manual"` とする。`--project` を省略したら cwd から projkey を求める。
+
 ## hooks.json
 
 - `UserPromptSubmit` → `interventions hook user-prompt-submit`

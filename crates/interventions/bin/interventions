@@ -1,0 +1,43 @@
+#!/bin/sh
+# interventions plugin launcher — execs the bundled `interventions-<os>-<arch>` build.
+#
+# With no build for the host nothing is recorded, and that is never silent:
+# `hook ...` exits 0 (the turn goes through) with a JSON systemMessage saying
+# the intervention record did NOT happen, so an absent record is not read as
+# "no intervention" (CLAUDE.md §3). Anything else exits 1.
+root="$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)"
+
+case "$(uname -s)" in
+  Linux)  os=linux ;;
+  Darwin) os=darwin ;;
+  MINGW*|MSYS*|CYGWIN*) os=windows ;;
+  *)      os="$(uname -s)" ;;
+esac
+case "$(uname -m)" in
+  x86_64|amd64)   arch=x86_64 ;;
+  arm64|aarch64)  arch=arm64 ;;
+  *)              arch="$(uname -m)" ;;
+esac
+
+ext=""
+[ "$os" = windows ] && ext=".exe"
+
+binary="$root/interventions-$os-$arch$ext"
+if [ -x "$binary" ]; then
+  exec "$binary" "$@"
+fi
+
+fix="Build it with scripts/build-plugin-bin.sh on that platform."
+echo "interventions: no bundled binary for $os-$arch ($binary); '$*' did NOT run. $fix" >&2
+
+case "${1:-}" in
+  hook)
+    cat >/dev/null
+    msg="interventions: the intervention record did NOT happen (no bundled binary for $os-$arch). $fix"
+    printf '{"systemMessage":"%s"}\n' "$msg"
+    exit 0
+    ;;
+  *)
+    exit 1
+    ;;
+esac

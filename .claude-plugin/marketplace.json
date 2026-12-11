@@ -1243,6 +1243,29 @@
         "path": "crates/cmdstyle",
         "ref": "main"
       }
+    },
+    {
+      "name": "interventions",
+      "description": "Intervention ledger: records the human's interventions (Ask answers, gate skips, ships, rulings) by kind and reports counts, never showing an unknown count as zero.",
+      "version": "0.1.0",
+      "category": "quality",
+      "keywords": [
+        "hooks",
+        "ledger",
+        "autonomy",
+        "rust"
+      ],
+      "license": "MIT",
+      "homepage": "https://github.com/yukineko/claude-harnesses/tree/main/crates/interventions",
+      "author": {
+        "name": "yukineko"
+      },
+      "source": {
+        "source": "git-subdir",
+        "url": "https://github.com/yukineko/claude-harnesses.git",
+        "path": "crates/interventions",
+        "ref": "main"
+      }
     }
   ]
 }

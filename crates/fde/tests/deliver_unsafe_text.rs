@@ -757,6 +757,62 @@ fn no_part_of_a_secret_survives_whatever_the_quoting() {
     );
 }
 
+/// A flag named like a secret that takes no value must not swallow the next
+/// flag (the real secret after it must still go), and JSON escaped inside
+/// double quotes is one value. Names (and the valueless flags) stay readable.
+#[test]
+fn valueless_secret_named_flags_and_escaped_json_do_not_leak() {
+    let cases: [(&str, &str, &[&str]); 3] = [
+        (
+            "login --no-token-cache --password S3crA",
+            "S3crA",
+            &["--no-token-cache", "--password"],
+        ),
+        (
+            "docker login --password-stdin --token S3crB",
+            "S3crB",
+            &["--password-stdin", "--token"],
+        ),
+        (
+            "curl -d \"{\\\"password\\\": \\\"S3crC\\\"}\" u",
+            "S3crC",
+            &["password"],
+        ),
+    ];
+    let all: Vec<(&str, i64)> = cases.iter().map(|(c, _, _)| (*c, 1)).collect();
+    let fx = fixture("s", &["a"], &all);
+    let d = deliver_all(&fx, &[]);
+    let cs = cells(&d);
+    let mut problems: Vec<String> = Vec::new();
+    for (cmd, secret, kept) in cases {
+        for (doc, text) in d.all() {
+            if text.contains(secret) {
+                problems.push(format!("{doc}: secret {secret:?} of {cmd:?} survived"));
+            }
+        }
+        let first = cmd.split_whitespace().next().unwrap();
+        let ok = cs.iter().any(|c| {
+            c.starts_with(first) && c.contains("[REDACTED]") && kept.iter().all(|k| c.contains(k))
+        });
+        if !ok {
+            problems.push(format!(
+                "{cmd:?}: no cell keeps {kept:?} and shows [REDACTED]; cells {cs:?}"
+            ));
+        }
+    }
+    assert!(
+        problems.is_empty(),
+        "{} problem(s):\n{}",
+        problems.len(),
+        problems.join("\n")
+    );
+    assert_eq!(
+        count_on(&section(&d.report_md, "2."), &["伏せ字"]),
+        2 * cases.len() as u64,
+        "RED and GREEN record of each command"
+    );
+}
+
 /// Control: names that merely look similar, and plain values, stay as they are.
 #[test]
 fn look_alike_names_and_plain_values_are_untouched_and_plain_values_are_replaced_alone() {

@@ -792,7 +792,7 @@ fn wildcard(pattern: &str, text: &str) -> bool {
 
 /// The repo roots of `cwd`: the checkout containing it and, for a linked worktree, the main
 /// checkout (`<main>/.git/worktrees/<name>` -> `<main>`).
-fn repo_roots(cwd: &str) -> Vec<PathBuf> {
+pub(crate) fn repo_roots(cwd: &str) -> Vec<PathBuf> {
     for dir in Path::new(cwd).ancestors() {
         let dot_git = dir.join(".git");
         let Ok(meta) = std::fs::symlink_metadata(&dot_git) else {

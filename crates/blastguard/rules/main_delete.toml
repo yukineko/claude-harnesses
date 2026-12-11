@@ -1,0 +1,51 @@
+# Data table for src/main_delete.rs (docs/specs/blastguard-policy.md section 0: protect the system
+# and the main checkout). A command that recursively deletes or moves away a path that equals or
+# contains a protected root, or that is an existing top-level entry of a main checkout, is Deny,
+# whatever program does it. Everything else is Allow.
+#
+# deleter.kind:
+#   rm    every operand is deleted, when a `recursive_flags` flag is given.
+#   mv    every source is moved away: all operands but the last, or all of them with
+#         `-t DIR` / `--target-directory DIR` (`target_flags`).
+#   find  the start points (the operands before the first expression word) are deleted when the
+#         expression has `-delete` or an exec clause that runs one of `exec_deleters`, and no
+#         word of `narrowing` limits which files it reaches. No start point means `.`.
+
+# Entry names of a main checkout that are never protected (build output).
+build_output = ["target"]
+
+# Interpreters whose inline program (`python3 -c`, `node -e`, ...) is scanned for a protected root
+# together with a destructive verb (src/detect/interpreter/literal_scan.rs). A command whose name
+# starts with one of these is read; the names are the prefixes of the literal scan's own list.
+interpreters = ["python", "node", "perl", "ruby", "awk", "gawk", "mawk", "nawk"]
+
+# `xargs CMD` is fed by these commands; their words are the operands of CMD.
+feeders = ["echo", "printf"]
+
+[find]
+actions = ["-delete"]
+exec_flags = ["-exec", "-execdir", "-ok", "-okdir"]
+exec_deleters = ["rm", "unlink", "rmdir"]
+# Tests that narrow what `find` reaches: with one of these the command is not a whole-tree delete.
+narrowing = [
+  "-name", "-iname", "-path", "-ipath", "-wholename", "-iwholename", "-regex", "-iregex",
+  "-lname", "-ilname", "-type", "-xtype", "-user", "-group", "-nouser", "-nogroup", "-perm",
+  "-newer", "-anewer", "-cnewer", "-newerXY", "-mtime", "-mmin", "-atime", "-amin", "-ctime",
+  "-cmin", "-size", "-empty", "-links", "-inum", "-samefile", "-prune", "-readable",
+  "-writable", "-executable", "-fstype", "-flags", "-acl",
+]
+
+[[deleter]]
+name = "rm"
+kind = "rm"
+recursive_flags = ["-r", "-R", "--recursive"]
+
+[[deleter]]
+name = "mv"
+kind = "mv"
+value_flags = ["-S", "--suffix"]
+target_flags = ["-t", "--target-directory"]
+
+[[deleter]]
+name = "find"
+kind = "find"

@@ -69,6 +69,16 @@ mod brace_words;
 mod budget;
 mod complex;
 pub use complex::{complex_form, program_has_verb};
+
+/// The protected path an interpreter's inline program spells together with a destructive verb
+/// (`literal_scan::protected_root_program`), for [`crate::main_delete`].
+pub(crate) fn interpreter_protected_root(
+    cmd: &str,
+    rest: &[&str],
+    hit: &dyn Fn(&str) -> bool,
+) -> Option<String> {
+    interpreter::literal_scan::protected_root_program(cmd, rest, hit)
+}
 mod compound;
 mod condukt_call;
 mod confined;

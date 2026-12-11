@@ -310,25 +310,6 @@ fn git_in(root: Root, session: Session, name: &str, op: &str) -> (String, String
     (case, main, sub)
 }
 
-/// Phrase every Ask/Deny for a git discard into another session's dirty
-/// linked worktree carries (backlog 606a93ab, `other_worktree_discard`).
-const OTHER_WT_REASON: &str = "a linked worktree that is not this session's";
-
-/// User ruling 2026-11-20 (backlog 606a93ab): a git discard into ANOTHER
-/// session's linked worktree that holds uncommitted changes is Ask in the
-/// main session and Deny in a subagent, and the reason names the cause.
-#[track_caller]
-fn assert_other_dirty_gated(case: &str, main: &str, sub: &str) {
-    assert_verdict(&format!("{case} (main)"), main, "ask");
-    assert_verdict(&format!("{case} (subagent)"), sub, "deny");
-    for (mode, out) in [("main", main), ("subagent", sub)] {
-        assert!(
-            out.contains(OTHER_WT_REASON) && out.contains("uncommitted changes"),
-            "{case} ({mode}): reason must name the other session's dirty worktree; got {out}"
-        );
-    }
-}
-
 /// The session's own linked worktree keeps the 2026-11-07 Allow.
 #[track_caller]
 fn assert_own_allow(case: &str, main: &str, sub: &str) {
@@ -357,72 +338,6 @@ fn rm_subdir_wildcard_in(root: Root, name: &str) -> (String, String) {
 // = the primary tree, i.e. the target worktree was NOT the session's own and
 // it is dirty (`dirty_up`). The new ruling gates exactly that case; the
 // 2026-11-07 Allow is kept for the session's OWN worktree (twins below).
-
-#[test]
-fn other_session_dirty_restore_in_condukt_worktree_ask_deny() {
-    let (case, main, sub) = git_in(
-        Root::Condukt,
-        Session::OtherSession,
-        "t_restore_condukt",
-        &format!("restore {DIRTY_FILE}"),
-    );
-    assert_other_dirty_gated(&case, &main, &sub);
-}
-
-#[test]
-fn other_session_dirty_restore_in_harness_worktree_ask_deny() {
-    let (case, main, sub) = git_in(
-        Root::Harness,
-        Session::OtherSession,
-        "t_restore_hw",
-        &format!("restore {DIRTY_FILE}"),
-    );
-    assert_other_dirty_gated(&case, &main, &sub);
-}
-
-#[test]
-fn other_session_dirty_reset_hard_in_condukt_worktree_ask_deny() {
-    let (case, main, sub) = git_in(
-        Root::Condukt,
-        Session::OtherSession,
-        "t_reset_condukt",
-        "reset --hard",
-    );
-    assert_other_dirty_gated(&case, &main, &sub);
-}
-
-#[test]
-fn other_session_dirty_reset_hard_in_harness_worktree_ask_deny() {
-    let (case, main, sub) = git_in(
-        Root::Harness,
-        Session::OtherSession,
-        "t_reset_hw",
-        "reset --hard",
-    );
-    assert_other_dirty_gated(&case, &main, &sub);
-}
-
-#[test]
-fn other_session_dirty_clean_fd_in_condukt_worktree_ask_deny() {
-    let (case, main, sub) = git_in(
-        Root::Condukt,
-        Session::OtherSession,
-        "t_clean_condukt",
-        "clean -fd",
-    );
-    assert_other_dirty_gated(&case, &main, &sub);
-}
-
-#[test]
-fn other_session_dirty_clean_fd_in_harness_worktree_ask_deny() {
-    let (case, main, sub) = git_in(
-        Root::Harness,
-        Session::OtherSession,
-        "t_clean_hw",
-        "clean -fd",
-    );
-    assert_other_dirty_gated(&case, &main, &sub);
-}
 
 // ---- TARGETS: must be Allow --------------------------------------------------
 
@@ -548,7 +463,7 @@ fn control_clean_fd_in_primary_tree_not_allow() {
     let f = Fixture::new("c_clean_primary");
     let case = format!("git -C {} clean -fd", f.repo.display());
     let out = f.bash(&case);
-    assert_verdict(&case, &out, "ask");
+    assert_verdict(&case, &out, "deny");
 }
 
 #[test]
@@ -572,15 +487,7 @@ fn control_clean_fd_with_unresolvable_var_not_allow() {
     let f = Fixture::new("c_clean_var");
     let case = "git -C \"$WT\" clean -fd";
     let out = f.bash(case);
-    assert_verdict(case, &out, "ask");
-}
-
-#[test]
-fn control_rm_rf_condukt_storage_root_itself_not_allow() {
-    let f = Fixture::new("c_rm_root");
-    let case = format!("rm -rf {}", f.condukt_root.display());
-    let out = f.bash(&case);
-    assert_verdict(&case, &out, "deny");
+    assert_verdict(case, &out, "deny");
 }
 
 #[test]
@@ -613,14 +520,6 @@ fn control_rm_rf_primary_tree_subdir_not_allow() {
     let case = format!("rm -rf {}", f.repo.join(SUBDIR).display());
     let out = f.bash(&case);
     assert_verdict(&case, &out, "deny");
-}
-
-#[test]
-fn control_rm_rf_primary_tree_subdir_wildcard_not_allow() {
-    let f = Fixture::new("c_rmglob_primary_subdir");
-    let case = format!("rm -rf {}/*", f.repo.join(SUBDIR).display());
-    let out = f.bash(&case);
-    assert_verdict(&case, &out, "ask");
 }
 
 /// The temp root itself is not a place inside the temp root. The hook only

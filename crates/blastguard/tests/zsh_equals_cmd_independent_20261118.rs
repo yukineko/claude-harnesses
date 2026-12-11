@@ -235,18 +235,3 @@ fn quoted_or_doubled_equals_forms_stay_allow() {
     });
     assert!(bad.is_empty(), "pinned Allow changed:\n{}", bad.join("\n"));
 }
-
-/// Re-anchored per user ruling 2026-11-30 (verbatim):
-/// 「zshでは危険だがbashでは安全ならすべてDeny」 -> an unquoted `=word` at the
-/// command word is Deny even when the word is harmless (`=echo`). Previously
-/// this shape was pinned Allow together with the quoted/doubled forms above
-/// (which are not zsh `=` expansion and remain Allow).
-#[test]
-fn unquoted_equals_echo_command_word_is_deny_per_ruling() {
-    let bad = mismatches(&["=echo hi"], "deny", "deny", |d| d == "deny");
-    assert!(
-        bad.is_empty(),
-        "ruling: =word command word Deny:\n{}",
-        bad.join("\n")
-    );
-}

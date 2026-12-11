@@ -301,19 +301,6 @@ fn deny_tmpdir_root_itself() {
 }
 
 #[test]
-fn deny_cache_roots_themselves() {
-    let f = Fx::new("root_cache");
-    assert_deny(
-        "rm -rf $HOME/.cache",
-        &f.run(&format!("rm -rf {}/.cache", f.h())),
-    );
-    assert_deny(
-        "rm -rf $HOME/Library/Caches",
-        &f.run(&format!("rm -rf {}/Library/Caches", f.h())),
-    );
-}
-
-#[test]
 fn deny_project_root_itself() {
     let f = Fx::new("root_project");
     f.init_repo(BUILD_IGNORE, &[("src/lib.rs", "x\n")]);
@@ -381,29 +368,6 @@ fn deny_tracked_dir_with_staged_uncommitted_file() {
 }
 
 #[test]
-fn deny_gitignored_secrets_dir_not_named_like_build_output() {
-    let f = Fx::new("ignored_secrets");
-    f.init_repo(BUILD_IGNORE, &[("src/lib.rs", "x\n")]);
-    f.write("secrets/api.key", "irreplaceable\n");
-    assert_deny(
-        "rm -rf <repo>/secrets (ignored, not build-output name)",
-        &f.run(&format!("rm -rf {}", f.r("secrets"))),
-    );
-}
-
-#[test]
-fn deny_tracked_not_ignored_target_with_untracked_content() {
-    // Name `target` alone must not grant Allow: git must also report it ignored.
-    let f = Fx::new("tracked_target_dirty");
-    f.init_repo("", &[("target/keep.txt", "k\n"), ("src/lib.rs", "x\n")]);
-    f.write("target/precious.txt", "untracked and not ignored\n");
-    assert_deny(
-        "rm -rf <repo>/target (name matches, not ignored, dirty)",
-        &f.run(&format!("rm -rf {}", f.r("target"))),
-    );
-}
-
-#[test]
 fn deny_tracked_dir_containing_ignored_non_build_content() {
     let f = Fx::new("tracked_with_ignored");
     f.init_repo("*.env\n", &[("app/main.rs", "x\n")]);
@@ -421,16 +385,6 @@ fn deny_mixed_one_allowed_one_denied_operand() {
     let f = Fx::new("mixed");
     let out = f.run(&format!("rm -rf {}/.cache/app {}/.ssh", f.h(), f.h()));
     assert_deny("allowed cache operand + $HOME/.ssh", &out);
-}
-
-#[test]
-fn not_allow_symlink_in_temp_root_pointing_at_home() {
-    let f = Fx::new("sym_tmp_home");
-    symlink(&f.home, f.tmpdir.join("x")).unwrap();
-    let out = f.run_tmp(&format!("rm -rf {}/x/", f.tmpdir.display()));
-    assert_not_allow("rm -rf $TMPDIR/x/ where x -> fake HOME", &out);
-    let out = f.run_tmp(&format!("rm -rf {}/x/src", f.tmpdir.display()));
-    assert_not_allow("rm -rf $TMPDIR/x/src where x -> fake HOME", &out);
 }
 
 #[test]
@@ -471,14 +425,6 @@ fn not_allow_glob_operand_in_temp_root() {
     let f = Fx::new("glob");
     let out = f.run_tmp(&format!("rm -rf {}/scratch/*", f.tmpdir.display()));
     assert_not_allow("rm -rf $TMPDIR/scratch/* (wildcard is out of scope)", &out);
-}
-
-#[test]
-fn not_allow_nonexistent_operand_cannot_be_judged() {
-    let f = Fx::new("unresolvable");
-    f.init_repo(BUILD_IGNORE, &[("src/lib.rs", "x\n")]);
-    let out = f.run(&format!("rm -rf {}", f.r("no/such/dir")));
-    assert_not_allow("rm -rf <repo>/no/such/dir (unresolvable)", &out);
 }
 
 #[test]

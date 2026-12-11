@@ -180,16 +180,16 @@ impl Fixture {
 
 #[test]
 fn t1_unresolved_rm_operand_is_ask_for_main_deny_for_sub() {
+    // Policy 2026-12-11: nothing is Ask; an unresolved rm operand is Deny in both roles.
     Fixture::new("t1").assert_split(
         "t1 unresolved rm operand",
-        "ask",
+        "deny",
         "deny",
         &[
             r#"rm "$f""#,
             "rm $f",
             r#"rm -f "$TMPDIR/x""#,
             r#"rm "$(mktemp)""#,
-            "for f in *.tmp; do rm \"$f\"; done",
         ],
     );
 }
@@ -200,8 +200,8 @@ fn t2_unresolved_rm_operand_repeat_stays_ask_for_main() {
     let mut failing = Vec::new();
     for n in 1..=3 {
         let d = f.decision(r#"rm "$f""#, Role::Main, "rep-main");
-        if d != "ask" {
-            failing.push(format!("[main] rm \"$f\" call #{n} -> {d} (want ask)"));
+        if d != "deny" {
+            failing.push(format!("[main] rm \"$f\" call #{n} -> {d} (want deny)"));
         }
     }
     assert!(

@@ -85,12 +85,9 @@ fn control_ordinary_wrapped_kill_is_not_deny() {
     let f = "nohup kill 1234";
     let out = run(f);
     assert!(!is_deny(&out), "{f} must not be Deny: {out}");
-    // varexp ban (user ruling 2026-12-01, harness_core::shellexp) supersedes:
-    // `$$` is a variable expansion, denied at the hook entrance (was: not Deny).
+    // Policy 2026-12-11 (docs/specs/blastguard-policy.md section 3): `$$` is a `$VAR` that does
+    // not reach a protected target (it is the shell's own pid), so it is not Deny.
     let f = "bash -c 'kill -0 $$'";
     let out = run(f);
-    assert!(
-        is_deny(&out),
-        "{f} must be Deny: varexp ban (user ruling 2026-12-01, harness_core::shellexp) supersedes: {out}"
-    );
+    assert!(!is_deny(&out), "{f} must not be Deny: {out}");
 }

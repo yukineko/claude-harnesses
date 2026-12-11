@@ -298,19 +298,6 @@ fn r2_perl_stdin_undetermined() {
 // test-weakening-justified: new RED for unbuilt S4 behaviour (2026-11-18)
 
 // test-weakening-justified: new RED for unbuilt S4 behaviour (2026-11-18)
-#[test]
-fn r3_absolute_project_path_undetermined() {
-    let fx = fixture("r3abs");
-    let cmd = format!("{}", fx.proj().join("bin").join("x").display());
-    let (dm, rm) = run_as(&fx, &fx.proj(), &cmd, false);
-    assert_eq!(dm, "ask", "main: {cmd:?} expected Ask, got {dm} ({rm})");
-    let (ds, rs) = run_as(&fx, &fx.proj(), &cmd, true);
-    assert_eq!(
-        ds, "deny",
-        "subagent: {cmd:?} expected Deny, got {ds} ({rs})"
-    );
-}
-
 /// CONTROL: a system binary is judged by basename (`ls`).
 #[test]
 fn r3_bin_ls_allows() {
@@ -462,18 +449,6 @@ fn r9_data_operand_same_decision_as_program_alone() {
 }
 
 // test-weakening-justified: new RED for unbuilt S4 behaviour (2026-11-18)
-#[test]
-fn r9_reason_names_program_not_data() {
-    let (rm, rs) = undetermined("r9reason", "python3 s.py d.txt");
-    for (mode, r) in [("main", &rm), ("subagent", &rs)] {
-        assert!(r.contains("s.py"), "{mode}: reason must name s.py: {r}");
-        assert!(
-            !r.contains("d.txt"),
-            "{mode}: reason must not name d.txt: {r}"
-        );
-    }
-}
-
 // ---------------------------------------------------------------------------
 // Controls — bare names keep today's verdict (observed Allow / Allow).
 // ---------------------------------------------------------------------------

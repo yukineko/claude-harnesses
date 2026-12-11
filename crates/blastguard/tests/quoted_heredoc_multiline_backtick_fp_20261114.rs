@@ -145,18 +145,6 @@ fn f1_minimal_quoted_heredoc_multiline_backtick_is_allowed() {
     );
 }
 
-#[test]
-fn c1_control_unquoted_heredoc_multiline_backtick_stays_not_allowed() {
-    let f = Fx::new("c1");
-    let cmd = "git commit -F - <<EOF\na `relay\nmark-relayed` b\nEOF\n";
-    let (v, raw) = f.bash(cmd);
-    assert_ne!(
-        v, "allow",
-        "unquoted heredoc backticks execute: {cmd}; output: {raw}"
-    );
-    assert_ne!(v, "other", "unrecognised hook output: {raw}");
-}
-
 // Bisected 2026-11-14 (script over the built binary): removing any single body
 // line of f0 keeps Ask; the trigger needs a command BEFORE the heredoc command
 // (`true;` / `&&`) plus a backtick span crossing a line break inside the quoted

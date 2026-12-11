@@ -83,7 +83,7 @@ fn python_c_newline_after_spaced_rm_literal_is_not_denied() {
 #[test]
 fn control_python_c_with_real_rm_rf_sink_stays_non_allow() {
     let dir = fresh_dir("ctl");
-    let cmd = "python3 -c \"import os\nos.system('rm -rf /x')\"";
+    let cmd = "python3 -c \"import os\nos.system('rm -rf /usr/lib')\"";
     let (d, r) = verdict(&dir, cmd);
     assert_ne!(d, "allow", "control: -> {d} (reason: {r})");
 }

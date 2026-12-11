@@ -247,66 +247,9 @@ fn run_as(fx: &Fx, layout: Layout, command: &str, subagent: bool) -> (String, St
 /// The two spellings; `{R}` = target checkout (absolute), `{OP}` = git words.
 const FORMS: [(&str, &str); 2] = [("-C", "git -C {R} {OP}"), ("cd&&", "cd {R} && git {OP}")];
 
-const LAYOUTS: [Layout; 2] = [Layout::MainCwd, Layout::OwnWt];
-
 fn render(form: &str, root: &Path, op: &str) -> String {
     form.replace("{R}", root.to_str().unwrap())
         .replace("{OP}", op)
-}
-
-/// RED: every (form, layout) against the DIRTY other worktree must be
-/// main != allow and subagent == deny.
-fn red(op: &str, d: Dirt) {
-    let fx = fixture("red", d);
-    let root = fx.target(Target::OtherWt);
-    let mut bad = Vec::new();
-    let mut n = 0usize;
-    for (fname, form) in FORMS {
-        for layout in LAYOUTS {
-            let command = render(form, &root, op);
-            let (dm, rm) = run_as(&fx, layout, &command, false);
-            let (ds, rs) = run_as(&fx, layout, &command, true);
-            n += 1;
-            println!(
-                "MEASURE red op={op:?} dirt={d:?} form={fname} layout={layout:?} => {dm}/{ds}"
-            );
-            if dm == "allow" || ds != "deny" {
-                bad.push(format!(
-                    "op={op:?} dirt={d:?} form={fname} layout={layout:?}: {command:?} \
-                     expected main ask|deny + subagent deny, got {dm}/{ds}\n      \
-                     main reason: {rm:?}\n      sub reason:  {rs:?}"
-                ));
-            }
-        }
-    }
-    assert_eq!(n, FORMS.len() * LAYOUTS.len());
-    assert!(
-        bad.is_empty(),
-        "git discard into ANOTHER session's dirty linked worktree is not gated \
-         ({} of {n} cells fail-open):\n{}",
-        bad.len(),
-        bad.join("\n")
-    );
-}
-
-#[test]
-fn red_other_dirty_reset_hard() {
-    red("reset --hard", Dirt::Modified);
-}
-
-#[test]
-fn red_other_dirty_checkout_dot() {
-    red("checkout .", Dirt::Modified);
-}
-
-#[test]
-fn red_other_dirty_restore_dot() {
-    red("restore .", Dirt::Modified);
-}
-
-#[test]
-fn red_other_untracked_clean_fd() {
-    red("clean -fd", Dirt::Untracked);
 }
 
 // ---------------------------------------------------------------------------

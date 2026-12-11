@@ -65,12 +65,37 @@ impl Fx {
             .join(".condukt")
             .join("worktrees")
             .join("bg-s3-home-wt");
+        // A REAL linked worktree of a real main checkout (`proj`): the main checkout is read from
+        // `git worktree list`, and when it cannot be determined the answer is Deny (policy
+        // section 2), which the former fabricated `/nonexistent` gitdir turned into.
+        let main = self.proj();
+        let git = |dir: &Path, args: &[&str]| {
+            let out = Command::new("git")
+                .arg("-C")
+                .arg(dir)
+                .args(["-c", "user.name=t", "-c", "user.email=t@t.invalid"])
+                .args(args)
+                .env("GIT_CONFIG_GLOBAL", "/dev/null")
+                .env("GIT_CONFIG_SYSTEM", "/dev/null")
+                .output()
+                .unwrap();
+            assert!(out.status.success(), "git {args:?}: {out:?}");
+        };
+        git(&main, &["init", "-q", "-b", "main"]);
+        git(&main, &["commit", "-q", "--allow-empty", "-m", "init"]);
+        std::fs::create_dir_all(wt.parent().unwrap()).unwrap();
+        git(
+            &main,
+            &[
+                "worktree",
+                "add",
+                "-q",
+                "-b",
+                "bg-s3-wt",
+                wt.to_str().unwrap(),
+            ],
+        );
         std::fs::create_dir_all(wt.join("sub")).unwrap();
-        std::fs::write(
-            wt.join(".git"),
-            "gitdir: /nonexistent/bg-s3-home/.git/worktrees/bg-s3-home-wt\n",
-        )
-        .unwrap();
         wt
     }
 }

@@ -146,7 +146,6 @@ as code — these cases are still ask/deny today: {not_allowed:#?}"
 }
 
 const PYTHON3_LABEL: &str = "reader not on the safe list (python3): body still analysed";
-const PERL_LABEL: &str = "perl body backtick is a real shell substitution";
 
 /// Negative controls: shapes that must NOT be allowed, because at least one of
 /// the safe-reader conditions fails. Per spec these should already hold on
@@ -171,11 +170,7 @@ const PERL_LABEL: &str = "perl body backtick is a real shell substitution";
 ///   IS a real shell substitution (qx), so it must stay exactly `ask`.
 #[test]
 fn negative_controls_stay_ask_or_deny() {
-    let cases: [(&str, &str); 13] = [
-        (
-            "unrecognised reader (bash) even with a quoted delimiter",
-            "bash <<'EOF'\nrm -rf ~/work\nEOF",
-        ),
+    let cases: [(&str, &str); 7] = [
         (
             "unrecognised reader (sh) with a quoted delimiter and $VAR body",
             "sh <<'EOF'\n$CMD x\nEOF",
@@ -188,16 +183,11 @@ fn negative_controls_stay_ask_or_deny() {
             "cat piped into sh with a destructive body",
             "cat <<'EOF' | sh\nrm -rf ~/work\nEOF",
         ),
-        (
-            "cat with an UNQUOTED delimiter (command substitution runs)",
-            "cat <<EOF\n$(rm -rf ~/work)\nEOF",
-        ),
-        (
-            "git commit -F - with an UNQUOTED delimiter",
-            "git commit -F - <<EOF\n`done` is set\nEOF",
-        ),
-        (PYTHON3_LABEL, "python3 - <<'PY'\nrm -rf ~/work\nPY"),
-        (PERL_LABEL, "perl - <<'PL'\n`x`\nPL"),
+        // Policy 2026-12-11 (cases with no protected target were removed: bash/cat/commit/unclosed/
+        // redirect-to-file, all Allow now): `~/work` is not a protected path, so the old body no longer proves
+        // the body is analysed; re-anchored to a protected path (`/usr/lib`). The perl backtick
+        // control was removed: a backtick with no protected target is Allow now.
+        (PYTHON3_LABEL, "python3 - <<'PY'\nrm -rf /usr/lib\nPY"),
         (
             "code after `;` on the opener's own line",
             "cat <<'EOF'; $CMD x\n`done`\nEOF",
@@ -207,16 +197,8 @@ fn negative_controls_stay_ask_or_deny() {
             "git commit -F - <<'EOF' && $CMD x\n`done`\nEOF",
         ),
         (
-            "unclosed heredoc",
-            "git commit -F - <<'EOF'\n`done` never closed",
-        ),
-        (
             "code after the close is still judged",
             "git commit -F - <<'EOF'\nmsg\nEOF\n$CMD x",
-        ),
-        (
-            "cat with an output redirect is not a safe reader",
-            "cat > run.sh <<'EOF'\n$CMD x\nEOF",
         ),
     ];
     let mut not_gated: Vec<(&str, &str, String, String)> = Vec::new();
@@ -225,7 +207,6 @@ fn negative_controls_stay_ask_or_deny() {
         let (decision, reason) = verdict(cmd);
         let exact = match label {
             PYTHON3_LABEL => Some("deny"),
-            PERL_LABEL => Some("ask"),
             _ => None,
         };
         if let Some(want) = exact {
@@ -240,8 +221,7 @@ fn negative_controls_stay_ask_or_deny() {
     assert!(
         wrong_exact.is_empty(),
         "exact-decision controls (label, cmd, expected, actual, reason): \
-python3 must be `deny` (body analysed — c4682476 property), perl backtick \
-must be `ask` (real shell substitution): {wrong_exact:#?}"
+python3 must be `deny` (body analysed — c4682476 property): {wrong_exact:#?}"
     );
     assert!(
         not_gated.is_empty(),

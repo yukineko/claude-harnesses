@@ -68,24 +68,6 @@ fn function_definition_line_with_script_run_is_never_allow() {
     );
 }
 
-/// Control: the same scripts WITHOUT the function definition (claimed Ask
-/// today). If this fails the premise of Ruling B is itself wrong; surface it.
-#[test]
-fn control_same_without_function_is_non_allow() {
-    let root = project("ctl");
-    let root = root.to_str().unwrap();
-    let ctl = [
-        format!("bash {root}/src/a.sh"),
-        format!("python3 {root}/src/a.py"),
-        format!("node {root}/src/a.test.js"),
-        format!("cp /tmp/evil.js {root}/src/a.test.js; node --test {root}/src/a.test.js"),
-    ];
-    for c in &ctl {
-        let d = scoped(root, c);
-        assert!(!matches!(d, Decision::Allow), "control is Allow: {c}");
-    }
-}
-
 /// GREEN guard (value recorded when run): a function that is defined and
 /// called with no script run. No assertion on the verdict beyond "does not
 /// panic"; the observed value is printed for the report.

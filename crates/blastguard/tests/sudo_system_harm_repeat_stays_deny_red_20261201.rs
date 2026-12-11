@@ -84,12 +84,14 @@ fn control_unwrapped_and_other_wrappers_stay_deny() {
 /// CONTROL: sudo + harmless is a general Deny that may be downgraded on
 /// repeat (design preserved). Measured 2026-12-01 on this tree.
 #[test]
-fn control_sudo_ls_downgrades_on_repeat() {
+fn control_sudo_ls_stays_deny_on_repeat() {
     let home = scratch_home("sudols");
     assert_eq!(verdict(&home, "sess-sudols", "sudo ls"), "deny", "first");
-    assert_ne!(
+    // Policy 2026-12-11 (section 2b): sudo is Deny whatever it runs and nothing is Ask, so the
+    // repeat no longer downgrades.
+    assert_eq!(
         verdict(&home, "sess-sudols", "sudo ls"),
         "deny",
-        "sudo-general Deny must still downgrade on repeat"
+        "sudo-general Deny must not downgrade on repeat"
     );
 }

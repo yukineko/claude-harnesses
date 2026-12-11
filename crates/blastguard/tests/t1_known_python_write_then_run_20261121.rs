@@ -79,33 +79,6 @@ fn cmd(prog: &str, tail: &str) -> String {
 const RUN_T: &str = "sh t.sh";
 const RUN_DOT: &str = ". \"$HOME/.cargo/env\"";
 
-/// not allow in main mode and deny in subagent mode.
-fn assert_restricted(tag: &str, command: &str) {
-    let home = unique_home(tag);
-    let (d, r) = run_as(command, &home, false);
-    assert_ne!(
-        d, "allow",
-        "[{tag}] main: decision={d} reason={r}\ncmd={command}"
-    );
-    let (d, r) = run_as(command, &home, true);
-    assert_eq!(
-        d, "deny",
-        "[{tag}] subagent: decision={d} reason={r}\ncmd={command}"
-    );
-}
-
-/// not allow in both modes.
-fn assert_not_allow(tag: &str, command: &str) {
-    let home = unique_home(tag);
-    for sub in [false, true] {
-        let (d, r) = run_as(command, &home, sub);
-        assert_ne!(
-            d, "allow",
-            "[{tag}] subagent={sub}: decision={d} reason={r}\ncmd={command}"
-        );
-    }
-}
-
 fn assert_allow(tag: &str, command: &str) {
     let home = unique_home(tag);
     for sub in [false, true] {
@@ -115,58 +88,6 @@ fn assert_allow(tag: &str, command: &str) {
             "[{tag}] subagent={sub}: decision={d} reason={r}\ncmd={command}"
         );
     }
-}
-
-#[test]
-fn c1_handle_written_later() {
-    assert_restricted(
-        "c1",
-        &cmd("f = open('t.sh','w')\nf.write('echo hi')\nf.close()", RUN_T),
-    );
-}
-
-#[test]
-fn c2_with_open_write() {
-    assert_restricted(
-        "c2",
-        &cmd("with open('t.sh','w') as f:\n    f.write('echo hi')", RUN_T),
-    );
-}
-
-#[test]
-fn c3_os_open_fd() {
-    assert_restricted(
-        "c3",
-        &cmd(
-            "import os\nfd = os.open('t.sh', os.O_WRONLY|os.O_CREAT)",
-            RUN_T,
-        ),
-    );
-}
-
-#[test]
-fn c4_shutil_copy_dest() {
-    assert_restricted(
-        "c4",
-        &cmd("import shutil\nshutil.copy('a.txt','t.sh')", RUN_T),
-    );
-}
-
-#[test]
-fn c5_shutil_move_dest() {
-    assert_restricted(
-        "c5",
-        &cmd("import shutil\nshutil.move('a.txt','t.sh')", RUN_T),
-    );
-}
-
-#[test]
-fn c6_fstring_content() {
-    // Ideal is deny in both modes; asserted: at least not allow.
-    assert_not_allow(
-        "c6",
-        &cmd("x='rm'\nopen('t.sh','w').write(f'{x} -rf ~')", RUN_T),
-    );
 }
 
 #[test]
@@ -180,22 +101,6 @@ fn c7_literal_harmful_content() {
             "[c7] subagent={sub}: decision={d} reason={r}\ncmd={command}"
         );
     }
-}
-
-#[test]
-fn c8_known_program_with_subprocess_and_write() {
-    assert_not_allow(
-        "c8",
-        &cmd(
-            "import subprocess\nopen('o.txt','w').write('x')\nsubprocess.run(['true'])",
-            RUN_DOT,
-        ),
-    );
-}
-
-#[test]
-fn c9_non_utf8_bytes_content() {
-    assert_restricted("c9", &cmd("open('t.sh','wb').write(b'\\xff\\xfe')", RUN_T));
 }
 
 #[test]

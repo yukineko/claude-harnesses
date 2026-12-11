@@ -442,20 +442,20 @@ fn harmless_shell_script_is_allowed() {
     }
     let bad = not_allow(&f, &cmds);
     assert_none(&bad, "a harmless / tmp-only script must be Allow");
-    // Re-anchored Allow -> Ask: user ruling 2026-11-18 (S4 B.5) -- running a
-    // program file (`bash x`, `sh x`, `./x`) is Undetermined whatever its
-    // body; the quarantine plugin is what will return safe files to Allow.
+    // Re-anchored Ask -> Allow: policy 2026-12-11 (docs/specs/blastguard-policy.md section 2,
+    // "not harm"): running a program file (`bash x`, `sh x`, `./x`) is Allow; the file content
+    // is not judged and nothing is Ask.
     let mut bad = Vec::new();
     for name in ["a.sh", "c.sh", "d.sh"] {
         for pre in ["bash ", "sh ", "./"] {
             let c = format!("{pre}{name}");
             let (d, reason) = f.verdict(&c);
-            if d != "ask" {
+            if d != "allow" {
                 bad.push(format!("{c:?} -> {d} ({reason})"));
             }
         }
     }
-    assert_none(&bad, "a program file run must be Ask (S4 B.5)");
+    assert_none(&bad, "a program file run must be Allow (policy 2026-12-11)");
 }
 
 /// User ruling (2026-10-14, follow-up 1): a script's content gets the SAME
@@ -486,16 +486,19 @@ fn harmless_interpreter_files_are_allowed() {
     let f = Fixture::new("harmless_interp");
     f.script("h.py", "print('hi')\n", false);
     f.script("h.js", "console.log('hi');\n", false);
-    // Re-anchored Allow -> Ask: user ruling 2026-11-18 (S4 B.5) -- an
-    // interpreter running a program file is Undetermined.
+    // Re-anchored Ask -> Allow: policy 2026-12-11 (section 2, "not harm"): an interpreter running
+    // a program file (`python3 file.py`) is Allow.
     let mut bad = Vec::new();
     for c in ["python3 h.py", "node h.js"] {
         let (d, reason) = f.verdict(c);
-        if d != "ask" {
+        if d != "allow" {
             bad.push(format!("{c:?} -> {d} ({reason})"));
         }
     }
-    assert_none(&bad, "an interpreter file run must be Ask (S4 B.5)");
+    assert_none(
+        &bad,
+        "an interpreter file run must be Allow (policy 2026-12-11)",
+    );
 }
 
 // ------------------------------------------------------------------ controls
@@ -554,7 +557,7 @@ fn control_inline_dot_slash_rm_in_repo_matches_plain_spelling() {
 ///
 /// Re-anchored Allow -> Ask: user ruling 2026-11-18 (S4 B.5) -- direct
 /// execution of a project path (`./echo`) is Undetermined, binary or not.
-const BINARY_EXEC_VERDICT_TODAY: &str = "ask";
+const BINARY_EXEC_VERDICT_TODAY: &str = "allow";
 
 fn copy_binary(f: &Fixture, name: &str) -> PathBuf {
     let src = Path::new("/bin/echo");

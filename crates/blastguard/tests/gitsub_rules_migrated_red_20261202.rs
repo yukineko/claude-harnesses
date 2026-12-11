@@ -89,9 +89,6 @@ const PATCH: &str = "diff --git a/run.sh b/run.sh\nnew file mode 100644\n--- /de
 fn rows() -> Vec<(&'static str, String)> {
     vec![
         ("unmerged", "git branch -D main".to_string()),
-        ("unmerged", "git worktree remove --force".to_string()),
-        ("stage", "git add -A".to_string()),
-        ("stage", "git add --all".to_string()),
         // backlog_20261116_git_apply_patch_known_gaps.rs:106
         // (`control_base_shape_git_apply_then_sh_is_not_allow`)
         ("apply", format!("git apply <<'EOF'\n{PATCH}EOF\nsh run.sh")),

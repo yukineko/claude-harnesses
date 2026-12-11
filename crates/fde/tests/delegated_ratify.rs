@@ -76,18 +76,21 @@ struct Fx {
 
 const ASSUMPTIONS: &str = "
 [[assumption]]
+id = \"A1\"
 statement = \"input is UTF-8\"
 basis = \"README says so\"
 reversible = true
 blocking = false
 
 [[assumption]]
+id = \"A2\"
 statement = \"single user\"
 basis = \"no auth code present\"
 reversible = true
 blocking = false
 
 [[assumption]]
+id = \"A3\"
 statement = \"no network\"
 basis = \"no socket use found\"
 reversible = true
@@ -96,7 +99,7 @@ blocking = false
 
 fn blocking_assumption() -> String {
     format!(
-        "{ASSUMPTIONS}\n[[assumption]]\nstatement = \"blocker\"\nbasis = \"unknown\"\n\
+        "{ASSUMPTIONS}\n[[assumption]]\nid = \"A4\"\nstatement = \"blocker\"\nbasis = \"unknown\"\n\
          reversible = false\nblocking = true\n"
     )
 }

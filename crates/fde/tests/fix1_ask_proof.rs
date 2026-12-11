@@ -390,3 +390,31 @@ fn an_answered_question_that_the_transcript_did_not_ask_is_not_recorded() {
     }
     assert_no_problems(problems);
 }
+
+// ------------------------------------------------------------ the proof must be an AskUserQuestion call
+
+/// A transcript line with the payload's id but another tool (`Bash`) whose
+/// input merely carries the questions is not the model's AskUserQuestion call.
+#[test]
+fn a_tool_use_of_another_tool_with_the_same_id_proves_nothing() {
+    let mut problems = Vec::new();
+    for kind in KINDS {
+        for shape in [Shape::Filled, Shape::Absent, Shape::Empty] {
+            let env = Env::new(kind);
+            let path = env.work.join("bash-line.jsonl");
+            let line = json!({"type":"assistant","message":{"role":"assistant","content":[
+                {"type":"tool_use","id":TOOL_USE_ID,"name":"Bash",
+                 "input":{"command":"true","questions": env.questions(&env.question)}}]}});
+            fs::write(&path, format!("{line}\n")).unwrap();
+            expect_nothing(
+                &env,
+                &env.payload(shape, path.to_str(), Some(TOOL_USE_ID)),
+                &format!("{shape:?}: the tool_use with this id is a Bash call"),
+                &mut problems,
+            );
+            // control: the real AskUserQuestion line is still recorded.
+            expect_recorded(&env, shape, "twin", &mut problems);
+        }
+    }
+    assert_no_problems(problems);
+}

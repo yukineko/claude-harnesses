@@ -1,0 +1,325 @@
+# fde-deliver2: redaction leaks and the look of the three delivery documents
+# Target: fde 0.1.96 (crates/fde), main 4672818b6. Spec only; no code.
+# Scope: crates/fde/src/deliver/text.rs and the document layout in crates/fde/src/deliver.rs.
+# Where it may collide with the parallel run fde-change (evidence / report / deliver): see A8.
+
+[spec]
+id = "fde-deliver2"
+title = "fde deliver: close the observed redaction leaks and make the documents read well"
+status = "draft"
+provenance_commit = "4672818b6"
+date = "2026-12-12"
+canon = [
+  "docs/probes/fde-probe-2-20261212.md:38 「`sk-` に左境界が無く」",
+  "docs/specs/fde-deliver.toml:158 「sk-[A-Za-z0-9_-]{20,}」",
+  "crates/fde/src/deliver/text.rs:391 「fn key_names(s: &str) -> (String, bool) {」",
+]
+
+[[requirement]]
+id = "R1"
+assumptions = ["A1", "A11"]
+statement = '''
+The `sk-` secret format of fde-deliver A6 gets a left boundary.
+A run of `sk-` followed by 20 or more characters of [A-Za-z0-9_-] is redacted only when the character before `sk-` is not an ASCII letter or digit.
+`disk-usage-report-for-hosts`, `task-list-of-things-and-more-stuff` and `xsk-` followed by 22 letters are therefore kept as they are.
+`echo sk-` plus 22 letters, `KEY=sk-` plus 22 letters and `x-sk-` plus 22 letters are redacted, and only the secret part is replaced.
+The other formats of A6 form 1 are not changed.
+The rule applies to all text, as A6 does.
+'''
+acceptance = [
+  '''`cargo test -p fde --test deliver2_boundary` records test commands (RED then GREEN) in a human-ratified fixture and runs `fde deliver`.''',
+  '''The test compares whole cells of traceability.csv, not substrings: the command cell of `echo disk-usage-report-for-hosts` equals `echo disk-usage-report-for-hosts`.''',
+  '''The cell of `echo task-list-of-things-and-more-stuff` equals that command, and the cell of `echo xsk-abcdefghijklmnopqrstuv` equals that command.''',
+  '''The cell of `echo sk-abcdefghijklmnopqrstuv` equals `echo [REDACTED]`.''',
+  '''The cell of `KEY=sk-abcdefghijklmnopqrstuv` equals `KEY=[REDACTED]`, and the cell of `x-sk-abcdefghijklmnopqrstuv` equals `x-[REDACTED]`.''',
+  '''In test-spec.md and test-report.md the same commands appear as whole code spans: the span texts equal the same strings (read with the CommonMark span reader of R4).''',
+  '''The string `abcdefghijklmnopqrstuv` appears in none of the three documents.''',
+  '''A requirement statement and an acceptance item containing the same two shapes behave the same way (all text).''',
+  '''The line `秘密の値を伏せ字にした記録` of test-report.md counts the records of the redacted commands only.''',
+  '''Control: an AKIA, a ghp_ and a github_pat_ string are redacted as before.''',
+]
+canon = [
+  "crates/fde/src/deliver/text.rs:224 「if at(b\"sk-\") {」",
+  "docs/probes/fde-probe-2-20261212.md:38 「`sk-` に左境界が無く」",
+]
+falsifiable = true
+
+[[requirement]]
+id = "R2"
+assumptions = ["A2", "A5", "A9", "A11"]
+statement = '''
+The key-name rule of A6 form 2 (test commands only) redacts four more shapes that leak today.
+The separator after a secret key name may be `=` or `:` or the full-width `＝` or `：`, with any number of blanks before and after it.
+So `SECRET_KEY = v`, `password = v`, `export SECRET_KEY = v`, `TOKEN＝v`, `TOKEN：v` and `--password ＝ v` are redacted.
+A here-string operator `<<<` after the key name, after `--name=` or after a `--name` flag is skipped, and the word after it is the value.
+So `--token <<< v` and `--token=<<< v` are redacted.
+After the separator, the authentication scheme words `Bearer`, `Basic`, `Token` and `Digest` (any case) followed by blanks are skipped, and the word after them is the value.
+This is not limited to the key name `authorization`, so `API_TOKEN: Bearer v` and `API_TOKEN: Basic v` are redacted.
+The `<<<` operator and the scheme word are replaced together with the value, as `Authorization: Bearer v` already is.
+The key name, the separator and the blanks before the value stay.
+Names that are not secret names (`author`, `auth`, `test_value`) are not touched, with or without blanks around `=`.
+When the shape is unclear, the doubtful word is redacted: a doubtful match redacts more, never less.
+'''
+acceptance = [
+  '''`cargo test -p fde --test deliver2_secret_shapes` records each command below as RED and GREEN and runs `fde deliver`; the value is a distinct word such as `sekretvalue1`.''',
+  '''The test compares the whole command cell of traceability.csv with the expected string, not a substring.''',
+  '''`tool --token <<< sekretvalue1` gives `tool --token [REDACTED]`, and `tool --token=<<< sekretvalue2` gives `tool --token=[REDACTED]`.''',
+  '''`echo hi; API_TOKEN: Bearer sekretvalue3` gives `echo hi; API_TOKEN: [REDACTED]`, and `API_TOKEN: bearer sekretvalue4` and `API_TOKEN: Basic sekretvalue5` give `API_TOKEN: [REDACTED]`.''',
+  '''`SECRET_KEY = sekretvalue6` gives `SECRET_KEY = [REDACTED]`, `export SECRET_KEY = sekretvalue7` gives `export SECRET_KEY = [REDACTED]`, and `password = sekretvalue8` gives `password = [REDACTED]`.''',
+  '''`TOKEN＝sekretvalue9` gives `TOKEN＝[REDACTED]`, `x --password ＝ sekretvalue10` gives `x --password ＝ [REDACTED]`, and `TOKEN：sekretvalue11` gives `TOKEN：[REDACTED]`.''',
+  '''In test-spec.md and test-report.md the same commands are whole code spans equal to the same strings.''',
+  '''No `sekretvalue` word appears in any of the three documents.''',
+  '''Each of these leaks on 0.1.96 (observed with the installed binary), so the test fails before the change; a command that does not leak today is not added to the list above.''',
+  '''Not touched: the cells of `author = bob`, `auth=1` and `test_value = 1` equal the commands.''',
+  '''Controls that pass today: `x --token sekretvalue12` gives `x --token [REDACTED]`, `API_KEY=sekretvalue13` gives `API_KEY=[REDACTED]`, and `x Authorization: Bearer sekretvalue14` gives `x Authorization: [REDACTED]`.''',
+  '''A command with an apostrophe in a shell comment before the secret (`# don't` newline `x --token "sekretvalue15 two"`) still gives a cell with no `sekretvalue15`.''',
+]
+canon = [
+  "crates/fde/src/deliver/text.rs:391 「fn key_names(s: &str) -> (String, bool) {」",
+  "docs/probes/fde-probe-2-20261212.md:36 「引用符なしの `API_TOKEN: Bearer 値`」",
+]
+falsifiable = true
+
+[[requirement]]
+id = "R3"
+assumptions = ["A3", "A4", "A9"]
+statement = '''
+The home path rule of A6 / R5 redacts the user name in more spellings of a home path.
+`/Users/<name>` and `/home/<name>` are replaced by `~`, and the rest of the path is kept, when they are preceded by extra slashes (`//Users/<name>`, `///Users/<name>`), by `/System/Volumes/Data`, or by the authority of a `file` URL (`file://<any host>`, as in `file://localhost`) or of `vscode://file`.
+They are also replaced when a run of slashes separates the segments (`/Users//<name>`, `/home//<name>`).
+The user name appears in none of the three documents.
+The redaction is by the shape of the text, never by looking at the file system, so the output stays deterministic (fde-deliver R6).
+A `/home/<x>` that is really an HTTP route is redacted like a home path, because the shape cannot tell them apart (A3).
+`src/Users/models`, `/opt/Users/x/y` and `https://host/home/index.html` stay as they are.
+`/Volumes/<volume>/Users/<name>` is not covered, and the fixed text of section 4 of test-report.md says so (A4).
+'''
+acceptance = [
+  '''`cargo test -p fde --test deliver2_home_paths` records each command below as RED and GREEN, with the name `alice`, and runs `fde deliver`.''',
+  '''Commands: `ls /System/Volumes/Data/Users/alice/proj`, `ls //Users/alice/proj`, `ls ///Users/alice/proj`, `ls /Users//alice/proj`, `ls /home//alice/proj`, `open file://localhost/Users/alice/proj`, `open file://example.org/Users/alice/proj`, `open vscode://file/Users/alice/proj`, `ls /System/Volumes/Data/home/alice/proj`.''',
+  '''In each document the string `alice` does not appear and the path tail `proj` does.''',
+  '''Each of these leaks on 0.1.96 (observed), except `file://example.org`, which is added as the second host of the rule and may pass today.''',
+  '''Controls, passing today: `ls /Users/alice/proj` and `ls file:///Users/alice/proj` lose `alice`.''',
+  '''Controls: the cells of `ls src/Users/models`, `ls /opt/Users/x/y` and `curl https://host/home/index.html` equal the commands (deliver_unsafe_text.rs:885-886 keeps the last in a statement).''',
+  '''`GET /home/settings` becomes `GET ~` and the test says so in its comment (the decision of A3).''',
+  '''The same commands in a requirement statement behave the same way.''',
+  '''Section 4 of test-report.md contains the span `/Volumes/<ボリューム名>/Users/<名前>` in a sentence that says it is not redacted.''',
+  '''Not claimed: the test does not assert how `/Volumes/<volume>/Users/<name>` and `/private/...` are redacted (A4).''',
+]
+canon = [
+  "crates/fde/src/deliver/text.rs:102 「fn left_ok(before: &str) -> bool {」",
+  "docs/probes/fde-probe-2-20261212.md:37 「`//Users/<名前>`」",
+]
+falsifiable = true
+
+[[requirement]]
+id = "R4"
+assumptions = ["A6", "A10"]
+statement = '''
+Data in the Markdown documents is still always in a code span, and the code span has no padding space unless Markdown needs one (CommonMark 0.31.2 section 6.1).
+A span is padded with exactly one space on each side only when its content begins or ends with a backtick, or begins and ends with a space and is not all spaces.
+Content that is all spaces, content with a space on one side only, and any other content are not padded.
+Empty content is written as the one-space span, which a renderer shows as a blank.
+The fence is still one backtick longer than the longest backtick run inside.
+Line breaks still become one space and control characters are still made visible.
+So `` `R1` `` is written, not `` ` R1 ` ``, and a rendered view shows the same text as before.
+No data string appears outside a code span, so no raw HTML, link, image or heading comes from data.
+'''
+acceptance = [
+  '''`cargo test -p fde --test deliver2_looks` runs `fde deliver` on a fixture and reads test-spec.md and test-report.md as raw text.''',
+  '''`deliver_support` gets a CommonMark-correct code-span reader that matches fences by length and strips one space on each side only when both sides have one and the content is not all spaces.''',
+  '''That reader has its own unit test (`cargo test -p fde --test deliver2_span_reader`) with: `` `a` ``, `` ` a ` `` (both ends, stripped), `` `  ` `` (all spaces, kept), `` ` a` `` (one side, kept), `` `` `a ``  `` (backtick, stripped) and a run of a different length inside.''',
+  '''The existing `code_span_texts` returns the raw text with padding; R4 reads the documents with the new reader, and the old helper is left for the tests that use it.''',
+  '''The line `- 仕様 ID:` ends with the spec id in a span with no space inside the backticks, and the requirement id cell of the table is `` `R1` ``.''',
+  '''A requirement statement that begins with a backtick and one that begins and ends with a space are written padded and read back by the new reader as the original text.''',
+  '''A statement that is all spaces, one with a leading space only and one containing ``` `` ``` are written unpadded where the rule says so, and read back as the original text.''',
+  '''No span of the documents has a space after its opening fence or before its closing fence, except the padded cases above.''',
+  '''The hostile ledger and spec of deliver_unsafe_text.rs still produce the same visible text; the safety assertions of that file hold.''',
+  '''Control: a statement of `<script>alert(1)</script> [x](http://e) # h` appears only inside one span.''',
+]
+canon = [
+  "crates/fde/src/deliver/text.rs:497 「pub fn md_span(s: &str) -> String {」",
+  "docs/probes/fde-probe-2-20261212.md:39 「コードスパンの前後に空白が入り」",
+]
+falsifiable = true
+
+[[requirement]]
+id = "R5"
+assumptions = ["A7"]
+statement = '''
+The per-requirement table of test-report.md drops its constant `結果` column.
+The header becomes `| 要件ID | 失敗確認 | 合格確認 | 適合済み |`, with one data row per requirement as before.
+One sentence above the table says that every requirement listed has a 合格確認 after its 失敗確認, because `fde deliver` writes no documents while a requirement is unfinished.
+The glossary of test-spec.md shows the redaction marker exactly as it is written, as the code span `[REDACTED]`, and not as 「REDACTED」.
+traceability.csv is unchanged: its header and its `結果` values `失敗を確認`, `合格` and `合格(失敗確認なし)` stay.
+'''
+acceptance = [
+  '''`cargo test -p fde --test deliver2_looks`, same fixture as R4.''',
+  '''The table of section 3 of test-report.md has the header `要件ID | 失敗確認 | 合格確認 | 適合済み` and one row per requirement with the same EV ids as before.''',
+  '''The string `| 合格 |` as a cell of that table no longer appears.''',
+  '''The sentence about 合格確認 sits between the heading of section 3 and the table.''',
+  '''test-spec.md contains the span `[REDACTED]` in its glossary and does not contain `「REDACTED」`.''',
+  '''The test pins traceability.csv as string literals: the first line after the byte order mark equals `"要件ID","試験コマンド","結果","終了コード","コミット","証跡ID"`.''',
+  '''The 結果 cells of the fixture rows equal `失敗を確認` and `合格` as literals, and a PASS row, in the fixture that deliver_documents.rs:134 uses to produce one, equals `合格(失敗確認なし)`.''',
+  '''A requirement with only a PASS (no RED) is still refused by `fde deliver` with the existing exit code, so the sentence stays true.''',
+]
+canon = [
+  "crates/fde/src/deliver.rs:512 「| 要件ID | 結果 | 失敗確認 | 合格確認 | 適合済み |」",
+  "crates/fde/src/deliver.rs:540 「「REDACTED」の印」",
+  "docs/probes/fde-probe-2-20261212.md:39 「列は常に `合格`」",
+]
+falsifiable = true
+
+[[assumption]]
+id = "A1"
+statement = '''
+Only `sk-` gets a left boundary; the other formats of A6 form 1 keep their rules.
+'''
+basis = '''
+Observed on the installed 0.1.96: `disk-usage-report-for-hosts` became `di[REDACTED]`, `task-list-of-things-and-more-stuff` became `ta[REDACTED]`, and `xsk-` plus 22 letters became `x[REDACTED]`.
+No false positive was observed for AKIA, gh*_, github_pat_, xox and eyJ, which have more distinctive prefixes.
+The boundary is "not a letter or digit", so `x-sk-...` and `_sk-...` are still redacted (fail closed).
+'''
+reversible = true
+blocking = false
+
+[[assumption]]
+id = "A2"
+statement = '''
+The apostrophe-in-a-comment leak named in the probe note could not be reproduced, so it gets a control and no requirement of its own.
+'''
+basis = '''
+Tried on 0.1.96: `# don't` then `TOKEN='v'`, `echo it's; TOKEN="v"`, `# it's a note` then `x --token 'v'`, `# don't` then `x --token "v two"`, and `echo 'a b' # don't` then `x --token v`.
+All five were redacted.
+This is "not reproduced in these shapes", not "cannot happen".
+A shape that leaks is filed to the backlog with the command, as the standing rule says.
+'''
+reversible = true
+blocking = false
+
+[[assumption]]
+id = "A3"
+statement = '''
+`GET /home/settings` becoming `GET ~` is left as it is.
+'''
+basis = '''
+Observed on 0.1.96: `GET /home/settings` becomes `GET ~`.
+By text alone a route `/home/<x>` and a home path `/home/<name>` are the same shape.
+Looking whether `/home/<x>` exists on this machine would make the output depend on the file system, which fde-deliver R6 forbids.
+A list of HTTP verbs that exempts a path would open a leak (`cat GET /home/alice/.ssh`).
+The cost is a wrong `~` in a document a person reads before sending; the cost of the alternative is a leaked user name.
+Decided by me as the spec author; a person can reverse it.
+'''
+reversible = true
+blocking = false
+
+[[assumption]]
+id = "A4"
+statement = '''
+`/Volumes/<volume>/Users/<name>` and `/private/...` spellings are not covered.
+'''
+basis = '''
+Observed on 0.1.96: `ls /Volumes/Macintosh HD/Users/alice/p` and `ls /private/Users/alice/p` keep the name.
+A volume name can contain spaces and any characters, and the left-boundary rule that keeps `src/Users/models` cannot tell a volume from a source directory.
+`/private/Users` is not a path macOS uses.
+Left open, named in the report, and named in the fixed text of section 4 of test-report.md (R3).
+'''
+reversible = true
+blocking = false
+
+[[assumption]]
+id = "A5"
+statement = '''
+Over-redaction in the widened key-name rule is accepted.
+'''
+basis = '''
+A command such as `max_tokens = 5` is redacted once the blank-around-`=` shape is covered (today it is kept; `max_tokens=5` is already redacted).
+That is a wrong redaction a person can see and reverse; the other direction is a leaked secret.
+Fail closed, as the key-name rule already does.
+'''
+reversible = true
+blocking = false
+
+[[assumption]]
+id = "A6"
+statement = '''
+Padding a code span only when CommonMark needs it is the readable form, and it is safe.
+'''
+basis = '''
+CommonMark strips one space on each side of a code span only when both sides have one and the content is not all spaces.
+So content that begins or ends with a backtick, or begins and ends with a space and is not all spaces, needs the padding; all-space content, content with a space on one side only and other content do not.
+Empty content cannot be an empty span, so it is written as the one-space span (inexact: a renderer shows a blank).
+Nothing was rendered by a Markdown renderer here; the test reads the raw structure with the parser of deliver_support, as deliver_unsafe_text.rs does.
+'''
+reversible = true
+blocking = false
+
+[[assumption]]
+id = "A7"
+statement = '''
+Dropping the constant `結果` column is chosen over making it informative.
+'''
+basis = '''
+`fde deliver` refuses to write documents while a requirement is unfinished, so the column is always `合格` and says nothing.
+A column that would carry information (the kind of each record) is already in traceability.csv.
+The alternative is to keep the column and fill it with something new; I judged that adds a claim with no source.
+Existing readers of the header (deliver_documents.rs:456) change; that is declared in A10.
+'''
+reversible = true
+blocking = false
+
+[[assumption]]
+id = "A8"
+statement = '''
+This spec may collide with the parallel run fde-change in the deliver.rs document layout, and does not touch evidence.rs, report.rs or accept.rs.
+'''
+basis = '''
+fde-change adds a carried-over marker to the records shown by `fde report` and `fde deliver`, which can land in the section 3 table of test-report.md (the table R5 changes), in traceability.csv, and in the facts built in deliver.rs.
+R5 here changes the header and the row format of that table; the two changes should be merged by hand, keeping the EV ids and the CSV columns of fde-change.
+text.rs is not expected to be touched by fde-change.
+The span format of R4 changes how any new label of fde-change is printed through md_span.
+'''
+reversible = true
+blocking = false
+
+[[assumption]]
+id = "A9"
+statement = '''
+The leaks were observed with the installed 0.1.96 binary on macOS only, through a throwaway copy of the test fixtures in the scratchpad.
+'''
+basis = '''
+The probe ran `fde deliver` for each command and read traceability.csv.
+The home-path probes used the account's real HOME and a fake name `alice`.
+Linux, a changed passwd home and the output of a deliver after a re-ratification were not observed.
+'''
+reversible = true
+blocking = false
+
+[[assumption]]
+id = "A10"
+statement = '''
+Existing tests that the change breaks are declared here; the implementer re-anchors them with a stated reason and loosens none.
+'''
+basis = '''
+Seen to break: tests/deliver_documents.rs:456 (the header with `結果`), the unit tests in text.rs (`md_span_fences_longer_than_inner_backticks` and the others asserting padded spans or the old redaction outputs).
+Likely to break and not read to the end: the code-span helpers of tests/deliver_support/mod.rs (`code_span_texts`, `table_cells`) if they assume padding, and tests of deliver_documents.rs and deliver_unsafe_text.rs that compare raw span text.
+Not read: deliver_ids.rs, deliver_placement.rs, deliver_determinism.rs, deliver_gate.rs for padding or the column.
+tests/deliver_unsafe_text.rs:904 asserts that test-spec.md has no `[REDACTED]`, and the glossary change of R5 puts the span `[REDACTED]` in every test-spec.md, so it breaks.
+tests/deliver_unsafe_text.rs:472 asserts that test-spec.md contains `[REDACTED]`, and becomes vacuous for the same reason.
+Both are re-anchored to count the marker outside the glossary section, with no assertion weakened.
+The implementer runs `cargo test -p fde --test deliver_documents`, `deliver_unsafe_text`, `deliver_ids`, `deliver_determinism` and the text.rs unit tests, and lists each failure.
+'''
+reversible = true
+blocking = false
+
+[[assumption]]
+id = "A11"
+statement = '''
+The same commit updates the prose that describes the old behavior.
+'''
+basis = '''
+docs/specs/fde-deliver.toml:158 (A6) gets the `sk-` left boundary and the form 2 shapes of R2 here, and states that the home path rule covers the spellings of R3 here.
+The md_span docstring in crates/fde/src/deliver/text.rs:494-496 says "padded with a space" and is changed to the padding rule of R4.
+A prose that disagrees with the code is a trap for the next reviewer, so the two change together.
+'''
+reversible = true
+blocking = false

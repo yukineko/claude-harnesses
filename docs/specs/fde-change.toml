@@ -1,0 +1,283 @@
+# fde-change: carry the evidence of unchanged requirements over a re-ratification (A2)
+# Target: fde 0.1.96 (crates/fde), main 4672818b6. Spec only; no code.
+
+[spec]
+id = "fde-change"
+title = "fde: unchanged requirements keep their evidence across a re-ratified spec change"
+status = "draft"
+provenance_commit = "4672818b6"
+date = "2026-12-12"
+canon = [
+  "docs/DESIGN-client-delivery.md:88 「変更のない要件の evidence は再批准後も有効」",
+  "docs/probes/fde-probe-2-20261212.md:26 「仕様を 1 字直すと批准が失効し、全要件の RED からやり直しになる」",
+  "crates/fde/src/evidence.rs:35 「A spec change, and every re-ratification at a different HEAD」",
+]
+
+[[requirement]]
+id = "R1"
+statement = '''
+Every requirement of a spec has a requirement fingerprint.
+The fingerprint is a SHA-256 over the whole parsed table of that requirement, with every key it has (id, statement, acceptance, canon, falsifiable, assumptions and any other).
+A key that cannot be read as a value makes the requirement changed (fail closed).
+Strings are compared by value, so a comment, blank line or key order outside the strings does not change it.
+It also covers the table of every assumption that the requirement depends on.
+A requirement depends on the assumptions listed in its optional field `assumptions = ["A1", ...]`.
+A requirement without that field depends on all assumptions of the spec (fail closed).
+A listed id that names no assumption makes the requirement changed.
+Against the previous ratification, a requirement is unchanged only when its id exists in both and its fingerprint is equal.
+A different fingerprint is changed.
+An id only in the new spec is added.
+An id only in the old spec is removed.
+Moving a requirement in the file is not a change.
+A changed `[spec] id`, or a spec or ratification that cannot be parsed, makes every requirement changed.
+'''
+acceptance = [
+  '''`cargo test -p fde --test change_fingerprint` ratifies a spec, edits it, and re-ratifies it.''',
+  '''One character in R1's statement: R1 is reported changed and R2 unchanged.''',
+  '''A comment or blank line added between tables: the spec bytes differ but every requirement is unchanged, so `fde ratify` reports no requirement change and carries nothing, and the evidence is discarded as for the same spec (new epoch).''',
+  '''Requirements reordered: all unchanged, no requirement change reported, nothing carried.''',
+  '''R1 removed and R4 added: R1 is reported removed and R4 added.''',
+  '''An assumption edited, R2 listing it and R3 listing another: R2 changed, R3 unchanged.''',
+  '''The same edit with no `assumptions` field anywhere: all changed.''',
+  '''`assumptions = ["A9"]` with no A9: that requirement changed.''',
+  '''`[spec] id` changed: all changed.''',
+  '''Control: a re-ratification with identical bytes reports no requirement change and carries nothing.''',
+  '''The classification is read from the stdout of `fde ratify`, not from the ledger file.''',
+]
+canon = [
+  "crates/fde/src/evidence.rs:282 「struct SpecRequirement {」",
+  "docs/probes/fde-probe-2-20261212.md:26 「仕様を 1 字直すと批准が失効し、全要件の RED からやり直しになる」",
+]
+falsifiable = true
+
+[[requirement]]
+id = "R2"
+statement = '''
+`fde ratify` of a spec whose bytes differ from the previous ratification carries over only the RED records of the unchanged requirements.
+A carried-over RED counts as the RED of the new epoch for `fde evidence green|verify` and `fde report`.
+A GREEN or PASS record of an earlier epoch is never counted, even for an unchanged requirement; it may stay in the ledger.
+An unchanged requirement is complete again only after a GREEN with the same CMD as the carried RED, recorded in the current epoch at the current code.
+No new RED is needed for it.
+A changed or added requirement needs a new RED and then a GREEN.
+A record of a removed requirement does not count.
+The ledger is not rewritten: carrying over adds no record and removes none.
+The carry-over is part of the new ratification and is written before `fde ratify` reports success.
+When the previous ratification is gone (`fde begin` ran again, `fde forget`), or was written without requirement fingerprints, nothing is carried over.
+Carrying over happens only when at least one requirement is changed, added or removed.
+A spec change that leaves every requirement fingerprint equal (comments, blank lines, order) is treated as re-ratifying the same spec: new epoch, everything discarded.
+This keeps tests/deliver_ids.rs:76 and tests/deliver_documents.rs:166 as they are.
+A re-ratification of identical bytes behaves as today.
+'''
+acceptance = [
+  '''Every case of `change_carry` is run through all three ratify paths: plain `fde ratify`, `fde ratify --by-ask` and `fde ratify --delegated --verdict` (ratify.rs:960 and :1169).''',
+  '''`cargo test -p fde --test change_carry`: R1 and R2 each have RED then GREEN, the spec is ratified, then R1's statement is edited and the spec is re-ratified.''',
+  '''`fde evidence verify` exits 1 and names R1 as unmeasured and R2 as unresolved (RED without a current GREEN).''',
+  '''`fde report` does not list R2 as complete.''',
+  '''`fde evidence green R2` with the same CMD as R2's RED succeeds without a new RED, and then R2 is complete.''',
+  '''`fde evidence green R2` with another CMD is refused as today (no earlier RED of that CMD).''',
+  '''After RED then GREEN for R1 and the GREEN of R2, `fde evidence verify` and `fde report` exit 0.''',
+  '''The ledger bytes right after the re-ratification are identical to those before it.''',
+  '''Control: with R1 and R2 both edited, `fde evidence green R2` is refused for lack of a RED.''',
+  '''Added requirement R3: verify names R3 as unmeasured.''',
+  '''Removed requirement R2: its records are not counted and verify exits 0 once R1 is done.''',
+  '''Two successive spec edits: the RED of a requirement unchanged across both is still carried.''',
+  '''After `fde begin` again, verify reports every requirement unmeasured.''',
+  '''A ratification.json with no requirement fingerprints (the form written by 0.1.96) carries nothing over.''',
+]
+canon = [
+  "crates/fde/src/evidence.rs:511 「rec.fingerprint == fingerprint && rec.ratified_head.as_deref() == Some(ratified_head)」",
+  "crates/fde/src/ratify.rs:960 「schema: RATIFICATION_SCHEMA,」",
+  "crates/fde/src/ratify.rs:690 「// Unratify first: a failed registration write below then leaves the」",
+  "docs/DESIGN-client-delivery.md:88 「変更のない要件の evidence は再批准後も有効」",
+]
+falsifiable = true
+
+[[requirement]]
+id = "R3"
+statement = '''
+When it cannot be decided that a requirement is unchanged, it counts as changed and its records are not carried over.
+That covers an old ratification that cannot be read, an old requirement fingerprint that is missing or not 64 lowercase hex, a new spec that cannot be parsed, and a history comparison that fails.
+The re-ratification itself still succeeds or is refused exactly as today.
+Failing to decide the carry-over never makes `fde ratify` succeed where it was refused, and never turns a success into a refusal.
+`fde ratify` states on stdout, per requirement, `unchanged (carried over)`, `changed`, `added`, `removed`, or `changed (cannot decide: <reason>)`.
+The output never states a carry-over that was not written.
+'''
+acceptance = [
+  '''Every case of `change_fail_closed` is run through the same three ratify paths.''',
+  '''`cargo test -p fde --test change_fail_closed`: each case re-ratifies after an edit that would otherwise carry R2.''',
+  '''Old ratification.json made unreadable by a trailing byte: R2 is reported `changed (cannot decide`, and verify reports R2 unmeasured.''',
+  '''Old fingerprint of R2 replaced by 63 hex digits, and by uppercase hex: the same.''',
+  '''New spec that no longer parses as TOML: ratify refuses exactly as before (compare with the output of the base binary 0.1.96) and nothing is carried.''',
+  '''Ratification head not an ancestor of HEAD: R2 reported as not carried over, and verify exits 2 or 1 as the history rule decides, never 0.''',
+  '''Positive control: the same edit with intact state carries R2 over, so the cases above are not vacuous.''',
+  '''The stdout lines are compared as text, one per requirement.''',
+]
+canon = [
+  "crates/fde/src/ratify.rs:158 「#[serde(deny_unknown_fields)]」",
+  "crates/fde/src/evidence.rs:282 「struct SpecRequirement {」",
+]
+falsifiable = true
+
+[[requirement]]
+id = "R4"
+statement = '''
+The epoch and HEAD rules of invariant 6 still hold for carried-over records.
+A RED is carried over only when its recorded head H satisfies: the head of the ratification it was recorded under, R_old, is an ancestor of or equal to H, and H is an ancestor of or equal to the head of the new ratification, R_new.
+A record for which this cannot be shown is not carried over.
+A carried-over RED is still checked by the history rule against its own R_old, so `verify` and `report` answer 2 when it is off the ratified history.
+A GREEN counted for a carried RED is recorded in the current epoch, so it lies at or after R_new and is checked as any current record.
+Re-ratifying the same spec bytes at a different HEAD still starts a new epoch and discards all earlier evidence, as in the ruling of 2026-11-04.
+The human decided that a spec-change re-ratification carries only the failure record (RED) of unchanged requirements; this narrows that ruling for that case only (assumption A3).
+Dirtiness is kept: a carried RED that was dirty still counts as dirty.
+'''
+acceptance = [
+  '''`cargo test -p fde --test change_epoch`.''',
+  '''Same bytes re-ratified at a descendant commit: report prints `ignored: N record(s) from an earlier ratification` and verify names every requirement unmeasured (the existing behavior, kept).''',
+  '''Changed bytes re-ratified at a descendant commit: unchanged R2 keeps its RED but not its GREEN, so verify names R2 as unresolved until a new GREEN with the same CMD.''',
+  '''In that case the ignored line counts the old GREEN of R2 and all records of R1.''',
+  '''Changed bytes re-ratified after `git reset --hard` to a commit before the RED's head: R2's RED is not carried and verify names R2 as unmeasured.''',
+  '''Changed bytes re-ratified on a sibling branch (R_old not an ancestor): R2's RED is not carried.''',
+  '''A ledger record edited so its head is not on the line R_old..R_new, after a successful carry: verify and report exit 2.''',
+  '''A dirty carried RED: `fde report` prints the same dirty marking as for a current record.''',
+  '''Control: an unedited carried RED at a descendant HEAD is accepted, so the 2 above comes from the edit.''',
+]
+canon = [
+  "crates/fde/src/evidence.rs:35 「A spec change, and every re-ratification at a different HEAD」",
+  "crates/fde/skills/fde/SKILL.md:81 「前進したコミットで再批准した場合も以前の証跡は判定から外れる(2026-11-04 のユーザー裁定で現状維持)」",
+  "crates/fde/tests/reratify_epoch.rs:328 「fn reratify_at_the_same_head_keeps_records_counting() {」",
+]
+falsifiable = true
+
+[[requirement]]
+id = "R5"
+statement = '''
+`fde report`, `fde evidence verify`, `fde deliver` and the final confirmation treat a carried-over RED as a record of the ledger, and show where it came from.
+A requirement is complete in report, verify and deliver only with a GREEN of the current epoch after a carried or new RED.
+`fde report` prints, per requirement, the ledger positions that were carried over and the short fingerprint of the ratification they were recorded under.
+`fde report` lists the requirements that are changed, added and removed against the previous ratification.
+The `ignored:` line counts the records that are neither carried over nor current, including the old GREENs.
+`fde deliver` writes a carried-over RED under the same EV id as before (the ledger position is unchanged), marked as carried over with its origin fingerprint.
+`fde deliver` never lists an old GREEN as the result of an unchanged requirement.
+`fde deliver` is refused until the final confirmation is given for the new ratification.
+A final confirmation given before the re-ratification is void after it: the line is `最終確認: 待ち` again, because the ratification digest differs.
+A carried-over record is never evidence that the human agreed.
+'''
+acceptance = [
+  '''`cargo test -p fde --test change_surfaces`.''',
+  '''After a carry, `fde report` stdout contains the carried ledger positions of R2's RED, names R1 as changed, and the ignored line matches the number of uncounted records.''',
+  '''Before R2's new GREEN, `fde report` exits non-zero and `fde deliver` is refused as for an unfinished requirement (existing exit code).''',
+  '''`fde deliver` on a delegated target: refused with the exit code of the existing gate while the confirmation is 待ち.''',
+  '''After the new GREEN and the confirmation for the new ratification, deliver writes traceability.csv in which R2's RED has the EV id it had before the re-ratification, with a carried-over marker.''',
+  '''In that csv, R2's result is the new GREEN, not the old one.''',
+  '''Re-ratify again (changed spec): `fde report` prints `最終確認: 待ち`, and deliver is refused.''',
+  '''The expected exit codes are those of the existing tests (deliver_gate.rs, accept) and are not changed.''',
+  '''Control: before the spec edit the same flow writes the documents with no carried-over marker.''',
+]
+canon = [
+  "crates/fde/src/accept.rs:76 「SHA-256 of the evidence ledger at answer time.」",
+  "crates/fde/src/evidence/report.rs:137 「if ev.stale > 0 {」",
+  "crates/fde/src/deliver.rs:116 「match accept::judge(state, &t.state_key, &view.spec.fingerprint) {」",
+  "crates/fde/skills/fde/SKILL.md:277 「spec に仮定を追加し、人間に再批准を求める」",
+]
+falsifiable = true
+
+[[assumption]]
+id = "A1"
+statement = '''
+The per-requirement fingerprint covers the requirement's whole table plus the assumptions it declares in an optional `assumptions` field.
+A requirement without `assumptions` depends on all assumptions of the spec.
+'''
+basis = '''
+The Spec IR has no link between a requirement and an assumption, so the machine cannot tell which assumption a requirement relies on.
+P9 was an assumption fix (A6), which a requirement-only fingerprint would not have noticed.
+Adding, removing or editing an assumption therefore marks every requirement without `assumptions` as changed (fail closed).
+That is why SKILL.md asks authors to declare `assumptions` on each requirement (A7).
+crates/specguard/src/forge/ir.rs:77 `Requirement` has no deny_unknown_fields, so reading a spec with the field passes.
+A specforge rewrite of the spec serializes only the known fields and drops `assumptions` (inferred from the struct, not run).
+The requirement then depends on all assumptions again, which marks it changed (fail closed).
+'''
+reversible = true
+blocking = false
+
+[[assumption]]
+id = "A2"
+statement = '''
+The old requirement fingerprints live in `ratification.json`, written at ratify time.
+'''
+basis = '''
+The old spec bytes are gone once the file is edited; the ratification stores only the whole-spec fingerprint.
+`Ratification` is `deny_unknown_fields` and the schema number is 2, so the implementer decides between a schema bump and an optional field.
+A 0.1.96 style file carries nothing over (R2).
+The accept.rs digest covers `ratification.json`, so the carry is bound to the final confirmation.
+'''
+reversible = true
+blocking = false
+
+[[assumption]]
+id = "A3"
+statement = '''
+When changed spec bytes are re-ratified, unchanged requirements carry over only their RED; their GREEN is taken again at the current code with the same CMD.
+'''
+basis = '''
+Human decision, recorded verbatim: 「失敗の記録だけ引き継ぐ」.
+It narrows the ruling of 2026-11-04 (SKILL.md:81, evidence.rs:35) only for a re-ratification that changes the spec bytes.
+Identical bytes re-ratified at another HEAD still discard everything.
+This is a decision by the human, not an observation and not an open point.
+'''
+reversible = true
+blocking = false
+
+[[assumption]]
+id = "A4"
+statement = '''
+Carrying over never carries the final confirmation or the delegated verdict.
+'''
+basis = '''
+accept.rs binds an answer to the registration, ratification and ledger digests and the code digest, so a new ratification voids it.
+The delegated verdict is bound to the spec's sha256, so a changed spec needs a new verdict.
+Both are existing behavior; the requirement only says a carry must not change them.
+Whether a verifier may be shown the diff of the spec to judge less is not decided here.
+'''
+reversible = true
+blocking = false
+
+[[assumption]]
+id = "A5"
+statement = '''
+Existing tests the change may break are not observed to break; the implementer must run them and declare any that fail.
+'''
+basis = '''
+Read: tests/evidence.rs:502 (a changed spec is unratified before re-ratification, which stays true), tests/reratify_epoch.rs:328 (same HEAD).
+Not run and not read to the end: reratify_epoch.rs forward-commit tests, ratification.rs, delegated_ratify.rs, delegate_by_default_s6.rs, s6_holes.rs, ratify_by_ask*.rs, deliver_*.rs.
+Any test that compares ratification.json field for field, or counts the `ignored:` line after a spec edit, is the likely casualty.
+Such a test is re-anchored to the new behavior only with the reason stated.
+It is not loosened to pass.
+'''
+reversible = true
+blocking = false
+
+[[assumption]]
+id = "A6"
+statement = '''
+Observing the current behavior of a spec edit on a live ledger with the installed binary was not done for this spec.
+'''
+basis = '''
+The behavior is taken from the code and the existing tests: records count only when fingerprint and ratified_head equal the current ones (evidence.rs:511), so any byte change makes all records stale.
+Setting up a delegated ratification needs a verifier verdict, which was not attempted here.
+'''
+reversible = true
+blocking = false
+
+[[assumption]]
+id = "A7"
+statement = '''
+The same commit that implements this spec updates the prose that states the old behavior.
+'''
+basis = '''
+The evidence.rs:35-41 docstring says a spec change discards earlier evidence.
+SKILL.md invariant 6 (lines 79-83) says the same, with the 2026-11-04 ruling.
+Both are changed in the same commit to state the A3 limit: a spec-change re-ratification carries only the RED of unchanged requirements.
+SKILL.md:111 describes the spec format and gets the optional `assumptions` field, with an instruction to authors to declare it on every requirement.
+'''
+reversible = true
+blocking = false

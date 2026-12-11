@@ -1,3 +1,4 @@
+pub(super) mod git_rm;
 pub(super) mod write_targets;
 
 use super::protected_call::{system_entry_landing_block, system_landing_block};

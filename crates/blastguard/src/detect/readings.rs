@@ -262,9 +262,30 @@ fn is_brace_refusal(d: &Decision) -> bool {
 /// The start of the reason of `analysis-limit-brace-expansion` (rules/analysis_limit.toml).
 const BRACE_REFUSAL_PREFIX: &str = "unquoted brace expansion (";
 
+/// True when the line is one command that only writes a QUOTED here-document body to a file
+/// (`cat > f <<'EOF' ... EOF`) and nothing else on the line sources or runs it: the body is data
+/// as far as this line goes, so the brace readings below leave it alone (they judge what the
+/// line's own words write, not text a later command might run).
+fn only_writes_quoted_here_document(c: &str) -> bool {
+    let view = super::heredoc::redirect_view_without_quoted_here_document_body(c);
+    if view.as_ref() == c {
+        return false;
+    }
+    // What is left is the opener line and the terminator line(s): one word each, no command.
+    let mut lines = view.trim().lines();
+    let opener = lines.next().unwrap_or("");
+    !opener.is_empty()
+        && !opener.contains([';', '&', '|', '`', '$', '(', ')'])
+        && lines
+            .all(|l| !l.is_empty() && l.chars().all(|ch| ch.is_ascii_alphanumeric() || ch == '_'))
+}
+
 fn every_reading_on_resolved_pair(c: &str, scope: &SafeRoots) -> Decision {
     let first = every_reading_on_resolved_line(c, scope, false);
     if !is_brace_refusal(&first) {
+        return first;
+    }
+    if only_writes_quoted_here_document(c) {
         return first;
     }
     let rest = every_reading_on_resolved_line(c, scope, true);

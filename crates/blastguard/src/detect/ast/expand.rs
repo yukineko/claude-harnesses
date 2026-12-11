@@ -263,13 +263,15 @@ pub fn policy_commands(src: &str, env: &HookEnv) -> Result<Vec<PolicyCmd>, Expan
             || super::analyze_with_function_definitions(src),
         )
     });
+    let all_inlined = crate::detect::function_calls_all_inlined(src);
     match analysis {
         Analysis::Known(script) => Ok(script
             .commands
             .iter()
             .enumerate()
             .map(|(i, c)| PolicyCmd {
-                in_function_body: script.function_body_ranges.iter().any(|r| r.contains(&i)),
+                in_function_body: all_inlined
+                    && script.function_body_ranges.iter().any(|r| r.contains(&i)),
                 argv: c.argv.iter().map(|w| word_val(&w.value)).collect(),
                 argv_raw: c.argv.iter().map(|w| w.raw.clone()).collect(),
                 assignment_names: c.assignments.iter().map(|(n, _)| n.clone()).collect(),

@@ -627,6 +627,9 @@ fn explicit_file_operands(
     named_files: &mut Vec<String>,
 ) -> Option<Vec<String>> {
     let cwd = cwd?;
+    if sub == "rm" {
+        return super::git_rm::rm_named_files(args, cwd, named_files);
+    }
     if sub != "checkout" && sub != "restore" {
         return None;
     }

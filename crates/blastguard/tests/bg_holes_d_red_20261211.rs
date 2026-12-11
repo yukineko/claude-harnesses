@@ -309,3 +309,79 @@ fn git_alias_harmless_allow() {
         ],
     );
 }
+
+// RED bg-holes-d round 2 (verifier + replay of 6000 commands against 0.2.1601).
+
+#[test]
+fn function_body_with_unknown_argument_keeps_deny() {
+    run_cases(
+        "fn-arg-deny",
+        &[
+            (
+                At::Wt,
+                "save() { echo \"$1\" > \"$2\"; }; save hi /etc/hosts",
+                "deny",
+            ),
+            (
+                At::Wt,
+                "save() { echo \"$1\" > \"$2\"; }; save hi /dev/disk0",
+                "deny",
+            ),
+            (
+                At::Wt,
+                "save() { echo \"$1\" > \"$2\"; }; save hi .git/config",
+                "deny",
+            ),
+            (
+                At::Wt,
+                "save() { cat a > \"$1\"; }; save /etc/hosts",
+                "deny",
+            ),
+            (
+                At::Wt,
+                "save() ( echo x > \"$1\" ); save /etc/hosts",
+                "deny",
+            ),
+            (
+                At::Wt,
+                "save() { echo x > \"$1\"; }; \"save\" /etc/hosts",
+                "deny",
+            ),
+            (
+                At::Wt,
+                "save() { echo x > \"$1\"; }; \\save /etc/hosts",
+                "deny",
+            ),
+            (
+                At::Wt,
+                "save() { echo x > \"$1\"; }; command save /etc/hosts",
+                "deny",
+            ),
+        ],
+    );
+}
+
+#[test]
+fn everyday_lines_with_source_and_git_rm_stay_allow() {
+    run_cases(
+        "everyday-allow",
+        &[
+            (
+                At::Wt,
+                "cd {B}/wt && git rm -q payload && . \"$HOME/.cargo/env\" && cargo test -p x",
+                "allow",
+            ),
+            (At::Wt, "git rm -q payload && ls", "allow"),
+            (
+                At::Wt,
+                "cat > {B}/wt/q2 <<'EOF'\ntouch /etc/{a,b}\necho {a,b}\nEOF",
+                "allow",
+            ),
+            (
+                At::Wt,
+                "cat > {B}/wt/q3 <<'EOF'\necho {a,b}\ntouch /etc/x\nEOF",
+                "allow",
+            ),
+        ],
+    );
+}

@@ -469,7 +469,10 @@ fn spec_sentences_get_format_one_only_and_not_the_key_name_rule() {
         !d.spec_md.contains(AKIA) && !d.spec_md.contains(GHP),
         "format-1 secrets in sentences are redacted"
     );
-    assert!(d.spec_md.contains("[REDACTED]"));
+    assert!(
+        without_glossary(&d.spec_md).contains("[REDACTED]"),
+        "the AKIA string of the sentence is redacted (outside the glossary)"
+    );
     assert!(
         d.spec_md.contains("API_KEY=abc"),
         "the key-name rule does not apply to spec sentences"
@@ -901,8 +904,8 @@ fn japanese_prose_with_a_url_and_an_address_keeps_every_character() {
         d.spec_md
     );
     assert!(
-        !d.spec_md.contains("[REDACTED]"),
-        "nothing to redact here:\n{}",
+        !without_glossary(&d.spec_md).contains("[REDACTED]"),
+        "nothing to redact here (outside the glossary):\n{}",
         d.spec_md
     );
 }

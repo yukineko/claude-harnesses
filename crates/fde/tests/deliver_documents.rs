@@ -453,7 +453,7 @@ fn per_requirement_table_lists_the_same_ev_ids_as_the_csv() {
             .iter()
             .map(|c| c.trim_matches('`').to_string())
             .collect::<Vec<_>>(),
-        vec!["要件ID", "結果", "失敗確認", "合格確認", "適合済み"]
+        vec!["要件ID", "失敗確認", "合格確認", "適合済み"]
     );
     let body = table_body(&sec);
     assert_eq!(body.len(), 2);
@@ -467,8 +467,8 @@ fn per_requirement_table_lists_the_same_ev_ids_as_the_csv() {
     };
     for row in &body {
         let req = row[0].trim_matches('`').to_string();
-        assert_eq!(row.len(), 5, "five columns: {row:?}");
-        for (col, result) in [(2, "失敗を確認"), (3, "合格"), (4, "合格(失敗確認なし)")]
+        assert_eq!(row.len(), 4, "four columns: {row:?}");
+        for (col, result) in [(1, "失敗を確認"), (2, "合格"), (3, "合格(失敗確認なし)")]
         {
             let cell = row[col].trim_matches('`').to_string();
             let want = ids_of(&req, result);

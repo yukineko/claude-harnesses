@@ -603,8 +603,9 @@ mod tests {
 
     #[test]
     fn md_span_fences_longer_than_inner_backticks() {
-        assert_eq!(md_span("a```b"), "```` a```b ````");
-        assert_eq!(md_span("a\nb"), "` a b `");
+        // fde-deliver2 R4: padded only when CommonMark needs it.
+        assert_eq!(md_span("a```b"), "````a```b````");
+        assert_eq!(md_span("a\nb"), "`a b`");
     }
 
     #[test]

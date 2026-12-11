@@ -878,6 +878,99 @@ pub fn table_cells(line: &str) -> Vec<String> {
     cells.into_iter().map(|c| c.trim().to_string()).collect()
 }
 
+/// `md` without its section 1 ("## 1. この文書について", the glossary): since
+/// fde-deliver2 R5 the glossary of test-spec.md shows the marker `[REDACTED]`
+/// itself, so a test that asks whether DATA was redacted must look outside it.
+pub fn without_glossary(md: &str) -> String {
+    let mut out = Vec::new();
+    let mut skip = false;
+    for l in md.lines() {
+        if l.starts_with("## ") {
+            skip = l.starts_with("## 1.");
+        }
+        if !skip {
+            out.push(l);
+        }
+    }
+    out.join("\n")
+}
+
+/// CommonMark 0.31.2 section 6.1 code-span reader (fde-deliver2 R4). A backtick
+/// run of length n opens a span that the next run of exactly n closes; a run
+/// with no closer is literal text. The content is the text between, and ONE
+/// space is stripped from each side only when both sides have one and the
+/// content is not all spaces. A backslash escapes a backtick outside a span.
+/// Each input line is read on its own (fde flattens line breaks in data). In
+/// a table row, an escaped pipe is read as a pipe (GFM), which is how
+/// `fde deliver` writes a pipe inside a cell.
+pub fn md_code_spans(text: &str) -> Vec<String> {
+    read_spans(text, true)
+}
+
+/// The same reader without the one-space strip: the text exactly as written
+/// between the fences.
+pub fn md_code_spans_raw(text: &str) -> Vec<String> {
+    read_spans(text, false)
+}
+
+fn read_spans(text: &str, strip_one: bool) -> Vec<String> {
+    let mut out = Vec::new();
+    for line in text.lines() {
+        let line = if line.trim_start().starts_with('|') {
+            line.replace("\\|", "|")
+        } else {
+            line.to_string()
+        };
+        let cs: Vec<char> = line.chars().collect();
+        let run_at = |i: usize| cs[i..].iter().take_while(|c| **c == '`').count();
+        let mut i = 0;
+        while i < cs.len() {
+            if cs[i] == '\\' && i + 1 < cs.len() && cs[i + 1] == '`' {
+                i += 2;
+                continue;
+            }
+            if cs[i] != '`' {
+                i += 1;
+                continue;
+            }
+            let n = run_at(i);
+            let mut j = i + n;
+            let mut close = None;
+            while j < cs.len() {
+                if cs[j] == '`' {
+                    let m = run_at(j);
+                    if m == n {
+                        close = Some(j);
+                        break;
+                    }
+                    j += m;
+                } else {
+                    j += 1;
+                }
+            }
+            match close {
+                Some(c) => {
+                    let b: Vec<char> = cs[i + n..c].to_vec();
+                    let strip = strip_one
+                        && b.len() >= 2
+                        && b[0] == ' '
+                        && b[b.len() - 1] == ' '
+                        && !b.iter().all(|x| *x == ' ');
+                    let inner: String = if strip {
+                        b[1..b.len() - 1].iter().collect()
+                    } else {
+                        b.iter().collect()
+                    };
+                    out.push(inner);
+                    i = c + n;
+                }
+                None => i += n,
+            }
+        }
+    }
+    out
+}
+
 /// Body rows of the first table in `sec` (header and `---` separator dropped).
 pub fn table_body(sec: &str) -> Vec<Vec<String>> {
     let rows: Vec<&str> = sec

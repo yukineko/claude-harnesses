@@ -75,6 +75,7 @@
 //! non-empty, otherwise `.fde` under the home directory. A state directory
 //! that cannot be resolved is undetermined (exit 2).
 
+mod accept;
 mod ask;
 mod bashwords;
 mod classify;

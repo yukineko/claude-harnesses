@@ -6,11 +6,26 @@
 //! # Target config
 //!
 //! `<state_dir>/targets/<state_key>/target.toml`, key `ratify`:
-//! `"human"` (default) or `"delegated-reversible"`. A missing file, a missing
-//! key, an unknown or mistyped value, an unparsable file and an unreadable
-//! file are ALL [`RatifyMode::Human`]: the restrictive answer (a delegated
-//! ratification is refused, the gate keeps the delegated form denied). Only the
-//! human writes this file; the gate denies model writes into the state dir.
+//! `"human"` or `"delegated-reversible"`. Ruling S6 (docs/DESIGN-fde-autonomous-run.md):
+//! the DEFAULT is delegated. A missing file, or a file without the `ratify`
+//! key, means `delegated-reversible` ([`ConfigRead::Missing`] /
+//! [`ConfigRead::KeyAbsent`]). `ratify = "human"` is human-only. An unknown
+//! or mistyped value, an unparsable file and an unreadable file (IO error, a
+//! directory, not UTF-8, a dangling symlink) are [`ConfigRead::Undetermined`]
+//! and mean [`RatifyMode::Human`]: the restrictive answer. "Missing" and
+//! "unreadable" are never folded together. Only the human writes this file;
+//! the gate denies model writes into the state dir. Every other condition of a
+//! delegated ratification (linked worktree, separate verifier, no open
+//! findings, no blocking assumption, confinement) is unchanged.
+//!
+//! # Final confirmation (S6)
+//!
+//! A delegated target that is fully RED then GREEN is not "accepted" yet: `fde
+//! report` prints `最終確認: 待ち` until the human answers `同意する` to an
+//! AskUserQuestion carrying `[fde-accept:<state_key>:<spec sha256>]` (recorded
+//! by `fde ask-record`, see [`crate::ask`]). Nothing in fde itself blocks a
+//! merge, push or delivery before that answer: withholding them is the
+//! SKILL's instruction to the agent, not a mechanism.
 //!
 //! # Verdict
 //!
@@ -37,14 +52,16 @@ use crate::state;
 pub const CONFIG_FILE: &str = "target.toml";
 /// Verbatim copy of the accepted verdict, inside the per-target state dir.
 pub const VERDICT_FILE: &str = "ratify-verdict.json";
+/// The explicit human-only setting.
+pub const MODE_HUMAN: &str = "human";
 /// The only delegation level that exists.
 pub const MODE_DELEGATED: &str = "delegated-reversible";
 
 /// Who may ratify the target.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RatifyMode {
-    /// A human only (default; also every config that cannot be read as
-    /// delegated).
+    /// A human only (`ratify = "human"`; also every config that cannot be
+    /// read as a valid answer).
     Human,
     /// `ratify = "delegated-reversible"`.
     DelegatedReversible,
@@ -55,18 +72,69 @@ pub fn config_path(state_dir: &Path, state_key: &str) -> PathBuf {
     state::target_dir(state_dir, state_key).join(CONFIG_FILE)
 }
 
-/// Read the ratify mode. Restrictive on every failure: only an exact
-/// `ratify = "delegated-reversible"` string is delegated.
+/// What the target config says, with "no answer" and "no readable answer"
+/// kept apart (CLAUDE.md 3: an IO error is never folded into "missing").
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ConfigRead {
+    /// There is no `target.toml` at all (not even a dangling symlink).
+    Missing,
+    /// The file parses as a table and has no `ratify` key.
+    KeyAbsent,
+    /// `ratify = "human"` or `ratify = "delegated-reversible"`.
+    Set(RatifyMode),
+    /// Unreadable (IO error, directory, not UTF-8), unparsable, mistyped or
+    /// unknown value; the string says which.
+    Undetermined(String),
+}
+
+/// Read the target config. Only a file that is absent ([`ConfigRead::Missing`])
+/// or that parses and lacks the `ratify` key ([`ConfigRead::KeyAbsent`]) is
+/// "no answer"; every other failure is [`ConfigRead::Undetermined`].
+pub fn read_config(state_dir: &Path, state_key: &str) -> ConfigRead {
+    let path = config_path(state_dir, state_key);
+    let text = match std::fs::read_to_string(&path) {
+        Ok(t) => t,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+            // A dangling symlink also reads as NotFound: that is a config
+            // that exists but cannot be read, not a missing one.
+            return match std::fs::symlink_metadata(&path) {
+                Err(m) if m.kind() == std::io::ErrorKind::NotFound => ConfigRead::Missing,
+                Err(m) => ConfigRead::Undetermined(format!("cannot stat {}: {m}", path.display())),
+                Ok(_) => ConfigRead::Undetermined(format!(
+                    "{} exists but cannot be read ({e})",
+                    path.display()
+                )),
+            };
+        }
+        Err(e) => return ConfigRead::Undetermined(format!("cannot read {}: {e}", path.display())),
+    };
+    let table = match text.parse::<toml::Table>() {
+        Ok(t) => t,
+        Err(e) => {
+            return ConfigRead::Undetermined(format!("{} is not valid TOML: {e}", path.display()))
+        }
+    };
+    match table.get("ratify") {
+        None => ConfigRead::KeyAbsent,
+        Some(toml::Value::String(s)) if s == MODE_DELEGATED => {
+            ConfigRead::Set(RatifyMode::DelegatedReversible)
+        }
+        Some(toml::Value::String(s)) if s == MODE_HUMAN => ConfigRead::Set(RatifyMode::Human),
+        Some(other) => ConfigRead::Undetermined(format!(
+            "{}: `ratify` must be \"{MODE_HUMAN}\" or \"{MODE_DELEGATED}\", found {other}",
+            path.display()
+        )),
+    }
+}
+
+/// The ratify mode (ruling S6): a missing config, or one without the `ratify`
+/// key, is delegated; `ratify = "human"` and every config that cannot be read
+/// as a valid answer is human-only (the restrictive side).
 pub fn mode(state_dir: &Path, state_key: &str) -> RatifyMode {
-    let Ok(text) = std::fs::read_to_string(config_path(state_dir, state_key)) else {
-        return RatifyMode::Human;
-    };
-    let Ok(table) = text.parse::<toml::Table>() else {
-        return RatifyMode::Human;
-    };
-    match table.get("ratify").and_then(toml::Value::as_str) {
-        Some(MODE_DELEGATED) => RatifyMode::DelegatedReversible,
-        _ => RatifyMode::Human,
+    match read_config(state_dir, state_key) {
+        ConfigRead::Missing | ConfigRead::KeyAbsent => RatifyMode::DelegatedReversible,
+        ConfigRead::Set(m) => m,
+        ConfigRead::Undetermined(_) => RatifyMode::Human,
     }
 }
 

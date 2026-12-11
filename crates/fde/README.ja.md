@@ -75,7 +75,7 @@ bwrap・probe の失敗も CMD を実行せず何も記録せず exit 2。**bwra
 | `fde gate` | PreToolUse hook の入口(stdin で payload を読む) | 0 allow / 2 deny |
 | `fde evidence red\|green\|pass --req ID --cmd CMD [TARGET]` | target root で CMD を書き込み閉じ込め(macOS は `sandbox-exec`、Linux は `bwrap`)下で実行し、終了ステータスで記録可否を決める(閉じ込めの拒否は 2) | 0 記録 / 1 拒否 / 2 判定不能 |
 | `fde evidence verify [TARGET]` | 全要件が RED→GREEN で検証済みか(PASS のみの要件は完了に数えない) | 0 完了(全要件が RED の後に GREEN)/ 1 欠け(unresolved・unmeasured・PASS のみの要件を stderr に列挙)/ 2 判定不能(未批准・要件ゼロ・ledger 不整合、および下の「HEAD の来歴」規則を満たさない・判定できない場合を含む) |
-| `fde report [TARGET]` | 人間向けの一覧(未批准でも `ratification: UNRATIFIED` を出力。批准時 HEAD と clean/dirty、現在の HEAD、要件ごとの各記録の種類・HEAD・clean/dirty を含む) | 0 完了(批准済みかつ全要件が RED→GREEN)/ 1 未完了(未批准〈未登録・批准後の spec 変更を含む〉、または unresolved・unmeasured・PASS のみの要件がある。理由を stderr に出す)/ 2 判定不能(store・spec・ledger が読めない・壊れている・不整合、要件ゼロ、「HEAD の来歴」規則を満たさない・判定できない、stdout へ書けない) |
+| `fde report [TARGET]` | 人間向けの一覧(未批准でも `ratification: UNRATIFIED` を出力。批准時 HEAD と clean/dirty、現在の HEAD、要件ごとの各記録の種類・HEAD・clean/dirty を含む。完了した**委任批准**の target には末尾に `最終確認: 待ち (理由)` または `最終確認: 済`〈S6。「最終確認(S6)」節。終了コードは変えない〉) | 0 完了(批准済みかつ全要件が RED→GREEN)/ 1 未完了(未批准〈未登録・批准後の spec 変更を含む〉、または unresolved・unmeasured・PASS のみの要件がある。理由を stderr に出す)/ 2 判定不能(store・spec・ledger が読めない・壊れている・不整合、要件ゼロ、「HEAD の来歴」規則を満たさない・判定できない、stdout へ書けない) |
 | `fde run next [TARGET]` | 次の phase を JSON 1 個で出力(R3 / N6)。`{"phase": P, "requirements": [{"id", "phase"}]}`、P は `begin`(未登録)/ `ratify`(未批准、または批准後に spec が変わった)/ `red`(RED が無い。PASS のみを含む)/ `green`(RED のみ)/ `report`(RED→GREEN)。全体の phase は要件の phase のうち最も手前のもの。`report` は `fde evidence verify` が 0 のときだけ。`begin` / `ratify` の `requirements` は空 | 0 phase を判定した / 2 判定不能(ledger 破損・履歴規則・要件ゼロ等。phase は出さない)。読み取り専用で、未批准の間も gate が許可する |
 | `fde run classify --req ID --exit-code N --output-file F [TARGET]` | 失敗した `fde evidence` の出力(N = その終了コード、F = その stdout+stderr を採取したファイル)を分類して JSON 1 個で出力。`class`(env / spec / impl / harness / undetermined)・`action`・`pattern_id`・`matched_line`(F の行の逐語)・`count`、harness のときは `revise_target`。評価順は env-not-ready 接頭辞 → spec-signal → harness → exit 2 で接頭辞無しは undetermined → impl パターン(転送された CMD 出力の行だけ)→ undetermined。同一シグネチャ(req, class, pattern_id, exit code)の連続 3 回で `shrink`。undetermined は `ask`(shrink しない) | 0 分類した(undetermined を含む)/ 2 入力が使えない・カウンタを読み書きできない(class は出さない)。カウンタは state dir の `classify-streak.json`(成功の記録・再批准・別シグネチャでリセット)。state を書くので gate は許可しない |
 | `fde run classify --success --req ID [TARGET]` | ID のカウンタをリセットする(`fde evidence green|pass` の成功でも自動でリセットされる) | 0 / 2 |
@@ -237,18 +237,41 @@ fde は agent を起動しない(仮定 A5)。phase / class / action を出す�
 
 ## 委任批准(`fde ratify --delegated`)
 
-設計: `docs/DESIGN-fde-autonomous-run.md` 裁定 S4。**既定は人間専用で、何も変わらない。** 委任は人間が設定で決める。
+設計: `docs/DESIGN-fde-autonomous-run.md` 裁定 S4、および既定を委任に置き換えた**裁定 S6**。**既定は委任**(S4 の「既定は人間専用」は置き換え済み)。
+人間が `ratify = "human"` と書くと人間専用に戻る。
 
 target 設定 `<state_dir>/targets/<state_key>/target.toml`(target の外):
 
 ```toml
-ratify = "human"                  # 既定。または
-ratify = "delegated-reversible"   # この target ではモデルが fde ratify --delegated を実行してよい
+# (ファイルが無い、またはこのキーが無い = delegated-reversible)
+ratify = "human"                  # この target は人間だけが批准する
+ratify = "delegated-reversible"   # モデルが fde ratify --delegated を実行してよい(既定と同じ)
 ```
 
-ファイルが無い・キーが無い・未知の値や型(`"delegated"`、`1`、`true` など)・TOML として読めない・読めない、はすべて
-`human`(制限側)。**モデルはこのファイルを書けない**: gate が state dir 全体への Edit / Write / Bash の書き込み(語に state dir
+- **ファイルが無い、または `ratify` キーが無い**: `delegated-reversible`。
+- **読めない**(IO エラー・ディレクトリ・UTF-8 でない・壊れたシンボリックリンク)・TOML として壊れている・未知の値や型
+  (`"delegated"`、`1`、`true` など): **人間専用のまま**(制限側)。`fde ratify --delegated` は判定不能として何も書かない。
+  「無い」と「読めない」は区別する(IO エラーを「無い」に畳まない。`delegate::ConfigRead`)。
+- そのほかの委任の条件(下の 1〜、linked worktree・別の検証者・未解決の指摘なし・blocking な仮定なし・閉じ込めの外の `allow_delegated`)と、
+  gate が未批准 target への編集とモデルの state dir 書き込みを拒否することは変わらない。
+
+**モデルはこのファイルを書けない**: gate が state dir 全体への Edit / Write / Bash の書き込み(語に state dir
 を含む Bash は読み取りも)を拒否する(下の gate 節)。
+
+### 最終確認(S6)
+
+委任批准の target は、`fde report` が exit 0(批准済みかつ全要件 RED→GREEN)でも、人間が答えるまで report に
+`最終確認: 待ち (理由...)` の行が出る(report が終わっていないときは出さない。人間が批准した target には出ない)。
+エージェントは AskUserQuestion で、質問文に `[fde-accept:<state_key>:<spec の sha256>]` を含め、承認の選択肢をちょうど `同意する` にして聞く。
+`fde ask-record`(PostToolUse hook)が批准の承認と同じ検査(AskUserQuestion のみ・モデルが事前記入した answers は不可・transcript で確認・
+登録済みの state key・marker が批准済みの spec と一致)を通して `accept-answer.json` に記録し、`fde report` は `最終確認: 済` になる。
+
+- **最後の答えが有効**: 後から `同意する` 以外を答えると `待ち` に戻る。
+- 答えは時刻ではなく、**登録・批准記録(`ratification.json`)・evidence ledger の内容**(SHA-256)に結び付く。再批准・spec 変更・新しい
+  evidence 記録の後は、以前の答えは無効で、もう一度聞く。読めない記録は `待ち`(理由つき)で、`済` にしない。
+- **fde 自身は、同意の前の merge・push・納品を止めない**(gate も report の終了コードも)。「同意の後にだけ merge・push・納品する」は
+  SKILL(`skills/fde/SKILL.md` の (f))がエージェントに与える指示であって、fde の仕組みではない。
+- 途中の相談・不明点・判定不能を AskUserQuestion で聞くのは禁止ではない。
 
 ## 版ずれの検出(`fde skew`、N11)
 
@@ -305,7 +328,7 @@ allow_delegated   = true            # 人間の許可(下記)
 
 `fde ratify --delegated --verdict FILE [TARGET]` は、次が**すべて**成り立つときだけ記録する。1 つでも欠けると非 0 で何も書かない。
 
-1. 設定が `delegated-reversible`
+1. 設定が `delegated-reversible`(S6: ファイルが無い・キーが無いも含む。`human` は拒否 exit 1、読めない・不正は判定不能 exit 2)
 2. target が登録済み(`fde begin` 済み)で、state dir が target の外
 3. target が git の **linked worktree**(`.git` がファイル。`gitdir:` が `<common>/worktrees/<name>` を指し `commondir` を持つ)。
    `.git` がディレクトリなら拒否(1)、ファイルだが判定できない(壊れた `gitdir:`・submodule 等)なら判定不能(2)
@@ -333,7 +356,8 @@ state dir は環境変数 `FDE_STATE_DIR`(設定済みかつ空でない場合)�
   registration.json   {schema: 1, root, spec, repo}                       fde begin が書く(repo = git common dir)
   ratification.json   {schema: 2, spec, fingerprint, head, dirty[, delegated]} fde ratify が書く(`delegated` は委任批准のときだけ)
   ratify-verdict.json 受理した verdict の複製(委任批准のときだけ)             fde ratify --delegated が書く
-  target.toml         {ratify = "human" | "delegated-reversible"}              **人間が書く**(下の「委任批准」)
+  target.toml         {ratify = "human" | "delegated-reversible"}              **人間が書く**(無い・キー無し = delegated-reversible。S6)
+  accept-answer.json  {schema: 1, accepted, fingerprint, registration, ratification, ledger, ...}  最終確認の最後の答え。fde ask-record が書く(S6)
   env-runs.json       {schema: 1, runs: [{kind, req, commands: [{phase, cmd}], confinement}]}  [env] を実行した evidence が追記
   evidence.json       {schema: 3, records: [{fingerprint, req, kind, cmd, exit_code, head, dirty, ratified_head, confinement}, ...]}  schema 2 も読める
                                                                           fde evidence red/green/pass が追記

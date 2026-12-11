@@ -77,7 +77,7 @@ const RATIFICATION_SCHEMA: u32 = 2;
 /// [`Provenance::Legacy`].
 const LEGACY_RATIFICATION_SCHEMA: u32 = 1;
 pub(crate) const REGISTRATION_FILE: &str = "registration.json";
-const RATIFICATION_FILE: &str = "ratification.json";
+pub(crate) const RATIFICATION_FILE: &str = "ratification.json";
 
 /// Ratification state of a target, as observed.
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
@@ -896,14 +896,28 @@ fn ratify_inner(
 /// when the second write fails the copy is removed again.
 #[track_caller]
 pub fn ratify_delegated(target: &ResolvedTarget, verdict: &Path, state_dir: &Path) -> Verdict {
-    if delegate::mode(state_dir, &target.state_key) != RatifyMode::DelegatedReversible {
-        return delegate::refuse(format!(
-            "ratification of {} is not delegated: {} must say `ratify = \"{}\"` (the human \
-             sets it; absent, unknown or unreadable means human-only)",
-            target.root.display(),
-            delegate::config_path(state_dir, &target.state_key).display(),
-            delegate::MODE_DELEGATED
-        ));
+    // Ruling S6: no config / no `ratify` key is delegated; `human` refuses; a
+    // config that cannot be read as an answer is undetermined (never "missing").
+    match delegate::read_config(state_dir, &target.state_key) {
+        delegate::ConfigRead::Missing
+        | delegate::ConfigRead::KeyAbsent
+        | delegate::ConfigRead::Set(RatifyMode::DelegatedReversible) => {}
+        delegate::ConfigRead::Set(RatifyMode::Human) => {
+            return delegate::refuse(format!(
+                "ratification of {} is not delegated: {} says `ratify = \"{}\"` (the human \
+                 set it; remove the key to delegate)",
+                target.root.display(),
+                delegate::config_path(state_dir, &target.state_key).display(),
+                delegate::MODE_HUMAN
+            ));
+        }
+        delegate::ConfigRead::Undetermined(why) => {
+            return Verdict::undetermined(format!(
+                "cannot tell whether {} may be ratified by delegation, so it stays human-only: \
+                 {why}",
+                target.root.display()
+            ));
+        }
     }
     // R4: a target that can write outside the confinement by configuration
     // ([env] / [sandbox].outside_commands) needs a human's allow_delegated. A

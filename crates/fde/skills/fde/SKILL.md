@@ -1,6 +1,6 @@
 ---
 name: fde
-description: Forward Deployed Engineer ワークフロー。外部の target リポジトリを読んで仕様を推定し(証拠は逐語引用)、人間の批准を AskUserQuestion で得てから、要件ごとに RED→fix→GREEN を証跡付きで回し、未解決・未計測を逐語で報告する。批准前の target 変更は fde gate(PreToolUse)が拒否する。判定は `fde evidence verify`(全要件 RED→GREEN で 0。PASS のみは未完了)と `fde report`(批准済みかつ全要件 RED→GREEN のときだけ 0)の終了コード。
+description: Forward Deployed Engineer ワークフロー。外部の target リポジトリを読んで仕様を推定し(証拠は逐語引用)、既定では批准も AI が委任批准(敵対的検証つき)で行い、人間が `ratify = "human"` と書いた target だけ人間の批准を AskUserQuestion で得てから、要件ごとに RED→fix→GREEN を証跡付きで回し、未解決・未計測を逐語で報告する。委任した target は最後に人間が AskUserQuestion で「同意する」と答えるまで「最終確認: 待ち」(merge・push・納品は同意の後)。批准前の target 変更は fde gate(PreToolUse)が拒否する。判定は `fde evidence verify`(全要件 RED→GREEN で 0。PASS のみは未完了)と `fde report`(批准済みかつ全要件 RED→GREEN のときだけ 0)の終了コード。
 argument-hint: '[status] [target-dir]'
 allowed-tools: Task, Bash, Read, Write, Edit, Grep, Glob, AskUserQuestion
 ---
@@ -59,10 +59,14 @@ allowed-tools: Task, Bash, Read, Write, Edit, Grep, Glob, AskUserQuestion
 1. **批准前に target を変更しない。** `fde gate`(PreToolUse hook、matcher `Bash|Edit|Write|MultiEdit|NotebookEdit`)が、
    `fde begin` 済みで未批准の target への編集を拒否する。判定不能も拒否。拒否されたら**別経路で同じことをしない**
    (相対パスで target を名指す・別ディレクトリから回り込む等は禁止)。拒否理由を逐語で人間に返す。
-2. **批准は既定で人間だけが与える。** 自分で答えない(自律モード・`condukt policy answer` でも escalate 扱い)。
-   例外は**人間が設定で委任した target** だけ(`<state_dir>/targets/<key>/target.toml` の `ratify = "delegated-reversible"`。
-   このファイルへのモデルの書き込みは gate が拒否する)。その場合のモデルの出口は `fde ratify --delegated --verdict <FILE>` だけ
-   (下の「(b2) 委任批准」)。設定が無い・不正・読めない target は人間専用のまま。
+2. **批准は既定で委任される(裁定 S6)。人間の同意は最後の 1 回。** `target.toml` が無い、または `ratify` キーが無い target は
+   `delegated-reversible` とみなす。その場合のモデルの出口は `fde ratify --delegated --verdict <FILE>` だけ(下の「(b2) 委任批准」。
+   条件は S4 のまま: linked worktree・別の検証者・未解決の指摘なし・blocking な仮定なし)。人間専用になるのは `ratify = "human"` と
+   書いた target と、`target.toml` が**読めない・壊れている・値が不正**な target(「無い」と「読めない」は別。判定不能は制限側)。
+   人間専用の target では自分で答えない(自律モード・`condukt policy answer` でも escalate 扱い)。
+   `target.toml` と state dir へのモデルの書き込みは gate が拒否する。
+   **委任した target は、最後の確認(下の「(f) 最終確認」)に人間が `同意する` と答えるまで完了ではない。**
+   途中の相談・不明点・判定不能を AskUserQuestion で聞くのは禁止ではない(聞いてよい)。
 3. **exit 2 は常に「判定不能」**(gate では deny)。pass 扱いにしない。止めて人間に聞く。
 4. **完了の判定は終了コードで行う。** `fde evidence verify`(0 = 全要件が RED→GREEN。unresolved・unmeasured・
    PASS のみは 1。2026-11-04 のユーザー裁定: PASS のみの要件は完了ではない)と `fde report`(0 = 批准済みかつ全要件が
@@ -150,18 +154,23 @@ allowed-tools: Task, Bash, Read, Write, Edit, Grep, Glob, AskUserQuestion
      やり直した後や spec を変えた後の古い承認は使えない。
    - `fde ask-record` を Bash から呼ばない(gate が拒否する。hook 専用)。`--by-ask` の無い `fde ratify` は人間専用のまま。
    - 未検証: hook payload の回答が人間の回答だけから来ることはテストしていない(Claude Code 本体の挙動。`src/ask.rs` 冒頭)。
-   (target が人間に委任されている場合は、この 1〜3 の代わりに下の「(b2) 委任批准」を使う。)
+   (この 1〜3 の人間の批准を使うのは、`target.toml` が `ratify = "human"`(または読めない・不正)の target だけ。
+   それ以外は既定で委任なので、この 1〜3 の代わりに下の「(b2) 委任批准」を使う。)
 4. 先へ進む条件は `fde status [TARGET]` が **exit 0**。1(未批准・spec 変更あり)なら (b) に戻る。
    2 は止めて人間に聞く。
 5. `fde ratify` は target に**コミットが 1 つ以上ある**ことを要する(HEAD を記録するため。コミットの無い repo では
    exit 2 で何も記録しない)。旧版の fde で批准した target(HEAD 記録なし)は `fde status` では批准済みのままだが、
    evidence / verify / report が exit 2 で再批准を求める。そのときは人間に再批准(`fde ratify`)を依頼する。
 
-## (b2) 委任批准 — 批准は「機能」(人間が委任した target だけ)
+## (b2) 委任批准 — 批准は「機能」(既定。人間専用にした target を除く)
 
-人間が target の設定で委任したときだけ使える(設計: `docs/DESIGN-fde-autonomous-run.md` 裁定 S4)。
-設定は `<state_dir>/targets/<state_key>/target.toml` の `ratify = "delegated-reversible"`(既定は `"human"`。ファイルが無い・
-キーが無い・値が不正・読めないは人間専用)。モデルはこのファイルを書けない(gate が state dir への書き込みを拒否する)。
+既定で使える(設計: `docs/DESIGN-fde-autonomous-run.md` 裁定 S4 と、それを置き換えた裁定 S6)。
+設定は `<state_dir>/targets/<state_key>/target.toml` の `ratify`。**ファイルが無い、またはキーが無いと `delegated-reversible`**。
+人間が `ratify = "human"` と書くと人間専用に戻る。ファイルが読めない(IO エラー・ディレクトリ・UTF-8 でない)・TOML として壊れている・
+値が不正(未知の文字列・文字列でない)ときも人間専用で、`fde ratify --delegated` は判定不能(exit 2)で何も書かない。
+モデルはこのファイルを書けない(gate が state dir への書き込みを拒否する)。
+S6 で変わったのは**既定だけ**。ほかの条件(linked worktree・別の検証者・未解決の指摘なし・blocking な仮定なし・Docker など閉じ込めの外の
+`allow_delegated`)と、gate が未批准 target への編集を拒否することは変わらない。条件を満たさない target は人間の批准のまま。
 
 ### target.toml の `[sandbox]`(書き込み許可の追加・閉じ込めの外の検出)
 
@@ -201,7 +210,7 @@ exit 2、stderr の先頭が `fde: env-not-ready:`。これは spec/実装の失
                "resolution": "<CONFIRMED/UNVERIFIED は必須>", "refutation_evidence": "<REFUTED は必須>"}]}
 ```
 
-fde は次が**すべて**成り立つときだけ記録する(1 つでも欠けると exit 非 0・何も書かない): 設定が delegated-reversible / target が
+fde は次が**すべて**成り立つときだけ記録する(1 つでも欠けると exit 非 0・何も書かない): 設定が delegated-reversible(無い・キー無しを含む。S6)/ target が
 linked git worktree(`.git` がファイル) / spec に `blocking = true` の `[[assumption]]` が無い / decision が `ratify` /
 author と verifier が非空で別 / findings が非空で全件解決済み(上記必須項目) / target が登録済み。
 成功すると `ratification.json` に委任の記録(verifier・author・decision・rationale・verdict の sha256・仮定の数)を残し、
@@ -292,7 +301,25 @@ classify は state を書くので、批准前は gate が拒否する。
 途中は問わずに進め、**最後に人間が確認し、修正を入れる**。fde の 1 回の実行は **`fde report` で終わる**。report には仮定・
 批准の根拠・敵対的検証の指摘・未解決事項をまとめて載せる(上の (b2))。人間は最後にその report を **1 か所で確認**し、
 修正する。修正は O レコード(上書き)として記録し、次の判断(仮定の置き方・批准の判断)の入力にする。
-途中で人間に Ask するのは例外であり、常に行う手順ではない。
+途中で人間に Ask するのは例外であり、常に行う手順ではない(相談・不明点・判定不能は聞いてよい。禁止ではない)。
+
+## (f) 最終確認 — 委任した target は、人間が「同意する」と答えるまで終わらない(裁定 S6)
+
+`fde report` が **exit 0** で、その target が**委任批准**のとき(report に「批准の根拠」があるとき)だけ行う。人間が批准した target には
+この手順も `最終確認` の行も無い。
+
+1. `fde report [TARGET]` の出力に `最終確認: 待ち` があることを確かめる(無ければ止めて報告する)。
+2. 人間に**要約**を見せる: 置いた仮定(`[[assumption]]` の一覧)、検証者(別 agent)の指摘とその解決、**未解決・未計測のもの**
+   (report の unresolved / unmeasured / `dirty` / confinement の行を逐語で。無ければ「無い」)。「問題なし」とは書かない。
+3. `AskUserQuestion` で聞く。質問文に marker `[fde-accept:<state_key>:<fingerprint>]` を含める(`state_key` は `fde resolve`、
+   `fingerprint` は `fde report` の `ratified spec ... (fingerprint ...)` の値 = spec ファイル内容の SHA-256 小文字 hex。
+   `最終確認: 待ち` の行にも同じ marker が出る)。承認の選択肢のラベルは**ちょうど `同意する`**。**自分で答えない。**
+4. PostToolUse hook(`fde ask-record`)が `同意する` を記録すると、`fde report` は `最終確認: 済` になる。記録は批准の承認と同じ検査
+   (AskUserQuestion のみ・モデルが `answers` を事前記入したものは不可・transcript で確認・登録済みの state key)を通り、
+   spec・批准の epoch・evidence ledger の内容に結び付く。**最後の答えが有効**: 後から `同意する` 以外を答えると `待ち` に戻る。
+   批准をやり直す・spec を変える・evidence を足すと、以前の同意は無効になり、もう一度聞く。読めない記録は `待ち`(理由つき)。
+5. **merge・push・納品は `最終確認: 済` の後にだけ行う。** これは**この手順の指示であって、fde 自身の仕組みではない**:
+   fde(gate・report の終了コードを含む)は、同意の前の merge・push・納品を何も止めない。守るのはこの手順を読んだ agent である。
 
 ## 終了コードの読み方(要約)
 

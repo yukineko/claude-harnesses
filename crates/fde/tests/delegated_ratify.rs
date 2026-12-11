@@ -357,20 +357,35 @@ fn refused_when_config_is_human() {
     assert_refused_without_writes(&fx, || fx.ratify_delegated(&p), "config human");
 }
 
+// Re-anchored under ruling S6 (docs/DESIGN-fde-autonomous-run.md 「裁定 S6」):
+// a missing target.toml, or one without the `ratify` key, is `delegated-reversible`
+// by default, so these two (formerly `refused_when_no_config_file` /
+// `refused_when_config_key_absent`) now succeed. Unreadable / unknown / `human`
+// configs stay refused (tests below); delegate_by_default_s6.rs covers S6 in full.
 #[test]
-fn refused_when_no_config_file() {
+fn delegated_by_default_when_no_config_file() {
     let fx = Fx::new();
     let p = fx.write_verdict(&good_verdict());
     assert!(!fx.config_path().exists(), "fixture: no target.toml");
-    assert_refused_without_writes(&fx, || fx.ratify_delegated(&p), "no config");
+    assert_code(
+        &fx.ratify_delegated(&p),
+        0,
+        "no config: delegated by default (S6)",
+    );
+    assert_code(&fx.status(), 0, "status after a default-delegated ratify");
 }
 
 #[test]
-fn refused_when_config_key_absent() {
+fn delegated_by_default_when_config_key_absent() {
     let fx = Fx::new();
     fx.set_config("# nothing configured\nother = \"x\"\n");
     let p = fx.write_verdict(&good_verdict());
-    assert_refused_without_writes(&fx, || fx.ratify_delegated(&p), "config without ratify key");
+    assert_code(
+        &fx.ratify_delegated(&p),
+        0,
+        "config without ratify key: delegated by default (S6)",
+    );
+    assert_code(&fx.status(), 0, "status after a default-delegated ratify");
 }
 
 #[test]
@@ -1014,6 +1029,16 @@ fn gate_still_denies_every_other_ratify_or_forget_shape() {
     // the delegated path first, then the forget shapes must still be denied.
     let r = fx.ratify_delegated(&p);
     assert_eq!(r.status.code(), Some(0), "{}", show(&r));
+    // Re-anchored: since 0b9880958 an evidence-FREE ratified registration may
+    // be forgotten by its own project (forget_scope_n12.rs), so the forget
+    // shapes are only denied once a ledger record exists. Add one first.
+    let red = fx.fde(&["evidence", "red", "--req", "R1", "--cmd", "false"]);
+    assert_eq!(
+        red.status.code(),
+        Some(0),
+        "fixture: evidence red: {}",
+        show(&red)
+    );
     for cmd in [
         "fde forget".to_string(),
         format!("fde forget {}", fx.target().display()),

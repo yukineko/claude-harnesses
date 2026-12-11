@@ -168,6 +168,26 @@ pub fn report(target: &ResolvedTarget, state_dir: &Path) -> Determination<Report
             not_red_green.join("; ")
         ))
     };
+    // Ruling S6: a finished DELEGATED target still needs the human's final
+    // confirmation. The line appears only when the report is finished; a
+    // human-ratified target has none. Exit status is unchanged: nothing in fde
+    // blocks a merge before the answer (the SKILL withholds it).
+    if not_red_green.is_empty() && spec.delegated.is_some() {
+        use crate::accept::{confirmation, Confirmation};
+        match confirmation(state_dir, &target.state_key, &spec.fingerprint) {
+            Confirmation::Done => out.push_str(
+                "\n最終確認: 済 (同意する recorded for this spec, ratification and evidence)",
+            ),
+            Confirmation::Pending(why) => out.push_str(&format!(
+                "\n最終確認: 待ち ({why}); ask the human with AskUserQuestion, a question \
+                 carrying `[fde-accept:{}:{}]` and the option `{}`; merge, push or deliver \
+                 only after the answer",
+                target.state_key,
+                spec.fingerprint,
+                crate::ask::ACCEPT_LABEL
+            )),
+        }
+    }
     Determination::known(Report { text: out, verdict })
 }
 

@@ -202,7 +202,7 @@ const SCHEMA: u32 = 3;
 const PRE_CONFINEMENT_SCHEMA: u32 = 2;
 /// The earliest ledger schema (records without `head` / `dirty`), still read.
 const LEGACY_SCHEMA: u32 = 1;
-const LEDGER_FILE: &str = "evidence.json";
+pub(crate) const LEDGER_FILE: &str = "evidence.json";
 
 /// Upper bound on one evidence command. A command that has not exited by
 /// then is undetermined (its process group is killed), never a pass or a fail.

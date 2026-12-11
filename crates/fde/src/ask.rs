@@ -37,6 +37,14 @@ use crate::state;
 /// unless it is exactly this string; no trimming.
 pub const APPROVE_LABEL: &str = "批准する";
 
+/// The exact option label of the final confirmation (ruling S6). Free text
+/// never matches unless it is exactly this string; no trimming.
+pub const ACCEPT_LABEL: &str = "同意する";
+
+/// File, under the target's state dir, holding the last answer to the final
+/// confirmation question.
+pub const ACCEPT_FILE: &str = "accept-answer.json";
+
 /// The exact option label that approves removing a registration.
 pub const FORGET_LABEL: &str = "削除する";
 
@@ -121,7 +129,7 @@ pub fn spec_items(bytes: &[u8]) -> Determination<Vec<String>> {
     Determination::known(items)
 }
 
-fn is_hex64(s: &str) -> bool {
+pub(crate) fn is_hex64(s: &str) -> bool {
     s.len() == 64 && s.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
 }
 
@@ -198,7 +206,12 @@ type Marker = (String, String, String);
 
 /// What an AskUserQuestion payload approves: the session, the spec-item
 /// markers (answer `批准する`) and the removal keys (answer `削除する`).
-type Approvals = (String, Vec<Marker>, Vec<String>);
+type Approvals = (String, Vec<Marker>, Vec<String>, Vec<AcceptAnswer>);
+
+/// One answer to a question carrying `[fde-accept:<state_key>:<fingerprint>]`:
+/// `(state_key, fingerprint, answered 同意する)`. Any answer counts (the last
+/// one wins), only the exact label accepts.
+type AcceptAnswer = (String, String, bool);
 
 fn approvals(payload: &str) -> Result<Approvals, String> {
     let v: Value =
@@ -225,7 +238,11 @@ fn approvals(payload: &str) -> Result<Approvals, String> {
         .to_string();
     let mut found = Vec::new();
     let mut forgets = Vec::new();
+    let mut accepts = Vec::new();
     for (question, answer) in answers {
+        for (key, fp) in crate::accept::markers(question) {
+            accepts.push((key, fp, answer.as_str() == Some(ACCEPT_LABEL)));
+        }
         if answer.as_str() == Some(APPROVE_LABEL) {
             found.extend(markers(question));
         }
@@ -233,7 +250,7 @@ fn approvals(payload: &str) -> Result<Approvals, String> {
             forgets.extend(forget_markers(question));
         }
     }
-    Ok((session, found, forgets))
+    Ok((session, found, forgets, accepts))
 }
 
 fn is_empty_answers(a: Option<&Value>) -> bool {
@@ -293,13 +310,22 @@ fn now_secs() -> Option<u64> {
 /// print on stderr (what was recorded, or why nothing was). Never fails the
 /// hook; an unrecorded approval is only ever a missing one.
 pub fn record(payload: &str, state_dir: &Path) -> Vec<String> {
-    let (session, found, forgets) = match approvals(payload) {
+    let (session, found, forgets, accepts) = match approvals(payload) {
         Ok(x) => x,
         Err(why) => return vec![format!("fde ask-record: nothing recorded: {why}")],
     };
     let mut notes = Vec::new();
     for key in forgets {
         notes.push(record_forget(state_dir, &key, &session));
+    }
+    for (key, fp, accepted) in accepts {
+        let Some(at) = now_secs() else {
+            notes.push("fde ask-record: nothing recorded: the clock is unreadable".into());
+            continue;
+        };
+        notes.push(crate::accept::record(
+            state_dir, &key, &fp, accepted, &session, at,
+        ));
     }
     for (key, fp, item) in found {
         if !crate::ratify::is_registered_key(state_dir, &key) {

@@ -22,7 +22,6 @@ struct Table {
     command_word_prefixes: Vec<String>,
     xargs_replace: Vec<String>,
     write_verbs: Vec<String>,
-    brace_word_verbs: Vec<String>,
     protected_prefixes: Vec<String>,
     protected_contains: Vec<String>,
     protected_words: Vec<String>,
@@ -68,7 +67,6 @@ fn table() -> Option<&'static Table> {
             command_word_prefixes: strings(&t, "command_word_prefixes")?,
             xargs_replace: strings(&t, "xargs_replace_options")?,
             write_verbs: strings(&t, "write_verbs")?,
-            brace_word_verbs: strings(&t, "brace_word_verbs")?,
             protected_prefixes: strings(&t, "protected_prefixes")?,
             protected_contains: strings(&t, "protected_contains")?,
             protected_words: strings(&t, "protected_words")?,
@@ -112,44 +110,12 @@ fn is_protected(t: &Table, tok: &str) -> bool {
         || t.protected_words.iter().any(|p| tok == p)
 }
 
-/// Does an unquoted brace word of `verb` name a path outside the working directory or inside
-/// `.git`? For a `brace_word_verbs` verb the words the shell passes are judged (`sub/{a,b}/c`
-/// is `sub/a/c` and `sub/b/c`, not the pieces `sub/`, `a`, `b`, `/c`): protected when one is
-/// absolute, `~`, inside `.git`, holds a `..` component or an expansion (`$`, backtick). Any
-/// other verb, and a word that cannot be expanded (a sequence group, too many words), is judged
-/// by its pieces as before: the restrictive side.
-fn brace_word_reaches_protected(
-    t: &Table,
-    verb: &str,
-    c: &SimpleCommand,
-    raw: &str,
-    line_cd: bool,
-) -> bool {
-    use super::rm::{expand_braces_in_word, BraceWord};
-    let old = || {
-        raw.split(['{', ',', '}'])
-            .any(|piece| is_protected_path(t, piece))
-    };
-    if !t.brace_word_verbs.iter().any(|v| v == verb) {
-        return old();
-    }
-    let globby = |w: &str| w.contains(['?', '*', '[']);
-    // Another word of the command that names a protected place or holds a glob, or a `cd` on
-    // the line (the relative words may then land in a protected directory): the harmless
-    // reading is not trusted, the pieces are judged as before. So is a brace in an option word.
-    let others = c.argv.iter().skip(1).any(|w| {
-        w.raw != raw && (is_protected_path(t, &w.raw) || globby(&w.raw) || w.raw.contains("{"))
-    });
-    if line_cd || others || raw.starts_with('-') || globby(raw) {
-        return old();
-    }
-    match expand_braces_in_word(raw) {
-        BraceWord::Words(words) => words.iter().any(|w| {
-            let w = w.trim_start_matches(['"', '\'']);
-            is_protected_path(t, w) || w.contains(['$', '`']) || w.split('/').any(|c| c == "..")
-        }),
-        _ => old(),
-    }
+/// Does an unquoted brace word that survived the expansion at the entrance (a quoted, glob,
+/// variable or range brace, too many words) name, by its pieces, a path outside the working
+/// directory or inside `.git`? The restrictive reading of 0.2.1593.
+fn brace_word_reaches_protected(t: &Table, raw: &str) -> bool {
+    raw.split(['{', ',', '}'])
+        .any(|piece| is_protected_path(t, piece))
 }
 
 /// A path piece outside the working directory or inside `.git`.
@@ -279,7 +245,7 @@ fn xargs_start(argv: &[ast::Word]) -> Option<&ast::Word> {
 
 /// `Some(true)` the command is a danger by itself (what runs is not determined), `Some(false)` it
 /// is only a complex form, `None` it is neither.
-fn judge_command(t: &Table, c: &SimpleCommand, line_cd: bool) -> Option<bool> {
+fn judge_command(t: &Table, c: &SimpleCommand) -> Option<bool> {
     if matches!(c.context, Context::ProcessSubstitution) {
         return Some(false);
     }
@@ -298,7 +264,7 @@ fn judge_command(t: &Table, c: &SimpleCommand, line_cd: bool) -> Option<bool> {
         && c.argv.iter().skip(1).any(|w| {
             w.quoting == Quoting::Unquoted
                 && has_brace_expansion(&w.raw)
-                && brace_word_reaches_protected(t, name, c, &w.raw, line_cd)
+                && brace_word_reaches_protected(t, &w.raw)
         })
     {
         return Some(true);
@@ -423,12 +389,6 @@ fn complex_form_at(cmd: &str, depth: usize) -> Option<String> {
         Analysis::Known(s) => s,
     };
     let mut complex = script.has_function_definition;
-    let line_cd = script.commands.iter().any(|c| {
-        c.argv
-            .first()
-            .and_then(lit)
-            .is_none_or(|n| matches!(base(n), "cd" | "pushd" | "popd" | "chdir"))
-    });
     for c in &script.commands {
         // `sh -c 'literal'`: the script is a line of its own
         if depth < 3 {
@@ -438,7 +398,7 @@ fn complex_form_at(cmd: &str, depth: usize) -> Option<String> {
                 }
             }
         }
-        match judge_command(t, c, line_cd) {
+        match judge_command(t, c) {
             Some(true) => return refuse("実行内容が決まらない"),
             Some(false) => complex = true,
             None => {}

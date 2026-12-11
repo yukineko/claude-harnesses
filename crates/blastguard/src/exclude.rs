@@ -862,7 +862,11 @@ pub fn is_protected_path(path: &str) -> bool {
         Determination::Undetermined(_) => return true,
     };
     let collapsed = collapse(path);
-    if !collapsed.is_empty() && set.is_match(&collapsed) {
+    // The protected names are lower case; the file systems that matter here (macOS) fold case,
+    // so `.GIT/hooks` is `.git/hooks`.
+    if !collapsed.is_empty()
+        && (set.is_match(&collapsed) || set.is_match(collapsed.to_ascii_lowercase()))
+    {
         return true;
     }
     match resolve_parents_det(&collapsed) {

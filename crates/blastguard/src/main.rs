@@ -303,6 +303,29 @@ fn run_retro(rest: &[String]) -> i32 {
     0
 }
 
+/// Judge a Bash command with its plain brace words written out (`cp a/{b,c}/d /etc/x` as
+/// `cp a/b/d a/c/d /etc/x`), once, at the entrance: every rule, the mission rules, the main
+/// checkout delete rules and the settings deny rows included, reads the same expanded line.
+fn expand_command_braces(mut input: HookInput) -> HookInput {
+    if input.tool_name != "Bash" {
+        return input;
+    }
+    let Some(cmd) = input
+        .tool_input
+        .as_ref()
+        .and_then(|ti| ti.get("command"))
+        .and_then(|c| c.as_str())
+    else {
+        return input;
+    };
+    if let Some(expanded) = blastguard::detect::expand_brace_line(cmd) {
+        if let Some(obj) = input.tool_input.as_mut().and_then(|ti| ti.as_object_mut()) {
+            obj.insert("command".to_string(), serde_json::Value::String(expanded));
+        }
+    }
+    input
+}
+
 fn run() {
     let raw = hook::read_stdin();
     let _ = RAW_STDIN.set(raw.clone());
@@ -319,7 +342,7 @@ fn run() {
     let subagent = harness_core::hook::payload_is_subagent(&raw);
 
     let input = match HookInput::parse(&raw) {
-        Some(i) => i,
+        Some(i) => expand_command_braces(i),
         None => {
             // NON-EMPTY and unparseable is the opposite situation: a tool call
             // is being made and blastguard could not read it. Silence here IS

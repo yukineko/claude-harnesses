@@ -101,3 +101,12 @@ N3（小さく、判定の誤り）→ N1 → N2 → N4 → N5 → N6。各項�
   `fde 2>&1 'ask-record'` などのリダイレクト（fd 番号が語として残るとみられる。コードは未確認）、`timeout -k 1 5 fde 'ask-record'`、
   `if true; then fde 'ask-record'; fi`、`sudo`・`time`・`doas` 前置、`FDE 'ask-record'`。いずれも fde-fix1 以前から allow で、緩めたものではない。防御は R3 の証明。
 - **R3 は人間の回答の中身を見ない**: transcript の tool_result で人間が拒否していても、payload が `削除する` 等を名乗れば記録される。transcript がそのセッションのものかも確かめない。
+
+### fde-deliver2 後も開いたままの項目（2026-12-12。検証で漏れを観測、spec の列挙外として据え置き）
+
+`fde deliver` の伏せ字は既知の形だけを対象にした最善の努力（test-report.md 第 4 節に明記）。次は観測済みの漏れで、未対応:
+- 秘密: 全角空白を挟む `TOKEN　＝v` と `--token　v`、全角 `：` の直後の改行、`TOKEN := v`、
+  `API_TOKEN: OAuth v` / `Negotiate v`、`--token <<EOF` の本文、`-` で始まる値（`--token -v`）。
+- ホームパス: `/users/<名前>`（APFS は大文字小文字を区別しない）、`/./Users/<名前>`・`/Users/./<名前>`、`/var/home/<名前>`、
+  URL エンコードした `%2FUsers%2F<名前>`、`vscode-insiders://file/Users/<名前>`、`/Volumes/<ボリューム名>/Users/<名前>`（文書に明記済み）。
+- 見た目: `file:///Users/n` は `file://~/proj` になり `/` が 1 つ減る（spec 上は許容）。

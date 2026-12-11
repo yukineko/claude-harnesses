@@ -499,3 +499,44 @@ fn other_variable_uses_stay_deny() {
         ],
     );
 }
+
+#[test]
+fn deny_of_a_brace_command_shows_the_command_as_typed() {
+    let fx = Fx::new("typed");
+    for cmd in ["rm -rf {docs,x}", "rm -rf docs/{a,b}"] {
+        let (d, r) = bash(&fx, fx.main(), cmd);
+        assert_eq!(d, D, "{cmd}: {r}");
+        assert!(
+            r.contains(&format!("! {cmd}")),
+            "the `!` line must hold the original text: {r}"
+        );
+        assert!(!r.contains("docs x") && !r.contains("docs/a docs/b"), "{r}");
+    }
+}
+
+#[test]
+fn relative_paths_climbing_to_system_directories() {
+    run_cases(
+        "climb",
+        &[
+            (At::Main, "cp a ../../../../etc/x", D),
+            (At::Main, "cp a ../../../../../etc/x", D),
+            (At::Main, "mkdir -p a/../../../../../etc/x", D),
+            (At::Main, "mkdir -p a/../../../../../../../etc/x", D),
+            (At::Main, "touch ../../../../etc/x", D),
+            (At::Main, "touch ../../../../../etc/x", D),
+            (At::Wt, "cp a ../../../../etc/x", D),
+            (At::Wt, "cp a ../../../../../etc/x", D),
+            (At::Wt, "touch ../../../../../etc/x", D),
+            (At::Wt, "mkdir -p a/../../../../../etc/x", D),
+            (At::Main, "cp a ../../../../usr/lib/x", D),
+            (At::Main, "cp a/{b,c}/d ../../../../etc/x", D),
+            (At::Main, "cp a ../sibling/x", A),
+            (At::Main, "touch ../x", A),
+            (At::Main, "cp a ../../x", A),
+            (At::Wt, "cp a ../sibling/x", A),
+            (At::Wt, "touch ../x", A),
+            (At::Main, "mkdir -p a/../b/c", A),
+        ],
+    );
+}

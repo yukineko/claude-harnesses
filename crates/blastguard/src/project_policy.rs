@@ -441,19 +441,44 @@ fn git_repoint(c: &PolicyCmd, views: &[&[WordVal]]) -> Option<String> {
         return Some(format!("assigning `{n}`"));
     }
     for v in views {
-        let head = v.first().and_then(known).map(basename)?;
+        // The text of each word: its value when known, else its source text with the quotes
+        // dropped. A word whose VALUE is undetermined (`--work-tree="$WT"`, `GIT_WORK_TREE=$U`)
+        // still SPELLS the option or the variable name, and the denylist is about the spelling:
+        // "undetermined" must not be weaker than a literal value (CLAUDE.md section 3).
+        let raws = aligned_raw(c, v);
+        let text = |i: usize| -> Option<String> {
+            let w = v.get(i)?;
+            match known(w) {
+                Some(s) => Some(s.to_string()),
+                None => raws
+                    .and_then(|r| r.get(i))
+                    .map(|r| r.replace(['"', '\'', '\\'], "")),
+            }
+        };
+        let Some(head_text) = text(0) else { continue };
+        let head = basename(&head_text);
         if ENV_SETTERS.contains(&head) {
-            for w in v.iter().skip(1).filter_map(known) {
-                let name = w.split('=').next().unwrap_or(w);
+            for i in 1..v.len() {
+                let Some(w) = text(i) else { continue };
+                let name = w.split('=').next().unwrap_or(&w);
                 if is_git_redirect_name(name) {
                     return Some(format!("`{head} ... {name}`"));
                 }
             }
         }
+        // Builtins that bind a variable BY NAME (`printf -v NAME`, `read NAME`, `mapfile NAME`):
+        // the same denylist, the name is spelled in the words.
+        if NAME_BINDERS.contains(&head) {
+            for i in 1..v.len() {
+                let Some(w) = text(i) else { continue };
+                if is_git_redirect_name(&w) {
+                    return Some(format!("`{head} ... {w}`"));
+                }
+            }
+        }
         if head == "git" {
             let mut i = 1;
-            while let Some(w) = v.get(i) {
-                let Some(t) = known(w) else { break };
+            while let Some(t) = text(i) {
                 let lower = t.to_ascii_lowercase();
                 if ["--git-dir", "--work-tree", "--namespace"]
                     .iter()
@@ -462,11 +487,7 @@ fn git_repoint(c: &PolicyCmd, views: &[&[WordVal]]) -> Option<String> {
                     return Some(format!("`git {t}`"));
                 }
                 if t == "-c" {
-                    let cfg = v
-                        .get(i + 1)
-                        .and_then(known)
-                        .unwrap_or("")
-                        .to_ascii_lowercase();
+                    let cfg = text(i + 1).unwrap_or_default().to_ascii_lowercase();
                     if cfg.starts_with("core.worktree") || cfg.starts_with("core.bare") {
                         return Some(format!("`git -c {cfg}`"));
                     }
@@ -488,6 +509,18 @@ fn git_repoint(c: &PolicyCmd, views: &[&[WordVal]]) -> Option<String> {
         }
     }
     None
+}
+
+/// Builtins that assign a variable named by one of their words.
+const NAME_BINDERS: &[&str] = &["printf", "read", "mapfile", "readarray"];
+
+/// The source text of the words of `v` when `v` is a suffix of `c.argv` (a wrapper-stripped view),
+/// parallel to `v`; `None` when `v` is not (a `find -exec` clause) and no text can be paired.
+fn aligned_raw<'a>(c: &'a PolicyCmd, v: &[WordVal]) -> Option<&'a [String]> {
+    let off = c.argv.len().checked_sub(v.len())?;
+    let same = std::ptr::eq(v.as_ptr(), c.argv.get(off..)?.as_ptr());
+    let raws = c.argv_raw.get(off..)?;
+    (same && raws.len() == v.len()).then_some(raws)
 }
 
 /// `sudo` / `doas` / `pkexec` / `sudoedit`, and `su` when it runs a command (`-c`).

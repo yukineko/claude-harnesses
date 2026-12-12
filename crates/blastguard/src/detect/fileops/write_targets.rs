@@ -1623,6 +1623,17 @@ fn config_for(
     git_config::read(cwd.as_deref(), git_dir.as_deref(), env_words)
 }
 
+/// The aliases the user / repository config files hold, read statically (`HOME`, `XDG_CONFIG_HOME`,
+/// the repository found from `cwd`, includes). Names are lowercased. An unreadable file yields no
+/// entry here; callers that need the "could not read" answer use [`expand_alias`].
+pub(in crate::detect) fn stored_aliases(cwd: Option<&str>) -> Vec<(String, String)> {
+    git_config::read(cwd, None, &[])
+        .aliases
+        .into_iter()
+        .map(|(n, v)| (n.to_ascii_lowercase(), v))
+        .collect()
+}
+
 /// Whether git runs `sub` as a builtin (an alias of that name is ignored).
 pub(in crate::detect) fn git_verb_is_builtin(sub: &str) -> bool {
     unmodelled::is_builtin(sub)

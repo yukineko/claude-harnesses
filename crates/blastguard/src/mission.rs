@@ -320,7 +320,10 @@ fn pipe_pieces(line: &str) -> Vec<(String, bool)> {
 /// it looks at the subcommand). A `!` alias is a shell command and is judged elsewhere.
 fn words_with_alias(cmd: &str) -> Vec<String> {
     let plain = words(cmd);
-    if !cmd.to_ascii_lowercase().contains("alias.") {
+    let lowered = cmd.to_ascii_lowercase();
+    // A STORED alias (`git config --global alias.pf 'push --force'`, then `git pf origin main`)
+    // names its verb only in a config file: any line that runs git may use one.
+    if !lowered.contains("alias.") && !lowered.contains("git") {
         return plain;
     }
     expand_inline_alias(unquoted_words(cmd)).unwrap_or(plain)
@@ -412,6 +415,16 @@ fn expand_inline_alias(w: Vec<String>) -> Option<Vec<String>> {
         } else {
             break;
         }
+    }
+    // Aliases stored in the user / repository config are read after the command-line ones (`-c`
+    // wins, as in git), and only when the verb is not already a `-c` alias.
+    if !w.get(i).is_some_and(|v| {
+        aliases
+            .iter()
+            .any(|(n, _)| *n == v.to_ascii_lowercase())
+    }) {
+        let cwd = MISSION_CWD.with(|c| c.borrow().clone());
+        aliases.extend(crate::detect::stored_git_aliases(cwd.as_deref()));
     }
     // git expands an alias again when its value starts with another alias (`alias.p='q --force'`,
     // `alias.q=push`), up to a bound; the value's words are split like the shell splits them, so a
@@ -511,7 +524,8 @@ fn touches_dot_git(cmd: &str) -> bool {
 /// The detector allows these (ruling 2026-12-08: git is guarded only for main), so
 /// the mission filter re-imposes the main-only Deny here, on the command words.
 fn bulk_discard_in_main(cmd: &str, cwd: Option<&str>) -> bool {
-    let w = words(cmd);
+    // The verb git runs: an alias (`-c` or stored) is expanded first, as for the push checks.
+    let w = words_with_alias(cmd);
     let Some(g) = w.iter().position(|x| x == "git") else {
         return false;
     };
@@ -1017,6 +1031,12 @@ pub fn apply_piece(decision: Decision, piece: Option<&str>, line: &LineCtx) -> D
     apply_in(decision, piece, &cwd, line, true)
 }
 
+thread_local! {
+    /// The working directory of the line being judged, for the repository-level git config a
+    /// stored alias may live in ([`words_with_alias`]).
+    static MISSION_CWD: std::cell::RefCell<Option<String>> = const { std::cell::RefCell::new(None) };
+}
+
 fn apply_in(
     decision: Decision,
     cmd: Option<&str>,
@@ -1024,6 +1044,13 @@ fn apply_in(
     line: &LineCtx,
     piece: bool,
 ) -> Decision {
+    struct CwdGuard(Option<String>);
+    impl Drop for CwdGuard {
+        fn drop(&mut self) {
+            MISSION_CWD.with(|c| *c.borrow_mut() = self.0.take());
+        }
+    }
+    let _cwd_guard = CwdGuard(MISSION_CWD.with(|c| c.borrow_mut().replace(cwd.to_string())));
     let cwd = Some(cwd).filter(|c| !c.is_empty());
     let resolved = match decision {
         Decision::Allow => Decision::Allow,

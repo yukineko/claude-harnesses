@@ -1764,3 +1764,9 @@ mod hookspath_read_tests;
 
 #[cfg(test)]
 mod restore_content_tests;
+
+/// The git aliases stored in config files (see `fileops::write_targets::stored_aliases`), for the
+/// mission filter, which reads the verb a line runs.
+pub(crate) fn stored_git_aliases(cwd: Option<&str>) -> Vec<(String, String)> {
+    fileops::write_targets::stored_aliases(cwd)
+}

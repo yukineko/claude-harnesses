@@ -459,3 +459,14 @@ state dir は環境変数 `FDE_STATE_DIR`(設定済みかつ空でない場合)�
   ロックを持たない。classify の streak は別ファイル `classify-streak.lock` で同様に守る(ロック順は `evidence.lock`
   → `classify-streak.lock`)。上限内に取れなければ Undetermined。
 - `specforge draft` の再利用で target が変わらないことは stub agent で確認しただけで、実 LLM agent については未確認。
+
+## 複数セッション(fde-multisession)
+
+同じ target を複数の Claude セッションが同時に進めるための規則。セッション id は環境変数 `CLAUDE_CODE_SESSION_ID` から取る。
+
+- **claim**: `fde run claim --req ID [TARGET]` で要件を 1 セッションが保持する。保持中の要件は他のセッションの `fde run next` に出ない。lease は保持者の heartbeat が切れると失効する。heartbeat が判定できない claim は「保持中」として扱う。解除は `fde run claim --release --req ID`、保持者が消えたときは所有者か session-master が `fde run claim --release --force --req ID` で外す。
+- **evidence は保持者のみ**: 要件の `fde evidence red|green|pass` は claim の保持者のみが記録できる。
+- **所有者**: `<state_dir>/targets/<key>/owner.json`(`{schema, owner, registered_session, handover_from?}`)。`fde begin` が registration.json より先に書く。`registration.json` には何も足さない(旧 gate が読めなくなるため)。セッション id が分からない `fde begin` は何も登録せず失敗する。`fde deliver` と `fde forget` は所有者か session-master のみ。
+- **unowned (legacy registration)**: `owner.json` が無い登録は旧版の登録で、所有者なしとして従来どおり同じ project のどのセッションも deliver / forget できる。`fde report` は `owner: unowned (legacy registration)` と出す。`owner.json` が読めない・壊れている場合は所有者が判定できないので、所有者ゲートの操作はすべて拒否する。
+- **引き継ぎ**: `fde run handover --to SESSION [TARGET]` は所有者か session-master が実行し、`owner.json` だけを書き換える(registration.json・fingerprint・既存の承認は変わらない)。人間の承認経由は `fde run handover --to SESSION --by-ask`(質問に `[fde-handover <state_key> <session>]` を含め、選択肢は `引き継ぐ`)。`fde forget --by-ask`(`削除する`)は所有者・master の生死に関わらず常に使える。`fde forget` は owner.json を最後に消す。
+- **セッション横断バリア**: CMD の同時実行は `cmd-runs` を通じて直列化する。push は引き続き session-master 経由の master だけが行う。

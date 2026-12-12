@@ -234,3 +234,28 @@ exit 101: ompiling harness-core v0.2.187 (/Users/yuki/src/.harness-worktrees/p2-
     Finished `test` profile [unoptimized + debuginfo] target(s) in 0.34s
      Running tests/backlog_20261212_run_lock_reap_toctou.rs (target/debug/deps/backlog_20261212_run_lock_reap_toctou-8998d6dd59c8d682)
 error: test failed, to rerun pass `-p harness-core --test backlog_20261212_run_lock_reap_toctou`"""
+
+[[task]]
+id = "f7f110f4"
+title = "condukt resolve_merge does not take the main-tree integration lock"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = ["p2"]
+touched_files = []
+status = "pending"
+notes = "resolve_merge takes only acquire_repo_primary; worktree merge uses acquire_merge_locks. Completes a merge onto default branch unserialized with backlog add and merge."
+created_at = 1797082155
+updated_at = 1797082155
+weight = 0.0
+rev = 0
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p condukt --test backlog_20261212_resolve_merge_integration_lock"
+rev = "1a44acec7fe0ac038c2bba134e204f7d8544fc36"
+observed_at = 1797082155
+detail = """
+exit 101:  v0.7.521 (/Users/yuki/src/.harness-worktrees/p2-file/crates/condukt)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 15.30s
+     Running tests/backlog_20261212_resolve_merge_integration_lock.rs (target/debug/deps/backlog_20261212_resolve_merge_integration_lock-0faf0d4052f8d9b5)
+error: test failed, to rerun pass `-p condukt --test backlog_20261212_resolve_merge_integration_lock`"""

@@ -5,26 +5,34 @@ check-test-weakening.py answers Undetermined (exit 2, not ackable) when a file
 that existed at the base holds a `#[test]` inside a `macro_rules!` template and
 the change is not a proven-safe shape. This module adds ONE ackable route, not a
 safe shape (the 2026-12-08 ruling "no new safe shapes" stands): the macro file is
-DELETED as a whole AND the same staged diff ADDS a new file under the same
-crate's `tests/` dir that defines a `#[test] fn` for every test name the old
-file generated. The verdict is then the ordinary finding
-`macro-file-replaced`, which blocks (exit 1) unless the commit message carries
+DELETED as a whole AND the same staged diff ADDS a new top-level
+`<crate>/tests/*.rs` file defining a `#[test] fn` for every test name the old
+file generated. The verdict is then the ordinary finding `macro-file-replaced`,
+which blocks (exit 1) unless the commit message carries
 `test-weakening-justified: <deleted path>:macro-file-replaced - <reason>`.
 
-Stricter choice for a missing name: a replacement that lacks any generated name
-is NOT ackable -- `Undetermined` listing the missing names (exit 2). An
-`assertion-removed` per name would let a justification line launder a removed
-test; here the names must be present before an ack can even be considered.
+What the route proves: every enumerated NAME exists in the replacement. What it
+does NOT prove: that the replacement's bodies and asserts were carried over (an
+emptied body passes). The finding text says so; the ack reason is where a human
+vouches for it.
 
-Name enumeration is deliberately narrow. Names are computed only when every
-`macro_rules!` template that holds a `#[test]` is one `{ ($name:ident, ...) =>
-{ ... } }` arm whose every `#[test] fn` is `fn $name` (the FIRST matcher
-parameter), no repetition `$(`, the template calls no other file-local macro, and every
-invocation of it outside the definitions starts with a plain identifier. Plain
-`#[test] fn`s outside templates are collected as well. Anything else (literal
-fn name inside a template, `$(`, a non-ident first argument, an invocation
-inside another macro body, a `#[test]` not followed by a `fn`) returns None, and
-the caller keeps its Undetermined answer: not enumerable is never a pass.
+Stricter than ackable: a replacement missing any name, no replacement, names that
+cannot be enumerated, a replacement carrying `#[cfg..]`/`#[ignore..]` (the name
+may not run), or a replacement name already claimed by another deleted file in
+the same diff, all stay Undetermined (exit 2, not ackable).
+
+Name enumeration is deliberately narrow; anything else returns None and the
+caller keeps its Undetermined answer (not enumerable is never a pass):
+  - every `macro_rules!` that defines any `fn` must be an enumerated template
+    (a template whose test attribute is an argument, `#[$a] fn $n`, is a fn the
+    invocation counter cannot see, so the whole file is not enumerable);
+  - template = one arm `($(#[$m:meta])* $name:ident<sep> ...) => { ... }`, the
+    optional attribute-repetition prefix being exactly that, `<sep>` `,` or `:`;
+    every `#[test] fn` is `fn $name`; no other `$(`, no other attribute, no call
+    of another file-local macro;
+  - every invocation starts with optional non-`cfg` attributes, then a plain
+    identifier followed by `,` or `:`;
+  - plain `#[test] fn`s outside templates are collected as well.
 """
 
 from __future__ import annotations
@@ -35,9 +43,14 @@ _DEF_RE = re.compile(r"\bmacro_rules\s*!\s*([A-Za-z_]\w*)\s*\{")
 _ANY_RE = re.compile(r"\bmacro_rules\s*!")
 _TEST_ATTR_RE = re.compile(r"#\s*\[\s*(?:[A-Za-z_]\w*\s*::\s*)*test\s*\]")
 _FN_AFTER_RE = re.compile(r"(?:\s*#\s*\[[^\]]*\])*\s*(?:async\s+)?fn\s+(\$?[A-Za-z_]\w*)")
-_FIRST_PARAM_RE = re.compile(r"\A\s*\(\s*\$([A-Za-z_]\w*)\s*:\s*ident\b")
+_PREFIX = r"(?:\$\(\s*#\s*\[\s*\$(?P<m>[A-Za-z_]\w*)\s*:\s*meta\s*\]\s*\)\*\s*)?"
+_FIRST_PARAM_RE = re.compile(r"\A\s*\(\s*" + _PREFIX + r"\$(?P<n>[A-Za-z_]\w*)\s*:\s*ident\s*(?:,|:)")
 _ARM_RE = re.compile(r"\A\s*(\([^{}]*\))\s*=>\s*\{", re.S)
 _MACRO_CALL_RE = re.compile(r"(?<![\w$])([A-Za-z_]\w*)\s*!\s*[(\[{]")
+_FN_WORD_RE = re.compile(r"\bfn\b")
+_ATTR_ANY_RE = re.compile(r"#\s*\[")
+_INVOC_RE = re.compile(r"\s*((?:#\s*\[[^\]]*\]\s*)*)([A-Za-z_]\w*)\s*(?:,|:(?!:)|\Z)")
+_CFG_IGNORE_RE = re.compile(r"#\s*!?\s*\[\s*(?:cfg|cfg_attr|ignore)\b")
 
 
 def _close(masked: str, open_idx: int):
@@ -58,7 +71,7 @@ def _close(masked: str, open_idx: int):
 def enumerate_test_names(masked: str):
     """Set of test fn names `masked` (comment/string-masked source) defines or
     generates, or None when they cannot be enumerated."""
-    defs = []  # (name, start, body_start, body_end_exclusive_of_close, end)
+    defs = []  # (name, start, body_start, body_end, end)
     for m in _DEF_RE.finditer(masked):
         op = m.end() - 1
         cl = _close(masked, op)
@@ -71,11 +84,14 @@ def enumerate_test_names(masked: str):
     def in_def(pos):
         return next((d for d in defs if d[1] <= pos < d[4]), None)
 
+    local = {d[0] for d in defs}
     names = set()
-    template_macros = {}  # macro name -> bool (generates tests)
+    templates = {}  # macro name -> has `$(#[$m:meta])*` prefix
     for name, _s, b0, b1, _e in defs:
         body = masked[b0:b1]
         if not _TEST_ATTR_RE.search(body):
+            if _FN_WORD_RE.search(body):
+                return None  # defines a fn, attribute not literal `test`: not seen
             continue
         arm = _ARM_RE.match(body)
         if arm is None:
@@ -85,34 +101,47 @@ def enumerate_test_names(masked: str):
         if arm_close is None or body[arm_close + 1:].strip() not in ("", ";"):
             return None  # more than one arm
         matcher, inner = arm.group(1), body[arm_open + 1:arm_close]
-        if "$(" in matcher or "$(" in inner:
-            return None
         fp = _FIRST_PARAM_RE.match(matcher)
         if fp is None:
             return None
-        local = {d[0] for d in defs}
-        if any(c.group(1) in local for c in _MACRO_CALL_RE.finditer(inner)):
-            return None  # template invoking a file-local macro: not followed
-        for t in _TEST_ATTR_RE.finditer(inner):
-            fm = _FN_AFTER_RE.match(inner, t.end())
-            if fm is None or fm.group(1) != "$" + fp.group(1):
+        meta = fp.group("m")
+        if matcher.count("$(") != (1 if meta else 0):
+            return None
+        rest = inner
+        if meta:
+            rep = re.compile(r"\$\(\s*#\s*\[\s*\$" + re.escape(meta) + r"\s*\]\s*\)\*")
+            if len(rep.findall(inner)) != 1:
                 return None
-        template_macros[name] = True
+            rest = rep.sub("", inner)
+        if "$(" in rest or any(c.group(1) in local for c in _MACRO_CALL_RE.finditer(rest)):
+            return None
+        tests = list(_TEST_ATTR_RE.finditer(rest))
+        if len(_ATTR_ANY_RE.findall(rest)) != len(tests) or len(_FN_WORD_RE.findall(rest)) != len(tests):
+            return None  # other attribute, or a fn that is not a `#[test] fn`
+        for t in tests:
+            fm = _FN_AFTER_RE.match(rest, t.end())
+            if fm is None or fm.group(1) != "$" + fp.group("n"):
+                return None
+        templates[name] = bool(meta)
 
-    for name in template_macros:
+    for name, has_meta in templates.items():
         pat = re.compile(r"(?<![\w$])" + re.escape(name) + r"\s*!\s*([(\[{])")
         for m in pat.finditer(masked):
-            if in_def(m.start()) is not None:
-                if in_def(m.start())[0] == name:
+            d = in_def(m.start())
+            if d is not None:
+                if d[0] == name:
                     continue
                 return None
             cl = _close(masked, m.end() - 1)
             if cl is None:
                 return None
-            first = re.match(r"\s*([A-Za-z_]\w*)\s*(?:,|\Z)", masked[m.end():cl])
+            first = _INVOC_RE.match(masked[m.end():cl])
             if first is None:
                 return None
-            names.add(first.group(1))
+            attrs = first.group(1)
+            if attrs and (not has_meta or re.search(r"\bcfg", attrs)):
+                return None
+            names.add(first.group(2))
 
     for t in _TEST_ATTR_RE.finditer(masked):
         if in_def(t.start()) is not None:
@@ -133,47 +162,60 @@ def crate_tests_dir(path: str):
     return None
 
 
-def replacement_detail(old_path: str, old_masked: str, added: list, undetermined):
-    """Detail string for the `macro-file-replaced` finding, or raise
+def replacement_detail(old_path: str, old_masked: str, added: list, undetermined, claimed=frozenset()):
+    """`(detail, old_names)` for the `macro-file-replaced` finding, or raise
     `undetermined(msg)`. `added` is [(path, masked_source)] of files the same
-    staged diff adds."""
+    staged diff adds; `claimed` the names an earlier deleted file already used."""
     old_names = enumerate_test_names(old_masked)
     if old_names is None:
         raise undetermined(
             f"{old_path}: deleted macro-template test file whose generated test names "
             "cannot be enumerated; removed generated tests cannot be ruled out")
     tdir = crate_tests_dir(old_path)
-    repl = [(p, s) for p, s in added if tdir and p.startswith(tdir) and p.endswith(".rs")]
+    repl = [(p, s) for p, s in added
+            if tdir and p.startswith(tdir) and p.endswith(".rs") and "/" not in p[len(tdir):]]
     if not repl:
         raise undetermined(
             f"{old_path}: #[test] inside a macro_rules! template in a file deleted at the "
-            "base, and the same diff adds no replacement test file under "
-            f"{tdir or 'the same crate tests/ dir'}; removed generated tests cannot be ruled out")
+            "base, and the same diff adds no replacement test file directly under "
+            f"{tdir or 'the same crate tests/ dir'}*.rs; removed generated tests cannot be ruled out")
     have = set()
     for p, s in repl:
-        n = enumerate_test_names(s)
+        n = None if _CFG_IGNORE_RE.search(s) else enumerate_test_names(s)
         if n is None:
             raise undetermined(
-                f"{old_path}: replacement file {p} test names cannot be enumerated")
+                f"{old_path}: replacement file {p} test names cannot be enumerated "
+                "(or it carries #[cfg..]/#[ignore..], so a name may not run)")
         have |= n
     missing = sorted(old_names - have)
     if missing:
         raise undetermined(
             f"{old_path}: replacement under {tdir} lacks generated test name(s) "
             f"{', '.join(missing)}; not ackable until every name is defined")
-    return (f"macro-template test file deleted; all {len(old_names)} generated test name(s) "
-            f"defined in {', '.join(sorted(p for p, _ in repl))}")
+    shared = sorted(old_names & set(claimed))
+    if shared:
+        raise undetermined(
+            f"{old_path}: replacement name(s) {', '.join(shared)} are also needed by another "
+            "deleted macro file in this diff; one replacement fn cannot cover two deleted tests")
+    return (f"macro-template test file deleted; {len(old_names)} enumerated test name(s) "
+            f"present in {', '.join(sorted(p for p, _ in repl))}. Names only: CHECK that the "
+            "replacement bodies and asserts carry the old ones over, and name that file in the "
+            "ack reason"), old_names
 
 
 def add_finding(results: list, old: str, old_masked: str, added: list, acked: set, undetermined) -> None:
     """Append the ackable `macro-file-replaced` finding for the deleted `old`
     (or raise `undetermined`). The deleted file's own invocation-count drops
-    (`test-removed`, "invocations of test-generating macro ...") are subsumed:
-    every generated name was verified present in the replacement."""
+    (`test-removed`, "invocations of test-generating macro ...") are subsumed
+    by the enumerated-name check."""
     kind = "macro-file-replaced"
-    detail = replacement_detail(old, old_masked, added, undetermined)
+    claimed = set()
+    for r in results:
+        if r["kind"] == kind:
+            claimed |= set(r.get("covered", ()))
+    detail, names = replacement_detail(old, old_masked, added, undetermined, claimed)
     results[:] = [r for r in results if not (
         r["path"] == old and r["kind"] == "test-removed"
         and r["detail"].startswith("invocations of test-generating macro"))]
     results.append({"path": old, "kind": kind, "detail": detail,
-                    "acknowledged": (old, kind) in acked})
+                    "acknowledged": (old, kind) in acked, "covered": sorted(names)})

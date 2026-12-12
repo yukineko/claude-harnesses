@@ -177,5 +177,126 @@ class MacroFileReplaced(unittest.TestCase):
         self.assertEqual(rc, 2, f"edit stays undetermined\n{out}")
 
 
+# --- verifier findings on 0d29e5292 (2026-12-12), RED first ---------------------
+
+# (1) the test attribute arrives as a macro ARGUMENT: `m2!(gamma, test)` is a third
+# generated test the invocation counter never sees; "all N names" would be false.
+OLD_ATTR_ARG = OLD + """
+macro_rules! m2 {
+    ($n:ident, $a:meta) => {
+        #[$a]
+        fn $n() {
+            assert_eq!(1, 1);
+        }
+    };
+}
+
+m2!(gamma, test);
+"""
+
+# (4) the real target shapes: attribute-repetition prefix then `$name:ident:`.
+OLD_REAL_META = """\
+macro_rules! hole {
+    ($(#[$m:meta])* $name:ident: $setup:expr, $cmd:expr) => {
+        $(#[$m])*
+        #[test]
+        fn $name() {
+            holes_after($setup, $cmd);
+        }
+    };
+}
+
+hole!(h_one: "", "echo one");
+hole!(h_two: "", "echo two");
+hole!(#[ignore = "backlog 1: red"] h_three: "", "echo three");
+"""
+OLD_REAL_DENY = """\
+macro_rules! deny {
+    ($name:ident: $cmd:expr) => {
+        #[test]
+        fn $name() {
+            assert_eq!(verdict($cmd), "deny", "{}", $cmd);
+        }
+    };
+}
+
+deny!(d_one: "git rm a");
+deny!(d_two: "git rm b");
+"""
+
+
+def plain(*names: str) -> str:
+    return "// replacement\n" + "".join(
+        f"#[test]\nfn {n}() {{\n    assert_eq!({i} + 1, {i} + 1);\n}}\n\n"
+        for i, n in enumerate(names))
+
+
+class MacroFileReplacedVerifierFindings(MacroFileReplaced):
+    def test_7_attr_argument_template_is_not_enumerable(self) -> None:
+        rc, out = self.run_scan(OLD_ATTR_ARG, self.delete_and_add(NEW_FULL), "swap\n\n" + ACK)
+        self.assertEqual(rc, 2, f"a fn-defining template not enumerated -> undetermined\n{out}")
+
+    def test_8a_replacement_in_nested_dir_is_not_a_replacement(self) -> None:
+        def stage(repo: Path) -> None:
+            (repo / OLD_REL).unlink()
+            (repo / "crates/demo/tests/data").mkdir()
+            (repo / "crates/demo/tests/data/r.rs").write_text(NEW_FULL)
+        rc, out = self.run_scan(OLD, stage, "swap\n\n" + ACK)
+        self.assertEqual(rc, 2, f"only top-level <crate>/tests/*.rs counts\n{out}")
+
+    def test_8b_cfg_out_replacement_is_not_enumerable(self) -> None:
+        cfg = NEW_FULL.replace("#[test]\nfn beta", '#[cfg(any())]\n#[test]\nfn beta')
+        self.assertNotEqual(cfg, NEW_FULL)
+        rc, out = self.run_scan(OLD, self.delete_and_add(cfg), "swap\n\n" + ACK)
+        self.assertEqual(rc, 2, f"cfg'd-out names must not count\n{out}")
+
+    def test_8c_ignored_replacement_is_not_enumerable(self) -> None:
+        ign = NEW_FULL.replace("#[test]\nfn beta", '#[test]\n#[ignore]\nfn beta')
+        self.assertNotEqual(ign, NEW_FULL)
+        rc, out = self.run_scan(OLD, self.delete_and_add(ign), "swap\n\n" + ACK)
+        self.assertEqual(rc, 2, f"ignored names must not count\n{out}")
+
+    def test_8d_finding_tells_reviewer_to_check_bodies(self) -> None:
+        rc, out = self.run_scan(OLD, self.delete_and_add(NEW_FULL), "swap\n")
+        self.assertEqual(rc, 1, out)
+        self.assertIn("bod", out)
+        self.assertNotIn("all ", out.split("macro-file-replaced", 1)[1].split("\n", 1)[0])
+
+    def test_9_one_replacement_name_cannot_cover_two_deleted_files(self) -> None:
+        other = "crates/demo/tests/macro_old2.rs"
+
+        def stage(repo: Path) -> None:
+            (repo / OLD_REL).unlink()
+            (repo / other).unlink()
+            (repo / NEW_REL).write_text(NEW_FULL)
+        (self.repo / other).write_text(OLD)
+        ack2 = ACK + ACK.replace("macro_old.rs", "macro_old2.rs")
+        rc, out = self.run_scan(OLD, stage, "swap\n\n" + ack2)
+        self.assertEqual(rc, 2, f"shared alpha/beta across two files is not distinct\n{out}")
+
+    def test_10a_real_shape_attr_repetition_prefix(self) -> None:
+        rc, out = self.run_scan(OLD_REAL_META,
+                                self.delete_and_add(plain("h_one", "h_two", "h_three")),
+                                "swap\n\n" + ACK)
+        self.assertEqual(rc, 0, f"hole!(#[ignore..] name: ..) shape must enumerate\n{out}")
+
+    def test_10b_real_shape_missing_name_blocks(self) -> None:
+        rc, out = self.run_scan(OLD_REAL_META,
+                                self.delete_and_add(plain("h_one", "h_two")), "swap\n\n" + ACK)
+        self.assertEqual(rc, 2, out)
+        self.assertIn("h_three", out)
+
+    def test_10c_real_shape_name_colon(self) -> None:
+        rc, out = self.run_scan(OLD_REAL_DENY,
+                                self.delete_and_add(plain("d_one", "d_two")), "swap\n\n" + ACK)
+        self.assertEqual(rc, 0, f"deny!(name: ..) shape must enumerate\n{out}")
+
+    def test_10d_cfg_attr_on_invocation_is_not_enumerable(self) -> None:
+        src = OLD_REAL_META.replace('#[ignore = "backlog 1: red"]', "#[cfg(any())]")
+        rc, out = self.run_scan(src, self.delete_and_add(plain("h_one", "h_two", "h_three")),
+                                "swap\n\n" + ACK)
+        self.assertEqual(rc, 2, out)
+
+
 if __name__ == "__main__":
     unittest.main()

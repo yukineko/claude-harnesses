@@ -18,9 +18,12 @@
 
 - **panic=unwind 強制** — `lib.rs` の `compile_error!`（`#[cfg(not(panic = "unwind"))]`）が `panic="abort"` でのビルドを
   拒否する。`hook::run_hook` と `gate::run::run_guarded` の `catch_unwind` は abort 下で NO-OP になり
-  never-break-a-turn 保証を無音で失うため、静かに壊すより build を大声で落とす。
-- **ターンを壊さない** — hook 系の失敗は必ず exit 0 に写像する（`hook::run_hook`／`gate::run_guarded` は非対話=hook
-  モードで panic を握り潰し 0 で抜ける。対話モードのみ `<name>: internal error` を stderr に出して exit 1）。台帳・
+  panic 時の扱い（run_guarded の fail-closed block を含む）を無音で失うため、静かに壊すより build を大声で落とす。
+- **判定を持つ gate の panic は制限側（fail closed）** — `gate::run::run_guarded` は hook モードの初回 stop で panic したら
+  `{"decision":"block"}` を出す（`crates/harness-core/src/gate/run.rs:292-295`）。同一 gate・同一セッションの連続 2 回目の
+  panic だけが bounded allow、streak を判定できない re-entry は `systemMessage` 付きの明示的 allow、対話モードは
+  `<name>: internal error` で exit 1（同 :296-309、CLAUDE.md §1）。panic を握り潰して exit 0 にするのは判定を持たない
+  observability 用の `hook::run_hook` だけ。台帳・
   ログ書き込み（`gate::run::append_jsonl`, `metrics::emit`, `hook_latency::record`, `inject_metrics::record`）は
   すべて best-effort でエラーを握り潰す。
 - **並列セッション安全** — `store::Store` の書き込みは `project_dir`（`project_key = <basename>-<fnv1a32-hex>`）配下に
@@ -44,8 +47,8 @@
   倒した（poison からの復旧は誤った故障モードへの対策）。fallible／外部作業をする scoped worker の本体は
   `std::panic::catch_unwind(AssertUnwindSafe(|| …))` で包み、`Err` なら失敗を記録してスコープ後の集計で失敗として畳む
   （手本: specguard `agent.rs::run_shards`）。ゲートでは失敗を制限側の verdict へ畳む（CLAUDE.md §3）。`panic = "unwind"` が前提
-  （上の不変条件。`abort` では `catch_unwind` は NO-OP）。[未機械化] 計画: ゲート crate の `thread::scope` の spawn 本体に
-  `catch_unwind` が無いものを落とす pre-commit ラチェット（現状は無い）。
+  （上の不変条件。`abort` では `catch_unwind` は NO-OP）。機械化済み: `scripts/check-scoped-spawn-unwind.py` を
+  `.githooks/pre-commit`（`run check-scoped-spawn-unwind.py scoped-spawn-unwind`）で回す。
 
 ## 振る舞い（プラグインが消費する public API 面）
 

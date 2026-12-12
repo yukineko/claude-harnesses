@@ -1,6 +1,10 @@
 //! R12 (fde-delegate-all): lockstep version bump. fde must rise above its RED-commit base 0.1.134;
 //! interventions must rise above its RED-commit base 0.1.1; each crate's three version sources agree.
 
+// Whole-file integration test: unwrap/expect/panic are intentional asserts here
+// (the workspace deny targets production code), same as the neighbouring fde tests.
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+
 use std::path::PathBuf;
 
 fn root() -> PathBuf {

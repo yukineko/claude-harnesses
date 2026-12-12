@@ -2,6 +2,9 @@
 //! Test author != implementer. The base commit below is the ratified base; section 8 of
 //! CLAUDE.md must stay byte-identical to it.
 
+// Whole-file integration test: unwrap/expect/panic are intentional asserts here.
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+
 use std::path::PathBuf;
 use std::process::Command;
 

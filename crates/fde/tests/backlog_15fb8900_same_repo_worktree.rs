@@ -40,8 +40,14 @@ fn cmd(fx: &deliver_support::Fx) -> String {
 fn same_repo_main_checkout_cwd_is_allowed() {
     let fx = done();
     let r = main_tree_of(&fx);
-    assert_allowed(&bash(&fx, &fx.root, &cmd(&fx)), "premise: done, cwd inside W");
-    assert_allowed(&bash(&fx, &r, &cmd(&fx)), "done, cwd = main checkout of the same repo");
+    assert_allowed(
+        &bash(&fx, &fx.root, &cmd(&fx)),
+        "premise: done, cwd inside W",
+    );
+    assert_allowed(
+        &bash(&fx, &r, &cmd(&fx)),
+        "done, cwd = main checkout of the same repo",
+    );
 }
 
 #[test]
@@ -51,18 +57,33 @@ fn same_repo_sibling_linked_worktree_cwd_is_allowed() {
     let sib = holder.path.join("sib");
     git(
         &fx.root,
-        &["worktree", "add", "-b", "sib-15fb8900", sib.to_str().unwrap()],
+        &[
+            "worktree",
+            "add",
+            "-b",
+            "sib-15fb8900",
+            sib.to_str().unwrap(),
+        ],
     );
     let sib = sib.canonicalize().unwrap();
-    assert_allowed(&bash(&fx, &fx.root, &cmd(&fx)), "premise: done, cwd inside W");
-    assert_allowed(&bash(&fx, &sib, &cmd(&fx)), "done, cwd = sibling linked worktree");
+    assert_allowed(
+        &bash(&fx, &fx.root, &cmd(&fx)),
+        "premise: done, cwd inside W",
+    );
+    assert_allowed(
+        &bash(&fx, &sib, &cmd(&fx)),
+        "done, cwd = sibling linked worktree",
+    );
 }
 
 #[test]
 fn control_unrelated_git_repo_cwd_is_denied() {
     let fx = done();
     let o = TempRepo::new();
-    assert_allowed(&bash(&fx, &fx.root, &cmd(&fx)), "premise: done, cwd inside W");
+    assert_allowed(
+        &bash(&fx, &fx.root, &cmd(&fx)),
+        "premise: done, cwd inside W",
+    );
     assert_denied(&bash(&fx, &o.root, &cmd(&fx)), "unrelated repo cwd");
 }
 
@@ -71,6 +92,9 @@ fn control_non_git_cwd_is_denied() {
     let fx = done();
     let d = TempPlace::new("fde-nongit-");
     let p = d.path.canonicalize().unwrap();
-    assert_allowed(&bash(&fx, &fx.root, &cmd(&fx)), "premise: done, cwd inside W");
+    assert_allowed(
+        &bash(&fx, &fx.root, &cmd(&fx)),
+        "premise: done, cwd inside W",
+    );
     assert_denied(&bash(&fx, &p, &cmd(&fx)), "non-git cwd");
 }

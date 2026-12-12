@@ -369,3 +369,28 @@ exit 101: : `session-master` (test "backlog_20261212_sm_drain_lost_failures") ge
     Finished `test` profile [unoptimized + debuginfo] target(s) in 0.07s
      Running tests/backlog_20261212_sm_drain_lost_failures.rs (target/debug/deps/backlog_20261212_sm_drain_lost_failures-12a28a85df39c458)
 error: test failed, to rerun pass `-p session-master --test backlog_20261212_sm_drain_lost_failures`"""
+
+[[task]]
+id = "9691aca5"
+title = "session-master success path: clear_backoff before complete leaves landed push pending"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = ["p2"]
+touched_files = []
+status = "pending"
+notes = "clear_backoff Err aborts before complete, so a push that landed stays pending and invisible."
+created_at = 1797082262
+updated_at = 1797082262
+weight = 0.0
+rev = 0
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p session-master --test backlog_20261212_sm_drain_lost_failures p2_9"
+rev = "1a44acec7fe0ac038c2bba134e204f7d8544fc36"
+observed_at = 1797082262
+detail = """
+exit 101: : `session-master` (test "backlog_20261212_sm_drain_lost_failures") generated 1 warning
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.08s
+     Running tests/backlog_20261212_sm_drain_lost_failures.rs (target/debug/deps/backlog_20261212_sm_drain_lost_failures-12a28a85df39c458)
+error: test failed, to rerun pass `-p session-master --test backlog_20261212_sm_drain_lost_failures`"""

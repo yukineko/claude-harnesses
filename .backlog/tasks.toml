@@ -507,3 +507,29 @@ exit 101: piling askroute v0.1.4 (/Users/yuki/src/.harness-worktrees/p2-askroute
     Finished `test` profile [unoptimized + debuginfo] target(s) in 0.59s
      Running tests/backlog_20261213_detect_none_then_request.rs (target/debug/deps/backlog_20261213_detect_none_then_request-aedbb9d578d9d4fe)
 error: test failed, to rerun pass `-p askroute --test backlog_20261213_detect_none_then_request`"""
+
+[[task]]
+id = "caff84b4"
+title = "askroute detect: '## 決めてほしいこと / 特に問題なし' is blocked (false positive)"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = ["p2"]
+touched_files = []
+status = "pending"
+notes = "crates/askroute/src/detect.rs is_none_fragment: 問題なし is not in vocab none_markers (data/vocab.toml), so a plain nothing-to-decide statement blocks. False positive = bug."
+created_at = 1797099697
+updated_at = 1797099697
+weight = 0.0
+rev = 0
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p askroute --test backlog_20261213_detect_none_then_request -- --ignored tokuni"
+rev = "c77eb02470cc959b0850f768847fd135d69bb05f"
+observed_at = 1797099697
+detail = """
+exit 101: : FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 6 filtered out; finished in 0.00s
+
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.05s
+     Running tests/backlog_20261213_detect_none_then_request.rs (target/debug/deps/backlog_20261213_detect_none_then_request-aedbb9d578d9d4fe)
+error: test failed, to rerun pass `-p askroute --test backlog_20261213_detect_none_then_request`"""

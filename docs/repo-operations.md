@@ -431,3 +431,166 @@ overwatch review-queue --since <ts> --limit <n>
   `overwatch record-rollback` で追記される（fail-soft: 記録失敗はロールアウトを止めない）。
 - AI 指摘の永続ストア（`overwatch record-finding` の取り込み口）が空なら ai-finding の行は出ず、
   他のソースはそのまま表示される。
+
+## 運用上の落とし穴（旧 memory から移管 — 2026-12-13、ユーザー裁定「ルールでないものはドキュメントにする」）
+
+実測された運用上の落とし穴の記録。強制は各ゲート・コードが担い、ここは**なぜそうなっているか**の背景。
+`[未機械化]` は 2026-12-13 時点で機械的な強制が無いもの（backlog id 付きは RED 登録済み）。
+
+### condukt の運用
+
+- **F→P オラクルの task id は「分解 JSON の task id」であって backlog id ではない。** `condukt state set --status
+  verified` は `oracle::check_oracle` で F→P を検査する。`tdd red/green --task <backlog-id>` で記録した証跡は
+  ゲートから見えず「no valid fail-to-pass transition」になる（実例: `ae9fb11b`、run
+  `run-20260907-230314-23321`）。
+  - 証跡は task の記録済み worktree 配下の `.tdd/` から読まれる。**worktree を消してから検証すると `tdd` の
+    spawn が ENOENT になる** — 検証とゲートは teardown の前。
+  - `condukt state check-oracle` は run state を持つ checkout（`state init` した側）から実行する。run state は
+    checkout ごとに名前空間が分かれ、証跡は task の worktree から読まれる（cwd が 2 つ、役割が 2 つ）。
+  - id を取り違えた証跡の付け替えは正当（証拠は不変）: `.tdd/<wrong>.{red,green}.json` を `<right>` へ
+    コピーし、内部の `"task"` フィールドも直す。
+  - [未機械化 backlog `6180333a`] Reject 時に見つかった `.tdd/*.red.json` の id を列挙する／未検証 task の
+    worktree remove を拒否する。
+- **「worktree が clean」は worker が死んだ証拠ではない。** resume 時に `status: running` の task の worktree が
+  一瞬 clean でも、worker はまだ実行中で未 commit なだけかもしれない。`pending` に戻して新 worker を再派遣すると
+  **同一 worktree/branch で 2 worker が並走**しコミットが積み重なる（実例: specguard で `a3050af` の上に
+  `97850cd` が積まれた。2026-10-31 には古い commit 時刻だけで並行スレッドを「停滞」と誤判定し、生きていた
+  スレッドと衝突した）。再派遣の前に元 agent の**終了**を確認する（TaskList / 完了通知、`ps` の cargo/git、
+  未 commit の mtime、`subagents/*.jsonl` の mtime — 下記「liveness」）。やむを得ず再派遣したら積まれた
+  commit を明示的に整理する（検証済みのものだけ cherry-pick）。[未機械化 backlog `aaae849b`] 一括 reset は
+  ゲート済み（`main.rs:5425-5441`）だが `--task` 指定の個別 reset は未ゲート。
+- **スケジューラの force-gate**: 2026-11-07 再確認で旧来の「task 本文の語で誤分類される」FP は再現しなくなった
+  （本文は分類されず、`commands` の無い task は「risk could not be determined」でゲートされ、タイトルの `->` は
+  並列にスケジュールされる）。残る穴は backlog `6e97a022`（RED）: force-gate の警告が一致した command/token を
+  名指ししない。
+- **commit する worker は他人の dirty ファイルに触れない。** 「X を commit から除外せよ」と言われた worker が
+  `git checkout`/`git restore` で X を戻し、他者の未 commit 編集を消す／`git add -A` で巻き込む危険がある
+  （2026-06-29: `.compass/charter.md` の north_star 編集が worker に巻き戻され消えた）。worker への指示:
+  自分のパスだけ `git add <path>…`、`add -A`/`commit -a` 禁止、自分で作っていないファイルに
+  `checkout`/`restore`/`stash` しない、外来の未 commit 変更は触らず報告。[未機械化 backlog `e9325654`]
+  blastguard は現状 `git add -A|--all|.` と `git commit -a|-am|--all` を許す（RED 登録済み）。
+- 共有 `target/` への並行 cargo build は「required to be available in rlib format」/ `.rmeta` 欠落という偽の
+  エラーを出す。コードのバグではない: `cargo clean` して再ビルド。
+- **`condukt worktree merge` の merge 先は main で、スタック引きずりは拒否される**（`merge-base-not-on-default-branch`、
+  `worktree::ensure_base_on_default_branch`、backlog `51595c41`、
+  `crates/condukt/tests/audit_b13_merge_stack_drag.rs`。2026-11-07 検証）。残余: Phase 7 は `main` を
+  checkout するので、run 後は完了宣言の前に `git branch --show-current` を確認する。
+- subagent のツール制約（2026-11-18）: `condukt:condukt-verifier` は Write/Edit を持たず probe テストファイルを
+  作れない（ファイルが要る probe は `general-purpose`）。`condukt-worker` の commit テンプレートの未引用
+  `${TASK_ID:+...}` は condukt run 外で blastguard に拒否され、`git commit -F - <<'EOF'` の本文にパス風の語
+  （`./touch,`）があると既知の FP（`f6102045`）になる。worker には「メッセージは Write ツールでファイルへ、
+  `git add -- <明示パス>`、`git commit -F <file>`、`${...}` 不使用」と伝える。
+
+### compass
+
+- **C2 鮮度ゲートは commit 数ベースで mtime ベースではない。** `"N commits since charter last touched
+  (> stale_commits)"` は `compass charter --write` で charter を書き直しても消えず、`.compass/charter.md` を
+  実際に commit するまで残る。再オリエンテーション直後に「再グラウンディング済みなのに C2 だけ open」は正常。
+  commit で消しにいかない（別の condukt build が main へ merge 中なら race する。charter の編集・commit は
+  §8 により worktree 側）。C3–C5 を自分で PASS 判定できていれば C2 の commit 遅延は benign として次工程へ進んでよい。
+- **DoD 参照チェックの誤検知**: `check_dod_refs = true`（この repo の `.compass/config.toml` 既定）では
+  `definition_of_done` 内のパス風トークンを走査し、解決できないと C2 open-question
+  `DoD references missing path '<tok>'` を出す。`a/b/c` 形の区切り（`groom/inject/snapshot`、`入力が無い/ゼロ`）は
+  1 つのパスと解釈され、`types.rs` のような拡張子付き裸のファイル名は repo root 基準で解決されるため
+  `crates/context-governor/src/` 配下のものは「無い」と読まれる。DoD を書くときは `/` 区切りと裸の `*.rs` を避け
+  （`・` / `と` / `または`、またはフル repo 相対パス）。LLM ゲート C3–C5 には影響しない
+  （`compass/src/freshness.rs:195-197`、`tok.contains('/')` → path）。[未機械化] 修正案: `looks_like_path` は
+  実在する top-level dir を根に持つトークンだけ受け入れる。
+
+### liveness と観測可能性
+
+- **観測可能性が先（ユーザー 2026-11-01）**: 停滞・遅さ・「何も起きていない」問題では、まず「観測できるか」。
+  「本当に止まっている」と「動いているが進捗が見えない」は区別できるか。マシンスリープ・API レート制限・Claude
+  Code 自身の処理・承認プロンプト待ちを切り分ける信号（subagent transcript の mtime と最終エントリ、
+  tool_result の無い tool_use、`pmset -g log`、transcript 内の API エラー）を列挙し、どれが観測可能か言う。
+  区別できなければそう報告して止める。環境側・Claude Code 側の不明要因は time-box する。リポジトリ内コードの
+  欠陥には適用しない（証拠は常に構成可能）。根拠: 13h 停滞の原因調査と fix が flaky テスト調査と並行して膨らんだ
+  ことへの 「できない、わからないことに時間かけても仕方ない」 / 「ただ動いてないだけ、進捗が見えないだけというのは
+  わかるのか、というところから確認すべき」。
+- **main-tree-guard の lock: pid は何も証明しない — 生存判定は transcript の mtime。** `condukt guard
+  main-tree`（pre-commit / pre-merge-commit）は overwatch の lease roster と `backlog lock status` から live な
+  peer を取る（`condukt/src/maintree.rs`、2026-10-24 検証）。backlog lock は **heartbeat 経過（30 分 TTL、
+  `backlog/src/lock.rs`）** で stale になり pid では判定されない。lock の `pid` は書き込んだ one-shot CLI
+  （`backlog lock acquire` / `condukt state init`）のもので数 ms で終了するため、live なセッションでも
+  `ps -p` は失敗する。`driver_count: 0` も `acquired_at == heartbeat_at` も同様に無価値（2026-07-25 にこの 3 つで
+  live セッションの lock を強制解放した）。有効な信号: セッション transcript の mtime
+  （`~/.claude/projects/<slug>/<session-id>.jsonl`）、その run の worktree の `target/.rustc_info.json` の mtime。
+  **lock が空いていても保持者が終わった証拠ではない** — 「lock 非保持」かつ「保持者 transcript が idle」を
+  連続 2 回確認する。`backlog lock acquire --force` は人間の明示オーバーライド（「強制奪取」）なので使う前に Ask。
+  `CONDUKT_MAINTREE_OVERRIDE` は所見を抑止するだけで stale lock の回避に使わない。[未機械化] maintree guard /
+  `--force` が保持者 transcript の mtime を参照する（RED: dead pid + 新しい transcript → `--force` 拒否）。
+- **「killed」と報告された background task が orphan ループを残すことがある。** harness が `failed`（exit 144 等）と
+  報告しても、追跡対象のプロセスだけが殺され、ループを回す shell が orphan（`ppid=1`）で数分生き残り子プロセスを
+  生み続ける。2026-08-06 実測: 23:22 に killed 報告の検証ループが 23:40 にも `zsh`（`ppid=1`）で
+  `cargo test --workspace` を実行中で、新たに起動した 2 本目と**同じログファイルに追記**し、各ループの `cargo_rc` が
+  別の run に帰属した。**理由**: 複数 crate のテストが固定 `/tmp` パス（例 `fugu-router-import-ep-test`）を使うため、
+  並行する 2 つの `cargo test` が同じ fixture に追記し、無関係 crate の flake に見える失敗（`left: 4, right: 2`、
+  `AlreadyExists`、`0 != 1`）を出す。その時点の計測は弱いのではなく**無効**。対処: タイミング・flaky 感度のある実行の
+  前に `ps -ax -o pid,ppid,command` で live な `cargo test` が 0 であることを確認し、killed 通知の後は `ps` で
+  生存を確認し、「flake」の診断では第二の書き手を疑ってからコードを疑う。[未機械化] `check-workspace-tests.py` /
+  `mutation-gate.sh` が live な `cargo test` を見つけたら exit 2 で起動拒否する（計画）。
+
+### 検証・テスト衛生
+
+- **デプロイ済み overwatch バイナリを実台帳に触れず挙動検証する**: `store::storage_root` は
+  `harness_core::config::base_dir("overwatch")` と `projkey::project_key(repo_root(cwd))` の結合で
+  `<HOME>/.overwatch/repo-<hash>/overwatch/`。**HOME と cwd の repo の両方**を差し替えないと実プロジェクトの
+  台帳に解決される。手順（2026-08-05、deployed overwatch 0.2.24 で検証）: (1) sandbox 下に home と repo の dir を作り
+  repo で `git init -q`、(2) sandbox の home を HOME にして `<bin> begin --key probe --title t` で state dir を実体化
+  （素の `review-queue` は何も作らず先にパスを見つけられない）、(3) fault を仕込む（例: `rollbacks.jsonl` に
+  デコード不能行。fixture は Write ツールで作る — 切り詰めリダイレクトは sandbox が拒否し `python3 -c` は
+  inline-eval として拒否される）、(4) 出力は command substitution で取る（`>` リダイレクトではなく）。
+  **必ず先に「台帳が無い」control を走らせる** — 台帳の欠落は 0 件という本物の測定なので exit 0 かつ "empty" の
+  はず。control が無いと常に Undetermined を返すビルドも fault probe に合格してしまう。どのビルドを probe して
+  いるかは sha256 ではなく `.deployed-from.json` で確認する。
+- **context-governor の ledger を触る統合テストは hermetic にする。** injector dedup（backlog `442f03c0`）の read 側
+  `was_injected(cwd, id)` は `resolve_state(cwd)` 経由で **env の `CLAUDE_CODE_SESSION_ID`** からセッションを
+  解決し、write 側の `input.session_id` と非対称。本番では一致するが、live な Claude session 内でテストが
+  `input.session_id` を独自値にしても実セッションの ledger を読み書きして `reference-injection` 行で汚染し、
+  2 回目以降 dedup で `{}` を返して決定的に落ちる。`CONTEXT_GOVERNOR_STATE_DIR`（**絶対パス**。
+  harness-core `context_ledger_base` は絶対パスだけ honor する）を tempdir に、`CLAUDE_CODE_SESSION_ID` を固定値に
+  pin し、env_lock 内で set→run→restore する。手本: `injector_reads_reference_doc_from_env_and_injects`（`60c52f8`）。
+  [未機械化] `was_injected` が env でなく input の session id を取る（`ledger.rs:266-268`、RED: env X・input Y で
+  X の ledger が無傷）。
+
+### 削除とスクラッチ
+
+- **削除の方針: コマンドの形ではなく「何が壊れるか」で判定する（ユーザー 2026-09-30）。** 「削除していいがhookの
+  せいで削除できないというのは基本的にまちがっている。削除できるか、できないかの問題。削除してはいけないのは
+  システムの構成、資産の破壊を意味するもの。作業や復帰できるものは削除していい」。Deny: システム設定・gate /
+  harness 設定・取り戻せない資産（`.git`、ホーム直下の設定、システム dir）。Allow: 作業成果物と復旧可能なもの
+  （worktree、ビルド出力、temp/scratch、cache）。Allow クラスを delete ゲートが止めたらゲートの欠陥であって
+  迂回対象ではない（実例: blastguard が scratch のビルド dir を「recursive rm」という形で拒否し、ユーザーが手で
+  削除した）。分類は `crates/blastguard/src/deletion.rs`（~:253）。hook 文言の無い
+  「Permission to use Bash … has been denied」は blastguard ではなく Claude Code の permission 層。
+- **スクラッチ成果物は管理された削除可能な場所にだけ置く（ユーザー 2026-10-01）。** 一時 probe 成果物（clone、
+  fixture dir、target dir）は session scratchpad か `.harness-worktrees` の worktree の下だけ。ホーム直下のような
+  管理外には作らない（ゲートも記録も安全に消せるか・何かを判断できない）。外が要りそうならまずユーザーに聞く。
+  最後に片付ける。実例: 診断 agent がホーム直下に clone し `rm -r` が hook に拒否され、ユーザーが手で
+  削除 — 「管理の下やtmpの下なら削除できたか、そうするように修正できたのに」 / 「安全性や記録の判断が困難になる」。
+  agent への指示には許可された場所と片付け義務を書く。[未機械化] blastguard が scratchpad・`TMPDIR`・
+  `.harness-worktrees`・project の外での `git clone` / `mkdir -p` / `cp -r` を Ask にする（RED:
+  ホーム直下への clone → ask）。
+
+### バージョン bump の意味論と marketplace.json の並行編集
+
+- **bump は commit 単位であってブランチ単位ではない**（`check-version-bumped.py` は既定 `--base HEAD`、
+  pre-commit で強制。2026-10-24 検証）。同じ plugin を触る 2 つ目の commit にもさらに micro bump が要る
+  （0.2.22 → 0.2.23）。commit ごとに 1 bump を計画するか squash する。
+- **merge も引っかかる。** `.githooks/pre-merge-commit` は pre-commit の本体を実行し merge commit を first parent と
+  比較する。両 parent で同 version・ソース相違の plugin は「changed but not bumped」（例 `9696cb73`、reviewgate
+  0.1.54 → 0.1.55）。merge commit での bump が正直な解で、bump しないと 1 つの version が 2 つの中身を指す。
+  `.githooks/post-merge` は merge 後（fast-forward 含む）の同 version・別内容の衝突も（非 block で）報告する。
+- **plugin の markdown 免除は無い**（2026-10-22 ユーザー裁定で撤去）: `crates/<name>/` 配下の .md のみの変更
+  （SKILL.md・agents）にも bump が要る。免除は bin のみの変更と、harness-core の `tests/` と `*.md` だけ。
+  Cargo.lock も含めて 3 ファイル + lock を上げ、`check-plugin-versions.py` と `check-version-bumped.py` を回す。
+  marketplace.json では version 文字列が description の散文にも出るので `"version":` 行を行アンカーで編集する。
+- **marketplace.json の claim は過剰直列化である。** すべての plugin bump が `.claude-plugin/marketplace.json` を
+  触るので、condukt のセッション間ファイル claim はこれを 1 リソースと見なし、別セッションの 2 つの plugin task が
+  衝突して `state set --status running` が `skipped`（marketplace.json conflict）を返す（2026-07-26 観測）。
+  各セッションは自分の plugin のエントリだけを編集するので行は交わらず git が merge できる。待たず、claim を奪わず
+  （§8）、自分の worktree で作業して merge に調停させる。正しさは `check-plugin-versions.py`（merge 時に走る、
+  `:96`）が守る。**marketplace.json の conflict で片側丸ごとを採用する解決（`--theirs` / `--ours` の checkout）は
+  しない**（2026-08-06: 1 回の呼び出しで他 6 plugin の並行 bump が黙って巻き戻り、conflict は残らず VERSION DRIFT
+  として後から検出された）。自分の plugin の hunk だけを行アンカーで解決し、merge commit の前にそのチェックを回し、
+  merge は main ではなく worktree で行う。

@@ -849,6 +849,25 @@ scout 側の文言の扱いは Q17。
 - **Ask 学習ループ復旧**（memory `ruling-20261206-ask-learning-restore`）: relay 再実行は main 対話で本物の Ask、yes は即学習、batch review は provenance=manual。
   subagent / driver / headless は Deny のまま。undetermined はそのままでは学習しない。→ S6-1〜S6-3。
 - **ルール統合 optimizer** と **知識獲得**（同 memory）: 統合は verdict 保存を replay で機械検査、外部知識は問題キー付き・untrusted・RED と批准無しに規則化しない。→ S7、S8。
+- **plugin 整理と AI Optimizer の位置づけ**（ユーザー裁定 2026-12-06。旧 memory `ruling-20261206-ai-optimizer` から移管 — 2026-12-13）:
+  - plugin prune（30 日の利用測定、rev `9b03a5799`）: 次の 11 個を削除 — session-master、benchkit、ship、daily-report、fetchguard、
+    jev、refactor、deepwiki、harness-status、playbook、runbook。
+  - evalkit・curate・replaykit・tracekit・trajectoryeval は**削除しない**: AI Optimizer の評価基盤（未配線のため未使用に見える）
+    で、そこへ統合する（→ S3-O、上の touched_files 参照）。
+  - AI Optimizer（効率・精度・速度の計測、プロンプト書き換え、継続的改善）は、進行中の run と prune が終わった後に
+    `docs/DESIGN-ai-optimizer.md` を先に書く（指標・eval set・generator≠scorer・人間が批准する採用）。
+  - **利用テレメトリ**（ユーザー依頼 2026-12-06）: plugin / hook / CLI サブコマンド / skill の利用頻度を測る。optimizer 設計の
+    Phase 0 として harness-core の共通入口（`run_guarded` / `run_hook` / CLI）から `~/.harness/usage/` へ記録（コマンド・
+    プロンプトの本文は記録しない）、skill は gauge の PostToolUse(Skill) hook、報告は `gauge usage`。**「記録なし」は 0 ではなく
+    `unmeasured` と表示**し、記録の失敗は verdict を変えないが数えて表示する。→ S1。
+  - **自己改善ループ**（ユーザー依頼 2026-12-06）: テスト・実行・作業の記録と memory の追加を読み、plugin 実装自体を改善する。
+    memory / CLAUDE.md を最適化し、prose の比重を code / hook へ移し、context 肥大の失敗を避け続け、既存手法（self-evolving
+    agents 等）を調査する。optimizer と同じ設計書で、調査の後に設計する。
+  - **後続の裁定（同日）**: 各項目（利用テレメトリ、AI optimizer、テスト戦略 + 冗長実行ゲート、自己改善ループ、fugu 計測）に
+    実現可能な spec を**それぞれ**書き、別の承認ラウンドを待たずに spec から実装する。**最終ゴール: harness 自身の開発が
+    自律になる。**
+  - run A（cvewatch→hostaudit、`run-20261206-005850-70251`）完了時は main を push し `scripts/rollout-plugins.sh` を実行する
+    （同日のユーザー指示。一回限りの指示で、現在は効力を持たない）。
 - **fugu-router ↔ backlog 連携**（memory `ruling-20261206-fugu-backlog-linkage`）: 出荷後に不明な連携は `unlinked`、推測で結ばない。**出荷前の過去記録は `undefined` のまま、backfill しない**。→ S5 拡張。
 - **プロセスゲートは作業を止めない**（memory `ruling-20261206-process-gates-dont-stop`）: tdd / testscope / condukt の 4 つの拒否を自動解決に変更
   （うち「mid-run に main を task worktree へ merge」は 2026-11-08 / 11-14 の「run は最後に 1 回だけ統合」裁定を**撤回**）。

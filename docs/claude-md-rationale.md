@@ -156,3 +156,94 @@ GitHub Actions の状態を「本当に終わったか」の追加ゲートと�
 （実測 2026-07-26: `overwatch status` が no session を返す一方で `scripts/rebuild-plugins.sh` が連続する
 2 回の git 呼び出しの間に modified→clean へ変化し、別セッションが main のツリーを触っている証拠になった。
 「たぶん自分だけ」は判断＝予測であり 2./6. が禁じる自己許可そのもの）。
+
+## 付録: ゲート運用の裁定・実測（旧 memory から移管 — 2026-12-13）
+
+2026-12-13 のユーザー裁定「ルールでないものはドキュメントにする」により、memory に置かれていた
+ゲート運用の裁定と実測をここへ移した。規範の追加・変更ではない（上の注記のとおり）。
+
+### A.1 false positive は許可できない（§4・§5.4 の裏付け、ユーザー 2026-11-07）
+
+「false positiveは許可できない」。subagent が blastguard の heredoc FP を回避した（ブロックされた inline python を
+scratch ファイルへ書いて実行した）ことを、その FP クラスへの「standing approval」の下で報告した直後の裁定。
+**理由**: FP を回避するとゲートが間違ったまま残り、agent にゲートを迂回することを教える（§5.4）。分類器が
+マッチしなくなるようタスク本文を言い換えるのも同じ迂回。**運用**: 無害なものをゲート（blastguard / condukt
+force-gate / donegate 等）が止めたら、逐語で報告し、FP の RED テストを書き、`backlog add --repro-test` で登録して
+修正まで駆動する。別構文・scratch ファイル経由・記号の分割・言い換えで再試行しない。以前の
+「heredoc FP は Write ツールを使う」という standing approval は撤回済み。
+**2026-11-13 の追補**: blastguard の FP が heredoc で書く decomposition JSON / commit message を止めたとき、ユーザーは
+「いいよ、つづけて。問題解決するなら許可する」と裁定した。したがってデータ／メッセージファイルを Write ツールで
+書く（その後 `git commit -F <file>`）のは作業を止めないために許可されるが、**条件は、FP を逐語でユーザーへ報告し、
+同じフローで登録・修正まで駆動する（RED + `backlog add`）こと**。黙った standing approval ではなく、真陽性かも
+しれないブロックには使わない。逆方向の誤りの対: 「system harm は常に Deny」（harm 対象はラッパー越しでも Deny、
+その fail-open は critical で今直す）。
+
+### A.2 証明のためのテストは実行できなければならない（ユーザー 2026-11-20、/flow セッション）
+
+「テストはやって」、続けて「証明ができないというのであれば、それを証明するためのテストを実施できないのは
+testscope の不具合」。
+- 修正を証明するのに必要なテスト（pinned assert の回帰確認、仕様の base-vs-fix 受け入れ）をゲート（testscope 等）が
+  拒否したら、**拒否はゲートの欠陥**として扱う: RED を書いて登録する（`6f653d96`）。拒否を上書きして証明を走らせるのは、
+  公然と、かつこの裁定の下でのみ。
+- **絞り込んだ回帰セットは「回帰なし」の証明ではない。** 仕様が crate 全体の比較を求めるなら、`backlog done` の前に
+  base と fix を走らせて pass 集合を diff する。この run では `sudo --user` の回帰（`a761b38f`）が `done` を書き戻した
+  後にしか見つからなかった。
+- 実例: subagent の「unverified」項目が、要約の「pass」を根拠に閉じられた。全体比較で、driver の選択が到達し得ない
+  lib unit test が見つかった。仕様の受け入れ行は done の前に 1 行ずつ確認し、driver 報告の「unverified」は main への
+  仕事として読む。
+
+### A.3 1 関心事 1 ゲート・バイパスフラグ無し（ユーザー原則 2026-07-24）
+
+「設定ファイル、CLAUDE.mdなどにverifyしてるのは根本的におかしい」「ドキュメントの文言を確認するGateが必要なら、
+それを用意してverifyすべき」「(正しく分ければ)--no-verifyなるoptionは存在からして不要になる」。
+**理由**: 別種のファイルへ汎用ゲートを引き伸ばすと関心事が混ざり、正当な作業を止める。ゲートが誤ってブロックしない
+なら誰も `--no-verify` を必要としない — それに手を伸ばすのはゲート設計の誤りであって作業の誤りではない。
+**設計**: 関心事ごとに専用ゲート（専用スクリプトと根拠。エンジンは共有し、ロジックは複製しない）。バイパス／
+オプトアウトのフラグは持たない（唯一認める免除は、理由付きの永続的な per-item マーカー）。fail closed: 判定不能は
+exit 2、入力欠落は「検査対象なし」ではなく「判定不能」。強制ポインタ: `scripts/deny-no-verify.py`（部分的）。
+（この原則が最初に適用された doc-claims / CLAUDE.md-claims ゲートは 2026-10-17 に撤去済み。文書ベースのブロック
+ゲートは禁止。）
+
+### A.4 凍結された assert は「名指しする性質」より強い代理を検査していることがある（実測 2026-09-09）
+
+`condukt`、commit `fc92b25e`。6 つのテストが「escalate と block は `gate-decisions.jsonl` に書かれない」を固定
+していた。うち 3 つ（`crates/condukt/tests/autonomy_invariant.rs`）は `!tmp.path().join("gate-decisions.jsonl").exists()`
+を、メッセージ「an escalated untestable decision must not be journaled as a self-answer」で主張していた。名指しされる
+性質は **「self-answer として」** であり、ファイル不在はそれより強い**代理**（escalate/block が一切記録されなかった
+から成り立っていただけ）。`policy:"escalate"`・`chosen:""` の行を記録すると代理は破れるが名指しの性質は満たす。
+行が存在し・正しい verdict を持ち・選択を名指ししないことを検査するヘルパへ張り直すのは、不変条件自身の軸で
+**厳密により強い**。一方 `policy_cli.rs` の双子テストは hedge が無く（「escalate must not write the decision log」、
+コメント「Nothing was self-answered, so nothing is journaled.」）、人間が意図して述べた設計前提で、指摘が争った
+まさにその前提だった。この 2 つの見分けが判断の全体: **hedge 付きメッセージ＝代理が性質からずれた＝張り直してよい。
+hedge 無し＝人間が決めた＝覆すのは判断要求**（`condukt policy answer` が escalate し exit 2、ユーザーが選んだ）。
+自分で決めるのは §2 の「予測を事実とする」失敗が厳密さの衣装を着たもの。
+**手順**: 凍結テストが契約変更を止めたら、(1) 失敗した assert のメッセージを読み実際の検査内容と比べる、
+(2) ずれていれば名指しの性質へ張り直し、新しい assert を厳密により強くし、`check-test-weakening.py` がマーカーを
+要求しなくても commit で宣言する、(3) 一致していれば止まって Ask（代理の修正ではなく決定を覆す行為）、
+(4) 兄弟 assert が同種だと仮定しない（ここでは 3 つが hedge 付き・3 つが無しで、
+`recommend_index_out_of_range_exits_1` は沈黙の契約を保つ必要があった — 拒否された不正入力は本当に「判断」ではない）。
+副次の経験則（同 commit）: **共有ヘルパの private な再実装は、共有シグネチャが誤りである証拠。**
+`harness_core::undetermined` は独自の `append_line -> io::Result<()>` を持っていたが、共有の `append::append_line`
+が `()` を返しエラーを全部握りつぶしていた。その重複が `()` の誤りを示す常設の証拠として読まれないまま
+ツリーに残っていた。
+
+### A.5 検証より修正のスループット（ユーザー 2026-11-30、blastguard の flow）
+
+「検証してるだけで修正がすすんでいなさすぎる」。run が verifier ラウンドを足し続け（「他に穴は？」）、FAIL 項目を
+再投入日まで先送りして、何時間も main に何も届かなかった。**運用**: verifier が done_criteria に PASS を出したら
+即 merge（追加の穴探しで merge を止めない。予測した穴は RED + 別 worker による fix のフォローアップとして登録）。
+FAIL なら所見をそのまま同ターンに sonnet worker への rework 指示にする（`backlog fail` で再投入日まで寝かせない）。
+項目ごとの検証は 1 回で、繰り返しのラウンドは回さない。
+
+### A.6 ドメイン harness の厳格さの範囲（ユーザー裁定 2026-10-30）
+
+ユーザー固有プロジェクト（例: 3d-pipeline の VRM ツール）向けの業務 harness では、**ブロックするのは
+セキュリティ・問題を起こす生成・成果物を不出来にするものだけ**。それ以外で厳格にするのは「arguably wrong」。
+リリース／公開の関心事（license / author メタデータ、配布ルール）はリリース時に別途扱い、**警告として記録し**、
+生成や日常運用はブロックしない。経緯: VRM 1.0 meta（license/authors）を 3d-pipeline でブロックゲートにしようと
+したときの裁定「セキュリティだったり、問題がおきる生成については対応すべきだし、できたものが不出来になる
+ような要素は認めたくないけど、それ以外で厳格にやるのはまちがってる…リリースしたい、公開しとかなら別途対応する」。
+同セッション冒頭: 「生成と、運用がスムーズにいく方向で調整する」。**運用**: ドメイン harness にブロック規則を足す前に
+分類する — セキュリティ／有害な生成／出力品質の欠陥ならブロック可（判定不能は fail-closed）、それ以外
+（メタデータの完全性・スタイル・公開ポリシー）は警告のみ。ブロックするエラーは直し方を言う。これが絞るのは
+**何をゲートするか**であり、ゲートするものの fail-closed は緩めない。

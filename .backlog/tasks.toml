@@ -493,6 +493,8 @@ notes = "crates/askroute/src/detect.rs judge(): only the first clause of the fir
 created_at = 1797099679
 updated_at = 1797099679
 weight = 0.0
+issue_number = 2117
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2117"
 rev = 0
 
 [task.repro]

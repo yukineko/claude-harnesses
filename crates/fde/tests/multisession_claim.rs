@@ -122,7 +122,9 @@ fn seed_green(fx: &Fx, req: &str) {
     )
     .trim()
     .is_empty();
-    for (kind, exit_code) in [("red", 1), ("green", 0)] {
+    // Red-only: a requirement with a red record and no green one is in
+    // phase `green` (awaiting its fix); a green record would make it `report`.
+    for (kind, exit_code) in [("red", 1)] {
         l["records"].as_array_mut().unwrap().push(json!({
             "fingerprint": rat["fingerprint"].as_str().unwrap(),
             "req": req, "kind": kind, "cmd": format!("test -f flag-{req}"),

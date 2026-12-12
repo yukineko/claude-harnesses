@@ -21,7 +21,7 @@ use std::fs;
 use std::os::unix::fs::PermissionsExt;
 use std::process::Command;
 
-use common::{code, run_fde, show, stderr, stdout, Engagement};
+use common::{code, run_fde, show, stderr, Engagement};
 use deliver_support::*;
 
 fn git_ok(dir: &std::path::Path, args: &[&str]) -> bool {
@@ -47,9 +47,11 @@ fn human_complete() -> Fx {
 fn delegated_accepted() -> Fx {
     let fx = Fx::delegated(&std_spec());
     fx.complete();
-    fx.assert_pending("all green, no consent yet");
+    // fde-delegate-all R7/R10: no confirmation exists any more; the old
+    // 同意する answer is sent anyway and must change nothing.
+    fx.assert_review_waiting("all green, nothing to confirm");
     fx.accept();
-    fx.assert_report(0, "consent recorded");
+    fx.assert_report(0, "an old accept answer changes nothing");
     fx
 }
 
@@ -86,9 +88,9 @@ fn control_fixture_states_are_the_ones_the_tests_claim() {
     dg.assert_report(0, "dirty last GREEN");
     let d = Fx::delegated(&std_spec());
     d.complete();
-    d.assert_pending("delegated, all green, no consent");
+    d.assert_review_waiting("delegated, all green, nothing to confirm");
     d.accept();
-    d.assert_report(0, "delegated, consent recorded");
+    d.assert_report(0, "delegated, an old accept answer changes nothing");
     let none = Fx::human(&std_spec());
     none.assert_report(1, "no evidence");
 }
@@ -120,45 +122,56 @@ fn explicit_target_argument_works_from_another_cwd() {
 // ------------------------------------------------------------ final confirmation
 
 #[test]
-fn delegated_without_consent_is_refused_and_consent_flips_it() {
+fn delegated_complete_target_delivers_without_any_consent_and_an_old_answer_changes_nothing() {
+    // Re-anchored (R7/R10; was `delegated_without_consent_is_refused_and_consent_flips_it`):
+    // the final confirmation is abolished, deliver no longer waits for it.
     let fx = Fx::delegated(&std_spec());
     fx.complete();
-    fx.assert_pending("premise: all RED->GREEN, no consent");
-    let err = assert_refused_into_empty(&fx, 1, "pending final confirmation");
-    assert!(err.contains(PENDING), "stderr must name {PENDING:?}: {err}");
-    fx.accept();
-    fx.assert_report(0, "after consent");
-    assert_delivers(&fx, "after consent");
+    fx.assert_review_waiting("premise: all RED->GREEN, nothing to confirm");
+    assert_delivers(&fx, "complete delegated target, no accept record");
+    fx.accept(); // an old 同意する answer is ignored
+    fx.assert_report(0, "after an old accept answer");
+    assert_delivers(&fx, "after an old accept answer");
 }
 
-fn consent_then_invalidate(what: &str, invalidate: &dyn Fn(&Fx)) {
+/// Re-anchored (R7/R10; was `consent_then_invalidate`). What used to void the
+/// consent is now judged only by the surviving conditions: the evidence epoch
+/// (report) and the work tree. `want_after`: the deliver exit after the change
+/// (0 = still delivers, 1 = refused).
+fn change_then_deliver(what: &str, want_after: i32, change: &dyn Fn(&Fx)) {
     let fx = delegated_accepted();
     assert_delivers(&fx, &format!("{what}: positive twin before the change"));
-    invalidate(&fx);
-    assert_refused_into_empty(&fx, 1, what);
+    change(&fx);
+    if want_after == 0 {
+        assert_delivers(&fx, what);
+    } else {
+        assert_refused_into_empty(&fx, want_after, what);
+    }
 }
 
 #[test]
-fn consent_is_void_after_re_ratification() {
-    consent_then_invalidate("re-ratification", &|fx| fx.reratify_with_change());
+fn re_ratification_with_a_changed_spec_still_refuses_deliver_via_the_evidence_epoch() {
+    change_then_deliver("re-ratification", 1, &|fx| fx.reratify_with_change());
 }
 
 #[test]
-fn consent_is_void_after_a_new_ledger_record() {
-    consent_then_invalidate("new ledger record", &|fx| {
+fn a_new_ledger_record_no_longer_voids_anything_deliver_still_succeeds() {
+    change_then_deliver("new ledger record", 0, &|fx| {
         fx.append(&[red("R1", "extra check"), green("R1", "extra check")])
     });
 }
 
 #[test]
-fn consent_is_void_after_a_target_commit() {
-    consent_then_invalidate("target commit", &|fx| fx.commit_empty("after consent"));
+fn a_target_commit_no_longer_voids_anything_deliver_still_succeeds() {
+    change_then_deliver("target commit", 0, &|fx| {
+        fx.commit_empty("after delivery state")
+    });
 }
 
 #[test]
-fn consent_is_void_after_an_untracked_file() {
-    consent_then_invalidate("untracked file", &|fx| {
-        fs::write(fx.root.join("after-consent.txt"), "x").unwrap();
+fn an_untracked_file_still_refuses_deliver_via_the_dirty_work_tree() {
+    change_then_deliver("untracked file", 1, &|fx| {
+        fs::write(fx.root.join("after-change.txt"), "x").unwrap();
     });
 }
 
@@ -306,7 +319,7 @@ fn pass_only_requirement_is_refused_naming_it() {
 }
 
 #[test]
-fn deliver_succeeds_iff_report_ok_and_confirmed_and_last_green_clean_and_tree_clean() {
+fn deliver_succeeds_iff_report_ok_and_last_green_clean_and_tree_clean() {
     // (name, fixture, last GREEN clean, tree clean)
     let human_ok = || human_complete();
     let human_red = || {
@@ -336,7 +349,7 @@ fn deliver_succeeds_iff_report_ok_and_confirmed_and_last_green_clean_and_tree_cl
     let cases: Vec<(&str, Fx, bool, bool)> = vec![
         ("human complete", human_ok(), true, true),
         ("human RED only", human_red(), true, true),
-        ("delegated pending", pending(), true, true),
+        ("delegated complete, no answer", pending(), true, true),
         ("delegated accepted", delegated_accepted(), true, true),
         ("human dirty last GREEN", dirty_green(), false, true),
         ("human untracked file", stray(human_ok()), true, false),
@@ -350,7 +363,8 @@ fn deliver_succeeds_iff_report_ok_and_confirmed_and_last_green_clean_and_tree_cl
     for (name, fx, green_clean, tree_clean) in cases {
         let rep = fx.report();
         let report_ok = code(&rep) == Some(0);
-        let confirmed = !fx.delegated || stdout(&rep).contains(DONE);
+        // fde-delegate-all R7/R10: there is no confirmation term any more.
+        let confirmed = true;
         let porcelain = common::git(&fx.root, &["status", "--porcelain"]);
         assert_eq!(
             porcelain.is_empty(),
@@ -471,15 +485,14 @@ fn corrupt_registration_is_undetermined() {
 }
 
 #[test]
-fn corrupt_accept_answer_is_undetermined_not_pending() {
+fn a_corrupt_old_accept_answer_is_ignored_not_undetermined() {
+    // Re-anchored (R7/R10; was `corrupt_accept_answer_is_undetermined_not_pending`):
+    // accept-answer.json is no longer read at all (A14), so a corrupt one
+    // cannot make report or deliver undetermined.
     let fx = delegated_accepted();
-    assert!(
-        fx.target_dir().join("accept-answer.json").is_file(),
-        "premise: accept-answer.json exists"
-    );
-    broken_input("corrupt accept-answer.json", fx, &|fx| {
-        fs::write(fx.target_dir().join("accept-answer.json"), "{ not json").unwrap();
-    });
+    fs::write(fx.target_dir().join("accept-answer.json"), "{ not json").unwrap();
+    fx.assert_report(0, "a corrupt old accept-answer.json is not read");
+    assert_delivers(&fx, "a corrupt old accept-answer.json is ignored");
 }
 
 // ------------------------------------------------------------ argument errors

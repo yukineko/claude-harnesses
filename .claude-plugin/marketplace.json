@@ -982,7 +982,7 @@
     {
       "name": "fde",
       "description": "Forward Deployed Engineer harness: resolves a target repo, keeps a ratified spec per target outside it, denies edits to unratified registered targets, and records a red/green evidence ledger. Implemented: resolve, begin, ratify, status, gate, evidence red/green/pass/verify and report.",
-      "version": "0.1.137",
+      "version": "0.1.153",
       "category": "quality",
       "keywords": [
         "hooks",
@@ -1247,7 +1247,7 @@
     {
       "name": "interventions",
       "description": "Intervention ledger: records the human's interventions (Ask answers, gate skips, ships, rulings) by kind and reports counts, never showing an unknown count as zero.",
-      "version": "0.1.0",
+      "version": "0.1.2",
       "category": "quality",
       "keywords": [
         "hooks",

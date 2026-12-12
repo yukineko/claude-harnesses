@@ -28,6 +28,12 @@ use tempfile::TempDir;
 /// Env vars that must never leak from the outer process into a fixture child.
 const GIT_LEAK_VARS: &[&str] = &["GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE"];
 
+/// Session id every fde CLI child gets unless the test passes its own
+/// (multisession N12: `fde begin` refuses without a determinable session id).
+pub const TEST_SESSION_ID: &str = "fde-test-session";
+/// The env var carrying the session id (A2).
+pub const SESSION_ID_VAR: &str = "CLAUDE_CODE_SESSION_ID";
+
 /// Path of the built fde binary.
 pub fn fde_bin() -> &'static str {
     env!("CARGO_BIN_EXE_fde")
@@ -133,7 +139,10 @@ pub fn write_spec(dir: &Path, name: &str, spec_id: &str, reqs: &[(&str, &str)]) 
 /// Run `fde args` with cwd `cwd` and `FDE_STATE_DIR=state`, git leak vars removed.
 pub fn run_fde(cwd: &Path, state: &Path, args: &[&str]) -> Output {
     let mut c = Command::new(fde_bin());
-    c.current_dir(cwd).args(args).env("FDE_STATE_DIR", state);
+    c.current_dir(cwd)
+        .args(args)
+        .env("FDE_STATE_DIR", state)
+        .env(SESSION_ID_VAR, TEST_SESSION_ID);
     for v in GIT_LEAK_VARS {
         c.env_remove(v);
     }
@@ -149,7 +158,10 @@ pub fn run_fde_with_env(
     extra_env: &[(&str, &Path)],
 ) -> Output {
     let mut c = Command::new(fde_bin());
-    c.current_dir(cwd).args(args).env("FDE_STATE_DIR", state);
+    c.current_dir(cwd)
+        .args(args)
+        .env("FDE_STATE_DIR", state)
+        .env(SESSION_ID_VAR, TEST_SESSION_ID);
     for v in GIT_LEAK_VARS {
         c.env_remove(v);
     }
@@ -217,6 +229,7 @@ pub fn run_gate(cwd: &Path, state: &Path, stdin: &[u8]) -> Output {
     c.current_dir(cwd)
         .arg("gate")
         .env("FDE_STATE_DIR", state)
+        .env_remove(SESSION_ID_VAR)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());

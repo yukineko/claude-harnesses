@@ -387,3 +387,11 @@ count = 1
 scope = "shared"
 kind = "store-key"
 evidence = "project_of(): keys the main-worktree root returned by main_worktree_root (see that entry); the single place interventions derives a project key, shared by the hook and the manual `record` command."
+
+[[consumer]]
+file = "crates/fde/src/push_delegate.rs"
+symbol = "main_worktree_root"
+count = 1
+scope = "shared"
+kind = "tree-locus"
+evidence = "record_review(): the main worktree is only the cwd handed to `overwatch record-finding` (overwatch stores per main worktree); the value keys nothing on disk in fde. Undetermined resolves to exit 2 with no grant written."

@@ -5,8 +5,9 @@
 //! Run: `cargo test -p fde --test fix1_ask_proof`.
 //!
 //! Three recorders, each with its own marker and file: ratification
-//! (`批准する` -> ask-approval.json), final confirmation (`同意する` ->
-//! accept-answer.json), removal (`削除する` -> forget-approval.json). Three
+//! (`批准する` -> ask-approval.json), removal (`削除する` -> forget-approval.json);
+//! the final confirmation (`同意する` -> accept-answer.json) is retired
+//! (fde-delegate-all R7): its payloads record nothing. Three
 //! payload shapes: `Filled` (what Claude Code really sends: the human's
 //! answers copied into tool_input.answers), `Absent`, `Empty` (`{}`).
 //!
@@ -46,7 +47,10 @@ enum Kind {
     Accept,
     Forget,
 }
-const KINDS: [Kind; 3] = [Kind::Ratify, Kind::Accept, Kind::Forget];
+/// Re-anchored (fde-delegate-all R7/R10): the accept recorder is REMOVED, so
+/// it is no longer one of the kinds that record a proven payload; it has its
+/// own test below (a proven accept payload records nothing).
+const KINDS: [Kind; 2] = [Kind::Ratify, Kind::Forget];
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Shape {
@@ -253,6 +257,26 @@ fn a_proven_payload_is_recorded_in_every_kind_and_shape() {
         for shape in [Shape::Filled, Shape::Absent, Shape::Empty] {
             let env = Env::new(kind);
             expect_recorded(&env, shape, "positive", &mut problems);
+        }
+    }
+    assert_no_problems(problems);
+}
+
+/// Re-anchored (R7/R10; was `Accept` in `a_proven_payload_is_recorded_in_every_kind_and_shape`):
+/// the final confirmation is abolished, an old `同意する` answer is ignored even
+/// when every proof (transcript, tool_use_id, question marker) is perfect.
+#[test]
+fn a_fully_proven_old_accept_payload_records_nothing() {
+    let mut problems = Vec::new();
+    for shape in [Shape::Filled, Shape::Absent, Shape::Empty] {
+        let env = Env::new(Kind::Accept);
+        let before = snapshot_files(&env.state);
+        let t = env.good_transcript();
+        env.run(&env.payload(shape, Some(&t), Some(TOOL_USE_ID)));
+        if env.recorded() || snapshot_files(&env.state) != before {
+            problems.push(format!(
+                "Accept / {shape:?}: the retired accept recorder wrote accept-answer.json or changed the state dir"
+            ));
         }
     }
     assert_no_problems(problems);

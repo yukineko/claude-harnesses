@@ -189,21 +189,21 @@ touched_files = []
 status = "pending"
 notes = "User decision 2026-12-12: 「つくるので次の課題として」. Pieces: (1) per-requirement claim 'fde run claim --req ID [TARGET]', lease with expiry tied to holder session heartbeat; fde run next parallel lists exclude other sessions' claims; second claim from another session refused. (2) only the claim holder may record fde evidence for that requirement; undeterminable holder refused. (3) only the registering session (or a session-master) runs final confirmation, merge, push; fde-parallel batch barrier (nobody moves target root while an evidence CMD runs) enforced across sessions, not prose. RED test covers piece 1 only; session id env CLAUDE_CODE_SESSION_ID. Pieces 2 and 3 need own RED tests."
 created_at = 1797072955
-updated_at = 1797072955
+updated_at = 1797073044
 weight = 0.0
 issue_number = 2106
 issue_url = "https://github.com/yukineko/claude-harnesses/issues/2106"
-rev = 0
+rev = 1
 
 [task.repro]
 outcome = "reproduced"
-cmd = "cargo test -p fde --test backlog_multisession_claim_red"
-rev = "155bf7bec8a4c86028708433a699125eac68a1c2"
-observed_at = 1797072955
+cmd = "cargo test -p fde --test backlog_multisession_claim_red -- --ignored"
+rev = "65fb90ef65b06a443c514ffa461a1efd8b68e024"
+observed_at = 1797073041
 detail = """
-exit 101: d; 0 filtered out; finished in 0.60s
+exit 101: d; 0 filtered out; finished in 0.58s
 
-   Compiling fde v0.1.124 (/Users/yuki/src/.harness-worktrees/fde-claim-red/crates/fde)
-    Finished `test` profile [unoptimized + debuginfo] target(s) in 2.19s
-     Running tests/backlog_multisession_claim_red.rs (target/debug/deps/backlog_multisession_claim_red-25edae41e621407a)
+   Compiling fde v0.1.125 (/Users/yuki/src/.harness-worktrees/fde-claim-red/crates/fde)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 2.33s
+     Running tests/backlog_multisession_claim_red.rs (target/debug/deps/backlog_multisession_claim_red-47bbcf50558556f8)
 error: test failed, to rerun pass `-p fde --test backlog_multisession_claim_red`"""

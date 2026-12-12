@@ -208,16 +208,29 @@ pub fn consumes_slot(tool_name: &str) -> bool {
     matches!(tool_name, "Task" | "Agent")
 }
 
-/// プロセスが生きているか。`/proc/<pid>` の有無で見る。`/proc` 自体が無い環境は判定不能なので
-/// 生きているものとして扱う（回収しない = 制限側。ttl が最終回収）。
+/// プロセスが生きているか。`/proc/<pid>` の有無で見る。`/proc` 自体が無い環境は
+/// [`owner_alive_ps`]（`ps -p`）で見る。それも判定不能なら生きている扱い（回収しない = 制限側。
+/// ttl が最終回収）。
 pub(crate) fn owner_alive(pid: u32) -> bool {
     if pid == 0 {
         return true;
     }
     if !Path::new("/proc/self").exists() {
-        return true;
+        return owner_alive_ps(pid);
     }
     Path::new("/proc").join(pid.to_string()).exists()
+}
+
+/// `/proc` が無い環境（macOS 等）では `ps -p <pid>` の終了ステータスで見る。
+/// 0 = 生きている、1 = 存在しない（= 死んでいる）。起動失敗・シグナル死・その他の
+/// ステータスは判定不能なので生きている扱い（回収しない = 制限側。ttl が最終回収）。
+fn owner_alive_ps(pid: u32) -> bool {
+    let mut cmd = std::process::Command::new("ps");
+    cmd.args(["-p", &pid.to_string()]);
+    match harness_core::boundary::run(&mut cmd) {
+        Determination::Known(out) => out.code() != 1,
+        Determination::Undetermined(_) => true,
+    }
 }
 
 impl Ledger {

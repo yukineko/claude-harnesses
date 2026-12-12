@@ -1597,6 +1597,9 @@ mod seam {
     }
 }
 
+#[cfg(test)]
+mod holder_tests;
+
 // Test assertions panic by design; production keeps the workspace deny.
 #[cfg(test)]
 #[allow(clippy::panic)]

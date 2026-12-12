@@ -1,0 +1,181 @@
+#!/usr/bin/env python3
+"""RED tests: user ruling 2026-12-12 (「削除の承認経路を足す」). A Rust test file
+whose `macro_rules!` template generates `#[test]` fns is, when DELETED as a
+whole, no longer Undetermined (exit 2, not ackable) if the same staged diff
+ADDS a replacement test file under the same crate's `tests/` dir that defines a
+`#[test] fn` for every name the old file generated. It becomes an ordinary
+ackable finding of kind `macro-file-replaced`:
+
+    test-weakening-justified: <deleted path>:macro-file-replaced - <reason>
+
+Not an automatic safe shape (ruling 2026-12-08 stands): without the ack line it
+BLOCKS (exit 1). Contract (exit codes 0 clean / 1 violation / 2 undetermined):
+
+  1. delete + full replacement + ack line  -> 0
+  2. same without the ack line             -> 1, output carries the ack hint
+  3. replacement misses a generated name   -> blocked even WITH the ack line
+                                              (stricter: not ackable), names listed
+  4. delete without any replacement        -> 2 (Undetermined, as before)
+  5. generated names not enumerable        -> 2 (Undetermined)
+  6. an EDIT (not delete) of a macro file  -> 2 (Undetermined, as before)
+"""
+
+from __future__ import annotations
+
+import os
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+SCRIPT = HERE / "check-test-weakening.py"
+OLD_REL = "crates/demo/tests/macro_old.rs"
+NEW_REL = "crates/demo/tests/replacement.rs"
+ACK = (f"test-weakening-justified: {OLD_REL}:macro-file-replaced - "
+       f"tests moved to {NEW_REL} as plain fns\n")
+
+OLD = """\
+macro_rules! case {
+    ($name:ident, $v:expr) => {
+        #[test]
+        fn $name() {
+            assert_eq!(1 + 1, $v);
+        }
+    };
+}
+
+case!(alpha, 2);
+case!(beta, 2);
+
+#[test]
+fn plain_one() {
+    assert!(true);
+}
+"""
+
+NEW_FULL = """\
+// Replacement written without a template.
+use std::collections::HashMap;
+
+#[test]
+fn alpha() {
+    let m: HashMap<u8, u8> = HashMap::new();
+    assert_eq!(m.len() + 2, 2);
+}
+
+#[test]
+fn beta() {
+    assert_eq!(2, 2);
+}
+
+#[test]
+fn plain_one() {
+    assert!(true);
+}
+"""
+
+NEW_MISSING_BETA = NEW_FULL.replace("#[test]\nfn beta() {\n    assert_eq!(2, 2);\n}\n\n", "")
+
+# Names come from a macro-computed identifier: not enumerable.
+OLD_UNENUM = """\
+macro_rules! case {
+    ($v:expr) => {
+        #[test]
+        fn fixed_name() {
+            assert_eq!(1 + 1, $v);
+        }
+    };
+}
+
+case!(2);
+case!(3);
+"""
+
+
+class MacroFileReplaced(unittest.TestCase):
+    def setUp(self) -> None:
+        td = tempfile.TemporaryDirectory()
+        self.addCleanup(td.cleanup)
+        self.tmp = Path(os.path.realpath(td.name))
+        home = self.tmp / "home"
+        home.mkdir()
+        self.env = {
+            "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@example.invalid",
+            "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@example.invalid",
+            "GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1",
+            "HOME": str(home), "TMPDIR": str(self.tmp), "LC_ALL": "C",
+            "PATH": os.environ.get("PATH", "/usr/bin:/bin"),
+        }
+        self.repo = self.tmp / "repo"
+        (self.repo / "crates/demo/tests").mkdir(parents=True)
+        self.git("init", "-q", "-b", "main")
+
+    def git(self, *args: str) -> str:
+        return subprocess.run(["git", *args], cwd=self.repo, env=self.env, check=True,
+                              capture_output=True, text=True).stdout
+
+    def run_scan(self, base_src: str, stage, msg: str):
+        """Commit `base_src` as OLD_REL, then apply `stage(repo)`, stage all, scan."""
+        (self.repo / OLD_REL).write_text(base_src)
+        self.git("add", "-A")
+        self.git("commit", "-q", "-m", "base")
+        stage(self.repo)
+        self.git("add", "-A")
+        self.assertTrue(self.git("diff", "--cached", "--name-only").strip(),
+                        "anti-vacuity: a change is staged")
+        m = self.tmp / "COMMIT_EDITMSG"
+        m.write_text(msg)
+        r = subprocess.run([sys.executable, str(SCRIPT), "--repo", str(self.repo),
+                            "--pending-msg", str(m)],
+                           cwd=self.repo, env=self.env, capture_output=True,
+                           text=True, timeout=120)
+        return r.returncode, r.stdout + r.stderr
+
+    @staticmethod
+    def delete_and_add(new_src):
+        def stage(repo: Path) -> None:
+            (repo / OLD_REL).unlink()
+            if new_src is not None:
+                (repo / NEW_REL).write_text(new_src)
+        return stage
+
+    def test_1_delete_full_replacement_with_ack_passes(self) -> None:
+        rc, out = self.run_scan(OLD, self.delete_and_add(NEW_FULL), "swap\n\n" + ACK)
+        self.assertEqual(rc, 0, f"ack + full replacement must pass\n{out}")
+        self.assertIn("macro-file-replaced", out)
+
+    def test_2_no_ack_blocks_with_hint(self) -> None:
+        rc, out = self.run_scan(OLD, self.delete_and_add(NEW_FULL), "swap\n")
+        self.assertEqual(rc, 1, f"must block (ackable finding), not undetermined\n{out}")
+        self.assertIn("macro-file-replaced", out)
+        self.assertIn("test-weakening-justified:", out)
+
+    def test_3_missing_name_blocks_even_with_ack(self) -> None:
+        rc, out = self.run_scan(OLD, self.delete_and_add(NEW_MISSING_BETA), "swap\n\n" + ACK)
+        self.assertNotEqual(rc, 0, f"missing generated name must block\n{out}")
+        self.assertIn("beta", out, "the missing name must be listed")
+
+    def test_4_delete_without_replacement_is_undetermined(self) -> None:
+        rc, out = self.run_scan(OLD, self.delete_and_add(None), "drop\n\n" + ACK)
+        self.assertEqual(rc, 2, f"no replacement: undetermined as before\n{out}")
+
+    def test_5_names_not_enumerable_is_undetermined(self) -> None:
+        rc, out = self.run_scan(OLD_UNENUM, self.delete_and_add(NEW_FULL), "swap\n\n" + ACK)
+        self.assertEqual(rc, 2, f"cannot enumerate names: undetermined\n{out}")
+
+    def test_6_edit_of_macro_file_is_still_undetermined(self) -> None:
+        edited = OLD.replace("assert_eq!(1 + 1, $v);",
+                             "let w = 1 + 1;\n            assert_eq!(w, $v);")
+        self.assertNotEqual(edited, OLD, "anti-vacuity: the edit applied")
+
+        def stage(repo: Path) -> None:
+            (repo / OLD_REL).write_text(edited)
+            (repo / NEW_REL).write_text(NEW_FULL)
+        rc, out = self.run_scan(OLD, stage, "edit\n\n" + ACK)
+        self.assertEqual(rc, 2, f"edit stays undetermined\n{out}")
+
+
+if __name__ == "__main__":
+    unittest.main()

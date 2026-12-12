@@ -127,7 +127,7 @@ Two consequences of that design, stated so they read as decisions:
   reason in the same new file still blocks, an ignore added to a file that
   existed at the base still blocks, and an unreadable base never reaches this
   path (it is Undetermined before the diff is judged). Other kinds on such a file
-  are unaffected.
+  are unaffected. Ack route `macro-file-replaced` (ruling 2026-12-12, not a safe shape): see weakening_macro_replaced.py.
 
   What this deliberately does NOT do: pair functions across a rename. A function
   present at the base and absent at HEAD is not reported as assertion loss -- a
@@ -192,8 +192,7 @@ from weakening_vcs import (  # noqa: E402
     JUSTIFY_RE,
     KIND_ASSERTION_CHANGED, KIND_ASSERTION_REMOVED,
     KIND_IGNORE_ADDED,
-    KIND_SHOULD_PANIC_ADDED,
-    KIND_TEST_REMOVED,
+    KIND_SHOULD_PANIC_ADDED, KIND_TEST_REMOVED,
     Undetermined,
     _PATH_ATTR_GREP,
     acknowledgements,
@@ -1699,8 +1698,7 @@ def template_reanchor_detail(before_src: str, after_src: str, path: str):
 # Removed invocations of a test-generating `macro_rules!` defined in ANY file
 # (not only the scanned one): scripts/weakening_macro_resolve.py.
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import weakening_macro_resolve  # noqa: E402
-import weakening_macro_rows  # noqa: E402
+import weakening_macro_resolve, weakening_macro_rows, weakening_macro_replaced  # noqa: E402
 
 
 def scan(repo: str, base: str, pending_msg=None) -> list:
@@ -1872,6 +1870,8 @@ def scan(repo: str, base: str, pending_msg=None) -> list:
                 reanchor, mk = (template_reanchor_detail(before_src, after_src, rep) if whole else None), (lambda t: _mask_noncode(t, rep))
                 argchg = ((reanchor_args_detail(before_src, after_src, mk, AT := (TEST_ATTR_RE, IGNORE_ATTR_RE, SHOULD_PANIC_RE))
                            or realshape_detail(before_src, after_src, mk, AT)) if whole and reanchor is None else None)
+                if new is None and old is not None and reanchor is None and argchg is None:  # ruling 2026-12-12: deleted macro file + replacement -> ackable
+                    weakening_macro_replaced.add_finding(results, old, _mask_noncode(before_src, old), [(n2, _mask_noncode(index_content(repo, n2), n2)) for o2, n2 in pairs if o2 is None and n2 and _is_rs(n2)], acked, Undetermined); continue
                 if reanchor is None and argchg is None and not (whole and weakening_macro_expand.plain_body_edit_from_source(before_src, after_src, rep, _mask_noncode)):  # hand-off: it skips the Undetermined only; the ackable finding is appended below, for every route
                     raise Undetermined(
                         f"{rep}: #[test] inside a macro_rules! template in a file that exists at the base "

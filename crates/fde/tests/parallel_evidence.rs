@@ -131,7 +131,13 @@ fn four_concurrent_recorders_overlap_and_lose_nothing() {
     let gmarkers = e.spec_dir.path.join("green-markers");
     let (outs, took) = round(&e, "green", &gmarkers, 0);
     for (i, o) in outs.iter().enumerate() {
-        assert_eq!(code(o), Some(0), "green R{} must record: {}", i + 1, show(o));
+        assert_eq!(
+            code(o),
+            Some(0),
+            "green R{} must record: {}",
+            i + 1,
+            show(o)
+        );
     }
     assert!(
         took < Duration::from_secs(20),
@@ -140,7 +146,12 @@ fn four_concurrent_recorders_overlap_and_lose_nothing() {
     let next = json_of(&e.fde(&["run", "next"]));
     assert_eq!(next["phase"], "report", "{next}");
     let verify = e.fde(&["evidence", "verify"]);
-    assert_eq!(code(&verify), Some(0), "verify must pass: {}", show(&verify));
+    assert_eq!(
+        code(&verify),
+        Some(0),
+        "verify must pass: {}",
+        show(&verify)
+    );
 }
 
 fn wait_with_timeout(child: &mut Child, bound: Duration) -> Option<i32> {
@@ -185,7 +196,11 @@ fn a_recorder_waits_for_a_held_evidence_lock_and_then_records() {
 
     drop(holder); // releases the flock
     let status = wait_with_timeout(&mut child, Duration::from_secs(25));
-    assert_eq!(status, Some(0), "after the release the recorder must record and exit 0");
+    assert_eq!(
+        status,
+        Some(0),
+        "after the release the recorder must record and exit 0"
+    );
 
     let ledger: Value =
         serde_json::from_str(&fs::read_to_string(dir.join("evidence.json")).unwrap()).unwrap();

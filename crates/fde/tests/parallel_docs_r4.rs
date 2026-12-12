@@ -1,5 +1,5 @@
 //! R4 (fde-parallel): README.ja.md and DESIGN document the parallel feature.
-#![allow(clippy::unwrap_used, clippy::expect_used)]
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use std::fs;
 use std::path::PathBuf;
@@ -30,7 +30,10 @@ fn readme_documents_parallel_and_locks_in_run_driver_section() {
     // Not only somewhere in the file: the first occurrence of each needle lies after the heading.
     for n in ["parallel", "evidence.lock", "classify-streak.lock"] {
         let first = s.find(n).expect("needle missing");
-        assert!(first >= start, "first {n:?} must lie after `### run driver(`");
+        assert!(
+            first >= start,
+            "first {n:?} must lie after `### run driver(`"
+        );
     }
 }
 
@@ -42,7 +45,11 @@ fn design_has_parallel_section_with_open_points() {
         .lines()
         .position(|l| l == heading)
         .unwrap_or_else(|| panic!("heading line {heading:?} missing in DESIGN"));
-    let below: String = s.lines().skip(line_start + 1).collect::<Vec<_>>().join("\n");
+    let below: String = s
+        .lines()
+        .skip(line_start + 1)
+        .collect::<Vec<_>>()
+        .join("\n");
     for n in [
         "並列に実行できる資源と作業があるときは、実行する",
         "依存",

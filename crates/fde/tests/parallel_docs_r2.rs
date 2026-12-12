@@ -2,6 +2,7 @@
 //! process, and that make the vacuous-run holes of the unit-test CMD
 //! visible (libtest exits 0 when a filter matches nothing, so the existence of
 //! the named unit tests is asserted here).
+#![allow(clippy::panic)]
 
 use std::fs;
 use std::path::PathBuf;

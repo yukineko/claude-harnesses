@@ -1,5 +1,5 @@
 //! R5 (fde-parallel): the three version strings are equal and strictly greater than 0.1.114.
-#![allow(clippy::unwrap_used, clippy::expect_used)]
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use std::fs;
 use std::path::PathBuf;
@@ -20,7 +20,10 @@ fn cargo_version() -> String {
 fn plugin_version() -> String {
     let v: serde_json::Value =
         serde_json::from_str(&read(".claude-plugin/plugin.json")).expect("plugin.json parses");
-    v["version"].as_str().expect("version is a string").to_string()
+    v["version"]
+        .as_str()
+        .expect("version is a string")
+        .to_string()
 }
 
 fn marketplace_version() -> String {
@@ -32,12 +35,18 @@ fn marketplace_version() -> String {
         .iter()
         .find(|p| p["name"] == "fde")
         .expect("fde entry in marketplace.json");
-    e["version"].as_str().expect("version is a string").to_string()
+    e["version"]
+        .as_str()
+        .expect("version is a string")
+        .to_string()
 }
 
 fn parse(v: &str) -> Vec<u64> {
     v.split('.')
-        .map(|c| c.parse::<u64>().unwrap_or_else(|_| panic!("non-numeric component in {v:?}")))
+        .map(|c| {
+            c.parse::<u64>()
+                .unwrap_or_else(|_| panic!("non-numeric component in {v:?}"))
+        })
         .collect()
 }
 

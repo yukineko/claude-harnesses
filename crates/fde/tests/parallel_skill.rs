@@ -1,7 +1,7 @@
 //! R3 (fde-parallel): SKILL.md tells the orchestrator to run independent work in parallel.
 //! Needle test: proves the sentences exist and sit in the right sections, not that an
 //! orchestrator follows them.
-#![allow(clippy::unwrap_used, clippy::expect_used)]
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use std::fs;
 use std::path::PathBuf;
@@ -62,7 +62,9 @@ fn skill_contains_all_global_needles() {
 fn rule_sits_before_step_a_heading() {
     let s = skill();
     let rule = s.find(RULE).expect("rule sentence missing");
-    let head = s.find("## (a) 把握").expect("`## (a) 把握` heading missing");
+    let head = s
+        .find("## (a) 把握")
+        .expect("`## (a) 把握` heading missing");
     assert!(rule < head, "rule must come before `## (a) 把握`");
 }
 
@@ -117,8 +119,14 @@ fn batch_barrier_needles() {
     let found = cd
         .split(['。', '\n'])
         .any(|sent| sent.contains("HEAD が変わる") && sent.contains("exit 2"));
-    assert!(found, "a sentence must contain both `HEAD が変わる` and `exit 2`");
-    assert!(cd.contains("不変条件 6"), "must cross-reference `不変条件 6`");
+    assert!(
+        found,
+        "a sentence must contain both `HEAD が変わる` and `exit 2`"
+    );
+    assert!(
+        cd.contains("不変条件 6"),
+        "must cross-reference `不変条件 6`"
+    );
 }
 
 #[test]
@@ -153,11 +161,18 @@ fn serialization_reasons_sit_in_the_rule_paragraph() {
 fn empty_parallel_is_not_deliverable() {
     let s = skill();
     let d = section(&s, "## (d) fix", "### 失敗したら");
-    must_contain(d, &["dirty", "取り直", "parallel", "空"], "step (d) section");
+    must_contain(
+        d,
+        &["dirty", "取り直", "parallel", "空"],
+        "step (d) section",
+    );
     // `dirty` and `取り直` must be near `parallel` and `空`.
     let i = d.find("取り直").expect("取り直 missing");
     let lo = d[..i].char_indices().rev().nth(400).map_or(0, |(k, _)| k);
-    let hi = d[i..].char_indices().nth(400).map_or(d.len(), |(k, _)| i + k);
+    let hi = d[i..]
+        .char_indices()
+        .nth(400)
+        .map_or(d.len(), |(k, _)| i + k);
     let win = &d[lo..hi];
     must_contain(win, &["dirty", "parallel", "空"], "window around `取り直`");
 }

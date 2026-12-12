@@ -31,8 +31,8 @@ fn seed(e: &Engagement, kind: &str, req: &str) {
         Ok(b) => serde_json::from_slice(&b).unwrap(),
         Err(_) => json!({"schema": 3, "records": []}),
     };
-    let rat: Value = serde_json::from_slice(&fs::read(dir.join("ratification.json")).unwrap())
-        .unwrap();
+    let rat: Value =
+        serde_json::from_slice(&fs::read(dir.join("ratification.json")).unwrap()).unwrap();
     let head = git(e.root(), &["rev-parse", "HEAD"]).trim().to_string();
     let dirty = !git(
         e.root(),
@@ -65,9 +65,8 @@ fn next_out(e: &Engagement) -> Output {
 fn next_json(e: &Engagement) -> Value {
     let out = next_out(e);
     assert_eq!(code(&out), Some(0), "fde run next: {}", show(&out));
-    serde_json::from_str(stdout(&out).trim()).unwrap_or_else(|err| {
-        panic!("fde run next stdout is not JSON ({err}): {}", show(&out))
-    })
+    serde_json::from_str(stdout(&out).trim())
+        .unwrap_or_else(|err| panic!("fde run next stdout is not JSON ({err}): {}", show(&out)))
 }
 
 fn parallel_of(v: &Value) -> Value {
@@ -97,7 +96,11 @@ fn mixed_states_group_red_and_green_and_leave_report_out() {
 fn all_red_lists_every_requirement_and_an_empty_green_group() {
     let e = Engagement::ratified(&[("R1", "a"), ("R2", "b")]);
     let v = next_json(&e);
-    assert_eq!(parallel_of(&v), json!({"red": ["R1", "R2"], "green": []}), "{v}");
+    assert_eq!(
+        parallel_of(&v),
+        json!({"red": ["R1", "R2"], "green": []}),
+        "{v}"
+    );
 }
 
 #[test]
@@ -107,7 +110,11 @@ fn all_green_phase_lists_every_requirement_in_green_only() {
     seed(&e, "red", "R2");
     let v = next_json(&e);
     assert_eq!(v["phase"], "green", "{v}");
-    assert_eq!(parallel_of(&v), json!({"red": [], "green": ["R1", "R2"]}), "{v}");
+    assert_eq!(
+        parallel_of(&v),
+        json!({"red": [], "green": ["R1", "R2"]}),
+        "{v}"
+    );
 }
 
 #[test]
@@ -143,7 +150,11 @@ fn arrays_follow_spec_order_not_sorted_and_output_is_byte_identical() {
         .iter()
         .map(|r| r["id"].as_str().unwrap())
         .collect();
-    assert_eq!(ids, ["R3", "R1", "R2", "R4"], "requirements order unchanged");
+    assert_eq!(
+        ids,
+        ["R3", "R1", "R2", "R4"],
+        "requirements order unchanged"
+    );
 }
 
 #[test]

@@ -694,6 +694,8 @@ notes = "memory targeted-tests-not-full-suite (2026-11-07) + test-strategy 2026-
 created_at = 1797109185
 updated_at = 1797109185
 weight = 0.0
+issue_number = 2127
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2127"
 rev = 0
 
 [task.repro]

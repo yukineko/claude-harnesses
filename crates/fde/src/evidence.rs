@@ -53,9 +53,13 @@
 //! earlier fde) cannot be placed in an epoch; no epoch is guessed for it, and
 //! recording, `verify` and `report` answer `Undetermined` while one exists.
 //! The file is rewritten atomically (temp file + rename,
-//! [`crate::state::write_json_atomic`]); two concurrent recorders can lose one
-//! of the two appends (last rename wins), which can only make the ledger
-//! *less* complete, never more.
+//! [`crate::state::write_json_atomic`]). The read-modify-write of the ledger
+//! (read, authoritative precondition check, push, atomic write, and the
+//! streak reset after a recorded success) runs under an exclusive advisory
+//! lock on `evidence.lock` in the same directory
+//! ([`crate::state::locked_update`]), so concurrent recorders of different
+//! requirements lose no record; the lock is not held while `CMD` runs. A lock
+//! not taken within the bound is `Undetermined`.
 //!
 //! # Recording (`record`)
 //!
@@ -1468,54 +1472,64 @@ pub fn record(
         }
         Determination::Undetermined(why) => return why.into_verdict(),
     }
-    let mut ledger = match read_ledger(&path) {
-        Determination::Known(l) => l,
-        Determination::Undetermined(why) => return why.into_verdict(),
-    };
-    match evaluate(
-        &reqs,
-        &ledger,
-        &spec.fingerprint,
-        &ratified_head,
-        &spec.carried,
-    ) {
-        Determination::Known(ev) => {
-            if let Determination::Undetermined(why) = require_placed(&ev) {
-                return why.into_verdict();
+    // R2: the authoritative read-modify-write of the ledger runs under
+    // `evidence.lock` (taken before the read, released after the write and
+    // the streak reset). It is not held while CMD runs.
+    let lock_path = state::target_dir(state_dir, &target.state_key).join("evidence.lock");
+    let locked = state::locked_update(&lock_path, state::LOCK_BOUND, || {
+        let mut ledger = match read_ledger(&path) {
+            Determination::Known(l) => l,
+            Determination::Undetermined(why) => return Determination::known(why.into_verdict()),
+        };
+        match evaluate(
+            &reqs,
+            &ledger,
+            &spec.fingerprint,
+            &ratified_head,
+            &spec.carried,
+        ) {
+            Determination::Known(ev) => {
+                if let Determination::Undetermined(why) = require_placed(&ev) {
+                    return Determination::known(why.into_verdict());
+                }
             }
+            Determination::Undetermined(why) => return Determination::known(why.into_verdict()),
         }
-        Determination::Undetermined(why) => return why.into_verdict(),
-    }
-    if let Some(why) = precondition_unmet(
-        kind,
-        req,
-        cmd,
-        &ledger,
-        &spec.fingerprint,
-        &ratified_head,
-        &spec.carried,
-    ) {
-        return Verdict::violation(why);
-    }
-    ledger.records.push(Record {
-        fingerprint: spec.fingerprint,
-        req: req.to_owned(),
-        kind,
-        cmd: cmd.to_owned(),
-        exit_code: code,
-        head: Some(head),
-        dirty: Some(dirty),
-        ratified_head: Some(ratified_head),
-        confinement: Some(confinement.as_str().to_owned()),
+        if let Some(why) = precondition_unmet(
+            kind,
+            req,
+            cmd,
+            &ledger,
+            &spec.fingerprint,
+            &ratified_head,
+            &spec.carried,
+        ) {
+            return Determination::known(Verdict::violation(why));
+        }
+        ledger.records.push(Record {
+            fingerprint: spec.fingerprint,
+            req: req.to_owned(),
+            kind,
+            cmd: cmd.to_owned(),
+            exit_code: code,
+            head: Some(head),
+            dirty: Some(dirty),
+            ratified_head: Some(ratified_head),
+            confinement: Some(confinement.as_str().to_owned()),
+        });
+        match state::write_json_atomic(&path, &ledger) {
+            Determination::Known(()) => {
+                if kind != Kind::Red {
+                    // R3: a recorded success resets the classify counter of `req`.
+                    crate::classify::reset_on_success(state_dir, &target.state_key, req);
+                }
+                Determination::known(Verdict::from_findings(Vec::new()))
+            }
+            Determination::Undetermined(why) => Determination::known(why.into_verdict()),
+        }
     });
-    match state::write_json_atomic(&path, &ledger) {
-        Determination::Known(()) => {
-            if kind != Kind::Red {
-                // R3: a recorded success resets the classify counter of `req`.
-                crate::classify::reset_on_success(state_dir, &target.state_key, req);
-            }
-            Verdict::from_findings(Vec::new())
-        }
+    match locked {
+        Determination::Known(v) => v,
         Determination::Undetermined(why) => why.into_verdict(),
     }
 }

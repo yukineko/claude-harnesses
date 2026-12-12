@@ -8,9 +8,22 @@
 //! Every IO or parse failure is `Undetermined`; a file that does not exist is
 //! the determined answer `Known(None)` (absent), never conflated with an
 //! unreadable one.
+//!
+//! # Locks (R2, fde-parallel)
+//!
+//! [`locked_update`] runs a read-modify-write under an exclusive advisory
+//! lock (`File::try_lock`, flock) on a lock file next to the data. Two lock
+//! files exist per target: `evidence.lock` (the evidence ledger, taken in
+//! `evidence.rs`) and `classify-streak.lock` (the classify streak, taken in
+//! `classify.rs`). Lock order is fixed: `evidence.lock` first, then
+//! `classify-streak.lock` (the streak reset after a recorded success runs
+//! inside the evidence lock); the classify code never takes `evidence.lock`,
+//! so no cycle exists. A lock not taken within the bound is `Undetermined`,
+//! never a silent unlocked write.
 
 use std::io::Write;
 use std::path::{Path, PathBuf};
+use std::time::{Duration, Instant};
 
 use harness_core::verdict::Determination;
 use serde::de::DeserializeOwned;
@@ -109,6 +122,73 @@ pub fn write_bytes_atomic(path: &Path, bytes: &[u8]) -> Determination<()> {
             Determination::undetermined(format!("cannot write state file {}: {e}", path.display()))
         }
     }
+}
+
+/// Bound on waiting for a state lock (a judgment, not a measurement: the
+/// locked window is a file read and one atomic write, so a wait this long
+/// means something is wrong and resolves to `Undetermined`).
+pub const LOCK_BOUND: Duration = Duration::from_secs(30);
+
+/// Run `f` while holding an exclusive advisory lock on `lock_path`.
+///
+/// The lock is `File::try_lock` polled until `bound` has elapsed; the OS
+/// releases it at process end, so a killed process leaves no stale lock.
+/// `Undetermined` when the lock file cannot be opened, the lock is not taken
+/// within `bound`, or `try_lock` fails for another reason; `f` is not run in
+/// that case. The lock is released when `f` returns.
+#[track_caller]
+pub fn locked_update<T>(
+    lock_path: &Path,
+    bound: Duration,
+    f: impl FnOnce() -> Determination<T>,
+) -> Determination<T> {
+    if let Some(parent) = lock_path.parent() {
+        if let Err(e) = std::fs::create_dir_all(parent) {
+            return Determination::undetermined(format!(
+                "cannot create the directory of lock {}: {e}",
+                lock_path.display()
+            ));
+        }
+    }
+    let file = match std::fs::OpenOptions::new()
+        .create(true)
+        .truncate(false)
+        .write(true)
+        .open(lock_path)
+    {
+        Ok(f) => f,
+        Err(e) => {
+            return Determination::undetermined(format!(
+                "cannot open lock {}: {e}",
+                lock_path.display()
+            ))
+        }
+    };
+    let start = Instant::now();
+    loop {
+        match file.try_lock() {
+            Ok(()) => break,
+            Err(std::fs::TryLockError::WouldBlock) => {
+                if start.elapsed() >= bound {
+                    return Determination::undetermined(format!(
+                        "lock {} not taken within {}s (held by another fde process)",
+                        lock_path.display(),
+                        bound.as_secs_f64()
+                    ));
+                }
+                std::thread::sleep(Duration::from_millis(10));
+            }
+            Err(std::fs::TryLockError::Error(e)) => {
+                return Determination::undetermined(format!(
+                    "cannot lock {}: {e}",
+                    lock_path.display()
+                ))
+            }
+        }
+    }
+    let out = f();
+    let _ = file.unlock();
+    out
 }
 
 /// Remove `path`. `Known(())` when it was removed or did not exist; any

@@ -176,6 +176,18 @@ fde は agent を起動しない(仮定 A5)。phase / class / action を出す�
 `fde: cmd-output-begin` / `fde: cmd-output-end` で囲み、全行を `fde: | ` 前置きで stderr に転送する。CMD が
 `fde: harness: x` のような行を出しても `fde: | fde: harness: x` になるので、fde 自身の信号と区別される。
 
+#### `parallel`(並列に回せる要件)
+
+`fde run next` の JSON は `phase`(最小の phase。見出し)・`requirements` に加えて `parallel` を持つ。
+`parallel` は `{"red": [...], "green": [...]}` の 2 つのキーで、`red` は今 RED を取れる要件 ID、`green` は今 GREEN を取れる要件 ID
+(どちらも spec の宣言順)。orchestrator はこの 2 つを「同時に起動してよい一覧」として読む。fde は agent を起動しない。
+判定できなかったとき(未批准・ledger が読めない等)は `parallel` キー自体を出さない(空配列にしない: 空は「バッチにできる要件なし」と読まれるため)。
+`parallel` が空でも納品可能とは限らない(dirty な GREEN は取り直しが要る。`fde report` で確認する)。fde は要件間の依存を知らない。
+
+複数の `fde evidence` / `fde run classify` を同時に走らせてよいよう、state dir の `evidence.lock`(台帳の読み-更新-書き)と
+`classify-streak.lock`(連続失敗の記録)を排他ロック(flock)で守る。ロックは CMD の実行中ではなく記録の更新だけを囲むので、CMD 自体は並行に走る。
+ロックは最大 30 秒の有界待ちで、取れなければ判定不能(exit 2)になり何も記録しない。
+
 ## gate(PreToolUse)
 
 `hooks/hooks.json` で matcher `Bash|Edit|Write|MultiEdit|NotebookEdit` に `fde gate` を登録する。
@@ -441,6 +453,8 @@ state dir は環境変数 `FDE_STATE_DIR`(設定済みかつ空でない場合)�
 - **dirty は失格条件ではない**。dirty な tree で取った証跡も数える(report に `dirty` と出る)が、その状態は
   コミットからは再現できない。
 - SHA-256 object format の repo(64 桁のコミット ID)は HEAD を判定できないため、ratify・evidence は 2 になる。
-- 同時に 2 つの記録が走ると片方の追記が失われうる(最後の rename が勝つ)。ledger が「より不完全」になる方向にしか
-  起きない。
+- 同時に複数の記録が走っても記録は失われない: ledger の読み→前提確認→追記→atomic 書き込み(と成功後の streak
+  リセット)は `<state_dir>/targets/<state_key>/evidence.lock`(flock、30 秒の上限つき)の下で行う。CMD の実行中は
+  ロックを持たない。classify の streak は別ファイル `classify-streak.lock` で同様に守る(ロック順は `evidence.lock`
+  → `classify-streak.lock`)。上限内に取れなければ Undetermined。
 - `specforge draft` の再利用で target が変わらないことは stub agent で確認しただけで、実 LLM agent については未確認。

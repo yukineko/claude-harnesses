@@ -433,6 +433,7 @@ impl Ch {
         c.current_dir(&self.root)
             .arg("ask-record")
             .env("FDE_STATE_DIR", &self.state)
+            .env_remove("CLAUDE_CODE_SESSION_ID")
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped());

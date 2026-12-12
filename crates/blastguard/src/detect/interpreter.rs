@@ -1372,8 +1372,13 @@ fn interpreter_program_verdict(
                 .program_text_redirects
                 .map(|s| s.rows.borrow().len());
             super::budget::charge_reentry(payload.len());
+            let outcome_mark = super::tee::callsite_outcomes_mark();
             let verdict = super::detect_bash(payload, depth + 1, program_ctx);
             if depth_of_layer > 0 && !shell_strings {
+                // The Ask of this layer is dropped below; its shadow record goes too.
+                if !verdict.is_deny() {
+                    super::tee::callsite_outcomes_truncate(outcome_mark);
+                }
                 if let (Some(sink), Some(rows)) = (program_ctx.program_text_redirects, sink_rows) {
                     sink.rows.borrow_mut().truncate(rows);
                 }

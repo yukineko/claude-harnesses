@@ -98,6 +98,24 @@ pub(super) fn drop_unknown_head_tee_outcomes(mark: usize) {
     });
 }
 
+/// Number of call-site outcomes recorded so far in the current collector
+/// (0 when nothing is collecting). Pair with [`callsite_outcomes_truncate`].
+pub(super) fn callsite_outcomes_mark() -> usize {
+    TEE_OUTCOMES.with(|c| c.borrow().as_ref().map_or(0, Vec::len))
+}
+
+/// Drop the outcomes recorded after `mark`. Used when a sub-analysis of text
+/// that is NOT a shell line (a literal of a program that never hands a string
+/// to a shell) earned only an Ask the caller discards: the discarded Ask must
+/// not survive in the shadow collector either, or the composition re-raises it.
+pub(super) fn callsite_outcomes_truncate(mark: usize) {
+    TEE_OUTCOMES.with(|c| {
+        if let Some(v) = c.borrow_mut().as_mut() {
+            v.truncate(mark);
+        }
+    });
+}
+
 /// True when an Ask or Deny has already been recorded in the current collector
 /// (false when nothing is collecting).
 pub(super) fn callsite_blocking_outcome_recorded() -> bool {

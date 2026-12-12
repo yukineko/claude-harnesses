@@ -483,3 +483,7 @@ pub fn read(state_dir: &Path, state_key: &str) -> Determination<Option<AskApprov
         Err(e) => Determination::undetermined(format!("cannot read {}: {e}", path.display())),
     }
 }
+
+#[cfg(test)]
+#[path = "ask/push_grant_tests.rs"]
+mod push_grant_tests;

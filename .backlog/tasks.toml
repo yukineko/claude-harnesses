@@ -662,6 +662,8 @@ notes = "Observed 2026-12-13 q4: helper path fde/0.1.133/bin/fde missing. plugin
 created_at = 1797106711
 updated_at = 1797106711
 weight = 0.0
+issue_number = 2124
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2124"
 rev = 0
 
 [task.repro]

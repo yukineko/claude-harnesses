@@ -16,7 +16,7 @@
 use std::path::Path;
 
 #[test]
-#[ignore = "RED(pending): see module doc"]
+#[ignore = "RED(345e110c): see module doc"]
 fn no_option_env_cargo_bin_exe_in_tests() {
     let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests");
     let mut offenders = Vec::new();

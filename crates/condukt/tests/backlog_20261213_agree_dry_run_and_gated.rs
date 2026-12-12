@@ -63,7 +63,7 @@ fn journal_lines(sb: &Sb) -> Vec<String> {
 }
 
 #[test]
-#[ignore = "RED(pending): see module doc"]
+#[ignore = "RED(6448ad85): see module doc"]
 fn dry_run_must_not_journal_an_auto_approval() {
     let sb = Sb::new();
     let dec = r#"{"goal":"g","tasks":[{"id":"a","touched_files":["src/a.rs"],"class":"parallel","commands":[]}]}"#;
@@ -75,7 +75,7 @@ fn dry_run_must_not_journal_an_auto_approval() {
 }
 
 #[test]
-#[ignore = "RED(pending): see module doc"]
+#[ignore = "RED(40e683bc): see module doc"]
 fn gated_class_without_commands_must_not_resolve() {
     let sb = Sb::new();
     let dec = r#"{"goal":"g","tasks":[{"id":"g1","title":"push release","touched_files":["notes.md"],"class":"gated","commands":[]}]}"#;

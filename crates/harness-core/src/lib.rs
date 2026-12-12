@@ -53,6 +53,7 @@ pub mod index_store;
 pub mod inject;
 pub mod inject_metrics;
 pub mod install;
+pub mod integration_lock;
 pub mod interrogate;
 pub mod ledger;
 pub mod lessons;

@@ -1097,7 +1097,7 @@ pub fn merge(
     // cannot-determine and resolves to the restrictive side. Refusing costs
     // nothing here: it happens before any git mutation, so the merge is simply
     // retryable.
-    let _repo_lock = lock::acquire_repo_primary(cfg, repo)?;
+    let (_repo_lock, _integration_lock) = lock::acquire_merge_locks(cfg, repo)?;
 
     // ── Branch must resolve (backlog f14c18be) ───────────────────────────────
     // An unresolvable ref is cannot-determine, not a conflict: the trial merge

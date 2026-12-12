@@ -773,8 +773,11 @@ fn b6_find_delete_scratch_root_allows() {
 /// B.5 wrapper row + shell stdin row: `env` unwrapped, `bash` stdin is a
 /// here-string with an undetermined body -> Undetermined -> Ask / Deny.
 #[test]
-fn b6_env_bash_herestring_dynamic_allows() {
-    allow("b6envhs", "env bash <<<\"$x\"");
+fn b6_env_bash_herestring_dynamic_denies() {
+    // Re-anchored Allow -> Deny: docs/specs/blastguard-policy.md section 0
+    // (2026-12-11), class (b): an undetermined body fed to a shell is
+    // undetermined execution -> Deny (main and subagent).
+    deny("b6envhs", "env bash <<<\"$x\"");
 }
 
 /// B.5 shell stdin row, `StdinSource::Fd` (backlog cf0bf4ca shape): Fd ->

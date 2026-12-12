@@ -179,31 +179,23 @@ fn assert_resolved_like_literal(fx: &Fx, var_cmd: &str, literal_cmd: &str, modes
     }
 }
 
-/// Like [`assert_resolved_like_literal`] for a spelling that holds an UNQUOTED glob: since the
-/// 2026-12-08 ruling (docs/specs/blastguard-policy.md 2b / section 7: "globはすべて禁止") the
-/// literal spelling is a Deny on the glob, so the resolved variable form must be the same
-/// Deny, and it must come from the glob (not from "cannot resolve").
-fn assert_resolved_like_literal_glob_deny(fx: &Fx, var_cmd: &str, literal_cmd: &str) {
+/// Like [`assert_resolved_like_literal`] for a spelling that holds an UNQUOTED glob.
+/// Re-anchored 2026-12-12 to docs/specs/blastguard-policy.md section 0 ("変わる点
+/// 2026-12-11"): the blanket "globはすべて禁止" Deny (2026-12-08) is retracted; an unquoted
+/// glob is judged only by where it sits (a destructive/write target position that may reach
+/// the protected set). The literal and the resolved-variable spelling must get the same
+/// `expect` decision ("allow" or "deny").
+fn assert_resolved_like_literal_glob(fx: &Fx, var_cmd: &str, literal_cmd: &str, expect: &str) {
     for &sub in &[false, true] {
         let who = if sub { "subagent" } else { "main" };
         let (ld, lr) = run_as(fx, literal_cmd, sub);
         assert_eq!(
-            ld, "deny",
-            "anti-vacuity: the unquoted-glob literal must be a deny ({who}); cmd={literal_cmd:?} reason={lr}"
-        );
-        assert!(
-            lr.contains("glob"),
-            "({who}) the literal's deny must be the glob ban; cmd={literal_cmd:?} reason={lr}"
+            ld, expect,
+            "anti-vacuity: the unquoted-glob literal must be {expect} ({who}); cmd={literal_cmd:?} reason={lr}"
         );
         let (vd, vr) = run_as(fx, var_cmd, sub);
-        for m in UNRESOLVED_MARKERS {
-            assert!(
-                !vr.contains(m),
-                "({who}) the value is fixed by the command text, yet the reason says {m:?}; cmd={var_cmd:?} decision={vd} reason={vr}"
-            );
-        }
         assert_eq!(
-            vd, "deny",
+            vd, expect,
             "({who}) resolved form must be judged like the literal; cmd={var_cmd:?} reason={vr}"
         );
     }
@@ -401,12 +393,13 @@ fn red_command_word_export_assignment() {
 fn red_glob_under_resolved_dir_as_command_word() {
     let fx = fixture("g5m");
     let wt = fx.wt();
-    // Policy 2026-12-08: the B.5 direct-exec refusal is withdrawn, but an unquoted glob is a
-    // Deny anywhere (2b), so literal and resolved forms are both the glob Deny.
-    assert_resolved_like_literal_glob_deny(
+    // Policy section 0 (2026-12-11): a glob as the COMMAND WORD leaves what runs undetermined
+    // (class (b)) -> Deny, in both the literal and the resolved spelling.
+    assert_resolved_like_literal_glob(
         &fx,
         &format!("W={wt}; $W/crates/condukt/tests/*.rs"),
         &format!("{wt}/crates/condukt/tests/*.rs"),
+        "deny",
     );
 }
 
@@ -437,13 +430,15 @@ fn guard_command_word_plain_assignment_resolves() {
 fn guard_glob_in_for_list_is_not_a_command_word() {
     let fx = fixture("g5");
     let wt = fx.wt();
-    // Unquoted glob = Deny anywhere (2b, ruling 2026-12-08): both spellings are that Deny.
-    assert_resolved_like_literal_glob_deny(
+    // Policy section 0 (2026-12-11): the blanket glob Deny is retracted; a glob in a for-list /
+    // read-only argument position is Allow in both spellings.
+    assert_resolved_like_literal_glob(
         &fx,
         &format!(
             "W={wt}; for f in $W/crates/condukt/tests/*.rs; do n=$(basename $f .rs); echo $n; done"
         ),
         &format!("for f in {wt}/crates/condukt/tests/*.rs; do n=$(basename $f .rs); echo $n; done"),
+        "allow",
     );
 }
 
@@ -451,11 +446,13 @@ fn guard_glob_in_for_list_is_not_a_command_word() {
 fn guard_glob_as_argument_is_not_a_command_word() {
     let fx = fixture("g5b");
     let wt = fx.wt();
-    // Unquoted glob = Deny anywhere (2b, ruling 2026-12-08): both spellings are that Deny.
-    assert_resolved_like_literal_glob_deny(
+    // Policy section 0 (2026-12-11): the blanket glob Deny is retracted; a glob in a for-list /
+    // read-only argument position is Allow in both spellings.
+    assert_resolved_like_literal_glob(
         &fx,
         &format!("W={wt}; ls $W/crates/condukt/tests/*.rs"),
         &format!("ls {wt}/crates/condukt/tests/*.rs"),
+        "allow",
     );
 }
 

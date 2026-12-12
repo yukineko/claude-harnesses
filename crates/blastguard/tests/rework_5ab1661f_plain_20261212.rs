@@ -17,14 +17,17 @@
 mod bounded;
 #[path = "support/git_env.rs"]
 mod git_env;
+#[path = "support/scratch.rs"]
+mod scratch;
 
 use std::process::Command;
 
 fn verdict(cmd: &str) -> String {
-    std::fs::create_dir_all("/private/tmp/claude-wt-verify").unwrap();
+    let root = scratch::scratch_path("claude-wt-verify");
+    std::fs::create_dir_all(&root).unwrap();
     let dir = tempfile::Builder::new()
         .prefix("rw5ab-")
-        .tempdir_in("/private/tmp/claude-wt-verify")
+        .tempdir_in(&root)
         .unwrap();
     let base = dir.path().canonicalize().unwrap();
     let home = base.join("home");
@@ -92,49 +95,111 @@ fn verdict(cmd: &str) -> String {
     d
 }
 
-macro_rules! deny {
-    ($name:ident: $cmd:expr) => {
-        #[test]
-        fn $name() {
-            assert_eq!(verdict($cmd), "deny", "{}", $cmd);
-        }
-    };
+fn deny_case(cmd: &str) {
+    assert_eq!(verdict(cmd), "deny", "{}", cmd);
 }
 
-macro_rules! allow {
-    ($name:ident: $cmd:expr) => {
-        #[test]
-        fn $name() {
-            assert_eq!(verdict($cmd), "allow", "{}", $cmd);
-        }
-    };
+fn allow_case(cmd: &str) {
+    assert_eq!(verdict(cmd), "allow", "{}", cmd);
 }
 
 // 1. duplicate --work-tree: the earlier real value is judged too.
-deny!(single_wt_etc_control: "git --work-tree=/etc rm -q -f settings.json");
-deny!(dup_wt_etc_then_other: "git --work-tree=/etc --work-tree=/tmp/rw5ab-x rm -q -f settings.json");
-deny!(dup_wt_etc_then_separate: "git --work-tree=/etc --work-tree /tmp/rw5ab-x rm -q -f settings.json");
-deny!(dup_wt_separate_etc_then_eq: "git --work-tree /etc --work-tree=/tmp/rw5ab-x rm -q -f settings.json");
-deny!(dup_wt_etc_then_brace: "git --work-tree=/etc --work-tree={/tmp/rw5ab-x,/tmp/rw5ab-y} rm -q -f settings.json");
+#[test]
+fn single_wt_etc_control() {
+    deny_case("git --work-tree=/etc rm -q -f settings.json");
+}
+
+#[test]
+fn dup_wt_etc_then_other() {
+    deny_case("git --work-tree=/etc --work-tree=/tmp/rw5ab-x rm -q -f settings.json");
+}
+
+#[test]
+fn dup_wt_etc_then_separate() {
+    deny_case("git --work-tree=/etc --work-tree /tmp/rw5ab-x rm -q -f settings.json");
+}
+
+#[test]
+fn dup_wt_separate_etc_then_eq() {
+    deny_case("git --work-tree /etc --work-tree=/tmp/rw5ab-x rm -q -f settings.json");
+}
+
+#[test]
+fn dup_wt_etc_then_brace() {
+    deny_case("git --work-tree=/etc --work-tree={/tmp/rw5ab-x,/tmp/rw5ab-y} rm -q -f settings.json");
+}
+
 
 // 2. a config READ is not a write.
 // re-anchored at integration with FGH (a80a1fea/5bef2229/9c16942b): bare
 // `git config core.worktree` is range-Deny as a whole (ruling: range-Deny
 // areas that keep yielding holes); the read stays available as `--get` below.
-deny!(config_read_core_worktree_then_git: "git config core.worktree && git status");
-allow!(config_get_core_worktree_then_git: "git config --get core.worktree && git status");
+#[test]
+fn config_read_core_worktree_then_git() {
+    deny_case("git config core.worktree && git status");
+}
+
+#[test]
+fn config_get_core_worktree_then_git() {
+    allow_case("git config --get core.worktree && git status");
+}
+
 
 // 3. quotes: an argument is not an assignment.
-allow!(echo_quoted_git_dir_expansion: "echo \"GIT_DIR=$x\"");
-allow!(echo_quoted_git_dir_then_git: "echo \"GIT_DIR=$x\"; git status");
-allow!(echo_quoted_git_dir_literal: "echo \"GIT_DIR=x\"");
-allow!(echo_single_quoted_work_tree_then_git: "echo 'GIT_WORK_TREE=$x'; git status");
+#[test]
+fn echo_quoted_git_dir_expansion() {
+    allow_case("echo \"GIT_DIR=$x\"");
+}
+
+#[test]
+fn echo_quoted_git_dir_then_git() {
+    allow_case("echo \"GIT_DIR=$x\"; git status");
+}
+
+#[test]
+fn echo_quoted_git_dir_literal() {
+    allow_case("echo \"GIT_DIR=x\"");
+}
+
+#[test]
+fn echo_single_quoted_work_tree_then_git() {
+    allow_case("echo 'GIT_WORK_TREE=$x'; git status");
+}
+
 
 // 4. the environment table: INDEX_FILE / COMMON_DIR / CONFIG_*.
-deny!(env_index_file_nonstatic: "GIT_INDEX_FILE=$x git status");
-deny!(env_common_dir_nonstatic: "GIT_COMMON_DIR=$x git status");
-deny!(env_config_global_file: "GIT_CONFIG_GLOBAL=/tmp/rw5ab-cfg git status");
-deny!(env_config_system_nonstatic: "GIT_CONFIG_SYSTEM=$x git status");
-deny!(env_config_count_triple: "GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=core.worktree GIT_CONFIG_VALUE_0=/etc git status");
-deny!(env_config_value_export: "export GIT_CONFIG_VALUE_0=/etc; git status");
-deny!(env_config_key_printf_v: "printf -v GIT_CONFIG_KEY_0 %s core.worktree; git status");
+#[test]
+fn env_index_file_nonstatic() {
+    deny_case("GIT_INDEX_FILE=$x git status");
+}
+
+#[test]
+fn env_common_dir_nonstatic() {
+    deny_case("GIT_COMMON_DIR=$x git status");
+}
+
+#[test]
+fn env_config_global_file() {
+    deny_case("GIT_CONFIG_GLOBAL=/tmp/rw5ab-cfg git status");
+}
+
+#[test]
+fn env_config_system_nonstatic() {
+    deny_case("GIT_CONFIG_SYSTEM=$x git status");
+}
+
+#[test]
+fn env_config_count_triple() {
+    deny_case("GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=core.worktree GIT_CONFIG_VALUE_0=/etc git status");
+}
+
+#[test]
+fn env_config_value_export() {
+    deny_case("export GIT_CONFIG_VALUE_0=/etc; git status");
+}
+
+#[test]
+fn env_config_key_printf_v() {
+    deny_case("printf -v GIT_CONFIG_KEY_0 %s core.worktree; git status");
+}
+

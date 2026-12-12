@@ -18,6 +18,25 @@ pub struct Report {
     pub text: String,
     /// Whether the report shows the target done (see the type docs).
     pub verdict: Verdict,
+    /// Whether the report printed `最終確認: 済`: a delegated target, finished
+    /// (`verdict` is `Clean`), whose `同意する` is recorded for this spec. The
+    /// one computation both `fde report` and the gate's model-run
+    /// `fde forget` use ([`final_confirmation_done`]).
+    pub final_confirmed: bool,
+}
+
+/// Whether the final confirmation of `target` is done (`最終確認: 済`):
+/// `Known(true)` only when [`report`] is determined, finished and shows 済.
+/// `Known(false)` is a determined no (unratified, delegated target not
+/// finished, answer missing or voided, human-ratified target);
+/// `Undetermined` when the report itself is undetermined. The gate's
+/// model-run `fde forget` and the report's 済 line share this one value.
+#[track_caller]
+pub fn final_confirmation_done(target: &ResolvedTarget, state_dir: &Path) -> Determination<bool> {
+    match report(target, state_dir) {
+        Determination::Known(r) => Determination::known(r.final_confirmed),
+        Determination::Undetermined(why) => Determination::Undetermined(why),
+    }
 }
 
 /// Render a human-readable report of `target`'s ratification and evidence,
@@ -48,7 +67,11 @@ pub fn report(target: &ResolvedTarget, state_dir: &Path) -> Determination<Report
             "report: not done: target {} is unratified ({reason})",
             target.root.display()
         ));
-        return Determination::known(Report { text, verdict });
+        return Determination::known(Report {
+            text,
+            verdict,
+            final_confirmed: false,
+        });
     }
     let (spec, ev) = match evaluated(target, state_dir) {
         Determination::Known(x) => x,
@@ -226,14 +249,18 @@ pub fn report(target: &ResolvedTarget, state_dir: &Path) -> Determination<Report
     // human-ratified target has none. Exit status is unchanged: nothing in fde
     // blocks a merge or push before the answer (the SKILL withholds them);
     // only `fde deliver` refuses to write documents before it.
+    let mut final_confirmed = false;
     if spec.delegated.is_some() {
         use crate::accept::{confirmation, Confirmation};
         match confirmation(state_dir, &target.state_key, &spec.fingerprint) {
             // An unfinished report never says the confirmation is done.
             Confirmation::Done if !not_red_green.is_empty() => {}
-            Confirmation::Done => out.push_str(
-                "\n最終確認: 済 (同意する recorded for this spec, ratification and evidence)",
-            ),
+            Confirmation::Done => {
+                final_confirmed = true;
+                out.push_str(
+                    "\n最終確認: 済 (同意する recorded for this spec, ratification and evidence)",
+                );
+            }
             Confirmation::Pending(why) => out.push_str(&format!(
                 "\n最終確認: 待ち ({why}); ask the human with AskUserQuestion, a question \
                  carrying `[fde-accept:{}:{}]` and the option `{}`; merge, push or deliver \
@@ -244,7 +271,11 @@ pub fn report(target: &ResolvedTarget, state_dir: &Path) -> Determination<Report
             )),
         }
     }
-    Determination::known(Report { text: out, verdict })
+    Determination::known(Report {
+        text: out,
+        verdict,
+        final_confirmed,
+    })
 }
 
 /// The `confinement` section of `fde report` (N5): counts of `outside` /

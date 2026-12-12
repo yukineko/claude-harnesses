@@ -138,7 +138,7 @@ allowed-tools: Task, Bash, Read, Write, Edit, Grep, Glob, AskUserQuestion
    **ちょうど 1 回の単独呼び出し**に限る(`fde status [TARGET]` のように書く。`;` `&&` `||` `|` `&` 改行による連結、
    リダイレクト、`$(...)` 等の置換、引用符、環境変数の前置、`./fde` や絶対パス、`command` / `env` / `sh -c` 等の
    ラッパー、引数に `ratify` を含むものは拒否される)。**`fde ratify` は人間専用**で、未批准の間はモデルの実行を拒否する。
-   **`fde forget` は証跡の有無で出口が分かれる**(下の「復旧」)。証跡ゼロ・同一プロジェクト(`fde begin` の cwd の git top-level か target 内)の 2 条件が確定したときは、批准済みでも `fde forget` / `fde forget <TARGET>` を本人が実行できる(判定不能は拒否)。証跡ありや別プロジェクトからは、AskUserQuestion(質問文に `[fde-forget <state_key>]`、選択肢 `削除する`)で人間に聞き、回答が `削除する` のあと `fde forget --by-ask [TARGET]` を実行する(承認が現登録に有効なときだけ消える。人間に `!` コマンドを打たせない)。未批准・証跡ゼロの登録は 24 時間で失効し、`fde status` が `失効` と出す。
+   **`fde forget` は証跡の有無と `最終確認: 済` で出口が分かれる**(下の「復旧」)。同一プロジェクト(`fde begin` の cwd の git top-level か target 内)で、証跡ゼロ、または `fde report` が `最終確認: 済` のときは、`fde forget` / `fde forget <TARGET>` を本人が実行できる(判定不能は拒否)。`最終確認: 済` の forget は merge・push・`fde deliver` のあとの最後の手順。それ以外(証跡ありで `最終確認: 済` でない、別プロジェクト)からは、AskUserQuestion(質問文に `[fde-forget <state_key>]`、選択肢 `削除する`)で人間に聞き、回答が `削除する` のあと `fde forget --by-ask [TARGET]` を実行する(承認が現登録に有効なときだけ消える。人間に `!` コマンドを打たせない)。未批准・証跡ゼロの登録は 24 時間で失効し、`fde status` が `失効` と出す。
    もう 1 つの例外: **`hostaudit deps scan <TARGET> [--json]`**(読み取り専用の依存脆弱性スキャン)も、
    ちょうど 1 回の単独呼び出しに限り許可される(リダイレクト・連結・追加引数・他のサブコマンド〈`hostaudit digest` 等〉は拒否)。
    target の状態が判定不能(status が 2)のときは、この例外も適用されず拒否される。
@@ -346,6 +346,7 @@ classify は state を書くので、批准前は gate が拒否する。
    ディレクトリ)を実行する。`test-spec.md`・`test-report.md`・`traceability.csv` の 3 点が書かれ、stdout にその 3 パスが出る。
    exit 1(最終確認待ち・dirty な GREEN・dirty な作業ツリー・衝突)・exit 2(判定不能)では何も書かれない。**書かれた文書は納品前に
    人が読む**(伏せ字は既知の形式だけで、完全ではない)。
+   **登録を外す `fde forget [TARGET]` は最後の手順**: 最終確認が済(`最終確認: 済`)で、merge・push・`fde deliver`(納品しないと決めた場合はその決定)がすべて終わってから実行する。gate は納品を観測しない(`最終確認: 済` だけで許す)ので、順序は守る。
 
 ## 終了コードの読み方(要約)
 
@@ -356,7 +357,7 @@ classify は state を書くので、批准前は gate が拒否する。
 - `report`: 0 完了(批准済みかつ全要件 RED→GREEN)/ 1 未完了(未批准、または unresolved・unmeasured・PASS のみの要件あり)/ 2 判定不能。
 - `deliver`: 0 納品文書 3 点を書いた(`report` が 0、委任批准なら `最終確認: 済`、最後の GREEN と作業ツリーが clean)/ 1 拒否(上のどれかが不成立・DIR が不適切・既存ファイルと衝突)/ 2 判定不能(記録が読めない・git が答えられない・`--out` 無し)。1 と 2 では何も書かない。
 - `status`: 0 批准済み / 1 未批准(target が消えた〈gone〉場合も 1)/ 2 判定不能。`evidence verify`: 0 完了(全要件 RED→GREEN)/ 1 欠け(PASS のみを含む)/ 2 判定不能。
-- `forget`(`target.toml` は人間の設定なので**消えずに残る**〈stderr に出る〉。残った `target.toml` だけのエントリは「未登録」。削除は `target.toml` 以外の状態ファイルを先に消し `registration.json` を最後に消すので、途中で失敗すると exit 2 で登録は残る〈状態ファイルの一部だけが消えていることはある。もう一度 `forget` する〉。証跡ゼロ・同一プロジェクトが確定したときだけ単独で可。それ以外は Ask `削除する` のあと `fde forget --by-ask`): 0 削除 / 1 未登録・承認なし(`--by-ask`)/ 2 判定不能。
+- `forget`(`target.toml` は人間の設定なので**消えずに残る**〈stderr に出る〉。残った `target.toml` だけのエントリは「未登録」。削除は `target.toml` 以外の状態ファイルを先に消し `registration.json` を最後に消すので、途中で失敗すると exit 2 で登録は残る〈状態ファイルの一部だけが消えていることはある。もう一度 `forget` する〉。同一プロジェクトで証跡ゼロ、または `最終確認: 済` のときだけ単独で可。それ以外は Ask `削除する` のあと `fde forget --by-ask`): 0 削除 / 1 未登録・承認なし(`--by-ask`)/ 2 判定不能。
 - `gate`: 0 allow / 2 deny。引数エラー(clap)も 2。どれも 2 は pass ではない。
 
 ## 復旧: 登録済み target が消えた(gone)とき
@@ -366,7 +367,7 @@ classify は state を書くので、批准前は gate が拒否する。
   無関係な作業は止めないが、gate が解決できない語(`$`・バッククォート・グロブ・`{`・`~user`・閉じていない引用符)
   を含む Bash は、元の場所を避けていると示せないので拒否し、理由に Ask 承認経路(`fde forget --by-ask`)を出す(2026-11-04 の
   ユーザー裁定)。
-- そのときは、証跡ゼロ・同一プロジェクトなら `fde forget <root>` を直接実行する。証跡あり・別プロジェクトなら
+- そのときは、同一プロジェクトで証跡ゼロまたは `最終確認: 済` なら `fde forget <root>` を直接実行する。それ以外(証跡ありで `最終確認: 済` でない・別プロジェクト)なら
   AskUserQuestion で聞く(質問文に `[fde-forget <state_key>]` を含め、選択肢は `削除する` / `残す`)。回答が
   `削除する` なら `fde forget --by-ask <root>` を実行する(別経路で state dir を消すのは禁止)。
   人間に `!` コマンドを打たせるのは非常事態だけ。

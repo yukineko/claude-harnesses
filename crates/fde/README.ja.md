@@ -226,11 +226,11 @@ fde は agent を起動しない(仮定 A5)。phase / class / action を出す�
 - **例外(委任)**: ちょうど `fde ratify --delegated --verdict PATH`(4 語 + パス 1 語、安全文字のみ)は、その target の設定が
   `delegated-reversible` のときだけ許可される。連結・リダイレクト・置換・`--spec` 併用・`--delegated` 無し・`--verdict` 無しは deny。
   許可は条件の免除ではない(コマンド自身が全条件を再検査する)。
-- **`fde forget` は証跡ゼロ・同一プロジェクトのときだけモデルの単独実行を許す**(2026-12-11 緩和。批准済みでも可)。登録が (2) 証跡ゼロ(ledger の records と env-runs.json の runs が空/無し) (3) 同一プロジェクト(呼び出し cwd が `fde begin` 時に記録した git top-level `registered_from`、または target 内)の条件(批准の有無は問わない)が確定したときだけ、`fde forget` / `fde forget <安全な1語>`(連結・リダイレクト・置換・引用符・追加引数なし)を本人が実行できる。読めない・`registered_from` 欠落などの判定不能は拒否。さらに未批准・証跡ゼロのまま 24 時間(`registered_at` から)を超えた登録は **失効**し、gate は守らず `fde status` は exit 1 で `失効` と出す(批准済み・証跡ありは失効しない。`registered_at` が欠落・型違い・未来なら失効させない)。例外以外は、登録 target が 1 つでもある間(消えた target を含む)、
+- **`fde forget` は、同一プロジェクトで「証跡ゼロ」か「`最終確認: 済`」のときだけ、モデルが単独で実行してよい**(2026-12-11 緩和、2026-12-12 拡張。批准済みでも可)。登録が (2) 証跡ゼロ(ledger の records と env-runs.json の runs が空/無し)、または `fde report` が `最終確認: 済`(委任批准・全要件 RED→GREEN・人間の `同意する` が記録済み。gate と report は同じ 1 つの判定を使う)で、かつ (3) 同一プロジェクト(呼び出し cwd が `fde begin` 時に記録した git top-level `registered_from`、または target 内)の条件が確定したときだけ、`fde forget` / `fde forget <安全な1語>`(連結・リダイレクト・置換・引用符・追加引数なし)を本人が実行できる。読めない・`registered_from` 欠落などの判定不能は拒否。さらに未批准・証跡ゼロのまま 24 時間(`registered_at` から)を超えた登録は **失効**し、gate は守らず `fde status` は exit 1 で `失効` と出す(批准済み・証跡ありは失効しない。`registered_at` が欠落・型違い・未来なら失効させない)。例外以外は、登録 target が 1 つでもある間(消えた target を含む)、
   コマンドが `fde forget` を呼ぶ Bash は、どこで実行しても何を指しても deny する。判定は文字列ベースで保守的:
   空白(改行・タブを含む)と `;&|()<>` で語に分け、引用符とバックスラッシュを取り除いたうえで、`fde` または
   `/fde` で終わる語の直後の語が `forget` なら forget の呼び出しとして判定する(離れて現れるだけの grep の検索語などは対象外。引用符内に `fde forget` と並んで含まれるだけなら判定する)。
-  証跡あり・別プロジェクトなら AskUserQuestion で人間に聞く(質問文に `[fde-forget <state_key>]`、選択肢 `削除する`)。回答がちょうど `削除する` のとき `ask-record` hook が `forget-approval.json`(現登録の固有値に結び付く)を記録し、モデルが単独の `fde forget --by-ask [TARGET]` を実行すると消える(gate は常に許可)。人間に `!` コマンドを打たせるのは非常事態だけ。
+  `最終確認: 済` の `fde forget` は、merge・push・`fde deliver`(納品しないと決めた場合はその決定)のあとの最後の手順として実行する(gate は納品を観測しない)。証跡あり・別プロジェクトなら(`最終確認: 済` を除く) AskUserQuestion で人間に聞く(質問文に `[fde-forget <state_key>]`、選択肢 `削除する`)。回答がちょうど `削除する` のとき `ask-record` hook が `forget-approval.json`(現登録の固有値に結び付く)を記録し、モデルが単独の `fde forget --by-ask [TARGET]` を実行すると消える(gate は常に許可)。人間に `!` コマンドを打たせるのは非常事態だけ。
 - **消えた(gone)target**: 登録済み target の root が存在しない(`symlink_metadata` が `NotFound`)ことを
   観測したら、それは判定済みの事実として扱い、保護対象から外す(git の照会もしない)。無関係なパスの編集・全語を
   解決できる Bash は止めない。ただし元の場所は deny のまま: root の下を指す Edit 系パス(そのまま、または正規化後)、

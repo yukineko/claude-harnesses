@@ -272,6 +272,19 @@ fn judge_invocation(
             ProgramFeed::NotStdin,
         ),
     };
+    // A python program read from a here-string / substituted source that EXECUTES a string
+    // (`exec('...')`, `eval`) makes that string code: read it like a `-c` program text (policy
+    // section 3 literal scan: a system path AND a destructive verb), as the heredoc does in
+    // `payload.rs`. A program with no dynamic execution keeps its strings as data.
+    if strip_version_suffix(cmd) == "python" {
+        for payload in &payloads {
+            if has_dynamic_code_execution(payload) {
+                if let Some(deny) = super::literal_scan::judge_program("python", payload) {
+                    return deny;
+                }
+            }
+        }
+    }
     let verdict = interpreter_code_verdict(
         &shape,
         &payloads,

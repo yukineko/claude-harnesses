@@ -438,10 +438,21 @@ pub(super) fn alias_refusal(refs: &[&str]) -> Option<Decision> {
 
 /// A `!` alias runs a shell line: that line is judged like any other command, and a Deny of it is
 /// the verdict; otherwise the alias is the shell-alias observation.
-pub(super) fn alias_shell_probe(value: &str, op: &str, ctx: &Ctx<'_>) -> Probe {
-    let line = value.trim().trim_start_matches('!');
-    if let deny @ Decision::Deny(_) = super::analyze_shell_payload(line, 1, ctx) {
-        return Probe::Foreign(deny);
+pub(super) fn alias_shell_probe(value: &str, rest: &[&str], idx: usize, ctx: &Ctx<'_>) -> Probe {
+    let op = normalized_command(rest[idx]);
+    let op = op.as_str();
+    let tail = &rest[idx + 1..];
+    // git runs `sh -c '<value> "$@"'`: the words after the alias name are appended to the line.
+    let mut line = value.trim().trim_start_matches('!').to_string();
+    for t in tail {
+        line.push(' ');
+        line.push_str(t);
+    }
+    // A Deny or an Ask of the line it runs (`!git push --force origin main`) is the verdict;
+    // an Ask is not dropped here (a stored shell alias was Allow when the push was the Ask).
+    match super::analyze_shell_payload(&line, 1, ctx) {
+        d @ (Decision::Deny(_) | Decision::Ask(_)) => return Probe::Foreign(d),
+        Decision::Allow => {}
     }
     Probe::seen(
         Seen::new(crate::facts::git::seen_class::ALIAS_SHELL)

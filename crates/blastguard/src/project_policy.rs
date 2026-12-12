@@ -471,8 +471,10 @@ fn git_repoint(c: &PolicyCmd, views: &[&[WordVal]]) -> Option<String> {
         if NAME_BINDERS.contains(&head) {
             for i in 1..v.len() {
                 let Some(w) = text(i) else { continue };
-                if is_git_redirect_name(&w) {
-                    return Some(format!("`{head} ... {w}`"));
+                // `printf -vNAME` binds NAME with the option attached to it.
+                let name = w.strip_prefix("-v").filter(|n| !n.is_empty()).unwrap_or(&w);
+                if is_git_redirect_name(name) {
+                    return Some(format!("`{head} ... {name}`"));
                 }
             }
         }
@@ -512,7 +514,7 @@ fn git_repoint(c: &PolicyCmd, views: &[&[WordVal]]) -> Option<String> {
 }
 
 /// Builtins that assign a variable named by one of their words.
-const NAME_BINDERS: &[&str] = &["printf", "read", "mapfile", "readarray"];
+const NAME_BINDERS: &[&str] = &["printf", "read", "mapfile", "readarray", "getopts"];
 
 /// The source text of the words of `v` when `v` is a suffix of `c.argv` (a wrapper-stripped view),
 /// parallel to `v`; `None` when `v` is not (a `find -exec` clause) and no text can be paired.

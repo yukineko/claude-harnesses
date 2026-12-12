@@ -422,6 +422,11 @@ fn unquoted(whole: &str) -> String {
 }
 
 impl LineCtx {
+    /// The whole command line this context was built from.
+    pub(crate) fn whole(&self) -> &str {
+        &self.whole
+    }
+
     pub fn new(whole: &str, payload: &str) -> LineCtx {
         LineCtx {
             whole: whole.to_string(),

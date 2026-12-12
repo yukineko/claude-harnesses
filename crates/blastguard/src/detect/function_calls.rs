@@ -44,10 +44,15 @@
 //! body that opens with `(` (`$((…))` arithmetic, which runs no command) is
 //! not read this way.
 //!
+//! A call through a wrapper word (`command`, `builtin`, `exec`, `env`, `nohup`,
+//! [`CALL_WRAPPER_WORDS`], with the options after it skipped) IS read as a call
+//! of the wrapped word: restrictive, because blastguard cannot show which shell
+//! reads the line (bash's `command f` skips function lookup).
+//!
 //! NOT modelled (the call is not recognised, so this reading adds nothing for
 //! it — the original reading still applies): a call through `eval` /
-//! `command` / `xargs` / `env`, inside an unterminated substitution, and a
-//! function body read from a here-document fed to a shell.
+//! `xargs`, inside an unterminated substitution, and a function body read from
+//! a here-document fed to a shell.
 
 use std::collections::HashMap;
 

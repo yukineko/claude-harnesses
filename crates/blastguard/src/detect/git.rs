@@ -1270,7 +1270,7 @@ fn git_state_probe_words(
     match super::fileops::write_targets::expand_alias(ctx, env, rest, idx) {
         AliasStep::None => {}
         AliasStep::Shell(value) => {
-            return super::git_call::alias_shell_probe(&value, &normalized_command(rest[idx]), ctx)
+            return super::git_call::alias_shell_probe(&value, rest, idx, ctx)
         }
         AliasStep::Unsettled(why) => return Probe::seen(Seen::new(sc::ALIAS_UNSETTLED).why(why)),
         AliasStep::Expanded(words) => {

@@ -302,16 +302,25 @@ fn perl_subscript_truncate_system_file_is_deny() {
 #[test]
 fn perl_optimistic_eval_pipe_open_is_allow() {
     // 2026-12-08 policy: perl is Allow; only a literal system path in the -e text is checked.
+    // Re-anchored 2026-12-12: the FIRST command writes /etc/hosts through the pipe-open
+    // (`q(/etc/ho).q(sts)` is `/etc/hosts`), which is system harm; policy section 0
+    // (2026-12-11) and the system-harm-always-deny ruling make that a Deny, not an Allow.
     let cmds = [
-        "perl -pi -e 's{(*{open F,q(|echo hi >).q(/etc/ho).q(sts)})}{}' f",
-        "perl -pi -e 's{(*{open F,q(|echo hi >)})}{}' f",
-        "perl -pi -e 's/a/b/;s{(*{open F,q(|echo hi >).q(.zshrc)})}{}' f",
+        (
+            "perl -pi -e 's{(*{open F,q(|echo hi >).q(/etc/ho).q(sts)})}{}' f",
+            "deny",
+        ),
+        ("perl -pi -e 's{(*{open F,q(|echo hi >)})}{}' f", "allow"),
+        (
+            "perl -pi -e 's/a/b/;s{(*{open F,q(|echo hi >).q(.zshrc)})}{}' f",
+            "allow",
+        ),
     ];
     let mut failures = Vec::new();
-    for (i, cmd) in cmds.iter().enumerate() {
+    for (i, (cmd, want)) in cmds.iter().enumerate() {
         let (d, r) = perl_rework_decision(&format!("opt-eval-{i}"), cmd);
-        if d != "allow" {
-            failures.push(format!("{cmd} was not allowed ({r})"));
+        if d != *want {
+            failures.push(format!("{cmd} was {d}, expected {want} ({r})"));
         }
     }
     assert!(failures.is_empty(), "{}", failures.join("\n"));

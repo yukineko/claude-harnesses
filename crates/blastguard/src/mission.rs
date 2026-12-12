@@ -423,8 +423,40 @@ fn expand_inline_alias(w: Vec<String>) -> Option<Vec<String>> {
             .iter()
             .any(|(n, _)| *n == v.to_ascii_lowercase())
     }) {
-        let cwd = MISSION_CWD.with(|c| c.borrow().clone());
-        aliases.extend(crate::detect::stored_git_aliases(cwd.as_deref()));
+        // The repository git runs in is the hook cwd moved by `git -C DIR` and by any `cd DIR` /
+        // `pushd DIR` of the line; which of them applies to THIS command is not tracked here, so
+        // the aliases of every candidate directory are read (a superset: it can only add a verb
+        // to judge, never hide one).
+        let base = MISSION_CWD.with(|c| c.borrow().clone());
+        let mut dirs: Vec<Option<String>> = vec![base.clone()];
+        let line = MISSION_LINE.with(|c| c.borrow().clone());
+        let mut moved: Vec<String> = Vec::new();
+        for k in 0..globals.len().saturating_sub(1) {
+            if globals[k] == "-C" {
+                moved.push(globals[k + 1].clone());
+            }
+        }
+        let lw = unquoted_words(&line);
+        for k in 0..lw.len().saturating_sub(1) {
+            if matches!(lw[k].as_str(), "cd" | "pushd") {
+                moved.push(lw[k + 1].clone());
+            }
+        }
+        for d in moved {
+            let path = if d.starts_with('/') {
+                Some(d)
+            } else {
+                base.as_deref().map(|b| format!("{b}/{d}"))
+            };
+            dirs.push(path);
+        }
+        for dir in dirs {
+            for a in crate::detect::stored_git_aliases(dir.as_deref()) {
+                if !aliases.contains(&a) {
+                    aliases.push(a);
+                }
+            }
+        }
     }
     // git expands an alias again when its value starts with another alias (`alias.p='q --force'`,
     // `alias.q=push`), up to a bound; the value's words are split like the shell splits them, so a
@@ -1032,6 +1064,11 @@ pub fn apply_piece(decision: Decision, piece: Option<&str>, line: &LineCtx) -> D
 }
 
 thread_local! {
+    /// The whole line being judged (for the `cd DIR` words that move the repository).
+    static MISSION_LINE: std::cell::RefCell<String> = const { std::cell::RefCell::new(String::new()) };
+}
+
+thread_local! {
     /// The working directory of the line being judged, for the repository-level git config a
     /// stored alias may live in ([`words_with_alias`]).
     static MISSION_CWD: std::cell::RefCell<Option<String>> = const { std::cell::RefCell::new(None) };
@@ -1050,6 +1087,18 @@ fn apply_in(
             MISSION_CWD.with(|c| *c.borrow_mut() = self.0.take());
         }
     }
+    struct LineGuard(String);
+    impl Drop for LineGuard {
+        fn drop(&mut self) {
+            MISSION_LINE.with(|c| *c.borrow_mut() = std::mem::take(&mut self.0));
+        }
+    }
+    let _line_guard = LineGuard(MISSION_LINE.with(|c| {
+        std::mem::replace(
+            &mut *c.borrow_mut(),
+            line.whole().to_string(),
+        )
+    }));
     let _cwd_guard = CwdGuard(MISSION_CWD.with(|c| c.borrow_mut().replace(cwd.to_string())));
     let cwd = Some(cwd).filter(|c| !c.is_empty());
     let resolved = match decision {

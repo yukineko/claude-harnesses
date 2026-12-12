@@ -84,7 +84,7 @@ fn bounded_block(session: Option<&Session>, active: Option<bool>, reason: &str, 
     }
 }
 
-const HOW_TO_FIX: &str = "最終回答に、人間への質問・判断依頼が散文のまま残っています。確認・判断が必要なら AskUserQuestion ツールで尋ねてください。尋ねる必要が無いなら、疑問文や「決めてほしいこと」の見出しを残さない形で結論を書き直してください。";
+const HOW_TO_FIX: &str = "最終回答に、人間への質問・判断依頼が散文のまま残っています。確認・判断が必要なら AskUserQuestion ツールで尋ねてください。尋ねる必要が無いなら、疑問文や決定依頼の見出しを残さない形で結論を書き直してください。";
 
 pub fn stop() -> ! {
     let interactive = std::io::IsTerminal::is_terminal(&std::io::stdin());

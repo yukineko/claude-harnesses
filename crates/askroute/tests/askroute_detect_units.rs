@@ -1,8 +1,8 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 //! Implementer's sanity checks for the detector (not the independent R1 proof).
 
-use crate::detect::judge;
-use crate::vocab::Vocab;
+use askroute::detect::judge;
+use askroute::vocab::Vocab;
 use harness_core::verdict::Determination;
 
 fn pending(s: &str) -> bool {
@@ -30,9 +30,17 @@ fn quote_fence_and_blockquote_are_excluded() {
 #[test]
 fn real_questions_and_ambiguity_block() {
     assert!(pending("進めますか？"));
-    assert!(pending("どちらにしますか？\n- A\n- B"));
+    assert!(pending("なぜ落ちたか？\n- 原因 A: 設定\n- 原因 B: 競合"));
+    assert!(pending("- A\n- どちらにしますか？"));
     assert!(pending("## 決めてほしいこと\nXをやるか。"));
-    assert!(!pending("## 決めてほしいこと\nなし"));
+    assert!(pending("## 決めてほしいこと"));
     assert!(pending("```\n未閉じ"));
     assert!(pending("「未閉じ 進めますか？"));
+}
+
+#[test]
+fn nothing_to_decide_forms_allow() {
+    assert!(!pending("## 決めてほしいこと\nなし"));
+    assert!(!pending("## 決めてほしいこと\n該当なし（すべて自分で決めました）"));
+    assert!(!pending("## 決めてほしいこと（なし）"));
 }

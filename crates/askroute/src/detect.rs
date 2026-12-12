@@ -81,17 +81,16 @@ fn is_heading(line: &str) -> bool {
     line.trim_start().starts_with('#')
 }
 
-fn is_list_item(line: &str) -> bool {
-    let t = line.trim_start();
-    if t.starts_with("- ") || t.starts_with("* ") || t.starts_with("+ ") || t.starts_with('・') {
-        return true;
-    }
-    let digits = t.chars().take_while(char::is_ascii_digit).count();
-    digits > 0
-        && matches!(
-            t[digits..].chars().next(),
-            Some('.') | Some(')') | Some('．')
-        )
+/// Does this fragment, ignoring surrounding punctuation, END with a
+/// none-marker from the vocabulary data ("nothing to decide")?
+fn ends_with_none(fragment: &str, v: &Vocab) -> bool {
+    let t = fragment
+        .trim_matches(|c: char| !c.is_alphanumeric())
+        .to_lowercase();
+    !t.is_empty()
+        && v.none_markers
+            .iter()
+            .any(|m| t.ends_with(&m.to_lowercase()))
 }
 
 fn ends_with_question(line: &str, v: &Vocab) -> bool {
@@ -126,11 +125,20 @@ pub fn judge(answer: &str, v: &Vocab) -> Determination<Option<String>> {
             continue;
         }
         let lower = line.to_lowercase();
-        if !v
+        let Some(term_end) = v
             .decision_heading_terms
             .iter()
-            .any(|t| lower.contains(&t.to_lowercase()))
-        {
+            .filter_map(|t| {
+                lower
+                    .find(&t.to_lowercase())
+                    .map(|p| p + t.to_lowercase().len())
+            })
+            .min()
+        else {
+            continue;
+        };
+        // "## <term>（<none>）": the heading itself says nothing to decide.
+        if ends_with_none(&lower[term_end..], v) {
             continue;
         }
         let body: String = lines[i + 1..]
@@ -140,14 +148,16 @@ pub fn judge(answer: &str, v: &Vocab) -> Determination<Option<String>> {
             .filter(|l| !l.is_empty())
             .collect::<Vec<_>>()
             .join("\n");
-        let body_lower = body
-            .trim_start_matches(|c: char| !c.is_alphanumeric())
-            .to_lowercase();
-        let none = !body.is_empty()
-            && v.none_markers
-                .iter()
-                .any(|m| body_lower.starts_with(&m.to_lowercase()));
-        if !none {
+        // The body's first clause (cut at a parenthesis or sentence break)
+        // must end with a none-marker; an empty body cannot tell: pending.
+        let first_clause = body
+            .lines()
+            .next()
+            .unwrap_or("")
+            .split(['（', '(', '。', '、'])
+            .next()
+            .unwrap_or("");
+        if !ends_with_none(first_clause, v) {
             return Determination::known(Some(format!(
                 "decision-request heading: {}",
                 snippet(line)
@@ -156,8 +166,9 @@ pub fn judge(answer: &str, v: &Vocab) -> Determination<Option<String>> {
     }
 
     // Tail rule: a question mark ending the last prose line (looking back only
-    // over list items) is a pending question. A question that the same line
-    // goes on to answer does not end the line with a question mark.
+    // over list items, so a question followed by option bullets is still the
+    // pending question) is a pending question. A question the same line goes
+    // on to answer does not end with a question mark.
     for line in lines.iter().rev() {
         let t = line.trim();
         if t.is_empty() {
@@ -174,4 +185,17 @@ pub fn judge(answer: &str, v: &Vocab) -> Determination<Option<String>> {
         }
     }
     Determination::known(None)
+}
+
+fn is_list_item(line: &str) -> bool {
+    let t = line.trim_start();
+    if t.starts_with("- ") || t.starts_with("* ") || t.starts_with("+ ") || t.starts_with('・') {
+        return true;
+    }
+    let digits = t.chars().take_while(char::is_ascii_digit).count();
+    digits > 0
+        && matches!(
+            t[digits..].chars().next(),
+            Some('.') | Some(')') | Some('．')
+        )
 }

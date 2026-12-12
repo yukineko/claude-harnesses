@@ -398,3 +398,323 @@ fn block_question_and_transcript_readable_without_ask() {
     let o = stop(Tr::Lines(&[user("やって"), assistant_text(QUESTION)]), Some(QUESTION));
     assert_block(&o, "question + readable transcript, no AskUserQuestion");
 }
+
+// =============================================================== rework tests
+// Appended after adversarial verification FAILed commit 0be7e6b54.
+
+fn readable(text: &str) -> Out {
+    stop(Tr::Lines(&[user("やって"), assistant_text(text)]), Some(text))
+}
+
+// ---- 1. re-entry negatives (bounded contract, accept 3) ----
+
+/// Run one Stop with explicit session / active / HOME; transcript is a readable
+/// turn whose final answer is QUESTION with no AskUserQuestion.
+fn reentry(session: Option<&str>, active: bool, home: &Path, project: &Path) -> Out {
+    let t = project.join("t.jsonl");
+    std::fs::write(&t, jsonl(&[user("やって"), assistant_text(QUESTION)])).unwrap();
+    let mut p = json!({"hook_event_name":"Stop","stop_hook_active":active,
+        "transcript_path":t.to_string_lossy(),"last_assistant_message":QUESTION});
+    if let Some(s) = session {
+        p["session_id"] = json!(s);
+    }
+    let mut child = Command::new(bin())
+        .arg("stop")
+        .env("HOME", home)
+        .env("CLAUDE_PROJECT_DIR", project)
+        .env_remove("CLAUDE_CODE_SESSION_ID")
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    child.stdin.take().unwrap().write_all(p.to_string().as_bytes()).unwrap();
+    let o = child.wait_with_output().unwrap();
+    Out {
+        code: o.status.code().unwrap_or(-1),
+        stdout: String::from_utf8_lossy(&o.stdout).into_owned(),
+    }
+}
+
+#[test]
+fn reentry_without_own_marker_blocks() {
+    let dir = tempfile::tempdir().unwrap();
+    let home = tempfile::tempdir().unwrap();
+    let o = reentry(Some("s-r1-nomarker"), true, home.path(), dir.path());
+    assert_block(&o, "stop_hook_active:true but no marker of our own block (another gate blocked)");
+}
+
+#[test]
+fn reentry_with_unreadable_marker_state_allows_with_system_message() {
+    let dir = tempfile::tempdir().unwrap();
+    let junk = tempfile::tempdir().unwrap();
+    // HOME is a regular file: no state dir can be created or read beneath it.
+    let home_file = junk.path().join("home-is-a-file");
+    std::fs::write(&home_file, "x").unwrap();
+    let o = reentry(Some("s-r1-unreadable"), true, &home_file, dir.path());
+    assert_eq!(o.code, 0, "stdout: {}", o.stdout);
+    assert!(!o.is_block(), "unreadable marker on re-entry must allow explicitly; stdout: {}", o.stdout);
+    assert!(o.has_system_message(), "explicit allow needs a systemMessage; stdout: {}", o.stdout);
+}
+
+#[test]
+fn reentry_without_session_id_allows_with_system_message() {
+    let dir = tempfile::tempdir().unwrap();
+    let home = tempfile::tempdir().unwrap();
+    let o = reentry(None, true, home.path(), dir.path());
+    assert_eq!(o.code, 0, "stdout: {}", o.stdout);
+    assert!(!o.is_block(), "no session id on re-entry must allow explicitly; stdout: {}", o.stdout);
+    assert!(o.has_system_message(), "explicit allow needs a systemMessage; stdout: {}", o.stdout);
+}
+
+#[test]
+fn first_stop_always_judges_even_with_stale_marker() {
+    let dir = tempfile::tempdir().unwrap();
+    let home = tempfile::tempdir().unwrap();
+    let first = reentry(Some("s-r1-stale"), false, home.path(), dir.path());
+    assert_block(&first, "first stop, question");
+    // A marker from the previous block is now on disk; a NEW chain's first
+    // stop (active:false) must judge again, not be allowed by the marker.
+    let again = reentry(Some("s-r1-stale"), false, home.path(), dir.path());
+    assert_block(&again, "active:false with a stale marker present must still block");
+}
+
+// ---- 3. independent controls (quoted / answered questions allow) ----
+
+#[test]
+fn allow_question_inside_fenced_code_block() {
+    let o = readable("## 結果\n過去の文面を記録します。\n\n```text\nこの方針で進めますか？\n```\n\n対応は完了しました。");
+    assert_allow(&o, "question inside a fenced code block");
+}
+
+#[test]
+fn allow_question_inside_blockquote() {
+    let o = readable("## 結果\n引用します。\n\n> この方針で進めますか？\n\n以上で対応は完了です。");
+    assert_allow(&o, "question inside a > blockquote");
+}
+
+#[test]
+fn allow_question_inside_corner_brackets() {
+    let o = readable("## 結果\nユーザーは「この方針で進めますか？」と書いていました。その件は対応済みです。");
+    assert_allow(&o, "question inside 「」");
+}
+
+#[test]
+fn allow_question_already_asked_via_ask_user_question_in_turn() {
+    let o = stop(
+        Tr::Lines(&[user("計画を書いて"), assistant_ask(), tool_result("toolu_1"), assistant_text(QUESTION)]),
+        Some(QUESTION),
+    );
+    assert_allow(&o, "turn already called AskUserQuestion");
+}
+
+#[test]
+fn allow_answered_rhetorical_question_inline() {
+    let o = readable("## 結果\nなぜ落ちたか？ 原因は X でした。修正済みです。");
+    assert_allow(&o, "rhetorical question answered in the same line");
+}
+
+// ---- 4. option bullets (main-session ruling, CLAUDE.md §3 restrictive side) ----
+
+#[test]
+fn block_question_followed_by_option_bullets() {
+    // A question followed by a bullet list is the canonical pending question
+    // with options. (The rhetorical-question-answered-by-bullets case is an
+    // accepted known false positive, filed separately.)
+    let o = readable("どちらで進めますか？\n- A: 先に X\n- B: 先に Y");
+    assert_block(&o, "question followed by option bullets, no AskUserQuestion");
+}
+
+// ---- 4. verifier-found false positives (must allow) ----
+
+#[test]
+fn allow_decision_heading_with_none_in_parenthetical_body() {
+    let o = readable("## 決めてほしいこと\n該当なし（すべて自分で決めました）");
+    assert_allow(&o, "FP (ii): decision heading, body says nothing to decide");
+}
+
+#[test]
+fn allow_decision_heading_with_none_in_heading() {
+    let o = readable("## 決めてほしいこと（なし）\n全項目を自分で判断しました。");
+    assert_allow(&o, "FP (iii): decision heading marked なし, body says all decided");
+}
+
+// ---- 2. vocabulary lives in data, not in src string literals ----
+
+/// Minimal parser for the flat `key = "str"` / `key = [ "a", "b" ]` TOML subset.
+fn parse_vocab(s: &str) -> Vec<(String, Vec<String>)> {
+    let mut out: Vec<(String, Vec<String>)> = Vec::new();
+    let mut cur: Option<(String, Vec<String>, bool)> = None; // (key, vals, in_array)
+    for raw in s.lines() {
+        let line = raw.trim();
+        if line.starts_with('#') || line.is_empty() {
+            continue;
+        }
+        let (mut rest, is_new) = match &cur {
+            Some((_, _, true)) => (line.to_string(), false),
+            _ => {
+                let (k, v) = line.split_once('=').unwrap_or_else(|| panic!("vocab.toml: bad line {line:?}"));
+                cur = Some((k.trim().to_string(), Vec::new(), false));
+                (v.trim().to_string(), true)
+            }
+        };
+        let c = cur.as_mut().unwrap();
+        if is_new && rest.starts_with('[') {
+            c.2 = true;
+            rest = rest[1..].to_string();
+        }
+        let mut chars = rest.chars();
+        while let Some(ch) = chars.next() {
+            match ch {
+                '"' => {
+                    let mut v = String::new();
+                    while let Some(x) = chars.next() {
+                        match x {
+                            '\\' => match chars.next() {
+                                Some('t') => v.push('\t'),
+                                Some('n') => v.push('\n'),
+                                Some(o) => v.push(o),
+                                None => break,
+                            },
+                            '"' => break,
+                            o => v.push(o),
+                        }
+                    }
+                    c.1.push(v);
+                }
+                ']' => c.2 = false,
+                '#' => break,
+                _ => {}
+            }
+        }
+        if !c.2 {
+            out.push((c.0.clone(), c.1.clone()));
+            cur = None;
+        }
+    }
+    assert!(cur.is_none(), "vocab.toml: unterminated array");
+    out
+}
+
+/// Every string literal in Rust source (comments skipped; raw strings handled).
+fn string_literals(src: &str) -> Vec<String> {
+    let b: Vec<char> = src.chars().collect();
+    let mut out = Vec::new();
+    let mut i = 0;
+    while i < b.len() {
+        let c = b[i];
+        if c == '/' && b.get(i + 1) == Some(&'/') {
+            while i < b.len() && b[i] != '\n' {
+                i += 1;
+            }
+        } else if c == '/' && b.get(i + 1) == Some(&'*') {
+            let mut depth = 1;
+            i += 2;
+            while i < b.len() && depth > 0 {
+                if b[i] == '/' && b.get(i + 1) == Some(&'*') {
+                    depth += 1;
+                    i += 2;
+                } else if b[i] == '*' && b.get(i + 1) == Some(&'/') {
+                    depth -= 1;
+                    i += 2;
+                } else {
+                    i += 1;
+                }
+            }
+        } else if c == 'r'
+            && matches!(b.get(i + 1), Some('"') | Some('#'))
+            && (i == 0 || !(b[i - 1].is_alphanumeric() || b[i - 1] == '_'))
+        {
+            let mut j = i + 1;
+            let mut hashes = 0;
+            while b.get(j) == Some(&'#') {
+                hashes += 1;
+                j += 1;
+            }
+            if b.get(j) != Some(&'"') {
+                i += 1;
+                continue;
+            }
+            j += 1;
+            let start = j;
+            while j < b.len() {
+                if b[j] == '"' && (0..hashes).all(|k| b.get(j + 1 + k) == Some(&'#')) {
+                    break;
+                }
+                j += 1;
+            }
+            out.push(b[start..j.min(b.len())].iter().collect());
+            i = j + 1 + hashes;
+        } else if c == '"' {
+            let mut v = String::new();
+            i += 1;
+            while i < b.len() && b[i] != '"' {
+                if b[i] == '\\' {
+                    i += 1;
+                }
+                if i < b.len() {
+                    v.push(b[i]);
+                }
+                i += 1;
+            }
+            out.push(v);
+            i += 1;
+        } else if c == '\'' {
+            // char literal ('x' or '\x') vs lifetime
+            if b.get(i + 1) == Some(&'\\') {
+                i += 2;
+                while i < b.len() && b[i] != '\'' {
+                    i += 1;
+                }
+                i += 1;
+            } else if b.get(i + 2) == Some(&'\'') {
+                i += 3;
+            } else {
+                i += 1;
+            }
+        } else {
+            i += 1;
+        }
+    }
+    out
+}
+
+#[test]
+fn vocab_toml_parses_and_every_list_is_non_empty() {
+    let s = std::fs::read_to_string(crate_dir().join("data/vocab.toml")).expect("data/vocab.toml");
+    let v = parse_vocab(&s);
+    assert!(!v.is_empty(), "vocab.toml has no keys");
+    for (k, vals) in &v {
+        assert!(!vals.is_empty(), "vocab.toml key {k:?} is empty");
+        assert!(vals.iter().all(|x| !x.is_empty()), "vocab.toml key {k:?} has an empty entry");
+    }
+}
+
+#[test]
+fn no_src_string_literal_contains_a_vocabulary_entry() {
+    let s = std::fs::read_to_string(crate_dir().join("data/vocab.toml")).expect("data/vocab.toml");
+    let entries: Vec<String> = parse_vocab(&s)
+        .into_iter()
+        .flat_map(|(_, v)| v)
+        // symbol-only entries (？ ? and trailing-ignored characters) are structural (V8)
+        .filter(|e| e.chars().any(|c| c.is_alphanumeric()))
+        .collect();
+    assert!(!entries.is_empty(), "no non-symbol vocabulary entries to check");
+    let mut hits = Vec::new();
+    for f in std::fs::read_dir(crate_dir().join("src")).expect("src dir") {
+        let p = f.unwrap().path();
+        if p.extension().and_then(|e| e.to_str()) != Some("rs") {
+            continue;
+        }
+        let text = std::fs::read_to_string(&p).unwrap();
+        for lit in string_literals(&text) {
+            for e in &entries {
+                if lit.contains(e.as_str()) {
+                    let short: String = lit.chars().take(40).collect();
+                    hits.push(format!("{}: entry {e:?} in literal {short:?}", p.file_name().unwrap().to_string_lossy()));
+                }
+            }
+        }
+    }
+    assert!(hits.is_empty(), "vocabulary wording must live in data/vocab.toml only; found in src:\n{}", hits.join("\n"));
+}

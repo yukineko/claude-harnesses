@@ -132,5 +132,8 @@ fde-deliver3 は上の漏れを閉じたが、次は閉じていない（いず�
 - 未対応: `.` を `%2e` と書いた区切りと、二重エンコード `%252F`（`/%2e/Users/<名前>`、`%252FUsers%252F<名前>`）。
 - 未対応: `/../Users/<名前>`（`..` の区間。観測していない）。
 - 未対応: CRLF 改行の heredoc（終端行が `EOF` + CR となり一致せず、本文を末尾まで伏せる向きに倒れる）。（秘密名より前に始まった heredoc は伏せられる: `cat <<EOF --token` の本文は `[REDACTED]` になる。観測は検証者による。）
+- 未対応: スキーム語の直後が改行のとき（空白なし）。`API_TOKEN: Bearer<LF>v` と `--token=Bearer<LF>v` は `Bearer` を値として伏せ、次の行の `v` が残る（spec R2(a) はスキーム語の後に空白を要する）。観測は検証者による。
+- 未対応: `Volumes` を `%2F` で区切った形。`%2FVolumes%2FV%2FUsers%2F<名前>` と `%2F.%2FVolumes/V/Users/<名前>` は伏せ字にならない（R4(d) の `%2F` は `/Users` と `/home` だけ）。観測は検証者による。
+- 未対応: 秘密でない heredoc の本文に、後ろの秘密 heredoc の終端と同じ行があるとき。`cat <<A; y --token <<B<LF>B<LF>A<LF>v<LF>B` は `B` の本文を空と読み、`v` が残る（bash は heredoc を順に読むので `v` は `B` の本文）。観測は検証者による。
 - 過剰伏せ字（既知）: 同じコマンド区間（`|` `;` `&` を挟まない）に heredoc が 2 つあると、後ろの `<<B` は演算子ごと `[REDACTED]` になる（本文も伏せる）。
 - 過剰伏せ字（既知）: `GET /users/me` は `GET ~` になる。左境界では API のルートとホームパスを区別できない（fde-deliver2 の `GET /home/settings` と同じ判断）。

@@ -563,3 +563,30 @@ exit 101: : FAILED. 0 passed; 2 failed; 0 ignored; 0 measured; 5 filtered out; f
     Finished `test` profile [unoptimized + debuginfo] target(s) in 0.05s
      Running tests/backlog_20261213_detect_none_then_request.rs (target/debug/deps/backlog_20261213_detect_none_then_request-aedbb9d578d9d4fe)
 error: test failed, to rerun pass `-p askroute --test backlog_20261213_detect_none_then_request`"""
+
+[[task]]
+id = "345e110c"
+title = "askroute tests trip clippy::option_env_unwrap (cargo clippy -p askroute --all-targets fails)"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = ["p2"]
+touched_files = []
+status = "pending"
+notes = "option_env!(CARGO_BIN_EXE_askroute) at tests/backlog_20261212_f8_prose_question_not_asked.rs:27 and tests/fde_askroute_r1_stop_contract.rs:28. Repro is a source-scan PROXY; authoritative check is cargo clippy exit 0. Fix touches frozen proof tests: needs ack route."
+created_at = 1797099728
+updated_at = 1797099728
+weight = 0.0
+rev = 0
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p askroute --test backlog_20261213_clippy_option_env -- --ignored"
+rev = "c77eb02470cc959b0850f768847fd135d69bb05f"
+observed_at = 1797099728
+detail = """
+exit 101: shed in 0.00s
+
+   Compiling askroute v0.1.4 (/Users/yuki/src/.harness-worktrees/p2-askroute/crates/askroute)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.22s
+     Running tests/backlog_20261213_clippy_option_env.rs (target/debug/deps/backlog_20261213_clippy_option_env-8d798215dac55697)
+error: test failed, to rerun pass `-p askroute --test backlog_20261213_clippy_option_env`"""

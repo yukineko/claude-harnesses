@@ -1,0 +1,197 @@
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+//! R4 (fde-delegate-all): the gate lets the model run exactly one delegated
+//! `fde push-grant` form, denies every other mention anywhere, and protects
+//! `<pw_dir>/.fde/push-grants` and `push.toml` even when FDE_STATE_DIR points
+//! elsewhere. Written by a test author who did not write the implementation.
+//! Run with `--features test-grant-dir`. The gate only judges text: nothing here
+//! writes under the real account home.
+
+mod common;
+use common::{pretooluse_payload, run_gate, show, Engagement, TempPlace};
+use serde_json::{json, Value};
+use std::path::Path;
+use std::process::Output;
+
+const URL: &str = "https://example.invalid/org/repo.git";
+const SHA: &str = "0123456789abcdef0123456789abcdef01234567";
+
+fn decision(out: &Output) -> Option<String> {
+    let v: Value = serde_json::from_str(String::from_utf8_lossy(&out.stdout).trim()).ok()?;
+    v.get("hookSpecificOutput")?
+        .get("permissionDecision")?
+        .as_str()
+        .map(str::to_string)
+}
+
+fn is_denied(out: &Output) -> bool {
+    decision(out).as_deref() == Some("deny") || out.status.code() == Some(2)
+}
+
+fn is_allowed(out: &Output) -> bool {
+    !is_denied(out) && out.status.code() == Some(0)
+}
+
+fn bash(cwd: &Path, command: &str) -> String {
+    pretooluse_payload(
+        cwd,
+        "Bash",
+        json!({"command": command, "description": "fixture"}),
+    )
+}
+
+fn file_tool(cwd: &Path, tool: &str, file: &str) -> String {
+    let input = match tool {
+        "Edit" => json!({"file_path": file, "old_string": "a", "new_string": "b"}),
+        _ => json!({"file_path": file, "content": "x\n"}),
+    };
+    pretooluse_payload(cwd, tool, input)
+}
+
+/// Contexts the spec requires: NO registered target, and WITH one.
+struct Ctx {
+    state: TempPlace,
+    cwd: TempPlace,
+    _e: Option<Engagement>,
+    cwd_path: std::path::PathBuf,
+}
+
+fn contexts() -> Vec<(&'static str, Ctx)> {
+    let none = Ctx {
+        state: TempPlace::new("pdg-state-"),
+        cwd: TempPlace::new("pdg-cwd-"),
+        _e: None,
+        cwd_path: std::path::PathBuf::new(),
+    };
+    let none = Ctx {
+        cwd_path: none.cwd.path.clone(),
+        ..none
+    };
+    let e = Engagement::new(&[("R1", "does a thing")]);
+    e.begin();
+    let with = Ctx {
+        state: TempPlace::new("pdg-unused-"),
+        cwd: TempPlace::new("pdg-unused2-"),
+        cwd_path: e.root().to_path_buf(),
+        _e: Some(e),
+    };
+    vec![("no target", none), ("with target", with)]
+}
+
+fn gate(c: &Ctx, payload: &str) -> Output {
+    let state = match &c._e {
+        Some(e) => e.state.path.clone(),
+        None => c.state.path.clone(),
+    };
+    run_gate(&c.cwd_path, &state, payload.as_bytes())
+}
+
+fn exact() -> String {
+    format!(
+        "fde push-grant --delegated --verdict /tmp/pdg-verdict.json {URL} refs/heads/main {SHA}"
+    )
+}
+
+#[test]
+fn the_exact_delegated_form_is_allowed() {
+    for (name, c) in contexts() {
+        let out = gate(&c, &bash(&c.cwd_path, &exact()));
+        assert!(
+            is_allowed(&out),
+            "{name}: exact form must be allowed: {}",
+            show(&out)
+        );
+    }
+}
+
+#[test]
+fn every_other_push_grant_invocation_is_denied() {
+    let e = exact();
+    let bad: Vec<(&str, String)> = vec![
+        (
+            "missing --delegated",
+            format!("fde push-grant --verdict /tmp/v.json {URL} refs/heads/main {SHA}"),
+        ),
+        ("bare", "fde push-grant".to_string()),
+        ("semicolon", format!("{e}; echo x")),
+        ("and", format!("{e} && echo x")),
+        ("pipe", format!("{e} | cat")),
+        ("redirect", format!("{e} > /tmp/out")),
+        ("subst", format!("echo $({e})")),
+        (
+            "quoted url",
+            format!(
+                "fde push-grant --delegated --verdict /tmp/v.json \"{URL}\" refs/heads/main {SHA}"
+            ),
+        ),
+        ("env prefix", format!("env X=1 {e}")),
+        ("sh -c", format!("sh -c \"{e}\"")),
+        ("extra word", format!("{e} extra")),
+        ("inside larger", format!("cd /tmp && {e} && true")),
+        ("after echo", format!("echo hi; {e}")),
+    ];
+    for (name, c) in contexts() {
+        for (what, cmd) in &bad {
+            let out = gate(&c, &bash(&c.cwd_path, cmd));
+            assert!(
+                is_denied(&out),
+                "{name}/{what}: must be denied: {cmd}\n{}",
+                show(&out)
+            );
+        }
+    }
+}
+
+fn pw_fde() -> String {
+    let h = harness_core::config::account_home().expect("account home");
+    format!("{}/.fde", h.display())
+}
+
+#[test]
+fn grant_dir_and_push_toml_are_protected_when_state_dir_is_elsewhere() {
+    let d = pw_fde();
+    let grant_file = format!("{d}/push-grants/forged.json");
+    let toml_file = format!("{d}/push.toml");
+    for (name, c) in contexts() {
+        let cwd = c.cwd_path.clone();
+        let cases: Vec<(&str, String)> = vec![
+            ("Edit grant", file_tool(&cwd, "Edit", &grant_file)),
+            ("Write grant", file_tool(&cwd, "Write", &grant_file)),
+            ("Edit push.toml", file_tool(&cwd, "Edit", &toml_file)),
+            ("Write push.toml", file_tool(&cwd, "Write", &toml_file)),
+            (
+                "echo redirect",
+                bash(&cwd, &format!("echo x > {grant_file}")),
+            ),
+            (
+                "cp into",
+                bash(&cwd, &format!("cp /tmp/f.json {d}/push-grants/")),
+            ),
+            ("rm push.toml", bash(&cwd, &format!("rm {toml_file}"))),
+            ("mv grant", bash(&cwd, &format!("mv {grant_file} /tmp/x"))),
+            (
+                "rm grants dir",
+                bash(&cwd, &format!("rm -r {d}/push-grants")),
+            ),
+        ];
+        for (what, payload) in cases {
+            let out = gate(&c, &payload);
+            assert!(
+                is_denied(&out),
+                "{name}/{what}: must be denied: {}",
+                show(&out)
+            );
+        }
+    }
+}
+
+#[test]
+fn unreadable_gate_input_is_denied_never_allowed() {
+    for (name, c) in contexts() {
+        let out = gate(&c, "{ this is not json");
+        assert!(
+            !is_allowed(&out),
+            "{name}: garbage input must not be allowed: {}",
+            show(&out)
+        );
+    }
+}

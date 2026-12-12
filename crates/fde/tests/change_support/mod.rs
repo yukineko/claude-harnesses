@@ -32,8 +32,30 @@ use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 
 use crate::common::{
-    code, fde_bin, git, parse_resolved, run_fde, show, stderr, stdout, TempPlace, TempRepo,
+    code, fde_bin, git, parse_resolved, run_fde, run_fde_with_env, show, stderr, stdout, TempPlace,
+    TempRepo,
 };
+
+/// fde-delegate-all R8/R10: `fde report` / `deliver` record the review entry
+/// through `overwatch`; every call of this fixture gets a stand-in on PATH that
+/// answers `{"recorded":true}` (the recording itself is asserted in
+/// postreview_entry.rs, not here).
+fn fake_overwatch_path() -> &'static str {
+    static P: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    P.get_or_init(|| {
+        let dir = std::env::temp_dir().join(format!("fde-change-ow-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let exe = dir.join("overwatch");
+        std::fs::write(&exe, "#!/bin/sh\necho '{\"recorded\":true}'\n").unwrap();
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(&exe, std::fs::Permissions::from_mode(0o755)).unwrap();
+        format!(
+            "{}:{}",
+            dir.display(),
+            std::env::var("PATH").unwrap_or_default()
+        )
+    })
+}
 
 // ------------------------------------------------------------------ the spec
 
@@ -323,7 +345,12 @@ impl Ch {
     }
 
     pub fn fde(&self, args: &[&str]) -> Output {
-        run_fde(&self.root, &self.state, args)
+        run_fde_with_env(
+            &self.root,
+            &self.state,
+            args,
+            &[("PATH", Path::new(fake_overwatch_path()))],
+        )
     }
     pub fn target_dir(&self) -> PathBuf {
         self.state.join("targets").join(&self.key)

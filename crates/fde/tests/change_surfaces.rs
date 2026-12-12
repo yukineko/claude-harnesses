@@ -37,7 +37,8 @@ use common::{code, show, stdout};
 use deliver_support::{docs, out_dir, parse_csv};
 
 const PENDING: &str = "最終確認: 待ち";
-const DONE: &str = "最終確認: 済";
+/// Re-anchored (fde-delegate-all R7/R10): the delegated "complete" line.
+const DONE: &str = "事後レビュー: 人間のレビュー待ち (ブロックしない)";
 
 fn deliver(ch: &Ch, out: &Path) -> std::process::Output {
     ch.fde(&["deliver", "--out", out.to_str().unwrap()])
@@ -66,11 +67,11 @@ fn after_edit(mode: Mode) -> Run {
     ch.done("R1", "R1-a");
     ch.done("R2", "R2-a");
     if mode == Mode::Delegated {
-        ch.accept();
+        // R7/R10: no accept step any more (was `ch.accept()`).
         let r = ch.report();
         assert!(
             stdout(&r).contains(DONE),
-            "premise: confirmed: {}",
+            "premise: complete, review line: {}",
             show(&r)
         );
     }
@@ -174,45 +175,44 @@ fn deliver_is_refused_while_a_requirement_is_unfinished_with_the_existing_exit_c
 }
 
 #[test]
-fn deliver_on_a_delegated_target_is_refused_while_the_confirmation_is_pending() {
-    // Twin: complete delegated target, no confirmation yet.
+fn deliver_on_a_delegated_target_needs_no_confirmation_after_a_carried_edit_either() {
+    // Re-anchored (fde-delegate-all R7/R10; was
+    // `deliver_on_a_delegated_target_is_refused_while_the_confirmation_is_pending`):
+    // there is no confirmation to be pending or void any more.
+    // Twin: complete delegated target, no confirmation of any kind.
     let twin = Ch::new(Mode::Delegated, &Spec::std());
     twin.done("R1", "R1-a");
     twin.done("R2", "R2-a");
     let td = out_dir();
     let want = deliver(&twin, &td.path);
-    assert_ne!(
+    assert_eq!(
         code(&want),
         Some(0),
-        "premise: pending confirmation refuses: {}",
+        "premise: a complete delegated target delivers without a confirmation: {}",
         show(&want)
     );
-    // After the carry and all GREENs the confirmation of the OLD ratification is void.
+    // After the carry and all GREENs the run is complete again: report 0, the
+    // review line, never the retired pending line.
     let r = after_edit(Mode::Delegated);
     finish(&r);
     let rep = r.ch.report();
-    assert!(
-        stdout(&rep).contains(PENDING),
-        "the old confirmation is void: {}",
-        show(&rep)
-    );
     assert_eq!(
         code(&rep),
         Some(0),
-        "the evidence itself is complete: {}",
+        "the evidence is complete: {}",
+        show(&rep)
+    );
+    assert!(
+        stdout(&rep).contains(DONE) && !stdout(&rep).contains(PENDING),
+        "the review line, not the retired pending line: {}",
         show(&rep)
     );
     let od = out_dir();
     let got = deliver(&r.ch, &od.path);
-    assert_eq!(
-        code(&got),
-        code(&want),
-        "the gate's exit code: {}",
-        show(&got)
-    );
+    assert_eq!(code(&got), Some(0), "deliver succeeds: {}", show(&got));
     assert!(
-        fs::read_dir(&od.path).unwrap().next().is_none(),
-        "nothing is written"
+        fs::read_dir(&od.path).unwrap().next().is_some(),
+        "the documents are written"
     );
 }
 
@@ -258,9 +258,7 @@ fn the_documents_keep_the_ev_id_of_the_carried_red_and_mark_it() {
     for mode in [Mode::Delegated, Mode::Plain] {
         let r = after_edit(mode);
         finish(&r);
-        if mode == Mode::Delegated {
-            r.ch.accept();
-        }
+        // R7/R10: no accept step any more (was `r.ch.accept()` for Delegated).
         let od = out_dir();
         let out = deliver(&r.ch, &od.path);
         assert_eq!(code(&out), Some(0), "[{mode:?}] deliver: {}", show(&out));
@@ -300,14 +298,15 @@ fn the_documents_keep_the_ev_id_of_the_carried_red_and_mark_it() {
 }
 
 #[test]
-fn re_ratifying_again_makes_the_confirmation_pending_and_deliver_refused() {
+fn re_ratifying_again_makes_the_evidence_stale_and_deliver_refused() {
+    // Re-anchored (R7/R10; was `re_ratifying_again_makes_the_confirmation_pending_and_deliver_refused`):
+    // the stale epoch, not a void confirmation, is what stops deliver now.
     let r = after_edit(Mode::Delegated);
     finish(&r);
-    r.ch.accept();
     let rep = r.ch.report();
     assert!(
         stdout(&rep).contains(DONE),
-        "premise: confirmed for the new ratification: {}",
+        "premise: complete for the new ratification, review line: {}",
         show(&rep)
     );
     let od = out_dir();
@@ -318,12 +317,23 @@ fn re_ratifying_again_makes_the_confirmation_pending_and_deliver_refused() {
         "premise: deliver works now: {}",
         show(&ok)
     );
-    // Another spec edit, re-ratified: the confirmation is void again.
+    // Another spec edit, re-ratified: R1 must be GREEN again, so the run is
+    // not complete and says neither the review line nor the retired pending line.
     r.ch.set_spec(&edited(&Spec::std()).set_statement("R1", "firsTT"));
     let again = r.ch.ratify();
     assert_eq!(code(&again), Some(0), "{}", show(&again));
     let rep2 = r.ch.report();
-    assert!(stdout(&rep2).contains(PENDING), "{}", show(&rep2));
+    assert_ne!(
+        code(&rep2),
+        Some(0),
+        "R1 is not GREEN again: {}",
+        show(&rep2)
+    );
+    assert!(
+        !stdout(&rep2).contains(DONE) && !stdout(&rep2).contains(PENDING),
+        "neither the review line nor the retired pending line: {}",
+        show(&rep2)
+    );
     let od2 = out_dir();
     let refused = deliver(&r.ch, &od2.path);
     assert_ne!(code(&refused), Some(0), "{}", show(&refused));
@@ -336,9 +346,7 @@ fn control_before_the_edit_the_documents_carry_no_marker() {
         let ch = Ch::new(mode, &Spec::std());
         ch.done("R1", "R1-a");
         ch.done("R2", "R2-a");
-        if mode == Mode::Delegated {
-            ch.accept();
-        }
+        // R7/R10: no accept step any more (was `ch.accept()` for Delegated).
         let od = out_dir();
         let out = deliver(&ch, &od.path);
         assert_eq!(code(&out), Some(0), "[{mode:?}] {}", show(&out));

@@ -20,14 +20,16 @@
 //! 3. Every other S4 refusal still refuses without a target.toml.
 //! 4. The gate still denies editing an unratified target and any model write
 //!    into the state dir (target.toml included).
-//! 5. Final confirmation. After a DELEGATED ratification with every
-//!    requirement RED then GREEN, `fde report` exits 0 and prints a line
-//!    containing `最終確認: 待ち`. A human AskUserQuestion answer recorded by
-//!    `fde ask-record` (question marker `[fde-accept:<state_key>:<spec sha256>]`,
-//!    approving option label `同意する`, same proofs as the ratify approval:
-//!    no model-prefilled answers, transcript check) turns it into
-//!    `最終確認: 済`. A human-ratified target has no such line. `fde status`
-//!    is unchanged.
+//! 5. Final confirmation: RE-ANCHORED by fde-delegate-all R7/R10 (it is
+//!    abolished). After a DELEGATED ratification with every requirement RED
+//!    then GREEN, `fde report` exits 0 and prints `事後レビュー: 人間のレビュー待ち
+//!    (ブロックしない)`; it never prints `最終確認: 待ち` or `最終確認: 済`. An old
+//!    `同意する` answer recorded by `fde ask-record` (marker
+//!    `[fde-accept:<state_key>:<spec sha256>]`, whatever its proofs or
+//!    staleness) is IGNORED: it changes nothing and writes no
+//!    accept-answer.json. (The former "does not confirm" tests now pin "this
+//!    answer changes nothing"; `assert_pending` is `assert_done`.) A
+//!    human-ratified target has no such line. `fde status` is unchanged.
 //!
 //! Decided by the test author where the ruling is silent (each is a choice the
 //! implementer may NOT silently change; ask instead):
@@ -66,7 +68,10 @@ use common::{
 
 const ACCEPT: &str = "同意する";
 const PENDING: &str = "最終確認: 待ち";
-const DONE: &str = "最終確認: 済";
+/// Re-anchored (fde-delegate-all R7/R10): the delegated "complete" line is the
+/// post-review line; `fde report` never prints the retired 最終確認 lines.
+const DONE: &str = "事後レビュー: 人間のレビュー待ち (ブロックしない)";
+const OLD_DONE: &str = "最終確認: 済";
 
 // ------------------------------------------------------------------ fixture
 
@@ -341,19 +346,12 @@ impl Fx {
     }
 
     /// The report must be a finished one (exit 0) and say `PENDING`.
+    /// Re-anchored (R7/R10; was "report says 待ち"): the final confirmation is
+    /// abolished, so "no valid answer" and "answered" are the SAME state, a
+    /// finished report with the review line. Kept under this name so each
+    /// former "does not confirm" test now pins "this answer changes nothing".
     fn assert_pending(&self, what: &str) {
-        let r = self.report();
-        assert_code(&r, 0, &format!("{what}: report is finished"));
-        assert!(
-            stdout(&r).contains(PENDING),
-            "{what}: report must say {PENDING:?}: {}",
-            show(&r)
-        );
-        assert!(
-            !stdout(&r).contains(DONE),
-            "{what}: report must not say {DONE:?}: {}",
-            show(&r)
-        );
+        self.assert_done(what);
     }
 
     fn assert_done(&self, what: &str) {
@@ -365,9 +363,13 @@ impl Fx {
             show(&r)
         );
         assert!(
-            !stdout(&r).contains(PENDING),
-            "{what}: report must not say {PENDING:?}: {}",
+            !stdout(&r).contains(PENDING) && !stdout(&r).contains(OLD_DONE),
+            "{what}: report must not print a retired final-confirmation line: {}",
             show(&r)
+        );
+        assert!(
+            !self.target_state().join("accept-answer.json").exists(),
+            "{what}: the accept path is removed, no accept-answer.json is written"
         );
     }
 
@@ -1149,21 +1151,25 @@ fn finished_delegated(explicit_config: bool) -> Fx {
 }
 
 #[test]
-fn s6_5_delegated_all_green_report_exits_0_and_says_pending() {
+fn s6_5_delegated_all_green_report_exits_0_and_says_the_review_line() {
     let fx = finished_delegated(true);
     let r = fx.report();
     assert_code(&r, 0, "report");
     assert!(
-        stdout(&r).contains(PENDING),
-        "report must say {PENDING:?}: {}",
+        stdout(&r).contains(DONE),
+        "report must say {DONE:?}: {}",
         show(&r)
     );
-    assert!(!stdout(&r).contains(DONE), "{}", show(&r));
+    assert!(
+        !stdout(&r).contains(PENDING) && !stdout(&r).contains(OLD_DONE),
+        "and neither retired line: {}",
+        show(&r)
+    );
 }
 
 /// The whole default path with no target.toml anywhere.
 #[test]
-fn s6_5_default_path_without_target_toml_ends_pending_then_done() {
+fn s6_5_default_path_without_target_toml_ends_complete_with_the_review_line() {
     let fx = finished_delegated(false);
     assert!(!fx.config_path().exists());
     fx.assert_pending("no target.toml");
@@ -1172,7 +1178,7 @@ fn s6_5_default_path_without_target_toml_ends_pending_then_done() {
 }
 
 #[test]
-fn s6_5_pending_line_is_absent_while_not_finished() {
+fn s6_5_review_line_is_absent_while_not_finished() {
     let fx = Fx::new();
     fx.delegate_explicitly();
     fx.ratify_ok();
@@ -1190,7 +1196,7 @@ fn s6_5_pending_line_is_absent_while_not_finished() {
 }
 
 #[test]
-fn s6_5_human_answer_turns_pending_into_done() {
+fn s6_5_human_answer_changes_nothing() {
     let fx = finished_delegated(true);
     fx.assert_pending("before the answer");
     fx.human_accepts();
@@ -1198,7 +1204,7 @@ fn s6_5_human_answer_turns_pending_into_done() {
 }
 
 #[test]
-fn s6_5_human_answer_with_transcript_proof_turns_pending_into_done() {
+fn s6_5_human_answer_with_transcript_proof_changes_nothing() {
     let fx = finished_delegated(true);
     fx.assert_pending("before");
     fx.human_accepts_with_transcript();
@@ -1206,7 +1212,7 @@ fn s6_5_human_answer_with_transcript_proof_turns_pending_into_done() {
 }
 
 #[test]
-fn s6_5_status_is_unchanged_by_the_final_confirmation() {
+fn s6_5_status_is_unchanged_by_an_old_answer() {
     let fx = finished_delegated(true);
     let before = fx.status();
     assert_code(&before, 0, "status");
@@ -1258,7 +1264,7 @@ fn s6_5_human_ratified_target_has_no_final_confirmation_line() {
 /// The model running the hook itself (a payload it wrote, answers pre-filled
 /// in its own call) is not the human's answer. Paired with the real answer.
 #[test]
-fn s6_5_model_prefilled_answer_does_not_confirm() {
+fn s6_5_model_prefilled_answer_changes_nothing() {
     let fx = finished_delegated(true);
     let q = fx.accept_question();
     // (a) tool_input.answers set and no transcript to prove who wrote them
@@ -1341,7 +1347,7 @@ fn s6_5_the_ratify_marker_is_not_the_accept_marker() {
 }
 
 #[test]
-fn s6_5_answer_for_another_target_or_spec_does_not_confirm() {
+fn s6_5_answer_for_another_target_or_spec_changes_nothing() {
     let fx = finished_delegated(true);
     let fp = fx.fingerprint();
     let other_key = sha256_hex(b"some other target");
@@ -1418,7 +1424,7 @@ fn s6_5_answer_for_a_second_registered_target_in_the_same_state_dir() {
 }
 
 #[test]
-fn s6_5_answer_before_a_spec_change_does_not_confirm() {
+fn s6_5_answer_before_a_spec_change_changes_nothing() {
     let fx = finished_delegated(true);
     fx.human_accepts();
     fx.assert_done("answered");
@@ -1437,7 +1443,7 @@ fn s6_5_answer_before_a_spec_change_does_not_confirm() {
 }
 
 #[test]
-fn s6_5_answer_before_a_re_ratification_does_not_confirm() {
+fn s6_5_answer_before_a_re_ratification_changes_nothing() {
     let fx = finished_delegated(true);
     fx.human_accepts();
     fx.assert_done("answered");
@@ -1451,7 +1457,7 @@ fn s6_5_answer_before_a_re_ratification_does_not_confirm() {
 }
 
 #[test]
-fn s6_5_answer_before_a_new_evidence_record_does_not_confirm() {
+fn s6_5_answer_before_a_new_evidence_record_changes_nothing() {
     let fx = finished_delegated(true);
     fx.human_accepts();
     fx.assert_done("answered");
@@ -1464,7 +1470,7 @@ fn s6_5_answer_before_a_new_evidence_record_does_not_confirm() {
 }
 
 #[test]
-fn s6_5_answer_before_all_requirements_are_green_does_not_confirm() {
+fn s6_5_answer_before_all_requirements_are_green_changes_nothing() {
     let fx = Fx::new();
     fx.delegate_explicitly();
     fx.ratify_ok();

@@ -220,6 +220,10 @@ fn counter_path(state_dir: &Path, key: &str) -> PathBuf {
     state::target_dir(state_dir, key).join(COUNTER_FILE)
 }
 
+fn lock_path(state_dir: &Path, key: &str) -> PathBuf {
+    state::target_dir(state_dir, key).join("classify-streak.lock")
+}
+
 /// Record one classification of `req` in `epoch` and return the consecutive
 /// count of its signature `(req, class, pattern id, exit code)`. The count
 /// is written atomically before it is returned: `Undetermined` when the
@@ -234,42 +238,46 @@ pub fn record_signature(
     f: &Found,
     exit_code: i32,
 ) -> Determination<u32> {
+    // R2: read-modify-write under `classify-streak.lock` (see state.rs).
     let path = counter_path(state_dir, key);
-    let prev = match state::read_json::<Streak>(&path) {
-        Determination::Known(p) => p,
-        Determination::Undetermined(why) => {
-            return Determination::undetermined(format!(
-                "{}; delete {} (or run `fde run classify --success --req {req}`) to start the \
-                 count over",
-                why.as_str(),
-                path.display()
-            ))
+    let lock = lock_path(state_dir, key);
+    state::locked_update(&lock, state::LOCK_BOUND, || {
+        let prev = match state::read_json::<Streak>(&path) {
+            Determination::Known(p) => p,
+            Determination::Undetermined(why) => {
+                return Determination::undetermined(format!(
+                    "{}; delete {} (or run `fde run classify --success --req {req}`) to start the \
+                     count over",
+                    why.as_str(),
+                    path.display()
+                ))
+            }
+        };
+        let count = match prev {
+            Some(p)
+                if p.epoch == epoch
+                    && p.req == req
+                    && p.class == f.class
+                    && p.pattern_id == f.pattern_id
+                    && p.exit_code == exit_code =>
+            {
+                p.count.saturating_add(1)
+            }
+            _ => 1,
+        };
+        let now = Streak {
+            epoch: epoch.to_owned(),
+            req: req.to_owned(),
+            class: f.class.to_owned(),
+            pattern_id: f.pattern_id.to_owned(),
+            exit_code,
+            count,
+        };
+        match state::write_json_atomic(&path, &now) {
+            Determination::Known(()) => Determination::known(count),
+            Determination::Undetermined(why) => Determination::Undetermined(why),
         }
-    };
-    let count = match prev {
-        Some(p)
-            if p.epoch == epoch
-                && p.req == req
-                && p.class == f.class
-                && p.pattern_id == f.pattern_id
-                && p.exit_code == exit_code =>
-        {
-            p.count.saturating_add(1)
-        }
-        _ => 1,
-    };
-    let now = Streak {
-        epoch: epoch.to_owned(),
-        req: req.to_owned(),
-        class: f.class.to_owned(),
-        pattern_id: f.pattern_id.to_owned(),
-        exit_code,
-        count,
-    };
-    match state::write_json_atomic(&path, &now) {
-        Determination::Known(()) => Determination::known(count),
-        Determination::Undetermined(why) => Determination::Undetermined(why),
-    }
+    })
 }
 
 /// Whether `count` consecutive identical signatures of `class` means shrink.
@@ -282,13 +290,17 @@ pub fn shrinks(class: &str, count: u32) -> bool {
 #[track_caller]
 pub fn reset(state_dir: &Path, key: &str, req: &str) -> Determination<()> {
     let path = counter_path(state_dir, key);
-    match state::read_json::<Streak>(&path) {
-        Determination::Known(None) => Determination::known(()),
-        Determination::Known(Some(p)) if p.req != req => Determination::known(()),
-        Determination::Known(Some(_)) | Determination::Undetermined(_) => {
-            state::remove_if_present(&path)
-        }
-    }
+    state::locked_update(
+        &lock_path(state_dir, key),
+        state::LOCK_BOUND,
+        || match state::read_json::<Streak>(&path) {
+            Determination::Known(None) => Determination::known(()),
+            Determination::Known(Some(p)) if p.req != req => Determination::known(()),
+            Determination::Known(Some(_)) | Determination::Undetermined(_) => {
+                state::remove_if_present(&path)
+            }
+        },
+    )
 }
 
 /// [`reset`] after a recorded evidence success. The success itself stands;
@@ -300,5 +312,105 @@ pub fn reset_on_success(state_dir: &Path, key: &str, req: &str) {
             "fde: warning: the classify streak of {req} could not be reset: {}",
             why.as_str()
         );
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::panic)]
+mod tests {
+    // R2: the streak file is read-modify-written under `classify-streak.lock`
+    // (the same helper as the evidence ledger, its own lock file).
+
+    use super::*;
+    use std::sync::{Arc, Barrier};
+
+    fn found() -> Found {
+        Found {
+            class: "impl",
+            pattern_id: "p-concurrent",
+            matched_line: "assertion failed".to_string(),
+            revise_target: None,
+        }
+    }
+
+    fn streak_json(state: &Path, key: &str) -> serde_json::Value {
+        let p = counter_path(state, key);
+        let text = std::fs::read_to_string(&p)
+            .unwrap_or_else(|e| panic!("streak file {} unreadable: {e}", p.display()));
+        serde_json::from_str(&text)
+            .unwrap_or_else(|e| panic!("streak file is not valid JSON ({e}): {text}"))
+    }
+
+    #[test]
+    fn concurrent_record_signature_never_tears_the_streak_file() {
+        for round in 0..20 {
+            let dir = tempfile::tempdir().unwrap();
+            let state = dir.path().to_path_buf();
+            let key = format!("key-{round}");
+            std::fs::create_dir_all(state::target_dir(&state, &key)).unwrap();
+            let barrier = Arc::new(Barrier::new(2));
+            let handles: Vec<_> = ["R1", "R2"]
+                .iter()
+                .map(|req| {
+                    let (b, s, k) = (barrier.clone(), state.clone(), key.clone());
+                    let req = req.to_string();
+                    std::thread::spawn(move || {
+                        b.wait();
+                        let got = record_signature(&s, &k, "epoch-1", &req, &found(), 1);
+                        (req, got)
+                    })
+                })
+                .collect();
+            let mut counts = Vec::new();
+            for h in handles {
+                let (req, got) = h.join().expect("recorder must not panic");
+                match got {
+                    Determination::Known(n) => counts.push((req, n)),
+                    Determination::Undetermined(why) => panic!(
+                        "round {round}: {req} must not be Undetermined by a torn file: {}",
+                        why.as_str()
+                    ),
+                }
+            }
+            let v = streak_json(&state, &key);
+            // The Streak schema: exactly these keys (deny_unknown_fields).
+            let _: Streak = serde_json::from_value(v.clone())
+                .unwrap_or_else(|e| panic!("round {round}: not the Streak schema ({e}): {v}"));
+            let file_req = v["req"].as_str().unwrap().to_string();
+            let file_count = v["count"].as_u64().unwrap();
+            let (_, reported) = counts
+                .iter()
+                .find(|(r, _)| *r == file_req)
+                .unwrap_or_else(|| panic!("round {round}: file req {file_req} was not recorded"));
+            assert_eq!(
+                u64::from(*reported),
+                file_count,
+                "round {round}: the call that wrote the file must report the count it wrote"
+            );
+        }
+    }
+
+    #[test]
+    fn concurrent_reset_on_success_with_an_untakeable_lock_warns_and_returns() {
+        let dir = tempfile::tempdir().unwrap();
+        let state = dir.path().to_path_buf();
+        let key = "key-lockless";
+        let tdir = state::target_dir(&state, key);
+        std::fs::create_dir_all(&tdir).unwrap();
+        // Seed the streak file directly: going through record_signature would
+        // create classify-streak.lock as a file, which is never removed.
+        std::fs::write(
+            counter_path(&state, key),
+            r#"{"epoch":"epoch-1","req":"R1","class":"impl","pattern_id":"p-concurrent","exit_code":1,"count":1}"#,
+        )
+        .unwrap();
+        // A directory where the lock file must be: it cannot be opened as a
+        // lock, so the reset cannot take the lock and must fall to the warn
+        // path (no panic, no removal of the streak, the caller carries on).
+        std::fs::create_dir_all(tdir.join("classify-streak.lock")).unwrap();
+        reset_on_success(&state, key, "R1");
+        let v = streak_json(&state, key);
+        assert_eq!(v["req"], "R1");
+        assert_eq!(v["count"], 1, "an untaken lock must not alter the streak");
     }
 }

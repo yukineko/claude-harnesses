@@ -150,3 +150,20 @@ fde-deliver3 は上の漏れを閉じたが、次は閉じていない（いず�
 - 過剰伏せ字（既知）: 値を取らない秘密名のフラグの後の長いオプションは、そのフラグの値として伏せ、その語からも走査を継続する。`login --no-token-cache --password S3crA` は `login --no-token-cache [REDACTED] [REDACTED]` になり、`--password` の表示は失われるが `S3crA` は伏せられる（spec A15）。
 - 未対応: スキーム語の直後が CR だけの改行のとき。`API_TOKEN: Bearer<CR>v` は `Bearer` を値として伏せ、`v` が残る（LF と CR LF だけを改行として読む）。
 - 未対応: CR のみで改行する heredoc。`x --token <<EOF<CR>v<CR>EOF` は演算子の行の終わりを LF として見つけないので本文を伏せられないことがある（LF と CR LF だけを改行として読む）。
+
+## 並列実行(fde-parallel、2026-12-12)
+
+ユーザー指示(2026-12-12): 「これは fde の機能としてほしいが、並列実行可能なリソースと作業があるときはそれを実行すること」。
+fde は agent を起動しない(仮定 A5)ので、機能は 3 部に分かれる。
+
+1. **一覧**: `fde run next` が `parallel`(`red` / `green` の要件 ID 列、spec の宣言順。批准済みの要件集合が無い間〈phase が begin / ratify〉は両方空で exit 0。phase が判定不能なら exit 2 で phase も parallel も出さない)を返す。`phase` は見出しのまま。
+2. **ロック**: 台帳(`evidence.lock`)と連続失敗の記録(`classify-streak.lock`)の読み-更新-書きを flock で排他し、並行する記録が失われないようにする(有界待ち、取れなければ判定不能)。
+3. **skill の規則**: SKILL.md に「並列に実行できる資源と作業があるときは、実行する」を置き、(c)/(d) でバッチ単位の並列発行と、バッチ中は target root を誰も動かさない規則を定める。
+
+### 開いたまま残るもの
+
+- 連続失敗(streak)は要件ごとに 1 件ずつ数える。複数要件が同時に失敗したときの扱いは未検討(A7)。
+- fde は要件間の**依存**を知らない。依存のある要件を同じバッチに入れない判断は orchestrator(spec を読む側)に残る(A2)。
+- `parallel` が空でも納品可能ではない。dirty な tree で取った GREEN は、コミット後に取り直さないと `fde deliver` が文書を書かない。空は「今バッチにできる要件が無い」だけを意味し、`fde report` の `dirty` を見て確かめる。
+- flock はネットワークファイルシステムでは強制されないことがある。state dir がそのような場所に置かれうるかは未計測(A4)。
+- `tdd` の red / green / oracle が並行呼び出しで安全かは未確認(1 つずつ実行する扱い。backlog 起票予定)。

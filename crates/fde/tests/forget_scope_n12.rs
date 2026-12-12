@@ -272,7 +272,10 @@ fn ratified_registration_forget_allowed_when_evidence_free() {
     let f = Fx::new();
     f.ratify();
     assert_allowed(&f.bash(&f.t, "fde forget"), "ratified, evidence-free");
-    assert_allowed(&f.bash(&f.t, &f.forget_cmd()), "ratified, evidence-free, with target");
+    assert_allowed(
+        &f.bash(&f.t, &f.forget_cmd()),
+        "ratified, evidence-free, with target",
+    );
 }
 
 #[test]

@@ -32,12 +32,22 @@ fn decision(out: &Output) -> Option<String> {
 }
 
 fn assert_denied(out: &Output, what: &str) {
-    assert_eq!(decision(out).as_deref(), Some("deny"), "{what}: deny のはず: {}", show(out));
+    assert_eq!(
+        decision(out).as_deref(),
+        Some("deny"),
+        "{what}: deny のはず: {}",
+        show(out)
+    );
     assert_eq!(code(out), Some(2), "{what}: deny は exit 2: {}", show(out));
 }
 
 fn assert_allowed(out: &Output, what: &str) {
-    assert_eq!(decision(out).as_deref(), Some("allow"), "{what}: allow のはず: {}", show(out));
+    assert_eq!(
+        decision(out).as_deref(),
+        Some("allow"),
+        "{what}: allow のはず: {}",
+        show(out)
+    );
     assert_eq!(code(out), Some(0), "{what}: allow は exit 0: {}", show(out));
 }
 
@@ -66,7 +76,11 @@ impl Fx {
             key: String::new(),
         };
         let spec = write_spec(&fx.spec_dir.path, "spec.toml", "gf", &[("R1", "one")]);
-        let out = run_fde(&fx.t, &fx.state.path, &["begin", "--spec", spec.to_str().unwrap()]);
+        let out = run_fde(
+            &fx.t,
+            &fx.state.path,
+            &["begin", "--spec", spec.to_str().unwrap()],
+        );
         assert_eq!(code(&out), Some(0), "fixture: begin: {}", show(&out));
         let (_, key) = parse_resolved(&run_fde(&fx.t, &fx.state.path, &["resolve"]));
         Fx { key, ..fx }
@@ -96,7 +110,10 @@ fn read_only_commands_with_unresolvable_words_are_allowed_from_unrelated_cwd() {
     }
     // 対照: target 内 cwd の Bash は deny のまま。
     assert_denied(&f.bash(&f.t, "rm -rf $X"), "対照(target 内 cwd)");
-    assert_denied(&f.bash(&f.t, "touch newfile"), "対照(target 内 cwd 書き込み)");
+    assert_denied(
+        &f.bash(&f.t, "touch newfile"),
+        "対照(target 内 cwd 書き込み)",
+    );
 
     let mut failures = vec![];
     for c in [
@@ -112,7 +129,11 @@ fn read_only_commands_with_unresolvable_words_are_allowed_from_unrelated_cwd() {
             failures.push(format!("{c}: {}", show(&out)));
         }
     }
-    assert!(failures.is_empty(), "allow のはずが allow でない:\n{}", failures.join("\n"));
+    assert!(
+        failures.is_empty(),
+        "allow のはずが allow でない:\n{}",
+        failures.join("\n")
+    );
 }
 
 #[test]
@@ -122,7 +143,10 @@ fn read_only_unresolvable_words_stay_denied_inside_target_cwd() {
     assert_allowed(&f.bash(&f.other.path, "echo $HOME"), "対照(無関係 cwd)");
     // target 内 cwd は deny のまま (読み取り専用に見えても target 内は未批准)。
     assert_denied(&f.bash(&f.t, "ls *.rs"), "target 内 cwd: ls *.rs");
-    assert_denied(&f.bash(&f.t, "cat a{1,2}.txt"), "target 内 cwd: cat a{1,2}.txt");
+    assert_denied(
+        &f.bash(&f.t, "cat a{1,2}.txt"),
+        "target 内 cwd: cat a{1,2}.txt",
+    );
 }
 
 // ---- (2) state dir を読むだけの Bash は allow ---------------------------------------
@@ -132,7 +156,10 @@ fn reading_state_dir_is_allowed_writing_is_denied() {
     let f = Fx::new();
     let s = f.state_s();
     let reg = format!("{s}/targets/{}/registration.json", f.key);
-    assert!(PathBuf::from(&reg).is_file(), "fixture: registration.json がある");
+    assert!(
+        PathBuf::from(&reg).is_file(),
+        "fixture: registration.json がある"
+    );
     // 対照: 書き込みは deny。
     for c in [
         format!("rm {reg}"),
@@ -140,7 +167,10 @@ fn reading_state_dir_is_allowed_writing_is_denied() {
         format!("echo x > {s}/targets/x"),
         format!("touch {s}/targets/y"),
     ] {
-        assert_denied(&f.bash(&f.other.path, &c), &format!("対照(state 書き込み): {c}"));
+        assert_denied(
+            &f.bash(&f.other.path, &c),
+            &format!("対照(state 書き込み): {c}"),
+        );
     }
     let mut failures = vec![];
     for c in [format!("ls {s}/targets"), format!("cat {reg}")] {
@@ -149,7 +179,11 @@ fn reading_state_dir_is_allowed_writing_is_denied() {
             failures.push(format!("{c}: {}", show(&out)));
         }
     }
-    assert!(failures.is_empty(), "state の読み取りは allow のはず:\n{}", failures.join("\n"));
+    assert!(
+        failures.is_empty(),
+        "state の読み取りは allow のはず:\n{}",
+        failures.join("\n")
+    );
     // 読み取りで state が変わらない。
     assert!(PathBuf::from(&reg).is_file());
 }
@@ -166,11 +200,17 @@ fn gone_target_deny_guides_ask_not_bang_command() {
     assert_denied(&out, "gone target");
     let text = format!("{}\n{}", stdout(&out), stderr(&out));
     assert!(text.contains("gone"), "gone の deny であること: {text}");
-    assert!(!text.contains("! fde"), "人間に ! で打たせる案内を出さない: {text}");
+    assert!(
+        !text.contains("! fde"),
+        "人間に ! で打たせる案内を出さない: {text}"
+    );
     assert!(
         text.contains(&format!("[fde-forget {}]", f.key)),
         "marker `[fde-forget <state_key>]` を案内する: {text}"
     );
-    assert!(text.contains("削除する"), "回答ラベル `削除する` を案内する: {text}");
+    assert!(
+        text.contains("削除する"),
+        "回答ラベル `削除する` を案内する: {text}"
+    );
     assert!(text.contains("--by-ask"), "`--by-ask` を案内する: {text}");
 }

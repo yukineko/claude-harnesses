@@ -72,10 +72,7 @@ impl Fx {
 
     fn begin(&mut self) {
         let spec = self.spec();
-        let out = self.fde(
-            &self.t,
-            &["begin", "--spec", spec.to_str().unwrap()],
-        );
+        let out = self.fde(&self.t, &["begin", "--spec", spec.to_str().unwrap()]);
         assert_eq!(code(&out), Some(0), "fixture: begin: {}", show(&out));
         let (_, key) = parse_resolved(&self.fde(&self.t, &["resolve"]));
         self.key = key;
@@ -99,7 +96,10 @@ impl Fx {
             &["evidence", "red", "--req", "R1", "--cmd", "false"],
         );
         assert_eq!(code(&out), Some(0), "fixture: evidence red: {}", show(&out));
-        assert!(self.dir().join("evidence.json").is_file(), "fixture: ledger");
+        assert!(
+            self.dir().join("evidence.json").is_file(),
+            "fixture: ledger"
+        );
     }
 
     fn dir(&self) -> PathBuf {
@@ -166,7 +166,12 @@ impl Fx {
             .unwrap()
             .write_all(payload.to_string().as_bytes());
         let out = child.wait_with_output().expect("wait");
-        assert_eq!(code(&out), Some(0), "ask-record は常に exit 0: {}", show(&out));
+        assert_eq!(
+            code(&out),
+            Some(0),
+            "ask-record は常に exit 0: {}",
+            show(&out)
+        );
         out
     }
 
@@ -223,7 +228,10 @@ fn ratified_forget_still_denied_with_evidence_other_project_or_corrupt_ledger() 
     // 成功対照: 同じ批准済み fixture で証跡ゼロなら許可される。
     let f = Fx::new();
     f.ratify();
-    assert_allowed(&f.bash(&f.t, "fde forget"), "control: ratified, no evidence");
+    assert_allowed(
+        &f.bash(&f.t, "fde forget"),
+        "control: ratified, no evidence",
+    );
     // 別プロジェクトの cwd から target を指定: deny。
     let cmd = format!("fde forget {}", f.t.display());
     assert_denied(&f.bash(&f.o, &cmd), "other project cwd");
@@ -243,7 +251,10 @@ fn ask_record_writes_forget_approval_for_exact_marker_and_label() {
     let f = Fx::new();
     assert!(!f.approval_path().exists(), "前提: 初期状態で承認なし");
     f.ask_record(&f.payload(&f.question(), DELETE));
-    assert!(f.approval_path().is_file(), "forget-approval.json が記録される");
+    assert!(
+        f.approval_path().is_file(),
+        "forget-approval.json が記録される"
+    );
 }
 
 #[test]
@@ -261,7 +272,11 @@ fn ask_record_ignores_wrong_label_free_text_unknown_key_and_prefill() {
     f.ask_record(&f.payload(&format!("削除? {bogus}"), DELETE));
     assert!(!f.approval_path().exists(), "未登録 key の承認は記録しない");
     assert!(
-        !f.state.path.join("targets").join("no-such-key-0000").exists(),
+        !f.state
+            .path
+            .join("targets")
+            .join("no-such-key-0000")
+            .exists(),
         "未登録 key のディレクトリを作らない"
     );
     // marker 無しの質問。
@@ -277,7 +292,10 @@ fn ask_record_ignores_wrong_label_free_text_unknown_key_and_prefill() {
     assert!(!f.approval_path().exists(), "事前記入");
     // 成功対照: 同 fixture・正しい Ask なら記録される。
     f.ask_record(&f.payload(&q, DELETE));
-    assert!(f.approval_path().is_file(), "control: 正しい Ask は記録される");
+    assert!(
+        f.approval_path().is_file(),
+        "control: 正しい Ask は記録される"
+    );
 }
 
 // ---- (3) forget --by-ask ----------------------------------------------------
@@ -313,7 +331,12 @@ fn by_ask_ignores_approval_that_predates_a_rebegin() {
     f.approve();
     let old = fs::read_to_string(f.approval_path()).unwrap();
     let out = f.fde(&f.t, &["forget"]);
-    assert_eq!(code(&out), Some(0), "前提: 証跡ゼロは外せる: {}", show(&out));
+    assert_eq!(
+        code(&out),
+        Some(0),
+        "前提: 証跡ゼロは外せる: {}",
+        show(&out)
+    );
     f.begin();
     // 旧承認ファイルが残っていた場合に備え、同じ内容を書き戻す。
     fs::create_dir_all(f.dir()).unwrap();
@@ -375,7 +398,10 @@ fn deny_message_guides_ask_not_bang_command() {
         text.contains(&format!("[fde-forget {}]", f.key)),
         "marker `[fde-forget <state_key>]` を案内する: {text}"
     );
-    assert!(text.contains(DELETE), "回答ラベル `削除する` を案内する: {text}");
+    assert!(
+        text.contains(DELETE),
+        "回答ラベル `削除する` を案内する: {text}"
+    );
     assert!(
         text.contains("fde forget --by-ask"),
         "`fde forget --by-ask` を案内する: {text}"

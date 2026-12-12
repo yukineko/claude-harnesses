@@ -8,9 +8,22 @@
 //! Every IO or parse failure is `Undetermined`; a file that does not exist is
 //! the determined answer `Known(None)` (absent), never conflated with an
 //! unreadable one.
+//!
+//! # Locks (R2, fde-parallel)
+//!
+//! [`locked_update`] runs a read-modify-write under an exclusive advisory
+//! lock (`File::try_lock`, flock) on a lock file next to the data. Two lock
+//! files exist per target: `evidence.lock` (the evidence ledger, taken in
+//! `evidence.rs`) and `classify-streak.lock` (the classify streak, taken in
+//! `classify.rs`). Lock order is fixed: `evidence.lock` first, then
+//! `classify-streak.lock` (the streak reset after a recorded success runs
+//! inside the evidence lock); the classify code never takes `evidence.lock`,
+//! so no cycle exists. A lock not taken within the bound is `Undetermined`,
+//! never a silent unlocked write.
 
 use std::io::Write;
 use std::path::{Path, PathBuf};
+use std::time::{Duration, Instant};
 
 use harness_core::verdict::Determination;
 use serde::de::DeserializeOwned;
@@ -111,6 +124,73 @@ pub fn write_bytes_atomic(path: &Path, bytes: &[u8]) -> Determination<()> {
     }
 }
 
+/// Bound on waiting for a state lock (a judgment, not a measurement: the
+/// locked window is a file read and one atomic write, so a wait this long
+/// means something is wrong and resolves to `Undetermined`).
+pub const LOCK_BOUND: Duration = Duration::from_secs(30);
+
+/// Run `f` while holding an exclusive advisory lock on `lock_path`.
+///
+/// The lock is `File::try_lock` polled until `bound` has elapsed; the OS
+/// releases it at process end, so a killed process leaves no stale lock.
+/// `Undetermined` when the lock file cannot be opened, the lock is not taken
+/// within `bound`, or `try_lock` fails for another reason; `f` is not run in
+/// that case. The lock is released when `f` returns.
+#[track_caller]
+pub fn locked_update<T>(
+    lock_path: &Path,
+    bound: Duration,
+    f: impl FnOnce() -> Determination<T>,
+) -> Determination<T> {
+    if let Some(parent) = lock_path.parent() {
+        if let Err(e) = std::fs::create_dir_all(parent) {
+            return Determination::undetermined(format!(
+                "cannot create the directory of lock {}: {e}",
+                lock_path.display()
+            ));
+        }
+    }
+    let file = match std::fs::OpenOptions::new()
+        .create(true)
+        .truncate(false)
+        .write(true)
+        .open(lock_path)
+    {
+        Ok(f) => f,
+        Err(e) => {
+            return Determination::undetermined(format!(
+                "cannot open lock {}: {e}",
+                lock_path.display()
+            ))
+        }
+    };
+    let start = Instant::now();
+    loop {
+        match file.try_lock() {
+            Ok(()) => break,
+            Err(std::fs::TryLockError::WouldBlock) => {
+                if start.elapsed() >= bound {
+                    return Determination::undetermined(format!(
+                        "lock {} not taken within {}s (held by another fde process)",
+                        lock_path.display(),
+                        bound.as_secs_f64()
+                    ));
+                }
+                std::thread::sleep(Duration::from_millis(10));
+            }
+            Err(std::fs::TryLockError::Error(e)) => {
+                return Determination::undetermined(format!(
+                    "cannot lock {}: {e}",
+                    lock_path.display()
+                ))
+            }
+        }
+    }
+    let out = f();
+    let _ = file.unlock();
+    out
+}
+
 /// Remove `path`. `Known(())` when it was removed or did not exist; any
 /// other failure is `Undetermined`.
 #[track_caller]
@@ -121,5 +201,179 @@ pub fn remove_if_present(path: &Path) -> Determination<()> {
         Err(e) => {
             Determination::undetermined(format!("cannot remove state file {}: {e}", path.display()))
         }
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::panic)]
+mod tests {
+    // R2: the read-modify-write of a state file is serialized by
+    // `locked_update(lock_path, bound, closure)`; the closure returns a
+    // `Determination<T>` and the helper returns that same `Determination<T>`
+    // (or `Undetermined` when the lock is not taken within `bound`).
+
+    use super::*;
+    use std::sync::atomic::{AtomicBool, Ordering};
+    use std::sync::{Arc, Barrier};
+    use std::time::{Duration, Instant};
+
+    const THREADS: usize = 8;
+
+    fn rmw_append(data: &Path, id: usize) -> Determination<()> {
+        let mut list: Vec<usize> = match read_json::<Vec<usize>>(data) {
+            Determination::Known(Some(l)) => l,
+            Determination::Known(None) => Vec::new(),
+            Determination::Undetermined(why) => {
+                return Determination::undetermined(why.as_str().to_string())
+            }
+        };
+        std::thread::sleep(Duration::from_millis(50));
+        list.push(id);
+        write_json_atomic(data, &list)
+    }
+
+    /// All 8 ids present exactly once; an unparsable or partial file is "no".
+    fn all_ids_survive(data: &Path) -> bool {
+        match read_json::<Vec<usize>>(data) {
+            Determination::Known(Some(mut l)) => {
+                l.sort_unstable();
+                l == (0..THREADS).collect::<Vec<_>>()
+            }
+            _ => false,
+        }
+    }
+
+    fn run_bare(data: &Path) {
+        let barrier = Arc::new(Barrier::new(THREADS));
+        let handles: Vec<_> = (0..THREADS)
+            .map(|i| {
+                let b = barrier.clone();
+                let d = data.to_path_buf();
+                std::thread::spawn(move || {
+                    b.wait();
+                    // The write result is deliberately not asserted: a lost
+                    // update, an Undetermined write and a torn file all count
+                    // as "not all 8 ids survive".
+                    let _ = rmw_append(&d, i);
+                })
+            })
+            .collect();
+        for h in handles {
+            let _ = h.join();
+        }
+    }
+
+    #[test]
+    fn locked_update_serializes_eight_overlapping_writers() {
+        let dir = tempfile::tempdir().unwrap();
+        let data = dir.path().join("list.json");
+        let lock = dir.path().join("list.lock");
+        assert!(matches!(
+            write_json_atomic(&data, &Vec::<usize>::new()),
+            Determination::Known(())
+        ));
+
+        let barrier = Arc::new(Barrier::new(THREADS));
+        let handles: Vec<_> = (0..THREADS)
+            .map(|i| {
+                let b = barrier.clone();
+                let d = data.clone();
+                let l = lock.clone();
+                std::thread::spawn(move || {
+                    b.wait();
+                    locked_update(&l, Duration::from_secs(30), || rmw_append(&d, i))
+                })
+            })
+            .collect();
+        for h in handles {
+            match h.join().expect("worker must not panic") {
+                Determination::Known(()) => {}
+                Determination::Undetermined(why) => {
+                    panic!(
+                        "locked_update must wait its turn, got Undetermined: {}",
+                        why.as_str()
+                    )
+                }
+            }
+        }
+        assert!(
+            all_ids_survive(&data),
+            "every id must be present exactly once under the lock: {}",
+            std::fs::read_to_string(&data).unwrap_or_default()
+        );
+    }
+
+    #[test]
+    fn locked_update_baseline_bare_closure_loses_updates() {
+        // The same closure with no helper: the overlap is real, so at least
+        // one of 5 attempts must end with NOT all 8 ids present. Without this
+        // the passing test above would be vacuous.
+        let mut lost_once = false;
+        for _ in 0..5 {
+            let dir = tempfile::tempdir().unwrap();
+            let data = dir.path().join("list.json");
+            assert!(matches!(
+                write_json_atomic(&data, &Vec::<usize>::new()),
+                Determination::Known(())
+            ));
+            run_bare(&data);
+            if !all_ids_survive(&data) {
+                lost_once = true;
+                break;
+            }
+        }
+        assert!(
+            lost_once,
+            "8 overlapping bare read-modify-writes must lose an update in at least 1 of 5 attempts"
+        );
+    }
+
+    #[test]
+    fn locked_update_bounded_wait_is_undetermined_and_changes_nothing() {
+        let dir = tempfile::tempdir().unwrap();
+        let data = dir.path().join("list.json");
+        let lock = dir.path().join("list.lock");
+        assert!(matches!(
+            write_json_atomic(&data, &vec![7usize]),
+            Determination::Known(())
+        ));
+        let before = std::fs::read(&data).unwrap();
+
+        let holder = std::fs::OpenOptions::new()
+            .create(true)
+            .write(true)
+            .truncate(false)
+            .open(&lock)
+            .unwrap();
+        holder.lock().expect("the test takes the lock first");
+
+        let called = Arc::new(AtomicBool::new(false));
+        let c = called.clone();
+        let d = data.clone();
+        let t0 = Instant::now();
+        let got = locked_update(&lock, Duration::from_millis(200), move || {
+            c.store(true, Ordering::SeqCst);
+            rmw_append(&d, 99)
+        });
+        let elapsed = t0.elapsed();
+
+        assert!(
+            matches!(got, Determination::Undetermined(_)),
+            "a lock not taken within the bound must be Undetermined"
+        );
+        assert!(
+            elapsed < Duration::from_secs(5),
+            "bound must be honoured: {elapsed:?}"
+        );
+        assert!(
+            !called.load(Ordering::SeqCst),
+            "the closure must not run without the lock"
+        );
+        assert_eq!(
+            std::fs::read(&data).unwrap(),
+            before,
+            "data file must be unchanged"
+        );
+        drop(holder);
     }
 }

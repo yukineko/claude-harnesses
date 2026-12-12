@@ -548,6 +548,8 @@ notes = "detect.rs judge() examines only the last prose line; 'A と B のどち
 created_at = 1797099715
 updated_at = 1797099715
 weight = 0.0
+issue_number = 2119
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2119"
 rev = 0
 
 [task.repro]

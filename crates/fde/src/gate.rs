@@ -42,8 +42,10 @@
 //!    exactly `fde forget` / `fde forget WORD` ([`parse_self_forget`]:
 //!    one optional safe word; no chain, redirect, quote, substitution or extra
 //!    argument) is allowed when [`ratify::self_forget_allowed`] is *determined*
-//!    true for the target it names — the call's cwd inside the
-//!    `registered_from` git top-level recorded at `fde begin` or inside the
+//!    true for the target it names — the call's cwd in the same project as
+//!    the `registered_from` git top-level recorded at `fde begin` (inside it,
+//!    or in any worktree of the same git repo: equal canonical git common
+//!    dir; git unable to answer = not the same project) or inside the
 //!    target, and either zero evidence (empty / absent ledger `records` and
 //!    env-runs `runs`) or the final confirmation done (`最終確認: 済`, the
 //!    value `fde report` prints, [`crate::evidence::final_confirmation_done`]:

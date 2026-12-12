@@ -1457,6 +1457,22 @@ pub fn is_expired(target: &ResolvedTarget, state_dir: &Path) -> Determination<bo
     Determination::known(now > at && now - at > UNRATIFIED_TTL.as_secs())
 }
 
+/// Whether `cwd` is in the same project as `from` (the `registered_from`
+/// recorded at `fde begin`). User ruling 2026-12-12: worktrees of the same git
+/// repo are the same project, so the test is repository identity (equal
+/// canonical git common dir), not a path prefix; a `cwd` under `from` also
+/// counts. Git unable to answer for either side (not a repo, git error) is
+/// NOT the same project: the restrictive side, never an allow.
+fn same_project(cwd: &Path, from: &Path) -> bool {
+    if cwd.starts_with(from) {
+        return true;
+    }
+    match (crate::git::common_dir(cwd), crate::git::common_dir(from)) {
+        (Determination::Known(a), Determination::Known(b)) => a == b,
+        _ => false,
+    }
+}
+
 /// The answer of [`self_forget_allowed`] when determined.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum SelfForget {
@@ -1471,7 +1487,9 @@ pub enum SelfForget {
 
 /// Whether the model may run a plain `fde forget` on `target` from `cwd`
 /// (canonical) (N12, extended 2026-12-12): `Known(true)` only when `cwd` is
-/// inside `registered_from` or inside the target root AND either the target
+/// in the same project as `registered_from` (inside it, or in any worktree of
+/// the same git repo — equal canonical git common dir) or inside the target
+/// root AND either the target
 /// has zero evidence (ratified or not), or its final confirmation is done
 /// (`最終確認: 済`, [`crate::evidence::final_confirmation_done`], the same
 /// value `fde report` prints). `OtherProject` / `NotConfirmed(why)` = determined no; `Undetermined` (including a registration
@@ -1499,7 +1517,7 @@ pub fn self_forget_allowed(
     match without_evidence(state_dir, &target.state_key) {
         // Zero evidence: the registering project must be recorded.
         Determination::Known(true) => match from {
-            Some(from) => Determination::known(if cwd.starts_with(from) || in_root {
+            Some(from) => Determination::known(if same_project(cwd, from) || in_root {
                 SelfForget::Allow
             } else {
                 SelfForget::OtherProject
@@ -1514,7 +1532,7 @@ pub fn self_forget_allowed(
         Determination::Known(false) => {
             if !in_root {
                 match from {
-                    Some(from) if !cwd.starts_with(from) => {
+                    Some(from) if !same_project(cwd, from) => {
                         return Determination::known(SelfForget::OtherProject)
                     }
                     Some(_) => {}

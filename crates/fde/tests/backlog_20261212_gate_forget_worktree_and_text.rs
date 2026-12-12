@@ -39,13 +39,10 @@ fn main_tree_of(fx: &deliver_support::Fx) -> PathBuf {
 /// is only reachable from R, the main tree of the same repo, and the gate
 /// answers "another project".
 ///
-/// Option A (asserted here): same git common dir = same project, so R and W
-/// are one project and the 済 route is usable from R.
-/// Option B: keep per-toplevel projects and document that the 済 route needs
-/// cwd inside W (then this test is re-anchored to the deny and the Ask route
-/// is the documented way for a W outside the session's dirs).
+/// Ruled by the user 2026-12-12: 「同じgit repoのworktreeは同じプロジェクト」.
+/// Same git common dir = same project, so R and W are one project and the 済
+/// route is usable from R (this was formerly "Option A" of a needs-ruling item).
 #[test]
-#[ignore = "RED(15fb8900): gate says another project from R for a W-registered target"]
 fn accepted_forget_from_the_main_tree_of_the_same_repo_is_allowed() {
     let fx = done();
     let r = main_tree_of(&fx);

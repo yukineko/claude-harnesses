@@ -7,12 +7,16 @@
 //! {"v":1,"ts":"RFC3339","kind":"gate","name":"blastguard","sub":null,"outcome":"allow","session":"<hash>"}
 //! ```
 //!
-//! A gate that reaches a Deny/Ask verdict adds one more line through
-//! [`record_verdict`] (`"outcome":"deny"|"ask"`, plus `"rule":"<rule id>"` when
-//! a rule id is given; the `rule` key is omitted otherwise). The shared
-//! wrappers ([`record_entry`]) still do NOT observe the verdict: they write
-//! `invoked` / `panic` only, because the gate body prints its own decision.
-//! Allow is never recorded by [`record_verdict`] (callers do not call it).
+//! A verdict-bearing hook writes exactly ONE verdict line per invocation through
+//! [`record_verdict`] / [`record_gate_verdict`] (`"outcome":"allow"|"deny"|
+//! "ask"|"block"`, plus `"rule":"<rule id>"` when a rule id is given; the
+//! `rule` key is omitted otherwise) next to its `invoked` line, allow
+//! included (DoD-C3 R2; the shared wrappers record the allow of a body that
+//! returned without deciding, and the bounded-allow / undetermined-allow of the
+//! panic paths with rules `panic-bounded` / `reentry-undetermined` /
+//! `read-error-bounded`). A hook that entered through [`begin_entry`] also stamps
+//! every line with `"scope"` (DoD-C3 R1): `{"user":"<uid>","repo":"<64 hex>"}`
+//! or the string `"undetermined"`.
 //!
 //! **This module is named `usage_log`, not `usage`**: `crate::usage` is the
 //! pre-existing per-model token aggregation from a transcript.
@@ -27,8 +31,11 @@
 //! spaces, quotes, slashes or newlines, or are long) cannot be written as a
 //! name by type — a short identifier-shaped fragment of one still can; the
 //! type bounds the shape, not the meaning. The session id is written only as
-//! a one-way hash. The bounded token length also keeps every line far below
-//! `PIPE_BUF`, which the single-`write()` append relies on.
+//! a one-way hash. The `scope` is the real UID (numeric, as is) and the repo
+//! as a fixed-length (64 hex) domain-separated SHA-256 of the repo key: no
+//! repo basename and no path is ever written, and main tree and linked
+//! worktrees of one repo share the value. The bounded token length also keeps
+//! every line far below `PIPE_BUF`, which the single-`write()` append relies on.
 //!
 //! # Failure is not success (CLAUDE.md §1/§3)
 //!
@@ -151,7 +158,14 @@ pub const INVALID_NAME: &str = "invalid-name";
 /// recorded as `invalid-name` (not dropped). The session id is read from
 /// `CLAUDE_CODE_SESSION_ID`. Does nothing when [`entry_dir`] is `None`.
 pub fn record_entry(kind: Kind, name: &str, outcome: Outcome) {
-    // Called OUTSIDE the wrappers' panic barriers (before the body runs), so
+    // A deferred `invoked` line (see [`begin_entry`]) is written first so the
+    // file keeps the order invoked -> panic.
+    flush_pending();
+    write_entry(kind, name, outcome);
+}
+
+fn write_entry(kind: Kind, name: &str, outcome: Outcome) {
+    // CalledOUTSIDE the wrappers' panic barriers (before the body runs), so
     // it must not unwind into them: any panic here is caught and reported.
     let caught = std::panic::catch_unwind(|| {
         let Some(dir) = entry_dir() else {
@@ -177,6 +191,218 @@ pub fn record_entry(kind: Kind, name: &str, outcome: Outcome) {
     });
     if caught.is_err() {
         eprintln!("warning: usage_log: recording panicked; this usage record is LOST");
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Per-invocation scope and verdict bookkeeping (DoD-C3 R1/R2).
+//
+// A verdict-bearing hook process enters through [`begin_entry`] (the shared
+// wrappers `run_guarded` / `run_pretooluse_guarded` / `run_posttooluse_guarded`
+// and blastguard's own guard). From then on every line the process writes
+// carries ONE `scope`, resolved once from the payload cwd (reported by
+// [`note_payload_cwd`], which `HookInput::parse` calls) or, when the payload has
+// none, from the process cwd. The `invoked` line is deferred until the cwd is
+// known (first payload parse, first verdict, a panic, or process exit via
+// `atexit`), so it carries the same scope as the rest without reading stdin twice.
+// ---------------------------------------------------------------------------
+
+use std::sync::Mutex;
+
+/// The `scope` value of a usage line.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(untagged)]
+enum ScopeField {
+    /// `{"user":"<uid>","repo":"<64 hex>"}`.
+    Known { user: String, repo: String },
+    /// The fixed string `"undetermined"`: the scope could not be resolved.
+    Undetermined(&'static str),
+}
+
+#[derive(Default)]
+struct EntryState {
+    /// [`begin_entry`] was called: this process writes scoped lines.
+    active: bool,
+    cur: Option<(Kind, String)>,
+    pending_invoked: bool,
+    payload_cwd: Option<PathBuf>,
+    scope: Option<ScopeField>,
+    verdict_recorded: bool,
+}
+
+static ENTRY: Mutex<EntryState> = Mutex::new(EntryState {
+    active: false,
+    cur: None,
+    pending_invoked: false,
+    payload_cwd: None,
+    scope: None,
+    verdict_recorded: false,
+});
+
+fn entry_state() -> std::sync::MutexGuard<'static, EntryState> {
+    ENTRY.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+/// Domain separator for the repo hash, distinct from [`SESSION_HASH_DOMAIN`].
+const REPO_HASH_DOMAIN: &[u8] = b"harness-usage-log/v1/repo\0";
+
+/// One-way, fixed-length (64 hex) hash of a repo key. The key is never written.
+fn repo_hash(repo_key: &str) -> String {
+    use sha2::Digest;
+    let mut h = sha2::Sha256::new();
+    h.update(REPO_HASH_DOMAIN);
+    h.update(repo_key.as_bytes());
+    format!("{:x}", h.finalize())
+}
+
+fn resolve_scope_field(cwd: Option<&Path>) -> ScopeField {
+    let Some(cwd) = cwd else {
+        return ScopeField::Undetermined("undetermined");
+    };
+    match crate::scope::resolve(cwd) {
+        crate::verdict::Determination::Known(s) => ScopeField::Known {
+            user: s.user().as_str().to_string(),
+            repo: repo_hash(s.repo().as_str()),
+        },
+        crate::verdict::Determination::Undetermined(_) => ScopeField::Undetermined("undetermined"),
+    }
+}
+
+/// The scope to stamp on a line, resolving it on first use. `None` when this
+/// process never entered through [`begin_entry`] (no `scope` key is written).
+fn scope_field() -> Option<ScopeField> {
+    let cwd_choice = {
+        let st = entry_state();
+        if !st.active {
+            return None;
+        }
+        if let Some(s) = &st.scope {
+            return Some(s.clone());
+        }
+        st.payload_cwd.clone()
+    };
+    // Resolve outside the lock (it touches the filesystem and may record telemetry).
+    let resolved = match cwd_choice {
+        Some(p) => resolve_scope_field(Some(&p)),
+        None => resolve_scope_field(std::env::current_dir().ok().as_deref()),
+    };
+    let mut st = entry_state();
+    Some(st.scope.get_or_insert(resolved).clone())
+}
+
+/// Enter a verdict-bearing hook: remember its identity and defer the `invoked`
+/// line until the scope can be resolved. Resets any earlier state (one hook
+/// invocation per process).
+pub fn begin_entry(kind: Kind, name: &str) {
+    {
+        let mut st = entry_state();
+        // A payload cwd noted before entry (Stop gates) is kept.
+        let early_cwd = st.payload_cwd.take();
+        *st = EntryState {
+            active: true,
+            cur: Some((kind, name.to_string())),
+            pending_invoked: true,
+            payload_cwd: early_cwd,
+            ..EntryState::default()
+        };
+    }
+    register_exit_flush();
+}
+
+extern "C" fn flush_at_exit() {
+    let _ = std::panic::catch_unwind(flush_pending);
+}
+
+fn register_exit_flush() {
+    static ONCE: std::sync::Once = std::sync::Once::new();
+    ONCE.call_once(|| {
+        // SAFETY: `flush_at_exit` is a plain `extern "C" fn()` that never unwinds.
+        // A failed registration only loses the exit-time safety net: the
+        // deferred line is still written at the first verdict / panic / payload parse.
+        let _ = unsafe { libc::atexit(flush_at_exit) };
+    });
+}
+
+/// Report the payload's `cwd` (empty = the payload had none, so the process
+/// cwd is used). Fixes the scope if it is not fixed yet and writes the deferred
+/// `invoked` line. A no-op outside a process that called [`begin_entry`].
+pub fn note_payload_cwd(cwd: &str) {
+    {
+        let mut st = entry_state();
+        // Kept even before [`begin_entry`]: a Stop gate parses its payload
+        // BEFORE it enters `run_guarded`, and `begin_entry` picks this up.
+        if st.scope.is_none() && st.payload_cwd.is_none() && !cwd.is_empty() {
+            st.payload_cwd = Some(PathBuf::from(cwd));
+        }
+        if !st.active {
+            return;
+        }
+    }
+    flush_pending();
+}
+
+/// [`note_payload_cwd`] for a gate that parses its payload itself: takes the
+/// raw JSON text and reports its top-level string `cwd` ("" when the text is
+/// not JSON, not an object, or has no string `cwd`).
+pub fn note_payload_cwd_from_raw(raw: &str) {
+    let cwd = serde_json::from_str::<serde_json::Value>(raw.trim())
+        .ok()
+        .and_then(|v| v.get("cwd").and_then(|c| c.as_str()).map(str::to_string))
+        .unwrap_or_default();
+    note_payload_cwd(&cwd);
+}
+
+/// Write the deferred `invoked` line, if one is pending.
+fn flush_pending() {
+    let cur = {
+        let mut st = entry_state();
+        if !st.active || !st.pending_invoked {
+            return;
+        }
+        st.pending_invoked = false;
+        st.cur.clone()
+    };
+    if let Some((kind, name)) = cur {
+        write_entry(kind, &name, Outcome::Invoked);
+    }
+}
+
+/// `true` when the caller may write this invocation's verdict line (the first
+/// claim wins); always `true` in a process that did not call [`begin_entry`].
+fn claim_verdict_slot() -> bool {
+    let mut st = entry_state();
+    if !st.active {
+        return true;
+    }
+    !std::mem::replace(&mut st.verdict_recorded, true)
+}
+
+/// Record the verdict of the hook entered with [`begin_entry`] under its own
+/// kind and name. At most one verdict line per invocation: a later call is
+/// ignored. A no-op (`Ok`) outside a [`begin_entry`] process.
+pub fn record_gate_verdict(outcome: Outcome, rule: Option<&str>) -> Result<(), UsageError> {
+    let cur = {
+        let st = entry_state();
+        if !st.active {
+            return Ok(());
+        }
+        st.cur.clone()
+    };
+    match cur {
+        Some((kind, name)) => record_verdict(kind, &name, outcome, rule),
+        None => Ok(()),
+    }
+}
+
+/// [`record_gate_verdict`] for the wrappers, which cannot let a telemetry
+/// failure change the verdict: the error goes to stderr only.
+pub fn record_gate_verdict_or_warn(outcome: Outcome, rule: Option<&str>) {
+    let caught = std::panic::catch_unwind(|| match record_gate_verdict(outcome, rule) {
+        Ok(()) => {}
+        Err(e) => eprintln!("warning: {e}"),
+    });
+    if caught.is_err() {
+        eprintln!("warning: usage_log: recording panicked; this verdict record is LOST");
     }
 }
 
@@ -330,6 +556,12 @@ pub fn record_verdict(
     let Some(dir) = entry_dir() else {
         return Ok(());
     };
+    // Exactly one verdict line per hook invocation (DoD-C3 R2): in a process
+    // that entered through [`begin_entry`] the first verdict wins.
+    if !claim_verdict_slot() {
+        return Ok(());
+    }
+    flush_pending();
     let event = Event {
         kind,
         name: Token::new(name).unwrap_or_else(|_| Token(INVALID_NAME.to_string())),
@@ -383,6 +615,11 @@ struct Line<'a> {
     /// when absent (not `null`), so a rule-less line keeps the 7-key schema.
     #[serde(skip_serializing_if = "Option::is_none")]
     rule: Option<&'a str>,
+    /// (user, repo) scope of a hook invocation (DoD-C3 R1). Present on every
+    /// line written by a process that entered through [`begin_entry`]; OMITTED
+    /// (not `null`) for entry points that never resolve a scope.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    scope: Option<ScopeField>,
 }
 
 /// Serialize `event` at `now` to the single JSON line that would be written
@@ -414,6 +651,7 @@ fn try_to_line_with_rule(
         outcome: event.outcome,
         session: event.session.as_deref().map(session_hash),
         rule: rule.map(Token::as_str),
+        scope: scope_field(),
     };
     serde_json::to_string(&line)
 }

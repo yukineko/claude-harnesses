@@ -193,7 +193,7 @@ fn not_configured(root: &std::path::Path) -> ! {
         config::FILE_NAME,
         root.display()
     );
-    std::process::exit(0);
+    harness_core::gate::run::exit_allow();
 }
 
 /// Built-in give-up budget, used whenever the config is absent from trust
@@ -215,7 +215,7 @@ fn finish(
     let text = match v {
         Verdict::Clean(_) => {
             state::reset(dir, session);
-            std::process::exit(0);
+            harness_core::gate::run::exit_allow();
         }
         Verdict::Violation(r) => format!("webqa: BLOCKED - {}", r.as_str()),
         Verdict::Undetermined(u) => {
@@ -239,8 +239,13 @@ fn finish(
                 )
             })
         );
-        std::process::exit(0);
+        harness_core::gate::run::exit_allow();
     }
+    // DoD-C3 R2: the one verdict line, recorded before the block is printed.
+    harness_core::usage_log::record_gate_verdict_or_warn(
+        harness_core::usage_log::Outcome::Block,
+        None,
+    );
     println!(
         "{}",
         serde_json::json!({

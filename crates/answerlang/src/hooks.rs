@@ -141,10 +141,14 @@ fn inject_body(event: InjectEvent) {
 
 fn emit_message(msg: &str) -> ! {
     println!("{}", json!({ "systemMessage": msg }));
-    std::process::exit(0)
+    harness_core::gate::run::exit_allow()
 }
 
 fn emit_block(reason: &str) -> ! {
+    harness_core::usage_log::record_gate_verdict_or_warn(
+        harness_core::usage_log::Outcome::Block,
+        None,
+    );
     println!("{}", json!({ "decision": "block", "reason": reason }));
     std::process::exit(0)
 }
@@ -235,7 +239,7 @@ pub fn stop() -> ! {
         let last = classify_last_message(&raw);
         stop_body(hook, last)
     });
-    std::process::exit(0)
+    harness_core::gate::run::exit_allow()
 }
 
 /// The Stop payload's `last_assistant_message` field, classified.
@@ -275,7 +279,7 @@ fn stop_body(hook: Option<HookInput>, last: LastMessage) -> ! {
     let loaded = config::load();
     let cfg = &loaded.config;
     if !cfg.enabled || !cfg.enforce {
-        std::process::exit(0)
+        harness_core::gate::run::exit_allow()
     }
     let session = Session::resolve(hook.as_ref());
     if !loaded.present {
@@ -352,7 +356,7 @@ fn stop_body(hook: Option<HookInput>, last: LastMessage) -> ! {
     match measure::judge(&text, lang, cfg.min_share) {
         Outcome::TooShort(_) | Outcome::Clean(_) => {
             clear_marker(session.as_ref());
-            std::process::exit(0)
+            harness_core::gate::run::exit_allow()
         }
         Outcome::Violation { counts, share } => {
             let name = lang.name();

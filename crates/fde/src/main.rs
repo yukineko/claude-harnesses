@@ -322,6 +322,14 @@ fn run_gate() {
             "fde gate: could not record the gate version marker: {e}"
         );
     }
+    // DoD-C3 R2: a violation / undetermined verdict is a deny; record it before
+    // the exit. A clean verdict returns, and the wrapper records the allow.
+    if !matches!(verdict, Verdict::Clean(_)) {
+        harness_core::usage_log::record_gate_verdict_or_warn(
+            harness_core::usage_log::Outcome::Deny,
+            None,
+        );
+    }
     let json = gate::decision_json(&verdict);
     let written = writeln!(std::io::stdout(), "{json}").and_then(|()| std::io::stdout().flush());
     match verdict {

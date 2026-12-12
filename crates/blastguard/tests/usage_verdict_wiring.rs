@@ -1,6 +1,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 //! R2 (harness-wave1): blastguard records its Deny/Ask verdicts to the usage
-//! log (`name="blastguard"`, outcome, non-empty rule); Allow records nothing.
+//! log (`name="blastguard"`, outcome, non-empty rule); Allow records exactly one allow line (superseded by the
+//! ratified spec harness-dodc3 R2: allow is recorded).
 //! The Allow test is paired with a Deny control on the SAME harness, so
 //! "no line" cannot be a harness that never records.
 
@@ -73,7 +74,7 @@ fn rm_rf_root_records_a_blastguard_deny_line_with_a_rule() {
 }
 
 #[test]
-fn ls_records_no_verdict_line_while_rm_rf_root_does_on_the_same_harness() {
+fn ls_records_one_allow_verdict_line_and_rm_rf_root_one_deny_on_the_same_harness() {
     let tmp = tempfile::tempdir().unwrap();
     // Control: same harness, a Deny input DOES record a verdict line.
     let control = run(tmp.path(), &tmp.path().join("usage"), "rm -rf /");
@@ -82,10 +83,18 @@ fn ls_records_no_verdict_line_while_rm_rf_root_does_on_the_same_harness() {
         1,
         "control: deny must be recorded in this harness: {control:?}"
     );
-    // Allow input into a fresh usage dir: no deny/ask verdict line.
+    // Allow input into a fresh usage dir: exactly one allow verdict line
+    // (spec harness-dodc3 R2: allow is recorded) and no deny/ask line.
     let lines = run(tmp.path(), &tmp.path().join("usage2"), "ls");
-    assert!(
-        lines.is_empty(),
-        "Allow must not be recorded as a verdict: {lines:?}"
-    );
+    let verdicts: Vec<_> = lines
+        .iter()
+        .filter(|v| {
+            matches!(
+                v["outcome"].as_str(),
+                Some("allow" | "deny" | "ask" | "block")
+            )
+        })
+        .collect();
+    assert_eq!(verdicts.len(), 1, "allow: one verdict line: {lines:?}");
+    assert_eq!(verdicts[0]["outcome"], "allow", "{lines:?}");
 }

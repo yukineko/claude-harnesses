@@ -181,6 +181,17 @@ fn review_command() -> ! {
     })
 }
 
+/// Exit 0 = allow the stop. `review_run` never returns, so the wrapper cannot
+/// record its allow: this does (DoD-C3 R2; one verdict line per call, a block
+/// already recorded by `emit_stop_block` wins).
+fn allow_exit() -> ! {
+    harness_core::usage_log::record_gate_verdict_or_warn(
+        harness_core::usage_log::Outcome::Allow,
+        None,
+    );
+    std::process::exit(0);
+}
+
 fn review_run(hook: Option<HookInput>, interactive: bool) -> ! {
     let __start = std::time::Instant::now();
     let input = hook.unwrap_or_default();
@@ -191,7 +202,7 @@ fn review_run(hook: Option<HookInput>, interactive: bool) -> ! {
             eprintln!("reviewgate: disabled (REVIEWGATE_DISABLE)");
         }
         harness_core::hook_latency::record("reviewgate", "", __start.elapsed().as_millis() as u64);
-        std::process::exit(0);
+        allow_exit();
     }
 
     let cfg = Config::load(&root);
@@ -207,7 +218,7 @@ fn review_run(hook: Option<HookInput>, interactive: bool) -> ! {
             eprintln!("reviewgate: disabled in config");
         }
         harness_core::hook_latency::record("reviewgate", "", __start.elapsed().as_millis() as u64);
-        std::process::exit(0);
+        allow_exit();
     }
 
     // `mode = "off"` (also the built-in default when NO config file exists):
@@ -222,7 +233,7 @@ fn review_run(hook: Option<HookInput>, interactive: bool) -> ! {
             eprintln!("reviewgate: mode = off (no review configured)");
         }
         harness_core::hook_latency::record("reviewgate", "", __start.elapsed().as_millis() as u64);
-        std::process::exit(0);
+        allow_exit();
     }
 
     let session = input.session_key();
@@ -241,7 +252,7 @@ fn review_run(hook: Option<HookInput>, interactive: bool) -> ! {
             &session,
             __start.elapsed().as_millis() as u64,
         );
-        std::process::exit(0);
+        allow_exit();
     }
 
     // A value we read but cannot interpret (unknown `mode`, backlog 7d56f1e3)
@@ -264,7 +275,7 @@ fn review_run(hook: Option<HookInput>, interactive: bool) -> ! {
             std::process::exit(1);
         }
         harness_core::repeat::emit_stop_block("reviewgate", &reason);
-        std::process::exit(0);
+        allow_exit();
     }
 
     // A project reviewgate.toml exists but the root is untrusted: its settings
@@ -286,7 +297,7 @@ fn review_run(hook: Option<HookInput>, interactive: bool) -> ! {
             std::process::exit(1);
         }
         harness_core::repeat::emit_stop_block("reviewgate", &reason);
-        std::process::exit(0);
+        allow_exit();
     }
 
     let prior = state::load(&cfg.state_dir, &session);
@@ -341,7 +352,7 @@ fn review_run(hook: Option<HookInput>, interactive: bool) -> ! {
                 &session,
                 __start.elapsed().as_millis() as u64,
             );
-            std::process::exit(0);
+            allow_exit();
         }
         Decision::Block {
             reason,
@@ -377,7 +388,7 @@ fn review_run(hook: Option<HookInput>, interactive: bool) -> ! {
                 &session,
                 __start.elapsed().as_millis() as u64,
             );
-            std::process::exit(0);
+            allow_exit();
         }
     }
 }

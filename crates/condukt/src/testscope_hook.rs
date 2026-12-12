@@ -18,6 +18,11 @@ pub(crate) fn run_testscope() {
     // An unreadable payload is undetermined: which command is about to run is
     // unknown, so deny (CLAUDE.md §3).
     let deny = |reason: String| {
+        // DoD-C3 R2: the one verdict line, recorded before the deny is printed.
+        harness_core::usage_log::record_gate_verdict_or_warn(
+            harness_core::usage_log::Outcome::Deny,
+            None,
+        );
         let out = serde_json::json!({
             "hookSpecificOutput": {
                 "hookEventName": "PreToolUse",
@@ -88,6 +93,10 @@ pub(crate) fn run_testscope() {
         testscope::Decision::Allow => {}
         testscope::Decision::Deny(reason) => deny(reason),
         testscope::Decision::Ask(reason) => {
+            harness_core::usage_log::record_gate_verdict_or_warn(
+                harness_core::usage_log::Outcome::Ask,
+                None,
+            );
             let out = serde_json::json!({
                 "hookSpecificOutput": {
                     "hookEventName": "PreToolUse",
@@ -98,6 +107,17 @@ pub(crate) fn run_testscope() {
             println!("{out}");
         }
     }
+}
+
+/// Print an editgate PostToolUse block line, recording it first as this
+/// invocation's one verdict line (spec harness-dodc3 R2; the wrapper records
+/// the allow of a body that returns without blocking).
+pub(crate) fn print_block_line(line: &str) {
+    harness_core::usage_log::record_gate_verdict_or_warn(
+        harness_core::usage_log::Outcome::Block,
+        None,
+    );
+    println!("{line}");
 }
 
 /// Print a `systemMessage` (the PostToolUse channel that never blocks).

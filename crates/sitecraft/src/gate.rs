@@ -1384,6 +1384,12 @@ fn finish(v: &Verdict, budget: (u32, i64), state: Option<&Path>, session: &str) 
 }
 
 fn print_block(reason: &str) {
+    // DoD-C3 R2: the one verdict line, recorded before the block is printed
+    // (`run_guarded` records the allow of a body that returns without blocking).
+    harness_core::usage_log::record_gate_verdict_or_warn(
+        harness_core::usage_log::Outcome::Block,
+        None,
+    );
     println!(
         "{}",
         serde_json::json!({ "decision": "block", "reason": reason })

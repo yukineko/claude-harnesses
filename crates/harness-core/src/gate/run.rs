@@ -337,11 +337,13 @@ pub fn run_guarded<R, F: FnOnce() -> R>(
     stop_hook_active: bool,
     body: F,
 ) -> R {
-    use crate::usage_log::{record_entry, Kind, Outcome};
-    // Usage telemetry (S1-U2): entry + panic only. The verdict is printed by
-    // the body itself and is not observed here; nothing below depends on the
-    // record (it never panics and never writes stdout).
-    record_entry(Kind::Gate, name, Outcome::Invoked);
+    use crate::usage_log::{begin_entry, record_entry, record_gate_verdict_or_warn, Kind, Outcome};
+    // Usage telemetry: the `invoked` line is deferred until the payload cwd is
+    // known (`begin_entry`). A body that decides records its own verdict
+    // (`record_gate_verdict`); one that returns without deciding is an allow;
+    // a panic is resolved in `panic_exit`. Nothing below depends on the records
+    // (they never panic and never write stdout).
+    begin_entry(Kind::Gate, name);
     // Interactive runs have no session to key a streak on and never allow, so
     // the marker is only touched in hook mode.
     let marker = (!interactive).then(|| PanicMarker::locate(name));
@@ -350,7 +352,10 @@ pub fn run_guarded<R, F: FnOnce() -> R>(
     let prev = take_prev(&marker);
     let record = || record_marker(&marker);
     match guard(interactive, stop_hook_active, prev, record, body) {
-        Ok(value) => value,
+        Ok(value) => {
+            record_gate_verdict_or_warn(Outcome::Allow, None);
+            value
+        }
         Err(action) => {
             record_entry(Kind::Gate, name, Outcome::Panic);
             if action == PanicAction::BoundedAllow {
@@ -366,6 +371,16 @@ pub fn run_guarded<R, F: FnOnce() -> R>(
             panic_exit(name, action, None)
         }
     }
+}
+
+/// Exit 0 = allow, for a [`run_guarded`] body that ends by exiting instead of
+/// returning (so the wrapper never sees it return). Records the allow as the
+/// invocation's one verdict line — a block already recorded (e.g. by
+/// `repeat::emit_stop_block`) wins — and exits. The exit does not depend on the
+/// record.
+pub fn exit_allow() -> ! {
+    crate::usage_log::record_gate_verdict_or_warn(crate::usage_log::Outcome::Allow, None);
+    std::process::exit(0)
 }
 
 /// Read-and-clear the previous-stop panic state from a located marker (see
@@ -424,6 +439,10 @@ pub fn read_stop_payload_guarded(
         Ok(p) => return p,
         Err(e) => e,
     };
+    // The payload is unreadable: no payload cwd, so the scope is the process
+    // cwd's. Enter now so this path writes its `invoked` line (DoD-C3 F1).
+    crate::usage_log::begin_entry(crate::usage_log::Kind::Gate, name);
+    crate::usage_log::note_payload_cwd("");
     let marker = (!interactive).then(|| PanicMarker::locate(name));
     let prev = match &marker {
         Some(Determination::Known(m)) => m.take_state(),
@@ -517,6 +536,31 @@ fn panic_log_dir() -> PathBuf {
 /// Carry out a [`PanicAction`]: emit the appropriate diagnostic/decision and
 /// exit. Split from [`run_guarded`] so the policy (in [`guard`]) stays pure.
 fn panic_exit(name: &str, action: PanicAction, cause: Option<&str>) -> ! {
+    // DoD-C3 R2: the crash resolution is this invocation's one verdict line
+    // (`cause` is Some only on the stdin-read-error path). An interactive run
+    // has no stop decision and records none. The exit does not depend on it.
+    {
+        use crate::usage_log::{record_gate_verdict_or_warn, Outcome};
+        let read_error = cause.is_some();
+        match &action {
+            PanicAction::InteractiveError => {}
+            PanicAction::FailClosedBlock => record_gate_verdict_or_warn(
+                Outcome::Block,
+                Some(if read_error { "read-error" } else { "panic" }),
+            ),
+            PanicAction::BoundedAllow => record_gate_verdict_or_warn(
+                Outcome::Allow,
+                Some(if read_error {
+                    "read-error-bounded"
+                } else {
+                    "panic-bounded"
+                }),
+            ),
+            PanicAction::UndeterminedAllow(_) => {
+                record_gate_verdict_or_warn(Outcome::Allow, Some("reentry-undetermined"))
+            }
+        }
+    }
     match action {
         PanicAction::InteractiveError => {
             eprintln!(

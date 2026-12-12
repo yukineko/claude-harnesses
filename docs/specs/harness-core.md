@@ -37,6 +37,15 @@
   （caller cwd ごとに store が黙って分裂するのを防ぐ）。
 - **fail-soft ロード** — `store::load_json`／`lessons::load`／`discovery::load`／`spans::load_from`／`retrieval::load` は
   欠落ファイルで空/既定、malformed 行はスキップし panic しない（hook から呼ばれ得るため load-bearing）。
+- **`std::thread::scope` の worker は `catch_unwind` で包む**（旧 memory `thread-scope-reraises-panic` から移管、2026-12-13。
+  2026-07-02 検証）— `thread::scope` はスコープを閉じるとき、手動で `.join()` していないスレッドの panic を**再送出**する。
+  よって worker 1 つの panic が、スコープ後に「欠けた/None のスロットを失敗として畳む」はずのコードの手前で
+  `scope(...)` を突き抜ける。ロックを持たない panic worker は兄弟の `Mutex` を poison しなかったが、それでもスコープ全体を
+  倒した（poison からの復旧は誤った故障モードへの対策）。fallible／外部作業をする scoped worker の本体は
+  `std::panic::catch_unwind(AssertUnwindSafe(|| …))` で包み、`Err` なら失敗を記録してスコープ後の集計で失敗として畳む
+  （手本: specguard `agent.rs::run_shards`）。ゲートでは失敗を制限側の verdict へ畳む（CLAUDE.md §3）。`panic = "unwind"` が前提
+  （上の不変条件。`abort` では `catch_unwind` は NO-OP）。[未機械化] 計画: ゲート crate の `thread::scope` の spawn 本体に
+  `catch_unwind` が無いものを落とす pre-commit ラチェット（現状は無い）。
 
 ## 振る舞い（プラグインが消費する public API 面）
 

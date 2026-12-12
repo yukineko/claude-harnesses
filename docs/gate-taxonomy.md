@@ -512,6 +512,86 @@ canary運用上の要求であり、block/advisory の違いに関わらず全cr
 判断は変えない（区別が必要なのは「読み手がこの集合の中身を誤解しないため」のドキュメント上の
 distinctionであり、rollout運用のcanary要求を緩めるものではない）。
 
+## fail-open レビューの実測チェックリスト（旧 memory から移管 — 2026-12-13）
+
+機械的な被覆は `scripts/check-fail-open.py:209`（`.githooks/pre-commit:229` で配線）で、**構文上のイディオムしか
+捕まえない**。以下はそれが捕まえないもの（2026-07〜11 の実測）。
+
+1. **消去は呼び出し側（と本体の中）で起きる。** 正しい `-> Result`/`Determination` シグネチャは証拠にならない。
+   2026-07-23 実測: シグネチャは正しいモジュールが、呼び出し側の `.unwrap_or_default()` を通じて live な fail-open を
+   出荷した。別の関数は `Determination` を正しく返しながら本体内で消去していた（読めない mtime への
+   `.unwrap_or(false)`）。シグネチャ監査はまさにこれらのモジュールを clean と採点する。罠: 呼び出し側の
+   `let Ok(x) = f() else { return <制限側> }` で `f` が IO 失敗に `Ok(empty)` を返すと else アームは発火しえず、
+   **死んだ fail-closed 処理は無いより悪い**（レビュアーの確信を買ってしまう）。3 パスで見る: (1) シグネチャ、
+   (2) 呼び出し側が同じ文で結果を消去していないか、(3) 本体が内部で消去していないか。呼び出し側が `Err` を
+   扱うなら callee が実際に `Err` を作れるか確認する。**undetermined 経路を最初に読む**（docstring が嘘をつくのは
+   まさにそこ）。確認は読むのではなく故障注入（`chmod 000`、空の `PATH`）で。
+2. **終了コード（二層ランナー）。** 「出力ファイルが存在する」「stdout が空」から採点し終了コードを無視する形が
+   再発する（修正済み: `scripts/mutation-gate.sh` `b418b786`、precommit-audit `git.rs` `0d338c7d`）。終了コードは
+   ログだけでなく**判定に**使う。ただし非 0 を一律 fail にしない（`git grep -l` の exit 1＝一致なし、
+   `git diff --no-index` の exit 1＝差分あり、`rev-parse --show-toplevel` 非 0＝repo でない、は正当な答え）:
+   spawn 失敗は Err、それ以外は終了コードを分類する二層ランナー。実行前に古い出力を消し、死んだ run が古い成果物で
+   採点されないようにする。ツール失敗の終了は advisory / SessionEnd のようにブロックコードを 0 にするモードでも
+   非 0。多数の呼び出し側にまたがるエラーは、共有 ctx の内部可変ラッチで最後に 1 回だけ表面化させる。
+3. **転送アーム（forwarding arm）の kill rate はゼロになりうる。** N 個の read から `Determination::Undetermined` を
+   転送する関数は、型の変更だけでは N-1 個について何も証明しない。1 つのアームを
+   `Determination::Undetermined(_) => {}` に戻してもコンパイルが通り、その read は修正前の「黙って空」へ戻る。
+   実測 2026-08-06、propguard `9a2eb9f0`（`crates/propguard/src/git.rs`、4 つの read: `git diff`、`git diff --cached`、
+   untracked `ls-files`、untracked ファイル本体）: #1/#2 は各 2-3 テストが kill、#3（`git.rs:273`）は **kill ゼロ**
+   （97 テスト全部 green）、#4 は修正と一緒に書かれ RED を観測されていないテストでだけ kill。罠 2 つ:
+   `Determination` を assert するテストは修正前のシグネチャではコンパイルできず RED を観測できない（RED-first の
+   オラクルは観測可能な verdict ＝ ALLOW/BLOCK の層に置く）。アンチ・バキュイティ対照が docstring の主張と別の
+   経路を守っていることがある（propguard の `a_genuinely_clean_repo_still_allows` は `diff_text` を呼ばず、
+   clean ツリーは `no-code-changes` で早期 return するのに、doc は clean⇒Undetermined を捕まえると書いていた）。
+   **各転送アームを個別に mutate し、どのテストが死ぬか記録する。kill ゼロのアームは covered ではなく UNVERIFIED。**
+   「故障は clean と読まれてはならない」テストには、RED 時点で green を確認した健全入力の対照を組にする。
+   [未機械化] 変更された Undetermined アームごとに `scripts/check-fail-open-mutation.py` を pre-push で回す（今は
+   pre-commit にも無い。下の 5. の削除修正に依存）。
+4. **ゲート crate の修正は鏡像を開けたまま残す。** 対称なペアの片側だけを直して双子を開けたままにする事例が
+   繰り返され、Continuous-Audit のラウンドはそのせいで収束しなかった（CA-* round 2026W29b、specguard
+   `05df9b2`/`02b80c6`、prose fix `b61d68b4`）。双子の形: 逆の極性・丸め方向 / 同じ const テーブルの別の軸 /
+   同じ構文の別の綴り（`&>` と `>&file`）/ より細かい粒度（checker 単位でなく property 単位）/ 同じ sanitize ブロック内の
+   兄弟フィールド（片方だけ clamp）/ **別ファイル・別バイナリ**にある同じ共有状態の兄弟 writer（別の場所の無ロック
+   mutator、別 bin の同じ `read_dir`+`.flatten()` の握りつぶし）/ メッセージ修正のすべての出力面（モデル向け・記録向け・
+   人間向け）。修正するとき、**その修正の双子**を同じ変更内で grep する（crate 全体の握りつぶしイディオム、ストアの全 reader
+   と writer）。範囲は手元の変更に限る（監査スイープの免罪符ではない）。双子が既に安全なら、変更を発明せず RED になり
+   うる回帰テストで固定する。
+5. **diff の取得元 == スキャン対象の内容。** 事件: `check-prompt-injection.py` が作業ツリーをスキャンしながら「追加行」を
+   `git diff --cached` から取っていた。攻撃者は payload だけを stage し隣の防御マーカーを unstaged のままにした。
+   スキャナは両行を見て、マーカーは「既存」と数えられ、ヒットが抑止され、payload は green のゲートで commit された。
+   修正（merge `142bbeef`）: `git diff HEAD -U0`。作業ツリーを読む（`read_bytes`、`open(path)`）なら `git diff HEAD`、
+   stage 済み blob を読む（`git show :path`）なら `--cached`。**両者の隙間がエクスプロイト。** `--cached` は HEAD 無しの
+   ケースも隠す（新規 repo では空ツリーに対して成功するが `git diff HEAD` は 128）。「判定不能」（`(set(), False)`）と
+   「追加なし」（`(set(), True)`）を区別し、サブプロセスの失敗を「追加行なし」へ潰さない。
+6. **パッチスクリプトのプレースホルダ破損。** 単一文字のプレースホルダは、その文字の他の出現もすべて書き換える。
+   `"$REPO/crates/..."` が `scripts/rebuild-plugins.sh` で `"$>EPO/crates/..."` になり、`bash -n` は通り、スクリプトは
+   exit 0 のまま、41 個の `.deployed-from.json` が `harness_core_version: "unknown"` を記録するところだった（書き手自身の
+   fail-closed フォールバックが壊れた書き手を隠した）。読み戻しだけが捕まえた。対策: 周囲のコードに現れない
+   プレースホルダ（`__GT__` 等）を使う。(1) パッチ後の領域を読み戻す（`bash -n` やアンカー数チェックを信じない）、
+   (2) フィールドの有無でなく書かれた**値**を assert する（"non-empty" は `"unknown"` でも通る）。回帰テスト:
+   `scripts/tests/provenance-core-version.sh`（実スクリプトのテキストから関数を抽出する — 再実装は同じタイポを
+   持って自分と一致してしまうため）。注: このときの回避策だった「記号を分割したパッチスクリプト」は、
+   FP は許可できない（`claude-md-rationale.md` A.1）ので今は受け入れられない。
+7. **mutation は「構文を削除」する。無効化しない。到達しないコードはゴミ。** kill rate の測定では mutant は対象構文を
+   **削除**し、その場で無力化（`if false; then …; fi`、`if false {`、コメントアウト、早期 `return`）しない。
+   「diff が小さい」は理由にならない。ユーザー 2026-08: 「diffが最小でもdead codeがあるなら、それは負債」、2026-11-07
+   裁定: 「絶対に処理されないコードはプログラムとコンパイラのゴミ」— 到達しえないコードは無効化された分岐として
+   残さず削除する（mutant でも修正でも実作業でも）。2 つの形は常に同じ挙動とは限らない（2026-08-11 の
+   `crates/backlog/bin/backlog` では一致、どちらも 3 passed / 1 failed）— 仮定せず確認する。手順: ブロックを削除して
+   スイートを回し、`git checkout HEAD -- <path>` で戻し、`git status` が空であることを確認する。「修正は kill される」の
+   測定には必ず逆方向（アンチ・バキュイティ対照だけを壊してそれ単独で赤になること）を組にする。
+   [未機械化] `scripts/check-fail-open-mutation.py:154` は今も `if false {` で mutate している — 構文削除へ直す
+   （RED: `if false {` は生き残るが削除は kill される fixture）。
+
+## テキストとコードの区別は parser で行う（ユーザー 2026-11-08）
+
+blastguard が、文字列やコメントにしか現れない危険コマンドを何度も誤検知したことへの裁定:
+「LLMではなくきちんとparserなりで区別してから処理する」（「何度目なのかというほど見た」）。**理由**: 正規表現と行
+ヒューリスティクスは不活性なテキストをコマンドと読み続け、LLM の判断は決定的でない。よって修正は本物の parse。
+**設計**: 判定の前にその言語自身でプログラムを tokenize / parse する（例: tree-sitter-python や AST）。判定するのは
+実行シンク（`subprocess.*`、`os.system`、`exec` 等）に届く値だけ。parse に失敗する、またはシンクの引数が解決できない
+なら結果は制限側（Ask/Deny、§3）。
+
 ## 関連ドキュメント
 
 - [GLOSSARY.md](GLOSSARY.md) — 用語・クレート早見表

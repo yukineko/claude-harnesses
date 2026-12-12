@@ -94,6 +94,19 @@ allowed-tools: Task, Bash, Read, Write, Edit, Grep, Glob, AskUserQuestion
    記録の HEAD が結果の属する tree を表さなくなり、CMD が自分で修正をコミットして来歴規則を満たせてしまうため)。
    比較は CMD の前後 2 点だけなので、途中で HEAD を動かして元に戻す CMD は検出されない。そういう CMD を使わない。
 
+## 並列実行の規則(fde-parallel)
+
+並列に実行できる資源と作業があるときは、実行する。互いに依存しない要件を習慣で 1 件ずつ逐次に回すのは、安全な既定ではなく
+run の欠陥である(「そのほうが簡単」「今までそうしてきた」は理由にならない)。逐次にしてよい理由は次の 3 つだけ:
+(1) parallelguard が呼び出しを拒否した(マシンが高負荷。推測ではなく guard の答えに従う)、
+(2) condukt の衝突解析が、計画されたファイルの重なりを示した(重なる要件は別の worktree で並行させるか、直列にする)、
+(3) その要件が他の要件の結果を必要としている。
+
+どの要件が今すぐ並列にできるかは `fde run next` の `parallel` が示す(`parallel.red` = RED を取れる要件、`parallel.green` = GREEN を取れる要件)。
+`phase` は見出し(最小の phase)にすぎず、`phase` だけを見て 1 件ずつ進めない。fde は要件間の依存を知らない:
+依存のある要件を同じバッチに入れるかどうかは、spec を読んだあなたが決める。fde は agent を起動しない。起動するのはあなた。
+`fde evidence` の台帳と `fde run classify` の連続失敗の記録は排他ロックで守られているので、複数の記録を同時に走らせてよい。
+
 ## (a) 把握 — 仕様を推定する
 
 1. target のコード・README・テストを Read / Grep / Glob で読む(この段階では何も変更しない)。
@@ -231,6 +244,19 @@ verdict を state dir に `ratify-verdict.json` として複製する。`fde sta
 
 ## (c) RED — 要件ごとに失敗するテストを作る
 
+**並列に回す。** まず `fde run next` を読み、`parallel.red` に並んだ要件を 1 つのバッチとして扱う。
+要件ごとにテスト agent を 1 体ずつ、**同じメッセージ**で起動する(Task を 1 つずつ別のメッセージで呼ばず、まとめて発行する)。
+各 agent は自分の要件のテストだけを書き、`fde evidence` は実行しない。**全員が終わる**まで待ち、テストが target root に揃ってから、
+独立な要件の `fde evidence red` を要件ごとに別の Bash 呼び出しとして、また**同じメッセージ**で発行する(同時に走ってよい)。
+ある要件が他の要件の RED を待つ必要はない。`parallel.red` が空になるまでバッチを繰り返す(バッチごとに `fde run next` を読み直す)。
+ただし `tdd red` / `tdd oracle` は 1 つずつ実行する(tdd が並行呼び出しで安全かは未確認。安全でないと主張するのではなく、未確認の制限として扱う)。
+
+**バッチの境界(誰も target root を動かさない)。** 最初の `fde evidence` を発行してから最後の CMD が戻るまでの間、
+オーケストレータも worker もテスト agent も、target root で commit・merge・checkout・reset・編集をしない(誰もしない)。
+(c) のテスト agent が書き込むのは RED バッチを発行する前だけで、(d) の実装者が編集する場所は自分の condukt worktree であり target root ではない。
+CMD の実行中に HEAD が変わると `fde evidence` は exit 2 で何も記録しないので(不変条件 6)、バッチ中の 1 回の commit が他の要件の記録まで無効にする。
+拒否された記録は回避せず、バッチが終わってから取り直す。
+
 各 `[[requirement]]` について:
 
 1. **テスト agent**(Task で起動、実装はさせない)に、`acceptance` を突くテストを target 内に書かせる。
@@ -264,6 +290,18 @@ verdict を state dir に `ratify-verdict.json` として複製する。`fde sta
    (PASS → RED → GREEN は完了)。
 
 ## (d) fix — 実装を委譲する
+
+**並列に回す。** `fde run next` の `parallel.green` に並んだ要件を 1 つのバッチとして扱い、要件ごとに別の実装者
+(テスト agent とは別の agent。不変条件 5)を割り当てる。計画されたファイルが重なる、または不明な要件は、それぞれの worktree
+(condukt が作る別の worktree)で実装する。condukt の解析でファイルが互いに素と示された要件だけが 1 つの worktree を共有してよい。
+実装者は同時に走らせる。各要件の修正は target root に統合して**コミット**してから GREEN を記録する(従来の規則のまま)。
+バッチの修正をすべて統合してコミットしてから、独立な要件の `fde evidence green` を要件ごとに別の Bash 呼び出しとして
+**同じメッセージ**で発行し、全 CMD が戻るまで target root を誰も動かさない((c) の「バッチの境界」)。
+バッチごとに `fde run next` を読み直し、`parallel` の 2 つのキーがどちらも空になるまで繰り返す。
+`tdd green` / `tdd oracle` は 1 つずつ実行する。
+
+**`parallel` が空でも納品可能とは限らない。** 空は「今バッチにできる要件が無い」だけを意味する。dirty な tree で取った GREEN は
+コミット後に取り直す必要があり、これは `parallel` に現れない。報告の前に `fde report` を見て `dirty` が無いことを確かめる。
 
 1. 実装は `condukt` / `condukt-loop` に委譲し、target の worktree で行う。**テスト agent とは別の agent** にする。
    証跡の `CMD` に使うテストは、自分で `fde evidence red|green|pass` を実行してはならない(入れ子の sandbox-exec は

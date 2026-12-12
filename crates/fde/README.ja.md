@@ -176,6 +176,18 @@ fde は agent を起動しない(仮定 A5)。phase / class / action を出す�
 `fde: cmd-output-begin` / `fde: cmd-output-end` で囲み、全行を `fde: | ` 前置きで stderr に転送する。CMD が
 `fde: harness: x` のような行を出しても `fde: | fde: harness: x` になるので、fde 自身の信号と区別される。
 
+#### `parallel`(並列に回せる要件)
+
+`fde run next` の JSON は `phase`(最小の phase。見出し)・`requirements` に加えて `parallel` を持つ。
+`parallel` は `{"red": [...], "green": [...]}` の 2 つのキーで、`red` は今 RED を取れる要件 ID、`green` は今 GREEN を取れる要件 ID
+(どちらも spec の宣言順)。orchestrator はこの 2 つを「同時に起動してよい一覧」として読む。fde は agent を起動しない。
+判定できなかったとき(未批准・ledger が読めない等)は `parallel` キー自体を出さない(空配列にしない: 空は「バッチにできる要件なし」と読まれるため)。
+`parallel` が空でも納品可能とは限らない(dirty な GREEN は取り直しが要る。`fde report` で確認する)。fde は要件間の依存を知らない。
+
+複数の `fde evidence` / `fde run classify` を同時に走らせてよいよう、state dir の `evidence.lock`(台帳の読み-更新-書き)と
+`classify-streak.lock`(連続失敗の記録)を排他ロック(flock)で守る。ロックは CMD の実行中ではなく記録の更新だけを囲むので、CMD 自体は並行に走る。
+ロックは最大 30 秒の有界待ちで、取れなければ判定不能(exit 2)になり何も記録しない。
+
 ## gate(PreToolUse)
 
 `hooks/hooks.json` で matcher `Bash|Edit|Write|MultiEdit|NotebookEdit` に `fde gate` を登録する。

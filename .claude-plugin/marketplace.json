@@ -1199,7 +1199,7 @@
     {
       "name": "answerlang",
       "description": "Keeps answers and conclusions in the user's language: injects the target language and blocks a Stop whose final answer, or an AskUserQuestion whose questions, are in another script.",
-      "version": "0.1.7",
+      "version": "0.1.8",
       "category": "quality",
       "keywords": [
         "hooks",

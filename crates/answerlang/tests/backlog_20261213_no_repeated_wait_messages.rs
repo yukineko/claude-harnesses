@@ -37,7 +37,7 @@ fn controls_first_stop_and_changed_text_are_clean() {
 }
 
 #[test]
-#[ignore = "RED: identical repeated Stop final text must block"]
+#[ignore = "RED(7c3d1d3f): identical repeated Stop final text must block"]
 fn identical_consecutive_final_text_is_blocked() {
     let env = ja_env();
     let t1 = env.answer_transcript("t1.jsonl", &ja(120));

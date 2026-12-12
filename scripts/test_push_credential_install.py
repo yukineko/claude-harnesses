@@ -136,14 +136,17 @@ class CheckBasics(Base):
     def test_after_applying_printed_commands_exit0(self):
         p = self.e.printed()
         self.assertEqual(p.returncode, 0, out_of(p))
-        cmds = [ln for ln in p.stdout.splitlines() if ln.startswith("git config --global")]
+        cmds = [ln for ln in p.stdout.splitlines() if " config --local " in ln]
         self.assertEqual(len(cmds), 6, p.stdout)
-        m = re.search(r"!(\S+) git-credential -- osxkeychain", p.stdout)
+        self.assertNotIn("--global", p.stdout)
+        m = re.search(r"!(\S+) -- osxkeychain", p.stdout)
         self.assertIsNotNone(m, p.stdout)
-        fde = Path(m.group(1))
-        self.assertTrue(str(fde).startswith(str(self.e.home)),
-                        "printed fde path is not under the temp HOME: %s" % fde)
-        self.e.launcher(under=fde.parent.parent)
+        res = Path(m.group(1))
+        self.assertTrue(str(res).startswith(str(self.e.home)),
+                        "printed resolver path is not under the temp HOME: %s" % res)
+        res.parent.mkdir(parents=True, exist_ok=True)
+        res.write_text("#!/bin/sh\nexit 0\n")
+        os.chmod(str(res), 0o755)
         for c in cmds:
             argv = shlex.split(c)
             subprocess.run(argv, env=self.e.env(), check=True, capture_output=True,

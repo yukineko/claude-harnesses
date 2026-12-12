@@ -4,12 +4,15 @@
     push-credential-install.py --print
     push-credential-install.py --check [--remote-url URL] [--repo DIR]
 
-This script NEVER writes git config. `--print` prints the exact commands a
-human runs with `!` to route the one gated URL through `fde git-credential`.
-The helper path is the ROLLED-OUT plugin cache bin for the current fde version
-(`~/.claude/plugins/cache/yukineko/fde/<version>/bin/fde`, never a cargo
-`target/` path). The version directory changes on every fde rollout, so the
-printed commands must be re-run after each rollout.
+This script NEVER writes git config. `--print [--repo DIR]` prints the exact
+commands a human runs with `!`: a one-time install of the version-independent
+resolver scripts/fde-credential to ~/.local/share/fde/fde-credential, then
+`git -C <repo> config --local ...` lines (repo-local, never --global; the repo
+is --repo or the cwd's git top-level) routing the one gated URL through it.
+The resolver reads the installed fde path from installed_plugins.json at run
+time, so the printed commands need NOT be re-run after an fde version bump,
+autoUpdate or rollout GC (b8735dfd). `--check` still also accepts the legacy
+version-pinned `fde git-credential` form.
 
 `--check` computes the effective credential-helper list the way git's
 credential.c does: it runs `/usr/bin/git config --show-origin --get-regexp
@@ -38,6 +41,7 @@ from urllib.parse import urlsplit
 GATED_URL = "https://github.com/yukineko/claude-harnesses.git"
 GIT = "/usr/bin/git"
 HELPER_RE = re.compile(r"^!(/\S+) git-credential -- osxkeychain$")
+RESOLVER_RE = re.compile(r"^!(/\S+/fde-credential) -- osxkeychain$")
 MARKER = b"FDE_TEST_GRANT_HOME"
 MARKETPLACE = "yukineko"
 
@@ -61,18 +65,32 @@ def fde_version():
 
 
 def helper_path():
-    home = os.path.expanduser("~")
-    return os.path.join(home, ".claude", "plugins", "cache", MARKETPLACE,
-                        "fde", fde_version(), "bin", "fde")
+    """The stable, version-free resolver install location (b8735dfd)."""
+    return os.path.join(os.path.expanduser("~"), ".local", "share", "fde", "fde-credential")
 
 
-def print_commands(url):
+def toplevel(repo):
+    """The git top-level of `repo` (or cwd). Undetermined, never a global fallback."""
+    cmd = [GIT] + (["-C", repo] if repo else []) + ["rev-parse", "--show-toplevel"]
+    try:
+        r = subprocess.run(cmd, capture_output=True, text=True)
+    except OSError as e:
+        raise Undetermined("cannot run git: %s" % e)
+    if r.returncode != 0 or not r.stdout.strip():
+        raise Undetermined("not inside a git repository (%s): %s"
+                           % (repo or os.getcwd(), r.stderr.strip()))
+    return r.stdout.strip()
+
+
+def print_commands(url, repo=None):
+    top = toplevel(repo)
     helper = helper_path()
-    if re.search(r'[\s"$`\\]', helper):
-        helper_arg = shlex.quote("!%s git-credential -- osxkeychain" % helper)
-    else:
-        helper_arg = '"!%s git-credential -- osxkeychain"' % helper
-    pre = "git config --global"
+    src = os.path.join(default_repo(), "scripts", "fde-credential")
+    helper_val = "!%s -- osxkeychain" % helper
+    helper_arg = shlex.quote(helper_val) if re.search(r'[\s"$`\\]', helper) else '"%s"' % helper_val
+    print("mkdir -p %s" % shlex.quote(os.path.dirname(helper)))
+    print("install -m 755 %s %s" % (shlex.quote(src), shlex.quote(helper)))
+    pre = "git -C %s config --local" % shlex.quote(top)
     spellings = [url]
     if url.endswith(".git"):
         # git matches the URL-scoped section textually: the .git-less spelling
@@ -184,6 +202,14 @@ def scan_builds(fde):
 
 
 def check_helper(helper):
+    rm = RESOLVER_RE.match(helper)
+    if rm:
+        res = rm.group(1)
+        if "target" in res.split("/"):
+            raise Undetermined("the helper path %s is under a cargo target/ directory" % res)
+        if not (os.path.isfile(res) and os.access(res, os.X_OK)):
+            raise Undetermined("the resolver %s is missing or not executable" % res)
+        return
     m = HELPER_RE.match(helper)
     if not m:
         raise Undetermined("the helper %r is not '!<absolute fde path> "
@@ -213,7 +239,7 @@ def run_check(url, repo):
         print("push-credential-install: git cwd = %s" % repo)
         entries = read_entries(repo)
         helpers, use_http = effective(entries, url)
-        if helpers != [h for h in helpers if HELPER_RE.match(h)] or len(helpers) != 1:
+        if helpers != [h for h in helpers if HELPER_RE.match(h) or RESOLVER_RE.match(h)] or len(helpers) != 1:
             raise Undetermined("effective helper list for %s is %r, expected exactly "
                                "[our fde helper] (not installed, extra helper, or "
                                "reset missing/ordered before a later helper)"
@@ -250,7 +276,7 @@ def main(argv):
         i += 1
     if mode == "--print":
         try:
-            return print_commands(url)
+            return print_commands(url, repo)
         except (Undetermined, OSError) as e:
             sys.stderr.write("push-credential-install: cannot print: %s\n" % e)
             return 1

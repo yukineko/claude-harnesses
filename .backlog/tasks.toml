@@ -678,3 +678,32 @@ scripts/test_rollout_keeps_credential_helper_bin.py:114: AssertionError
 =========================== short test summary info ============================
 FAILED scripts/test_rollout_keeps_credential_helper_bin.py::CredentialHelperHold::test_gc_keeps_fde_dir_referenced_by_global_credential_helper
 ============================== 1 failed in 0.30s ==============================='''
+
+[[task]]
+id = "071cc2c6"
+title = "blastguard: heredoc/stdin script fail-open regressed on main (5 attack cases Allow, fp_string_git Deny)"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "blastguard",
+    "fail-open",
+    "p1",
+]
+touched_files = []
+status = "pending"
+notes = "Observed 2026-12-13 on main b91b2f343+: heredoc_script_failopen_red_20261108 fails (attacks_are_not_allow at :728, fp_cases_stay_allow at :749). Attack cases returning Allow: stdin_x_dunder_class_subclasses, stdin_x_unicode_ident, stdin_x_nfkc_ident, stdin_x_plumbum, h_rs_build_rs. Previously done (28 mentions in tasks.done.toml). Suspect: mission filter KEEP downgrade (main.rs:285, mission.rs)."
+created_at = 1797110277
+updated_at = 1797110277
+weight = 0.0
+rev = 0
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p blastguard --test heredoc_script_failopen_red_20261108"
+rev = "264ea9cac47039de3e1b650d91963107275ee039"
+observed_at = 1797110277
+detail = """
+exit 101:   Compiling blastguard v0.2.1640 (/Users/yuki/src/.harness-worktrees/bg-failopen/crates/blastguard)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 31.94s
+     Running tests/heredoc_script_failopen_red_20261108.rs (target/debug/deps/heredoc_script_failopen_red_20261108-746d78ee9528282a)
+error: test failed, to rerun pass `-p blastguard --test heredoc_script_failopen_red_20261108`"""

@@ -76,6 +76,19 @@ fn write_verdict(dir: &Path, sha: &str) -> PathBuf {
 
 fn push_grant(fx: &Fx, home: &Path, verdict: &Path, ow_path: &str) -> Output {
     let sha = fx.head();
+    // Fixture setup only (no assertion): R2 requires a configured remote and a
+    // remote-tracking ref that the pushed sha fast-forwards (here: equal).
+    for args in [
+        vec!["config", "remote.origin.url", URL],
+        vec!["update-ref", "refs/remotes/origin/main", sha.as_str()],
+    ] {
+        let st = std::process::Command::new("git")
+            .args(&args)
+            .current_dir(&fx.root)
+            .status()
+            .unwrap();
+        assert!(st.success(), "fixture git {args:?}");
+    }
     fx.run(
         &fx.root,
         &[

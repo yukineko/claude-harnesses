@@ -118,3 +118,29 @@ exit 101: fde v0.1.113 (/Users/yuki/src/.harness-worktrees/fde-backlog-1212/crat
     Finished `test` profile [unoptimized + debuginfo] target(s) in 0.50s
      Running tests/backlog_20261212_gate_forget_worktree_and_text.rs (target/debug/deps/backlog_20261212_gate_forget_worktree_and_text-a046bbde0d667038)
 error: test failed, to rerun pass `-p fde --test backlog_20261212_gate_forget_worktree_and_text`"""
+
+[[task]]
+id = "ce2260d7"
+title = "fde gate false positive: 'fde forget' inside heredoc body or quoted string denied as invocation"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = ["p2"]
+touched_files = []
+status = "pending"
+notes = ""
+created_at = 1797065684
+updated_at = 1797065684
+weight = 0.0
+rev = 0
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p fde --test backlog_20261212_gate_forget_worktree_and_text fde_forget_inside"
+rev = "7426e28e80396faf12b02ceb3717f456c10d0a8c"
+observed_at = 1797065684
+detail = """
+exit 101: 0 passed; 1 failed; 0 ignored; 0 measured; 1 filtered out; finished in 0.62s
+
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.06s
+     Running tests/backlog_20261212_gate_forget_worktree_and_text.rs (target/debug/deps/backlog_20261212_gate_forget_worktree_and_text-a046bbde0d667038)
+error: test failed, to rerun pass `-p fde --test backlog_20261212_gate_forget_worktree_and_text`"""

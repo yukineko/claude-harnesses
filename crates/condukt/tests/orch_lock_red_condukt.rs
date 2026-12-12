@@ -219,7 +219,6 @@ fn tip_on_main(f: &Fixture) -> bool {
 }
 
 #[test]
-#[ignore = "RED(orch-lock): condukt worktree merge does not take the shared integration lock, so it does not wait for a holder"]
 fn l1_merge_waits_for_lock_holder_then_succeeds() {
     let f = setup();
     let mut holder = hold_lock(&f.repo);
@@ -256,7 +255,6 @@ fn l1_merge_waits_for_lock_holder_then_succeeds() {
 }
 
 #[test]
-#[ignore = "RED(orch-lock): condukt worktree merge never takes the shared lock file (L3: lock must be held, in the shared file, during the merge)"]
 fn l3_condukt_holds_the_shared_lock_file_during_the_merge() {
     let f = setup();
     // Diverge main so the real merge is a merge COMMIT and fires the hook.
@@ -295,7 +293,6 @@ fn l3_condukt_holds_the_shared_lock_file_during_the_merge() {
 }
 
 #[test]
-#[ignore = "RED(orch-lock): no bounded integration-lock timeout in condukt worktree merge; must fail closed with a clear message"]
 fn l4_merge_fails_closed_when_lock_not_acquired_within_timeout() {
     let f = setup();
     let mut holder = hold_lock(&f.repo);
@@ -317,7 +314,6 @@ fn l4_merge_fails_closed_when_lock_not_acquired_within_timeout() {
 }
 
 #[test]
-#[ignore = "RED(orch-lock): MERGE_HEAD with no lock holder must be refused untouched, with the integration-lock explanation"]
 fn l4_merge_refuses_orphan_merge_head_when_no_lock_holder() {
     let f = setup();
     // Crashed integrator: a conflicting merge left in progress, no lock file.

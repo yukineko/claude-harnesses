@@ -245,7 +245,6 @@ fn foreign_conflicting_merge(e: &Env) {
 }
 
 #[test]
-#[ignore = "RED(orch-lock): backlog add errors on a foreign MERGE_HEAD instead of waiting for the integration lock"]
 fn l2_add_waits_for_lock_holder_to_finish_its_merge_then_succeeds() {
     let e = setup("l2", true);
     foreign_conflicting_merge(&e);
@@ -281,7 +280,6 @@ fn l2_add_waits_for_lock_holder_to_finish_its_merge_then_succeeds() {
 }
 
 #[test]
-#[ignore = "RED(orch-lock): backlog add does not take the shared integration lock (L3: holding it must block add)"]
 fn l3_add_blocks_while_shared_lock_is_held() {
     let e = setup("l3", true);
     let mut holder = hold_lock(&e.primary);
@@ -311,7 +309,6 @@ fn l3_add_blocks_while_shared_lock_is_held() {
 }
 
 #[test]
-#[ignore = "RED(orch-lock): no bounded integration-lock timeout; add must fail closed with a clear message"]
 fn l4_add_fails_closed_when_lock_not_acquired_within_timeout() {
     let e = setup("l4a", true);
     let mut holder = hold_lock(&e.primary);
@@ -340,7 +337,6 @@ fn l4_add_fails_closed_when_lock_not_acquired_within_timeout() {
 }
 
 #[test]
-#[ignore = "RED(orch-lock): MERGE_HEAD with no lock holder must be refused untouched, with the integration-lock explanation"]
 fn l4_add_refuses_orphan_merge_head_when_no_lock_holder() {
     let e = setup("l4b", true);
     foreign_conflicting_merge(&e);

@@ -175,6 +175,36 @@ def _item_level(masked: str, pos: int) -> bool:
     return all(stack)
 
 
+def has_test_template(masked: str) -> bool:
+    """True when some `macro_rules!` body in `masked` contains a `#[test]`; an
+    unclosable body counts as True (cannot determine -> the stricter route)."""
+    for m in _DEF_RE.finditer(masked):
+        cl = _close(masked, m.end() - 1)
+        if cl is None or _TEST_ATTR_RE.search(masked[m.end():cl]):
+            return True
+    return False
+
+
+def split_macro_renames(pairs: list, read_old) -> list:
+    """A rename `(old, new)` whose SOURCE is a macro-template test file is judged
+    as delete(old) + add(new): git pairs a similar replacement with the deleted
+    file as a rename, which the ordinary scan can only call Undetermined (any
+    rename of such a file already is). Split, the route's every condition then
+    applies to `new` (top-level tests/*.rs, all names, item level, no cfg/ignore);
+    a rename that fails them stays Undetermined. Only a file whose `macro_rules!`
+    TEMPLATE BODY holds a `#[test]` is split (a helper macro beside plain tests,
+    or a `#[cfg(test)] mod`, is an ordinary rename). `read_old(path)` is the
+    comment/string-masked base source or None."""
+    out = []
+    for old, new in pairs:
+        src = read_old(old) if old and new and old != new and old.endswith(".rs") else None
+        if src and has_test_template(src):
+            out += [(old, None), (None, new)]
+        else:
+            out.append((old, new))
+    return out
+
+
 def crate_tests_dir(path: str):
     """`crates/<c>/tests/` prefix of `path`, or None."""
     parts = path.split("/")

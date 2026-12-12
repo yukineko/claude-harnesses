@@ -163,6 +163,8 @@ notes = "RED tests: crates/askroute/tests/backlog_20261212_f8_prose_question_not
 created_at = 1797070795
 updated_at = 1797070795
 weight = 0.0
+issue_number = 2105
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2105"
 rev = 0
 
 [task.repro]

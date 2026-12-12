@@ -16,7 +16,12 @@
 //! waits: the push runs in a detached `drain --push-only` (own process group,
 //! holds `drain.lock`, 30 min cap) and a pending rollout in a detached
 //! `drain --rollout-only`. A failed background push leaves the requests
-//! `pending` with the failure recorded in `result`.
+//! `pending` with the failure recorded in `result` and a `push-backoff.json`
+//! (failed HEAD + `failed_at`) written in the group dir; the hook does not
+//! spawn another push while HEAD is unchanged and
+//! `SESSION_MASTER_PUSH_RETRY_SECS` (default 1800, clamped [60, 86400]) has not
+//! elapsed (reply `push.backoff`). An unreadable record or HEAD means no spawn.
+//! The CLI `drain` ignores the backoff; a successful push clears it.
 //! Every completed item carries `outcome` / `result` so the requester sees it
 //! (`results`, prompt hook).
 
@@ -35,6 +40,9 @@ use std::time::{Duration, Instant};
 const PUSH_TIMEOUT_BG: Duration = Duration::from_secs(1800);
 const PUSH_TIMEOUT_CLI: Duration = Duration::from_secs(300);
 const ROLLOUT_TIMEOUT: Duration = Duration::from_secs(1800);
+/// The hook timeout is 60s; the wait for the detached push must stay below it.
+const PUSH_BUDGET_MAX_MS: u64 = 50_000;
+const BACKOFF_FILE: &str = "push-backoff.json";
 const DEFAULT_ROLLOUT: &str = "scripts/rollout-plugins.sh";
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -236,6 +244,7 @@ fn record_failure(cwd: &Path, ids: &[String], why: &str) -> Result<(), String> {
 /// Push phase. Returns a JSON fragment describing what happened.
 fn push_phase(
     cwd: &Path,
+    group_key: &str,
     main: &Path,
     ids: &[String],
     limit: Duration,
@@ -250,9 +259,24 @@ fn push_phase(
             return Ok(json!({"items": ids.len(), "pushed": false, "deferred": why}))
         }
     };
-    let head = git_out(main, &["rev-parse", "HEAD"])?;
-    let remote = git_out(main, &["rev-parse", &format!("origin/{branch}")])?;
+    let head = match git_out(main, &["rev-parse", "HEAD"]) {
+        Ok(h) => h,
+        Err(e) => {
+            let why = format!("push 前の rev-parse HEAD が失敗（判定不能。push していない）: {e}");
+            return fail_push(cwd, group_key, ids, &why, keep_pending, "");
+        }
+    };
+    let remote = match git_out(main, &["rev-parse", &format!("origin/{branch}")]) {
+        Ok(r) => r,
+        Err(e) => {
+            let why = format!(
+                "push 前の rev-parse origin/{branch} が失敗（判定不能。push していない）: {e}"
+            );
+            return fail_push(cwd, group_key, ids, &why, keep_pending, &head);
+        }
+    };
     if head == remote {
+        clear_backoff(group_key)?;
         complete(cwd, ids, "ok", "nothing to push (main == origin/main)")?;
         return Ok(json!({"items": ids.len(), "pushed": false, "nothing_to_push": true}));
     }
@@ -262,6 +286,7 @@ fn push_phase(
         .env("GIT_TERMINAL_PROMPT", "0");
     let out = run_bounded(c, limit)?;
     if out.ok {
+        clear_backoff(group_key)?;
         complete(
             cwd,
             ids,
@@ -278,13 +303,103 @@ fn push_phase(
         } else {
             format!("git push が失敗: {}", tail(&out.text))
         };
-        if keep_pending {
-            record_failure(cwd, ids, &why)?;
-        } else {
-            complete(cwd, ids, "failed", &why)?;
-        }
-        Ok(json!({"items": ids.len(), "pushed": false, "failed": why}))
+        fail_push(cwd, group_key, ids, &why, keep_pending, &head)
     }
+}
+
+/// A push attempt failed (or could not be attempted): record the reason on
+/// the items and write the backoff record (failed HEAD + failed_at).
+fn fail_push(
+    cwd: &Path,
+    group_key: &str,
+    ids: &[String],
+    why: &str,
+    keep_pending: bool,
+    head: &str,
+) -> Result<Value, String> {
+    if keep_pending {
+        record_failure(cwd, ids, why)?;
+    } else {
+        complete(cwd, ids, "failed", why)?;
+    }
+    write_backoff(group_key, head)?;
+    Ok(json!({"items": ids.len(), "pushed": false, "failed": why}))
+}
+
+/// Backoff record: `{"head": <sha or "" when unknown>, "failed_at": <unix s>}`
+/// in the group dir. Missing = no backoff.
+fn backoff_path(group_key: &str) -> Result<PathBuf, String> {
+    state::lock_path(group_key, BACKOFF_FILE)
+}
+
+fn write_backoff(group_key: &str, head: &str) -> Result<(), String> {
+    let p = backoff_path(group_key)?;
+    let rec = json!({"head": head, "failed_at": config::now()?});
+    let tmp = p.with_extension(format!("tmp{}", std::process::id()));
+    std::fs::write(&tmp, rec.to_string())
+        .map_err(|e| format!("backoff record を書けない ({}: {e})", tmp.display()))?;
+    std::fs::rename(&tmp, &p)
+        .map_err(|e| format!("backoff record を置けない ({}: {e})", p.display()))
+}
+
+fn clear_backoff(group_key: &str) -> Result<(), String> {
+    let p = backoff_path(group_key)?;
+    match std::fs::remove_file(&p) {
+        Ok(()) => Ok(()),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
+        Err(e) => Err(format!("backoff record を消せない ({}: {e})", p.display())),
+    }
+}
+
+/// `Ok(None)`: push allowed. `Ok(Some(reason))`: back off (HEAD unchanged and
+/// inside the window, or the state cannot be determined: restrictive).
+fn backoff_reason(group_key: &str, main: &Path) -> Result<Option<String>, String> {
+    let p = backoff_path(group_key)?;
+    let raw = match std::fs::read_to_string(&p) {
+        Ok(r) => r,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        Err(e) => {
+            return Ok(Some(format!(
+                "判定不能: backoff record を読めない ({}: {e})。push は起動しない",
+                p.display()
+            )))
+        }
+    };
+    let rec: Value = match serde_json::from_str(&raw) {
+        Ok(v) => v,
+        Err(e) => {
+            return Ok(Some(format!(
+                "判定不能: backoff record が壊れている ({}: {e})。push は起動しない",
+                p.display()
+            )))
+        }
+    };
+    let (Some(failed_head), Some(failed_at)) = (rec["head"].as_str(), rec["failed_at"].as_i64())
+    else {
+        return Ok(Some(format!(
+            "判定不能: backoff record の形式が不正 ({})。push は起動しない",
+            p.display()
+        )));
+    };
+    let head = match git_out(main, &["rev-parse", "HEAD"]) {
+        Ok(h) => h,
+        Err(e) => {
+            return Ok(Some(format!(
+                "判定不能: main の HEAD を取れない ({e})。push は起動しない"
+            )))
+        }
+    };
+    if !failed_head.is_empty() && failed_head != head {
+        return Ok(None);
+    }
+    let window = config::push_retry_secs();
+    let elapsed = config::now()? - failed_at;
+    if elapsed >= window {
+        return Ok(None);
+    }
+    Ok(Some(format!(
+        "前回の push が失敗（{elapsed}s 前、HEAD 同一）。{window}s 経つか main に新しい commit が入るまで再試行しない"
+    )))
 }
 
 fn rollout_command(main: &Path) -> Command {
@@ -347,7 +462,7 @@ fn push_budget() -> Duration {
     std::env::var("SESSION_MASTER_PUSH_BUDGET_MS")
         .ok()
         .and_then(|v| v.trim().parse::<u64>().ok())
-        .map(Duration::from_millis)
+        .map(|ms| Duration::from_millis(ms.min(PUSH_BUDGET_MAX_MS)))
         .unwrap_or(Duration::from_secs(25))
 }
 
@@ -443,7 +558,14 @@ pub fn drain(session: &str, cwd: &Path, mode: Mode) -> Result<Reply, String> {
         match state::try_lock(&lock_file)? {
             None => push_res = json!({"items": push.len(), "busy": true}),
             Some(lock) => {
-                if mode == Mode::Hook {
+                let backoff = if mode == Mode::Hook {
+                    backoff_reason(&group_key, &main)?
+                } else {
+                    None
+                };
+                if let Some(why) = backoff {
+                    push_res = json!({"items": push.len(), "backoff": why});
+                } else if mode == Mode::Hook {
                     // Release before spawning: the child takes the lock itself.
                     drop(lock);
                     let mut child = spawn_push(session, cwd)?;
@@ -469,7 +591,7 @@ pub fn drain(session: &str, cwd: &Path, mode: Mode) -> Result<Reply, String> {
                     } else {
                         PUSH_TIMEOUT_CLI
                     };
-                    push_res = push_phase(cwd, &main, &push, limit, bg)?;
+                    push_res = push_phase(cwd, &group_key, &main, &push, limit, bg)?;
                 }
             }
         }

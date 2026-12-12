@@ -52,6 +52,24 @@ pub fn ttl_secs() -> i64 {
     }
 }
 
+pub const PUSH_RETRY_DEFAULT: i64 = 1800;
+pub const PUSH_RETRY_MIN: i64 = 60;
+pub const PUSH_RETRY_MAX: i64 = 86_400;
+
+/// Window (seconds) during which a failed push is not retried by the hook
+/// while main's HEAD is unchanged. `SESSION_MASTER_PUSH_RETRY_SECS`, clamped
+/// to `[PUSH_RETRY_MIN, PUSH_RETRY_MAX]` (a floor, so a tiny value cannot
+/// turn the backoff off). Unparsable → default.
+pub fn push_retry_secs() -> i64 {
+    match std::env::var("SESSION_MASTER_PUSH_RETRY_SECS") {
+        Ok(v) => match v.trim().parse::<i64>() {
+            Ok(n) => n.clamp(PUSH_RETRY_MIN, PUSH_RETRY_MAX),
+            Err(_) => PUSH_RETRY_DEFAULT,
+        },
+        Err(_) => PUSH_RETRY_DEFAULT,
+    }
+}
+
 /// Branch names treated as "main" (comma separated). Empty / unset → `main`.
 pub fn main_branches() -> Vec<String> {
     // Unset (or non-UTF-8) falls back to the documented default `main`.

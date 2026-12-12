@@ -631,6 +631,8 @@ notes = "Spec limitation A5 of fde harness-stopwork. Must not be a fragile wordi
 created_at = 1797106688
 updated_at = 1797106688
 weight = 0.0
+issue_number = 2123
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2123"
 rev = 0
 
 [task.repro]

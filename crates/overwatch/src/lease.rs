@@ -83,6 +83,138 @@ fn glob_prefix(g: &str) -> &str {
     g[..end].trim_end_matches('/')
 }
 
+/// Split a `--scope` CSV on top-level commas only: commas inside `{...}` brace
+/// globs (`crates/{a,b}`) stay part of the entry. Entries are trimmed; empty
+/// ones dropped.
+pub fn split_scope_csv(s: &str) -> Vec<String> {
+    let mut out = Vec::new();
+    let mut depth = 0usize;
+    let mut cur = String::new();
+    for c in s.chars() {
+        match c {
+            '{' => depth += 1,
+            '}' => depth = depth.saturating_sub(1),
+            ',' if depth == 0 => {
+                out.push(std::mem::take(&mut cur));
+                continue;
+            }
+            _ => {}
+        }
+        cur.push(c);
+    }
+    out.push(cur);
+    out.into_iter()
+        .map(|p| p.trim().to_string())
+        .filter(|p| !p.is_empty())
+        .collect()
+}
+
+/// Upper bound on brace-expansion alternatives; beyond it the scope is treated
+/// as not normalizable (undeterminable -> restrictive).
+const MAX_BRACE_ALTERNATIVES: usize = 64;
+
+/// Expand `{a,b}` brace globs (nested allowed) into alternatives.
+fn expand_braces(s: &str) -> Result<Vec<String>, String> {
+    let Some(open) = s.find(['{', '}']) else {
+        return Ok(vec![s.to_string()]);
+    };
+    if s.as_bytes()[open] == b'}' {
+        return Err(format!("unbalanced '}}' in {s:?}"));
+    }
+    let mut depth = 0usize;
+    let mut close = None;
+    let mut commas = Vec::new();
+    for (i, c) in s.char_indices().skip_while(|(i, _)| *i < open) {
+        match c {
+            '{' => depth += 1,
+            '}' => {
+                depth -= 1;
+                if depth == 0 {
+                    close = Some(i);
+                    break;
+                }
+            }
+            ',' if depth == 1 => commas.push(i),
+            _ => {}
+        }
+    }
+    let close = close.ok_or_else(|| format!("unbalanced '{{' in {s:?}"))?;
+    let (pre, post) = (&s[..open], &s[close + 1..]);
+    let mut bounds = vec![open];
+    bounds.extend(commas);
+    bounds.push(close);
+    let mut out = Vec::new();
+    for w in bounds.windows(2) {
+        let alt = &s[w[0] + 1..w[1]];
+        out.extend(expand_braces(&format!("{pre}{alt}{post}"))?);
+        if out.len() > MAX_BRACE_ALTERNATIVES {
+            return Err(format!("too many brace alternatives in {s:?}"));
+        }
+    }
+    Ok(out)
+}
+
+fn has_glob_meta(seg: &str) -> bool {
+    seg.contains(['*', '?', '['])
+}
+
+/// Lexically normalize one declared scope entry against the repo root:
+/// brace-expand, make absolute paths inside `roots` repo-relative, strip `./`,
+/// collapse `.`/`..`. Err (with the reason) when it escapes the repo or cannot
+/// be normalized with certainty.
+fn normalize_scope(raw: &str, roots: &[std::path::PathBuf]) -> Result<Vec<String>, String> {
+    let mut out = Vec::new();
+    for alt in expand_braces(raw.trim())? {
+        let mut rel = alt.as_str();
+        let stripped;
+        if alt.starts_with('/') {
+            let p = std::path::Path::new(&alt);
+            let Some(r) = roots.iter().find_map(|root| p.strip_prefix(root).ok()) else {
+                return Err(format!("absolute path {alt:?} is outside the repo"));
+            };
+            stripped = r.to_string_lossy().into_owned();
+            rel = &stripped;
+        }
+        let mut segs: Vec<&str> = Vec::new();
+        for seg in rel.split('/') {
+            match seg {
+                "" | "." => {}
+                ".." => match segs.pop() {
+                    None => return Err(format!("{alt:?} escapes the repo root")),
+                    Some(p) if has_glob_meta(p) => {
+                        return Err(format!("{alt:?} has '..' after a glob segment"))
+                    }
+                    Some(_) => {}
+                },
+                s => segs.push(s),
+            }
+        }
+        out.push(if segs.is_empty() {
+            "**".to_string() // the repo root itself covers everything
+        } else {
+            segs.join("/")
+        });
+    }
+    out.dedup();
+    Ok(out)
+}
+
+/// Normalize a whole declared scope list; the first failure aborts.
+fn normalize_scopes(scope: &[String], cwd: &std::path::Path) -> Result<Vec<String>, String> {
+    let root = harness_core::projkey::repo_root(cwd);
+    let mut roots = vec![root.clone()];
+    if let Ok(c) = root.canonicalize() {
+        if c != root {
+            roots.push(c);
+        }
+    }
+    let mut out = Vec::new();
+    for s in scope {
+        out.extend(normalize_scope(s, &roots)?);
+    }
+    Ok(out)
+}
+
 /// Path-boundary-aware relation: true when `a` and `b` are the same path, or one
 /// is an ancestor directory of the other. Avoids false matches like `src/foo`
 /// vs `src/foobar` (checks that the boundary is a `/`).
@@ -185,6 +317,17 @@ pub fn begin(
         }
     };
 
+    // Normalize the declared scope (./, ., .., absolute-in-repo, brace globs)
+    // so overlap is compared on one canonical spelling and the lease stores it.
+    // A scope that escapes the repo or cannot be normalized with certainty is
+    // undeterminable -> refuse (CLAUDE.md section 3), never compare raw text.
+    let scope = match normalize_scopes(&scope, &cwd) {
+        Ok(s) => s,
+        Err(why) => anyhow::bail!(
+            "overwatch begin: scope could not be normalized ({why}); no lease was claimed (undetermined)"
+        ),
+    };
+
     // Load and reap stale leases
     let mut leases = store::load_leases(&cwd)?;
     store::reap_stale_recorded(&cwd, &mut leases, now)?;
@@ -220,7 +363,10 @@ pub fn begin(
     let scope_declared = !scope.is_empty();
     {
         for l in leases.values().filter(|l| l.key != key) {
-            match scopes_overlap(&scope, &l.scope) {
+            // Peer scopes recorded before normalization existed: normalize
+            // best-effort, else compare the raw text (never drop the peer).
+            let peer_scope = normalize_scopes(&l.scope, &cwd).unwrap_or_else(|_| l.scope.clone());
+            match scopes_overlap(&scope, &peer_scope) {
                 harness_core::verdict::Determination::Known(true) => {
                     // Scopes overlap
                     scope_overlap.push(json!({ "key": l.key, "title": l.title, "scope": l.scope }));

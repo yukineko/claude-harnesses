@@ -147,25 +147,21 @@ fn assert_allowed(scope: &str) {
 }
 
 #[test]
-#[ignore = "RED(orch-overlap-norm): leading ./ not stripped; ./crates/a vs crates/a is not seen as overlap"]
 fn norm_dot_slash_prefix_refused() {
     assert_refused_overlap("./crates/a");
 }
 
 #[test]
-#[ignore = "RED(orch-overlap-norm): inner ./ segment not collapsed"]
 fn norm_inner_dot_segment_refused() {
     assert_refused_overlap("crates/./a");
 }
 
 #[test]
-#[ignore = "RED(orch-overlap-norm): .. segment not resolved"]
 fn norm_dotdot_segment_refused() {
     assert_refused_overlap("crates/b/../a");
 }
 
 #[test]
-#[ignore = "RED(orch-overlap-norm): absolute path inside the repo not made repo-relative"]
 fn norm_absolute_path_inside_repo_refused() {
     let sb = seeded();
     let abs = sb.proj.join("crates/a");
@@ -189,19 +185,16 @@ fn norm_absolute_path_inside_repo_refused() {
 }
 
 #[test]
-#[ignore = "RED(orch-overlap-norm): brace glob crates/{a,b} not expanded"]
 fn norm_brace_glob_refused() {
     assert_refused_overlap("crates/{a,b}");
 }
 
 #[test]
-#[ignore = "RED(orch-overlap-norm): ../outside escapes the repo; undeterminable must be refused"]
 fn norm_escaping_dotdot_scope_refused_as_unnormalizable() {
     assert_refused_unnormalizable("../outside");
 }
 
 #[test]
-#[ignore = "RED(orch-overlap-norm): absolute path outside the repo; undeterminable must be refused"]
 fn norm_absolute_path_outside_repo_refused_as_unnormalizable() {
     assert_refused_unnormalizable("/etc/outside");
 }

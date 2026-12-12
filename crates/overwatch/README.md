@@ -95,6 +95,8 @@ overwatch begin --key "hypothesis-v2.3" --title "cache the router table" \
   --done-criteria "all fugu-router tests green, no clippy warnings"
 ```
 
+Declared scopes are normalized before overlap comparison and stored in that form: `./` and `.` segments are stripped, `..` is collapsed lexically, absolute paths inside the repo become repo-relative, and simple brace globs (`crates/{a,b}`) are expanded (commas inside braces do not split `--scope`). A scope that escapes the repo (`../outside`, an absolute path outside it) or cannot be normalized with certainty is undeterminable, so `begin` is refused (non-zero, no lease) with a "could not be normalized" message.
+
 On a successful `begin` (exit 0) an advisory JSON summary is printed to stdout:
 
 ```json

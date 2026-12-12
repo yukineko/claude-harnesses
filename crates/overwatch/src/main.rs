@@ -651,13 +651,7 @@ fn main() -> Result<()> {
             // Split the comma-separated scope into non-empty trimmed globs.
             let scope: Vec<String> = scope
                 .as_deref()
-                .map(|s| {
-                    s.split(',')
-                        .map(str::trim)
-                        .filter(|p| !p.is_empty())
-                        .map(str::to_string)
-                        .collect()
-                })
+                .map(lease::split_scope_csv)
                 .unwrap_or_default();
             lease::begin(
                 &key,

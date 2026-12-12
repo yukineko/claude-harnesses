@@ -220,6 +220,8 @@ notes = "reap arm does remove_file after the liveness probe without re-checking 
 created_at = 1797082135
 updated_at = 1797082135
 weight = 0.0
+issue_number = 2107
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2107"
 rev = 0
 
 [task.repro]

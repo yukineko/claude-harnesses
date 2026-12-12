@@ -645,3 +645,34 @@ exit 101:  askroute v0.1.7 (/Users/yuki/src/.harness-worktrees/followups-bd19/cr
     Finished `test` profile [unoptimized + debuginfo] target(s) in 0.74s
      Running tests/backlog_20261213_remaining_work_no_heading.rs (target/debug/deps/backlog_20261213_remaining_work_no_heading-a638d36391874436)
 error: test failed, to rerun pass `-p askroute --test backlog_20261213_remaining_work_no_heading`"""
+
+[[task]]
+id = "b8735dfd"
+title = "rollout GC deletes the fde version dir the global git credential helper points at (push fails after rollout)"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "fde",
+    "rollout",
+    "p2",
+]
+touched_files = []
+status = "pending"
+notes = "Observed 2026-12-13 q4: helper path fde/0.1.133/bin/fde missing. plugin_cache holders ignore ~/.gitconfig. Proves only that the pruner deletes the dir; fix options and limits in the test module doc."
+created_at = 1797106711
+updated_at = 1797106711
+weight = 0.0
+rev = 0
+
+[task.repro]
+outcome = "reproduced"
+cmd = "python3 -m pytest scripts/test_rollout_keeps_credential_helper_bin.py --runxfail"
+rev = "99f7fbef93f4dc86465b4947d2962f049555d625"
+observed_at = 1797106711
+detail = '''
+exit 1:  0.0 MB\n' err='' rc=0
+
+scripts/test_rollout_keeps_credential_helper_bin.py:114: AssertionError
+=========================== short test summary info ============================
+FAILED scripts/test_rollout_keeps_credential_helper_bin.py::CredentialHelperHold::test_gc_keeps_fde_dir_referenced_by_global_credential_helper
+============================== 1 failed in 0.30s ==============================='''

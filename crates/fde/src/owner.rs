@@ -11,8 +11,10 @@
 //!   restricted to the owner or the session-master of the repo group (read-only
 //!   from `<SESSION_MASTER_HOME>/groups/<sha256(git common dir)[..16]>/state.json`
 //!   field `master`).
-//! * owner.json ABSENT (or not a regular file) = legacy registration = unowned:
-//!   any same-project session may deliver or forget it, as before.
+//! * owner.json ABSENT (ENOENT under a readable state dir) = legacy
+//!   registration = unowned: any same-project session may deliver or forget
+//!   it, as before. Present but not a regular file (directory, symlink, ...)
+//!   or any other stat error = corrupt: every owner-gated action is refused.
 //! * owner.json present as a file but unreadable, unparsable or with a blank
 //!   owner is corrupt: the owner is undeterminable and every owner-gated action
 //!   is refused.

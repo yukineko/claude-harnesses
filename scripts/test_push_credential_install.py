@@ -104,7 +104,8 @@ class Env:
                               cwd=str(self.root), timeout=120)
 
     def printed(self):
-        return subprocess.run([sys.executable, str(SCRIPT), "--print"], env=self.env(),
+        return subprocess.run([sys.executable, str(SCRIPT), "--print", "--repo", str(self.repo)],
+                              env=self.env(),
                               capture_output=True, text=True, cwd=str(self.root), timeout=120)
 
 
@@ -262,14 +263,15 @@ class Round6(Base):
         self.assertEqual(bad.returncode, 1, out_of(bad))
         self.assertTrue(str(other) in out_of(bad) or str(other.resolve()) in out_of(bad))
 
-    def test_print_names_cache_bin_for_current_version_not_target(self):
+    def test_print_names_version_independent_resolver_not_cache_or_target(self):
+        # b8735dfd: the helper must not embed a plugin version (survives bumps/GC).
         r = self.e.printed()
         self.assertEqual(r.returncode, 0, out_of(r))
         self.assertNotIn("target/", r.stdout)
-        m = re.search(r"!(\S+) git-credential -- osxkeychain", r.stdout)
+        m = re.search(r"!(\S+) -- osxkeychain", r.stdout)
         self.assertIsNotNone(m, r.stdout)
-        self.assertRegex(m.group(1), r"/plugins/cache/.+/fde/%s/bin/fde$"
-                         % re.escape(fde_version()))
+        self.assertTrue(m.group(1).endswith("/.local/share/fde/fde-credential"), m.group(1))
+        self.assertNotIn(fde_version(), m.group(1))
         self.assertIn("credential.%s.useHttpPath true" % GATED, r.stdout)
         self.assertIn('--add credential.%s.helper ""' % GATED, r.stdout)
 

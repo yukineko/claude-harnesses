@@ -108,14 +108,26 @@ class CredentialHelperHold(unittest.TestCase):
         )
         return p.stdout, p.stderr, p.returncode
 
-    @pytest.mark.xfail(reason="RED(b8735dfd): GC deletes the fde dir the global credential helper points at")
-    def test_gc_keeps_fde_dir_referenced_by_global_credential_helper(self):
-        out, err, rc = self.run_prune()
-        self.assertTrue(
-            (self.old / "bin" / "fde").exists(),
-            f"GC removed the credential-helper binary. out={out!r} err={err!r} rc={rc}",
+    # b8735dfd resolution: the GC cannot (and need not) learn about git config.
+    # Instead the installed helper no longer points into the version cache at
+    # all (scripts/fde-credential resolves the version at run time), so GC of
+    # any version dir cannot break `git push`. The xfail GC repro is replaced
+    # by the property that makes it moot.
+    def test_printed_helper_does_not_point_into_version_cache(self):
+        repo = self.tmp / "repo"
+        repo.mkdir()
+        env = {"PATH": "/usr/bin:/bin", "HOME": str(self.tmp / "home")}
+        subprocess.run(["git", "init", "-q", str(repo)], env=env, check=True)
+        p = subprocess.run(
+            [sys.executable, os.path.join(_HERE, "push-credential-install.py"),
+             "--print", "--repo", str(repo)],
+            env=env, capture_output=True, text=True, timeout=60,
         )
-        self.assertTrue((self.cur / "bin" / "fde").exists())
+        self.assertEqual(p.returncode, 0, p.stderr)
+        self.assertNotIn("/plugins/cache/", p.stdout)
+        self.assertNotIn(OLD, p.stdout)
+        self.assertNotIn(CUR, p.stdout)
+        self.assertNotIn("--global", p.stdout)
 
 
 if __name__ == "__main__":

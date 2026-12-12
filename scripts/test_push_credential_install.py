@@ -136,7 +136,7 @@ class CheckBasics(Base):
         p = self.e.printed()
         self.assertEqual(p.returncode, 0, out_of(p))
         cmds = [ln for ln in p.stdout.splitlines() if ln.startswith("git config --global")]
-        self.assertEqual(len(cmds), 3, p.stdout)
+        self.assertEqual(len(cmds), 6, p.stdout)
         m = re.search(r"!(\S+) git-credential -- osxkeychain", p.stdout)
         self.assertIsNotNone(m, p.stdout)
         fde = Path(m.group(1))

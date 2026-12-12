@@ -26,7 +26,7 @@ PLAN:74 の一文をそのまま引く:
 1. push が必要なとき、`scripts/push-grant-question.py` が AskUserQuestion の本文（remote URL・ref・sha の要約）を生成する。
 2. 人間が AskUserQuestion に答える。`fde ask-record`（AskUserQuestion の PostToolUse）が、この質問の印を認識したときだけ grant を記録する。
    grant が記録されるのは、選ばれた選択肢のラベルが厳密に `push を許可する` のときだけである（旧ラベル `批准する` の回答では grant は発行されない。`APPROVE_LABEL`、`crates/fde/src/ask.rs`）。
-   発行側は、実際のモデル呼び出しの証跡（real-model-call proof、`ask.rs` の `model_call_proves_answers`、現在 389 行）を持つ payload だけを受け付ける。
+   発行側は、実際のモデル呼び出しの証跡（real-model-call proof、`ask.rs` の `model_call_proves_answers` 関数）を持つ payload だけを受け付ける。
 3. grant の有効期限は **3600 秒（60 minutes）**。発行側定数（`crates/fde/src/ask.rs`）と同じ値を本書に書く。
 4. `.githooks/check-push-grant.py`（標準ライブラリのみ）が pre-push で grant を検査し、無ければ block する。
    判定不能（読めない・パース不能・stdin に ref 行が無い）は block に倒す。
@@ -80,6 +80,7 @@ git の credential helper は protocol・host・path（`useHttpPath=true` のと
 - config override による helper の迂回（A25。A22 と同じ class で、記録のみ）: `git -c credential.helper= -c credential.helper=osxkeychain push ...`、
   `GIT_CONFIG_GLOBAL`、`GIT_CONFIG_COUNT`（`GIT_CONFIG_KEY_n` / `GIT_CONFIG_VALUE_n`）、`GIT_CONFIG_PARAMETERS`、
   helper を持たない config を指す `HOME` override、repo の `.git/config` reset（repo 内の `[credential] helper =`）。
+  URL の別綴り（大文字小文字違いなど。`.git` 無しの綴りは `--print` が同じブロックを出す）も URL-scoped helper の外で、同じ A25 class。
   the same OS user can reconfigure or read its own credentials: エージェントは同じ OS user で動くので、自分の資格情報を設定し直すことも読むこともできる
   （PLAN:74 が既に述べている限界）。helper が塞ぐのは偶発的な `--no-verify` の経路であって、本気のモデルではない。
 - main checkout の `.githooks/` の編集（再観測した。下に引用する）。

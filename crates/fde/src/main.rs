@@ -262,9 +262,20 @@ struct RecordArgs {
 fn main() {
     // `git-credential` is handled before clap: its argv carries a literal `--`
     // that git puts there and the helper must see.
-    let argv: Vec<String> = std::env::args().collect();
-    if argv.get(1).map(String::as_str) == Some("git-credential") {
-        std::process::exit(git_credential::run(&argv[2..]));
+    let argv_os: Vec<std::ffi::OsString> = std::env::args_os().collect();
+    if argv_os.get(1).and_then(|a| a.to_str()) == Some("git-credential") {
+        let mut args: Vec<String> = Vec::new();
+        for a in &argv_os[2..] {
+            match a.to_str() {
+                Some(s) => args.push(s.to_string()),
+                None => {
+                    print!("quit=1\n");
+                    eprintln!("fde git-credential: push credential refused: a non-UTF-8 argument");
+                    std::process::exit(1);
+                }
+            }
+        }
+        std::process::exit(git_credential::run(&args));
     }
     let cli = Cli::parse();
     if let Cmd::Gate = cli.cmd {

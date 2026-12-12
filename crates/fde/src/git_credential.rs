@@ -188,6 +188,9 @@ pub fn run_at(args: &[String], stdin: &str, grant_dir: &Path, now: Option<u64>) 
     let Some(code) = out.status.code() else {
         return refuse("the downstream helper was killed by a signal");
     };
+    if code != 0 {
+        return refuse(&format!("the downstream helper exited with status {code}"));
+    }
     Outcome {
         stdout: String::from_utf8_lossy(&out.stdout).into_owned(),
         stderr: String::from_utf8_lossy(&out.stderr).into_owned(),

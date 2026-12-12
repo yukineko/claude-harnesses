@@ -417,4 +417,4 @@
 - blastguard は凍結する。許すのは system-harm の穴（KEEP 原則の System / Protected / Main、`src/mission.rs`）を塞ぐ修正だけである。
 - それ以外の shape 単位のルール追加の要望は backlog に `frozen` タグで記録し、実装しない。
 - 断片化検出 S7-D1 は保留（on hold）とする。
-- 次は PLAN task 7（不可逆な操作を環境で縛る）を先に進める。第1増分は共有 remote への main / tag の `git push` に、人間が発行する時間制限付きの grant を要求する仕組みで、保証と限界は [push-grant.md](push-grant.md) に記す。
+- 次は PLAN task 7（不可逆な操作を環境で縛る）を先に進める。第1増分は共有 remote への main への push（および main の削除）に、人間が発行する 60 分の grant を要求する仕組み（tag は gate しない）で、保証と限界は [push-grant.md](push-grant.md) に記す。

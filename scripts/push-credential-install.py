@@ -73,9 +73,15 @@ def print_commands(url):
     else:
         helper_arg = '"!%s git-credential -- osxkeychain"' % helper
     pre = "git config --global"
-    print("%s credential.%s.useHttpPath true" % (pre, url))
-    print('%s --add credential.%s.helper ""' % (pre, url))
-    print("%s --add credential.%s.helper %s" % (pre, url, helper_arg))
+    spellings = [url]
+    if url.endswith(".git"):
+        # git matches the URL-scoped section textually: the .git-less spelling
+        # is a different section, so it gets the identical block.
+        spellings.append(url[: -len(".git")])
+    for u in spellings:
+        print("%s credential.%s.useHttpPath true" % (pre, u))
+        print('%s --add credential.%s.helper ""' % (pre, u))
+        print("%s --add credential.%s.helper %s" % (pre, u, helper_arg))
     return 0
 
 

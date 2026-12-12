@@ -195,7 +195,8 @@ fn git_credential_store_and_erase_exit_0_without_running_the_stub() {
 
 #[test]
 fn git_credential_invalid_grants_are_refused() {
-    let cases: Vec<(&str, Box<dyn Fn(&Fx)>)> = vec![
+    type Case<'a> = (&'a str, Box<dyn Fn(&Fx)>);
+    let cases: Vec<Case> = vec![
         (
             "expired",
             Box::new(|f: &Fx| f.write_grant(URL, MAIN, SHA, NOW - 7200, NOW - 3600)),

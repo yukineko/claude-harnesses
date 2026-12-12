@@ -74,7 +74,7 @@ fn a_flag_that_only_contains_a_secret_name_redacts_its_flag_looking_word() {
 fn a_scheme_word_before_a_line_break_is_redacted_with_the_break_and_the_value() {
     check_secrets4(&[
         ("API_TOKEN: Bearer\nsekretvalue2", "API_TOKEN: [REDACTED]"),
-        ("--token=Bearer\nsekretvalue3", "--token=[REDACTED]"),
+        ("x --token=Bearer\nsekretvalue3", "x --token=[REDACTED]"),
         ("API_TOKEN: Basic\r\nsekretvalue4", "API_TOKEN: [REDACTED]"),
         ("authorization: bearer\n  sekretvalue5", AUTH_BASE),
     ]);

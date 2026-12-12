@@ -47,12 +47,13 @@
 //!    or in any worktree of the same git repo: equal canonical git common
 //!    dir; git unable to answer = not the same project) or inside the
 //!    target, and either zero evidence (empty / absent ledger `records` and
-//!    env-runs `runs`) or the final confirmation done (`最終確認: 済`, the
-//!    value `fde report` prints, [`crate::evidence::final_confirmation_done`]:
-//!    run `fde forget` last, after merge, push and `fde deliver`). Any
+//!    env-runs `runs`) or `fde deliver` has written the
+//!    documents and the completion review entry is recorded
+//!    ([`crate::postreview::forget_ready`]: run `fde forget` last, after merge,
+//!    push and `fde deliver`). Any
 //!    undetermined part (unreadable ledger / env-runs, an undetermined report,
 //!    unresolvable or unregistered target) denies, and so does a registration
-//!    lacking `registered_from` — except on the 済 route with the cwd inside
+//!    lacking `registered_from` — except on the delivered route with the cwd inside
 //!    the target root, where it is not needed — each naming the Ask route
 //!    (`fde forget --by-ask`); the deny message of a determined no says why
 //!    (another project, or the report's reason 済 is not shown). Otherwise: while any target is
@@ -921,7 +922,7 @@ pub(crate) fn lenient_words(command: &str) -> Vec<String> {
 }
 
 /// Whether `command` invokes `fde forget` (step 3: denied unless evidence-free,
-/// `最終確認: 済` (a plain forget from the same project) or an Ask-approved `--by-ask`): among its
+/// delivered with the review entry recorded (a plain forget from the same project) or an Ask-approved `--by-ask`): among its
 /// [`lenient_words`], a word that is `fde` or ends with `/fde` is immediately
 /// followed by the word `forget`. Merely mentioning both words apart (an
 /// `echo`, a commit message) is not an invocation.
@@ -957,8 +958,8 @@ pub fn parse_self_forget(command: &str) -> Option<Option<String>> {
 
 /// Judge a Bash `fde forget` (step 3). `None` = allowed: the form is exactly
 /// `fde forget [WORD]` and [`ratify::self_forget_allowed`] is *determined*
-/// true for the target it names (same project, and zero evidence or the final
-/// confirmation done, `最終確認: 済`; a plain `fde forget` is for after merge,
+/// true for the target it names (same project, and zero evidence or delivered
+/// with the review entry recorded; a plain `fde forget` is for after merge,
 /// push and `fde deliver`).
 /// `Some(verdict)` = deny, with the Ask-approval guidance; every undetermined
 /// part (unresolvable target, unregistered root, unreadable state, a
@@ -978,7 +979,7 @@ fn self_forget_verdict(
         Verdict::violation(format!(
             "the Bash command invokes `fde forget`, which is human-only (the human's \
              Ask answer decides) unless the call is from the project it was registered from and the \
-             registration has zero evidence or its 最終確認 is done ({why}): it drops a target's registration, ratification \
+             registration has zero evidence or `fde deliver` wrote the documents and the review entry is recorded ({why}): it drops a target's registration, ratification \
              and evidence. Otherwise ask the human with AskUserQuestion: put the \
              marker `[fde-forget {key}]` in the question text and offer the option \
              `削除する` (approve) / `残す`; after the answer `削除する`, run \
@@ -1014,7 +1015,7 @@ fn self_forget_verdict(
             &resolved.state_key,
         )),
         Determination::Known(ratify::SelfForget::NotConfirmed(why)) => Some(human_only_key(
-            format!("the registration has evidence and `最終確認: 済` is not shown: {why}"),
+            format!("the registration has evidence and `fde deliver` has not delivered it with the review entry recorded: {why}"),
             &resolved.state_key,
         )),
         Determination::Undetermined(why) => Some(human_only(why.to_string())),

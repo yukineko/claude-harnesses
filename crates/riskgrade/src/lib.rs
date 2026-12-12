@@ -13,3 +13,4 @@
 
 pub mod classify;
 pub mod diffrisk;
+pub mod route;

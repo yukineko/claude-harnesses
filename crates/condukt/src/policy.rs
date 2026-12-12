@@ -205,9 +205,13 @@ pub fn decide_untestable(risk: Level, reversibility: Level, confidence: Level) -
 ///   resolution, untestable decisions, a blocked worker, open questions) do NOT
 ///   pass this framing and keep escalating — the human explicitly kept those.
 /// - **It is inert outside autonomous mode.** The caller (`run_policy` in
-///   `main.rs`) applies this posture only when the run is autonomous; a
-///   non-autonomous run keeps every consent prompt. That condition is enforced
-///   in the binary, not left to skill prose.
+///   `main.rs`) applies this posture only when the run is autonomous; outside
+///   autonomous mode `policy answer --approval` keeps escalating. That condition
+///   is enforced in the binary, not left to skill prose. The one exception is
+///   Phase 3's plan consent, which no longer goes through this posture at all:
+///   `condukt policy agree` resolves it (autonomy-independent, user ruling
+///   2026-12-12 A5) only when every action routes to Proceed, and otherwise
+///   leaves the question to the human.
 /// - **Every auto-granted approval is journaled** to `gate-decisions.jsonl` and
 ///   readable via `condukt policy answers`. The gate is not silently deleted; it
 ///   is answered on the record.

@@ -416,48 +416,36 @@ condukt schedule --file <json.routed>  # → {batches, serial, gated, warnings}
 
 ### Phase 3 — 合意 (main loop / AskUserQuestion)
 
-**autonomy ゲート判定 (合意 Ask の要否)**: 合意提示の前に、合意ゲートを **`condukt policy answer` に通す**
-(flow / scout と**同一**の shim。5f7d706b で出荷済み)。まずグローバルな autonomy スイッチで縮退可否を確認する:
+**合意の自動解決 (`condukt policy agree`)**: 合意提示の前に、まず schedule 済みの分解を `agree` に通す。
+`agree` は autonomous かどうか (`condukt state autonomy-check`) に**依存しない**（ユーザー裁定 2026-12-12 A5）。
+全 action (宣言済み `commands` / prose / paths) を `riskgrade::route::route` に掛け、**全 action が Proceed
+(測定済みかつ可逆) のときだけ**人間に聞かずに合意を解決する。commands は分解の各タスクが宣言したものだけを読む
+(呼び出し側が `--reversible` や `--command` で自己申告して Confirm を Proceed に変える経路は無い)。
 ```bash
-condukt state autonomy-check   # autonomous なら exit 0 + {"autonomous":true}、そうでなければ exit 1 + {"autonomous":false}
+condukt policy agree --file <json.routed> [--dry-run]
 ```
-- **exit 1 (非 autonomous・既定)／ autonomy-check 未対応 (exit 127)** → 従来どおり。下記の `AskUserQuestion` で
-  合意を取る（後方互換。既定では必ず合意 Ask が出る）。
-- **exit 0 (autonomous)** → 合意ゲートを policy-answer に掛ける。合意は「進めてよいか」という
-  **YES/NO の権限認可**なので **`--approval` を付ける** (ユーザー常設許諾 2026-08-07: 自律走行中の
-  権限認可は事前許諾済み。詳細は flow SKILL の「権限認可と判断要求を分ける」節)。
-  **risk/confidence は schedule の内容から導く** (graded: 危うい計画ほど高 risk・低 confidence を渡す):
-  - `class:"gated"` タスクを含む、または `confidence:"low"` タスクを含む → `RISK=medium CONF=low`。
-  - それ以外 (全 parallel/serial かつ confidence high/medium のみ) → `RISK=low CONF=high`。
-  ```bash
-  # gated タスク／low-confidence タスクの有無で $RISK・$CONF を決める（上記ルール）。
-  OUT=$(condukt policy answer --approval --risk "$RISK" --reversible high --confidence "$CONF" \
-          --question "この schedule で実装に進む?" \
-          --option "この計画で進む" --option "計画を見直す" --recommend 0 2>/dev/null)
-  case $? in
-    0) : ;;  # auto: 合意 Ask を省略し schedule (並列バッチ / serial / gated) をそのまま採用して Phase 3.5 へ（自答は監査ログに残る）
-    2) : ;;  # escalate: 下記の AskUserQuestion で合意を取る（非 autonomous では --approval は不活性なので必ずここへ来る）
-    3) : ;;  # block: 実装に進まず停止する（--approval でも block は緩まない）
-    *) : ;;  # 旧バイナリ（`answer` 無しの clap exit 2 も case 2 に落ちて安全）/ 不正入力 → 安全側 = AskUserQuestion
-  esac
-  ```
-  `--approval` は **`escalate` → `auto` の下向き clamp** だが、次は autonomy でも縮退させない（安全側の不変）:
-  - **`block` は緩めない。** risk=high かつ reversible=low の hard stop は `--approval` を付けても block のまま。
-  - **非 autonomous では完全に不活性**（バイナリ側が `policy_is_autonomous` で判定するので、この skill が
-    autonomy-check を忘れても合意 Ask は消えない）。
-  - `--dry-run` は autonomy でも**必ずここで停止**する（合意省略は「停止しない」ではない）。
-  - `class: "gated"` タスク (deploy/push 等) の**実行**は Phase 8 の `condukt gate check` が決める。
-    **承認そのもの**は常設許諾で auto になるが、`gate check` が Low risk かつ reversible と判定しない限り
-    実行はされない (irreversible/high-risk は escalate のまま)。つまり**止めるのは人間の Yes/No ではなく
-    deterministic gate (blastguard classify) の側**である。
-  - `confidence: low`/`medium` のタスクは合意を省略しても**ログに明示**し、後段の Phase 6 検証ゲートで担保する。
-  - **worker `blocked` (Phase 5) は権限認可ではなく判断要求**なので `--approval` を付けず、
-    従来どおり escalate させる（自律でも残す停止）。
-  自答・エスカレートの履歴は `condukt policy answers` で監査できる。
+- **exit 0** `{"agreement":"resolved"}` → 合意の質問を出さず Phase 3.5 へ進む (自答は `gate-decisions.jsonl` に
+  `auto` 行 1 件「この計画で進む」として残り、`condukt policy answers` で監査できる)。
+  ただし **`--dry-run` は agree が resolved でも停止する** (agree の結果に関わらずここで止まり、Phase 3.5 へ進まない)。
+- **exit 2 (ask) / exit 3 (block) / それ以外 (旧バイナリの exit 127・不正入力・clap 起因など)** → 下記の `AskUserQuestion` で合意を取る。
+  exit 3 は High リスクかつ不可逆 (`requires_gate()`) の action を含む: stderr の block 理由を `AskUserQuestion` の
+  提示に含め、人間が明示的に進めると答えない限り実装に進まない。exit 2 は不可逆または判定不能
+  (commands 未宣言・空の action 一覧・読めない分解を含む)。判定不能は resolved ではない。
+- 旧「autonomous なら `policy answer --approval` で合意を自答する」経路は、固定の可逆性申告 (自己申告) に依存して
+  不可逆な計画も通せたため `agree` に置換した。`--approval` は Phase 3 の合意には付けない (他の権限認可 gate 用)。
+  なお `condukt state autonomy-check` の結果は agree の判定を変えない。
 
-合意を取る場合 (非 autonomous):
+合意を取る場合 (agree が exit 2 / exit 3):
 `schedule` 結果 (並列バッチ / serial / gated) を `AskUserQuestion` で提示し合意を取る。割り直しが
 出たら Decomposition を直して Phase 2 へ戻る。`--dry-run` ならここで停止。
+
+- `--dry-run` は agree の結果 (resolved / ask / block) に関わらず**必ずここで停止**する。
+- `class: "gated"` タスク (deploy/push 等) の**実行**は Phase 8 の `condukt gate check` が決める。
+  合意の自動解決は gated タスクの実行を許可しない: **止めるのは人間の Yes/No ではなく
+  deterministic gate (blastguard classify) の側**である。
+- `confidence: low`/`medium` のタスクは合意を省略しても**ログに明示**し、後段の Phase 6 検証ゲートで担保する。
+- **worker `blocked` (Phase 5) は権限認可ではなく判断要求**なので agree の対象外で、従来どおり escalate させる
+  （自律でも残す停止。`AskUserQuestion` で人間に返す）。
 
 **confidence ゲート (Devin Confidence Score 相当)**: `confidence: low` または `confidence: medium`
 のタスクは、`AskUserQuestion` の計画提示で明示的に強調し、done_criteria や scope の確認を促す。

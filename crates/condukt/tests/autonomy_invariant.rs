@@ -401,9 +401,11 @@ fn policy_answer_approval_self_answers_when_autonomous() {
 
 #[test]
 fn policy_answer_approval_is_inert_when_not_autonomous() {
-    // A non-autonomous run keeps every consent prompt. This condition lives in
-    // the BINARY, so a skill cannot lose its prompt by forgetting to check
-    // autonomy first.
+    // `policy answer --approval` stays escalate outside autonomous mode. This
+    // condition lives in the BINARY, so a skill cannot lose its prompt by
+    // forgetting to check autonomy first. (Phase 3 plan consent is separate:
+    // `condukt policy agree` resolves it independent of autonomy, per user
+    // ruling 2026-12-12 A5; this test concerns only `policy answer`.)
     let tmp = tempfile::tempdir().unwrap();
     let (code, out) = run_policy_answer_approval(
         tmp.path(),
@@ -493,7 +495,10 @@ fn policy_answer_conflict_beats_approval() {
 ///             `answer` subcommand yields clap exit 2) — re-emits the prompt.
 ///             Under `condukt state autonomy-check` exit 1 (non-autonomous) it
 ///             fires as before. Invariant-compatible: routine gates auto-answer,
-///             genuine-judgment ones escalate.
+///             genuine-judgment ones escalate. (The condukt Phase 3 plan consent
+///             is the exception: it is first offered to `condukt policy agree`,
+///             which resolves it in any mode when every action routes to
+///             Proceed; only its exit 2 / exit 3 reach the AskUserQuestion.)
 ///   ESCALATE = a gate deliberately routed to the `escalate` verdict (low
 ///             confidence / higher risk) so it re-Asks even under autonomy — the
 ///             retained 質疑 channel (e.g. flow `pivot`).
@@ -867,9 +872,11 @@ fn invariant_prose_anchors_are_present() {
         condukt.contains("gated") && condukt.contains("deploy"),
         "condukt SKILL must keep the deploy/gated approval carve-out"
     );
-    // Phase 3 consent is a permission approval and must carry the framing flag;
-    // if this string vanishes the skill has silently gone back to prompting (or,
-    // worse, to auto-answering without declaring why).
+    // Phase 3 consent is now resolved by `condukt policy agree` (user ruling
+    // 2026-12-12 A5), which replaced the `policy answer --approval` route; the
+    // SKILL must keep documenting `--approval` (it still frames the other
+    // permission-approval gates and states why Phase 3 no longer uses it), so a
+    // vanished string means the prose drifted away from that contract.
     assert!(
         condukt.contains("--approval"),
         "condukt SKILL must route the Phase 3 consent gate through `--approval`"

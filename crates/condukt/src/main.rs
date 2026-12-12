@@ -12,6 +12,7 @@
 mod abandon_gate;
 mod adversarial;
 mod agents_check;
+mod askroute;
 mod checkpoint;
 mod circuit;
 mod claim;
@@ -1493,6 +1494,8 @@ enum PolicyAction {
         #[arg(long)]
         journal_dir: Option<PathBuf>,
     },
+    #[command(flatten)]
+    Askroute(askroute::Cmd),
 }
 
 #[derive(Subcommand)]
@@ -3540,6 +3543,7 @@ fn run_diffrisk_report(cfg: &Config, cwd: &Path, json: bool) -> Result<()> {
 
 fn run_policy(cfg: &Config, action: PolicyAction) -> ! {
     match action {
+        PolicyAction::Askroute(c) => askroute::run(c, &cfg.state_dir),
         PolicyAction::Decide {
             risk,
             reversible,

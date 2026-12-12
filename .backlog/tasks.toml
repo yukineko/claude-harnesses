@@ -207,3 +207,28 @@ exit 101: d; 0 filtered out; finished in 0.58s
     Finished `test` profile [unoptimized + debuginfo] target(s) in 2.33s
      Running tests/backlog_multisession_claim_red.rs (target/debug/deps/backlog_multisession_claim_red-47bbcf50558556f8)
 error: test failed, to rerun pass `-p fde --test backlog_multisession_claim_red`"""
+
+[[task]]
+id = "34bd687e"
+title = "run_lock reap TOCTOU: waiter deletes lock another waiter republished"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = ["p2"]
+touched_files = []
+status = "pending"
+notes = "reap arm does remove_file after the liveness probe without re-checking the holder; two holders result. Fix: compare-and-remove."
+created_at = 1797082135
+updated_at = 1797082135
+weight = 0.0
+rev = 0
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p harness-core --test backlog_20261212_run_lock_reap_toctou"
+rev = "1a44acec7fe0ac038c2bba134e204f7d8544fc36"
+observed_at = 1797082135
+detail = """
+exit 101: ompiling harness-core v0.2.187 (/Users/yuki/src/.harness-worktrees/p2-file/crates/harness-core)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.34s
+     Running tests/backlog_20261212_run_lock_reap_toctou.rs (target/debug/deps/backlog_20261212_run_lock_reap_toctou-8998d6dd59c8d682)
+error: test failed, to rerun pass `-p harness-core --test backlog_20261212_run_lock_reap_toctou`"""

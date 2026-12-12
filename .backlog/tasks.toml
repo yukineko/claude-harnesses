@@ -619,3 +619,29 @@ exit 101:  Compiling condukt v0.7.526 (/Users/yuki/src/.harness-worktrees/p2-ask
     Finished `test` profile [unoptimized + debuginfo] target(s) in 5.48s
      Running tests/backlog_20261213_agree_dry_run_and_gated.rs (target/debug/deps/backlog_20261213_agree_dry_run_and_gated-815cafefb8467c82)
 error: test failed, to rerun pass `-p condukt --test backlog_20261213_agree_dry_run_and_gated`"""
+
+[[task]]
+id = "40e683bc"
+title = "condukt policy agree: class:gated task with no commands and no deploy words resolves (exit 0)"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = ["p2"]
+touched_files = []
+status = "pending"
+notes = "evaluate() in crates/condukt/src/askroute.rs never reads t.class; a Gated task (model.rs: never auto-run) with commands [] and prose like 'push release' is Resolved, skipping the human Phase 3 view."
+created_at = 1797099765
+updated_at = 1797099765
+weight = 0.0
+rev = 0
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p condukt --test backlog_20261213_agree_dry_run_and_gated -- --ignored gated_class"
+rev = "c77eb02470cc959b0850f768847fd135d69bb05f"
+observed_at = 1797099765
+detail = """
+exit 101: sult: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 1 filtered out; finished in 0.59s
+
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.09s
+     Running tests/backlog_20261213_agree_dry_run_and_gated.rs (target/debug/deps/backlog_20261213_agree_dry_run_and_gated-815cafefb8467c82)
+error: test failed, to rerun pass `-p condukt --test backlog_20261213_agree_dry_run_and_gated`"""

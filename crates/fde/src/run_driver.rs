@@ -6,7 +6,9 @@
 //! Output (one JSON object on stdout):
 //!
 //! * `next`: `{"phase": P, "requirements": [{"id", "phase"}, ...]}`, P in
-//!   `begin | ratify | red | green | report`; exit 0 whenever a phase was
+//!   `begin | ratify | red | green | report`, plus `parallel`:
+//!   `{"red": [ids], "green": [ids]}`, the requirements whose own phase is
+//!   red / green in spec order (both empty when no ratified set); exit 0 whenever a phase was
 //!   determined, exit 2 and no `phase` when not. `requirements` is empty for
 //!   `begin` / `ratify` (no ratified requirement set yet).
 //! * `classify`: `{"class", "action", "pattern_id", "matched_line", "count"}`
@@ -44,7 +46,18 @@ pub fn next(target: &ResolvedTarget, state_dir: &Path) -> i32 {
                 .iter()
                 .map(|(id, ph)| json!({"id": id, "phase": ph}))
                 .collect();
-            crate::emit(&json!({"phase": p.overall, "requirements": reqs}).to_string())
+            let in_phase = |want: &str| -> Vec<&str> {
+                p.requirements
+                    .iter()
+                    .filter(|(_, ph)| *ph == want)
+                    .map(|(id, _)| id.as_str())
+                    .collect()
+            };
+            let parallel = json!({"red": in_phase("red"), "green": in_phase("green")});
+            crate::emit(
+                &json!({"phase": p.overall, "requirements": reqs, "parallel": parallel})
+                    .to_string(),
+            )
         }
         Determination::Undetermined(why) => crate::undetermined(why),
     }

@@ -34,7 +34,10 @@ fail-open を『後から検出する』のをやめ、『そもそも書けな�
 
 ## current_gap
 【2026-12-11 — 外向きの gap（新北極星に対する）】
-- DESIGN-client-delivery の波 0〜4 はすべて未着手（状態: 計画）。DoD-C1〜C3 の確定数は 0。
+- DESIGN-client-delivery の波 0〜4 はすべて未着手（状態: 計画）。DoD-C1〜C3 の確定数は 1（DoD-C2。2026-12-13 記録）。
+- DoD-C2 確定（2026-12-13）: B4 = RED d8fefefef（独立 agent、parent c7b20a998 に profile 層なし）→ fix d2d9501b7、`cargo test -p blastguard --test b4_prod_destructive` 13 passed。B2 = RED 44e5202f5（parent 4c6a8a570 に `detect/secrets.rs` なし）→ fix e7bdba186、`cargo test -p blastguard --test b2_secrets` 9 passed（いずれも HEAD 10a7a12e6 で観測）。profile 層は一時 HOME の `.config/harness/profile/*.toml` で再現（実 profile 層の読み込み経路を通る。B4 は repo 層・各層単独・層壊れも検証）。
+- DoD-C2 の backlog 行は未起票: `backlog add` は HEAD で落ちる repro が無いと起票を拒否する（修正済みのため exit 2）ので、`backlog done --test --red-rev` による台帳クローズは記録できていない。測れない事実としてここに残す。
+- B2 の残ギャップ（DESIGN-client-delivery.md の「未対応」。RED 未作成＝未計測、起票していない）: `$HOME` 起点の再帰 Grep、一覧外の reader、`ssh -i`、DNS 経路、`env; curl` の別セグメント過剰 deny。
 - 模擬顧客案件はまだ選んでいない。経済性（人間介入回数）は未測定。
 - 外部前提: 『2027 年に SAR』は十分ありうるが確度は AIFP の更新幅ほど高くない。SES 市場の本格変化は 2027〜28 年に段階的という見立てが多い（docs/client-delivery-evidence-20261211.md）。遅くとも 2027-03 に前提を測り直す。
 

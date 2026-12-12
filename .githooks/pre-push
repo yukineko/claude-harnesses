@@ -55,6 +55,10 @@
 # an external service in the first place. Enforcement lives in the local
 # pre-commit gate, not in CI.
 #
+# Before those seven, a session-master membership step (not counted among them:
+# it applies only to a session that carries CLAUDE_CODE_SESSION_ID) refuses a
+# member session's push; see "the session-master step" below.
+#
 # Every phase is timed (observability only, no verdict): see "phase timing"
 # just below `set -u`.
 #
@@ -229,6 +233,30 @@ cd "$REPO" 2>/dev/null || { echo "pre-push: cannot enter the repository work tre
 # range is unreachable; any fallback code for it is dead. With only delete
 # lines, no commit is carried, so there is nothing for the ledger to judge.
 PUSH_INPUT="$(cat)"
+
+# --- the session-master step (runs BEFORE the push-grant step) ----------------
+# A Claude session that started before session-master was enabled never loaded
+# its hooks, so it never registered and could push main itself. Every Bash call
+# carries CLAUDE_CODE_SESSION_ID and git hooks inherit it, so this step reaches
+# every session: `session-master git-hook pre-push` registers the session and
+# refuses a member (queueing its push for the master) before any human is asked
+# for a grant. Without a session id (a human's terminal) the step is skipped;
+# with one, an unresolvable binary or a non-zero exit BLOCKS (cannot determine
+# is not allowed). SESSION_MASTER_BIN overrides the installed binary (tests).
+if [ -n "${CLAUDE_CODE_SESSION_ID:-}" ]; then
+    _sm_bin="${SESSION_MASTER_BIN:-}"
+    if [ -z "$_sm_bin" ]; then
+        _sm_bin="$(/usr/bin/python3 -I -c 'import json,os;d=json.load(open(os.path.expanduser("~/.claude/plugins/installed_plugins.json")));print(d["plugins"]["session-master@yukineko"][0]["installPath"]+"/bin/session-master")' 2>/dev/null)" || _sm_bin=""
+    fi
+    if [ -z "$_sm_bin" ] || [ ! -x "$_sm_bin" ]; then
+        echo "pre-push: BLOCKED: CLAUDE_CODE_SESSION_ID is set but the session-master binary cannot be resolved (installed_plugins.json 'session-master@yukineko' or SESSION_MASTER_BIN) - cannot tell whether this session may push." >&2
+        exit 1
+    fi
+    if ! "$_sm_bin" git-hook pre-push --cwd "$REPO"; then
+        echo "pre-push: BLOCKED by session-master (see its message above): only the master session pushes." >&2
+        exit 1
+    fi
+fi
 # Push grant (spec env-confine R3): a push of refs/heads/main needs a
 # human-issued grant (AskUserQuestion carrying a [push-grant ...] marker). The
 # checker lives next to this hook, runs with an empty environment, and is given

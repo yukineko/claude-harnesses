@@ -123,7 +123,13 @@ impl Env {
 
     fn request(&self) -> String {
         let o = self.sb.sm(
-            &["request", "--kind", "push", "--command", "git push origin main"],
+            &[
+                "request",
+                "--kind",
+                "push",
+                "--command",
+                "git push origin main",
+            ],
             "B",
             NOW,
         );
@@ -188,9 +194,14 @@ impl Env {
 
     fn settle_first_failure(&self, id: &str) {
         let ran = wait_until(Duration::from_secs(30), || self.pushes() >= 1);
-        assert!(ran, "control: pre-push never ran (counter hook not invoked)");
+        assert!(
+            ran,
+            "control: pre-push never ran (counter hook not invoked)"
+        );
         let rec = wait_until(Duration::from_secs(30), || {
-            self.item(id)["result"].as_str().is_some_and(|s| !s.is_empty())
+            self.item(id)["result"]
+                .as_str()
+                .is_some_and(|s| !s.is_empty())
         });
         assert!(rec, "control: failure never recorded on the item");
         // The backoff record is written by the same child; give it a moment.
@@ -215,7 +226,10 @@ impl Env {
     /// Assert a new push started (counter grows past `before`).
     fn assert_retried(&self, before: usize, what: &str) {
         let ok = wait_until(Duration::from_secs(20), || self.pushes() > before);
-        assert!(ok, "{RED} {what}: expected a retry push, counter stayed {before}");
+        assert!(
+            ok,
+            "{RED} {what}: expected a retry push, counter stayed {before}"
+        );
     }
 }
 
@@ -238,7 +252,11 @@ fn wait_until(limit: Duration, mut f: impl FnMut() -> bool) -> bool {
 fn pb_control_first_failing_push_runs_hook_and_records_failure() {
     let e = Env::new();
     let id = e.first_failure();
-    assert_eq!(e.pushes(), 1, "exactly one pre-push run for the first drain");
+    assert_eq!(
+        e.pushes(),
+        1,
+        "exactly one pre-push run for the first drain"
+    );
     assert_ne!(e.origin_sha(), e.main_sha(), "push must have been rejected");
     let it = e.item(&id);
     assert_eq!(it["status"], "pending", "{it}");
@@ -255,7 +273,10 @@ fn pb_1_same_head_within_window_backs_off() {
     e.assert_backed_off(&r, 1, "same head, +10s");
     let it = e.item(&id);
     assert_eq!(it["status"], "pending", "{it}");
-    assert_eq!(it["result"], before_result, "{RED} failure record must be kept");
+    assert_eq!(
+        it["result"], before_result,
+        "{RED} failure record must be kept"
+    );
 }
 
 /// [2a] a new commit on main retries immediately even inside the window.
@@ -339,7 +360,13 @@ fn pb_4_cli_drain_not_subject_to_backoff() {
     e.assert_backed_off(&r, 1, "hook path before CLI drain");
     e.at(NOW + 11);
     let o = e.sb.sm(&["drain"], "A", NOW + 11);
-    assert_eq!(e.pushes(), 2, "{RED} CLI drain must push: {} {}", o.stdout, o.stderr);
+    assert_eq!(
+        e.pushes(),
+        2,
+        "{RED} CLI drain must push: {} {}",
+        o.stdout,
+        o.stderr
+    );
 }
 
 /// [5] a successful push clears the backoff: after rewinding origin to the
@@ -352,7 +379,13 @@ fn pb_5_success_clears_backoff() {
     std::fs::write(&e.ok_flag, "1").unwrap();
     e.at(NOW + 10);
     let o = e.sb.sm(&["drain"], "A", NOW + 10);
-    assert_eq!(e.pushes(), 2, "control: CLI drain pushes: {} {}", o.stdout, o.stderr);
+    assert_eq!(
+        e.pushes(),
+        2,
+        "control: CLI drain pushes: {} {}",
+        o.stdout,
+        o.stderr
+    );
     assert_eq!(e.origin_sha(), e.main_sha(), "control: push landed");
     // Rewind origin and the tracking ref so the same HEAD is ahead again.
     git(&e.origin, &["update-ref", "refs/heads/main", &e.base]);
@@ -372,14 +405,22 @@ fn pb_5_success_clears_backoff() {
 fn pb_7_rev_parse_failure_recorded_and_backs_off() {
     let e = Env::new();
     e.commit_ahead();
-    git(&e.sb.repo, &["update-ref", "-d", "refs/remotes/origin/main"]);
+    git(
+        &e.sb.repo,
+        &["update-ref", "-d", "refs/remotes/origin/main"],
+    );
     let id = e.request();
     e.hook_drain(NOW, &[]);
     let rec = wait_until(Duration::from_secs(15), || {
-        e.item(&id)["result"].as_str().is_some_and(|s| !s.is_empty())
+        e.item(&id)["result"]
+            .as_str()
+            .is_some_and(|s| !s.is_empty())
     });
     let it = e.item(&id);
-    assert!(rec, "{RED} rev-parse failure not recorded on the item: {it}");
+    assert!(
+        rec,
+        "{RED} rev-parse failure not recorded on the item: {it}"
+    );
     assert_eq!(it["status"], "pending", "{it}");
     std::thread::sleep(Duration::from_millis(700));
     let r = e.hook_drain(NOW + 10, &[]);

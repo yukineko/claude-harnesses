@@ -12,6 +12,7 @@ mod config;
 mod detect;
 mod drain;
 mod gate;
+mod git_hook;
 mod group;
 mod hooks;
 mod queue;
@@ -82,7 +83,7 @@ fn parse_args(raw: Vec<String>) -> Result<Args, String> {
 fn usage() -> String {
     "usage: session-master <register [--name N]|heartbeat|leave|name <NAME>|role|status|\
      request --kind K --command C [--note T]|next|complete <ID> --outcome ok|failed [--result T]|\
-     results [--ack]|drain [--rollout-only]|gate|hook <session-start|prompt|stop|drain|session-end>|--version> \
+     results [--ack]|drain [--rollout-only]|gate|git-hook <pre-commit|pre-push>|hook <session-start|prompt|stop|drain|session-end>|--version> \
      [--session ID] [--cwd DIR]"
         .to_string()
 }
@@ -134,6 +135,15 @@ fn cli(a: Args) -> Result<Reply, String> {
         "register" | "heartbeat" => {
             let (s, c) = need(&a)?;
             session::register(&s, &c, a.name.clone())
+        }
+        "git-hook" => {
+            let which = a.positional.first().cloned().unwrap_or_default();
+            let c = cwd_of(&a);
+            Ok(git_hook::run(
+                &which,
+                session_of(&a),
+                c.as_deref().map_err(|e| e.clone()),
+            ))
         }
         "leave" => {
             let (s, c) = need(&a)?;

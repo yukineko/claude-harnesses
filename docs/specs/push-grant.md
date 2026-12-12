@@ -54,7 +54,10 @@ AI が決める経路がある。`fde push-grant --delegated --verdict FILE <rem
   追加項目 `issued_by = "delegated"`・`verifier`・`author`・`verdict_sha256` を持つ。`.githooks/check-push-grant.py` と
   `fde git-credential` は論理変更なしでこれを受け付ける。
 - モデルが呼んでよい形は `fde push-grant --delegated --verdict PATH URL REF SHA` の 1 形だけで、それ以外の `fde push-grant` 呼び出しは gate が拒否する。
-  env prefix（`FDE_STATE_DIR=...` / `PATH=...` / `env ...`）・wrapper・連結（`;` `&&` `|`）・redirect・引用が付いた形はすべて拒否で、target 登録の有無に依らない。
+  gate が検出できるのは「`fde` の直後にサブコマンド語が独立した語として続く形」だけで、その形に env prefix（`FDE_STATE_DIR=...` / `PATH=...` / `env ...`）・wrapper・連結（`;` `&&` `|`）・redirect・引用が付いたものは拒否する（target 登録の有無に依らない）。
+  それ以外の起動形（`FDE_STATE_DIR=... python3 -c "...subprocess.run(['fde','push-grant',...])"`・binary のコピー改名・`exec -a fde` など）は text gate では閉じられない。
+  これは binary 自身が拒否して閉じる（test-grant-dir を含まないビルド）: `FDE_STATE_DIR` が設定されていれば exit 2（grant なし）、`git` と `overwatch` は PATH を信用せず、
+  解決先が信頼できる絶対位置（git は `/usr/bin/git` 等の固定リスト、overwatch は `<pw_dir>/.claude/plugins/cache/` 配下）でなければ exit 2（grant なし）。
   さらに、fde を起動する Bash コマンドは、サブコマンド語を静的に literal へ解決できないとき（`$v`・`$(...)`・バッククォート・glob・閉じない引用符）、
   動詞を問わず拒否される（`v=push-grant; fde $v ...` や `fde $(echo push-grant) ...` が隠れ蓑にならない）。解決できない = 判定不能 = 制限側。
 - `fde push-grant --delegated` は、cwd のリポジトリから target を解決できないとき（git の top-level を判定できない等）は exit 2 で grant を書かない

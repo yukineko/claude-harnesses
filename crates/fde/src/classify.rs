@@ -396,10 +396,13 @@ mod tests {
         let key = "key-lockless";
         let tdir = state::target_dir(&state, key);
         std::fs::create_dir_all(&tdir).unwrap();
-        assert!(matches!(
-            record_signature(&state, key, "epoch-1", "R1", &found(), 1),
-            Determination::Known(1)
-        ));
+        // Seed the streak file directly: going through record_signature would
+        // create classify-streak.lock as a file, which is never removed.
+        std::fs::write(
+            counter_path(&state, key),
+            r#"{"epoch":"epoch-1","req":"R1","class":"impl","pattern_id":"p-concurrent","exit_code":1,"count":1}"#,
+        )
+        .unwrap();
         // A directory where the lock file must be: it cannot be opened as a
         // lock, so the reset cannot take the lock and must fall to the warn
         // path (no panic, no removal of the streak, the caller carries on).

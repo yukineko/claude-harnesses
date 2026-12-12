@@ -405,6 +405,7 @@ impl Fx {
         c.current_dir(&self.root)
             .arg("ask-record")
             .env("FDE_STATE_DIR", &self.state)
+            .env_remove("CLAUDE_CODE_SESSION_ID")
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped());
@@ -473,7 +474,8 @@ impl Fx {
         let mut c = Command::new(fde_bin());
         c.current_dir(cwd)
             .args(args)
-            .env("FDE_STATE_DIR", &self.state);
+            .env("FDE_STATE_DIR", &self.state)
+            .env("CLAUDE_CODE_SESSION_ID", "fde-test-session");
         for v in ["GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE"] {
             c.env_remove(v);
         }

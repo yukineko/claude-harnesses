@@ -118,6 +118,7 @@ fn run_ask_record(cwd: &Path, state: &Path, payload: &Value) {
     c.current_dir(cwd)
         .arg("ask-record")
         .env("FDE_STATE_DIR", state)
+        .env_remove("CLAUDE_CODE_SESSION_ID")
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());

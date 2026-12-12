@@ -91,6 +91,9 @@ fn go(target_arg: Option<&Path>, out: Option<&Path>) -> Res<(Vec<PathBuf>, Vec<P
         Determination::Known(s) => s,
         Determination::Undetermined(why) => return undet(why.to_string()),
     };
+    if let Err(why) = crate::owner::authorize(&state, &t.state_key, &t.root, "deliver") {
+        return refuse(why);
+    }
     let facts = gate(&t, &state)?;
     check_out(out, &t.root, &state)?;
     let docs = documents(&facts)?;

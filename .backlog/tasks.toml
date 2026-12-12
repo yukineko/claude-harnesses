@@ -678,3 +678,64 @@ scripts/test_rollout_keeps_credential_helper_bin.py:114: AssertionError
 =========================== short test summary info ============================
 FAILED scripts/test_rollout_keeps_credential_helper_bin.py::CredentialHelperHold::test_gc_keeps_fde_dir_referenced_by_global_credential_helper
 ============================== 1 failed in 0.30s ==============================='''
+
+[[task]]
+id = "7e390960"
+title = "scout: refuse L3 (web/industry lens) candidates at backlog add"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "backlog",
+    "scout",
+    "p2",
+]
+touched_files = []
+status = "pending"
+notes = "memory scout-l3-not-a-task-source (ruling 2026-11-12); audit 2026-12-13. RED rev f5cb9b21a"
+created_at = 1797109175
+updated_at = 1797109175
+weight = 0.0
+rev = 0
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p backlog --test backlog_20261213_scout_l3_not_a_task_source -- --include-ignored"
+rev = "f5cb9b21ac79fc2fec3db026b23e9152af9f57cb"
+observed_at = 1797109175
+detail = """
+exit 101: backlog v0.3.177 (/Users/yuki/src/.harness-worktrees/mem-rules-red/crates/backlog)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 3.05s
+     Running tests/backlog_20261213_scout_l3_not_a_task_source.rs (target/debug/deps/backlog_20261213_scout_l3_not_a_task_source-9edb5b22ff24a094)
+error: test failed, to rerun pass `-p backlog --test backlog_20261213_scout_l3_not_a_task_source`"""
+
+[[task]]
+id = "59d336b8"
+title = "cmdstyle: advisory warning on whole-workspace cargo test (no -p)"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "cmdstyle",
+    "p2",
+]
+touched_files = []
+status = "pending"
+notes = "memory targeted-tests-not-full-suite (2026-11-07) + test-strategy 2026-12-06; audit 2026-12-13. RED rev f5cb9b21a. Interface (cmdstyle pre-tool-use) is the test's proposal."
+created_at = 1797109185
+updated_at = 1797109185
+weight = 0.0
+issue_number = 2127
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2127"
+rev = 0
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p cmdstyle --test backlog_20261213_targeted_tests_warn -- --include-ignored"
+rev = "f5cb9b21ac79fc2fec3db026b23e9152af9f57cb"
+observed_at = 1797109185
+detail = """
+exit 101: 0.21s
+
+   Compiling cmdstyle v0.1.3 (/Users/yuki/src/.harness-worktrees/mem-rules-red/crates/cmdstyle)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.24s
+     Running tests/backlog_20261213_targeted_tests_warn.rs (target/debug/deps/backlog_20261213_targeted_tests_warn-fcc004f25d824d4b)
+error: test failed, to rerun pass `-p cmdstyle --test backlog_20261213_targeted_tests_warn`"""

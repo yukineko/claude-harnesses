@@ -52,7 +52,7 @@ impl Session {
         match std::fs::read_to_string(&p) {
             Ok(_) => Ok(true),
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(false),
-            Err(e) => Err(format!("marker {} could not be read: {e}", p.display())),
+            Err(e) => Err(format!("marker {} failed to be read: {e}", p.display())),
         }
     }
 
@@ -60,9 +60,9 @@ impl Session {
         let p = self.file();
         if let Some(dir) = p.parent() {
             std::fs::create_dir_all(dir)
-                .map_err(|e| format!("could not create {}: {e}", dir.display()))?;
+                .map_err(|e| format!("failed to create {}: {e}", dir.display()))?;
         }
-        std::fs::write(&p, "blocked").map_err(|e| format!("could not write {}: {e}", p.display()))
+        std::fs::write(&p, "blocked").map_err(|e| format!("failed to write {}: {e}", p.display()))
     }
 
     pub fn clear_marker(&self) -> Result<(), String> {
@@ -70,7 +70,7 @@ impl Session {
         match std::fs::remove_file(&p) {
             Ok(()) => Ok(()),
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
-            Err(e) => Err(format!("could not remove {}: {e}", p.display())),
+            Err(e) => Err(format!("failed to remove {}: {e}", p.display())),
         }
     }
 }

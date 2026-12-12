@@ -13,7 +13,7 @@ use harness_core::verdict::Determination;
 use crate::vocab::Vocab;
 
 /// Remove fenced code blocks and blockquote lines. `Err` on an unterminated fence.
-fn strip_blocks(text: &str) -> Result<String, String> {
+pub(crate) fn strip_blocks(text: &str) -> Result<String, String> {
     let mut out: Vec<&str> = Vec::new();
     let mut in_fence: Option<char> = None;
     for line in text.lines() {
@@ -37,9 +37,7 @@ fn strip_blocks(text: &str) -> Result<String, String> {
         }
     }
     if in_fence.is_some() {
-        return Err(
-            "unterminated fenced code block (the rest of the answer cannot be read)".into(),
-        );
+        return Err("unterminated fenced code block (the rest of the answer is unreadable)".into());
     }
     Ok(out.join("\n"))
 }
@@ -72,7 +70,7 @@ fn strip_quotes(text: &str) -> Result<String, String> {
         }
     }
     if depth > 0 {
-        return Err("unclosed 「」 quote (the rest of the answer cannot be read)".into());
+        return Err("unclosed 「」 quote (the rest of the answer is unreadable)".into());
     }
     Ok(out)
 }
@@ -84,7 +82,7 @@ fn is_heading(line: &str) -> bool {
 /// Is this WHOLE fragment (surrounding brackets/colons/spaces trimmed) equal to
 /// a none-marker from the vocabulary data, optionally preceded by a qualifier
 /// from the data? Anything else is not "nothing to decide".
-fn is_none_fragment(fragment: &str, v: &Vocab) -> bool {
+pub(crate) fn is_none_fragment(fragment: &str, v: &Vocab) -> bool {
     let t = fragment
         .trim_matches(|c: char| !c.is_alphanumeric())
         .to_lowercase();
@@ -104,7 +102,7 @@ fn ends_with_question(line: &str, v: &Vocab) -> bool {
     v.question_marks.iter().any(|q| t.ends_with(q.as_str()))
 }
 
-fn snippet(s: &str) -> String {
+pub(crate) fn snippet(s: &str) -> String {
     let s = s.trim();
     let cut: String = s.chars().take(80).collect();
     if s.chars().count() > 80 {
@@ -195,7 +193,7 @@ pub fn judge(answer: &str, v: &Vocab) -> Determination<Option<String>> {
     Determination::known(None)
 }
 
-fn is_list_item(line: &str) -> bool {
+pub(crate) fn is_list_item(line: &str) -> bool {
     let t = line.trim_start();
     if t.starts_with("- ") || t.starts_with("* ") || t.starts_with("+ ") || t.starts_with('・') {
         return true;

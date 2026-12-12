@@ -3,6 +3,7 @@
 
 pub mod detect;
 pub mod hook;
+pub mod remaining;
 pub mod state;
 pub mod transcript;
 pub mod vocab;

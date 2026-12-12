@@ -8,6 +8,7 @@ use harness_core::hook::HookInput;
 use harness_core::verdict::Determination;
 
 use crate::detect;
+use crate::remaining;
 use crate::state::Session;
 use crate::transcript::Transcript;
 use crate::vocab::Vocab;
@@ -26,7 +27,7 @@ fn emit_block(reason: &str) -> ! {
 fn allow(session: Option<&Session>) -> ! {
     if let Some(s) = session {
         if let Err(e) = s.clear_marker() {
-            eprintln!("askroute: block marker not cleared ({e})");
+            eprintln!("askroute: block marker left in place ({e})");
         }
     }
     std::process::exit(0)
@@ -45,7 +46,7 @@ fn allow(session: Option<&Session>) -> ! {
 fn bounded_block(session: Option<&Session>, active: Option<bool>, reason: &str, detail: &str) -> ! {
     let record = |s: &Session| {
         if let Err(e) = s.record_marker() {
-            eprintln!("askroute: block marker not recorded ({e})");
+            eprintln!("askroute: block marker unrecorded ({e})");
         }
     };
     match active {
@@ -58,13 +59,13 @@ fn bounded_block(session: Option<&Session>, active: Option<bool>, reason: &str, 
         Some(true) => {
             let Some(s) = session else {
                 emit_message(&format!(
-                    "askroute: the prose-question check did not pass ({detail}) and there is no usable session id to bound a block; this stop is allowed WITHOUT a passing check."
+                    "askroute: the prose-question check failed ({detail}) and there is no usable session id to bound a block; this stop is allowed WITHOUT a passing check."
                 ))
             };
             match s.marker_present() {
                 Ok(true) => {
                     if let Err(e) = s.clear_marker() {
-                        eprintln!("askroute: block marker not cleared ({e})");
+                        eprintln!("askroute: block marker left in place ({e})");
                     }
                     emit_message(&format!(
                         "askroute: the prose-question check failed twice in a row ({detail}); this stop is allowed without a passing check."
@@ -73,18 +74,18 @@ fn bounded_block(session: Option<&Session>, active: Option<bool>, reason: &str, 
                 Ok(false) => match s.record_marker() {
                     Ok(()) => emit_block(reason),
                     Err(e) => emit_message(&format!(
-                        "askroute: the prose-question check did not pass ({detail}), but the block marker could not be recorded ({e}), so a re-block could never be bounded; this stop is allowed WITHOUT a passing check."
+                        "askroute: the prose-question check failed ({detail}), but the block marker failed to be recorded ({e}), so a re-block could never be bounded; this stop is allowed WITHOUT a passing check."
                     )),
                 },
                 Err(e) => emit_message(&format!(
-                    "askroute: the prose-question check did not pass ({detail}) and the block marker could not be read ({e}); this stop is allowed WITHOUT a passing check."
+                    "askroute: the prose-question check failed ({detail}) and the block marker failed to be read ({e}); this stop is allowed WITHOUT a passing check."
                 )),
             }
         }
     }
 }
 
-const HOW_TO_FIX: &str = "最終回答に、人間への質問・判断依頼が散文のまま残っています。確認・判断が必要なら AskUserQuestion ツールで尋ねてください。尋ねる必要が無いなら、疑問文や決定依頼の見出しを残さない形で結論を書き直してください。";
+const HOW_TO_FIX: &str = "最終回答に、人間への質問・判断依頼が散文のまま残っています。確認・判断が必要なら AskUserQuestion ツールで尋ねてください。尋ねる必要が無いなら、疑問文や決定依頼の見出しを残さずに結論を書き直してください。";
 
 pub fn stop() -> ! {
     let interactive = std::io::IsTerminal::is_terminal(&std::io::stdin());
@@ -105,9 +106,55 @@ fn undetermined_block(session: Option<&Session>, active: Option<bool>, why: &str
     bounded_block(
         session,
         active,
-        &format!("askroute: 最終回答に未決の質問があるか判定できませんでした ({why})。判定不能は block です。確認が必要な点が無いか見直し、必要なら AskUserQuestion で尋ねてから、もう一度終了してください。"),
+        &format!("askroute: 最終回答に保留中の質問があるか判定できませんでした ({why})。判定不能は block です。確認が必要な点が無いか見直し、必要なら AskUserQuestion で尋ねてから、もう一度終了してください。"),
         why,
     )
+}
+
+/// The three exits the remaining-work block names. No queue-style ids: the
+/// only hand-off is a pending backlog id.
+const REMAINING_EXITS: &str = "次のいずれかにしてください。(1) その作業をいま行う。(2) backlog に積み、その項目と同じ行に pending な backlog id をバッククォートで囲んで引用する。(3) ユーザーの判断が要るなら AskUserQuestion を最後の tool call にする（ユーザーの判断は AskUserQuestion で行う）。";
+
+/// Allow, unless the remaining-work rule objects. That rule is unbounded: its
+/// block neither records nor consumes the shared re-entry marker.
+fn finish_allow(session: Option<&Session>, answer: &str, input: &HookInput, vocab: &Vocab) -> ! {
+    let cwd = (!input.cwd.trim().is_empty()).then(|| std::path::PathBuf::from(&input.cwd));
+    let (items, unresolved, undetermined) = match remaining::judge(answer, cwd.as_deref(), vocab) {
+        remaining::Outcome::Clean => allow(session),
+        remaining::Outcome::Pending { items, unresolved } => (items, unresolved, None),
+        remaining::Outcome::Undetermined { why, items } => (items, Vec::new(), Some(why)),
+    };
+    // AskUserQuestion exempts only when it is the LAST tool_use of the turn.
+    let exempt = Transcript::load(&input.transcript_path)
+        .map_err(|e| e.to_string())
+        .and_then(|t| match t.last_tool_use_is_ask() {
+            Determination::Known(b) => Ok(b),
+            Determination::Undetermined(u) => Err(u.as_str().to_string()),
+        });
+    let mut note = String::new();
+    match exempt {
+        Ok(true) => allow(session),
+        Ok(false) => {}
+        Err(e) => note.push_str(&format!(" (transcript undetermined: {e})")),
+    }
+    let mut reason = format!(
+        "askroute: 最終回答の残りの作業の節に、引き継ぎ先の無い項目があります: {}。",
+        items.join(" / ")
+    );
+    if let Some(why) = undetermined {
+        reason.push_str(&format!(
+            "backlog への引き継ぎを判定できませんでした (undetermined: {why})。判定不能は block です。"
+        ));
+    }
+    if !unresolved.is_empty() {
+        reason.push_str(&format!(
+            "pending の task に解決できなかった id: {}。",
+            unresolved.join(", ")
+        ));
+    }
+    reason.push_str(REMAINING_EXITS);
+    reason.push_str(&note);
+    emit_block(&reason)
 }
 
 fn stop_body(raw: &str, hook: Option<HookInput>) -> ! {
@@ -155,7 +202,7 @@ fn stop_body(raw: &str, hook: Option<HookInput>) -> ! {
     };
 
     let evidence = match detect::judge(&answer, &vocab) {
-        Determination::Known(None) => allow(s),
+        Determination::Known(None) => finish_allow(s, &answer, &input, &vocab),
         Determination::Known(Some(ev)) => ev,
         Determination::Undetermined(u) => undetermined_block(s, active, u.as_str()),
     };
@@ -173,7 +220,7 @@ fn stop_body(raw: &str, hook: Option<HookInput>) -> ! {
         _ => undetermined_block(s, active, "transcript unavailable"),
     };
     match tr.turn_has_ask() {
-        Determination::Known(true) => allow(s),
+        Determination::Known(true) => finish_allow(s, &answer, &input, &vocab),
         Determination::Known(false) => bounded_block(
             s,
             active,

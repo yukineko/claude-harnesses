@@ -34,3 +34,25 @@ decision_heading_terms = [
 # ("A 案を標準と見なし、…") is not a none: it stays pending.
 none_markers = ["なし", "無し", "ありません", "none"]
 none_qualifiers = ["特に", "該当", "現時点で", "今回は"]
+
+# --- remaining-work rule (harness-stopwork) ---------------------------------
+# A heading (a `#` line, or a line that is wholly **bold**) containing one of
+# these opens a "remaining work" section. Matching is case-insensitive.
+remaining_work_terms = [
+  "残課題",
+  "残作業",
+  "残っている",
+  "残っていること",
+  "未完了",
+  "未着手",
+  "todo",
+  "remaining",
+]
+
+# A heading containing one of these (and NO negation marker below) names work
+# that is already done, so it does not open a remaining-work section.
+done_qualifiers = ["完了した", "完了済", "やったこと", "done", "completed"]
+
+# Negation markers: a heading that has a done qualifier AND one of these ("未
+# 完了の TODO", "完了していない残作業") is still a remaining-work heading.
+negation_markers = ["未", "ていない", "ない", "not"]

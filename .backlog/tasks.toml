@@ -678,3 +678,32 @@ scripts/test_rollout_keeps_credential_helper_bin.py:114: AssertionError
 =========================== short test summary info ============================
 FAILED scripts/test_rollout_keeps_credential_helper_bin.py::CredentialHelperHold::test_gc_keeps_fde_dir_referenced_by_global_credential_helper
 ============================== 1 failed in 0.30s ==============================='''
+
+[[task]]
+id = "cf02732d"
+title = "parallelguard: subagent slot with no finished flag and a stale transcript is counted as running forever (phantom slot blocks the cap)"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = ["p1"]
+touched_files = []
+status = "pending"
+notes = "ledger.rs:92-95 read_meta returns Observed::Running when meta.json has no finished key; ledger.rs:118-131 slot_alive never reclaims a Running slot while the owner session pid lives. Observed: ~/.parallelguard/state/subagents/ledger.json held a slot for <session_dir>/subagents/agent-a6367bd7dbce0f22d.meta.json (no finished key); its .jsonl was last written 10h earlier and the agent was absent from the live agent list; Agent spawn refused with 稼働中 4 / 上限 1. User: 「parallelguardはagent数で処理を管理するが、こんなありさまなら、そのルールは機能しない」. Expected: no finished + sibling agent-id.jsonl mtime older than an idle threshold (e.g. 2h) = not counted; fresh jsonl still counted (control in the test). Gate crate: RED only, no fix here."
+created_at = 1797107952
+updated_at = 1797107952
+weight = 0.0
+issue_number = 2125
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2125"
+rev = 0
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p parallelguard --test phantom_slot_red"
+rev = "3398c87f886c9fd944810f1d8e70e77c770d650e"
+observed_at = 1797107952
+detail = """
+exit 101: nored; 0 measured; 0 filtered out; finished in 0.03s
+
+   Compiling parallelguard v0.1.54 (/Users/yuki/src/.harness-worktrees/pg-phantom/crates/parallelguard)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 1.03s
+     Running tests/phantom_slot_red.rs (target/debug/deps/phantom_slot_red-b6fb61e575b07381)
+error: test failed, to rerun pass `-p parallelguard --test phantom_slot_red`"""

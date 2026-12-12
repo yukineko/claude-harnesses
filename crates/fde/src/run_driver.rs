@@ -39,6 +39,11 @@ pub struct ClassifyArgs<'a> {
 
 /// `fde run next`.
 pub fn next(target: &ResolvedTarget, state_dir: &Path) -> i32 {
+    crate::claims::refresh_env(target, state_dir);
+    let hidden = match crate::claims::hidden_for_caller(target, state_dir) {
+        Determination::Known(h) => h,
+        Determination::Undetermined(why) => return crate::undetermined(why),
+    };
     match evidence::phases(target, state_dir) {
         Determination::Known(p) => {
             let reqs: Vec<_> = p
@@ -49,7 +54,7 @@ pub fn next(target: &ResolvedTarget, state_dir: &Path) -> i32 {
             let in_phase = |want: &str| -> Vec<&str> {
                 p.requirements
                     .iter()
-                    .filter(|(_, ph)| *ph == want)
+                    .filter(|(id, ph)| *ph == want && !hidden.contains(id))
                     .map(|(id, _)| id.as_str())
                     .collect()
             };

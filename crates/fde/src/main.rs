@@ -80,6 +80,7 @@ mod accept;
 mod ask;
 mod bashwords;
 mod change;
+mod claims;
 mod classify;
 mod delegate;
 mod deliver;
@@ -213,6 +214,20 @@ enum RunCmd {
         /// Target path (default: the git top-level of the cwd; relative paths resolve against the cwd).
         target: Option<PathBuf>,
     },
+    /// Claim (or --release) one requirement for the session in CLAUDE_CODE_SESSION_ID; --release --force is for the owner or the session-master.
+    Claim {
+        /// Target path (default: the git top-level of the cwd; relative paths resolve against the cwd).
+        target: Option<PathBuf>,
+        /// The requirement id.
+        #[arg(long)]
+        req: String,
+        /// Give the claim up (the holder), or with --force clear another session's claim.
+        #[arg(long)]
+        release: bool,
+        /// With --release: release a claim held by another session (owner / session-master only).
+        #[arg(long)]
+        force: bool,
+    },
     /// Classify one failed `fde evidence` run (env|spec|impl|harness|undetermined) and name the action; or reset a streak with --success.
     Classify {
         /// Target path (default: the git top-level of the cwd; relative paths resolve against the cwd).
@@ -311,7 +326,10 @@ fn read_payload() -> Determination<String> {
 /// must never come without the allow it stands for.
 fn run_gate() {
     let verdict = match read_payload() {
-        Determination::Known(payload) => gate::evaluate(&payload),
+        Determination::Known(payload) => {
+            claims::gate_heartbeat(&payload);
+            gate::evaluate(&payload)
+        }
         Determination::Undetermined(why) => why.into_verdict(),
     };
     // N11: record this gate's version. Best effort: a failed write is only
@@ -416,7 +434,11 @@ fn run(cmd: Cmd) -> i32 {
         }
         Cmd::Skew { require } => run_skew(require.as_deref().unwrap_or(skew::SELF_VERSION)),
         Cmd::Begin { target, spec } => with_target(target.as_deref(), |t, state| {
-            verdict_exit(ratify::begin(t, &spec, state))
+            let v = ratify::begin(t, &spec, state);
+            if matches!(v, Verdict::Clean(_)) {
+                claims::write_owner_if_absent(t, state);
+            }
+            verdict_exit(v)
         }),
         Cmd::Ratify {
             target,
@@ -490,6 +512,14 @@ fn run(cmd: Cmd) -> i32 {
         Cmd::Forget { by_ask, target } => run_forget(target.as_deref(), by_ask),
         Cmd::Run { op } => match op {
             RunCmd::Next { target } => with_target(target.as_deref(), run_driver::next),
+            RunCmd::Claim {
+                target,
+                req,
+                release,
+                force,
+            } => with_target(target.as_deref(), |t, state| {
+                claims::claim(t, state, &req, release, force)
+            }),
             RunCmd::Classify {
                 target,
                 req,

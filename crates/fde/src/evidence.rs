@@ -1295,6 +1295,9 @@ pub fn record(
         Verdict::Clean(_) => {}
         other => return other,
     }
+    if let Some(v) = crate::claims::evidence_holder_check(target, state_dir, req) {
+        return v;
+    }
     let path = ledger_path(target, state_dir);
     let ledger = match read_ledger(&path) {
         Determination::Known(l) => l,

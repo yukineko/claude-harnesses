@@ -381,7 +381,7 @@
     {
       "name": "flow",
       "description": "Backlog-draining loop skill for Claude Code that picks tasks from sources such as compass, backlog and hypothesis and hands them to condukt until the queue is empty, plus a Stop hook (flow stop-gate) that keeps a registered driver running while work remains; only the condukt circuit breaker stops it.",
-      "version": "0.2.55",
+      "version": "0.2.56",
       "category": "orchestration",
       "keywords": [
         "flow",
@@ -800,7 +800,7 @@
     {
       "name": "overwatch",
       "description": "Lease and event store for condukt task orchestration that manages the claim registry, heartbeat lifecycle and runtime state so parallel sessions do not duplicate work.",
-      "version": "0.2.136",
+      "version": "0.2.140",
       "category": "observability",
       "keywords": [
         "pdo",

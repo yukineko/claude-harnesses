@@ -83,6 +83,138 @@ fn glob_prefix(g: &str) -> &str {
     g[..end].trim_end_matches('/')
 }
 
+/// Split a `--scope` CSV on top-level commas only: commas inside `{...}` brace
+/// globs (`crates/{a,b}`) stay part of the entry. Entries are trimmed; empty
+/// ones dropped.
+pub fn split_scope_csv(s: &str) -> Vec<String> {
+    let mut out = Vec::new();
+    let mut depth = 0usize;
+    let mut cur = String::new();
+    for c in s.chars() {
+        match c {
+            '{' => depth += 1,
+            '}' => depth = depth.saturating_sub(1),
+            ',' if depth == 0 => {
+                out.push(std::mem::take(&mut cur));
+                continue;
+            }
+            _ => {}
+        }
+        cur.push(c);
+    }
+    out.push(cur);
+    out.into_iter()
+        .map(|p| p.trim().to_string())
+        .filter(|p| !p.is_empty())
+        .collect()
+}
+
+/// Upper bound on brace-expansion alternatives; beyond it the scope is treated
+/// as not normalizable (undeterminable -> restrictive).
+const MAX_BRACE_ALTERNATIVES: usize = 64;
+
+/// Expand `{a,b}` brace globs (nested allowed) into alternatives.
+fn expand_braces(s: &str) -> Result<Vec<String>, String> {
+    let Some(open) = s.find(['{', '}']) else {
+        return Ok(vec![s.to_string()]);
+    };
+    if s.as_bytes()[open] == b'}' {
+        return Err(format!("unbalanced '}}' in {s:?}"));
+    }
+    let mut depth = 0usize;
+    let mut close = None;
+    let mut commas = Vec::new();
+    for (i, c) in s.char_indices().skip_while(|(i, _)| *i < open) {
+        match c {
+            '{' => depth += 1,
+            '}' => {
+                depth -= 1;
+                if depth == 0 {
+                    close = Some(i);
+                    break;
+                }
+            }
+            ',' if depth == 1 => commas.push(i),
+            _ => {}
+        }
+    }
+    let close = close.ok_or_else(|| format!("unbalanced '{{' in {s:?}"))?;
+    let (pre, post) = (&s[..open], &s[close + 1..]);
+    let mut bounds = vec![open];
+    bounds.extend(commas);
+    bounds.push(close);
+    let mut out = Vec::new();
+    for w in bounds.windows(2) {
+        let alt = &s[w[0] + 1..w[1]];
+        out.extend(expand_braces(&format!("{pre}{alt}{post}"))?);
+        if out.len() > MAX_BRACE_ALTERNATIVES {
+            return Err(format!("too many brace alternatives in {s:?}"));
+        }
+    }
+    Ok(out)
+}
+
+fn has_glob_meta(seg: &str) -> bool {
+    seg.contains(['*', '?', '['])
+}
+
+/// Lexically normalize one declared scope entry against the repo root:
+/// brace-expand, make absolute paths inside `roots` repo-relative, strip `./`,
+/// collapse `.`/`..`. Err (with the reason) when it escapes the repo or cannot
+/// be normalized with certainty.
+fn normalize_scope(raw: &str, roots: &[std::path::PathBuf]) -> Result<Vec<String>, String> {
+    let mut out = Vec::new();
+    for alt in expand_braces(raw.trim())? {
+        let mut rel = alt.as_str();
+        let stripped;
+        if alt.starts_with('/') {
+            let p = std::path::Path::new(&alt);
+            let Some(r) = roots.iter().find_map(|root| p.strip_prefix(root).ok()) else {
+                return Err(format!("absolute path {alt:?} is outside the repo"));
+            };
+            stripped = r.to_string_lossy().into_owned();
+            rel = &stripped;
+        }
+        let mut segs: Vec<&str> = Vec::new();
+        for seg in rel.split('/') {
+            match seg {
+                "" | "." => {}
+                ".." => match segs.pop() {
+                    None => return Err(format!("{alt:?} escapes the repo root")),
+                    Some(p) if has_glob_meta(p) => {
+                        return Err(format!("{alt:?} has '..' after a glob segment"))
+                    }
+                    Some(_) => {}
+                },
+                s => segs.push(s),
+            }
+        }
+        out.push(if segs.is_empty() {
+            "**".to_string() // the repo root itself covers everything
+        } else {
+            segs.join("/")
+        });
+    }
+    out.dedup();
+    Ok(out)
+}
+
+/// Normalize a whole declared scope list; the first failure aborts.
+fn normalize_scopes(scope: &[String], cwd: &std::path::Path) -> Result<Vec<String>, String> {
+    let root = harness_core::projkey::repo_root(cwd);
+    let mut roots = vec![root.clone()];
+    if let Ok(c) = root.canonicalize() {
+        if c != root {
+            roots.push(c);
+        }
+    }
+    let mut out = Vec::new();
+    for s in scope {
+        out.extend(normalize_scope(s, &roots)?);
+    }
+    Ok(out)
+}
+
 /// Path-boundary-aware relation: true when `a` and `b` are the same path, or one
 /// is an ancestor directory of the other. Avoids false matches like `src/foo`
 /// vs `src/foobar` (checks that the boundary is a `/`).
@@ -139,9 +271,13 @@ pub(crate) fn lock_or_bail(cwd: &std::path::Path, cmd: &str) -> Result<LeaseLock
 /// (DESIGN §4.1/§4.2); both are optional so pre-existing callers that omit them
 /// keep working unchanged. An empty `scope` means "not yet fixed".
 ///
+/// A declared scope that overlaps a live peer's declared scope is REFUSED
+/// (exit 1, no lease) unless `allow_overlap` (`--allow-overlap`) is set; with the
+/// override the summary carries `overlap_override: true`.
+///
 /// On success prints a JSON summary to stdout (exit 0). It carries
 /// `scope_overlap` (§4.5): other live leases (different key) whose scope overlaps
-/// this one — a non-blocking early warning. `scope_undeclared` lists the peers
+/// this one (only non-empty here under `--allow-overlap`). `scope_undeclared` lists the peers
 /// whose overlap could not be determined because either side declared no scope
 /// (backlog 56eb3f9a: undeclared is not the same as "no overlap"), and
 /// `scope_declared` is false when this lease itself declared no scope — in that
@@ -152,6 +288,7 @@ pub fn begin(
     session: Option<&str>,
     scope: Vec<String>,
     done_criteria: Option<String>,
+    allow_overlap: bool,
 ) -> Result<()> {
     let cwd = std::env::current_dir()?;
     let session_id = resolve_session_id(session);
@@ -180,6 +317,17 @@ pub fn begin(
         }
     };
 
+    // Normalize the declared scope (./, ., .., absolute-in-repo, brace globs)
+    // so overlap is compared on one canonical spelling and the lease stores it.
+    // A scope that escapes the repo or cannot be normalized with certainty is
+    // undeterminable -> refuse (CLAUDE.md section 3), never compare raw text.
+    let scope = match normalize_scopes(&scope, &cwd) {
+        Ok(s) => s,
+        Err(why) => anyhow::bail!(
+            "overwatch begin: scope could not be normalized ({why}); no lease was claimed (undetermined)"
+        ),
+    };
+
     // Load and reap stale leases
     let mut leases = store::load_leases(&cwd)?;
     store::reap_stale_recorded(&cwd, &mut leases, now)?;
@@ -205,8 +353,8 @@ pub fn begin(
 
     // Early scope-overlap warning (§4.5): other live leases (different key) whose
     // scope overlaps this one. When this lease declares no scope every peer is
-    // reported in `scope_undeclared` (Undetermined), not dropped. Purely
-    // advisory — never changes the exit code.
+    // reported in `scope_undeclared` (Undetermined), not dropped. Undeclared
+    // stays advisory; a Known(true) overlap is refused below.
     //
     // Distinguish between peers with undeclared scope vs. declared non-overlapping scope.
     // This tri-state (via Determination<bool>) allows clients to see the difference and
@@ -215,7 +363,10 @@ pub fn begin(
     let scope_declared = !scope.is_empty();
     {
         for l in leases.values().filter(|l| l.key != key) {
-            match scopes_overlap(&scope, &l.scope) {
+            // Peer scopes recorded before normalization existed: normalize
+            // best-effort, else compare the raw text (never drop the peer).
+            let peer_scope = normalize_scopes(&l.scope, &cwd).unwrap_or_else(|_| l.scope.clone());
+            match scopes_overlap(&scope, &peer_scope) {
                 harness_core::verdict::Determination::Known(true) => {
                     // Scopes overlap
                     scope_overlap.push(json!({ "key": l.key, "title": l.title, "scope": l.scope }));
@@ -229,6 +380,35 @@ pub fn begin(
                 }
             }
         }
+    }
+
+    // Declared-scope overlap with a live peer is a REFUSAL (exit 1, no lease
+    // created) unless `--allow-overlap` is given. Only Known(true) overlaps
+    // reach `scope_overlap`; an undeclared side stays advisory (Undetermined).
+    // The registry lock is still held, so the check and the save are atomic.
+    if !scope_overlap.is_empty() && !allow_overlap {
+        let peers: Vec<String> = scope_overlap
+            .iter()
+            .filter_map(|p| p["key"].as_str().map(str::to_string))
+            .collect();
+        println!(
+            "{}",
+            json!({
+                "skipped": true,
+                "reason": "scope_overlap",
+                "message": format!(
+                    "declared scope overlaps live peer lease(s): {}; pick another item or pass --allow-overlap",
+                    peers.join(", ")
+                ),
+                "scope_overlap": scope_overlap,
+            })
+        );
+        eprintln!(
+            "overwatch begin refused: scope overlaps live peer lease(s) {} (use --allow-overlap to override)",
+            peers.join(", ")
+        );
+        drop(lock);
+        std::process::exit(1);
     }
 
     // Near-duplicate warning (§4.6a): other live leases (different key) whose
@@ -279,12 +459,17 @@ pub fn begin(
     // warning; `scope_undeclared` lists peers whose scope is undeclared;
     // `possible_duplicate` is the §4.6a near-duplicate warning. All three are
     // advisory and default to empty arrays.
-    let summary = json!({
+    let overridden = allow_overlap && !scope_overlap.is_empty();
+    let mut summary = json!({
         "scope_overlap": scope_overlap,
         "scope_undeclared": scope_undeclared,
         "scope_declared": scope_declared,
         "possible_duplicate": possible_duplicate,
     });
+    // Present only when the override actually bypassed a refusal.
+    if overridden {
+        summary["overlap_override"] = json!(true);
+    }
     println!("{summary}");
 
     Ok(())

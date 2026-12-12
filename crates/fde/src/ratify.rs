@@ -524,25 +524,14 @@ pub fn forget(state_dir: &Path, root: &Path, state_key: &str) -> Verdict {
     }
     let reg_name = std::ffi::OsString::from(REGISTRATION_FILE);
     let had_registration = names.contains(&reg_name);
-    // R4: owner.json is removed LAST (after registration.json), so a forget
-    // that fails part-way can leave an owner.json without a registration
-    // (harmless: `fde begin` overwrites it) but never a registration without
-    // its owner.json. Both are removed as files: a directory in their place is
-    // not state fde wrote, and fails the forget rather than being swept away.
-    let owner_name = std::ffi::OsString::from(crate::owner::OWNER_FILE);
-    let had_owner = names.contains(&owner_name);
-    names.retain(|n| n.as_os_str() != keep_name && *n != reg_name && *n != owner_name);
+    names.retain(|n| n.as_os_str() != keep_name && *n != reg_name);
     if had_registration {
         names.push(reg_name);
     }
-    if had_owner {
-        names.push(owner_name.clone());
-    }
     for name in &names {
         let path = dir.join(name);
-        let strict = *name == reg_name_os() || *name == owner_name;
         let removed = match std::fs::symlink_metadata(&path) {
-            Ok(m) if m.is_dir() && !strict => std::fs::remove_dir_all(&path),
+            Ok(m) if m.is_dir() => std::fs::remove_dir_all(&path),
             Ok(_) => std::fs::remove_file(&path),
             Err(e) => Err(e),
         };
@@ -571,10 +560,6 @@ pub fn forget(state_dir: &Path, root: &Path, state_key: &str) -> Verdict {
         );
     }
     recorded()
-}
-
-fn reg_name_os() -> std::ffi::OsString {
-    std::ffi::OsString::from(REGISTRATION_FILE)
 }
 
 fn read_registration(
@@ -662,14 +647,6 @@ fn read_ratification(
 ///   nothing registered and an existing registration untouched.
 #[track_caller]
 pub fn begin(target: &ResolvedTarget, spec: &Path, state_dir: &Path) -> Verdict {
-    // R4: the registrant becomes the owner; without a determinable session id
-    // nothing is registered.
-    let Some(session) = crate::owner::session_id() else {
-        return Verdict::violation(
-            "refused: `fde begin` needs the calling session id (CLAUDE_CODE_SESSION_ID is absent \
-             or blank); nothing was registered",
-        );
-    };
     let spec = match canonical_spec(spec) {
         Determination::Known(Some(p)) => p,
         Determination::Known(None) => {
@@ -763,13 +740,6 @@ pub fn begin(target: &ResolvedTarget, spec: &Path, state_dir: &Path) -> Verdict 
             std::process::id()
         )),
     };
-    // owner.json BEFORE registration.json: if it cannot be written, nothing is
-    // registered.
-    if let Determination::Undetermined(why) =
-        crate::owner::write_registrant(state_dir, &target.state_key, &session)
-    {
-        return why.into_verdict();
-    }
     match state::write_json_atomic(&dir.join(REGISTRATION_FILE), &reg) {
         Determination::Known(()) => recorded(),
         Determination::Undetermined(why) => why.into_verdict(),

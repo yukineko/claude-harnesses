@@ -482,7 +482,6 @@ fn record_with(
         Err(why) => return vec![format!("fde ask-record: nothing recorded: {why}")],
     };
     let mut notes = Vec::new();
-    notes.extend(crate::owner::record_approvals(payload, state_dir, &session));
     for grant in &grants {
         notes.push(write_push_grant(grant, &session, home, now));
     }

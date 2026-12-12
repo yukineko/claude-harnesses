@@ -178,3 +178,30 @@ exit 101:  0 passed; 1 failed; 0 ignored; 0 measured; 4 filtered out; finished i
     Finished `test` profile [unoptimized + debuginfo] target(s) in 0.04s
      Running tests/backlog_20261212_f8_prose_question_not_asked.rs (target/debug/deps/backlog_20261212_f8_prose_question_not_asked-b21886326110b2d7)
 error: test failed, to rerun pass `-p askroute --test backlog_20261212_f8_prose_question_not_asked`"""
+
+[[task]]
+id = "573d0e44"
+title = "fde: split one target's requirements across sessions (claim lease, holder-only evidence, cross-session batch barrier, single finalizer)"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = ["p1"]
+touched_files = []
+status = "pending"
+notes = "User decision 2026-12-12: 「つくるので次の課題として」. Pieces: (1) per-requirement claim 'fde run claim --req ID [TARGET]', lease with expiry tied to holder session heartbeat; fde run next parallel lists exclude other sessions' claims; second claim from another session refused. (2) only the claim holder may record fde evidence for that requirement; undeterminable holder refused. (3) only the registering session (or a session-master) runs final confirmation, merge, push; fde-parallel batch barrier (nobody moves target root while an evidence CMD runs) enforced across sessions, not prose. RED test covers piece 1 only; session id env CLAUDE_CODE_SESSION_ID. Pieces 2 and 3 need own RED tests."
+created_at = 1797072955
+updated_at = 1797072955
+weight = 0.0
+rev = 0
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p fde --test backlog_multisession_claim_red"
+rev = "155bf7bec8a4c86028708433a699125eac68a1c2"
+observed_at = 1797072955
+detail = """
+exit 101: d; 0 filtered out; finished in 0.60s
+
+   Compiling fde v0.1.124 (/Users/yuki/src/.harness-worktrees/fde-claim-red/crates/fde)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 2.19s
+     Running tests/backlog_multisession_claim_red.rs (target/debug/deps/backlog_multisession_claim_red-25edae41e621407a)
+error: test failed, to rerun pass `-p fde --test backlog_multisession_claim_red`"""

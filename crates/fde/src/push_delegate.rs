@@ -33,6 +33,10 @@ use sha2::{Digest, Sha256};
 
 use crate::ask::PUSH_GRANT_TTL_SECS;
 
+#[cfg(test)]
+#[path = "push_env_tests.rs"]
+mod push_env_tests;
+
 const REQUIRED_REF: &str = "refs/heads/main";
 const GIT_TIMEOUT: Duration = Duration::from_secs(10);
 const OVERWATCH_TIMEOUT: Duration = Duration::from_secs(30);

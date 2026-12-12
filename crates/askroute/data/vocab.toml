@@ -1,0 +1,32 @@
+# askroute vocabulary (A1 ruling, 2026-12-12: minimal fixed vocabulary, held as DATA).
+#
+# This file is the ONLY place wording lives. The detector (src/detect.rs) is
+# structural: it excludes fenced code, blockquote lines, inline code and
+# 「」/『』 quotes first, then asks the questions below of what is left.
+# A false positive is a bug: fix it with a RED test and an edit here (or in the
+# structural rules), never by hand-waving.
+
+# A line that ends with one of these (after `trailing_ignored` is trimmed) and
+# is the last prose line (or is followed only by list items) is a pending
+# question. A question mark in the middle of a line that goes on to answer it
+# (「なぜ落ちたか？ 原因は X でした。」) does not count.
+question_marks = ["？", "?"]
+
+# Characters ignored at the end of a line before looking for a question mark.
+trailing_ignored = "*_)） \t"
+
+# A markdown heading (a line starting with `#`) containing one of these asks
+# the human for a decision, even without a question mark. The section body
+# decides: a body starting with one of `none_markers` is "nothing to decide";
+# anything else, including an EMPTY body (cannot tell), is pending.
+decision_heading_terms = [
+  "決めてほしいこと",
+  "決めてほしい点",
+  "判断してほしいこと",
+  "確認してほしいこと",
+  "decision needed",
+]
+
+# A decision-request section whose body starts with one of these is "nothing
+# to decide" (e.g. `## 決めてほしいこと\nなし`).
+none_markers = ["なし", "特になし", "無し", "ありません", "none"]

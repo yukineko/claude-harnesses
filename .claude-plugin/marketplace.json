@@ -1266,6 +1266,29 @@
         "path": "crates/interventions",
         "ref": "main"
       }
+    },
+    {
+      "name": "askroute",
+      "description": "Blocks a Stop whose final answer leaves a question or decision request for the user in prose instead of calling AskUserQuestion.",
+      "version": "0.1.0",
+      "category": "quality",
+      "keywords": [
+        "hooks",
+        "stop-gate",
+        "ask-user-question",
+        "rust"
+      ],
+      "license": "MIT",
+      "homepage": "https://github.com/yukineko/claude-harnesses/tree/main/crates/askroute",
+      "author": {
+        "name": "yukineko"
+      },
+      "source": {
+        "source": "git-subdir",
+        "url": "https://github.com/yukineko/claude-harnesses.git",
+        "path": "crates/askroute",
+        "ref": "main"
+      }
     }
   ]
 }

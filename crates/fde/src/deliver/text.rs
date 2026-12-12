@@ -170,9 +170,13 @@ fn user_dir_start(before: &str) -> Option<usize> {
         if left_ok(rest) {
             return Some(rest.len());
         }
-        let stripped = rest.trim_end_matches('/');
-        if stripped.len() != rest.len() {
-            rest = stripped;
+        if let Some(r) = strip_sep(rest) {
+            rest = r;
+            continue;
+        }
+        if let Some(r) = rest.strip_suffix('.').and_then(strip_sep) {
+            // a `/.` segment in front of the prefix, `/Volumes/..` included
+            rest = r;
             continue;
         }
         let low = rest.to_ascii_lowercase();
@@ -194,6 +198,13 @@ fn user_dir_start(before: &str) -> Option<usize> {
         let auth = rest.get(p + 7..)?;
         return (auth.chars().all(url_host_char) && left_ok(rest.get(..p)?)).then_some(rest.len());
     }
+}
+
+/// `t` without one trailing separator (`/`, `%2F`, `%2f`).
+fn strip_sep(t: &str) -> Option<&str> {
+    t.strip_suffix('/')
+        .or_else(|| t.strip_suffix("%2F"))
+        .or_else(|| t.strip_suffix("%2f"))
 }
 
 fn url_host_char(c: char) -> bool {
@@ -552,19 +563,17 @@ fn dash_word_is_value(s: &str, vs: usize, flag: &str) -> bool {
     true
 }
 
-/// A heredoc found at the value position of a secret key name.
+/// A heredoc operator found at the value position of a secret key name.
 struct Heredoc {
+    delim: String,
+    /// `<<-`: leading tabs are ignored when a line is compared to the delimiter.
+    strip: bool,
     /// End of the delimiter word on the operator line.
     delim_end: usize,
-    /// `None`: the body is empty. `Some((nl, term))`: `nl` is the line break
-    /// that ends the operator line, `term` the start of the terminator line
-    /// (`None` when there is none and the body runs to the end of the text).
-    body: Option<(usize, Option<usize>)>,
 }
 
 /// `<<` or `<<-` (not `<<<`) at `vs`, blanks, and a delimiter word (bare, `'`
-/// or `"` quoted), with at least one line break after it. The terminator is
-/// the first line equal to the delimiter (leading tabs ignored for `<<-`).
+/// or `"` quoted), with at least one line break somewhere after it.
 fn heredoc_at(s: &str, vs: usize) -> Option<Heredoc> {
     let t = s.get(vs..)?;
     if !t.starts_with("<<") || t.starts_with("<<<") {
@@ -590,39 +599,59 @@ fn heredoc_at(s: &str, vs: usize) -> Option<Heredoc> {
             (t.get(..n)?, p + n)
         }
     };
-    if delim.is_empty() {
+    if delim.is_empty() || !s.get(delim_end..)?.contains('\n') {
         return None;
     }
-    let nl = delim_end + s.get(delim_end..)?.find('\n')?;
-    let mut ls = nl + 1;
-    let mut first = true;
+    Some(Heredoc {
+        delim: delim.to_owned(),
+        strip,
+        delim_end,
+    })
+}
+
+/// Where the body of `h` that starts after the line break at `nl` ends.
+enum Body {
+    /// The terminator is the next line: nothing to hide; `end` is the end of
+    /// that line.
+    Empty { end: usize },
+    /// A body and a terminator line that starts at `term`; `end` is the end of
+    /// the terminator line.
+    Closed { term: usize, end: usize },
+    /// A body that runs to the end of the text (no terminator).
+    Open,
+}
+
+fn heredoc_body(s: &str, nl: usize, h: &Heredoc) -> Body {
+    let (mut ls, mut first) = (nl + 1, true);
     loop {
         if ls >= s.len() {
-            return Some(Heredoc {
-                delim_end,
-                body: if first { None } else { Some((nl, None)) },
-            });
+            return if first {
+                Body::Empty { end: s.len() }
+            } else {
+                Body::Open
+            };
         }
-        let le = s.get(ls..)?.find('\n').map_or(s.len(), |k| ls + k);
-        let line = s.get(ls..le)?;
-        let line = if strip {
+        let le = s
+            .get(ls..)
+            .and_then(|t| t.find('\n'))
+            .map_or(s.len(), |k| ls + k);
+        let line = s.get(ls..le).unwrap_or("");
+        let line = if h.strip {
             line.trim_start_matches('\t')
         } else {
             line
         };
-        if line == delim {
-            return Some(Heredoc {
-                delim_end,
-                body: if first { None } else { Some((nl, Some(ls))) },
-            });
+        if line == h.delim {
+            return if first {
+                Body::Empty { end: le }
+            } else {
+                Body::Closed { term: ls, end: le }
+            };
+        }
+        if le >= s.len() {
+            return Body::Open;
         }
         first = false;
-        if le >= s.len() {
-            return Some(Heredoc {
-                delim_end,
-                body: Some((nl, None)),
-            });
-        }
         ls = le + 1;
     }
 }
@@ -706,7 +735,39 @@ fn key_names(s: &str) -> (String, bool) {
     let open = quote_open(s);
     let mut out = String::with_capacity(s.len());
     let (mut last, mut i, mut hit) = (0usize, 0usize, false);
+    let mut pending: Vec<Heredoc> = Vec::new();
+    let mut hd_end = 0usize;
     while i < b.len() {
+        if b[i] == b'\n' && !pending.is_empty() {
+            // the bodies of the heredocs of the line that ends here
+            let mut nl = i;
+            let mut emitted = false;
+            for h in std::mem::take(&mut pending) {
+                match heredoc_body(s, nl, &h) {
+                    Body::Empty { end } => nl = end,
+                    Body::Closed { term, end } => {
+                        out.push_str(s.get(last..nl).unwrap_or(""));
+                        out.push('\n');
+                        out.push_str(REDACTED);
+                        hit = true;
+                        last = term - 1;
+                        nl = end;
+                        emitted = true;
+                    }
+                    Body::Open => {
+                        out.push_str(s.get(last..nl).unwrap_or(""));
+                        out.push('\n');
+                        out.push_str(REDACTED);
+                        hit = true;
+                        last = s.len();
+                        emitted = true;
+                        break;
+                    }
+                }
+            }
+            i = if emitted { last } else { i + 1 };
+            continue;
+        }
         if !name_char(b[i]) || (i > 0 && name_char(b[i - 1])) {
             i += 1;
             continue;
@@ -759,41 +820,27 @@ fn key_names(s: &str) -> (String, bool) {
             i = vs;
             continue;
         }
-        // A heredoc after the name: its body is the secret (spec fde-deliver3 R3).
+        // A heredoc after the name: its body is the secret (spec fde-deliver3
+        // R3). The body is consumed at the next line break. A second heredoc
+        // in the same command segment (no `|`, `;` or `&` since the previous
+        // operator) is replaced like a plain value, and its body goes too.
         if let Some(h) = heredoc_at(s, vs) {
-            match h.body {
-                None => {
-                    // empty body: nothing to hide; the rest of the line is scanned on
-                    i = h.delim_end;
-                }
-                Some((nl, term)) => {
-                    let (rest, _) = key_names(s.get(h.delim_end..nl).unwrap_or(""));
-                    out.push_str(s.get(last..h.delim_end).unwrap_or(""));
-                    out.push_str(&rest);
-                    out.push('\n');
-                    out.push_str(REDACTED);
-                    hit = true;
-                    match term {
-                        Some(ts) => {
-                            // keep the line break before the terminator line
-                            last = ts - 1;
-                            i = ts - 1;
-                        }
-                        None => {
-                            last = s.len();
-                            i = s.len();
-                        }
-                    }
-                }
+            let joined =
+                !pending.is_empty() && !s.get(hd_end..vs).unwrap_or("").contains(['|', ';', '&']);
+            hd_end = h.delim_end;
+            let delim_end = h.delim_end;
+            pending.push(h);
+            if !joined {
+                i = delim_end;
+                continue;
             }
-            continue;
         }
         // A here-string operator and an authentication scheme word before the
         // value are replaced together with it.
         let mut v = vs;
         if s.get(v..).is_some_and(|t| t.starts_with("<<<")) {
             v += 3;
-            v += blank_len(s, v);
+            v += space_len(s, v);
         }
         let wl = run_len(b, v, |c| c.is_ascii_alphabetic());
         let word = s.get(v..v + wl).unwrap_or("");
@@ -803,7 +850,7 @@ fn key_names(s: &str) -> (String, bool) {
             && blank_len(s, v + wl) > 0
         {
             v += wl;
-            v += blank_len(s, v);
+            v += space_len(s, v);
         }
         let value_at = v;
         let plain_end = value_at + run_len(b, value_at, |c| !(ws(&c) || matches!(c, b';' | b'&')));

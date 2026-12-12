@@ -70,7 +70,7 @@
 | N8 | **新規プロジェクト（greenfield）**（ユーザー指摘 2026-12-11） | 今の fde は既存 repo と決定文書を前提にしている | 要件を会話・資料から取り込み、技術スタックの選定と雛形作成を**仮定**として spec に含め、批准機能に通す。空の repo でも begin できるようにする |
 | N9 | **中身がよく分からない既存プロジェクト（レガシー・COBOL など）**（ユーザー指摘 2026-12-11） | 理解・ビルド・実行の手段が不明な target は、取り込みの段で止まる | 変更前に**把握の工程**を置く。(1) 構造の把握（deepwiki 等で地図を作る）、(2) ビルドと実行の手段の発見、(3) 現在の挙動を固定する**特性テスト**（golden master）を先に作り、RED→GREEN の土台にする。未知のツールチェーンは N5 の sandbox 設定で扱う |
 | N13 | **委任批准の拒否文が次の一手を示さない**（実測 2026-12-11、新セッション） | 新版 gate は `fde ratify --delegated` を CLI まで通した（N11 の解消を観測）。CLI が `fde: refused: \`fde ratify --delegated\` needs --verdict FILE (the verifier's verdict)` で拒否し、モデルは検証を自分で走らせず人間に「どちらを進めるか」を尋ねた。手順は SKILL.md (b2) にあるが、拒否文からも `fde run next` からも辿れない | 拒否文に「SKILL.md (b2) の批准機能（敵対的検証 → verdict JSON）を実行してから再実行」と、verdict の書式・target.toml の委任設定の要否を含める。`fde run next` が ratify 段で同じ手順を出す。手順が辿れるのに人間に聞くのは本来の Ask ではない |
-| N12 | **批准に失敗すると登録が残り、人間しか外せない**（実測 2026-12-11、再発性あり） | begin の後で批准が失敗すると、未批准の登録が残る。外せるのは人間専用の `fde forget` だけだった（今回は人間が実行した） | **未批准かつ証跡ゼロ**の登録は、登録した本人（同じセッション・案件）が外せるようにする（登録を外すだけで元に戻せるため S3 の範囲）。あわせて、一定時間たった未批准の登録を自動で失効させる。批准済み、または証跡のある登録の forget は、今までどおり人間専用 |
+| N12 | **批准に失敗すると登録が残り、人間しか外せない**（実測 2026-12-11、再発性あり） | begin の後で批准が失敗すると、未批准の登録が残る。外せるのは人間専用の `fde forget` だけだった（今回は人間が実行した） | **未批准かつ証跡ゼロ**の登録は、登録した本人（同じセッション・案件）が外せるようにする（登録を外すだけで元に戻せるため S3 の範囲）。あわせて、一定時間たった未批准の登録を自動で失効させる。2026-12-12 拡張: 最終確認が済（`最終確認: 済`、`fde report` と gate が同じ判定を使う）の登録は、同一プロジェクトからモデルが単独の `fde forget` で外せる（merge・push・納品のあとの最後の手順）。証跡があり `最終確認: 済` でない登録、または別プロジェクトからの forget は、今までどおり Ask 経由 |
 | N11 | **自己適用時の版ずれ**（実測 2026-12-11） | N2 を merge・rollout した後も、実行中のセッションの gate は旧版（0.1.58）のままだった。`fde ratify --delegated` が `fde: denied: … \`fde ratify\` is human-only` で拒否され、批准機能の判定（ratify）を出せなかった。登録は人間が `fde forget` で外した | harness 自身を fde で開発するとき、新しい機能は**新しいセッションでしか効かない**。実行の途中で rollout しない。新機能を使う工程は、rollout 後の新しいセッションに引き継ぐ（引き継ぎ手順を fde の flow profile「harness 自身」に含める）。実行中の版と必要な版が食い違うことを gate が検出したら、何が必要かを明示して止まる |
 | N10 | **未批准 target が、無関係な作業を止める**（実測 2026-12-11、旧 A6） | 別 agent が harness の worktree `fde-n456` を登録して未批准のあいだ、別 worktree での文書編集の Bash が `fde: undetermined, so denied … registered target … fde-n456 is guarded … so the gate cannot tell whether the call touches it` で拒否された | fde を中心に回すと常に誰かの target が未批准になるため、**最優先で直す**。gate の判定対象を「その target を登録したセッション・案件」と「その target のパスに解決される呼び出し」に絞る。解決不能な語は、target 外であることを示せない場合だけ deny（判定不能は制限側のまま、範囲を限定する） |
 
@@ -107,9 +107,9 @@ N3（小さく、判定の誤り）→ N1 → N2 → N4 → N5 → N6。各項�
 - **`fde ratify` の出力の言い回し**: spec fde-change R3 は要件ごとに 5 つの形を挙げるが、実装は
   `{id}: unchanged, no RED record to take over`、存在しない仮定 id への `changed (<理由>)`、
   要件ごとでない `all requirements: changed (cannot decide: …)` も出す。spec の形を増やすか出力を合わせるかは未決
-  （spec を変える判断なので、変更要求として扱う）。読めない旧批准の理由は Debug 形式（`Undet(Reason("…"))`）で出る。
+  （spec を変える判断なので、変更要求として扱う）。読めない旧批准の理由は Debug 形式（`Undet(Reason("…"))`）で出る。 【fde-deliver4 で解消】
 - **引き継ぎの印は traceability.csv だけ**: test-spec.md と test-report.md では引き継いだ RED が印なしで出る
-  （R5 の受入基準は csv だけを挙げる）。
+  （R5 の受入基準は csv だけを挙げる）。 【fde-deliver4 で解消】
 - **テストは証跡の CMD の中で `fde evidence` を呼べない**: 入れ子の sandbox-exec は
   `sandbox_apply: Operation not permitted` で拒否される。change_* テストは台帳を直接書いて回避した（SKILL (d) に注記）。
   実際の `fde evidence green` が引き継いだ CMD を受理して CMD を走らせる経路は、sandbox の外でしか観測できない。
@@ -127,13 +127,26 @@ N3（小さく、判定の誤り）→ N1 → N2 → N4 → N5 → N6。各項�
 ### fde-deliver3 後も開いたままの項目（2026-12-12。fde-deliver3 の spec が主張しなかったもの。隠さず記録する）
 
 fde-deliver3 は上の漏れを閉じたが、次は閉じていない（いずれも未対応。過剰伏せ字は許容した失敗の向き）:
-- 未対応: 秘密そのものが長いオプションに見える値。`--token --abc` は `--abc` を値とみなさず、そのまま残る。
-- 未対応: 名前に空白を含むボリューム。`/Volumes/Macintosh HD/Users/alice` は伏せ字にならない（第 4 節に明記）。
-- 未対応: `.` を `%2e` と書いた区切りと、二重エンコード `%252F`（`/%2e/Users/<名前>`、`%252FUsers%252F<名前>`）。
-- 未対応: `/../Users/<名前>`（`..` の区間。観測していない）。
-- 未対応: CRLF 改行の heredoc（終端行が `EOF` + CR となり一致せず、本文を末尾まで伏せる向きに倒れる）。（秘密名より前に始まった heredoc は伏せられる: `cat <<EOF --token` の本文は `[REDACTED]` になる。観測は検証者による。）
-- 未対応: スキーム語の直後が改行のとき（空白なし）。`API_TOKEN: Bearer<LF>v` と `--token=Bearer<LF>v` は `Bearer` を値として伏せ、次の行の `v` が残る（spec R2(a) はスキーム語の後に空白を要する）。観測は検証者による。
-- 未対応: `Volumes` を `%2F` で区切った形。`%2FVolumes%2FV%2FUsers%2F<名前>` と `%2F.%2FVolumes/V/Users/<名前>` は伏せ字にならない（R4(d) の `%2F` は `/Users` と `/home` だけ）。観測は検証者による。
-- 未対応: 秘密でない heredoc の本文に、後ろの秘密 heredoc の終端と同じ行があるとき。`cat <<A; y --token <<B<LF>B<LF>A<LF>v<LF>B` は `B` の本文を空と読み、`v` が残る（bash は heredoc を順に読むので `v` は `B` の本文）。観測は検証者による。
+- 未対応: 秘密そのものが長いオプションに見える値。`--token --abc` は `--abc` を値とみなさず、そのまま残る。 【fde-deliver4 で解消】
+- 未対応: 名前に空白を含むボリューム。`/Volumes/Macintosh HD/Users/alice` は伏せ字にならない（第 4 節に明記）。 【fde-deliver4 で解消】
+- 未対応: `.` を `%2e` と書いた区切りと、二重エンコード `%252F`（`/%2e/Users/<名前>`、`%252FUsers%252F<名前>`）。 【fde-deliver4 で解消】
+- 未対応: `/../Users/<名前>`（`..` の区間。観測していない）。 【fde-deliver4 で解消】
+- 未対応: CRLF 改行の heredoc（終端行が `EOF` + CR となり一致せず、本文を末尾まで伏せる向きに倒れる）。（秘密名より前に始まった heredoc は伏せられる: `cat <<EOF --token` の本文は `[REDACTED]` になる。観測は検証者による。） 【fde-deliver4 で解消】
+- 未対応: スキーム語の直後が改行のとき（空白なし）。`API_TOKEN: Bearer<LF>v` と `--token=Bearer<LF>v` は `Bearer` を値として伏せ、次の行の `v` が残る（spec R2(a) はスキーム語の後に空白を要する）。観測は検証者による。 【fde-deliver4 で解消】
+- 未対応: `Volumes` を `%2F` で区切った形。`%2FVolumes%2FV%2FUsers%2F<名前>` と `%2F.%2FVolumes/V/Users/<名前>` は伏せ字にならない（R4(d) の `%2F` は `/Users` と `/home` だけ）。観測は検証者による。 【fde-deliver4 で解消】
+- 未対応: 秘密でない heredoc の本文に、後ろの秘密 heredoc の終端と同じ行があるとき。`cat <<A; y --token <<B<LF>B<LF>A<LF>v<LF>B` は `B` の本文を空と読み、`v` が残る（bash は heredoc を順に読むので `v` は `B` の本文）。観測は検証者による。 【fde-deliver4 で解消】
 - 過剰伏せ字（既知）: 同じコマンド区間（`|` `;` `&` を挟まない）に heredoc が 2 つあると、後ろの `<<B` は演算子ごと `[REDACTED]` になる（本文も伏せる）。
 - 過剰伏せ字（既知）: `GET /users/me` は `GET ~` になる。左境界では API のルートとホームパスを区別できない（fde-deliver2 の `GET /home/settings` と同じ判断）。
+
+### fde-deliver4 後も開いたままの項目（2026-12-12。fde-deliver4 の spec が主張しなかったもの。隠さず記録する）
+
+- 未対応: 三重エンコード。`%25252F` は区切りとして読まない（`%252F` までの 2 段だけ復号する。spec A4 の判断）。
+- 未対応: 名前に `/` を含むボリューム。`/Volumes/A/B/Users/alice` の `A/B` は 1 つのボリュームとは読まないので、その形の個人のパスは伏せ字にならないことがある（第 4 節に明記）。
+- 未対応: LF と CR LF が混ざった heredoc。演算子の行が LF で終端行が CR LF のとき（またはその逆）は、終端行が一致せず本文を末尾まで伏せる向きに倒れる（意図した向き。終端の後の行も伏せ字になる）。
+- 過剰伏せ字（既知）: 秘密名の後の長いオプションに見える語は値として伏せる。`x --with-token --hostname h` は `--hostname` が `[REDACTED]` になる（フラグを 1 つ隠すより漏れる方が悪い。spec A2）。
+- 過剰伏せ字（既知）: 空白を含むボリューム名は 1 つのボリュームとして読む。`ls /Volumes/Data foo/Users/alice` は `Data foo` を 1 つのボリュームと読み、実際は 2 つの引数でも `~` になる（spec A3）。
+- 過剰伏せ字（既知）: スキーム語に見える値の直後が改行のとき、次の行を値として伏せる。`API_TOKEN: Basic<LF>ls -l` は `ls -l` も `[REDACTED]` になる（spec A7）。
+- 過剰伏せ字（既知）: 秘密でない heredoc と秘密の heredoc が同じ行にあり、読み方が複数あるとき（順序・引用符の中の `<<`・`$((1<<C))`）は、どれかの読み方で秘密の本文になりうる行をすべて伏せる。bash では本文でない行も `[REDACTED]` になる（spec A14）。
+- 過剰伏せ字（既知）: 値を取らない秘密名のフラグの後の長いオプションは、そのフラグの値として伏せ、その語からも走査を継続する。`login --no-token-cache --password S3crA` は `login --no-token-cache [REDACTED] [REDACTED]` になり、`--password` の表示は失われるが `S3crA` は伏せられる（spec A15）。
+- 未対応: スキーム語の直後が CR だけの改行のとき。`API_TOKEN: Bearer<CR>v` は `Bearer` を値として伏せ、`v` が残る（LF と CR LF だけを改行として読む）。
+- 未対応: CR のみで改行する heredoc。`x --token <<EOF<CR>v<CR>EOF` は演算子の行の終わりを LF として見つけないので本文を伏せられないことがある（LF と CR LF だけを改行として読む）。

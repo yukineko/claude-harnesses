@@ -1605,7 +1605,7 @@ pub fn verify(target: &ResolvedTarget, state_dir: &Path) -> Verdict {
 }
 
 mod report;
-pub use report::report;
+pub use report::{final_confirmation_done, report};
 mod view;
 pub(crate) use view::{delivery_view, View, ViewRecord};
 mod carry;

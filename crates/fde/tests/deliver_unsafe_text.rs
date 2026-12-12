@@ -775,7 +775,12 @@ fn valueless_secret_named_flags_and_escaped_json_do_not_leak() {
         (
             "login --no-token-cache --password S3crA",
             "S3crA",
-            &["--no-token-cache", "--password"],
+            // Re-anchored by fde-deliver4 R1/A15 (the requirement changed, not to
+            // pass): `--password` is now the value of `--no-token-cache` and is
+            // redacted, so only `--no-token-cache` stays readable; `S3crA` is still
+            // hidden (cell `login --no-token-cache [REDACTED] [REDACTED]`,
+            // tests/deliver4b_values.rs).
+            &["--no-token-cache"],
         ),
         (
             "docker login --password-stdin --token S3crB",

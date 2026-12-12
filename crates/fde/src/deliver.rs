@@ -358,8 +358,25 @@ fn ev(n: usize) -> String {
     format!("EV-{n}")
 }
 
+/// The mark that follows the EV id of a carried-over RED in every document
+/// (traceability.csv column `引き継ぎ`, test-spec.md, test-report.md).
+fn carried_mark(fp: &str) -> String {
+    format!("引き継ぎ (批准 {fp} の失敗記録)")
+}
+
+/// An EV id as the two Markdown documents print it: a carried-over RED is
+/// followed by one blank and the marker; every other record is printed bare.
+fn ev_marked(r: &ViewRecord) -> String {
+    match &r.carried {
+        Some(fp) if r.kind == evidence::Kind::Red => {
+            format!("{} {}", ev(r.position), carried_mark(fp))
+        }
+        _ => ev(r.position),
+    }
+}
+
 fn ev_list<'a>(it: impl IntoIterator<Item = &'a ViewRecord>) -> String {
-    let v: Vec<String> = it.into_iter().map(|r| ev(r.position)).collect();
+    let v: Vec<String> = it.into_iter().map(ev_marked).collect();
     if v.is_empty() {
         "なし".to_owned()
     } else {
@@ -420,7 +437,7 @@ fn traceability(f: &Facts) -> Res<Vec<u8>> {
             ];
             if any_carried {
                 cells.push(csv_cell(&match &rec.carried {
-                    Some(fp) => format!("引き継ぎ (批准 {fp} の失敗記録)"),
+                    Some(fp) => carried_mark(fp),
                     None => String::new(),
                 }));
             }
@@ -487,7 +504,7 @@ fn test_report(f: &Facts) -> Res<String> {
     let all: Vec<&Row> = f.reqs.iter().flat_map(|r| r.rows.iter()).collect();
     let of = |pred: &dyn Fn(&Row) -> bool| -> String {
         let hit: Vec<&&Row> = all.iter().filter(|w| pred(w)).collect();
-        let ids: Vec<String> = hit.iter().map(|w| ev(w.rec.position)).collect();
+        let ids: Vec<String> = hit.iter().map(|w| ev_marked(&w.rec)).collect();
         let tail = if ids.is_empty() {
             String::new()
         } else {
@@ -576,7 +593,7 @@ const REPORT_LIMITS: &str = "
 - 試験の出力と、試験を実行した日時は、記録に残っていないため、この文書には書いていません。
 - 伏せ字は既知の形式の秘密だけを対象にした最善の努力であり、完全ではありません。それ以外の秘密は伏せられないため、納品前に人がこの文書とあわせて渡す文書を読んで確認する前提です。
 - 記録した時点のコミットより後の変更は、試験されていません。
-- `/Volumes/<ボリューム名>` の名前に空白を含む場合、その下の `Users` や `home` の個人のパスは、伏せ字の対象に含まれず、そのまま書かれることがあります。
+- `/Volumes/<ボリューム名>` の名前に空白を含む場合も、その下の `Users` や `home` の個人のパスは伏せ字になります。名前に `/` を含む場合は、伏せ字の対象外で、そのまま書かれることがあります。
 - 閉じ込めの外への書き込みの検出は、コマンドの文字列に現れる語によるもので、間接的な呼び出しは検出しません。
 ";
 

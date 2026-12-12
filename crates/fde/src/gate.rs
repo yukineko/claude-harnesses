@@ -38,16 +38,22 @@
 //!    is allowed against every unratified target it touches (cwd, PATH,
 //!    TARGET; symlinks resolved), each of whose `target.toml` says
 //!    `ratify = "delegated-reversible"`; the command re-checks every condition.
-//! 3. `fde forget` is denied to the model **except** the N12
-//!    self-forget: exactly `fde forget` / `fde forget WORD` ([`parse_self_forget`]:
+//! 3. `fde forget` is denied to the model **except** the self-forget:
+//!    exactly `fde forget` / `fde forget WORD` ([`parse_self_forget`]:
 //!    one optional safe word; no chain, redirect, quote, substitution or extra
 //!    argument) is allowed when [`ratify::self_forget_allowed`] is *determined*
-//!    true for the target it names — unratified, zero evidence (empty / absent
-//!    ledger `records` and env-runs `runs`), and the call's cwd inside the
+//!    true for the target it names — the call's cwd inside the
 //!    `registered_from` git top-level recorded at `fde begin` or inside the
-//!    target. Any undetermined part (unreadable ledger / env-runs, a
-//!    registration lacking `registered_from`, unresolvable or unregistered
-//!    target) denies. Otherwise: while any target is
+//!    target, and either zero evidence (empty / absent ledger `records` and
+//!    env-runs `runs`) or the final confirmation done (`最終確認: 済`, the
+//!    value `fde report` prints, [`crate::evidence::final_confirmation_done`]:
+//!    run `fde forget` last, after merge, push and `fde deliver`). Any
+//!    undetermined part (unreadable ledger / env-runs, an undetermined report,
+//!    unresolvable or unregistered target) denies, and so does a registration
+//!    lacking `registered_from` — except on the 済 route with the cwd inside
+//!    the target root, where it is not needed — each naming the Ask route
+//!    (`fde forget --by-ask`); the deny message of a determined no says why
+//!    (another project, or the report's reason 済 is not shown). Otherwise: while any target is
 //!    registered (gone ones included), a Bash call whose command invokes it
 //!    ([`invokes_fde_forget`]: among the [`lenient_words`] — split on
 //!    whitespace and `;&|()<>`, quotes and backslashes deleted — a word `fde`
@@ -889,7 +895,8 @@ pub(crate) fn lenient_words(command: &str) -> Vec<String> {
         .collect()
 }
 
-/// Whether `command` invokes `fde forget` (step 3: denied unless evidence-free or an Ask-approved `--by-ask`): among its
+/// Whether `command` invokes `fde forget` (step 3: denied unless evidence-free,
+/// `最終確認: 済` (a plain forget from the same project) or an Ask-approved `--by-ask`): among its
 /// [`lenient_words`], a word that is `fde` or ends with `/fde` is immediately
 /// followed by the word `forget`. Merely mentioning both words apart (an
 /// `echo`, a commit message) is not an invocation.
@@ -925,7 +932,9 @@ pub fn parse_self_forget(command: &str) -> Option<Option<String>> {
 
 /// Judge a Bash `fde forget` (step 3). `None` = allowed: the form is exactly
 /// `fde forget [WORD]` and [`ratify::self_forget_allowed`] is *determined*
-/// true for the target it names (unratified, zero evidence, same project).
+/// true for the target it names (same project, and zero evidence or the final
+/// confirmation done, `最終確認: 済`; a plain `fde forget` is for after merge,
+/// push and `fde deliver`).
 /// `Some(verdict)` = deny, with the Ask-approval guidance; every undetermined
 /// part (unresolvable target, unregistered root, unreadable state, a
 /// registration lacking `registered_from`) denies.
@@ -943,8 +952,8 @@ fn self_forget_verdict(
     let human_only_key = |why: String, key: &str| {
         Verdict::violation(format!(
             "the Bash command invokes `fde forget`, which is human-only (the human's \
-             Ask answer decides) unless the registration has zero evidence and was \
-             registered from this project ({why}): it drops a target's registration, ratification \
+             Ask answer decides) unless the call is from the project it was registered from and the \
+             registration has zero evidence or its 最終確認 is done ({why}): it drops a target's registration, ratification \
              and evidence. Otherwise ask the human with AskUserQuestion: put the \
              marker `[fde-forget {key}]` in the question text and offer the option \
              `削除する` (approve) / `残す`; after the answer `削除する`, run \
@@ -974,9 +983,13 @@ fn self_forget_verdict(
         )));
     }
     match ratify::self_forget_allowed(&resolved, state, &canon_cwd) {
-        Determination::Known(true) => None,
-        Determination::Known(false) => Some(human_only_key(
-            "has evidence, or the call is from another project".into(),
+        Determination::Known(ratify::SelfForget::Allow) => None,
+        Determination::Known(ratify::SelfForget::OtherProject) => Some(human_only_key(
+            "the call is from another project than the one the registration was made from".into(),
+            &resolved.state_key,
+        )),
+        Determination::Known(ratify::SelfForget::NotConfirmed(why)) => Some(human_only_key(
+            format!("the registration has evidence and `最終確認: 済` is not shown: {why}"),
             &resolved.state_key,
         )),
         Determination::Undetermined(why) => Some(human_only(why.to_string())),
@@ -1339,8 +1352,9 @@ fn evaluate_with(req: Request, state: &Path) -> Verdict {
         if invokes_fde_forget(command) {
             match self_forget_verdict(command, cwd, &targets, state) {
                 Some(v) => return v,
-                // Determined self-forget (N12): fall through to the normal
-                // judgement, which decides on the remaining targets.
+                // Determined self-forget (zero evidence, or the final
+                // confirmation 済 for a plain `fde forget`, or the exact
+                // `--by-ask` route): this allow is final for the command.
                 None => return Verdict::from_findings(Vec::new()),
             }
         }

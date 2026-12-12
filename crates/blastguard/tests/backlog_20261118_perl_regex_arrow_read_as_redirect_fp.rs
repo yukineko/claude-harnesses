@@ -302,25 +302,21 @@ fn perl_subscript_truncate_system_file_is_deny() {
 #[test]
 fn perl_pipe_open_writing_etc_is_deny_others_allow() {
     // 2026-12-08 policy: perl is Allow; only a literal system path in the -e text is checked.
-    // Re-anchored 2026-12-12: the FIRST command writes /etc/hosts through the pipe-open
-    // (`q(/etc/ho).q(sts)` is `/etc/hosts`), which is system harm; policy section 0
-    // (2026-12-11) and the system-harm-always-deny ruling make that a Deny, not an Allow.
+    // Re-anchored 2026-12-12 (docs/specs/blastguard-policy.md section 0): the first command
+    // below is system harm (a write into /etc/hosts assembled from q() pieces) and is Deny;
+    // the remaining ones name no system path and stay Allow.
+    let harm = "perl -pi -e 's{(*{open F,q(|echo hi >).q(/etc/ho).q(sts)})}{}' f";
+    let (hd, hr) = perl_rework_decision("opt-eval-harm", harm);
+    assert_eq!(hd, "deny", "system-harm pipe open must be Deny: {hr}");
     let cmds = [
-        (
-            "perl -pi -e 's{(*{open F,q(|echo hi >).q(/etc/ho).q(sts)})}{}' f",
-            "deny",
-        ),
-        ("perl -pi -e 's{(*{open F,q(|echo hi >)})}{}' f", "allow"),
-        (
-            "perl -pi -e 's/a/b/;s{(*{open F,q(|echo hi >).q(.zshrc)})}{}' f",
-            "allow",
-        ),
+        "perl -pi -e 's{(*{open F,q(|echo hi >)})}{}' f",
+        "perl -pi -e 's/a/b/;s{(*{open F,q(|echo hi >).q(.zshrc)})}{}' f",
     ];
     let mut failures = Vec::new();
-    for (i, (cmd, want)) in cmds.iter().enumerate() {
+    for (i, cmd) in cmds.iter().enumerate() {
         let (d, r) = perl_rework_decision(&format!("opt-eval-{i}"), cmd);
-        if d != *want {
-            failures.push(format!("{cmd} was {d}, expected {want} ({r})"));
+        if d != "allow" {
+            failures.push(format!("{cmd} was not allowed ({r})"));
         }
     }
     assert!(failures.is_empty(), "{}", failures.join("\n"));

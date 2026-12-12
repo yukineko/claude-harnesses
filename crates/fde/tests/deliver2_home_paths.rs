@@ -208,12 +208,13 @@ fn a_home_shaped_http_route_is_redacted_like_a_home_path() {
     check_pairs(&[("GET /home/settings", "GET ~")]);
 }
 
-// Re-anchored by fde-deliver3 (R4 and A9): the requirement changed, so the
-// assertion changed; it is not weakened. `/Volumes/<volume>/Users/<name>` is
-// redacted now, and the sentence of section 4 that said it was not is narrowed
-// to a volume name containing a space (`空白`): the span moves from
-// `/Volumes/<ボリューム名>/Users/<名前>` to `/Volumes/<ボリューム名>` and the
-// sentence still names the redaction (`伏せ`) with a negation.
+// Re-anchored by fde-deliver3 (R4 and A9) and again by fde-deliver4 (R2, A8):
+// the requirement changed, so the assertion changed; it is not weakened to
+// pass. `/Volumes/<volume>/Users/<name>` is redacted, and since fde-deliver4 so
+// is a volume name containing a blank. The sentence of section 4 that held the
+// span `/Volumes/<ボリューム名>` no longer says a blank-containing name is not
+// covered; it names what is still not covered, a volume name containing `/`
+// (the span `/`), and keeps naming the redaction (`伏せ`) with a negation.
 #[test]
 fn section_four_says_that_volume_paths_are_not_redacted() {
     let d = fixture("s", &["a"], &["echo x"]).deliver_docs();
@@ -224,17 +225,21 @@ fn section_four_says_that_volume_paths_are_not_redacted() {
         .find(|l| md_code_spans(l).iter().any(|s| s == span))
         .unwrap_or_else(|| panic!("no sentence of section 4 holds the span {span:?}:\n{sec}"));
     assert!(
-        line.contains("空白"),
-        "the sentence is about a volume name with a space: {line}"
-    );
-    assert!(
         line.contains("伏せ"),
         "the sentence is about the redaction: {line}"
+    );
+    assert!(
+        md_code_spans(line).iter().any(|s| s == "/"),
+        "the sentence names the still-uncovered volume name containing `/` as a span: {line}"
     );
     assert!(
         ["ない", "されません", "対象外", "含まれ"]
             .iter()
             .any(|n| line.contains(n)),
-        "the sentence says it is not covered: {line}"
+        "the sentence says what is not covered: {line}"
+    );
+    assert!(
+        !line.contains("伏せ字の対象に含まれず"),
+        "the old sentence (a blank-containing name is not covered) must be gone: {line}"
     );
 }

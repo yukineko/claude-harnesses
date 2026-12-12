@@ -106,10 +106,13 @@ fn python_c_string_literal_append_backtick_text_is_not_a_redirect() {
 // policy (2026-12-08: an undeterminable runtime path inside an interpreter program is Allow;
 // the old "not Allow" pin is withdrawn). Pinned so a future change is noticed.
 #[test]
-fn control_python_c_os_system_append_to_runtime_path_is_allowed() {
+fn control_python_c_os_system_append_to_runtime_path_is_denied() {
+    // Re-anchored Allow -> Deny: docs/specs/blastguard-policy.md section 0 (2026-12-11):
+    // an undetermined variable is Deny at a destructive/write target position. The
+    // append target inside the shell string that os.system runs is undetermined.
     let home = unique_home("ctl");
     for subagent in [false, true] {
         let (d, r) = run_as(C_SHELL_REACHING, &home, subagent);
-        assert_eq!(d, "allow", "subagent={subagent}: {d} | {r}");
+        assert_eq!(d, "deny", "subagent={subagent}: {d} | {r}");
     }
 }

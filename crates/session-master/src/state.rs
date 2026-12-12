@@ -404,3 +404,7 @@ mod tests {
         assert_eq!(st.master.as_deref(), Some("B"));
     }
 }
+
+#[cfg(test)]
+#[path = "state_pid_tests.rs"]
+mod state_pid_tests;

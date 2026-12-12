@@ -131,6 +131,16 @@ fn grant(delegated: bool, verdict: Option<&Path>, args: &[String]) -> Result<Str
     let verdict_sha = sha256_hex(&bytes);
     record_review(&cwd, url, rref, sha, &facts, &verdict_sha)?;
 
+    // R8: the completion review entry is recorded before the grant is written
+    // (R5 order: every entry first, grant last). `Err` means no grant.
+    let fde_state = match crate::target::state_dir() {
+        Determination::Known(s) => s,
+        Determination::Undetermined(why) => return und(why.as_str().to_string()),
+    };
+    if let Err(e) = crate::postreview::record_on_push_grant(&cwd, &fde_state) {
+        return und(format!("completion review entry not recorded: {e}"));
+    }
+
     let now = crate::ask::now_secs()
         .ok_or_else(|| Stop::Undetermined("the clock is unreadable".to_string()))?;
     let path = home

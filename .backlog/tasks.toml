@@ -62,3 +62,30 @@ exit 101: est result: FAILED. 2 passed; 9 failed; 0 ignored; 0 measured; 0 filte
     Finished `test` profile [unoptimized + debuginfo] target(s) in 0.59s
      Running tests/heredoc_safe_reader_line_continuation.rs (target/debug/deps/heredoc_safe_reader_line_continuation-2c5241d1c89f29bd)
 error: test failed, to rerun pass `-p blastguard --test heredoc_safe_reader_line_continuation`"""
+
+[[task]]
+id = "bfe97266"
+title = "fde deliver redaction leak N1: --token --api-key= <word> keeps the word"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = ["p2"]
+touched_files = []
+status = "pending"
+notes = ""
+created_at = 1797065651
+updated_at = 1797065651
+weight = 0.0
+rev = 0
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p fde --test backlog_20261212_api_key_eq_blank_leak a_secret_flag_then"
+rev = "7426e28e80396faf12b02ceb3717f456c10d0a8c"
+observed_at = 1797065651
+detail = """
+exit 101:  in 0.91s
+
+   Compiling fde v0.1.113 (/Users/yuki/src/.harness-worktrees/fde-backlog-1212/crates/fde)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 2.52s
+     Running tests/backlog_20261212_api_key_eq_blank_leak.rs (target/debug/deps/backlog_20261212_api_key_eq_blank_leak-2d1071f8f8d80d8d)
+error: test failed, to rerun pass `-p fde --test backlog_20261212_api_key_eq_blank_leak`"""

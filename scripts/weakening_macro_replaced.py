@@ -68,6 +68,75 @@ def _close(masked: str, open_idx: int):
     return None
 
 
+_REP_MATCHER_RE = re.compile(
+    r"\A\s*\(\s*\$\(\s*\$(?P<n>[A-Za-z_]\w*)\s*:\s*ident\s*"
+    r"(?P<mid>(?:(?:=>|:|,|=)\s*\$[A-Za-z_]\w*\s*:\s*(?:expr|literal|ident)\s*)?)"
+    r"(?P<t>[;,])\s*\)\*\s*\)\Z")
+_REP_BODY_RE = re.compile(r"\A\s*\$\((.*)\)\*\s*\Z", re.S)
+
+
+def _rep_template_terminator(rp, inner: str):
+    """Validate the body of a `($($n:ident <sep> $v:frag ...<term>)*)` arm: exactly
+    one `$( ... )*` wrapping only `#[test] fn $n` items. Returns the terminator
+    or None."""
+    bm = _REP_BODY_RE.match(inner)
+    if bm is None:
+        return None
+    rest = bm.group(1)
+    if "$(" in rest or ")*" in rest:
+        return None
+    tests = list(_TEST_ATTR_RE.finditer(rest))
+    if not tests or len(_ATTR_ANY_RE.findall(rest)) != len(tests) or len(_FN_WORD_RE.findall(rest)) != len(tests):
+        return None
+    for t in tests:
+        fm = _FN_AFTER_RE.match(rest, t.end())
+        if fm is None or fm.group(1) != "$" + rp.group("n"):
+            return None
+    return rp.group("t")
+
+
+def _rep_invocation_names(arg: str, spec):
+    """Names in an invocation `m! { a => X; b => Y; }` of a repetition template,
+    or None when any item is not certainly parseable."""
+    _, term, mid = spec
+    arg = arg.strip()
+    if arg == "":
+        return None  # zero items: nothing to enumerate, do not guess
+    if not arg.endswith(term):
+        return None
+    items, depth, cur = [], 0, []
+    for c in arg:
+        if c in "([{":
+            depth += 1
+        elif c in ")]}":
+            depth -= 1
+            if depth < 0:
+                return None
+        if c == term and depth == 0:
+            items.append("".join(cur))
+            cur = []
+        else:
+            cur.append(c)
+    if depth != 0 or "".join(cur).strip():
+        return None
+    sep = re.match(r"(=>|:|,|=)", mid).group(1) if mid else None
+    names = []
+    for it in items:
+        if term == "," and re.search(r"[<>|]", it):
+            return None  # commas inside generics/closures are ambiguous
+        im = re.match(r"\s*([A-Za-z_]\w*)\s*", it)
+        if im is None:
+            return None
+        tail = it[im.end():]
+        if sep is None:
+            if tail.strip():
+                return None
+        elif not tail.startswith(sep) or (sep == ":" and tail.startswith("::")):
+            return None
+        names.append(im.group(1))
+    return names
+
+
 def enumerate_test_names(masked: str):
     """Set of test fn names `masked` (comment/string-masked source) defines or
     generates, or None when they cannot be enumerated."""
@@ -101,6 +170,13 @@ def enumerate_test_names(masked: str):
         if arm_close is None or body[arm_close + 1:].strip() not in ("", ";"):
             return None  # more than one arm
         matcher, inner = arm.group(1), body[arm_open + 1:arm_close]
+        rp = _REP_MATCHER_RE.match(matcher)
+        if rp is not None:
+            term = _rep_template_terminator(rp, inner)
+            if term is None:
+                return None
+            templates[name] = ("rep", rp.group("t"), rp.group("mid").strip())
+            continue
         fp = _FIRST_PARAM_RE.match(matcher)
         if fp is None:
             return None
@@ -135,6 +211,12 @@ def enumerate_test_names(masked: str):
             cl = _close(masked, m.end() - 1)
             if cl is None:
                 return None
+            if isinstance(has_meta, tuple):
+                names = _rep_invocation_names(masked[m.end():cl], has_meta)
+                if names is None or not _item_level(masked, m.start()):
+                    return None
+                found.extend(names)
+                continue
             first = _INVOC_RE.match(masked[m.end():cl])
             if first is None:
                 return None

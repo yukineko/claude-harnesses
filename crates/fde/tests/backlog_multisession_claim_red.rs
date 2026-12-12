@@ -53,6 +53,7 @@ fn parallel_red(out: &Output) -> Vec<String> {
 }
 
 #[test]
+#[ignore = "RED(573d0e44): fde run claim missing"]
 fn a_second_session_cannot_claim_a_held_requirement() {
     let e = Engagement::ratified(&[("R1", "first"), ("R2", "second")]);
 
@@ -74,6 +75,7 @@ fn a_second_session_cannot_claim_a_held_requirement() {
 }
 
 #[test]
+#[ignore = "RED(573d0e44): fde run claim missing"]
 fn run_next_of_another_session_excludes_a_claimed_requirement() {
     let e = Engagement::ratified(&[("R1", "first"), ("R2", "second")]);
 

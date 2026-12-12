@@ -304,12 +304,13 @@ fn c7_expansion_valued_assignment_stays_refused() {
 }
 
 #[test]
-fn c8_expansion_valued_command_word_is_allow_when_undetermined() {
-    // Policy 2026-12-08: an undeterminable command word is no denylist item
-    // (2b) and `/some/path` is no system path -> Allow.
+fn c8_expansion_valued_command_word_is_deny_undetermined_execution() {
+    // Re-anchored Allow -> Deny: docs/specs/blastguard-policy.md section 0
+    // (2026-12-11, supersedes 2026-12-08): a command word taken from a
+    // `$(...)`-valued variable is undetermined execution (class (b)) -> Deny.
     let f = Fx::new("c8");
     assert_eq!(
         f.bash("true && true; RM=$(which rm); $RM -rf /some/path"),
-        "allow"
+        "deny"
     );
 }

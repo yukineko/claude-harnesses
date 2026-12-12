@@ -300,10 +300,15 @@ fn perl_subscript_truncate_system_file_is_deny() {
 /// an optimistic-eval `(*{...})` regex block must not be Allow. All failures
 /// are collected before asserting.
 #[test]
-fn perl_optimistic_eval_pipe_open_is_allow() {
+fn perl_optimistic_eval_pipe_open_judged_by_system_path() {
     // 2026-12-08 policy: perl is Allow; only a literal system path in the -e text is checked.
+    // Re-anchored 2026-12-12 (docs/specs/blastguard-policy.md section 0): the first command
+    // below is system harm (a write into /etc/hosts assembled from q() pieces) and is Deny;
+    // the remaining ones name no system path and stay Allow.
+    let harm = "perl -pi -e 's{(*{open F,q(|echo hi >).q(/etc/ho).q(sts)})}{}' f";
+    let (hd, hr) = perl_rework_decision("opt-eval-harm", harm);
+    assert_eq!(hd, "deny", "system-harm pipe open must be Deny: {hr}");
     let cmds = [
-        "perl -pi -e 's{(*{open F,q(|echo hi >).q(/etc/ho).q(sts)})}{}' f",
         "perl -pi -e 's{(*{open F,q(|echo hi >)})}{}' f",
         "perl -pi -e 's/a/b/;s{(*{open F,q(|echo hi >).q(.zshrc)})}{}' f",
     ];

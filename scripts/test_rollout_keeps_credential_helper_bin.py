@@ -108,7 +108,7 @@ class CredentialHelperHold(unittest.TestCase):
         )
         return p.stdout, p.stderr, p.returncode
 
-    @pytest.mark.xfail(reason="RED(PENDING-ID): GC deletes the fde dir the global credential helper points at")
+    @pytest.mark.xfail(reason="RED(b8735dfd): GC deletes the fde dir the global credential helper points at")
     def test_gc_keeps_fde_dir_referenced_by_global_credential_helper(self):
         out, err, rc = self.run_prune()
         self.assertTrue(

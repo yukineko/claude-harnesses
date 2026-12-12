@@ -316,6 +316,7 @@ pub fn reset_on_success(state_dir: &Path, key: &str, req: &str) {
 }
 
 #[cfg(test)]
+#[allow(clippy::panic)]
 mod tests {
     // R2: the streak file is read-modify-written under `classify-streak.lock`
     // (the same helper as the evidence ledger, its own lock file).

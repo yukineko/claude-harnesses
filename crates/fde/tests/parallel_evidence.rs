@@ -49,30 +49,41 @@ fn key_dir(e: &Engagement) -> PathBuf {
 }
 
 /// The CMD of requirement `i`: touch marker `i`, poll until all 4 markers
-/// exist (60 s bound). On success it exits `ok_code`; on barrier timeout it
-/// exits the code fde REFUSES for this kind (RED refuses exit 0, GREEN refuses
-/// non-zero), so a failed barrier fails the test loudly instead of recording.
-fn barrier_cmd(i: usize, ok_code: i32) -> String {
-    let timeout_code = if ok_code == 0 { 1 } else { 0 };
+/// exist (60 s bound). The string is IDENTICAL in the RED and the GREEN round
+/// (fde requires GREEN to use the RED's CMD); the round is read from the file
+/// `$CARGO_TARGET_DIR/round` that the test writes between rounds. RED round:
+/// exit 1 on barrier success, exit 0 on timeout; GREEN round: the reverse. The
+/// timeout code is the one fde REFUSES for that kind, so a failed barrier
+/// fails the test loudly instead of recording.
+fn barrier_cmd(i: usize) -> String {
     let checks: Vec<String> = (1..=4)
         .map(|j| format!("[ -e \"$CARGO_TARGET_DIR/m{j}\" ]"))
         .collect();
     format!(
-        "touch \"$CARGO_TARGET_DIR/m{i}\"; n=0; while [ $n -lt 600 ]; do \
-         if {}; then exit {ok_code}; fi; sleep 0.1; n=$((n+1)); done; exit {timeout_code}",
+        "r=$(cat \"$CARGO_TARGET_DIR/round\"); touch \"$CARGO_TARGET_DIR/m{i}\"; n=0; \
+         while [ $n -lt 600 ]; do \
+         if {}; then if [ \"$r\" = red ]; then exit 1; fi; exit 0; fi; \
+         sleep 0.1; n=$((n+1)); done; \
+         if [ \"$r\" = red ]; then exit 0; fi; exit 1",
         checks.join(" && ")
     )
 }
 
 /// Start the 4 recorders at once (a barrier in the test process) and wait.
-fn round(e: &Engagement, kind: &str, markers: &Path, ok_code: i32) -> (Vec<Output>, Duration) {
+fn round(e: &Engagement, kind: &str, markers: &Path) -> (Vec<Output>, Duration) {
     fs::create_dir_all(markers).unwrap();
+    // Per-round state read by the (identical) CMD: stale markers removed, the
+    // round named.
+    for j in 1..=4 {
+        let _ = fs::remove_file(markers.join(format!("m{j}")));
+    }
+    fs::write(markers.join("round"), kind).unwrap();
     let barrier = Arc::new(Barrier::new(5));
     let handles: Vec<_> = (1..=4)
         .map(|i| {
             let b = barrier.clone();
             let req = format!("R{i}");
-            let cmd = barrier_cmd(i, ok_code);
+            let cmd = barrier_cmd(i);
             let mut c = base_command(e, &["evidence", kind, "--req", &req, "--cmd", &cmd]);
             c.env("CARGO_TARGET_DIR", markers);
             std::thread::spawn(move || {
@@ -96,7 +107,7 @@ fn json_of(out: &Output) -> Value {
 fn four_concurrent_recorders_overlap_and_lose_nothing() {
     let e = Engagement::ratified(&REQS);
     let markers = e.spec_dir.path.join("red-markers");
-    let (outs, took) = round(&e, "red", &markers, 1);
+    let (outs, took) = round(&e, "red", &markers);
     for (i, o) in outs.iter().enumerate() {
         assert_eq!(code(o), Some(0), "red R{} must record: {}", i + 1, show(o));
     }
@@ -128,8 +139,7 @@ fn four_concurrent_recorders_overlap_and_lose_nothing() {
         "report must list the RED records: {text}"
     );
 
-    let gmarkers = e.spec_dir.path.join("green-markers");
-    let (outs, took) = round(&e, "green", &gmarkers, 0);
+    let (outs, took) = round(&e, "green", &markers);
     for (i, o) in outs.iter().enumerate() {
         assert_eq!(
             code(o),

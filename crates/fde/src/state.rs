@@ -205,6 +205,7 @@ pub fn remove_if_present(path: &Path) -> Determination<()> {
 }
 
 #[cfg(test)]
+#[allow(clippy::panic)]
 mod tests {
     // R2: the read-modify-write of a state file is serialized by
     // `locked_update(lock_path, bound, closure)`; the closure returns a

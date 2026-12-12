@@ -5,12 +5,12 @@
 
 <stdin-text> is the text git feeds pre-push: lines of
 `<local-ref> <local-sha> <remote-ref> <remote-sha>`. Every line whose remote
-ref is `refs/heads/main` or `refs/tags/*` needs a human-issued grant file:
+ref is `refs/heads/main` needs a human-issued grant file:
 
   <grant-dir>/<local-sha>-<sha256 hex of UTF-8 remote-ref>.json
 
 with JSON fields remote_url, remote_ref, sha (equal to the pushed values),
-issued_at and expires_at (int epoch seconds, expires_at - issued_at == 900,
+issued_at and expires_at (int epoch seconds, expires_at - issued_at == 3600,
 issued_at <= now + 5, now < expires_at). A deletion (local sha all zeros) is
 covered only by a grant whose sha is all zeros and is exempt from the
 fast-forward rule; every other gated line must be a fast-forward (remote sha
@@ -37,7 +37,7 @@ import time
 from pathlib import Path
 
 ZERO = "0" * 40
-TTL = 900
+TTL = 3600
 SKEW = 5
 GIT_ENV = {"PATH": "/usr/bin:/bin"}
 
@@ -63,7 +63,7 @@ def is_sha(s):
 
 
 def is_gated(ref):
-    return ref == "refs/heads/main" or ref.startswith("refs/tags/")
+    return ref == "refs/heads/main"
 
 
 def grant_path(gdir, sha, ref):

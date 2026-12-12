@@ -263,7 +263,7 @@ class NotTheCleanCheckout(RangeTestCase):
 
 
 class BypassLedgerArgs(RangeTestCase):
-    def test_manual_run_passes_head_and_zeros(self):
+    def test_manual_run_blocks_before_ledger(self):
         # Re-anchored (spec env-confine R3/F9): a run with no ref lines is now
         # stopped by the push-grant step ("no ref lines on stdin") BEFORE the
         # ledger is consulted, so the old "manual run forwards HEAD and zeros"

@@ -61,6 +61,9 @@ def main(argv):
         sys.stderr.write("push-grant-question: cannot build question: %s\n" % e)
         return 1
     sys.stdout.write(text)
+    sys.stdout.write("\nInstructions: ask with AskUserQuestion, paste the text above verbatim "
+                     "(including the [push-grant ...] marker), and make the approve option's "
+                     "label exactly: 批准する (any other label records no grant).\n")
     return 0
 
 

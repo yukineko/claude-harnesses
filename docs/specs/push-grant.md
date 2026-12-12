@@ -25,7 +25,8 @@ PLAN:74 の一文をそのまま引く:
 
 1. push が必要なとき、`scripts/push-grant-question.py` が AskUserQuestion の本文（remote URL・ref・sha の要約）を生成する。
 2. 人間が AskUserQuestion に答える。`fde ask-record`（AskUserQuestion の PostToolUse）が、この質問の印を認識したときだけ grant を記録する。
-   発行側は、実際のモデル呼び出しの証跡（real-model-call proof、`ask.rs:291`）を持つ payload だけを受け付ける。
+   grant が記録されるのは、選ばれた選択肢のラベルが厳密に `批准する` のときだけである（他のラベルでは記録されない。`APPROVE_LABEL`、`crates/fde/src/ask.rs`）。
+   発行側は、実際のモデル呼び出しの証跡（real-model-call proof、`ask.rs` の `model_call_proves_answers`、現在 389 行）を持つ payload だけを受け付ける。
 3. grant の有効期限は **900 秒（15 minutes）**。発行側定数（`crates/fde/src/ask.rs`）と同じ値を本書に書く。
 4. `.githooks/check-push-grant.py`（標準ライブラリのみ）が pre-push で grant を検査し、無ければ block する。
    判定不能（読めない・パース不能・stdin に ref 行が無い）は block に倒す。

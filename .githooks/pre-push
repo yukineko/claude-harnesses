@@ -224,9 +224,9 @@ cd "$REPO" 2>/dev/null || { echo "pre-push: cannot enter the repository work tre
 # ungated commit blocked. An undeterminable range exits 2 and blocks.
 #
 # Only THIS push's range is judged (user ruling 2026-11-08: no other-worktree
-# scan). With no stdin lines at all (a manual run) the range is @{push}..HEAD:
-# HEAD over the @{push} sha, or over nothing (every ancestor of HEAD counts as
-# carried, the restrictive side) when @{push} does not resolve. With only delete
+# scan). With no stdin lines at all (a manual run) the push grant step below
+# blocks first (empty stdin cannot be judged), so the old @{push}..HEAD manual
+# range is unreachable; any fallback code for it is dead. With only delete
 # lines, no commit is carried, so there is nothing for the ledger to judge.
 PUSH_INPUT="$(cat)"
 # Push grant (spec env-confine R3): a push of refs/heads/main or a tag needs a
@@ -245,6 +245,7 @@ if ! /usr/bin/env -i PATH=/usr/bin:/bin /usr/bin/python3 "$(dirname "$0")/check-
     done <<EOF
 $PUSH_INPUT
 EOF
+    echo "pre-push: the AskUserQuestion must carry that marker, and the approve option label must be exactly 批准する (any other label records no grant)." >&2
     echo "pre-push: (see scripts/push-grant-question.py for the question text; approve within 15 minutes, then push again)" >&2
     exit 1
 fi

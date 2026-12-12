@@ -301,6 +301,8 @@ notes = "peer scope normalize failure falls back to raw text so Known(false) ove
 created_at = 1797082204
 updated_at = 1797082204
 weight = 0.0
+issue_number = 2110
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2110"
 rev = 0
 
 [task.repro]

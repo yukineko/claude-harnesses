@@ -155,7 +155,9 @@ pub fn judge(answer: &str, v: &Vocab) -> Determination<Option<String>> {
             .collect::<Vec<_>>()
             .join("\n");
         // The body's first clause (cut at a parenthesis or sentence break)
-        // must end with a none-marker; an empty body cannot tell: pending.
+        // must EQUAL a none-marker (optionally after a qualifier from the vocab
+        // data; see is_none_fragment) — a mere suffix match is not enough. An
+        // empty body cannot tell: pending.
         let first_clause = body
             .lines()
             .next()

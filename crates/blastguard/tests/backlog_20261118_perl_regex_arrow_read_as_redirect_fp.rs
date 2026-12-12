@@ -300,7 +300,7 @@ fn perl_subscript_truncate_system_file_is_deny() {
 /// an optimistic-eval `(*{...})` regex block must not be Allow. All failures
 /// are collected before asserting.
 #[test]
-fn perl_optimistic_eval_pipe_open_is_allow() {
+fn perl_pipe_open_writing_etc_is_deny_others_allow() {
     // 2026-12-08 policy: perl is Allow; only a literal system path in the -e text is checked.
     // Re-anchored 2026-12-12: the FIRST command writes /etc/hosts through the pipe-open
     // (`q(/etc/ho).q(sts)` is `/etc/hosts`), which is system harm; policy section 0

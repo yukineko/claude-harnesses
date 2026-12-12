@@ -379,6 +379,15 @@ fn unquoted_words(cmd: &str) -> Vec<String> {
 /// How many alias-of-alias steps [`expand_inline_alias`] follows (a loop stops here).
 const MAX_INLINE_ALIAS_DEPTH: usize = 8;
 
+/// `d` as an absolute directory: itself when absolute, else under `base` (`None` when unknown).
+fn join_dir(base: Option<&str>, d: &str) -> Option<String> {
+    if d.starts_with('/') {
+        Some(d.to_string())
+    } else {
+        base.map(|b| format!("{b}/{d}"))
+    }
+}
+
 /// `Some(words)` when an inline `-c alias.X=V` was expanded (an alias whose value starts with
 /// another alias is followed up to [`MAX_INLINE_ALIAS_DEPTH`]). The global options git skips
 /// before the subcommand are skipped here too, including the ones that take a value (`-C DIR`).
@@ -430,25 +439,23 @@ fn expand_inline_alias(w: Vec<String>) -> Option<Vec<String>> {
         let base = MISSION_CWD.with(|c| c.borrow().clone());
         let mut dirs: Vec<Option<String>> = vec![base.clone()];
         let line = MISSION_LINE.with(|c| c.borrow().clone());
-        let mut moved: Vec<String> = Vec::new();
-        for k in 0..globals.len().saturating_sub(1) {
-            if globals[k] == "-C" {
-                moved.push(globals[k + 1].clone());
-            }
-        }
+        // `cd DIR` / `pushd DIR` targets of the line (the word may carry the `;` / `&&` / `||`
+        // that ends the command). They are bases of their own: a relative `-C` applies on top.
         let lw = unquoted_words(&line);
+        let mut bases: Vec<Option<String>> = vec![base.clone()];
         for k in 0..lw.len().saturating_sub(1) {
             if matches!(lw[k].as_str(), "cd" | "pushd") {
-                moved.push(lw[k + 1].clone());
+                let d = lw[k + 1].trim_end_matches(';').to_string();
+                bases.push(join_dir(base.as_deref(), &d));
             }
         }
-        for d in moved {
-            let path = if d.starts_with('/') {
-                Some(d)
-            } else {
-                base.as_deref().map(|b| format!("{b}/{d}"))
-            };
-            dirs.push(path);
+        dirs.extend(bases.iter().skip(1).cloned());
+        for k in 0..globals.len().saturating_sub(1) {
+            if globals[k] == "-C" {
+                for b in &bases {
+                    dirs.push(join_dir(b.as_deref(), &globals[k + 1]));
+                }
+            }
         }
         for dir in dirs {
             for a in crate::detect::stored_git_aliases(dir.as_deref()) {

@@ -74,6 +74,15 @@ pub(super) fn stdin_program_texts(
             }
         }
     }
+    // A here-string IS the stage's stdin (`python3 - <<< '...'`, `python3 /dev/stdin <<< '...'`):
+    // its operand is the program the reader runs, so it is judged as one. Without this the stdin
+    // reader found no program text and only the generic "program is not on the command line"
+    // Deny, which the mission filter does not keep.
+    for (operand, _) in crate::detect::sinks::here_string_operands(stage) {
+        if !operand.trim().is_empty() && !program_texts.contains(&operand) {
+            program_texts.push(operand);
+        }
+    }
     with_nul_readings(program_texts)
 }
 

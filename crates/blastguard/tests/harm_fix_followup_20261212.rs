@@ -170,3 +170,60 @@ fn getopts_binding_git_dir_is_deny() {
     let fx = fixture("go", "", "");
     assert_deny(&fx, "repo", "getopts a GIT_DIR; git status");
 }
+
+// ---- round 3 (re-verification of 8efc55c1a) ----
+
+#[test]
+fn here_string_with_dash_operand_rmtree_etc_is_deny() {
+    let fx = fixture("hd", "", "");
+    assert_deny(
+        &fx,
+        "plain",
+        r#"python3 - <<< 'import shutil; shutil.rmtree("/etc")'"#,
+    );
+}
+
+#[test]
+fn here_string_with_dev_stdin_operand_rmtree_etc_is_deny() {
+    let fx = fixture("hv", "", "");
+    assert_deny(
+        &fx,
+        "plain",
+        r#"python3 /dev/stdin <<< 'import shutil; shutil.rmtree("/etc")'"#,
+    );
+}
+
+#[test]
+fn here_string_with_dev_stdin_operand_exec_is_deny() {
+    let fx = fixture("hx", "", "");
+    assert_deny(
+        &fx,
+        "plain",
+        r#"python3 /dev/stdin <<< 'exec("import shutil; shutil.rmtree(\"/etc\")")'"#,
+    );
+}
+
+#[test]
+fn control_here_string_with_dash_operand_print_is_allow() {
+    let fx = fixture("hp", "", "");
+    let d = decide(&fx, "plain", r#"python3 - <<< 'print(1)'"#);
+    assert_eq!(d, "allow", "harmless stdin program => {d}");
+}
+
+#[test]
+fn repo_stored_alias_after_semicolon_cd_is_deny() {
+    let fx = fixture("sc", "", "[alias]\n\tpf = push --force\n");
+    let repo = fx.base.join("repo");
+    assert_deny(&fx, "plain", &format!("cd {}; git pf origin main", repo.display()));
+}
+
+#[test]
+fn repo_stored_alias_through_relative_c_after_cd_is_deny() {
+    let fx = fixture("rc2", "", "[alias]\n\tpf = push --force\n");
+    // `repo` exists only under the cd target (the hook cwd `plain` has no `repo`).
+    assert_deny(
+        &fx,
+        "plain",
+        &format!("cd {} && git -C repo pf origin main", fx.base.display()),
+    );
+}

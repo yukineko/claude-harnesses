@@ -576,6 +576,8 @@ notes = "option_env!(CARGO_BIN_EXE_askroute) at tests/backlog_20261212_f8_prose_
 created_at = 1797099728
 updated_at = 1797099728
 weight = 0.0
+issue_number = 2120
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2120"
 rev = 0
 
 [task.repro]

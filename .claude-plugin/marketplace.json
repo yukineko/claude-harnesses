@@ -156,7 +156,7 @@
     {
       "name": "condukt",
       "description": "Deterministic orchestration engine for Claude Code: schedules parallel and serial task batches by file-conflict analysis, manages git worktrees, tracks run state and gates completion.",
-      "version": "0.7.521",
+      "version": "0.7.522",
       "category": "orchestration",
       "keywords": [
         "orchestration",
@@ -629,7 +629,7 @@
     {
       "name": "session-master",
       "description": "Session group orchestration for Claude Code: one master per git common dir, a master-only serial queue, and a fail-closed PreToolUse gate that keeps push / rollout / main merge and cross-session relays on the master.",
-      "version": "0.1.18",
+      "version": "0.1.19",
       "category": "orchestration",
       "keywords": [
         "hooks",
@@ -800,7 +800,7 @@
     {
       "name": "overwatch",
       "description": "Lease and event store for condukt task orchestration that manages the claim registry, heartbeat lifecycle and runtime state so parallel sessions do not duplicate work.",
-      "version": "0.2.141",
+      "version": "0.2.142",
       "category": "observability",
       "keywords": [
         "pdo",

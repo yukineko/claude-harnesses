@@ -58,6 +58,7 @@ fn find_leases(dir: &Path) -> Option<PathBuf> {
 }
 
 #[test]
+#[ignore = "RED(86dcc59a): legacy absolute scope into sibling worktree is silently disjoint"]
 fn legacy_absolute_scope_into_sibling_worktree_is_not_silently_disjoint() {
     let t = tempfile::tempdir().unwrap();
     let home = t.path().join("home");

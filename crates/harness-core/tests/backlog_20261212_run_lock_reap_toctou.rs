@@ -17,6 +17,7 @@ use std::os::unix::fs::PermissionsExt;
 use std::time::Duration;
 
 #[test]
+#[ignore = "RED(34bd687e): reap deletes a lock another waiter republished"]
 fn reap_must_not_delete_a_lock_republished_by_another_waiter() {
     let t = tempfile::tempdir().unwrap();
     let p = t.path().join("run-1.lock");

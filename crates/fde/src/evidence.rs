@@ -1412,6 +1412,11 @@ pub fn record(
         }
     };
 
+    // R5: this run's record lives exactly as long as the CMD (guard drop).
+    let _run_record = match crate::barrier::RunRecord::create(state_dir, &target.state_key) {
+        Determination::Known(r) => r,
+        Determination::Undetermined(why) => return why.into_verdict(),
+    };
     let out = match run_cmd(cmd, &target.root, &extra_paths) {
         Determination::Known(o) => o,
         Determination::Undetermined(why) => return why.into_verdict(),

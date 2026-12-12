@@ -215,16 +215,6 @@ pub fn check(op: &Op, payload_sid: Option<String>, state_dir: &Path) -> Verdict 
     };
     let me = caller_session(payload_sid);
     for t in &targets {
-        match hits_root(op, &t.root) {
-            Ok(false) => continue,
-            Ok(true) => {}
-            Err(why) => {
-                return Verdict::undetermined(format!(
-                    "{REASON}: {why} while aimed at target {}",
-                    t.root.display()
-                ))
-            }
-        }
         let dir = state::target_dir(state_dir, &t.state_key);
         if let Err(e) = std::fs::read_dir(&dir) {
             return Verdict::undetermined(format!(
@@ -273,6 +263,17 @@ pub fn check(op: &Op, payload_sid: Option<String>, state_dir: &Path) -> Verdict 
                 continue;
             }
             if me.as_deref() != Some(rec.session_id.as_str()) || rec.session_id.is_empty() {
+                // A live foreign record exists: only now classify the command.
+                match hits_root(op, &t.root) {
+                    Ok(false) => continue,
+                    Ok(true) => {}
+                    Err(why) => {
+                        return Verdict::undetermined(format!(
+                            "{REASON}: {why} while aimed at target {}",
+                            t.root.display()
+                        ))
+                    }
+                }
                 return Verdict::violation(format!(
                     "{REASON}: session `{}` has an evidence CMD running (pid {}, started_at {}) \
                      on target {}; this call would move or modify the root and is denied until \

@@ -50,7 +50,7 @@ pub struct OwnerRecord {
 /// What owner.json says about a target.
 #[derive(Debug)]
 pub enum Owner {
-    /// No owner.json: a legacy registration, unowned.
+    /// owner.json is absent (state dir readable): a legacy registration, unowned.
     Unowned,
     Owned(OwnerRecord),
     /// owner.json exists but cannot be trusted; the reason.
@@ -75,11 +75,21 @@ fn owner_path(state_dir: &Path, key: &str) -> PathBuf {
 pub fn read(state_dir: &Path, key: &str) -> Owner {
     let path = owner_path(state_dir, key);
     match std::fs::symlink_metadata(&path) {
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Owner::Unowned,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+            // Absent is legacy only if the state dir itself is readable.
+            let dir = state::target_dir(state_dir, key);
+            return match std::fs::read_dir(&dir) {
+                Ok(_) => Owner::Unowned,
+                Err(e2) => Owner::Corrupt(format!("cannot read {}: {e2}", dir.display())),
+            };
+        }
         Err(e) => return Owner::Corrupt(format!("cannot stat {}: {e}", path.display())),
-        // Not a regular file (e.g. a directory in its place): there is no
-        // owner record to read, and nothing here can be mistaken for one.
-        Ok(m) if !m.is_file() => return Owner::Unowned,
+        // Present but not a regular file (directory, symlink, ...): the owner
+        // cannot be determined, so Corrupt (owner-gated actions refuse),
+        // never the legacy Unowned.
+        Ok(m) if !m.is_file() => {
+            return Owner::Corrupt(format!("{} is not a regular file", path.display()))
+        }
         Ok(_) => {}
     }
     let bytes = match std::fs::read(&path) {

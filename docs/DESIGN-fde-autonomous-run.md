@@ -167,3 +167,4 @@ fde は agent を起動しない(仮定 A5)ので、機能は 3 部に分かれ�
 - `parallel` が空でも納品可能ではない。dirty な tree で取った GREEN は、コミット後に取り直さないと `fde deliver` が文書を書かない。空は「今バッチにできる要件が無い」だけを意味し、`fde report` の `dirty` を見て確かめる。
 - flock はネットワークファイルシステムでは強制されないことがある。state dir がそのような場所に置かれうるかは未計測(A4)。
 - `tdd` の red / green / oracle が並行呼び出しで安全かは未確認(1 つずつ実行する扱い。backlog 起票予定)。
+- 複数セッション(fde-multisession): 同じ target を複数セッション(`CLAUDE_CODE_SESSION_ID`)が同時に進めるとき、要件は `fde run claim` で 1 セッションが保持し、evidence は保持者のみが記録でき、納品・忘却は所有者(`owner.json`)か session-master だけが行い、`cmd-runs` のセッション横断バリアで同時実行の CMD を直列化する。所有者は `owner.json` に分けて持ち、`registration.json` の形は変えない。

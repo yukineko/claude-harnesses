@@ -8,7 +8,6 @@ use harness_core::verdict::Determination;
 #[cfg(test)]
 use super::seam;
 
-
 /// Print a warning on stderr (a failed stderr write changes nothing).
 #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 pub(super) fn warn(msg: &str) {

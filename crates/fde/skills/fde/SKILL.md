@@ -412,3 +412,11 @@ classify は state を書くので、批准前は gate が拒否する。
 - 壊れた登録で gate がすべてを拒否している場合も同じく、Ask のあと `fde forget --by-ask [TARGET]` を実行する。
 - 登録 root が git repo でなくなった(`.git` が消えた)場合も、同じ手順で `fde forget <root>` / `--by-ask` で消せる
   (git が解決できないときは root の正規化パスで key を引く)。
+
+## 複数セッション(fde-multisession)
+
+- 要件に着手する前に `fde run claim --req ID` で保持する。evidence(red/green/pass)は保持者のみが記録できる。保持者が消えて heartbeat が切れたときは `fde run claim --release --force --req ID`(所有者か session-master のみ)。
+- セッション id は `CLAUDE_CODE_SESSION_ID`。無いと `fde begin` は何も登録せず失敗する。
+- target の所有者は `owner.json`。`fde deliver` / `fde forget` は所有者か session-master のみ。`owner.json` の無い登録は unowned (legacy registration) で従来どおり。
+- 所有者を替えるときは `fde run handover --to SESSION`(人間の承認なら `--by-ask`、質問に `[fde-handover <state_key> <session>]`、選択肢 `引き継ぐ`)。
+- CMD の同時実行はセッション横断バリア(`cmd-runs`)で直列になる。push は session-master の master だけ。

@@ -231,14 +231,10 @@ fn undet(msg: impl std::fmt::Display) -> i32 {
     2
 }
 
-/// The owner session recorded in `owner.json` (`{"owner": ID}`), if readable.
+/// The owner session recorded in `owner.json`, read through `owner.rs`.
 fn owner_of(target: &ResolvedTarget, state_dir: &Path) -> Option<String> {
-    #[derive(Deserialize)]
-    struct Owner {
-        owner: String,
-    }
-    match state::read_json::<Owner>(&tdir(target, state_dir).join("owner.json")) {
-        Determination::Known(Some(o)) if !o.owner.trim().is_empty() => Some(o.owner),
+    match crate::owner::read(state_dir, &target.state_key) {
+        crate::owner::Owner::Owned(o) if !o.owner.trim().is_empty() => Some(o.owner),
         _ => None,
     }
 }
@@ -408,22 +404,5 @@ pub fn gate_heartbeat(payload: &str) {
         if c.claims.values().any(|c| c.session == sid) {
             refresh_heartbeat(&target, &state_dir, sid);
         }
-    }
-}
-
-/// Provisional owner record written by `fde begin` (R4 owns the final form).
-pub fn write_owner_if_absent(target: &ResolvedTarget, state_dir: &Path) {
-    let Some(me) = env_session() else { return };
-    let p = tdir(target, state_dir).join("owner.json");
-    if p.exists() {
-        return;
-    }
-    let body = serde_json::json!({"schema": 1, "owner": me, "registered_session": me});
-    if let Determination::Undetermined(why) = state::write_json_atomic(&p, &body) {
-        let _ = writeln!(
-            std::io::stderr(),
-            "fde: could not write owner.json: {}",
-            why.as_str()
-        );
     }
 }

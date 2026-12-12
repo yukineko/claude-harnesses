@@ -94,6 +94,7 @@ mod git_credential;
 #[path = "git_credential/tests.rs"]
 mod git_credential_tests;
 mod globexp;
+mod owner;
 mod ratify;
 mod run_driver;
 mod sandbox_cfg;
@@ -228,6 +229,17 @@ enum RunCmd {
         /// With --release: release a claim held by another session (owner / session-master only).
         #[arg(long)]
         force: bool,
+    },
+    /// Hand the target over to session TO: rewrites only owner.json. Run by the owner or the session-master (or a legacy unowned target's any session); `--by-ask` consumes the human's `[fde-handover <key> <session>]` approval (`引き継ぐ`).
+    Handover {
+        /// Target path (default: the git top-level of the cwd; relative paths resolve against the cwd).
+        target: Option<PathBuf>,
+        /// The session that becomes the owner.
+        #[arg(long)]
+        to: String,
+        /// Authorize with the human's recorded Ask approval instead of the owner/master rule.
+        #[arg(long)]
+        by_ask: bool,
     },
     /// Classify one failed `fde evidence` run (env|spec|impl|harness|undetermined) and name the action; or reset a streak with --success.
     Classify {
@@ -435,11 +447,7 @@ fn run(cmd: Cmd) -> i32 {
         }
         Cmd::Skew { require } => run_skew(require.as_deref().unwrap_or(skew::SELF_VERSION)),
         Cmd::Begin { target, spec } => with_target(target.as_deref(), |t, state| {
-            let v = ratify::begin(t, &spec, state);
-            if matches!(v, Verdict::Clean(_)) {
-                claims::write_owner_if_absent(t, state);
-            }
-            verdict_exit(v)
+            verdict_exit(ratify::begin(t, &spec, state))
         }),
         Cmd::Ratify {
             target,
@@ -521,6 +529,11 @@ fn run(cmd: Cmd) -> i32 {
             } => with_target(target.as_deref(), |t, state| {
                 claims::claim(t, state, &req, release, force)
             }),
+            RunCmd::Handover { target, to, by_ask } => {
+                with_target(target.as_deref(), |t, state| {
+                    verdict_exit(owner::handover(t, state, &to, by_ask))
+                })
+            }
             RunCmd::Classify {
                 target,
                 req,
@@ -557,7 +570,11 @@ fn run(cmd: Cmd) -> i32 {
                 match evidence::report(t, state) {
                     // The text is printed first in every determined case; a
                     // failed write is undetermined whatever the verdict.
-                    Determination::Known(r) => match emit(&r.text) {
+                    Determination::Known(r) => match emit(&format!(
+                        "{}\n{}",
+                        r.text.trim_end_matches('\n'),
+                        owner::report_line(state, &t.state_key)
+                    )) {
                         0 => verdict_exit(r.verdict),
                         failed => failed,
                     },
@@ -686,6 +703,13 @@ fn run_forget(target: Option<&Path>, by_ask: bool) -> i32 {
     };
     let mut refusal = None;
     for (root, key) in &plan.candidates {
+        // R4: an owned registration is forgotten by its owner or the
+        // session-master only; the human's `--by-ask` route is exempt.
+        if !by_ask && ratify::is_registered_key(&state, key) {
+            if let Err(why) = owner::authorize(&state, key, root, "forget") {
+                return verdict_exit(Verdict::violation(why));
+            }
+        }
         let v = if by_ask {
             ratify::forget_by_ask(&state, root, key)
         } else {

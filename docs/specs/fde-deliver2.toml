@@ -91,7 +91,7 @@ The user name appears in none of the three documents.
 The redaction is by the shape of the text, never by looking at the file system, so the output stays deterministic (fde-deliver R6).
 A `/home/<x>` that is really an HTTP route is redacted like a home path, because the shape cannot tell them apart (A3).
 `src/Users/models`, `/opt/Users/x/y` and `https://host/home/index.html` stay as they are.
-`/Volumes/<volume>/Users/<name>` is not covered, and the fixed text of section 4 of test-report.md says so (A4).
+`/Volumes/<volume>/Users/<name>` is not covered, and the fixed text of section 4 of test-report.md says so (A4). [fde-deliver3: the `/Volumes/<volume>` spelling is redacted now (R4); a volume name with a space and `/private/...` stay open.]
 '''
 acceptance = [
   '''`cargo test -p fde --test deliver2_home_paths` records each command below as RED and GREEN, with the name `alice`, and runs `fde deliver`.''',
@@ -102,7 +102,7 @@ acceptance = [
   '''Controls: the cells of `ls src/Users/models`, `ls /opt/Users/x/y` and `curl https://host/home/index.html` equal the commands (deliver_unsafe_text.rs:885-886 keeps the last in a statement).''',
   '''`GET /home/settings` becomes `GET ~` and the test says so in its comment (the decision of A3).''',
   '''The same commands in a requirement statement behave the same way.''',
-  '''Section 4 of test-report.md contains the span `/Volumes/<ボリューム名>/Users/<名前>` in a sentence that says it is not redacted.''',
+  '''Section 4 of test-report.md contains the span `/Volumes/<ボリューム名>/Users/<名前>` in a sentence that says it is not redacted. [fde-deliver3: the `/Volumes/<volume>` spelling is redacted now (R4); a volume name with a space and `/private/...` stay open.]''',
   '''Not claimed: the test does not assert how `/Volumes/<volume>/Users/<name>` and `/private/...` are redacted (A4).''',
 ]
 canon = [
@@ -215,7 +215,7 @@ blocking = false
 [[assumption]]
 id = "A4"
 statement = '''
-`/Volumes/<volume>/Users/<name>` and `/private/...` spellings are not covered.
+`/Volumes/<volume>/Users/<name>` and `/private/...` spellings are not covered. [fde-deliver3: the `/Volumes/<volume>` spelling is redacted now (R4); a volume name with a space and `/private/...` stay open.]
 '''
 basis = '''
 Observed on 0.1.96: `ls /Volumes/Macintosh HD/Users/alice/p` and `ls /private/Users/alice/p` keep the name.

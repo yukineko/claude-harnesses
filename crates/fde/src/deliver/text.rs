@@ -59,8 +59,7 @@ impl Redactor {
         for (needle, rep) in &self.paths {
             t = replace_path(&t, needle, rep);
         }
-        t = replace_user_dirs(&t, "/Users/");
-        replace_user_dirs(&t, "/home/")
+        replace_user_dirs(&t)
     }
 
     /// A spec sentence: paths and the fixed-shape secrets (A6 format 1).
@@ -140,6 +139,12 @@ fn replace_path(s: &str, needle: &str, rep: &str) -> String {
         let whole =
             left_ok(s.get(..i).unwrap_or("")) && !continues_path(s.get(end..).unwrap_or(""));
         out.push_str(s.get(last..i).unwrap_or(""));
+        // inside a `file` URL the slash that follows the authority stays
+        let rep = if rep == "~" && url_authority_end(s.get(..i).unwrap_or("")) {
+            "/~"
+        } else {
+            rep
+        };
         out.push_str(if whole { rep } else { needle });
         last = end;
         pos = end;
@@ -148,15 +153,17 @@ fn replace_path(s: &str, needle: &str, rep: &str) -> String {
     out
 }
 
-/// Where the replaced region of a `/Users/<name>` or `/home/<name>` that
-/// follows `before` starts, or `None` when `before` shows it is part of a
-/// longer path (`src/Users/x`, `https://host/home/x`, `/opt/Users/x`). The
-/// text before it is peeled from the right, any number of times and in any
-/// order: a run of extra slashes (`//Users/..`), the macOS
-/// `/System/Volumes/Data` prefix, and then the authority of a `file` URL
-/// (`file://localhost`) or `vscode://file`, whose scheme is matched in any
-/// case (spec fde-deliver2 R3). The decision looks at the text only, never at
-/// the file system.
+/// Where the replaced region of a home path (`/Users/<name>`, `/home/<name>`,
+/// `/var/home/<name>`) that follows `before` starts, or `None` when `before`
+/// shows it is part of a longer path (`src/Users/x`, `https://host/home/x`,
+/// `/opt/Users/x`). The text before it is peeled from the right, any number of
+/// times and in any order: a run of extra slashes (`//Users/..`), the macOS
+/// `/System/Volumes/Data` prefix, a `/Volumes/<volume>` (the volume is one run
+/// of `[A-Za-z0-9._-]`, `Volumes` in any case; a volume name with a space is
+/// not claimed), and then the authority of a `file` URL (`file://localhost`),
+/// `vscode://file` or `vscode-insiders://file`, whose scheme is matched in any
+/// case (specs fde-deliver2 R3, fde-deliver3 R4). The decision looks at the
+/// text only, never at the file system.
 fn user_dir_start(before: &str) -> Option<usize> {
     let mut rest = before;
     loop {
@@ -173,43 +180,150 @@ fn user_dir_start(before: &str) -> Option<usize> {
             rest = rest.get(..h.len())?;
             continue;
         }
-        if low.ends_with("vscode://file") {
-            let h = rest.get(..rest.len() - "vscode://file".len())?;
-            return left_ok(h).then_some(rest.len());
+        if let Some(p) = volume_start(&low) {
+            rest = rest.get(..p)?;
+            continue;
+        }
+        for auth in ["vscode-insiders://file", "vscode://file"] {
+            if low.ends_with(auth) {
+                let h = rest.get(..rest.len() - auth.len())?;
+                return left_ok(h).then_some(rest.len());
+            }
         }
         let p = low.rfind("file://")?;
         let auth = rest.get(p + 7..)?;
-        let host = |c: char| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | ':' | '@' | '_');
-        return (auth.chars().all(host) && left_ok(rest.get(..p)?)).then_some(rest.len());
+        return (auth.chars().all(url_host_char) && left_ok(rest.get(..p)?)).then_some(rest.len());
     }
 }
 
-/// `/Users/<name>` and `/home/<name>` become `~`: the name is the run of
-/// `[A-Za-z0-9._-]` (minus a final `.`), a run of slashes between the two
-/// segments is allowed, and the prefix must be bounded on the left
-/// ([`user_dir_start`]).
-fn replace_user_dirs(s: &str, prefix: &str) -> String {
+fn url_host_char(c: char) -> bool {
+    c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | ':' | '@' | '_')
+}
+
+/// The offset of a trailing `/volumes/<volume>` of the lower-cased `low`.
+fn volume_start(low: &str) -> Option<usize> {
+    let p = low.rfind("/volumes/")?;
+    let vol = low.get(p + 9..)?;
+    (!vol.is_empty()
+        && vol
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-')))
+    .then_some(p)
+}
+
+/// Whether `before` ends right where the path of a `file` URL starts: after
+/// the authority of a `file` URL (`file://`, `file://localhost`),
+/// `vscode://file` or `vscode-insiders://file`. A home path replaced there
+/// becomes `/~`, so the slash after the authority stays (spec fde-deliver3 R5).
+fn url_authority_end(before: &str) -> bool {
+    let low = before.to_ascii_lowercase();
+    if ["vscode://file", "vscode-insiders://file"]
+        .iter()
+        .any(|a| low.ends_with(a))
+    {
+        return true;
+    }
+    low.rfind("file://")
+        .and_then(|p| low.get(p + 7..))
+        .is_some_and(|auth| auth.chars().all(url_host_char))
+}
+
+/// Length of the path separator at the start of `t`: `/` (1), or `%2F` / `%2f`
+/// (3); 0 when there is none.
+fn sep_len(t: &str) -> usize {
+    if t.starts_with('/') {
+        1
+    } else if t.starts_with("%2F") || t.starts_with("%2f") {
+        3
+    } else {
+        0
+    }
+}
+
+/// If a home path prefix starts at the separator at `i` of `s`, the end of its
+/// name. The prefix is `Users` (any case), `home` or `var/home`, behind any
+/// number of `/.` segments; the separators (`/`, `%2F`, `%2f`) may be mixed; a
+/// run of separators and `./` segments stands between the prefix and the name,
+/// which is a run of `[A-Za-z0-9._-]` minus a final `.` (so `%` ends it).
+fn user_dir_at(s: &str, i: usize) -> Option<usize> {
+    let mut p = i;
+    loop {
+        let n = sep_len(s.get(p..)?);
+        if n == 0 {
+            return None;
+        }
+        p += n;
+        let t = s.get(p..).unwrap_or("");
+        if t.starts_with('.') && sep_len(t.get(1..).unwrap_or("")) > 0 {
+            p += 1;
+            continue;
+        }
+        break;
+    }
+    let t = s.get(p..)?;
+    if t.get(..5).is_some_and(|w| w.eq_ignore_ascii_case("users")) {
+        p += 5;
+    } else if t.starts_with("home") {
+        p += 4;
+    } else if t.starts_with("var") {
+        let q = p + 3;
+        let n = sep_len(s.get(q..)?);
+        if n == 0 || !s.get(q + n..)?.starts_with("home") {
+            return None;
+        }
+        p = q + n + 4;
+    } else {
+        return None;
+    }
+    let mut seen = false;
+    loop {
+        let t = s.get(p..).unwrap_or("");
+        let n = sep_len(t);
+        if n > 0 {
+            p += n;
+            seen = true;
+        } else if seen && t.starts_with('.') && sep_len(t.get(1..).unwrap_or("")) > 0 {
+            p += 1;
+        } else {
+            break;
+        }
+    }
+    if !seen {
+        return None;
+    }
+    let name = s.get(p..)?;
+    let run = name
+        .chars()
+        .take_while(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-'))
+        .count();
+    let name_len = name.get(..run).unwrap_or("").trim_end_matches('.').len();
+    (name_len > 0).then_some(p + name_len)
+}
+
+/// Every home path (see [`user_dir_at`]) bounded on the left
+/// ([`user_dir_start`]) becomes `~`, or `/~` right after the authority of a
+/// `file` URL ([`url_authority_end`]). The text after the name stays.
+fn replace_user_dirs(s: &str) -> String {
     let mut out = String::with_capacity(s.len());
     let (mut last, mut pos) = (0usize, 0usize);
-    while let Some(k) = s.get(pos..).and_then(|t| t.find(prefix)) {
-        let i = pos + k;
-        let after = s.get(i + prefix.len()..).unwrap_or("");
-        let slashes = after.len() - after.trim_start_matches('/').len();
-        let name = after.get(slashes..).unwrap_or("");
-        let run = name
-            .chars()
-            .take_while(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-'))
-            .count();
-        let name_len = name.get(..run).unwrap_or("").trim_end_matches('.').len();
-        let start = user_dir_start(s.get(..i).unwrap_or(""));
-        match start {
-            Some(st) if name_len > 0 && st >= last => {
+    while pos < s.len() {
+        if sep_len(s.get(pos..).unwrap_or("")) == 0 {
+            pos += 1;
+            continue;
+        }
+        let Some(end) = user_dir_at(s, pos) else {
+            pos += 1;
+            continue;
+        };
+        match user_dir_start(s.get(..pos).unwrap_or("")) {
+            Some(st) if st >= last => {
                 out.push_str(s.get(last..st).unwrap_or(""));
-                out.push('~');
-                last = i + prefix.len() + slashes + name_len;
-                pos = last;
+                let before = s.get(..st).unwrap_or("");
+                out.push_str(if url_authority_end(before) { "/~" } else { "~" });
+                last = end;
+                pos = end;
             }
-            _ => pos = i + prefix.len(),
+            _ => pos += 1,
         }
     }
     out.push_str(s.get(last..).unwrap_or(""));
@@ -375,6 +489,144 @@ fn shapes(s: &str) -> (String, bool) {
     (out, hit)
 }
 
+/// A blank: an ASCII space or tab, or a character of the Unicode category Zs
+/// (U+00A0, U+1680, U+2000-200A, U+202F, U+205F, U+3000). Line breaks are not
+/// blanks.
+fn is_blank(c: char) -> bool {
+    matches!(
+        c,
+        ' ' | '\t' | '\u{a0}' | '\u{1680}' | '\u{2000}'
+            ..='\u{200a}' | '\u{202f}' | '\u{205f}' | '\u{3000}'
+    )
+}
+
+/// Byte length of the run of blanks at `p`.
+fn blank_len(s: &str, p: usize) -> usize {
+    s.get(p..).map_or(0, |t| {
+        t.chars()
+            .take_while(|c| is_blank(*c))
+            .map(char::len_utf8)
+            .sum()
+    })
+}
+
+/// Byte length of the run of blanks and ASCII line breaks / white space at `p`.
+fn space_len(s: &str, p: usize) -> usize {
+    s.get(p..).map_or(0, |t| {
+        t.chars()
+            .take_while(|c| is_blank(*c) || c.is_ascii_whitespace())
+            .map(char::len_utf8)
+            .sum()
+    })
+}
+
+/// A word that starts with `-` where the value of a white-space separated
+/// `--name` is expected: is it the value? Not when it is `-` (stdin), `--` (end
+/// of options), a long option (`--` + an ASCII letter + letters, digits, `_`
+/// or `-`, up to a blank or `=`), or when the flag itself ends in `-stdin`
+/// (`--password-stdin -u alice`). Anything else (`-v`, `-sekret`) is a value
+/// (spec fde-deliver3 R2 (b)).
+fn dash_word_is_value(s: &str, vs: usize, flag: &str) -> bool {
+    if flag.to_ascii_lowercase().ends_with("-stdin") {
+        return false;
+    }
+    let word = s.get(vs..).unwrap_or("");
+    let word = word
+        .split(|c: char| c.is_ascii_whitespace())
+        .next()
+        .unwrap_or("");
+    if word == "-" || word == "--" {
+        return false;
+    }
+    if let Some(r) = word.strip_prefix("--") {
+        let mut it = r.chars();
+        if it.next().is_some_and(|c| c.is_ascii_alphabetic()) {
+            let tail: String = it
+                .skip_while(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '-'))
+                .collect();
+            if tail.is_empty() || tail.starts_with('=') {
+                return false;
+            }
+        }
+    }
+    true
+}
+
+/// A heredoc found at the value position of a secret key name.
+struct Heredoc {
+    /// End of the delimiter word on the operator line.
+    delim_end: usize,
+    /// `None`: the body is empty. `Some((nl, term))`: `nl` is the line break
+    /// that ends the operator line, `term` the start of the terminator line
+    /// (`None` when there is none and the body runs to the end of the text).
+    body: Option<(usize, Option<usize>)>,
+}
+
+/// `<<` or `<<-` (not `<<<`) at `vs`, blanks, and a delimiter word (bare, `'`
+/// or `"` quoted), with at least one line break after it. The terminator is
+/// the first line equal to the delimiter (leading tabs ignored for `<<-`).
+fn heredoc_at(s: &str, vs: usize) -> Option<Heredoc> {
+    let t = s.get(vs..)?;
+    if !t.starts_with("<<") || t.starts_with("<<<") {
+        return None;
+    }
+    let mut p = vs + 2;
+    let strip = s.get(p..)?.starts_with('-');
+    if strip {
+        p += 1;
+    }
+    p += blank_len(s, p);
+    let t = s.get(p..)?;
+    let (delim, delim_end) = match t.chars().next()? {
+        q @ ('\'' | '"') => {
+            let inner = t.get(1..)?;
+            let close = inner.find(q)?;
+            (inner.get(..close)?, p + 1 + close + 1)
+        }
+        _ => {
+            let n = t
+                .find(|c: char| c.is_whitespace() || ";&|<>()'\"".contains(c))
+                .unwrap_or(t.len());
+            (t.get(..n)?, p + n)
+        }
+    };
+    if delim.is_empty() {
+        return None;
+    }
+    let nl = delim_end + s.get(delim_end..)?.find('\n')?;
+    let mut ls = nl + 1;
+    let mut first = true;
+    loop {
+        if ls >= s.len() {
+            return Some(Heredoc {
+                delim_end,
+                body: if first { None } else { Some((nl, None)) },
+            });
+        }
+        let le = s.get(ls..)?.find('\n').map_or(s.len(), |k| ls + k);
+        let line = s.get(ls..le)?;
+        let line = if strip {
+            line.trim_start_matches('\t')
+        } else {
+            line
+        };
+        if line == delim {
+            return Some(Heredoc {
+                delim_end,
+                body: if first { None } else { Some((nl, Some(ls))) },
+            });
+        }
+        first = false;
+        if le >= s.len() {
+            return Some(Heredoc {
+                delim_end,
+                body: Some((nl, None)),
+            });
+        }
+        ls = le + 1;
+    }
+}
+
 const SECRET_NAMES: [&str; 10] = [
     "secret",
     "token",
@@ -426,20 +678,29 @@ fn quote_open(s: &str) -> Vec<bool> {
 
 /// A6 format 2, one fail-closed rule for a test command. A secret name
 /// followed by a separator starts a value: `=` or `:` or the full-width `＝`
-/// or `：`, with any number of blanks before and after it (`SECRET_KEY = v`);
-/// for `--name`, white space alone is a separator too, and a here-string
-/// `<<<` stands in for one (`--token <<< v`, `--token=<<< v`). A closing quote
-/// or `]` may stand between the name and the separator. After the separator,
-/// a `<<<` and an authentication scheme word (`Bearer`, `Basic`, `Token`,
-/// `Digest`, any case, followed by blanks) are skipped, after any key name
-/// (`API_TOKEN: Bearer v`), and are replaced together with the value. The
-/// value alone is replaced only when its end is certain: no quote is open
-/// where it starts, and it is a plain run up to white space, `;`, `&` or the
-/// end without a quote, backslash, `$`, backtick or parenthesis. Otherwise
-/// (and always for `Authorization`, whose value has a scheme word) everything
-/// from the start of the value to the end of the command becomes one
-/// `[REDACTED]`. The name, the separator and the blanks stay; a surviving
-/// tail is the failure, so over-redaction is accepted.
+/// or `：`, or an assignment operator (`:=`, `::=`, `?=`, `+=`), with any number
+/// of blanks before it (an ASCII blank or a Unicode space separator such as
+/// U+3000, [`is_blank`]) and any number of blanks and line breaks after it
+/// (`SECRET_KEY = v`, `TOKEN=` + LF + `v`); for `--name`, white space or a
+/// blank alone is a separator too, and a here-string `<<<` stands in for one
+/// (`--token <<< v`, `--token=<<< v`). A word that starts with `-` after a
+/// white-space separated `--name` is a value, except `-`, `--`, a long option
+/// and any word after a flag ending in `-stdin` ([`dash_word_is_value`]). A
+/// closing quote or `]` may stand between the name and the separator. After the
+/// separator, a `<<<` and an authentication scheme word (`Bearer`, `Basic`,
+/// `Token`, `Digest`, `OAuth`, `Negotiate`, any case, followed by blanks) are
+/// skipped, after any key name (`API_TOKEN: Bearer v`), and are replaced
+/// together with the value. A heredoc (`<<EOF`, `<<-EOF`, quoted delimiter) at
+/// the value position keeps its operator line (the text after the delimiter is
+/// scanned again) and the terminator line; the body becomes one `[REDACTED]`
+/// line ([`heredoc_at`]). Otherwise the value alone is replaced only when its
+/// end is certain: no quote is open where it starts, and it is a plain run up
+/// to ASCII white space, `;`, `&` or the end without a quote, backslash, `$`,
+/// backtick or parenthesis. Otherwise (and always for `Authorization`, whose
+/// value has a scheme word) everything from the start of the value to the end
+/// of the command becomes one `[REDACTED]`. The name, the separator and the
+/// blanks stay; a surviving tail is the failure, so over-redaction is
+/// accepted.
 fn key_names(s: &str) -> (String, bool) {
     let b = s.as_bytes();
     let open = quote_open(s);
@@ -461,12 +722,16 @@ fn key_names(s: &str) -> (String, bool) {
             k += 1;
         }
         let ws = |c: &u8| c.is_ascii_whitespace();
-        let blank = |c: u8| matches!(c, b' ' | b'\t');
-        // The separator after the name: `=` / `:` / full-width `＝` `：`, with
-        // blanks before it; a here-string `<<<` also stands in for one.
-        let p = k + run_len(b, k, blank);
+        // The separator after the name: `=` / `:` / full-width `＝` `：` or an
+        // assignment operator (`:=`, `::=`, `?=`, `+=`), with blanks before
+        // it; a here-string `<<<` also stands in for one.
+        let p = k + blank_len(s, k);
         let tail = s.get(p..).unwrap_or("");
-        let sep_len = if matches!(b.get(p), Some(b'=' | b':')) {
+        let sep_len = if tail.starts_with("::=") {
+            Some(3)
+        } else if tail.starts_with(":=") || tail.starts_with("?=") || tail.starts_with("+=") {
+            Some(2)
+        } else if matches!(b.get(p), Some(b'=' | b':')) {
             Some(1)
         } else if tail.starts_with('＝') || tail.starts_with('：') {
             Some(3)
@@ -476,26 +741,51 @@ fn key_names(s: &str) -> (String, bool) {
             None
         };
         let (vs, flag_form) = match sep_len {
-            Some(n) => {
-                let mut v = p + n;
-                v += if b.get(p) == Some(&b':') {
-                    run_len(b, v, |c| ws(&c))
-                } else {
-                    run_len(b, v, blank)
-                };
-                (v, false)
-            }
-            None if name.starts_with("--") && b.get(k).is_some_and(ws) => {
-                (k + run_len(b, k, |c| ws(&c)), true)
+            Some(n) => (p + n + space_len(s, p + n), false),
+            None if name.starts_with("--")
+                && s.get(k..)
+                    .and_then(|t| t.chars().next())
+                    .is_some_and(|c| c.is_ascii_whitespace() || is_blank(c)) =>
+            {
+                (k + space_len(s, k), true)
             }
             None => {
                 i = e;
                 continue;
             }
         };
-        if flag_form && b.get(vs) == Some(&b'-') {
+        if flag_form && b.get(vs) == Some(&b'-') && !dash_word_is_value(s, vs, name) {
             // `--name -x`: a flag is not the value; resume the scan at it
             i = vs;
+            continue;
+        }
+        // A heredoc after the name: its body is the secret (spec fde-deliver3 R3).
+        if let Some(h) = heredoc_at(s, vs) {
+            match h.body {
+                None => {
+                    // empty body: nothing to hide; the rest of the line is scanned on
+                    i = h.delim_end;
+                }
+                Some((nl, term)) => {
+                    let (rest, _) = key_names(s.get(h.delim_end..nl).unwrap_or(""));
+                    out.push_str(s.get(last..h.delim_end).unwrap_or(""));
+                    out.push_str(&rest);
+                    out.push('\n');
+                    out.push_str(REDACTED);
+                    hit = true;
+                    match term {
+                        Some(ts) => {
+                            // keep the line break before the terminator line
+                            last = ts - 1;
+                            i = ts - 1;
+                        }
+                        None => {
+                            last = s.len();
+                            i = s.len();
+                        }
+                    }
+                }
+            }
             continue;
         }
         // A here-string operator and an authentication scheme word before the
@@ -503,17 +793,17 @@ fn key_names(s: &str) -> (String, bool) {
         let mut v = vs;
         if s.get(v..).is_some_and(|t| t.starts_with("<<<")) {
             v += 3;
-            v += run_len(b, v, blank);
+            v += blank_len(s, v);
         }
         let wl = run_len(b, v, |c| c.is_ascii_alphabetic());
         let word = s.get(v..v + wl).unwrap_or("");
-        if ["bearer", "basic", "token", "digest"]
+        if ["bearer", "basic", "token", "digest", "oauth", "negotiate"]
             .iter()
             .any(|w| word.eq_ignore_ascii_case(w))
-            && b.get(v + wl).is_some_and(|c| blank(*c))
+            && blank_len(s, v + wl) > 0
         {
             v += wl;
-            v += run_len(b, v, blank);
+            v += blank_len(s, v);
         }
         let value_at = v;
         let plain_end = value_at + run_len(b, value_at, |c| !(ws(&c) || matches!(c, b';' | b'&')));

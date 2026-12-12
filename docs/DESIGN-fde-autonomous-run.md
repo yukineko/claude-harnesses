@@ -114,11 +114,22 @@ N3（小さく、判定の誤り）→ N1 → N2 → N4 → N5 → N6。各項�
   `sandbox_apply: Operation not permitted` で拒否される。change_* テストは台帳を直接書いて回避した（SKILL (d) に注記）。
   実際の `fde evidence green` が引き継いだ CMD を受理して CMD を走らせる経路は、sandbox の外でしか観測できない。
 
-### fde-deliver2 後も開いたままの項目（2026-12-12。検証で漏れを観測、spec の列挙外として据え置き）
+### fde-deliver2 後も開いたままの項目（2026-12-12。検証で漏れを観測、spec の列挙外として据え置き。fde-deliver3 で下記の印のものを解消）
 
-`fde deliver` の伏せ字は既知の形だけを対象にした最善の努力（test-report.md 第 4 節に明記）。次は観測済みの漏れで、未対応:
-- 秘密: 全角空白を挟む `TOKEN　＝v` と `--token　v`、全角 `：` の直後の改行、`TOKEN := v`、
-  `API_TOKEN: OAuth v` / `Negotiate v`、`--token <<EOF` の本文、`-` で始まる値（`--token -v`）。
-- ホームパス: `/users/<名前>`（APFS は大文字小文字を区別しない）、`/./Users/<名前>`・`/Users/./<名前>`、`/var/home/<名前>`、
-  URL エンコードした `%2FUsers%2F<名前>`、`vscode-insiders://file/Users/<名前>`、`/Volumes/<ボリューム名>/Users/<名前>`（文書に明記済み）。
-- 見た目: `file:///Users/n` は `file://~/proj` になり `/` が 1 つ減る（spec 上は許容）。
+`fde deliver` の伏せ字は既知の形だけを対象にした最善の努力（test-report.md 第 4 節に明記）。次は観測済みの漏れで、印のないものは未対応:
+- 秘密（空白・改行・演算子）: 全角空白を挟む `TOKEN　＝v` と `--token　v`、全角 `：` の直後の改行、`TOKEN := v` 【fde-deliver3 で解消】
+- 秘密（スキーム語・先頭が `-` の値・heredoc）: `API_TOKEN: OAuth v` / `Negotiate v`、`--token <<EOF` の本文、`-` で始まる値（`--token -v`） 【fde-deliver3 で解消】
+- ホームパス（綴り）: `/users/<名前>`（APFS は大文字小文字を区別しない）、`/./Users/<名前>`・`/Users/./<名前>` 【fde-deliver3 で解消】
+- ホームパス（`/var/home`・URL エンコード）: `/var/home/<名前>`、URL エンコードした `%2FUsers%2F<名前>` 【fde-deliver3 で解消】
+- ホームパス（vscode-insiders・Volumes）: `vscode-insiders://file/Users/<名前>`、`/Volumes/<ボリューム名>/Users/<名前>`（文書に明記済みだった。第 4 節の文は空白を含む名前に絞った） 【fde-deliver3 で解消】
+- 見た目: `file:///Users/n` は `file://~/proj` になり `/` が 1 つ減る（spec 上は許容だった） 【fde-deliver3 で解消】（`file:///~/proj` になる）
+
+### fde-deliver3 後も開いたままの項目（2026-12-12。fde-deliver3 の spec が主張しなかったもの。隠さず記録する）
+
+fde-deliver3 は上の漏れを閉じたが、次は閉じていない（いずれも未対応。過剰伏せ字は許容した失敗の向き）:
+- 未対応: 秘密そのものが長いオプションに見える値。`--token --abc` は `--abc` を値とみなさず、そのまま残る。
+- 未対応: 名前に空白を含むボリューム。`/Volumes/Macintosh HD/Users/alice` は伏せ字にならない（第 4 節に明記）。
+- 未対応: `.` を `%2e` と書いた区切りと、二重エンコード `%252F`（`/%2e/Users/<名前>`、`%252FUsers%252F<名前>`）。
+- 未対応: `/../Users/<名前>`（`..` の区間。観測していない）。
+- 未対応: CRLF 改行の heredoc（終端行が `EOF` + CR となり一致せず、本文を末尾まで伏せる向きに倒れる）と、秘密名より前の行で始まった heredoc。
+- 過剰伏せ字（既知）: `GET /users/me` は `GET ~` になる。左境界では API のルートとホームパスを区別できない（fde-deliver2 の `GET /home/settings` と同じ判断）。

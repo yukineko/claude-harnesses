@@ -147,7 +147,7 @@ class GrantBasics(Base):
         self.assertEqual(self.run_checker(self.main_line()).returncode, 1)
 
     def test_expired_exit1(self):
-        write_grant(self.gdir, self.c2, MAIN, issued_at=int(time.time()) - 2000)
+        write_grant(self.gdir, self.c2, MAIN, issued_at=int(time.time()) - 3700)
         self.assertEqual(self.run_checker(self.main_line()).returncode, 1)
 
     def test_future_60s_exit1(self):

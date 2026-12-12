@@ -85,7 +85,7 @@ def enumerate_test_names(masked: str):
         return next((d for d in defs if d[1] <= pos < d[4]), None)
 
     local = {d[0] for d in defs}
-    names = set()
+    found = []
     templates = {}  # macro name -> has `$(#[$m:meta])*` prefix
     for name, _s, b0, b1, _e in defs:
         body = masked[b0:b1]
@@ -141,16 +141,38 @@ def enumerate_test_names(masked: str):
             attrs = first.group(1)
             if attrs and (not has_meta or re.search(r"\bcfg", attrs)):
                 return None
-            names.add(first.group(2))
+            if not _item_level(masked, m.start()):
+                return None
+            found.append(first.group(2))
 
     for t in _TEST_ATTR_RE.finditer(masked):
         if in_def(t.start()) is not None:
             continue
         fm = _FN_AFTER_RE.match(masked, t.end())
-        if fm is None or fm.group(1).startswith("$"):
+        if fm is None or fm.group(1).startswith("$") or not _item_level(masked, t.start()):
             return None
-        names.add(fm.group(1))
-    return names
+        found.append(fm.group(1))
+    if len(set(found)) != len(found):
+        return None  # a duplicated name (e.g. in two `mod`s) would be counted once
+    return set(found)
+
+
+def _item_level(masked: str, pos: int) -> bool:
+    """True when `pos` is at item level: file top level or inside `mod x { }`
+    blocks only. A fn body, `const _: () = { }`, parenthesis or bracket makes a
+    `#[test]` there not collected by rustc."""
+    stack = []
+    for i in range(pos):
+        c = masked[i]
+        if c in "([":
+            stack.append(False)
+        elif c == "{":
+            stack.append(bool(re.search(r"\bmod\s+[A-Za-z_]\w*\s*\Z", masked[max(0, i - 80):i])))
+        elif c in ")]}":
+            if not stack:
+                return False
+            stack.pop()
+    return all(stack)
 
 
 def crate_tests_dir(path: str):

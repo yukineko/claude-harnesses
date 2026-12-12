@@ -298,5 +298,46 @@ class MacroFileReplacedVerifierFindings(MacroFileReplaced):
         self.assertEqual(rc, 2, out)
 
 
+# --- re-verification low findings (2026-12-12), RED first ------------------------
+
+OLD_DUP_INVOC = OLD + "\nmod a {\n    case!(alpha, 2);\n}\nmod b {\n    case!(alpha, 2);\n}\n"
+OLD_DUP_PLAIN = OLD + ("\nmod a {\n    #[test]\n    fn gamma() {\n        assert!(true);\n    }\n}\n"
+                       "mod b {\n    #[test]\n    fn gamma() {\n        assert!(true);\n    }\n}\n")
+
+
+class MacroFileReplacedLowFindings(MacroFileReplaced):
+    def _with_alpha(self, alpha: str) -> str:
+        return plain("beta", "plain_one") + alpha
+
+    def test_11a_duplicate_invocation_name_is_not_enumerable(self) -> None:
+        rc, out = self.run_scan(OLD_DUP_INVOC, self.delete_and_add(NEW_FULL), "swap\n\n" + ACK)
+        self.assertEqual(rc, 2, f"alpha generated twice, replacement defines it once\n{out}")
+
+    def test_11b_duplicate_plain_name_is_not_enumerable(self) -> None:
+        rc, out = self.run_scan(OLD_DUP_PLAIN, self.delete_and_add(NEW_FULL + plain("gamma")),
+                                "swap\n\n" + ACK)
+        self.assertEqual(rc, 2, out)
+
+    def test_12_replacement_test_inside_fn_body_does_not_count(self) -> None:
+        src = self._with_alpha("fn wrap() {\n    #[test]\n    fn alpha() {\n        assert!(true);\n    }\n}\n")
+        rc, out = self.run_scan(OLD, self.delete_and_add(src), "swap\n\n" + ACK)
+        self.assertEqual(rc, 2, out)
+
+    def test_13_replacement_test_inside_const_block_does_not_count(self) -> None:
+        src = self._with_alpha("const _: () = {\n    #[test]\n    fn alpha() {\n        assert!(true);\n    }\n};\n")
+        rc, out = self.run_scan(OLD, self.delete_and_add(src), "swap\n\n" + ACK)
+        self.assertEqual(rc, 2, out)
+
+    def test_14_replacement_test_nested_in_test_body_does_not_count(self) -> None:
+        src = self._with_alpha("#[test]\nfn outer() {\n    #[test]\n    fn alpha() {\n        assert!(true);\n    }\n}\n")
+        rc, out = self.run_scan(OLD, self.delete_and_add(src), "swap\n\n" + ACK)
+        self.assertEqual(rc, 2, out)
+
+    def test_15_replacement_test_inside_mod_counts(self) -> None:
+        src = self._with_alpha("mod inner {\n    #[test]\n    fn alpha() {\n        assert!(true);\n    }\n}\n")
+        rc, out = self.run_scan(OLD, self.delete_and_add(src), "swap\n\n" + ACK)
+        self.assertEqual(rc, 0, out)
+
+
 if __name__ == "__main__":
     unittest.main()

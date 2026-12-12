@@ -615,3 +615,31 @@ exit 101: sult: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 1 filtered ou
     Finished `test` profile [unoptimized + debuginfo] target(s) in 0.09s
      Running tests/backlog_20261213_agree_dry_run_and_gated.rs (target/debug/deps/backlog_20261213_agree_dry_run_and_gated-815cafefb8467c82)
 error: test failed, to rerun pass `-p condukt --test backlog_20261213_agree_dry_run_and_gated`"""
+
+[[task]]
+id = "5bb217f9"
+title = "askroute: Stop with own remaining work in a plain paragraph (no heading) is not blocked (A5)"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "askroute",
+    "p2",
+]
+touched_files = []
+status = "pending"
+notes = "Spec limitation A5 of fde harness-stopwork. Must not be a fragile wording heuristic (user constraint); prefer a structural signal: block on observed open in-session/backlog state, or require an explicit terminal marker. Details in the test module doc."
+created_at = 1797106688
+updated_at = 1797106688
+weight = 0.0
+rev = 0
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p askroute --test backlog_20261213_remaining_work_no_heading -- --ignored"
+rev = "99f7fbef93f4dc86465b4947d2962f049555d625"
+observed_at = 1797106688
+detail = """
+exit 101:  askroute v0.1.7 (/Users/yuki/src/.harness-worktrees/followups-bd19/crates/askroute)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.74s
+     Running tests/backlog_20261213_remaining_work_no_heading.rs (target/debug/deps/backlog_20261213_remaining_work_no_heading-a638d36391874436)
+error: test failed, to rerun pass `-p askroute --test backlog_20261213_remaining_work_no_heading`"""

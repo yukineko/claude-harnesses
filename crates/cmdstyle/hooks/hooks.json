@@ -7,6 +7,14 @@
         ]
       }
     ],
+    "PreToolUse": [
+      {
+        "matcher": "Bash",
+        "hooks": [
+          { "type": "command", "command": "${CLAUDE_PLUGIN_ROOT}/bin/cmdstyle pre-tool-use", "timeout": 10 }
+        ]
+      }
+    ],
     "SubagentStart": [
       {
         "hooks": [

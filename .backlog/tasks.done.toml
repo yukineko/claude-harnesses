@@ -108771,3 +108771,61 @@ error: test failed, to rerun pass `-p fde --test backlog_20261213_gate_long_quot
 [task.closure]
 reason = "discard"
 discard_reason = "not reproduced on main 3994eb42c (real shape: cwd=main repo, target=linked worktree; 3 tests pass)"
+
+[[task]]
+id = "7c3d1d3f"
+title = "answerlang/stop: block byte-identical repeated Stop final message"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "answerlang",
+    "p2",
+]
+touched_files = []
+status = "done"
+notes = "memory no-repeated-wait-messages (2026-11-30); audit 2026-12-13. RED rev f5cb9b21a. Owner crate open (test lives in answerlang)."
+created_at = 1797109221
+updated_at = 1797109367
+weight = 0.0
+rev = 1
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p answerlang --test backlog_20261213_no_repeated_wait_messages -- --include-ignored"
+rev = "0e09ba8a024e0bccf15208a1ab1bb3b0be570243"
+observed_at = 1797109221
+detail = """
+exit 101: erlang v0.1.7 (/Users/yuki/src/.harness-worktrees/mem-rules-red/crates/answerlang)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.61s
+     Running tests/backlog_20261213_no_repeated_wait_messages.rs (target/debug/deps/backlog_20261213_no_repeated_wait_messages-68d8863e4332c42d)
+error: test failed, to rerun pass `-p answerlang --test backlog_20261213_no_repeated_wait_messages`"""
+
+[task.closure]
+reason = "fixed"
+
+[task.closure.green]
+runner = "cargo-test"
+cmd = "cargo test -p answerlang --test backlog_20261213_no_repeated_wait_messages"
+exit = 0
+passed = 2
+rev = "dbd39b708b247c31e5ab34ab925286e4522ac1ed"
+observed_at = 1797109366
+output_digest = "sha256:e2cd154c53303345ce4c38bc31fc069bfda0d224ec8b0e12bd7d65a245a3e6a1"
+excerpt = """
+
+running 2 tests
+test controls_first_stop_and_changed_text_are_clean ... ok
+test identical_consecutive_final_text_is_blocked ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.26s
+
+   Compiling answerlang v0.1.9 (/Users/yuki/src/.harness-worktrees/mem-rules-impl/crates/answerlang)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.67s
+     Running tests/backlog_20261213_no_repeated_wait_messages.rs (target/debug/deps/backlog_20261213_no_repeated_wait_messages-5e59fba8e268931b)
+"""
+
+[task.closure.red]
+rev = "ef483702d89eaf05829811d08bf0fde3b022e99e"
+kind = "not-executed"
+executed = false
+note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"

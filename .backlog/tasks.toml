@@ -423,3 +423,61 @@ exit 101: : `session-master` (test "backlog_20261212_sm_drain_lost_failures") ge
     Finished `test` profile [unoptimized + debuginfo] target(s) in 0.07s
      Running tests/backlog_20261212_sm_drain_lost_failures.rs (target/debug/deps/backlog_20261212_sm_drain_lost_failures-12a28a85df39c458)
 error: test failed, to rerun pass `-p session-master --test backlog_20261212_sm_drain_lost_failures`"""
+
+[[task]]
+id = "a7cc5b7d"
+title = "push-credential-install --check only checks the .git URL spelling; missing .git-less block reports OK"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = ["p2"]
+touched_files = []
+status = "pending"
+notes = "env-confine follow-up. --print emits the block for both spellings but --check resolves only the .git URL. Filed with --force: the cross-session claim check failed (condukt exit 1); duplicate list checked manually."
+created_at = 1797099174
+updated_at = 1797099174
+weight = 0.0
+issue_number = 2115
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2115"
+rev = 0
+
+[task.repro]
+outcome = "reproduced"
+cmd = "python3 -m pytest scripts/test_push_credential_install_both_spellings.py -q"
+rev = "a317b64c4677a412c3e023d639e47866f238a295"
+observed_at = 1797099174
+detail = """
+exit 1: eu/fde-cache/plugins/cache/x/fde/9.9.9/bin/fde git-credential -- osxkeychain], useHttpPath true
+
+scripts/test_push_credential_install_both_spellings.py:30: AssertionError
+=========================== short test summary info ============================
+FAILED scripts/test_push_credential_install_both_spellings.py::OnlyDotGitBlock::test_check_fails_when_dotgit_less_block_is_missing
+1 failed in 0.32s"""
+
+[[task]]
+id = "bebbdd9f"
+title = "clippy print_with_newline at crates/fde/src/main.rs (print! quit=1 newline)"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = ["p2"]
+touched_files = []
+status = "pending"
+notes = "env-confine follow-up. Use println!. Filed with --force: cross-session claim check failed (condukt exit 1); duplicates checked manually."
+created_at = 1797099230
+updated_at = 1797099230
+weight = 0.0
+issue_number = 2116
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2116"
+rev = 0
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p fde --test backlog_20261213_print_with_newline"
+rev = "d55f3236e71e3d0fee130e7a06abc841315a859a"
+observed_at = 1797099230
+detail = """
+exit 101: finished in 1.50s
+
+   Compiling fde v0.1.132 (/Users/yuki/src/.harness-worktrees/envconf-followups/crates/fde)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 2.46s
+     Running tests/backlog_20261213_print_with_newline.rs (target/debug/deps/backlog_20261213_print_with_newline-cd41e35cce6b6cb4)
+error: test failed, to rerun pass `-p fde --test backlog_20261213_print_with_newline`"""

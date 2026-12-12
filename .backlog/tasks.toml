@@ -247,6 +247,8 @@ notes = "resolve_merge takes only acquire_repo_primary; worktree merge uses acqu
 created_at = 1797082155
 updated_at = 1797082155
 weight = 0.0
+issue_number = 2108
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2108"
 rev = 0
 
 [task.repro]

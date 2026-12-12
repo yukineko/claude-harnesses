@@ -1273,9 +1273,31 @@ fn word_invokes_fde_verb(command: &str, verb: &str) -> bool {
     let Some(cmds) = crate::bashwords::simple_commands(command) else {
         return false;
     };
+    cmds.iter()
+        .any(|words| matches!(fde_subcommand(words), Some(FdeSub::Verb(w)) if w == verb))
+}
+
+/// What follows `fde` in one simple command (see [`fde_subcommand`]).
+#[derive(Debug, PartialEq)]
+enum FdeSub {
+    /// The first non-option word, statically resolved.
+    Verb(String),
+    /// A word before (or as) the subcommand cannot be resolved (`$v`,
+    /// `$(...)`, backticks, a glob), or there is no subcommand word at all.
+    Unresolved,
+}
+
+/// When the simple command `words` runs `fde` (basename `fde` or `fde-*`) as
+/// its program, after leading `NAME=VALUE` assignments and the fixed wrapper
+/// list, returns its subcommand; `None` when it does not run `fde`.
+fn fde_subcommand(words: &[Option<String>]) -> Option<FdeSub> {
     let base = |w: &str| w.rsplit('/').next().unwrap_or(w).to_string();
-    cmds.iter().any(|words| {
+    {
         let mut i = 0;
+        // Leading `NAME=VALUE` assignments are part of the invocation.
+        while matches!(words.get(i), Some(Some(a)) if a.contains('=') && !a.starts_with('=')) {
+            i += 1;
+        }
         // Skip the wrappers; each skips its own options / operands.
         while let Some(Some(w)) = words.get(i) {
             match base(w).as_str() {
@@ -1313,22 +1335,44 @@ fn word_invokes_fde_verb(command: &str, verb: &str) -> bool {
                 _ => break,
             }
         }
+        // An unresolvable program word cannot be shown not to be `fde`; the
+        // text check [`invokes_fde_verb`] covers what words cannot.
         let Some(Some(prog)) = words.get(i) else {
-            return false;
+            return None;
         };
         let name = base(prog);
         if name != "fde" && !name.starts_with("fde-") {
-            return false;
+            return None;
         }
         for w in &words[i + 1..] {
             match w {
                 Some(w) if w.starts_with('-') => continue,
-                Some(w) => return w == verb,
-                None => return false,
+                Some(w) => return Some(FdeSub::Verb(w.clone())),
+                None => return Some(FdeSub::Unresolved),
             }
         }
-        false
-    })
+        Some(FdeSub::Unresolved)
+    }
+}
+
+/// B1: true when `command` invokes the fde binary but the subcommand cannot be
+/// statically resolved to a literal: a `$` / `$(...)` / backtick / glob word
+/// before or as the subcommand, no subcommand word, or a command that does not
+/// lex (unterminated quote) yet names an `fde` word. Denied for every verb: a
+/// hidden verb could be `push-grant` or `ask-record`.
+fn fde_subcommand_unresolved(command: &str) -> bool {
+    match crate::bashwords::simple_commands(command) {
+        Some(cmds) => cmds
+            .iter()
+            .any(|words| fde_subcommand(words) == Some(FdeSub::Unresolved)),
+        None => {
+            let is_delim = |c: char| c.is_whitespace() || "<>|;&()'\"`".contains(c);
+            command.split(is_delim).any(|w| {
+                let b = w.rsplit('/').next().unwrap_or("");
+                b == "fde" || b.starts_with("fde-")
+            })
+        }
+    }
 }
 
 /// True when `command` contains, anywhere (quotes and heredoc bodies included), the
@@ -1374,7 +1418,17 @@ fn evaluate_with(req: Request, state: &Path) -> Verdict {
             return Verdict::violation(
                 "the Bash command names `fde push-grant`; the only form the model may run is \
                  exactly one `fde push-grant --delegated --verdict PATH URL REF SHA` (safe-word \
-                 characters only, nothing chained, quoted, redirected or wrapped)",
+                 characters only, nothing chained, quoted, redirected, env-prefixed or wrapped)",
+            );
+        }
+        // B1: a command that runs fde with an unresolvable subcommand word
+        // (`fde $v`, `fde $(echo push-grant)`, a glob, an unterminated quote)
+        // could be any verb, so it is denied.
+        if fde_subcommand_unresolved(command) {
+            return Verdict::violation(
+                "the Bash command runs `fde` but its subcommand word cannot be statically \
+                 resolved to a literal (`$`, `$(...)`, backtick, glob, unterminated quote); \
+                 write the subcommand literally",
             );
         }
     }

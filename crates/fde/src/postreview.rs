@@ -237,12 +237,19 @@ pub fn ensure_recorded(target: &ResolvedTarget, state_dir: &Path) -> Result<bool
 /// the review entry for the target of the repo containing `repo` when its
 /// `fde report` is exit 0 (clean) and no entry exists yet for its fingerprint.
 /// `Err` means the entry could not be recorded: the caller must exit 2 and
-/// write no grant. A repo with no complete delegated target has nothing to
-/// record (`Ok(false)`).
+/// write no grant. This includes a target that cannot be resolved from `repo`
+/// (undeterminable is never "nothing to record"). A resolved target whose
+/// report is not clean has nothing to record (`Ok(false)`).
 pub fn record_on_push_grant(repo: &Path, state_dir: &Path) -> Result<bool, String> {
     let target = match crate::target::resolve(None, repo) {
         Determination::Known(t) => t,
-        Determination::Undetermined(_) => return Ok(false),
+        // Cannot tell which target the repo is: not "nothing to record" but
+        // undeterminable, so the grant is refused (CLAUDE.md section 3, R5/R8).
+        Determination::Undetermined(why) => {
+            return Err(format!(
+                "the target of the repo could not be resolved: {why}"
+            ))
+        }
     };
     match evidence::report(&target, state_dir) {
         Determination::Known(r) => {

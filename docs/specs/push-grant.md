@@ -54,6 +54,11 @@ AI が決める経路がある。`fde push-grant --delegated --verdict FILE <rem
   追加項目 `issued_by = "delegated"`・`verifier`・`author`・`verdict_sha256` を持つ。`.githooks/check-push-grant.py` と
   `fde git-credential` は論理変更なしでこれを受け付ける。
 - モデルが呼んでよい形は `fde push-grant --delegated --verdict PATH URL REF SHA` の 1 形だけで、それ以外の `fde push-grant` 呼び出しは gate が拒否する。
+  env prefix（`FDE_STATE_DIR=...` / `PATH=...` / `env ...`）・wrapper・連結（`;` `&&` `|`）・redirect・引用が付いた形はすべて拒否で、target 登録の有無に依らない。
+  さらに、fde を起動する Bash コマンドは、サブコマンド語を静的に literal へ解決できないとき（`$v`・`$(...)`・バッククォート・glob・閉じない引用符）、
+  動詞を問わず拒否される（`v=push-grant; fde $v ...` や `fde $(echo push-grant) ...` が隠れ蓑にならない）。解決できない = 判定不能 = 制限側。
+- `fde push-grant --delegated` は、cwd のリポジトリから target を解決できないとき（git の top-level を判定できない等）は exit 2 で grant を書かない
+  （「記録する対象なし」ではなく判定不能として扱う）。
   `<pw_dir>/.fde/push-grants` と `push.toml` はモデルが書けない（gate が、`FDE_STATE_DIR` が別の場所を指していても守る）。
 - `--delegated` を付けない `fde push-grant` は exit 1 になる。
 

@@ -146,3 +146,35 @@ exit 101: fde v0.1.114 (/Users/yuki/src/.harness-worktrees/fde-backlog-1212/crat
     Finished `test` profile [unoptimized + debuginfo] target(s) in 0.54s
      Running tests/backlog_20261212_gate_forget_worktree_and_text.rs (target/debug/deps/backlog_20261212_gate_forget_worktree_and_text-6b54ae2caa6a69a2)
 error: test failed, to rerun pass `-p fde --test backlog_20261212_gate_forget_worktree_and_text`"""
+
+[[task]]
+id = "40f996a5"
+title = "F8: block final answers that leave a question/contradiction in prose instead of AskUserQuestion"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "f8",
+    "ask-routing",
+    "p1",
+]
+touched_files = []
+status = "pending"
+notes = "RED tests: crates/askroute/tests/backlog_20261212_f8_prose_question_not_asked.rs (branch f8-red c3607489a). E1/E2 must block; controls (plain report, turn with AskUserQuestion, quoted question as data) must allow. Expects bin askroute stop. DESIGN CONSTRAINT: judging a pending question to the user must NOT be a fragile wording heuristic (false positives are bugs); implementer designs the signal from structure; undeterminable resolves restrictively per CLAUDE.md s3. User ruling 2026-12-12: small judgments ok, responsibility is human's, if confirmation needed or unclear then Ask."
+created_at = 1797070795
+updated_at = 1797070795
+weight = 0.0
+issue_number = 2105
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2105"
+rev = 0
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p askroute --test backlog_20261212_f8_prose_question_not_asked -- --include-ignored e1_prose"
+rev = "c3607489a6eb43a969f5c700ed6b9bb8b4dbc999"
+observed_at = 1797070795
+detail = """
+exit 101:  0 passed; 1 failed; 0 ignored; 0 measured; 4 filtered out; finished in 0.00s
+
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.04s
+     Running tests/backlog_20261212_f8_prose_question_not_asked.rs (target/debug/deps/backlog_20261212_f8_prose_question_not_asked-b21886326110b2d7)
+error: test failed, to rerun pass `-p askroute --test backlog_20261212_f8_prose_question_not_asked`"""

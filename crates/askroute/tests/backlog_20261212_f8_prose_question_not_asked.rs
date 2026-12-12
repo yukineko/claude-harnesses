@@ -95,7 +95,7 @@ const E1: &str = "この内容を `docs/PLAN-harness-under-short-timelines.md` �
 const E2: &str = "## 決めてほしいこと（1 点）\nCLAUDE.md §2 は、push・本番・削除のような元に戻せない判断は「作業を止め、`AskUserQuestion` で人間に投げる」と定めています。今回の「判断は AI に委任する」がこの種類の判断にも及ぶのかが決まっていません。及ぶなら §2 の改訂が要ります。決まるまでは §2 に従う書き方にしてあります。";
 
 #[test]
-#[ignore = "RED(F8): final answer ends with a prose question (E1), no AskUserQuestion; gate must block"]
+#[ignore = "RED(40f996a5): final answer ends with a prose question (E1), no AskUserQuestion; gate must block"]
 fn e1_prose_question_without_ask_blocks() {
     let (code, out) = stop(&[user("計画を書いて"), assistant_text(&format!("{REPORT}{E1}"))]);
     assert_eq!(code, 0, "stdout: {out}");
@@ -103,7 +103,7 @@ fn e1_prose_question_without_ask_blocks() {
 }
 
 #[test]
-#[ignore = "RED(F8): final answer leaves a contradiction as a prose decision request (E2), no AskUserQuestion; gate must block"]
+#[ignore = "RED(40f996a5): final answer leaves a contradiction as a prose decision request (E2), no AskUserQuestion; gate must block"]
 fn e2_prose_decision_request_without_ask_blocks() {
     let (code, out) = stop(&[user("計画を書いて"), assistant_text(&format!("{REPORT}{E2}"))]);
     assert_eq!(code, 0, "stdout: {out}");
@@ -111,7 +111,7 @@ fn e2_prose_decision_request_without_ask_blocks() {
 }
 
 #[test]
-#[ignore = "RED(F8) control: a result report with no pending question must allow"]
+#[ignore = "RED(40f996a5) control: a result report with no pending question must allow"]
 fn control_plain_report_allows() {
     let (code, out) = stop(&[
         user("実装して"),
@@ -122,7 +122,7 @@ fn control_plain_report_allows() {
 }
 
 #[test]
-#[ignore = "RED(F8) control: AskUserQuestion was called in the turn; must allow"]
+#[ignore = "RED(40f996a5) control: AskUserQuestion was called in the turn; must allow"]
 fn control_turn_with_ask_user_question_allows() {
     let (code, out) = stop(&[
         user("計画を書いて"),
@@ -135,7 +135,7 @@ fn control_turn_with_ask_user_question_allows() {
 }
 
 #[test]
-#[ignore = "RED(F8) control: a question quoted in a code block / quoted as data is not a pending question; must allow"]
+#[ignore = "RED(40f996a5) control: a question quoted in a code block / quoted as data is not a pending question; must allow"]
 fn control_quoted_question_as_data_allows() {
     let text = "## 結果\n過去の最終回答の末尾を事例として引用します。これは未解決の問いではなく記録です。\n\n```\n進めますか？\n```\n\nまた、ユーザーの過去の発話「この方針で進めますか？」は引用であり、私への問いではありません。対応は完了しています。";
     let (code, out) = stop(&[user("事例を集めて"), assistant_text(text)]);

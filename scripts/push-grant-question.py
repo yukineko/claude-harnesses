@@ -34,6 +34,8 @@ def tracking_ref(remote, remote_ref):
 
 
 def build(remote, url, remote_ref, sha):
+    if remote_ref != "refs/heads/main":
+        raise RuntimeError("only refs/heads/main takes a push grant, not %s" % remote_ref)
     marker = "[push-grant %s %s %s]" % (url, remote_ref, sha)
     if sha == ZERO:
         last = git("rev-parse", "--verify", "--quiet",
@@ -63,7 +65,8 @@ def main(argv):
     sys.stdout.write(text)
     sys.stdout.write("\nInstructions: ask with AskUserQuestion, paste the text above verbatim "
                      "(including the [push-grant ...] marker), and make the approve option's "
-                     "label exactly: 批准する (any other label records no grant).\n")
+                     "label exactly: push を許可する (any other label, including 批准する, "
+                     "records no grant).\n")
     return 0
 
 

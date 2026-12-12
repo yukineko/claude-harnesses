@@ -48,7 +48,7 @@ def write_grant(home, remote_url, ref, sha, now):
         "remote_ref": ref,
         "sha": sha,
         "issued_at": int(now),
-        "expires_at": int(now) + 900,
+        "expires_at": int(now) + 3600,
         "session_id": "prepush-test-session",
     }), encoding="utf-8")
     return p
@@ -67,6 +67,6 @@ def grant_for_stdin(home, remote_url, stdin_text, now=None):
         if len(parts) != 4:
             continue
         _lref, lsha, rref, _rsha = parts
-        if rref == "refs/heads/main" or rref.startswith("refs/tags/"):
+        if rref == "refs/heads/main":
             written.append(write_grant(home, remote_url, rref, lsha, now))
     return written

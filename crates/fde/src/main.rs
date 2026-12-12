@@ -32,12 +32,12 @@
 //! | `fde ratify [TARGET] [--spec FILE]` | — | 0 recorded (with the target HEAD commit and dirty flag) / 1 refused (not registered, or FILE is not the registered spec) / 2 undetermined (incl. a target HEAD or dirty flag that cannot be determined, e.g. a repository without commits; nothing is recorded) |
 //! | `fde ratify --delegated --verdict FILE [TARGET]` | — | delegated ratification (`delegate.rs`, `ratify::ratify_delegated`): 0 recorded (delegation record in `ratification.json`, verdict copy `ratify-verdict.json`) / 1 refused, nothing written (config not `delegated-reversible`, not a linked worktree, blocking assumption, bad or unresolved verdict, verdict inside the target, not registered; `--spec` / a missing `--verdict` / `--verdict` without `--delegated` too) / 2 undetermined |
 //! | `fde status [TARGET]` | — | **0 ratified / 1 unratified (incl. not registered, spec changed since ratification, and a TARGET that no longer exists but is — after canonicalizing its nearest existing ancestor, or spelled exactly — the root of a registered target: stderr says `gone` and names `fde forget`) / 2 undetermined (state unreadable or corrupt; a nonexistent TARGET that is not a registered root; or, once a ratification is recorded, the spec unreadable or missing)** |
-//! | `fde forget [TARGET]` (model-run when the call is from the registering project and the registration has zero evidence or its `最終確認: 済` is done (`fde report`), as the last step after merge, push and `fde deliver`; otherwise a human Ask approval then `fde forget --by-ask`; the gate denies the rest) | — | 0 removed the whole state directory `<state_dir>/targets/<key>/` (registration, ratification, evidence; nothing in it is parsed, so a corrupt registration is removable) / 1 refused (no state directory for that key: not registered) / 2 undetermined (cannot resolve; cannot remove — then nothing is removed, or, if the directory was already moved out of `targets/`, the reason says it is unregistered but left on disk). Key: an existing TARGET (or the cwd when omitted) names its git top-level as above; when git cannot resolve an existing TARGET (e.g. a registered root whose `.git` was removed), its canonical path instead — so such a root is still forgettable (0) and an unregistered non-git directory is refused (1, the reason naming the git failure); a TARGET that cannot be canonicalized is 2; the omitted-TARGET (cwd) case has no fallback (2); a TARGET that does not exist names its canonical-lenient absolute path (nearest existing ancestor canonicalized), else its lexical absolute path. Never touches the target |
+//! | `fde forget [TARGET]` (model-run when the call is from the registering project and the registration has zero evidence or `fde deliver` has written the documents and the review entry is recorded, as the last step after merge, push and `fde deliver`; otherwise a human Ask approval then `fde forget --by-ask`; the gate denies the rest) | — | 0 removed the whole state directory `<state_dir>/targets/<key>/` (registration, ratification, evidence; nothing in it is parsed, so a corrupt registration is removable) / 1 refused (no state directory for that key: not registered) / 2 undetermined (cannot resolve; cannot remove — then nothing is removed, or, if the directory was already moved out of `targets/`, the reason says it is unregistered but left on disk). Key: an existing TARGET (or the cwd when omitted) names its git top-level as above; when git cannot resolve an existing TARGET (e.g. a registered root whose `.git` was removed), its canonical path instead — so such a root is still forgettable (0) and an unregistered non-git directory is refused (1, the reason naming the git failure); a TARGET that cannot be canonicalized is 2; the omitted-TARGET (cwd) case has no fallback (2); a TARGET that does not exist names its canonical-lenient absolute path (nearest existing ancestor canonicalized), else its lexical absolute path. Never touches the target |
 //! | `fde gate` | JSON `{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"allow"\|"deny","permissionDecisionReason":"..."}}` (deny reason also on stderr) | 0 allow / 2 deny (PreToolUse block) |
 //! | `fde evidence red\|green\|pass --req ID --cmd CMD [TARGET]` | — | 0 recorded (with the target HEAD and dirty flag observed just before CMD ran, and the ratification HEAD as `ratified_head`) / 1 refused (not ratified incl. spec changed, ID not in the ratified spec, GREEN without a RED of the same ID and CMD, PASS after a RED, or the exit status of CMD run at the target root contradicts the kind) / 2 undetermined (store, spec or ledger unreadable/corrupt; a current-fingerprint record without `ratified_head`; a legacy ratification without a recorded HEAD (re-ratify); the current target HEAD not a descendant of or equal to the ratification HEAD, or not comparable (both commits named); HEAD or dirty flag unobservable; the CMD write confinement refused (sandbox-exec missing or not spawnable, its preflight probe exited non-zero, or the host is not macOS — CMD not run); CMD killed by a signal, timed out, could not spawn, or exited 126/127; the target HEAD changed while CMD ran — back, forward, or unobservable after it — checked before the exit status, both commits named, nothing recorded) |
 //! | `fde evidence verify [TARGET]` | — | 0 complete: every requirement GREEN after RED / 1 incomplete (a requirement unresolved, unmeasured or PASS-only — user ruling 2026-11-04: PASS-only is not complete; each named on stderr) / 2 undetermined (not ratified, zero requirements, ledger unreadable/corrupt/inconsistent, or the history rule fails: legacy ratification without HEAD, a current-fingerprint record without `ratified_head`, a counted record without HEAD, current HEAD C unobservable, or not ratification HEAD R <= C and R <= H <= C for every counted record head H, or any comparison failed) |
 //! | `fde report [TARGET]` | the report text (ratification HEAD with clean/dirty, current HEAD, per-requirement state with each record's kind, HEAD and clean/dirty, unresolved and unmeasured sections; for an unratified target, `ratification: UNRATIFIED`) | **0 done: ratified and every requirement RED then GREEN / 1 not done (unratified incl. not registered and spec changed since ratification, or a requirement unresolved, unmeasured or PASS-only; named on stderr) / 2 undetermined (store, spec or ledger unreadable/corrupt/inconsistent, zero requirements, the history rule of `verify` fails, stdout write failed)** |
-//! | `fde deliver [TARGET] --out DIR` | writes `test-spec.md`, `test-report.md` and `traceability.csv` into the existing directory DIR (outside the target and the state dir) and prints the three paths, only when `fde report` is 0, a delegated target is `最終確認: 済`, the last GREEN of every RED command is clean and the target work tree is clean; otherwise nothing is written and stdout is empty (spec `docs/specs/fde-deliver.toml`) | 0 written / 1 refused (not finished, final confirmation pending, dirty GREEN or tree, bad DIR, a different file in the way; stderr starts `fde deliver:`) / 2 undetermined (an unreadable record, git cannot answer, no `--out`) |
+//! | `fde deliver [TARGET] --out DIR` | writes `test-spec.md`, `test-report.md` and `traceability.csv` into the existing directory DIR (outside the target and the state dir) and prints the three paths, only when `fde report` is 0, the completion review entry is recorded (no final confirmation), the last GREEN of every RED command is clean and the target work tree is clean; otherwise nothing is written and stdout is empty (spec `docs/specs/fde-deliver.toml`) | 0 written / 1 refused (not finished, final confirmation pending, dirty GREEN or tree, bad DIR, a different file in the way; stderr starts `fde deliver:`) / 2 undetermined (an unreadable record, git cannot answer, no `--out`) |
 //!
 //! A dirty work tree is recorded and shown but does not by itself change any
 //! answer above; only HEAD ancestry does (see `evidence.rs`, "History").
@@ -60,7 +60,7 @@
 //! One exception (user ruling 2026-11-03): while a target is unratified, an
 //! exact single Bash `fde status|report|begin` or `fde run next [TARGET]` (R3) invocation is allowed even in
 //! or naming it; plain `fde ratify` stays denied (ratify by Ask: `fde ratify --by-ask`), and a target whose
-//! status is undetermined gets no exception. `fde forget` is likewise denied (except a plain `fde forget` from the same project as `fde begin` with zero evidence or with `最終確認: 済`, which the model runs itself; an unratified, evidence-free registration older than 24h is expired and `fde status` says `失効`):
+//! status is undetermined gets no exception. `fde forget` is likewise denied (except a plain `fde forget` from the same project as `fde begin` with zero evidence or after `fde deliver` with the review entry recorded, which the model runs itself; an unratified, evidence-free registration older than 24h is expired and `fde status` says `失効`):
 //! while any target is registered (gone ones included), a Bash command that
 //! invokes it is denied wherever it runs. A registered target whose root no
 //! longer exists ("gone") no longer blocks unrelated, fully resolvable work;
@@ -76,7 +76,6 @@
 //! non-empty, otherwise `.fde` under the home directory. A state directory
 //! that cannot be resolved is undetermined (exit 2).
 
-mod accept;
 mod ask;
 mod barrier;
 mod bashwords;
@@ -95,6 +94,8 @@ mod git_credential;
 mod git_credential_tests;
 mod globexp;
 mod owner;
+mod postreview;
+mod push_delegate;
 mod ratify;
 mod run_driver;
 mod sandbox_cfg;
@@ -176,6 +177,18 @@ enum Cmd {
         #[command(subcommand)]
         op: RunCmd,
     },
+    /// Delegated push grant: write a grant file when a model-written verdict
+    /// passes the shape check and the deterministic preconditions hold.
+    PushGrant {
+        /// Required: only the delegated route exists here.
+        #[arg(long)]
+        delegated: bool,
+        /// The verdict JSON file (outside any target).
+        #[arg(long)]
+        verdict: Option<PathBuf>,
+        /// `<remote-url> <ref> <sha>`.
+        args: Vec<String>,
+    },
     /// Remove all fde state of the target (registration, ratification, evidence); never touches the target.
     Forget {
         /// Remove only on a recorded human Ask approval (question carrying `[fde-forget <state_key>]`, answer exactly `削除する`); refused (exit 1) and nothing removed otherwise.
@@ -199,7 +212,7 @@ enum Cmd {
         /// Target path (default: the git top-level of the cwd; relative paths resolve against the cwd).
         target: Option<PathBuf>,
     },
-    /// Write the client documents test-spec.md, test-report.md and traceability.csv into DIR. Exit 0 only when `fde report` is 0, a delegated target's final confirmation is 済, the last GREEN of every RED command is clean and the target work tree is clean; 1 refused, 2 undetermined; nothing is written otherwise.
+    /// Write the client documents test-spec.md, test-report.md and traceability.csv into DIR. Exit 0 only when `fde report` is 0 (no final confirmation any more: the review entry is recorded instead), the last GREEN of every RED command is clean and the target work tree is clean; 1 refused, 2 undetermined; nothing is written otherwise.
     Deliver {
         /// Target path (default: the git top-level of the cwd; relative paths resolve against the cwd).
         target: Option<PathBuf>,
@@ -211,7 +224,7 @@ enum Cmd {
 
 #[derive(Subcommand)]
 enum RunCmd {
-    /// Print {"phase", "requirements"} (phase: begin|ratify|red|green|report); exit 2 when undetermined.
+    /// Print {"phase", "requirements"} (phase: begin|ratify|red|green|undetermined|report|deliver; `deliver` = a complete delegated target); exit 2 when undetermined.
     Next {
         /// Target path (default: the git top-level of the cwd; relative paths resolve against the cwd).
         target: Option<PathBuf>,
@@ -489,14 +502,28 @@ fn run(cmd: Cmd) -> i32 {
             }
             with_target(target.as_deref(), |t, state| {
                 match ratify::status(t, state) {
-                    Determination::Known(ratify::Status::Ratified { delegated, .. }) => {
+                    Determination::Known(ratify::Status::Ratified {
+                        delegated,
+                        fingerprint,
+                    }) => {
                         match delegated {
                             // A human ratification prints nothing (unchanged).
                             None => 0,
-                            Some(d) => emit(&format!(
-                                "fde: ratified (delegated: {}; verifier {}, author {})",
-                                d.delegated, d.verifier, d.author
-                            )),
+                            Some(d) => {
+                                // The review entry id is the spec fingerprint
+                                // (finding-id of the overwatch entry), shown
+                                // whether or not it is recorded yet, so the
+                                // status output does not change when the
+                                // entry is recorded (fde-delegate-all R8).
+                                emit(&format!(
+                                    "fde: ratified (delegated: {}; verifier {}, author {})\n\
+                                     事後レビュー entry id: {fingerprint} (overwatch source {})",
+                                    d.delegated,
+                                    d.verifier,
+                                    d.author,
+                                    postreview::SOURCE
+                                ))
+                            }
                         }
                     }
                     Determination::Known(ratify::Status::Unratified { reason }) => {
@@ -518,6 +545,11 @@ fn run(cmd: Cmd) -> i32 {
                 }
             })
         }
+        Cmd::PushGrant {
+            delegated,
+            verdict,
+            args,
+        } => push_delegate::run(delegated, verdict.as_deref(), &args),
         Cmd::Forget { by_ask, target } => run_forget(target.as_deref(), by_ask),
         Cmd::Run { op } => match op {
             RunCmd::Next { target } => with_target(target.as_deref(), run_driver::next),
@@ -570,14 +602,28 @@ fn run(cmd: Cmd) -> i32 {
                 match evidence::report(t, state) {
                     // The text is printed first in every determined case; a
                     // failed write is undetermined whatever the verdict.
-                    Determination::Known(r) => match emit(&format!(
-                        "{}\n{}",
-                        r.text.trim_end_matches('\n'),
-                        owner::report_line(state, &t.state_key)
-                    )) {
-                        0 => verdict_exit(r.verdict),
-                        failed => failed,
-                    },
+                    Determination::Known(r) => {
+                        // fde-delegate-all R8: the first report exit 0 records
+                        // the completion review entry. A failure is told on
+                        // stderr and retried at the next trigger; deliver and
+                        // push-grant refuse (exit 2) on it, report does not.
+                        if matches!(r.verdict, Verdict::Clean(_)) {
+                            if let Err(why) = postreview::ensure_recorded(t, state) {
+                                let _ = writeln!(
+                                    std::io::stderr(),
+                                    "fde report: the completion review entry is NOT recorded: {why}"
+                                );
+                            }
+                        }
+                        match emit(&format!(
+                            "{}\n{}",
+                            r.text.trim_end_matches('\n'),
+                            owner::report_line(state, &t.state_key)
+                        )) {
+                            0 => verdict_exit(r.verdict),
+                            failed => failed,
+                        }
+                    }
                     Determination::Undetermined(why) => undetermined(why),
                 }
             })

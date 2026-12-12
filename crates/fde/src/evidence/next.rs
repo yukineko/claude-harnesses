@@ -16,13 +16,23 @@ use harness_core::verdict::Determination;
 use super::{check_history, evaluated, ratify, state, Observed, ReqState, ResolvedTarget};
 
 /// Phase names, in the order of the workflow.
-pub const ORDER: [&str; 5] = ["begin", "ratify", "red", "green", "report"];
+pub const ORDER: [&str; 7] = [
+    "begin",
+    "ratify",
+    "red",
+    "green",
+    "undetermined",
+    "report",
+    "deliver",
+];
 
 /// The overall phase and the per-requirement phases (empty for `begin` /
 /// `ratify`: there is no ratified requirement set yet).
 pub struct Phases {
     pub overall: &'static str,
     pub requirements: Vec<(String, &'static str)>,
+    /// `depends_on` of each requirement (spec order); empty when no ratified set.
+    pub deps: Vec<(String, Vec<String>)>,
 }
 
 fn rank(p: &str) -> usize {
@@ -34,6 +44,7 @@ fn of_state(st: &ReqState) -> &'static str {
         ReqState::GreenAfterRed { .. } => "report",
         ReqState::Unresolved { .. } => "green",
         ReqState::Pass { .. } | ReqState::Unmeasured => "red",
+        ReqState::Undetermined { .. } => "undetermined",
     }
 }
 
@@ -46,6 +57,7 @@ pub fn phases(target: &ResolvedTarget, state_dir: &Path) -> Determination<Phases
             return Determination::known(Phases {
                 overall: "begin",
                 requirements: Vec::new(),
+                deps: Vec::new(),
             })
         }
         Err(e) => {
@@ -60,6 +72,7 @@ pub fn phases(target: &ResolvedTarget, state_dir: &Path) -> Determination<Phases
             return Determination::known(Phases {
                 overall: "ratify",
                 requirements: Vec::new(),
+                deps: Vec::new(),
             })
         }
         Determination::Known(Observed::Ratified(_)) => {}
@@ -82,8 +95,20 @@ pub fn phases(target: &ResolvedTarget, state_dir: &Path) -> Determination<Phases
         .map(|(_, p)| *p)
         .min_by_key(|p| rank(p))
         .unwrap_or("red");
+    // fde-delegate-all R7: a complete DELEGATED target has no confirmation
+    // phase; the next step is `fde deliver`.
+    let overall = if overall == "report" && spec.delegated.is_some() {
+        "deliver"
+    } else {
+        overall
+    };
+    let deps = match super::requirement_graph_of(&spec.path, &spec.bytes) {
+        Determination::Known(g) => g,
+        Determination::Undetermined(why) => return Determination::Undetermined(why),
+    };
     Determination::known(Phases {
         overall,
         requirements,
+        deps,
     })
 }

@@ -31,6 +31,50 @@ PLAN:74 の一文をそのまま引く:
 4. `.githooks/check-push-grant.py`（標準ライブラリのみ）が pre-push で grant を検査し、無ければ block する。
    判定不能（読めない・パース不能・stdin に ref 行が無い）は block に倒す。
 
+### 2b. 委任発行（`fde push-grant --delegated`、2026-12-13 ユーザー指示。裁定 S7）
+
+人間の AskUserQuestion の経路（上記 1.〜4.。ラベル `push を許可する`）は変えずに残る。それとは別に、
+AI が決める経路がある。`fde push-grant --delegated --verdict FILE <remote-url> <ref> <sha>` は、次がすべて成り立つときだけ grant を書く。
+
+- verdict（FILE。target の外に置く）が parse でき、`decision == "push"`、`author` と `verifier` が空でなく互いに異なる文字列、
+  `findings` が空でなく全件 resolved（CONFIRMED/UNVERIFIED は空でない `resolution`、REFUTED は空でない `refutation_evidence`）、
+  verdict の `remote_url`・`ref`・`sha` が引数と等しい。`refuse` / `ask` / その他は exit 1 で何も書かない。読めない・parse できない verdict は exit 2。
+- git の事実（fde 自身が cwd のリポジトリで確認する。判定できなければ exit 2、決定的な no は exit 1）: `ref == refs/heads/main`、
+  sha が 40 桁の小文字 hex で全ゼロでない（委任での main 削除は無い）、sha が `git rev-parse refs/heads/main` と一致、
+  remote-tracking ref からの fast-forward（`git merge-base --is-ancestor`）。
+- URL は `<pw_dir>/.fde/push.toml` の `remotes = [...]` にだけ由来し、引数の URL がその 1 要素と**完全一致**する
+  （prefix・host・正規化なし）。リポジトリの設定やグローバル gitconfig は源にしない（モデルが書き換えられるため）。
+- **人間は `<pw_dir>/.fde/push.toml` を一度だけ作り、`remotes = ["<repo url>", ...]`（完全一致の URL）を書く。**
+  これが委任 push を有効にする操作である。push.toml が無い・`remotes` キーが無い・空リストだと、委任 push は拒否される。
+- `push = "human"` と書くと `fde push-grant --delegated` は exit 1 になる（人間専用に戻す）。キーが無ければ委任、
+  ファイルが読めない・値が未知なら人間（制限側）。
+- grant を書く前に、`overwatch record-finding` で review entry を記録し、その stdout の JSON が `recorded == true` でなければ
+  exit 2 で grant を書かない。人間の AskUserQuestion の経路には review entry は要らない。
+- grant 本体は人間発行と同じ束縛（`<pw_dir>/.fde/push-grants/<sha>-<sha256(ref)>.json`、有効期限 3600 秒）で、
+  追加項目 `issued_by = "delegated"`・`verifier`・`author`・`verdict_sha256` を持つ。`.githooks/check-push-grant.py` と
+  `fde git-credential` は論理変更なしでこれを受け付ける。
+- モデルが呼んでよい形は `fde push-grant --delegated --verdict PATH URL REF SHA` の 1 形だけで、それ以外の `fde push-grant` 呼び出しは gate が拒否する。
+  gate が検出できるのは「`fde` の直後にサブコマンド語が独立した語として続く形」だけで、その形に env prefix（`FDE_STATE_DIR=...` / `PATH=...` / `env ...`）・wrapper・連結（`;` `&&` `|`）・redirect・引用が付いたものは拒否する（target 登録の有無に依らない）。
+  それ以外の起動形（`FDE_STATE_DIR=... python3 -c "...subprocess.run(['fde','push-grant',...])"`・binary のコピー改名・`exec -a fde` など）は text gate では閉じられない。
+  これは binary 自身が拒否して閉じる（R13。test-grant-dir を含まないビルドのみ。verdict を読む前に検査し、拒否はすべて exit 2・grant なし・stderr にトークン `push-grant-env: <種別>`）:
+  (a) `state-dir`: 解決された state dir が `<pw_dir>/.fde`（pw_dir は getpwuid、HOME ではない）と正規化後に等しくなければ拒否（`FDE_STATE_DIR`・`HOME`・`HARNESS_SANDBOX_HOME` を含む）。
+  (b) `GIT_`: `GIT_DIR`・`GIT_WORK_TREE`・`GIT_COMMON_DIR`・`GIT_INDEX_FILE`・`GIT_OBJECT_DIRECTORY`・`GIT_ALTERNATE_OBJECT_DIRECTORIES`・`GIT_NAMESPACE`・`GIT_CEILING_DIRECTORIES`・`GIT_DISCOVERY_ACROSS_FILESYSTEM`・`GIT_EXEC_PATH`、または名前が `GIT_CONFIG` で始まる変数が設定されていれば拒否（`GIT_EDITOR` 等は拒否しない）。
+  (c) `repo-remote`: cwd のリポジトリに、URL が引数の URL と完全一致する remote が無ければ拒否（trusted git をクリア済み環境で実行して読む。grant を 1 つの clone に束縛するものではない）。
+  (d) `git`: git は PATH で解決しない。固定リスト `/Library/Developer/CommandLineTools/usr/bin/git`・`/Applications/Xcode.app/Contents/Developer/usr/bin/git`・`/usr/bin/git`（Linux のみ）の順に、存在し root 所有で group/world 書き込み不可の最初のものを絶対パスで実行する。無ければ拒否。PATH 先頭の偽 git は実行も拒否もされない。
+  (e) `overwatch`: `<pw_dir>/.claude/plugins/installed_plugins.json` の単一の `overwatch@<marketplace>` エントリ（install record も 1 件）の `<installPath>/bin/overwatch` を実行する（review entry 記録時。PATH・cache 走査は使わない）。ファイルが無い・parse 不能・複数なら `overwatch` を名指しして exit 2。
+  git と overwatch の子プロセスの環境は `PATH=/usr/bin:/bin`・`HOME=<pw_dir>`・`LANG=C`・`GIT_CONFIG_NOSYSTEM=1`・`GIT_CONFIG_GLOBAL=/dev/null`・`GIT_NO_REPLACE_OBJECTS=1` のみ。test-grant-dir ビルドは R5 の継ぎ目のまま変わらない。
+  さらに、fde を起動する Bash コマンドは、サブコマンド語を静的に literal へ解決できないとき（`$v`・`$(...)`・バッククォート・glob・閉じない引用符）、
+  動詞を問わず拒否される（`v=push-grant; fde $v ...` や `fde $(echo push-grant) ...` が隠れ蓑にならない）。解決できない = 判定不能 = 制限側。
+- `fde push-grant --delegated` は、cwd のリポジトリから target を解決できないとき（git の top-level を判定できない等）は exit 2 で grant を書かない
+  （「記録する対象なし」ではなく判定不能として扱う）。
+  `<pw_dir>/.fde/push-grants` と `push.toml` はモデルが書けない（gate が、`FDE_STATE_DIR` が別の場所を指していても守る）。
+- `--delegated` を付けない `fde push-grant` は exit 1 になる。
+
+**限界（self-declared・未強制）**: fde が確認するのは verdict の形だけで、検証者が別の agent として実際に走ったことは観測できない。
+`author` / `verifier` の別個性は文字列として **self-declared** であり、強制されない。この一文は review entry にも載る。
+人間は review entry を事後にレビューし、意見は `interventions record --kind O --note X [--ref ID]` の O レコードに残す。
+O レコードを後続の判断に結びつける配線は、この増分では行わない。
+
 人間に見える文面は `scripts/push-grant-question.py` が作るが、モデルがそれを改変せずに貼る保証は無い。発行側が検証するのは印だけである
 （残余。文面を発行側が再導出して不一致を拒否する設計は次以降の増分）。
 
@@ -55,6 +99,9 @@ git の credential helper は protocol・host・path（`useHttpPath=true` のと
 - 保証: grant が無い（または期限切れ）なら helper は資格情報を渡さない。偶発的な `git push --no-verify` は認証で止まる。
 - **A20 の窓**: helper を入れても、grant の 60 minutes の間は、別の main sha の `--no-verify` push や別の branch の push が資格情報を得る。
   sha を束縛するのは hook だけである。
+- **A20 の窓は、委任発行（§2b）で widen する**: 委任 grant が定常的に発行されると、60 minutes の間に別の main sha や別 branch の push が
+  資格情報を得る状態（helper は ref を見ない）が、人間が都度答える場合より頻繁に開く。review entry にはこの
+  widened-window の注記（`routine delegated grants widen the A20 window`）が載る。窓は塞がれていない。
 - helper は既存の下流 helper（osxkeychain）を包み、自前の secret store を持たない。protocol 上 `operation` is the final argument であり、
   `path` is stripped before the downstream helper に渡す。gate は URL 単位（`credential.<url>.helper` と `useHttpPath=true`）で、他 repo の push には触れない。
 - 設定は worktree-scoped config ではなく人間の global `~/.gitconfig` に入る（A21）。コードは `~/.gitconfig` に書かない。
@@ -120,7 +167,9 @@ ARGS: origin <remote-url>
 
 これは operating rule であり、コードが強制するのは hook による grant の検査だけである。
 
-- main の push は、60 minutes 以内の人間の回答を要する。**push with a grant** が規則になる。
+- main の push は、60 minutes 有効の grant を要する。grant は、人間の回答（AskUserQuestion）か、委任発行（§2b。
+  人間が push.toml に `remotes = [...]` を一度書いたあと、AI が `fde push-grant --delegated` で発行し、人間は事後にレビューする）で得る。
+  **push with a grant** が規則になる。push.toml が無い間、委任 push は拒否され、人間の経路だけが残る。
   これは `push as you go` の ruling と batch-integration / owner-push の ruling を「grant 付きで push」に変更する。
 - 無人の /flow が該当の push に達したら、push をやめる。pending push（ref と sha）を報告に記録し、他の作業を続ける。
   hook を回避して再試行しない（`--no-verify` も別構文も使わない）。flow 側の要件は後で backlog に起票する。

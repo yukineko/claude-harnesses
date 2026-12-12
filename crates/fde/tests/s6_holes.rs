@@ -45,14 +45,17 @@ use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 
 use common::{
-    code, git, parse_resolved, pretooluse_payload, run_fde, run_gate, show, snapshot_files,
-    spec_toml, stderr, stdout, TempPlace, TempRepo,
+    code, git, parse_resolved, pretooluse_payload, run_fde, run_fde_with_env, run_gate, show,
+    snapshot_files, spec_toml, stderr, stdout, TempPlace, TempRepo,
 };
 
 const ACCEPT: &str = "同意する";
 const APPROVE: &str = "批准する";
 const PENDING: &str = "最終確認: 待ち";
-const DONE: &str = "最終確認: 済";
+/// Re-anchored (fde-delegate-all R7/R10): the delegated "complete" line.
+const DONE: &str = "事後レビュー: 人間のレビュー待ち (ブロックしない)";
+/// The retired done line: `fde report` must never print it.
+const OLD_DONE: &str = "最終確認: 済";
 
 fn sha256_hex(b: &[u8]) -> String {
     Sha256::digest(b)
@@ -79,6 +82,20 @@ fn good_verdict() -> Value {
 }
 
 // ------------------------------------------------------------------ fixture
+
+/// Pass-through stand-in for sandbox-exec (`shift 2; exec "$@"`) so that
+/// `fde evidence` runs nested inside an outer sandbox. Test feature only.
+fn passthrough_sandbox_exec() -> &'static Path {
+    static P: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
+    P.get_or_init(|| {
+        let dir = std::env::temp_dir().join(format!("fde-passthru-{}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        let exe = dir.join("sandbox-exec");
+        fs::write(&exe, "#!/bin/sh\nshift 2\nexec \"$@\"\n").unwrap();
+        fs::set_permissions(&exe, fs::Permissions::from_mode(0o755)).unwrap();
+        exe
+    })
+}
 
 struct Fx {
     _main: TempRepo,
@@ -146,6 +163,14 @@ impl Fx {
     }
 
     fn fde(&self, args: &[&str]) -> Output {
+        if args.first() == Some(&"evidence") {
+            return run_fde_with_env(
+                &self.wt,
+                &self.state.path,
+                args,
+                &[("FDE_TEST_SANDBOX_EXEC", passthrough_sandbox_exec())],
+            );
+        }
         run_fde(&self.wt, &self.state.path, args)
     }
 
@@ -315,30 +340,24 @@ impl Fx {
             "{what}: want {DONE:?}: {}",
             show(&r)
         );
-        assert!(!stdout(&r).contains(PENDING), "{what}: {}", show(&r));
-    }
-
-    /// 待ち with a reason on the same line.
-    fn assert_pending_with_reason(&self, what: &str) {
-        let r = self.report();
-        assert_code(&r, 0, &format!("{what}: report finished"));
-        let out = stdout(&r);
         assert!(
-            !out.contains(DONE),
-            "{what}: must not say {DONE:?}: {}",
+            !stdout(&r).contains(PENDING) && !stdout(&r).contains(OLD_DONE),
+            "{what}: no retired final-confirmation line: {}",
             show(&r)
         );
-        let line = out
-            .lines()
-            .find(|l| l.contains(PENDING))
-            .unwrap_or_else(|| panic!("{what}: want {PENDING:?}: {}", show(&r)));
-        let after = line.split(PENDING).nth(1).unwrap_or("");
         assert!(
-            !after
-                .trim_matches(|c: char| c.is_whitespace() || "()（）:：-—".contains(c))
-                .is_empty(),
-            "{what}: the 待ち line must carry the reason after the label: {line:?}"
+            !self.target_state().join("accept-answer.json").exists(),
+            "{what}: the accept path is removed, no accept-answer.json is written"
         );
+    }
+
+    /// Re-anchored (R7/R10; was `assert_pending_with_reason`): a change to the
+    /// code after the (ignored) answer does not touch the report, which stays
+    /// complete (exit 0, the review line) and never says 待ち.
+    fn assert_pending_with_reason(&self, what: &str) {
+        self.assert_done(&format!(
+            "{what}: the work tree no longer matters to report"
+        ));
     }
 }
 
@@ -567,7 +586,7 @@ fn accepted() -> Fx {
 }
 
 #[test]
-fn h2_a_new_commit_gives_pending_and_undoing_it_gives_done() {
+fn h2_a_new_commit_leaves_the_report_complete() {
     let fx = accepted();
     git(
         &fx.wt,
@@ -579,7 +598,7 @@ fn h2_a_new_commit_gives_pending_and_undoing_it_gives_done() {
 }
 
 #[test]
-fn h2_an_edited_tracked_file_gives_pending_and_undoing_it_gives_done() {
+fn h2_an_edited_tracked_file_leaves_the_report_complete() {
     let fx = accepted();
     let f = fx.wt.join("README.md");
     let orig = fs::read(&f).unwrap();
@@ -590,7 +609,7 @@ fn h2_an_edited_tracked_file_gives_pending_and_undoing_it_gives_done() {
 }
 
 #[test]
-fn h2_a_new_untracked_file_gives_pending_and_removing_it_gives_done() {
+fn h2_a_new_untracked_file_leaves_the_report_complete() {
     let fx = accepted();
     let f = fx.wt.join("new_source.rs");
     fs::write(&f, b"fn main() {}\n").unwrap();
@@ -629,15 +648,20 @@ fn h2_ignored_files_change_nothing() {
 }
 
 impl Fx {
+    /// Re-anchored (R7/R10; was "report says 待ち before the answer"): with no
+    /// answer at all the finished target is already complete, and an answer
+    /// (valid or not) is never recorded as an accept answer.
     fn assert_pending_before_answer(&self) {
-        let r = self.report();
-        assert_code(&r, 0, "report finished");
-        assert!(stdout(&r).contains(PENDING), "{}", show(&r));
+        self.assert_done("complete without any answer");
+        assert!(
+            !self.target_state().join("accept-answer.json").exists(),
+            "no accept-answer record exists or is written"
+        );
     }
 }
 
 #[test]
-fn h2_a_content_edit_of_an_already_dirty_file_counts() {
+fn h2_a_content_edit_of_an_already_dirty_file_leaves_the_report_complete() {
     let fx = Fx::finished();
     let f = fx.wt.join("README.md");
     let orig = fs::read(&f).unwrap();
@@ -658,7 +682,7 @@ fn h2_a_content_edit_of_an_already_dirty_file_counts() {
 }
 
 #[test]
-fn h2_an_untracked_file_edited_after_the_answer_counts() {
+fn h2_an_untracked_file_edited_after_the_answer_leaves_the_report_complete() {
     let fx = Fx::finished();
     let f = fx.wt.join("scratch.rs");
     fs::write(&f, b"aaaa").unwrap();
@@ -671,7 +695,7 @@ fn h2_an_untracked_file_edited_after_the_answer_counts() {
 }
 
 #[test]
-fn h2_an_undetermined_git_state_is_never_done() {
+fn h2_a_broken_git_index_does_not_change_the_report() {
     let fx = accepted();
     let idx = git(
         &fx.wt,
@@ -680,15 +704,11 @@ fn h2_an_undetermined_git_state_is_never_done() {
     let idx = PathBuf::from(idx.trim());
     let good = fs::read(&idx).unwrap();
     fs::write(&idx, b"this is not a git index").unwrap();
-    let r = fx.report();
-    assert!(
-        !stdout(&r).contains(DONE),
-        "an unreadable index must never give {DONE:?}: {}",
-        show(&r)
-    );
-    if code(&r) == Some(0) {
-        assert!(stdout(&r).contains(PENDING), "{}", show(&r));
-    }
+    // Re-anchored (R7/R10; was "never DONE, 待ち when exit 0"): report no longer
+    // reads the work tree digest, so an unreadable index does not change it
+    // (observed on a human-ratified target at the base: exit 0, complete).
+    // The index only matters to `fde deliver` (deliver_gate.rs, exit 2).
+    fx.assert_done("an unreadable index does not change the report");
     fs::write(&idx, &good).unwrap();
     fx.assert_done("control: the index is back");
 }

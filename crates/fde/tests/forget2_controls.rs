@@ -6,7 +6,7 @@
 //! Written by the test author, not the implementer (CLAUDE.md §2(a)).
 //!
 //! (a), (b), (c) pass on 0.1.106 (they are the rule that must not move).
-//! (d) and (e) start from the accepted fixture and first assert the plain
+//! (d) and (e) start from the delivered fixture (R7/R10: was "accepted") and first assert the plain
 //! `fde forget` is allowed, so they are RED on 0.1.106 and green only when R1
 //! lands; after that only the FORM (d) or the effect (e) is observed.
 
@@ -48,16 +48,16 @@ fn a_zero_evidence_unratified_registration_is_forgotten_from_the_registering_pro
     assert_eq!(code(&out), Some(0), "forget: {}", show(&out));
 }
 
-// (b) evidence present, no acceptance, another project: denied
+// (b) evidence present, not delivered, another project: denied
 #[test]
-fn b_evidence_without_acceptance_from_another_project_is_denied() {
+fn b_evidence_not_delivered_from_another_project_is_denied() {
     let fx = pending();
     let p = TempRepo::new();
     let cmd = format!("fde forget {}", fx.root.display());
     assert_denied(&bash(&fx, &p.root, &cmd), "another project");
     assert_denied(
         &bash(&fx, &fx.root, "fde forget"),
-        "no acceptance, same project",
+        "not delivered, same project",
     );
 }
 
@@ -86,11 +86,11 @@ fn c_by_ask_is_allowed_always_and_removes_only_with_an_approval() {
 
 // (d) the FORM decides: chained, redirected, substituted, multi-argument
 #[test]
-fn d_only_the_exact_form_is_allowed_even_when_accepted() {
+fn d_only_the_exact_form_is_allowed_even_when_delivered() {
     let fx = done();
     assert_allowed(
         &bash(&fx, &fx.root, "fde forget"),
-        "premise: 済 allows the plain form",
+        "premise: delivered allows the plain form",
     );
     for cmd in [
         "fde forget; true",
@@ -111,7 +111,7 @@ fn e_allowed_forget_leaves_the_target_repo_and_target_toml_untouched() {
     let fx = done();
     assert_allowed(
         &bash(&fx, &fx.root, "fde forget"),
-        "premise: 済 allows the plain form",
+        "premise: delivered allows the plain form",
     );
     let tracked = git(&fx.root, &["ls-files"]);
     let read_all = || -> Vec<(String, Vec<u8>)> {

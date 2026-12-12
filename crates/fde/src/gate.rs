@@ -164,7 +164,9 @@
 //!      canonicalize the path is `Undetermined` — even for a path that might
 //!      lie elsewhere.
 //!      For Bash, when nothing touches the area but a word is unresolvable or
-//!      its path cannot be canonicalized (an error other than `NotFound`, e.g.
+//!      its path cannot be canonicalized (an error other than `NotFound` or
+//!      ENAMETOOLONG — a component over NAME_MAX cannot exist, so it reaches
+//!      nothing — e.g.
 //!      `notes.txt/x` with `notes.txt` a file), the call is `Undetermined` for
 //!      every guarded target, with a reason naming the word. With no guarded
 //!      and no gone target (none registered, or all present and ratified)
@@ -296,10 +298,19 @@ fn parse(payload: &str) -> Determination<Request> {
 /// so none of it can be a symlink.
 ///
 /// `Undetermined` when `p` is not absolute or any canonicalize error other
-/// than `NotFound` occurs (permission denied, a file used as a directory, …).
+/// than `NotFound` or ENAMETOOLONG (a component over NAME_MAX, which cannot
+/// exist and so reaches nothing) occurs (permission denied, a file used as a
+/// directory, …).
 #[track_caller]
 pub fn canonical_lenient(p: &Path) -> Determination<PathBuf> {
     canonical_lenient_depth(p, 0)
+}
+
+/// ENAMETOOLONG (a path component over NAME_MAX): `InvalidFilename`, or raw
+/// os error 63 (macOS) / 36 (Linux). Every other error stays undetermined.
+fn name_too_long(e: &std::io::Error) -> bool {
+    e.kind() == std::io::ErrorKind::InvalidFilename
+        || matches!(e.raw_os_error(), Some(63) | Some(36))
 }
 
 /// Maximum number of dangling symlinks followed by [`canonical_lenient`].
@@ -371,6 +382,10 @@ fn canonical_lenient_depth(p: &Path, depth: usize) -> Determination<PathBuf> {
                     }
                 }
             }
+            // ENAMETOOLONG: a component over NAME_MAX cannot exist, and any
+            // open or write through it fails the same way, so it reaches
+            // nothing. Fall back to the shorter prefix like `NotFound`.
+            Err(e) if name_too_long(&e) => continue,
             Err(e) => {
                 return Determination::undetermined(format!(
                     "path {} cannot be canonicalized: {e}",

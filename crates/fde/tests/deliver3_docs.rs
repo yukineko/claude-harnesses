@@ -88,20 +88,36 @@ fn a_new_section_lists_what_stays_open() {
         open.len(),
         sec.join("\n")
     );
-    let wants: [(&str, Vec<&str>); 5] = [
+    // Re-anchored by fde-deliver4 (R7, A8; the requirement changed, not to pass):
+    // four of these five items are closed by fde-deliver4 R1-R3 and so keep their
+    // `- 未対応:` prefix and carry 【fde-deliver4 で解消】; only the known
+    // over-redaction (`GET /users/me`) stays open and carries no such mark.
+    let wants: [(&str, Vec<&str>, bool); 5] = [
         (
             "secret that looks like a long option",
             vec!["--token --abc"],
+            true,
         ),
-        ("volume name with a space", vec!["空白", "/Volumes/"]),
-        ("percent-encoded dot segments", vec!["%2e"]),
-        ("known over-redaction (A7)", vec!["GET /users/me", "GET ~"]),
-        ("dot-dot segments, unobserved", vec!["/../Users/"]),
+        ("volume name with a space", vec!["空白", "/Volumes/"], true),
+        ("percent-encoded dot segments", vec!["%2e"], true),
+        (
+            "known over-redaction (A7)",
+            vec!["GET /users/me", "GET ~"],
+            false,
+        ),
+        ("dot-dot segments, unobserved", vec!["/../Users/"], true),
     ];
-    for (what, needles) in wants {
-        assert!(
-            open.iter().any(|l| needles.iter().all(|n| l.contains(n))),
-            "no open-item line for {what} holding {needles:?}; lines: {open:?}"
+    for (what, needles, closed_by_deliver4) in wants {
+        let line = open
+            .iter()
+            .find(|l| needles.iter().all(|n| l.contains(n)))
+            .unwrap_or_else(|| {
+                panic!("no open-item line for {what} holding {needles:?}; lines: {open:?}")
+            });
+        assert_eq!(
+            line.contains("【fde-deliver4 で解消】"),
+            closed_by_deliver4,
+            "{what}: the fde-deliver4 mark must be present exactly when fde-deliver4 closed it: {line}"
         );
     }
 }

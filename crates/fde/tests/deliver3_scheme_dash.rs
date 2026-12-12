@@ -12,8 +12,11 @@
 //! Fails today: the scheme word group and the dash value group. Passes today:
 //! the not-a-value group, the controls and the negative controls.
 //!
-//! Not claimed here, recorded as open in R6: a secret that itself looks like a
-//! long option (`--token --abc` leaves `--abc`).
+//! Re-anchored by fde-deliver4 (R1, the requirement changed; not to make a test
+//! pass): this file used to leave a secret that itself looks like a long option
+//! (`--token --abc` leaving `--abc`) as "not claimed here". fde-deliver4 R1(a)
+//! now decides that word is the value (tests/deliver4_values.rs), so the
+//! `x --token --verbose` pin below was removed from the not-a-value list.
 
 mod common;
 mod deliver2_support;
@@ -56,7 +59,6 @@ fn a_dash_word_after_a_whitespace_separated_secret_flag_is_a_value() {
 #[test]
 fn these_dash_words_are_not_values() {
     let same = [
-        "x --token --verbose",
         "x --token -",
         "x --token-file -",
         "x --token -- run",

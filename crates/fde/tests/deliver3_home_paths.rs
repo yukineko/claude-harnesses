@@ -169,9 +169,16 @@ fn section_four_no_longer_says_that_volume_users_paths_are_not_redacted() {
         .lines()
         .find(|l| md_code_spans(l).iter().any(|s| s == span))
         .unwrap_or_else(|| panic!("no sentence of section 4 holds the span {span:?}:\n{sec}"));
+    // Re-anchored by fde-deliver4 (R2, A8; the requirement changed, not to pass):
+    // a volume name containing a blank is covered now, so the sentence no longer
+    // says it is not covered; what is still not covered is a name containing `/`.
     assert!(
-        line.contains("空白"),
-        "the sentence says a volume name containing a space is not covered: {line}"
+        !line.contains("伏せ字の対象に含まれず"),
+        "the old sentence (a blank-containing volume name is not covered) must be gone: {line}"
+    );
+    assert!(
+        md_code_spans(line).iter().any(|s| s == "/"),
+        "the sentence names a volume name containing `/` as still not covered: {line}"
     );
 }
 

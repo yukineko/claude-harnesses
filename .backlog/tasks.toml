@@ -409,6 +409,8 @@ notes = "rev-parse or status failure in tree_state is propagated with a question
 created_at = 1797082277
 updated_at = 1797082277
 weight = 0.0
+issue_number = 2114
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2114"
 rev = 0
 
 [task.repro]

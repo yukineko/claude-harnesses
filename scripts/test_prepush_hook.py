@@ -339,6 +339,10 @@ class HookHarness:
             "PATH": str(self.bindir),
             "HOME": str(self.root),
             "LC_ALL": "C.UTF-8",
+            # The hook runs `mktemp -d "${TMPDIR:-/tmp}/..."`; with no TMPDIR it
+            # falls back to /tmp, which a write-confined run (fde evidence)
+            # refuses. Hand it the harness's own temp dir.
+            "TMPDIR": str(self.logdir),
             "GIT_CONFIG_NOSYSTEM": "1",
             "CARGO_STUB_LOG": str(self.cargo_log),
             "GIT_WRAPPER_LOG": str(self.git_log),

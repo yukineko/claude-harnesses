@@ -288,3 +288,28 @@ exit 101: t v0.7.521 (/Users/yuki/src/.harness-worktrees/p2-file/crates/condukt)
     Finished `test` profile [unoptimized + debuginfo] target(s) in 0.24s
      Running tests/backlog_20261212_orch_lock_merged_early_vacuous.rs (target/debug/deps/backlog_20261212_orch_lock_merged_early_vacuous-b871770964669e19)
 error: test failed, to rerun pass `-p condukt --test backlog_20261212_orch_lock_merged_early_vacuous`"""
+
+[[task]]
+id = "86dcc59a"
+title = "overwatch begin misses overlap with legacy absolute scope into a sibling worktree"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = ["p2"]
+touched_files = []
+status = "pending"
+notes = "peer scope normalize failure falls back to raw text so Known(false) overlap; leases from before 0.2.140. Should refuse or report scope_undeclared."
+created_at = 1797082204
+updated_at = 1797082204
+weight = 0.0
+rev = 0
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p overwatch --test backlog_20261212_legacy_abs_scope_sibling_worktree"
+rev = "1a44acec7fe0ac038c2bba134e204f7d8544fc36"
+observed_at = 1797082204
+detail = """
+exit 101: Users/yuki/src/.harness-worktrees/p2-file/crates/overwatch)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 5.02s
+     Running tests/backlog_20261212_legacy_abs_scope_sibling_worktree.rs (target/debug/deps/backlog_20261212_legacy_abs_scope_sibling_worktree-2ea628a74540cd13)
+error: test failed, to rerun pass `-p overwatch --test backlog_20261212_legacy_abs_scope_sibling_worktree`"""

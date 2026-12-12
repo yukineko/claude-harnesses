@@ -19,6 +19,7 @@ KIND_TEST_REMOVED = "test-removed"
 KIND_IGNORE_ADDED = "ignore-added"
 KIND_SHOULD_PANIC_ADDED = "should-panic-added"
 KIND_ASSERTION_CHANGED = "assertion-changed"
+KIND_MACRO_FILE_REPLACED = "macro-file-replaced"
 
 ALL_KINDS = (
     KIND_ASSERTION_CHANGED,
@@ -26,6 +27,7 @@ ALL_KINDS = (
     KIND_TEST_REMOVED,
     KIND_IGNORE_ADDED,
     KIND_SHOULD_PANIC_ADDED,
+    KIND_MACRO_FILE_REPLACED,
 )
 
 # The separator must be a dash FENCED BY WHITESPACE, and the id is matched

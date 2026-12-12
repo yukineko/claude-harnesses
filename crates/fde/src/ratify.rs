@@ -1457,17 +1457,33 @@ pub fn is_expired(target: &ResolvedTarget, state_dir: &Path) -> Determination<bo
     Determination::known(now > at && now - at > UNRATIFIED_TTL.as_secs())
 }
 
-/// Whether the model may run `fde forget` on `target` from `cwd` (canonical)
-/// (N12, relaxed 2026-12-11): `Known(true)` only when both are determined —
-/// zero evidence (ratified or not), and `cwd` inside `registered_from` or inside the target
-/// root. `Known(false)` = determined no; `Undetermined` (including a
-/// registration lacking `registered_from`) is a deny for the caller.
+/// The answer of [`self_forget_allowed`] when determined.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum SelfForget {
+    /// The model may run the plain forget.
+    Allow,
+    /// The call is from another project than the registering one.
+    OtherProject,
+    /// The registration has evidence and `最終確認: 済` is not done; the
+    /// string is why (the report's reason).
+    NotConfirmed(String),
+}
+
+/// Whether the model may run a plain `fde forget` on `target` from `cwd`
+/// (canonical) (N12, extended 2026-12-12): `Known(true)` only when `cwd` is
+/// inside `registered_from` or inside the target root AND either the target
+/// has zero evidence (ratified or not), or its final confirmation is done
+/// (`最終確認: 済`, [`crate::evidence::final_confirmation_done`], the same
+/// value `fde report` prints). `OtherProject` / `NotConfirmed(why)` = determined no; `Undetermined` (including a registration
+/// lacking `registered_from` — always for zero evidence, from outside the
+/// target root on the 済 route —, an unreadable state or an undetermined
+/// report) is a deny for the caller, which names the Ask route.
 #[track_caller]
 pub fn self_forget_allowed(
     target: &ResolvedTarget,
     state_dir: &Path,
     cwd: &Path,
-) -> Determination<bool> {
+) -> Determination<SelfForget> {
     let reg = match read_registration(target, state_dir) {
         Determination::Known(Some(r)) => r,
         Determination::Known(None) => {
@@ -1475,18 +1491,49 @@ pub fn self_forget_allowed(
         }
         Determination::Undetermined(why) => return Determination::Undetermined(why),
     };
-    // User ruling 2026-12-11: ratification no longer blocks a model forget;
-    // only evidence does.
+    let from = reg.registered_from.as_deref();
+    let in_root = cwd.starts_with(&target.root);
+    // User ruling 2026-12-11: ratification does not block a model forget; only
+    // evidence does. User ruling 2026-12-12: evidence does not block it once
+    // the final confirmation is 済.
     match without_evidence(state_dir, &target.state_key) {
-        Determination::Known(true) => {}
-        Determination::Known(false) => return Determination::known(false),
-        Determination::Undetermined(why) => return Determination::Undetermined(why),
-    }
-    match reg.registered_from {
-        Some(from) => Determination::known(cwd.starts_with(from) || cwd.starts_with(&target.root)),
-        None => Determination::undetermined(
-            "the registration records no registering project (registered_from)",
-        ),
+        // Zero evidence: the registering project must be recorded.
+        Determination::Known(true) => match from {
+            Some(from) => Determination::known(if cwd.starts_with(from) || in_root {
+                SelfForget::Allow
+            } else {
+                SelfForget::OtherProject
+            }),
+            None => Determination::undetermined(
+                "the registration records no registering project (registered_from)",
+            ),
+        },
+        // Evidence: only the 済 route, and only from the same project; inside
+        // the target root is determined without `registered_from`, outside it
+        // a registration lacking `registered_from` cannot name its project.
+        Determination::Known(false) => {
+            if !in_root {
+                match from {
+                    Some(from) if !cwd.starts_with(from) => {
+                        return Determination::known(SelfForget::OtherProject)
+                    }
+                    Some(_) => {}
+                    None => {
+                        return Determination::undetermined(
+                            "the registration records no registering project (registered_from)",
+                        )
+                    }
+                }
+            }
+            match crate::evidence::final_confirmation_done(target, state_dir) {
+                Determination::Known(None) => Determination::known(SelfForget::Allow),
+                Determination::Known(Some(why)) => {
+                    Determination::known(SelfForget::NotConfirmed(why))
+                }
+                Determination::Undetermined(why) => Determination::Undetermined(why),
+            }
+        }
+        Determination::Undetermined(why) => Determination::Undetermined(why),
     }
 }
 

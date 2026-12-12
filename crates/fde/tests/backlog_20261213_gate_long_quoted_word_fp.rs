@@ -5,7 +5,8 @@
 //! canonicalizing it fails with ENAMETOOLONG (os error 63). Such a word
 //! cannot name an existing file, so it cannot touch the target: allow.
 //! Control: a long word that lexically resolves INTO the target stays denied.
-//! cwd is an unrelated repo U outside the registered, unratified target T.
+//! cwd is the MAIN repo U; the registered, unratified target T is a linked
+//! worktree of U (the real denial's shape).
 
 mod common;
 
@@ -32,8 +33,15 @@ struct Fx {
 impl Fx {
     fn new() -> Self {
         let place = TempPlace::new("fde-longword-");
-        let t = init_repo_at(&place.path.join("target"));
-        let u = init_repo_at(&place.path.join("unrelated"));
+        // Real shape: cwd = the MAIN repo; the registered target is a
+        // LINKED worktree of that same repo.
+        let u = init_repo_at(&place.path.join("main"));
+        let wt = place.path.join("target");
+        common::git(
+            &u,
+            &["worktree", "add", "-q", "-b", "fde-wt", wt.to_str().unwrap()],
+        );
+        let t = wt.canonicalize().expect("canonicalize linked worktree");
         for d in [&t, &u] {
             fs::create_dir_all(d.join("sub")).expect("mkdir sub");
             fs::write(d.join("notes.txt"), "n\n").expect("write notes.txt");

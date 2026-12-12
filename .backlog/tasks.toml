@@ -695,6 +695,8 @@ notes = "Observed 2026-12-13 on main b91b2f343+: heredoc_script_failopen_red_202
 created_at = 1797110277
 updated_at = 1797110277
 weight = 0.0
+issue_number = 2128
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2128"
 rev = 0
 
 [task.repro]

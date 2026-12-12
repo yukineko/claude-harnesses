@@ -121,10 +121,29 @@ member の push / rollout 依頼は queue に積まれるだけでは誰も処�
 `register [--name N]` / `heartbeat` / `leave` / `name <NAME>` / `role` / `status` /
 `request --kind push|rollout|merge|relay|other --command C [--note T]` / `next` /
 `complete <ID> --outcome ok|failed [--result T]` / `results [--ack]` / `drain [--rollout-only]` / `gate` /
-`hook session-start|prompt|stop|drain|session-end` / `--version`。
+`git-hook pre-commit|pre-push` / `hook session-start|prompt|stop|drain|session-end` / `--version`。
 `--session` 省略時は `CLAUDE_CODE_SESSION_ID`、`--cwd` 省略時はカレント。
 exit: 0 = ok（role は master）、1 = 拒否（member / in_progress でない。role は member）、
 2 = 判定不能（stderr に理由）または usage error。
+
+### git hook による join（2026-12-13）
+
+session-master の有効化前に起動した Claude session は plugin hook を読み込まず、register されないまま
+push できてしまう。Bash の呼び出しは必ず環境変数 `CLAUDE_CODE_SESSION_ID` を持ち、git hook はそれを継承する。
+そこで repo の `.githooks/pre-commit` / `.githooks/pre-push` から `session-master git-hook <hook>` を呼び、
+plugin の hook 経由でなくても確実に group へ join させる。
+
+- session id 無し（人間の端末の git）: 何もせず exit 0（push は従来どおり push grant が統べる）。
+- session id あり: git common dir の group へ冪等に register + heartbeat（live master が無ければ master、あれば member）。
+- `pre-commit`: commit を止めない。join に失敗したら stderr に警告するだけ。
+- `pre-push`: master は exit 0。member は exit 1 で、master の session を名指しし、`push` 依頼を master の queue に
+  積む（同一 session の pending 重複は積まない）。状態を読めない・lock 失敗・git common dir を決められない等の
+  判定不能は exit 2（push を止める。CLAUDE.md §3）。
+- `.githooks` 側の配線: バイナリは `~/.claude/plugins/installed_plugins.json` の `session-master@yukineko` の
+  `installPath` + `/bin/session-master`（テスト用に環境変数 `SESSION_MASTER_BIN` で上書き可）。pre-push は
+  session id があるのにバイナリを解決できない／非 0 で終了したら push を止め、push grant の確認より前に走る。
+  pre-commit は missing でも黙ってスキップする。
+- master 自身の背景 push（`drain --push-only`）は master の env を継承するので pre-push を通る。
 
 環境変数: `SESSION_MASTER_HOME` / `SESSION_MASTER_NOW`（テスト用の時刻注入）/
 `SESSION_MASTER_TTL_SECS` / `SESSION_MASTER_MAIN_BRANCHES`。

@@ -275,6 +275,24 @@ REPO="$(git rev-parse --show-toplevel 2>/dev/null)" || {
     exit 1
 }
 
+# --- session-master join (never blocks the commit) ---------------------------
+# A session that started before session-master was enabled never registered via
+# its own hooks. CLAUDE_CODE_SESSION_ID reaches git hooks, so join the session
+# group here (idempotent). This is not a gate: a missing binary or a non-zero
+# exit only prints a warning; the pre-push hook is where a member is refused.
+# SESSION_MASTER_BIN overrides the installed binary (tests).
+if [ -n "${CLAUDE_CODE_SESSION_ID:-}" ]; then
+    _sm_bin="${SESSION_MASTER_BIN:-}"
+    if [ -z "$_sm_bin" ] && [ -x /usr/bin/python3 ]; then
+        _sm_bin="$(/usr/bin/python3 -I -c 'import json,os;d=json.load(open(os.path.expanduser("~/.claude/plugins/installed_plugins.json")));print(d["plugins"]["session-master@yukineko"][0]["installPath"]+"/bin/session-master")' 2>/dev/null)" || _sm_bin=""
+    fi
+    if [ -n "$_sm_bin" ] && [ -x "$_sm_bin" ]; then
+        if ! "$_sm_bin" git-hook pre-commit --cwd "$REPO"; then
+            echo "pre-commit: warning: session-master git-hook pre-commit failed (commit is not blocked)" >&2
+        fi
+    fi
+fi
+
 if ! command -v python3 >/dev/null 2>&1; then
     cat >&2 <<'EOF'
 pre-commit: python3 not found, so NONE of the local gates could run.

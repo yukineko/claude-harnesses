@@ -605,6 +605,8 @@ notes = "crates/condukt/src/askroute.rs run_agree appends the auto row before ch
 created_at = 1797099745
 updated_at = 1797099745
 weight = 0.0
+issue_number = 2121
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2121"
 rev = 0
 
 [task.repro]

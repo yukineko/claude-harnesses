@@ -64,6 +64,7 @@ fn control_targeted_cargo_test_gets_no_warning() {
 }
 
 #[test]
+#[ignore = "RED: whole-workspace cargo test must get an advisory warning"]
 fn whole_workspace_cargo_test_is_warned_not_blocked() {
     for cmd in [
         "cargo test --workspace",

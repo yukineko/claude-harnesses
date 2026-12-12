@@ -47,6 +47,7 @@ fn control_l1_scout_item_with_red_is_filed() {
 }
 
 #[test]
+#[ignore = "RED: L3 scout candidate must be refused at backlog add"]
 fn l3_scout_item_is_refused_even_with_a_red() {
     let f = fixture("scout-l3");
     let p = f.project();

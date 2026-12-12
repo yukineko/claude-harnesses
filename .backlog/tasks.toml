@@ -632,6 +632,8 @@ notes = "evaluate() in crates/condukt/src/askroute.rs never reads t.class; a Gat
 created_at = 1797099765
 updated_at = 1797099765
 weight = 0.0
+issue_number = 2122
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2122"
 rev = 0
 
 [task.repro]

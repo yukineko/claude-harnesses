@@ -678,3 +678,33 @@ scripts/test_rollout_keeps_credential_helper_bin.py:114: AssertionError
 =========================== short test summary info ============================
 FAILED scripts/test_rollout_keeps_credential_helper_bin.py::CredentialHelperHold::test_gc_keeps_fde_dir_referenced_by_global_credential_helper
 ============================== 1 failed in 0.30s ==============================='''
+
+[[task]]
+id = "93ebe2bb"
+title = "fde gate: long quoted non-path word denied as undetermined (ENAMETOOLONG)"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "false-positive",
+    "p2",
+]
+touched_files = []
+status = "pending"
+notes = "RED commit a6714c672 branch session-bd19ad1e"
+created_at = 1797108758
+updated_at = 1797108758
+weight = 0.0
+rev = 0
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p fde --test backlog_20261213_gate_long_quoted_word_fp"
+rev = "a6714c672d431e835d07b9e52f1cb0ba0fd82320"
+observed_at = 1797108758
+detail = """
+exit 101: 
+
+   Compiling fde v0.1.115 (/Users/yuki/src/.harness-worktrees/session-bd19ad1e/crates/fde)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 2.52s
+     Running tests/backlog_20261213_gate_long_quoted_word_fp.rs (target/debug/deps/backlog_20261213_gate_long_quoted_word_fp-f904b3a9172d6c1a)
+error: test failed, to rerun pass `-p fde --test backlog_20261213_gate_long_quoted_word_fp`"""

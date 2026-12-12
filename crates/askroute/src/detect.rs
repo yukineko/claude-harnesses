@@ -81,16 +81,22 @@ fn is_heading(line: &str) -> bool {
     line.trim_start().starts_with('#')
 }
 
-/// Does this fragment, ignoring surrounding punctuation, END with a
-/// none-marker from the vocabulary data ("nothing to decide")?
-fn ends_with_none(fragment: &str, v: &Vocab) -> bool {
+/// Is this WHOLE fragment (surrounding brackets/colons/spaces trimmed) equal to
+/// a none-marker from the vocabulary data, optionally preceded by a qualifier
+/// from the data? Anything else is not "nothing to decide".
+fn is_none_fragment(fragment: &str, v: &Vocab) -> bool {
     let t = fragment
         .trim_matches(|c: char| !c.is_alphanumeric())
         .to_lowercase();
-    !t.is_empty()
-        && v.none_markers
-            .iter()
-            .any(|m| t.ends_with(&m.to_lowercase()))
+    if t.is_empty() {
+        return false;
+    }
+    let is_marker = |s: &str| v.none_markers.iter().any(|m| s == m.to_lowercase());
+    is_marker(&t)
+        || v.none_qualifiers.iter().any(|q| {
+            t.strip_prefix(q.to_lowercase().as_str())
+                .is_some_and(&is_marker)
+        })
 }
 
 fn ends_with_question(line: &str, v: &Vocab) -> bool {
@@ -138,7 +144,7 @@ pub fn judge(answer: &str, v: &Vocab) -> Determination<Option<String>> {
             continue;
         };
         // "## <term>（<none>）": the heading itself says nothing to decide.
-        if ends_with_none(&lower[term_end..], v) {
+        if is_none_fragment(&lower[term_end..], v) {
             continue;
         }
         let body: String = lines[i + 1..]
@@ -154,10 +160,10 @@ pub fn judge(answer: &str, v: &Vocab) -> Determination<Option<String>> {
             .lines()
             .next()
             .unwrap_or("")
-            .split(['（', '(', '。', '、'])
+            .split(['（', '(', '。'])
             .next()
             .unwrap_or("");
-        if !ends_with_none(first_clause, v) {
+        if !is_none_fragment(first_clause, v) {
             return Determination::known(Some(format!(
                 "decision-request heading: {}",
                 snippet(line)

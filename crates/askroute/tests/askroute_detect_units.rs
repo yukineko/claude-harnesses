@@ -34,6 +34,9 @@ fn real_questions_and_ambiguity_block() {
     assert!(pending("- A\n- どちらにしますか？"));
     assert!(pending("## 決めてほしいこと\nXをやるか。"));
     assert!(pending("## 決めてほしいこと"));
+    assert!(pending("## 決めてほしいこと\nA 案を標準と見なし、B 案は廃止してよいか決めてください。"));
+    assert!(pending("## 決めてほしいこと\n急ぎではありません。A と B のどちらで進めるか決めてください。"));
+    assert!(pending("## 決めてほしいこと: 移行方式 (前例なし)\nA と B のどちらで進めるか決めてください。"));
     assert!(pending("```\n未閉じ"));
     assert!(pending("「未閉じ 進めますか？"));
 }
@@ -43,4 +46,5 @@ fn nothing_to_decide_forms_allow() {
     assert!(!pending("## 決めてほしいこと\nなし"));
     assert!(!pending("## 決めてほしいこと\n該当なし（すべて自分で決めました）"));
     assert!(!pending("## 決めてほしいこと（なし）"));
+    assert!(!pending("## 決めてほしいこと\n特になし（A は採用済み）"));
 }

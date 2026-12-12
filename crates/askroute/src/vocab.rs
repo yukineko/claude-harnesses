@@ -12,6 +12,7 @@ pub struct Vocab {
     pub trailing_ignored: String,
     pub decision_heading_terms: Vec<String>,
     pub none_markers: Vec<String>,
+    pub none_qualifiers: Vec<String>,
 }
 
 impl Vocab {

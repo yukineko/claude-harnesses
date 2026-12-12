@@ -17,7 +17,7 @@ trailing_ignored = "*_)） \t"
 
 # A markdown heading (a line starting with `#`) containing one of these asks
 # the human for a decision, even without a question mark. The section body
-# decides: a body starting with one of `none_markers` is "nothing to decide";
+# decides: a body that is exactly a none marker (see below) is "nothing to decide";
 # anything else, including an EMPTY body (cannot tell), is pending.
 decision_heading_terms = [
   "決めてほしいこと",
@@ -27,6 +27,10 @@ decision_heading_terms = [
   "decision needed",
 ]
 
-# A decision-request section whose body starts with one of these is "nothing
-# to decide" (e.g. `## 決めてほしいこと\nなし`).
-none_markers = ["なし", "特になし", "無し", "ありません", "none"]
+# A decision-request section is "nothing to decide" only when the WHOLE
+# fragment (heading tail after the term, or the body's first clause cut at an
+# opening parenthesis or 。) equals one of these, optionally preceded by one
+# of `none_qualifiers`. A fragment that merely ENDS with one of them
+# ("A 案を標準と見なし、…") is not a none: it stays pending.
+none_markers = ["なし", "無し", "ありません", "none"]
+none_qualifiers = ["特に", "該当", "現時点で", "今回は"]

@@ -718,3 +718,38 @@ fn no_src_string_literal_contains_a_vocabulary_entry() {
     }
     assert!(hits.is_empty(), "vocabulary wording must live in data/vocab.toml only; found in src:\n{}", hits.join("\n"));
 }
+
+// ---- none-marker matching: no suffix/substring false negatives ----
+
+#[test]
+fn block_decision_section_whose_body_merely_ends_with_a_none_marker_word() {
+    // (a) body ends with "てください。" but contains a none-like substring elsewhere
+    let o = readable("## 決めてほしいこと\nA 案を標準と見なし、B 案は廃止してよいか決めてください。");
+    assert_block(&o, "(a) real decision request, no AskUserQuestion");
+}
+
+#[test]
+fn block_decision_section_with_none_like_phrase_before_the_real_request() {
+    // (b) "ありません" appears inside the first sentence, the request follows
+    let o = readable("## 決めてほしいこと\n急ぎではありません。A と B のどちらで進めるか決めてください。");
+    assert_block(&o, "(b) none-marker word mid-body must not clear the section");
+}
+
+#[test]
+fn block_decision_heading_with_none_like_parenthetical_but_real_body() {
+    // (c) heading text "(前例なし)" contains なし but the body asks for a decision
+    let o = readable("## 決めてほしいこと: 移行方式 (前例なし)\nA と B のどちらで進めるか決めてください。");
+    assert_block(&o, "(c) なし inside heading detail must not clear a real request");
+}
+
+#[test]
+fn allow_decision_section_body_exactly_nashi() {
+    let o = readable("## 決めてほしいこと\nなし");
+    assert_allow(&o, "body is exactly なし");
+}
+
+#[test]
+fn allow_decision_section_body_tokuni_nashi_with_note() {
+    let o = readable("## 決めてほしいこと\n特になし（A は採用済み）");
+    assert_allow(&o, "body starts with 特になし and a parenthetical note");
+}

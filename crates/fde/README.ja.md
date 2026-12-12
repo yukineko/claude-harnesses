@@ -305,6 +305,27 @@ ratify = "delegated-reversible"   # モデルが fde ratify --delegated を実�
   **納品文書の生成だけは止める**: `fde deliver` は委任批准の target で `最終確認: 済` でなければ exit 1 で何も書かない(読めない・壊れた記録は exit 2)。dirty な GREEN と dirty な作業ツリーも同じく拒否する。
 - 途中の相談・不明点・判定不能を AskUserQuestion で聞くのは禁止ではない。
 
+### 委任 push と事後レビュー(S7、2026-12-13)
+
+ユーザー指示により、人間が `同意する` と答えるまで待つ最終確認(上の S6)は廃止される(裁定 S7、`docs/DESIGN-fde-autonomous-run.md`)。
+処理は続け、人間は結果を**事後レビュー**する。S6 の節の記述のうち挙動が変わる部分は、spec `fde-delegate-all` が定義するコードに従う。
+
+main への push の判断も AI に委任される。ただし push は元に戻せないので、機械判定を通ったときだけ grant が書かれる:
+
+- `fde push-grant --delegated --verdict PATH <remote-url> <ref> <sha>` — verdict JSON(`decision`/`author`/`verifier`/`remote_url`/`ref`/`sha`/`rationale`/`findings`)の**形**を検査する。
+  `decision` が `push` でない・`author` と `verifier` が同じ・未解決の finding がある・引数との不一致は exit 1(何も書かない)。読めない verdict や git が答えられないときは exit 2。
+  `--delegated` なしの `fde push-grant` は exit 1。
+- fde 自身が git の事実を確認する: `ref` は `refs/heads/main`、sha は `git rev-parse refs/heads/main` と一致し全ゼロでない(委任での削除は無い)、remote-tracking ref からの fast-forward。
+- **人間は `<pw_dir>/.fde/push.toml` を一度だけ作り、`remotes = ["<repo url>", ...]` を書く**(URL は完全一致。prefix・host・正規化なし)。
+  push.toml が無い・`remotes` が無い・空のとき、委任 push は拒否される。`push = "human"` を書くと委任 push は常に exit 1(人間専用)。
+  キーが無ければ委任。読めない・未知の値は人間(制限側)。モデルは push.toml も `<pw_dir>/.fde/push-grants` も書けない(gate)。
+- grant を書く前に `overwatch record-finding` で review entry(source `fde-push`、verdict `unverified`)を記録する。`recorded == true` でなければ exit 2 で grant は書かれない。
+- 検証者の別個性は **self-declared** で、fde は強制も観測もできない(verdict の形だけを見る)。review entry にもこの一文が載る。
+- 委任 grant が定常的に出ると、60 minutes の A20 の窓が widen する(`docs/specs/push-grant.md`)。
+- 人間の意見は `interventions record --kind O --note X [--ref ID]` で残す(O レコードを後続の判断に結ぶ配線は未実装)。
+
+人間の AskUserQuestion による push の経路(`push を許可する`)は変わらず使える。delete・production・payment・external send・顧客への提出は、今までどおり人間に聞く。
+
 ## 版ずれの検出(`fde skew`、N11)
 
 実行中のセッションの gate は起動時の版のままなので、途中で rollout しても新機能は効かない。`fde gate` は評価のたびに自分の版を `<state_dir>/gate-seen.json`(`{"version","seen_at"}`)へ書く(書けなくても判定は変えない。stderr に出すだけ)。

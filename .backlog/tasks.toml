@@ -436,6 +436,8 @@ notes = "env-confine follow-up. --print emits the block for both spellings but -
 created_at = 1797099174
 updated_at = 1797099174
 weight = 0.0
+issue_number = 2115
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2115"
 rev = 0
 
 [task.repro]

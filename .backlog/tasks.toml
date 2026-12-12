@@ -691,6 +691,8 @@ notes = "ledger.rs:92-95 read_meta returns Observed::Running when meta.json has 
 created_at = 1797107952
 updated_at = 1797107952
 weight = 0.0
+issue_number = 2125
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2125"
 rev = 0
 
 [task.repro]

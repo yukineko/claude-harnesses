@@ -20,6 +20,20 @@
 //!   `ask.rs`), plus the additive fields `issued_by`, `author`, `verifier` and
 //!   `verdict_sha256`.
 //!
+//! * R13 (builds WITHOUT `test-grant-dir` only; checked first, before the
+//!   verdict is read; every refusal is exit 2 with a `push-grant-env: <kind>`
+//!   stderr token and no grant): `state-dir` (the resolved state dir must
+//!   canonically equal `<pw_dir>/.fde`, pw_dir from getpwuid, which covers
+//!   FDE_STATE_DIR, HOME and HARNESS_SANDBOX_HOME), `GIT_` (a redirecting
+//!   `GIT_*` variable, or any name starting with `GIT_CONFIG`, is set;
+//!   `GIT_EDITOR` etc. are harmless), `git` (git is NEVER resolved through
+//!   PATH: the first of the fixed list that exists, is root-owned and not
+//!   group/world-writable is run by absolute path), `repo-remote` (the cwd
+//!   repo has no remote whose URL equals the URL argument) and `overwatch`
+//!   (resolved from `<pw_dir>/.claude/plugins/installed_plugins.json`, never
+//!   PATH). git and overwatch children run with `child_env()` only. Feature
+//!   builds keep the R5 seams unchanged.
+//!
 //! Exit codes: 0 granted, 1 a determined no, 2 undetermined. Nothing is
 //! written on 1 or 2.
 
@@ -105,6 +119,237 @@ pub fn run(delegated: bool, verdict: Option<&Path>, args: &[String]) -> i32 {
     }
 }
 
+// ---------------------------------------------------------------- R13 environment
+
+/// Fixed git candidates; git is never looked up on PATH.
+const GIT_CANDIDATES: [&str; 3] = [
+    "/Library/Developer/CommandLineTools/usr/bin/git",
+    "/Applications/Xcode.app/Contents/Developer/usr/bin/git",
+    "/usr/bin/git",
+];
+
+/// Variables that redirect the repo or git's config/exec location. Any name
+/// starting with `GIT_CONFIG` refuses too.
+const REDIRECTING_GIT_VARS: [&str; 10] = [
+    "GIT_DIR",
+    "GIT_WORK_TREE",
+    "GIT_COMMON_DIR",
+    "GIT_INDEX_FILE",
+    "GIT_OBJECT_DIRECTORY",
+    "GIT_ALTERNATE_OBJECT_DIRECTORIES",
+    "GIT_NAMESPACE",
+    "GIT_CEILING_DIRECTORIES",
+    "GIT_DISCOVERY_ACROSS_FILESYSTEM",
+    "GIT_EXEC_PATH",
+];
+
+/// The complete environment of every git / overwatch child (nothing inherited).
+/// HOME is the passwd `pw_dir`, never `$HOME`.
+#[cfg_attr(feature = "test-grant-dir", allow(dead_code))]
+fn child_env() -> Vec<(String, String)> {
+    let home = harness_core::config::account_home()
+        .map(|p| p.display().to_string())
+        .unwrap_or_default();
+    vec![
+        ("PATH".into(), "/usr/bin:/bin".into()),
+        ("HOME".into(), home),
+        ("LANG".into(), "C".into()),
+        ("GIT_CONFIG_NOSYSTEM".into(), "1".into()),
+        ("GIT_CONFIG_GLOBAL".into(), "/dev/null".into()),
+        ("GIT_NO_REPLACE_OBJECTS".into(), "1".into()),
+    ]
+}
+
+/// Trusted means owned by root and neither group- nor world-writable
+/// (`mode` is `st_mode`).
+#[cfg_attr(feature = "test-grant-dir", allow(dead_code))]
+fn git_candidate_trusted(uid: u32, mode: u32) -> bool {
+    uid == 0 && mode & 0o022 == 0
+}
+
+/// The first candidate that exists and is trusted by its real metadata; `None`
+/// when none is (never a PATH fallback).
+#[cfg_attr(feature = "test-grant-dir", allow(dead_code))]
+fn select_trusted_git(candidates: &[PathBuf]) -> Option<PathBuf> {
+    use std::os::unix::fs::MetadataExt;
+    candidates
+        .iter()
+        .find(|p| {
+            std::fs::metadata(p)
+                .is_ok_and(|m| m.is_file() && git_candidate_trusted(m.uid(), m.mode()))
+        })
+        .cloned()
+}
+
+#[cfg_attr(feature = "test-grant-dir", allow(dead_code))]
+fn trusted_git() -> Option<PathBuf> {
+    let list: Vec<PathBuf> = GIT_CANDIDATES
+        .iter()
+        .filter(|p| **p != "/usr/bin/git" || cfg!(target_os = "linux"))
+        .map(PathBuf::from)
+        .collect();
+    select_trusted_git(&list)
+}
+
+/// `<installPath>/bin/overwatch` from `<pw_dir>/.claude/plugins/installed_plugins.json`:
+/// exactly one `overwatch@<marketplace>` entry with exactly one install
+/// record. PATH and the cache directory are never consulted.
+#[cfg_attr(feature = "test-grant-dir", allow(dead_code))]
+fn resolve_overwatch(pw_dir: &Path) -> Result<PathBuf, String> {
+    let file = pw_dir
+        .join(".claude")
+        .join("plugins")
+        .join("installed_plugins.json");
+    let text = std::fs::read_to_string(&file)
+        .map_err(|e| format!("overwatch registry {} unreadable: {e}", file.display()))?;
+    let v: serde_json::Value = serde_json::from_str(&text)
+        .map_err(|e| format!("overwatch registry {} unparseable: {e}", file.display()))?;
+    let plugins = v
+        .get("plugins")
+        .and_then(serde_json::Value::as_object)
+        .ok_or_else(|| "overwatch registry has no `plugins` object".to_string())?;
+    let mut hits = plugins.iter().filter(|(k, _)| k.starts_with("overwatch@"));
+    let (Some((key, val)), None) = (hits.next(), hits.next()) else {
+        return Err(
+            "overwatch: the registry must hold exactly one `overwatch@<marketplace>` entry".into(),
+        );
+    };
+    let records = val
+        .as_array()
+        .ok_or_else(|| format!("overwatch entry {key} is not a list of install records"))?;
+    let [rec] = records.as_slice() else {
+        return Err(format!(
+            "overwatch entry {key} must have exactly one install record"
+        ));
+    };
+    let install = rec
+        .get("installPath")
+        .and_then(serde_json::Value::as_str)
+        .filter(|s| !s.is_empty())
+        .ok_or_else(|| format!("overwatch entry {key} has no installPath"))?;
+    Ok(PathBuf::from(install).join("bin").join("overwatch"))
+}
+
+/// A `Command` for git. Without `test-grant-dir`: the trusted absolute git
+/// with `child_env()` only. With it: plain `git` (R5 seam).
+#[cfg(not(feature = "test-grant-dir"))]
+fn git_command() -> Result<Command, String> {
+    let Some(g) = trusted_git() else {
+        return Err("push-grant-env: git: no trusted git (root-owned, not group/world-writable) in the fixed list".into());
+    };
+    let mut c = Command::new(g);
+    c.env_clear().envs(child_env());
+    Ok(c)
+}
+
+#[cfg(feature = "test-grant-dir")]
+fn git_command() -> Result<Command, String> {
+    Ok(Command::new("git"))
+}
+
+/// A `Command` for overwatch (see `git_command` for the feature split).
+#[cfg(not(feature = "test-grant-dir"))]
+fn overwatch_command() -> Result<Command, String> {
+    let Some(home) = harness_core::config::account_home() else {
+        return Err("push-grant-env: overwatch: the account home is undeterminable".into());
+    };
+    let p = resolve_overwatch(&home).map_err(|e| format!("push-grant-env: {e}"))?;
+    let mut c = Command::new(p);
+    c.env_clear().envs(child_env());
+    Ok(c)
+}
+
+#[cfg(feature = "test-grant-dir")]
+fn overwatch_command() -> Result<Command, String> {
+    Ok(Command::new("overwatch"))
+}
+
+/// Canonicalize the longest existing ancestor and re-append the rest, so a
+/// not-yet-created `.fde` still compares by real location.
+#[cfg(not(feature = "test-grant-dir"))]
+fn canon_lenient(p: &Path) -> Option<PathBuf> {
+    let mut tail = Vec::new();
+    let mut cur = p.to_path_buf();
+    loop {
+        if let Ok(c) = std::fs::canonicalize(&cur) {
+            return Some(tail.iter().rev().fold(c, |acc, t| acc.join(t)));
+        }
+        tail.push(cur.file_name()?.to_os_string());
+        cur = cur.parent()?.to_path_buf();
+    }
+}
+
+/// R13 pre-checks (no-op under `test-grant-dir`).
+#[cfg(not(feature = "test-grant-dir"))]
+fn check_environment(url: &str) -> Result<(), Stop> {
+    // (a) the state dir is the account's own `.fde`.
+    let Some(pw) = harness_core::config::account_home() else {
+        return und("push-grant-env: state-dir: the account home is undeterminable");
+    };
+    let state = match crate::target::state_dir() {
+        Determination::Known(p) => p,
+        Determination::Undetermined(why) => {
+            return und(format!(
+                "push-grant-env: state-dir: undeterminable: {}",
+                why.as_str()
+            ));
+        }
+    };
+    let want = canon_lenient(&pw.join(".fde"));
+    let got = canon_lenient(&state);
+    if want.is_none() || want != got {
+        return und(format!(
+            "push-grant-env: state-dir: {} is not {} (FDE_STATE_DIR, HOME and HARNESS_SANDBOX_HOME must not redirect it)",
+            state.display(),
+            pw.join(".fde").display()
+        ));
+    }
+    // (b) redirecting git variables.
+    if let Some(name) = std::env::vars_os()
+        .filter_map(|(k, _)| k.into_string().ok())
+        .find(|k| REDIRECTING_GIT_VARS.contains(&k.as_str()) || k.starts_with("GIT_CONFIG"))
+    {
+        return und(format!("push-grant-env: GIT_: {name} is set"));
+    }
+    // (d) a trusted git exists.
+    if trusted_git().is_none() {
+        return und("push-grant-env: git: no trusted git (root-owned, not group/world-writable) in the fixed list");
+    }
+    // (c) the cwd repo has a remote equal to the URL.
+    let cwd = std::env::current_dir()
+        .map_err(|e| Stop::Undetermined(format!("push-grant-env: repo-remote: cwd: {e}")))?;
+    let remotes = match git_out(&cwd, &["config", "--get-regexp", r"^remote\..*\.url$"]) {
+        Determination::Known(o) => match o.stdout_on_success() {
+            Determination::Known(t) => t,
+            // `git config --get-regexp` exits 1 when no remote URL exists.
+            Determination::Undetermined(why) => {
+                return und(format!(
+                    "push-grant-env: repo-remote: no readable remote URL: {}",
+                    why.as_str()
+                ));
+            }
+        },
+        Determination::Undetermined(why) => {
+            return und(format!("push-grant-env: repo-remote: {}", why.as_str()));
+        }
+    };
+    let has = remotes
+        .lines()
+        .filter_map(|l| l.split_once(' '))
+        .any(|(_, u)| u == url);
+    if !has {
+        return und(format!(
+            "push-grant-env: repo-remote: the cwd repository has no remote whose URL is {url:?}"
+        ));
+    }
+    Ok(())
+}
+
+#[cfg(feature = "test-grant-dir")]
+fn check_environment(_url: &str) -> Result<(), Stop> {
+    Ok(())
+}
+
 fn grant(delegated: bool, verdict: Option<&Path>, args: &[String]) -> Result<String, Stop> {
     if !delegated {
         return no("only `--delegated` is supported; the human grant is issued by answering the AskUserQuestion");
@@ -112,6 +357,7 @@ fn grant(delegated: bool, verdict: Option<&Path>, args: &[String]) -> Result<Str
     let (Some(verdict_path), [url, rref, sha]) = (verdict, args) else {
         return no("usage: fde push-grant --delegated --verdict FILE <remote-url> <ref> <sha>");
     };
+    check_environment(url)?;
     let Some(home) = grant_home() else {
         return und("the account home is undeterminable");
     };
@@ -326,7 +572,10 @@ fn check_verdict(
 // ---------------------------------------------------------------- R2 git
 
 fn git_out(dir: &Path, args: &[&str]) -> Determination<boundary::CommandOutput> {
-    let mut cmd = Command::new("git");
+    let mut cmd = match git_command() {
+        Ok(c) => c,
+        Err(m) => return Determination::undetermined(m),
+    };
     harness_core::git_env::scrub(&mut cmd);
     cmd.current_dir(dir)
         .args(args)
@@ -484,7 +733,7 @@ fn record_review(
     );
     let summary = format!("delegated push grant for {sha}: {detail}");
     let rationale = format!("{detail}; verdict rationale: {}", facts.rationale);
-    let mut cmd = Command::new("overwatch");
+    let mut cmd = overwatch_command().map_err(Stop::Undetermined)?;
     cmd.current_dir(&main_wt)
         .args([
             "record-finding",

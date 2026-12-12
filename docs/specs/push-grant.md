@@ -56,8 +56,13 @@ AI が決める経路がある。`fde push-grant --delegated --verdict FILE <rem
 - モデルが呼んでよい形は `fde push-grant --delegated --verdict PATH URL REF SHA` の 1 形だけで、それ以外の `fde push-grant` 呼び出しは gate が拒否する。
   gate が検出できるのは「`fde` の直後にサブコマンド語が独立した語として続く形」だけで、その形に env prefix（`FDE_STATE_DIR=...` / `PATH=...` / `env ...`）・wrapper・連結（`;` `&&` `|`）・redirect・引用が付いたものは拒否する（target 登録の有無に依らない）。
   それ以外の起動形（`FDE_STATE_DIR=... python3 -c "...subprocess.run(['fde','push-grant',...])"`・binary のコピー改名・`exec -a fde` など）は text gate では閉じられない。
-  これは binary 自身が拒否して閉じる（test-grant-dir を含まないビルド）: `FDE_STATE_DIR` が設定されていれば exit 2（grant なし）、`git` と `overwatch` は PATH を信用せず、
-  解決先が信頼できる絶対位置（git は `/usr/bin/git` 等の固定リスト、overwatch は `<pw_dir>/.claude/plugins/cache/` 配下）でなければ exit 2（grant なし）。
+  これは binary 自身が拒否して閉じる（R13。test-grant-dir を含まないビルドのみ。verdict を読む前に検査し、拒否はすべて exit 2・grant なし・stderr にトークン `push-grant-env: <種別>`）:
+  (a) `state-dir`: 解決された state dir が `<pw_dir>/.fde`（pw_dir は getpwuid、HOME ではない）と正規化後に等しくなければ拒否（`FDE_STATE_DIR`・`HOME`・`HARNESS_SANDBOX_HOME` を含む）。
+  (b) `GIT_`: `GIT_DIR`・`GIT_WORK_TREE`・`GIT_COMMON_DIR`・`GIT_INDEX_FILE`・`GIT_OBJECT_DIRECTORY`・`GIT_ALTERNATE_OBJECT_DIRECTORIES`・`GIT_NAMESPACE`・`GIT_CEILING_DIRECTORIES`・`GIT_DISCOVERY_ACROSS_FILESYSTEM`・`GIT_EXEC_PATH`、または名前が `GIT_CONFIG` で始まる変数が設定されていれば拒否（`GIT_EDITOR` 等は拒否しない）。
+  (c) `repo-remote`: cwd のリポジトリに、URL が引数の URL と完全一致する remote が無ければ拒否（trusted git をクリア済み環境で実行して読む。grant を 1 つの clone に束縛するものではない）。
+  (d) `git`: git は PATH で解決しない。固定リスト `/Library/Developer/CommandLineTools/usr/bin/git`・`/Applications/Xcode.app/Contents/Developer/usr/bin/git`・`/usr/bin/git`（Linux のみ）の順に、存在し root 所有で group/world 書き込み不可の最初のものを絶対パスで実行する。無ければ拒否。PATH 先頭の偽 git は実行も拒否もされない。
+  (e) `overwatch`: `<pw_dir>/.claude/plugins/installed_plugins.json` の単一の `overwatch@<marketplace>` エントリ（install record も 1 件）の `<installPath>/bin/overwatch` を実行する（review entry 記録時。PATH・cache 走査は使わない）。ファイルが無い・parse 不能・複数なら `overwatch` を名指しして exit 2。
+  git と overwatch の子プロセスの環境は `PATH=/usr/bin:/bin`・`HOME=<pw_dir>`・`LANG=C`・`GIT_CONFIG_NOSYSTEM=1`・`GIT_CONFIG_GLOBAL=/dev/null`・`GIT_NO_REPLACE_OBJECTS=1` のみ。test-grant-dir ビルドは R5 の継ぎ目のまま変わらない。
   さらに、fde を起動する Bash コマンドは、サブコマンド語を静的に literal へ解決できないとき（`$v`・`$(...)`・バッククォート・glob・閉じない引用符）、
   動詞を問わず拒否される（`v=push-grant; fde $v ...` や `fde $(echo push-grant) ...` が隠れ蓑にならない）。解決できない = 判定不能 = 制限側。
 - `fde push-grant --delegated` は、cwd のリポジトリから target を解決できないとき（git の top-level を判定できない等）は exit 2 で grant を書かない

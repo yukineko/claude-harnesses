@@ -9,7 +9,7 @@ use crate::config;
 use crate::detect::{self, Target};
 use crate::lang::Lang;
 use crate::measure::{self, Outcome};
-use crate::state::{Session, BLOCK};
+use crate::state::{Session, BLOCK, LAST_TEXT};
 use crate::transcript;
 
 pub const DIRECTIVE: &str = "answerlang: no language configured. Ask the user once with AskUserQuestion which language answers should use; offer the auto-detected language as the recommended option, then run `answerlang set --language <choice>`.";
@@ -147,6 +147,16 @@ fn emit_message(msg: &str) -> ! {
 fn emit_block(reason: &str) -> ! {
     println!("{}", json!({ "decision": "block", "reason": reason }));
     std::process::exit(0)
+}
+
+/// FNV-1a 64 over the bytes plus the length: a stable digest of the final text.
+fn text_digest(text: &str) -> String {
+    let mut h: u64 = 0xcbf2_9ce4_8422_2325;
+    for b in text.as_bytes() {
+        h ^= u64::from(*b);
+        h = h.wrapping_mul(0x0100_0000_01b3);
+    }
+    format!("{h:016x}-{}", text.len())
 }
 
 fn clear_marker(session: Option<&Session>) {
@@ -349,6 +359,30 @@ fn stop_body(hook: Option<HookInput>, last: LastMessage) -> ! {
             }
         }
     };
+    // Repeat check (ruling 2026-11-30: never emit the same message twice):
+    // a final text byte-identical to the previous Stop's is blocked, bounded
+    // by the same marker as every other block here.
+    let digest = text_digest(&text);
+    let mut repeated = false;
+    if let Some(s) = session.as_ref() {
+        match s.read(LAST_TEXT) {
+            Ok(prev) => repeated = prev.as_deref() == Some(digest.as_str()),
+            Err(e) => undetermined(&format!(
+                "the previous final-text record could not be read ({e})"
+            )),
+        }
+        if let Err(e) = s.write(LAST_TEXT, &digest) {
+            eprintln!("answerlang: final-text record not written ({e})");
+        }
+    }
+    if repeated {
+        bounded_block(
+            session.as_ref(),
+            active,
+            "answerlang: your final message is byte-identical to the previous Stop's final message. Do not emit the same status message twice: stay quiet while waiting and report only state changes.",
+            "final message repeated",
+        )
+    }
     match measure::judge(&text, lang, cfg.min_share) {
         Outcome::TooShort(_) | Outcome::Clean(_) => {
             clear_marker(session.as_ref());

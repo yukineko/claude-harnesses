@@ -60,11 +60,13 @@ fn context(stdout: &str) -> Option<String> {
 #[test]
 fn control_targeted_cargo_test_gets_no_warning() {
     let (_code, out) = run("cargo test -p blastguard --test some_red_test");
-    assert!(context(&out).is_none(), "targeted test must not warn: {out}");
+    assert!(
+        context(&out).is_none(),
+        "targeted test must not warn: {out}"
+    );
 }
 
 #[test]
-#[ignore = "RED(59d336b8): whole-workspace cargo test must get an advisory warning"]
 fn whole_workspace_cargo_test_is_warned_not_blocked() {
     for cmd in [
         "cargo test --workspace",

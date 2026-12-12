@@ -30,7 +30,10 @@ fn fixture(tag: &str) -> Fixture {
     let f = Fixture::new(tag);
     f.write_exec_shim("cargo", FAKE_CARGO_RED);
     f.write("marker", "broken");
-    f.write(TEST_REL, "#[test]\n#[ignore = \"RED: x\"]\nfn red_one() {\n    panic!(\"bug\");\n}\n");
+    f.write(
+        TEST_REL,
+        "#[test]\n#[ignore = \"RED: x\"]\nfn red_one() {\n    panic!(\"bug\");\n}\n",
+    );
     f.commit_paths(&["marker", TEST_REL], "test: RED repro");
     f
 }
@@ -40,19 +43,36 @@ fn control_l1_scout_item_with_red_is_filed() {
     let f = fixture("scout-l1");
     let p = f.project();
     let o = f.run(&[
-        "add", "--title", "t", "--project", &p, "--repro-test", REPRO, "--tag", "L1", "--tag",
+        "add",
+        "--title",
+        "t",
+        "--project",
+        &p,
+        "--repro-test",
+        REPRO,
+        "--tag",
+        "L1",
+        "--tag",
         "scout",
     ]);
     assert_eq!(o.code, 0, "control: L1 add must succeed: {}", o.both());
 }
 
 #[test]
-#[ignore = "RED(7e390960): L3 scout candidate must be refused at backlog add"]
 fn l3_scout_item_is_refused_even_with_a_red() {
     let f = fixture("scout-l3");
     let p = f.project();
     let o = f.run(&[
-        "add", "--title", "t", "--project", &p, "--repro-test", REPRO, "--tag", "L3", "--tag",
+        "add",
+        "--title",
+        "t",
+        "--project",
+        &p,
+        "--repro-test",
+        REPRO,
+        "--tag",
+        "L3",
+        "--tag",
         "scout",
     ]);
     assert_ne!(

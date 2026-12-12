@@ -892,6 +892,10 @@ fn run(cli: Cli) -> Result<()> {
             }
             // User ruling 2026-11-14: refused BEFORE the repro runs and before
             // any gh / store write.
+            if let Some(why) = task::scout_l3_only_error(&tags) {
+                eprintln!("backlog add: {why}");
+                std::process::exit(2);
+            }
             if let Some(why) = task::blastguard_classification_error(&title, &tags) {
                 eprintln!("backlog add: {why}");
                 std::process::exit(2);

@@ -2,11 +2,17 @@
 //! R3 (fde-multisession), in-process: only the claim holder may record
 //! `fde evidence` for a claimed requirement.
 //!
-//! These call `record` directly (the confinement seam of this file's parent
-//! module applies), because the integration tests in
-//! `tests/multisession_evidence.rs` spawn `fde evidence` and cannot run where
-//! sandbox-exec is nested. The claims file and the heartbeats are planted
-//! as files (layout: `<state>/targets/<key>/claims.json`,
+//! These call `record` directly instead of spawning `fde evidence`, because
+//! the integration tests in `tests/multisession_evidence.rs` spawn it and
+//! cannot run where sandbox-exec is nested (macOS refuses a sandbox inside a
+//! sandbox). For each `record` call the parent module's
+//! `seam::SANDBOX_EXEC` (thread-local, `#[cfg(test)]` only) is pointed at a
+//! pass-through script that drops `-p PROFILE` and execs the rest. So the
+//! real `/usr/bin/sandbox-exec` is never spawned (neither the preflight nor
+//! the CMD), and the CMD runs UNCONFINED: these tests do not exercise the
+//! confinement, only the holder check that runs before it. The claims file
+//! and the heartbeats are planted as files (layout:
+//! `<state>/targets/<key>/claims.json`,
 //! `<state>/targets/<key>/heartbeats/<session>`).
 //!
 //! Every refusal test asserts the reason text (so an unrelated exit 2 cannot
@@ -37,6 +43,8 @@ fn tmp(prefix: &str) -> (TempDir, PathBuf) {
 
 struct Fix {
     _dirs: Vec<TempDir>,
+    /// Pass-through stand-in for sandbox-exec (see the module docs).
+    passthrough: PathBuf,
     target: ResolvedTarget,
     state: PathBuf,
     markers: PathBuf,
@@ -55,6 +63,16 @@ fn fix() -> Fix {
     let (sd, state) = tmp("fde-r3u-state-");
     let (pd, spec_dir) = tmp("fde-r3u-spec-");
     let (md, markers) = tmp("fde-r3u-marker-");
+    let (wd, wdir) = tmp("fde-r3u-wrap-");
+    let passthrough = wdir.join("sandbox-exec-passthrough");
+    fs::write(&passthrough, "#!/bin/sh\nshift 2\nexec \"$@\"\n").unwrap();
+    {
+        use std::os::unix::fs::PermissionsExt as _;
+        fs::set_permissions(&passthrough, fs::Permissions::from_mode(0o755)).unwrap();
+    }
+    // ratify::begin reads the session id: hold the env lock and set it here.
+    let _g = ENV.lock().unwrap_or_else(|e| e.into_inner());
+    std::env::set_var(VAR, "sess-fixture");
     let spec = spec_dir.join("spec.toml");
     fs::write(
         &spec,
@@ -73,8 +91,10 @@ fn fix() -> Fix {
         ratify::ratify(&target, Some(&spec), &state),
         Verdict::Clean(_)
     ));
+    std::env::remove_var(VAR);
     Fix {
-        _dirs: vec![rd, sd, pd, md],
+        _dirs: vec![rd, sd, pd, md, wd],
+        passthrough,
         target,
         state,
         markers,
@@ -133,7 +153,9 @@ impl Fix {
             None => std::env::remove_var(VAR),
         }
         std::env::set_var("CARGO_TARGET_DIR", &self.markers);
+        seam::SANDBOX_EXEC.with(|c| *c.borrow_mut() = Some(self.passthrough.clone()));
         let v = record(kind, req, &self.cmd(), &self.target, &self.state);
+        seam::SANDBOX_EXEC.with(|c| *c.borrow_mut() = None);
         std::env::remove_var("CARGO_TARGET_DIR");
         std::env::remove_var(VAR);
         v

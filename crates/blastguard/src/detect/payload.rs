@@ -613,6 +613,22 @@ fn stdin_exec_verdict(cmd: &str, depth: usize, ctx: &Ctx<'_>) -> Decision {
                         program_texts.push(read);
                     }
                 }
+                // A python program that EXECUTES a string (`exec('...')`, `eval`)
+                // makes that string code, so it is read like a `-c` program text
+                // (policy section 3 literal scan: a system path AND a destructive
+                // verb). A program with no dynamic execution keeps its strings as
+                // data (the parser reading below).
+                if python_reader {
+                    for text in &program_texts {
+                        if super::interpreter::inert_literal::has_dynamic_code_execution(text) {
+                            if let Some(deny) =
+                                super::interpreter::literal_scan::judge_program("python", text)
+                            {
+                                return deny;
+                            }
+                        }
+                    }
+                }
                 if let Some(deny) = acc.record(interpreter_code_verdict(
                     &shape,
                     &program_texts,

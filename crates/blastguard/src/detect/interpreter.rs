@@ -8,7 +8,7 @@ use crate::facts::interpreter::{class, InterpreterFacts};
 
 mod code_building;
 mod comments;
-mod inert_literal;
+pub(super) mod inert_literal;
 mod invocation;
 mod judge;
 pub(super) mod literal_scan;

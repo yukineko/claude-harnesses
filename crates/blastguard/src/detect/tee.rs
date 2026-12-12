@@ -16,6 +16,7 @@ use super::ast::{
 };
 use super::rm::has_unquoted_glob;
 use super::words::{first_shell_word, is_bare_redirect_op, is_redirect_token};
+use super::protected_call::system_landing_block;
 use super::{positional_operands, protected_path_block, system_path_block, Ctx, Decision};
 use crate::facts::tee::{class, TeeFacts};
 
@@ -43,6 +44,13 @@ pub(super) fn known_allow(cmd: &str, rest: &[&str], ctx: &Ctx<'_>) -> bool {
                     PathClass::Scratch | PathClass::OwnWorktree
                 )
                 && !names_command_running_config(&t.target, &t.cwd, &pctx)
+                // The class above is LEXICAL; a write goes through a symlink, so
+                // the physical landing must also be clear of system directories
+                // (an unresolvable one is not "clear": CLAUDE.md section 3).
+                && match &t.target {
+                    Value::Literal(p) => system_landing_block(ctx, "tee target", p).is_none(),
+                    _ => false,
+                }
         })
 }
 
@@ -207,7 +215,12 @@ fn tee_facts(rest: &[&str], ctx: &Ctx<'_>) -> TeeFacts {
     }
     let system: Vec<Decision> = targets
         .iter()
-        .filter_map(|t| system_path_block("tee target", t, ctx))
+        .filter_map(|t| {
+            // `tee` writes THROUGH a symlink: a target that is lexically a scratch
+            // path but physically lands in a system directory is judged there.
+            system_path_block("tee target", t, ctx)
+                .or_else(|| system_landing_block(ctx, "tee target", t))
+        })
         .collect();
     if system.iter().any(Decision::is_deny) {
         add(class::SYSTEM);

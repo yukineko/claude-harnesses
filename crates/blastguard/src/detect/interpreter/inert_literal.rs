@@ -67,7 +67,7 @@ const DYNAMIC_EXECUTION_MARKERS: &[&str] = &[
 /// therefore never sufficient on its own; it is one of two preconditions of the
 /// inert-literal downgrade, the other being [`inert_literal_bodies`]. A hit
 /// keeps the Deny.
-pub(super) fn has_dynamic_code_execution(program: &str) -> bool {
+pub(in crate::detect) fn has_dynamic_code_execution(program: &str) -> bool {
     let lowered = program.to_ascii_lowercase();
     DYNAMIC_EXECUTION_MARKERS
         .iter()

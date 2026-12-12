@@ -261,10 +261,18 @@ fn eval_called_name(args: &str) -> Option<&str> {
     (!t.is_empty() && t.chars().all(name_char)).then_some(t)
 }
 
+/// Wrapper words that run the word after them. A real shell may or may not
+/// run a function through them (`command f` skips function lookup in bash),
+/// but blastguard cannot show which shell reads the line, so the wrapped word
+/// is read as a CALL (restrictive: it can only add a verdict). Options
+/// (`-p`, `-i`) after such a wrapper are skipped.
+const CALL_WRAPPER_WORDS: &[&str] = &["command", "builtin", "exec", "env", "nohup"];
+
 /// The command word of a segment, as `(byte offset within seg, word)`, after
-/// compound keywords, assignment prefixes and opening `(`.
+/// compound keywords, assignment prefixes, call wrappers and opening `(`.
 fn call_word(seg: &str) -> Option<(usize, &str)> {
     let mut off = 0usize;
+    let mut wrapped = false;
     loop {
         let rest = &seg[off..];
         let lead = rest.len() - rest.trim_start().len();
@@ -278,6 +286,11 @@ fn call_word(seg: &str) -> Option<(usize, &str)> {
         }
         let (w, _) = split_first_word(rest)?;
         if (COMPOUND_PREFIX_WORDS.contains(&w) && w != "}") || is_assignment(w) {
+            off += w.len();
+            continue;
+        }
+        if CALL_WRAPPER_WORDS.contains(&w) || (wrapped && w.starts_with('-')) {
+            wrapped = true;
             off += w.len();
             continue;
         }

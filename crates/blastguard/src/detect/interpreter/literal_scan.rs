@@ -41,7 +41,7 @@ fn system_path_in(program: &str) -> Option<String> {
 }
 
 /// The Deny for a program text that spells a system-directory path and a verb.
-fn judge_program(lang: &str, program: &str) -> Option<Decision> {
+pub(in crate::detect) fn judge_program(lang: &str, program: &str) -> Option<Decision> {
     let path = system_path_in(program)?;
     if !crate::detect::program_has_verb(program) {
         return None;

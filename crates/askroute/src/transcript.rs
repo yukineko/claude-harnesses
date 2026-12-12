@@ -31,7 +31,7 @@ impl Transcript {
                 Ok(v) => entries.push(v),
                 Err(_) if i + 1 == lines.len() => {}
                 Err(e) => {
-                    return Err(format!("transcript line {} is not JSON ({e})", i + 1));
+                    return Err(format!("transcript line {} is invalid JSON ({e})", i + 1));
                 }
             }
         }
@@ -83,7 +83,7 @@ impl Transcript {
     pub fn turn_has_ask(&self) -> Determination<bool> {
         let Some(start) = self.entries.iter().rposition(Self::is_turn_start) else {
             return Determination::undetermined(
-                "no real user text entry in the transcript: the turn boundary cannot be decided",
+                "no real user text entry in the transcript: the turn boundary is undecidable",
             );
         };
         let asked = self.entries[start + 1..].iter().any(|e| {
@@ -93,6 +93,23 @@ impl Transcript {
                     .any(|b| b["type"] == "tool_use" && b["name"] == "AskUserQuestion")
         });
         Determination::known(asked)
+    }
+
+    /// Is the last assistant `tool_use` of the current turn an
+    /// `AskUserQuestion`? `Known(false)` also when the turn has no tool_use at
+    /// all. Undetermined when no real user utterance exists.
+    pub fn last_tool_use_is_ask(&self) -> Determination<bool> {
+        let Some(start) = self.entries.iter().rposition(Self::is_turn_start) else {
+            return Determination::undetermined(
+                "no real user text entry in the transcript: the turn boundary is undecidable",
+            );
+        };
+        let last = self.entries[start + 1..]
+            .iter()
+            .filter(|e| e["type"] == "assistant")
+            .flat_map(Self::blocks)
+            .rfind(|b| b["type"] == "tool_use");
+        Determination::known(last.is_some_and(|b| b["name"] == "AskUserQuestion"))
     }
 
     /// Last assistant text, as a transcript-fallback final answer. `Err` when
@@ -109,7 +126,7 @@ impl Transcript {
         if let Some(tr) = self.entries.iter().rposition(Self::has_tool_result) {
             if tr > idx {
                 return Err(
-                    "no last_assistant_message and the transcript's last assistant text precedes the last tool_result (stale: the final answer is not flushed)".into(),
+                    "no last_assistant_message and the transcript's last assistant text precedes the last tool_result (stale: the final answer is still unflushed)".into(),
                 );
             }
         }

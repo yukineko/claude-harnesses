@@ -13,6 +13,9 @@ pub struct Vocab {
     pub decision_heading_terms: Vec<String>,
     pub none_markers: Vec<String>,
     pub none_qualifiers: Vec<String>,
+    pub remaining_work_terms: Vec<String>,
+    pub done_qualifiers: Vec<String>,
+    pub negation_markers: Vec<String>,
 }
 
 impl Vocab {
@@ -23,7 +26,11 @@ impl Vocab {
     pub fn parse(src: &str) -> Result<Vocab, String> {
         let v: Vocab = toml::from_str(src).map_err(|e| format!("vocabulary unparseable: {e}"))?;
         // An empty list would silently disable that signal: refuse it.
-        if v.question_marks.is_empty() || v.decision_heading_terms.is_empty() {
+        if v.question_marks.is_empty()
+            || v.decision_heading_terms.is_empty()
+            || v.remaining_work_terms.is_empty()
+            || v.negation_markers.is_empty()
+        {
             return Err("vocabulary has an empty signal list (would never fire)".to_string());
         }
         Ok(v)

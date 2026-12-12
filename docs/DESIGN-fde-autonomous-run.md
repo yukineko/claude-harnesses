@@ -156,7 +156,7 @@ fde-deliver3 は上の漏れを閉じたが、次は閉じていない（いず�
 ユーザー指示(2026-12-12): 「これは fde の機能としてほしいが、並列実行可能なリソースと作業があるときはそれを実行すること」。
 fde は agent を起動しない(仮定 A5)ので、機能は 3 部に分かれる。
 
-1. **一覧**: `fde run next` が `parallel`(`red` / `green` の要件 ID 列、spec の宣言順。判定不能ならキーごと不在)を返す。`phase` は見出しのまま。
+1. **一覧**: `fde run next` が `parallel`(`red` / `green` の要件 ID 列、spec の宣言順。批准済みの要件集合が無い間〈phase が begin / ratify〉は両方空で exit 0。phase が判定不能なら exit 2 で phase も parallel も出さない)を返す。`phase` は見出しのまま。
 2. **ロック**: 台帳(`evidence.lock`)と連続失敗の記録(`classify-streak.lock`)の読み-更新-書きを flock で排他し、並行する記録が失われないようにする(有界待ち、取れなければ判定不能)。
 3. **skill の規則**: SKILL.md に「並列に実行できる資源と作業があるときは、実行する」を置き、(c)/(d) でバッチ単位の並列発行と、バッチ中は target root を誰も動かさない規則を定める。
 

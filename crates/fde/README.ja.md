@@ -441,6 +441,8 @@ state dir は環境変数 `FDE_STATE_DIR`(設定済みかつ空でない場合)�
 - **dirty は失格条件ではない**。dirty な tree で取った証跡も数える(report に `dirty` と出る)が、その状態は
   コミットからは再現できない。
 - SHA-256 object format の repo(64 桁のコミット ID)は HEAD を判定できないため、ratify・evidence は 2 になる。
-- 同時に 2 つの記録が走ると片方の追記が失われうる(最後の rename が勝つ)。ledger が「より不完全」になる方向にしか
-  起きない。
+- 同時に複数の記録が走っても記録は失われない: ledger の読み→前提確認→追記→atomic 書き込み(と成功後の streak
+  リセット)は `<state_dir>/targets/<state_key>/evidence.lock`(flock、30 秒の上限つき)の下で行う。CMD の実行中は
+  ロックを持たない。classify の streak は別ファイル `classify-streak.lock` で同様に守る(ロック順は `evidence.lock`
+  → `classify-streak.lock`)。上限内に取れなければ Undetermined。
 - `specforge draft` の再利用で target が変わらないことは stub agent で確認しただけで、実 LLM agent については未確認。

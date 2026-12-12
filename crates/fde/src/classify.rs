@@ -220,6 +220,10 @@ fn counter_path(state_dir: &Path, key: &str) -> PathBuf {
     state::target_dir(state_dir, key).join(COUNTER_FILE)
 }
 
+fn lock_path(state_dir: &Path, key: &str) -> PathBuf {
+    state::target_dir(state_dir, key).join("classify-streak.lock")
+}
+
 /// Record one classification of `req` in `epoch` and return the consecutive
 /// count of its signature `(req, class, pattern id, exit code)`. The count
 /// is written atomically before it is returned: `Undetermined` when the
@@ -234,42 +238,46 @@ pub fn record_signature(
     f: &Found,
     exit_code: i32,
 ) -> Determination<u32> {
+    // R2: read-modify-write under `classify-streak.lock` (see state.rs).
     let path = counter_path(state_dir, key);
-    let prev = match state::read_json::<Streak>(&path) {
-        Determination::Known(p) => p,
-        Determination::Undetermined(why) => {
-            return Determination::undetermined(format!(
-                "{}; delete {} (or run `fde run classify --success --req {req}`) to start the \
-                 count over",
-                why.as_str(),
-                path.display()
-            ))
+    let lock = lock_path(state_dir, key);
+    state::locked_update(&lock, state::LOCK_BOUND, || {
+        let prev = match state::read_json::<Streak>(&path) {
+            Determination::Known(p) => p,
+            Determination::Undetermined(why) => {
+                return Determination::undetermined(format!(
+                    "{}; delete {} (or run `fde run classify --success --req {req}`) to start the \
+                     count over",
+                    why.as_str(),
+                    path.display()
+                ))
+            }
+        };
+        let count = match prev {
+            Some(p)
+                if p.epoch == epoch
+                    && p.req == req
+                    && p.class == f.class
+                    && p.pattern_id == f.pattern_id
+                    && p.exit_code == exit_code =>
+            {
+                p.count.saturating_add(1)
+            }
+            _ => 1,
+        };
+        let now = Streak {
+            epoch: epoch.to_owned(),
+            req: req.to_owned(),
+            class: f.class.to_owned(),
+            pattern_id: f.pattern_id.to_owned(),
+            exit_code,
+            count,
+        };
+        match state::write_json_atomic(&path, &now) {
+            Determination::Known(()) => Determination::known(count),
+            Determination::Undetermined(why) => Determination::Undetermined(why),
         }
-    };
-    let count = match prev {
-        Some(p)
-            if p.epoch == epoch
-                && p.req == req
-                && p.class == f.class
-                && p.pattern_id == f.pattern_id
-                && p.exit_code == exit_code =>
-        {
-            p.count.saturating_add(1)
-        }
-        _ => 1,
-    };
-    let now = Streak {
-        epoch: epoch.to_owned(),
-        req: req.to_owned(),
-        class: f.class.to_owned(),
-        pattern_id: f.pattern_id.to_owned(),
-        exit_code,
-        count,
-    };
-    match state::write_json_atomic(&path, &now) {
-        Determination::Known(()) => Determination::known(count),
-        Determination::Undetermined(why) => Determination::Undetermined(why),
-    }
+    })
 }
 
 /// Whether `count` consecutive identical signatures of `class` means shrink.
@@ -282,13 +290,17 @@ pub fn shrinks(class: &str, count: u32) -> bool {
 #[track_caller]
 pub fn reset(state_dir: &Path, key: &str, req: &str) -> Determination<()> {
     let path = counter_path(state_dir, key);
-    match state::read_json::<Streak>(&path) {
-        Determination::Known(None) => Determination::known(()),
-        Determination::Known(Some(p)) if p.req != req => Determination::known(()),
-        Determination::Known(Some(_)) | Determination::Undetermined(_) => {
-            state::remove_if_present(&path)
-        }
-    }
+    state::locked_update(
+        &lock_path(state_dir, key),
+        state::LOCK_BOUND,
+        || match state::read_json::<Streak>(&path) {
+            Determination::Known(None) => Determination::known(()),
+            Determination::Known(Some(p)) if p.req != req => Determination::known(()),
+            Determination::Known(Some(_)) | Determination::Undetermined(_) => {
+                state::remove_if_present(&path)
+            }
+        },
+    )
 }
 
 /// [`reset`] after a recorded evidence success. The success itself stands;

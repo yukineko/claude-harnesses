@@ -480,3 +480,28 @@ exit 101: rates/harness-core)
     Finished `test` profile [unoptimized + debuginfo] target(s) in 6.13s
      Running tests/backlog_20261213_print_with_newline.rs (target/debug/deps/backlog_20261213_print_with_newline-1bf14afc0d23df5d)
 error: test failed, to rerun pass `-p fde --test backlog_20261213_print_with_newline`"""
+
+[[task]]
+id = "271ffbd6"
+title = "askroute detect: none-fragment followed by a real decision request is allowed (4 forms)"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = ["p2"]
+touched_files = []
+status = "pending"
+notes = "crates/askroute/src/detect.rs judge(): only the first clause of the first body line / the heading tail is judged, so a real request after a none-clause is never asked. Forms: 特になし。ただし..., なし<newline>request, 見出し（なし）+request body, なし（ただし...決めてください）. Found by fde harness-askroute verifiers 2026-12-12."
+created_at = 1797099679
+updated_at = 1797099679
+weight = 0.0
+rev = 0
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p askroute --test backlog_20261213_detect_none_then_request -- --ignored none_"
+rev = "c77eb02470cc959b0850f768847fd135d69bb05f"
+observed_at = 1797099679
+detail = """
+exit 101: piling askroute v0.1.4 (/Users/yuki/src/.harness-worktrees/p2-askroute/crates/askroute)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.59s
+     Running tests/backlog_20261213_detect_none_then_request.rs (target/debug/deps/backlog_20261213_detect_none_then_request-aedbb9d578d9d4fe)
+error: test failed, to rerun pass `-p askroute --test backlog_20261213_detect_none_then_request`"""

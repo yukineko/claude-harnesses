@@ -82,7 +82,7 @@
     {
       "name": "backlog",
       "description": "Cross-project task queue for Claude Code with cycle-type tags, a SessionStart hook that injects pending work, and subcommands to add, list, claim and finish tasks.",
-      "version": "0.3.175",
+      "version": "0.3.178",
       "category": "workflow",
       "keywords": [
         "backlog",
@@ -1199,7 +1199,7 @@
     {
       "name": "answerlang",
       "description": "Keeps answers and conclusions in the user's language: injects the target language and blocks a Stop whose final answer, or an AskUserQuestion whose questions, are in another script.",
-      "version": "0.1.5",
+      "version": "0.1.8",
       "category": "quality",
       "keywords": [
         "hooks",
@@ -1223,7 +1223,7 @@
     {
       "name": "cmdstyle",
       "description": "Tells Claude (and its subagents) up front to write short, simple Bash commands: injects one short style guidance at SessionStart and SubagentStart. Never judges anything.",
-      "version": "0.1.1",
+      "version": "0.1.4",
       "category": "quality",
       "keywords": [
         "hooks",

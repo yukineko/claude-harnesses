@@ -96,7 +96,7 @@ dependencies = [
 
 [[package]]
 name = "answerlang"
-version = "0.1.5"
+version = "0.1.8"
 dependencies = [
  "harness-core",
  "serde",
@@ -161,7 +161,7 @@ dependencies = [
 
 [[package]]
 name = "backlog"
-version = "0.3.175"
+version = "0.3.178"
 dependencies = [
  "anyhow",
  "clap",
@@ -429,7 +429,7 @@ checksum = "c8d4a3bb8b1e0c1050499d1815f5ab16d04f0959b233085fb31653fbfc9d98f9"
 
 [[package]]
 name = "cmdstyle"
-version = "0.1.1"
+version = "0.1.4"
 dependencies = [
  "serde_json",
 ]

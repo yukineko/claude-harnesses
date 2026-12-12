@@ -710,3 +710,60 @@ exit 101: 0.21s
     Finished `test` profile [unoptimized + debuginfo] target(s) in 0.24s
      Running tests/backlog_20261213_targeted_tests_warn.rs (target/debug/deps/backlog_20261213_targeted_tests_warn-fcc004f25d824d4b)
 error: test failed, to rerun pass `-p cmdstyle --test backlog_20261213_targeted_tests_warn`"""
+
+[[task]]
+id = "7e390960"
+title = "scout: refuse L3 (web/industry lens) candidates at backlog add"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "backlog",
+    "scout",
+    "p2",
+]
+touched_files = []
+status = "pending"
+notes = "memory scout-l3-not-a-task-source (ruling 2026-11-12); audit 2026-12-13. RED rev f5cb9b21a"
+created_at = 1797109175
+updated_at = 1797109175
+weight = 0.0
+rev = 0
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p backlog --test backlog_20261213_scout_l3_not_a_task_source -- --include-ignored"
+rev = "f5cb9b21ac79fc2fec3db026b23e9152af9f57cb"
+observed_at = 1797109175
+detail = """
+exit 101: backlog v0.3.177 (/Users/yuki/src/.harness-worktrees/mem-rules-red/crates/backlog)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 3.05s
+     Running tests/backlog_20261213_scout_l3_not_a_task_source.rs (target/debug/deps/backlog_20261213_scout_l3_not_a_task_source-9edb5b22ff24a094)
+error: test failed, to rerun pass `-p backlog --test backlog_20261213_scout_l3_not_a_task_source`"""
+
+[[task]]
+id = "7c3d1d3f"
+title = "answerlang/stop: block byte-identical repeated Stop final message"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "answerlang",
+    "p2",
+]
+touched_files = []
+status = "pending"
+notes = "memory no-repeated-wait-messages (2026-11-30); audit 2026-12-13. RED rev f5cb9b21a. Owner crate open (test lives in answerlang)."
+created_at = 1797109221
+updated_at = 1797109221
+weight = 0.0
+rev = 0
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p answerlang --test backlog_20261213_no_repeated_wait_messages -- --include-ignored"
+rev = "0e09ba8a024e0bccf15208a1ab1bb3b0be570243"
+observed_at = 1797109221
+detail = """
+exit 101: erlang v0.1.7 (/Users/yuki/src/.harness-worktrees/mem-rules-red/crates/answerlang)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.61s
+     Running tests/backlog_20261213_no_repeated_wait_messages.rs (target/debug/deps/backlog_20261213_no_repeated_wait_messages-68d8863e4332c42d)
+error: test failed, to rerun pass `-p answerlang --test backlog_20261213_no_repeated_wait_messages`"""

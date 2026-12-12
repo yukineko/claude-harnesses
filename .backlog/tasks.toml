@@ -465,6 +465,8 @@ notes = "env-confine follow-up. Use println!. Filed with --force: cross-session 
 created_at = 1797099230
 updated_at = 1797099230
 weight = 0.0
+issue_number = 2116
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2116"
 rev = 0
 
 [task.repro]

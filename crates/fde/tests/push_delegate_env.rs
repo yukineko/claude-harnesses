@@ -11,9 +11,11 @@
 //! * any `GIT_*` variable -> `push-grant-env: GIT_`
 //! * cwd repo without a remote equal to the URL argument -> `push-grant-env: repo-remote`
 //!
-//! `git` and `overwatch` are never resolved through PATH or the cache prefix:
-//! a fake of either must NOT run (marker absent), and a fake `git` first on
-//! PATH must not by itself cause a refusal.
+//! `git` is never resolved through PATH: a fake `git` first on PATH must NOT
+//! run (marker absent) and must not by itself cause a refusal. Only
+//! repo/config-redirecting `GIT_*` variables refuse (`GIT_EDITOR` does not).
+//! The overwatch registry resolver is covered by unit tests
+//! (`src/push_env_tests.rs`), since overwatch runs after the verdict is read.
 //!
 //! SAFETY: every run passes a nonexistent `--verdict`, so even a wrong build
 //! cannot reach the grant-writing step; the real `~/.fde` is never written.
@@ -191,37 +193,28 @@ fn fake_git_first_on_path_is_not_executed_and_does_not_refuse() {
 }
 
 #[test]
-fn fake_overwatch_first_on_path_is_not_executed() {
-    let (fake, marker) = fake_dir("overwatch");
+fn git_editor_alone_produces_no_env_token() {
     let r = repo(Some(URL));
     let case = Case {
-        path: Some(format!("{}:{}", fake.path().display(), real_path())),
+        set: vec![("GIT_EDITOR", "true".to_string())],
         ..Default::default()
     };
     let o = run(r.path(), &case);
-    assert!(!marker.exists(), "fake overwatch on PATH ran: {}", show(&o));
-}
-
-#[test]
-fn fake_overwatch_under_temp_dir_is_not_executed() {
-    let (fake, marker) = fake_dir("overwatch");
-    let r = repo(Some(URL));
-    // Last on PATH and also mirrored under a cache-shaped prefix inside the temp dir.
-    let cache = fake.path().join(".claude/plugins/cache/overwatch/bin");
-    fs::create_dir_all(&cache).unwrap();
-    fs::copy(fake.path().join("overwatch"), cache.join("overwatch")).unwrap();
-    let case = Case {
-        path: Some(format!("{}:{}", real_path(), fake.path().display())),
-        ..Default::default()
-    };
-    let o = run(r.path(), &case);
-    assert!(!marker.exists(), "fake overwatch under temp ran: {}", show(&o));
+    assert!(
+        !stderr(&o).contains("push-grant-env:"),
+        "GIT_EDITOR alone must not refuse: {}",
+        show(&o)
+    );
 }
 
 #[test]
 fn control_real_path_and_matching_remote_has_no_env_refusal() {
     let r = repo(Some(URL));
-    let o = run(r.path(), &Case::default());
+    let case = Case {
+        set: vec![("GIT_EDITOR", "true".to_string())],
+        ..Default::default()
+    };
+    let o = run(r.path(), &case);
     assert!(
         !stderr(&o).contains("push-grant-env:"),
         "control must not be refused: {}",

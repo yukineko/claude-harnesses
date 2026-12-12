@@ -93,9 +93,18 @@ fail が出たとき、**判断で片付けない**。次の順で必ず事実�
   (1) 何が測れないのか・なぜ測れないのか・何を根拠に決めたかを記録し、
   (2) 事後確認の窓口（介入台帳の D レコード / `overwatch review-queue`）に必ず載せ、
   (3) 報告では「テストで確かめた」ではなく「測れないので判断で決めた」と書く。
-- **元に戻せない判断・外に出る判断**（push・顧客への提出・本番・支払い・削除など）、および可逆かどうか
+- **元に戻せない判断・外に出る判断**、および可逆かどうか
   判定できない判断（判定不能は制限側 — §3）: 今までどおり**作業を止め、`AskUserQuestion` で人間に投げる**。
+  対象（人間の Ask のまま残るもの）: delete（削除）、production（本番）、payment（支払い）、
+  external send（外部への送信）、customer submission（顧客への提出）。
   `condukt policy answer` に掛けるなら escalate 相当。
+  人間が止め所になるのは、この列挙・仕様判断の Ask・`ratify = "human"` と書かれた target の批准だけである。
+- **例外 — main への push と fde の最終確認は AI に委任し、人間は事後にレビューする**
+  （2026-12-13 ユーザー指示。逐語は docs/DESIGN-fde-autonomous-run.md 裁定 S7）。push は元に戻せないので、
+  委任は無条件ではない: `fde push-grant --delegated` が git の事実（ref・sha・fast-forward・push.toml の `remotes`）、
+  レビュー記録（overwatch への review entry が先）、人間専用の上書き（`push = "human"`）を機械判定する。
+  検証者が別の agent であることは fde には観測できない（self-declared・未強制。docs/specs/push-grant.md）。
+  人間は結果を事後レビューし、意見は `interventions record --kind O` で残す。
 
 - 「テスト不能なので判断で ok にした（と記録せずに通した）」は**禁止**のまま。判断を事実として報告するのは 4. の隠蔽である。
   測れないという事実は、ask であれ事後確認であれ、**必ず人間に見える場所に出す**。

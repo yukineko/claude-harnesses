@@ -56,6 +56,20 @@
 - **最後の確認**: 委任批准の target は、`fde report` が exit 0 でも、人間が AskUserQuestion で同意するまで「最終確認待ち」と表示する。merge・push・納品は同意の後に行う。
 - 途中の Ask は禁止ではない。相談・不明点・判定不能は聞いてよい。
 
+### 裁定 S7（2026-12-13）— push の判断を AI に移譲し、最終確認の同意を廃止する
+
+ユーザー裁定（逐語）: 「pushの判断は人間でなく、AIに移譲する」
+ユーザー裁定（逐語）: 「同意するも廃止し、すべて同意する。処理はつづける、結果に対して人間がレビューし、修正いや意見をする方式にする」
+
+以下は、この裁定を fde に当てはめた方針（裁定の文言そのものではない）。S6 の「最後の確認」を置き換える。
+
+- main への push は `fde push-grant --delegated` で AI が決める。push は元に戻せないので、git の事実（ref・sha・fast-forward）、
+  人間が一度作る `<pw_dir>/.fde/push.toml` の `remotes = [...]`（完全一致の URL）、先に記録する review entry、人間専用の上書き（`push = "human"`）で縛る。
+- 人間は結果を事後にレビューし、意見は O レコード（`interventions record --kind O`）で残す。
+- 検証者が別 agent であることは fde には観測できない。author/verifier の別個性は self-declared で未強制（docs/specs/push-grant.md）。
+- 残る人間の Ask: delete・production・payment・external send・顧客への提出、仕様判断の Ask、`ratify = "human"` の target（CLAUDE.md §2）。
+- 委任 grant が定常化すると A20 の窓が widen する。塞いではいない（docs/specs/push-grant.md）。
+
 ## 必要なもの（一般化済み。tactio 固有のものは含めない）
 
 | # | 必要なもの | 観測の根拠 | アプローチ |

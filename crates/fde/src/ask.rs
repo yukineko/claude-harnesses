@@ -168,7 +168,10 @@ fn markers(question: &str) -> Vec<Marker> {
 
 /// Lifetime of a push grant, in seconds. Fixed in code: no env var, payload
 /// field or flag sets it.
-pub const PUSH_GRANT_TTL_SECS: u64 = 900;
+pub const PUSH_GRANT_TTL_SECS: u64 = 3600;
+
+/// The only answer label that issues a push grant (a `批准する` answer never does).
+pub const PUSH_GRANT_LABEL: &str = "push を許可する";
 
 const PUSH_GRANT_PREFIX: &str = "[push-grant ";
 
@@ -192,8 +195,6 @@ fn is_sha40(s: &str) -> bool {
 
 fn is_grantable_ref(r: &str) -> bool {
     r == "refs/heads/main"
-        || r.strip_prefix("refs/tags/")
-            .is_some_and(|t| !t.is_empty() && !t.contains(char::is_whitespace))
 }
 
 /// Every well-formed push-grant marker in `question`; malformed ones are skipped.
@@ -367,6 +368,8 @@ fn approvals(payload: &str) -> Result<Approvals, String> {
         }
         if answer.as_str() == Some(APPROVE_LABEL) {
             found.extend(markers(question));
+        }
+        if answer.as_str() == Some(PUSH_GRANT_LABEL) {
             grants.extend(push_grant_markers(question));
         }
         if answer.as_str() == Some(FORGET_LABEL) {
@@ -445,7 +448,7 @@ fn model_call_proves_answers<'a>(
     ))
 }
 
-fn now_secs() -> Option<u64> {
+pub(crate) fn now_secs() -> Option<u64> {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .ok()

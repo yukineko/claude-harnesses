@@ -108829,3 +108829,65 @@ rev = "ef483702d89eaf05829811d08bf0fde3b022e99e"
 kind = "not-executed"
 executed = false
 note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"
+
+[[task]]
+id = "59d336b8"
+title = "cmdstyle: advisory warning on whole-workspace cargo test (no -p)"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "cmdstyle",
+    "p2",
+]
+touched_files = []
+status = "done"
+notes = "memory targeted-tests-not-full-suite (2026-11-07) + test-strategy 2026-12-06; audit 2026-12-13. RED rev f5cb9b21a. Interface (cmdstyle pre-tool-use) is the test's proposal."
+created_at = 1797109185
+updated_at = 1797109433
+weight = 0.0
+issue_number = 2127
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2127"
+issue_closed_at = 1797109436
+rev = 1
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p cmdstyle --test backlog_20261213_targeted_tests_warn -- --include-ignored"
+rev = "f5cb9b21ac79fc2fec3db026b23e9152af9f57cb"
+observed_at = 1797109185
+detail = """
+exit 101: 0.21s
+
+   Compiling cmdstyle v0.1.3 (/Users/yuki/src/.harness-worktrees/mem-rules-red/crates/cmdstyle)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.24s
+     Running tests/backlog_20261213_targeted_tests_warn.rs (target/debug/deps/backlog_20261213_targeted_tests_warn-fcc004f25d824d4b)
+error: test failed, to rerun pass `-p cmdstyle --test backlog_20261213_targeted_tests_warn`"""
+
+[task.closure]
+reason = "fixed"
+
+[task.closure.green]
+runner = "cargo-test"
+cmd = "cargo test -p cmdstyle --test backlog_20261213_targeted_tests_warn"
+exit = 0
+passed = 2
+rev = "e00726d1d1969b85407904a0c801ab087cd79f07"
+observed_at = 1797109432
+output_digest = "sha256:5fe4d2d06c05f9cdd282bd8cd33650c08c23db6050e2fcead31c6e9c0473e303"
+excerpt = """
+
+running 2 tests
+test control_targeted_cargo_test_gets_no_warning ... ok
+test whole_workspace_cargo_test_is_warned_not_blocked ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.07s
+
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.09s
+     Running tests/backlog_20261213_targeted_tests_warn.rs (target/debug/deps/backlog_20261213_targeted_tests_warn-6ca6bb0f29232e80)
+"""
+
+[task.closure.red]
+rev = "6fdd3061d4196c38abc8ef2f5a77a0156455481e"
+kind = "not-executed"
+executed = false
+note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"

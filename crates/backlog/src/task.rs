@@ -467,6 +467,24 @@ pub fn blastguard_classification_error(title: &str, tags: &[String]) -> Option<S
     ))
 }
 
+/// User ruling 2026-11-12 (scout L3 is not a task source): a scout candidate
+/// whose only evidence lens is L3 (industry / web) is never adopted. Returns the
+/// refusal message when `tags` carry `scout` and `L3` and no other lens tag
+/// (`L1`, `L2`, `L4`, `L5`), else `None`. Tags are matched case-insensitively.
+pub fn scout_l3_only_error(tags: &[String]) -> Option<String> {
+    let has = |t: &str| tags.iter().any(|x| x.trim().eq_ignore_ascii_case(t));
+    if has("scout") && has("L3") && !["L1", "L2", "L4", "L5"].iter().any(|l| has(l)) {
+        Some(
+            "a scout candidate whose only evidence lens is L3 (industry / web) is never adopted \
+             as a task (user ruling 2026-11-12); L3 may only be a reference to a locally observed \
+             problem, so file it under the lens that observed the problem"
+                .to_string(),
+        )
+    } else {
+        None
+    }
+}
+
 /// Returns an error message when `status` is `Some` but not a recognised value,
 /// else `None`. Centralised here (next to `STATUSES`) so the `--status` filter in
 /// `main` can refuse it with a non-zero exit — a typo'd status used to silently

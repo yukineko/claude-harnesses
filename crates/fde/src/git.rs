@@ -31,13 +31,34 @@ use harness_core::verdict::Determination;
 /// that has not answered by then is undetermined.
 const GIT_TIMEOUT: Duration = Duration::from_secs(10);
 
+/// How a probe obtains its `git` [`Command`]. A plain function pointer, passed
+/// as a parameter (never a global): [`path_git`] is the historical behaviour
+/// (`git` from PATH); `push-grant --delegated` passes its trusted-git spawner
+/// (absolute root-owned git, cleared environment). `Err` means git cannot be
+/// spawned safely, which every probe turns into `Undetermined`.
+pub type GitCmd = fn() -> Result<Command, String>;
+
+/// Plain `git` resolved through PATH (every command except the delegated
+/// push-grant flow).
+pub fn path_git() -> Result<Command, String> {
+    Ok(Command::new("git"))
+}
+
 /// The git work tree top-level containing `dir`, exactly as git reports it
 /// (not yet canonicalized; the caller canonicalizes).
 ///
 /// `Known(path)` only when git exited 0 and printed a non-empty absolute path.
 /// Everything else is `Undetermined` with the reason.
 pub fn show_toplevel(dir: &Path) -> Determination<PathBuf> {
-    let mut cmd = Command::new("git");
+    show_toplevel_with(dir, path_git)
+}
+
+/// [`show_toplevel`] with an explicit git spawner.
+pub fn show_toplevel_with(dir: &Path, mk: GitCmd) -> Determination<PathBuf> {
+    let mut cmd = match mk() {
+        Ok(c) => c,
+        Err(why) => return Determination::undetermined(why),
+    };
     harness_core::git_env::scrub(&mut cmd);
     cmd.current_dir(dir)
         .args(["rev-parse", "--show-toplevel"])
@@ -81,7 +102,15 @@ pub fn show_toplevel(dir: &Path) -> Determination<PathBuf> {
 /// identity of "which repo" (all linked worktrees of one repo share it).
 /// Everything git or canonicalization cannot answer is `Undetermined`.
 pub fn common_dir(dir: &Path) -> Determination<PathBuf> {
-    let mut cmd = Command::new("git");
+    common_dir_with(dir, path_git)
+}
+
+/// [`common_dir`] with an explicit git spawner.
+pub fn common_dir_with(dir: &Path, mk: GitCmd) -> Determination<PathBuf> {
+    let mut cmd = match mk() {
+        Ok(c) => c,
+        Err(why) => return Determination::undetermined(why),
+    };
     harness_core::git_env::scrub(&mut cmd);
     cmd.current_dir(dir)
         .args(["rev-parse", "--git-common-dir"])
@@ -114,15 +143,15 @@ pub fn common_dir(dir: &Path) -> Determination<PathBuf> {
 
 /// A git command run at `dir` with the repo-relocating `GIT_*` variables
 /// removed, stdin null and both output pipes captured.
-fn git_at(dir: &Path, args: &[&str]) -> Command {
-    let mut cmd = Command::new("git");
+fn git_at(dir: &Path, args: &[&str], mk: GitCmd) -> Result<Command, String> {
+    let mut cmd = mk()?;
     harness_core::git_env::scrub(&mut cmd);
     cmd.current_dir(dir)
         .args(args)
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
-    cmd
+    Ok(cmd)
 }
 
 /// A full commit id as fde records it: exactly 40 lowercase hex digits (a
@@ -140,7 +169,15 @@ pub fn is_commit_id(s: &str) -> bool {
 /// non-zero exit (e.g. an unborn HEAD in a repository without commits, which
 /// `--verify` refuses), or any other output is `Undetermined`.
 pub fn head(dir: &Path) -> Determination<String> {
-    let mut cmd = git_at(dir, &["rev-parse", "--verify", "HEAD"]);
+    head_with(dir, path_git)
+}
+
+/// [`head`] with an explicit git spawner.
+pub fn head_with(dir: &Path, mk: GitCmd) -> Determination<String> {
+    let mut cmd = match git_at(dir, &["rev-parse", "--verify", "HEAD"], mk) {
+        Ok(c) => c,
+        Err(why) => return Determination::undetermined(why),
+    };
     let out = match boundary::run_with_timeout(&mut cmd, GIT_TIMEOUT) {
         Determination::Known(out) => out,
         Determination::Undetermined(why) => return Determination::Undetermined(why),
@@ -176,7 +213,7 @@ pub fn head(dir: &Path) -> Determination<String> {
 /// only when git exited 0; a spawn failure, timeout or non-zero exit is
 /// `Undetermined`.
 pub fn is_dirty(dir: &Path) -> Determination<bool> {
-    let mut cmd = git_at(
+    let mut cmd = match git_at(
         dir,
         &[
             "--no-optional-locks",
@@ -185,7 +222,11 @@ pub fn is_dirty(dir: &Path) -> Determination<bool> {
             "--untracked-files=normal",
             "--ignored=no",
         ],
-    );
+        path_git,
+    ) {
+        Ok(c) => c,
+        Err(why) => return Determination::undetermined(why),
+    };
     let out = match boundary::run_with_timeout(&mut cmd, GIT_TIMEOUT) {
         Determination::Known(out) => out,
         Determination::Undetermined(why) => return Determination::Undetermined(why),
@@ -208,6 +249,16 @@ pub fn is_dirty(dir: &Path) -> Determination<bool> {
 ///   could not be run, timed out, or exited with any other code (e.g. 128 for
 ///   a commit unknown to the repository).
 pub fn is_ancestor(ancestor: &str, descendant: &str, dir: &Path) -> Determination<bool> {
+    is_ancestor_with(ancestor, descendant, dir, path_git)
+}
+
+/// [`is_ancestor`] with an explicit git spawner.
+pub fn is_ancestor_with(
+    ancestor: &str,
+    descendant: &str,
+    dir: &Path,
+    mk: GitCmd,
+) -> Determination<bool> {
     for id in [ancestor, descendant] {
         if !is_commit_id(id) {
             return Determination::undetermined(format!(
@@ -216,7 +267,14 @@ pub fn is_ancestor(ancestor: &str, descendant: &str, dir: &Path) -> Determinatio
             ));
         }
     }
-    let mut cmd = git_at(dir, &["merge-base", "--is-ancestor", ancestor, descendant]);
+    let mut cmd = match git_at(
+        dir,
+        &["merge-base", "--is-ancestor", ancestor, descendant],
+        mk,
+    ) {
+        Ok(c) => c,
+        Err(why) => return Determination::undetermined(why),
+    };
     let out = match boundary::run_with_timeout(&mut cmd, GIT_TIMEOUT) {
         Determination::Known(out) => out,
         Determination::Undetermined(why) => return Determination::Undetermined(why),

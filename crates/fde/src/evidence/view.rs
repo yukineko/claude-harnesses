@@ -34,11 +34,21 @@ pub(crate) struct View {
 /// record without a head or a dirty flag (it cannot be placed on a commit).
 #[track_caller]
 pub(crate) fn delivery_view(target: &ResolvedTarget, state_dir: &Path) -> Determination<View> {
+    delivery_view_with(target, state_dir, crate::git::path_git)
+}
+
+/// [`delivery_view`] with an explicit git spawner.
+#[track_caller]
+pub(crate) fn delivery_view_with(
+    target: &ResolvedTarget,
+    state_dir: &Path,
+    mk: crate::git::GitCmd,
+) -> Determination<View> {
     let (spec, ev) = match evaluated(target, state_dir) {
         Determination::Known(x) => x,
         Determination::Undetermined(why) => return Determination::Undetermined(why),
     };
-    if let Determination::Undetermined(why) = check_history(target, &spec, &ev) {
+    if let Determination::Undetermined(why) = check_history(target, &spec, &ev, mk) {
         return Determination::Undetermined(why);
     }
     let ledger = match read_ledger(&ledger_path(target, state_dir)) {

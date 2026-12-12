@@ -31,8 +31,13 @@
 //!   group/world-writable is run by absolute path), `repo-remote` (the cwd
 //!   repo has no remote whose URL equals the URL argument) and `overwatch`
 //!   (resolved from `<pw_dir>/.claude/plugins/installed_plugins.json`, never
-//!   PATH). git and overwatch children run with `child_env()` only. Feature
-//!   builds keep the R5 seams unchanged.
+//!   PATH). Every git and overwatch child of the flow, before AND after the
+//!   verdict is read (R2 ancestry, target common dirs, target resolution,
+//!   report, review entry), is spawned only through `git_command` /
+//!   `overwatch_command` (passed down as spawner parameters; there is no
+//!   global) with `env_clear` + `try_child_env()`. No account home is exit 2.
+//!   A non-UTF-8 env name starting with `GIT_` refuses under (b). Feature
+//!   builds keep the R5 seams unchanged (plain `git` / `overwatch` on PATH).
 //!
 //! Exit codes: 0 granted, 1 a determined no, 2 undetermined. Nothing is
 //! written on 1 or 2.
@@ -146,18 +151,26 @@ const REDIRECTING_GIT_VARS: [&str; 10] = [
 /// The complete environment of every git / overwatch child (nothing inherited).
 /// HOME is the passwd `pw_dir`, never `$HOME`.
 #[cfg_attr(feature = "test-grant-dir", allow(dead_code))]
-fn child_env() -> Vec<(String, String)> {
-    let home = harness_core::config::account_home()
-        .map(|p| p.display().to_string())
-        .unwrap_or_default();
-    vec![
+fn try_child_env() -> Result<Vec<(String, String)>, String> {
+    let Some(home) = harness_core::config::account_home() else {
+        return Err("push-grant-env: HOME: the account home is undeterminable".into());
+    };
+    let home = home.display().to_string();
+    Ok(vec![
         ("PATH".into(), "/usr/bin:/bin".into()),
         ("HOME".into(), home),
         ("LANG".into(), "C".into()),
         ("GIT_CONFIG_NOSYSTEM".into(), "1".into()),
         ("GIT_CONFIG_GLOBAL".into(), "/dev/null".into()),
         ("GIT_NO_REPLACE_OBJECTS".into(), "1".into()),
-    ]
+    ])
+}
+
+/// Unit-test view of [`try_child_env`] (the tests run where an account home
+/// exists; production code uses the fallible form).
+#[cfg(test)]
+fn child_env() -> Vec<(String, String)> {
+    try_child_env().expect("account home")
 }
 
 /// Trusted means owned by root and neither group- nor world-writable
@@ -238,7 +251,7 @@ fn git_command() -> Result<Command, String> {
         return Err("push-grant-env: git: no trusted git (root-owned, not group/world-writable) in the fixed list".into());
     };
     let mut c = Command::new(g);
-    c.env_clear().envs(child_env());
+    c.env_clear().envs(try_child_env()?);
     Ok(c)
 }
 
@@ -255,7 +268,7 @@ fn overwatch_command() -> Result<Command, String> {
     };
     let p = resolve_overwatch(&home).map_err(|e| format!("push-grant-env: {e}"))?;
     let mut c = Command::new(p);
-    c.env_clear().envs(child_env());
+    c.env_clear().envs(try_child_env()?);
     Ok(c)
 }
 
@@ -305,11 +318,26 @@ fn check_environment(url: &str) -> Result<(), Stop> {
         ));
     }
     // (b) redirecting git variables.
-    if let Some(name) = std::env::vars_os()
-        .filter_map(|(k, _)| k.into_string().ok())
-        .find(|k| REDIRECTING_GIT_VARS.contains(&k.as_str()) || k.starts_with("GIT_CONFIG"))
     {
-        return und(format!("push-grant-env: GIT_: {name} is set"));
+        use std::os::unix::ffi::OsStrExt;
+        for (k, _) in std::env::vars_os() {
+            match k.to_str() {
+                Some(name)
+                    if REDIRECTING_GIT_VARS.contains(&name) || name.starts_with("GIT_CONFIG") =>
+                {
+                    return und(format!("push-grant-env: GIT_: {name} is set"));
+                }
+                Some(_) => {}
+                // A name that is not UTF-8 cannot be matched against the list;
+                // if it starts with `GIT_` it is undecodable, hence refused.
+                None if k.as_bytes().starts_with(b"GIT_") => {
+                    return und(format!(
+                        "push-grant-env: GIT_: {k:?} is set (name is not UTF-8)"
+                    ));
+                }
+                None => {}
+            }
+        }
     }
     // (d) a trusted git exists.
     if trusted_git().is_none() {
@@ -387,7 +415,9 @@ fn grant(delegated: bool, verdict: Option<&Path>, args: &[String]) -> Result<Str
         Determination::Known(s) => s,
         Determination::Undetermined(why) => return und(why.as_str().to_string()),
     };
-    if let Err(e) = crate::postreview::record_on_push_grant(&cwd, &fde_state) {
+    if let Err(e) =
+        crate::postreview::record_on_push_grant(&cwd, &fde_state, git_command, overwatch_command)
+    {
         return und(format!("completion review entry not recorded: {e}"));
     }
 
@@ -612,7 +642,7 @@ fn check_git(cwd: &Path, url: &str, sha: &str) -> Result<(), Stop> {
         },
         Determination::Undetermined(why) => return und(why.as_str().to_string()),
     };
-    match crate::git::is_ancestor(&tracked, sha, cwd) {
+    match crate::git::is_ancestor_with(&tracked, sha, cwd, git_command) {
         Determination::Known(true) => Ok(()),
         Determination::Known(false) => no(format!(
             "the push is not a fast-forward of {tracking} ({tracked})"
@@ -657,7 +687,7 @@ fn tracking_ref(cwd: &Path, url: &str) -> Result<String, Stop> {
 }
 
 fn check_targets(cwd: &Path) -> Result<(), Stop> {
-    let mine = match crate::git::common_dir(cwd) {
+    let mine = match crate::git::common_dir_with(cwd, git_command) {
         Determination::Known(p) => p,
         Determination::Undetermined(why) => return und(why.as_str().to_string()),
     };
@@ -670,7 +700,7 @@ fn check_targets(cwd: &Path) -> Result<(), Stop> {
         Determination::Undetermined(why) => return und(why.as_str().to_string()),
     };
     for t in &targets {
-        let theirs = match crate::git::common_dir(&t.root) {
+        let theirs = match crate::git::common_dir_with(&t.root, git_command) {
             Determination::Known(p) => p,
             Determination::Undetermined(why) => {
                 return und(format!(
@@ -683,7 +713,7 @@ fn check_targets(cwd: &Path) -> Result<(), Stop> {
         if theirs != mine {
             continue;
         }
-        match crate::evidence::report(t, &state) {
+        match crate::evidence::report_with(t, &state, git_command) {
             Determination::Known(r) => match r.verdict {
                 Verdict::Clean(_) => {}
                 Verdict::Violation(why) => {

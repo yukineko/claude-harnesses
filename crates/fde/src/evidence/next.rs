@@ -82,7 +82,9 @@ pub fn phases(target: &ResolvedTarget, state_dir: &Path) -> Determination<Phases
         Determination::Known(x) => x,
         Determination::Undetermined(why) => return Determination::Undetermined(why),
     };
-    if let Determination::Undetermined(why) = check_history(target, &spec, &ev) {
+    if let Determination::Undetermined(why) =
+        check_history(target, &spec, &ev, crate::git::path_git)
+    {
         return Determination::Undetermined(why);
     }
     let requirements: Vec<(String, &'static str)> = ev

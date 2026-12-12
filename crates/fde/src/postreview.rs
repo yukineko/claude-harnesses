@@ -154,8 +154,8 @@ fn parse_recorded(stdout: &[u8]) -> Result<(), String> {
 
 /// The main worktree of the repo containing `root` (overwatch stores per main
 /// worktree).
-fn main_worktree(root: &Path) -> Result<PathBuf, String> {
-    match git::common_dir(root) {
+fn main_worktree(root: &Path, mk_git: git::GitCmd) -> Result<PathBuf, String> {
+    match git::common_dir_with(root, mk_git) {
         Determination::Known(c) => c
             .parent()
             .map(Path::to_path_buf)
@@ -169,7 +169,24 @@ fn main_worktree(root: &Path) -> Result<PathBuf, String> {
 /// recorded or nothing to record (a human-ratified target). `Err` = it could
 /// not be recorded (never remembered as done).
 pub fn ensure_recorded(target: &ResolvedTarget, state_dir: &Path) -> Result<bool, String> {
-    let view = match evidence::delivery_view(target, state_dir) {
+    ensure_recorded_with(target, state_dir, git::path_git, path_overwatch)
+}
+
+/// `overwatch` resolved through PATH (every caller except the delegated
+/// push-grant flow).
+pub fn path_overwatch() -> Result<Command, String> {
+    Ok(Command::new("overwatch"))
+}
+
+/// [`ensure_recorded`] with explicit spawners for git and overwatch (the
+/// delegated push-grant flow passes its trusted, environment-cleared ones).
+pub fn ensure_recorded_with(
+    target: &ResolvedTarget,
+    state_dir: &Path,
+    mk_git: git::GitCmd,
+    mk_overwatch: git::GitCmd,
+) -> Result<bool, String> {
+    let view = match evidence::delivery_view_with(target, state_dir, mk_git) {
         Determination::Known(v) => v,
         Determination::Undetermined(why) => return Err(why.to_string()),
     };
@@ -198,8 +215,8 @@ pub fn ensure_recorded(target: &ResolvedTarget, state_dir: &Path) -> Result<bool
         d.assumption_count
     );
     let rationale = format!("{}\n{}", d.rationale, grounds);
-    let cwd = main_worktree(&target.root)?;
-    let out = Command::new("overwatch")
+    let cwd = main_worktree(&target.root, mk_git)?;
+    let out = mk_overwatch()?
         .current_dir(&cwd)
         .args([
             "record-finding",
@@ -240,8 +257,13 @@ pub fn ensure_recorded(target: &ResolvedTarget, state_dir: &Path) -> Result<bool
 /// write no grant. This includes a target that cannot be resolved from `repo`
 /// (undeterminable is never "nothing to record"). A resolved target whose
 /// report is not clean has nothing to record (`Ok(false)`).
-pub fn record_on_push_grant(repo: &Path, state_dir: &Path) -> Result<bool, String> {
-    let target = match crate::target::resolve(None, repo) {
+pub fn record_on_push_grant(
+    repo: &Path,
+    state_dir: &Path,
+    mk_git: git::GitCmd,
+    mk_overwatch: git::GitCmd,
+) -> Result<bool, String> {
+    let target = match crate::target::resolve_with(None, repo, mk_git) {
         Determination::Known(t) => t,
         // Cannot tell which target the repo is: not "nothing to record" but
         // undeterminable, so the grant is refused (CLAUDE.md section 3, R5/R8).
@@ -251,7 +273,7 @@ pub fn record_on_push_grant(repo: &Path, state_dir: &Path) -> Result<bool, Strin
             ))
         }
     };
-    match evidence::report(&target, state_dir) {
+    match evidence::report_with(&target, state_dir, mk_git) {
         Determination::Known(r) => {
             if !matches!(r.verdict, harness_core::verdict::Verdict::Clean(_)) {
                 return Ok(false);
@@ -259,5 +281,5 @@ pub fn record_on_push_grant(repo: &Path, state_dir: &Path) -> Result<bool, Strin
         }
         Determination::Undetermined(why) => return Err(why.to_string()),
     }
-    ensure_recorded(&target, state_dir)
+    ensure_recorded_with(&target, state_dir, mk_git, mk_overwatch)
 }

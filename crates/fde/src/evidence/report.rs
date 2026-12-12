@@ -39,6 +39,17 @@ const POST_REVIEW_LINE: &str = "事後レビュー: 人間のレビュー待ち 
 /// each counted record.
 #[track_caller]
 pub fn report(target: &ResolvedTarget, state_dir: &Path) -> Determination<Report> {
+    report_with(target, state_dir, crate::git::path_git)
+}
+
+/// [`report`] with an explicit git spawner (the delegated push-grant flow's
+/// trusted git).
+#[track_caller]
+pub fn report_with(
+    target: &ResolvedTarget,
+    state_dir: &Path,
+    mk: crate::git::GitCmd,
+) -> Determination<Report> {
     if let Determination::Known(Observed::Unratified { reason }) =
         ratify::observe(target, state_dir)
     {
@@ -57,7 +68,7 @@ pub fn report(target: &ResolvedTarget, state_dir: &Path) -> Determination<Report
         Determination::Known(x) => x,
         Determination::Undetermined(why) => return Determination::Undetermined(why),
     };
-    let history = match check_history(target, &spec, &ev) {
+    let history = match check_history(target, &spec, &ev, mk) {
         Determination::Known(h) => h,
         Determination::Undetermined(why) => return Determination::Undetermined(why),
     };

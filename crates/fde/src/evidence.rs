@@ -204,6 +204,7 @@ use std::time::Duration;
 use harness_core::boundary;
 use harness_core::verdict::{Determination, Verdict};
 
+use crate::git::path_git;
 use crate::ratify::{self, Observed, Provenance, RatifiedSpec};
 use crate::state;
 use crate::target::ResolvedTarget;
@@ -715,8 +716,9 @@ fn require_ancestor(
     descendant: &str,
     root: &Path,
     what: &str,
+    mk: crate::git::GitCmd,
 ) -> Determination<()> {
-    match crate::git::is_ancestor(ancestor, descendant, root) {
+    match crate::git::is_ancestor_with(ancestor, descendant, root, mk) {
         Determination::Known(true) => Determination::known(()),
         Determination::Known(false) => Determination::undetermined(format!(
             "{what}: commit {ancestor} is not an ancestor of (or equal to) commit {descendant} \
@@ -736,8 +738,8 @@ fn require_ancestor(
 /// Observe the current target HEAD and require the ratification head `r` to
 /// be an ancestor of, or equal to, it. `Known(head)` only then.
 #[track_caller]
-fn head_on_ratified_line(r: &str, root: &Path) -> Determination<String> {
-    let c = match crate::git::head(root) {
+fn head_on_ratified_line(r: &str, root: &Path, mk: crate::git::GitCmd) -> Determination<String> {
+    let c = match crate::git::head_with(root, mk) {
         Determination::Known(c) => c,
         Determination::Undetermined(why) => {
             return Determination::undetermined(format!(
@@ -751,6 +753,7 @@ fn head_on_ratified_line(r: &str, root: &Path) -> Determination<String> {
         &c,
         root,
         &format!("the current target HEAD {c} is off the ratified history (ratified at {r})"),
+        mk,
     ) {
         Determination::Known(()) => Determination::known(c),
         Determination::Undetermined(why) => Determination::Undetermined(why),
@@ -774,6 +777,7 @@ fn check_history(
     target: &ResolvedTarget,
     spec: &RatifiedSpec,
     ev: &Evaluation,
+    mk: crate::git::GitCmd,
 ) -> Determination<History> {
     let (r, r_dirty) = match ratification_head(spec) {
         Determination::Known(x) => x,
@@ -782,7 +786,7 @@ fn check_history(
     if let Determination::Undetermined(why) = require_placed(ev) {
         return Determination::Undetermined(why);
     }
-    let c = match head_on_ratified_line(&r, &target.root) {
+    let c = match head_on_ratified_line(&r, &target.root, mk) {
         Determination::Known(c) => c,
         Determination::Undetermined(why) => return Determination::Undetermined(why),
     };
@@ -809,7 +813,7 @@ fn check_history(
             );
             for (a, b) in [(lower, h.as_str()), (h.as_str(), c.as_str())] {
                 if let Determination::Undetermined(why) =
-                    require_ancestor(a, b, &target.root, &what)
+                    require_ancestor(a, b, &target.root, &what, mk)
                 {
                     return Determination::Undetermined(why);
                 }
@@ -1185,7 +1189,9 @@ pub fn record(
         Determination::Known(x) => x,
         Determination::Undetermined(why) => return why.into_verdict(),
     };
-    if let Determination::Undetermined(why) = head_on_ratified_line(&ratified_head, &target.root) {
+    if let Determination::Undetermined(why) =
+        head_on_ratified_line(&ratified_head, &target.root, path_git)
+    {
         return Verdict::undetermined(format!(
             "{} not recorded for {req}: {}",
             kind.label(),
@@ -1311,7 +1317,7 @@ pub fn record(
 
     // Provenance of this record: observed immediately before CMD runs, so it
     // describes the tree CMD ran on (not what CMD left behind).
-    let head = match head_on_ratified_line(&ratified_head, &target.root) {
+    let head = match head_on_ratified_line(&ratified_head, &target.root, path_git) {
         Determination::Known(h) => h,
         Determination::Undetermined(why) => {
             return Verdict::undetermined(format!(
@@ -1544,7 +1550,7 @@ pub fn verify(target: &ResolvedTarget, state_dir: &Path) -> Verdict {
         Determination::Known(x) => x,
         Determination::Undetermined(why) => return why.into_verdict(),
     };
-    if let Determination::Undetermined(why) = check_history(target, &spec, &ev) {
+    if let Determination::Undetermined(why) = check_history(target, &spec, &ev, path_git) {
         return why.into_verdict();
     }
     let missing: Vec<String> = ev
@@ -1567,9 +1573,9 @@ pub fn verify(target: &ResolvedTarget, state_dir: &Path) -> Verdict {
 mod ledger_read;
 use ledger_read::{read_ledger, read_ledger_judging};
 mod report;
-pub use report::report;
+pub use report::{report, report_with};
 mod view;
-pub(crate) use view::{delivery_view, View, ViewRecord};
+pub(crate) use view::{delivery_view, delivery_view_with, View, ViewRecord};
 mod carry;
 pub(crate) use carry::carry_select;
 mod forward;

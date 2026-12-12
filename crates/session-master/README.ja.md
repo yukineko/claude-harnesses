@@ -99,9 +99,16 @@ member の push / rollout 依頼は queue に積まれるだけでは誰も処�
   push と同じ clean 条件を要求し、`rollout.lock`（flock）で複数 drain の同時 rollout を防ぐ。
 - **hook は待たない**: push も rollout も切り離した background プロセス（`drain --push-only` /
   `drain --rollout-only`。別 process group・stdio なし、hook 終了後も生き残る）で実行し、hook は
-  予算 `SESSION_MASTER_PUSH_BUDGET_MS`（既定 25 秒）以内に必ず返る（本 repo の pre-push は約 225 秒かかるため同期 push は不可）。push の上限は 30 分
+  予算 `SESSION_MASTER_PUSH_BUDGET_MS`（既定 25 秒、上限 50 秒に clamp。hook timeout 60 秒未満）以内に必ず返る（本 repo の pre-push は約 225 秒かかるため同期 push は不可）。push の上限は 30 分
   （超えた時だけ process group を kill）。push が**実際に landed してから**依頼を `done` にし、
-  失敗時は依頼を `pending` のまま `result` に失敗内容を記録する（次回 drain で再試行）。
+  失敗時は依頼を `pending` のまま `result` に失敗内容を記録し、group dir の `push-backoff.json`
+  （失敗時の HEAD と `failed_at`。時刻は `SESSION_MASTER_NOW` 準拠）を書く。**hook drain は、main の HEAD が
+  失敗時と同じで、かつ `SESSION_MASTER_PUSH_RETRY_SECS`（既定 1800、[60, 86400] に clamp、不正値は既定）
+  未満の間は push を起動せず**、reply の `push.backoff` に理由を返す。HEAD が変わるか窓が過ぎれば再試行する。
+  record が読めない・壊れている・HEAD を取れない場合は判定不能として push しない（`push.backoff` にそう書く。
+  record が無ければ backoff なし）。CLI の `drain` は backoff の対象外で常に試行する。push 成功（および
+  main == origin/main）で record を消す。push 前の `git rev-parse` 失敗も依頼の `result` に記録し、失敗として
+  backoff に数える。
   CLI の `drain` は両方を同期実行する（push 上限 300 秒、失敗は `failed`）。
   `drain.lock` は background push が保持し、二重 push を防ぐ（取れなければ skip、次回に回る）。
 - **member の drain は拒否**（exit 1。ただし選出（elect）・touch で state を更新することはある）。

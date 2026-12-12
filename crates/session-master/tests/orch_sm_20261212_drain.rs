@@ -72,11 +72,17 @@ impl Env {
         sb.master_and_member();
         let root = sb.tmp.path().canonicalize().unwrap();
         let origin = root.join("origin.git");
-        git(&root, &["init", "--bare", "-b", "main", origin.to_str().unwrap()]);
+        git(
+            &root,
+            &["init", "--bare", "-b", "main", origin.to_str().unwrap()],
+        );
         std::fs::write(sb.repo.join("file.txt"), "base\n").unwrap();
         git(&sb.repo, &["add", "file.txt"]);
         git(&sb.repo, &["commit", "-m", "base"]);
-        git(&sb.repo, &["remote", "add", "origin", origin.to_str().unwrap()]);
+        git(
+            &sb.repo,
+            &["remote", "add", "origin", origin.to_str().unwrap()],
+        );
         git(&sb.repo, &["push", "-u", "origin", "main"]);
         let pushes = root.join("pushes.log");
         let hook = origin.join("hooks").join("post-receive");
@@ -174,13 +180,11 @@ fn member_allowed_in_main(cmd: &str) {
 }
 
 #[test]
-#[ignore = "RED(orch-sm): SM1 member `git merge <branch>` in the main tree must be allowed (currently denied+queued with no drain)"]
 fn sm1_member_git_merge_allowed() {
     member_allowed_in_main("git merge feature");
 }
 
 #[test]
-#[ignore = "RED(orch-sm): SM1 member `condukt worktree merge` must be allowed"]
 fn sm1_member_condukt_worktree_merge_allowed() {
     member_allowed_in_main("condukt worktree merge feature");
 }
@@ -227,7 +231,6 @@ fn sm1_control_master_push_allowed() {
 // ---------------------------------------------------------------- SM2
 
 #[test]
-#[ignore = "RED(orch-sm): SM2a `drain` subcommand missing; 3 pending pushes must coalesce into exactly one push"]
 fn sm2a_three_requests_one_push() {
     let e = Env::new();
     e.commit_ahead();
@@ -242,7 +245,6 @@ fn sm2a_three_requests_one_push() {
 }
 
 #[test]
-#[ignore = "RED(orch-sm): SM2b `drain` subcommand missing; in-sync main must complete requests with zero pushes"]
 fn sm2b_nothing_to_push_zero_pushes() {
     let e = Env::new();
     let ids = e.three_push_requests();
@@ -257,7 +259,6 @@ fn sm2b_nothing_to_push_zero_pushes() {
 }
 
 #[test]
-#[ignore = "RED(orch-sm): SM2c `drain` subcommand missing; dirty main tree must not push and leave requests pending"]
 fn sm2c_dirty_tree_no_push_pending() {
     let e = Env::new();
     e.commit_ahead();
@@ -272,12 +273,15 @@ fn sm2c_dirty_tree_no_push_pending() {
 }
 
 #[test]
-#[ignore = "RED(orch-sm): SM2c `drain` subcommand missing; MERGE_HEAD present must not push and leave requests pending"]
 fn sm2c_merge_head_no_push_pending() {
     let e = Env::new();
     e.commit_ahead();
     let head = e.main_sha();
-    std::fs::write(e.sb.repo.join(".git").join("MERGE_HEAD"), format!("{head}\n")).unwrap();
+    std::fs::write(
+        e.sb.repo.join(".git").join("MERGE_HEAD"),
+        format!("{head}\n"),
+    )
+    .unwrap();
     let ids = e.three_push_requests();
     let before = e.push_count();
     let o = e.sb.sm(&["drain"], "A", NOW + 1);
@@ -287,14 +291,17 @@ fn sm2c_merge_head_no_push_pending() {
 }
 
 #[test]
-#[ignore = "RED(orch-sm): SM2d `drain` subcommand missing; non-master drain must refuse with non-zero and not push"]
 fn sm2d_member_drain_refused() {
     let e = Env::new();
     e.commit_ahead();
     let ids = e.three_push_requests();
     let before = e.push_count();
     let o = e.sb.sm(&["drain"], "B", NOW + 1);
-    assert_eq!(o.code, 1, "member drain must exit 1 (refused): {}", o.stderr);
+    assert_eq!(
+        o.code, 1,
+        "member drain must exit 1 (refused): {}",
+        o.stderr
+    );
     assert!(
         !o.stderr.contains("usage") && !o.stderr.contains("不明"),
         "must be a role refusal, not a usage error: {}",
@@ -306,7 +313,6 @@ fn sm2d_member_drain_refused() {
 }
 
 #[test]
-#[ignore = "RED(orch-sm): SM2e `drain` subcommand missing; unreadable state must fail closed (exit 2, no push)"]
 fn sm2e_unreadable_state_fail_closed() {
     let e = Env::new();
     e.commit_ahead();
@@ -335,7 +341,6 @@ fn sm2e_unreadable_state_fail_closed() {
 // ---------------------------------------------------------------- SM3
 
 #[test]
-#[ignore = "RED(orch-sm): SM3 hooks.json must register the drain hook under Stop and/or PostToolUse"]
 fn sm3_hooks_json_registers_drain() {
     let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("hooks/hooks.json");
     let v: Value = serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap();
@@ -357,7 +362,6 @@ fn sm3_hooks_json_registers_drain() {
 }
 
 #[test]
-#[ignore = "RED(orch-sm): SM3 `hook drain` missing; as master with pending requests it must drain (one push)"]
 fn sm3_hook_as_master_drains() {
     let e = Env::new();
     e.commit_ahead();
@@ -371,7 +375,6 @@ fn sm3_hook_as_master_drains() {
 }
 
 #[test]
-#[ignore = "RED(orch-sm): SM3 `hook drain` missing; as member it must exit 0 and do nothing"]
 fn sm3_hook_as_member_does_nothing() {
     let e = Env::new();
     e.commit_ahead();
@@ -395,7 +398,11 @@ fn rollout_script(e: &Env) -> (PathBuf, PathBuf) {
     let root = e.sb.tmp.path().canonicalize().unwrap();
     let script = root.join("fake-rollout.sh");
     let log = root.join("rollouts.log");
-    std::fs::write(&script, format!("#!/bin/sh\necho run >> {}\n", log.display())).unwrap();
+    std::fs::write(
+        &script,
+        format!("#!/bin/sh\necho run >> {}\n", log.display()),
+    )
+    .unwrap();
     std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
     (script, log)
 }
@@ -417,7 +424,6 @@ fn runs(log: &Path) -> usize {
 }
 
 #[test]
-#[ignore = "RED(orch-sm): SM4 `drain` missing; 3 pending rollout requests must run the rollout command exactly once"]
 fn sm4_three_rollouts_run_once() {
     let e = Env::new();
     let (script, log) = rollout_script(&e);
@@ -433,14 +439,17 @@ fn sm4_three_rollouts_run_once() {
 }
 
 #[test]
-#[ignore = "RED(orch-sm): SM4 `drain` missing; member drain must not run the rollout command"]
 fn sm4_member_never_rolls_out() {
     let e = Env::new();
     let (script, log) = rollout_script(&e);
     let ids = vec![e.request("B", "rollout", "scripts/rollout-plugins.sh")];
     let o = drain_with_rollout(&e, "B", &script, NOW + 1);
     assert_eq!(o.code, 1, "member drain must exit 1: {}", o.stderr);
-    assert!(!o.stderr.contains("usage"), "role refusal expected: {}", o.stderr);
+    assert!(
+        !o.stderr.contains("usage"),
+        "role refusal expected: {}",
+        o.stderr
+    );
     assert_eq!(runs(&log), 0, "rollout must not run for a member");
     assert!(all(&e.statuses(&ids, NOW + 2), "pending"));
 }
@@ -448,7 +457,6 @@ fn sm4_member_never_rolls_out() {
 // ---------------------------------------------------------------- SM5
 
 #[test]
-#[ignore = "RED(orch-sm): SM5 `drain` missing; after master heartbeat expiry the promoted oldest live member drains the old master's queue"]
 fn sm5_failover_promoted_member_drains() {
     let e = Env::new();
     e.commit_ahead();
@@ -462,7 +470,11 @@ fn sm5_failover_promoted_member_drains() {
     let later = T0 + 100;
     let before = e.push_count();
     let o = e.sb.sm(&["drain"], "B", later);
-    assert_eq!(o.code, 0, "promoted B must drain: {} {}", o.stderr, o.stdout);
+    assert_eq!(
+        o.code, 0,
+        "promoted B must drain: {} {}",
+        o.stderr, o.stdout
+    );
     let st = e.sb.status("B", later + 1);
     assert_eq!(st["master"]["session"], "B", "B must be master: {st}");
     assert_eq!(e.push_count() - before, 1, "exactly one push");

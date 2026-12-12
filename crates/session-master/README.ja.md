@@ -1,8 +1,8 @@
 # session-master
 
 同じ git repo で複数の Claude Code セッションが動くとき、**1 つを master に定め、他を member にする**
-プラグイン。push・rollout（`scripts/rollout-plugins.sh`）・main への merge・relay の裁定は master
-だけが行い、member の依頼は master の queue に積まれて直列に処理される。member 同士の relay
+プラグイン。push・rollout（`scripts/rollout-plugins.sh`）・relay の裁定は master
+だけが行い（main への merge は member にも許す。裁定 2026-12-12「merge は許し、push だけ master」）、member の依頼は master の queue に積まれて直列に処理される。member 同士の relay
 （SendMessage）は禁止する。
 
 ## 設計
@@ -23,8 +23,8 @@
   heredoc の data は実行コードとして扱わない。wrapper（前置代入・env・command・exec・builtin・
   nohup・nice・time・timeout・sudo・xargs）を剥がし、`$(...)`・バッククォート・プロセス置換・
   `sh -c`・`eval`・shell に渡る heredoc・関数本体・複合コマンドを再帰で読む（深さ上限 8）。
-  main への merge は対象 worktree の `HEAD` が `SESSION_MASTER_MAIN_BRANCHES`（既定 `main`）の
-  ブランチを指すときだけ。`condukt worktree merge` / `gh pr merge` は常に merge 扱い。
+  `git merge` と `condukt worktree merge` は member にも許す（2026-12-12 裁定。HEAD の位置・cd・
+  `--git-dir` に依らず判定対象外）。`gh pr merge` 等の GitHub 側 merge は従来どおり master 専用。
   `git send-pack` / `git http-push` は push 扱い、`ssh host <command>` のリモートコマンドも再帰で読む。
   git の subcommand 位置が非 literal（`git $X`・`git "$@"`）なら、文字列に push 等が無くても判定不能。
   0.1.4 から、判定不能は**本文に push 等の文字列があるかどうかに依存しない**。command 名・
@@ -32,7 +32,7 @@
   （変数・置換・glob）なら判定不能。git の未知の subcommand（alias の可能性）・`-c alias.*` も
   判定不能。shell は sh/bash/zsh/dash/ksh/mksh/fish/csh/tcsh/ash を扱い、`sh < file` の
   stdin script も名前で判定する。`--git-dir` / `GIT_DIR=` を伴う HEAD を動かす git 操作は
-  その git dir の `HEAD` で判定する。main を動かす操作として merge/pull/reset/cherry-pick/
+  その git dir の `HEAD` で判定する。main を動かす操作として pull/reset/cherry-pick/
   revert/rebase/am（HEAD が main のとき）、`fetch <src>:main`、`update-ref refs/heads/main`、
   `branch -f/-m/-d main` を merge 扱いにする。
   未知のプログラムは、引数に git/gh/condukt/ssh/eval/shell/`session-master`/`rollout-plugins`
@@ -73,6 +73,8 @@ additionalContext に「役割を判定できない（判定不能）。master �
 | SessionStart | `session-master hook session-start` | register。役割・master・（master なら）queue 件数を additionalContext に出す |
 | UserPromptSubmit | `session-master hook prompt` | heartbeat。昇格/降格の明示、member には未配達 results（配達済みにする）、master には件数と先頭 item |
 | PreToolUse (`Bash\|SendMessage`) | `session-master gate` | §設計の判定。呼ばれるたびに heartbeat |
+| PostToolUse (`Bash`) | `session-master hook drain` | master なら pending の push/rollout を drain（後述）。member は何もしない |
+| Stop | `session-master hook drain` | 同上（Stop 時にも取りこぼしを drain） |
 | Stop | `session-master hook stop` | heartbeat。block しない。master で queue が残れば systemMessage |
 | SessionEnd | `session-master hook session-end` | leave（master なら最古 live member に即交代） |
 
@@ -81,12 +83,33 @@ panic barrier: PreToolUse は `harness_core::hook::run_pretooluse_guarded`、Sto
 session-start / prompt / session-end は `catch_unwind` で包み、panic は stderr + exit 1。
 `run_hook` はどこにも使わない。
 
+## drain（master の自動処理・coalescing）
+
+member の push / rollout 依頼は queue に積まれるだけでは誰も処理しないため、master が
+`session-master drain`（CLI）または `hook drain`（PostToolUse(Bash) / Stop）で処理する。
+
+- **push は coalesce**: pending の `push` が N 件あっても、main tree（repo root の checkout、
+  main 系 branch）が clean（tracked の変更なし、MERGE_HEAD / CHERRY_PICK_HEAD / REVERT_HEAD /
+  rebase 途中なし）なら `git push origin <main>` を**1 回**だけ実行し、N 件すべてを done にする。
+  `main == origin/main` なら push せず「nothing to push」で done。dirty / MERGE_HEAD なら
+  push せず pending のまま（exit 0、deferred）。判定不能（git 失敗・state が読めない）は
+  push しない（exit 2）。push の失敗・timeout は `failed` として結果に残る。
+- **rollout も coalesce**: pending の `rollout` N 件に対し `SESSION_MASTER_ROLLOUT_CMD`
+  （未設定なら main tree の `scripts/rollout-plugins.sh`、cwd は main tree）を**1 回**実行。
+  push と同じ clean 条件を要求し、`rollout.lock`（flock）で複数 drain の同時 rollout を防ぐ。
+- **hook は timeout しない**: push は 40 秒上限で同期実行、rollout は切り離した background
+  プロセス（`drain --rollout-only`）で実行する。CLI の `drain` は両方を同期実行する。
+  `drain.lock` で push の二重実行も防ぐ（取れなければ skip、次回に回る）。
+- **member の drain は拒否**（exit 1、副作用なし）。master が落ちても、選出で昇格した member が
+  次の drain で旧 master の pending を処理する（failover）。
+- 各依頼の結果は item の `outcome` / `result` に記録され、依頼元は `results` / 次の prompt で受け取る。
+
 ## CLI
 
 `register [--name N]` / `heartbeat` / `leave` / `name <NAME>` / `role` / `status` /
 `request --kind push|rollout|merge|relay|other --command C [--note T]` / `next` /
-`complete <ID> --outcome ok|failed [--result T]` / `results [--ack]` / `gate` /
-`hook session-start|prompt|stop|session-end` / `--version`。
+`complete <ID> --outcome ok|failed [--result T]` / `results [--ack]` / `drain [--rollout-only]` / `gate` /
+`hook session-start|prompt|stop|drain|session-end` / `--version`。
 `--session` 省略時は `CLAUDE_CODE_SESSION_ID`、`--cwd` 省略時はカレント。
 exit: 0 = ok（role は master）、1 = 拒否（member / in_progress でない。role は member）、
 2 = 判定不能（stderr に理由）または usage error。

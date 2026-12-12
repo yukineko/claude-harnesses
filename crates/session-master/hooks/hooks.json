@@ -22,9 +22,18 @@
         ]
       }
     ],
+    "PostToolUse": [
+      {
+        "matcher": "Bash",
+        "hooks": [
+          { "type": "command", "command": "${CLAUDE_PLUGIN_ROOT}/bin/session-master hook drain", "timeout": 60 }
+        ]
+      }
+    ],
     "Stop": [
       {
         "hooks": [
+          { "type": "command", "command": "${CLAUDE_PLUGIN_ROOT}/bin/session-master hook drain", "timeout": 60 },
           { "type": "command", "command": "${CLAUDE_PLUGIN_ROOT}/bin/session-master hook stop", "timeout": 10 }
         ]
       }

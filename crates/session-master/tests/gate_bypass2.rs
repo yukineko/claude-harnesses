@@ -91,8 +91,10 @@ fn p5_glob_rollout_denied() {
 fn p6_git_dir_to_main_from_feature_worktree_denied() {
     let mut bad = Vec::new();
     for tmpl in [
-        "git --git-dir=MAIN/.git merge x",
-        "GIT_DIR=MAIN/.git git merge x",
+        // Ruling 2026-12-12: `merge` is allowed to members, so this probe uses
+        // `reset --hard` (still moves main: master-only).
+        "git --git-dir=MAIN/.git reset --hard x",
+        "GIT_DIR=MAIN/.git git reset --hard x",
     ] {
         let sb = Sandbox::new();
         sb.master_and_member();

@@ -978,11 +978,23 @@ fn profile(set: &[Writable]) -> Determination<String> {
 
 /// The sandbox-exec binary to run. Tests may point it elsewhere through
 /// [`seam`]; a release build has no override (spec R8).
+///
+/// Second override, `FDE_TEST_SANDBOX_EXEC`: test feature only
+/// (`test-grant-dir`); it bypasses confinement for the nested CMD. When set
+/// and non-empty its value is the sandbox-exec program for both the preflight
+/// and the CMD, so integration tests can run nested inside an outer
+/// `fde evidence` sandbox. The default build has no such code path.
 #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 fn sandbox_exec_path() -> PathBuf {
     #[cfg(test)]
     if let Some(p) = seam::SANDBOX_EXEC.with(|c| c.borrow().clone()) {
         return p;
+    }
+    #[cfg(feature = "test-grant-dir")]
+    if let Some(p) = std::env::var_os("FDE_TEST_SANDBOX_EXEC") {
+        if !p.is_empty() {
+            return PathBuf::from(p);
+        }
     }
     PathBuf::from(SANDBOX_EXEC)
 }

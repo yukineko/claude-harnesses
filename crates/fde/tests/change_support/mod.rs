@@ -36,6 +36,21 @@ use crate::common::{
     TempRepo,
 };
 
+/// Pass-through stand-in for sandbox-exec (`shift 2; exec "$@"`) so that
+/// `fde evidence` runs nested inside an outer sandbox. Test feature only.
+fn passthrough_sandbox_exec() -> &'static Path {
+    use std::os::unix::fs::PermissionsExt;
+    static P: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
+    P.get_or_init(|| {
+        let dir = std::env::temp_dir().join(format!("fde-passthru-{}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        let exe = dir.join("sandbox-exec");
+        fs::write(&exe, "#!/bin/sh\nshift 2\nexec \"$@\"\n").unwrap();
+        fs::set_permissions(&exe, fs::Permissions::from_mode(0o755)).unwrap();
+        exe
+    })
+}
+
 /// fde-delegate-all R8/R10: `fde report` / `deliver` record the review entry
 /// through `overwatch`; every call of this fixture gets a stand-in on PATH that
 /// answers `{"recorded":true}` (the recording itself is asserted in
@@ -345,6 +360,17 @@ impl Ch {
     }
 
     pub fn fde(&self, args: &[&str]) -> Output {
+        if args.first() == Some(&"evidence") {
+            return run_fde_with_env(
+                &self.root,
+                &self.state,
+                args,
+                &[
+                    ("PATH", Path::new(fake_overwatch_path())),
+                    ("FDE_TEST_SANDBOX_EXEC", passthrough_sandbox_exec()),
+                ],
+            );
+        }
         run_fde_with_env(
             &self.root,
             &self.state,

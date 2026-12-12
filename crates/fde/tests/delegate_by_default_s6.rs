@@ -62,8 +62,8 @@ use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 
 use common::{
-    code, git, parse_resolved, pretooluse_payload, run_fde, run_gate, show, snapshot_files,
-    spec_toml, stderr, stdout, TempPlace, TempRepo,
+    code, git, parse_resolved, pretooluse_payload, run_fde, run_fde_with_env, run_gate, show,
+    snapshot_files, spec_toml, stderr, stdout, TempPlace, TempRepo,
 };
 
 const ACCEPT: &str = "同意する";
@@ -92,6 +92,20 @@ basis = \"unknown\"
 reversible = false
 blocking = true
 ";
+
+/// Pass-through stand-in for sandbox-exec (`shift 2; exec "$@"`) so that
+/// `fde evidence` runs nested inside an outer sandbox. Test feature only.
+fn passthrough_sandbox_exec() -> &'static Path {
+    static P: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
+    P.get_or_init(|| {
+        let dir = std::env::temp_dir().join(format!("fde-passthru-{}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        let exe = dir.join("sandbox-exec");
+        fs::write(&exe, "#!/bin/sh\nshift 2\nexec \"$@\"\n").unwrap();
+        fs::set_permissions(&exe, fs::Permissions::from_mode(0o755)).unwrap();
+        exe
+    })
+}
 
 struct Fx {
     _main: TempRepo,
@@ -175,6 +189,14 @@ impl Fx {
     }
 
     fn fde(&self, args: &[&str]) -> Output {
+        if args.first() == Some(&"evidence") {
+            return run_fde_with_env(
+                &self.wt,
+                &self.state.path,
+                args,
+                &[("FDE_TEST_SANDBOX_EXEC", passthrough_sandbox_exec())],
+            );
+        }
         run_fde(&self.wt, &self.state.path, args)
     }
 

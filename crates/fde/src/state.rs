@@ -123,3 +123,176 @@ pub fn remove_if_present(path: &Path) -> Determination<()> {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    // R2: the read-modify-write of a state file is serialized by
+    // `locked_update(lock_path, bound, closure)`; the closure returns a
+    // `Determination<T>` and the helper returns that same `Determination<T>`
+    // (or `Undetermined` when the lock is not taken within `bound`).
+
+    use super::*;
+    use std::sync::atomic::{AtomicBool, Ordering};
+    use std::sync::{Arc, Barrier};
+    use std::time::{Duration, Instant};
+
+    const THREADS: usize = 8;
+
+    fn rmw_append(data: &Path, id: usize) -> Determination<()> {
+        let mut list: Vec<usize> = match read_json::<Vec<usize>>(data) {
+            Determination::Known(Some(l)) => l,
+            Determination::Known(None) => Vec::new(),
+            Determination::Undetermined(why) => {
+                return Determination::undetermined(why.as_str().to_string())
+            }
+        };
+        std::thread::sleep(Duration::from_millis(50));
+        list.push(id);
+        write_json_atomic(data, &list)
+    }
+
+    /// All 8 ids present exactly once; an unparsable or partial file is "no".
+    fn all_ids_survive(data: &Path) -> bool {
+        match read_json::<Vec<usize>>(data) {
+            Determination::Known(Some(mut l)) => {
+                l.sort_unstable();
+                l == (0..THREADS).collect::<Vec<_>>()
+            }
+            _ => false,
+        }
+    }
+
+    fn run_bare(data: &Path) {
+        let barrier = Arc::new(Barrier::new(THREADS));
+        let handles: Vec<_> = (0..THREADS)
+            .map(|i| {
+                let b = barrier.clone();
+                let d = data.to_path_buf();
+                std::thread::spawn(move || {
+                    b.wait();
+                    // The write result is deliberately not asserted: a lost
+                    // update, an Undetermined write and a torn file all count
+                    // as "not all 8 ids survive".
+                    let _ = rmw_append(&d, i);
+                })
+            })
+            .collect();
+        for h in handles {
+            let _ = h.join();
+        }
+    }
+
+    #[test]
+    fn locked_update_serializes_eight_overlapping_writers() {
+        let dir = tempfile::tempdir().unwrap();
+        let data = dir.path().join("list.json");
+        let lock = dir.path().join("list.lock");
+        assert!(matches!(
+            write_json_atomic(&data, &Vec::<usize>::new()),
+            Determination::Known(())
+        ));
+
+        let barrier = Arc::new(Barrier::new(THREADS));
+        let handles: Vec<_> = (0..THREADS)
+            .map(|i| {
+                let b = barrier.clone();
+                let d = data.clone();
+                let l = lock.clone();
+                std::thread::spawn(move || {
+                    b.wait();
+                    locked_update(&l, Duration::from_secs(30), || rmw_append(&d, i))
+                })
+            })
+            .collect();
+        for h in handles {
+            match h.join().expect("worker must not panic") {
+                Determination::Known(()) => {}
+                Determination::Undetermined(why) => {
+                    panic!(
+                        "locked_update must wait its turn, got Undetermined: {}",
+                        why.as_str()
+                    )
+                }
+            }
+        }
+        assert!(
+            all_ids_survive(&data),
+            "every id must be present exactly once under the lock: {}",
+            std::fs::read_to_string(&data).unwrap_or_default()
+        );
+    }
+
+    #[test]
+    fn locked_update_baseline_bare_closure_loses_updates() {
+        // The same closure with no helper: the overlap is real, so at least
+        // one of 5 attempts must end with NOT all 8 ids present. Without this
+        // the passing test above would be vacuous.
+        let mut lost_once = false;
+        for _ in 0..5 {
+            let dir = tempfile::tempdir().unwrap();
+            let data = dir.path().join("list.json");
+            assert!(matches!(
+                write_json_atomic(&data, &Vec::<usize>::new()),
+                Determination::Known(())
+            ));
+            run_bare(&data);
+            if !all_ids_survive(&data) {
+                lost_once = true;
+                break;
+            }
+        }
+        assert!(
+            lost_once,
+            "8 overlapping bare read-modify-writes must lose an update in at least 1 of 5 attempts"
+        );
+    }
+
+    #[test]
+    fn locked_update_bounded_wait_is_undetermined_and_changes_nothing() {
+        let dir = tempfile::tempdir().unwrap();
+        let data = dir.path().join("list.json");
+        let lock = dir.path().join("list.lock");
+        assert!(matches!(
+            write_json_atomic(&data, &vec![7usize]),
+            Determination::Known(())
+        ));
+        let before = std::fs::read(&data).unwrap();
+
+        let holder = std::fs::OpenOptions::new()
+            .create(true)
+            .write(true)
+            .truncate(false)
+            .open(&lock)
+            .unwrap();
+        holder.lock().expect("the test takes the lock first");
+
+        let called = Arc::new(AtomicBool::new(false));
+        let c = called.clone();
+        let d = data.clone();
+        let t0 = Instant::now();
+        let got = locked_update(&lock, Duration::from_millis(200), move || {
+            c.store(true, Ordering::SeqCst);
+            rmw_append(&d, 99)
+        });
+        let elapsed = t0.elapsed();
+
+        assert!(
+            matches!(got, Determination::Undetermined(_)),
+            "a lock not taken within the bound must be Undetermined"
+        );
+        assert!(
+            elapsed < Duration::from_secs(5),
+            "bound must be honoured: {elapsed:?}"
+        );
+        assert!(
+            !called.load(Ordering::SeqCst),
+            "the closure must not run without the lock"
+        );
+        assert_eq!(
+            std::fs::read(&data).unwrap(),
+            before,
+            "data file must be unchanged"
+        );
+        drop(holder);
+    }
+}

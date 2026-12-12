@@ -302,3 +302,99 @@ pub fn reset_on_success(state_dir: &Path, key: &str, req: &str) {
         );
     }
 }
+
+#[cfg(test)]
+mod tests {
+    // R2: the streak file is read-modify-written under `classify-streak.lock`
+    // (the same helper as the evidence ledger, its own lock file).
+
+    use super::*;
+    use std::sync::{Arc, Barrier};
+
+    fn found() -> Found {
+        Found {
+            class: "impl",
+            pattern_id: "p-concurrent",
+            matched_line: "assertion failed".to_string(),
+            revise_target: None,
+        }
+    }
+
+    fn streak_json(state: &Path, key: &str) -> serde_json::Value {
+        let p = counter_path(state, key);
+        let text = std::fs::read_to_string(&p)
+            .unwrap_or_else(|e| panic!("streak file {} unreadable: {e}", p.display()));
+        serde_json::from_str(&text)
+            .unwrap_or_else(|e| panic!("streak file is not valid JSON ({e}): {text}"))
+    }
+
+    #[test]
+    fn concurrent_record_signature_never_tears_the_streak_file() {
+        for round in 0..20 {
+            let dir = tempfile::tempdir().unwrap();
+            let state = dir.path().to_path_buf();
+            let key = format!("key-{round}");
+            std::fs::create_dir_all(state::target_dir(&state, &key)).unwrap();
+            let barrier = Arc::new(Barrier::new(2));
+            let handles: Vec<_> = ["R1", "R2"]
+                .iter()
+                .map(|req| {
+                    let (b, s, k) = (barrier.clone(), state.clone(), key.clone());
+                    let req = req.to_string();
+                    std::thread::spawn(move || {
+                        b.wait();
+                        let got = record_signature(&s, &k, "epoch-1", &req, &found(), 1);
+                        (req, got)
+                    })
+                })
+                .collect();
+            let mut counts = Vec::new();
+            for h in handles {
+                let (req, got) = h.join().expect("recorder must not panic");
+                match got {
+                    Determination::Known(n) => counts.push((req, n)),
+                    Determination::Undetermined(why) => panic!(
+                        "round {round}: {req} must not be Undetermined by a torn file: {}",
+                        why.as_str()
+                    ),
+                }
+            }
+            let v = streak_json(&state, &key);
+            // The Streak schema: exactly these keys (deny_unknown_fields).
+            let _: Streak = serde_json::from_value(v.clone())
+                .unwrap_or_else(|e| panic!("round {round}: not the Streak schema ({e}): {v}"));
+            let file_req = v["req"].as_str().unwrap().to_string();
+            let file_count = v["count"].as_u64().unwrap();
+            let (_, reported) = counts
+                .iter()
+                .find(|(r, _)| *r == file_req)
+                .unwrap_or_else(|| panic!("round {round}: file req {file_req} was not recorded"));
+            assert_eq!(
+                u64::from(*reported),
+                file_count,
+                "round {round}: the call that wrote the file must report the count it wrote"
+            );
+        }
+    }
+
+    #[test]
+    fn concurrent_reset_on_success_with_an_untakeable_lock_warns_and_returns() {
+        let dir = tempfile::tempdir().unwrap();
+        let state = dir.path().to_path_buf();
+        let key = "key-lockless";
+        let tdir = state::target_dir(&state, key);
+        std::fs::create_dir_all(&tdir).unwrap();
+        assert!(matches!(
+            record_signature(&state, key, "epoch-1", "R1", &found(), 1),
+            Determination::Known(1)
+        ));
+        // A directory where the lock file must be: it cannot be opened as a
+        // lock, so the reset cannot take the lock and must fall to the warn
+        // path (no panic, no removal of the streak, the caller carries on).
+        std::fs::create_dir_all(tdir.join("classify-streak.lock")).unwrap();
+        reset_on_success(&state, key, "R1");
+        let v = streak_json(&state, key);
+        assert_eq!(v["req"], "R1");
+        assert_eq!(v["count"], 1, "an untaken lock must not alter the streak");
+    }
+}

@@ -13,6 +13,8 @@
 //!
 //! これは GATE クレートの欠陥の RED 再現であり、修正は含まない。
 
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+
 use parallelguard::ledger::{Acquire, Admit, Ledger};
 use std::fs::{self, File};
 use std::path::Path;

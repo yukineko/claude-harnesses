@@ -1,0 +1,36 @@
+# askroute vocabulary (A1 ruling, 2026-12-12: minimal fixed vocabulary, held as DATA).
+#
+# This file is the ONLY place wording lives. The detector (src/detect.rs) is
+# structural: it excludes fenced code, blockquote lines, inline code and
+# 「」/『』 quotes first, then asks the questions below of what is left.
+# A false positive is a bug: fix it with a RED test and an edit here (or in the
+# structural rules), never by hand-waving.
+
+# A line that ends with one of these (after `trailing_ignored` is trimmed) and
+# is the last prose line (or is followed only by list items) is a pending
+# question. A question mark in the middle of a line that goes on to answer it
+# (「なぜ落ちたか？ 原因は X でした。」) does not count.
+question_marks = ["？", "?"]
+
+# Characters ignored at the end of a line before looking for a question mark.
+trailing_ignored = "*_)） \t"
+
+# A markdown heading (a line starting with `#`) containing one of these asks
+# the human for a decision, even without a question mark. The section body
+# decides: a body that is exactly a none marker (see below) is "nothing to decide";
+# anything else, including an EMPTY body (cannot tell), is pending.
+decision_heading_terms = [
+  "決めてほしいこと",
+  "決めてほしい点",
+  "判断してほしいこと",
+  "確認してほしいこと",
+  "decision needed",
+]
+
+# A decision-request section is "nothing to decide" only when the WHOLE
+# fragment (heading tail after the term, or the body's first clause cut at an
+# opening parenthesis or 。) equals one of these, optionally preceded by one
+# of `none_qualifiers`. A fragment that merely ENDS with one of them
+# ("A 案を標準と見なし、…") is not a none: it stays pending.
+none_markers = ["なし", "無し", "ありません", "none"]
+none_qualifiers = ["特に", "該当", "現時点で", "今回は"]

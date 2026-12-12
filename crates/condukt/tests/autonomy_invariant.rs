@@ -6,12 +6,13 @@
 //! Ground truth (established in the condukt SKILL Phase 3 work and restated
 //! verbatim in `crates/flow/skills/flow/SKILL.md`):
 //!
-//!   When autonomy is ON, self-driving proceeds WITHOUT confirmation EXCEPT the
-//!   sanctioned stops that remain even when `autonomous = true`:
-//!     (a) a condukt **worker blocked** (genuinely stuck),
-//!     (b) **pivot** (a genuine strategic judgment), and
-//!     (c) the judgment framings — merge-conflict pick-a-side (`--conflict`) and
-//!         an untestable decision (`--untestable`, CLAUDE.md §2).
+//!   When autonomy is ON, self-driving proceeds WITHOUT confirmation. Per the
+//!   2026-11-21 flow ruling (re-anchored by user ruling 2026-12-12) the ONLY
+//!   stop reason in `/flow` is the deterministic circuit breaker
+//!   (`condukt circuit check`); a condukt **worker blocked** and **pivot** never
+//!   stop the loop (re-inject; if unresolved, `backlog fail` with a reason and
+//!   move on). The judgment framings (`--conflict`, `--untestable`,
+//!   CLAUDE.md §2) are routed through `policy answer` and are not loop stops.
 //!   `--dry-run` stops are invariant regardless of autonomy.
 //!
 //! REVISED 2026-08-07 by explicit user directive. The **deploy/push GATED
@@ -401,9 +402,11 @@ fn policy_answer_approval_self_answers_when_autonomous() {
 
 #[test]
 fn policy_answer_approval_is_inert_when_not_autonomous() {
-    // A non-autonomous run keeps every consent prompt. This condition lives in
-    // the BINARY, so a skill cannot lose its prompt by forgetting to check
-    // autonomy first.
+    // `policy answer --approval` stays escalate outside autonomous mode. This
+    // condition lives in the BINARY, so a skill cannot lose its prompt by
+    // forgetting to check autonomy first. (Phase 3 plan consent is separate:
+    // `condukt policy agree` resolves it independent of autonomy, per user
+    // ruling 2026-12-12 A5; this test concerns only `policy answer`.)
     let tmp = tempfile::tempdir().unwrap();
     let (code, out) = run_policy_answer_approval(
         tmp.path(),
@@ -493,7 +496,10 @@ fn policy_answer_conflict_beats_approval() {
 ///             `answer` subcommand yields clap exit 2) — re-emits the prompt.
 ///             Under `condukt state autonomy-check` exit 1 (non-autonomous) it
 ///             fires as before. Invariant-compatible: routine gates auto-answer,
-///             genuine-judgment ones escalate.
+///             genuine-judgment ones escalate. (The condukt Phase 3 plan consent
+///             is the exception: it is first offered to `condukt policy agree`,
+///             which resolves it in any mode when every action routes to
+///             Proceed; only its exit 2 / exit 3 reach the AskUserQuestion.)
 ///   ESCALATE = a gate deliberately routed to the `escalate` verdict (low
 ///             confidence / higher risk) so it re-Asks even under autonomy — the
 ///             retained 質疑 channel (e.g. flow `pivot`).
@@ -686,9 +692,28 @@ fn policy_answer_conflict_beats_approval() {
 const ASK_ALLOWLIST: &[(&str, usize)] = &[
     ("compass/skills/compass/SKILL.md", 3),
     ("condukt/skills/condukt/SKILL.md", 25),
-    // 81c41b1b: spec ratification is human-only (user ruling 2026-11-03); escalate, never auto.
-    ("fde/skills/fde/SKILL.md", 4),
-    ("flow/skills/flow/SKILL.md", 15),
+    // fde: 4 -> 11, re-audited with count_asks (lines containing the tool name) per the
+    // S6 ruling 2026-12-11 (delegated ratify; human only for `ratify = "human"` targets
+    // and the final confirmation). Per line of crates/fde/skills/fde/SKILL.md:
+    //   L3   PROSE  front-matter `description` naming the ratify / 「同意する」 prompts.
+    //   L5   HDR    `allowed-tools:` declares the tool, not a prompt.
+    //   L44  GATE   permission to register (`fde begin`): genuine permission gate.
+    //   L69  PROSE  states that asking mid-way is permitted; not itself a prompt.
+    //   L154 GATE   `fde forget` with evidence and no 最終確認:済 / other project
+    //               (irreversible deletion; marker [fde-forget]).
+    //   L162 GATE   ratify of `ratify = "human"` targets (human-only by S6).
+    //   L167 GATE   per-item (each requirement/assumption id) ratify.
+    //   L224 GATE   irreversible / external-spec / undeterminable judgment only.
+    //   L370 GATE   final confirmation [fde-accept] (delegated targets; merge/push after).
+    //   L374 PROSE  mechanical conditions under which the [fde-accept] answer is recorded.
+    //   L409 GATE   forget [fde-forget] (選択肢 削除する / 残す).
+    // 7 GATE + 3 PROSE + 1 HDR = 11; every GATE is a judgment/permission gate that
+    // is human-only or irreversible, none is a routine approval an autonomous loop skips.
+    ("fde/skills/fde/SKILL.md", 11),
+    // 15 -> 14: re-counted 2026-12-12 with count_asks. Remaining lines: HDR (L5), prose/fallback
+    // mentions, the lock gate (L179), the non-autonomous pivot ask (L591). The removed line was
+    // NOT individually identified (flow 2026-11-21 circuit-breaker-only ruling).
+    ("flow/skills/flow/SKILL.md", 14),
     ("hypothesis/skills/add/SKILL.md", 1),
     // ce76ce72: five per-command HOTL gates consolidated into one prohibition
     // covering the same five commands (pause/resume/reassign/reap/end).
@@ -822,16 +847,30 @@ fn invariant_prose_anchors_are_present() {
         );
     }
 
-    // (ii) flow states the residual-stops invariant verbatim: worker-blocked and
-    // pivot survive autonomy as judgment requests.
+    // (ii) flow states the 2026-11-21 stop ruling (user ruling 2026-12-12 rewrote
+    // this anchor): under autonomy ONLY the circuit breaker stops; worker blocked
+    // and pivot never stop (re-inject; unresolved -> `backlog fail` with a reason
+    // and move on).
     let flow = read("flow/skills/flow/SKILL.md");
     assert!(
-        flow.contains("worker blocked"),
-        "flow SKILL must name the (a) worker-blocked residual stop"
+        flow.contains("唯一の停止理由は、決定論の循環ブレーカー `condukt circuit check`"),
+        "flow SKILL must state the circuit breaker is the ONLY stop reason"
     );
     assert!(
-        flow.contains("pivot"),
-        "flow SKILL must name the (b) pivot residual stop (a genuine judgment)"
+        flow.contains(
+            "worker の blocked・spec-gap の divert・pivot 兆候・merge conflict・測れない決定・charter の彫り直しは、どれもループを止めない"
+        ),
+        "flow SKILL must state worker blocked / pivot never stop the loop"
+    );
+    assert!(
+        flow.contains("worker の blocked、spec-gap の divert、pivot 兆候、merge conflict、測れない決定、charter の彫り直しが終わらないこと。どれも止めない"),
+        "flow SKILL stop-conditions section must repeat that blocked/pivot do not stop"
+    );
+    assert!(
+        flow.lines().any(|l| l.contains("worker が blocked")
+            && l.contains("再投入")
+            && l.contains("`backlog fail` に理由付きで残し次へ")),
+        "flow SKILL worker-blocked row must re-inject, then `backlog fail` with a reason and move on"
     );
     // The deploy/push GATED approval MOVED from a residual stop to a pre-granted
     // permission (2026-08-07). flow must still name it — silently dropping the
@@ -867,9 +906,11 @@ fn invariant_prose_anchors_are_present() {
         condukt.contains("gated") && condukt.contains("deploy"),
         "condukt SKILL must keep the deploy/gated approval carve-out"
     );
-    // Phase 3 consent is a permission approval and must carry the framing flag;
-    // if this string vanishes the skill has silently gone back to prompting (or,
-    // worse, to auto-answering without declaring why).
+    // Phase 3 consent is now resolved by `condukt policy agree` (user ruling
+    // 2026-12-12 A5), which replaced the `policy answer --approval` route; the
+    // SKILL must keep documenting `--approval` (it still frames the other
+    // permission-approval gates and states why Phase 3 no longer uses it), so a
+    // vanished string means the prose drifted away from that contract.
     assert!(
         condukt.contains("--approval"),
         "condukt SKILL must route the Phase 3 consent gate through `--approval`"

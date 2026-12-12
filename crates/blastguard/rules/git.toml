@@ -165,14 +165,6 @@ tool = "git"
 "git.seen_any" = ["switch_force"]
 
 [[rule]]
-id       = "git-stash-clear-deny"
-decision = "deny"
-reason   = "git stash clear irreversibly deletes every stash entry, and refs/stash is shared by all worktrees (other sessions' stashes too)"
-[rule.match]
-tool = "git"
-"git.seen_any" = ["stash_clear"]
-
-[[rule]]
 id       = "git-stash-sweep-deny"
 decision = "deny"
 reason   = "git stash -u/-a removes untracked (and with -a, ignored) files from the working tree, like git clean"

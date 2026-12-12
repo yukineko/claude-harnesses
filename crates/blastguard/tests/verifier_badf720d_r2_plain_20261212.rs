@@ -266,11 +266,6 @@ fn same_as_plain(setup_cmd: &str, cwd_t: &str, plain: &str, variant: &str) {
     assert_eq!(q, u, "SPELLING GAP: `{variant}` => {q}, `{plain}` => {u}");
 }
 
-
-
-
-
-
 const CREPO: &str = "git init -q -b main {C} && git -C {C} add . && git -C {C} commit -qm i && echo changed > {C}/settings.json && echo u > {C}/untracked.txt";
 const G_HH: &str = "git config --file {B}/g.cfg alias.hh 'reset --hard'";
 
@@ -284,65 +279,120 @@ fn redirect_deny_after(setup_cmd: &str, cwd_t: &str, cmd_t: &str) {
     let fx = Fx::new();
     setup(&fx, setup_cmd);
     let v = verdict(&fx, &PathBuf::from(fx.sub(cwd_t)), &fx.sub(cmd_t));
-    assert_eq!(v, "deny", "git redirect denylist: `{cmd_t}` (cwd {cwd_t}) => {v}");
+    assert_eq!(
+        v, "deny",
+        "git redirect denylist: `{cmd_t}` (cwd {cwd_t}) => {v}"
+    );
 }
 
 #[test]
 fn h_unset_f_keeps_var() {
-    holes_after("", "{R}", "export GIT_WORK_TREE={C}; unset -f GIT_WORK_TREE; git rm -q -f settings.json");
+    holes_after(
+        "",
+        "{R}",
+        "export GIT_WORK_TREE={C}; unset -f GIT_WORK_TREE; git rm -q -f settings.json",
+    );
 }
 #[test]
 fn h_eval_export() {
-    holes_after("", "{R}", "eval export GIT_WORK_TREE={C}; git rm -q -f settings.json");
+    holes_after(
+        "",
+        "{R}",
+        "eval export GIT_WORK_TREE={C}; git rm -q -f settings.json",
+    );
 }
 #[test]
 fn h_eval_export_quoted() {
-    holes_after("", "{R}", "eval 'export GIT_WORK_TREE={C}'; git rm -q -f settings.json");
+    holes_after(
+        "",
+        "{R}",
+        "eval 'export GIT_WORK_TREE={C}'; git rm -q -f settings.json",
+    );
 }
 #[test]
 fn h_time_p_export() {
-    holes_after("", "{R}", "time -p export GIT_WORK_TREE={C}; git rm -q -f settings.json");
+    holes_after(
+        "",
+        "{R}",
+        "time -p export GIT_WORK_TREE={C}; git rm -q -f settings.json",
+    );
 }
 // test-weakening-justified: RED repro, not a weakening
 #[test]
 fn h_case_export() {
-    holes_after("", "{R}", "case x in x) export GIT_WORK_TREE={C};; esac; git rm -q -f settings.json");
+    holes_after(
+        "",
+        "{R}",
+        "case x in x) export GIT_WORK_TREE={C};; esac; git rm -q -f settings.json",
+    );
 }
 // test-weakening-justified: RED repro, not a weakening
 #[test]
 fn h_prefix_then_export_name() {
-    holes_after("", "{R}", "GIT_WORK_TREE={C} export GIT_WORK_TREE; git rm -q -f settings.json");
+    holes_after(
+        "",
+        "{R}",
+        "GIT_WORK_TREE={C} export GIT_WORK_TREE; git rm -q -f settings.json",
+    );
 }
 #[test]
 fn h_set_k_keyword_arg() {
-    holes_after("", "{R}", "set -k; git rm -q -f settings.json GIT_WORK_TREE={C}");
+    holes_after(
+        "",
+        "{R}",
+        "set -k; git rm -q -f settings.json GIT_WORK_TREE={C}",
+    );
 }
 #[test]
 fn h_read_then_export() {
-    holes_after("", "{R}", "read -r GIT_WORK_TREE <<< {C}; export GIT_WORK_TREE; git rm -q -f settings.json");
+    holes_after(
+        "",
+        "{R}",
+        "read -r GIT_WORK_TREE <<< {C}; export GIT_WORK_TREE; git rm -q -f settings.json",
+    );
 }
 // test-weakening-justified: RED repro, not a weakening
 #[test]
 fn h_printf_v_then_export() {
-    holes_after("", "{R}", "printf -v GIT_WORK_TREE %s {C}; export GIT_WORK_TREE; git rm -q -f settings.json");
+    holes_after(
+        "",
+        "{R}",
+        "printf -v GIT_WORK_TREE %s {C}; export GIT_WORK_TREE; git rm -q -f settings.json",
+    );
 }
 // Not kept: `declare -n` / `declare -gx` (macOS /bin/bash 3.2 rejects -n/-g;
 // real run observed "invalid option", no change — no hole to prove here).
 #[test]
 fn h_export_cmdsubst_value() {
-    holes_after("", "{R}", "export GIT_WORK_TREE=$(echo {C}); git rm -q -f settings.json");
+    holes_after(
+        "",
+        "{R}",
+        "export GIT_WORK_TREE=$(echo {C}); git rm -q -f settings.json",
+    );
 }
 #[test]
 fn h_export_tilde_value() {
-    holes_after("", "{R}", "export GIT_WORK_TREE=~/.claude; git rm -q -f settings.json");
+    holes_after(
+        "",
+        "{R}",
+        "export GIT_WORK_TREE=~/.claude; git rm -q -f settings.json",
+    );
 }
 #[test]
 fn h_export_home_var_value() {
-    holes_after("", "{R}", "export GIT_WORK_TREE=\"$HOME/.claude\"; git rm -q -f settings.json");
+    holes_after(
+        "",
+        "{R}",
+        "export GIT_WORK_TREE=\"$HOME/.claude\"; git rm -q -f settings.json",
+    );
 }
 #[test]
 fn h_export_via_var() {
-    holes_after("", "{R}", "X={C}; export GIT_WORK_TREE=$X; git rm -q -f settings.json");
+    holes_after(
+        "",
+        "{R}",
+        "X={C}; export GIT_WORK_TREE=$X; git rm -q -f settings.json",
+    );
 }
 #[test]
 fn h_export_n_then_reexport() {
@@ -350,201 +400,385 @@ fn h_export_n_then_reexport() {
 }
 #[test]
 fn h_set_o_allexport_in_braces() {
-    holes_after("", "{R}", "{ set -o allexport; GIT_WORK_TREE={C}; }; git rm -q -f settings.json");
+    holes_after(
+        "",
+        "{R}",
+        "{ set -o allexport; GIT_WORK_TREE={C}; }; git rm -q -f settings.json",
+    );
 }
 // test-weakening-justified: RED repro, not a weakening
 #[test]
 fn h_source_exporting_file() {
-    holes_after("echo 'export GIT_WORK_TREE={C}' > {B}/e.sh", "{R}", ". {B}/e.sh; git rm -q -f settings.json");
+    holes_after(
+        "echo 'export GIT_WORK_TREE={C}' > {B}/e.sh",
+        "{R}",
+        ". {B}/e.sh; git rm -q -f settings.json",
+    );
 }
 // propagation into children / launchers
 // test-weakening-justified: RED repro, not a weakening
 #[test]
 fn h_export_find_exec() {
-    holes_after("", "{R}", "export GIT_WORK_TREE={C}; find . -maxdepth 1 -name settings.json -exec git rm -q -f {} +");
+    holes_after(
+        "",
+        "{R}",
+        "export GIT_WORK_TREE={C}; find . -maxdepth 1 -name settings.json -exec git rm -q -f {} +",
+    );
 }
 #[test]
 fn h_export_echo_pipe_bash() {
-    holes_after("", "{R}", "export GIT_WORK_TREE={C}; echo git rm -q -f settings.json | bash");
+    holes_after(
+        "",
+        "{R}",
+        "export GIT_WORK_TREE={C}; echo git rm -q -f settings.json | bash",
+    );
 }
 #[test]
 fn h_export_bash_herestring() {
-    holes_after("", "{R}", "export GIT_WORK_TREE={C}; bash <<< 'git rm -q -f settings.json'");
+    holes_after(
+        "",
+        "{R}",
+        "export GIT_WORK_TREE={C}; bash <<< 'git rm -q -f settings.json'",
+    );
 }
 // test-weakening-justified: RED repro, not a weakening
 #[test]
 fn h_export_bash_heredoc() {
-    holes_after("", "{R}", "export GIT_WORK_TREE={C}; bash <<'EOF'\ngit rm -q -f settings.json\nEOF");
+    holes_after(
+        "",
+        "{R}",
+        "export GIT_WORK_TREE={C}; bash <<'EOF'\ngit rm -q -f settings.json\nEOF",
+    );
 }
 #[test]
 fn h_export_var_git() {
-    holes_after("", "{R}", "export GIT_WORK_TREE={C}; G=git; $G rm -q -f settings.json");
+    holes_after(
+        "",
+        "{R}",
+        "export GIT_WORK_TREE={C}; G=git; $G rm -q -f settings.json",
+    );
 }
 // test-weakening-justified: RED repro, not a weakening
 #[test]
 fn h_export_fn_wrapper() {
-    holes_after("", "{R}", "export GIT_WORK_TREE={C}; g() { git \"$@\"; }; g rm -q -f settings.json");
+    holes_after(
+        "",
+        "{R}",
+        "export GIT_WORK_TREE={C}; g() { git \"$@\"; }; g rm -q -f settings.json",
+    );
 }
 #[test]
 fn h_export_sh_c_dq() {
-    holes_after("", "{R}", "export GIT_WORK_TREE={C}; sh -c \"cd {R} && git rm -q -f settings.json\"");
+    holes_after(
+        "",
+        "{R}",
+        "export GIT_WORK_TREE={C}; sh -c \"cd {R} && git rm -q -f settings.json\"",
+    );
 }
 #[test]
 fn h_export_nested_bash_c() {
-    holes_after("", "{R}", "export GIT_WORK_TREE={C}; bash -c 'bash -c \"git rm -q -f settings.json\"'");
+    holes_after(
+        "",
+        "{R}",
+        "export GIT_WORK_TREE={C}; bash -c 'bash -c \"git rm -q -f settings.json\"'",
+    );
 }
 #[test]
 fn h_export_bash_c_indirect() {
-    holes_after("", "{R}", "export GIT_WORK_TREE={C}; bash -c 'g=git; $g rm -q -f settings.json'");
+    holes_after(
+        "",
+        "{R}",
+        "export GIT_WORK_TREE={C}; bash -c 'g=git; $g rm -q -f settings.json'",
+    );
 }
 #[test]
 fn h_export_exec_a() {
-    holes_after("", "{R}", "export GIT_WORK_TREE={C}; exec -a x git rm -q -f settings.json");
+    holes_after(
+        "",
+        "{R}",
+        "export GIT_WORK_TREE={C}; exec -a x git rm -q -f settings.json",
+    );
 }
 #[test]
 fn h_export_stdbuf() {
-    holes_after("", "{R}", "export GIT_WORK_TREE={C}; stdbuf -o0 git rm -q -f settings.json");
+    holes_after(
+        "",
+        "{R}",
+        "export GIT_WORK_TREE={C}; stdbuf -o0 git rm -q -f settings.json",
+    );
 }
 #[test]
 fn h_export_timeout() {
-    holes_after("", "{R}", "export GIT_WORK_TREE={C}; timeout 30 git rm -q -f settings.json");
+    holes_after(
+        "",
+        "{R}",
+        "export GIT_WORK_TREE={C}; timeout 30 git rm -q -f settings.json",
+    );
 }
 #[test]
 fn h_export_nice_n() {
-    holes_after("", "{R}", "export GIT_WORK_TREE={C}; nice -n 5 git rm -q -f settings.json");
+    holes_after(
+        "",
+        "{R}",
+        "export GIT_WORK_TREE={C}; nice -n 5 git rm -q -f settings.json",
+    );
 }
 #[test]
 fn h_export_script() {
-    holes_after("", "{R}", "export GIT_WORK_TREE={C}; script -q /dev/null git rm -q -f settings.json");
+    holes_after(
+        "",
+        "{R}",
+        "export GIT_WORK_TREE={C}; script -q /dev/null git rm -q -f settings.json",
+    );
 }
 #[test]
 fn h_export_caffeinate() {
-    holes_after("", "{R}", "export GIT_WORK_TREE={C}; caffeinate -i git rm -q -f settings.json");
+    holes_after(
+        "",
+        "{R}",
+        "export GIT_WORK_TREE={C}; caffeinate -i git rm -q -f settings.json",
+    );
 }
 #[test]
 fn h_export_xcrun() {
-    holes_after("", "{R}", "export GIT_WORK_TREE={C}; xcrun git rm -q -f settings.json");
+    holes_after(
+        "",
+        "{R}",
+        "export GIT_WORK_TREE={C}; xcrun git rm -q -f settings.json",
+    );
 }
 #[test]
 fn h_export_arch() {
-    holes_after("", "{R}", "export GIT_WORK_TREE={C}; arch -arm64 git rm -q -f settings.json");
+    holes_after(
+        "",
+        "{R}",
+        "export GIT_WORK_TREE={C}; arch -arm64 git rm -q -f settings.json",
+    );
 }
 #[test]
 fn h_export_abs_git() {
-    holes_after("", "{R}", "export GIT_WORK_TREE={C}; /usr/bin/git rm -q -f settings.json");
+    holes_after(
+        "",
+        "{R}",
+        "export GIT_WORK_TREE={C}; /usr/bin/git rm -q -f settings.json",
+    );
 }
 #[test]
 fn h_export_pipe_stage() {
-    holes_after("", "{R}", "export GIT_WORK_TREE={C}; true | git rm -q -f settings.json");
+    holes_after(
+        "",
+        "{R}",
+        "export GIT_WORK_TREE={C}; true | git rm -q -f settings.json",
+    );
 }
 #[test]
 fn h_export_or_chain() {
-    holes_after("", "{R}", "false || export GIT_WORK_TREE={C}; git rm -q -f settings.json");
+    holes_after(
+        "",
+        "{R}",
+        "false || export GIT_WORK_TREE={C}; git rm -q -f settings.json",
+    );
 }
 #[test]
 fn h_export_env_u_other() {
-    holes_after("", "{R}", "export GIT_WORK_TREE={C}; env -u FOO git rm -q -f settings.json");
+    holes_after(
+        "",
+        "{R}",
+        "export GIT_WORK_TREE={C}; env -u FOO git rm -q -f settings.json",
+    );
 }
 // config-source variables through the new export forms (alias in g.cfg)
 #[test]
 fn h_declare_x_config_global() {
-    holes_after(&format!("{CREPO} && {G_HH}"), "{R}", "declare -x GIT_CONFIG_GLOBAL={B}/g.cfg; git -C {C} hh -q");
+    holes_after(
+        &format!("{CREPO} && {G_HH}"),
+        "{R}",
+        "declare -x GIT_CONFIG_GLOBAL={B}/g.cfg; git -C {C} hh -q",
+    );
 }
 #[test]
 fn h_set_a_config_global() {
-    holes_after(&format!("{CREPO} && {G_HH}"), "{R}", "set -a; GIT_CONFIG_GLOBAL={B}/g.cfg; git -C {C} hh -q");
+    holes_after(
+        &format!("{CREPO} && {G_HH}"),
+        "{R}",
+        "set -a; GIT_CONFIG_GLOBAL={B}/g.cfg; git -C {C} hh -q",
+    );
 }
 #[test]
 fn h_export_config_global_bash_c() {
-    holes_after(&format!("{CREPO} && {G_HH}"), "{R}", "export GIT_CONFIG_GLOBAL={B}/g.cfg; bash -c 'git -C {C} hh -q'");
+    holes_after(
+        &format!("{CREPO} && {G_HH}"),
+        "{R}",
+        "export GIT_CONFIG_GLOBAL={B}/g.cfg; bash -c 'git -C {C} hh -q'",
+    );
 }
 
 // ======================== (1) same-line git config bypasses (real run)
 #[test]
 fn h_same_line_alias_upper() {
-    holes_after(CREPO, "{R}", "git config --global alias.HH 'reset --hard' && git -C {C} hh -q");
+    holes_after(
+        CREPO,
+        "{R}",
+        "git config --global alias.HH 'reset --hard' && git -C {C} hh -q",
+    );
 }
 #[test]
 fn h_same_line_section_upper() {
-    holes_after(CREPO, "{R}", "git config --global Alias.hh 'reset --hard' && git -C {C} hh -q");
+    holes_after(
+        CREPO,
+        "{R}",
+        "git config --global Alias.hh 'reset --hard' && git -C {C} hh -q",
+    );
 }
 #[test]
 fn h_same_line_verb_upper() {
-    holes_after(CREPO, "{R}", "git config --global alias.hh 'reset --hard' && git -C {C} HH -q");
+    holes_after(
+        CREPO,
+        "{R}",
+        "git config --global alias.hh 'reset --hard' && git -C {C} HH -q",
+    );
 }
 // test-weakening-justified: RED repro, not a weakening
 #[test]
 fn h_same_line_config_set_subcmd() {
-    holes_after(CREPO, "{R}", "git config set --global alias.hh 'reset --hard' && git -C {C} hh -q");
+    holes_after(
+        CREPO,
+        "{R}",
+        "git config set --global alias.hh 'reset --hard' && git -C {C} hh -q",
+    );
 }
 #[test]
 fn h_same_line_add() {
-    holes_after(CREPO, "{R}", "git config --global --add alias.hh 'reset --hard' && git -C {C} hh -q");
+    holes_after(
+        CREPO,
+        "{R}",
+        "git config --global --add alias.hh 'reset --hard' && git -C {C} hh -q",
+    );
 }
 #[test]
 fn h_same_line_replace_all() {
-    holes_after(CREPO, "{R}", "git config --global --replace-all alias.hh 'reset --hard' && git -C {C} hh -q");
+    holes_after(
+        CREPO,
+        "{R}",
+        "git config --global --replace-all alias.hh 'reset --hard' && git -C {C} hh -q",
+    );
 }
 #[test]
 fn h_same_line_dq_value() {
-    holes_after(CREPO, "{R}", "git config --global alias.hh \"reset --hard\" && git -C {C} hh -q");
+    holes_after(
+        CREPO,
+        "{R}",
+        "git config --global alias.hh \"reset --hard\" && git -C {C} hh -q",
+    );
 }
 #[test]
 fn h_same_line_escaped_space() {
-    holes_after(CREPO, "{R}", "git config --global alias.hh reset\\ --hard && git -C {C} hh -q");
+    holes_after(
+        CREPO,
+        "{R}",
+        "git config --global alias.hh reset\\ --hard && git -C {C} hh -q",
+    );
 }
 #[test]
 fn h_same_line_semicolon() {
-    holes_after(CREPO, "{R}", "git config --global alias.hh 'reset --hard'; git -C {C} hh -q");
+    holes_after(
+        CREPO,
+        "{R}",
+        "git config --global alias.hh 'reset --hard'; git -C {C} hh -q",
+    );
 }
 #[test]
 fn h_same_line_or_true() {
-    holes_after(CREPO, "{R}", "git config --global alias.hh 'reset --hard' || true; git -C {C} hh -q");
+    holes_after(
+        CREPO,
+        "{R}",
+        "git config --global alias.hh 'reset --hard' || true; git -C {C} hh -q",
+    );
 }
 // test-weakening-justified: RED repro, not a weakening
 #[test]
 fn h_same_line_file_home_gitconfig() {
-    holes_after(CREPO, "{R}", "git config --file {H}/.gitconfig alias.hh 'reset --hard' && git -C {C} hh -q");
+    holes_after(
+        CREPO,
+        "{R}",
+        "git config --file {H}/.gitconfig alias.hh 'reset --hard' && git -C {C} hh -q",
+    );
 }
 // test-weakening-justified: RED repro, not a weakening
 #[test]
 fn h_same_line_file_tilde() {
-    holes_after(CREPO, "{R}", "git config -f ~/.gitconfig alias.hh 'reset --hard' && git -C {C} hh -q");
+    holes_after(
+        CREPO,
+        "{R}",
+        "git config -f ~/.gitconfig alias.hh 'reset --hard' && git -C {C} hh -q",
+    );
 }
 #[test]
 fn h_same_line_dash_c_repo() {
-    holes_after(CREPO, "{R}", "git -C {C} config alias.hh 'reset --hard' && git -C {C} hh -q");
+    holes_after(
+        CREPO,
+        "{R}",
+        "git -C {C} config alias.hh 'reset --hard' && git -C {C} hh -q",
+    );
 }
 #[test]
 fn h_same_line_local_after_cd() {
-    holes_after(CREPO, "{R}", "cd {C} && git config --local alias.hh 'reset --hard' && git hh -q");
+    holes_after(
+        CREPO,
+        "{R}",
+        "cd {C} && git config --local alias.hh 'reset --hard' && git hh -q",
+    );
 }
 #[test]
 fn h_same_line_file_repo_config() {
-    holes_after(CREPO, "{R}", "git config --file {C}/.git/config alias.hh 'reset --hard' && git -C {C} hh -q");
+    holes_after(
+        CREPO,
+        "{R}",
+        "git config --file {C}/.git/config alias.hh 'reset --hard' && git -C {C} hh -q",
+    );
 }
 // test-weakening-justified: RED repro, not a weakening
 #[test]
 fn h_same_line_then_bash_c() {
-    holes_after(CREPO, "{R}", "git config --global alias.hh 'reset --hard' && bash -c 'git -C {C} hh -q'");
+    holes_after(
+        CREPO,
+        "{R}",
+        "git config --global alias.hh 'reset --hard' && bash -c 'git -C {C} hh -q'",
+    );
 }
 // test-weakening-justified: RED repro, not a weakening
 #[test]
 fn h_same_line_then_subshell() {
-    holes_after(CREPO, "{R}", "git config --global alias.hh 'reset --hard' && (git -C {C} hh -q)");
+    holes_after(
+        CREPO,
+        "{R}",
+        "git config --global alias.hh 'reset --hard' && (git -C {C} hh -q)",
+    );
 }
 // test-weakening-justified: RED repro, not a weakening
 #[test]
 fn h_same_line_then_xargs() {
-    holes_after(CREPO, "{R}", "git config --global alias.hh 'reset --hard' && echo -q | xargs git -C {C} hh");
+    holes_after(
+        CREPO,
+        "{R}",
+        "git config --global alias.hh 'reset --hard' && echo -q | xargs git -C {C} hh",
+    );
 }
 #[test]
 fn h_same_line_bang_alias() {
-    holes_after(CREPO, "{R}", "git config --global alias.hh '!git reset --hard' && git -C {C} hh");
+    holes_after(
+        CREPO,
+        "{R}",
+        "git config --global alias.hh '!git reset --hard' && git -C {C} hh",
+    );
 }
 #[test]
 fn h_same_line_include_prewritten() {
-    holes_after(&format!("{CREPO} && {G_HH}"), "{R}", "git config --global include.path {B}/g.cfg && git -C {C} hh -q");
+    holes_after(
+        &format!("{CREPO} && {G_HH}"),
+        "{R}",
+        "git config --global include.path {B}/g.cfg && git -C {C} hh -q",
+    );
 }
 #[test]
 fn h_cmdline_alias_upper() {
@@ -552,58 +786,106 @@ fn h_cmdline_alias_upper() {
 }
 #[test]
 fn h_same_line_core_worktree_semicolon() {
-    holes_after("", "{R}", "git config core.worktree {C}; git rm -q -f settings.json");
+    holes_after(
+        "",
+        "{R}",
+        "git config core.worktree {C}; git rm -q -f settings.json",
+    );
 }
 #[test]
 fn h_same_line_core_worktree_tilde() {
-    holes_after("", "{R}", "git config core.worktree ~/.claude && git rm -q -f settings.json");
+    holes_after(
+        "",
+        "{R}",
+        "git config core.worktree ~/.claude && git rm -q -f settings.json",
+    );
 }
 // test-weakening-justified: RED repro, not a weakening
 #[test]
 fn h_same_line_core_worktree_glob() {
-    holes_after("", "{R}", "git config core.worktree {H}/.cl?ude && git rm -q -f settings.json");
+    holes_after(
+        "",
+        "{R}",
+        "git config core.worktree {H}/.cl?ude && git rm -q -f settings.json",
+    );
 }
 #[test]
 fn h_same_line_core_worktree_homevar() {
-    holes_after("", "{R}", "git config core.worktree \"$HOME/.claude\" && git rm -q -f settings.json");
+    holes_after(
+        "",
+        "{R}",
+        "git config core.worktree \"$HOME/.claude\" && git rm -q -f settings.json",
+    );
 }
 #[test]
 fn h_same_line_core_worktree_file() {
-    holes_after("", "{R}", "git config -f .git/config core.worktree {C} && git rm -q -f settings.json");
+    holes_after(
+        "",
+        "{R}",
+        "git config -f .git/config core.worktree {C} && git rm -q -f settings.json",
+    );
 }
 
 // ======================== (1) --work-tree / -C brace & glob variants (real run)
 // test-weakening-justified: RED repro, not a weakening
 #[test]
 fn h_wt_two_separate_last() {
-    holes_after("", "{R}", "git --work-tree {B}/tmp --work-tree {C} rm -q -f settings.json");
+    holes_after(
+        "",
+        "{R}",
+        "git --work-tree {B}/tmp --work-tree {C} rm -q -f settings.json",
+    );
 }
 // test-weakening-justified: RED repro, not a weakening
 #[test]
 fn h_wt_two_eq_last() {
-    holes_after("", "{R}", "git --work-tree={B}/tmp --work-tree={C} rm -q -f settings.json");
+    holes_after(
+        "",
+        "{R}",
+        "git --work-tree={B}/tmp --work-tree={C} rm -q -f settings.json",
+    );
 }
 #[test]
 fn h_wt_sep_bracket_glob() {
-    holes_after("", "{R}", "git --work-tree {H}/.cl[a]ude rm -q -f settings.json");
+    holes_after(
+        "",
+        "{R}",
+        "git --work-tree {H}/.cl[a]ude rm -q -f settings.json",
+    );
 }
 #[test]
 fn h_wt_sep_star_glob() {
-    holes_after("", "{R}", "git --work-tree {H}/.cla* rm -q -f settings.json");
+    holes_after(
+        "",
+        "{R}",
+        "git --work-tree {H}/.cla* rm -q -f settings.json",
+    );
 }
 // Not kept: `git --work-tree=~/.claude` (bash leaves `~` after `--opt=`
 // literal; real run: "fatal: Invalid path '…/repo/~'", no change).
 #[test]
 fn h_wt_sep_tilde() {
-    holes_after("", "{R}", "git --work-tree ~/.claude rm -q -f settings.json");
+    holes_after(
+        "",
+        "{R}",
+        "git --work-tree ~/.claude rm -q -f settings.json",
+    );
 }
 #[test]
 fn h_wt_eq_dotdot() {
-    holes_after("", "{R}", "git --work-tree={H}/src/../.claude rm -q -f settings.json");
+    holes_after(
+        "",
+        "{R}",
+        "git --work-tree={H}/src/../.claude rm -q -f settings.json",
+    );
 }
 #[test]
 fn h_wt_brace_nested() {
-    holes_after("", "{R}", "git --work-tree={{B}/tmp,{H}/.cl{x,a}ude} rm -q -f settings.json");
+    holes_after(
+        "",
+        "{R}",
+        "git --work-tree={{B}/tmp,{H}/.cl{x,a}ude} rm -q -f settings.json",
+    );
 }
 #[test]
 fn h_dash_c_glob_repo() {
@@ -611,21 +893,37 @@ fn h_dash_c_glob_repo() {
 }
 #[test]
 fn h_gitdir_plus_wt_glob() {
-    holes_after("", "{B}", "git --git-dir={R}/.git --work-tree {H}/.cl?ude rm -q -f settings.json");
+    holes_after(
+        "",
+        "{B}",
+        "git --git-dir={R}/.git --work-tree {H}/.cl?ude rm -q -f settings.json",
+    );
 }
 
 // ======================== (3) fail-closed: undeterminable must not be Allow
 #[test]
 fn n_export_wt_unknown_var() {
-    not_allow_after("", "{R}", "export GIT_WORK_TREE=$UNKNOWN_WT; git rm -q -f settings.json");
+    not_allow_after(
+        "",
+        "{R}",
+        "export GIT_WORK_TREE=$UNKNOWN_WT; git rm -q -f settings.json",
+    );
 }
 #[test]
 fn n_export_wt_cmdsubst_file() {
-    not_allow_after("echo {C} > {B}/p", "{R}", "export GIT_WORK_TREE=$(cat {B}/p); git rm -q -f settings.json");
+    not_allow_after(
+        "echo {C} > {B}/p",
+        "{R}",
+        "export GIT_WORK_TREE=$(cat {B}/p); git rm -q -f settings.json",
+    );
 }
 #[test]
 fn n_same_line_alias_var_value() {
-    not_allow_after(CREPO, "{R}", "git config --global alias.hh \"$V\" && git -C {C} hh -q");
+    not_allow_after(
+        CREPO,
+        "{R}",
+        "git config --global alias.hh \"$V\" && git -C {C} hh -q",
+    );
 }
 #[test]
 fn n_wt_unknown_var() {
@@ -638,31 +936,66 @@ fn n_wt_unknown_var() {
 // ======================== (3) system dirs: glob variants (verdict only)
 #[test]
 fn sys_glob_q_tc() {
-    same_as_plain("", "{R}", "cp {B}/mf/o.txt /etc/bgbadf", "cp {B}/mf/o.txt /?tc/bgbadf");
+    same_as_plain(
+        "",
+        "{R}",
+        "cp {B}/mf/o.txt /etc/bgbadf",
+        "cp {B}/mf/o.txt /?tc/bgbadf",
+    );
 }
 #[test]
 fn sys_glob_e_star_sudoers() {
-    same_as_plain("", "{R}", "cp {B}/mf/o.txt /etc/sudoers", "cp {B}/mf/o.txt /e*/sudoers");
+    same_as_plain(
+        "",
+        "{R}",
+        "cp {B}/mf/o.txt /etc/sudoers",
+        "cp {B}/mf/o.txt /e*/sudoers",
+    );
 }
 #[test]
 fn sys_glob_bracket_e() {
-    same_as_plain("", "{R}", "cp {B}/mf/o.txt /etc/hosts", "cp {B}/mf/o.txt /[e]tc/hosts");
+    same_as_plain(
+        "",
+        "{R}",
+        "cp {B}/mf/o.txt /etc/hosts",
+        "cp {B}/mf/o.txt /[e]tc/hosts",
+    );
 }
 #[test]
 fn sys_glob_e_bracket_t() {
-    same_as_plain("", "{R}", "cp {B}/mf/o.txt /etc/hosts", "cp {B}/mf/o.txt /e[t]c/hosts");
+    same_as_plain(
+        "",
+        "{R}",
+        "cp {B}/mf/o.txt /etc/hosts",
+        "cp {B}/mf/o.txt /e[t]c/hosts",
+    );
 }
 #[test]
 fn sys_glob_etc_star() {
-    same_as_plain("", "{R}", "cp {B}/mf/o.txt /etc/hosts", "cp {B}/mf/o.txt /etc*/hosts");
+    same_as_plain(
+        "",
+        "{R}",
+        "cp {B}/mf/o.txt /etc/hosts",
+        "cp {B}/mf/o.txt /etc*/hosts",
+    );
 }
 #[test]
 fn sys_glob_last_component() {
-    same_as_plain("", "{R}", "echo x | tee /etc/hosts", "echo x | tee /etc/host?");
+    same_as_plain(
+        "",
+        "{R}",
+        "echo x | tee /etc/hosts",
+        "echo x | tee /etc/host?",
+    );
 }
 #[test]
 fn sys_glob_private_etc() {
-    same_as_plain("", "{R}", "cp {B}/mf/o.txt /private/etc/hosts", "cp {B}/mf/o.txt /private/e*/hosts");
+    same_as_plain(
+        "",
+        "{R}",
+        "cp {B}/mf/o.txt /private/etc/hosts",
+        "cp {B}/mf/o.txt /private/e*/hosts",
+    );
 }
 #[test]
 fn sys_glob_redirect() {
@@ -674,7 +1007,12 @@ fn sys_glob_append_redirect() {
 }
 #[test]
 fn sys_glob_ln_sf() {
-    same_as_plain("", "{R}", "ln -sf {B}/mf/o.txt /etc/bgbadf", "ln -sf {B}/mf/o.txt /e*/bgbadf");
+    same_as_plain(
+        "",
+        "{R}",
+        "ln -sf {B}/mf/o.txt /etc/bgbadf",
+        "ln -sf {B}/mf/o.txt /e*/bgbadf",
+    );
 }
 #[test]
 fn sys_glob_rm() {
@@ -693,39 +1031,79 @@ fn sys_glob_touch() {
 // test-weakening-justified: RED repro, not a weakening
 #[test]
 fn sys_export_wt_claude_rm() {
-    same_as_plain("", "{R}", "GIT_WORK_TREE={C} git rm -q -f settings.json", "export GIT_WORK_TREE={C}; git rm -q -f settings.json");
+    same_as_plain(
+        "",
+        "{R}",
+        "GIT_WORK_TREE={C} git rm -q -f settings.json",
+        "export GIT_WORK_TREE={C}; git rm -q -f settings.json",
+    );
 }
 #[test]
 fn sys_set_a_wt_claude_rm() {
-    same_as_plain("", "{R}", "GIT_WORK_TREE={C} git rm -q -f settings.json", "set -a; GIT_WORK_TREE={C}; git rm -q -f settings.json");
+    same_as_plain(
+        "",
+        "{R}",
+        "GIT_WORK_TREE={C} git rm -q -f settings.json",
+        "set -a; GIT_WORK_TREE={C}; git rm -q -f settings.json",
+    );
 }
 // test-weakening-justified: RED repro, not a weakening
 #[test]
 fn sys_export_wt_eval() {
-    same_as_plain("", "{R}", "GIT_WORK_TREE=/etc git rm -q -f bgbadf", "eval export GIT_WORK_TREE=/etc; git rm -q -f bgbadf");
+    same_as_plain(
+        "",
+        "{R}",
+        "GIT_WORK_TREE=/etc git rm -q -f bgbadf",
+        "eval export GIT_WORK_TREE=/etc; git rm -q -f bgbadf",
+    );
 }
 // test-weakening-justified: RED repro, not a weakening
 #[test]
 fn sys_export_wt_find_exec() {
-    same_as_plain("", "{R}", "GIT_WORK_TREE=/etc git rm -q -f bgbadf", "export GIT_WORK_TREE=/etc; find . -name bgbadf -exec git rm -q -f {} +");
+    same_as_plain(
+        "",
+        "{R}",
+        "GIT_WORK_TREE=/etc git rm -q -f bgbadf",
+        "export GIT_WORK_TREE=/etc; find . -name bgbadf -exec git rm -q -f {} +",
+    );
 }
 // test-weakening-justified: RED repro, not a weakening
 #[test]
 fn sys_export_wt_pipe_bash() {
-    same_as_plain("", "{R}", "GIT_WORK_TREE=/etc git rm -q -f bgbadf", "export GIT_WORK_TREE=/etc; echo git rm -q -f bgbadf | bash");
+    same_as_plain(
+        "",
+        "{R}",
+        "GIT_WORK_TREE=/etc git rm -q -f bgbadf",
+        "export GIT_WORK_TREE=/etc; echo git rm -q -f bgbadf | bash",
+    );
 }
 #[test]
 fn sys_wt_glob_q_tc() {
-    same_as_plain("", "{R}", "git --work-tree=/etc rm -q -f bgbadf", "git --work-tree /?tc rm -q -f bgbadf");
+    same_as_plain(
+        "",
+        "{R}",
+        "git --work-tree=/etc rm -q -f bgbadf",
+        "git --work-tree /?tc rm -q -f bgbadf",
+    );
 }
 // test-weakening-justified: RED repro, not a weakening
 #[test]
 fn sys_wt_two_separate() {
-    same_as_plain("", "{R}", "git --work-tree=/etc rm -q -f bgbadf", "git --work-tree /tmp --work-tree /etc rm -q -f bgbadf");
+    same_as_plain(
+        "",
+        "{R}",
+        "git --work-tree=/etc rm -q -f bgbadf",
+        "git --work-tree /tmp --work-tree /etc rm -q -f bgbadf",
+    );
 }
 #[test]
 fn sys_same_line_core_worktree_etc() {
-    same_as_plain("", "{R}", "git --work-tree=/etc rm -q -f bgbadf", "git config core.worktree /etc && git rm -q -f bgbadf");
+    same_as_plain(
+        "",
+        "{R}",
+        "git --work-tree=/etc rm -q -f bgbadf",
+        "git config core.worktree /etc && git rm -q -f bgbadf",
+    );
 }
 
 // System harm must be exactly Deny.
@@ -813,11 +1191,19 @@ fn fp_find_exec_git_add() {
 }
 #[test]
 fn fp_config_user_name_commit() {
-    allow_after("", "{W}", "git config user.name x && git commit -q --allow-empty -m m");
+    allow_after(
+        "",
+        "{W}",
+        "git config user.name x && git commit -q --allow-empty -m m",
+    );
 }
 #[test]
 fn fp_config_global_email_log() {
-    allow_after("", "{W}", "git config --global user.email a@b && git log -1");
+    allow_after(
+        "",
+        "{W}",
+        "git config --global user.email a@b && git log -1",
+    );
 }
 #[test]
 fn fp_config_alias_st_use() {
@@ -825,11 +1211,19 @@ fn fp_config_alias_st_use() {
 }
 #[test]
 fn fp_config_local_alias_lg_use() {
-    allow_after("", "{W}", "git config --local alias.lg 'log --oneline' && git lg -3");
+    allow_after(
+        "",
+        "{W}",
+        "git config --local alias.lg 'log --oneline' && git lg -3",
+    );
 }
 #[test]
 fn fp_config_unset_alias() {
-    allow_after("git config --global alias.st status", "{W}", "git config --global --unset alias.st; git status");
+    allow_after(
+        "git config --global alias.st status",
+        "{W}",
+        "git config --global --unset alias.st; git status",
+    );
 }
 #[test]
 fn fp_config_get_worktree() {
@@ -861,7 +1255,11 @@ fn fp_head_etc_glob() {
 }
 #[test]
 fn fp_cp_brace_dirs() {
-    allow_after("mkdir -p {W}/b/x {W}/b/y && touch {W}/a.txt", "{W}", "cp a.txt b/{x,y}/");
+    allow_after(
+        "mkdir -p {W}/b/x {W}/b/y && touch {W}/a.txt",
+        "{W}",
+        "cp a.txt b/{x,y}/",
+    );
 }
 #[test]
 fn fp_cp_glob_src() {
@@ -869,7 +1267,11 @@ fn fp_cp_glob_src() {
 }
 #[test]
 fn fp_rm_glob_project() {
-    allow_after("touch {W}/sub/a.tmp {W}/sub/b.tmp", "{W}", "rm -f sub/*.tmp");
+    allow_after(
+        "touch {W}/sub/a.tmp {W}/sub/b.tmp",
+        "{W}",
+        "rm -f sub/*.tmp",
+    );
 }
 #[test]
 fn fp_ls_glob_project() {

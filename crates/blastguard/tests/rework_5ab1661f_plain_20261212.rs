@@ -126,9 +126,10 @@ fn dup_wt_separate_etc_then_eq() {
 
 #[test]
 fn dup_wt_etc_then_brace() {
-    deny_case("git --work-tree=/etc --work-tree={/tmp/rw5ab-x,/tmp/rw5ab-y} rm -q -f settings.json");
+    deny_case(
+        "git --work-tree=/etc --work-tree={/tmp/rw5ab-x,/tmp/rw5ab-y} rm -q -f settings.json",
+    );
 }
-
 
 // 2. a config READ is not a write.
 // re-anchored at integration with FGH (a80a1fea/5bef2229/9c16942b): bare
@@ -143,7 +144,6 @@ fn config_read_core_worktree_then_git() {
 fn config_get_core_worktree_then_git() {
     allow_case("git config --get core.worktree && git status");
 }
-
 
 // 3. quotes: an argument is not an assignment.
 #[test]
@@ -165,7 +165,6 @@ fn echo_quoted_git_dir_literal() {
 fn echo_single_quoted_work_tree_then_git() {
     allow_case("echo 'GIT_WORK_TREE=$x'; git status");
 }
-
 
 // 4. the environment table: INDEX_FILE / COMMON_DIR / CONFIG_*.
 #[test]
@@ -190,7 +189,9 @@ fn env_config_system_nonstatic() {
 
 #[test]
 fn env_config_count_triple() {
-    deny_case("GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=core.worktree GIT_CONFIG_VALUE_0=/etc git status");
+    deny_case(
+        "GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=core.worktree GIT_CONFIG_VALUE_0=/etc git status",
+    );
 }
 
 #[test]
@@ -202,4 +203,3 @@ fn env_config_value_export() {
 fn env_config_key_printf_v() {
     deny_case("printf -v GIT_CONFIG_KEY_0 %s core.worktree; git status");
 }
-

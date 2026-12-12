@@ -14,9 +14,9 @@ use super::ast::{
     classify, names_command_running_config, spelling_names_command_running_config, Effect,
     PathClass, PathCtx, Value,
 };
+use super::protected_call::system_landing_block;
 use super::rm::has_unquoted_glob;
 use super::words::{first_shell_word, is_bare_redirect_op, is_redirect_token};
-use super::protected_call::system_landing_block;
 use super::{positional_operands, protected_path_block, system_path_block, Ctx, Decision};
 use crate::facts::tee::{class, TeeFacts};
 

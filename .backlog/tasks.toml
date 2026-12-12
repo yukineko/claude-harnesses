@@ -191,6 +191,8 @@ notes = "User decision 2026-12-12: 「つくるので次の課題として」. P
 created_at = 1797072955
 updated_at = 1797072955
 weight = 0.0
+issue_number = 2106
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2106"
 rev = 0
 
 [task.repro]

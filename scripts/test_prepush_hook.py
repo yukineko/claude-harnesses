@@ -59,6 +59,7 @@ import json
 import os
 import shutil
 import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -70,6 +71,9 @@ _HOOK = Path(
 ).resolve()
 
 _ZERO_SHA = "0" * 40
+
+sys.path.insert(0, str(_HERE))
+import prepush_grant_support  # noqa: E402  (shared push-grant harness helper, spec env-confine R8)
 
 # Appends its argv (tab-separated, one line per call) to $GATE_BYPASS_LOG when
 # set, so a test can see exactly which --push pairs the hook passed.
@@ -280,6 +284,11 @@ class HookHarness:
         self.hook = self.root / "pre-push"
         shutil.copy2(_HOOK, self.hook)
         self.hook.chmod(0o755)
+        # Grant step (R8): patched checker copy next to the hook; isolated home
+        # outside the repo so the tree never goes dirty.
+        self.grant_home = self.logdir / "grant-home"
+        self.grant_home.mkdir()
+        prepush_grant_support.install_checker(self.root, self.grant_home)
 
         self.bindir = self.root / "bin"
         self.bindir.mkdir()
@@ -400,6 +409,8 @@ class HookHarness:
     def run(self, cwd=None, stdin=None):
         if stdin is None:
             stdin = "refs/heads/main %s refs/heads/main %s\n" % (self.local_sha, _ZERO_SHA)
+        prepush_grant_support.grant_for_stdin(
+            self.grant_home, "https://example.invalid/repo.git", stdin)
         return subprocess.run(
             [_which("sh"), str(self.hook), "origin", "https://example.invalid/repo.git"],
             cwd=str(cwd if cwd is not None else self.root),

@@ -40,6 +40,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import json  # noqa: E402
 
 from test_prepush_hook import CRATE_DIR, CRATE_PKG, HookHarness  # noqa: E402
+# R8: HookHarness installs the patched push-grant checker and writes the grants
+# (scripts/prepush_grant_support.py) before every hook run.
+import prepush_grant_support  # noqa: E402,F401
 
 # A cargo stand-in that, like a concurrent `git merge` in another session,
 # moves refs/heads/main while the hook is running. MOVE_TO is set per test.

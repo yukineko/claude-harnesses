@@ -44,6 +44,7 @@ import shutil
 import stat
 import subprocess
 import tempfile
+import sys
 import unittest
 from pathlib import Path
 
@@ -118,6 +119,10 @@ sys.exit({code})
 """
 
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import prepush_grant_support  # noqa: E402  (R8 shared push-grant helper)
+
+
 def _which(name):
     path = shutil.which(name)
     if path is None:  # pragma: no cover - environment defect
@@ -183,6 +188,12 @@ class GateHarness:
             dst = self.root / ".githooks" / hook
             shutil.copy2(_HOOKS_DIR / hook, dst)
             dst.chmod(0o755)
+        # R8: the pre-push hook loads check-push-grant.py from its own dir. Install
+        # the patched copy (isolated home OUTSIDE the repo) so the grant step
+        # can be satisfied by prepush_grant_support.grant_for_stdin.
+        self.grant_home = self.root.parent / (self.root.name + "-grant-home")
+        self.grant_home.mkdir()
+        prepush_grant_support.install_checker(self.root / ".githooks", self.grant_home)
 
         scripts = self.root / "scripts"
         scripts.mkdir()
@@ -273,7 +284,14 @@ class GateHarness:
             cwd=cwd,
         )
 
-    def pre_push(self, stdin="", cwd="<root>"):
+    def pre_push(self, stdin=None, cwd="<root>"):
+        # R3/F9: the grant step blocks a run with no ref lines. The default
+        # (formerly an empty "manual run") is therefore the equivalent real
+        # push line: HEAD over a new remote ref (remote sha all zeros).
+        if stdin is None:
+            head = self.git("rev-parse", "HEAD", cwd=cwd).stdout.strip()
+            stdin = "refs/heads/main %s refs/heads/main %s\n" % (head, "0" * 40)
+        prepush_grant_support.grant_for_stdin(self.grant_home, "/dev/null", stdin)
         return self._run(
             [str(self.root / ".githooks" / "pre-push"), "origin", "/dev/null"],
             cwd=cwd,
@@ -285,6 +303,7 @@ class GateHarness:
 
     def cleanup(self):
         shutil.rmtree(self.root, ignore_errors=True)
+        shutil.rmtree(self.grant_home, ignore_errors=True)
         try:
             self.log.unlink()
         except OSError:

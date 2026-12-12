@@ -31,6 +31,9 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from test_prepush_hook import HookTestCase, _CARGO_STUB  # noqa: E402
+# R8: HookHarness installs the patched push-grant checker and writes the grants
+# (scripts/prepush_grant_support.py) before every hook run.
+import prepush_grant_support  # noqa: E402,F401
 
 MUT_STUB = """import os, sys
 with open(os.environ["MUT_LOG"], "a") as f:

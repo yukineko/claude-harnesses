@@ -51,6 +51,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import test_prepush_hook as tph  # noqa: E402
 from test_prepush_hook import HookHarness, HookTestCase, _ZERO_SHA, _which  # noqa: E402
+import prepush_grant_support  # noqa: E402  (R8 shared push-grant helper)
 
 _REPO = Path(__file__).resolve().parent.parent
 _PRE_TIMING_COMMIT = "d60e62c7^"  # the hook before timing was added
@@ -109,6 +110,8 @@ class TimedHarness(HookHarness):
         env.update(env_extra or {})
         if stdin is None:
             stdin = "refs/heads/main %s refs/heads/main %s\n" % (self.local_sha, _ZERO_SHA)
+        prepush_grant_support.grant_for_stdin(
+            self.grant_home, "https://example.invalid/repo.git", stdin)
         return subprocess.run(
             [_which("sh"), str(self.hook), "origin", "https://example.invalid/repo.git"],
             cwd=str(self.root),

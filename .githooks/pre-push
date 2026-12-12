@@ -3,7 +3,7 @@
 #
 #     git config core.hooksPath .githooks
 #
-# This hook has two advisory nudges plus six blocking checks (the bypass
+# This hook has two advisory nudges plus a push-grant step and six blocking checks (the bypass
 # ledger below, `cargo check` over the crates each pushed range touches, the
 # trybuild compile-fail type contracts via scripts/check-compile-fail.py,
 # `specguard map gate-check` over each pushed range, the fail-open mutation
@@ -38,7 +38,10 @@
 # reported at session start by scripts/session-rollout-drift.py, which covers
 # every exit class of the checker.
 #
-# The FIRST of the six blocking checks: the first thing this hook does is look
+# The push-grant step (check-push-grant.py, run right after the ref lines are
+# captured) is the very first blocking step and comes before everything below.
+# The next one, the first of the six blocking checks listed above: the hook
+# then looks
 # for an ungated commit outstanding in the bypass ledger (`scripts/gate-bypass.py`). That is the
 # consequence half of closing the `--no-verify` hole — the bypass cannot be
 # prevented at commit time, so it is instead made to stop the next push until the
@@ -226,6 +229,25 @@ cd "$REPO" 2>/dev/null || { echo "pre-push: cannot enter the repository work tre
 # carried, the restrictive side) when @{push} does not resolve. With only delete
 # lines, no commit is carried, so there is nothing for the ledger to judge.
 PUSH_INPUT="$(cat)"
+# Push grant (spec env-confine R3): a push of refs/heads/main or a tag needs a
+# human-issued grant (AskUserQuestion carrying a [push-grant ...] marker). The
+# checker lives next to this hook, runs with an empty environment, and is given
+# the ref lines as an argument so the stdin is not consumed. Its exit status is
+# the verdict: anything but 0 (including a missing or crashing checker) blocks.
+if ! /usr/bin/env -i PATH=/usr/bin:/bin /usr/bin/python3 "$(dirname "$0")/check-push-grant.py" "$1" "$2" "$PUSH_INPUT"; then
+    echo "pre-push: BLOCKED: pushing a protected ref (refs/heads/main or a tag) needs a human push grant." >&2
+    echo "pre-push: ask the human with AskUserQuestion; the question text must contain, for each ref:" >&2
+    while read -r _glr _gls _grr _grs; do
+        case "${_grr:-}" in
+            refs/heads/main|refs/tags/*)
+                echo "pre-push:   [push-grant $2 $_grr $_gls]" >&2 ;;
+        esac
+    done <<EOF
+$PUSH_INPUT
+EOF
+    echo "pre-push: (see scripts/push-grant-question.py for the question text; approve within 15 minutes, then push again)" >&2
+    exit 1
+fi
 set --
 _saw_line=0
 while read -r _lr _ls _rr _rs; do

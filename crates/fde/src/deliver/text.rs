@@ -588,8 +588,8 @@ fn line_break_then_value(s: &str, p: usize) -> bool {
 
 /// A word that starts with `-` where the value of a white-space separated
 /// `--name` is expected: is it the value? Not when it is `-` (stdin), `--` (end
-/// of options), a long option that is itself a secret-named flag, or when the
-/// flag itself ends in `-stdin` (`--password-stdin -u alice`). Anything else (`-v`, `-sekret`, and since
+/// of options), or when the flag itself ends in `-stdin`
+/// (`--password-stdin -u alice`). Anything else (`-v`, `-sekret`, and since
 /// fde-deliver4 R1 (a) also a long-option-looking word such as `--abc`) is a
 /// value: a leak is worse than hiding one flag (spec fde-deliver4 A2).
 fn dash_word_is_value(s: &str, vs: usize, flag: &str) -> bool {
@@ -603,18 +603,6 @@ fn dash_word_is_value(s: &str, vs: usize, flag: &str) -> bool {
         .unwrap_or("");
     if word == "-" || word == "--" {
         return false;
-    }
-    // A long option that is itself a secret-named flag (`--no-token-cache
-    // --password S3crA`) is a flag: the scan resumes at it, so its own value
-    // is still hidden.
-    if let Some(r) = word.strip_prefix("--") {
-        let name: String = r
-            .chars()
-            .take_while(|c| c.is_ascii() && name_char(*c as u8))
-            .collect();
-        if !name.is_empty() && secret_name(&name) {
-            return false;
-        }
     }
     true
 }
@@ -871,10 +859,12 @@ fn quote_open(s: &str) -> Vec<bool> {
 /// (`SECRET_KEY = v`, `TOKEN=` + LF + `v`); for `--name`, white space or a
 /// blank alone is a separator too, and a here-string `<<<` stands in for one
 /// (`--token <<< v`, `--token=<<< v`). A word that starts with `-` after a
-/// white-space separated `--name` is a value, except `-`, `--`, a long
-/// option that is itself a secret-named flag, and any word after a flag ending
-/// in `-stdin` ([`dash_word_is_value`]); a long-option-looking word such as
-/// `--abc` is a value (fde-deliver4). A
+/// white-space separated `--name` is a value, except `-`, `--`, and any word
+/// after a flag ending in `-stdin` ([`dash_word_is_value`]); a
+/// long-option-looking word such as `--abc` is a value (fde-deliver4). When
+/// its name part (up to the first `=`) is itself a secret name, the scan also
+/// continues from it, at every word it reaches (`--a-token --b-token v` hides
+/// both `--b-token` and `v`); a word with `=` is `name=value`. A
 /// closing quote or `]` may stand between the name and the separator. After the
 /// separator, a `<<<` and an authentication scheme word (`Bearer`, `Basic`,
 /// `Token`, `Digest`, `OAuth`, `Negotiate`, any case, followed by blanks or by a
@@ -1023,6 +1013,18 @@ fn key_names(s: &str) -> (String, bool) {
         if certain {
             last = plain_end;
             i = plain_end;
+            // A long-option-looking value whose name part (up to the first
+            // `=`) is itself a secret name is also a flag: the scan continues
+            // from it, so its own value is hidden too (spec fde-deliver4 A15).
+            // A word with `=` is `name=value`; a `-stdin` flag takes no value.
+            if flag_form
+                && value.starts_with("--")
+                && !value.contains('=')
+                && secret_name(value)
+                && !value.to_ascii_lowercase().ends_with("-stdin")
+            {
+                i = value_at;
+            }
         } else {
             return (out, hit);
         }

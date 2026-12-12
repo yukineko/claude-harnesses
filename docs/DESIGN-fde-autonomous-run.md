@@ -147,3 +147,6 @@ fde-deliver3 は上の漏れを閉じたが、次は閉じていない（いず�
 - 過剰伏せ字（既知）: 空白を含むボリューム名は 1 つのボリュームとして読む。`ls /Volumes/Data foo/Users/alice` は `Data foo` を 1 つのボリュームと読み、実際は 2 つの引数でも `~` になる（spec A3）。
 - 過剰伏せ字（既知）: スキーム語に見える値の直後が改行のとき、次の行を値として伏せる。`API_TOKEN: Basic<LF>ls -l` は `ls -l` も `[REDACTED]` になる（spec A7）。
 - 過剰伏せ字（既知）: 秘密でない heredoc と秘密の heredoc が同じ行にあり、読み方が複数あるとき（順序・引用符の中の `<<`・`$((1<<C))`）は、どれかの読み方で秘密の本文になりうる行をすべて伏せる。bash では本文でない行も `[REDACTED]` になる（spec A14）。
+- 過剰伏せ字（既知）: 値を取らない秘密名のフラグの後の長いオプションは、そのフラグの値として伏せ、その語からも走査を継続する。`login --no-token-cache --password S3crA` は `login --no-token-cache [REDACTED] [REDACTED]` になり、`--password` の表示は失われるが `S3crA` は伏せられる（spec A15）。
+- 未対応: スキーム語の直後が CR だけの改行のとき。`API_TOKEN: Bearer<CR>v` は `Bearer` を値として伏せ、`v` が残る（LF と CR LF だけを改行として読む）。
+- 未対応: CR のみで改行する heredoc。`x --token <<EOF<CR>v<CR>EOF` は演算子の行の終わりを LF として見つけないので本文を伏せられないことがある（LF と CR LF だけを改行として読む）。

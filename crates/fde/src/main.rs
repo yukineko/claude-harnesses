@@ -87,6 +87,10 @@ mod env_run;
 mod evidence;
 mod gate;
 mod git;
+mod git_credential;
+#[cfg(test)]
+#[path = "git_credential/tests.rs"]
+mod git_credential_tests;
 mod globexp;
 mod ratify;
 mod run_driver;
@@ -256,6 +260,23 @@ struct RecordArgs {
 }
 
 fn main() {
+    // `git-credential` is handled before clap: its argv carries a literal `--`
+    // that git puts there and the helper must see.
+    let argv_os: Vec<std::ffi::OsString> = std::env::args_os().collect();
+    if argv_os.get(1).and_then(|a| a.to_str()) == Some("git-credential") {
+        let mut args: Vec<String> = Vec::new();
+        for a in &argv_os[2..] {
+            match a.to_str() {
+                Some(s) => args.push(s.to_string()),
+                None => {
+                    print!("quit=1\n");
+                    eprintln!("fde git-credential: push credential refused: a non-UTF-8 argument");
+                    std::process::exit(1);
+                }
+            }
+        }
+        std::process::exit(git_credential::run(&args));
+    }
     let cli = Cli::parse();
     if let Cmd::Gate = cli.cmd {
         harness_core::hook::run_pretooluse_guarded("fde", run_gate);

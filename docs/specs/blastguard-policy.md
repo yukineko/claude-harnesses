@@ -409,3 +409,12 @@
 5. **git の向き先の差し替えは denylist（Main の判定）** — 「4は環境変数を見る、あるいはrepoの
    環境変数の変更を禁止するとかでいいのでは?」。§2 の行を参照。`git -C <dir>` は Allow のまま。
    継承環境に既にあれば git コマンドは Deny 側（`shape::GIT_REDIRECT_ENV` を流用）。
+
+## 凍結（2026-12-12）
+
+ユーザー裁定（AskUserQuestion の回答、2026-12-12、逐語）: 「凍結して環境で縛る」
+
+- blastguard は凍結する。許すのは system-harm の穴（KEEP 原則の System / Protected / Main、`src/mission.rs`）を塞ぐ修正だけである。
+- それ以外の shape 単位のルール追加の要望は backlog に `frozen` タグで記録し、実装しない。
+- 断片化検出 S7-D1 は保留（on hold）とする。
+- 次は PLAN task 7（不可逆な操作を環境で縛る）を先に進める。第1増分は共有 remote への main への push（および main の削除）に、人間が発行する 60 分の grant を要求する仕組み（tag は gate しない）で、保証と限界は [push-grant.md](push-grant.md) に記す。

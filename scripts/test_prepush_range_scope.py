@@ -45,6 +45,9 @@ from test_prepush_hook import (  # noqa: E402
     _ZERO_SHA,
     _which,
 )
+# R8: HookHarness installs the patched push-grant checker and writes the grants
+# (scripts/prepush_grant_support.py) before every hook run.
+import prepush_grant_support  # noqa: E402,F401
 
 CHECK_ID = "cargo-check:" + CRATE_DIR
 
@@ -260,13 +263,17 @@ class NotTheCleanCheckout(RangeTestCase):
 
 
 class BypassLedgerArgs(RangeTestCase):
-    def test_manual_run_passes_head_and_zeros(self):
+    def test_manual_run_blocks_before_ledger(self):
+        # Re-anchored (spec env-confine R3/F9): a run with no ref lines is now
+        # stopped by the push-grant step ("no ref lines on stdin") BEFORE the
+        # ledger is consulted, so the old "manual run forwards HEAD and zeros"
+        # path of the hook is unreachable. The property now observed: the hook
+        # blocks and the ledger is never called.
         h = self.harness(crate=False)
-        head = h.git("rev-parse", "HEAD")
         proc = h.run(stdin="")
-        calls = h.gate_bypass_calls()
-        self.assertTrue(calls, "gate-bypass.py was not called\n" + _out(proc))
-        self.assertEqual(calls[0], ["--push", head, _ZERO_SHA], _out(proc))
+        self.assertEqual(proc.returncode, 1, _out(proc))
+        self.assertIn("no ref lines", proc.stderr)
+        self.assertEqual(h.gate_bypass_calls(), [], _out(proc))
 
     def test_delete_only_push_skips_the_ledger(self):
         h = self.harness(crate=False, gate_bypass_exit=1)

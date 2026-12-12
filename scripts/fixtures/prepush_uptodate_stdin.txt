@@ -1,0 +1,3 @@
+ARGS: origin <remote-url>
+--- STDIN ---
+--- END ---

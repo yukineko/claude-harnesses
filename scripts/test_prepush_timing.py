@@ -51,6 +51,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import test_prepush_hook as tph  # noqa: E402
 from test_prepush_hook import HookHarness, HookTestCase, _ZERO_SHA, _which  # noqa: E402
+import prepush_grant_support  # noqa: E402  (R8 shared push-grant helper)
 
 _REPO = Path(__file__).resolve().parent.parent
 _PRE_TIMING_COMMIT = "d60e62c7^"  # the hook before timing was added
@@ -109,6 +110,8 @@ class TimedHarness(HookHarness):
         env.update(env_extra or {})
         if stdin is None:
             stdin = "refs/heads/main %s refs/heads/main %s\n" % (self.local_sha, _ZERO_SHA)
+        prepush_grant_support.grant_for_stdin(
+            self.grant_home, "https://example.invalid/repo.git", stdin)
         return subprocess.run(
             [_which("sh"), str(self.hook), "origin", "https://example.invalid/repo.git"],
             cwd=str(self.root),
@@ -395,16 +398,39 @@ class CompileFailPassThrough(TimingTestCase):
         # whose command line names the hook (its subshells share that line).
         h.set_compile_fail(
             "#!/usr/bin/env python3\n"
-            "import os, signal, subprocess, sys\n"
+            "import ctypes, os, signal, subprocess, sys\n"
             "hook = os.environ['CF_HOOK']\n"
+            "def info(p):\n"
+            "    try:\n"
+            "        out = subprocess.run(['/bin/ps', '-o', 'ppid=,command=', '-p', str(p)],\n"
+            "            capture_output=True, text=True).stdout.strip()\n"
+            "        ppid, cmd = out.split(None, 1)\n"
+            "        return int(ppid), cmd\n"
+            # /bin/ps is setuid root on macOS; a sandbox-exec confinement (fde
+            # evidence) refuses to exec it (EPERM). Read the same two fields
+            # through libproc / sysctl instead.
+            "    except PermissionError:\n"
+            "        lib = ctypes.CDLL('/usr/lib/libproc.dylib', use_errno=True)\n"
+            "        libc = ctypes.CDLL(None, use_errno=True)\n"
+            "        b = ctypes.create_string_buffer(136)\n"
+            "        assert lib.proc_pidinfo(p, 3, 0, b, 136) == 136\n"
+            "        mib = (ctypes.c_int * 3)(1, 49, p)\n"
+            "        size = ctypes.c_size_t(1 << 20)\n"
+            "        a = ctypes.create_string_buffer(size.value)\n"
+            "        assert libc.sysctl(mib, 3, a, ctypes.byref(size), None, 0) == 0\n"
+            "        raw = a.raw[:size.value]\n"
+            "        argc = int.from_bytes(raw[:4], 'little')\n"
+            "        rest = raw[4:]\n"
+            "        rest = rest[rest.index(b'\\0'):].lstrip(b'\\0')\n"
+            "        words = rest.split(b'\\0')[:argc]\n"
+            "        return (int.from_bytes(b.raw[16:20], 'little'),\n"
+            "                ' '.join(w.decode(errors='replace') for w in words))\n"
             "anc = []\n"
             "p = os.getppid()\n"
             "while p > 1:\n"
-            "    out = subprocess.run(['/bin/ps', '-o', 'ppid=,command=', '-p', str(p)],\n"
-            "        capture_output=True, text=True).stdout.strip()\n"
-            "    ppid, cmd = out.split(None, 1)\n"
+            "    ppid, cmd = info(p)\n"
             "    anc.append((p, cmd))\n"
-            "    p = int(ppid)\n"
+            "    p = ppid\n"
             "top = max(i for i, (_, c) in enumerate(anc) if hook in c)\n"
             "chain = [q for q, _ in anc[:top]]\n"
             "victims = chain[:-1]\n"

@@ -73,10 +73,13 @@ import re
 import shutil
 import subprocess
 import tempfile
+import sys
 import unittest
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import prepush_grant_support  # noqa: E402  (R8 shared push-grant helper)
 HOOK = REPO / ".githooks" / "pre-push"
 
 FEATURE_DEP = 'harness-core = { path = "../harness-core", features = ["fault-injection"] }'
@@ -162,8 +165,18 @@ class PrePushTypecheckBlocksTestTargetBreak(unittest.TestCase):
         self.assertEqual(self._git("status", "--porcelain").stdout, "", "fixture checkout is not clean")
         self._seed_other_stages(sha, base)
         stdin = f"refs/heads/fixture {sha} refs/heads/main {base}\n"
+        # R8: run a COPY of the hook with the patched checker next to it and a
+        # valid grant for the pushed ref in an isolated home.
+        hook_dir = self.tmp / "hookcopy"
+        hook_dir.mkdir(exist_ok=True)
+        shutil.copy2(str(HOOK), str(hook_dir / "pre-push"))
+        grant_home = self.tmp / "grant-home"
+        grant_home.mkdir(exist_ok=True)
+        prepush_grant_support.install_checker(hook_dir, grant_home)
+        prepush_grant_support.grant_for_stdin(
+            grant_home, "https://example.invalid/harness.git", stdin)
         return subprocess.run(
-            ["sh", str(HOOK), "origin", "https://example.invalid/harness.git"],
+            ["sh", str(hook_dir / "pre-push"), "origin", "https://example.invalid/harness.git"],
             cwd=self.clone, env=self.env, input=stdin, capture_output=True, text=True, timeout=1800,
         )
 

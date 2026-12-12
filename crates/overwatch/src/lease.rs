@@ -139,9 +139,13 @@ pub(crate) fn lock_or_bail(cwd: &std::path::Path, cmd: &str) -> Result<LeaseLock
 /// (DESIGN §4.1/§4.2); both are optional so pre-existing callers that omit them
 /// keep working unchanged. An empty `scope` means "not yet fixed".
 ///
+/// A declared scope that overlaps a live peer's declared scope is REFUSED
+/// (exit 1, no lease) unless `allow_overlap` (`--allow-overlap`) is set; with the
+/// override the summary carries `overlap_override: true`.
+///
 /// On success prints a JSON summary to stdout (exit 0). It carries
 /// `scope_overlap` (§4.5): other live leases (different key) whose scope overlaps
-/// this one — a non-blocking early warning. `scope_undeclared` lists the peers
+/// this one (only non-empty here under `--allow-overlap`). `scope_undeclared` lists the peers
 /// whose overlap could not be determined because either side declared no scope
 /// (backlog 56eb3f9a: undeclared is not the same as "no overlap"), and
 /// `scope_declared` is false when this lease itself declared no scope — in that
@@ -152,6 +156,7 @@ pub fn begin(
     session: Option<&str>,
     scope: Vec<String>,
     done_criteria: Option<String>,
+    allow_overlap: bool,
 ) -> Result<()> {
     let cwd = std::env::current_dir()?;
     let session_id = resolve_session_id(session);
@@ -205,8 +210,8 @@ pub fn begin(
 
     // Early scope-overlap warning (§4.5): other live leases (different key) whose
     // scope overlaps this one. When this lease declares no scope every peer is
-    // reported in `scope_undeclared` (Undetermined), not dropped. Purely
-    // advisory — never changes the exit code.
+    // reported in `scope_undeclared` (Undetermined), not dropped. Undeclared
+    // stays advisory; a Known(true) overlap is refused below.
     //
     // Distinguish between peers with undeclared scope vs. declared non-overlapping scope.
     // This tri-state (via Determination<bool>) allows clients to see the difference and
@@ -229,6 +234,35 @@ pub fn begin(
                 }
             }
         }
+    }
+
+    // Declared-scope overlap with a live peer is a REFUSAL (exit 1, no lease
+    // created) unless `--allow-overlap` is given. Only Known(true) overlaps
+    // reach `scope_overlap`; an undeclared side stays advisory (Undetermined).
+    // The registry lock is still held, so the check and the save are atomic.
+    if !scope_overlap.is_empty() && !allow_overlap {
+        let peers: Vec<String> = scope_overlap
+            .iter()
+            .filter_map(|p| p["key"].as_str().map(str::to_string))
+            .collect();
+        println!(
+            "{}",
+            json!({
+                "skipped": true,
+                "reason": "scope_overlap",
+                "message": format!(
+                    "declared scope overlaps live peer lease(s): {}; pick another item or pass --allow-overlap",
+                    peers.join(", ")
+                ),
+                "scope_overlap": scope_overlap,
+            })
+        );
+        eprintln!(
+            "overwatch begin refused: scope overlaps live peer lease(s) {} (use --allow-overlap to override)",
+            peers.join(", ")
+        );
+        drop(lock);
+        std::process::exit(1);
     }
 
     // Near-duplicate warning (§4.6a): other live leases (different key) whose
@@ -279,12 +313,17 @@ pub fn begin(
     // warning; `scope_undeclared` lists peers whose scope is undeclared;
     // `possible_duplicate` is the §4.6a near-duplicate warning. All three are
     // advisory and default to empty arrays.
-    let summary = json!({
+    let overridden = allow_overlap && !scope_overlap.is_empty();
+    let mut summary = json!({
         "scope_overlap": scope_overlap,
         "scope_undeclared": scope_undeclared,
         "scope_declared": scope_declared,
         "possible_duplicate": possible_duplicate,
     });
+    // Present only when the override actually bypassed a refusal.
+    if overridden {
+        summary["overlap_override"] = json!(true);
+    }
     println!("{summary}");
 
     Ok(())

@@ -108,7 +108,6 @@ fn seeded() -> Sb {
 }
 
 #[test]
-#[ignore = "RED(orch-overlap): begin only warns on declared-scope overlap; must refuse"]
 fn ov1_overlapping_declared_scope_refused() {
     let sb = seeded();
     let o = sb.begin("me", "ME", "zulu two", Some("crates/a/src/**"), &[]);
@@ -126,7 +125,6 @@ fn ov1_overlapping_declared_scope_refused() {
 }
 
 #[test]
-#[ignore = "RED(orch-overlap): control; only meaningful once refusal exists (guards over-refusal)"]
 fn ov1_control_disjoint_declared_scope_allowed() {
     let sb = seeded();
     let o = sb.begin("me", "ME", "zulu two", Some("docs/**"), &[]);
@@ -135,7 +133,6 @@ fn ov1_control_disjoint_declared_scope_allowed() {
 }
 
 #[test]
-#[ignore = "RED(orch-overlap): control; only meaningful once refusal exists (guards over-refusal)"]
 fn ov1_control_new_side_without_scope_stays_advisory() {
     let sb = seeded();
     let o = sb.begin("me", "ME", "zulu two", None, &[]);
@@ -148,7 +145,6 @@ fn ov1_control_new_side_without_scope_stays_advisory() {
 }
 
 #[test]
-#[ignore = "RED(orch-overlap): control; only meaningful once refusal exists (guards over-refusal)"]
 fn ov1_control_peer_without_scope_stays_advisory() {
     let sb = Sb::new();
     let o = sb.begin("peer", "PEER", "alpha one", None, &[]);
@@ -163,7 +159,6 @@ fn ov1_control_peer_without_scope_stays_advisory() {
 }
 
 #[test]
-#[ignore = "RED(orch-overlap): --allow-overlap flag does not exist yet"]
 fn ov1_allow_overlap_override_succeeds_and_is_recorded() {
     let sb = seeded();
     let o = sb.begin(

@@ -104,12 +104,12 @@ On a successful `begin` (exit 0) an advisory JSON summary is printed to stdout:
   "possible_duplicate": [ { "key": "...", "title": "...", "similarity": 0.72 } ] }
 ```
 
-- `scope_overlap` lists other live leases (different key) whose scope overlaps this one.
+- `scope_overlap` lists other live leases (different key) whose scope overlaps this one. When both sides declared a scope and they overlap, `begin` is **refused** (exit 1, no lease created, JSON `{"skipped":true,"reason":"scope_overlap",...}` naming the peer key) unless `--allow-overlap` is passed; with the override the lease is created, `scope_overlap` still lists the peers, and `"overlap_override": true` is added. Callers should treat the refusal as "skip this item, pick another".
 - `scope_undeclared` lists other live leases whose overlap is **undetermined** because this lease or that peer declared no scope.
 - Undeclared is not "no overlap": a peer missing from both lists has a declared, non-overlapping scope.
 - `scope_declared` is `false` when this lease itself declared no scope; then every peer is listed in `scope_undeclared` (backlog 56eb3f9a).
 - `possible_duplicate` lists other live leases whose title is lexically similar (Jaccard similarity; default threshold 0.6, override via `OVERWATCH_DUP_THRESHOLD`).
-- The lists default to empty arrays and **never change the exit code**.
+- `scope_undeclared` and `possible_duplicate` are advisory and **never change the exit code**; only a declared-scope overlap with a live peer does (see above).
 
 ```bash
 overwatch lease --session <sid> [--json]

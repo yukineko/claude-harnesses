@@ -68,6 +68,11 @@ enum Command {
         /// memory, §4.3).
         #[arg(long)]
         done_criteria: Option<String>,
+        /// Allow --scope to overlap a live peer lease's declared scope. By
+        /// default such a begin is refused (exit 1, no lease created); the
+        /// override is recorded as `overlap_override: true` in the output.
+        #[arg(long)]
+        allow_overlap: bool,
     },
     /// Run a task within a lease
     Run {
@@ -641,6 +646,7 @@ fn main() -> Result<()> {
             session,
             scope,
             done_criteria,
+            allow_overlap,
         } => {
             // Split the comma-separated scope into non-empty trimmed globs.
             let scope: Vec<String> = scope
@@ -653,7 +659,14 @@ fn main() -> Result<()> {
                         .collect()
                 })
                 .unwrap_or_default();
-            lease::begin(&key, &title, session.as_deref(), scope, done_criteria)?;
+            lease::begin(
+                &key,
+                &title,
+                session.as_deref(),
+                scope,
+                done_criteria,
+                allow_overlap,
+            )?;
         }
         Command::Run { key, note } => {
             lease::run(&key, note.as_deref())?;

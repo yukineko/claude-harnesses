@@ -738,6 +738,29 @@ fn touches(req: &Checked, area: &Area, links: &LinkScan) -> Touch {
     }
 }
 
+/// Whether `command` is exactly the delegated push grant
+/// `fde push-grant --delegated --verdict PATH URL REF SHA`: eight words, all of
+/// [`is_safe_word_char`] characters, the four operands not starting with `-`.
+pub fn is_allowed_push_grant(command: &str) -> bool {
+    let trimmed = command.trim_matches(|c| c == ' ' || c == '\t');
+    if !trimmed
+        .chars()
+        .all(|c| c == ' ' || c == '\t' || is_safe_word_char(c))
+    {
+        return false;
+    }
+    let words: Vec<&str> = trimmed
+        .split([' ', '\t'])
+        .filter(|w| !w.is_empty())
+        .collect();
+    match words.as_slice() {
+        ["fde", "push-grant", "--delegated", "--verdict", path, url, rf, sha] => {
+            [path, url, rf, sha].iter().all(|w| !w.starts_with('-'))
+        }
+        _ => false,
+    }
+}
+
 /// `fde` subcommands the model may run via Bash while a target is unratified.
 const ALLOWED_FDE_SUBCOMMANDS: &[&str] = &["status", "report", "begin"];
 
@@ -1241,6 +1264,11 @@ pub fn evaluate(payload: &str) -> Verdict {
 /// ends the scan of that command without a match; the text check
 /// [`invokes_ask_record`] is ORed with this one and covers what words cannot.
 fn word_invokes_ask_record(command: &str) -> bool {
+    word_invokes_fde_verb(command, "ask-record")
+}
+
+/// [`word_invokes_ask_record`] generalised over the verb (R4: `push-grant`).
+fn word_invokes_fde_verb(command: &str, verb: &str) -> bool {
     let Some(cmds) = crate::bashwords::simple_commands(command) else {
         return false;
     };
@@ -1294,7 +1322,7 @@ fn word_invokes_ask_record(command: &str) -> bool {
         for w in &words[i + 1..] {
             match w {
                 Some(w) if w.starts_with('-') => continue,
-                Some(w) => return w == "ask-record",
+                Some(w) => return w == verb,
                 None => return false,
             }
         }
@@ -1308,11 +1336,15 @@ fn word_invokes_ask_record(command: &str) -> bool {
 /// whitespace, one of `<>|;&)`, or a quote/backtick (so `sh -c 'fde ask-record'` is
 /// seen; the quote set errs toward deny). A bare mention of the word is not an invocation.
 fn invokes_ask_record(command: &str) -> bool {
-    const VERB: &str = "ask-record";
+    invokes_fde_verb(command, "ask-record")
+}
+
+/// [`invokes_ask_record`] generalised over the verb (R4: `push-grant`).
+fn invokes_fde_verb(command: &str, verb: &str) -> bool {
     let is_delim = |c: char| c.is_whitespace() || "<>|;&()'\"`".contains(c);
-    command.match_indices(VERB).any(|(i, _)| {
+    command.match_indices(verb).any(|(i, _)| {
         let before = &command[..i];
-        let after = &command[i + VERB.len()..];
+        let after = &command[i + verb.len()..];
         if !after.chars().next().is_none_or(is_delim) {
             return false;
         }
@@ -1329,6 +1361,21 @@ fn invokes_ask_record(command: &str) -> bool {
 fn evaluate_with(req: Request, state: &Path) -> Verdict {
     if let Some(v) = state_dir_guard(&req, state) {
         return v;
+    }
+    // R4: `fde push-grant` records a delegated main-push grant. Exactly one form
+    // is the model's to run; any other invocation, anywhere in the command, is
+    // denied whether or not a target is registered.
+    if let Request::Bash { command, .. } = &req {
+        if !is_allowed_push_grant(command)
+            && (invokes_fde_verb(command, "push-grant")
+                || word_invokes_fde_verb(command, "push-grant"))
+        {
+            return Verdict::violation(
+                "the Bash command names `fde push-grant`; the only form the model may run is \
+                 exactly one `fde push-grant --delegated --verdict PATH URL REF SHA` (safe-word \
+                 characters only, nothing chained, quoted, redirected or wrapped)",
+            );
+        }
     }
     // `fde ask-record` turns an AskUserQuestion payload into a ratification
     // approval; only the PostToolUse hook may feed it. A Bash command naming
@@ -1392,7 +1439,9 @@ fn evaluate_with(req: Request, state: &Path) -> Verdict {
     // gone root (step 5).
     let fde_allowance = match &checked {
         Checked::Bash { command, .. } => {
-            is_allowed_fde_invocation(command) || is_allowed_hostaudit_deps_scan(command)
+            is_allowed_fde_invocation(command)
+                || is_allowed_hostaudit_deps_scan(command)
+                || is_allowed_push_grant(command)
         }
         Checked::Path { .. } => false,
     };
@@ -1590,6 +1639,26 @@ fn state_dir_guard(req: &Request, state: &Path) -> Option<Verdict> {
             Determination::Undetermined(why) => return Some(why.into_verdict()),
         },
     };
+    if let Some(v) = guard_area(&checked, state) {
+        return Some(v);
+    }
+    // R4c: the delegated push grants and the human override live under the
+    // account home (getpwuid), not under FDE_STATE_DIR, so they are guarded
+    // even when the state dir points elsewhere. Undeterminable home: deny.
+    let Some(home) = harness_core::config::account_home() else {
+        return Some(Verdict::undetermined(
+            "the account home directory cannot be determined, so the push grant directory and \
+             push.toml cannot be shown to be untouched",
+        ));
+    };
+    let fde_home = home.join(".fde");
+    guard_area(&checked, &fde_home.join("push-grants"))
+        .or_else(|| guard_area(&checked, &fde_home.join("push.toml")))
+}
+
+/// One protected path of [`state_dir_guard`]: `Some` when `checked` writes
+/// into (or may reach) `state`.
+fn guard_area(checked: &Checked, state: &Path) -> Option<Verdict> {
     let canonical = match canonical_lenient(state) {
         Determination::Known(c) => c,
         Determination::Undetermined(why) => return Some(why.into_verdict()),
@@ -1598,12 +1667,12 @@ fn state_dir_guard(req: &Request, state: &Path) -> Option<Verdict> {
         canonical: vec![canonical],
         spelled: vec![state.to_path_buf()],
     };
-    match touches(&checked, &area, &LinkScan::default()) {
+    match touches(checked, &area, &LinkScan::default()) {
         // Reading the state dir is allowed (user ruling 2026-12-11): a Bash command shown
         // read-only by `read_only_command` and not running inside the state dir. Anything
         // undetermined stays denied.
         Touch::Hit(_)
-            if matches!(&checked, Checked::Bash { cwd, command, .. }
+            if matches!(checked, Checked::Bash { cwd, command, .. }
                 if !cwd.starts_with(&area.canonical[0])
                     && crate::bashwords::read_only_command(command)) =>
         {

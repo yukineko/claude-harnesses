@@ -453,7 +453,7 @@ dependencies = [
 
 [[package]]
 name = "condukt"
-version = "0.7.520"
+version = "0.7.521"
 dependencies = [
  "anyhow",
  "blastguard",
@@ -1329,7 +1329,7 @@ checksum = "04744f49eae99ab78e0d5c0b603ab218f515ea8cfe5a456d7629ad883a3b6e7d"
 
 [[package]]
 name = "overwatch"
-version = "0.2.140"
+version = "0.2.141"
 dependencies = [
  "anyhow",
  "clap",
@@ -2030,7 +2030,7 @@ dependencies = [
 
 [[package]]
 name = "session-master"
-version = "0.1.17"
+version = "0.1.18"
 dependencies = [
  "brush-parser",
  "harness-core",

@@ -166,6 +166,96 @@ fn markers(question: &str) -> Vec<Marker> {
     out
 }
 
+/// Lifetime of a push grant, in seconds. Fixed in code: no env var, payload
+/// field or flag sets it.
+pub const PUSH_GRANT_TTL_SECS: u64 = 900;
+
+const PUSH_GRANT_PREFIX: &str = "[push-grant ";
+
+/// `(remote_url, remote_ref, sha)` of one `[push-grant <url> <ref> <sha>]`
+/// marker. An all-zero sha means "delete this ref".
+type PushGrant = (String, String, String);
+
+#[derive(serde::Serialize)]
+struct PushGrantFile<'a> {
+    remote_url: &'a str,
+    remote_ref: &'a str,
+    sha: &'a str,
+    issued_at: u64,
+    expires_at: u64,
+    session_id: &'a str,
+}
+
+fn is_sha40(s: &str) -> bool {
+    s.len() == 40 && s.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
+}
+
+fn is_grantable_ref(r: &str) -> bool {
+    r == "refs/heads/main"
+        || r.strip_prefix("refs/tags/")
+            .is_some_and(|t| !t.is_empty() && !t.contains(char::is_whitespace))
+}
+
+/// Every well-formed push-grant marker in `question`; malformed ones are skipped.
+fn push_grant_markers(question: &str) -> Vec<PushGrant> {
+    let mut out = Vec::new();
+    let mut rest = question;
+    while let Some(i) = rest.find(PUSH_GRANT_PREFIX) {
+        rest = &rest[i + PUSH_GRANT_PREFIX.len()..];
+        let Some(end) = rest.find(']') else { break };
+        let words: Vec<&str> = rest[..end].split(' ').collect();
+        if let [url, rref, sha] = words.as_slice() {
+            if !url.is_empty() && is_grantable_ref(rref) && is_sha40(sha) {
+                out.push(((*url).to_string(), (*rref).to_string(), (*sha).to_string()));
+            }
+        }
+        rest = &rest[end..];
+    }
+    out
+}
+
+/// Write the grant file of one marker under `<home>/.fde/push-grants/`.
+fn write_push_grant(
+    grant: &PushGrant,
+    session: &str,
+    home: Option<&Path>,
+    now: Option<u64>,
+) -> String {
+    use sha2::{Digest, Sha256};
+    let (url, rref, sha) = grant;
+    let Some(now) = now else {
+        return "fde ask-record: no push grant written: the clock is unreadable".into();
+    };
+    let Some(home) = home else {
+        return "fde ask-record: no push grant written: the account home is undeterminable".into();
+    };
+    let digest: String = Sha256::digest(rref.as_bytes())
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect();
+    let path = home
+        .join(".fde")
+        .join("push-grants")
+        .join(format!("{sha}-{digest}.json"));
+    let file = PushGrantFile {
+        remote_url: url,
+        remote_ref: rref,
+        sha,
+        issued_at: now,
+        expires_at: now.saturating_add(PUSH_GRANT_TTL_SECS),
+        session_id: session,
+    };
+    match state::write_json_atomic(&path, &file) {
+        Determination::Known(()) => {
+            format!("fde ask-record: recorded a push grant for {rref} at {sha}")
+        }
+        Determination::Undetermined(why) => format!(
+            "fde ask-record: no push grant written for {rref}: {}",
+            why.as_str()
+        ),
+    }
+}
+
 /// Every `state_key` in a `[fde-forget <state_key>]` marker of `question`.
 fn forget_markers(question: &str) -> Vec<String> {
     let mut out = Vec::new();
@@ -220,7 +310,13 @@ type Marker = (String, String, String);
 
 /// What an AskUserQuestion payload approves: the session, the spec-item
 /// markers (answer `批准する`) and the removal keys (answer `削除する`).
-type Approvals = (String, Vec<Marker>, Vec<String>, Vec<AcceptAnswer>);
+type Approvals = (
+    String,
+    Vec<Marker>,
+    Vec<String>,
+    Vec<AcceptAnswer>,
+    Vec<PushGrant>,
+);
 
 /// One answer to a question carrying `[fde-accept:<state_key>:<fingerprint>]`:
 /// `(state_key, fingerprint, answered 同意する)`. Any answer counts (the last
@@ -264,18 +360,20 @@ fn approvals(payload: &str) -> Result<Approvals, String> {
     let mut found = Vec::new();
     let mut forgets = Vec::new();
     let mut accepts = Vec::new();
+    let mut grants = Vec::new();
     for (question, answer) in answers {
         for (key, fp) in crate::accept::markers(question) {
             accepts.push((key, fp, answer.as_str() == Some(ACCEPT_LABEL)));
         }
         if answer.as_str() == Some(APPROVE_LABEL) {
             found.extend(markers(question));
+            grants.extend(push_grant_markers(question));
         }
         if answer.as_str() == Some(FORGET_LABEL) {
             forgets.extend(forget_markers(question));
         }
     }
-    Ok((session, found, forgets, accepts))
+    Ok((session, found, forgets, accepts, grants))
 }
 
 fn is_empty_answers(a: Option<&Value>) -> bool {
@@ -358,11 +456,32 @@ fn now_secs() -> Option<u64> {
 /// print on stderr (what was recorded, or why nothing was). Never fails the
 /// hook; an unrecorded approval is only ever a missing one.
 pub fn record(payload: &str, state_dir: &Path) -> Vec<String> {
-    let (session, found, forgets, accepts) = match approvals(payload) {
+    match harness_core::config::account_home() {
+        Some(home) => record_at(payload, state_dir, &home, now_secs()),
+        None => record_with(payload, state_dir, None, now_secs()),
+    }
+}
+
+/// [`record`] with the account home and the clock injected (`None` clock:
+/// no push grant is written). Never reads the environment.
+pub fn record_at(payload: &str, state_dir: &Path, home: &Path, now: Option<u64>) -> Vec<String> {
+    record_with(payload, state_dir, Some(home), now)
+}
+
+fn record_with(
+    payload: &str,
+    state_dir: &Path,
+    home: Option<&Path>,
+    now: Option<u64>,
+) -> Vec<String> {
+    let (session, found, forgets, accepts, grants) = match approvals(payload) {
         Ok(x) => x,
         Err(why) => return vec![format!("fde ask-record: nothing recorded: {why}")],
     };
     let mut notes = Vec::new();
+    for grant in &grants {
+        notes.push(write_push_grant(grant, &session, home, now));
+    }
     for key in forgets {
         notes.push(record_forget(state_dir, &key, &session));
     }

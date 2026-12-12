@@ -36,7 +36,12 @@ fn fixture() -> Fx {
     let out = run_fde(&root, &state.path, &["begin", "--spec", &spec]);
     assert_eq!(code(&out), Some(0), "fixture begin: {}", show(&out));
     let st = run_fde(&root, &state.path, &["status"]);
-    assert_eq!(code(&st), Some(1), "fixture: target unratified: {}", show(&st));
+    assert_eq!(
+        code(&st),
+        Some(1),
+        "fixture: target unratified: {}",
+        show(&st)
+    );
     Fx {
         _parent: parent,
         root,
@@ -70,7 +75,10 @@ fn word_over_name_max_is_not_denied() {
 #[test]
 fn control_word_inside_guarded_target_is_denied() {
     let fx = fixture();
-    let cmd = format!("fde evidence red --req R1 --cmd 'echo' {}", fx.root.display());
+    let cmd = format!(
+        "fde evidence red --req R1 --cmd 'echo' {}",
+        fx.root.display()
+    );
     let out = gate(&fx, &fx.other.path, &cmd);
     assert!(denied(&out), "word in target must deny: {}", show(&out));
 }

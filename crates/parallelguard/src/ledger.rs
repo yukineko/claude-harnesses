@@ -11,6 +11,9 @@
 //!   slot は回収のたびに `session_dir/subagents/` の meta.json で実体を観測する（`slot_alive`）。
 //!   SubagentStop は `hook_cancelled` になることが観測され、subagent は OS プロセスでもないため、
 //!   SubagentStop / PostToolUse による解放は早期解放の補助にすぎない。
+//!   meta.json に `finished` が無くても、sibling transcript `agent-<id>.jsonl` の mtime が
+//!   `IDLE_THRESHOLD_SECS`（2 時間）より古いと観測できたときは終了済み扱い（kill / compaction で
+//!   失われた幽霊 slot の解放, cf02732d）。mtime を観測できないときは従来どおり稼働中（制限側）。
 //! - 回収は (a) 持ち主プロセスの死亡、(b) ttl 超過（session_dir 無しの slot）。持ち主の生死が `/proc` で判定できない
 //!   （`/proc/<pid>` の存在を観測できない）ときは **生きているものとして残す**（ttl で回収）。
 //! - 台帳の IO 不能・破損・ロック取得不能は Deny（判定不能は制限側）。`live_count` は Err を返す。
@@ -83,13 +86,38 @@ enum Observed {
     Undetermined,
 }
 
+/// `finished` が無い slot を「死んだ」とみなす transcript の無更新時間（2 時間）。
+const IDLE_THRESHOLD_SECS: u64 = 2 * 3600;
+
+/// `finished` の無い meta.json の sibling transcript（`agent-<id>.jsonl`）が
+/// `IDLE_THRESHOLD_SECS` より長く更新されていなければ true。mtime が観測できない
+/// （transcript 無し・読めない・未来時刻）ときは false = 従来どおり稼働中扱い（制限側）。
+fn transcript_idle_over_threshold(meta_path: &Path) -> bool {
+    let Some(name) = meta_path.file_name().and_then(|n| n.to_str()) else {
+        return false;
+    };
+    let Some(stem) = name.strip_suffix(".meta.json") else {
+        return false;
+    };
+    let jsonl = meta_path.with_file_name(format!("{stem}.jsonl"));
+    let Ok(modified) = std::fs::metadata(&jsonl).and_then(|m| m.modified()) else {
+        return false;
+    };
+    match std::time::SystemTime::now().duration_since(modified) {
+        Ok(age) => age.as_secs() > IDLE_THRESHOLD_SECS,
+        Err(_) => false,
+    }
+}
+
 /// meta.json 1 件を `tool_use_id` に照らして読む。`None` は「この slot の meta ではない」。
 fn read_meta(path: &Path, tool_use_id: &str) -> Option<Observed> {
     match harness_core::boundary::read_to_string(path) {
         Determination::Known(Some(t)) => match serde_json::from_str::<serde_json::Value>(&t) {
             Ok(v) => {
                 if v.get("toolUseId").and_then(|x| x.as_str()) == Some(tool_use_id) {
-                    if v.get("finished").and_then(|x| x.as_bool()) == Some(true) {
+                    if v.get("finished").and_then(|x| x.as_bool()) == Some(true)
+                        || transcript_idle_over_threshold(path)
+                    {
                         Some(Observed::Finished)
                     } else {
                         Some(Observed::Running)

@@ -12,9 +12,11 @@
 //!   clean-tree precondition, guarded by `rollout.lock` so two drains never
 //!   roll out concurrently.
 //!
-//! The CLI `drain` runs both synchronously. The hook (`hook drain`) pushes
-//! synchronously with a bounded timeout and runs a pending rollout in a
-//! detached background `drain --rollout-only` so the hook never waits for it.
+//! The CLI `drain` runs both synchronously. The hook (`hook drain`) never
+//! waits: the push runs in a detached `drain --push-only` (own process group,
+//! holds `drain.lock`, 30 min cap) and a pending rollout in a detached
+//! `drain --rollout-only`. A failed background push leaves the requests
+//! `pending` with the failure recorded in `result`.
 //! Every completed item carries `outcome` / `result` so the requester sees it
 //! (`results`, prompt hook).
 
@@ -28,7 +30,9 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 
-const PUSH_TIMEOUT_HOOK: Duration = Duration::from_secs(40);
+/// Detached background push (the real pre-push takes minutes): generous cap,
+/// the process group is killed only here.
+const PUSH_TIMEOUT_BG: Duration = Duration::from_secs(1800);
 const PUSH_TIMEOUT_CLI: Duration = Duration::from_secs(300);
 const ROLLOUT_TIMEOUT: Duration = Duration::from_secs(1800);
 const DEFAULT_ROLLOUT: &str = "scripts/rollout-plugins.sh";
@@ -37,8 +41,10 @@ const DEFAULT_ROLLOUT: &str = "scripts/rollout-plugins.sh";
 pub enum Mode {
     /// CLI: push and rollout, both synchronous.
     Full,
-    /// Hook: bounded synchronous push; rollout detached.
+    /// Hook: push and rollout both detached; the hook returns at once.
     Hook,
+    /// Background child: push only (holds `drain.lock` for the whole push).
+    PushOnly,
     /// Background child: rollout only.
     RolloutOnly,
 }
@@ -213,8 +219,28 @@ fn complete(cwd: &Path, ids: &[String], outcome: &str, result: &str) -> Result<(
     })
 }
 
+/// Background push failed: the requests stay `pending`; the failure is
+/// recorded in `result` so the requester sees it.
+fn record_failure(cwd: &Path, ids: &[String], why: &str) -> Result<(), String> {
+    state::with_state(cwd, |st, _ctx| {
+        for i in st
+            .queue
+            .iter_mut()
+            .filter(|i| i.status == "pending" && ids.contains(&i.id))
+        {
+            i.result = Some(why.to_string());
+        }
+    })
+}
+
 /// Push phase. Returns a JSON fragment describing what happened.
-fn push_phase(cwd: &Path, main: &Path, ids: &[String], limit: Duration) -> Result<Value, String> {
+fn push_phase(
+    cwd: &Path,
+    main: &Path,
+    ids: &[String],
+    limit: Duration,
+    keep_pending: bool,
+) -> Result<Value, String> {
     if ids.is_empty() {
         return Ok(json!({"items": 0}));
     }
@@ -252,7 +278,11 @@ fn push_phase(cwd: &Path, main: &Path, ids: &[String], limit: Duration) -> Resul
         } else {
             format!("git push が失敗: {}", tail(&out.text))
         };
-        complete(cwd, ids, "failed", &why)?;
+        if keep_pending {
+            record_failure(cwd, ids, &why)?;
+        } else {
+            complete(cwd, ids, "failed", &why)?;
+        }
         Ok(json!({"items": ids.len(), "pushed": false, "failed": why}))
     }
 }
@@ -309,6 +339,31 @@ fn rollout_phase(
             Ok(json!({"items": ids.len(), "ran": false, "failed": why}))
         }
     }
+}
+
+/// Hook wall-clock budget for the push (`SESSION_MASTER_PUSH_BUDGET_MS`
+/// overrides; an unparsable value falls back to the default).
+fn push_budget() -> Duration {
+    std::env::var("SESSION_MASTER_PUSH_BUDGET_MS")
+        .ok()
+        .and_then(|v| v.trim().parse::<u64>().ok())
+        .map(Duration::from_millis)
+        .unwrap_or(Duration::from_secs(25))
+}
+
+/// Spawn `drain --push-only` detached (own process group, no stdio).
+fn spawn_push(session: &str, cwd: &Path) -> Result<std::process::Child, String> {
+    let exe =
+        std::env::current_exe().map_err(|e| format!("自分の実行ファイルを特定できない ({e})"))?;
+    Command::new(exe)
+        .args(["drain", "--push-only", "--session", session, "--cwd"])
+        .arg(cwd)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .process_group(0)
+        .spawn()
+        .map_err(|e| format!("push の background 起動に失敗 ({e})"))
 }
 
 /// Spawn `drain --rollout-only` detached (own process group, no stdio).
@@ -371,6 +426,11 @@ pub fn drain(session: &str, cwd: &Path, mode: Mode) -> Result<Reply, String> {
     } else {
         push
     };
+    let rollout = if mode == Mode::PushOnly {
+        Vec::new()
+    } else {
+        rollout
+    };
     if push.is_empty() && rollout.is_empty() {
         return Ok(Reply::ok(
             json!({"push": {"items": 0}, "rollout": {"items": 0}}),
@@ -382,13 +442,35 @@ pub fn drain(session: &str, cwd: &Path, mode: Mode) -> Result<Reply, String> {
         let lock_file = state::lock_path(&group_key, "drain.lock")?;
         match state::try_lock(&lock_file)? {
             None => push_res = json!({"items": push.len(), "busy": true}),
-            Some(_lock) => {
-                let limit = if mode == Mode::Hook {
-                    PUSH_TIMEOUT_HOOK
+            Some(lock) => {
+                if mode == Mode::Hook {
+                    // Release before spawning: the child takes the lock itself.
+                    drop(lock);
+                    let mut child = spawn_push(session, cwd)?;
+                    // Wait for the push only up to the hook budget; a slow
+                    // pre-push keeps running detached after the hook returns.
+                    let end = Instant::now() + push_budget();
+                    let mut finished = false;
+                    while Instant::now() < end {
+                        match child.try_wait() {
+                            Ok(Some(_)) => {
+                                finished = true;
+                                break;
+                            }
+                            Ok(None) => std::thread::sleep(Duration::from_millis(20)),
+                            Err(_) => break,
+                        }
+                    }
+                    push_res = json!({"items": push.len(), "background": !finished});
                 } else {
-                    PUSH_TIMEOUT_CLI
-                };
-                push_res = push_phase(cwd, &main, &push, limit)?;
+                    let bg = mode == Mode::PushOnly;
+                    let limit = if bg {
+                        PUSH_TIMEOUT_BG
+                    } else {
+                        PUSH_TIMEOUT_CLI
+                    };
+                    push_res = push_phase(cwd, &main, &push, limit, bg)?;
+                }
             }
         }
     }

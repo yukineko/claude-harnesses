@@ -97,10 +97,15 @@ member の push / rollout 依頼は queue に積まれるだけでは誰も処�
 - **rollout も coalesce**: pending の `rollout` N 件に対し `SESSION_MASTER_ROLLOUT_CMD`
   （未設定なら main tree の `scripts/rollout-plugins.sh`、cwd は main tree）を**1 回**実行。
   push と同じ clean 条件を要求し、`rollout.lock`（flock）で複数 drain の同時 rollout を防ぐ。
-- **hook は timeout しない**: push は 40 秒上限で同期実行、rollout は切り離した background
-  プロセス（`drain --rollout-only`）で実行する。CLI の `drain` は両方を同期実行する。
-  `drain.lock` で push の二重実行も防ぐ（取れなければ skip、次回に回る）。
-- **member の drain は拒否**（exit 1、副作用なし）。master が落ちても、選出で昇格した member が
+- **hook は待たない**: push も rollout も切り離した background プロセス（`drain --push-only` /
+  `drain --rollout-only`。別 process group・stdio なし、hook 終了後も生き残る）で実行し、hook は
+  予算 `SESSION_MASTER_PUSH_BUDGET_MS`（既定 25 秒）以内に必ず返る（本 repo の pre-push は約 225 秒かかるため同期 push は不可）。push の上限は 30 分
+  （超えた時だけ process group を kill）。push が**実際に landed してから**依頼を `done` にし、
+  失敗時は依頼を `pending` のまま `result` に失敗内容を記録する（次回 drain で再試行）。
+  CLI の `drain` は両方を同期実行する（push 上限 300 秒、失敗は `failed`）。
+  `drain.lock` は background push が保持し、二重 push を防ぐ（取れなければ skip、次回に回る）。
+- **member の drain は拒否**（exit 1。ただし選出（elect）・touch で state を更新することはある）。
+  master が落ちても、選出で昇格した member が
   次の drain で旧 master の pending を処理する（failover）。
 - 各依頼の結果は item の `outcome` / `result` に記録され、依頼元は `results` / 次の prompt で受け取る。
 

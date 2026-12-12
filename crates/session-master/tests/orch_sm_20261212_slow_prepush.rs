@@ -192,7 +192,6 @@ fn setup_ok() -> (Env, Vec<String>) {
 }
 
 #[test]
-#[ignore = "RED(orch-sm-slowpush): hook drain blocks on a slow pre-push instead of detaching the push"]
 fn sp_a_hook_returns_within_budget() {
     let (e, ids) = setup_ok();
     let (o, el) = e.hook_drain();
@@ -210,7 +209,6 @@ fn sp_a_hook_returns_within_budget() {
 }
 
 #[test]
-#[ignore = "RED(orch-sm-slowpush): the push never lands when the hook cannot wait for it"]
 fn sp_b_push_lands_in_background() {
     let (e, _ids) = setup_ok();
     let (_o, el) = e.hook_drain();
@@ -228,7 +226,6 @@ fn sp_b_push_lands_in_background() {
 }
 
 #[test]
-#[ignore = "RED(orch-sm-slowpush): completion must follow the landed push"]
 fn sp_c_completed_only_after_push_landed() {
     let (e, ids) = setup_ok();
     let (_o, el) = e.hook_drain();
@@ -258,7 +255,6 @@ fn sp_c_completed_only_after_push_landed() {
 }
 
 #[test]
-#[ignore = "RED(orch-sm-slowpush): drain.lock must serialise the background push"]
 fn sp_d_second_drain_starts_no_second_push() {
     let (e, ids) = setup_ok();
     let (_o, _el) = e.hook_drain();
@@ -284,7 +280,6 @@ fn sp_d_second_drain_starts_no_second_push() {
 }
 
 #[test]
-#[ignore = "RED(orch-sm-slowpush): failed background push must leave requests pending with the failure recorded"]
 fn sp_e_failed_push_stays_pending_with_failure_recorded() {
     let e = Env::new(1);
     e.commit_ahead();

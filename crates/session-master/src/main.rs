@@ -37,6 +37,7 @@ struct Args {
     result: Option<String>,
     ack: bool,
     rollout_only: bool,
+    push_only: bool,
 }
 
 fn parse_args(raw: Vec<String>) -> Result<Args, String> {
@@ -55,6 +56,7 @@ fn parse_args(raw: Vec<String>) -> Result<Args, String> {
         result: None,
         ack: false,
         rollout_only: false,
+        push_only: false,
     };
     while let Some(x) = it.next() {
         let mut val = |flag: &str| it.next().ok_or_else(|| format!("{flag} に値が無い"));
@@ -69,6 +71,7 @@ fn parse_args(raw: Vec<String>) -> Result<Args, String> {
             "--result" => a.result = Some(val("--result")?),
             "--ack" => a.ack = true,
             "--rollout-only" => a.rollout_only = true,
+            "--push-only" => a.push_only = true,
             s if s.starts_with("--") => return Err(format!("未知の option {s}")),
             _ => a.positional.push(x),
         }
@@ -181,6 +184,8 @@ fn cli(a: Args) -> Result<Reply, String> {
             let (s, c) = need(&a)?;
             let mode = if a.rollout_only {
                 drain::Mode::RolloutOnly
+            } else if a.push_only {
+                drain::Mode::PushOnly
             } else {
                 drain::Mode::Full
             };

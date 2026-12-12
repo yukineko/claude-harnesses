@@ -85,3 +85,4 @@ impl Session {
 pub const PROMPT: &str = "prompt";
 pub const MACOS: &str = "macos";
 pub const BLOCK: &str = "block";
+pub const LAST_TEXT: &str = "lasttext";

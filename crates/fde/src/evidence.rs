@@ -295,6 +295,9 @@ struct SpecHeader {
 #[derive(Debug, serde::Deserialize)]
 struct SpecRequirement {
     id: String,
+    /// fde-delegate-all R8: ids this requirement waits for (absent = independent).
+    #[serde(default)]
+    depends_on: Vec<String>,
 }
 
 /// Requirement ids of the ratified spec, in spec order. `Undetermined` when
@@ -303,6 +306,20 @@ struct SpecRequirement {
 /// callers decide what an empty set means (it is never "complete").
 #[track_caller]
 pub(crate) fn requirement_ids_of(path: &Path, bytes: &[u8]) -> Determination<Vec<String>> {
+    match requirement_graph_of(path, bytes) {
+        Determination::Known(g) => Determination::known(g.into_iter().map(|(id, _)| id).collect()),
+        Determination::Undetermined(why) => Determination::Undetermined(why),
+    }
+}
+
+/// Requirement ids with their `depends_on` ids, in spec order. A `depends_on`
+/// naming an id the spec does not define is `Undetermined` (the spec is
+/// invalid, so it does not ratify).
+#[track_caller]
+pub(crate) fn requirement_graph_of(
+    path: &Path,
+    bytes: &[u8],
+) -> Determination<Vec<(String, Vec<String>)>> {
     let text = match std::str::from_utf8(bytes) {
         Ok(t) => t,
         Err(e) => {
@@ -343,9 +360,41 @@ pub(crate) fn requirement_ids_of(path: &Path, bytes: &[u8]) -> Determination<Vec
                 r.id
             ));
         }
-        ids.push(r.id);
+        ids.push((r.id, r.depends_on));
+    }
+    for (id, deps) in &ids {
+        for d in deps {
+            if !seen.contains(d) {
+                return Determination::undetermined(format!(
+                    "spec {} requirement {id} has depends_on naming unknown requirement {d}",
+                    path.display()
+                ));
+            }
+        }
     }
     Determination::known(ids)
+}
+
+/// The reason a spec's `depends_on` is invalid (it names an id the spec does
+/// not define), or `None`. Only this one check: a spec that does not parse as
+/// a requirement set is NOT judged here (ratification of such a spec keeps its
+/// earlier behaviour; the readers that need the set refuse it themselves).
+pub(crate) fn unknown_depends_on(path: &Path, bytes: &[u8]) -> Option<String> {
+    let text = std::str::from_utf8(bytes).ok()?;
+    let doc: SpecDoc = toml::from_str(text).ok()?;
+    let ids: BTreeSet<&str> = doc.requirement.iter().map(|r| r.id.as_str()).collect();
+    for r in &doc.requirement {
+        for d in &r.depends_on {
+            if !ids.contains(d.as_str()) {
+                return Some(format!(
+                    "spec {} requirement {} has depends_on naming unknown requirement {d}",
+                    path.display(),
+                    r.id
+                ));
+            }
+        }
+    }
+    None
 }
 
 /// [`requirement_ids_of`] on the ratified spec's own bytes.
@@ -356,93 +405,6 @@ fn requirement_ids(spec: &RatifiedSpec) -> Determination<Vec<String>> {
 
 fn ledger_path(target: &ResolvedTarget, state_dir: &Path) -> PathBuf {
     state::target_dir(state_dir, &target.state_key).join(LEDGER_FILE)
-}
-
-/// Read the ledger: absent is the empty ledger; unreadable, corrupt or an
-/// unknown schema is `Undetermined`. A schema-1 ledger (no record carries
-/// `head` / `dirty` / `ratified_head`) is returned as schema 2 with head-less
-/// records, so the next write upgrades it without inventing a head. In schema
-/// 2 a record with only one of `head` / `dirty`, a `ratified_head` without
-/// both of them, or a `head` / `ratified_head` that is not 40 lowercase hex,
-/// is `Undetermined`.
-#[track_caller]
-fn read_ledger(path: &Path) -> Determination<Ledger> {
-    let mut ledger: Ledger = match state::read_json(path) {
-        Determination::Known(Some(l)) => l,
-        Determination::Known(None) => {
-            return Determination::known(Ledger {
-                schema: SCHEMA,
-                records: Vec::new(),
-            })
-        }
-        Determination::Undetermined(why) => return Determination::Undetermined(why),
-    };
-    if let Some((i, c)) = ledger
-        .records
-        .iter()
-        .enumerate()
-        .find_map(|(i, r)| r.confinement.as_deref().map(|c| (i, c)))
-        .filter(|(_, c)| {
-            ledger.schema != SCHEMA || crate::sandbox_cfg::Confinement::parse(c).is_none()
-        })
-    {
-        return Determination::undetermined(format!(
-            "evidence ledger {} is corrupt: record #{i} has confinement {c:?} (schema {}; \
-             schema {SCHEMA} allows only \"outside\" / \"undetected\", earlier schemas none)",
-            path.display(),
-            ledger.schema
-        ));
-    }
-    match ledger.schema {
-        SCHEMA | PRE_CONFINEMENT_SCHEMA => {
-            for (i, rec) in ledger.records.iter().enumerate() {
-                let well_formed = match (&rec.head, rec.dirty, &rec.ratified_head) {
-                    (Some(h), Some(_), Some(r)) => {
-                        crate::git::is_commit_id(h) && crate::git::is_commit_id(r)
-                    }
-                    (Some(h), Some(_), None) => crate::git::is_commit_id(h),
-                    (None, None, None) => true,
-                    _ => false,
-                };
-                if !well_formed {
-                    return Determination::undetermined(format!(
-                        "evidence ledger {} is corrupt: record #{i} has head {:?}, dirty {:?} and \
-                         ratified_head {:?} (expected: head and dirty both present with a \
-                         40-digit lowercase hex head, optionally with a 40-digit lowercase hex \
-                         ratified_head; or none of the three)",
-                        path.display(),
-                        rec.head,
-                        rec.dirty,
-                        rec.ratified_head
-                    ));
-                }
-            }
-            // A schema 2 ledger is rewritten as schema 3 on the next write; its
-            // records keep no confinement (unknown, not inside).
-            ledger.schema = SCHEMA;
-        }
-        LEGACY_SCHEMA => {
-            if let Some(i) = ledger
-                .records
-                .iter()
-                .position(|r| r.head.is_some() || r.dirty.is_some() || r.ratified_head.is_some())
-            {
-                return Determination::undetermined(format!(
-                    "evidence ledger {} has schema {LEGACY_SCHEMA}, but record #{i} carries \
-                     head/dirty/ratified_head fields that schema never had",
-                    path.display()
-                ));
-            }
-            ledger.schema = SCHEMA;
-        }
-        other => {
-            return Determination::undetermined(format!(
-                "evidence ledger {} has unknown schema {other}",
-                path.display()
-            ))
-        }
-    }
-    Determination::known(ledger)
 }
 
 /// Evidence state of one requirement.
@@ -456,6 +418,9 @@ enum ReqState {
     Pass { cmds: Vec<String> },
     /// No counted (current-epoch) record at all.
     Unmeasured,
+    /// A record of this requirement cannot be read (fde-delegate-all R9): the
+    /// requirement is recorded as undetermined, never complete.
+    Undetermined { why: String },
 }
 
 impl ReqState {
@@ -474,6 +439,7 @@ fn incomplete_reason(id: &str, st: &ReqState) -> Option<String> {
         ReqState::Unresolved { open } => Some(format!("{id} (RED without GREEN: {open:?})")),
         ReqState::Pass { .. } => Some(format!("{id} (PASS only, never RED then GREEN)")),
         ReqState::Unmeasured => Some(format!("{id} (no evidence)")),
+        ReqState::Undetermined { why } => Some(format!("{id} (undetermined: {why})")),
     }
 }
 
@@ -1567,7 +1533,7 @@ fn evaluated(
         Determination::Known(x) => x,
         Determination::Undetermined(why) => return Determination::Undetermined(why),
     };
-    let ledger = match read_ledger(&ledger_path(target, state_dir)) {
+    let (ledger, unreadable) = match read_ledger_judging(&ledger_path(target, state_dir)) {
         Determination::Known(l) => l,
         Determination::Undetermined(why) => return Determination::Undetermined(why),
     };
@@ -1578,7 +1544,27 @@ fn evaluated(
         &ratified_head,
         &spec.carried,
     ) {
-        Determination::Known(ev) => Determination::known((spec, ev)),
+        Determination::Known(mut ev) => {
+            // The placeholders are not "records from an earlier ratification".
+            ev.stale = ev.stale.saturating_sub(unreadable.len());
+            for (req, why) in unreadable {
+                match ev.states.iter_mut().find(|(id, _)| *id == req) {
+                    Some((_, st)) => {
+                        // The first reason of a requirement is kept.
+                        if !matches!(st, ReqState::Undetermined { .. }) {
+                            *st = ReqState::Undetermined { why };
+                        }
+                    }
+                    None => {
+                        return Determination::undetermined(format!(
+                            "evidence ledger has an unreadable record for {req}, which the \
+                             ratified spec does not define: {why}"
+                        ))
+                    }
+                }
+            }
+            Determination::known((spec, ev))
+        }
         Determination::Undetermined(why) => Determination::Undetermined(why),
     }
 }
@@ -1618,8 +1604,10 @@ pub fn verify(target: &ResolvedTarget, state_dir: &Path) -> Verdict {
     ))
 }
 
+mod ledger_read;
+use ledger_read::{read_ledger, read_ledger_judging};
 mod report;
-pub use report::{final_confirmation_done, report};
+pub use report::report;
 mod view;
 pub(crate) use view::{delivery_view, View, ViewRecord};
 mod carry;

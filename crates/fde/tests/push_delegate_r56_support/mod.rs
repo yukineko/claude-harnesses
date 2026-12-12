@@ -145,6 +145,11 @@ impl Fx {
     /// Run `fde push-grant --delegated ...` from the main worktree with PATH =
     /// `path_dirs` + system dirs. `url`/`reff`/`sha` are the positional args.
     pub fn push_grant(&self, path_dirs: &[&Path]) -> Output {
+        self.push_grant_in(path_dirs, self.repo.path())
+    }
+
+    /// Same as `push_grant` but run with `cwd` as the working directory.
+    pub fn push_grant_in(&self, path_dirs: &[&Path], cwd: &Path) -> Output {
         let mut path = String::new();
         for d in path_dirs {
             path.push_str(&d.display().to_string());
@@ -155,7 +160,7 @@ impl Fx {
             .args(["push-grant", "--delegated", "--verdict"])
             .arg(&self.verdict)
             .args([URL, REF, &self.sha])
-            .current_dir(self.repo.path())
+            .current_dir(cwd)
             .env("HOME", self.home.path())
             .env("FDE_TEST_GRANT_HOME", self.home.path())
             .env("FDE_STATE_DIR", self.state.path())

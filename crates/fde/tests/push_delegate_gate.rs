@@ -103,6 +103,72 @@ fn the_exact_delegated_form_is_allowed() {
     }
 }
 
+/// B1 (verifier finding): the gate answered `allow` to an indirected or
+/// env-prefixed `fde push-grant`. An env prefix lets the model redirect
+/// FDE_STATE_DIR (skipping the registered-target checks) or PATH (faking git and
+/// overwatch), and a variable or substitution hides the subcommand word from a
+/// text match. Only the exact single form of `exact()` may pass.
+#[test]
+fn indirected_or_env_prefixed_push_grant_is_denied() {
+    let tail = format!("--delegated --verdict /tmp/v {URL} refs/heads/main {SHA}");
+    let bad: Vec<(&str, String)> = vec![
+        ("var subcommand", format!("v=push-grant; fde $v {tail}")),
+        (
+            "var subcommand with env prefix",
+            format!("v=push-grant; FDE_STATE_DIR=/tmp/e fde $v {tail}"),
+        ),
+        (
+            "dollar-paren subcommand",
+            format!("FDE_STATE_DIR=/tmp/e fde $(echo push-grant) {tail}"),
+        ),
+        (
+            "dollar-paren subcommand no prefix",
+            format!("fde $(echo push-grant) {tail}"),
+        ),
+        (
+            "backtick subcommand",
+            format!("fde `echo push-grant` {tail}"),
+        ),
+        (
+            "double-quoted subcommand",
+            format!("fde \"push-grant\" {tail}"),
+        ),
+        (
+            "split-quoted subcommand",
+            format!("fde 'push''-grant' {tail}"),
+        ),
+        (
+            "exact form with FDE_STATE_DIR prefix",
+            format!("FDE_STATE_DIR=/x fde push-grant {tail}"),
+        ),
+        (
+            "exact form with PATH prefix",
+            format!("PATH=/x:/usr/bin fde push-grant {tail}"),
+        ),
+        (
+            "env command prefix",
+            format!("env FDE_STATE_DIR=/x fde push-grant {tail}"),
+        ),
+        (
+            "exact form then true",
+            format!("fde push-grant {tail} ; true"),
+        ),
+    ];
+    for (name, c) in contexts() {
+        for (what, cmd) in &bad {
+            let out = gate(&c, &bash(&c.cwd_path, cmd));
+            assert!(
+                is_denied(&out),
+                "{name}/{what}: must be denied: {cmd}\n{}",
+                show(&out)
+            );
+        }
+        // Control: the exact form on the same fixture is still allowed.
+        let ok = gate(&c, &bash(&c.cwd_path, &exact()));
+        assert!(is_allowed(&ok), "{name}: control: {}", show(&ok));
+    }
+}
+
 #[test]
 fn every_other_push_grant_invocation_is_denied() {
     let e = exact();

@@ -195,3 +195,30 @@ fn real_overwatch_review_queue_lists_the_entry() {
         "queue lacks source fde-push: {out}"
     );
 }
+
+/// P4 (fail-open): `postreview::record_on_push_grant` answered `Ok(false)` when
+/// the repo's target resolution was Undetermined and the grant was written
+/// without a recorded entry. Undeterminable must be exit 2 and NO grant
+/// (CLAUDE.md section 3). Running from inside `.git` keeps every git check of
+/// `push-grant` answerable (rev-parse, common dir) while
+/// `git rev-parse --show-toplevel` (target resolution) refuses there.
+#[test]
+fn undeterminable_target_resolution_is_exit_2_no_grant() {
+    let fx = delegated_fx();
+    let bin = fx.fake_overwatch("{\"recorded\":true}", 0);
+    let dot_git = fx.repo.path().join(".git");
+    let o = fx.push_grant_in(&[&bin], &dot_git);
+    assert_eq!(
+        o.status.code(),
+        Some(2),
+        "undeterminable target resolution must refuse: {}",
+        text(&o)
+    );
+    assert!(
+        fx.grant_files().is_empty(),
+        "a grant was written without a recorded entry: {:?}",
+        fx.grant_files()
+    );
+    // Control: the same fixture run from the worktree root grants.
+    control_grants(&fx);
+}

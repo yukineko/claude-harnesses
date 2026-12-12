@@ -535,3 +535,29 @@ exit 101: : FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 6 filtered out; f
     Finished `test` profile [unoptimized + debuginfo] target(s) in 0.05s
      Running tests/backlog_20261213_detect_none_then_request.rs (target/debug/deps/backlog_20261213_detect_none_then_request-aedbb9d578d9d4fe)
 error: test failed, to rerun pass `-p askroute --test backlog_20261213_detect_none_then_request`"""
+
+[[task]]
+id = "da461130"
+title = "askroute detect: real question followed by a closing/continuation line is allowed (tail-only rule)"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = ["p2"]
+touched_files = []
+status = "pending"
+notes = "detect.rs judge() examines only the last prose line; 'A と B のどちらで進めますか？ + 以上で今回の作業を終えます。' and '進めてよいですか？ 問題なければこのまま続けます。' are real pending questions but allowed. Not filed: '他に何か必要ですか？ 🙂' (courtesy, judged not a decision)."
+created_at = 1797099715
+updated_at = 1797099715
+weight = 0.0
+rev = 0
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p askroute --test backlog_20261213_detect_none_then_request -- --ignored question_then"
+rev = "c77eb02470cc959b0850f768847fd135d69bb05f"
+observed_at = 1797099715
+detail = """
+exit 101: : FAILED. 0 passed; 2 failed; 0 ignored; 0 measured; 5 filtered out; finished in 0.00s
+
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.05s
+     Running tests/backlog_20261213_detect_none_then_request.rs (target/debug/deps/backlog_20261213_detect_none_then_request-aedbb9d578d9d4fe)
+error: test failed, to rerun pass `-p askroute --test backlog_20261213_detect_none_then_request`"""

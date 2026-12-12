@@ -362,6 +362,15 @@ pub fn emit_stop_block_keyed(gate: &str, reason: &str, fingerprint: &str) {
     } else {
         Some(serde_json::json!({ "decision": "block", "reason": reason }))
     };
+    // DoD-C3 R2: this invocation's one verdict line, recorded BEFORE the
+    // decision is printed (a no-op outside a verdict-bearing hook process).
+    {
+        use crate::usage_log::{record_gate_verdict_or_warn, Outcome};
+        match &decision {
+            Some(_) => record_gate_verdict_or_warn(Outcome::Block, None),
+            None => record_gate_verdict_or_warn(Outcome::Allow, Some("repeat-waiver")),
+        }
+    }
     match decision {
         Some(decision) => println!("{decision}"),
         None => println!(

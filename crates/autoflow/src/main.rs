@@ -686,6 +686,17 @@ fn pre_compact_command() -> ! {
 /// the operator escapes (`enabled = false`, `AUTOFLOW_DISABLE=1`) are checked
 /// first, before any panic-prone work, so a crash stays escapable.
 fn prompt_submit_command() -> ! {
+    /// Print the UserPromptSubmit block, recording it as this invocation's one
+    /// verdict line BEFORE it is printed (DoD-C3 R2); `run_guarded` records the
+    /// allow of a body that returns without blocking.
+    fn print_prompt_block(reason: &str) {
+        harness_core::usage_log::record_gate_verdict_or_warn(
+            harness_core::usage_log::Outcome::Block,
+            None,
+        );
+        println!("{}", flow_bypass::block_json(reason));
+    }
+
     let interactive = std::io::IsTerminal::is_terminal(&std::io::stdin());
     harness_core::gate::run::run_guarded("autoflow-prompt-submit", interactive, false, || {
         let cfg = Config::load();
@@ -705,14 +716,15 @@ fn prompt_submit_command() -> ! {
                     "autoflow: UserPromptSubmit の stdin を読めず、このプロンプトが /flow \
                      かどうかを判定できません（判定不能のためブロック）: {e}"
                 );
-                println!("{}", flow_bypass::block_json(&reason));
+                print_prompt_block(&reason);
                 return;
             }
         };
+        harness_core::usage_log::note_payload_cwd_from_raw(&raw);
         if let Some(reason) = flow_bypass::decide(&raw) {
             // The blocked prompt is erased, so the resume marker (if any) is
             // NOT consumed: it is still owed to the next accepted prompt.
-            println!("{}", flow_bypass::block_json(&reason));
+            print_prompt_block(&reason);
             return;
         }
         let input = HookInput::parse(&raw).unwrap_or_default();

@@ -269,7 +269,7 @@ fn hook(which: &str) -> ! {
                 if let Some(l) = line {
                     println!("{l}");
                 }
-                std::process::exit(0)
+                harness_core::gate::run::exit_allow()
             })
         }
         other => {

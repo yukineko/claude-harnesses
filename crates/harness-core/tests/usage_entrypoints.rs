@@ -129,6 +129,22 @@ fn records(dir: &Path) -> Vec<serde_json::Value> {
     out
 }
 
+/// The `invoked` / `panic` entry lines only. Since spec harness-dodc3 R2 every
+/// verdict-bearing wrapper also writes exactly one verdict line (allow / deny /
+/// ask / block); the contracts below are about the entry lines, so verdict
+/// lines are filtered out here (they are asserted in `dodc3_r2_verdict.rs`).
+fn entry_records(dir: &Path) -> Vec<serde_json::Value> {
+    records(dir)
+        .into_iter()
+        .filter(|r| {
+            !matches!(
+                r["outcome"].as_str(),
+                Some("allow" | "deny" | "ask" | "block")
+            )
+        })
+        .collect()
+}
+
 fn outcomes(recs: &[serde_json::Value]) -> Vec<String> {
     recs.iter()
         .map(|r| r["outcome"].as_str().unwrap_or("<none>").to_string())
@@ -147,7 +163,7 @@ fn clean_body_records_exactly_one_invoked_line_per_wrapper() {
             "{w}: clean body exits 0\n{}",
             dbg(&o)
         );
-        let recs = records(&usage);
+        let recs = entry_records(&usage);
         assert_eq!(
             recs.len(),
             1,
@@ -199,7 +215,7 @@ fn panicking_body_records_invoked_then_panic_and_keeps_fail_closed_output() {
             ),
         }
 
-        let recs = records(&usage);
+        let recs = entry_records(&usage);
         assert_eq!(
             outcomes(&recs),
             vec!["invoked".to_string(), "panic".to_string()],
@@ -276,7 +292,7 @@ fn invalid_name_is_recorded_as_invalid_name_not_dropped() {
             Some(&usage),
             true,
         );
-        let recs = records(&usage);
+        let recs = entry_records(&usage);
         assert_eq!(
             recs.len(),
             1,

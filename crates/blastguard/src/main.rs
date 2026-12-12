@@ -151,8 +151,22 @@ fn main() {
 /// the session the way a blocked Stop does — the model sees the error and can
 /// do something else.
 fn run_verdict_guarded<F: FnOnce()>(body: F) -> ! {
+    use harness_core::usage_log::{
+        begin_entry, record_entry, record_gate_verdict_or_warn, Kind, Outcome,
+    };
+    // Usage telemetry (DoD-C3 R1/R2): `invoked` + one scoped verdict line per
+    // call. A Deny/Ask is recorded by `print_decision`; every other normal
+    // return of the body (empty stdin, learned allow, plain allow) is an allow.
+    // The records never change the verdict or the exit code.
+    begin_entry(Kind::Gate, "blastguard");
     let outcome = std::panic::catch_unwind(std::panic::AssertUnwindSafe(body));
     let code = verdict_exit_code(outcome);
+    if code == 0 {
+        record_gate_verdict_or_warn(Outcome::Allow, None);
+    } else {
+        record_entry(Kind::Gate, "blastguard", Outcome::Panic);
+        record_gate_verdict_or_warn(Outcome::Deny, Some("internal-error-panic"));
+    }
     if code != 0 {
         // A panic-blocked call is a block too: record it with the payload
         // that was read, if any (`RAW_STDIN`). A failure is reported on

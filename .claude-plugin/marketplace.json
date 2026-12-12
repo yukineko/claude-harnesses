@@ -57,7 +57,7 @@
     {
       "name": "blastguard",
       "description": "PreToolUse hook that denies only Bash commands and file operations that may harm the system (policy: docs/specs/blastguard-policy.md), as a single self-contained Rust binary.",
-      "version": "0.2.1641",
+      "version": "0.2.1642",
       "category": "security",
       "keywords": [
         "hooks",
@@ -107,7 +107,7 @@
     {
       "name": "budgetguard",
       "description": "Real-time cost budget gate for Claude Code: on Stop it computes the session's USD cost from the transcript and blocks the turn when the session or daily limit is exceeded.",
-      "version": "0.1.50",
+      "version": "0.1.51",
       "category": "cost",
       "keywords": [
         "hooks",
@@ -156,7 +156,7 @@
     {
       "name": "condukt",
       "description": "Deterministic orchestration engine for Claude Code: schedules parallel and serial task batches by file-conflict analysis, manages git worktrees, tracks run state and gates completion.",
-      "version": "0.7.527",
+      "version": "0.7.528",
       "category": "orchestration",
       "keywords": [
         "orchestration",
@@ -208,7 +208,7 @@
     {
       "name": "ctxrot",
       "description": "Context-rot guard for Claude Code that detects, rescues, restores and distills conversation context to fight attention decay in long sessions.",
-      "version": "0.5.53",
+      "version": "0.5.54",
       "category": "context",
       "keywords": [
         "context",
@@ -381,7 +381,7 @@
     {
       "name": "flow",
       "description": "Backlog-draining loop skill for Claude Code that picks tasks from sources such as compass, backlog and hypothesis and hands them to condukt until the queue is empty, plus a Stop hook (flow stop-gate) that keeps a registered driver running while work remains; only the condukt circuit breaker stops it.",
-      "version": "0.2.56",
+      "version": "0.2.57",
       "category": "orchestration",
       "keywords": [
         "flow",
@@ -533,7 +533,7 @@
     {
       "name": "reviewgate",
       "description": "Code-review gate for Claude Code whose Stop hook defaults to off; opt in to inject a review rubric for self-review or to spawn an independent reviewer command.",
-      "version": "0.1.71",
+      "version": "0.1.72",
       "category": "quality",
       "keywords": [
         "hooks",
@@ -629,7 +629,7 @@
     {
       "name": "session-master",
       "description": "Session group orchestration for Claude Code: one master per git common dir, a master-only serial queue, and a fail-closed PreToolUse gate that keeps push / rollout / main merge and cross-session relays on the master.",
-      "version": "0.1.20",
+      "version": "0.1.21",
       "category": "orchestration",
       "keywords": [
         "hooks",
@@ -752,7 +752,7 @@
     {
       "name": "autoflow",
       "description": "Session-end auto-flow gate for Claude Code: a Stop hook that keeps looping /condukt while the in-flight run still has pending tasks.",
-      "version": "0.1.51",
+      "version": "0.1.52",
       "category": "orchestration",
       "keywords": [
         "hooks",
@@ -957,7 +957,7 @@
     {
       "name": "propguard",
       "description": "Property gate for Claude Code that derives invariants from a task's done_criteria and checks the code against them; its Stop hook is not wired by default and must be installed explicitly.",
-      "version": "0.1.79",
+      "version": "0.1.80",
       "category": "quality",
       "keywords": [
         "hooks",
@@ -982,7 +982,7 @@
     {
       "name": "fde",
       "description": "Forward Deployed Engineer harness: resolves a target repo, keeps a ratified spec per target outside it, denies edits to unratified registered targets, and records a red/green evidence ledger. Implemented: resolve, begin, ratify, status, gate, evidence red/green/pass/verify and report.",
-      "version": "0.1.153",
+      "version": "0.1.154",
       "category": "quality",
       "keywords": [
         "hooks",
@@ -1054,7 +1054,7 @@
     {
       "name": "onepass",
       "description": "PreToolUse gate on Agent and Task that allows at most one refutation, verification or audit subagent spawn per user prompt, failing closed when state is unreadable.",
-      "version": "0.1.4",
+      "version": "0.1.5",
       "category": "quality",
       "keywords": [
         "hooks",
@@ -1077,7 +1077,7 @@
     {
       "name": "modelguard",
       "description": "PreToolUse gate on Agent and Task that denies Fable/Mythos models on every subagent spawn and requires a Sonnet model for implementer spawns, failing closed on unparseable payloads.",
-      "version": "0.1.6",
+      "version": "0.1.7",
       "category": "quality",
       "keywords": [
         "hooks",
@@ -1100,7 +1100,7 @@
     {
       "name": "webqa",
       "description": "Web QA gate for Claude Code: blocks a Stop until Playwright specs for changed web code pass, and detects test-weakening edits to Playwright specs.",
-      "version": "0.1.8",
+      "version": "0.1.9",
       "category": "quality",
       "keywords": [
         "hooks",
@@ -1124,7 +1124,7 @@
     {
       "name": "sitecraft",
       "description": "Site-building harness for Claude Code: records design decisions asked from the user, manages the dev server, and blocks a Stop on broken pages or security findings.",
-      "version": "0.1.19",
+      "version": "0.1.20",
       "category": "quality",
       "keywords": [
         "hooks",
@@ -1199,7 +1199,7 @@
     {
       "name": "answerlang",
       "description": "Keeps answers and conclusions in the user's language: injects the target language and blocks a Stop whose final answer, or an AskUserQuestion whose questions, are in another script.",
-      "version": "0.1.9",
+      "version": "0.1.10",
       "category": "quality",
       "keywords": [
         "hooks",
@@ -1270,7 +1270,7 @@
     {
       "name": "askroute",
       "description": "Blocks a Stop whose final answer leaves a question or decision request for the user in prose instead of calling AskUserQuestion.",
-      "version": "0.1.8",
+      "version": "0.1.9",
       "category": "quality",
       "keywords": [
         "hooks",

@@ -55,6 +55,11 @@ fn marker(sid: &str) -> PathBuf {
 }
 
 fn deny(reason: &str) {
+    // DoD-C3 R2: the one verdict line, recorded before the deny is printed.
+    harness_core::usage_log::record_gate_verdict_or_warn(
+        harness_core::usage_log::Outcome::Deny,
+        None,
+    );
     let out = serde_json::json!({
         "hookSpecificOutput": {
             "hookEventName": "PreToolUse",

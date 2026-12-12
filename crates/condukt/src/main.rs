@@ -1914,7 +1914,7 @@ fn main() {
             hooks::statusline::run(input.cwd.as_deref().unwrap_or(""));
         }),
         Command::Editgate => {
-            harness_core::hook::run_posttooluse_guarded("condukt editgate", || {
+            harness_core::hook::run_posttooluse_guarded("condukt-editgate", || {
                 if Config::disabled() {
                     return;
                 }
@@ -1922,7 +1922,7 @@ fn main() {
             })
         }
         Command::Testscope => harness_core::hook::run_pretooluse_guarded(
-            "condukt testscope",
+            "condukt-testscope",
             testscope_hook::run_testscope,
         ),
         Command::TestscopeConfirm => testscope_hook::run_testscope_confirm_guarded(),
@@ -2021,7 +2021,7 @@ fn run_editgate() {
                 ),
             });
             if let Ok(line) = serde_json::to_string(&out) {
-                println!("{line}");
+                testscope_hook::print_block_line(&line);
             }
             return;
         }
@@ -2058,7 +2058,7 @@ fn run_editgate() {
                 ),
             });
             if let Ok(line) = serde_json::to_string(&out) {
-                println!("{line}");
+                testscope_hook::print_block_line(&line);
             }
             return;
         }
@@ -2076,7 +2076,7 @@ fn run_editgate() {
                 ),
             });
             if let Ok(line) = serde_json::to_string(&out) {
-                println!("{line}");
+                testscope_hook::print_block_line(&line);
             }
             return;
         }
@@ -2099,7 +2099,7 @@ fn run_editgate() {
                 ),
             });
             if let Ok(line) = serde_json::to_string(&out) {
-                println!("{line}");
+                testscope_hook::print_block_line(&line);
             }
             return;
         }
@@ -2114,7 +2114,7 @@ fn run_editgate() {
         let out =
             serde_json::json!({ "decision": "block", "reason": editgate_block_reason(&verdict) });
         if let Ok(line) = serde_json::to_string(&out) {
-            println!("{line}");
+            testscope_hook::print_block_line(&line);
         }
     }
 }

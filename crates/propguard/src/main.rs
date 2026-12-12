@@ -243,7 +243,7 @@ fn check_run(hook: Option<HookInput>) -> ! {
             eprintln!("propguard: disabled (PROPGUARD_DISABLE)");
         }
         harness_core::hook_latency::record("propguard", "", __start.elapsed().as_millis() as u64);
-        std::process::exit(0);
+        harness_core::gate::run::exit_allow();
     }
 
     let mut cfg = Config::load(&root);
@@ -255,7 +255,7 @@ fn check_run(hook: Option<HookInput>) -> ! {
             eprintln!("propguard: disabled in config");
         }
         harness_core::hook_latency::record("propguard", "", __start.elapsed().as_millis() as u64);
-        std::process::exit(0);
+        harness_core::gate::run::exit_allow();
     }
 
     let session = input.session_key();
@@ -274,7 +274,7 @@ fn check_run(hook: Option<HookInput>) -> ! {
             &session,
             __start.elapsed().as_millis() as u64,
         );
-        std::process::exit(0);
+        harness_core::gate::run::exit_allow();
     }
 
     let prior = state::load(&cfg.state_dir, &session);
@@ -309,7 +309,7 @@ fn check_run(hook: Option<HookInput>) -> ! {
                 &session,
                 __start.elapsed().as_millis() as u64,
             );
-            std::process::exit(0);
+            harness_core::gate::run::exit_allow();
         }
         Decision::Block {
             reason,

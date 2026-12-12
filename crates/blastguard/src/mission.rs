@@ -443,10 +443,15 @@ fn expand_inline_alias(w: Vec<String>) -> Option<Vec<String>> {
         // that ends the command). They are bases of their own: a relative `-C` applies on top.
         let lw = unquoted_words(&line);
         let mut bases: Vec<Option<String>> = vec![base.clone()];
+        // `chain` composes the targets in order (each relative `cd` starts where the previous
+        // one ended); the target on top of the hook cwd alone stays a base too (a superset).
+        let mut chain = base.clone();
         for k in 0..lw.len().saturating_sub(1) {
             if matches!(lw[k].as_str(), "cd" | "pushd") {
                 let d = lw[k + 1].trim_end_matches(';').to_string();
                 bases.push(join_dir(base.as_deref(), &d));
+                chain = join_dir(chain.as_deref(), &d);
+                bases.push(chain.clone());
             }
         }
         dirs.extend(bases.iter().skip(1).cloned());

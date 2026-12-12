@@ -218,6 +218,33 @@ fn repo_stored_alias_after_semicolon_cd_is_deny() {
 }
 
 #[test]
+fn repo_stored_alias_after_two_cds_relative_c_is_deny() {
+    let fx = fixture("m1", "", "[alias]\n\tpf = push --force\n");
+    // cwd `plain`; `cd ..` reaches the base, `cd plain` returns; `-C ../repo` is then `base/repo`.
+    assert_deny(&fx, "plain", "cd .. ; cd plain ; git -C ../repo pf origin main");
+}
+
+#[test]
+fn repo_stored_alias_after_two_relative_cds_is_deny() {
+    let fx = fixture("m2", "", "[alias]\n\tpf = push --force\n");
+    // `cd ..` then `cd repo`: the second target is relative to the first.
+    assert_deny(&fx, "plain", "cd .. ; cd repo ; git pf origin main");
+}
+
+#[test]
+fn repo_stored_alias_after_three_cds_relative_c_is_deny() {
+    let fx = fixture("m4", "", "[alias]\n\tpf = push --force\n");
+    // net effect of the three `cd`s is `base`; `-C repo` is then `base/repo`.
+    assert_deny(&fx, "plain", "cd .. ; cd repo ; cd .. ; git -C repo pf origin main");
+}
+
+#[test]
+fn repo_stored_alias_after_two_cds_and_relative_c_is_deny() {
+    let fx = fixture("m3", "", "[alias]\n\tpf = push --force\n");
+    assert_deny(&fx, "plain", "cd .. && cd plain && git -C ../repo pf origin main");
+}
+
+#[test]
 fn repo_stored_alias_through_relative_c_after_cd_is_deny() {
     let fx = fixture("rc2", "", "[alias]\n\tpf = push --force\n");
     // `repo` exists only under the cd target (the hook cwd `plain` has no `repo`).

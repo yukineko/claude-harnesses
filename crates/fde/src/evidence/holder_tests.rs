@@ -260,7 +260,13 @@ fn ms_r3_missing_or_blank_session_with_claims_is_undetermined() {
     let v = f.rec(None, Kind::Red, "R1");
     assert_undetermined(&f, &v, &before, "holder check cannot be made", "no session");
     let v = f.rec(Some("  "), Kind::Red, "R1");
-    assert_undetermined(&f, &v, &before, "holder check cannot be made", "blank session");
+    assert_undetermined(
+        &f,
+        &v,
+        &before,
+        "holder check cannot be made",
+        "blank session",
+    );
     // control: with a session id the holder records
     let v = f.rec(Some("sess-a"), Kind::Red, "R1");
     assert_recorded(&f, &v, &before, "holder with id");

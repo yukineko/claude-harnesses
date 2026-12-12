@@ -686,18 +686,94 @@ fn a_forget_approval_does_not_authorize_handover() {
     assert!(w.reg_path().is_file());
 }
 
+// ------------------------------------------------------------------ B1: present-but-not-a-regular-file
+
+fn assert_not_legacy_report(w: &W, what: &str) {
+    let r = w.run(Some("sess-b"), &["report"]);
+    assert!(
+        !stdout(&r).contains("unowned (legacy"),
+        "{what}: a PRESENT non-regular owner.json is corrupt, never legacy: {}",
+        show(&r)
+    );
+}
+
+#[test]
+fn owner_json_as_directory_is_corrupt_not_legacy() {
+    let w = W::new();
+    w.fx.complete();
+    w.drop_owner();
+    fs::create_dir_all(w.owner_path()).unwrap();
+    w.assert_deliver_refused(Some("sess-b"), "owner.json dir: non-owner deliver");
+    w.assert_forget_refused(Some("sess-b"), "owner.json dir: non-owner forget");
+    assert_not_legacy_report(&w, "owner.json dir");
+}
+
+#[test]
+fn owner_json_as_symlink_is_corrupt_not_legacy() {
+    let w = W::new();
+    w.fx.complete();
+    let real = w.dir().join("owner-real.json");
+    fs::copy(w.owner_path(), &real).unwrap();
+    w.drop_owner();
+    std::os::unix::fs::symlink(&real, w.owner_path()).unwrap();
+    w.assert_deliver_refused(Some("sess-b"), "owner.json symlink: non-owner deliver");
+    w.assert_forget_refused(Some("sess-b"), "owner.json symlink: non-owner forget");
+    assert_not_legacy_report(&w, "owner.json symlink");
+}
+
+#[test]
+fn control_real_owner_with_regular_owner_json_still_succeeds() {
+    let w = W::new();
+    w.fx.complete();
+    assert!(w.owner_path().is_file());
+    w.assert_deliver_refused(Some("sess-b"), "control: non-owner is refused");
+    w.assert_deliver_allowed(Some(OWNER), "control: owner delivers");
+    w.assert_forget_allowed(Some(OWNER), "control: owner forgets");
+}
+
+#[test]
+fn control_absent_owner_json_stays_legacy() {
+    let w = W::new();
+    w.fx.complete();
+    w.drop_owner();
+    assert!(!w.owner_path().exists());
+    let r = w.run(Some("sess-b"), &["report"]);
+    assert!(
+        stdout(&r).contains("unowned (legacy"),
+        "absent owner.json is legacy: {}",
+        show(&r)
+    );
+    w.assert_forget_allowed(Some("sess-b"), "control: legacy forget");
+}
+
 // ------------------------------------------------------------------ forget order
 
 #[test]
 fn forget_removes_registration_before_owner_json_and_never_orphans_a_registration() {
-    // Ordering observation: make owner.json undeletable (a non-empty directory
-    // in its place). A forget that removes owner.json LAST has already removed
-    // registration.json when that step fails; one that removed owner.json
-    // first would instead stop with the registration still present.
+    // Ordering observation: make owner.json undeletable while it stays a
+    // valid REGULAR file (so the owner check passes as the owner): the macOS
+    // user-immutable flag makes unlink fail with EPERM. A forget that removes
+    // owner.json LAST has already removed registration.json when that step
+    // fails; one that removed owner.json first would stop with the
+    // registration still present.
     let w = W::new();
-    w.drop_owner();
-    fs::create_dir_all(w.owner_path()).unwrap();
-    fs::write(w.owner_path().join("pin"), "x").unwrap();
+    assert!(w.owner_path().is_file());
+    let flag = |f: &str| {
+        let st = Command::new("chflags")
+            .arg(f)
+            .arg(w.owner_path())
+            .status()
+            .expect("chflags");
+        assert!(st.success(), "chflags {f}");
+    };
+    flag("uchg");
+    struct Unlock<'a>(&'a dyn Fn(&str));
+    impl Drop for Unlock<'_> {
+        fn drop(&mut self) {
+            (self.0)("nouchg");
+        }
+    }
+    let _unlock = Unlock(&flag);
     let o = w.run(Some(OWNER), &["forget"]);
     assert_ne!(
         code(&o),
@@ -710,7 +786,7 @@ fn forget_removes_registration_before_owner_json_and_never_orphans_a_registratio
         "registration.json is removed before owner.json is attempted"
     );
     assert!(
-        w.owner_path().exists(),
+        w.owner_path().is_file(),
         "owner.json is the last thing standing"
     );
 }

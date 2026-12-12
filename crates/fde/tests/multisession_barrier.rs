@@ -390,3 +390,42 @@ fn list_records(runs: &Path) -> Vec<PathBuf> {
         Err(_) => Vec::new(),
     }
 }
+
+// ------------------------------------------------------------------ P1: no record, no barrier
+
+fn unresolvable_root_cmd(e: &Engagement) -> Value {
+    json!({"command": format!("out=$(git -C {} status)", e.root().display())})
+}
+
+#[test]
+fn no_records_means_the_barrier_does_not_deny_an_unresolvable_root_command() {
+    let e = Engagement::ratified(&[("R1", "first")]);
+    let out = gate(
+        &e,
+        "sess-b",
+        Some("sess-b"),
+        "Bash",
+        unresolvable_root_cmd(&e),
+    );
+    assert!(
+        !reason(&out).to_lowercase().contains("barrier"),
+        "R5: the barrier applies only while another session's record is live; \
+         with no cmd-runs record a deny must not name the barrier: {}",
+        show(&out)
+    );
+}
+
+#[test]
+fn control_unresolvable_root_command_is_barrier_denied_with_another_live_record() {
+    let e = Engagement::ratified(&[("R1", "first")]);
+    let a = Sleeper::new();
+    write_record(&e, "run-a", "sess-a", a.pid());
+    let out = gate(
+        &e,
+        "sess-b",
+        Some("sess-b"),
+        "Bash",
+        unresolvable_root_cmd(&e),
+    );
+    assert_barrier_deny(&out, "unresolvable root command with sess-a live");
+}

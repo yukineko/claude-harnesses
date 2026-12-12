@@ -315,3 +315,28 @@ exit 101: Users/yuki/src/.harness-worktrees/p2-file/crates/overwatch)
     Finished `test` profile [unoptimized + debuginfo] target(s) in 5.02s
      Running tests/backlog_20261212_legacy_abs_scope_sibling_worktree.rs (target/debug/deps/backlog_20261212_legacy_abs_scope_sibling_worktree-2ea628a74540cd13)
 error: test failed, to rerun pass `-p overwatch --test backlog_20261212_legacy_abs_scope_sibling_worktree`"""
+
+[[task]]
+id = "4e484aa6"
+title = "session-master drain: nothing-to-push decided from stale local origin ref without fetching"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = ["p2"]
+touched_files = []
+status = "pending"
+notes = "drain compares HEAD with local origin/branch; remote behind a stale equal tracking ref completes the request as nothing to push."
+created_at = 1797082227
+updated_at = 1797082227
+weight = 0.0
+rev = 0
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p session-master --test backlog_20261212_sm_drain_lost_failures p2_7"
+rev = "1a44acec7fe0ac038c2bba134e204f7d8544fc36"
+observed_at = 1797082227
+detail = """
+exit 101: : `session-master` (test "backlog_20261212_sm_drain_lost_failures") generated 1 warning
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 1.22s
+     Running tests/backlog_20261212_sm_drain_lost_failures.rs (target/debug/deps/backlog_20261212_sm_drain_lost_failures-12a28a85df39c458)
+error: test failed, to rerun pass `-p session-master --test backlog_20261212_sm_drain_lost_failures`"""

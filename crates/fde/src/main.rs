@@ -92,6 +92,7 @@ mod git_credential;
 #[path = "git_credential/tests.rs"]
 mod git_credential_tests;
 mod globexp;
+mod push_delegate;
 mod ratify;
 mod run_driver;
 mod sandbox_cfg;
@@ -172,6 +173,18 @@ enum Cmd {
     Run {
         #[command(subcommand)]
         op: RunCmd,
+    },
+    /// Delegated push grant: write a grant file when a model-written verdict
+    /// passes the shape check and the deterministic preconditions hold.
+    PushGrant {
+        /// Required: only the delegated route exists here.
+        #[arg(long)]
+        delegated: bool,
+        /// The verdict JSON file (outside any target).
+        #[arg(long)]
+        verdict: Option<PathBuf>,
+        /// `<remote-url> <ref> <sha>`.
+        args: Vec<String>,
     },
     /// Remove all fde state of the target (registration, ratification, evidence); never touches the target.
     Forget {
@@ -487,6 +500,11 @@ fn run(cmd: Cmd) -> i32 {
                 }
             })
         }
+        Cmd::PushGrant {
+            delegated,
+            verdict,
+            args,
+        } => push_delegate::run(delegated, verdict.as_deref(), &args),
         Cmd::Forget { by_ask, target } => run_forget(target.as_deref(), by_ask),
         Cmd::Run { op } => match op {
             RunCmd::Next { target } => with_target(target.as_deref(), run_driver::next),

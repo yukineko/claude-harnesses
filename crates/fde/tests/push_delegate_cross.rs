@@ -39,6 +39,7 @@ fn delegated_grant(fx: &Fx) -> serde_json::Value {
 
 fn run_checker(fx: &Fx, stdin_text: &str) -> (i32, String) {
     let out = Command::new("python3")
+        .current_dir(&fx.repo.path)
         .arg("-I")
         .arg(checker())
         .arg("--grant-dir")

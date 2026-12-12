@@ -1011,7 +1011,7 @@ fn change_plan(
     // that fde itself reports corrupt carries nothing (cannot decide).
     let old = match read_ratification(target, state_dir) {
         Determination::Known(None) => crate::change::Old::Absent,
-        Determination::Undetermined(why) => crate::change::Old::Unreadable(format!("{why:?}")),
+        Determination::Undetermined(why) => crate::change::Old::Unreadable(why.as_str().to_owned()),
         Determination::Known(Some(_)) => crate::change::read_old(&path),
     };
     let ledger = state::target_dir(state_dir, &target.state_key).join(crate::evidence::LEDGER_FILE);

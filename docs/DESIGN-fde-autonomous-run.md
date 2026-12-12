@@ -107,9 +107,9 @@ N3（小さく、判定の誤り）→ N1 → N2 → N4 → N5 → N6。各項�
 - **`fde ratify` の出力の言い回し**: spec fde-change R3 は要件ごとに 5 つの形を挙げるが、実装は
   `{id}: unchanged, no RED record to take over`、存在しない仮定 id への `changed (<理由>)`、
   要件ごとでない `all requirements: changed (cannot decide: …)` も出す。spec の形を増やすか出力を合わせるかは未決
-  （spec を変える判断なので、変更要求として扱う）。読めない旧批准の理由は Debug 形式（`Undet(Reason("…"))`）で出る。
+  （spec を変える判断なので、変更要求として扱う）。読めない旧批准の理由は Debug 形式（`Undet(Reason("…"))`）で出る。 【fde-deliver4 で解消】
 - **引き継ぎの印は traceability.csv だけ**: test-spec.md と test-report.md では引き継いだ RED が印なしで出る
-  （R5 の受入基準は csv だけを挙げる）。
+  （R5 の受入基準は csv だけを挙げる）。 【fde-deliver4 で解消】
 - **テストは証跡の CMD の中で `fde evidence` を呼べない**: 入れ子の sandbox-exec は
   `sandbox_apply: Operation not permitted` で拒否される。change_* テストは台帳を直接書いて回避した（SKILL (d) に注記）。
   実際の `fde evidence green` が引き継いだ CMD を受理して CMD を走らせる経路は、sandbox の外でしか観測できない。
@@ -127,13 +127,23 @@ N3（小さく、判定の誤り）→ N1 → N2 → N4 → N5 → N6。各項�
 ### fde-deliver3 後も開いたままの項目（2026-12-12。fde-deliver3 の spec が主張しなかったもの。隠さず記録する）
 
 fde-deliver3 は上の漏れを閉じたが、次は閉じていない（いずれも未対応。過剰伏せ字は許容した失敗の向き）:
-- 未対応: 秘密そのものが長いオプションに見える値。`--token --abc` は `--abc` を値とみなさず、そのまま残る。
-- 未対応: 名前に空白を含むボリューム。`/Volumes/Macintosh HD/Users/alice` は伏せ字にならない（第 4 節に明記）。
-- 未対応: `.` を `%2e` と書いた区切りと、二重エンコード `%252F`（`/%2e/Users/<名前>`、`%252FUsers%252F<名前>`）。
-- 未対応: `/../Users/<名前>`（`..` の区間。観測していない）。
-- 未対応: CRLF 改行の heredoc（終端行が `EOF` + CR となり一致せず、本文を末尾まで伏せる向きに倒れる）。（秘密名より前に始まった heredoc は伏せられる: `cat <<EOF --token` の本文は `[REDACTED]` になる。観測は検証者による。）
-- 未対応: スキーム語の直後が改行のとき（空白なし）。`API_TOKEN: Bearer<LF>v` と `--token=Bearer<LF>v` は `Bearer` を値として伏せ、次の行の `v` が残る（spec R2(a) はスキーム語の後に空白を要する）。観測は検証者による。
-- 未対応: `Volumes` を `%2F` で区切った形。`%2FVolumes%2FV%2FUsers%2F<名前>` と `%2F.%2FVolumes/V/Users/<名前>` は伏せ字にならない（R4(d) の `%2F` は `/Users` と `/home` だけ）。観測は検証者による。
-- 未対応: 秘密でない heredoc の本文に、後ろの秘密 heredoc の終端と同じ行があるとき。`cat <<A; y --token <<B<LF>B<LF>A<LF>v<LF>B` は `B` の本文を空と読み、`v` が残る（bash は heredoc を順に読むので `v` は `B` の本文）。観測は検証者による。
+- 未対応: 秘密そのものが長いオプションに見える値。`--token --abc` は `--abc` を値とみなさず、そのまま残る。 【fde-deliver4 で解消】
+- 未対応: 名前に空白を含むボリューム。`/Volumes/Macintosh HD/Users/alice` は伏せ字にならない（第 4 節に明記）。 【fde-deliver4 で解消】
+- 未対応: `.` を `%2e` と書いた区切りと、二重エンコード `%252F`（`/%2e/Users/<名前>`、`%252FUsers%252F<名前>`）。 【fde-deliver4 で解消】
+- 未対応: `/../Users/<名前>`（`..` の区間。観測していない）。 【fde-deliver4 で解消】
+- 未対応: CRLF 改行の heredoc（終端行が `EOF` + CR となり一致せず、本文を末尾まで伏せる向きに倒れる）。（秘密名より前に始まった heredoc は伏せられる: `cat <<EOF --token` の本文は `[REDACTED]` になる。観測は検証者による。） 【fde-deliver4 で解消】
+- 未対応: スキーム語の直後が改行のとき（空白なし）。`API_TOKEN: Bearer<LF>v` と `--token=Bearer<LF>v` は `Bearer` を値として伏せ、次の行の `v` が残る（spec R2(a) はスキーム語の後に空白を要する）。観測は検証者による。 【fde-deliver4 で解消】
+- 未対応: `Volumes` を `%2F` で区切った形。`%2FVolumes%2FV%2FUsers%2F<名前>` と `%2F.%2FVolumes/V/Users/<名前>` は伏せ字にならない（R4(d) の `%2F` は `/Users` と `/home` だけ）。観測は検証者による。 【fde-deliver4 で解消】
+- 未対応: 秘密でない heredoc の本文に、後ろの秘密 heredoc の終端と同じ行があるとき。`cat <<A; y --token <<B<LF>B<LF>A<LF>v<LF>B` は `B` の本文を空と読み、`v` が残る（bash は heredoc を順に読むので `v` は `B` の本文）。観測は検証者による。 【fde-deliver4 で解消】
 - 過剰伏せ字（既知）: 同じコマンド区間（`|` `;` `&` を挟まない）に heredoc が 2 つあると、後ろの `<<B` は演算子ごと `[REDACTED]` になる（本文も伏せる）。
 - 過剰伏せ字（既知）: `GET /users/me` は `GET ~` になる。左境界では API のルートとホームパスを区別できない（fde-deliver2 の `GET /home/settings` と同じ判断）。
+
+### fde-deliver4 後も開いたままの項目（2026-12-12。fde-deliver4 の spec が主張しなかったもの。隠さず記録する）
+
+- 未対応: 三重エンコード。`%25252F` は区切りとして読まない（`%252F` までの 2 段だけ復号する。spec A4 の判断）。
+- 未対応: 名前に `/` を含むボリューム。`/Volumes/A/B/Users/alice` の `A/B` は 1 つのボリュームとは読まないので、その形の個人のパスは伏せ字にならないことがある（第 4 節に明記）。
+- 未対応: LF と CR LF が混ざった heredoc。演算子の行が LF で終端行が CR LF のとき（またはその逆）は、終端行が一致せず本文を末尾まで伏せる向きに倒れる（意図した向き。終端の後の行も伏せ字になる）。
+- 過剰伏せ字（既知）: 秘密名の後の長いオプションに見える語は値として伏せる。`x --with-token --hostname h` は `--hostname` が `[REDACTED]` になる（フラグを 1 つ隠すより漏れる方が悪い。spec A2）。
+- 過剰伏せ字（既知）: 空白を含むボリューム名は 1 つのボリュームとして読む。`ls /Volumes/Data foo/Users/alice` は `Data foo` を 1 つのボリュームと読み、実際は 2 つの引数でも `~` になる（spec A3）。
+- 過剰伏せ字（既知）: スキーム語に見える値の直後が改行のとき、次の行を値として伏せる。`API_TOKEN: Basic<LF>ls -l` は `ls -l` も `[REDACTED]` になる（spec A7）。
+- 過剰伏せ字（既知）: 秘密でない heredoc と秘密の heredoc が同じ行にあり、読み方が複数あるとき（順序・引用符の中の `<<`・`$((1<<C))`）は、どれかの読み方で秘密の本文になりうる行をすべて伏せる。bash では本文でない行も `[REDACTED]` になる（spec A14）。

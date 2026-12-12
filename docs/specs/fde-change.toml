@@ -99,7 +99,9 @@ When it cannot be decided that a requirement is unchanged, it counts as changed 
 That covers an old ratification that cannot be read, an old requirement fingerprint that is missing or not 64 lowercase hex, a new spec that cannot be parsed, and a history comparison that fails.
 The re-ratification itself still succeeds or is refused exactly as today.
 Failing to decide the carry-over never makes `fde ratify` succeed where it was refused, and never turns a success into a refusal.
-`fde ratify` states on stdout, per requirement, `unchanged (carried over)`, `changed`, `added`, `removed`, or `changed (cannot decide: <reason>)`.
+`fde ratify` states on stdout, one line per requirement, each as `<id>: ` followed by one of `unchanged (carried over): <n> RED record(s)`, `unchanged, no RED record to take over`, `changed`, `changed (<reason>)`, `added`, `removed`, or `changed (cannot decide: <reason>)`.
+Only when no requirement id can be named at all, it states the one line `all requirements: changed (cannot decide: <reason>)`.
+The reason of a requirement undecided because the previous ratification cannot be read is the readable message of the failure, never a Debug rendering of the verdict type.
 The output never states a carry-over that was not written.
 '''
 acceptance = [
@@ -157,6 +159,7 @@ A requirement is complete in report, verify and deliver only with a GREEN of the
 `fde report` lists the requirements that are changed, added and removed against the previous ratification.
 The `ignored:` line counts the records that are neither carried over nor current, including the old GREENs.
 `fde deliver` writes a carried-over RED under the same EV id as before (the ledger position is unchanged), marked as carried over with its origin fingerprint.
+`fde deliver` marks a carried-over RED in test-spec.md and test-report.md as it does in traceability.csv: wherever either document prints its EV id, the EV id is followed by one blank and the same marker text (`引き継ぎ (批准 <fp> の失敗記録)`); a RED that was not carried over and every GREEN are printed as before.
 `fde deliver` never lists an old GREEN as the result of an unchanged requirement.
 `fde deliver` is refused until the final confirmation is given for the new ratification.
 A final confirmation given before the re-ratification is void after it: the line is `最終確認: 待ち` again, because the ratification digest differs.

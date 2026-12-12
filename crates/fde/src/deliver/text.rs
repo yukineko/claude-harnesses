@@ -174,8 +174,9 @@ fn user_dir_start(before: &str) -> Option<usize> {
             rest = r;
             continue;
         }
-        if let Some(r) = rest.strip_suffix('.').and_then(strip_sep) {
-            // a `/.` segment in front of the prefix, `/Volumes/..` included
+        if let Some(r) = strip_dot_segment(rest) {
+            // a `/.`, `/%2e` or `/..` segment in front of the prefix,
+            // `/Volumes/..` included (fde-deliver4 R3 (a), (c))
             rest = r;
             continue;
         }
@@ -200,26 +201,68 @@ fn user_dir_start(before: &str) -> Option<usize> {
     }
 }
 
-/// `t` without one trailing separator (`/`, `%2F`, `%2f`).
+/// `t` without one trailing separator (`/`, `%2F`, `%2f`, `%252F`, `%252f`).
 fn strip_sep(t: &str) -> Option<&str> {
     t.strip_suffix('/')
+        .or_else(|| t.strip_suffix("%252F"))
+        .or_else(|| t.strip_suffix("%252f"))
         .or_else(|| t.strip_suffix("%2F"))
         .or_else(|| t.strip_suffix("%2f"))
+}
+
+/// `t` without one trailing dot unit: `.`, `%2e` or `%2E`.
+fn strip_dot_unit(t: &str) -> Option<&str> {
+    t.strip_suffix('.')
+        .or_else(|| t.strip_suffix("%2e"))
+        .or_else(|| t.strip_suffix("%2E"))
+}
+
+/// `t` without one trailing dot segment and the separator in front of it: a
+/// `.` segment or a `..` segment (each dot unit written `.`, `%2e` or `%2E`).
+fn strip_dot_segment(t: &str) -> Option<&str> {
+    let one = strip_dot_unit(t)?;
+    strip_dot_unit(one)
+        .and_then(strip_sep)
+        .or_else(|| strip_sep(one))
+}
+
+/// Byte length of the dot unit at the start of `t` (`.`, `%2e`, `%2E`); 0 when
+/// there is none.
+fn dot_len(t: &str) -> usize {
+    if t.starts_with('.') {
+        1
+    } else if t.starts_with("%2e") || t.starts_with("%2E") {
+        3
+    } else {
+        0
+    }
 }
 
 fn url_host_char(c: char) -> bool {
     c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | ':' | '@' | '_')
 }
 
-/// The offset of a trailing `/volumes/<volume>` of the lower-cased `low`.
+/// The offset of the separator of a trailing `/volumes/<volume>` of the
+/// lower-cased `low` (the separators may be `/`, `%2F`, `%252F` mixed). The
+/// volume is any text with no separator, quote, backslash or line break, that
+/// neither starts nor ends with a blank, of at most 255 characters (spec
+/// fde-deliver4 R2 and A3: `/Volumes/Macintosh HD/Users/x` is one volume).
 fn volume_start(low: &str) -> Option<usize> {
-    let p = low.rfind("/volumes/")?;
-    let vol = low.get(p + 9..)?;
-    (!vol.is_empty()
-        && vol
-            .chars()
-            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-')))
-    .then_some(p)
+    low.rmatch_indices("volumes").find_map(|(q, _)| {
+        let p = strip_sep(low.get(..q)?)?.len();
+        let after = low.get(q + 7..)?;
+        let n = sep_len(after);
+        let vol = after.get(n..)?;
+        let ok = n > 0
+            && !vol.is_empty()
+            && !vol.starts_with(is_blank)
+            && !vol.ends_with(is_blank)
+            && vol.chars().count() <= 255
+            && !vol.contains(['/', '"', '\'', '\\', '\n', '\r'])
+            && !vol.contains("%2f")
+            && !vol.contains("%252f");
+        ok.then_some(p)
+    })
 }
 
 /// Whether `before` ends right where the path of a `file` URL starts: after
@@ -244,6 +287,8 @@ fn url_authority_end(before: &str) -> bool {
 fn sep_len(t: &str) -> usize {
     if t.starts_with('/') {
         1
+    } else if t.starts_with("%252F") || t.starts_with("%252f") {
+        5
     } else if t.starts_with("%2F") || t.starts_with("%2f") {
         3
     } else {
@@ -265,8 +310,9 @@ fn user_dir_at(s: &str, i: usize) -> Option<usize> {
         }
         p += n;
         let t = s.get(p..).unwrap_or("");
-        if t.starts_with('.') && sep_len(t.get(1..).unwrap_or("")) > 0 {
-            p += 1;
+        let d = dot_len(t);
+        if d > 0 && sep_len(t.get(d..).unwrap_or("")) > 0 {
+            p += d;
             continue;
         }
         break;
@@ -293,8 +339,8 @@ fn user_dir_at(s: &str, i: usize) -> Option<usize> {
         if n > 0 {
             p += n;
             seen = true;
-        } else if seen && t.starts_with('.') && sep_len(t.get(1..).unwrap_or("")) > 0 {
-            p += 1;
+        } else if seen && dot_len(t) > 0 && sep_len(t.get(dot_len(t)..).unwrap_or("")) > 0 {
+            p += dot_len(t);
         } else {
             break;
         }
@@ -531,12 +577,21 @@ fn space_len(s: &str, p: usize) -> usize {
     })
 }
 
+/// Is a line break (LF or CR LF) at `p`, with something other than white space
+/// after it? Then a scheme word before `p` is not the value itself: the scheme
+/// word, the break and the value are one secret (spec fde-deliver4 R1 (b)).
+fn line_break_then_value(s: &str, p: usize) -> bool {
+    let t = s.get(p..).unwrap_or("");
+    (t.starts_with('\n') || t.starts_with("\r\n"))
+        && !s.get(p + space_len(s, p)..).unwrap_or("").is_empty()
+}
+
 /// A word that starts with `-` where the value of a white-space separated
 /// `--name` is expected: is it the value? Not when it is `-` (stdin), `--` (end
-/// of options), a long option (`--` + an ASCII letter + letters, digits, `_`
-/// or `-`, up to a blank or `=`), or when the flag itself ends in `-stdin`
-/// (`--password-stdin -u alice`). Anything else (`-v`, `-sekret`) is a value
-/// (spec fde-deliver3 R2 (b)).
+/// of options), a long option that is itself a secret-named flag, or when the
+/// flag itself ends in `-stdin` (`--password-stdin -u alice`). Anything else (`-v`, `-sekret`, and since
+/// fde-deliver4 R1 (a) also a long-option-looking word such as `--abc`) is a
+/// value: a leak is worse than hiding one flag (spec fde-deliver4 A2).
 fn dash_word_is_value(s: &str, vs: usize, flag: &str) -> bool {
     if flag.to_ascii_lowercase().ends_with("-stdin") {
         return false;
@@ -549,15 +604,16 @@ fn dash_word_is_value(s: &str, vs: usize, flag: &str) -> bool {
     if word == "-" || word == "--" {
         return false;
     }
+    // A long option that is itself a secret-named flag (`--no-token-cache
+    // --password S3crA`) is a flag: the scan resumes at it, so its own value
+    // is still hidden.
     if let Some(r) = word.strip_prefix("--") {
-        let mut it = r.chars();
-        if it.next().is_some_and(|c| c.is_ascii_alphabetic()) {
-            let tail: String = it
-                .skip_while(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '-'))
-                .collect();
-            if tail.is_empty() || tail.starts_with('=') {
-                return false;
-            }
+        let name: String = r
+            .chars()
+            .take_while(|c| c.is_ascii() && name_char(*c as u8))
+            .collect();
+        if !name.is_empty() && secret_name(&name) {
+            return false;
         }
     }
     true
@@ -570,6 +626,8 @@ struct Heredoc {
     strip: bool,
     /// End of the delimiter word on the operator line.
     delim_end: usize,
+    /// Offset of the `<<` of the operator.
+    op: usize,
 }
 
 /// `<<` or `<<-` (not `<<<`) at `vs`, blanks, and a delimiter word (bare, `'`
@@ -602,34 +660,83 @@ fn heredoc_at(s: &str, vs: usize) -> Option<Heredoc> {
     if delim.is_empty() || !s.get(delim_end..)?.contains('\n') {
         return None;
     }
+    // CRLF (spec fde-deliver4 R4 (a)): the CR belongs to the delimiter word
+    // only when the word ends directly at the CR of a CR LF line break.
+    let mut delim = delim.to_owned();
+    if s.get(delim_end..)?.starts_with("\r\n") {
+        delim.push('\r');
+    }
     Some(Heredoc {
-        delim: delim.to_owned(),
+        delim,
         strip,
         delim_end,
+        op: vs,
     })
 }
 
-/// Where the body of `h` that starts after the line break at `nl` ends.
-enum Body {
-    /// The terminator is the next line: nothing to hide; `end` is the end of
-    /// that line.
-    Empty { end: usize },
-    /// A body and a terminator line that starts at `term`; `end` is the end of
-    /// the terminator line.
-    Closed { term: usize, end: usize },
-    /// A body that runs to the end of the text (no terminator).
-    Open,
+/// One heredoc operator of a command line.
+struct Op {
+    h: Heredoc,
+    /// The operator stands at the value of a secret key name.
+    secret: bool,
+    /// The operator is certainly a heredoc: unquoted, outside `$((...))`
+    /// (spec fde-deliver4 A14). A secret operator is always certain.
+    certain: bool,
 }
 
-fn heredoc_body(s: &str, nl: usize, h: &Heredoc) -> Body {
-    let (mut ls, mut first) = (nl + 1, true);
+/// Every `<<` / `<<-` heredoc operator of the line `s[start..end]` in order
+/// (`<<<` is a here-string, not an operator). The `secret` operators found at
+/// a key name are marked; one that the scan did not see is added.
+fn line_ops(s: &str, start: usize, end: usize, open: &[bool], secret: Vec<Heredoc>) -> Vec<Op> {
+    let b = s.as_bytes();
+    let mut ops: Vec<Op> = Vec::new();
+    let mut j = start;
+    while j < end {
+        if b[j] != b'<' {
+            j += 1;
+            continue;
+        }
+        let run = run_len(b, j, |c| c == b'<');
+        if run == 2 {
+            if let Some(h) = heredoc_at(s, j) {
+                let line = s.get(start..j).unwrap_or("");
+                let in_arith = line.rfind("$((").is_some_and(|k| !line[k..].contains("))"));
+                let certain = !open.get(j).copied().unwrap_or(true) && !in_arith;
+                let secret = secret.iter().any(|x| x.op == j);
+                j = h.delim_end.max(j + 2);
+                ops.push(Op {
+                    h,
+                    secret,
+                    certain: certain || secret,
+                });
+                continue;
+            }
+        }
+        j += run;
+    }
+    for h in secret {
+        if !ops.iter().any(|o| o.h.op == h.op) {
+            ops.push(Op {
+                h,
+                secret: true,
+                certain: true,
+            });
+        }
+    }
+    ops.sort_by_key(|o| o.h.op);
+    ops
+}
+
+/// Read the body of `h` that starts at the line start `pos`: the range of the
+/// body lines (`pos..` the start of the terminator line, or the end of the text
+/// when it never closes) and where the next heredoc body starts. A terminator
+/// line equals the delimiter exactly; the last line of the text, which has no
+/// line break and so no room for a CR, also matches a delimiter without its CR.
+fn read_body(s: &str, pos: usize, h: &Heredoc) -> ((usize, usize), usize) {
+    let mut ls = pos;
     loop {
         if ls >= s.len() {
-            return if first {
-                Body::Empty { end: s.len() }
-            } else {
-                Body::Open
-            };
+            return ((pos.min(s.len()), s.len()), s.len());
         }
         let le = s
             .get(ls..)
@@ -641,19 +748,70 @@ fn heredoc_body(s: &str, nl: usize, h: &Heredoc) -> Body {
         } else {
             line
         };
-        if line == h.delim {
-            return if first {
-                Body::Empty { end: le }
-            } else {
-                Body::Closed { term: ls, end: le }
-            };
+        let last_line = le >= s.len();
+        let bare = h.delim.strip_suffix('\r');
+        if line == h.delim || (last_line && bare.is_some_and(|d| line == d)) {
+            return ((pos, ls), if last_line { s.len() } else { le + 1 });
         }
-        if le >= s.len() {
-            return Body::Open;
+        if last_line {
+            return ((pos, s.len()), s.len());
         }
-        first = false;
         ls = le + 1;
     }
+}
+
+/// The more operators whose reading is uncertain, the more readings; past this
+/// many the body is hidden to the end of the text instead (restrictive side).
+const MAX_UNCERTAIN_OPS: usize = 8;
+
+/// The line runs `(start, end)` (byte ranges of whole lines, `end` just after
+/// the line break of the last line) that some reading places in a secret body:
+/// the readings are bash order and secret-first order, for every subset of the
+/// uncertain operators. Overlapping or touching runs are merged.
+fn secret_runs(s: &str, nl: usize, ops: &[Op]) -> Vec<(usize, usize)> {
+    let uncertain: Vec<usize> = (0..ops.len()).filter(|k| !ops[*k].certain).collect();
+    let first = nl + 1;
+    if uncertain.len() > MAX_UNCERTAIN_OPS {
+        return if first < s.len() {
+            vec![(first, s.len())]
+        } else {
+            Vec::new()
+        };
+    }
+    let mut runs: Vec<(usize, usize)> = Vec::new();
+    for mask in 0..(1usize << uncertain.len()) {
+        let chosen: Vec<&Op> = (0..ops.len())
+            .filter(|k| {
+                ops[*k].certain
+                    || uncertain
+                        .iter()
+                        .position(|u| u == k)
+                        .is_some_and(|p| mask >> p & 1 == 1)
+            })
+            .map(|k| &ops[k])
+            .collect();
+        let mut secret_first: Vec<&Op> = chosen.iter().copied().filter(|o| o.secret).collect();
+        secret_first.extend(chosen.iter().copied().filter(|o| !o.secret));
+        for order in [chosen, secret_first] {
+            let mut pos = first;
+            for o in order {
+                let ((a, e), next) = read_body(s, pos, &o.h);
+                if o.secret && a < e {
+                    runs.push((a, e));
+                }
+                pos = next;
+            }
+        }
+    }
+    runs.sort_unstable();
+    let mut merged: Vec<(usize, usize)> = Vec::new();
+    for (a, e) in runs {
+        match merged.last_mut() {
+            Some(m) if a <= m.1 => m.1 = m.1.max(e),
+            _ => merged.push((a, e)),
+        }
+    }
+    merged
 }
 
 const SECRET_NAMES: [&str; 10] = [
@@ -713,16 +871,20 @@ fn quote_open(s: &str) -> Vec<bool> {
 /// (`SECRET_KEY = v`, `TOKEN=` + LF + `v`); for `--name`, white space or a
 /// blank alone is a separator too, and a here-string `<<<` stands in for one
 /// (`--token <<< v`, `--token=<<< v`). A word that starts with `-` after a
-/// white-space separated `--name` is a value, except `-`, `--`, a long option
-/// and any word after a flag ending in `-stdin` ([`dash_word_is_value`]). A
+/// white-space separated `--name` is a value, except `-`, `--`, a long
+/// option that is itself a secret-named flag, and any word after a flag ending
+/// in `-stdin` ([`dash_word_is_value`]); a long-option-looking word such as
+/// `--abc` is a value (fde-deliver4). A
 /// closing quote or `]` may stand between the name and the separator. After the
 /// separator, a `<<<` and an authentication scheme word (`Bearer`, `Basic`,
-/// `Token`, `Digest`, `OAuth`, `Negotiate`, any case, followed by blanks) are
-/// skipped, after any key name (`API_TOKEN: Bearer v`), and are replaced
+/// `Token`, `Digest`, `OAuth`, `Negotiate`, any case, followed by blanks or by a
+/// line break and a value) are skipped, after any key name (`API_TOKEN: Bearer v`), and are replaced
 /// together with the value. A heredoc (`<<EOF`, `<<-EOF`, quoted delimiter) at
 /// the value position keeps its operator line (the text after the delimiter is
 /// scanned again) and the terminator line; the body becomes one `[REDACTED]`
-/// line ([`heredoc_at`]). Otherwise the value alone is replaced only when its
+/// line ([`heredoc_at`]). Every heredoc operator of the line is tracked in
+/// order and the secret body is hidden under every reading ([`secret_runs`]);
+/// a CR belongs to the delimiter only when the word ends at the CR of a CR LF. Otherwise the value alone is replaced only when its
 /// end is certain: no quote is open where it starts, and it is a plain run up
 /// to ASCII white space, `;`, `&` or the end without a quote, backslash, `$`,
 /// backtick or parenthesis. Otherwise (and always for `Authorization`, whose
@@ -739,31 +901,23 @@ fn key_names(s: &str) -> (String, bool) {
     let mut hd_end = 0usize;
     while i < b.len() {
         if b[i] == b'\n' && !pending.is_empty() {
-            // the bodies of the heredocs of the line that ends here
-            let mut nl = i;
+            // the bodies of the heredocs of the line that ends here: every
+            // operator of the line is tracked, the secret bodies are hidden
+            // under every reading (spec fde-deliver4 R4 (b), (c))
+            let line_start = s.get(..i).and_then(|t| t.rfind('\n')).map_or(0, |k| k + 1);
+            let ops = line_ops(s, line_start, i, &open, std::mem::take(&mut pending));
             let mut emitted = false;
-            for h in std::mem::take(&mut pending) {
-                match heredoc_body(s, nl, &h) {
-                    Body::Empty { end } => nl = end,
-                    Body::Closed { term, end } => {
-                        out.push_str(s.get(last..nl).unwrap_or(""));
-                        out.push('\n');
-                        out.push_str(REDACTED);
-                        hit = true;
-                        last = term - 1;
-                        nl = end;
-                        emitted = true;
-                    }
-                    Body::Open => {
-                        out.push_str(s.get(last..nl).unwrap_or(""));
-                        out.push('\n');
-                        out.push_str(REDACTED);
-                        hit = true;
-                        last = s.len();
-                        emitted = true;
-                        break;
-                    }
+            for (a, end) in secret_runs(s, i, &ops) {
+                out.push_str(s.get(last..a - 1).unwrap_or(""));
+                out.push('\n');
+                out.push_str(REDACTED);
+                hit = true;
+                let e = if end >= s.len() { s.len() } else { end - 1 };
+                if e < s.len() && e > a && b[e - 1] == b'\r' {
+                    out.push('\r');
                 }
+                last = e;
+                emitted = true;
             }
             i = if emitted { last } else { i + 1 };
             continue;
@@ -847,7 +1001,7 @@ fn key_names(s: &str) -> (String, bool) {
         if ["bearer", "basic", "token", "digest", "oauth", "negotiate"]
             .iter()
             .any(|w| word.eq_ignore_ascii_case(w))
-            && blank_len(s, v + wl) > 0
+            && (blank_len(s, v + wl) > 0 || line_break_then_value(s, v + wl))
         {
             v += wl;
             v += space_len(s, v);

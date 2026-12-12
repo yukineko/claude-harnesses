@@ -151,7 +151,7 @@ run の欠陥である(「そのほうが簡単」「今までそうしてきた
    **ちょうど 1 回の単独呼び出し**に限る(`fde status [TARGET]` のように書く。`;` `&&` `||` `|` `&` 改行による連結、
    リダイレクト、`$(...)` 等の置換、引用符、環境変数の前置、`./fde` や絶対パス、`command` / `env` / `sh -c` 等の
    ラッパー、引数に `ratify` を含むものは拒否される)。**`fde ratify` は人間専用**で、未批准の間はモデルの実行を拒否する。
-   **`fde forget` は証跡の有無と `最終確認: 済` で出口が分かれる**(下の「復旧」)。同一プロジェクト(`fde begin` の cwd の git top-level か target 内)で、証跡ゼロ、または `fde report` が `最終確認: 済` のときは、`fde forget` / `fde forget <TARGET>` を本人が実行できる(判定不能は拒否)。`最終確認: 済` の forget は merge・push・`fde deliver` のあとの最後の手順。それ以外(証跡ありで `最終確認: 済` でない、別プロジェクト)からは、AskUserQuestion(質問文に `[fde-forget <state_key>]`、選択肢 `削除する`)で人間に聞き、回答が `削除する` のあと `fde forget --by-ask [TARGET]` を実行する(承認が現登録に有効なときだけ消える。人間に `!` コマンドを打たせない)。未批准・証跡ゼロの登録は 24 時間で失効し、`fde status` が `失効` と出す。
+   **`fde forget` は証跡の有無と `最終確認: 済` で出口が分かれる**(下の「復旧」)。同一プロジェクト(`fde begin` の cwd の git top-level と同じ git repo の worktree〈main checkout・兄弟 worktree を含む。git の common dir が一致すること。git が答えられなければ別プロジェクト扱い〉か target 内)で、証跡ゼロ、または `fde report` が `最終確認: 済` のときは、`fde forget` / `fde forget <TARGET>` を本人が実行できる(判定不能は拒否)。`最終確認: 済` の forget は merge・push・`fde deliver` のあとの最後の手順。それ以外(証跡ありで `最終確認: 済` でない、別プロジェクト)からは、AskUserQuestion(質問文に `[fde-forget <state_key>]`、選択肢 `削除する`)で人間に聞き、回答が `削除する` のあと `fde forget --by-ask [TARGET]` を実行する(承認が現登録に有効なときだけ消える。人間に `!` コマンドを打たせない)。未批准・証跡ゼロの登録は 24 時間で失効し、`fde status` が `失効` と出す。
    もう 1 つの例外: **`hostaudit deps scan <TARGET> [--json]`**(読み取り専用の依存脆弱性スキャン)も、
    ちょうど 1 回の単独呼び出しに限り許可される(リダイレクト・連結・追加引数・他のサブコマンド〈`hostaudit digest` 等〉は拒否)。
    target の状態が判定不能(status が 2)のときは、この例外も適用されず拒否される。

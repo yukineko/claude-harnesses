@@ -592,3 +592,28 @@ exit 101: shed in 0.00s
     Finished `test` profile [unoptimized + debuginfo] target(s) in 0.22s
      Running tests/backlog_20261213_clippy_option_env.rs (target/debug/deps/backlog_20261213_clippy_option_env-8d798215dac55697)
 error: test failed, to rerun pass `-p askroute --test backlog_20261213_clippy_option_env`"""
+
+[[task]]
+id = "6448ad85"
+title = "condukt policy agree --dry-run still journals an auto approval row"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = ["p2"]
+touched_files = []
+status = "pending"
+notes = "crates/condukt/src/askroute.rs run_agree appends the auto row before checking dry_run; overwatch counts an approval never acted on. Expected: no auto row (or a dry-run marker overwatch ignores)."
+created_at = 1797099745
+updated_at = 1797099745
+weight = 0.0
+rev = 0
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p condukt --test backlog_20261213_agree_dry_run_and_gated -- --ignored dry_run"
+rev = "c77eb02470cc959b0850f768847fd135d69bb05f"
+observed_at = 1797099745
+detail = """
+exit 101:  Compiling condukt v0.7.526 (/Users/yuki/src/.harness-worktrees/p2-askroute/crates/condukt)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 5.48s
+     Running tests/backlog_20261213_agree_dry_run_and_gated.rs (target/debug/deps/backlog_20261213_agree_dry_run_and_gated-815cafefb8467c82)
+error: test failed, to rerun pass `-p condukt --test backlog_20261213_agree_dry_run_and_gated`"""

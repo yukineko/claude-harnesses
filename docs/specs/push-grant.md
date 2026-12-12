@@ -81,7 +81,7 @@ state dir が別の場所に解決されるなら、grant directory は guard �
 git は up-to-date な push でも pre-push を起動し、stdin は空になる。実測の fixture `scripts/fixtures/prepush_uptodate_stdin.txt` の逐語:
 
 ```
-ARGS: origin /var/folders/0z/hjt9zjn12xs02k588nyw5txm0000gp/T/tmptkj2csx3/remote.git
+ARGS: origin <remote-url>
 --- STDIN ---
 --- END ---
 ```

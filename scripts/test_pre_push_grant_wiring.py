@@ -281,9 +281,9 @@ class Round2F9Observation(unittest.TestCase):
                                env=_env(), capture_output=True, text=True)
             self.assertEqual(r.returncode, 0, r.stderr)
             observed = log.read_text() if log.exists() else "HOOK NOT INVOKED on up-to-date push\n"
-            FIXTURE.parent.mkdir(parents=True, exist_ok=True)
-            FIXTURE.write_text(observed)
-            self.assertTrue(FIXTURE.exists())
+            normalized = observed.replace(str(remote), "<remote-url>")
+            self.assertIn("--- STDIN ---\n--- END ---", normalized)  # empty stdin
+            self.assertEqual(normalized, FIXTURE.read_text())  # read-only
 
 
 def main():

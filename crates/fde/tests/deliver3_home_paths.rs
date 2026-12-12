@@ -174,3 +174,24 @@ fn section_four_no_longer_says_that_volume_users_paths_are_not_redacted() {
         "the sentence says a volume name containing a space is not covered: {line}"
     );
 }
+
+#[test]
+fn encoded_double_slash_and_dot_volume_spellings_lose_the_name() {
+    for (cmd, name) in [
+        ("cat %2F%2FUsers%2FbobE3", "bobE3"),
+        ("cat x=%2F%2FUsers%2FbobE", "bobE"),
+        ("a=%2F%2fhome%2FbobAS", "bobAS"),
+        ("cat %2F%2fUsers/bobE19", "bobE19"),
+        ("/./Volumes/V/Users/bobAU", "bobAU"),
+        ("cat /./System/Volumes/Data/Users/bobE4", "bobE4"),
+        ("file:///./Volumes/V/Users/bobE15", "bobE15"),
+    ] {
+        let d = fixture("s", &["a"], &[cmd]).deliver_docs();
+        assert!(
+            cells(&d).iter().all(|c| !c.contains(name)),
+            "{cmd:?}: {name} survives in a cell: {:?}",
+            cells(&d)
+        );
+        assert_absent(&d, name);
+    }
+}

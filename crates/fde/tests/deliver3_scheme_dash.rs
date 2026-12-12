@@ -19,6 +19,7 @@ mod common;
 mod deliver2_support;
 mod deliver3_support;
 mod deliver_support;
+use deliver2_support::*;
 use deliver3_support::*;
 
 #[test]
@@ -84,4 +85,23 @@ fn names_that_are_not_secret_names_are_not_changed() {
     let same = ["author: OAuth bob", "x --author -v"];
     let pairs: Vec<(&str, &str)> = same.iter().map(|c| (*c, *c)).collect();
     check(&pairs, &[]);
+}
+
+#[test]
+fn a_line_break_after_a_scheme_word_or_after_triple_less_than_is_not_no_value() {
+    for cmd in [
+        "API_TOKEN: Bearer \nsekretA13",
+        "API_TOKEN:\u{3000}Bearer\u{3000}\nsekretE9",
+        "x --token <<<\nsekretE18",
+    ] {
+        let d = fixture("s", &["a"], &[cmd]).deliver_docs();
+        for w in ["sekretA13", "sekretE9", "sekretE18"] {
+            assert!(
+                cells(&d).iter().all(|c| !c.contains(w)),
+                "{cmd:?}: {w} survives in a cell: {:?}",
+                cells(&d)
+            );
+            assert_absent(&d, w);
+        }
+    }
 }

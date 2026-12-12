@@ -17,7 +17,9 @@ mod common;
 mod deliver2_support;
 mod deliver3_support;
 mod deliver_support;
+use deliver2_support::*;
 use deliver3_support::*;
+use deliver_support::*;
 
 #[test]
 fn a_bare_heredoc_body_is_redacted() {
@@ -125,4 +127,44 @@ fn controls() {
             "API_TOKEN=[REDACTED]",
         ),
     ]);
+}
+
+fn absent_after_deliver(cmd: &str, words: &[&str]) -> Docs {
+    let d = fixture("s", &["a"], &[cmd]).deliver_docs();
+    for w in words {
+        assert_absent(&d, w);
+    }
+    d
+}
+
+#[test]
+fn two_heredocs_on_one_line_both_bodies_are_redacted() {
+    check(
+        &[(
+            "x --token <<A --password <<B\nsekretB1\nA\nsekretB2\nB",
+            "x --token <<A --password [REDACTED]\n[REDACTED]\nA\n[REDACTED]\nB",
+        )],
+        &["sekretB1", "sekretB2"],
+    );
+}
+
+#[test]
+fn a_second_heredoc_after_a_pipe_has_its_body_redacted() {
+    check(
+        &[(
+            "x --token <<EOF | y --secret <<EOF2\nsekretB22\nEOF\nsekretB23\nEOF2",
+            "x --token <<EOF | y --secret <<EOF2\n[REDACTED]\nEOF\n[REDACTED]\nEOF2",
+        )],
+        &["sekretB22", "sekretB23"],
+    );
+}
+
+#[test]
+fn an_uncertain_value_on_the_operator_line_is_redacted_to_the_end() {
+    // fde-deliver A6: an open quote makes the end uncertain, so everything to
+    // the end of the command goes, including the lines that look like a body.
+    absent_after_deliver(
+        "x --token <<EOF --password \"sekretB19 two\nbody\nEOF\nmore sekretB20\"",
+        &["sekretB19", "sekretB20"],
+    );
 }

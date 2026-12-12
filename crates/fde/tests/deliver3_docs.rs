@@ -116,6 +116,10 @@ fn deliver2_spec_lines_are_annotated() {
             l.contains("fde-deliver3"),
             "docs/specs/fde-deliver2.toml line {n} must carry `fde-deliver3`: {l}"
         );
+        assert!(
+            l.contains("A9"),
+            "docs/specs/fde-deliver2.toml line {n} must also carry `A9`: {l}"
+        );
     }
 }
 

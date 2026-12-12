@@ -274,6 +274,8 @@ notes = "l1 test probes ref named side but the branch is namespaced; git exits 1
 created_at = 1797082189
 updated_at = 1797082189
 weight = 0.0
+issue_number = 2109
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2109"
 rev = 0
 
 [task.repro]

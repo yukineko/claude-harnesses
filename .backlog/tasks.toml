@@ -694,6 +694,8 @@ notes = "RED commit a6714c672 branch session-bd19ad1e"
 created_at = 1797108758
 updated_at = 1797108758
 weight = 0.0
+issue_number = 2126
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2126"
 rev = 0
 
 [task.repro]

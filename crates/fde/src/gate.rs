@@ -49,8 +49,11 @@
 //!    value `fde report` prints, [`crate::evidence::final_confirmation_done`]:
 //!    run `fde forget` last, after merge, push and `fde deliver`). Any
 //!    undetermined part (unreadable ledger / env-runs, an undetermined report,
-//!    a registration lacking `registered_from`, unresolvable or unregistered
-//!    target) denies, naming the Ask route (`fde forget --by-ask`). Otherwise: while any target is
+//!    unresolvable or unregistered target) denies, and so does a registration
+//!    lacking `registered_from` — except on the 済 route with the cwd inside
+//!    the target root, where it is not needed — each naming the Ask route
+//!    (`fde forget --by-ask`); the deny message of a determined no says why
+//!    (another project, or the report's reason 済 is not shown). Otherwise: while any target is
 //!    registered (gone ones included), a Bash call whose command invokes it
 //!    ([`invokes_fde_forget`]: among the [`lenient_words`] — split on
 //!    whitespace and `;&|()<>`, quotes and backslashes deleted — a word `fde`
@@ -892,7 +895,8 @@ pub(crate) fn lenient_words(command: &str) -> Vec<String> {
         .collect()
 }
 
-/// Whether `command` invokes `fde forget` (step 3: denied unless evidence-free or an Ask-approved `--by-ask`): among its
+/// Whether `command` invokes `fde forget` (step 3: denied unless evidence-free,
+/// `最終確認: 済` (a plain forget from the same project) or an Ask-approved `--by-ask`): among its
 /// [`lenient_words`], a word that is `fde` or ends with `/fde` is immediately
 /// followed by the word `forget`. Merely mentioning both words apart (an
 /// `echo`, a commit message) is not an invocation.
@@ -979,11 +983,13 @@ fn self_forget_verdict(
         )));
     }
     match ratify::self_forget_allowed(&resolved, state, &canon_cwd) {
-        Determination::Known(true) => None,
-        Determination::Known(false) => Some(human_only_key(
-            "the 最終確認 is not done (`最終確認: 済` is missing) for a registration that has \
-             evidence, or the call is from another project"
-                .into(),
+        Determination::Known(ratify::SelfForget::Allow) => None,
+        Determination::Known(ratify::SelfForget::OtherProject) => Some(human_only_key(
+            "the call is from another project than the one the registration was made from".into(),
+            &resolved.state_key,
+        )),
+        Determination::Known(ratify::SelfForget::NotConfirmed(why)) => Some(human_only_key(
+            format!("the registration has evidence and `最終確認: 済` is not shown: {why}"),
             &resolved.state_key,
         )),
         Determination::Undetermined(why) => Some(human_only(why.to_string())),

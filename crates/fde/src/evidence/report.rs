@@ -23,18 +23,25 @@ pub struct Report {
     /// one computation both `fde report` and the gate's model-run
     /// `fde forget` use ([`final_confirmation_done`]).
     pub final_confirmed: bool,
+    /// Why `最終確認: 済` is not shown (empty exactly when `final_confirmed`).
+    pub not_confirmed_why: String,
 }
 
-/// Whether the final confirmation of `target` is done (`最終確認: 済`):
-/// `Known(true)` only when [`report`] is determined, finished and shows 済.
-/// `Known(false)` is a determined no (unratified, delegated target not
-/// finished, answer missing or voided, human-ratified target);
-/// `Undetermined` when the report itself is undetermined. The gate's
+/// The final confirmation of `target` (`最終確認: 済`): `Known(None)` only
+/// when [`report`] is determined, finished and shows 済; `Known(Some(why))` is
+/// a determined no with the reason (unratified, a requirement not RED then
+/// GREEN, answer missing / stale / for another fingerprint, human-ratified
+/// target); `Undetermined` when the report itself is undetermined. The gate's
 /// model-run `fde forget` and the report's 済 line share this one value.
 #[track_caller]
-pub fn final_confirmation_done(target: &ResolvedTarget, state_dir: &Path) -> Determination<bool> {
+pub fn final_confirmation_done(
+    target: &ResolvedTarget,
+    state_dir: &Path,
+) -> Determination<Option<String>> {
     match report(target, state_dir) {
-        Determination::Known(r) => Determination::known(r.final_confirmed),
+        Determination::Known(r) => {
+            Determination::known((!r.final_confirmed).then_some(r.not_confirmed_why))
+        }
         Determination::Undetermined(why) => Determination::Undetermined(why),
     }
 }
@@ -71,6 +78,7 @@ pub fn report(target: &ResolvedTarget, state_dir: &Path) -> Determination<Report
             text,
             verdict,
             final_confirmed: false,
+            not_confirmed_why: format!("the target is unratified ({reason})"),
         });
     }
     let (spec, ev) = match evaluated(target, state_dir) {
@@ -250,31 +258,44 @@ pub fn report(target: &ResolvedTarget, state_dir: &Path) -> Determination<Report
     // blocks a merge or push before the answer (the SKILL withholds them);
     // only `fde deliver` refuses to write documents before it.
     let mut final_confirmed = false;
+    let mut not_confirmed_why = String::from(
+        "a human-ratified target has no final confirmation (only a delegated ratification does)",
+    );
     if spec.delegated.is_some() {
         use crate::accept::{confirmation, Confirmation};
         match confirmation(state_dir, &target.state_key, &spec.fingerprint) {
             // An unfinished report never says the confirmation is done.
-            Confirmation::Done if !not_red_green.is_empty() => {}
+            Confirmation::Done if !not_red_green.is_empty() => {
+                not_confirmed_why = format!(
+                    "not every requirement is verified RED then GREEN: {}",
+                    not_red_green.join("; ")
+                );
+            }
             Confirmation::Done => {
                 final_confirmed = true;
+                not_confirmed_why.clear();
                 out.push_str(
                     "\n最終確認: 済 (同意する recorded for this spec, ratification and evidence)",
                 );
             }
-            Confirmation::Pending(why) => out.push_str(&format!(
-                "\n最終確認: 待ち ({why}); ask the human with AskUserQuestion, a question \
+            Confirmation::Pending(why) => {
+                not_confirmed_why = why.clone();
+                out.push_str(&format!(
+                    "\n最終確認: 待ち ({why}); ask the human with AskUserQuestion, a question \
                  carrying `[fde-accept:{}:{}]` and the option `{}`; merge, push or deliver \
                  only after the answer",
-                target.state_key,
-                spec.fingerprint,
-                crate::ask::ACCEPT_LABEL
-            )),
+                    target.state_key,
+                    spec.fingerprint,
+                    crate::ask::ACCEPT_LABEL
+                ))
+            }
         }
     }
     Determination::known(Report {
         text: out,
         verdict,
         final_confirmed,
+        not_confirmed_why,
     })
 }
 

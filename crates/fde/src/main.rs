@@ -87,6 +87,7 @@ mod env_run;
 mod evidence;
 mod gate;
 mod git;
+mod git_credential;
 #[cfg(test)]
 #[path = "git_credential/tests.rs"]
 mod git_credential_tests;
@@ -259,6 +260,12 @@ struct RecordArgs {
 }
 
 fn main() {
+    // `git-credential` is handled before clap: its argv carries a literal `--`
+    // that git puts there and the helper must see.
+    let argv: Vec<String> = std::env::args().collect();
+    if argv.get(1).map(String::as_str) == Some("git-credential") {
+        std::process::exit(git_credential::run(&argv[2..]));
+    }
     let cli = Cli::parse();
     if let Cmd::Gate = cli.cmd {
         harness_core::hook::run_pretooluse_guarded("fde", run_gate);

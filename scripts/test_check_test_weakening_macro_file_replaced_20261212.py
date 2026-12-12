@@ -383,5 +383,88 @@ class MacroFileRenamePaired(MacroFileReplaced):
         self.assertEqual(rc, 2, out)
 
 
+# --- verifier false positive on bc4d27af1: unchanged renames must stay clean -----
+
+HELPER_MACRO_FILE = """\
+macro_rules! sq {
+    ($x:expr) => {
+        $x * $x
+    };
+}
+
+#[test]
+fn squares_two() {
+    assert_eq!(sq!(2), 4);
+}
+
+#[test]
+fn squares_three() {
+    assert_eq!(sq!(3), 9);
+}
+
+#[test]
+fn squares_four() {
+    assert_eq!(sq!(4), 16);
+}
+"""
+CFG_TEST_FILE = """\
+macro_rules! twice {
+    ($x:expr) => {
+        $x * 2
+    };
+}
+
+pub fn double(x: u32) -> u32 {
+    x * 2
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn doubles() {
+        assert_eq!(double(2), 4);
+    }
+
+    #[test]
+    fn doubles_zero() {
+        assert_eq!(double(0), 0);
+    }
+}
+"""
+
+
+class UnchangedRenamesStayClean(MacroFileReplaced):
+    def _rename(self, src: str, old_rel: str, new_rel: str):
+        (self.repo / "crates/demo/src").mkdir(parents=True, exist_ok=True)
+        (self.repo / old_rel).parent.mkdir(parents=True, exist_ok=True)
+
+        def stage(repo: Path) -> None:
+            (repo / old_rel).rename(repo / new_rel)
+        (self.repo / old_rel).write_text(src)
+        self.git("add", "-A")
+        self.git("commit", "-q", "-m", "base")
+        stage(self.repo)
+        self.git("add", "-A")
+        status = self.git("diff", "--cached", "-M", "--name-status")
+        self.assertTrue(status.startswith("R100"), f"anti-vacuity: pure rename\n{status}")
+        m = self.tmp / "COMMIT_EDITMSG"
+        m.write_text("rename\n")
+        r = subprocess.run([sys.executable, str(SCRIPT), "--repo", str(self.repo),
+                            "--pending-msg", str(m)], cwd=self.repo, env=self.env,
+                           capture_output=True, text=True, timeout=120)
+        return r.returncode, r.stdout + r.stderr
+
+    def test_17a_helper_macro_plus_plain_tests_rename_is_clean(self) -> None:
+        rc, out = self._rename(HELPER_MACRO_FILE, "crates/demo/tests/a_helper.rs",
+                               "crates/demo/tests/b_helper.rs")
+        self.assertEqual(rc, 0, out)
+
+    def test_17b_src_rename_with_cfg_test_mod_is_clean(self) -> None:
+        rc, out = self._rename(CFG_TEST_FILE, "crates/demo/src/a.rs", "crates/demo/src/b.rs")
+        self.assertEqual(rc, 0, out)
+
+
 if __name__ == "__main__":
     unittest.main()

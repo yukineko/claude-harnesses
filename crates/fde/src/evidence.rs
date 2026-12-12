@@ -1031,66 +1031,6 @@ fn effective_profile(generated: String) -> String {
     }
     generated
 }
-
-/// Print a warning on stderr (a failed stderr write changes nothing).
-#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
-fn warn(msg: &str) {
-    use std::io::Write as _;
-    #[cfg(test)]
-    seam::WARNINGS.with(|w| w.borrow_mut().push(msg.to_owned()));
-    let _ = writeln!(std::io::stderr(), "fde: warning: {msg}");
-}
-
-/// Create the private per-invocation TMPDIR (mode 0700) under the parent
-/// temp dir. Any failure is `Undetermined`.
-#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
-#[track_caller]
-fn make_private_tmp() -> Determination<PathBuf> {
-    use std::os::unix::fs::DirBuilderExt as _;
-    use std::sync::atomic::{AtomicU64, Ordering};
-    static SEQ: AtomicU64 = AtomicU64::new(0);
-    let parent = std::env::temp_dir();
-    let nanos = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map(|d| d.as_nanos())
-        .unwrap_or(0);
-    let mut last = None;
-    for _ in 0..16 {
-        let dir = parent.join(format!(
-            "fde-evidence-{}-{nanos}-{}",
-            std::process::id(),
-            SEQ.fetch_add(1, Ordering::Relaxed)
-        ));
-        match std::fs::DirBuilder::new().mode(0o700).create(&dir) {
-            Ok(()) => return Determination::known(dir),
-            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => last = Some(e),
-            Err(e) => {
-                return Determination::undetermined(format!(
-                    "the private TMPDIR {} for the evidence CMD cannot be created: {e}",
-                    dir.display()
-                ))
-            }
-        }
-    }
-    Determination::undetermined(format!(
-        "no fresh private TMPDIR for the evidence CMD could be created under {}: {}",
-        parent.display(),
-        last.map(|e| e.to_string()).unwrap_or_default()
-    ))
-}
-
-/// Remove the private TMPDIR. Tests may make this fail through [`seam`].
-#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
-fn remove_private_tmp(dir: &Path) -> std::io::Result<()> {
-    #[cfg(test)]
-    if seam::FAIL_REMOVE.with(std::cell::Cell::get) {
-        return Err(std::io::Error::other(
-            "removal failure injected by a unit test",
-        ));
-    }
-    std::fs::remove_dir_all(dir)
-}
-
 /// Run `cmd` at the target root, confined (spec fde-evidence-confine): a
 /// private TMPDIR is created, the write allow-set profile generated, the
 /// preflight probe `sandbox-exec -p PROFILE /usr/bin/true` run, and only
@@ -1415,6 +1355,11 @@ pub fn record(
         }
     };
 
+    // R5: this run's record lives exactly as long as the CMD (guard drop).
+    let _run_record = match crate::barrier::RunRecord::create(state_dir, &target.state_key) {
+        Determination::Known(r) => r,
+        Determination::Undetermined(why) => return why.into_verdict(),
+    };
     let out = match run_cmd(cmd, &target.root, &extra_paths) {
         Determination::Known(o) => o,
         Determination::Undetermined(why) => return why.into_verdict(),
@@ -1628,6 +1573,8 @@ pub(crate) use view::{delivery_view, View, ViewRecord};
 mod carry;
 pub(crate) use carry::carry_select;
 mod forward;
+mod privtmp;
+use privtmp::{make_private_tmp, remove_private_tmp, warn};
 mod next;
 pub use next::phases;
 

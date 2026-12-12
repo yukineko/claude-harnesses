@@ -78,6 +78,7 @@
 
 mod accept;
 mod ask;
+mod barrier;
 mod bashwords;
 mod change;
 mod claims;

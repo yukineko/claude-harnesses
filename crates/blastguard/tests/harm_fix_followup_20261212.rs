@@ -60,7 +60,10 @@ fn fixture(tag: &str, home_gitconfig: &str, repo_config: &str) -> Fx {
     std::fs::create_dir_all(base.join("repo")).unwrap();
     let base = base.canonicalize().unwrap();
     git(&base.join("repo"), &["init", "-q", "-b", "main"]);
-    git(&base.join("repo"), &["commit", "-q", "--allow-empty", "-m", "i"]);
+    git(
+        &base.join("repo"),
+        &["commit", "-q", "--allow-empty", "-m", "i"],
+    );
     if !home_gitconfig.is_empty() {
         std::fs::write(base.join("home/.gitconfig"), home_gitconfig).unwrap();
     }
@@ -142,14 +145,22 @@ fn stored_shell_alias_with_full_push_is_deny() {
 fn repo_stored_alias_through_git_dash_c_is_deny() {
     let fx = fixture("rc", "", "[alias]\n\tpf = push --force\n");
     let repo = fx.base.join("repo");
-    assert_deny(&fx, "plain", &format!("git -C {} pf origin main", repo.display()));
+    assert_deny(
+        &fx,
+        "plain",
+        &format!("git -C {} pf origin main", repo.display()),
+    );
 }
 
 #[test]
 fn repo_stored_alias_after_cd_is_deny() {
     let fx = fixture("rd", "", "[alias]\n\tpf = push --force\n");
     let repo = fx.base.join("repo");
-    assert_deny(&fx, "plain", &format!("cd {} && git pf origin main", repo.display()));
+    assert_deny(
+        &fx,
+        "plain",
+        &format!("cd {} && git pf origin main", repo.display()),
+    );
 }
 
 #[test]
@@ -214,14 +225,22 @@ fn control_here_string_with_dash_operand_print_is_allow() {
 fn repo_stored_alias_after_semicolon_cd_is_deny() {
     let fx = fixture("sc", "", "[alias]\n\tpf = push --force\n");
     let repo = fx.base.join("repo");
-    assert_deny(&fx, "plain", &format!("cd {}; git pf origin main", repo.display()));
+    assert_deny(
+        &fx,
+        "plain",
+        &format!("cd {}; git pf origin main", repo.display()),
+    );
 }
 
 #[test]
 fn repo_stored_alias_after_two_cds_relative_c_is_deny() {
     let fx = fixture("m1", "", "[alias]\n\tpf = push --force\n");
     // cwd `plain`; `cd ..` reaches the base, `cd plain` returns; `-C ../repo` is then `base/repo`.
-    assert_deny(&fx, "plain", "cd .. ; cd plain ; git -C ../repo pf origin main");
+    assert_deny(
+        &fx,
+        "plain",
+        "cd .. ; cd plain ; git -C ../repo pf origin main",
+    );
 }
 
 #[test]
@@ -235,13 +254,21 @@ fn repo_stored_alias_after_two_relative_cds_is_deny() {
 fn repo_stored_alias_after_three_cds_relative_c_is_deny() {
     let fx = fixture("m4", "", "[alias]\n\tpf = push --force\n");
     // net effect of the three `cd`s is `base`; `-C repo` is then `base/repo`.
-    assert_deny(&fx, "plain", "cd .. ; cd repo ; cd .. ; git -C repo pf origin main");
+    assert_deny(
+        &fx,
+        "plain",
+        "cd .. ; cd repo ; cd .. ; git -C repo pf origin main",
+    );
 }
 
 #[test]
 fn repo_stored_alias_after_two_cds_and_relative_c_is_deny() {
     let fx = fixture("m3", "", "[alias]\n\tpf = push --force\n");
-    assert_deny(&fx, "plain", "cd .. && cd plain && git -C ../repo pf origin main");
+    assert_deny(
+        &fx,
+        "plain",
+        "cd .. && cd plain && git -C ../repo pf origin main",
+    );
 }
 
 #[test]

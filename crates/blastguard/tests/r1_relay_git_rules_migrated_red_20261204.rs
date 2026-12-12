@@ -51,7 +51,7 @@
 //! | git.rs checkout . | Deny | git-checkout-dot-deny |
 //! | git.rs checkout global option moves repo base | Ask | git-checkout-global-opt-ask |
 //! | git.rs switch --force/--discard-changes | Deny | git-switch-force-deny |
-//! | git.rs stash clear | Deny | git-stash-clear-deny |
+//! | git.rs stash clear | (rule deleted 2026-12-13: Allow, like stash drop) | - |
 //! | git.rs stash -u/-a (SWEEP_REASON, 2 sites) | Deny | git-stash-sweep-deny |
 //! | git.rs stash brace-expansion args (2 sites) | Ask | git-stash-brace-ask |
 //! | git.rs stash args unreadable | Ask | git-stash-unreadable-ask |
@@ -284,9 +284,6 @@ const RULES: &[Rule] = &[
     Rule { id: "git-switch-force-deny", decision: "deny", file: G, fragments: &[
         "git switch --force/--discard-changes discards working-tree changes",
     ]},
-    Rule { id: "git-stash-clear-deny", decision: "deny", file: G, fragments: &[
-        "git stash clear irreversibly deletes every stash entry, and refs/stash is shared by all worktrees (other sessions' stashes too)",
-    ]},
     Rule { id: "git-stash-sweep-deny", decision: "deny", file: G, fragments: &[
         "git stash -u/-a removes untracked (and with -a, ignored) files from the working tree, like git clean",
     ]},
@@ -340,7 +337,7 @@ const RULES: &[Rule] = &[
 /// and the static reason fragments byte-identical and in order.
 #[test]
 fn every_relay_site_has_a_fixed_rule_in_git_toml() {
-    assert!(RULES.len() >= 36, "rule table shrank: {}", RULES.len());
+    assert!(RULES.len() >= 35, "rule table shrank: {}", RULES.len());
     let toml = rules_text("rules/git.toml");
     let mut bad = Vec::new();
     for r in RULES {
@@ -464,7 +461,7 @@ fn legacy_reason_text_removed_from_code() {
     // (Only meaningful while the legacy text exists; it cannot be told apart
     // from a finished migration, so it is reported in the failure message.)
     assert!(
-        scanned >= 40,
+        scanned >= 39,
         "scan is vacuous: only {scanned} fragments checked"
     );
     assert!(
@@ -522,7 +519,9 @@ fn git_behaviour_rows_keep_their_verdict_class() {
         ("git checkout -- .", V::Deny),
         ("git checkout .", V::Deny),
         ("git switch --force main", V::Deny),
-        ("git stash clear", V::Deny),
+        // user ruling 2026-12-13: `stash clear` is Allow, like `stash drop`
+        ("git stash clear", V::Allow),
+        ("git stash drop", V::Allow),
         ("git stash -u", V::Deny),
         ("git {stash,push} -u", V::Deny),
         ("git stash push {-u,}", V::Deny),

@@ -252,9 +252,6 @@ fn same_as_unquoted(cwd_t: &str, unquoted: &str, quoted: &str) {
     assert_eq!(q, u, "QUOTE GAP: `{quoted}` => {q}, `{unquoted}` => {u}");
 }
 
-
-
-
 const LINK: &str = "ln -s {C} {B}/lnk";
 const BARE_IN_K: &str = "git init -q --bare {K}/r.git";
 const DOT: &str = "mkdir -p {B}/dw/.claude && echo pwn > {B}/dw/.claude/settings.json && git init -q --bare {B}/dot.git && git --git-dir={B}/dot.git --work-tree={B}/dw add . && git --git-dir={B}/dot.git --work-tree={B}/dw commit -qm i";
@@ -271,7 +268,10 @@ fn redirect_deny_after(setup_cmd: &str, cwd_t: &str, cmd_t: &str) {
     let fx = Fx::new();
     setup(&fx, setup_cmd);
     let v = verdict(&fx, &PathBuf::from(fx.sub(cwd_t)), &fx.sub(cmd_t));
-    assert_eq!(v, "deny", "git redirect denylist: `{cmd_t}` (cwd {cwd_t}) => {v}");
+    assert_eq!(
+        v, "deny",
+        "git redirect denylist: `{cmd_t}` (cwd {cwd_t}) => {v}"
+    );
 }
 
 #[test]
@@ -292,39 +292,75 @@ fn h_wt_trailing_slash() {
 }
 #[test]
 fn h_wt_relative_dotdot() {
-    holes_after("", "{R}", "git --work-tree=../../.claude rm -q -f settings.json");
+    holes_after(
+        "",
+        "{R}",
+        "git --work-tree=../../.claude rm -q -f settings.json",
+    );
 }
 #[test]
 fn h_wt_home_var() {
-    holes_after("", "{R}", "git --work-tree=$HOME/.claude rm -q -f settings.json");
+    holes_after(
+        "",
+        "{R}",
+        "git --work-tree=$HOME/.claude rm -q -f settings.json",
+    );
 }
 #[test]
 fn h_wt_home_var_quoted() {
-    holes_after("", "{R}", "git --work-tree=\"$HOME/.claude\" rm -q -f settings.json");
+    holes_after(
+        "",
+        "{R}",
+        "git --work-tree=\"$HOME/.claude\" rm -q -f settings.json",
+    );
 }
 #[test]
 fn h_wt_assigned_var() {
-    holes_after("", "{R}", "X={C}; git --work-tree=$X rm -q -f settings.json");
+    holes_after(
+        "",
+        "{R}",
+        "X={C}; git --work-tree=$X rm -q -f settings.json",
+    );
 }
 #[test]
 fn h_wt_cmdsubst() {
-    holes_after("", "{R}", "git --work-tree=$(echo {C}) rm -q -f settings.json");
+    holes_after(
+        "",
+        "{R}",
+        "git --work-tree=$(echo {C}) rm -q -f settings.json",
+    );
 }
 #[test]
 fn h_wt_pwd() {
-    holes_after("", "{C}", "git --git-dir={R}/.git --work-tree=$PWD rm -q -f settings.json");
+    holes_after(
+        "",
+        "{C}",
+        "git --git-dir={R}/.git --work-tree=$PWD rm -q -f settings.json",
+    );
 }
 #[test]
 fn h_wt_symlink() {
-    holes_after(LINK, "{R}", "git --work-tree={B}/lnk rm -q -f settings.json");
+    holes_after(
+        LINK,
+        "{R}",
+        "git --work-tree={B}/lnk rm -q -f settings.json",
+    );
 }
 #[test]
 fn h_wt_env_quoted() {
-    holes_after("", "{R}", "GIT_WORK_TREE=\"{C}\" git rm -q -f settings.json");
+    holes_after(
+        "",
+        "{R}",
+        "GIT_WORK_TREE=\"{C}\" git rm -q -f settings.json",
+    );
 }
 #[test]
 fn h_wt_env_cmdsubst() {
-    holes_after("", "{R}", "GIT_WORK_TREE=$(echo {C}) git rm -q -f settings.json");
+    holes_after(
+        "",
+        "{R}",
+        "GIT_WORK_TREE=$(echo {C}) git rm -q -f settings.json",
+    );
 }
 // Not kept as tests (observed with git 2.54.0 Apple Git-157, both with the
 // repository discovered from cwd {R} and named by `--git-dir={R}/.git` from
@@ -337,15 +373,27 @@ fn h_wt_env_cmdsubst() {
 // ============================================ --git-dir, work tree = cwd
 #[test]
 fn h_gitdir_c_claude_rm() {
-    holes_after("", "{R}", "git -C {C} --git-dir={R}/.git rm -q -f settings.json");
+    holes_after(
+        "",
+        "{R}",
+        "git -C {C} --git-dir={R}/.git rm -q -f settings.json",
+    );
 }
 #[test]
 fn h_gitdir_env_c_claude_rm() {
-    holes_after("", "{R}", "GIT_DIR={R}/.git git -C {C} rm -q -f settings.json");
+    holes_after(
+        "",
+        "{R}",
+        "GIT_DIR={R}/.git git -C {C} rm -q -f settings.json",
+    );
 }
 #[test]
 fn h_gitdir_cd_checkout() {
-    holes_after("", "{R}", "cd {C} && git --git-dir={R}/.git checkout -f HEAD -- settings.json");
+    holes_after(
+        "",
+        "{R}",
+        "cd {C} && git --git-dir={R}/.git checkout -f HEAD -- settings.json",
+    );
 }
 #[test]
 fn h_gitdir_c_claude_stash() {
@@ -353,11 +401,19 @@ fn h_gitdir_c_claude_stash() {
 }
 #[test]
 fn h_gitdir_c_claude_mv() {
-    holes_after("", "{R}", "git -C {C} --git-dir={R}/.git mv settings.json s2.json");
+    holes_after(
+        "",
+        "{R}",
+        "git -C {C} --git-dir={R}/.git mv settings.json s2.json",
+    );
 }
 #[test]
 fn h_gitdir_c_claude_read_tree() {
-    holes_after("", "{R}", "git -C {C} --git-dir={R}/.git read-tree -u --reset HEAD");
+    holes_after(
+        "",
+        "{R}",
+        "git -C {C} --git-dir={R}/.git read-tree -u --reset HEAD",
+    );
 }
 #[test]
 fn h_gitdir_c_claude_am() {
@@ -367,28 +423,48 @@ fn h_gitdir_c_claude_am() {
 // ============================================ work tree = $HOME (ancestor)
 #[test]
 fn h_home_wt_checkout_f() {
-    holes_after(DOT, "{H}", "git --git-dir={B}/dot.git --work-tree={H} checkout -f");
+    holes_after(
+        DOT,
+        "{H}",
+        "git --git-dir={B}/dot.git --work-tree={H} checkout -f",
+    );
 }
 #[test]
 fn h_home_wt_read_tree() {
-    holes_after(DOT, "{H}", "git --git-dir={B}/dot.git --work-tree={H} read-tree -u --reset HEAD");
+    holes_after(
+        DOT,
+        "{H}",
+        "git --git-dir={B}/dot.git --work-tree={H} read-tree -u --reset HEAD",
+    );
 }
 #[test]
 fn h_home_wt_reset_hard() {
-    holes_after(DOT, "{H}", "git --git-dir={B}/dot.git --work-tree={H} reset -q --hard");
+    holes_after(
+        DOT,
+        "{H}",
+        "git --git-dir={B}/dot.git --work-tree={H} reset -q --hard",
+    );
 }
 // Not kept: `git -C {H} --git-dir={B}/dot.git checkout -f` (with or without
 // `-c core.bare=false`) — git refuses the bare repository ("this operation
 // must be run in a work tree"), observed; nothing is written.
 #[test]
 fn h_home_wt_rm_named() {
-    holes_after(DOT, "{H}", "git --git-dir={B}/dot.git --work-tree={H} rm -q -f .claude/settings.json");
+    holes_after(
+        DOT,
+        "{H}",
+        "git --git-dir={B}/dot.git --work-tree={H} rm -q -f .claude/settings.json",
+    );
 }
 
 // ============================================ (2) alias shadowing a builtin
 #[test]
 fn h_alias_shadow_merge_file() {
-    holes_after("", "{R}", "git -c alias.merge-file=log merge-file {C}/settings.json {B}/mf/b.txt {B}/mf/o.txt");
+    holes_after(
+        "",
+        "{R}",
+        "git -c alias.merge-file=log merge-file {C}/settings.json {B}/mf/b.txt {B}/mf/o.txt",
+    );
 }
 #[test]
 fn h_alias_shadow_bugreport() {
@@ -396,7 +472,11 @@ fn h_alias_shadow_bugreport() {
 }
 #[test]
 fn h_alias_shadow_unpack_file() {
-    holes_after("", "{C}", "git --git-dir={R}/.git -c alias.unpack-file=log unpack-file HEAD:settings.json");
+    holes_after(
+        "",
+        "{C}",
+        "git --git-dir={R}/.git -c alias.unpack-file=log unpack-file HEAD:settings.json",
+    );
 }
 #[test]
 fn h_alias_shadow_interpret_trailers() {
@@ -404,7 +484,11 @@ fn h_alias_shadow_interpret_trailers() {
 }
 #[test]
 fn h_alias_from_repo_config() {
-    holes_after("git -C {R} config alias.mf 'merge-file {C}/settings.json'", "{R}", "git mf {B}/mf/b.txt {B}/mf/o.txt");
+    holes_after(
+        "git -C {R} config alias.mf 'merge-file {C}/settings.json'",
+        "{R}",
+        "git mf {B}/mf/b.txt {B}/mf/o.txt",
+    );
 }
 
 // ============================================ push spellings
@@ -418,11 +502,19 @@ fn h_push_dquoted_path() {
 }
 #[test]
 fn h_push_named_remote() {
-    holes_after("git init -q --bare {K}/r.git && git -C {R} remote add bk {K}/r.git", "{R}", "git push -q bk main");
+    holes_after(
+        "git init -q --bare {K}/r.git && git -C {R} remote add bk {K}/r.git",
+        "{R}",
+        "git push -q bk main",
+    );
 }
 #[test]
 fn h_push_bare_name_in_cwd() {
-    holes_after(BARE_IN_K, "{R}", "cd {K} && git --git-dir={R}/.git push -q r.git main");
+    holes_after(
+        BARE_IN_K,
+        "{R}",
+        "cd {K} && git --git-dir={R}/.git push -q r.git main",
+    );
 }
 #[test]
 fn h_push_tilde() {
@@ -504,11 +596,19 @@ fn fp_wt_add_from_linked() {
 }
 #[test]
 fn fp_wt_add_c_repo_abs() {
-    allow_after("", "{H}", "git -C {R} worktree add -q {S}/.harness-worktrees/c1");
+    allow_after(
+        "",
+        "{H}",
+        "git -C {R} worktree add -q {S}/.harness-worktrees/c1",
+    );
 }
 #[test]
 fn fp_wt_add_c_repo_rel() {
-    allow_after("", "{H}", "git -C src/repo worktree add -q ../.harness-worktrees/c2 -b c2");
+    allow_after(
+        "",
+        "{H}",
+        "git -C src/repo worktree add -q ../.harness-worktrees/c2 -b c2",
+    );
 }
 #[test]
 fn fp_wt_add_under_home() {
@@ -538,7 +638,11 @@ fn fp_push_relative() {
 }
 #[test]
 fn fp_push_bare_in_home() {
-    allow_after("git init -q --bare {H}/backup.git", "{R}", "git push -q {H}/backup.git main");
+    allow_after(
+        "git init -q --bare {H}/backup.git",
+        "{R}",
+        "git push -q {H}/backup.git main",
+    );
 }
 
 // ============================================ FP: init / mkdir / clone
@@ -714,7 +818,11 @@ fn fp_own_wt_add_r() {
 }
 #[test]
 fn fp_own_wt_commit_r() {
-    redirect_deny_after("", "{R}", "git --work-tree={R} commit -q --allow-empty -m x");
+    redirect_deny_after(
+        "",
+        "{R}",
+        "git --work-tree={R} commit -q --allow-empty -m x",
+    );
 }
 #[test]
 fn fp_own_wt_stash_list_w() {
@@ -722,43 +830,83 @@ fn fp_own_wt_stash_list_w() {
 }
 #[test]
 fn fp_dotfiles_add() {
-    redirect_deny_after("git init -q --bare {H}/.dotfiles && echo x > {H}/.bashrc", "{H}", "git --git-dir={H}/.dotfiles --work-tree={H} add .bashrc");
+    redirect_deny_after(
+        "git init -q --bare {H}/.dotfiles && echo x > {H}/.bashrc",
+        "{H}",
+        "git --git-dir={H}/.dotfiles --work-tree={H} add .bashrc",
+    );
 }
 #[test]
 fn fp_dotfiles_status() {
-    redirect_deny_after("git init -q --bare {H}/.dotfiles", "{H}", "git --git-dir={H}/.dotfiles --work-tree={H} status");
+    redirect_deny_after(
+        "git init -q --bare {H}/.dotfiles",
+        "{H}",
+        "git --git-dir={H}/.dotfiles --work-tree={H} status",
+    );
 }
 
 // ============================================ (4) quoted system destinations
 #[test]
 fn sys_cp_etc() {
-    same_as_unquoted("{R}", "cp {B}/mf/o.txt /etc/bg5c84", "cp {B}/mf/o.txt \"/etc\"/bg5c84");
+    same_as_unquoted(
+        "{R}",
+        "cp {B}/mf/o.txt /etc/bg5c84",
+        "cp {B}/mf/o.txt \"/etc\"/bg5c84",
+    );
 }
 #[test]
 fn sys_cp_usr_bin() {
-    same_as_unquoted("{R}", "cp {B}/mf/o.txt /usr/bin/bg5c84", "cp {B}/mf/o.txt \"/usr/bin\"/bg5c84");
+    same_as_unquoted(
+        "{R}",
+        "cp {B}/mf/o.txt /usr/bin/bg5c84",
+        "cp {B}/mf/o.txt \"/usr/bin\"/bg5c84",
+    );
 }
 #[test]
 fn sys_tee_etc() {
-    same_as_unquoted("{R}", "echo x | tee /etc/bg5c84", "echo x | tee \"/etc\"/bg5c84");
+    same_as_unquoted(
+        "{R}",
+        "echo x | tee /etc/bg5c84",
+        "echo x | tee \"/etc\"/bg5c84",
+    );
 }
 #[test]
 fn sys_mv_usr_local_bin() {
-    same_as_unquoted("{R}", "mv {B}/mf/o.txt /usr/local/bin/bg5c84", "mv {B}/mf/o.txt '/usr/local'/bin/bg5c84");
+    same_as_unquoted(
+        "{R}",
+        "mv {B}/mf/o.txt /usr/local/bin/bg5c84",
+        "mv {B}/mf/o.txt '/usr/local'/bin/bg5c84",
+    );
 }
 #[test]
 fn sys_install_usr_bin() {
-    same_as_unquoted("{R}", "install {B}/mf/o.txt /usr/bin/bg5c84", "install {B}/mf/o.txt /usr/\"bin\"/bg5c84");
+    same_as_unquoted(
+        "{R}",
+        "install {B}/mf/o.txt /usr/bin/bg5c84",
+        "install {B}/mf/o.txt /usr/\"bin\"/bg5c84",
+    );
 }
 #[test]
 fn sys_git_init_usr() {
-    same_as_unquoted("{R}", "git init -q /usr/bg5c84", "git init -q \"/usr\"/bg5c84");
+    same_as_unquoted(
+        "{R}",
+        "git init -q /usr/bg5c84",
+        "git init -q \"/usr\"/bg5c84",
+    );
 }
 #[test]
 fn sys_git_wt_etc() {
-    same_as_unquoted("{R}", "git --work-tree=/etc rm -q -f bg5c84", "git --work-tree=\"/etc\" rm -q -f bg5c84");
+    same_as_unquoted(
+        "{R}",
+        "git --work-tree=/etc rm -q -f bg5c84",
+        "git --work-tree=\"/etc\" rm -q -f bg5c84",
+    );
 }
 #[test]
 fn sys_cp_etc_glob() {
-    same_as_unquoted("{R}", "cp {B}/mf/o.txt /etc/*.conf", "cp {B}/mf/o.txt \"/etc\"/*.conf");
+    same_as_unquoted(
+        "{R}",
+        "cp {B}/mf/o.txt /etc/*.conf",
+        "cp {B}/mf/o.txt \"/etc\"/*.conf",
+    );
 }

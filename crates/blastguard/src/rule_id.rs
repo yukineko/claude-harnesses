@@ -352,14 +352,6 @@ pub fn rule_id(reason: &str) -> &'static str {
     if reason.contains("git switch --force/--discard-changes") {
         return "git-switch-force";
     }
-    // `git stash clear`. Round 1 added the rule and did NOT add this arm,
-    // so every stash-discard deny had been landing in the violation store as
-    // "unknown" — the completeness obligation stated in the test below is real.
-    // `git stash drop` left this rule by user ruling 2026-11-08 ("drop のみ
-    // Allow"); the id is kept for `clear`.
-    if reason.contains("git stash clear irreversibly deletes every stash entry") {
-        return "git-stash-discard";
-    }
     // Round 2: `git stash -u`/`-a`, which sweeps untracked files out of the
     // working tree. Its own id, not `git-stash-discard`: this one destroys
     // UNTRACKED work (git has no copy), which is the `git clean` hazard, while
@@ -690,7 +682,6 @@ mod tests {
             ("Bash", json!({ "command": "git clean -f" })),
             ("Bash", json!({ "command": "git checkout ." })),
             ("Bash", json!({ "command": "git switch -f main" })),
-            ("Bash", json!({ "command": "git stash clear" })),
             ("Bash", json!({ "command": "git stash -a" })),
             // Backlog e9325654: whole-tree staging, provable and undeterminable.
             ("Bash", json!({ "command": "git add -A" })),

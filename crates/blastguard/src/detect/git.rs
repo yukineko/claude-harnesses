@@ -1602,27 +1602,13 @@ fn git_state_probe_words(
             }
         }
         "stash" => {
-            // `git stash clear` drops EVERY stash entry. `refs/stash` is shared
-            // by every worktree of the repository, so it irreversibly deletes
-            // other sessions' stashed work too — denied.
-            //
-            // `git stash drop [<stash>]` drops ONE entry and is Allow: user
-            // ruling 2026-11-08, "stashは自分で消していいとしたい" narrowed to
-            // "drop のみ Allow". Every other subcommand
-            // (list/show/push/save/pop/apply/branch and the bare `git stash`
-            // push) is non-destructive, apart from the untracked-sweep flags
-            // judged below. The stash subcommand is the first
-            // non-flag token *after* the resolved `stash` token (`idx`) — not a
-            // fresh naive scan, which under a global prefix would land on the
-            // prefix value (`git -C DIR stash clear`).
-            let subcmd = rest[idx + 1..]
-                .iter()
-                .find(|t| !t.starts_with('-'))
-                .map(|t| normalized_command(t))
-                .unwrap_or_default();
-            if subcmd == "clear" {
-                return Probe::seen(Seen::new(sc::STASH_CLEAR));
-            }
+            // `git stash drop [<stash>]` (user ruling 2026-11-08) and
+            // `git stash clear` (user ruling 2026-12-13, "stash clear も drop と
+            // 同様に Allow") are both Allow; the clear rule had been resolved to
+            // Allow by the mission filter anyway, so its text was stale. Every
+            // other subcommand (list/show/push/save/pop/apply/branch and the
+            // bare `git stash` push) is non-destructive, apart from the
+            // untracked-sweep flags judged below.
             // Round 2: the scan above is `.find(|t| !t.starts_with('-'))`, so it
             // SKIPS every flag — and the flags are where the destruction is.
             // `git stash -a`/`--all` and `git stash push -u` sweep untracked

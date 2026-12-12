@@ -1,0 +1,15 @@
+[package]
+name = "askroute"
+version = "0.0.0"
+edition = "2021"
+rust-version.workspace = true
+license = "MIT"
+description = "F8 (docs/PLAN-harness-under-short-timelines.md): blocks a Stop whose final answer leaves a question for the user in prose instead of calling AskUserQuestion. RED-tests-only placeholder; the binary does not exist yet."
+publish = false
+
+[dev-dependencies]
+serde_json = { workspace = true }
+tempfile = { workspace = true }
+
+[lints]
+workspace = true

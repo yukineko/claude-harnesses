@@ -1711,7 +1711,7 @@ def scan(repo: str, base: str, pending_msg=None) -> list:
 
     pairs = [
         (old, new)
-        for (old, new) in changed_pairs(repo, merge_base)
+        for (old, new) in weakening_macro_replaced.split_macro_renames(changed_pairs(repo, merge_base), lambda p: blob_or_none(repo, merge_base, p))
         if _is_rs(old) or _is_rs(new) or is_py_test_file(old) or is_py_test_file(new)
     ]
 

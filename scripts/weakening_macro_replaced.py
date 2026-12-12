@@ -175,6 +175,24 @@ def _item_level(masked: str, pos: int) -> bool:
     return all(stack)
 
 
+def split_macro_renames(pairs: list, read_old) -> list:
+    """A rename `(old, new)` whose SOURCE is a macro-template test file is judged
+    as delete(old) + add(new): git pairs a similar replacement with the deleted
+    file as a rename, which the ordinary scan can only call Undetermined (any
+    rename of such a file already is). Split, the route's every condition then
+    applies to `new` (top-level tests/*.rs, all names, item level, no cfg/ignore);
+    a rename that fails them stays Undetermined. `read_old(path)` is the base
+    source or None."""
+    out = []
+    for old, new in pairs:
+        src = read_old(old) if old and new and old != new and old.endswith(".rs") else None
+        if src and "macro_rules" in src and _TEST_ATTR_RE.search(src):
+            out += [(old, None), (None, new)]
+        else:
+            out.append((old, new))
+    return out
+
+
 def crate_tests_dir(path: str):
     """`crates/<c>/tests/` prefix of `path`, or None."""
     parts = path.split("/")

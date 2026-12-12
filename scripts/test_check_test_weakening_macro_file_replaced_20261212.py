@@ -339,5 +339,49 @@ class MacroFileReplacedLowFindings(MacroFileReplaced):
         self.assertEqual(rc, 0, out)
 
 
+# --- rename-paired replacement (real use, 2026-12-12), RED first -----------------
+
+PAD = "".join(f"// shared context line {i} kept verbatim in both files\n" for i in range(40))
+OLD_BIG = PAD + OLD
+NEW_SIMILAR = PAD + "\n" + plain("alpha", "beta", "plain_one")
+
+
+class MacroFileRenamePaired(MacroFileReplaced):
+    def _scan_similar(self, new_src: str, msg: str, new_rel: str = NEW_REL):
+        def stage(repo: Path) -> None:
+            (repo / OLD_REL).unlink()
+            (repo / new_rel).write_text(new_src)
+        rc, out = self.run_scan(OLD_BIG, stage, msg)
+        status = self.git("diff", "--cached", "-M", "--name-status")
+        self.assertTrue(status.startswith("R"), f"anti-vacuity: git pairs a rename\n{status}")
+        return rc, out
+
+    def test_16a_rename_paired_replacement_with_ack_passes(self) -> None:
+        rc, out = self._scan_similar(NEW_SIMILAR, "swap\n\n" + ACK)
+        self.assertEqual(rc, 0, out)
+        self.assertIn("macro-file-replaced", out)
+
+    def test_16b_rename_paired_without_ack_blocks_with_hint(self) -> None:
+        rc, out = self._scan_similar(NEW_SIMILAR, "swap\n")
+        self.assertEqual(rc, 1, out)
+        self.assertIn("test-weakening-justified:", out)
+
+    def test_16c_rename_destination_missing_a_name_is_undetermined(self) -> None:
+        rc, out = self._scan_similar(PAD + "\n" + plain("alpha", "plain_one"), "swap\n\n" + ACK)
+        self.assertEqual(rc, 2, out)
+        self.assertIn("beta", out)
+
+    def test_16d_rename_destination_outside_top_level_tests_is_undetermined(self) -> None:
+        (self.repo / "crates/demo/tests/data").mkdir()
+        rc, out = self._scan_similar(NEW_SIMILAR, "swap\n\n" + ACK, "crates/demo/tests/data/r.rs")
+        self.assertEqual(rc, 2, out)
+
+    def test_16e_rename_destination_with_ignore_is_undetermined(self) -> None:
+        src = NEW_SIMILAR.replace("#[test]\nfn beta", "#[test]\n#[ignore]\nfn beta")
+        self.assertNotEqual(src, NEW_SIMILAR)
+        rc, out = self._scan_similar(src, "swap\n\n" + ACK)
+        self.assertEqual(rc, 2, out)
+
+
 if __name__ == "__main__":
     unittest.main()

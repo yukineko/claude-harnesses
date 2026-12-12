@@ -169,7 +169,7 @@ fn op_label(op: Op) -> &'static str {
     match op {
         Op::Push => "push (git push)",
         Op::Rollout => "rollout (scripts/rollout-plugins.sh)",
-        Op::Merge => "main への merge",
+        Op::Merge => "main を動かす操作（pull / reset 等。git merge は除く）",
         Op::Control => "session-master の master 専用 / 他セッション名義の CLI 呼び出し",
     }
 }

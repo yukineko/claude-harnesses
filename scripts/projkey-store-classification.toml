@@ -298,6 +298,14 @@ evidence = "The inner half of default_sink_path()'s key derivation (backlog 814c
 # ── overwatch ──────────────────────────────────────────────────────────────
 
 [[consumer]]
+file = "crates/overwatch/src/lease.rs"
+symbol = "repo_root"
+count = 1
+scope = "worktree-local"
+kind = "tree-locus"
+evidence = "normalize_scopes() uses repo_root(cwd) only as the prefix to strip from absolute --scope paths so they become repo-relative to the checkout the session edits; the value is never a store key (the lease store is keyed by store::storage_root, main_worktree_root)."
+
+[[consumer]]
 file = "crates/overwatch/src/store.rs"
 symbol = "main_worktree_root"
 count = 1

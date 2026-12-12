@@ -14,7 +14,7 @@ use serde_json::{json, Value};
 use std::path::PathBuf;
 
 pub const UNDETERMINED_CONTEXT: &str =
-    "session-master: 役割を判定できない（判定不能）。master 専用操作（push / rollout / main への merge / member 間 relay）は Deny される。";
+    "session-master: 役割を判定できない（判定不能）。master 専用操作（push / rollout / member 間 relay）は Deny される。";
 
 /// Session id and cwd from a hook payload (falling back to env / process cwd).
 pub fn ids(payload: &Value) -> Result<(String, PathBuf), String> {
@@ -72,7 +72,7 @@ pub fn session_start(raw: &str) -> String {
                 master_lines(st)
             } else {
                 format!(
-                    "このセッション ({me}) は member。master: {}。push / rollout / main への merge は Deny され master の queue に積まれる。\
+                    "このセッション ({me}) は member。master: {}。push / rollout / main を動かす操作（pull / reset 等）は Deny され master の queue に積まれる。\
                      member 同士の SendMessage は禁止（宛先は master のみ）。結果は `session-master results` で受け取る。",
                     st.master_label()
                 )

@@ -1,0 +1,444 @@
+//! Master drain (ruling 2026-12-12: members may merge, only push / rollout
+//! stay master-only). The master processes the pending queue itself:
+//!
+//! * `push` items are COALESCED into ONE `git push origin <main>`, run only
+//!   when the main tree is clean (no tracked change, no MERGE_HEAD /
+//!   CHERRY_PICK_HEAD / REVERT_HEAD / rebase) and on a main branch. Dirty or
+//!   mid-merge: nothing is pushed and the items stay `pending` (deferred, not
+//!   failed). main == origin/main: zero pushes, items complete as "nothing to
+//!   push". Any state that cannot be determined: no push (exit 2 / message).
+//! * `rollout` items are COALESCED into ONE run of `SESSION_MASTER_ROLLOUT_CMD`
+//!   (default `scripts/rollout-plugins.sh`, cwd = main tree), under the same
+//!   clean-tree precondition, guarded by `rollout.lock` so two drains never
+//!   roll out concurrently.
+//!
+//! The CLI `drain` runs both synchronously. The hook (`hook drain`) pushes
+//! synchronously with a bounded timeout and runs a pending rollout in a
+//! detached background `drain --rollout-only` so the hook never waits for it.
+//! Every completed item carries `outcome` / `result` so the requester sees it
+//! (`results`, prompt hook).
+
+use crate::config;
+use crate::queue::Reply;
+use crate::state;
+use serde_json::{json, Value};
+use std::io::Read;
+use std::os::unix::process::CommandExt;
+use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
+use std::time::{Duration, Instant};
+
+const PUSH_TIMEOUT_HOOK: Duration = Duration::from_secs(40);
+const PUSH_TIMEOUT_CLI: Duration = Duration::from_secs(300);
+const ROLLOUT_TIMEOUT: Duration = Duration::from_secs(1800);
+const DEFAULT_ROLLOUT: &str = "scripts/rollout-plugins.sh";
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Mode {
+    /// CLI: push and rollout, both synchronous.
+    Full,
+    /// Hook: bounded synchronous push; rollout detached.
+    Hook,
+    /// Background child: rollout only.
+    RolloutOnly,
+}
+
+enum Phase1 {
+    NotMaster(String),
+    Master {
+        push: Vec<String>,
+        rollout: Vec<String>,
+        group_key: String,
+        common_dir: String,
+    },
+}
+
+struct RunOut {
+    ok: bool,
+    timed_out: bool,
+    text: String,
+}
+
+fn git_out(dir: &Path, args: &[&str]) -> Result<String, String> {
+    let o = Command::new("git")
+        .args(args)
+        .current_dir(dir)
+        .env("GIT_TERMINAL_PROMPT", "0")
+        .stdin(Stdio::null())
+        .output()
+        .map_err(|e| format!("git {args:?} を起動できない ({e})"))?;
+    if !o.status.success() {
+        return Err(format!(
+            "git {args:?} が失敗 ({}): {}",
+            o.status,
+            String::from_utf8_lossy(&o.stderr).trim()
+        ));
+    }
+    Ok(String::from_utf8_lossy(&o.stdout).trim().to_string())
+}
+
+enum Tree {
+    Clean(String),
+    Deferred(String),
+}
+
+fn tree_state(main: &Path) -> Result<Tree, String> {
+    let git_dir = PathBuf::from(git_out(main, &["rev-parse", "--absolute-git-dir"])?);
+    for f in [
+        "MERGE_HEAD",
+        "CHERRY_PICK_HEAD",
+        "REVERT_HEAD",
+        "rebase-merge",
+        "rebase-apply",
+    ] {
+        let p = git_dir.join(f);
+        match p.try_exists() {
+            Ok(false) => {}
+            Ok(true) => return Ok(Tree::Deferred(format!("{f} がある（統合の途中）"))),
+            Err(e) => return Err(format!("{} の有無を判定できない ({e})", p.display())),
+        }
+    }
+    let branch = match git_out(main, &["symbolic-ref", "--short", "-q", "HEAD"]) {
+        Ok(b) if !b.is_empty() => b,
+        _ => {
+            return Ok(Tree::Deferred(
+                "main tree が branch 上にない（detached）".into(),
+            ))
+        }
+    };
+    if !config::main_branches().contains(&branch) {
+        return Ok(Tree::Deferred(format!(
+            "main tree の branch が {branch}（main 系でない）"
+        )));
+    }
+    let st = git_out(main, &["status", "--porcelain", "--untracked-files=no"])?;
+    if !st.is_empty() {
+        return Ok(Tree::Deferred("main tree に未 commit の変更がある".into()));
+    }
+    Ok(Tree::Clean(branch))
+}
+
+fn main_tree(common_dir: &str) -> Result<PathBuf, String> {
+    let p = Path::new(common_dir);
+    match (p.file_name().and_then(|n| n.to_str()), p.parent()) {
+        (Some(".git"), Some(parent)) => Ok(parent.to_path_buf()),
+        _ => Err(format!(
+            "common dir {common_dir} から main tree を決められない"
+        )),
+    }
+}
+
+fn tail(s: &str) -> String {
+    let t = s.trim();
+    let n = t.chars().count();
+    if n <= 600 {
+        t.to_string()
+    } else {
+        t.chars().skip(n - 600).collect()
+    }
+}
+
+fn run_bounded(mut c: Command, limit: Duration) -> Result<RunOut, String> {
+    c.stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .process_group(0);
+    let mut child = c.spawn().map_err(|e| format!("起動できない ({e})"))?;
+    let (tx, rx) = std::sync::mpsc::channel::<String>();
+    for stream in [
+        child
+            .stdout
+            .take()
+            .map(|s| Box::new(s) as Box<dyn Read + Send>),
+        child
+            .stderr
+            .take()
+            .map(|s| Box::new(s) as Box<dyn Read + Send>),
+    ]
+    .into_iter()
+    .flatten()
+    {
+        let tx = tx.clone();
+        std::thread::spawn(move || {
+            let mut s = stream;
+            let mut buf = Vec::new();
+            let _ = s.read_to_end(&mut buf);
+            let _ = tx.send(String::from_utf8_lossy(&buf).into_owned());
+        });
+    }
+    drop(tx);
+    let deadline = Instant::now() + limit;
+    let (ok, timed_out) = loop {
+        match child.try_wait() {
+            Ok(Some(st)) => break (st.success(), false),
+            Ok(None) => {
+                if Instant::now() >= deadline {
+                    // SAFETY: signalling the process group we created.
+                    unsafe {
+                        libc::kill(-(child.id() as i32), libc::SIGKILL);
+                    }
+                    let _ = child.kill();
+                    let _ = child.wait();
+                    break (false, true);
+                }
+                std::thread::sleep(Duration::from_millis(20));
+            }
+            Err(e) => return Err(format!("待てない ({e})")),
+        }
+    };
+    let mut text = String::new();
+    while let Ok(part) = rx.recv_timeout(Duration::from_secs(2)) {
+        text.push_str(&part);
+    }
+    Ok(RunOut {
+        ok,
+        timed_out,
+        text,
+    })
+}
+
+fn complete(cwd: &Path, ids: &[String], outcome: &str, result: &str) -> Result<(), String> {
+    let status = if outcome == "ok" { "done" } else { "failed" };
+    state::with_state(cwd, |st, ctx| {
+        for i in st
+            .queue
+            .iter_mut()
+            .filter(|i| i.status == "pending" && ids.contains(&i.id))
+        {
+            i.status = status.to_string();
+            i.completed_at = Some(ctx.now);
+            i.outcome = Some(outcome.to_string());
+            i.result = Some(result.to_string());
+        }
+    })
+}
+
+/// Push phase. Returns a JSON fragment describing what happened.
+fn push_phase(cwd: &Path, main: &Path, ids: &[String], limit: Duration) -> Result<Value, String> {
+    if ids.is_empty() {
+        return Ok(json!({"items": 0}));
+    }
+    let branch = match tree_state(main)? {
+        Tree::Clean(b) => b,
+        Tree::Deferred(why) => {
+            return Ok(json!({"items": ids.len(), "pushed": false, "deferred": why}))
+        }
+    };
+    let head = git_out(main, &["rev-parse", "HEAD"])?;
+    let remote = git_out(main, &["rev-parse", &format!("origin/{branch}")])?;
+    if head == remote {
+        complete(cwd, ids, "ok", "nothing to push (main == origin/main)")?;
+        return Ok(json!({"items": ids.len(), "pushed": false, "nothing_to_push": true}));
+    }
+    let mut c = Command::new("git");
+    c.args(["push", "origin", &branch])
+        .current_dir(main)
+        .env("GIT_TERMINAL_PROMPT", "0");
+    let out = run_bounded(c, limit)?;
+    if out.ok {
+        complete(
+            cwd,
+            ids,
+            "ok",
+            &format!("pushed origin {branch} ({} requests coalesced)", ids.len()),
+        )?;
+        Ok(json!({"items": ids.len(), "pushed": true}))
+    } else {
+        let why = if out.timed_out {
+            format!(
+                "git push が timeout した（{}s。結果は判定不能）",
+                limit.as_secs()
+            )
+        } else {
+            format!("git push が失敗: {}", tail(&out.text))
+        };
+        complete(cwd, ids, "failed", &why)?;
+        Ok(json!({"items": ids.len(), "pushed": false, "failed": why}))
+    }
+}
+
+fn rollout_command(main: &Path) -> Command {
+    let cmd = match std::env::var("SESSION_MASTER_ROLLOUT_CMD") {
+        Ok(v) if !v.trim().is_empty() => v,
+        _ => DEFAULT_ROLLOUT.to_string(),
+    };
+    let p = Path::new(&cmd);
+    let full = if p.is_absolute() {
+        p.to_path_buf()
+    } else {
+        main.join(p)
+    };
+    let mut c = Command::new(full);
+    c.current_dir(main);
+    c
+}
+
+fn rollout_phase(
+    cwd: &Path,
+    group_key: &str,
+    main: &Path,
+    ids: &[String],
+) -> Result<Value, String> {
+    if ids.is_empty() {
+        return Ok(json!({"items": 0}));
+    }
+    let lock_file = state::lock_path(group_key, "rollout.lock")?;
+    let Some(_lock) = state::try_lock(&lock_file)? else {
+        return Ok(json!({"items": ids.len(), "ran": false, "deferred": "別の rollout が実行中"}));
+    };
+    if let Tree::Deferred(why) = tree_state(main)? {
+        return Ok(json!({"items": ids.len(), "ran": false, "deferred": why}));
+    }
+    match run_bounded(rollout_command(main), ROLLOUT_TIMEOUT) {
+        Ok(out) if out.ok => {
+            complete(cwd, ids, "ok", "rollout ok")?;
+            Ok(json!({"items": ids.len(), "ran": true}))
+        }
+        Ok(out) => {
+            let why = if out.timed_out {
+                "rollout が timeout した".to_string()
+            } else {
+                format!("rollout が失敗: {}", tail(&out.text))
+            };
+            complete(cwd, ids, "failed", &why)?;
+            Ok(json!({"items": ids.len(), "ran": true, "failed": why}))
+        }
+        Err(e) => {
+            let why = format!("rollout を起動できない: {e}");
+            complete(cwd, ids, "failed", &why)?;
+            Ok(json!({"items": ids.len(), "ran": false, "failed": why}))
+        }
+    }
+}
+
+/// Spawn `drain --rollout-only` detached (own process group, no stdio).
+fn spawn_rollout(session: &str, cwd: &Path) -> Result<(), String> {
+    let exe =
+        std::env::current_exe().map_err(|e| format!("自分の実行ファイルを特定できない ({e})"))?;
+    Command::new(exe)
+        .args(["drain", "--rollout-only", "--session", session, "--cwd"])
+        .arg(cwd)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .process_group(0)
+        .spawn()
+        .map(|_| ())
+        .map_err(|e| format!("rollout の background 起動に失敗 ({e})"))
+}
+
+pub fn drain(session: &str, cwd: &Path, mode: Mode) -> Result<Reply, String> {
+    let p1 = state::with_state(cwd, |st, ctx| {
+        if mode == Mode::Hook {
+            st.touch(session, &cwd.display().to_string(), ctx.now);
+        }
+        st.elect(ctx.now, ctx.ttl);
+        if !st.is_master(session) {
+            return Phase1::NotMaster(st.master_label());
+        }
+        let ids = |kind: &str| -> Vec<String> {
+            st.queue
+                .iter()
+                .filter(|i| i.status == "pending" && i.kind == kind)
+                .map(|i| i.id.clone())
+                .collect()
+        };
+        Phase1::Master {
+            push: ids("push"),
+            rollout: ids("rollout"),
+            group_key: ctx.group.key.clone(),
+            common_dir: ctx.group.common_dir.clone(),
+        }
+    })?;
+    let (push, rollout, group_key, common_dir) = match p1 {
+        Phase1::NotMaster(m) => {
+            return Ok(Reply::refuse(
+                1,
+                format!(
+                "session-master drain: {session} は member（master は {m}）。drain は master だけ"
+            ),
+            ))
+        }
+        Phase1::Master {
+            push,
+            rollout,
+            group_key,
+            common_dir,
+        } => (push, rollout, group_key, common_dir),
+    };
+    let push = if mode == Mode::RolloutOnly {
+        Vec::new()
+    } else {
+        push
+    };
+    if push.is_empty() && rollout.is_empty() {
+        return Ok(Reply::ok(
+            json!({"push": {"items": 0}, "rollout": {"items": 0}}),
+        ));
+    }
+    let main = main_tree(&common_dir)?;
+    let mut push_res = json!({"items": 0});
+    if !push.is_empty() {
+        let lock_file = state::lock_path(&group_key, "drain.lock")?;
+        match state::try_lock(&lock_file)? {
+            None => push_res = json!({"items": push.len(), "busy": true}),
+            Some(_lock) => {
+                let limit = if mode == Mode::Hook {
+                    PUSH_TIMEOUT_HOOK
+                } else {
+                    PUSH_TIMEOUT_CLI
+                };
+                push_res = push_phase(cwd, &main, &push, limit)?;
+            }
+        }
+    }
+    let rollout_res = if rollout.is_empty() {
+        json!({"items": 0})
+    } else if mode == Mode::Hook {
+        // Cheap pre-checks so a deferred rollout does not spawn a child on
+        // every hook call; the child re-checks both under its own lock.
+        match tree_state(&main)? {
+            Tree::Deferred(why) => json!({"items": rollout.len(), "deferred": why}),
+            Tree::Clean(_) => {
+                let lock_file = state::lock_path(&group_key, "rollout.lock")?;
+                if state::try_lock(&lock_file)?.is_none() {
+                    json!({"items": rollout.len(), "deferred": "別の rollout が実行中"})
+                } else {
+                    spawn_rollout(session, cwd)?;
+                    json!({"items": rollout.len(), "background": true})
+                }
+            }
+        }
+    } else {
+        rollout_phase(cwd, &group_key, &main, &rollout)?
+    };
+    Ok(Reply::ok(json!({"push": push_res, "rollout": rollout_res})))
+}
+
+/// Hook body: the stdout line (a `systemMessage`) when something happened.
+pub fn hook(raw: &str) -> Result<Option<String>, String> {
+    let payload = crate::hooks::parse_payload(raw)?;
+    let (me, cwd) = crate::hooks::ids(&payload)?;
+    let msg = match drain(&me, &cwd, Mode::Hook) {
+        Ok(r) if r.code == 0 => {
+            let v: Value = r
+                .stdout
+                .as_deref()
+                .and_then(|s| serde_json::from_str(s).ok())
+                .unwrap_or(Value::Null);
+            let n = |k: &str| v[k]["items"].as_u64().unwrap_or(0);
+            if n("push") + n("rollout") == 0 {
+                return Ok(None);
+            }
+            format!("session-master drain: {v}")
+        }
+        // A member: nothing to do.
+        Ok(r) if r.code == 1 => return Ok(None),
+        Ok(r) => format!(
+            "session-master drain: 失敗（判定不能。push / rollout は実行していない）: {}",
+            r.stderr.unwrap_or_default()
+        ),
+        Err(e) => format!("session-master drain: 判定不能（push / rollout は実行していない）: {e}"),
+    };
+    Ok(Some(json!({"systemMessage": msg}).to_string()))
+}

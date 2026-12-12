@@ -1124,17 +1124,8 @@ fn claim_rd_scope_overlap_lists_live_overlapping_peers() {
         t - 3000,
     );
     sb.write_leases_map(m);
-    let o = sb.ok(&[
-        "begin",
-        "--key",
-        "me",
-        "--title",
-        "zulu",
-        "--session",
-        "ME",
-        "--scope",
-        "crates/a/src/**",
-    ]);
+    #[rustfmt::skip]
+    let o = sb.ok(&["begin", "--key", "me", "--title", "zulu", "--session", "ME", "--scope", "crates/a/src/**", "--allow-overlap"]);
     let v = json_out(&o);
     let keys: Vec<&str> = v["scope_overlap"]
         .as_array()
@@ -1336,6 +1327,7 @@ fn claim_rd_begin_lists_never_change_exit_code() {
         "ME",
         "--scope",
         "a/x/**",
+        "--allow-overlap",
     ]);
     assert_eq!(o.status.code(), Some(0), "{}", dump(&o));
     let v = json_out(&o);

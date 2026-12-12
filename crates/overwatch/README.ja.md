@@ -102,12 +102,12 @@ overwatch begin --key "hypothesis-v2.3" --title "cache the router table" \
   "possible_duplicate": [ { "key": "...", "title": "...", "similarity": 0.72 } ] }
 ```
 
-- `scope_overlap` は、この lease と scope が重なる別 key の live lease を列挙する。
+- `scope_overlap` は、この lease と scope が重なる別 key の live lease を列挙する。双方が scope を宣言していて重なる場合、`begin` は `--allow-overlap` が無い限り**拒否**される（exit 1・lease は作られない・peer の key を含む `{"skipped":true,"reason":"scope_overlap",...}` を出力）。override 時は lease が作られ、`scope_overlap` に peer が残り、`"overlap_override": true` が付く。呼び出し側は拒否を「この item をスキップして別の item を選ぶ」と扱うこと。
 - `scope_undeclared` は、この lease か相手のどちらかが scope を宣言していないため重なりを**判定できなかった** live lease を列挙する。
 - 未宣言は「重なりなし」ではない — どちらのリストにも出ない peer は、scope を宣言したうえで重なっていないものだけである。
 - `scope_declared` は、この lease 自身が scope を宣言していないとき `false` になり、その場合はすべての peer が `scope_undeclared` に入る（backlog 56eb3f9a）。
 - `possible_duplicate` は、title が語彙的に類似する（Jaccard 類似度、既定の閾値 0.6、環境変数 `OVERWATCH_DUP_THRESHOLD` で上書き可）別の live lease を列挙する。
-- いずれのリストも既定は空配列で、**exit code は決して変えない**。
+- `scope_undeclared` と `possible_duplicate` は advisory で**exit code を変えない**。exit code を変えるのは、live peer との宣言済み scope の重なりだけ（上記）。
 
 ```bash
 overwatch lease --session <sid> [--json]

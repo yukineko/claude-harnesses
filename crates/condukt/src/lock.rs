@@ -167,6 +167,21 @@ pub fn acquire_repo_primary_loaded(cwd: &Path) -> Result<RunLock> {
     acquire_repo_primary(&cfg, cwd)
 }
 
+/// The locks `worktree::merge` holds for its whole checkout+merge section:
+/// the repo-primary lock PLUS the cross-tool main-tree integration lock shared
+/// with `backlog add` (`harness_core::integration_lock`). Bounded wait; a
+/// cannot-acquire, or an orphan MERGE_HEAD while the integration lock is free,
+/// is `Err` before any git mutation. Both release on drop.
+pub fn acquire_merge_locks(
+    cfg: &Config,
+    cwd: &Path,
+) -> Result<(RunLock, harness_core::integration_lock::IntegrationGuard)> {
+    let repo = acquire_repo_primary(cfg, cwd)?;
+    let integration = harness_core::integration_lock::acquire_for_merge(cwd)
+        .map_err(|e| anyhow::anyhow!("{e}"))?;
+    Ok((repo, integration))
+}
+
 #[cfg(test)]
 fn now_unix() -> i64 {
     use std::time::{SystemTime, UNIX_EPOCH};

@@ -1,6 +1,7 @@
 //! session-master — one master per git common dir; master-only operations
-//! (push / rollout / main merge / relay adjudication) are denied to members
-//! and queued for the master, which processes the queue serially.
+//! (push / rollout / relay adjudication; member `git merge` is allowed since
+//! the 2026-12-12 ruling) are denied to members and queued for the master,
+//! which drains the queue (`drain`, coalescing pushes and rollouts).
 //!
 //! See `README.ja.md` and the SPEC it cites. Exit codes for the CLI:
 //! 0 = ok (or `role` master), 1 = refused (member / not in progress / `role`
@@ -9,6 +10,7 @@
 
 mod config;
 mod detect;
+mod drain;
 mod gate;
 mod group;
 mod hooks;
@@ -34,6 +36,7 @@ struct Args {
     outcome: Option<String>,
     result: Option<String>,
     ack: bool,
+    rollout_only: bool,
 }
 
 fn parse_args(raw: Vec<String>) -> Result<Args, String> {
@@ -51,6 +54,7 @@ fn parse_args(raw: Vec<String>) -> Result<Args, String> {
         outcome: None,
         result: None,
         ack: false,
+        rollout_only: false,
     };
     while let Some(x) = it.next() {
         let mut val = |flag: &str| it.next().ok_or_else(|| format!("{flag} に値が無い"));
@@ -64,6 +68,7 @@ fn parse_args(raw: Vec<String>) -> Result<Args, String> {
             "--outcome" => a.outcome = Some(val("--outcome")?),
             "--result" => a.result = Some(val("--result")?),
             "--ack" => a.ack = true,
+            "--rollout-only" => a.rollout_only = true,
             s if s.starts_with("--") => return Err(format!("未知の option {s}")),
             _ => a.positional.push(x),
         }
@@ -74,7 +79,7 @@ fn parse_args(raw: Vec<String>) -> Result<Args, String> {
 fn usage() -> String {
     "usage: session-master <register [--name N]|heartbeat|leave|name <NAME>|role|status|\
      request --kind K --command C [--note T]|next|complete <ID> --outcome ok|failed [--result T]|\
-     results [--ack]|gate|hook <session-start|prompt|stop|session-end>|--version> \
+     results [--ack]|drain [--rollout-only]|gate|hook <session-start|prompt|stop|drain|session-end>|--version> \
      [--session ID] [--cwd DIR]"
         .to_string()
 }
@@ -172,6 +177,15 @@ fn cli(a: Args) -> Result<Reply, String> {
             let (s, c) = need(&a)?;
             queue::results(&s, &c, a.ack)
         }
+        "drain" => {
+            let (s, c) = need(&a)?;
+            let mode = if a.rollout_only {
+                drain::Mode::RolloutOnly
+            } else {
+                drain::Mode::Full
+            };
+            drain::drain(&s, &c, mode)
+        }
         other => Ok(Reply::refuse(
             2,
             format!("未知の subcommand {other:?}\n{}", usage()),
@@ -208,6 +222,7 @@ fn hook(which: &str) -> ! {
     match which {
         "session-start" => guarded_hook(which, || Ok(Some(hooks::session_start(&read_stdin()?)))),
         "prompt" => guarded_hook(which, || Ok(Some(hooks::prompt(&read_stdin()?)))),
+        "drain" => guarded_hook(which, || drain::hook(&read_stdin()?)),
         "session-end" => guarded_hook(which, || {
             hooks::session_end(&read_stdin()?)?;
             Ok(None)

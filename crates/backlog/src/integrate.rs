@@ -331,11 +331,12 @@ fn merge_into_primary(primary: &Path, branch: &str, commit: &str) -> Result<()> 
         None,
     )?);
     let merge_head = git_dir.join("MERGE_HEAD");
-    if merge_head.exists() {
-        return Err(ctx(
-            "a merge is already in progress in the primary tree; not touching it".into(),
-        ));
-    }
+    // Shared main-tree integration lock (same file `condukt worktree merge`
+    // takes): wait (bounded) for a live integrator instead of erroring on the
+    // MERGE_HEAD it owns. Held until this function returns (RAII). Once held,
+    // a MERGE_HEAD belongs to a crashed integrator and is refused untouched.
+    let _integration_lock = harness_core::integration_lock::acquire_for_merge(primary)
+        .map_err(|e| ctx(e.to_string()))?;
     let head = git_ok(primary, &["symbolic-ref", "-q", "HEAD"], None, None)?;
     if head != format!("refs/heads/{branch}") {
         return Err(ctx(format!("the primary tree's HEAD moved to {head}")));

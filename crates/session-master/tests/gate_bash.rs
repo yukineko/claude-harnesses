@@ -76,7 +76,9 @@ fn member_merge_depends_on_checked_out_branch() {
     let wt = sb.worktree("wt-feature", "feature");
     sb.master_and_member();
     let o = sb.gate_bash("B", &sb.repo, "git merge feature", NOW);
-    assert!(is_deny(&o), "merge on main must deny: {}", o.stdout);
+    // Ruling 2026-12-12 ("merge は許し、push だけ master"): was deny; a member's
+    // main-tree merge is now allowed. Push/rollout stay denied (other tests).
+    assert!(!is_deny(&o), "merge on main must allow: {}", o.stdout);
     let o = sb.gate_bash("B", &wt, "git merge main", NOW);
     assert_eq!(o.code, 0);
     assert!(!is_deny(&o), "merge on feature must allow: {}", o.stdout);

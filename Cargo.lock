@@ -158,7 +158,7 @@ dependencies = [
 
 [[package]]
 name = "backlog"
-version = "0.3.173"
+version = "0.3.175"
 dependencies = [
  "anyhow",
  "clap",
@@ -453,7 +453,7 @@ dependencies = [
 
 [[package]]
 name = "condukt"
-version = "0.7.518"
+version = "0.7.520"
 dependencies = [
  "anyhow",
  "blastguard",
@@ -811,7 +811,7 @@ dependencies = [
 
 [[package]]
 name = "flow"
-version = "0.2.55"
+version = "0.2.56"
 dependencies = [
  "harness-core",
  "serde_json",
@@ -962,7 +962,7 @@ dependencies = [
 
 [[package]]
 name = "harness-core"
-version = "0.2.186"
+version = "0.2.187"
 dependencies = [
  "anyhow",
  "chrono",
@@ -1329,7 +1329,7 @@ checksum = "04744f49eae99ab78e0d5c0b603ab218f515ea8cfe5a456d7629ad883a3b6e7d"
 
 [[package]]
 name = "overwatch"
-version = "0.2.136"
+version = "0.2.140"
 dependencies = [
  "anyhow",
  "clap",
@@ -2030,7 +2030,7 @@ dependencies = [
 
 [[package]]
 name = "session-master"
-version = "0.1.11"
+version = "0.1.13"
 dependencies = [
  "brush-parser",
  "harness-core",

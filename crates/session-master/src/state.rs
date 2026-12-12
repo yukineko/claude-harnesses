@@ -260,8 +260,38 @@ pub struct Ctx {
     pub ttl: i64,
 }
 
-struct Lock {
+pub struct Lock {
     _file: std::fs::File,
+}
+
+/// Path of a named lock file in the group dir of `group_key` (dir created).
+pub fn lock_path(group_key: &str, name: &str) -> Result<PathBuf, String> {
+    let root = config::state_root()?;
+    let dir = group_dir(&root, group_key);
+    std::fs::create_dir_all(&dir).map_err(|e| format!("{} を作れない ({e})", dir.display()))?;
+    Ok(dir.join(name))
+}
+
+/// Non-blocking exclusive lock: `Ok(None)` when someone else holds it.
+pub fn try_lock(path: &Path) -> Result<Option<Lock>, String> {
+    let file = std::fs::OpenOptions::new()
+        .create(true)
+        .truncate(false)
+        .read(true)
+        .write(true)
+        .open(path)
+        .map_err(|e| format!("lock {} を開けない ({e})", path.display()))?;
+    // SAFETY: flock on a valid, owned fd; released when the File drops.
+    let rc = unsafe { libc::flock(file.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB) };
+    if rc == 0 {
+        return Ok(Some(Lock { _file: file }));
+    }
+    let err = std::io::Error::last_os_error();
+    if err.raw_os_error() == Some(libc::EWOULDBLOCK) {
+        Ok(None)
+    } else {
+        Err(format!("lock {} を取得できない ({err})", path.display()))
+    }
 }
 
 fn acquire(path: &Path) -> Result<Lock, String> {

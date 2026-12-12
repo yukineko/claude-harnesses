@@ -350,6 +350,8 @@ compass / charter を先頭で引いてはならない。1 と 2 がどちらも
    - `--scope` は分かるなら condukt の `touched_files` と同じ語彙（カンマ区切り）で渡すこと。調査・carve ループ中など
      scope が未確定なら省略すること。
      空 scope は「重なり無し」ではなく `scope_undeclared` として報告される。
+   - 宣言した `--scope` が live な他セッションの lease の宣言 scope と重なると、`overwatch begin` は exit 1（`"reason":"scope_overlap"`、peer の key 付き）で**拒否**され lease は作られない。
+     これは致命的エラーではない: その item は**スキップして別の item を選び直す**こと（`--allow-overlap` で押し通さない）。
    - バッチ（複数 backlog item）なら item ごとに `overwatch begin` を呼ぶこと（key = 各 item の `hashkey`）。
 
 8. 選択を shared discovery store に記録せよ（バッチなら選んだ各 item を記録すること）。`select` は既に記録された行だけを selected にするので、先に `record` すること。

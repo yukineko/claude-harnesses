@@ -40,7 +40,6 @@ fn scope_and_bypass_anchors_present() {
             "state_dir_guard",
             "gate.rs:1572",
             "--follow-tags",
-            "tag object",
             "one grant per ref",
             "ask-record",
             "forged transcript",
@@ -54,18 +53,20 @@ fn scope_and_bypass_anchors_present() {
 }
 
 #[test]
-fn ttl_stated_equals_issuer_constant_900() {
+fn ttl_stated_equals_issuer_constant_3600() {
     let d = doc();
-    assert!(d.contains("900"), "doc must state the TTL as 900 seconds");
-    assert!(d.contains("15 minutes"), "doc must state 15 minutes");
+    assert!(d.contains("3600"), "doc must state the TTL as 3600 seconds");
+    assert!(d.contains("60 minutes"), "doc must state 60 minutes");
+    assert!(!d.contains("15 minutes"), "stale 15 minutes must be gone");
+    assert!(!d.contains("900"), "stale 900 must be gone");
     // The issuer side: ask.rs must carry the same number as a literal token.
     let ask = std::fs::read_to_string(repo_root().join("crates/fde/src/ask.rs")).unwrap();
-    let has_900 = ask
+    let has_3600 = ask
         .split(|c: char| !c.is_ascii_alphanumeric() && c != '_')
-        .any(|t| t == "900" || t == "900_i64" || t == "900u64" || t == "900_u64");
+        .any(|t| t == "3600" || t == "3600_i64" || t == "3600u64" || t == "3600_u64");
     assert!(
-        has_900,
-        "issuer (ask.rs) must define the 900 second TTL constant"
+        has_3600,
+        "issuer (ask.rs) must define the 3600 second TTL constant"
     );
 }
 
@@ -109,7 +110,7 @@ fn operating_rule_section_f6() {
             "push with a grant",
             "pending push",
             "bootstrap",
-            "15 minutes",
+            "60 minutes",
         ],
     );
     assert!(
@@ -119,5 +120,45 @@ fn operating_rule_section_f6() {
     assert!(
         d.contains("OPERATING RULE") || d.contains("operating rule"),
         "doc must say this is an operating rule the code does not enforce"
+    );
+}
+
+#[test]
+fn env_confine_v6_anchors() {
+    let d = doc();
+    must_contain(
+        &d,
+        &[
+            "refs/heads/main",
+            "push を許可する",
+            "protocol",
+            "host",
+            "never the refs",
+            "valid unexpired",
+            "gh auth token",
+            "keyring",
+            "git credential-osxkeychain",
+            "security find-generic-password",
+            "operating rule",
+            "git -c credential.helper=",
+            "GIT_CONFIG_GLOBAL",
+            "GIT_CONFIG_COUNT",
+            "GIT_CONFIG_PARAMETERS",
+            "HOME` override",
+            ".git/config` reset",
+            "the same OS user can reconfigure or read its own credentials",
+            "exits 2",
+            "without quit=1",
+            "re-install",
+            "re-run the printed commands",
+            "worktree-scoped config",
+            "target/",
+            "`operation` is the final argument",
+            "`path` is stripped before the downstream helper",
+        ],
+    );
+    assert!(
+        !d.contains("15 minutes"),
+        "stale 15 minutes must not appear"
     );
 }

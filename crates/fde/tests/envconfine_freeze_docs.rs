@@ -1,7 +1,7 @@
 // Integration test: unwrap/expect/panic are intended in test code.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 //! env-confine R5: the blastguard freeze is recorded in blastguard-policy.md,
-//! CLAUDE.md (exactly one line) and PLAN task 7 (marked 進行中).
+//! PLAN task 7 (CLAUDE.md must NOT carry it) (marked 進行中).
 //!
 //! Run: `cargo test -p fde --test envconfine_freeze_docs`.
 
@@ -42,28 +42,15 @@ fn blastguard_policy_has_freeze_section() {
 }
 
 #[test]
-fn claude_md_has_exactly_one_freeze_line_with_link() {
+fn claude_md_has_no_freeze_line() {
     let d = read("CLAUDE.md");
     let lines: Vec<&str> = d
         .lines()
-        .filter(|l| l.contains("凍結（2026-12-12）"))
+        .filter(|l| l.contains("凍結（2026-12-12）") || l.contains("blastguard-policy.md#"))
         .collect();
-    assert_eq!(
-        lines.len(),
-        1,
-        "exactly one line must contain 凍結（2026-12-12）: {lines:?}"
-    );
-    let l = lines[0];
-    // markdown link whose target path is docs/specs/blastguard-policy.md
-    let ok = l.match_indices("](").any(|(i, _)| {
-        let tail = &l[i + 2..];
-        let target = tail.split(')').next().unwrap_or("");
-        let path = target.split('#').next().unwrap_or("");
-        path == "docs/specs/blastguard-policy.md"
-    });
     assert!(
-        ok,
-        "the line must link to docs/specs/blastguard-policy.md: {l}"
+        lines.is_empty(),
+        "CLAUDE.md must carry no freeze line (user answer: CLAUDE.md には書かない): {lines:?}"
     );
 }
 

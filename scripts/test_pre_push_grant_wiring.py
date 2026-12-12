@@ -104,6 +104,7 @@ class WiringBase(unittest.TestCase):
         self.assertEqual(r.returncode, 1, r.stderr)
         self.assertIn(ref, r.stderr)
         self.assertIn("AskUserQuestion", r.stderr)
+        self.assertIn("push を許可する", r.stderr)
 
 
 class GrantStep(WiringBase):
@@ -230,6 +231,34 @@ class F8NotConsumed(WiringBase):
 
     def test_header_no_longer_says_first_of_the_six(self):
         self.assertNotIn("FIRST of the six", HOOK_SRC.read_text())
+
+    def _header(self):
+        out = []
+        for ln in HOOK_SRC.read_text().splitlines():
+            if not ln.startswith("#"):
+                break
+            out.append(ln)
+        return " ".join(x.lstrip("# ").strip() for x in out).lower()
+
+    def test_header_says_seven_blocking_checks_not_six(self):
+        text = " ".join(self._header().split())
+        self.assertIn("seven blocking checks", text)
+        self.assertNotIn("six blocking checks", text)
+
+    def test_no_remaining_six_blocking_checks_anywhere_in_comments(self):
+        for ln in HOOK_SRC.read_text().splitlines():
+            if ln.lstrip().startswith("#"):
+                self.assertNotIn("the six blocking checks", ln.lower())
+
+
+class TagPushNotGated(WiringBase):
+    def test_tag_push_with_empty_home_passes_grant_step(self):
+        support().install_checker(self.h.hook_dir, self.h.home)
+        line = "refs/tags/v1 %s refs/tags/v1 %s\n" % (self.h.sha, ZERO)
+        r = self.h.run_hook(line)
+        self.assertNotIn("AskUserQuestion", r.stderr)
+        self.assertNotIn("[push-grant", r.stderr)
+        self.assertNotIn("push を許可する", r.stderr)
 
 
 class Round2F1(WiringBase):

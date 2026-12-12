@@ -102,6 +102,26 @@ class HelperBehaviour(unittest.TestCase):
         changed = [1 for a, b in zip(orig.splitlines(), new.splitlines()) if a != b]
         self.assertGreaterEqual(len(changed), 1)
 
+    def test_write_grant_ttl_is_3600_for_main_and_checker_accepts_it(self):
+        import json
+        import time
+        home = self.base / "ttl-home"
+        home.mkdir()
+        sha = "ab" * 20
+        url = "https://example.invalid/acme/widgets.git"
+        ref = "refs/heads/main"
+        p = support().write_grant(home, url, ref, sha, int(time.time()))
+        data = json.loads(Path(str(p)).read_text())
+        self.assertEqual(data["expires_at"] - data["issued_at"], 3600)
+        hook_dir = self.base / "ttl-hooks"
+        hook_dir.mkdir()
+        support().install_checker(hook_dir, home)
+        r = subprocess.run(
+            [sys.executable, str(hook_dir / "check-push-grant.py"), "origin", url,
+             "%s %s %s %s\n" % (ref, sha, ref, "0" * 40)],
+            env={"PATH": "/usr/bin:/bin"}, capture_output=True, text=True, cwd=str(self.base))
+        self.assertEqual(r.returncode, 0, r.stderr)
+
     def test_hook_run_without_grant_exits_1(self):
         repo = self.base / "repo"
         remote = self.base / "remote.git"

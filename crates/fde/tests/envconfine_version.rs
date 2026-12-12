@@ -1,4 +1,4 @@
-//! env-confine R6: fde version >= 0.1.127 (RED commit 0.1.126) and equal in
+//! env-confine R6: fde version >= 0.1.129 (RED commit 0.1.128) and equal in
 //! Cargo.toml, plugin.json, the marketplace.json fde entry and the Cargo.lock fde entry.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
@@ -65,16 +65,16 @@ fn four_versions_are_equal() {
 }
 
 #[test]
-fn version_is_at_least_0_1_127_numerically() {
+fn version_is_at_least_0_1_129_numerically() {
     let v = parse(&cargo_version());
     assert!(
-        v >= parse("0.1.127"),
-        "version {v:?} must be >= 0.1.127 (RED commit 0.1.126)"
+        v >= parse("0.1.129"),
+        "version {v:?} must be >= 0.1.129 (RED commit 0.1.128)"
     );
 }
 
 #[test]
 fn comparison_is_numeric_not_textual() {
-    assert!(parse("0.1.1000") >= parse("0.1.127"));
-    assert!(parse("0.1.99") < parse("0.1.127"));
+    assert!(parse("0.1.1000") >= parse("0.1.129"));
+    assert!(parse("0.1.99") < parse("0.1.129"));
 }

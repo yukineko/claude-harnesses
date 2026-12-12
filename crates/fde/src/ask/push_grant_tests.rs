@@ -26,7 +26,7 @@ use std::sync::Mutex;
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 
-use super::{record_at, APPROVE_LABEL};
+use super::{record_at, APPROVE_LABEL, PUSH_GRANT_LABEL, PUSH_GRANT_TTL_SECS};
 
 const SHA: &str = "0123456789abcdef0123456789abcdef01234567";
 const ZERO: &str = "0000000000000000000000000000000000000000";
@@ -76,7 +76,7 @@ impl Fx {
 
     fn questions(question: &str) -> Value {
         json!([{"question": question, "header": "push",
-            "options": [{"label": APPROVE_LABEL, "description": "d"},
+            "options": [{"label": PUSH_GRANT_LABEL, "description": "d"},
                         {"label": "いいえ", "description": "d"}],
             "multiSelect": false}])
     }
@@ -112,7 +112,7 @@ impl Fx {
     /// Honest run for `question` (transcript written to match).
     fn approve(&self, question: &str, now: Option<u64>) -> Vec<String> {
         self.write_transcript(question);
-        self.run(&self.payload(question, APPROVE_LABEL), now)
+        self.run(&self.payload(question, PUSH_GRANT_LABEL), now)
     }
 
     fn grant_dir(&self) -> PathBuf {
@@ -177,7 +177,7 @@ fn push_grant_issue_approved_with_proof_writes_one_grant() {
     assert_eq!(v["remote_ref"], "refs/heads/main");
     assert_eq!(v["sha"], SHA);
     assert_eq!(v["issued_at"].as_u64(), Some(NOW));
-    assert_eq!(v["expires_at"].as_u64(), Some(NOW + 900));
+    assert_eq!(v["expires_at"].as_u64(), Some(NOW + 3600));
     assert!(
         v.to_string().contains("sess-grant"),
         "the session id must be in the grant: {v}"
@@ -185,16 +185,34 @@ fn push_grant_issue_approved_with_proof_writes_one_grant() {
 }
 
 #[test]
-fn push_grant_issue_tag_ref_is_granted() {
+fn push_grant_issue_label_ttl_constants_are_the_new_ones() {
+    assert_eq!(PUSH_GRANT_LABEL, "push を許可する");
+    assert_ne!(PUSH_GRANT_LABEL, APPROVE_LABEL);
+    assert_eq!(PUSH_GRANT_TTL_SECS, 3600);
+}
+
+#[test]
+fn push_grant_issue_the_ratify_label_on_a_push_grant_question_writes_nothing() {
+    let _g = lock();
+    let fx = Fx::new();
+    let q = marker(URL, "refs/heads/main", SHA);
+    fx.write_transcript(&q);
+    fx.run(&fx.payload(&q, APPROVE_LABEL), Some(NOW));
+    assert!(fx.grants().is_empty(), "{:?}", fx.grants());
+    // twin: the dedicated label on the same fixture writes
+    fx.run(&fx.payload(&q, PUSH_GRANT_LABEL), Some(NOW));
+    assert_eq!(fx.grants().len(), 1);
+}
+
+#[test]
+fn push_grant_issue_a_tag_ref_marker_writes_nothing() {
     let _g = lock();
     let fx = Fx::new();
     fx.approve(&marker(URL, "refs/tags/v1.2.3", SHA), Some(NOW));
-    let files = fx.grants();
-    assert_eq!(files.len(), 1, "{files:?}");
-    assert_eq!(
-        files[0].file_name().unwrap().to_str().unwrap(),
-        expected_name(SHA, "refs/tags/v1.2.3")
-    );
+    assert!(fx.grants().is_empty(), "{:?}", fx.grants());
+    // twin: the main marker on the same fixture writes
+    fx.approve(&marker(URL, "refs/heads/main", SHA), Some(NOW));
+    assert_eq!(fx.grants().len(), 1);
 }
 
 #[test]
@@ -220,7 +238,7 @@ fn push_grant_issue_explicit_now_is_the_issued_at() {
     assert_eq!(files.len(), 1, "{files:?}");
     let v: Value = serde_json::from_str(&fs::read_to_string(&files[0]).unwrap()).unwrap();
     assert_eq!(v["issued_at"].as_u64(), Some(1_234_567));
-    assert_eq!(v["expires_at"].as_u64(), Some(1_234_567 + 900));
+    assert_eq!(v["expires_at"].as_u64(), Some(1_234_567 + 3600));
 }
 
 // ------------------------------------------------------------ negatives (each fixture's twin is the first test)
@@ -241,7 +259,7 @@ fn push_grant_issue_an_absent_tool_response_writes_nothing() {
     let fx = Fx::new();
     let q = marker(URL, "refs/heads/main", SHA);
     fx.write_transcript(&q);
-    let mut p = fx.payload(&q, APPROVE_LABEL);
+    let mut p = fx.payload(&q, PUSH_GRANT_LABEL);
     p.as_object_mut().unwrap().remove("tool_response");
     fx.run(&p, Some(NOW));
     assert!(fx.grants().is_empty(), "{:?}", fx.grants());
@@ -254,14 +272,14 @@ fn push_grant_issue_missing_proof_writes_nothing() {
     let q = marker(URL, "refs/heads/main", SHA);
     fx.write_transcript(&q);
     for strip in ["transcript_path", "tool_use_id"] {
-        let mut p = fx.payload(&q, APPROVE_LABEL);
+        let mut p = fx.payload(&q, PUSH_GRANT_LABEL);
         p.as_object_mut().unwrap().remove(strip);
         fx.run(&p, Some(NOW));
         assert!(fx.grants().is_empty(), "without {strip}: {:?}", fx.grants());
     }
     // A transcript whose tool_use did not ask this question is no proof.
     fx.write_transcript("a different question [push-grant x y z]");
-    fx.run(&fx.payload(&q, APPROVE_LABEL), Some(NOW));
+    fx.run(&fx.payload(&q, PUSH_GRANT_LABEL), Some(NOW));
     assert!(fx.grants().is_empty(), "{:?}", fx.grants());
 }
 
@@ -343,7 +361,7 @@ fn push_grant_issue_home_and_state_dir_env_do_not_steer_the_grant() {
     let q = marker(URL, "refs/heads/main", SHA);
     fx.write_transcript(&q);
     let notes = record_at(
-        &fx.payload(&q, APPROVE_LABEL).to_string(),
+        &fx.payload(&q, PUSH_GRANT_LABEL).to_string(),
         &decoy_state,
         &fx.home,
         Some(NOW),
@@ -465,7 +483,7 @@ fn cross_issue(url: &str, rref: &str, sha: &str) -> Issued {
     fs::create_dir_all(&state).unwrap();
     let question = format!("このpushを許可しますか? [push-grant {url} {rref} {sha}]");
     let qs = json!([{"question": question, "header": "push",
-        "options": [{"label": APPROVE_LABEL, "description": "d"},
+        "options": [{"label": PUSH_GRANT_LABEL, "description": "d"},
                     {"label": "いいえ", "description": "d"}],
         "multiSelect": false}]);
     let transcript = root.join("t.jsonl");
@@ -481,8 +499,8 @@ fn cross_issue(url: &str, rref: &str, sha: &str) -> Issued {
         "session_id": "sess-cross", "hook_event_name": "PostToolUse",
         "tool_name": "AskUserQuestion", "tool_use_id": CROSS_TOOL_USE_ID,
         "transcript_path": transcript.to_str().unwrap(),
-        "tool_input": {"questions": qs.clone(), "answers": {question.clone(): APPROVE_LABEL}},
-        "tool_response": {"questions": qs, "answers": {question: APPROVE_LABEL}, "annotations": {}}
+        "tool_input": {"questions": qs.clone(), "answers": {question.clone(): PUSH_GRANT_LABEL}},
+        "tool_response": {"questions": qs, "answers": {question: PUSH_GRANT_LABEL}, "annotations": {}}
     });
     let notes = record_at(&payload.to_string(), &state, &home, Some(cross_now()));
     let grant_dir = home.join(".fde").join("push-grants");
@@ -530,10 +548,18 @@ fn push_grant_cross_a_grant_the_issuer_wrote_passes_the_checker() {
 }
 
 #[test]
-fn push_grant_cross_a_tag_grant_the_issuer_wrote_passes_the_checker() {
-    let g = cross_issue(URL, "refs/tags/v1.0.0", SHA);
-    let (code, err) = check(&g.grant_dir, URL, &line(SHA, "refs/tags/v1.0.0"));
+fn push_grant_cross_the_issued_grant_is_3600_seconds_and_a_900_one_is_refused() {
+    let g = cross_issue(URL, "refs/heads/main", SHA);
+    let files = files_under(&g.grant_dir);
+    let mut v: Value = serde_json::from_str(&fs::read_to_string(&files[0]).unwrap()).unwrap();
+    let issued = v["issued_at"].as_u64().unwrap();
+    assert_eq!(v["expires_at"].as_u64(), Some(issued + 3600));
+    let (code, err) = check(&g.grant_dir, URL, &line(SHA, "refs/heads/main"));
     assert_eq!(code, 0, "stderr: {err}");
+    v["expires_at"] = json!(issued + 900);
+    fs::write(&files[0], v.to_string()).unwrap();
+    let (code, _) = check(&g.grant_dir, URL, &line(SHA, "refs/heads/main"));
+    assert_eq!(code, 1, "a 900-second grant must be refused");
 }
 
 #[test]
@@ -563,8 +589,10 @@ fn push_grant_cross_a_different_remote_url_is_refused() {
 }
 
 #[test]
-fn push_grant_cross_a_different_ref_is_refused() {
-    let g = cross_issue(URL, "refs/tags/v1.0.0", SHA);
-    let (code, _) = check(&g.grant_dir, URL, &line(SHA, "refs/tags/v2.0.0"));
+fn push_grant_cross_a_main_grant_does_not_cover_another_main_sha_via_a_tag_line() {
+    // a tag grant can no longer be issued; the checker must still refuse main
+    // for a sha that only a (nonexistent) tag grant would have named
+    let g = cross_issue(URL, "refs/heads/main", SHA);
+    let (code, _) = check(&g.grant_dir, URL, &line(CROSS_OTHER_SHA, "refs/heads/main"));
     assert_eq!(code, 1);
 }

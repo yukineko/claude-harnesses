@@ -87,6 +87,9 @@ mod env_run;
 mod evidence;
 mod gate;
 mod git;
+#[cfg(test)]
+#[path = "git_credential/tests.rs"]
+mod git_credential_tests;
 mod globexp;
 mod ratify;
 mod run_driver;

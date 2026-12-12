@@ -57,7 +57,7 @@ def grant_name(sha, ref):
     return "%s-%s.json" % (sha, hashlib.sha256(ref.encode("utf-8")).hexdigest())
 
 
-def write_grant(gdir, sha, ref, url=URL, issued_at=None, ttl=900,
+def write_grant(gdir, sha, ref, url=URL, issued_at=None, ttl=3600,
                 json_ref=None, json_sha=None, raw=None):
     gdir = Path(gdir)
     gdir.mkdir(parents=True, exist_ok=True)
@@ -159,8 +159,16 @@ class GrantBasics(Base):
         r = self.run_checker(self.main_line())
         self.assertEqual(r.returncode, 0, r.stderr)
 
-    def test_ttl_901_exit1(self):
-        write_grant(self.gdir, self.c2, MAIN, ttl=901)
+    def test_ttl_3601_exit1(self):
+        write_grant(self.gdir, self.c2, MAIN, ttl=3601)
+        self.assertEqual(self.run_checker(self.main_line()).returncode, 1)
+
+    def test_old_900_second_grant_exit1(self):
+        write_grant(self.gdir, self.c2, MAIN, ttl=900)
+        self.assertEqual(self.run_checker(self.main_line()).returncode, 1)
+
+    def test_ttl_3599_exit1(self):
+        write_grant(self.gdir, self.c2, MAIN, ttl=3599)
         self.assertEqual(self.run_checker(self.main_line()).returncode, 1)
 
     def test_no_file_exit1(self):
@@ -179,16 +187,22 @@ class GrantBasics(Base):
         r = self.run_checker(line)
         self.assertEqual(r.returncode, 0, r.stderr)
 
-    def test_tag_without_grant_exit1(self):
+    def test_tag_without_grant_exit0(self):
         line = stdin_line("refs/tags/v1", self.c2, "refs/tags/v1", ZERO)
-        self.assertEqual(self.run_checker(line).returncode, 1)
+        r = self.run_checker(line)
+        self.assertEqual(r.returncode, 0, r.stderr)
 
-    def test_two_refs_one_uncovered_exit1(self):
-        write_grant(self.gdir, self.c2, MAIN)
+    def test_main_plus_tag_one_uncovered_main_exit1(self):
         stdin = self.main_line() + stdin_line("refs/tags/v1", self.c2, "refs/tags/v1", ZERO)
         r = self.run_checker(stdin)
         self.assertEqual(r.returncode, 1)
-        self.assertIn("refs/tags/v1", r.stderr)
+        self.assertIn(MAIN, r.stderr)
+
+    def test_main_granted_plus_tag_ungranted_exit0(self):
+        write_grant(self.gdir, self.c2, MAIN)
+        stdin = self.main_line() + stdin_line("refs/tags/v1", self.c2, "refs/tags/v1", ZERO)
+        r = self.run_checker(stdin)
+        self.assertEqual(r.returncode, 0, r.stderr)
 
     def test_pass_does_not_modify_or_remove_grant(self):
         p = write_grant(self.gdir, self.c2, MAIN)
@@ -216,13 +230,9 @@ class Deletion(Base):
         self.assertEqual(
             self.run_checker(stdin_line("(delete)", ZERO, MAIN, self.c2)).returncode, 1)
 
-    def test_delete_tag_no_grant_exit1(self):
+    def test_delete_tag_no_grant_exit0(self):
         line = stdin_line("(delete)", ZERO, self.TAG, self.c2)
-        self.assertEqual(self.run_checker(line).returncode, 1)
-
-    def test_delete_tag_zero_grant_exit0(self):
-        write_grant(self.gdir, ZERO, self.TAG)
-        r = self.run_checker(stdin_line("(delete)", ZERO, self.TAG, self.c2))
+        r = self.run_checker(line)
         self.assertEqual(r.returncode, 0, r.stderr)
 
 
@@ -247,11 +257,11 @@ class FastForward(Base):
         self.assertEqual(
             self.run_checker(self.main_line(remote_sha="ab" * 20)).returncode, 1)
 
-    def test_tag_moved_to_non_descendant_exit1(self):
+    def test_tag_moved_to_non_descendant_no_grant_exit0(self):
         ref = "refs/tags/v1"
-        write_grant(self.gdir, self.c2, ref)
         line = stdin_line(ref, self.c2, ref, self.d)
-        self.assertEqual(self.run_checker(line).returncode, 1)
+        r = self.run_checker(line)
+        self.assertEqual(r.returncode, 0, r.stderr)
 
 
 class StdinShapes(Base):
@@ -264,15 +274,8 @@ class StdinShapes(Base):
         r = self.run_checker("garbage\n")
         self.assertEqual(r.returncode, 1)
 
-    def test_annotated_tag_peeled_grant_does_not_cover(self):
+    def test_annotated_tag_push_without_grant_exit0(self):
         ref = "refs/tags/v2"
-        write_grant(self.gdir, self.peeled, ref)
-        line = stdin_line(ref, self.tag_obj, ref, ZERO)
-        self.assertEqual(self.run_checker(line).returncode, 1)
-
-    def test_annotated_tag_object_grant_covers(self):
-        ref = "refs/tags/v2"
-        write_grant(self.gdir, self.tag_obj, ref)
         line = stdin_line(ref, self.tag_obj, ref, ZERO)
         r = self.run_checker(line)
         self.assertEqual(r.returncode, 0, r.stderr)

@@ -99,6 +99,31 @@ class QuestionHelper(unittest.TestCase):
         self.assertIn(self.base, r.stdout)
         self.assertIn("[push-grant %s refs/heads/main %s]" % (URL, ZERO), r.stdout)
 
+    def test_prints_new_label_and_says_other_label_does_not_approve(self):
+        r = self.run_helper(self.repo, "refs/heads/main", self.tip)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("push を許可する", r.stdout)
+        self.assertIn("批准する", r.stdout)
+        # 批准する must be named only as NOT approving a push.
+        for ln in r.stdout.splitlines():
+            if "批准する" in ln:
+                self.assertTrue("not" in ln.lower() or "ない" in ln or "NOT" in ln
+                                or "しない" in ln or "no grant" in ln.lower(), ln)
+        self.assertNotIn("label exactly: 批准する", r.stdout)
+
+    def test_tag_ref_exit1_empty_stdout(self):
+        git(self.repo, "update-ref", "refs/tags/qv1", self.tip)
+        for sha in (self.tip, ZERO):
+            r = self.run_helper(self.repo, "refs/tags/qv1", sha)
+            self.assertEqual(r.returncode, 1, r.stdout)
+            self.assertEqual(r.stdout, "")
+
+    def test_other_branch_ref_exit1_empty_stdout(self):
+        git(self.repo, "update-ref", "refs/remotes/origin/feat", self.base)
+        r = self.run_helper(self.repo, "refs/heads/feat", self.tip)
+        self.assertEqual(r.returncode, 1, r.stdout)
+        self.assertEqual(r.stdout, "")
+
 
 def main():
     suite = unittest.defaultTestLoader.loadTestsFromModule(sys.modules[__name__])

@@ -306,7 +306,6 @@ merge で統合すればよい。したがって分離するのは**編集の場
 ## ビルド / テスト / ゲート
 
 - ツールチェーンは **rustup 経由**。cargo は PATH 上にあるので `. "$HOME/.cargo/env"` の読み込みは不要（blastguard の安全形 allowlist では `.` / `source` と `$HOME` が Deny になる）。
-- blastguard は **凍結（2026-12-12）**: system-harm の穴を塞ぐ修正のみ。他の shape 追加は backlog（`frozen`）、不可逆な操作は環境で縛る。詳細は [blastguard-policy.md の凍結節](docs/specs/blastguard-policy.md#凍結2026-12-12)。
 - テストはクレート単位: `cargo test -p <crate>`。
 - コミット前に `cargo fmt` と `cargo clippy -p <crate> --all-targets` を**自分で** green にする。
   これを強制するゲートは無い（CI は撤去済み。`.githooks/pre-commit` の `check-clippy-lints.py` は

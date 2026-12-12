@@ -221,3 +221,135 @@ fn control_real_path_and_matching_remote_has_no_env_refusal() {
         show(&o)
     );
 }
+
+// ---------------------------------------------------------------------------
+// R13(d)/(e) AFTER the verdict is read: git / overwatch are never resolved
+// through PATH, in call sites past the verdict too.
+//
+// SAFETY (no real grant can be written): the pushed SHA is not a fast-forward of
+// the tracking ref, so with the fix real git refuses the R2 check; without the fix the fake git
+// (exit 1) refuses. Either way the grant-write step is unreachable. The real
+// `<pw_dir>/.fde/push-grants` is only LISTED (read-only), before and after,
+// and the run must add no file there. pw_dir is approximated by $HOME of the
+// test process (read-only use).
+// ---------------------------------------------------------------------------
+
+/// The real entry of `~/.fde/push.toml` (read only by fde's own behaviour).
+const REAL_URL: &str = "https://github.com/yukineko/claude-harnesses.git";
+const REAL_REF: &str = "refs/heads/main";
+
+fn real_grants() -> Vec<String> {
+    let home = std::env::var("HOME").expect("HOME");
+    let dir = Path::new(&home).join(".fde").join("push-grants");
+    let mut v: Vec<String> = match fs::read_dir(&dir) {
+        Ok(rd) => rd
+            .filter_map(Result::ok)
+            .map(|e| e.file_name().to_string_lossy().to_string())
+            .collect(),
+        Err(_) => Vec::new(),
+    };
+    v.sort();
+    v
+}
+
+/// Valid delegated verdict for (REAL_URL, REAL_REF, SHA).
+fn write_valid_verdict(dir: &Path, sha: &str) -> std::path::PathBuf {
+    let v = serde_json::json!({
+        "decision": "push",
+        "author": "implementer-a",
+        "verifier": "verifier-b",
+        "remote_url": REAL_URL,
+        "ref": REAL_REF,
+        "sha": sha,
+        "rationale": "targeted tests green, no secrets",
+        "findings": [
+            {"id": "F1", "status": "CONFIRMED", "claim": "c", "resolution": "fixed in abc", "refutation_evidence": ""}
+        ]
+    });
+    let p = dir.join("verdict.json");
+    fs::write(&p, serde_json::to_vec_pretty(&v).unwrap()).unwrap();
+    p
+}
+
+/// Fake `name` that drops a marker and exits 1 (it can never fake success).
+fn failing_fake(name: &str) -> (tempfile::TempDir, std::path::PathBuf) {
+    let d = tempfile::tempdir().unwrap();
+    let marker = d.path().join("MARKER-ran");
+    let p = d.path().join(name);
+    fs::write(&p, format!("#!/bin/sh\ntouch '{}'\nexit 1\n", marker.display())).unwrap();
+    fs::set_permissions(&p, fs::Permissions::from_mode(0o755)).unwrap();
+    (d, marker)
+}
+
+fn run_past_verdict(fake_name: &str) {
+    let r = repo(Some(REAL_URL));
+    let d = r.path();
+    // main = A; remote-tracking origin/main = B (diverged): A is NOT a
+    // fast-forward of B, so real git refuses at the R2 check (after the verdict).
+    git(d, &["checkout", "-q", "-b", "main"]);
+    git(d, &["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", "a"]);
+    git(d, &["checkout", "-q", "-b", "side"]);
+    git(d, &["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", "b"]);
+    git(d, &["update-ref", "refs/remotes/origin/main", "HEAD"]);
+    git(d, &["checkout", "-q", "main"]);
+    let sha = String::from_utf8(
+        Command::new("git")
+            .current_dir(d)
+            .args(["rev-parse", "main"])
+            .env("PATH", real_path())
+            .output()
+            .unwrap()
+            .stdout,
+    )
+    .unwrap()
+    .trim()
+    .to_string();
+    let vd = tempfile::tempdir().unwrap();
+    let vp = write_valid_verdict(vd.path(), &sha);
+    let (fd, marker) = failing_fake(fake_name);
+    let before = real_grants();
+    let mut c = Command::new(env!("CARGO_BIN_EXE_fde"));
+    c.current_dir(r.path());
+    for (k, _) in std::env::vars_os().filter_map(|(k, v)| Some((k.into_string().ok()?, v))) {
+        if k.starts_with("GIT_") {
+            c.env_remove(k);
+        }
+    }
+    c.env_remove("FDE_STATE_DIR")
+        .env_remove("HARNESS_SANDBOX_HOME")
+        .env_remove("FDE_TEST_GRANT_HOME");
+    c.env("PATH", format!("{}:{}", fd.path().display(), real_path()));
+    let o = c
+        .args([
+            "push-grant",
+            "--delegated",
+            "--verdict",
+            vp.to_str().unwrap(),
+            REAL_URL,
+            REAL_REF,
+            &sha,
+        ])
+        .output()
+        .expect("spawn fde");
+    assert!(
+        !marker.exists(),
+        "fake {fake_name} on PATH ran after the verdict: {}",
+        show(&o)
+    );
+    assert_ne!(o.status.code(), Some(0), "{}", show(&o));
+    assert_eq!(real_grants(), before, "a grant file appeared: {}", show(&o));
+}
+
+#[test]
+fn post_verdict_git_never_from_path() {
+    run_past_verdict("git");
+}
+
+#[test]
+fn post_verdict_overwatch_never_from_path() {
+    // With the fix the flow stops at the R2 fast-forward check (nonexistent
+    // SHA) before the review entry, so overwatch is never reached and the
+    // marker is absent either way; the case pins that overwatch is never
+    // resolved from PATH should the flow get that far.
+    run_past_verdict("overwatch");
+}

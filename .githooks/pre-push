@@ -439,8 +439,11 @@ phase_end
 #     on no remote-tracking ref (`git log S --not --remotes`). A range git cannot
 #     compute widens to the whole workspace (the restrictive side).
 #   * cargo check --all-targets runs for the crates/<dir> the range touches; a
-#     root Cargo.toml / Cargo.lock / rust-toolchain(.toml) / .cargo change, or a
-#     touched crates/<dir> with no Cargo.toml at S, widens it to --workspace. A
+#     root Cargo.toml / rust-toolchain(.toml) / .cargo change, a Cargo.lock change
+#     other than a version-only bump of path packages (proven by
+#     scripts/prepush-lock-version-only.py; a plugin version bump is exactly
+#     that), or a touched crates/<dir> with no Cargo.toml at S, widens it to
+#     --workspace. A
 #     breakage this introduces in a crate OUTSIDE the range (a dependent of a
 #     changed crate) is not caught here: that coverage was dropped
 #     deliberately (user ruling 2026-11-08; the periodic audit runs only the
@@ -635,13 +638,28 @@ for sha in $pushed_shas; do
     fi
 
     cc_dirs=""
+    lock_touched=0
     cc_wide="$range_wide"
     cf_need="$range_wide"
     sg_need="$range_wide"
     while IFS= read -r f; do
         [ -n "$f" ] || continue
         case "$f" in
-            Cargo.toml|Cargo.lock|rust-toolchain.toml|rust-toolchain|.cargo/*)
+            Cargo.lock)
+                # A plugin version bump rewrites only `version` of path packages
+                # here; that changes no resolution, so it need not widen the
+                # check. Proven by scripts/prepush-lock-version-only.py (exit 0
+                # only); anything else — a differing dependency, an unknown
+                # base, a missing script or python3, any error — widens.
+                cf_need=1
+                if [ "$sha_remote" != "-" ] && [ "$range_wide" -eq 0 ] \
+                    && [ -f "$REPO/scripts/prepush-lock-version-only.py" ] \
+                    && python3 "$REPO/scripts/prepush-lock-version-only.py" "$sha_remote" "$sha" >&2; then
+                    lock_touched=1
+                else
+                    cc_wide=1
+                fi ;;
+            Cargo.toml|rust-toolchain.toml|rust-toolchain|.cargo/*)
                 cc_wide=1; cf_need=1 ;;
             crates/*/*)
                 _rest="${f#crates/}"
@@ -657,6 +675,11 @@ for sha in $pushed_shas; do
     done <<EOF
 $range_files
 EOF
+    # A lock that moved with no crate dir touched has no crate to attribute its
+    # version change to: undetermined, so widen (fail closed).
+    if [ "$lock_touched" -eq 1 ] && [ -z "$cc_dirs" ]; then
+        cc_wide=1
+    fi
     if printf '%s\n' "$range_files" | grep -Eq "$GATE_PATTERN"; then
         sg_need=1
     fi

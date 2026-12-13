@@ -109260,3 +109260,126 @@ rev = "d41462526f323d2ad25cc381e3fea8079a9178cd"
 kind = "not-executed"
 executed = false
 note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"
+
+[[task]]
+id = "1e14f6df"
+title = "session-master gate: plain script argv naming session-master is denied as undeterminable"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = ["p2"]
+touched_files = []
+status = "done"
+notes = "detect.rs interpreter() runs mentions_sensitive over every literal argv word, not just -c/-e code or stdin. No ruling found; README.ja.md s7 says script contents are not read. Controls (python3 -c subprocess.run, sh -c) still denied. Test: crates/session-master/tests/backlog_20261213_sm_argv_fp.rs."
+created_at = 1797135614
+updated_at = 1797137262
+weight = 0.0
+issue_number = 2131
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2131"
+issue_closed_at = 1797137265
+rev = 1
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p session-master --test backlog_20261213_sm_argv_fp script_arg_naming"
+rev = "0647e82a375a1ca6d42a1c4f32529657564fe631"
+observed_at = 1797135614
+detail = """
+exit 101: ; finished in 0.43s
+
+   Compiling session-master v0.1.25 (/Users/yuki/src/.harness-worktrees/sm-red2/crates/session-master)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 1.05s
+     Running tests/backlog_20261213_sm_argv_fp.rs (target/debug/deps/backlog_20261213_sm_argv_fp-bb73af01de77ee0a)
+error: test failed, to rerun pass `-p session-master --test backlog_20261213_sm_argv_fp`"""
+
+[task.closure]
+reason = "fixed"
+
+[task.closure.green]
+runner = "cargo-test"
+cmd = "cargo test -p session-master --test backlog_20261213_sm_argv_fp"
+exit = 0
+passed = 3
+rev = "56d07ad608c173bd0a016609074a67e47dddeaa0"
+observed_at = 1797137260
+output_digest = "sha256:d49e06df72f591b4dd183abf6411676208821b664341ea0c1dcf0e846219e44f"
+excerpt = """
+
+running 3 tests
+test script_arg_naming_session_master_is_allowed_for_member ... ok
+test control_sh_c_running_session_master_still_denied ... ok
+test control_python_c_running_session_master_still_denied ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.48s
+
+   Compiling session-master v0.1.31 (/Users/yuki/src/.harness-worktrees/session-92fc6de1/crates/session-master)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 1.13s
+     Running tests/backlog_20261213_sm_argv_fp.rs (target/debug/deps/backlog_20261213_sm_argv_fp-f8896080357ff4b9)
+"""
+
+[task.closure.red]
+rev = "d41462526f323d2ad25cc381e3fea8079a9178cd"
+kind = "not-executed"
+executed = false
+note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"
+
+[[task]]
+id = "e7c4cd4b"
+title = "session-master gate denies git reset in a non-main linked worktree (false positive, queues junk item)"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = ["p2"]
+touched_files = []
+status = "done"
+notes = "Observed q17: cwd=main tree, command 'cd /Users/yuki/src/.harness-worktrees/sm-drain; git reset --soft HEAD~1; git status --short' denied: HEAD を動かす git 操作と同じ program 内に成否の確定しない cd がある. Plain reset with cwd inside the linked worktree on a feature branch is already allowed (tests pass). Contract: reset/pull in a linked worktree on a non-default branch allowed for member; main tree or branch main denied; undeterminable denied. Not fixed here."
+created_at = 1797136936
+updated_at = 1797137267
+weight = 0.0
+issue_number = 2136
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2136"
+issue_closed_at = 1797137269
+rev = 1
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p session-master --test backlog_20261213_sm_reset_worktree_fp cd_into_linked_worktree_then_reset_from_main_cwd_is_allowed_for_member"
+rev = "0f105755a74d7411ed8e8d563cb07d242889cc66"
+observed_at = 1797136936
+detail = """
+exit 101:  session-master v0.1.28 (/Users/yuki/src/.harness-worktrees/sm-resetfp/crates/session-master)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 1.06s
+     Running tests/backlog_20261213_sm_reset_worktree_fp.rs (target/debug/deps/backlog_20261213_sm_reset_worktree_fp-54e789a2207794a3)
+error: test failed, to rerun pass `-p session-master --test backlog_20261213_sm_reset_worktree_fp`"""
+
+[task.closure]
+reason = "fixed"
+
+[task.closure.green]
+runner = "cargo-test"
+cmd = "cargo test -p session-master --test backlog_20261213_sm_reset_worktree_fp"
+exit = 0
+passed = 6
+rev = "56d07ad608c173bd0a016609074a67e47dddeaa0"
+observed_at = 1797137265
+output_digest = "sha256:c7cdbe2068b97a0764180f07db8afbc9f5428e052e3a2102eb03878724bdbd2f"
+excerpt = """
+
+running 6 tests
+test control_reset_in_main_tree_still_denied ... ok
+test control_reset_with_undeterminable_cwd_still_denied ... ok
+test cd_into_linked_worktree_then_reset_from_main_cwd_is_allowed_for_member ... ok
+test control_reset_in_worktree_on_main_branch_still_denied ... ok
+test pull_in_linked_worktree_on_feature_branch_is_allowed_for_member ... ok
+test reset_in_linked_worktree_on_feature_branch_is_allowed_for_member ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.29s
+
+   Compiling session-master v0.1.31 (/Users/yuki/src/.harness-worktrees/session-92fc6de1/crates/session-master)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.28s
+     Running tests/backlog_20261213_sm_reset_worktree_fp.rs (target/debug/deps/backlog_20261213_sm_reset_worktree_fp-3e39a9af7cd68386)
+"""
+
+[task.closure.red]
+rev = "501741ffbc349278b64e7a7edc4f68f1b001b418"
+kind = "not-executed"
+executed = false
+note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"

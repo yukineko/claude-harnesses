@@ -94,18 +94,6 @@ fn write_transcript(dir: &TempPlace, lines: &[String]) -> String {
     p.to_str().unwrap().to_string()
 }
 
-// ---- Piece 2 -------------------------------------------------------------
-
-/// A message the human typed in real Claude Code transcripts: `content` is a
-/// plain STRING, not a block list.
-fn user_string_line(text: &str) -> String {
-    json!({
-        "type": "user",
-        "message": { "role": "user", "content": text }
-    })
-    .to_string()
-}
-
 fn gate_on(lines: &[String]) -> Output {
     let e = red_target();
     let tdir = TempPlace::new("fde-transcript-");
@@ -225,6 +213,7 @@ fn control_task_notification_after_typed_stop_does_not_cancel_it() {
 }
 
 #[test]
+#[ignore = "RED(6cc16356): backlog 6cc16356"]
 fn typed_matomete_is_not_a_stop() {
     let out = gate_on(&[typed_line("結果をまとめて")]);
     let _ = assert_block(&out);

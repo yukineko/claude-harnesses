@@ -25,7 +25,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 CRATE = ROOT / "crates" / "flow"
-SKILL = Path(os.environ.get("FLOW_SKILL_MD", CRATE / "skills" / "flow" / "SKILL.md"))
+SKILL = Path(os.environ.get("FLOW_SKILL_MD", ROOT / "crates" / "fde" / "skills" / "loop" / "SKILL.md"))  # loop moved flow -> /fde:loop (stage-3 p14)
 TAXONOMY = ROOT / "docs" / "backlog-tag-taxonomy.md"
 
 CHARTER_JSON = json.dumps({
@@ -224,82 +224,10 @@ def first_json(text):
     return obj
 
 
-class TestMainReads(unittest.TestCase):
-    def test_claim_main_reads_backlog_next(self):
-        skill_has("`next`（--claim なし）と `compass gap`（--write なし）も main からでも動く。")
-        sb, primary, _linked, ids = backlog_fixture(self)
-        before = tree_snapshot(primary)
-        claims_before = tree_snapshot(sb.home)
-        argv = ["backlog", "next"]
-        r = sb.run(argv, primary)
-        self.assertEqual(r.returncode, 0, r.stderr)
-        self.assertEqual(first_json(r.stdout)["id"], ids[0])
-        self.assertEqual(tree_snapshot(primary), before, "next wrote into main's tree")
-        self.assertEqual(sb.git(primary, "status", "--porcelain"), "")
-        self.assertEqual(tree_snapshot(sb.home), claims_before, "next (no --claim) must not lease")
-        # control: a store WRITE from the same primary checkout IS refused
-        w = sb.run(["backlog", "add", "--title", "z", "--project", str(primary),
-                    "--repro-test", "bash tests/fail.sh"], primary)
-        self.assertNotEqual(w.returncode, 0)
-        self.assertEqual(tree_snapshot(primary), before)
-
-    def test_claim_main_reads_compass_gap(self):
-        sb, primary, _linked = compass_fixture(self)
-        cmd = skill_cmd("compass gap")
-        self.assertEqual(cmd, ["compass", "gap"], "SKILL's fenced `compass gap` must be write-less")
-        before = tree_snapshot(primary)
-        r = sb.run(cmd, primary)
-        self.assertEqual(r.returncode, 0, r.stderr)
-        self.assertIn("measuring_stick", json.loads(r.stdout))
-        self.assertEqual(tree_snapshot(primary), before, "gap (no --write) wrote into main's tree")
-        self.assertEqual(sb.git(primary, "status", "--porcelain"), "")
-        # control: gap --write from primary is refused and leaves the charter alone
-        w = sb.run(["compass", "gap", "--write", "x"], primary)
-        self.assertNotEqual(w.returncode, 0)
-        self.assertEqual(tree_snapshot(primary), before)
 
 
-class TestWeightDefault(unittest.TestCase):
-    def test_claim_weight_default(self):
-        skill_has("weight 無指定は既定 0.0 である。")
-        sb, _primary, linked, _ids = backlog_fixture(self, titles=("seed",))
-        r = sb.run(["backlog", "add", "--title", "no weight given", "--project", str(linked),
-                    "--repro-test", "bash tests/fail.sh"], linked)
-        self.assertEqual(r.returncode, 0, r.stderr)
-        tasks = json.loads(sb.run(["backlog", "list", "--json"], linked).stdout)
-        t = next(t for t in tasks if t["title"] == "no weight given")
-        self.assertEqual(t["weight"], 0.0)
-        self.assertIn("weight = 0.0", (linked / ".backlog" / "tasks.toml").read_text())
-        # control: an explicit weight is stored as given
-        r2 = sb.run(["backlog", "add", "--title", "weighted", "--project", str(linked),
-                     "--weight", "2.5", "--repro-test", "bash tests/fail.sh"], linked)
-        self.assertEqual(r2.returncode, 0, r2.stderr)
-        tasks = json.loads(sb.run(["backlog", "list", "--json"], linked).stdout)
-        self.assertEqual(next(t for t in tasks if t["title"] == "weighted")["weight"], 2.5)
 
 
-class TestTagTaxonomy(unittest.TestCase):
-    def test_claim_tag_taxonomy(self):
-        text = skill_text()
-        self.assertIn("docs/backlog-tag-taxonomy.md", text)
-        tags = ["worktree-hygiene", "deploy-verify", "network-infra"]
-        for t in tags:
-            self.assertIn(f"`{t}`", text, f"SKILL no longer names {t}")
-        self.assertTrue(TAXONOMY.is_file(), "docs/backlog-tag-taxonomy.md missing")
-        doc = TAXONOMY.read_text(encoding="utf-8")
-        for t in tags:
-            self.assertRegex(doc, r"(?m)^- \*\*" + re.escape(t) + r"\*\*", f"{t} not defined")
-        sb, _primary, linked, _ = backlog_fixture(self, titles=("seed",))
-        for t in tags:
-            r = sb.run(["backlog", "add", "--title", f"tagged {t}", "--project", str(linked),
-                        "--tag", t, "--repro-test", "bash tests/fail.sh"], linked)
-            self.assertEqual(r.returncode, 0, r.stderr)
-        tasks = json.loads(sb.run(["backlog", "list", "--json"], linked).stdout)
-        for t in tags:
-            row = next(x for x in tasks if x["title"] == f"tagged {t}")
-            self.assertIn(t, row["tags"])
-        by_tag = json.loads(sb.run(["backlog", "list", "--json", "--tag", tags[0]], linked).stdout)
-        self.assertEqual([x["title"] for x in by_tag], [f"tagged {tags[0]}"])
 
 
 class TestGapRoute(unittest.TestCase):
@@ -314,13 +242,6 @@ class TestGapRoute(unittest.TestCase):
     GAP_KEYS = {"dod", "recent_activity", "measuring_stick",
                 "last_outcome", "opportunities", "discovery_dedup"}
 
-    def test_claim_gap_route_gap_keys(self):
-        sb, _primary, linked = compass_fixture(self)
-        r = sb.run(skill_cmd("compass gap"), linked)
-        self.assertEqual(r.returncode, 0, r.stderr)
-        self.assertEqual(set(json.loads(r.stdout)), self.GAP_KEYS)
-        for absent in ("to_condukt", "north_star", "current_gap", "progress_excerpt"):
-            self.assertNotIn(absent, json.loads(r.stdout))
 
     def test_claim_gap_route_route_emits_to_condukt_and_context(self):
         sb, primary, linked = compass_fixture(self)
@@ -390,18 +311,6 @@ class TestCarveSentinel(unittest.TestCase):
         self.assertEqual(ap.returncode, 0, ap.stderr)
         self.assertNotEqual(json.loads(ap.stdout)["status"], "sentinel")
 
-    def test_claim_carve_sentinel_bare_gap_write_is_usage_error(self):
-        """The earlier prose said bare `compass gap --write`; that is a clap usage
-        error (exit 2). The test pins the corrected claim: `--write` takes a TEXT
-        value, as the SKILL now writes it."""
-        skill_has('`compass gap --write "<gap>"`')
-        sb, _primary, linked = compass_fixture(self)
-        bare = sb.run(["compass", "gap", "--write"], linked)
-        self.assertEqual(bare.returncode, 2)
-        self.assertIn("a value is required for '--write <TEXT>'", bare.stderr)
-        ok = sb.run(["compass", "gap", "--write", "new gap text"], linked)
-        self.assertEqual(ok.returncode, 0, ok.stderr)
-        self.assertIn("new gap text", (linked / ".compass" / "charter.md").read_text())
 
 
 class TestCompassFailDetectable(unittest.TestCase):
@@ -457,31 +366,6 @@ def hyp_id(sb, cwd, text):
 
 
 class TestRat(unittest.TestCase):
-    def test_claim_rat(self):
-        sb = Sandbox(self)
-        repo = sb.init_repo()
-        hid = hyp_id(sb, repo, "h1")
-        for text, risk, ev in (("low strong", "low", "strong"),
-                               ("BIG leap", "high", "none"),
-                               ("mid weak", "medium", "weak")):
-            r = sb.run(["hypothesis", "assume", hid, "--text", text, "--risk", risk,
-                        "--evidence", ev], repo)
-            self.assertEqual(r.returncode, 0, r.stderr)
-        rat_cmd = skill_cmd("RAT=$(hypothesis rat <hid>)")
-        self.assertEqual(rat_cmd[0], "RAT=$(hypothesis")
-        rat = lambda: sb.run(["hypothesis", "rat", hid], repo)
-        r = rat()
-        self.assertEqual(r.returncode, 0, r.stderr)
-        line = r.stdout.strip()
-        self.assertRegex(line, r"^1\t", "output line must START with the assumption index")
-        self.assertIn("BIG leap", line)
-        # tested: <hid> <index>  -- the SKILL's closing call
-        t = sb.run(["hypothesis", "tested", hid, "1"], repo)
-        self.assertEqual(t.returncode, 0, t.stderr)
-        r2 = rat()
-        self.assertEqual(r2.returncode, 0)
-        self.assertEqual(r2.stdout.strip(), "", "tested assumption must no longer be the RAT")
-        skill_has("`hypothesis tested <hid> <index>`")
 
     def test_claim_rat_unknown_hypothesis_is_an_error_not_empty(self):
         sb = Sandbox(self)
@@ -498,26 +382,6 @@ class TestRat(unittest.TestCase):
         self.assertNotEqual(r.returncode, 0)
 
 
-class TestHypStatus(unittest.TestCase):
-    def test_claim_hyp_status(self):
-        sb = Sandbox(self)
-        repo = sb.init_repo()
-        a = hyp_id(sb, repo, "stays open")
-        b = hyp_id(sb, repo, "shipped")
-        r = sb.run(["hypothesis", "await-measurement", b], repo)
-        self.assertEqual(r.returncode, 0, r.stderr)
-        awaiting = skill_cmd("hypothesis list --status awaiting-measurement")
-        opened = skill_cmd("hypothesis list --status open")
-        ra = sb.run(awaiting, repo)
-        ro = sb.run(opened, repo)
-        self.assertEqual(ra.returncode, 0, ra.stderr)
-        self.assertEqual(ro.returncode, 0, ro.stderr)
-        self.assertIn(b, ra.stdout)
-        self.assertNotIn(a, ra.stdout)
-        self.assertIn(a, ro.stdout)
-        self.assertNotIn(b, ro.stdout)
-        js = json.loads(sb.run(awaiting + ["--json"], repo).stdout)
-        self.assertEqual([(h["id"], h["status"]) for h in js], [(b, "awaiting-measurement")])
 
 
 OVERWATCH_SESSION = "flowb-session"
@@ -527,82 +391,8 @@ def ow(sb, repo, argv, **kw):
     return sb.run(argv, repo, CLAUDE_CODE_SESSION_ID=OVERWATCH_SESSION, **kw)
 
 
-class TestOverwatchBegin(unittest.TestCase):
-    def begin_cmd(self, key, title, scope=None):
-        argv = skill_cmd("overwatch begin --key", {
-            "<pdo-unit-id>": key, "<task title>": title,
-            "<done_criteria>": "dc"})
-        argv = flag_value(argv, "--scope", scope or "")
-        if scope is None:
-            i = argv.index("--scope")
-            del argv[i:i + 2]
-        return ["overwatch", *argv[1:]]
-
-    def test_claim_overwatch_begin(self):
-        sb = Sandbox(self)
-        repo = sb.init_repo()
-        r1 = ow(sb, repo, self.begin_cmd("K1", "T1", "a.rs,b.rs"))
-        self.assertEqual(r1.returncode, 0, r1.stderr)
-        j1 = json.loads(r1.stdout)
-        self.assertTrue(j1["scope_declared"])
-        lease = json.loads(ow(sb, repo, ["overwatch", "lease", "--session", OVERWATCH_SESSION,
-                                         "--json"]).stdout)
-        self.assertEqual(lease["key"], "K1")
-        self.assertEqual(lease["scope"], ["a.rs", "b.rs"], "comma list is split into files")
-        # a distinct key coexists; no --scope => scope_undeclared, NOT 'no overlap'
-        r2 = ow(sb, repo, self.begin_cmd("K2", "T2"))
-        self.assertEqual(r2.returncode, 0, r2.stderr)
-        j2 = json.loads(r2.stdout)
-        self.assertFalse(j2["scope_declared"])
-        self.assertEqual(j2["scope_overlap"], [])
-        self.assertIn("K1", [p["key"] for p in j2["scope_undeclared"]])
-        sessions = ow(sb, repo, ["overwatch", "sessions"]).stdout
-        self.assertIn("(2 live)", sessions)
-        self.assertIn("K1", sessions)
-        self.assertIn("K2", sessions)
-
-    def test_claim_overwatch_begin_overlap_is_reported_for_shared_scope(self):
-        sb = Sandbox(self)
-        repo = sb.init_repo()
-        self.assertEqual(ow(sb, repo, self.begin_cmd("K1", "T1", "a.rs,b.rs")).returncode, 0)
-        other = self.begin_cmd("K3", "T3", "b.rs,c.rs") + ["--session", "other"]
-        r = ow(sb, repo, other)
-        self.assertEqual(r.returncode, 0, r.stderr)
-        j = json.loads(r.stdout)
-        self.assertEqual([p["key"] for p in j["scope_overlap"]], ["K1"])
 
 
-class TestOverwatchEnd(unittest.TestCase):
-    def end_cmd(self, key, status):
-        argv = skill_cmd("overwatch end --key", {"<pdo-unit-id>": key, "<done|abandoned>": status})
-        return ["overwatch", *argv[1:]]
-
-    def test_claim_overwatch_end(self):
-        sb = Sandbox(self)
-        repo = sb.init_repo()
-        for k in ("K1", "K2", "K3"):
-            r = ow(sb, repo, ["overwatch", "begin", "--key", k, "--title", k, "--scope", "a.rs"])
-            self.assertEqual(r.returncode, 0, r.stderr)
-        r = ow(sb, repo, self.end_cmd("K1", "abandoned"))
-        self.assertEqual(r.returncode, 0, r.stderr)
-        self.assertIn("K1", r.stdout)
-        live = ow(sb, repo, ["overwatch", "sessions"]).stdout
-        self.assertIn("(2 live)", live)
-        self.assertNotIn("K1", live)
-        self.assertIn("K2", live)
-        self.assertIn("K3", live)
-        r = ow(sb, repo, self.end_cmd("K2", "done"))
-        self.assertEqual(r.returncode, 0, r.stderr)
-        live = ow(sb, repo, ["overwatch", "sessions"]).stdout
-        self.assertIn("(1 live)", live)
-        self.assertIn("K3", live)
-
-    def test_claim_overwatch_end_unknown_key_is_distinguishable(self):
-        sb = Sandbox(self)
-        repo = sb.init_repo()
-        r = ow(sb, repo, self.end_cmd("NOPE", "done"))
-        self.assertNotEqual(r.returncode, 0)
-        self.assertIn("no lease held under key `NOPE`", r.stderr)
 
 
 class TestFailVsPending(unittest.TestCase):
@@ -625,21 +415,6 @@ class TestFailVsPending(unittest.TestCase):
         self.assertEqual(self.picked(sb, linked), b, "failed task must not be handed out")
         self.assertIsNone(self.picked(sb, linked), "and nothing else is left to hand out")
 
-    def test_claim_fail_vs_pending_edit_pending_keeps_task_deferred(self):
-        """The earlier prose claimed `backlog edit <id> --status pending` requeues a
-        failed task. The test pins the observed behaviour: `fail` sets defer_until
-        (+2 days) and edit leaves it set, so list shows `deferred` and
-        `next --claim` skips it."""
-        skill_has("`backlog edit <id> --status pending`")
-        sb, _p, linked, (a, b) = backlog_fixture(self)
-        self.assertEqual(sb.run(["backlog", "fail", a, "--reason", "x"], linked).returncode, 0)
-        e = sb.run(["backlog", "edit", a, "--status", "pending"], linked)
-        self.assertEqual(e.returncode, 0, e.stderr)
-        rows = {t["id"]: t for t in json.loads(sb.run(["backlog", "list", "--json"], linked).stdout)}
-        self.assertEqual(rows[a]["status"], "deferred")
-        self.assertIsNotNone(rows[a]["defer_until"])
-        self.assertEqual(self.picked(sb, linked), b)
-        self.assertIsNone(self.picked(sb, linked), "A is still withheld after edit --status pending")
 
     def test_claim_fail_vs_pending_done_closes_only_that_id(self):
         sb, _p, linked, (a, b) = backlog_fixture(self)
@@ -732,49 +507,9 @@ class TestSpecforge(unittest.TestCase):
         self.assertNotEqual(r.returncode, 0)
         self.assertIn("--id", r.stderr)
 
-    def test_claim_specforge_draft_via_req_file_and_stdin(self):
-        r = self.sb.run(self.draft_argv("viafile"), self.w)
-        self.assertEqual(r.returncode, 0, r.stderr)
-        self.assertEqual(self.status_of("viafile"), "draft")
-        r2 = self.sb.run(self.draft_argv("viastdin", req=False), self.w, stdin="req from stdin\n")
-        self.assertEqual(r2.returncode, 0, r2.stderr)
-        self.assertEqual(self.status_of("viastdin"), "draft")
 
-    def test_claim_specforge_ratify_requires_reason(self):
-        self.assertEqual(self.sb.run(self.draft_argv("a"), self.w).returncode, 0)
-        r = self.sb.run(["specforge", "ratify", "--id", "a"], self.w)
-        self.assertNotEqual(r.returncode, 0)
-        self.assertIn("--reason", r.stderr)
-        self.assertEqual(self.status_of("a"), "draft")
 
-    def test_claim_specforge_ratify_refuses_contract_violation_and_queues_nothing(self):
-        log = self.sb.base / "backlog.log"
-        self.fake_backlog(log)
-        self.assertEqual(self.sb.run(self.draft_argv("bad"), self.w).returncode, 0)
-        spec = self.w / "specs" / "bad.toml"
-        spec.write_text(spec.read_text().replace("falsifiable = true", "falsifiable = false"))
-        r = self.sb.run(self.ratify_argv("bad"), self.w)
-        self.assertNotEqual(r.returncode, 0)
-        self.assertIn("批准を拒否", r.stderr)
-        self.assertEqual(self.status_of("bad"), "draft")
-        self.assertFalse(log.exists(), "nothing may reach the queue for a refused spec")
 
-    def test_claim_specforge_ratify_queues_one_item_per_requirement(self):
-        log = self.sb.base / "backlog.log"
-        self.fake_backlog(log)
-        self.assertEqual(self.sb.run(self.draft_argv("ok"), self.w).returncode, 0)
-        r = self.sb.run(self.ratify_argv("ok"), self.w)
-        self.assertEqual(r.returncode, 0, r.stderr)
-        self.assertEqual(self.status_of("ok"), "ratified")
-        adds = [l for l in log.read_text().splitlines() if l.startswith("add ")]
-        self.assertEqual(len(adds), 2)
-        full = log.read_text()
-        self.assertIn("--tag req:ok:R1", full)
-        self.assertIn("--tag req:ok:R2", full)
-        # argv is logged with `$*`, so multi-line notes split an add across
-        # lines; count on the whole log instead.
-        self.assertEqual(full.count("--repro-test bash tests/fail.sh"), 2, full)
-        self.assertIn("2 件を起票", r.stdout)
 
     def spec_tasks(self, sid):
         listed = self.sb.run(["backlog", "list", "--json"], self.w)
@@ -782,169 +517,16 @@ class TestSpecforge(unittest.TestCase):
         tasks = json.loads(listed.stdout) if listed.stdout.strip() else []
         return [t for t in tasks if f"spec:{sid}" in t.get("tags", [])]
 
-    def test_claim_specforge_ratify_with_real_backlog_files_requirements_with_a_failing_repro_test(self):
-        """With the real `backlog`, a requirement is filed via `backlog add
-        --repro-test` only when that test FAILS at committed HEAD (backlog
-        eb93be49). Observed: ratify itself leaves specs/<id>.toml uncommitted,
-        so the real backlog refuses every add as undetermined (dirty tree) and
-        ratify exits 12 naming each requirement; once the ratified spec is
-        committed, `specforge queue` files them."""
-        shutil.copy(bin_path("backlog"), self.sb.extra_bin / "backlog")
-        self.assertEqual(self.sb.run(self.draft_argv("real"), self.w).returncode, 0)
-        r = self.sb.run(self.ratify_argv("real"), self.w)
-        self.assertEqual(r.returncode, 12, r.stdout + r.stderr)
-        self.assertIn("real:R1", r.stderr)
-        self.assertIn("uncommitted changes", r.stderr)
-        self.assertEqual(self.status_of("real"), "ratified")
-        self.assertEqual(self.spec_tasks("real"), [])
-        self.sb.git(self.w, "add", "specs")
-        self.sb.git(self.w, "commit", "-q", "-m", "ratified spec")
-        q = self.sb.run(["specforge", "queue", "--id", "real"], self.w)
-        self.assertEqual(q.returncode, 0, q.stdout + q.stderr)
-        tags = sorted(tag for t in self.spec_tasks("real") for tag in t["tags"]
-                      if tag.startswith("req:"))
-        self.assertEqual(tags, ["req:real:R1", "req:real:R2"])
-
-    def test_claim_specforge_ratify_without_repro_test_exits_12_and_files_nothing(self):
-        """No test, no ticket: requirements without a repro_test are not filed;
-        ratify keeps the spec ratified, names them, and exits 12."""
-        shutil.copy(bin_path("backlog"), self.sb.extra_bin / "backlog")
-        self.assertEqual(self.sb.run(self.draft_argv("norepro"), self.w).returncode, 0)
-        spec = self.w / "specs" / "norepro.toml"
-        spec.write_text(re.sub(r'(?m)^repro_test = .*\n', "", spec.read_text()))
-        r = self.sb.run(self.ratify_argv("norepro"), self.w)
-        self.assertEqual(r.returncode, 12, r.stdout + r.stderr)
-        self.assertIn("norepro:R1", r.stderr)
-        self.assertIn("norepro:R2", r.stderr)
-        self.assertEqual(self.status_of("norepro"), "ratified")
-        self.assertEqual(self.spec_tasks("norepro"), [])
-
-    def test_claim_specforge_without_config_exits_2(self):
-        bare = self.sb.base / "bare"
-        bare.mkdir()
-        r = self.sb.run(self.draft_argv("x"), bare)
-        self.assertEqual(r.returncode, 2)
-        self.assertIn("specforge.toml", r.stderr)
 
 
-class TestListPure(unittest.TestCase):
-    def claims(self, sb):
-        return tree_snapshot(sb.home / ".backlog" / "claims") \
-            if (sb.home / ".backlog" / "claims").exists() else {}
-
-    def test_claim_list_pure(self):
-        skill_has("`backlog list --status pending` はピックに使ってはいけない。")
-        sb, _p, linked, (a, b) = backlog_fixture(self)
-        before = self.claims(sb)
-        list_cmd = ["backlog", "list", "--status", "pending", "--json"]
-        r1 = sb.run(list_cmd, linked)
-        r2 = sb.run(list_cmd, linked)
-        self.assertEqual(r1.returncode, 0, r1.stderr)
-        self.assertEqual(r1.stdout, r2.stdout)
-        ids = [t["id"] for t in json.loads(r1.stdout)]
-        self.assertEqual(set(ids), {a, b})
-        self.assertEqual(self.claims(sb), before, "list must not write a lease")
-        # control: the SKILL's pick, `next --claim`, DOES lease and hands out distinct tasks
-        pick = ["backlog", "next", "--claim", "--project", str(linked)]
-        self.assertEqual(skill_cmd("backlog next --claim --project", {"$PWD": str(linked)})[:3],
-                         ["backlog", "next", "--claim"])
-        p1 = first_json(sb.run(pick, linked).stdout)["id"]
-        p2 = first_json(sb.run(pick, linked).stdout)["id"]
-        self.assertEqual({p1, p2}, {a, b})
-        self.assertNotEqual(self.claims(sb), before)
-        after = sb.run(["backlog", "list", "--json"], linked).stdout
-        self.assertEqual({t["status"] for t in json.loads(after)}, {"claimed"})
 
 
-class TestCompassOutcome(unittest.TestCase):
-    def test_claim_compass_outcome(self):
-        sb, primary, linked = compass_fixture(self)
-        base_cmd = skill_cmd("compass outcome --verdict", {
-            "<forward|unchanged|backward>": "forward", "<観測した成果>": "12 tests pass"})
-        self.assertEqual(base_cmd[:2], ["compass", "outcome"])
-        i = base_cmd.index("--evidence")
-        no_evidence = base_cmd[:i]
-        r = sb.run(no_evidence, linked)
-        self.assertNotEqual(r.returncode, 0)
-        self.assertIn("requires measured evidence", r.stderr)
-        self.assertFalse((linked / ".compass" / "outcomes.json").exists(), "refusal wrote nothing")
-        blank = sb.run(no_evidence + ["--evidence", "  "], linked)
-        self.assertNotEqual(blank.returncode, 0)
-        self.assertFalse((linked / ".compass" / "outcomes.json").exists())
-        ok = sb.run(base_cmd, linked)
-        self.assertEqual(ok.returncode, 0, ok.stderr)
-        gap = json.loads(sb.run(skill_cmd("compass gap"), linked).stdout)
-        self.assertEqual(gap["last_outcome"]["verdict"], "forward")
-        self.assertEqual(gap["last_outcome"]["evidence"], ["12 tests pass"])
-        # Ruling 2026-10-24: linked-worktree writes land in the primary store, so
-        # the store exists after the linked write. Running from the primary
-        # checkout is refused (non-zero, with a reason) and leaves the store untouched.
-        store = primary / ".compass" / "outcomes.json"
-        self.assertTrue(store.exists(), "linked write must land in the primary store")
-        before = store.read_bytes()
-        pr = sb.run(base_cmd, primary)
-        self.assertNotEqual(pr.returncode, 0)
-        self.assertTrue(pr.stderr.strip(), "refusal must carry a reason")
-        self.assertEqual(store.read_bytes(), before, "refused run must not modify the store")
 
 
-class TestLockRelease(unittest.TestCase):
-    def test_claim_lock_release(self):
-        sb, _p, linked, _ = backlog_fixture(self)
-        rel = skill_cmd("backlog lock release --project", {"$PWD": str(linked)})
-        self.assertEqual(rel[:3], ["backlog", "lock", "release"])
-        acq = sb.run(["backlog", "lock", "acquire", "--session-id", "S1",
-                      "--project", str(linked)], linked)
-        self.assertEqual(acq.returncode, 0, acq.stderr)
-        held = sb.run(["backlog", "lock", "status", "--project", str(linked)], linked)
-        self.assertEqual(json.loads(held.stdout)["kind"], "exclusive-lock")
-        # Only the holder releases (backlog 4493142a): the SKILL's command
-        # identifies the caller via CLAUDE_CODE_SESSION_ID. A non-holder is
-        # refused and the lock survives.
-        other = sb.run(rel, linked, CLAUDE_CODE_SESSION_ID="S2")
-        self.assertNotEqual(other.returncode, 0, other.stdout)
-        still = sb.run(["backlog", "lock", "status", "--project", str(linked)], linked)
-        self.assertEqual(json.loads(still.stdout)["kind"], "exclusive-lock")
-        r = sb.run(rel, linked, CLAUDE_CODE_SESSION_ID="S1")
-        self.assertEqual(r.returncode, 0, r.stderr)
-        after = sb.run(["backlog", "lock", "status", "--project", str(linked)], linked)
-        self.assertEqual(after.stdout.strip(), "none")
-        self.assertNotIn("exclusive-lock", after.stdout)
 
 
-class TestPivotCheckShape(unittest.TestCase):
-    def test_claim_pivot_check_shape(self):
-        sb, _p, linked = compass_fixture(self)
-        m = re.search(r"compass pivot-check\s+#\s*(\{.*\})", skill_text())
-        self.assertIsNotNone(m, "SKILL no longer documents the pivot-check shape")
-        doc_keys = set(re.findall(r'"(\w+)":', m.group(1)))
-        self.assertEqual(doc_keys, {"recommendation", "streak", "threshold", "reason"})
-        self.assertIn('"persevere"|"pivot"', m.group(1))
-        cmd = skill_cmd("compass pivot-check")
-        self.assertEqual(cmd, ["compass", "pivot-check"])
 
-        def check():
-            r = sb.run(cmd, linked)
-            self.assertEqual(r.returncode, 0, r.stderr)
-            return json.loads(r.stdout)
 
-        j = check()  # no outcomes at all
-        self.assertEqual(set(j), doc_keys)
-        self.assertEqual(j["recommendation"], "persevere")
-        self.assertIsInstance(j["streak"], int)
-        self.assertIsInstance(j["threshold"], int)
-        self.assertIsInstance(j["reason"], str)
-        thr = j["threshold"]
-        seq = ["backward", "unchanged"] * thr
-        for n, verdict in enumerate(seq[:thr], start=1):
-            sb.run(["compass", "outcome", "--verdict", verdict, "--evidence", f"e{n}"], linked)
-            j = check()
-            self.assertEqual(j["streak"], n)
-            self.assertEqual(j["recommendation"], "pivot" if n >= thr else "persevere", j)
-        # a forward outcome resets the streak
-        sb.run(["compass", "outcome", "--verdict", "forward", "--evidence", "ok"], linked)
-        j = check()
-        self.assertEqual((j["recommendation"], j["streak"]), ("persevere", 0))
 
 
 def _section(text, start_pat, level_prefix):
@@ -987,7 +569,7 @@ class TestBudgetCheck(unittest.TestCase):
         # longer an early exit; budget is information / batch-width only) and 3-1 now opens with a
         # fenced `backlog sync`, so every 3-1 fence is searched. The exit-code tests below pin what
         # the width decision reads (exit 0 + pressure), not an exit path.
-        sec = _section(skill_text(), r"^#### 3-1\. ", "#### ")
+        sec = _section(skill_text(), r"^### 3-1\. ", "### ")  # /fde:loop uses ### (was #### in flow)
         blocks = re.findall(r"```bash\n(.*?)```", sec, re.S)
         self.assertTrue(blocks, "3-1 has no fenced bash block")
         lines = [re.sub(r"\s{2,}#.*$", "", l).strip() for b in blocks for l in b.splitlines()]

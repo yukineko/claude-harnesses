@@ -1,3 +1,4 @@
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 //! Stage 2 (docs/DESIGN-fde-stage1-prep.md section 5, PLAN invariant 7): webqa must take over
 //! sitecraft's "broken page" completion check, so demoting sitecraft does not leave a gap.
 //!
@@ -81,7 +82,7 @@ fn assert_violation(dir: &Path, kind: &str) {
 const OK_INDEX: &str = "<!doctype html><html><body><h1>ok</h1></body></html>";
 
 #[test]
-#[ignore = "RED: stage-2 `webqa check pages` does not exist yet (sitecraft demotion)"]
+#[ignore = "needs node + Playwright + chromium (NODE_PATH, PLAYWRIGHT_BROWSERS_PATH); run with --ignored"]
 fn console_error_is_a_violation() {
     let d = site(&[(
         "index.html",
@@ -91,7 +92,7 @@ fn console_error_is_a_violation() {
 }
 
 #[test]
-#[ignore = "RED: stage-2 `webqa check pages` does not exist yet (sitecraft demotion)"]
+#[ignore = "needs node + Playwright + chromium (NODE_PATH, PLAYWRIGHT_BROWSERS_PATH); run with --ignored"]
 fn page_error_is_a_violation() {
     let d = site(&[(
         "index.html",
@@ -101,7 +102,7 @@ fn page_error_is_a_violation() {
 }
 
 #[test]
-#[ignore = "RED: stage-2 `webqa check pages` does not exist yet (sitecraft demotion)"]
+#[ignore = "needs node + Playwright + chromium (NODE_PATH, PLAYWRIGHT_BROWSERS_PATH); run with --ignored"]
 fn same_origin_broken_link_is_a_violation() {
     let d = site(&[(
         "index.html",
@@ -111,7 +112,7 @@ fn same_origin_broken_link_is_a_violation() {
 }
 
 #[test]
-#[ignore = "RED: stage-2 `webqa check pages` does not exist yet (sitecraft demotion)"]
+#[ignore = "needs node + Playwright + chromium (NODE_PATH, PLAYWRIGHT_BROWSERS_PATH); run with --ignored"]
 fn same_origin_asset_http_error_is_a_violation() {
     let d = site(&[(
         "index.html",
@@ -123,7 +124,7 @@ fn same_origin_asset_http_error_is_a_violation() {
 /// Control: the same harness on a healthy site is clean, so the violation tests above fail for
 /// the injected defect and not because the check always fails. Needs node+Playwright+browser.
 #[test]
-#[ignore = "RED: stage-2 `webqa check pages` does not exist yet (sitecraft demotion)"]
+#[ignore = "needs node + Playwright + chromium (NODE_PATH, PLAYWRIGHT_BROWSERS_PATH); run with --ignored"]
 fn healthy_site_is_clean() {
     let d = site(&[("index.html", OK_INDEX)]);
     let (code, text) = run(d.path(), None);
@@ -132,7 +133,6 @@ fn healthy_site_is_clean() {
 }
 
 #[test]
-#[ignore = "RED: stage-2 `webqa check pages` does not exist yet (sitecraft demotion)"]
 fn node_that_cannot_start_is_undetermined_not_clean() {
     let d = site(&[("index.html", OK_INDEX)]);
     let (code, text) = run(d.path(), Some("/nonexistent/webqa-test-node"));
@@ -149,7 +149,6 @@ fn node_that_cannot_start_is_undetermined_not_clean() {
 }
 
 #[test]
-#[ignore = "RED: stage-2 `webqa check pages` does not exist yet (sitecraft demotion)"]
 fn unreadable_site_dir_is_undetermined_not_clean() {
     let d = tempfile::tempdir().unwrap();
     let missing = d.path().join("no-such-site");
@@ -167,7 +166,6 @@ fn unreadable_site_dir_is_undetermined_not_clean() {
 }
 
 #[test]
-#[ignore = "RED: stage-2 `webqa check pages` does not exist yet (sitecraft demotion)"]
 fn site_dir_without_any_html_page_is_undetermined_not_clean() {
     // empty set of pages must not read as "nothing wrong" (CLAUDE.md section 3)
     let d = site(&[("readme.txt", "no pages here")]);

@@ -1,3 +1,4 @@
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 //! Stage 2 (docs/DESIGN-fde-stage1-prep.md section 5, PLAN invariant 7): webqa must take over
 //! sitecraft's security completion check (secrets in build output, dangerous HTML sinks,
 //! `npm audit` high/critical).
@@ -165,7 +166,6 @@ fn assert_violation(p: &Project, what: &str, must_name: &str, secret: Option<&st
 }
 
 #[test]
-#[ignore = "RED: stage-2 `webqa check security` does not exist yet (sitecraft demotion)"]
 fn clean_project_is_clean() {
     let p = Project::clean();
     let (code, text) = p.run_clean_audit();
@@ -178,7 +178,6 @@ fn clean_project_is_clean() {
 }
 
 #[test]
-#[ignore = "RED: stage-2 `webqa check security` does not exist yet (sitecraft demotion)"]
 fn aws_access_key_in_build_is_violation_redacted() {
     let p = Project::clean();
     let key = aws_key();
@@ -187,7 +186,6 @@ fn aws_access_key_in_build_is_violation_redacted() {
 }
 
 #[test]
-#[ignore = "RED: stage-2 `webqa check security` does not exist yet (sitecraft demotion)"]
 fn inner_html_assignment_of_variable_is_violation() {
     let p = Project::clean();
     p.write(
@@ -198,7 +196,6 @@ fn inner_html_assignment_of_variable_is_violation() {
 }
 
 #[test]
-#[ignore = "RED: stage-2 `webqa check security` does not exist yet (sitecraft demotion)"]
 fn eval_is_violation() {
     let p = Project::clean();
     p.write(
@@ -209,7 +206,6 @@ fn eval_is_violation() {
 }
 
 #[test]
-#[ignore = "RED: stage-2 `webqa check security` does not exist yet (sitecraft demotion)"]
 fn audit_with_high_is_violation() {
     let p = Project::clean();
     let npm = p.npm_stub(&audit_json(1, 0), 1);
@@ -227,7 +223,6 @@ fn audit_with_high_is_violation() {
 }
 
 #[test]
-#[ignore = "RED: stage-2 `webqa check security` does not exist yet (sitecraft demotion)"]
 fn audit_with_critical_is_violation() {
     let p = Project::clean();
     let npm = p.npm_stub(&audit_json(0, 1), 1);
@@ -241,7 +236,6 @@ fn audit_with_critical_is_violation() {
 }
 
 #[test]
-#[ignore = "RED: stage-2 `webqa check security` does not exist yet (sitecraft demotion)"]
 fn audit_invalid_json_is_undetermined_not_clean() {
     let p = Project::clean();
     let npm = p.npm_stub("this is not json", 0);
@@ -259,7 +253,6 @@ fn audit_invalid_json_is_undetermined_not_clean() {
 }
 
 #[test]
-#[ignore = "RED: stage-2 `webqa check security` does not exist yet (sitecraft demotion)"]
 fn missing_npm_executable_is_undetermined_not_clean() {
     let p = Project::clean();
     let (code, text) = p.run(Path::new("/nonexistent/webqa-test-npm"));
@@ -276,7 +269,6 @@ fn missing_npm_executable_is_undetermined_not_clean() {
 }
 
 #[test]
-#[ignore = "RED: stage-2 `webqa check security` does not exist yet (sitecraft demotion)"]
 fn empty_build_dir_is_undetermined_not_clean() {
     let p = Project::clean();
     fs::remove_dir_all(p.dir.path().join("dist")).unwrap();
@@ -291,7 +283,6 @@ fn empty_build_dir_is_undetermined_not_clean() {
 }
 
 #[test]
-#[ignore = "RED: stage-2 `webqa check security` does not exist yet (sitecraft demotion)"]
 fn missing_project_dir_is_undetermined_not_clean() {
     let p = Project::clean();
     let gone = p.dir.path().join("no-such-project");

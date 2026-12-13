@@ -1,3 +1,4 @@
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 //! Stage 2 coverage guard (docs/DESIGN-fde-stage1-prep.md section 5 item 4, PLAN invariant 7).
 //!
 //! Every `#[test]` in sitecraft's `tests/check_pages*.rs` and `tests/check_security*.rs` must have

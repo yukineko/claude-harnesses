@@ -57,7 +57,7 @@ fn malformed_sha_is_exit_1() {
     let upper = fx.sha.to_uppercase();
     let out = grant(&fx, URL, REF, &upper);
     refused(&fx, &out, 1, "uppercase sha");
-    let out = grant(&fx, URL, REF, &fx.sha[..39].to_string());
+    let out = grant(&fx, URL, REF, &fx.sha[..39]);
     refused(&fx, &out, 1, "short sha");
 }
 

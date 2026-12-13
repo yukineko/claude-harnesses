@@ -6,6 +6,7 @@
 
 mod common;
 
+#[cfg(target_os = "linux")]
 use common::{code, show, Engagement};
 
 #[test]

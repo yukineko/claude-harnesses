@@ -770,6 +770,8 @@ notes = "RED 6838f89e2. Decision (AI, reversible): undetermined -> deny without 
 created_at = 1797171356
 updated_at = 1797171356
 weight = 0.0
+issue_number = 2139
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2139"
 rev = 0
 
 [task.repro]

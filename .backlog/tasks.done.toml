@@ -108949,3 +108949,76 @@ rev = "890d4088cb6eb75c7e7b38140759400febffe172"
 kind = "not-executed"
 executed = false
 note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"
+
+[[task]]
+id = "e20687f1"
+title = "session-master: cross-session messages only to/from master (member↔member relay refused)"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "p1",
+    "session-master",
+]
+touched_files = []
+status = "done"
+notes = "Receive side missing: hook prompt must block <cross-session-message from=member> delivered to a member. Send side already exists (src/relay.rs). Test: crates/session-master/tests/relay_master_only_20261213.rs on branch sm-relay (c201cb89d). Open finding: ListAgents/from= names vs registered 'session-master name' unverified."
+created_at = 1797120126
+updated_at = 1797120324
+weight = 0.0
+issue_number = 2129
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2129"
+issue_closed_at = 1797120327
+rev = 1
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p session-master --test relay_master_only_20261213"
+rev = "c201cb89dcb7a75055a7a1ff4d633a100e7b276b"
+observed_at = 1797120126
+detail = """
+exit 101: ut; finished in 0.69s
+
+   Compiling session-master v0.1.22 (/Users/yuki/src/.harness-worktrees/sm-relay/crates/session-master)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 1.16s
+     Running tests/relay_master_only_20261213.rs (target/debug/deps/relay_master_only_20261213-44bc84e85ab25075)
+error: test failed, to rerun pass `-p session-master --test relay_master_only_20261213`"""
+
+[task.closure]
+reason = "fixed"
+
+[task.closure.green]
+runner = "cargo-test"
+cmd = "cargo test -p session-master --test relay_master_only_20261213"
+exit = 0
+passed = 12
+rev = "4cda04a26acb4571953d39a0ba8f1ecccf2b2773"
+observed_at = 1797120323
+output_digest = "sha256:fe513344b423391348e5dfd352f9307a59b6f7ff3e01bc7c34bcefcc95ecb296"
+excerpt = """
+
+running 12 tests
+test a_send_member_to_member_denied_with_rule_named ... ok
+test e_receive_member_to_member_blocked ... ok
+test e_receive_plain_prompt_not_blocked ... ok
+test d_send_to_in_process_subagent_allowed ... ok
+test e_receive_master_receiving_from_member_allowed ... ok
+test e_receive_from_master_allowed ... ok
+test c_send_master_to_member_allowed ... ok
+test b_send_member_to_master_allowed ... ok
+test f_send_unknown_sender_session_is_denied ... ok
+test f_receive_unknown_sender_blocked_for_member ... ok
+test f_send_undeterminable_peer_target_is_denied ... ok
+test f_send_subagent_id_never_denied_by_undeterminable_state ... ok
+
+test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.83s
+
+    Blocking waiting for file lock on package cache
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.31s
+     Running tests/relay_master_only_20261213.rs (target/debug/deps/relay_master_only_20261213-18c06196cf0e41af)
+"""
+
+[task.closure.red]
+rev = "c201cb89dcb7a75055a7a1ff4d633a100e7b276b"
+kind = "not-executed"
+executed = false
+note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"

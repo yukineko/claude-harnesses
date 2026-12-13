@@ -19,8 +19,10 @@
 //! `harness_core::gate::run::run_guarded`. A stdout write failure exits 2
 //! (block) rather than 0.
 //!
-//! Not in this piece: waiting on a human ratification (piece 2). An owned,
-//! unratified target is "not done" here like in `fde report`.
+//! Pieces 2 and 3 (D-2): a human-only unratified target (or an unreadable
+//! `target.toml`) and an explicit user stop in the transcript allow with a
+//! `systemMessage` ([`Outcome::Notice`]); a delegated-ratify unratified target
+//! is still "not done" like in `fde report`.
 
 use std::io::{IsTerminal, Read, Write};
 use std::path::Path;
@@ -28,13 +30,17 @@ use std::path::Path;
 use harness_core::verdict::{Determination, Verdict};
 use serde_json::{json, Value};
 
-use crate::{evidence, owner, ratify, target};
+use crate::{delegate, evidence, owner, ratify, stop_intent, target};
 
 /// What the hook decided, as a pure value (testable without a process).
 #[derive(Debug, PartialEq, Eq)]
 pub enum Outcome {
     /// Allow silently.
     Allow,
+    /// Allow, but say why on stdout as a `systemMessage` (never silent):
+    /// waiting on a human ratification, an unreadable `target.toml`, or an
+    /// explicit user stop.
+    Notice(String),
     /// Block: a determined incomplete target.
     Block(String),
     /// Block unless `stop_hook_active`: could not determine.
@@ -49,7 +55,10 @@ fn id_lines(text: &str) -> Vec<&str> {
 }
 
 /// Judge the owned targets of `session` under `state_dir`.
-pub fn evaluate(state_dir: &Path, session: Option<&str>) -> Outcome {
+///
+/// `user_stop` is the explicit-stop signal read from the transcript (piece 3):
+/// it turns blocks into a notice, but only for the stop itself.
+pub fn evaluate(state_dir: &Path, session: Option<&str>, user_stop: bool) -> Outcome {
     let session = match session {
         Some(s) if !s.trim().is_empty() => s,
         _ => {
@@ -70,6 +79,7 @@ pub fn evaluate(state_dir: &Path, session: Option<&str>) -> Outcome {
     };
     let mut blocks: Vec<String> = Vec::new();
     let mut undetermined: Vec<String> = Vec::new();
+    let mut notes: Vec<String> = Vec::new();
     for t in &targets {
         match owner::read(state_dir, &t.state_key) {
             owner::Owner::Unowned => continue,
@@ -82,6 +92,45 @@ pub fn evaluate(state_dir: &Path, session: Option<&str>) -> Outcome {
             }
             owner::Owner::Owned(rec) if rec.owner != session => continue,
             owner::Owner::Owned(_) => {}
+        }
+        // Piece 2: human-only ratification (or an unreadable target.toml,
+        // which fde resolves to human-only) cannot be completed by this
+        // session, so blocking would deadlock; say so instead.
+        let cfg = delegate::read_config(state_dir, &t.state_key);
+        let unreadable = match &cfg {
+            delegate::ConfigRead::Undetermined(why) => Some(why.clone()),
+            _ => None,
+        };
+        match ratify::status(t, state_dir) {
+            Determination::Known(ratify::Status::Unratified { .. }) => {
+                if let Some(why) = unreadable {
+                    notes.push(format!(
+                        "target {}: not ratified, and its target.toml is unreadable ({why}); \
+                         fde treats that as human-only ratification, so this stop waits for a human",
+                        t.root.display()
+                    ));
+                    continue;
+                }
+                if cfg == delegate::ConfigRead::Set(delegate::RatifyMode::Human) {
+                    notes.push(format!(
+                        "target {}: waits for a human ratification (ratify = \"human\"); \
+                         this session cannot ratify it",
+                        t.root.display()
+                    ));
+                    continue;
+                }
+            }
+            Determination::Known(ratify::Status::Ratified { .. }) => {
+                if let Some(why) = unreadable {
+                    notes.push(format!(
+                        "target {}: its target.toml is unreadable ({why}), so evidence cannot run \
+                         and this session cannot make progress; a human must fix target.toml",
+                        t.root.display()
+                    ));
+                    continue;
+                }
+            }
+            Determination::Undetermined(_) => {}
         }
         match evidence::report(t, state_dir) {
             Determination::Known(rep) => match &rep.verdict {
@@ -110,6 +159,16 @@ pub fn evaluate(state_dir: &Path, session: Option<&str>) -> Outcome {
             )),
         }
     }
+    if user_stop && (!blocks.is_empty() || !undetermined.is_empty()) {
+        let mut all = notes;
+        all.extend(blocks);
+        all.extend(undetermined);
+        return Outcome::Notice(format!(
+            "fde stop-gate: the user explicitly asked to stop, so this stop is allowed \
+             although an owned target is not confirmed complete.\n{}",
+            all.join("\n")
+        ));
+    }
     if !blocks.is_empty() {
         let mut all = blocks;
         all.extend(undetermined);
@@ -124,6 +183,12 @@ pub fn evaluate(state_dir: &Path, session: Option<&str>) -> Outcome {
             undetermined.join("\n")
         ));
     }
+    if !notes.is_empty() {
+        return Outcome::Notice(format!(
+            "fde stop-gate: allowed this stop; an owned target needs a human.\n{}",
+            notes.join("\n")
+        ));
+    }
     Outcome::Allow
 }
 
@@ -131,6 +196,7 @@ pub fn evaluate(state_dir: &Path, session: Option<&str>) -> Outcome {
 pub fn render(outcome: &Outcome, stop_hook_active: bool) -> Option<Value> {
     match outcome {
         Outcome::Allow => None,
+        Outcome::Notice(m) => Some(json!({"systemMessage": m})),
         Outcome::Block(r) => Some(json!({"decision": "block", "reason": r})),
         Outcome::Undetermined(r) if !stop_hook_active => {
             Some(json!({"decision": "block", "reason": r}))
@@ -168,12 +234,18 @@ pub fn run() -> ! {
         .and_then(|v| v.get("session_id"))
         .and_then(Value::as_str)
         .map(str::to_owned);
+    // Piece 3: a missing/unreadable transcript is "no stop intent" (restrictive).
+    let user_stop = payload
+        .as_ref()
+        .and_then(|v| v.get("transcript_path"))
+        .and_then(Value::as_str)
+        .is_some_and(stop_intent::user_requested_stop);
     harness_core::gate::run::run_guarded("fde", interactive, active, move || {
         let outcome = if payload.is_none() {
             Outcome::Undetermined("the Stop payload on stdin is not valid JSON".to_owned())
         } else {
             match target::state_dir() {
-                Determination::Known(dir) => evaluate(&dir, session.as_deref()),
+                Determination::Known(dir) => evaluate(&dir, session.as_deref(), user_stop),
                 Determination::Undetermined(why) => Outcome::Undetermined(format!(
                     "cannot resolve the fde state directory: {}",
                     why.as_str()

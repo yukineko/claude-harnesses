@@ -943,6 +943,8 @@ notes = "push-review-1d7fa5ca2 W2. Cosmetic but misleading audit (notice + waive
 created_at = 1797184663
 updated_at = 1797184663
 weight = 0.0
+issue_number = 2145
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2145"
 rev = 0
 
 [task.repro]

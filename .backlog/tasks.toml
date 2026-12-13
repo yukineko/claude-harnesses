@@ -801,6 +801,8 @@ notes = "drain.rs:46 DEFAULT_ROLLOUT runs the bare script and ignores the item's
 created_at = 1797136574
 updated_at = 1797136574
 weight = 0.0
+issue_number = 2135
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2135"
 rev = 0
 
 [task.repro]

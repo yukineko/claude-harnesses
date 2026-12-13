@@ -78,9 +78,25 @@ fn a1_pending_blocks_on_reentry_too() {
     env.pending(2);
     env.run(false).assert_block();
     // The first block marked the tasks fresh `running` (a silent allow on its
-    // own); re-establish pending work so re-entry sees a determined block.
-    env.pending(2);
+    // own); re-establish pending work so re-entry sees a determined block. A
+    // DIFFERENT pending set (3, not 2) is a new finding: the repeat ledger
+    // (user ruling 2026-09-18) waives only an identical second block, which
+    // backlog_20261214_p_condukt_repeat_waiver.rs pins.
+    env.pending(3);
     env.run(true).assert_block();
+}
+
+/// Clear the repeat ledger so each Stop below is judged as a first
+/// occurrence. This test pins the no-progress state machine, not the
+/// repeat waiver (pinned in backlog_20261214_p_condukt_repeat_waiver.rs);
+/// autoflow's own tests isolate the ledger the same way (hook_contract.rs:7-10).
+fn clear_repeat_ledger(env: &Env) {
+    let dir = env.home().join(".claude").join("harness-state");
+    match fs::remove_dir_all(&dir) {
+        Ok(()) => {}
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+        Err(e) => panic!("cannot clear repeat ledger {}: {e}", dir.display()),
+    }
 }
 
 #[test]
@@ -174,6 +190,7 @@ fn a1_third_consecutive_no_progress_stop_escalates_visibly() {
     env.write_continuing(Some(2), 0);
     for n in 1..=2 {
         env.pending(2);
+        clear_repeat_ledger(&env);
         let o = env.run(false);
         o.assert_block();
         assert!(
@@ -184,6 +201,7 @@ fn a1_third_consecutive_no_progress_stop_escalates_visibly() {
         assert!(o.reason().contains("/condukt"), "{}", o.dbg());
     }
     env.pending(2);
+    clear_repeat_ledger(&env);
     let o = env.run(false);
     o.assert_block();
     assert!(

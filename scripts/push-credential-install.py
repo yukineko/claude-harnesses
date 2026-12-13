@@ -223,10 +223,17 @@ def check_resolver(res):
     with open(src, "rb") as a, open(res, "rb") as b:
         if a.read() != b.read():
             raise Undetermined("the installed resolver %s differs from %s" % (res, src))
-    # Same resolution as the resolver does at run time (home: see main()).
+    # Same resolution as the resolver does at run time: git runs it with the
+    # account-database home, so $HOME must agree with it or this check would
+    # judge a binary git never execs.
     mod = load_resolver(res)
     try:
-        fde = mod.resolve(os.path.expanduser("~"))
+        home = mod.account_home()
+        if os.path.realpath(os.path.expanduser("~")) != os.path.realpath(home):
+            raise Undetermined("$HOME (%s) differs from the account home (%s) the resolver "
+                               "uses; run the check with HOME set to the account home"
+                               % (os.path.expanduser("~"), home))
+        fde = mod.resolve(home)
     except mod.ResolveError as e:
         raise Undetermined("the resolver cannot resolve fde: %s" % e)
     scan_builds(fde)

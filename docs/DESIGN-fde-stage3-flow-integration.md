@@ -55,6 +55,8 @@ fde の evidence ledger を唯一の正本にする（PLAN:34）。tdd は fde �
 | 15 | autoflow を削除 | 5,6,7 rollout 後 | M | |
 
 ## 判断（D-n）
+移植の逸脱（移植しない・挙動を変える）は、受け入れる前に docs/rulings*.md と元のテストで裁定との衝突を確かめる。2026-12-14 に repeat waiver（裁定 2026-09-18）を落として push review で差し戻された（P5-W）。
+
 - D-1 統合 Stop gate。各述語の判定不能時の扱いは現行のまま（F2・A4 はユーザー裁定由来なので変えない）。P-report は §3。
 - D-2 P-report が stop を通すのは report=0・人間の批准待ち・明示停止・condukt circuit trip のときだけ。批准待ちで block すると
   デッドロックか批准ゲートの回避を誘う。暴走は stuckguard / budgetguard が抑える。

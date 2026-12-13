@@ -2,7 +2,7 @@
 name: loop
 description: **ユーザーが `/fde:loop` と明示的に起動したときだけ走る**（こちらから自分で提案しない）。backlog のキューから課題を claim し、課題ごとに仕様を起こして `fde intake` で登録し、fde の流れ（委任批准 → RED → fix → GREEN → `fde report` 0）で解決して `fde intake done` で閉じる。キューが空になる・指定課題が解決するまで、止まらずに回したいときに使うこと。
 argument-hint: "[任意: 直接の課題文。省略時は backlog のキューが空になるまで回す]"
-allowed-tools: Task, AskUserQuestion, Monitor, TaskStop, Bash(backlog:*), Bash(fde:*), Bash(condukt:*), Bash(overwatch:*), Bash(jq:*), Bash(printf:*), Bash(git:*), Read, Write
+allowed-tools: Task, AskUserQuestion, Monitor, TaskStop, Bash(backlog:*), Bash(budgetguard:*), Bash(fde:*), Bash(condukt:*), Bash(overwatch:*), Bash(jq:*), Bash(printf:*), Bash(git:*), Read, Write
 ---
 
 `/fde:loop` は、旧 `/flow` のループを fde の流れへ載せ替えた、自己完結したループである。
@@ -24,10 +24,23 @@ target ごとの細部（把握・批准・RED・fix・報告・完了後・複�
 
 ## Step 0 — 引数
 
-- 引数が課題文なら、その 1 課題が解決する（`fde report` 0 かつ `fde intake done` 済み）まで進める。
+- 引数が課題文なら、その 1 課題が解決して検証を通る（`fde report` 0 かつ `fde intake done` 済み）まで進める。
   ピックは飛ばし、Step 0.5・Step 2・Step 2.5 は必ず行う。
+  検証に失敗したら failure_context を添えて再実行し、解決するまで同じ課題を続ける（検証を通るまで別の課題へ移らない）。
+  途中で見つけた別の問題は再現テスト（RED）を書いて `backlog add --repro-test "<cmd>"` で起票し、元の課題に戻る。
 - 引数が無い、または「backlog を消化せよ」のようにキュー消化を指すなら、Step 1 以降の通常ループで
   pending が空になるまで回す。
+
+## 止まらないこと — 問題解決が終わるまで進める
+
+停止するかどうかは Step 3-5 の出口と `fde stop-gate` が決める。次のものは停止理由ではない（ループは止めない）。
+
+- 予算（budgetguard）は停止理由ではない。バッチ幅を N=1 に絞るだけで続ける（3-1）。
+- compaction（context の圧縮）は停止理由ではない。circuit check は `--no-compaction-axis` で呼ぶ。
+- 人間の判断待ちは停止理由ではない。自律モードでは Step 0.5 の `--resolve` が auto / deny / reject / cancel のどれかに必ず解決する。
+
+worker の blocked は停止理由ではない。spec-gap の divert、pivot 兆候、merge conflict、測れない決定（未測定）も、どれもループを止めない。
+その item は理由付きで `backlog fail` に残し、ループは次へ進む（解決できなければ failure_context を添えて 1 度だけ再投入してよい）。
 
 ## Step 0.5 — 自律判定
 
@@ -93,7 +106,7 @@ esac
 
 ## Step 1 — 状態の確認
 
-`backlog sync --apply` を実行し、GitHub issues と照合する（失敗しても続ける）。
+状態の確認は Step 3 の 3-1 で、サイクルごとに `backlog sync --apply` を実行して行う。ここでは何も実行しない。
 
 ## Step 2 — driver 登録
 
@@ -130,12 +143,24 @@ Monitor: command = ${CLAUDE_PLUGIN_ROOT}/bin/flow-watch --session "$CLAUDE_CODE_
 
 ### 3-1. ピック
 
+各サイクルの先頭で、まず `backlog sync --apply` で GitHub issues と照合し、その後にピックする。
+
 ```bash
+backlog sync --apply --project "$PWD"   # 失敗しても続ける（報告して照合なしで進む）
 backlog next --claim --project "$PWD"
 ```
 
 - pending のピックは常にこの `backlog next --claim` で行う（`backlog list` でピックしない）。
-- 空なら Step 4 へ。
+- mirror が無効な project では sync は何もしない。失敗は停止理由ではない。
+- 空なら Step 4 へ。`backlog next` の予期しないエラーは「空」と読まない。報告して次のサイクルで取り直す。
+
+予算（budgetguard）は情報であって停止理由ではない。ピックの前に `budgetguard check` を見る。
+exit 0 は予算内、exit 1 は予算超過、exit 2 は判定不能で、予算逼迫・予算超過・判定不能・`budgetguard` 不在・起動失敗のときは予算内とは読まない。
+バッチ幅を N=1 に絞るだけでループは続ける。予算の状態は最終報告に逐語で書く。
+
+```bash
+budgetguard check   # stdout は JSON 1 行。exit 0 = 予算内 / exit 1 = 予算超過 / exit 2 = 判定不能
+```
 
 ### 3-2. 仕様を起こして登録する（D-3）
 

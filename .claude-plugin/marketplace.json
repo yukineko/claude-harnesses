@@ -957,7 +957,7 @@
     {
       "name": "fde",
       "description": "Forward Deployed Engineer harness: resolves a target repo, keeps a ratified spec per target outside it, denies edits to unratified registered targets, and records a red/green evidence ledger. Implemented: resolve, begin, ratify, status, gate, evidence red/green/pass/verify and report.",
-      "version": "0.1.199",
+      "version": "0.1.207",
       "category": "quality",
       "keywords": [
         "hooks",
@@ -1197,7 +1197,7 @@
     {
       "name": "answerlang",
       "description": "Keeps answers and conclusions in the user's language: injects the target language and blocks a Stop whose final answer, or an AskUserQuestion whose questions, are in another script.",
-      "version": "0.1.10",
+      "version": "0.1.11",
       "category": "quality",
       "keywords": [
         "hooks",
@@ -1268,7 +1268,7 @@
     {
       "name": "askroute",
       "description": "Blocks a Stop whose final answer leaves a question or decision request for the user in prose instead of calling AskUserQuestion.",
-      "version": "0.1.9",
+      "version": "0.1.10",
       "category": "quality",
       "keywords": [
         "hooks",

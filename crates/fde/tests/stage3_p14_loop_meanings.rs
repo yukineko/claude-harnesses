@@ -4,6 +4,7 @@
 //! where it fits; written against the fde loop's own structure.
 //!
 //! Nothing here pins P-condukt's repeat-stop behaviour in either direction.
+#![allow(clippy::panic)]
 
 use std::fs;
 use std::path::PathBuf;

@@ -55,7 +55,12 @@ fn control_a_different_condukt_finding_is_not_waived() {
     ]));
     let o = env.run(false);
     o.assert_block();
-    assert_ne!(o.reason(), first, "precondition: findings differ\n{}", o.dbg());
+    assert_ne!(
+        o.reason(),
+        first,
+        "precondition: findings differ\n{}",
+        o.dbg()
+    );
 }
 
 #[test]

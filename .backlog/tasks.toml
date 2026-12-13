@@ -788,3 +788,28 @@ exit 101: ing fde v0.1.157 (/Users/yuki/src/.harness-worktrees/fde-p2/crates/fde
     Finished `test` profile [unoptimized + debuginfo] target(s) in 2.41s
      Running tests/backlog_20261213_pushgrant_gate_harmless_mention.rs (target/debug/deps/backlog_20261213_pushgrant_gate_harmless_mention-28831f7b6ebb4a48)
 error: test failed, to rerun pass `-p fde --test backlog_20261213_pushgrant_gate_harmless_mention`"""
+
+[[task]]
+id = "e7c4cd4b"
+title = "session-master gate denies git reset in a non-main linked worktree (false positive, queues junk item)"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = ["p2"]
+touched_files = []
+status = "pending"
+notes = "Observed q17: cwd=main tree, command 'cd /Users/yuki/src/.harness-worktrees/sm-drain; git reset --soft HEAD~1; git status --short' denied: HEAD を動かす git 操作と同じ program 内に成否の確定しない cd がある. Plain reset with cwd inside the linked worktree on a feature branch is already allowed (tests pass). Contract: reset/pull in a linked worktree on a non-default branch allowed for member; main tree or branch main denied; undeterminable denied. Not fixed here."
+created_at = 1797136936
+updated_at = 1797136936
+weight = 0.0
+rev = 0
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p session-master --test backlog_20261213_sm_reset_worktree_fp cd_into_linked_worktree_then_reset_from_main_cwd_is_allowed_for_member"
+rev = "0f105755a74d7411ed8e8d563cb07d242889cc66"
+observed_at = 1797136936
+detail = """
+exit 101:  session-master v0.1.28 (/Users/yuki/src/.harness-worktrees/sm-resetfp/crates/session-master)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 1.06s
+     Running tests/backlog_20261213_sm_reset_worktree_fp.rs (target/debug/deps/backlog_20261213_sm_reset_worktree_fp-54e789a2207794a3)
+error: test failed, to rerun pass `-p session-master --test backlog_20261213_sm_reset_worktree_fp`"""

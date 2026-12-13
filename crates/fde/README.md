@@ -125,3 +125,5 @@ is >= the required one (default: the CLI's own), else exits 2 with `fde: gate-ve
 (marker missing/corrupt/non-semver counts as skew; the message says to run in a new session).
 `fde ratify --delegated` runs the same check first and ratifies nothing on skew. Not done: verifying
 the deployed plugin files themselves.
+
+- `flow-watch` is shipped at `${CLAUDE_PLUGIN_ROOT}/bin/flow-watch` of fde; the flow copy remains until /flow becomes a shim.

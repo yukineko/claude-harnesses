@@ -431,3 +431,4 @@ classify は state を書くので、批准前は gate が拒否する。
 - target の所有者は `owner.json`。`fde deliver` / `fde forget` は所有者か session-master のみ。`owner.json` の無い登録は unowned (legacy registration) で従来どおり。
 - 所有者を替えるときは `fde run handover --to SESSION`(人間の承認なら `--by-ask`、質問に `[fde-handover <state_key> <session>]`、選択肢 `引き継ぐ`)。
 - CMD の同時実行はセッション横断バリア(`cmd-runs`)で直列になる。push は session-master の master だけ。
+- `flow-watch` は fde の `${CLAUDE_PLUGIN_ROOT}/bin/flow-watch` で配布される。flow 側のコピーは /flow が shim になるまで残る。

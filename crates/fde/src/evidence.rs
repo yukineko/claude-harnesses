@@ -275,6 +275,9 @@ struct Record {
     /// rows, or a caller that did not say): unknown, never "same" or "different".
     #[serde(default, skip_serializing_if = "Option::is_none")]
     author: Option<String>,
+    /// tdd task whose oracle confirmed this GREEN (`--tdd-task`); `None` otherwise.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    tdd_task: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
@@ -1203,6 +1206,7 @@ pub fn record(
     target: &ResolvedTarget,
     state_dir: &Path,
     author: Option<&str>,
+    tdd_task: Option<&str>,
 ) -> Verdict {
     // An empty/whitespace author cannot be compared: undeterminable, refused
     // before anything runs or is recorded.
@@ -1424,6 +1428,9 @@ pub fn record(
             kind.label()
         ));
     }
+    if let Some(v) = tdd_oracle::gate(kind, tdd_task, &target.root, req) {
+        return v;
+    }
 
     // The spec may have changed while the command ran.
     match ratify::observe(target, state_dir) {
@@ -1484,6 +1491,7 @@ pub fn record(
             ratified_head: Some(ratified_head),
             confinement: Some(confinement.as_str().to_owned()),
             author: author.map(|a| a.trim().to_owned()),
+            tdd_task: tdd_oracle::row(kind, tdd_task),
         });
         match state::write_json_atomic(&path, &ledger) {
             Determination::Known(()) => {
@@ -1607,6 +1615,7 @@ pub fn verify(target: &ResolvedTarget, state_dir: &Path) -> Verdict {
 }
 
 mod ledger_read;
+mod tdd_oracle;
 mod witness;
 use ledger_read::{read_ledger, read_ledger_judging};
 pub use witness::red_witness;
@@ -1719,7 +1728,7 @@ mod confine_tests {
             fs::read(ledger_path(&self.target, &self.state)).ok()
         }
         fn red(&self, cmd: &str) -> Verdict {
-            record(Kind::Red, "R1", cmd, &self.target, &self.state, None)
+            record(Kind::Red, "R1", cmd, &self.target, &self.state, None, None)
         }
     }
 

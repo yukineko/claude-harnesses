@@ -48,7 +48,7 @@ fde の evidence ledger を唯一の正本にする（PLAN:34）。tdd は fde �
 | 8 | `fde intake`（backlog claim → begin） | 1 | M | 実装済み |
 | 9 | `fde intake done`（report 0 のときだけ backlog done） | 8 | S | 実装済み |
 | 10 | D1: 証跡に author、red と green の author 同一を拒否 | — | M | 済 |
-| 11 | D1: `--tdd-task` で tdd oracle を参照記録 | 10 | S | |
+| 11 | D1: `--tdd-task` で tdd oracle を参照記録 | 10 | S | 実装済み（fde 0.1.183、`crates/fde/src/evidence/tdd_oracle.rs`） |
 | 12 | flow-watch を fde へ移動 | — | S | 済 |
 | 13 | `/fde:loop` skill | 4,8,9 | M | |
 | 14 | `/flow` を shim に、flow の Stop hook を外す | 4,13 rollout 後 | S | |

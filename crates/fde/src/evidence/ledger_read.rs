@@ -62,6 +62,7 @@ fn salvage_ledger(path: &Path, un: &mut Vec<Unreadable>) -> Option<Ledger> {
                     ratified_head: None,
                     confinement: None,
                     author: None,
+                    tdd_task: None,
                 });
             }
         }

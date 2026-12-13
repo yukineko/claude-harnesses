@@ -713,7 +713,19 @@ const ASK_ALLOWLIST: &[(&str, usize)] = &[
     // 15 -> 14: re-counted 2026-12-12 with count_asks. Remaining lines: HDR (L5), prose/fallback
     // mentions, the lock gate (L179), the non-autonomous pivot ask (L591). The removed line was
     // NOT individually identified (flow 2026-11-21 circuit-breaker-only ruling).
-    ("flow/skills/flow/SKILL.md", 14),
+    // flow: 14 -> 0 (stage-3 piece 14, re-audited 2026-12-14): crates/flow/skills/flow/SKILL.md
+    // is a 20-line shim naming no AskUserQuestion; the loop moved to fde/skills/loop.
+    // fde loop (/fde:loop): 0 -> 7, audited 2026-12-14 with count_asks (lines containing the
+    // tool name), per line of crates/fde/skills/loop/SKILL.md:
+    //   L5   HDR      `allowed-tools:` declares the tool, not a prompt.
+    //   L47  PROSE    Step 0.5 intro: asks are resolved by `--resolve` under autonomy.
+    //   L60  FALLBACK non-autonomous (autonomy-check exit 1): ask at every gate.
+    //   L74  FALLBACK shell comment: escalate (exit 2) is returned only when non-autonomous.
+    //   L75  FALLBACK shell comment: undetermined -> reject when autonomous, ask only when not.
+    //   L88  FALLBACK states AskUserQuestion is allowed ONLY as the non-autonomous fallback.
+    //   L183 GATE     human ratify for `ratify = "human"` targets only (human-only gate).
+    // 1 HDR + 1 PROSE + 4 FALLBACK + 1 GATE = 7; no line tells the model to Ask in autonomous mode.
+    ("fde/skills/loop/SKILL.md", 7),
     ("hypothesis/skills/add/SKILL.md", 1),
     // ce76ce72: five per-command HOTL gates consolidated into one prohibition
     // covering the same five commands (pause/resume/reassign/reap/end).
@@ -837,7 +849,7 @@ fn invariant_prose_anchors_are_present() {
     // (i) The three self-driving loop skills all branch on the SAME switch.
     for rel in [
         "condukt/skills/condukt/SKILL.md",
-        "flow/skills/flow/SKILL.md",
+        "fde/skills/loop/SKILL.md",
         "scout/skills/scout/SKILL.md",
     ] {
         let md = read(rel);
@@ -847,30 +859,29 @@ fn invariant_prose_anchors_are_present() {
         );
     }
 
-    // (ii) flow states the 2026-11-21 stop ruling (user ruling 2026-12-12 rewrote
-    // this anchor): under autonomy ONLY the circuit breaker stops; worker blocked
-    // and pivot never stop (re-inject; unresolved -> `backlog fail` with a reason
-    // and move on).
-    let flow = read("flow/skills/flow/SKILL.md");
+    // (ii) The loop (stage-3 piece 14 moved it from /flow to /fde:loop; the flow SKILL
+    // is a shim now) states the stop ruling: the stop is decided by `fde stop-gate`
+    // and the circuit trip, never by the LLM; worker blocked and pivot never stop
+    // (re-inject once; unresolved -> `backlog fail` with a reason and move on).
+    let flow = read("fde/skills/loop/SKILL.md");
     assert!(
-        flow.contains("唯一の停止理由は、決定論の循環ブレーカー `condukt circuit check`"),
-        "flow SKILL must state the circuit breaker is the ONLY stop reason"
+        flow.contains("停止は LLM の判断ではなく、Stop hook の `fde stop-gate` が決める")
+            && flow.contains("condukt の circuit の trip"),
+        "fde loop SKILL must state stop-gate / circuit trip decide the stop, not the LLM"
     );
     assert!(
         flow.contains(
-            "worker の blocked・spec-gap の divert・pivot 兆候・merge conflict・測れない決定・charter の彫り直しは、どれもループを止めない"
+            "worker の blocked は停止理由ではない。spec-gap の divert、pivot 兆候、merge conflict、測れない決定（未測定）も、どれもループを止めない。"
         ),
-        "flow SKILL must state worker blocked / pivot never stop the loop"
+        "fde loop SKILL must state worker blocked / pivot never stop the loop"
     );
     assert!(
-        flow.contains("worker の blocked、spec-gap の divert、pivot 兆候、merge conflict、測れない決定、charter の彫り直しが終わらないこと。どれも止めない"),
-        "flow SKILL stop-conditions section must repeat that blocked/pivot do not stop"
+        flow.contains("人間の判断待ちは停止理由ではない。自律モードでは Step 0.5 の `--resolve`"),
+        "fde loop SKILL must state human-wait is not a stop reason under autonomy"
     );
     assert!(
-        flow.lines().any(|l| l.contains("worker が blocked")
-            && l.contains("再投入")
-            && l.contains("`backlog fail` に理由付きで残し次へ")),
-        "flow SKILL worker-blocked row must re-inject, then `backlog fail` with a reason and move on"
+        flow.contains("`backlog fail` に残し、ループは次へ進む") && flow.contains("再投入"),
+        "fde loop SKILL worker-blocked rule must re-inject, then `backlog fail` with a reason and move on"
     );
     // The deploy/push GATED approval MOVED from a residual stop to a pre-granted
     // permission (2026-08-07). flow must still name it — silently dropping the
@@ -879,19 +890,19 @@ fn invariant_prose_anchors_are_present() {
     // carries it, so the prose cannot drift back into claiming a prompt that no
     // longer fires.
     assert!(
-        flow.contains("GATED") && flow.contains("deploy/push"),
-        "flow SKILL must still name the deploy/push GATED gate"
+        flow.contains("GATED な push の承認"),
+        "fde loop SKILL must still name the GATED push approval"
     );
     assert!(
         flow.contains("--approval"),
-        "flow SKILL must document the `--approval` permission framing that \
+        "fde loop SKILL must document the `--approval` permission framing that \
          replaced the deploy/push GATED prompt"
     );
     // The one thing the standing grant does NOT cover must be stated where a
     // reader of the skill will see it.
     assert!(
-        flow.contains("block") && flow.contains("常設許諾"),
-        "flow SKILL must state that the standing grant does not relax `block`"
+        flow.contains("block") && flow.contains("破壊は絶対に緩まない"),
+        "fde loop SKILL must state that `--approval` does not relax `block`"
     );
 
     // (iii) condukt keeps the worker-blocked escalation AND the GATED carve-out.

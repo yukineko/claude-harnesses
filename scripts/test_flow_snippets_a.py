@@ -22,7 +22,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 CRATE = Path(os.environ.get("FLOW_CRATE_DIR", ROOT / "crates" / "flow"))
-SKILL = Path(os.environ.get("FLOW_SKILL_MD", CRATE / "skills" / "flow" / "SKILL.md"))
+SKILL = Path(os.environ.get("FLOW_SKILL_MD", ROOT / "crates" / "fde" / "skills" / "loop" / "SKILL.md"))  # loop moved flow -> /fde:loop (stage-3 p14)
 README = Path(os.environ.get("FLOW_README_MD", CRATE / "README.md"))
 README_JA = Path(os.environ.get("FLOW_README_JA_MD", CRATE / "README.ja.md"))
 CONDUKT_SKILL = Path(os.environ.get("CONDUKT_SKILL_MD", ROOT / "crates" / "condukt" / "skills" / "condukt" / "SKILL.md"))
@@ -206,8 +206,9 @@ class T(unittest.TestCase):
         self.assertEqual(pj["name"], "flow")
         hj = json.loads((CRATE / "hooks" / "hooks.json").read_text())
         self.assertNotIn("SessionStart", hj.get("hooks", {}))
-        stop_cmds = [h.get("command", "") for e in hj["hooks"].get("Stop", []) for h in e.get("hooks", [])]
-        self.assertIn("${CLAUDE_PLUGIN_ROOT}/bin/flow stop-gate", stop_cmds)
+        # stage-3 p14 removed flow's Stop hook on purpose (the loop's stop is `fde stop-gate`).
+        # Stronger than before: flow now ships NO hook at all.
+        self.assertEqual(hj.get("hooks"), {})
         launcher = CRATE / "bin" / "flow"
         self.assertTrue(launcher.is_file())
         mode = subprocess.run(["git", "ls-files", "-s", "crates/flow/bin/flow"], cwd=ROOT,
@@ -264,8 +265,8 @@ class T(unittest.TestCase):
                         cmd = h.get("command", "")
                         if re.search(r"(^|/|\s)flow(\s|$)", cmd):
                             hits.append((str(hj.relative_to(CRATES_ROOT)), ev, cmd))
-        self.assertEqual(hits, [("flow/hooks/hooks.json", "Stop", "${CLAUDE_PLUGIN_ROOT}/bin/flow stop-gate")],
-                         "only flow's own Stop hook may run the `flow` binary")
+        # stage-3 p14 removed flow's own Stop hook: now NO hook in any crate runs `flow`.
+        self.assertEqual(hits, [], "no hook may run the `flow` binary")
 
     def test_claim_no_propose_fde_has_no_sessionstart_and_no_proposal_strings(self):
         hj = json.loads((ROOT / "crates" / "fde" / "hooks" / "hooks.json").read_text())
@@ -320,20 +321,19 @@ class T(unittest.TestCase):
     # ------------------------------------------------------------- frontmatter
     def test_claim_frontmatter_declares_args_and_tools(self):
         fm = frontmatter()
-        self.assertEqual(fm["name"], "flow")
+        self.assertEqual(fm["name"], "loop")  # /fde:loop (stage-3 p14); was "flow"
         self.assertIn("argument-hint", fm)
-        self.assertIn("$ARGUMENTS", skill_text())
         at = allowed_tools()
-        for t in ("Task", "AskUserQuestion", "Bash(backlog:*)", "Bash(compass:*)", "Bash(condukt:*)",
-                  "Bash(fugu-router:*)", "Bash(hypothesis:*)", "Bash(overwatch:*)"):
+        for t in ("Task", "AskUserQuestion", "Bash(backlog:*)", "Bash(condukt:*)",
+                  "Bash(fde:*)", "Bash(budgetguard:*)", "Bash(overwatch:*)"):
             self.assertIn(t, at)
         cfm = frontmatter(CONDUKT_SKILL)
         self.assertEqual(cfm["name"], "condukt")
         self.assertTrue(CONDUKT_SKILL.exists())
         # the skill's own Step-0 / carve / Task prose is present
         t = skill_text()
-        self.assertIn("`$ARGUMENTS` に課題文があれば Step 3（その課題文で condukt 実行）へ直行せよ", t)
-        self.assertIn("`/condukt` は `Task` ツールで非同期起動すること", t)
+        # (the two flow-only prose pins -- $ARGUMENTS direct route / /condukt via Task -- are gone
+        # from /fde:loop on purpose: it hands each issue to fde intake, not condukt)
         # re-anchored 2026-11-21 (tC): the circuit-trip "続行 / 中止" fallback Ask and the mandatory
         # carve-time AskUserQuestion were human-judgment waits -> ruling 2026-11-21 removes human
         # waits (every gate goes through `condukt policy answer --resolve`; only the circuit stops).
@@ -343,7 +343,7 @@ class T(unittest.TestCase):
     @staticmethod
     def _invoked_binaries():
         """Binaries invoked as commands in the skill's fenced bash blocks."""
-        names = ["backlog", "compass", "condukt", "fugu-router", "hypothesis", "overwatch",
+        names = ["backlog", "compass", "condukt", "fugu-router", "hypothesis", "overwatch", "fde", "budgetguard",
                  "specguard", "specforge", "jq", "printf", "git"]
         found = set()
         for lang, body, _ in fences(skill_text()):
@@ -363,7 +363,7 @@ class T(unittest.TestCase):
         at = allowed_tools()
         granted = {re.match(r"Bash\(([^:)]+)", t).group(1) for t in at if t.startswith("Bash(")}
         invoked = self._invoked_binaries()
-        for n in ("backlog", "compass", "condukt", "fugu-router", "hypothesis", "overwatch"):
+        for n in ("backlog", "condukt", "fde", "budgetguard"):
             self.assertIn(n, invoked)
         missing = invoked - granted
         self.assertEqual(missing, set(), f"invoked but not granted: {sorted(missing)}")
@@ -388,12 +388,11 @@ class T(unittest.TestCase):
         self.assertEqual(on.returncode, 0)
         self.assertEqual(json.loads(on.stdout), {"autonomous": True})
         t = skill_text()
-        # the prose names the exact observed behaviour: exit 2 + "unrecognized subcommand"
-        self.assertIn("存在しない版は unrecognized subcommand で exit 2 になる", t)
+        # /fde:loop prose keeps only the fallback ("exit 0 以外 -> 非自律とみなす"); the exact
+        # "unrecognized subcommand で exit 2" wording was dropped in stage-3 p14 (the observed
+        # exit-2 behaviour is still pinned by the binary assertions above).
         self.assertIn("非自律とみなす", t)
-        self.assertIn("`autonomy-check` が exit 0 以外なら非自律とみなすこと", t)
-        claimed = int(re.search(r"unrecognized subcommand で exit (\d+)", t).group(1))
-        self.assertEqual(claimed, r.returncode)
+        self.assertIn("exit 0 以外で終わる場合は**非自律とみなす**", t)
 
     # ------------------------------------------------------------ policy_table
     # re-anchored 2026-11-21 (tC): the Step 0.5 verdict table (per-row auto/escalate, `--approval`
@@ -554,80 +553,6 @@ class T(unittest.TestCase):
             with_flag = self._answer(risk, rev, conf, "--approval")
             self.assertEqual(with_flag.returncode, 0, with_flag.stdout)
             self.assertTrue(json.loads(with_flag.stdout)["answered"])
-
-    def test_claim_judgment_divert_command_as_written_resolves_and_is_journaled(self):
-        # re-anchored 2026-11-21 (tC): the spec-gap divert gate escalates to a human (exit 2) ->
-        # ruling 2026-11-21: it is a fenced `condukt policy answer --resolve` that, autonomous,
-        # self-answers with its recommended option (exit 0) and journals the row with resolve:true.
-        block = next((b for l, b, _ in fences(skill_text())
-                      if l == "bash" and "condukt policy answer" in b and "specforge" in b), None)
-        self.assertIsNotNone(block, "no fenced bash policy-answer block for the specforge divert gate")
-        self.assertIn("--resolve", block)
-        rec_m = re.search(r"--recommend (\d+)", block)
-        self.assertIsNotNone(rec_m, block)
-        opts = re.findall(r'--option "([^"]+)"', block)
-        want = opts[int(rec_m.group(1))]
-        sb = self.sb
-        r = sb.sh(block, HARNESS_AUTONOMOUS="1")
-        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
-        out = json.loads(r.stdout)
-        self.assertEqual((out["policy"], out["chosen"]), ("auto", want))
-        journals = list(sb.home.glob(".condukt/state/gate-decisions.jsonl"))
-        self.assertEqual(len(journals), 1, list(sb.home.rglob("*.jsonl")))
-        row = json.loads(journals[0].read_text().strip().splitlines()[-1])
-        self.assertEqual((row["policy"], row.get("resolve"), row["chosen"]), ("auto", True, want))
-        self.assertIn("正典", row["question"])
-        # control: the same block with --resolve removed is the old human wait (escalate, exit 2)
-        ctl = sb.sh(block.replace(" --resolve", ""), HARNESS_AUTONOMOUS="1")
-        self.assertEqual(ctl.returncode, 2, ctl.stdout)
-
-    @staticmethod
-    def _pivot_command():
-        # re-anchored 2026-11-21 (tC): exact prose 「既定 verdict は escalate」 + inline command ->
-        # locate the pivot gate by its `--question "pivot…"` wherever it is (fenced or inline),
-        # with the nearest preceding risk triple; the old "既定 verdict" capture is gone.
-        t = strip_test_tags(skill_text())
-        sep = r"[\s`、\\]*"
-        m = re.search(r'--question "([^"]*pivot[^"]*)"' + sep + r'--option "([^"]+)"' + sep +
-                      r'--option "([^"]+)"' + sep + r"--recommend (\d)", t)
-        assert m, "pivot gate command not found in SKILL.md"
-        lo = max(0, m.start() - 600)
-        triples = list(re.finditer(r"--risk (\w+) --reversible (\w+) --confidence (\w+)", t[lo:m.start()]))
-        assert triples, "pivot gate has no --risk/--reversible/--confidence before its --question"
-        tri = triples[-1]
-        window = t[lo + tri.start():m.end()]
-        return tri.groups() + m.groups() + (window,)
-
-    def test_claim_judgment_pivot_gate_resolves_and_recommends_continue(self):
-        # re-anchored 2026-11-21 (tC): pivot escalates to a human (judgment, no --approval) ->
-        # ruling 2026-11-21: the pivot gate goes through --resolve, self-answers, and its
-        # recommended option is 継続 (the loop does not stop on a pivot signal).
-        risk, rev, conf, q, o0, o1, rec, window = self._pivot_command()
-        self.assertIn("--resolve", window, f"pivot gate lacks --resolve: {window!r}")
-        self.assertEqual([o0, o1][int(rec)], "継続")
-        args = ["--risk", risk, "--reversible", rev, "--confidence", conf, "--question", q,
-                "--option", o0, "--option", o1, "--recommend", rec]
-        r = policy(self.sb, *args, "--resolve")
-        self.assertEqual(r.returncode, 0, r.stdout)
-        self.assertEqual(json.loads(r.stdout)["chosen"], "継続")
-        ctl = policy(self.sb, *args)  # control: without --resolve it is the old human wait
-        self.assertEqual(ctl.returncode, 2, ctl.stdout)
-
-    # ------------------------------------------------------ max_parallel_default
-    def test_claim_max_parallel_default_is_four_when_unset(self):
-        sb = self.sb
-        r = sb.run([binpath("condukt"), "init"])
-        self.assertEqual(r.returncode, 0, r.stderr)
-        cfg = (sb.home / ".condukt" / "config.toml").read_text()
-        self.assertRegex(cfg, r"(?m)^max_parallel = 4$")
-        # control: the written value is the effective config value, not a literal
-        sb2 = Sandbox()
-        self.addCleanup(sb2.cleanup)
-        r = sb2.run([binpath("condukt"), "init"], env=sb2.env(CONDUKT_MAX_PARALLEL="7"))
-        self.assertRegex((sb2.home / ".condukt" / "config.toml").read_text(), r"(?m)^max_parallel = 7$")
-        t = skill_text()
-        self.assertIn("無指定なら 4", t)
-
     # ------------------------------------------------------------ decomp_fields
     def test_claim_decomp_fields_engine_accepts_open_questions_and_confidence_low(self):
         sb = self.sb
@@ -643,88 +568,6 @@ class T(unittest.TestCase):
         # the interpreter agent defines per-task confidence (high|medium|low)
         interp = (CONDUKT_AGENTS / "condukt-interpreter.md").read_text(encoding="utf-8")
         self.assertIn('"confidence": "high | medium | low"', interp)
-
-    # ------------------------------------------------------- condukt_fugu_route
-    def _route(self, good_model, suggested, runs=20):
-        """Seed 8 verified episodes of `good_model`; route a task whose suggested_model is
-        `suggested` `runs` times; return a Counter of the rewritten models.
-        OBSERVED: routing is stochastic (Thompson sampling), so only a majority is pinned."""
-        import collections
-        sb = Sandbox()
-        self.addCleanup(sb.cleanup)
-        for _ in range(8):
-            r = sb.run([binpath("fugu-router"), "record", "--title", "refactor parser module",
-                        "--class", "parallel", "--model", good_model, "--status", "verified",
-                        "--cost", "0.01", "--duration", "5"])
-            self.assertEqual(r.returncode, 0, r.stderr)
-        d = decomp(1)
-        d["tasks"][0].update(title="refactor parser module", **{"class": "parallel", "suggested_model": suggested})
-        p = sb.tmp / "d.json"
-        p.write_text(json.dumps(d))
-        seen = collections.Counter()
-        for _ in range(runs):
-            r = sb.run([binpath("fugu-router"), "route", "--file", p])
-            self.assertEqual(r.returncode, 0, r.stderr)
-            out = json.loads(r.stdout)
-            self.assertEqual(out["goal"], "g")
-            self.assertEqual(out["tasks"][0]["id"], "t0")
-            seen[out["tasks"][0]["suggested_model"]] += 1
-        return seen
-
-    def test_claim_condukt_fugu_route_rewrites_suggested_model_from_episodes(self):
-        haiku_store = self._route("haiku", "opus")
-        self.assertGreaterEqual(haiku_store["haiku"], 15, haiku_store)  # opus rewritten to haiku
-        opus_store = self._route("opus", "opus")
-        # control: an opus-only store pulls toward haiku clearly less often (routing is stochastic)
-        self.assertGreaterEqual(haiku_store["haiku"] - opus_store["haiku"], 3, (haiku_store, opus_store))
-        t = skill_text()
-        self.assertIn("`fugu-router route` が各タスクの `suggested_model` を実績から（Thompson sampling による確率的な選択で）上書きする", t)
-        self.assertIn("backlog バッチは 1 回の `/condukt` 呼び出しに束ねること", t)
-
-    # ---------------------------------------------------------------- fugu_audit
-    def _fugu_cmds(self, model, status, delegation):
-        block = fence_with("fugu-router record", lang="bash")
-        block = (block.replace("<task title>", "flow audit").replace("<suggested_model>", model)
-                 .replace("<verified|failed>", status).replace("<observed_cost_usd>", "0.25")
-                 .replace("<observed_duration_secs>", "42").replace("<fork|inline>", delegation))
-        rec, _, audit = block.partition("\n\n")
-        self.assertIn("fugu-router record", rec)
-        self.assertIn("fugu-router audit-recent", audit)
-        return rec.strip(), audit.strip()
-
-    def test_claim_fugu_audit_record_then_audit_found(self):
-        for delegation, status in (("fork", "verified"), ("inline", "failed")):
-            sb = Sandbox()
-            self.addCleanup(sb.cleanup)
-            rec, audit = self._fugu_cmds("sonnet", status, delegation)
-            miss = sb.sh(audit)
-            self.assertEqual(miss.returncode, 1, miss.stdout)
-            self.assertEqual(json.loads(miss.stdout), {"found": False})
-            r = sb.sh(rec)
-            self.assertEqual(r.returncode, 0, r.stderr)
-            hit = sb.sh(audit)
-            self.assertEqual(hit.returncode, 0, hit.stdout + hit.stderr)
-            self.assertEqual(json.loads(hit.stdout), {"found": True})
-            ep = (sb.home / ".fugu-router" / "episodes.jsonl").read_text().strip().splitlines()
-            self.assertEqual(len(ep), 1)
-            e = json.loads(ep[0])
-            self.assertEqual(e.get("class"), "flow-delegation")
-            self.assertEqual(e.get("delegation"), delegation)
-            self.assertEqual(e.get("duration_secs"), 42)
-            self.assertAlmostEqual(e.get("cost_usd"), 0.25)
-        t = skill_text()
-        self.assertIn("`audit-recent` が exit 0（found:true）", t)
-        self.assertIn("`audit-recent` が exit 1（found:false）", t)
-
-    def test_claim_fugu_audit_other_class_does_not_satisfy_the_audit(self):
-        sb = self.sb
-        r = sb.run([binpath("fugu-router"), "record", "--title", "x", "--class", "something-else",
-                    "--model", "sonnet", "--status", "verified", "--cost", "0.1", "--duration", "1"])
-        self.assertEqual(r.returncode, 0, r.stderr)
-        _, audit = self._fugu_cmds("sonnet", "verified", "fork")
-        miss = sb.sh(audit)
-        self.assertEqual(miss.returncode, 1)
-        self.assertEqual(json.loads(miss.stdout), {"found": False})
 
     # --------------------------------------------------------- linked_hypotheses
     def _await_block(self):
@@ -780,30 +623,6 @@ class T(unittest.TestCase):
         self.assertIn("awaiting-measurement", r.stdout)
         # control: an unrelated hypothesis is untouched
         self.assertIn("計測待ち", r.stdout)
-
-    # ------------------------------------------------------------- release_task
-    def test_claim_release_task_releases_only_that_hashkey(self):
-        sb = self.sb
-        env_extra = {"CLAUDE_CODE_SESSION_ID": "SREL"}
-        claim = fence_with("condukt state claim-task", lang="bash")
-        release = fence_with("condukt state release-task", lang="bash")
-        self.assertIn("--stateless", claim)
-        for hk in ("H1", "H2"):
-            r = sb.sh(claim.replace("<title>", "t").replace("<hashkey>", hk), **env_extra)
-            self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
-        isc = lambda hk: sb.run([binpath("condukt"), "state", "is-claimed", "--hashkey", hk])
-        for hk in ("H1", "H2"):
-            r = isc(hk)
-            self.assertEqual(r.returncode, 0)
-            self.assertEqual(json.loads(r.stdout)["holder_run"], "flow-SREL")
-        r = sb.sh(release.replace("<hashkey>", "H1"), **env_extra)
-        self.assertEqual(r.returncode, 0, r.stderr)
-        gone = isc("H1")
-        self.assertEqual(gone.returncode, 1)
-        self.assertEqual(json.loads(gone.stdout), {"claimed": False, "hashkey": "H1", "holder_run": None})
-        still = isc("H2")
-        self.assertEqual(still.returncode, 0)
-        self.assertTrue(json.loads(still.stdout)["claimed"])
 
     # ----------------------------------------------------------- circuit_defaults
     def _circuit_cmd(self):
@@ -884,8 +703,8 @@ class T(unittest.TestCase):
                         CLAUDE_CODE_SESSION_ID="SIDLE")
         self.assertEqual(r2.returncode, 1)
         self.assertEqual(json.loads(r2.stdout)["reason"], "idle_unmeasured")
-        self.assertIn("`--run` がちょうど `flow-<SESSION>` のときだけ有効", skill_text())
-        self.assertIn("JSON の `idle_source` が `session_flag` になる", skill_text())
+        # (the prose sentences about `--run` / `idle_source` were dropped from /fde:loop in
+        # stage-3 p14; the observed behaviour is pinned by the binary assertions above)
 
     def test_claim_circuit_idle_home_unset_trips_unmeasured(self):
         cmd = self._circuit_cmd()

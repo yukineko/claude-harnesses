@@ -109139,3 +109139,65 @@ rev = "f4b256179c901da535e1445dcacaa1e252a914bb"
 kind = "not-executed"
 executed = false
 note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"
+
+[[task]]
+id = "061e0565"
+title = "session-master drain ignores requested rollout flags (--canary), queued rollouts always fail on gate drift"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = ["p1"]
+touched_files = []
+status = "done"
+notes = "drain.rs:46 DEFAULT_ROLLOUT runs the bare script and ignores the item's command; q13 and q14 (--canary) both failed with 'refusing to roll out gate crate(s) without a canary'. Contract: honour --plugin/--canary/--dry-run; no flags -> add --canary; unknown flag or non-rollout command fails the item. RED observed: 4 of 5 fail, control passes. Note: existing sm4_three_rollouts_run_once requests '--all', which the contract makes a failure; the implementer must update that test."
+created_at = 1797136574
+updated_at = 1797136814
+weight = 0.0
+issue_number = 2135
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2135"
+issue_closed_at = 1797136816
+rev = 1
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p session-master --test backlog_20261213_sm_drain_rollout_args"
+rev = "55272a0cd0cfb1ad6b9dd607b4517c1665e2b5b9"
+observed_at = 1797136574
+detail = """
+exit 101: ult: FAILED. 1 passed; 4 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.50s
+
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.07s
+     Running tests/backlog_20261213_sm_drain_rollout_args.rs (target/debug/deps/backlog_20261213_sm_drain_rollout_args-846ffc40d8b4c6f1)
+error: test failed, to rerun pass `-p session-master --test backlog_20261213_sm_drain_rollout_args`"""
+
+[task.closure]
+reason = "fixed"
+
+[task.closure.green]
+runner = "cargo-test"
+cmd = "cargo test -p session-master --test backlog_20261213_sm_drain_rollout_args"
+exit = 0
+passed = 5
+rev = "04f23019241260a9a59408f7b32cc8b62098f441"
+observed_at = 1797136809
+output_digest = "sha256:046195ed13cfe1f7e6ac9adadbac6936c581644c0b48e8fa17196d6f544369ef"
+excerpt = """
+
+running 5 tests
+test rollout_args_unknown_flag_fails_item_and_script_not_run ... ok
+test rollout_args_non_rollout_command_fails_item_and_script_not_run ... ok
+test rollout_args_no_flags_runs_with_canary ... ok
+test rollout_args_requested_plugin_and_canary_reach_script_argv ... ok
+test rollout_args_control_default_request_runs_once_and_completes ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.77s
+
+   Compiling session-master v0.1.27 (/Users/yuki/src/.harness-worktrees/session-92fc6de1/crates/session-master)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 2.78s
+     Running tests/backlog_20261213_sm_drain_rollout_args.rs (target/debug/deps/backlog_20261213_sm_drain_rollout_args-0ab92e2c9e32eb8c)
+"""
+
+[task.closure.red]
+rev = "55272a0cd0cfb1ad6b9dd607b4517c1665e2b5b9"
+kind = "not-executed"
+executed = false
+note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"

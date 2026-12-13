@@ -43,6 +43,14 @@
   宛先が登録済みセッションの name / id（8 文字以上の prefix 可）なら、それが master のときだけ allow、
   member なら Deny。自 session の transcript に現れる subagent（agentId / Agent・Task tool_use の name）
   なら allow。それ以外は Deny。
+- **受信側**（`session-master hook prompt`、UserPromptSubmit。裁定 2026-12-13「session 間メッセージは
+  master とだけ」）: member の prompt に `<cross-session-message from="X">` があるとき、X が登録名 /
+  id / 8 文字以上の id prefix で現 master に解決できなければ `{"decision":"block","reason":...}`。
+  解決できない送信元・`from` を読めない envelope・状態を読めない場合も block（判定不能は制限側）。
+  master の受信は block しない。envelope の無い prompt は従来どおり additionalContext のみ。
+  **未観測**: Claude Code の `from` 値 / ListAgents の名前と `session-master name` の登録名が
+  一致するかはこのリポジトリから観測できていない。一致しなければ master からの正規メッセージも
+  「未知の送信元」として block される（制限側の失敗）。実機で対応を観測するまで未検証。
 
 ## fail-closed の扱い
 

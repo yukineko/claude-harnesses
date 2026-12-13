@@ -973,6 +973,8 @@ notes = "push-review-1d7fa5ca2 P5-S. Hypothesis (double advance) NOT reproduced;
 created_at = 1797184685
 updated_at = 1797184685
 weight = 0.0
+issue_number = 2146
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2146"
 rev = 0
 
 [task.repro]

@@ -8,7 +8,16 @@
 //! `AUTOFLOW_DISABLE`, `~/.condukt/state/<project_key>/run-*.json`,
 //! `~/.session-insights/state/<session>.json`, `HARNESS_AUTONOMOUS`.
 //!
-//! Not ported here: the delegation audit (piece 6), PreCompact and
+//! Piece 6 (A5) is ported in [`delegation_audit`]: in the continuation phase,
+//! after the live-driver stand-down and before the pending-run check, a
+//! `/flow`-driven session whose condukt run finished without a
+//! `fugu-router record` blocks once (`delegation_audit_warned` is persisted in
+//! the shared `~/.autoflow/state/<session>.json`, D-5). It does not look at
+//! `stop_hook_active` (as autoflow). The block is returned to
+//! [`crate::stop_gate`], which combines it with the P-report / P-driver
+//! blocks (never hiding or hidden by them).
+//!
+//! Not ported here: PreCompact and
 //! UserPromptSubmit (piece 7), and autoflow's repeat-ledger waiver
 //! (`harness_core::repeat::emit_stop_block`): `fde stop-gate` blocks are never
 //! waived on a repeat, a determined "work remains" blocks on re-entry too.
@@ -35,6 +44,7 @@
 mod backlog;
 mod condukt;
 mod config;
+mod delegation_audit;
 mod insights;
 mod lock;
 mod state;
@@ -66,6 +76,8 @@ pub struct Input<'a> {
     pub stop_hook_active: bool,
     /// An explicit user stop in the transcript (A3).
     pub user_stop: bool,
+    /// The payload's `transcript_path` (the delegation audit, A5, reads it).
+    pub transcript_path: Option<&'a str>,
 }
 
 /// Judge this stop for the condukt predicate (autoflow's `stop_run`).
@@ -136,6 +148,27 @@ pub fn evaluate(input: &Input) -> Outcome {
     }
     if dirty {
         state::save(&cfg.state_dir, &session_id, &s);
+    }
+
+    // A5 (Tier 2 delegation-record advisory): independent of the pending-run
+    // check below, fires at most once per session (deduped via the persisted
+    // `delegation_audit_warned`) and regardless of `stop_hook_active`.
+    if !s.delegation_audit_warned
+        && delegation_audit::missing_delegation_record(
+            input.transcript_path.unwrap_or_default(),
+            &cwd,
+        )
+    {
+        s.delegation_audit_warned = true;
+        state::save(&cfg.state_dir, &session_id, &s);
+        return block(
+            &cwd,
+            &session_id,
+            "delegation-audit-missing",
+            "/flow経由のcondukt実行が完了しましたが、fugu-router recordでのdelegation記録が見当たりません。\
+`fugu-router record --class flow-delegation --delegation <fork|inline> ...`の呼び出しを確認してください。"
+                .to_owned(),
+        );
     }
 
     let pending = match condukt::find_pending(&cwd) {

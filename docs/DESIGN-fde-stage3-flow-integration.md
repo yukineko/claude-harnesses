@@ -43,14 +43,14 @@ fde の evidence ledger を唯一の正本にする（PLAN:34）。tdd は fde �
 | 3 | 明示停止（A3） | 1 | S | 済 |
 | 4 | P-driver 移植（F1/F2）＋ flow テスト移植 | 1 | M | 済 |
 | 5a/5b | P-condukt 移植（A1/A2/A4/A8）＋ autoflow テスト移植 | 1,3 | L | 実装済（fde 0.1.174、`crates/fde/src/p_condukt/`。backlog へ問い合わせるのは継続フェーズのときだけ。condukt run-state の判定不能も A4 と同じ bounded） |
-| 6 | delegation audit（A5） | 5 | S | |
+| 6 | delegation audit（A5） | 5 | S | 実装済み（fde 0.1.184、`crates/fde/src/p_condukt/delegation_audit.rs`。autoflow と同じ順序・`delegation_audit_warned` を `~/.autoflow/state/<session>.json` に永続化。判定不能は autoflow 同様 fail-soft で非発火） |
 | 7 | `fde prompt-submit` / `fde pre-compact`（A6/A7） | — | S | 済 |
 | 8 | `fde intake`（backlog claim → begin） | 1 | M | 実装済み |
 | 9 | `fde intake done`（report 0 のときだけ backlog done） | 8 | S | 実装済み |
 | 10 | D1: 証跡に author、red と green の author 同一を拒否 | — | M | 済 |
-| 11 | D1: `--tdd-task` で tdd oracle を参照記録 | 10 | S | |
+| 11 | D1: `--tdd-task` で tdd oracle を参照記録 | 10 | S | 実装済み（fde 0.1.183、`crates/fde/src/evidence/tdd_oracle.rs`） |
 | 12 | flow-watch を fde へ移動 | — | S | 済 |
-| 13 | `/fde:loop` skill | 4,8,9 | M | |
+| 13 | `/fde:loop` skill | 4,8,9 | M | 実装済み（fde 0.1.182、`crates/fde/skills/loop/SKILL.md`） |
 | 14 | `/flow` を shim に、flow の Stop hook を外す | 4,13 rollout 後 | S | |
 | 15 | autoflow を削除 | 5,6,7 rollout 後 | M | |
 

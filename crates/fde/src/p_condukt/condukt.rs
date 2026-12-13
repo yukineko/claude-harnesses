@@ -108,6 +108,35 @@ pub fn find_pending(cwd: &Path) -> Determination<Vec<TaskState>> {
     )
 }
 
+/// Did the SPECIFIC condukt run named `run_id` (for the repo containing `cwd`)
+/// reach a terminal state (`verified` or `failed`) on at least one task?
+/// Copy of autoflow's `has_completed_tasks_for_run`: it loads the exact run
+/// file this session claims to have driven (`<project_dir>/<safe_session(run_id)>.json`,
+/// condukt's own layout), never "the newest run file project-wide", so another
+/// session's run cannot leak in. An unreadable / unparseable / missing run file
+/// or an undeterminable project dir returns `false` (autoflow's fail-soft; see
+/// `delegation_audit` for the consequence).
+pub fn has_completed_tasks_for_run(cwd: &Path, run_id: &str) -> bool {
+    let dirs = match project_dirs(cwd) {
+        Determination::Known(d) => d,
+        Determination::Undetermined(_) => return false,
+    };
+    let file = format!("{}.json", harness_core::store::safe_session(run_id));
+    let Some(path) = dirs.iter().map(|d| d.join(&file)).find(|p| p.exists()) else {
+        return false;
+    };
+    let run = match std::fs::read_to_string(&path)
+        .ok()
+        .and_then(|t| serde_json::from_str::<RunState>(&t).ok())
+    {
+        Some(r) => r,
+        None => return false,
+    };
+    run.tasks
+        .iter()
+        .any(|t| matches!(t.status.as_str(), "verified" | "failed"))
+}
+
 /// Revert every `running` task whose `updated_at` is older than
 /// [`STUCK_SECS`] (or unset) back to `pending`. Returns whether anything changed.
 fn sweep_stale_running(run: &mut RunState, now: i64) -> bool {

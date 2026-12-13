@@ -338,6 +338,10 @@ pub fn run() -> ! {
                 .and_then(Value::as_str),
             stop_hook_active: active,
             user_stop,
+            transcript_path: payload
+                .as_ref()
+                .and_then(|v| v.get("transcript_path"))
+                .and_then(Value::as_str),
         });
         let outcome = combine_condukt(outcome, condukt);
         if let Some(v) = render(&outcome, active) {

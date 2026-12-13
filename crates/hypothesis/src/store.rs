@@ -427,6 +427,22 @@ impl Store {
         self.save()
     }
 
+    /// Register the measurement command on a hypothesis. A blank command is
+    /// refused (it would later read as "measured nothing").
+    pub fn set_measure_cmd(&mut self, id: &str, cmd: &str) -> Result<()> {
+        if cmd.trim().is_empty() {
+            anyhow::bail!("--measure-cmd must not be empty");
+        }
+        let h = self
+            .hypotheses
+            .iter_mut()
+            .find(|h| h.id == id)
+            .ok_or_else(|| anyhow::anyhow!("hypothesis not found: {id}"))?;
+        h.measure_cmd = Some(cmd.to_string());
+        h.updated_at = now_iso();
+        self.save()
+    }
+
     /// All hypotheses as a backing slice (for callers that filter themselves).
     pub fn all(&self) -> &[Hypothesis] {
         &self.hypotheses

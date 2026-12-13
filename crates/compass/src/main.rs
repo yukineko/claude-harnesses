@@ -13,6 +13,7 @@ mod carve;
 mod charter;
 mod config;
 mod discovery;
+mod enqueue;
 mod freshness;
 mod gap;
 mod gates;
@@ -85,6 +86,19 @@ enum Command {
     /// exits non-zero with `undetermined` on stderr when the store cannot be
     /// resolved, read or written; nothing is reported as stored or empty then.
     Discovery(DiscoveryArgs),
+    /// File a recorded opportunity into the backlog (`backlog add --weight W
+    /// --tag compass --notes DoD --repro-test CMD`) and record its discovery row
+    /// only after backlog accepted it. Exit 0 = filed; 2 = anything else (not
+    /// reproduced, backlog failed / killed / absent, unknown id): nothing is
+    /// recorded then.
+    Enqueue {
+        /// Id of a recorded opportunity (`compass opportunity list`).
+        #[arg(long)]
+        opportunity: String,
+        /// A committed test that reproduces the defect (passed to backlog).
+        #[arg(long = "repro-test")]
+        repro_test: String,
+    },
     /// Pivot-or-persevere signal from the trailing outcome streak (§7).
     /// Prints `{"recommendation":"persevere"|"pivot","streak":N,"threshold":N,"reason":"…"}` and exits 0.
     PivotCheck,
@@ -292,6 +306,10 @@ fn main() {
         Command::Outcome(args) => outcome_command(args),
         Command::Opportunity(args) => opportunity_command(args),
         Command::Discovery(args) => discovery_command(args),
+        Command::Enqueue {
+            opportunity,
+            repro_test,
+        } => std::process::exit(enqueue::run(&project_root(), &opportunity, &repro_test)),
         Command::PivotCheck => pivot_check_command(),
         Command::C3Screen => c3_screen_command(),
         Command::SuggestVerdict(args) => suggest_verdict_command(args),

@@ -145,3 +145,19 @@ pub fn run(stub: &Stub, with_stub: bool, cwd: &Path, state: &Path, args: &[&str]
     }
     c.output().expect("spawn fde")
 }
+
+/// Stage-4 piece 8: `fde intake` now refuses a spec with no type assumption.
+/// An engagement whose spec additionally carries `type: existing` (non-blocking)
+/// — the fixture every intake test that expects a registration starts from.
+pub fn typed_engagement(reqs: &[(&str, &str)]) -> crate::common::Engagement {
+    let e = crate::common::Engagement::new(reqs);
+    let base = fs::read_to_string(&e.spec).unwrap();
+    fs::write(
+        &e.spec,
+        format!(
+            "{base}\n[[assumption]]\nid = \"T1\"\nstatement = \"type: existing\"\nbasis = \"stage4 p8 fixture\"\nreversible = true\nblocking = false\n"
+        ),
+    )
+    .unwrap();
+    e
+}

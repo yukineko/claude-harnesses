@@ -129,6 +129,8 @@ run の欠陥である(「そのほうが簡単」「今までそうしてきた
      **仮定モード(`--assume`)**: 人間に聞けない箇所を止まる理由にせず、**仮定(`[[assumption]]`)として spec に明記**する
      (`statement` / `basis` / `reversible` / `blocking`)。人間の判断が無いと進めない仮定は `blocking = true` にする
      (委任批准は blocking が 1 つでも残ると拒否される)。
+     `/fde:loop` から `fde intake` で登録する spec は、課題の種類の仮定(statement が `type: existing|new|legacy|web|harness`)を
+     ちょうど 1 つ持つこと(`legacy` は `blocking = true`。無い・未知・複数は intake が拒否する)。
    - 出力: `<dir>/specs/<spec-id>.toml`(specforge Spec IR TOML: `[spec] id`、`[[requirement]]` の `id` / `statement` / `acceptance`)。
      各 `[[requirement]]` には、その要件が依存する仮定の id を `assumptions = ["A1", ...]` と**宣言する**(任意だが、省くと
      「全仮定に依存する」とみなされ、仮定を 1 つ直すだけで全要件が変更扱いになり、証跡の引き継ぎが効かない)。

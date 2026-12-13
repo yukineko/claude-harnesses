@@ -132,7 +132,7 @@
     {
       "name": "compass",
       "description": "Goal re-grounding and next-move derivation for Claude Code, sitting upstream of condukt to decide what to work on.",
-      "version": "0.1.57",
+      "version": "0.1.58",
       "category": "planning",
       "keywords": [
         "compass",
@@ -752,7 +752,7 @@
     {
       "name": "hypothesis",
       "description": "PDO hypothesis lifecycle management for Claude Code: create, validate and track the falsifiable bets behind a compass goal, so shipping is not mistaken for validating.",
-      "version": "0.1.24",
+      "version": "0.1.26",
       "category": "planning",
       "keywords": [
         "pdo",
@@ -957,7 +957,7 @@
     {
       "name": "fde",
       "description": "Forward Deployed Engineer harness: resolves a target repo, keeps a ratified spec per target outside it, denies edits to unratified registered targets, and records a red/green evidence ledger. Implemented: resolve, begin, ratify, status, gate, evidence red/green/pass/verify and report.",
-      "version": "0.1.207",
+      "version": "0.1.208",
       "category": "quality",
       "keywords": [
         "hooks",

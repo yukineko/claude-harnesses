@@ -45,7 +45,7 @@ use std::fs;
 use std::path::Path;
 
 use common::{code, show, snapshot_files, stderr, Engagement, TEST_SESSION_ID};
-use stage3_p8_support::{run, Stub, HASHKEY, TASK};
+use stage3_p8_support::{run, typed_engagement, Stub, HASHKEY, TASK};
 
 fn intake(e: &Engagement, s: &Stub, with_stub: bool, args: &[&str]) -> std::process::Output {
     let mut a = vec!["intake"];
@@ -98,7 +98,7 @@ fn assert_next_claim_called(s: &Stub, what: &str) {
 
 #[test]
 fn intake_claims_task_registers_target_and_records_link() {
-    let e = Engagement::new(&[("R1", "first")]);
+    let e = typed_engagement(&[("R1", "first")]);
     let s = Stub::new();
     s.next_returns(TASK);
     let before = snapshot_files(&e.state.path);
@@ -145,7 +145,7 @@ fn intake_claims_task_registers_target_and_records_link() {
 
 #[test]
 fn intake_registers_the_explicit_target_argument() {
-    let e = Engagement::new(&[("R1", "first")]);
+    let e = typed_engagement(&[("R1", "first")]);
     let s = Stub::new();
     s.next_returns(TASK);
     let elsewhere = common::TempPlace::new("fde-cwd-");
@@ -164,7 +164,7 @@ fn intake_registers_the_explicit_target_argument() {
 
 #[test]
 fn next_hands_out_a_different_task_is_refused_and_released() {
-    let e = Engagement::new(&[("R1", "first")]);
+    let e = typed_engagement(&[("R1", "first")]);
     let s = Stub::new();
     s.next_returns("task-other9999");
     let before = snapshot_files(&e.state.path);
@@ -182,7 +182,7 @@ fn next_hands_out_a_different_task_is_refused_and_released() {
 
 #[test]
 fn no_pending_tasks_is_refused_nothing_registered() {
-    let e = Engagement::new(&[("R1", "first")]);
+    let e = typed_engagement(&[("R1", "first")]);
     let s = Stub::new();
     s.script("next", "no pending tasks\n", 0);
     let before = snapshot_files(&e.state.path);
@@ -195,7 +195,7 @@ fn no_pending_tasks_is_refused_nothing_registered() {
 
 #[test]
 fn backlog_missing_is_undeterminable_exit_2() {
-    let e = Engagement::new(&[("R1", "first")]);
+    let e = typed_engagement(&[("R1", "first")]);
     let s = Stub::new();
     s.next_returns(TASK);
     let before = snapshot_files(&e.state.path);
@@ -217,7 +217,7 @@ fn backlog_missing_is_undeterminable_exit_2() {
 
 #[test]
 fn next_exiting_nonzero_is_exit_2_nothing_registered() {
-    let e = Engagement::new(&[("R1", "first")]);
+    let e = typed_engagement(&[("R1", "first")]);
     let s = Stub::new();
     s.script("next", "", 3);
     let before = snapshot_files(&e.state.path);
@@ -231,7 +231,7 @@ fn next_exiting_nonzero_is_exit_2_nothing_registered() {
 
 #[test]
 fn unparseable_next_output_is_exit_2_nothing_registered() {
-    let e = Engagement::new(&[("R1", "first")]);
+    let e = typed_engagement(&[("R1", "first")]);
     let s = Stub::new();
     s.script("next", "this is not json and not 'no pending tasks'\n", 0);
     let before = snapshot_files(&e.state.path);
@@ -244,7 +244,7 @@ fn unparseable_next_output_is_exit_2_nothing_registered() {
 
 #[test]
 fn json_without_an_id_is_exit_2_not_a_claim() {
-    let e = Engagement::new(&[("R1", "first")]);
+    let e = typed_engagement(&[("R1", "first")]);
     let s = Stub::new();
     s.script("next", "{\"title\": \"no id here\"}\n", 0);
     let before = snapshot_files(&e.state.path);
@@ -257,7 +257,7 @@ fn json_without_an_id_is_exit_2_not_a_claim() {
 
 #[test]
 fn already_registered_target_is_refused_and_no_claim_left() {
-    let e = Engagement::new(&[("R1", "first")]);
+    let e = typed_engagement(&[("R1", "first")]);
     e.begin();
     let s = Stub::new();
     s.next_returns(TASK);
@@ -277,7 +277,7 @@ fn already_registered_target_is_refused_and_no_claim_left() {
 
 #[test]
 fn begin_failing_after_claim_releases_the_claim() {
-    let e = Engagement::new(&[("R1", "first")]);
+    let e = typed_engagement(&[("R1", "first")]);
     let s = Stub::new();
     s.next_returns(TASK);
     let before = snapshot_files(&e.state.path);
@@ -311,7 +311,7 @@ fn begin_failing_after_claim_releases_the_claim() {
 
 #[test]
 fn missing_task_argument_does_nothing() {
-    let e = Engagement::new(&[("R1", "first")]);
+    let e = typed_engagement(&[("R1", "first")]);
     let s = Stub::new();
     s.next_returns(TASK);
     let before = snapshot_files(&e.state.path);

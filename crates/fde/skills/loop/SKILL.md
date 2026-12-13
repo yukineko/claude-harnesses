@@ -166,6 +166,9 @@ budgetguard check   # stdout は JSON 1 行。exit 0 = 予算内 / exit 1 = 予�
 
 1. claim した課題ごとに、`crates/fde/skills/fde/SKILL.md` の (a) に従って仕様を起こす。
    仕様ファイルは **target の外かつ state dir の外**に置く（scratchpad など）。target の中に書かない。
+   spec には課題の種類を宣言する `[[assumption]]` を**ちょうど 1 つ**入れる。statement は
+   `type: existing` / `type: new` / `type: legacy` / `type: web` / `type: harness` のどれか。`legacy` は `blocking = true` にする。
+   無い・未知の種類・2 つ以上は `fde intake` が claim の前に exit 1 で拒否する（stage 4 piece 8）。
 2. 次のコマンドで登録する。素の `fde begin` は使わない（claim と結びつかないため）。
 
 ```bash

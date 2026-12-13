@@ -7,15 +7,23 @@
 //! answered a genuine `AskUserQuestion` `tool_use` (matched by
 //! `tool_use_id`, not by position).
 //!
-//! Free user text is an ALLOWLIST: a line contributes only if its top-level
-//! `type` is `"user"`, `isMeta` and `isCompactSummary` are not `true`, it has
-//! no `origin` field (task-notification etc.), and `promptSource` is absent
-//! or `"typed"` (so `"system"`/`"sdk"` notifications and top-level
-//! `"api-request-blob"` lines never count), whether `message.content` is a
-//! string or an array. Anything not provably typed contributes nothing, so
-//! the stop gate keeps blocking. The `AskUserQuestion` `tool_result` answer
-//! path needs `type == "user"` and non-meta/non-compact, but not the
-//! origin/promptSource test (it is tied to a real tool_use by id).
+//! Free user text is an ALLOWLIST: a line contributes only if ALL hold:
+//! top-level `type` is `"user"`; `isMeta` and `isCompactSummary` are not
+//! `true`; `origin` is absent or an object with `kind == "human"` (any other
+//! origin such as `task-notification`, a non-object origin, or a non-string
+//! kind is rejected); `promptSource` is absent or `"typed"`/`"queued"`
+//! (`"sdk"`, `"system"`, `"suggestion_accepted"` and anything else are
+//! rejected); and the text (the string content, or each `text` block of
+//! array content) does not, after trimming leading whitespace, start with
+//! `<` followed by one of the `INJECTED_TAGS` (`bash-stdout`, `bash-input`,
+//! `bash-stderr`, `local-command-stdout`, `local-command-stderr`,
+//! `command-name`, `command-message`, `command-args`, `task-notification`,
+//! `system-reminder`) — command-output / slash-command echo lines carry no
+//! `origin`, so they are recognised by that markup. Anything not provably a
+//! human-typed prompt contributes nothing, so the stop gate keeps blocking.
+//! The `AskUserQuestion` `tool_result` answer path needs `type == "user"`
+//! and non-meta/non-compact, but not the origin/promptSource/markup test (it
+//! is tied to a real tool_use by id).
 //!
 //! Two distinct sources of an explicit stop, unified into a single "what did
 //! the user say/choose most recently" signal (whichever came LAST in the
@@ -85,6 +93,38 @@ fn tool_result_text(block: &Value) -> String {
     }
 }
 
+/// Wrapper tags that mark a user-role line as machine output / injected
+/// markup rather than human-typed text (matched as `<` + tag at the start
+/// of the text after trimming leading whitespace).
+const INJECTED_TAGS: &[&str] = &[
+    "bash-stdout",
+    "bash-input",
+    "bash-stderr",
+    "local-command-stdout",
+    "local-command-stderr",
+    "command-name",
+    "command-message",
+    "command-args",
+    "task-notification",
+    "system-reminder",
+];
+
+fn is_injected_markup(text: &str) -> bool {
+    let Some(rest) = text.trim_start().strip_prefix('<') else {
+        return false;
+    };
+    INJECTED_TAGS.iter().any(|t| rest.starts_with(t))
+}
+
+/// `origin` absent, or an object whose `kind` is the string `"human"`.
+/// Any other shape (other kind, non-object, non-string kind) is rejected.
+fn origin_is_human_or_absent(obj: &Value) -> bool {
+    match obj.get("origin") {
+        None => true,
+        Some(o) => o.get("kind").and_then(Value::as_str) == Some("human"),
+    }
+}
+
 /// The single most-recent user-authored signal in the transcript: either a
 /// freely-typed chat message or the answer to an `AskUserQuestion`, whichever
 /// occurred later. Streams the file line-by-line (one JSON value per line);
@@ -117,10 +157,10 @@ fn last_user_signal(text: &str) -> Option<String> {
         // the origin/promptSource test because they are matched to a real
         // AskUserQuestion tool_use by id, but still need `type == "user"`.
         let typed_text_ok = top_type == Some("user")
-            && obj.get("origin").is_none()
+            && origin_is_human_or_absent(&obj)
             && match obj.get("promptSource") {
                 None => true,
-                Some(v) => v.as_str() == Some("typed"),
+                Some(v) => matches!(v.as_str(), Some("typed") | Some("queued")),
             };
         let Some(role) = obj.pointer("/message/role").and_then(Value::as_str) else {
             continue;
@@ -160,7 +200,7 @@ fn last_user_signal(text: &str) -> Option<String> {
                 }
                 Some("text") if role == "user" && typed_text_ok => {
                     if let Some(t) = block.get("text").and_then(Value::as_str) {
-                        if !t.trim().is_empty() {
+                        if !t.trim().is_empty() && !is_injected_markup(t) {
                             last_signal = Some(t.to_string());
                         }
                     }

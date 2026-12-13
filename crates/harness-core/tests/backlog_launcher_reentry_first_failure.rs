@@ -28,11 +28,24 @@ struct Run {
     stderr: String,
 }
 
+// Deliberately EXCLUDED Stop entries (observers / checkpoints, not gates):
+//  - parallelguard boundary: crates/parallelguard/src/main.rs:74
+//    `"post" | "subagent-stop" | "boundary"` -> log and exit 0; src/main.rs:27
+//    "observer hooks (`post`, `subagent-stop`, `boundary`) log errors and exit 0".
+//  - context-governor (Stop): its binary emits no Stop decision (no `"decision"`
+//    anywhere in crates/context-governor/src); Stop is a checkpoint, so the
+//    launcher's visible systemMessage is the correct degrade.
 /// (crate dir, Stop-hook subcommand as declared in that crate's hooks.json)
 const STOP_GATES: &[(&str, &str)] = &[
     ("reviewgate", "review"),
     ("propguard", "check"),
     ("budgetguard", "gate"),
+    ("answerlang", "stop"),
+    ("askroute", "stop"),
+    ("fde", "stop-gate"),
+    ("precommit-audit", "--mode stop"),
+    ("sitecraft", "gate"),
+    ("webqa", "gate"),
 ];
 
 fn launcher_src(gate: &str) -> PathBuf {
@@ -54,7 +67,7 @@ fn run_launcher(gate: &str, sub: &str, payload: &str) -> Run {
 
     let mut child = Command::new("sh")
         .arg(&launcher)
-        .arg(sub)
+        .args(sub.split_whitespace())
         .current_dir(dir.path())
         .env_clear()
         .env("PATH", "/usr/bin:/bin:/usr/sbin:/sbin")
@@ -80,7 +93,10 @@ fn run_launcher(gate: &str, sub: &str, payload: &str) -> Run {
 }
 
 fn is_block(r: &Run) -> bool {
-    r.code == 0 && r.stdout.contains(r#""decision":"block""#)
+    // Claude Code: a Stop hook blocks either via exit 0 + a block decision on
+    // stdout, or via exit 2 (stderr is fed back). Anything else is an allow.
+    (r.code == 0 && r.stdout.contains(r#""decision":"block""#))
+        || (r.code == 2 && !r.stderr.trim().is_empty())
 }
 
 #[test]
@@ -97,12 +113,15 @@ fn first_missing_binary_failure_blocks_even_on_a_stop_hook_active_reentry() {
         let control = run_launcher(
             gate,
             sub,
-            &format!(r#"{{"session_id":"ctl-{gate}-{i}","stop_hook_active":false}}"#),
+            &format!(
+                r#"{{"session_id":"ctl-{gate}-{i}","hook_event_name":"Stop","stop_hook_active":false}}"#
+            ),
         );
-        assert!(
-            is_block(&control),
-            "control failed, launcher did not take its missing-binary block path for {gate} {sub}: {control:?}"
-        );
+        if !is_block(&control) {
+            failures.push(format!(
+                "{gate} {sub}: CONTROL failed, launcher did not take its missing-binary block path: {control:?}"
+            ));
+        }
 
         // Defect probe: fresh session, this gate has never failed in it, but
         // another gate blocked the previous stop so stop_hook_active is true.
@@ -110,7 +129,9 @@ fn first_missing_binary_failure_blocks_even_on_a_stop_hook_active_reentry() {
         let r = run_launcher(
             gate,
             sub,
-            &format!(r#"{{"session_id":"{session}","stop_hook_active":true}}"#),
+            &format!(
+                r#"{{"session_id":"{session}","hook_event_name":"Stop","stop_hook_active":true}}"#
+            ),
         );
         if !is_block(&r) {
             failures.push(format!(

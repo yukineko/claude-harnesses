@@ -109713,3 +109713,76 @@ rev = "e1249b871943b1675660f0039ecd568272dfd991"
 kind = "not-executed"
 executed = false
 note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"
+
+[[task]]
+id = "2f09c189"
+title = "fde stage 4 wave 2: implement hypothesis measure (p2), intake done hyp/compass hooks (p4, p5) against RED tests on branch fde-s4-w2 (54f7772f5); implementer must differ from the test author"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = ["p1"]
+touched_files = []
+status = "done"
+notes = ""
+created_at = 1797204106
+updated_at = 1797204467
+weight = 0.0
+issue_number = 2150
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2150"
+issue_closed_at = 1797204469
+rev = 1
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p hypothesis --test stage4_p2_measure -- --include-ignored"
+rev = "54f7772f52403baf4e93050b44d9347236d9a215"
+observed_at = 1797204106
+detail = """
+exit 101: ates_and_really_ran_the_command
+    unknown_id_is_exit_2
+
+test result: FAILED. 0 passed; 13 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.26s
+
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.06s
+     Running tests/stage4_p2_measure.rs (target/debug/deps/stage4_p2_measure-9b33ac370c8768cb)
+error: test failed, to rerun pass `-p hypothesis --test stage4_p2_measure`"""
+
+[task.closure]
+reason = "fixed"
+
+[task.closure.green]
+runner = "cargo-test"
+cmd = "cargo test -p hypothesis --test stage4_p2_measure"
+exit = 0
+passed = 13
+rev = "48eb1da3cefc4bfb9f350b2df82cc151e71dd4fb"
+observed_at = 1797204464
+output_digest = "sha256:3d8df55e1dc628a32b3373663f967378c8df8c340005467363bb5ba0887647e2"
+excerpt = """
+
+running 13 tests
+test no_measure_cmd_saved_is_undeterminable ... ok
+test no_criteria_registered_is_undeterminable_never_validated ... ok
+test kill_criterion_hit_rejects ... ok
+test empty_output_is_undeterminable ... ok
+test metric_name_mismatch_is_undeterminable ... ok
+test nonzero_exit_is_judged_first_even_if_output_satisfies_success ... ok
+test non_numeric_value_is_undeterminable ... ok
+test neither_criterion_met_stays_awaiting_exit_1 ... ok
+test unknown_id_is_exit_2 ... ok
+test only_the_last_line_counts ... ok
+test output_not_metric_equals_value_is_undeterminable ... ok
+test signal_death_is_undeterminable_even_if_output_satisfies_success ... ok
+test success_criterion_met_validates_and_really_ran_the_command ... ok
+
+test result: ok. 13 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.60s
+
+   Compiling hypothesis v0.1.29 (/Users/yuki/src/.harness-worktrees/fde-s4-w2/crates/hypothesis)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 1.29s
+     Running tests/stage4_p2_measure.rs (target/debug/deps/stage4_p2_measure-e198214a400fbfb7)
+"""
+
+[task.closure.red]
+rev = "20a7ea98bee68dc9ebe17819bca54588ed5621a0"
+kind = "not-executed"
+executed = false
+note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"

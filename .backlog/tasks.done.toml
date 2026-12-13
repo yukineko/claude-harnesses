@@ -109444,3 +109444,67 @@ rev = "a726d5947680cf53e67940ef4b459445c73b3fb8"
 kind = "not-executed"
 executed = false
 note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"
+
+[[task]]
+id = "b19b0944"
+title = "session-master: member can merge into main (gate does not stop it)"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = ["p1"]
+touched_files = []
+status = "done"
+notes = ""
+created_at = 1797171175
+updated_at = 1797171417
+weight = 0.0
+issue_number = 2138
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2138"
+issue_closed_at = 1797171419
+rev = 1
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p session-master --test backlog_20261213_sm_member_main_merge"
+rev = "d845bb5936b28150a2c70bb10bc4a74374387799"
+observed_at = 1797171175
+detail = """
+exit 101: sion-master v0.1.34 (/Users/yuki/src/.harness-worktrees/sm-membermerge/crates/session-master)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 1.58s
+     Running tests/backlog_20261213_sm_member_main_merge.rs (target/debug/deps/backlog_20261213_sm_member_main_merge-e15b196938b9f2d8)
+error: test failed, to rerun pass `-p session-master --test backlog_20261213_sm_member_main_merge`"""
+
+[task.closure]
+reason = "fixed"
+
+[task.closure.green]
+runner = "cargo-test"
+cmd = "cargo test -p session-master --test backlog_20261213_sm_member_main_merge"
+exit = 0
+passed = 9
+rev = "3033383d55d1d07337bbc4300af4d6434d47fa06"
+observed_at = 1797171416
+output_digest = "sha256:75d85a6b14e763188b359a722b4120b874508eb30f66a8c6eff3be5290bd2ec3"
+excerpt = """
+
+running 9 tests
+test control_master_merge_in_main_tree_is_allowed ... ok
+test member_plain_merge_in_main_tree_is_not_allowed ... ok
+test member_merge_no_ff_in_main_tree_is_not_allowed ... ok
+test member_merge_continue_in_main_tree_is_not_allowed ... ok
+test control_member_merge_in_own_worktree_is_allowed ... ok
+test member_dash_c_main_merge_from_worktree_is_not_allowed ... ok
+test member_cd_main_then_merge_is_not_allowed ... ok
+test member_git_dir_main_merge_is_not_allowed ... ok
+test member_update_ref_main_is_not_allowed ... ok
+
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.39s
+
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.12s
+     Running tests/backlog_20261213_sm_member_main_merge.rs (target/debug/deps/backlog_20261213_sm_member_main_merge-4e0a1fce028942ee)
+"""
+
+[task.closure.red]
+rev = "cfb02d6c3a4d05a95690bd2b30efeaf4c3267701"
+kind = "not-executed"
+executed = false
+note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"

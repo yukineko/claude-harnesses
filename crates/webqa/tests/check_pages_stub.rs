@@ -383,7 +383,10 @@ fn base_url_defaults_to_loopback_and_configured_port() {
     let port: u16 = port
         .parse()
         .unwrap_or_else(|_| panic!("base_url port is not a number: {base}"));
-    assert_ne!(port, 0, "base_url port must be the really bound one: {base}");
+    assert_ne!(
+        port, 0,
+        "base_url port must be the really bound one: {base}"
+    );
 
     // `<url>` mode: the configured origin is used verbatim, port included.
     let q = Project::new(PAGES);
@@ -429,7 +432,10 @@ fn check_pages_with_empty_pages_is_undetermined_without_spawning() {
         None,
     );
     assert_eq!(out.code, Some(2), "stderr: {}", out.stderr);
-    assert!(!p.spawned(), "node must not be spawned for an empty page set");
+    assert!(
+        !p.spawned(),
+        "node must not be spawned for an empty page set"
+    );
     assert!(
         out.stderr.contains("no *.html"),
         "the reason must say there is no page: {}",

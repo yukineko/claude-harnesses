@@ -197,8 +197,12 @@ fn assert_not_clean(name: &str, out: &Out) {
         out.stdout,
         out.stderr
     );
-    let v: serde_json::Value = serde_json::from_str(out.stdout.trim())
-        .unwrap_or_else(|e| panic!("{name}: stdout is not one JSON object ({e}): {}", out.stdout));
+    let v: serde_json::Value = serde_json::from_str(out.stdout.trim()).unwrap_or_else(|e| {
+        panic!(
+            "{name}: stdout is not one JSON object ({e}): {}",
+            out.stdout
+        )
+    });
     assert_eq!(v["status"], "error", "{name}: {}", out.stdout);
     let err = v["error"].as_str().unwrap_or_default();
     assert!(

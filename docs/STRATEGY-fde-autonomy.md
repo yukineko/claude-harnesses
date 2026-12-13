@@ -59,7 +59,7 @@ harness は「AI が際まで担う実行」と「人間に残る 3 つ」の**�
 
 **介入台帳の第二段階**: 「必要な問いだったか」の記録案は取り下げる。代わりに **D（AI の判断）と O（ユーザーによる上書き）** を記録する。
 
-**規範との衝突 → 解消（2026-12-11 ユーザー裁定 S3、試行）**: CLAUDE.md §2 を改訂した。測れない問題のうち、可逆なものは根拠を記録して決め、事後確認に回す。不可逆なもの、または可逆か判定できないものは ask する。「使ってみたらダメだった」なら戻す（blastguard の規範変更と同じ扱い）。**未追随の実装**: condukt の `--untestable` は今も常に escalate に切り上げる（新 §2 より制限側なので安全。可逆なら auto に落とす変更は別途）。
+**規範との衝突 → 解消（2026-12-11 ユーザー裁定 S3、試行）**: CLAUDE.md §2 を改訂した。測れない問題のうち、可逆なものは根拠を記録して決め、事後確認に回す。不可逆なもの、または可逆か判定できないものは ask する。「使ってみたらダメだった」なら戻す（blastguard の規範変更と同じ扱い）。**実装済み（2026-12-13、spec `docs/specs/untestable-judgment.md`）**: condukt の `policy answer --untestable` は、`--reversible high` かつ risk が high でなく、空でない `--judgment-basis` と有効な `--recommend` があり、`interventions record --kind D` が exit 0 で書けたときだけ推奨を自答する（`"judgment":true`、journal に根拠）。それ以外（可逆性 medium/low・risk high・根拠なし・D 記録を書けない）は従来どおり escalate / reject。`--unmeasured` と `--conflict` に例外はない。
 
 ## 0. 目標の言い換え
 

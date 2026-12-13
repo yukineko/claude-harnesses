@@ -9,6 +9,7 @@
 | H3 | ゲートの Ask への回答 | 自動（PostToolUse `AskUserQuestion`） |
 | H4 | ゲートの skip・`--no-verify` | 自動（PostToolUse `Bash`） |
 | H5 | 出荷（`git push` / `git merge` / `rollout-plugins.sh`） | 自動（PostToolUse `Bash`） |
+| D | AI の判断（測れないが可逆な決定。CLAUDE.md §2） | 手動 `interventions record --kind D --note ...`（`condukt policy answer --judgment-basis` が書く） |
 | U | 未分類のユーザー発話 | 自動（UserPromptSubmit） |
 
 ## 使い方

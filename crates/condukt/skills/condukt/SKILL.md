@@ -30,7 +30,7 @@ allowed-tools: Task, AskUserQuestion, Bash(condukt:*), Bash(fugu-router:*), Bash
 
    **測れない決定 (CLAUDE.md §2) には `--untestable` を付ける。** done_criteria を検証するテストが
    書けない・書いても意味のある観測にならない・環境的に実行できない — そう判明した時点で、その
-   判断は自答してはならない。`--untestable` は `auto` を **`escalate` へ引き上げる上向き clamp** で、
+   判断を「テスト済み」として自答してはならない。`--untestable` は `auto` を **`escalate` へ引き上げる上向き clamp** で、
    `--approval` の下向き clamp より**常に優先**する (`crates/condukt/tests/autonomy_invariant.rs` の
    `policy_answer_untestable_beats_approval` が binary 境界で機械検査する)。フラグを付け忘れると
    通常の `decide` に掛かり、**低 risk・可逆なら auto で自答されうる** — それが
@@ -41,12 +41,21 @@ allowed-tools: Task, AskUserQuestion, Bash(condukt:*), Bash(fugu-router:*), Bash
            --question "<何が測れないのか。なぜ測れないのか>" \
            --option "<測らずに進める案>" --option "<測れるように課題を切り直す案>" 2>/dev/null)
    case $? in
-     0) : ;;  # 到達しない (--untestable が auto を escalate へ clamp する)
+     0) : ;;  # --judgment-basis を付けない限り到達しない (--untestable が auto を escalate へ clamp する)
      2) : ;;  # escalate: AskUserQuestion で人間に投げる。測れないという事実を添える
      3) : ;;  # block: 進めない
      *) : ;;  # 旧バイナリ / 不正入力 → 安全側 = AskUserQuestion
    esac
    ```
+   **唯一の例外 = 可逆な測れない決定の AI 判断** (CLAUDE.md §2 2026-12-11 改訂、spec
+   `docs/specs/untestable-judgment.md`)。`--reversible high` かつ `--risk` が high でなく、
+   `--judgment-basis "<根拠>"` (空でない) と有効な `--recommend` を付けたときだけ、condukt が
+   `interventions record --kind D --note "question: … | chosen: … | basis: …"` を書き (exit 0 を確認)、
+   推奨案を自答する (exit 0、stdout に `"judgment":true`、journal 行にも `judgment`/`judgment_basis`。
+   `--resolve`・自律の有無に依らない)。D レコードを書けない (`interventions` が PATH に無い・
+   非0終了) 場合は stderr に "D record" と出して従来どおり escalate/reject に倒れる。可逆性が
+   medium/low・risk high・根拠なしも従来どおり。報告では「測れないので判断で決めた (D 記録済み)」と書き、
+   「テストで確かめた」とは書かない。
    この gate に当たる典型は Phase 1 (done_criteria がそもそも検証不能と判明した)・
    Phase 5 (worker が「テストが書けない」と報告した)・Phase 6 (verifier が観測を作れなかった)。
    **測れないことを自分の判断で埋めず、人間に返すこと自体が成果である** (CLAUDE.md §2)。

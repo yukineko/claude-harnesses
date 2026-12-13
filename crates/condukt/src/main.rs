@@ -13,6 +13,7 @@ mod abandon_gate;
 mod adversarial;
 mod agents_check;
 mod askroute;
+mod calibrated;
 mod checkpoint;
 mod circuit;
 mod claim;
@@ -33,6 +34,7 @@ mod lock;
 mod model;
 mod oracle;
 mod pass_cache;
+use calibrated::calibrated_confidence;
 mod policy;
 mod pr;
 mod precedent;
@@ -1356,11 +1358,13 @@ enum PolicyAction {
         /// otherwise-`auto` verdict up to `escalate`.
         #[arg(long)]
         conflict: bool,
-        /// Frame this as an UNTESTABLE decision (CLAUDE.md §2): the verdict may
-        /// only be `escalate` or `block`, NEVER `auto` — a thing that cannot be
-        /// meaningfully tested must ask the human (the surviving 質疑 channel),
-        /// never self-answer. Clamps an otherwise-`auto` verdict up to
-        /// `escalate`. Takes precedence over --conflict (both clamp identically).
+        /// Frame this as an UNTESTABLE decision (CLAUDE.md §2): the policy verdict
+        /// may only be `escalate` or `block`, never `auto` — a thing that cannot
+        /// be meaningfully tested asks the human (the surviving 質疑 channel).
+        /// Clamps an otherwise-`auto` verdict up to `escalate`. Takes precedence
+        /// over --conflict (both clamp identically). The one exception is the
+        /// reversible judgment path (see `--judgment-basis`), which self-answers
+        /// and records a D record. `decide` has no such exception.
         #[arg(long)]
         untestable: bool,
         /// Frame this as a **permission approval** — a YES/NO "may I proceed?"
@@ -1434,8 +1438,10 @@ enum PolicyAction {
         /// Takes precedence over --conflict (both clamp identically). Without
         /// --resolve (or when the run is not autonomous) it escalates; with
         /// --resolve in an autonomous run it is rejected instead (exit 4, see
-        /// --resolve) — it still NEVER self-answers. Under --resolve a block
-        /// verdict still wins first (deny, exit 3) before the reject.
+        /// --resolve) — it NEVER self-answers, except via the reversible
+        /// judgment path (`--judgment-basis`; checked before --resolve, needs a
+        /// written D record). Under --resolve a block verdict still wins first
+        /// (deny, exit 3) before the reject.
         #[arg(long)]
         untestable: bool,
         /// Frame this as a **permission approval** — a YES/NO "may I proceed?"
@@ -1457,6 +1463,17 @@ enum PolicyAction {
         /// inert.
         #[arg(long)]
         unmeasured: bool,
+        /// Reversible judgment path for `--untestable` (CLAUDE.md §2, spec
+        /// docs/specs/untestable-judgment.md R2). The AI decides, recording why.
+        /// Applies only with --untestable (no --unmeasured/--conflict),
+        /// `--reversible high`, `--risk` not high, a non-empty basis and a valid
+        /// --recommend, AND only once `interventions record --kind D --note ...`
+        /// (looked up on PATH) has exited 0. Then: exit 0,
+        /// `{"answered":true,...,"judgment":true}`, journal row with
+        /// `"judgment":true` and this basis; regardless of --resolve/autonomy.
+        /// Otherwise (including an unwritable D record) the old behaviour.
+        #[arg(long)]
+        judgment_basis: Option<String>,
         /// Resolve to a terminal outcome and NEVER escalate (exit 2), user
         /// ruling 2026-11-21 「破壊はdeny,未測定はreject,autoで自答はいいが解決
         /// できないときは別の問いかcancel, 基本はすべてAllow」. Only when the run
@@ -2861,121 +2878,6 @@ fn parse_policy_levels(
     }
 }
 
-/// Soft dependency: resolve a *calibrated* confidence [`policy::Level`] from
-/// fugu-router when task-identifying flags are supplied, else `None`.
-///
-/// This is the I/O boundary that keeps `policy::decide` / `Level::from_score`
-/// pure. The entire path is gated behind at least one of the new optional flags
-/// (`--title`/`--files`/`--class`): when none are supplied it returns `None`
-/// immediately with NO shell-out, so the legacy CLI invocation is byte-for-byte
-/// unchanged. When a flag IS supplied it shells out to `fugu-router confidence`
-/// (a sibling task adds that subcommand; it prints a single float in `[0,1]` to
-/// stdout when it has sufficient history), parses the float, and maps it through
-/// [`policy::Level::from_score`].
-///
-/// Wire contract for the sibling subcommand:
-/// `fugu-router confidence [--files <csv>] [--class <c>] <title text...>` — the
-/// title is a POSITIONAL argument (no `--title` flag), passed LAST after the
-/// flags. `--files` is comma-joined (fugu splits on `,`).
-///
-/// `fugu-router` is located with [`harness_core::plugin_bin::resolve`] (plugin
-/// cache first, `$PATH` second), not by bare name: a hook-spawned process does
-/// not inherit the plugin `bin/` dirs on `$PATH` (backlog abba6f0d).
-///
-/// One answer is NOT soft: when fugu-router could not be located
-/// (`Undetermined`: the plugin cache could not be read, or — with no cache
-/// copy — a `fugu-router` on `$PATH` exists but cannot be spawned), this returns `Some(Level::Low)` — the most
-/// restrictive confidence — with a warning on stderr. "Could not look" must
-/// not fall back to the self-reported `--confidence`, which may be higher than
-/// a calibration would have allowed (CLAUDE.md §3: cannot-determine resolves
-/// to the restrictive side).
-///
-/// Every other failure mode falls through to `None` (never a hard error),
-/// mirroring the `fugu_fingerprint` / `record_runs` soft-probe precedent — so
-/// the caller keeps the self-reported `--confidence`:
-/// - fugu-router not installed (no plugin-cache copy, not on PATH) → `None`
-/// - spawn failure → `None`
-/// - non-zero exit (e.g. insufficient history) → `None`
-/// - empty / unparseable / non-finite stdout → `None`
-fn calibrated_confidence(
-    title: &Option<String>,
-    files: &[String],
-    class: &Option<String>,
-) -> Option<policy::Level> {
-    use harness_core::verdict::Determination;
-    // Gate: no new flags → the calibrated path is entirely inert (no shell-out,
-    // not even the resolver's `$PATH` probe).
-    if title.is_none() && files.is_empty() && class.is_none() {
-        return None;
-    }
-    match harness_core::plugin_bin::resolve("fugu-router") {
-        Determination::Known(Some(program)) => {
-            calibrated_confidence_via(&program, title, files, class)
-        }
-        Determination::Known(None) => None, // not installed → soft-skip
-        Determination::Undetermined(why) => {
-            eprintln!(
-                "condukt: fugu-router could not be located ({}); calibrated confidence \
-                 could not be determined, so confidence is clamped to low",
-                why.as_str()
-            );
-            Some(policy::Level::Low)
-        }
-    }
-}
-
-/// The shell-out half of [`calibrated_confidence`], run against an already
-/// resolved `program`. Split out so the soft-skip mapping is testable against
-/// a bare name and a controlled `$PATH`, independent of the host's plugin cache.
-fn calibrated_confidence_via(
-    program: &Path,
-    title: &Option<String>,
-    files: &[String],
-    class: &Option<String>,
-) -> Option<policy::Level> {
-    calibrated_confidence_via_with_env_path(program, title, files, class, None)
-}
-
-/// [`calibrated_confidence_via`] with an optional `PATH` for the CHILD only.
-/// `None` (production) inherits this process's environment as before;
-/// `Some(p)` sets `PATH=p` on the child, which on Unix is also what a bare
-/// `program` is resolved against — so a test can hide `fugu-router` without
-/// mutating the process-wide PATH (backlog 7c798579).
-fn calibrated_confidence_via_with_env_path(
-    program: &Path,
-    title: &Option<String>,
-    files: &[String],
-    class: &Option<String>,
-    child_path: Option<&std::ffi::OsStr>,
-) -> Option<policy::Level> {
-    let mut cmd = std::process::Command::new(program);
-    if let Some(p) = child_path {
-        cmd.env("PATH", p);
-    }
-    cmd.arg("confidence");
-    if !files.is_empty() {
-        cmd.args(["--files", &files.join(",")]);
-    }
-    if let Some(c) = class {
-        cmd.args(["--class", c]);
-    }
-    // Title is a POSITIONAL argument (no --title flag), passed last after the
-    // flags so clap accepts it as the trailing free-form title text.
-    if let Some(t) = title {
-        cmd.arg(t);
-    }
-    let out = cmd.output().ok()?; // spawn failed → soft-skip
-    if !out.status.success() {
-        return None; // error / insufficient history → fall back
-    }
-    let raw = String::from_utf8_lossy(&out.stdout);
-    let score: f64 = raw.trim().parse().ok()?; // empty/unparseable → fall back
-    if !score.is_finite() {
-        return None; // NaN/±inf on stdout → fall back
-    }
-    Some(policy::Level::from_score(score))
-}
-
 /// `condukt review-brief --run RID --task TID [--format md|json]` — the
 /// deterministic per-item reviewer digest. Reads run-state (for the run
 /// goal), the decomposition sidecar (for the task's title/done_criteria/
@@ -3541,6 +3443,25 @@ fn run_diffrisk_report(cfg: &Config, cwd: &Path, json: bool) -> Result<()> {
     Ok(())
 }
 
+/// Write the D (AI judgment) record via `interventions record --kind D --note`,
+/// looked up on PATH. Spawn failure and a non-zero exit are both `Err`: an
+/// unwritable record means the judgment is not reviewable (§3, restrictive).
+fn write_d_record(note: &str) -> Result<(), String> {
+    let out = std::process::Command::new("interventions")
+        .args(["record", "--kind", "D", "--note", note])
+        .output()
+        .map_err(|e| format!("cannot run `interventions`: {e}"))?;
+    if out.status.success() {
+        Ok(())
+    } else {
+        Err(format!(
+            "`interventions record --kind D` exited {}: {}",
+            out.status,
+            String::from_utf8_lossy(&out.stderr).trim()
+        ))
+    }
+}
+
 fn run_policy(cfg: &Config, action: PolicyAction) -> ! {
     match action {
         PolicyAction::Askroute(c) => askroute::run(c, &cfg.state_dir),
@@ -3594,6 +3515,7 @@ fn run_policy(cfg: &Config, action: PolicyAction) -> ! {
             untestable,
             approval,
             unmeasured,
+            judgment_basis,
             resolve,
         } => {
             let (risk, reversible, mut confidence) =
@@ -3602,6 +3524,35 @@ fn run_policy(cfg: &Config, action: PolicyAction) -> ! {
             // the legacy invocation (no --title/--files/--class).
             if let Some(cal) = calibrated_confidence(&title, &files, &class) {
                 confidence = cal;
+            }
+            // Reversible judgment path (spec untestable-judgment R2): checked
+            // before --resolve and regardless of autonomy. Eligibility is pure
+            // (`policy::decide_untestable_judgment`); the answer additionally
+            // requires the D record to be written (exit 0), else the old path.
+            if policy::decide_untestable_judgment(
+                untestable,
+                unmeasured,
+                conflict,
+                risk,
+                reversible,
+                judgment_basis.as_deref(),
+                options.get(recommend).is_some(),
+            ) == policy::Decision::Auto
+            {
+                let basis = judgment_basis.as_deref().unwrap_or_default();
+                let note = policy::judgment_note(&question, &options[recommend], basis);
+                match write_d_record(&note) {
+                    Ok(()) => {
+                        let dir = journal_dir.unwrap_or_else(|| cfg.state_dir.clone());
+                        std::process::exit(policy::emit_judgment(
+                            &question, &options, recommend, basis, &dir,
+                        ));
+                    }
+                    Err(e) => eprintln!(
+                        "condukt: could not write the D record ({e}); the judgment path is \
+                         refused and the untestable decision keeps its restrictive behaviour"
+                    ),
+                }
             }
             // `--resolve` (autonomous only; inert otherwise): a terminal
             // outcome, never escalate. Pure decision in `policy::resolve_outcome`.
@@ -6772,66 +6723,6 @@ fn try_read_stdin() -> std::io::Result<String> {
 /// unparseable input.
 fn read_stdin_input() -> Result<String> {
     try_read_stdin().context("reading stdin failed (cannot determine the input)")
-}
-
-#[cfg(test)]
-mod calibrated_confidence_tests {
-    use super::{calibrated_confidence, calibrated_confidence_via_with_env_path};
-
-    /// The legacy invocation supplies none of the new flags: the calibrated
-    /// path must be entirely inert (return `None`, no shell-out) so `decide`
-    /// keeps using the self-reported `--confidence`. This pins the hard
-    /// backward-compat gate without depending on fugu-router being present.
-    #[test]
-    fn no_new_flags_is_inert_and_falls_back() {
-        assert_eq!(calibrated_confidence(&None, &[], &None), None);
-    }
-
-    /// With a flag supplied but fugu-router absent (or its `confidence`
-    /// subcommand missing), the probe must fail-soft to `None` — never a hard
-    /// error — so the caller falls back to `--confidence`.
-    ///
-    /// This is made HERMETIC by forcing the child's `PATH` to exclude any directory that
-    /// actually contains a `fugu-router` executable, so the assertion holds
-    /// regardless of ambient machine state (e.g. a dev box where fugu-router
-    /// IS on PATH and its episode store has history would otherwise return
-    /// `Some(..)`, per `calibrated_confidence`'s shell-out above). Every
-    /// other directory (git, gh, tty, ...) stays resolvable.
-    ///
-    /// The filtered PATH is passed to the fugu-router CHILD only, via
-    /// [`calibrated_confidence_via_with_env_path`]; the process-wide PATH is
-    /// never mutated. A process-wide swap is visible to every concurrently
-    /// spawning test thread and made their bare-name spawns fail with ENOENT
-    /// (backlog 7c798579).
-    #[test]
-    fn flag_supplied_but_probe_unusable_falls_back() {
-        let original_path = std::env::var("PATH").unwrap_or_default();
-        let sep = if cfg!(windows) { ';' } else { ':' };
-        let filtered: Vec<&str> = original_path
-            .split(sep)
-            .filter(|dir| !std::path::Path::new(dir).join("fugu-router").exists())
-            .collect();
-        let sep_str = sep.to_string();
-        let filtered_path = filtered.join(sep_str.as_str());
-
-        let title = Some("some task".to_string());
-        // With fugu-router unresolvable on the child's PATH, `Command::output()`
-        // fails to spawn → soft-skip → `None`, regardless of any ambient
-        // fugu-router install / episode history on the host. Goes through
-        // the `calibrated_confidence_via` shell-out on the bare name:
-        // `calibrated_confidence` resolves the host's plugin cache first,
-        // which this PATH filter cannot hide.
-        assert_eq!(
-            calibrated_confidence_via_with_env_path(
-                std::path::Path::new("fugu-router"),
-                &title,
-                &[],
-                &None,
-                Some(std::ffi::OsStr::new(&filtered_path)),
-            ),
-            None
-        );
-    }
 }
 
 #[cfg(test)]

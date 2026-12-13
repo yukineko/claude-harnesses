@@ -107,7 +107,7 @@ esac
 |---|---|---|---|
 | **auto** | 0 | 基本はすべて Allow。推奨（`--recommend`）を自答した | stdout（`{"answered":true,"policy":"auto","chosen":"...","resolve":true}`）の `chosen` を採用して進む。Ask しない。自答は `gate-decisions.jsonl` に追記され `condukt policy answers` で監査できる |
 | **deny** | 3 | 破壊的（base policy が block する組。risk=high かつ reversible=low など） | その操作を実行しない。理由を記録し、その item は `backlog fail`（作業前なら `release-task --outcome excluded`）にして、ループは次へ進む |
-| **reject** | 4 | 未測定・測れない（`--untestable` / `--unmeasured`） | その item を完了と認めない。`backlog fail <id> --reason "<何が測れないか>"` で理由を残し、ループは次へ進む |
+| **reject** | 4 | 未測定・測れない（`--untestable` / `--unmeasured`。ただし可逆な `--untestable` に `--judgment-basis` を付けて D 記録が書ければ auto 扱い・exit 0・`"judgment":true`） | その item を完了と認めない。`backlog fail <id> --reason "<何が測れないか>"` で理由を残し、ループは次へ進む |
 | **cancel** | 5 | 解決できない（`--conflict`、または有効な推奨が無い） | 推奨を付けた**別の答えられる問い**として 1 度だけ問い直す（もう一度 `--resolve` に通す）。それも auto にならなければ、その item を理由付きで cancel / fail してループは次へ進む |
 
 - 自律モードでは exit 2（escalate）は返らない。`--resolve` を付け忘れると旧来の escalate（人間待ち）が戻るので、すべてのゲートに必ず付けること。
@@ -132,7 +132,7 @@ condukt policy answer --resolve --approval \
 
 1. **破壊は絶対に緩まない** — base policy が block する組（risk=high かつ reversible=low 等）は `--approval` を付けても `--resolve` で deny（exit 3）になる。
 2. **非自律モードでは `--resolve` も `--approval` も不活性** — 自律判定はバイナリ側が行う。
-3. **`--untestable` / `--unmeasured` は reject、`--conflict` は cancel** — `--approval` と併記しても自答しない。
+3. **`--untestable` / `--unmeasured` は reject、`--conflict` は cancel** — `--approval` と併記しても自答しない。唯一の例外は可逆な測れない決定: `--untestable --reversible high`（risk は high 以外）に `--judgment-basis "<根拠>"` と有効な `--recommend` を付け、`interventions record --kind D` が書けたときだけ推奨を自答する（`"judgment":true`、事後レビュー対象）。D 記録が書けなければ reject のまま。`--unmeasured` は例外なし。
 
 | human gate | 種別 | risk | reversible | confidence | 追加フラグ | 自律の典型結果 | 結果ごとの動作 |
 |---|---|---|---|---|---|---|---|
@@ -144,7 +144,7 @@ condukt policy answer --resolve --approval \
 | **worker が blocked**（condukt Phase 5） | 判断要求 | medium | medium | low | なし | auto / cancel | 推奨＝failure_context を添えて再投入。解決しなければ item を `backlog fail` に理由付きで残し次へ |
 | **spec-gap divert**（3-1.5） | 判断要求 | medium | high | low | なし | auto | 推奨＝specforge へ divert（3値は固定） |
 | **merge conflict の pick-a-side** | 判断要求 | — | — | — | `--conflict` | cancel | 別の答えられる問い（例: 両側を保つ統合案）で 1 度問い直す。だめなら item を fail にして次へ |
-| **測れない決定**（CLAUDE.md §2） | 判断要求 | — | — | — | `--untestable` | reject | item を完了と認めず `backlog fail` に「何が測れないか」を書き、次へ |
+| **測れない決定**（CLAUDE.md §2） | 判断要求 | — | — | — | `--untestable`（可逆なら `--reversible high --judgment-basis "<根拠>"` を足す） | reject（可逆＋根拠＋D 記録成功なら auto・`"judgment":true`） | reject: item を完了と認めず `backlog fail` に「何が測れないか」を書き、次へ。judgment: 推奨を採用して進み、報告は「測れないので判断で決めた」と書く |
 | **charter 彫り直しの問い**（3-1 の 3） | 判断要求 | medium | high | low | なし | auto | 推奨案を採用して charter を保存し、一手を引く。cancel なら残りを残課題に記録して次へ |
 | **循環ブレーカー trip**（`condukt circuit check`） | 決定論 | — | — | — | — | 人にも policy にも聞かない | 唯一の停止理由。ループを抜けて Step 4 へ |
 

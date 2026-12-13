@@ -207,7 +207,7 @@ pub fn render(outcome: &Outcome, stop_hook_active: bool) -> Option<Value> {
     }
 }
 
-fn read_raw() -> std::io::Result<String> {
+pub(crate) fn read_raw() -> std::io::Result<String> {
     let cap = harness_core::hook::MAX_STDIN_BYTES;
     let mut buf = Vec::new();
     std::io::stdin().take(cap + 1).read_to_end(&mut buf)?;

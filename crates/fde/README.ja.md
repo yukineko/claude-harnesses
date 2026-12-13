@@ -151,7 +151,7 @@ bwrap・probe の失敗も CMD を実行せず何も記録せず exit 2。**bwra
 
 ## `/fde` のフロー
 
-`/fde [target-dir]`。詳細手順は `skills/fde/SKILL.md`。
+`/fde [target-dir]`。詳細手順は `skills/fde/SKILL.md`。backlog のキューを回す `/fde:loop`（Stage 3 piece 13）は `skills/loop/SKILL.md`。
 
 1. **把握**: target を読み、`file:line` の逐語引用付きで要件素材を state dir 側に書く。`specforge draft` で
    Spec IR TOML の下書きを作り、`fde begin` で登録する。

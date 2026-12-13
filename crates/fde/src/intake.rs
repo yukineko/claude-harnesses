@@ -33,9 +33,95 @@ struct Link {
     task: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     hashkey: Option<String>,
+    /// The claimed task's backlog tags (supply source: compass / scout /
+    /// hyp:ID), only when the claim output carried a well-formed array of
+    /// strings. Never written as an empty array for an unreadable value: see
+    /// `tags_undetermined`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    tags: Option<Vec<String>>,
+    /// Why the tags could not be read (missing / not an array / non-string
+    /// element). Exactly one of `tags` and `tags_undetermined` is set.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    tags_undetermined: Option<String>,
     session: String,
     /// The directory `backlog` ran in at intake; `intake done` runs there too.
     backlog_dir: PathBuf,
+}
+
+/// The claimed task's tags, or why they cannot be read. A missing field, a
+/// non-array, or a non-string element is undetermined, never an empty set.
+fn read_tags(json: &serde_json::Value) -> Result<Vec<String>, String> {
+    let Some(v) = json.get("tags") else {
+        return Err("the claim output has no `tags` field".to_owned());
+    };
+    let Some(arr) = v.as_array() else {
+        return Err("the claim output's `tags` is not an array".to_owned());
+    };
+    let mut out = Vec::with_capacity(arr.len());
+    for e in arr {
+        match e.as_str() {
+            Some(s) => out.push(s.to_owned()),
+            None => {
+                return Err("the claim output's `tags` has a non-string element".to_owned());
+            }
+        }
+    }
+    Ok(out)
+}
+
+/// The spec types `fde intake` accepts (design stage 4, D-7: recorded, not yet
+/// acted on; the list is not frozen).
+const SPEC_TYPES: [&str; 5] = ["existing", "new", "legacy", "web", "harness"];
+
+/// Stage-4 piece 8: exactly one `[[assumption]]` whose statement starts with
+/// `type:` must name a known type; `legacy` must be `blocking = true`.
+/// `Err((exit, reason))`: 1 = the spec is wrong (refused), 2 = the spec could
+/// not be read (undetermined). Every doubt resolves to a refusal.
+fn spec_type_check(spec: &Path) -> Result<(), (i32, String)> {
+    let bytes = std::fs::read(spec)
+        .map_err(|e| (2, format!("cannot read the spec {}: {e}", spec.display())))?;
+    let assumptions = match crate::delegate::read_assumptions(spec, &bytes) {
+        Determination::Known(a) => a,
+        Determination::Undetermined(why) => return Err((2, why.as_str().to_owned())),
+    };
+    let typed: Vec<_> = assumptions
+        .iter()
+        .filter_map(|a| {
+            a.statement
+                .trim_start()
+                .strip_prefix("type:")
+                .map(|v| (v.trim().to_owned(), a.blocking))
+        })
+        .collect();
+    let allowed = SPEC_TYPES.join(" | ");
+    match typed.as_slice() {
+        [] => Err((
+            1,
+            format!(
+                "the spec has no type assumption: add an `[[assumption]]` whose statement is `type: <{allowed}>`"
+            ),
+        )),
+        [(ty, blocking)] => {
+            if !SPEC_TYPES.contains(&ty.as_str()) {
+                Err((
+                    1,
+                    format!("the spec's type `{ty}` is unknown (known: {allowed})"),
+                ))
+            } else if ty == "legacy" && !blocking {
+                Err((
+                    1,
+                    "the spec's type `legacy` requires `blocking = true` on its assumption"
+                        .to_owned(),
+                ))
+            } else {
+                Ok(())
+            }
+        }
+        _ => Err((
+            1,
+            "the spec has more than one type assumption; declare exactly one".to_owned(),
+        )),
+    }
 }
 
 /// What a `backlog` run produced.
@@ -115,6 +201,16 @@ pub fn run(task: &str, spec: &Path, target: &ResolvedTarget, state_dir: &Path) -
         ));
         return 1;
     }
+    // Stage-4 piece 8: the spec must declare a known type, checked BEFORE
+    // anything is claimed.
+    // Only a spec that was read and found wrong is refused here (exit 1). A spec
+    // that cannot be read at all (code 2) falls through: `ratify::begin` reads
+    // the same bytes with the same parser, refuses, and the claim is released
+    // (pinned by `begin_failing_after_claim_releases_the_claim`).
+    if let Err((1, why)) = spec_type_check(spec) {
+        say(format!("fde intake: refused: {why}; nothing was claimed"));
+        return 1;
+    }
     let claimed = match run_backlog(&dir, &["next", "--claim"]) {
         Ran::Ok(s) => s,
         Ran::Failed(why) => {
@@ -149,6 +245,10 @@ pub fn run(task: &str, spec: &Path, target: &ResolvedTarget, state_dir: &Path) -
         .get("hashkey")
         .and_then(|v| v.as_str())
         .map(str::to_owned);
+    let (tags, tags_undetermined) = match read_tags(&json) {
+        Ok(t) => (Some(t), None),
+        Err(why) => (None, Some(format!("undetermined: {why}"))),
+    };
     if id != task {
         // A claim we did not ask for: release it, refuse.
         return match unclaim(&dir, id) {
@@ -190,6 +290,8 @@ pub fn run(task: &str, spec: &Path, target: &ResolvedTarget, state_dir: &Path) -
         schema: 1,
         task: task.to_owned(),
         hashkey,
+        tags,
+        tags_undetermined,
         session,
         backlog_dir: dir.clone(),
     };

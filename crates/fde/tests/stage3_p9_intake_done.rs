@@ -31,7 +31,7 @@ use std::path::PathBuf;
 use std::process::Output;
 
 use common::{code, git, show, stderr, Engagement, TempPlace};
-use stage3_p8_support::{run, Stub, TASK};
+use stage3_p8_support::{run, typed_engagement, Stub, TASK};
 
 fn flag_cmd(e: &Engagement, name: &str) -> (PathBuf, String) {
     let flag = e.spec_dir.path.join(name);
@@ -59,7 +59,7 @@ fn red_only(e: &Engagement, req: &str) {
 
 /// An intake'd, ratified target (stub claims TASK). Evidence not yet recorded.
 fn intaken(reqs: &[(&str, &str)]) -> (Engagement, Stub) {
-    let e = Engagement::new(reqs);
+    let e = typed_engagement(reqs);
     let s = Stub::new();
     s.next_returns(TASK);
     let out = run(
@@ -176,7 +176,7 @@ fn partial_evidence_is_exit_1_backlog_untouched() {
 
 #[test]
 fn unratified_target_is_exit_1_backlog_untouched() {
-    let e = Engagement::new(&[("R1", "first")]);
+    let e = typed_engagement(&[("R1", "first")]);
     let s = Stub::new();
     s.next_returns(TASK);
     let out = run(

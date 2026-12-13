@@ -80,28 +80,24 @@ fn assert_refused_before_claim(e: &Engagement, s: &Stub, what: &str) {
 }
 
 #[test]
-#[ignore = "RED: stage-4 p8 intake does not yet require a type assumption"]
 fn spec_without_any_assumption_is_refused_before_claim() {
     let (e, s) = spec_with("");
     assert_refused_before_claim(&e, &s, "no assumption at all");
 }
 
 #[test]
-#[ignore = "RED: stage-4 p8 intake does not yet require a type assumption"]
 fn spec_with_only_untyped_assumption_is_refused_before_claim() {
     let (e, s) = spec_with(&assumption("A1", "input is UTF-8", false));
     assert_refused_before_claim(&e, &s, "assumption without `type:` prefix");
 }
 
 #[test]
-#[ignore = "RED: stage-4 p8 intake does not yet validate the type value"]
 fn unknown_type_value_is_refused_before_claim() {
     let (e, s) = spec_with(&assumption("A1", "type: bogus", false));
     assert_refused_before_claim(&e, &s, "unknown type");
 }
 
 #[test]
-#[ignore = "RED: stage-4 p8 intake does not yet validate the type value"]
 fn type_with_wrong_case_or_empty_value_is_refused_before_claim() {
     let (e, s) = spec_with(&assumption("A1", "type: ", false));
     assert_refused_before_claim(&e, &s, "empty type value");
@@ -110,7 +106,6 @@ fn type_with_wrong_case_or_empty_value_is_refused_before_claim() {
 }
 
 #[test]
-#[ignore = "RED: stage-4 p8 intake does not yet force blocking for legacy"]
 fn legacy_with_blocking_false_is_refused_before_claim() {
     let (e, s) = spec_with(&assumption("A1", "type: legacy", false));
     assert_refused_before_claim(&e, &s, "legacy with blocking=false");

@@ -28,10 +28,10 @@ mod stage3_p8_support;
 use std::fs;
 
 use common::{code, show, snapshot_files, Engagement};
-use stage3_p8_support::{run, Stub, HASHKEY, TASK};
+use stage3_p8_support::{run, typed_engagement, Stub, HASHKEY, TASK};
 
 fn intake_with_claim_json(claim_json: &str) -> (Engagement, Stub, std::process::Output) {
-    let e = Engagement::new(&[("R1", "first")]);
+    let e = typed_engagement(&[("R1", "first")]);
     let s = Stub::new();
     s.next_returns(TASK);
     // Override the stdout `next_returns` scripted, keeping the claim record.
@@ -61,7 +61,6 @@ fn claim_json(tags_fragment: &str) -> String {
 }
 
 #[test]
-#[ignore = "RED: stage-4 p3 intake.json does not record the claimed task's tags yet"]
 fn tags_in_claim_output_are_recorded_in_intake_json() {
     let (e, _s, out) =
         intake_with_claim_json(&claim_json(",\n  \"tags\": [\"scout\", \"hyp:h-42\"]"));
@@ -75,7 +74,6 @@ fn tags_in_claim_output_are_recorded_in_intake_json() {
 }
 
 #[test]
-#[ignore = "RED: stage-4 p3 intake.json does not record the claimed task's tags yet"]
 fn tags_compass_value_is_recorded() {
     let (e, _s, out) = intake_with_claim_json(&claim_json(",\n  \"tags\": [\"compass\"]"));
     assert_eq!(code(&out), Some(0), "intake must succeed: {}", show(&out));
@@ -111,21 +109,18 @@ fn assert_undetermined_not_empty(e: &Engagement, out: &std::process::Output, wha
 }
 
 #[test]
-#[ignore = "RED: stage-4 p3 missing tags must be recorded as undetermined, not silently dropped"]
 fn missing_tags_field_is_undetermined_not_empty() {
     let (e, _s, out) = intake_with_claim_json(&claim_json(""));
     assert_undetermined_not_empty(&e, &out, "missing tags");
 }
 
 #[test]
-#[ignore = "RED: stage-4 p3 wrong-typed tags must be recorded as undetermined, not silently dropped"]
 fn tags_of_wrong_type_is_undetermined_not_empty() {
     let (e, _s, out) = intake_with_claim_json(&claim_json(",\n  \"tags\": \"scout\""));
     assert_undetermined_not_empty(&e, &out, "string tags");
 }
 
 #[test]
-#[ignore = "RED: stage-4 p3 non-string tag elements must be recorded as undetermined"]
 fn tags_with_non_string_element_is_undetermined_not_empty() {
     let (e, _s, out) = intake_with_claim_json(&claim_json(",\n  \"tags\": [\"scout\", 7]"));
     assert_undetermined_not_empty(&e, &out, "non-string element");

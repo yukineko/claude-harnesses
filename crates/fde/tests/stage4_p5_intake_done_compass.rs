@@ -89,9 +89,12 @@ fn report_zero_with_compass_tag_records_outcome_with_fde_facts() {
             "evidence must name {needle:?}: {evidence}"
         );
     }
+    // `--version` is harness_core::plugin_bin's PATH presence probe, made
+    // before each resolve; it is not a compass subcommand call.
     let order: Vec<String> = stub_calls(&s, "compass")
         .into_iter()
         .map(|c| c[0].clone())
+        .filter(|a| a != "--version")
         .collect();
     assert_eq!(
         order,
@@ -129,7 +132,6 @@ fn compass_outcome_failure_is_exit_2_and_visible() {
 }
 
 #[test]
-#[ignore = "RED(2f09c189): stage-4 p5 intake done does not surface a missing compass binary"]
 fn compass_binary_missing_is_exit_2() {
     let (e, s) = intaken_tagged(&[("R1", "first")], Some("[\"compass\"]"));
     // no compass stub: nothing named `compass` on PATH.

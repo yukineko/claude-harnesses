@@ -134,6 +134,20 @@ fn no_tags_or_other_tags_do_not_call_hypothesis() {
     for tags in ["[]", "[\"scout\"]", "[\"compass\"]"] {
         let (e, s) = intaken_tagged(&[("R1", "first")], Some(tags));
         add_stub(&s, "hypothesis");
+        if tags.contains("compass") {
+            // A `compass` tag routes to the compass sink (piece 5), which is
+            // fail-closed on an absent compass binary; give it a working stub
+            // so this test isolates the hypothesis sink.
+            add_stub(&s, "compass");
+            script_stub(
+                &s,
+                "compass",
+                "suggest-verdict",
+                "{\"suggested\":\"forward\"}\n",
+                "",
+                0,
+            );
+        }
         red_then_green(&e, "R1");
         let out = intake_done(&e, &s);
         assert_eq!(code(&out), Some(0), "tags {tags}: {}", show(&out));

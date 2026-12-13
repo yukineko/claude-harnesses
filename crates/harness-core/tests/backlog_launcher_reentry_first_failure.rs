@@ -30,10 +30,8 @@ struct Run {
 
 /// (crate dir, Stop-hook subcommand as declared in that crate's hooks.json)
 const STOP_GATES: &[(&str, &str)] = &[
-    ("donegate", "gate"),
     ("reviewgate", "review"),
     ("propguard", "check"),
-    ("tdd", "gate"),
     ("budgetguard", "gate"),
 ];
 

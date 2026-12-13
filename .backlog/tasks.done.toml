@@ -109637,3 +109637,79 @@ rev = "c2b0579c4b2d221c57c5346cc0fbd4b5e6183f10"
 kind = "not-executed"
 executed = false
 note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"
+
+[[task]]
+id = "0f956702"
+title = "harness-core tests still read the removed donegate crate (lib_contract 2 + backlog_launcher_reentry_first_failure 1 fail on main)"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = ["p2"]
+touched_files = []
+status = "done"
+notes = ""
+created_at = 1797184962
+updated_at = 1797202787
+weight = 0.0
+issue_number = 2148
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2148"
+issue_closed_at = 1797202789
+rev = 1
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p harness-core --test lib_contract --test backlog_launcher_reentry_first_failure"
+rev = "b16d88e1faec08e6a35ce3cb78f1fe938c216fe8"
+observed_at = 1797184962
+detail = """
+exit 101: ess-core v0.2.188 (/Users/yuki/src/.harness-worktrees/session-92fc6de1/crates/harness-core)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 10.65s
+     Running tests/backlog_launcher_reentry_first_failure.rs (target/debug/deps/backlog_launcher_reentry_first_failure-56346b606a020eb0)
+error: test failed, to rerun pass `-p harness-core --test backlog_launcher_reentry_first_failure`"""
+
+[task.closure]
+reason = "fixed"
+
+[task.closure.green]
+runner = "cargo-test"
+cmd = "cargo test -p harness-core --test lib_contract --test backlog_launcher_reentry_first_failure"
+exit = 0
+passed = 15
+rev = "ab5140733778167ac3bd02b88afad01e94c8808a"
+observed_at = 1797202786
+output_digest = "sha256:eb350d33087979f7179c64ab15cbe6f166fd1214b07927f0fe81fcbee76f572b"
+excerpt = """
+
+running 1 test
+test first_missing_binary_failure_blocks_even_on_a_stop_hook_active_reentry ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.17s
+
+
+running 14 tests
+test claim_estimate_reexport ... ok
+test claim_prohib_checker_rejects_run_hook_on_a_stop_path ... ok
+test claim_prohib_run_guarded ... ok
+test claim_no_plugin_artifacts_checker_rejects_a_hooks_dir ... ok
+test claim_no_plugin_artifacts ... ok
+test claim_scorer_formula ... ok
+test claim_install_backup ... ok
+test claim_session_path ... ok
+test claim_hook_latency_path ... ok
+test claim_ledger_path ... ok
+test claim_lessons_path ... ok
+test claim_prohib_run_guarded_panic_carries_a_block_decision ... ok
+test claim_prohib_run_hook_cannot_carry_a_verdict ... ok
+test claim_run_guarded_interactive_exit1 ... ok
+
+test result: ok. 14 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.07s
+     Running tests/backlog_launcher_reentry_first_failure.rs (target/debug/deps/backlog_launcher_reentry_first_failure-56346b606a020eb0)
+     Running tests/lib_contract.rs (target/debug/deps/lib_contract-cd61c489b365bbf9)
+"""
+
+[task.closure.red]
+rev = "e1249b871943b1675660f0039ecd568272dfd991"
+kind = "not-executed"
+executed = false
+note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"

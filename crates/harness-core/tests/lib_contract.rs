@@ -90,10 +90,8 @@ fn claim_prohib_run_guarded() {
     // (a) Each verdict-bearing Stop entry routes through run_guarded and not run_hook.
     // (crate, dispatch arm text, entry fn)
     let stops = [
-        ("donegate", "Command::Gate =>", "gate_command"),
         ("reviewgate", "Command::Review =>", "review_command"),
         ("propguard", "Command::Check =>", "check_command"),
-        ("tdd", "Command::Gate =>", "gate_command"),
         ("budgetguard", "Command::Gate =>", "gate_command"),
     ];
     for (krate, arm, entry) in stops {
@@ -133,7 +131,7 @@ fn check_stop_entry(krate: &str, src: &str, arm: &str, entry: &str) {
 #[test]
 fn claim_prohib_checker_rejects_run_hook_on_a_stop_path() {
     // Test-input mutation: the (a) checker must fail when a Stop entry uses run_hook.
-    let path = crate_dir().join("../donegate/src/main.rs");
+    let path = crate_dir().join("../reviewgate/src/main.rs");
     let src = std::fs::read_to_string(path).unwrap();
     let mutated = src.replace(
         "harness_core::gate::run::run_guarded(",
@@ -141,7 +139,12 @@ fn claim_prohib_checker_rejects_run_hook_on_a_stop_path() {
     );
     assert_ne!(src, mutated);
     let r = std::panic::catch_unwind(|| {
-        check_stop_entry("donegate", &mutated, "Command::Gate =>", "gate_command")
+        check_stop_entry(
+            "reviewgate",
+            &mutated,
+            "Command::Review =>",
+            "review_command",
+        )
     });
     assert!(
         r.is_err(),

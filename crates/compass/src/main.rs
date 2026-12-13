@@ -434,8 +434,9 @@ fn nudge_command(args: NudgeArgs) -> Result<()> {
 /// the ②"blank after a checkpoint" pain doesn't recur. Reads the Stop payload
 /// from stdin, finds the assistant's last message via `transcript_path`, and
 /// extracts an explicit ```` ```compass-next ```` block; if found, sets
-/// `charter.next_action`. No LLM, never guesses. ALWAYS exits 0 — a breadcrumb
-/// must never block a turn.
+/// `charter.next_action`. No LLM, never guesses. Exits 0 on every handled path
+/// — a breadcrumb must never block a turn. (It runs without a panic wrapper: a
+/// panic exits 101, which Claude Code does not treat as a block either.)
 ///
 /// A stdin READ ERROR records nothing and says so on stderr (backlog
 /// 8004d80f); it is never an empty payload and never a crash.

@@ -12,7 +12,7 @@
 //! NOT proven here: that the command actually measures anything (design
 //! "そのテストが証明しないこと"). Everything runs against an isolated temp HOME.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 
 fn temp_home(tag: &str) -> PathBuf {
@@ -55,7 +55,7 @@ fn list_json(home: &PathBuf) -> Vec<serde_json::Value> {
         .clone()
 }
 
-fn store_file(home: &PathBuf) -> PathBuf {
+fn store_file(home: &Path) -> PathBuf {
     home.join(".hypothesis").join("hypotheses.toml")
 }
 

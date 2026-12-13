@@ -17,8 +17,12 @@
 //!     webqa answer is exit 2 (undetermined), so the violation tests below would fail with 2,
 //!     not pass vacuously: they pin exit code 1 and the finding kind.
 //!
-//! Every test is `#[ignore = "RED: ..."]` (repo convention, crates/backlog/README.md): run with
+//! The five detection tests (four violations and `healthy_site_is_clean`) are `#[ignore]` because
+//! they need node + Playwright + chromium; the undetermined tests run by default. Run the
+//! ignored ones with NODE_PATH pointing at a `node_modules` that has `playwright`, and
+//! PLAYWRIGHT_BROWSERS_PATH at a browser cache whose chromium-headless-shell revision matches it:
 //! `cargo test -p webqa --test check_pages_cli -- --ignored`.
+//! (Observed 5/5 on 2026-12-14 with playwright 1.64.0 and chromium-headless-shell 1248, macOS.)
 
 use std::fs;
 use std::path::Path;

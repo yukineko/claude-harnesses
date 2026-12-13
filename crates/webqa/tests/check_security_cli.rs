@@ -16,8 +16,7 @@
 //!   * Secrets are never echoed back (redacted): the output must not contain the secret value.
 //!   * A violation names the offending relative path.
 //!
-//! Every test is `#[ignore = "RED: ..."]`; run with
-//! `cargo test -p webqa --test check_security_cli -- --ignored`.
+//! No test here is ignored; run with `cargo test -p webqa --test check_security_cli`.
 
 use std::fs;
 use std::path::{Path, PathBuf};

@@ -171,7 +171,7 @@ pub fn run(args: &[String]) -> i32 {
         status_err = Some(format!("could not write {}: {e}", status_path.display()));
     }
     if let Ok(Run::Done(s)) = &result {
-        println!(
+        let summary = format!(
             "ask-learn: allow: {}, deny: {}, new allow promotions: {}{}",
             s.allow,
             s.deny,
@@ -182,6 +182,13 @@ pub fn run(args: &[String]) -> i32 {
                 ""
             }
         );
+        // In --hook mode stdout is parsed as one JSON object by Claude Code;
+        // a plain-text line there would make the systemMessage below unreadable.
+        if opts.hook {
+            eprintln!("{summary}");
+        } else {
+            println!("{summary}");
+        }
     }
     if let Some(m) = &message {
         eprintln!("{m}");

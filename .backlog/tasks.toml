@@ -774,6 +774,8 @@ notes = "fde-delegate-all verdict6 F21 (CONFIRMED, 'defer to backlog p2'): spec 
 created_at = 1797136142
 updated_at = 1797136142
 weight = 0.0
+issue_number = 2134
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2134"
 rev = 0
 
 [task.repro]

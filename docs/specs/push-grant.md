@@ -104,12 +104,55 @@ git の credential helper は protocol・host・path（`useHttpPath=true` のと
   widened-window の注記（`routine delegated grants widen the A20 window`）が載る。窓は塞がれていない。
 - helper は既存の下流 helper（osxkeychain）を包み、自前の secret store を持たない。protocol 上 `operation` is the final argument であり、
   `path` is stripped before the downstream helper に渡す。gate は URL 単位（`credential.<url>.helper` と `useHttpPath=true`）で、他 repo の push には触れない。
-- 設定は worktree-scoped config ではなく人間の global `~/.gitconfig` に入る（A21）。コードは `~/.gitconfig` に書かない。
-  repo / worktree 側の config（worktree-scoped config を含む）は helper を外せるので §4 の config override と同じ class で、保証に数えない。
-- インストール: `--print` が出力するコマンドを、人間が `!` で自分で実行する。出力されるコマンドの path は cache-bin の path で、`target/` を指さない。
-  実行するまで helper は inert で、`--no-verify` は開いたままである。
-- **fde を rollout するたびに re-install が要る**: cache-bin の path が version ごとに変わるので、re-run the printed commands を毎回行う。
+- **設定は repository 単位の repo-local config に入る**（旧版の「人間の global `~/.gitconfig`（A21）」は撤回。
+  ユーザー裁定 2026-12-13 (2)「すくなくともrepogitoryごとにして」、backlog b8735dfd）。`scripts/push-credential-install.py --print [--repo DIR]` は
+  `git -C <repo> config --local credential.<url>.useHttpPath true` / `--add credential.<url>.helper ""` /
+  `--add credential.<url>.helper "!<resolver> -- osxkeychain"` を出力する（`--global` は使わない。repo は `--repo`、無ければ cwd の git top-level。
+  top-level が決まらなければ global へは fallback せず `Undetermined` で exit 1）。URL が `.git` で終わるときは `.git` 無しの綴りにも同じブロックを出す。
+  コードは git config に書かない（スクリプトは出力するだけで、人間が `!` で実行する）。
+- **version-independent**（ユーザー裁定 2026-12-13 (1)「plugin version の bump のたびに再実行が要ってはならない」）: インストールは一度だけで、
+  `scripts/fde-credential` を `~/.local/share/fde/fde-credential` へ `install -m 755` する（`mkdir -p` と一緒に出力される）。helper 値はこの
+  固定 path を指す。resolver は実行時に `<アカウント home>/.claude/plugins/installed_plugins.json` から現在の fde@yukineko の installPath を引き、
+  `<installPath>/bin/fde git-credential "$@"` を exec する。したがって **fde の version bump・autoUpdate・rollout GC のたびの re-install は要らない**
+  （旧版の「cache-bin の path が version ごとに変わるので毎回 re-run」は撤回）。resolver を更新したいとき（`scripts/fde-credential` 自体を変えたとき）だけ
+  `install` を再実行する。実行するまで helper は inert で、`--no-verify` は開いたままである。
+- resolver は fail-closed: home は `$HOME` ではなくアカウント DB の pw_dir（`$HOME` は呼び出し側が制御できる）。installPath は絶対 path で、その
+  realpath が `<pw_dir>/.claude/plugins/cache/yukineko/fde/` 配下でなければならず、`bin/fde` の realpath も同じ配下で実行可能でなければならない。
+  user-scope の install がちょうど 1 つに解決できなければ、stdout には何も出さず（git は「資格情報なし」と読む）、理由を stderr に出して exit 1 する。
+- `--check [--remote-url URL] [--repo DIR]` は git の credential.c と同じ順序で有効な helper list を計算し（system, global, local, worktree, command line。
+  空値は list をクリアする）、**有効な helper が repo-local config 由来であること**を要求する。global 等から来ていれば exit 1（`not the repo-local`）。
+  最終 list が自分の helper だけで `useHttpPath` が true のときだけ exit 0。判定不能（git 失敗・パース不能・`*` `@` `%` を含む URL セクション・
+  `target/` 配下の path・`FDE_TEST_GRANT_HOME` を含む build など）は exit 1。旧形式（version 固定の `fde git-credential`）も `--check` は受理する。
+  他 worktree の worktree-scoped config は見ない（documented gap）。
 - launcher は、`quit=1` が無い（without quit=1）と exits 2 する。fail-closed で、判定不能は資格情報を渡さない。
+
+### 3b-1. 保証の勘定（repo-local config への移行で、何が弱くなったか）
+
+旧版は「repo / worktree 側の config は helper を外せるので §4 の config override と同じ class で、**保証に数えない**」とし、
+helper を人間の global config に置いていた。**今は helper が repo-local config にしか無い**。これは**より弱い根拠**であり、
+ユーザー裁定 2026-12-13 (2) で受け入れた（弱くなったことを隠さない）。
+
+- 保証が**残る**もの:
+  - resolver は fail-closed（上記）。解決できなければ資格情報は渡らない。
+  - push には依然として push grant が要り、`.githooks/check-push-grant.py` が pre-push で検査する（§2・§3）。helper は hook の代替ではなく補助。
+  - blastguard は、モデルが repo の git config を **ファイル書き込みで**書き換える経路を止める（コード読みによる。blastguard を実行して観測したものではない）:
+    Write tool の `.git/config` は `exclude::is_git_internal` により flat Deny（`crates/blastguard/src/detect/file_tool_call.rs` `detect_write`）。
+    shell からの書き込みは `crates/blastguard/src/exclude.rs` の protected path（`**/.git/config`・`config.worktree`・`worktrees/*/config`）と
+    `crates/blastguard/src/detect/ast/judge/deny_targets.rs` の entry（`**/.git/config`、`lift_in_checkout: false`）に当たる。
+    また `git config <key> <value>` / `git -c` による command-valued key（`credential.helper` を含む）の設定は、known-safe 値
+    （`osxkeychain` / `store` / `cache` / `manager` / `manager-core`）以外なら exec-ban で拒否される（`crates/blastguard/src/detect/git.rs` `git_exec_ban`、
+    `executors.rs` `git_config_command`）。
+- 保証が**無い・確認できていない**もの:
+  - **UNVERIFIED**: `git config --local --unset(-all) credential.<url>.helper`・`--remove-section`・`--edit` が止まるか。`git.rs` の
+    `git_config_write_exec` は、これらを exec-ban の判定から**明示的に除外**している（`NOT_A_WRITE`）。別の rule が Ask/Deny するかは読み切れておらず、
+    実行テストもしていないので、止まると認定しない。helper を外す最も素直な経路なので、未検証のまま残す。
+  - **UNVERIFIED**: fde gate が repo の git config 書き込みを拒否するか。fde gate は登録された target の変更を見る仕組みで、この repo の
+    `.git/config` を守る rule を読んで確認していない。保証に数えない。
+  - 別 repo の clone・別 worktree 共通の config（`git config --local` は common dir の config に入るため worktree 間で共有されるが、
+    別 clone には効かない）。helper を入れていない clone は `--no-verify` が開いたまま。
+  - §4 の A25（config override）と A22（gh の token）は、これまでどおり穴のまま。repo の `.git/config` reset（repo 内の `[credential] helper =`）は
+    A25 に既に挙がっており、今回の移行で**helper の唯一の置き場がその経路の標的になった**。
+  - §0 のとおり守備範囲は事故の防止と記録まで。「偽造できない」とは主張しない。
 
 ## 4. 既知の穴（観測した事実。ここでは塞がない）
 

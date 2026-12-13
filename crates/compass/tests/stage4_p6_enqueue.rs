@@ -163,7 +163,6 @@ fn add_call(env: &Env) -> Vec<String> {
 }
 
 #[test]
-#[ignore = "RED: stage-4 p6 `compass enqueue` does not exist yet"]
 fn success_files_into_backlog_and_records_discovery() {
     let env = Env::new(2.5);
     env.stub_backlog("exit 0");
@@ -189,7 +188,6 @@ fn success_files_into_backlog_and_records_discovery() {
 }
 
 #[test]
-#[ignore = "RED: stage-4 p6 `compass enqueue` does not exist yet"]
 fn opportunity_weight_is_passed_to_backlog() {
     let env = Env::new(7.25);
     env.stub_backlog("exit 0");
@@ -208,7 +206,6 @@ fn opportunity_weight_is_passed_to_backlog() {
 }
 
 #[test]
-#[ignore = "RED: stage-4 p6 `compass enqueue` does not exist yet"]
 fn backlog_exit_2_not_reproduced_is_exit_2_and_records_nothing() {
     let env = Env::new(1.0);
     env.stub_backlog("echo 'repro: not reproduced' >&2\nexit 2");
@@ -226,7 +223,6 @@ fn backlog_exit_2_not_reproduced_is_exit_2_and_records_nothing() {
 }
 
 #[test]
-#[ignore = "RED: stage-4 p6 `compass enqueue` does not exist yet"]
 fn backlog_other_nonzero_is_not_success_and_records_nothing() {
     let env = Env::new(1.0);
     env.stub_backlog("exit 1");
@@ -246,7 +242,6 @@ fn backlog_other_nonzero_is_not_success_and_records_nothing() {
 }
 
 #[test]
-#[ignore = "RED: stage-4 p6 `compass enqueue` does not exist yet"]
 fn backlog_killed_by_signal_is_exit_2_and_records_nothing() {
     let env = Env::new(1.0);
     env.stub_backlog("kill -9 $$");
@@ -261,7 +256,6 @@ fn backlog_killed_by_signal_is_exit_2_and_records_nothing() {
 }
 
 #[test]
-#[ignore = "RED: stage-4 p6 `compass enqueue` does not exist yet"]
 fn backlog_absent_is_exit_2_and_records_nothing() {
     let env = Env::new(1.0);
     let o = env.enqueue(false, OPP_ID);
@@ -271,7 +265,6 @@ fn backlog_absent_is_exit_2_and_records_nothing() {
 }
 
 #[test]
-#[ignore = "RED: stage-4 p6 `compass enqueue` does not exist yet"]
 fn unknown_opportunity_id_is_exit_2_without_calling_backlog() {
     let env = Env::new(1.0);
     env.stub_backlog("exit 0");

@@ -730,33 +730,3 @@ exit 101: ing fde v0.1.157 (/Users/yuki/src/.harness-worktrees/fde-p2/crates/fde
     Finished `test` profile [unoptimized + debuginfo] target(s) in 2.41s
      Running tests/backlog_20261213_pushgrant_gate_harmless_mention.rs (target/debug/deps/backlog_20261213_pushgrant_gate_harmless_mention-28831f7b6ebb4a48)
 error: test failed, to rerun pass `-p fde --test backlog_20261213_pushgrant_gate_harmless_mention`"""
-
-[[task]]
-id = "ce7f20bc"
-title = "session-master gate fail-open: non-literal option word (python3 $OPT ...) treated as no code option"
-project = "/Users/yuki/src/harness"
-project_unresolved = false
-tags = [
-    "session-master",
-    "p0",
-]
-touched_files = []
-status = "pending"
-notes = "interpreter() in detect.rs scans args only with a LITERAL -c/-e/--eval; lit==None option counts as none, so member python3 with a variable option word plus session-master arg is allowed. Must resolve restrictive (CLAUDE.md 3)."
-created_at = 1797165656
-updated_at = 1797165656
-weight = 0.0
-issue_number = 2137
-issue_url = "https://github.com/yukineko/claude-harnesses/issues/2137"
-rev = 0
-
-[task.repro]
-outcome = "reproduced"
-cmd = "cargo test -p session-master --test backlog_20261213_sm_nonliteral_opt_failopen"
-rev = "5e023b6f3e780196cc313ef1905989739b7e3480"
-observed_at = 1797165656
-detail = """
-exit 101: v0.1.32 (/Users/yuki/src/.harness-worktrees/sm-optfo/crates/session-master)
-    Finished `test` profile [unoptimized + debuginfo] target(s) in 1.10s
-     Running tests/backlog_20261213_sm_nonliteral_opt_failopen.rs (target/debug/deps/backlog_20261213_sm_nonliteral_opt_failopen-87a9c9ee402692f7)
-error: test failed, to rerun pass `-p session-master --test backlog_20261213_sm_nonliteral_opt_failopen`"""

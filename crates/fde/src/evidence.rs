@@ -671,7 +671,11 @@ fn precondition_unmet(
                 .collect();
             if let Some(a) = author {
                 // D-6: the GREEN author must differ from the RED author.
-                if reds.iter().any(|r| r.author.as_deref() == Some(a)) {
+                let a = a.trim();
+                if reds
+                    .iter()
+                    .any(|r| r.author.as_deref().map(str::trim) == Some(a))
+                {
                     return Some(format!(
                         "refused: the GREEN author must differ from the RED author, but {a:?} \
                          recorded the RED of requirement {req} with the command {cmd:?}"
@@ -1479,7 +1483,7 @@ pub fn record(
             dirty: Some(dirty),
             ratified_head: Some(ratified_head),
             confinement: Some(confinement.as_str().to_owned()),
-            author: author.map(str::to_owned),
+            author: author.map(|a| a.trim().to_owned()),
         });
         match state::write_json_atomic(&path, &ledger) {
             Determination::Known(()) => {

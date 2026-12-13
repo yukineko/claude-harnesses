@@ -8,7 +8,7 @@
 //!
 //! Coverage statement (what this does NOT prove): scope-independence
 //! (git repo vs non-git dir, same payload -> same stdout/exit) is driven only
-//! for modelguard (allow + deny); the autoflow prompt-submit driver was removed with the autoflow plugin.
+//! for modelguard (allow + deny) and fde prompt-submit (block + allow).
 //! Every other in-scope (a) gate is listed in NOT_DRIVEN below as UNPROVEN, not
 //! silently passed; gates whose behaviour legitimately reads git state
 //! (reviewgate, precommit-audit, ...) cannot be compared git-vs-non-git with a
@@ -21,7 +21,7 @@ use dodc3_common::*;
 use serde_json::Value;
 use std::collections::BTreeSet;
 
-const DRIVEN: &[(&str, &str)] = &[("modelguard", "gate")];
+const DRIVEN: &[(&str, &str)] = &[("modelguard", "gate"), ("fde", "prompt-submit")];
 const PROFILE_LAYER: &[(&str, &str)] = &[("blastguard", "")];
 
 #[test]
@@ -80,6 +80,47 @@ fn modelguard_verdict_is_identical_in_and_out_of_git() {
             );
         }
         // and the non-git log is explicitly undetermined on every line
+        let lines = read_usage(&sb2.path().join("usage"));
+        assert!(!lines.is_empty(), "F1: >=1 line");
+        for l in &lines {
+            assert_eq!(l["scope"], Value::String("undetermined".into()), "{l}");
+        }
+    }
+}
+
+#[test]
+fn fde_prompt_submit_verdict_is_identical_in_and_out_of_git() {
+    let exe = bin("fde", "fde");
+    for prompt in ["/flow", "hello there"] {
+        let (sb, repo, plain) = two_dirs();
+        let mk = |cwd: &std::path::Path| {
+            serde_json::json!({
+                "session_id": "dodc3-fde", "cwd": cwd, "hook_event_name": "UserPromptSubmit",
+                "permission_mode": "default", "prompt": prompt,
+            })
+            .to_string()
+        };
+        let a = run_in(
+            sb.path(),
+            &exe,
+            &["prompt-submit"],
+            &repo,
+            &mk(&repo),
+            Some("dodc3-fde"),
+            &[],
+        );
+        let sb2 = sandbox("r4c");
+        let b = run_in(
+            sb2.path(),
+            &exe,
+            &["prompt-submit"],
+            &plain,
+            &mk(&plain),
+            Some("dodc3-fde"),
+            &[],
+        );
+        assert_eq!(a.stdout(), b.stdout(), "prompt={prompt}");
+        assert_eq!(a.code(), b.code(), "prompt={prompt}");
         let lines = read_usage(&sb2.path().join("usage"));
         assert!(!lines.is_empty(), "F1: >=1 line");
         for l in &lines {

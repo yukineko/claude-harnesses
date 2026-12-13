@@ -336,6 +336,51 @@ fn assert_one_verdict(lines: &[serde_json::Value], name: &str, outcome: &str) {
 }
 
 #[test]
+fn fde_prompt_submit_blocks_flow_outside_bypass_and_allows_plain_prompt_as_kind_gate() {
+    // crates/fde/src/flow_hooks.rs:39-42 is_flow_invocation; :72-75 decide()
+    // blocks a flow-family prompt unless permission_mode == bypassPermissions;
+    // :198-203 run_prompt_submit prints {"decision":"block"} for it.
+    let exe = bin("fde", "fde");
+    for (prompt, outcome) in [("/flow", "block"), ("hello there", "allow")] {
+        let sb = sandbox("r3fde");
+        let repo = mk_repo(sb.path(), "proj");
+        let payload = serde_json::json!({
+            "session_id": "dodc3-fde",
+            "cwd": repo,
+            "hook_event_name": "UserPromptSubmit",
+            "permission_mode": "default",
+            "prompt": prompt,
+        })
+        .to_string();
+        let r = run_in(
+            sb.path(),
+            &exe,
+            &["prompt-submit"],
+            &repo,
+            &payload,
+            Some("dodc3-fde"),
+            &[],
+        );
+        if outcome == "block" {
+            assert!(
+                r.stdout().contains("\"block\""),
+                "control: must block: {}",
+                r.stdout()
+            );
+        }
+        let lines = read_usage(&sb.path().join("usage"));
+        let v: Vec<_> = lines.iter().filter(|l| is_verdict(l)).collect();
+        assert_eq!(v.len(), 1, "{prompt}: exactly one verdict line: {lines:?}");
+        assert_eq!(v[0]["outcome"], outcome, "{lines:?}");
+        assert_eq!(
+            v[0]["kind"], "gate",
+            "N3: fde prompt-submit is kind=gate: {lines:?}"
+        );
+        assert_ne!(v[0]["name"], "invalid-name");
+    }
+}
+
+#[test]
 fn modelguard_and_blastguard_allow_lines_have_valid_names() {
     let sb = sandbox("r3m");
     let repo = mk_repo(sb.path(), "repo");

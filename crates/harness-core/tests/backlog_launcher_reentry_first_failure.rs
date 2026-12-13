@@ -99,9 +99,9 @@ fn is_block(r: &Run) -> bool {
         || (r.code == 2
             && !r.stderr.trim().is_empty()
             // Claude Code treats an exit 2 whose stderr looks like a missing
-            // script ("No such file" / "can't open") as a non-blocking error.
-            && !r.stderr.contains("No such file")
-            && !r.stderr.contains("can't open"))
+            // script ("No such file" / "can't open", any case) as a non-blocking error.
+            && !r.stderr.to_lowercase().contains("no such file")
+            && !r.stderr.to_lowercase().contains("can't open"))
 }
 
 #[test]

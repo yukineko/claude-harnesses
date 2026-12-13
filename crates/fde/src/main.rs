@@ -86,6 +86,7 @@ mod delegate;
 mod deliver;
 mod env_run;
 mod evidence;
+mod flow_hooks;
 mod gate;
 mod git;
 mod git_credential;
@@ -207,6 +208,10 @@ enum Cmd {
     AskRecord,
     /// Stop hook entry: blocks the stop while a target owned by this session is not complete (same verdict as `fde report`). Reads the Stop payload on stdin; exit 0 with the decision JSON on stdout.
     StopGate,
+    /// UserPromptSubmit hook entry: blocks /flow-family and /fde:loop prompts unless permission_mode is bypassPermissions (undeterminable blocks); injects the post-compact resume note once.
+    PromptSubmit,
+    /// PreCompact hook entry: writes a per-session resume marker when this session owns an fde target. Never blocks compaction.
+    PreCompact,
     /// Evidence ledger operations.
     Evidence {
         #[command(subcommand)]
@@ -332,6 +337,12 @@ fn main() {
     }
     if let Cmd::StopGate = cli.cmd {
         stop_gate::run();
+    }
+    if let Cmd::PromptSubmit = cli.cmd {
+        flow_hooks::run_prompt_submit();
+    }
+    if let Cmd::PreCompact = cli.cmd {
+        flow_hooks::run_pre_compact();
     }
     std::process::exit(run(cli.cmd));
 }
@@ -608,6 +619,8 @@ fn run(cmd: Cmd) -> i32 {
         // `run`; reaching here is a wiring error, answered restrictively.
         Cmd::Gate => undetermined("gate must run through the PreToolUse guard"),
         Cmd::StopGate => undetermined("stop-gate must run through the Stop guard"),
+        Cmd::PromptSubmit => undetermined("prompt-submit must run through its guard"),
+        Cmd::PreCompact => undetermined("pre-compact must run through its hook entry"),
         Cmd::Evidence { op } => match op {
             EvidenceCmd::Red(a) => record(evidence::Kind::Red, a),
             EvidenceCmd::Green(a) => record(evidence::Kind::Green, a),

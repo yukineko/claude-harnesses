@@ -198,6 +198,12 @@ pub fn run_prompt_submit() -> ! {
     harness_core::gate::run::run_guarded("fde", _interactive, false, move || {
         if let Some(reason) = decide(&raw) {
             // A blocked prompt is erased; its resume marker stays owed.
+            // DoD-C3 R2: the body exits itself, so the wrapper never records
+            // its verdict; record the block before the exit.
+            harness_core::usage_log::record_gate_verdict_or_warn(
+                harness_core::usage_log::Outcome::Block,
+                None,
+            );
             print_json(&json!({"decision": "block", "reason": reason}));
             std::process::exit(0)
         }
@@ -226,7 +232,8 @@ pub fn run_prompt_submit() -> ! {
                 })),
             }
         }
-        std::process::exit(0)
+        // The allow is likewise recorded here: `exit` bypasses the wrapper.
+        harness_core::gate::run::exit_allow()
     })
 }
 

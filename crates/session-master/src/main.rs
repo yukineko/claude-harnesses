@@ -15,6 +15,7 @@ mod gate;
 mod git_hook;
 mod group;
 mod hooks;
+mod owner;
 mod queue;
 mod relay;
 mod session;

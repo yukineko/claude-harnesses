@@ -16,6 +16,11 @@
   member が昇格する。heartbeat が未来（60 秒超）・欠落のセッションは生死が**判定不能**で、
   そのとき昇格しない（候補より古い判定不能セッションが居る場合も昇格しない）。
   役割の唯一の根拠は state.json の `master` フィールド。
+  各 touch で所有 Claude プロセスの pid（`ps` で祖先を辿る）を `Session.pid` に記録し、記録があれば
+  **プロセスの生死が優先**する（生存なら heartbeat が古くても Alive = 待機中の master は降格しない、
+  死亡なら Dead）。生死の問い合わせ自体が判定不能なら Alive とは見なさず heartbeat 規則へ戻る。
+  pid 未記録も従来の heartbeat 規則。残余リスク: 起動時刻は保存しないため pid 再利用で死んだ
+  セッションが Alive に見えうる（次の生きた touch で上書きされる）。
 - **queue**: `request` で pending に積み（同一 requester/kind/command/cwd の未完了は dedupe）、
   master が `next` で 1 件ずつ in_progress にし、`complete` で done/failed にする。
   in_progress は同時に最大 1 件。結果は `results` / 次の prompt で依頼元に届く。

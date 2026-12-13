@@ -5,6 +5,14 @@
 //! future, or missing) never promotes anyone and never demotes a master: a
 //! master whose liveness cannot be judged keeps the role, and a candidate with
 //! an older-or-equal undeterminable session ahead of it is not promoted.
+//!
+//! When a session's owning Claude pid is recorded (`Session::pid`, refreshed on
+//! every touch) the process decides: alive => Alive regardless of heartbeat
+//! age (an idle master waiting on the human keeps the role), dead => Dead. If
+//! the probe itself is undetermined, or no pid is recorded, the heartbeat rule
+//! applies unchanged. Residual risk: only the pid is stored, not the process
+//! start time, so a recycled pid could make a dead session look Alive until
+//! the next touch from a live claude overwrites it.
 
 use crate::config;
 use crate::group::{self, Group};
@@ -28,6 +36,10 @@ pub struct Session {
     pub cwd: String,
     #[serde(default)]
     pub name: Option<String>,
+    /// Owning Claude process pid, refreshed on every touch. `None` when it
+    /// could not be determined (or the session predates this field).
+    #[serde(default)]
+    pub pid: Option<u32>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -94,6 +106,20 @@ impl Liveness {
 }
 
 pub fn liveness(s: &Session, now: i64, ttl: i64) -> Liveness {
+    if let Some(pid) = s.pid {
+        // The owning process is the authority: an idle-but-alive master (e.g.
+        // waiting on the human) must keep the role. `Undetermined` is NOT
+        // alive: it falls through to the heartbeat rule below.
+        if let harness_core::verdict::Determination::Known(alive) =
+            harness_core::run_lock::holder_alive(pid, None)
+        {
+            return if alive {
+                Liveness::Alive
+            } else {
+                Liveness::Dead
+            };
+        }
+    }
     match s.last_heartbeat {
         None => Liveness::Unknown,
         Some(hb) if hb > now + FUTURE_SKEW_SECS => Liveness::Unknown,
@@ -115,10 +141,12 @@ impl State {
 
     /// Register or heartbeat `session` (keeps `registered_at`).
     pub fn touch(&mut self, session: &str, cwd: &str, now: i64) {
+        let pid = crate::owner::claude_ancestor();
         match self.sessions.get_mut(session) {
             Some(s) => {
                 s.last_heartbeat = Some(now);
                 s.cwd = cwd.to_string();
+                s.pid = pid;
             }
             None => {
                 self.sessions.insert(
@@ -128,6 +156,7 @@ impl State {
                         last_heartbeat: Some(now),
                         cwd: cwd.to_string(),
                         name: None,
+                        pid,
                     },
                 );
             }
@@ -379,6 +408,7 @@ mod tests {
             last_heartbeat: hb,
             cwd: String::new(),
             name: None,
+            pid: None,
         }
     }
 

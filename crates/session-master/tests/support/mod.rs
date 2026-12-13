@@ -85,6 +85,7 @@ impl Sandbox {
             .env("SESSION_MASTER_HOME", self.home.join("sm"))
             .env("SESSION_MASTER_NOW", now)
             .env("SESSION_MASTER_TTL_SECS", "60")
+            .env("SESSION_MASTER_OWNER_PID", "0")
             .env_remove("CLAUDE_CODE_SESSION_ID")
             .stdin(if stdin.is_some() {
                 Stdio::piped()

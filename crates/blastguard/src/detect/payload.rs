@@ -629,7 +629,14 @@ fn stdin_exec_verdict(cmd: &str, depth: usize, ctx: &Ctx<'_>) -> Decision {
                         }
                     }
                 }
-                if let Some(deny) = acc.record(interpreter_code_verdict(
+                // The Python judge's SYSTEM-HARM Deny is taken first (bug 071cc2c6): the program
+                // text verdict below can be a Deny that is NOT a mission rule (zsh-only syntax: a
+                // `](` in `local["rm"](..)`), which the mission filter resolves to Allow, and it
+                // would otherwise return before this Deny is read.
+                if let Some((verdict, _)) = python.as_ref().filter(|(v, _)| v.is_system_harm()) {
+                    return verdict.clone();
+                }
+                let icv = interpreter_code_verdict(
                     &shape,
                     &program_texts,
                     depth,
@@ -641,7 +648,8 @@ fn stdin_exec_verdict(cmd: &str, depth: usize, ctx: &Ctx<'_>) -> Decision {
                         PythonReader::NotPython
                     },
                     python.as_ref().is_some_and(|(_, data)| *data),
-                )) {
+                );
+                if let Some(deny) = acc.record(icv) {
                     return deny;
                 }
                 // The Python judge's reading of the same body adds its SYSTEM-HARM

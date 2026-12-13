@@ -24,6 +24,7 @@ use super::super::{
     is_assignment, is_shell, normalized_command, quote_aware_words, split_segments,
 };
 use super::judge::judge;
+use super::literal_scan;
 use super::{
     code_building_marker, is_code_interpreter, python_semantics as sem, shell_calls, Ctx, Decision,
 };
@@ -339,6 +340,28 @@ fn python_program_verdict(
     }
     if let Some(d) = sem::sql_verdict(&raw, &names) {
         note(relay_inner(shape, &d));
+    }
+    // Bug 071cc2c6: a program the judge could not decide (a non-stdlib import such as
+    // `plumbum`, a `__subclasses__()` walk, ...) is an Ask, and the mission filter resolves every
+    // Ask to Allow -- so a program that spells a system path AND a verb must not stay an Ask:
+    // the same literal scan as for `python3 -c` (policy section 3) makes it a system-harm Deny.
+    // A program whose names cannot be read off its text is undetermined as well: an object
+    // reached through the type graph (`().__class__.__base__.__subclasses__()`) and an
+    // identifier mixing scripts (`os.ѕystem`, `os.𝐬ystem`, which Python's NFKC identifier rule
+    // folds back to `system`).
+    const NAME_WALKS: &[&str] = &[
+        "__subclasses__",
+        "__bases__",
+        "__mro__",
+        "__globals__",
+        "__builtins__",
+    ];
+    let unreadable_names =
+        NAME_WALKS.iter().any(|w| body.contains(w)) || crate::detect::has_mixed_script_word(body);
+    if pending.is_some() || unreadable_names {
+        if let Some(d) = literal_scan::judge_program("python", body) {
+            return d;
+        }
     }
     pending.unwrap_or(Decision::Allow)
 }

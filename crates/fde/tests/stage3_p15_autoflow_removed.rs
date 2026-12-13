@@ -33,7 +33,6 @@ fn read(p: &Path) -> String {
 /// file passes only if it contains the needle.
 const ALLOWED: &[(&str, &str)] = &[
     // historical prose in backlog repro docstrings (no code path touches autoflow)
-    ("scripts/test_backlog_b53bc124.py", "autoflow's Stop hook keeps reporting"),
     ("scripts/test_backlog_826c29bf.py", "criterion 5 (the autoflow"),
     (
         "scripts/test_backlog_826c29bf.py",

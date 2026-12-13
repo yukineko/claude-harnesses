@@ -381,6 +381,51 @@ fn fde_prompt_submit_blocks_flow_outside_bypass_and_allows_plain_prompt_as_kind_
 }
 
 #[test]
+fn fde_stop_gate_records_exactly_one_gate_verdict_for_allow_and_block() {
+    // crates/fde/src/stop_gate.rs:75-83 evaluate(): no usable session_id is
+    // Outcome::Undetermined, rendered as {"decision":"block"} when
+    // stop_hook_active is false (:339-345 render); a session that owns no
+    // target falls through to Outcome::Allow (:108). run_guarded's body ends
+    // in process::exit(0) (:332) so the verdict must be recorded before it.
+    let exe = bin("fde", "fde");
+    for (with_session, outcome) in [(true, "allow"), (false, "block")] {
+        let sb = sandbox("r3fdestop");
+        let repo = mk_repo(sb.path(), "proj");
+        let mut p = serde_json::json!({
+            "hook_event_name": "Stop",
+            "stop_hook_active": false,
+            "cwd": repo,
+        });
+        if with_session {
+            p["session_id"] = serde_json::json!("dodc3-fde-stop");
+        }
+        let payload = p.to_string();
+        let sid = if with_session {
+            Some("dodc3-fde-stop")
+        } else {
+            None
+        };
+        let r = run_in(sb.path(), &exe, &["stop-gate"], &repo, &payload, sid, &[]);
+        if outcome == "block" {
+            assert!(
+                r.stdout().contains("block"),
+                "control: must block: {}",
+                r.stdout()
+            );
+        }
+        let lines = read_usage(&sb.path().join("usage"));
+        let v: Vec<_> = lines.iter().filter(|l| is_verdict(l)).collect();
+        assert_eq!(v.len(), 1, "{outcome}: exactly one verdict line: {lines:?}");
+        assert_eq!(v[0]["outcome"], outcome, "{lines:?}");
+        assert_eq!(
+            v[0]["kind"], "gate",
+            "fde stop-gate is kind=gate: {lines:?}"
+        );
+        assert_ne!(v[0]["name"], "invalid-name");
+    }
+}
+
+#[test]
 fn modelguard_and_blastguard_allow_lines_have_valid_names() {
     let sb = sandbox("r3m");
     let repo = mk_repo(sb.path(), "repo");

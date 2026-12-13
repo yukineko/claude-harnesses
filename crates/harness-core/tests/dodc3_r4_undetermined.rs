@@ -121,6 +121,14 @@ fn fde_prompt_submit_verdict_is_identical_in_and_out_of_git() {
         );
         assert_eq!(a.stdout(), b.stdout(), "prompt={prompt}");
         assert_eq!(a.code(), b.code(), "prompt={prompt}");
+        if prompt == "/flow" {
+            assert!(
+                a.stdout().contains("\"block\"") && b.stdout().contains("\"block\""),
+                "control: /flow must block in and out of git: {:?} / {:?}",
+                a.stdout(),
+                b.stdout()
+            );
+        }
         let lines = read_usage(&sb2.path().join("usage"));
         assert!(!lines.is_empty(), "F1: >=1 line");
         for l in &lines {

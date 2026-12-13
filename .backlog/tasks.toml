@@ -954,3 +954,28 @@ exit 101: ess-core v0.2.188 (/Users/yuki/src/.harness-worktrees/session-92fc6de1
     Finished `test` profile [unoptimized + debuginfo] target(s) in 10.65s
      Running tests/backlog_launcher_reentry_first_failure.rs (target/debug/deps/backlog_launcher_reentry_first_failure-56346b606a020eb0)
 error: test failed, to rerun pass `-p harness-core --test backlog_launcher_reentry_first_failure`"""
+
+[[task]]
+id = "346d0986"
+title = 'fde/flow probes.rs:390 run("condukt") flagged as bare-name spawn by test_backlog_abba6f0d (resolver links run() to parallelguard load_macos.rs:131; may be a scanner mis-resolution)'
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = ["p2"]
+touched_files = []
+status = "pending"
+notes = ""
+created_at = 1797201323
+updated_at = 1797201323
+weight = 0.0
+rev = 0
+
+[task.repro]
+outcome = "reproduced"
+cmd = "python3 -m pytest scripts/test_backlog_abba6f0d.py"
+rev = "91909a2f094264d5b7bcc8e6ace4323905308be9"
+observed_at = 1797201323
+detail = """
+exit 1: ========================= short test summary info ============================
+FAILED scripts/test_backlog_abba6f0d.py::RemainingAdHocResolvers::test_no_bare_spawn_or_adhoc_resolver_outside_plugin_bin
+FAILED scripts/test_backlog_abba6f0d.py::RemainingAdHocResolvers::test_no_plugin_name_literal_into_a_bare_spawn_helper
+========================= 2 failed, 5 passed in 22.40s ========================="""

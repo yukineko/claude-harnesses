@@ -13,6 +13,12 @@
 //! | undeterminable (enumeration / owner / registration / evidence unreadable, missing `session_id`, unparsable stdin) and `stop_hook_active` is false | `{"decision":"block","reason":...}` | 0 |
 //! | undeterminable and `stop_hook_active` is true | `{"systemMessage":reason}` (bounded allow, never silent) | 0 |
 //!
+//! P-condukt repeat waiver (ruling 2026-09-18): a P-condukt block whose reason
+//! was already blocked once in this session (repeat ledger key `"autoflow"`)
+//! and which is the only blocking contributor is replaced by a
+//! `{"systemMessage":...}` allow; see [`combine_condukt_with`]. P-report /
+//! P-driver blocks, alone or combined with a P-condukt block, are not waived.
+//!
 //! A known-incomplete target blocks even on re-entry (it is a determined
 //! fact, not a guess); only "cannot determine" is bounded by
 //! `stop_hook_active`. A panic is fail-closed through
@@ -244,9 +250,70 @@ pub fn combine(report: Outcome, driver: Driver) -> Outcome {
 /// reason); its `Allow` message (a bounded allow of an undeterminable
 /// observation, containing 判定不能) is appended and never hides a block; its
 /// `AllowSilent` (disabled, explicit stop, stand-down, idle/done) changes nothing.
+#[cfg(test)]
 pub fn combine_condukt(prior: Outcome, condukt: Condukt) -> Outcome {
+    combine_condukt_with(prior, condukt, |_| false)
+}
+
+/// The repeat-ledger gate name for the P-condukt waiver. It is deliberately
+/// autoflow's own key, because P-condukt is the port of autoflow's Stop gate
+/// and emits the same reason text: a finding autoflow's hook already blocked
+/// in this session is the same finding, so fde yields on it too (and vice
+/// versa) instead of blocking the one finding once per plugin.
+const CONDUKT_REPEAT_GATE: &str = "autoflow";
+
+/// The one-line, visible notice emitted instead of a waived P-condukt block
+/// (same text shape as `harness_core::repeat`'s waiver notice).
+fn condukt_waiver_notice(reason: &str) -> String {
+    let headline = reason
+        .lines()
+        .map(str::trim)
+        .find(|l| !l.is_empty())
+        .map(|l| l.trim_start_matches("🔴 ").trim_start_matches("autoflow: "))
+        .map(|l| {
+            let mut s: String = l.chars().take(80).collect();
+            if l.chars().count() > 80 {
+                s.push('…');
+            }
+            s
+        })
+        .filter(|s| !s.is_empty());
+    let base = format!("{CONDUKT_REPEAT_GATE}: 同じ指摘の2度目のため通しました（未解消）");
+    match headline {
+        Some(h) => format!("{base}— {h}"),
+        None => base,
+    }
+}
+
+/// [`combine_condukt`] with the repeat-ledger waiver (operator ruling
+/// 2026-09-18 「全 gate で 2度目は無条件に通す」): when P-condukt is the ONLY
+/// blocking contributor (the prior outcome is `Allow` or a `Notice`, i.e. no
+/// P-report / P-driver block or undetermined) and `must_yield(reason)` says
+/// this exact finding was already blocked in this session, the block becomes
+/// a visible `Notice` (never silent). P-report / P-driver blocks are never
+/// waived (flow had no repeat waiver), and a P-condukt block combined with
+/// one of them stays a block.
+pub fn combine_condukt_with(
+    prior: Outcome,
+    condukt: Condukt,
+    must_yield: impl FnOnce(&str) -> bool,
+) -> Outcome {
     match condukt {
         Condukt::AllowSilent => prior,
+        Condukt::Block(c) if matches!(prior, Outcome::Allow | Outcome::Notice(_)) => {
+            if must_yield(&c) {
+                let w = condukt_waiver_notice(&c);
+                match prior {
+                    Outcome::Notice(n) => Outcome::Notice(format!("{n}\n{w}")),
+                    _ => Outcome::Notice(w),
+                }
+            } else {
+                Outcome::Block(match prior {
+                    Outcome::Notice(n) => format!("{n}\n{c}"),
+                    _ => c,
+                })
+            }
+        }
         Condukt::Block(c) => Outcome::Block(match prior {
             Outcome::Block(r) => format!("{r}\n{c}"),
             Outcome::Undetermined(r) => {
@@ -343,7 +410,9 @@ pub fn run() -> ! {
                 .and_then(|v| v.get("transcript_path"))
                 .and_then(Value::as_str),
         });
-        let outcome = combine_condukt(outcome, condukt);
+        let outcome = combine_condukt_with(outcome, condukt, |reason| {
+            harness_core::repeat::must_yield(CONDUKT_REPEAT_GATE, reason)
+        });
         if let Some(v) = render(&outcome, active) {
             let mut out = std::io::stdout();
             if writeln!(out, "{v}").and_then(|()| out.flush()).is_err() {

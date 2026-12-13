@@ -17,10 +17,17 @@
 //! [`crate::stop_gate`], which combines it with the P-report / P-driver
 //! blocks (never hiding or hidden by them).
 //!
-//! Not ported here: PreCompact and
-//! UserPromptSubmit (piece 7), and autoflow's repeat-ledger waiver
-//! (`harness_core::repeat::emit_stop_block`): `fde stop-gate` blocks are never
-//! waived on a repeat, a determined "work remains" blocks on re-entry too.
+//! Not ported here: PreCompact and UserPromptSubmit (piece 7).
+//!
+//! Repeat-ledger waiver (operator ruling 2026-09-18, P5-W 2026-12-14): the
+//! `Block`s this module returns are subject to autoflow's waiver, applied by
+//! [`crate::stop_gate::combine_condukt_with`] (not here): when P-condukt is the
+//! ONLY blocking contributor (no P-report / P-driver block), the second
+//! identical block reason in a session (ledger gate key `"autoflow"`,
+//! `harness_core::repeat::must_yield`) is let through as a visible
+//! `systemMessage` instead. A P-condukt block combined with a P-report or
+//! P-driver block is never waived, and neither of those is (flow had no
+//! repeat waiver).
 //!
 //! Verdicts ([`Verdict`]):
 //! * A8: `enabled = false` in the config, or `AUTOFLOW_DISABLE=1`: allow silently.

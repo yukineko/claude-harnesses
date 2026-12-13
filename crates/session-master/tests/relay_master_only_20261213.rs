@@ -74,7 +74,12 @@ fn prompt_payload(sb: &Sandbox, session: &str, prompt: &str) -> Value {
 
 fn deliver(sb: &Sandbox, session: &str, prompt: &str) -> Out {
     let p = prompt_payload(sb, session, prompt);
-    sb.run_with(&["hook", "prompt"], &NOW.to_string(), &[], Some(&p.to_string()))
+    sb.run_with(
+        &["hook", "prompt"],
+        &NOW.to_string(),
+        &[],
+        Some(&p.to_string()),
+    )
 }
 
 fn is_block(o: &Out) -> bool {

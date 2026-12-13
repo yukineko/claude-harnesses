@@ -38,18 +38,18 @@ fde の evidence ledger を唯一の正本にする（PLAN:34）。tdd は fde �
 
 | # | 内容 | 依存 | 規模 | 状態 |
 |---|---|---|---|---|
-| 1 | `fde stop-gate` + P-report | — | M | 着手 |
-| 2 | 人間の批准待ちは block しない（systemMessage） | 1 | S | |
-| 3 | 明示停止（A3） | 1 | S | |
-| 4 | P-driver 移植（F1/F2）＋ flow テスト移植 | 1 | M | |
+| 1 | `fde stop-gate` + P-report | — | M | 済 |
+| 2 | 人間の批准待ちは block しない（systemMessage） | 1 | S | 済 |
+| 3 | 明示停止（A3） | 1 | S | 済 |
+| 4 | P-driver 移植（F1/F2）＋ flow テスト移植 | 1 | M | 済 |
 | 5a/5b | P-condukt 移植（A1/A2/A4/A8）＋ autoflow テスト移植 | 1,3 | L | |
 | 6 | delegation audit（A5） | 5 | S | |
-| 7 | `fde prompt-submit` / `fde pre-compact`（A6/A7） | — | S | |
+| 7 | `fde prompt-submit` / `fde pre-compact`（A6/A7） | — | S | 済 |
 | 8 | `fde intake`（backlog claim → begin） | 1 | M | |
 | 9 | `fde intake done`（report 0 のときだけ backlog done） | 8 | S | |
-| 10 | D1: 証跡に author、red と green の author 同一を拒否 | — | M | 着手 |
+| 10 | D1: 証跡に author、red と green の author 同一を拒否 | — | M | 済 |
 | 11 | D1: `--tdd-task` で tdd oracle を参照記録 | 10 | S | |
-| 12 | flow-watch を fde へ移動 | — | S | |
+| 12 | flow-watch を fde へ移動 | — | S | 済 |
 | 13 | `/fde:loop` skill | 4,8,9 | M | |
 | 14 | `/flow` を shim に、flow の Stop hook を外す | 4,13 rollout 後 | S | |
 | 15 | autoflow を削除 | 5,6,7 rollout 後 | M | |
@@ -58,6 +58,9 @@ fde の evidence ledger を唯一の正本にする（PLAN:34）。tdd は fde �
 - D-1 統合 Stop gate。各述語の判定不能時の扱いは現行のまま（F2・A4 はユーザー裁定由来なので変えない）。P-report は §3。
 - D-2 P-report が stop を通すのは report=0・人間の批准待ち・明示停止・condukt circuit trip のときだけ。批准待ちで block すると
   デッドロックか批准ゲートの回避を誘う。暴走は stuckguard / budgetguard が抑える。
+  批准済み target の `target.toml` が読めない場合も、notice 付きで通す（`fde evidence` がそこで exit 2 になり、block すると
+  デッドロックするため）。これは AI の判断（判断・事後確認対象。テストで確かめた事実ではなく、測れないので判断で決めた。
+  D レコード / `overwatch review-queue` に載せて事後確認する）。
 - D-3 `fde intake` は即 begin する（後回しにすると批准前に編集できる窓が開く。不変条件 1）。
 - D-4 `/fde:loop` の起動は、claim したタスクへの begin の許可とみなす（ユーザーが明示起動し、bypass モードが必須）。
 - D-5 run id `flow-<S>`・`flow-watch`・`ViolationSource::Autoflow`・`AUTOFLOW_*` の名前は維持（改名は GATE crate に波及）。

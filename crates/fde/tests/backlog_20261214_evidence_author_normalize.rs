@@ -65,13 +65,11 @@ fn control_identical_author_is_refused() {
 }
 
 #[test]
-#[ignore = "RED(307fb4d5): backlog 307fb4d5"]
 fn green_author_with_trailing_space_is_refused() {
     green_must_be_refused("agent-a", "agent-a ");
 }
 
 #[test]
-#[ignore = "RED(307fb4d5): backlog 307fb4d5"]
 fn green_author_with_leading_space_is_refused() {
     green_must_be_refused("agent-a", " agent-a");
 }
@@ -83,7 +81,6 @@ fn green_author_differing_by_case_is_refused() {
 }
 
 #[test]
-#[ignore = "RED(307fb4d5): backlog 307fb4d5"]
 fn red_author_with_surrounding_space_vs_clean_green_is_refused() {
     green_must_be_refused(" agent-a ", "agent-a");
 }

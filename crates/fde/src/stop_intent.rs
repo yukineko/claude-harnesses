@@ -96,11 +96,19 @@ fn last_user_signal(text: &str) -> Option<String> {
         let Some(role) = obj.pointer("/message/role").and_then(Value::as_str) else {
             continue;
         };
-        let Some(blocks) = obj.pointer("/message/content").and_then(Value::as_array) else {
-            continue;
+        // Real transcripts record a typed prompt as `content: "<string>"`;
+        // that is one text block. Array content is read block by block.
+        let string_block;
+        let blocks: &[Value] = match obj.pointer("/message/content") {
+            Some(Value::Array(a)) => a,
+            Some(Value::String(s)) => {
+                string_block = [serde_json::json!({"type": "text", "text": s})];
+                &string_block
+            }
+            _ => continue,
         };
 
-        for block in blocks {
+        for block in blocks.iter() {
             match block.get("type").and_then(Value::as_str) {
                 Some("tool_use") if role == "assistant" => {
                     if block.get("name").and_then(Value::as_str) == Some("AskUserQuestion") {
@@ -136,8 +144,9 @@ fn last_user_signal(text: &str) -> Option<String> {
     last_signal
 }
 
-/// Fail-soft: unreadable/empty transcript path, or no matching signal,
-/// returns `false` — never panics, never stands autoflow down on a guess.
+/// An unreadable/empty transcript path, or no matching signal, returns
+/// `false` — no stop intent is assumed, so `fde stop-gate` keeps its
+/// blocking (restrictive) side; it never lets a stop through on a guess.
 pub fn user_requested_stop(transcript_path: &str) -> bool {
     if transcript_path.is_empty() {
         return false;

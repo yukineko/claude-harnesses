@@ -101,6 +101,8 @@ mod run_driver;
 mod sandbox_cfg;
 mod skew;
 mod state;
+mod stop_gate;
+mod stop_intent;
 mod target;
 
 use std::io::Write;
@@ -202,6 +204,8 @@ enum Cmd {
     /// PostToolUse hook entry on AskUserQuestion: records a human Ask approval of a spec
     /// (question carrying `[fde-ratify <state_key> <sha256>]`, answer exactly `批准する`). Always exit 0.
     AskRecord,
+    /// Stop hook entry: blocks the stop while a target owned by this session is not complete (same verdict as `fde report`). Reads the Stop payload on stdin; exit 0 with the decision JSON on stdout.
+    StopGate,
     /// Evidence ledger operations.
     Evidence {
         #[command(subcommand)]
@@ -324,6 +328,9 @@ fn main() {
     let cli = Cli::parse();
     if let Cmd::Gate = cli.cmd {
         harness_core::hook::run_pretooluse_guarded("fde", run_gate);
+    }
+    if let Cmd::StopGate = cli.cmd {
+        stop_gate::run();
     }
     std::process::exit(run(cli.cmd));
 }
@@ -599,6 +606,7 @@ fn run(cmd: Cmd) -> i32 {
         // `main` routes Gate to the guarded PreToolUse entry before calling
         // `run`; reaching here is a wiring error, answered restrictively.
         Cmd::Gate => undetermined("gate must run through the PreToolUse guard"),
+        Cmd::StopGate => undetermined("stop-gate must run through the Stop guard"),
         Cmd::Evidence { op } => match op {
             EvidenceCmd::Red(a) => record(evidence::Kind::Red, a),
             EvidenceCmd::Green(a) => record(evidence::Kind::Green, a),

@@ -25,6 +25,7 @@ pub const IN_SCOPE_A: &[Entry] = &[
     ("context-governor", "context-governor", ""),
     ("ctxrot", "ctxrot", "preguard"),
     ("fde", "fde", "gate"),
+    ("fde", "fde", "stop-gate"),
     ("flow", "flow", "stop-gate"),
     ("memgate", "memgate", "gate"),
     ("modelguard", "modelguard", "gate"),

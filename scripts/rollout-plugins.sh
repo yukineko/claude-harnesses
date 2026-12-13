@@ -639,7 +639,13 @@ for p in mp.get("plugins", []):
     mismatch = "1" if (pjver and mpver and pjver != mpver) else "0"
     target = os.path.join(cache, name, version)
 
-    needs_copy = "1" if (force or not os.path.isdir(target)) else "0"
+    # A version dir carrying Claude Code's `.orphaned_at` GC marker (left when the
+    # registry once stopped pointing at it) is recopied: rsync --delete removes the
+    # marker, so the dir this rollout points the registry at is a mirror again and
+    # is not swept as an orphan. Without this a plain rollout skipped the existing
+    # dir and the checker reported drift until --force.
+    orphan_marked = os.path.isfile(os.path.join(target, ".orphaned_at"))
+    needs_copy = "1" if (force or not os.path.isdir(target) or orphan_marked) else "0"
 
     key = f"{name}@{owner}"
     entries = reg_plugins.get(key) or []

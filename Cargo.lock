@@ -426,7 +426,7 @@ checksum = "1d07550c9036bf2ae0c684c4297d503f838287c83c53686d05370d0e139ae570"
 
 [[package]]
 name = "compass"
-version = "0.1.56"
+version = "0.1.57"
 dependencies = [
  "anyhow",
  "clap",
@@ -748,7 +748,7 @@ checksum = "9f1f227452a390804cdb637b74a86990f2a7d7ba4b7d5693aac9b4dd6defd8d6"
 
 [[package]]
 name = "fde"
-version = "0.1.198"
+version = "0.1.199"
 dependencies = [
  "clap",
  "harness-core",
@@ -1023,7 +1023,7 @@ dependencies = [
 
 [[package]]
 name = "hypothesis"
-version = "0.1.24"
+version = "0.1.25"
 dependencies = [
  "anyhow",
  "chrono",

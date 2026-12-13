@@ -310,6 +310,12 @@ ratify = "delegated-reversible"   # モデルが fde ratify --delegated を実�
 ユーザー指示により、人間が `同意する` と答えるまで待つ最終確認(上の S6)は廃止される(裁定 S7、`docs/DESIGN-fde-autonomous-run.md`)。
 処理は続け、人間は結果を**事後レビュー**する。S6 の節の記述のうち挙動が変わる部分は、spec `fde-delegate-all` が定義するコードに従う。
 
+完了レビュー entry(`overwatch record-finding`、source `fde-deliver`、2026-12-13 ユーザー裁定 F20/F22。以下の epoch の定義・finding-id・状態ファイル名は裁定のもとで AI が決めた細部):
+
+- 冪等キーは **spec fingerprint + 批准 epoch**。epoch は批准を取った target の HEAD(同じ spec バイト列を別の HEAD で批准し直すと証跡が全て外れる=新しい epoch で、2 つ目の entry を記録する)。同じ epoch では 1 件のまま。epoch の無い古い状態ファイルは「記録済み」に数えず、再度記録する(制限側)。
+- 記録に失敗すると(overwatch の exit 非0・`recorded:false`・`recorded` キー無し・非 JSON)、`fde report` は本文を出力したうえで **exit 2**(0 にしない)。次の trigger で再試行する。
+- 批准済みの委任 target で `fde report` が **未決(undetermined)の要件**で止まったときは、`stopped` と `undetermined` と要件 id を含む entry(finding-id `<fingerprint>:stopped`、状態ファイル `review-stopped.json`)を epoch ごとに 1 件記録する。終了コードは非0 のまま。
+
 main への push の判断も AI に委任される。ただし push は元に戻せないので、機械判定を通ったときだけ grant が書かれる:
 
 - `fde push-grant --delegated --verdict PATH <remote-url> <ref> <sha>` — verdict JSON(`decision`/`author`/`verifier`/`remote_url`/`ref`/`sha`/`rationale`/`findings`)の**形**を検査する。

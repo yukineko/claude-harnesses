@@ -9,10 +9,23 @@
 //!
 //! The entry is recorded at the FIRST of: `fde report` first reaching exit 0,
 //! a delegated push-grant for the repo ([`record_on_push_grant`]), or
-//! `fde deliver`. Once per fingerprint: the state file
-//! `review-entry.json` names the fingerprint whose entry overwatch confirmed
-//! (`recorded == true`, parsed strictly). A failed attempt writes nothing, so
-//! the next trigger retries.
+//! `fde deliver`. Once per fingerprint + ratification epoch (rulings F20b,
+//! 2026-12-13): the state file `review-entry.json` names the fingerprint and
+//! the epoch whose entry overwatch confirmed (`recorded == true`, parsed
+//! strictly). The epoch is the target HEAD the ratification was taken at
+//! ([`epoch_of`]): re-ratifying the same spec bytes at another HEAD discards
+//! the evidence (change.rs), so it is a new epoch and records a new entry. A
+//! state file without an `epoch` (older) does not count: it records again. A
+//! failed attempt writes nothing, so the next trigger retries. If recording
+//! fails when `fde report` would exit 0, the report prints its text and exits
+//! 2 (ruling F22).
+//!
+//! A halted run (ruling F20a): `fde report` on a ratified delegated target
+//! with an undetermined requirement records one `stopped` entry
+//! ([`ensure_stopped_recorded`]; same source, finding-id `<fingerprint>:stopped`,
+//! state file `review-stopped.json`, once per fingerprint + epoch). The exit
+//! code stays non-zero. The epoch definition (ratified HEAD), the finding-id
+//! and the state-file name are AI-decided details under the user ruling.
 //!
 //! `fde deliver` also leaves a `delivered-<fingerprint>` symlink to the
 //! directory holding the three documents. The model may run `fde forget` only
@@ -56,15 +69,26 @@ fn read_fp(path: &Path, field: &str) -> Option<(String, Value)> {
     Some((fp, v))
 }
 
-/// The fingerprint whose entry is recorded for `key`, when the state file is
-/// readable. An unreadable / corrupt file is `None` (= not recorded).
-pub fn recorded_fingerprint(state_dir: &Path, key: &str) -> Option<String> {
-    read_fp(&file(state_dir, key, ENTRY_FILE), "fingerprint").map(|(f, _)| f)
+/// The ratification epoch of a spec: the target HEAD the ratification was
+/// taken at. Re-ratifying the same spec bytes at another HEAD discards all
+/// evidence (change.rs), i.e. starts a new epoch. A legacy ratification has no
+/// recorded HEAD, so no epoch: `Err` (undeterminable, never a default).
+pub fn epoch_of(p: &crate::ratify::Provenance) -> Result<String, String> {
+    match p {
+        crate::ratify::Provenance::Recorded { head, .. } => Ok(head.clone()),
+        crate::ratify::Provenance::Legacy => {
+            Err("the ratification records no HEAD, so its epoch cannot be determined".to_owned())
+        }
+    }
 }
 
-/// Whether the entry for `fingerprint` is recorded.
-pub fn is_recorded(state_dir: &Path, key: &str, fingerprint: &str) -> bool {
-    recorded_fingerprint(state_dir, key).as_deref() == Some(fingerprint)
+/// Whether the entry for `fingerprint` in epoch `epoch` is recorded. The key is
+/// fingerprint + epoch; a state file without an `epoch` (written before the
+/// epoch key) does NOT count: the restrictive side, it records again.
+pub fn is_recorded(state_dir: &Path, key: &str, fingerprint: &str, epoch: &str) -> bool {
+    read_fp(&file(state_dir, key, ENTRY_FILE), "fingerprint").is_some_and(|(f, v)| {
+        f == fingerprint && v.get("epoch").and_then(Value::as_str) == Some(epoch)
+    })
 }
 
 /// Record `fde deliver` having written the documents into `out` (replaces an
@@ -130,7 +154,11 @@ pub fn forget_ready(target: &ResolvedTarget, state_dir: &Path) -> Determination<
                 .to_owned(),
         ));
     }
-    if !is_recorded(state_dir, &target.state_key, fp) {
+    let epoch = match epoch_of(&view.spec.provenance) {
+        Ok(e) => e,
+        Err(why) => return Determination::undetermined(why),
+    };
+    if !is_recorded(state_dir, &target.state_key, fp, &epoch) {
         return Determination::known(Some(
             "the completion review entry is not recorded for the current spec".to_owned(),
         ));
@@ -194,7 +222,8 @@ pub fn ensure_recorded_with(
     let Some(d) = &spec.delegated else {
         return Ok(false);
     };
-    if is_recorded(state_dir, &target.state_key, &spec.fingerprint) {
+    let epoch = epoch_of(&spec.provenance)?;
+    if is_recorded(state_dir, &target.state_key, &spec.fingerprint, &epoch) {
         return Ok(false);
     }
     let grounds =
@@ -242,11 +271,97 @@ pub fn ensure_recorded_with(
     }
     parse_recorded(&out.stdout)?;
     let body = serde_json::to_vec_pretty(
-        &json!({"fingerprint": spec.fingerprint, "finding_id": spec.fingerprint}),
+        &json!({"fingerprint": spec.fingerprint, "epoch": epoch, "finding_id": spec.fingerprint}),
     )
     .map_err(|e| e.to_string())?;
     std::fs::write(file(state_dir, &target.state_key, ENTRY_FILE), body)
         .map_err(|e| format!("cannot write {ENTRY_FILE}: {e}"))?;
+    Ok(true)
+}
+
+/// State file: the fingerprint + epoch whose `stopped` entry is recorded.
+pub const STOPPED_FILE: &str = "review-stopped.json";
+
+/// Record the `stopped` review entry of a halted delegated run (ruling F20a):
+/// `fde report` on a ratified delegated target with an undetermined
+/// requirement. One entry per fingerprint + epoch (the state file
+/// [`STOPPED_FILE`], same key as the completion entry); a failed attempt
+/// writes nothing, so the next report retries. `Ok(true)` = recorded now,
+/// `Ok(false)` = already recorded in this epoch.
+pub fn ensure_stopped_recorded(
+    target: &ResolvedTarget,
+    state_dir: &Path,
+    stopped: &evidence::Stopped,
+) -> Result<bool, String> {
+    ensure_stopped_recorded_with(target, state_dir, stopped, git::path_git, path_overwatch)
+}
+
+/// [`ensure_stopped_recorded`] with explicit spawners for git and overwatch.
+pub fn ensure_stopped_recorded_with(
+    target: &ResolvedTarget,
+    state_dir: &Path,
+    stopped: &evidence::Stopped,
+    mk_git: git::GitCmd,
+    mk_overwatch: git::GitCmd,
+) -> Result<bool, String> {
+    let path = file(state_dir, &target.state_key, STOPPED_FILE);
+    let done = read_fp(&path, "fingerprint").is_some_and(|(f, v)| {
+        f == stopped.fingerprint
+            && v.get("epoch").and_then(Value::as_str) == Some(stopped.epoch.as_str())
+    });
+    if done {
+        return Ok(false);
+    }
+    let items: Vec<String> = stopped
+        .undetermined
+        .iter()
+        .map(|(id, why)| format!("{id}: undetermined: {why}"))
+        .collect();
+    let d = &stopped.delegated;
+    let summary = format!(
+        "fde stopped {} (spec {}, delegated ratification, author {}, verifier {}): the run is \
+         stopped, not complete; undetermined requirement(s): {}",
+        target.root.display(),
+        stopped.fingerprint,
+        d.author,
+        d.verifier,
+        items.join("; ")
+    );
+    let rationale = format!(
+        "stopped on an undetermined item; a human decides how to continue. {}",
+        d.rationale
+    );
+    let cwd = main_worktree(&target.root, mk_git)?;
+    let out = mk_overwatch()?
+        .current_dir(&cwd)
+        .args([
+            "record-finding",
+            "--finding-id",
+            &format!("{}:stopped", stopped.fingerprint),
+            "--source",
+            SOURCE,
+            "--summary",
+            &summary,
+            "--rationale",
+            &rationale,
+            "--verdict",
+            "unverified",
+        ])
+        .stdin(Stdio::null())
+        .output()
+        .map_err(|e| format!("cannot run overwatch record-finding: {e}"))?;
+    if !out.status.success() {
+        return Err(format!(
+            "overwatch record-finding exited with {}",
+            out.status
+        ));
+    }
+    parse_recorded(&out.stdout)?;
+    let body = serde_json::to_vec_pretty(
+        &json!({"fingerprint": stopped.fingerprint, "epoch": stopped.epoch}),
+    )
+    .map_err(|e| e.to_string())?;
+    std::fs::write(&path, body).map_err(|e| format!("cannot write {STOPPED_FILE}: {e}"))?;
     Ok(true)
 }
 

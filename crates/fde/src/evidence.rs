@@ -1573,7 +1573,7 @@ pub fn verify(target: &ResolvedTarget, state_dir: &Path) -> Verdict {
 mod ledger_read;
 use ledger_read::{read_ledger, read_ledger_judging};
 mod report;
-pub use report::{report, report_with};
+pub use report::{report, report_with, Stopped};
 mod view;
 pub(crate) use view::{delivery_view, delivery_view_with, View, ViewRecord};
 mod carry;

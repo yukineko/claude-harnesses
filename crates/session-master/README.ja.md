@@ -19,8 +19,11 @@
   各 touch で所有 Claude プロセスの pid（`ps` で祖先を辿る）を `Session.pid` に記録し、記録があれば
   **プロセスの生死が優先**する（生存なら heartbeat が古くても Alive = 待機中の master は降格しない、
   死亡なら Dead）。生死の問い合わせ自体が判定不能なら Alive とは見なさず heartbeat 規則へ戻る。
-  pid 未記録も従来の heartbeat 規則。残余リスク: 起動時刻は保存しないため pid 再利用で死んだ
-  セッションが Alive に見えうる（次の生きた touch で上書きされる）。
+  pid 未記録も従来の heartbeat 規則。pid と同時にそのプロセスの起動時刻を `Session.pid_start`
+  （unix 秒、`ps -o etime=` から算出）に記録し、生存 pid でも現在の起動時刻が記録と 5 秒超ずれていれば
+  pid 再利用として Dead。起動時刻を読めないときは heartbeat 規則へ戻り（Alive を捏造しない）。
+  残余リスク: `pid_start` が無い記録（このフィールド導入前、または touch 時に起動時刻を読めなかった）は
+  pid のみで判定されるため、pid 再利用で死んだセッションが Alive に見えうる（次の生きた touch で上書きされる）。
 - **queue**: `request` で pending に積み（同一 requester/kind/command/cwd の未完了は dedupe）、
   master が `next` で 1 件ずつ in_progress にし、`complete` で done/failed にする。
   in_progress は同時に最大 1 件。結果は `results` / 次の prompt で依頼元に届く。

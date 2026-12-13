@@ -67,8 +67,10 @@ const STACK_BYTES: usize = 64 << 20;
 pub enum Op {
     Push,
     Rollout,
-    /// An operation that moves a main branch other than `git merge` /
-    /// `condukt worktree merge` (those are allowed since 2026-12-12).
+    /// An operation that moves a main branch (`git merge` / pull / reset ...)
+    /// while the target tree's HEAD is on main (ruling 2026-12-13: a member's
+    /// merge into main is queued to the master; merges in its own linked
+    /// worktree branch stay allowed). `condukt worktree merge` is not judged.
     Merge,
     /// A `session-master` CLI call that acts as the master or as another
     /// session (`next` / `complete` / `gate` / `hook`, a `--session` naming
@@ -403,9 +405,6 @@ struct Target {
     /// The cwd at this point depends on a `cd` whose success is not certain
     /// (it ran in an earlier statement, or behind `||`).
     unsure: bool,
-    /// The subcommand is `git merge`: allowed to members (ruling 2026-12-12,
-    /// "merge は許し、push だけ master"), so it is never judged by where HEAD is.
-    merge: bool,
 }
 
 pub(crate) fn analyze(
@@ -491,9 +490,6 @@ pub(crate) fn analyze(
         );
     }
     for t in std::mem::take(&mut w.moves) {
-        if t.merge {
-            continue;
-        }
         if w.has_cd || t.unsure {
             w.set_undet(
                 "HEAD を動かす git 操作と同じ program 内に、成否の確定しない cd/pushd/popd/checkout/switch がある"
@@ -1321,8 +1317,8 @@ impl Walker {
                 None => self.undet(&joined(rest), "eval の引数が literal でない"),
             },
             "condukt" => {
-                // `condukt worktree merge` is allowed to members (ruling
-                // 2026-12-12: only push and rollout stay master-only).
+                // `condukt worktree merge` is not judged here (it merges
+                // into the caller's own worktree branch).
             }
             "gh" => self.gh(args, rest),
             "man" => self.man(args, depth),
@@ -1656,7 +1652,6 @@ impl Walker {
                     dir,
                     git_dir: gd,
                     unsure: self.cwd_unsure,
-                    merge: s == "merge",
                 });
             }
             "checkout" | "switch" => self.has_cd = true,

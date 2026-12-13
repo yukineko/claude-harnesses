@@ -1,6 +1,6 @@
 //! session-master — one master per git common dir; master-only operations
-//! (push / rollout / relay adjudication; member `git merge` is allowed since
-//! the 2026-12-12 ruling) are denied to members and queued for the master,
+//! (push / rollout / relay adjudication; a member's `git merge` into main too,
+//! ruling 2026-12-13) are denied to members and queued for the master,
 //! which drains the queue (`drain`, coalescing pushes and rollouts).
 //!
 //! See `README.ja.md` and the SPEC it cites. Exit codes for the CLI:

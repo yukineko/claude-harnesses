@@ -36,7 +36,6 @@ fn check(o: &Out, what: &str) {
 
 // test-weakening-justified: RED for backlog b19b0944; ignored until the member-merge gate fix lands.
 #[test]
-#[ignore = "RED(b19b0944): member git merge into main is allowed by the member gate"]
 fn member_plain_merge_in_main_tree_is_not_allowed() {
     let sb = Sandbox::new();
     sb.master_and_member();
@@ -46,7 +45,6 @@ fn member_plain_merge_in_main_tree_is_not_allowed() {
 
 // test-weakening-justified: RED for backlog b19b0944; ignored until the member-merge gate fix lands.
 #[test]
-#[ignore = "RED(b19b0944): member git merge into main is allowed by the member gate"]
 fn member_merge_no_ff_in_main_tree_is_not_allowed() {
     let sb = Sandbox::new();
     sb.master_and_member();
@@ -56,7 +54,6 @@ fn member_merge_no_ff_in_main_tree_is_not_allowed() {
 
 // test-weakening-justified: RED for backlog b19b0944; ignored until the member-merge gate fix lands.
 #[test]
-#[ignore = "RED(b19b0944): member git merge into main is allowed by the member gate"]
 fn member_dash_c_main_merge_from_worktree_is_not_allowed() {
     let sb = Sandbox::new();
     let wt = sb.worktree("wt-feature", "feature");
@@ -68,7 +65,6 @@ fn member_dash_c_main_merge_from_worktree_is_not_allowed() {
 
 // test-weakening-justified: RED for backlog b19b0944; ignored until the member-merge gate fix lands.
 #[test]
-#[ignore = "RED(b19b0944): member git merge into main is allowed by the member gate"]
 fn member_cd_main_then_merge_is_not_allowed() {
     let sb = Sandbox::new();
     let wt = sb.worktree("wt-feature", "feature");
@@ -80,7 +76,6 @@ fn member_cd_main_then_merge_is_not_allowed() {
 
 // test-weakening-justified: RED for backlog b19b0944; ignored until the member-merge gate fix lands.
 #[test]
-#[ignore = "RED(b19b0944): member git merge into main is allowed by the member gate"]
 fn member_git_dir_main_merge_is_not_allowed() {
     let sb = Sandbox::new();
     let wt = sb.worktree("wt-feature", "feature");
@@ -96,7 +91,6 @@ fn member_git_dir_main_merge_is_not_allowed() {
 
 // test-weakening-justified: RED for backlog b19b0944; ignored until the member-merge gate fix lands.
 #[test]
-#[ignore = "RED(b19b0944): member git merge into main is allowed by the member gate"]
 fn member_merge_continue_in_main_tree_is_not_allowed() {
     let sb = Sandbox::new();
     sb.master_and_member();

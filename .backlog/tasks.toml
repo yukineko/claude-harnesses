@@ -658,6 +658,8 @@ notes = "liveness() trusts Session.pid via holder_alive(pid, None); state.rs hea
 created_at = 1797135579
 updated_at = 1797135579
 weight = 0.0
+issue_number = 2130
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2130"
 rev = 0
 
 [task.repro]

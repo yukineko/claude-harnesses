@@ -2,7 +2,7 @@
 //! RED (spec harness-memgate R12): delivery items that are plain file facts.
 //!
 //! Proves: the new crate exists with Cargo.toml / plugin.json /
-//! marketplace.json entry in lockstep at 0.1.0; GLOSSARY has a memgate crate
+//! marketplace.json entry in lockstep (equal, semver >= 0.1.0); GLOSSARY has a memgate crate
 //! row; memgate is NOT registered in the GATE_CRATES sources (v1 decision,
 //! mirrors modelguard) while the canonical line itself still exists.
 //!
@@ -21,21 +21,55 @@ fn read(rel: &str) -> String {
     std::fs::read_to_string(root().join(rel)).unwrap_or_else(|e| panic!("{rel}: {e}"))
 }
 
+/// Parse `x.y.z` (digits only) into a tuple; None if not plain semver.
+fn semver(s: &str) -> Option<(u64, u64, u64)> {
+    let mut it = s.split('.');
+    let t = (
+        it.next()?.parse().ok()?,
+        it.next()?.parse().ok()?,
+        it.next()?.parse().ok()?,
+    );
+    it.next().is_none().then_some(t)
+}
+
+/// The lockstep judgment: the three versions agree with each other and are a
+/// valid semver >= 0.1.0 (the first release; later micro bumps are required by
+/// CLAUDE.md on every change to the crate, so the version is not pinned).
+fn judge_lockstep(cargo: &str, plugin: &str, marketplace: &str) -> Result<(), String> {
+    if cargo != plugin || plugin != marketplace {
+        return Err(format!(
+            "not in lockstep: Cargo.toml={cargo} plugin.json={plugin} marketplace.json={marketplace}"
+        ));
+    }
+    match semver(cargo) {
+        Some(v) if v >= (0, 1, 0) => Ok(()),
+        _ => Err(format!("{cargo} is not a semver >= 0.1.0")),
+    }
+}
+
 #[test]
-fn crate_is_in_lockstep_at_0_1_0() {
+fn lockstep_judgment_rejects_disagreement_and_bad_semver() {
+    assert!(judge_lockstep("0.1.0", "0.1.0", "0.1.0").is_ok());
+    assert!(judge_lockstep("0.1.7", "0.1.7", "0.1.7").is_ok());
+    assert!(judge_lockstep("0.1.2", "0.1.1", "0.1.2").is_err());
+    assert!(judge_lockstep("0.1.2", "0.1.2", "0.1.1").is_err());
+    assert!(judge_lockstep("0.1.1", "0.1.2", "0.1.2").is_err());
+    assert!(judge_lockstep("0.0.9", "0.0.9", "0.0.9").is_err());
+    assert!(judge_lockstep("0.1", "0.1", "0.1").is_err());
+    assert!(judge_lockstep("0.1.x", "0.1.x", "0.1.x").is_err());
+}
+
+#[test]
+fn crate_is_in_lockstep() {
     let cargo = read("crates/memgate/Cargo.toml");
     let v: toml::Value = toml::from_str(&cargo).unwrap();
     assert_eq!(v["package"]["name"].as_str(), Some("memgate"));
-    assert_eq!(
-        v["package"]["version"].as_str(),
-        Some("0.1.0"),
-        "Cargo.toml"
-    );
+    let cargo_v = v["package"]["version"].as_str().expect("Cargo.toml version");
 
     let plugin: serde_json::Value =
         serde_json::from_str(&read("crates/memgate/.claude-plugin/plugin.json")).unwrap();
     assert_eq!(plugin["name"], "memgate");
-    assert_eq!(plugin["version"], "0.1.0", "plugin.json");
+    let plugin_v = plugin["version"].as_str().expect("plugin.json version");
 
     let mk: serde_json::Value =
         serde_json::from_str(&read(".claude-plugin/marketplace.json")).unwrap();
@@ -50,7 +84,10 @@ fn crate_is_in_lockstep_at_0_1_0() {
         1,
         "exactly one marketplace entry for memgate"
     );
-    assert_eq!(entries[0]["version"], "0.1.0", "marketplace.json");
+    let mk_v = entries[0]["version"].as_str().expect("marketplace version");
+    if let Err(e) = judge_lockstep(cargo_v, plugin_v, mk_v) {
+        panic!("{e}");
+    }
 }
 
 #[test]

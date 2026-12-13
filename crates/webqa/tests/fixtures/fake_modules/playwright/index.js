@@ -108,6 +108,15 @@ function makePage(sc) {
       log({ op: 'goto', page: id, url });
       current = url;
       spec = (sc.pages || {})[url];
+      // webqa serves a directory on an ephemeral loopback port, so a test cannot
+      // know the full URL. A scenario key that starts with "/" matches by path,
+      // but ONLY for loopback hosts: an off-origin URL must never hit a path key.
+      if (!spec) {
+        const u = new URL(url);
+        if (u.hostname === '127.0.0.1' || u.hostname === 'localhost') {
+          spec = (sc.pages || {})[u.pathname];
+        }
+      }
       if (!spec) throw new Error(`fake playwright: no scenario for ${url}`);
       if (spec.goto_error) throw new Error(spec.goto_error);
       const doc = response(url, spec.status || 200, 'document');

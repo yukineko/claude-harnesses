@@ -353,3 +353,86 @@ fn valid_json_with_nonzero_exit_is_undetermined() {
         assert_undetermined_after_spawn(&format!("{name} exit {exit}"), &p, &out);
     }
 }
+
+// ------------------------------------------- sitecraft-counterpart cases ----
+
+/// Counterpart of sitecraft's `base_url_defaults_to_loopback_and_configured_port`.
+/// webqa has no configured port: in dir mode it picks an ephemeral loopback
+/// port, in `<url>` mode it passes the given origin through verbatim. Both must
+/// reach the script as `base_url` (the default must never be a non-loopback host
+/// such as `0.0.0.0` / `localhost`-by-name, and the port must be a real one).
+#[test]
+fn base_url_defaults_to_loopback_and_configured_port() {
+    let p = Project::new(PAGES);
+    let out = run_cli(
+        &p,
+        &p.stub(),
+        &Stub {
+            stdout_fixture: Some("clean.json"),
+            ..Stub::default()
+        },
+        None,
+    );
+    assert_eq!(out.code, Some(0), "stderr: {}", out.stderr);
+    let input: serde_json::Value =
+        serde_json::from_str(&fs::read_to_string(p.rec().join("input")).unwrap()).unwrap();
+    let base = input["base_url"].as_str().unwrap();
+    let port = base
+        .strip_prefix("http://127.0.0.1:")
+        .unwrap_or_else(|| panic!("dir-mode base_url must be http://127.0.0.1:<port>, got {base}"));
+    let port: u16 = port
+        .parse()
+        .unwrap_or_else(|_| panic!("base_url port is not a number: {base}"));
+    assert_ne!(port, 0, "base_url port must be the really bound one: {base}");
+
+    // `<url>` mode: the configured origin is used verbatim, port included.
+    let q = Project::new(PAGES);
+    let mut cmd = Command::new(env!("CARGO_BIN_EXE_webqa"));
+    cmd.arg("check")
+        .arg("pages")
+        .arg("http://127.0.0.1:5173")
+        .current_dir(q.root())
+        .env("WEBQA_NODE", q.stub())
+        .env("WEBQA_STATE_DIR", q.root().join("state"))
+        .env("STUB_RECORD_DIR", q.rec())
+        .env("STUB_STDOUT_FILE", fixtures().join("clean.json"))
+        .env("STUB_EXIT", "0");
+    let _ = cmd.output().unwrap();
+    let input: serde_json::Value =
+        serde_json::from_str(&fs::read_to_string(q.rec().join("input")).unwrap()).unwrap();
+    assert_eq!(input["base_url"], "http://127.0.0.1:5173");
+    assert_eq!(input["pages"], serde_json::json!(["/"]));
+}
+
+/// Counterpart of sitecraft's `check_pages_with_empty_pages_is_undetermined_without_spawning`
+/// (the library-level twin of `zero_pages_in_config_never_spawns_node`). A page
+/// set that is empty because every `*.html` is in a skipped location
+/// (`node_modules`, dot-directories) must be undetermined, not clean, and must
+/// not spawn node. The empty guard inside `check_pages_in` itself is not
+/// reachable from the CLI (the directory check preempts it), so this is the
+/// observable twin.
+#[test]
+fn check_pages_with_empty_pages_is_undetermined_without_spawning() {
+    let p = Project::new(&[]);
+    for rel in ["node_modules/pkg/index.html", ".hidden/index.html"] {
+        let f = p.root().join(rel);
+        fs::create_dir_all(f.parent().unwrap()).unwrap();
+        fs::write(f, "<!doctype html><html><body>skipped</body></html>").unwrap();
+    }
+    let out = run_cli(
+        &p,
+        &p.stub(),
+        &Stub {
+            stdout_fixture: Some("clean.json"),
+            ..Stub::default()
+        },
+        None,
+    );
+    assert_eq!(out.code, Some(2), "stderr: {}", out.stderr);
+    assert!(!p.spawned(), "node must not be spawned for an empty page set");
+    assert!(
+        out.stderr.contains("no *.html"),
+        "the reason must say there is no page: {}",
+        out.stderr
+    );
+}

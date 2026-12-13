@@ -13,7 +13,8 @@
 //! are found, the guard FAILS. When sitecraft is deliberately deleted, this guard must be retired
 //! in the same commit, deliberately (the failure message says so), not pass by emptiness.
 //!
-//! RED: run with `cargo test -p webqa --test sitecraft_coverage_guard -- --ignored`.
+//! GREEN since the six last counterparts landed (it was RED/ignored before). There is no
+//! NOT_APPLICABLE list: every sitecraft test has a same-name webqa counterpart.
 
 use std::collections::BTreeSet;
 use std::fs;
@@ -69,7 +70,6 @@ fn test_names(src: &str) -> BTreeSet<String> {
 }
 
 #[test]
-#[ignore = "RED: stage-2 webqa has no counterparts for sitecraft check_pages*/check_security* tests"]
 fn every_sitecraft_check_test_has_a_webqa_counterpart() {
     let sc_tests = crates_dir().join("sitecraft").join("tests");
     let mut sc_files = Vec::new();

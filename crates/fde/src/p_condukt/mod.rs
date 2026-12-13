@@ -63,6 +63,10 @@ use harness_core::verdict::Determination;
 use config::Config;
 use state::{Phase, StopDecision};
 
+/// The notice of P-condukt's bounded allow (an undeterminable condukt state let
+/// through on re-entry); `fde stop-gate` tags that allow as `unchecked`.
+pub const BOUNDED_ALLOW_MSG: &str = "autoflow: 判定不能のまま通しました";
+
 /// What P-condukt decided, as a pure value.
 #[derive(Debug, PartialEq, Eq)]
 pub enum Outcome {
@@ -321,7 +325,7 @@ fn block_undetermined_bounded(
                 "why": why,
             }),
         );
-        return Outcome::Allow("autoflow: 判定不能のまま通しました".to_owned());
+        return Outcome::Allow(BOUNDED_ALLOW_MSG.to_owned());
     }
     block_undetermined(cwd, session, check_kind, what, why)
 }

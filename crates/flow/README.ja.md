@@ -1,5 +1,8 @@
 # flow
 
+> **Stage 3 piece 14**: `/flow` は shim になり、ループは `/fde:loop`、Stop hook は `fde stop-gate` に移った。
+> `flow` バイナリと `stop-gate` サブコマンドは残るが、どの hook も登録しない。以下は元のループの説明である。
+
 ```
 SOURCE（課題の供給）                          EXECUTOR（解決手段の実行）
   compass     … 次の右サイズの一手             ─┐
@@ -52,8 +55,8 @@ flow はもう skill のみのプラグインではない。Stop hook 用のバ�
 Cargo.toml / src/              # `flow` バイナリ（src/stop_gate.rs・decide.rs・probes.rs）
 bin/flow                       # POSIX ランチャ → bin/flow-<os>-<arch>
 bin/flow-watch                 # Monitor で常駐させる停滞検知（Step 2.5）
-hooks/hooks.json               # Stop → ${CLAUDE_PLUGIN_ROOT}/bin/flow stop-gate
-skills/flow/SKILL.md           # /flow skill（source→executor ループを駆動）
+hooks/hooks.json               # hook 登録なし（Stop hook は fde stop-gate に移った）
+skills/flow/SKILL.md           # /flow shim（ループ本体は /fde:loop）
 ```
 
 ### `flow stop-gate`（Stop hook）

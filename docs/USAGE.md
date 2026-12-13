@@ -5,7 +5,9 @@
 
 ---
 
-## パターン 0 — autopilot で開いている仕事を回す (/flow)
+## パターン 0 — autopilot で開いている仕事を回す (/flow → /fde:loop)
+
+> `/flow` は shim になり、ループ本体は `/fde:loop` に移った（stage 3 piece 14）。以下の `/flow` は `/fde:loop` と読み替える。
 
 「次の課題を自分で選んで実行し続けてほしい」とき。`/flow` は **source（compass の一手 / backlog のキュー）→ executor（condukt）** を 1 本のループで束ねる。
 

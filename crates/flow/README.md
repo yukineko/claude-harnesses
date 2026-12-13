@@ -1,5 +1,8 @@
 # flow
 
+> **Stage 3 piece 14**: `/flow` is now a shim; the loop is `/fde:loop` and the Stop hook is `fde stop-gate`.
+> The `flow` binary and its `stop-gate` subcommand remain, but no hook registers them. The text below describes the original loop.
+
 ```
 SOURCE（課題の供給）                          EXECUTOR（解決手段の実行）
   compass     … 次の右サイズの一手             ─┐
@@ -59,8 +62,8 @@ flow is no longer skill-only. It is a workspace crate whose binary serves the St
 Cargo.toml / src/              # the `flow` binary (src/stop_gate.rs, decide.rs, probes.rs)
 bin/flow                       # POSIX launcher → bin/flow-<os>-<arch>
 bin/flow-watch                 # stall watcher run under Monitor (Step 2.5)
-hooks/hooks.json               # Stop → ${CLAUDE_PLUGIN_ROOT}/bin/flow stop-gate
-skills/flow/SKILL.md           # the /flow skill (drives the source→executor loop)
+hooks/hooks.json               # no hooks registered (the Stop hook moved to fde stop-gate)
+skills/flow/SKILL.md           # /flow shim (the loop body is /fde:loop)
 ```
 
 ### `flow stop-gate` (Stop hook)

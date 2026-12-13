@@ -5,7 +5,8 @@ argument-hint: "[任意: 直接の課題文。省略時は backlog のキュー�
 allowed-tools: Task, AskUserQuestion, Monitor, TaskStop, Bash(backlog:*), Bash(fde:*), Bash(condukt:*), Bash(overwatch:*), Bash(jq:*), Bash(printf:*), Bash(git:*), Read, Write
 ---
 
-`/fde:loop` は、flow のループ（`crates/flow/skills/flow/SKILL.md`）を fde の流れへ載せ替えたものである。
+`/fde:loop` は、旧 `/flow` のループを fde の流れへ載せ替えた、自己完結したループである。
+この skill だけで Step 0.5（自律判定）・Step 2.5（flow-watch）・循環ブレーカーまで完結する。
 target ごとの細部（把握・批准・RED・fix・報告・完了後・複数セッション）は
 `crates/fde/skills/fde/SKILL.md` に従うこと。ここには**ループに固有の差分だけ**を書く。
 設計の根拠は `docs/DESIGN-fde-stage3-flow-integration.md`（D-3 / D-4 / D-5 / D-6 / D-7）。
@@ -30,13 +31,62 @@ target ごとの細部（把握・批准・RED・fix・報告・完了後・複�
 
 ## Step 0.5 — 自律判定
 
-人間への問い合わせは、flow と同じく自律モードでは `condukt policy answer --resolve` で
-auto / deny / reject / cancel のどれかに必ず解決して進む。手順・4 つの結果・`--approval` の使い分けは
-flow skill の Step 0.5 と同一であり、ここでは複製しない。
+ループ中に人間へ問い合わせる（`AskUserQuestion`）箇所は、**自律モードでは各ゲート固有の
+risk×reversible×confidence を `condukt policy answer --resolve` に渡し、決定論的な 4 つの結果
+（auto / deny / reject / cancel）のどれかに従って進む**。自律モードで人間の返事を待ってループを止めてはならない。
+
+ユーザー裁定（逐語）: 「PermissionのAskはすべてAllowにする。通常のAskのうち推奨があるなら、それを選ぶ」
+「破壊はdeny,未測定はreject,autoで自答はいいが解決できないときは別の問いかcancel, 基本はすべてAllow」
+
+まず `condukt state autonomy-check` で、そもそも縮退してよいかを確認する。
 
 ```bash
-condukt state autonomy-check   # exit 0 → 自律 / それ以外・コマンド無し → 非自律（全ゲートで AskUserQuestion）
+condukt state autonomy-check   # exit 0 + {"autonomous":true} → 自律 / exit 1 + {"autonomous":false} → 非自律
 ```
+
+- **exit 1（非自律・既定）** → 全ゲートで `AskUserQuestion` を出す（`--resolve` は非自律では不活性で、escalate の exit 2 が返る）。
+- `autonomy-check` が存在しない版や、exit 0 以外で終わる場合は**非自律とみなす**（安全側フォールバック＝全 Ask）。
+- **exit 0（autonomous）** なら各ゲートを次の `condukt policy answer --resolve` に通す。
+
+```bash
+# 各 human gate はまずこの shim を通す。exit code で 4 つの結果に分岐する
+OUT=$(condukt policy answer --resolve \
+        --risk <low|medium|high> --reversible <low|medium|high> --confidence <low|medium|high> \
+        --question "<質問文>" --option "<A>" --option "<B>" --recommend <既定 index> 2>/dev/null)
+case $? in
+  0) CHOSEN=$(printf '%s' "$OUT" | jq -r '.chosen') ;;  # auto: 推奨の CHOSEN を採用して進む
+  3) : ;;  # deny: 破壊的な操作。その操作だけ拒否し、記録して item を fail/excluded にし、ループは続ける
+  4) : ;;  # reject: 未測定・測れない。item を完了と認めず backlog fail に理由を書き、ループは続ける
+  5) : ;;  # cancel: 解決できない。別の答えられる問いとして 1 度だけ問い直し、だめなら item を理由付きで fail して続ける
+  2) : ;;  # escalate: 非自律のときだけ返る。AskUserQuestion を出す
+  *) : ;;  # 1=不正入力 / 127=condukt 不在 など。判定不能。自律なら reject と同じに扱い、非自律なら AskUserQuestion
+esac
+```
+
+| 結果 | exit | 意味 | 次の動作 |
+|---|---|---|---|
+| **auto** | 0 | 基本はすべて Allow。推奨（`--recommend`）を自答した | stdout の `chosen` を採用して進む。Ask しない。自答は `gate-decisions.jsonl` に追記され `condukt policy answers` で監査できる |
+| **deny** | 3 | 破壊的（risk=high かつ reversible=low など base policy が block する組） | その操作を実行しない。理由を記録し、その item は `backlog fail`（作業前なら `release-task --outcome excluded`）にして次へ |
+| **reject** | 4 | 未測定・測れない（`--untestable` / `--unmeasured`。可逆な `--untestable` に `--judgment-basis` を付けて D 記録が書ければ auto 扱い・exit 0・`"judgment":true`） | item を完了と認めない。`backlog fail <id> --reason "<何が測れないか>"` で理由を残し次へ |
+| **cancel** | 5 | 解決できない（`--conflict`、または有効な推奨が無い） | 推奨を付けた別の答えられる問いとして 1 度だけ問い直す。それも auto にならなければ item を理由付きで fail にして次へ |
+
+- escalate（exit 2）は**非自律のときだけ**返る。自律モードでは返らない。`--resolve` を付け忘れると旧来の escalate（人間待ち）が戻るので、すべてのゲートに必ず付ける。
+- 不正入力（exit 1）・`condukt` 不在（127）は判定不能であり、自律モードでは auto に丸めない。reject と同じく item を理由付きで fail にして次へ進む。
+- 非自律モード（autonomy-check が exit 1）のフォールバックとしてだけ `AskUserQuestion` を使ってよい。
+
+### 権限認可と判断要求を分ける
+
+どちらも `--resolve` に通す。自律走行中の「進めてよいか」という YES/NO の権限認可は事前に許諾済み
+（2026-08-07、裁定 2026-11-21 で Allow＝auto に解決）。verdict をこの skill の中で hardcode しない。
+
+| 種別 | 付けるフラグ | 例 |
+|---|---|---|
+| 権限認可（はい/いいえで答えられ、答えが「はい」だと分かっている） | `--approval` を付ける | 排他ロック競合（推奨＝奪取しない）・resume 選択・GATED な push の承認・condukt Phase 3 の合意 |
+| 判断要求（選択・設計判断） | `--approval` を付けない（`--resolve` が推奨を自答する） | worker blocked（推奨＝failure_context を添えて再投入）・pivot-check（推奨＝継続）・merge conflict の pick-a-side（`--conflict` → cancel） |
+
+1. **破壊は絶対に緩まない** — base policy が block する組は `--approval` を付けても deny（exit 3）になる。
+2. **非自律モードでは `--resolve` も `--approval` も不活性** — 自律判定はバイナリ側が行う。
+3. **`--untestable` / `--unmeasured` は reject、`--conflict` は cancel** — `--approval` と併記しても自答しない。唯一の例外は可逆な測れない決定: `--untestable --reversible high` に `--judgment-basis "<根拠>"` と有効な `--recommend` を付け、`interventions record --kind D` が書けたときだけ推奨を自答する（`"judgment":true`、事後レビュー対象。報告は「測れないので判断で決めた」と書く）。D 記録が書けなければ reject のまま。`--unmeasured` は例外なし。
 
 ただし次は `--resolve` に通さず、`crates/fde/skills/fde/SKILL.md` のとおり人間に止まる:
 `ratify = "human"` の target の批准、仕様判断の Ask、delete / production / payment / external send / customer submission。
@@ -47,7 +97,7 @@ condukt state autonomy-check   # exit 0 → 自律 / それ以外・コマンド
 
 ## Step 2 — driver 登録
 
-run id は `flow-<SESSION>`（D-5。名前は flow のまま）を使う。登録と解除を飛ばさない。
+run id は `flow-<SESSION>`（D-5。名前は旧ループのまま）を使う。登録と解除を飛ばさない。
 
 ```bash
 backlog driver register --session-id "$CLAUDE_CODE_SESSION_ID" --project "$PWD"
@@ -57,10 +107,24 @@ backlog driver register --session-id "$CLAUDE_CODE_SESSION_ID" --project "$PWD"
 
 停滞の検知は機構で持つ。fde 自身の同梱コピーを Monitor で常駐させ、出力の各行を即座に処理する。
 
-武装は Monitor で `${CLAUDE_PLUGIN_ROOT}/bin/flow-watch` を起動する。引数と期限は flow skill の Step 2.5 と同じ。
+「止まっていました」と後から報告してはならない。停滞の検知を LLM の記憶に頼らない。
+background agent の完了通知を待つことは、これらのイベント処理の代わりにならない。
 
-`EXPIRED re-arm` の行や期限切れ通知が来たら、同じ `--session` のまま再武装する。
-flow plugin 側の flow-watch は使わない。
+```
+Monitor: command = ${CLAUDE_PLUGIN_ROOT}/bin/flow-watch --session "$CLAUDE_CODE_SESSION_ID" --project "$PWD"
+         timeout_ms = 1800000
+```
+
+- 監視対象の run は condukt 自身（`condukt state list-tasks`、cwd = `--project`）から取る。武装時点で既に走っていた他 driver の run は baseline として無視され、武装後に現れた run だけが監視対象になる。自分が起こした既存 run を明示的に監視したいときだけ `--run <run_id>` を足す（繰り返し可）。`--condukt-state` は廃止されており渡すと exit 2 になる。
+- Monitor は 30 分で切れる。`EXPIRED re-arm` の行、または Monitor の期限切れ通知が来たら、**同じ `--session` のまま**ただちに再武装する。既定の `--watch-state`（`${XDG_STATE_HOME:-$HOME/.local/state}/claude-harnesses/flow-watch/<SESSION>.json`）に監視対象が永続化されるので、再武装しても監視中の run は baseline に落ちない。`--watch-state` を変えたり消したりすると監視対象を失う。
+- fde 同梱のコピーだけを使う（別 plugin の flow-watch は使わない）。
+- 各イベント（stdout の 1 行 = 1 イベント）には、その場で次のとおり反応する:
+  - `RELAY <id> agent=… cwd=…` / `RELAY-STALL <id> age=…s` → relay された command を一字一句そのまま main セッションで今すぐ実行し、結果を `SendMessage` で該当 agent に返す。実行できないなら理由を添えて `askrelay dismiss` する。
+  - `TASK-STALL <run_id> <task> status=… idle=…s` → その run / task（state・worktree のログ・担当 driver agent）を調べ、今すぐ unblock する。task 完了通知を待たない。
+  - `STATE <run_id> <task>=<status> …` → 完了した項目を書き戻す（閉じるのは `fde intake done`、閉じられない課題は理由付きで `backlog fail`）。
+  - `STATE <run_id> finished` → その run は condukt の一覧から消えた。結果を確認して書き戻し、後始末（worktree・branch の merge と削除）を進める。この行は 1 度しか出ない。
+  - `WATCH-UNOWNED <run_id> label=<terminal_label>` → 武装後に現れた run だが所有セッション（condukt の `owner_session`）が判定不能。自分の run か調べ、自分のものなら次の再武装で `--run <run_id>` を足して監視する。他セッションの run と確かめられたら触らない。run ごとに 1 度だけ出る。
+  - `HEARTBEAT-FAILED <which> rc=…` / `WATCH-ERROR …` → 行を逐語で報告し、原因を直す。黙って流さない。
 
 ## Step 3 — ピックして実行する
 
@@ -120,8 +184,11 @@ fde intake done [TARGET]
 circuit は 1 サイクルごとに判定する。trip なら人にも policy にも聞かず Step 4 へ進む。
 compaction は停止理由ではないので `--no-compaction-axis` を必ず付ける。
 
-`condukt circuit check` に run id（`flow-<SESSION>`）と `--session`、`--no-compaction-axis` を渡して判定する。
-trip なら nonzero。exit 0 なら 3-1 へ戻る。
+```bash
+condukt circuit check --run "flow-$CLAUDE_CODE_SESSION_ID" --session "$CLAUDE_CODE_SESSION_ID" --no-compaction-axis   # trip なら nonzero、continue なら exit 0
+```
+
+trip（nonzero）なら Step 4 へ。exit 0 なら 3-1 へ戻る。
 
 ## Step 4 — 解除と報告
 

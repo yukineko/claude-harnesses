@@ -57,7 +57,7 @@
     {
       "name": "blastguard",
       "description": "PreToolUse hook that denies only Bash commands and file operations that may harm the system (policy: docs/specs/blastguard-policy.md), as a single self-contained Rust binary.",
-      "version": "0.2.1643",
+      "version": "0.2.1646",
       "category": "security",
       "keywords": [
         "hooks",
@@ -1094,6 +1094,29 @@
         "source": "git-subdir",
         "url": "https://github.com/yukineko/claude-harnesses.git",
         "path": "crates/modelguard",
+        "ref": "main"
+      }
+    },
+    {
+      "name": "memgate",
+      "description": "PreToolUse gate on Write/Edit/MultiEdit/NotebookEdit into the auto-memory directory: requires an S4 enforced_by classification (mechanism / backlog / doc, or superseded + supersedes) that exists, keeps MEMORY.md a pure index, and ratchets the directory total toward 10 KB; fails closed.",
+      "version": "0.1.2",
+      "category": "quality",
+      "keywords": [
+        "hooks",
+        "memory",
+        "gate",
+        "rust"
+      ],
+      "license": "MIT",
+      "homepage": "https://github.com/yukineko/claude-harnesses/tree/main/crates/memgate",
+      "author": {
+        "name": "yukineko"
+      },
+      "source": {
+        "source": "git-subdir",
+        "url": "https://github.com/yukineko/claude-harnesses.git",
+        "path": "crates/memgate",
         "ref": "main"
       }
     },

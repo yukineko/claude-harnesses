@@ -377,14 +377,16 @@ pub(crate) fn detect_scoped_legacy(
                 None => unreadable_operand("Bash", "tool_input.command"),
             }
         }
-        "Write" => detect_write(tool_input, &Ctx::new(scope, "")),
+        "Write" => detect_write(tool_input, &Ctx::new(scope, "").for_file_tool()),
         // Edit / MultiEdit / NotebookEdit are partial edits, not full-file
         // destruction, so they are allowed for ordinary files. They are NOT
         // unconditionally allowed: a one-line edit is all it takes to disarm a
         // gate (`.claude/settings.json`, `.githooks/pre-commit`, a shell rc),
         // and "partial" says nothing about blast radius. Classifying the TARGET
         // is what distinguishes the two.
-        "Edit" | "MultiEdit" | "NotebookEdit" => detect_edit(tool_input, &Ctx::new(scope, "")),
+        "Edit" | "MultiEdit" | "NotebookEdit" => {
+            detect_edit(tool_input, &Ctx::new(scope, "").for_file_tool())
+        }
         // An UNMATCHED TOOL is a different situation and stays a silent Allow:
         // blastguard claims no jurisdiction over Read/Grep/WebFetch/Task, so
         // there is genuinely nothing here to judge. Do not fold this arm into
@@ -515,6 +517,11 @@ struct Ctx<'a> {
     /// stage's literals as its whole program when that name may be one; see
     /// [`payload::function_shadow`].
     functions: payload::function_shadow::Functions,
+    /// Which kind of call site is asking. Only the file TOOLS earn the
+    /// auto-memory carve-out of [`exclude::is_transcript_path_for`]; every
+    /// other site (all Bash writers) keeps the default and gets none. A typed
+    /// field, never a comparison of the display `action` string.
+    caller: exclude::CallerKind,
 }
 
 use words::recommend_against; // (moved to `words` for the file-growth cap)
@@ -546,6 +553,17 @@ impl<'a> Ctx<'a> {
             cwd_prefix: None,
             names_fixed: readings::chain_names_fixed(),
             functions: readings::chain_functions(),
+            caller: exclude::CallerKind::default(),
+        }
+    }
+
+    /// The same context for a file-tool call (Write / Edit / MultiEdit /
+    /// NotebookEdit), the one call-site kind that keeps the auto-memory
+    /// carve-out.
+    fn for_file_tool(self) -> Ctx<'a> {
+        Ctx {
+            caller: exclude::CallerKind::FileTool,
+            ..self
         }
     }
 

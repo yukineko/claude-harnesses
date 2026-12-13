@@ -42,7 +42,7 @@
 - **AI Optimizer / 自己改善ループ** — 観測 ledger→決定論的採掘→提案（型>gate>test>skill>prose）→独立 RED→held-out replay→批准→効果追跡/revert。evalkit/curate/replaykit/tracekit/trajectoryeval が評価基盤。S3。
 - **held-out replay** — 時間分割した corpus の新しい側で候補変更を再生し FP/FN を測る評価。generator≠scorer。
 - **prose→mechanism 昇格** — 同一是正が ≥2 session で再発し検査可能な述語にできるものを hook/gate へ移し、CLAUDE.md には 1 行ポインタだけ残す規則。S4。
-- **memory frontmatter** — memory ファイルの機械可読メタ（status / supersedes / enforced_by / expires）。S4。
+- **memory frontmatter** — memory ファイルの機械可読メタ。キーは frontmatter の `metadata:` の内側に置く（status / supersedes / enforced_by / expires）。`enforced_by` は単一値またはリストで、各項目は `<kind> <target>` または `<kind>:<target>`（kind は mechanism / backlog / doc、`doc` の `#fragment` は実在検査で除く）。置換は `status: superseded` + `supersedes`。書き込み時に `crates/memgate` が検査する（実在までで、強制の正しさは検査しない）。S4。
 
 ## クレート一覧（プラグイン）
 
@@ -74,6 +74,7 @@
 | hypothesis | always-on | PDO 仮説のライフサイクル管理（作成・検証・棄却・compass 紐づけ） |
 | interventions | always-on | 人間の介入（Ask への回答 H3・skip/`--no-verify` H4・出荷 H5・発話 U、手動で H1/H2/H6/H7）を `~/.interventions/log/` に種類別記録し `report` で件数を出す。読めない行・書き込み失敗は `unknown`/exit 2 で 0 件と偽らない（仕様 `docs/specs/interventions.md`） |
 | jev | manual | jev (TypeSafe AI System One) の **advisory 専用**ラッパ。型付き・較正済み判定（Noul/Choice/Score）をランキング・重複検出・人間向け注記にだけ使う。**subscription-native ではない**（課金される第三者クラウド API）ため `TYPESAFE_API_KEY` が無ければ**ネットワーク呼び出し 0 回**で何もしない。`Advice` に clean 相当の variant が無く `Verdict` と結合しないので、ゲート権限を構造的に持てない（第7節）。配線可否の正典は `docs/jev-integration-scenes.md` |
+| memgate | always-on | auto-memory ディレクトリへの Write/Edit/MultiEdit/NotebookEdit を PreToolUse で検査する（Bash は blastguard が閉じる）。`MEMORY.md` 以外は S4 語彙の `enforced_by`（`<kind>:<target>`）か `status: superseded` + `supersedes` が必須で、宣言した対象の書き込み時点の実在を確かめ（確認できなければ ask）、`MEMORY.md` は索引行だけ、ディレクトリ総量 10240 バイト超の間は増やす書き込みを deny する（ラチェット）。判定不能は deny。実在のみ検査し mechanism が実際に強制しているかは検査しない。GATE_CRATES 未登録 |
 | overwatch | always-on | project-global 実行台帳＋cross-session 重複ガード（begin 同一 key で live 他 session を skip）＋PDO 進行管理ビュー（各session/backlog/hypothesis/condukt run/compass gap を fail-soft 集約）＋操作(pause/resume/reassign/reap)＋PDO session anchor（Lease に scope/done_criteria、`begin --scope/--done-criteria`、`lease --session`、begin が scope_overlap/possible_duplicate を早期警告） |
 | parallelguard | always-on | マシン負荷で tool 呼び出しを止める gate と、全セッション共通の subagent 台帳（GATE crate。2026-12-10 裁定で旧 Bash/subagent の in-flight 数プールは廃止）。PreToolUse（全ツール）の `gate` が PSI some avg10 >= 60.0 または MemAvailable < 1 GiB（測れない場合も）を過負荷として最大 `PARALLELGUARD_WAIT_BUDGET_MS` 待ち、下がらなければ「再試行」付きで deny する。`Task`/`Agent` は測定した負荷から動的に決まる上限の台帳 slot も取る。PostToolUse(Agent\|Task) の `post` が slot を結びつけ/返し、`SubagentStop` が返し、ターン境界の `boundary` は死んだ持ち主・期限切れの回収だけ（background subagent は SubagentStop まで保持）。判定不能（payload 不正・負荷測定不能・台帳 IO 失敗・panic・binary 欠損）は deny（PreToolUse の「無出力 exit 0」は allow そのものなので、沈黙は degrade として使えない）（parked） |
 | playbook | always-on | UserPromptSubmit で関連アトミックノートを予算内でコンテキスト注入する |

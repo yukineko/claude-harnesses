@@ -90,6 +90,10 @@ pub const KEEP: &[(&str, Principle)] = &[
     ("protected-tree", Principle::Protected),
     ("protected-glob", Principle::Protected),
     ("protected-path", Principle::Protected),
+    // The Write / Edit tool onto the session transcript tree (`<mem>/../x.jsonl`
+    // spelling included): kept as a deny, otherwise the mission filter resolved it
+    // to Allow (transcript forgery hole found by the memgate test author 2026-12-13).
+    ("protected-transcript-tree", Principle::Protected),
     ("filetool-git-internal", Principle::Protected),
     ("ast-deny-target", Principle::Protected),
     ("privilege-dotgit-forge", Principle::Protected),

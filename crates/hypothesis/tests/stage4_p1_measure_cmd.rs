@@ -60,7 +60,6 @@ fn store_file(home: &PathBuf) -> PathBuf {
 }
 
 #[test]
-#[ignore = "RED: stage-4 p1 `hypothesis add --measure-cmd` does not exist yet"]
 fn add_measure_cmd_is_saved_and_listed() {
     let home = temp_home("save");
     let o = hyp(
@@ -100,7 +99,6 @@ fn add_measure_cmd_is_saved_and_listed() {
 }
 
 #[test]
-#[ignore = "RED: stage-4 p1 `hypothesis add --measure-cmd` does not exist yet"]
 fn measure_cmd_coexists_with_criteria_flags() {
     let home = temp_home("coexist");
     let o = hyp(
@@ -151,13 +149,11 @@ fn assert_empty_refused(args: &[&str], tag: &str) {
 }
 
 #[test]
-#[ignore = "RED: stage-4 p1 `hypothesis add --measure-cmd` does not exist yet"]
 fn empty_measure_cmd_is_refused_and_records_nothing() {
     assert_empty_refused(&["add", "h", "--measure-cmd", ""], "empty");
 }
 
 #[test]
-#[ignore = "RED: stage-4 p1 `hypothesis add --measure-cmd` does not exist yet"]
 fn whitespace_only_measure_cmd_is_refused_and_records_nothing() {
     assert_empty_refused(&["add", "h", "--measure-cmd", "   \t "], "blank");
 }

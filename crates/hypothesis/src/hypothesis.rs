@@ -384,6 +384,10 @@ pub struct Hypothesis {
     /// Pre-registered kill bar: hitting it means the bet is disproven (reject).
     #[serde(default)]
     pub kill_criterion: Option<Criterion>,
+    /// Stage-4 piece 1: the command that measures this hypothesis. Absent in
+    /// older stores (`None` = no command registered, not "empty command").
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub measure_cmd: Option<String>,
     /// Beliefs the bet rests on; the riskiest untested one is the RAT target.
     #[serde(default)]
     pub assumptions: Vec<Assumption>,
@@ -466,6 +470,7 @@ impl Hypothesis {
             condukt_run: None,
             success_criterion: None,
             kill_criterion: None,
+            measure_cmd: None,
             assumptions: vec![],
             confidence: default_confidence(),
             created_at: now.clone(),
@@ -1085,6 +1090,7 @@ tested = false
             condukt_run: None,
             success_criterion: None,
             kill_criterion: None,
+            measure_cmd: None,
             assumptions: vec![],
             confidence: 0.5,
             created_at: "2026-01-01T00:00:00Z".to_string(),

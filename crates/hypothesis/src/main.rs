@@ -83,6 +83,10 @@ enum Command {
         /// sooner). Omit to use the default (0.5).
         #[arg(long)]
         confidence: Option<f64>,
+        /// Command that measures this hypothesis (stored verbatim; never
+        /// empty).
+        #[arg(long)]
+        measure_cmd: Option<String>,
     },
     /// Interrogate an ambiguous task text: list what is still unresolved
     /// (scope, success/kill criteria, goal link) and record the hypothesis only
@@ -203,11 +207,19 @@ fn run() -> Result<()> {
             success,
             kill,
             confidence,
+            measure_cmd,
         } => {
             let success = success.as_deref().map(Criterion::parse).transpose()?;
             let kill = kill.as_deref().map(Criterion::parse).transpose()?;
+            // Refuse a blank command before anything is written.
+            if measure_cmd.as_deref().is_some_and(|c| c.trim().is_empty()) {
+                anyhow::bail!("--measure-cmd must not be empty");
+            }
             let mut st = store::Store::load(&cfg)?;
             let id = st.add_with_criteria(text, goal, success, kill)?;
+            if let Some(c) = measure_cmd.as_deref() {
+                st.set_measure_cmd(&id, c)?;
+            }
             // Default confidence (0.5) is set by `new()`; only override when given.
             if let Some(c) = confidence {
                 st.set_confidence(&id, c)?;
@@ -325,6 +337,7 @@ fn run() -> Result<()> {
                             "text": h.text,
                             "confidence": h.confidence,
                             "run": h.condukt_run,
+                            "measure_cmd": h.measure_cmd,
                         })
                     })
                     .collect();

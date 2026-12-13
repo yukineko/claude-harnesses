@@ -153,6 +153,11 @@ enum Command {
         #[arg(long)]
         run: Option<String>,
     },
+    /// Run the saved measure command and judge it against the pre-registered
+    /// criteria. Exit 0 = verdict reached (validated / rejected), 1 = neither
+    /// criterion met (stays awaiting-measurement), 2 = undeterminable (state
+    /// untouched).
+    Measure { id: String },
     /// Mark a hypothesis as rejected
     Reject {
         id: String,
@@ -194,6 +199,95 @@ enum Command {
     Uninstall,
     /// Run as SessionStart hook (internal)
     SessionStart,
+}
+
+/// Result of judging a measurement against the pre-registered criteria.
+enum Judged {
+    Success(String, f64, Criterion),
+    Kill(String, f64, Criterion),
+    Neither(String, f64),
+}
+
+/// Run the saved measure command and judge it. Every case that cannot be
+/// determined (missing record/command/criteria, spawn failure, non-zero or
+/// signalled exit, unparseable last line, metric mismatch, non-finite value,
+/// contradictory criteria) is an `Err` with a reason; the caller exits 2
+/// without writing the store.
+fn measure_outcome(st: &store::Store, id: &str) -> std::result::Result<Judged, String> {
+    let h = st
+        .all()
+        .iter()
+        .find(|h| h.id == id)
+        .ok_or_else(|| format!("hypothesis not found: {id}"))?;
+    if !h.status.is_awaiting_measurement() {
+        return Err(format!("status is {}, not awaiting-measurement", h.status));
+    }
+    let cmd = h
+        .measure_cmd
+        .as_deref()
+        .filter(|c| !c.trim().is_empty())
+        .ok_or("no measure_cmd saved on the record")?;
+    let success = h
+        .success_criterion
+        .clone()
+        .ok_or("no pre-registered success criterion")?;
+    let kill = h.kill_criterion.clone();
+    if let Some(k) = &kill {
+        if k.metric != success.metric {
+            return Err(format!(
+                "success metric {:?} and kill metric {:?} differ; cannot judge one measurement",
+                success.metric, k.metric
+            ));
+        }
+    }
+    let out = std::process::Command::new("sh")
+        .arg("-c")
+        .arg(cmd)
+        .stdin(std::process::Stdio::null())
+        .stderr(std::process::Stdio::inherit())
+        .output()
+        .map_err(|e| format!("could not run measure_cmd: {e}"))?;
+    match out.status.code() {
+        Some(0) => {}
+        Some(c) => return Err(format!("measure_cmd exited with status {c}")),
+        None => return Err("measure_cmd was terminated by a signal".to_string()),
+    }
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    let last = stdout
+        .trim_end()
+        .lines()
+        .next_back()
+        .ok_or("measure_cmd produced no output")?;
+    let (metric, value) = last
+        .split_once('=')
+        .ok_or_else(|| format!("last output line is not metric=value: {last:?}"))?;
+    let metric = metric.trim();
+    let value: f64 = value
+        .trim()
+        .parse()
+        .map_err(|_| format!("value is not a number in last line: {last:?}"))?;
+    if !value.is_finite() {
+        return Err(format!("value is not finite in last line: {last:?}"));
+    }
+    if metric != success.metric {
+        return Err(format!(
+            "measured metric {metric:?} does not match the registered metric {:?}",
+            success.metric
+        ));
+    }
+    let succ = success.satisfied_by(value);
+    let killed = kill.as_ref().is_some_and(|k| k.satisfied_by(value));
+    match (succ, killed) {
+        (true, true) => Err(format!(
+            "{metric}={value} satisfies both success and kill criteria (contradictory)"
+        )),
+        (true, false) => Ok(Judged::Success(metric.to_string(), value, success)),
+        (false, true) => match kill {
+            Some(k) => Ok(Judged::Kill(metric.to_string(), value, k)),
+            None => Err("internal: kill hit without kill criterion".to_string()),
+        },
+        (false, false) => Ok(Judged::Neither(metric.to_string(), value)),
+    }
 }
 
 fn run() -> Result<()> {
@@ -310,6 +404,31 @@ fn run() -> Result<()> {
             let mut st = store::Store::load(&cfg)?;
             st.mark_awaiting_measurement(&id, run)?;
             println!("{id} awaiting-measurement (shipped; run validate/reject after measuring)");
+        }
+        Command::Measure { id } => {
+            let mut st = store::Store::load(&cfg)?;
+            match measure_outcome(&st, &id) {
+                Err(why) => {
+                    eprintln!("hypothesis: measure undeterminable for {id}: {why}");
+                    std::process::exit(2);
+                }
+                Ok(Judged::Success(metric, value, crit)) => {
+                    let ev = format!("measured {metric}={value} (success criterion: {crit})");
+                    st.validate_with_measurements(&id, vec![ev], vec![(metric, value)], None)?;
+                    println!("{id} validated");
+                }
+                Ok(Judged::Kill(metric, value, crit)) => {
+                    let why = format!("measured {metric}={value} hit kill criterion: {crit}");
+                    st.reject(&id, Some(why), None)?;
+                    println!("{id} rejected");
+                }
+                Ok(Judged::Neither(metric, value)) => {
+                    eprintln!(
+                        "hypothesis: {id} measured {metric}={value}: neither success nor kill criterion met; stays awaiting-measurement"
+                    );
+                    std::process::exit(1);
+                }
+            }
         }
         Command::Reject { id, reason, run } => {
             let mut st = store::Store::load(&cfg)?;

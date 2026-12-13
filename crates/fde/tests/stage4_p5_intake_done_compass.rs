@@ -44,12 +44,18 @@ fn flag_value(argv: &[String], flag: &str) -> Vec<String> {
 fn tagged_compass() -> (common::Engagement, stage3_p8_support::Stub) {
     let (e, s) = intaken_tagged(&[("R1", "first"), ("R2", "second")], Some("[\"compass\"]"));
     add_stub(&s, "compass");
-    script_stub(&s, "compass", "suggest-verdict", "{\"suggested\":\"forward\"}\n", "", 0);
+    script_stub(
+        &s,
+        "compass",
+        "suggest-verdict",
+        "{\"suggested\":\"forward\"}\n",
+        "",
+        0,
+    );
     (e, s)
 }
 
 #[test]
-#[ignore = "RED(2f09c189): stage-4 p5 intake done does not record compass outcome"]
 fn report_zero_with_compass_tag_records_outcome_with_fde_facts() {
     let (e, s) = tagged_compass();
     let c1 = red_then_green(&e, "R1");
@@ -59,12 +65,22 @@ fn report_zero_with_compass_tag_records_outcome_with_fde_facts() {
     assert_eq!(code(&out), Some(0), "{}", show(&out));
 
     let sv = stub_calls_of(&s, "compass", "suggest-verdict");
-    assert_eq!(sv.len(), 1, "one suggest-verdict: {:?}", stub_calls(&s, "compass"));
+    assert_eq!(
+        sv.len(),
+        1,
+        "one suggest-verdict: {:?}",
+        stub_calls(&s, "compass")
+    );
     assert_eq!(flag_value(&sv[0], "--regressions"), ["0"], "{:?}", sv[0]);
     assert_eq!(flag_value(&sv[0], "--tests-delta"), ["2"], "{:?}", sv[0]);
 
     let oc = stub_calls_of(&s, "compass", "outcome");
-    assert_eq!(oc.len(), 1, "exactly one outcome: {:?}", stub_calls(&s, "compass"));
+    assert_eq!(
+        oc.len(),
+        1,
+        "exactly one outcome: {:?}",
+        stub_calls(&s, "compass")
+    );
     assert_eq!(flag_value(&oc[0], "--verdict"), ["forward"], "{:?}", oc[0]);
     let evidence = flag_value(&oc[0], "--evidence").join("\n");
     for needle in ["R1", "R2", c1.as_str(), c2.as_str()] {
@@ -77,14 +93,24 @@ fn report_zero_with_compass_tag_records_outcome_with_fde_facts() {
         .into_iter()
         .map(|c| c[0].clone())
         .collect();
-    assert_eq!(order, ["suggest-verdict", "outcome"], "suggest before outcome");
+    assert_eq!(
+        order,
+        ["suggest-verdict", "outcome"],
+        "suggest before outcome"
+    );
 }
 
 #[test]
-#[ignore = "RED(2f09c189): stage-4 p5 intake done swallows compass outcome failure"]
 fn compass_outcome_failure_is_exit_2_and_visible() {
     let (e, s) = tagged_compass();
-    script_stub(&s, "compass", "outcome", "", "compass: no charter for this repo\n", 1);
+    script_stub(
+        &s,
+        "compass",
+        "outcome",
+        "",
+        "compass: no charter for this repo\n",
+        1,
+    );
     red_then_green(&e, "R1");
     red_then_green(&e, "R2");
     let out = intake_done(&e, &s);
@@ -114,15 +140,30 @@ fn compass_binary_missing_is_exit_2() {
 }
 
 #[test]
-#[ignore = "RED(2f09c189): stage-4 p5 intake done guesses a verdict when suggest-verdict fails"]
 fn suggest_verdict_failure_never_guesses_a_verdict() {
-    for (out_text, rc) in [("", 1), ("not json at all\n", 0), ("{\"suggested\":\"sideways\"}\n", 0)] {
+    for (out_text, rc) in [
+        ("", 1),
+        ("not json at all\n", 0),
+        ("{\"suggested\":\"sideways\"}\n", 0),
+    ] {
         let (e, s) = tagged_compass();
-        script_stub(&s, "compass", "suggest-verdict", out_text, "suggest broke\n", rc);
+        script_stub(
+            &s,
+            "compass",
+            "suggest-verdict",
+            out_text,
+            "suggest broke\n",
+            rc,
+        );
         red_then_green(&e, "R1");
         red_then_green(&e, "R2");
         let out = intake_done(&e, &s);
-        assert_eq!(code(&out), Some(2), "suggest ({out_text:?}, rc {rc}): {}", show(&out));
+        assert_eq!(
+            code(&out),
+            Some(2),
+            "suggest ({out_text:?}, rc {rc}): {}",
+            show(&out)
+        );
         assert!(
             stub_calls_of(&s, "compass", "outcome").is_empty(),
             "suggest ({out_text:?}, rc {rc}): outcome must not be recorded with a guessed verdict: {:?}",

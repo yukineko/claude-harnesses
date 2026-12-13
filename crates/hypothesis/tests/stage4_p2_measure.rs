@@ -123,7 +123,6 @@ fn assert_undeterminable(home: &Path, id: &str, what: &str) {
 }
 
 #[test]
-#[ignore = "RED(2f09c189): stage-4 p2 hypothesis measure not implemented"]
 fn success_criterion_met_validates_and_really_ran_the_command() {
     let home = temp_home("ok");
     let marker = home.join("ran.marker");
@@ -133,12 +132,14 @@ fn success_criterion_met_validates_and_really_ran_the_command() {
     let o = hyp(&home, &["measure", &id]);
     measure_exists(&o);
     assert_eq!(o.status.code(), Some(0), "{}", show(&o));
-    assert!(marker.exists(), "measure must actually run the saved command");
+    assert!(
+        marker.exists(),
+        "measure must actually run the saved command"
+    );
     assert_eq!(status_of(&home, &id), "validated", "{}", show(&o));
 }
 
 #[test]
-#[ignore = "RED(2f09c189): stage-4 p2 hypothesis measure not implemented"]
 fn kill_criterion_hit_rejects() {
     let home = temp_home("kill");
     let id = awaiting(&home, "echo act=0.1");
@@ -149,7 +150,6 @@ fn kill_criterion_hit_rejects() {
 }
 
 #[test]
-#[ignore = "RED(2f09c189): stage-4 p2 hypothesis measure not implemented"]
 fn neither_criterion_met_stays_awaiting_exit_1() {
     let home = temp_home("between");
     let id = awaiting(&home, "echo act=0.3");
@@ -157,12 +157,16 @@ fn neither_criterion_met_stays_awaiting_exit_1() {
     let o = hyp(&home, &["measure", &id]);
     measure_exists(&o);
     assert_eq!(o.status.code(), Some(1), "{}", show(&o));
-    assert_eq!(status_of(&home, &id), "awaiting-measurement", "{}", show(&o));
+    assert_eq!(
+        status_of(&home, &id),
+        "awaiting-measurement",
+        "{}",
+        show(&o)
+    );
     assert_eq!(store_bytes(&home), before, "state must be unchanged");
 }
 
 #[test]
-#[ignore = "RED(2f09c189): stage-4 p2 hypothesis measure not implemented"]
 fn nonzero_exit_is_judged_first_even_if_output_satisfies_success() {
     let home = temp_home("rc");
     let id = awaiting(&home, "echo act=0.9; exit 3");
@@ -170,15 +174,17 @@ fn nonzero_exit_is_judged_first_even_if_output_satisfies_success() {
 }
 
 #[test]
-#[ignore = "RED(2f09c189): stage-4 p2 hypothesis measure not implemented"]
 fn signal_death_is_undeterminable_even_if_output_satisfies_success() {
     let home = temp_home("sig");
     let id = awaiting(&home, "echo act=0.9; kill -KILL $$");
-    assert_undeterminable(&home, &id, "killed by SIGKILL after printing a passing line");
+    assert_undeterminable(
+        &home,
+        &id,
+        "killed by SIGKILL after printing a passing line",
+    );
 }
 
 #[test]
-#[ignore = "RED(2f09c189): stage-4 p2 hypothesis measure not implemented"]
 fn output_not_metric_equals_value_is_undeterminable() {
     let home = temp_home("fmt");
     let id = awaiting(&home, "echo all good");
@@ -186,15 +192,17 @@ fn output_not_metric_equals_value_is_undeterminable() {
 }
 
 #[test]
-#[ignore = "RED(2f09c189): stage-4 p2 hypothesis measure not implemented"]
 fn only_the_last_line_counts() {
     let home = temp_home("last");
     let id = awaiting(&home, "echo act=0.9; echo done");
-    assert_undeterminable(&home, &id, "passing line followed by a non-metric last line");
+    assert_undeterminable(
+        &home,
+        &id,
+        "passing line followed by a non-metric last line",
+    );
 }
 
 #[test]
-#[ignore = "RED(2f09c189): stage-4 p2 hypothesis measure not implemented"]
 fn empty_output_is_undeterminable() {
     let home = temp_home("empty");
     let id = awaiting(&home, "true");
@@ -202,7 +210,6 @@ fn empty_output_is_undeterminable() {
 }
 
 #[test]
-#[ignore = "RED(2f09c189): stage-4 p2 hypothesis measure not implemented"]
 fn non_numeric_value_is_undeterminable() {
     let home = temp_home("nan");
     let id = awaiting(&home, "echo act=high");
@@ -210,7 +217,6 @@ fn non_numeric_value_is_undeterminable() {
 }
 
 #[test]
-#[ignore = "RED(2f09c189): stage-4 p2 hypothesis measure not implemented"]
 fn metric_name_mismatch_is_undeterminable() {
     let home = temp_home("name");
     let id = awaiting(&home, "echo other=0.9");
@@ -218,7 +224,6 @@ fn metric_name_mismatch_is_undeterminable() {
 }
 
 #[test]
-#[ignore = "RED(2f09c189): stage-4 p2 hypothesis measure not implemented"]
 fn no_criteria_registered_is_undeterminable_never_validated() {
     let home = temp_home("nocrit");
     let id = awaiting_with(&home, "echo act=0.9", false);
@@ -226,20 +231,28 @@ fn no_criteria_registered_is_undeterminable_never_validated() {
 }
 
 #[test]
-#[ignore = "RED(2f09c189): stage-4 p2 hypothesis measure not implemented"]
 fn no_measure_cmd_saved_is_undeterminable() {
     let home = temp_home("nocmd");
     let o = hyp(
         &home,
-        &["add", "no cmd", "--success", "act >= 0.4", "--kill", "act <= 0.2"],
+        &[
+            "add",
+            "no cmd",
+            "--success",
+            "act >= 0.4",
+            "--kill",
+            "act <= 0.2",
+        ],
     );
     let id = String::from_utf8_lossy(&o.stdout).trim().to_owned();
-    assert_eq!(hyp(&home, &["await-measurement", &id]).status.code(), Some(0));
+    assert_eq!(
+        hyp(&home, &["await-measurement", &id]).status.code(),
+        Some(0)
+    );
     assert_undeterminable(&home, &id, "no measure_cmd on the record");
 }
 
 #[test]
-#[ignore = "RED(2f09c189): stage-4 p2 hypothesis measure not implemented"]
 fn unknown_id_is_exit_2() {
     let home = temp_home("unknown");
     let o = hyp(&home, &["measure", "no-such-id"]);

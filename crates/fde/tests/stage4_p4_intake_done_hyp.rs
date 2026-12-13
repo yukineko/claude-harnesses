@@ -27,17 +27,14 @@ mod stage4_support;
 use common::{code, show, snapshot_files, stderr};
 use stage3_p8_support::TASK;
 use stage4_support::{
-    add_stub, intake_done, intaken_tagged, red_only, red_then_green, script_stub,
-    stub_calls, stub_calls_of,
+    add_stub, intake_done, intaken_tagged, red_only, red_then_green, script_stub, stub_calls,
+    stub_calls_of,
 };
 
 const HYP: &str = "hyp-7f3a";
 
 fn tagged_hyp() -> (common::Engagement, stage3_p8_support::Stub) {
-    let (e, s) = intaken_tagged(
-        &[("R1", "first")],
-        Some(&format!("[\"hyp:{HYP}\"]")),
-    );
+    let (e, s) = intaken_tagged(&[("R1", "first")], Some(&format!("[\"hyp:{HYP}\"]")));
     add_stub(&s, "hypothesis");
     (e, s)
 }
@@ -53,7 +50,6 @@ fn assert_never_decided(s: &stage3_p8_support::Stub) {
 }
 
 #[test]
-#[ignore = "RED(2f09c189): stage-4 p4 intake done does not call hypothesis await-measurement"]
 fn report_zero_with_hyp_tag_awaits_measurement_once_and_never_validates() {
     let (e, s) = tagged_hyp();
     red_then_green(&e, "R1");
@@ -61,17 +57,30 @@ fn report_zero_with_hyp_tag_awaits_measurement_once_and_never_validates() {
     let out = intake_done(&e, &s);
     assert_eq!(code(&out), Some(0), "{}", show(&out));
     let aw = stub_calls_of(&s, "hypothesis", "await-measurement");
-    assert_eq!(aw.len(), 1, "exactly one await-measurement: {:?}", stub_calls(&s, "hypothesis"));
+    assert_eq!(
+        aw.len(),
+        1,
+        "exactly one await-measurement: {:?}",
+        stub_calls(&s, "hypothesis")
+    );
     assert_eq!(aw[0].get(1).map(String::as_str), Some(HYP), "{:?}", aw[0]);
     assert_never_decided(&s);
-    assert_eq!(s.calls_of("done").len(), 1, "backlog done still called once");
+    assert_eq!(
+        s.calls_of("done").len(),
+        1,
+        "backlog done still called once"
+    );
 }
 
 #[test]
 fn report_nonzero_does_not_touch_hypothesis() {
     let (e, s) = tagged_hyp();
     red_only(&e, "R1");
-    assert_ne!(code(&e.fde(&["report"])), Some(0), "fixture: report is not 0");
+    assert_ne!(
+        code(&e.fde(&["report"])),
+        Some(0),
+        "fixture: report is not 0"
+    );
     let out = intake_done(&e, &s);
     assert_eq!(code(&out), Some(1), "{}", show(&out));
     assert!(
@@ -82,10 +91,16 @@ fn report_nonzero_does_not_touch_hypothesis() {
 }
 
 #[test]
-#[ignore = "RED(2f09c189): stage-4 p4 intake done does not surface hypothesis failure"]
 fn hypothesis_failure_is_exit_2_verbatim_and_names_the_done_task() {
     let (e, s) = tagged_hyp();
-    script_stub(&s, "hypothesis", "await-measurement", "", "hypothesis not found: hyp-7f3a\n", 1);
+    script_stub(
+        &s,
+        "hypothesis",
+        "await-measurement",
+        "",
+        "hypothesis not found: hyp-7f3a\n",
+        1,
+    );
     red_then_green(&e, "R1");
     let out = intake_done(&e, &s);
     assert_eq!(code(&out), Some(2), "{}", show(&out));
@@ -105,7 +120,6 @@ fn hypothesis_failure_is_exit_2_verbatim_and_names_the_done_task() {
 }
 
 #[test]
-#[ignore = "RED(2f09c189): stage-4 p4 intake done does not surface a missing hypothesis binary"]
 fn hypothesis_binary_missing_is_exit_2() {
     let (e, s) = intaken_tagged(&[("R1", "first")], Some(&format!("[\"hyp:{HYP}\"]")));
     // no hypothesis stub installed: nothing named `hypothesis` on PATH.
@@ -132,7 +146,6 @@ fn no_tags_or_other_tags_do_not_call_hypothesis() {
 }
 
 #[test]
-#[ignore = "RED(2f09c189): stage-4 p4 intake done does not report undetermined tags"]
 fn undetermined_tags_call_no_hypothesis_and_are_reported() {
     let (e, s) = tagged_hyp();
     // Make the recorded tags unreadable: drop the key from the link file.
@@ -146,7 +159,11 @@ fn undetermined_tags_call_no_hypothesis_and_are_reported() {
         v.as_object_mut().unwrap().remove("tags").is_some(),
         "fixture: piece 3 records tags in intake.json"
     );
-    std::fs::write(e.state.path.join(path),serde_json::to_vec_pretty(&v).unwrap()).unwrap();
+    std::fs::write(
+        e.state.path.join(path),
+        serde_json::to_vec_pretty(&v).unwrap(),
+    )
+    .unwrap();
     red_then_green(&e, "R1");
     let out = intake_done(&e, &s);
     assert!(

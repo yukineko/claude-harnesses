@@ -133,15 +133,21 @@ enum Ran {
 }
 
 fn run_backlog(dir: &Path, args: &[&str]) -> Ran {
-    let exe = match harness_core::plugin_bin::resolve("backlog") {
+    run_tool("backlog", dir, args)
+}
+
+/// Run a sibling harness binary (`backlog` / `hypothesis` / `compass`), judged
+/// by exit status first; its stderr is carried verbatim into the failure.
+fn run_tool(name: &str, dir: &Path, args: &[&str]) -> Ran {
+    let exe = match harness_core::plugin_bin::resolve(name) {
         Determination::Known(Some(p)) => p,
         Determination::Known(None) => {
-            return Ran::Failed(
-                "backlog not found (not in the plugin cache and not on $PATH)".to_owned(),
-            )
+            return Ran::Failed(format!(
+                "{name} not found (not in the plugin cache and not on $PATH)"
+            ))
         }
         Determination::Undetermined(why) => {
-            return Ran::Failed(format!("cannot locate backlog: {}", why.as_str()))
+            return Ran::Failed(format!("cannot locate {name}: {}", why.as_str()))
         }
     };
     let out = match Command::new(&exe).args(args).current_dir(dir).output() {
@@ -150,7 +156,7 @@ fn run_backlog(dir: &Path, args: &[&str]) -> Ran {
     };
     if !out.status.success() {
         return Ran::Failed(format!(
-            "`backlog {}` exited {}: {}",
+            "`{name} {}` exited {}: {}",
             args.join(" "),
             out.status
                 .code()
@@ -160,7 +166,7 @@ fn run_backlog(dir: &Path, args: &[&str]) -> Ran {
     }
     match String::from_utf8(out.stdout) {
         Ok(s) => Ran::Ok(s),
-        Err(_) => Ran::Failed(format!("`backlog {}` printed non-UTF-8", args.join(" "))),
+        Err(_) => Ran::Failed(format!("`{name} {}` printed non-UTF-8", args.join(" "))),
     }
 }
 
@@ -355,10 +361,127 @@ pub fn done(report_exit: i32, target: &ResolvedTarget, state_dir: &Path) -> i32 
                 link.task,
                 out.trim_end()
             ));
-            0
         }
         Ran::Failed(why) => {
             say(format!("fde intake done: {why}"));
+            return 2;
+        }
+    }
+    source_sinks(&link, target, state_dir)
+}
+
+/// After `backlog done` succeeded: act on the supply-source tags (stage 4
+/// pieces 4 and 5). Build != validate: a `hyp:<id>` tag only moves the
+/// hypothesis to awaiting-measurement; `compass` records an outcome from fde's
+/// observed facts. Unreadable tags are reported as undetermined (exit 0: the stage-3 tests pin it; no sink runs); any failing sink is exit 2 (the backlog
+/// task is already done and the message says so).
+fn source_sinks(link: &Link, target: &ResolvedTarget, state_dir: &Path) -> i32 {
+    let tags = match &link.tags {
+        Some(t) => t,
+        None => {
+            say(format!(
+                "fde intake done: the task tags are undetermined ({}); no hypothesis/compass sink was run (stage-3 links carry no tags; exit stays 0). Backlog task {} is already done.",
+                link.tags_undetermined.as_deref().unwrap_or("not recorded"),
+                link.task
+            ));
+            return 0;
+        }
+    };
+    for tag in tags {
+        let Some(id) = tag.strip_prefix("hyp:") else {
+            continue;
+        };
+        if id.trim().is_empty() {
+            say(format!(
+                "fde intake done: tag {tag:?} names no hypothesis id; backlog task {} is already done",
+                link.task
+            ));
+            return 2;
+        }
+        match run_tool("hypothesis", &link.backlog_dir, &["await-measurement", id]) {
+            Ran::Ok(out) => say(format!(
+                "fde intake done: hypothesis {id} awaiting-measurement (not validated)\n{}",
+                out.trim_end()
+            )),
+            Ran::Failed(why) => {
+                say(format!(
+                    "fde intake done: {why}\n(backlog task {} was already marked done)",
+                    link.task
+                ));
+                return 2;
+            }
+        }
+    }
+    if tags.iter().any(|t| t == "compass") {
+        return compass_outcome(link, target, state_dir);
+    }
+    0
+}
+
+/// `compass suggest-verdict` then `compass outcome` from the GREEN
+/// requirements of the current evidence epoch. The verdict is the compass
+/// suggestion verbatim; an unreadable or unknown one is never guessed.
+fn compass_outcome(link: &Link, target: &ResolvedTarget, state_dir: &Path) -> i32 {
+    let done_note = format!("(backlog task {} was already marked done)", link.task);
+    let greens = match crate::evidence::green_witnesses(target, state_dir) {
+        Determination::Known(g) => g,
+        Determination::Undetermined(why) => {
+            say(format!("fde intake done: {} {done_note}", why.as_str()));
+            return 2;
+        }
+    };
+    let delta = greens.len().to_string();
+    let suggested = match run_tool(
+        "compass",
+        &link.backlog_dir,
+        &[
+            "suggest-verdict",
+            "--tests-delta",
+            &delta,
+            "--regressions",
+            "0",
+        ],
+    ) {
+        Ran::Ok(out) => out,
+        Ran::Failed(why) => {
+            say(format!("fde intake done: {why}\n{done_note}"));
+            return 2;
+        }
+    };
+    let verdict = match serde_json::from_str::<serde_json::Value>(suggested.trim())
+        .ok()
+        .and_then(|v| {
+            v.get("suggested")
+                .and_then(|s| s.as_str().map(str::to_owned))
+        }) {
+        Some(v) if ["forward", "unchanged", "backward"].contains(&v.as_str()) => v,
+        _ => {
+            say(format!(
+                "fde intake done: `compass suggest-verdict` gave no known verdict: {:?}; outcome not recorded {done_note}",
+                suggested.trim()
+            ));
+            return 2;
+        }
+    };
+    let evidence: Vec<String> = greens
+        .iter()
+        .map(|(req, cmd)| format!("{req}: GREEN via `{cmd}`"))
+        .collect();
+    let mut args: Vec<&str> = vec!["outcome", "--verdict", &verdict];
+    for ev in &evidence {
+        args.push("--evidence");
+        args.push(ev);
+    }
+    match run_tool("compass", &link.backlog_dir, &args) {
+        Ran::Ok(out) => {
+            say(format!(
+                "fde intake done: compass outcome {verdict} recorded\n{}",
+                out.trim_end()
+            ));
+            0
+        }
+        Ran::Failed(why) => {
+            say(format!("fde intake done: {why}\n{done_note}"));
             2
         }
     }

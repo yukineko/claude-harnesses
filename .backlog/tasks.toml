@@ -732,3 +732,32 @@ exit 101: inished in 0.66s
     Finished `test` profile [unoptimized + debuginfo] target(s) in 2.43s
      Running tests/backlog_20261213_begin_overwrites_owner.rs (target/debug/deps/backlog_20261213_begin_overwrites_owner-0bfab61fa30e5423)
 error: test failed, to rerun pass `-p fde --test backlog_20261213_begin_overwrites_owner`"""
+
+[[task]]
+id = "f3e711a8"
+title = "fde: holder_tests.rs header over-generalizes 'macOS refuses a sandbox inside a sandbox' (multisession M7; M9 spec wording not in repo)"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = ["p2"]
+touched_files = []
+status = "pending"
+notes = "fde-multisession verdict7 M7 (CONFIRMED): 'A15 over-generalized macOS refuses ... RESOLVED in spec; holder_tests.rs header wording deferred to p2'. crates/fde/src/evidence/holder_tests.rs:7 still reads 'cannot run where sandbox-exec is nested (macOS refuses a sandbox inside a sandbox)'; observed fact per A15 is that fde's GENERATED outer profile refuses ('sandbox_apply: Operation not permitted', preflight exit 71). RED: tests/backlog_20261213_holder_tests_wording.rs (2 tests, wording only). M9 (spec A15 says 'fde profile' but relayed observation used an fde-shaped hand-made profile) is spec text in the scratchpad, not in the repo: not testable here. M6 (in-process seam test for cmd-runs record creation/removal) is missing coverage, not a failing behaviour: no RED possible."
+created_at = 1797136105
+updated_at = 1797136105
+weight = 0.0
+issue_number = 2133
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2133"
+rev = 0
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p fde --test backlog_20261213_holder_tests_wording -- --ignored"
+rev = "faf057c1c2e517c66ce85d33ab311364dfe00a56"
+observed_at = 1797136105
+detail = """
+exit 101: out; finished in 0.00s
+
+   Compiling fde v0.1.156 (/Users/yuki/src/.harness-worktrees/fde-p2/crates/fde)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 2.41s
+     Running tests/backlog_20261213_holder_tests_wording.rs (target/debug/deps/backlog_20261213_holder_tests_wording-2b39a64073432657)
+error: test failed, to rerun pass `-p fde --test backlog_20261213_holder_tests_wording`"""

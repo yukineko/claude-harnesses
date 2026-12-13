@@ -10,7 +10,13 @@
 //! * `rollout` items are COALESCED into ONE run of `SESSION_MASTER_ROLLOUT_CMD`
 //!   (default `scripts/rollout-plugins.sh`, cwd = main tree), under the same
 //!   clean-tree precondition, guarded by `rollout.lock` so two drains never
-//!   roll out concurrently.
+//!   roll out concurrently. Each request's flags are passed through, limited to
+//!   an allowlist: `--plugin <name>` (repeatable), `--canary`, `--dry-run`.
+//!   A request with no flags runs with `--canary`. An unknown flag or a
+//!   non-rollout command fails that item with a reason and the script is not
+//!   run for it (no fallback to the default). Coalescing: plugins are unioned
+//!   (a request without `--plugin` means all), `--canary` if any asked,
+//!   `--dry-run` only if every request asked.
 //!
 //! The CLI `drain` runs both synchronously. The hook (`hook drain`) never
 //! waits: the push runs in a detached `drain --push-only` (own process group,
@@ -61,7 +67,7 @@ enum Phase1 {
     NotMaster(String),
     Master {
         push: Vec<String>,
-        rollout: Vec<String>,
+        rollout: Vec<(String, String)>,
         group_key: String,
         common_dir: String,
     },
@@ -402,7 +408,86 @@ fn backoff_reason(group_key: &str, main: &Path) -> Result<Option<String>, String
     )))
 }
 
-fn rollout_command(main: &Path) -> Command {
+/// One parsed rollout request (allowlisted flags only).
+struct RolloutReq {
+    /// `None` = no `--plugin` (all plugins).
+    plugins: Option<Vec<String>>,
+    canary: bool,
+    dry_run: bool,
+}
+
+/// Parse a queued rollout command. Allowlist: `--plugin <name>` (repeatable),
+/// `--canary`, `--dry-run`. No flags -> `--canary`. Anything else is an error.
+fn parse_rollout(cmd: &str) -> Result<RolloutReq, String> {
+    let mut it = cmd.split_whitespace();
+    let mut head = it.next().unwrap_or("");
+    if head == "bash" || head == "sh" {
+        head = it.next().unwrap_or("");
+    }
+    if Path::new(head).file_name().and_then(|n| n.to_str()) != Some("rollout-plugins.sh") {
+        return Err(format!(
+            "rollout ではないコマンドは実行しない（rollout-plugins.sh のみ）: {cmd}"
+        ));
+    }
+    let mut plugins: Vec<String> = Vec::new();
+    let (mut canary, mut dry_run, mut any) = (false, false, false);
+    while let Some(t) = it.next() {
+        any = true;
+        match t {
+            "--canary" => canary = true,
+            "--dry-run" => dry_run = true,
+            "--plugin" => match it.next() {
+                Some(n) if !n.starts_with('-') => plugins.push(n.to_string()),
+                _ => return Err(format!("--plugin に名前が無い: {cmd}")),
+            },
+            other => {
+                return Err(format!(
+                    "許可されていない rollout フラグ（--plugin/--canary/--dry-run のみ）: {other}"
+                ))
+            }
+        }
+    }
+    if !any {
+        canary = true;
+    }
+    Ok(RolloutReq {
+        plugins: if plugins.is_empty() {
+            None
+        } else {
+            Some(plugins)
+        },
+        canary,
+        dry_run,
+    })
+}
+
+/// Coalesce requests into one argv: plugins are unioned (any request without
+/// `--plugin` means all plugins); `--canary` if any asked; `--dry-run` only if
+/// every request asked (a real request must not be completed by a dry run).
+fn merge_reqs(reqs: &[RolloutReq]) -> Vec<String> {
+    let mut args: Vec<String> = Vec::new();
+    if !reqs.iter().any(|r| r.plugins.is_none()) {
+        let mut seen: Vec<&String> = Vec::new();
+        for r in reqs {
+            for p in r.plugins.iter().flatten() {
+                if !seen.contains(&p) {
+                    seen.push(p);
+                    args.push("--plugin".to_string());
+                    args.push(p.clone());
+                }
+            }
+        }
+    }
+    if reqs.iter().any(|r| r.canary) {
+        args.push("--canary".to_string());
+    }
+    if reqs.iter().all(|r| r.dry_run) {
+        args.push("--dry-run".to_string());
+    }
+    args
+}
+
+fn rollout_command(main: &Path, args: &[String]) -> Command {
     let cmd = match std::env::var("SESSION_MASTER_ROLLOUT_CMD") {
         Ok(v) if !v.trim().is_empty() => v,
         _ => DEFAULT_ROLLOUT.to_string(),
@@ -414,7 +499,7 @@ fn rollout_command(main: &Path) -> Command {
         main.join(p)
     };
     let mut c = Command::new(full);
-    c.current_dir(main);
+    c.args(args).current_dir(main);
     c
 }
 
@@ -422,19 +507,38 @@ fn rollout_phase(
     cwd: &Path,
     group_key: &str,
     main: &Path,
-    ids: &[String],
+    items: &[(String, String)],
 ) -> Result<Value, String> {
-    if ids.is_empty() {
+    if items.is_empty() {
         return Ok(json!({"items": 0}));
     }
     let lock_file = state::lock_path(group_key, "rollout.lock")?;
     let Some(_lock) = state::try_lock(&lock_file)? else {
-        return Ok(json!({"items": ids.len(), "ran": false, "deferred": "別の rollout が実行中"}));
+        return Ok(
+            json!({"items": items.len(), "ran": false, "deferred": "別の rollout が実行中"}),
+        );
     };
+    // Unparsable / non-allowlisted requests fail with a reason; the script is
+    // never run for them and there is no fallback to the default rollout.
+    let mut ids: Vec<String> = Vec::new();
+    let mut reqs: Vec<RolloutReq> = Vec::new();
+    for (id, cmd) in items {
+        match parse_rollout(cmd) {
+            Ok(r) => {
+                ids.push(id.clone());
+                reqs.push(r);
+            }
+            Err(why) => complete(cwd, std::slice::from_ref(id), "failed", &why)?,
+        }
+    }
+    if ids.is_empty() {
+        return Ok(json!({"items": items.len(), "ran": false, "failed": "不正な rollout 要求"}));
+    }
+    let ids = &ids[..];
     if let Tree::Deferred(why) = tree_state(main)? {
         return Ok(json!({"items": ids.len(), "ran": false, "deferred": why}));
     }
-    match run_bounded(rollout_command(main), ROLLOUT_TIMEOUT) {
+    match run_bounded(rollout_command(main, &merge_reqs(&reqs)), ROLLOUT_TIMEOUT) {
         Ok(out) if out.ok => {
             complete(cwd, ids, "ok", "rollout ok")?;
             Ok(json!({"items": ids.len(), "ran": true}))
@@ -513,9 +617,15 @@ pub fn drain(session: &str, cwd: &Path, mode: Mode) -> Result<Reply, String> {
                 .map(|i| i.id.clone())
                 .collect()
         };
+        let rollout = st
+            .queue
+            .iter()
+            .filter(|i| i.status == "pending" && i.kind == "rollout")
+            .map(|i| (i.id.clone(), i.command.clone()))
+            .collect();
         Phase1::Master {
             push: ids("push"),
-            rollout: ids("rollout"),
+            rollout,
             group_key: ctx.group.key.clone(),
             common_dir: ctx.group.common_dir.clone(),
         }

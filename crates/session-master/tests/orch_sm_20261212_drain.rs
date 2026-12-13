@@ -429,7 +429,7 @@ fn sm4_three_rollouts_run_once() {
     let (script, log) = rollout_script(&e);
     let ids = vec![
         e.request("B", "rollout", "scripts/rollout-plugins.sh"),
-        e.request("B", "rollout", "scripts/rollout-plugins.sh --all"),
+        e.request("B", "rollout", "scripts/rollout-plugins.sh"),
         e.request("B", "rollout", "bash scripts/rollout-plugins.sh"),
     ];
     let o = drain_with_rollout(&e, "A", &script, NOW + 1);

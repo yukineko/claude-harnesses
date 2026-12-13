@@ -280,13 +280,14 @@ pub fn run() -> ! {
         .and_then(|v| v.get("session_id"))
         .and_then(Value::as_str)
         .map(str::to_owned);
-    // Piece 3: a missing/unreadable transcript is "no stop intent" (restrictive).
-    let user_stop = payload
-        .as_ref()
-        .and_then(|v| v.get("transcript_path"))
-        .and_then(Value::as_str)
-        .is_some_and(stop_intent::user_requested_stop);
     harness_core::gate::run::run_guarded("fde", interactive, active, move || {
+        // Piece 3: a missing/unreadable transcript is "no stop intent"
+        // (restrictive). Evaluated inside the guard so a panic is fail-closed.
+        let user_stop = payload
+            .as_ref()
+            .and_then(|v| v.get("transcript_path"))
+            .and_then(Value::as_str)
+            .is_some_and(stop_intent::user_requested_stop);
         let outcome = if payload.is_none() {
             Outcome::Undetermined("the Stop payload on stdin is not valid JSON".to_owned())
         } else {

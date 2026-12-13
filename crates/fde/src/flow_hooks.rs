@@ -14,7 +14,10 @@
 //! (`<state>/compact-resume/<hex session id>`), but only when this session
 //! owns an fde target (`owner.json` names it: the fact `fde stop-gate` uses).
 //! It never blocks compaction; an undeterminable answer is a `systemMessage`
-//! containing 判定不能 and no marker. The next accepted prompt-submit of that
+//! containing 判定不能 and no marker. pre-compact is not a verdict hook: it
+//! runs under `harness_core::hook::run_hook`, so a panic inside it is
+//! swallowed (exit 0) and leaves neither a marker nor a message — the only
+//! consequence is that no resume note is injected after that compact. The next accepted prompt-submit of that
 //! session injects the resume note once and deletes the marker; a blocked
 //! prompt does not consume it.
 

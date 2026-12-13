@@ -17,7 +17,9 @@ Prints `PUSHCRED-INSTALL-OK <count>` only on full success.
 import ast
 import os
 import re
+import json
 import shlex
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -151,8 +153,13 @@ class CheckBasics(Base):
         self.assertTrue(str(res).startswith(str(self.e.home)),
                         "printed resolver path is not under the temp HOME: %s" % res)
         res.parent.mkdir(parents=True, exist_ok=True)
-        res.write_text("#!/bin/sh\nexit 0\n")
+        shutil.copy(str(ROOT / "scripts" / "fde-credential"), str(res))
         os.chmod(str(res), 0o755)
+        d = self.e.home / ".claude" / "plugins" / "cache" / "yukineko" / "fde" / "1.2.3"
+        self.e.launcher(under=d)
+        reg = {"version": 2, "plugins": {"fde@yukineko": [
+            {"scope": "user", "installPath": str(d)}]}}
+        (self.e.home / ".claude" / "plugins" / "installed_plugins.json").write_text(json.dumps(reg))
         for c in cmds:
             argv = shlex.split(c)
             subprocess.run(argv, env=self.e.env(), check=True, capture_output=True,

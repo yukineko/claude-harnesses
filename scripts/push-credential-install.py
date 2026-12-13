@@ -164,6 +164,7 @@ def parse_bool(v):
 def effective(entries, url):
     target = parse_url(url, "remote url")
     helpers = []
+    origins = []
     use_http = False
     for origin, key, val in entries:
         if not key.startswith("credential."):
@@ -180,11 +181,13 @@ def effective(entries, url):
                 raise Undetermined("helper without a value in %s" % origin)
             if val == "":
                 helpers = []
+                origins = []
             else:
                 helpers.append(val)
+                origins.append(origin)
         elif var == "usehttppath":
             use_http = parse_bool(val)
-    return helpers, use_http
+    return helpers, use_http, origins
 
 
 def scan_builds(fde):
@@ -201,14 +204,41 @@ def scan_builds(fde):
                                        % (p, MARKER.decode()))
 
 
+def load_resolver(path):
+    import importlib.machinery
+    import importlib.util
+    loader = importlib.machinery.SourceFileLoader("fde_credential_installed", path)
+    spec = importlib.util.spec_from_loader("fde_credential_installed", loader)
+    mod = importlib.util.module_from_spec(spec)
+    loader.exec_module(mod)
+    return mod
+
+
+def check_resolver(res):
+    if "target" in res.split("/"):
+        raise Undetermined("the helper path %s is under a cargo target/ directory" % res)
+    if not (os.path.isfile(res) and os.access(res, os.X_OK)):
+        raise Undetermined("the resolver %s is missing or not executable" % res)
+    src = os.path.join(repo_root(), "scripts", "fde-credential")
+    with open(src, "rb") as a, open(res, "rb") as b:
+        if a.read() != b.read():
+            raise Undetermined("the installed resolver %s differs from %s" % (res, src))
+    # Same resolution as the resolver does at run time (home: see main()).
+    mod = load_resolver(res)
+    try:
+        fde = mod.resolve(os.path.expanduser("~"))
+    except mod.ResolveError as e:
+        raise Undetermined("the resolver cannot resolve fde: %s" % e)
+    scan_builds(fde)
+    with open(fde, "rb") as f:
+        if MARKER in f.read():
+            raise Undetermined("%s is a test-grant-dir build" % fde)
+
+
 def check_helper(helper):
     rm = RESOLVER_RE.match(helper)
     if rm:
-        res = rm.group(1)
-        if "target" in res.split("/"):
-            raise Undetermined("the helper path %s is under a cargo target/ directory" % res)
-        if not (os.path.isfile(res) and os.access(res, os.X_OK)):
-            raise Undetermined("the resolver %s is missing or not executable" % res)
+        check_resolver(rm.group(1))
         return
     m = HELPER_RE.match(helper)
     if not m:
@@ -233,17 +263,33 @@ def default_repo():
     return os.path.dirname(r.stdout.strip().rstrip("/"))
 
 
+def local_config_origin(repo):
+    r = subprocess.run([GIT, "-C", repo, "rev-parse", "--path-format=absolute",
+                        "--git-common-dir"], capture_output=True, text=True)
+    if r.returncode != 0 or not r.stdout.strip():
+        raise Undetermined("cannot find the repo-local config of %s: %s"
+                           % (repo, r.stderr.strip()))
+    return "file:" + os.path.realpath(os.path.join(r.stdout.strip(), "config"))
+
+
 def run_check(url, repo):
     try:
         repo = repo or default_repo()
         print("push-credential-install: git cwd = %s" % repo)
         entries = read_entries(repo)
-        helpers, use_http = effective(entries, url)
+        local = local_config_origin(repo)
+        entries = [(("file:" + os.path.realpath(os.path.join(repo, o[5:]))) if o.startswith("file:") else o, k, v)
+                   for o, k, v in entries]
+        helpers, use_http, origins = effective(entries, url)
         if helpers != [h for h in helpers if HELPER_RE.match(h) or RESOLVER_RE.match(h)] or len(helpers) != 1:
             raise Undetermined("effective helper list for %s is %r, expected exactly "
                                "[our fde helper] (not installed, extra helper, or "
                                "reset missing/ordered before a later helper)"
                                % (url, helpers))
+        if origins[0] != local:
+            raise Undetermined("the effective helper %r comes from %r, not the repo-local "
+                               "config %r (the helper must be configured per repository)"
+                               % (helpers[0], origins[0], local))
         check_helper(helpers[0])
         if not use_http:
             raise Undetermined("credential.useHttpPath does not resolve to true for %s" % url)

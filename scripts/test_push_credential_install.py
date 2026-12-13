@@ -17,7 +17,9 @@ Prints `PUSHCRED-INSTALL-OK <count>` only on full success.
 import ast
 import os
 import re
+import json
 import shlex
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -93,18 +95,33 @@ class Env:
         return s
 
     def set_global(self, extra):
-        self.glob.write_text("[credential]\n\thelper = cache\n" + extra)
+        """Name kept for the many callers. b8735dfd review F2: the install now
+        lives in the REPO's .git/config (repo-local); global keeps only `cache`."""
+        self.glob.write_text("[credential]\n\thelper = cache\n")
+        cfg = self.repo / ".git" / "config"
+        if not hasattr(self, "_local_base"):
+            self._local_base = cfg.read_text()
+        cfg.write_text(self._local_base + extra)
 
-    def check(self, *extra, url=None, repo=None):
-        args = [sys.executable, str(SCRIPT), "--check", "--repo", str(repo or self.repo)]
+    def check(self, *extra, url=None, repo=None, env=None):
+        # The resolver's home is the account-database home (pwd), so run the
+        # check under a pwd patched to the sandbox home.
+        code = ("import pwd,runpy,sys\n"
+                "class P: pw_dir=sys.argv[1]\n"
+                "pwd.getpwuid=lambda uid: P\n"
+                "sys.argv=sys.argv[2:]\n"
+                "runpy.run_path(sys.argv[0], run_name='__main__')\n")
+        args = [sys.executable, "-c", code, str(self.home), str(SCRIPT), "--check",
+                "--repo", str(repo or self.repo)]
         if url:
             args += ["--remote-url", url]
         args += list(extra)
-        return subprocess.run(args, env=self.env(), capture_output=True, text=True,
+        return subprocess.run(args, env=env or self.env(), capture_output=True, text=True,
                               cwd=str(self.root), timeout=120)
 
     def printed(self):
-        return subprocess.run([sys.executable, str(SCRIPT), "--print"], env=self.env(),
+        return subprocess.run([sys.executable, str(SCRIPT), "--print", "--repo", str(self.repo)],
+                              env=self.env(),
                               capture_output=True, text=True, cwd=str(self.root), timeout=120)
 
 
@@ -135,14 +152,22 @@ class CheckBasics(Base):
     def test_after_applying_printed_commands_exit0(self):
         p = self.e.printed()
         self.assertEqual(p.returncode, 0, out_of(p))
-        cmds = [ln for ln in p.stdout.splitlines() if ln.startswith("git config --global")]
+        cmds = [ln for ln in p.stdout.splitlines() if " config --local " in ln]
         self.assertEqual(len(cmds), 6, p.stdout)
-        m = re.search(r"!(\S+) git-credential -- osxkeychain", p.stdout)
+        self.assertNotIn("--global", p.stdout)
+        m = re.search(r"!(\S+) -- osxkeychain", p.stdout)
         self.assertIsNotNone(m, p.stdout)
-        fde = Path(m.group(1))
-        self.assertTrue(str(fde).startswith(str(self.e.home)),
-                        "printed fde path is not under the temp HOME: %s" % fde)
-        self.e.launcher(under=fde.parent.parent)
+        res = Path(m.group(1))
+        self.assertTrue(str(res).startswith(str(self.e.home)),
+                        "printed resolver path is not under the temp HOME: %s" % res)
+        res.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy(str(ROOT / "scripts" / "fde-credential"), str(res))
+        os.chmod(str(res), 0o755)
+        d = self.e.home / ".claude" / "plugins" / "cache" / "yukineko" / "fde" / "1.2.3"
+        self.e.launcher(under=d)
+        reg = {"version": 2, "plugins": {"fde@yukineko": [
+            {"scope": "user", "installPath": str(d)}]}}
+        (self.e.home / ".claude" / "plugins" / "installed_plugins.json").write_text(json.dumps(reg))
         for c in cmds:
             argv = shlex.split(c)
             subprocess.run(argv, env=self.e.env(), check=True, capture_output=True,
@@ -262,14 +287,15 @@ class Round6(Base):
         self.assertEqual(bad.returncode, 1, out_of(bad))
         self.assertTrue(str(other) in out_of(bad) or str(other.resolve()) in out_of(bad))
 
-    def test_print_names_cache_bin_for_current_version_not_target(self):
+    def test_print_names_version_independent_resolver_not_cache_or_target(self):
+        # b8735dfd: the helper must not embed a plugin version (survives bumps/GC).
         r = self.e.printed()
         self.assertEqual(r.returncode, 0, out_of(r))
         self.assertNotIn("target/", r.stdout)
-        m = re.search(r"!(\S+) git-credential -- osxkeychain", r.stdout)
+        m = re.search(r"!(\S+) -- osxkeychain", r.stdout)
         self.assertIsNotNone(m, r.stdout)
-        self.assertRegex(m.group(1), r"/plugins/cache/.+/fde/%s/bin/fde$"
-                         % re.escape(fde_version()))
+        self.assertTrue(m.group(1).endswith("/.local/share/fde/fde-credential"), m.group(1))
+        self.assertNotIn(fde_version(), m.group(1))
         self.assertIn("credential.%s.useHttpPath true" % GATED, r.stdout)
         self.assertIn('--add credential.%s.helper ""' % GATED, r.stdout)
 

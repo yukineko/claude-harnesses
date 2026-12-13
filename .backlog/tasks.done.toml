@@ -109201,3 +109201,62 @@ rev = "55272a0cd0cfb1ad6b9dd607b4517c1665e2b5b9"
 kind = "not-executed"
 executed = false
 note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"
+
+[[task]]
+id = "63148163"
+title = "session-master: recycled pid keeps a dead master Alive (no process identity check)"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = ["p2"]
+touched_files = []
+status = "done"
+notes = "liveness() trusts Session.pid via holder_alive(pid, None); state.rs header admits start time is not stored. Test: crates/session-master/src/state_pid_reuse_tests.rs live_pid_with_mismatched_start_time_is_not_alive. Needs Session.pid_start: Option<i64> recorded on touch. Not fixed here."
+created_at = 1797135579
+updated_at = 1797137176
+weight = 0.0
+issue_number = 2130
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2130"
+issue_closed_at = 1797137179
+rev = 1
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p session-master --bin session-master state_pid_reuse_tests"
+rev = "0647e82a375a1ca6d42a1c4f32529657564fe631"
+observed_at = 1797135579
+detail = """
+exit 101: ed; 0 ignored; 0 measured; 15 filtered out; finished in 0.00s
+
+   Compiling session-master v0.1.25 (/Users/yuki/src/.harness-worktrees/sm-red2/crates/session-master)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.96s
+     Running unittests src/main.rs (target/debug/deps/session_master-7767de72ab31915f)
+error: test failed, to rerun pass `-p session-master --bin session-master`"""
+
+[task.closure]
+reason = "fixed"
+
+[task.closure.green]
+runner = "cargo-test"
+cmd = "cargo test -p session-master --bin session-master state_pid_reuse"
+exit = 0
+passed = 1
+rev = "1d97527de5363b34e449dd88b07cb68527ec5355"
+observed_at = 1797137174
+output_digest = "sha256:b566277c5f021b6b1242bc186f9279814108c52c930047f878f5dfbe3be6104f"
+excerpt = """
+
+running 1 test
+test state::state_pid_reuse_tests::live_pid_with_mismatched_start_time_is_not_alive ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 15 filtered out; finished in 0.01s
+
+   Compiling session-master v0.1.30 (/Users/yuki/src/.harness-worktrees/session-92fc6de1/crates/session-master)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.99s
+     Running unittests src/main.rs (target/debug/deps/session_master-864f7618889021b2)
+"""
+
+[task.closure.red]
+rev = "d41462526f323d2ad25cc381e3fea8079a9178cd"
+kind = "not-executed"
+executed = false
+note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"

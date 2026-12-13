@@ -95,7 +95,7 @@ esac
 | 種別 | 付けるフラグ | 例 |
 |---|---|---|
 | 権限認可（はい/いいえで答えられ、答えが「はい」だと分かっている） | `--approval` を付ける | 排他ロック競合（推奨＝奪取しない）・resume 選択・GATED な push の承認・condukt Phase 3 の合意 |
-| 判断要求（選択・設計判断） | `--approval` を付けない（`--resolve` が推奨を自答する） | worker blocked（推奨＝failure_context を添えて再投入）・pivot-check（推奨＝継続）・merge conflict の pick-a-side（`--conflict` → cancel） |
+| 判断要求（選択・設計判断） | `--approval` を付けない（`--resolve` が推奨を自答する） | worker blocked（推奨＝failure_context を添えて再投入）・merge conflict の pick-a-side（`--conflict` → cancel） |
 
 1. **破壊は絶対に緩まない** — base policy が block する組は `--approval` を付けても deny（exit 3）になる。
 2. **非自律モードでは `--resolve` も `--approval` も不活性** — 自律判定はバイナリ側が行う。

@@ -103,7 +103,11 @@ fn control_report_exits_0_and_records_one_entry_when_recording_succeeds() {
 fn f20b_a_second_completion_in_a_new_epoch_records_a_second_entry() {
     let fx = complete();
     let ow = FakeOverwatch::new(OwMode::Recorded);
-    assert_eq!(code(&report_with(&fx, &ow)), Some(0), "premise: first report");
+    assert_eq!(
+        code(&report_with(&fx, &ow)),
+        Some(0),
+        "premise: first report"
+    );
     assert_eq!(ow.entries("fde-deliver").len(), 1, "premise: first entry");
     let fp_before = fx.spec_fp();
 
@@ -113,7 +117,12 @@ fn f20b_a_second_completion_in_a_new_epoch_records_a_second_entry() {
     assert!(rat["head"].is_string(), "premise: ratification has a head");
     fx.complete();
     let r = report_with(&fx, &ow);
-    assert_eq!(code(&r), Some(0), "second completion report 0: {}", show(&r));
+    assert_eq!(
+        code(&r),
+        Some(0),
+        "second completion report 0: {}",
+        show(&r)
+    );
     assert_eq!(
         ow.entries("fde-deliver").len(),
         2,
@@ -137,7 +146,12 @@ fn f20a_a_halted_run_with_an_undetermined_item_leaves_a_stopped_entry() {
 
     let ow = FakeOverwatch::new(OwMode::Recorded);
     let r = report_with(&fx, &ow);
-    assert_ne!(code(&r), Some(0), "premise: the run halts, never 0: {}", show(&r));
+    assert_ne!(
+        code(&r),
+        Some(0),
+        "premise: the run halts, never 0: {}",
+        show(&r)
+    );
     let es = ow.entries("fde-deliver");
     assert_eq!(es.len(), 1, "a stopped run leaves one review entry");
     let t = es[0].text().to_lowercase();

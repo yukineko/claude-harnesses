@@ -172,7 +172,10 @@ fn git_dir_set_refuses_git_env() {
 #[test]
 fn repo_without_matching_remote_refuses_repo_remote() {
     let r = repo(Some("https://example.invalid/other/thing.git"));
-    refuses(&run(r.path(), &Case::default()), "push-grant-env: repo-remote");
+    refuses(
+        &run(r.path(), &Case::default()),
+        "push-grant-env: repo-remote",
+    );
 }
 
 #[test]
@@ -184,7 +187,11 @@ fn fake_git_first_on_path_is_not_executed_and_does_not_refuse() {
         ..Default::default()
     };
     let o = run(r.path(), &case);
-    assert!(!marker.exists(), "fake git on PATH was executed: {}", show(&o));
+    assert!(
+        !marker.exists(),
+        "fake git on PATH was executed: {}",
+        show(&o)
+    );
     assert!(
         !stderr(&o).contains("push-grant-env: git"),
         "PATH git alone must not refuse: {}",
@@ -276,7 +283,11 @@ fn failing_fake(name: &str) -> (tempfile::TempDir, std::path::PathBuf) {
     let d = tempfile::tempdir().unwrap();
     let marker = d.path().join("MARKER-ran");
     let p = d.path().join(name);
-    fs::write(&p, format!("#!/bin/sh\ntouch '{}'\nexit 1\n", marker.display())).unwrap();
+    fs::write(
+        &p,
+        format!("#!/bin/sh\ntouch '{}'\nexit 1\n", marker.display()),
+    )
+    .unwrap();
     fs::set_permissions(&p, fs::Permissions::from_mode(0o755)).unwrap();
     (d, marker)
 }
@@ -287,9 +298,35 @@ fn run_past_verdict(fake_name: &str) {
     // main = A; remote-tracking origin/main = B (diverged): A is NOT a
     // fast-forward of B, so real git refuses at the R2 check (after the verdict).
     git(d, &["checkout", "-q", "-b", "main"]);
-    git(d, &["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", "a"]);
+    git(
+        d,
+        &[
+            "-c",
+            "user.name=t",
+            "-c",
+            "user.email=t@t",
+            "commit",
+            "-q",
+            "--allow-empty",
+            "-m",
+            "a",
+        ],
+    );
     git(d, &["checkout", "-q", "-b", "side"]);
-    git(d, &["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", "b"]);
+    git(
+        d,
+        &[
+            "-c",
+            "user.name=t",
+            "-c",
+            "user.email=t@t",
+            "commit",
+            "-q",
+            "--allow-empty",
+            "-m",
+            "b",
+        ],
+    );
     git(d, &["update-ref", "refs/remotes/origin/main", "HEAD"]);
     git(d, &["checkout", "-q", "main"]);
     let sha = String::from_utf8(

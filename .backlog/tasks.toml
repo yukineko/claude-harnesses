@@ -816,3 +816,76 @@ exit 101:  session-master v0.1.37 (/Users/yuki/src/.harness-worktrees/sm-relaypa
     Finished `test` profile [unoptimized + debuginfo] target(s) in 1.69s
      Running tests/backlog_20261213_sm_relay_unparsable.rs (target/debug/deps/backlog_20261213_sm_relay_unparsable-138fff586d3971d6)
 error: test failed, to rerun pass `-p session-master --test backlog_20261213_sm_relay_unparsable`"""
+
+[[task]]
+id = "307fb4d5"
+title = "fde evidence --author: case-only difference still accepted; --author optional; prompt-submit R2 noise"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "fde",
+    "p2",
+]
+touched_files = []
+status = "pending"
+notes = "Remaining after fde-s3-fix1 (merged 1aec30bdf; it fixed Q3c, Q3b whitespace trim, Q1c, Q5, R3, Q1d). Open: (Q3b-case) GREEN author 'Agent-A' vs RED 'agent-a' accepted (repro: green_author_differing_by_case_is_refused, ignored RED). (Q3b-optional) --author optional so omitting it skips separation; decide whether to require it. (R2) prompt-submit: unreadable state dir -> systemMessage on every prompt in every session. (R5, process only, no code) exec bit for crates/fde/bin/flow-watch set via git add --chmod after gate refused update-index (CLAUDE.md 5.4); disclosed. Sources: overwatch push-review-6d024460b, push-review-39eecd7cc."
+created_at = 1797181572
+updated_at = 1797181793
+weight = 0.0
+issue_number = 2143
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2143"
+rev = 2
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -q -p fde --test backlog_20261214_evidence_author_normalize -- --ignored green_author_differing_by_case_is_refused"
+rev = "707e49d8f5efbfc1480ffe4c9735a7f2396a4785"
+observed_at = 1797181786
+detail = """
+exit 101: Some(0)
+--- stdout ---
+
+--- stderr ---
+
+  left: Some(0)
+ right: Some(1)
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    green_author_differing_by_case_is_refused
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 4 filtered out; finished in 0.72s
+
+error: test failed, to rerun pass `-p fde --test backlog_20261214_evidence_author_normalize`"""
+
+[[task]]
+id = "471ea15a"
+title = "check-plugin-rollout: harness-core tests/ or *.md-only change reported as drift for every plugin"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "false-positive",
+    "p2",
+]
+touched_files = []
+status = "pending"
+notes = "_git_changed_since (scripts/check-plugin-rollout.py:344) diffs all of crates/harness-core, so tests/** or *.md-only changes (not linked into plugin binaries; CLAUDE.md bump rule excludes them) report ROLLOUT DRIFT for every plugin (49 problems observed 2026-12-14). Fix: exclude harness-core tests/ and *.md from the diff pathspec."
+created_at = 1797181531
+updated_at = 1797181531
+weight = 0.0
+issue_number = 2142
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2142"
+rev = 0
+
+[task.repro]
+outcome = "reproduced"
+cmd = "python3 -m pytest scripts/test_check_plugin_rollout_core_tests_only.py -q"
+rev = "551ba629efe4d2dc42d1e66af6110556ee5a721d"
+observed_at = 1797181531
+detail = """
+exit 1: lout_core_tests_only.py:69: AssertionError
+=========================== short test summary info ============================
+FAILED scripts/test_check_plugin_rollout_core_tests_only.py::CoreUnlinkedChangeTest::test_core_md_only_change_is_not_drift
+FAILED scripts/test_check_plugin_rollout_core_tests_only.py::CoreUnlinkedChangeTest::test_core_tests_only_change_is_not_drift
+2 failed, 1 passed in 0.53s"""

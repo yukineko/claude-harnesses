@@ -413,14 +413,32 @@ pub fn run() -> ! {
         let outcome = combine_condukt_with(outcome, condukt, |reason| {
             harness_core::repeat::must_yield(CONDUKT_REPEAT_GATE, reason)
         });
-        if let Some(v) = render(&outcome, active) {
+        let rendered = render(&outcome, active);
+        let blocks = rendered
+            .as_ref()
+            .and_then(|v| v.get("decision"))
+            .and_then(Value::as_str)
+            == Some("block");
+        // DoD-C3 R2: this body exits itself, so run_guarded never records the
+        // verdict. Record a block before printing it; an allow (nothing printed,
+        // or only a systemMessage) is recorded by exit_allow.
+        if blocks {
+            harness_core::usage_log::record_gate_verdict_or_warn(
+                harness_core::usage_log::Outcome::Block,
+                None,
+            );
+        }
+        if let Some(v) = rendered {
             let mut out = std::io::stdout();
             if writeln!(out, "{v}").and_then(|()| out.flush()).is_err() {
                 eprintln!("fde stop-gate: cannot write the decision to stdout");
                 std::process::exit(2);
             }
         }
-        std::process::exit(0)
+        if blocks {
+            std::process::exit(0)
+        }
+        harness_core::gate::run::exit_allow()
     })
 }
 

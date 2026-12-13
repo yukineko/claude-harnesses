@@ -438,6 +438,15 @@ pub fn run() -> ! {
         if blocks {
             std::process::exit(0)
         }
+        if matches!(outcome, Outcome::Undetermined(_)) {
+            // An undetermined outcome let through on re-entry is not a clean
+            // allow: tag it the way run_guarded tags its own re-entry allow.
+            harness_core::usage_log::record_gate_verdict_or_warn(
+                harness_core::usage_log::Outcome::Allow,
+                Some("reentry-undetermined"),
+            );
+            std::process::exit(0)
+        }
         harness_core::gate::run::exit_allow()
     })
 }

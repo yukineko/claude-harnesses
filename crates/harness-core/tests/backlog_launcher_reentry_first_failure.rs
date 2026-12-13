@@ -44,7 +44,6 @@ const STOP_GATES: &[(&str, &str)] = &[
     ("askroute", "stop"),
     ("fde", "stop-gate"),
     ("precommit-audit", "--mode stop"),
-    ("sitecraft", "gate"),
     ("webqa", "gate"),
 ];
 

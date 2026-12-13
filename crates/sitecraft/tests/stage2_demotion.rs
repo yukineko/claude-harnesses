@@ -3,7 +3,7 @@
 //! pages|security` and fde, its Stop hook is unregistered, but the crate and
 //! its `check pages|security` subcommands are NOT deleted yet.
 //!
-//! The RED tests below are `#[ignore]`d until the demotion is implemented.
+//! The tests below were RED until the demotion was implemented (now un-ignored).
 //! Coverage of the "binary still works" requirement (4) is NOT duplicated
 //! here: `check_pages.rs` (zero-pages / http-error / broken-link / playwright
 //! missing -> undetermined) and `check_security.rs` + `check_security_round*.rs`
@@ -49,7 +49,6 @@ fn assert_deprecation_marker(text: &str, what: &str) {
 }
 
 #[test]
-#[ignore = "RED: stage-2 demotion not yet implemented (sitecraft Stop hook still registered)"]
 fn hooks_json_registers_no_stop_hook() {
     let v = json(crate_dir().join("hooks/hooks.json"));
     let hooks = v.get("hooks").expect("hooks.json has a `hooks` key");
@@ -65,7 +64,6 @@ fn hooks_json_registers_no_stop_hook() {
 }
 
 #[test]
-#[ignore = "RED: stage-2 demotion not yet implemented (plugin.json description is not a deprecation notice)"]
 fn plugin_json_description_starts_with_deprecation_notice() {
     let v = json(crate_dir().join(".claude-plugin/plugin.json"));
     let d = v["description"].as_str().expect("description is a string");
@@ -73,7 +71,6 @@ fn plugin_json_description_starts_with_deprecation_notice() {
 }
 
 #[test]
-#[ignore = "RED: stage-2 demotion not yet implemented (marketplace entry is not a deprecation notice)"]
 fn marketplace_entry_description_starts_with_deprecation_notice() {
     let v = json(repo_root().join(".claude-plugin/marketplace.json"));
     let entry = v["plugins"]
@@ -87,7 +84,6 @@ fn marketplace_entry_description_starts_with_deprecation_notice() {
 }
 
 #[test]
-#[ignore = "RED: stage-2 demotion not yet implemented (SKILL.md still tells the model to use sitecraft check)"]
 fn skill_md_says_deprecated_and_uses_webqa_check_for_completion() {
     let s = read(crate_dir().join("skills/sitecraft/SKILL.md"));
     let lower = s.to_lowercase();
@@ -106,7 +102,6 @@ fn skill_md_says_deprecated_and_uses_webqa_check_for_completion() {
 }
 
 #[test]
-#[ignore = "RED: stage-2 demotion not yet implemented (README still presents sitecraft as current)"]
 fn readmes_start_with_deprecation_notice() {
     for f in ["README.md", "README.ja.md"] {
         let s = read(crate_dir().join(f));

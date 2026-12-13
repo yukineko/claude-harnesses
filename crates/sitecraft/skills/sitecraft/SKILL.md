@@ -1,8 +1,10 @@
 ---
 name: sitecraft
-description: サイト／Web アプリのプロトタイプを作るスキル。作りたいもの（目的）を聞き、目的から必要な設計判断を洗い出して全部ユーザーに決めてもらい（sitecraft decide）、記録が揃ってから scaffold（既定 Vite）→ 実装 → E2E（webqa-gen）→ sitecraft check で検査し、すべて exit 0 になってから完成を報告する。
+description: 【非推奨 DEPRECATED】`webqa check pages` / `webqa check security` と fde を使うこと。サイト／Web アプリのプロトタイプを作るスキル。作りたいもの（目的）を聞き、目的から必要な設計判断を洗い出して全部ユーザーに決めてもらい（sitecraft decide）、記録が揃ってから scaffold（既定 Vite）→ 実装 → E2E（webqa-gen）→ sitecraft check で検査し、すべて exit 0 になってから完成を報告する。
 argument-hint: '[作りたいもの]'
 ---
+
+> **非推奨 (DEPRECATED)**: sitecraft は stage-2 で降格済み（Stop hook 撤去）。完成検査は `webqa check pages` と `webqa check security` で行い、外部 target の作業は fde を使う。以下の `sitecraft check ...` は残置されたサブコマンドの記述で、Stop gate は走らない。
 
 `/sitecraft [作りたいもの]` で、**目的のヒアリング → 設計判断の記録 → 計画と切り出し → scaffold → 実装 → E2E → 検査 → 完成報告** を回す。
 判定（どの判断が要るか・どう実装するか）は LLM、記録と検査は `sitecraft` バイナリ（決定論）が担う。
@@ -255,6 +257,8 @@ sitecraft check capability <name>   # relevant な能力ごとに
 `waiting-human` は停滞ではない。`pages` と、`builtin:threejs-render` 種の能力は `sitecraft.toml` の trust、`command` 種の能力は argv（D2-trust）の trust が無いと走れない。どのファイル（`sitecraft.toml` か `sitecraft/decisions.toml` の `verify.argv`）に `sitecraft trust` が要るかを示して、人間に `sitecraft trust` を実行してもらうよう AskUserQuestion で Ask する。trust を待ち続けない・同じ検査を繰り返さない・LLM が代わりに `sitecraft trust` を実行しない。
 
 ### Phase 11 — 完成報告
+
+完成検査は `webqa check pages` と `webqa check security`（非推奨の `sitecraft check pages|security` の後継）で行う。
 
 `sitecraft check pages`・`sitecraft check security`・`sitecraft decide check`、および **relevant な能力すべての `sitecraft check capability <name>`** が**すべて exit 0** になったことを確認してから、プロトタイプ完成を報告する。報告には各コマンドの実行結果（exit code）を含める。1 つでも exit 1 / exit 2 が残っていれば完成と報告しない — 残っている検査とその出力をそのまま報告する。
 

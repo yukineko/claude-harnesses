@@ -499,3 +499,5 @@ state dir は環境変数 `FDE_STATE_DIR`(設定済みかつ空でない場合)�
 - **unowned (legacy registration)**: `owner.json` が無い登録は旧版の登録で、所有者なしとして従来どおり同じ project のどのセッションも deliver / forget できる。`fde report` は `owner: unowned (legacy registration)` と出す。`owner.json` が読めない・壊れている場合は所有者が判定できないので、所有者ゲートの操作はすべて拒否する。
 - **引き継ぎ**: `fde run handover --to SESSION [TARGET]` は所有者か session-master が実行し、`owner.json` だけを書き換える(registration.json・fingerprint・既存の承認は変わらない)。人間の承認経由は `fde run handover --to SESSION --by-ask`(質問に `[fde-handover <state_key> <session>]` を含め、選択肢は `引き継ぐ`)。`fde forget --by-ask`(`削除する`)は所有者・master の生死に関わらず常に使える。`fde forget` は owner.json を最後に消す。
 - **セッション横断バリア**: CMD の同時実行は `cmd-runs` を通じて直列化する。push は引き続き session-master 経由の master だけが行う。
+
+- `flow-watch` は fde の `${CLAUDE_PLUGIN_ROOT}/bin/flow-watch` からも配布される(stage 3 piece 12)。flow 側のコピーは /flow が shim になるまで残る。

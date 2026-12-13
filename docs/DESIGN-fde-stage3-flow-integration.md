@@ -51,10 +51,12 @@ fde の evidence ledger を唯一の正本にする（PLAN:34）。tdd は fde �
 | 11 | D1: `--tdd-task` で tdd oracle を参照記録 | 10 | S | 実装済み（fde 0.1.183、`crates/fde/src/evidence/tdd_oracle.rs`） |
 | 12 | flow-watch を fde へ移動 | — | S | 済 |
 | 13 | `/fde:loop` skill | 4,8,9 | M | 実装済み（fde 0.1.182、`crates/fde/skills/loop/SKILL.md`） |
-| 14 | `/flow` を shim に、flow の Stop hook を外す | 4,13 rollout 後 | S | |
+| 14 | `/flow` を shim に、flow の Stop hook を外す | 4,13 rollout 後 | S | 実装済み（flow 0.2.60 / fde 0.1.189。`/fde:loop` を自己完結化、`/flow` は shim、flow の hooks.json から Stop を除去。flow バイナリと `stop-gate` サブコマンドは残す。merge は fde rollout 後 — D-8） |
 | 15 | autoflow を削除 | 5,6,7 rollout 後 | M | |
 
 ## 判断（D-n）
+移植の逸脱（移植しない・挙動を変える）は、受け入れる前に docs/rulings*.md と元のテストで裁定との衝突を確かめる。2026-12-14 に repeat waiver（裁定 2026-09-18）を落として push review で差し戻された（P5-W）。
+
 - D-1 統合 Stop gate。各述語の判定不能時の扱いは現行のまま（F2・A4 はユーザー裁定由来なので変えない）。P-report は §3。
 - D-2 P-report が stop を通すのは report=0・人間の批准待ち・明示停止・condukt circuit trip のときだけ。批准待ちで block すると
   デッドロックか批准ゲートの回避を誘う。暴走は stuckguard / budgetguard が抑える。

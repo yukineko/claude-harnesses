@@ -11,7 +11,7 @@
 - **worktree** — condukt が並列タスクごとに切る git worktree。衝突解析で並列/直列にスケジュールし、実装後にマージする。
 - **gate（ゲート）** — 条件を満たすまで Stop（完了宣言）を阻止する決定論チェック。propguard / reviewgate / precommit-audit など。
 - **source↔executor** — タスクを供給する側（compass の一手・backlog キュー・scout 施策・hypothesis）と実行する側（condukt）を分ける設計軸。flow がこの2層を1ループで束ねる。
-- **driver（ドライバ）** — source→executor を回す統合ループ層。`/flow` が現行のドライバ。
+- **driver（ドライバ）** — source→executor を回す統合ループ層。`/fde:loop` が現行のドライバ（`/flow` は shim）。
 - **PDO（Parallel Development Orchestration）** — 仮説駆動で並列に開発施策を回す枠組み。hypothesis がそのライフサイクル（作成・検証・棄却・出荷≠検証の追跡）を担う。
 - **PDO session anchor（セッションアンカー）** — 各セッションが「今どの PDO 単位を担当し（scope＝触るファイル/glob・done_criteria＝完了定義）」を保持する仕組み。overwatch の `Lease` に scope/done_criteria を持たせ、flow が pick 時に `overwatch begin --scope/--done-criteria` で登録（`overwatch status` に可視化）、ctxrot が guard で再注入（記憶喪失対策）、stuckguard が scope 逸脱を検知（drift 対策）＋heartbeat 便乗（誤 reap・奪取防止）、overwatch begin が scope_overlap/possible_duplicate を早期警告、condukt reconcile が二重完了を検知（exit 2）。設計は `docs/DESIGN-pdo-session-anchor.md`。
 - **HOTL（Human On The Loop）** — 人間が随時点検・介入する運用モデル。harness-status がハンドオフを支援する。
@@ -67,7 +67,7 @@
 | difflog | always-on | SessionStart で HEAD をスナップショット、SessionEnd で git diff サマリを記録する |
 | evalkit | manual | golden `*.jsonl` を実行し契約劣化で非ゼロ終了するオフライン回帰評価ハーネス |
 | fde | always-on | 未知リポから逐語証拠付き spec を推定・批准後 RED→GREEN。PreToolUse fail-closed で批准前編集ブロック |
-| flow | manual | source（compass/backlog）→executor（condukt）を 1 ループで束ねる統合 driver（`/flow` skill のみ。SessionStart の自動提案は 2026-08-20 に廃止） |
+| flow | manual | source（compass/backlog）→executor（condukt）を 1 ループで束ねる統合 driver（`/flow` は `/fde:loop` への shim で、Stop hook は fde stop-gate に移行。SessionStart の自動提案は 2026-08-20 に廃止） |
 | fugu-router | always-on | 検証実績から cheap-first でモデル選択する per-model ルーター |
 | gauge | always-on | Stop でトークン/コスト/ツール呼び出し/レイテンシをローカル計測する LLMOps テレメトリ |
 | harness-status | always-on (実質サイレント) | HOTL 手動点検の統合ダッシュボード（CLI 専用）＋hook binary 欠損時のみ警告する軽量 SessionStart hook 1本（健全時は無出力） |

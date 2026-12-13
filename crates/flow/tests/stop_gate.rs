@@ -893,34 +893,6 @@ fn crate_dir() -> &'static Path {
 }
 
 #[test]
-fn hooks_json_registers_stop_gate() {
-    let p = crate_dir().join("hooks").join("hooks.json");
-    let text = fs::read_to_string(&p).unwrap_or_else(|e| panic!("read {}: {e}", p.display()));
-    let v: Value = serde_json::from_str(&text).expect("hooks.json must be valid JSON");
-    let stop = v
-        .get("hooks")
-        .and_then(|h| h.get("Stop"))
-        .and_then(Value::as_array)
-        .expect("hooks.Stop must be an array");
-    let found = stop.iter().any(|entry| {
-        entry
-            .get("hooks")
-            .and_then(Value::as_array)
-            .is_some_and(|hs| {
-                hs.iter().any(|h| {
-                    h.get("type").and_then(Value::as_str) == Some("command")
-                        && h.get("command").and_then(Value::as_str)
-                            == Some("${CLAUDE_PLUGIN_ROOT}/bin/flow stop-gate")
-                })
-            })
-    });
-    assert!(
-        found,
-        "no Stop hook running `${{CLAUDE_PLUGIN_ROOT}}/bin/flow stop-gate`:\n{text}"
-    );
-}
-
-#[test]
 fn flow_launcher_exists() {
     let p = crate_dir().join("bin").join("flow");
     assert!(p.is_file(), "launcher {} must exist", p.display());

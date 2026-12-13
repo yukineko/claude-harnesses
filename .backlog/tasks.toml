@@ -757,3 +757,35 @@ exit 101: (/Users/yuki/src/.harness-worktrees/session-92fc6de1/crates/session-ma
     Finished `test` profile [unoptimized + debuginfo] target(s) in 1.34s
      Running tests/backlog_20261213_sm_undetermined_no_enqueue.rs (target/debug/deps/backlog_20261213_sm_undetermined_no_enqueue-2cc9853ca5e51bac)
 error: test failed, to rerun pass `-p session-master --test backlog_20261213_sm_undetermined_no_enqueue`"""
+
+[[task]]
+id = "72e50cf1"
+title = "blastguard: git config --unset/--remove-section/--edit of credential helper is not stopped"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "fail-open",
+    "p2",
+]
+touched_files = []
+status = "pending"
+notes = ""
+created_at = 1797171780
+updated_at = 1797171780
+weight = 0.0
+issue_number = 2140
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2140"
+rev = 0
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p blastguard --test git_config_credential_unset_20261213"
+rev = "21984288b591613590c0c0a0026a3744f7862e8e"
+observed_at = 1797171780
+detail = """
+exit 101: 
+test result: FAILED. 3 passed; 11 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.42s
+
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.22s
+     Running tests/git_config_credential_unset_20261213.rs (target/debug/deps/git_config_credential_unset_20261213-a3a30b3af83acb52)
+error: test failed, to rerun pass `-p blastguard --test git_config_credential_unset_20261213`"""

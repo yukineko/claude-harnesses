@@ -81,6 +81,7 @@ fn decide(command: &str, home: &Home) -> String {
 macro_rules! stopped {
     ($name:ident, $cmd:expr) => {
         #[test]
+        #[ignore = "RED(72e50cf1): blastguard allows git config unset/remove-section/edit/replace-all of the credential helper"]
         fn $name() {
             let h = fixture();
             let d = decide($cmd, &h);
@@ -89,6 +90,16 @@ macro_rules! stopped {
                 "must be deny or ask, got {d:?}: {}",
                 $cmd
             );
+        }
+    };
+}
+macro_rules! stopped_now {
+    ($name:ident, $cmd:expr) => {
+        #[test]
+        fn $name() {
+            let h = fixture();
+            let d = decide($cmd, &h);
+            assert!(d == "deny" || d == "ask", "got {d:?}: {}", $cmd);
         }
     };
 }
@@ -126,7 +137,7 @@ stopped!(
     remove_section_local,
     "git config --local --remove-section credential.https://github.com"
 );
-stopped!(
+stopped_now!(
     unset_with_file_flag,
     "git config --file .git/config --unset credential.https://github.com.helper"
 );

@@ -987,3 +987,35 @@ exit 101: .1.193 (/Users/yuki/src/.harness-worktrees/fde-followups/crates/fde)
     Finished `test` profile [unoptimized + debuginfo] target(s) in 0.62s
      Running tests/followup_p5s_shared_streak_advances_once_per_stop.rs (target/debug/deps/followup_p5s_shared_streak_advances_once_per_stop-7e97f81821150b44)
 error: test failed, to rerun pass `-p fde --test followup_p5s_shared_streak_advances_once_per_stop`"""
+
+[[task]]
+id = "c12d5ec7"
+title = "scripts/test_flow_snippets_a.py pins flow SKILL.md / Stop hook content removed by fde-s3-p14 (21 failures, 1 error)"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "flow",
+    "stale-test",
+    "p2",
+]
+touched_files = []
+status = "pending"
+notes = "Found in push-review-63268d671 (D3). At 1d7fa5ca2: FAILED (failures=2); at 63268d671: FAILED (failures=21, errors=1), e.g. scripts/test_flow_snippets_a.py:210 assertIn bin/flow stop-gate. The pinned content was removed on purpose (flow is a shim to /fde:loop). Retire the stale claims or port them to /fde:loop. Unported meanings to decide: condukt state claim-task, max_parallel default 4 (0 hits in fde loop SKILL.md)."
+created_at = 1797184755
+updated_at = 1797184755
+weight = 0.0
+issue_number = 2147
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2147"
+rev = 0
+
+[task.repro]
+outcome = "reproduced"
+cmd = "python3 -m pytest scripts/test_flow_snippets_a.py -q"
+rev = "95a72540b13201d46a539759790094d0f7558bdb"
+observed_at = 1797184755
+detail = """
+exit 1: snippets_a.py::T::test_claim_no_propose_no_hook_runs_flow
+FAILED scripts/test_flow_snippets_a.py::T::test_claim_policy_every_fenced_gate_resolves_and_never_escalates_when_autonomous
+FAILED scripts/test_flow_snippets_a.py::T::test_claim_policy_table_circuit_trip_exits_nonzero
+FAILED scripts/test_flow_snippets_a.py::T::test_claim_release_task_releases_only_that_hashkey
+22 failed, 15 passed in 51.13s"""

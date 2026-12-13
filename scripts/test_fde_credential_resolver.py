@@ -181,6 +181,16 @@ class ResolverHardening(unittest.TestCase):
         self.sb.register([{"scope": "user", "installPath": str(link)}])
         self._fails_closed(self.sb.resolve("get"))
 
+    def test_bin_fde_symlink_escaping_cache_fails_closed(self):
+        # N3: installPath is inside the cache but bin/fde points outside it.
+        out = self.sb.root / "outside"
+        self._fde_at(out)
+        d = self.sb.home / ".claude" / "plugins" / "cache" / "yukineko" / "fde" / "0.8.8"
+        (d / "bin").mkdir(parents=True)
+        os.symlink(str(out / "bin" / "fde"), str(d / "bin" / "fde"))
+        self.sb.register([{"scope": "user", "installPath": str(d)}])
+        self._fails_closed(self.sb.resolve("get"))
+
     def test_home_comes_from_account_not_HOME_env(self):
         decoy = self.sb.root / "decoy"
         (decoy / ".claude" / "plugins").mkdir(parents=True)

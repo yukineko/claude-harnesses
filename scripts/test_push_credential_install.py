@@ -103,12 +103,20 @@ class Env:
             self._local_base = cfg.read_text()
         cfg.write_text(self._local_base + extra)
 
-    def check(self, *extra, url=None, repo=None):
-        args = [sys.executable, str(SCRIPT), "--check", "--repo", str(repo or self.repo)]
+    def check(self, *extra, url=None, repo=None, env=None):
+        # The resolver's home is the account-database home (pwd), so run the
+        # check under a pwd patched to the sandbox home.
+        code = ("import pwd,runpy,sys\n"
+                "class P: pw_dir=sys.argv[1]\n"
+                "pwd.getpwuid=lambda uid: P\n"
+                "sys.argv=sys.argv[2:]\n"
+                "runpy.run_path(sys.argv[0], run_name='__main__')\n")
+        args = [sys.executable, "-c", code, str(self.home), str(SCRIPT), "--check",
+                "--repo", str(repo or self.repo)]
         if url:
             args += ["--remote-url", url]
         args += list(extra)
-        return subprocess.run(args, env=self.env(), capture_output=True, text=True,
+        return subprocess.run(args, env=env or self.env(), capture_output=True, text=True,
                               cwd=str(self.root), timeout=120)
 
     def printed(self):

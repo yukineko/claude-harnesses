@@ -76,7 +76,9 @@ class ResolverCheck(unittest.TestCase):
 
     def test_installed_resolver_content_differs_fails(self):
         self.good()
-        self.res.write_text("#!/bin/sh\nexit 0\n")
+        # N2: a substitute that is still a valid, resolving resolver, so only
+        # the byte comparison can reject it.
+        self.res.write_text(SRC.read_text() + "\n# tampered\n")
         os.chmod(str(self.res), 0o755)
         r = self.e.check()
         self.assertNotEqual(r.returncode, 0, out_of(r))
@@ -87,6 +89,21 @@ class ResolverCheck(unittest.TestCase):
         self.register(d)
         self.e.glob.write_text("[credential]\n\thelper = cache\n" + self.config_lines())
         r = self.e.check()
+        self.assertNotEqual(r.returncode, 0, out_of(r))
+
+    def test_HOME_differs_from_account_home_fails(self):
+        # N1: git runs the resolver with the account home; a check that
+        # resolved via $HOME would judge a binary git never execs.
+        self.good()
+        other = self.e.root / "otherhome"
+        d = other / ".claude" / "plugins" / "cache" / "yukineko" / "fde" / "1.2.3"
+        self.e.launcher(under=d)  # a fully valid install under $HOME too
+        reg = {"version": 2, "plugins": {"fde@yukineko": [
+            {"scope": "user", "installPath": str(d)}]}}
+        (other / ".claude" / "plugins" / "installed_plugins.json").write_text(json.dumps(reg))
+        env = self.e.env()
+        env["HOME"] = str(other)
+        r = self.e.check(env=env)
         self.assertNotEqual(r.returncode, 0, out_of(r))
 
     def test_global_helper_reset_by_local_install_stays_ok(self):

@@ -784,3 +784,30 @@ exit 101: (/Users/yuki/src/.harness-worktrees/session-92fc6de1/crates/session-ma
     Finished `test` profile [unoptimized + debuginfo] target(s) in 1.34s
      Running tests/backlog_20261213_sm_undetermined_no_enqueue.rs (target/debug/deps/backlog_20261213_sm_undetermined_no_enqueue-2cc9853ca5e51bac)
 error: test failed, to rerun pass `-p session-master --test backlog_20261213_sm_undetermined_no_enqueue`"""
+
+[[task]]
+id = "0f956702"
+title = "harness-core tests still read the removed donegate crate (lib_contract 2 + backlog_launcher_reentry_first_failure 1 fail on main)"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = ["p2"]
+touched_files = []
+status = "pending"
+notes = ""
+created_at = 1797184962
+updated_at = 1797184962
+weight = 0.0
+issue_number = 2148
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2148"
+rev = 0
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p harness-core --test lib_contract --test backlog_launcher_reentry_first_failure"
+rev = "b16d88e1faec08e6a35ce3cb78f1fe938c216fe8"
+observed_at = 1797184962
+detail = """
+exit 101: ess-core v0.2.188 (/Users/yuki/src/.harness-worktrees/session-92fc6de1/crates/harness-core)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 10.65s
+     Running tests/backlog_launcher_reentry_first_failure.rs (target/debug/deps/backlog_launcher_reentry_first_failure-56346b606a020eb0)
+error: test failed, to rerun pass `-p harness-core --test backlog_launcher_reentry_first_failure`"""

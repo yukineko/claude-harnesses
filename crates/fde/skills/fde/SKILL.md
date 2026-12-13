@@ -424,6 +424,12 @@ classify は state を書くので、批准前は gate が拒否する。
 - 登録 root が git repo でなくなった(`.git` が消えた)場合も、同じ手順で `fde forget <root>` / `--by-ask` で消せる
   (git が解決できないときは root の正規化パスで key を引く)。
 
+## backlog タスクから始める(`fde intake` / `fde intake done`)
+
+- `fde intake --task ID --spec <spec> [TARGET]` は backlog タスク ID を確保(`backlog next --claim`)してから `fde begin --spec` と同じ登録をする。次の pending が ID でない・pending が無いなら exit 1(確保は解放される)、backlog が使えない・出力が読めないなら exit 2。登録に失敗したら claim を解放する。
+- intake した target への `fde begin` は拒否される(やり直しは `fde forget` が先)。
+- `fde intake done [TARGET]` は `fde report` が 0 のときだけ `backlog done ID --test CMD --red-rev REV` を呼ぶ(CMD/REV は現 epoch の RED 記録)。report が 0 でない・リンクが無いなら exit 1 で backlog に触らない。`backlog done` の失敗は exit 2。
+
 ## 複数セッション(fde-multisession)
 
 - 要件に着手する前に `fde run claim --req ID` で保持する。evidence(red/green/pass)は保持者のみが記録できる。保持者が消えて heartbeat が切れたときは `fde run claim --release --force --req ID`(所有者か session-master のみ)。

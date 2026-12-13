@@ -342,7 +342,7 @@ fn main() {
             match a.to_str() {
                 Some(s) => args.push(s.to_string()),
                 None => {
-                    print!("quit=1\n");
+                    println!("quit=1");
                     eprintln!("fde git-credential: push credential refused: a non-UTF-8 argument");
                     std::process::exit(1);
                 }

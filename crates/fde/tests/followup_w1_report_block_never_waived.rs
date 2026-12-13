@@ -43,7 +43,10 @@ fn report_block_is_not_waived_on_identical_second_stop() {
     first.assert_block();
     assert!(first.reason().contains("/condukt"), "{}", first.dbg());
 
-    // Identical P-condukt pending set: the ledger now says "yield" for it.
+    // Identical P-condukt pending set. With P-report blocking, the waiver arm
+    // never consults the repeat ledger, so nothing was recorded for it; this
+    // guards against a change that would let the P-condukt waiver swallow a
+    // P-report block.
     env.pending(2);
     let second = env.run(false);
     second.assert_block();

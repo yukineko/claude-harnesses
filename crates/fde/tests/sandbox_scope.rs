@@ -1,6 +1,6 @@
 // このファイルは丸ごと integration test なので unwrap/expect/panic を許可する
 // (workspace の [workspace.lints.clippy] は production 向けの deny)。
-#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, dead_code)]
 //! R2 (N5) と R4 (S4 整合) の契約テスト。`<state_dir>/targets/<key>/target.toml` の
 //! `[sandbox]`(`extra_write_paths` / `outside_commands` / `allow_delegated`)と
 //! `[env].allow_delegated`、evidence 記録の `confinement`、ledger schema 3、

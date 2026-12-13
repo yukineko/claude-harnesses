@@ -381,6 +381,105 @@ fn fde_prompt_submit_blocks_flow_outside_bypass_and_allows_plain_prompt_as_kind_
 }
 
 #[test]
+fn fde_stop_gate_records_exactly_one_gate_verdict_for_allow_and_block() {
+    // crates/fde/src/stop_gate.rs:75-83 evaluate(): no usable session_id is
+    // Outcome::Undetermined, rendered as {"decision":"block"} when
+    // stop_hook_active is false (:339-345 render); a session that owns no
+    // target falls through to Outcome::Allow (:108). run_guarded's body ends
+    // in process::exit(0) (:332) so the verdict must be recorded before it.
+    let exe = bin("fde", "fde");
+    for (with_session, outcome) in [(true, "allow"), (false, "block")] {
+        let sb = sandbox("r3fdestop");
+        let repo = mk_repo(sb.path(), "proj");
+        let mut p = serde_json::json!({
+            "hook_event_name": "Stop",
+            "stop_hook_active": false,
+            "cwd": repo,
+        });
+        if with_session {
+            p["session_id"] = serde_json::json!("dodc3-fde-stop");
+        }
+        let payload = p.to_string();
+        let sid = if with_session {
+            Some("dodc3-fde-stop")
+        } else {
+            None
+        };
+        let r = run_in(sb.path(), &exe, &["stop-gate"], &repo, &payload, sid, &[]);
+        if outcome == "block" {
+            assert!(
+                r.stdout().contains("block"),
+                "control: must block: {}",
+                r.stdout()
+            );
+        }
+        let lines = read_usage(&sb.path().join("usage"));
+        let v: Vec<_> = lines.iter().filter(|l| is_verdict(l)).collect();
+        assert_eq!(v.len(), 1, "{outcome}: exactly one verdict line: {lines:?}");
+        assert_eq!(v[0]["outcome"], outcome, "{lines:?}");
+        assert_eq!(
+            v[0]["kind"], "gate",
+            "fde stop-gate is kind=gate: {lines:?}"
+        );
+        assert_ne!(v[0]["name"], "invalid-name");
+    }
+}
+
+#[test]
+fn fde_stop_gate_allow_rule_reentry_undetermined_only_for_systemmessage_allow() {
+    // usage_log.rs:12-13 and :615-617: the verdict line carries `"rule":"<id>"`
+    // and the key is OMITTED (not null) when no rule was given. stop_gate.rs
+    // render(): Undetermined on re-entry (stop_hook_active) prints a
+    // systemMessage and lets the stop through; gate/run.rs ~551-560 records
+    // such an allow with rule "reentry-undetermined". A clean allow has no rule.
+    let exe = bin("fde", "fde");
+    for (with_session, active) in [(false, true), (true, false)] {
+        let sb = sandbox("r3fderule");
+        let repo = mk_repo(sb.path(), "proj");
+        let mut p = serde_json::json!({
+            "hook_event_name": "Stop",
+            "stop_hook_active": active,
+            "cwd": repo,
+        });
+        if with_session {
+            p["session_id"] = serde_json::json!("dodc3-fde-rule");
+        }
+        let sid = if with_session {
+            Some("dodc3-fde-rule")
+        } else {
+            None
+        };
+        let r = run_in(
+            sb.path(),
+            &exe,
+            &["stop-gate"],
+            &repo,
+            &p.to_string(),
+            sid,
+            &[],
+        );
+        let lines = read_usage(&sb.path().join("usage"));
+        let v: Vec<_> = lines.iter().filter(|l| is_verdict(l)).collect();
+        assert_eq!(v.len(), 1, "exactly one verdict line: {lines:?}");
+        assert_eq!(v[0]["outcome"], "allow", "{lines:?}");
+        assert_eq!(v[0]["kind"], "gate", "{lines:?}");
+        if with_session {
+            assert!(
+                v[0].get("rule").is_none(),
+                "clean allow must carry no rule key: {lines:?}"
+            );
+        } else {
+            assert!(
+                r.stdout().contains("systemMessage"),
+                "control: re-entry undetermined prints systemMessage: {}",
+                r.stdout()
+            );
+            assert_eq!(v[0]["rule"], "reentry-undetermined", "{lines:?}");
+        }
+    }
+}
+
+#[test]
 fn modelguard_and_blastguard_allow_lines_have_valid_names() {
     let sb = sandbox("r3m");
     let repo = mk_repo(sb.path(), "repo");

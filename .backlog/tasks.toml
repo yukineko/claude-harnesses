@@ -787,3 +787,28 @@ test result: FAILED. 3 passed; 11 failed; 0 ignored; 0 measured; 0 filtered out;
     Finished `test` profile [unoptimized + debuginfo] target(s) in 0.22s
      Running tests/git_config_credential_unset_20261213.rs (target/debug/deps/git_config_credential_unset_20261213-a3a30b3af83acb52)
 error: test failed, to rerun pass `-p blastguard --test git_config_credential_unset_20261213`"""
+
+[[task]]
+id = "0ca32b01"
+title = "session-master: unparsable UserPromptSubmit payload bypasses master-only relay check"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = ["p2"]
+touched_files = []
+status = "pending"
+notes = ""
+created_at = 1797171792
+updated_at = 1797171792
+weight = 0.0
+rev = 0
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p session-master --test backlog_20261213_sm_relay_unparsable"
+rev = "4079cc6c68247b95df93a2857e99e1713d723591"
+observed_at = 1797171792
+detail = """
+exit 101:  session-master v0.1.37 (/Users/yuki/src/.harness-worktrees/sm-relayparse/crates/session-master)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 1.69s
+     Running tests/backlog_20261213_sm_relay_unparsable.rs (target/debug/deps/backlog_20261213_sm_relay_unparsable-138fff586d3971d6)
+error: test failed, to rerun pass `-p session-master --test backlog_20261213_sm_relay_unparsable`"""

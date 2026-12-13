@@ -722,7 +722,7 @@ rev = 0
 
 [task.repro]
 outcome = "reproduced"
-cmd = "cargo test -p fde --test backlog_20261213_begin_overwrites_owner"
+cmd = "cargo test -p fde --test backlog_20261213_begin_overwrites_owner -- --ignored"
 rev = "e51b723c3a4c37f1c20e76a3c3d2dc21500096da"
 observed_at = 1797136034
 detail = """

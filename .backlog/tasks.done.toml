@@ -109508,3 +109508,77 @@ rev = "cfb02d6c3a4d05a95690bd2b30efeaf4c3267701"
 kind = "not-executed"
 executed = false
 note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"
+
+[[task]]
+id = "ec77f69d"
+title = "fde+autoflow both registered: shared condukt_no_progress_streak never advances (fde after autoflow sees running tasks, phase done)"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "p2",
+    "fde",
+]
+touched_files = []
+status = "cancelled"
+notes = """
+push-review-1d7fa5ca2 P5-S. Hypothesis (double advance) NOT reproduced; observed instead alone=[0,1,2] vs autoflow-then-fde=[0,0,0] (sequential order only; parallel hook order unverified).
+obsolete: the autoflow plugin was removed (fde-s3-p15, 62e9d4f75), disabled and uninstalled on this machine 2026-12-14 (check-plugin-rollout clean); only one hook (fde stop-gate) now writes the shared autoflow state, so the two-hook done latch cannot occur. Repro test depended on a stale autoflow binary and is deleted."""
+created_at = 1797184685
+updated_at = 1797186316
+weight = 0.0
+issue_number = 2146
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2146"
+issue_closed_at = 1797186318
+rev = 1
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p fde --test followup_p5s_shared_streak_advances_once_per_stop streak_advances_once_per_stop_with_both_hooks"
+rev = "d66dbf1aeb87825e8c5cc4c95c4f7ce6e5f68666"
+observed_at = 1797184685
+detail = """
+exit 101: .1.193 (/Users/yuki/src/.harness-worktrees/fde-followups/crates/fde)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.62s
+     Running tests/followup_p5s_shared_streak_advances_once_per_stop.rs (target/debug/deps/followup_p5s_shared_streak_advances_once_per_stop-7e97f81821150b44)
+error: test failed, to rerun pass `-p fde --test followup_p5s_shared_streak_advances_once_per_stop`"""
+
+[task.closure]
+reason = "discard"
+discard_reason = "obsolete: the autoflow plugin was removed (fde-s3-p15, 62e9d4f75), disabled and uninstalled on this machine 2026-12-14 (check-plugin-rollout clean); only one hook (fde stop-gate) now writes the shared autoflow state, so the two-hook done latch cannot occur. Repro test depended on a stale autoflow binary and is deleted."
+
+[[task]]
+id = "a8b3b4a1"
+title = "fde P-condukt repeat waiver claims a 2nd occurrence on the first Stop when autoflow's own hook wrote the shared ledger marker"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "p2",
+    "fde",
+]
+touched_files = []
+status = "cancelled"
+notes = """
+push-review-1d7fa5ca2 W2. Cosmetic but misleading audit (notice + waivers.log). Ledger key autoflow is shared by autoflow's hook and fde P-condukt.
+obsolete: the misleading 2度目 notice needed autoflow's own hook writing the shared repeat-ledger marker on the same Stop; autoflow was removed (62e9d4f75) and uninstalled 2026-12-14, so fde stop-gate is the only writer of the autoflow key. Repro test seeded that marker artificially and is deleted."""
+created_at = 1797184663
+updated_at = 1797186322
+weight = 0.0
+issue_number = 2145
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2145"
+issue_closed_at = 1797186324
+rev = 1
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p fde --test followup_w2_autoflow_marker_not_second_occurrence autoflow_marker_from_the_same_stop_is_not_a_second_occurrence"
+rev = "d66dbf1aeb87825e8c5cc4c95c4f7ce6e5f68666"
+observed_at = 1797184663
+detail = """
+exit 101: .1.193 (/Users/yuki/src/.harness-worktrees/fde-followups/crates/fde)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 4.59s
+     Running tests/followup_w2_autoflow_marker_not_second_occurrence.rs (target/debug/deps/followup_w2_autoflow_marker_not_second_occurrence-074cbaada2b78c3b)
+error: test failed, to rerun pass `-p fde --test followup_w2_autoflow_marker_not_second_occurrence`"""
+
+[task.closure]
+reason = "discard"
+discard_reason = "obsolete: the misleading 2度目 notice needed autoflow's own hook writing the shared repeat-ledger marker on the same Stop; autoflow was removed (62e9d4f75) and uninstalled 2026-12-14, so fde stop-gate is the only writer of the autoflow key. Repro test seeded that marker artificially and is deleted."

@@ -33,15 +33,27 @@ fn read(p: &Path) -> String {
 /// file passes only if it contains the needle.
 const ALLOWED: &[(&str, &str)] = &[
     // historical prose in backlog repro docstrings (no code path touches autoflow)
-    ("scripts/test_backlog_826c29bf.py", "criterion 5 (the autoflow"),
+    (
+        "scripts/test_backlog_826c29bf.py",
+        "criterion 5 (the autoflow",
+    ),
     (
         "scripts/test_backlog_826c29bf.py",
         "(crates/autoflow/src/main.rs \"RETIRED 2026-08-20\")",
     ),
-    ("scripts/test_backlog_abba6f0d.py", "(autoflow/src/main.rs's condukt spawn"),
-    ("scripts/test_backlog_abba6f0d.py", "already gone; autoflow/src/backlog.rs's lexical"),
+    (
+        "scripts/test_backlog_abba6f0d.py",
+        "(autoflow/src/main.rs's condukt spawn",
+    ),
+    (
+        "scripts/test_backlog_abba6f0d.py",
+        "already gone; autoflow/src/backlog.rs's lexical",
+    ),
     // docs/autoflow-verdict-audit.md is a kept historical doc; its grid test stays
-    ("scripts/test_backlog_622e33ca.py", "docs/autoflow-verdict-audit.md"),
+    (
+        "scripts/test_backlog_622e33ca.py",
+        "docs/autoflow-verdict-audit.md",
+    ),
     (
         "scripts/test_backlog_622e33ca.py",
         "test_autoflow_verdict_audit_tables_keep_their_grid",
@@ -104,12 +116,13 @@ fn marketplace_has_no_autoflow_entry() {
     let plugins = v["plugins"].as_array().expect("plugins array");
     let bad: Vec<_> = plugins
         .iter()
-        .filter(|p| {
-            p.to_string().to_lowercase().contains("autoflow")
-        })
+        .filter(|p| p.to_string().to_lowercase().contains("autoflow"))
         .map(|p| p["name"].to_string())
         .collect();
-    assert!(bad.is_empty(), "marketplace entries mentioning autoflow: {bad:?}");
+    assert!(
+        bad.is_empty(),
+        "marketplace entries mentioning autoflow: {bad:?}"
+    );
     assert!(
         plugins.iter().any(|p| p["name"] == "fde"),
         "fde entry must remain"
@@ -125,7 +138,10 @@ fn no_hooks_json_invokes_autoflow() {
             hits.push(hooks.display().to_string());
         }
     }
-    assert!(hits.is_empty(), "hooks.json files invoking autoflow: {hits:?}");
+    assert!(
+        hits.is_empty(),
+        "hooks.json files invoking autoflow: {hits:?}"
+    );
 }
 
 #[test]
@@ -133,15 +149,24 @@ fn scripts_reference_autoflow_only_through_the_allowlist() {
     let root = repo();
     let mut files = Vec::new();
     walk(&root.join("scripts"), &mut files);
-    assert!(!files.is_empty(), "scripts/ unexpectedly empty (cannot determine)");
+    assert!(
+        !files.is_empty(),
+        "scripts/ unexpectedly empty (cannot determine)"
+    );
     let mut offenders = Vec::new();
     for f in files {
-        let rel = f.strip_prefix(&root).unwrap().to_string_lossy().replace('\\', "/");
+        let rel = f
+            .strip_prefix(&root)
+            .unwrap()
+            .to_string_lossy()
+            .replace('\\', "/");
         for (i, line) in read(&f).lines().enumerate() {
             if !line.to_lowercase().contains("autoflow") {
                 continue;
             }
-            let ok = ALLOWED.iter().any(|(file, needle)| *file == rel && line.contains(needle));
+            let ok = ALLOWED
+                .iter()
+                .any(|(file, needle)| *file == rel && line.contains(needle));
             if !ok {
                 offenders.push(format!("{rel}:{}: {}", i + 1, line.trim()));
             }

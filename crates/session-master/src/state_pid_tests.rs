@@ -52,7 +52,11 @@ fn idle_master_with_live_process_keeps_role() {
         "a stale heartbeat must not make a session with a live owning process Dead"
     );
     st.elect(now, TTL);
-    assert_eq!(st.master.as_deref(), Some("A"), "idle master with a live process was demoted");
+    assert_eq!(
+        st.master.as_deref(),
+        Some("A"),
+        "idle master with a live process was demoted"
+    );
 }
 
 #[test]

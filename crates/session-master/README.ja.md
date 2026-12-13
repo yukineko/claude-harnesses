@@ -109,6 +109,10 @@ member の push / rollout 依頼は queue に積まれるだけでは誰も処�
   push しない（exit 2）。push の失敗・timeout は `failed` として結果に残る。
 - **rollout も coalesce**: pending の `rollout` N 件に対し `SESSION_MASTER_ROLLOUT_CMD`
   （未設定なら main tree の `scripts/rollout-plugins.sh`、cwd は main tree）を**1 回**実行。
+  各 request の引数は allowlist（`--plugin <name>`（複数可）/ `--canary` / `--dry-run`）だけ渡す。
+  引数なしなら `--canary` を付ける。未知フラグ・rollout 以外のコマンドは item を理由付きで failed にし、
+  script は実行しない（既定へのフォールバックなし）。coalesce 時は plugin を和集合（`--plugin` 無しの
+  request があれば全 plugin）、`--canary` は 1 件でも要求があれば付与、`--dry-run` は全件が要求したときだけ。
   push と同じ clean 条件を要求し、`rollout.lock`（flock）で複数 drain の同時 rollout を防ぐ。
 - **hook は待たない**: push も rollout も切り離した background プロセス（`drain --push-only` /
   `drain --rollout-only`。別 process group・stdio なし、hook 終了後も生き残る）で実行し、hook は

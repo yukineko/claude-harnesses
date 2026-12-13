@@ -42,7 +42,7 @@ fde の evidence ledger を唯一の正本にする（PLAN:34）。tdd は fde �
 | 2 | 人間の批准待ちは block しない（systemMessage） | 1 | S | 済 |
 | 3 | 明示停止（A3） | 1 | S | 済 |
 | 4 | P-driver 移植（F1/F2）＋ flow テスト移植 | 1 | M | 済 |
-| 5a/5b | P-condukt 移植（A1/A2/A4/A8）＋ autoflow テスト移植 | 1,3 | L | |
+| 5a/5b | P-condukt 移植（A1/A2/A4/A8）＋ autoflow テスト移植 | 1,3 | L | 実装済（fde 0.1.174、`crates/fde/src/p_condukt/`。backlog へ問い合わせるのは継続フェーズのときだけ。condukt run-state の判定不能も A4 と同じ bounded） |
 | 6 | delegation audit（A5） | 5 | S | |
 | 7 | `fde prompt-submit` / `fde pre-compact`（A6/A7） | — | S | 済 |
 | 8 | `fde intake`（backlog claim → begin） | 1 | M | |

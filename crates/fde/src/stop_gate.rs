@@ -36,6 +36,7 @@ use std::path::Path;
 use harness_core::verdict::{Determination, Verdict};
 use serde_json::{json, Value};
 
+use crate::p_condukt::{self, Outcome as Condukt};
 use crate::p_driver::{self, decide::Outcome as Driver};
 use crate::{delegate, evidence, owner, ratify, stop_intent, target};
 
@@ -238,6 +239,31 @@ pub fn combine(report: Outcome, driver: Driver) -> Outcome {
     }
 }
 
+/// Fold P-condukt into the P-report/P-driver outcome (D-1): its `Block` blocks
+/// over everything (a P-report block or undetermined reason is kept in the
+/// reason); its `Allow` message (a bounded allow of an undeterminable
+/// observation, containing 判定不能) is appended and never hides a block; its
+/// `AllowSilent` (disabled, explicit stop, stand-down, idle/done) changes nothing.
+pub fn combine_condukt(prior: Outcome, condukt: Condukt) -> Outcome {
+    match condukt {
+        Condukt::AllowSilent => prior,
+        Condukt::Block(c) => Outcome::Block(match prior {
+            Outcome::Block(r) => format!("{r}\n{c}"),
+            Outcome::Undetermined(r) => {
+                format!("{c}\nfde stop-gate (P-report/P-driver) could not determine as well: {r}")
+            }
+            Outcome::Notice(n) => format!("{n}\n{c}"),
+            Outcome::Allow => c,
+        }),
+        Condukt::Allow(m) => match prior {
+            Outcome::Block(r) => Outcome::Block(format!("{r}\n{m}")),
+            Outcome::Undetermined(r) => Outcome::Undetermined(format!("{r}\n{m}")),
+            Outcome::Notice(n) => Outcome::Notice(format!("{n}\n{m}")),
+            Outcome::Allow => Outcome::Notice(m),
+        },
+    }
+}
+
 /// The stdout JSON (and whether anything is printed) for `outcome`.
 pub fn render(outcome: &Outcome, stop_hook_active: bool) -> Option<Value> {
     match outcome {
@@ -303,6 +329,17 @@ pub fn run() -> ! {
         // evaluated), and the two are combined (D-1).
         let driver = p_driver::evaluate(p_driver::session_of(session.as_deref()).as_deref());
         let outcome = combine(outcome, driver);
+        // Piece 5: P-condukt (autoflow's Stop gate) is the third predicate.
+        let condukt = p_condukt::evaluate(&p_condukt::Input {
+            session: session.as_deref(),
+            cwd: payload
+                .as_ref()
+                .and_then(|v| v.get("cwd"))
+                .and_then(Value::as_str),
+            stop_hook_active: active,
+            user_stop,
+        });
+        let outcome = combine_condukt(outcome, condukt);
         if let Some(v) = render(&outcome, active) {
             let mut out = std::io::stdout();
             if writeln!(out, "{v}").and_then(|()| out.flush()).is_err() {
@@ -362,5 +399,39 @@ mod combine_tests {
     fn report_undetermined_keeps_its_bounded_handling() {
         let o = combine(Outcome::Undetermined("ru".into()), Driver::AllowSilent);
         assert_eq!(o, Outcome::Undetermined("ru".into()));
+    }
+
+    #[test]
+    fn condukt_block_blocks_over_every_prior_outcome() {
+        for r in [
+            Outcome::Allow,
+            Outcome::Notice("n".into()),
+            Outcome::Block("rb".into()),
+            Outcome::Undetermined("ru".into()),
+        ] {
+            let o = combine_condukt(r, Condukt::Block("cb".into()));
+            assert!(matches!(&o, Outcome::Block(m) if m.contains("cb")), "{o:?}");
+        }
+    }
+
+    #[test]
+    fn condukt_allow_message_never_hides_a_block() {
+        let o = combine_condukt(
+            Outcome::Block("rb".into()),
+            Condukt::Allow("判定不能".into()),
+        );
+        assert!(matches!(&o, Outcome::Block(m) if m.contains("rb") && m.contains("判定不能")));
+        let o = combine_condukt(Outcome::Allow, Condukt::Allow("判定不能".into()));
+        assert_eq!(o, Outcome::Notice("判定不能".into()));
+    }
+
+    #[test]
+    fn condukt_silent_changes_nothing() {
+        let o = combine_condukt(Outcome::Block("rb".into()), Condukt::AllowSilent);
+        assert_eq!(o, Outcome::Block("rb".into()));
+        assert_eq!(
+            combine_condukt(Outcome::Allow, Condukt::AllowSilent),
+            Outcome::Allow
+        );
     }
 }

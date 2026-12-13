@@ -89,6 +89,40 @@ scope = "shared"
 kind = "test"
 evidence = "The inner half of the same four fixture expressions."
 
+# ── fde (P-condukt, a copy of autoflow's Stop path; stage 3 piece 5) ───────
+
+[[consumer]]
+file = "crates/fde/src/p_condukt/backlog.rs"
+symbol = "repo_root"
+count = 1
+scope = "shared"
+kind = "store-key"
+evidence = "Verbatim copy of crates/autoflow/src/backlog.rs: repo_project_path() canonicalises repo_root(cwd) into backlog's `--project` filter for `backlog lock status`; backlog normalises that path to the main worktree before keying the driver registry, so main and every linked worktree read the same driver set (see the autoflow backlog.rs entry above)."
+
+[[consumer]]
+file = "crates/fde/src/p_condukt/condukt.rs"
+symbol = "project_key"
+count = 2
+scope = "shared"
+kind = "store-key"
+evidence = "Verbatim copy of autoflow's condukt.rs project_dirs(): the two production calls key `~/.condukt/state/<key>/`, condukt's run state, which must be the directory the condukt binary wrote: the canonical key of main_worktree_root(cwd), then the legacy per-checkout key of repo_root(cwd) read after it. Pinned by crates/fde/tests/stage3_p5_a1_pending.rs (a1_from_a_linked_worktree_the_same_run_is_seen). Restrictive reading: shared."
+
+[[consumer]]
+file = "crates/fde/src/p_condukt/condukt.rs"
+symbol = "repo_root"
+count = 1
+scope = "shared"
+kind = "store-key"
+evidence = "project_dirs(): the LEGACY per-checkout run-state key, read only after the canonical main_worktree_root key (per-checkout by purpose: it finds pre-43393ce2 runs). Restrictive reading: shared."
+
+[[consumer]]
+file = "crates/fde/src/p_condukt/condukt.rs"
+symbol = "main_worktree_root"
+count = 1
+scope = "shared"
+kind = "store-key"
+evidence = "project_dirs(): the canonical condukt run-state dir `~/.condukt/state/<project_key(main_worktree_root(cwd))>`, one per project from every linked worktree. Undetermined is returned as Determination::Undetermined, never a fallback to the per-checkout key."
+
 # ── compass ────────────────────────────────────────────────────────────────
 
 [[consumer]]

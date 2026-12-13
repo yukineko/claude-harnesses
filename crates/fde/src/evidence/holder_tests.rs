@@ -154,7 +154,7 @@ impl Fix {
         }
         std::env::set_var("CARGO_TARGET_DIR", &self.markers);
         seam::SANDBOX_EXEC.with(|c| *c.borrow_mut() = Some(self.passthrough.clone()));
-        let v = record(kind, req, &self.cmd(), &self.target, &self.state);
+        let v = record(kind, req, &self.cmd(), &self.target, &self.state, None);
         seam::SANDBOX_EXEC.with(|c| *c.borrow_mut() = None);
         std::env::remove_var("CARGO_TARGET_DIR");
         std::env::remove_var(VAR);

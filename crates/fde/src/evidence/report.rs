@@ -236,7 +236,23 @@ pub fn report_with(
     out.push_str(&env_section);
     match read_ledger_judging(&ledger_path(target, state_dir)) {
         Determination::Known((l, _)) => {
-            out.push_str(&confinement_section(&l.records, env_section.is_empty()))
+            out.push_str(&confinement_section(&l.records, env_section.is_empty()));
+            // D-6: a counted record without an author cannot be checked for
+            // "GREEN author != RED author"; say so per requirement.
+            for ((id, _), recs) in ev.states.iter().zip(ev.records.iter()) {
+                let unknown: Vec<String> = recs
+                    .iter()
+                    .filter(|at| at.kind != super::Kind::Pass)
+                    .filter(|at| l.records.get(at.index).is_none_or(|r| r.author.is_none()))
+                    .map(|at| format!("{} #{}", at.kind.label(), at.index))
+                    .collect();
+                if !unknown.is_empty() {
+                    out.push_str(&format!(
+                        "\nauthor: unknown for {id} ({}): author separation not checkable",
+                        unknown.join(", ")
+                    ));
+                }
+            }
         }
         Determination::Undetermined(why) => return Determination::Undetermined(why),
     }

@@ -264,6 +264,7 @@ CMD の実行中に HEAD が変わると `fde evidence` は exit 2 で何も記�
 2. テストコマンド `CMD` を 1 つ決め、以後この要件では同じ文字列を使う。
 3. `fde evidence red --req <REQ-ID> --cmd '<CMD>' [TARGET]` — fde が target root で `CMD` を実行し、
    **終了ステータスが非 0 のときだけ** RED を記録する(0 なら exit 1 で拒否)。
+   `--author <ID>`(任意、red|green|pass 共通)で記録者を残す。GREEN の author が現エポックの同 CMD の RED の author と同じなら exit 1 で拒否し、空 author は exit 2。author が無い記録は `fde report` に `author: unknown` と出る。
    `CMD` は macOS の `sandbox-exec`、Linux(WSL)の `bwrap`(固定パス `/usr/bin/bwrap` `/bin/bwrap` のみ、PATH 探索なし)で**書き込みを閉じ込めて**実行される(spec `fde-evidence-confine`。
    `evidence green|pass` も同じ)。書き込めるのは target root・fde が CMD ごとに作る私有 `$TMPDIR`
    (実行後に削除)・`/dev/null`・`/dev/tty`・`$CARGO_TARGET_DIR`(設定時)・cargo/rustup の registry / git /

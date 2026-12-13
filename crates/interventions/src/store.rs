@@ -7,7 +7,7 @@ use std::fs::OpenOptions;
 use std::io::Write;
 use std::path::PathBuf;
 
-pub const KINDS: [&str; 9] = ["H1", "H2", "H3", "H4", "H5", "H6", "H7", "O", "U"];
+pub const KINDS: [&str; 10] = ["H1", "H2", "H3", "H4", "H5", "H6", "H7", "O", "D", "U"];
 
 /// `INTERVENTIONS_DIR` if set (non-empty), else `<home>/.interventions`.
 pub fn base_dir() -> PathBuf {

@@ -165,17 +165,19 @@ pub fn decide_conflict_resolution(
 /// Policy posture for a decision that CANNOT be meaningfully tested (CLAUDE.md
 /// §2). When a change cannot be observed by a test — the observation is
 /// impossible, or a test would assert nothing — the surviving 質疑 channel is to
-/// ask the human: §2's "untestable → ask a human" gate must NEVER be closed by a
-/// self-answer. So an untestable decision may ONLY `Escalate` or `Block`, never
-/// `Auto`: it clamps any `Auto` verdict up to `Escalate` (ask the human) while
+/// ask the human: this function never closes that gate by a self-answer. It may
+/// ONLY `Escalate` or `Block`, never `Auto`: it clamps any `Auto` verdict up to `Escalate` (ask the human) while
 /// leaving `Escalate`/`Block` untouched. The clamp only ever RAISES
 /// restrictiveness — it never relaxes an already-gated verdict. Pure; total; no
 /// panics.
 ///
 /// (Exactly like [`decide_conflict_resolution`], there is deliberately NO opt-in
-/// that lets this return `Auto` — the DEFAULT and only posture is
-/// Escalate/Block. An auto-self-answered "this was untestable so I decided for
-/// you" is the precise failure this clamp kills.)
+/// that lets THIS function return `Auto`. The only self-answer for an untestable
+/// decision is the separate, narrower [`decide_untestable_judgment`] path
+/// (reversible + risk not high + non-empty basis + D record written), which the
+/// caller consults first and which leaves a D record for human review. An
+/// unrecorded "this was untestable so I decided for you" is the failure this
+/// clamp kills.)
 pub fn decide_untestable(risk: Level, reversibility: Level, confidence: Level) -> Decision {
     match decide(risk, reversibility, confidence) {
         // An untestable decision is never auto-answerable: the safest a "just
@@ -185,6 +187,91 @@ pub fn decide_untestable(risk: Level, reversibility: Level, confidence: Level) -
     }
 }
 
+/// The ONE exception to "an untestable decision never self-answers" (CLAUDE.md §2,
+/// 2026-12-11 revision; spec docs/specs/untestable-judgment.md R2): an untestable
+/// decision that is **reversible** is decided by the AI and recorded as a D
+/// record for after-the-fact human review. [`decide_untestable`] itself is
+/// unchanged and still never returns `Auto`; this is a separate, strictly
+/// narrower gate that the caller consults first. Pure; total.
+///
+/// Returns `Auto` only when ALL hold: `untestable`, neither `unmeasured` nor
+/// `conflict`, `reversibility == High`, `risk != High`, `basis` non-empty after
+/// trimming, and `has_valid_recommend`. Anything else (including every unknown)
+/// returns `Escalate` ("no judgment"; the caller then uses the old path). `Auto`
+/// is eligibility, not the whole condition: the caller must also have written
+/// the D record (`interventions record --kind D`) and seen it exit 0 before
+/// answering. An unwritable record means the judgment is not reviewable, so it
+/// stays restrictive (§3).
+pub fn decide_untestable_judgment(
+    untestable: bool,
+    unmeasured: bool,
+    conflict: bool,
+    risk: Level,
+    reversibility: Level,
+    basis: Option<&str>,
+    has_valid_recommend: bool,
+) -> Decision {
+    let basis_ok = basis.is_some_and(|b| !b.trim().is_empty());
+    if untestable
+        && !unmeasured
+        && !conflict
+        && reversibility == Level::High
+        && risk != Level::High
+        && basis_ok
+        && has_valid_recommend
+    {
+        Decision::Auto
+    } else {
+        Decision::Escalate
+    }
+}
+
+/// The D-record note: `question: <q> | chosen: <opt> | basis: <basis>`.
+pub fn judgment_note(question: &str, chosen: &str, basis: &str) -> String {
+    format!(
+        "question: {question} | chosen: {chosen} | basis: {}",
+        basis.trim()
+    )
+}
+
+/// Journal a judgment (row: policy `auto`, `"judgment":true`,
+/// `"judgment_basis"`), print its stdout JSON and return exit code 0. Call only
+/// after the D record was written successfully.
+pub fn emit_judgment(
+    question: &str,
+    options: &[String],
+    recommend: usize,
+    basis: &str,
+    dir: &std::path::Path,
+) -> i32 {
+    let chosen = options.get(recommend).cloned().unwrap_or_default();
+    let entry = crate::gatelog::GateDecision {
+        question: question.to_string(),
+        options: options.to_vec(),
+        recommend_index: recommend,
+        chosen: chosen.clone(),
+        policy: "auto".to_string(),
+        created_at: crate::state::now_secs(),
+    };
+    let mut row = serde_json::to_value(&entry).unwrap_or_else(|_| serde_json::json!({}));
+    if let Some(obj) = row.as_object_mut() {
+        obj.insert("judgment".to_string(), serde_json::Value::Bool(true));
+        obj.insert(
+            "judgment_basis".to_string(),
+            serde_json::Value::String(basis.trim().to_string()),
+        );
+    }
+    harness_core::append::append_line_reporting(
+        &crate::gatelog::decisions_path(dir),
+        &row.to_string(),
+        "gate-decisions",
+    );
+    let chosen_json = serde_json::to_string(&chosen).unwrap_or_else(|_| "\"\"".to_string());
+    println!(
+        "{{\"answered\":true,\"policy\":\"auto\",\"chosen\":{chosen_json},\"recommend_index\":{recommend},\"judgment\":true}}"
+    );
+    0
+}
 /// Policy posture for a **permission approval** — a YES/NO "may I proceed?"
 /// gate, as opposed to a judgment gate that asks the human to *choose* something.
 ///
@@ -236,7 +323,9 @@ pub fn decide_approval(risk: Level, reversibility: Level, confidence: Level) -> 
 pub enum ResolveOutcome {
     /// Destructive (`decide` = Block): refuse. Exit 3.
     Deny,
-    /// Unmeasured / untestable: reject, never a self-answer. Exit 4.
+    /// Unmeasured / untestable: reject, never a self-answer. Exit 4. (An
+    /// untestable decision that qualifies for the reversible judgment path is
+    /// answered before `--resolve` is consulted and never reaches this.)
     Reject,
     /// Cannot be resolved (conflict, or no valid recommended option): the caller
     /// may re-pose once as a different answerable question, else cancel the
@@ -894,5 +983,68 @@ mod tests {
                 );
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod judgment_tests {
+    use super::*;
+    use Level::*;
+
+    fn j(u: bool, um: bool, c: bool, r: Level, v: Level, b: Option<&str>, ok: bool) -> Decision {
+        decide_untestable_judgment(u, um, c, r, v, b, ok)
+    }
+
+    #[test]
+    fn eligible_only_when_every_condition_holds() {
+        assert_eq!(
+            j(true, false, false, Low, High, Some("x"), true),
+            Decision::Auto
+        );
+        assert_eq!(
+            j(true, false, false, Medium, High, Some("x"), true),
+            Decision::Auto
+        );
+        assert_ne!(
+            j(false, false, false, Low, High, Some("x"), true),
+            Decision::Auto
+        );
+        assert_ne!(
+            j(true, true, false, Low, High, Some("x"), true),
+            Decision::Auto
+        );
+        assert_ne!(
+            j(true, false, true, Low, High, Some("x"), true),
+            Decision::Auto
+        );
+        assert_ne!(
+            j(true, false, false, High, High, Some("x"), true),
+            Decision::Auto
+        );
+        assert_ne!(
+            j(true, false, false, Low, Medium, Some("x"), true),
+            Decision::Auto
+        );
+        assert_ne!(
+            j(true, false, false, Low, Low, Some("x"), true),
+            Decision::Auto
+        );
+        assert_ne!(j(true, false, false, Low, High, None, true), Decision::Auto);
+        assert_ne!(
+            j(true, false, false, Low, High, Some("  "), true),
+            Decision::Auto
+        );
+        assert_ne!(
+            j(true, false, false, Low, High, Some("x"), false),
+            Decision::Auto
+        );
+    }
+
+    #[test]
+    fn note_carries_question_choice_and_basis() {
+        assert_eq!(
+            judgment_note("Q?", "A", " why "),
+            "question: Q? | chosen: A | basis: why"
+        );
     }
 }

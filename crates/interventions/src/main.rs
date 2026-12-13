@@ -3,12 +3,12 @@ mod hook;
 mod report;
 mod store;
 
-const MANUAL_KINDS: [&str; 8] = ["H1", "H2", "H3", "H4", "H5", "H6", "H7", "O"];
+const MANUAL_KINDS: [&str; 9] = ["H1", "H2", "H3", "H4", "H5", "H6", "H7", "O", "D"];
 
 fn usage() -> i32 {
     eprintln!(
         "usage: interventions hook <post-tool-use|user-prompt-submit>\n\
-         \x20      interventions record --kind <H1..H7|O> --note <text> [--ref <id>] [--project <key>]\n\
+         \x20      interventions record --kind <H1..H7|O|D> --note <text> [--ref <id>] [--project <key>]\n\
          \x20      interventions report [--since <N>d] [--project <key>] [--json]"
     );
     64
@@ -33,7 +33,13 @@ fn record_cmd(args: &[String]) -> i32 {
         return usage();
     };
     if !MANUAL_KINDS.contains(&kind.as_str()) {
-        eprintln!("interventions: invalid kind {kind:?} (expected H1..H7 or O)");
+        eprintln!("interventions: invalid kind {kind:?} (expected H1..H7, O or D)");
+        return 64;
+    }
+    // D = an AI judgment (untestable but reversible; CLAUDE.md §2). A D row without a
+    // note records nothing reviewable, so it is refused rather than written.
+    if kind == "D" && note.trim().is_empty() {
+        eprintln!("interventions: kind D requires a non-empty --note");
         return 64;
     }
     let project = flag(args, "--project").unwrap_or_else(cwd_project);

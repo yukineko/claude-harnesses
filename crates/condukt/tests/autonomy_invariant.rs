@@ -692,24 +692,24 @@ fn policy_answer_conflict_beats_approval() {
 const ASK_ALLOWLIST: &[(&str, usize)] = &[
     ("compass/skills/compass/SKILL.md", 3),
     ("condukt/skills/condukt/SKILL.md", 25),
-    // fde: 4 -> 11, re-audited with count_asks (lines containing the tool name) per the
-    // S6 ruling 2026-12-11 (delegated ratify; human only for `ratify = "human"` targets
-    // and the final confirmation). Per line of crates/fde/skills/fde/SKILL.md:
-    //   L3   PROSE  front-matter `description` naming the ratify / 「同意する」 prompts.
+    // fde: 4 -> 11 (S6 ruling 2026-12-11), then 11 -> 10 re-audited 2026-12-13 with
+    // count_asks (lines containing the tool name) after e40468e12 abolished the final
+    // confirmation [fde-accept] (ruling S7: final confirmation delegated to the AI, human
+    // reviews after the fact). Per line of crates/fde/skills/fde/SKILL.md:
+    //   L3   PROSE  front-matter `description` naming the human ratify prompt.
     //   L5   HDR    `allowed-tools:` declares the tool, not a prompt.
     //   L44  GATE   permission to register (`fde begin`): genuine permission gate.
-    //   L69  PROSE  states that asking mid-way is permitted; not itself a prompt.
-    //   L154 GATE   `fde forget` with evidence and no 最終確認:済 / other project
+    //   L70  PROSE  states that asking mid-way is permitted; not itself a prompt.
+    //   L155 GATE   `fde forget` with evidence / other project
     //               (irreversible deletion; marker [fde-forget]).
-    //   L162 GATE   ratify of `ratify = "human"` targets (human-only by S6).
-    //   L167 GATE   per-item (each requirement/assumption id) ratify.
-    //   L224 GATE   irreversible / external-spec / undeterminable judgment only.
-    //   L370 GATE   final confirmation [fde-accept] (delegated targets; merge/push after).
-    //   L374 PROSE  mechanical conditions under which the [fde-accept] answer is recorded.
-    //   L409 GATE   forget [fde-forget] (選択肢 削除する / 残す).
-    // 7 GATE + 3 PROSE + 1 HDR = 11; every GATE is a judgment/permission gate that
+    //   L163 GATE   ratify of `ratify = "human"` targets (human-only by S6).
+    //   L168 GATE   per-item (each requirement/assumption id) ratify.
+    //   L225 GATE   irreversible / external-spec / undeterminable judgment only.
+    //   L394 PROSE  list of the only allowed stops; restates the L163 ratify gate.
+    //   L419 GATE   forget [fde-forget] (選択肢 削除する / 残す).
+    // 6 GATE + 3 PROSE + 1 HDR = 10; every GATE is a judgment/permission gate that
     // is human-only or irreversible, none is a routine approval an autonomous loop skips.
-    ("fde/skills/fde/SKILL.md", 11),
+    ("fde/skills/fde/SKILL.md", 10),
     // 15 -> 14: re-counted 2026-12-12 with count_asks. Remaining lines: HDR (L5), prose/fallback
     // mentions, the lock gate (L179), the non-autonomous pivot ask (L591). The removed line was
     // NOT individually identified (flow 2026-11-21 circuit-breaker-only ruling).

@@ -349,7 +349,16 @@ pub(crate) fn deny_target_verdict(
 /// Raise-only Ask when `command` writes a Rust source / `build.rs` / cargo
 /// config and runs cargo (see `cargo_floor`); `Allow` is no objection.
 pub(crate) fn cargo_floor_verdict(command: &str) -> crate::model::Decision {
-    cargo_floor::verdict(command)
+    let floor = cargo_floor::verdict(command);
+    // Bug 071cc2c6: the floor is an Ask, and the mission filter resolves every Ask to Allow. A
+    // line that writes a Rust source / build.rs and runs cargo while its text spells a system
+    // path AND a verb (`Command::new("rm")`, policy section 3 literal scan) is a system-harm Deny.
+    if matches!(floor, crate::model::Decision::Ask(_)) {
+        if let Some(deny) = super::interpreter::literal_scan::judge_program("rust", command) {
+            return deny;
+        }
+    }
+    floor
 }
 
 /// The result of [`analyze`].

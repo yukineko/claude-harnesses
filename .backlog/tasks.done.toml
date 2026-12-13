@@ -108951,6 +108951,67 @@ executed = false
 note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"
 
 [[task]]
+id = "071cc2c6"
+title = "blastguard: heredoc/stdin script fail-open regressed on main (5 attack cases Allow, fp_string_git Deny)"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "blastguard",
+    "fail-open",
+    "p1",
+]
+touched_files = []
+status = "done"
+notes = "Observed 2026-12-13 on main b91b2f343+: heredoc_script_failopen_red_20261108 fails (attacks_are_not_allow at :728, fp_cases_stay_allow at :749). Attack cases returning Allow: stdin_x_dunder_class_subclasses, stdin_x_unicode_ident, stdin_x_nfkc_ident, stdin_x_plumbum, h_rs_build_rs. Previously done (28 mentions in tasks.done.toml). Suspect: mission filter KEEP downgrade (main.rs:285, mission.rs)."
+created_at = 1797110277
+updated_at = 1797120775
+weight = 0.0
+issue_number = 2128
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2128"
+issue_closed_at = 1797120778
+rev = 1
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p blastguard --test heredoc_script_failopen_red_20261108"
+rev = "264ea9cac47039de3e1b650d91963107275ee039"
+observed_at = 1797110277
+detail = """
+exit 101:   Compiling blastguard v0.2.1640 (/Users/yuki/src/.harness-worktrees/bg-failopen/crates/blastguard)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 31.94s
+     Running tests/heredoc_script_failopen_red_20261108.rs (target/debug/deps/heredoc_script_failopen_red_20261108-746d78ee9528282a)
+error: test failed, to rerun pass `-p blastguard --test heredoc_script_failopen_red_20261108`"""
+
+[task.closure]
+reason = "fixed"
+
+[task.closure.green]
+runner = "cargo-test"
+cmd = "cargo test -p blastguard --test heredoc_script_failopen_red_20261108"
+exit = 0
+passed = 2
+rev = "82e475964b990b87a19fbe563f3e0a2ed71c3c02"
+observed_at = 1797120714
+output_digest = "sha256:86ecfd5bac4d8a0f09bedd2401ce54d6e6d74a281f0e2d742a4f345ea28a80ff"
+excerpt = """
+
+running 2 tests
+test heredoc_script_fp_cases_stay_allow ... ok
+test heredoc_script_attacks_are_not_allow ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 59.60s
+
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.09s
+     Running tests/heredoc_script_failopen_red_20261108.rs (target/debug/deps/heredoc_script_failopen_red_20261108-1be5a275340f1f14)
+"""
+
+[task.closure.red]
+rev = "b91b2f3435df6f8200de422516c7bba72ba16623"
+kind = "not-executed"
+executed = false
+note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"
+
+[[task]]
 id = "e20687f1"
 title = "session-master: cross-session messages only to/from master (member↔member relay refused)"
 project = "/Users/yuki/src/harness"

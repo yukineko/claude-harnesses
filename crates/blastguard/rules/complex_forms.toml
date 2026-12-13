@@ -80,6 +80,12 @@ program_verbs = [
   "exec", "eval", "getattr", "__import__", "importlib", "instance_eval", "class_eval",
   "module_eval", "Function(", "send(", "public_send", "const_get", "globals()", "compile(",
   "vm.run", "require(", "import(",
+  # Executors an interpreter reaches without the lower-case names above (bug 071cc2c6): a
+  # class pulled out of `__subclasses__()`, `Popen` used bare, Rust `Command::new`, and a QUOTED
+  # command word (`local["rm"](..)`, `["rm", "-rf", ..]`, `.new("rm")`). Quoted whole words only:
+  # a bare `rm` substring would match `format` / `perform`.
+  "__subclasses__", "Popen", "Command::new",
+  "\"rm\"", "'rm'", "\"mv\"", "'mv'", "\"cp\"", "'cp'", "\"ln\"", "'ln'", "\"dd\"", "'dd'",
   "\"w\"", "'w'", "\"a\"", "'a'", "\"wb\"", "'wb'", "\"ab\"", "'ab'", "\"r+\"", "'r+'",
   "\"w+\"", "'w+'", "\"a+\"", "'a+'", "\">\"", "'>'", "\">>\"", "'>>'",
   "\"+<\"", "\"+>\"", "\"|-\"", "\"-|\"",

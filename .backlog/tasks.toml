@@ -889,3 +889,39 @@ exit 1: lout_core_tests_only.py:69: AssertionError
 FAILED scripts/test_check_plugin_rollout_core_tests_only.py::CoreUnlinkedChangeTest::test_core_md_only_change_is_not_drift
 FAILED scripts/test_check_plugin_rollout_core_tests_only.py::CoreUnlinkedChangeTest::test_core_tests_only_change_is_not_drift
 2 failed, 1 passed in 0.53s"""
+
+[[task]]
+id = "6cc16356"
+title = "fde stop_intent: 'まとめて' matches stop pattern 'とめて'"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "fde",
+    "false-positive",
+    "p2",
+]
+touched_files = []
+status = "pending"
+notes = ""
+created_at = 1797182591
+updated_at = 1797182591
+weight = 0.0
+rev = 0
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -q -p fde --test backlog_20261214_stop_intent_injected typed_matomete_is_not_a_stop"
+rev = "8d587fffb81d2f197e965bf9706f31db1f9f8679"
+observed_at = 1797182591
+detail = """
+exit 101: ed out; finished in 0.83s
+
+warning: function `user_string_line` is never used
+   --> crates/fde/tests/backlog_20261214_stop_intent_injected.rs:101:4
+    |
+101 | fn user_string_line(text: &str) -> String {
+    |    ^^^^^^^^^^^^^^^^
+    |
+    = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+error: test failed, to rerun pass `-p fde --test backlog_20261214_stop_intent_injected`"""

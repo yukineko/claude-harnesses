@@ -16,7 +16,7 @@
 //! exclusion rows are a judgement, not an observation.
 //!
 //! Not covered (stated): allow/deny/block behaviour of every in-scope gate
-//! (only modelguard, blastguard, reviewgate and autoflow prompt-submit are
+//! (only modelguard, blastguard and reviewgate are
 //! driven; the rest of the table is covered by the registration check only).
 
 mod dodc3_common;
@@ -333,48 +333,6 @@ fn assert_one_verdict(lines: &[serde_json::Value], name: &str, outcome: &str) {
     assert_eq!(v[0]["name"], name, "{lines:?}");
     let n = v[0]["name"].as_str().unwrap();
     assert!(tok.is_match(n) && n != "invalid-name", "name {n:?} invalid");
-}
-
-#[test]
-fn autoflow_prompt_submit_blocks_flow_outside_bypass_and_allows_plain_prompt_as_kind_gate() {
-    let exe = bin("autoflow", "autoflow");
-    for (prompt, outcome) in [("/flow", "block"), ("hello there", "allow")] {
-        let sb = sandbox("r3af");
-        let repo = mk_repo(sb.path(), "proj");
-        let payload = serde_json::json!({
-            "session_id": "dodc3-af",
-            "cwd": repo,
-            "hook_event_name": "UserPromptSubmit",
-            "permission_mode": "default",
-            "prompt": prompt,
-        })
-        .to_string();
-        let r = run_in(
-            sb.path(),
-            &exe,
-            &["prompt-submit"],
-            &repo,
-            &payload,
-            Some("dodc3-af"),
-            &[],
-        );
-        if outcome == "block" {
-            assert!(
-                r.stdout().contains("\"block\""),
-                "control: must block: {}",
-                r.stdout()
-            );
-        }
-        let lines = read_usage(&sb.path().join("usage"));
-        let v: Vec<_> = lines.iter().filter(|l| is_verdict(l)).collect();
-        assert_eq!(v.len(), 1, "{prompt}: exactly one verdict line: {lines:?}");
-        assert_eq!(v[0]["outcome"], outcome, "{lines:?}");
-        assert_eq!(
-            v[0]["kind"], "gate",
-            "N3: autoflow prompt-submit is kind=gate: {lines:?}"
-        );
-        assert_ne!(v[0]["name"], "invalid-name");
-    }
 }
 
 #[test]

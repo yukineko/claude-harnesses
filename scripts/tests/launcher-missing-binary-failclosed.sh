@@ -47,8 +47,6 @@ pass() { echo "  ok:   $*"; passes=$((passes + 1)); }
 # Each reason is repeated verbatim in the launcher that implements it.
 exempt_reason() {
   case "$1" in
-    "autoflow|PreCompact|pre-compact"|"autoflow|UserPromptSubmit|prompt-submit")
-      echo "writer/reader of the resume marker are the same missing binary; nothing downstream reads its absence" ;;
     "condukt|Stop|state record-run --all --stop-hook")
       echo "state gate / check-oracle / reconcile treat an unrecorded task as INCOMPLETE (fails closed downstream)" ;;
     "ctxrot|UserPromptSubmit|guard"|"ctxrot|PreCompact|rescue"|"ctxrot|SessionStart|restore"|"ctxrot|PreToolUse|handoff"|"ctxrot|PostToolUse|handoff-record")

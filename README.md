@@ -24,7 +24,7 @@ Cargo ワークスペース・モノレポ。`yukineko` の Claude Code ハー�
 
 | プラグイン | 説明 |
 |---|---|
-| autoflow | Stop フックで `/record` と `/condukt` を自動ループするセッション終了オートフローゲート |
+| ~~autoflow~~ | stage 3 piece 15 で削除。Stop の P-condukt・delegation audit・prompt-submit・pre-compact は fde に移った |
 | backlog | SessionStart フックで未完了タスクを通知するクロスプロジェクト・タスクキュー |
 | beacon | Stop/Notification フックでデスクトップ・Slack 通知を送る |
 | blastguard | PreToolUse フックで Bash/ファイル操作中の破壊的操作（再帰 rm・git reset --hard〈clean と probe で確認できた linked worktree での `HEAD` 指定は除く〉・全消し上書き等）を deny する。リポの設定ファイルは除外 |

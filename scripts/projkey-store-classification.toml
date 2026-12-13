@@ -39,57 +39,7 @@
 # ARE the defect; migrating them is backlog 43393ce2, deliberately not done here
 # (re-keying relocates stores that already exist on disk and orphans them).
 
-# ── autoflow ───────────────────────────────────────────────────────────────
-
-[[consumer]]
-file = "crates/autoflow/src/backlog.rs"
-symbol = "repo_root"
-count = 1
-scope = "shared"
-kind = "store-key"
-evidence = "repo_project_path() canonicalises repo_root(cwd) into the string used as backlog's `--project` filter. Tasks are filed against one project identity; from a linked worktree this yields the worktree path. Its one production caller is lock.rs (`backlog lock status --project`), and backlog normalises that path to the main worktree before keying the driver registry (lock.rs project_slug via canonicalize_project), so main and every linked worktree read the same driver set. Pinned by crates/backlog/tests/driver_liveness_across_worktrees.rs (fault-injected RED observed when the normalisation is removed; a never-registered repo still reads `none`)."
-
-[[consumer]]
-file = "crates/autoflow/src/condukt.rs"
-symbol = "project_key"
-count = 5
-scope = "shared"
-kind = "mixed"
-evidence = "2 production calls, both in project_dirs() (used by has_completed_tasks_for_run and load_latest), key `~/.condukt/state/<key>/` — condukt's run state, which must be the same directory the condukt binary wrote: the canonical key of main_worktree_root(cwd), then the legacy per-checkout key of repo_root(cwd) read after it (backlog 1eae7cb9); 3 are unit-test calls (two asserting this crate's key equals harness_core's, one test fixture). Restrictive reading of the set: shared."
-
-[[consumer]]
-file = "crates/autoflow/src/condukt.rs"
-symbol = "repo_root"
-count = 2
-scope = "shared"
-kind = "mixed"
-evidence = "1 production call in project_dirs(): the LEGACY per-checkout run-state key, read only after the canonical main_worktree_root key (store-key, per-checkout by purpose: it finds pre-43393ce2 runs); 1 in a test fixture. Count went 3 to 2 when a8c09c5e (1eae7cb9) moved the canonical key to main_worktree_root. Restrictive reading of the set: shared."
-
-[[consumer]]
-file = "crates/autoflow/src/condukt.rs"
-symbol = "main_worktree_root"
-count = 1
-scope = "shared"
-kind = "store-key"
-evidence = "project_dirs(): the canonical condukt run-state dir `~/.condukt/state/<project_key(main_worktree_root(cwd))>`, the same key condukt's project_root() uses, so it is one per project from every linked worktree. Undetermined is returned as Determination::Undetermined, never a fallback to the per-checkout key."
-
-[[consumer]]
-file = "crates/autoflow/src/delegation_audit.rs"
-symbol = "project_key"
-count = 4
-scope = "shared"
-kind = "test"
-evidence = "Four test fixtures compute project_key(repo_root(&repo)) to place a run-state file where the code under test will look for it. They mirror the production key derivation, so they inherit its shared-identity contract."
-
-[[consumer]]
-file = "crates/autoflow/src/delegation_audit.rs"
-symbol = "repo_root"
-count = 4
-scope = "shared"
-kind = "test"
-evidence = "The inner half of the same four fixture expressions."
-
-# ── fde (P-condukt, a copy of autoflow's Stop path; stage 3 piece 5) ───────
+# ── fde (P-condukt; stage 3 piece 5) ───────
 
 [[consumer]]
 file = "crates/fde/src/p_condukt/backlog.rs"

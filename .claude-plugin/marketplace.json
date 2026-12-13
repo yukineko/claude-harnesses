@@ -750,31 +750,6 @@
       }
     },
     {
-      "name": "autoflow",
-      "description": "Session-end auto-flow gate for Claude Code: a Stop hook that keeps looping /condukt while the in-flight run still has pending tasks.",
-      "version": "0.1.52",
-      "category": "orchestration",
-      "keywords": [
-        "hooks",
-        "session",
-        "record",
-        "condukt",
-        "automation",
-        "rust"
-      ],
-      "license": "MIT",
-      "homepage": "https://github.com/yukineko/claude-harnesses/tree/main/crates/autoflow",
-      "author": {
-        "name": "yukineko"
-      },
-      "source": {
-        "source": "git-subdir",
-        "url": "https://github.com/yukineko/claude-harnesses.git",
-        "path": "crates/autoflow",
-        "ref": "main"
-      }
-    },
-    {
       "name": "hypothesis",
       "description": "PDO hypothesis lifecycle management for Claude Code: create, validate and track the falsifiable bets behind a compass goal, so shipping is not mistaken for validating.",
       "version": "0.1.24",
@@ -982,7 +957,7 @@
     {
       "name": "fde",
       "description": "Forward Deployed Engineer harness: resolves a target repo, keeps a ratified spec per target outside it, denies edits to unratified registered targets, and records a red/green evidence ledger. Implemented: resolve, begin, ratify, status, gate, evidence red/green/pass/verify and report.",
-      "version": "0.1.194",
+      "version": "0.1.195",
       "category": "quality",
       "keywords": [
         "hooks",

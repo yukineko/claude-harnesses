@@ -20,7 +20,6 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parent.parent
 
 SITES = [
-    ("crates/autoflow/src/backlog.rs", "backlog"),
     ("crates/backlog/src/store.rs", "condukt"),
     ("crates/condukt/src/claim.rs", "backlog"),
     ("crates/ctxrot/src/hooks/guard.rs", "overwatch"),

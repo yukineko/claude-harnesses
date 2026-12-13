@@ -788,3 +788,29 @@ exit 101: ing fde v0.1.157 (/Users/yuki/src/.harness-worktrees/fde-p2/crates/fde
     Finished `test` profile [unoptimized + debuginfo] target(s) in 2.41s
      Running tests/backlog_20261213_pushgrant_gate_harmless_mention.rs (target/debug/deps/backlog_20261213_pushgrant_gate_harmless_mention-28831f7b6ebb4a48)
 error: test failed, to rerun pass `-p fde --test backlog_20261213_pushgrant_gate_harmless_mention`"""
+
+[[task]]
+id = "061e0565"
+title = "session-master drain ignores requested rollout flags (--canary), queued rollouts always fail on gate drift"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = ["p1"]
+touched_files = []
+status = "pending"
+notes = "drain.rs:46 DEFAULT_ROLLOUT runs the bare script and ignores the item's command; q13 and q14 (--canary) both failed with 'refusing to roll out gate crate(s) without a canary'. Contract: honour --plugin/--canary/--dry-run; no flags -> add --canary; unknown flag or non-rollout command fails the item. RED observed: 4 of 5 fail, control passes. Note: existing sm4_three_rollouts_run_once requests '--all', which the contract makes a failure; the implementer must update that test."
+created_at = 1797136574
+updated_at = 1797136574
+weight = 0.0
+rev = 0
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p session-master --test backlog_20261213_sm_drain_rollout_args"
+rev = "55272a0cd0cfb1ad6b9dd607b4517c1665e2b5b9"
+observed_at = 1797136574
+detail = """
+exit 101: ult: FAILED. 1 passed; 4 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.50s
+
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.07s
+     Running tests/backlog_20261213_sm_drain_rollout_args.rs (target/debug/deps/backlog_20261213_sm_drain_rollout_args-846ffc40d8b4c6f1)
+error: test failed, to rerun pass `-p session-master --test backlog_20261213_sm_drain_rollout_args`"""

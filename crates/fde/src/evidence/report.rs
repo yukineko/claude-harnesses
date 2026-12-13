@@ -237,6 +237,18 @@ pub fn report_with(
     match read_ledger_judging(&ledger_path(target, state_dir)) {
         Determination::Known((l, _)) => {
             out.push_str(&confinement_section(&l.records, env_section.is_empty()));
+            // Piece 11: a counted GREEN that tdd's oracle confirmed names its task.
+            for ((id, _), recs) in ev.states.iter().zip(ev.records.iter()) {
+                for at in recs {
+                    if let Some(t) = l.records.get(at.index).and_then(|r| r.tdd_task.as_deref()) {
+                        out.push_str(&format!(
+                            "\ntdd: {t} ({id}, {} #{})",
+                            at.kind.label(),
+                            at.index
+                        ));
+                    }
+                }
+            }
             // D-6: a counted record without an author cannot be checked for
             // "GREEN author != RED author"; say so per requirement.
             for ((id, _), recs) in ev.states.iter().zip(ev.records.iter()) {

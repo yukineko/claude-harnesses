@@ -325,6 +325,9 @@ struct RecordArgs {
     /// Who observed this (optional; a GREEN must differ from the RED author).
     #[arg(long)]
     author: Option<String>,
+    /// tdd task: on `green`, `tdd oracle --task TASK` must exit 0 before the GREEN is recorded.
+    #[arg(long = "tdd-task")]
+    tdd_task: Option<String>,
     /// Target path (default: the git top-level of the cwd; relative paths resolve against the cwd).
     target: Option<PathBuf>,
 }
@@ -898,6 +901,7 @@ fn record(kind: evidence::Kind, a: RecordArgs) -> i32 {
             t,
             state,
             a.author.as_deref(),
+            a.tdd_task.as_deref(),
         ))
     })
 }

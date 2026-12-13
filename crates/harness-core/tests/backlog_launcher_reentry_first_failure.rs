@@ -35,7 +35,6 @@ const STOP_GATES: &[(&str, &str)] = &[
     ("propguard", "check"),
     ("tdd", "gate"),
     ("budgetguard", "gate"),
-    ("autoflow", "stop"),
 ];
 
 fn launcher_src(gate: &str) -> PathBuf {

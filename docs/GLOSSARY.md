@@ -49,7 +49,7 @@
 | クレート | 分類 | 一言 |
 |---|---|---|
 | answerlang | always-on | 回答・結論をユーザーの言語で出させる。SessionStart/UserPromptSubmit で対象言語を注入し、Stop で最終回答の文字体系比率が閾値未満ならブロック（再入は有界）、`AskUserQuestion` の PreToolUse で質問文・選択肢も同様に判定し deny |
-| autoflow | always-on | Stop で `/record`→`/condukt` を回すセッション終了オートフローゲート |
+| ~~autoflow~~ | — | 削除済み（stage 3 piece 15）。機能は fde（`fde stop-gate` / `prompt-submit` / `pre-compact`）へ移った |
 | backlog | manual | クロスプロジェクト・タスクキュー（`/backlog` skill + SessionStart 通知 + binary） |
 | beacon | always-on | ターン完了・入力待ちをデスクトップ/Slack/webhook 通知する |
 | benchkit | manual | ベンチ回帰＋SWE-bench ランナー。auto-gate 通過変更を無作為抽出し厳格監査へ回す事後サンプリング較正ループ（auditsample）を含む |

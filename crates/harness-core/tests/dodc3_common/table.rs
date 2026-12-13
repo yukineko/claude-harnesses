@@ -16,8 +16,6 @@ pub const IN_SCOPE_A: &[Entry] = &[
     ("answerlang", "answerlang", "ask"),
     ("answerlang", "answerlang", "stop"),
     ("askroute", "askroute", "stop"),
-    ("autoflow", "autoflow", "prompt-submit"),
-    ("autoflow", "autoflow", "stop"),
     ("blastguard", "blastguard", ""),
     ("budgetguard", "budgetguard", "gate"),
     ("condukt", "condukt", "editgate"),
@@ -54,7 +52,6 @@ pub const EXCLUDE_REASON: &str =
 pub const EXCLUDED: &[Entry] = &[
     ("answerlang", "answerlang", "prompt"),
     ("answerlang", "answerlang", "session-start"),
-    ("autoflow", "autoflow", "pre-compact"),
     ("backlog", "backlog", "session-start"),
     ("beacon", "beacon", "notify"),
     ("blastguard", "blastguard", "record-approval"),

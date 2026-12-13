@@ -3,7 +3,7 @@
 Every test pins what is OBSERVED today about a prose claim in
 crates/flow/{README.md,README.ja.md,skills/flow/SKILL.md}. Commands are
 extracted from SKILL.md fenced blocks (so prose drift breaks the test) and run
-against real binaries (condukt, fugu-router, autoflow, hypothesis) with a
+against real binaries (condukt, fugu-router, fde, hypothesis) with a
 throw-away HOME; the real ~/.claude and $HOME are never touched.
 
 Redirect the prose for RED checks with FLOW_SKILL_MD / FLOW_README_MD /
@@ -267,12 +267,12 @@ class T(unittest.TestCase):
         self.assertEqual(hits, [("flow/hooks/hooks.json", "Stop", "${CLAUDE_PLUGIN_ROOT}/bin/flow stop-gate")],
                          "only flow's own Stop hook may run the `flow` binary")
 
-    def test_claim_no_propose_autoflow_has_no_sessionstart_and_no_proposal_strings(self):
-        hj = json.loads((ROOT / "crates" / "autoflow" / "hooks" / "hooks.json").read_text())
+    def test_claim_no_propose_fde_has_no_sessionstart_and_no_proposal_strings(self):
+        hj = json.loads((ROOT / "crates" / "fde" / "hooks" / "hooks.json").read_text())
         self.assertNotIn("SessionStart", hj["hooks"])
-        r = subprocess.run([str(binpath("autoflow")), "session-start"], input="{}", capture_output=True,
+        r = subprocess.run([str(binpath("fde")), "session-start"], input="{}", capture_output=True,
                            text=True, env={"PATH": os.environ["PATH"], "HOME": str(self.sb.home)})
-        self.assertNotEqual(r.returncode, 0, "autoflow must have no session-start subcommand")
+        self.assertNotEqual(r.returncode, 0, "fde must have no session-start subcommand")
         # no NON-comment source line in any crate carries the retired proposal text
         bad = []
         for f in (ROOT / "crates").glob("*/src/**/*.rs"):
@@ -284,7 +284,7 @@ class T(unittest.TestCase):
                     bad.append(f"{f.relative_to(ROOT)}:{i}")
         self.assertEqual(bad, [])
 
-    def test_claim_no_propose_autoflow_stop_output_never_proposes_flow(self):
+    def test_claim_no_propose_fde_stop_output_never_proposes_flow(self):
         sb = self.sb
         bindir_stub = sb.tmp / "stub"
         bindir_stub.mkdir()
@@ -306,14 +306,14 @@ class T(unittest.TestCase):
         payload = {"hook_event_name": "Stop", "session_id": sess, "cwd": str(sb.repo), "transcript_path": ""}
         outs = []
         for _ in range(3):
-            r = sb.run([binpath("autoflow"), "stop"], env=env, input=json.dumps(payload))
+            r = sb.run([binpath("fde"), "stop-gate"], env=env, input=json.dumps(payload))
             outs.append(r.stdout + r.stderr)
-        self.assertTrue(any("/session-insights:record" in o for o in outs), outs)
+        # fde's stop-gate has no /record arm (only P-condukt + delegation audit were ported)
         self.assertTrue(any("/condukt" in o for o in outs), outs)
         for o in outs:
             for token in ("/flow", "で開始しますか", "/backlog を実行", "AskUserQuestion"):
                 self.assertNotIn(token, o)
-        r = sb.run([binpath("autoflow"), "prompt-submit"], env=env,
+        r = sb.run([binpath("fde"), "prompt-submit"], env=env,
                    input=json.dumps({"hook_event_name": "UserPromptSubmit", "session_id": sess}))
         self.assertNotIn("/flow", r.stdout + r.stderr)
 

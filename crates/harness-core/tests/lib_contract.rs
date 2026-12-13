@@ -95,7 +95,6 @@ fn claim_prohib_run_guarded() {
         ("propguard", "Command::Check =>", "check_command"),
         ("tdd", "Command::Gate =>", "gate_command"),
         ("budgetguard", "Command::Gate =>", "gate_command"),
-        ("autoflow", "Command::Stop =>", "stop_command"),
     ];
     for (krate, arm, entry) in stops {
         let path = crate_dir().join("..").join(krate).join("src/main.rs");

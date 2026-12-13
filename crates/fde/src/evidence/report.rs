@@ -18,6 +18,23 @@ pub struct Report {
     pub text: String,
     /// Whether the report shows the target done (see the type docs).
     pub verdict: Verdict,
+    /// Set when the report halts on an undetermined requirement of a
+    /// ratified DELEGATED target (spec fde-delegate-all R8, ruling F20a):
+    /// the facts the `stopped` review entry records. `None` otherwise.
+    pub stopped: Option<Stopped>,
+}
+
+/// What the `stopped` review entry needs from a halted delegated report.
+#[derive(Debug, Clone)]
+pub struct Stopped {
+    /// Spec fingerprint.
+    pub fingerprint: String,
+    /// Ratification epoch (the ratified HEAD; see `postreview::epoch_of`).
+    pub epoch: String,
+    /// The delegation record.
+    pub delegated: Box<crate::delegate::Delegation>,
+    /// `(requirement id, verbatim reason)` of every undetermined requirement.
+    pub undetermined: Vec<(String, String)>,
 }
 
 /// The line a complete delegated target's report prints (fde-delegate-all R7).
@@ -62,7 +79,11 @@ pub fn report_with(
             "report: not done: target {} is unratified ({reason})",
             target.root.display()
         ));
-        return Determination::known(Report { text, verdict });
+        return Determination::known(Report {
+            text,
+            verdict,
+            stopped: None,
+        });
     }
     let (spec, ev) = match evaluated(target, state_dir) {
         Determination::Known(x) => x,
@@ -240,7 +261,33 @@ pub fn report_with(
     if spec.delegated.is_some() && matches!(verdict, Verdict::Clean(_)) {
         out.push_str(&format!("\n{POST_REVIEW_LINE}"));
     }
-    Determination::known(Report { text: out, verdict })
+    let undetermined: Vec<(String, String)> = ev
+        .states
+        .iter()
+        .filter_map(|(id, st)| match st {
+            ReqState::Undetermined { why } => Some((id.clone(), why.clone())),
+            _ => None,
+        })
+        .collect();
+    // A legacy ratification (no recorded HEAD) has no epoch: no stopped entry
+    // (and its report is undetermined above anyway).
+    let stopped = match (
+        &spec.delegated,
+        crate::postreview::epoch_of(&spec.provenance),
+    ) {
+        (Some(d), Ok(epoch)) if !undetermined.is_empty() => Some(Stopped {
+            fingerprint: spec.fingerprint.clone(),
+            epoch,
+            delegated: d.clone(),
+            undetermined,
+        }),
+        _ => None,
+    };
+    Determination::known(Report {
+        text: out,
+        verdict,
+        stopped,
+    })
 }
 
 /// The `confinement` section of `fde report` (N5): counts of `outside` /

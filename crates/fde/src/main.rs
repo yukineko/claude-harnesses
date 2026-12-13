@@ -612,14 +612,28 @@ fn run(cmd: Cmd) -> i32 {
                     // failed write is undetermined whatever the verdict.
                     Determination::Known(r) => {
                         // fde-delegate-all R8: the first report exit 0 records
-                        // the completion review entry. A failure is told on
-                        // stderr and retried at the next trigger; deliver and
-                        // push-grant refuse (exit 2) on it, report does not.
+                        // the completion review entry. Ruling F22: a failed
+                        // recording is undeterminable, so the report exits 2
+                        // (the text is still printed first); the next trigger
+                        // retries. Ruling F20a: a halt on an undetermined
+                        // requirement of a delegated target records one
+                        // `stopped` entry per fingerprint + epoch; the exit
+                        // code stays non-zero either way.
+                        let mut record_failed = false;
                         if matches!(r.verdict, Verdict::Clean(_)) {
                             if let Err(why) = postreview::ensure_recorded(t, state) {
+                                record_failed = true;
                                 let _ = writeln!(
                                     std::io::stderr(),
                                     "fde report: the completion review entry is NOT recorded: {why}"
+                                );
+                            }
+                        } else if let Some(s) = &r.stopped {
+                            if let Err(why) = postreview::ensure_stopped_recorded(t, state, s) {
+                                record_failed = true;
+                                let _ = writeln!(
+                                    std::io::stderr(),
+                                    "fde report: the stopped review entry is NOT recorded: {why}"
                                 );
                             }
                         }
@@ -628,6 +642,7 @@ fn run(cmd: Cmd) -> i32 {
                             r.text.trim_end_matches('\n'),
                             owner::report_line(state, &t.state_key)
                         )) {
+                            0 if record_failed => EXIT_UNDETERMINED,
                             0 => verdict_exit(r.verdict),
                             failed => failed,
                         }

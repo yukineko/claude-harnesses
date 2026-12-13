@@ -218,6 +218,11 @@ exit 2、stderr の先頭が `fde: env-not-ready:`。これは spec/実装の失
    確認させること: 決定文書との食い違い・仮定の妥当性と可逆性・完了判定(テスト)が要件を本当に検査しているか・
    抜けている要件・外部仕様への依存。**指摘は逐語の根拠つき**。**辿れなかった指摘は REFUTED ではなく UNVERIFIED**
    (「経路が見つからない」は「経路が無い」ではない)。反証(REFUTED)も同じ水準の逐語引用と経路の追跡で示す。
+   **この検証者は `subagent_type: "condukt:condukt-verifier"` で起動する**(2026-12-14 ユーザー裁定。onepass の裁定
+   `docs/rulings.md:67` は変更しない。この型は onepass の対象外で、modelguard も許可する。
+   `crates/onepass/tests/fde_verifier_spawn.rs` と `crates/modelguard/tests/fde_verifier_spawn.rs` が固定している)。
+   web の要件(画面・リンク・ビルド成果物・依存)の GREEN の CMD は `webqa check pages <dir>` / `webqa check security <project-dir>`
+   (exit 0 clean / 1 violation / 2 undetermined)を使う。
 2. **総合判断**: 検証結果から次の 3 つのどれかに決める。
    - **批准**(verdict の `decision = "ratify"`)
    - **修正して再検証**(仮定の追加・spec の修正のあと、1 に戻る。spec を直すと fingerprint が変わるので検証もやり直す)

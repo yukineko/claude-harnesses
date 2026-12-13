@@ -957,7 +957,7 @@
     {
       "name": "fde",
       "description": "Forward Deployed Engineer harness: resolves a target repo, keeps a ratified spec per target outside it, denies edits to unratified registered targets, and records a red/green evidence ledger. Implemented: resolve, begin, ratify, status, gate, evidence red/green/pass/verify and report.",
-      "version": "0.1.205",
+      "version": "0.1.207",
       "category": "quality",
       "keywords": [
         "hooks",
@@ -1029,7 +1029,7 @@
     {
       "name": "onepass",
       "description": "PreToolUse gate on Agent and Task that allows at most one refutation, verification or audit subagent spawn per user prompt, failing closed when state is unreadable.",
-      "version": "0.1.5",
+      "version": "0.1.6",
       "category": "quality",
       "keywords": [
         "hooks",
@@ -1052,7 +1052,7 @@
     {
       "name": "modelguard",
       "description": "PreToolUse gate on Agent and Task that denies Fable/Mythos models on every subagent spawn and requires a Sonnet model for implementer spawns, failing closed on unparseable payloads.",
-      "version": "0.1.7",
+      "version": "0.1.8",
       "category": "quality",
       "keywords": [
         "hooks",
@@ -1098,7 +1098,7 @@
     {
       "name": "webqa",
       "description": "Web QA gate for Claude Code: blocks a Stop until Playwright specs for changed web code pass, and detects test-weakening edits to Playwright specs.",
-      "version": "0.1.9",
+      "version": "0.1.12",
       "category": "quality",
       "keywords": [
         "hooks",

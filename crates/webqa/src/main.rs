@@ -1,4 +1,5 @@
 //! webqa — Web QA gate plugin (Playwright).
+mod check;
 mod config;
 mod gate;
 mod git;
@@ -33,6 +34,29 @@ enum Cmd {
         #[arg(long)]
         diff_file: Option<PathBuf>,
     },
+    /// Completion checks carried over from sitecraft (PLAN invariant 7).
+    /// Exit 0 clean, 1 violation, 2 undetermined.
+    Check {
+        #[command(subcommand)]
+        cmd: CheckCmd,
+    },
+}
+
+#[derive(Subcommand)]
+enum CheckCmd {
+    /// Open every page of a static site directory (served on loopback) or one
+    /// running origin URL in Playwright; report console errors, page errors,
+    /// same-origin asset failures and broken links. Env WEBQA_NODE = node.
+    Pages {
+        /// Static site directory, or an http(s):// origin.
+        target: String,
+    },
+    /// Secrets in `dist`, dangerous HTML sinks in `src/**` + `index.html`,
+    /// and `npm audit` high/critical. Env WEBQA_NPM = npm.
+    Security {
+        /// Project directory.
+        project_dir: PathBuf,
+    },
 }
 
 fn main() {
@@ -41,6 +65,14 @@ fn main() {
         Cmd::Gate => gate_command(),
         Cmd::Trust => trust_command(),
         Cmd::WeakenCheck { diff_file } => weaken::report(&weaken::run(diff_file.as_deref())),
+        Cmd::Check { cmd } => match cmd {
+            CheckCmd::Pages { target } => {
+                check::report("webqa check pages", &check::pages::run(&target))
+            }
+            CheckCmd::Security { project_dir } => {
+                check::report("webqa check security", &check::security::run(&project_dir))
+            }
+        },
     };
     std::process::exit(code);
 }

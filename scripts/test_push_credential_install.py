@@ -93,7 +93,13 @@ class Env:
         return s
 
     def set_global(self, extra):
-        self.glob.write_text("[credential]\n\thelper = cache\n" + extra)
+        """Name kept for the many callers. b8735dfd review F2: the install now
+        lives in the REPO's .git/config (repo-local); global keeps only `cache`."""
+        self.glob.write_text("[credential]\n\thelper = cache\n")
+        cfg = self.repo / ".git" / "config"
+        if not hasattr(self, "_local_base"):
+            self._local_base = cfg.read_text()
+        cfg.write_text(self._local_base + extra)
 
     def check(self, *extra, url=None, repo=None):
         args = [sys.executable, str(SCRIPT), "--check", "--repo", str(repo or self.repo)]

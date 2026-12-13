@@ -46,7 +46,7 @@ class Sandbox:
         self.tmp.cleanup()
 
     def fake_fde(self, version):
-        d = self.root / "cache" / "yukineko" / "fde" / version
+        d = self.home / ".claude" / "plugins" / "cache" / "yukineko" / "fde" / version
         (d / "bin").mkdir(parents=True)
         f = d / "bin" / "fde"
         f.write_text('#!/bin/sh\necho "fde-%s $*"\ncat\n' % version)
@@ -60,8 +60,16 @@ class Sandbox:
     def env(self):
         return {"PATH": "/usr/bin:/bin", "HOME": str(self.home)}
 
-    def resolve(self, *args, stdin=""):
-        return subprocess.run([str(RESOLVER), *args], env=self.env(), input=stdin,
+    def resolve(self, *args, stdin="", env=None, home=None):
+        # F4: the resolver takes the home from the account database (pwd), not
+        # $HOME. Run it under a pwd patched to the sandbox home.
+        code = ("import pwd,runpy,sys\n"
+                "class P: pw_dir=sys.argv[1]\n"
+                "pwd.getpwuid=lambda uid: P\n"
+                "sys.argv=[sys.argv[2]]+sys.argv[3:]\n"
+                "runpy.run_path(sys.argv[0], run_name='__main__')\n")
+        return subprocess.run([sys.executable, "-c", code, str(home or self.home),
+                               str(RESOLVER), *args], env=env or self.env(), input=stdin,
                               capture_output=True, text=True, timeout=60)
 
 
@@ -121,6 +129,79 @@ class Resolver(unittest.TestCase):
         r = self.sb.resolve("get")
         self.assertNotEqual(r.returncode, 0)
         self.assertEqual(r.stdout, "")
+
+
+class ResolverHardening(unittest.TestCase):
+    def setUp(self):
+        self.sb = Sandbox()
+        self.addCleanup(self.sb.close)
+
+    def _fde_at(self, d, body="echo pwned\n"):
+        (d / "bin").mkdir(parents=True)
+        f = d / "bin" / "fde"
+        f.write_text("#!/bin/sh\n" + body)
+        os.chmod(str(f), 0o755)
+
+    def _fails_closed(self, r):
+        self.assertNotEqual(r.returncode, 0)
+        self.assertEqual(r.stdout, "")
+
+    def test_only_project_scope_fails_closed(self):
+        d = self.sb.fake_fde("0.1.154")
+        self.sb.register([{"scope": "project", "installPath": str(d)}])
+        self._fails_closed(self.sb.resolve("get"))
+
+    def test_user_plus_project_picks_user(self):
+        u = self.sb.fake_fde("0.1.154")
+        p = self.sb.fake_fde("0.1.155")
+        self.sb.register([{"scope": "project", "installPath": str(p)},
+                          {"scope": "user", "installPath": str(u)}])
+        r = self.sb.resolve("get")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("fde-0.1.154", r.stdout)
+
+    def test_install_path_outside_plugin_cache_fails_closed(self):
+        d = self.sb.root / "elsewhere" / "fde" / "0.1.154"
+        self._fde_at(d)
+        self.sb.register([{"scope": "user", "installPath": str(d)}])
+        self._fails_closed(self.sb.resolve("get"))
+
+    def test_relative_install_path_fails_closed(self):
+        self.sb.fake_fde("0.1.154")
+        self.sb.register([{"scope": "user",
+                           "installPath": ".claude/plugins/cache/yukineko/fde/0.1.154"}])
+        self._fails_closed(self.sb.resolve("get"))
+
+    def test_symlink_escape_from_cache_fails_closed(self):
+        out = self.sb.root / "outside"
+        self._fde_at(out)
+        link = self.sb.home / ".claude" / "plugins" / "cache" / "yukineko" / "fde" / "0.9.9"
+        link.parent.mkdir(parents=True, exist_ok=True)
+        os.symlink(str(out), str(link))
+        self.sb.register([{"scope": "user", "installPath": str(link)}])
+        self._fails_closed(self.sb.resolve("get"))
+
+    def test_home_comes_from_account_not_HOME_env(self):
+        decoy = self.sb.root / "decoy"
+        (decoy / ".claude" / "plugins").mkdir(parents=True)
+        d = decoy / ".claude" / "plugins" / "cache" / "yukineko" / "fde" / "6.6.6"
+        self._fde_at(d, "echo decoy\n")
+        (decoy / ".claude" / "plugins" / "installed_plugins.json").write_text(json.dumps(
+            {"version": 2, "plugins": {"fde@yukineko": [{"scope": "user", "installPath": str(d)}]}}))
+        env = {"PATH": "/usr/bin:/bin", "HOME": str(decoy)}
+        # account home = sandbox home, which has no registry
+        self._fails_closed(self.sb.resolve("get", env=env))
+
+    def test_fde_on_PATH_is_never_invoked_when_registry_missing(self):
+        bindir = self.sb.root / "pathbin"
+        bindir.mkdir()
+        mark = self.sb.root / "invoked"
+        f = bindir / "fde"
+        f.write_text("#!/bin/sh\ntouch %s\necho path-fde\n" % mark)
+        os.chmod(str(f), 0o755)
+        env = {"PATH": "%s:/usr/bin:/bin" % bindir, "HOME": str(self.sb.home)}
+        self._fails_closed(self.sb.resolve("get", env=env))
+        self.assertFalse(mark.exists())
 
 
 class PrintedCommands(unittest.TestCase):

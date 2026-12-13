@@ -1242,7 +1242,7 @@ dependencies = [
 
 [[package]]
 name = "modelguard"
-version = "0.1.7"
+version = "0.1.8"
 dependencies = [
  "harness-core",
  "serde_json",
@@ -1312,7 +1312,7 @@ checksum = "384b8ab6d37215f3c5301a95a4accb5d64aa607f1fcb26a11b5303878451b4fe"
 
 [[package]]
 name = "onepass"
-version = "0.1.5"
+version = "0.1.6"
 dependencies = [
  "harness-core",
  "serde_json",
@@ -2695,7 +2695,7 @@ dependencies = [
 
 [[package]]
 name = "webqa"
-version = "0.1.9"
+version = "0.1.10"
 dependencies = [
  "anyhow",
  "clap",

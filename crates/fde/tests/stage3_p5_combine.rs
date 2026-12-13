@@ -96,6 +96,9 @@ fn condukt_pending_blocks_on_reentry_with_report_and_driver_clean() {
     driver_has_no_work(&env);
     env.pending(2);
     env.run(false).assert_block();
+    // The first block marked the tasks fresh `running`; re-establish pending
+    // work so re-entry sees a determined block.
+    env.pending(2);
     env.run(true).assert_block();
 }
 

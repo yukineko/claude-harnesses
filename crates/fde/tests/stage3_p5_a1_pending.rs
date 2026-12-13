@@ -77,6 +77,9 @@ fn a1_pending_blocks_on_reentry_too() {
     env.write_phase("continuing");
     env.pending(2);
     env.run(false).assert_block();
+    // The first block marked the tasks fresh `running` (a silent allow on its
+    // own); re-establish pending work so re-entry sees a determined block.
+    env.pending(2);
     env.run(true).assert_block();
 }
 

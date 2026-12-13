@@ -927,3 +927,63 @@ warning: function `user_string_line` is never used
     = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
 
 error: test failed, to rerun pass `-p fde --test backlog_20261214_stop_intent_injected`"""
+
+[[task]]
+id = "a8b3b4a1"
+title = "fde P-condukt repeat waiver claims a 2nd occurrence on the first Stop when autoflow's own hook wrote the shared ledger marker"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "p2",
+    "fde",
+]
+touched_files = []
+status = "pending"
+notes = "push-review-1d7fa5ca2 W2. Cosmetic but misleading audit (notice + waivers.log). Ledger key autoflow is shared by autoflow's hook and fde P-condukt."
+created_at = 1797184663
+updated_at = 1797184663
+weight = 0.0
+issue_number = 2145
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2145"
+rev = 0
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p fde --test followup_w2_autoflow_marker_not_second_occurrence autoflow_marker_from_the_same_stop_is_not_a_second_occurrence"
+rev = "d66dbf1aeb87825e8c5cc4c95c4f7ce6e5f68666"
+observed_at = 1797184663
+detail = """
+exit 101: .1.193 (/Users/yuki/src/.harness-worktrees/fde-followups/crates/fde)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 4.59s
+     Running tests/followup_w2_autoflow_marker_not_second_occurrence.rs (target/debug/deps/followup_w2_autoflow_marker_not_second_occurrence-074cbaada2b78c3b)
+error: test failed, to rerun pass `-p fde --test followup_w2_autoflow_marker_not_second_occurrence`"""
+
+[[task]]
+id = "ec77f69d"
+title = "fde+autoflow both registered: shared condukt_no_progress_streak never advances (fde after autoflow sees running tasks, phase done)"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "p2",
+    "fde",
+]
+touched_files = []
+status = "pending"
+notes = "push-review-1d7fa5ca2 P5-S. Hypothesis (double advance) NOT reproduced; observed instead alone=[0,1,2] vs autoflow-then-fde=[0,0,0] (sequential order only; parallel hook order unverified)."
+created_at = 1797184685
+updated_at = 1797184685
+weight = 0.0
+issue_number = 2146
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2146"
+rev = 0
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p fde --test followup_p5s_shared_streak_advances_once_per_stop streak_advances_once_per_stop_with_both_hooks"
+rev = "d66dbf1aeb87825e8c5cc4c95c4f7ce6e5f68666"
+observed_at = 1797184685
+detail = """
+exit 101: .1.193 (/Users/yuki/src/.harness-worktrees/fde-followups/crates/fde)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.62s
+     Running tests/followup_p5s_shared_streak_advances_once_per_stop.rs (target/debug/deps/followup_p5s_shared_streak_advances_once_per_stop-7e97f81821150b44)
+error: test failed, to rerun pass `-p fde --test followup_p5s_shared_streak_advances_once_per_stop`"""

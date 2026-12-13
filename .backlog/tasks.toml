@@ -687,6 +687,8 @@ notes = "detect.rs interpreter() runs mentions_sensitive over every literal argv
 created_at = 1797135614
 updated_at = 1797135614
 weight = 0.0
+issue_number = 2131
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2131"
 rev = 0
 
 [task.repro]

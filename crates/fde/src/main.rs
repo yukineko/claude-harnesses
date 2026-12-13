@@ -296,6 +296,9 @@ struct RecordArgs {
     /// Command to run.
     #[arg(long)]
     cmd: String,
+    /// Who observed this (optional; a GREEN must differ from the RED author).
+    #[arg(long)]
+    author: Option<String>,
     /// Target path (default: the git top-level of the cwd; relative paths resolve against the cwd).
     target: Option<PathBuf>,
 }
@@ -808,6 +811,13 @@ fn run_forget(target: Option<&Path>, by_ask: bool) -> i32 {
 
 fn record(kind: evidence::Kind, a: RecordArgs) -> i32 {
     with_target(a.target.as_deref(), |t, state| {
-        verdict_exit(evidence::record(kind, &a.req, &a.cmd, t, state))
+        verdict_exit(evidence::record(
+            kind,
+            &a.req,
+            &a.cmd,
+            t,
+            state,
+            a.author.as_deref(),
+        ))
     })
 }

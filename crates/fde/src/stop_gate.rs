@@ -19,6 +19,12 @@
 //! `harness_core::gate::run::run_guarded`. A stdout write failure exits 2
 //! (block) rather than 0.
 //!
+//! Piece 4 (D-1 / D-5): a second predicate, P-driver (`crate::p_driver`, flow's
+//! Stop gate moved here), is evaluated on every stop and combined with P-report
+//! by [`combine`]: any block blocks; P-driver undeterminable is a visible
+//! UNCHECKED allow that never hides a P-report block. P-driver blocks even on
+//! an explicit user stop (flow had no such exemption).
+//!
 //! Pieces 2 and 3 (D-2): a human-only unratified target (or an unreadable
 //! `target.toml`) and an explicit user stop in the transcript allow with a
 //! `systemMessage` ([`Outcome::Notice`]); a delegated-ratify unratified target
@@ -30,6 +36,7 @@ use std::path::Path;
 use harness_core::verdict::{Determination, Verdict};
 use serde_json::{json, Value};
 
+use crate::p_driver::{self, decide::Outcome as Driver};
 use crate::{delegate, evidence, owner, ratify, stop_intent, target};
 
 /// What the hook decided, as a pure value (testable without a process).
@@ -192,6 +199,45 @@ pub fn evaluate(state_dir: &Path, session: Option<&str>, user_stop: bool) -> Out
     Outcome::Allow
 }
 
+/// Combine P-report with P-driver (D-1: any predicate that blocks blocks;
+/// each predicate keeps its own undeterminable handling).
+///
+/// * P-driver `Block` blocks regardless of P-report (and regardless of an
+///   explicit user stop, which only softens P-report: flow had no such
+///   exemption); a P-report block or undetermined reason is kept in the reason.
+/// * P-driver undeterminable is an UNCHECKED allow message; it never hides a
+///   P-report block and never turns a P-report block into an allow.
+/// * P-driver allow messages (stale registration, claimed elsewhere, circuit
+///   trip, empty queue) are appended as a `systemMessage` when nothing blocks.
+pub fn combine(report: Outcome, driver: Driver) -> Outcome {
+    let (d_block, d_msg) = match driver {
+        Driver::Block(r) => (Some(r), None),
+        Driver::Allow(m) => (None, Some(m)),
+        Driver::Undetermined(u) => (None, Some(p_driver::decide::unchecked_message(&u))),
+        Driver::AllowSilent => (None, None),
+    };
+    if let Some(d) = d_block {
+        return Outcome::Block(match report {
+            Outcome::Block(r) => format!("{r}\n{d}"),
+            Outcome::Undetermined(r) => {
+                format!("{d}\nfde stop-gate (P-report) could not determine as well: {r}")
+            }
+            Outcome::Notice(n) => format!("{n}\n{d}"),
+            Outcome::Allow => d,
+        });
+    }
+    let join = |base: String| match &d_msg {
+        Some(m) => format!("{base}\n{m}"),
+        None => base,
+    };
+    match report {
+        Outcome::Block(r) => Outcome::Block(join(r)),
+        Outcome::Undetermined(r) => Outcome::Undetermined(join(r)),
+        Outcome::Notice(n) => Outcome::Notice(join(n)),
+        Outcome::Allow => d_msg.map_or(Outcome::Allow, Outcome::Notice),
+    }
+}
+
 /// The stdout JSON (and whether anything is printed) for `outcome`.
 pub fn render(outcome: &Outcome, stop_hook_active: bool) -> Option<Value> {
     match outcome {
@@ -252,6 +298,10 @@ pub fn run() -> ! {
                 )),
             }
         };
+        // Piece 4: P-driver runs on every stop (also when P-report could not be
+        // evaluated), and the two are combined (D-1).
+        let driver = p_driver::evaluate(p_driver::session_of(session.as_deref()).as_deref());
+        let outcome = combine(outcome, driver);
         if let Some(v) = render(&outcome, active) {
             let mut out = std::io::stdout();
             if writeln!(out, "{v}").and_then(|()| out.flush()).is_err() {
@@ -261,4 +311,55 @@ pub fn run() -> ! {
         }
         std::process::exit(0)
     })
+}
+
+#[cfg(test)]
+mod combine_tests {
+    use super::*;
+
+    #[test]
+    fn driver_block_blocks_over_every_report_outcome() {
+        for r in [
+            Outcome::Allow,
+            Outcome::Notice("n".into()),
+            Outcome::Block("rb".into()),
+            Outcome::Undetermined("ru".into()),
+        ] {
+            let o = combine(r, Driver::Block("db".into()));
+            assert!(matches!(&o, Outcome::Block(m) if m.contains("db")), "{o:?}");
+        }
+    }
+
+    #[test]
+    fn report_block_survives_driver_undetermined() {
+        let o = combine(
+            Outcome::Block("R1 open".into()),
+            Driver::Undetermined(vec!["x".into()]),
+        );
+        assert!(
+            matches!(&o, Outcome::Block(m) if m.contains("R1 open") && m.contains("UNCHECKED"))
+        );
+    }
+
+    #[test]
+    fn driver_undetermined_alone_is_a_visible_unchecked_allow() {
+        let o = combine(Outcome::Allow, Driver::Undetermined(vec!["x".into()]));
+        assert!(matches!(&o, Outcome::Notice(m) if m.contains("UNCHECKED")));
+        assert!(render(&o, false).is_some_and(|v| v.get("decision").is_none()));
+    }
+
+    #[test]
+    fn nothing_to_say_stays_silent_and_allow_messages_are_visible() {
+        assert_eq!(combine(Outcome::Allow, Driver::AllowSilent), Outcome::Allow);
+        assert_eq!(
+            combine(Outcome::Allow, Driver::Allow("m".into())),
+            Outcome::Notice("m".into())
+        );
+    }
+
+    #[test]
+    fn report_undetermined_keeps_its_bounded_handling() {
+        let o = combine(Outcome::Undetermined("ru".into()), Driver::AllowSilent);
+        assert_eq!(o, Outcome::Undetermined("ru".into()));
+    }
 }

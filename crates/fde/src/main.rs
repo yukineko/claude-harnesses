@@ -94,6 +94,7 @@ mod git_credential;
 #[path = "git_credential/tests.rs"]
 mod git_credential_tests;
 mod globexp;
+mod intake;
 mod owner;
 mod p_condukt;
 mod p_driver;
@@ -146,6 +147,20 @@ enum Cmd {
         /// The draft spec file; must exist and live outside the target.
         #[arg(long)]
         spec: PathBuf,
+    },
+    /// Claim backlog task ID and register the target like `fde begin --spec` (exit 0 ok, 1 refused, 2 undetermined; nothing claimed or registered otherwise). `fde intake done [TARGET]` marks the task done once `fde report` is 0.
+    #[command(args_conflicts_with_subcommands = true)]
+    Intake {
+        #[command(subcommand)]
+        sub: Option<IntakeSub>,
+        /// Target path (default: the git top-level of the cwd; relative paths resolve against the cwd).
+        target: Option<PathBuf>,
+        /// The backlog task id to claim (required).
+        #[arg(long)]
+        task: Option<String>,
+        /// The draft spec file; must exist and live outside the target (required).
+        #[arg(long)]
+        spec: Option<PathBuf>,
     },
     /// Ratify the registered spec of the target (content fingerprint = SHA-256 of its bytes).
     Ratify {
@@ -444,6 +459,15 @@ fn verdict_exit(v: Verdict) -> i32 {
     }
 }
 
+#[derive(Subcommand, Debug)]
+enum IntakeSub {
+    /// Mark the linked backlog task done: only when `fde report` is 0 (exit 1 otherwise; 2 undetermined).
+    Done {
+        /// Target path (default: the git top-level of the cwd; relative paths resolve against the cwd).
+        target: Option<PathBuf>,
+    },
+}
+
 /// Write `text` to stdout; a failed write is undetermined (exit 2), never a
 /// silent success with missing output.
 fn emit(text: &str) -> i32 {
@@ -491,8 +515,39 @@ fn run(cmd: Cmd) -> i32 {
         }
         Cmd::Skew { require } => run_skew(require.as_deref().unwrap_or(skew::SELF_VERSION)),
         Cmd::Begin { target, spec } => with_target(target.as_deref(), |t, state| {
+            // A target taken by `fde intake` holds a backlog claim; re-registering
+            // it would silently replace the engagement that claim belongs to.
+            // An unreadable answer counts as "linked" (refuse), never as "free".
+            if state::target_dir(state, &t.state_key)
+                .join(intake::LINK_FILE)
+                .try_exists()
+                .unwrap_or(true)
+            {
+                return verdict_exit(Verdict::violation(
+                    "refused: this target is linked to a backlog task by `fde intake`; \
+                     `fde forget` it first to register anew",
+                ));
+            }
             verdict_exit(ratify::begin(t, &spec, state))
         }),
+        Cmd::Intake {
+            sub: Some(IntakeSub::Done { target }),
+            ..
+        } => with_target(target.as_deref(), |t, state| {
+            let r = report_exit(t, state);
+            intake::done(r, t, state)
+        }),
+        Cmd::Intake {
+            sub: None,
+            target,
+            task,
+            spec,
+        } => match (task, spec) {
+            (Some(task), Some(spec)) => with_target(target.as_deref(), |t, state| {
+                intake::run(&task, &spec, t, state)
+            }),
+            _ => undetermined("fde intake: --task <ID> and --spec <SPEC> are both required"),
+        },
         Cmd::Ratify {
             target,
             by_ask: true,
@@ -631,52 +686,54 @@ fn run(cmd: Cmd) -> i32 {
             }),
         },
         Cmd::Deliver { target, out } => deliver::run(target.as_deref(), out.as_deref()),
-        Cmd::Report { target } => {
-            with_target(target.as_deref(), |t, state| {
-                match evidence::report(t, state) {
-                    // The text is printed first in every determined case; a
-                    // failed write is undetermined whatever the verdict.
-                    Determination::Known(r) => {
-                        // fde-delegate-all R8: the first report exit 0 records
-                        // the completion review entry. Ruling F22: a failed
-                        // recording is undeterminable, so the report exits 2
-                        // (the text is still printed first); the next trigger
-                        // retries. Ruling F20a: a halt on an undetermined
-                        // requirement of a delegated target records one
-                        // `stopped` entry per fingerprint + epoch; the exit
-                        // code stays non-zero either way.
-                        let mut record_failed = false;
-                        if matches!(r.verdict, Verdict::Clean(_)) {
-                            if let Err(why) = postreview::ensure_recorded(t, state) {
-                                record_failed = true;
-                                let _ = writeln!(
-                                    std::io::stderr(),
-                                    "fde report: the completion review entry is NOT recorded: {why}"
-                                );
-                            }
-                        } else if let Some(s) = &r.stopped {
-                            if let Err(why) = postreview::ensure_stopped_recorded(t, state, s) {
-                                record_failed = true;
-                                let _ = writeln!(
-                                    std::io::stderr(),
-                                    "fde report: the stopped review entry is NOT recorded: {why}"
-                                );
-                            }
-                        }
-                        match emit(&format!(
-                            "{}\n{}",
-                            r.text.trim_end_matches('\n'),
-                            owner::report_line(state, &t.state_key)
-                        )) {
-                            0 if record_failed => EXIT_UNDETERMINED,
-                            0 => verdict_exit(r.verdict),
-                            failed => failed,
-                        }
-                    }
-                    Determination::Undetermined(why) => undetermined(why),
+        Cmd::Report { target } => with_target(target.as_deref(), report_exit),
+    }
+}
+
+/// `fde report` for a resolved target: print the report, record the review
+/// entry, return the exit code. Shared with `fde intake done`.
+fn report_exit(t: &ResolvedTarget, state: &Path) -> i32 {
+    match evidence::report(t, state) {
+        // The text is printed first in every determined case; a
+        // failed write is undetermined whatever the verdict.
+        Determination::Known(r) => {
+            // fde-delegate-all R8: the first report exit 0 records
+            // the completion review entry. Ruling F22: a failed
+            // recording is undeterminable, so the report exits 2
+            // (the text is still printed first); the next trigger
+            // retries. Ruling F20a: a halt on an undetermined
+            // requirement of a delegated target records one
+            // `stopped` entry per fingerprint + epoch; the exit
+            // code stays non-zero either way.
+            let mut record_failed = false;
+            if matches!(r.verdict, Verdict::Clean(_)) {
+                if let Err(why) = postreview::ensure_recorded(t, state) {
+                    record_failed = true;
+                    let _ = writeln!(
+                        std::io::stderr(),
+                        "fde report: the completion review entry is NOT recorded: {why}"
+                    );
                 }
-            })
+            } else if let Some(s) = &r.stopped {
+                if let Err(why) = postreview::ensure_stopped_recorded(t, state, s) {
+                    record_failed = true;
+                    let _ = writeln!(
+                        std::io::stderr(),
+                        "fde report: the stopped review entry is NOT recorded: {why}"
+                    );
+                }
+            }
+            match emit(&format!(
+                "{}\n{}",
+                r.text.trim_end_matches('\n'),
+                owner::report_line(state, &t.state_key)
+            )) {
+                0 if record_failed => EXIT_UNDETERMINED,
+                0 => verdict_exit(r.verdict),
+                failed => failed,
+            }
         }
+        Determination::Undetermined(why) => undetermined(why),
     }
 }
 

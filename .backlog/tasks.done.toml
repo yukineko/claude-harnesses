@@ -108949,3 +108949,59 @@ rev = "890d4088cb6eb75c7e7b38140759400febffe172"
 kind = "not-executed"
 executed = false
 note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"
+
+[[task]]
+id = "b8735dfd"
+title = "rollout GC deletes the fde version dir the global git credential helper points at (push fails after rollout)"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "fde",
+    "rollout",
+    "p2",
+]
+touched_files = []
+status = "done"
+notes = "Observed 2026-12-13 q4: helper path fde/0.1.133/bin/fde missing. plugin_cache holders ignore ~/.gitconfig. Proves only that the pruner deletes the dir; fix options and limits in the test module doc."
+created_at = 1797106711
+updated_at = 1797119862
+weight = 0.0
+issue_number = 2124
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2124"
+issue_closed_at = 1797119864
+rev = 1
+
+[task.repro]
+outcome = "reproduced"
+cmd = "python3 -m pytest scripts/test_rollout_keeps_credential_helper_bin.py --runxfail"
+rev = "99f7fbef93f4dc86465b4947d2962f049555d625"
+observed_at = 1797106711
+detail = '''
+exit 1:  0.0 MB\n' err='' rc=0
+
+scripts/test_rollout_keeps_credential_helper_bin.py:114: AssertionError
+=========================== short test summary info ============================
+FAILED scripts/test_rollout_keeps_credential_helper_bin.py::CredentialHelperHold::test_gc_keeps_fde_dir_referenced_by_global_credential_helper
+============================== 1 failed in 0.30s ==============================='''
+
+[task.closure]
+reason = "fixed"
+
+[task.closure.green]
+runner = "pytest"
+cmd = "python3 -m pytest scripts/test_fde_credential_resolver.py scripts/test_push_credential_install.py scripts/test_rollout_keeps_credential_helper_bin.py -q"
+exit = 0
+passed = 35
+rev = "55102855ab5be63bb9424ec3cd9f460ea2ef53c4"
+observed_at = 1797119857
+output_digest = "sha256:6df49ffcf6810b87c95e377e92eebcd29ba599af66c299a46600debc29288267"
+excerpt = """
+...................................                                  [100%]
+35 passed, 4 subtests passed in 4.88s
+"""
+
+[task.closure.red]
+rev = "f4b256179c901da535e1445dcacaa1e252a914bb"
+kind = "not-executed"
+executed = false
+note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"

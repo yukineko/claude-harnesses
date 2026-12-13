@@ -456,7 +456,7 @@ dependencies = [
 
 [[package]]
 name = "condukt"
-version = "0.7.530"
+version = "0.7.531"
 dependencies = [
  "anyhow",
  "blastguard",

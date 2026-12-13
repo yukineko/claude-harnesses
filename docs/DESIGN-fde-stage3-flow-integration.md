@@ -45,8 +45,8 @@ fde の evidence ledger を唯一の正本にする（PLAN:34）。tdd は fde �
 | 5a/5b | P-condukt 移植（A1/A2/A4/A8）＋ autoflow テスト移植 | 1,3 | L | |
 | 6 | delegation audit（A5） | 5 | S | |
 | 7 | `fde prompt-submit` / `fde pre-compact`（A6/A7） | — | S | 済 |
-| 8 | `fde intake`（backlog claim → begin） | 1 | M | |
-| 9 | `fde intake done`（report 0 のときだけ backlog done） | 8 | S | |
+| 8 | `fde intake`（backlog claim → begin） | 1 | M | 実装済み |
+| 9 | `fde intake done`（report 0 のときだけ backlog done） | 8 | S | 実装済み |
 | 10 | D1: 証跡に author、red と green の author 同一を拒否 | — | M | 済 |
 | 11 | D1: `--tdd-task` で tdd oracle を参照記録 | 10 | S | |
 | 12 | flow-watch を fde へ移動 | — | S | 済 |

@@ -5,11 +5,17 @@
 //! it never scans raw transcript text for a substring, only real `text`
 //! content blocks on `role: "user"` turns and the `tool_result` that
 //! answered a genuine `AskUserQuestion` `tool_use` (matched by
-//! `tool_use_id`, not by position). Transcript lines whose top-level
-//! `isMeta` is `true` (Claude Code-injected text: Stop hook feedback,
-//! cross-session messages, system reminders) are ignored entirely — they
-//! are not user-authored, whether their `message.content` is a string or an
-//! array.
+//! `tool_use_id`, not by position).
+//!
+//! Free user text is an ALLOWLIST: a line contributes only if its top-level
+//! `type` is `"user"`, `isMeta` and `isCompactSummary` are not `true`, it has
+//! no `origin` field (task-notification etc.), and `promptSource` is absent
+//! or `"typed"` (so `"system"`/`"sdk"` notifications and top-level
+//! `"api-request-blob"` lines never count), whether `message.content` is a
+//! string or an array. Anything not provably typed contributes nothing, so
+//! the stop gate keeps blocking. The `AskUserQuestion` `tool_result` answer
+//! path needs `type == "user"` and non-meta/non-compact, but not the
+//! origin/promptSource test (it is tied to a real tool_use by id).
 //!
 //! Two distinct sources of an explicit stop, unified into a single "what did
 //! the user say/choose most recently" signal (whichever came LAST in the
@@ -100,9 +106,22 @@ fn last_user_signal(text: &str) -> Option<String> {
         // Claude Code-injected entries (Stop hook feedback, cross-session
         // messages, system reminders) carry `isMeta: true` and are not
         // user-authored: they never count as a user signal.
-        if obj.get("isMeta").and_then(Value::as_bool) == Some(true) {
+        if obj.get("isMeta").and_then(Value::as_bool) == Some(true)
+            || obj.get("isCompactSummary").and_then(Value::as_bool) == Some(true)
+        {
             continue;
         }
+        let top_type = obj.get("type").and_then(Value::as_str);
+        // Allowlist for free-text user signal: only a line provably typed by
+        // the human (see module doc). `tool_result` answers are exempt from
+        // the origin/promptSource test because they are matched to a real
+        // AskUserQuestion tool_use by id, but still need `type == "user"`.
+        let typed_text_ok = top_type == Some("user")
+            && obj.get("origin").is_none()
+            && match obj.get("promptSource") {
+                None => true,
+                Some(v) => v.as_str() == Some("typed"),
+            };
         let Some(role) = obj.pointer("/message/role").and_then(Value::as_str) else {
             continue;
         };
@@ -127,7 +146,7 @@ fn last_user_signal(text: &str) -> Option<String> {
                         }
                     }
                 }
-                Some("tool_result") if role == "user" => {
+                Some("tool_result") if role == "user" && top_type == Some("user") => {
                     let answered_an_ask = block
                         .get("tool_use_id")
                         .and_then(Value::as_str)
@@ -139,7 +158,7 @@ fn last_user_signal(text: &str) -> Option<String> {
                         }
                     }
                 }
-                Some("text") if role == "user" => {
+                Some("text") if role == "user" && typed_text_ok => {
                     if let Some(t) = block.get("text").and_then(Value::as_str) {
                         if !t.trim().is_empty() {
                             last_signal = Some(t.to_string());

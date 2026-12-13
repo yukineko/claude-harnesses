@@ -20,6 +20,7 @@ fn sess(registered_at: i64, hb: i64, pid: Option<u32>) -> Session {
         cwd: String::new(),
         name: None,
         pid,
+        pid_start: None,
     }
 }
 

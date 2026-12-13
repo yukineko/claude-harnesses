@@ -10,8 +10,12 @@
 //! every touch) the process decides: alive => Alive regardless of heartbeat
 //! age (an idle master waiting on the human keeps the role), dead => Dead. If
 //! the probe itself is undetermined, or no pid is recorded, the heartbeat rule
-//! applies unchanged. Residual risk: only the pid is stored, not the process
-//! start time, so a recycled pid could make a dead session look Alive until
+//! applies unchanged. The process start time is recorded with the pid
+//! (`Session::pid_start`): a live pid whose start differs (beyond a few
+//! seconds) is a recycled pid => Dead; a start that cannot be re-read falls
+//! back to the heartbeat rule. Residual risk: a record with no `pid_start`
+//! (older than the field, or unreadable at touch time) is judged on the pid
+//! alone, so a recycled pid could make a dead session look Alive until
 //! the next touch from a live claude overwrites it.
 
 use crate::config;
@@ -40,6 +44,11 @@ pub struct Session {
     /// could not be determined (or the session predates this field).
     #[serde(default)]
     pub pid: Option<u32>,
+    /// Start time (unix seconds) of the process at `pid`, recorded with it so a
+    /// recycled pid is told apart. `None` when undeterminable or the record
+    /// predates this field.
+    #[serde(default)]
+    pub pid_start: Option<i64>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -105,6 +114,9 @@ impl Liveness {
     }
 }
 
+/// Allowed drift between two start-time derivations (elapsed-time rounding).
+const PID_START_TOLERANCE_SECS: i64 = 5;
+
 pub fn liveness(s: &Session, now: i64, ttl: i64) -> Liveness {
     if let Some(pid) = s.pid {
         // The owning process is the authority: an idle-but-alive master (e.g.
@@ -113,11 +125,23 @@ pub fn liveness(s: &Session, now: i64, ttl: i64) -> Liveness {
         if let harness_core::verdict::Determination::Known(alive) =
             harness_core::run_lock::holder_alive(pid, None)
         {
-            return if alive {
-                Liveness::Alive
-            } else {
-                Liveness::Dead
-            };
+            if !alive {
+                return Liveness::Dead;
+            }
+            // Alive pid: confirm it is the SAME process. A different start
+            // time means the OS recycled the pid. With a recorded start that
+            // cannot be re-read we fall to the heartbeat rule (never invent
+            // Alive); with no recorded start the pid alone decides (residual).
+            match s.pid_start {
+                None => return Liveness::Alive,
+                Some(rec) => match crate::owner::process_start(pid) {
+                    Some(cur) if (cur - rec).abs() <= PID_START_TOLERANCE_SECS => {
+                        return Liveness::Alive;
+                    }
+                    Some(_) => return Liveness::Dead,
+                    None => {}
+                },
+            }
         }
     }
     match s.last_heartbeat {
@@ -142,11 +166,13 @@ impl State {
     /// Register or heartbeat `session` (keeps `registered_at`).
     pub fn touch(&mut self, session: &str, cwd: &str, now: i64) {
         let pid = crate::owner::claude_ancestor();
+        let pid_start = pid.and_then(crate::owner::process_start);
         match self.sessions.get_mut(session) {
             Some(s) => {
                 s.last_heartbeat = Some(now);
                 s.cwd = cwd.to_string();
                 s.pid = pid;
+                s.pid_start = pid_start;
             }
             None => {
                 self.sessions.insert(
@@ -157,6 +183,7 @@ impl State {
                         cwd: cwd.to_string(),
                         name: None,
                         pid,
+                        pid_start,
                     },
                 );
             }
@@ -409,6 +436,7 @@ mod tests {
             cwd: String::new(),
             name: None,
             pid: None,
+            pid_start: None,
         }
     }
 

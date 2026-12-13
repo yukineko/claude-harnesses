@@ -62,6 +62,45 @@ pub fn claude_ancestor() -> Option<u32> {
     None
 }
 
+/// Parse `ps -o etime=` (`[[dd-]hh:]mm:ss`) into elapsed seconds.
+pub(crate) fn parse_etime(out: &str) -> Option<i64> {
+    let s = out.lines().find(|l| !l.trim().is_empty())?.trim();
+    let (days, rest) = match s.split_once('-') {
+        Some((d, r)) => (d.parse::<i64>().ok()?, r),
+        None => (0, s),
+    };
+    let parts: Vec<i64> = rest
+        .split(':')
+        .map(|p| p.parse::<i64>().ok())
+        .collect::<Option<_>>()?;
+    let secs = match parts.as_slice() {
+        [m, s] => m * 60 + s,
+        [h, m, s] => h * 3600 + m * 60 + s,
+        _ => return None,
+    };
+    Some(days * 86_400 + secs)
+}
+
+/// Start time (unix seconds, +-1s jitter from elapsed-time rounding) of `pid`,
+/// or `None` when `ps` or the wall clock cannot answer. `None` means
+/// "undeterminable", never "matches".
+pub(crate) fn process_start(pid: u32) -> Option<i64> {
+    let mut cmd = Command::new("ps");
+    cmd.args(["-o", "etime=", "-p", &pid.to_string()]);
+    let Determination::Known(o) = boundary::run(&mut cmd) else {
+        return None;
+    };
+    let Determination::Known(out) = o.stdout_on_success() else {
+        return None;
+    };
+    let elapsed = parse_etime(&out)?;
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .ok()?
+        .as_secs() as i64;
+    Some(now - elapsed)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

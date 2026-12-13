@@ -703,3 +703,30 @@ exit 101: ; finished in 0.43s
     Finished `test` profile [unoptimized + debuginfo] target(s) in 1.05s
      Running tests/backlog_20261213_sm_argv_fp.rs (target/debug/deps/backlog_20261213_sm_argv_fp-bb73af01de77ee0a)
 error: test failed, to rerun pass `-p session-master --test backlog_20261213_sm_argv_fp`"""
+
+[[task]]
+id = "d99cf306"
+title = "fde: begin from another session overwrites a registered target's owner.json (multisession known gap; owner takeover untested)"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = ["p2"]
+touched_files = []
+status = "pending"
+notes = "fde-multisession leftover. Known gap stated in commit 297de37f9 (R4): 'begin on an already-registered target overwrites owner.json'. RED: tests/backlog_20261213_begin_overwrites_owner.rs begin_from_another_session_does_not_take_over_a_registered_owner (B's begin exits 0 and owner.json no longer names A; control: owner re-begin stays 0). Existing tests only cover begin over a leftover owner.json WITHOUT registration (multisession_final.rs:377), so the refusal of a non-owner begin is untested. Interpreted as the 'no test that the owner is refused' item; its original text was not found. Fix is out of scope here (ownership moves only through fde run handover)."
+created_at = 1797136034
+updated_at = 1797136034
+weight = 0.0
+rev = 0
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p fde --test backlog_20261213_begin_overwrites_owner"
+rev = "e51b723c3a4c37f1c20e76a3c3d2dc21500096da"
+observed_at = 1797136034
+detail = """
+exit 101: inished in 0.66s
+
+   Compiling fde v0.1.155 (/Users/yuki/src/.harness-worktrees/fde-p2/crates/fde)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 2.43s
+     Running tests/backlog_20261213_begin_overwrites_owner.rs (target/debug/deps/backlog_20261213_begin_overwrites_owner-0bfab61fa30e5423)
+error: test failed, to rerun pass `-p fde --test backlog_20261213_begin_overwrites_owner`"""

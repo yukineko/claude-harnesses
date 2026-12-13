@@ -95,6 +95,7 @@ mod git_credential;
 mod git_credential_tests;
 mod globexp;
 mod owner;
+mod p_driver;
 mod postreview;
 mod push_delegate;
 mod ratify;

@@ -1,0 +1,504 @@
+//! The pure decision core of the `fde stop-gate` P-driver predicate (ported from `flow stop-gate`).
+//!
+//! Every observation the gate makes of the world (driver registry, `backlog
+//! driver status`, `backlog next`, `condukt state claims`, `condukt state
+//! is-claimed`, `condukt circuit check`) is reached through the [`Probes`]
+//! trait, so the decision below is a function of those observations alone and
+//! is unit-tested with a fake.
+//!
+//! Each observation is an [`Obs`]: `Known(T)` or `Unknown(why)`. `Unknown` is
+//! never folded into an empty/clean value here — it reaches [`Outcome::Undetermined`]
+//! unless a *determined* allow (stale registration, circuit trip, ...) or a
+//! determined block (known remaining work) already decides the stop.
+//!
+//! User ruling 2026-11-21: a /flow driver never stops until the problem is
+//! solved; the only stop reason with work remaining is the condukt circuit
+//! breaker; a session that is not a flow driver is never blocked.
+//!
+//! Backlog e1e8c632: the pending task `backlog next` returns is NOT this
+//! driver's work when `condukt state is-claimed` positively reports its
+//! hashkey held by a run other than `flow-<SESSION>` — the skill's claim-skip
+//! gate forbids this session to take it, so blocking on it could never be
+//! satisfied. Only that positive answer removes the task: no hashkey, an
+//! unclaimed answer, a claim held by `flow-<SESSION>`, or an undetermined
+//! lookup all keep it as remaining work (block). `backlog next` names only the
+//! first pending task; tasks queued behind a task claimed elsewhere are not
+//! examined, and the allow message says so.
+
+/// One observation: seen, or could not be seen (with why).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Obs<T> {
+    Known(T),
+    Unknown(String),
+}
+
+/// What `backlog driver status` says about this session's registration.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Liveness {
+    /// Listed under `drivers` (heartbeat within TTL).
+    Live,
+    /// Listed only under `stale`.
+    Stale,
+    /// Listed in neither.
+    Absent,
+}
+
+/// The next pending backlog task (`backlog next`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Task {
+    pub id: String,
+    pub title: String,
+    /// The task's condukt claim key (`hashkey` in `backlog next` output), when
+    /// present. Without it the claim cannot be looked up, so the task stays
+    /// remaining work.
+    pub hashkey: Option<String>,
+}
+
+/// Who holds a task hashkey's condukt claim (`condukt state is-claimed`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Holder {
+    /// Exit 1 with `"claimed": false`.
+    Unclaimed,
+    /// Exit 0, held by this run id (`holder_run`).
+    Run(String),
+}
+
+/// `condukt circuit check` result.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Circuit {
+    Continue,
+    /// Tripped, with the reason from its JSON.
+    Trip(String),
+}
+
+/// The gate's answer before the bounded-undetermined rule is applied.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Outcome {
+    /// Not a driver (or nothing to say): no stdout decision at all.
+    AllowSilent,
+    /// Determined allow with a visible `systemMessage`.
+    Allow(String),
+    /// Determined block: work remains and the circuit says continue.
+    Block(String),
+    /// Could not determine; each entry names what was unreadable.
+    Undetermined(Vec<String>),
+}
+
+/// Access to the world, one call per observation.
+pub trait Probes {
+    fn liveness(&mut self, project: &str) -> Obs<Liveness>;
+    fn next(&mut self, project: &str) -> Obs<Option<Task>>;
+    /// Keys of claims held by this session's flow run (`run_id == flow-<S>`).
+    fn claims(&mut self, project: &str) -> Obs<Vec<String>>;
+    /// Holder of `hashkey`'s condukt task claim.
+    fn holder(&mut self, project: &str, hashkey: &str) -> Obs<Holder>;
+    fn circuit(&mut self, project: &str) -> Obs<Circuit>;
+}
+
+/// The pending task after the claim-skip filter.
+enum Pending {
+    None,
+    /// Remaining work; `note` says why a claim lookup did not exclude it.
+    Work(Task, Option<String>),
+    /// Positively held by another run: not this driver's work.
+    Elsewhere(Task, String),
+}
+
+fn filter_pending<P: Probes>(
+    session: &str,
+    project: &str,
+    task: Option<Task>,
+    probes: &mut P,
+) -> Pending {
+    let Some(t) = task else {
+        return Pending::None;
+    };
+    let Some(hk) = t.hashkey.clone() else {
+        return Pending::Work(
+            t,
+            Some("it carries no hashkey, so its condukt claim could not be looked up".into()),
+        );
+    };
+    let own = format!("flow-{session}");
+    match probes.holder(project, &hk) {
+        Obs::Known(Holder::Run(r)) if r != own => Pending::Elsewhere(t, r),
+        Obs::Known(_) => Pending::Work(t, None),
+        Obs::Unknown(why) => Pending::Work(
+            t,
+            Some(format!(
+                "its condukt claim could not be determined (`condukt state is-claimed \
+                 --hashkey {hk}`: {why}), so it is not excluded as another session's task"
+            )),
+        ),
+    }
+}
+
+/// Decide one registered project for `session`.
+pub fn decide_project<P: Probes>(session: &str, project: &str, probes: &mut P) -> Outcome {
+    match probes.liveness(project) {
+        Obs::Unknown(why) => {
+            return Outcome::Undetermined(vec![format!(
+                "driver liveness (`backlog driver status --project {project}`): {why}"
+            )])
+        }
+        Obs::Known(Liveness::Absent) => return Outcome::AllowSilent,
+        Obs::Known(Liveness::Stale) => {
+            return Outcome::Allow(format!(
+            "fde stop-gate (P-driver): this session's /flow driver registration for {project} is \
+                 STALE (heartbeat past the TTL), so the gate is not blocking this stop. If \
+                 /flow is still meant to be driving, re-register (`backlog driver register`); \
+                 otherwise run Step 4 (`backlog driver unregister`) to remove the record."
+        ))
+        }
+        Obs::Known(Liveness::Live) => {}
+    }
+
+    let next = probes.next(project);
+    let claims = probes.claims(project);
+    let mut unknown = Vec::new();
+    let pending = match &next {
+        Obs::Known(t) => t.clone(),
+        Obs::Unknown(why) => {
+            unknown.push(format!(
+                "pending backlog task (`backlog next --project {project}`): {why}"
+            ));
+            None
+        }
+    };
+    let held = match &claims {
+        Obs::Known(c) => c.clone(),
+        Obs::Unknown(why) => {
+            unknown.push(format!("held flow claims (`condukt state claims`): {why}"));
+            Vec::new()
+        }
+    };
+    let (pending, note, elsewhere) = match filter_pending(session, project, pending, probes) {
+        Pending::None => (None, None, None),
+        Pending::Work(t, note) => (Some(t), note, None),
+        Pending::Elsewhere(t, run) => (None, None, Some((t, run))),
+    };
+    let work_known = pending.is_some() || !held.is_empty();
+    if unknown.is_empty() && !work_known {
+        if let Some((t, run)) = elsewhere {
+            return Outcome::Allow(format!(
+                "fde stop-gate (P-driver): the pending backlog task `backlog next` returns for {project}, \
+                 {} \"{}\", is claimed by condukt run {run} (not this session's run \
+                 flow-{session}), so per the /flow claim-skip gate it is not this driver's work, \
+                 and this session holds no flow claims: this stop is allowed. `backlog next` \
+                 names only the first pending task, so tasks queued behind it were NOT examined \
+                 by this gate. If none remain, run /flow Step 4 (`backlog driver unregister`) \
+                 so the driver registration does not linger.",
+                t.id, t.title
+            ));
+        }
+        return Outcome::Allow(format!(
+            "fde stop-gate (P-driver): the backlog queue for {project} is empty and this session holds no \
+             flow claims, so this stop is allowed. Run /flow Step 4 now \
+             (`backlog driver unregister`) so the driver registration does not linger."
+        ));
+    }
+
+    match probes.circuit(project) {
+        Obs::Known(Circuit::Trip(reason)) => Outcome::Allow(format!(
+            "fde stop-gate (P-driver): the condukt circuit breaker TRIPPED (reason: {reason}) for run \
+             flow-{session}, so this stop is allowed even though work may remain in {project}. \
+             Run /flow Step 4 (`backlog driver unregister`) and report the trip."
+        )),
+        Obs::Unknown(why) => {
+            unknown.push(format!(
+                "circuit breaker (`condukt circuit check --run flow-{session}`): {why}"
+            ));
+            Outcome::Undetermined(unknown)
+        }
+        Obs::Known(Circuit::Continue) if work_known => Outcome::Block(work_reason(
+            session,
+            project,
+            pending.as_ref(),
+            note.as_deref(),
+            &held,
+        )),
+        Obs::Known(Circuit::Continue) => Outcome::Undetermined(unknown),
+    }
+}
+
+fn work_reason(
+    session: &str,
+    project: &str,
+    pending: Option<&Task>,
+    note: Option<&str>,
+    held: &[String],
+) -> String {
+    let mut why = Vec::new();
+    if let Some(t) = pending {
+        match note {
+            Some(n) => why.push(format!(
+                "pending backlog task {} \"{}\" ({n})",
+                t.id, t.title
+            )),
+            None => why.push(format!("pending backlog task {} \"{}\"", t.id, t.title)),
+        }
+    }
+    if !held.is_empty() {
+        why.push(format!(
+            "{} claim(s) held by run flow-{session} ({})",
+            held.len(),
+            held.join(", ")
+        ));
+    }
+    format!(
+        "fde stop-gate (P-driver): this session is a live /flow driver for {project} and work remains: {}. \
+         The condukt circuit breaker says continue, so this stop is BLOCKED. Continue /flow \
+         Step 3: `backlog next --claim`, run condukt on it, sink the result with `backlog done` \
+         / `backlog fail`, then release the task — and repeat. Stopping is allowed only when \
+         the queue is empty, when the circuit breaker trips, or after Step 4 \
+         (`backlog driver unregister`).",
+        why.join("; ")
+    )
+}
+
+/// Combine per-project outcomes: Block > Undetermined > Allow > AllowSilent.
+/// Messages of the same rank are joined.
+pub fn combine(outcomes: Vec<Outcome>) -> Outcome {
+    let mut blocks = Vec::new();
+    let mut unknown = Vec::new();
+    let mut allows = Vec::new();
+    for o in outcomes {
+        match o {
+            Outcome::Block(r) => blocks.push(r),
+            Outcome::Undetermined(u) => unknown.extend(u),
+            Outcome::Allow(m) => allows.push(m),
+            Outcome::AllowSilent => {}
+        }
+    }
+    if !blocks.is_empty() {
+        Outcome::Block(blocks.join("\n"))
+    } else if !unknown.is_empty() {
+        Outcome::Undetermined(unknown)
+    } else if !allows.is_empty() {
+        Outcome::Allow(allows.join("\n"))
+    } else {
+        Outcome::AllowSilent
+    }
+}
+
+/// The visible allow for an undeterminable P-driver (flow's 2026-12-08 ruling
+/// F2: an undeterminable gate does not block, but it is never silent).
+pub fn unchecked_message(reasons: &[String]) -> String {
+    let what = reasons.join("; ");
+    format!(
+        "fde stop-gate (P-driver): could not determine whether this /flow driver session may \
+         stop ({what}); this stop is allowed UNCHECKED (user ruling 2026-12-08: an \
+         undeterminable gate does not block). Treat it as not verified by the driver predicate."
+    )
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+mod tests {
+    use super::*;
+
+    #[derive(Default)]
+    struct Fake {
+        live: Option<Obs<Liveness>>,
+        next: Option<Obs<Option<Task>>>,
+        claims: Option<Obs<Vec<String>>>,
+        holder: Option<Obs<Holder>>,
+        circuit: Option<Obs<Circuit>>,
+        calls: Vec<&'static str>,
+    }
+
+    impl Probes for Fake {
+        fn liveness(&mut self, _: &str) -> Obs<Liveness> {
+            self.calls.push("liveness");
+            self.live.clone().unwrap_or(Obs::Unknown("unset".into()))
+        }
+        fn next(&mut self, _: &str) -> Obs<Option<Task>> {
+            self.calls.push("next");
+            self.next.clone().unwrap_or(Obs::Unknown("unset".into()))
+        }
+        fn claims(&mut self, _: &str) -> Obs<Vec<String>> {
+            self.calls.push("claims");
+            self.claims.clone().unwrap_or(Obs::Unknown("unset".into()))
+        }
+        fn holder(&mut self, _: &str, _: &str) -> Obs<Holder> {
+            self.calls.push("holder");
+            self.holder.clone().unwrap_or(Obs::Unknown("unset".into()))
+        }
+        fn circuit(&mut self, _: &str) -> Obs<Circuit> {
+            self.calls.push("circuit");
+            self.circuit.clone().unwrap_or(Obs::Unknown("unset".into()))
+        }
+    }
+
+    fn task() -> Option<Task> {
+        Some(Task {
+            id: "t1".into(),
+            title: "do it".into(),
+            hashkey: Some("hk1".into()),
+        })
+    }
+
+    fn live(next: Obs<Option<Task>>, claims: Obs<Vec<String>>, circuit: Obs<Circuit>) -> Fake {
+        Fake {
+            live: Some(Obs::Known(Liveness::Live)),
+            next: Some(next),
+            claims: Some(claims),
+            holder: Some(Obs::Known(Holder::Unclaimed)),
+            circuit: Some(circuit),
+            ..Fake::default()
+        }
+    }
+
+    #[test]
+    fn absent_registration_is_silent_and_probes_nothing_else() {
+        let mut f = Fake {
+            live: Some(Obs::Known(Liveness::Absent)),
+            ..Fake::default()
+        };
+        assert_eq!(decide_project("s", "/p", &mut f), Outcome::AllowSilent);
+        assert_eq!(f.calls, vec!["liveness"]);
+    }
+
+    #[test]
+    fn stale_registration_allows_with_message() {
+        let mut f = Fake {
+            live: Some(Obs::Known(Liveness::Stale)),
+            ..Fake::default()
+        };
+        let o = decide_project("s", "/p", &mut f);
+        assert!(matches!(o, Outcome::Allow(m) if m.contains("STALE")));
+    }
+
+    #[test]
+    fn liveness_unknown_is_undetermined() {
+        let mut f = Fake::default();
+        assert!(matches!(
+            decide_project("s", "/p", &mut f),
+            Outcome::Undetermined(_)
+        ));
+    }
+
+    #[test]
+    fn empty_queue_allows_without_circuit() {
+        let mut f = live(
+            Obs::Known(None),
+            Obs::Known(vec![]),
+            Obs::Known(Circuit::Continue),
+        );
+        let o = decide_project("s", "/p", &mut f);
+        assert!(matches!(o, Outcome::Allow(m) if m.contains("unregister")));
+        assert!(!f.calls.contains(&"circuit"));
+    }
+
+    #[test]
+    fn pending_task_and_continue_blocks_naming_task() {
+        let mut f = live(
+            Obs::Known(task()),
+            Obs::Known(vec![]),
+            Obs::Known(Circuit::Continue),
+        );
+        let o = decide_project("s", "/p", &mut f);
+        assert!(matches!(&o, Outcome::Block(r) if r.contains("t1") && r.contains("circuit")));
+    }
+
+    #[test]
+    fn held_claim_alone_blocks() {
+        let mut f = live(
+            Obs::Known(None),
+            Obs::Known(vec!["hk".into()]),
+            Obs::Known(Circuit::Continue),
+        );
+        assert!(matches!(
+            decide_project("s", "/p", &mut f),
+            Outcome::Block(r) if r.contains("hk")
+        ));
+    }
+
+    #[test]
+    fn known_work_with_unknown_claims_still_blocks_determined() {
+        let mut f = live(
+            Obs::Known(task()),
+            Obs::Unknown("x".into()),
+            Obs::Known(Circuit::Continue),
+        );
+        assert!(matches!(
+            decide_project("s", "/p", &mut f),
+            Outcome::Block(_)
+        ));
+    }
+
+    #[test]
+    fn trip_allows_even_with_work() {
+        let mut f = live(
+            Obs::Known(task()),
+            Obs::Known(vec![]),
+            Obs::Known(Circuit::Trip("failure_streak".into())),
+        );
+        assert!(matches!(
+            decide_project("s", "/p", &mut f),
+            Outcome::Allow(m) if m.contains("failure_streak") && m.contains("circuit")
+        ));
+    }
+
+    #[test]
+    fn trip_allows_even_when_work_unknown() {
+        let mut f = live(
+            Obs::Unknown("x".into()),
+            Obs::Known(vec![]),
+            Obs::Known(Circuit::Trip("r".into())),
+        );
+        assert!(matches!(
+            decide_project("s", "/p", &mut f),
+            Outcome::Allow(_)
+        ));
+    }
+
+    #[test]
+    fn unknown_work_and_continue_is_undetermined() {
+        let mut f = live(
+            Obs::Unknown("next broke".into()),
+            Obs::Known(vec![]),
+            Obs::Known(Circuit::Continue),
+        );
+        assert!(matches!(
+            decide_project("s", "/p", &mut f),
+            Outcome::Undetermined(u) if u.iter().any(|s| s.contains("next broke"))
+        ));
+    }
+
+    #[test]
+    fn circuit_unknown_with_work_is_undetermined() {
+        let mut f = live(
+            Obs::Known(task()),
+            Obs::Known(vec![]),
+            Obs::Unknown("c".into()),
+        );
+        assert!(matches!(
+            decide_project("s", "/p", &mut f),
+            Outcome::Undetermined(_)
+        ));
+    }
+
+    #[test]
+    fn combine_precedence() {
+        assert!(matches!(
+            combine(vec![Outcome::Allow("a".into()), Outcome::Block("b".into())]),
+            Outcome::Block(_)
+        ));
+        assert!(matches!(
+            combine(vec![
+                Outcome::Allow("a".into()),
+                Outcome::Undetermined(vec!["u".into()])
+            ]),
+            Outcome::Undetermined(_)
+        ));
+        assert_eq!(combine(vec![]), Outcome::AllowSilent);
+    }
+
+    #[test]
+    fn unchecked_message_says_unchecked_and_names_reasons() {
+        let m = unchecked_message(&["x".into(), "y".into()]);
+        assert!(m.contains("UNCHECKED") && m.contains("could not determine"));
+        assert!(m.contains("x; y"));
+    }
+}

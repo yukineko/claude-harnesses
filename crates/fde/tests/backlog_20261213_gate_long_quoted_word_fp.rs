@@ -39,7 +39,14 @@ impl Fx {
         let wt = place.path.join("target");
         common::git(
             &u,
-            &["worktree", "add", "-q", "-b", "fde-wt", wt.to_str().unwrap()],
+            &[
+                "worktree",
+                "add",
+                "-q",
+                "-b",
+                "fde-wt",
+                wt.to_str().unwrap(),
+            ],
         );
         let t = wt.canonicalize().expect("canonicalize linked worktree");
         for d in [&t, &u] {

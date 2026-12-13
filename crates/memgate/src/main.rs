@@ -62,7 +62,7 @@ use harness_core::usage_log::{self, Kind, Outcome};
 use serde_json::Value;
 use std::path::Path;
 
-const HONESTY: &str = "注: memgate が確かめるのは「宣言した対象が書き込み時点で実在する」ことだけです。その mechanism が実際に規則を強制していること、後で対象が消えていないこと (再検査しません)、doc の見出しの実在は検査していません。";
+const HONESTY: &str = "注: memgate が確かめるのは「宣言した対象が書き込み時点で実在する」ことだけです。その mechanism が実際に規則を強制していること、後で対象が消えていないこと (再検査しません)、doc の見出しの実在は検査していません。また実在検査は repo の slug が memory dir の slug と一致するとき (R4) だけ行い、満たさなければ通過ではなく ask です。";
 
 const GUIDE: &str = "分類の選択肢: ルールなら mechanism を実装して `enforced_by: mechanism:<file:line | hook 名>`、実装前なら backlog に RED で起票して `enforced_by: backlog:<id>`、ルールでなければ repo の doc に書いて `enforced_by: doc:<path>`、失効なら `status: superseded` + `supersedes: [<memory 名>]`、または memory に入れない。キーは frontmatter の `metadata:` の内側に置きます。";
 

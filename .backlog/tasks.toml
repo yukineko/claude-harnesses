@@ -819,7 +819,7 @@ error: test failed, to rerun pass `-p session-master --test backlog_20261213_sm_
 
 [[task]]
 id = "307fb4d5"
-title = "fde stage3 review findings: --author normalization and 7 more (Q1c Q1d Q3b Q3c Q5 R2 R3 R5)"
+title = "fde evidence --author: case-only difference still accepted; --author optional; prompt-submit R2 noise"
 project = "/Users/yuki/src/harness"
 project_unresolved = false
 tags = [
@@ -828,36 +828,34 @@ tags = [
 ]
 touched_files = []
 status = "pending"
-notes = """
-Non-blocking findings from pre-push reviews of fde stage 3 (fde 0.1.169). Sources: overwatch findings push-review-6d024460b and push-review-39eecd7cc. Do NOT fix in the review branch; repro test crates/fde/tests/backlog_20261214_evidence_author_normalize.rs covers Q3b only.
-- Q1c: stop_gate user_requested_stop runs outside run_guarded (panic -> exit 101, Claude Code treats as non-blocking).
-- Q1d: Ratified target with unreadable target.toml -> stop allowed with notice; not in DESIGN D-2 allowed-stop list; route to Undetermined or add to D-2.
-- Q3b: --author compared exact/untrimmed; --author optional, so omitting it skips separation (this test).
-- Q3c: stop_intent explicit-stop detection reads only array-shaped message.content; untested on real transcripts (string content; injected user-role text could match stop words).
-- Q5: stop_intent docstring mentions autoflow.
-- R2: prompt-submit: unreadable state dir -> systemMessage on every prompt in every session.
-- R3: pre-compact under run_hook: panic leaves no marker and no message; module doc claims 判定不能 systemMessage.
-- R5: process: exec bit for crates/fde/bin/flow-watch set via `git add --chmod=+x` after gate refused `git update-index --chmod=+x` (CLAUDE.md §5.4 workaround); disclosed; result correct."""
+notes = "Remaining after fde-s3-fix1 (merged 1aec30bdf; it fixed Q3c, Q3b whitespace trim, Q1c, Q5, R3, Q1d). Open: (Q3b-case) GREEN author 'Agent-A' vs RED 'agent-a' accepted (repro: green_author_differing_by_case_is_refused, ignored RED). (Q3b-optional) --author optional so omitting it skips separation; decide whether to require it. (R2) prompt-submit: unreadable state dir -> systemMessage on every prompt in every session. (R5, process only, no code) exec bit for crates/fde/bin/flow-watch set via git add --chmod after gate refused update-index (CLAUDE.md 5.4); disclosed. Sources: overwatch push-review-6d024460b, push-review-39eecd7cc."
 created_at = 1797181572
-updated_at = 1797181572
+updated_at = 1797181793
 weight = 0.0
 issue_number = 2143
 issue_url = "https://github.com/yukineko/claude-harnesses/issues/2143"
-rev = 0
+rev = 2
 
 [task.repro]
 outcome = "reproduced"
-cmd = "cargo test -q -p fde --test backlog_20261214_evidence_author_normalize"
-rev = "4f0400b445a4ccbd4b66006c6a91d39a5be41a7c"
-observed_at = 1797181572
+cmd = "cargo test -q -p fde --test backlog_20261214_evidence_author_normalize -- --ignored green_author_differing_by_case_is_refused"
+rev = "707e49d8f5efbfc1480ffe4c9735a7f2396a4785"
+observed_at = 1797181786
 detail = """
-exit 101: s:
-    green_author_differing_by_case_is_refused
-    green_author_with_leading_space_is_refused
-    green_author_with_trailing_space_is_refused
-    red_author_with_surrounding_space_vs_clean_green_is_refused
+exit 101: Some(0)
+--- stdout ---
 
-test result: FAILED. 1 passed; 4 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.37s
+--- stderr ---
+
+  left: Some(0)
+ right: Some(1)
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    green_author_differing_by_case_is_refused
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 4 filtered out; finished in 0.72s
 
 error: test failed, to rerun pass `-p fde --test backlog_20261214_evidence_author_normalize`"""
 

@@ -307,6 +307,11 @@ fn explicit_user_stop_allow_has_no_rule() {
     let o = run_with_target(&env, false, &e);
     o.assert_exit0();
     assert!(!o.stdout.contains("\"block\""), "{}", o.dbg());
+    assert!(
+        o.stdout.contains("the user explicitly asked to stop"),
+        "the allow must come from the explicit-user-stop path\n{}",
+        o.dbg()
+    );
     let v = single_allow(env.home(), &o.dbg());
     assert!(
         v.get("rule").is_none(),

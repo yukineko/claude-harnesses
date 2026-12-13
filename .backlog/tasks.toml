@@ -872,6 +872,8 @@ Non-blocking findings from pre-push reviews of fde stage 3 (fde 0.1.169). Source
 created_at = 1797181572
 updated_at = 1797181572
 weight = 0.0
+issue_number = 2143
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2143"
 rev = 0
 
 [task.repro]

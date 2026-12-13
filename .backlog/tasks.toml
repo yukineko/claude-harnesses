@@ -645,3 +645,61 @@ exit 101:  askroute v0.1.7 (/Users/yuki/src/.harness-worktrees/followups-bd19/cr
     Finished `test` profile [unoptimized + debuginfo] target(s) in 0.74s
      Running tests/backlog_20261213_remaining_work_no_heading.rs (target/debug/deps/backlog_20261213_remaining_work_no_heading-a638d36391874436)
 error: test failed, to rerun pass `-p askroute --test backlog_20261213_remaining_work_no_heading`"""
+
+[[task]]
+id = "63148163"
+title = "session-master: recycled pid keeps a dead master Alive (no process identity check)"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = ["p2"]
+touched_files = []
+status = "pending"
+notes = "liveness() trusts Session.pid via holder_alive(pid, None); state.rs header admits start time is not stored. Test: crates/session-master/src/state_pid_reuse_tests.rs live_pid_with_mismatched_start_time_is_not_alive. Needs Session.pid_start: Option<i64> recorded on touch. Not fixed here."
+created_at = 1797135579
+updated_at = 1797135579
+weight = 0.0
+issue_number = 2130
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2130"
+rev = 0
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p session-master --bin session-master state_pid_reuse_tests"
+rev = "0647e82a375a1ca6d42a1c4f32529657564fe631"
+observed_at = 1797135579
+detail = """
+exit 101: ed; 0 ignored; 0 measured; 15 filtered out; finished in 0.00s
+
+   Compiling session-master v0.1.25 (/Users/yuki/src/.harness-worktrees/sm-red2/crates/session-master)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.96s
+     Running unittests src/main.rs (target/debug/deps/session_master-7767de72ab31915f)
+error: test failed, to rerun pass `-p session-master --bin session-master`"""
+
+[[task]]
+id = "1e14f6df"
+title = "session-master gate: plain script argv naming session-master is denied as undeterminable"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = ["p2"]
+touched_files = []
+status = "pending"
+notes = "detect.rs interpreter() runs mentions_sensitive over every literal argv word, not just -c/-e code or stdin. No ruling found; README.ja.md s7 says script contents are not read. Controls (python3 -c subprocess.run, sh -c) still denied. Test: crates/session-master/tests/backlog_20261213_sm_argv_fp.rs."
+created_at = 1797135614
+updated_at = 1797135614
+weight = 0.0
+issue_number = 2131
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2131"
+rev = 0
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p session-master --test backlog_20261213_sm_argv_fp script_arg_naming"
+rev = "0647e82a375a1ca6d42a1c4f32529657564fe631"
+observed_at = 1797135614
+detail = """
+exit 101: ; finished in 0.43s
+
+   Compiling session-master v0.1.25 (/Users/yuki/src/.harness-worktrees/sm-red2/crates/session-master)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 1.05s
+     Running tests/backlog_20261213_sm_argv_fp.rs (target/debug/deps/backlog_20261213_sm_argv_fp-bb73af01de77ee0a)
+error: test failed, to rerun pass `-p session-master --test backlog_20261213_sm_argv_fp`"""

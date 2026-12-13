@@ -745,6 +745,8 @@ notes = "fde-multisession verdict7 M7 (CONFIRMED): 'A15 over-generalized macOS r
 created_at = 1797136105
 updated_at = 1797136105
 weight = 0.0
+issue_number = 2133
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2133"
 rev = 0
 
 [task.repro]

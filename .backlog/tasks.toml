@@ -709,35 +709,3 @@ exit 101:   Compiling blastguard v0.2.1640 (/Users/yuki/src/.harness-worktrees/b
     Finished `test` profile [unoptimized + debuginfo] target(s) in 31.94s
      Running tests/heredoc_script_failopen_red_20261108.rs (target/debug/deps/heredoc_script_failopen_red_20261108-746d78ee9528282a)
 error: test failed, to rerun pass `-p blastguard --test heredoc_script_failopen_red_20261108`"""
-
-[[task]]
-id = "e20687f1"
-title = "session-master: cross-session messages only to/from master (member↔member relay refused)"
-project = "/Users/yuki/src/harness"
-project_unresolved = false
-tags = [
-    "p1",
-    "session-master",
-]
-touched_files = []
-status = "pending"
-notes = "Receive side missing: hook prompt must block <cross-session-message from=member> delivered to a member. Send side already exists (src/relay.rs). Test: crates/session-master/tests/relay_master_only_20261213.rs on branch sm-relay (c201cb89d). Open finding: ListAgents/from= names vs registered 'session-master name' unverified."
-created_at = 1797120126
-updated_at = 1797120126
-weight = 0.0
-issue_number = 2129
-issue_url = "https://github.com/yukineko/claude-harnesses/issues/2129"
-rev = 0
-
-[task.repro]
-outcome = "reproduced"
-cmd = "cargo test -p session-master --test relay_master_only_20261213"
-rev = "c201cb89dcb7a75055a7a1ff4d633a100e7b276b"
-observed_at = 1797120126
-detail = """
-exit 101: ut; finished in 0.69s
-
-   Compiling session-master v0.1.22 (/Users/yuki/src/.harness-worktrees/sm-relay/crates/session-master)
-    Finished `test` profile [unoptimized + debuginfo] target(s) in 1.16s
-     Running tests/relay_master_only_20261213.rs (target/debug/deps/relay_master_only_20261213-44bc84e85ab25075)
-error: test failed, to rerun pass `-p session-master --test relay_master_only_20261213`"""

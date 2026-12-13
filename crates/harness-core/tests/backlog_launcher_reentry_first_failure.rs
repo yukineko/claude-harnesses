@@ -96,7 +96,12 @@ fn is_block(r: &Run) -> bool {
     // Claude Code: a Stop hook blocks either via exit 0 + a block decision on
     // stdout, or via exit 2 (stderr is fed back). Anything else is an allow.
     (r.code == 0 && r.stdout.contains(r#""decision":"block""#))
-        || (r.code == 2 && !r.stderr.trim().is_empty())
+        || (r.code == 2
+            && !r.stderr.trim().is_empty()
+            // Claude Code treats an exit 2 whose stderr looks like a missing
+            // script ("No such file" / "can't open") as a non-blocking error.
+            && !r.stderr.contains("No such file")
+            && !r.stderr.contains("can't open"))
 }
 
 #[test]

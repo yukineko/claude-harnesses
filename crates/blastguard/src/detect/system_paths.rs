@@ -89,21 +89,8 @@ pub(super) fn system_mutation_verdict(cmd: &str, rest: &[&str], ctx: &Ctx<'_>) -
         let words = quote_aware_words(&rest.join(" "));
         let words: Vec<&str> = words.iter().map(String::as_str).collect();
         if let Some((_, targets)) = mutated_files(cmd, &words) {
-            // `mkdir` / `touch` cannot put content into a file: they keep the
-            // auto-memory carve-out (a typed kind, not a string compare of the
-            // display action); every other mutator here has none.
-            let judged_ctx;
-            let tctx = if matches!(cmd, "mkdir" | "touch") {
-                judged_ctx = Ctx {
-                    caller: crate::exclude::CallerKind::NoContent,
-                    ..ctx.clone()
-                };
-                &judged_ctx
-            } else {
-                ctx
-            };
             for raw in targets {
-                if let Some(d) = super::transcript_path_block(tctx, cmd, raw) {
+                if let Some(d) = super::transcript_path_block(ctx, cmd, raw) {
                     return d;
                 }
             }

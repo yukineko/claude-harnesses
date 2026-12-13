@@ -768,51 +768,12 @@ pub fn is_config_file(path: &str) -> bool {
 /// component pair matches (undeterminable is restrictive, CLAUDE.md section
 /// 3), as does a path whose `..` cannot be resolved while naming that pair.
 ///
-/// This entry point has NO auto-memory carve-out (it is
-/// [`is_transcript_path_for`] with the restrictive default [`CallerKind::Bash`]).
-pub fn is_transcript_path(path: &str, homes: &[&str]) -> bool {
-    is_transcript_path_for(path, homes, CallerKind::default())
-}
-
-/// Which kind of call site is asking [`is_transcript_path_for`].
-///
-/// The default is the restrictive one: a caller that does not say what it is
-/// gets no carve-out. Decided on this type, never on the display string of the
-/// action (`Write`, `redirect`, ...).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub enum CallerKind {
-    /// A Bash writer (redirect, tee, cp/mv/ln, sed -i, python -c, ...) or any
-    /// site that has not declared itself: no memory carve-out.
-    #[default]
-    Bash,
-    /// A file TOOL (Write / Edit / MultiEdit, and NotebookEdit which memgate
-    /// closes separately): keeps the memory carve-out.
-    FileTool,
-    /// A Bash writer that cannot put CONTENT into a file (`mkdir`, `touch`):
-    /// keeps the carve-out so creating the memory dir / an empty file stays
-    /// possible (it is not a route around memgate's content checks, which see
-    /// the later Write of the content).
-    NoContent,
-}
-
-impl CallerKind {
-    /// Whether this kind keeps the auto-memory carve-out.
-    fn keeps_memory_carve_out(self) -> bool {
-        matches!(self, CallerKind::FileTool | CallerKind::NoContent)
-    }
-}
-
-/// [`is_transcript_path`] for a call site of kind `caller`.
-///
-/// Exception (user ruling 2026-12-06, narrowed 2026-12-13 to file tools only,
-/// ruling "memoryにいれる時点でルールとすべきものは実装してharnessによるhookなり
-/// ルールなりSkillにする" -- a Bash write bypasses the memgate classification
-/// check): for [`CallerKind::FileTool`], `<proj>/memory` and everything under it
-/// stay writable (auto-memory). It is granted ONLY when the spelling has no
+/// Exception (user ruling 2026-12-06): `<proj>/memory` and everything under
+/// it stay writable (auto-memory). It is granted ONLY when the spelling has no
 /// `..` component at all and the path is inside `<proj>/memory` -- so
 /// `<proj>/memory/../s.jsonl` and any spelling whose `..` could not be resolved
 /// stay denied. The exception is never decided on the lexical prefix alone.
-pub fn is_transcript_path_for(path: &str, homes: &[&str], caller: CallerKind) -> bool {
+pub fn is_transcript_path(path: &str, homes: &[&str]) -> bool {
     fn pair(p: &str) -> bool {
         let comps: Vec<&str> = p.split('/').filter(|c| !c.is_empty()).collect();
         comps
@@ -864,10 +825,7 @@ pub fn is_transcript_path_for(path: &str, homes: &[&str], caller: CallerKind) ->
                 return false;
             }
             // Exempt only when nothing was resolved away and it lands in memory.
-            !(caller.keeps_memory_carve_out()
-                && lexically_clean
-                && in_memory(&collapsed)
-                && in_memory(&resolved))
+            !(lexically_clean && in_memory(&collapsed) && in_memory(&resolved))
         }
         Determination::Undetermined(_) => under(&collapsed) || pair(&collapsed),
     }

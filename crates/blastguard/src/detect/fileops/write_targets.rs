@@ -1918,13 +1918,6 @@ fn git_write_target_verdict_one(
 /// Deny a `cp` there is. `touch -h` / `--no-dereference` changes the link
 /// itself, never its target, and is judged as spelled.
 pub(super) fn analyze_create(cmd: &str, rest: &[&str], ctx: &Ctx<'_>) -> Decision {
-    // `touch` / `mkdir` cannot put content into a file, so they keep the
-    // auto-memory carve-out (typed kind; see `exclude::CallerKind`).
-    let no_content_ctx = Ctx {
-        caller: crate::exclude::CallerKind::NoContent,
-        ..ctx.clone()
-    };
-    let ctx = &no_content_ctx;
     // Short letters / long options that consume a value (reference file,
     // timestamp, mode, …) — never a created path.
     let (short_value, long_with_value): (&[char], &[&str]) = match normalized_command(cmd).as_str()

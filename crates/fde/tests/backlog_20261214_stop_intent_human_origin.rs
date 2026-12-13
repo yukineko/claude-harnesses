@@ -212,7 +212,10 @@ fn bash_stdout_with_human_origin_is_not_a_stop() {
 
 #[test]
 fn bash_input_is_not_a_stop() {
-    let out = gate_on(&[command_output_line("<bash-input>echo 止める</bash-input>", false)]);
+    let out = gate_on(&[command_output_line(
+        "<bash-input>echo 止める</bash-input>",
+        false,
+    )]);
     let _ = assert_block(&out);
 }
 

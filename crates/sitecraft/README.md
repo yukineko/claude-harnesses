@@ -1,5 +1,7 @@
 # sitecraft
 
+> **DEPRECATED (非推奨)**: sitecraft is demoted (stage 2): its Stop hook is unregistered. Use `webqa check pages` / `webqa check security` for completion checks and fde for target work. The crate and its `gate`/`check` subcommands remain for now.
+
 Claude Code plugin for building site / web-app prototypes (v0.1.0). Japanese details: [README.ja.md](README.ja.md).
 
 The `/sitecraft` skill asks the user every design decision the purpose needs, records them in

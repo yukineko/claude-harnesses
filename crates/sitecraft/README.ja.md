@@ -1,5 +1,7 @@
 # sitecraft
 
+> **非推奨 (DEPRECATED)**: sitecraft は stage-2 で降格済み（Stop hook 撤去）。完成検査は `webqa check pages` / `webqa check security`、target 作業は fde を使う。クレートと `gate`/`check` サブコマンドは当面残置。
+
 サイト／Web アプリのプロトタイプ作りを型にはめる Claude Code プラグイン（v0.1.0）。
 
 `/sitecraft` スキルが、作りたいもの（目的）から必要な設計判断を洗い出してユーザーに**全部**決めてもらい

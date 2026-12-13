@@ -1121,8 +1121,8 @@
     },
     {
       "name": "sitecraft",
-      "description": "Site-building harness for Claude Code: records design decisions asked from the user, manages the dev server, and blocks a Stop on broken pages or security findings.",
-      "version": "0.1.20",
+      "description": "DEPRECATED (非推奨): use `webqa check pages` / `webqa check security` and fde. Formerly: site-building harness (design decisions, dev server, Stop gate on broken pages / security findings; Stop hook removed).",
+      "version": "0.1.22",
       "category": "quality",
       "keywords": [
         "hooks",

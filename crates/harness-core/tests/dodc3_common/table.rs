@@ -33,7 +33,6 @@ pub const IN_SCOPE_A: &[Entry] = &[
     ("precommit-audit", "precommit-audit", "--mode stop"),
     ("reviewgate", "reviewgate", "review"),
     ("session-master", "session-master", "gate"),
-    ("sitecraft", "sitecraft", "gate"),
     ("webqa", "webqa", "gate"),
 ];
 
@@ -47,6 +46,10 @@ pub const IN_SCOPE_B: &[(Entry, &str)] = &[
     (
         ("flow", "flow", "stop-gate"),
         "flow/hooks/hooks.json is `{ \"hooks\": {} }` since stage-3 piece 14 (the Stop gate moved to fde stop-gate P-driver); the flow binary keeps an unwired stop-gate subcommand that still runs under run_guarded",
+    ),
+    (
+        ("sitecraft", "sitecraft", "gate"),
+        "sitecraft/hooks/hooks.json is `{ \"hooks\": {} }` since the stage-2 demotion (plugin deprecated in favour of `webqa check pages|security` and fde); the sitecraft binary keeps an unwired gate subcommand that still runs under run_guarded",
     ),
 ];
 

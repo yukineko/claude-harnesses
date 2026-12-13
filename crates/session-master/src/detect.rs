@@ -27,6 +27,15 @@
 //!   a shell, `ssh`, `gh`, `condukt`, `session-master` or `rollout-plugins`
 //!   — it may be a wrapper that runs them (P2: `setsid`, `xcrun`, `flock`…);
 //! * a parse failure, the nesting / recursion caps, a classifier panic.
+//! * a `cd`/`pushd`/`popd`/`checkout`/`switch` in the same program as a
+//!   HEAD-moving git operation, **except** (0.1.30) a top-level, `;` or `&&`
+//!   separated `cd /literal/abs` whose target is observed to be an existing,
+//!   listable directory ([`cd_certain`]): later statements are judged against
+//!   that directory's HEAD branch. Nested lists (loops, groups, subshells,
+//!   eval/`-c` text) and programs that also define functions never track.
+//! * an interpreter (`python3`, `perl`, ...): only code-carrying options
+//!   (`-c -e -E -p -m --eval`) and stdin bodies are scanned; with none of
+//!   those the argv words are script path + data, not code (0.1.30).
 //!
 //! Known limits (also in README.ja.md): the contents of script files and of
 //! programs run by build tools (`make`, `npm`, `cargo` aliases, a python
@@ -411,6 +420,8 @@ pub(crate) fn analyze(
         found: None,
         undet: None,
         has_cd: false,
+        cd_tracked: false,
+        fn_defs: false,
         sets_git_env: false,
         moves: Vec::new(),
         sm_calls: Vec::new(),
@@ -472,6 +483,12 @@ pub(crate) fn analyze(
         if control_sub || other_session || w.sets_session_env {
             return Outcome::Found(Op::Control);
         }
+    }
+    if w.cd_tracked && w.fn_defs {
+        w.set_undet(
+            "追跡した cd と同じ program に関数定義がある（本体は呼び出し時の cwd で動く）"
+                .to_string(),
+        );
     }
     for t in std::mem::take(&mut w.moves) {
         if t.merge {
@@ -545,6 +562,10 @@ struct Walker {
     found: Option<Op>,
     undet: Option<String>,
     has_cd: bool,
+    /// A top-level `;`-separated `cd /abs` was tracked (see `top_list`).
+    cd_tracked: bool,
+    /// The program defines a shell function (its body runs at call time).
+    fn_defs: bool,
     /// `GIT_DIR` & co. are set somewhere other than a command prefix.
     sets_git_env: bool,
     /// HEAD-moving git commands, judged against HEAD after the walk.
@@ -599,6 +620,13 @@ fn simple_abs_cd(p: &ast::Pipeline) -> Option<String> {
     };
     let dir = literal(&w.value)?;
     dir.starts_with('/').then_some(dir)
+}
+
+/// `cd dir` will succeed: `dir` is an existing directory we can list now.
+/// Any failure to establish that is "not certain" (restrictive side).
+fn cd_certain(dir: &str) -> bool {
+    let p = Path::new(dir);
+    p.is_dir() && std::fs::read_dir(p).is_ok()
 }
 
 fn opts() -> brush_parser::ParserOptions {
@@ -776,7 +804,42 @@ impl Walker {
             }
         };
         for cc in &prog.complete_commands {
-            self.list(cc, src, depth);
+            if depth == 0 {
+                self.top_list(cc, src, depth);
+            } else {
+                self.list(cc, src, depth);
+            }
+        }
+    }
+
+    /// The top-level statement list of the user's own command (depth 0 only,
+    /// never a nested list / eval / `-c` text). A statement that is exactly
+    /// `cd /literal/abs` and `;`-separated (not `&`) changes the directory
+    /// for the statements after it **only if it succeeds**, so it is tracked
+    /// only when the target is observed to be a directory we can enter now
+    /// ([`cd_certain`]); otherwise it stays `has_cd` (undetermined). After
+    /// the list the cwd is restored and marked unsure. Loops, groups,
+    /// subshells and function bodies are nested lists and never track.
+    fn top_list(&mut self, l: &ast::CompoundList, src: &str, depth: usize) {
+        let saved = self.cwd.clone();
+        let mut moved = false;
+        for item in &l.0 {
+            let sync = !matches!(item.1, ast::SeparatorOperator::Async);
+            if sync && item.0.additional.is_empty() {
+                if let Some(dir) = simple_abs_cd(&item.0.first) {
+                    if cd_certain(&dir) {
+                        self.cwd = PathBuf::from(dir);
+                        moved = true;
+                        self.cd_tracked = true;
+                        continue;
+                    }
+                }
+            }
+            self.and_or(&item.0, src, depth);
+        }
+        self.cwd = saved;
+        if moved {
+            self.cwd_unsure = true;
         }
     }
 
@@ -850,6 +913,7 @@ impl Walker {
                 self.redirect_list(redirs.as_ref(), depth);
             }
             ast::Command::Function(fd) => {
+                self.fn_defs = true;
                 self.compound(&fd.body.0, src, depth);
                 self.redirect_list(fd.body.1.as_ref(), depth);
             }
@@ -1427,7 +1491,17 @@ impl Walker {
                 }
             }
         }
+        // No code-carrying option anywhere: argv is a script path + data, and
+        // script files are not read (module doc), so its words are not code.
+        let code_opt = args.iter().any(|a| match a.lit.as_deref() {
+            Some(s) if s.starts_with("--") => s == "--eval",
+            Some(s) if s.starts_with('-') => s.chars().any(|c| "ceEpm".contains(c)),
+            _ => false,
+        });
         for a in args {
+            if !code_opt {
+                break;
+            }
             match a.lit.as_deref() {
                 Some(s) => {
                     if let Some(tok) = mentions_sensitive(s) {

@@ -954,34 +954,3 @@ exit 1: ========================= short test summary info ======================
 FAILED scripts/test_backlog_abba6f0d.py::RemainingAdHocResolvers::test_no_bare_spawn_or_adhoc_resolver_outside_plugin_bin
 FAILED scripts/test_backlog_abba6f0d.py::RemainingAdHocResolvers::test_no_plugin_name_literal_into_a_bare_spawn_helper
 ========================= 2 failed, 5 passed in 22.40s ========================="""
-
-[[task]]
-id = "2f09c189"
-title = "fde stage 4 wave 2: implement hypothesis measure (p2), intake done hyp/compass hooks (p4, p5) against RED tests on branch fde-s4-w2 (54f7772f5); implementer must differ from the test author"
-project = "/Users/yuki/src/harness"
-project_unresolved = false
-tags = ["p1"]
-touched_files = []
-status = "pending"
-notes = ""
-created_at = 1797204106
-updated_at = 1797204106
-weight = 0.0
-issue_number = 2150
-issue_url = "https://github.com/yukineko/claude-harnesses/issues/2150"
-rev = 0
-
-[task.repro]
-outcome = "reproduced"
-cmd = "cargo test -p hypothesis --test stage4_p2_measure -- --include-ignored"
-rev = "54f7772f52403baf4e93050b44d9347236d9a215"
-observed_at = 1797204106
-detail = """
-exit 101: ates_and_really_ran_the_command
-    unknown_id_is_exit_2
-
-test result: FAILED. 0 passed; 13 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.26s
-
-    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.06s
-     Running tests/stage4_p2_measure.rs (target/debug/deps/stage4_p2_measure-9b33ac370c8768cb)
-error: test failed, to rerun pass `-p hypothesis --test stage4_p2_measure`"""

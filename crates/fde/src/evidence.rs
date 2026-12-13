@@ -271,6 +271,10 @@ struct Record {
     /// is unknown, never read as inside or outside.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     confinement: Option<String>,
+    /// Who observed this record (`--author`); `None` when not given (older
+    /// rows, or a caller that did not say): unknown, never "same" or "different".
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    author: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
@@ -640,6 +644,7 @@ fn require_placed(ev: &Evaluation) -> Determination<()> {
 }
 
 /// Step-5 precondition for recording `kind` of `cmd` for `req`. `None` = met.
+#[allow(clippy::too_many_arguments)]
 fn precondition_unmet(
     kind: Kind,
     req: &str,
@@ -648,6 +653,7 @@ fn precondition_unmet(
     fingerprint: &str,
     ratified_head: &str,
     carried: &[crate::change::CarriedRec],
+    author: Option<&str>,
 ) -> Option<String> {
     let mut current = ledger
         .records
@@ -660,7 +666,19 @@ fn precondition_unmet(
     match kind {
         Kind::Red => None,
         Kind::Green => {
-            if current.any(|r| r.kind == Kind::Red && r.cmd == cmd) {
+            let reds: Vec<&Record> = current
+                .filter(|r| r.kind == Kind::Red && r.cmd == cmd)
+                .collect();
+            if let Some(a) = author {
+                // D-6: the GREEN author must differ from the RED author.
+                if reds.iter().any(|r| r.author.as_deref() == Some(a)) {
+                    return Some(format!(
+                        "refused: the GREEN author must differ from the RED author, but {a:?} \
+                         recorded the RED of requirement {req} with the command {cmd:?}"
+                    ));
+                }
+            }
+            if !reds.is_empty() {
                 None
             } else {
                 Some(format!(
@@ -1180,7 +1198,18 @@ pub fn record(
     cmd: &str,
     target: &ResolvedTarget,
     state_dir: &Path,
+    author: Option<&str>,
 ) -> Verdict {
+    // An empty/whitespace author cannot be compared: undeterminable, refused
+    // before anything runs or is recorded.
+    if let Some(a) = author {
+        if a.trim().is_empty() {
+            return Verdict::undetermined(format!(
+                "{} not recorded for {req}: --author is empty; the author cannot be determined",
+                kind.label()
+            ));
+        }
+    }
     let (spec, reqs) = match forward::ratified_with(target, state_dir, true) {
         Ok(x) => x,
         Err(v) => return v,
@@ -1293,6 +1322,7 @@ pub fn record(
         &spec.fingerprint,
         &ratified_head,
         &spec.carried,
+        author,
     ) {
         return Verdict::violation(why);
     }
@@ -1435,6 +1465,7 @@ pub fn record(
             &spec.fingerprint,
             &ratified_head,
             &spec.carried,
+            author,
         ) {
             return Determination::known(Verdict::violation(why));
         }
@@ -1448,6 +1479,7 @@ pub fn record(
             dirty: Some(dirty),
             ratified_head: Some(ratified_head),
             confinement: Some(confinement.as_str().to_owned()),
+            author: author.map(str::to_owned),
         });
         match state::write_json_atomic(&path, &ledger) {
             Determination::Known(()) => {
@@ -1681,7 +1713,7 @@ mod confine_tests {
             fs::read(ledger_path(&self.target, &self.state)).ok()
         }
         fn red(&self, cmd: &str) -> Verdict {
-            record(Kind::Red, "R1", cmd, &self.target, &self.state)
+            record(Kind::Red, "R1", cmd, &self.target, &self.state, None)
         }
     }
 

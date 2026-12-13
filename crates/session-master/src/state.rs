@@ -438,3 +438,7 @@ mod tests {
 #[cfg(test)]
 #[path = "state_pid_tests.rs"]
 mod state_pid_tests;
+
+#[cfg(test)]
+#[path = "state_pid_reuse_tests.rs"]
+mod state_pid_reuse_tests;

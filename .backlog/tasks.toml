@@ -1003,6 +1003,8 @@ Decision needed (spec): (A) ask-learn is dead under the Ask-eradication ruling -
 created_at = 1797204699
 updated_at = 1797204699
 weight = 0.0
+issue_number = 2151
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2151"
 rev = 0
 
 [task.repro]

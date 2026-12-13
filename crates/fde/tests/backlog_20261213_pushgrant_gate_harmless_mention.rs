@@ -37,14 +37,14 @@ fn judge(command: &str) -> Output {
 }
 
 #[test]
-#[ignore = "RED: gate denies a harmless push-grant mention"]
+#[ignore = "RED(98431b12): gate denies a harmless push-grant mention"]
 fn a_mention_of_push_grant_in_a_commit_message_is_not_denied() {
     let out = judge("git commit -m \"docs: explain what fde push-grant refuses\"");
     assert!(!denied(&out), "harmless mention was denied: {}", show(&out));
 }
 
 #[test]
-#[ignore = "RED: gate denies a harmless push-grant mention"]
+#[ignore = "RED(98431b12): gate denies a harmless push-grant mention"]
 fn a_mention_of_push_grant_in_an_echo_or_grep_is_not_denied() {
     for c in [
         "echo \"see fde push-grant in the README\"",

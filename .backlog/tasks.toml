@@ -674,3 +674,30 @@ exit 101: ed; 0 ignored; 0 measured; 15 filtered out; finished in 0.00s
     Finished `test` profile [unoptimized + debuginfo] target(s) in 0.96s
      Running unittests src/main.rs (target/debug/deps/session_master-7767de72ab31915f)
 error: test failed, to rerun pass `-p session-master --bin session-master`"""
+
+[[task]]
+id = "1e14f6df"
+title = "session-master gate: plain script argv naming session-master is denied as undeterminable"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = ["p2"]
+touched_files = []
+status = "pending"
+notes = "detect.rs interpreter() runs mentions_sensitive over every literal argv word, not just -c/-e code or stdin. No ruling found; README.ja.md s7 says script contents are not read. Controls (python3 -c subprocess.run, sh -c) still denied. Test: crates/session-master/tests/backlog_20261213_sm_argv_fp.rs."
+created_at = 1797135614
+updated_at = 1797135614
+weight = 0.0
+rev = 0
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p session-master --test backlog_20261213_sm_argv_fp script_arg_naming"
+rev = "0647e82a375a1ca6d42a1c4f32529657564fe631"
+observed_at = 1797135614
+detail = """
+exit 101: ; finished in 0.43s
+
+   Compiling session-master v0.1.25 (/Users/yuki/src/.harness-worktrees/sm-red2/crates/session-master)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 1.05s
+     Running tests/backlog_20261213_sm_argv_fp.rs (target/debug/deps/backlog_20261213_sm_argv_fp-bb73af01de77ee0a)
+error: test failed, to rerun pass `-p session-master --test backlog_20261213_sm_argv_fp`"""

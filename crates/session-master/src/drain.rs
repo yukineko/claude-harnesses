@@ -1,5 +1,5 @@
-//! Master drain (ruling 2026-12-12: members may merge, only push / rollout
-//! stay master-only). The master processes the pending queue itself:
+//! Master drain (ruling 2026-12-13: a member queues its merge into main;
+//! merges in its own worktree branch stay allowed). The master processes the pending queue itself:
 //!
 //! * `push` items are COALESCED into ONE `git push origin <main>`, run only
 //!   when the main tree is clean (no tracked change, no MERGE_HEAD /

@@ -732,33 +732,6 @@ exit 101: ing fde v0.1.157 (/Users/yuki/src/.harness-worktrees/fde-p2/crates/fde
 error: test failed, to rerun pass `-p fde --test backlog_20261213_pushgrant_gate_harmless_mention`"""
 
 [[task]]
-id = "b19b0944"
-title = "session-master: member can merge into main (gate does not stop it)"
-project = "/Users/yuki/src/harness"
-project_unresolved = false
-tags = ["p1"]
-touched_files = []
-status = "pending"
-notes = ""
-created_at = 1797171175
-updated_at = 1797171175
-weight = 0.0
-issue_number = 2138
-issue_url = "https://github.com/yukineko/claude-harnesses/issues/2138"
-rev = 0
-
-[task.repro]
-outcome = "reproduced"
-cmd = "cargo test -p session-master --test backlog_20261213_sm_member_main_merge"
-rev = "d845bb5936b28150a2c70bb10bc4a74374387799"
-observed_at = 1797171175
-detail = """
-exit 101: sion-master v0.1.34 (/Users/yuki/src/.harness-worktrees/sm-membermerge/crates/session-master)
-    Finished `test` profile [unoptimized + debuginfo] target(s) in 1.58s
-     Running tests/backlog_20261213_sm_member_main_merge.rs (target/debug/deps/backlog_20261213_sm_member_main_merge-e15b196938b9f2d8)
-error: test failed, to rerun pass `-p session-master --test backlog_20261213_sm_member_main_merge`"""
-
-[[task]]
 id = "b770b76d"
 title = "session-master: undetermined member command is denied AND enqueued to the master (junk q12/q16-q22/q30)"
 project = "/Users/yuki/src/harness"

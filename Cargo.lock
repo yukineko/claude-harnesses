@@ -2042,7 +2042,7 @@ dependencies = [
 
 [[package]]
 name = "session-master"
-version = "0.1.35"
+version = "0.1.36"
 dependencies = [
  "brush-parser",
  "harness-core",

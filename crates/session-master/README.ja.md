@@ -2,7 +2,7 @@
 
 同じ git repo で複数の Claude Code セッションが動くとき、**1 つを master に定め、他を member にする**
 プラグイン。push・rollout（`scripts/rollout-plugins.sh`）・relay の裁定は master
-だけが行い（main への merge は member にも許す。裁定 2026-12-12「merge は許し、push だけ master」）、member の依頼は master の queue に積まれて直列に処理される。member 同士の relay
+だけが行い（main への merge も member は queue に積む。裁定 2026-12-13「gate で止める」。自分の worktree 内の merge は許す）、member の依頼は master の queue に積まれて直列に処理される。member 同士の relay
 （SendMessage）は禁止する。
 
 ## 設計
@@ -31,8 +31,10 @@
   heredoc の data は実行コードとして扱わない。wrapper（前置代入・env・command・exec・builtin・
   nohup・nice・time・timeout・sudo・xargs）を剥がし、`$(...)`・バッククォート・プロセス置換・
   `sh -c`・`eval`・shell に渡る heredoc・関数本体・複合コマンドを再帰で読む（深さ上限 8）。
-  `git merge` と `condukt worktree merge` は member にも許す（2026-12-12 裁定。HEAD の位置・cd・
-  `--git-dir` に依らず判定対象外）。`gh pr merge` 等の GitHub 側 merge は従来どおり master 専用。
+  `git merge`（`--continue` / `--no-ff` / `-m` を含む）は、対象 tree（cwd・`-C`・`cd`・`--git-dir`/`--work-tree`）の
+  HEAD が main なら member には Deny し master の queue（kind=merge）へ積む（2026-12-13 裁定。2026-12-12 の
+  「merge は許す」を置換）。自分の linked worktree の branch 上での merge は許す。対象が判定不能なら Deny。
+  `condukt worktree merge` は判定対象外。`gh pr merge` 等の GitHub 側 merge は従来どおり master 専用。
   `git send-pack` / `git http-push` は push 扱い、`ssh host <command>` のリモートコマンドも再帰で読む。
   git の subcommand 位置が非 literal（`git $X`・`git "$@"`）なら、文字列に push 等が無くても判定不能。
   0.1.4 から、判定不能は**本文に push 等の文字列があるかどうかに依存しない**。command 名・

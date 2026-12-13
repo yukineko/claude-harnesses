@@ -49,7 +49,7 @@ fn tagged_compass() -> (common::Engagement, stage3_p8_support::Stub) {
 }
 
 #[test]
-#[ignore = "RED: stage-4 p5 intake done does not record compass outcome"]
+#[ignore = "RED(2f09c189): stage-4 p5 intake done does not record compass outcome"]
 fn report_zero_with_compass_tag_records_outcome_with_fde_facts() {
     let (e, s) = tagged_compass();
     let c1 = red_then_green(&e, "R1");
@@ -81,7 +81,7 @@ fn report_zero_with_compass_tag_records_outcome_with_fde_facts() {
 }
 
 #[test]
-#[ignore = "RED: stage-4 p5 intake done swallows compass outcome failure"]
+#[ignore = "RED(2f09c189): stage-4 p5 intake done swallows compass outcome failure"]
 fn compass_outcome_failure_is_exit_2_and_visible() {
     let (e, s) = tagged_compass();
     script_stub(&s, "compass", "outcome", "", "compass: no charter for this repo\n", 1);
@@ -103,7 +103,7 @@ fn compass_outcome_failure_is_exit_2_and_visible() {
 }
 
 #[test]
-#[ignore = "RED: stage-4 p5 intake done does not surface a missing compass binary"]
+#[ignore = "RED(2f09c189): stage-4 p5 intake done does not surface a missing compass binary"]
 fn compass_binary_missing_is_exit_2() {
     let (e, s) = intaken_tagged(&[("R1", "first")], Some("[\"compass\"]"));
     // no compass stub: nothing named `compass` on PATH.
@@ -114,7 +114,7 @@ fn compass_binary_missing_is_exit_2() {
 }
 
 #[test]
-#[ignore = "RED: stage-4 p5 intake done guesses a verdict when suggest-verdict fails"]
+#[ignore = "RED(2f09c189): stage-4 p5 intake done guesses a verdict when suggest-verdict fails"]
 fn suggest_verdict_failure_never_guesses_a_verdict() {
     for (out_text, rc) in [("", 1), ("not json at all\n", 0), ("{\"suggested\":\"sideways\"}\n", 0)] {
         let (e, s) = tagged_compass();

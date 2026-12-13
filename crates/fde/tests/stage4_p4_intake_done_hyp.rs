@@ -53,7 +53,7 @@ fn assert_never_decided(s: &stage3_p8_support::Stub) {
 }
 
 #[test]
-#[ignore = "RED: stage-4 p4 intake done does not call hypothesis await-measurement"]
+#[ignore = "RED(2f09c189): stage-4 p4 intake done does not call hypothesis await-measurement"]
 fn report_zero_with_hyp_tag_awaits_measurement_once_and_never_validates() {
     let (e, s) = tagged_hyp();
     red_then_green(&e, "R1");
@@ -82,7 +82,7 @@ fn report_nonzero_does_not_touch_hypothesis() {
 }
 
 #[test]
-#[ignore = "RED: stage-4 p4 intake done does not surface hypothesis failure"]
+#[ignore = "RED(2f09c189): stage-4 p4 intake done does not surface hypothesis failure"]
 fn hypothesis_failure_is_exit_2_verbatim_and_names_the_done_task() {
     let (e, s) = tagged_hyp();
     script_stub(&s, "hypothesis", "await-measurement", "", "hypothesis not found: hyp-7f3a\n", 1);
@@ -105,7 +105,7 @@ fn hypothesis_failure_is_exit_2_verbatim_and_names_the_done_task() {
 }
 
 #[test]
-#[ignore = "RED: stage-4 p4 intake done does not surface a missing hypothesis binary"]
+#[ignore = "RED(2f09c189): stage-4 p4 intake done does not surface a missing hypothesis binary"]
 fn hypothesis_binary_missing_is_exit_2() {
     let (e, s) = intaken_tagged(&[("R1", "first")], Some(&format!("[\"hyp:{HYP}\"]")));
     // no hypothesis stub installed: nothing named `hypothesis` on PATH.
@@ -132,7 +132,7 @@ fn no_tags_or_other_tags_do_not_call_hypothesis() {
 }
 
 #[test]
-#[ignore = "RED: stage-4 p4 intake done does not report undetermined tags"]
+#[ignore = "RED(2f09c189): stage-4 p4 intake done does not report undetermined tags"]
 fn undetermined_tags_call_no_hypothesis_and_are_reported() {
     let (e, s) = tagged_hyp();
     // Make the recorded tags unreadable: drop the key from the link file.

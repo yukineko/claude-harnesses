@@ -26,6 +26,7 @@ pub const IN_SCOPE_A: &[Entry] = &[
     ("ctxrot", "ctxrot", "preguard"),
     ("fde", "fde", "gate"),
     ("flow", "flow", "stop-gate"),
+    ("memgate", "memgate", "gate"),
     ("modelguard", "modelguard", "gate"),
     ("onepass", "onepass", "gate"),
     ("parallelguard", "parallelguard", "boundary"),

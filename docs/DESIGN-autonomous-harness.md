@@ -453,11 +453,21 @@ CLAUDE.md は 334 行 / 30KB（公式の目安は ~200 行 [R]）。MEMORY.md 88
 
 ### memory frontmatter（機械可読。追加キー）
 
+キーは frontmatter の **`metadata:` の内側**に置く（2026-12-13 裁定 Q2。トップレベルの `enforced_by` は不適合）。
+`enforced_by` は単一値またはリスト。各項目は 1 行文字列で `<kind> <target>` または `<kind>:<target>`
+（kind は `mechanism` / `backlog` / `doc`。区切りは kind 直後の最初の空白か `:` の早い方。target 内の `:` は許す）。
+`mechanism:<file[:line] | hook 名>`、`backlog:<8 桁以上の 16 進 id>`、`doc:<repo 相対パス[#fragment]>`。
+`doc` は `#fragment` を除いたファイルの実在だけを検査する（見出しの実在は検査しない）。
+置換は `status: superseded` + 空でない `supersedes`。新キー `enforcement` は設けない。
+書き込み時の検査は `crates/memgate`（PreToolUse）。検査するのは宣言した対象の書き込み時点の実在までで、
+その mechanism が実際に強制しているかは検査しない。
+
 ```yaml
-status: active | superseded | archived | handoff
-supersedes: [<file>]          # 任意
-enforced_by: [<path or hook>] # 任意。強制コードへのリンク。存在しないパスはエラー
-expires: YYYY-MM-DD           # status=handoff では必須
+metadata:
+  status: active | superseded | archived | handoff
+  supersedes: [<file>]                    # status=superseded では必須
+  enforced_by: mechanism:<file:line | hook 名>   # または backlog:<id> / doc:<path>。リスト可
+  expires: YYYY-MM-DD                     # status=handoff では必須
 ```
 
 ### phase

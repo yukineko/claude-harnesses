@@ -229,7 +229,7 @@ configuration requires an explicit user request"
     }
     // Session transcripts: no worktree lift (they are never a checkout's own file).
     let homes: Vec<&str> = ctx.scope.home_real().into_iter().collect();
-    if exclude::is_transcript_path(judged, &homes) {
+    if exclude::is_transcript_path_for(judged, &homes, ctx.caller) {
         return Some(observed(
             class::TRANSCRIPT_TREE,
             format!(

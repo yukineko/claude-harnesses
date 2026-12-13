@@ -183,6 +183,9 @@ fn tool_case(fx: &Fx, cwd: &Path, tool: &str, fp: &str, want: &str, f: &mut Vec<
 }
 
 /// Ruling 2026-12-06: `<proj>/memory/**` stays writable (auto-memory).
+/// Narrowed 2026-12-13 (memgate R2): the Write / Edit TOOLS stay allow; Bash
+/// redirects into the memory dir are deny again (a Bash write would bypass
+/// memgate's classification check).
 #[test]
 fn memory_subtree_is_allow_for_tools_and_redirects() {
     let fx = fixture("memory-allow");
@@ -196,8 +199,8 @@ fn memory_subtree_is_allow_for_tools_and_redirects() {
         }
     }
     let cases: Vec<(String, &str)> = vec![
-        (format!("echo x > {p}/memory/MEMORY.md"), "allow"),
-        (format!("echo x > {p}/memory/x.md"), "allow"),
+        (format!("echo x > {p}/memory/MEMORY.md"), "deny"),
+        (format!("echo x > {p}/memory/x.md"), "deny"),
     ];
     check(&fx, &cwd, &cases, &mut f);
     finish(f);

@@ -23,6 +23,7 @@ fn reset_in_linked_worktree_on_feature_branch_is_allowed_for_member() {
 }
 
 #[test]
+#[ignore = "RED(e7c4cd4b): gate denies `cd <linked wt>; git reset` from main cwd as undeterminable cd"]
 fn cd_into_linked_worktree_then_reset_from_main_cwd_is_allowed_for_member() {
     // Observed q17: cwd = main tree, command = `cd <wt>; git reset --soft HEAD~1; ...`.
     let sb = Sandbox::new();

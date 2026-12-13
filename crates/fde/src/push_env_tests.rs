@@ -48,7 +48,7 @@ fn select_trusted_git_rejects_non_root_owned_and_writable_candidates() {
     std::fs::write(&p, "#!/bin/sh\n").unwrap();
     std::fs::set_permissions(&p, std::fs::Permissions::from_mode(0o755)).unwrap();
     // Owned by the test user, not root (tests never run as root here).
-    assert_eq!(select_trusted_git(&[p.clone()]), None);
+    assert_eq!(select_trusted_git(std::slice::from_ref(&p)), None);
     std::fs::set_permissions(&p, std::fs::Permissions::from_mode(0o777)).unwrap();
     assert_eq!(select_trusted_git(&[p]), None);
 }

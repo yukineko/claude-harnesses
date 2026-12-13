@@ -3,6 +3,7 @@
 //! `/flow` becomes a skill-only shim, so `skills/loop/SKILL.md` can no longer
 //! defer Step 0.5 (autonomy / `condukt policy answer --resolve`) or the
 //! flow-watch arguments / events to `crates/flow/skills/flow/SKILL.md`.
+#![allow(clippy::panic)]
 
 use std::fs;
 use std::path::PathBuf;

@@ -12,6 +12,7 @@
 //! and historical prose. Anything else (script that drives the autoflow
 //! binary / crate, or checks files of crates/autoflow) must be deleted or
 //! repointed at fde, so it fails here until done.
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use std::fs;
 use std::path::{Path, PathBuf};

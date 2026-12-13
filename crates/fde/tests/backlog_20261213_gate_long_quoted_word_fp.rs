@@ -116,7 +116,7 @@ fn allow_long_double_quoted_grep_regex() {
 fn allow_python3_c_long_multiline_quoted_body() {
     let f = Fx::new();
     let line = "print('hello world, this is a long line of python source text')";
-    let body = vec![line; 8].join("\n");
+    let body = [line; 8].join("\n");
     assert!(body.len() > 255, "fixture: body must exceed 255 bytes");
     let cmd = format!("python3 -c \"{body}\"");
     assert_allowed(&f.bash(&cmd), "python3 -c long multi-line body");

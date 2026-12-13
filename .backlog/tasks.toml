@@ -832,6 +832,8 @@ notes = "_git_changed_since (scripts/check-plugin-rollout.py:344) diffs all of c
 created_at = 1797181531
 updated_at = 1797181531
 weight = 0.0
+issue_number = 2142
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2142"
 rev = 0
 
 [task.repro]

@@ -97,8 +97,11 @@ fn condukt_pending_blocks_on_reentry_with_report_and_driver_clean() {
     env.pending(2);
     env.run(false).assert_block();
     // The first block marked the tasks fresh `running`; re-establish pending
-    // work so re-entry sees a determined block.
-    env.pending(2);
+    // work so re-entry sees a determined block. A DIFFERENT pending set (3, not
+    // 2) is a new finding: the repeat ledger (user ruling 2026-09-18, "2度目は
+    // 無条件に通す") waives only an identical second block, which
+    // backlog_20261214_p_condukt_repeat_waiver.rs pins.
+    env.pending(3);
     env.run(true).assert_block();
 }
 

@@ -387,7 +387,7 @@ fn main() {
         // Verdict-bearing PreToolUse: a panic anywhere on this path (stdin,
         // parse, config, the deny `println!`) must BLOCK (exit 2), not fall
         // into `run_hook`'s exit 0, which PreToolUse reads as an allow.
-        Command::Preguard => harness_core::hook::run_pretooluse_guarded("ctxrot preguard", || {
+        Command::Preguard => harness_core::hook::run_pretooluse_guarded("ctxrot-preguard", || {
             if Config::disabled() {
                 return;
             }
@@ -403,6 +403,11 @@ fn main() {
                 if let Some(reason) = hooks::preguard::analyse(&input, &cfg) {
                     // PreToolUse: deny the call; the reason is the only steering
                     // channel (PreToolUse can't inject additionalContext).
+                    // DoD-C3 R2: the one verdict line, before the deny is printed.
+                    harness_core::usage_log::record_gate_verdict_or_warn(
+                        harness_core::usage_log::Outcome::Deny,
+                        None,
+                    );
                     let out = serde_json::json!({
                         "hookSpecificOutput": {
                             "hookEventName": "PreToolUse",

@@ -2,8 +2,8 @@
 //! documents `test-spec.md`, `test-report.md` and `traceability.csv`.
 //!
 //! "Finished" is not decided here. The gate asks `evidence::report` (the same
-//! judgement `fde report` prints, so the two cannot disagree), then
-//! `accept::judge` (the final confirmation of a delegated target), then adds
+//! judgement `fde report` prints, so the two cannot disagree; there is no final
+//! confirmation any more, fde-delegate-all R7), then adds
 //! the two conditions only a delivery needs: the last GREEN of every RED
 //! command is not dirty, and the target work tree is not dirty. Anything that
 //! cannot be determined is exit 2 with nothing written; a determined "not
@@ -21,7 +21,6 @@ use std::path::{Path, PathBuf};
 
 use harness_core::verdict::{Determination, Verdict};
 
-use crate::accept::{self, Confirmation, Judged};
 use crate::evidence::{self, ViewRecord};
 use crate::git;
 use crate::sandbox_cfg::Confinement;
@@ -91,10 +90,23 @@ fn go(target_arg: Option<&Path>, out: Option<&Path>) -> Res<(Vec<PathBuf>, Vec<P
         Determination::Known(s) => s,
         Determination::Undetermined(why) => return undet(why.to_string()),
     };
+    if let Err(why) = crate::owner::authorize(&state, &t.state_key, &t.root, "deliver") {
+        return refuse(why);
+    }
     let facts = gate(&t, &state)?;
     check_out(out, &t.root, &state)?;
     let docs = documents(&facts)?;
-    write_all(out, &docs)
+    let written = write_all(out, &docs)?;
+    let out_dir = out
+        .canonicalize()
+        .or_else(|e| undet(format!("cannot resolve {}: {e}", out.display())))?;
+    if let Err(why) =
+        crate::postreview::mark_delivered(&state, &t.state_key, &facts.fingerprint, &out_dir)
+    {
+        let refs: Vec<&PathBuf> = written.1.iter().collect();
+        return rollback::<_>(&refs, why);
+    }
+    Ok(written)
 }
 
 // ------------------------------------------------------------------ the gate
@@ -112,22 +124,6 @@ fn gate(t: &target::ResolvedTarget, state: &Path) -> Res<Facts> {
         Determination::Known(v) => v,
         Determination::Undetermined(why) => return undet(why.to_string()),
     };
-    if view.spec.delegated.is_some() {
-        match accept::judge(state, &t.state_key, &view.spec.fingerprint) {
-            Judged::Known(Confirmation::Done) => {}
-            Judged::Known(Confirmation::Pending(why)) => {
-                return refuse(format!(
-                    "最終確認: 待ち ({why}); the human has not answered 同意する for this spec, \
-                     ratification and evidence, so no document is written"
-                ))
-            }
-            Judged::Unreadable(why) => {
-                return undet(format!(
-                    "the final confirmation cannot be determined ({why})"
-                ))
-            }
-        }
-    }
     let mut dirty_greens = Vec::new();
     for (id, recs) in &view.reqs {
         for c in counted(id, recs)? {
@@ -158,6 +154,13 @@ fn gate(t: &target::ResolvedTarget, state: &Path) -> Res<Facts> {
         Determination::Known(h) => h,
         Determination::Undetermined(why) => return undet(why.to_string()),
     };
+    // fde-delegate-all R8: the completion review entry must be recorded
+    // before anything is written; a failed recording is exit 2.
+    if let Err(why) = crate::postreview::ensure_recorded(t, state) {
+        return undet(format!(
+            "the completion review entry could not be recorded ({why}); nothing was written"
+        ));
+    }
     facts(t, state, view, head)
 }
 

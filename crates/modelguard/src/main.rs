@@ -83,7 +83,14 @@ fn judge(raw: &str) -> Result<(), String> {
 
 fn gate() {
     let raw = harness_core::hook::read_stdin();
+    harness_core::usage_log::note_payload_cwd_from_raw(&raw);
     if let Err(reason) = judge(&raw) {
+        // The verdict is recorded BEFORE it is printed; the wrapper records
+        // the allow of a body that returns without denying.
+        harness_core::usage_log::record_gate_verdict_or_warn(
+            harness_core::usage_log::Outcome::Deny,
+            None,
+        );
         deny(&reason);
     }
 }

@@ -239,11 +239,11 @@ phase そのものが判定できないとき(例: ledger が読めない)は ex
 - **例外(委任)**: ちょうど `fde ratify --delegated --verdict PATH`(4 語 + パス 1 語、安全文字のみ)は、その target の設定が
   `delegated-reversible` のときだけ許可される。連結・リダイレクト・置換・`--spec` 併用・`--delegated` 無し・`--verdict` 無しは deny。
   許可は条件の免除ではない(コマンド自身が全条件を再検査する)。
-- **`fde forget` は、同一プロジェクトで「証跡ゼロ」か「`最終確認: 済`」のときだけ、モデルが単独で実行してよい**(2026-12-11 緩和、2026-12-12 拡張。批准済みでも可)。登録が (2) 証跡ゼロ(ledger の records と env-runs.json の runs が空/無し)、または `fde report` が `最終確認: 済`(委任批准・全要件 RED→GREEN・人間の `同意する` が記録済み。gate と report は同じ 1 つの判定を使う)で、かつ (3) 同一プロジェクト(呼び出し cwd が `fde begin` 時に記録した git top-level `registered_from` の下、またはそれと同じ git repo の任意の worktree〈main checkout・兄弟 worktree を含む。git の common dir が一致すること。git が答えられなければ別プロジェクト〉、または target 内)の条件が確定したときだけ、`fde forget` / `fde forget <安全な1語>`(連結・リダイレクト・置換・引用符・追加引数なし)を本人が実行できる。読めない・判定不能は拒否(`registered_from` 欠落は、証跡ゼロでは拒否、`最終確認: 済` では呼び出し cwd が target の root 内のときだけ許し、root の外からは拒否)。さらに未批准・証跡ゼロのまま 24 時間(`registered_at` から)を超えた登録は **失効**し、gate は守らず `fde status` は exit 1 で `失効` と出す(批准済み・証跡ありは失効しない。`registered_at` が欠落・型違い・未来なら失効させない)。例外以外は、登録 target が 1 つでもある間(消えた target を含む)、
+- **`fde forget` は、同一プロジェクトで「証跡ゼロ」か「`fde deliver` が納品文書を書き、完了レビューの entry が記録済み」のときだけ、モデルが単独で実行してよい**(2026-12-11 緩和、2026-12-12 拡張。批准済みでも可)。登録が (2) 証跡ゼロ(ledger の records と env-runs.json の runs が空/無し)、または `fde deliver` が納品文書を書き完了レビューの entry が記録済み(委任批准・全要件 RED→GREEN。人間の `同意する` は要らない)で、かつ (3) 同一プロジェクト(呼び出し cwd が `fde begin` 時に記録した git top-level `registered_from` の下、またはそれと同じ git repo の任意の worktree〈main checkout・兄弟 worktree を含む。git の common dir が一致すること。git が答えられなければ別プロジェクト〉、または target 内)の条件が確定したときだけ、`fde forget` / `fde forget <安全な1語>`(連結・リダイレクト・置換・引用符・追加引数なし)を本人が実行できる。読めない・判定不能は拒否(`registered_from` 欠落は、証跡ゼロでは拒否、納品後(`fde deliver` とレビュー entry)では呼び出し cwd が target の root 内のときだけ許し、root の外からは拒否)。さらに未批准・証跡ゼロのまま 24 時間(`registered_at` から)を超えた登録は **失効**し、gate は守らず `fde status` は exit 1 で `失効` と出す(批准済み・証跡ありは失効しない。`registered_at` が欠落・型違い・未来なら失効させない)。例外以外は、登録 target が 1 つでもある間(消えた target を含む)、
   コマンドが `fde forget` を呼ぶ Bash は、どこで実行しても何を指しても deny する。判定は文字列ベースで保守的:
   空白(改行・タブを含む)と `;&|()<>` で語に分け、引用符とバックスラッシュを取り除いたうえで、`fde` または
   `/fde` で終わる語の直後の語が `forget` なら forget の呼び出しとして判定する(離れて現れるだけの grep の検索語などは対象外。引用符内に `fde forget` と並んで含まれるだけなら判定する)。
-  `最終確認: 済` の `fde forget` は、merge・push・`fde deliver`(納品しないと決めた場合はその決定)のあとの最後の手順として実行する(gate は納品を観測しない)。証跡あり・別プロジェクトなら(`最終確認: 済` を除く) AskUserQuestion で人間に聞く(質問文に `[fde-forget <state_key>]`、選択肢 `削除する`)。回答がちょうど `削除する` のとき `ask-record` hook が `forget-approval.json`(現登録の固有値に結び付く)を記録し、モデルが単独の `fde forget --by-ask [TARGET]` を実行すると消える(gate は常に許可)。人間に `!` コマンドを打たせるのは非常事態だけ。
+  納品後の `fde forget` は、完了レビューの entry を記録したうえで、merge・push・`fde deliver`(納品しないと決めた場合はその決定)のあとの最後の手順として実行する(gate は納品を観測しない)。証跡あり・別プロジェクトなら(`fde deliver` 後を除く) AskUserQuestion で人間に聞く(質問文に `[fde-forget <state_key>]`、選択肢 `削除する`)。回答がちょうど `削除する` のとき `ask-record` hook が `forget-approval.json`(現登録の固有値に結び付く)を記録し、モデルが単独の `fde forget --by-ask [TARGET]` を実行すると消える(gate は常に許可)。人間に `!` コマンドを打たせるのは非常事態だけ。
 - **消えた(gone)target**: 登録済み target の root が存在しない(`symlink_metadata` が `NotFound`)ことを
   観測したら、それは判定済みの事実として扱い、保護対象から外す(git の照会もしない)。無関係なパスの編集・全語を
   解決できる Bash は止めない。ただし元の場所は deny のまま: root の下を指す Edit 系パス(そのまま、または正規化後)、
@@ -304,6 +304,27 @@ ratify = "delegated-reversible"   # モデルが fde ratify --delegated を実�
   SKILL(`skills/fde/SKILL.md` の (f))がエージェントに与える指示であって、fde の仕組みではない。
   **納品文書の生成だけは止める**: `fde deliver` は委任批准の target で `最終確認: 済` でなければ exit 1 で何も書かない(読めない・壊れた記録は exit 2)。dirty な GREEN と dirty な作業ツリーも同じく拒否する。
 - 途中の相談・不明点・判定不能を AskUserQuestion で聞くのは禁止ではない。
+
+### 委任 push と事後レビュー(S7、2026-12-13)
+
+ユーザー指示により、人間が `同意する` と答えるまで待つ最終確認(上の S6)は廃止される(裁定 S7、`docs/DESIGN-fde-autonomous-run.md`)。
+処理は続け、人間は結果を**事後レビュー**する。S6 の節の記述のうち挙動が変わる部分は、spec `fde-delegate-all` が定義するコードに従う。
+
+main への push の判断も AI に委任される。ただし push は元に戻せないので、機械判定を通ったときだけ grant が書かれる:
+
+- `fde push-grant --delegated --verdict PATH <remote-url> <ref> <sha>` — verdict JSON(`decision`/`author`/`verifier`/`remote_url`/`ref`/`sha`/`rationale`/`findings`)の**形**を検査する。
+  `decision` が `push` でない・`author` と `verifier` が同じ・未解決の finding がある・引数との不一致は exit 1(何も書かない)。読めない verdict や git が答えられないときは exit 2。
+  `--delegated` なしの `fde push-grant` は exit 1。
+- fde 自身が git の事実を確認する: `ref` は `refs/heads/main`、sha は `git rev-parse refs/heads/main` と一致し全ゼロでない(委任での削除は無い)、remote-tracking ref からの fast-forward。
+- **人間は `<pw_dir>/.fde/push.toml` を一度だけ作り、`remotes = ["<repo url>", ...]` を書く**(URL は完全一致。prefix・host・正規化なし)。
+  push.toml が無い・`remotes` が無い・空のとき、委任 push は拒否される。`push = "human"` を書くと委任 push は常に exit 1(人間専用)。
+  キーが無ければ委任。読めない・未知の値は人間(制限側)。モデルは push.toml も `<pw_dir>/.fde/push-grants` も書けない(gate)。
+- grant を書く前に `overwatch record-finding` で review entry(source `fde-push`、verdict `unverified`)を記録する。`recorded == true` でなければ exit 2 で grant は書かれない。
+- 検証者の別個性は **self-declared** で、fde は強制も観測もできない(verdict の形だけを見る)。review entry にもこの一文が載る。
+- 委任 grant が定常的に出ると、60 minutes の A20 の窓が widen する(`docs/specs/push-grant.md`)。
+- 人間の意見は `interventions record --kind O --note X [--ref ID]` で残す(O レコードを後続の判断に結ぶ配線は未実装)。
+
+人間の AskUserQuestion による push の経路(`push を許可する`)は変わらず使える。delete・production・payment・external send・顧客への提出は、今までどおり人間に聞く。
 
 ## 版ずれの検出(`fde skew`、N11)
 
@@ -459,3 +480,14 @@ state dir は環境変数 `FDE_STATE_DIR`(設定済みかつ空でない場合)�
   ロックを持たない。classify の streak は別ファイル `classify-streak.lock` で同様に守る(ロック順は `evidence.lock`
   → `classify-streak.lock`)。上限内に取れなければ Undetermined。
 - `specforge draft` の再利用で target が変わらないことは stub agent で確認しただけで、実 LLM agent については未確認。
+
+## 複数セッション(fde-multisession)
+
+同じ target を複数の Claude セッションが同時に進めるための規則。セッション id は環境変数 `CLAUDE_CODE_SESSION_ID` から取る。
+
+- **claim**: `fde run claim --req ID [TARGET]` で要件を 1 セッションが保持する。保持中の要件は他のセッションの `fde run next` に出ない。lease は保持者の heartbeat が切れると失効する。heartbeat が判定できない claim は「保持中」として扱う。解除は `fde run claim --release --req ID`、保持者が消えたときは所有者か session-master が `fde run claim --release --force --req ID` で外す。
+- **evidence は保持者のみ**: 要件の `fde evidence red|green|pass` は claim の保持者のみが記録できる。
+- **所有者**: `<state_dir>/targets/<key>/owner.json`(`{schema, owner, registered_session, handover_from?}`)。`fde begin` が registration.json より先に書く。`registration.json` には何も足さない(旧 gate が読めなくなるため)。セッション id が分からない `fde begin` は何も登録せず失敗する。`fde deliver` と `fde forget` は所有者か session-master のみ。
+- **unowned (legacy registration)**: `owner.json` が無い登録は旧版の登録で、所有者なしとして従来どおり同じ project のどのセッションも deliver / forget できる。`fde report` は `owner: unowned (legacy registration)` と出す。`owner.json` が読めない・壊れている場合は所有者が判定できないので、所有者ゲートの操作はすべて拒否する。
+- **引き継ぎ**: `fde run handover --to SESSION [TARGET]` は所有者か session-master が実行し、`owner.json` だけを書き換える(registration.json・fingerprint・既存の承認は変わらない)。人間の承認経由は `fde run handover --to SESSION --by-ask`(質問に `[fde-handover <state_key> <session>]` を含め、選択肢は `引き継ぐ`)。`fde forget --by-ask`(`削除する`)は所有者・master の生死に関わらず常に使える。`fde forget` は owner.json を最後に消す。
+- **セッション横断バリア**: CMD の同時実行は `cmd-runs` を通じて直列化する。push は引き続き session-master 経由の master だけが行う。

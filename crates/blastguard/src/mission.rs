@@ -431,11 +431,10 @@ fn expand_inline_alias(w: Vec<String>) -> Option<Vec<String>> {
     }
     // Aliases stored in the user / repository config are read after the command-line ones (`-c`
     // wins, as in git), and only when the verb is not already a `-c` alias.
-    if !w.get(i).is_some_and(|v| {
-        aliases
-            .iter()
-            .any(|(n, _)| *n == v.to_ascii_lowercase())
-    }) {
+    if !w
+        .get(i)
+        .is_some_and(|v| aliases.iter().any(|(n, _)| *n == v.to_ascii_lowercase()))
+    {
         // The repository git runs in is the hook cwd moved by `git -C DIR` and by any `cd DIR` /
         // `pushd DIR` of the line; which of them applies to THIS command is not tracked here, so
         // the aliases of every candidate directory are read (a superset: it can only add a verb
@@ -1109,12 +1108,9 @@ fn apply_in(
             MISSION_LINE.with(|c| *c.borrow_mut() = std::mem::take(&mut self.0));
         }
     }
-    let _line_guard = LineGuard(MISSION_LINE.with(|c| {
-        std::mem::replace(
-            &mut *c.borrow_mut(),
-            line.whole().to_string(),
-        )
-    }));
+    let _line_guard = LineGuard(
+        MISSION_LINE.with(|c| std::mem::replace(&mut *c.borrow_mut(), line.whole().to_string())),
+    );
     let _cwd_guard = CwdGuard(MISSION_CWD.with(|c| c.borrow_mut().replace(cwd.to_string())));
     let cwd = Some(cwd).filter(|c| !c.is_empty());
     let resolved = match decision {

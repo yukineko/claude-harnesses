@@ -1,6 +1,6 @@
 ---
 name: fde
-description: Forward Deployed Engineer ワークフロー。外部の target リポジトリを読んで仕様を推定し(証拠は逐語引用)、既定では批准も AI が委任批准(敵対的検証つき)で行い、人間が `ratify = "human"` と書いた target だけ人間の批准を AskUserQuestion で得てから、要件ごとに RED→fix→GREEN を証跡付きで回し、未解決・未計測を逐語で報告する。委任した target は最後に人間が AskUserQuestion で「同意する」と答えるまで「最終確認: 待ち」(merge・push・納品は同意の後)。批准前の target 変更は fde gate(PreToolUse)が拒否する。判定は `fde evidence verify`(全要件 RED→GREEN で 0。PASS のみは未完了)と `fde report`(批准済みかつ全要件 RED→GREEN のときだけ 0)の終了コード。
+description: Forward Deployed Engineer ワークフロー。外部の target リポジトリを読んで仕様を推定し(証拠は逐語引用)、既定では批准も AI が委任批准(敵対的検証つき)で行い、人間が `ratify = "human"` と書いた target だけ人間の批准を AskUserQuestion で得てから、要件ごとに RED→fix→GREEN を証跡付きで回し、未解決・未計測を逐語で報告する。委任した target は `fde report` が 0 になれば完了で、止まらずに merge・push・納品へ進み、人間は完了レビュー entry を事後にレビューする。批准前の target 変更は fde gate(PreToolUse)が拒否する。判定は `fde evidence verify`(全要件 RED→GREEN で 0。PASS のみは未完了)と `fde report`(批准済みかつ全要件 RED→GREEN のときだけ 0)の終了コード。
 argument-hint: '[status] [target-dir]'
 allowed-tools: Task, Bash, Read, Write, Edit, Grep, Glob, AskUserQuestion
 ---
@@ -59,13 +59,14 @@ allowed-tools: Task, Bash, Read, Write, Edit, Grep, Glob, AskUserQuestion
 1. **批准前に target を変更しない。** `fde gate`(PreToolUse hook、matcher `Bash|Edit|Write|MultiEdit|NotebookEdit`)が、
    `fde begin` 済みで未批准の target への編集を拒否する。判定不能も拒否。拒否されたら**別経路で同じことをしない**
    (相対パスで target を名指す・別ディレクトリから回り込む等は禁止)。拒否理由を逐語で人間に返す。
-2. **批准は既定で委任される(裁定 S6)。人間の同意は最後の 1 回。** `target.toml` が無い、または `ratify` キーが無い target は
+2. **批准は既定で委任される(裁定 S6・S7)。人間への確認待ちは廃止した。人間は結果を事後にレビューする。** `target.toml` が無い、または `ratify` キーが無い target は
    `delegated-reversible` とみなす。その場合のモデルの出口は `fde ratify --delegated --verdict <FILE>` だけ(下の「(b2) 委任批准」。
    条件は S4 のまま: linked worktree・別の検証者・未解決の指摘なし・blocking な仮定なし)。人間専用になるのは `ratify = "human"` と
    書いた target と、`target.toml` が**読めない・壊れている・値が不正**な target(「無い」と「読めない」は別。判定不能は制限側)。
    人間専用の target では自分で答えない(自律モード・`condukt policy answer` でも escalate 扱い)。
    `target.toml` と state dir へのモデルの書き込みは gate が拒否する。
-   **委任した target は、最後の確認(下の「(f) 最終確認」)に人間が `同意する` と答えるまで完了ではない。**
+   **委任した target は `fde report` が exit 0 で完了**で、そこから merge・push・納品まで人間を待たずに進む(下の「(f) 完了後の流れ」)。
+   人間は事後に overwatch のレビュー窓口(`overwatch review-queue`)の完了レビュー entry を見て、修正・意見を入れる。
    途中の相談・不明点・判定不能を AskUserQuestion で聞くのは禁止ではない(聞いてよい)。
 3. **exit 2 は常に「判定不能」**(gate では deny)。pass 扱いにしない。止めて人間に聞く。
 4. **完了の判定は終了コードで行う。** `fde evidence verify`(0 = 全要件が RED→GREEN。unresolved・unmeasured・
@@ -85,7 +86,7 @@ allowed-tools: Task, Bash, Read, Write, Edit, Grep, Glob, AskUserQuestion
    追加された要件は RED → GREEN をやり直す。要件が変わったかは、要件ごとの fingerprint(要件の表全体と、その要件が依存する
    `assumptions` の表の SHA-256)の比較で決まり、判定できなければ変わったとみなす。コメント・空行・順序だけの変更は
    要件が変わらないので、同じ spec の再批准(全記録が外れる)と同じ扱いになる。`fde ratify` が要件ごとの分類を出力し、
-   `fde report` / `deliver` は引き継いだ記録に印を付ける。引き継ぎは最終確認(同意)を引き継がない: 再批准後は `最終確認: 待ち` に戻る。
+   `fde report` / `deliver` は引き継いだ記録に印を付ける。再批准後は新しい spec fingerprint になるので、完了レビュー entry も新しい fingerprint で 1 回記録し直される。
    同じ HEAD での再批准なら記録は数えられ続ける。旧版の fde が書いた `ratified_head` の無い記録が残っている場合は
    再批准しても 2 のままなので、人間に聞く。
    修正はコミットとして積む(merge / fast-forward / 新規コミット)。ただしコミットは **CMD の外**で行う:
@@ -151,7 +152,7 @@ run の欠陥である(「そのほうが簡単」「今までそうしてきた
    **ちょうど 1 回の単独呼び出し**に限る(`fde status [TARGET]` のように書く。`;` `&&` `||` `|` `&` 改行による連結、
    リダイレクト、`$(...)` 等の置換、引用符、環境変数の前置、`./fde` や絶対パス、`command` / `env` / `sh -c` 等の
    ラッパー、引数に `ratify` を含むものは拒否される)。**`fde ratify` は人間専用**で、未批准の間はモデルの実行を拒否する。
-   **`fde forget` は証跡の有無と `最終確認: 済` で出口が分かれる**(下の「復旧」)。同一プロジェクト(`fde begin` の cwd の git top-level と同じ git repo の worktree〈main checkout・兄弟 worktree を含む。git の common dir が一致すること。git が答えられなければ別プロジェクト扱い〉か target 内)で、証跡ゼロ、または `fde report` が `最終確認: 済` のときは、`fde forget` / `fde forget <TARGET>` を本人が実行できる(判定不能は拒否)。`最終確認: 済` の forget は merge・push・`fde deliver` のあとの最後の手順。それ以外(証跡ありで `最終確認: 済` でない、別プロジェクト)からは、AskUserQuestion(質問文に `[fde-forget <state_key>]`、選択肢 `削除する`)で人間に聞き、回答が `削除する` のあと `fde forget --by-ask [TARGET]` を実行する(承認が現登録に有効なときだけ消える。人間に `!` コマンドを打たせない)。未批准・証跡ゼロの登録は 24 時間で失効し、`fde status` が `失効` と出す。
+   **`fde forget` は証跡の有無と `fde deliver` の済み具合で出口が分かれる**(下の「復旧」)。同一プロジェクト(`fde begin` の cwd の git top-level と同じ git repo の worktree〈main checkout・兄弟 worktree を含む。git の common dir が一致すること。git が答えられなければ別プロジェクト扱い〉か target 内)で、証跡ゼロ、または `fde deliver` が納品文書を書き終え、かつ完了レビュー entry(事後レビュー)が記録済みのときは、`fde forget` / `fde forget <TARGET>` を本人が実行できる(判定不能は拒否)。deliver 後の forget は merge・push・`fde deliver` のあとの最後の手順。それ以外(証跡ありで `fde deliver` 前、別プロジェクト)からは、AskUserQuestion(質問文に `[fde-forget <state_key>]`、選択肢 `削除する`)で人間に聞き、回答が `削除する` のあと `fde forget --by-ask [TARGET]` を実行する(承認が現登録に有効なときだけ消える。人間に `!` コマンドを打たせない)。未批准・証跡ゼロの登録は 24 時間で失効し、`fde status` が `失効` と出す。
    もう 1 つの例外: **`hostaudit deps scan <TARGET> [--json]`**(読み取り専用の依存脆弱性スキャン)も、
    ちょうど 1 回の単独呼び出しに限り許可される(リダイレクト・連結・追加引数・他のサブコマンド〈`hostaudit digest` 等〉は拒否)。
    target の状態が判定不能(status が 2)のときは、この例外も適用されず拒否される。
@@ -357,34 +358,43 @@ classify は state を書くので、批准前は gate が拒否する。
 修正する。修正は O レコード(上書き)として記録し、次の判断(仮定の置き方・批准の判断)の入力にする。
 途中で人間に Ask するのは例外であり、常に行う手順ではない(相談・不明点・判定不能は聞いてよい。禁止ではない)。
 
-## (f) 最終確認 — 委任した target は、人間が「同意する」と答えるまで終わらない(裁定 S6)
+## (f) 完了後の流れ — 事後レビュー(委任した target は人間を待たず、結果を人間が後でレビューする。裁定 S7)
 
-`fde report` が **exit 0** で、その target が**委任批准**のとき(report に「批准の根拠」があるとき)だけ行う。人間が批准した target には
-この手順も `最終確認` の行も無い。
+委任した target は **`fde report` が exit 0 になった時点で完了**。人間の最終確認(「同意する」)は廃止した。
+`fde report` は `事後レビュー: 人間のレビュー待ち (ブロックしない)` の行を出すだけで、何も止めない。人間が `ratify = "human"` と
+書いた target にはこの流れの対象外(人間の批准が最後まで要る)。
 
-1. `fde report [TARGET]` の出力に `最終確認: 待ち` があることを確かめる(無ければ止めて報告する)。さらに、人間に聞く**前に**、
-   report の要件ごとの記録に `GREEN at ... (dirty)` が無いか確かめる(RED を記録した CMD の**最後**の GREEN が dirty なら、同意の後でも
-   `fde deliver` が拒否する)。あれば先にコミットして、同じ CMD の GREEN を clean な tree で取り直す。同意は code の内容に結び付くので、
-   同意の**後**にコミットすると同意が無効になる。2. 人間に**要約**を見せる: 置いた仮定(`[[assumption]]` の一覧)、検証者(別 agent)の指摘とその解決、**未解決・未計測のもの**
-   (report の unresolved / unmeasured / `dirty` / confinement の行を逐語で。無ければ「無い」)。「問題なし」とは書かない。
-3. `AskUserQuestion` で聞く。質問文に marker `[fde-accept:<state_key>:<fingerprint>]` を含める(`state_key` は `fde resolve`、
-   `fingerprint` は `fde report` の `ratified spec ... (fingerprint ...)` の値 = spec ファイル内容の SHA-256 小文字 hex。
-   `最終確認: 待ち` の行にも同じ marker が出る)。承認の選択肢のラベルは**ちょうど `同意する`**。**自分で答えない。**
-4. PostToolUse hook(`fde ask-record`)が `同意する` を記録すると、`fde report` は `最終確認: 済` になる。記録は批准の承認と同じ検査
-   (AskUserQuestion のみ・`tool_input.questions` が無い payload は何も記録しない・モデルが `answers` を事前記入したものは不可・
-   `answers` が無い・空の payload でも transcript の証明が要る〈無ければ記録しない〉・回答の質問文が transcript の tool_use の質問と一致・
-   登録済みの state key)を通り、spec・批准の epoch・evidence ledger の内容・**コード**(HEAD と、コミット前で
-   ignore されていない全ファイル〈staged・unstaged・untracked〉の内容)に結び付く。**最後の答えが有効**: 後から `同意する` 以外を答えると
-   `待ち` に戻る。批准をやり直す・spec を変える・evidence を足す・コミットする・ファイルを編集/追加すると、以前の同意は無効になり
-   (元に戻せば `済` に戻る)、もう一度聞く。git が答えられない(index 破損等)・読めない記録は `待ち`(理由つき)。
-   ネストした repo / submodule の中身はコードの digest に入らない(ディレクトリの印だけ)。
-5. **merge・push・納品は `最終確認: 済` の後にだけ行う。** merge と push については**この手順の指示であって、fde 自身の仕組みではない**:
-   fde(gate・report の終了コードを含む)は、同意の前の merge・push を止めない。守るのはこの手順を読んだ agent である。
-   **納品文書の生成だけは fde が止める**: 同意の後に `fde deliver [TARGET] --out DIR`(DIR は target と fde の state dir の外の既存の
-   ディレクトリ)を実行する。`test-spec.md`・`test-report.md`・`traceability.csv` の 3 点が書かれ、stdout にその 3 パスが出る。
-   exit 1(最終確認待ち・dirty な GREEN・dirty な作業ツリー・衝突)・exit 2(判定不能)では何も書かれない。**書かれた文書は納品前に
-   人が読む**(伏せ字は既知の形式だけで、完全ではない)。
-   **登録を外す `fde forget [TARGET]` は最後の手順**: 最終確認が済(`最終確認: 済`)で、merge・push・`fde deliver`(納品しないと決めた場合はその決定)がすべて終わってから実行する。gate は納品を観測しない(`最終確認: 済` だけで許す)ので、順序は守る。
+1. `fde report [TARGET]` が exit 0 であることを確かめる(0 でなければ完了ではない。止めて報告するのではなく、不足を RED → fix → GREEN で
+   埋める)。report の要件ごとの記録に `GREEN at ... (dirty)` が無いかも確かめる(RED を記録した CMD の**最後**の GREEN が dirty なら
+   `fde deliver` が拒否する)。あれば先にコミットして、同じ CMD の GREEN を clean な tree で取り直す。
+2. **聞かずに** merge し、`fde push-grant --delegated --verdict <FILE> <remote-url> <ref> <sha>` で push の許可を AI が決めて取り(人間の
+   Ask 画面は出さない)、push する。人間の同意を待たない。push-grant の前提(verdict ファイル・push.toml の許可・検証者の分離)は
+   push-grant の docs を読む。**検証者の identity は自己申告(self-declared)であり、fde は本人確認しない**。**人間の 1 回限りの設定**として、
+   push してよい remote を `push.toml` に書く: `remotes = ["<remote-url>", ...]`(無い・読めない target は人間専用 = 従来どおり人間の Ask)。
+3. `fde deliver [TARGET] --out DIR`(DIR は target と fde の state dir の外の既存のディレクトリ)を実行する。`test-spec.md`・
+   `test-report.md`・`traceability.csv` の 3 点が書かれ、stdout にその 3 パスが出る。`fde report` が 0 になった最初の時点(または委任 push-grant の時点)
+   で、**完了レビュー entry**(`overwatch record-finding`、source `fde-deliver`、finding-id = spec fingerprint。仮定・検証者の指摘・
+   未解決/判定不能の項目・根拠を載せる)が 1 つだけ記録される。記録に失敗すると deliver / push-grant は exit 2 で何も書かない。
+   exit 1(dirty な GREEN・dirty な作業ツリー・衝突)・exit 2(判定不能)では何も書かれない。**書かれた文書は納品前に人が読む**
+   (伏せ字は既知の形式だけで、完全ではない)。`fde status` は記録済みの entry id を出し、`fde run next` は完了した委任 target に `deliver` を返す。
+4. **登録を外す `fde forget [TARGET]` は最後の手順**: `fde deliver` が納品文書を書き終え、完了レビュー entry が記録済みになってから実行する
+   (deliver 前は人間の Ask `削除する` 経路のまま)。merge・push・`fde deliver` がすべて終わってから実行する。
+
+### 判定不能(exit 2 / undetermined)の項目は止めずに記録し、自動で merge も push もしない
+
+要件の記録が読めない・`fde evidence` が exit 2 になるなど、判定不能(undetermined)になった項目は、**人間に聞いて止まらない**。fde はその要件を
+`undetermined`(RED / GREEN / failed とは別。理由を逐語で)と記録し、`depends_on` で依存していない独立な要件は進める(`fde run next` は未完了・
+判定不能の要件に依存する要件を出さない)。判定不能の項目が 1 つでもあれば run は完了ではない(`fde report` は 0 にならず、`fde deliver` は拒否する)。
+**その項目の作業は自動で merge せず、自動で push もしない**(これは**この手順の指示であって、fde 自身の仕組みではない**: コードは強制しない。
+守るのはこの手順を読んだ agent で、完了レビュー entry にもそう書かれる)。判定不能の理由はレビュー entry に逐語で載り、人間が事後に判断する。
+
+### 人間に聞いて止まってよいのは次の 3 つだけ
+
+1. **仕様の判断の Ask**: blocking な仮定、解消できない矛盾(spec-judgment)。
+2. **`ratify = "human"` と書いた target**: 人間の批准を AskUserQuestion で得る。
+3. **戻せない・外に出る操作の Ask**: delete(削除)、production(本番)、payment(支払い)、external send(外部送信)、customer submission(顧客への提出)。
+
+これ以外(最終確認・merge・push の許可・判定不能の項目)では止めない。
 
 ## 終了コードの読み方(要約)
 
@@ -393,9 +403,9 @@ classify は state を書くので、批准前は gate が拒否する。
   CMD の実行中に HEAD が変わったときも 2)。
 - `evidence verify` / `report` は、批准時 HEAD ≤ 各記録の HEAD ≤ 現在の HEAD(祖先または同一)が成り立たない・比較できないとき 2。
 - `report`: 0 完了(批准済みかつ全要件 RED→GREEN)/ 1 未完了(未批准、または unresolved・unmeasured・PASS のみの要件あり)/ 2 判定不能。
-- `deliver`: 0 納品文書 3 点を書いた(`report` が 0、委任批准なら `最終確認: 済`、最後の GREEN と作業ツリーが clean)/ 1 拒否(上のどれかが不成立・DIR が不適切・既存ファイルと衝突)/ 2 判定不能(記録が読めない・git が答えられない・`--out` 無し)。1 と 2 では何も書かない。
+- `deliver`: 0 納品文書 3 点を書いた(`report` が 0、完了レビュー entry を記録できた、最後の GREEN と作業ツリーが clean。最終確認は無い)/ 1 拒否(上のどれかが不成立・DIR が不適切・既存ファイルと衝突)/ 2 判定不能(記録が読めない・git が答えられない・`--out` 無し)。1 と 2 では何も書かない。
 - `status`: 0 批准済み / 1 未批准(target が消えた〈gone〉場合も 1)/ 2 判定不能。`evidence verify`: 0 完了(全要件 RED→GREEN)/ 1 欠け(PASS のみを含む)/ 2 判定不能。
-- `forget`(`target.toml` は人間の設定なので**消えずに残る**〈stderr に出る〉。残った `target.toml` だけのエントリは「未登録」。削除は `target.toml` 以外の状態ファイルを先に消し `registration.json` を最後に消すので、途中で失敗すると exit 2 で登録は残る〈状態ファイルの一部だけが消えていることはある。もう一度 `forget` する〉。同一プロジェクトで証跡ゼロ、または `最終確認: 済` のときだけ単独で可。それ以外は Ask `削除する` のあと `fde forget --by-ask`): 0 削除 / 1 未登録・承認なし(`--by-ask`)/ 2 判定不能。
+- `forget`(`target.toml` は人間の設定なので**消えずに残る**〈stderr に出る〉。残った `target.toml` だけのエントリは「未登録」。削除は `target.toml` 以外の状態ファイルを先に消し `registration.json` を最後に消すので、途中で失敗すると exit 2 で登録は残る〈状態ファイルの一部だけが消えていることはある。もう一度 `forget` する〉。同一プロジェクトで証跡ゼロ、または `fde deliver` の後で完了レビュー entry が記録済みのときだけ単独で可。それ以外は Ask `削除する` のあと `fde forget --by-ask`): 0 削除 / 1 未登録・承認なし(`--by-ask`)/ 2 判定不能。
 - `gate`: 0 allow / 2 deny。引数エラー(clap)も 2。どれも 2 は pass ではない。
 
 ## 復旧: 登録済み target が消えた(gone)とき
@@ -405,10 +415,18 @@ classify は state を書くので、批准前は gate が拒否する。
   無関係な作業は止めないが、gate が解決できない語(`$`・バッククォート・グロブ・`{`・`~user`・閉じていない引用符)
   を含む Bash は、元の場所を避けていると示せないので拒否し、理由に Ask 承認経路(`fde forget --by-ask`)を出す(2026-11-04 の
   ユーザー裁定)。
-- そのときは、同一プロジェクトで証跡ゼロなら `fde forget <root>` を直接実行する。それ以外(証跡あり・別プロジェクト。root が消えていると `最終確認: 済` は判定できず gate は拒否する)なら
+- そのときは、同一プロジェクトで証跡ゼロなら `fde forget <root>` を直接実行する。それ以外(証跡あり・別プロジェクト。root が消えていると deliver 済みかを判定できず gate は拒否する)なら
   AskUserQuestion で聞く(質問文に `[fde-forget <state_key>]` を含め、選択肢は `削除する` / `残す`)。回答が
   `削除する` なら `fde forget --by-ask <root>` を実行する(別経路で state dir を消すのは禁止)。
   人間に `!` コマンドを打たせるのは非常事態だけ。
 - 壊れた登録で gate がすべてを拒否している場合も同じく、Ask のあと `fde forget --by-ask [TARGET]` を実行する。
 - 登録 root が git repo でなくなった(`.git` が消えた)場合も、同じ手順で `fde forget <root>` / `--by-ask` で消せる
   (git が解決できないときは root の正規化パスで key を引く)。
+
+## 複数セッション(fde-multisession)
+
+- 要件に着手する前に `fde run claim --req ID` で保持する。evidence(red/green/pass)は保持者のみが記録できる。保持者が消えて heartbeat が切れたときは `fde run claim --release --force --req ID`(所有者か session-master のみ)。
+- セッション id は `CLAUDE_CODE_SESSION_ID`。無いと `fde begin` は何も登録せず失敗する。
+- target の所有者は `owner.json`。`fde deliver` / `fde forget` は所有者か session-master のみ。`owner.json` の無い登録は unowned (legacy registration) で従来どおり。
+- 所有者を替えるときは `fde run handover --to SESSION`(人間の承認なら `--by-ask`、質問に `[fde-handover <state_key> <session>]`、選択肢 `引き継ぐ`)。
+- CMD の同時実行はセッション横断バリア(`cmd-runs`)で直列になる。push は session-master の master だけ。

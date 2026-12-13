@@ -74,7 +74,7 @@ pub fn expand_brace_line(cmd: &str) -> Option<String> {
 
 mod budget;
 mod complex;
-pub use complex::{complex_form, program_has_verb};
+pub use complex::{complex_form, has_mixed_script_word, program_has_verb};
 
 /// The inline programs (`-c` / `-e` text) of an interpreter command, for [`crate::main_delete`].
 pub(crate) fn interpreter_programs<'a>(
@@ -794,6 +794,24 @@ fn detect_bash(cmd: &str, depth: usize, ctx: &Ctx<'_>) -> Decision {
     budget::admit(cmd, depth, || detect_bash_admitted(cmd, depth, ctx))
 }
 
+/// `cmd` with every string literal and comment of a written Python file body blanked
+/// ([`heredoc::python_file_here_document`] shape), when the parser shows no literal of that body
+/// can reach a shell or a process (`python_literal_text_never_runs` / `python_program_only_prints`);
+/// `None` otherwise (the caller keeps `cmd`). For the command-word rules of the mission filter
+/// only (bug 071cc2c6: the text `"never run git clean -fdx"` of a printed message is not a
+/// `git clean` of the main checkout); every other rule reads the full body.
+pub(crate) fn written_python_literals_blanked(cmd: &str) -> Option<String> {
+    let parts = heredoc::python_file_here_document(cmd)?;
+    if !(interpreter::python_program_only_prints(&parts.body)
+        || interpreter::python_literal_text_never_runs(&parts.body))
+    {
+        return None;
+    }
+    let body = interpreter::python_redirect_view(&parts.body, |_| false)?;
+    let (head, tail) = parts.without_body.split_at(parts.head_len);
+    Some(format!("{head}{body}{tail}"))
+}
+
 /// `cmd` with the quoted heredoc bodies the shell parser shows are inert data
 /// (fed to `cat` / `tee` / `git commit -F -`, landing in no file any command of
 /// the line runs) removed; `None` when none can be removed or when an
@@ -807,9 +825,19 @@ pub fn inert_heredoc_view(cmd: &str) -> Option<String> {
 
 /// [`detect_bash`] after its budget checks.
 fn detect_bash_admitted(cmd: &str, depth: usize, ctx: &Ctx<'_>) -> Decision {
+    // Bug 071cc2c6: the zsh-only Deny is not a mission (KEEP) rule, so the mission filter
+    // resolves it to Allow. Returning it BEFORE the rest of the analysis therefore let a
+    // `](` inside a heredoc body (`local["rm"]("-rf", "/usr/lib")`) hide a system-harm Deny the
+    // rest of the analysis finds. The rest runs too, and a system-harm Deny wins over it.
     if let Some(deny) = privilege_call::zsh_only_deny(cmd) {
-        return deny;
+        let rest = detect_bash_after_zsh_scan(cmd, depth, ctx);
+        return if rest.is_system_harm() { rest } else { deny };
     }
+    detect_bash_after_zsh_scan(cmd, depth, ctx)
+}
+
+/// [`detect_bash_admitted`] after the zsh-only form pre-scan.
+fn detect_bash_after_zsh_scan(cmd: &str, depth: usize, ctx: &Ctx<'_>) -> Decision {
     let _ast_depth = ast::targets::enter_depth(depth); // AST values are depth 0's only.
     let narrowed = ctx.names_fixed_narrowed_by(cmd); // backlog 40dc52c0 (`names_fixed`)
     let ctx = narrowed.as_ref().unwrap_or(ctx);

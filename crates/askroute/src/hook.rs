@@ -15,10 +15,14 @@ use crate::vocab::Vocab;
 
 fn emit_message(msg: &str) -> ! {
     println!("{}", json!({ "systemMessage": msg }));
-    std::process::exit(0)
+    harness_core::gate::run::exit_allow()
 }
 
 fn emit_block(reason: &str) -> ! {
+    harness_core::usage_log::record_gate_verdict_or_warn(
+        harness_core::usage_log::Outcome::Block,
+        None,
+    );
     println!("{}", json!({ "decision": "block", "reason": reason }));
     std::process::exit(0)
 }
@@ -30,7 +34,7 @@ fn allow(session: Option<&Session>) -> ! {
             eprintln!("askroute: block marker left in place ({e})");
         }
     }
-    std::process::exit(0)
+    harness_core::gate::run::exit_allow()
 }
 
 /// The bounded block shared by pending questions and undetermined checks.
@@ -99,7 +103,7 @@ pub fn stop() -> ! {
     harness_core::gate::run::run_guarded("askroute", interactive, stop_hook_active, move || {
         stop_body(&raw, hook)
     });
-    std::process::exit(0)
+    harness_core::gate::run::exit_allow()
 }
 
 fn undetermined_block(session: Option<&Session>, active: Option<bool>, why: &str) -> ! {

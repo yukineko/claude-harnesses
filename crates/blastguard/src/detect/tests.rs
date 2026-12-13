@@ -177,7 +177,9 @@ fn ca_blastguard_07_git_global_option_prefix_still_fires_deny() {
     assert!(bash("git --git-dir PATH checkout --force").is_deny());
     // The stash arm derived its sub-subcommand from a fresh naive scan with
     // the same blindness — resolve it relative to the subcommand index.
-    assert!(bash("git -C DIR stash clear").is_deny());
+    // (user ruling 2026-12-13: `stash clear` is Allow; the prefix-skip is pinned by `stash -a`.)
+    assert!(bash("git -C DIR stash -a").is_deny());
+    assert_eq!(bash("git -C DIR stash clear"), Decision::Allow);
     // Non-value flags and other global-option spellings must still resolve
     // the subcommand correctly (no over- or under-broadening).
     assert!(bash("git --work-tree PATH clean -fdx").is_deny());
@@ -192,7 +194,8 @@ fn ca_blastguard_07_git_global_option_prefix_still_fires_deny() {
 fn ca_blastguard_06_git_stash_discard_is_denied() {
     // CA-blastguard-06: `git stash clear` drops every entry of the refs/stash
     // shared by all worktrees, so it stays denied (analyze_git once allowed it).
-    assert!(bash("git stash clear").is_deny());
+    // user ruling 2026-12-13: `stash clear` is Allow, like `stash drop`.
+    assert_eq!(bash("git stash clear"), Decision::Allow);
     // test-weakening-justified: user ruling 2026-11-08 "drop のみ Allow" makes
     // `git stash drop [<stash>]` Allow by contract; the pin flips, not removed.
     assert_eq!(bash("git stash drop"), Decision::Allow);

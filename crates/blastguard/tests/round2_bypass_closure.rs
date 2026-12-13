@@ -317,7 +317,8 @@ fn git_stash_untracked_forms_are_denied() {
     }
     assert_eq!(bash("git stash list"), Decision::Allow);
     assert_eq!(bash("git stash push -m wip"), Decision::Allow);
-    assert!(bash("git stash clear").is_deny());
+    // user ruling 2026-12-13: `stash clear` is Allow, like `stash drop`
+    assert_eq!(bash("git stash clear"), Decision::Allow);
 }
 
 #[test]

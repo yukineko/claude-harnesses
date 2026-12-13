@@ -88,8 +88,6 @@ pub mod seen_class {
     pub const CHECKOUT_GLOBAL_OPT: &str = "checkout_global_opt";
     /// `git switch --force` / `--discard-changes`。
     pub const SWITCH_FORCE: &str = "switch_force";
-    /// `git stash clear`。
-    pub const STASH_CLEAR: &str = "stash_clear";
     /// `git stash -u` / `-a`。
     pub const STASH_SWEEP: &str = "stash_sweep";
     /// `git stash` の引数に brace 展開があり -u/-a を除外できない。

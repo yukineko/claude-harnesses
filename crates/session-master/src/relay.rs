@@ -39,6 +39,39 @@ fn matching_sessions<'a>(st: &'a State, to: &str) -> Vec<&'a String> {
         .collect()
 }
 
+const ENVELOPE_OPEN: &str = "<cross-session-message";
+
+/// `from` values of every `<cross-session-message ...>` envelope in a prompt.
+/// `Err` when an envelope's `from="..."` cannot be parsed (cannot determine).
+pub fn envelope_senders(prompt: &str) -> Result<Vec<String>, String> {
+    let mut out = Vec::new();
+    let mut rest = prompt;
+    while let Some(pos) = rest.find(ENVELOPE_OPEN) {
+        let after = &rest[pos + ENVELOPE_OPEN.len()..];
+        let tag_end = after.find('>').unwrap_or(after.len());
+        let tag = &after[..tag_end];
+        let from = tag
+            .find("from=\"")
+            .and_then(|i| {
+                let v = &tag[i + 6..];
+                v.find('"').map(|j| v[..j].to_string())
+            })
+            .ok_or_else(|| "cross-session-message の from を読めない".to_string())?;
+        out.push(from);
+        rest = &after[tag_end..];
+    }
+    Ok(out)
+}
+
+/// Receive side (SPEC §5.2): is `from` confirmed to be the current master?
+/// Only a name / id / id-prefix that resolves to master sessions only counts;
+/// anything unresolvable is NOT confirmed (restrictive).
+pub fn sender_is_master(st: &State, from: &str) -> bool {
+    let from = normalize_to(from);
+    let hits = matching_sessions(st, from);
+    !hits.is_empty() && hits.iter().all(|id| st.is_master(id))
+}
+
 pub fn decide(st: &State, me: &str, to_raw: &str, transcript: Option<&Path>) -> RelayDecision {
     if st.is_master(me) {
         return RelayDecision::Allow;

@@ -461,7 +461,7 @@ pub fn emit_and_exit(result: Option<GateResult>) -> ! {
             // The transcript was read and holds nothing to price: a known
             // zero, so the stop is allowed. (An unreadable transcript never
             // reaches here; `session_cost` reports it as `Undetermined`.)
-            std::process::exit(0);
+            harness_core::gate::run::exit_allow();
         }
         Some(r) => {
             // Running totals to stderr (operator-visible log; never touches the
@@ -501,10 +501,10 @@ pub fn emit_and_exit(result: Option<GateResult>) -> ! {
                 (v, _) => v,
             };
             match verdict {
-                Verdict::Allow => std::process::exit(0),
+                Verdict::Allow => harness_core::gate::run::exit_allow(),
                 Verdict::Warn(msg) => {
                     println!("{}", json!({ "systemMessage": msg }));
-                    std::process::exit(0);
+                    harness_core::gate::run::exit_allow();
                 }
                 Verdict::Block(reason, _check_kind) => {
                     // Repeat ledger: operator ruling 2026-09-18.

@@ -5,7 +5,7 @@
 
 <stdin-text> is the text git feeds pre-push: lines of
 `<local-ref> <local-sha> <remote-ref> <remote-sha>`. Every line whose remote
-ref is `refs/heads/main` needs a human-issued grant file:
+ref is `refs/heads/main` needs a human- or delegated-issued grant file:
 
   <grant-dir>/<local-sha>-<sha256 hex of UTF-8 remote-ref>.json
 

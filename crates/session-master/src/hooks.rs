@@ -86,8 +86,22 @@ pub fn session_start(raw: &str) -> String {
     context("SessionStart", &text).to_string()
 }
 
+fn block(reason: &str) -> String {
+    json!({"decision": "block", "reason": reason}).to_string()
+}
+
 pub fn prompt(raw: &str) -> String {
-    let out = parse_payload(raw)
+    let payload = parse_payload(raw);
+    let user_prompt: String = payload
+        .as_ref()
+        .ok()
+        .and_then(|p| p.get("prompt"))
+        .and_then(Value::as_str)
+        .unwrap_or("")
+        .to_string();
+    let has_envelope = user_prompt.contains("<cross-session-message");
+    let mut blocked: Option<String> = None;
+    let out = payload
         .and_then(|p| ids(&p))
         .and_then(|(me, cwd)| {
             let cwd_s = cwd.display().to_string();
@@ -124,13 +138,43 @@ pub fn prompt(raw: &str) -> String {
                         ));
                     }
                 }
-                lines.join(" ")
+                let mut blk = None;
+                if has_envelope && !is_master {
+                    // Receive side (SPEC §5.2): a member accepts cross-session
+                    // messages only from a sender confirmed to be the master.
+                    blk = match crate::relay::envelope_senders(&user_prompt) {
+                        Err(e) => Some(format!("session-master: {e}。送信元が master と確認できないため拒否（判定不能は制限側）。")),
+                        Ok(senders) => senders
+                            .iter()
+                            .find(|f| !crate::relay::sender_is_master(st, f))
+                            .map(|f| {
+                                format!(
+                                    "session-master: このセッション ({me}) は member。master 以外 (from={f:?}) からの cross-session メッセージは受信しない（member 同士の relay 禁止。master: {}）。送信元が登録名/ID に解決できない場合も拒否。",
+                                    st.master_label()
+                                )
+                            }),
+                    };
+                }
+                (lines.join(" "), blk)
             })
         });
     let text = match out {
-        Ok(t) => format!("session-master: {t}"),
-        Err(e) => format!("{UNDETERMINED_CONTEXT}（原因: {e}）"),
+        Ok((t, blk)) => {
+            blocked = blk;
+            format!("session-master: {t}")
+        }
+        Err(e) => {
+            if has_envelope {
+                blocked = Some(format!(
+                    "session-master: 役割を判定できないため cross-session メッセージを受信しない（原因: {e}）"
+                ));
+            }
+            format!("{UNDETERMINED_CONTEXT}（原因: {e}）")
+        }
     };
+    if let Some(reason) = blocked {
+        return block(&reason);
+    }
     context("UserPromptSubmit", &text).to_string()
 }
 

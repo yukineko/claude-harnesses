@@ -47,12 +47,13 @@
 //!    or in any worktree of the same git repo: equal canonical git common
 //!    dir; git unable to answer = not the same project) or inside the
 //!    target, and either zero evidence (empty / absent ledger `records` and
-//!    env-runs `runs`) or the final confirmation done (`最終確認: 済`, the
-//!    value `fde report` prints, [`crate::evidence::final_confirmation_done`]:
-//!    run `fde forget` last, after merge, push and `fde deliver`). Any
+//!    env-runs `runs`) or `fde deliver` has written the
+//!    documents and the completion review entry is recorded
+//!    ([`crate::postreview::forget_ready`]: run `fde forget` last, after merge,
+//!    push and `fde deliver`). Any
 //!    undetermined part (unreadable ledger / env-runs, an undetermined report,
 //!    unresolvable or unregistered target) denies, and so does a registration
-//!    lacking `registered_from` — except on the 済 route with the cwd inside
+//!    lacking `registered_from` — except on the delivered route with the cwd inside
 //!    the target root, where it is not needed — each naming the Ask route
 //!    (`fde forget --by-ask`); the deny message of a determined no says why
 //!    (another project, or the report's reason 済 is not shown). Otherwise: while any target is
@@ -753,6 +754,29 @@ fn touches(req: &Checked, area: &Area, links: &LinkScan) -> Touch {
     }
 }
 
+/// Whether `command` is exactly the delegated push grant
+/// `fde push-grant --delegated --verdict PATH URL REF SHA`: eight words, all of
+/// [`is_safe_word_char`] characters, the four operands not starting with `-`.
+pub fn is_allowed_push_grant(command: &str) -> bool {
+    let trimmed = command.trim_matches(|c| c == ' ' || c == '\t');
+    if !trimmed
+        .chars()
+        .all(|c| c == ' ' || c == '\t' || is_safe_word_char(c))
+    {
+        return false;
+    }
+    let words: Vec<&str> = trimmed
+        .split([' ', '\t'])
+        .filter(|w| !w.is_empty())
+        .collect();
+    match words.as_slice() {
+        ["fde", "push-grant", "--delegated", "--verdict", path, url, rf, sha] => {
+            [path, url, rf, sha].iter().all(|w| !w.starts_with('-'))
+        }
+        _ => false,
+    }
+}
+
 /// `fde` subcommands the model may run via Bash while a target is unratified.
 const ALLOWED_FDE_SUBCOMMANDS: &[&str] = &["status", "report", "begin"];
 
@@ -913,7 +937,7 @@ pub(crate) fn lenient_words(command: &str) -> Vec<String> {
 }
 
 /// Whether `command` invokes `fde forget` (step 3: denied unless evidence-free,
-/// `最終確認: 済` (a plain forget from the same project) or an Ask-approved `--by-ask`): among its
+/// delivered with the review entry recorded (a plain forget from the same project) or an Ask-approved `--by-ask`): among its
 /// [`lenient_words`], a word that is `fde` or ends with `/fde` is immediately
 /// followed by the word `forget`. Merely mentioning both words apart (an
 /// `echo`, a commit message) is not an invocation.
@@ -949,8 +973,8 @@ pub fn parse_self_forget(command: &str) -> Option<Option<String>> {
 
 /// Judge a Bash `fde forget` (step 3). `None` = allowed: the form is exactly
 /// `fde forget [WORD]` and [`ratify::self_forget_allowed`] is *determined*
-/// true for the target it names (same project, and zero evidence or the final
-/// confirmation done, `最終確認: 済`; a plain `fde forget` is for after merge,
+/// true for the target it names (same project, and zero evidence or delivered
+/// with the review entry recorded; a plain `fde forget` is for after merge,
 /// push and `fde deliver`).
 /// `Some(verdict)` = deny, with the Ask-approval guidance; every undetermined
 /// part (unresolvable target, unregistered root, unreadable state, a
@@ -970,7 +994,7 @@ fn self_forget_verdict(
         Verdict::violation(format!(
             "the Bash command invokes `fde forget`, which is human-only (the human's \
              Ask answer decides) unless the call is from the project it was registered from and the \
-             registration has zero evidence or its 最終確認 is done ({why}): it drops a target's registration, ratification \
+             registration has zero evidence or `fde deliver` wrote the documents and the review entry is recorded ({why}): it drops a target's registration, ratification \
              and evidence. Otherwise ask the human with AskUserQuestion: put the \
              marker `[fde-forget {key}]` in the question text and offer the option \
              `削除する` (approve) / `残す`; after the answer `削除する`, run \
@@ -1006,7 +1030,7 @@ fn self_forget_verdict(
             &resolved.state_key,
         )),
         Determination::Known(ratify::SelfForget::NotConfirmed(why)) => Some(human_only_key(
-            format!("the registration has evidence and `最終確認: 済` is not shown: {why}"),
+            format!("the registration has evidence and `fde deliver` has not delivered it with the review entry recorded: {why}"),
             &resolved.state_key,
         )),
         Determination::Undetermined(why) => Some(human_only(why.to_string())),
@@ -1243,6 +1267,44 @@ pub fn evaluate(payload: &str) -> Verdict {
         Determination::Known(s) => s,
         Determination::Undetermined(why) => return why.into_verdict(),
     };
+    // R5: the cross-session barrier is judged first, so its reason (which
+    // names the barrier) is the one shown; every other rule still runs after.
+    let payload_sid = serde_json::from_str::<Value>(payload)
+        .ok()
+        .and_then(|v| v["session_id"].as_str().map(str::to_string));
+    let barrier = match &req {
+        Request::Edit { path, .. } => {
+            let canon = match canonical_lenient(path) {
+                Determination::Known(p) => p,
+                Determination::Undetermined(_) => path.clone(),
+            };
+            Some(crate::barrier::check(
+                &crate::barrier::Op::Edit(&canon),
+                payload_sid,
+                &state,
+            ))
+        }
+        Request::Bash { cwd, command } => {
+            let canon = match canonical_lenient(cwd) {
+                Determination::Known(p) => p,
+                Determination::Undetermined(_) => cwd.clone(),
+            };
+            Some(crate::barrier::check(
+                &crate::barrier::Op::Bash {
+                    cwd: &canon,
+                    command,
+                },
+                payload_sid,
+                &state,
+            ))
+        }
+        Request::Other { .. } => None,
+    };
+    if let Some(b) = barrier {
+        if b.blocks() {
+            return b;
+        }
+    }
     evaluate_with(req, &state)
 }
 
@@ -1256,12 +1318,39 @@ pub fn evaluate(payload: &str) -> Verdict {
 /// ends the scan of that command without a match; the text check
 /// [`invokes_ask_record`] is ORed with this one and covers what words cannot.
 fn word_invokes_ask_record(command: &str) -> bool {
+    word_invokes_fde_verb(command, "ask-record")
+}
+
+/// [`word_invokes_ask_record`] generalised over the verb (R4: `push-grant`).
+fn word_invokes_fde_verb(command: &str, verb: &str) -> bool {
     let Some(cmds) = crate::bashwords::simple_commands(command) else {
         return false;
     };
+    cmds.iter()
+        .any(|words| matches!(fde_subcommand(words), Some(FdeSub::Verb(w)) if w == verb))
+}
+
+/// What follows `fde` in one simple command (see [`fde_subcommand`]).
+#[derive(Debug, PartialEq)]
+enum FdeSub {
+    /// The first non-option word, statically resolved.
+    Verb(String),
+    /// A word before (or as) the subcommand cannot be resolved (`$v`,
+    /// `$(...)`, backticks, a glob), or there is no subcommand word at all.
+    Unresolved,
+}
+
+/// When the simple command `words` runs `fde` (basename `fde` or `fde-*`) as
+/// its program, after leading `NAME=VALUE` assignments and the fixed wrapper
+/// list, returns its subcommand; `None` when it does not run `fde`.
+fn fde_subcommand(words: &[Option<String>]) -> Option<FdeSub> {
     let base = |w: &str| w.rsplit('/').next().unwrap_or(w).to_string();
-    cmds.iter().any(|words| {
+    {
         let mut i = 0;
+        // Leading `NAME=VALUE` assignments are part of the invocation.
+        while matches!(words.get(i), Some(Some(a)) if a.contains('=') && !a.starts_with('=')) {
+            i += 1;
+        }
         // Skip the wrappers; each skips its own options / operands.
         while let Some(Some(w)) = words.get(i) {
             match base(w).as_str() {
@@ -1299,22 +1388,44 @@ fn word_invokes_ask_record(command: &str) -> bool {
                 _ => break,
             }
         }
+        // An unresolvable program word cannot be shown not to be `fde`; the
+        // text check [`invokes_fde_verb`] covers what words cannot.
         let Some(Some(prog)) = words.get(i) else {
-            return false;
+            return None;
         };
         let name = base(prog);
         if name != "fde" && !name.starts_with("fde-") {
-            return false;
+            return None;
         }
         for w in &words[i + 1..] {
             match w {
                 Some(w) if w.starts_with('-') => continue,
-                Some(w) => return w == "ask-record",
-                None => return false,
+                Some(w) => return Some(FdeSub::Verb(w.clone())),
+                None => return Some(FdeSub::Unresolved),
             }
         }
-        false
-    })
+        Some(FdeSub::Unresolved)
+    }
+}
+
+/// B1: true when `command` invokes the fde binary but the subcommand cannot be
+/// statically resolved to a literal: a `$` / `$(...)` / backtick / glob word
+/// before or as the subcommand, no subcommand word, or a command that does not
+/// lex (unterminated quote) yet names an `fde` word. Denied for every verb: a
+/// hidden verb could be `push-grant` or `ask-record`.
+fn fde_subcommand_unresolved(command: &str) -> bool {
+    match crate::bashwords::simple_commands(command) {
+        Some(cmds) => cmds
+            .iter()
+            .any(|words| fde_subcommand(words) == Some(FdeSub::Unresolved)),
+        None => {
+            let is_delim = |c: char| c.is_whitespace() || "<>|;&()'\"`".contains(c);
+            command.split(is_delim).any(|w| {
+                let b = w.rsplit('/').next().unwrap_or("");
+                b == "fde" || b.starts_with("fde-")
+            })
+        }
+    }
 }
 
 /// True when `command` contains, anywhere (quotes and heredoc bodies included), the
@@ -1323,11 +1434,15 @@ fn word_invokes_ask_record(command: &str) -> bool {
 /// whitespace, one of `<>|;&)`, or a quote/backtick (so `sh -c 'fde ask-record'` is
 /// seen; the quote set errs toward deny). A bare mention of the word is not an invocation.
 fn invokes_ask_record(command: &str) -> bool {
-    const VERB: &str = "ask-record";
+    invokes_fde_verb(command, "ask-record")
+}
+
+/// [`invokes_ask_record`] generalised over the verb (R4: `push-grant`).
+fn invokes_fde_verb(command: &str, verb: &str) -> bool {
     let is_delim = |c: char| c.is_whitespace() || "<>|;&()'\"`".contains(c);
-    command.match_indices(VERB).any(|(i, _)| {
+    command.match_indices(verb).any(|(i, _)| {
         let before = &command[..i];
-        let after = &command[i + VERB.len()..];
+        let after = &command[i + verb.len()..];
         if !after.chars().next().is_none_or(is_delim) {
             return false;
         }
@@ -1344,6 +1459,31 @@ fn invokes_ask_record(command: &str) -> bool {
 fn evaluate_with(req: Request, state: &Path) -> Verdict {
     if let Some(v) = state_dir_guard(&req, state) {
         return v;
+    }
+    // R4: `fde push-grant` records a delegated main-push grant. Exactly one form
+    // is the model's to run; any other invocation, anywhere in the command, is
+    // denied whether or not a target is registered.
+    if let Request::Bash { command, .. } = &req {
+        if !is_allowed_push_grant(command)
+            && (invokes_fde_verb(command, "push-grant")
+                || word_invokes_fde_verb(command, "push-grant"))
+        {
+            return Verdict::violation(
+                "the Bash command names `fde push-grant`; the only form the model may run is \
+                 exactly one `fde push-grant --delegated --verdict PATH URL REF SHA` (safe-word \
+                 characters only, nothing chained, quoted, redirected, env-prefixed or wrapped)",
+            );
+        }
+        // B1: a command that runs fde with an unresolvable subcommand word
+        // (`fde $v`, `fde $(echo push-grant)`, a glob, an unterminated quote)
+        // could be any verb, so it is denied.
+        if fde_subcommand_unresolved(command) {
+            return Verdict::violation(
+                "the Bash command runs `fde` but its subcommand word cannot be statically \
+                 resolved to a literal (`$`, `$(...)`, backtick, glob, unterminated quote); \
+                 write the subcommand literally",
+            );
+        }
     }
     // `fde ask-record` turns an AskUserQuestion payload into a ratification
     // approval; only the PostToolUse hook may feed it. A Bash command naming
@@ -1407,7 +1547,9 @@ fn evaluate_with(req: Request, state: &Path) -> Verdict {
     // gone root (step 5).
     let fde_allowance = match &checked {
         Checked::Bash { command, .. } => {
-            is_allowed_fde_invocation(command) || is_allowed_hostaudit_deps_scan(command)
+            is_allowed_fde_invocation(command)
+                || is_allowed_hostaudit_deps_scan(command)
+                || is_allowed_push_grant(command)
         }
         Checked::Path { .. } => false,
     };
@@ -1605,6 +1747,26 @@ fn state_dir_guard(req: &Request, state: &Path) -> Option<Verdict> {
             Determination::Undetermined(why) => return Some(why.into_verdict()),
         },
     };
+    if let Some(v) = guard_area(&checked, state) {
+        return Some(v);
+    }
+    // R4c: the delegated push grants and the human override live under the
+    // account home (getpwuid), not under FDE_STATE_DIR, so they are guarded
+    // even when the state dir points elsewhere. Undeterminable home: deny.
+    let Some(home) = harness_core::config::account_home() else {
+        return Some(Verdict::undetermined(
+            "the account home directory cannot be determined, so the push grant directory and \
+             push.toml cannot be shown to be untouched",
+        ));
+    };
+    let fde_home = home.join(".fde");
+    guard_area(&checked, &fde_home.join("push-grants"))
+        .or_else(|| guard_area(&checked, &fde_home.join("push.toml")))
+}
+
+/// One protected path of [`state_dir_guard`]: `Some` when `checked` writes
+/// into (or may reach) `state`.
+fn guard_area(checked: &Checked, state: &Path) -> Option<Verdict> {
     let canonical = match canonical_lenient(state) {
         Determination::Known(c) => c,
         Determination::Undetermined(why) => return Some(why.into_verdict()),
@@ -1613,12 +1775,12 @@ fn state_dir_guard(req: &Request, state: &Path) -> Option<Verdict> {
         canonical: vec![canonical],
         spelled: vec![state.to_path_buf()],
     };
-    match touches(&checked, &area, &LinkScan::default()) {
+    match touches(checked, &area, &LinkScan::default()) {
         // Reading the state dir is allowed (user ruling 2026-12-11): a Bash command shown
         // read-only by `read_only_command` and not running inside the state dir. Anything
         // undetermined stays denied.
         Touch::Hit(_)
-            if matches!(&checked, Checked::Bash { cwd, command, .. }
+            if matches!(checked, Checked::Bash { cwd, command, .. }
                 if !cwd.starts_with(&area.canonical[0])
                     && crate::bashwords::read_only_command(command)) =>
         {

@@ -39,6 +39,11 @@ pub struct ClassifyArgs<'a> {
 
 /// `fde run next`.
 pub fn next(target: &ResolvedTarget, state_dir: &Path) -> i32 {
+    crate::claims::refresh_env(target, state_dir);
+    let hidden = match crate::claims::hidden_for_caller(target, state_dir) {
+        Determination::Known(h) => h,
+        Determination::Undetermined(why) => return crate::undetermined(why),
+    };
     match evidence::phases(target, state_dir) {
         Determination::Known(p) => {
             let reqs: Vec<_> = p
@@ -49,11 +54,30 @@ pub fn next(target: &ResolvedTarget, state_dir: &Path) -> i32 {
             let in_phase = |want: &str| -> Vec<&str> {
                 p.requirements
                     .iter()
-                    .filter(|(_, ph)| *ph == want)
+                    .filter(|(id, ph)| *ph == want && !hidden.contains(id))
                     .map(|(id, _)| id.as_str())
                     .collect()
             };
-            let parallel = json!({"red": in_phase("red"), "green": in_phase("green")});
+            // fde-delegate-all R8: a requirement is offered only when every
+            // requirement it depends_on is finished (phase report). An
+            // undetermined or unfinished dependency holds it back.
+            let ready = |id: &str| -> bool {
+                p.deps
+                    .iter()
+                    .find(|(d, _)| d == id)
+                    .map(|(_, on)| {
+                        on.iter().all(|dep| {
+                            p.requirements
+                                .iter()
+                                .any(|(r, ph)| r == dep && *ph == "report")
+                        })
+                    })
+                    .unwrap_or(true)
+            };
+            let offered = |want: &str| -> Vec<&str> {
+                in_phase(want).into_iter().filter(|id| ready(id)).collect()
+            };
+            let parallel = json!({"red": offered("red"), "green": offered("green")});
             crate::emit(
                 &json!({"phase": p.overall, "requirements": reqs, "parallel": parallel})
                     .to_string(),

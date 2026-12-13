@@ -56,16 +56,27 @@ pub fn assert_denied_plain(out: &Output, what: &str) {
 }
 
 /// Delegated target, ledger complete (RED then GREEN of every requirement),
-/// `target.toml` present, and the final confirmation 済.
+/// `target.toml` present, and DELIVERED: `fde deliver` wrote the three
+/// documents and the review entry is recorded (fde-delegate-all R7: this, not
+/// a final confirmation, is what lets the model run `fde forget`).
 pub fn done() -> Fx {
     let fx = pending();
-    fx.accept();
-    fx.assert_report(0, "fixture: accepted");
+    deliver_it(&fx);
+    fx.assert_report(0, "fixture: delivered");
     fx
 }
 
-/// Delegated target, ledger complete, `target.toml` present, final
-/// confirmation NOT given yet (`最終確認: 待ち`).
+/// Run `fde deliver` into a temp dir that lives for the rest of the process
+/// (the documents must stay where deliver put them) and assert it succeeded.
+pub fn deliver_it(fx: &Fx) {
+    let od = crate::deliver_support::out_dir();
+    let o = fx.deliver(&od.path);
+    crate::deliver_support::assert_ok_three(&o, &od.path);
+    Box::leak(Box::new(od));
+}
+
+/// Delegated target, ledger complete, `target.toml` present, NOT delivered
+/// yet (report exits 0 with the review line, but no document exists).
 pub fn pending() -> Fx {
     let fx = Fx::delegated(&crate::deliver_support::std_spec());
     fx.complete();
@@ -118,6 +129,7 @@ fn run_ask_record(cwd: &Path, state: &Path, payload: &Value) {
     c.current_dir(cwd)
         .arg("ask-record")
         .env("FDE_STATE_DIR", state)
+        .env_remove("CLAUDE_CODE_SESSION_ID")
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
@@ -196,15 +208,18 @@ pub fn ask_route_removes(fx: &Fx, cwd: &Path, target: Option<&str>) {
     );
 }
 
-/// Whether `fde report` ends the target with the 済 line (exit 0).
+/// Whether `fde report` ends the target with the post-review line (exit 0).
+/// Re-anchored (R7/R10): this is the new "complete" line, NOT a forget gate.
 pub fn report_says_done(fx: &Fx) -> bool {
     let r = fx.report();
     code(&r) == Some(0) && stdout(&r).contains(DONE)
 }
 
-pub fn report_says_pending(fx: &Fx) -> bool {
+/// Whether `fde report` still prints the retired `最終確認: 待ち` /
+/// `最終確認: 済` lines (it must not, R7).
+pub fn report_prints_retired_line(fx: &Fx) -> bool {
     let r = fx.report();
-    code(&r) == Some(0) && stdout(&r).contains(PENDING)
+    stdout(&r).contains(PENDING) || stdout(&r).contains(crate::deliver_support::OLD_DONE)
 }
 
 /// Byte snapshot of the whole per-target state directory.

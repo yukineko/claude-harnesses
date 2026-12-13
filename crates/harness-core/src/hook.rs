@@ -103,10 +103,16 @@ impl HookInput {
     /// bounded.
     pub fn parse(raw: &str) -> Option<Self> {
         let raw = raw.trim();
-        if raw.is_empty() {
-            return None;
-        }
-        serde_json::from_str(raw).ok()
+        let parsed: Option<Self> = if raw.is_empty() {
+            None
+        } else {
+            serde_json::from_str(raw).ok()
+        };
+        // DoD-C3 R1: the payload cwd decides the usage-log scope of a
+        // verdict-bearing hook (no-op elsewhere). No payload cwd -> "" -> the
+        // process cwd.
+        crate::usage_log::note_payload_cwd(parsed.as_ref().map_or("", |p| p.cwd.as_str()));
+        parsed
     }
 
     /// cwd, falling back to the process cwd if the hook did not supply one.
@@ -381,13 +387,19 @@ pub const PRETOOLUSE_BLOCK_EXIT: i32 = 2;
 ///
 /// Modelled on blastguard's local `run_verdict_guarded` (commit 99f1c0ef).
 pub fn run_pretooluse_guarded<F: FnOnce()>(gate_name: &str, body: F) -> ! {
-    use crate::usage_log::{record_entry, Kind, Outcome};
-    // Usage telemetry (S1-U2): entry + panic only; the verdict is not observed
-    // here and the exit code below does not depend on the record.
-    record_entry(Kind::Pretooluse, gate_name, Outcome::Invoked);
+    use crate::usage_log::{begin_entry, record_entry, record_gate_verdict_or_warn, Kind, Outcome};
+    // Usage telemetry: the `invoked` line is deferred until the payload cwd is
+    // known (see `begin_entry`). A body that decides records its own verdict
+    // (`record_gate_verdict`); one that returns without deciding is an allow, and
+    // a panic is the fail-closed block below. The exit code does not depend on
+    // any of these records.
+    begin_entry(Kind::Pretooluse, gate_name);
     let outcome = std::panic::catch_unwind(std::panic::AssertUnwindSafe(body));
     if outcome.is_err() {
         record_entry(Kind::Pretooluse, gate_name, Outcome::Panic);
+        record_gate_verdict_or_warn(Outcome::Block, Some("panic"));
+    } else {
+        record_gate_verdict_or_warn(Outcome::Allow, None);
     }
     std::process::exit(pretooluse_exit_code(
         gate_name,
@@ -449,13 +461,16 @@ pub fn pretooluse_exit_code<W: std::io::Write>(
 /// does not trap the session (the tool already ran), so no bounded allow is
 /// needed and every panic blocks.
 pub fn run_posttooluse_guarded<F: FnOnce()>(gate_name: &str, body: F) -> ! {
-    use crate::usage_log::{record_entry, Kind, Outcome};
-    // Usage telemetry (S1-U2): entry + panic only; the verdict is not observed
-    // here and the exit code / block JSON below do not depend on the record.
-    record_entry(Kind::Posttooluse, gate_name, Outcome::Invoked);
+    use crate::usage_log::{begin_entry, record_entry, record_gate_verdict_or_warn, Kind, Outcome};
+    // Usage telemetry: see `run_pretooluse_guarded`. The exit code / block JSON
+    // below do not depend on the records.
+    begin_entry(Kind::Posttooluse, gate_name);
     let outcome = std::panic::catch_unwind(std::panic::AssertUnwindSafe(body));
     if outcome.is_err() {
         record_entry(Kind::Posttooluse, gate_name, Outcome::Panic);
+        record_gate_verdict_or_warn(Outcome::Block, Some("panic"));
+    } else {
+        record_gate_verdict_or_warn(Outcome::Allow, None);
     }
     std::process::exit(posttooluse_exit_code(
         gate_name,

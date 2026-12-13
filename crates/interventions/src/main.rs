@@ -3,12 +3,12 @@ mod hook;
 mod report;
 mod store;
 
-const MANUAL_KINDS: [&str; 7] = ["H1", "H2", "H3", "H4", "H5", "H6", "H7"];
+const MANUAL_KINDS: [&str; 8] = ["H1", "H2", "H3", "H4", "H5", "H6", "H7", "O"];
 
 fn usage() -> i32 {
     eprintln!(
         "usage: interventions hook <post-tool-use|user-prompt-submit>\n\
-         \x20      interventions record --kind <H1..H7> --note <text> [--project <key>]\n\
+         \x20      interventions record --kind <H1..H7|O> --note <text> [--ref <id>] [--project <key>]\n\
          \x20      interventions report [--since <N>d] [--project <key>] [--json]"
     );
     64
@@ -33,11 +33,15 @@ fn record_cmd(args: &[String]) -> i32 {
         return usage();
     };
     if !MANUAL_KINDS.contains(&kind.as_str()) {
-        eprintln!("interventions: invalid kind {kind:?} (expected H1..H7)");
+        eprintln!("interventions: invalid kind {kind:?} (expected H1..H7 or O)");
         return 64;
     }
     let project = flag(args, "--project").unwrap_or_else(cwd_project);
-    let detail = serde_json::json!({"note": note});
+    // O = the human's comment on a review entry; `--ref` names the entry.
+    let mut detail = serde_json::json!({"note": note});
+    if let Some(r) = flag(args, "--ref") {
+        detail["ref"] = serde_json::json!(r);
+    }
     let rec = store::record(&kind, "manual", &project, "manual", "ok", detail);
     match store::append(&rec) {
         Ok(()) => 0,

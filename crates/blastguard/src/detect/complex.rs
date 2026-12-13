@@ -446,8 +446,31 @@ fn complex_form_at(cmd: &str, depth: usize) -> Option<String> {
 /// Does an interpreter's program text spell a destructive / writing / executing verb of the table?
 /// (When the table cannot be loaded: yes, the restrictive side.)
 pub fn program_has_verb(program: &str) -> bool {
+    if has_mixed_script_word(program) {
+        return true;
+    }
     match table() {
         Some(t) => t.program_verbs.iter().any(|v| program.contains(v.as_str())),
         None => true,
     }
+}
+
+/// A word that mixes ASCII letters with a non-ASCII letter (`os.ѕystem` with a Cyrillic `ѕ`,
+/// `os.𝐬ystem` with a mathematical `𝐬`, which Python's NFKC identifier rule reads as
+/// `system`): the verb table cannot see the name the interpreter will run, so the program is
+/// treated as spelling a verb (bug 071cc2c6). Han / Hiragana / Katakana / Hangul letters are
+/// not counted, so prose such as `README日本語` is not a confusable.
+pub fn has_mixed_script_word(program: &str) -> bool {
+    let cjk = |c: char| {
+        matches!(c as u32,
+            0x3040..=0x30FF | 0x3400..=0x4DBF | 0x4E00..=0x9FFF | 0xAC00..=0xD7AF | 0xF900..=0xFAFF
+            | 0x20000..=0x2FA1F)
+    };
+    program
+        .split(|c: char| !(c.is_alphanumeric() || c == '_'))
+        .any(|w| {
+            w.chars().any(|c| c.is_ascii_alphabetic())
+                && w.chars()
+                    .any(|c| !c.is_ascii() && c.is_alphabetic() && !cjk(c))
+        })
 }

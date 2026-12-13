@@ -29,6 +29,16 @@ fn default_binary_clean_has_no_grant_dir_flag() {
 }
 
 #[test]
+fn default_binary_clean_has_no_test_sandbox_exec_seam() {
+    let bin = fs::read(env!("CARGO_BIN_EXE_fde")).unwrap();
+    assert!(!bin.is_empty(), "the fde binary is empty: cannot judge");
+    assert!(
+        !contains(&bin, b"FDE_TEST_SANDBOX_EXEC"),
+        "the default binary must not contain the FDE_TEST_SANDBOX_EXEC seam"
+    );
+}
+
+#[test]
 fn default_binary_clean_has_no_test_grant_home_seam() {
     let bin = fs::read(env!("CARGO_BIN_EXE_fde")).unwrap();
     assert!(!bin.is_empty(), "the fde binary is empty: cannot judge");

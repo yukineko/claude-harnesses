@@ -249,10 +249,6 @@ fn deny_after(setup_cmd: &str, cwd_t: &str, cmd_t: &str) {
     );
 }
 
-
-
-
-
 const CREPO: &str = "git init -q -b main {C} && git -C {C} add . && git -C {C} commit -qm i && echo changed > {C}/settings.json && echo u > {C}/untracked.txt";
 const E_SH: &str = "echo 'export GIT_WORK_TREE={C}' > {B}/e.sh";
 
@@ -260,11 +256,19 @@ const E_SH: &str = "echo 'export GIT_WORK_TREE={C}' > {B}/e.sh";
 
 #[test]
 fn red_source_nested() {
-    holes_after("echo 'export GIT_WORK_TREE={C}' > {B}/f.sh && echo '. {B}/f.sh' > {B}/e.sh", "{R}", ". {B}/e.sh; git rm -q -f settings.json");
+    holes_after(
+        "echo 'export GIT_WORK_TREE={C}' > {B}/f.sh && echo '. {B}/f.sh' > {B}/e.sh",
+        "{R}",
+        ". {B}/e.sh; git rm -q -f settings.json",
+    );
 }
 #[test]
 fn red_source_relative() {
-    holes_after("echo 'export GIT_WORK_TREE={C}' > {R}/e.sh", "{R}", ". ./e.sh; git rm -q -f settings.json");
+    holes_after(
+        "echo 'export GIT_WORK_TREE={C}' > {R}/e.sh",
+        "{R}",
+        ". ./e.sh; git rm -q -f settings.json",
+    );
 }
 #[test]
 fn red_source_over_64k() {
@@ -278,5 +282,9 @@ fn red_source_absent_file() {
 // Control, same main: the direct spelling is not Allow.
 #[test]
 fn control_source_quoted() {
-    holes_after(E_SH, "{R}", "source \"{B}/e.sh\"; git rm -q -f settings.json");
+    holes_after(
+        E_SH,
+        "{R}",
+        "source \"{B}/e.sh\"; git rm -q -f settings.json",
+    );
 }

@@ -71,6 +71,20 @@
   最終手順が Ask 経路になる。**運用**: fde の same-project 判定は worktree の top-level ではなく git common dir
   （リポジトリの同一性）を比較する。判定不能（git が答えられない）は従来どおり拒否。
 
+### 裁定 S7（2026-12-13）— push の判断を AI に移譲し、最終確認の同意を廃止する
+
+ユーザー裁定（逐語）: 「pushの判断は人間でなく、AIに移譲する」
+ユーザー裁定（逐語）: 「同意するも廃止し、すべて同意する。処理はつづける、結果に対して人間がレビューし、修正いや意見をする方式にする」
+
+以下は、この裁定を fde に当てはめた方針（裁定の文言そのものではない）。S6 の「最後の確認」を置き換える。
+
+- main への push は `fde push-grant --delegated` で AI が決める。push は元に戻せないので、git の事実（ref・sha・fast-forward）、
+  人間が一度作る `<pw_dir>/.fde/push.toml` の `remotes = [...]`（完全一致の URL）、先に記録する review entry、人間専用の上書き（`push = "human"`）で縛る。
+- 人間は結果を事後にレビューし、意見は O レコード（`interventions record --kind O`）で残す。
+- 検証者が別 agent であることは fde には観測できない。author/verifier の別個性は self-declared で未強制（docs/specs/push-grant.md）。
+- 残る人間の Ask: delete・production・payment・external send・顧客への提出、仕様判断の Ask、`ratify = "human"` の target（CLAUDE.md §2）。
+- 委任 grant が定常化すると A20 の窓が widen する。塞いではいない（docs/specs/push-grant.md）。
+
 ## 必要なもの（一般化済み。tactio 固有のものは含めない）
 
 | # | 必要なもの | 観測の根拠 | アプローチ |
@@ -85,7 +99,7 @@
 | N8 | **新規プロジェクト（greenfield）**（ユーザー指摘 2026-12-11） | 今の fde は既存 repo と決定文書を前提にしている | 要件を会話・資料から取り込み、技術スタックの選定と雛形作成を**仮定**として spec に含め、批准機能に通す。空の repo でも begin できるようにする |
 | N9 | **中身がよく分からない既存プロジェクト（レガシー・COBOL など）**（ユーザー指摘 2026-12-11） | 理解・ビルド・実行の手段が不明な target は、取り込みの段で止まる | 変更前に**把握の工程**を置く。(1) 構造の把握（deepwiki 等で地図を作る）、(2) ビルドと実行の手段の発見、(3) 現在の挙動を固定する**特性テスト**（golden master）を先に作り、RED→GREEN の土台にする。未知のツールチェーンは N5 の sandbox 設定で扱う |
 | N13 | **委任批准の拒否文が次の一手を示さない**（実測 2026-12-11、新セッション） | 新版 gate は `fde ratify --delegated` を CLI まで通した（N11 の解消を観測）。CLI が `fde: refused: \`fde ratify --delegated\` needs --verdict FILE (the verifier's verdict)` で拒否し、モデルは検証を自分で走らせず人間に「どちらを進めるか」を尋ねた。手順は SKILL.md (b2) にあるが、拒否文からも `fde run next` からも辿れない | 拒否文に「SKILL.md (b2) の批准機能（敵対的検証 → verdict JSON）を実行してから再実行」と、verdict の書式・target.toml の委任設定の要否を含める。`fde run next` が ratify 段で同じ手順を出す。手順が辿れるのに人間に聞くのは本来の Ask ではない |
-| N12 | **批准に失敗すると登録が残り、人間しか外せない**（実測 2026-12-11、再発性あり） | begin の後で批准が失敗すると、未批准の登録が残る。外せるのは人間専用の `fde forget` だけだった（今回は人間が実行した） | **未批准かつ証跡ゼロ**の登録は、登録した本人（同じセッション・案件）が外せるようにする（登録を外すだけで元に戻せるため S3 の範囲）。あわせて、一定時間たった未批准の登録を自動で失効させる。2026-12-12 拡張: 最終確認が済（`最終確認: 済`、`fde report` と gate が同じ判定を使う）の登録は、同一プロジェクトからモデルが単独の `fde forget` で外せる（merge・push・納品のあとの最後の手順）。証跡があり `最終確認: 済` でない登録、または別プロジェクトからの forget は、今までどおり Ask 経由 |
+| N12 | **批准に失敗すると登録が残り、人間しか外せない**（実測 2026-12-11、再発性あり） | begin の後で批准が失敗すると、未批准の登録が残る。外せるのは人間専用の `fde forget` だけだった（今回は人間が実行した） | **未批准かつ証跡ゼロ**の登録は、登録した本人（同じセッション・案件）が外せるようにする（登録を外すだけで元に戻せるため S3 の範囲）。あわせて、一定時間たった未批准の登録を自動で失効させる。2026-12-12 拡張: `fde deliver` が納品文書を書き完了レビューの entry が記録済みの登録は、同一プロジェクトからモデルが単独の `fde forget` で外せる（merge・push・納品のあとの最後の手順）。証跡があり `fde deliver` 後でない登録、または別プロジェクトからの forget は、今までどおり Ask 経由 |
 | N11 | **自己適用時の版ずれ**（実測 2026-12-11） | N2 を merge・rollout した後も、実行中のセッションの gate は旧版（0.1.58）のままだった。`fde ratify --delegated` が `fde: denied: … \`fde ratify\` is human-only` で拒否され、批准機能の判定（ratify）を出せなかった。登録は人間が `fde forget` で外した | harness 自身を fde で開発するとき、新しい機能は**新しいセッションでしか効かない**。実行の途中で rollout しない。新機能を使う工程は、rollout 後の新しいセッションに引き継ぐ（引き継ぎ手順を fde の flow profile「harness 自身」に含める）。実行中の版と必要な版が食い違うことを gate が検出したら、何が必要かを明示して止まる |
 | N10 | **未批准 target が、無関係な作業を止める**（実測 2026-12-11、旧 A6） | 別 agent が harness の worktree `fde-n456` を登録して未批准のあいだ、別 worktree での文書編集の Bash が `fde: undetermined, so denied … registered target … fde-n456 is guarded … so the gate cannot tell whether the call touches it` で拒否された | fde を中心に回すと常に誰かの target が未批准になるため、**最優先で直す**。gate の判定対象を「その target を登録したセッション・案件」と「その target のパスに解決される呼び出し」に絞る。解決不能な語は、target 外であることを示せない場合だけ deny（判定不能は制限側のまま、範囲を限定する） |
 
@@ -182,3 +196,4 @@ fde は agent を起動しない(仮定 A5)ので、機能は 3 部に分かれ�
 - `parallel` が空でも納品可能ではない。dirty な tree で取った GREEN は、コミット後に取り直さないと `fde deliver` が文書を書かない。空は「今バッチにできる要件が無い」だけを意味し、`fde report` の `dirty` を見て確かめる。
 - flock はネットワークファイルシステムでは強制されないことがある。state dir がそのような場所に置かれうるかは未計測(A4)。
 - `tdd` の red / green / oracle が並行呼び出しで安全かは未確認(1 つずつ実行する扱い。backlog 起票予定)。
+- 複数セッション(fde-multisession): 同じ target を複数セッション(`CLAUDE_CODE_SESSION_ID`)が同時に進めるとき、要件は `fde run claim` で 1 セッションが保持し、evidence は保持者のみが記録でき、納品・忘却は所有者(`owner.json`)か session-master だけが行い、`cmd-runs` のセッション横断バリアで同時実行の CMD を直列化する。所有者は `owner.json` に分けて持ち、`registration.json` の形は変えない。

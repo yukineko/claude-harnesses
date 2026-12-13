@@ -163,6 +163,15 @@ fn run(payload: Payload) -> ! {
 }
 
 fn emit(fin: Final) -> ! {
+    // DoD-C3 R2: the one verdict line, recorded before anything is printed.
+    harness_core::usage_log::record_gate_verdict_or_warn(
+        if matches!(fin, Final::Block(_)) {
+            harness_core::usage_log::Outcome::Block
+        } else {
+            harness_core::usage_log::Outcome::Allow
+        },
+        None,
+    );
     let line = match fin {
         Final::Silent => None,
         Final::SystemMessage(m) => Some(json!({ "systemMessage": m })),

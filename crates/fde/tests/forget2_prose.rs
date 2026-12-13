@@ -13,10 +13,18 @@ mod forget2_support;
 use std::fs;
 use std::path::PathBuf;
 
-use deliver_support::*;
 use forget2_support::*;
 
-const DONE_LINE: &str = "最終確認: 済";
+/// Re-anchored (fde-delegate-all R7/R10; was `DONE_LINE = "最終確認: 済"`): the
+/// model-run `fde forget` route is named by `fde deliver` plus the post-deliver
+/// review entry, never by a final confirmation.
+const DELIVER: &str = "fde deliver";
+const RETIRED_DONE: &str = "最終確認: 済";
+
+/// A line names the review entry (the second condition of the route).
+fn names_review(l: &str) -> bool {
+    ["レビュー", "review"].iter().any(|w| l.contains(w))
+}
 
 fn crate_dir() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))
@@ -36,13 +44,13 @@ fn skill_forget_paragraph_and_exit_code_line_say_the_accepted_route() {
     let s = read("skills/fde/SKILL.md");
     let para: Vec<&str> = lines(&s)
         .into_iter()
-        .filter(|l| l.contains("`fde forget` は証跡の有無"))
+        .filter(|l| l.contains("`fde forget`") && l.contains("同一プロジェクト"))
         .collect();
     assert!(!para.is_empty(), "the forget paragraph line must exist");
     for l in &para {
         assert!(
-            l.contains(DONE_LINE),
-            "forget paragraph lacks {DONE_LINE}: {l}"
+            l.contains(DELIVER) && names_review(l) && !l.contains(RETIRED_DONE),
+            "forget paragraph must name `{DELIVER}` and the review entry, not {RETIRED_DONE}: {l}"
         );
     }
     let exit_line: Vec<&str> = lines(&s)
@@ -55,8 +63,8 @@ fn skill_forget_paragraph_and_exit_code_line_say_the_accepted_route() {
     );
     for l in &exit_line {
         assert!(
-            l.contains(DONE_LINE),
-            "forget exit-code line lacks {DONE_LINE}: {l}"
+            l.contains(DELIVER) && !l.contains(RETIRED_DONE),
+            "forget exit-code line must name `{DELIVER}`, not {RETIRED_DONE}: {l}"
         );
     }
     assert!(
@@ -80,15 +88,14 @@ fn skill_orders_the_accepted_forget_after_deliver() {
     let forget_after = ls.iter().enumerate().any(|(i, l)| {
         i > deliver_step
             && l.contains("fde forget")
-            && l.contains(DONE_LINE)
-            && (l.contains("fde deliver")
-                || l.contains("納品しない")
-                || l.contains("deliver しない"))
+            && l.contains(DELIVER)
+            && names_review(l)
+            && !l.contains(RETIRED_DONE)
     });
     assert!(
         forget_after,
-        "a sentence after the `fde deliver` step must tell the model to run `fde forget` after {DONE_LINE}, \
-         naming `fde deliver` (or the decision not to deliver)"
+        "a sentence after the `fde deliver` step must tell the model to run `fde forget` only after \
+         `{DELIVER}` wrote the documents and the review entry is recorded (no {RETIRED_DONE})"
     );
 }
 
@@ -106,16 +113,16 @@ fn readme_forget_gate_paragraph_says_the_accepted_route_and_the_order() {
     }
     let block = ls[start..end].join("\n");
     assert!(
-        block.contains(DONE_LINE),
-        "forget gate paragraph lacks {DONE_LINE}:\n{block}"
+        block.contains(DELIVER) && names_review(&block) && !block.contains(RETIRED_DONE),
+        "forget gate paragraph must name `{DELIVER}` and the review entry, not {RETIRED_DONE}:\n{block}"
     );
     for l in ls
         .iter()
         .filter(|l| l.contains("証跡あり・別プロジェクトなら AskUserQuestion で人間に聞く"))
     {
         assert!(
-            l.contains(DONE_LINE),
-            "the old rule may remain only with the 済 exception on the same line: {l}"
+            l.contains(DELIVER) && !l.contains(RETIRED_DONE),
+            "the old rule may remain only with the `{DELIVER}` exception on the same line: {l}"
         );
     }
     assert!(
@@ -123,10 +130,9 @@ fn readme_forget_gate_paragraph_says_the_accepted_route_and_the_order() {
         "the old headline must go"
     );
     assert!(
-        ls.iter().any(|l| l.contains("fde forget")
-            && l.contains(DONE_LINE)
-            && (l.contains("fde deliver") || l.contains("納品"))),
-        "README states that the accepted forget comes after merge, push and `fde deliver`"
+        ls.iter()
+            .any(|l| l.contains("fde forget") && l.contains(DELIVER) && !l.contains(RETIRED_DONE)),
+        "README states that the model-run forget comes after `fde deliver`"
     );
 }
 
@@ -146,12 +152,20 @@ fn gate_and_main_docs_say_the_accepted_route() {
     let g = read("src/gate.rs");
     let m = read("src/main.rs");
     assert!(
-        comment_lines_near(&g, "fde forget", DONE_LINE),
-        "gate.rs doc comments must put `fde forget` next to {DONE_LINE}"
+        comment_lines_near(&g, "fde forget", DELIVER),
+        "gate.rs doc comments must put `fde forget` next to `{DELIVER}`"
     );
     assert!(
-        comment_lines_near(&m, "fde forget", DONE_LINE),
-        "main.rs doc comments must put `fde forget` next to {DONE_LINE}"
+        !comment_lines_near(&g, "fde forget", RETIRED_DONE),
+        "gate.rs doc comments must not tie `fde forget` to {RETIRED_DONE} any more"
+    );
+    assert!(
+        comment_lines_near(&m, "fde forget", DELIVER),
+        "main.rs doc comments must put `fde forget` next to `{DELIVER}`"
+    );
+    assert!(
+        !comment_lines_near(&m, "fde forget", RETIRED_DONE),
+        "main.rs doc comments must not tie `fde forget` to {RETIRED_DONE} any more"
     );
 }
 
@@ -167,8 +181,8 @@ fn old_wordings_are_gone_and_the_design_row_is_updated() {
         .find(|l| l.trim_start().starts_with("| N12 |"))
         .expect("the N12 row");
     assert!(
-        row.contains(DONE_LINE),
-        "the N12 row must mention {DONE_LINE}: {row}"
+        row.contains(DELIVER) && !row.contains(RETIRED_DONE),
+        "the N12 row must mention `{DELIVER}`, not {RETIRED_DONE}: {row}"
     );
     // the self_forget_verdict docstring
     let g = read("src/gate.rs");
@@ -196,14 +210,14 @@ fn old_wordings_are_gone_and_the_design_row_is_updated() {
 }
 
 #[test]
-fn deny_message_of_an_unconfirmed_registration_names_the_final_confirmation_and_the_ask_route() {
+fn deny_message_of_an_undelivered_registration_names_deliver_and_the_ask_route() {
     let fx = pending();
     let out = bash(&fx, &fx.root, "fde forget");
     assert_eq!(common::code(&out), Some(2), "{}", common::show(&out));
     let t = text(&out);
     assert!(
-        t.contains("最終確認"),
-        "the deny names why 最終確認 is not done: {t}"
+        t.contains("deliver") && !t.contains("最終確認"),
+        "the deny names why the route is closed (`fde deliver` not done), not a final confirmation: {t}"
     );
     assert!(t.contains("--by-ask"), "and the Ask route: {t}");
 }

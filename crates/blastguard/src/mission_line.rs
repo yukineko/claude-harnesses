@@ -36,6 +36,9 @@ struct Parsed {
 
 pub struct LineCtx {
     whole: String,
+    /// `whole` as the COMMAND-WORD rules read it: the literals of a written Python file body that
+    /// provably never reach a shell blanked (bug 071cc2c6), else `whole` itself.
+    words: String,
     pub(crate) payload: Option<String>,
     cell: OnceCell<Parsed>,
     proven: OnceCell<bool>,
@@ -430,6 +433,8 @@ impl LineCtx {
     pub fn new(whole: &str, payload: &str) -> LineCtx {
         LineCtx {
             whole: whole.to_string(),
+            words: crate::detect::written_python_literals_blanked(whole)
+                .unwrap_or_else(|| whole.to_string()),
             payload: Some(payload.to_string()).filter(|p| !p.is_empty()),
             cell: OnceCell::new(),
             proven: OnceCell::new(),
@@ -438,8 +443,8 @@ impl LineCtx {
 
     fn parsed(&self) -> &Parsed {
         self.cell.get_or_init(|| {
-            let listed = commands_with_dirs(&self.whole, self.payload.as_deref());
-            let trust = untrusted(&self.whole, listed.as_deref());
+            let listed = commands_with_dirs(&self.words, self.payload.as_deref());
+            let trust = untrusted(&self.words, listed.as_deref());
             let untrusted = trust != Trust::Ok;
             let shellish = trust == Trust::Shell;
             let fallback = untrusted || redirects_repo(&self.whole);
@@ -501,9 +506,9 @@ impl LineCtx {
     /// The raw line as the whole-line judgement reads it.
     fn judged_text(&self, p: &Parsed) -> String {
         if p.shellish {
-            unquoted(&self.whole)
+            unquoted(&self.words)
         } else {
-            self.whole.clone()
+            self.words.clone()
         }
     }
 

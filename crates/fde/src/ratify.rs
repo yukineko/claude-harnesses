@@ -524,14 +524,25 @@ pub fn forget(state_dir: &Path, root: &Path, state_key: &str) -> Verdict {
     }
     let reg_name = std::ffi::OsString::from(REGISTRATION_FILE);
     let had_registration = names.contains(&reg_name);
-    names.retain(|n| n.as_os_str() != keep_name && *n != reg_name);
+    // R4: owner.json is removed LAST (after registration.json), so a forget
+    // that fails part-way can leave an owner.json without a registration
+    // (harmless: `fde begin` overwrites it) but never a registration without
+    // its owner.json. Both are removed as files: a directory in their place is
+    // not state fde wrote, and fails the forget rather than being swept away.
+    let owner_name = std::ffi::OsString::from(crate::owner::OWNER_FILE);
+    let had_owner = names.contains(&owner_name);
+    names.retain(|n| n.as_os_str() != keep_name && *n != reg_name && *n != owner_name);
     if had_registration {
         names.push(reg_name);
     }
+    if had_owner {
+        names.push(owner_name.clone());
+    }
     for name in &names {
         let path = dir.join(name);
+        let strict = *name == reg_name_os() || *name == owner_name;
         let removed = match std::fs::symlink_metadata(&path) {
-            Ok(m) if m.is_dir() => std::fs::remove_dir_all(&path),
+            Ok(m) if m.is_dir() && !strict => std::fs::remove_dir_all(&path),
             Ok(_) => std::fs::remove_file(&path),
             Err(e) => Err(e),
         };
@@ -560,6 +571,10 @@ pub fn forget(state_dir: &Path, root: &Path, state_key: &str) -> Verdict {
         );
     }
     recorded()
+}
+
+fn reg_name_os() -> std::ffi::OsString {
+    std::ffi::OsString::from(REGISTRATION_FILE)
 }
 
 fn read_registration(
@@ -647,6 +662,14 @@ fn read_ratification(
 ///   nothing registered and an existing registration untouched.
 #[track_caller]
 pub fn begin(target: &ResolvedTarget, spec: &Path, state_dir: &Path) -> Verdict {
+    // R4: the registrant becomes the owner; without a determinable session id
+    // nothing is registered.
+    let Some(session) = crate::owner::session_id() else {
+        return Verdict::violation(
+            "refused: `fde begin` needs the calling session id (CLAUDE_CODE_SESSION_ID is absent \
+             or blank); nothing was registered",
+        );
+    };
     let spec = match canonical_spec(spec) {
         Determination::Known(Some(p)) => p,
         Determination::Known(None) => {
@@ -740,6 +763,13 @@ pub fn begin(target: &ResolvedTarget, spec: &Path, state_dir: &Path) -> Verdict 
             std::process::id()
         )),
     };
+    // owner.json BEFORE registration.json: if it cannot be written, nothing is
+    // registered.
+    if let Determination::Undetermined(why) =
+        crate::owner::write_registrant(state_dir, &target.state_key, &session)
+    {
+        return why.into_verdict();
+    }
     match state::write_json_atomic(&dir.join(REGISTRATION_FILE), &reg) {
         Determination::Known(()) => recorded(),
         Determination::Undetermined(why) => why.into_verdict(),
@@ -902,6 +932,12 @@ fn ratify_inner(
             ))
         }
     };
+    // fde-delegate-all R8: a spec whose `depends_on` names an unknown id does
+    // not ratify. Only that check: a spec that does not parse keeps its
+    // earlier behaviour here.
+    if let Some(why) = crate::evidence::unknown_depends_on(&reg.spec, &bytes) {
+        return Verdict::undetermined(format!("refused: spec check (depends_on): {why}"));
+    }
     let fp = fingerprint(&bytes);
     let dir = state::target_dir(state_dir, &target.state_key);
     if let Some(a) = ask {
@@ -1480,8 +1516,8 @@ pub enum SelfForget {
     Allow,
     /// The call is from another project than the registering one.
     OtherProject,
-    /// The registration has evidence and `最終確認: 済` is not done; the
-    /// string is why (the report's reason).
+    /// The registration has evidence and the documents are not delivered or
+    /// the review entry is not recorded; the string is why.
     NotConfirmed(String),
 }
 
@@ -1490,9 +1526,8 @@ pub enum SelfForget {
 /// in the same project as `registered_from` (inside it, or in any worktree of
 /// the same git repo — equal canonical git common dir) or inside the target
 /// root AND either the target
-/// has zero evidence (ratified or not), or its final confirmation is done
-/// (`最終確認: 済`, [`crate::evidence::final_confirmation_done`], the same
-/// value `fde report` prints). `OtherProject` / `NotConfirmed(why)` = determined no; `Undetermined` (including a registration
+/// has zero evidence (ratified or not), or `fde deliver` wrote the documents and
+/// the review entry is recorded ([`crate::postreview::forget_ready`]). `OtherProject` / `NotConfirmed(why)` = determined no; `Undetermined` (including a registration
 /// lacking `registered_from` — always for zero evidence, from outside the
 /// target root on the 済 route —, an unreadable state or an undetermined
 /// report) is a deny for the caller, which names the Ask route.
@@ -1513,7 +1548,7 @@ pub fn self_forget_allowed(
     let in_root = cwd.starts_with(&target.root);
     // User ruling 2026-12-11: ratification does not block a model forget; only
     // evidence does. User ruling 2026-12-12: evidence does not block it once
-    // the final confirmation is 済.
+    // the documents are delivered and the review entry recorded.
     match without_evidence(state_dir, &target.state_key) {
         // Zero evidence: the registering project must be recorded.
         Determination::Known(true) => match from {
@@ -1543,7 +1578,7 @@ pub fn self_forget_allowed(
                     }
                 }
             }
-            match crate::evidence::final_confirmation_done(target, state_dir) {
+            match crate::postreview::forget_ready(target, state_dir) {
                 Determination::Known(None) => Determination::known(SelfForget::Allow),
                 Determination::Known(Some(why)) => {
                     Determination::known(SelfForget::NotConfirmed(why))
@@ -1551,18 +1586,6 @@ pub fn self_forget_allowed(
                 Determination::Undetermined(why) => Determination::Undetermined(why),
             }
         }
-        Determination::Undetermined(why) => Determination::Undetermined(why),
-    }
-}
-
-/// The root the registration under `state_key` names. `Known(None)` when
-/// there is no registration (an entry holding only `target.toml` is that);
-/// `Undetermined` when it cannot be read.
-pub fn registered_root(state_dir: &Path, state_key: &str) -> Determination<Option<PathBuf>> {
-    let path = state::target_dir(state_dir, state_key).join(REGISTRATION_FILE);
-    match read_registration_file(&path) {
-        Determination::Known(Some(reg)) => Determination::known(Some(reg.root)),
-        Determination::Known(None) => Determination::known(None),
         Determination::Undetermined(why) => Determination::Undetermined(why),
     }
 }

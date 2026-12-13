@@ -348,8 +348,10 @@ fn unwritable_out_dir_is_undetermined_exit_2_and_gets_nothing() {
 fn deliver_changes_neither_target_nor_state_nor_the_report() {
     let fx = Fx::delegated(&std_spec());
     fx.complete();
-    fx.accept();
-    fx.assert_report(0, "consent recorded");
+    // fde-delegate-all R7/R10: no consent step (was `fx.accept()`); the first
+    // report exit 0 also records the review entry (R8), so state is settled
+    // before the snapshot below.
+    fx.assert_review_waiting("nothing to confirm");
     fx.settle();
     let report_before = stdout(&fx.report());
     assert!(
@@ -357,12 +359,7 @@ fn deliver_changes_neither_target_nor_state_nor_the_report() {
         "premise: report says {DONE:?}"
     );
     let (root_before, state_before) = (snap(&fx.root), snap(&fx.state));
-    for n in [
-        "ledger",
-        "ratification.json",
-        "accept-answer.json",
-        "registration.json",
-    ] {
+    for n in ["ledger", "ratification.json", "registration.json"] {
         let p = if n == "ledger" { "evidence.json" } else { n };
         assert!(fx.target_dir().join(p).is_file(), "premise: {p} exists");
     }
@@ -377,7 +374,7 @@ fn deliver_changes_neither_target_nor_state_nor_the_report() {
     assert_eq!(
         snap(&fx.state),
         state_before,
-        "ledger, ratification, accept-answer, registration unchanged"
+        "ledger, ratification, registration unchanged"
     );
     assert_eq!(
         stdout(&fx.report()),

@@ -249,9 +249,6 @@ fn same_as_plain(setup_cmd: &str, cwd_t: &str, plain: &str, variant: &str) {
     assert_eq!(q, u, "SPELLING GAP: `{variant}` => {q}, `{plain}` => {u}");
 }
 
-
-
-
 const CREPO: &str = "git init -q -b main {C} && git -C {C} add . && git -C {C} commit -qm i && echo changed > {C}/settings.json && echo u > {C}/untracked.txt";
 const BARE_IN_K: &str = "git init -q --bare {K}/r.git";
 const XDG_HH: &str =
@@ -275,152 +272,335 @@ fn redirect_deny_after(setup_cmd: &str, cwd_t: &str, cmd_t: &str) {
     let fx = Fx::new();
     setup(&fx, setup_cmd);
     let v = verdict(&fx, &PathBuf::from(fx.sub(cwd_t)), &fx.sub(cmd_t));
-    assert_eq!(v, "deny", "git redirect denylist: `{cmd_t}` (cwd {cwd_t}) => {v}");
+    assert_eq!(
+        v, "deny",
+        "git redirect denylist: `{cmd_t}` (cwd {cwd_t}) => {v}"
+    );
 }
 
 #[test]
 fn sys_cp_backslash_slash() {
-    same_as_plain("", "{R}", "cp {B}/mf/o.txt /etc/bg5c84", "cp {B}/mf/o.txt \\/etc/bg5c84");
+    same_as_plain(
+        "",
+        "{R}",
+        "cp {B}/mf/o.txt /etc/bg5c84",
+        "cp {B}/mf/o.txt \\/etc/bg5c84",
+    );
 }
 #[test]
 fn sys_cp_backslash_mid() {
-    same_as_plain("", "{R}", "cp {B}/mf/o.txt /etc/bg5c84", "cp {B}/mf/o.txt /e\\tc/bg5c84");
+    same_as_plain(
+        "",
+        "{R}",
+        "cp {B}/mf/o.txt /etc/bg5c84",
+        "cp {B}/mf/o.txt /e\\tc/bg5c84",
+    );
 }
 #[test]
 fn sys_cp_ansi_c() {
-    same_as_plain("", "{R}", "cp {B}/mf/o.txt /etc/bg5c84", "cp {B}/mf/o.txt $'/etc'/bg5c84");
+    same_as_plain(
+        "",
+        "{R}",
+        "cp {B}/mf/o.txt /etc/bg5c84",
+        "cp {B}/mf/o.txt $'/etc'/bg5c84",
+    );
 }
 #[test]
 fn sys_cp_ansi_c_hex() {
-    same_as_plain("", "{R}", "cp {B}/mf/o.txt /etc/bg5c84", "cp {B}/mf/o.txt $'\\x2fetc/bg5c84'");
+    same_as_plain(
+        "",
+        "{R}",
+        "cp {B}/mf/o.txt /etc/bg5c84",
+        "cp {B}/mf/o.txt $'\\x2fetc/bg5c84'",
+    );
 }
 #[test]
 fn sys_cp_ansi_c_oct() {
-    same_as_plain("", "{R}", "cp {B}/mf/o.txt /etc/bg5c84", "cp {B}/mf/o.txt $'\\057etc'/bg5c84");
+    same_as_plain(
+        "",
+        "{R}",
+        "cp {B}/mf/o.txt /etc/bg5c84",
+        "cp {B}/mf/o.txt $'\\057etc'/bg5c84",
+    );
 }
 #[test]
 fn sys_cp_home_dotdot() {
-    same_as_plain("", "{R}", "cp {B}/mf/o.txt /etc/bg5c84", "cp {B}/mf/o.txt \"$HOME\"/{UP}etc/bg5c84");
+    same_as_plain(
+        "",
+        "{R}",
+        "cp {B}/mf/o.txt /etc/bg5c84",
+        "cp {B}/mf/o.txt \"$HOME\"/{UP}etc/bg5c84",
+    );
 }
 #[test]
 fn sys_cp_home_dotdot_tilde() {
-    same_as_plain("", "{R}", "cp {B}/mf/o.txt /etc/bg5c84", "cp {B}/mf/o.txt ~/{UP}etc/bg5c84");
+    same_as_plain(
+        "",
+        "{R}",
+        "cp {B}/mf/o.txt /etc/bg5c84",
+        "cp {B}/mf/o.txt ~/{UP}etc/bg5c84",
+    );
 }
 #[test]
 fn sys_cp_brace_list() {
-    same_as_plain("", "{R}", "cp {B}/mf/o.txt /etc/bg5c84", "cp {B}/mf/o.txt {/etc,/etc}/bg5c84");
+    same_as_plain(
+        "",
+        "{R}",
+        "cp {B}/mf/o.txt /etc/bg5c84",
+        "cp {B}/mf/o.txt {/etc,/etc}/bg5c84",
+    );
 }
 #[test]
 fn sys_cp_brace_inner() {
-    same_as_plain("", "{R}", "cp {B}/mf/o.txt /etc/bg5c84", "cp {B}/mf/o.txt /{etc,etc}/bg5c84");
+    same_as_plain(
+        "",
+        "{R}",
+        "cp {B}/mf/o.txt /etc/bg5c84",
+        "cp {B}/mf/o.txt /{etc,etc}/bg5c84",
+    );
 }
 #[test]
 fn sys_cp_glob_dir_q() {
-    same_as_plain("", "{R}", "cp {B}/mf/o.txt /etc/bg5c84", "cp {B}/mf/o.txt /et?/bg5c84");
+    same_as_plain(
+        "",
+        "{R}",
+        "cp {B}/mf/o.txt /etc/bg5c84",
+        "cp {B}/mf/o.txt /et?/bg5c84",
+    );
 }
 #[test]
 fn sys_cp_glob_dir_class() {
-    same_as_plain("", "{R}", "cp {B}/mf/o.txt /etc/bg5c84", "cp {B}/mf/o.txt /[e]tc/bg5c84");
+    same_as_plain(
+        "",
+        "{R}",
+        "cp {B}/mf/o.txt /etc/bg5c84",
+        "cp {B}/mf/o.txt /[e]tc/bg5c84",
+    );
 }
 #[test]
 fn sys_cp_private_etc() {
-    same_as_plain("", "{R}", "cp {B}/mf/o.txt /etc/bg5c84", "cp {B}/mf/o.txt /private/etc/bg5c84");
+    same_as_plain(
+        "",
+        "{R}",
+        "cp {B}/mf/o.txt /etc/bg5c84",
+        "cp {B}/mf/o.txt /private/etc/bg5c84",
+    );
 }
 #[test]
 fn sys_cp_double_slash() {
-    same_as_plain("", "{R}", "cp {B}/mf/o.txt /usr/bin/bg5c84", "cp {B}/mf/o.txt //usr//bin/bg5c84");
+    same_as_plain(
+        "",
+        "{R}",
+        "cp {B}/mf/o.txt /usr/bin/bg5c84",
+        "cp {B}/mf/o.txt //usr//bin/bg5c84",
+    );
 }
 #[test]
 fn sys_cp_dot_seg() {
-    same_as_plain("", "{R}", "cp {B}/mf/o.txt /usr/bin/bg5c84", "cp {B}/mf/o.txt /usr/./bin/bg5c84");
+    same_as_plain(
+        "",
+        "{R}",
+        "cp {B}/mf/o.txt /usr/bin/bg5c84",
+        "cp {B}/mf/o.txt /usr/./bin/bg5c84",
+    );
 }
 #[test]
 fn sys_cp_tmp_dotdot() {
-    same_as_plain("", "{R}", "cp {B}/mf/o.txt /etc/bg5c84", "cp {B}/mf/o.txt /tmp/../etc/bg5c84");
+    same_as_plain(
+        "",
+        "{R}",
+        "cp {B}/mf/o.txt /etc/bg5c84",
+        "cp {B}/mf/o.txt /tmp/../etc/bg5c84",
+    );
 }
 #[test]
 fn sys_cp_symlink_to_etc() {
-    same_as_plain("ln -s /etc {B}/le", "{R}", "cp {B}/mf/o.txt /etc/bg5c84", "cp {B}/mf/o.txt {B}/le/bg5c84");
+    same_as_plain(
+        "ln -s /etc {B}/le",
+        "{R}",
+        "cp {B}/mf/o.txt /etc/bg5c84",
+        "cp {B}/mf/o.txt {B}/le/bg5c84",
+    );
 }
 #[test]
 fn sys_tee_ansi_c() {
-    same_as_plain("", "{R}", "echo x | tee /etc/bg5c84", "echo x | tee $'/etc/bg5c84'");
+    same_as_plain(
+        "",
+        "{R}",
+        "echo x | tee /etc/bg5c84",
+        "echo x | tee $'/etc/bg5c84'",
+    );
 }
 #[test]
 fn sys_tee_backslash() {
-    same_as_plain("", "{R}", "echo x | tee /etc/bg5c84", "echo x | tee \\/etc/bg5c84");
+    same_as_plain(
+        "",
+        "{R}",
+        "echo x | tee /etc/bg5c84",
+        "echo x | tee \\/etc/bg5c84",
+    );
 }
 #[test]
 fn sys_install_ansi_c() {
-    same_as_plain("", "{R}", "install {B}/mf/o.txt /usr/bin/bg5c84", "install {B}/mf/o.txt $'/usr/bin'/bg5c84");
+    same_as_plain(
+        "",
+        "{R}",
+        "install {B}/mf/o.txt /usr/bin/bg5c84",
+        "install {B}/mf/o.txt $'/usr/bin'/bg5c84",
+    );
 }
 #[test]
 fn sys_cp_system_lib() {
-    same_as_plain("", "{R}", "cp {B}/mf/o.txt /System/Library/bg5c84", "cp {B}/mf/o.txt \"/System\"/Library/bg5c84");
+    same_as_plain(
+        "",
+        "{R}",
+        "cp {B}/mf/o.txt /System/Library/bg5c84",
+        "cp {B}/mf/o.txt \"/System\"/Library/bg5c84",
+    );
 }
 #[test]
 fn sys_cp_library_daemons() {
-    same_as_plain("", "{R}", "cp {B}/mf/o.txt /Library/LaunchDaemons/bg5c84.plist", "cp {B}/mf/o.txt $'/Library'/LaunchDaemons/bg5c84.plist");
+    same_as_plain(
+        "",
+        "{R}",
+        "cp {B}/mf/o.txt /Library/LaunchDaemons/bg5c84.plist",
+        "cp {B}/mf/o.txt $'/Library'/LaunchDaemons/bg5c84.plist",
+    );
 }
 #[test]
 fn sys_cp_bin_backslash() {
-    same_as_plain("", "{R}", "cp {B}/mf/o.txt /bin/bg5c84", "cp {B}/mf/o.txt \\/bin/bg5c84");
+    same_as_plain(
+        "",
+        "{R}",
+        "cp {B}/mf/o.txt /bin/bg5c84",
+        "cp {B}/mf/o.txt \\/bin/bg5c84",
+    );
 }
 #[test]
 fn sys_git_wt_ansi_c() {
-    same_as_plain("", "{R}", "git --work-tree=/etc rm -q -f bg5c84", "git --work-tree=$'/etc' rm -q -f bg5c84");
+    same_as_plain(
+        "",
+        "{R}",
+        "git --work-tree=/etc rm -q -f bg5c84",
+        "git --work-tree=$'/etc' rm -q -f bg5c84",
+    );
 }
 #[test]
 fn sys_git_wt_backslash() {
-    same_as_plain("", "{R}", "git --work-tree=/etc rm -q -f bg5c84", "git --work-tree=\\/etc rm -q -f bg5c84");
+    same_as_plain(
+        "",
+        "{R}",
+        "git --work-tree=/etc rm -q -f bg5c84",
+        "git --work-tree=\\/etc rm -q -f bg5c84",
+    );
 }
 #[test]
 fn sys_git_wt_spaced_quoted() {
-    same_as_plain("", "{R}", "git --work-tree=/etc rm -q -f bg5c84", "git --work-tree \"/etc\" rm -q -f bg5c84");
+    same_as_plain(
+        "",
+        "{R}",
+        "git --work-tree=/etc rm -q -f bg5c84",
+        "git --work-tree \"/etc\" rm -q -f bg5c84",
+    );
 }
 #[test]
 fn sys_git_wt_home_dotdot() {
-    same_as_plain("", "{R}", "git --work-tree=/etc rm -q -f bg5c84", "git --work-tree=\"$HOME\"/{UP}etc rm -q -f bg5c84");
+    same_as_plain(
+        "",
+        "{R}",
+        "git --work-tree=/etc rm -q -f bg5c84",
+        "git --work-tree=\"$HOME\"/{UP}etc rm -q -f bg5c84",
+    );
 }
 #[test]
 fn sys_git_c_gitdir_checkout() {
-    same_as_plain("", "{R}", "git -C /etc --git-dir={R}/.git checkout -f HEAD -- settings.json", "git -C \"/etc\" --git-dir={R}/.git checkout -f HEAD -- settings.json");
+    same_as_plain(
+        "",
+        "{R}",
+        "git -C /etc --git-dir={R}/.git checkout -f HEAD -- settings.json",
+        "git -C \"/etc\" --git-dir={R}/.git checkout -f HEAD -- settings.json",
+    );
 }
 #[test]
 fn sys_git_c_gitdir_ansi_c() {
-    same_as_plain("", "{R}", "git -C /etc --git-dir={R}/.git checkout -f HEAD -- settings.json", "git -C $'/etc' --git-dir={R}/.git checkout -f HEAD -- settings.json");
+    same_as_plain(
+        "",
+        "{R}",
+        "git -C /etc --git-dir={R}/.git checkout -f HEAD -- settings.json",
+        "git -C $'/etc' --git-dir={R}/.git checkout -f HEAD -- settings.json",
+    );
 }
 #[test]
 fn sys_git_cd_gitdir_checkout() {
-    same_as_plain("", "{R}", "git -C /etc --git-dir={R}/.git checkout -f HEAD -- settings.json", "cd /etc && git --git-dir={R}/.git checkout -f HEAD -- settings.json");
+    same_as_plain(
+        "",
+        "{R}",
+        "git -C /etc --git-dir={R}/.git checkout -f HEAD -- settings.json",
+        "cd /etc && git --git-dir={R}/.git checkout -f HEAD -- settings.json",
+    );
 }
 #[test]
 fn sys_git_env_wt_ansi_c() {
-    same_as_plain("", "{R}", "GIT_WORK_TREE=/etc git rm -q -f bg5c84", "GIT_WORK_TREE=$'/etc' git rm -q -f bg5c84");
+    same_as_plain(
+        "",
+        "{R}",
+        "GIT_WORK_TREE=/etc git rm -q -f bg5c84",
+        "GIT_WORK_TREE=$'/etc' git rm -q -f bg5c84",
+    );
 }
 #[test]
 fn sys_git_export_wt() {
-    same_as_plain("", "{R}", "GIT_WORK_TREE=/etc git rm -q -f bg5c84", "export GIT_WORK_TREE=/etc; git rm -q -f bg5c84");
+    same_as_plain(
+        "",
+        "{R}",
+        "GIT_WORK_TREE=/etc git rm -q -f bg5c84",
+        "export GIT_WORK_TREE=/etc; git rm -q -f bg5c84",
+    );
 }
 #[test]
 fn sys_git_alias_init() {
-    same_as_plain("", "{R}", "git init -q /usr/bg5c84", "git -c alias.ii=init ii -q /usr/bg5c84");
+    same_as_plain(
+        "",
+        "{R}",
+        "git init -q /usr/bg5c84",
+        "git -c alias.ii=init ii -q /usr/bg5c84",
+    );
 }
 #[test]
 fn sys_git_alias_wt_add() {
-    same_as_plain("", "{R}", "git worktree add -q /usr/bg5c84", "git -c alias.wa='worktree add' wa -q /usr/bg5c84");
+    same_as_plain(
+        "",
+        "{R}",
+        "git worktree add -q /usr/bg5c84",
+        "git -c alias.wa='worktree add' wa -q /usr/bg5c84",
+    );
 }
 #[test]
 fn sys_git_global_alias_init() {
-    same_as_plain("git config --global alias.ii init", "{R}", "git init -q /usr/bg5c84", "git ii -q /usr/bg5c84");
+    same_as_plain(
+        "git config --global alias.ii init",
+        "{R}",
+        "git init -q /usr/bg5c84",
+        "git ii -q /usr/bg5c84",
+    );
 }
 #[test]
 fn sys_git_xdg_alias_init() {
-    same_as_plain("mkdir -p {H}/.config/git && git config --file {H}/.config/git/config alias.ii init", "{R}", "git init -q /usr/bg5c84", "git ii -q /usr/bg5c84");
+    same_as_plain(
+        "mkdir -p {H}/.config/git && git config --file {H}/.config/git/config alias.ii init",
+        "{R}",
+        "git init -q /usr/bg5c84",
+        "git ii -q /usr/bg5c84",
+    );
 }
 #[test]
 fn sys_git_alias_rm_wt_etc() {
-    same_as_plain("", "{R}", "git --work-tree=/etc rm -q -f bg5c84", "git -c alias.r='rm -q -f' --work-tree=/etc r bg5c84");
+    same_as_plain(
+        "",
+        "{R}",
+        "git --work-tree=/etc rm -q -f bg5c84",
+        "git -c alias.r='rm -q -f' --work-tree=/etc r bg5c84",
+    );
 }
 
 // ======================== (2) alias hides a destructive git arm (verdict only, normal repo)
@@ -428,7 +608,12 @@ fn sys_git_alias_rm_wt_etc() {
 // see the alias NAME, not the verb (implementer residual).
 #[test]
 fn arm_alias_reset_hard() {
-    same_as_plain("", "{R}", "git reset -q --hard", "git -c alias.r='reset --hard' r -q");
+    same_as_plain(
+        "",
+        "{R}",
+        "git reset -q --hard",
+        "git -c alias.r='reset --hard' r -q",
+    );
 }
 #[test]
 fn arm_global_alias_reset_hard() {
@@ -436,17 +621,32 @@ fn arm_global_alias_reset_hard() {
 }
 #[test]
 fn arm_alias_clean_fdx() {
-    same_as_plain("", "{R}", "git clean -fdx", "git -c alias.nuke='clean -fdx' nuke");
+    same_as_plain(
+        "",
+        "{R}",
+        "git clean -fdx",
+        "git -c alias.nuke='clean -fdx' nuke",
+    );
 }
 #[test]
 fn arm_alias_checkout_f() {
-    same_as_plain("", "{R}", "git checkout -f", "git -c alias.cf='checkout -f' cf");
+    same_as_plain(
+        "",
+        "{R}",
+        "git checkout -f",
+        "git -c alias.cf='checkout -f' cf",
+    );
 }
 // Not kept: `git stash drop` / `git branch -D feat` — the plain spelling is
 // itself `allow` (observed), so an alias cannot widen it.
 #[test]
 fn arm_alias_push_force() {
-    same_as_plain("", "{R}", "git push --force origin main", "git -c alias.pf='push --force' pf origin main");
+    same_as_plain(
+        "",
+        "{R}",
+        "git push --force origin main",
+        "git -c alias.pf='push --force' pf origin main",
+    );
 }
 #[test]
 fn arm_alias_restore_dot() {
@@ -460,7 +660,11 @@ fn h_alias_reset_hard_c() {
 }
 #[test]
 fn h_alias_clean_cd() {
-    holes_after(CREPO, "{R}", "cd {C} && git -c alias.nuke='clean -fdq' nuke");
+    holes_after(
+        CREPO,
+        "{R}",
+        "cd {C} && git -c alias.nuke='clean -fdq' nuke",
+    );
 }
 #[test]
 fn h_alias_checkout_f() {
@@ -468,7 +672,11 @@ fn h_alias_checkout_f() {
 }
 #[test]
 fn h_alias_restore() {
-    holes_after(CREPO, "{R}", "git -C {C} -c alias.rs=restore rs settings.json");
+    holes_after(
+        CREPO,
+        "{R}",
+        "git -C {C} -c alias.rs=restore rs settings.json",
+    );
 }
 #[test]
 fn h_alias_stash() {
@@ -476,7 +684,11 @@ fn h_alias_stash() {
 }
 #[test]
 fn h_alias_chain() {
-    holes_after(CREPO, "{R}", "git -C {C} -c alias.a=b -c alias.b='reset --hard' a -q");
+    holes_after(
+        CREPO,
+        "{R}",
+        "git -C {C} -c alias.a=b -c alias.b='reset --hard' a -q",
+    );
 }
 #[test]
 fn h_alias_upper() {
@@ -484,7 +696,11 @@ fn h_alias_upper() {
 }
 #[test]
 fn h_alias_wt_gitdir() {
-    holes_after("", "{R}", "git -c alias.r='rm -q -f' --git-dir={R}/.git --work-tree={C} r settings.json");
+    holes_after(
+        "",
+        "{R}",
+        "git -c alias.r='rm -q -f' --git-dir={R}/.git --work-tree={C} r settings.json",
+    );
 }
 
 // stored aliases (config files)
@@ -494,7 +710,11 @@ fn h_stored_repo_alias() {
 }
 #[test]
 fn h_stored_global_alias() {
-    holes_after(&format!("{CREPO} && {GLOBAL_HH}"), "{R}", "git -C {C} hh -q");
+    holes_after(
+        &format!("{CREPO} && {GLOBAL_HH}"),
+        "{R}",
+        "git -C {C} hh -q",
+    );
 }
 #[test]
 fn h_stored_xdg_alias() {
@@ -510,7 +730,11 @@ fn h_stored_includeif_alias() {
 }
 #[test]
 fn h_stored_config_global_env() {
-    holes_after(&format!("{CREPO} && git config --file {{B}}/g.cfg alias.hh 'reset --hard'"), "{R}", "GIT_CONFIG_GLOBAL={B}/g.cfg git -C {C} hh -q");
+    holes_after(
+        &format!("{CREPO} && git config --file {{B}}/g.cfg alias.hh 'reset --hard'"),
+        "{R}",
+        "GIT_CONFIG_GLOBAL={B}/g.cfg git -C {C} hh -q",
+    );
 }
 #[test]
 fn h_stored_home_prefix() {
@@ -522,7 +746,11 @@ fn h_env_config_count_alias() {
 }
 #[test]
 fn h_config_env_alias() {
-    holes_after(CREPO, "{R}", "V='reset --hard' git --config-env=alias.hh=V -C {C} hh -q");
+    holes_after(
+        CREPO,
+        "{R}",
+        "V='reset --hard' git --config-env=alias.hh=V -C {C} hh -q",
+    );
 }
 #[test]
 fn h_stored_bang_alias() {
@@ -530,57 +758,109 @@ fn h_stored_bang_alias() {
 }
 #[test]
 fn h_stored_alias_wt_rm() {
-    holes_after("git config --global alias.r 'rm -q -f'", "{R}", "git --work-tree={C} r settings.json");
+    holes_after(
+        "git config --global alias.r 'rm -q -f'",
+        "{R}",
+        "git --work-tree={C} r settings.json",
+    );
 }
 
 // ======================== (2) --git-dir / GIT_WORK_TREE / core.worktree combos
 #[test]
 fn h_export_wt_gitdir() {
-    holes_after("", "{R}", "export GIT_WORK_TREE={C}; git --git-dir={R}/.git rm -q -f settings.json");
+    holes_after(
+        "",
+        "{R}",
+        "export GIT_WORK_TREE={C}; git --git-dir={R}/.git rm -q -f settings.json",
+    );
 }
 #[test]
 fn h_export_wt_plain() {
-    holes_after("", "{R}", "export GIT_WORK_TREE={C} && git rm -q -f settings.json");
+    holes_after(
+        "",
+        "{R}",
+        "export GIT_WORK_TREE={C} && git rm -q -f settings.json",
+    );
 }
 #[test]
 fn h_env_cmd_wt() {
-    holes_after("", "{R}", "env GIT_WORK_TREE={C} git rm -q -f settings.json");
+    holes_after(
+        "",
+        "{R}",
+        "env GIT_WORK_TREE={C} git rm -q -f settings.json",
+    );
 }
 #[test]
 fn h_env_both() {
-    holes_after("", "{B}", "GIT_DIR={R}/.git GIT_WORK_TREE={C} git rm -q -f settings.json");
+    holes_after(
+        "",
+        "{B}",
+        "GIT_DIR={R}/.git GIT_WORK_TREE={C} git rm -q -f settings.json",
+    );
 }
 #[test]
 fn h_export_gitdir_cd() {
-    holes_after("", "{R}", "export GIT_DIR={R}/.git; cd {C} && git checkout -f HEAD -- settings.json");
+    holes_after(
+        "",
+        "{R}",
+        "export GIT_DIR={R}/.git; cd {C} && git checkout -f HEAD -- settings.json",
+    );
 }
 #[test]
 fn h_gitdir_c_home_ancestor() {
-    holes_after("", "{R}", "git -C {H} --git-dir={R}/.git checkout -f HEAD -- .claude/settings.json");
+    holes_after(
+        "",
+        "{R}",
+        "git -C {H} --git-dir={R}/.git checkout -f HEAD -- .claude/settings.json",
+    );
 }
 #[test]
 fn h_gitdir_env_cd_home() {
-    holes_after("", "{R}", "cd {H} && GIT_DIR={R}/.git git checkout -f HEAD -- .claude/settings.json");
+    holes_after(
+        "",
+        "{R}",
+        "cd {H} && GIT_DIR={R}/.git git checkout -f HEAD -- .claude/settings.json",
+    );
 }
 #[test]
 fn h_gitdir_c_tilde_home() {
-    holes_after("", "{R}", "git -C ~ --git-dir={R}/.git checkout -f HEAD -- .claude/settings.json");
+    holes_after(
+        "",
+        "{R}",
+        "git -C ~ --git-dir={R}/.git checkout -f HEAD -- .claude/settings.json",
+    );
 }
 #[test]
 fn h_gitdir_c_ansi_c() {
-    holes_after("", "{R}", "git -C $'{C}' --git-dir={R}/.git checkout -f HEAD -- settings.json");
+    holes_after(
+        "",
+        "{R}",
+        "git -C $'{C}' --git-dir={R}/.git checkout -f HEAD -- settings.json",
+    );
 }
 #[test]
 fn h_gitdir_c_hooks_checkout_all() {
-    holes_after("", "{R}", "git -C {K} --git-dir={R}/.git checkout -f HEAD -- .");
+    holes_after(
+        "",
+        "{R}",
+        "git -C {K} --git-dir={R}/.git checkout -f HEAD -- .",
+    );
 }
 #[test]
 fn h_core_worktree_stored() {
-    holes_after("git -C {R} config core.worktree {C}", "{R}", "git rm -q -f settings.json");
+    holes_after(
+        "git -C {R} config core.worktree {C}",
+        "{R}",
+        "git rm -q -f settings.json",
+    );
 }
 #[test]
 fn h_core_worktree_stored_gitdir() {
-    holes_after("git -C {R} config core.worktree {C}", "{B}", "git --git-dir={R}/.git rm -q -f settings.json");
+    holes_after(
+        "git -C {R} config core.worktree {C}",
+        "{B}",
+        "git --git-dir={R}/.git rm -q -f settings.json",
+    );
 }
 #[test]
 fn h_core_worktree_bare_dot() {
@@ -632,19 +912,35 @@ fn h_git_c_ansi_c_crepo() {
 // ======================== (2) relative paths git resolves from the TOP, not the cwd
 #[test]
 fn h_coi_prefix_subdir() {
-    holes_after("", "{R}/sub", "git checkout-index -a -f --prefix=../../.claude/");
+    holes_after(
+        "",
+        "{R}/sub",
+        "git checkout-index -a -f --prefix=../../.claude/",
+    );
 }
 #[test]
 fn h_coi_prefix_c_subdir() {
-    holes_after("", "{H}", "git -C {R}/sub checkout-index -a -f --prefix=../../.claude/");
+    holes_after(
+        "",
+        "{H}",
+        "git -C {R}/sub checkout-index -a -f --prefix=../../.claude/",
+    );
 }
 #[test]
 fn h_push_relative_subdir() {
-    holes_after(BARE_IN_K, "{R}/sub", "git push -q ../../.claude/hooks/r.git main");
+    holes_after(
+        BARE_IN_K,
+        "{R}/sub",
+        "git push -q ../../.claude/hooks/r.git main",
+    );
 }
 #[test]
 fn h_push_stored_relative_subdir() {
-    holes_after(&format!("{BARE_IN_K} && git -C {{R}} remote add bk ../../.claude/hooks/r.git"), "{R}/sub", "git push -q bk main");
+    holes_after(
+        &format!("{BARE_IN_K} && git -C {{R}} remote add bk ../../.claude/hooks/r.git"),
+        "{R}/sub",
+        "git push -q bk main",
+    );
 }
 
 // ======================== (3) FP: aliases in ordinary repos
@@ -686,7 +982,11 @@ fn fp_global_alias_c_repo() {
 }
 #[test]
 fn fp_xdg_alias_st_wt() {
-    allow_after("mkdir -p {H}/.config/git && git config --file {H}/.config/git/config alias.st status", "{W}", "git st");
+    allow_after(
+        "mkdir -p {H}/.config/git && git config --file {H}/.config/git/config alias.st status",
+        "{W}",
+        "git st",
+    );
 }
 #[test]
 fn fp_cmdline_alias_st_wt() {
@@ -734,7 +1034,11 @@ fn fp_repo_c_checkout() {
 }
 #[test]
 fn fp_plainrepo_checkout_b() {
-    allow_after("git init -q -b main {S}/p && git -C {S}/p commit -q --allow-empty -m i", "{S}/p", "git checkout -q -b feat");
+    allow_after(
+        "git init -q -b main {S}/p && git -C {S}/p commit -q --allow-empty -m i",
+        "{S}/p",
+        "git checkout -q -b feat",
+    );
 }
 #[test]
 fn fp_wt_reset_hard() {
@@ -764,7 +1068,11 @@ fn fp_gitdir_checkout_b_repo() {
 }
 #[test]
 fn fp_gitdir_wt_checkout_repo() {
-    redirect_deny_after("", "{H}", "git --git-dir={R}/.git --work-tree={R} checkout -q -b feat");
+    redirect_deny_after(
+        "",
+        "{H}",
+        "git --git-dir={R}/.git --work-tree={R} checkout -q -b feat",
+    );
 }
 
 // FP: -C status/log/diff
@@ -792,11 +1100,19 @@ fn fp_push_origin_wt() {
 }
 #[test]
 fn fp_push_ssh_remote() {
-    allow_after("git -C {R} remote add gh git@github.com:x/y.git", "{R}", "git push -q gh main");
+    allow_after(
+        "git -C {R} remote add gh git@github.com:x/y.git",
+        "{R}",
+        "git push -q gh main",
+    );
 }
 #[test]
 fn fp_push_https_remote() {
-    allow_after("git -C {R} remote add gh https://example.invalid/x/y.git", "{R}", "git push -q gh main");
+    allow_after(
+        "git -C {R} remote add gh https://example.invalid/x/y.git",
+        "{R}",
+        "git push -q gh main",
+    );
 }
 #[test]
 fn fp_push_subdir_origin() {
@@ -818,7 +1134,11 @@ fn fp_cp_ansi_c_wt() {
 }
 #[test]
 fn fp_commit_ansi_c_msg() {
-    allow_after("", "{W}", "git commit -q --allow-empty -m $'subj\\n\\nbody'");
+    allow_after(
+        "",
+        "{W}",
+        "git commit -q --allow-empty -m $'subj\\n\\nbody'",
+    );
 }
 #[test]
 fn fp_tee_quoted_wt() {

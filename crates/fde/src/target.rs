@@ -88,6 +88,17 @@ pub fn state_key(root: &Path) -> String {
 /// `package.json`, …) are not consulted.
 #[track_caller]
 pub fn resolve(target: Option<&Path>, cwd: &Path) -> Determination<ResolvedTarget> {
+    resolve_with(target, cwd, git::path_git)
+}
+
+/// [`resolve`] with an explicit git spawner (the delegated push-grant flow
+/// passes its trusted, environment-cleared git).
+#[track_caller]
+pub fn resolve_with(
+    target: Option<&Path>,
+    cwd: &Path,
+    mk: git::GitCmd,
+) -> Determination<ResolvedTarget> {
     let start = match target {
         None => cwd.to_path_buf(),
         Some(t) if t.is_absolute() => t.to_path_buf(),
@@ -115,7 +126,7 @@ pub fn resolve(target: Option<&Path>, cwd: &Path) -> Determination<ResolvedTarge
             }
         }
     };
-    let top = match git::show_toplevel(&probe_dir) {
+    let top = match git::show_toplevel_with(&probe_dir, mk) {
         Determination::Known(t) => t,
         Determination::Undetermined(why) => return Determination::Undetermined(why),
     };

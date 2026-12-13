@@ -23,9 +23,18 @@ use crate::common::{
     Engagement, TempPlace, TempRepo,
 };
 
+/// The old accept label. fde-delegate-all R7 (A14): the answer is IGNORED now;
+/// the constant survives only so tests can send one and observe that.
 pub const ACCEPT: &str = "同意する";
+/// The retired blocker line. fde-delegate-all R7: `fde report` must NEVER print it.
 pub const PENDING: &str = "最終確認: 待ち";
-pub const DONE: &str = "最終確認: 済";
+/// The retired done line. fde-delegate-all R7: `fde report` must NEVER print it.
+pub const OLD_DONE: &str = "最終確認: 済";
+/// What `fde report` prints for a complete delegated target (exit 0): the
+/// human reviews afterwards, nothing waits on them (fde-delegate-all R7).
+pub const REVIEW: &str = "事後レビュー: 人間のレビュー待ち (ブロックしない)";
+/// Re-anchored (R10): the delegated "complete" line is now the review line.
+pub const DONE: &str = REVIEW;
 pub const NAMES: [&str; 3] = ["test-spec.md", "test-report.md", "traceability.csv"];
 pub const PREFIX: &str = "fde deliver:";
 
@@ -281,7 +290,7 @@ impl Fx {
     }
 
     pub fn fde(&self, args: &[&str]) -> Output {
-        run_fde(&self.root, &self.state, args)
+        self.run(&self.root, args, &[])
     }
     pub fn target_dir(&self) -> PathBuf {
         self.state.join("targets").join(&self.key)
@@ -405,6 +414,7 @@ impl Fx {
         c.current_dir(&self.root)
             .arg("ask-record")
             .env("FDE_STATE_DIR", &self.state)
+            .env_remove("CLAUDE_CODE_SESSION_ID")
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped());
@@ -435,9 +445,11 @@ impl Fx {
             assert!(stdout(&r).contains(DONE), "premise ({what}): {}", show(&r));
         }
     }
-    pub fn assert_pending(&self, what: &str) {
+    /// Re-anchored (fde-delegate-all R7/R10, was `assert_pending`): a complete
+    /// delegated target's report exits 0, prints the post-review line and
+    /// NEITHER retired final-confirmation line.
+    pub fn assert_review_waiting(&self, what: &str) {
         let r = self.report();
-        // fde report itself exits 0 and prints the pending line (it does not block delivery).
         assert_eq!(
             code(&r),
             Some(0),
@@ -445,11 +457,15 @@ impl Fx {
             show(&r)
         );
         assert!(
-            stdout(&r).contains(PENDING),
-            "premise ({what}): {}",
+            stdout(&r).contains(REVIEW),
+            "premise ({what}): report prints the review line: {}",
             show(&r)
         );
-        assert!(!stdout(&r).contains(DONE), "premise ({what}): {}", show(&r));
+        assert!(
+            !stdout(&r).contains(PENDING) && !stdout(&r).contains(OLD_DONE),
+            "premise ({what}): no retired final-confirmation line: {}",
+            show(&r)
+        );
     }
 
     // ---- deliver
@@ -473,7 +489,12 @@ impl Fx {
         let mut c = Command::new(fde_bin());
         c.current_dir(cwd)
             .args(args)
-            .env("FDE_STATE_DIR", &self.state);
+            .env("FDE_STATE_DIR", &self.state)
+            .env("CLAUDE_CODE_SESSION_ID", "fde-test-session")
+            // fde-delegate-all R8: deliver / report record the review entry
+            // through `overwatch`; every fixture call gets a recording fake on
+            // PATH unless the test passes its own PATH below.
+            .env("PATH", default_fake_overwatch().path_env());
         for v in ["GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE"] {
             c.env_remove(v);
         }
@@ -1035,4 +1056,184 @@ pub fn line_with(sec: &str, needles: &[&str]) -> String {
         .find(|l| needles.iter().all(|n| l.contains(n)))
         .unwrap_or_else(|| panic!("no line containing {needles:?} in:\n{sec}"))
         .to_string()
+}
+
+// ------------------------------------------------------- fake overwatch (R8)
+
+/// What the fake `overwatch record-finding` answers.
+#[derive(Clone, Copy)]
+pub enum OwMode {
+    /// stdout `{"recorded":true}`, exit 0.
+    Recorded,
+    /// stdout `{"recorded":false}`, exit 0 (rollback_cli.rs:127-134 shape).
+    NotRecorded,
+    /// stdout `{}`, exit 0.
+    EmptyObject,
+    /// stdout not JSON, exit 0.
+    NotJson,
+    /// stdout `{"recorded":true}` but exit 1.
+    Exit1,
+}
+
+/// One logged `overwatch` invocation.
+pub struct OwCall {
+    pub cwd: String,
+    pub args: Vec<String>,
+}
+
+impl OwCall {
+    /// The value following `--name`.
+    pub fn flag(&self, name: &str) -> Option<String> {
+        let i = self.args.iter().position(|a| a == name)?;
+        self.args.get(i + 1).cloned()
+    }
+    /// summary + rationale, the free text of the entry.
+    pub fn text(&self) -> String {
+        format!(
+            "{}\n{}",
+            self.flag("--summary").unwrap_or_default(),
+            self.flag("--rationale").unwrap_or_default()
+        )
+    }
+}
+
+/// A recording stand-in for `overwatch` on a controlled PATH (spec R5/R8:
+/// "fake overwatch on a controlled PATH logging argv and cwd").
+pub struct FakeOverwatch {
+    bin: PathBuf,
+    calls: PathBuf,
+    _keep: TempPlace,
+}
+
+impl FakeOverwatch {
+    pub fn new(mode: OwMode) -> FakeOverwatch {
+        let keep = TempPlace::new("fde-fake-ow-");
+        let bin = keep.path.join("bin");
+        let calls = keep.path.join("calls");
+        fs::create_dir_all(&bin).unwrap();
+        fs::create_dir_all(&calls).unwrap();
+        let (body, exit) = match mode {
+            OwMode::Recorded => ("{\"recorded\":true}", 0),
+            OwMode::NotRecorded => ("{\"recorded\":false}", 0),
+            OwMode::EmptyObject => ("{}", 0),
+            OwMode::NotJson => ("recorded ok, no json here", 0),
+            OwMode::Exit1 => ("{\"recorded\":true}", 1),
+        };
+        fs::write(keep.path.join("body"), body).unwrap();
+        let script = format!(
+            "#!/bin/sh\n\
+             d='{calls}'\n\
+             n=`ls \"$d\" | wc -l | tr -d ' '`\n\
+             mkdir \"$d/c$n\"\n\
+             pwd > \"$d/c$n/cwd\"\n\
+             : > \"$d/c$n/args\"\n\
+             for a in \"$@\"; do printf '%s\\000' \"$a\" >> \"$d/c$n/args\"; done\n\
+             cat '{body}'\n\
+             exit {exit}\n",
+            calls = calls.display(),
+            body = keep.path.join("body").display(),
+        );
+        let exe = bin.join("overwatch");
+        fs::write(&exe, script).unwrap();
+        use std::os::unix::fs::PermissionsExt;
+        fs::set_permissions(&exe, fs::Permissions::from_mode(0o755)).unwrap();
+        FakeOverwatch {
+            bin,
+            calls,
+            _keep: keep,
+        }
+    }
+
+    /// PATH with the fake first, the caller's PATH after it.
+    pub fn path_env(&self) -> String {
+        format!(
+            "{}:{}",
+            self.bin.display(),
+            std::env::var("PATH").unwrap_or_default()
+        )
+    }
+
+    /// Every logged call, oldest first.
+    pub fn calls(&self) -> Vec<OwCall> {
+        let mut dirs: Vec<PathBuf> = fs::read_dir(&self.calls)
+            .unwrap()
+            .map(|e| e.unwrap().path())
+            .collect();
+        dirs.sort_by_key(|p| {
+            p.file_name()
+                .and_then(|n| n.to_str())
+                .and_then(|n| n.trim_start_matches('c').parse::<u64>().ok())
+                .unwrap_or(u64::MAX)
+        });
+        dirs.iter()
+            .map(|d| {
+                let raw = fs::read(d.join("args")).unwrap();
+                let args = raw
+                    .split(|b| *b == 0)
+                    .filter(|s| !s.is_empty())
+                    .map(|s| String::from_utf8_lossy(s).into_owned())
+                    .collect();
+                OwCall {
+                    cwd: fs::read_to_string(d.join("cwd"))
+                        .unwrap_or_default()
+                        .trim()
+                        .to_string(),
+                    args,
+                }
+            })
+            .collect()
+    }
+
+    /// The calls whose `--source` is `source`.
+    pub fn entries(&self, source: &str) -> Vec<OwCall> {
+        self.calls()
+            .into_iter()
+            .filter(|c| c.flag("--source").as_deref() == Some(source))
+            .collect()
+    }
+}
+
+/// The process-wide recording fake every `Fx` call gets by default.
+pub fn default_fake_overwatch() -> &'static FakeOverwatch {
+    static F: std::sync::OnceLock<FakeOverwatch> = std::sync::OnceLock::new();
+    F.get_or_init(|| FakeOverwatch::new(OwMode::Recorded))
+}
+
+/// A PATH that has `git` (and the system dirs) but NO `overwatch` of the
+/// caller's: for the "overwatch absent" case. The temp dir lives as long as
+/// the returned guard.
+pub fn path_without_overwatch() -> (TempPlace, String) {
+    let keep = TempPlace::new("fde-nopath-");
+    let bin = keep.path.join("bin");
+    fs::create_dir_all(&bin).unwrap();
+    let path = std::env::var("PATH").unwrap_or_default();
+    for dir in path.split(':') {
+        let g = Path::new(dir).join("git");
+        if g.is_file() {
+            std::os::unix::fs::symlink(&g, bin.join("git")).unwrap();
+            break;
+        }
+    }
+    let p = format!("{}:/usr/bin:/bin", bin.display());
+    (keep, p)
+}
+
+/// Whether `fde` (run with `path`) can see an `overwatch` at all: the guard
+/// that makes the "absent" test honest instead of passing on a stray install.
+pub fn overwatch_visible_on(path: &str) -> bool {
+    path.split(':')
+        .any(|d| !d.is_empty() && Path::new(d).join("overwatch").is_file())
+}
+
+/// The main worktree of the repository `fx.root` belongs to (canonical).
+pub fn main_worktree_of(fx: &Fx) -> PathBuf {
+    let common = git(
+        &fx.root,
+        &["rev-parse", "--path-format=absolute", "--git-common-dir"],
+    );
+    Path::new(common.trim())
+        .parent()
+        .unwrap()
+        .canonicalize()
+        .unwrap()
 }

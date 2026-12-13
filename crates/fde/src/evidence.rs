@@ -204,6 +204,7 @@ use std::time::Duration;
 use harness_core::boundary;
 use harness_core::verdict::{Determination, Verdict};
 
+use crate::git::path_git;
 use crate::ratify::{self, Observed, Provenance, RatifiedSpec};
 use crate::state;
 use crate::target::ResolvedTarget;
@@ -295,6 +296,9 @@ struct SpecHeader {
 #[derive(Debug, serde::Deserialize)]
 struct SpecRequirement {
     id: String,
+    /// fde-delegate-all R8: ids this requirement waits for (absent = independent).
+    #[serde(default)]
+    depends_on: Vec<String>,
 }
 
 /// Requirement ids of the ratified spec, in spec order. `Undetermined` when
@@ -303,6 +307,20 @@ struct SpecRequirement {
 /// callers decide what an empty set means (it is never "complete").
 #[track_caller]
 pub(crate) fn requirement_ids_of(path: &Path, bytes: &[u8]) -> Determination<Vec<String>> {
+    match requirement_graph_of(path, bytes) {
+        Determination::Known(g) => Determination::known(g.into_iter().map(|(id, _)| id).collect()),
+        Determination::Undetermined(why) => Determination::Undetermined(why),
+    }
+}
+
+/// Requirement ids with their `depends_on` ids, in spec order. A `depends_on`
+/// naming an id the spec does not define is `Undetermined` (the spec is
+/// invalid, so it does not ratify).
+#[track_caller]
+pub(crate) fn requirement_graph_of(
+    path: &Path,
+    bytes: &[u8],
+) -> Determination<Vec<(String, Vec<String>)>> {
     let text = match std::str::from_utf8(bytes) {
         Ok(t) => t,
         Err(e) => {
@@ -343,9 +361,41 @@ pub(crate) fn requirement_ids_of(path: &Path, bytes: &[u8]) -> Determination<Vec
                 r.id
             ));
         }
-        ids.push(r.id);
+        ids.push((r.id, r.depends_on));
+    }
+    for (id, deps) in &ids {
+        for d in deps {
+            if !seen.contains(d) {
+                return Determination::undetermined(format!(
+                    "spec {} requirement {id} has depends_on naming unknown requirement {d}",
+                    path.display()
+                ));
+            }
+        }
     }
     Determination::known(ids)
+}
+
+/// The reason a spec's `depends_on` is invalid (it names an id the spec does
+/// not define), or `None`. Only this one check: a spec that does not parse as
+/// a requirement set is NOT judged here (ratification of such a spec keeps its
+/// earlier behaviour; the readers that need the set refuse it themselves).
+pub(crate) fn unknown_depends_on(path: &Path, bytes: &[u8]) -> Option<String> {
+    let text = std::str::from_utf8(bytes).ok()?;
+    let doc: SpecDoc = toml::from_str(text).ok()?;
+    let ids: BTreeSet<&str> = doc.requirement.iter().map(|r| r.id.as_str()).collect();
+    for r in &doc.requirement {
+        for d in &r.depends_on {
+            if !ids.contains(d.as_str()) {
+                return Some(format!(
+                    "spec {} requirement {} has depends_on naming unknown requirement {d}",
+                    path.display(),
+                    r.id
+                ));
+            }
+        }
+    }
+    None
 }
 
 /// [`requirement_ids_of`] on the ratified spec's own bytes.
@@ -356,93 +406,6 @@ fn requirement_ids(spec: &RatifiedSpec) -> Determination<Vec<String>> {
 
 fn ledger_path(target: &ResolvedTarget, state_dir: &Path) -> PathBuf {
     state::target_dir(state_dir, &target.state_key).join(LEDGER_FILE)
-}
-
-/// Read the ledger: absent is the empty ledger; unreadable, corrupt or an
-/// unknown schema is `Undetermined`. A schema-1 ledger (no record carries
-/// `head` / `dirty` / `ratified_head`) is returned as schema 2 with head-less
-/// records, so the next write upgrades it without inventing a head. In schema
-/// 2 a record with only one of `head` / `dirty`, a `ratified_head` without
-/// both of them, or a `head` / `ratified_head` that is not 40 lowercase hex,
-/// is `Undetermined`.
-#[track_caller]
-fn read_ledger(path: &Path) -> Determination<Ledger> {
-    let mut ledger: Ledger = match state::read_json(path) {
-        Determination::Known(Some(l)) => l,
-        Determination::Known(None) => {
-            return Determination::known(Ledger {
-                schema: SCHEMA,
-                records: Vec::new(),
-            })
-        }
-        Determination::Undetermined(why) => return Determination::Undetermined(why),
-    };
-    if let Some((i, c)) = ledger
-        .records
-        .iter()
-        .enumerate()
-        .find_map(|(i, r)| r.confinement.as_deref().map(|c| (i, c)))
-        .filter(|(_, c)| {
-            ledger.schema != SCHEMA || crate::sandbox_cfg::Confinement::parse(c).is_none()
-        })
-    {
-        return Determination::undetermined(format!(
-            "evidence ledger {} is corrupt: record #{i} has confinement {c:?} (schema {}; \
-             schema {SCHEMA} allows only \"outside\" / \"undetected\", earlier schemas none)",
-            path.display(),
-            ledger.schema
-        ));
-    }
-    match ledger.schema {
-        SCHEMA | PRE_CONFINEMENT_SCHEMA => {
-            for (i, rec) in ledger.records.iter().enumerate() {
-                let well_formed = match (&rec.head, rec.dirty, &rec.ratified_head) {
-                    (Some(h), Some(_), Some(r)) => {
-                        crate::git::is_commit_id(h) && crate::git::is_commit_id(r)
-                    }
-                    (Some(h), Some(_), None) => crate::git::is_commit_id(h),
-                    (None, None, None) => true,
-                    _ => false,
-                };
-                if !well_formed {
-                    return Determination::undetermined(format!(
-                        "evidence ledger {} is corrupt: record #{i} has head {:?}, dirty {:?} and \
-                         ratified_head {:?} (expected: head and dirty both present with a \
-                         40-digit lowercase hex head, optionally with a 40-digit lowercase hex \
-                         ratified_head; or none of the three)",
-                        path.display(),
-                        rec.head,
-                        rec.dirty,
-                        rec.ratified_head
-                    ));
-                }
-            }
-            // A schema 2 ledger is rewritten as schema 3 on the next write; its
-            // records keep no confinement (unknown, not inside).
-            ledger.schema = SCHEMA;
-        }
-        LEGACY_SCHEMA => {
-            if let Some(i) = ledger
-                .records
-                .iter()
-                .position(|r| r.head.is_some() || r.dirty.is_some() || r.ratified_head.is_some())
-            {
-                return Determination::undetermined(format!(
-                    "evidence ledger {} has schema {LEGACY_SCHEMA}, but record #{i} carries \
-                     head/dirty/ratified_head fields that schema never had",
-                    path.display()
-                ));
-            }
-            ledger.schema = SCHEMA;
-        }
-        other => {
-            return Determination::undetermined(format!(
-                "evidence ledger {} has unknown schema {other}",
-                path.display()
-            ))
-        }
-    }
-    Determination::known(ledger)
 }
 
 /// Evidence state of one requirement.
@@ -456,6 +419,9 @@ enum ReqState {
     Pass { cmds: Vec<String> },
     /// No counted (current-epoch) record at all.
     Unmeasured,
+    /// A record of this requirement cannot be read (fde-delegate-all R9): the
+    /// requirement is recorded as undetermined, never complete.
+    Undetermined { why: String },
 }
 
 impl ReqState {
@@ -474,6 +440,7 @@ fn incomplete_reason(id: &str, st: &ReqState) -> Option<String> {
         ReqState::Unresolved { open } => Some(format!("{id} (RED without GREEN: {open:?})")),
         ReqState::Pass { .. } => Some(format!("{id} (PASS only, never RED then GREEN)")),
         ReqState::Unmeasured => Some(format!("{id} (no evidence)")),
+        ReqState::Undetermined { why } => Some(format!("{id} (undetermined: {why})")),
     }
 }
 
@@ -749,8 +716,9 @@ fn require_ancestor(
     descendant: &str,
     root: &Path,
     what: &str,
+    mk: crate::git::GitCmd,
 ) -> Determination<()> {
-    match crate::git::is_ancestor(ancestor, descendant, root) {
+    match crate::git::is_ancestor_with(ancestor, descendant, root, mk) {
         Determination::Known(true) => Determination::known(()),
         Determination::Known(false) => Determination::undetermined(format!(
             "{what}: commit {ancestor} is not an ancestor of (or equal to) commit {descendant} \
@@ -770,8 +738,8 @@ fn require_ancestor(
 /// Observe the current target HEAD and require the ratification head `r` to
 /// be an ancestor of, or equal to, it. `Known(head)` only then.
 #[track_caller]
-fn head_on_ratified_line(r: &str, root: &Path) -> Determination<String> {
-    let c = match crate::git::head(root) {
+fn head_on_ratified_line(r: &str, root: &Path, mk: crate::git::GitCmd) -> Determination<String> {
+    let c = match crate::git::head_with(root, mk) {
         Determination::Known(c) => c,
         Determination::Undetermined(why) => {
             return Determination::undetermined(format!(
@@ -785,6 +753,7 @@ fn head_on_ratified_line(r: &str, root: &Path) -> Determination<String> {
         &c,
         root,
         &format!("the current target HEAD {c} is off the ratified history (ratified at {r})"),
+        mk,
     ) {
         Determination::Known(()) => Determination::known(c),
         Determination::Undetermined(why) => Determination::Undetermined(why),
@@ -808,6 +777,7 @@ fn check_history(
     target: &ResolvedTarget,
     spec: &RatifiedSpec,
     ev: &Evaluation,
+    mk: crate::git::GitCmd,
 ) -> Determination<History> {
     let (r, r_dirty) = match ratification_head(spec) {
         Determination::Known(x) => x,
@@ -816,7 +786,7 @@ fn check_history(
     if let Determination::Undetermined(why) = require_placed(ev) {
         return Determination::Undetermined(why);
     }
-    let c = match head_on_ratified_line(&r, &target.root) {
+    let c = match head_on_ratified_line(&r, &target.root, mk) {
         Determination::Known(c) => c,
         Determination::Undetermined(why) => return Determination::Undetermined(why),
     };
@@ -843,7 +813,7 @@ fn check_history(
             );
             for (a, b) in [(lower, h.as_str()), (h.as_str(), c.as_str())] {
                 if let Determination::Undetermined(why) =
-                    require_ancestor(a, b, &target.root, &what)
+                    require_ancestor(a, b, &target.root, &what, mk)
                 {
                     return Determination::Undetermined(why);
                 }
@@ -1012,11 +982,23 @@ fn profile(set: &[Writable]) -> Determination<String> {
 
 /// The sandbox-exec binary to run. Tests may point it elsewhere through
 /// [`seam`]; a release build has no override (spec R8).
+///
+/// Second override, `FDE_TEST_SANDBOX_EXEC`: test feature only
+/// (`test-grant-dir`); it bypasses confinement for the nested CMD. When set
+/// and non-empty its value is the sandbox-exec program for both the preflight
+/// and the CMD, so integration tests can run nested inside an outer
+/// `fde evidence` sandbox. The default build has no such code path.
 #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 fn sandbox_exec_path() -> PathBuf {
     #[cfg(test)]
     if let Some(p) = seam::SANDBOX_EXEC.with(|c| c.borrow().clone()) {
         return p;
+    }
+    #[cfg(feature = "test-grant-dir")]
+    if let Some(p) = std::env::var_os("FDE_TEST_SANDBOX_EXEC") {
+        if !p.is_empty() {
+            return PathBuf::from(p);
+        }
     }
     PathBuf::from(SANDBOX_EXEC)
 }
@@ -1031,66 +1013,6 @@ fn effective_profile(generated: String) -> String {
     }
     generated
 }
-
-/// Print a warning on stderr (a failed stderr write changes nothing).
-#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
-fn warn(msg: &str) {
-    use std::io::Write as _;
-    #[cfg(test)]
-    seam::WARNINGS.with(|w| w.borrow_mut().push(msg.to_owned()));
-    let _ = writeln!(std::io::stderr(), "fde: warning: {msg}");
-}
-
-/// Create the private per-invocation TMPDIR (mode 0700) under the parent
-/// temp dir. Any failure is `Undetermined`.
-#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
-#[track_caller]
-fn make_private_tmp() -> Determination<PathBuf> {
-    use std::os::unix::fs::DirBuilderExt as _;
-    use std::sync::atomic::{AtomicU64, Ordering};
-    static SEQ: AtomicU64 = AtomicU64::new(0);
-    let parent = std::env::temp_dir();
-    let nanos = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map(|d| d.as_nanos())
-        .unwrap_or(0);
-    let mut last = None;
-    for _ in 0..16 {
-        let dir = parent.join(format!(
-            "fde-evidence-{}-{nanos}-{}",
-            std::process::id(),
-            SEQ.fetch_add(1, Ordering::Relaxed)
-        ));
-        match std::fs::DirBuilder::new().mode(0o700).create(&dir) {
-            Ok(()) => return Determination::known(dir),
-            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => last = Some(e),
-            Err(e) => {
-                return Determination::undetermined(format!(
-                    "the private TMPDIR {} for the evidence CMD cannot be created: {e}",
-                    dir.display()
-                ))
-            }
-        }
-    }
-    Determination::undetermined(format!(
-        "no fresh private TMPDIR for the evidence CMD could be created under {}: {}",
-        parent.display(),
-        last.map(|e| e.to_string()).unwrap_or_default()
-    ))
-}
-
-/// Remove the private TMPDIR. Tests may make this fail through [`seam`].
-#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
-fn remove_private_tmp(dir: &Path) -> std::io::Result<()> {
-    #[cfg(test)]
-    if seam::FAIL_REMOVE.with(std::cell::Cell::get) {
-        return Err(std::io::Error::other(
-            "removal failure injected by a unit test",
-        ));
-    }
-    std::fs::remove_dir_all(dir)
-}
-
 /// Run `cmd` at the target root, confined (spec fde-evidence-confine): a
 /// private TMPDIR is created, the write allow-set profile generated, the
 /// preflight probe `sandbox-exec -p PROFILE /usr/bin/true` run, and only
@@ -1267,7 +1189,9 @@ pub fn record(
         Determination::Known(x) => x,
         Determination::Undetermined(why) => return why.into_verdict(),
     };
-    if let Determination::Undetermined(why) = head_on_ratified_line(&ratified_head, &target.root) {
+    if let Determination::Undetermined(why) =
+        head_on_ratified_line(&ratified_head, &target.root, path_git)
+    {
         return Verdict::undetermined(format!(
             "{} not recorded for {req}: {}",
             kind.label(),
@@ -1294,6 +1218,9 @@ pub fn record(
     match ratify::state_outside_target(target, state_dir) {
         Verdict::Clean(_) => {}
         other => return other,
+    }
+    if let Some(v) = crate::claims::evidence_holder_check(target, state_dir, req) {
+        return v;
     }
     let path = ledger_path(target, state_dir);
     let ledger = match read_ledger(&path) {
@@ -1390,7 +1317,7 @@ pub fn record(
 
     // Provenance of this record: observed immediately before CMD runs, so it
     // describes the tree CMD ran on (not what CMD left behind).
-    let head = match head_on_ratified_line(&ratified_head, &target.root) {
+    let head = match head_on_ratified_line(&ratified_head, &target.root, path_git) {
         Determination::Known(h) => h,
         Determination::Undetermined(why) => {
             return Verdict::undetermined(format!(
@@ -1412,6 +1339,11 @@ pub fn record(
         }
     };
 
+    // R5: this run's record lives exactly as long as the CMD (guard drop).
+    let _run_record = match crate::barrier::RunRecord::create(state_dir, &target.state_key) {
+        Determination::Known(r) => r,
+        Determination::Undetermined(why) => return why.into_verdict(),
+    };
     let out = match run_cmd(cmd, &target.root, &extra_paths) {
         Determination::Known(o) => o,
         Determination::Undetermined(why) => return why.into_verdict(),
@@ -1567,7 +1499,7 @@ fn evaluated(
         Determination::Known(x) => x,
         Determination::Undetermined(why) => return Determination::Undetermined(why),
     };
-    let ledger = match read_ledger(&ledger_path(target, state_dir)) {
+    let (ledger, unreadable) = match read_ledger_judging(&ledger_path(target, state_dir)) {
         Determination::Known(l) => l,
         Determination::Undetermined(why) => return Determination::Undetermined(why),
     };
@@ -1578,7 +1510,27 @@ fn evaluated(
         &ratified_head,
         &spec.carried,
     ) {
-        Determination::Known(ev) => Determination::known((spec, ev)),
+        Determination::Known(mut ev) => {
+            // The placeholders are not "records from an earlier ratification".
+            ev.stale = ev.stale.saturating_sub(unreadable.len());
+            for (req, why) in unreadable {
+                match ev.states.iter_mut().find(|(id, _)| *id == req) {
+                    Some((_, st)) => {
+                        // The first reason of a requirement is kept.
+                        if !matches!(st, ReqState::Undetermined { .. }) {
+                            *st = ReqState::Undetermined { why };
+                        }
+                    }
+                    None => {
+                        return Determination::undetermined(format!(
+                            "evidence ledger has an unreadable record for {req}, which the \
+                             ratified spec does not define: {why}"
+                        ))
+                    }
+                }
+            }
+            Determination::known((spec, ev))
+        }
         Determination::Undetermined(why) => Determination::Undetermined(why),
     }
 }
@@ -1598,7 +1550,7 @@ pub fn verify(target: &ResolvedTarget, state_dir: &Path) -> Verdict {
         Determination::Known(x) => x,
         Determination::Undetermined(why) => return why.into_verdict(),
     };
-    if let Determination::Undetermined(why) = check_history(target, &spec, &ev) {
+    if let Determination::Undetermined(why) = check_history(target, &spec, &ev, path_git) {
         return why.into_verdict();
     }
     let missing: Vec<String> = ev
@@ -1618,13 +1570,17 @@ pub fn verify(target: &ResolvedTarget, state_dir: &Path) -> Verdict {
     ))
 }
 
+mod ledger_read;
+use ledger_read::{read_ledger, read_ledger_judging};
 mod report;
-pub use report::{final_confirmation_done, report};
+pub use report::{report, report_with};
 mod view;
-pub(crate) use view::{delivery_view, View, ViewRecord};
+pub(crate) use view::{delivery_view, delivery_view_with, View, ViewRecord};
 mod carry;
 pub(crate) use carry::carry_select;
 mod forward;
+mod privtmp;
+use privtmp::{make_private_tmp, remove_private_tmp, warn};
 mod next;
 pub use next::phases;
 
@@ -1646,6 +1602,9 @@ mod seam {
         pub static WARNINGS: RefCell<Vec<String>> = const { RefCell::new(Vec::new()) };
     }
 }
+
+#[cfg(test)]
+mod holder_tests;
 
 // Test assertions panic by design; production keeps the workspace deny.
 #[cfg(test)]

@@ -761,3 +761,28 @@ exit 101: out; finished in 0.00s
     Finished `test` profile [unoptimized + debuginfo] target(s) in 2.41s
      Running tests/backlog_20261213_holder_tests_wording.rs (target/debug/deps/backlog_20261213_holder_tests_wording-2b39a64073432657)
 error: test failed, to rerun pass `-p fde --test backlog_20261213_holder_tests_wording`"""
+
+[[task]]
+id = "98431b12"
+title = "fde gate: the push-grant text deny over-blocks harmless mentions in echo and commit messages (delegate-all F21 / A29)"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = ["p2"]
+touched_files = []
+status = "pending"
+notes = "fde-delegate-all verdict6 F21 (CONFIRMED, 'defer to backlog p2'): spec A29 says the global deny of the push-grant subcommand is implemented like word_invokes_ask_record (a word scan independent of registered targets); it can over-deny a harmless mention (for example inside a commit message), which is accepted and surfaced as a refusal, not hidden. (A29 quoted without the literal command words: this very notes text was first blocked by the gate, which reproduces the finding.) Observed RED: the gate denies an echo that merely mentions the subcommand and a git commit -m that mentions it, reason 'the Bash command names ... the only form the model may run is exactly one --delegated --verdict PATH URL REF SHA'. Control (a real invocation with --force) stays denied. Restrictive side, so p2 (nuisance, not a bypass). Tests: crates/fde/tests/backlog_20261213_pushgrant_gate_harmless_mention.rs."
+created_at = 1797136142
+updated_at = 1797136142
+weight = 0.0
+rev = 0
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p fde --test backlog_20261213_pushgrant_gate_harmless_mention -- --ignored"
+rev = "8dc0c18e83906e08354bc54ca6a10e83143d1eeb"
+observed_at = 1797136142
+detail = """
+exit 101: ing fde v0.1.157 (/Users/yuki/src/.harness-worktrees/fde-p2/crates/fde)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 2.41s
+     Running tests/backlog_20261213_pushgrant_gate_harmless_mention.rs (target/debug/deps/backlog_20261213_pushgrant_gate_harmless_mention-28831f7b6ebb4a48)
+error: test failed, to rerun pass `-p fde --test backlog_20261213_pushgrant_gate_harmless_mention`"""

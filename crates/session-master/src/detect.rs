@@ -1493,11 +1493,19 @@ impl Walker {
         }
         // No code-carrying option anywhere: argv is a script path + data, and
         // script files are not read (module doc), so its words are not code.
-        let code_opt = args.iter().any(|a| match a.lit.as_deref() {
+        let lit_code_opt = args.iter().any(|a| match a.lit.as_deref() {
             Some(s) if s.starts_with("--") => s == "--eval",
             Some(s) if s.starts_with('-') => s.chars().any(|c| "ceEpm".contains(c)),
             _ => false,
         });
+        // A non-literal word in option position (before the first literal
+        // non-option word, i.e. the script path) may expand to -c/-e: that is
+        // undeterminable, so it counts as a code option (fail closed).
+        let nonlit_opt = args
+            .iter()
+            .take_while(|a| !matches!(a.lit.as_deref(), Some(s) if !s.starts_with('-')))
+            .any(|a| a.lit.is_none());
+        let code_opt = lit_code_opt || nonlit_opt;
         for a in args {
             if !code_opt {
                 break;

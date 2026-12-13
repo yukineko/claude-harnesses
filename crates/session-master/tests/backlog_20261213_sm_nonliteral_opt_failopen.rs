@@ -24,7 +24,6 @@ fn is_restrictive(o: &Out) -> bool {
 }
 
 #[test]
-#[ignore = "RED(ce7f20bc): non-literal option word before a session-master arg is allowed for a member (fail-open)"]
 fn nonliteral_option_word_before_session_master_arg_is_not_allowed() {
     let o = member_cmd("python3 $OPT \"session-master next\"");
     assert!(

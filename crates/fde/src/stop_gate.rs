@@ -395,6 +395,7 @@ pub fn run() -> ! {
         // Piece 4: P-driver runs on every stop (also when P-report could not be
         // evaluated), and the two are combined (D-1).
         let driver = p_driver::evaluate(p_driver::session_of(session.as_deref()).as_deref());
+        let driver_unchecked = matches!(driver, Driver::Undetermined(_));
         let outcome = combine(outcome, driver);
         // Piece 5: P-condukt (autoflow's Stop gate) is the third predicate.
         let condukt = p_condukt::evaluate(&p_condukt::Input {
@@ -410,8 +411,13 @@ pub fn run() -> ! {
                 .and_then(|v| v.get("transcript_path"))
                 .and_then(Value::as_str),
         });
+        let condukt_bounded =
+            matches!(&condukt, Condukt::Allow(m) if m == p_condukt::BOUNDED_ALLOW_MSG);
+        let waived = std::cell::Cell::new(false);
         let outcome = combine_condukt_with(outcome, condukt, |reason| {
-            harness_core::repeat::must_yield(CONDUKT_REPEAT_GATE, reason)
+            let y = harness_core::repeat::must_yield(CONDUKT_REPEAT_GATE, reason);
+            waived.set(y);
+            y
         });
         let rendered = render(&outcome, active);
         let blocks = rendered
@@ -444,6 +450,22 @@ pub fn run() -> ! {
             harness_core::usage_log::record_gate_verdict_or_warn(
                 harness_core::usage_log::Outcome::Allow,
                 Some("reentry-undetermined"),
+            );
+            std::process::exit(0)
+        }
+        // Other allows that are not clean carry a rule token too (precedence:
+        // reentry-undetermined above, then unchecked, then repeat-waiver).
+        let rule = if driver_unchecked || condukt_bounded {
+            Some("unchecked")
+        } else if waived.get() {
+            Some("repeat-waiver")
+        } else {
+            None
+        };
+        if let Some(rule) = rule {
+            harness_core::usage_log::record_gate_verdict_or_warn(
+                harness_core::usage_log::Outcome::Allow,
+                Some(rule),
             );
             std::process::exit(0)
         }

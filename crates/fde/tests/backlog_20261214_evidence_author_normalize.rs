@@ -28,7 +28,9 @@ fn assert_code(out: &Output, want: i32, what: &str) {
 }
 
 fn ev(e: &Engagement, kind: &str, cmd: &str, author: &str) -> Output {
-    e.fde(&["evidence", kind, "--req", "R1", "--cmd", cmd, "--author", author])
+    e.fde(&[
+        "evidence", kind, "--req", "R1", "--cmd", cmd, "--author", author,
+    ])
 }
 
 fn setup() -> (Engagement, std::path::PathBuf, String) {

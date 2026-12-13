@@ -5,7 +5,11 @@
 //! it never scans raw transcript text for a substring, only real `text`
 //! content blocks on `role: "user"` turns and the `tool_result` that
 //! answered a genuine `AskUserQuestion` `tool_use` (matched by
-//! `tool_use_id`, not by position).
+//! `tool_use_id`, not by position). Transcript lines whose top-level
+//! `isMeta` is `true` (Claude Code-injected text: Stop hook feedback,
+//! cross-session messages, system reminders) are ignored entirely — they
+//! are not user-authored, whether their `message.content` is a string or an
+//! array.
 //!
 //! Two distinct sources of an explicit stop, unified into a single "what did
 //! the user say/choose most recently" signal (whichever came LAST in the
@@ -93,6 +97,12 @@ fn last_user_signal(text: &str) -> Option<String> {
             Ok(v) => v,
             Err(_) => continue,
         };
+        // Claude Code-injected entries (Stop hook feedback, cross-session
+        // messages, system reminders) carry `isMeta: true` and are not
+        // user-authored: they never count as a user signal.
+        if obj.get("isMeta").and_then(Value::as_bool) == Some(true) {
+            continue;
+        }
         let Some(role) = obj.pointer("/message/role").and_then(Value::as_str) else {
             continue;
         };

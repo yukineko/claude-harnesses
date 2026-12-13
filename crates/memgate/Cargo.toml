@@ -1,6 +1,6 @@
 [package]
 name = "memgate"
-version = "0.1.0"
+version = "0.1.1"
 edition = "2021"
 rust-version.workspace = true
 description = "PreToolUse gate on Write/Edit/MultiEdit/NotebookEdit into the auto-memory directory: requires an S4 enforced_by classification (mechanism / backlog / doc, or superseded + supersedes) that exists, keeps MEMORY.md a pure index, and ratchets the directory total toward 10 KB; fails closed."

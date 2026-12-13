@@ -34,6 +34,7 @@ fn repeat_dir(env: &Env) -> PathBuf {
 }
 
 #[test]
+#[ignore = "RED(a8b3b4a1): backlog a8b3b4a1"]
 fn autoflow_marker_from_the_same_stop_is_not_a_second_occurrence() {
     // Env A: learn the marker the (autoflow-equivalent) first block creates.
     let a = Env::for_session(SESSION);

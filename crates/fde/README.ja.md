@@ -165,7 +165,7 @@ bwrap・probe の失敗も CMD を実行せず何も記録せず exit 2。**bwra
    最初から通る要件は `fde evidence pass` で適合済みとして記録する。
 4. **fix**: `condukt` / `condukt-loop` に実装を委譲する(テスト agent とは別)。target root に統合後、RED と同じ CMD で
    `fde evidence green`、`tdd green`、`tdd oracle`。
-5. **報告**: `fde evidence verify`(全要件 RED→GREEN のときだけ 0。PASS のみは完了に数えない)と `fde report`(批准済みかつ全要件 RED→GREEN のときだけ 0)の
+5. **報告**: `fde evidence verify`(全要件 RED→GREEN(回帰ガードは PASS でも可) のときだけ 0。PASS のみは完了に数えない)と `fde report`(批准済みかつ全要件 RED→GREEN(回帰ガードは PASS でも可) のときだけ 0)の
    終了コード、`fde report` の unresolved(RED のみで GREEN 無し)と unmeasured(証跡なし)、やっていないことを逐語で報告する。
 
 ### run driver(`fde run next` / `fde run classify`、R3 / N6)
@@ -186,6 +186,14 @@ fde は agent を起動しない(仮定 A5)。phase / class / action を出す�
 終了コードが期待と食い違ったとき(RED が 0、GREEN / PASS が非 0)は CMD の stdout と stderr の末尾(最大 16KB)を
 `fde: cmd-output-begin` / `fde: cmd-output-end` で囲み、全行を `fde: | ` 前置きで stderr に転送する。CMD が
 `fde: harness: x` のような行を出しても `fde: | fde: harness: x` になるので、fde 自身の信号と区別される。
+
+#### 回帰ガード `kind = "guard"`(fde-t15)
+
+要件は任意キー `kind = "guard"` を持てる。有効値は文字列 `"guard"` だけで、キーが無い要件は通常の要件(`fde begin` / `fde intake` は `guard` 以外の値・文字列でない値を exit 2 で拒否し、何も登録しない。批准済み spec に不正な値があれば `report` / `evidence verify` / `evidence pass` も exit 2)。
+`kind = "guard"` の要件は、現 epoch で数えられる PASS が 1 件以上あれば完了(RED→GREEN でも完了)。通常の要件は従来どおり RED→GREEN が要り、PASS のみは未完了のまま。guard 要件に RED を記録したあとは通常の RED→GREEN 規則で判定する(GREEN が無ければ unresolved)。`platforms` を宣言した guard の PASS は os 不明の記録を数えない。
+`fde report` は guard 要件の行に `回帰ガード（PASS で完了）` と出し、`fde deliver` の test-report.md は guard を `回帰ガード` として挙げ、traceability.csv の末尾に `kind` 列(guard は `guard`、通常は空)を足し、完了レビュー entry にも guard の id を載せる。PASS のみで完了した guard の最後の PASS が dirty な作業ツリーで取られていれば `fde deliver` は exit 1。
+
+guard にするのは、既に満たされている性質を回帰から守る要件だけ。新しい振る舞いを足す要件は通常の要件にして RED→GREEN を取る(失敗を先に確かめていない PASS は、新しい振る舞いが入ったことの証拠にならない)。
 
 #### `platforms` と `not runnable here (environment)`(fde-t21 R1)
 
@@ -283,7 +291,7 @@ phase そのものが判定できないとき(例: ledger が読めない)は ex
 - **例外(委任)**: ちょうど `fde ratify --delegated --verdict PATH`(4 語 + パス 1 語、安全文字のみ)は、その target の設定が
   `delegated-reversible` のときだけ許可される。連結・リダイレクト・置換・`--spec` 併用・`--delegated` 無し・`--verdict` 無しは deny。
   許可は条件の免除ではない(コマンド自身が全条件を再検査する)。
-- **`fde forget` は、同一プロジェクトで「証跡ゼロ」か「`fde deliver` が納品文書を書き、完了レビューの entry が記録済み」のときだけ、モデルが単独で実行してよい**(2026-12-11 緩和、2026-12-12 拡張。批准済みでも可)。登録が (2) 証跡ゼロ(ledger の records と env-runs.json の runs が空/無し)、または `fde deliver` が納品文書を書き完了レビューの entry が記録済み(委任批准・全要件 RED→GREEN。人間の `同意する` は要らない)で、かつ (3) 同一プロジェクト(呼び出し cwd が `fde begin` 時に記録した git top-level `registered_from` の下、またはそれと同じ git repo の任意の worktree〈main checkout・兄弟 worktree を含む。git の common dir が一致すること。git が答えられなければ別プロジェクト〉、または target 内)の条件が確定したときだけ、`fde forget` / `fde forget <安全な1語>`(連結・リダイレクト・置換・引用符・追加引数なし)を本人が実行できる。読めない・判定不能は拒否(`registered_from` 欠落は、証跡ゼロでは拒否、納品後(`fde deliver` とレビュー entry)では呼び出し cwd が target の root 内のときだけ許し、root の外からは拒否)。さらに未批准・証跡ゼロのまま 24 時間(`registered_at` から)を超えた登録は **失効**し、gate は守らず `fde status` は exit 1 で `失効` と出す(批准済み・証跡ありは失効しない。`registered_at` が欠落・型違い・未来なら失効させない)。例外以外は、登録 target が 1 つでもある間(消えた target を含む)、
+- **`fde forget` は、同一プロジェクトで「証跡ゼロ」か「`fde deliver` が納品文書を書き、完了レビューの entry が記録済み」のときだけ、モデルが単独で実行してよい**(2026-12-11 緩和、2026-12-12 拡張。批准済みでも可)。登録が (2) 証跡ゼロ(ledger の records と env-runs.json の runs が空/無し)、または `fde deliver` が納品文書を書き完了レビューの entry が記録済み(委任批准・全要件 RED→GREEN(回帰ガードは PASS でも可)。人間の `同意する` は要らない)で、かつ (3) 同一プロジェクト(呼び出し cwd が `fde begin` 時に記録した git top-level `registered_from` の下、またはそれと同じ git repo の任意の worktree〈main checkout・兄弟 worktree を含む。git の common dir が一致すること。git が答えられなければ別プロジェクト〉、または target 内)の条件が確定したときだけ、`fde forget` / `fde forget <安全な1語>`(連結・リダイレクト・置換・引用符・追加引数なし)を本人が実行できる。読めない・判定不能は拒否(`registered_from` 欠落は、証跡ゼロでは拒否、納品後(`fde deliver` とレビュー entry)では呼び出し cwd が target の root 内のときだけ許し、root の外からは拒否)。さらに未批准・証跡ゼロのまま 24 時間(`registered_at` から)を超えた登録は **失効**し、gate は守らず `fde status` は exit 1 で `失効` と出す(批准済み・証跡ありは失効しない。`registered_at` が欠落・型違い・未来なら失効させない)。例外以外は、登録 target が 1 つでもある間(消えた target を含む)、
   コマンドが `fde forget` を呼ぶ Bash は、どこで実行しても何を指しても deny する。判定は文字列ベースで保守的:
   空白(改行・タブを含む)と `;&|()<>` で語に分け、引用符とバックスラッシュを取り除いたうえで、`fde` または
   `/fde` で終わる語の直後の語が `forget` なら forget の呼び出しとして判定する(離れて現れるだけの grep の検索語などは対象外。引用符内に `fde forget` と並んで含まれるだけなら判定する)。
@@ -331,7 +339,7 @@ ratify = "delegated-reversible"   # モデルが fde ratify --delegated を実�
 
 ### 最終確認(S6)
 
-委任批准の target は、`fde report` が exit 0(批准済みかつ全要件 RED→GREEN)でも、人間が答えるまで report に
+委任批准の target は、`fde report` が exit 0(批准済みかつ全要件 RED→GREEN(回帰ガードは PASS でも可))でも、人間が答えるまで report に
 `最終確認: 待ち (理由...)` の行が出る(`済` は report が終わったときだけ。再批准で同意が無効になった未完了の report も `待ち` を出す。人間が批准した target には出ない)。
 エージェントは AskUserQuestion で、質問文に `[fde-accept:<state_key>:<spec の sha256>]` を含め、承認の選択肢をちょうど `同意する` にして聞く。
 `fde ask-record`(PostToolUse hook)が批准の承認と同じ検査(AskUserQuestion のみ・モデルが事前記入した answers は不可・

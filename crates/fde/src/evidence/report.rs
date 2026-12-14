@@ -156,6 +156,9 @@ pub fn report_with(
             ReqState::Pass { cmds } => {
                 format!("  {id}: PASS, already conforming (cmd {cmds:?})")
             }
+            ReqState::GuardPass { cmds } => {
+                format!("  {id}: PASS, 回帰ガード（PASS で完了）(cmd {cmds:?})")
+            }
             ReqState::Unresolved { open } => {
                 format!("  {id}: RED recorded, GREEN missing (cmd {open:?})")
             }

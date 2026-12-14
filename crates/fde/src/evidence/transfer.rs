@@ -404,6 +404,7 @@ struct Ctx<'a> {
     reqs: &'a [String],
     ratified_head: &'a str,
     plat: &'a BTreeSet<String>,
+    guards: &'a BTreeSet<String>,
     declared: &'a BTreeMap<String, Vec<String>>,
     origin: ImportedFrom,
 }
@@ -623,6 +624,7 @@ fn merge(ctx: &Ctx<'_>, ledger: &Ledger, doc: &ExportDoc) -> Result<(Ledger, usi
         ctx.ratified_head,
         &ctx.spec.carried,
         ctx.plat,
+        ctx.guards,
     ) {
         Determination::Known(ev) => ev,
         Determination::Undetermined(why) => {
@@ -690,6 +692,10 @@ fn import_inner(target: &ResolvedTarget, state_dir: &Path, file: &Path) -> Resul
         Determination::Undetermined(why) => return undet(why.to_string()),
     };
     let plat: BTreeSet<String> = declared.keys().cloned().collect();
+    let guards = match crate::kind::guards_of(&spec.path, &spec.bytes) {
+        Determination::Known(g) => g,
+        Determination::Undetermined(why) => return undet(why.to_string()),
+    };
     let ratified_head = match ratification_head(&spec) {
         Determination::Known((h, _)) => h,
         Determination::Undetermined(why) => return undet(why.to_string()),
@@ -710,6 +716,7 @@ fn import_inner(target: &ResolvedTarget, state_dir: &Path, file: &Path) -> Resul
         reqs: &reqs,
         ratified_head: &ratified_head,
         plat: &plat,
+        guards: &guards,
         declared: &declared,
         origin: ImportedFrom {
             os: doc.os.clone(),

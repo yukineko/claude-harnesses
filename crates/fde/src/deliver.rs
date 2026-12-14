@@ -137,6 +137,32 @@ fn gate(t: &target::ResolvedTarget, state: &Path) -> Res<Facts> {
             }
         }
     }
+    // fde-t15 R2: a guard completed by a PASS alone has no RED to count by; its
+    // last PASS per command must come from a clean tree as well.
+    let guards = match crate::kind::guards_of(&view.spec.path, &view.spec.bytes) {
+        Determination::Known(g) => g,
+        Determination::Undetermined(why) => return undet(why.to_string()),
+    };
+    for (id, recs) in &view.reqs {
+        if !guards.contains(id) || recs.iter().any(|r| r.kind == evidence::Kind::Red) {
+            continue;
+        }
+        let mut cmds: Vec<&str> = Vec::new();
+        for r in recs.iter().filter(|r| r.kind == evidence::Kind::Pass) {
+            if !cmds.contains(&r.cmd.as_str()) {
+                cmds.push(&r.cmd);
+            }
+        }
+        for cmd in cmds {
+            let last = recs
+                .iter()
+                .rev()
+                .find(|r| r.kind == evidence::Kind::Pass && r.cmd == cmd);
+            if let Some(p) = last.filter(|p| p.dirty) {
+                dirty_greens.push(format!("{id} (EV-{}, PASS)", p.position));
+            }
+        }
+    }
     if !dirty_greens.is_empty() {
         return refuse(format!(
             "the last GREEN of a RED command was taken on a dirty work tree and cannot be \
@@ -222,6 +248,8 @@ struct Row {
 
 struct ReqFacts {
     id: String,
+    /// `kind = "guard"` (fde-t15): complete on a PASS.
+    guard: bool,
     spec: SpecReq,
     rows: Vec<Row>,
 }
@@ -304,6 +332,10 @@ fn facts(
     head: String,
 ) -> Res<Facts> {
     let (spec_id, mut spec_reqs) = parse_spec(&view.spec.bytes)?;
+    let guards = match crate::kind::guards_of(&view.spec.path, &view.spec.bytes) {
+        Determination::Known(g) => g,
+        Determination::Undetermined(why) => return undet(why.to_string()),
+    };
     let red = Redactor::new(&t.root, state);
     let mut reqs = Vec::new();
     for (id, recs) in &view.reqs {
@@ -327,6 +359,7 @@ fn facts(
             })
             .collect();
         reqs.push(ReqFacts {
+            guard: guards.contains(id),
             id: id.clone(),
             spec,
             rows,
@@ -419,6 +452,7 @@ fn traceability(f: &Facts) -> Res<Vec<u8>> {
     if any_carried {
         head_cells.push(csv_cell("引き継ぎ"));
     }
+    head_cells.push(csv_cell("kind"));
     o.push_str(&row(&head_cells));
     for r in &f.reqs {
         for w in &r.rows {
@@ -454,6 +488,8 @@ fn traceability(f: &Facts) -> Res<Vec<u8>> {
                     None => String::new(),
                 }));
             }
+            // fde-t15 A3: `kind` is the last column (guard = "guard", normal = empty).
+            cells.push(csv_cell(if r.guard { crate::kind::GUARD } else { "" }));
             o.push_str(&row(&cells));
         }
     }
@@ -556,8 +592,12 @@ fn test_report(f: &Facts) -> Res<String> {
     ));
     o.push_str("\n## 3. 要件別結果\n\n");
     o.push_str(
-        "`fde deliver` は未完了の要件が 1 つでもあるあいだは文書を書かないため、ここに載る要件には、すべて失敗確認のあとに合格確認があります。\n\n",
+        "`fde deliver` は未完了の要件が 1 つでもあるあいだは文書を書かないため、ここに載る要件には、すべて失敗確認のあとに合格確認があります。\n",
     );
+    if f.reqs.iter().any(|r| r.guard) {
+        o.push_str("ただし回帰ガード（kind = guard）は、失敗確認なしの適合済み（PASS）だけでも完了です。\n");
+    }
+    o.push('\n');
     o.push_str("| 要件ID | 失敗確認 | 合格確認 | 適合済み |\n| --- | --- | --- | --- |\n");
     for r in &f.reqs {
         let of_kind = |k: Kind| ev_list(r.rows.iter().filter(|w| w.rec.kind == k).map(|w| &w.rec));
@@ -568,6 +608,18 @@ fn test_report(f: &Facts) -> Res<String> {
             of_kind(Kind::Green),
             of_kind(Kind::Pass)
         ));
+    }
+    // fde-t15 R3: a regression guard is named per requirement, with its commands.
+    for r in f.reqs.iter().filter(|r| r.guard) {
+        o.push_str(&format!("\n### {}\n\n", md_id(&r.id)));
+        o.push_str("- 種別: 回帰ガード（PASS で完了）\n");
+        for w in &r.rows {
+            o.push_str(&format!(
+                "- 試験コマンド: {} ({})\n",
+                md_span(&w.cmd),
+                ev_marked(&w.rec)
+            ));
+        }
     }
     o.push_str(REPORT_LIMITS);
     Ok(o)

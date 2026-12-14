@@ -387,6 +387,8 @@ notes = "Found in stale-red sweep 2026-12-15: r_fakeeof and r_cargo (never ignor
 created_at = 1797287540
 updated_at = 1797287540
 weight = 0.0
+issue_number = 2164
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2164"
 rev = 0
 
 [task.repro]

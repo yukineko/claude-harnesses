@@ -24,7 +24,7 @@
 //! | `harden_for_subagent()` ~696: Ask inside a subagent | `Deny("...subagent... denied instead of asked ...\n\n{reason}")` | YES -> `overlay-subagent-ask-to-deny` (deny) |
 //! | `emit()` ~808: Ask in a registered /flow driver session | `Deny(FLOW_DRIVER_DENY + reason)` | YES -> `overlay-flow-driver-ask-to-deny` (deny) |
 //! | `downgrade_on_repeat()` ~1064/1082: 2nd identical Deny | `Ask("{reason}\n\n(2度目の同一要求です。...)")`; a system-harm Deny is returned unchanged | YES -> `overlay-repeat-stays-deny` (deny; was `overlay-repeat-deny-to-ask` until the 2026-12-04 Ask eradication) and `overlay-repeat-system-harm-stays-deny` (deny) |
-//! | `learned_overlay()` ~464-526 / `learned.rs:41-81`: learned-approval table (Ask -> Allow/Deny/note) | reads `harness_core::asklearn::read_table(...)`, writes the block log | NO (IO + state) |
+//! | `learned_overlay()` / `learned.rs`: learned-approval table (Ask -> Allow/Deny/note) | REMOVED 2026-12-14 with ask learning (unreachable: no Ask survives `mission::apply`) | n/a |
 //! | `consult_memory()` ~1518: approval memory (Ask -> Allow) | `approve::Store::lookup`, `put_pending`, file fingerprints | NO (IO + state) |
 //! | ask-rules (`rules/ask-rules.toml`, `src/askrules/`) | already data, but in the separate `askrules` format with its own engine and learned-table coupling | NOT PINNED (converting it means choosing a new schema; no semantics invented here) |
 //! | `varexp_overlay()` ~1171 | already data (`rules/var_expansion_ban.toml`, family VarExpansionBan) | n/a (done) |

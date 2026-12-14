@@ -198,7 +198,7 @@ compass enqueue --opportunity <id> --repro-test "<RED を再現するコマン�
    spec には課題の種類を宣言する `[[assumption]]` を**ちょうど 1 つ**入れる。statement は
    `type: existing` / `type: new` / `type: legacy` / `type: web` / `type: harness` のどれか。`legacy` は `blocking = true` にする。
    無い・未知の種類・2 つ以上は `fde intake` が claim の前に exit 1 で拒否する（stage 4 piece 8）。
-   アプリを作る課題(`type: existing|new|legacy|web`)は、起動して確かめる要件を spec に 1 つ以上置く: `kind = "smoke"`(任意で `timeout_secs`、整数 1〜3600、既定 120)を書き、CMD は 1 本のシェルコマンドでサーバを裏で起動し、待ってから `curl` で確かめる。後片付けと上限時間は fde が持つ。smoke の GREEN が無いと `fde report` は 0 にならない(`type: harness` と type 無しは要求しない。人間は target.toml の `[smoke] required = false` で外せる)。GREEN は CMD が 0 で終わったことだけを示す。macOS では `setsid` で抜けたプロセス、docker など外のデーモンは止まらない。
+   アプリを作る課題(`type: existing|new|legacy|web`)は、起動して確かめる要件を spec に 1 つ以上置く: `kind = "smoke"`(任意で `timeout_secs`、整数 1〜3600、既定 120)を書き、CMD は 1 本のシェルコマンドでサーバを裏で起動し、待ってから `curl` で確かめる。後片付けと上限時間は fde が持つ。smoke の GREEN が無いと `fde report` は 0 にならない(`type: harness` と type 無しは要求しない。外せるのは人間だけで、target.toml の `[smoke] required = false` を人間が書く。モデルは target.toml を書かない)。GREEN は CMD が 0 で終わったことだけを示す。macOS では `setsid` で抜けたプロセス、docker など外のデーモンは止まらない。
 2. 次のコマンドで登録する。素の `fde begin` は使わない（claim と結びつかないため）。
 
 ```bash
@@ -238,8 +238,8 @@ fde intake done [TARGET]
 
 - 課題の tag が `hyp:<ID>` なら、`hypothesis await-measurement <ID> --run <spec id>` が呼ばれ、その仮説は「出荷済み・未計測」になる。計測は後で `hypothesis measure <ID>` が行う。
 - tag が `compass` なら、`compass suggest-verdict` の提案を使って `compass outcome` が記録される。
-- 書き込み先を判定できないとき（tags が読めない・`hyp:` の ID が空・実行ファイルや charter が見つからない）は、`backlog done` の前に exit 2 で止まる。
-- `backlog done` の後で書き戻しだけが失敗したときも exit 2 になる。課題は既に done 済みなので、`backlog fail` や再 claim をせず、stderr に出た手動コマンドをそのまま実行して補う。
+- 書き込み先を判定できないとき（tags が読めない・`hyp:` の ID が空・実行ファイルや charter が見つからない）は、閉じる前に `fde intake done` が exit 2 で止まる。
+- 閉じた後で書き戻しだけが失敗したときも `fde intake done` が exit 2 になる。課題は既に done 済みなので、`backlog fail` や再 claim をせず、stderr に出た手動コマンドをそのまま実行して補う。
 
 ### 3-5. 継続の判定 — 止め方は `fde stop-gate` が決める
 
@@ -247,9 +247,10 @@ fde intake done [TARGET]
 
 - `fde report` が 0（仕事が残らない）
 - 人間の批准待ち（stop-gate が systemMessage で待機通知を出す。block はしない）
-- background 作業（Stop payload の `background_tasks` が 1 件以上）が走っている間の stop は、未完了 target があっても stop-gate は block せず systemMessage の advisory を出す（`<state dir>/stop-advisory.jsonl` に記録され、`fde report` が件数と最終時刻を出す）。advisory は完了ではない: background 作業が終わったら `fde report` が 0 になるまで続ける。
 - ユーザーによる明示的な停止の指示
 - condukt の circuit の trip
+
+出口ではない補足: background 作業（Stop payload の `background_tasks` が 1 件以上）が走っている間の stop は、未完了 target があっても stop-gate は block せず systemMessage の advisory を出す（`<state dir>/stop-advisory.jsonl` に記録され、`fde report` が件数と最終時刻を出す）。advisory は完了ではなく出口にしない: background 作業が終わったら `fde report` が 0 になるまで続ける。
 
 circuit は 1 サイクルごとに判定する。trip なら人にも policy にも聞かず Step 4 へ進む。
 compaction は停止理由ではないので `--no-compaction-axis` を必ず付ける。

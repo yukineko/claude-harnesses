@@ -79,6 +79,10 @@ fn setup(tag: &str) -> Env {
          if [ \"$1\" = issue ] && [ \"$2\" = create ]; then\n\
          \u{20} n=$(grep -c 'issue create' {log})\n\
          \u{20} echo \"https://github.com/o/r/issues/$((700 + n))\"\n\
+         fi\n\
+         if [ \"$1\" = issue ] && [ \"$2\" = list ]; then\n\
+         \u{20} if grep -q 'issue close' {log}; then echo '[]'; \
+         else echo '[{{\"number\":701}}]'; fi\n\
          fi\nexit 0\n",
         log = ghlog.display()
     );

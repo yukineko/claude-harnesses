@@ -253,3 +253,31 @@ exit 101: sers/yuki/src/.harness-worktrees/red-backlog-stale-ignore/crates/backl
     Finished `test` profile [unoptimized + debuginfo] target(s) in 3.23s
      Running tests/backlog_20261215_done_refuses_stale_red_ignore.rs (target/debug/deps/backlog_20261215_done_refuses_stale_red_ignore-d37f7e9f18c8ed76)
 error: test failed, to rerun pass `-p backlog --test backlog_20261215_done_refuses_stale_red_ignore`"""
+
+[[task]]
+id = "9eda96c3"
+title = "blastguard: main-tree writes via indirection still Allowed (b7cafe28 closed while 4 RED tests fail)"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "fail-open",
+    "p1",
+]
+touched_files = []
+status = "pending"
+notes = "Reopened from stale-red sweep 2026-12-15: row b7cafe28 is done but 4 tests still fail with --include-ignored: red_dotdot_and_dir_symlink_writers_into_main, red_final_symlink_to_main_file, red_cd_then_relative_write_into_main ('cd fail-open:'), red_separate_git_dir_main_tree ('sepgit fail-open:'), all panicking at main_tree_write_via_indirection_red_20261208.rs:223. They keep #[ignore = RED(b7cafe28)]; retag them to this row when fixing."
+created_at = 1797287365
+updated_at = 1797287365
+weight = 0.0
+rev = 0
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p blastguard --test main_tree_write_via_indirection_red_20261208 red_cd_then_relative_write_into_main -- --include-ignored --exact"
+rev = "5d9662dc1acce4af00418af8944b32e0fa4c15b8"
+observed_at = 1797287365
+detail = """
+exit 101: 1656 (/Users/yuki/src/.harness-worktrees/stale-red-sweep/crates/blastguard)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 12.28s
+     Running tests/main_tree_write_via_indirection_red_20261208.rs (target/debug/deps/main_tree_write_via_indirection_red_20261208-902dae30f443412f)
+error: test failed, to rerun pass `-p blastguard --test main_tree_write_via_indirection_red_20261208`"""

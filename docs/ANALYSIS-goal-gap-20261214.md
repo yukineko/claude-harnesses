@@ -162,3 +162,12 @@ harness を向上させ続け、ほぼ完全に自律して動く coding engine 
   - **T22（次）**: ユーザー回答「別マシンの記録を合算」の実装（evidence export / import）。検証で、取り込みがモデルの書いた記録を観測済みとして数えうる（偽造）、批准 epoch がマシンごとに違う、author 分離と終了コードの再検証、重複キーと schema 版、cmd の秘匿、の穴が出たので分けた。原文と指摘は `/home/hiroyuki_nakayama/.local/share/fde-specs/fde-t21/r4-moved-to-t22.toml`。evidence 記録への実行 OS の保存（schema 版上げ）も T22。
   - **後回し（p2、backlog 起票には再現テストが要るためここに記録）**: (1) `scripts/check-test-weakening.py:164` は `#[cfg_attr(..., ignore)]` を数えない。(2) 「実行できない環境で早期 return して pass にする」テストの機械検出が無い。(3) Mac で、T21 で ignored にした macOS 専用テスト（cli_contract 2 本と分割後半、multisession_final 1 本、fix1_forget_order）を実行して確認する。
   - **観測した摩擦**: (a) fde gate が `fde --version` と、`fde` を含む heredoc のコミットメッセージを拒否した（T14 R2 と同根の過剰拒否）。(b) セッションの PATH はセッション開始時の plugin 版（0.1.208）を指したままで、ロールアウト後も Bash の `fde` は古い版だった。修正の入った版を使うには絶対パスが要った。(c) 批准前の「既存テストへの影響なし」という作成者の判断（fde-t17 F4）は誤りで、実装後に関連テストを流して 2 件見つかった。判断ではなく実測で決める（CLAUDE.md §2）ことの実例。
+- **T14 の結果（2026-12-14、fde で dogfood、main 8b70f9eb0、fde 0.1.221）**:
+  - R1: Stop payload の `background_tasks` が 1 件以上なら、未完了 target を理由に block せず systemMessage の通知に落とす（ユーザー Ask 回答「通知だけにする」。親が登録した target も同じ）。空配列・キー無し・非配列・判定不能は block。通知は `<state dir>/stop-advisory.jsonl` に記録し、追記失敗は block。`fde report` が件数と最後の時刻を出す。最初の設計（自前の subagent 集合・2 時間 TTL・SubagentStart/Stop hook）は検証で fail-open（SubagentStop 欠落で 2 時間通る）と spec の自己矛盾が見つかり、全部やめた。
+  - R2: 引用符付き heredoc の本文は語として判定しない。`<<` が heredoc でない形と、終端行の無い heredoc は従来判定。実装は一度「改行で終われば終端行が無くても本文を外す」と spec より緩く倒れていた。原因は旧 spec のテスト 2 本の残存で、テストを spec どおりに厳しくして RED を観測してから直した（f544dc029 → fc00e9962）。
+  - R3: `fde wait [TARGET] [--timeout SECS]`。gate は PATH 解決の `fde` か plugin bin の絶対パスの単独呼び出しだけを未批准でも allow する。
+  - 測っていない: `fde wait` の既定 600 秒・2 秒間隔の実時間、ledger への複数 session の同時追記。
+- **未起票の摩擦（再現テストが無いので backlog ではなくここに記録。T16 の候補）**:
+  1. fde gate が `fde --version` の単独呼び出しを拒否する（逐語: `the Bash command runs `fde` but its subcommand word cannot be statically resolved to a literal`）。読み取りだけの `fde` 呼び出しは allow してよい。
+  2. 作業ディレクトリが未批准 target の中に残ると、`cd` を含むすべての Bash が拒否される。抜けるために EnterWorktree で別の worktree に移ると、今度はセッション全体（subagent を含む）がその worktree に隔離され、本来の target への書き込みと git が拒否された（T14 の RED 作成が 1 回空振りした）。ExitWorktree で戻すまで解けない。
+  3. `fde deliver --out DIR` は DIR が無いと `does not exist` で失敗する。作るか、エラーに作り方を出す。

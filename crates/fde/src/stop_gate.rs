@@ -521,7 +521,7 @@ pub fn run() -> ! {
         // Pending session-master queue items are deliberately not consulted.
         let outcome = combine_condukt_with(
             outcome,
-            p_branch::evaluate(session.as_deref(), user_stop),
+            p_branch::evaluate(session.as_deref(), user_stop, active),
             |_| false,
         );
         // Piece 5: P-condukt (autoflow's Stop gate) is the third predicate.

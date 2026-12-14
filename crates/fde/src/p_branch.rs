@@ -104,7 +104,16 @@ fn merged_into_main(wt: &Path) -> Result<bool, String> {
 }
 
 /// Judge the owned-branch axis for one stop.
-pub fn evaluate_at(root: &Path, session: Option<&str>, user_stop: bool) -> Outcome {
+///
+/// Undeterminable ownership (record, branch or main unreadable) is fail-closed
+/// (CLAUDE.md §3): the first stop BLOCKS; only a `stop_hook_active` re-entry is
+/// allowed, visibly — the same bound as P-condukt's `block_undetermined_bounded`.
+pub fn evaluate_at(
+    root: &Path,
+    session: Option<&str>,
+    user_stop: bool,
+    stop_hook_active: bool,
+) -> Outcome {
     let Some(session) = session.map(str::trim).filter(|s| !s.is_empty()) else {
         return Outcome::AllowSilent;
     };
@@ -112,23 +121,40 @@ pub fn evaluate_at(root: &Path, session: Option<&str>, user_stop: bool) -> Outco
         return Outcome::AllowSilent;
     }
     let expected = format!("session-{}", id8(session));
+    let bounded = |what: String| {
+        if stop_hook_active {
+            Outcome::Allow(format!(
+                "fde stop-gate: {what}（判定不能のまま、再入のため通しました）"
+            ))
+        } else {
+            Outcome::Block(format!(
+                "fde stop-gate: {what}（判定不能）。これは「未 merge の branch が無い」という観測では\
+                 ありません。原因を確認して解消してください。"
+            ))
+        }
+    };
     let wt = match recorded_worktree(root, session) {
         Ok(Some(w)) => w,
         Ok(None) => return Outcome::AllowSilent,
         Err(why) => {
-            return Outcome::Allow(format!(
-                "fde stop-gate: could not determine whether this session owns an unmerged \
-                 branch ({expected}); not blocking on that axis: {why}"
+            return bounded(format!(
+                "could not determine whether this session owns an unmerged branch \
+                 ({expected}): {why}"
             ))
         }
     };
     if !wt.exists() {
-        return Outcome::AllowSilent;
+        // Removing the worktree does not delete the branch: say so, visibly.
+        return Outcome::Allow(format!(
+            "fde stop-gate: the recorded worktree {} of branch {expected} no longer exists; \
+             not blocking on that axis, but the branch may still hold unmerged commits.",
+            wt.display()
+        ));
     }
     let undetermined = |why: String| {
-        Outcome::Allow(format!(
-            "fde stop-gate: could not determine whether branch {expected} (worktree {}) is \
-             merged into main; not blocking on that axis: {why}",
+        bounded(format!(
+            "could not determine whether branch {expected} (worktree {}) is merged into \
+             main: {why}",
             wt.display()
         ))
     };
@@ -150,9 +176,9 @@ pub fn evaluate_at(root: &Path, session: Option<&str>, user_stop: bool) -> Outco
 }
 
 /// Judge the owned-branch axis against the real driver registry.
-pub fn evaluate(session: Option<&str>, user_stop: bool) -> Outcome {
+pub fn evaluate(session: Option<&str>, user_stop: bool, stop_hook_active: bool) -> Outcome {
     let root = harness_core::config::base_dir("backlog").join("drivers");
-    evaluate_at(&root, session, user_stop)
+    evaluate_at(&root, session, user_stop, stop_hook_active)
 }
 
 #[cfg(test)]
@@ -169,15 +195,18 @@ mod tests {
     #[test]
     fn no_session_or_no_record_is_silent() {
         let d = std::env::temp_dir().join(format!("fde-pb-{}", std::process::id()));
-        assert!(matches!(evaluate_at(&d, None, false), Outcome::AllowSilent));
         assert!(matches!(
-            evaluate_at(&d, Some("s-1"), false),
+            evaluate_at(&d, None, false, false),
+            Outcome::AllowSilent
+        ));
+        assert!(matches!(
+            evaluate_at(&d, Some("s-1"), false, false),
             Outcome::AllowSilent
         ));
     }
 
     #[test]
-    fn unreadable_record_is_a_visible_allow_not_silent() {
+    fn unreadable_record_blocks_first_stop_and_allows_visibly_on_reentry() {
         let d = std::env::temp_dir().join(format!("fde-pb-bad-{}", std::process::id()));
         let wt = d.join("session-worktrees");
         std::fs::create_dir_all(&wt).unwrap();
@@ -186,11 +215,40 @@ mod tests {
             harness_core::hash::fnv1a64(b"abcd1234-x")
         ));
         std::fs::write(&f, "not json").unwrap();
-        let o = evaluate_at(&d, Some("abcd1234-x"), false);
+        // SG-1: first stop (stop_hook_active=false) blocks, naming branch + 判定不能.
+        let o = evaluate_at(&d, Some("abcd1234-x"), false, false);
+        assert!(
+            matches!(&o, Outcome::Block(m)
+                if m.contains("session-abcd1234") && m.contains("判定不能")),
+            "{o:?}"
+        );
+        // Re-entry: bounded allow with a visible message (not silent).
+        let o = evaluate_at(&d, Some("abcd1234-x"), false, true);
         assert!(
             matches!(&o, Outcome::Allow(m) if m.contains("session-abcd1234")),
             "{o:?}"
         );
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn removed_worktree_is_a_visible_allow_not_silent() {
+        let d = std::env::temp_dir().join(format!("fde-pb-gone-{}", std::process::id()));
+        let wt = d.join("session-worktrees");
+        std::fs::create_dir_all(&wt).unwrap();
+        let f = wt.join(format!(
+            "{:016x}.driver",
+            harness_core::hash::fnv1a64(b"abcd1234-x")
+        ));
+        let gone = d.join("no-such-worktree");
+        std::fs::write(&f, format!("{{\"project\":\"{}\"}}", gone.display())).unwrap();
+        for active in [false, true] {
+            let o = evaluate_at(&d, Some("abcd1234-x"), false, active);
+            assert!(
+                matches!(&o, Outcome::Allow(m) if m.contains("session-abcd1234")),
+                "stop_hook_active={active}: {o:?}"
+            );
+        }
         let _ = std::fs::remove_dir_all(&d);
     }
 }

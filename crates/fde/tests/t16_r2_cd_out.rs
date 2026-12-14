@@ -181,7 +181,12 @@ fn denies_cd_nonexistent_path() {
 #[test]
 fn denies_cd_symlink_pointing_into_target() {
     let e = unratified();
-    let link = format!("/tmp/fde-t16-link-{}", std::process::id());
+    // 閉じ込め(bwrap)内では /tmp は読み取り専用なので、書ける私有 TMPDIR 配下に作る(target の外)。
+    let link = std::env::temp_dir()
+        .join(format!("fde-t16-link-{}", std::process::id()))
+        .to_str()
+        .unwrap()
+        .to_string();
     let _ = std::fs::remove_file(&link);
     std::os::unix::fs::symlink(e.root(), &link).unwrap();
     let out = gate_in(&e, e.root(), None, &format!("cd {link}"));

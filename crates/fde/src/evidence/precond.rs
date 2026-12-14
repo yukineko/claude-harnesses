@@ -36,10 +36,11 @@ pub(super) fn precondition_unmet(
             if let Some(a) = author {
                 // D-6: the GREEN author must differ from the RED author.
                 let a = a.trim();
-                if reds
-                    .iter()
-                    .any(|r| r.author.as_deref().map(str::trim) == Some(a))
-                {
+                if reds.iter().any(|r| {
+                    r.author
+                        .as_deref()
+                        .is_some_and(|x| x.trim().to_lowercase() == a.to_lowercase())
+                }) {
                     return Some(format!(
                         "refused: the GREEN author must differ from the RED author, but {a:?} \
                          recorded the RED of requirement {req} with the command {cmd:?}"

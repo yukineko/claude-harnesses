@@ -12,6 +12,7 @@ mod driver;
 mod edit_repro;
 mod evidence;
 mod ghcall;
+mod stale_red;
 use ghcall::{gh_probe, gh_probe_stdout};
 mod github;
 mod hooks;

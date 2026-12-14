@@ -112160,3 +112160,66 @@ rev = "cddde1b8d97d4d0ee6a83a6aacd26b4b232c909f"
 kind = "not-executed"
 executed = false
 note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"
+
+[[task]]
+id = "339488f5"
+title = "backlog done accepts an item whose repro still carries a RED ignore"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "process",
+    "p1",
+]
+touched_files = []
+status = "done"
+notes = ""
+created_at = 1797287134
+updated_at = 1797287380
+weight = 0.0
+issue_number = 2158
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2158"
+issue_closed_at = 1797287383
+rev = 1
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p backlog --test backlog_20261215_done_refuses_stale_red_ignore -- --include-ignored"
+rev = "7a44643e5d3ddf211129b11065f70f4eaea3f50f"
+observed_at = 1797287134
+detail = """
+exit 101: sers/yuki/src/.harness-worktrees/red-backlog-stale-ignore/crates/backlog)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 3.23s
+     Running tests/backlog_20261215_done_refuses_stale_red_ignore.rs (target/debug/deps/backlog_20261215_done_refuses_stale_red_ignore-d37f7e9f18c8ed76)
+error: test failed, to rerun pass `-p backlog --test backlog_20261215_done_refuses_stale_red_ignore`"""
+
+[task.closure]
+reason = "fixed"
+
+[task.closure.green]
+runner = "cargo-test"
+cmd = "cargo test -p backlog --test backlog_20261215_done_refuses_stale_red_ignore"
+exit = 0
+passed = 4
+rev = "dd6a1ed7e3c7d550ea16c1934fc92fffde55fe48"
+observed_at = 1797287378
+output_digest = "sha256:547c356d10616dcb7beeaadd45c8c986b5effa772202392ca5f9b70e97452bba"
+excerpt = """
+
+running 4 tests
+test done_refuses_while_red_colon_ignore_remains_under_scripts ... ok
+test done_refuses_while_red_paren_ignore_remains ... ok
+test control_done_succeeds_without_the_attribute ... ok
+test another_ids_red_ignore_does_not_block ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.09s
+
+   Compiling backlog v0.3.186 (/Users/yuki/src/.harness-worktrees/red-backlog-stale-ignore/crates/backlog)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.92s
+     Running tests/backlog_20261215_done_refuses_stale_red_ignore.rs (target/debug/deps/backlog_20261215_done_refuses_stale_red_ignore-f936221dd0157c8c)
+"""
+
+[task.closure.red]
+rev = "9fd4f00773f07ab97e762b49c1ffcfcc153abe09"
+kind = "not-executed"
+executed = false
+note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"

@@ -97,6 +97,12 @@ pub fn done(tasks_path: &Path, a: DoneArgs) -> Result<()> {
     store::require_closable(current)?;
     let now = now_unix()?;
 
+    // Before anything runs or is written: a repro still parked behind
+    // `#[ignore = "RED(<id>)..."]` is skipped by the suite (backlog 339488f5).
+    if a.test.is_some() || a.doc_only.is_some() {
+        crate::stale_red::refuse_if_stale(&toplevel()?, &a.id)?;
+    }
+
     let closure = if let Some(test) = &a.test {
         let reason = a.reason.clone().unwrap_or_else(|| "fixed".to_string());
         if !TEST_REASONS.contains(&reason.as_str()) {

@@ -306,7 +306,6 @@ fn p2_8_write_backoff_failure_must_not_reopen_the_retry_loop() {
 /// delete failure aborts with Err after the push landed, so the items stay
 /// `pending` (still showing the old failure) although origin has the commit.
 #[test]
-#[ignore = "RED(9691aca5): clear_backoff failure leaves a landed push pending"]
 fn p2_9_clear_backoff_failure_must_not_leave_a_landed_push_pending() {
     let e = Env::new();
     let id = e.first_failure();
@@ -335,7 +334,6 @@ fn p2_9_clear_backoff_failure_must_not_leave_a_landed_push_pending() {
 /// returned with `?` from push_phase: no `result` recorded on the items and no
 /// backoff, unlike the rev-parse failures ([7] in the backoff suite).
 #[test]
-#[ignore = "RED(39c13263): tree_state error not recorded on the item"]
 fn p2_10_tree_state_error_is_recorded_on_the_item() {
     let e = Env::new();
     e.commit_ahead();

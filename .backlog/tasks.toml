@@ -934,18 +934,18 @@ title = "blastguard red_symlink_protected_path_20261204: 3 symlink-to-hooks-dir 
 project = "/Users/yuki/src/harness"
 project_unresolved = false
 tags = [
+    "p1",
     "fail-open",
-    "p2",
 ]
 touched_files = []
 status = "pending"
 notes = "4 passed / 3 failed (cp_, mv_, tee_through_symlink_to_hooks_dir_is_not_allow) on asklearn-retire2 and on its base; not caused by ask-learn retirement. Test names say a write through a symlink into a hooks dir must not be Allow, so tagged fail-open; undiagnosed (could be a stale fixture vs the mission KEEP list)."
 created_at = 1797246618
-updated_at = 1797246618
+updated_at = 1797281853
 weight = 0.0
 issue_number = 2152
 issue_url = "https://github.com/yukineko/claude-harnesses/issues/2152"
-rev = 0
+rev = 1
 
 [task.repro]
 outcome = "reproduced"

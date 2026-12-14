@@ -49,6 +49,15 @@ fn salvage_ledger(path: &Path, un: &mut Vec<Unreadable>) -> Option<Ledger> {
         match serde_json::from_value::<Record>(r.clone()) {
             Ok(rec) => records.push(rec),
             Err(e) => {
+                // A field that does not exist in this schema is corruption of the
+                // whole ledger (the strict reason stays), not one requirement's problem.
+                if schema < SCHEMA
+                    && ["os", "recorded_at", "imported_from"]
+                        .iter()
+                        .any(|k| r.get(k).is_some())
+                {
+                    return None;
+                }
                 let req = r.get("req")?.as_str()?.to_owned();
                 found.push((req.clone(), format!("record #{i} is unreadable: {e}")));
                 records.push(Record {
@@ -63,6 +72,9 @@ fn salvage_ledger(path: &Path, un: &mut Vec<Unreadable>) -> Option<Ledger> {
                     confinement: None,
                     author: None,
                     tdd_task: None,
+                    os: None,
+                    recorded_at: None,
+                    imported_from: None,
                 });
             }
         }
@@ -95,18 +107,46 @@ fn read_ledger_impl(path: &Path, tolerant: Option<&mut Vec<Unreadable>>) -> Dete
         .enumerate()
         .find_map(|(i, r)| r.confinement.as_deref().map(|c| (i, c)))
         .filter(|(_, c)| {
-            ledger.schema != SCHEMA || crate::sandbox_cfg::Confinement::parse(c).is_none()
+            ledger.schema < CONFINEMENT_SCHEMA
+                || crate::sandbox_cfg::Confinement::parse(c).is_none()
         })
     {
         return Determination::undetermined(format!(
             "evidence ledger {} is corrupt: record #{i} has confinement {c:?} (schema {}; \
-             schema {SCHEMA} allows only \"outside\" / \"undetected\", earlier schemas none)",
+             schema {CONFINEMENT_SCHEMA} and later allow only \"outside\" / \"undetected\", \
+             earlier schemas none)",
+            path.display(),
+            ledger.schema
+        ));
+    }
+    // fde-t22 R1: `os` / `recorded_at` / `imported_from` exist from schema 4 on.
+    if let Some((i, what)) = ledger
+        .records
+        .iter()
+        .enumerate()
+        .find_map(|(i, r)| {
+            let what = if r.os.is_some() {
+                "os"
+            } else if r.recorded_at.is_some() {
+                "recorded_at"
+            } else if r.imported_from.is_some() {
+                "imported_from"
+            } else {
+                return None;
+            };
+            Some((i, what))
+        })
+        .filter(|_| ledger.schema < SCHEMA)
+    {
+        return Determination::undetermined(format!(
+            "evidence ledger {} is corrupt: record #{i} has `{what}` (schema {}; that field \
+             exists from schema {SCHEMA} on)",
             path.display(),
             ledger.schema
         ));
     }
     match ledger.schema {
-        SCHEMA | PRE_CONFINEMENT_SCHEMA => {
+        SCHEMA | CONFINEMENT_SCHEMA | PRE_CONFINEMENT_SCHEMA => {
             for (i, rec) in ledger.records.iter().enumerate() {
                 let well_formed = match (&rec.head, rec.dirty, &rec.ratified_head) {
                     (Some(h), Some(_), Some(r)) => {
@@ -129,8 +169,8 @@ fn read_ledger_impl(path: &Path, tolerant: Option<&mut Vec<Unreadable>>) -> Dete
                     ));
                 }
             }
-            // A schema 2 ledger is rewritten as schema 3 on the next write; its
-            // records keep no confinement (unknown, not inside).
+            // A schema 2 / 3 ledger is rewritten as schema 4 on the next write; its
+            // records keep no confinement / os / recorded_at (unknown, never invented).
             ledger.schema = SCHEMA;
         }
         LEGACY_SCHEMA => {
@@ -149,8 +189,9 @@ fn read_ledger_impl(path: &Path, tolerant: Option<&mut Vec<Unreadable>>) -> Dete
         }
         other => {
             return Determination::undetermined(format!(
-                "evidence ledger {} has unknown schema {other}",
-                path.display()
+                "evidence ledger {} has unknown schema {other}{}",
+                path.display(),
+                crate::schema_hint::newer_schema_hint(u64::from(other), SCHEMA)
             ))
         }
     }

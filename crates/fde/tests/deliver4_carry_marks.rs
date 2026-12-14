@@ -145,7 +145,13 @@ fn csv_marker_of(d: &Docs, ev: usize) -> String {
         .iter()
         .find(|r| r.contains(&want))
         .unwrap_or_else(|| panic!("no csv row with {want}: {rows:?}"));
-    row.last().unwrap().clone()
+    // fde-t15 A3: `kind` is the last column; the carry column is found by its
+    // header name, not by position.
+    let col = rows[0]
+        .iter()
+        .position(|h| h == "引き継ぎ")
+        .unwrap_or_else(|| panic!("no 引き継ぎ column in the csv header: {:?}", rows[0]));
+    row[col].clone()
 }
 
 fn strip_markers(text: &str) -> String {

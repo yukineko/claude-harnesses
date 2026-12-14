@@ -29,11 +29,16 @@ fn bwrap_path() -> Determination<PathBuf> {
 /// not exist (or cannot be stat'ed) are left out: bwrap cannot bind them, and
 /// leaving one out only removes a write permission.
 #[cfg(target_os = "linux")]
-fn bwrap_args(set: &[Writable]) -> Vec<std::ffi::OsString> {
+fn bwrap_args(set: &[Writable], smoke: bool) -> Vec<std::ffi::OsString> {
     use std::ffi::OsString;
     // `--ro-bind / /` makes the host /dev nodev (git then cannot open
     // /dev/urandom), so a fresh minimal /dev is mounted and made read-only
     // again; only the allow-set's /dev entries are writable afterwards.
+    // `--proc` mounts a fresh procfs: the inherited one belongs to the outer
+    // pid namespace, so a nested bwrap (fde evidence run inside fde evidence)
+    // could not mount its own proc over it. `--unshare-pid` only for a smoke
+    // requirement (fde-t11 R1): the first process of the new PID namespace
+    // ending ends every process in it, `setsid` escapes included.
     let mut a: Vec<OsString> = [
         "--die-with-parent",
         "--ro-bind",
@@ -43,10 +48,15 @@ fn bwrap_args(set: &[Writable]) -> Vec<std::ffi::OsString> {
         "/dev",
         "--remount-ro",
         "/dev",
+        "--proc",
+        "/proc",
     ]
     .iter()
     .map(OsString::from)
     .collect();
+    if smoke {
+        a.push(OsString::from("--unshare-pid"));
+    }
     for w in set {
         let (flag, path) = match w {
             Writable::Literal(p) => ("--dev-bind", p),
@@ -180,6 +190,7 @@ pub(super) fn run_in_bwrap(
     root: &Path,
     private: &Path,
     extra: &[PathBuf],
+    smoke: Option<Duration>,
     env: &dyn Fn(&str) -> Option<std::ffi::OsString>,
 ) -> Determination<boundary::CommandOutput> {
     let mut set = match allow_set(root, private, env) {
@@ -192,7 +203,7 @@ pub(super) fn run_in_bwrap(
         Determination::Known(p) => p,
         Determination::Undetermined(why) => return Determination::Undetermined(why),
     };
-    let args = bwrap_args(&set);
+    let args = bwrap_args(&set, smoke.is_some());
     let setup = |c: &mut Command| {
         harness_core::git_env::scrub(c);
         c.env("TMPDIR", private)
@@ -238,5 +249,5 @@ pub(super) fn run_in_bwrap(
     c.args(&args).arg("/bin/sh").arg("-c").arg(cmd);
     setup(&mut c);
     super::forward::cmd_launching();
-    boundary::run_with_timeout(&mut c, CMD_TIMEOUT)
+    crate::smoke::run_or_plain(&mut c, smoke)
 }

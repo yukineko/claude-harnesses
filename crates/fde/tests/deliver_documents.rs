@@ -97,11 +97,15 @@ fn csv_has_bom_crlf_quoted_cells_the_fixed_header_and_the_expected_rows() {
     let text = d.csv_text();
     assert!(text.ends_with("\r\n"), "CRLF after the last record");
     let rows = d.rows(); // panics unless every field is quoted and every record ends CRLF
-    assert_eq!(rows[0], CSV_HEADER.to_vec(), "fixed 6-column header");
-    assert!(rows.iter().all(|r| r.len() == 6), "6 columns everywhere");
+    assert_eq!(
+        rows[0],
+        CSV_HEADER.to_vec(),
+        "fixed 7-column header (kind appended last, fde-t15 R3/A3)"
+    );
+    assert!(rows.iter().all(|r| r.len() == 7), "7 columns everywhere");
     assert!(
-        rows.iter().flatten().all(|c| !c.is_empty()),
-        "no empty cell"
+        rows.iter().all(|r| r[..6].iter().all(|c| !c.is_empty())),
+        "no empty cell in the first six columns (kind is empty for a normal requirement)"
     );
     let want: Vec<Vec<&str>> = vec![
         vec![
@@ -111,6 +115,7 @@ fn csv_has_bom_crlf_quoted_cells_the_fixed_header_and_the_expected_rows() {
             "1",
             &h1,
             "EV-4",
+            "",
         ],
         vec![
             "R1",
@@ -119,6 +124,7 @@ fn csv_has_bom_crlf_quoted_cells_the_fixed_header_and_the_expected_rows() {
             "2",
             &h1,
             "EV-5",
+            "",
         ],
         vec![
             "R1",
@@ -127,6 +133,7 @@ fn csv_has_bom_crlf_quoted_cells_the_fixed_header_and_the_expected_rows() {
             "0",
             &h1,
             "EV-6",
+            "",
         ],
         vec![
             "R2",
@@ -135,6 +142,7 @@ fn csv_has_bom_crlf_quoted_cells_the_fixed_header_and_the_expected_rows() {
             "0",
             &h0,
             "EV-1",
+            "",
         ],
         vec![
             "R2",
@@ -143,6 +151,7 @@ fn csv_has_bom_crlf_quoted_cells_the_fixed_header_and_the_expected_rows() {
             "3",
             &h0,
             "EV-2",
+            "",
         ],
         vec![
             "R2",
@@ -151,6 +160,7 @@ fn csv_has_bom_crlf_quoted_cells_the_fixed_header_and_the_expected_rows() {
             "0",
             &h0,
             "EV-3",
+            "",
         ],
     ];
     let got: Vec<Vec<&str>> = rows[1..]

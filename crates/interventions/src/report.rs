@@ -14,6 +14,7 @@ pub struct Opts {
 #[derive(Default)]
 struct Tally {
     counts: BTreeMap<String, i64>,
+    rules: BTreeMap<String, i64>,
     total: i64,
     undetermined: i64,
     unreadable: i64,
@@ -44,6 +45,9 @@ fn scan_line(t: &mut Tally, line: &str, project: Option<&str>) {
     }
     *t.counts.entry(kind.to_string()).or_insert(0) += 1;
     t.total += 1;
+    if let Some(r) = v.get("rule").and_then(Value::as_str) {
+        *t.rules.entry(r.to_string()).or_insert(0) += 1;
+    }
     if v.get("parse").and_then(Value::as_str) != Some("ok") {
         t.undetermined += 1;
     }
@@ -125,9 +129,15 @@ pub fn run(o: &Opts) -> i32 {
             .iter()
             .map(|k| (k.to_string(), json!(count(k))))
             .collect();
+        let u_ratio = if t.total > 0 {
+            json!(count("U") as f64 / t.total as f64)
+        } else {
+            Value::Null
+        };
         let out = json!({"since_days": o.since_days, "counts": cmap, "total": t.total,
             "undetermined": t.undetermined, "unreadable_lines": t.unreadable,
-            "write_failures": t.write_failures, "complete": complete});
+            "write_failures": t.write_failures, "complete": complete,
+            "u_ratio": u_ratio, "rules": t.rules});
         println!("{out}");
     } else {
         println!("interventions (last {} days)", o.since_days);

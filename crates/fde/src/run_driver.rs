@@ -91,18 +91,22 @@ pub fn next(target: &ResolvedTarget, state_dir: &Path) -> i32 {
 /// followed by `fde ratify` (or a changed spec) starts a new epoch.
 fn epoch(target: &ResolvedTarget, state_dir: &Path) -> Determination<String> {
     match ratify::observe(target, state_dir) {
-        Determination::Known(Observed::Ratified(s)) => match s.provenance {
-            Provenance::Recorded { head, .. } => {
-                Determination::known(format!("{head}:{}", s.fingerprint))
-            }
-            Provenance::Legacy => Determination::known(format!("legacy:{}", s.fingerprint)),
-        },
+        Determination::Known(Observed::Ratified(s)) => Determination::known(epoch_of_spec(&s)),
         // After a spec change the target reads as unratified, and that is
         // exactly when a spec-signal is classified: a stable marker.
         Determination::Known(Observed::Unratified { .. }) => {
             Determination::known("unratified".to_owned())
         }
         Determination::Undetermined(why) => Determination::Undetermined(why),
+    }
+}
+
+/// The streak epoch string of a ratified spec (shared with `fde run stall`,
+/// which compares it with the recorded streak's epoch).
+pub(crate) fn epoch_of_spec(s: &ratify::RatifiedSpec) -> String {
+    match &s.provenance {
+        Provenance::Recorded { head, .. } => format!("{head}:{}", s.fingerprint),
+        Provenance::Legacy => format!("legacy:{}", s.fingerprint),
     }
 }
 

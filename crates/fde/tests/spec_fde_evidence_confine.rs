@@ -170,7 +170,7 @@ fn r5_record_has_no_confinement_key_and_schema_is_2() {
     assert_eq!(ls.len(), 1, "exactly one ledger expected: {}", show(&out));
     // Re-anchored: the ledger schema is 3 since 44b763f0d (records gained the
     // `confinement` field, N5); this was written when it was 2.
-    assert_eq!(ls[0]["schema"], 3, "SCHEMA is 3 since 44b763f0d");
+    assert_eq!(ls[0]["schema"], 4, "SCHEMA is 4 since fde-t22 R1 (3 since 44b763f0d)");
     let recs = records(&e);
     assert_eq!(recs.len(), 1, "one record expected");
     let keys: Vec<&String> = recs[0].as_object().unwrap().keys().collect();

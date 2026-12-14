@@ -100,10 +100,15 @@ pub fn read(state_dir: &Path, key: &str) -> Owner {
     };
     match serde_json::from_slice::<OwnerRecord>(&bytes) {
         Ok(r) if r.schema == SCHEMA && !r.owner.trim().is_empty() => Owner::Owned(r),
-        Ok(_) => Owner::Corrupt(format!(
-            "{} has a blank owner or an unknown schema",
-            path.display()
+        // fde-t16 R5: a blank owner and a different schema are separate causes;
+        // only a LARGER schema gets the "this fde is older" hint.
+        Ok(r) if r.schema != SCHEMA => Owner::Corrupt(format!(
+            "{} has an unknown schema {}{}",
+            path.display(),
+            r.schema,
+            crate::schema_hint::newer_schema_hint(u64::from(r.schema), SCHEMA)
         )),
+        Ok(_) => Owner::Corrupt(format!("{} has a blank owner", path.display())),
         Err(e) => Owner::Corrupt(format!("{} is not valid owner JSON: {e}", path.display())),
     }
 }

@@ -79,7 +79,8 @@
 以下は、この裁定を fde に当てはめた方針（裁定の文言そのものではない）。S6 の「最後の確認」を置き換える。
 
 - main への push は `fde push-grant --delegated` で AI が決める。push は元に戻せないので、git の事実（ref・sha・fast-forward）、
-  人間が一度作る `<pw_dir>/.fde/push.toml` の `remotes = [...]`（完全一致の URL）、先に記録する review entry、人間専用の上書き（`push = "human"`）で縛る。
+  `<pw_dir>/.fde/push.toml` の `remotes = [...]`（完全一致の URL。push.toml は gate の対象外でモデルが書ける — 2026-12-14 ユーザー裁定、fde-t23）、
+  先に記録する review entry、人間専用の上書き（`push = "human"`。`push.toml` か、モデルが書けない `<pw_dir>/.fde/push-human.toml`）で縛る。
 - 人間は結果を事後にレビューし、意見は O レコード（`interventions record --kind O`）で残す。
 - 検証者が別 agent であることは fde には観測できない。author/verifier の別個性は self-declared で未強制（docs/specs/push-grant.md）。
 - 残る人間の Ask: delete・production・payment・external send・顧客への提出、仕様判断の Ask、`ratify = "human"` の target（CLAUDE.md §2）。

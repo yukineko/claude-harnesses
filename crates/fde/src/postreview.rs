@@ -232,11 +232,44 @@ pub fn ensure_recorded_with(
         Determination::Known(g) => g,
         Determination::Undetermined(why) => return Err(why.to_string()),
     };
+    // fde-t22 R3: the entry names the imported (self-declared) records.
+    let mut total = 0usize;
+    let mut per_req: Vec<(String, Vec<(String, String)>)> = Vec::new();
+    for (id, recs) in &view.reqs {
+        let from: Vec<(String, String)> = recs
+            .iter()
+            .filter_map(|r| Some((r.imported_os.clone()?, r.imported_host.clone()?)))
+            .collect();
+        total += from.len();
+        if !from.is_empty() {
+            per_req.push((id.clone(), from));
+        }
+    }
+    let imported = evidence::imported_section(&per_req, total)
+        .map(|s| format!(" {s}"))
+        .unwrap_or_default();
+    // fde-t15 R3: the entry names the regression guards (complete on a PASS).
+    let guards = match crate::kind::guards_of(&spec.path, &spec.bytes) {
+        Determination::Known(g) => g,
+        Determination::Undetermined(why) => return Err(why.to_string()),
+    };
+    let guard_note = if guards.is_empty() {
+        String::new()
+    } else {
+        let ids: Vec<&str> = guards.iter().map(String::as_str).collect();
+        format!(" 回帰ガード（PASS で完了）: {}.", ids.join(", "))
+    };
+    // fde-t11 R2: a spec without a task type is not passed silently.
+    let smoke_note = match evidence::review_line(state_dir, &target.state_key, spec) {
+        Determination::Known(Some(l)) => format!(" {l}."),
+        Determination::Known(None) => String::new(),
+        Determination::Undetermined(why) => return Err(why.to_string()),
+    };
     let summary = format!(
         "fde completed {} (spec {}, delegated ratification, author {}, verifier {} — verifier \
          identity self-declared). Assumptions: {}. Verifier findings, unresolved / undetermined \
          items and rationale follow. Note: the merge block for an undetermined item is \
-         prose-only (a SKILL.md rule); no code enforces it.",
+         prose-only (a SKILL.md rule); no code enforces it.{imported}{guard_note}{smoke_note}",
         target.root.display(),
         spec.fingerprint,
         d.author,

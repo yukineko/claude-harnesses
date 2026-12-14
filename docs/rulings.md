@@ -628,3 +628,11 @@ Observed on this machine 2026-11-13: LANG=en_US.UTF-8, macOS AppleLanguages ("ja
 
 **How to apply:** the language of the user's prompt decides first, then the OS UI language (AppleLanguages); LANG alone does not override them. Apply it to user-facing replies, reports and AskUserQuestion text. Translate subagent reports before relaying them. Keep code, identifiers, commit messages and verbatim quotes (gate block messages, test output) untranslated.
 
+## fde: push.toml is not a gate target; no Ask about push authority (user ruling 2026-12-14)
+
+- User ruling 2026-12-14 (AskUserQuestion answer): 「push.toml を gate の対象から外す」 — the fde gate lets the model write `<account home>/.fde/push.toml`
+  (the delegated-push `remotes` list). The user chose this knowing the model can then add remotes.
+- User ruling 2026-12-14: 「push の権限を問う Ask は出さない。Ask は何を作るかと作業上の不明点だけ」 — no AskUserQuestion about whether pushing is permitted;
+  Ask is for what to build and for working uncertainties only.
+- The human-only override moves to `<account home>/.fde/push-human.toml` (`push = "human"`), which the model cannot write (CLAUDE.md §2 keeps the human override as a stop point);
+  `push-grants/` and the state dir stay protected. Implemented as fde-t23 (judgment, reversible: the separate protected file was decided by the agent, not specified by the user).

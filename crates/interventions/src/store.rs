@@ -95,3 +95,37 @@ pub fn note_failure(msg: &str) {
         eprintln!("interventions: write FAILED ({flat}) and could not be noted ({e})");
     }
 }
+
+/// The most recent record of `session` (looking at the newest two log files).
+/// `Ok(None)` = none found; `Err` = could not be read, so the caller must not
+/// attribute anything (an unreadable line may have been that record).
+pub fn last_record_in_session(session: &str) -> Result<Option<Value>, String> {
+    let log = base_dir().join("log");
+    let rd = match std::fs::read_dir(&log) {
+        Ok(rd) => rd,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        Err(e) => return Err(format!("read_dir {}: {e}", log.display())),
+    };
+    let mut files = Vec::new();
+    for ent in rd {
+        let p = ent.map_err(|e| format!("read_dir entry: {e}"))?.path();
+        if p.extension().and_then(|e| e.to_str()) == Some("jsonl") {
+            files.push(p);
+        }
+    }
+    files.sort();
+    for f in files.iter().rev().take(2) {
+        let bytes = std::fs::read(f).map_err(|e| format!("read {}: {e}", f.display()))?;
+        for raw in bytes.split(|b| *b == b'\n').rev() {
+            let line = std::str::from_utf8(raw).map_err(|e| format!("utf8: {e}"))?;
+            if line.trim().is_empty() {
+                continue;
+            }
+            let v: Value = serde_json::from_str(line).map_err(|e| format!("parse: {e}"))?;
+            if v.get("session").and_then(Value::as_str) == Some(session) {
+                return Ok(Some(v));
+            }
+        }
+    }
+    Ok(None)
+}

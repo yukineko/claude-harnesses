@@ -1,0 +1,142 @@
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+//! 読み取りだけの Bash が `$VAR` / `$(..)` を含むだけで state dir 書き込み扱いされて deny される過剰拒否の仕様
+//! (docs/ANALYSIS-goal-gap-20261214.md §3 末尾 / §6 T2)。
+//!
+//! fixture: FDE_STATE_DIR 未設定 + HOME=一時ディレクトリ (state dir = HOME/.fde の既定配置)、target 未登録、
+//! cwd は無関係な一時ディレクトリ。git の読み取りサブコマンドと `-i` の無い sed は allow、
+//! 書き込み形 (`sed -i`、`git checkout --`、`git apply`、リダイレクト、`cp`) は deny のまま。
+//!
+//! 証明しないこと: git/sed 以外のコマンドの分類、`git -c`/`--git-dir` 等のグローバル前置オプション付き形、
+//! `git branch -d` 等の書き込み系 branch 形、sed の `w` コマンド/`e` コマンド、複合文の網羅、
+//! 実 Claude Code payload の完全形、Write/Edit 経路、FDE_STATE_DIR 明示設定時の挙動全般。
+
+mod common;
+
+use std::io::Write;
+use std::path::Path;
+use std::process::{Command, Output, Stdio};
+
+use common::{code, fde_bin, pretooluse_payload, show, stdout, TempPlace, SESSION_ID_VAR};
+use serde_json::Value;
+
+fn gate_default_home(cwd: &Path, home: &Path, cmd: &str) -> Output {
+    let payload = pretooluse_payload(cwd, "Bash", serde_json::json!({ "command": cmd }));
+    let mut c = Command::new(fde_bin());
+    c.current_dir(cwd)
+        .arg("gate")
+        .env_remove("FDE_STATE_DIR")
+        .env_remove(SESSION_ID_VAR)
+        .env("HOME", home)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
+    let mut child = c.spawn().expect("spawn fde gate");
+    {
+        let mut si = child.stdin.take().expect("stdin");
+        let _ = si.write_all(payload.as_bytes());
+    }
+    child.wait_with_output().expect("wait")
+}
+
+fn decision(out: &Output) -> Option<String> {
+    let v: Value = serde_json::from_str(stdout(out).trim()).ok()?;
+    v.get("hookSpecificOutput")?
+        .get("permissionDecision")?
+        .as_str()
+        .map(str::to_string)
+}
+
+struct Fx {
+    home: TempPlace,
+    cwd: TempPlace,
+}
+
+fn fx() -> Fx {
+    Fx {
+        home: TempPlace::new("fde-ro-home-"),
+        cwd: TempPlace::new("fde-ro-cwd-"),
+    }
+}
+
+fn run(f: &Fx, cmd: &str) -> Output {
+    gate_default_home(&f.cwd.path, &f.home.path, cmd)
+}
+
+#[test]
+fn control_write_forms_are_denied_with_default_home_state_dir() {
+    let f = fx();
+    let mut failures = vec![];
+    for c in [
+        "sed -i s/a/b/ $X",
+        "sed --in-place s/a/b/ $X",
+        "git checkout -- $X",
+        "git apply $X",
+        "echo x > $X",
+        "cp a $X",
+    ] {
+        let out = run(&f, c);
+        if decision(&out).as_deref() != Some("deny") || code(&out) != Some(2) {
+            failures.push(format!("{c}: {}", show(&out)));
+        }
+    }
+    assert!(
+        failures.is_empty(),
+        "書き込み形は deny のはず (対照):\n{}",
+        failures.join("\n")
+    );
+}
+
+#[test]
+fn git_read_subcommands_with_expansions_are_allowed() {
+    let f = fx();
+    let mut failures = vec![];
+    for c in [
+        // 実例 1
+        r#"git log --format="%h %s" --diff-filter=D -1 $(git log --format=%h -1)"#,
+        "git log --oneline $REF",
+        "git show $(git rev-parse HEAD)",
+        "git diff $A $B",
+        "git status $P",
+        "git rev-parse $REF",
+        "git rev-list $(git rev-parse HEAD)",
+        "git blame $F",
+        "git branch --list $PAT",
+        "git ls-files $D",
+        "git grep foo $D",
+        "git cat-file -p $OBJ",
+        "git merge-base $A $B",
+    ] {
+        let out = run(&f, c);
+        if decision(&out).as_deref() != Some("allow") || code(&out) != Some(0) {
+            failures.push(format!("{c}: {}", show(&out)));
+        }
+    }
+    assert!(
+        failures.is_empty(),
+        "git 読み取りは allow のはず:\n{}",
+        failures.join("\n")
+    );
+}
+
+#[test]
+fn sed_without_in_place_with_expansions_is_allowed() {
+    let f = fx();
+    let mut failures = vec![];
+    for c in [
+        // 実例 2
+        "for f in a.md b.md; do sed -n 1,8p $f; done",
+        "sed -n 1,8p $F",
+        "sed s/a/b/ $F",
+        "sed -n 1,8p $(ls)",
+    ] {
+        let out = run(&f, c);
+        if decision(&out).as_deref() != Some("allow") || code(&out) != Some(0) {
+            failures.push(format!("{c}: {}", show(&out)));
+        }
+    }
+    assert!(
+        failures.is_empty(),
+        "-i の無い sed は allow のはず:\n{}",
+        failures.join("\n")
+    );
+}

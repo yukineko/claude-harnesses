@@ -68,6 +68,16 @@ exit "$rc"
         fs::write(self.dir.join("next.claimed"), format!("{id}\n")).unwrap();
     }
 
+    /// Real `backlog next --claim` output carries `"tags": [...]`
+    /// (observed, see stage4_p3_intake_tags.rs). Re-script the claim output
+    /// with an empty tags array on top of `next_returns`.
+    pub fn with_empty_tags(&self) {
+        let p = self.dir.join("next.out");
+        let json = fs::read_to_string(&p).unwrap();
+        let json = json.replacen("\n}\n", ",\n  \"tags\": []\n}\n", 1);
+        fs::write(p, json).unwrap();
+    }
+
     pub fn script(&self, sub: &str, out: &str, rc: i32) {
         fs::write(self.dir.join(format!("{sub}.out")), out).unwrap();
         fs::write(self.dir.join(format!("{sub}.rc")), rc.to_string()).unwrap();
@@ -147,15 +157,16 @@ pub fn run(stub: &Stub, with_stub: bool, cwd: &Path, state: &Path, args: &[&str]
 }
 
 /// Stage-4 piece 8: `fde intake` now refuses a spec with no type assumption.
-/// An engagement whose spec additionally carries `type: existing` (non-blocking)
-/// — the fixture every intake test that expects a registration starts from.
+/// An engagement whose spec additionally carries `type: harness` (non-blocking;
+/// fde-t11 R2 requires a smoke GREEN for `existing|new|legacy|web`, which these
+/// intake/done fixtures do not exercise) — the fixture every intake test that expects a registration starts from.
 pub fn typed_engagement(reqs: &[(&str, &str)]) -> crate::common::Engagement {
     let e = crate::common::Engagement::new(reqs);
     let base = fs::read_to_string(&e.spec).unwrap();
     fs::write(
         &e.spec,
         format!(
-            "{base}\n[[assumption]]\nid = \"T1\"\nstatement = \"type: existing\"\nbasis = \"stage4 p8 fixture\"\nreversible = true\nblocking = false\n"
+            "{base}\n[[assumption]]\nid = \"T1\"\nstatement = \"type: harness\"\nbasis = \"stage4 p8 fixture\"\nreversible = true\nblocking = false\n"
         ),
     )
     .unwrap();

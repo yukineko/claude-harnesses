@@ -1,6 +1,6 @@
 {
   "name": "interventions",
-  "version": "0.1.4",
+  "version": "0.1.6",
   "description": "Intervention ledger: records the human's interventions (Ask answers, gate skips, ships, rulings) by kind and reports counts, never showing an unknown count as zero.",
   "author": {
     "name": "yukineko"

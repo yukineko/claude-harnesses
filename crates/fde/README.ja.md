@@ -29,7 +29,7 @@ red/green/pass は macOS と Linux(bwrap あり)で記録できる**。
 閉じ込めを変更・無効化する env var や flag は無い(差し替えは `#[cfg(test)]` のテスト専用)。macOS でも Linux
 でもないホストでの拒否経路はコンパイル確認のみで、実行を観測していない。
 
-**Linux は bwrap で閉じ込め**: `bwrap --die-with-parent --ro-bind / / --dev /dev --remount-ro /dev <許可リストの --bind> /bin/sh -c CMD`
+**Linux は bwrap で閉じ込め**: `bwrap --die-with-parent --ro-bind / / --dev /dev --remount-ro /dev --proc /proc <許可リストの --bind> /bin/sh -c CMD`
 (`--ro-bind` だけだと /dev が nodev になり git が `/dev/urandom` を開けず commit できないため、最小の /dev を読み取り専用で載せ直す)。
 許可リストは上と同じ(`/dev/null` と `/dev/tty` は `--dev-bind`、他は `--bind`)で、それ以外は読み取り専用。
 bwrap は固定の絶対パス `/usr/bin/bwrap` → `/bin/bwrap` だけを探す(**`PATH` は探索しない**。偽物の bwrap で閉じ込めを
@@ -68,20 +68,23 @@ bwrap・probe の失敗も CMD を実行せず何も記録せず exit 2。**bwra
 |---|---|---|
 | `fde resolve [TARGET]` | `{"root", "state_key"}` を JSON で出力 | 0 解決 / 2 判定不能 |
 | `fde begin [TARGET] --spec FILE` | 下書き spec を登録。target は未批准になる | 0 登録 / 1 拒否(spec が無い・ファイルでない・target の中にある)/ 2 判定不能 |
-| `fde intake --task ID --spec FILE [TARGET]` | backlog タスク ID を `backlog next --claim` で確保し(次の pending が ID と違えば `backlog unclaim` して拒否)、`fde begin --spec` と同じ登録をし、リンク(task id・hashkey・session id)を state dir の `intake.json` に記録する。登録済み target・リンク済み target への `fde begin` は拒否(`fde forget` が先) | 0 確保・登録 / 1 拒否(pending でない・他者が確保・登録済み・begin 拒否。claim は解放される)/ 2 判定不能(backlog が無い・異常終了・出力が読めない) |
-| `fde intake done [TARGET]` | `fde report` が 0 のときだけ、現 epoch の RED 記録の cmd と HEAD で `backlog done ID --test CMD --red-rev REV` を実行する | 0 完了 / 1 拒否(リンク無し・report が 0 でない。backlog は触らない)/ 2 判定不能(`backlog done` 失敗・backlog が無い・RED 記録が読めない) |
+| `fde intake --task ID --spec FILE [TARGET]` | backlog タスク ID を `backlog next --claim --id ID` で確保し(指定 ID だけを claim。claim できなければ backlog が exit 1 で何も確保しない)、`fde begin --spec` と同じ登録をし、リンク(task id・hashkey・session id)を state dir の `intake.json` に記録する。登録済み target への `fde intake` は拒否。リンク済み target への `fde begin` は拒否(`fde forget` が先)だが、intake した本人のセッションが未批准かつ evidence の records 0 件の間だけ spec を差し替えられる(intake.json・owner は不変)。linked worktree を持つ repo の primary 作業ツリーは `fde begin` / `fde intake` とも exit 1 で拒否(判定不能は exit 2) | 0 確保・登録 / 1 拒否(pending でない・他者が確保・登録済み・begin 拒否。claim は解放される)/ 2 判定不能(backlog が無い・異常終了・出力が読めない) |
+| `fde intake done [TARGET]` | `fde report` が 0 のときだけ、現 epoch の RED 記録の cmd と HEAD で `backlog done ID --test CMD --red-rev REV` を実行する。**その後**、claim した課題の tags に応じて書き戻す: `hyp:<ID>` ごとに `hypothesis await-measurement <ID> --run <spec id>`、`compass` なら `compass suggest-verdict` の `suggested` で `compass outcome`（fde-t9）。書き込み先が判定できない（tags 不明・`hyp:` の ID が空・実行ファイルや charter が無い）ときは `backlog done` を呼ばず exit 2 | 0 完了 / 1 拒否(リンク無し・report が 0 でない。backlog は触らない)/ 2 判定不能(書き戻しの失敗〈`backlog done` は済み。手で実行するコマンドを stderr に出す〉・`backlog done` 失敗・backlog が無い・RED 記録が読めない) |
 | `fde ratify [TARGET] [--spec FILE]` | 登録 spec の批准を記録(内容の SHA-256 を fingerprint とし、target の HEAD コミットと dirty かどうかも記録する) | 0 記録 / 1 拒否(未登録、または FILE が登録 spec でない)/ 2 判定不能(HEAD・dirty が判定できない場合を含む。例: コミットが 1 つも無い repo。このとき何も記録しない) |
 | `fde ratify --delegated --verdict FILE [TARGET]` | **委任批准**(下の「委任批准」)。verifier の verdict を根拠に登録 spec の批准を記録し、委任の記録を `ratification.json` に、verdict の複製を `ratify-verdict.json` に残す。`--spec` とは併用できない。`--delegated` の無い `fde ratify` は従来どおり人間専用 | 0 記録 / 1 拒否(設定が delegated-reversible でない・linked worktree でない・blocking な仮定が残る・verdict が不正または未解決・verdict が target の中にある・未登録。**何も書かない**)/ 2 判定不能(`.git` が判定できない等) |
 | `fde status [TARGET]` | 批准状態の照会 | 0 批准済み / 1 未批准(未登録・批准後の spec 変更を含む。TARGET が存在せず、登録済み target の root〈最も近い既存の祖先を正規化して比較するので symlink 経由の綴りも一致。記録された root そのままの綴りも可〉だった場合も 1 で、stderr に `gone` と `fde forget` を出す)/ 2 判定不能(state が読めない・壊れている、存在しない TARGET が登録済み root でもない、批准記録後に spec が読めない・無い) |
+| `fde wait [TARGET] [--timeout SECS]`(fde-t14 R3) | 批准されるまで 2 秒間隔で状態を読むだけでポーリングする(何も書かない。既定 timeout 600 秒)。0 批准済み / 1 timeout で未批准 / 2 判定不能(未登録・state が読めない・不正な `--timeout`)。gate は、コマンド語が PATH 解決の `fde` そのもの、またはインストール済み plugin の bin の絶対パスで、引数が [TARGET] と [--timeout SECS] だけの単独呼び出しを未批准でも allow する(`./fde`・他の絶対パス・環境変数前置・展開・連結・リダイレクトは従来判定) | exit code |
 | `fde forget [TARGET]` | 証跡ゼロ・同一プロジェクト(同じ git repo の worktree。common dir 一致)が確定したときだけ、批准済みでもモデルが `fde forget` / `fde forget <安全な1語>` で自分の登録を消せる(N12 を 2026-12-11 に緩和)。それ以外は人間に Ask(質問文に `[fde-forget <state_key>]`、回答 `削除する`)し、`fde forget --by-ask [TARGET]`(承認が現登録に有効なときだけ消す。無い・無効は exit 1 で何も消さない)で消す。target の state dir `<state_dir>/targets/<state_key>/` を丸ごと消す(登録・批准・証跡)。中身はパースしないので壊れた登録も消せる。target 自体には一切触れない。key は、存在する TARGET(省略時は cwd)なら git top-level。存在する TARGET を git が解決できない(例: `.git` を消して repo でなくなった登録 root)ときは TARGET の正規化パスで引くので、そうなった登録 root も消せ(0)、未登録の非 git ディレクトリは拒否(1、理由に git の失敗を含む)。TARGET 自体を正規化できなければ 2。TARGET 省略(cwd)にはこの代替は無い(2)。存在しない TARGET は最も近い既存の祖先を正規化したパス、次に字句的な絶対パスで引く | 0 削除 / 1 拒否(その key の state dir が無い = 未登録)/ 2 判定不能(解決できない・消せない。消せないときは何も消していない。`targets/` の外へ移した後に削除だけ失敗した場合は、未登録になったが残骸が残っている旨を理由に出す) |
 | `fde gate` | PreToolUse hook の入口(stdin で payload を読む) | 0 allow / 2 deny |
 | `fde stop-gate` | Stop hook の入口(stdin で payload を読む)。この session が owner の登録済み target を `fde report` と同じ関数で判定し、未完了なら `{"decision":"block","reason":...}`(target root・未完了の要件 id・`fde report` を名指し)を stdout に出す。owner の target が無い／全て完了なら stdout は空。判定不能(state・登録・証跡・owner.json が読めない、session_id 欠落、stdin が JSON でない)は `stop_hook_active` が false なら block、true なら `{"systemMessage":理由}` 付きの allow(沈黙しない)。panic は `run_guarded` で fail-closed。未批准で人間のみ批准の target(`ratify = "human"`、または target.toml が読めず human-only 扱い)と、批准済みだが target.toml が読めない target は block せず systemMessage 付き allow(Stage 3 piece 2。委任批准の未批准は従来どおり block)。transcript の最後の user 発話が明示的な停止指示(`stop_intent`)なら block せず systemMessage 付き allow(piece 3。transcript が無い/読めないときは停止意図なし)。**P-driver(Stage 3 piece 4、flow の Stop gate を `src/p_driver/` へ移植。意味は不変)**: 毎回の stop で P-report と並べて評価し、どれかが block なら block(D-1)。この session の driver 登録(backlog driver registry の project バケットのみ。`session-worktrees` バケットは対象外)が生きていて、`backlog next` の pending task か自 run `flow-<SESSION>`(D-5)の claim が残っていれば block(`stop_hook_active` でも block)。`condukt state is-claimed` が他 run の保持と肯定した task は数えない。`condukt circuit check`(compaction 軸なし)が trip なら systemMessage 付き allow。判定不能(backlog/condukt が見つからない・異常終了・出力が解釈不能など)は毎回 `could not determine ... UNCHECKED` の systemMessage 付き allow で、P-report の block を隠さない。`backlog`/`condukt` は `harness_core::plugin_bin::resolve`(plugin cache → PATH)で解決する。P-driver は明示的なユーザー停止でも block する(flow に免除がなかったため)。**P-condukt(Stage 3 piece 5a/5b、autoflow の Stop gate を `src/p_condukt/` へ移植。パス・環境変数名は autoflow のまま: `~/.autoflow/state/<session>.json`・`~/.autoflow/config.toml`・`~/.autoflow/state/log.jsonl`・`AUTOFLOW_DISABLE`・`~/.condukt/state/<project_key>/run-*.json`)**: A1 = project の condukt run に pending(pending/failed/古い running)が残っていれば進捗ベースで block(pending 数が減る限り継続、`stuck_threshold` 回連続で減らなければ可視の escalation。再入でも block)。A2 = `backlog lock status` が他セッションの live driver を肯定したら黙って allow。A4 = driver 稼働状況・condukt run-state・session_id が判定不能なら初回は block(「判定不能」)、連続再入は `systemMessage` 付き allow で `log.jsonl` に `bounded_allow` を記録。A3 = 明示停止なら allow。A8 = config の `enabled=false`/`AUTOFLOW_DISABLE=1` で allow。どれかが block なら block(D-1)で、P-condukt の判定不能・stand-down・無効化は P-report/P-driver の block を隠さない。`backlog` へ問い合わせるのは継続フェーズ(エンゲージ済みで condukt run を判定する局面)のときだけ。**A5 delegation audit(Stage 3 piece 6、`src/p_condukt/delegation_audit.rs`)**: 継続フェーズで live driver の stand-down の後・pending 判定の前に、transcript の実行済み Bash `tool_use` だけを証拠に「`backlog lock acquire` を実行した /flow 駆動 session で、transcript が挙げた run id に terminal な task があるのに `fugu-router record`(`flow-delegation` / `--delegation`)が無い」場合に session 1 回だけ block する(`delegation_audit_warned` を `~/.autoflow/state/<session>.json` に永続化、`stop_hook_active` は見ない)。判定不能(transcript・run-state が読めない等)は autoflow 同様 fail-soft で非発火。P-report/P-driver の block と互いに隠さない。repeat ledger による waiver は移植していない | 常に 0(判定は stdout の JSON。stdout 書き込み失敗のみ 2) |
+| `fde stop-gate`(background_tasks advisory, fde-t14 R1) | Stop payload の `background_tasks` が 1 件以上の配列のとき、この session の既知の未完了 target による block を `{"systemMessage":...}` の advisory に落とす(`decision` なし。target root・「未完了」・件数を含む)。落とすたびに `<state dir>/stop-advisory.jsonl` へ 1 行(session・root・件数・unix 時刻)追記し、追記に失敗したら block のまま。`fde report` が advisory の件数と最終時刻を出す。`background_tasks` が空配列・キー無し・配列でない・壊れている、および判定不能(列挙失敗・session_id 欠落・evidence 判定不能・owner.json 不良)は従来どおり block。P-driver の block は advisory でも優先 | stdout の JSON のみ |
 | `fde prompt-submit` | UserPromptSubmit hook の入口(Stage 3 piece 7、autoflow A6 の移植)。最初の空白区切りトークンが `/flow`・`/flow:<skill>`・`/fde:loop` のプロンプトを、payload の `permission_mode` が厳密に `bypassPermissions` でない限り `{"decision":"block","reason":...}` で止める。payload が JSON オブジェクトでない・`prompt` が文字列でない・上記プロンプトで `permission_mode` が無い／文字列でない、は判定不能(reason に「判定不能」)で block。それ以外のプロンプトは stdout 空で通す。accept した prompt では、直前の `fde pre-compact` が書いたこの session の再開マーカーを一度だけ `hookSpecificOutput.additionalContext` として注入して削除する(block したプロンプトはマーカーを消費しない)。panic は `run_guarded` で fail-closed | 常に 0(stdout 書き込み失敗のみ 2) |
 | `fde pre-compact` | PreCompact hook の入口(Stage 3 piece 7、autoflow A7 の移植)。この session が owner の登録済み target(`owner.json` が session を指す。`fde stop-gate` と同じ事実)がある場合だけ、再開マーカーを fde の state dir 配下の `compact-resume/` に session 単位で書く。owner target が無ければ何も書かない。session_id が無い・state が読めない等の判定不能は `{"systemMessage":...}`(「判定不能」を含む)を出してマーカーを書かない。compact は決してブロックしない。判定を持つ hook ではなく `run_hook` 配下で動くため、内部で panic した場合は握り潰されて exit 0・マーカーもメッセージも残らない(結果は「compact 後に再開メモが注入されない」だけ) | 常に 0 |
 | `fde evidence red\|green\|pass --req ID --cmd CMD [TARGET]` | target root で CMD を書き込み閉じ込め(macOS は `sandbox-exec`、Linux は `bwrap`)下で実行し、終了ステータスで記録可否を決める(閉じ込めの拒否は 2) | 0 記録 / 1 拒否 / 2 判定不能 |
 | `fde evidence green ... --tdd-task TASK` | 任意(red/pass でも受理するが green だけが見る)。CMD が通った後・記録前に target root で `tdd oracle --task TASK` を実行する(tdd は plugin cache→PATH で解決)。exit 0 なら GREEN を `tdd_task` 付きで記録、exit 1 なら exit 1(記録なし)、exit 2・その他非0・signal・tdd 不在は exit 2(記録なし)。CMD 失敗時は tdd を呼ばない。`fde report` は該当行に `tdd: TASK` を出す | 0 / 1 / 2 |
 | `fde evidence red\|green\|pass ... --author ID` | 任意。記録者を行に保存する。GREEN の author が現エポックの同 req・同 CMD の RED の author と同じなら exit 1(記録なし)、空 author は exit 2。author 無しの記録は `fde report` に `author: unknown` と出る | 0 / 1 / 2 |
 | `fde evidence verify [TARGET]` | 全要件が RED→GREEN で検証済みか(PASS のみの要件は完了に数えない) | 0 完了(全要件が RED の後に GREEN)/ 1 欠け(unresolved・unmeasured・PASS のみの要件を stderr に列挙)/ 2 判定不能(未批准・要件ゼロ・ledger 不整合、および下の「HEAD の来歴」規則を満たさない・判定できない場合を含む) |
+| `fde baseline --cmd CMD [TARGET]` | 回帰ベースライン(fde-a3)。批准済み target で、HEAD が ratified HEAD と一致し作業ツリーが clean のときだけ、evidence と同じ実行器(閉じ込め・タイムアウト)で CMD を実行し、出力(stdout と stderr)の libtest 行 `test <name> ... ok` / `... FAILED` を解析して、合格名集合・FAILED 名集合・CMD 終了ステータス・ratified HEAD・spec fingerprint・CMD を state dir の target 配下 `baseline.json` に原子的に保存する。`fde report` はこの記録があると CMD を再実行し(他の evidence 判定が Clean のときだけ。結果は (baseline.json の sha256, HEAD) キーで clean なうちキャッシュし「キャッシュ使用 (HEAD sha)」と表示)、記録時 ok だったテストが今 ok でない(FAILED / 消失)と「回帰ベースライン: 退行」として列挙し Violation にする。記録なしは「未設定」(従来の終了コード)、未完了の要件があると「未実行 (未完了の要件あり)」。再実行不能・タイムアウト・解析不能・同名の ok/FAILED 混在・`test result:` 行の N+M+K 総和と解析行数の不一致・stale(再批准後の古い記録)・壊れた記録・HEAD 移動は判定不能(Undetermined、report exit 2)。CMD はモデルが渡すので偽の合格行は検出しない(自己申告・未強制。report に CMD を逐語で出して事後確認)。未批准 target では拒否され、gate の事前許可リストにも載せない | 0 記録 / 1 拒否(未批准・HEAD が ratified HEAD でない・dirty・空 CMD) / 2 判定不能(何も書かない) |
 | `fde report [TARGET]` | 人間向けの一覧(未批准でも `ratification: UNRATIFIED` を出力。批准時 HEAD と clean/dirty、現在の HEAD、要件ごとの各記録の種類・HEAD・clean/dirty を含む。完了した**委任批准**の target には末尾に `最終確認: 待ち (理由)` または `最終確認: 済`〈S6。「最終確認(S6)」節。終了コードは変えない〉) | 0 完了(批准済みかつ全要件が RED→GREEN)/ 1 未完了(未批准〈未登録・批准後の spec 変更を含む〉、または unresolved・unmeasured・PASS のみの要件がある。理由を stderr に出す)/ 2 判定不能(store・spec・ledger が読めない・壊れている・不整合、要件ゼロ、「HEAD の来歴」規則を満たさない・判定できない、stdout へ書けない) |
 | `fde deliver [TARGET] --out DIR` | 顧客に渡す文書 3 点 `test-spec.md`(テスト仕様書)・`test-report.md`(試験成績書)・`traceability.csv`(トレーサビリティ表)を既存の DIR に書く(A4。仕様: `docs/specs/fde-deliver.toml`)。**`fde report` が 0** で、委任批准の target では **`最終確認: 済`**、現在の epoch の各要件の「RED を記録した CMD ごとの最後の GREEN」が **dirty でなく**、deliver 時点の target 作業ツリーが dirty でない(未追跡ファイルを含む)ときだけ書く。DIR は target と fde の state dir の外(symlink・`..` は解決して判定)。既存の同名ファイルが生成内容と同じならそのまま、違う・symlink・通常ファイル以外なら何も書かない(`--force` は無い)。証跡 ID は `EV-<n>`(ledger の n 番目の記録)・`SPEC-<fingerprint 先頭 12 桁>[-要件ID[-A<n>]]`・40 桁のコミット。コマンドと spec の文は信頼できない入力として、伏せ字(既知の形式のみ・完全ではない)→制御文字の可視化→形式ごとのエスケープを通す。同じ入力からは同じバイト列。成功時の stdout は書いた 3 パス。`--out` は必須 | 0 書いた / 1 拒否(未完了・最終確認待ち・dirty な GREEN・dirty な作業ツリー・DIR が不適切・衝突。stderr は `fde deliver:` + 理由)/ 2 判定不能(ledger・登録・批准記録・spec・accept-answer が読めない、git が dirty を答えられない、`--out` 無し等。同じ接頭辞)。exit 0 以外では何も書かず stdout も空。target と state は書き換えない |
 | `fde run next [TARGET]` | 次の phase を JSON 1 個で出力(R3 / N6)。`{"phase": P, "requirements": [{"id", "phase"}]}`、P は `begin`(未登録)/ `ratify`(未批准、または批准後に spec が変わった)/ `red`(RED が無い。PASS のみを含む)/ `green`(RED のみ)/ `report`(RED→GREEN)。全体の phase は要件の phase のうち最も手前のもの。`report` は `fde evidence verify` が 0 のときだけ。`begin` / `ratify` の `requirements` は空 | 0 phase を判定した / 2 判定不能(ledger 破損・履歴規則・要件ゼロ等。phase は出さない)。読み取り専用で、未批准の間も gate が許可する |
@@ -162,8 +165,19 @@ bwrap・probe の失敗も CMD を実行せず何も記録せず exit 2。**bwra
    最初から通る要件は `fde evidence pass` で適合済みとして記録する。
 4. **fix**: `condukt` / `condukt-loop` に実装を委譲する(テスト agent とは別)。target root に統合後、RED と同じ CMD で
    `fde evidence green`、`tdd green`、`tdd oracle`。
-5. **報告**: `fde evidence verify`(全要件 RED→GREEN のときだけ 0。PASS のみは完了に数えない)と `fde report`(批准済みかつ全要件 RED→GREEN のときだけ 0)の
+5. **報告**: `fde evidence verify`(全要件 RED→GREEN(回帰ガードは PASS でも可) のときだけ 0。PASS のみは完了に数えない)と `fde report`(批准済みかつ全要件 RED→GREEN(回帰ガードは PASS でも可) のときだけ 0)の
    終了コード、`fde report` の unresolved(RED のみで GREEN 無し)と unmeasured(証跡なし)、やっていないことを逐語で報告する。
+
+### 停滞の検出(`fde run stall`、fde-t8)
+
+`fde run stall [TARGET]` は、無人実行を見張る側が「止まっている target」を見つけるための読み取り専用のコマンド（検出と表示だけ。自動の再開と予算の上限は入れていない）。
+未完了の target が停滞しているかを JSON `{"stalled", "reasons", "last_progress_at", "idle_limit_secs"}` で出し、終了コードは 0 = 停滞なし（完了済みも 0）/ 1 = 停滞あり / 2 = 判定不能。
+停滞の種類は 2 つ。`idle` は、最後の進捗（登録時刻 `registered_at` と、現 epoch の evidence の RED・GREEN・PASS の `recorded_at` の最大値。取り込み記録と `recorded_at` の無い記録は数えない）から idle 上限を超えた状態。
+`repeated_failure` は、`fde run classify` の連続失敗の記録が現 epoch のもので、回数が shrink の閾値に達した状態（記録は直近の 1 要件だけ）。
+idle 上限は既定 3600 秒で、人間が target.toml の `[stall] idle_secs = N`（300〜86400 の整数）で変える。範囲外・整数でない・表でない値は判定不能（exit 2）で、既定値には倒さない。
+未登録・台帳や streak 記録が壊れている・現在時刻が取れない・最後の進捗が未来・批准済みなのに epoch が決まらない、は判定不能であり、「停滞なし」に倒すことはない。
+`fde report` は未完了の target に `停滞:` で始まる行（idle は経過分数、repeated_failure は要件と回数、判定不能は `停滞: 判定不能` と理由）を出し、`fde stop-gate` の block 理由にも同じ行を含める。終了コードは変わらない。
+テスト専用の cargo feature `test-clock` のビルドでだけ、環境変数 `FDE_TEST_NOW`（unix 秒）が現在時刻を差し替える。既定のビルドはこの変数を読まない。
 
 ### run driver(`fde run next` / `fde run classify`、R3 / N6)
 
@@ -173,6 +187,7 @@ fde は agent を起動しない(仮定 A5)。phase / class / action を出す�
 |---|---|---|
 | `retry` | env | `fde: env-not-ready:` — 環境を直して同じ `fde evidence` を再試行 |
 | `add-assumption` | spec | `fde: spec-signal:`(spec パース不能・`--req` が spec 外・批准後の spec 変更)— spec に仮定を追加して人間に再批准を求める |
+| `run-elsewhere` | env-mismatch | `fde: env-mismatch:`(要件が `platforms` で宣言した OS に今の OS が無い。CMD は実行されず何も記録されない)— 宣言した OS の環境で同じ `fde evidence` を実行する |
 | `send-back-to-condukt` | impl | CMD 出力にコンパイルエラー / assertion 失敗 — condukt に差し戻して実装を直す |
 | `file-backlog` | harness | `fde: harness:`(bwrap / sandbox-exec の preflight 失敗・private TMPDIR の作成失敗)— `revise_target` を添えて backlog に起票 |
 | `shrink` | 任意 | 同じシグネチャが 3 回連続 — 問題を小さくする(要件・CMD を分割する) |
@@ -182,6 +197,69 @@ fde は agent を起動しない(仮定 A5)。phase / class / action を出す�
 終了コードが期待と食い違ったとき(RED が 0、GREEN / PASS が非 0)は CMD の stdout と stderr の末尾(最大 16KB)を
 `fde: cmd-output-begin` / `fde: cmd-output-end` で囲み、全行を `fde: | ` 前置きで stderr に転送する。CMD が
 `fde: harness: x` のような行を出しても `fde: | fde: harness: x` になるので、fde 自身の信号と区別される。
+
+#### 回帰ガード `kind = "guard"`(fde-t15)
+
+要件は任意キー `kind = "guard"` を持てる。有効値は文字列 `"guard"` だけで、キーが無い要件は通常の要件(`fde begin` / `fde intake` は `guard` 以外の値・文字列でない値を exit 2 で拒否し、何も登録しない。批准済み spec に不正な値があれば `report` / `evidence verify` / `evidence pass` も exit 2)。
+`kind = "guard"` の要件は、現 epoch で数えられる PASS が 1 件以上あれば完了(RED→GREEN でも完了)。通常の要件は従来どおり RED→GREEN が要り、PASS のみは未完了のまま。guard 要件に RED を記録したあとは通常の RED→GREEN 規則で判定する(GREEN が無ければ unresolved)。`platforms` を宣言した guard の PASS は os 不明の記録を数えない。
+`fde report` は guard 要件の行に `回帰ガード（PASS で完了）` と出し、`fde deliver` の test-report.md は guard を `回帰ガード` として挙げ、traceability.csv の末尾に `kind` 列(guard は `guard`、通常は空)を足し、完了レビュー entry にも guard の id を載せる。PASS のみで完了した guard の最後の PASS が dirty な作業ツリーで取られていれば `fde deliver` は exit 1。
+
+guard にするのは、既に満たされている性質を回帰から守る要件だけ。新しい振る舞いを足す要件は通常の要件にして RED→GREEN を取る(失敗を先に確かめていない PASS は、新しい振る舞いが入ったことの証拠にならない)。
+
+#### 起動して確かめる要件 `kind = "smoke"`(fde-t11)
+
+要件は `kind = "smoke"` を持てる(`kind = "guard"` と並ぶ。それ以外の値は従来どおり判定不能で、`fde begin` / `fde intake` は exit 2)。smoke 要件の CMD は、サーバなどを裏で起動し、待ち、`curl` で確かめる 1 本のシェルコマンドで、**後片付けは fde がする**。完了は通常の要件と同じく RED→GREEN(PASS だけでは完了しない)。
+
+```toml
+[[requirement]]
+id = "R2"
+statement = "サーバが起動し /health が 200 を返す"
+kind = "smoke"
+timeout_secs = 60   # 任意。整数 1〜3600。無ければ 120
+```
+
+CMD の例: `./server & for i in $(seq 1 30); do curl -fsS localhost:8080/health && exit 0; sleep 1; done; exit 1`。
+
+smoke 要件の CMD だけが次の枠で走る(smoke でない要件の扱いは変わらない)。
+- 新しいプロセスグループで走り、Linux は加えて新しい PID 名前空間(bwrap の `--unshare-pid`)で走る。名前空間の最初のプロセスが終わると全プロセスが終わるので、`setsid` や二重 fork で抜けたプロセスも残らない。**macOS(sandbox-exec)ではプロセスグループまでで、`setsid` で抜けたプロセスは止められず検知もできない(既知の限界)。** docker など外のデーモンに起動を頼んだものは、どちらの OS でも止まらない。
+- `timeout_secs`(既定 120 秒)が上限。CMD の開始から後片付けの終わりまでを単調時計で測り、超えたらグループ全体を止めて exit 2(判定不能、記録しない)。`timeout_secs` が範囲外・整数でない・smoke でない要件に書かれていると `fde begin` が exit 2。
+- 直接の子(CMD のシェル)が終わったら、終了ステータスを確定してから、出力を読み切る前に残りを止める(SIGTERM、2 秒後に SIGKILL)。裏のプロセスが stdout を握っていても待たされない。止めたあとグループ(`kill(-pgid, 0)` が ESRCH)が空にならなければ exit 2 で記録しない。
+- **GREEN は CMD が 0 で終わったことだけを示す。** 本当に起動したかは CMD の書き方に依る(fde は検査しない)。
+
+アプリを作る課題(spec の `type: existing|new|legacy|web`)は、現 epoch で GREEN を持つ smoke 要件が 1 つ以上なければ `fde report` と `fde evidence verify` が完了にしない(exit 1。`fde run stall` は `smoke_missing` の停滞として示す)。`type: harness` と、type の無い spec は要求しない(type が無いときは `fde report` と完了レビュー entry に `起動確認: 課題の種類が無いので smoke を要求していない` と出す)。人間は target.toml の `[smoke] required = false` で外せる(モデルは target.toml を書けない。外すと report に `起動確認: 人間が外した (target.toml)`)。`[smoke]` の値が bool でない・未知のキーは判定不能(exit 2)。`fde report` は smoke 要件の行に `[smoke]` と印を付ける。
+
+#### `platforms` と `not runnable here (environment)`(fde-t21 R1)
+
+要件は任意キー `platforms = ["linux" | "macos", ...]` を持てる(空配列・未知の値・配列でない値は `fde begin` が exit 2 で拒否。
+`begin` と `evidence` / `report` / `verify` は同じ読み取り関数を使う)。宣言した OS に今の OS が無いとき、
+`fde evidence red|green|pass` はその要件の CMD を実行せず、何も記録せず、exit 2 で stderr の先頭に `fde: env-mismatch:` を出す
+(`fde run classify` は class `env-mismatch` / action `run-elsewhere`)。`fde report`(stdout)と `fde evidence verify`(stderr)は、
+RED→GREEN が揃っておらず今の OS で実行できない要件を `unmeasured` ではなく `not runnable here (environment)` の節に要件 ID と宣言 OS つきで挙げ、
+完了には数えない(PASS のみの要件は従来どおり PASS のみ)。今の OS が linux / macos 以外・判定不能なら、`platforms` を持つ要件はすべて実行不能として扱う。
+別 OS で取った記録は下の「別マシンの記録の合算」で取り込める(取り込まない限り not runnable のまま完了にならない)。
+
+#### 別マシンの記録の合算(`fde evidence export` / `fde evidence import`、fde-t22)
+
+`evidence.json` は schema 4 で、各記録は記録したマシンの OS(`os`、`std::env::consts::OS`)と記録時刻(`recorded_at`、unix 秒)を持つ。
+schema 3 以前の記録は os 不明として読み、`fde report` の記録行に `os: unknown` と出す(読み込み時に補わない)。
+`platforms` を宣言した要件では、os 不明の記録を完了に数えない。os / recorded_at / imported_from が schema 3 以前の ledger にあれば corrupt(exit 2)。
+
+手順: 別 OS のマシンで記録 → `fde evidence export --out FILE [TARGET]` → ファイルを手元へ運ぶ → 手元で
+`fde evidence import --file FILE [TARGET]`。運ぶ手段(コピー・共有ストレージなど)は fde の範囲外で、fde はファイルの内容だけを検査する。
+export は批准済み target の現在の epoch の記録(前の epoch から引き継いだ RED は除く)を、書き出し元の os・ホスト名・fde の版・
+spec fingerprint とともに JSON 1 ファイルへ書く。FILE は新規ファイル(`O_CREAT|O_EXCL`)で、target の中・state dir の中・既存・親なしは exit 1。
+`cmd` は秘密らしい引数だけ `[REDACTED]` に置換し(パスは置換しない)、置換した記録は `cmd_redacted: true`。
+
+import は全記録が検査を通ったときだけ全件を追記する(全件か無しか。排他ロックと原子的な書き換え)。取り込めるのは、
+要件が `platforms` を宣言し、そこに今の OS が含まれない、つまり手元で実行できない要件の記録だけで、記録の os はその platforms に含まれ、今の OS と異なり、unknown でない必要がある。
+spec fingerprint の一致、HEAD が批准時 HEAD 以降かつ現在の HEAD 以前であること、kind と exit_code の整合、author の存在と
+GREEN/RED の分離、`cmd_redacted` でないこと、取り込み後の台帳が評価できることも検査する(重複は書き出し元ホスト名を含む鍵で除く)。
+取り込んだ記録は `imported_from`(os・ホスト名・fde の版・書き出し元の ratified_head・ファイルの sha256)を持ち、ローカルの記録と同じ規則で完了判定に数える。
+
+取り込んだ記録は自己申告である。fde は書き出し元での実行を確かめない(ファイルは偽造できる)ので、偽造の余地を「他の方法では取れない記録」に狭めたうえで、
+`fde report` に「取り込んだ記録: N 件(自己申告。…)」と依存して完了した要件を、完了レビュー entry に件数・要件・書き出し元の os とホスト名を載せ、人間が事後にレビューする。
+`fde deliver` の文書には「取り込み(OS: …)」とだけ書き、ホスト名は書かない。取り込んだ記録は証跡として数えるので、本人の `fde forget` はできない。
+`fde gate` は単独の `fde evidence import` / `fde evidence export --out`(target と state dir の外)だけを許可し、連結・リダイレクトなどを含む呼び出しは拒否する。
 
 #### `parallel`(並列に回せる要件)
 
@@ -246,7 +324,7 @@ phase そのものが判定できないとき(例: ledger が読めない)は ex
 - **例外(委任)**: ちょうど `fde ratify --delegated --verdict PATH`(4 語 + パス 1 語、安全文字のみ)は、その target の設定が
   `delegated-reversible` のときだけ許可される。連結・リダイレクト・置換・`--spec` 併用・`--delegated` 無し・`--verdict` 無しは deny。
   許可は条件の免除ではない(コマンド自身が全条件を再検査する)。
-- **`fde forget` は、同一プロジェクトで「証跡ゼロ」か「`fde deliver` が納品文書を書き、完了レビューの entry が記録済み」のときだけ、モデルが単独で実行してよい**(2026-12-11 緩和、2026-12-12 拡張。批准済みでも可)。登録が (2) 証跡ゼロ(ledger の records と env-runs.json の runs が空/無し)、または `fde deliver` が納品文書を書き完了レビューの entry が記録済み(委任批准・全要件 RED→GREEN。人間の `同意する` は要らない)で、かつ (3) 同一プロジェクト(呼び出し cwd が `fde begin` 時に記録した git top-level `registered_from` の下、またはそれと同じ git repo の任意の worktree〈main checkout・兄弟 worktree を含む。git の common dir が一致すること。git が答えられなければ別プロジェクト〉、または target 内)の条件が確定したときだけ、`fde forget` / `fde forget <安全な1語>`(連結・リダイレクト・置換・引用符・追加引数なし)を本人が実行できる。読めない・判定不能は拒否(`registered_from` 欠落は、証跡ゼロでは拒否、納品後(`fde deliver` とレビュー entry)では呼び出し cwd が target の root 内のときだけ許し、root の外からは拒否)。さらに未批准・証跡ゼロのまま 24 時間(`registered_at` から)を超えた登録は **失効**し、gate は守らず `fde status` は exit 1 で `失効` と出す(批准済み・証跡ありは失効しない。`registered_at` が欠落・型違い・未来なら失効させない)。例外以外は、登録 target が 1 つでもある間(消えた target を含む)、
+- **`fde forget` は、同一プロジェクトで「証跡ゼロ」か「`fde deliver` が納品文書を書き、完了レビューの entry が記録済み」のときだけ、モデルが単独で実行してよい**(2026-12-11 緩和、2026-12-12 拡張。批准済みでも可)。登録が (2) 証跡ゼロ(ledger の records と env-runs.json の runs が空/無し)、または `fde deliver` が納品文書を書き完了レビューの entry が記録済み(委任批准・全要件 RED→GREEN(回帰ガードは PASS でも可)。人間の `同意する` は要らない)で、かつ (3) 同一プロジェクト(呼び出し cwd が `fde begin` 時に記録した git top-level `registered_from` の下、またはそれと同じ git repo の任意の worktree〈main checkout・兄弟 worktree を含む。git の common dir が一致すること。git が答えられなければ別プロジェクト〉、または target 内)の条件が確定したときだけ、`fde forget` / `fde forget <安全な1語>`(連結・リダイレクト・置換・引用符・追加引数なし)を本人が実行できる。読めない・判定不能は拒否(`registered_from` 欠落は、証跡ゼロでは拒否、納品後(`fde deliver` とレビュー entry)では呼び出し cwd が target の root 内のときだけ許し、root の外からは拒否)。さらに未批准・証跡ゼロのまま 24 時間(`registered_at` から)を超えた登録は **失効**し、gate は守らず `fde status` は exit 1 で `失効` と出す(批准済み・証跡ありは失効しない。`registered_at` が欠落・型違い・未来なら失効させない)。例外以外は、登録 target が 1 つでもある間(消えた target を含む)、
   コマンドが `fde forget` を呼ぶ Bash は、どこで実行しても何を指しても deny する。判定は文字列ベースで保守的:
   空白(改行・タブを含む)と `;&|()<>` で語に分け、引用符とバックスラッシュを取り除いたうえで、`fde` または
   `/fde` で終わる語の直後の語が `forget` なら forget の呼び出しとして判定する(離れて現れるだけの grep の検索語などは対象外。引用符内に `fde forget` と並んで含まれるだけなら判定する)。
@@ -294,7 +372,7 @@ ratify = "delegated-reversible"   # モデルが fde ratify --delegated を実�
 
 ### 最終確認(S6)
 
-委任批准の target は、`fde report` が exit 0(批准済みかつ全要件 RED→GREEN)でも、人間が答えるまで report に
+委任批准の target は、`fde report` が exit 0(批准済みかつ全要件 RED→GREEN(回帰ガードは PASS でも可))でも、人間が答えるまで report に
 `最終確認: 待ち (理由...)` の行が出る(`済` は report が終わったときだけ。再批准で同意が無効になった未完了の report も `待ち` を出す。人間が批准した target には出ない)。
 エージェントは AskUserQuestion で、質問文に `[fde-accept:<state_key>:<spec の sha256>]` を含め、承認の選択肢をちょうど `同意する` にして聞く。
 `fde ask-record`(PostToolUse hook)が批准の承認と同じ検査(AskUserQuestion のみ・モデルが事前記入した answers は不可・
@@ -329,15 +407,36 @@ main への push の判断も AI に委任される。ただし push は元に�
   `decision` が `push` でない・`author` と `verifier` が同じ・未解決の finding がある・引数との不一致は exit 1(何も書かない)。読めない verdict や git が答えられないときは exit 2。
   `--delegated` なしの `fde push-grant` は exit 1。
 - fde 自身が git の事実を確認する: `ref` は `refs/heads/main`、sha は `git rev-parse refs/heads/main` と一致し全ゼロでない(委任での削除は無い)、remote-tracking ref からの fast-forward。
-- **人間は `<pw_dir>/.fde/push.toml` を一度だけ作り、`remotes = ["<repo url>", ...]` を書く**(URL は完全一致。prefix・host・正規化なし)。
-  push.toml が無い・`remotes` が無い・空のとき、委任 push は拒否される。`push = "human"` を書くと委任 push は常に exit 1(人間専用)。
-  キーが無ければ委任。読めない・未知の値は人間(制限側)。モデルは push.toml も `<pw_dir>/.fde/push-grants` も書けない(gate)。
+- **push してよい remote は `<pw_dir>/.fde/push.toml` の `remotes = ["<repo url>", ...]` に書く**(URL は完全一致。prefix・host・正規化なし)。
+  `push.toml` は gate の対象外で、**モデルが書ける**(2026-12-14 ユーザー裁定。モデルが remote を増やせることは承知のうえ)。
+  push.toml が無い・`remotes` が無い・空のとき、委任 push は拒否される。`push.toml` に `push = "human"` と書いても委任 push は exit 1(人間専用)。
+  キーが無ければ委任。読めない・未知の値は人間(制限側)。`push.toml` は通常ファイルで 64 KiB 以下でなければならず、
+  symlink・FIFO などの非通常ファイル・64 KiB 超は判定不能として拒否される。
+- **人間が確実に止めたいときは `<pw_dir>/.fde/push-human.toml` に `push = "human"` と書く**(人間が自分で作る。
+  例: `printf 'push = "human"\n' > ~/.fde/push-human.toml`)。このファイルはモデルが書けない(gate が拒否する)ので、
+  `push.toml` がどう書かれていても委任 push-grant は exit 1 になる。無ければ上書きなし。読めない・壊れている・通常ファイルでない・
+  64 KiB 超は判定不能として拒否される。gate が保護するのは `<pw_dir>/.fde/push-grants` と `push-human.toml`(と state dir)で、
+  `push.toml` だけが例外としてモデルに書ける。`push.toml` が保護領域への symlink・hardlink になっている書き込みは拒否される。
 - grant を書く前に `overwatch record-finding` で review entry(source `fde-push`、verdict `unverified`)を記録する。`recorded == true` でなければ exit 2 で grant は書かれない。
 - 検証者の別個性は **self-declared** で、fde は強制も観測もできない(verdict の形だけを見る)。review entry にもこの一文が載る。
 - 委任 grant が定常的に出ると、60 minutes の A20 の窓が widen する(`docs/specs/push-grant.md`)。
 - 人間の意見は `interventions record --kind O --note X [--ref ID]` で残す(O レコードを後続の判断に結ぶ配線は未実装)。
 
 人間の AskUserQuestion による push の経路(`push を許可する`)は変わらず使える。delete・production・payment・external send・顧客への提出は、今までどおり人間に聞く。
+
+## gate と納品まわりの追加挙動(fde-t16)
+
+gate(PreToolUse)の通す範囲が 2 つ増えた。1 つめは、版や使い方を見るだけの `fde --version` / `-V` / `--help` / `-h` / `help` である。引数がその 1 語だけで、呼び出し名が PATH の `fde` か plugin bin の絶対パスのときに限り、未批准 target が登録されていても通る。`fde help ratify` のような追加の語、`;` での連結、リダイレクト、置換、`FOO=1` の前置は、これまでどおり拒否のまま。
+
+2 つめは、未批准 target の中にいる cwd から外へ出る `cd` である。`cd /tmp` のように絶対パス 1 つだけを渡し、オプション・引用符・`.` / `..` の要素を含まず、パスが実在するディレクトリで、実体(symlink を解決した後)が登録済みのどの target・state dir・push-grants の下でもないときに通る。target を 2 つ登録していれば、片方の中から他方の中への `cd` は拒否される。Claude Code の EnterWorktree はセッション全体を別 worktree に隔離する操作であり、未批准 target から抜ける手段としては使えない。抜けるときは `cd` を使う。
+
+`fde deliver --out DIR` は、DIR が存在せず親だけがあるとき、DIR を 1 階層作る。作るのは「場所の検査(target と state dir の外か)」と文書の生成が済んだ後で、書き込みの直前。親も無い場合は何も作らず exit 1 を返し、stderr に `mkdir -p <DIR>` の形で作り方を出す。DIR を作った後に書き込みが失敗した場合と衝突した場合は、書いたファイルと自分が作った空の DIR を消す。作ろうとした瞬間に DIR が現れていた(競合・dangling symlink)場合は exit 1 で、その DIR は消さない。
+
+`fde evidence pass` と `red` に `--tdd-task` を付けた呼び出し(値が空文字でも)は、CMD を走らせる前に exit 1 で拒否し、台帳に何も足さない。tdd の oracle の確認対象は green の記録だけなので、`--tdd-task` を受け付けるのは `fde evidence green` に限る。
+
+記録ファイル(evidence の台帳・registration・ratification・ask の承認・env の実行記録・owner)の schema が、この fde の読める最大値を超えているとき、エラー文に「この fde(版 X)は記録より古い」ことと、rollout の直後なら `/reload-plugins` を実行することが加わる。結果は従来どおり判定不能(exit 2 / deny / block)で、旧い schema・壊れた記録・空の owner には加わらない。
+
+後始末の順序は、まず deliver で納品文書を出し、次に forget で登録を消し、最後に worktree を削除する。worktree を先に消すと登録 root が gone 扱いになり、forget に人間への Ask が要る。
 
 ## 版ずれの検出(`fde skew`、N11)
 
@@ -382,6 +481,14 @@ allow_delegated   = true            # 人間の許可(下記)
 
 - `extra_write_paths`: Linux は bwrap の書き込み許可に、macOS は sandbox-exec profile に足す(**macOS 側はコンパイルのみで Linux では未検証。Mac のテスト対象**)。
   相対パスは exit 2。存在しないパスは黙って除外。正規化後に state dir・その祖先・その配下・それを指す symlink になるものは exit 2。いずれの違反も CMD を実行せず何も記録しない。
+- **sandbox プロファイル**(`[sandbox] profiles = ["node", "python", "java"]`、fde-t10): evidence の CMD の書き込み許可に言語ごとのキャッシュを足す。
+  使うプロファイルは**批准時に記録した sha のツリー**の root 直下のマーカーで決まる(作業ツリーや現在の HEAD は見ない。CMD が自分でマーカーを作る・commit して次の許可を広げることはできない)。
+  node = `package.json`(`$npm_config_cache` か `~/.npm`、`$YARN_CACHE_FOLDER` か `~/.cache/yarn`、`~/.cache/pnpm`、`~/.local/share/pnpm/store`)、
+  python = `pyproject.toml`・`requirements.txt`・`setup.py`・`setup.cfg`・`Pipfile`(`$PIP_CACHE_DIR` か `~/.cache/pip`、`$UV_CACHE_DIR` か `~/.cache/uv`、`~/.cache/pypoetry`)、
+  java = `pom.xml`・`build.gradle(.kts)`・`settings.gradle(.kts)`(`~/.m2/repository`、`$GRADLE_USER_HOME` か `~/.gradle` の `caches` と `wrapper` だけ。`settings.xml`・`init.d`・`gradle.properties` には書けない)。
+  `profiles` を書くとマーカー検出の代わりにそのリストを使い、`[]` で無効。未知の名前・配列でない値は exit 2。使ったプロファイルは CMD 実行前に stderr へ `fde: sandbox profiles: ...` と出す(台帳には残さない)。
+  基準の HOME は環境変数ではなく**アカウントのホーム**(getpwuid)。sudo やコンテナで env の HOME が違うとツールが別の場所に書いて拒否されうるので、そのときは上の `extra_write_paths` で足す。
+  既定の場所が無ければ fde が CMD の前に作る。env で指定された場所は作らず(無ければ許可から外す)、固定の許可リスト(上のキャッシュ場所)の外・state dir・push-grants・`~/.fde` に触れる場所・symlink で外へ出る場所は exit 2(CMD は実行されず何も記録されない)。
 - `outside_commands` と既定語で **CMD テキスト**の語を検出し、記録に `confinement = "outside"`(検出)か `"undetected"`(未検出)を残す。
   `undetected` は「閉じ込めの内側」とは断言しない。**検出は CMD テキストの語による。間接的な呼び出し(docker を呼ぶスクリプト等)は検出しない。**
   語は英数字・`_`・`-`・`.` の連なりで比較する(`false # docker` も検出、`mydocker` は不検出)。
@@ -456,7 +563,7 @@ state dir は環境変数 `FDE_STATE_DIR`(設定済みかつ空でない場合)�
 - **gate の Bash 判定は語の解決まで**(上記 gate 節)。シェルの完全な構文解析はしない。次は**検出しない(未対応)**:
   alias・シェル関数・`PATH` 解決による別バイナリの実行。コマンド内のディレクトリ移動(`cd x && ...`。相対語は
   すべて payload の cwd に対して解決する)。プログラムが実行時に組み立てるパス(パスを計算するスクリプトなど)。
-  here-doc の本文はコマンドの他の部分と同じく語として切り出される(本文中の `$` などで deny になりうる)。
+  引用符付き here-doc(`<<'X'` `<<"X"` `<<-'X'` `<<-"X"`)の本文は語として解決しない(fde-t14 R2。`<<-` は終端行の先頭タブを無視。終端行が無い場合は本文を外さない)。引用符無し here-doc の本文はコマンドの他の部分と同じく語として切り出される(本文中の `$` などで deny になりうる)。
   また保護対象または消えた target がある間は `$`・バッククォート・安全でないグロブ・`{`・`~user` を含む Bash は無関係な
   作業でも deny される(判定不能は制限側)。安全な相対グロブ(2026-12-07 ユーザー裁定)は gate が cwd で自分で展開し、
   マッチした全パスを canonicalize する。target に届くもの(symlink 経由を含む)が1つでもあれば deny、マッチ0件は

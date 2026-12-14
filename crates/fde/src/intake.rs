@@ -1,9 +1,10 @@
 //! `fde intake --task <ID> --spec <SPEC> [TARGET]` and `fde intake done
 //! [TARGET]` (docs/DESIGN-fde-stage3-flow-integration.md pieces 8 and 9).
 //!
-//! `intake` claims the backlog task for this session (`backlog next --claim`;
-//! the CLI has no claim-by-id, so a claim of a different task is released
-//! again and refused), registers the target exactly like `fde begin --spec`
+//! `intake` claims exactly the named backlog task for this session
+//! (`backlog next --claim --id <ID>`; fde-t17 R3: a task that cannot be claimed
+//! makes backlog exit 1 and nothing is claimed; a bare `next --claim`, which
+//! hands out the queue head, is never run), registers the target exactly like `fde begin --spec`
 //! ([`crate::ratify::begin`]), and records the link in the target's state dir
 //! (`intake.json`: task id, hashkey, session id, the directory `backlog` ran in).
 //!
@@ -22,6 +23,8 @@ use harness_core::verdict::{Determination, Verdict};
 
 use crate::target::ResolvedTarget;
 use crate::{owner, ratify, state};
+
+mod writeback;
 
 /// The link file in the target's state dir.
 pub const LINK_FILE: &str = "intake.json";
@@ -71,7 +74,7 @@ fn read_tags(json: &serde_json::Value) -> Result<Vec<String>, String> {
 
 /// The spec types `fde intake` accepts (design stage 4, D-7: recorded, not yet
 /// acted on; the list is not frozen).
-const SPEC_TYPES: [&str; 5] = ["existing", "new", "legacy", "web", "harness"];
+pub(crate) const SPEC_TYPES: [&str; 5] = ["existing", "new", "legacy", "web", "harness"];
 
 /// Stage-4 piece 8: exactly one `[[assumption]]` whose statement starts with
 /// `type:` must name a known type; `legacy` must be `blocking = true`.
@@ -130,24 +133,21 @@ enum Ran {
     Ok(String),
     /// Could not be run, or did not exit 0 (reason).
     Failed(String),
+    /// Ran and exited exactly 1 (backlog's "refused" exit; reason). Callers
+    /// that do not distinguish it treat it like [`Ran::Failed`].
+    Exit1(String),
 }
 
 fn run_backlog(dir: &Path, args: &[&str]) -> Ran {
-    run_tool("backlog", dir, args)
-}
-
-/// Run a sibling harness binary (`backlog` / `hypothesis` / `compass`), judged
-/// by exit status first; its stderr is carried verbatim into the failure.
-fn run_tool(name: &str, dir: &Path, args: &[&str]) -> Ran {
-    let exe = match harness_core::plugin_bin::resolve(name) {
+    let exe = match harness_core::plugin_bin::resolve("backlog") {
         Determination::Known(Some(p)) => p,
         Determination::Known(None) => {
-            return Ran::Failed(format!(
-                "{name} not found (not in the plugin cache and not on $PATH)"
-            ))
+            return Ran::Failed(
+                "backlog not found (not in the plugin cache and not on $PATH)".to_owned(),
+            )
         }
         Determination::Undetermined(why) => {
-            return Ran::Failed(format!("cannot locate {name}: {}", why.as_str()))
+            return Ran::Failed(format!("cannot locate backlog: {}", why.as_str()))
         }
     };
     let out = match Command::new(&exe).args(args).current_dir(dir).output() {
@@ -155,18 +155,23 @@ fn run_tool(name: &str, dir: &Path, args: &[&str]) -> Ran {
         Err(e) => return Ran::Failed(format!("cannot run {}: {e}", exe.display())),
     };
     if !out.status.success() {
-        return Ran::Failed(format!(
-            "`{name} {}` exited {}: {}",
+        let why = format!(
+            "`backlog {}` exited {}: {}",
             args.join(" "),
             out.status
                 .code()
                 .map_or_else(|| "by signal".to_owned(), |c| c.to_string()),
             String::from_utf8_lossy(&out.stderr).trim()
-        ));
+        );
+        return if out.status.code() == Some(1) {
+            Ran::Exit1(why)
+        } else {
+            Ran::Failed(why)
+        };
     }
     match String::from_utf8(out.stdout) {
         Ok(s) => Ran::Ok(s),
-        Err(_) => Ran::Failed(format!("`{name} {}` printed non-UTF-8", args.join(" "))),
+        Err(_) => Ran::Failed(format!("`backlog {}` printed non-UTF-8", args.join(" "))),
     }
 }
 
@@ -178,12 +183,18 @@ fn say(msg: impl std::fmt::Display) {
 fn unclaim(dir: &Path, id: &str) -> Result<(), String> {
     match run_backlog(dir, &["unclaim", id]) {
         Ran::Ok(_) => Ok(()),
-        Ran::Failed(why) => Err(why),
+        Ran::Failed(why) | Ran::Exit1(why) => Err(why),
     }
 }
 
 /// `fde intake`. Exit codes: 0 ok, 1 refused, 2 undetermined.
 pub fn run(task: &str, spec: &Path, target: &ResolvedTarget, state_dir: &Path) -> i32 {
+    // fde-t17 R1: a primary work tree shared with linked worktrees is never a
+    // target; refused before anything is claimed or registered.
+    if let Some((code, msg)) = crate::delegate::shared_primary_refusal(&target.root) {
+        say(format!("fde intake: {msg}"));
+        return code;
+    }
     let Some(session) = owner::session_id() else {
         say("fde intake: the calling session id (CLAUDE_CODE_SESSION_ID) is absent or blank; nothing was claimed or registered");
         return 2;
@@ -217,8 +228,14 @@ pub fn run(task: &str, spec: &Path, target: &ResolvedTarget, state_dir: &Path) -
         say(format!("fde intake: refused: {why}; nothing was claimed"));
         return 1;
     }
-    let claimed = match run_backlog(&dir, &["next", "--claim"]) {
+    let claimed = match run_backlog(&dir, &["next", "--claim", "--id", task]) {
         Ran::Ok(s) => s,
+        Ran::Exit1(why) => {
+            say(format!(
+                "fde intake: refused: task {task} could not be claimed (nothing was claimed or registered): {why}"
+            ));
+            return 1;
+        }
         Ran::Failed(why) => {
             say(format!("fde intake: {why}"));
             return 2;
@@ -351,6 +368,22 @@ pub fn done(report_exit: i32, target: &ResolvedTarget, state_dir: &Path) -> i32 
             return 2;
         }
     };
+    // fde-t9: decide and check the write-back targets BEFORE `backlog done`.
+    let plan = match writeback::preflight(
+        &link.tags,
+        &link.tags_undetermined,
+        &link.backlog_dir,
+        target,
+        state_dir,
+    ) {
+        Ok(p) => p,
+        Err(why) => {
+            say(format!(
+                "fde intake done: refused before `backlog done` (it was NOT run): {why}"
+            ));
+            return 2;
+        }
+    };
     match run_backlog(
         &link.backlog_dir,
         &["done", &link.task, "--test", &cmd, "--red-rev", &rev],
@@ -361,128 +394,91 @@ pub fn done(report_exit: i32, target: &ResolvedTarget, state_dir: &Path) -> i32 
                 link.task,
                 out.trim_end()
             ));
-        }
-        Ran::Failed(why) => {
-            say(format!("fde intake done: {why}"));
-            return 2;
-        }
-    }
-    source_sinks(&link, target, state_dir)
-}
-
-/// After `backlog done` succeeded: act on the supply-source tags (stage 4
-/// pieces 4 and 5). Build != validate: a `hyp:<id>` tag only moves the
-/// hypothesis to awaiting-measurement; `compass` records an outcome from fde's
-/// observed facts. Unreadable tags are reported as undetermined (exit 0: the stage-3 tests pin it; no sink runs); any failing sink is exit 2 (the backlog
-/// task is already done and the message says so).
-fn source_sinks(link: &Link, target: &ResolvedTarget, state_dir: &Path) -> i32 {
-    let tags = match &link.tags {
-        Some(t) => t,
-        None => {
-            say(format!(
-                "fde intake done: the task tags are undetermined ({}); no hypothesis/compass sink was run (stage-3 links carry no tags; exit stays 0). Backlog task {} is already done.",
-                link.tags_undetermined.as_deref().unwrap_or("not recorded"),
-                link.task
-            ));
-            return 0;
-        }
-    };
-    for tag in tags {
-        let Some(id) = tag.strip_prefix("hyp:") else {
-            continue;
-        };
-        if id.trim().is_empty() {
-            say(format!(
-                "fde intake done: tag {tag:?} names no hypothesis id; backlog task {} is already done",
-                link.task
-            ));
-            return 2;
-        }
-        match run_tool("hypothesis", &link.backlog_dir, &["await-measurement", id]) {
-            Ran::Ok(out) => say(format!(
-                "fde intake done: hypothesis {id} awaiting-measurement (not validated)\n{}",
-                out.trim_end()
-            )),
-            Ran::Failed(why) => {
-                say(format!(
-                    "fde intake done: {why}\n(backlog task {} was already marked done)",
-                    link.task
-                ));
-                return 2;
+            match plan.apply(&link.backlog_dir) {
+                Ok(()) => 0,
+                Err(report) => {
+                    say(report);
+                    2
+                }
             }
         }
-    }
-    if tags.iter().any(|t| t == "compass") {
-        return compass_outcome(link, target, state_dir);
-    }
-    0
-}
-
-/// `compass suggest-verdict` then `compass outcome` from the GREEN
-/// requirements of the current evidence epoch. The verdict is the compass
-/// suggestion verbatim; an unreadable or unknown one is never guessed.
-fn compass_outcome(link: &Link, target: &ResolvedTarget, state_dir: &Path) -> i32 {
-    let done_note = format!("(backlog task {} was already marked done)", link.task);
-    let greens = match crate::evidence::green_witnesses(target, state_dir) {
-        Determination::Known(g) => g,
-        Determination::Undetermined(why) => {
-            say(format!("fde intake done: {} {done_note}", why.as_str()));
-            return 2;
-        }
-    };
-    let delta = greens.len().to_string();
-    let suggested = match run_tool(
-        "compass",
-        &link.backlog_dir,
-        &[
-            "suggest-verdict",
-            "--tests-delta",
-            &delta,
-            "--regressions",
-            "0",
-        ],
-    ) {
-        Ran::Ok(out) => out,
-        Ran::Failed(why) => {
-            say(format!("fde intake done: {why}\n{done_note}"));
-            return 2;
-        }
-    };
-    let verdict = match serde_json::from_str::<serde_json::Value>(suggested.trim())
-        .ok()
-        .and_then(|v| {
-            v.get("suggested")
-                .and_then(|s| s.as_str().map(str::to_owned))
-        }) {
-        Some(v) if ["forward", "unchanged", "backward"].contains(&v.as_str()) => v,
-        _ => {
-            say(format!(
-                "fde intake done: `compass suggest-verdict` gave no known verdict: {:?}; outcome not recorded {done_note}",
-                suggested.trim()
-            ));
-            return 2;
-        }
-    };
-    let evidence: Vec<String> = greens
-        .iter()
-        .map(|(req, cmd)| format!("{req}: GREEN via `{cmd}`"))
-        .collect();
-    let mut args: Vec<&str> = vec!["outcome", "--verdict", &verdict];
-    for ev in &evidence {
-        args.push("--evidence");
-        args.push(ev);
-    }
-    match run_tool("compass", &link.backlog_dir, &args) {
-        Ran::Ok(out) => {
-            say(format!(
-                "fde intake done: compass outcome {verdict} recorded\n{}",
-                out.trim_end()
-            ));
-            0
-        }
-        Ran::Failed(why) => {
-            say(format!("fde intake done: {why}\n{done_note}"));
+        Ran::Failed(why) | Ran::Exit1(why) => {
+            say(format!("fde intake done: {why}"));
             2
         }
     }
+}
+
+/// fde-t17 R2: may `fde begin` replace the spec of a target that `fde intake`
+/// linked? Only while the engagement has not started: the target is
+/// unratified (`ratification.json` absent), the evidence ledger holds zero
+/// records (absent file = 0; the raw count, past epochs included), and the
+/// calling session is the one recorded in `intake.json`.
+///
+/// `Known(true)` = replace allowed; `Known(false)` = keep the refusal (exit 1);
+/// `Undetermined` = an unreadable ledger / link (exit 2).
+pub fn begin_may_replace(state_dir: &Path, state_key: &str) -> Determination<bool> {
+    let dir = state::target_dir(state_dir, state_key);
+    let link: Link = match state::read_json(&dir.join(LINK_FILE)) {
+        Determination::Known(Some(l)) => l,
+        Determination::Known(None) => {
+            return Determination::undetermined("intake.json vanished while it was being read")
+        }
+        Determination::Undetermined(why) => return Determination::Undetermined(why),
+    };
+    match dir.join("ratification.json").try_exists() {
+        Ok(true) => return Determination::known(false),
+        Ok(false) => {}
+        Err(e) => {
+            return Determination::undetermined(format!("cannot stat ratification.json: {e}"))
+        }
+    }
+    let records = match state::read_json::<serde_json::Value>(&dir.join("evidence.json")) {
+        Determination::Known(None) => 0,
+        Determination::Known(Some(v)) => match v.get("records").and_then(|r| r.as_array()) {
+            Some(a) => a.len(),
+            None => {
+                return Determination::undetermined(
+                    "evidence.json has no `records` array; its record count is unknown",
+                )
+            }
+        },
+        Determination::Undetermined(why) => return Determination::Undetermined(why),
+    };
+    if records > 0 {
+        return Determination::known(false);
+    }
+    match owner::session_id() {
+        Some(s) => Determination::known(s == link.session),
+        None => Determination::known(false),
+    }
+}
+
+/// fde-t17 R2: replace the registered spec through [`ratify::begin`] while
+/// keeping `intake.json` (untouched by `begin`) and the owner: `begin` rewrites
+/// owner.json to the calling session, so the previous bytes are put back when
+/// they existed. A failed restore is `Undetermined` (the registration already
+/// changed; the message says so).
+pub fn replace_spec(target: &ResolvedTarget, spec: &Path, state_dir: &Path) -> Verdict {
+    let owner_path = state::target_dir(state_dir, &target.state_key).join(owner::OWNER_FILE);
+    let before = match std::fs::read(&owner_path) {
+        Ok(b) => Some(b),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
+        Err(e) => {
+            return Verdict::undetermined(format!(
+                "cannot read {}: {e}; the spec was not replaced",
+                owner_path.display()
+            ))
+        }
+    };
+    let v = ratify::begin(target, spec, state_dir);
+    if let (Verdict::Clean(_), Some(bytes)) = (&v, before) {
+        if let Determination::Undetermined(why) = state::write_bytes_atomic(&owner_path, &bytes) {
+            return Verdict::undetermined(format!(
+                "the spec was replaced but the previous owner.json could not be restored: {}",
+                why.as_str()
+            ));
+        }
+    }
+    v
 }

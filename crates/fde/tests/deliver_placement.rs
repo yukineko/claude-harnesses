@@ -159,12 +159,30 @@ fn out_inside_the_fde_state_dir_is_refused() {
 }
 
 #[test]
-fn missing_out_directory_is_refused_and_not_created() {
+fn missing_out_directory_with_an_existing_parent_is_created() {
+    // fde-t16 R3 (intentional change): a missing --out whose parent exists is
+    // created (one level) and written to.
     let fx = complete();
     let holder = out_dir();
     let nope = holder.path.join("does-not-exist");
-    assert_out_refused(&fx, &nope, "out does not exist");
+    let o = fx.deliver(&nope);
+    assert_ok_three(&o, &nope);
+    assert!(nope.is_dir(), "a missing --out with an existing parent is created");
+}
+
+#[test]
+fn missing_out_directory_without_a_parent_is_refused_and_not_created() {
+    // fde-t16 R3 (intentional change): with no parent either, nothing is
+    // created and stderr says how to make it.
+    let fx = complete();
+    let holder = out_dir();
+    let parent = holder.path.join("no-parent");
+    let nope = parent.join("does-not-exist");
+    assert_out_refused(&fx, &nope, "out and its parent do not exist");
     assert!(!nope.exists(), "a missing --out must not be created");
+    assert!(!parent.exists(), "a missing parent must not be created");
+    let o = fx.deliver(&nope);
+    assert!(stderr(&o).contains("mkdir -p"), "stderr: {}", show(&o));
 }
 
 #[test]

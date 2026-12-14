@@ -39,6 +39,12 @@ pub fn intaken_tagged(reqs: &[(&str, &str)], tags_json: Option<&str>) -> (Engage
         show(&out)
     );
     e.ratify();
+    // fde-t9 (origin) refuses `intake done` for a `compass` tag when the target
+    // has no `.compass/charter.md` (checked BEFORE `backlog done`); give the
+    // fixture one so the sink tests reach the compass call itself.
+    let compass = e.root().join(".compass");
+    fs::create_dir_all(&compass).unwrap();
+    fs::write(compass.join("charter.md"), "# charter\n").unwrap();
     (e, s)
 }
 

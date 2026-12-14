@@ -15,7 +15,11 @@
 //!   the same git common dir has a clean `fde report`.
 //! * R5: `overwatch record-finding` must answer `recorded == true` before the
 //!   grant is written.
-//! * R6: `push = "human"` (or an unreadable file / unknown value) refuses.
+//! * R6: `push = "human"` (or an unreadable file / unknown value) refuses. The
+//!   model may write `push.toml` (fde-t23 R1, user ruling 2026-12-14), so the
+//!   human-only override also lives in `<account home>/.fde/push-human.toml`,
+//!   which the gate keeps the model from writing (fde-t23 R2). Both files are
+//!   read bounded (64 KiB, no symlink, regular file only; fde-t23 R3).
 //! * R3: the grant file has the same binding as the human grant (see
 //!   `ask.rs`), plus the additive fields `issued_by`, `author`, `verifier` and
 //!   `verdict_sha256`.
@@ -390,6 +394,7 @@ fn grant(delegated: bool, verdict: Option<&Path>, args: &[String]) -> Result<Str
         return und("the account home is undeterminable");
     };
 
+    check_human_override(&home)?;
     let cfg = read_push_config(&home)?;
     check_ref_and_sha(rref, sha)?;
     if !cfg.remotes.iter().any(|r| r == url) {
@@ -453,20 +458,96 @@ struct PushConfig {
     remotes: Vec<String>,
 }
 
+/// fde-t23 R3 / A3: the most bytes read from `push.toml` / `push-human.toml`.
+const CONFIG_MAX_BYTES: u64 = 64 * 1024;
+
+/// Read a small config file without letting its path hang or exhaust us (the
+/// model may write `push.toml`, so the path is not trusted): opened
+/// `O_NOFOLLOW | O_NONBLOCK` (a symlink is ELOOP and a FIFO does not block),
+/// `fstat` on the opened handle must say regular file, and at most
+/// [`CONFIG_MAX_BYTES`] are accepted. `Ok(None)` is absent (`NotFound`); a
+/// symlink, a non-regular file, an oversized or unreadable / non-UTF-8 file is
+/// undetermined (`Stop::Undetermined`), never a partial read.
+fn read_config_file(path: &Path) -> Result<Option<String>, Stop> {
+    use std::io::Read;
+    use std::os::unix::fs::OpenOptionsExt;
+    let file = match std::fs::OpenOptions::new()
+        .read(true)
+        .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
+        .open(path)
+    {
+        Ok(f) => f,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        Err(e) => return und(format!("{} is unreadable: {e}", path.display())),
+    };
+    let meta = match file.metadata() {
+        Ok(m) => m,
+        Err(e) => return und(format!("{} cannot be stat'ed: {e}", path.display())),
+    };
+    if !meta.is_file() {
+        return und(format!("{} is not a regular file", path.display()));
+    }
+    if meta.len() > CONFIG_MAX_BYTES {
+        return und(format!(
+            "{} is larger than {CONFIG_MAX_BYTES} bytes",
+            path.display()
+        ));
+    }
+    let mut bytes = Vec::new();
+    if let Err(e) = file.take(CONFIG_MAX_BYTES + 1).read_to_end(&mut bytes) {
+        return und(format!("{} is unreadable: {e}", path.display()));
+    }
+    if bytes.len() as u64 > CONFIG_MAX_BYTES {
+        return und(format!(
+            "{} is larger than {CONFIG_MAX_BYTES} bytes",
+            path.display()
+        ));
+    }
+    match String::from_utf8(bytes) {
+        Ok(t) => Ok(Some(t)),
+        Err(_) => und(format!("{} is not UTF-8", path.display())),
+    }
+}
+
+/// fde-t23 R2: `<home>/.fde/push-human.toml`, the human-only override. The model
+/// cannot write it (the gate protects it), so `push = "human"` there refuses the
+/// delegated grant whatever `push.toml` says. Absent: no override. Unreadable,
+/// not regular, symlink, over 64 KiB or unparseable: undetermined (refuses). A
+/// `push` value other than `"delegated"` (or not a string) is the override too,
+/// like `push.toml`; no `push` key is no override.
+fn check_human_override(home: &Path) -> Result<(), Stop> {
+    let path = home.join(".fde").join("push-human.toml");
+    let Some(text) = read_config_file(&path)? else {
+        return Ok(());
+    };
+    let table: toml::Table = match text.parse() {
+        Ok(t) => t,
+        Err(e) => return und(format!("{} does not parse: {e}", path.display())),
+    };
+    match table.get("push") {
+        None => Ok(()),
+        Some(toml::Value::String(s)) if s == "delegated" => Ok(()),
+        Some(toml::Value::String(s)) if s == "human" => no(format!(
+            "push = \"human\" in {}: the human issues push grants",
+            path.display()
+        )),
+        Some(other) => no(format!(
+            "push = {other} in {} is not \"delegated\": treated as the human-only setting",
+            path.display()
+        )),
+    }
+}
+
 /// `<home>/.fde/push.toml`. An absent file means delegated with no remotes; an
 /// unreadable file or unparseable TOML is undetermined; an unknown `push`
 /// value (or one that is not a string) is the human override (restrictive).
 fn read_push_config(home: &Path) -> Result<PushConfig, Stop> {
     let path = home.join(".fde").join("push.toml");
-    let text = match std::fs::read_to_string(&path) {
-        Ok(t) => t,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
-            return no(format!(
-                "{} is absent: no `remotes` are listed, so no delegated grant",
-                path.display()
-            ));
-        }
-        Err(e) => return und(format!("{} is unreadable: {e}", path.display())),
+    let Some(text) = read_config_file(&path)? else {
+        return no(format!(
+            "{} is absent: no `remotes` are listed, so no delegated grant",
+            path.display()
+        ));
     };
     let table: toml::Table = match text.parse() {
         Ok(t) => t,

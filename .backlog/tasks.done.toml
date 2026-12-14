@@ -110243,3 +110243,126 @@ rev = "c58fba30cfad3de2c731c9c6c8c79003ac18f52c"
 kind = "not-executed"
 executed = false
 note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"
+
+[[task]]
+id = "58109455"
+title = "fde loop skill: stage3_p13 (2) and stage3_p14_loop_meanings (1) red on main (pre-existing 2026-12-15)"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = ["p2"]
+touched_files = []
+status = "done"
+notes = ""
+created_at = 1797282807
+updated_at = 1797283294
+weight = 0.0
+rev = 1
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p fde --test stage3_p13_loop_skill --test stage3_p14_loop_meanings"
+rev = "f41964ec65170f2c52394f0ea9cea72502888e24"
+observed_at = 1797282807
+detail = """
+exit 101: led; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Compiling fde v0.1.252 (/Users/yuki/src/.harness-worktrees/stop-until-goal/crates/fde)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 4.25s
+     Running tests/stage3_p13_loop_skill.rs (target/debug/deps/stage3_p13_loop_skill-4960841202d628fb)
+error: test failed, to rerun pass `-p fde --test stage3_p13_loop_skill`"""
+
+[task.closure]
+reason = "fixed"
+
+[task.closure.green]
+runner = "cargo-test"
+cmd = "cargo test -p fde --test stage3_p13_loop_skill --test stage3_p14_loop_meanings"
+exit = 0
+passed = 23
+rev = "456a7b3d5240f366228af462993d1e5ec646c665"
+observed_at = 1797283284
+output_digest = "sha256:7776240b47675dc400fefddcee2d59c700dcd56f92103b85223a63cdb772688b"
+excerpt = """
+
+running 13 tests
+test d4_invoking_the_loop_is_permission_to_begin ... ok
+test does_not_self_propose ... ok
+test d7_no_type_routing_everything_goes_through_fde_flow ... ok
+test closes_tasks_only_via_fde_intake_done ... ok
+test frontmatter_has_name_and_description ... ok
+test does_not_use_bare_fde_begin ... ok
+test arms_flow_watch_from_fdes_own_plugin_root ... ok
+test registers_each_task_with_fde_intake_task_and_spec ... ok
+test keeps_test_author_not_implementer_rule ... ok
+test stopping_is_governed_by_fde_stop_gate ... ok
+test uses_fde_surfaces_not_flow_hooks ... ok
+test picks_work_via_backlog_next_claim ... ok
+test does_not_tell_the_model_to_write_fde_state ... ok
+
+test result: ok. 13 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+
+running 10 tests
+test argument_task_is_pursued_until_solved_and_verified ... ok
+test budget_is_information_that_only_narrows_batch_width ... ok
+test budget_compaction_blocked_are_explicitly_not_exits ... ok
+test blocked_pivot_divert_conflict_unmeasurable_do_not_stop_the_loop ... ok
+test every_circuit_check_invocation_carries_run_session_and_no_compaction_axis ... ok
+test every_fenced_policy_answer_example_carries_resolve ... ok
+test drain_the_queue_argument_loops_until_the_backlog_is_empty ... ok
+test stop_exits_are_a_closed_list_of_four ... ok
+test sync_apply_runs_in_the_pick_step_before_next_claim ... ok
+test budget_is_never_tied_to_an_exit ... ok
+
+test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Compiling harness-core v0.2.191 (/Users/yuki/src/.harness-worktrees/session-92fc6de1/crates/harness-core)
+   Compiling overwatch v0.2.145 (/Users/yuki/src/.harness-worktrees/session-92fc6de1/crates/overwatch)
+   Compiling fde v0.1.256 (/Users/yuki/src/.harness-worktrees/session-92fc6de1/crates/fde)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 8.81s
+     Running tests/stage3_p13_loop_skill.rs (target/debug/deps/stage3_p13_loop_skill-64202c5d3d2d3ca6)
+     Running tests/stage3_p14_loop_meanings.rs (target/debug/deps/stage3_p14_loop_meanings-abfed24d48ac30fc)
+"""
+
+[task.closure.red]
+rev = "42a575d4e0b640e0f3b5beae1d1c0093f0f5bf54"
+kind = "not-executed"
+executed = false
+note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"
+
+[[task]]
+id = "00c6b369"
+title = "blastguard tests hardcode /private/tmp/claude-wt-verify and cannot run on Linux (10 files)"
+project = "/home/hiroyuki_nakayama/src/harness"
+project_unresolved = false
+tags = [
+    "false-positive",
+    "p2",
+]
+touched_files = []
+status = "cancelled"
+notes = """
+実測 2026-12-08（84e30dc6 の worker 観測、session tree 9b74c272f 相当）: /private が無い Linux では Permission denied で fixture 作成に失敗し、テストが何も検証しないまま落ちる。対象: backlog_20261128_git_argv_parser_controls / rework_5ab1661f_20261130 / source_git_work_tree_redirect_red_20261208 / verifier_5c848034_r1,r2,r3_20261129 / verifier_badf720d_r1,r2_20261129 / verifier_4e7fc8e2_fix_20261128 / verifier_fix_write_targets_r2_20261128。前例 11d3322d: cfg!(target_os=macos) で /private/tmp、それ以外は std::env::temp_dir()。注意: macro_rules! を含むファイル（source_git_work_tree_redirect_red_20261208 等）では fixture 定義だけの変更でも check-test-weakening が UNDETERMINED（not one of the proven-safe shapes）で止める — scanner 側の安全形の拡張（assert を含まないヘルパ定義の変更）が先に要る。
+81/91 ファイルを f7d5baa1b で可搬化(support/scratch.rs、Linux で fixture NotFound 解消を代表 6 本で確認)。残り macro_rules! を含む 10 ファイルは check-test-weakening が UNDETERMINED (#[test] inside a macro_rules! template ... not one of the proven-safe shapes) で block。差分は /tmp/claude-1000/s/584302333911/scratchpad/privtmp-macro10.patch。scanner の安全形拡張かユーザー判断が要る
+already fixed by 4cb6ea244 (tests/support/scratch.rs scratch_path: /private/tmp on macOS, /tmp on Linux); the 10 files no longer hardcode the path. Remaining 6 verdict mismatches in 3 of those files are stale-expectation/ruling issues covered by 91c57b3a, not portability."""
+created_at = 1796695427
+updated_at = 1797283295
+weight = 0.0
+rev = 3
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p blastguard --test verifier_badf720d_r1_20261129"
+rev = "14bff2bcde3c5643b73eabcc090b352335072bfe"
+observed_at = 1796695427
+detail = """
+exit 101: 1s
+
+   Compiling blastguard v0.2.1512 (/home/hiroyuki_nakayama/src/.harness-worktrees/session-c6019131/crates/blastguard)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 1.16s
+     Running tests/verifier_badf720d_r1_20261129.rs (target/debug/deps/verifier_badf720d_r1_20261129-6e266f1890d69311)
+error: test failed, to rerun pass `-p blastguard --test verifier_badf720d_r1_20261129`"""
+
+[task.closure]
+reason = "discard"
+discard_reason = "already fixed by 4cb6ea244 (tests/support/scratch.rs scratch_path: /private/tmp on macOS, /tmp on Linux); the 10 files no longer hardcode the path. Remaining 6 verdict mismatches in 3 of those files are stale-expectation/ruling issues covered by 91c57b3a, not portability."

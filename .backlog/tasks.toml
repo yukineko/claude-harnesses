@@ -1,36 +1,4 @@
 [[task]]
-id = "00c6b369"
-title = "blastguard tests hardcode /private/tmp/claude-wt-verify and cannot run on Linux (10 files)"
-project = "/home/hiroyuki_nakayama/src/harness"
-project_unresolved = false
-tags = [
-    "false-positive",
-    "p2",
-]
-touched_files = []
-status = "pending"
-notes = """
-実測 2026-12-08（84e30dc6 の worker 観測、session tree 9b74c272f 相当）: /private が無い Linux では Permission denied で fixture 作成に失敗し、テストが何も検証しないまま落ちる。対象: backlog_20261128_git_argv_parser_controls / rework_5ab1661f_20261130 / source_git_work_tree_redirect_red_20261208 / verifier_5c848034_r1,r2,r3_20261129 / verifier_badf720d_r1,r2_20261129 / verifier_4e7fc8e2_fix_20261128 / verifier_fix_write_targets_r2_20261128。前例 11d3322d: cfg!(target_os=macos) で /private/tmp、それ以外は std::env::temp_dir()。注意: macro_rules! を含むファイル（source_git_work_tree_redirect_red_20261208 等）では fixture 定義だけの変更でも check-test-weakening が UNDETERMINED（not one of the proven-safe shapes）で止める — scanner 側の安全形の拡張（assert を含まないヘルパ定義の変更）が先に要る。
-81/91 ファイルを f7d5baa1b で可搬化(support/scratch.rs、Linux で fixture NotFound 解消を代表 6 本で確認)。残り macro_rules! を含む 10 ファイルは check-test-weakening が UNDETERMINED (#[test] inside a macro_rules! template ... not one of the proven-safe shapes) で block。差分は /tmp/claude-1000/s/584302333911/scratchpad/privtmp-macro10.patch。scanner の安全形拡張かユーザー判断が要る"""
-created_at = 1796695427
-updated_at = 1797005984
-weight = 0.0
-rev = 2
-
-[task.repro]
-outcome = "reproduced"
-cmd = "cargo test -p blastguard --test verifier_badf720d_r1_20261129"
-rev = "14bff2bcde3c5643b73eabcc090b352335072bfe"
-observed_at = 1796695427
-detail = """
-exit 101: 1s
-
-   Compiling blastguard v0.2.1512 (/home/hiroyuki_nakayama/src/.harness-worktrees/session-c6019131/crates/blastguard)
-    Finished `test` profile [unoptimized + debuginfo] target(s) in 1.16s
-     Running tests/verifier_badf720d_r1_20261129.rs (target/debug/deps/verifier_badf720d_r1_20261129-6e266f1890d69311)
-error: test failed, to rerun pass `-p blastguard --test verifier_badf720d_r1_20261129`"""
-
-[[task]]
 id = "91c57b3a"
 title = "blastguard: 2026-12-11 の方針と食い違う古いテストを仕分けて片付ける（510959e9 の続き）"
 project = "/Users/yuki/src/harness"
@@ -983,30 +951,3 @@ exit 101: いため縮退（同時 rustc 数 1・scope なし）: systemd-run �
     Finished `test` profile [unoptimized + debuginfo] target(s) in 0.08s
      Running tests/sandbox_scope.rs (target/debug/deps/sandbox_scope-b15d5f466f289be3)
 error: test failed, to rerun pass `-p fde --test sandbox_scope`"""
-
-[[task]]
-id = "58109455"
-title = "fde loop skill: stage3_p13 (2) and stage3_p14_loop_meanings (1) red on main (pre-existing 2026-12-15)"
-project = "/Users/yuki/src/harness"
-project_unresolved = false
-tags = ["p2"]
-touched_files = []
-status = "pending"
-notes = ""
-created_at = 1797282807
-updated_at = 1797282807
-weight = 0.0
-rev = 0
-
-[task.repro]
-outcome = "reproduced"
-cmd = "cargo test -p fde --test stage3_p13_loop_skill --test stage3_p14_loop_meanings"
-rev = "f41964ec65170f2c52394f0ea9cea72502888e24"
-observed_at = 1797282807
-detail = """
-exit 101: led; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
-
-   Compiling fde v0.1.252 (/Users/yuki/src/.harness-worktrees/stop-until-goal/crates/fde)
-    Finished `test` profile [unoptimized + debuginfo] target(s) in 4.25s
-     Running tests/stage3_p13_loop_skill.rs (target/debug/deps/stage3_p13_loop_skill-4960841202d628fb)
-error: test failed, to rerun pass `-p fde --test stage3_p13_loop_skill`"""

@@ -22,7 +22,7 @@ fn plant(f: &Fixture, rel: &str, attr: &str) {
 }
 
 #[test]
-#[ignore = "RED: stale-red scan misses cfg_attr"]
+#[ignore = "RED(df887a62): stale-red scan misses cfg_attr"]
 fn done_refuses_while_cfg_attr_red_ignore_remains() {
     let f = Fixture::new("stale-red-cfgattr-one");
     let (rev, id) = setup(&f);
@@ -35,7 +35,7 @@ fn done_refuses_while_cfg_attr_red_ignore_remains() {
 }
 
 #[test]
-#[ignore = "RED: stale-red scan misses cfg_attr"]
+#[ignore = "RED(df887a62): stale-red scan misses cfg_attr"]
 fn done_refuses_while_multiline_cfg_attr_red_ignore_remains() {
     let f = Fixture::new("stale-red-cfgattr-multi");
     let (rev, id) = setup(&f);

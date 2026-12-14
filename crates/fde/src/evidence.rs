@@ -1609,6 +1609,8 @@ use ledger_read::{read_ledger, read_ledger_judging};
 pub use witness::red_witness;
 mod baseline;
 pub use baseline::record_baseline;
+mod progress;
+pub(crate) use progress::last_record_at;
 mod report;
 pub use report::{report, report_with, Stopped};
 mod view;

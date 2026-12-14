@@ -288,6 +288,23 @@ pub fn record_signature(
     })
 }
 
+/// The recorded streak as `(epoch, req, class, count)` for `fde run stall`
+/// (fde-t8): `Known(None)` when none is recorded (no repeated failure),
+/// `Undetermined` when the file cannot be read or parsed. Read-only: it takes
+/// no lock and writes nothing.
+#[track_caller]
+pub fn read_streak(
+    state_dir: &Path,
+    key: &str,
+) -> Determination<Option<(String, String, String, u32)>> {
+    match state::read_json::<Streak>(&counter_path(state_dir, key)) {
+        Determination::Known(s) => {
+            Determination::known(s.map(|s| (s.epoch, s.req, s.class, s.count)))
+        }
+        Determination::Undetermined(why) => Determination::Undetermined(why),
+    }
+}
+
 /// Whether `count` consecutive identical signatures of `class` means shrink.
 pub fn shrinks(class: &str, count: u32) -> bool {
     class != "undetermined" && count >= SHRINK_AT

@@ -241,6 +241,11 @@ pub fn evaluate(
                         msg.push_str("\n  ");
                         msg.push_str(l);
                     }
+                    // fde-t8 R3: the same `停滞:` line `fde report` shows.
+                    if let Some(line) = crate::stall::display_line(t, state_dir) {
+                        msg.push_str("\n  ");
+                        msg.push_str(&line);
+                    }
                     msg.push_str(&format!("\n  see: fde report {}", t.root.display()));
                     blocks.push(msg);
                     block_roots.push(t.root.display().to_string());

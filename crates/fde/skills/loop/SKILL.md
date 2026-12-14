@@ -189,6 +189,10 @@ exit 0 以外は理由を逐語で記録し、その課題を `backlog fail` に
 4. GREEN を観測し、`fde report` が 0 になるまで回す。失敗の分類・再試行は fde skill の `fde run next` / `fde run classify` に従う。
 5. 未解決・未測定は逐語で報告する。やっていないことを「やった」と書かない。
 
+各課題の区切りで `fde run stall` を見る（0 = 停滞なし、1 = 停滞あり、2 = 判定不能。判定不能を停滞なしと読まない）。
+停滞（idle または repeated_failure）なら、同じ手を繰り返さない。CLAUDE.md §0 の W-G の順に、まず問題を小さくする（要件・CMD を小さく割る）、
+それでも進まなければやり方を変える、最後に harness を変える。`fde report` の `停滞:` の行も同じ情報を示す。
+
 ### 3-4. 閉じる
 
 `fde report` が 0 のときだけ、次で閉じる。

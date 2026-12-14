@@ -348,6 +348,16 @@ CMD の実行中に HEAD が変わると `fde evidence` は exit 2 で何も記�
 成功したら `fde run classify --success --req <REQ-ID>`(`fde evidence green|pass` の成功でも自動でリセットされる)。
 classify は state を書くので、批准前は gate が拒否する。
 
+### 停滞を見つける: `fde run stall [TARGET]`(fde-t8)
+
+無人で回しているとき、止まっている target を見つけるために `fde run stall [TARGET]` を読む(監督用。検出と表示だけで、再開も予算の上限もしない)。
+JSON `{"stalled", "reasons", "last_progress_at", "idle_limit_secs"}` を返し、終了コードは 0 = 停滞なし(完了済みも 0)、1 = 停滞あり、2 = 判定不能。
+停滞は 2 種類で、`idle` は最後の進捗(登録時刻と現 epoch の RED・GREEN・PASS の記録時刻の新しい方)から idle 上限を超えた状態、
+`repeated_failure` は `fde run classify` の連続失敗が現 epoch で shrink の回数に達した状態(直近の 1 要件だけが見える)。
+`idle` の上限は既定 3600 秒で、人間が target.toml の `[stall] idle_secs`(300〜86400 の整数)で変える。範囲外・整数でない値は判定不能になり、既定値には倒れない。
+判定不能(未登録・台帳や streak が壊れている・時刻が取れない・進捗が未来、など)を「停滞なし」と読んではいけない。
+`fde report` は未完了の target に `停滞:` の行を出し、`fde stop-gate` の block 理由にも同じ行が入る。
+
 ## 環境依存のテスト(アプリを作るとき)
 
 アプリのテストには、特定の OS・環境でしか動かないものがある(例: macOS の `chflags`・Keychain、Windows のパス)。

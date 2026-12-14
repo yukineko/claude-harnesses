@@ -109,6 +109,7 @@ mod run_driver;
 mod sandbox_cfg;
 mod schema_hint;
 mod skew;
+mod stall;
 mod state;
 mod stop_gate;
 mod stop_intent;
@@ -318,6 +319,11 @@ enum RunCmd {
         /// Record a success of the requirement: resets its streak.
         #[arg(long)]
         success: bool,
+    },
+    /// Is the unfinished target stalled? Print {"stalled", "reasons", "last_progress_at", "idle_limit_secs"}; exit 0 not stalled (or complete), 1 stalled (idle / repeated_failure), 2 undetermined (never read as not stalled).
+    Stall {
+        /// Target path (default: the git top-level of the cwd; relative paths resolve against the cwd).
+        target: Option<PathBuf>,
     },
 }
 
@@ -700,6 +706,7 @@ fn run(cmd: Cmd) -> i32 {
         Cmd::Forget { by_ask, target } => run_forget(target.as_deref(), by_ask),
         Cmd::Run { op } => match op {
             RunCmd::Next { target } => with_target(target.as_deref(), run_driver::next),
+            RunCmd::Stall { target } => with_target(target.as_deref(), stall::run),
             RunCmd::Claim {
                 target,
                 req,
@@ -793,10 +800,18 @@ fn report_exit(t: &ResolvedTarget, state: &Path) -> i32 {
                     );
                 }
             }
+            // fde-t8 R3: an unfinished target shows its stall (display only;
+            // the exit code is the verdict's).
+            let stall_line = if matches!(r.verdict, Verdict::Clean(_)) {
+                None
+            } else {
+                stall::display_line(t, state)
+            };
             match emit(&format!(
                 "{}\n{}",
                 r.text.trim_end_matches('\n'),
                 [
+                    stall_line,
                     Some(owner::report_line(state, &t.state_key)),
                     stop_gate::advisory_report_line(state, &t.root),
                 ]

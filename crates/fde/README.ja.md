@@ -168,6 +168,17 @@ bwrap・probe の失敗も CMD を実行せず何も記録せず exit 2。**bwra
 5. **報告**: `fde evidence verify`(全要件 RED→GREEN(回帰ガードは PASS でも可) のときだけ 0。PASS のみは完了に数えない)と `fde report`(批准済みかつ全要件 RED→GREEN(回帰ガードは PASS でも可) のときだけ 0)の
    終了コード、`fde report` の unresolved(RED のみで GREEN 無し)と unmeasured(証跡なし)、やっていないことを逐語で報告する。
 
+### 停滞の検出(`fde run stall`、fde-t8)
+
+`fde run stall [TARGET]` は、無人実行を見張る側が「止まっている target」を見つけるための読み取り専用のコマンド（検出と表示だけ。自動の再開と予算の上限は入れていない）。
+未完了の target が停滞しているかを JSON `{"stalled", "reasons", "last_progress_at", "idle_limit_secs"}` で出し、終了コードは 0 = 停滞なし（完了済みも 0）/ 1 = 停滞あり / 2 = 判定不能。
+停滞の種類は 2 つ。`idle` は、最後の進捗（登録時刻 `registered_at` と、現 epoch の evidence の RED・GREEN・PASS の `recorded_at` の最大値。取り込み記録と `recorded_at` の無い記録は数えない）から idle 上限を超えた状態。
+`repeated_failure` は、`fde run classify` の連続失敗の記録が現 epoch のもので、回数が shrink の閾値に達した状態（記録は直近の 1 要件だけ）。
+idle 上限は既定 3600 秒で、人間が target.toml の `[stall] idle_secs = N`（300〜86400 の整数）で変える。範囲外・整数でない・表でない値は判定不能（exit 2）で、既定値には倒さない。
+未登録・台帳や streak 記録が壊れている・現在時刻が取れない・最後の進捗が未来・批准済みなのに epoch が決まらない、は判定不能であり、「停滞なし」に倒すことはない。
+`fde report` は未完了の target に `停滞:` で始まる行（idle は経過分数、repeated_failure は要件と回数、判定不能は `停滞: 判定不能` と理由）を出し、`fde stop-gate` の block 理由にも同じ行を含める。終了コードは変わらない。
+テスト専用の cargo feature `test-clock` のビルドでだけ、環境変数 `FDE_TEST_NOW`（unix 秒）が現在時刻を差し替える。既定のビルドはこの変数を読まない。
+
 ### run driver(`fde run next` / `fde run classify`、R3 / N6)
 
 fde は agent を起動しない(仮定 A5)。phase / class / action を出すだけで、action に従うのは呼び出し側(skill)。

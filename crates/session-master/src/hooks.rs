@@ -92,13 +92,15 @@ fn block(reason: &str) -> String {
 
 pub fn prompt(raw: &str) -> String {
     let payload = parse_payload(raw);
-    let user_prompt: String = payload
+    // Fail closed: when the prompt cannot be read as a string (unparsable
+    // payload, or a non-string `prompt`), scan the raw stdin instead of an
+    // empty string, so an envelope cannot slip past the master-only check.
+    let user_prompt: Option<&str> = payload
         .as_ref()
         .ok()
         .and_then(|p| p.get("prompt"))
-        .and_then(Value::as_str)
-        .unwrap_or("")
-        .to_string();
+        .and_then(Value::as_str);
+    let user_prompt: String = user_prompt.unwrap_or(raw).to_string();
     let has_envelope = user_prompt.contains("<cross-session-message");
     let mut blocked: Option<String> = None;
     let out = payload

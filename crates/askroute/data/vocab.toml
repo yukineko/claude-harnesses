@@ -32,8 +32,18 @@ decision_heading_terms = [
 # opening parenthesis or 。) equals one of these, optionally preceded by one
 # of `none_qualifiers`. A fragment that merely ENDS with one of them
 # ("A 案を標準と見なし、…") is not a none: it stays pending.
-none_markers = ["なし", "無し", "ありません", "none"]
+none_markers = ["なし", "無し", "ありません", "問題なし", "none"]
 none_qualifiers = ["特に", "該当", "現時点で", "今回は"]
+
+# A none-fragment does not end a decision section on its own: if the section
+# (heading tail + body) still contains one of these requests, or a body line
+# ends with a question mark, the human is asked (「特になし。ただし…決めてください」).
+request_markers = ["決めてください", "判断してください", "選んでください", "教えてください", "お願い", "どちらにするか"]
+
+# A line containing one of these is a closing / default-continuation line, not
+# an answer to a question above it: the question stays pending
+# (「…進めますか？ 以上で今回の作業を終えます。」).
+closing_markers = ["以上で今回の作業", "以上で完了", "以上です", "問題なければ", "このまま続け", "このまま進め"]
 
 # --- remaining-work rule (harness-stopwork) ---------------------------------
 # A heading (a `#` line, or a line that is wholly **bold**) containing one of

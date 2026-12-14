@@ -97,6 +97,28 @@ pub(crate) fn is_none_fragment(fragment: &str, v: &Vocab) -> bool {
         })
 }
 
+/// Byte offset of the earliest closing marker (vocab data) in `line`.
+fn closing_start(line: &str, v: &Vocab) -> Option<usize> {
+    v.closing_markers
+        .iter()
+        .filter_map(|m| line.find(m.as_str()))
+        .min()
+}
+
+/// A real request inside a decision section whose first fragment said "none".
+fn section_request(heading_tail: &str, body: &str, v: &Vocab) -> Option<String> {
+    let has_marker = |s: &str| v.request_markers.iter().any(|m| s.contains(m.as_str()));
+    if has_marker(heading_tail) || has_marker(body) {
+        return Some(format!(
+            "decision section still makes a request: {}",
+            snippet(body)
+        ));
+    }
+    body.lines()
+        .find(|l| ends_with_question(l.trim(), v))
+        .map(|l| format!("decision section asks a question: {}", snippet(l)))
+}
+
 fn ends_with_question(line: &str, v: &Vocab) -> bool {
     let t = line.trim_end_matches(|c: char| c.is_whitespace() || v.trailing_ignored.contains(c));
     v.question_marks.iter().any(|q| t.ends_with(q.as_str()))
@@ -141,10 +163,6 @@ pub fn judge(answer: &str, v: &Vocab) -> Determination<Option<String>> {
         else {
             continue;
         };
-        // "## <term>（<none>）": the heading itself says nothing to decide.
-        if is_none_fragment(&lower[term_end..], v) {
-            continue;
-        }
         let body: String = lines[i + 1..]
             .iter()
             .take_while(|l| !is_heading(l))
@@ -152,6 +170,17 @@ pub fn judge(answer: &str, v: &Vocab) -> Determination<Option<String>> {
             .filter(|l| !l.is_empty())
             .collect::<Vec<_>>()
             .join("\n");
+        // A none-fragment only ends the section when no real request follows
+        // it: a request marker anywhere in the heading tail or body, or a body
+        // line ending in a question mark, still asks the human.
+        let request = section_request(&lower[term_end..], &body, v);
+        // "## <term>（<none>）": the heading itself says nothing to decide.
+        if is_none_fragment(&lower[term_end..], v) {
+            if let Some(why) = request {
+                return Determination::known(Some(why));
+            }
+            continue;
+        }
         // The body's first clause (cut at a parenthesis or sentence break)
         // must EQUAL a none-marker (optionally after a qualifier from the vocab
         // data; see is_none_fragment) — a mere suffix match is not enough. An
@@ -169,6 +198,9 @@ pub fn judge(answer: &str, v: &Vocab) -> Determination<Option<String>> {
                 snippet(line)
             )));
         }
+        if let Some(why) = request {
+            return Determination::known(Some(why));
+        }
     }
 
     // Tail rule: a question mark ending the last prose line (looking back only
@@ -185,6 +217,17 @@ pub fn judge(answer: &str, v: &Vocab) -> Determination<Option<String>> {
                 "question at the end of the answer: {}",
                 snippet(t)
             )));
+        }
+        // A closing / default-continuation line does not answer the question
+        // above it (or earlier on the same line): keep looking for it.
+        if let Some(pos) = closing_start(t, v) {
+            if ends_with_question(&t[..pos], v) {
+                return Determination::known(Some(format!(
+                    "question followed by a closing line: {}",
+                    snippet(t)
+                )));
+            }
+            continue;
         }
         if !is_list_item(t) {
             break;

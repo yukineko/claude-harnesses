@@ -111424,3 +111424,349 @@ rev = "3822f024be4812c7e44d18d0f305e64ec4f57dea"
 kind = "not-executed"
 executed = false
 note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"
+
+[[task]]
+id = "271ffbd6"
+title = "askroute detect: none-fragment followed by a real decision request is allowed (4 forms)"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = ["p2"]
+touched_files = []
+status = "done"
+notes = "crates/askroute/src/detect.rs judge(): only the first clause of the first body line / the heading tail is judged, so a real request after a none-clause is never asked. Forms: 特になし。ただし..., なし<newline>request, 見出し（なし）+request body, なし（ただし...決めてください）. Found by fde harness-askroute verifiers 2026-12-12."
+created_at = 1797099679
+updated_at = 1797285792
+weight = 0.0
+issue_number = 2117
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2117"
+issue_closed_at = 1797285794
+rev = 1
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p askroute --test backlog_20261213_detect_none_then_request -- --ignored none_"
+rev = "c77eb02470cc959b0850f768847fd135d69bb05f"
+observed_at = 1797099679
+detail = """
+exit 101: piling askroute v0.1.4 (/Users/yuki/src/.harness-worktrees/p2-askroute/crates/askroute)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.59s
+     Running tests/backlog_20261213_detect_none_then_request.rs (target/debug/deps/backlog_20261213_detect_none_then_request-aedbb9d578d9d4fe)
+error: test failed, to rerun pass `-p askroute --test backlog_20261213_detect_none_then_request`"""
+
+[task.closure]
+reason = "fixed"
+
+[task.closure.green]
+runner = "cargo-test"
+cmd = "cargo test -p askroute --test backlog_20261213_detect_none_then_request -- --ignored none_"
+exit = 0
+passed = 4
+rev = "929509d19a1398c78159bacfe3b4348c935b949d"
+observed_at = 1797285791
+output_digest = "sha256:e4d9543d1e08d926bf4ca9cf60e28add46936a25f09df16ab0530966e93952d2"
+excerpt = """
+
+running 4 tests
+test none_in_heading_then_request_body_must_block ... ok
+test none_then_parenthesised_request_must_block ... ok
+test none_line_then_request_line_must_block ... ok
+test none_then_request_same_line_must_block ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 3 filtered out; finished in 0.00s
+
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.07s
+     Running tests/backlog_20261213_detect_none_then_request.rs (target/debug/deps/backlog_20261213_detect_none_then_request-1549be369834bc77)
+"""
+
+[task.closure.red]
+rev = "c77eb02470cc959b0850f768847fd135d69bb05f"
+kind = "not-executed"
+executed = false
+note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"
+
+[[task]]
+id = "caff84b4"
+title = "askroute detect: '## 決めてほしいこと / 特に問題なし' is blocked (false positive)"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = ["p2"]
+touched_files = []
+status = "done"
+notes = "crates/askroute/src/detect.rs is_none_fragment: 問題なし is not in vocab none_markers (data/vocab.toml), so a plain nothing-to-decide statement blocks. False positive = bug."
+created_at = 1797099697
+updated_at = 1797285798
+weight = 0.0
+issue_number = 2118
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2118"
+issue_closed_at = 1797285801
+rev = 1
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p askroute --test backlog_20261213_detect_none_then_request -- --ignored tokuni"
+rev = "c77eb02470cc959b0850f768847fd135d69bb05f"
+observed_at = 1797099697
+detail = """
+exit 101: : FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 6 filtered out; finished in 0.00s
+
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.05s
+     Running tests/backlog_20261213_detect_none_then_request.rs (target/debug/deps/backlog_20261213_detect_none_then_request-aedbb9d578d9d4fe)
+error: test failed, to rerun pass `-p askroute --test backlog_20261213_detect_none_then_request`"""
+
+[task.closure]
+reason = "fixed"
+
+[task.closure.green]
+runner = "cargo-test"
+cmd = "cargo test -p askroute --test backlog_20261213_detect_none_then_request -- --ignored tokuni"
+exit = 0
+passed = 1
+rev = "929509d19a1398c78159bacfe3b4348c935b949d"
+observed_at = 1797285797
+output_digest = "sha256:040d7db542cdc98200d720c7aefae4a8922347b31945aa11e2e925369ad3df4c"
+excerpt = """
+
+running 1 test
+test tokuni_mondai_nashi_must_allow ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 6 filtered out; finished in 0.00s
+
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.17s
+     Running tests/backlog_20261213_detect_none_then_request.rs (target/debug/deps/backlog_20261213_detect_none_then_request-1549be369834bc77)
+"""
+
+[task.closure.red]
+rev = "c77eb02470cc959b0850f768847fd135d69bb05f"
+kind = "not-executed"
+executed = false
+note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"
+
+[[task]]
+id = "da461130"
+title = "askroute detect: real question followed by a closing/continuation line is allowed (tail-only rule)"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = ["p2"]
+touched_files = []
+status = "done"
+notes = "detect.rs judge() examines only the last prose line; 'A と B のどちらで進めますか？ + 以上で今回の作業を終えます。' and '進めてよいですか？ 問題なければこのまま続けます。' are real pending questions but allowed. Not filed: '他に何か必要ですか？ 🙂' (courtesy, judged not a decision)."
+created_at = 1797099715
+updated_at = 1797285807
+weight = 0.0
+issue_number = 2119
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2119"
+issue_closed_at = 1797285810
+rev = 1
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p askroute --test backlog_20261213_detect_none_then_request -- --ignored question_then"
+rev = "c77eb02470cc959b0850f768847fd135d69bb05f"
+observed_at = 1797099715
+detail = """
+exit 101: : FAILED. 0 passed; 2 failed; 0 ignored; 0 measured; 5 filtered out; finished in 0.00s
+
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.05s
+     Running tests/backlog_20261213_detect_none_then_request.rs (target/debug/deps/backlog_20261213_detect_none_then_request-aedbb9d578d9d4fe)
+error: test failed, to rerun pass `-p askroute --test backlog_20261213_detect_none_then_request`"""
+
+[task.closure]
+reason = "fixed"
+
+[task.closure.green]
+runner = "cargo-test"
+cmd = "cargo test -p askroute --test backlog_20261213_detect_none_then_request -- --ignored question_then"
+exit = 0
+passed = 2
+rev = "929509d19a1398c78159bacfe3b4348c935b949d"
+observed_at = 1797285807
+output_digest = "sha256:c5b3c005e8a0da08a2b70ac5f911dad1ed7ba3a5035db0cb3f2af31b216571a4"
+excerpt = """
+
+running 2 tests
+test question_then_default_continuation_must_block ... ok
+test question_then_closing_line_must_block ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 5 filtered out; finished in 0.00s
+
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.06s
+     Running tests/backlog_20261213_detect_none_then_request.rs (target/debug/deps/backlog_20261213_detect_none_then_request-1549be369834bc77)
+"""
+
+[task.closure.red]
+rev = "c77eb02470cc959b0850f768847fd135d69bb05f"
+kind = "not-executed"
+executed = false
+note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"
+
+[[task]]
+id = "345e110c"
+title = "askroute tests trip clippy::option_env_unwrap (cargo clippy -p askroute --all-targets fails)"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = ["p2"]
+touched_files = []
+status = "done"
+notes = "option_env!(CARGO_BIN_EXE_askroute) at tests/backlog_20261212_f8_prose_question_not_asked.rs:27 and tests/fde_askroute_r1_stop_contract.rs:28. Repro is a source-scan PROXY; authoritative check is cargo clippy exit 0. Fix touches frozen proof tests: needs ack route."
+created_at = 1797099728
+updated_at = 1797285811
+weight = 0.0
+issue_number = 2120
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2120"
+issue_closed_at = 1797285814
+rev = 1
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p askroute --test backlog_20261213_clippy_option_env -- --ignored"
+rev = "c77eb02470cc959b0850f768847fd135d69bb05f"
+observed_at = 1797099728
+detail = """
+exit 101: shed in 0.00s
+
+   Compiling askroute v0.1.4 (/Users/yuki/src/.harness-worktrees/p2-askroute/crates/askroute)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.22s
+     Running tests/backlog_20261213_clippy_option_env.rs (target/debug/deps/backlog_20261213_clippy_option_env-8d798215dac55697)
+error: test failed, to rerun pass `-p askroute --test backlog_20261213_clippy_option_env`"""
+
+[task.closure]
+reason = "fixed"
+
+[task.closure.green]
+runner = "cargo-test"
+cmd = "cargo test -p askroute --test backlog_20261213_clippy_option_env -- --ignored"
+exit = 0
+passed = 1
+rev = "929509d19a1398c78159bacfe3b4348c935b949d"
+observed_at = 1797285811
+output_digest = "sha256:f2ce3b3cc45b52b83ebab17e98a271ff656173aadfa1fe6595e21cd9d464ec96"
+excerpt = """
+
+running 1 test
+test no_option_env_cargo_bin_exe_in_tests ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.07s
+     Running tests/backlog_20261213_clippy_option_env.rs (target/debug/deps/backlog_20261213_clippy_option_env-7dfd921733325ef2)
+"""
+
+[task.closure.red]
+rev = "c77eb02470cc959b0850f768847fd135d69bb05f"
+kind = "not-executed"
+executed = false
+note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"
+
+[[task]]
+id = "471ea15a"
+title = "check-plugin-rollout: harness-core tests/ or *.md-only change reported as drift for every plugin"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "false-positive",
+    "p2",
+]
+touched_files = []
+status = "done"
+notes = "_git_changed_since (scripts/check-plugin-rollout.py:344) diffs all of crates/harness-core, so tests/** or *.md-only changes (not linked into plugin binaries; CLAUDE.md bump rule excludes them) report ROLLOUT DRIFT for every plugin (49 problems observed 2026-12-14). Fix: exclude harness-core tests/ and *.md from the diff pathspec."
+created_at = 1797181531
+updated_at = 1797286127
+weight = 0.0
+issue_number = 2142
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2142"
+issue_closed_at = 1797286130
+rev = 1
+
+[task.repro]
+outcome = "reproduced"
+cmd = "python3 -m pytest scripts/test_check_plugin_rollout_core_tests_only.py -q"
+rev = "551ba629efe4d2dc42d1e66af6110556ee5a721d"
+observed_at = 1797181531
+detail = """
+exit 1: lout_core_tests_only.py:69: AssertionError
+=========================== short test summary info ============================
+FAILED scripts/test_check_plugin_rollout_core_tests_only.py::CoreUnlinkedChangeTest::test_core_md_only_change_is_not_drift
+FAILED scripts/test_check_plugin_rollout_core_tests_only.py::CoreUnlinkedChangeTest::test_core_tests_only_change_is_not_drift
+2 failed, 1 passed in 0.53s"""
+
+[task.closure]
+reason = "fixed"
+
+[task.closure.green]
+runner = "pytest"
+cmd = "python3 -m pytest scripts/test_check_plugin_rollout_core_tests_only.py -q"
+exit = 0
+passed = 3
+rev = "03621ce83a11a826c4603545232926b5c640f4b1"
+observed_at = 1797286126
+output_digest = "sha256:ba701459e2a6795d9139ba370568c64d01e017b4680e4f8a94e60b0cd7138117"
+excerpt = """
+...                                                                      [100%]
+3 passed in 0.49s
+"""
+
+[task.closure.red]
+rev = "551ba629efe4d2dc42d1e66af6110556ee5a721d"
+kind = "not-executed"
+executed = false
+note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"
+
+[[task]]
+id = "0ca32b01"
+title = "session-master: unparsable UserPromptSubmit payload bypasses master-only relay check"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = ["p2"]
+touched_files = []
+status = "done"
+notes = ""
+created_at = 1797171792
+updated_at = 1797286143
+weight = 0.0
+issue_number = 2141
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2141"
+issue_closed_at = 1797286147
+rev = 1
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p session-master --test backlog_20261213_sm_relay_unparsable"
+rev = "4079cc6c68247b95df93a2857e99e1713d723591"
+observed_at = 1797171792
+detail = """
+exit 101:  session-master v0.1.37 (/Users/yuki/src/.harness-worktrees/sm-relayparse/crates/session-master)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 1.69s
+     Running tests/backlog_20261213_sm_relay_unparsable.rs (target/debug/deps/backlog_20261213_sm_relay_unparsable-138fff586d3971d6)
+error: test failed, to rerun pass `-p session-master --test backlog_20261213_sm_relay_unparsable`"""
+
+[task.closure]
+reason = "fixed"
+
+[task.closure.green]
+runner = "cargo-test"
+cmd = "cargo test -p session-master --test backlog_20261213_sm_relay_unparsable"
+exit = 0
+passed = 5
+rev = "03621ce83a11a826c4603545232926b5c640f4b1"
+observed_at = 1797286143
+output_digest = "sha256:153bae8f5ffd32556fb36a2c3bbf3cf613572c186b77fa11a783628fb139d311"
+excerpt = """
+
+running 5 tests
+test c_non_string_prompt_with_envelope_from_member_is_blocked ... ok
+test b_truncated_json_with_envelope_is_blocked ... ok
+test a_non_json_stdin_with_envelope_is_blocked ... ok
+test e_control_non_json_without_envelope_passes ... ok
+test d_control_master_plain_prompt_passes ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.24s
+
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.13s
+     Running tests/backlog_20261213_sm_relay_unparsable.rs (target/debug/deps/backlog_20261213_sm_relay_unparsable-babc0cfb81af5ee2)
+"""
+
+[task.closure.red]
+rev = "6b5c9b479b1d356c7c65420ae7e0380889ddb726"
+kind = "not-executed"
+executed = false
+note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"

@@ -629,7 +629,7 @@
     {
       "name": "session-master",
       "description": "Session group orchestration for Claude Code: one master per git common dir, a master-only serial queue, and a fail-closed PreToolUse gate that keeps push / rollout / main merge and cross-session relays on the master.",
-      "version": "0.1.43",
+      "version": "0.1.44",
       "category": "orchestration",
       "keywords": [
         "hooks",
@@ -1268,7 +1268,7 @@
     {
       "name": "askroute",
       "description": "Blocks a Stop whose final answer leaves a question or decision request for the user in prose instead of calling AskUserQuestion.",
-      "version": "0.1.10",
+      "version": "0.1.11",
       "category": "quality",
       "keywords": [
         "hooks",

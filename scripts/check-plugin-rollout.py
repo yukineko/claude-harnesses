@@ -342,7 +342,7 @@ SHARED_SOURCE_PATHS = ("crates/harness-core",)
 
 
 def _git_changed_since(commit, crate):
-    """Did `crate`'s source (or a shared crate it links) move since `commit`?
+    """Did `crate`'s source (or a shared crate it links) move since `commit`? (harness-core tests/ and *.md are not linked: excluded)
 
     Returns True (moved), False (unchanged), or None (could not determine —
     e.g. the commit is unknown to this repo, or git failed). None is NOT
@@ -350,7 +350,7 @@ def _git_changed_since(commit, crate):
     """
     import subprocess
 
-    paths = [f"crates/{crate}"] + list(SHARED_SOURCE_PATHS)
+    paths = [f"crates/{crate}", *SHARED_SOURCE_PATHS, ":(exclude,glob)crates/harness-core/tests/**", ":(exclude,glob)crates/harness-core/**/*.md"]
     try:
         # `git diff --quiet A HEAD -- <paths>`: rc 0 = no difference, rc 1 =
         # differs. Any other rc (128 = bad object / not a repo) is undetermined,

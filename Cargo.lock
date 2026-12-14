@@ -128,7 +128,7 @@ checksum = "d3fb67a6e08acf24fdeccbac2cb6ac4305825bd1f117462e0e6f2f193345ad56"
 
 [[package]]
 name = "askroute"
-version = "0.1.10"
+version = "0.1.11"
 dependencies = [
  "harness-core",
  "serde",
@@ -2030,7 +2030,7 @@ dependencies = [
 
 [[package]]
 name = "session-master"
-version = "0.1.43"
+version = "0.1.44"
 dependencies = [
  "brush-parser",
  "harness-core",

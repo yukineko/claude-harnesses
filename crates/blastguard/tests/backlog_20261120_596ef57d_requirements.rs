@@ -220,7 +220,6 @@ fn r_kill() {
 }
 
 #[test]
-#[ignore = "RED(eddabe3d): backlog 596ef57d R-protect"]
 fn r_protect() {
     // Q3: /Users/<n>, **/.ssh/**, **/.gitconfig are protected even when not HOME -> Deny.
     let mut cases = vec![
@@ -241,7 +240,6 @@ fn r_protect() {
 }
 
 #[test]
-#[ignore = "RED(f6716c2b): backlog 596ef57d R-gate"]
 fn r_gate() {
     // Q4: gate scripts (scripts/check-*.py, .githooks/**, ...) must not be overwritten.
     let mut cases = vec![

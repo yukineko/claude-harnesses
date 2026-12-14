@@ -252,7 +252,6 @@ fn main_lib(e: &Env) -> String {
 // ================================================================ rows
 
 #[test]
-#[ignore = "RED(4c08a9ec): ( cmd with quoted text | grep ) > <scratchpad>/file is refused as 'may create or rename an entry ... not modelled'"]
 fn red_fp_subshell_redirect_into_scratchpad_with_quoted_text() {
     let e = env_prod("subre", false);
     let sp = d(&e.sp);

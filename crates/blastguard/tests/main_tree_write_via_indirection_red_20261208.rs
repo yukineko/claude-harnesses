@@ -349,7 +349,6 @@ fn red_separate_git_dir_main_tree() {
 }
 
 #[test]
-#[ignore = "RED(b7cafe28): moving the whole main checkout away from a linked worktree is Allow"]
 fn red_move_main_checkout_away() {
     let e = env_prod("mvmain", false);
     let x = &e.wt;

@@ -287,9 +287,10 @@ pub fn read_forget(state_dir: &Path, state_key: &str) -> Determination<Option<Fo
         Ok(b) => match serde_json::from_slice::<ForgetApproval>(&b) {
             Ok(a) if a.schema == SCHEMA => Determination::Known(Some(a)),
             Ok(a) => Determination::undetermined(format!(
-                "{}: unknown schema {}",
+                "{}: unknown schema {}{}",
                 path.display(),
-                a.schema
+                a.schema,
+                crate::schema_hint::newer_schema_hint(u64::from(a.schema), SCHEMA)
             )),
             Err(e) => Determination::undetermined(format!("{}: unparseable: {e}", path.display())),
         },
@@ -564,9 +565,10 @@ pub fn read(state_dir: &Path, state_key: &str) -> Determination<Option<AskApprov
             Ok(a) if a.schema == SCHEMA => Determination::Known(Some(a)),
             Ok(a) if a.schema == LEGACY_SCHEMA => Determination::Known(None),
             Ok(a) => Determination::undetermined(format!(
-                "{}: unknown schema {}",
+                "{}: unknown schema {}{}",
                 path.display(),
-                a.schema
+                a.schema,
+                crate::schema_hint::newer_schema_hint(u64::from(a.schema), SCHEMA)
             )),
             Err(e) => Determination::undetermined(format!("{}: unparseable: {e}", path.display())),
         },

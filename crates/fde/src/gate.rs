@@ -201,7 +201,9 @@ use crate::delegate::{self, RatifyMode};
 use crate::ratify;
 use crate::target::{self, ResolvedTarget};
 
+mod cd_out;
 mod push_toml;
+mod readonly;
 mod transfer;
 
 /// Tools whose path is in `tool_input.file_path`.
@@ -1549,7 +1551,9 @@ fn evaluate_with(req: Request, state: &Path) -> Verdict {
         // B1: a command that runs fde with an unresolvable subcommand word
         // (`fde $v`, `fde $(echo push-grant)`, a glob, an unterminated quote)
         // could be any verb, so it is denied.
-        if fde_subcommand_unresolved(command) {
+        // fde-t16 R1: the exact read-only forms (`fde --version` ...) have no
+        // subcommand word but cannot name a verb either.
+        if !readonly::is_allowed_fde_readonly(command) && fde_subcommand_unresolved(command) {
             return Verdict::violation(
                 "the Bash command runs `fde` but its subcommand word cannot be statically \
                  resolved to a literal (`$`, `$(...)`, backtick, glob, unterminated quote); \
@@ -1629,6 +1633,15 @@ fn evaluate_with(req: Request, state: &Path) -> Verdict {
                 || is_allowed_hostaudit_deps_scan(command)
                 || is_allowed_push_grant(command)
                 || is_allowed_fde_wait(command)
+                // fde-t16 R1: a lone `fde --version` / `-V` / `--help` / `-h` / `help`.
+                || readonly::is_allowed_fde_readonly(command)
+                // fde-t16 R2: a lone `cd <abs>` out of the target.
+                || cd_out::is_allowed_cd_out(
+                    command,
+                    &targets,
+                    state,
+                    harness_core::config::account_home().as_deref(),
+                )
         }
         Checked::Path { .. } => false,
     };

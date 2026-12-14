@@ -6,7 +6,7 @@
 //! Contract (decided by the coordinator, AI judgment, recorded here as the
 //! test header; not a measured fact):
 //! - `fde evidence green --req R --cmd CMD --tdd-task TASK` (optional flag,
-//!   also accepted on red/pass but only checked on green): after CMD passes
+//!   green-only; fde-t16 R4 rejects it on red/pass with exit 1): after CMD passes
 //!   and before recording, fde runs `tdd oracle --task TASK` in the target
 //!   root (tdd resolved via `harness_core::plugin_bin::resolve`: plugin
 //!   cache first, then PATH).
@@ -270,11 +270,11 @@ fn green_without_flag_never_calls_tdd_and_stores_no_tdd_task() {
 }
 
 #[test]
-fn red_with_tdd_task_is_accepted_and_does_not_call_tdd() {
-    // The flag is accepted on red but only checked on green.
+fn red_with_tdd_task_is_rejected_and_does_not_call_tdd() {
+    // fde-t16 R4 (intentional change): --tdd-task is green-only; red rejects it.
     let f = Fixture::new(Some("exit 1"));
     let out = f.ev("red", Some("T-9"));
-    assert_code(&out, 0, "RED with --tdd-task accepted");
+    assert_code(&out, 1, "RED with --tdd-task rejected");
     assert!(
         !f.tdd_log().contains("ARGV:"),
         "tdd must not be called on red:\n{}",

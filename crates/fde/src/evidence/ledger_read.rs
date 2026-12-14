@@ -189,8 +189,9 @@ fn read_ledger_impl(path: &Path, tolerant: Option<&mut Vec<Unreadable>>) -> Dete
         }
         other => {
             return Determination::undetermined(format!(
-                "evidence ledger {} has unknown schema {other}",
-                path.display()
+                "evidence ledger {} has unknown schema {other}{}",
+                path.display(),
+                crate::schema_hint::newer_schema_hint(u64::from(other), SCHEMA)
             ))
         }
     }

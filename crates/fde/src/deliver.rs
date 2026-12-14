@@ -99,18 +99,54 @@ fn go(target_arg: Option<&Path>, out: Option<&Path>) -> Res<(Vec<PathBuf>, Vec<P
         return refuse(why);
     }
     let facts = gate(&t, &state)?;
-    check_out(out, &t.root, &state)?;
+    let to_create = check_out(out, &t.root, &state)?;
     let docs = documents(&facts)?;
-    let written = write_all(out, &docs)?;
-    let out_dir = out
-        .canonicalize()
-        .or_else(|e| undet(format!("cannot resolve {}: {e}", out.display())))?;
+    // fde-t16 R3: the directory is made after the documents were produced and
+    // right before they are written. EEXIST (a race, a dangling symlink) is a
+    // refusal and the directory is not ours to remove.
+    let made = if to_create {
+        match std::fs::create_dir(out) {
+            Ok(()) => Some(out.to_path_buf()),
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {
+                return refuse(format!(
+                    "--out {} appeared while delivering (or is a dangling symlink); it was \
+                     not created by this run and is left as it is",
+                    out.display()
+                ))
+            }
+            Err(e) => return undet(format!("cannot create --out {}: {e}", out.display())),
+        }
+    } else {
+        None
+    };
+    let mut written = match write_all(out, &docs) {
+        Ok(w) => w,
+        Err(stop) => return Err(drop_made_dir(made.as_deref(), stop)),
+    };
+    let out_dir = match out.canonicalize() {
+        Ok(d) => d,
+        Err(e) => {
+            let refs: Vec<&PathBuf> = written.1.iter().collect();
+            let stop = match rollback::<()>(&refs, format!("cannot resolve {}: {e}", out.display()))
+            {
+                Err(stop) => stop,
+                Ok(()) => Stop::Undetermined(format!("cannot resolve {}: {e}", out.display())),
+            };
+            return Err(drop_made_dir(made.as_deref(), stop));
+        }
+    };
     if let Err(why) =
         crate::postreview::mark_delivered(&state, &t.state_key, &facts.fingerprint, &out_dir)
     {
         let refs: Vec<&PathBuf> = written.1.iter().collect();
-        return rollback::<_>(&refs, why);
+        let stop = match rollback::<()>(&refs, why.clone()) {
+            Err(stop) => stop,
+            Ok(()) => Stop::Undetermined(why),
+        };
+        return Err(drop_made_dir(made.as_deref(), stop));
     }
+    // The made directory goes last: `run` removes files first, then it.
+    written.1.extend(made);
     Ok(written)
 }
 
@@ -665,8 +701,18 @@ const REPORT_LIMITS: &str = "
 // ------------------------------------------------------------------- output
 
 /// `--out` must be an existing directory outside the target and the fde state
-/// directory (compared after resolving symlinks and `..`).
-fn check_out(out: &Path, root: &Path, state: &Path) -> Res<()> {
+/// directory (compared after resolving symlinks and `..`), or (fde-t16 R3) a
+/// name that does not exist yet (not even as a symlink) whose parent is such a
+/// directory. Returns `true` when the directory has to be created. Nothing is
+/// created here: the place is judged first, the directory made later.
+fn check_out(out: &Path, root: &Path, state: &Path) -> Res<bool> {
+    match std::fs::symlink_metadata(out) {
+        Ok(_) => {}
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+            return check_new_out(out, root, state).map(|()| true)
+        }
+        Err(e) => return undet(format!("cannot resolve --out {}: {e}", out.display())),
+    }
     let canon = match std::fs::canonicalize(out) {
         Ok(c) => c,
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
@@ -677,6 +723,45 @@ fn check_out(out: &Path, root: &Path, state: &Path) -> Res<()> {
     if !canon.is_dir() {
         return refuse(format!("--out {} is not a directory", out.display()));
     }
+    check_place(&canon, out, root, state, true).map(|()| false)
+}
+
+/// fde-t16 R3: `out` does not exist. Its parent must exist (one level is
+/// created, never `mkdir -p`); the place is the canonical parent plus the
+/// name, judged exactly like an existing `--out`.
+fn check_new_out(out: &Path, root: &Path, state: &Path) -> Res<()> {
+    let Some(name) = out.file_name() else {
+        return refuse(format!(
+            "--out {} has no final name to create",
+            out.display()
+        ));
+    };
+    let parent = match out.parent() {
+        Some(p) if !p.as_os_str().is_empty() => p,
+        _ => Path::new("."),
+    };
+    let canon_parent = match std::fs::canonicalize(parent) {
+        Ok(c) => c,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+            return refuse(format!(
+                "--out {0} does not exist and neither does its parent; fde creates one level                  only: run `mkdir -p {0}` yourself, then deliver again",
+                out.display()
+            ))
+        }
+        Err(e) => return undet(format!("cannot resolve --out {}: {e}", out.display())),
+    };
+    if !canon_parent.is_dir() {
+        return refuse(format!(
+            "--out {}: its parent is not a directory",
+            out.display()
+        ));
+    }
+    check_place(&canon_parent.join(name), out, root, state, false)
+}
+
+/// The containment test shared by both cases: `canon` (canonical, `exists`
+/// says whether it is on disk) is outside the target and the state dir.
+fn check_place(canon: &Path, out: &Path, root: &Path, state: &Path, exists: bool) -> Res<()> {
     let state_canon = match std::fs::canonicalize(state) {
         Ok(c) => Some(c),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
@@ -713,7 +798,7 @@ fn check_out(out: &Path, root: &Path, state: &Path) -> Res<()> {
         Some(c) => Some(ident(c)?),
         None => None,
     };
-    for a in canon.ancestors() {
+    for a in canon.ancestors().skip(usize::from(!exists)) {
         let id = ident(a)?;
         if id == root_id {
             return refuse(format!(
@@ -765,6 +850,12 @@ fn write_all(out: &Path, docs: &[(&'static str, Vec<u8>); 3]) -> Res<(Vec<PathBu
             collisions.join(", ")
         ));
     }
+    // fde-t16 R3 fault injection: compiled only with the `test-fault` feature
+    // (never in the default build); fails before the first document is written.
+    #[cfg(feature = "test-fault")]
+    if std::env::var_os("FDE_TEST_FAIL_DELIVER_WRITE").is_some_and(|v| v == "1") {
+        return refuse("injected write failure (FDE_TEST_FAIL_DELIVER_WRITE=1, test-fault build)");
+    }
     let mut created: Vec<&PathBuf> = Vec::new();
     for (path, bytes, slot) in &plan {
         if matches!(slot, Slot::Same) {
@@ -791,9 +882,15 @@ fn rollback<T>(created: &[&PathBuf], why: String) -> Res<T> {
     let failed: Vec<String> = created
         .iter()
         .filter_map(|p| {
-            std::fs::remove_file(p)
-                .err()
-                .map(|e| format!("{}: {e}", p.display()))
+            // A directory this run created (listed after its files) goes with
+            // `remove_dir`, which refuses a non-empty one.
+            let is_dir = std::fs::symlink_metadata(p).is_ok_and(|m| m.file_type().is_dir());
+            let r = if is_dir {
+                std::fs::remove_dir(p)
+            } else {
+                std::fs::remove_file(p)
+            };
+            r.err().map(|e| format!("{}: {e}", p.display()))
         })
         .collect();
     if failed.is_empty() {
@@ -803,5 +900,28 @@ fn rollback<T>(created: &[&PathBuf], why: String) -> Res<T> {
             "{why}; these files could NOT be removed: {}",
             failed.join("; ")
         ))
+    }
+}
+
+/// fde-t16 R3: after a failure, remove the directory this run created (only
+/// when it is empty) and say so in the message. `None`: the directory was
+/// already there, so it stays.
+fn drop_made_dir(made: Option<&Path>, stop: Stop) -> Stop {
+    let Some(dir) = made else {
+        return stop;
+    };
+    let note = match std::fs::remove_dir(dir) {
+        Ok(()) => format!(
+            "the directory this run created ({}) was removed",
+            dir.display()
+        ),
+        Err(e) => format!(
+            "the directory this run created ({}) could NOT be removed: {e}",
+            dir.display()
+        ),
+    };
+    match stop {
+        Stop::Refuse(m) => Stop::Refuse(format!("{m}; {note}")),
+        Stop::Undetermined(m) => Stop::Undetermined(format!("{m}; {note}")),
     }
 }

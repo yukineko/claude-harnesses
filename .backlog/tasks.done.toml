@@ -110101,3 +110101,59 @@ rev = "8f984bd955b8f260a65e354d395052a50f26f0fd"
 kind = "not-executed"
 executed = false
 note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"
+
+[[task]]
+id = "c0e6a812"
+title = "orch_lock l1 merged_early probe is vacuous (ref side does not exist)"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = ["p2"]
+touched_files = []
+status = "done"
+notes = "l1 test probes ref named side but the branch is namespaced; git exits 128 so the assertion can never fail. Also no cross-tool backlog-vs-condukt lock test exists (not covered by the repro)."
+created_at = 1797082189
+updated_at = 1797284123
+weight = 0.0
+issue_number = 2109
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2109"
+issue_closed_at = 1797284126
+rev = 1
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p condukt --test backlog_20261212_orch_lock_merged_early_vacuous"
+rev = "1a44acec7fe0ac038c2bba134e204f7d8544fc36"
+observed_at = 1797082189
+detail = """
+exit 101: t v0.7.521 (/Users/yuki/src/.harness-worktrees/p2-file/crates/condukt)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.24s
+     Running tests/backlog_20261212_orch_lock_merged_early_vacuous.rs (target/debug/deps/backlog_20261212_orch_lock_merged_early_vacuous-b871770964669e19)
+error: test failed, to rerun pass `-p condukt --test backlog_20261212_orch_lock_merged_early_vacuous`"""
+
+[task.closure]
+reason = "fixed"
+
+[task.closure.green]
+runner = "cargo-test"
+cmd = "cargo test -p condukt --test backlog_20261212_orch_lock_merged_early_vacuous"
+exit = 0
+passed = 1
+rev = "f150a1b2b15b824fa7a70053e90ec145402f9175"
+observed_at = 1797284121
+output_digest = "sha256:cc8fd1e9531bfb4d842554d199ad623331680b35f293d1553c0f7487e9767a24"
+excerpt = """
+
+running 1 test
+test merged_early_probe_ref_exists_in_the_fixture ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.32s
+
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.17s
+     Running tests/backlog_20261212_orch_lock_merged_early_vacuous.rs (target/debug/deps/backlog_20261212_orch_lock_merged_early_vacuous-29496e930c99d8dd)
+"""
+
+[task.closure.red]
+rev = "8f984bd955b8f260a65e354d395052a50f26f0fd"
+kind = "not-executed"
+executed = false
+note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"

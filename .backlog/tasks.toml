@@ -204,33 +204,6 @@ exit 101: ompiling harness-core v0.2.187 (/Users/yuki/src/.harness-worktrees/p2-
 error: test failed, to rerun pass `-p harness-core --test backlog_20261212_run_lock_reap_toctou`"""
 
 [[task]]
-id = "c0e6a812"
-title = "orch_lock l1 merged_early probe is vacuous (ref side does not exist)"
-project = "/Users/yuki/src/harness"
-project_unresolved = false
-tags = ["p2"]
-touched_files = []
-status = "pending"
-notes = "l1 test probes ref named side but the branch is namespaced; git exits 128 so the assertion can never fail. Also no cross-tool backlog-vs-condukt lock test exists (not covered by the repro)."
-created_at = 1797082189
-updated_at = 1797082189
-weight = 0.0
-issue_number = 2109
-issue_url = "https://github.com/yukineko/claude-harnesses/issues/2109"
-rev = 0
-
-[task.repro]
-outcome = "reproduced"
-cmd = "cargo test -p condukt --test backlog_20261212_orch_lock_merged_early_vacuous"
-rev = "1a44acec7fe0ac038c2bba134e204f7d8544fc36"
-observed_at = 1797082189
-detail = """
-exit 101: t v0.7.521 (/Users/yuki/src/.harness-worktrees/p2-file/crates/condukt)
-    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.24s
-     Running tests/backlog_20261212_orch_lock_merged_early_vacuous.rs (target/debug/deps/backlog_20261212_orch_lock_merged_early_vacuous-b871770964669e19)
-error: test failed, to rerun pass `-p condukt --test backlog_20261212_orch_lock_merged_early_vacuous`"""
-
-[[task]]
 id = "86dcc59a"
 title = "overwatch begin misses overlap with legacy absolute scope into a sibling worktree"
 project = "/Users/yuki/src/harness"

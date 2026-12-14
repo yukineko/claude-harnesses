@@ -480,9 +480,18 @@ fn r2_failed_test_is_listed_as_regression_and_exit_nonzero() {
         "a::y (FAILED) line: {}",
         show(&o)
     );
-    assert!(!t
-        .lines()
-        .any(|l| l.contains("a::x") && l.contains("FAILED")));
+    // The baseline line echoes the CMD verbatim (it contains a::x and FAILED),
+    // so exclude the CMD text before checking the regression listing.
+    let cmd = cmd_y_fails_when(&flag_path(&e, "reg"));
+    assert!(t.contains(&cmd), "CMD verbatim: {}", show(&o));
+    let rest = t.replace(&cmd, "");
+    assert!(
+        !rest
+            .lines()
+            .any(|l| l.contains("a::x") && l.contains("FAILED")),
+        "a::x must not be listed as FAILED: {}",
+        show(&o)
+    );
     assert_ne!(code(&o), Some(0), "{}", show(&o));
 }
 
@@ -960,7 +969,7 @@ fn r3_no_baseline_says_unset_and_keeps_nonzero_when_unresolved() {
 fn r3_corrupt_baseline_is_undetermined_not_unset() {
     let e = clean_with_baseline(|_| lines(&[("a::x", "ok")]));
     let recs = records(&e);
-    fs::write(&recs[0].0, "{ not json").unwrap();
+    fs::write(e.state.path.join(&recs[0].0), "{ not json").unwrap();
     let o = e.fde(&["report"]);
     assert_eq!(code(&o), Some(2), "{}", show(&o));
     assert!(
@@ -978,7 +987,7 @@ fn r3_corrupt_baseline_is_undetermined_even_when_requirements_incomplete() {
     assert_eq!(code(&b), Some(0), "setup baseline: {}", show(&b));
     let recs = records(&e);
     assert_eq!(recs.len(), 1);
-    fs::write(&recs[0].0, "{ not json").unwrap();
+    fs::write(e.state.path.join(&recs[0].0), "{ not json").unwrap();
     let o = e.fde(&["report"]);
     assert_eq!(
         code(&o),

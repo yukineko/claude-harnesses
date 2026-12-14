@@ -450,6 +450,20 @@ fde の判定として報告しない。「テストで確かめた」ではな�
 
 これ以外(最終確認・merge・push の許可・判定不能の項目)では止めない。
 
+## 未批准 target・納品・後始末の細かい挙動(fde-t16)
+
+読み取りだけの fde 呼び出し: 未批准 target があっても、`fde --version`・`fde -V`・`fde --help`・`fde -h`・`fde help` の単独呼び出し(引数はこの 1 語だけ。呼び出し名は PATH の `fde` か plugin bin の絶対パス)は gate が通す。`fde help ratify` や連結・リダイレクト・環境変数の前置は従来どおり拒否される。fde の版や使い方を確かめるのに登録や批准は要らない。
+
+未批准 target から抜ける: cwd が未批准 target の中でも、`cd <絶対パス>` の単独呼び出し(引数は 1 つ、オプション・引用符・`.`/`..` の要素なし)は、そのパスが実在するディレクトリで、解決した結果が登録済みのどの target・state dir・push-grants の中でもなければ通る(例 `cd /tmp`)。抜けたあとの cwd は target の外なので、続く呼び出しはその cwd と語で判定される。EnterWorktree はセッション全体を別の worktree に隔離する操作なので、未批准 target から抜ける手段には使わない。抜けるには `cd` を使う。
+
+`fde deliver --out DIR` の作成: DIR が無く(symlink でもなく)親が存在するなら、場所の検査(target・state dir の外)と文書の生成が成功したあと、DIR を 1 階層だけ作って書く。親も無いときは何も作らず exit 1 で、stderr に `mkdir -p <DIR>` を示す(深い作成はしない。誤ったパスに木を作らないため)。DIR を作ったあとの書き込み失敗・衝突では、書いたファイルと、自分が作った空の DIR を消す。作成時に DIR が既にあった(競合・dangling symlink)ときは exit 1 で、その DIR には触らない。
+
+`--tdd-task` は green 専用: `fde evidence pass` / `red` に `--tdd-task`(空文字を含む)を付けると、CMD を実行する前に exit 1 で拒否し、何も記録しない。tdd の oracle が確かめるのは GREEN だけで、PASS / RED では黙って無視せず誤用として止める。`--tdd-task` は `fde evidence green` にだけ付ける。
+
+古い版の fde と `/reload-plugins`: 記録(evidence・registration・ratification・ask・env 状態・owner)の schema がこの fde の読める最大値より大きいと、エラーに「この fde(版 X)は記録より古い」と、rollout の直後なら `/reload-plugins` を実行する旨が付く。判定不能(exit 2 / deny / block)であることは変わらない。旧い schema・壊れた記録・空の owner には付かない。
+
+作業の順序は「deliver → forget → worktree の削除」。worktree を先に消すと、登録した root が gone になり、forget に Ask が要る。納品(`fde deliver`)を済ませ、`fde forget` で登録を消してから、最後に worktree を削除する。
+
 ## 終了コードの読み方(要約)
 
 - `resolve`: 0 / 2。`begin` / `ratify` / `evidence red|green|pass`: 0 記録 / 1 拒否 / 2 判定不能(`begin` の 2 は、検査が拒む spec も含む)

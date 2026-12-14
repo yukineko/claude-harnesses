@@ -265,9 +265,10 @@ fn read_registration_file(path: &Path) -> Determination<Option<Registration>> {
     };
     if reg.schema != SCHEMA {
         return Determination::undetermined(format!(
-            "registration {} has unknown schema {}",
+            "registration {} has unknown schema {}{}",
             path.display(),
-            reg.schema
+            reg.schema,
+            crate::schema_hint::newer_schema_hint(u64::from(reg.schema), SCHEMA)
         ));
     }
     Determination::known(Some(reg))
@@ -634,8 +635,9 @@ fn read_ratification(
         }
         (other, _, _) => {
             return Determination::undetermined(format!(
-                "ratification {} has unknown schema {other}",
-                path.display()
+                "ratification {} has unknown schema {other}{}",
+                path.display(),
+                crate::schema_hint::newer_schema_hint(u64::from(other), RATIFICATION_SCHEMA)
             ))
         }
     };

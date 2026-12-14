@@ -1176,6 +1176,10 @@ pub fn record(
     author: Option<&str>,
     tdd_task: Option<&str>,
 ) -> Verdict {
+    // fde-t16 R4: `--tdd-task` belongs to GREEN only; refused before CMD runs.
+    if let Some(v) = tdd_oracle::reject_non_green(kind, tdd_task, req) {
+        return v;
+    }
     // An empty/whitespace author cannot be compared: undeterminable, refused
     // before anything runs or is recorded.
     if let Some(a) = author {

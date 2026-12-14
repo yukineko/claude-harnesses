@@ -213,7 +213,6 @@ fn control_task_notification_after_typed_stop_does_not_cancel_it() {
 }
 
 #[test]
-#[ignore = "RED(6cc16356): backlog 6cc16356"]
 fn typed_matomete_is_not_a_stop() {
     let out = gate_on(&[typed_line("結果をまとめて")]);
     let _ = assert_block(&out);

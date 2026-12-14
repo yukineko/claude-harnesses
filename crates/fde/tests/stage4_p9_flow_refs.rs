@@ -79,7 +79,6 @@ fn scan_covers_the_source_skills() {
 }
 
 #[test]
-#[ignore = "RED: stage-4 p9 17 `/flow` references remain in scout(13)/backlog(3)/compass(1) skills"]
 fn no_flow_reference_remains_except_a_shim_pointer() {
     let mut bad = Vec::new();
     for p in all_skill_files() {
@@ -99,7 +98,6 @@ fn no_flow_reference_remains_except_a_shim_pointer() {
 }
 
 #[test]
-#[ignore = "RED: stage-4 p9 scout/backlog/compass skills do not point to /fde:loop yet"]
 fn each_former_flow_place_points_to_fde_loop() {
     for rel in [
         "scout/skills/scout/SKILL.md",
@@ -115,7 +113,6 @@ fn each_former_flow_place_points_to_fde_loop() {
 }
 
 #[test]
-#[ignore = "RED: stage-4 p9 scout skill has no bypassPermissions branch for the autonomy auto-launch"]
 fn scout_autolaunch_is_gated_on_bypass_permissions_else_proposal() {
     let text = fs::read_to_string(repo_crates().join("scout/skills/scout/SKILL.md")).unwrap();
     // D-6: /fde:loop needs bypassPermissions (stage 3 D-4); otherwise fall to a proposal.

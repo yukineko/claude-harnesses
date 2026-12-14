@@ -84,7 +84,6 @@ fn assert_has(sec: &str, what: &str, toks: &[&str]) {
 }
 
 #[test]
-#[ignore = "RED: stage-4 p7 loop SKILL.md has no Step 3-0 measure section yet"]
 fn step_3_0_measure_exists_before_the_pick_and_uses_the_real_commands() {
     let md = skill();
     let sec = section(&md, "### 3-0");
@@ -104,7 +103,6 @@ fn step_3_0_measure_exists_before_the_pick_and_uses_the_real_commands() {
 }
 
 #[test]
-#[ignore = "RED: stage-4 p7 loop SKILL.md has no Step 3-0 measure section yet"]
 fn step_3_0_exit_codes_and_undetermined_stays_awaiting() {
     let sec = section(&skill(), "### 3-0");
     // exit 0 validated/rejected, 1 unchanged, 2 undetermined (D-2).
@@ -122,7 +120,6 @@ fn step_3_0_exit_codes_and_undetermined_stays_awaiting() {
 }
 
 #[test]
-#[ignore = "RED: stage-4 p7 loop SKILL.md has no Step 3-0 measure section yet"]
 fn step_3_0_never_validates_or_rejects_directly_and_does_not_count_awaiting() {
     let md = skill();
     let sec = section(&md, "### 3-0");
@@ -143,7 +140,6 @@ fn step_3_0_never_validates_or_rejects_directly_and_does_not_count_awaiting() {
 }
 
 #[test]
-#[ignore = "RED: stage-4 p7 loop SKILL.md has no Step 3-1b compass refill section yet"]
 fn step_3_1b_refill_uses_gap_then_enqueue_with_the_real_flags() {
     let md = skill();
     let sec = section(&md, "### 3-1b");
@@ -167,7 +163,6 @@ fn step_3_1b_refill_uses_gap_then_enqueue_with_the_real_flags() {
 }
 
 #[test]
-#[ignore = "RED: stage-4 p7 loop SKILL.md has no Step 3-1b compass refill section yet"]
 fn step_3_1b_is_once_per_cycle_after_one_repick_and_needs_red() {
     let sec = section(&skill(), "### 3-1b");
     // Only when backlog is still empty after one re-pick; once per cycle; 0 items ends the loop (D-4).
@@ -177,7 +172,6 @@ fn step_3_1b_is_once_per_cycle_after_one_repick_and_needs_red() {
 }
 
 #[test]
-#[ignore = "RED: stage-4 p7 loop SKILL.md has no Step 3-1b compass refill section yet"]
 fn step_3_1b_never_self_answers_the_charter_and_goes_to_step_4() {
     let md = skill();
     let sec = section(&md, "### 3-1b");
@@ -209,7 +203,6 @@ fn step_3_1b_never_self_answers_the_charter_and_goes_to_step_4() {
 }
 
 #[test]
-#[ignore = "RED: stage-4 p7 loop SKILL.md Step 4 has no pivot-check yet"]
 fn step_4_runs_pivot_check_and_returns_a_pivot_to_the_human() {
     let sec = section(&skill(), "## Step 4");
     assert_has(&sec, "Step 4", &["compass pivot-check", "pivot"]);
@@ -221,7 +214,6 @@ fn step_4_runs_pivot_check_and_returns_a_pivot_to_the_human() {
 }
 
 #[test]
-#[ignore = "RED: stage-4 p7 loop SKILL.md allowed-tools lacks Bash(hypothesis:*) / Bash(compass:*)"]
 fn frontmatter_allows_the_new_commands() {
     let md = skill();
     let allowed = md

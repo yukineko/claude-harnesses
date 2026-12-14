@@ -143,3 +143,15 @@ harness を向上させ続け、ほぼ完全に自律して動く coding engine 
   - 登録は観測後に Ask 承認（`削除する`）で forget した。
 - **裁定（ユーザー 2026-12-14）**: 回帰ガードは別扱いにする。spec で回帰ガード（例 `kind = "guard"`）と宣言した要件だけ、PASS を完了として数える。通常の要件は今どおり RED→GREEN を要する（2026-11-04 裁定の範囲を狭める）。→ **T15** として fde で実装する。
 - **T16 候補**: 上の詰まり 2〜5 と A1。
+- **dogfood の実走結果（2026-12-14、T7・T14 を harness 自身を target にして fde で回した）**: どちらも完了しなかった。それ自体が観測結果であり、次を「ゴールに達しない」不足とする。
+  1. **事故: main の作業ツリーが target として登録された**。agent が target 引数を省いて `fde begin --spec` を実行し、そのときの cwd が main だった。その結果、main で動く Bash が全セッションで deny された。別 agent（T14）の作業も、cwd が main のままだったため巻き込まれて止まった。登録は Ask 承認で forget して解除した。
+     → **T17**: `fde begin` / `fde intake` は、main の作業ツリー（linked worktree でない repo root）を target にするのを拒否する。また、target 引数の省略を許さない。
+  2. **登録済み target の spec を直して再検証する経路が無い**。SKILL は「spec を直して再検証」と指示するが、未批准の target への再 `begin` は gate に拒否される。forget するには Ask が要る（証跡がある場合）。
+     → **T18**: 未批准かつ証跡ゼロの target は、同じ target への `fde begin --spec`（spec の差し替え）を単独呼び出しで許可する。
+  3. **`fde intake` は、キュー先頭の古い候補 1 件（573d0e44。別マシンのタスクで、repro が古い）のせいで、`--task` を指定していても claim できない**。
+     → **T19**: `--task ID` を指定したときは、その候補だけを判定する。
+  4. **spec に `type:` の仮定が無いと intake が拒否するのに、specforge はそれを出さない**（T7・T14 とも手で追記した）。
+  5. **委任批准の verifier（subagent）は、未批准 target の中で Bash を使えない**。そのため Read だけで検証することになり、読めない部分が残った（T1 でも同じ）。
+  6. **stop-gate が、subagent の target を理由に親の stop を block し続けた**（T14 の R1。R1 の RED は未確認）。
+  - 確かめられた事実: T14 の RED は R2（引用符付き heredoc）が 12 件中 8 件失敗、R3（`fde wait`）が 12 件中 9 件失敗。worktree `fde-t14` に未 commit のまま残っている。T7 は spec に A9〜A13 を追加済み（`/home/hiroyuki_nakayama/.local/share/fde-specs/fde-a3/`）。RED は c8487033f（worktree `fde-a3`）。
+  - **順序の判断**: T17〜T19 と T14 は、fde で fde を進めるための前提である（これが無いと dogfood が毎回止まる）。そのため T7（A3）より先に行う。

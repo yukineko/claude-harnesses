@@ -2,7 +2,7 @@
 rust-version.workspace = true
 license.workspace = true
 name = "hypothesis"
-version = "0.1.31"
+version = "0.1.32"
 edition = "2021"
 description = "PDO hypothesis lifecycle management for Claude Code: create, validate and track the falsifiable bets behind a compass goal, so shipping is not mistaken for validating."
 
@@ -18,6 +18,7 @@ toml = { workspace = true }
 clap = { workspace = true }
 anyhow = { workspace = true }
 chrono = { workspace = true }
+libc = "0.2"
 
 [dev-dependencies]
 tempfile = { workspace = true }

@@ -1024,12 +1024,13 @@ dependencies = [
 
 [[package]]
 name = "hypothesis"
-version = "0.1.31"
+version = "0.1.32"
 dependencies = [
  "anyhow",
  "chrono",
  "clap",
  "harness-core",
+ "libc",
  "serde",
  "serde_json",
  "tempfile",

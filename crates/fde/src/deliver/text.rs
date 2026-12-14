@@ -1027,8 +1027,17 @@ fn key_names(s: &str) -> (String, bool) {
             // A word with `=` is `name=value`; a `-stdin` flag takes no value.
             if flag_form
                 && value.starts_with("--")
-                && !value.contains('=')
-                && secret_name(value)
+                && (if value.contains('=') {
+                    // `--token --api-key= word`: the value is a bare
+                    // `--name=` whose own value is the next word (backlog
+                    // bfe97266 N1). Anything after the `=` is already
+                    // inside this value, so only a trailing `=` resumes.
+                    value
+                        .strip_suffix('=')
+                        .is_some_and(|n| !n.contains('=') && secret_name(n))
+                } else {
+                    secret_name(value)
+                })
                 && !value.to_ascii_lowercase().ends_with("-stdin")
             {
                 i = value_at;

@@ -20,7 +20,8 @@
 //!
 //! # Final confirmation (S6)
 //!
-//! A delegated target that is fully RED then GREEN is not "accepted" yet: `fde
+//! A delegated target that is fully RED then GREEN (a `kind = "guard"`
+//! regression guard may be complete on a PASS instead, fde-t15) is not "accepted" yet: `fde
 //! report` prints `最終確認: 待ち` until the human answers `同意する` to an
 //! AskUserQuestion carrying `[fde-accept:<state_key>:<spec sha256>]` (recorded
 //! by `fde ask-record`, see [`crate::ask`]). Nothing in fde itself blocks a

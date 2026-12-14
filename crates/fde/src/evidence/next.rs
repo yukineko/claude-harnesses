@@ -41,7 +41,7 @@ fn rank(p: &str) -> usize {
 
 fn of_state(st: &ReqState) -> &'static str {
     match st {
-        ReqState::GreenAfterRed { .. } => "report",
+        ReqState::GreenAfterRed { .. } | ReqState::GuardPass { .. } => "report",
         ReqState::Unresolved { .. } => "green",
         ReqState::Pass { .. } | ReqState::Unmeasured => "red",
         ReqState::Undetermined { .. } => "undetermined",

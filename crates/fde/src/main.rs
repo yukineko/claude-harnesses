@@ -97,6 +97,7 @@ mod git_credential_tests;
 mod globexp;
 mod heredoc;
 mod intake;
+mod kind;
 mod owner;
 mod p_condukt;
 mod p_driver;

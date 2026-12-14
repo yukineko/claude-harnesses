@@ -436,6 +436,9 @@ enum ReqState {
     GreenAfterRed { cmds: Vec<String> },
     /// No RED; at least one PASS.
     Pass { cmds: Vec<String> },
+    /// A `kind = "guard"` requirement (fde-t15) with no RED and at least one
+    /// counted PASS: a regression guard, complete on a PASS.
+    GuardPass { cmds: Vec<String> },
     /// No counted (current-epoch) record at all.
     Unmeasured,
     /// A record of this requirement cannot be read (fde-delegate-all R9): the
@@ -447,7 +450,10 @@ impl ReqState {
     /// Only GREEN after RED is complete (user ruling 2026-11-04: a PASS-only
     /// requirement is not complete).
     fn complete(&self) -> bool {
-        matches!(self, ReqState::GreenAfterRed { .. })
+        matches!(
+            self,
+            ReqState::GreenAfterRed { .. } | ReqState::GuardPass { .. }
+        )
     }
 }
 
@@ -455,7 +461,7 @@ impl ReqState {
 /// (shared by `verify` and `report`, so both name the same reasons).
 fn incomplete_reason(id: &str, st: &ReqState) -> Option<String> {
     match st {
-        ReqState::GreenAfterRed { .. } => None,
+        ReqState::GreenAfterRed { .. } | ReqState::GuardPass { .. } => None,
         ReqState::Unresolved { open } => Some(format!("{id} (RED without GREEN: {open:?})")),
         ReqState::Pass { .. } => Some(format!("{id} (PASS only, never RED then GREEN)")),
         ReqState::Unmeasured => Some(format!("{id} (no evidence)")),
@@ -559,6 +565,7 @@ fn evaluate(
     ratified_head: &str,
     carried: &[crate::change::CarriedRec],
     platform_reqs: &BTreeSet<String>,
+    guards: &BTreeSet<String>,
 ) -> Determination<Evaluation> {
     let mut accs: Vec<Acc> = reqs.iter().map(|_| Acc::default()).collect();
     let mut records: Vec<Vec<RecordAt>> = reqs.iter().map(|_| Vec::new()).collect();
@@ -634,6 +641,8 @@ fn evaluate(
                 ReqState::Unresolved { open: acc.open }
             } else if !acc.greens.is_empty() {
                 ReqState::GreenAfterRed { cmds: acc.greens }
+            } else if !acc.passes.is_empty() && guards.contains(id) {
+                ReqState::GuardPass { cmds: acc.passes }
             } else if !acc.passes.is_empty() {
                 ReqState::Pass { cmds: acc.passes }
             } else {
@@ -1189,6 +1198,10 @@ pub fn record(
         Determination::Known(p) => p,
         Determination::Undetermined(why) => return why.into_verdict(),
     };
+    let guards = match crate::kind::guards_of(&spec.path, &spec.bytes) {
+        Determination::Known(g) => g,
+        Determination::Undetermined(why) => return why.into_verdict(),
+    };
     if let Determination::Undetermined(why) =
         head_on_ratified_line(&ratified_head, &target.root, path_git)
     {
@@ -1223,6 +1236,7 @@ pub fn record(
         &ratified_head,
         &spec.carried,
         &plat,
+        &guards,
     ) {
         Determination::Known(ev) => {
             if let Determination::Undetermined(why) = require_placed(&ev) {
@@ -1415,6 +1429,7 @@ pub fn record(
             &ratified_head,
             &spec.carried,
             &plat,
+            &guards,
         ) {
             Determination::Known(ev) => {
                 if let Determination::Undetermined(why) = require_placed(&ev) {
@@ -1506,6 +1521,10 @@ fn evaluated(
         Determination::Known(p) => p,
         Determination::Undetermined(why) => return Determination::Undetermined(why),
     };
+    let guards = match crate::kind::guards_of(&spec.path, &spec.bytes) {
+        Determination::Known(g) => g,
+        Determination::Undetermined(why) => return Determination::Undetermined(why),
+    };
     let (ledger, unreadable) = match read_ledger_judging(&ledger_path(target, state_dir)) {
         Determination::Known(l) => l,
         Determination::Undetermined(why) => return Determination::Undetermined(why),
@@ -1517,6 +1536,7 @@ fn evaluated(
         &ratified_head,
         &spec.carried,
         &plat,
+        &guards,
     ) {
         Determination::Known(mut ev) => {
             // The placeholders are not "records from an earlier ratification".

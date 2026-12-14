@@ -27,6 +27,9 @@
 //! spawn another push while HEAD is unchanged and
 //! `SESSION_MASTER_PUSH_RETRY_SECS` (default 1800, clamped [60, 86400]) has not
 //! elapsed (reply `push.backoff`). An unreadable record or HEAD means no spawn.
+//! "nothing to push" is concluded only after a fresh `git fetch origin <branch>`
+//! succeeded; a fetch failure is a push failure (undetermined), and a backoff
+//! record that cannot be written is recorded on the items and returned as Err.
 //! The CLI `drain` ignores the backoff; a successful push clears it.
 //! Every completed item carries `outcome` / `result` so the requester sees it
 //! (`results`, prompt hook).
@@ -259,7 +262,14 @@ fn push_phase(
     if ids.is_empty() {
         return Ok(json!({"items": 0}));
     }
-    let branch = match tree_state(main)? {
+    let tree = match tree_state(main) {
+        Ok(t) => t,
+        Err(e) => {
+            let why = format!("push 前の tree_state が失敗（判定不能。push していない）: {e}");
+            return fail_push(cwd, group_key, ids, &why, keep_pending, "");
+        }
+    };
+    let branch = match tree {
         Tree::Clean(b) => b,
         Tree::Deferred(why) => {
             return Ok(json!({"items": ids.len(), "pushed": false, "deferred": why}))
@@ -281,9 +291,36 @@ fn push_phase(
             return fail_push(cwd, group_key, ids, &why, keep_pending, &head);
         }
     };
+    let remote = if head == remote {
+        // "nothing to push" may only be concluded from a FRESH remote ref: a
+        // failed fetch is undetermined (never "nothing to push").
+        let spec = format!("+refs/heads/{branch}:refs/remotes/origin/{branch}");
+        if let Err(e) = git_out(main, &["fetch", "-q", "origin", &spec]) {
+            let why = format!(
+                "push 前の git fetch origin {branch} が失敗（判定不能。push していない）: {e}"
+            );
+            return fail_push(cwd, group_key, ids, &why, keep_pending, &head);
+        }
+        match git_out(main, &["rev-parse", &format!("origin/{branch}")]) {
+            Ok(r) => r,
+            Err(e) => {
+                let why = format!(
+                    "push 前の rev-parse origin/{branch} が失敗（判定不能。push していない）: {e}"
+                );
+                return fail_push(cwd, group_key, ids, &why, keep_pending, &head);
+            }
+        }
+    } else {
+        remote
+    };
     if head == remote {
-        clear_backoff(group_key)?;
-        complete(cwd, ids, "ok", "nothing to push (main == origin/main)")?;
+        let note = clear_note(group_key);
+        complete(
+            cwd,
+            ids,
+            "ok",
+            &format!("nothing to push (main == origin/main){note}"),
+        )?;
         return Ok(json!({"items": ids.len(), "pushed": false, "nothing_to_push": true}));
     }
     let mut c = Command::new("git");
@@ -292,12 +329,17 @@ fn push_phase(
         .env("GIT_TERMINAL_PROMPT", "0");
     let out = run_bounded(c, limit)?;
     if out.ok {
-        clear_backoff(group_key)?;
+        // The push landed: complete first; a clear failure is surfaced in the
+        // result, never allowed to abort before the completion is recorded.
+        let note = clear_note(group_key);
         complete(
             cwd,
             ids,
             "ok",
-            &format!("pushed origin {branch} ({} requests coalesced)", ids.len()),
+            &format!(
+                "pushed origin {branch} ({} requests coalesced){note}",
+                ids.len()
+            ),
         )?;
         Ok(json!({"items": ids.len(), "pushed": true}))
     } else {
@@ -328,7 +370,15 @@ fn fail_push(
     } else {
         complete(cwd, ids, "failed", why)?;
     }
-    write_backoff(group_key, head)?;
+    if let Err(e) = write_backoff(group_key, head, "") {
+        // Retry once under a distinct tmp name; if that fails too, surface it
+        // on the (still pending) items, where the master reads it, and fail.
+        if let Err(e2) = write_backoff(group_key, head, "b") {
+            let msg = format!("{why} / backoff record を書けない（再 push の抑止なし）: {e}; {e2}");
+            record_failure(cwd, ids, &msg)?;
+            return Err(msg);
+        }
+    }
     Ok(json!({"items": ids.len(), "pushed": false, "failed": why}))
 }
 
@@ -338,10 +388,10 @@ fn backoff_path(group_key: &str) -> Result<PathBuf, String> {
     state::lock_path(group_key, BACKOFF_FILE)
 }
 
-fn write_backoff(group_key: &str, head: &str) -> Result<(), String> {
+fn write_backoff(group_key: &str, head: &str, tag: &str) -> Result<(), String> {
     let p = backoff_path(group_key)?;
     let rec = json!({"head": head, "failed_at": config::now()?});
-    let tmp = p.with_extension(format!("tmp{}", std::process::id()));
+    let tmp = p.with_extension(format!("tmp{}{tag}", std::process::id()));
     std::fs::write(&tmp, rec.to_string())
         .map_err(|e| format!("backoff record を書けない ({}: {e})", tmp.display()))?;
     std::fs::rename(&tmp, &p)
@@ -354,6 +404,15 @@ fn clear_backoff(group_key: &str) -> Result<(), String> {
         Ok(()) => Ok(()),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
         Err(e) => Err(format!("backoff record を消せない ({}: {e})", p.display())),
+    }
+}
+
+/// Clear the backoff after a success; a failure becomes a note appended to the
+/// item result (the completion itself must not be lost).
+fn clear_note(group_key: &str) -> String {
+    match clear_backoff(group_key) {
+        Ok(()) => String::new(),
+        Err(e) => format!(" [warning: backoff を消せなかった: {e}]"),
     }
 }
 

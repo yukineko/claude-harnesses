@@ -1035,6 +1035,8 @@ notes = "cargo test -p blastguard --lib: 2 failed (env_arith_opaque::dot_source_
 created_at = 1797246641
 updated_at = 1797246641
 weight = 0.0
+issue_number = 2153
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2153"
 rev = 0
 
 [task.repro]

@@ -109912,3 +109912,61 @@ rev = "6838f89e250eb6b0adaad82165366ce890c8ad9a"
 kind = "not-executed"
 executed = false
 note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"
+
+[[task]]
+id = "bfe97266"
+title = "fde deliver redaction leak N1: --token --api-key= <word> keeps the word"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = ["p2"]
+touched_files = []
+status = "done"
+notes = "N1. Control in same file (--api-key= sekretD1 alone) passes today. Expect: sekretA4 absent from test-spec.md/test-report.md/traceability.csv."
+created_at = 1797065651
+updated_at = 1797283223
+weight = 0.0
+issue_number = 2102
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2102"
+issue_closed_at = 1797283226
+rev = 2
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p fde --test backlog_20261212_api_key_eq_blank_leak a_secret_flag_then -- --ignored"
+rev = "06d706b4ce9151de101cadb2d7030bb4417f9670"
+observed_at = 1797065757
+detail = """
+exit 101:  in 0.81s
+
+   Compiling fde v0.1.114 (/Users/yuki/src/.harness-worktrees/fde-backlog-1212/crates/fde)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 2.75s
+     Running tests/backlog_20261212_api_key_eq_blank_leak.rs (target/debug/deps/backlog_20261212_api_key_eq_blank_leak-0057ad3c5c702089)
+error: test failed, to rerun pass `-p fde --test backlog_20261212_api_key_eq_blank_leak`"""
+
+[task.closure]
+reason = "fixed"
+
+[task.closure.green]
+runner = "cargo-test"
+cmd = "cargo test -p fde --test backlog_20261212_api_key_eq_blank_leak a_secret_flag_then -- --ignored"
+exit = 0
+passed = 1
+rev = "ffe6f6fc1589e944835fd7306416a96276378104"
+observed_at = 1797283220
+output_digest = "sha256:d5aee083f4f64857d644970d4802e41f8e07e04b14774c1db4418ad1496c0618"
+excerpt = """
+
+running 1 test
+test a_secret_flag_then_api_key_eq_blank_does_not_leak_the_value_word ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1 filtered out; finished in 1.79s
+
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.21s
+     Running tests/backlog_20261212_api_key_eq_blank_leak.rs (target/debug/deps/backlog_20261212_api_key_eq_blank_leak-fa3ba913147466e4)
+"""
+
+[task.closure.red]
+rev = "06d706b4ce9151de101cadb2d7030bb4417f9670"
+kind = "not-executed"
+executed = false
+note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"

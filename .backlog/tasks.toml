@@ -64,35 +64,6 @@ exit 101: est result: FAILED. 2 passed; 9 failed; 0 ignored; 0 measured; 0 filte
 error: test failed, to rerun pass `-p blastguard --test heredoc_safe_reader_line_continuation`"""
 
 [[task]]
-id = "bfe97266"
-title = "fde deliver redaction leak N1: --token --api-key= <word> keeps the word"
-project = "/Users/yuki/src/harness"
-project_unresolved = false
-tags = ["p2"]
-touched_files = []
-status = "pending"
-notes = "N1. Control in same file (--api-key= sekretD1 alone) passes today. Expect: sekretA4 absent from test-spec.md/test-report.md/traceability.csv."
-created_at = 1797065651
-updated_at = 1797065761
-weight = 0.0
-issue_number = 2102
-issue_url = "https://github.com/yukineko/claude-harnesses/issues/2102"
-rev = 1
-
-[task.repro]
-outcome = "reproduced"
-cmd = "cargo test -p fde --test backlog_20261212_api_key_eq_blank_leak a_secret_flag_then -- --ignored"
-rev = "06d706b4ce9151de101cadb2d7030bb4417f9670"
-observed_at = 1797065757
-detail = """
-exit 101:  in 0.81s
-
-   Compiling fde v0.1.114 (/Users/yuki/src/.harness-worktrees/fde-backlog-1212/crates/fde)
-    Finished `test` profile [unoptimized + debuginfo] target(s) in 2.75s
-     Running tests/backlog_20261212_api_key_eq_blank_leak.rs (target/debug/deps/backlog_20261212_api_key_eq_blank_leak-0057ad3c5c702089)
-error: test failed, to rerun pass `-p fde --test backlog_20261212_api_key_eq_blank_leak`"""
-
-[[task]]
 id = "15fb8900"
 title = "fde gate: accepted plain forget unusable for a linked-worktree target outside session dirs (needs-ruling: same git common dir = same project?)"
 project = "/Users/yuki/src/harness"

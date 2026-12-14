@@ -152,23 +152,118 @@ fn measure(cfg: &Config, id: &str) -> Result<Verdict, String> {
     Ok(Verdict::Decided(result, metric, value))
 }
 
-/// Run `sh -c cmd`; judge the exit status first, then parse the last non-empty
-/// stdout line. Returns `(metric, value text, value)`.
+/// Env var holding the wall-clock limit (seconds) of the measure-cmd.
+const TIMEOUT_ENV: &str = "HYPOTHESIS_MEASURE_TIMEOUT_SECS";
+/// Limit when the env var is unset.
+const DEFAULT_TIMEOUT_SECS: u64 = 600;
+
+/// The limit: unset = default; otherwise all ASCII digits and > 0. Anything
+/// else (empty, 0, negative, non-numeric, non-unicode) is an error, never
+/// "no limit".
+fn timeout_secs() -> Result<u64, String> {
+    match std::env::var(TIMEOUT_ENV) {
+        Err(std::env::VarError::NotPresent) => Ok(DEFAULT_TIMEOUT_SECS),
+        Err(e) => Err(format!("{TIMEOUT_ENV} is not readable: {e}")),
+        Ok(v) => {
+            if !v.is_empty() && v.bytes().all(|b| b.is_ascii_digit()) {
+                if let Ok(n) = v.parse::<u64>() {
+                    if n > 0 {
+                        return Ok(n);
+                    }
+                }
+            }
+            Err(format!(
+                "{TIMEOUT_ENV} must be a positive integer (seconds), got {v:?}"
+            ))
+        }
+    }
+}
+
+/// SIGKILL a whole process group. `ESRCH` (already empty) is success.
+fn kill_group(pgid: i32) -> Result<(), String> {
+    // SAFETY: plain syscall with integer arguments; no memory is touched.
+    let rc = unsafe { libc::kill(-pgid, libc::SIGKILL) };
+    if rc == 0 {
+        return Ok(());
+    }
+    let e = std::io::Error::last_os_error();
+    if e.raw_os_error() == Some(libc::ESRCH) {
+        Ok(())
+    } else {
+        Err(format!("could not kill process group {pgid}: {e}"))
+    }
+}
+
+/// Run `sh -c cmd` in its own process group under a wall-clock limit; judge the
+/// exit status first, then parse the last non-empty stdout line. Returns
+/// `(metric, value text, value)`.
 fn run_cmd(cmd: &str) -> Result<(String, String, f64), String> {
-    let out = Command::new("sh")
+    use std::io::Read;
+    use std::os::unix::process::CommandExt;
+    use std::sync::mpsc;
+    use std::time::{Duration, Instant};
+
+    let limit = timeout_secs()?;
+    let mut child = Command::new("sh")
         .arg("-c")
         .arg(cmd)
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::inherit())
-        .output()
+        .process_group(0)
+        .spawn()
         .map_err(|e| format!("could not run the measure-cmd: {e}"))?;
-    match out.status.code() {
+    let pgid = i32::try_from(child.id()).map_err(|_| "child pid out of range".to_string())?;
+    let mut pipe = child
+        .stdout
+        .take()
+        .ok_or_else(|| "measure-cmd stdout was not captured".to_string())?;
+    // Drain stdout on a thread so a chatty command never blocks on a full pipe.
+    let (tx, rx) = mpsc::channel();
+    std::thread::spawn(move || {
+        let mut buf = Vec::new();
+        let r = pipe.read_to_end(&mut buf).map(|_| buf);
+        let _ = tx.send(r);
+    });
+
+    let deadline = Instant::now() + Duration::from_secs(limit);
+    let status = loop {
+        match child.try_wait() {
+            Ok(Some(s)) => break s,
+            Ok(None) => {}
+            Err(e) => {
+                let _ = kill_group(pgid);
+                let _ = child.wait();
+                return Err(format!("could not wait for the measure-cmd: {e}"));
+            }
+        }
+        if Instant::now() >= deadline {
+            let killed = kill_group(pgid);
+            let _ = child.wait();
+            return Err(match killed {
+                Ok(()) => format!("measure-cmd timed out after {limit}s (process group killed)"),
+                Err(k) => format!("measure-cmd timed out after {limit}s and {k}"),
+            });
+        }
+        std::thread::sleep(Duration::from_millis(20));
+    };
+    // Leftover group members would keep the pipe open; kill them so the reader
+    // sees EOF.
+    kill_group(pgid)?;
+    let remaining = deadline
+        .saturating_duration_since(Instant::now())
+        .max(Duration::from_secs(1));
+    let bytes = match rx.recv_timeout(remaining) {
+        Ok(Ok(b)) => b,
+        Ok(Err(e)) => return Err(format!("could not read measure-cmd stdout: {e}")),
+        Err(_) => return Err("measure-cmd stdout did not reach EOF".to_string()),
+    };
+    match status.code() {
         Some(0) => {}
         Some(n) => return Err(format!("measure-cmd exited with status {n}")),
         None => return Err("measure-cmd was killed by a signal".to_string()),
     }
-    let stdout = String::from_utf8(out.stdout)
+    let stdout = String::from_utf8(bytes)
         .map_err(|_| "measure-cmd stdout is not valid UTF-8".to_string())?;
     let line = stdout
         .split('\n')

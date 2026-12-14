@@ -157,6 +157,10 @@ enum Command {
     /// Run the stored measure-cmd and judge it against the pre-registered
     /// success/kill criteria (awaiting-measurement hypotheses only).
     /// Exit 0 = validated/rejected, 1 = unchanged, 2 = cannot determine.
+    /// The command has a wall-clock limit: env HYPOTHESIS_MEASURE_TIMEOUT_SECS
+    /// (positive integer seconds; default 600). On timeout the command's whole
+    /// process group is killed and the result is exit 2. Any other value of the
+    /// env var is exit 2 and the command is not run.
     Measure { id: String },
     /// Mark a hypothesis as rejected
     Reject {

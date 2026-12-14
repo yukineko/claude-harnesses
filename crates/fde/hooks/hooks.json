@@ -15,6 +15,13 @@
         ]
       }
     ],
+    "SessionStart": [
+      {
+        "hooks": [
+          { "type": "command", "command": "${CLAUDE_PLUGIN_ROOT}/bin/fde session-start", "timeout": 15 }
+        ]
+      }
+    ],
     "UserPromptSubmit": [
       {
         "hooks": [

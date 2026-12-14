@@ -43,16 +43,16 @@ fde の evidence ledger を唯一の正本にする（PLAN:34）。tdd は fde �
 | 3 | 明示停止（A3） | 1 | S | 済 |
 | 4 | P-driver 移植（F1/F2）＋ flow テスト移植 | 1 | M | 済 |
 | 5a/5b | P-condukt 移植（A1/A2/A4/A8）＋ autoflow テスト移植 | 1,3 | L | 実装済（fde 0.1.174、`crates/fde/src/p_condukt/`。backlog へ問い合わせるのは継続フェーズのときだけ。condukt run-state の判定不能も A4 と同じ bounded） |
-| 6 | delegation audit（A5） | 5 | S | 実装済み（fde 0.1.184、`crates/fde/src/p_condukt/delegation_audit.rs`。autoflow と同じ順序・`delegation_audit_warned` を `~/.autoflow/state/<session>.json` に永続化。判定不能は autoflow 同様 fail-soft で非発火） |
+| 6 | delegation audit（A5） | 5 | S | 済。ただし transcript が読めないと発火しない fail-open と、`/fde:loop` では発火しない検出条件（`backlog lock acquire` を要求）の疑いを 2026-12-15 に調査中（fde 0.1.184、`crates/fde/src/p_condukt/delegation_audit.rs`。autoflow と同じ順序・`delegation_audit_warned` を `~/.autoflow/state/<session>.json` に永続化。判定不能は autoflow 同様 fail-soft で非発火） |
 | 7 | `fde prompt-submit` / `fde pre-compact`（A6/A7） | — | S | 済 |
-| 8 | `fde intake`（backlog claim → begin） | 1 | M | 実装済み |
-| 9 | `fde intake done`（report 0 のときだけ backlog done） | 8 | S | 実装済み |
+| 8 | `fde intake`（backlog claim → begin） | 1 | M | 済 |
+| 9 | `fde intake done`（report 0 のときだけ backlog done） | 8 | S | 済 |
 | 10 | D1: 証跡に author、red と green の author 同一を拒否 | — | M | 済 |
-| 11 | D1: `--tdd-task` で tdd oracle を参照記録 | 10 | S | 実装済み（fde 0.1.183、`crates/fde/src/evidence/tdd_oracle.rs`） |
+| 11 | D1: `--tdd-task` で tdd oracle を参照記録 | 10 | S | 済（fde 0.1.183、`crates/fde/src/evidence/tdd_oracle.rs`） |
 | 12 | flow-watch を fde へ移動 | — | S | 済 |
-| 13 | `/fde:loop` skill | 4,8,9 | M | 実装済み（fde 0.1.182、`crates/fde/skills/loop/SKILL.md`） |
-| 14 | `/flow` を shim に、flow の Stop hook を外す | 4,13 rollout 後 | S | 実装済み（flow 0.2.60 / fde 0.1.189。`/fde:loop` を自己完結化、`/flow` は shim、flow の hooks.json から Stop を除去。flow バイナリと `stop-gate` サブコマンドは残す。merge は fde rollout 後 — D-8） |
-| 15 | autoflow を削除 | 5,6,7 rollout 後 | M | 実装済み（fde 0.1.194。`crates/autoflow` と marketplace 項目を削除、scripts の autoflow 参照を fde へ付け替え。`crates/fde/tests/stage3_p15_autoflow_removed.rs`） |
+| 13 | `/fde:loop` skill | 4,8,9 | M | 済（fde 0.1.182、`crates/fde/skills/loop/SKILL.md`） |
+| 14 | `/flow` を shim に、flow の Stop hook を外す | 4,13 rollout 後 | S | 済（flow 0.2.60 / fde 0.1.189。`/fde:loop` を自己完結化、`/flow` は shim、flow の hooks.json から Stop を除去。flow バイナリと `stop-gate` サブコマンドは残す。merge は fde rollout 後 — D-8） |
+| 15 | autoflow を削除 | 5,6,7 rollout 後 | M | 済（fde 0.1.194。`crates/autoflow` と marketplace 項目を削除、scripts の autoflow 参照を fde へ付け替え。`crates/fde/tests/stage3_p15_autoflow_removed.rs`） |
 
 ## 判断（D-n）
 移植の逸脱（移植しない・挙動を変える）は、受け入れる前に docs/rulings*.md と元のテストで裁定との衝突を確かめる。2026-12-14 に repeat waiver（裁定 2026-09-18）を落として push review で差し戻された（P5-W）。

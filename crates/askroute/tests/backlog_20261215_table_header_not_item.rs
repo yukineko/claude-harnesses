@@ -12,7 +12,6 @@ mod stopwork_common;
 use stopwork_common::*;
 
 #[test]
-#[ignore = "RED(752528f0): table header judged as item"]
 fn allow_table_whose_data_rows_all_cite_pending_ids() {
     let fx = Fx::new();
     let m = format!(
@@ -41,7 +40,6 @@ fn block_table_single_data_row_without_id() {
 
 // separator-only noise is not an item: a table with header+separator and no data rows
 #[test]
-#[ignore = "RED(752528f0): table header judged as item"]
 fn allow_table_with_only_header_and_separator() {
     let fx = Fx::new();
     let m = "## 残課題\n\n| 項目 | 状態 |\n|---|---|";

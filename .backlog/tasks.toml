@@ -358,6 +358,8 @@ notes = "Found by stale-red-sweep 2026-12-15. r_cargo: h_rs_build_rs, h_rs_cargo
 created_at = 1797287533
 updated_at = 1797287533
 weight = 0.0
+issue_number = 2163
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2163"
 rev = 0
 
 [task.repro]

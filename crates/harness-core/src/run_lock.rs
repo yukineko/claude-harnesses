@@ -65,7 +65,7 @@ pub const LIVENESS_PROBE_INTERVAL: Duration = Duration::from_millis(200);
 static TMP_SEQ: AtomicU64 = AtomicU64::new(0);
 
 /// The JSON body of a published lock file.
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct LockInfo {
     /// The holder's process id. The only field read functionally (reaping).
     pub pid: u32,
@@ -221,7 +221,7 @@ pub fn acquire_with_probe(
                 // A live owner, an UNDETERMINED liveness, an unreadable lock
                 // file and a throttled probe all fall through to the wait arm:
                 // reaping on "cannot tell" would steal a live holder's lock.
-                let holder_gone = match read_info(&path) {
+                let stale: Option<LockInfo> = match read_info(&path) {
                     Some(existing) => {
                         let due = match last_probe {
                             Some((pid, at)) => {
@@ -231,18 +231,22 @@ pub fn acquire_with_probe(
                         };
                         if due {
                             last_probe = Some((existing.pid, Instant::now()));
-                            matches!(
-                                holder_alive(existing.pid, kill_path),
-                                Determination::Known(false)
-                            )
+                            match holder_alive(existing.pid, kill_path) {
+                                Determination::Known(false) => Some(existing),
+                                _ => None,
+                            }
                         } else {
-                            false
+                            None
                         }
                     }
-                    None => false,
+                    None => None,
                 };
-                if holder_gone {
-                    let _ = std::fs::remove_file(&path);
+                if let Some(stale) = stale {
+                    // Compare-and-remove: the probe above is not atomic with
+                    // the removal, so another waiter may have reaped and
+                    // republished a live lock meanwhile. Move the file aside
+                    // first and delete it only if it still IS the stale holder.
+                    reap_if_still(&path, &stale);
                     last_probe = None;
                     continue;
                 }
@@ -259,6 +263,30 @@ pub fn acquire_with_probe(
                 )));
             }
         }
+    }
+}
+
+/// Remove the lock at `path` only if it still holds `stale`. Renames it to a
+/// unique tombstone, reads the tombstone, and deletes it iff equal to `stale`;
+/// otherwise (changed, unreadable, undeterminable) the file is linked back so
+/// the other holder keeps the lock. Never reaps on "cannot tell".
+fn reap_if_still(path: &Path, stale: &LockInfo) {
+    let tomb = path.with_extension(format!(
+        "lock.reap.{}.{}.{}",
+        std::process::id(),
+        now_unix_nanos(),
+        TMP_SEQ.fetch_add(1, Ordering::Relaxed)
+    ));
+    if std::fs::rename(path, &tomb).is_err() {
+        return;
+    }
+    if read_info(&tomb).as_ref() == Some(stale) {
+        let _ = std::fs::remove_file(&tomb);
+    } else {
+        // Restore; if another lock was published meanwhile the link fails and
+        // the displaced one is dropped, which is no worse than before.
+        let _ = std::fs::hard_link(&tomb, path);
+        let _ = std::fs::remove_file(&tomb);
     }
 }
 

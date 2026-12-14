@@ -299,6 +299,8 @@ notes = "Reopened from stale-red sweep 2026-12-15: row 0fa8d4dd is done but the 
 created_at = 1797287394
 updated_at = 1797287394
 weight = 0.0
+issue_number = 2160
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2160"
 rev = 0
 
 [task.repro]

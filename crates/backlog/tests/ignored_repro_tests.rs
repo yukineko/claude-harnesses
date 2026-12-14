@@ -63,15 +63,24 @@ exit 0
 "#;
 
 const IGN: &str = "cargo test -p x -- --ignored";
-const IGN_INCLUDE: &str = "cargo test -p x -- --include-ignored";
-const IGN_EXACT: &str = "cargo test -p x repro_ignored_one -- --ignored --exact";
+// The add-path repros name `--test ign` (the committed RED file written by
+// `broken_fixture`): `add` writes the minted id back into that file and exits 1
+// when the repro names no `--test` (red_writeback.rs, backlog 3d5285d5). That
+// post-step is not what these tests pin, so give it a file to tag.
+const IGN_TESTED: &str = "cargo test -p x --test ign -- --ignored";
+const IGN_INCLUDE: &str = "cargo test -p x --test ign -- --include-ignored";
+const IGN_EXACT: &str = "cargo test -p x --test ign repro_ignored_one -- --ignored --exact";
 
 /// Fixture whose HEAD marker is `broken` (the bug is present at HEAD).
 fn broken_fixture(tag: &str) -> Fixture {
     let f = Fixture::new(tag);
     f.write_exec_shim("cargo", FAKE_CARGO_IGNORED);
     f.write("marker", "broken");
-    f.commit_paths(&["marker"], "bug present");
+    f.write(
+        "crates/x/tests/ign.rs",
+        "#[test]\n#[ignore = \"RED: x\"]\nfn repro_ignored_one() {\n    panic!(\"bug\");\n}\n",
+    );
+    f.commit_paths(&["marker", "crates/x/tests/ign.rs"], "bug present");
     f
 }
 
@@ -101,7 +110,15 @@ fn ignored_failing_test_with_dash_dash_ignored_is_reproduced() {
     let f = broken_fixture("ign-yes");
     let (o, id) = {
         let p = f.project();
-        let o = f.run(&["add", "--title", "t", "--project", &p, "--repro-test", IGN]);
+        let o = f.run(&[
+            "add",
+            "--title",
+            "t",
+            "--project",
+            &p,
+            "--repro-test",
+            IGN_TESTED,
+        ]);
         let id = o
             .stdout
             .lines()

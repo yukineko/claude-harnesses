@@ -129,3 +129,17 @@ harness を向上させ続け、ほぼ完全に自律して動く coding engine 
     - stop-gate の対象を、この session が直接登録し、実行中の subagent が持っていない target に限る。または、subagent が実行中の間は advisory に落とす。
     - 待機用の読み取り形（例 `fde wait [TARGET]`）を、許可される形に加える。
     - 引用符付きの heredoc の本文は、語の解決から外す。
+- **T1 結果（tactio の外部プローブ、2026-12-14）**: 顧客チケットとして tactio の `known-issues-2026-12-07.md` §2（worktree に vendor/ が無いと pre-commit フックが止まる）を選んだ。人間の介入は 0 回。
+  - `fde resolve`・`fde begin`・`specforge draft --assume`（2 回目）・委任批准: いずれも exit 0。
+  - R1: RED→GREEN。tactio のコミット b4fdd7f。
+  - R2: 最初から適合していたため PASS のみ。`fde evidence verify`・`fde report`・`fde deliver --out` はいずれも exit 1（`R2 (PASS only, never RED then GREEN)`）。DoD-C1 は A4 の手前で止まった。
+  - 詰まり:
+    1. 最初から満たしている要件（回帰ガード型）は、PASS しか取れないので完了できない。
+    2. 批准の verifier を務める subagent が、未批准 target の中で git の状態を読めない。
+    3. 未批准 target があるだけで、無関係な `$` を含む Bash が deny される。heredoc も止まる。
+    4. `specforge` が成功したあとも `.specforge-pending` が残った。
+    5. stuckguard が、別々のファイルへの Read を「同じ操作の繰り返し」と誤検知した。
+  - 無かった機能: A1（顧客テキストからの要件取り込み）。`fde intake` は backlog の claim と登録をするだけである。
+  - 登録は観測後に Ask 承認（`削除する`）で forget した。
+- **裁定（ユーザー 2026-12-14）**: 回帰ガードは別扱いにする。spec で回帰ガード（例 `kind = "guard"`）と宣言した要件だけ、PASS を完了として数える。通常の要件は今どおり RED→GREEN を要する（2026-11-04 裁定の範囲を狭める）。→ **T15** として fde で実装する。
+- **T16 候補**: 上の詰まり 2〜5 と A1。

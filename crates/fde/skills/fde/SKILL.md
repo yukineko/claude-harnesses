@@ -150,7 +150,7 @@ run の欠陥である(「そのほうが簡単」「今までそうしてきた
    (`*` `?` `[`)・`{`・`~user`・閉じていない引用符 — を含む Bash は、target と無関係でも拒否される
    (判定不能は deny)。変数や置換を使わず、パスを字義どおりに書くこと。拒否を別構文で回避しない。
    target を読むのは Read / Grep / Glob で行う。
-   **例外**: 未批准の間でも `fde status` / `fde report` / `fde begin` / `fde run next [TARGET]` は Bash で実行してよい。ただし
+   **例外**: 未批准の間でも `fde status` / `fde report` / `fde begin` / `fde run next [TARGET]` / `fde wait [TARGET] [--timeout SECS]`(批准されるまで読むだけでポーリング。exit 0 批准済み / 1 timeout / 2 判定不能)は Bash で実行してよい。ただし
    **ちょうど 1 回の単独呼び出し**に限る(`fde status [TARGET]` のように書く。`;` `&&` `||` `|` `&` 改行による連結、
    リダイレクト、`$(...)` 等の置換、引用符、環境変数の前置、`./fde` や絶対パス、`command` / `env` / `sh -c` 等の
    ラッパー、引数に `ratify` を含むものは拒否される)。**`fde ratify` は人間専用**で、未批准の間はモデルの実行を拒否する。
@@ -158,6 +158,10 @@ run の欠陥である(「そのほうが簡単」「今までそうしてきた
    もう 1 つの例外: **`hostaudit deps scan <TARGET> [--json]`**(読み取り専用の依存脆弱性スキャン)も、
    ちょうど 1 回の単独呼び出しに限り許可される(リダイレクト・連結・追加引数・他のサブコマンド〈`hostaudit digest` 等〉は拒否)。
    target の状態が判定不能(status が 2)のときは、この例外も適用されず拒否される。
+   `fde wait` は未批准の target の批准を待つために使う(exit 0 になったら次へ進む。1 は timeout、2 は判定不能)。
+   **stop-gate の advisory**: background 作業が走っている間(Stop payload の `background_tasks` が 1 件以上)の stop では、
+   未完了 target があっても stop-gate は block せず systemMessage の通知だけを出す(`<state dir>/stop-advisory.jsonl` に記録、
+   `fde report` が件数と最終時刻を出す)。通知は完了ではない。background 作業が終わったら `fde report` が 0 になるまで続ける。
 
 ## (b) 批准 — 人間に確認する
 

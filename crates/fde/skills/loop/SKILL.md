@@ -206,6 +206,7 @@ fde intake done [TARGET]
 
 - `fde report` が 0（仕事が残らない）
 - 人間の批准待ち（stop-gate が systemMessage で待機通知を出す。block はしない）
+- background 作業（Stop payload の `background_tasks` が 1 件以上）が走っている間の stop は、未完了 target があっても stop-gate は block せず systemMessage の advisory を出す（`<state dir>/stop-advisory.jsonl` に記録され、`fde report` が件数と最終時刻を出す）。advisory は完了ではない: background 作業が終わったら `fde report` が 0 になるまで続ける。
 - ユーザーによる明示的な停止の指示
 - condukt の circuit の trip
 

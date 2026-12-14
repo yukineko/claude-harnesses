@@ -10,6 +10,7 @@
 //! |---|---|---|
 //! | no owned target, or every owned target reports `Clean` | empty | 0 |
 //! | an owned target is determined not done | `{"decision":"block","reason":...}` naming the root, the incomplete requirement ids and `fde report` | 0 |
+//! | an owned target is determined not done, nothing is undetermined, and the payload's `background_tasks` is an array with >= 1 element (fde-t14 R1) | `{"systemMessage":...}` advisory (no `decision`) naming the root, "not done" and the task count; one line per target is first appended to `<state dir>/stop-advisory.jsonl`, and if that append fails the stop blocks as above | 0 |
 //! | undeterminable (enumeration / owner / registration / evidence unreadable, missing `session_id`, unparsable stdin) and `stop_hook_active` is false | `{"decision":"block","reason":...}` | 0 |
 //! | undeterminable and `stop_hook_active` is true | `{"systemMessage":reason}` (bounded allow, never silent) | 0 |
 //!
@@ -61,6 +62,76 @@ pub enum Outcome {
     Undetermined(String),
 }
 
+/// The advisory ledger, relative to the state dir (fde-t14 R1).
+pub const ADVISORY_LEDGER: &str = "stop-advisory.jsonl";
+
+/// Append one JSON line per `roots` entry: session, root, background task
+/// count, unix time. Any IO failure is returned (the caller blocks).
+fn append_advisory(
+    state_dir: &Path,
+    session: &str,
+    roots: &[String],
+    background: usize,
+) -> std::io::Result<()> {
+    let ts = crate::ask::now_secs()
+        .ok_or_else(|| std::io::Error::other("the system clock is before the unix epoch"))?;
+    let mut buf = String::new();
+    for root in roots {
+        buf.push_str(
+            &json!({
+                "session": session,
+                "root": root,
+                "background_tasks": background,
+                "ts_unix": ts,
+            })
+            .to_string(),
+        );
+        buf.push('\n');
+    }
+    let mut f = std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(state_dir.join(ADVISORY_LEDGER))?;
+    f.write_all(buf.as_bytes())?;
+    f.flush()
+}
+
+/// A `fde report` line summarising the advisory ledger for `root`
+/// (count and last time). `None` when there is no advisory for it. An
+/// unreadable ledger is said so, never shown as "no advisory".
+pub fn advisory_report_line(state_dir: &Path, root: &Path) -> Option<String> {
+    let text = match std::fs::read_to_string(state_dir.join(ADVISORY_LEDGER)) {
+        Ok(t) => t,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return None,
+        Err(e) => return Some(format!("advisory ledger unreadable: {e}")),
+    };
+    let want = root.display().to_string();
+    let mut n = 0usize;
+    let mut last: Option<u64> = None;
+    let mut bad = 0usize;
+    for l in text.lines().filter(|l| !l.trim().is_empty()) {
+        match serde_json::from_str::<Value>(l) {
+            Ok(v) if v.get("root").and_then(Value::as_str) == Some(want.as_str()) => {
+                n += 1;
+                last = last.max(v.get("ts_unix").and_then(Value::as_u64));
+            }
+            Ok(_) => {}
+            Err(_) => bad += 1,
+        }
+    }
+    if n == 0 && bad == 0 {
+        return None;
+    }
+    let mut s = format!(
+        "advisory stops while background tasks ran: {n} (last at unix time {})",
+        last.map_or("unknown".to_owned(), |t| t.to_string())
+    );
+    if bad > 0 {
+        s.push_str(&format!("; {bad} unparsable ledger line(s)"));
+    }
+    Some(s)
+}
+
 /// The lines of a report naming the incomplete requirement ids.
 fn id_lines(text: &str) -> Vec<&str> {
     text.lines()
@@ -76,7 +147,16 @@ fn id_lines(text: &str) -> Vec<&str> {
 ///
 /// `user_stop` is the explicit-stop signal read from the transcript (piece 3):
 /// it turns blocks into a notice, but only for the stop itself.
-pub fn evaluate(state_dir: &Path, session: Option<&str>, user_stop: bool) -> Outcome {
+///
+/// `background` is the number of elements of the payload's `background_tasks`
+/// array (fde-t14 R1); it is `0` when the key is absent, not an array, or an
+/// empty array, all of which keep the historical block (restrictive).
+pub fn evaluate(
+    state_dir: &Path,
+    session: Option<&str>,
+    user_stop: bool,
+    background: usize,
+) -> Outcome {
     let session = match session {
         Some(s) if !s.trim().is_empty() => s,
         _ => {
@@ -96,6 +176,7 @@ pub fn evaluate(state_dir: &Path, session: Option<&str>, user_stop: bool) -> Out
         }
     };
     let mut blocks: Vec<String> = Vec::new();
+    let mut block_roots: Vec<String> = Vec::new();
     let mut undetermined: Vec<String> = Vec::new();
     let mut notes: Vec<String> = Vec::new();
     for t in &targets {
@@ -162,6 +243,7 @@ pub fn evaluate(state_dir: &Path, session: Option<&str>, user_stop: bool) -> Out
                     }
                     msg.push_str(&format!("\n  see: fde report {}", t.root.display()));
                     blocks.push(msg);
+                    block_roots.push(t.root.display().to_string());
                 }
                 Verdict::Undetermined(u) => undetermined.push(format!(
                     "target {}: the completion verdict is undetermined: {}",
@@ -186,6 +268,25 @@ pub fn evaluate(state_dir: &Path, session: Option<&str>, user_stop: bool) -> Out
              although an owned target is not confirmed complete.\n{}",
             all.join("\n")
         ));
+    }
+    if !blocks.is_empty() && undetermined.is_empty() && background > 0 {
+        // fde-t14 R1: background work is running, so this stop is only an
+        // advisory. The downgrade is recorded first; a failed append is a
+        // failure to record, which keeps the block below.
+        match append_advisory(state_dir, session, &block_roots, background) {
+            Ok(()) => {
+                let mut all = notes;
+                all.extend(blocks);
+                return Outcome::Notice(format!(
+                    "fde stop-gate: advisory only: {background} background task(s) are still running, \
+                     so this stop is allowed although an owned target is not done (未完了).\n{}",
+                    all.join("\n")
+                ));
+            }
+            Err(why) => blocks.push(format!(
+                "the advisory could not be recorded in {ADVISORY_LEDGER} ({why}), so the block stands"
+            )),
+        }
     }
     if !blocks.is_empty() {
         let mut all = blocks;
@@ -372,6 +473,12 @@ pub fn run() -> ! {
         .and_then(|v| v.get("stop_hook_active"))
         .and_then(Value::as_bool)
         .unwrap_or(false);
+    // fde-t14 R1: only a non-empty array counts; anything else is 0 (block).
+    let background = payload
+        .as_ref()
+        .and_then(|v| v.get("background_tasks"))
+        .and_then(Value::as_array)
+        .map_or(0, Vec::len);
     let session = payload
         .as_ref()
         .and_then(|v| v.get("session_id"))
@@ -389,7 +496,9 @@ pub fn run() -> ! {
             Outcome::Undetermined("the Stop payload on stdin is not valid JSON".to_owned())
         } else {
             match target::state_dir() {
-                Determination::Known(dir) => evaluate(&dir, session.as_deref(), user_stop),
+                Determination::Known(dir) => {
+                    evaluate(&dir, session.as_deref(), user_stop, background)
+                }
                 Determination::Undetermined(why) => Outcome::Undetermined(format!(
                     "cannot resolve the fde state directory: {}",
                     why.as_str()

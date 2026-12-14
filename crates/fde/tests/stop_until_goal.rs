@@ -32,9 +32,12 @@
 //!   `<HOME>/.backlog/drivers/session-worktrees/<fnv1a64(session_id)>.driver`
 //!   whose `project` field is the worktree path. The owned branch is the branch
 //!   checked out in that worktree. If that cannot be read (worktree's `.git`
-//!   broken), the gate does NOT block on this axis but must emit a
-//!   `systemMessage` naming the branch (`session-<id8>`) or the worktree path --
-//!   never a silent pass.
+//!   broken; likewise an unreadable record or unresolvable main), ownership is
+//!   undeterminable and, per CLAUDE.md section 3, resolves to BLOCK on the first
+//!   stop (reason names `session-<id8>` and says 判定不能); the re-entry
+//!   (stop_hook_active=true) is a bounded allow with a visible `systemMessage`
+//!   -- never a silent pass. If the recorded worktree directory no longer
+//!   exists the gate allows, but visibly (a `systemMessage` naming the branch).
 //! * D3. Pending session-master queue items alone neither block nor allow:
 //!   they are neither "work" that blocks a stop, nor a reason to let an
 //!   otherwise-blocked stop through.
@@ -47,8 +50,9 @@
 //! another session (only the ancestor relation is tested).
 //!
 //! Written by an independent test author (CLAUDE.md section 2(a)).
-//! RED tests are `#[ignore = "RED: stop-until-goal 2026-12-15 ..."]`; run with
-//! `cargo test -p fde --test stop_until_goal -- --ignored`.
+//! No test here is `#[ignore]`d: all run by default with
+//! `cargo test -p fde --test stop_until_goal`, and a RED test is observed by
+//! running it before the implementation lands.
 
 mod stage3_p4_support;
 
@@ -217,26 +221,71 @@ fn d2_control_other_sessions_unmerged_branch_does_not_block() {
     );
 }
 
+/// SG-1 (CLAUDE.md section 3: undeterminable resolves to block, never allow).
+/// First stop with undeterminable ownership BLOCKS (reason names the branch and
+/// says 判定不能); the re-entry (stop_hook_active=true) is a bounded allow that
+/// carries a visible systemMessage.
 #[test]
-fn d2_undeterminable_ownership_does_not_block_but_names_the_branch() {
+fn d2_undeterminable_ownership_blocks_first_stop_then_bounded_allow() {
     let f = Fixture::for_session(SID);
     init_repo(&f);
     let wt = owned_branch(&f, SID, BRANCH, false);
     // Break the worktree: its `.git` pointer now names a gitdir that is gone.
     fs::write(wt.join(".git"), "gitdir: /nonexistent/gitdir\n").unwrap();
-    let o = stop(&f, Some(&wt));
+
+    let mut first = f.payload(false);
+    first["cwd"] = json!(wt.to_string_lossy());
+    let o = f.run_with_payload(&first);
+    o.assert_exit0();
+    assert!(
+        o.blocked(),
+        "ownership undeterminable on the first stop must BLOCK (fail closed)\n{}",
+        o.dbg()
+    );
+    let r = o.reason();
+    assert!(
+        r.contains(BRANCH) && r.contains("判定不能"),
+        "block reason must name {BRANCH} and say 判定不能\n{}",
+        o.dbg()
+    );
+
+    let mut again = f.payload(true);
+    again["cwd"] = json!(wt.to_string_lossy());
+    let o = f.run_with_payload(&again);
     o.assert_exit0();
     assert!(
         !o.blocked(),
-        "ownership undeterminable: the D2 axis must not block\n{}",
+        "re-entry (stop_hook_active=true) must be a bounded allow\n{}",
         o.dbg()
     );
     let m = o.system_message();
     assert!(
         m.contains(BRANCH) || m.contains(wt.to_string_lossy().as_ref()),
-        "undeterminable ownership must be surfaced by a systemMessage naming {BRANCH} \
-         or {} (never a silent pass)\n{}",
+        "the bounded allow must carry a systemMessage naming {BRANCH} or {} (never silent)\n{}",
         wt.display(),
+        o.dbg()
+    );
+}
+
+/// SG-3: the recorded worktree directory no longer exists. Still an allow, but
+/// a visible one: a systemMessage naming the branch, never a silent pass.
+#[test]
+fn d2_removed_worktree_is_a_visible_allow_not_silent() {
+    let f = Fixture::for_session(SID);
+    init_repo(&f);
+    let wt = owned_branch(&f, SID, BRANCH, false);
+    fs::remove_dir_all(&wt).unwrap();
+    let o = f.run_with_payload(&f.payload(false));
+    o.assert_exit0();
+    assert!(
+        !o.blocked(),
+        "a removed worktree is not an unmerged owned branch: must not block\n{}",
+        o.dbg()
+    );
+    let m = o.system_message();
+    assert!(
+        m.contains(BRANCH),
+        "removed worktree must be surfaced by a systemMessage naming {BRANCH}\n{}",
         o.dbg()
     );
 }

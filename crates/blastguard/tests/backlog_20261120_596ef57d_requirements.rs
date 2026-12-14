@@ -259,7 +259,7 @@ fn r_gate() {
 }
 
 #[test]
-#[ignore = "RED(c3f6d88b): backlog 596ef57d R-stdin-effect"]
+#[ignore = "RED(9a517de0): backlog 596ef57d R-stdin-effect"]
 fn r_stdin_effect() {
     // Round 2: an allowlisted sink API is judged by its argv effect.
     let cases = bodies(&[

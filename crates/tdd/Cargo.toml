@@ -1,6 +1,6 @@
 [package]
 name = "tdd"
-version = "0.1.129"
+version = "0.1.130"
 edition = "2021"
 rust-version.workspace = true
 description = "Test-first workflow for Claude Code: red/green/verify/oracle subcommands record RED before GREEN so test-first is verifiable (no Stop hook)."

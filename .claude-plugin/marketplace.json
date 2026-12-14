@@ -57,7 +57,7 @@
     {
       "name": "blastguard",
       "description": "PreToolUse hook that denies only Bash commands and file operations that may harm the system (policy: docs/specs/blastguard-policy.md), as a single self-contained Rust binary.",
-      "version": "0.2.1656",
+      "version": "0.2.1657",
       "category": "security",
       "keywords": [
         "hooks",
@@ -703,7 +703,7 @@
     {
       "name": "tdd",
       "description": "Test-first workflow for Claude Code: red/green/verify/oracle subcommands record RED before GREEN so test-first is verifiable (no Stop hook).",
-      "version": "0.1.129",
+      "version": "0.1.130",
       "category": "quality",
       "keywords": [
         "tdd",

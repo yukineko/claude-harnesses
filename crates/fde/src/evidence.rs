@@ -96,7 +96,7 @@
 //!    `Undetermined` and `CMD` does not run.
 //!    `CMD` runs **confined** (spec `fde-evidence-confine`) as
 //!    `sandbox-exec -p PROFILE /bin/sh -c CMD` (macOS `/usr/bin/sandbox-exec`)
-//!    or, on Linux (WSL), as `bwrap --die-with-parent --ro-bind / / --dev /dev --remount-ro /dev --proc /proc BINDS /bin/sh -c CMD`
+//!    or, on Linux (WSL), as `bwrap --die-with-parent --ro-bind / / --dev /dev --remount-ro /dev --proc /proc BINDS /bin/sh -c CMD` (a `kind = "smoke"` requirement adds `--unshare-pid` and the frame of `smoke.rs`, fde-t11)
 //!    (bubblewrap, user ruling ab3d047d; see the Linux paragraph below), with cwd= the target root, stdin null, the repo-relocating `GIT_*`
 //!    variables removed, `TMPDIR` set to a fresh private per-invocation
 //!    directory (mode 0700, under the parent temp dir), bounded by
@@ -1018,6 +1018,7 @@ fn run_confined(
     cmd: &str,
     root: &Path,
     extra: &[PathBuf],
+    smoke: Option<Duration>,
     env: &dyn Fn(&str) -> Option<std::ffi::OsString>,
 ) -> Determination<boundary::CommandOutput> {
     let private = match make_private_tmp() {
@@ -1025,9 +1026,9 @@ fn run_confined(
         Determination::Undetermined(why) => return Determination::Undetermined(why),
     };
     #[cfg(target_os = "linux")]
-    let out = run_in_bwrap(cmd, root, &private, extra, env);
+    let out = run_in_bwrap(cmd, root, &private, extra, smoke, env);
     #[cfg(not(target_os = "linux"))]
-    let out = run_in_sandbox(cmd, root, &private, extra, env);
+    let out = run_in_sandbox(cmd, root, &private, extra, smoke, env);
     if let Err(e) = remove_private_tmp(&private) {
         warn(&format!(
             "could not remove the private TMPDIR {} of the evidence CMD: {e}",
@@ -1037,69 +1038,11 @@ fn run_confined(
     out
 }
 
-#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
-#[track_caller]
-fn run_in_sandbox(
-    cmd: &str,
-    root: &Path,
-    private: &Path,
-    extra: &[PathBuf],
-    env: &dyn Fn(&str) -> Option<std::ffi::OsString>,
-) -> Determination<boundary::CommandOutput> {
-    let mut set = match allow_set(root, private, env) {
-        Determination::Known(s) => s,
-        Determination::Undetermined(why) => return Determination::Undetermined(why),
-    };
-    // N5: the human-configured `extra_write_paths` (already normalised). The
-    // macOS profile side is compile-checked only, not observed on Linux.
-    set.extend(extra.iter().cloned().map(Writable::Subpath));
-    let prof = match profile(&set) {
-        Determination::Known(p) => effective_profile(p),
-        Determination::Undetermined(why) => return Determination::Undetermined(why),
-    };
-    let exec = sandbox_exec_path();
-    let build = |c: &mut Command| {
-        harness_core::git_env::scrub(c);
-        c.env("TMPDIR", private)
-            .current_dir(root)
-            .stdin(Stdio::null())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::piped());
-    };
-
-    // Preflight, before every CMD: the profile must load under this
-    // sandbox-exec, or the CMD does not run at all.
-    let mut probe = Command::new(&exec);
-    probe.arg("-p").arg(&prof).arg("/usr/bin/true");
-    build(&mut probe);
-    match boundary::run_with_timeout(&mut probe, PROBE_TIMEOUT) {
-        Determination::Known(o) if o.code() == 0 => {}
-        Determination::Known(o) => {
-            let tail: String = o.stderr().chars().take(400).collect();
-            return Determination::undetermined(format!(
-                "the confinement preflight `{} -p <profile> /usr/bin/true` exited {}, so the \
-                 evidence CMD {cmd:?} was not run and nothing is recorded. stderr: {}",
-                exec.display(),
-                o.code(),
-                if tail.is_empty() { "<empty>" } else { &tail }
-            ));
-        }
-        Determination::Undetermined(why) => {
-            return Determination::undetermined(format!(
-                "the confinement preflight could not run sandbox-exec ({}), so the evidence CMD \
-                 {cmd:?} was not run and nothing is recorded: {}",
-                exec.display(),
-                why.as_str()
-            ))
-        }
-    }
-
-    let mut c = Command::new(&exec);
-    c.arg("-p").arg(&prof).arg("/bin/sh").arg("-c").arg(cmd);
-    build(&mut c);
-    forward::cmd_launching();
-    boundary::run_with_timeout(&mut c, CMD_TIMEOUT)
-}
+/// macOS sandbox-exec confinement (split out to keep this file under the
+/// file-growth cap).
+mod macos_sandbox;
+#[cfg_attr(not(target_os = "macos"), allow(unused_imports))]
+use macos_sandbox::run_in_sandbox;
 
 /// Linux bubblewrap confinement (split out to keep this file under the
 /// file-growth cap).
@@ -1110,15 +1053,25 @@ use bwrap::run_in_bwrap;
 
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 #[track_caller]
-fn confined(cmd: &str, root: &Path, extra: &[PathBuf]) -> Determination<boundary::CommandOutput> {
-    forward::harness_guard(|| run_confined(cmd, root, extra, &|k| std::env::var_os(k)))
+fn confined(
+    cmd: &str,
+    root: &Path,
+    extra: &[PathBuf],
+    smoke: Option<Duration>,
+) -> Determination<boundary::CommandOutput> {
+    forward::harness_guard(|| run_confined(cmd, root, extra, smoke, &|k| std::env::var_os(k)))
 }
 
 /// Neither macOS nor Linux: there is no confinement launcher, so `cmd` is not
 /// run. This path is compile-checked only; it has not been observed running.
 #[cfg(not(any(target_os = "macos", target_os = "linux")))]
 #[track_caller]
-fn confined(cmd: &str, _root: &Path, _extra: &[PathBuf]) -> Determination<boundary::CommandOutput> {
+fn confined(
+    cmd: &str,
+    _root: &Path,
+    _extra: &[PathBuf],
+    _smoke: Option<Duration>,
+) -> Determination<boundary::CommandOutput> {
     Determination::undetermined(format!(
         "the evidence CMD {cmd:?} was not run: its write confinement needs macOS \
          sandbox-exec or Linux bubblewrap, and this host is neither"
@@ -1133,8 +1086,13 @@ fn confined(cmd: &str, _root: &Path, _extra: &[PathBuf]) -> Determination<bounda
 /// nor Linux — is `Undetermined` and `cmd` is not run (Linux: bwrap instead of
 /// sandbox-exec, see the module docs).
 #[track_caller]
-fn run_cmd(cmd: &str, root: &Path, extra: &[PathBuf]) -> Determination<boundary::CommandOutput> {
-    let out = match confined(cmd, root, extra) {
+fn run_cmd(
+    cmd: &str,
+    root: &Path,
+    extra: &[PathBuf],
+    smoke: Option<Duration>,
+) -> Determination<boundary::CommandOutput> {
+    let out = match confined(cmd, root, extra, smoke) {
         Determination::Known(o) => o,
         Determination::Undetermined(why) => return Determination::Undetermined(why),
     };
@@ -1202,8 +1160,8 @@ pub fn record(
         Determination::Known(p) => p,
         Determination::Undetermined(why) => return why.into_verdict(),
     };
-    let guards = match crate::kind::guards_of(&spec.path, &spec.bytes) {
-        Determination::Known(g) => g,
+    let (guards, smokes) = match crate::kind::kinds_of(&spec.path, &spec.bytes) {
+        Determination::Known(k) => (k.guards, k.smokes),
         Determination::Undetermined(why) => return why.into_verdict(),
     };
     if let Determination::Undetermined(why) =
@@ -1354,7 +1312,12 @@ pub fn record(
         Determination::Known(r) => r,
         Determination::Undetermined(why) => return why.into_verdict(),
     };
-    let out = match run_cmd(cmd, &target.root, &extra_paths) {
+    let out = match run_cmd(
+        cmd,
+        &target.root,
+        &extra_paths,
+        smokes.get(req).map(|n| Duration::from_secs(*n)),
+    ) {
         Determination::Known(o) => o,
         Determination::Undetermined(why) => return why.into_verdict(),
     };
@@ -1589,16 +1552,28 @@ pub fn verify(target: &ResolvedTarget, state_dir: &Path) -> Verdict {
         Determination::Known(x) => x,
         Determination::Undetermined(why) => return why.into_verdict(),
     };
-    if missing.is_empty() {
+    let policy = match smokegate::policy(state_dir, &target.state_key, &spec) {
+        Determination::Known(p) => p,
+        Determination::Undetermined(why) => return why.into_verdict(),
+    };
+    let smoke = match smokegate::missing(&policy, &spec, &ev) {
+        Determination::Known(m) => m,
+        Determination::Undetermined(why) => return why.into_verdict(),
+    };
+    if missing.is_empty() && smoke.is_none() {
         return Verdict::from_findings(Vec::new());
     }
-    Verdict::violation(format!(
+    let mut why = format!(
         "evidence incomplete for {}: {} of {} requirement(s) lack complete evidence: {}",
         target.root.display(),
         missing.len(),
         ev.states.len(),
         envnote::joined(&missing, &env_line)
-    ))
+    );
+    if let Some(s) = smoke {
+        why.push_str(&format!("\n{s}"));
+    }
+    Verdict::violation(why)
 }
 
 mod envnote;
@@ -1612,7 +1587,9 @@ pub use baseline::record_baseline;
 mod progress;
 pub(crate) use progress::last_record_at;
 mod report;
+mod smokegate;
 pub use report::{report, report_with, Stopped};
+pub use smokegate::{review_line, smoke_gap};
 mod view;
 pub(crate) use view::{delivery_view, delivery_view_with, View, ViewRecord};
 mod carry;
@@ -1958,7 +1935,7 @@ mod confine_tests {
             ("RUSTUP_HOME", rh.clone()),
             ("CARGO_TARGET_DIR", td.clone()),
         ]);
-        let run = |cmd: &str| match run_confined(cmd, &root, &[], &env) {
+        let run = |cmd: &str| match run_confined(cmd, &root, &[], None, &env) {
             Determination::Known(o) => o.code(),
             Determination::Undetermined(why) => panic!("{}", why.as_str()),
         };
@@ -1977,7 +1954,7 @@ mod confine_tests {
         fs::create_dir_all(home.join(".cargo/registry")).unwrap();
         fs::create_dir_all(home.join(".cargo/bin")).unwrap();
         let env = env_of(vec![("HOME", home.clone())]);
-        let run = |cmd: &str| match run_confined(cmd, &root, &[], &env) {
+        let run = |cmd: &str| match run_confined(cmd, &root, &[], None, &env) {
             Determination::Known(o) => o.code(),
             Determination::Undetermined(why) => panic!("{}", why.as_str()),
         };

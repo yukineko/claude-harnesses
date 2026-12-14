@@ -81,6 +81,9 @@ pub struct SandboxConfig {
     profiles: Option<Vec<String>>,
     has_env: bool,
     env_allow_delegated: bool,
+    /// `[smoke].required` (fde-t11 R2): `Some(false)` is a human removing the
+    /// smoke requirement of app tasks; `None` = not written.
+    smoke_required: Option<bool>,
 }
 
 fn is_word(s: &str) -> bool {
@@ -185,6 +188,30 @@ pub fn parse(text: &str) -> Result<SandboxConfig, Refusal> {
             )))
         }
     }
+    match table.get("smoke") {
+        None => {}
+        Some(toml::Value::Table(t)) => {
+            if let Some(k) = t.keys().find(|k| k.as_str() != "required") {
+                return Err(Refusal(format!("[smoke] has an unknown key {k:?}")));
+            }
+            match t.get("required") {
+                None => {}
+                Some(toml::Value::Boolean(b)) => cfg.smoke_required = Some(*b),
+                Some(v) => {
+                    return Err(Refusal(format!(
+                        "[smoke].required must be a boolean, found {}",
+                        v.type_str()
+                    )))
+                }
+            }
+        }
+        Some(v) => {
+            return Err(Refusal(format!(
+                "[smoke] must be a table, found {}",
+                v.type_str()
+            )))
+        }
+    }
     Ok(cfg)
 }
 
@@ -204,6 +231,11 @@ pub fn load(state_dir: &Path, state_key: &str) -> Result<SandboxConfig, Refusal>
 }
 
 impl SandboxConfig {
+    /// `[smoke].required = false` written by a human (fde-t11 R2).
+    pub fn smoke_waived(&self) -> bool {
+        self.smoke_required == Some(false)
+    }
+
     /// A target that can write outside the confinement by configuration
     /// (`[env]` or `outside_commands`) may not be ratified by a delegate
     /// unless a human allowed it per section (R4). `Err` names the missing

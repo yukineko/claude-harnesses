@@ -47,6 +47,10 @@ pub enum Reason {
     Idle { idle_secs: u64, since: u64 },
     /// The streak of `req` reached the shrink threshold.
     RepeatedFailure { req: String, count: u32 },
+    /// fde-t11: every requirement is RED then GREEN, only the smoke GREEN an
+    /// app task needs is missing. Waiting cannot change that, so it is shown
+    /// as stalled (never as "not stalled" or complete).
+    SmokeMissing,
 }
 
 /// A determined stall judgement of an unfinished target.
@@ -178,6 +182,11 @@ pub fn judge_unfinished(target: &ResolvedTarget, state_dir: &Path) -> Determinat
             Determination::Known(_) => {}
             Determination::Undetermined(why) => return Determination::Undetermined(why),
         }
+        match evidence::smoke_gap(target, state_dir) {
+            Determination::Known(true) => reasons.push(Reason::SmokeMissing),
+            Determination::Known(false) => {}
+            Determination::Undetermined(why) => return Determination::Undetermined(why),
+        }
     }
     Determination::known(Stall {
         reasons,
@@ -205,6 +214,7 @@ pub fn display_line(target: &ResolvedTarget, state_dir: &Path) -> Option<String>
                     Reason::RepeatedFailure { req, count } => {
                         format!("連続失敗 {req} が {count} 回")
                     }
+                    Reason::SmokeMissing => "smoke 要件の GREEN が無い".to_owned(),
                 })
                 .collect::<Vec<_>>()
                 .join("、")
@@ -224,6 +234,7 @@ fn reason_json(r: &Reason) -> Value {
         Reason::RepeatedFailure { req, count } => {
             json!({"kind": "repeated_failure", "req": req, "count": count})
         }
+        Reason::SmokeMissing => json!({"kind": "smoke_missing"}),
     }
 }
 

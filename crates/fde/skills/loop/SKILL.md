@@ -169,6 +169,7 @@ budgetguard check   # stdout は JSON 1 行。exit 0 = 予算内 / exit 1 = 予�
    spec には課題の種類を宣言する `[[assumption]]` を**ちょうど 1 つ**入れる。statement は
    `type: existing` / `type: new` / `type: legacy` / `type: web` / `type: harness` のどれか。`legacy` は `blocking = true` にする。
    無い・未知の種類・2 つ以上は `fde intake` が claim の前に exit 1 で拒否する（stage 4 piece 8）。
+   アプリを作る課題(`type: existing|new|legacy|web`)は、起動して確かめる要件を spec に 1 つ以上置く: `kind = "smoke"`(任意で `timeout_secs`、整数 1〜3600、既定 120)を書き、CMD は 1 本のシェルコマンドでサーバを裏で起動し、待ってから `curl` で確かめる。後片付けと上限時間は fde が持つ。smoke の GREEN が無いと `fde report` は 0 にならない(`type: harness` と type 無しは要求しない。人間は target.toml の `[smoke] required = false` で外せる)。GREEN は CMD が 0 で終わったことだけを示す。macOS では `setsid` で抜けたプロセス、docker など外のデーモンは止まらない。
 2. 次のコマンドで登録する。素の `fde begin` は使わない（claim と結びつかないため）。
 
 ```bash

@@ -303,7 +303,7 @@ fn run_parsed(
         Determination::Known(r) => r,
         Determination::Undetermined(why) => return Err(why.as_str().to_owned()),
     };
-    let out = match run_cmd(cmd, &target.root, &extra) {
+    let out = match run_cmd(cmd, &target.root, &extra, None) {
         Determination::Known(o) => o,
         Determination::Undetermined(why) => return Err(why.as_str().to_owned()),
     };

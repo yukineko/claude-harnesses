@@ -361,6 +361,8 @@ JSON `{"stalled", "reasons", "last_progress_at", "idle_limit_secs"}` を返し�
 
 ## 環境依存のテスト(アプリを作るとき)
 
+**アプリを作る課題では、起動して確かめる要件を 1 つ以上置く。** spec の要件に `kind = "smoke"`(任意で `timeout_secs`、整数 1〜3600、既定 120)を書くと、その CMD は新しいプロセスグループ(Linux は新しい PID 名前空間も)で走り、上限時間を超えたら止めて exit 2、CMD が終わったら裏に残ったプロセスを fde が止める。CMD は 1 本のシェルコマンドで、サーバを裏で起動し、待ってから `curl` で確かめる(例: `./server & for i in $(seq 1 30); do curl -fsS localhost:8080/health && exit 0; sleep 1; done; exit 1`)。後片付けは fde がするので CMD に kill を書かなくてよい。完了は通常の要件と同じ RED→GREEN で、`type: existing|new|legacy|web` の spec は現 epoch で smoke 要件の GREEN が 1 つ以上なければ `fde report` が完了にしない(`type: harness` と type 無しは要求しない)。GREEN は CMD が 0 で終わったことだけを示すので、起動したことを CMD の中で確かめる(`curl -f` や `grep` の終了コードで)。限界: macOS では `setsid` で抜けたプロセスは止まらず、docker など外のデーモンは止まらない。人間は target.toml の `[smoke] required = false` で外せる(モデルは書けない。外すと report に `起動確認: 人間が外した (target.toml)`)。
+
 アプリのテストには、特定の OS・環境でしか動かないものがある(例: macOS の `chflags`・Keychain、Windows のパス)。
 **回帰ガードは `kind = "guard"` と宣言する。** spec の要件に任意キー `kind = "guard"` を書くと、その要件は現 epoch の PASS が 1 件あれば完了になる(RED→GREEN でも完了)。`kind` の無い通常の要件は RED→GREEN が要り、PASS のみは未完了のまま。`guard` 以外の値は `fde begin` / `fde intake` が exit 2 で拒否する。guard に RED を記録したら、GREEN を取るまで unresolved。
 いつ guard にするか: 既に満たされている性質を回帰から守る要件だけ。新しい振る舞いを足す要件は通常の要件にして RED→GREEN を取る。迷ったら通常の要件にする(PASS で完了にするのは、失敗を先に確かめない分だけ証拠が弱いため)。

@@ -221,6 +221,7 @@ fde intake done [TARGET]
 - background 作業（Stop payload の `background_tasks` が 1 件以上）が走っている間の stop は、未完了 target があっても stop-gate は block せず systemMessage の advisory を出す（`<state dir>/stop-advisory.jsonl` に記録され、`fde report` が件数と最終時刻を出す）。advisory は完了ではない: background 作業が終わったら `fde report` が 0 になるまで続ける。
 - ユーザーによる明示的な停止の指示
 - condukt の circuit の trip
+- (止まる理由ではない・2026-12-15) session-master の queue に pending があること。この session が所有するブランチに main へ未 merge の commit がある間は stop-gate が block し(SessionStart の `fde session-start` が backlog driver に自動登録する。無効化は人間の `FDE_NO_AUTODRIVE=1` のみ)、queue 待ちは block の理由にも解除の理由にもならない。merge を積んだら backlog の次の作業へ進む
 
 circuit は 1 サイクルごとに判定する。trip なら人にも policy にも聞かず Step 4 へ進む。
 compaction は停止理由ではないので `--no-compaction-axis` を必ず付ける。

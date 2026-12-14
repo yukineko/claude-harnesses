@@ -43,6 +43,7 @@ use std::path::Path;
 use harness_core::verdict::{Determination, Verdict};
 use serde_json::{json, Value};
 
+use crate::p_branch;
 use crate::p_condukt::{self, Outcome as Condukt};
 use crate::p_driver::{self, decide::Outcome as Driver};
 use crate::{delegate, evidence, owner, ratify, stop_intent, target};
@@ -515,6 +516,14 @@ pub fn run() -> ! {
         let driver = p_driver::evaluate(p_driver::session_of(session.as_deref()).as_deref());
         let driver_unchecked = matches!(driver, Driver::Undetermined(_));
         let outcome = combine(outcome, driver);
+        // P-branch (2026-12-15 "stop only at the goal"): a session that owns a
+        // committed branch not merged into main has not reached its goal.
+        // Pending session-master queue items are deliberately not consulted.
+        let outcome = combine_condukt_with(
+            outcome,
+            p_branch::evaluate(session.as_deref(), user_stop),
+            |_| false,
+        );
         // Piece 5: P-condukt (autoflow's Stop gate) is the third predicate.
         let condukt = p_condukt::evaluate(&p_condukt::Input {
             session: session.as_deref(),

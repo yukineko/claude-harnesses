@@ -169,7 +169,6 @@ fn queue_pending_stub(f: &Fixture) -> String {
 // ---------------------------------------------------------------- D2 / D3
 
 #[test]
-#[ignore = "RED: stop-until-goal 2026-12-15 stop-gate does not block a session that owns an unmerged committed branch unless it manually registered as a driver"]
 fn d2_stop_blocked_while_session_owns_unmerged_branch() {
     let f = Fixture::for_session(SID);
     init_repo(&f);
@@ -219,7 +218,6 @@ fn d2_control_other_sessions_unmerged_branch_does_not_block() {
 }
 
 #[test]
-#[ignore = "RED: stop-until-goal 2026-12-15 an unreadable owned worktree passes the stop silently; it must at least emit a systemMessage naming the branch"]
 fn d2_undeterminable_ownership_does_not_block_but_names_the_branch() {
     let f = Fixture::for_session(SID);
     init_repo(&f);
@@ -261,7 +259,6 @@ fn d3_control_pending_queue_alone_does_not_block() {
 
 /// D3: a pending queue item must not turn a D2 block into an allow.
 #[test]
-#[ignore = "RED: stop-until-goal 2026-12-15 depends on D2 (unmerged owned branch blocks); queue presence must not weaken it"]
 fn d3_pending_queue_does_not_lift_the_unmerged_branch_block() {
     let f = Fixture::for_session(SID);
     init_repo(&f);
@@ -363,7 +360,6 @@ fn make_store(f: &Fixture) {
 }
 
 #[test]
-#[ignore = "RED: stop-until-goal 2026-12-15 fde hooks.json has no SessionStart hook, so nothing registers the session automatically"]
 fn d1_hooks_json_declares_a_session_start_fde_command() {
     let args = session_start_args();
     assert!(
@@ -373,7 +369,6 @@ fn d1_hooks_json_declares_a_session_start_fde_command() {
 }
 
 #[test]
-#[ignore = "RED: stop-until-goal 2026-12-15 no automatic driver registration at SessionStart in a repo with a backlog store"]
 fn d1_session_start_registers_driver_when_backlog_store_exists() {
     let f = Fixture::for_session(SID);
     make_store(&f);
@@ -389,7 +384,6 @@ fn d1_session_start_registers_driver_when_backlog_store_exists() {
 }
 
 #[test]
-#[ignore = "RED: stop-until-goal 2026-12-15 control for the opt-out; needs the SessionStart hook to exist"]
 fn d1_opt_out_env_prevents_registration() {
     let f = Fixture::for_session(SID);
     make_store(&f);
@@ -404,7 +398,6 @@ fn d1_opt_out_env_prevents_registration() {
 }
 
 #[test]
-#[ignore = "RED: stop-until-goal 2026-12-15 control for the no-store case; needs the SessionStart hook to exist"]
 fn d1_no_backlog_store_means_no_registration() {
     let f = Fixture::for_session(SID);
     init_repo(&f); // a git repo, but NO .backlog/tasks.toml
@@ -428,7 +421,6 @@ impl Drop for Restore {
 }
 
 #[test]
-#[ignore = "RED: stop-until-goal 2026-12-15 undeterminable store must resolve to register (restrictive), needs the SessionStart hook"]
 fn d1_undeterminable_store_still_registers() {
     use std::os::unix::fs::PermissionsExt;
     let f = Fixture::for_session(SID);

@@ -212,10 +212,24 @@ fn merge_with_env(f: &Fixture, timeout_ms: &str) -> Output {
         .expect("spawn condukt")
 }
 
-fn tip_on_main(f: &Fixture) -> bool {
-    git(&f.repo, &["merge-base", "--is-ancestor", &f.tip, "main"])
+/// Fail-closed ancestor probe (c0e6a812): `git merge-base --is-ancestor`
+/// exits 0 (is ancestor) or 1 (is not). Any other exit (128 = unresolvable
+/// ref, signal = None) is "cannot determine" and is returned as `None`;
+/// callers must fail the test on it, never read it as "not merged".
+fn is_ancestor_code(repo: &Path, rev: &str) -> Option<bool> {
+    match git(repo, &["merge-base", "--is-ancestor", rev, "main"])
         .status
-        .success()
+        .code()
+    {
+        Some(0) => Some(true),
+        Some(1) => Some(false),
+        _ => None,
+    }
+}
+
+fn tip_on_main(f: &Fixture) -> bool {
+    is_ancestor_code(&f.repo, &f.tip)
+        .expect("tip_on_main probe could not resolve (git exit not 0/1)")
 }
 
 #[test]
@@ -224,19 +238,23 @@ fn l1_merge_waits_for_lock_holder_then_succeeds() {
     let mut holder = hold_lock(&f.repo);
     let lock_file = holder.path.clone();
     let repo = f.repo.clone();
+    let tip = f.tip.clone();
     let t = std::thread::spawn(move || {
         std::thread::sleep(std::time::Duration::from_secs(3));
-        // At release time the branch tip must NOT yet be on main.
-        let merged_early = git(&repo, &["merge-base", "--is-ancestor", "side", "main"])
-            .status
-            .success();
+        // At release time the branch tip must NOT yet be on main. Probe the
+        // real tip sha (the branch is namespaced, so a literal `side` would
+        // not resolve). Release the lock before asserting so a probe failure
+        // does not leave the merge waiting.
+        let probe = is_ancestor_code(&repo, &tip);
         let _ = std::fs::remove_file(&lock_file);
-        merged_early
+        probe
     });
     let started = std::time::Instant::now();
     let out = merge_with_env(&f, "30000");
     let waited = started.elapsed();
-    let merged_early = t.join().unwrap();
+    let merged_early = t.join().unwrap().expect(
+        "merged_early probe could not resolve the tip (git exit not 0/1): vacuous, fail closed",
+    );
     holder.release();
     let stderr = String::from_utf8_lossy(&out.stderr);
     assert!(

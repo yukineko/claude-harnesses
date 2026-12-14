@@ -13,6 +13,8 @@ pub struct Vocab {
     pub decision_heading_terms: Vec<String>,
     pub none_markers: Vec<String>,
     pub none_qualifiers: Vec<String>,
+    pub request_markers: Vec<String>,
+    pub closing_markers: Vec<String>,
     pub remaining_work_terms: Vec<String>,
     pub done_qualifiers: Vec<String>,
     pub negation_markers: Vec<String>,
@@ -30,6 +32,8 @@ impl Vocab {
             || v.decision_heading_terms.is_empty()
             || v.remaining_work_terms.is_empty()
             || v.negation_markers.is_empty()
+            || v.request_markers.is_empty()
+            || v.closing_markers.is_empty()
         {
             return Err("vocabulary has an empty signal list (would never fire)".to_string());
         }

@@ -1070,3 +1070,34 @@ exit 101: yuki/src/.harness-worktrees/bl-t17/crates/overwatch)
     Finished `test` profile [unoptimized + debuginfo] target(s) in 14.02s
      Running tests/t17_r1_primary_tree_refused.rs (target/debug/deps/t17_r1_primary_tree_refused-f43db475f9616dc6)
 error: test failed, to rerun pass `-p fde --test t17_r1_primary_tree_refused`"""
+
+[[task]]
+id = "aace8df4"
+title = "session-master verify3_0_1_7_plain: 7 control_cd_* / control_pushd_main_merge tests fail on main (pre-existing, seen 2026-12-15)"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = ["p1"]
+touched_files = []
+status = "pending"
+notes = ""
+created_at = 1797280602
+updated_at = 1797280602
+weight = 0.0
+issue_number = 2155
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2155"
+rev = 0
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p session-master --test verify3_0_1_7_plain"
+rev = "96ae76379e0c9e55a8b648510ef32770ded04454"
+observed_at = 1797280602
+detail = """
+exit 101: _wt_then_or_merge
+    control_pushd_main_merge
+
+test result: FAILED. 74 passed; 7 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.52s
+
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.12s
+     Running tests/verify3_0_1_7_plain.rs (target/debug/deps/verify3_0_1_7_plain-047e0305ba8f7f43)
+error: test failed, to rerun pass `-p session-master --test verify3_0_1_7_plain`"""

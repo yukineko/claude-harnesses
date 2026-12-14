@@ -123,8 +123,10 @@ fn write_store(home: &Path, s: &Setup) {
         t.push_str("shipped_at = \"2026-12-13T23:02:16Z\"\n");
     }
     if let Some(c) = &s.cmd {
-        // TOML literal string: the command is stored verbatim.
-        t.push_str(&format!("measure_cmd = '{c}'\n"));
+        // TOML basic string with `\` and `"` escaped: any command (including
+        // one with single quotes) is stored verbatim.
+        let esc = c.replace('\\', "\\\\").replace('"', "\\\"");
+        t.push_str(&format!("measure_cmd = \"{esc}\"\n"));
     }
     if let Some(c) = &s.success {
         t.push_str(&format!("success_criterion = {{ {c} }}\n"));
@@ -183,6 +185,21 @@ fn run_undetermined(tag: &str, s: Setup) {
     write_store(&home, &s);
     let before = bytes(&home);
     let o = measure(&home);
+    assert_undetermined(&home, &before, &o);
+}
+
+/// Like `run_undetermined`, but the store itself is well-formed, so exit 2 must
+/// come from `measure` actually running the CMD, not from a store parse failure.
+fn run_undetermined_after_measuring(tag: &str, s: Setup) {
+    let home = temp_home(tag);
+    write_store(&home, &s);
+    let before = bytes(&home);
+    let o = measure(&home);
+    assert!(
+        !String::from_utf8_lossy(&o.stderr).contains("TOML parse error"),
+        "fixture store must parse so that measure really ran: {}",
+        out(&o)
+    );
     assert_undetermined(&home, &before, &o);
 }
 
@@ -323,12 +340,12 @@ fn value_exponent_is_undetermined() {
 
 #[test]
 fn value_with_trailing_space_is_undetermined() {
-    run_undetermined("trail-space", standard("printf 'activation=0.5 \\n'"));
+    run_undetermined_after_measuring("trail-space", standard("printf 'activation=0.5 \\n'"));
 }
 
 #[test]
 fn value_with_trailing_cr_is_undetermined() {
-    run_undetermined("trail-cr", standard("printf 'activation=0.5\\r\\n'"));
+    run_undetermined_after_measuring("trail-cr", standard("printf 'activation=0.5\\r\\n'"));
 }
 
 // ---- missing / unreadable registrations -------------------------------------

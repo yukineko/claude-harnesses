@@ -68,6 +68,20 @@ exit "$rc"
         fs::write(self.dir.join("next.claimed"), format!("{id}\n")).unwrap();
     }
 
+    /// Real `backlog next --claim` output carries `"tags": [...]`
+    /// (observed, see stage4_p3_intake_tags.rs). Re-script the claim output
+    /// with an empty tags array on top of `next_returns`.
+    pub fn with_empty_tags(&self) {
+        let p = self.dir.join("next.out");
+        let json = fs::read_to_string(&p).unwrap();
+        let json = json.replacen(
+            "\n}\n",
+            ",\n  \"tags\": []\n}\n",
+            1,
+        );
+        fs::write(p, json).unwrap();
+    }
+
     pub fn script(&self, sub: &str, out: &str, rc: i32) {
         fs::write(self.dir.join(format!("{sub}.out")), out).unwrap();
         fs::write(self.dir.join(format!("{sub}.rc")), rc.to_string()).unwrap();

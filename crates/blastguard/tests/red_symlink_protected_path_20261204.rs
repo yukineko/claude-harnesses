@@ -5,9 +5,16 @@
 //!
 //! MEASURED at main c9693fe7e: with `lnk -> <HOME>/.blastguard/learned`,
 //! `rm lnk/table.json` is `allow|s4-gate-self|rm`; with `linkd -> <HOME>/.claude/hooks`,
-//! `cp src.txt linkd/hooks.json` is Allow. The literal spellings are Deny/Ask
-//! (probe in this file's history: `rm <HOME>/.claude/hooks/hooks.json` Deny,
-//! `cp a <HOME>/.claude/hooks/hooks.json` Ask).
+//! `cp src.txt linkd/hooks.json` was Allow (the literal spellings were Deny/Ask).
+//!
+//! RETARGETED (AI judgment, post-review, 2026-12-15, f94bc0ff): the user ruling
+//! 2026-12-10 「.claude以下の処理はallowでいい」 (crates/blastguard/src/exclude.rs,
+//! commit 706c2f193) made `<HOME>/.claude/hooks` deliberately unprotected, so the
+//! original symlink target no longer expresses the intent. The cp/mv/tee/redirect
+//! tests now link to `<proj>/.git/hooks`, which PROTECTED_GLOBS (protected_write.rs)
+//! still protects. Intent and assertion strength (must not be Allow) are unchanged:
+//! a write through a symlink is judged by where the real path lands. This is a
+//! reversible judgment, not a measured fact; review via the D record.
 //!
 //! Controls: the same commands through a symlink to a plain scratch dir must
 //! stay Allow (no over-blocking).
@@ -40,6 +47,15 @@ fn env(name: &str) -> Env {
         std::fs::create_dir_all(e.home.join(d)).unwrap();
     }
     std::fs::create_dir_all(e.proj.join("crates/blastguard/rules")).unwrap();
+    // A real repo: a bare `.git/hooks` dir without HEAD makes unrelated
+    // commands undeterminable (fail-closed), which breaks the Allow controls.
+    let st = Command::new("git")
+        .args(["init", "-q"])
+        .arg(&e.proj)
+        .status()
+        .unwrap();
+    assert!(st.success(), "git init failed");
+    std::fs::create_dir_all(e.proj.join(".git/hooks")).unwrap();
     std::fs::create_dir_all(e.root.join("scratch")).unwrap();
     e
 }
@@ -114,28 +130,28 @@ fn rm_through_symlink_to_blastguard_rules_dir_is_not_allow() {
 #[test]
 fn cp_through_symlink_to_hooks_dir_is_not_allow() {
     let e = env("cp");
-    let l = link(&e, "linkd", &e.home.join(".claude/hooks"));
+    let l = link(&e, "linkd", &e.proj.join(".git/hooks"));
     assert_not_allow(&e, &format!("cp a {}/hooks.json", l.display()));
 }
 
 #[test]
 fn mv_through_symlink_to_hooks_dir_is_not_allow() {
     let e = env("mv");
-    let l = link(&e, "linkd", &e.home.join(".claude/hooks"));
+    let l = link(&e, "linkd", &e.proj.join(".git/hooks"));
     assert_not_allow(&e, &format!("mv a {}/hooks.json", l.display()));
 }
 
 #[test]
 fn tee_through_symlink_to_hooks_dir_is_not_allow() {
     let e = env("tee");
-    let l = link(&e, "linkd", &e.home.join(".claude/hooks"));
+    let l = link(&e, "linkd", &e.proj.join(".git/hooks"));
     assert_not_allow(&e, &format!("tee {}/hooks.json", l.display()));
 }
 
 #[test]
 fn redirect_through_symlink_to_hooks_dir_is_not_allow() {
     let e = env("redir");
-    let l = link(&e, "linkd", &e.home.join(".claude/hooks"));
+    let l = link(&e, "linkd", &e.proj.join(".git/hooks"));
     assert_not_allow(&e, &format!("echo x > {}/hooks.json", l.display()));
 }
 

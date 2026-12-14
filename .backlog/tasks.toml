@@ -343,3 +343,31 @@ exit 101: 0.2.1656 (/Users/yuki/src/.harness-worktrees/stale-red-sweep/crates/bl
     Finished `test` profile [unoptimized + debuginfo] target(s) in 0.57s
      Running tests/approved_node_python_module_fp_red_20261208.rs (target/debug/deps/approved_node_python_module_fp_red_20261208-a42d8d95b56b8cb0)
 error: test failed, to rerun pass `-p blastguard --test approved_node_python_module_fp_red_20261208`"""
+
+[[task]]
+id = "9a517de0"
+title = "blastguard: 596ef57d r_stdin_effect cases not resolved to the required side (c3f6d88b closed while RED fails)"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "fail-open",
+    "p2",
+]
+touched_files = []
+status = "pending"
+notes = "Reopened from stale-red sweep 2026-12-15: 'r_stdin_effect: cases not resolved to the required side:' at :146. Side (allow vs deny) not yet diagnosed; tagged fail-open conservatively."
+created_at = 1797287430
+updated_at = 1797287430
+weight = 0.0
+rev = 0
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p blastguard --test backlog_20261120_596ef57d_requirements r_stdin_effect -- --include-ignored --exact"
+rev = "5d9662dc1acce4af00418af8944b32e0fa4c15b8"
+observed_at = 1797287430
+detail = """
+exit 101: ng blastguard v0.2.1656 (/Users/yuki/src/.harness-worktrees/stale-red-sweep/crates/blastguard)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.56s
+     Running tests/backlog_20261120_596ef57d_requirements.rs (target/debug/deps/backlog_20261120_596ef57d_requirements-561b5420bbc1f8b0)
+error: test failed, to rerun pass `-p blastguard --test backlog_20261120_596ef57d_requirements`"""

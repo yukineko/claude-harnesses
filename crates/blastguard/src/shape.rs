@@ -5,7 +5,7 @@
 //! (basenames of the command words of every simple command; the tool name for
 //! a non-Bash tool). This module turns the facts blastguard's own evaluator
 //! resolved ([`Facts`], produced from the same `detect::ast` script the
-//! detectors judge) into a [`harness_core::asklearn::Shape`]. It never parses
+//! detectors judge) into a [`crate::shape_types::Shape`]. It never parses
 //! the raw command text with string heuristics: a target the evaluator could
 //! not resolve is [`Target::Undetermined`], and an undetermined target makes
 //! the class `Undetermined` — never `None`, never a placed class.
@@ -22,7 +22,7 @@
 //! one approval (user ruling 2026-12-04); only `System` and `GateSelf` never are.
 
 use crate::scope::SafeRoots;
-use harness_core::asklearn::{Shape, TargetClass, UNRESOLVED_VERB};
+use crate::shape_types::{Shape, TargetClass, UNRESOLVED_VERB};
 use harness_core::verdict::Determination;
 use std::cell::RefCell;
 use std::collections::HashMap;

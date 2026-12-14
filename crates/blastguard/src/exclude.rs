@@ -103,10 +103,10 @@ const PROTECTED_GLOBS: &[&str] = &[
     // Allow. A write or delete there by the agent is a self-grant, so the
     // whole tree is protected config (the analyser Asks) and a gate self-file
     // ([`GATE_SELF_GLOBS`]): its shape class is `TargetClass::GateSelf`, which
-    // is never learned-Allow, so a learned Allow can never unlock it (ruling
-    // 2026-12-04; enforced by `harness_core::asklearn::never_allowed` and the
-    // runtime guard in askrules/builtin.rs). The learner (overwatch) writes there as its own
-    // process, not through this hook.
+    // is never learned-Allow (ruling 2026-12-04; ask-learning itself was retired
+    // 2026-12-14, so no learned table is read any more). The protection stays: removing it
+    // would turn a kept Deny into an Allow. The learner (overwatch) used to write there as
+    // its own process, not through this hook.
     ".blastguard/learned",
     ".blastguard/learned/**",
     "**/.blastguard/learned",

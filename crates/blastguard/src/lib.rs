@@ -36,7 +36,6 @@
 //! calls it gets the gate unchanged.
 
 pub mod approve;
-pub mod askrules;
 pub mod bang_run;
 pub mod bang_transcript;
 pub mod cli_help;
@@ -47,7 +46,6 @@ pub mod facts;
 pub mod flow_driver;
 pub mod hookio;
 pub mod interactive;
-pub mod learned;
 pub mod main_delete;
 pub mod main_tree;
 pub mod mission;
@@ -62,5 +60,6 @@ pub mod ruleengine;
 pub mod scope;
 pub mod shadow;
 pub mod shape;
+pub mod shape_types;
 pub mod subagent_rewrite;
 pub mod var_expansion_ban_call;

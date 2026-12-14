@@ -14,7 +14,7 @@
 //!   `cd /ABS && X` (absolute dir only) is also recorded as `(cwd=/ABS, X)`,
 //!   and an incoming `cd /ABS && X` call is also looked up as `(/ABS, X)`.
 //! * **Generalisation** (>= `MIN_APPROVALS` runs from >= `MIN_SESSIONS`
-//!   sessions, the asklearn constants): a command with no relative path
+//!   sessions; constants defined below, formerly the asklearn ones): a command with no relative path
 //!   generalises across cwd, and differing only in absolute-path argument
 //!   slots (same program, same non-path tokens) is allowed with any absolute
 //!   path there. Only commands that carry at least one non-path argument token
@@ -25,9 +25,14 @@
 //!   its behaviour), and relative paths across cwd.
 
 use crate::bang_transcript;
-use harness_core::asklearn::{MIN_APPROVALS, MIN_SESSIONS};
 use std::io::Write;
 use std::path::{Path, PathBuf};
+
+/// Runs needed before a `!`-run generalises (user ruling 2026-12-04: 1 approval).
+/// Moved here from `harness_core::asklearn` when ask-learning was retired (2026-12-14); value unchanged.
+const MIN_APPROVALS: u64 = 1;
+/// Distinct sessions needed before a `!`-run generalises (user ruling 2026-12-04: 1).
+const MIN_SESSIONS: u64 = 1;
 
 /// Max ledger bytes read back per decision (older entries are dropped: fewer
 /// allows, never more).

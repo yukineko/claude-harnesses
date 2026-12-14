@@ -33,6 +33,8 @@ The user's concern, verbatim: 「原理原則をまもっているかが気に�
 
 ### blastguard-ask-learning
 
+> **SUPERSEDED / RETIRED (user ruling 2026-12-14 「廃止する (推奨)」).** Ask learning is retired. Phase 1 removed the `overwatch ask-learn` subcommand and its Stop hook; phase 2 removed the consumer side (`learned_overlay`, `crates/blastguard/src/learned.rs`, `src/askrules/`, `harness_core::asklearn`). Reason (observed by a read-only trace, then by the unchanged Allow/Deny test results): the mission filter (`mission::apply`, `mission.rs` "Never returns Ask") resolves every Ask to Allow/Deny before the learned lookup, so the learned overlay was unreachable. The text below is the historical record and is NOT current behaviour; the protections for `.blastguard/learned/**` and the ask-rules override in `exclude.rs` stay (removing them would turn kept Denies into Allows).
+
 - source memory file: `blastguard-ask-learning.md`
 - description: learn Allow/Deny from user's Ask answers by shape; 2026-12-04: 1 approval/0 declines → Allow (was 3/2/0), protected config included, system harm never; plus replay→RED→rule fix; 1 decline → Deny
 - enforcing rule/test (cited in text): see `crates/blastguard/rules/` and `crates/blastguard/tests/` (not individually cited in the original note)
@@ -501,6 +503,8 @@ User picked "S5 の Allow が正 (Recommended)" for backlog 15556cf0: a quoted h
 **How to apply:** re-anchor R2-era asserts on python heredoc text to Allow citing both rulings; shell programs (bash <<'EOF'), unquoted heredocs, and code after the delimiter stay Deny. Related: [[ruling-20261204-dollar-deny-ask-eradication]], [[system-harm-always-deny]].
 
 ### ruling-20261206-ask-learning-restore
+
+> **SUPERSEDED (the 2026-12-06 restore is itself retired) (user ruling 2026-12-14 「廃止する (推奨)」).** Ask learning is retired. Phase 1 removed the `overwatch ask-learn` subcommand and its Stop hook; phase 2 removed the consumer side (`learned_overlay`, `crates/blastguard/src/learned.rs`, `src/askrules/`, `harness_core::asklearn`). Reason (observed by a read-only trace, then by the unchanged Allow/Deny test results): the mission filter (`mission::apply`, `mission.rs` "Never returns Ask") resolves every Ask to Allow/Deny before the learned lookup, so the learned overlay was unreachable. The text below is the historical record and is NOT current behaviour; the protections for `.blastguard/learned/**` and the ask-rules override in `exclude.rs` stay (removing them would turn kept Denies into Allows).
 
 - source memory file: `ruling-20261206-ask-learning-restore.md`
 - description: Ruling 2026-12-06: restore human-yes → learned Allow loop: relayed re-runs in main show a real Ask + batch review command; reduce s4-undetermined via resolver/consolidation work, never learn undetermined as-is

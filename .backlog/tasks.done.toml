@@ -111065,3 +111065,139 @@ rev = "06d706b4ce9151de101cadb2d7030bb4417f9670"
 kind = "not-executed"
 executed = false
 note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"
+
+[[task]]
+id = "9691aca5"
+title = "session-master success path: clear_backoff before complete leaves landed push pending"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = ["p2"]
+touched_files = []
+status = "done"
+notes = "clear_backoff Err aborts before complete, so a push that landed stays pending and invisible."
+created_at = 1797082262
+updated_at = 1797285156
+weight = 0.0
+issue_number = 2113
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2113"
+issue_closed_at = 1797285159
+rev = 1
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p session-master --test backlog_20261212_sm_drain_lost_failures p2_9"
+rev = "1a44acec7fe0ac038c2bba134e204f7d8544fc36"
+observed_at = 1797082262
+detail = """
+exit 101: : `session-master` (test "backlog_20261212_sm_drain_lost_failures") generated 1 warning
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.08s
+     Running tests/backlog_20261212_sm_drain_lost_failures.rs (target/debug/deps/backlog_20261212_sm_drain_lost_failures-12a28a85df39c458)
+error: test failed, to rerun pass `-p session-master --test backlog_20261212_sm_drain_lost_failures`"""
+
+[task.closure]
+reason = "fixed"
+
+[task.closure.green]
+runner = "cargo-test"
+cmd = "cargo test -p session-master --test backlog_20261212_sm_drain_lost_failures p2_9"
+exit = 0
+passed = 1
+rev = "42235f463f1c00a87c31e91ae825166f77f8d5d7"
+observed_at = 1797285153
+output_digest = "sha256:56ada1d48042797cd1cbeac96defae958d0dfa00a2aef4f872f05cde924e9fa8"
+excerpt = """
+
+running 1 test
+test p2_9_clear_backoff_failure_must_not_leave_a_landed_push_pending ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 3 filtered out; finished in 2.01s
+
+warning: method `assert_retried` is never used
+   --> crates/session-master/tests/backlog_20261212_sm_drain_lost_failures.rs:203:8
+    |
+ 40 | impl Env {
+    | -------- method in this implementation
+...
+203 |     fn assert_retried(&self, before: usize, what: &str) {
+    |        ^^^^^^^^^^^^^^
+    |
+    = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: `session-master` (test "backlog_20261212_sm_drain_lost_failures") generated 1 warning
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.09s
+     Running tests/backlog_20261212_sm_drain_lost_failures.rs (target/debug/deps/backlog_20261212_sm_drain_lost_failures-6f37adf7de85c15e)
+"""
+
+[task.closure.red]
+rev = "1a44acec7fe0ac038c2bba134e204f7d8544fc36"
+kind = "not-executed"
+executed = false
+note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"
+
+[[task]]
+id = "39c13263"
+title = "session-master tree_state git errors return Err without recording a reason or backoff"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = ["p2"]
+touched_files = []
+status = "done"
+notes = "rev-parse or status failure in tree_state is propagated with a question mark; unlike rev-parse HEAD it records no result on items and no backoff."
+created_at = 1797082277
+updated_at = 1797285161
+weight = 0.0
+issue_number = 2114
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2114"
+issue_closed_at = 1797285164
+rev = 1
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p session-master --test backlog_20261212_sm_drain_lost_failures p2_10"
+rev = "1a44acec7fe0ac038c2bba134e204f7d8544fc36"
+observed_at = 1797082277
+detail = """
+exit 101: : `session-master` (test "backlog_20261212_sm_drain_lost_failures") generated 1 warning
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.07s
+     Running tests/backlog_20261212_sm_drain_lost_failures.rs (target/debug/deps/backlog_20261212_sm_drain_lost_failures-12a28a85df39c458)
+error: test failed, to rerun pass `-p session-master --test backlog_20261212_sm_drain_lost_failures`"""
+
+[task.closure]
+reason = "fixed"
+
+[task.closure.green]
+runner = "cargo-test"
+cmd = "cargo test -p session-master --test backlog_20261212_sm_drain_lost_failures p2_10"
+exit = 0
+passed = 1
+rev = "42235f463f1c00a87c31e91ae825166f77f8d5d7"
+observed_at = 1797285160
+output_digest = "sha256:eb0f602e0b1d6bd3e54b6c302bce693ac4e5e893e2779047ebd9fcc295be9355"
+excerpt = """
+
+running 1 test
+test p2_10_tree_state_error_is_recorded_on_the_item ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 3 filtered out; finished in 0.46s
+
+warning: method `assert_retried` is never used
+   --> crates/session-master/tests/backlog_20261212_sm_drain_lost_failures.rs:203:8
+    |
+ 40 | impl Env {
+    | -------- method in this implementation
+...
+203 |     fn assert_retried(&self, before: usize, what: &str) {
+    |        ^^^^^^^^^^^^^^
+    |
+    = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: `session-master` (test "backlog_20261212_sm_drain_lost_failures") generated 1 warning
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.10s
+     Running tests/backlog_20261212_sm_drain_lost_failures.rs (target/debug/deps/backlog_20261212_sm_drain_lost_failures-6f37adf7de85c15e)
+"""
+
+[task.closure.red]
+rev = "1a44acec7fe0ac038c2bba134e204f7d8544fc36"
+kind = "not-executed"
+executed = false
+note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"

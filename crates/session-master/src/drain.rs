@@ -262,7 +262,14 @@ fn push_phase(
     if ids.is_empty() {
         return Ok(json!({"items": 0}));
     }
-    let branch = match tree_state(main)? {
+    let tree = match tree_state(main) {
+        Ok(t) => t,
+        Err(e) => {
+            let why = format!("push 前の tree_state が失敗（判定不能。push していない）: {e}");
+            return fail_push(cwd, group_key, ids, &why, keep_pending, "");
+        }
+    };
+    let branch = match tree {
         Tree::Clean(b) => b,
         Tree::Deferred(why) => {
             return Ok(json!({"items": ids.len(), "pushed": false, "deferred": why}))
@@ -307,8 +314,13 @@ fn push_phase(
         remote
     };
     if head == remote {
-        clear_backoff(group_key)?;
-        complete(cwd, ids, "ok", "nothing to push (main == origin/main)")?;
+        let note = clear_note(group_key);
+        complete(
+            cwd,
+            ids,
+            "ok",
+            &format!("nothing to push (main == origin/main){note}"),
+        )?;
         return Ok(json!({"items": ids.len(), "pushed": false, "nothing_to_push": true}));
     }
     let mut c = Command::new("git");
@@ -317,12 +329,17 @@ fn push_phase(
         .env("GIT_TERMINAL_PROMPT", "0");
     let out = run_bounded(c, limit)?;
     if out.ok {
-        clear_backoff(group_key)?;
+        // The push landed: complete first; a clear failure is surfaced in the
+        // result, never allowed to abort before the completion is recorded.
+        let note = clear_note(group_key);
         complete(
             cwd,
             ids,
             "ok",
-            &format!("pushed origin {branch} ({} requests coalesced)", ids.len()),
+            &format!(
+                "pushed origin {branch} ({} requests coalesced){note}",
+                ids.len()
+            ),
         )?;
         Ok(json!({"items": ids.len(), "pushed": true}))
     } else {
@@ -387,6 +404,15 @@ fn clear_backoff(group_key: &str) -> Result<(), String> {
         Ok(()) => Ok(()),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
         Err(e) => Err(format!("backoff record を消せない ({}: {e})", p.display())),
+    }
+}
+
+/// Clear the backoff after a success; a failure becomes a note appended to the
+/// item result (the completion itself must not be lost).
+fn clear_note(group_key: &str) -> String {
+    match clear_backoff(group_key) {
+        Ok(()) => String::new(),
+        Err(e) => format!(" [warning: backoff を消せなかった: {e}]"),
     }
 }
 

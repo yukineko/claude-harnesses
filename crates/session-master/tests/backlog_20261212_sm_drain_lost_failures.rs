@@ -244,7 +244,6 @@ fn find_file(dir: &Path, name: &str) -> Option<PathBuf> {
 /// behind a stale-but-equal tracking ref, the request is completed "ok:
 /// nothing to push (main == origin/main)" while origin does NOT have main.
 #[test]
-#[ignore = "RED(4e484aa6): drain trusts a stale origin tracking ref"]
 fn p2_7_stale_tracking_ref_completes_request_without_pushing() {
     let e = Env::new();
     e.commit_ahead();
@@ -280,7 +279,6 @@ fn p2_7_stale_tracking_ref_completes_request_without_pushing() {
 /// fails after the failure was already recorded on the item. No backoff record
 /// exists, so the next hook drain spawns another push (the original defect).
 #[test]
-#[ignore = "RED(91408b14): write_backoff failure reopens the retry loop"]
 fn p2_8_write_backoff_failure_must_not_reopen_the_retry_loop() {
     let e = Env::new();
     let state = find_file(&e.sb.home, "state.json").expect("group state.json");

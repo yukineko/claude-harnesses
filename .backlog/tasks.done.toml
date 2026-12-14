@@ -112223,3 +112223,67 @@ rev = "9fd4f00773f07ab97e762b49c1ffcfcc153abe09"
 kind = "not-executed"
 executed = false
 note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"
+
+[[task]]
+id = "df887a62"
+title = "backlog done stale-RED scan misses cfg_attr(..., ignore = RED(id))"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "process",
+    "p2",
+]
+touched_files = []
+status = "done"
+notes = ""
+created_at = 1797288234
+updated_at = 1797288402
+weight = 0.0
+issue_number = 2168
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2168"
+issue_closed_at = 1797288404
+rev = 1
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p backlog --test backlog_20261215_stale_red_cfg_attr -- --include-ignored"
+rev = "c02e51730b0c7620b86d0b785ceaa62f1eeace5c"
+observed_at = 1797288234
+detail = """
+exit 101: emains
+
+test result: FAILED. 1 passed; 2 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.01s
+
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.08s
+     Running tests/backlog_20261215_stale_red_cfg_attr.rs (target/debug/deps/backlog_20261215_stale_red_cfg_attr-086a7696aa39f458)
+error: test failed, to rerun pass `-p backlog --test backlog_20261215_stale_red_cfg_attr`"""
+
+[task.closure]
+reason = "fixed"
+
+[task.closure.green]
+runner = "cargo-test"
+cmd = "cargo test -p backlog --test backlog_20261215_stale_red_cfg_attr"
+exit = 0
+passed = 3
+rev = "0b57cdea922f383d8ac449e0f2c79a79b78a7e2c"
+observed_at = 1797288400
+output_digest = "sha256:8c543e91addcb805c5efb316ee12fea3714ee048f2575856a55de7869a2efa13"
+excerpt = """
+
+running 3 tests
+test done_refuses_while_cfg_attr_red_ignore_remains ... ok
+test done_refuses_while_multiline_cfg_attr_red_ignore_remains ... ok
+test cfg_attr_with_another_id_does_not_block ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.73s
+
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.10s
+     Running tests/backlog_20261215_stale_red_cfg_attr.rs (target/debug/deps/backlog_20261215_stale_red_cfg_attr-b94d539cb832a68a)
+"""
+
+[task.closure.red]
+rev = "22ffa1f059dce211c5e3a0bc3155496504c54abb"
+kind = "not-executed"
+executed = false
+note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"

@@ -36,8 +36,11 @@ class ResolverCheck(unittest.TestCase):
         p.write_text(json.dumps(reg))
 
     def config_lines(self):
-        return ('[credential "%s"]\n\tuseHttpPath = true\n\thelper =\n'
-                '\thelper = !%s -- osxkeychain\n' % (GATED, self.res))
+        # both URL spellings, as `push-credential-install.py --print` installs
+        # (backlog a7cc5b7d)
+        return ''.join('[credential "%s"]\n\tuseHttpPath = true\n\thelper =\n'
+                       '\thelper = !%s -- osxkeychain\n' % (u, self.res)
+                       for u in (GATED, GATED[: -len(".git")]))
 
     def install_local(self):
         self.e.set_global(self.config_lines())

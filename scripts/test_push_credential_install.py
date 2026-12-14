@@ -85,13 +85,18 @@ class Env:
     def helper_value(self, fde):
         return "!%s git-credential -- osxkeychain" % fde
 
-    def install_lines(self, fde, url=GATED, use_http_path="true", reset=True):
-        s = '[credential "%s"]\n' % url
-        if use_http_path is not None:
-            s += "\tuseHttpPath = %s\n" % use_http_path
-        if reset:
-            s += "\thelper =\n"
-        s += "\thelper = %s\n" % self.helper_value(fde)
+    def install_lines(self, fde, url=None, use_http_path="true", reset=True):
+        # url=None installs the block for BOTH spellings (.git and .git-less),
+        # as `--print` does (backlog a7cc5b7d); an explicit url installs only it.
+        urls = [url] if url else [GATED, GATED[: -len(".git")]]
+        s = ""
+        for u in urls:
+            s += '[credential "%s"]\n' % u
+            if use_http_path is not None:
+                s += "\tuseHttpPath = %s\n" % use_http_path
+            if reset:
+                s += "\thelper =\n"
+            s += "\thelper = %s\n" % self.helper_value(fde)
         return s
 
     def set_global(self, extra):
@@ -261,7 +266,8 @@ class Round6(Base):
     def test_use_http_path_last_match_wins_true(self):
         fde = self.e.launcher()
         self.e.set_global(self.e.install_lines(fde, use_http_path="false")
-                          + '[credential "%s"]\n\tuseHttpPath = true\n' % GATED)
+                          + '[credential "%s"]\n\tuseHttpPath = true\n' % GATED
+                          + '[credential "%s"]\n\tuseHttpPath = true\n' % GATED[: -len(".git")])
         r = self.e.check()
         self.assertEqual(r.returncode, 0, out_of(r))
 

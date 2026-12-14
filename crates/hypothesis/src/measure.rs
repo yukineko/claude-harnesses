@@ -279,9 +279,11 @@ fn run_cmd(cmd: &str) -> Result<(String, String, f64), String> {
     // Leftover group members would keep the pipe open; kill them so the reader
     // sees EOF. The leader is still unreaped here, so the group id is ours.
     // On macOS kill(-pgid) answers EPERM when the only group member left is
-    // the unreaped leader zombie. Tolerate EPERM here only: a live member we
-    // could not signal would keep the pipe open, and the EOF check below then
-    // fails (restrictive), so nothing is silently passed.
+    // the unreaped leader zombie. Tolerate EPERM here only. An unsignalable
+    // live member that still holds our stdout pipe keeps it open, so the EOF
+    // check below fails (restrictive). One that redirected its stdout elsewhere
+    // is left running (cleanup leak only): the verdict comes from the leader's
+    // exit status and the stdout read to EOF, which it cannot affect.
     let killed = kill_group_tolerating(pgid, Some(libc::EPERM));
     let status = child
         .wait()

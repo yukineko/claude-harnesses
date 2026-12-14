@@ -76,6 +76,8 @@ impl TempRepo {
         git(&root, &["config", "user.name", "fde-test"]);
         git(&root, &["config", "user.email", "fde-test@example.invalid"]);
         git(&root, &["config", "commit.gpgsign", "false"]);
+        git(&root, &["config", "maintenance.auto", "false"]);
+        git(&root, &["config", "gc.auto", "0"]);
         fs::write(root.join("README.md"), "fixture\n").expect("write README");
         git(&root, &["add", "README.md"]);
         git(&root, &["commit", "-q", "-m", "initial"]);
@@ -180,6 +182,8 @@ pub fn init_repo_at(dir: &Path) -> PathBuf {
     git(&root, &["config", "user.name", "fde-test"]);
     git(&root, &["config", "user.email", "fde-test@example.invalid"]);
     git(&root, &["config", "commit.gpgsign", "false"]);
+    git(&root, &["config", "maintenance.auto", "false"]);
+    git(&root, &["config", "gc.auto", "0"]);
     fs::write(root.join("README.md"), "fixture\n").expect("write README");
     git(&root, &["add", "README.md"]);
     git(&root, &["commit", "-q", "-m", "initial"]);

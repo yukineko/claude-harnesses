@@ -251,10 +251,14 @@ fn grant_dir_protected_and_push_toml_writable_when_state_dir_is_elsewhere() {
     // push-grants and the rest stay protected (asserted above).
     for (name, c) in contexts() {
         let cwd = c.cwd_path.clone();
+        let outside = cwd.parent().unwrap().to_path_buf();
         let cases: Vec<(&str, String)> = vec![
             ("Edit push.toml", file_tool(&cwd, "Edit", &toml_file)),
             ("Write push.toml", file_tool(&cwd, "Write", &toml_file)),
-            ("rm push.toml", bash(&cwd, &format!("rm {toml_file}"))),
+            // Bash runs outside the (unratified) target: a Bash whose cwd is
+            // inside an unratified target is denied by the target gate, which
+            // t23 does not change; this case isolates the push.toml guard.
+            ("rm push.toml", bash(&outside, &format!("rm {toml_file}"))),
         ];
         for (what, payload) in cases {
             let out = gate(&c, &payload);

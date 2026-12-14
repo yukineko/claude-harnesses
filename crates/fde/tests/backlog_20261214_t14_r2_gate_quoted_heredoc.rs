@@ -163,20 +163,22 @@ fn dash_heredoc_terminator_ignores_leading_tab_only() {
 }
 
 #[test]
-fn space_indented_eof_does_not_close_dash_heredoc_so_following_word_stays_body() {
-    // `  EOF` で閉じたと誤認すると、次行の `rm <target内>` が語として判定され deny になる。
-    // 正しくは終端が無く本文が最後まで続くので、その行は本文 = allow。
+fn space_indented_eof_does_not_close_dash_heredoc_so_body_words_are_judged() {
+    // spec R2: 終端行が見つからない引用符付き heredoc は本文を外さず従来どおり語として判定する
+    // (制限側)。`  EOF` は <<- でも終端でないので終端行は無く、入力が改行で終わっていても
+    // 次行の `rm <target内>` は deny。
     let f = fx();
     let cmd = format!(
         "cat > {} <<-'EOF'\nfoo\n  EOF\nrm -rf {}/src\n",
         f.dest(),
         f.target
     );
-    assert_allow(&f.e, &f.out_dir.path, &cmd);
+    assert_deny(&f.e, &f.out_dir.path, &cmd);
 }
 
 #[test]
-fn unterminated_quoted_heredoc_body_runs_to_the_end() {
+fn unterminated_quoted_heredoc_with_trailing_newline_keeps_body_words() {
+    // spec R2: 終端行が無ければ、末尾が改行で終わっていても本文は外さない。target を名指す語は deny。
     let f = fx();
     let cmd = format!(
         "cat > {} <<'EOF'\n`x` $HOME {}/a\nrm -rf {}/src\n",
@@ -184,7 +186,7 @@ fn unterminated_quoted_heredoc_body_runs_to_the_end() {
         f.target,
         f.target
     );
-    assert_allow(&f.e, &f.out_dir.path, &cmd);
+    assert_deny(&f.e, &f.out_dir.path, &cmd);
 }
 
 #[test]

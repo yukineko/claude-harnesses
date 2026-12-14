@@ -420,6 +420,8 @@ notes = "Found in stale-red sweep 2026-12-15: the never-ignored control test pan
 created_at = 1797287573
 updated_at = 1797287573
 weight = 0.0
+issue_number = 2165
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2165"
 rev = 0
 
 [task.repro]

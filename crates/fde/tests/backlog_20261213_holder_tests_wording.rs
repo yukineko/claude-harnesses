@@ -30,7 +30,6 @@ fn header() -> String {
 }
 
 #[test]
-#[ignore = "RED(f3e711a8): holder_tests header wording"]
 fn header_does_not_claim_macos_refuses_every_nested_sandbox() {
     let h = header();
     assert!(
@@ -40,7 +39,6 @@ fn header_does_not_claim_macos_refuses_every_nested_sandbox() {
 }
 
 #[test]
-#[ignore = "RED(f3e711a8): holder_tests header wording"]
 fn header_attributes_the_refusal_to_fdes_generated_profile() {
     let h = header();
     assert!(

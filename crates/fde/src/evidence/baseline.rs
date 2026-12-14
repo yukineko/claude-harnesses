@@ -37,6 +37,25 @@ const SCHEMA: u32 = 1;
 const RECORD_FILE: &str = "baseline.json";
 const CACHE_FILE: &str = "baseline-rerun.json";
 
+/// Traces a write-confinement refusal leaves in CMD's output: Linux bubblewrap
+/// (read-only bind mounts) gives `Read-only file system`, macOS sandbox-exec
+/// gives `Operation not permitted`. A CMD whose stdout or stderr contains one
+/// is treated as refused by the confinement: `fde baseline` records nothing and
+/// the report's re-run is undetermined (spec A12, R1 acceptance 4/7).
+///
+/// This is detection by output text only: a refusal that leaves no such trace
+/// (e.g. a CMD that swallows the error message) is not detected. A false
+/// positive (a test that legitimately prints the phrase) lands on the
+/// restrictive side (nothing recorded / undetermined).
+const CONFINEMENT_DENIAL_TRACES: &[&str] = &["Read-only file system", "Operation not permitted"];
+
+fn denial_trace<'a>(stdout: &str, stderr: &str) -> Option<&'a str> {
+    CONFINEMENT_DENIAL_TRACES
+        .iter()
+        .copied()
+        .find(|t| stdout.contains(t) || stderr.contains(t))
+}
+
 /// The baseline record (`baseline.json`).
 #[derive(Debug, Serialize, Deserialize)]
 struct Record {
@@ -308,6 +327,12 @@ fn run_parsed(
         Determination::Known(s) => s,
         Determination::Undetermined(why) => return Err(why.as_str().to_owned()),
     };
+    if let Some(t) = denial_trace(&stdout, &stderr) {
+        return Err(format!(
+            "the CMD output contains {t:?}, the trace of a write-confinement refusal; the CMD \
+             did not run to a conclusion inside the confinement"
+        ));
+    }
     Ok((code, parse(&stdout, &stderr)))
 }
 

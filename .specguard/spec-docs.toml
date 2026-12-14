@@ -263,11 +263,6 @@ doc = "docs/specs/blastguard.md"
 reason = "'振る舞い' bullet 'コマンド別 deny 規則' `dd of=` clause (`rm::dd_of_operands`, 0.2.792: of= read after shell quote removal, indeterminate words count as of=); moved verbatim out of rm.rs for the 2000-line cap (572c7c487)."
 
 [[spec]]
-path = "crates/blastguard/src/detect/rm/prefix_inert.rs"
-doc = "docs/specs/blastguard.md"
-reason = "whose-tree redirect bullet (`write_prefix_cannot_relink`): the inert `mkdir [-p] DIR...` prefix segment and the single trailing quoted here-doc opener on the write segment, backlog 1b23e133."
-
-[[spec]]
 path = "crates/blastguard/src/detect/rm/operand_words.rs"
 doc = "docs/specs/blastguard.md"
 reason = "'振る舞い' bullet 'system-harm（システムを壊すコマンド）は常に Deny': shell-word reading of rm operands (quote removal, brace expansion, ~/$HOME, same-line literal variable and echo/printf substitution resolution, unresolvable expansion fails closed to Ask), backlog 3c750df2."
@@ -788,11 +783,6 @@ doc = "docs/specs/blastguard.md"
 reason = "Same bullet, sub-bullet 'メソッド参照（backlog c8bf27ea、interpreter/python_semantics/method_refs.rs）': X.m.__call__(..), unbound Path.m(recv, ..) and w = X.m; w(..) read as the direct call; any other reference to a write/move-capable callable judged by its receiver, unresolvable -> Ask."
 
 [[spec]]
-path = "crates/blastguard/src/detect/condukt.rs"
-doc = "docs/specs/blastguard.md"
-reason = "module list bullet `detect/condukt`: autonomy-set on / HARNESS_AUTONOMOUS / CONDUKT_AUTONOMOUS prefixed to condukt resolve to Ask (Deny in a subagent via harden_for_subagent); matching on parsed argv only (backlog 12ba5845)."
-
-[[spec]]
 path = "crates/overwatch/src/blastguard_log.rs"
 doc = "docs/specs/blastguard.md"
 reason = "module list bullet `log` (implementation moved from crates/blastguard/src/log.rs to overwatch 2026-11-17; `blastguard log` dispatches to it, `overwatch blastguard-log` too): read-only `blastguard log` over overwatch violations.jsonl, filters, UNKNOWN fields, text escaping limits, exit codes 0/2/3."
@@ -1033,11 +1023,6 @@ doc = "docs/specs/blastguard.md"
 reason = "'module 責務' bullet `detect/rm/new_layer`: known_allow retiring the legacy rm reading only for Known Scratch/OwnWorktree Table C cells (ruling 2026-11-18 'ruling 14 replaced per rule'), and rsync_dest_allows for the rsync --delete Delete row."
 
 [[spec]]
-path = "crates/blastguard/src/detect/known_allow.rs"
-doc = "docs/specs/blastguard.md"
-reason = "'module 責務' bullet `detect/known_allow`: the generic new-layer Known Allow (tie by tied_b1_targets with option arguments not read as operands, every target Literal and Table C Scratch/OwnWorktree, no target naming command-running config by the unlifted predicates, ruling 2026-11-20 'Deny のまま（推奨）'), first routed by S6-4 for the legacy truncate arm."
-
-[[spec]]
 path = "crates/blastguard/src/detect/option_words.rs"
 doc = "docs/specs/blastguard.md"
 reason = "bullet 'quote された option 語は unquoted の綴りとして読む（raw-token quoted-option fail-open, 2026-11-20, critical）': OptionWords dequotes the option name of a leading token whose dequoted text starts with a dash, keeps the value in its original quoting, leaves operands, lone dashes and dash-plus-blank words untouched, and answers Ask when the name cannot be made literal; RESIDUAL partial quoting and options built from variables."
@@ -1121,11 +1106,6 @@ reason = "known_allow bullet 'S6-6 — 旧 tee arm (detect/tee.rs::analyze_tee)'
 path = "crates/blastguard/src/detect/payload/determined_output.rs"
 doc = "docs/specs/blastguard.md"
 reason = "Section '決定済みの producer pipeline の出力を program として読む（backlog 40dc52c0）': pipeline_output (echo/seq/cat/sort emitter-filter shapes, determined words, MAX_DEPTH/MAX_SEQ_LINES bounds) and the resolution_fixed precondition."
-
-[[spec]]
-path = "crates/blastguard/src/detect/kill.rs"
-doc = "docs/specs/blastguard.md"
-reason = "'振る舞い' bullet 'pid -1 への kill は Deny (detect/kill.rs, rule id kill-all)': literal pid operand -1 with a non-0 signal is Deny in main and subagent; bash kill option grammar decides signal vs pid (backlog e93d3701, spec 596ef57d Q5)."
 
 [[spec]]
 path = "crates/blastguard/src/flow_driver.rs"
@@ -1218,24 +1198,9 @@ doc = "docs/specs/blastguard.md"
 reason = "section 'cwd 相対の保護対象・`git apply` の書き込み先・worktree の移動・main tree の再帰削除' bullet `git apply`: --directory value placed against cwd and judged as a write target, --unsafe-paths Ask, unplaceable value Ask (backlog ea96e65d)."
 
 [[spec]]
-path = "crates/blastguard/src/askrules/mod.rs"
+path = "crates/blastguard/src/shape_types.rs"
 doc = "docs/specs/blastguard-ask-learning.md"
-reason = "section 'Rule files and the judging module' (+ 'Evaluation'): the public entry Facts / RuleSet / Judgement and the single pure `judge` (deny of any set -> poison check -> allow eligibility -> not_learnable -> allow without matching except -> NoMatch); no I/O, no env."
-
-[[spec]]
-path = "crates/blastguard/src/askrules/rules.rs"
-doc = "docs/specs/blastguard-ask-learning.md"
-reason = "section 'Rule files and the judging module' 'Format' + 'Allow, except ... and regex on the restrictive side only': strict TOML schema parser and matcher (unknown key/type/decision, empty reason or match disables that file's Allow rules, poisons_allow), *_regex only on deny/not_learnable/except and a broken regex counts as MATCHED."
-
-[[spec]]
-path = "crates/blastguard/src/askrules/builtin.rs"
-doc = "docs/specs/blastguard-ask-learning.md"
-reason = "sections 'Invariants fixed in code (builtin.rs)' and 'Positive allow-list': allow_eligible gate no rule file can change (class none/worktree/scratchpad only, every verb in MODELLED_TOOLS, no `?` verb, no system_harm, one static simple command)."
-
-[[spec]]
-path = "crates/blastguard/src/learned.rs"
-doc = "docs/specs/blastguard-ask-learning.md"
-reason = "section 'Components' 2 'blastguard (verdict side)': reads the learned table (Absent/Undetermined/Known), converts it to a RuleSet and routes an Ask through askrules::judge; a non-Ask decision is returned unchanged, an unreadable table is never an Allow and adds a note to the Ask."
+reason = "Shape / TargetClass / UNRESOLVED_VERB moved here from harness_core::asklearn when ask learning was retired (2026-12-14, see the retirement note at the top of the doc); they now only back the `blastguard shape` probe subcommand. The doc's section 'Components' 1 still describes the shape key format (rule_id + target class + verbs)."
 
 [[spec]]
 path = "crates/blastguard/src/shape.rs"

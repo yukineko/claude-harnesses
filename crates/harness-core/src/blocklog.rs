@@ -122,9 +122,10 @@ pub enum DecisionKind {
     /// The verdict path panicked and the call was blocked with exit 2. The
     /// record keeps the raw stdin in `raw_payload`.
     PanicBlocked,
-    /// The detector's `Ask` was answered by the learned table
-    /// (`asklearn`; spec docs/specs/blastguard-ask-learning.md): the printed
-    /// decision is `allow` or `deny` and `original_decision` stays `ask`.
+    /// The detector's `Ask` was answered by the learned table. Ask learning
+    /// was retired on 2026-12-14 (docs/specs/blastguard-ask-learning.md):
+    /// blastguard no longer writes this kind; it stays so records written
+    /// before the retirement still parse.
     Learned,
 }
 
@@ -174,7 +175,7 @@ pub struct Block<'a> {
     /// Written as the record's `blastguard_version`. blastguard passes its own
     /// `env!("CARGO_PKG_VERSION")`.
     pub blastguard_version: &'a str,
-    /// The call's learning shape key (`asklearn::Shape::key`), written as the
+    /// The call's shape key (blastguard `shape_types::Shape::key`), written as the
     /// record's `shape`; `null` when none could be computed (an unparseable
     /// payload, a panic). Null is "not recorded", never "no shape".
     pub shape: Option<&'a str>,

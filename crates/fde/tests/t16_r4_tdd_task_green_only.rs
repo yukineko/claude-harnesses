@@ -67,7 +67,12 @@ fn assert_rejected(kind: &str, task: &str) {
     let before = f.ledger();
     let out = f.ev(kind, Some(task));
     let err = stderr(&out);
-    assert_eq!(code(&out), Some(1), "{kind} --tdd-task {task:?}: {}", show(&out));
+    assert_eq!(
+        code(&out),
+        Some(1),
+        "{kind} --tdd-task {task:?}: {}",
+        show(&out)
+    );
     assert!(
         !err.contains("unexpected argument") && !err.contains("Usage:"),
         "must be a domain rejection, not a clap usage error: {}",

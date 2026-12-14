@@ -49,9 +49,8 @@ fn has_stall_and_idle_secs(rel: &str) {
 fn same_paragraph(rel: &str) {
     let ps = paragraphs(&read(rel));
     assert!(
-        ps.iter().any(|p| p.contains(STALL)
-            && p.contains("repeated_failure")
-            && p.contains("idle")),
+        ps.iter()
+            .any(|p| p.contains(STALL) && p.contains("repeated_failure") && p.contains("idle")),
         "{rel}: `{STALL}`, `repeated_failure` and `idle` must share one paragraph"
     );
 }

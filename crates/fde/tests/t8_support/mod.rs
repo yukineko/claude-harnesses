@@ -166,8 +166,12 @@ pub fn stall(e: &Engagement) -> Output {
 /// exit `want` を確かめ、stdout の JSON を返す。
 pub fn json_exit(out: &Output, want: i32, what: &str) -> Value {
     assert_eq!(code(out), Some(want), "{what}: {}", show(out));
-    serde_json::from_str(stdout(out).trim())
-        .unwrap_or_else(|err| panic!("{what}: stdout must be one JSON object ({err}): {}", show(out)))
+    serde_json::from_str(stdout(out).trim()).unwrap_or_else(|err| {
+        panic!(
+            "{what}: stdout must be one JSON object ({err}): {}",
+            show(out)
+        )
+    })
 }
 
 /// 停滞なし: exit 0、`stalled: false`、reasons が空。
@@ -186,7 +190,9 @@ pub fn assert_not_stalled(out: &Output, what: &str) -> Value {
 pub fn assert_stalled(out: &Output, what: &str) -> Vec<Value> {
     let v = json_exit(out, 1, what);
     assert_eq!(v["stalled"], json!(true), "{what}: {v}");
-    let r = v["reasons"].as_array().unwrap_or_else(|| panic!("{what}: reasons: {v}"));
+    let r = v["reasons"]
+        .as_array()
+        .unwrap_or_else(|| panic!("{what}: reasons: {v}"));
     assert!(!r.is_empty(), "{what}: stalled needs a reason: {v}");
     r.clone()
 }
@@ -200,7 +206,11 @@ pub fn reason_of<'a>(reasons: &'a [Value], kind: &str) -> Option<&'a Value> {
 pub fn assert_undetermined(out: &Output, what: &str) {
     assert_eq!(code(out), Some(2), "{what}: {}", show(out));
     let err = stderr(out);
-    assert!(!err.trim().is_empty(), "{what}: stderr must say why: {}", show(out));
+    assert!(
+        !err.trim().is_empty(),
+        "{what}: stderr must say why: {}",
+        show(out)
+    );
     assert!(
         !err.contains("unrecognized subcommand") && !err.contains("Usage:"),
         "{what}: this is a clap usage error, not an undetermined stall: {}",
@@ -245,7 +255,11 @@ pub fn classify_fail(e: &Engagement, req: &str, times: usize) {
     let v = read_json(&streak_path(e));
     assert_eq!(v["count"], json!(times), "fixture streak: {v}");
     assert_eq!(v["req"], json!(req), "fixture streak: {v}");
-    assert_ne!(v["class"], json!("undetermined"), "fixture streak must be a shrinkable class: {v}");
+    assert_ne!(
+        v["class"],
+        json!("undetermined"),
+        "fixture streak must be a shrinkable class: {v}"
+    );
 }
 
 /// 完了済み target（全要件 RED→GREEN）。`fde report` は呼ばない（呼ぶと review entry が出うる）。
@@ -255,5 +269,10 @@ pub fn complete(e: &Engagement, reqs: &[&str]) {
         green(e, r);
     }
     let out = e.fde(&["evidence", "verify"]);
-    assert_eq!(code(&out), Some(0), "fixture must be complete: {}", show(&out));
+    assert_eq!(
+        code(&out),
+        Some(0),
+        "fixture must be complete: {}",
+        show(&out)
+    );
 }

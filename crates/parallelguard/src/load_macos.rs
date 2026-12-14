@@ -128,7 +128,7 @@ pub fn parse_ioreg(text: &str) -> Option<DiskTotals> {
 }
 
 /// コマンドの標準出力。起動失敗・時間切れ・異常終了は理由つきの `Undetermined`。
-fn run(program: &str, args: &[&str]) -> Determination<String> {
+fn run_system(program: &str, args: &[&str]) -> Determination<String> {
     let mut cmd = Command::new(program);
     cmd.args(args);
     match harness_core::boundary::run_with_timeout(&mut cmd, COMMAND_TIMEOUT) {
@@ -146,7 +146,7 @@ fn parsed<T>(what: &str, value: Option<T>) -> Determination<T> {
 }
 
 fn disk_totals() -> Determination<DiskTotals> {
-    match run(
+    match run_system(
         "/usr/sbin/ioreg",
         &["-r", "-c", "IOBlockStorageDriver", "-w0", "-d1"],
     ) {
@@ -163,7 +163,7 @@ fn sysctl_now() -> Determination<SysctlValues> {
         "kern.memorystatus_level",
         "hw.memsize",
     ];
-    match run("/usr/sbin/sysctl", &args) {
+    match run_system("/usr/sbin/sysctl", &args) {
         Determination::Known(text) => parsed("sysctl の出力", parse_sysctl(&text)),
         Determination::Undetermined(why) => why.into_determination(),
     }
@@ -187,7 +187,7 @@ pub fn parse_runnable(text: &str) -> Option<u32> {
 }
 
 fn runnable_now() -> Determination<u32> {
-    match run("/bin/ps", &["-A", "-M"]) {
+    match run_system("/bin/ps", &["-A", "-M"]) {
         Determination::Known(text) => parsed("ps の出力", parse_runnable(&text)),
         Determination::Undetermined(why) => why.into_determination(),
     }

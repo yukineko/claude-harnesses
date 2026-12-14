@@ -178,7 +178,11 @@ fn repeated_failure_report_has_stall_line_with_req_and_count() {
     assert_eq!(code(&out), Some(1), "still unfinished: {}", show(&out));
     let lines = stall_lines(&out);
     assert_eq!(lines.len(), 1, "exactly one `停滞:` line: {}", show(&out));
-    assert!(lines[0].contains("R1"), "names the requirement: {}", lines[0]);
+    assert!(
+        lines[0].contains("R1"),
+        "names the requirement: {}",
+        lines[0]
+    );
     assert!(lines[0].contains('3'), "shows the count: {}", lines[0]);
 }
 
@@ -207,7 +211,11 @@ fn not_stalled_report_has_no_stall_line() {
 #[test]
 fn undetermined_stall_report_says_hantei_funou_and_exit_code_stays_1() {
     let e = unfinished();
-    fs::write(key_dir(&e).join("classify-streak.json"), b"this is not json").unwrap();
+    fs::write(
+        key_dir(&e).join("classify-streak.json"),
+        b"this is not json",
+    )
+    .unwrap();
     let out = e.fde(&["report"]);
     assert_eq!(
         code(&out),
@@ -237,7 +245,12 @@ fn stop_gate_block_reason_contains_stall_line_for_repeated_failure() {
     let out = stop_gate(&e, None);
     let v: Value = serde_json::from_str(stdout(&out).trim())
         .unwrap_or_else(|err| panic!("stop-gate stdout must be JSON ({err}): {}", show(&out)));
-    assert_eq!(v["decision"], "block", "unfinished target blocks: {}", show(&out));
+    assert_eq!(
+        v["decision"],
+        "block",
+        "unfinished target blocks: {}",
+        show(&out)
+    );
     let reason = v["reason"].as_str().unwrap_or("");
     assert!(
         reason.contains("停滞:"),
@@ -252,7 +265,12 @@ fn stop_gate_block_reason_contains_stall_line_for_idle() {
     let out = stop_gate(&e, Some(real_now() + 7200));
     let v: Value = serde_json::from_str(stdout(&out).trim())
         .unwrap_or_else(|err| panic!("stop-gate stdout must be JSON ({err}): {}", show(&out)));
-    assert_eq!(v["decision"], "block", "unfinished target blocks: {}", show(&out));
+    assert_eq!(
+        v["decision"],
+        "block",
+        "unfinished target blocks: {}",
+        show(&out)
+    );
     let reason = v["reason"].as_str().unwrap_or("");
     assert!(
         reason.contains("停滞:"),
@@ -266,7 +284,12 @@ fn stop_gate_block_reason_has_no_stall_line_when_not_stalled() {
     let out = stop_gate(&e, None);
     let v: Value = serde_json::from_str(stdout(&out).trim())
         .unwrap_or_else(|err| panic!("stop-gate stdout must be JSON ({err}): {}", show(&out)));
-    assert_eq!(v["decision"], "block", "unfinished target blocks: {}", show(&out));
+    assert_eq!(
+        v["decision"],
+        "block",
+        "unfinished target blocks: {}",
+        show(&out)
+    );
     let reason = v["reason"].as_str().unwrap_or("");
     assert!(
         !reason.contains("停滞:"),

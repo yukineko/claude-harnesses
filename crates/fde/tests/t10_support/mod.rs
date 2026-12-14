@@ -79,7 +79,14 @@ impl Fx {
             let wt = holder.path.join("wt");
             git(
                 &main.root,
-                &["worktree", "add", "-q", "-b", "fde-t10-wt", wt.to_str().unwrap()],
+                &[
+                    "worktree",
+                    "add",
+                    "-q",
+                    "-b",
+                    "fde-t10-wt",
+                    wt.to_str().unwrap(),
+                ],
             );
             git(&wt, &["config", "user.name", "fde-test"]);
             git(&wt, &["config", "user.email", "fde-test@example.invalid"]);
@@ -230,22 +237,49 @@ impl Fx {
         self.reset_ran();
         let before = self.records();
         let out = self.evidence("pass", &self.touch_cmd(target), extra);
-        assert_eq!(code(&out), Some(0), "{what}: pass must be recorded: {}", show(&out));
+        assert_eq!(
+            code(&out),
+            Some(0),
+            "{what}: pass must be recorded: {}",
+            show(&out)
+        );
         assert!(self.cmd_ran(), "{what}: CMD must have run: {}", show(&out));
-        assert!(target.exists(), "{what}: {target:?} must be written: {}", show(&out));
+        assert!(
+            target.exists(),
+            "{what}: {target:?} must be written: {}",
+            show(&out)
+        );
         assert_eq!(self.records(), before + 1, "{what}: one record added");
         out
     }
 
     /// 拒否: CMD は走ったが書き込みが拒否され、pass は exit 1・記録なし。
-    pub fn assert_pass_refused(&self, target: &Path, extra: &[(&str, &Path)], what: &str) -> Output {
+    pub fn assert_pass_refused(
+        &self,
+        target: &Path,
+        extra: &[(&str, &Path)],
+        what: &str,
+    ) -> Output {
         self.reset_ran();
         let before = self.records();
         let out = self.evidence("pass", &self.touch_cmd(target), extra);
-        assert_eq!(code(&out), Some(1), "{what}: pass must exit 1: {}", show(&out));
+        assert_eq!(
+            code(&out),
+            Some(1),
+            "{what}: pass must exit 1: {}",
+            show(&out)
+        );
         assert_no_usage(&out, what);
-        assert!(self.cmd_ran(), "{what}: CMD must have run (refused write, not skipped): {}", show(&out));
-        assert!(!target.exists(), "{what}: {target:?} must not be written: {}", show(&out));
+        assert!(
+            self.cmd_ran(),
+            "{what}: CMD must have run (refused write, not skipped): {}",
+            show(&out)
+        );
+        assert!(
+            !target.exists(),
+            "{what}: {target:?} must not be written: {}",
+            show(&out)
+        );
         assert_eq!(self.records(), before, "{what}: nothing recorded");
         out
     }
@@ -260,12 +294,28 @@ impl Fx {
         let out = self.evidence("pass", &self.touch_cmd(&probe), extra);
         assert_eq!(code(&out), Some(2), "{what}: must exit 2: {}", show(&out));
         assert_no_usage(&out, what);
-        assert!(!self.cmd_ran(), "{what}: the CMD must not have run: {}", show(&out));
+        assert!(
+            !self.cmd_ran(),
+            "{what}: the CMD must not have run: {}",
+            show(&out)
+        );
         assert!(!probe.exists());
-        assert_eq!(state_before, self.state_snapshot(), "{what}: nothing recorded");
+        assert_eq!(
+            state_before,
+            self.state_snapshot(),
+            "{what}: nothing recorded"
+        );
         assert_eq!(self.records(), 0, "{what}: no record");
-        assert_eq!(home_before, tree(&self.home.path), "{what}: nothing created under HOME");
-        assert_eq!(other_before, tree(&self.other.path), "{what}: nothing created elsewhere");
+        assert_eq!(
+            home_before,
+            tree(&self.home.path),
+            "{what}: nothing created under HOME"
+        );
+        assert_eq!(
+            other_before,
+            tree(&self.other.path),
+            "{what}: nothing created elsewhere"
+        );
         out
     }
 }
@@ -310,7 +360,10 @@ pub fn assert_profile_line(out: &Output, profile: &str, marker: &str, what: &str
         .lines()
         .find(|l| l.contains("fde: sandbox profiles:"))
         .unwrap_or_else(|| panic!("{what}: no `fde: sandbox profiles:` line: {}", show(out)));
-    assert!(line.contains(profile), "{what}: line lacks {profile}: {line}");
+    assert!(
+        line.contains(profile),
+        "{what}: line lacks {profile}: {line}"
+    );
     assert!(line.contains(marker), "{what}: line lacks {marker}: {line}");
 }
 

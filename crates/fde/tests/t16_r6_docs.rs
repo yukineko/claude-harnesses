@@ -44,10 +44,7 @@ fn assert_same_paragraph(rel: &str, words: &[&str]) {
     let ok = paragraphs(&text)
         .iter()
         .any(|p| words.iter().all(|w| p.contains(w)));
-    assert!(
-        ok,
-        "{rel}: no single paragraph contains all of {words:?}"
-    );
+    assert!(ok, "{rel}: no single paragraph contains all of {words:?}");
 }
 
 const SKILL: &str = "skills/fde/SKILL.md";

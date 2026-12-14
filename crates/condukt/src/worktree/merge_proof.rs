@@ -225,7 +225,8 @@ fn regreen_on_tip(
              `tdd green --task {task} --cmd {cmd}` in {}",
             wt.display()
         );
-        let mut child = Command::new("tdd")
+        let tdd = crate::config::plugin_exe("tdd")?;
+        let mut child = Command::new(&tdd)
             .args(["green", "--task", task, "--cmd", cmd])
             .current_dir(&wt)
             .stdin(Stdio::null())

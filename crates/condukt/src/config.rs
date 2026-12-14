@@ -15,6 +15,25 @@
 use serde::Deserialize;
 use std::path::PathBuf;
 
+/// Locate a sibling harness plugin's executable via
+/// [`harness_core::plugin_bin::resolve`] (plugin cache first, `$PATH` second),
+/// never by bare name: a hook-spawned process does not inherit the plugin
+/// `bin/` dirs on `$PATH` (backlog abba6f0d). "Not installed" and "could not
+/// look" are both `Err` with distinct reasons — neither is ever a path to
+/// spawn, so a caller that maps `Err` to a failure stays fail-closed (§3).
+pub fn plugin_exe(name: &str) -> Result<PathBuf, String> {
+    use harness_core::verdict::Determination;
+    match harness_core::plugin_bin::resolve(name) {
+        Determination::Known(Some(p)) => Ok(p),
+        Determination::Known(None) => Err(format!(
+            "`{name}` is not installed (not in the plugin cache, not on $PATH)"
+        )),
+        Determination::Undetermined(why) => {
+            Err(format!("could not locate `{name}`: {}", why.as_str()))
+        }
+    }
+}
+
 // Re-exported so existing `crate::config::expand_tilde` call sites keep working.
 pub use harness_core::config::expand_tilde;
 

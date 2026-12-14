@@ -40,7 +40,12 @@ fn hyp_tag_calls_await_measurement_exactly_once_and_exits_0() {
     );
     assert!(h.calls_of("validate").is_empty(), "{:?}", h.calls());
     assert!(h.calls_of("reject").is_empty(), "{:?}", h.calls());
-    assert_eq!(s.calls_of("done").len(), 1, "backlog done once: {:?}", s.calls());
+    assert_eq!(
+        s.calls_of("done").len(),
+        1,
+        "backlog done once: {:?}",
+        s.calls()
+    );
 }
 
 #[test]
@@ -77,7 +82,11 @@ fn report_not_zero_calls_neither_hypothesis_nor_backlog_done() {
     let h = hyp_fake();
     let out = done(&e, &s, &[&h]);
     assert_ne!(code(&out), Some(0), "{}", show(&out));
-    assert!(h.calls_of("await-measurement").is_empty(), "{:?}", h.calls());
+    assert!(
+        h.calls_of("await-measurement").is_empty(),
+        "{:?}",
+        h.calls()
+    );
     assert!(s.calls_of("done").is_empty(), "{:?}", s.calls());
 }
 
@@ -88,7 +97,11 @@ fn no_hyp_tag_does_not_call_hypothesis() {
     let h = hyp_fake();
     let out = done(&e, &s, &[&h]);
     assert_eq!(code(&out), Some(0), "{}", show(&out));
-    assert!(h.calls_of("await-measurement").is_empty(), "{:?}", h.calls());
+    assert!(
+        h.calls_of("await-measurement").is_empty(),
+        "{:?}",
+        h.calls()
+    );
 }
 
 #[test]
@@ -104,10 +117,15 @@ fn hypothesis_exit_1_is_exit_2_with_output_done_note_and_manual_command() {
     let out = done(&e, &s, &[&h]);
     assert_exit2(&out, "hypothesis exit 1");
     let err = stderr(&out);
-    assert!(err.contains("HYP-SAYS-NO-XYZZY"), "hypothesis output: {err}");
+    assert!(
+        err.contains("HYP-SAYS-NO-XYZZY"),
+        "hypothesis output: {err}"
+    );
     assert!(err.contains("backlog done"), "backlog done note: {err}");
     assert!(
-        err.contains(&format!("hypothesis await-measurement abc123 --run {RUN_ID}")),
+        err.contains(&format!(
+            "hypothesis await-measurement abc123 --run {RUN_ID}"
+        )),
         "manual command: {err}"
     );
     assert_eq!(s.calls_of("done").len(), 1, "backlog done happened first");
@@ -135,7 +153,11 @@ fn tags_undetermined_is_exit_2_and_backlog_done_not_called() {
         show(&out)
     );
     assert!(s.calls_of("done").is_empty(), "{:?}", s.calls());
-    assert!(h.calls_of("await-measurement").is_empty(), "{:?}", h.calls());
+    assert!(
+        h.calls_of("await-measurement").is_empty(),
+        "{:?}",
+        h.calls()
+    );
 }
 
 #[test]
@@ -145,5 +167,9 @@ fn empty_hyp_id_is_exit_2_and_backlog_done_not_called() {
     let out = done(&e, &s, &[&h]);
     assert_exit2(&out, "empty hyp id");
     assert!(s.calls_of("done").is_empty(), "{:?}", s.calls());
-    assert!(h.calls_of("await-measurement").is_empty(), "{:?}", h.calls());
+    assert!(
+        h.calls_of("await-measurement").is_empty(),
+        "{:?}",
+        h.calls()
+    );
 }

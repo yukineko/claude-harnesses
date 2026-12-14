@@ -20,7 +20,9 @@ struct Sb {
 
 impl Sb {
     fn new() -> Sb {
-        Sb { tmp: tempfile::tempdir().unwrap() }
+        Sb {
+            tmp: tempfile::tempdir().unwrap(),
+        }
     }
     fn journal_dir(&self) -> PathBuf {
         let d = self.tmp.path().join("journal");
@@ -57,7 +59,11 @@ fn agree(sb: &Sb, dec: &str, extra: &[&str]) -> (i32, String, String) {
 fn journal_lines(sb: &Sb) -> Vec<String> {
     let p = sb.journal_dir().join("gate-decisions.jsonl");
     match std::fs::read_to_string(p) {
-        Ok(t) => t.lines().filter(|l| !l.trim().is_empty()).map(str::to_string).collect(),
+        Ok(t) => t
+            .lines()
+            .filter(|l| !l.trim().is_empty())
+            .map(str::to_string)
+            .collect(),
         Err(_) => Vec::new(),
     }
 }
@@ -68,10 +74,19 @@ fn dry_run_must_not_journal_an_auto_approval() {
     let sb = Sb::new();
     let dec = r#"{"goal":"g","tasks":[{"id":"a","touched_files":["src/a.rs"],"class":"parallel","commands":[]}]}"#;
     let (code, out, err) = agree(&sb, dec, &["--dry-run"]);
-    assert_eq!(code, 0, "precondition (dry-run resolves): stdout={out:?} stderr={err:?}");
-    assert!(out.contains("\"dry_run\":true"), "precondition: dry_run surfaced: {out:?}");
+    assert_eq!(
+        code, 0,
+        "precondition (dry-run resolves): stdout={out:?} stderr={err:?}"
+    );
+    assert!(
+        out.contains("\"dry_run\":true"),
+        "precondition: dry_run surfaced: {out:?}"
+    );
     let rows = journal_lines(&sb);
-    assert!(rows.is_empty(), "--dry-run journaled an auto approval that will never be acted on: {rows:?}");
+    assert!(
+        rows.is_empty(),
+        "--dry-run journaled an auto approval that will never be acted on: {rows:?}"
+    );
 }
 
 #[test]

@@ -167,7 +167,10 @@ fn missing_out_directory_with_an_existing_parent_is_created() {
     let nope = holder.path.join("does-not-exist");
     let o = fx.deliver(&nope);
     assert_ok_three(&o, &nope);
-    assert!(nope.is_dir(), "a missing --out with an existing parent is created");
+    assert!(
+        nope.is_dir(),
+        "a missing --out with an existing parent is created"
+    );
 }
 
 #[test]

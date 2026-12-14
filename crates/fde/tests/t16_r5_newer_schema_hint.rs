@@ -298,7 +298,11 @@ fn env_state_newer_schema_report_has_hint() {
     );
     let all = format!("{}{}", stdout(&out), stderr(&out));
     assert!(all.contains(HINT), "env-runs.json: {HINT}: {}", show(&out));
-    assert!(all.contains(VERSION), "env-runs.json: version: {}", show(&out));
+    assert!(
+        all.contains(VERSION),
+        "env-runs.json: version: {}",
+        show(&out)
+    );
 }
 
 #[test]

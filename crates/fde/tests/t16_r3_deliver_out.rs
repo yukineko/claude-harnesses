@@ -77,7 +77,11 @@ fn missing_parent_is_refused_nothing_created_and_stderr_says_mkdir_p() {
     assert!(!nope.exists(), "DIR must not be created");
     assert_empty_dir(&holder.path, "holder");
     let e = stderr(&o);
-    assert!(e.contains("mkdir -p"), "stderr names `mkdir -p`: {}", show(&o));
+    assert!(
+        e.contains("mkdir -p"),
+        "stderr names `mkdir -p`: {}",
+        show(&o)
+    );
     assert!(
         e.contains(nope.to_str().unwrap()),
         "stderr names the DIR path {nope:?}: {}",
@@ -100,7 +104,10 @@ fn new_dir_directly_inside_the_state_dir_is_refused_and_not_created() {
     let fx = complete();
     let nope = fx.state.join("new-out");
     assert_refused_untouched(&fx, &nope, 1, "new DIR inside state dir");
-    assert!(!nope.exists(), "DIR must not be created inside the state dir");
+    assert!(
+        !nope.exists(),
+        "DIR must not be created inside the state dir"
+    );
 }
 
 #[test]
@@ -113,7 +120,10 @@ fn new_dir_under_a_symlinked_parent_pointing_into_the_target_is_refused() {
     symlink(&sub, &link).unwrap();
     let nope = link.join("new-out");
     assert_refused_untouched(&fx, &nope, 1, "parent symlink into target");
-    assert!(!sub.join("new-out").exists(), "nothing created in the target");
+    assert!(
+        !sub.join("new-out").exists(),
+        "nothing created in the target"
+    );
     assert_empty_dir(&sub, "symlink destination in target");
 }
 
@@ -136,9 +146,16 @@ fn new_dir_reaching_the_target_through_dotdot_is_refused() {
     let holder = out_dir();
     // parent = <holder>/x/.. canonicalizes to holder, which is fine; use the
     // target itself spelled through `..` instead.
-    let via = fx.root.join("..").join(fx.root.file_name().unwrap()).join("new-out");
+    let via = fx
+        .root
+        .join("..")
+        .join(fx.root.file_name().unwrap())
+        .join("new-out");
     assert_refused_untouched(&fx, &via, 1, "new DIR via dotdot into target");
-    assert!(!fx.root.join("new-out").exists(), "nothing created in the target");
+    assert!(
+        !fx.root.join("new-out").exists(),
+        "nothing created in the target"
+    );
     assert_empty_dir(&holder.path, "holder");
 }
 
@@ -154,7 +171,11 @@ fn dangling_symlink_as_dir_is_refused_nothing_created_and_stderr_names_it() {
     assert!(!ghost.exists(), "premise: dangling");
     let o = assert_refused_untouched(&fx, &link, 1, "DIR is a dangling symlink");
     assert!(!ghost.exists(), "the link target must not be created");
-    assert_eq!(fs::read_link(&link).unwrap(), ghost, "the link is left as is");
+    assert_eq!(
+        fs::read_link(&link).unwrap(),
+        ghost,
+        "the link is left as is"
+    );
     assert_eq!(
         names_in(&holder.path),
         vec!["link".to_string()],
@@ -170,10 +191,7 @@ fn dangling_symlink_as_dir_is_refused_nothing_created_and_stderr_names_it() {
 // ------------------------------------------- acceptance 5: write failure (fault)
 
 #[test]
-#[cfg_attr(
-    not(feature = "test-fault"),
-    ignore = "needs --features test-fault"
-)]
+#[cfg_attr(not(feature = "test-fault"), ignore = "needs --features test-fault")]
 fn write_failure_after_creating_dir_exits_1_and_removes_the_dir_it_made() {
     let fx = complete();
     let holder = out_dir();
@@ -192,10 +210,7 @@ fn write_failure_after_creating_dir_exits_1_and_removes_the_dir_it_made() {
 }
 
 #[test]
-#[cfg_attr(
-    not(feature = "test-fault"),
-    ignore = "needs --features test-fault"
-)]
+#[cfg_attr(not(feature = "test-fault"), ignore = "needs --features test-fault")]
 fn write_failure_into_a_preexisting_dir_keeps_that_dir() {
     let fx = complete();
     let od = out_dir();

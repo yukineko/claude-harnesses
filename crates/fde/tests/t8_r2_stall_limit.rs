@@ -32,7 +32,10 @@ fn target_aged(age: u64) -> Engagement {
 #[test]
 fn ac1_default_limit_without_target_toml() {
     let e = target_aged(60);
-    assert!(!target_dir(&e).join("target.toml").exists(), "fixture: no target.toml");
+    assert!(
+        !target_dir(&e).join("target.toml").exists(),
+        "fixture: no target.toml"
+    );
     let v = assert_not_stalled(&stall(&e), "no target.toml");
     assert_eq!(v["idle_limit_secs"], json!(3600), "{v}");
 }
@@ -120,7 +123,10 @@ fn assert_invalid_limit(toml_text: &str) {
     assert_undetermined(&stall(&e), &format!("invalid limit config {toml_text:?}"));
     // 古い登録（既定値なら停滞）でも exit 1 にはならず exit 2 のまま。
     set_registered_at(&e, real_now() - 100_000);
-    assert_undetermined(&stall(&e), &format!("invalid config {toml_text:?} on an old target"));
+    assert_undetermined(
+        &stall(&e),
+        &format!("invalid config {toml_text:?} on an old target"),
+    );
 }
 
 #[test]
@@ -171,8 +177,18 @@ fn ac5_evidence_red_works_with_a_stall_table() {
     let flag = e.spec_dir.path.join("flag-R1");
     let cmd = format!("test -f {}", flag.to_str().unwrap());
     let out = e.fde(&["evidence", "red", "--req", "R1", "--cmd", &cmd]);
-    assert_eq!(code(&out), Some(0), "evidence red with [stall]: {}", show(&out));
+    assert_eq!(
+        code(&out),
+        Some(0),
+        "evidence red with [stall]: {}",
+        show(&out)
+    );
     std::fs::write(&flag, "").unwrap();
     let out = e.fde(&["evidence", "green", "--req", "R1", "--cmd", &cmd]);
-    assert_eq!(code(&out), Some(0), "evidence green with [stall]: {}", show(&out));
+    assert_eq!(
+        code(&out),
+        Some(0),
+        "evidence green with [stall]: {}",
+        show(&out)
+    );
 }

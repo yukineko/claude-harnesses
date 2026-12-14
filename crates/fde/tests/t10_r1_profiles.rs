@@ -95,8 +95,15 @@ mod linux {
         fx.mk(".npm");
         fs::write(fx.root.join(NODE_MARKER), "{}\n").unwrap();
         git(&fx.root, &["add", NODE_MARKER]);
-        git(&fx.root, &["commit", "-q", "-m", "add package.json after ratify"]);
-        let out = fx.assert_pass_refused(&fx.h(".npm/probe"), &[], "package.json committed after ratify");
+        git(
+            &fx.root,
+            &["commit", "-q", "-m", "add package.json after ratify"],
+        );
+        let out = fx.assert_pass_refused(
+            &fx.h(".npm/probe"),
+            &[],
+            "package.json committed after ratify",
+        );
         assert_no_profile_line(&out, "package.json committed after ratify");
     }
 
@@ -106,9 +113,19 @@ mod linux {
         let fx = Fx::new(&[NODE_MARKER]);
         fx.mk(".npm");
         git(&fx.root, &["rm", "-q", NODE_MARKER]);
-        git(&fx.root, &["commit", "-q", "-m", "drop package.json after ratify"]);
-        assert!(!fx.root.join(NODE_MARKER).exists(), "premise: gone from HEAD and the tree");
-        fx.assert_pass_writes(&fx.h(".npm/probe"), &[], "ratified sha still has package.json");
+        git(
+            &fx.root,
+            &["commit", "-q", "-m", "drop package.json after ratify"],
+        );
+        assert!(
+            !fx.root.join(NODE_MARKER).exists(),
+            "premise: gone from HEAD and the tree"
+        );
+        fx.assert_pass_writes(
+            &fx.h(".npm/probe"),
+            &[],
+            "ratified sha still has package.json",
+        );
     }
 
     #[test]
@@ -124,8 +141,16 @@ mod linux {
             target.display()
         );
         let out = fx.evidence("pass", &cmd, &[]);
-        assert_eq!(code(&out), Some(1), "CMD-made marker must not enable node: {}", show(&out));
-        assert!(fx.cmd_ran() && fx.root.join(NODE_MARKER).exists(), "premise: CMD ran and made the marker");
+        assert_eq!(
+            code(&out),
+            Some(1),
+            "CMD-made marker must not enable node: {}",
+            show(&out)
+        );
+        assert!(
+            fx.cmd_ran() && fx.root.join(NODE_MARKER).exists(),
+            "premise: CMD ran and made the marker"
+        );
         assert!(!target.exists());
         // 次の実行でも、作業ツリーにだけあるマーカーでは許可は広がらない。
         fx.assert_pass_refused(&target, &[], "next run with the leftover marker");
@@ -142,7 +167,11 @@ mod linux {
         // 既定の場所
         fx.assert_pass_writes(&fx.h(".cache/yarn/probe"), &[], "default yarn cache");
         fx.assert_pass_writes(&fx.h(".cache/pnpm/probe"), &[], "default pnpm cache");
-        fx.assert_pass_writes(&fx.h(".local/share/pnpm/store/probe"), &[], "default pnpm store");
+        fx.assert_pass_writes(
+            &fx.h(".local/share/pnpm/store/probe"),
+            &[],
+            "default pnpm store",
+        );
         // env で指定した場所（`$HOME/.npm` の中・yarn の中）
         let npm_alt = fx.h(".npm/alt");
         let yarn_alt = fx.h(".cache/yarn/alt");
@@ -172,7 +201,11 @@ mod linux {
         fx.mk(".ssh");
         fx.assert_pass_writes(&fx.h(".npm/probe"), &[], "premise: node cache is writable");
         fx.assert_pass_refused(&fx.h(".ssh/probe"), &[], "node must not write ~/.ssh");
-        fx.assert_pass_refused(&fx.h("probe"), &[], "node must not write directly under HOME");
+        fx.assert_pass_refused(
+            &fx.h("probe"),
+            &[],
+            "node must not write directly under HOME",
+        );
         fx.assert_pass_refused(&fx.h(".npmrc"), &[], "node must not write ~/.npmrc");
     }
 
@@ -184,8 +217,16 @@ mod linux {
         fx.mk(".cache/pip");
         fx.mk(".m2/repository");
         fx.assert_pass_writes(&fx.h(".npm/probe"), &[], "premise: node is on");
-        fx.assert_pass_refused(&fx.h(".cache/pip/probe"), &[], "python is off without its marker");
-        fx.assert_pass_refused(&fx.h(".m2/repository/probe"), &[], "java is off without its marker");
+        fx.assert_pass_refused(
+            &fx.h(".cache/pip/probe"),
+            &[],
+            "python is off without its marker",
+        );
+        fx.assert_pass_refused(
+            &fx.h(".m2/repository/probe"),
+            &[],
+            "java is off without its marker",
+        );
     }
 
     // ------------------------------------------------ python
@@ -216,7 +257,11 @@ mod linux {
             &[("UV_CACHE_DIR", uv_alt.as_path())],
             "UV_CACHE_DIR",
         );
-        fx.assert_pass_refused(&fx.h("probe"), &[], "python must not write directly under HOME");
+        fx.assert_pass_refused(
+            &fx.h("probe"),
+            &[],
+            "python must not write directly under HOME",
+        );
     }
 
     // ------------------------------------------------ java
@@ -228,7 +273,11 @@ mod linux {
         fx.mk(".m2/repository");
         let out = fx.assert_pass_writes(&fx.h(".m2/repository/probe"), &[], "pom.xml");
         assert_profile_line(&out, "java", "pom.xml", "pom.xml");
-        fx.assert_pass_refused(&fx.h(".m2/settings.xml"), &[], "settings.xml is read outside the sandbox");
+        fx.assert_pass_refused(
+            &fx.h(".m2/settings.xml"),
+            &[],
+            "settings.xml is read outside the sandbox",
+        );
         fx.assert_pass_refused(&fx.h(".m2/extensions.xml"), &[], "extensions.xml");
     }
 
@@ -242,7 +291,11 @@ mod linux {
         let out = fx.assert_pass_writes(&fx.h(".gradle/caches/probe"), &[], "build.gradle");
         assert_profile_line(&out, "java", "build.gradle", "build.gradle");
         fx.assert_pass_writes(&fx.h(".gradle/wrapper/probe"), &[], "gradle wrapper dir");
-        fx.assert_pass_refused(&fx.h(".gradle/init.d/x.gradle"), &[], "init.d is read outside the sandbox");
+        fx.assert_pass_refused(
+            &fx.h(".gradle/init.d/x.gradle"),
+            &[],
+            "init.d is read outside the sandbox",
+        );
         fx.assert_pass_refused(&fx.h(".gradle/gradle.properties"), &[], "gradle.properties");
         fx.assert_pass_refused(&fx.h(".gradle/probe"), &[], "directly under ~/.gradle");
     }
@@ -317,8 +370,16 @@ mod linux {
             fx.reset_ran();
             let _ = fs::remove_file(&t);
             let out = fx.evidence(kind, &cmd, &[]);
-            assert!(fx.cmd_ran(), "{kind}: the CMD must have run: {}", show(&out));
-            assert!(t.exists(), "{kind}: the node cache must be writable: {}", show(&out));
+            assert!(
+                fx.cmd_ran(),
+                "{kind}: the CMD must have run: {}",
+                show(&out)
+            );
+            assert!(
+                t.exists(),
+                "{kind}: the node cache must be writable: {}",
+                show(&out)
+            );
             assert_profile_line(&out, "node", NODE_MARKER, kind);
         }
     }
@@ -334,11 +395,22 @@ mod linux {
         // 批准した sha の root tree オブジェクトだけを壊す（loose object を取り除く）。
         // こうしないと dirty 検査など別の経路が先に exit 2 にしてしまい、プロファイルの判定不能を観測できない。
         fs::write(fx.root.join("README.md"), "changed after ratify\n").unwrap();
-        git(&fx.root, &["commit", "-q", "-am", "advance HEAD past the ratified sha"]);
+        git(
+            &fx.root,
+            &["commit", "-q", "-am", "advance HEAD past the ratified sha"],
+        );
         let ratified = git(&fx.root, &["rev-parse", "HEAD~1"]);
-        let tree_sha = git(&fx.root, &["rev-parse", &format!("{}^{{tree}}", ratified.trim())]);
+        let tree_sha = git(
+            &fx.root,
+            &["rev-parse", &format!("{}^{{tree}}", ratified.trim())],
+        );
         let tree_sha = tree_sha.trim();
-        let obj = fx.main.root.join(".git/objects").join(&tree_sha[..2]).join(&tree_sha[2..]);
+        let obj = fx
+            .main
+            .root
+            .join(".git/objects")
+            .join(&tree_sha[..2])
+            .join(&tree_sha[2..]);
         assert!(obj.exists(), "premise: the tree is a loose object: {obj:?}");
         fs::remove_file(&obj).unwrap();
         let out = fx.evidence("pass", &fx.touch_cmd(&fx.h(".npm/probe")), &[]);
@@ -353,9 +425,18 @@ mod linux {
     fn account_home_that_cannot_be_resolved_is_exit_2_when_a_profile_is_used() {
         let fx = Fx::new(&[NODE_MARKER]);
         let missing = fx.other.path.join("no-such-home");
-        fx.assert_exit2(&[("FDE_TEST_HOME", missing.as_path())], "FDE_TEST_HOME does not exist");
-        fx.assert_exit2(&[("FDE_TEST_HOME", Path::new("relative-home"))], "FDE_TEST_HOME is relative");
-        fx.assert_exit2(&[("FDE_TEST_HOME", Path::new(""))], "FDE_TEST_HOME is empty");
+        fx.assert_exit2(
+            &[("FDE_TEST_HOME", missing.as_path())],
+            "FDE_TEST_HOME does not exist",
+        );
+        fx.assert_exit2(
+            &[("FDE_TEST_HOME", Path::new("relative-home"))],
+            "FDE_TEST_HOME is relative",
+        );
+        fx.assert_exit2(
+            &[("FDE_TEST_HOME", Path::new(""))],
+            "FDE_TEST_HOME is empty",
+        );
     }
 
     #[test]
@@ -364,7 +445,11 @@ mod linux {
         let fx = Fx::new(&[]);
         let missing = fx.other.path.join("no-such-home");
         let target = fx.root.join("made-by-cmd");
-        fx.assert_pass_writes(&target, &[("FDE_TEST_HOME", missing.as_path())], "no marker, bad home");
+        fx.assert_pass_writes(
+            &target,
+            &[("FDE_TEST_HOME", missing.as_path())],
+            "no marker, bad home",
+        );
     }
 
     // ------------------------------------------------ git の入口・linked worktree
@@ -381,7 +466,10 @@ mod linux {
         let gd = decoy.join(".git");
         fx.assert_pass_writes(
             &fx.h(".npm/probe"),
-            &[("GIT_DIR", gd.as_path()), ("GIT_WORK_TREE", decoy.as_path())],
+            &[
+                ("GIT_DIR", gd.as_path()),
+                ("GIT_WORK_TREE", decoy.as_path()),
+            ],
             "GIT_DIR in the caller env",
         );
     }
@@ -404,7 +492,11 @@ mod linux {
         });
         bare.mk(".npm");
         fs::write(bare.root.join(NODE_MARKER), "{}\n").unwrap();
-        bare.assert_pass_refused(&bare.h(".npm/probe"), &[], "linked worktree, untracked marker");
+        bare.assert_pass_refused(
+            &bare.h(".npm/probe"),
+            &[],
+            "linked worktree, untracked marker",
+        );
     }
 
     // ------------------------------------------------ 基準ホーム（test-home の下の確認）
@@ -435,18 +527,26 @@ mod linux {
         let out = fx.evidence_raw_env("pass", &fx.touch_cmd(&target), &env);
         assert_eq!(code(&out), Some(1), "default build: {}", show(&out));
         assert!(fx.cmd_ran(), "CMD ran and was refused: {}", show(&out));
-        assert!(!target.exists(), "the temp HOME must not become writable: {}", show(&out));
+        assert!(
+            !target.exists(),
+            "the temp HOME must not become writable: {}",
+            show(&out)
+        );
         assert_eq!(fx.records(), 0);
     }
 
     #[test]
     #[cfg_attr(feature = "test-home", ignore = "default build only")]
     fn default_build_ignores_fde_test_home_for_python_and_java_too() {
-        for (marker, rel) in [("pyproject.toml", ".cache/pip"), ("pom.xml", ".m2/repository")] {
+        for (marker, rel) in [
+            ("pyproject.toml", ".cache/pip"),
+            ("pom.xml", ".m2/repository"),
+        ] {
             let fx = Fx::new(&[marker]);
             fx.mk(rel);
             let h = fx.home.path.clone();
-            let env: Vec<(&str, &Path)> = vec![("FDE_TEST_HOME", h.as_path()), ("HOME", h.as_path())];
+            let env: Vec<(&str, &Path)> =
+                vec![("FDE_TEST_HOME", h.as_path()), ("HOME", h.as_path())];
             fx.reset_ran();
             let target = fx.h(&format!("{rel}/probe"));
             let out = fx.evidence_raw_env("pass", &fx.touch_cmd(&target), &env);

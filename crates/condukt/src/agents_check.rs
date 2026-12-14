@@ -2,7 +2,7 @@
 //! check, as a deterministic exit code instead of prose judgment.
 //!
 //! Shells out to `overwatch subagents --session <sid> --stall-secs N --json`
-//! (looked up on PATH) and prints `{"clean":bool,"blocking":[...]}`. Exit 0
+//! (located via `harness_core::plugin_bin`: plugin cache first, `$PATH` second) and prints `{"clean":bool,"blocking":[...]}`. Exit 0
 //! only when overwatch's stdout parsed and every SELECTED agent is `done` or
 //! `progressing`. Selection: `--agent` ids plus, with `--run`, the
 //! `agent_id` / `verifier_agent_id` recorded in run state; with neither, every
@@ -143,7 +143,11 @@ pub fn run(cfg: &Config, cwd: &Path, action: AgentsAction) -> anyhow::Result<()>
             Err(why) => undetermined(&why),
         }
     }
-    let out = match Command::new("overwatch")
+    let overwatch = match crate::config::plugin_exe("overwatch") {
+        Ok(p) => p,
+        Err(e) => undetermined(&format!("cannot run overwatch: {e}")),
+    };
+    let out = match Command::new(&overwatch)
         .args(["subagents", "--session", &session, "--stall-secs"])
         .arg(stall_secs.to_string())
         .arg("--json")

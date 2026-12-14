@@ -1,13 +1,13 @@
 ---
 name: session-master
-description: 同じ git repo（common dir）で複数セッションが動くときの master/member 運用。master は queue を next→実行→complete で直列処理し、member は push / rollout / main への merge を自分で行わず queue に積んで results で結果を受け取る。宛先名の登録（name）と status の読み方も扱う。
+description: 同じ git repo（common dir）で複数セッションが動くときの master/member 運用。master は queue を next→実行→complete で直列処理し、member は push / rollout を自分で行わず（main への git merge は各 session が行う。master の push 実行中のみ queue 待ち）queue に積んで results で結果を受け取る。宛先名の登録（name）と status の読み方も扱う。
 ---
 
 # session-master
 
 同じ git common dir を共有するセッション群（worktree が違っても同じグループ）の中で、
 **master は 1 つだけ**。master だけが push・rollout（`scripts/rollout-plugins.sh`）・
-main への merge・relay の裁定を行う。member がこれらを Bash で実行しようとすると
+relay の裁定を行う（main への git merge は各 session が行う。master の push 準備中は例外）。member がこれらを Bash で実行しようとすると
 PreToolUse gate が Deny し、依頼を master の queue に積む。
 
 役割は SessionStart / UserPromptSubmit の additionalContext に毎回出る。
@@ -27,7 +27,7 @@ Stop は block しない。queue が残っていれば systemMessage で件数�
 
 ## member の手順
 
-- push / rollout / main への merge が Deny されたら、**別の書き方で再試行しない**。
+- push / rollout（と、push in_progress 中の main への merge）が Deny されたら、**別の書き方で再試行しない**。
   Deny 理由に queue の item id が書いてある。master の処理を待つ。
 - Deny 理由に「判定不能」「queue には積んでいない」とある場合は、master 専用と確定したのではなく
   gate が判断できなかっただけ。依頼は積まれない（0.1.38〜）。コマンドを分割する / 自分の

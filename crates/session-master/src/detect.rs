@@ -67,11 +67,10 @@ const STACK_BYTES: usize = 64 << 20;
 pub enum Op {
     Push,
     Rollout,
-    /// An operation that moves a main branch (`git merge` / pull / reset ...)
-    /// while the target tree's HEAD is on main (ruling 2026-12-13: a member's
-    /// merge into main is queued to the master; merges in its own linked
-    /// worktree branch stay allowed). `condukt worktree merge` is not judged.
+    /// Main mover other than plain `git merge` (pull / reset / gh ...): master-only.
     Merge,
+    /// Plain `git merge` on main: member-allowed unless a push is in progress (2026-12-15).
+    GitMerge,
     /// A `session-master` CLI call that acts as the master or as another
     /// session (`next` / `complete` / `gate` / `hook`, a `--session` naming
     /// someone else, or a `CLAUDE_CODE_SESSION_ID` assignment). Not queued:
@@ -84,7 +83,7 @@ impl Op {
         match self {
             Op::Push => "push",
             Op::Rollout => "rollout",
-            Op::Merge => "merge",
+            Op::Merge | Op::GitMerge => "merge",
             Op::Control => "control",
         }
     }
@@ -405,6 +404,7 @@ struct Target {
     /// The cwd at this point depends on a `cd` whose success is not certain
     /// (it ran in an earlier statement, or behind `||`).
     unsure: bool,
+    is_merge: bool,
 }
 
 pub(crate) fn analyze(
@@ -422,6 +422,7 @@ pub(crate) fn analyze(
         cd_tracked: false,
         fn_defs: false,
         sets_git_env: false,
+        non_git_front: false,
         moves: Vec::new(),
         sm_calls: Vec::new(),
         sets_session_env: false,
@@ -489,6 +490,7 @@ pub(crate) fn analyze(
                 .to_string(),
         );
     }
+    let mut git_merge_on_main = false; // remembered so `merge && reset` still hits Merge
     for t in std::mem::take(&mut w.moves) {
         if w.has_cd || t.unsure {
             w.set_undet(
@@ -512,6 +514,7 @@ pub(crate) fn analyze(
             },
         };
         match head {
+            Ok(Some(b)) if mains.contains(&b) && t.is_merge => git_merge_on_main = true,
             Ok(Some(b)) if mains.contains(&b) => return Outcome::Found(Op::Merge),
             Ok(_) => {}
             Err(e) => w.set_undet(format!("対象 worktree の HEAD を読めない: {e}")),
@@ -519,6 +522,7 @@ pub(crate) fn analyze(
     }
     match w.undet {
         Some(why) => Outcome::Undetermined(why),
+        None if git_merge_on_main => Outcome::Found(Op::GitMerge),
         None => Outcome::Clean,
     }
 }
@@ -564,6 +568,7 @@ struct Walker {
     fn_defs: bool,
     /// `GIT_DIR` & co. are set somewhere other than a command prefix.
     sets_git_env: bool,
+    non_git_front: bool, // `hub` / `git-<sub>`: never GitMerge
     /// HEAD-moving git commands, judged against HEAD after the walk.
     moves: Vec<Target>,
     /// `session-master` CLI calls (judged after the whole program is read).
@@ -1293,6 +1298,7 @@ impl Walker {
                 self.execs.push(p);
             }
         }
+        self.non_git_front = base != "git";
         match base {
             "git" => self.git(args, via_xargs, assigns, src, depth),
             "hub" => {
@@ -1652,6 +1658,7 @@ impl Walker {
                     dir,
                     git_dir: gd,
                     unsure: self.cwd_unsure,
+                    is_merge: s == "merge" && !self.non_git_front,
                 });
             }
             "checkout" | "switch" => self.has_cd = true,

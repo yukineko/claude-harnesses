@@ -69,6 +69,8 @@ fn assert_both(ch: &Ch, want: i32, what: &str) {
 /// Set the `os` field of every record of `req` in the ledger.
 fn set_os(ch: &Ch, req: &str, os: &str) {
     let mut l = ch.ledger();
+    // `os` exists from schema 4 on (T22); a schema 3 ledger with `os` is corrupt.
+    l["schema"] = json!(4);
     for r in l["records"].as_array_mut().unwrap() {
         if r["req"] == req {
             r["os"] = json!(os);

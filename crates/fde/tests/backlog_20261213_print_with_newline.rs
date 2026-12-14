@@ -6,7 +6,7 @@
 use std::process::Command;
 
 #[test]
-#[ignore = "RED(bebbdd9f): clippy::print_with_newline fires on print!(\"quit=1\\n\") in main.rs"]
+#[ignore = "slow: runs cargo clippy (~14 s); fixed in bebbdd9f, run with --include-ignored"]
 fn fde_bin_has_no_print_with_newline() {
     let out = Command::new(env!("CARGO"))
         .args([

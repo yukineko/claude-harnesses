@@ -1020,3 +1020,28 @@ test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; 
     Finished `test` profile [unoptimized + debuginfo] target(s) in 0.06s
      Running tests/ask_learn_r2_contract.rs (target/debug/deps/ask_learn_r2_contract-2f49f79b0e1bdf35)
 error: test failed, to rerun pass `-p overwatch --test ask_learn_r2_contract`"""
+
+[[task]]
+id = "9fc5baa5"
+title = "fde: regression baseline (DESIGN-client-delivery A3) - record passing tests at ratification, report non-zero on regression, say unset explicitly"
+project = "/home/hiroyuki_nakayama/src/harness"
+project_unresolved = false
+tags = []
+touched_files = []
+status = "pending"
+notes = ""
+created_at = 1797211242
+updated_at = 1797211242
+weight = 0.0
+rev = 0
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p fde --test backlog_20261214_baseline_regression"
+rev = "c8487033fd423b949c890d5f7a52099787cd3a6d"
+observed_at = 1797211242
+detail = """
+exit 101:  で scope を作れない: probe が終了コード 1 で失敗: Failed to connect to bus: No medium found
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 8.84s
+     Running tests/backlog_20261214_baseline_regression.rs (target/debug/deps/backlog_20261214_baseline_regression-8745f37cb779c6ee)
+error: test failed, to rerun pass `-p fde --test backlog_20261214_baseline_regression`"""

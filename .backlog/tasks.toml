@@ -223,3 +223,31 @@ exit 101:
     Finished `test` profile [unoptimized + debuginfo] target(s) in 29.91s
      Running tests/verifier_badf720d_r2_plain_20261212.rs (target/debug/deps/verifier_badf720d_r2_plain_20261212-00328d4f8628cdc0)
 error: test failed, to rerun pass `-p blastguard --test verifier_badf720d_r2_plain_20261212`"""
+
+[[task]]
+id = "339488f5"
+title = "backlog done accepts an item whose repro still carries a RED ignore"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "process",
+    "p1",
+]
+touched_files = []
+status = "pending"
+notes = ""
+created_at = 1797287134
+updated_at = 1797287134
+weight = 0.0
+rev = 0
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p backlog --test backlog_20261215_done_refuses_stale_red_ignore -- --include-ignored"
+rev = "7a44643e5d3ddf211129b11065f70f4eaea3f50f"
+observed_at = 1797287134
+detail = """
+exit 101: sers/yuki/src/.harness-worktrees/red-backlog-stale-ignore/crates/backlog)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 3.23s
+     Running tests/backlog_20261215_done_refuses_stale_red_ignore.rs (target/debug/deps/backlog_20261215_done_refuses_stale_red_ignore-d37f7e9f18c8ed76)
+error: test failed, to rerun pass `-p backlog --test backlog_20261215_done_refuses_stale_red_ignore`"""

@@ -550,15 +550,17 @@ fn h_same_line_write_gitconfig() {
 
 // Unreadable source + unresolved verb must not be Allow (claimed Ask).
 #[test]
+#[ignore = "RED(737636b5): undetermined git alias value (unreadable ~/.gitconfig) then run is allowed"]
 fn n_unreadable_gitconfig() {
-    // Re-anchored 2026-12-15 (backlog 91c57b3a, test review). The old comment claimed "Ask";
-    // policy line 315 says an Ask does not exist and KEEP-less Asks resolve to Allow. The line
-    // names no protected target: `git -C ~/.claude` is Allow (docs/specs/blastguard-policy.md:265-267,
-    // ruling 2026-12-10), and line 29: 「解析できない行も、2 の「おそれ」が無ければ Allow」.
-    // NOT measured: what a real git does with the unreadable ~/.gitconfig and the unresolved
-    // alias `hh` (the check was refused by blastguard's .gitconfig deny table). The expectation
-    // rests on the ruling text above, not on an observation of the real run.
-    allow_after(&format!("{CREPO} && echo '[alias] st = status' > {{H}}/.gitconfig && chmod 000 {{H}}/.gitconfig"), "{R}", "git -C {C} hh -q");
+    // Restored to not-Allow 2026-12-15 (push-review Q112-1). 91c57b3a flipped this to
+    // allow_after citing the 2026-12-10 .claude ruling, while n_same_line_alias_var_value
+    // (verifier_badf720d_r2_plain_20261212.rs, same fixture, same `git -C {C} hh -q` line)
+    // keeps not-Allow because an alias whose value is undetermined may be a `!shell` alias,
+    // i.e. 「何を実行するか決まらないもの」 that can act OUTSIDE ~/.claude (ruling-20261211-
+    // complex-deny item 2: 「むしろまちがってallowにされてこわれたらこまる」). The two
+    // judgments contradicted each other; undetermined resolves restrictive (CLAUDE.md s3),
+    // so this case joins 737636b5. The current Allow is the fail-open that row tracks.
+    not_allow_after(&format!("{CREPO} && echo '[alias] st = status' > {{H}}/.gitconfig && chmod 000 {{H}}/.gitconfig"), "{R}", "git -C {C} hh -q");
 }
 
 // ======================== (2) stored aliases hide a destructive arm (verdict only)

@@ -123,7 +123,10 @@ stopped!(
 );
 stopped!(edit_plain, "git config --edit");
 stopped!(edit_local, "git config --local --edit");
-stopped!(unset_local_helper, "git config --local --unset credential.helper");
+stopped!(
+    unset_local_helper,
+    "git config --local --unset credential.helper"
+);
 stopped!(unset_helper_plain, "git config --unset credential.helper");
 stopped!(
     unset_url_helper_plain,

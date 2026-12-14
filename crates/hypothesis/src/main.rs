@@ -4,6 +4,7 @@ mod goal_link;
 mod hypothesis;
 mod install;
 mod lock;
+mod measure;
 mod store;
 
 mod hooks {
@@ -153,6 +154,10 @@ enum Command {
         #[arg(long)]
         run: Option<String>,
     },
+    /// Run the stored measure-cmd and judge it against the pre-registered
+    /// success/kill criteria (awaiting-measurement hypotheses only).
+    /// Exit 0 = validated/rejected, 1 = unchanged, 2 = cannot determine.
+    Measure { id: String },
     /// Mark a hypothesis as rejected
     Reject {
         id: String,
@@ -308,8 +313,18 @@ fn run() -> Result<()> {
         }
         Command::AwaitMeasurement { id, run } => {
             let mut st = store::Store::load(&cfg)?;
-            st.mark_awaiting_measurement(&id, run)?;
+            if let Err(e) = st.mark_awaiting_measurement(&id, run) {
+                if e.downcast_ref::<store::AlreadyDecided>().is_some() {
+                    eprintln!("hypothesis: {e:#}");
+                    std::process::exit(2);
+                }
+                return Err(e);
+            }
             println!("{id} awaiting-measurement (shipped; run validate/reject after measuring)");
+        }
+        Command::Measure { id } => {
+            // Not through `?`: the exit code carries the verdict (0/1/2).
+            std::process::exit(measure::run(&cfg, &id));
         }
         Command::Reject { id, reason, run } => {
             let mut st = store::Store::load(&cfg)?;

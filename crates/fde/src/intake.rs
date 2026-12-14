@@ -24,6 +24,8 @@ use harness_core::verdict::{Determination, Verdict};
 use crate::target::ResolvedTarget;
 use crate::{owner, ratify, state};
 
+mod writeback;
+
 /// The link file in the target's state dir.
 pub const LINK_FILE: &str = "intake.json";
 
@@ -366,6 +368,22 @@ pub fn done(report_exit: i32, target: &ResolvedTarget, state_dir: &Path) -> i32 
             return 2;
         }
     };
+    // fde-t9: decide and check the write-back targets BEFORE `backlog done`.
+    let plan = match writeback::preflight(
+        &link.tags,
+        &link.tags_undetermined,
+        &link.backlog_dir,
+        target,
+        state_dir,
+    ) {
+        Ok(p) => p,
+        Err(why) => {
+            say(format!(
+                "fde intake done: refused before `backlog done` (it was NOT run): {why}"
+            ));
+            return 2;
+        }
+    };
     match run_backlog(
         &link.backlog_dir,
         &["done", &link.task, "--test", &cmd, "--red-rev", &rev],
@@ -376,7 +394,13 @@ pub fn done(report_exit: i32, target: &ResolvedTarget, state_dir: &Path) -> i32 
                 link.task,
                 out.trim_end()
             ));
-            0
+            match plan.apply(&link.backlog_dir) {
+                Ok(()) => 0,
+                Err(report) => {
+                    say(report);
+                    2
+                }
+            }
         }
         Ran::Failed(why) | Ran::Exit1(why) => {
             say(format!("fde intake done: {why}"));

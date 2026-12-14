@@ -76,8 +76,27 @@ hypothesis は、発見作業の **未解決の問い**——「X だと信じ�
 | `hypothesis assume <id> --text <t> --risk <low\|medium\|high> --evidence <strong\|weak\|none>` | 賭けが依存する信念を記録（RAT による de-risk 用） |
 | `hypothesis rat <id>` | 最もリスクの高い未検証の前提を表示（de-risk 済みなら何も出さない）。flow はフルビルド前にこれを実行する |
 | `hypothesis tested <id> <index>` | `<index>` の前提をテスト済みにマーク（RAT 後など）し、飛躍として登録されないようにする |
+| `hypothesis measure <id>` | 保存済みの measure-cmd を実行して結果を基準と照合する（下の「measure」節。`awaiting-measurement` の賭けだけが対象） |
 | `hypothesis install [--dry-run]` / `hypothesis uninstall` | settings に SessionStart フックを追加／削除 |
 | `hypothesis session-start` | SessionStart フックのエントリポイント（内部用） |
+
+### measure（`hypothesis measure <id>`）
+
+`awaiting-measurement` の賭けについて、保存された measure-cmd を `sh -c` で走らせ、事前登録の success 基準と kill 基準で判定する。`open` / `validated` / `rejected` の賭けは対象外（exit 1・状態不変）。
+
+- **基準の書式**: `<metric> <op> <number>`（op は `>=` `<=` `>` `<` `==`）。success と kill の**両方**が必須で、同じ metric を持つこと。threshold は有限の 10 進数（`NaN`・`inf` は読めない基準として exit 2）。
+- **コマンドの出力**: stdout の最後の空でない行（空白だけの行は空とみなす）が `metric=value` であること。metric は英数字と `_` `.` `-` だけ、value は `-?[0-9]+(\.[0-9]+)?` に一致する 10 進数だけ（`inf`・`NaN`・指数表記・前後の空白は不可）。**空白を含む metric 名は使えず exit 2 になる**（metric は基準の metric と一字一句同じでなければならない）。
+- **判定順**: コマンドの終了ステータス（シグナル死を含む）を先に見る。0 でなければ出力が正しく見えても判定不能。
+- **結果**: success を満たし kill に当たらない → `validated`、kill に当たり success を満たさない → `rejected`（どちらも `metric=value` と measure-cmd を証拠として記録）、どちらでもない → 状態を変えない。stdout に JSON `{"result":"validated|rejected|unchanged","metric":…,"value":…}`。
+- **ロック**: コマンドの実行中はストアのロックを持たない。実行後にロックを取り直して再読込し、状態・基準・measure-cmd が実行前と同じときだけ書く（変わっていれば exit 2 で何も書かない）。
+
+| 終了コード | 意味 |
+|---|---|
+| 0 | `validated` または `rejected` を記録した |
+| 1 | 状態を変えなかった（どちらの基準にも当たらない、または `awaiting-measurement` でない） |
+| 2 | 判定不能（仮説・measure-cmd・基準が無い／読めない、コマンドが失敗した、最後の行が `metric=value` でない、metric が違う、両方に当たる、実行中に仮説が変わった）。状態は 1 バイトも変えない |
+
+`hypothesis await-measurement` は `validated` / `rejected` の賭けを exit 2 で拒否し、確定した結論を上書きしない。
 
 ### SessionStart フック
 

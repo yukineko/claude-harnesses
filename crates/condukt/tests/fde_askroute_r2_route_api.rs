@@ -17,9 +17,7 @@
 //! compile (E0432 unresolved import `riskgrade::route`).
 
 use harness_core::verdict::Determination;
-use riskgrade::classify::{
-    classify, classify_command, classify_commands, Risk, RiskAssessment,
-};
+use riskgrade::classify::{classify, classify_command, classify_commands, Risk, RiskAssessment};
 use riskgrade::route::{route, Route};
 use std::marker::PhantomData;
 

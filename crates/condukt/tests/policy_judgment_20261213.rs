@@ -33,7 +33,9 @@ fn bin() -> &'static str {
 fn stub_dir(code: i32) -> tempfile::TempDir {
     let d = tempfile::tempdir().unwrap();
     let script = format!(
-        "#!/bin/sh\nfor a in \"$@\"; do printf '%s\\n' \"$a\" >> \"{log}\"; done\nprintf -- '--END--\\n' >> \"{log}\"\nexit {code}\n",
+        // `--version` is harness_core::plugin_bin's presence probe, not a call
+        // under test: answer it without logging.
+        "#!/bin/sh\n[ \"$1\" = --version ] && exit 0\nfor a in \"$@\"; do printf '%s\\n' \"$a\" >> \"{log}\"; done\nprintf -- '--END--\\n' >> \"{log}\"\nexit {code}\n",
         log = d.path().join("argv.log").display()
     );
     let p = d.path().join("interventions");

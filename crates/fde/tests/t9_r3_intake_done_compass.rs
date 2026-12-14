@@ -76,8 +76,16 @@ fn failure_case(c: &Fake, what: &str) -> (std::process::Output, Vec<Vec<String>>
     add_charter(&e);
     let out = done(&e, &s, &[c]);
     assert_exit2(&out, what);
-    assert!(stderr(&out).contains("backlog done"), "{what}: {}", show(&out));
-    assert_eq!(s.calls_of("done").len(), 1, "{what}: backlog done came first");
+    assert!(
+        stderr(&out).contains("backlog done"),
+        "{what}: {}",
+        show(&out)
+    );
+    assert_eq!(
+        s.calls_of("done").len(),
+        1,
+        "{what}: backlog done came first"
+    );
     (out, c.calls())
 }
 
@@ -98,7 +106,10 @@ fn outcome_exit_1_is_exit_2_with_manual_outcome_command() {
     c.script("outcome", "", "outcome refused\n", 1);
     let (out, _) = failure_case(&c, "outcome exit 1");
     let err = stderr(&out);
-    assert!(err.contains("compass outcome --verdict"), "manual command: {err}");
+    assert!(
+        err.contains("compass outcome --verdict"),
+        "manual command: {err}"
+    );
     assert!(err.contains("--evidence"), "manual command: {err}");
 }
 

@@ -117,7 +117,11 @@ mod linux {
         let home = home_with(&[".npm"]);
         write_target_toml(&e, "");
         let cmd = format!("touch '{}/.npm/x'", home.path.display());
-        assert_code(&pass(&e, Some(&home.path), &cmd), 0, "marker alone enables node");
+        assert_code(
+            &pass(&e, Some(&home.path), &cmd),
+            0,
+            "marker alone enables node",
+        );
         assert!(home.path.join(".npm/x").exists());
     }
 
@@ -130,7 +134,10 @@ mod linux {
         let cmd = format!("touch '{}/.npm/x'", home.path.display());
         let out = pass(&e, Some(&home.path), &cmd);
         assert_code(&out, 1, "profiles = [] must deny the node cache write");
-        assert!(!home.path.join(".npm/x").exists(), "the write must not land");
+        assert!(
+            !home.path.join(".npm/x").exists(),
+            "the write must not land"
+        );
     }
 
     #[test]
@@ -153,7 +160,11 @@ mod linux {
         let home = home_with(&[".cache/pip"]);
         write_target_toml(&e, "[sandbox]\nprofiles = [\"python\"]\n");
         let cmd = format!("touch '{}/.cache/pip/x'", home.path.display());
-        assert_code(&pass(&e, Some(&home.path), &cmd), 0, "profiles=[python] enables pip cache");
+        assert_code(
+            &pass(&e, Some(&home.path), &cmd),
+            0,
+            "profiles=[python] enables pip cache",
+        );
         assert!(home.path.join(".cache/pip/x").exists());
     }
 
@@ -189,7 +200,10 @@ mod linux {
             "{what}: `profiles` must be a known key; the refusal must be about its value: {}",
             show(&out)
         );
-        assert!(!e.root().join("cmd-ran").exists(), "{what}: CMD must not run");
+        assert!(
+            !e.root().join("cmd-ran").exists(),
+            "{what}: CMD must not run"
+        );
         assert_eq!(
             before,
             snapshot_files(&e.state.path),
@@ -234,7 +248,11 @@ mod linux {
             ),
         );
         let cmd = format!("touch '{}/a'", extra.path.display());
-        assert_code(&pass(&e, None, &cmd), 0, "extra_write_paths alongside profiles");
+        assert_code(
+            &pass(&e, None, &cmd),
+            0,
+            "extra_write_paths alongside profiles",
+        );
         assert!(extra.path.join("a").exists());
     }
 
@@ -256,7 +274,11 @@ mod linux {
             extra.path.display(),
             home.path.display()
         );
-        assert_code(&pass(&e, Some(&home.path), &cmd), 0, "both extra path and node profile");
+        assert_code(
+            &pass(&e, Some(&home.path), &cmd),
+            0,
+            "both extra path and node profile",
+        );
         assert!(extra.path.join("a").exists());
         assert!(home.path.join(".npm/y").exists());
     }

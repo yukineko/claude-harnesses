@@ -200,10 +200,20 @@ pub fn ensure_recorded(target: &ResolvedTarget, state_dir: &Path) -> Result<bool
     ensure_recorded_with(target, state_dir, git::path_git, path_overwatch)
 }
 
-/// `overwatch` resolved through PATH (every caller except the delegated
-/// push-grant flow).
+/// `overwatch` resolved through [`harness_core::plugin_bin::resolve`] (plugin
+/// cache first, `$PATH` second; every caller except the delegated push-grant
+/// flow). "Not installed" and "could not look" are both `Err`, never a command.
 pub fn path_overwatch() -> Result<Command, String> {
-    Ok(Command::new("overwatch"))
+    use harness_core::verdict::Determination;
+    match harness_core::plugin_bin::resolve("overwatch") {
+        Determination::Known(Some(p)) => Ok(Command::new(p)),
+        Determination::Known(None) => {
+            Err("cannot locate overwatch: not in the plugin cache and not on $PATH".to_owned())
+        }
+        Determination::Undetermined(why) => {
+            Err(format!("cannot locate overwatch: {}", why.as_str()))
+        }
+    }
 }
 
 /// [`ensure_recorded`] with explicit spawners for git and overwatch (the

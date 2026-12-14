@@ -44,9 +44,7 @@ fn a5_is_marked_done() {
     let design = read("../../docs/DESIGN-client-delivery.md");
     let norm = |l: &str| l.split_whitespace().collect::<Vec<_>>().join(" ");
     let partial_row = analysis.lines().any(|l| norm(l).contains("一部 | A5"));
-    let done_row = analysis
-        .lines()
-        .any(|l| norm(l).starts_with("| 済 | A5"));
+    let done_row = analysis.lines().any(|l| norm(l).starts_with("| 済 | A5"));
     let analysis_ok = !partial_row && done_row;
     let design_ok = design
         .lines()

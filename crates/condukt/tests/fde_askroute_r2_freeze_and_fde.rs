@@ -149,7 +149,9 @@ fn live_fixed(root: &Path) -> Vec<(String, usize)> {
 fn scanner_sees_the_known_fixed_mentions_and_ignores_placeholders() {
     // Control for the scanner (passes today): without this a scanner that finds
     // nothing would make every freeze assertion vacuous.
-    assert!(has_fixed_reversible("policy answer --risk low --reversible high --confidence high"));
+    assert!(has_fixed_reversible(
+        "policy answer --risk low --reversible high --confidence high"
+    ));
     assert!(has_fixed_reversible("--reversible   low"));
     assert!(!has_fixed_reversible("--reversible <low|medium|high>"));
     assert!(!has_fixed_reversible("--reversible \"$REV\""));

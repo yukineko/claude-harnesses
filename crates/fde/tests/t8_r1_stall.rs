@@ -28,7 +28,9 @@ const OLD: u64 = 7200; // 上限 3600 より十分古い
 const FRESH: u64 = 60; // 上限以内（十分内側）
 
 fn approx(got: &serde_json::Value, want: u64, what: &str) {
-    let g = got.as_u64().unwrap_or_else(|| panic!("{what}: not an unsigned int: {got}"));
+    let g = got
+        .as_u64()
+        .unwrap_or_else(|| panic!("{what}: not an unsigned int: {got}"));
     assert!(
         g.abs_diff(want) <= 30,
         "{what}: expected about {want}, got {g}"
@@ -49,12 +51,24 @@ fn ac1_old_last_record_is_idle_stall() {
     let out = stall(&e);
     let reasons = assert_stalled(&out, "last record older than the limit");
     let idle = reason_of(&reasons, "idle").unwrap_or_else(|| panic!("idle reason: {reasons:?}"));
-    let idle_secs = idle["idle_secs"].as_u64().expect("idle_secs is an unsigned int");
-    assert!(idle_secs > DEFAULT_LIMIT, "idle_secs {idle_secs} must exceed the limit");
-    assert!(idle.get("since").is_some(), "idle reason carries `since`: {idle}");
+    let idle_secs = idle["idle_secs"]
+        .as_u64()
+        .expect("idle_secs is an unsigned int");
+    assert!(
+        idle_secs > DEFAULT_LIMIT,
+        "idle_secs {idle_secs} must exceed the limit"
+    );
+    assert!(
+        idle.get("since").is_some(),
+        "idle reason carries `since`: {idle}"
+    );
     let v: serde_json::Value = serde_json::from_str(common::stdout(&out).trim()).unwrap();
     assert_eq!(v["idle_limit_secs"], json!(DEFAULT_LIMIT), "{v}");
-    approx(&v["last_progress_at"], now - OLD, "last_progress_at = the last record");
+    approx(
+        &v["last_progress_at"],
+        now - OLD,
+        "last_progress_at = the last record",
+    );
 }
 
 // ---------------------------------------------------------------------------
@@ -70,7 +84,11 @@ fn ac2_recent_last_record_is_not_stalled() {
     set_all_recorded_at(&e, now - FRESH);
     let v = assert_not_stalled(&stall(&e), "last record within the limit");
     assert_eq!(v["idle_limit_secs"], json!(DEFAULT_LIMIT), "{v}");
-    approx(&v["last_progress_at"], now - FRESH, "last_progress_at = the last record");
+    approx(
+        &v["last_progress_at"],
+        now - FRESH,
+        "last_progress_at = the last record",
+    );
 }
 
 /// RED だけでなく GREEN も PASS も進捗に数える（author・セッションは問わない）。
@@ -108,7 +126,11 @@ fn registration_time_counts_when_newer_than_records() {
     set_registered_at(&e, now - FRESH);
     set_all_recorded_at(&e, now - 10 * OLD);
     let v = assert_not_stalled(&stall(&e), "registration is newer than the only record");
-    approx(&v["last_progress_at"], now - FRESH, "last_progress_at = registered_at");
+    approx(
+        &v["last_progress_at"],
+        now - FRESH,
+        "last_progress_at = registered_at",
+    );
 }
 
 /// 現 epoch でない記録（ratified_head が違う）は数えない。
@@ -119,9 +141,15 @@ fn records_of_another_epoch_are_not_counted() {
     let now = real_now();
     set_registered_at(&e, now - 10 * OLD);
     set_all_recorded_at(&e, now - FRESH);
-    assert_not_stalled(&stall(&e), "control: the fresh record is in the current epoch");
+    assert_not_stalled(
+        &stall(&e),
+        "control: the fresh record is in the current epoch",
+    );
     edit_records(&e, |_, r| r["ratified_head"] = json!("a".repeat(40)));
-    let reasons = assert_stalled(&stall(&e), "a fresh record of another epoch is not progress");
+    let reasons = assert_stalled(
+        &stall(&e),
+        "a fresh record of another epoch is not progress",
+    );
     assert!(reason_of(&reasons, "idle").is_some(), "{reasons:?}");
 }
 
@@ -136,11 +164,18 @@ fn ac3_no_records_counts_idle_from_registration() {
     set_registered_at(&e, now - OLD);
     let reasons = assert_stalled(&stall(&e), "registered longer ago than the limit");
     let idle = reason_of(&reasons, "idle").unwrap_or_else(|| panic!("idle reason: {reasons:?}"));
-    assert!(idle["idle_secs"].as_u64().unwrap() > DEFAULT_LIMIT, "{idle}");
+    assert!(
+        idle["idle_secs"].as_u64().unwrap() > DEFAULT_LIMIT,
+        "{idle}"
+    );
 
     set_registered_at(&e, now - FRESH);
     let v = assert_not_stalled(&stall(&e), "registered within the limit");
-    approx(&v["last_progress_at"], now - FRESH, "last_progress_at = registered_at");
+    approx(
+        &v["last_progress_at"],
+        now - FRESH,
+        "last_progress_at = registered_at",
+    );
 }
 
 // ---------------------------------------------------------------------------
@@ -212,7 +247,10 @@ fn ac5_streak_at_shrink_threshold_is_repeated_failure() {
 fn ac5_streak_below_threshold_is_not_repeated_failure() {
     let e = ratified(&[("R1", "first")]);
     classify_fail(&e, "R1", 2);
-    assert_not_stalled(&stall(&e), "2 identical failures are below the shrink threshold");
+    assert_not_stalled(
+        &stall(&e),
+        "2 identical failures are below the shrink threshold",
+    );
 }
 
 #[test]
@@ -237,7 +275,10 @@ fn both_reasons_can_appear_together() {
     set_all_recorded_at(&e, now - OLD);
     let reasons = assert_stalled(&stall(&e), "idle and repeated failure");
     assert!(reason_of(&reasons, "idle").is_some(), "{reasons:?}");
-    assert!(reason_of(&reasons, "repeated_failure").is_some(), "{reasons:?}");
+    assert!(
+        reason_of(&reasons, "repeated_failure").is_some(),
+        "{reasons:?}"
+    );
 }
 
 // ---------------------------------------------------------------------------
@@ -248,7 +289,10 @@ fn both_reasons_can_appear_together() {
 fn ac6_corrupt_streak_is_undetermined() {
     let e = ratified(&[("R1", "first")]);
     assert!(!streak_path(&e).exists(), "fixture: no streak yet");
-    assert_not_stalled(&stall(&e), "control: a missing streak is no repeated failure");
+    assert_not_stalled(
+        &stall(&e),
+        "control: a missing streak is no repeated failure",
+    );
     fs::write(streak_path(&e), "{{{ this is not json").unwrap();
     assert_undetermined(&stall(&e), "a corrupt streak file");
 }
@@ -303,7 +347,10 @@ fn ac9_unratified_target_counts_idle_from_registration() {
     set_registered_at(&e, now - OLD);
     let reasons = assert_stalled(&stall(&e), "unratified, registered long ago");
     assert!(reason_of(&reasons, "idle").is_some(), "{reasons:?}");
-    assert!(reason_of(&reasons, "repeated_failure").is_none(), "{reasons:?}");
+    assert!(
+        reason_of(&reasons, "repeated_failure").is_none(),
+        "{reasons:?}"
+    );
 
     set_registered_at(&e, now - FRESH);
     assert_not_stalled(&stall(&e), "unratified, registered recently");
@@ -377,8 +424,14 @@ fn ac10_last_progress_in_the_future_is_undetermined() {
 fn ac10_registered_at_in_the_future_is_undetermined() {
     let e = registered(&[("R1", "first")]);
     set_registered_at(&e, T);
-    assert_not_stalled(&stall_with(&e, Some(T + 10)), "control: registered in the past");
-    assert_undetermined(&stall_with(&e, Some(T - 1000)), "registered_at is later than now");
+    assert_not_stalled(
+        &stall_with(&e, Some(T + 10)),
+        "control: registered in the past",
+    );
+    assert_undetermined(
+        &stall_with(&e, Some(T - 1000)),
+        "registered_at is later than now",
+    );
 }
 
 /// 「上限を超えた」= 経過が上限より大きい。ちょうど上限は停滞でない。
@@ -449,6 +502,9 @@ fn ac11_test_clock_build_honours_fde_test_now() {
     let e = ratified(&[("R1", "first"), ("R2", "second")]);
     red(&e, "R1");
     let far_future = real_now() + 10 * 365 * 86_400;
-    let reasons = assert_stalled(&stall_with(&e, Some(far_future)), "FDE_TEST_NOW is honoured");
+    let reasons = assert_stalled(
+        &stall_with(&e, Some(far_future)),
+        "FDE_TEST_NOW is honoured",
+    );
     assert!(reason_of(&reasons, "idle").is_some(), "{reasons:?}");
 }

@@ -214,7 +214,9 @@ fn run_next_lists_a_pass_complete_guard_in_neither_red_nor_green() {
     assert_code(&out, 0, "run next");
     let v: Value = serde_json::from_str(stdout(&out).trim())
         .unwrap_or_else(|e| panic!("run next stdout is not JSON ({e}): {}", show(&out)));
-    let par = v.get("parallel").unwrap_or_else(|| panic!("no `parallel`: {v}"));
+    let par = v
+        .get("parallel")
+        .unwrap_or_else(|| panic!("no `parallel`: {v}"));
     for group in ["red", "green"] {
         let ids: Vec<String> = par[group]
             .as_array()
@@ -246,7 +248,11 @@ fn adding_kind_guard_after_a_pass_re_ratifies_to_unmeasured() {
     ch.set_spec(&spec);
     assert_code(&ch.ratify(), 0, "premise: re-ratify with kind = guard");
     let out = ch.report();
-    assert_code(&out, 1, "the old PASS must not count for the changed requirement");
+    assert_code(
+        &out,
+        1,
+        "the old PASS must not count for the changed requirement",
+    );
     assert!(
         names_unmeasured(&out, "R1"),
         "R1 must be unmeasured (requirement fingerprint changed): {}",
@@ -262,7 +268,11 @@ fn removing_kind_guard_after_a_red_does_not_carry_the_red() {
     ch.set_spec(&Spec::with(&[("R1", "a property")]));
     assert_code(&ch.ratify(), 0, "premise: re-ratify without kind");
     let out = ch.report();
-    assert_code(&out, 1, "RED must not be carried to the changed requirement");
+    assert_code(
+        &out,
+        1,
+        "RED must not be carried to the changed requirement",
+    );
     assert!(
         names_unmeasured(&out, "R1"),
         "R1 must be unmeasured, not unresolved (RED not carried): {}",
@@ -318,7 +328,10 @@ fn deliver_writes_the_documents_for_a_guard_pass_plus_a_normal_red_green() {
 fn dirty_last_pass_of_a_guard_counts_for_report_but_deliver_refuses() {
     let fx = Fx::human(&guard_std_spec(&["R1", "R2"]));
     fx.append(&[pass("R1", "cmd one").dirty(), pass("R2", "cmd two")]);
-    fx.assert_report(0, "dirty last PASS of a guard still completes it for report");
+    fx.assert_report(
+        0,
+        "dirty last PASS of a guard still completes it for report",
+    );
     let od = out_dir();
     let o = fx.deliver(&od.path);
     assert_code(&o, 1, "deliver with a dirty last PASS of a guard");

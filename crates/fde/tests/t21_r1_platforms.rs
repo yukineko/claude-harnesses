@@ -299,7 +299,10 @@ fn linux_requirement_records_red_green_as_before_and_schema_is_4() {
     assert_eq!(code(&r), Some(0), "report: {}", show(&r));
     let l: Value =
         serde_json::from_slice(&fs::read(target_dir(&e).join("evidence.json")).unwrap()).unwrap();
-    assert_eq!(l["schema"], 4, "evidence.json schema is 4 since fde-t22 R1: {l}");
+    assert_eq!(
+        l["schema"], 4,
+        "evidence.json schema is 4 since fde-t22 R1: {l}"
+    );
 }
 
 #[test]

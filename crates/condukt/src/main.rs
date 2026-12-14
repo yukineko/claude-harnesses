@@ -3444,10 +3444,10 @@ fn run_diffrisk_report(cfg: &Config, cwd: &Path, json: bool) -> Result<()> {
 }
 
 /// Write the D (AI judgment) record via `interventions record --kind D --note`,
-/// looked up on PATH. Spawn failure and a non-zero exit are both `Err`: an
-/// unwritable record means the judgment is not reviewable (§3, restrictive).
+/// via `harness_core::plugin_bin`. Unresolvable binary, spawn failure and a
+/// non-zero exit are all `Err`: an unwritable record is not reviewable (§3).
 fn write_d_record(note: &str) -> Result<(), String> {
-    let out = std::process::Command::new("interventions")
+    let out = std::process::Command::new(crate::config::plugin_exe("interventions")?)
         .args(["record", "--kind", "D", "--note", note])
         .output()
         .map_err(|e| format!("cannot run `interventions`: {e}"))?;

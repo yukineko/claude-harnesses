@@ -132,7 +132,12 @@ fn denies_cd_to_push_grants_dir() {
     let home = TempPlace::new("fde-home-");
     let pg = home.path.join(".fde/push-grants");
     std::fs::create_dir_all(&pg).unwrap();
-    let out = gate_in(&e, e.root(), Some(&home.path), &format!("cd {}", pg.display()));
+    let out = gate_in(
+        &e,
+        e.root(),
+        Some(&home.path),
+        &format!("cd {}", pg.display()),
+    );
     assert_ne!(
         decision(&out).as_deref(),
         Some("allow"),

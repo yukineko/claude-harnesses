@@ -38,7 +38,24 @@ pub fn run(root: &Path, opportunity_id: &str, repro_test: &str) -> i32 {
         "compass opportunity {} (outcome: {}); DoD: {dod}",
         opp.id, opp.outcome_ref
     );
-    let out = match Command::new("backlog")
+    let backlog = match harness_core::plugin_bin::resolve("backlog") {
+        harness_core::verdict::Determination::Known(Some(p)) => p,
+        harness_core::verdict::Determination::Known(None) => {
+            eprintln!(
+                "compass enqueue: undetermined: `backlog` is not installed \
+                 (not in the plugin cache, not on $PATH)"
+            );
+            return 2;
+        }
+        harness_core::verdict::Determination::Undetermined(why) => {
+            eprintln!(
+                "compass enqueue: undetermined: could not locate `backlog`: {}",
+                why.as_str()
+            );
+            return 2;
+        }
+    };
+    let out = match Command::new(&backlog)
         .args(["add", "--title", &opp.title, "--project"])
         .arg(root)
         .args(["--weight", &opp.weight.to_string(), "--tag", "compass"])

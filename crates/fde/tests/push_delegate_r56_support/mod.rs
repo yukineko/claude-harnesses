@@ -119,6 +119,7 @@ impl Fx {
         fs::create_dir_all(&log).unwrap();
         let script = format!(
             "#!/bin/sh\n\
+             [ \"$1\" = --version ] && exit 0\n\
              for a in \"$@\"; do printf '%s\\n' \"$a\" >> '{log}/argv.log'; done\n\
              pwd -P >> '{log}/cwd.log'\n\
              if [ -n \"$(ls -A '{grants}' 2>/dev/null)\" ]; then echo yes >> '{log}/grant_present.log'; else echo no >> '{log}/grant_present.log'; fi\n\

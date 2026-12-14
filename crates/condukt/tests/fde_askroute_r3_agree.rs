@@ -74,7 +74,10 @@ fn agree_args<'a>(file: &'a str, jdir: &'a str) -> Vec<&'a str> {
 fn agree(sb: &Sb, decomposition: &str) -> Run {
     let f = sb.write("dec.json", decomposition);
     let j = sb.journal_dir();
-    let (fs, js) = (f.to_string_lossy().to_string(), j.to_string_lossy().to_string());
+    let (fs, js) = (
+        f.to_string_lossy().to_string(),
+        j.to_string_lossy().to_string(),
+    );
     condukt(sb, &agree_args(&fs, &js), "0")
 }
 
@@ -84,7 +87,10 @@ fn journal_rows(sb: &Sb) -> Vec<serde_json::Value> {
         Ok(t) => t
             .lines()
             .filter(|l| !l.trim().is_empty())
-            .map(|l| serde_json::from_str(l).unwrap_or_else(|e| panic!("journal line not JSON: {e}: {l:?}")))
+            .map(|l| {
+                serde_json::from_str(l)
+                    .unwrap_or_else(|e| panic!("journal line not JSON: {e}: {l:?}"))
+            })
             .collect(),
         Err(_) => Vec::new(),
     }
@@ -109,7 +115,11 @@ fn assert_not_resolved(r: &Run, want_code: i32, want_word: &str) {
         "stdout mismatch; stderr={:?}",
         r.stderr
     );
-    assert!(!r.stdout.contains("resolved"), "must not report resolved: {:?}", r.stdout);
+    assert!(
+        !r.stdout.contains("resolved"),
+        "must not report resolved: {:?}",
+        r.stdout
+    );
 }
 
 // ---------------------------------------------------------------- acceptance 1
@@ -118,8 +128,16 @@ fn assert_not_resolved(r: &Run, want_code: i32, want_word: &str) {
 fn agree_resolves_when_every_action_declares_empty_commands() {
     let sb = Sb::new();
     let r = agree(&sb, two_empty_commands());
-    assert_eq!(r.code, 0, "all-Proceed must resolve; stdout={:?} stderr={:?}", r.stdout, r.stderr);
-    assert_eq!(r.stdout, r#"{"agreement":"resolved"}"#, "stderr={:?}", r.stderr);
+    assert_eq!(
+        r.code, 0,
+        "all-Proceed must resolve; stdout={:?} stderr={:?}",
+        r.stdout, r.stderr
+    );
+    assert_eq!(
+        r.stdout, r#"{"agreement":"resolved"}"#,
+        "stderr={:?}",
+        r.stderr
+    );
 }
 
 #[test]
@@ -131,7 +149,9 @@ fn agree_resolved_appends_exactly_one_auto_row_with_proceed_option() {
     assert_eq!(rows.len(), 1, "exactly one journal row expected: {rows:?}");
     let row = &rows[0];
     assert_eq!(row["policy"], "auto", "policy must be auto: {row}");
-    let chosen = row["chosen"].as_str().unwrap_or_else(|| panic!("chosen must be a string: {row}"));
+    let chosen = row["chosen"]
+        .as_str()
+        .unwrap_or_else(|| panic!("chosen must be a string: {row}"));
     assert!(
         chosen.contains("この計画で進む"),
         "chosen option must be 「この計画で進む」; got {chosen:?}"
@@ -223,7 +243,10 @@ fn agree_missing_file_is_ask_never_zero() {
     let sb = Sb::new();
     let missing = sb.tmp.path().join("nope.json");
     let j = sb.journal_dir();
-    let (m, js) = (missing.to_string_lossy().to_string(), j.to_string_lossy().to_string());
+    let (m, js) = (
+        missing.to_string_lossy().to_string(),
+        j.to_string_lossy().to_string(),
+    );
     let r = condukt(&sb, &agree_args(&m, &js), "0");
     assert_not_resolved(&r, 2, "ask");
 }
@@ -240,7 +263,10 @@ fn agree_non_resolved_outcomes_never_write_an_auto_row() {
         let r = agree(&sb, dec);
         assert_ne!(r.code, 0, "precondition: not resolved for {dec}");
         for row in journal_rows(&sb) {
-            assert_ne!(row["policy"], "auto", "non-resolved run wrote an auto row: {row} (input {dec})");
+            assert_ne!(
+                row["policy"], "auto",
+                "non-resolved run wrote an auto row: {row} (input {dec})"
+            );
         }
     }
 }
@@ -252,11 +278,18 @@ fn agree_has_no_command_cli_flag() {
     let sb = Sb::new();
     let f = sb.write("dec.json", two_empty_commands());
     let j = sb.journal_dir();
-    let (fs, js) = (f.to_string_lossy().to_string(), j.to_string_lossy().to_string());
+    let (fs, js) = (
+        f.to_string_lossy().to_string(),
+        j.to_string_lossy().to_string(),
+    );
     let mut args = agree_args(&fs, &js);
     args.extend(["--command", "echo hi"]);
     let r = condukt(&sb, &args, "0");
-    assert_eq!(r.code, 1, "unknown --command flag must be a usage error (exit 1); stdout={:?} stderr={:?}", r.stdout, r.stderr);
+    assert_eq!(
+        r.code, 1,
+        "unknown --command flag must be a usage error (exit 1); stdout={:?} stderr={:?}",
+        r.stdout, r.stderr
+    );
     assert!(!r.stdout.contains("resolved"), "{:?}", r.stdout);
 }
 
@@ -271,7 +304,11 @@ fn agree_ignores_commands_not_declared_on_a_schedule_task() {
             {"id":"a","touched_files":["a"],"class":"parallel","commands":[]}
         ]}"#,
     );
-    assert_eq!(r.code, 0, "stray top-level commands must be ignored; stdout={:?} stderr={:?}", r.stdout, r.stderr);
+    assert_eq!(
+        r.code, 0,
+        "stray top-level commands must be ignored; stdout={:?} stderr={:?}",
+        r.stdout, r.stderr
+    );
     assert_eq!(r.stdout, r#"{"agreement":"resolved"}"#);
 }
 
@@ -291,7 +328,11 @@ fn agree_resolves_even_when_autonomy_check_exits_1() {
     let chk = condukt(&sb, &["state", "autonomy-check"], "0");
     assert_eq!(chk.code, 1, "precondition: non-autonomous");
     let r = agree(&sb, two_empty_commands());
-    assert_eq!(r.code, 0, "A5: agree must not depend on autonomy-check; stdout={:?} stderr={:?}", r.stdout, r.stderr);
+    assert_eq!(
+        r.code, 0,
+        "A5: agree must not depend on autonomy-check; stdout={:?} stderr={:?}",
+        r.stdout, r.stderr
+    );
     assert_eq!(r.stdout, r#"{"agreement":"resolved"}"#);
 }
 
@@ -305,14 +346,21 @@ fn agree_dry_run_still_signals_stop_even_when_resolved() {
     let sb = Sb::new();
     let f = sb.write("dec.json", two_empty_commands());
     let j = sb.journal_dir();
-    let (fs, js) = (f.to_string_lossy().to_string(), j.to_string_lossy().to_string());
+    let (fs, js) = (
+        f.to_string_lossy().to_string(),
+        j.to_string_lossy().to_string(),
+    );
     let mut args = agree_args(&fs, &js);
     args.push("--dry-run");
     let r = condukt(&sb, &args, "0");
     assert_eq!(r.code, 0, "stdout={:?} stderr={:?}", r.stdout, r.stderr);
-    let v: serde_json::Value = serde_json::from_str(&r.stdout).unwrap_or_else(|e| panic!("stdout not JSON: {e}: {:?}", r.stdout));
+    let v: serde_json::Value = serde_json::from_str(&r.stdout)
+        .unwrap_or_else(|e| panic!("stdout not JSON: {e}: {:?}", r.stdout));
     assert_eq!(v["agreement"], "resolved");
-    assert_eq!(v["dry_run"], true, "dry-run must be surfaced so the caller stops: {v}");
+    assert_eq!(
+        v["dry_run"], true,
+        "dry-run must be surfaced so the caller stops: {v}"
+    );
 }
 
 // ---------------------------------------------------------------- F10: overwatch compatibility
@@ -365,14 +413,19 @@ fn agree_row_is_counted_by_overwatch_parse_auto_approved() {
     let r = agree(&sb, two_empty_commands());
     assert_eq!(r.code, 0, "precondition: resolved; stderr={:?}", r.stderr);
     let path: &Path = &sb.journal_dir().join("gate-decisions.jsonl");
-    let txt = std::fs::read_to_string(path).unwrap_or_else(|e| panic!("journal missing at {}: {e}", path.display()));
+    let txt = std::fs::read_to_string(path)
+        .unwrap_or_else(|e| panic!("journal missing at {}: {e}", path.display()));
     let (rows, undecodable) = parse_auto_approved(&txt);
     assert_eq!(undecodable, None, "row must decode in full");
     assert_eq!(rows.len(), 1, "exactly one auto-approved decision: {txt}");
     let d = &rows[0];
     assert!(d.chosen.is_some(), "chosen must be Some");
     assert!(!d.question.is_empty(), "question must be recorded");
-    assert!(d.options.len() >= 2, "options must record the offered choices: {:?}", d.options);
+    assert!(
+        d.options.len() >= 2,
+        "options must record the offered choices: {:?}",
+        d.options
+    );
     assert_eq!(d.options.get(d.recommend_index), d.chosen.as_ref());
     assert!(d.created_at > 0, "created_at must be set");
 }
@@ -384,7 +437,8 @@ fn repo_root() -> PathBuf {
 }
 
 fn skill_text() -> String {
-    std::fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("skills/condukt/SKILL.md")).expect("read condukt SKILL.md")
+    std::fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("skills/condukt/SKILL.md"))
+        .expect("read condukt SKILL.md")
 }
 
 /// Phase 3 section: from `### Phase 3 —` up to (not including) `### Phase 3.5`.
@@ -398,15 +452,25 @@ fn phase3(skill: &str) -> String {
 #[test]
 fn skill_phase3_calls_condukt_policy_agree() {
     let p3 = phase3(&skill_text());
-    assert!(p3.contains("condukt policy agree"), "Phase 3 must contain the literal `condukt policy agree`");
+    assert!(
+        p3.contains("condukt policy agree"),
+        "Phase 3 must contain the literal `condukt policy agree`"
+    );
 }
 
 #[test]
 fn skill_phase3_calls_agree_before_the_autonomy_check_branch() {
     let p3 = phase3(&skill_text());
-    let a = p3.find("condukt policy agree").expect("agree literal (see other test)");
-    let c = p3.find("condukt state autonomy-check").expect("autonomy-check literal still present");
-    assert!(a < c, "agree must be called before the autonomy-check branch (A5)");
+    let a = p3
+        .find("condukt policy agree")
+        .expect("agree literal (see other test)");
+    let c = p3
+        .find("condukt state autonomy-check")
+        .expect("autonomy-check literal still present");
+    assert!(
+        a < c,
+        "agree must be called before the autonomy-check branch (A5)"
+    );
 }
 
 #[test]
@@ -414,9 +478,17 @@ fn skill_phase3_falls_back_to_askuserquestion_on_exit_2_and_exit_3() {
     let p3 = phase3(&skill_text());
     let a = p3.find("condukt policy agree").expect("agree literal");
     let after = &p3[a..];
-    let ok = after.lines().any(|l| l.contains("exit 2") && l.contains("exit 3") && l.contains("AskUserQuestion"));
-    assert!(ok, "one line after the agree call must route BOTH exit 2 and exit 3 to AskUserQuestion");
-    assert!(after.contains("block 理由"), "exit 3 must present the block reason to the human");
+    let ok = after
+        .lines()
+        .any(|l| l.contains("exit 2") && l.contains("exit 3") && l.contains("AskUserQuestion"));
+    assert!(
+        ok,
+        "one line after the agree call must route BOTH exit 2 and exit 3 to AskUserQuestion"
+    );
+    assert!(
+        after.contains("block 理由"),
+        "exit 3 must present the block reason to the human"
+    );
 }
 
 #[test]
@@ -431,7 +503,10 @@ fn skill_phase3_dry_run_stop_is_stated_after_agree_and_before_phase_3_5() {
     let a = p3.find("condukt policy agree").expect("agree literal");
     let after = &p3[a..];
     assert!(
-        after.lines().any(|l| l.contains("--dry-run") && l.contains("agree") && l.contains("resolved") && l.contains("停止")),
+        after.lines().any(|l| l.contains("--dry-run")
+            && l.contains("agree")
+            && l.contains("resolved")
+            && l.contains("停止")),
         "after the agree call, Phase 3 must state that --dry-run stops even when agree resolved"
     );
 }
@@ -439,20 +514,29 @@ fn skill_phase3_dry_run_stop_is_stated_after_agree_and_before_phase_3_5() {
 #[test]
 fn skill_askuserquestion_line_count_is_unchanged() {
     // A6. Baseline measured 2026-12-12 at 7693851d3: `grep -c AskUserQuestion` = 25.
-    let n = skill_text().lines().filter(|l| l.contains("AskUserQuestion")).count();
+    let n = skill_text()
+        .lines()
+        .filter(|l| l.contains("AskUserQuestion"))
+        .count();
     assert_eq!(n, 25, "agree must not add or remove AskUserQuestion lines");
 }
 
 fn normalized(s: &str) -> String {
     s.lines()
-        .map(|l| l.trim_start().trim_start_matches("///").trim_start_matches("//").trim())
+        .map(|l| {
+            l.trim_start()
+                .trim_start_matches("///")
+                .trim_start_matches("//")
+                .trim()
+        })
         .collect::<Vec<_>>()
         .join(" ")
 }
 
 #[test]
 fn policy_rs_docstring_no_longer_claims_non_autonomous_keeps_every_consent_prompt() {
-    let t = std::fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("src/policy.rs")).unwrap();
+    let t = std::fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("src/policy.rs"))
+        .unwrap();
     assert!(
         !normalized(&t).contains("a non-autonomous run keeps every consent prompt"),
         "stale prose (policy.rs ~:209) contradicts `agree` (A5)"
@@ -472,7 +556,8 @@ fn skill_no_longer_claims_consent_ask_always_appears_by_default() {
 fn autonomy_invariant_degrade_legend_is_reanchored_to_agree() {
     // The implementer re-anchors comments under a check-test-weakening ack
     // line; this test only observes that the legend now names `agree`.
-    let t = std::fs::read_to_string(repo_root().join("crates/condukt/tests/autonomy_invariant.rs")).unwrap();
+    let t = std::fs::read_to_string(repo_root().join("crates/condukt/tests/autonomy_invariant.rs"))
+        .unwrap();
     let s = t.find("DEGRADE =").expect("DEGRADE legend");
     let e = t[s..].find("ESCALATE =").expect("ESCALATE legend") + s;
     assert!(

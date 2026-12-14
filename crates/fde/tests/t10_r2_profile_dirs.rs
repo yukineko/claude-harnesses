@@ -44,10 +44,18 @@ mod linux {
         let cases: &[(&str, &[&str])] = &[
             (
                 NODE,
-                &[".npm", ".cache/yarn", ".cache/pnpm", ".local/share/pnpm/store"],
+                &[
+                    ".npm",
+                    ".cache/yarn",
+                    ".cache/pnpm",
+                    ".local/share/pnpm/store",
+                ],
             ),
             (PY, &[".cache/pip", ".cache/uv", ".cache/pypoetry"]),
-            (JAVA, &[".m2/repository", ".gradle/caches", ".gradle/wrapper"]),
+            (
+                JAVA,
+                &[".m2/repository", ".gradle/caches", ".gradle/wrapper"],
+            ),
         ];
         for (marker, dirs) in cases {
             let fx = Fx::new(&[marker]);
@@ -55,7 +63,10 @@ mod linux {
             // CMD は「ディレクトリが既にある」ことを確かめてから書く（CMD が作ったのではない）。
             let mut cmd = format!("touch {}", fx.ran_path().display());
             for d in *dirs {
-                cmd.push_str(&format!(" && test -d {p} && touch {p}/probe", p = fx.h(d).display()));
+                cmd.push_str(&format!(
+                    " && test -d {p} && touch {p}/probe",
+                    p = fx.h(d).display()
+                ));
             }
             let out = fx.evidence("pass", &cmd, &[]);
             assert_eq!(code(&out), Some(0), "{marker}: {}", show(&out));
@@ -97,7 +108,11 @@ mod linux {
         let fx = Fx::new(&[]);
         let out = fx.evidence("pass", "true", &[]);
         assert_eq!(code(&out), Some(0), "{}", show(&out));
-        assert!(tree(&fx.home.path).is_empty(), "no marker: HOME untouched: {:?}", tree(&fx.home.path));
+        assert!(
+            tree(&fx.home.path).is_empty(),
+            "no marker: HOME untouched: {:?}",
+            tree(&fx.home.path)
+        );
     }
 
     // ------------------------------------------------ env で指定された場所
@@ -116,7 +131,11 @@ mod linux {
         );
         assert_eq!(code(&out), Some(1), "{}", show(&out));
         assert!(fx.cmd_ran(), "CMD ran and was refused: {}", show(&out));
-        assert!(!missing.exists(), "neither fde nor the CMD may create it: {}", show(&out));
+        assert!(
+            !missing.exists(),
+            "neither fde nor the CMD may create it: {}",
+            show(&out)
+        );
         assert_eq!(fx.records(), 0);
     }
 
@@ -128,7 +147,10 @@ mod linux {
         let before = tree(&fx.home.path);
         let out = fx.evidence("pass", "true", &[("npm_config_cache", missing.as_path())]);
         assert_eq!(code(&out), Some(0), "{}", show(&out));
-        assert!(!fx.h(".npm").exists(), "env given: the default ~/.npm must not be created");
+        assert!(
+            !fx.h(".npm").exists(),
+            "env given: the default ~/.npm must not be created"
+        );
         assert!(!missing.exists());
         // 他の既定（yarn 等）は env が無いので作られる。
         assert!(fx.h(".cache/yarn").is_dir());
@@ -209,14 +231,20 @@ mod linux {
         fx.mk(".cache/pip");
         fx.mk(".ssh");
         let dotdot = home_rel(&fx, ".cache/pip/../../.ssh");
-        fx.assert_exit2(&[("PIP_CACHE_DIR", dotdot.as_path())], "PIP_CACHE_DIR with ..");
+        fx.assert_exit2(
+            &[("PIP_CACHE_DIR", dotdot.as_path())],
+            "PIP_CACHE_DIR with ..",
+        );
         // 許可リストの中にある symlink が外を指す。
         let fx = Fx::new(&[PY]);
         fx.mk(".cache/pip");
         fx.mk(".ssh");
         symlink(fx.h(".ssh"), fx.h(".cache/pip/link")).unwrap();
         let link = fx.h(".cache/pip/link");
-        fx.assert_exit2(&[("PIP_CACHE_DIR", link.as_path())], "PIP_CACHE_DIR through a symlink to ~/.ssh");
+        fx.assert_exit2(
+            &[("PIP_CACHE_DIR", link.as_path())],
+            "PIP_CACHE_DIR through a symlink to ~/.ssh",
+        );
     }
 
     #[test]
@@ -225,7 +253,10 @@ mod linux {
         for rel in ["gradle-alt", ".gradle/sub"] {
             let fx = Fx::new(&[GRADLE]);
             let p = fx.mk(rel);
-            fx.assert_exit2(&[("GRADLE_USER_HOME", p.as_path())], &format!("GRADLE_USER_HOME={rel}"));
+            fx.assert_exit2(
+                &[("GRADLE_USER_HOME", p.as_path())],
+                &format!("GRADLE_USER_HOME={rel}"),
+            );
         }
     }
 
@@ -235,7 +266,10 @@ mod linux {
     #[cfg_attr(not(feature = "test-home"), ignore = "needs --features test-home")]
     fn pip_cache_dir_relative_is_exit_2() {
         let fx = Fx::new(&[PY]);
-        fx.assert_exit2(&[("PIP_CACHE_DIR", Path::new("pip-rel"))], "relative PIP_CACHE_DIR");
+        fx.assert_exit2(
+            &[("PIP_CACHE_DIR", Path::new("pip-rel"))],
+            "relative PIP_CACHE_DIR",
+        );
     }
 
     #[test]
@@ -247,7 +281,10 @@ mod linux {
             state_in_home: Some(".cache/pip/fde-state"),
         });
         let inside = fx.mk(".cache/pip/fde-state/sub");
-        fx.assert_exit2(&[("PIP_CACHE_DIR", inside.as_path())], "PIP_CACHE_DIR inside FDE_STATE_DIR");
+        fx.assert_exit2(
+            &[("PIP_CACHE_DIR", inside.as_path())],
+            "PIP_CACHE_DIR inside FDE_STATE_DIR",
+        );
     }
 
     #[test]
@@ -259,7 +296,10 @@ mod linux {
             state_in_home: Some(".cache/pip/fde-state"),
         });
         let ancestor = fx.h(".cache/pip");
-        fx.assert_exit2(&[("PIP_CACHE_DIR", ancestor.as_path())], "PIP_CACHE_DIR is an ancestor of FDE_STATE_DIR");
+        fx.assert_exit2(
+            &[("PIP_CACHE_DIR", ancestor.as_path())],
+            "PIP_CACHE_DIR is an ancestor of FDE_STATE_DIR",
+        );
     }
 
     #[test]
@@ -286,7 +326,10 @@ mod linux {
     fn pip_cache_dir_ssh_is_exit_2() {
         let fx = Fx::new(&[PY]);
         let p = fx.mk(".ssh");
-        fx.assert_exit2(&[("PIP_CACHE_DIR", p.as_path())], "PIP_CACHE_DIR=$HOME/.ssh");
+        fx.assert_exit2(
+            &[("PIP_CACHE_DIR", p.as_path())],
+            "PIP_CACHE_DIR=$HOME/.ssh",
+        );
     }
 
     #[test]
@@ -294,7 +337,10 @@ mod linux {
     fn pip_cache_dir_aws_is_exit_2() {
         let fx = Fx::new(&[PY]);
         let p = fx.mk(".aws");
-        fx.assert_exit2(&[("PIP_CACHE_DIR", p.as_path())], "PIP_CACHE_DIR=$HOME/.aws");
+        fx.assert_exit2(
+            &[("PIP_CACHE_DIR", p.as_path())],
+            "PIP_CACHE_DIR=$HOME/.aws",
+        );
     }
 
     #[test]
@@ -313,9 +359,15 @@ mod linux {
         let outside = fx.other.path.join("outside");
         fs::create_dir_all(&outside).unwrap();
         symlink(&outside, fx.h(".cache")).unwrap();
-        assert!(!fx.h(".cache/pip").exists(), "premise: pip is absent behind the symlink");
+        assert!(
+            !fx.h(".cache/pip").exists(),
+            "premise: pip is absent behind the symlink"
+        );
         fx.assert_exit2(&[], "$HOME/.cache -> outside, no .cache/pip");
-        assert!(!outside.join("pip").exists(), "the symlink target must not get `pip`");
+        assert!(
+            !outside.join("pip").exists(),
+            "the symlink target must not get `pip`"
+        );
         assert!(
             fs::read_dir(&outside).unwrap().next().is_none(),
             "nothing created behind the symlink"

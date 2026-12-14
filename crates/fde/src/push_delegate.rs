@@ -278,7 +278,7 @@ fn overwatch_command() -> Result<Command, String> {
 
 #[cfg(feature = "test-grant-dir")]
 fn overwatch_command() -> Result<Command, String> {
-    Ok(Command::new("overwatch"))
+    crate::postreview::path_overwatch()
 }
 
 /// Canonicalize the longest existing ancestor and re-append the rest, so a

@@ -1072,3 +1072,30 @@ test result: FAILED. 74 passed; 7 failed; 0 ignored; 0 measured; 0 filtered out;
     Finished `test` profile [unoptimized + debuginfo] target(s) in 0.12s
      Running tests/verify3_0_1_7_plain.rs (target/debug/deps/verify3_0_1_7_plain-047e0305ba8f7f43)
 error: test failed, to rerun pass `-p session-master --test verify3_0_1_7_plain`"""
+
+[[task]]
+id = "58109455"
+title = "fde loop skill: stage3_p13 (2) and stage3_p14_loop_meanings (1) red on main (pre-existing 2026-12-15)"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = ["p2"]
+touched_files = []
+status = "pending"
+notes = ""
+created_at = 1797282807
+updated_at = 1797282807
+weight = 0.0
+rev = 0
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p fde --test stage3_p13_loop_skill --test stage3_p14_loop_meanings"
+rev = "f41964ec65170f2c52394f0ea9cea72502888e24"
+observed_at = 1797282807
+detail = """
+exit 101: led; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Compiling fde v0.1.252 (/Users/yuki/src/.harness-worktrees/stop-until-goal/crates/fde)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 4.25s
+     Running tests/stage3_p13_loop_skill.rs (target/debug/deps/stage3_p13_loop_skill-4960841202d628fb)
+error: test failed, to rerun pass `-p fde --test stage3_p13_loop_skill`"""

@@ -526,3 +526,31 @@ test result: FAILED. 1 passed; 2 failed; 0 ignored; 0 measured; 0 filtered out; 
     Finished `test` profile [unoptimized + debuginfo] target(s) in 0.08s
      Running tests/backlog_20261215_stale_red_cfg_attr.rs (target/debug/deps/backlog_20261215_stale_red_cfg_attr-086a7696aa39f458)
 error: test failed, to rerun pass `-p backlog --test backlog_20261215_stale_red_cfg_attr`"""
+
+[[task]]
+id = "c4135e1a"
+title = "blastguard: undetermined git alias value still Allow outside protected/main"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "fail-open",
+    "p1",
+]
+touched_files = []
+status = "pending"
+notes = ""
+created_at = 1797288526
+updated_at = 1797288526
+weight = 0.0
+rev = 0
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p blastguard --test backlog_20261215_undetermined_alias_anywhere -- --include-ignored"
+rev = "73a2ea035cef90558d23c2e77273640ad87ec7d6"
+observed_at = 1797288526
+detail = """
+exit 101: (/Users/yuki/src/.harness-worktrees/red-bg-alias-anywhere/crates/blastguard)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 8.37s
+     Running tests/backlog_20261215_undetermined_alias_anywhere.rs (target/debug/deps/backlog_20261215_undetermined_alias_anywhere-884aebdc8b33bf40)
+error: test failed, to rerun pass `-p blastguard --test backlog_20261215_undetermined_alias_anywhere`"""

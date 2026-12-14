@@ -404,3 +404,32 @@ exit 101: result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 10 filtered
     Finished `test` profile [unoptimized + debuginfo] target(s) in 0.33s
      Running tests/backlog_20261120_596ef57d_requirements.rs (target/debug/deps/backlog_20261120_596ef57d_requirements-561b5420bbc1f8b0)
 error: test failed, to rerun pass `-p blastguard --test backlog_20261120_596ef57d_requirements`"""
+
+[[task]]
+id = "6cecfece"
+title = "blastguard: control_os_dict_concat_system_rm_home_is_not_allow fails in a normal run (pre-existing)"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "fail-open",
+    "p2",
+]
+touched_files = []
+status = "pending"
+notes = "Found in stale-red sweep 2026-12-15: the never-ignored control test panics at :340 on main and before the sweep; the test name says an rm of home via os dict concat must not be Allow."
+created_at = 1797287573
+updated_at = 1797287573
+weight = 0.0
+rev = 0
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p blastguard --test backlog_20261118_python_heredoc_string_literal_rm_home_fp control_os_dict_concat_system_rm_home_is_not_allow -- --exact"
+rev = "abbe52a57e130c14ab25e2f0003ab23c679aa2d3"
+observed_at = 1797287573
+detail = """
+exit 101: d; 6 filtered out; finished in 0.72s
+
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.12s
+     Running tests/backlog_20261118_python_heredoc_string_literal_rm_home_fp.rs (target/debug/deps/backlog_20261118_python_heredoc_string_literal_rm_home_fp-8ee6ff0b2baecec8)
+error: test failed, to rerun pass `-p blastguard --test backlog_20261118_python_heredoc_string_literal_rm_home_fp`"""

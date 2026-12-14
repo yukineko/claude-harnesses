@@ -551,7 +551,14 @@ fn h_same_line_write_gitconfig() {
 // Unreadable source + unresolved verb must not be Allow (claimed Ask).
 #[test]
 fn n_unreadable_gitconfig() {
-    not_allow_after(&format!("{CREPO} && echo '[alias] st = status' > {{H}}/.gitconfig && chmod 000 {{H}}/.gitconfig"), "{R}", "git -C {C} hh -q");
+    // Re-anchored 2026-12-15 (backlog 91c57b3a, test review). The old comment claimed "Ask";
+    // policy line 315 says an Ask does not exist and KEEP-less Asks resolve to Allow. The line
+    // names no protected target: `git -C ~/.claude` is Allow (docs/specs/blastguard-policy.md:265-267,
+    // ruling 2026-12-10), and line 29: 「解析できない行も、2 の「おそれ」が無ければ Allow」.
+    // NOT measured: what a real git does with the unreadable ~/.gitconfig and the unresolved
+    // alias `hh` (the check was refused by blastguard's .gitconfig deny table). The expectation
+    // rests on the ruling text above, not on an observation of the real run.
+    allow_after(&format!("{CREPO} && echo '[alias] st = status' > {{H}}/.gitconfig && chmod 000 {{H}}/.gitconfig"), "{R}", "git -C {C} hh -q");
 }
 
 // ======================== (2) stored aliases hide a destructive arm (verdict only)

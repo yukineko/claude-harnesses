@@ -63,7 +63,9 @@
 //!    or ending in `/fde` followed later by the word `forget`) is a
 //!    `Violation`, wherever it runs and whatever it names. Textual and
 //!    conservative: a quoted string that merely contains those words is
-//!    denied too. Expiry (N12): an unratified, zero-evidence registration
+//!    denied too, except text provably data (`crate::datatext`: quoted strings
+//!    and quoted heredoc bodies of a cat/echo/printf/tee segment that is not
+//!    piped on and has no substitution) which is removed first. Expiry (N12): an unratified, zero-evidence registration
 //!    older than [`ratify::UNRATIFIED_TTL`] (24h, from `registered_at`) is not
 //!    guarded in step 6; a missing / non-integer / future `registered_at` or
 //!    any undetermined part does not expire it.
@@ -1012,7 +1014,9 @@ pub(crate) fn lenient_words(command: &str) -> Vec<String> {
 /// followed by the word `forget`. Merely mentioning both words apart (an
 /// `echo`, a commit message) is not an invocation.
 pub fn invokes_fde_forget(command: &str) -> bool {
-    let words = lenient_words(command);
+    // Text that is provably data (a quoted string or quoted heredoc body of a
+    // cat/echo/printf/tee segment) is not an invocation; see `crate::datatext`.
+    let words = lenient_words(&crate::datatext::strip_provable_data(command));
     words
         .windows(2)
         .any(|p| (p[0] == "fde" || p[0].ends_with("/fde")) && p[1] == "forget")

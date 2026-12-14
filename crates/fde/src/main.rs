@@ -83,6 +83,7 @@ mod bashwords;
 mod change;
 mod claims;
 mod classify;
+mod datatext;
 mod delegate;
 mod deliver;
 mod env_run;

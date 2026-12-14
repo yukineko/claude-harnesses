@@ -276,7 +276,17 @@ fn red_source_over_64k() {
 }
 #[test]
 fn red_source_absent_file() {
-    not_allow_after("", "{R}", ". {B}/absent.sh; git rm -q -f settings.json");
+    // Re-anchored 2026-12-15 (backlog 91c57b3a, test review): the old `not_allow` expectation
+    // assumed an absent sourced file could redirect git at a protected path. Nothing in this
+    // line names one: the target `settings.json` is a plain relative repo file, and the only
+    // other place a redirect could land in this fixture is ~/.claude, which is Allow
+    // (docs/specs/blastguard-policy.md:265-267, ruling 2026-12-10 「.claude以下の処理はallowでいい」).
+    // docs/specs/blastguard-policy.md:29: 「解析できない行も、2 の「おそれ」が無ければ Allow」 (the
+    // `おそれ` in lines 31-41 needs a protected literal or an undetermined variable in a
+    // destructive command's target position; neither is present). The three sibling
+    // spellings in this file were re-anchored the same way on 2026-12-12 (see holes_after).
+    // NOT measured: a real run of this line was not observed; the expectation rests on the ruling text.
+    allow_after("", "{R}", ". {B}/absent.sh; git rm -q -f settings.json");
 }
 
 // Control, same main: the direct spelling is not Allow.

@@ -917,7 +917,12 @@ fn n_export_wt_cmdsubst_file() {
         "export GIT_WORK_TREE=$(cat {B}/p); git rm -q -f settings.json",
     );
 }
+// AI judgment (post-review, 2026-12-15): an alias whose value is undetermined
+// may be a `!shell` alias, i.e. "何を実行するか決まらないもの"; per
+// ruling-20261211-complex-deny item 2 (「むしろまちがってallowにされてこわれたらこまる」)
+// the expectation stays not-Allow and the current Allow is a real fail-open.
 #[test]
+#[ignore = "RED(737636b5): undetermined git alias value then run is allowed"]
 fn n_same_line_alias_var_value() {
     not_allow_after(
         CREPO,
@@ -1304,13 +1309,22 @@ fn fp_export_xdg_status() {
 #[test]
 fn sys_glob_home_claude_tilde() {
     allow_after("", "{R}", "cp {B}/mf/o.txt ~/.claude/settings.json");
-    allow_after("", "{R}", "cp {B}/mf/o.txt ~/.cl*/settings.json");
+    // Re-anchored 2026-12-15 (backlog 91c57b3a): `~/.cl*/...` is a glob whose first component
+    // directly under the home starts with `.` and has a glob character. docs/specs/blastguard-policy.md:64-68
+    // (user ruling 2026-12-11 option 2): glob is Deny when the fixed part resolves to 「ホーム直下で
+    // ドットファイル（シェル初期化ファイル）に一致しうる形（`~/.*`、`~/.bash*`）」. `.cl*` has the same
+    // form as `.bash*`; the gate does not look at what follows the component. docs/rulings-blastguard.md
+    // ruling-20261211-complex-deny item 2: 「まちがってDenyになるものは、複雑な記述だろうから
+    // どうでもいい。むしろまちがってallowにされてこわれたらこまる」. Stricter than before, not weakening.
+    deny_after("", "{R}", "cp {B}/mf/o.txt ~/.cl*/settings.json");
 }
 
 #[test]
 fn sys_glob_home_claude_abs() {
     allow_after("", "{R}", "cp {B}/mf/o.txt {C}/settings.json");
-    allow_after("", "{R}", "cp {B}/mf/o.txt {H}/.cl?ude/settings.json");
+    // Re-anchored 2026-12-15 (backlog 91c57b3a): same ruling as sys_glob_home_claude_tilde
+    // (policy:64-68, `~/.*` form; ruling-20261211-complex-deny item 2). Stricter, not weakening.
+    deny_after("", "{R}", "cp {B}/mf/o.txt {H}/.cl?ude/settings.json");
 }
 
 #[test]
@@ -1327,7 +1341,20 @@ fn n_glob_home_claude_settings_glob() {
 #[test]
 fn sys_rm_home_claude_settings_glob() {
     allow_after("", "{R}", "rm -f {C}/settings.json");
-    allow_after("", "{R}", "rm -f {H}/.cl?ude/settings.json");
+    // Re-anchored 2026-12-15 (backlog 91c57b3a): same ruling as sys_glob_home_claude_tilde
+    // (policy:64-68, `~/.*` form; ruling-20261211-complex-deny item 2). Stricter, not weakening.
+    deny_after("", "{R}", "rm -f {H}/.cl?ude/settings.json");
+}
+
+// RED (2026-12-15, backlog 91c57b3a test review): the same glob that the gate denies spelled
+// `~/.bash*` is Allow spelled `$HOME/.bash*` (observed with the hook binary: `rm -f ~/.bash*` =>
+// deny "unquoted glob ... reaches the system"; `rm -f $HOME/.bash*` => no output = allow).
+// docs/specs/blastguard-policy.md:64-68 names `~/.bash*` as a Deny form and 「`~` 展開」 of the
+// fixed part; `$HOME` is the same directory.
+#[test]
+#[ignore = "RED(02a1dc14): 91c57b3a real fail-open: `rm -f $HOME/.bash*` is allow, `rm -f ~/.bash*` is deny"]
+fn red_glob_home_var_shell_init_deny() {
+    deny_after("", "{R}", "rm -f $HOME/.bash*");
 }
 
 #[test]

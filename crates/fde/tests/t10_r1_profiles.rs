@@ -301,16 +301,23 @@ mod linux {
         let fx = Fx::new(&[NODE_MARKER]);
         fx.mk(".npm");
         let t = fx.h(".npm/probe");
+        // GREEN は同じ要件・同じ CMD 文字列の RED が先に要る。CMD を 1 つにし、flag（target の外・temp 配下）が
+        // 無い間は exit 1（RED）、flag を作ってからは exit 0（GREEN）にする。
+        let flag = fx.other.path.join("green-flag");
+        let cmd = format!(
+            "touch {} && touch {} && test -f {}",
+            fx.ran_path().display(),
+            t.display(),
+            flag.display()
+        );
         for kind in ["red", "green"] {
+            if kind == "green" {
+                fs::write(&flag, "go\n").unwrap();
+            }
             fx.reset_ran();
-            let cmd = format!("touch {} && touch {} && false", fx.ran_path().display(), t.display());
-            let cmd = if kind == "green" {
-                cmd.trim_end_matches(" && false").to_string()
-            } else {
-                cmd
-            };
             let _ = fs::remove_file(&t);
             let out = fx.evidence(kind, &cmd, &[]);
+            assert!(fx.cmd_ran(), "{kind}: the CMD must have run: {}", show(&out));
             assert!(t.exists(), "{kind}: the node cache must be writable: {}", show(&out));
             assert_profile_line(&out, "node", NODE_MARKER, kind);
         }

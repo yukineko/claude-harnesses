@@ -42,8 +42,11 @@
 //! script…) are not read, and an unknown program whose arguments do not name
 //! a sensitive program is allowed.
 
+mod cdtrack;
 mod rules;
 mod web;
+
+use cdtrack::{alt_dirs, cd_certain, simple_abs_cd};
 
 use crate::config;
 use crate::group;
@@ -67,11 +70,10 @@ const STACK_BYTES: usize = 64 << 20;
 pub enum Op {
     Push,
     Rollout,
-    /// An operation that moves a main branch (`git merge` / pull / reset ...)
-    /// while the target tree's HEAD is on main (ruling 2026-12-13: a member's
-    /// merge into main is queued to the master; merges in its own linked
-    /// worktree branch stay allowed). `condukt worktree merge` is not judged.
+    /// Main mover other than plain `git merge` (pull / reset / gh ...): master-only.
     Merge,
+    /// Plain `git merge` on main: member-allowed unless a push is in progress (2026-12-15).
+    GitMerge,
     /// A `session-master` CLI call that acts as the master or as another
     /// session (`next` / `complete` / `gate` / `hook`, a `--session` naming
     /// someone else, or a `CLAUDE_CODE_SESSION_ID` assignment). Not queued:
@@ -84,7 +86,7 @@ impl Op {
         match self {
             Op::Push => "push",
             Op::Rollout => "rollout",
-            Op::Merge => "merge",
+            Op::Merge | Op::GitMerge => "merge",
             Op::Control => "control",
         }
     }
@@ -405,6 +407,10 @@ struct Target {
     /// The cwd at this point depends on a `cd` whose success is not certain
     /// (it ran in an earlier statement, or behind `||`).
     unsure: bool,
+    is_merge: bool,
+    /// Other directories this command may run in (behind `||` after a
+    /// tracked `cd`); each must be resolved like `dir`.
+    alts: Vec<PathBuf>,
 }
 
 pub(crate) fn analyze(
@@ -422,10 +428,12 @@ pub(crate) fn analyze(
         cd_tracked: false,
         fn_defs: false,
         sets_git_env: false,
+        non_git_front: false,
         moves: Vec::new(),
         sm_calls: Vec::new(),
         sets_session_env: false,
         cwd_unsure: false,
+        alt_cwds: Vec::new(),
         written: Vec::new(),
         written_dirs: Vec::new(),
         execs: Vec::new(),
@@ -489,8 +497,11 @@ pub(crate) fn analyze(
                 .to_string(),
         );
     }
+    let mut git_merge_on_main = false; // remembered so `merge && reset` still hits Merge
     for t in std::mem::take(&mut w.moves) {
-        if w.has_cd || t.unsure {
+        // Alternative landing trees are resolved for `merge` only; any other
+        // HEAD-moving op behind `||` after a `cd` stays undetermined.
+        if w.has_cd || t.unsure || (!t.alts.is_empty() && !t.is_merge) {
             w.set_undet(
                 "HEAD を動かす git 操作と同じ program 内に、成否の確定しない cd/pushd/popd/checkout/switch がある"
                     .to_string(),
@@ -503,22 +514,30 @@ pub(crate) fn analyze(
             );
             continue;
         }
-        let head = match t.git_dir {
+        let mut heads = Vec::new();
+        for a in &t.alts {
+            heads.push(group::head_branch(a));
+        }
+        heads.push(match t.git_dir {
             Some(Ok(g)) => group::head_branch_of_gitdir(&g),
             Some(Err(why)) => Err(why),
             None => match t.dir {
                 Ok(d) => group::head_branch(&d),
                 Err(why) => Err(why),
             },
-        };
-        match head {
-            Ok(Some(b)) if mains.contains(&b) => return Outcome::Found(Op::Merge),
-            Ok(_) => {}
-            Err(e) => w.set_undet(format!("対象 worktree の HEAD を読めない: {e}")),
+        });
+        for head in heads {
+            match head {
+                Ok(Some(b)) if mains.contains(&b) && t.is_merge => git_merge_on_main = true,
+                Ok(Some(b)) if mains.contains(&b) => return Outcome::Found(Op::Merge),
+                Ok(_) => {}
+                Err(e) => w.set_undet(format!("対象 worktree の HEAD を読めない: {e}")),
+            }
         }
     }
     match w.undet {
         Some(why) => Outcome::Undetermined(why),
+        None if git_merge_on_main => Outcome::Found(Op::GitMerge),
         None => Outcome::Clean,
     }
 }
@@ -564,6 +583,7 @@ struct Walker {
     fn_defs: bool,
     /// `GIT_DIR` & co. are set somewhere other than a command prefix.
     sets_git_env: bool,
+    non_git_front: bool, // `hub` / `git-<sub>`: never GitMerge
     /// HEAD-moving git commands, judged against HEAD after the walk.
     moves: Vec<Target>,
     /// `session-master` CLI calls (judged after the whole program is read).
@@ -575,6 +595,9 @@ struct Walker {
     /// A statement-level `cd /abs && ...` ended: later statements may run in
     /// either directory.
     cwd_unsure: bool,
+    /// Behind `||` after a tracked `cd`: the other directories (earlier
+    /// tracked `cd` targets) the cwd may actually be.
+    alt_cwds: Vec<PathBuf>,
     /// Literal paths this program writes (cp/mv/ln/tee/dd of=/redirects/
     /// curl -o), raw-normalised; a destination directory also covers files in it.
     written: Vec<String>,
@@ -590,39 +613,6 @@ struct Walker {
     bare_cmds: Vec<String>,
     /// `PATH` is assigned somewhere in the program.
     sets_path: bool,
-}
-
-/// `cd /literal/abs/path` as a whole pipeline stage (no options, redirects,
-/// assignments or pipe): the directory it changes to.
-fn simple_abs_cd(p: &ast::Pipeline) -> Option<String> {
-    if p.seq.len() != 1 || p.bang {
-        return None;
-    }
-    let ast::Command::Simple(sc) = &p.seq[0] else {
-        return None;
-    };
-    if sc.prefix.is_some() {
-        return None;
-    }
-    if literal(&sc.word_or_name.as_ref()?.value)? != "cd" {
-        return None;
-    }
-    let items = &sc.suffix.as_ref()?.0;
-    if items.len() != 1 {
-        return None;
-    }
-    let ast::CommandPrefixOrSuffixItem::Word(w) = &items[0] else {
-        return None;
-    };
-    let dir = literal(&w.value)?;
-    dir.starts_with('/').then_some(dir)
-}
-
-/// `cd dir` will succeed: `dir` is an existing directory we can list now.
-/// Any failure to establish that is "not certain" (restrictive side).
-fn cd_certain(dir: &str) -> bool {
-    let p = Path::new(dir);
-    p.is_dir() && std::fs::read_dir(p).is_ok()
 }
 
 fn opts() -> brush_parser::ParserOptions {
@@ -867,6 +857,8 @@ impl Walker {
                 }
             }
         }
+        let outer_alts = self.alt_cwds.clone();
+        let mut cands: Vec<PathBuf> = Vec::new();
         let mut tracked = false;
         let mut cd_seen = false;
         for (k, p) in elems.iter().enumerate() {
@@ -876,19 +868,23 @@ impl Walker {
             if let Some(dir) = simple_abs_cd(p) {
                 if reached_by_and_only && followed_by_and {
                     self.cwd = PathBuf::from(dir);
+                    cands.push(self.cwd.clone());
                     tracked = true;
                     cd_seen = true;
                     continue;
                 }
             }
             if tracked && ors[k] {
-                // Reached through `||` after a tracked cd: either directory.
+                // Reached through `||` after a tracked cd: the original cwd
+                // (a cd failed) or an earlier tracked directory; the
+                // alternatives are resolved one by one.
                 self.cwd = saved.clone();
                 tracked = false;
-                self.cwd_unsure = true;
+                self.alt_cwds.extend(cands.iter().cloned());
             }
             self.pipeline(p, src, depth);
         }
+        self.alt_cwds = outer_alts;
         self.cwd = saved;
         if cd_seen {
             self.cwd_unsure = true;
@@ -1293,6 +1289,7 @@ impl Walker {
                 self.execs.push(p);
             }
         }
+        self.non_git_front = base != "git";
         match base {
             "git" => self.git(args, via_xargs, assigns, src, depth),
             "hub" => {
@@ -1648,10 +1645,13 @@ impl Walker {
                         Err(_) => PathBuf::from(p),
                     })
                 });
+                let alts = alt_dirs(&dir, &self.cwd, &self.alt_cwds);
                 self.moves.push(Target {
+                    alts,
                     dir,
                     git_dir: gd,
                     unsure: self.cwd_unsure,
+                    is_merge: s == "merge" && !self.non_git_front,
                 });
             }
             "checkout" | "switch" => self.has_cd = true,

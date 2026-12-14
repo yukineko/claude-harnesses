@@ -110044,3 +110044,60 @@ rev = "3bf8e9db81f565b76788aa3a70af1e90750eae69"
 kind = "not-executed"
 executed = false
 note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"
+
+[[task]]
+id = "34bd687e"
+title = "run_lock reap TOCTOU: waiter deletes lock another waiter republished"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = ["p2"]
+touched_files = []
+status = "done"
+notes = "reap arm does remove_file after the liveness probe without re-checking the holder; two holders result. Fix: compare-and-remove."
+created_at = 1797082135
+updated_at = 1797283828
+weight = 0.0
+issue_number = 2107
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2107"
+issue_closed_at = 1797283831
+rev = 1
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p harness-core --test backlog_20261212_run_lock_reap_toctou"
+rev = "1a44acec7fe0ac038c2bba134e204f7d8544fc36"
+observed_at = 1797082135
+detail = """
+exit 101: ompiling harness-core v0.2.187 (/Users/yuki/src/.harness-worktrees/p2-file/crates/harness-core)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.34s
+     Running tests/backlog_20261212_run_lock_reap_toctou.rs (target/debug/deps/backlog_20261212_run_lock_reap_toctou-8998d6dd59c8d682)
+error: test failed, to rerun pass `-p harness-core --test backlog_20261212_run_lock_reap_toctou`"""
+
+[task.closure]
+reason = "fixed"
+
+[task.closure.green]
+runner = "cargo-test"
+cmd = "cargo test -p harness-core --test backlog_20261212_run_lock_reap_toctou"
+exit = 0
+passed = 1
+rev = "c966c1be091e547fca8301d73b2ebb86eaf40264"
+observed_at = 1797283827
+output_digest = "sha256:161af963c1eba1000dadf29f01d0f995a7565d5072f925c66b8d03818ffd75db"
+excerpt = """
+
+running 1 test
+test reap_must_not_delete_a_lock_republished_by_another_waiter ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.32s
+
+   Compiling harness-core v0.2.192 (/Users/yuki/src/.harness-worktrees/fix-34bd687e/crates/harness-core)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.22s
+     Running tests/backlog_20261212_run_lock_reap_toctou.rs (target/debug/deps/backlog_20261212_run_lock_reap_toctou-484e992ac84eee8b)
+"""
+
+[task.closure.red]
+rev = "8f984bd955b8f260a65e354d395052a50f26f0fd"
+kind = "not-executed"
+executed = false
+note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"

@@ -252,7 +252,7 @@ fn main_lib(e: &Env) -> String {
 // ================================================================ RED rows
 
 #[test]
-#[ignore = "RED(0fa8d4dd): sort -o / patch / tar -C / rsync / gcp / curl -o / vim -es with an operand inside the main tree is Allow; must be Deny (ruling 2026-12-08)"]
+#[ignore = "RED(b5cf75f6): sort -o / patch / tar -C / rsync / gcp / curl -o / vim -es with an operand inside the main tree is Allow; must be Deny (ruling 2026-12-08)"]
 fn red_unknown_writers_into_main_tree_are_deny() {
     let e = env_prod("unkw", false);
     let x = &e.wt;

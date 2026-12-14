@@ -416,8 +416,11 @@ fde の判定として報告しない。「テストで確かめた」ではな�
    `fde deliver` が拒否する)。あれば先にコミットして、同じ CMD の GREEN を clean な tree で取り直す。
 2. **聞かずに** merge し、`fde push-grant --delegated --verdict <FILE> <remote-url> <ref> <sha>` で push の許可を AI が決めて取り(人間の
    Ask 画面は出さない)、push する。人間の同意を待たない。push-grant の前提(verdict ファイル・push.toml の許可・検証者の分離)は
-   push-grant の docs を読む。**検証者の identity は自己申告(self-declared)であり、fde は本人確認しない**。**人間の 1 回限りの設定**として、
-   push してよい remote を `push.toml` に書く: `remotes = ["<remote-url>", ...]`(無い・読めない target は人間専用 = 従来どおり人間の Ask)。
+   push-grant の docs を読む。**検証者の identity は自己申告(self-declared)であり、fde は本人確認しない**。push してよい remote は
+   `<pw_dir>/.fde/push.toml` に書く: `remotes = ["<remote-url>", ...]`。`push.toml` は gate の対象外で、モデルが書いてよい(2026-12-14 ユーザー裁定。
+   無い・読めない・`remotes` が無い場合は委任 push-grant が拒否される)。人間が確実に止めたいときの上書きは、人間が
+   `<pw_dir>/.fde/push-human.toml` に `push = "human"` と書く(モデルは書けない。`push-grants` も同様に保護)。
+   push の権限そのものを問う Ask は出さない。Ask は何を作るかと作業上の不明点だけ。
 3. `fde deliver [TARGET] --out DIR`(DIR は target と fde の state dir の外の既存のディレクトリ)を実行する。`test-spec.md`・
    `test-report.md`・`traceability.csv` の 3 点が書かれ、stdout にその 3 パスが出る。`fde report` が 0 になった最初の時点(または委任 push-grant の時点)
    で、**完了レビュー entry**(`overwatch record-finding`、source `fde-deliver`、finding-id = spec fingerprint。仮定・検証者の指摘・
